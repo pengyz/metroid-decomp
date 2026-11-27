@@ -589,7 +589,9 @@ def build_reports(
         rust_verdict = "NOT_JUDGED"
         conclusion = (
             f"未认证：emu 腿 {judged['verdict']}；按 §3.5 禁止用后续帧判 Rust，"
-            "本报告不对 Rust 下结论（影片漂移/oracle 不忠实优先）"
+            "本报告不对 Rust 下结论（影片漂移/oracle 不忠实优先）。"
+            "注意：rust 末帧亦未到结局（AtEnding=0/EndingType=0），两侧同相"
+            "≠ 互为证明——同一段漂移输入可以让 emu 与 Rust 同时停在未结局态。"
         )
     elif rust_final is None:
         rust_verdict = "NOT_JUDGED"

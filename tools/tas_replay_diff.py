@@ -650,13 +650,17 @@ def _auth_precheck(args) -> None:
     print(f"[tas] AUTH-OK 身份锚匹配: {path}", file=sys.stderr)
 
 
-def _auth_reports(args) -> None:
-    """#157 报告面：`--auth-out` 落 L0 报告；给了 `--auth-run` 再落 L1 两份（emu-only/双侧）。"""
+def _auth_reports(args, judge_main=None) -> int:
+    """#157 报告面：`--auth-out` 落 L0 报告；给了 `--auth-run` 再落 L1 两份（emu-only/双侧）。
+
+    返回 L1 判定码（0=PASS/3=未认证且给了 `--auth-require-pass`）；无 `--auth-run` 时返回 0。
+    `judge_main` 仅测试注入（默认 `tas_authenticity.main`）。
+    """
     import tas_authenticity as auth
 
     dest = getattr(args, "auth_out", None)
     if not dest:
-        return
+        return 0
     out = Path(dest)
     out = out if out.is_absolute() else ROOT / out
     path = _auth_manifest_path(args)
@@ -677,17 +681,22 @@ def _auth_reports(args) -> None:
     if not run:
         print("[tas] AUTH-WARN 未给 --auth-run，L1 未执行"
               "（需产物目录含 checkpoints/cp-*.json 与 rust 末态）", file=sys.stderr)
-        return
-    rc = auth.main([
-        "judge",
-        "--manifest", str(path),
-        "--run", str(run),
-        "--auth-out", str(out),
-    ])
+        return 0
+    main = judge_main or auth.main
+    require_pass = bool(getattr(args, "auth_require_pass", False))
+    argv = ["judge", "--manifest", str(path), "--run", str(run), "--auth-out", str(out)]
+    if require_pass:
+        # 必须把 flag 传下去：judge 不带它时对 FAIL-UNREACHED 返回 0（死开关的根因之一）。
+        argv.append("--require-pass")
+    rc = main(argv)
     if rc not in (0, 3):
         raise ReplayError(f"L1 判定执行失败（tas_authenticity judge rc={rc}）")
-    if rc == 3 and getattr(args, "auth_require_pass", False):
-        raise ReplayError("L1 未认证（FAIL-UNREACHED/FAIL-INCONSISTENT）且 --auth-require-pass")
+    if rc == 3:
+        if require_pass:
+            print("[tas] AUTH-FAIL L1 未认证（判定见 auth-both.json）且 --auth-require-pass "
+                  "⇒ rc=3", file=sys.stderr)
+        return 3
+    return 0
 
 
 def cmd_replay(args) -> int:
@@ -776,11 +785,11 @@ def cmd_replay(args) -> int:
             shutil.move(str(src), str(dst))
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-    _auth_reports(args)
+    auth_rc = _auth_reports(args)
     print(f"[tas] 报告: {out / 'report.json'} / {out / 'report.md'}")
     print(f"[tas] 分歧帧 {cmp_['diverge_frames']}/{frames}（比较 {cmp_['compared']} 帧）；首分歧 "
           f"{cmp_['first_divergence'] or '无'}")
-    return 0
+    return auth_rc
 
 
 def write_parts(out: Path, payload: dict, start: int) -> None:

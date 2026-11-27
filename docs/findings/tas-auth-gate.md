@@ -24,6 +24,10 @@
 | `tools/tas_authenticity_manifest.json`（新增） | 由仓库实算的身份锚（见 §2.1） |
 | `tools/tas_replay_diff.py`（改） | `replay` 入口加 L0 前置；新增 `--manifest/--auth-out/--auth-run/--auth-require-pass` |
 
+回归：`tools/tests/test_tas_auth_replay_require_pass.py`（5 用例，pytest/直接执行均可）
+冻结「`--auth-require-pass` 必须把 flag 传给 judge、judge 的 3 必须原样成为退出码、
+无 flag 时不传、无 `--auth-run` 不调 judge、judge 异常码 fail-loud」五条契约。
+
 入口命令：
 
 ```bash
@@ -139,6 +143,22 @@ AUTH-FAIL 未认证（verdict=FAIL-UNREACHED）
 rc=3
 ```
 
+`replay` 侧同一承诺（`--auth-require-pass` ⇒ rc=3）也实测过（2026-11-27 复核退回后修）：
+
+```
+$ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
+    --frames 20 --out /tmp/r157rp2 --allow-rust-missing \
+    --auth-out /tmp/r157rp2/auth --auth-run analysis/tas-100 --auth-require-pass
+… L1 FAIL-UNREACHED … AUTH-REPORT both: …（rust_verdict=NOT_JUDGED）
+[tas] AUTH-FAIL 未认证（verdict=FAIL-UNREACHED）
+rc=3
+
+$ …（同命令去掉 --auth-require-pass）
+AUTH-REPORT both: /tmp/r157rp3/auth/auth-both.json（rust_verdict=NOT_JUDGED）
+[tas] 分歧帧 0/20（比较 13 帧）；首分歧 无
+rc=0
+```
+
 ## 4. 自检（可复跑，冻结判据）
 
 ```
@@ -194,6 +214,8 @@ FAIL-UNREACHED）；第五个样例覆盖「末帧 `EndingType∈1..5` 但无 `I
 ## 7. 复跑清单
 
 ```bash
+python3 tools/tas_authenticity.py manifest --out tools/tas_authenticity_manifest.json   # 重生成（oracle 换版后必跑）
+python3 tools/tests/test_tas_auth_replay_require_pass.py                              # replay 级 rc=3 契约
 python3 tools/tas_authenticity.py selftest
 python3 tools/tas_authenticity.py verify --manifest tools/tas_authenticity_manifest.json
 python3 tools/tas_authenticity.py judge --manifest tools/tas_authenticity_manifest.json \
@@ -202,4 +224,22 @@ python3 -c "import json;d=json.load(open('analysis/tas-100/auth/auth-both.json')
 print(d['emu']['verdict'], d['rust_verdict'], d['may_judge_rust'], d['rust']['diff_fields'])"
 wc -l movies/lordtom-metroid-100p.inputlog            # 120549（含 9 行 # 头）
 awk '!/^#/' movies/lordtom-metroid-100p.inputlog | wc -l  # 120540 = manifest.input.data_lines
+# replay 级拦截（未认证时 rc=3；去掉 flag 则 rc=0 只报告）
+python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
+    --frames 20 --out /tmp/r157rp2 --allow-rust-missing \
+    --auth-out /tmp/r157rp2/auth --auth-run analysis/tas-100 --auth-require-pass
 ```
+
+## 8. 复核退回后的修正（2026-11-27，对影 seq=2）
+
+退回项：`replay --auth-require-pass` 是**死开关**（实测 rc=0 而非 3）。根因两处：
+
+1. `_auth_reports()` 调 judge 时没把 `--require-pass` 传下去 —— judge 对 FAIL-UNREACHED 返回 0，
+   于是 `if rc == 3` 永不成立；
+2. 即便成立，那里 `raise ReplayError` 会被 `main()` 折成 **rc=2**，与 L0 拒跑同码，承诺的 3 出不来。
+
+修法（`tools/tas_replay_diff.py`）：flag 为真时向 judge argv 追加 `--require-pass`；judge 返回 3 时
+`_auth_reports` **返回 3**，`cmd_replay` 在打印报告后原样 `return auth_rc`（不经 ReplayError）。
+`tools/tests/test_tas_auth_replay_require_pass.py` 用注入的 `judge_main` 冻结该契约（不依赖模拟器）。
+另采纳两条非阻断建议：双侧报告 `conclusion` 增写「rust 末帧亦未到结局（AtEnding=0/EndingType=0），
+两侧同相 ≠ 互为证明」；§7 复跑段补 manifest 重生成命令。
