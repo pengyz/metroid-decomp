@@ -971,6 +971,17 @@ def prepare_run_dirs(run_id: str) -> dict:
     dst = xdg / "Mesen2" / "settings.json"
     if tpl.is_file() and not dst.exists():
         shutil.copy2(tpl, dst)
+    # 【#161 2026-11-27】端口 2 必须接手柄，Lua 的 emu.setInput(btn, 0, 1) 才读得到：
+    # 模板里 Nes.Port2.Type 默认 "None"（docs/spec/p2-injection-spec.md §3.2/§3.3）。
+    # 只改本 run 的隔离域副本，不动共享模板；无 P2 的用例输入恒 0，行为不变。
+    if dst.is_file():
+        try:
+            cfg = json.loads(dst.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            cfg = None
+        if isinstance(cfg, dict):
+            cfg.setdefault("Nes", {}).setdefault("Port2", {})["Type"] = "NesController"
+            dst.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"run_id": run_id, "root": root, "home": home, "xdg_config": xdg,
             "xdg_cache": cache, "tmp": tmp, "template": mesen_home()}
 
