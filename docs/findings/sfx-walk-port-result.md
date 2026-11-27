@@ -11,7 +11,7 @@
 | 2 | 真正发声仍由**下一帧 NMI** 的 SoundEngine 完成（`$B598`→`$400C-$400F=16 7F 0B 18`，软件 3 帧），未在 tick 内直接写 APU | A | §3 端到端测试；`sound_engine.asm:752-763` |
 | 3 | 「连续跑动时每 9 帧一次」在单测里钉住（18 帧两次触发）；重置帧拉长周期、`SamusRun_SetAnim` 尾跳冻结 `$53` 的现象**本卡未改**，仍按规格 §3.2 的逐帧证据 | A（单测）/ A（规格探针） | §4 |
 | 4 | TAS 4000 帧首分歧**未前移**：改前/改后同一命令均为 `f1575 $0410 4B` | A | §5 |
-| 5 | 账本 `handler_touchlist` 的锚址需随本改动重生成（`0xCBAC`→`0xCB96`），但账本属 `data/status/`，不在本卡写面 | A | §6 |
+| 5 | 账本 `handler_touchlist` 的锚址需随本改动重生成（`0xCBAC`→`0xCB96`）；账本属 `data/status/`，PMO 裁定 (b) 由后续卡闭环，本卡如实标注 | A | §6（含 15 条违规原样与闭环命令） |
 
 ## 1. 改动
 
@@ -120,9 +120,22 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
   派发），保留 push 会让账本把它继续算作「未端口」，属失真（规格 §5.4 第 3 行）。若后续要
   如实反映，应删除 push → 该条 `207→0`、`total→81625`，并按
   `l4_diff_run.py run-all` + `handler_touchlist.py --write --reason ...` 重生成账本。
-- 账本与 sidecar 属 `data/status/`、`shots_rust/`（可再生），**不在本卡写面**，需 PMO 裁定：
-  (a) 把 `data/status/handler_touchlist.json` 加进写面由本卡 `--write`；或 (b) 由后续卡按上面
-  命令重生成。本卡提交时不手改账本。
+- **本卡的裁定（PMO seq2，自动决策）= (b)**：账本与 `rust_test_count` 基线留给后续卡，本卡提交时
+  如实标注。依据：`data/status/handler_touchlist.json`、`data/status/baselines/` 都不在本卡
+  writeScopes（`crates/game-core/src/samus/`、本文件）。
+- **因此本卡交付时 `l4` 会在账本上红、`check` 只在 baseline ratchet 上 WARN**——不是代码缺陷：
+  - `tools/l4_diff_run.py run-all --allow-dirty`（本卡已跑）：矩阵 `21 / 172 / match 171 / diff 1 / blocked 0`，
+    与基线一致。
+  - `l4_touchlist_violations(matrix, shots_rust/, data/status/handler_touchlist.json)` → **15 条**：
+    14 案各「新记账 addr `0xCB96` ×N 不在触达清单」（11+33+11+11+29+9+7+7+4+8+13+44+13+7=**207**）
+    + `total_events 81625 ≠ 81832`。
+  - 后续卡按此序列闭环（预计 12 条 / `total_events=81832` / `0xCBAC` 归零并带 `stale_*`）：
+    1. 在 `data/status/handler_touchlist.json` 的 `entries` 手补一条归因（工具契约要求人先补）：
+       `{"addr":"0xCB96","asm_label":"SFX_SamusWalk（走路步声，ROM 07:CB96= A9 08 D0 06，只置 $0680 bit3；APU 由下一帧 NMI 的 SoundEngine 写 $400C-$400F=16 7F 0B 18）","push_site":"crates/game-core/src/samus/handler.rs:358 walk_sound_tick（DIVERGENCES.push(0xCB96)）","asm_ref":"prg7_engine.asm:2930 jsr SFX_SamusWalk → :2578 SFX_SamusWalk: ; 07:CB96；ROM 07:CB96=A9 08 D0 06","n_events":0,"first_tick":481,"cases":{}}`
+    2. `python3 tools/handler_touchlist.py --write --reason "#165 走路音效锚 0xCBAC→0xCB96（脚本重算 207 笔）"`；
+    3. `python3 gates/cli.py l4` 复跑，期望 `PASS` 且 `l4_touchlist_violations=[]`。
+  - 基线：`python3 gates/cli.py baseline update --metric rust_test_count --value 1305 --reason "#165 新增5条净测试（1300→1305），无删测"`。
+- 本卡提交时**不手改**任何 `data/status/` 文件。
 
 ## 7. 未覆盖 / 已知差（如实登记，不在本卡范围）
 
