@@ -1,0 +1,22 @@
+# door-chain-two —— 连续过门链（#173，规格 docs/spec/door-chain-tas-scenario.md §1.2）
+# 入口：开机（snapshot none），输入=整片影片前 2100 帧（真实起跑/开门射击，不自造按键）。
+# 判据：tools/door_chain_check.py（P1–P7），逐帧断言见该文件 docstring。
+name case-door-chain-two
+frames 2100
+snapshot none
+inputlog movies/lordtom-metroid-100p.inputlog
+watch 0056 DoorEntryStatus
+watch 0057 DoorScrollStatus
+watch 005A RoomNumber
+watch 0050 MapPosX
+watch 004F MapPosY
+capture 1520 before-door1
+capture 1560 door1-entry
+capture 1600 door1-scroll
+capture 1680 door1-inroom
+capture 1732 door1-end
+capture 1850 before-door2
+capture 1890 door2-entry
+capture 1950 door2-scroll
+capture 2020 door2-inroom
+capture 2063 door2-end
