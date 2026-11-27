@@ -191,3 +191,86 @@ fn door_chain_runs_from_tile_to_load_request() {
     let _ = MAP_POS_X;
     let _ = hit;
 }
+
+/// #154 竖滚门「房间已居中」路径（A 级 ROM 锚 `areas_common.asm:1352-1412`）。
+///
+/// 竖滚分支在 `ScrollY==0` 时不是直接写 `$56=4|$80`，而是走 `L8B6D`：
+/// `SetDoorEntryInfo(X=4)` → `VerticalRoomCentered($E21B)`（清名表门块、`ScrollDir ^= 3`、
+/// `$56 ← 1/2`）→ `txa` 再进 `SamusInDoor`（`ora #$80`）。净结果：
+/// `$57=4`、`$56=1|$80`（Samus.x bit7=1）/ `2|$80`（bit7=0）、`ScrollDir` 翻转一次。
+///
+/// 旧实现缺这段：`$56` 停在 `$84`，`ScrollDoor` 于是走 `scroll_up` 而不是水平滚，
+/// 相机朝错误方向查地图格——「第二房间向右过门」方向走错的形态来源。
+#[test]
+fn vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code() {
+    use crate::ram_map::{
+        DOOR_DELAY, DOOR_ENTRY_STATUS, DOOR_SCROLL_STATUS, SAMUS_DOOR_DATA, SCROLL_BLOCK_NT0,
+        SCROLL_BLOCK_NT3, SCROLL_DIR,
+    };
+    let mut m = Manager::default();
+    m.set_door_entry_status(0);
+    m.set_samus_door_data(2);
+    m.set_scroll_dir(0); // 竖滚
+    m.camera().set_scroll_y(0); // 房间已居中 ⇒ ROM 走 L8B6D
+    m.set_ppuctrl_zp(0);
+    m.samus().set_hi(0);
+    m.samus().set_x(0xF0); // bit7=1 ⇒ VerticalRoomCentered 的 X=1
+    m.samus().set_status(SamusStatus::Jump);
+    m.write_ram(SCROLL_BLOCK_NT3, 0x02);
+    m.write_ram(SCROLL_BLOCK_NT0, 0x01);
+
+    crate::world::update::uw_samus_enter_door(&mut m);
+
+    assert_eq!(m.read_ram(DOOR_SCROLL_STATUS), 4, "进门方向码先按竖滚写 4");
+    assert_eq!(
+        m.read_ram(DOOR_ENTRY_STATUS),
+        0x81,
+        "$56 应被 VerticalRoomCentered+SamusInDoor 覆写成 1|$80（ROM L8B6D），不是 $84"
+    );
+    assert_eq!(m.read_ram(SCROLL_DIR), 3, "ToggleScroll：ScrollDir ^= 3（竖滚→横滚）");
+    assert_eq!(m.read_ram(SCROLL_BLOCK_NT3), 0, "门名表块 NT3 擦除");
+    assert_eq!(m.read_ram(SCROLL_BLOCK_NT0), 0, "门名表块 NT0 擦除");
+    assert_eq!(m.read_ram(DOOR_DELAY), 0x12, "DoorDelay 仍为 18 帧");
+    assert_eq!(m.read_ram(SAMUS_DOOR_DATA), (2 << 4) | 2, "$58 保留动作位");
+}
+
+/// 竖门已居中但 Samus 在左半屏（x bit7=0）⇒ `$56=2|$80=$82`。
+#[test]
+fn vertical_door_while_centered_left_half_writes_left_code() {
+    let mut m = Manager::default();
+    m.set_door_entry_status(0);
+    m.set_samus_door_data(2);
+    m.set_scroll_dir(0);
+    m.camera().set_scroll_y(0);
+    m.set_ppuctrl_zp(0);
+    m.samus().set_hi(0);
+    m.samus().set_x(0x30);
+    m.samus().set_status(SamusStatus::Jump);
+    crate::world::update::uw_samus_enter_door(&mut m);
+    assert_eq!(m.door_entry_status(), 0x82, "x bit7=0 ⇒ X=2 ⇒ $56=$82");
+    assert_eq!(m.scroll_dir(), 3, "仍要翻转 ScrollDir");
+}
+
+/// 负例（旧行为）：竖门但房间未居中（`ScrollY != 0`）⇒ 不调 VerticalRoomCentered，
+/// `$56` 保持竖滚方向码（`$84` / `$83`），ScrollDir 不动。
+#[test]
+fn vertical_door_not_centered_keeps_vertical_code() {
+    for (scroll_y, ppuctrl, hi, want) in [(1u8, 0u8, 0u8, 0x84u8), (1, 0, 1, 0x83)] {
+        let mut m = Manager::default();
+        m.set_door_entry_status(0);
+        m.set_samus_door_data(2);
+        m.set_scroll_dir(0);
+        m.camera().set_scroll_y(scroll_y);
+        m.set_ppuctrl_zp(ppuctrl);
+        m.samus().set_hi(hi);
+        m.samus().set_x(0xF0);
+        m.samus().set_status(SamusStatus::Jump);
+        crate::world::update::uw_samus_enter_door(&mut m);
+        assert_eq!(
+            m.door_entry_status(),
+            want,
+            "sy={scroll_y} ppuctrl={ppuctrl} hi={hi} ⇒ 未居中不翻方向，$56={want:#04x}"
+        );
+        assert_eq!(m.scroll_dir(), 0, "未居中不翻 ScrollDir");
+    }
+}

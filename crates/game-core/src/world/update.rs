@@ -217,9 +217,30 @@ pub(crate) fn uw_en_projectiles(mem: &mut crate::frame::Manager) {
     crate::enemy::en_projectile::update_all_en_projectiles(mem);
 }
 
-/// SamusEnterDoor（$8B13——过门检）：全径实现=physics::samus_enter_door（goal-r29）。
+/// SamusEnterDoor（$8B13——过门检）：全径实现=physics::samus_enter_door（goal-r29），
+/// 并补上 ROM 在同一次调用尾部的「竖滚已居中」续步（`areas_common.asm:1400-1412` L8B6D）。
+///
+/// ROM 帧内序（A 级）：`SetDoorEntryInfo(X=4)` 写完 `$57/$56/$59/$58/status` 后，
+/// 若 `ScrollY==0`（房间已居中），立刻 `jsr VerticalRoomCentered($E21B)` +
+/// `txa` 再进 `SamusInDoor`（`ora #$80`）⇒ `$56` 由 `$84` 覆写成 `1|$80`/`2|$80`，
+/// 且 `ScrollDir ^= 3`、门名表块清零。Rust 的 `samus_enter_door` 只做了前半，
+/// 结果 `$56=$84` 让 `ScrollDoor` 走 `scroll_up`——相机朝错误方向查地图格（#154）。
+///
+/// 拆分位置只在函数边界：`physics::samus_enter_door` 保持「写方向码」这一原子的原样，
+/// 本包装按 ROM 同帧同序补续步，净状态与 ROM 等价（见 `world/tests.rs` 三条 `vertical_door_*`）。
 pub(crate) fn uw_samus_enter_door(mem: &mut crate::frame::Manager) {
+    let before = mem.door_entry_status();
     crate::samus::physics::samus_enter_door(mem);
+    let after = mem.door_entry_status();
+    // 只在「本次真的进了门」且「方向码=4（竖滚上/居中）」且「房间已居中」时续步；
+    // 已进门（before!=0）或方向码 1..3 都不走 L8B6D。
+    if before == 0 && after & 0x80 != 0 && after & 0x7F == 4 && mem.camera().scroll_y() == 0 {
+        vertical_room_centered(mem);
+        // `VerticalRoomCentered` 尾部写 `$56=x`（1/2），ROM 紧接着 `txa` 进 `SamusInDoor`
+        // 再 `ora #$80`，所以最终值要带 bit7；x 的判据与函数内一致（Samus.x bit7）。
+        let x = if mem.samus().x() & 0x80 != 0 { 1 } else { 2 };
+        mem.set_door_entry_status(x | 0x80);
+    }
 }
 
 /// UpdateAllDoors（$8B79——`jsr` 点 prg7_engine.asm:2510，件序在 SamusEnterDoor 与
