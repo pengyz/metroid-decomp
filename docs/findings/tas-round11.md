@@ -76,6 +76,10 @@ $ python3 tools/tas_replay_diff.py replay \
 {'frame': 1861, 'field': '$0401', 'offset': 1, 'emu': 110, 'rust': 109, 'diff_bytes': 8}
 ```
 
+> **口径（复核提醒）**：这条读数**带 `--allow-rust-missing`**。`replay` 默认 fail-loud，
+> 不带该标志会因 `rust 腿 32/2400 帧未 tick（前 8: [2,4,5,6,11,12,13,21]）`直接拒跑；
+> 引用本卡读数时请连同这个标志一起写。
+
 `report.json`：
 
 - `compare.coverage_note`：`判等覆盖 2368/2400 帧，rust 缺 32 帧（前 5: [2, 4, 5, 6, 11]）`；
