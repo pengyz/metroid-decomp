@@ -109,7 +109,18 @@ CHECK: PASS（10.44s）
 
 ## 5. L4 读数（commit 后干净树）
 
-见提交说明与 `shots_rust/matrix.json`：21 案 / 172 格，`match 171 / diff 1 / blocked 0`，唯一 diff 仍是既有 `case-mechanism-input-conflict` f674 84px（#6 已定谳背景面），与 round10 相同 ⇒ 无新增视觉回归。
+```
+$ python3 tools/l4_diff_run.py run-all          # EXIT=1：唯一 diff 为既有格，非新增
+用例 21 · 采集点格 172（分母=用例×采集点总数，含 blocked 0）
+match 171 · diff 1 · blocked 0 ｜ pass 171/172
+```
+
+`shots_rust/matrix.json`：`head=6a0892991762445a56416a3d4bb6beecd13eeff8`（=本卡 commit）、
+`at=2026-11-27T20:57:42Z`、`cases_total=21 / cells_total=172 / match=171 / diff=1 / blocked=0`。
+唯一非 match 格：`case-mechanism-input-conflict` f674 `c674`，84 px / 61440（与 round10 同格同值；
+#6 已定谳为载房窗精灵页切写的背景面）⇒ **无新增视觉回归**。
+
+`run-all` 退出码 1 是「未全 match」的既有语义（该既有 diff 格一直计入分母），不是本卡引入的失败。
 
 ## 6. 下一候选（不在本卡修）
 
