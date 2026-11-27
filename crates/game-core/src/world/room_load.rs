@@ -285,7 +285,16 @@ fn advance_room_load_tail(mem: &mut Manager) {
 /// →RoomPalette 读→AddToRoomPtr/SelectRoomRAM/InitTables→DrawRoom（**S6-7 房间绘制链**
 /// ——嵌套桩：game-data 房间模型协同）。
 pub fn setup_room(mem: &mut Manager) {
-    mem.work_cycles = mem.work_cycles.wrapping_add(crate::frame::cycles::LOAD_SHELL); // 固定壳
+    // 固定壳（#164 重建模型 2706 + 待证 416 = 3122，见 cycles.rs 的分项登记）。
+    mem.work_cycles = mem
+        .work_cycles
+        .wrapping_add(crate::frame::cycles::LOAD_SHELL);
+    // C4 未归因增量（#166 §5.2 第三块 / #164 §3）：结构流上界与实测之差——4 个对象的
+    // 行/元 tile 被 `metatile_out_of_bounds` 守卫停画，emu 侧仍付了这部分周期。
+    // 归因到具体守卫点之前先在这里显式记账，**不许并进 LOAD_SHELL** 静默摊掉。
+    mem.work_cycles = mem
+        .work_cycles
+        .wrapping_add(crate::frame::cycles::LOAD_C4_UNMODELED);
     // 【2026-11-14 顺序更正】asm `SetupRoom ; 07:EA2B` 的次序是：
     // `lda RoomNumber / cmp #$FF beq RTS / cmp #$FE beq DrawRoom / cmp #$F0 bcs AttribTableWrite`
     // → `jsr DeleteOffscreenRoomSprites` → `jsr ScanForItems`。

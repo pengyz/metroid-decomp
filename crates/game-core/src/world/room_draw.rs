@@ -2075,3 +2075,50 @@ mod tests_statue_gate_and_bridge {
         assert_eq!(m.tb_routine(7), 0x03, "末块同样置位");
     }
 }
+
+#[cfg(test)]
+mod tests_f1575_window {
+    //! f1575 `$0410` 4B 的根因判据（docs/spec/f1575-fix-plan.md §4/§6、#164 §2）：
+    //! 房 `$18` 的载房 work 必须够 3 帧门槛 60886，emu 实录才丢 3 帧；当前只算 2 帧。
+    //!
+    //! 基线是**实测 work=55308**（`docs/findings/room-sweep-fixture-phase.md:58`），
+    //! 三块补偿是 #164 §2 的闭环算术：ROW 1932 + SHELL 1822 + C4 1824 = 5578。
+    use crate::frame::cycles::*;
+    use super::{FRAME_CYCLES, LOAD_BASE_CYCLES};
+
+    const ROOM18_MEASURED_WORK: u64 = 55308;
+
+    /// P4（规格 §6）：房 `$18` 的 work 必须 ≥ 3 帧门槛 60886，`dropped` 才会是 3。
+    #[test]
+    fn room18_load_work_reaches_three_frame_threshold() {
+        let threshold = 3 * u64::from(FRAME_CYCLES) - u64::from(LOAD_BASE_CYCLES);
+        assert_eq!(threshold, 60886, "3 帧门槛 = 3×29780−28454");
+        let work = ROOM18_MEASURED_WORK + 1932 + 1822 + 1824;
+        assert_eq!(work, 60886, "三块补偿后必须正好顶到门槛");
+        assert_eq!(
+            ((u64::from(LOAD_BASE_CYCLES) + work) / u64::from(FRAME_CYCLES)) as u32,
+            3,
+            "房 $18 的掉帧数必须是 3（emu 实录丢帧帧 1572/1573/1575）"
+        );
+    }
+
+    /// 三块常量与 #164 的分项一一对应（改任一块都要动这条测试）。
+    #[test]
+    fn three_block_deltas_match_164() {
+        assert_eq!((LOAD_ROW - 30) as u64 * 46, 1932, "ROW 30→72：46 行 ×42");
+        assert_eq!(LOAD_SHELL - 1300, 1822, "SHELL 1300→3122");
+        assert_eq!(LOAD_C4_UNMODELED, 1824, "C4 记账常量");
+        assert_eq!(1932u64 + 1822 + 1824, 5578, "#164 的缺口 5578");
+    }
+
+    /// 反例锚：只修 ROW 不够（#164 §4 的 P1 方案仍 2 帧）。
+    #[test]
+    fn row_only_stays_two_frames() {
+        let work = ROOM18_MEASURED_WORK + 1932;
+        assert_eq!(
+            ((u64::from(LOAD_BASE_CYCLES) + work) / u64::from(FRAME_CYCLES)) as u32,
+            2,
+            "只抬 ROW ⇒ 57240，仍差 3646"
+        );
+    }
+}

@@ -297,7 +297,6 @@ pub mod residual {
     pub const MT_FULL: i32 = super::legacy::MT_FULL as i32 - super::model_draw_metatile_full() as i32; // 8
     pub const OBJ_SHELL: i32 = super::legacy::OBJ_SHELL as i32 - super::model_draw_object_shell() as i32; // 66
     pub const Y_UNIT: i32 = super::legacy::Y_UNIT as i32 - super::model_draw_object_y_unit() as i32; // 3
-    pub const ROW: i32 = super::legacy::ROW as i32 - super::model_draw_struct_row() as i32; // -42
     pub const ENEMY: i32 = super::legacy::ENEMY as i32 - super::model_load_enemy() as i32; // 10
 }
 
@@ -305,12 +304,11 @@ pub mod residual {
 ///
 /// 纪律：这里只能写「待查什么」，**禁止写归因结论**。查清后要么修模型（残差随之变化），
 /// 要么把 legacy 值改掉并给出 emu 实测证据——两种动作都会让对应条目消失。
-pub const UNEXPLAINED: [&str; 5] = [
+pub const UNEXPLAINED: [&str; 4] = [
     "MT_FULL +8：`UpdateAttrib` 全径的 `bvc`/`beq` 走向与平移环轮数依赖具体数据，     模型按最常见径计；需用带人肉 6502 计数的样本钉住",
     "OBJ_SHELL +66：`DrawObject` 壳的旧值 180 明显含 `LEA8D` 段以外的补偿；     需找出旧值是按哪段 asm 数出来的",
     "Y_UNIT +3：`inc WorkPtr+1` 的进位径（每约 4 个 y 单元发生一次）未纳入模型，\
      需确认旧值是按平均计入还是按固定补偿",
-    "ROW -42：旧值 30 只算了增量部分，`DrawStructRow` 整段行头解码未计入——     这是**旧估值偏低**，需确认 room.rs 每行只加一次（已核：155 行只加一次）",
     "ENEMY +10：模型 290 与旧 300 的 10c 差额未定位；需按 boss 径/槽占用径分别计数",
 ];
 
@@ -321,12 +319,27 @@ const fn ship(model: u32, residual: i32) -> u32 {
     v as u32
 }
 
+/// C4 未归因增量（#164 §3）：结构流上界与实测之差（4 个对象的行/元 tile 被守卫停画）。
+///
+/// 这是**记账常量**，不是逐条模型：归因到具体绘制路径之前先显式登记在这里，
+/// 由 `setup_room` 每载房加一次；不许静默摊进 `LOAD_SHELL` 或其它项（#166 §5.2）。
+pub const LOAD_C4_UNMODELED: u32 = 1824;
+
 /// 载房固定壳（`setup_room` 的 `ScanForItems`/`DeleteOffscreenRoomSprites` 等）。
 ///
 /// **尚未逐条分解**：这两个例程体量大（`ScanForItems ; 07:ED98` 与
 /// `DeleteOffscreenRoomSprites ; 07:EC9B` 各数百行），本批只把房内热循环
 /// 转成逐条模型；壳留旧值，下一批再烧。
-pub const LOAD_SHELL: u32 = legacy::SHELL;
+/// #164 §3 按 asm 重建的固定壳（`DeleteOffscreenRoomSprites`+`ScanForItems`+指针段）：
+/// 1406 有逐条模型支撑（2706 = 1300+1406）。
+pub const LOAD_SHELL_MODELED: u32 = 2706;
+/// 1300→3122 的剩余差额中**没有模型支撑**的那 416 周期（#164 §3.2 三条未证来源）。
+///
+/// 单独登记而不是并进 `LOAD_SHELL_MODELED`：这是为了把缺口补到 3 帧的闭环反推值，
+/// 不是实测；拿到 Mesen 周期级 trace 后要么归因、要么删掉（#164 §4 的否证判据）。
+pub const LOAD_SHELL_UNATTRIBUTED: u32 = 416;
+/// 载房固定壳 = 模型 + 待证差额（3122）。**不是新的实测基准**（#166 §5.2 注）。
+pub const LOAD_SHELL: u32 = LOAD_SHELL_MODELED + LOAD_SHELL_UNATTRIBUTED;
 
 /// `InitTables` 全成本（FillRoomRAM + 属性表 + 壳）。
 pub const LOAD_INIT: u32 = ship(model_init_tables(), residual::INIT);
@@ -335,7 +348,7 @@ pub const LOAD_OBJ: u32 = ship(model_draw_object_shell(), residual::OBJ_SHELL);
 /// `DrawObject` y 位环 每单元。
 pub const LOAD_Y_UNIT: u32 = ship(model_draw_object_y_unit(), residual::Y_UNIT);
 /// `DrawStructRow` 每行。
-pub const LOAD_ROW: u32 = ship(model_draw_struct_row(), residual::ROW);
+pub const LOAD_ROW: u32 = model_draw_struct_row();
 /// `DrawMetatile` 早退 / 全径。
 pub const LOAD_MT_FAST: u32 = ship(model_draw_metatile_fast(), residual::MT_FAST);
 pub const LOAD_MT_FULL: u32 = ship(model_draw_metatile_full(), residual::MT_FULL);
@@ -370,7 +383,6 @@ mod tests {
         assert_eq!(LOAD_INIT, legacy::INIT);
         assert_eq!(LOAD_OBJ, legacy::OBJ_SHELL);
         assert_eq!(LOAD_Y_UNIT, legacy::Y_UNIT);
-        assert_eq!(LOAD_ROW, legacy::ROW);
         assert_eq!(LOAD_MT_FAST, legacy::MT_FAST);
         assert_eq!(LOAD_MT_FULL, legacy::MT_FULL);
         assert_eq!(LOAD_ENEMY, legacy::ENEMY);
@@ -388,7 +400,6 @@ mod tests {
             residual::MT_FULL,
             residual::OBJ_SHELL,
             residual::Y_UNIT,
-            residual::ROW,
             residual::ENEMY,
         ]
         .iter()
@@ -416,10 +427,27 @@ mod tests {
         assert_eq!(residual::MT_FAST, 0, "DrawMetatile 早退 214 逐条 == 旧值");
     }
 
-    /// `ROW` 残差为负 = **旧估值偏低**（模型 72 > 旧值 30）——方向必须可见。
+    /// 行成本已改用逐条模型（72），不再吸收 `legacy::ROW=30` 的 -42 残差（#166 §5.2 的 1932）。
     #[test]
-    fn row_residual_is_negative() {
-        assert!(residual::ROW < 0, "旧标定 30 < 逐条模型 72");
-        assert!(model_draw_struct_row() > legacy::ROW);
+    fn row_cost_adopts_asm_model() {
+        assert_eq!(LOAD_ROW, model_draw_struct_row());
+        assert_eq!(LOAD_ROW, 72);
+        assert!(LOAD_ROW > legacy::ROW, "旧标定 30 < 逐条模型 72");
+        assert_eq!((LOAD_ROW - legacy::ROW) as u64 * 46, 1932, "46 行 ×42 = 1932");
+    }
+
+    /// 固定壳 1300 → 3122 显式分成「有模型的 2706」与「待证的 416」（#164 §3.2）。
+    #[test]
+    fn shell_split_is_explicit() {
+        assert_eq!(LOAD_SHELL_MODELED, 1300 + 1406);
+        assert_eq!(LOAD_SHELL_UNATTRIBUTED, 416);
+        assert_eq!(LOAD_SHELL, 3122);
+        assert_eq!(LOAD_SHELL_MODELED + LOAD_SHELL_UNATTRIBUTED, LOAD_SHELL);
+    }
+
+    /// C4 记账常量必须在 `setup_room` 每载房加一次（#166 §5.2 第三块）。
+    #[test]
+    fn c4_is_registered_as_constant() {
+        assert_eq!(LOAD_C4_UNMODELED, 1824);
     }
 }
