@@ -2395,6 +2395,39 @@ mod tests_walk_sound_delay {
         assert_eq!(walk_sound_delay(&m), 0x09);
     }
 
+    /// 卡面「静止/受伤/死亡不发声」的结构证据：`walk_sound_tick` 只在 `samus_run` 的
+    /// `samL08` 末件里调用（asm `07:CD2B` 属 `SamusRun` 段落），stand/jump/dead/door 各
+    /// handler 都不经过它。逐 handler 钉住：预置 `$53=5` 后调用，计数器一帧也不减、
+    /// 不记 `$CB96` 锚、下一帧 SoundEngine 也不写 noise 通道。
+    #[test]
+    fn non_run_handlers_never_tick_walk_sound() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        for (name, h) in [
+            ("stand", samus_stand as fn(&mut Manager)),
+            ("jump", samus_jump),
+            ("dead", samus_dead),
+            ("door", samus_door),
+        ] {
+            let mut m = Manager::default();
+            m.write_ram(WALK_SOUND_DELAY, 0x05);
+            crate::frame::DIVERGENCES.with(|d| d.borrow_mut().clear());
+            h(&mut m);
+            assert_eq!(walk_sound_delay(&m), 0x05, "{name}: 非跑动 handler 不得递减 $53");
+            // 其他 handler 各有自己的占位锚（如 stand 记 0x0CC36），故只断言不记走路锚。
+            assert!(
+                !crate::frame::DIVERGENCES.with(|d| d.borrow().contains(&0xCB96)),
+                "{name}: 非跑动 handler 不得记 SFX_SamusWalk 锚（$CB96）"
+            );
+            crate::frame::nmi::sound_engine(&mut m);
+            assert!(
+                m.apu_log.iter().all(|(a, _)| *a != 0x400C),
+                "{name}: 非跑动 handler 不得触发 noise 通道"
+            );
+        }
+    }
+
     /// 端到端：置旗 → 下一帧 SoundEngine 派发 `$B598` → `$400C-$400F = 16 7F 0B 18`
     /// （SFXData@SamusWalk `$B21D`）+ 软件时长 3 帧（`$B598` `lda #$03`）。
     /// 对应 asm `07:CB96` 之后的执行链（sound_engine.asm:752-763）。

@@ -54,7 +54,7 @@ test ...::walk_sfx_reaches_apu_noise_registers_via_sound_engine ... FAILED
 ```
 
 `test result: FAILED. 6 passed; 3 failed;`（同模块原有 4 条 + 3 条新红灯里的第 2 条… 见下：
-改后同命令 **9 passed / 0 failed**）。
+改后同命令 **10 passed / 0 failed**）。
 
 改后实测（`cargo test -p game-core --lib tests_walk_sound_delay`）：
 
@@ -71,6 +71,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored
 | `walk_sound_tick_nonzero_frame_stays_silent` | 非归零帧只递减：不记锚、无 `$400C` 写 |
 | `walk_sound_tick_fires_every_nine_frames_when_running` | `9,8,…,1,9` 周期 9：18 帧恰好两次触发，末值 `$53=9` |
 | `walk_sfx_reaches_apu_noise_registers_via_sound_engine` | 端到端四寄存器值 + 软件时长 3 帧 + ClearInitFlags 不重复派发 |
+| `non_run_handlers_never_tick_walk_sound` | 卡面「静止/受伤/死亡不发声」的结构证据：stand/jump/dead/door 四个 handler 逐个数帧，`$53` 一帧也不减、不记 `$CB96`、下一帧 SoundEngine 不写 noise 通道 |
 
 APU 写序对照（`SFXData@SamusWalk = $B21D = 16 7F 0B 18`，`07:CB96` 之后的执行链）：
 
@@ -134,7 +135,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
        `{"addr":"0xCB96","asm_label":"SFX_SamusWalk（走路步声，ROM 07:CB96= A9 08 D0 06，只置 $0680 bit3；APU 由下一帧 NMI 的 SoundEngine 写 $400C-$400F=16 7F 0B 18）","push_site":"crates/game-core/src/samus/handler.rs:358 walk_sound_tick（DIVERGENCES.push(0xCB96)）","asm_ref":"prg7_engine.asm:2930 jsr SFX_SamusWalk → :2578 SFX_SamusWalk: ; 07:CB96；ROM 07:CB96=A9 08 D0 06","n_events":0,"first_tick":481,"cases":{}}`
     2. `python3 tools/handler_touchlist.py --write --reason "#165 走路音效锚 0xCBAC→0xCB96（脚本重算 207 笔）"`；
     3. `python3 gates/cli.py l4` 复跑，期望 `PASS` 且 `l4_touchlist_violations=[]`。
-  - 基线：`python3 gates/cli.py baseline update --metric rust_test_count --value 1305 --reason "#165 新增5条净测试（1300→1305），无删测"`。
+  - 基线：`python3 gates/cli.py baseline update --metric rust_test_count --value 1306 --reason "#165 新增6条净测试（1300→1306），无删测"`。
 - 本卡提交时**不手改**任何 `data/status/` 文件。
 
 ## 7. 未覆盖 / 已知差（如实登记，不在本卡范围）
