@@ -30,7 +30,7 @@
   },
   {
    "addr": "0xCBAC",
-   "asm_label": "SFX_SamusJump（ROM 07:CBAC）——注：本锚实际由走路音效节拍写入，ROM 对应调用是 07:CD36 `jsr SFX_SamusWalk`(07:CB96)（07:CD2B 为 samL08 标号起点，其指令是 `jsr $CDBF`），地址疑误，见 docs/findings/handler-touchlist-baseline.md §3",
+   "asm_label": "走路音效节拍占位锚（址 07:CBAC 的 ROM 名义是 SFX_SamusJump）——注：本锚实际由走路音效节拍写入，ROM 对应调用是 07:CD36 `jsr SFX_SamusWalk`(07:CB96)（07:CD2B 为 samL08 标号起点，其指令是 `jsr $CDBF`），地址疑误，见 docs/findings/handler-touchlist-baseline.md §3",
    "push_site": "crates/game-core/src/samus/handler.rs:347 walk_sound_tick（DIVERGENCES.push(0xCBAC)）",
    "asm_ref": "refs/m1disasm/SRC/prg7_engine.asm:2601（SFX_SamusJump）/ :2578（SFX_SamusWalk=07:CB96）/ :2930（07:CD36 调用点，samL08 标号起于 07:CD2B）",
    "n_events": 207,
