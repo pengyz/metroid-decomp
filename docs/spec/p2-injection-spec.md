@@ -98,6 +98,25 @@ sta MainRoutine
 帧号（0-based 索引，inputlog 行号 −1）：22450 / 45740 / 64584 / 68935 / 77268 / 78025 / 91033 / 91789 / 97496 / 100475 / 105808。
 这解释了为什么只喂 P2、不喂 P1 START 时不会进密码屏：缺前半步。
 
+### 2.5 判据：A+UP 被消费的完整前提（#163 补，A 级）
+
+「`Joy2Status=0x88`」只是**必要条件**，不能单独用来判「A+UP 生效」。完整链条：
+
+| 步 | 位置 | 条件 | 效果 |
+|---|---|---|---|
+| 1 | `GoMainRoutine ; 07:C114` | `Joy1Change & START` 且**当帧** `MainRoutine==3 (GameEngine)` | `MainRoutine` → **5 (PauseMode)** |
+| 2 | `PauseMode ; 07:C9B1` | **当帧** `MainRoutine==5`，且 `Joy2Status & (A|UP) == (A|UP)`，且 `EndTimer+1($010B)==0xFF` | `inc MainRoutine` → **6 (GoPassword)** |
+| 3 | 后续帧 | `MainRoutine==6` 且 `GameMode` 变 1 | 密码屏渲染 |
+
+⇒ 判据两条，缺一不可：
+
+- **注入命中**：`$0015` 在事件帧后 1–2 帧内出现 `0x88`（读取相位，见 §4.1）。
+- **被消费**：命中帧 `MainRoutine==5`，且 1–2 帧内 `MainRoutine` 变 6。
+- **被丢弃（不是缺陷）**：命中帧 `MainRoutine ∉ {3,5}`（如 4 = PrepareGameOver、1/2/8 = 标题/Intro 流程，或 `GameMode=1` 的 title/password 面）时 A+UP 不产生效果。
+- **采样相位**：trace 在「帧执行后」采样，所以被消费不表现为 `MainRoutine==5` 停留，而是**前一帧 3、命中帧已 6、+3 帧 `GameMode` 变 1**（`GoPassword 07:C9C4` 设 `TitleRoutine=DisplayPassword` 后关屏）。整片实测 11 次里 3 次走这条路（`docs/findings/p2-full-movie.md`）。
+
+反例（本仓实测）：整片回放第 1 次命中 f22452 时 `MainRoutine=1`（前帧 4、`GameMode=1`），A+UP 被丢弃、不进 6（`docs/findings/p2-injection-result.md §5`）；合成用例在 `MainRoutine=3` 时同帧 START+A+UP → 下一帧 6（§4）。
+
 ## 3. Mesen 侧 API（A 级）
 
 ### 3.1 内嵌文档
