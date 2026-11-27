@@ -46,6 +46,9 @@ pub mod enemy_extra_face;
 /// B2 收口第二批：零页敌 AI / 结局链 union 面 `$007A-$0090`（23 B）typed 声明层（卡 #131）。
 pub mod enemy_ai_zero_page_face;
 pub mod samus_projectile_face;
+/// B2 收口第六批（#168）：页 1 残余两段 `$0100-$0105`（6 B）+ `$0110-$01CF`（192 B）的不透明
+/// Owner 面；`$01D0-$01FF` 6502 栈按 #155/#97 继续留 Undeclared。
+pub mod page1_residual_face;
 pub mod zero_page_extra_face;
 pub mod pickup_quota_face;
 #[cfg(test)]

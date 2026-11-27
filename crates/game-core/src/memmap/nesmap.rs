@@ -254,7 +254,7 @@ pub fn spec_face() -> [NesSpan; 2] {
 ///
 /// `dump_json`（静态腿/门禁）与动态腿（`verify_shim`）共用本表：新增实体只改这里，
 /// 避免两份类型清单漂移导致动态证据覆盖不到新声明。
-pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 26] {
+pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 27] {
     [
         // B1-b 第二批：零页 `$0000-$0032`（51 B：手柄位面 / NMI 握手 / 主循环号 / 帧计数 /
         // 随机数 / 备用）的 typed 声明层。行为仍在 frame/、input/、title/（裸地址读写）。
@@ -309,8 +309,8 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 26] {
             crate::memmap::wave_beam_face::WaveBeamFace::SPANS,
         ),
         // B2-c：页 1 变量面 `$0108-$010F`（8 B，asm 具名）+ `$01D0-$01FF`（48 B，6502 栈）
-        // 的显式 ephemeral 声明。段 B `$0110-$01CF`（192 B 零写空档）故意不声明，留在
-        // Undeclared（见 `stack_page_face` 模块文档）。
+        // 的显式 ephemeral 声明。段 B `$0110-$01CF`（192 B 零写空档）由 `Page1Residual` 面
+        // 按 #168/#155 登记为不透明 Owner（语义 C 级）；栈段仍不声明，继续留 Undeclared。
         (
             "StackPage",
             crate::memmap::stack_page_face::StackPageFace::SPANS,
@@ -337,7 +337,7 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 26] {
         ),
         // B2 收口第四批（#125 收口/#139）：零页补面 `$0034-$0079` 的 9 段具名变量（52 B）。
         // 段间不连续：`$0033/$0037-$003A/$0049/$004F-$0052` 已各自是 `Unmodeled`，
-        // `$0110-$01FF` 按 `stack_page_face` 裁定故意留在 `Undeclared`。
+        // `$0110-$01FF` 的栈段按 `stack_page_face` 裁定故意留在 `Undeclared`。
         (
             "ZeroPageExtra",
             crate::memmap::zero_page_extra_face::ZeroPageExtraFace::SPANS,
@@ -347,6 +347,13 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 26] {
         (
             "PickupQuota",
             crate::memmap::pickup_quota_face::PickupQuotaFace::SPANS,
+        ),
+        // B2 收口第六批（#168）：页 1 残余两段 `$0100-$0105`（6 B）+ `$0110-$01CF`（192 B）。
+        // 不透明 Owner 面：H 只有 ClearSamusStats 清零窗口、G 零访问，故字段 `_todo_`（C 级）；
+        // `$01D0-$01FF` 栈段仍不声明，继续留 Undeclared。
+        (
+            "Page1Residual",
+            crate::memmap::page1_residual_face::Page1ResidualFace::SPANS,
         ),
     ]
 }
@@ -501,11 +508,12 @@ mod tests {
         // B2 收口第二批（#131）：零页敌 AI / 结局链 union 面 `$007A-$0090` 23 B。
         // B2 收口第三批（#138）：弹槽族 `$03D0-$03FF` 48 B。
         // B2 收口第四批（#139）：零页补面 `$0034-$0079` 9 段共 52 B。
-        // 1373 + 23 + 48 + 52 + 4 = 1500（额外面 224 不变）。算式逐项可复算，不写魔数。
-        let anchor = (1373 + 23 + 48 + 52 + 4, 224);
+        // B2 收口第六批（#168）：页 1 残余两段 `$0100-$0105`(6) + `$0110-$01CF`(192) = 198 B。
+        // 1373 + 23 + 48 + 52 + 4 + 198 = 1698（额外面 224 不变）。算式逐项可复算，不写魔数。
+        let anchor = (1373 + 23 + 48 + 52 + 4 + 198, 224);
         assert!(
             json.contains(&format!("\"coverage\":[{},{}]", anchor.0, anchor.1)),
-            "owner 字节数锚点（1373 + 敌 AI union 面 23 B + 弹槽族 48 B + 零页补面 52 B + 掉落配额 4 B = {}；额外面 {}）",
+            "owner 字节数锚点（1373 + 敌 AI union 面 23 B + 弹槽族 48 B + 零页补面 52 B + 掉落配额 4 B + 页 1 残余面 198 B = {}；额外面 {}）",
             anchor.0,
             anchor.1
         );

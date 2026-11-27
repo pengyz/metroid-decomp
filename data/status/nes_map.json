@@ -12,7 +12,7 @@
   ],
   "face_total": 2272,
   "owner_bytes": [
-    1500,
+    1698,
     224
   ],
   "owner_spans": [
@@ -93,12 +93,20 @@
       "len": 4
     },
     {
+      "start": 256,
+      "len": 6
+    },
+    {
       "start": 262,
       "len": 2
     },
     {
       "start": 264,
       "len": 8
+    },
+    {
+      "start": 272,
+      "len": 192
     },
     {
       "start": 512,
@@ -642,7 +650,7 @@
       ]
     }
   ],
-  "undeclared_total": 351,
+  "undeclared_total": 153,
   "undeclared": [
     {
       "start": 145,
@@ -666,7 +674,7 @@
     },
     {
       "start": 254,
-      "len": 8,
+      "len": 2,
       "kind": "undeclared",
       "refs": [
         "world/room_load.rs:32",
@@ -675,8 +683,8 @@
       ]
     },
     {
-      "start": 272,
-      "len": 240,
+      "start": 464,
+      "len": 48,
       "kind": "undeclared",
       "refs": [
         "ui/hud.rs:47",
@@ -926,6 +934,17 @@
       "undeclared_total": 351,
       "state_sha256": "3f5183fab62d3dd7360a93a7c507fbcaf21b0721aeb8f57578f8f683c1dc5df1",
       "prev_sha256": "e7881264acb5c6ae9bb49ea50e175b379c5c14b6929566d004a4257f6785ef1f"
+    },
+    {
+      "ts": "2026-11-28T02:31:10+08:00",
+      "reason": "Undeclared 切片二 H+G（#168）：页 1 残余面 $0100-$0105(6B) + $0110-$01CF(192B) 登记为不透明 Owner（C 级语义，访问 A 级）；$01D0-$01FF 栈按 #155/#97 继续留 Undeclared",
+      "owner_total": 1922,
+      "view_bytes": 23,
+      "view_only_bytes": 0,
+      "unmodeled_total": 197,
+      "undeclared_total": 153,
+      "state_sha256": "7d36d5124be1c3a68863b06d95260b243763266a6b5684f90ce5d89bceabc0f1",
+      "prev_sha256": "8a6cb7501d5d4b92b7893aca6fb94619f8b88c5ea61324e3dbb47a20b38ddc59"
     }
   ]
 }

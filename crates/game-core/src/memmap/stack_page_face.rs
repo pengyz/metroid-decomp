@@ -5,15 +5,19 @@
 //! | 段 | 地址 | 长度 | 结论 | 本模块怎么处理 |
 //! |---|---|---|---|---|
 //! | A：具名变量 | `$0108-$010F` | 8 B | 可 typed（8 个具名字段，A 级） | `Owner` 面 + 字段访问器 |
-//! | B：空档 | `$0110-$01CF` | 192 B | 不可 typed（零显式访问、10 009 份 trace 全 0） | **不声明**，留 Undeclared（见下） |
+//! | B：空档 | `$0110-$01CF` | 192 B | 无可考语义（零显式访问、trace 全 0） | 本模块不声明；#168 起由 `Page1ResidualFace` 作不透明 Owner 登记（见下） |
 //! | C：栈真身 | `$01D0-$01FF` | 48 B | 只能 ephemeral（`php/pha/jsr/rts` 隐式写） | **不声明**，留 Undeclared（见下） |
 //!
-//! 【段 B 为什么不声明】它是「没有任何游戏语义的空档」：反汇编里对 `$0110-$01FF` 的显式访问
-//! 是 0 处（唯一带索引的页 1 写是 `ClearSamusStats` 的 `sta $0100,y`，y 上界 `$0F`），
-//! 10 009 份 trace 里这 192 B 全 0。把它切成字段会是伪语义；把它声明成 `Unmodeled`
-//! 又会**增加** Unmodeled 计数，而 `tools/nes_map_check.py` 的棘轮只允许 Unmodeled 下降
-//! （见该脚本 docstring）。所以最诚实的做法是让它继续留在 Undeclared——账面写「这段没人认领」，
-//! 与我们已知的事实完全一致；等哪天发现写点再开卡。
+//! 【段 B 为什么本模块不声明（#168 后改由不透明面登记）】它是「没有任何游戏语义的空档」：
+//! 反汇编里对 `$0110-$01FF` 的显式访问是 0 处（唯一带索引的页 1 写是 `ClearSamusStats` 的
+//! `sta $0100,y`，y 上界 `$0F`），trace 里这 192 B 全 0。把它切成具名字段会是伪语义；
+//! 声明成 `Unmodeled` 又会**增加** Unmodeled 计数，而 `tools/nes_map_check.py` 的棘轮只允许
+//! Unmodeled 下降。#97 当时的取舍是留在 Undeclared；**#155 规格复核后改判**：按
+//! `spare_face.rs` 的先例，把「边界已知、语义未考」的段登记成 `_todo_` 命名的**不透明
+//! Owner 面**（`crate::memmap::page1_residual_face::Page1ResidualFace`，#168 落地）。
+//! 事实结论不变（仍是零访问、零命名、语义 C 级），只是账面处置从 Undeclared 改成 Owner。
+//! 注意：`Page1ResidualFace` 认领 G 后，将来若在 G 内发现真实字段，需要拆分既有 Owner span，
+//! 那要单独的门禁裁定。
 //!
 //! 【段 C 为什么不声明（连 Ephemeral 也不声明）】它是 6502 的调用栈（NMI 入口每帧固定压
 //! 4 B，`prg7_engine.asm:233-241`），内容每帧变，Rust 侧根本没有这个栈；声明成 `Owner`
@@ -146,10 +150,10 @@ impl NesMapped for StackPageFace {
 
     /// 只有段 A：8 B `Owner`（typed 真相）。
     ///
-    /// 段 B（`$0110-$01CF`，192 B 零写空档）与段 C（`$01D0-$01FF`，48 B 6502 栈）
-    /// **故意都不声明**：见模块文档（前者无游戏语义，后者是每帧变的 CPU 栈；
-    /// 声明 `Ephemeral` 会破坏 `nes_map_check --write` 的「Owner/View 增量 ==
-    /// Unmodeled/Undeclared 减量」等式）。
+    /// 段 B（`$0110-$01CF`）**不由本面声明**：#168 起它归
+    /// `Page1ResidualFace` 的不透明 Owner span（见模块文档）；段 C（`$01D0-$01FF`，48 B
+    /// 6502 栈）继续不声明——声明 `Ephemeral` 会破坏 `nes_map_check --write` 的
+    /// 「Owner/View 增量 == Unmodeled/Undeclared 减量」等式。
     const SPANS: &'static [(NesSpan, SpanKey)] =
         &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
 
