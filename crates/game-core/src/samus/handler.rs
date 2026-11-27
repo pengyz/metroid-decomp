@@ -337,14 +337,25 @@ pub fn samus_run(mem: &mut Manager) {
 /// 只经下面两个 helper 访问，不散落裸字面量。
 const WALK_SOUND_DELAY: u16 = 0x0053;
 
-/// `07:CD2B`（`samL08` 尾件）：`dec WalkSoundDelay`；归零帧重载 9 并应 `jsr SFX_SamusWalk`
-/// （SFX 未端口 ⇒ 只记 DIVERGENCES 锚 `$CBAC`，计数面保真）。
+/// `07:CD2B`（`samL08` 尾件）：`dec WalkSoundDelay`（`CD2E` `C6 53 D0 07`）；
+/// 归零帧重载 9（`A9 09`）并 `jsr SFX_SamusWalk`（`CD36` `20 96 CB`）。
+///
+/// #165：`SFX_SamusWalk`（`07:CB96` `A9 08 D0 06`）只置 `SFXNoiseInitFlags($0680)` bit3，
+/// 不直接写 APU——真正发声由**下一帧 NMI** 的 SoundEngine 派发
+/// `SamusWalkSFXInit($B598)`（`$400C-$400F ← 16 7F 0B 18`，软件时长 3 帧），
+/// 保留 1 帧调度相位（`SoundEngine` 在 NMI、`samL08` 在主循环）。
+///
+/// 记账锚随之更正为 `$CB96`（原 `$CBAC` 是 `SFX_SamusJump`，`A9 02 D0 12`）。
 fn walk_sound_tick(mem: &mut Manager) {
+    /// `sfxNoise_SamusWalk = %00001000`（`constants.asm:149`；`07:CB96 lda #$08`）。
+    const SFX_NOISE_SAMUS_WALK: u8 = 0x08;
     let addr = WALK_SOUND_DELAY;
     let wd = mem.read_ram(addr);
     if wd.wrapping_sub(1) == 0 {
         mem.write_ram(addr, 0x09);
-        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0xCBAC));
+        // `jsr SFX_SamusWalk`（07:CD36）→ `07:CB96`：置 noise-init 旗 bit3。
+        crate::sound::hook::set_sfx_noise_init(mem, SFX_NOISE_SAMUS_WALK);
+        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0xCB96));
     } else {
         mem.write_ram(addr, wd.wrapping_sub(1));
     }
@@ -2298,5 +2309,121 @@ mod tests_walk_sound_delay {
         set_walk_sound_delay(&mut m, 0x09);
         assert_eq!(walk_sound_delay(&m), 0x09);
         assert_eq!(m.samus().hurt(), 0x00, "SetSamusRun 只写 $53");
+    }
+
+    // ===== #165：SFX_SamusWalk 端口（红灯先行，改前必红）=====
+
+    /// `07:CD36`=`20 96 CB`（`jsr SFX_SamusWalk`）；`07:CB96`=`A9 08 D0 06`
+    /// （置 `SFXNoiseInitFlags($0680)` bit3）。旧形记的 `$CBAC` 是 `SFX_SamusJump`
+    /// （`A9 02 D0 12`）——锚错址。#165 红灯：改前此断言必须失败。
+    #[test]
+    fn walk_sound_tick_records_sfx_samus_walk_anchor_cb96() {
+        let mut m = Manager::default();
+        m.write_ram(WALK_SOUND_DELAY, 0x01); // 本帧 dec→0 ⇒ 归零分支
+        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().clear());
+        walk_sound_tick(&mut m);
+        let anchors = crate::frame::DIVERGENCES.with(|d| d.borrow().clone());
+        assert_eq!(
+            anchors,
+            vec![0xCB96],
+            "归零帧应记 SFX_SamusWalk 锚 $CB96（07:CD36 jsr $CB96），不是 $CBAC"
+        );
+    }
+
+    /// 归零帧必须请求 noise 通道的 walk SFX（`$0680` bit3=`0x08`）——直接观察
+    /// 下一帧 SoundEngine 的 APU 写，而不是读 `$0680` 裸址（typed 面纪律：
+    /// 测试不得新增对 `ram_map` 符号的直接依赖）。改前必红：旧形不置旗，
+    /// sound_engine 无 NOISE_VOL 写。
+    #[test]
+    fn walk_sound_tick_zero_frame_requests_noise_walk_sfx() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut m = Manager::default();
+        m.write_ram(WALK_SOUND_DELAY, 0x01);
+        walk_sound_tick(&mut m);
+        crate::frame::nmi::sound_engine(&mut m);
+        let apu = |addr: u16| {
+            m.apu_log
+                .iter()
+                .rev()
+                .find(|(a, _)| *a == addr)
+                .map(|(_, v)| *v)
+        };
+        assert_eq!(apu(0x400C), Some(0x16), "归零帧须让下一帧 NMI 播 walk（NOISE_VOL=0x16）");
+    }
+
+    /// 非归零帧只递减、不请求 SFX（asm 只在归零分支 `jsr $CB96`）。
+    #[test]
+    fn walk_sound_tick_nonzero_frame_stays_silent() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut m = Manager::default();
+        m.write_ram(WALK_SOUND_DELAY, 0x09);
+        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().clear());
+        walk_sound_tick(&mut m);
+        assert_eq!(walk_sound_delay(&m), 0x08);
+        assert!(
+            crate::frame::DIVERGENCES.with(|d| d.borrow().is_empty()),
+            "非归零帧不得记锚"
+        );
+        crate::frame::nmi::sound_engine(&mut m);
+        assert!(
+            m.apu_log.iter().all(|(a, _)| *a != 0x400C),
+            "非归零帧不得触发 noise 通道写（旧形若误置旗会在此爆）"
+        );
+    }
+
+    /// 连续跑动（每帧都走 `samL08`）：9,8,…,1,9 周期 9 ⇒ 18 帧恰好两次触发，
+    /// 与 #162 规格 §3.2 的 946/955… 段一致（`07:CD2E` `C6 53 D0 07`）。
+    #[test]
+    fn walk_sound_tick_fires_every_nine_frames_when_running() {
+        let mut m = Manager::default();
+        m.write_ram(WALK_SOUND_DELAY, 0x09);
+        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().clear());
+        let count = |d: &std::cell::RefCell<Vec<u16>>| d.borrow().len();
+        for _ in 0..9 {
+            walk_sound_tick(&mut m);
+        }
+        assert_eq!(walk_sound_delay(&m), 0x09, "第 9 帧归零重载");
+        assert_eq!(crate::frame::DIVERGENCES.with(|d| count(d)), 1, "9 帧一次");
+        for _ in 0..9 {
+            walk_sound_tick(&mut m);
+        }
+        assert_eq!(crate::frame::DIVERGENCES.with(|d| count(d)), 2, "18 帧两次");
+        assert_eq!(walk_sound_delay(&m), 0x09);
+    }
+
+    /// 端到端：置旗 → 下一帧 SoundEngine 派发 `$B598` → `$400C-$400F = 16 7F 0B 18`
+    /// （SFXData@SamusWalk `$B21D`）+ 软件时长 3 帧（`$B598` `lda #$03`）。
+    /// 对应 asm `07:CB96` 之后的执行链（sound_engine.asm:752-763）。
+    #[test]
+    fn walk_sfx_reaches_apu_noise_registers_via_sound_engine() {
+        if !game_data::assets::ensure_ready() {
+            return; // 资产包缺失：环境问题，不在本测判定范围
+        }
+        let mut m = Manager::default();
+        m.write_ram(WALK_SOUND_DELAY, 0x01);
+        walk_sound_tick(&mut m); // 归零帧：置 $0680 bit3
+        crate::frame::nmi::sound_engine(&mut m); // 下一帧 NMI 的 SoundEngine
+        let apu = |addr: u16| {
+            m.apu_log
+                .iter()
+                .rev()
+                .find(|(a, _)| *a == addr)
+                .map(|(_, v)| *v)
+        };
+        assert_eq!(apu(0x400C), Some(0x16), "NOISE_VOL：C=1 恒定音量、音量 6");
+        assert_eq!(apu(0x400D), Some(0x7F), "NOISE 未用寄存器，写入但不发声");
+        assert_eq!(apu(0x400E), Some(0x0B), "NOISE 周期索引 11（模式位 0）");
+        assert_eq!(apu(0x400F), Some(0x18), "长度索引 $18>>3=3（长度表[3]=2 单位）");
+        assert_eq!(m.sfx_length(0), 3, "软件时长 3 帧（$B598 lda #$03）");
+        // ClearInitFlags（$B3D6）须清 $0680：再跑一次 SoundEngine 不应重复发声
+        // （否则同一旗被重复派发 = 每帧连响）。用 APU 写次数验证，不读裸址。
+        let before = m.apu_log.iter().filter(|(a, _)| *a == 0x400C).count();
+        crate::frame::nmi::sound_engine(&mut m);
+        let after = m.apu_log.iter().filter(|(a, _)| *a == 0x400C).count();
+        assert_eq!(before, after, "ClearInitFlags 后不得重复派发 walk");
     }
 }
