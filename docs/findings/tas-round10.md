@@ -84,7 +84,7 @@ nohup python3 tools/tas_replay_diff.py replay \
 | 指标 | 读数 | 说明 |
 |---|---|---|
 | 目标帧数 | 120540 | 影片 `frames` |
-| emu 腿帧数 | 120540 | `coverage.emu_frames`，`emu_missing_frames: []` |
+| emu 腿帧数 | 120540 | `coverage.emu_frames`；emu 缺帧见 `compare.emu_missing_frames: []`（该字段在 `compare` 层，不在 `coverage`） |
 | rust 腿帧数 | 120330 | `coverage.rust_frames` |
 | rust 未 tick 帧 | **210** | `coverage.rust_missing`（span/载房窗一跳多帧，记为不可比、不算一致） |
 | 可比帧 | 120330 | `compare.compared` |
@@ -95,15 +95,15 @@ nohup python3 tools/tas_replay_diff.py replay \
 | wall time | 2091.61s real（user 3262.08s） | `/usr/bin/time -p` |
 
 `rust_missing` 的前几帧：`[2, 4, 5, 6, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 482, 483, 672, 673, 674, 947, 948, 1136, 1137, 1309, 1310, 1572, 1573, 1574, 1901, 1902, 2253, 2254, 2426, 2427, 4519, 4520, …]`
-——载房窗与「一跳多帧」处成对出现，与 #164 的 `dropped` 计数同源；本轮未改这部分，只如实记账。
+——载房窗与「一跳多帧」处成对出现。分布（按连续段统计，共 70 段）：**2 帧段 40 个、3 帧段 15 个、5 帧段 7 个、7 帧段 7 个、单发 1 个**（40×2+15×3+7×5+7×7+1=210），与 #164 的 `dropped` 计数同源；本轮未改这部分，只如实记账。
 
 ## 3. 首分歧与上一轮对照
 
-| 轮次 | 首分歧 | emu / rust | diff_bytes | 出处 |
+| 轮次 | 首分歧 | emu / rust | diff_bytes | 产物 / 出处 |
 |---|---|---|---|---|
-| 第五轮（#164 后） | `f1575 $0410` | 155 / 154 | 4 | `tas-round8.md` |
-| 第六轮（#170 修复后） | `f1575 → f1658 $0426` | 首分歧后移 | — | `tas-round9.md` §3 |
-| **本轮（#170 之后整片）** | **`f1658 $0426`** | **0 / 17** | **1** | `/tmp/r174/whole/report.json` |
+| 第五轮（#164 后） | `f1575 $0410` | 155 / 154 | 4 | `tas-round8.md`（该轮产物已轮换，报告内未留 sha） |
+| 第六轮（#170 修复后） | `f1575 → f1658 $0426` | 首分歧后移 | — | `tas-round9.md` §3（未留 sha） |
+| **本轮（#170 之后整片）** | **`f1658 $0426`** | **0 / 17** | **1** | `/tmp/r174/whole/report.json`，sha256 `6c2f434f0661eb49a0b87ae01bb6130d9c97693e8f9569d2ead85de86a80d404` |
 
 - 与 `tas-round9.md` 的同址读数（同帧、同字段、diff 1 B）**完全一致** ⇒ 本轮整片没有引入新分歧，`#170` 的 `$0410` 修复在 120540 帧尺度上仍然成立。
 - `f1658 $0426` 的归属仍按 `tas-round9.md` §4：`InitEnemyMotion` 的 `speedSubPixelY` 清零只在某些朝向置 0，Rust 的 `enemy/facing` 支未复现该条件；属既有残差（下一张卡的输入）。
@@ -111,7 +111,18 @@ nohup python3 tools/tas_replay_diff.py replay \
 
 ## 4. L1 / L2 结论（按 `docs/spec/tas-replay-authenticity.md` 四态）
 
-**L1 = `FAIL-UNREACHED`**（`python3 tools/tas_authenticity.py judge --run analysis/tas-100 --auth-out /tmp/r174/auth155`）：
+> **取证来源先说明**：下面这份 L1 判定来自 **`#169` 那轮的 `analysis/tas-100` 尾段产物**（同一 inputlog `094de4af…`、同一 ROM、同一 manifest 锚；本轮 replay 的 L0 另行通过、`deterministic=true`），
+> **不是**本轮 `/tmp/r174/whole` 自己判的——非分段跑不落 checkpoint，`judge --run /tmp/r174/whole` 会直接拒判：
+> `AUTH-ERROR 缺少 checkpoint: /tmp/r174/whole/checkpoints/cp-120540.json`（已实跑，退出码 **1**）。
+> 所以那四行末帧读数属于 `analysis/tas-100`；「本片未认证」的结论仍成立（同一影片、同一输入），但要把它读成「沿用既有判定」，不能读成「本轮产物自判」。
+
+**L1 = `FAIL-UNREACHED`**（判定命令，**读的是 `#169` 的产物目录**）：
+
+```bash
+python3 tools/tas_authenticity.py judge --run analysis/tas-100 --auth-out /tmp/r174/auth155
+# 本轮产物自判会失败（非分段无 checkpoint，退出码 1）：
+#   judge --run /tmp/r174/whole → AUTH-ERROR 缺少 checkpoint cp-120540.json
+```
 
 ```
 L1 FAIL-UNREACHED: 末帧 EndingType==0，末段 540 帧无 AtEnding==1、无 IsCredits>=1 ⇒ 本跑未认证
@@ -122,7 +133,7 @@ AUTH-REPORT emu-only: /tmp/r174/auth155/auth-emu-only.json（may_judge_rust=Fals
 AUTH-REPORT both:     /tmp/r174/auth155/auth-both.json（rust_verdict=NOT_JUDGED）
 ```
 
-- 口径：判 L1 用的是仓库内既有 `analysis/tas-100` 尾段产物（同一 ROM、同一影片、同一 manifest 锚；L0 在本轮 replay 里另行通过）。`/tmp/r174/whole/` 自己只采 `$0400-$04FF`，**没有**末段 L1 变量，故不重复采一遍。
+- 口径：判 L1 用的是仓库内既有 `analysis/tas-100` 尾段产物（同一 ROM、同一影片、同一 manifest 锚；L0 在本轮 replay 里另行通过）。`/tmp/r174/whole/` 自己只采 `$0400-$04FF`，**没有**末段 L1 变量、也没有 checkpoint，故本轮无法自判——这是工具链的现状，不是本轮读数缺失。
 - **不得**把本轮报告当作「100% 通关对拍」的证据：`FAIL-UNREACHED` 意味着影片在 Mesen2 里根本没走到结局，Rust 侧「一致」最多只能说到 `f1658` 之前。
 
 **L2 = `L2-DEGRADED`**：本轮只做 RAM 面逐帧判等（`$0400-$04FF`），没有对门/镜头/渲染做语义层断言；按 #171 的分层口径，L2（场景级不变量）在本片覆盖为 0，**显式降级记账**，不冒充「L2 通过」。
@@ -151,7 +162,8 @@ python3 tools/tas_replay_diff.py replay \
 # 2) 首分歧
 python3 -c "import json;d=json.load(open('/tmp/r174/whole/report.json'));print(d['compare']['first_divergence'],d['compare']['compared'],d['compare']['diverge_frames'])"
 
-# 3) L1 四态（既有尾段产物）
+# 3) L1 四态（沿用 #169 的 analysis/tas-100 尾段产物；本轮 /tmp/r174/whole 无 checkpoint，
+#    judge --run /tmp/r174/whole 会以 AUTH-ERROR 缺 cp-120540.json 退出 1——已实测）
 python3 tools/tas_authenticity.py judge --run analysis/tas-100 --auth-out /tmp/r174/auth155
 
 # 4) 13 段（修 §1.1 的 write_coverage 后）
