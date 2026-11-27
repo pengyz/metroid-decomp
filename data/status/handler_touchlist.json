@@ -1,7 +1,7 @@
 {
  "schema": "handler-touchlist/v1",
  "doc": "占位臂记账触达清单（L4 矩阵实录固化——增长即红白名单基线）。源=shots_rust/*.divergences.json（rust_screenshot 腿 DIVERGENCES sidecar，2026-11-13 新增）聚合矩阵内的全部案（当前 21 案，`cases_covered` 为准）。契约：sidecar 新增任何不在本清单的 addr=账外=红（须显式登记本清单才放行）——与 diff_traces.py:614 账外照红同语义的 L4 侧。",
- "source_run": "python3 tools/l4_diff_run.py run-all @ 2026-11-27T14:41:51Z（21 案 / 172 格，match 171·diff 1·blocked 0）；重生成：#159 基线登记：0xCBAC（走路音效节拍占位锚，ROM 07:CD2B→SFX_SamusWalk；207 笔跨 14 案）首次入账；地址语义疑误另卡处理，见 docs/findings/handler-touchlist-baseline.md",
+ "source_run": "python3 tools/l4_diff_run.py run-all @ 2026-11-27T14:41:51Z（21 案 / 172 格，match 171·diff 1·blocked 0）；重生成：#159 基线登记：0xCBAC（走路音效节拍占位锚，ROM 07:CD36（samL08 内）→SFX_SamusWalk(07:CB96)；207 笔跨 14 案）首次入账；地址语义疑误另卡处理，见 docs/findings/handler-touchlist-baseline.md",
  "cases_covered": 21,
  "unique_addrs": 11,
  "total_events": 81832,
@@ -30,9 +30,9 @@
   },
   {
    "addr": "0xCBAC",
-   "asm_label": "SFX_SamusJump（ROM 07:CBAC）——注：本锚实际由走路音效节拍写入，ROM 对应调用是 07:CD2B `jsr SFX_SamusWalk`(07:CB96)，地址疑误，见 docs/findings/handler-touchlist-baseline.md §3",
+   "asm_label": "SFX_SamusJump（ROM 07:CBAC）——注：本锚实际由走路音效节拍写入，ROM 对应调用是 07:CD36 `jsr SFX_SamusWalk`(07:CB96)（07:CD2B 为 samL08 标号起点，其指令是 `jsr $CDBF`），地址疑误，见 docs/findings/handler-touchlist-baseline.md §3",
    "push_site": "crates/game-core/src/samus/handler.rs:347 walk_sound_tick（DIVERGENCES.push(0xCBAC)）",
-   "asm_ref": "refs/m1disasm/SRC/prg7_engine.asm:2601（SFX_SamusJump）/ :2578（SFX_SamusWalk=07:CB96）/ :2930（07:CD2B 调用点）",
+   "asm_ref": "refs/m1disasm/SRC/prg7_engine.asm:2601（SFX_SamusJump）/ :2578（SFX_SamusWalk=07:CB96）/ :2930（07:CD36 调用点，samL08 标号起于 07:CD2B）",
    "n_events": 207,
    "first_tick": 481,
    "cases": {

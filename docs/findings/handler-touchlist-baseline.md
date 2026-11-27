@@ -14,7 +14,7 @@
 | 是否 #152 引入 | 不是：把 #152 三文件退回 `142cace4` 后矩阵与 violation **逐条相同** | A |
 | 登记是否放宽判据 | 不是：`gates/` 未改、无白名单例外、头聚合由工具机械重算（手改会被自校验拦） | A |
 | `0xCBAC` 的真实触达面 | 走路音效节拍（`samus/handler.rs:347 walk_sound_tick` 归零帧），207 笔跨 14 案 | A |
-| 锚址与 ROM 调用点是否一致 | **不一致**：ROM `07:CD2B` 调 `SFX_SamusWalk`=`07:CB96`；`07:CBAC` 是 `SFX_SamusJump`（SQ1） | A |
+| 锚址与 ROM 调用点是否一致 | **不一致**：ROM `07:CD36`（`samL08` 内，标号起点 `07:CD2B`=`jsr $CDBF`）`jsr SFX_SamusWalk`=`07:CB96`；`07:CBAC` 是 `SFX_SamusJump`（SQ1） | A |
 | 该不一致的处置 | 本卡按「占位锚」如实登记（不改 `crates/`），地址更正在 §6 建议单开卡 | — |
 
 ## 1 复现（干净 HEAD `f9d38c5e`）
@@ -79,8 +79,8 @@ $ git checkout HEAD -- <同三文件>   # 立即恢复，git status 无 M
    实算互校（`触达清单 total_events=… ≠ sidecar 实算 …`），手改必被抓。
 4. **登记=把债务写进 ratchet 视野**：`total_events` 从 81625 抬到 **81832**，此后该计数只增不减；
    同一 addr 再增长会体现在总量上，配合 `n_events` 逐条计数可审。
-5. **语义如实**：条目 `asm_label` 写明「本锚实际由走路音效节拍写入、ROM 对应调用是 `07:CD2B
-   → SFX_SamusWalk(07:CB96)`、地址疑误」，不冒充 `SFX_SamusJump`；`asm_ref` 同时给三个 ROM 指针。
+5. **语义如实**：条目 `asm_label` 写明「本锚实际由走路音效节拍写入、ROM 对应调用是 `07:CD36
+   → SFX_SamusWalk(07:CB96)`（`07:CD2B` 只是 `samL08` 标号起点，该条 `jsr $CDBF`）、地址疑误」，不冒充 `SFX_SamusJump`；`asm_ref` 同时给三个 ROM 指针。
 
 ## 4 登记动作（可复跑）
 
@@ -157,5 +157,8 @@ CHECK: PASS（10.81s）
   并重跑 L4 生成新 sidecar（账本届时需把 `0xCBAC` 转 stale 并新增 `0xCB96`）。既有
   `docs/findings/ram-name-conflict-010f.md:99-101` 已把该锚记为「SFX 未端口前的记账点」，属已知近似；
   本卡不扩大写面去改。
+- **遗留（同一张修地址卡请顺手带上）**：`crates/game-core/src/samus/handler.rs:340` 的注释也写着
+  「`07:CD2B`…应 `jsr SFX_SamusWalk`」——同一处地址口径（`07:CD2B` 是 `samL08` 标号起点，
+  该条指令是 `jsr $CDBF`；真正的 `jsr $CB96` 在 `07:CD36`）。本卡写面外，不改。
 - **另一个观察（不在本卡）**：`attempts` 类事件按每次触发 push，207 笔是事件流计数（非去重），
   与 `010f` C3 记录一致；若将来要改「只记首帧」，会动 `frame::DIVERGENCES` 的消费约定，需单卡评估。
