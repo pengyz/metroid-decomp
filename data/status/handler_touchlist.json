@@ -1,10 +1,10 @@
 {
  "schema": "handler-touchlist/v1",
  "doc": "占位臂记账触达清单（L4 矩阵实录固化——增长即红白名单基线）。源=shots_rust/*.divergences.json（rust_screenshot 腿 DIVERGENCES sidecar，2026-11-13 新增）聚合矩阵内的全部案（当前 21 案，`cases_covered` 为准）。契约：sidecar 新增任何不在本清单的 addr=账外=红（须显式登记本清单才放行）——与 diff_traces.py:614 账外照红同语义的 L4 侧。",
- "source_run": "tools/l4_diff_run.py run-all（21 案 / 172 格，match 171·diff 1·blocked 0）；重生成：T1⑥ 漂移修复：0xCE25 推点接线转 stale；0xCC36 -2 / 0xFB7B -12 来自 case-password-justin（#47 暗窗相位修复后该案迭代帧数变化）。差异来源=接线（CE25）+ 用例行为变化（CC36/FB7B），无新增/删除 addr。",
+ "source_run": "python3 tools/l4_diff_run.py run-all @ 2026-11-27T14:41:51Z（21 案 / 172 格，match 171·diff 1·blocked 0）；重生成：#159 基线登记：0xCBAC（走路音效节拍占位锚，ROM 07:CD2B→SFX_SamusWalk；207 笔跨 14 案）首次入账；地址语义疑误另卡处理，见 docs/findings/handler-touchlist-baseline.md",
  "cases_covered": 21,
- "unique_addrs": 10,
- "total_events": 81625,
+ "unique_addrs": 11,
+ "total_events": 81832,
  "entries": [
   {
    "addr": "0xB7E7",
@@ -27,6 +27,30 @@
    "cases": {},
    "stale_since": "2026-11-22",
    "stale_note": "本次 21 案矩阵 sidecar 零事件；推点已接线（sound/hook.rs:207 / :218、weapon/bomb.rs:35）故不再记账——不是覆盖率缺口，也不代表行为回退。"
+  },
+  {
+   "addr": "0xCBAC",
+   "asm_label": "SFX_SamusJump（ROM 07:CBAC）——注：本锚实际由走路音效节拍写入，ROM 对应调用是 07:CD2B `jsr SFX_SamusWalk`(07:CB96)，地址疑误，见 docs/findings/handler-touchlist-baseline.md §3",
+   "push_site": "crates/game-core/src/samus/handler.rs:347 walk_sound_tick（DIVERGENCES.push(0xCBAC)）",
+   "asm_ref": "refs/m1disasm/SRC/prg7_engine.asm:2601（SFX_SamusJump）/ :2578（SFX_SamusWalk=07:CB96）/ :2930（07:CD2B 调用点）",
+   "n_events": 207,
+   "first_tick": 481,
+   "cases": {
+    "case-001-game-start-samus-interaction": 11,
+    "case-002-door-blue-interaction": 33,
+    "case-collide-probe": 11,
+    "case-crawlprobe": 11,
+    "case-jumpledge-probe": 29,
+    "case-killenemy-probe": 9,
+    "case-leftwalk-probe": 7,
+    "case-leftwalk-probe2": 7,
+    "case-mechanism-door-transition": 4,
+    "case-mechanism-input-conflict": 8,
+    "case-morphball-probe": 13,
+    "case-scrollseam-probe": 44,
+    "case-shootprobe-probe": 13,
+    "case-walkfcprobe": 7
+   }
   },
   {
    "addr": "0xCBEF",
