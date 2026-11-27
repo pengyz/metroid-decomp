@@ -1,0 +1,92 @@
+{
+  "schema": "metroid-tas-authenticity-v1",
+  "movie": {
+    "path": "movies/lordtom-metroid-100p.fm2",
+    "sha256": "471b441cb2368c95cd450f53b5d5d24d061c0ad43465d61bc410a76d4117f7eb",
+    "format": "fm2",
+    "recording_core": "FCEUX 9816",
+    "rerecord_count": 74462,
+    "reset_frames": [
+      0
+    ],
+    "total_frames": 120540,
+    "from_savestate": false
+  },
+  "input": {
+    "path": "movies/lordtom-metroid-100p.inputlog",
+    "sha256": "094de4afdc1eff604002bbb144d40f36918833b3c211ed67f0f0b75c231b68b8",
+    "file_lines": 120549,
+    "header_lines": 9,
+    "data_lines": 120540
+  },
+  "rom": {
+    "path": "rom/Metroid (USA).nes",
+    "sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+    "headerless_md5": "b2d2d9ed68b3e5e0d29053ea525bd37c"
+  },
+  "oracle": {
+    "name": "Mesen2",
+    "version_embedded": "2.1.1+137ae7ce3bf3f539d007e2c4ef3cb3b6c97672a1",
+    "binary": "tools/mesen2/Mesen",
+    "binary_sha256": "ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41",
+    "binary_size": 83367840,
+    "core": "MesenCore"
+  },
+  "run": {
+    "frames": 120540,
+    "compare_range": "0400-04FF",
+    "start_preset": null,
+    "sample_points": [
+      1,
+      2461,
+      4921,
+      7381,
+      9841,
+      12301,
+      14761,
+      17221,
+      19681,
+      22141,
+      24601,
+      27061,
+      29521,
+      31981,
+      34441,
+      36901,
+      39361,
+      41821,
+      44281,
+      46741,
+      49201,
+      51661,
+      54121,
+      56581,
+      59041,
+      61500,
+      63960,
+      66420,
+      68880,
+      71340,
+      73800,
+      76260,
+      78720,
+      81180,
+      83640,
+      86100,
+      88560,
+      91020,
+      93480,
+      95940,
+      98400,
+      100860,
+      103320,
+      105780,
+      108240,
+      110700,
+      113160,
+      115620,
+      118080,
+      120540
+    ]
+  }
+}

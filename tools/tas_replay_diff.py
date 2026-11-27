@@ -613,7 +613,85 @@ def input_change_frames(inputlog: Path, n: int) -> set[int]:
     return changes
 
 
+def _auth_manifest_path(args) -> Path:
+    import tas_authenticity as auth
+
+    mp = getattr(args, "manifest", None)
+    if mp:
+        p = Path(mp)
+        return p if p.is_absolute() else ROOT / p
+    return auth.MANIFEST_DEFAULT
+
+
+def _auth_precheck(args) -> None:
+    """#157 L0 身份锚：manifest 任一字段不匹配 ⇒ 拒跑（ReplayError → rc=2），不进入回放。
+
+    默认 manifest 路径缺失时只打 AUTH-WARN（兼容既有调用方）；显式 `--manifest` 给出但缺失
+    则按拒跑处理——门禁语义下「指定了锚却没有锚文件」不能静默放行。
+    """
+    import tas_authenticity as auth
+
+    path = _auth_manifest_path(args)
+    explicit = bool(getattr(args, "manifest", None))
+    if not path.is_file():
+        if explicit:
+            raise ReplayError(f"--manifest 不存在: {path}")
+        print(f"[tas] AUTH-WARN manifest 缺失，L0 未执行: {path}", file=sys.stderr)
+        return
+    manifest = auth.load_manifest(path)
+    bad, warn = auth.verify_manifest(manifest, ROOT)
+    for w in warn:
+        print(f"[tas] {w}", file=sys.stderr)
+    if bad:
+        for m in bad:
+            print(f"[tas] AUTH-REJECT {m['field']}: expected={m['expected']} "
+                  f"actual={m['actual']}", file=sys.stderr)
+        raise ReplayError(f"L0 身份锚不匹配（{len(bad)} 项）⇒ 拒跑: {path}")
+    print(f"[tas] AUTH-OK 身份锚匹配: {path}", file=sys.stderr)
+
+
+def _auth_reports(args) -> None:
+    """#157 报告面：`--auth-out` 落 L0 报告；给了 `--auth-run` 再落 L1 两份（emu-only/双侧）。"""
+    import tas_authenticity as auth
+
+    dest = getattr(args, "auth_out", None)
+    if not dest:
+        return
+    out = Path(dest)
+    out = out if out.is_absolute() else ROOT / out
+    path = _auth_manifest_path(args)
+    manifest = auth.load_manifest(path)
+    l0 = {
+        "schema": auth.SCHEMA + "-l0",
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "manifest": str(path),
+        "manifest_sha256": auth.sha256_file(path),
+        "oracle": (manifest.get("oracle") or {}).get("version_embedded"),
+        "oracle_binary_sha256": (manifest.get("oracle") or {}).get("binary_sha256"),
+        "l0": "PASS",
+        "auth_run": getattr(args, "auth_run", None),
+    }
+    auth.write_json(out / "auth-l0.json", l0)
+    print(f"[tas] AUTH-REPORT L0: {out / 'auth-l0.json'}")
+    run = getattr(args, "auth_run", None)
+    if not run:
+        print("[tas] AUTH-WARN 未给 --auth-run，L1 未执行"
+              "（需产物目录含 checkpoints/cp-*.json 与 rust 末态）", file=sys.stderr)
+        return
+    rc = auth.main([
+        "judge",
+        "--manifest", str(path),
+        "--run", str(run),
+        "--auth-out", str(out),
+    ])
+    if rc not in (0, 3):
+        raise ReplayError(f"L1 判定执行失败（tas_authenticity judge rc={rc}）")
+    if rc == 3 and getattr(args, "auth_require_pass", False):
+        raise ReplayError("L1 未认证（FAIL-UNREACHED/FAIL-INCONSISTENT）且 --auth-require-pass")
+
+
 def cmd_replay(args) -> int:
+    _auth_precheck(args)
     inputlog = Path(args.inputlog)
     if not inputlog.is_absolute():
         inputlog = ROOT / inputlog
@@ -698,6 +776,7 @@ def cmd_replay(args) -> int:
             shutil.move(str(src), str(dst))
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+    _auth_reports(args)
     print(f"[tas] 报告: {out / 'report.json'} / {out / 'report.md'}")
     print(f"[tas] 分歧帧 {cmp_['diverge_frames']}/{frames}（比较 {cmp_['compared']} 帧）；首分歧 "
           f"{cmp_['first_divergence'] or '无'}")
@@ -1336,6 +1415,15 @@ def main(argv=None) -> int:
     r.add_argument("--name")
     r.add_argument("--capture", action="append", default=[])
     r.add_argument("--timeout", type=float, default=600)
+    r.add_argument("--manifest", default=None,
+                   help="L0 身份锚 manifest（默认 tools/tas_authenticity_manifest.json；"
+                        "显式给出但缺失 ⇒ rc=2）")
+    r.add_argument("--auth-out", dest="auth_out", default=None,
+                   help="L0 报告输出目录（落 auth-l0.json）")
+    r.add_argument("--auth-run", dest="auth_run", default=None,
+                   help="给定时再对该产物目录判 L1，落 auth-emu-only.json/auth-both.json")
+    r.add_argument("--auth-require-pass", dest="auth_require_pass", action="store_true",
+                   help="L1 非 PASS 时 rc=3")
     r.add_argument("--allow-rust-missing", action="store_true",
                    help="允许 rust 腿在 span/载房窗未 tick 的帧只记「不可比」而不 fail-loud")
     r.set_defaults(func=cmd_replay)
