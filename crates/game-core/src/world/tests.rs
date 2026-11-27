@@ -274,3 +274,194 @@ fn vertical_door_not_centered_keeps_vertical_code() {
         assert_eq!(m.scroll_dir(), 0, "未居中不翻 ScrollDir");
     }
 }
+
+/// #154 房链回归（A→B→C 不回退）：真实房流 + 真实 WorldMapRAM + 真实滚门状态机。
+///
+/// 装置口径（哪一部分是合成的）：每个门格把 Samus 摆在该房的**门格内**
+/// （右门 x=`$F0`、左门 x=`$10`，门对象由 `draw_room` 按房间流装载，非手写常量），
+/// 其余全走引擎：`$58` 由瓦碰检出、`SamusEnterDoor` 写方向码、`ScrollDoor` 两调/帧滚屏、
+/// `GetRoomNum` 用 `MapY*32+MapX+$7000` 查真实 WorldMapRAM、`SetupRoom` 载房。
+///
+/// 正向链（ROM 世界图 row14 + 房间流门记录）：`0x13(5,14)` 右门 → `0x18(6,14)` 右门 →
+/// `0x12(7,14)`；再验「同房重复进门」与反向（左门）链 `0x12 → 0x18 → 0x13`。
+/// 旧缺陷形态（竖门方向码 `$84` → `ScrollUp`）会把 `MapPosY` 减 1 或落回上一房，
+/// 三条断言同时盯：落房号、地图格、以及「不得等于上一房」。
+fn stage_door_room(m: &mut Manager, room: u8, mx: u8, my: u8, side: u8) {
+    assert!(
+        crate::world::room_draw::draw_room(m, room),
+        "房 {room:#04x} 应能画"
+    );
+    m.camera().set_map_x(mx);
+    m.camera().set_map_y(my);
+    m.set_room_number(room);
+    m.room_load_phase = 0;
+    m.room_load_room = 0xFF;
+    m.room_load_tail = 0;
+    // 右门列 col30-31=x240..255；左门列 col0-1=x0..15 ⇒ 取门格中心附近
+    let x = if side == 0 { 0xF0 } else { 0x08 };
+    m.samus().set_x(x);
+    m.samus().set_y(0x68);
+    m.samus().set_hi(0);
+    m.samus().set_radius_y(16);
+    m.samus().set_radius_x(8);
+    m.samus().set_accel_y(0);
+    m.samus().set_status(SamusStatus::Stand);
+    m.set_scroll_dir(if side == 0 { 3 } else { 2 });
+    m.set_scroll_x(0);
+    m.camera().set_scroll_y(0);
+    m.set_door_entry_status(0);
+    m.set_samus_door_data(0);
+}
+
+/// 在门格里按住方向键，跑到房号变化为止；返回（帧数、新房间、MapPosX、MapPosY）。
+fn traverse_door(
+    m: &mut Manager,
+    from_room: u8,
+    from_x: u8,
+    from_y: u8,
+    side: u8,
+) -> Option<(u64, u8, u8, u8)> {
+    use crate::ram_map::{MAP_POS_X, MAP_POS_Y, ROOM_NUMBER};
+    let joy = if side == 0 { 0x01 } else { 0x02 };
+    for f in 0..600u64 {
+        m.joy1 = joy;
+        crate::frame::nmi::read_joy_pads(m);
+        crate::frame::tick::game_engine(m);
+        let rn = m.read_ram(ROOM_NUMBER);
+        let (mx, my) = (m.read_ram(MAP_POS_X), m.read_ram(MAP_POS_Y));
+        // 判据用「地图格移动」而非「房号变化」：同一房可占多个地图格（如 0x1E 横跨
+        // (19,14)/(20,14)），过门后房号不变但 MapPosX 前进一格，仍算一次成功的换格。
+        if rn < 0xF0 && (mx != from_x || my != from_y) {
+            return Some((f, rn, mx, my));
+        }
+    }
+    let _ = from_room;
+    None
+}
+
+/// 每条边的独立装置：新 `Manager` + 区表/世界图 + 目标房流，避免上一条边残留的
+/// 名表/门挡/ScrollDir 污染下一条边（世界状态隔离；链序由世界图相邻格串起）。
+fn chain_rig() -> Manager {
+    let mut m = Manager::default();
+    m.set_in_area(0);
+    crate::world::room_load::copy_map(&mut m);
+    crate::world::room_load::copy_area_pointers(&mut m);
+    crate::world::room_draw::select_room_ram(&mut m);
+    crate::world::room_draw::init_tables(&mut m);
+    m
+}
+
+/// #154 房链回归（A→B→C 不回退）：真实房流 + 真实 WorldMapRAM + 真实滚门状态机。
+///
+/// 装置口径（哪一部分是合成的）：把 Samus 摆在该房**门格内**（右门 x=`$F0`、左门
+/// x=`$08`，门对象由 `draw_room` 按房间流装载，不是手写常量）；其余全走引擎：
+/// `$58` 由瓦碰检出、`SamusEnterDoor` 写方向码、`ScrollDoor` 两调/帧滚屏、`GetRoomNum`
+/// 用 `MapY*32+MapX+$7000` 查真实 WorldMapRAM、`SetupRoom` 载房。
+///
+/// 正向链（ROM 世界图 row14 + 房间流门记录 `brinstar/rooms.asm`）：
+/// `0x13(5,14)` 右门 → `0x18(6,14)` 右门 → `0x12(7,14)` 右门 → `0x14(8,14)`。
+/// 另验「同房重复进门」稳定落同一目标、反向（左门）链 `0x12 → 0x18 → 0x13`。
+/// 旧缺陷形态（竖门方向码 `$84` → `ScrollUp`）会把 `MapPosY` 减 1 或落回上一房，
+/// 故每条边同时断言：落房号、地图格、以及「不得等于来向房 / 原房」。
+#[test]
+fn room_chain_right_door_passes_to_next_map_cell_and_never_returns() {
+    // (来向房, 门在世界图格, 期望落房, 期望落脚格)
+    let forward = [
+        (0x13u8, 5u8, 14u8, 0x18u8, 6u8),
+        (0x18, 6, 14, 0x12, 7),
+        (0x12, 7, 14, 0x14, 8),
+    ];
+    for (room, mx, my, want_room, want_mx) in forward {
+        let mut m = chain_rig();
+        stage_door_room(&mut m, room, mx, my, 0);
+        let (f, landed, lx, ly) = traverse_door(&mut m, room, mx, my, 0)
+            .unwrap_or_else(|| panic!("房 {room:#04x} 右门 600 帧内应换房"));
+        assert_eq!(
+            landed, want_room,
+            "房 {room:#04x} 右门应落 {want_room:#04x}，实际 {landed:#04x}（f{f}）"
+        );
+        assert_eq!(
+            (lx, ly),
+            (want_mx, my),
+            "房 {room:#04x} 右门应落世界图 ({want_mx},{my})，实际 ({lx},{ly})"
+        );
+        assert_ne!(landed, room, "不得停/退回原房 {room:#04x}");
+    }
+
+    // 同房间重复进门：同一装置里连进两次，两次都必须落同一目标（不得因残留状态回退）。
+    let mut m = chain_rig();
+    for i in 0..2 {
+        stage_door_room(&mut m, 0x18, 6, 14, 0);
+        let (_, landed, lx, ly) = traverse_door(&mut m, 0x18, 6, 14, 0)
+            .unwrap_or_else(|| panic!("第 {i} 次重复进门应换房"));
+        assert_eq!(
+            (landed, lx, ly),
+            (0x12, 7, 14),
+            "第 {i} 次重复进门应稳定落 0x12@(7,14)"
+        );
+    }
+
+    // 反向链（左门）：0x12 → 0x18 → 0x13，同样不得回退到上一房，也不得改 MapPosY。
+    let backward = [(0x12u8, 7u8, 0x18u8, 6u8), (0x18, 6, 0x13, 5)];
+    for (room, mx, want_room, want_mx) in backward {
+        let mut m = chain_rig();
+        stage_door_room(&mut m, room, mx, 14, 1);
+        let (f, landed, lx, ly) = traverse_door(&mut m, room, mx, 14, 1)
+            .unwrap_or_else(|| panic!("房 {room:#04x} 左门 600 帧内应换房"));
+        assert_eq!(
+            landed, want_room,
+            "房 {room:#04x} 左门应落 {want_room:#04x}，实际 {landed:#04x}（f{f}）"
+        );
+        assert_eq!((lx, ly), (want_mx, 14), "左门应落世界图 ({want_mx},14)，实际 ({lx},{ly})");
+        assert_ne!(landed, room, "不得停/退回原房 {room:#04x}");
+    }
+}
+
+/// #154 row14 右门整行判据（把 `/tmp` 的 30 格扫描固化成仓库内可复跑用例）。
+///
+/// 判据：对世界图 row14 每个非空格 `x`，从该房 `(x,14)` 的右门出发，实际落房必须等于
+/// 世界图 `(x+1,14)` 的值、且 `MapPosX = x+1`、`MapPosY = 14`；若右邻格是 `$FF`（无房），
+/// 则**不得换房**（也不得把 MapPos 推到空格）。任何一格不符就报出该格房号与两侧读数，
+/// 第三个人 `cargo test -p game-core --lib row14_right_door` 即可复跑。
+///
+/// 数据源：`game_data::assets::world_map()`（与 ROM `rom/Metroid (USA).nes` 偏移
+/// `16+0x253E` 起 1KB 逐字节一致，`tools/pack-tool verify` 已校）。
+#[test]
+fn row14_right_door_matches_world_map_for_every_cell() {
+    use crate::ram_map::{MAP_POS_X, MAP_POS_Y};
+    let map = game_data::assets::world_map();
+    let at = |x: usize, y: usize| map[y * 32 + x];
+    let mut checked = 0usize;
+    for x in 1..32usize {
+        let room = at(x, 14);
+        if room == 0xFF {
+            continue;
+        }
+        let want = at(x + 1, 14);
+        let mut m = chain_rig();
+        stage_door_room(&mut m, room, x as u8, 14, 0);
+        let got = traverse_door(&mut m, room, x as u8, 14, 0);
+        match (want == 0xFF, got) {
+            (true, None) => {} // 右邻无房：不得换房 ✓
+            (true, Some((f, landed, lx, ly))) => panic!(
+                "房 {room:#04x}@({x},14) 右邻格为空，却换到 {landed:#04x}@({lx},{ly})（f{f}）"
+            ),
+            (false, None) => panic!(
+                "房 {room:#04x}@({x},14) 右门 600 帧内未换房，期望 {want:#04x}@({},{})",
+                x + 1,
+                14
+            ),
+            (false, Some((f, landed, lx, ly))) => {
+                assert_eq!(
+                    (landed, lx, ly),
+                    (want, x as u8 + 1, 14u8),
+                    "房 {room:#04x}@({x},14) 右门应落 {want:#04x}@({},{}), 实际 {landed:#04x}@({lx},{ly})（f{f}）",
+                    x + 1,
+                    14
+                );
+            }
+        }
+        checked += 1;
+    }
+    assert!(checked >= 20, "row14 非空格应 ≥20，实际 {checked}");
+}

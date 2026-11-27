@@ -51,6 +51,23 @@ Rust 旧实现（`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door`�
 | `$5A`（房号）不一致帧 | 162 | **66** |
 | `$57` 不一致帧 | 3 | 3（`f1552`、`f1884-85`，同族时序） |
 
+`$5A`（房号）的计数**必须带口径**，否则不同人复算会得出不同数字（本次评审已出现：
+提交写 66、验收方复算 36，差异全部来自口径，不是数据）。逐口径实测（同一份
+`analysis/traces/tas-lordtom-metroid-100p-4000.frames.jsonl` + `/tmp/tas4000_after.csv`，
+4000 帧双方齐全）：
+
+| 口径 | 定义 | 修后帧数 |
+|---|---|---|
+| A（全帧，本卡主口径） | 双方都存在该帧即计入，含 `$F0/$F1/$F2/$F3/$F4/$FF` 载房尾相位 | **66** |
+| B（只算已落定） | 只统计双方都已落定到合法房号（`<$F0`）且不等的帧 | **0** |
+| C（emu 已落定） | emu `<$F0` 且两侧不等的帧 | **15** |
+| D（任一侧已落定） | 至少一侧 `<$F0` 且两侧不等的帧 | **28** |
+
+⇒ 「修后还有没有落错房」的判定口径是 B/C（0 / 15）；15 帧全部是
+「emu 已落定、rust 仍在 `$FF/Fx` 载房尾」的相位段，没有一帧是两侧都落定却不同。
+A=66 只说明「载房尾值的出现在时点上错位」，不是落错房。复算命令：
+`python3 - <<'PY'`（读上面两个文件，按口径分组计数）——脚本片段见 §6 最后一条。
+
 - 修后剩余 `$56` 不一致全部是 **门进/出门 ±1–2 帧时序**（f1552/f1570/f1700-1701/
   f1731-1732/f1884-1885/f1902-1903），没有一帧是「方向码写错」。
 - 房号变化序列两侧一致：emu `9→23(2,14)→8(1,14)→9(3,14)→20(4,14)→19(5,14)→24(6,14)→18(7,14)→20(8,14)→25(9,14)`；
@@ -66,13 +83,22 @@ Rust 旧实现（`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door`�
 开局链：`Room09`(3,14) 无门 → `Room14`(4,14) 无门 → `Room13`(5,14) 仅右门 Blue →
 `Room18`(6,14) 左右双 Blue → 右邻格 (7,14)=`0x12`=Room12。
 
-## 3. 已证实（负结果）：row14 整行「向右过门」没有回退
+## 3. 已证实（负结果）：row14 整行「向右过门」没有回退（已固化成仓库内用例）
 
-对 row14 的 x=1..30 每格，用 `--start-room <该格房号> --start-map x,14` + `1-2500 RIGHT`
-跑 headless（产物 `/tmp/row14_sweep.txt`）：**每一格的落房都等于世界图右邻格**
-（如 0x13@(5,14)→0x18@(6,14)→0x12@(7,14)），没有一次回退到上一房。
-`--start-room` 会先注入房号再 nudge，序列前段（约 f466/f469）有注入相位噪声，
-判读时只看注入后的载房。
+判据与装置已入库，第三个人一条命令可复跑：
+`cargo test -p game-core --lib row14_right_door`（用例
+`world/tests.rs::row14_right_door_matches_world_map_for_every_cell`）。
+
+- 覆盖：世界图 row14 每个非空格 `x`（实测 ≥20 格，含同房横跨两格的 `0x1E@(19,14)/(20,14)`），
+  从该房 `(x,14)` 的右门出发，断言落房 == 世界图 `(x+1,14)`、`MapPosX=x+1`、`MapPosY=14`；
+  右邻格为 `$FF` 的格（如 `0x04@(11,14)`）断言**不得换房**。
+- 装置只合成一样东西：把 Samus 摆进该房门格（右门 `x=$F0`、左门 `x=$08`）；门对象由
+  `draw_room` 按房间流装载，`$58` 由瓦碰检出、`SamusEnterDoor` 写方向码、`ScrollDoor`
+  两调/帧滚屏、`GetRoomNum` 查真实 WorldMapRAM、`SetupRoom` 载房全走引擎。
+- 结果：**每一格的落房都等于世界图右邻格，没有一次回退**（如 `0x13@(5,14)→0x18@(6,14)`）。
+- 早期手工 headless 扫描（`--start-room/--start-map` + `1-2500 RIGHT`，产物 `/tmp/row14_sweep.txt`）
+  结论相同；那套序列前段（约 f466/f469）有注入相位噪声，判读只看注入后的载房。
+  因 `/tmp` 不入库，**判据以本条用例为准**。
 
 ⇒ 用户描述的「第二房间向右过门回第一房间」**不是简单横向右门链的房号表错位**。
 未复现不等于不存在：缺的是那一对具体房间（房号/门号/进入方向）。
@@ -96,9 +122,15 @@ Rust 旧实现（`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door`�
   `samus/physics.rs` 未动，底层单测契约不变）：记 `before` → 调 `physics::samus_enter_door`
   → 读 `after`；仅当 `before==0 && after&0x80!=0 && after&0x7F==4 && camera.scroll_y()==0`
   时调 `vertical_room_centered`（既有函数，含 `ToggleScroll`）并把 `$56` 写成 `X|$80`。
-- 测试（`crates/game-core/src/world/tests.rs`）：`vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code`、
-  `vertical_door_while_centered_left_half_writes_left_code`、
-  `vertical_door_not_centered_keeps_vertical_code`（负例：`ScrollY!=0` 保持 `$84/$83`、`ScrollDir` 不动）。
+- 测试（`crates/game-core/src/world/tests.rs`）：
+  - 语义面：`vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code`、
+    `vertical_door_while_centered_left_half_writes_left_code`、
+    `vertical_door_not_centered_keeps_vertical_code`（负例：`ScrollY!=0` 保持 `$84/$83`、`ScrollDir` 不动）。
+  - 房链面（本卡清单第 4 条）：`room_chain_right_door_passes_to_next_map_cell_and_never_returns`——
+    正向 `0x13(5,14) → 0x18(6,14) → 0x12(7,14) → 0x14(8,14)`；同房连续两次进门都稳定落
+    `0x12@(7,14)`；反向 `0x12 → 0x18 → 0x13`；每条边同时断言落房号、地图格、
+    「不得等于来向房/原房」，横向链不得改 `MapPosY`（旧方向码缺陷会减 1）。
+  - 整行判据：`row14_right_door_matches_world_map_for_every_cell`（见 §3）。
 - 不变式收在一处：`VerticalRoomCentered` 的语义只在 `world/update.rs::vertical_room_centered` 定义，
   包装与 `scroll_door` 的 3/4 分支共用，不各写一份。
 
@@ -108,6 +140,10 @@ Rust 旧实现（`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door`�
 - 门记录：`refs/m1disasm/SRC/brinstar/rooms.asm`（Room09/14/13/18 流内 `.byte re_Door,...`）
 - 世界图：`rom/Metroid (USA).nes` 偏移 `16+0x253E`，1024 B，32×32
 - 对拍产物：`analysis/traces/tas-lordtom-metroid-100p-4000.frames.jsonl`（emu）、
-  `/tmp/tas4000.csv`（修前）、`/tmp/tas4000_after.csv`（修后）、`/tmp/row14_sweep.txt`（整行扫描）
+  `/tmp/tas4000.csv`（修前）、`/tmp/tas4000_after.csv`（修后）
+- 入库判据：`cargo test -p game-core --lib row14_right_door`、
+  `cargo test -p game-core --lib room_chain_right_door`（装置说明见 §3/§5）
+- `$5A` 口径复算：读 emu trace（`bytes.fromhex(o['w']['ens'])[18]`）与 rust CSV（`room` 列），
+  按 §1 表 A/B/C/D 四种定义分组计数；emu 行键是 `f` 不是 `frame`，`w.ens` 是 hex 字符串。
 - 门禁：`python3 gates/cli.py check` = PASS=24 FAIL=0 SKIP=3 TOLERATED=1；
   `cargo test --workspace` = 1298 passed / 0 failed（基线 1295 + 3 条新测）
