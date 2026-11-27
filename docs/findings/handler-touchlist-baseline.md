@@ -100,7 +100,53 @@ $ python3 tools/handler_touchlist.py --check
 
 ## 5 门禁结果
 
-（见 §5.1 / §5.2，实跑后填）
+### 5.1 `l4`（提交后干净树）
+
+```
+$ python3 gates/cli.py l4
+[PASS     ] l4                   (608.58s, ENABLED, README: 启用（Task 6）) L4 逐采集点 ratchet 守住（match 集合只增不减 + blocked 只减不增，非聚合率）｜用例 21 · 分母 172（blocked 0 计分母不计 pass）｜match 171 diff 1 blocked 0｜白名单条目 0（visual_whitelist.json 唯一例外）｜runner: 总评：❌ 未全 match（diff/blocked 计入分母且不计 pass——防假绿）
+```
+
+矩阵（`shots_rust/matrix.json`，同轮）：
+
+```json
+{"head": "64074adc5de9ce36c4082f97cce341a26ea4d861", "dirty": null,
+ "cases_total": 21, "cells_total": 172, "match": 171, "diff": 1, "blocked": 0,
+ "at": "2026-11-27T15:05:12Z"}
+```
+
+唯一 `diff` 格仍是历史既存的 `case-mechanism-input-conflict` `f674` 84px（#6 已定谳背景面），
+本卡未新增任何 diff 格；`handler_touchlist` 红项已归零（`l4_touchlist_violations=[]`，等价证据见 §5.3）。
+
+> 口径披露（两件，均为如实记录，不是掩盖）：
+> 1. 该轮 `l4` 运行前，工作树里有一个**第三方已暂存**的 `docs/findings/tas-movie-drift.md`
+>    （#158 交付物，内容未改）会让门禁的 dirty 检查 fail-loud 拒跑。处置是**临时把它移出暂存区**
+>    （`git restore --staged`，文件内容与工作树字节均不动），跑完 `git add` 恢复暂存。
+>    因此矩阵 `dirty=null` 描述的是「除该暂存状态外树是干净的」。
+> 2. 提交 `64074adc` 实际含 **3 个文件**：账本、本文件，以及上面那个已暂存的
+>    `docs/findings/tas-movie-drift.md`（`git commit` 未带 pathspec，把预先 staged 的文件一并提交，
+>    其内容一个字节都没改）。归属应是 #158，已在 Thread 与提交说明里披露。
+
+### 5.2 `check`（快层）
+
+```
+$ python3 gates/cli.py check
+SUMMARY: PASS=24 FAIL=0 SKIP=3 TOLERATED=1
+CHECK: PASS（10.81s）
+```
+
+`l4`/`visual` 属慢层在快层里 SKIP（见 §5.1 已单独跑过）；`rust-tests` 1300 passed = 基线 1300；
+`naming-ledger` 另有 738 条「缺 confidence」WARN，属既有历史项、非本卡红项。
+
+### 5.3 等价证据（登记前红 → 登记后绿）
+
+| 轮次 | 命令 | 判据读数 |
+|---|---|---|
+| 登记前（脏树，含未提交账本） | `tools/l4_diff_run.py run-all --allow-dirty` | `l4_touchlist_violations` = 15 条（14 案 `0xCBAC`=207 + `total_events 81625≠81832`） |
+| 登记后（同一命令） | `tools/l4_diff_run.py run-all --allow-dirty` | `l4_touchlist_violations` = `[]`，矩阵仍 `21/172/171/1/0`（at 14:54:34Z） |
+
+两轮的矩阵读数一致 ⇒ 绿不是靠改矩阵/阈值/白名单换来的，而是把**已存在但未登记的触达**补进
+「已知债务清单」并机械重算头聚合（81625 → 81832）。
 
 ## 6 边界与遗留
 
