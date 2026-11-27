@@ -159,10 +159,19 @@ CHECK: PASS（15.01s）
 - `ratchet:rust_test_count` 基线 1300 / 现值 1313 → **PENDING WARN（非红）**。按 #165 的
   PMO 裁定先例（(b)：基线手续留给 `data/status/baselines/` 在写面内的后续卡），本卡
   writeScope 只到 `data/status/nes_map.json`，故不改基线，在此如实标注。
-- **L4**：本卡只改 memmap 声明层与账本，不动渲染/行为；矩阵仍应 21 事 / 172 格 /
-  match 171 / diff 1（唯一 diff 是 `case-mechanism-input-conflict` f674 84px，早已定谳为
-  背景面）。`gates/cli.py l4` 的 `handler_touchlist` 红项属 #165 的账本闭环（`0xCB96`
-  需补登记、`total_events` 81625≠81832），与本卡无关，已在 #165 findings §6 写明四步闭环。
+- **L4**：本卡只改 memmap 声明层与账本，不动渲染/行为。干净树（HEAD `9582d117`）上
+  `python3 tools/l4_diff_run.py run-all` 实跑（约 6 分钟，exit 0）：
+
+  ```text
+  用例 21 · 采集点格 172（分母=用例×采集点总数，含 blocked 0）
+  match 171 · diff 1 · blocked 0 ｜ pass 171/172
+  矩阵 head=9582d117d1d59890dc8738a47fbb1d1e9b8af4b3 dirty=None at=2026-11-27T18:43:26Z
+  唯一 diff：case-mechanism-input-conflict f674 c674 84px/61440（早已定谳为背景面）
+  ```
+
+  ⇒ 与卡面的「L4 171/172」一致，未新增 diff 格。
+  `gates/cli.py l4` 的 `handler_touchlist` 红项属 #165 的账本闭环（`0xCB96` 需补登记、
+  `total_events` 81625≠81832），与本卡无关，已在 #165 findings §6 写明四步闭环。
 
 ## §7 风险与遗留（如实）
 
