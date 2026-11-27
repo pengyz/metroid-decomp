@@ -111,9 +111,9 @@ sta MainRoutine
 ⇒ 判据两条，缺一不可：
 
 - **注入命中**：`$0015` 在事件帧后 1–2 帧内出现 `0x88`（读取相位，见 §4.1）。
-- **被消费**：命中帧 `MainRoutine==5`，且 1–2 帧内 `MainRoutine` 变 6。
-- **被丢弃（不是缺陷）**：命中帧 `MainRoutine ∉ {3,5}`（如 4 = PrepareGameOver、1/2/8 = 标题/Intro 流程，或 `GameMode=1` 的 title/password 面）时 A+UP 不产生效果。
-- **采样相位**：trace 在「帧执行后」采样，所以被消费不表现为 `MainRoutine==5` 停留，而是**前一帧 3、命中帧已 6、+3 帧 `GameMode` 变 1**（`GoPassword 07:C9C4` 设 `TitleRoutine=DisplayPassword` 后关屏）。整片实测 11 次里 3 次走这条路（`docs/findings/p2-full-movie.md`）。
+- **被消费**：命中帧**前一帧** `MainRoutine==3`，命中帧 `MainRoutine` 已到 6（或 1–2 帧内变 6），且 +3 帧 `GameMode` 变 1。
+- **被丢弃（不是缺陷）**：命中帧 `MainRoutine ∉ {3,6}`（如 4 = PrepareGameOver、1/2/8 = 标题/Intro 流程，或 `GameMode=1` 的 title/password 面）时 A+UP 不产生效果。
+- **采样相位（机制层描述，不作判据）**：ROM 内 `PauseMode` 的 `inc` 使 3→5→6 在**同一帧**完成；trace 在「帧执行后」采样，整片 **0 帧**能观察到 `MainRoutine==5`。因此判据必须是「前帧 3 / 命中帧 6」，不能写「命中帧 ==5」——后者会把真实消费误判成未消费（#163 实测 3 次消费全属此形，见 `docs/findings/p2-full-movie.md`）。
 
 反例（本仓实测）：整片回放第 1 次命中 f22452 时 `MainRoutine=1`（前帧 4、`GameMode=1`），A+UP 被丢弃、不进 6（`docs/findings/p2-injection-result.md §5`）；合成用例在 `MainRoutine=3` 时同帧 START+A+UP → 下一帧 6（§4）。
 
