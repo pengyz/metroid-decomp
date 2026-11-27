@@ -718,7 +718,7 @@ pub(crate) fn enemy_resting(mem: &mut crate::frame::Manager, x: u8) {
     if d & 0x40 == 0 {
         // 30fps 标 clear⇒全件（bit6 set 时跳过=30fps 节拍）
         mem.write_wram(0x6AF4 + x as u16 + 13, 0); // jumpDsplcmnt←0
-        mem.enemy(slot_of(x)).set_speed_subpixel_x(0); // movementInstrIndex←0
+        mem.enemy(slot_of(x)).set_data06(0); // movementInstrIndex←0（07:F3C9 `9D 06 04`；不是 $0407）
         mem.write_ram(0x0400 + x as u16 + 10, 0); // data0A←0
         enemy_force_speed(mem, x); // F6B9（件序首——速向萨姆斯力）
         enemy_distance_threshold(mem, x); // F75B（件序 2——阈距判）
@@ -1634,5 +1634,52 @@ mod tests_drop_gates {
             "两道导弹判据都过 ⇒ 保持 Pickup"
         );
         assert_eq!(m.pickup_missile_qty_cur(), 1, "inc MissilePickupQtyCur");
+    }
+}
+
+#[cfg(test)]
+mod tests_f1658_resting_clear {
+    //! f1658 `$0426`（Ens.2 movementInstrIndex）修复的契约测试（#176）。
+    //!
+    //! ROM `UpdateEnemy_Resting ; 07:F3BE` 在 data05 bit6=0 时写
+    //! `sta Ens.0.movementInstrIndex,x`（机器码 `9D 06 04` @ `07:F3C9`，写 **$0406**），
+    //! 不写 `$0407`（`07:F3CC` 是紧随其后的 `sta $040A,x`）。
+    //! 旧实现误写成 `set_speed_subpixel_x(0)`（`$0407`）⇒ `$0406` 旧值 0x11 残留到 f1658。
+    use super::*;
+    use crate::frame::Manager;
+
+    const X: u8 = 0x40; // 槽 4（x 必须是 16 的倍数）
+
+    fn staged(data05: u8) -> Manager {
+        let mut m = Manager::default();
+        m.set_in_area(0x00);
+        let slot = slot_of(X);
+        m.enemy(slot).set_status(EnemyStatus::Resting);
+        m.enemy(slot).set_data05(data05);
+        m.enemy(slot).set_data06(0x11); // 残留的 movementInstrIndex
+        m.enemy(slot).set_speed_subpixel_x(0x2A); // 不得被 Resting 清零
+        m
+    }
+
+    /// bit6=0 ⇒ 清 `$0406`；`$0407` 不是本件序要写的字段。
+    #[test]
+    fn resting_clears_movement_instr_index_not_subpixel_x() {
+        let mut m = staged(0x00);
+        enemy_resting(&mut m, X);
+        assert_eq!(m.enemy(slot_of(X)).data06(), 0, "07:F3C9 必须清 $0406");
+        assert_eq!(
+            m.enemy(slot_of(X)).speed_subpixel_x(),
+            0x2A,
+            "ROM 此件序不写 $0407；旧实现把它清零是错字段"
+        );
+    }
+
+    /// bit6=1（30fps 半速帧）⇒ 整个初始化跳过，两个字段都不动。
+    #[test]
+    fn resting_bit6_set_clears_neither() {
+        let mut m = staged(0x40);
+        enemy_resting(&mut m, X);
+        assert_eq!(m.enemy(slot_of(X)).data06(), 0x11, "bit6 set ⇒ 不清 $0406");
+        assert_eq!(m.enemy(slot_of(X)).speed_subpixel_x(), 0x2A, "bit6 set ⇒ 不动 $0407");
     }
 }
