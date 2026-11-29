@@ -60,6 +60,38 @@
 - 边界：改动仅 `crates/game-core/src/frame/{tick,lag_phase}.rs`、`crates/game-core/src/state.rs` 与本文件；
   `tools/`、`oracle/` 零改动。
 
+## 4.1 复核（对影 seq6）提出的三处缺口（本卡写面内只能登记，不能修）
+
+1. **卡面「f1860 必须 dropped=1」与 #183 常数不相容**：`f1860 total = body 19200 + phase_used 5100
+   + nmi 5100 = 29400 < 29780` ⇒ 模型的答案是 **dropped=0**，观测模式下也一样。
+   这条不是实现缺陷，是卡面要求与实测常数冲突；需要 PMO 改卡面（建议改成
+   「f1860 的模型输出 dropped=0，且 `predicted_diverges` 与 V1 不一致」）。
+2. **`crates/game-core/src/state.rs` 在 writeScope 之外**（`Manager.lag_phase` 5 行）：
+   跨帧状态天然属于 `Manager`，但形式上越界，需要 PMO 追认（或后续把字段搬进 `frame/` 下的包装结构）。
+3. **规格 §3.1/§3.2 的 `NMI_FIXED` 双计**：`phase_used` 初值=NMI_FIXED，而 `nmi_cycles` 首项也是
+   NMI_FIXED ⇒ 每帧多算 5100 周。本实现按规格逐字落地、未擅改；需要一张 #181 的更正
+   （`phase_used` 初值改 0 或 `nmi_cycles` 去掉首项，二者取一）。
+   影响量化：去掉双计后 `f1860 total = 24300`，离 29780 更远 ⇒ 进一步说明「相位项不足以复现 f1860 停拍」，
+   `BASE_BODY`（body overrun）才是判据所在。
+
+## 4.2 整片复跑（120540 帧，观测模式下）
+
+```bash
+nohup python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 120540 \
+  --out /tmp/r184full --allow-rust-missing --timeout 3000
+```
+
+| 字段 | 值 |
+|---|---|
+| 首分歧 | `{frame: 1861, field: '$0401', offset: 1, emu: 110, rust: 109, diff_bytes: 8}` |
+| 分歧帧 | `118500 / 120540`（compared `120332`，rust 缺 208 帧，前 5: `[2,4,5,6,11]`） |
+| 覆盖率 | `120332/120540 = 99.83%`（`compare.coverage_note`） |
+| wall | ~2000s（`nohup` 分离进程；与 #174 同参数 2091.61s 同量级） |
+| 产物 sha256（前 16） | `report.json ee8632c996e340ee…`、`report.md b224a3787b704494…`、`rust.state.jsonl 3491d8d966467ab4…` |
+
+结论：**首分歧与 #176 基线逐字段相同（f1861 `$0401` 8B），观测模式未前移**。分歧帧数 118500 与 #174（118701）不同，属 rust 缺帧集合（208 vs 210）与比较帧数差异，不是新回归——两轮的 `compared` 也不同（120332 vs 120330）。
+
 ## 5. 未做与阻塞
 
 - `--trace lag` 的 `dropped/phase_used/pending_bytes/phase_credit/dropped_total`：需要改
