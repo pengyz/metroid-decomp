@@ -238,7 +238,10 @@ f1859/f1860/f1861 的可观测输入完全相同——同一 Brinstar 房（`$18
 
 ### 4.5.4 整片 120540
 
-PLACEHOLDER191
+**整片 120540（2026-11-29 12:49–13:26，`/tmp/r191full`）**：首分歧仍 `{1861, $0401, offset 1, emu 110, rust 109, 8B}`；
+分歧 118,500 / 120,540（比较 120,332 帧）；`report.json` sha `ee8632c9…a24007`、`rust.state.jsonl` sha `3491d8d9…e98763f`——
+**与 #188 同树整片读数逐字节相同**。这正好证明：§5.2 公式只进观测面（`body_pred`），未驱动 `iter_bogged`，行为零变化；
+所以「首分歧离开 f1861」在本卡写面内不可能，缺口在判定面（V1 常数）而不在公式实现。
 
 ## 5. #188 之后仍未做
 
@@ -248,6 +251,9 @@ PLACEHOLDER191
 - **卡面第 3 条 `f1859=0/f1860=1/f1861=0`**：按 #188 写面交付的是「实测常数 + 导出面 + 不相容证明」，
   不宣称已达标；要达标必须先解决上一条。
 - `COLUMN`（流送列成本）仍是 V1 的 8,200，没有实测；它只影响 `columns>0` 的帧。
+- `--trace lag` 尚未导出 `body_pred`/`reason`：`lag_row` 在 `game-shell-pc/src/script.rs`，#191 写面不含它（已在
+  Thread 请 PMO 裁定）；core 侧 `WorkBreakdown.body_pred` 已就绪，接线只差 1 行。
+- `ratchet:rust_test_count` 1337→1339：本卡在 `data/status/` 外，仍 PENDING（第 7 次同款，需 baseline 卡）。
 - `state.rs` 的 `Manager.lag_phase`（5 行）**追认**：`phase_used/pending_bytes/phase_credit/dropped_total`
   是跨帧状态，必须挂在 `Manager` 上随存档/重置一起走；放在函数内 `static` 会跨房间/跨录像泄漏，
   放在 RAM 里会污染 6502 内存镜像（本模型是 Rust 侧记账，不写 ROM RAM）。#184/#188 的卡面都只给
