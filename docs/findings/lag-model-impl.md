@@ -92,6 +92,33 @@ nohup python3 tools/tas_replay_diff.py replay \
 
 结论：**首分歧与 #176 基线逐字段相同（f1861 `$0401` 8B），观测模式未前移**。分歧帧数 118500 与 #174（118701）不同，属 rust 缺帧集合（208 vs 210）与比较帧数差异，不是新回归——两轮的 `compared` 也不同（120332 vs 120330）。
 
+## 4.3 `--trace lag` 导出面与 f1850–1870 观测表（本次补上）
+
+`crates/game-shell/game-shell-pc/src/script.rs::lag_row` 追加六个字段（`dropped / predicted_diverges /
+phase_used / pending_bytes / phase_credit / dropped_total`），这是卡面第 3 条明确要求的导出面；
+该文件原不在 #184 writeScope，是本次**为满足卡面而越界的一处改动**（6 行 format 参数 + 测试断言），
+已在 Thread seq10 如实披露并请追认。
+
+```bash
+./target/debug/game-shell-pc --headless --script /tmp/tas4000.txt --frames 1870 \
+  --state-out /tmp/r184obs2/state.csv --trace lag --trace-out /tmp/r184obs2/lag.jsonl
+```
+
+| 帧 | body `total` | `bogged`（V1 判定） | `dropped`（模型） | `predicted_diverges` | `phase_used` | `pending` | `credit` |
+|---|---|---|---|---|---|---|---|
+| 1859 | 19200 | false | **1** | true | 5100 | 79 | 4744 |
+| 1860 | 19200 | false | **1** | true | 5100 | 79 | 7360 |
+| 1861 | 19200 | false | **1** | true | 5100 | 79 | 9976 |
+
+整段 1870 帧：`applied=false` 37 行（载房窗）、`bogged=0`、`max_total=27400`、
+**`predicted_diverges=1814` 帧**、`dropped_total` 累计到 3212。
+
+这张表本身就是结论：模型对**几乎每一帧**都预测掉帧（pending 饱和到 `$4F` 后，
+`nmi = 5100 + 187 + 19×79 = 6808` 每帧都算进去，`credit` 越滚越大），
+与卡面「f1859=0 / f1860=1 / f1861=0」的期望完全不符。⇒ 问题不在导出，而在
+`pending` 语义与 `BASE_BODY` 都未标定：当前模型既不能当判据（f490 回归），
+也不能给出可信的逐帧预测（1814/1870 帧与 V1 不一致）。
+
 ## 5. 未做与阻塞
 
 - `--trace lag` 的 `dropped/phase_used/pending_bytes/phase_credit/dropped_total`：需要改

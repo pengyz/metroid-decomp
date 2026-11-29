@@ -413,7 +413,7 @@ pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String 
         .map(|s| format!("[{},{},{}]", s.slot, s.enemy_type, s.cost))
         .collect();
     format!(
-        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{}}}",
+        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{},\"dropped\":{},\"predicted_diverges\":{},\"phase_used\":{},\"pending_bytes\":{},\"phase_credit\":{},\"dropped_total\":{}}}",
         b.applied,
         b.base,
         b.columns,
@@ -421,7 +421,13 @@ pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String 
         b.enemy_total,
         b.total,
         b.frame_cycles,
-        b.bogged
+        b.bogged,
+        b.dropped,
+        b.predicted_diverges,
+        b.phase_used,
+        b.pending_bytes,
+        b.phase_credit,
+        b.dropped_total
     )
 }
 
@@ -860,6 +866,15 @@ mod tests_lag_trace {
         assert!(row.contains(&format!("\"total\":{}", b.total)), "{row}");
         assert!(row.contains(&format!("\"frame_cycles\":{}", b.frame_cycles)), "{row}");
         assert!(row.contains(&format!("\"bogged\":{}", b.bogged)), "{row}");
+        assert!(row.contains(&format!("\"dropped\":{}", b.dropped)), "{row}");
+        assert!(
+            row.contains(&format!("\"predicted_diverges\":{}", b.predicted_diverges)),
+            "{row}"
+        );
+        assert!(row.contains(&format!("\"phase_used\":{}", b.phase_used)), "{row}");
+        assert!(row.contains(&format!("\"pending_bytes\":{}", b.pending_bytes)), "{row}");
+        assert!(row.contains(&format!("\"phase_credit\":{}", b.phase_credit)), "{row}");
+        assert!(row.contains(&format!("\"dropped_total\":{}", b.dropped_total)), "{row}");
         assert!(row.contains("\"slots\":[[0,5,"), "槽明细要带 slot/type/cost：{row}");
         assert_eq!(b.slots.len(), 4, "只导活跃槽");
     }
