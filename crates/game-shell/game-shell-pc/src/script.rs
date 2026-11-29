@@ -413,9 +413,10 @@ pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String 
         .map(|s| format!("[{},{},{}]", s.slot, s.enemy_type, s.cost))
         .collect();
     format!(
-        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{},\"dropped\":{},\"predicted_diverges\":{},\"phase_used\":{},\"pending_bytes\":{},\"phase_credit\":{},\"dropped_total\":{}}}",
+        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"body_model\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{},\"dropped\":{},\"predicted_diverges\":{},\"phase_used\":{},\"pending_bytes\":{},\"phase_credit\":{},\"dropped_total\":{}}}",
         b.applied,
         b.base,
+        b.body_model,
         b.columns,
         slots.join(","),
         b.enemy_total,

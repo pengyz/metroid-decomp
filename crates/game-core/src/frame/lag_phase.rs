@@ -60,10 +60,16 @@ pub struct LagDecision {
 }
 
 impl LagPhase {
-    /// 规格 §3.1 的初值：`phase_used = NMI_FIXED`、其余 0。
-    pub fn new(cfg: &LagPhaseConfig) -> Self {
+    /// 初值：四个状态全 0。
+    ///
+    /// 【#188 更正】规格 §3.1 原文写 `phase_used = NMI_FIXED`，而 `decide` 的
+    /// `total` 又把 `nmi_cycles` 整项加进去 ⇒ 同一帧 NMI 被计两次（每帧多 5,100），
+    /// 任何 `BASE_BODY` 都会让 total 越过 29,780、模型对每帧都预测掉帧（#184 §4.3 实测）。
+    /// NMI 成本已由 `nmi_cycles` 单独表示，`phase_used` 只留作「本帧此前已消耗」的
+    /// 累计位，初值与每帧收尾都归 0；掉帧余数由 `phase_credit` 承担。
+    pub fn new(_cfg: &LagPhaseConfig) -> Self {
         Self {
-            phase_used: cfg.nmi_fixed,
+            phase_used: 0,
             pending_bytes: 0,
             phase_credit: 0,
             dropped_total: 0,
@@ -113,7 +119,7 @@ impl LagPhase {
                 .saturating_add(queued_bytes as u32)
                 .saturating_add(extra_bytes);
             self.pending_bytes = stacked.min(PENDING_BYTES_MAX as u32) as u16;
-            self.phase_used = cfg.nmi_fixed;
+            self.phase_used = 0; // 见 `new` 的 #188 更正：NMI 成本只在 `nmi_cycles` 里计一次
             self.dropped_total = self.dropped_total.saturating_add(dropped);
             LagDecision {
                 dropped,
@@ -125,7 +131,7 @@ impl LagPhase {
             // 队列里等下一帧 NMI 补写 ⇒ pending 必须是 queued_bytes（不是队列总量）。
             self.phase_credit = 0;
             self.pending_bytes = queued_bytes.min(PENDING_BYTES_MAX);
-            self.phase_used = cfg.nmi_fixed;
+            self.phase_used = 0; // 同上
             LagDecision {
                 dropped: 0,
                 total,
@@ -237,11 +243,10 @@ mod tests {
         phase.pending_bytes = 10;
         let d = phase.decide(&cfg, 1000, 0);
         assert_eq!(d.nmi_cycles, 900 + 10 * 12, "NMI 相位 = 固定段 + pending×每字节成本");
-        // 规格 §3.2（及本卡卡面）的 total 公式是 `phase_used + nmi_cycles + body + credit`，
-        // 而 `phase_used` 初值就是 NMI_FIXED ⇒ 字面上 NMI_FIXED 被计入两次。本实现按规格
-        // 逐字执行（900 + 1020 + 1000 = 2920），这条重复计入已在 findings 与 thread 标给
-        // 模型作者/PMO 裁定；常数未回填前不影响结构正确性。
-        assert_eq!(d.total, 900 + (900 + 120) + 1000);
+        // 【#188 更正】旧形按规格字面让 `phase_used` 初值=900、total 再加 nmi ⇒ 同一帧
+        // NMI 计两次（2,920）。NMI 成本已由 `nmi_cycles` 单独表示，`phase_used` 归 0，
+        // total = nmi(=1,020) + body(=1,000) = 2,020。
+        assert_eq!(d.total, (900 + 120) + 1000, "NMI 只计一次（#188 去双计）");
     }
 
     #[test]

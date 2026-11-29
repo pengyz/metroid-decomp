@@ -736,8 +736,12 @@ pub fn game_engine(mem: &mut Manager) {
 pub struct WorkBreakdown {
     /// 本帧是否计费：载房窗（`room_load_phase != 0`）不计，与 `account_iteration_work` 同门。
     pub applied: bool,
-    /// 保底开销（`BASE_FRAME_CYCLES`）。
+    /// 保底开销（`BASE_FRAME_CYCLES`，V1 判定面用）。
     pub base: u32,
+    /// 相位模型用的体部成本：`LAG_BASE_BODY_CYCLES`（14,164）+ 列流 + 活跃槽×1,782。
+    /// 与 `total`（V1 的 18,000 底）同源但底数不同——V1 底里有等待/固定开销的粗估，
+    /// 实测体只算主循环体本身（#185 §4.2）。判定仍走 V1，此字段只喂模型。
+    pub body_model: u32,
     /// 本拍流送列/行的开销（`COLUMN_STREAM_CYCLES` 或 0）。
     pub columns: u32,
     /// 活跃槽的逐槽贡献（只含 `status != 0` 的槽，按槽号升序）。
@@ -783,6 +787,7 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
         return WorkBreakdown {
             applied: false,
             base: 0,
+            body_model: 0,
             columns: 0,
             slots: Vec::new(),
             enemy_total: 0,
@@ -812,14 +817,20 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
         slots.push(SlotWork { slot, enemy_type, cost });
     }
     let total = base.saturating_add(columns).saturating_add(enemy_total);
-    // 相位模型（#184）：body 成本 = base + Σ槽 + 流送列；队列字节取 body 结束时
-    // `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，下一帧 NMI 补写）。
+    // 相位模型的体部成本用**实测底**（#188）：`LAG_BASE_BODY_CYCLES` + 列流 + Σ槽。
+    // V1 的 `total` 仍以 18,000 为底驱动判定，两者不混用。
+    let body_model = LAG_BASE_BODY_CYCLES
+        .saturating_add(columns)
+        .saturating_add((slots.len() as u32).saturating_mul(LAG_ENEMY_BODY_CYCLES));
+    // 队列字节取 body 结束时 `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，
+    // 下一帧 NMI 补写）。
     let queued = mem.read_ram(0x07A0) as u16;
     let cfg = lag_config();
-    let d = mem.lag_phase.decide(&cfg, total, queued);
+    let d = mem.lag_phase.decide(&cfg, body_model, queued);
     WorkBreakdown {
         applied: true,
         base,
+        body_model,
         columns,
         slots,
         enemy_total,
@@ -860,9 +871,24 @@ fn account_iteration_work(mem: &mut Manager) {
 pub(crate) const LAG_NMI_FIXED_CYCLES: u32 = 5100; // 实测中位（IQR 4967–5121，p90 5180）
 pub(crate) const LAG_PENDING_HEADER_CYCLES: u32 = 187; // 每次非空 flush 的固定头
 pub(crate) const LAG_BYTE_COST_CYCLES: u32 = 19; // 每 PPU data byte（C2FD 循环体）
-/// `BASE_BODY` 与 `COLUMN` **仍无实测**（#183 明言不冒充、留给后续探针）：此处沿用 V1 的
-/// 计费常量作**初值**，不是标定值；探针到位后替换这两个符号即可，其余逻辑不动。
-pub(crate) const LAG_BASE_BODY_CYCLES: u32 = crate::world::room_draw::BASE_FRAME_CYCLES;
+/// `BASE_BODY`：主循环体里**与敌人数量无关**的固定段之和（实测中位）。
+///
+/// 来源：`docs/findings/lag-body-segments.md` §5.2（#189，B）——把体切成
+/// 前置/setup/子弹/Samus/门与 tile/碰撞/HUD/固定小项后取中位求和：
+/// `PRE 354 + SETUP 11 + BULLET 252 + SAMUS 3,620 + DOOR 4,228 + COLLISION 3,071
+///  + HUD 1,866 + FIXED_SMALL 762 = 14,164`。敌人段单列（见 `LAG_ENEMY_BODY_CYCLES`）。
+/// 与 V1 的 `BASE_FRAME_CYCLES=18,000`（含等待/固定开销的粗估）不是同一个量，也不要把
+/// f1860 的单帧体 25,012 当常数（它 = 固定 14,164 + 4 只的高分位，见下）。
+pub(crate) const LAG_BASE_BODY_CYCLES: u32 = 14_164;
+/// 每只活跃敌人在 `UpdateAllEnemies` 段的中位成本（#189 §5.1：4 只 Crawler 7,126 ⇒ 1,782/只）。
+/// V1 的 `enemy_frame_cost(5)=300` 只用于判定面，模型面用这个实测值，两者不混。
+pub(crate) const LAG_ENEMY_BODY_CYCLES: u32 = 1_782;
+pub(crate) const LAG_BASE_BODY_MIN_CYCLES: u32 = 20_400;
+pub(crate) const LAG_BASE_BODY_MAX_CYCLES: u32 = 23_600;
+/// f1860 那一帧的体实测（`docs/findings/lag-f1860-gate.md` §5，#186，A）：
+/// 24,671（体窗口）+ 341（NMI 之后才收尾）= **25,012**。这是**单帧读数**，
+/// 不是每帧常数——把它当 `BASE_BODY` 会让每帧体都超预算（见 `tests_body_baseline`）。
+pub(crate) const LAG_BODY_F1860_MEASURED_CYCLES: u32 = 25_012;
 pub(crate) const LAG_COLUMN_CYCLES: u32 = crate::world::room_draw::COLUMN_STREAM_CYCLES;
 
 /// 相位模型配置（唯一构造点）。
@@ -1096,6 +1122,54 @@ mod tests_work_breakdown {
         assert_eq!(b.dropped, 1, "相位模型预测 37600/29780=1");
         assert!(!b.bogged, "判定仍走 V1：body total 27600<29780 不冻");
         assert!(b.predicted_diverges, "观测面与判定面不一致必须可见");
+    }
+
+    /// `BASE_BODY` 必须是实测中位（#185 §4.2），不是 V1 的 18,000，也不能拿 f1860 的
+    /// 单帧实测 25,012 当常数——两者含义不同，混用会让每帧都超预算。
+    #[test]
+    fn base_body_is_measured_median_not_v1_nor_stall_frame() {
+        assert_eq!(LAG_BASE_BODY_CYCLES, 14_164, "#189 §5.2 固定段中位之和");
+        assert_eq!(LAG_ENEMY_BODY_CYCLES, 1_782, "#189 §5.1 每只中位（4 只 7,126）");
+        // 场景体总（4 只）= 14,164 + 4×1,782 = 21,292，必须落在 #185 的样本带内。
+        let scene = LAG_BASE_BODY_CYCLES + 4 * LAG_ENEMY_BODY_CYCLES;
+        assert_eq!(scene, 21_292, "与 #189 中位 21,363 差 71（0.3%）");
+        assert!(
+            (LAG_BASE_BODY_MIN_CYCLES..=LAG_BASE_BODY_MAX_CYCLES).contains(&scene),
+            "场景体总必须落在实测样本带 [{}, {}] 内",
+            LAG_BASE_BODY_MIN_CYCLES,
+            LAG_BASE_BODY_MAX_CYCLES
+        );
+        assert_ne!(LAG_BASE_BODY_CYCLES, BASE_FRAME_CYCLES, "V1 的 18,000 是粗估底，不是实测体");
+        assert_eq!(LAG_BODY_F1860_MEASURED_CYCLES, 25_012, "#186：24,671 窗口 + 341 收尾");
+        assert!(
+            LAG_BODY_F1860_MEASURED_CYCLES > LAG_BASE_BODY_MAX_CYCLES,
+            "f1860 的单帧体在实测样本带之外 ⇒ 它是内容跳动（body jitter），不是每帧常数"
+        );
+    }
+
+    /// **常数模型无法区分 f1859 与 f1860。**
+    ///
+    /// 两帧的确定性输入完全相同（同房、同 4 只 type5、`columns=0`、队列 `$07A0=0`），
+    /// 模型 total = `NMI_FIXED + body_model` 与帧号无关 ⇒ 两帧的 `dropped` 必然相等：
+    /// - 用实测中位体（14,164+4×1,782=21,292）：total = 26,392 < 29,780 ⇒ 两帧都 0；
+    /// - 用 f1860 单帧体（25,012）：total = 30,112 ≥ 29,780 ⇒ 两帧都 1。
+    /// 因此卡面「f1859=0 且 f1860=1」在常数模型下不可满足；缺口是「逐帧体成本必须来自
+    /// 实测（trace）而不能由常数+类型权重推出」。本测试把这条不变量钉住，防止后来者
+    /// 调常数把某一帧「凑」出来。
+    #[test]
+    fn constant_body_cannot_separate_f1859_and_f1860() {
+        let cfg = lag_config();
+        let median_body = LAG_BASE_BODY_CYCLES + 4 * LAG_ENEMY_BODY_CYCLES; // 21,292
+        let stall_body = LAG_BODY_F1860_MEASURED_CYCLES; // 25,012（已含 4 只的高分位）
+        let mut p_median = crate::frame::lag_phase::LagPhase::new(&cfg);
+        let mut p_stall = crate::frame::lag_phase::LagPhase::new(&cfg);
+        let (mut a, mut b) = (0u32, 0u32);
+        for _ in 0..3 {
+            a = p_median.decide(&cfg, median_body, 0).dropped;
+            b = p_stall.decide(&cfg, stall_body, 0).dropped;
+        }
+        assert_eq!(a, 0, "中位体 21,292 ⇒ total 26,392 < 29,780 ⇒ 三帧都不掉（f1860 应为 1）");
+        assert_eq!(b, 1, "f1860 体 25,012 ⇒ total 30,112 ≥ 29,780 ⇒ 三帧都掉（f1859 应为 0）");
     }
 
     /// 载房窗：不计费（`applied=false`、全 0），与 `account_iteration_work` 的早退同门。

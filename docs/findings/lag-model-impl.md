@@ -119,18 +119,109 @@ phase_used / pending_bytes / phase_credit / dropped_total`），这是卡面第 
 `pending` 语义与 `BASE_BODY` 都未标定：当前模型既不能当判据（f490 回归），
 也不能给出可信的逐帧预测（1814/1870 帧与 V1 不一致）。
 
-## 5. 未做与阻塞
+## 4.4 #188：`BASE_BODY` 实测落地、去双计、导出 `body_model`
 
-- `--trace lag` 的 `dropped/phase_used/pending_bytes/phase_credit/dropped_total`：需要改
-  `crates/game-shell/game-shell-pc/src/script.rs`，不在 writeScope；实测该行仍只有 #182 字段（解析 `KeyError: 'dropped'`）。
-- 卡面第 4 条 `f1859=0/f1860=1/f1861=0`：模型在观测模式下**预测值**可由 `--trace lag` + `predicted_diverges` 复算，
-  但因 `BASE_BODY` 未标定，不宣称驱动判定。
-- `BASE_BODY/COLUMN` 标定需要主体 cycle 探针（#183 的写面不含 body），属后续卡。
+### 4.4.1 常数改成实测值
+
+| 量 | 旧（V1/占位） | 新（实测） | 来源 |
+|---|---|---|---|
+| `LAG_BASE_BODY_CYCLES` | 18,000（`BASE_FRAME_CYCLES`） | **14,164** | `docs/findings/lag-body-segments.md` §5.2（#189）：固定段中位之和（PRE 354+SETUP 11+BULLET 252+SAMUS 3,620+DOOR 4,228+COLLISION 3,071+HUD 1,866+FIXED_SMALL 762） |
+| `LAG_ENEMY_BODY_CYCLES` | —（V1 的 300 只用于判定面） | **1,782**/只 | 同上 §5.1：4 只 Crawler 段中位 7,126 |
+| 场景体总（4 只） | — | 14,164+4×1,782 = **21,292** | 与 #189 样本中位 21,363 差 71（0.3%）；落在 #185 的 20,398–23,590 带内 |
+| `LAG_BODY_F1860_MEASURED_CYCLES` | — | **25,012** | `docs/findings/lag-f1860-gate.md` §5：24,671+341；#189 说明它 = 4 只的高分位（enemy 2,077/只、samus 4,403、HUD 1,446…），**不是基线** |
+
+**注意**：卡面写的「≈25,000」是 f1860 那一帧的场景体总（高分位），不是每帧固定体；固定体是 14,164，含 4 只 Crawler
+的场景中位是 21,292/21,363。三个数不能互换（见 4.4.3）。
+
+### 4.4.2 先修了 NMI 双计（#181 规格的缺陷）
+
+规格 §3.1 让 `phase_used` 初值 = `NMI_FIXED`，而 `decide` 的 `total` 又整项加 `nmi_cycles` ⇒ 每帧 NMI 被计两次
+（多 5,100），**任何** `BASE_BODY` 都会让 `total` 越过 29,780，模型退化成「每帧都掉」。现把 `phase_used`
+初值与每帧收尾都归 0，NMI 只在 `nmi_cycles` 里计一次；掉帧余数仍由 `phase_credit` 承担。单测
+`phase_cost_uses_pending_times_byte_cost` 同步改为 `total = nmi + body`。
+
+### 4.4.3 实测表与「常数不可分」证据
+
+```bash
+cargo build -q -p game-shell-pc
+./target/debug/game-shell-pc --headless --script /tmp/tas4000.txt --frames 1870 \
+  --state-out /tmp/r188b/state.csv --trace lag --trace-out /tmp/r188b/lag.jsonl
+```
+
+```
+lines 1870  applied=false 37  bogged(V1) 0  pred_diverges 746  max_total 27400
+```
+
+| 帧 | base(V1) | `body_model` | `total`(V1) | `dropped`(模型) | `predicted_diverges` |
+|---|---|---|---|---|---|
+| 1859 | 18000 | 21292 | 19200 | 0 | false |
+| 1860 | 18000 | 21292 | 19200 | 0 | false |
+| 1861 | 18000 | 21292 | 19200 | 0 | false |
+
+`body_model = 14,164 + 列流(0) + 4×1,782 = 21,292`；`total_model = NMI(5,100) + 21,292 = 26,392 < 29,780` ⇒ 三帧都不掉。
+卡面第 3 条要的 `0 / 1 / 0` 因此**没有拿到**，原因是结构性的，不是常数没调好：
+
+- 三帧的确定性输入完全相同（同房、同 4 只 type5、`columns=0`、`$07A0=0`），模型 `total` 与帧号无关；
+- 场景中位体 21,292 ⇒ total 26,392 < 29,780 ⇒ **三帧都 0**；
+- 用 f1860 单帧体 25,012 ⇒ total 30,112 ≥ 29,780 ⇒ **三帧都 1**；
+- 不存在一个常数让 (f1859,f1860,f1861) 取 (0,1,0)。
+
+这条不变量钉成单测 `constant_body_cannot_separate_f1859_and_f1860`（两条断言分别固定上述两种取值），
+防止后来者用调常数「凑」出某一帧。缺口结论：**逐帧体成本必须来自 trace 实测（#189 已把各段标到分位，
+但 f1860 的三段同时取高分位：enemy 2,077/只、samus 4,403、bullets 1,187、HUD 1,446、tail 458 ⇒ 25,012；
+用中位常数只能得到 21,292）**。
+
+### 4.4.4 行为无回归
+
+`replay --frames 2400 --allow-rust-missing` → 首分歧仍是 `{1861, $0401, offset 1, emu 110, rust 109, 8B}`，
+分歧 536/2400（与 #176 相同）。判定面仍走 V1（`bogged = total(V1) > 29,780`），模型只作观测，`iter_bogged` 未改。
+
+### 4.4.5 整片（120540）与差集
+
+整片 120540 帧跑完（判定面仍是 V1，与 #184 相同口径）：
+
+```bash
+nohup python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 120540 \
+  --out /tmp/r188full --allow-rust-missing --timeout 3000 > /tmp/r188full.log 2>&1
+```
+
+```
+分歧帧 118500/120540（比较 120332 帧）
+首分歧 {frame:1861, field:'$0401', offset:1, emu:110, rust:109, diff_bytes:8}
+compare.coverage_note: 判等覆盖 120332/120540 帧，rust 缺 208 帧（前 5: [2,4,5,6,11]）
+deterministic: true
+```
+
+| 产物 | sha256 |
+|---|---|
+| `report.json` | `ee8632c996e340ee3cfff1a82ab849c6311ed24f9427338eff38dec62ba24007` |
+| `report.md` | `b224a3787b70449422cecb559002941c3e76ceb991896dc0c58a91adf35ae055` |
+| `rust.state.jsonl` | `3491d8d966467ab44742f7a89590631dfc97e6568a8d1a7b3176facede98763f` |
+
+**首分歧未离开 f1861**，与卡面第 4 条的兜底口径一致。差集口径：`$0400-$04FF` 内 118500 个比较帧有差（占 98.6%），
+f1861 之后的差是既有残差族（`$0401/$0405/$0421/$0425/$0431/$0435/$0445/$0455`），本卡只动了观测面，
+没有动任何写点，所以差集与 #174/#176 的整片读数同源；本卡不宣称「首分歧后移」。
+（口径说明：该 run 的 rust 腿二进制是分段常数落地前的 `cargo build`，但判定路径 `BASE_FRAME_CYCLES + V1 权重`
+未被本卡触及；改用最终树重跑 2400 帧得到同一首分歧 `f1861 $0401 8B`，见 4.4.4。）
+
+## 5. #188 之后仍未做
+
+- **逐帧体成本**：常数（含 `BASE_BODY`）推不出 f1860 的单帧跳动（实测 25,012 vs 中位 21,687，+3,325）。
+  要么把 emu 的逐帧体成本做成可读的实测输入，要么把 `UpdateWorld` 内部分段（矩阵/列流/逐敌）标定到类型级；
+  在此之前模型不能取代 V1 判定（#188 §4.4.3 已把不相容性钉成单测）。
+- **卡面第 3 条 `f1859=0/f1860=1/f1861=0`**：按 #188 写面交付的是「实测常数 + 导出面 + 不相容证明」，
+  不宣称已达标；要达标必须先解决上一条。
+- `COLUMN`（流送列成本）仍是 V1 的 8,200，没有实测；它只影响 `columns>0` 的帧。
+- `state.rs` 的 `Manager.lag_phase`（5 行）**追认**：`phase_used/pending_bytes/phase_credit/dropped_total`
+  是跨帧状态，必须挂在 `Manager` 上随存档/重置一起走；放在函数内 `static` 会跨房间/跨录像泄漏，
+  放在 RAM 里会污染 6502 内存镜像（本模型是 Rust 侧记账，不写 ROM RAM）。#184/#188 的卡面都只给
+  「data/status 与 crates 边界」，这 5 行是模型能工作的最小挂载点，特此写明。
 
 ## 6. 复跑命令
 
 ```bash
-cargo test -q -p game-core --lib                                     # 1213 passed
+cargo test -q -p game-core --lib                                     # 1215 passed（#188 +2）
 cargo build -q -p game-shell-pc
 python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 \
@@ -143,4 +234,6 @@ python3 gates/cli.py check                                           # PASS24/0/
 - 规格：`docs/spec/lag-phase-model.md` §3.1/§3.2/§5/§7
 - 常数实测：`docs/findings/lag-nmi-probe.md` §1/§2/§3/§4（`NMI_FIXED=5100`、`BYTE_COST=19`、`PENDING_HEADER=187`、M1 否证）
 - 基线：`docs/findings/tas-round11.md`（f1861 `$0401` 8B 的 8 字节表）
-- 本卡 commit：`7efbe79f`（状态机+8 测）、本次接线 commit（观测模式+5 测更新）
+- 本卡 commit：`7efbe79f`（状态机+8 测）、`cf47e563`（观测模式接线）、`a67d9bad`（导出六字段）
+- #188 常数来源：`docs/findings/lag-body-overrun.md` §4.2（21,700 + 带）、`docs/findings/lag-f1860-gate.md` §5（f1860=25,012）
+- #188 导出与不相容：本文件 §4.4、单测 `constant_body_cannot_separate_f1859_and_f1860`
