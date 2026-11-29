@@ -268,24 +268,41 @@ pub fn obj_draw_frame(mem: &mut crate::frame::Manager, page_index: u8) {
     // （横滚不动 y——HorzScrollCheck 径）；旧形无条件减致 sprite 高 14px。
     let horz = mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0;
     let screen_y = if horz { y_pos } else { screen_y };
-    // 可见性门——**IsObjectVisible(DFDF)→HorzScrollCheck(E01C)** 按 asm 全径（非简化核）：
-    // ① 名表判 `lda Temp06_PositionHi/eor PPUCTRL_ZP/and #$01`：同名表⇒LE02E，异⇒异径。
-    // ② `sec/sbc ScrollX`⇒carry=(pos≥scrollX)、screenX。
-    // ③ 同名表(LE02E)：`bcc LE036`（carry 清⇒不可见）+`lda radiusX/cmp screenX/bcc RTS`（radiusX<screenX⇒可见）。
-    // ④ 异名表：`bcs LE036`（carry 置⇒不可见）+`lda radiusX/clc/adc screenX/bcc RTS`（radiusX+screenX<256⇒可见）。
-    // 旧形简核（screenY<0xF0 && 名表同）缺 X 界+radiusX⇒f815 起 onScreen=0（左走角色消失根因）。
-    let (screen_x_v, borrow) = x_pos.overflowing_sub(scroll_x); // borrow=(x_pos<scroll_x)
-    let carry = !borrow; // asm carry=(x_pos≥scroll_x)——overflowing_sub 返回 borrow 非 carry！
+    // 【#194 根修】IsObjectVisible($DFDF) **两个分支**（asm 全径，非简化核）：
+    //   ScrollDir&2≠0 ⇒ HorzScrollCheck($E01C)，轴=X；
+    //   ScrollDir&2==0 ⇒ VertScrollCheck($DFF6)，轴=Y，且异名表时先 `Temp10_ScreenY
+    //   ←ScreenY-#$10`（`sbc #$0F` 时 carry 已被前一条 `cpy ScrollY` 的清零带走）。
+    // 旧形只实现横径：竖滚房里用 X 判可见性 ⇒ 跨屏（hi≠PPUCTRL，异名表）时按 X 规则
+    // 被判 `bcs @notVisible` ⇒ Samus 跳过整帧绘制（#194「跳跃超过一屏后精灵丢失」）。
     let same_nt = (hi ^ mem.read_ram(0x00FF)) & 1 == 0;
-    let visible = if same_nt {
-        // LE02E：carry(pos≥scrollX) 且 radiusX<screenX
-        carry && radius_x < screen_x_v
-    } else {
-        // 异名表：carry 清(pos<scrollX) 且 radiusX+screenX<256
-        if !carry {
+    let mut screen_y_draw = screen_y; // 异名表竖滚径还要再上移 16px（见下）
+    let visible = if horz {
+        // HorzScrollCheck（$E01C）：
+        // 同名表(LE02E)：carry(pos≥scrollX) 且 radiusX<screenX；
+        // 异名表：carry 清(pos<scrollX) 且 radiusX+screenX<256。
+        let (screen_x_v, borrow) = x_pos.overflowing_sub(scroll_x); // borrow=(x_pos<scroll_x)
+        let carry = !borrow; // asm carry=(x_pos≥scroll_x)——overflowing_sub 返回 borrow 非 carry！
+        if same_nt {
+            carry && radius_x < screen_x_v
+        } else if !carry {
             (radius_x as u16 + screen_x_v as u16) < 0x100
         } else {
             false // bcs LE036（不可见）
+        }
+    } else {
+        // VertScrollCheck（$DFF6）：`cpy ScrollY` ⇒ carry=(y≥ScrollY)。
+        let carry_y = y_pos >= scroll_y;
+        if same_nt {
+            // @sameNameTable($E012)：bcc⇒不可见；`lda radiusX/cmp ScreenY/bcc @visible`
+            // ⇒ 可见 ⟺ radiusX < ScreenY。
+            carry_y && radius_x < screen_y
+        } else if carry_y {
+            false // bcs @notVisible（异名表时 y 必须 < ScrollY）
+        } else {
+            // 异名表：ScreenY←ScreenY-16，可见 ⟺ radiusX+ScreenY' < #$F0。
+            let adj = screen_y.wrapping_sub(0x10);
+            screen_y_draw = adj;
+            (radius_x as u16 + adj as u16) < 0xF0
         }
     };
     mem.write_ram(0x030B + px, visible as u8); // onScreen
@@ -302,7 +319,7 @@ pub fn obj_draw_frame(mem: &mut crate::frame::Manager, page_index: u8) {
             ctrl: ctrl_byte,
             obj_cntrl,
             screen_x,
-            screen_y,
+            screen_y: screen_y_draw,
         },
     );
     mem.set_obj_cntrl(0); // 尾 ClearObjectCntrl（$DF2D）
@@ -378,6 +395,60 @@ mod tests {
         anim_draw_object(&mut m, 0, 0);
         let ry = m.read_ram(0x0301);
         assert_ne!(ry, 99, "常规帧径写生效（帧格式字节 1/2）");
+    }
+
+    /// 【#194 竖滚径】摆一个竖滚房（ScrollDir&2==0）里的 Samus 槽 0 并走一遍
+    /// `obj_draw_frame`，返回 `onScreen` 与最终径（asm VertScrollCheck 的判据量）。
+    /// 全部经 typed 访问器（`no-raw-addr`/arch-coupling 门要求）。
+    fn anim_draw_vertical(
+        y: u8,
+        x: u8,
+        scroll_y: u8,
+        hi: u8,
+        ppuctrl: u8,
+    ) -> (u8, u8) {
+        let mut m = Manager::default();
+        m.samus().set_anim_frame(0);
+        m.samus().set_hi(hi);
+        m.set_ppuctrl_zp(ppuctrl);
+        m.samus().set_y(y);
+        m.samus().set_x(x);
+        m.set_scroll_dir(0); // 竖滚（bit1=0）
+        m.set_scroll_y(scroll_y);
+        m.set_scroll_x(0);
+        anim_draw_object(&mut m, 0, 0);
+        (m.samus().on_screen(), m.samus().radius_x())
+    }
+
+    /// 【#194 红】竖滚·同名表、Samus 贴顶（ScreenY=0 ≤ radiusX）⇒ VertScrollCheck
+    /// `radiusX<ScreenY` 不成立 ⇒ onScreen=0。旧形按 X 判（x≥ScrollX 且
+    /// radiusX<ScreenX）会判可见 ⇒ 本测试在旧码上失败（先红后绿）。
+    #[test]
+    fn vert_same_nt_top_uses_radius_x_against_screen_y() {
+        let (onscreen, _rx) = anim_draw_vertical(0x30, 0x80, 0x30, 0x00, 0x00);
+        assert_eq!(onscreen, 0, "竖滚同名表：ScreenY=0≤radiusX ⇒ 按 ROM 判不可见");
+    }
+
+    /// 【#194】竖滚·同名表、Samus 在屏内（ScreenY=0x60）⇒ 可见 ⟺ radiusX<ScreenY。
+    #[test]
+    fn vert_same_nt_below_top_visible_per_asm_formula() {
+        let (onscreen, rx) = anim_draw_vertical(0x70, 0x80, 0x10, 0x00, 0x00);
+        let expect = u8::from(rx < 0x60);
+        assert_eq!(onscreen, expect, "竖滚同名表：可见性=radiusX<ScreenY（rx={rx}）");
+    }
+
+    /// 【#194 红】竖滚·异名表（hi≠PPUCTRL）、y<ScrollY ⇒ ScreenY 先 -16，
+    /// 可见 ⟺ radiusX+ScreenY'<0xF0。旧形走 X 径对异名表判 `bcs⇒不可见` ⇒ onScreen=0，
+    /// 跨屏 Samus 整帧不画（本测试在旧码上失败）。
+    #[test]
+    fn vert_diff_nt_uses_adjusted_screen_y() {
+        // ScreenY = 0x00-0x20 = 0xE0；调整后 0xD0。
+        let (onscreen, rx) = anim_draw_vertical(0x00, 0x80, 0x20, 0x01, 0x00);
+        let expect = u8::from((rx as u16) + 0xD0u16 < 0xF0);
+        assert_eq!(
+            onscreen, expect,
+            "竖滚异名表：可见性=radiusX+(ScreenY-16)<0xF0（rx={rx}）"
+        );
     }
 
     /// 【守门】ObjectCntrl MSB=0⇒无覆盖（调色板=ctrl_byte 静态位）。

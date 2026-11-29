@@ -1186,6 +1186,9 @@ impl Manager {
     /// 测试/诊断用：写 `ScrollX($00FD)`（`no-raw-addr` 门要求经访问器而非裸地址）。
     pub fn set_scroll_x(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_X, v); }
 
+    /// 测试/诊断用：写 `ScrollY($00FC)`（`no-raw-addr` 门要求经访问器而非裸地址）。
+    pub fn set_scroll_y(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_Y, v); }
+
     /// `ScrollDir`（`$0049`，0=Up/1=Down/2=Left/3=Right）。
     /// `ScrollX($00FD)`——垂直/水平滚动的列像素（敌换名表判据要读它）。
     pub fn scroll_x(&self) -> u8 { self.read_ram(crate::ram_map::SCROLL_X) }
