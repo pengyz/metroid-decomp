@@ -38,6 +38,12 @@ C0C9 = "C0C9"
 HF_RE = re.compile(r"\bhf=(\d+)\b")
 PC_RE = re.compile(r"\bpc=([0-9A-F]{4})\b")
 
+# boot 段边界（tick < 21）：Mesen 侧 GameMode 第一次为 0 是 f21。
+# A 级证据：analysis/traces/case-lag-parity.frames.jsonl 的 f20 GM=1/MR=0、
+# f21 GM=0、f27/f28 MR=2、f29 MR=8。边界取 21 或 28 对分类等价——三个 boot
+# lag（3/7/14）都 <21；固定按 tick，不按 lag 帧猜。
+BOOT_END_TICK = 21
+
 
 def parse_cputrace(path: Path) -> dict[int, tuple[int, int]]:
     """返回 {hf: (C0D3 次数, C0C9 次数)}。
@@ -66,6 +72,17 @@ def lag_ticks(hits: dict[int, tuple[int, int]]) -> list[int]:
     return sorted(hf + 1 for hf, (c0d3, c0c9) in hits.items() if c0d3 == 0 and c0c9 > 0)
 
 
+def classify(ticks: list[int], boot_end: int = BOOT_END_TICK) -> tuple[list[int], list[int]]:
+    """按 boot 边界拆分 lag tick，返回 (boot, gameplay)。
+
+    `tick < boot_end` 为 boot 段（GameMode 尚未进游戏），其余为 gameplay。
+    拆分只依赖已定的 boot 边界，不按帧号白名单。
+    """
+    boot = [t for t in ticks if t < boot_end]
+    gameplay = [t for t in ticks if t >= boot_end]
+    return boot, gameplay
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -75,19 +92,20 @@ def sha256_file(path: Path) -> str:
 
 
 def render_rs(ticks: list[int], *, movie_sha: str, trace_sha: str, frames: int,
-              command: str) -> str:
+              command: str, kind: str = "all") -> str:
     body = ",\n    ".join(str(t) for t in ticks)
-    tpl = """//! 本文件由 `tools/lag_oracle_table.py` 生成，**禁止手改**（#201）。
+    tpl = """//! 本文件由 `tools/lag_oracle_table.py` 生成，**禁止手改**（#201/#205）。
 //!
 //! 来源（同源可复现）：
 //! - movie: `movies/lordtom-metroid-100p.inputlog` sha256 `__MOVIE__`
 //! - trace: Mesen cputrace（`cputrace C0D3` + `cputrace C0C9`）sha256 `__TRACE__`
 //! - 生成命令: `__CMD__`
-//! - 覆盖: 窗口 trace（tick 1..=__FRAMES__ 内共 __N__ 帧）
+//! - 覆盖: 窗口 trace（tick 1..=__FRAMES__ 内共 __N__ 帧）；kind=`__KIND__`
 //!
-//! 判据（#203 `docs/spec/lag-dset-audit.md`）：按 cputrace `hf` 分组，
+//! 判据（#203/#205 `docs/spec/lag-dset-audit.md`）：按 cputrace `hf` 分组，
 //! `hf` 组内 `C0D3` 次数 == 0 且 `C0C9` 次数 > 0 ⇒ lag；tick = hf+1。
-//! 不做 boot 截断、不做经验偏移。Rust 侧只做查表，不重算判定规则。
+//! boot/gameplay 以 `tick < 21` 拆分（GameMode 首次为 0 在 f21）。
+//! Rust 侧只做查表，不重算判定规则。
 
 /// oracle lag 帧（升序）。`is_lag` 用二分查找。
 pub(crate) const LAG_FRAMES: &[u32] = &[
@@ -202,6 +220,7 @@ fn find_array<'a>(text: &'a str, key: &str) -> Option<&'a str> {
                .replace("__CMD__", command)
                .replace("__FRAMES__", str(frames))
                .replace("__N__", str(len(ticks)))
+               .replace("__KIND__", kind)
                .replace("__BODY__", body))
 
 
@@ -213,7 +232,13 @@ def main() -> int:
                     help="对应影片（用于记录 sha256）")
     ap.add_argument("--out-json", required=True, type=Path)
     ap.add_argument("--out-rs", required=True, type=Path)
-    ap.add_argument("--expect-d", default="", help="逗号分隔的期望 lag tick（D 集校验）")
+    ap.add_argument("--only", choices=("all", "boot", "gameplay"), default="all",
+                    help="写表时选用哪一类 lag（默认 all；gameplay=排除 boot 段）")
+    ap.add_argument("--boot-end", type=int, default=BOOT_END_TICK,
+                    help=f"boot 段上界（tick < N 为 boot；默认 {BOOT_END_TICK}，见模块注释）")
+    ap.add_argument("--emit", choices=("d", "apply"), default="d",
+                    help="写入 Rust 表的坐标：d=D 集坐标(tick)，apply=引擎应用坐标(D−1)")
+    ap.add_argument("--expect-d", default="", help="逗号分隔的期望 gameplay lag tick（D 集校验）")
     args = ap.parse_args()
 
     if not args.from_cputrace.exists():
@@ -228,44 +253,63 @@ def main() -> int:
     trace_sha = sha256_file(trace)
     hits = parse_cputrace(trace)
     ticks = lag_ticks(hits)
+    boot, gameplay = classify(ticks, args.boot_end)
+    selected = {"all": ticks, "boot": boot, "gameplay": gameplay}[args.only]
     if args.frames:
         over = [t for t in ticks if t > args.frames]
         if over:
             print(f"警告: {len(over)} 帧超出 --frames 窗口（前3: {over[:3]}）", file=sys.stderr)
 
+    apply_offset = -1 if args.emit == "apply" else 0
+    emitted = [t + apply_offset for t in selected]
     coverage = max(ticks) if ticks else 0
     command = " ".join([sys.executable, "tools/lag_oracle_table.py",
                         "--from-cputrace", str(trace), "--frames", str(args.frames),
                         "--movie", str(args.movie), "--out-json", str(args.out_json),
-                        "--out-rs", str(args.out_rs)])
+                        "--out-rs", str(args.out_rs), "--only", args.only])
 
     payload = {
-        "rule": "hf group: count(C0D3)==0 && count(C0C9)>0; tick = hf+1",
+        "rule": "hf group: count(C0D3)==0 && count(C0C9)>0; tick = hf+1; "
+                f"boot if tick < {args.boot_end}",
+        "kind": args.only,
+        "boot_end_tick": args.boot_end,
         "movie": str(args.movie.relative_to(ROOT) if args.movie.is_absolute() and args.movie.is_relative_to(ROOT) else args.movie),
         "movie_sha256": movie_sha,
         "trace": str(trace),
         "trace_sha256": trace_sha,
         "frames": args.frames,
-        "lag_frames": ticks,
+        "lag_frames_boot": boot,
+        "lag_frames_gameplay": gameplay,
+        "lag_frames": emitted,
+        "lag_frames_d": selected,
+        "lag_apply_frames": [t - 1 for t in selected],
+        "emit": args.emit,
+        "apply_offset": apply_offset,
         "command": command,
     }
+    canonical = {k: v for k, v in payload.items() if k != "command"}
+    payload["data_sha256"] = hashlib.sha256(
+        json.dumps(canonical, ensure_ascii=False, sort_keys=True,
+                   separators=(",", ":")).encode("utf-8")).hexdigest()
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                              encoding="utf-8")
     args.out_rs.parent.mkdir(parents=True, exist_ok=True)
-    args.out_rs.write_text(render_rs(ticks, movie_sha=movie_sha, trace_sha=trace_sha,
-                                     frames=args.frames, command=command),
+    args.out_rs.write_text(render_rs(emitted, movie_sha=movie_sha, trace_sha=trace_sha,
+                                     frames=args.frames, command=command,
+                                     kind=f"{args.only}/emit={args.emit}"),
                            encoding="utf-8")
 
     hf_total = len(hits)
-    print(f"hf 组: {hf_total}；lag tick: {len(ticks)}（覆盖 1..{coverage}）")
+    print(f"hf 组: {hf_total}；lag tick: {len(ticks)}（覆盖 1..{coverage}）；"
+          f"boot={len(boot)} gameplay={len(gameplay)}；写表 kind={args.only} 共 {len(selected)}")
     print(f"  json: {args.out_json}")
     print(f"  rust: {args.out_rs}")
     if args.expect_d:
         expect = [int(x) for x in args.expect_d.split(",") if x.strip()]
-        missing = sorted(set(expect) - set(ticks))
-        extra = sorted(set(ticks) - set(expect))
-        print(f"D 集校验: 缺 {len(missing)}，多 {len(extra)}")
+        missing = sorted(set(expect) - set(gameplay))
+        extra = sorted(set(gameplay) - set(expect))
+        print(f"D 集校验(gameplay): 缺 {len(missing)}，多 {len(extra)}")
         if missing:
             print(f"  缺: {missing[:20]}")
         if extra:

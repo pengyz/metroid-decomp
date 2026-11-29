@@ -1393,10 +1393,12 @@ mod tests_work_breakdown {
 mod tests_lag_oracle_table {
     use crate::frame::lag_oracle_table::{is_lag_in, verify_table_text, TableError, LAG_FRAMES};
 
-    /// 卡面③：启用表后 f1859/f1860/f1861 的门读数与 D 集一致
-    /// （D 集含 1860 与 1861：两帧都应判 lag；1859 不在表内不得判）。
+    /// 卡面③：启用表后 f1859/f1860/f1861 的门读数。
+    ///
+    /// #207（`docs/spec/boot-phase-lag.md` §5）：D 集只含 1861，且落到 Rust tick 要 apply −1，
+    /// 因此**门落在 1860**、1861 不门、1859 不门。1861 与 1860 不得同时门（会多跳一拍）。
     #[test]
-    fn oracle_gates_d_set_frames_1860_1861() {
+    fn oracle_gates_gameplay_apply_frames_1860_1861() {
         use crate::frame::engine::FrameEngine;
         let mut e = FrameEngine::new();
         e.enable_lag_oracle();
@@ -1407,17 +1409,23 @@ mod tests_lag_oracle_table {
                 seen.push((e.frame_index, e.lag_gated()));
             }
         }
-        assert_eq!(seen, vec![(1859, false), (1860, false), (1861, true)],
-                   "D 集只含 1861（#203 §D 集）；f1860 不得被门、f1861 必须被门");
-        assert!(e.oracle_drops() >= 2, "累计跳过帧数应 ≥2（含 boot 3/7/14）");
+        assert_eq!(seen, vec![(1859, false), (1860, true), (1861, false)],
+                   "gameplay+apply：D 集 1861 → Rust tick 1860；f1860 必须被门、f1861 不得被门（#207 §5）");
+        assert!(e.oracle_drops() >= 2, "累计跳过帧数应 ≥2");
     }
 
-    /// 卡面③①：生成表与 #195/#203 的 D 集逐帧相等（21 帧，含 boot 3/7/14）。
+    /// 卡面③①：表 = 全片 gameplay 段 D 集 apply 后的结果。
+    ///
+    /// 全片 107 帧不能与 21 帧 D 集直接比（boot 3/7/14 被 #207 排除、全片含 26 帧之外的 lag）。
+    /// 这里只钉窗口一致性：表在窗口内（tick ≤ 5200）的切片必须等于 D 集（tick ≥ 21 的帧）
+    /// 整体 −1，即 18 帧 `D−1`。
     #[test]
-    fn table_equals_d_set() {
+    fn table_equals_gameplay_apply_d_set_within_window() {
         let d = [3u32, 7, 14, 28, 484, 675, 949, 1138, 1311, 1575, 1861, 1905,
                  1929, 2139, 2167, 2349, 4521, 4834, 4841, 5056, 5065];
-        assert_eq!(LAG_FRAMES, &d, "生成表必须与 D 集逐帧相等");
+        let expected: Vec<u32> = d.iter().copied().filter(|f| *f >= 21).map(|f| f - 1).collect();
+        let window: Vec<u32> = LAG_FRAMES.iter().copied().filter(|f| *f <= 5200).collect();
+        assert_eq!(window, expected, "窗口切片必须等于 gameplay+apply 后的 D 集");
     }
 
     /// 卡面③②：二分边界——首帧/末帧命中，前/后一帧与越界不命中。
