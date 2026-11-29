@@ -21,6 +21,7 @@ pub mod clock;
 pub mod cycles; // 6502 逐条周期计数底座（路线丙 ②）
 pub mod engine;
 pub mod fixture;
+pub mod lag_phase; // 相位 lag 状态机（#184；常数待 #183 回填）
 pub mod tick;
 #[cfg(test)]
 mod tests;
