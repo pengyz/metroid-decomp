@@ -3,14 +3,16 @@
 - 任务：#181（tsk_01M8JH8D3T3A4K8YMQF26D）
 - 上游：#179（V1 权重标定被否证）、#180（`emu L ∩ Rust iter_bogged = 0`、f1861 停拍）
 - 写面：仅本文件；`crates/`、`tools/` 零改动
-- 状态：机制证据 A 级；模型常数待 NMI cycle 探针标定（B 级，见 §7）
+- 状态：机制证据 A 级；常数已由 #183 实测标定（A，见 §7.1 与 `docs/findings/lag-nmi-probe.md`）；f1860 的「队列积压」解释已被否证（见 §5.1 更正）
 
 ## 0. 结论
 
 1. **V1 的错不在权重数值，而在判据形状**：`account_iteration_work` 用「本帧 work 是否越过固定阈值」判掉帧。ROM 的实际判据是**每次迭代开始前，VBlank 之后已被用掉多少时间**（NMI 收尾 + 待写 PPU 队列），主循环体只在这段之后才开始。同样的 body 成本，前面 NMI 多花 500 周就会把这一帧推过线。
 2. **选定机制 M1（NMI 相位/待写队列耦合）**：NMI 在 `$1A != 0` 时跳过整段 PPU 写（`prg7_engine.asm:250-252`，注释原文 "Skip if the frame couldn't finish in time."）；被跳过的 PPU 数据留在 `VRAMStructBuffer($07A1-$07EF)` / `PPUDataPending($1B)` / `PaletteDataPending($1C)`，下一次 NMI 必须补写。补写的 CPU 时间落在**下一帧的 VBlank 之后、主循环体之前**，于是下一帧可用预算变小。这是「输入相同、f1859 不停而 f1860 停」当前最自洽的解释（M2 是其数值等价形式，M3/M4 尚未排除）。
-3. **不再使用 per-type 权重**：规格把敌人/列流成本合并成 `body_cycles` 一个量（由 NMI cycle 探针实测），另加 `nmi_fixed + pending_bytes*byte_cost` 的相位项。替换的是 `account_iteration_work` 的**阈值判断部分**，不是 `enemy_frame_cost` 的数值。
-4. **可证伪已写死**（§5）：f1859 不停、f1861 停一帧、L 集五个孤立帧；模型若在 f1859 掉帧或在 f1861 不掉，即否证。
+
+> 【2026-11-29 #183 实测更正】上段最后的「f1859/f1860」归因被否证：f1859 与 f1860 的 `$1B/$1C/$07A0` 全为 0，f1860 的 NMI 时长 5098 与 clean 基线 5100 相当，没有「补写变长」；`$1A` 在 f1860 末=1 才是下一 NMI 跳过 PPU 段的直接读数。M1 作为「PPU 写延后到下一帧 NMI」的机制仍是 A（f484→485 的 33 字节队列实测），但它**不能解释 f1860 的停拍**；该帧的候选是 body overrun（B，见 §5.1 与 `docs/findings/lag-nmi-probe.md` §5）。
+3. **不再使用 per-type 权重**：规格把敌人/列流成本合并成 `body_cycles` 一个量（由 NMI cycle 探针实测），另加 `nmi_fixed + (pending>0?pending_header:0) + pending_bytes*byte_cost` 的相位项。替换的是 `account_iteration_work` 的**阈值判断部分**，不是 `enemy_frame_cost` 的数值。
+4. **可证伪（已部分作废）**：§5 的原表按「f1860 由队列积压触发」写；#183 实测否证该前提后，§5.1 的 f1860/f1861 两行不能再用作验收判据（见更正）。L 集五个孤立帧仍可作为**模型输出形态**的检查，但不再是「M1 已解释」的证据。
 
 ## 1. 事实基线（A，均已入库）
 
@@ -110,12 +112,15 @@ dropped_total   : u32   // 累计掉帧数（仅统计，不参与判定）
 
 ```text
 FRAME_CYCLES = 29780          // 一帧 NTSC CPU 周（保持现有常量）
-NMI_FIXED    = <探针实测>      // 见 §7.1，初始占位不得写进代码
-BYTE_COST    = <探针实测>      // VRAMStructWrite 每字节 + 固定头，按 32 字节批测
+NMI_FIXED    = 5100           // #183 实测中位；IQR 4967–5121，p90 5180（SoundEngine 尾部）
+BYTE_COST    = 19             // VRAMStructWrite 循环体，每 PPU data byte；207/207 次迭代差=19
+PENDING_HEADER = 187          // 每次非空 flush 的固定头（queue33→756、queue35→795 扣循环体）
 
 function frame_decision(body_cycles, queued_bytes):
     # 1) NMI 相位：上一帧遗留的待写队列在本帧 VBlank 内补写
-    nmi_cycles = NMI_FIXED + pending_bytes * BYTE_COST
+    nmi_cycles = NMI_FIXED
+                 + (pending_bytes > 0 ? PENDING_HEADER : 0)
+                 + pending_bytes * BYTE_COST
 
     # 2) 本帧总占用（从本帧 VBlank 起算）
     total = phase_used + nmi_cycles + body_cycles + phase_credit
@@ -154,14 +159,14 @@ function frame_decision(body_cycles, queued_bytes):
 |---|---|
 | `work = 18000 + streamed*8200 + Σ enemy_frame_cost` | `body_cycles = BASE_BODY + streamed*COLUMN + Σ world_work`（BASE_BODY/COLUMN 由实测重标定，不再固定 18000/8200） |
 | `if work > FRAME_CYCLES { iter_bogged(1) }` | `total = phase_used + nmi + body + phase_credit`；`dropped = total / FRAME_CYCLES` |
-| 无 NMI/队列项 | `nmi = NMI_FIXED + pending_bytes*BYTE_COST`；pending 由上一帧 body 新写/积压决定，下一帧开头 NMI 消费 |
+| 无 NMI/队列项 | `nmi = NMI_FIXED + (pending>0?PENDING_HEADER:0) + pending_bytes*BYTE_COST`；pending 由上一帧 body 新写/积压决定，下一帧开头 NMI 消费 |
 | 无跨帧状态 | `phase_credit` / `pending_bytes` 两个状态，初值 0 |
 
 替换只发生在 `account_iteration_work` 的调用点与函数体；`enemy_frame_cost` 保留为 `world_work` 的一项初值，不再作为唯一判据。
 
 ## 4. 迁移步骤（实现卡执行）
 
-1. 先做 §7.1 的 NMI cycle 探针，取得 `NMI_FIXED`、`BYTE_COST`、`BASE_BODY`、`COLUMN` 四个数（每个都给一段 f1858–f1862 的实测）。
+1. ~~先做 §7.1 的 NMI cycle 探针，取得 `NMI_FIXED`、`BYTE_COST`、`BASE_BODY`、`COLUMN` 四个数~~ —— #183 已完成 NMI 三项：`NMI_FIXED=5100`、`BYTE_COST=19`、`PENDING_HEADER=187`（A，见 `docs/findings/lag-nmi-probe.md`）；**`BASE_BODY`/`COLUMN` 仍未实测**，实现卡不得用本次数字冒充。
 2. 在 `frame/tick.rs` 增加 `LagPhase` 状态（上面四个字段），把 `account_iteration_work` 的阈值判断替换成 §3.2 的伪代码；`iter_bogged(1)` 改为 `iter_bogged(dropped)`（现有签名支持次数）。
 3. 单测：
    - total=29779 → dropped=0、pending=0；
@@ -177,10 +182,12 @@ function frame_decision(body_cycles, queued_bytes):
 | 帧 | 模型判定 | 依据 | 否证 |
 |---|---|---|---|
 | f1859 | dropped=0 | `phase_used+NMI_FIXED+pending_bytes*BYTE_COST+body ≤ 29780`（pending 不足以推过线） | 若 f1859 出现世界页全等 + 引擎前进，即假 |
-| f1860 | dropped=1（显示为 f1861 的 L） | 上一帧/本帧队列非零（B，待 §7.1 探针），`total>29780` 且 `<59560` | 若 f1860 的 L 对应 dropped≥2，或 f1861 无 L，即假 |
+| f1860 | **M1 原预测失败（队列解释已否证）** | 实测 f1859/f1860 queue=0、`$1B=$1C=0`，f1860 NMI=5098 未变长；`$1A` 在 f1860 末=1 | 原「上一帧队列非零」为假（A）；替代=body overrun（B），`total` 必须靠 `BASE_BODY` 或 M3/M4 越过阈值 |
 | f1861 | 恢复 dropped=0 | 成功 NMI 消费上一帧 `pending_bytes`，本帧新写重新置位；`phase_credit` 余数 <29780 | 若 f1862/f1863 继续 L，即假 |
 
 ### 5.2 L 集逐帧
+
+> 【2026-11-29 #183 更正】下面这组预测是 M1+队列积压版的原文，保留作历史；#183 已否证 f1860 的队列前提，因此「f1861=1」不再是该模型的可证伪预测，而是仍需 `BASE_BODY`/M3 解释的观测。
 
 模型对 `f675 / f1575 / f1861 / f2167 / f2349` 的预测：**每帧恰好 dropped=1，前后帧 dropped=0**。
 
@@ -193,7 +200,7 @@ function frame_decision(body_cycles, queued_bytes):
 
 ## 6. 已知风险与后备
 
-- **风险 R1（B）**：若 NMI 探针测得 `NMI_FIXED + BYTE_COST*pending` 只有几百周，`total` 仍到不了 29780，则 M1 不足以单独解释，需把 M3/M4 纳入或承认 `BASE_BODY` 低估。
+- **风险 R1（已实测成立，A/B）**：#183 测得 `NMI_FIXED=5100`、`PENDING_HEADER=187`、`BYTE_COST=19`；pending 满 79 字节时相位项约 6.8k，仍远小于 29780。M1 单独不足以把 `total` 推过线，必须依赖可信的 `BASE_BODY`（仍未实测）或 M3/M4。
 - **风险 R2（B）**：`VRAMStructBuffer` 上限 `$4F=79` 字节，单次补写成本有上限；连续多帧被跳时才可能积到 79 字节，需用 `$7A0` watch 验证是否真的到上限。
 - **后备**：若 R1 成立，按 M3（渲染让位）重测 OAM/背景密度对照；仍不成立则回到 #179 的「补 NMI 级每帧周期测量」，不要回到 per-type 权重。
 
@@ -213,7 +220,7 @@ capture 1858 1859 1860 1861 1862
 
 判读：
 
-- NMI 入口 `07:C0D9` 到退出（恢复寄存器后的 `rti`）之间的周数 = `NMI_FIXED + pending_bytes*BYTE_COST`；
+- NMI 入口 `07:C0D9` 到退出（恢复寄存器后的 `rti`）之间的周数 = `NMI_FIXED + (pending>0?PENDING_HEADER:0) + pending_bytes*BYTE_COST`；#183 实测：clean 中位 5100、queue33 flush 756、queue35 flush 795；
 - `$07A0` 在 L 前一帧是否非零、L 帧是否被清零，是 M1 的直接判据；
 - f1858–f1862 的 `$1A` 在 body 期间是否为 1，决定 NMI 是否整段跳过。
 
@@ -245,6 +252,7 @@ EOF
 
 ## 8. 边界
 
-- `BASE_BODY` / `NMI_FIXED` / `BYTE_COST` 未实测前，§3.2 的常数位置只能留符号名，不得填占位数字进代码（实现卡负责标定）。
+- `NMI_FIXED=5100`、`BYTE_COST=19`、`PENDING_HEADER=187` 已由 #183 实测回填（A；`docs/findings/lag-nmi-probe.md`）。`BASE_BODY`/`COLUMN` 仍未实测，实现卡不得填近似值。
+- f1860 的「队列积压」解释已被 #183 否证（queue=0、NMI 未变长）；`$1A` 在 f1860 末=1 支持 body overrun（B）。因此本规格的 §5.1 不能作为实现卡的验收判据，需先补 `BASE_BODY` 体部探针或 M3/M4 证据。
 - M1 的 ROM 证据（让位条件、队列地址）是 A；「f1861 由队列积压触发」是 B，直到 §7.1 的探针给出 `$07A0` 前后对比。
 - 本卡不验证 M3/M4，不写它们的结论；也不改 `oracle/` 采样或 `FRAME_CYCLES`。
