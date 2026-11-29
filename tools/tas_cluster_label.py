@@ -156,11 +156,12 @@ def main():
     labels = []
     for i, (a, b) in enumerate(eps):
         k = rows[a]  # 族 = episode 首帧签名（#209 口径）
+        fam_block = block_of(k[0], k[1])  # 块按族判定，与族统计同口径（逐帧 addr/bytes 仍给当帧值）
         for f in range(a, b + 1):
             addr, nb = rows[f]
             labels.append({"frame": f, "family": fam_id[k], "addr": addr,
                            "nbytes": nb, "episode": i,
-                           "block": block_of(addr, nb)})
+                           "block": fam_block})
     if args.json:
         with open(args.json, "w") as fh:
             for row in labels:
