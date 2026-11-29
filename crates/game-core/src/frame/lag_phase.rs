@@ -27,6 +27,8 @@ pub const PENDING_BYTES_MAX: u16 = 0x4F;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LagPhaseConfig {
     pub nmi_fixed: u32,
+    /// 每次非空 flush 的固定头（#183 实测 187；pending==0 时不计）。
+    pub pending_header: u32,
     pub byte_cost: u32,
     pub base_body: u32,
     pub column: u32,
@@ -79,8 +81,14 @@ impl LagPhase {
         body_cycles: u32,
         queued_bytes: u16,
     ) -> LagDecision {
+        let header = if self.pending_bytes > 0 {
+            cfg.pending_header
+        } else {
+            0
+        };
         let nmi_cycles = cfg
             .nmi_fixed
+            .saturating_add(header)
             .saturating_add((self.pending_bytes as u32).saturating_mul(cfg.byte_cost));
         let total = self
             .phase_used
@@ -135,6 +143,7 @@ mod tests {
     fn flat_cfg(frame_cycles: u32) -> LagPhaseConfig {
         LagPhaseConfig {
             nmi_fixed: 0,
+            pending_header: 0,
             byte_cost: 1,
             base_body: 0,
             column: 0,
@@ -218,6 +227,7 @@ mod tests {
     fn phase_cost_uses_pending_times_byte_cost() {
         let cfg = LagPhaseConfig {
             nmi_fixed: 900,
+            pending_header: 0,
             byte_cost: 12,
             base_body: 0,
             column: 0,
@@ -238,6 +248,7 @@ mod tests {
     fn zero_byte_cost_does_not_divide_by_zero() {
         let cfg = LagPhaseConfig {
             nmi_fixed: 0,
+            pending_header: 0,
             byte_cost: 0,
             base_body: 0,
             column: 0,

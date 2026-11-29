@@ -748,9 +748,20 @@ pub struct WorkBreakdown {
     pub total: u32,
     /// 帧预算（`FRAME_CYCLES`）。
     pub frame_cycles: u32,
-    /// 本帧是否判 bogged（`applied && total > frame_cycles`）——与 `account_iteration_work`
-    /// 里 `mem.iter_bogged(1)` 的触发条件逐字相同。
+    /// 本帧是否判 bogged（= 相位模型给出的 `dropped > 0`）。
     pub bogged: bool,
+    /// 相位模型预测的冻结 VBlank 数（**仅供观测**；判定仍由 `bogged` 决定）。
+    pub dropped: u32,
+    /// 观测面与判定面是否不一致（模型说要冻、V1 说不用，或反之）。
+    pub predicted_diverges: bool,
+    /// 本帧开头 NMI 已消耗的周期（`phase_used`，相位模型决策后值）。
+    pub phase_used: u32,
+    /// 本帧 NMI 要补写的字节数（上一帧 body 遗留 + 积压，钳 `$4F`）。
+    pub pending_bytes: u16,
+    /// 跨帧未付预算余数（只在掉帧时非零）。
+    pub phase_credit: u32,
+    /// 累计掉帧数（仅统计）。
+    pub dropped_total: u32,
 }
 
 /// 单个活跃敌槽的计费贡献。
@@ -778,6 +789,12 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
             total: 0,
             frame_cycles: FRAME_CYCLES,
             bogged: false,
+            dropped: 0,
+            predicted_diverges: false,
+            phase_used: 0,
+            pending_bytes: 0,
+            phase_credit: 0,
+            dropped_total: mem.lag_phase.dropped_total,
         };
     }
     let base = BASE_FRAME_CYCLES;
@@ -795,6 +812,11 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
         slots.push(SlotWork { slot, enemy_type, cost });
     }
     let total = base.saturating_add(columns).saturating_add(enemy_total);
+    // 相位模型（#184）：body 成本 = base + Σ槽 + 流送列；队列字节取 body 结束时
+    // `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，下一帧 NMI 补写）。
+    let queued = mem.read_ram(0x07A0) as u16;
+    let cfg = lag_config();
+    let d = mem.lag_phase.decide(&cfg, total, queued);
     WorkBreakdown {
         applied: true,
         base,
@@ -803,7 +825,15 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
         enemy_total,
         total,
         frame_cycles: FRAME_CYCLES,
+        // 判定面（V1）：相位模型未标定 BASE_BODY，不得驱动 `iter_bogged`（见 #184）
         bogged: total > FRAME_CYCLES,
+        // 观测面（相位模型预测）：与判定面分开，用于证明「模型与 V1 在哪些帧不一致」
+        dropped: d.dropped,
+        predicted_diverges: (d.dropped > 0) != (total > FRAME_CYCLES),
+        phase_used: mem.lag_phase.phase_used,
+        pending_bytes: mem.lag_phase.pending_bytes,
+        phase_credit: mem.lag_phase.phase_credit,
+        dropped_total: mem.lag_phase.dropped_total,
     }
 }
 
@@ -817,8 +847,33 @@ fn account_iteration_work(mem: &mut Manager) {
     // #182：计费与可观测面共用 `work_breakdown`，保证「导出的 total/bogged」
     // 与「真正用于 bog 的判定」逐值同源（不是两份并行实现）。
     let b = work_breakdown(mem);
+    // 判定仍走 V1（`total > FRAME_CYCLES`）；相位模型只记录预测值（#184 观测模式）。
     if b.applied && b.bogged {
         mem.iter_bogged(1);
+    }
+}
+
+/// 相位 lag 模型常数（#184）。
+///
+/// 来源：`docs/findings/lag-nmi-probe.md`（#183，A 级）与 `docs/spec/lag-phase-model.md` §3.2。
+/// 集中在此一处，禁止散落魔数。
+pub(crate) const LAG_NMI_FIXED_CYCLES: u32 = 5100; // 实测中位（IQR 4967–5121，p90 5180）
+pub(crate) const LAG_PENDING_HEADER_CYCLES: u32 = 187; // 每次非空 flush 的固定头
+pub(crate) const LAG_BYTE_COST_CYCLES: u32 = 19; // 每 PPU data byte（C2FD 循环体）
+/// `BASE_BODY` 与 `COLUMN` **仍无实测**（#183 明言不冒充、留给后续探针）：此处沿用 V1 的
+/// 计费常量作**初值**，不是标定值；探针到位后替换这两个符号即可，其余逻辑不动。
+pub(crate) const LAG_BASE_BODY_CYCLES: u32 = crate::world::room_draw::BASE_FRAME_CYCLES;
+pub(crate) const LAG_COLUMN_CYCLES: u32 = crate::world::room_draw::COLUMN_STREAM_CYCLES;
+
+/// 相位模型配置（唯一构造点）。
+pub(crate) fn lag_config() -> crate::frame::lag_phase::LagPhaseConfig {
+    crate::frame::lag_phase::LagPhaseConfig {
+        nmi_fixed: LAG_NMI_FIXED_CYCLES,
+        pending_header: LAG_PENDING_HEADER_CYCLES,
+        byte_cost: LAG_BYTE_COST_CYCLES,
+        base_body: LAG_BASE_BODY_CYCLES,
+        column: LAG_COLUMN_CYCLES,
+        frame_cycles: crate::world::room_draw::FRAME_CYCLES,
     }
 }
 
@@ -1036,7 +1091,11 @@ mod tests_work_breakdown {
         let w5 = b.slots[0].cost;
         assert_eq!(b.enemy_total, 4 * w5);
         assert_eq!(b.total, BASE_FRAME_CYCLES + COLUMN_STREAM_CYCLES + 4 * w5);
-        assert!(!b.bogged);
+        // 相位模型（#184）：total 之上再加 phase_used(5100) + nmi_fixed(5100)（pending=0 无头），
+        // = 37600 ⇒ dropped=1。这里的 body total 仍是 V1 口径，bogged 改由模型给出。
+        assert_eq!(b.dropped, 1, "相位模型预测 37600/29780=1");
+        assert!(!b.bogged, "判定仍走 V1：body total 27600<29780 不冻");
+        assert!(b.predicted_diverges, "观测面与判定面不一致必须可见");
     }
 
     /// 载房窗：不计费（`applied=false`、全 0），与 `account_iteration_work` 的早退同门。

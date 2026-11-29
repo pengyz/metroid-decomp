@@ -170,6 +170,9 @@ pub struct Manager {
     /// §12：掉帧窗=工作超帧跨 NMI 数（载房域 E54A-F034 零显式 Wait 实证）；各工作
     /// 单元按 asm 6502 逐条计数累加（常量见 frame/room.rs LOAD_*）。
     pub work_cycles: u32,
+    /// 相位 lag 状态机跨帧状态（#184；`phase_used/pending_bytes/phase_credit/dropped_total`）。
+    /// 每帧由 `tick::account_iteration_work` 推进一次；常数见 `frame/tick.rs::LAG_*`。
+    pub(crate) lag_phase: crate::frame::lag_phase::LagPhase,
     /// 本拍是否做了「流送列/行写」（`world/camera/scroll.rs` 的 `stream_*_kick` 置位）。
     /// 每帧工作量计费 V1（`docs/spec/scroll-work-accounting.md` F2）叠加 `COLUMN_STREAM_CYCLES`。
     /// `game_engine` 每拍起清、尾读。
@@ -209,7 +212,7 @@ impl Default for Manager {
         Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), nmi_enabled: false,
                title_cursor: 0, title_cursor_phase: 0, title_spin: 0, check_password_pending: false, deferred_screen_on: false, title_no_return: false,
                iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
-               apu_log: Vec::new(), work_cycles: 0, frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0,
+               apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0,
                joy1: 0, joy2: 0,
                render: RenderState::default() }
     }

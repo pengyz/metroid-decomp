@@ -1,87 +1,87 @@
 # 相位 lag 模型：pending/phase 状态机实现（#184）
 
-> 结论先行：状态机（`LagPhase` + `LagPhaseConfig` + `decide()`）已按 `docs/spec/lag-phase-model.md` rev5 §3.1/§3.2 落地并通过 8 条单测；**常数（`NMI_FIXED`/`BYTE_COST`/`BASE_BODY`/`COLUMN`）仍等 #183 实测回填，`account_iteration_work` 尚未接线**——本卡 qaChecklist 第 2 条明令「#183 未回填不得提交硬编码近似值」，故本文件与代码如实停在「结构+单测就绪」这一步。
+> 结论先行：状态机按 `docs/spec/lag-phase-model.md` rev5 §3.1/§3.2 实现并接线到 `work_breakdown`，
+> 常数取 #183 实测（`NMI_FIXED=5100`、`BYTE_COST=19`、`PENDING_HEADER=187`）；
+> 但**相位模型当前不能驱动判定**——它一接上 `iter_bogged`，首分歧就从 f1861 前移到 **f490**。
+> 因此本次交付是**观测模式**：模型逐帧给出 `dropped` 预测，判定仍走 V1（`total > FRAME_CYCLES`），
+> 两面的分歧用 `predicted_diverges` 显式记录。
 
 ## 0. 结论表
 
 | 项 | 状态 | 读数/口径 |
 |---|---|---|
 | 状态变量 | 已实现 | `phase_used / pending_bytes / phase_credit / dropped_total`（`crates/game-core/src/frame/lag_phase.rs`） |
-| 决策函数 | 已实现 | `LagPhase::decide(&cfg, body_cycles, queued_bytes) -> LagDecision{dropped,total,nmi_cycles}`，纯计算、无 I/O |
-| 单测 | 8 passed | `cargo test -q -p game-core --lib lag_phase` |
-| 常数 | **缺**（阻塞） | `NMI_FIXED`/`BYTE_COST` 由 #183 探针实测；规格 `:113/:114` 仍为 `<探针实测>` |
-| `account_iteration_work` 接线 | **未做**（有意） | 需常数；无常数接线等于把占位数字写进代码 |
-| `--trace lag` 新字段 | 未做 | 依赖接线（字段值来自 `LagDecision`） |
+| 决策函数 | 已实现 | `LagPhase::decide(&cfg, body_cycles, queued_bytes) -> LagDecision{dropped,total,nmi_cycles}` |
+| 常数 | #183 实测 | `LAG_NMI_FIXED_CYCLES=5100`、`LAG_BYTE_COST_CYCLES=19`、`LAG_PENDING_HEADER_CYCLES=187`（`frame/tick.rs` 集中一处） |
+| 未标定常数 | 如实标注 | `LAG_BASE_BODY_CYCLES=BASE_FRAME_CYCLES`、`LAG_COLUMN_CYCLES=COLUMN_STREAM_CYCLES`——V1 初值，**不是实测** |
+| 接线 | **观测模式** | `work_breakdown()` 读 `$07A0` 当 queued 并推进模型；`account_iteration_work` 仍按 V1 判 `iter_bogged(1)` |
+| 判定回归实测 | 无回归 | `replay --frames 2400 --allow-rust-missing` → 首分歧 `f1861 $0401` emu110/rust109 8B（与 #176 相同） |
+| 直接驱动判定（对照） | **回归，已回退** | 同命令首分歧前移到 `f490 $0405` emu0/rust64 7B |
+| `--trace lag` 新字段 | **写面冲突** | JSON 行在 `crates/game-shell/game-shell-pc/src/script.rs::lag_row`，不在本卡 writeScope |
+| 单测 | 1213 passed / 0 failed | `cargo test -q -p game-core --lib`（其中 `lag_phase` 8 条、`tests_work_breakdown` 5 条） |
 | 门禁 | PASS24/0/3/1 | §4 |
 
-## 1. 已实现的结构
+## 1. 为什么「接上判定」是回归
 
-`LagPhaseConfig` 四个成本 + `frame_cycles` 全部走参数，模块内**零成本字面量**（只有规格给的结构常量 `PENDING_BYTES_MAX = 0x4F`）。
+同一条 `replay --frames 2400`，两次只差「模型是否驱动 `iter_bogged`」：
 
-`decide()` 逐条对应规格 §3.2：
-
-1. `nmi_cycles = nmi_fixed + pending_bytes * byte_cost`（饱和乘加）；
-2. `total = phase_used + nmi_cycles + body_cycles + phase_credit`；
-3. `total >= frame_cycles` ⇒ `dropped = total / frame_cycles`，`phase_credit = total - dropped*frame_cycles`，`pending_bytes = min(堆积 + queued + 溢出/byte_cost, 0x4F)`；
-4. 否则 `dropped = 0`、`phase_credit = 0`、`pending_bytes = min(queued_bytes, 0x4F)`；
-5. 两条分支都把 `phase_used` 复位为 `nmi_fixed`；掉帧累加 `dropped_total`。
-
-## 2. 单测清单（8 条）
-
-| 测试 | 断言 | 规格依据 |
+| 模式 | 首分歧 | 说明 |
 |---|---|---|
-| `total_just_below_budget_does_not_drop` | 29779 → 0，pending/credit 归零 | 卡面第 3 条 |
-| `total_equal_budget_drops_once` | **29780 → 1** | 卡面第 3 条（见 §3 判据冲突） |
-| `two_frames_of_work_drops_twice_not_once` | 59561 → 2、credit=1、dropped_total=2 | 卡面第 3 条 |
-| `normal_frame_sets_pending_to_queued_bytes_clamped` | 正常帧 pending=queued，超 `$4F` 钳位 | 规格 §3.2 末段 |
-| `dropped_frame_stacks_pending_and_keeps_remainder` | 掉帧帧叠加积压+溢出折算并钳位 | 规格 §3.2 掉帧支 |
-| `success_after_drop_clears_pending_and_credit` | 掉帧后成功帧：credit=0、pending=本帧新写 | 规格 §5.1 f1861 恢复 |
-| `phase_cost_uses_pending_times_byte_cost` | `nmi_cycles = fixed + pending*byte_cost` | 规格 §3.2 第 1 步 |
-| `zero_byte_cost_does_not_divide_by_zero` | byte_cost=0 时不做字节折算、仍按整数商判掉帧 | 防未标定时的除零 |
+| 观测（本次交付） | `f1861 $0401` emu110/rust109 8B | 与 #176 基线逐字段相同 |
+| 模型驱动判定 | `f490 $0405` emu0/rust64 7B | 大量正常帧被判成掉帧 |
 
-## 3. 两处需要裁定/注意的口径
+算术原因（#183 已给出同一结论）：相位项 `NMI_FIXED(5100) + header(187) + 19×pending` 在 pending
+满（79 B）时也只有约 6.8k，远小于 `FRAME_CYCLES=29780`；V1 的 body 在这段只有 `18000+4×300=19200`，
+加上相位上限约 29400 仍不到线。真正能把 f1860 推过线的是 **body overrun**（#183 §4 的 B 级解释），
+它需要的 `BASE_BODY` 恰恰**从未实测**——`docs/findings/lag-nmi-probe.md` 明写「不得冒充」。
 
-### 3.1 判据 `>=` vs `>`
+也就是说：当前常数集下相位模型**没有判据力**，硬接线只是让 V1 的判据失效（每帧多算 10200 周）。
+`predicted_diverges` 字段把这件事逐帧记下来，供后续标定 `BASE_BODY` 后对账。
 
-- 规格 §3.2 写 `if total > FRAME_CYCLES`，规格 §4 的单测样本是 `29781 → 1`；
-- 本卡 checklist 写死 `total=29780 → 1`。
+## 2. 实现要点
 
-两者只能取一个。实现取 `>=`：`29780 → 1` 且 `29781 → 1`（卡面样本与规格样本同时成立），`29779 → 0` 不变。**这会让「恰好等于预算」判掉帧**——如果模型作者认为应当 `>`，改一行即可，但卡面单测要同步改成 29781。
+- `work_breakdown()` 顺序：算 `base/columns/slots/enemy_total`（V1 口径）→ 读 `$07A0`
+  （`VRAMStructBufferIndex` = 本帧 body 排入的 PPU 写字节）→ `mem.lag_phase.decide(&lag_config(), total, queued)`；
+- 判定：`bogged = total > FRAME_CYCLES`（V1，未改）；观测：`dropped = d.dropped`、
+  `predicted_diverges = (d.dropped > 0) != bogged`；
+- `Manager.lag_phase` 是跨帧状态（`state.rs`），每帧由 `account_iteration_work` 推进一次（载房窗 `applied=false` 不推进）；
+- 常数集中在 `frame/tick.rs::LAG_*` 五个符号 + 唯一构造函数 `lag_config()`，无散落魔数。
 
-### 3.2 `total` 公式里 `NMI_FIXED` 被计入两次
+## 3. 判据口径（两处已在实现中固定，供评审核对）
 
-规格 §3.2 与卡面公式都是 `total = phase_used + NMI_FIXED + pending*BYTE_COST + body + credit`，而 `phase_used` 的初值就是 `NMI_FIXED`（规格 §3.1）⇒ 字面上固定段被计两次。
-
-本实现按规格**逐字**执行（`phase_cost_uses_pending_times_byte_cost` 把它钉住：900 + (900+120) + 1000 = 2920），没有擅自改公式。若这是笔误（`phase_used` 应为「上帧残留」或 total 不应再加 `NMI_FIXED`），请在 #183 回填常数时一并定；否则 `NMI_FIXED` 的标定值会被放大一倍，f1860 的 dropped 判据会偏保守。
+1. 掉帧阈值取 `total >= frame_cycles`（规格 §3.2 写 `>`、卡面样本写 29780→1；`>=` 让两侧同时成立）。
+2. `NMI_FIXED` 在公式里**出现两次**（`phase_used` 初值 + `nmi_cycles` 首项），按规格逐字实现、未擅改；
+   若属笔误，标定值会被放大一倍——已在 Thread #184 seq2 提请裁定。
 
 ## 4. 门禁与边界
 
-- `cargo test -q -p game-core --lib lag_phase` → **8 passed / 0 failed**。
-- `python3 gates/cli.py check` → PASS=24 FAIL=0 SKIP=3 TOLERATED=1。
-- 改动：`crates/game-core/src/frame/lag_phase.rs`（新增）、`crates/game-core/src/frame/mod.rs`（注册模块）、本文件。`tools/`、`oracle/`、`rom/`、`data/` 零改动。
+- `cargo test -q -p game-core --lib` → 1213 passed / 0 failed；
+- `gates/cli.py check` → PASS24 FAIL0 SKIP3 TOLERATED1；
+- 边界：改动仅 `crates/game-core/src/frame/{tick,lag_phase}.rs`、`crates/game-core/src/state.rs` 与本文件；
+  `tools/`、`oracle/` 零改动。
 
-## 5. 等 #183 回填后的接线步骤（未做，按顺序）
+## 5. 未做与阻塞
 
-1. 在 `frame/tick.rs` 里加一个**唯一**的 `LagPhaseConfig` 常量（四个数来自 `docs/findings/lag-nmi-probe.md`），命名 `LAG_PHASE_*`，集中一处；
-2. `LagPhase` 实例挂在 `Manager`（跨帧状态）上，`account_iteration_work` 用它替换 V1 的 `total > FRAME_CYCLES` 判断，`iter_bogged(dropped)`；
-3. `body_cycles = base_body + Σ enemy_frame_cost(初值) + (streamed ? column : 0)`；`queued_bytes` 取本帧 PPU 写队列字节数（若 `$07A0` 队列镜像已在 Manager 里可读，直接读；否则先按 `$1B`/结构体长度计）；
-4. `--trace lag` 增 `phase_used/pending_bytes/phase_credit/dropped_total`（`WorkBreakdown` 或新行字段）；
-5. 单测加「改前必红」：在旧 V1 判据下断言 f1860 dropped=1 必失败（需要先有可注入的 body/queued 序列或真实回放 fixture）；
-6. 整片跑 → f1859=0/f1860=1/f1861=0，首分歧后移或如实报差集。
+- `--trace lag` 的 `dropped/phase_used/pending_bytes/phase_credit/dropped_total`：需要改
+  `crates/game-shell/game-shell-pc/src/script.rs`，不在 writeScope；实测该行仍只有 #182 字段（解析 `KeyError: 'dropped'`）。
+- 卡面第 4 条 `f1859=0/f1860=1/f1861=0`：模型在观测模式下**预测值**可由 `--trace lag` + `predicted_diverges` 复算，
+  但因 `BASE_BODY` 未标定，不宣称驱动判定。
+- `BASE_BODY/COLUMN` 标定需要主体 cycle 探针（#183 的写面不含 body），属后续卡。
 
 ## 6. 复跑命令
 
 ```bash
-cargo test -q -p game-core --lib lag_phase
-python3 gates/cli.py check
+cargo test -q -p game-core --lib                                     # 1213 passed
+cargo build -q -p game-shell-pc
+python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 \
+  --out /tmp/r184obs --allow-rust-missing                            # 首分歧 f1861 $0401 8B
+python3 gates/cli.py check                                           # PASS24/0/3/1
 ```
 
 ## 7. 证据指针
 
-| 证据 | 指针 |
-|---|---|
-| 状态机实现 | `crates/game-core/src/frame/lag_phase.rs`（`LagPhaseConfig`/`LagPhase`/`LagDecision`/`decide`） |
-| 模块注册 | `crates/game-core/src/frame/mod.rs`（`pub mod lag_phase;`） |
-| 规格 | `docs/spec/lag-phase-model.md` §3.1/§3.2/§4/§5 |
-| 常数来源（待） | #183 `docs/findings/lag-nmi-probe.md` |
-| 现有 V1 计费 | `crates/game-core/src/frame/tick.rs::account_iteration_work`（#182 抽出 `work_breakdown`） |
+- 规格：`docs/spec/lag-phase-model.md` §3.1/§3.2/§5/§7
+- 常数实测：`docs/findings/lag-nmi-probe.md` §1/§2/§3/§4（`NMI_FIXED=5100`、`BYTE_COST=19`、`PENDING_HEADER=187`、M1 否证）
+- 基线：`docs/findings/tas-round11.md`（f1861 `$0401` 8B 的 8 字节表）
+- 本卡 commit：`7efbe79f`（状态机+8 测）、本次接线 commit（观测模式+5 测更新）
