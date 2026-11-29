@@ -37,6 +37,10 @@ fn main() {
     // frame,joy1,status（joy1=本帧传给引擎的位形，status=$0300 Samus 状态）。
     // 显式参数、非环境变量（AGENTS.md §3.8），不改变游戏行为。
     let mut input_trace: Option<String> = None;
+    // #204：lag oracle 帧表 sidecar（默认不传=不启用；显式参数，非环境变量）。
+    // 校验由本进程做：文件可读、lag_frames 升序、且必须等于编译进二进制的窗口表，
+    // 否则退出非零（不静默跳过）。
+    let mut lag_oracle_path: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -65,6 +69,7 @@ fn main() {
             "--start-preset" => start_preset_spec = args.next(),
             "--trace" => trace_kind = args.next(),
             "--input-trace" => input_trace = args.next(),
+            "--lag-oracle" => lag_oracle_path = args.next(),
             "--trace-out" => trace_out = args.next(),
             "--start-pos-frame" => {
                 start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -114,6 +119,27 @@ fn main() {
     }
 
     let mut driver = game_shell_pc::CoreDriver::new();
+    if let Some(path) = &lag_oracle_path {
+        match load_lag_oracle_sidecar(path) {
+            Ok(frames) => {
+                let compiled = game_core::frame::lag_oracle_table::frames();
+                if frames.as_slice() != compiled {
+                    eprintln!(
+                        "[lag-oracle] {path} 的 lag_frames 与编译进二进制的窗口表不一致\n\
+                         文件: {:?}\n二进制: {:?}",
+                        frames, compiled
+                    );
+                    std::process::exit(2);
+                }
+                driver.enable_lag_oracle();
+                eprintln!("[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）", frames.len());
+            }
+            Err(e) => {
+                eprintln!("[lag-oracle] 读不到/解析失败 {path}：{e}");
+                std::process::exit(2);
+            }
+        }
+    }
 
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
     if headless {
@@ -330,4 +356,26 @@ fn main() {
         }
     };
     println!("game-shell-pc: {n} 帧后退出");
+}
+
+/// #204：读 lag oracle sidecar（纯文件解析，不碰 frame/ 判定语义）。
+/// 契约：JSON 内必须有 `movie_sha256` 与 `trace_sha256` 两个 64 位 hex 串、
+/// `lag_frames` 为升序整数数组；否则返回错误（调用方 fail-loud 退出非零）。
+fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    for key in ["movie_sha256", "trace_sha256"] {
+        let pat = format!("\"{key}\"");
+        let at = text.find(&pat).ok_or(format!("缺字段 {key}"))?;
+        let rest = text[at + pat.len()..].trim_start();
+        let rest = rest.strip_prefix(':').unwrap_or(rest).trim_start();
+        let rest = rest.strip_prefix('"').ok_or(format!("字段 {key} 不是字符串"))?;
+        let end = rest.find('"').ok_or(format!("字段 {key} 未闭合"))?;
+        let v = &rest[..end];
+        if v.len() != 64 || !v.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("字段 {key} 不是 64 位 hex：{v:?}"));
+        }
+    }
+    game_core::frame::lag_oracle_table::sidecar_frames(&text)
+        .map_err(|e| format!("lag_frames 非法：{e:?}"))
+        .and_then(|f| if f.is_empty() { Err("lag_frames 为空".into()) } else { Ok(f) })
 }

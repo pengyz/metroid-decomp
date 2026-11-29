@@ -354,6 +354,9 @@ fn main() {
     // 的活体，不用 tick(N-1) 的缝快照。用于判定『精灵相对背景偏一帧滚动量』是否由
     // 双相位采集产生（见 docs/superpowers/plans/2026-11-23-fc-align-p1-implementation.md P1.0d）。
     let mut capture_live = false;
+    // #204：lag oracle 帧表 sidecar（默认不传=不启用；显式参数，非环境变量）。
+    // 只接受与编译进二进制的窗口表一致的 sidecar，否则退出非零。
+    let mut lag_oracle_path: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -363,6 +366,7 @@ fn main() {
             "--state-out" => { state_out = args.get(i + 1).cloned(); i += 2; } // 对齐验收状态行
             // 诊断面（启动参数，非逻辑层钩子）：`--trace oam:<f0>-<f1>` 打印采集帧 OAM。
             "--capture-live" => { capture_live = true; i += 1; }
+            "--lag-oracle" => { lag_oracle_path = args.get(i + 1).cloned(); i += 2; }
             "--trace" => {
                 for f in args.get(i + 1).map(|s| s.as_str()).unwrap_or("").split(',') {
                     if !f.is_empty() { trace_flags.push(f.to_string()); }
@@ -395,6 +399,24 @@ fn main() {
     // 【Task 4】snapshot 装载：CLI --bundle > 调度表 snapshot 行（none=显式无存档=上电起跑）
     let bundle_prefix = bundle_cli.or(plan.snapshot.clone());
     let mut engine = FrameEngine::new();
+    if let Some(path) = &lag_oracle_path {
+        let text = fs::read_to_string(path).unwrap_or_else(|e| {
+            eprintln!("[lag-oracle] 读不到 {path}: {e}");
+            std::process::exit(2);
+        });
+        let frames = game_core::frame::lag_oracle_table::sidecar_frames(&text).unwrap_or_else(|e| {
+            eprintln!("[lag-oracle] {path} 的 lag_frames 非法: {e:?}");
+            std::process::exit(2);
+        });
+        let compiled = game_core::frame::lag_oracle_table::frames();
+        if frames.as_slice() != compiled {
+            eprintln!("[lag-oracle] {path} 的表与编译进二进制的窗口表不一致：文件 {:?}，二进制 {:?}",
+                      frames, compiled);
+            std::process::exit(2);
+        }
+        engine.enable_lag_oracle();
+        eprintln!("[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）", frames.len());
+    }
     if let Some(bp) = &bundle_prefix {
         match load_bundle(bp) {
             Ok(b) => {
@@ -840,7 +862,7 @@ mod tests {
         let (json, ram, wram) = fixture_json();
         let b = parse_bundle_json(&json).expect("解析应过");
         let mut engine = FrameEngine::new();
-        engine.restore_mss(&b.ram, &b.wram, b.regs);
+    engine.restore_mss(&b.ram, &b.wram, b.regs);
         let hex = |x: &[u8]| x.iter().map(|v| format!("{v:02X}")).collect::<String>();
         // 期望首帧：zp/iram/wram 全面+pw（$6988-$698F 密码面）——frame_face 唯一编码
         // `rl`（载房窗相位）是本轮新增的顶层键：boot 首帧恒 0，故期望值固定为 0。

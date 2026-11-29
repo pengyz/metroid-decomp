@@ -216,6 +216,12 @@ pub struct CoreDriver {
 }
 
 impl CoreDriver {
+    /// #204：显式启用编译进二进制的 lag oracle 表（默认关闭；只由命令行
+    /// `--lag-oracle <path>` 校验通过后调用，非 env 钩子）。
+    pub fn enable_lag_oracle(&mut self) {
+        self.engine.enable_lag_oracle();
+    }
+
     pub fn new() -> Self {
         Self { engine: FrameEngine::new(), rgb: vec![0u8; FRAME_RGB_LEN] }
     }

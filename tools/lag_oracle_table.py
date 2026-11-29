@@ -97,6 +97,32 @@ pub(crate) const LAG_FRAMES: &[u32] = &[
 /// 表是否已启用（表非空）。空表时保持 #199 模型判定原行为。
 pub(crate) const ACTIVE: bool = !LAG_FRAMES.is_empty();
 
+/// 编译进二进制的窗口表（供壳层/命令行核对传入 sidecar 是否与本构建一致）。
+pub fn frames() -> &'static [u32] {
+    LAG_FRAMES
+}
+
+/// 只解析 sidecar 文本里的 `lag_frames` 数组（不校验 sha；sha 期望值由调用方给）。
+/// 供壳层/`rust_screenshot` 的命令行入口使用：纯函数、无 I/O。
+pub fn sidecar_frames(text: &str) -> Result<Vec<u32>, TableError> {
+    let arr = find_array(text, "lag_frames").ok_or(TableError::MissingFrames)?;
+    let mut out: Vec<u32> = Vec::new();
+    for tok in arr.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        match tok.parse::<u32>() {
+            Ok(v) => out.push(v),
+            Err(_) => return Err(TableError::BadFrame(tok.to_string())),
+        }
+    }
+    if out.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(TableError::NotSorted);
+    }
+    Ok(out)
+}
+
 /// 本帧是否 oracle 记录的 lag 帧。
 pub(crate) fn is_lag(frame: u32) -> bool {
     is_lag_in(LAG_FRAMES, frame)
@@ -109,7 +135,7 @@ pub(crate) fn is_lag_in(table: &[u32], frame: u32) -> bool {
 
 /// sidecar 表文件不合格（sha 不符/结构缺失/帧非法）——调用方必须 fail-loud。
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum TableError {
+pub enum TableError {
     MissingMovieSha,
     MissingTraceSha,
     MovieShaMismatch,

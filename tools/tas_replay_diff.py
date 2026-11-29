@@ -107,10 +107,55 @@ def run_emu(scen: Path, timeout: float, traces: Path, shots: Path,
         raise ReplayError(f"emu 腿没产出 {expect.name}\nstdout:{r.stdout[-800:]}\nstderr:{r.stderr[-800:]}")
 
 
-def run_rust(scen: Path, out_dir: Path, state_out: Path) -> None:
+def verify_lag_oracle_sidecar(path: str, inputlog: Path) -> None:
+    """#204：显式 `--lag-oracle <path>` 时先校验 sidecar 再交给 rust 腿。
+
+    校验项（失败即 ReplayError，不静默跳过）：
+    - 文件存在、JSON 里 `movie_sha256` 与 `trace_sha256` 是 64 位 hex；
+    - `movie_sha256` 必须等于本次 inputlog 的 sha256（表属于哪条片子，必须对得上）；
+    - `lag_frames` 为升序整数数组。
+    """
+    p = Path(path)
+    if not p.is_absolute():
+        p = ROOT / p
+    if not p.exists():
+        raise ReplayError(f"--lag-oracle 表文件不存在: {p}")
+    try:
+        obj = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 — 统一转成 ReplayError
+        raise ReplayError(f"--lag-oracle 表不是合法 JSON: {p}（{exc}）")
+    if not isinstance(obj, dict):
+        raise ReplayError(f"--lag-oracle 表顶层必须是对象: {p}")
+    for key in ("movie_sha256", "trace_sha256"):
+        v = obj.get(key)
+        if not isinstance(v, str) or len(v) != 64 or any(c not in "0123456789abcdef" for c in v):
+            raise ReplayError(f"--lag-oracle 表字段 {key} 不是 64 位小写 hex: {p}")
+    actual = sha256_file(inputlog)
+    if obj["movie_sha256"] != actual:
+        raise ReplayError(
+            f"--lag-oracle 表的 movie_sha256 与 inputlog 不符：表 {obj['movie_sha256']}，"
+            f"实际 {actual}（{inputlog}）")
+    frames = obj.get("lag_frames")
+    if not isinstance(frames, list) or not frames:
+        raise ReplayError(f"--lag-oracle 表字段 lag_frames 必须是非空数组: {p}")
+    if any((not isinstance(f, int)) or isinstance(f, bool) or f < 1 for f in frames):
+        raise ReplayError(f"--lag-oracle 表 lag_frames 必须全是正整数: {p}")
+    if frames != sorted(set(frames)):
+        raise ReplayError(f"--lag-oracle 表 lag_frames 必须严格升序且无重复: {p}")
+
+
+def run_rust(scen: Path, out_dir: Path, state_out: Path,
+             lag_oracle: str | None = None) -> None:
+    """rust 腿。
+
+    `lag_oracle` 为 None 时命令行与 #204 之前逐字节一致（默认零注入）；
+    显式传 `--lag-oracle <path>` 时才把该参数转发给 `rust_screenshot`。
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = ["cargo", "run", "-q", "-p", "game-core", "--bin", "rust_screenshot", "--",
            "--schedule", str(scen), "--out", str(out_dir), "--state-out", str(state_out)]
+    if lag_oracle is not None:
+        cmd += ["--lag-oracle", lag_oracle]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ReplayError(f"rust 腿 rc={r.returncode}\n{r.stderr[-1200:]}")
@@ -706,6 +751,8 @@ def cmd_replay(args) -> int:
         inputlog = ROOT / inputlog
     if not inputlog.exists():
         raise ReplayError(f"inputlog 不存在: {inputlog}")
+    if getattr(args, "lag_oracle", None):
+        verify_lag_oracle_sidecar(args.lag_oracle, inputlog)
     rng = parse_range(args.range)
     have = count_inputlog_frames(inputlog)
     frames = args.frames or have
@@ -743,7 +790,8 @@ def cmd_replay(args) -> int:
         run_emu(scen, args.timeout, emu_traces, emu_shots_dir)
         emu_jsonl = emu_traces / f"{name}.frames.jsonl"
         emu_shots = collect_shots(name, [emu_shots_dir])
-        run_rust(sched, out / "rust-shots", out / "rust.state.jsonl")
+        run_rust(sched, out / "rust-shots", out / "rust.state.jsonl",
+                 getattr(args, "lag_oracle", None))
         rust_jsonl = out / "rust.state.jsonl"
         emu = emu_frames(emu_jsonl, args.tag, "Joy1Status", frames)
         rust = rust_frames(rust_jsonl, *rng, frames)
@@ -1396,7 +1444,7 @@ def cmd_selftest(_args) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="TAS M1 双侧逐帧对拍（只出报告，不做判定）")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("replay")
@@ -1433,6 +1481,9 @@ def main(argv=None) -> int:
                    help="给定时再对该产物目录判 L1，落 auth-emu-only.json/auth-both.json")
     r.add_argument("--auth-require-pass", dest="auth_require_pass", action="store_true",
                    help="L1 非 PASS 时 rc=3")
+    r.add_argument("--lag-oracle", default=None, metavar="PATH",
+                   help="把 lag oracle 帧表 sidecar 传给 rust 腿（默认不传；"
+                        "只在显式给出时转发，其余命令行与改前逐字节一致）")
     r.add_argument("--allow-rust-missing", action="store_true",
                    help="允许 rust 腿在 span/载房窗未 tick 的帧只记「不可比」而不 fail-loud")
     r.set_defaults(func=cmd_replay)
@@ -1443,6 +1494,11 @@ def main(argv=None) -> int:
     cp.add_argument("--decode", help="输入紧凑轨迹（.json/.json.gz）")
     cp.add_argument("--out", required=True, help="输出文件")
     cp.set_defaults(func=cmd_compact)
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
     try:
         return args.func(args)
