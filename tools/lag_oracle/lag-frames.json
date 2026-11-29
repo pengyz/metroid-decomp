@@ -1,0 +1,32 @@
+{
+  "rule": "hf group: count(C0D3)==0 && count(C0C9)>0; tick = hf+1",
+  "movie": "movies/lordtom-metroid-100p.inputlog",
+  "movie_sha256": "094de4afdc1eff604002bbb144d40f36918833b3c211ed67f0f0b75c231b68b8",
+  "trace": "analysis/traces/case-phase195.cputrace.log",
+  "trace_sha256": "88263181615480d06ef4255edb53d01e400f6c9543118edf7401b38e3973bf17",
+  "frames": 5215,
+  "lag_frames": [
+    3,
+    7,
+    14,
+    28,
+    484,
+    675,
+    949,
+    1138,
+    1311,
+    1575,
+    1861,
+    1905,
+    1929,
+    2139,
+    2167,
+    2349,
+    4521,
+    4834,
+    4841,
+    5056,
+    5065
+  ],
+  "command": "/usr/bin/python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log --frames 5215 --movie movies/lordtom-metroid-100p.inputlog --out-json tools/lag_oracle/lag-frames.json --out-rs crates/game-core/src/frame/lag_oracle_table.rs"
+}

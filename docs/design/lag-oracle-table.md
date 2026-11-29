@@ -72,39 +72,84 @@
 - 表帧的 `dropped` 与 emu D 集一致（至少 f1860/f1861 两帧）。
 - L4：既有 `cases21/cells172/match171/diff1` 不新增（若表帧落在采集点，逐案解释）。
 
-## 5. 阻塞：lag 帧的 mec 规则没有可复现脚本
+## 5. 表源口径（#203 hf+1）与 2400 实测
 
-现状证据（本轮实读，命令见下）：
+### 5.1 规则：按 `hf` 分组，`C0D3==0 且 C0C9>0` ⇒ tick = `hf+1`
 
-1. `docs/spec/lag-decision-rule.md:96-107` 定义 `D = 本帧无 C0D3、有 C0C9`（21 帧）。
-2. 对 `analysis/traces/case-phase195.cputrace.log` 实测：
-   - `pc=C0D3` 行 5,156 → 覆盖 5,156 个不同 `f`；
-   - `pc=C0C9` 行 5,156 → **两者帧集合相同**；
-   - 按「帧内无 C0D3」算 lag = 59 帧（含 1–12 的 boot 帧、14/16/17/18…），
-     与 D 集（21 帧）交集只有 3 帧（f28/484/1575 之外全不重合：D 缺 18 帧、
-     多 20 帧）。
-   命令：
-   ```
-   python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log \
-       --frames 5215 --movie movies/lordtom-metroid-100p.inputlog \
-       --out-json /tmp/lagtest.json --out-rs /tmp/lagtest.rs \
-       --expect-d 3,7,14,28,484,675,949,1138,1311,1575,1861,1905,1929,2139,2167,2349,4521,4834,4841,5056,5065
-   # → lag 帧:59；D 集校验: 缺 18，多 20，exit 4
-   ```
-3. 结论：`D` 不是「C0D3 是否执行」的逐帧布尔，而是 #195 用**体窗口时间戳分段**
-   （`comp`/`hf+1` 归组）推出来的；那个分段脚本没有入库（`analysis/` 不入库），
-   现存 trace 无法单独复现 D。
+`docs/spec/lag-decision-rule.md:96-107` 的定义是两条件；`docs/spec/lag-dset-audit.md`
+（#203）把帧号也定死了：cputrace 行按 **`hf=`（harness 局部帧）** 分组，组内
+`pc=C0D3` 次数为 0、`pc=C0C9` 次数 > 0 的 hf 即 lag，输出 **tick = hf + 1**。
+同一份 `analysis/traces/case-phase195.cputrace.log` 得 **21 帧**，与 spec D 集逐帧相等：
 
-**需要裁定**（三选一，任一都可在本卡内落地）：
-- (a) 由 #195 作者补提交分段脚本（`tools/lag_frames_from_phase.py` 之类），本卡只
-  调用它生成表；
-- (b) 放宽口径：oracle 表直接采用 FCEUX 的逐帧 `body` 旗（`analysis/traces/fceux198-full.tsv`
-  已存在，`fceux198-full.tsv:12` 列 0/1；生成器按 `body==0` 出表），并在 findings 说明
-  FCEUX2.2.3 在 f5766 后与 Mesen 分叉、表只在可对齐段权威；
-- (c) 接受「#195 §5 的 D 集 21 帧」作为人工审计输入的 oracle 种子（带 trace sha 与
-  来源指针），生成器只做校验不做推导；后续全片表另开卡补。
+```text
+3, 7, 14, 28, 484, 675, 949, 1138, 1311, 1575, 1861, 1905,
+1929, 2139, 2167, 2349, 4521, 4834, 4841, 5056, 5065
+```
 
-在裁定前不动 Rust 消费点（避免表源口径改一次、Rust 再改一次）。
+不使用 `f=`（Mesen frameCount，与 tick 错位一拍以上）、不做 boot 截断、不做经验偏移。
+
+### 5.2 为什么不是 `f=` 也不是「−15」
+
+首版生成器用 `f=` 且只有 C0D3 一条件，得到 59 帧、对 D 集「缺 18 多 20」；补
+C0C9 后按 `f=` 仍得 17 帧且**整体是 D 集 −1**（`f` 与 tick 相差一拍以上，随 boot
+长度漂移）。`hf+1` 是 trace 生产者（`scenario_capture.lua` 的 harness 帧号）直接给出的
+对齐，不需要实测定标——2400 帧对拍里「−15」只是 `f=` 口径下的副产品，已删除。
+
+### 5.3 boot 帧（3/7/14）：表里保留，2400 上暴露双计
+
+D 集包含 boot 帧 3/7/14；生成器**不砍**（卡面与 #203 要求原样 21 帧）。
+2400 帧实跑（表启用）读数：
+
+| 表 | 首分歧 | 分歧帧 | 说明 |
+|---|---|---|---|
+| 全 21 帧（本卡交付） | **f467 `$0405`**（emu64/rust0，5B） | 1925/2376 | boot lag 帧写进表后，Rust boot 相位机已用 spin/等待帧建模 → 叠表双计 |
+| 诊断用 17 帧（去掉 boot 3/7/14，不交付） | f1904 `$0431` | 493/2366 | 仅作因果证据：前移由 boot 3 帧造成 |
+
+按 PMO 裁定：**如实报 f467、不修、不静默砍帧**；「表需区分 boot lag 与 gameplay lag
+两类语义」交给 #203 修订口径（Rust boot 相位机与表语义冲突，不是表错了）。
+
+### 5.4 生成与校验（D 集 0 缺 0 多）
+
+```
+python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log \
+  --frames 5215 --movie movies/lordtom-metroid-100p.inputlog \
+  --out-json tools/lag_oracle/lag-frames.json \
+  --out-rs crates/game-core/src/frame/lag_oracle_table.rs \
+  --expect-d 3,7,14,28,484,675,949,1138,1311,1575,1861,1905,1929,2139,2167,2349,4521,4834,4841,5056,5065
+# → hf 组: 5177；lag tick: 21（覆盖 1..5065）；D 集校验: 缺 0，多 0
+```
+
+单测（`crates/game-core/src/frame/tick.rs::tests_lag_oracle_table`）：
+①表与 D 集逐帧相等；②`is_lag_in` 二分边界（首帧/末帧/越界/空表）；
+③`verify_table_text` 对 sha 不符/缺键/帧非法/未排序明确报错。
+
+### 5.5 2400 读数（本卡窗口回归）
+
+- 全 21 帧表启用：首分歧 **f467 `$0405`**，分歧 **1925/2376**（见 §5.3 双计解释）。
+- 对照：未启用表（#199）首分歧 f1861 `$0401` 8B、分歧 536/2366。
+- 跑法：`python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --out /tmp/r201hf --allow-rust-missing`（表启用为临时构建，最终树默认关闭）。
+- 全片 120540 与壳层 `--lag-oracle` 接线 → 已拆 #204，不进本卡验收。
+
+### 5.6 表外无门（卡面 R2）
+
+`frame/tick.rs::account_iteration_work` 在 `lag_oracle_table::ACTIVE` 时**不再**
+驱动 `iter_bogged`；`bogged/dropped` 只留在 `work_breakdown` 观测面（模型判定退役）。
+掉帧门只有一条路径：`frame/engine.rs` 按 `frame_index` 查表 → 跳过该 tick 的
+`main_loop_iter`（`UpdateWorld`/`GameEngine` 承载）。无房间/帧号特判、无 env 钩子
+（`no-env-hooks` 门已过）。
+
+### 5.7 表按 run 生效（默认关闭）——其他 run 的反证
+
+表是**一次 run 的证据**（帧号 + movie sha + trace sha），不是全局游戏规则。把它默认打开后，
+`cargo test --workspace` 的 `card_e_animi_anchor`（另一条 script run）在 f486 差 1
+（`$2C` Timer3：32 vs 31 golden）——即不属于该 run 的 lag 门被错加。
+
+因此 `FrameEngine` 默认 `lag_oracle=None`，只由调用方显式 `enable_lag_oracle()`
+（`crates/game-core/src/frame/engine.rs`）。TAS rust 腿要吃到表，需要 `rust_screenshot`
+（`crates/game-core/src/bin/rust_screenshot.rs`）暴露一个 `--lag-oracle` 开关并透传；
+该文件与本卡 writeScope 外的 `game-shell-pc` 都属另卡范围（见 #201 thread 的 (A)/(B) 裁定）。
+本卡交付的默认形态：表+生成器+消费点齐备，`enable_lag_oracle()` 为唯一启用入口，
+单测 `oracle_table_gates_only_matching_frame_when_enabled` 证明表内帧命中、表外帧不跳。
 
 ## 6. 与既有基线的关系
 

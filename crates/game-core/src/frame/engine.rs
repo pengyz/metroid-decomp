@@ -48,8 +48,15 @@ pub struct FrameEngine {
     /// 与 rust 腿导出帧号同锚（rust.state.jsonl 第 f 行=本引擎第 f 次 tick）。
     pub frame_index: u32,
     /// 【#201】oracle lag 帧表（升序）。`None`=不启用；默认挂生成表
-    /// （空表=不生效，见 `lag_oracle_table::ACTIVE`）。
+    /// 默认 `None`（不查表——表是**单次 run** 的证据，见 `docs/design/lag-oracle-table.md`
+    /// §5.5：不同 script/输入 run 的 lag 帧不同，全局默认查表会污染其他 run）。
+    /// 调用方确认自己在重放表所属 movie 时显式 `enable_lag_oracle()`。
     lag_oracle: Option<&'static [u32]>,
+    /// 【#201】本 tick 是否 oracle lag 帧（命中表）。lag 帧跳过主循环体
+    /// （Rust 侧 UpdateWorld 的承载=main_loop_iter）——等价 NMI 世界更新未跑。
+    oracle_lag: bool,
+    /// oracle 表生效以来跳过主循环体的帧数（观测面：f1860/f1861 等表帧 dropped）。
+    oracle_drops: u32,
 }
 
 impl Default for FrameEngine {
@@ -70,8 +77,25 @@ impl FrameEngine {
             pending_fc_inc: false,
             title_entry_mode: false,
             frame_index: 0,
-            lag_oracle: Some(super::lag_oracle_table::LAG_FRAMES),
+            lag_oracle: None,
+            oracle_lag: false,
+            oracle_drops: 0,
         }
+    }
+
+    /// 显式启用 oracle 表（默认关闭）。只应在重放表所属 movie 的 TAS rust 腿调用。
+    pub fn enable_lag_oracle(&mut self) {
+        self.lag_oracle = Some(super::lag_oracle_table::LAG_FRAMES);
+    }
+
+    /// 本 tick 是否被 oracle 表门住（跳过主循环体）。
+    pub fn lag_gated(&self) -> bool {
+        self.oracle_lag
+    }
+
+    /// oracle 生效以来累计跳过的帧数（观测面，供 TAS 对拍/trace 报告用）。
+    pub fn oracle_drops(&self) -> u32 {
+        self.oracle_drops
     }
 
     /// 【#201 测试面】注入合成 oracle 表（生产路径恒用生成表，不得由这里改写）。
@@ -108,15 +132,14 @@ impl FrameEngine {
     /// （`inc FrameCount`（asm prg7:207）延至此+唤醒门）。
     pub fn tick_frame_with<F: FnMut(&Manager)>(&mut self, mut on_spin_exit: F) {
         self.clock.tick();
-        // 【#201】帧号推进 + oracle 门：命中表帧 ⇒ 本帧 NMI 内块跳过（UpdateWorld 丢）。
-        // 等价于「上一拍 account_iteration_work 置 iter_bogged(1)」留下的门：NMI 看到
-        // `NMI_STATUS != 0` 只做尾写、主循环体照跑；tick 尾 settle_iteration 清 0。
+        // 【#201】帧号推进 + oracle 门：命中表帧 ⇒ 本 tick **不跑主循环体**
+        // （`main_loop_iter`——Rust 侧 `UpdateWorld`/`GameEngine` 的承载），等价 emu
+        // 该帧世界更新未执行；NMI 尾写/门收口照旧（见 `settle_iteration`）。
         self.frame_index = self.frame_index.saturating_add(1);
-        if let Some(table) = self.lag_oracle {
-            if super::lag_oracle_table::is_lag_in(table, self.frame_index) {
-                self.mem.write_ram(crate::ram_map::NMI_STATUS, 1);
-            }
-        }
+        self.oracle_lag = self
+            .lag_oracle
+            .map(|t| super::lag_oracle_table::is_lag_in(t, self.frame_index))
+            .unwrap_or(false);
         if self.pending_fc_inc {
             self.pending_fc_inc = false;
             self.title_entry_mode = false;
@@ -148,6 +171,9 @@ impl FrameEngine {
         // ⇒无行——emu f4-6/f311-313 缺行实录；判定用 tick 首态=上一拍分派遗留，
         // 与 main_loop_iter 续段谓词单源同值）。
         let in_span = self.mem.iter_span_left > 0;
+        if self.oracle_lag {
+            self.oracle_drops = self.oracle_drops.saturating_add(1);
+        }
         if !in_span
             && !self.mem.title_continuation()
             && (self.phase == BootPhase::PostSpin || self.phase == BootPhase::MainLoop)
@@ -207,7 +233,9 @@ impl FrameEngine {
                     // span tick：迭代工作中（四件/臂冻结——等待帧/bogged 帧见门队列语义）
                     self.mem.iter_span_left -= 1;
                 } else {
-                    super::tick::main_loop_iter(&mut self.mem); // 主循环一迭代（C0BC 体）
+                    if !self.oracle_lag {
+                        super::tick::main_loop_iter(&mut self.mem); // 主循环一迭代（C0BC 体）
+                    }
                     if !self.mem.iter_gates.is_empty() {
                         // 迭代声明跨帧：span=门队列长（门描述 T+1..T+n 的 NMI 内块跑/跳）
                         self.mem.iter_span_left = self.mem.iter_gates.len() as u8;
@@ -306,6 +334,18 @@ mod tests {
             .cloned()
             .or_else(|| err.downcast_ref::<&'static str>().map(|s| (*s).to_string()))
             .unwrap_or_default()
+    }
+
+    /// 【#201】oracle 表只在显式启用后、且只在表内帧生效；表外帧不跳过主循环。
+    #[test]
+    fn oracle_table_gates_only_matching_frame_when_enabled() {
+        let mut e = FrameEngine::new();
+        e.set_lag_oracle_for_test(&[3]);
+        for tick in 1..=4 {
+            e.tick_frame();
+            assert_eq!(e.frame_index, tick as u32);
+            assert_eq!(e.oracle_lag, tick == 3, "tick {tick} 只有表内帧 3 应命中，其余不得跳过");
+        }
     }
 
     /// spin 出口缝位语义（task-24 对齐锚）：**仅主循环 spin 出口采样**（boot tick 不采

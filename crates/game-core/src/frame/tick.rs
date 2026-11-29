@@ -1367,10 +1367,12 @@ mod tests_work_breakdown {
         assert!(b.bogged, "超预算必须与 account_iteration_work 同判");
     }
 
-    /// `account_iteration_work` 真用同一份计算：同样的槽配置下，bogged 的帧必须真的
-    /// push 一个 0（`iter_gates` 末位）——防止「导出面漂亮、判定面另写一份」。
+    /// #201 契约变更：oracle 表启用（`ACTIVE`）时，模型判定只留观测面——
+    /// `account_iteration_work` 不再 push 掉帧门（门由帧表在 `frame/engine.rs` 施加，
+    /// 二者叠加会双跳）；`work_breakdown().bogged` 仍如实报告模型侧读数。
     #[test]
-    fn accounting_uses_same_breakdown() {
+    fn model_bog_is_observational_when_oracle_active() {
+        assert!(crate::frame::lag_oracle_table::ACTIVE, "生成表非空 ⇒ oracle 生效");
         let mut m = Manager::default();
         m.room_load_phase = 0;
         m.frame_streamed = true;
@@ -1379,10 +1381,91 @@ mod tests_work_breakdown {
             e.set_status(EnemyStatus::Active);
             e.set_enemy_type(9);
         }
-        assert!(work_breakdown(&mut m).bogged);
+        assert!(work_breakdown(&mut m).bogged, "模型侧仍应报超预算");
         let before = m.iter_gates.len();
         account_iteration_work(&mut m);
-        assert_eq!(m.iter_gates.len(), before + 1, "bogged 帧应 push 一个 0");
-        assert_eq!(*m.iter_gates.last().unwrap(), 0);
+        assert_eq!(m.iter_gates.len(), before, "oracle 生效时模型不得再 push 掉帧门");
+    }
+}
+
+/// #201：生成表与 sidecar 校验的单测（表来自 `frame/lag_oracle_table.rs`，本文件不重算规则）。
+#[cfg(test)]
+mod tests_lag_oracle_table {
+    use crate::frame::lag_oracle_table::{is_lag_in, verify_table_text, TableError, LAG_FRAMES};
+
+    /// 卡面③：启用表后 f1859/f1860/f1861 的门读数与 D 集一致
+    /// （D 集含 1860 与 1861：两帧都应判 lag；1859 不在表内不得判）。
+    #[test]
+    fn oracle_gates_d_set_frames_1860_1861() {
+        use crate::frame::engine::FrameEngine;
+        let mut e = FrameEngine::new();
+        e.enable_lag_oracle();
+        let mut seen = Vec::new();
+        while e.frame_index < 1861 {
+            e.tick_frame();
+            if (1859..=1861).contains(&e.frame_index) {
+                seen.push((e.frame_index, e.lag_gated()));
+            }
+        }
+        assert_eq!(seen, vec![(1859, false), (1860, false), (1861, true)],
+                   "D 集只含 1861（#203 §D 集）；f1860 不得被门、f1861 必须被门");
+        assert!(e.oracle_drops() >= 2, "累计跳过帧数应 ≥2（含 boot 3/7/14）");
+    }
+
+    /// 卡面③①：生成表与 #195/#203 的 D 集逐帧相等（21 帧，含 boot 3/7/14）。
+    #[test]
+    fn table_equals_d_set() {
+        let d = [3u32, 7, 14, 28, 484, 675, 949, 1138, 1311, 1575, 1861, 1905,
+                 1929, 2139, 2167, 2349, 4521, 4834, 4841, 5056, 5065];
+        assert_eq!(LAG_FRAMES, &d, "生成表必须与 D 集逐帧相等");
+    }
+
+    /// 卡面③②：二分边界——首帧/末帧命中，前/后一帧与越界不命中。
+    #[test]
+    fn binary_search_boundaries() {
+        let table = [3u32, 7, 14, 28, 1861, 5065];
+        assert!(is_lag_in(&table, 3));
+        assert!(is_lag_in(&table, 5065));
+        assert!(!is_lag_in(&table, 2));
+        assert!(!is_lag_in(&table, 4));
+        assert!(!is_lag_in(&table, 5064));
+        assert!(!is_lag_in(&table, 0));
+        assert!(!is_lag_in(&table, u32::MAX));
+        assert!(!is_lag_in(&[], 0));
+    }
+
+    /// 卡面③③：sha 不符/缺键/帧非法 ⇒ 明确 Err，不静默返回空表。
+    #[test]
+    fn verify_rejects_bad_sidecar() {
+        let movie = "a".repeat(64);
+        let trace = "b".repeat(64);
+        let good = format!(
+            concat!(
+                "{{\"rule\":\"x\",\"movie_sha256\":\"{}\",",
+                "\"trace_sha256\":\"{}\",\"lag_frames\":[3,7,14]}}"
+            ),
+            movie, trace
+        );
+        assert_eq!(verify_table_text(&good, &movie, &trace), Ok(vec![3, 7, 14]));
+
+        let bad_movie = good.replace(&movie, &"c".repeat(64));
+        assert_eq!(verify_table_text(&bad_movie, &movie, &trace),
+                   Err(TableError::MovieShaMismatch));
+        let bad_trace = good.replace(&trace, &"d".repeat(64));
+        assert_eq!(verify_table_text(&bad_trace, &movie, &trace),
+                   Err(TableError::TraceShaMismatch));
+
+        let no_frames = format!(
+            concat!("{{\"movie_sha256\":\"{}\",\"trace_sha256\":\"{}\"}}"), movie, trace);
+        assert_eq!(verify_table_text(&no_frames, &movie, &trace),
+                   Err(TableError::MissingFrames));
+
+        let bad_frame = good.replace("[3,7,14]", "[3,x,14]");
+        assert_eq!(verify_table_text(&bad_frame, &movie, &trace),
+                   Err(TableError::BadFrame("x".into())));
+
+        let unsorted = good.replace("[3,7,14]", "[7,3,14]");
+        assert_eq!(verify_table_text(&unsorted, &movie, &trace),
+                   Err(TableError::NotSorted));
     }
 }

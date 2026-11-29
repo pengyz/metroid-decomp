@@ -1,16 +1,39 @@
-//! lag 帧表 oracle（#201）——**由 `tools/lag_oracle_table.py` 生成，禁止手改**。
+//! 本文件由 `tools/lag_oracle_table.py` 生成，**禁止手改**（#201）。
 //!
-//! 当前为**空表占位**：表源口径（Mesen cputrace 的 lag 规则 vs #195 D 集）还没
-//! 裁定（见 `docs/design/lag-oracle-table.md` §5 与 Task #201 thread）。生成器
-//! 就绪后本文件会被覆盖，`LAG_FRAMES` 变成实测帧列表、`ACTIVE` 自动转真。
+//! 来源（同源可复现）：
+//! - movie: `movies/lordtom-metroid-100p.inputlog` sha256 `094de4afdc1eff604002bbb144d40f36918833b3c211ed67f0f0b75c231b68b8`
+//! - trace: Mesen cputrace（`cputrace C0D3` + `cputrace C0C9`）sha256 `88263181615480d06ef4255edb53d01e400f6c9543118edf7401b38e3973bf17`
+//! - 生成命令: `/usr/bin/python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log --frames 5215 --movie movies/lordtom-metroid-100p.inputlog --out-json tools/lag_oracle/lag-frames.json --out-rs crates/game-core/src/frame/lag_oracle_table.rs`
+//! - 覆盖: 窗口 trace（tick 1..=5215 内共 21 帧）
 //!
-//! 消费点：`frame/engine.rs::FrameEngine::tick_frame_with`——帧号命中本表时把
-//! `NMI_STATUS` 置 1（等价于上一拍留下的 bogged 门：该帧 NMI 内块跳过、主循环体
-//! 照跑），tick 尾 `settle_iteration` 清 0。模型判定（#199）退成观测面，不再
-//! 驱动 `iter_bogged`（避免表帧与模型帧叠加成双跳）。
+//! 判据（#203 `docs/spec/lag-dset-audit.md`）：按 cputrace `hf` 分组，
+//! `hf` 组内 `C0D3` 次数 == 0 且 `C0C9` 次数 > 0 ⇒ lag；tick = hf+1。
+//! 不做 boot 截断、不做经验偏移。Rust 侧只做查表，不重算判定规则。
 
-/// oracle lag 帧（升序）。
-pub(crate) const LAG_FRAMES: &[u32] = &[];
+/// oracle lag 帧（升序）。`is_lag` 用二分查找。
+pub(crate) const LAG_FRAMES: &[u32] = &[
+    3,
+    7,
+    14,
+    28,
+    484,
+    675,
+    949,
+    1138,
+    1311,
+    1575,
+    1861,
+    1905,
+    1929,
+    2139,
+    2167,
+    2349,
+    4521,
+    4834,
+    4841,
+    5056,
+    5065
+];
 
 /// 表是否已启用（表非空）。空表时保持 #199 模型判定原行为。
 pub(crate) const ACTIVE: bool = !LAG_FRAMES.is_empty();
@@ -25,25 +48,66 @@ pub(crate) fn is_lag_in(table: &[u32], frame: u32) -> bool {
     table.binary_search(&frame).is_ok()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// sidecar 表文件不合格（sha 不符/结构缺失/帧非法）——调用方必须 fail-loud。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TableError {
+    MissingMovieSha,
+    MissingTraceSha,
+    MovieShaMismatch,
+    TraceShaMismatch,
+    MissingFrames,
+    BadFrame(String),
+    NotSorted,
+}
 
-    #[test]
-    fn empty_table_has_no_lag_frames() {
-        assert!(!ACTIVE, "空表不能启用 oracle 门（保持 #199 原行为）");
-        assert!(!is_lag(1));
-        assert!(!is_lag(1860));
+/// 校验 sidecar JSON 文本对**本构建期望的 movie/trace sha** 与帧表；返回帧表。
+///
+/// 「表文件与构建对不上就必须报错而不是静默跳过」的唯一实现（#201 卡面③）：
+/// 只扫固定两键+数组，不引入 serde 依赖。
+pub(crate) fn verify_table_text(text: &str, expected_movie_sha: &str,
+                                expected_trace_sha: &str) -> Result<Vec<u32>, TableError> {
+    let movie = find_str(text, "movie_sha256").ok_or(TableError::MissingMovieSha)?;
+    let trace = find_str(text, "trace_sha256").ok_or(TableError::MissingTraceSha)?;
+    if movie != expected_movie_sha {
+        return Err(TableError::MovieShaMismatch);
     }
+    if trace != expected_trace_sha {
+        return Err(TableError::TraceShaMismatch);
+    }
+    let arr = find_array(text, "lag_frames").ok_or(TableError::MissingFrames)?;
+    let mut out: Vec<u32> = Vec::new();
+    for tok in arr.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        match tok.parse::<u32>() {
+            Ok(v) => out.push(v),
+            Err(_) => return Err(TableError::BadFrame(tok.to_string())),
+        }
+    }
+    if out.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(TableError::NotSorted);
+    }
+    Ok(out)
+}
 
-    #[test]
-    fn lookup_is_exact_frame_match() {
-        let table = [3u32, 7, 14, 1860, 1861];
-        for f in table {
-            assert!(is_lag_in(&table, f), "表内帧 {f} 必须命中");
-        }
-        for f in [0u32, 1, 2, 4, 1859, 1862, 100_000] {
-            assert!(!is_lag_in(&table, f), "表外帧 {f} 不得命中");
-        }
-    }
+fn find_str<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{q}{key}{q}", q = '"');
+    let start = text.find(&pat)?;
+    let after = &text[start + pat.len()..];
+    let colon = after.find(':')?;
+    let rest = after[colon + 1..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+fn find_array<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{q}{key}{q}", q = '"');
+    let start = text.find(&pat)?;
+    let after = &text[start + pat.len()..];
+    let open = after.find('[')?;
+    let close = after[open..].find(']')?;
+    Some(&after[open + 1..open + close])
 }
