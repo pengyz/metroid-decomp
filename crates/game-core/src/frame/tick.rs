@@ -755,9 +755,9 @@ pub struct WorkBreakdown {
     pub total: u32,
     /// 帧预算（`FRAME_CYCLES`）。
     pub frame_cycles: u32,
-    /// 本帧是否判 bogged（= 相位模型给出的 `dropped > 0`）。
+    /// 本帧是否判 bogged（#199 判定面：`dropped > 0`，由实测体口径给出）。
     pub bogged: bool,
-    /// 相位模型预测的冻结 VBlank 数（**仅供观测**；判定仍由 `bogged` 决定）。
+    /// 本帧掉帧判定（#199，0/1）：体+carry 超 24,680 或上一帧 carry 迟到 ⇒ 1。
     pub dropped: u32,
     /// 观测面与判定面是否不一致（模型说要冻、V1 说不用，或反之）。
     pub predicted_diverges: bool,
@@ -833,10 +833,16 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
     // 下一帧 NMI 补写）。
     let queued = mem.read_ram(0x07A0) as u16;
     let cfg = lag_config();
-    // 流送列属于主循环体的一部分（规格 §3.2：base_body + world_work + 流送列）。
-    let d = mem
-        .lag_phase
-        .decide(&cfg, body_pred.saturating_add(columns), queued);
+    // #199：判定体取 #190 §5.2 的分段预测（`body_pred`），不再叠加 V1 的流送列 8,200——
+    // 分段项已含门/tile/碰撞/HUD 等世界侧成本（#192 §2 段表），再计列流会把同一帧算两遍；
+    // 列流成本只留在观测面（`columns`）与 V1 对照里，不参与判定。
+    let (dropped, carry_next) = lag_decision_measured(&cfg, body_pred, mem.lag_phase.phase_credit);
+    mem.lag_phase.phase_credit = carry_next;
+    mem.lag_phase.dropped_total = mem.lag_phase.dropped_total.saturating_add(dropped);
+    // 队列字节取 body 结束时 `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，
+    // 下一帧 NMI 补写）。判定面只用固定 NMI 成本，待写字节数保留为观测（#199 卡面）。
+    mem.lag_phase.pending_bytes = queued.min(crate::frame::lag_phase::PENDING_BYTES_MAX);
+    let v1_bogged = total > FRAME_CYCLES;
     WorkBreakdown {
         applied: true,
         base,
@@ -847,11 +853,12 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
         enemy_total,
         total,
         frame_cycles: FRAME_CYCLES,
-        // 判定面（V1）：相位模型未标定 BASE_BODY，不得驱动 `iter_bogged`（见 #184）
-        bogged: total > FRAME_CYCLES,
-        // 观测面（相位模型预测）：与判定面分开，用于证明「模型与 V1 在哪些帧不一致」
-        dropped: d.dropped,
-        predicted_diverges: (d.dropped > 0) != (total > FRAME_CYCLES),
+        // 判定面（#199）：实测体口径 `body+carry > 24,680` 与 carry 迟到；V1 总权重式退役。
+        bogged: dropped > 0,
+        // `dropped` 现在是判定面读数（0/1），不再只是 `decide` 的观测输出。
+        dropped,
+        // 与 V1 判定并列展示：两套口径在哪些帧不一致必须可见（#199 回归解读用）。
+        predicted_diverges: (dropped > 0) != v1_bogged,
         phase_used: mem.lag_phase.phase_used,
         pending_bytes: mem.lag_phase.pending_bytes,
         phase_credit: mem.lag_phase.phase_credit,
@@ -878,9 +885,10 @@ pub(crate) fn lag_body_pred(slots: u32, samus_running: bool) -> u32 {
         .saturating_add(samus)
         .saturating_add(slots.saturating_mul(LAG_ENEMY_BODY_CYCLES))
 }
-/// 每帧工作量计费 V1（`docs/spec/scroll-work-accounting.md` §4 F2 模型）：
-/// `work = BASE_FRAME + Σw[type] + COLUMN_COST(本拍流送列/行)`；`work > FRAME_CYCLES`
-/// ⇒ 原版「本帧干不完、下一拍 NMI 跳过内块」（`iter_bogged(1)`，D4 保真保留）。
+/// 每帧工作量计费（#199：判定面 = 实测体口径，V1 权重式退役）：
+/// `body = 分段实测预测(#190)`，`NMI 5,100 + body + carry > 29,780`（即 `body+carry > 24,680`）
+/// 或上一帧 carry 迟到 ⇒ 本帧掉帧（`iter_bogged(1)`，D4 保真保留）。V1 的
+/// `BASE_FRAME + Σw[type] + COLUMN_COST` 仍由 `work_breakdown.total` 导出作对账，但不再决定 bogged。
 ///
 /// 只在游戏引擎拍计费：载房窗（`room_load_phase != 0`）由 `check_update_name_table`
 /// 的 `is_load` 分支按 `dropped` 自行 bog，不重复计。
@@ -942,6 +950,43 @@ pub(crate) const LAG_BASE_BODY_MAX_CYCLES: u32 = 23_600;
 /// 不是每帧常数——把它当 `BASE_BODY` 会让每帧体都超预算（见 `tests_body_baseline`）。
 pub(crate) const LAG_BODY_F1860_MEASURED_CYCLES: u32 = 25_012;
 pub(crate) const LAG_COLUMN_CYCLES: u32 = crate::world::room_draw::COLUMN_STREAM_CYCLES;
+
+/// 体预算线（#195 §1）：`FRAME_CYCLES(29,780) - NMI_FIXED(5,100) = 24,680`。
+/// **判定面的唯一门限**——`body + carry > 该值` ⇔ 本帧迭代干不完（#195 §2.2）。
+pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 = crate::world::room_draw::FRAME_CYCLES - LAG_NMI_FIXED_CYCLES;
+
+/// #199 判定面：实测体口径的掉帧判定（V1 权重式退役）。
+///
+/// 输入是**主循环体成本**（`body_pred + 流送列`，单位 CPU 周期）与上一帧未付余量
+/// `carry_prev`（即 `LagPhase.phase_credit`）。判据取 #195 §2.2 的 R_MEASURED 规则形：
+///
+/// ```text
+/// body+carry > 24,680      ⇒ 本帧超预算（f1860 型：体 25,012，超 332）
+/// carry_prev > 0           ⇒ 本帧迭代在帧顶没开跑（D 集定义；f1861 型 carry）
+/// dropped = 超预算 || 迟到
+/// carry_next = 超预算 ? NMI_FIXED + body + carry - FRAME_CYCLES : 0
+/// ```
+///
+/// 常数只取 [`lag_config`] 的实测值（NMI 5,100 / 帧预算 29,780），不引入 V1 的
+/// `BASE_FRAME_CYCLES` 或 `enemy_frame_cost` 权重（#199 ①）。
+pub(crate) fn lag_decision_measured(
+    cfg: &crate::frame::lag_phase::LagPhaseConfig,
+    body_cycles: u32,
+    carry_prev: u32,
+) -> (u32, u32) {
+    let over_budget = body_cycles.saturating_add(carry_prev) > LAG_BODY_BUDGET_CYCLES;
+    let late = carry_prev > 0;
+    let dropped = u32::from(over_budget || late);
+    let carry_next = if over_budget {
+        cfg.nmi_fixed
+            .saturating_add(body_cycles)
+            .saturating_add(carry_prev)
+            .saturating_sub(cfg.frame_cycles)
+    } else {
+        0
+    };
+    (dropped, carry_next)
+}
 
 /// 相位模型配置（唯一构造点）。
 pub(crate) fn lag_config() -> crate::frame::lag_phase::LagPhaseConfig {
@@ -1169,11 +1214,51 @@ mod tests_work_breakdown {
         let w5 = b.slots[0].cost;
         assert_eq!(b.enemy_total, 4 * w5);
         assert_eq!(b.total, BASE_FRAME_CYCLES + COLUMN_STREAM_CYCLES + 4 * w5);
-        // 相位模型（#184）：total 之上再加 phase_used(5100) + nmi_fixed(5100)（pending=0 无头），
-        // = 37600 ⇒ dropped=1。这里的 body total 仍是 V1 口径，bogged 改由模型给出。
-        assert_eq!(b.dropped, 1, "相位模型预测 37600/29780=1");
-        assert!(!b.bogged, "判定仍走 V1：body total 27600<29780 不冻");
-        assert!(b.predicted_diverges, "观测面与判定面不一致必须可见");
+        // #199 判定面：实测体口径、体只取 #190 分段预测（列流留在观测面，不重复计）。
+        // body_pred = 固定10,292 + 子弹252 + Samus3,620 + 4×1,782 = 21,292 < 24,680 ⇒ 不 dropped。
+        assert_eq!(b.body_pred, 21_292, "4 槽 + 中位 Samus");
+        assert_eq!(b.columns, COLUMN_STREAM_CYCLES, "列流仍在观测面");
+        assert_eq!(b.dropped, 0, "21,292 < 24,680 ⇒ 不 dropped（#199）");
+        assert_eq!(b.phase_credit, 0);
+        assert!(!b.bogged, "V1 total 27400<29780 与新判据都不冻");
+        assert!(!b.predicted_diverges);
+    }
+
+    /// #199 判定面按体成本驱动：6 只活跃槽（=10,292+252+3,620+6×1,782=24,856）超线 176。
+    #[test]
+    fn six_active_slots_trigger_measured_budget() {
+        let mut m = Manager::default();
+        for slot in 0..6u8 {
+            let mut e = m.enemy(slot);
+            e.set_status(EnemyStatus::Active);
+            e.set_enemy_type(5);
+        }
+        let b = work_breakdown(&mut m);
+        assert_eq!(b.body_pred, 24_856, "10,292+252+3,620+6×1,782");
+        assert_eq!(b.dropped, 1, "24,856 > 24,680");
+        assert_eq!(b.phase_credit, 176, "5,100+24,856-29,780");
+        assert!(b.bogged, "判定面由实测体口径给出");
+    }
+
+    /// #199 锚点：把 #192 的**实测体**喂给判定规则，逐帧读数必须是
+    /// f1859=false / f1860=true / f1861=true（carry 型）。
+    ///
+    /// 这是规则层的锚（#195 §2.2 的 R_MEASURED 规则形）；运行时体成本仍是估计值，
+    /// 估计式无法区分 f1859/f1860（#195 §0.2 的不可识别性，另测钉住）。
+    #[test]
+    fn measured_rule_anchors_from_192_bodies() {
+        let cfg = lag_config();
+        assert_eq!(LAG_BODY_BUDGET_CYCLES, 24_680, "29,780-5,100");
+        // f1859：体 23,445（#192 §2）
+        let (d0, c0) = lag_decision_measured(&cfg, 23_445, 0);
+        assert_eq!((d0, c0), (0, 0), "f1859 不 dropped、无 carry");
+        // f1860：体 25,012，超预算 332
+        let (d1, c1) = lag_decision_measured(&cfg, LAG_BODY_F1860_MEASURED_CYCLES, 0);
+        assert_eq!(d1, 1, "f1860 超预算 ⇒ dropped");
+        assert_eq!(c1, 332, "5,100+25,012-29,780");
+        // f1861：本帧无体（被 NMI 截断），只有上一帧 carry 332 ⇒ 迟到型 dropped
+        let (d2, c2) = lag_decision_measured(&cfg, 0, c1);
+        assert_eq!((d2, c2), (1, 0), "f1861 carry ⇒ dropped，debt 由迟到消费");
     }
 
     /// `BASE_BODY` 必须是实测中位（#185 §4.2），不是 V1 的 18,000，也不能拿 f1860 的
