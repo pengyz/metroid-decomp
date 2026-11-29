@@ -726,6 +726,87 @@ pub fn game_engine(mem: &mut Manager) {
     account_iteration_work(mem); // 每帧工作量计费 V1（超帧预算 ⇒ 下一拍 bogged）
 }
 
+/// 一帧工作量计费的明细（#182 可观测面；不做 I/O，只把 `account_iteration_work`
+/// 的同一份计算暴露给壳层导出）。
+///
+/// 字段与 `frame/tick.rs::account_iteration_work`、`world/room_draw.rs` 的常量
+/// **同源**：`base`/`columns`/`slots[i].cost`/`frame_cycles` 全部直接取那里的常量，
+/// 这里不定义任何新的权重魔数（#181 对账的前提）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkBreakdown {
+    /// 本帧是否计费：载房窗（`room_load_phase != 0`）不计，与 `account_iteration_work` 同门。
+    pub applied: bool,
+    /// 保底开销（`BASE_FRAME_CYCLES`）。
+    pub base: u32,
+    /// 本拍流送列/行的开销（`COLUMN_STREAM_CYCLES` 或 0）。
+    pub columns: u32,
+    /// 活跃槽的逐槽贡献（只含 `status != 0` 的槽，按槽号升序）。
+    pub slots: Vec<SlotWork>,
+    /// Σ`slots[i].cost`（便于对账时不用自己求和）。
+    pub enemy_total: u32,
+    /// `base + columns + enemy_total`（饱和加，与计费实现一致）。
+    pub total: u32,
+    /// 帧预算（`FRAME_CYCLES`）。
+    pub frame_cycles: u32,
+    /// 本帧是否判 bogged（`applied && total > frame_cycles`）——与 `account_iteration_work`
+    /// 里 `mem.iter_bogged(1)` 的触发条件逐字相同。
+    pub bogged: bool,
+}
+
+/// 单个活跃敌槽的计费贡献。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlotWork {
+    pub slot: u8,
+    /// `$6AF4+slot*16+14` 的 enemy type。
+    pub enemy_type: u8,
+    /// `enemy_frame_cost(enemy_type)`（未标定类型按保底权重）。
+    pub cost: u32,
+}
+
+/// 计算本帧计费明细（#182）。纯函数：只读 Manager，不改任何状态。
+pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
+    use crate::world::room_draw::{
+        enemy_frame_cost, BASE_FRAME_CYCLES, COLUMN_STREAM_CYCLES, FRAME_CYCLES,
+    };
+    if mem.room_load_phase != 0 {
+        return WorkBreakdown {
+            applied: false,
+            base: 0,
+            columns: 0,
+            slots: Vec::new(),
+            enemy_total: 0,
+            total: 0,
+            frame_cycles: FRAME_CYCLES,
+            bogged: false,
+        };
+    }
+    let base = BASE_FRAME_CYCLES;
+    let columns = if mem.frame_streamed { COLUMN_STREAM_CYCLES } else { 0 };
+    let mut slots = Vec::new();
+    let mut enemy_total = 0u32;
+    for slot in 0..crate::enemy::state::SLOT_COUNT as u8 {
+        let e = mem.enemy(slot);
+        if e.status_raw() == 0 {
+            continue;
+        }
+        let enemy_type = e.enemy_type();
+        let cost = enemy_frame_cost(enemy_type);
+        enemy_total = enemy_total.saturating_add(cost);
+        slots.push(SlotWork { slot, enemy_type, cost });
+    }
+    let total = base.saturating_add(columns).saturating_add(enemy_total);
+    WorkBreakdown {
+        applied: true,
+        base,
+        columns,
+        slots,
+        enemy_total,
+        total,
+        frame_cycles: FRAME_CYCLES,
+        bogged: total > FRAME_CYCLES,
+    }
+}
+
 /// 每帧工作量计费 V1（`docs/spec/scroll-work-accounting.md` §4 F2 模型）：
 /// `work = BASE_FRAME + Σw[type] + COLUMN_COST(本拍流送列/行)`；`work > FRAME_CYCLES`
 /// ⇒ 原版「本帧干不完、下一拍 NMI 跳过内块」（`iter_bogged(1)`，D4 保真保留）。
@@ -733,24 +814,10 @@ pub fn game_engine(mem: &mut Manager) {
 /// 只在游戏引擎拍计费：载房窗（`room_load_phase != 0`）由 `check_update_name_table`
 /// 的 `is_load` 分支按 `dropped` 自行 bog，不重复计。
 fn account_iteration_work(mem: &mut Manager) {
-    use crate::world::room_draw::{
-        enemy_frame_cost, BASE_FRAME_CYCLES, COLUMN_STREAM_CYCLES, FRAME_CYCLES,
-    };
-    if mem.room_load_phase != 0 {
-        return;
-    }
-    let mut work = BASE_FRAME_CYCLES;
-    if mem.frame_streamed {
-        work = work.saturating_add(COLUMN_STREAM_CYCLES);
-    }
-    for slot in 0..crate::enemy::state::SLOT_COUNT {
-        let e = mem.enemy(slot);
-        if e.status_raw() == 0 {
-            continue;
-        }
-        work = work.saturating_add(enemy_frame_cost(e.enemy_type()));
-    }
-    if work > FRAME_CYCLES {
+    // #182：计费与可观测面共用 `work_breakdown`，保证「导出的 total/bogged」
+    // 与「真正用于 bog 的判定」逐值同源（不是两份并行实现）。
+    let b = work_breakdown(mem);
+    if b.applied && b.bogged {
         mem.iter_bogged(1);
     }
 }
@@ -923,5 +990,100 @@ mod tests_samus_init_intro_flag {
             0x80,
             "IntroMusic($CBFD)=sfxMulti_Intro(0x80)"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_work_breakdown {
+    use super::*;
+    use crate::enemy::state::EnemyStatus;
+    use crate::frame::memory::Manager;
+    use crate::world::room_draw::{BASE_FRAME_CYCLES, COLUMN_STREAM_CYCLES, FRAME_CYCLES};
+
+    /// 空帧：只有保底开销，不 bog。字段必须与 `account_iteration_work` 的常量同源
+    /// （#182 判据「不新造权重」）——这里直接拿 `room_draw` 的常量断言，而不是字面量。
+    #[test]
+    fn empty_frame_is_base_only() {
+        let mut m = Manager::default();
+        let b = work_breakdown(&mut m);
+        assert!(b.applied);
+        assert_eq!(b.base, BASE_FRAME_CYCLES);
+        assert_eq!(b.columns, 0);
+        assert!(b.slots.is_empty());
+        assert_eq!(b.enemy_total, 0);
+        assert_eq!(b.total, BASE_FRAME_CYCLES);
+        assert_eq!(b.frame_cycles, FRAME_CYCLES);
+        assert!(!b.bogged, "base 18000 < 29780，不判 bogged");
+    }
+
+    /// 列流送 + 四只 type5：total 必须等于「基常量 + 列常量 + 4×权重」，
+    /// 与 #179 手算的 19200 同口径（18000+8200? 不——该帧 columns=0）。
+    #[test]
+    fn slots_and_columns_sum_to_total() {
+        let mut m = Manager::default();
+        m.frame_streamed = true;
+        for slot in 0..4u8 {
+            let mut e = m.enemy(slot);
+            e.set_status(EnemyStatus::Active);
+            e.set_enemy_type(5);
+        }
+        let b = work_breakdown(&mut m);
+        assert!(b.applied);
+        assert_eq!(b.columns, COLUMN_STREAM_CYCLES);
+        assert_eq!(b.slots.len(), 4, "只列活跃槽");
+        assert_eq!(b.slots[0].slot, 0);
+        assert_eq!(b.slots[0].enemy_type, 5);
+        let w5 = b.slots[0].cost;
+        assert_eq!(b.enemy_total, 4 * w5);
+        assert_eq!(b.total, BASE_FRAME_CYCLES + COLUMN_STREAM_CYCLES + 4 * w5);
+        assert!(!b.bogged);
+    }
+
+    /// 载房窗：不计费（`applied=false`、全 0），与 `account_iteration_work` 的早退同门。
+    #[test]
+    fn load_window_is_not_applied() {
+        let mut m = Manager::default();
+        m.room_load_phase = 1;
+        let b = work_breakdown(&mut m);
+        assert!(!b.applied);
+        assert_eq!(b.total, 0);
+        assert_eq!(b.frame_cycles, FRAME_CYCLES, "预算常量仍要给出，便于对账");
+        assert!(!b.bogged);
+    }
+
+    /// 超预算判 bogged：塞满 type9（800）直到 total > FRAME_CYCLES（12 槽 = 18000+9600=27600
+    /// 仍不超；换成 12 槽 type9 + 列流 8200 = 35800 超）。
+    #[test]
+    fn over_budget_sets_bogged() {
+        let mut m = Manager::default();
+        m.frame_streamed = true;
+        for slot in 0..12u8 {
+            let mut e = m.enemy(slot);
+            e.set_status(EnemyStatus::Active);
+            e.set_enemy_type(9);
+        }
+        let b = work_breakdown(&mut m);
+        assert!(b.applied);
+        assert!(b.total > b.frame_cycles, "total={} 应 > {}", b.total, b.frame_cycles);
+        assert!(b.bogged, "超预算必须与 account_iteration_work 同判");
+    }
+
+    /// `account_iteration_work` 真用同一份计算：同样的槽配置下，bogged 的帧必须真的
+    /// push 一个 0（`iter_gates` 末位）——防止「导出面漂亮、判定面另写一份」。
+    #[test]
+    fn accounting_uses_same_breakdown() {
+        let mut m = Manager::default();
+        m.room_load_phase = 0;
+        m.frame_streamed = true;
+        for slot in 0..12u8 {
+            let mut e = m.enemy(slot);
+            e.set_status(EnemyStatus::Active);
+            e.set_enemy_type(9);
+        }
+        assert!(work_breakdown(&mut m).bogged);
+        let before = m.iter_gates.len();
+        account_iteration_work(&mut m);
+        assert_eq!(m.iter_gates.len(), before + 1, "bogged 帧应 push 一个 0");
+        assert_eq!(*m.iter_gates.last().unwrap(), 0);
     }
 }

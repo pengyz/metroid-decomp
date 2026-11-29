@@ -27,6 +27,10 @@ fn main() {
     let mut start_frame: u64 = 60;
     let mut start_pos_frame: Option<u64> = None;
     let mut start_preset_spec: Option<String> = None;
+    // #182：可观测面。`--trace lag` 需要配 `--trace-out FILE`；不是环境变量开关
+    // （AGENTS.md §3.8 禁 env 钩子），值由命令行显式传入。
+    let mut trace_kind: Option<String> = None;
+    let mut trace_out: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -53,6 +57,8 @@ fn main() {
                 }
             }
             "--start-preset" => start_preset_spec = args.next(),
+            "--trace" => trace_kind = args.next(),
+            "--trace-out" => trace_out = args.next(),
             "--start-pos-frame" => {
                 start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
                     eprintln!("--start-pos-frame 需要正整数帧号");
@@ -82,6 +88,7 @@ fn main() {
                 println!("  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]");
                 println!("  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]");
                 println!("  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点");
+                println!("  --trace lag --trace-out FILE    # 逐帧工作量计费明细（JSONL，仅 --headless）");
                 return;
             }
             other => {
@@ -191,6 +198,28 @@ fn main() {
                 auto_start: true, // 任何 --start-* 都要自己推进开场：没有 START 时引擎停在标题，写态不生效
             })
         };
+        // #182：`--trace` 只接受 `lag`；与 `--trace-out` 必须成对出现（缺一个直接报错，
+        // 不静默降级——静默会让「以为采到了」变成假证据）。
+        let lag_path: Option<std::path::PathBuf> = match trace_kind.as_deref() {
+            None => {
+                if trace_out.is_some() {
+                    eprintln!("--trace-out 需要配 --trace lag（当前只支持这一种 trace）");
+                    std::process::exit(2);
+                }
+                None
+            }
+            Some("lag") => match trace_out.as_deref() {
+                Some(p) => Some(std::path::PathBuf::from(p)),
+                None => {
+                    eprintln!("--trace lag 需要 --trace-out FILE");
+                    std::process::exit(2);
+                }
+            },
+            Some(other) => {
+                eprintln!("未知 --trace 类型: {other:?}（只支持 lag）");
+                std::process::exit(2);
+            }
+        };
         let n = frames.unwrap_or(600);
         let state_out = state_out.as_deref().map(std::path::Path::new);
         let shot_dir = shot_dir.as_deref().map(std::path::Path::new);
@@ -203,6 +232,7 @@ fn main() {
             shot_dir,
             &pokes,
             start.as_ref(),
+            lag_path.as_deref(),
         ) {
             Ok(r) => {
                 if let Some(p) = wram_out.as_deref() {

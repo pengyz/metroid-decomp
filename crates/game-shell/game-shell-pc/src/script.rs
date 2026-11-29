@@ -404,6 +404,27 @@ enum PosPhase {
 /// 无窗口跑 `frames` 帧：逐帧喂脚本按键、落状态 CSV、在指定帧落 PPM。
 ///
 /// 帧号 1-based：第 1 次 `step` 即 f=1。返回状态变化摘要（房间/地图格变化点）。
+/// #182：一行 JSONL 的计费明细。字段名与 `frame/tick.rs::WorkBreakdown` 同源；
+/// 不引入 serde（壳里手写即可，数值/布尔字段无转义问题）。
+pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String {
+    let slots: Vec<String> = b
+        .slots
+        .iter()
+        .map(|s| format!("[{},{},{}]", s.slot, s.enemy_type, s.cost))
+        .collect();
+    format!(
+        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{}}}",
+        b.applied,
+        b.base,
+        b.columns,
+        slots.join(","),
+        b.enemy_total,
+        b.total,
+        b.frame_cycles,
+        b.bogged
+    )
+}
+
 pub fn run_scripted(
     driver: &mut CoreDriver,
     script: &Script,
@@ -413,10 +434,17 @@ pub fn run_scripted(
     shot_dir: Option<&Path>,
     pokes: &[Poke],
     start: Option<&StartRoom>,
+    lag_out: Option<&Path>,
 ) -> std::io::Result<RunReport> {
     let mut sink: Box<dyn Write> = match state_out {
         Some(p) => Box::new(BufWriter::new(std::fs::File::create(p)?)),
         None => Box::new(std::io::stdout()),
+    };
+    // #182 可观测面：逐帧工作量计费明细（JSONL）。**只有显式传 --trace lag --trace-out
+    // FILE 才建这个文件**；不传时下面每帧的 `lag_row` 一次都不会被调用，输出字节不变。
+    let mut lag_sink: Option<Box<dyn Write>> = match lag_out {
+        Some(p) => Some(Box::new(BufWriter::new(std::fs::File::create(p)?))),
+        None => None,
     };
     writeln!(
         sink,
@@ -609,6 +637,12 @@ pub fn run_scripted(
             }
         }
         driver.step(pad.bits, 0);
+        // #182：`work_breakdown` 与 `account_iteration_work` 共用同一份计算（见
+        // `frame/tick.rs`），所以这里的 total/bogged 就是引擎本帧真正用于 bog 的那组值。
+        if let Some(out) = lag_sink.as_mut() {
+            let b = game_core::frame::tick::work_breakdown(&mut driver.engine.mem);
+            writeln!(out, "{}", lag_row(frame, &b))?;
+        }
         // nudge 的退出条件：载房任务机开窗（`room_load_phase != 0`）**或**本帧真的滚了
         // （SCROLL_X 0→非 0）。后者是必须的：滚屏调用里 `check_update_name_table` 会当场
         // `setup_room`，载房窗可能同拍开完，壳层每帧采样看不到 `phase!=0`——只认 phase
@@ -664,6 +698,9 @@ pub fn run_scripted(
         report.frames = frame;
     }
     sink.flush()?;
+    if let Some(out) = lag_sink.as_mut() {
+        out.flush()?;
+    }
     report.start_room = start.and_then(|s| s.room.map(|r| (r, start_seen)));
     report.pos = start.and_then(|s| {
         s.pos.map(|_| match pos_phase {
@@ -795,5 +832,48 @@ mod tests_start_room {
         assert_eq!(with_area(0x30, 2), 0x32);
         assert_eq!(with_area(0x05, 1), 0x01);
         assert_eq!(with_area(0xA0, 0), 0xA0);
+    }
+}
+
+#[cfg(test)]
+mod tests_lag_trace {
+    use super::*;
+    use game_core::enemy::state::EnemyStatus;
+
+    /// #182：导出行必须逐字段等于 `work_breakdown` 的返回值（同源），且是单行 JSON。
+    #[test]
+    fn lag_row_mirrors_breakdown_fields() {
+        let mut m = game_core::frame::Manager::default();
+        m.frame_streamed = true;
+        for slot in 0..4u8 {
+            let mut e = m.enemy(slot);
+            e.set_status(EnemyStatus::Active);
+            e.set_enemy_type(5);
+        }
+        let b = game_core::frame::tick::work_breakdown(&mut m);
+        let row = lag_row(1860, &b);
+        assert!(!row.contains('\n'), "必须是一行 JSONL");
+        assert!(row.starts_with("{\"frame\":1860,"), "frame 在首位：{row}");
+        assert!(row.contains(&format!("\"base\":{}", b.base)), "{row}");
+        assert!(row.contains(&format!("\"columns\":{}", b.columns)), "{row}");
+        assert!(row.contains(&format!("\"enemy_total\":{}", b.enemy_total)), "{row}");
+        assert!(row.contains(&format!("\"total\":{}", b.total)), "{row}");
+        assert!(row.contains(&format!("\"frame_cycles\":{}", b.frame_cycles)), "{row}");
+        assert!(row.contains(&format!("\"bogged\":{}", b.bogged)), "{row}");
+        assert!(row.contains("\"slots\":[[0,5,"), "槽明细要带 slot/type/cost：{row}");
+        assert_eq!(b.slots.len(), 4, "只导活跃槽");
+    }
+
+    /// 载房窗的帧也要落一行（`applied=false`），否则对账时无法区分
+    /// 「这帧没计费」与「这帧漏采」。
+    #[test]
+    fn lag_row_marks_load_window_frames() {
+        let mut m = game_core::frame::Manager::default();
+        m.room_load_phase = 1;
+        let b = game_core::frame::tick::work_breakdown(&mut m);
+        let row = lag_row(1572, &b);
+        assert!(row.contains("\"applied\":false"), "{row}");
+        assert!(row.contains("\"total\":0"), "{row}");
+        assert!(row.contains("\"frame_cycles\":29780"), "预算常量仍要写出：{row}");
     }
 }
