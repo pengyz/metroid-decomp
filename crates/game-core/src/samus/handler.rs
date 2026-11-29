@@ -570,8 +570,17 @@ fn fire_samus_projectile_upwards(mem: &mut Manager) {
     mem.write_ram(base + 0x0D, sy.wrapping_add(off_y));
     mem.write_ram(base + 0x0E, sx.wrapping_add(off_x));
     mem.write_ram(base + 0x0C, shi);
-    mem.samus().set_anim_index(0x09); // StandFire（@exit 同径）
-    mem.samus().set_anim_delay(0);
+    // 上射 @exit（$D2CC-$D2DC）：**不是** Forwards 的 StandFire——按离地与否选表
+    // `StandAimUpFireAnimTbl`（$D2E3，值 $26 = ObjAnim_SamusPntUpFire）或
+    // `AimUpFireMidairAnimTbl`（$D2E5，值 $34 = ObjAnim_SamusJumpPntUpFire），再 `SetSamusNextAnim`
+    // 只写 animIndex/animDelay；若 `Samus.status == $01`（sa_Jump）则跳过（`cmp #$01/beq`）。
+    // 旧码统一写 0x09（StandFire）⇒ 每发上射都把姿态打回横向站立，#193 报障②「射一次回落横」根因。
+    if mem.samus().status_raw() != 1 {
+        let grounded = mem.samus().accel_y() == 0;
+        mem.samus()
+            .set_anim_index(if grounded { 0x26 } else { 0x34 });
+        mem.samus().set_anim_delay(0);
+    }
 }
 
 fn set_samus_jump(mem: &mut Manager) {
@@ -2458,5 +2467,103 @@ mod tests_walk_sound_delay {
         crate::frame::nmi::sound_engine(&mut m);
         let after = m.apu_log.iter().filter(|(a, _)| *a == 0x400C).count();
         assert_eq!(before, after, "ClearInitFlags 后不得重复派发 walk");
+    }
+}
+
+#[cfg(test)]
+mod tests_shoot_aim {
+    //! 射击瞄准态回归（#193）：ROM 实测（Mesen 场景 `tools/scenarios/shoot-aim-down.txt`，
+    //! `analysis/traces/shoot-aim-down.frames.jsonl`）三条契约。
+    //!
+    //! ① 上指跳**落地**时按住 UP ⇒ `SetSamusStand` 内 `lda Joy1Status/and #UP/bne
+    //! SetSamusPntUp`（asm 07:CF5D-07:CF68）⇒ status=`sa_PntUp(4)`/anim=0x27，**不是 Stand**；
+    //! emu f983 一帧即 6→4。② 上指态连按射击（UP 不放）⇒ 每次都走上射（`FireSamusProjectile`
+    //! 的 `Joy1Status & BUTTON_UP`），status 恒 4；emu f1061/1086/1113 三发 `speedY=$FC`。
+    //! ③ **空中按住 DOWN + B 不是下射**：`SamusJump_CheckFire`（07:D09C）只有
+    //! `animReset==0x35→Upwards`/否则 `Forwards` 两径 ⇒ emu f821/f841 子弹 `speedX=+4/speedY=0`。
+    use super::*;
+    use crate::memmap::samus_projectile_face::{SamusProjectileFace, BASE as PROJ_BASE, FACE_LEN, SLOTS};
+    use crate::ram_map::{
+        JOY1_CHANGE, JOY1_STATUS, SAMUS_ACCEL_Y, SAMUS_DIR, SAMUS_HI, SAMUS_STATUS, SAMUS_X,
+        SAMUS_Y,
+    };
+
+    /// 以 typed 弹槽面（`$03D0-$03FF`，48 B）解码三槽；槽内字段见 `SamusProjectileFace::FIELDS`。
+    fn projectiles(m: &Manager) -> SamusProjectileFace {
+        let mut bytes = [0u8; FACE_LEN as usize];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = m.read_ram(PROJ_BASE + i as u16);
+        }
+        SamusProjectileFace::decode(&bytes)
+    }
+
+    #[test]
+    fn jump_landing_with_up_held_stays_point_up() {
+        let mut m = Manager::default();
+        m.samus().set_status(crate::samus::state::SamusStatus::JumpUp);
+        m.write_ram(JOY1_STATUS, super::button::UP); // UP 一直按住
+        m.write_ram(JOY1_CHANGE, 0);
+        m.write_ram(SAMUS_ACCEL_Y, 0); // 触地
+        samus_jump(&mut m);
+        assert_eq!(m.samus().status_raw(), 4, "UP 按住落地⇒sa_PntUp（asm CF5D UP 判）");
+        assert_eq!(m.samus().anim_reset_index(), 0x27, "PntUp 动画 reset=0x27");
+    }
+
+    #[test]
+    fn point_up_repeated_fire_keeps_point_up_and_fires_upwards() {
+        let mut m = Manager::default();
+        m.samus()
+            .set_status(crate::samus::state::SamusStatus::PointUp);
+        m.write_ram(SAMUS_DIR, 0);
+        m.write_ram(SAMUS_Y, 0xB0);
+        m.write_ram(SAMUS_X, 0x80);
+        m.write_ram(SAMUS_HI, 0);
+        m.write_ram(JOY1_STATUS, super::button::UP | super::button::B);
+        m.write_ram(JOY1_CHANGE, super::button::B);
+        m.write_ram(crate::title::state::JOY1_RETRIG, super::button::B);
+        for i in 0..SLOTS {
+            samus_pnt_up(&mut m);
+            assert_eq!(
+                m.samus().status_raw(),
+                4,
+                "第 {i} 次射击后仍须 sa_PntUp（不回落横向）"
+            );
+            let f = projectiles(&m).slots[i];
+            assert_eq!(f[0], 1, "第 {i} 发子弹入槽（status=1）");
+            let ai = m.samus().anim_index();
+            if i == 0 {
+                assert!(ai == 0x26 || ai == 0x27, "上射 @exit 须切 PntUpFire 动画（asm 07:D2E3 表值 $26；帧可推进到 $27），实测 {ai:#04X}");
+            }
+            assert!(
+                !matches!(ai, 0x08..=0x0A),
+                "连射期间姿态不得回到 StandFire（0x08-0x0A）——#193 报障②（i={i} ai={ai:#04X}）"
+            );
+            assert_eq!(f[8], 0xFC, "上射 speedY=$FC");
+            assert_eq!(f[9], 0, "上射 speedX=0");
+        }
+    }
+
+    #[test]
+    fn air_down_plus_b_fires_forwards_not_downwards() {
+        // ROM 07:D09C 只有 Upwards/Forwards 两径：空中按住 DOWN + B 也是横射（非下射）。
+        let mut m = Manager::default();
+        m.samus()
+            .set_status(crate::samus::state::SamusStatus::Jump);
+        m.samus().set_anim_reset_index(0x0C); // ObjAnim_SamusJump（非 0x35）
+        m.write_ram(SAMUS_DIR, 0);
+        m.write_ram(SAMUS_Y, 0xB0);
+        m.write_ram(SAMUS_X, 0x80);
+        m.write_ram(SAMUS_HI, 0);
+        m.write_ram(
+            JOY1_STATUS,
+            super::button::DOWN | super::button::B,
+        );
+        m.write_ram(JOY1_CHANGE, super::button::B);
+        m.write_ram(crate::title::state::JOY1_RETRIG, super::button::B);
+        samus_jump_check_fire(&mut m);
+        let slot0 = projectiles(&m).slots[0];
+        assert_eq!(slot0[0], 1, "子弹入槽 0（status=1）");
+        assert_eq!(slot0[9], 4, "横射 speedX=+4（LEFT 未按）");
+        assert_eq!(slot0[8], 0, "speedY=0 ⇒ 不是下射/上射");
     }
 }

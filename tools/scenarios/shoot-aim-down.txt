@@ -1,0 +1,38 @@
+# shoot-aim-down —— #193 射击瞄准态取证（跳跃中 DOWN+B / 上指连射）
+# 用途：判定 ROM 里「跳跃中下射」是否真实存在、「上射连发」是否保持上指。
+# 输入：标题→START 进游戏（game-start 同段），等开场闪烁结束（f800 后 status=0）再动。
+# 观测：$0300-$03FF（Samus 槽 status/anim + 每 0x10 一个对象槽）。
+name shoot-aim-down
+frames 1300
+snapshot none
+watch_range 0300-03ff iram
+watch_range 0000-00ff zp
+capture 420 game-in
+capture 810 samus-ready
+
+# 进游戏（同 game-start：标题 START → 选单 START）
+press 310 start
+press 350 start
+
+# 段 A：跳跃中按住 DOWN + 连按 B（810 起跳，815 起按住下，820/840/860/880 按 B）
+press 810 a
+hold 815-1000 down
+press 820 b
+press 840 b
+press 860 b
+press 880 b
+capture 813 jump-start
+capture 823 down-shot-first
+capture 843 down-shot-second
+capture 863 down-shot-third
+capture 883 down-shot-fourth
+
+# 段 B：UP 按住 → A 起跳（950）→ 空中连射（960/1000）→ 落地后（1060，UP 仍按住）只按 B
+hold 950-1300 up
+press 950 a
+press 960 b
+capture 963 air-up-shot-first
+press 1000 b
+capture 1003 air-up-shot-second
+press 1060 b
+capture 1063 landed-up-shot
