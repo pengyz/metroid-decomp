@@ -412,11 +412,23 @@ pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String 
         .iter()
         .map(|s| format!("[{},{},{}]", s.slot, s.enemy_type, s.cost))
         .collect();
+    // #191 导出面：`reason` 只解释本行（载房窗/相位超预算/模型与 V1 不一致/在预算内），
+    // 不参与判定；`body_pred` 是 §5.2 公式的逐帧预测，与 `body_model` 并列导出便于对照。
+    let reason = if !b.applied {
+        "load_window"
+    } else if b.dropped > 0 {
+        "lag_phase_over_budget"
+    } else if b.predicted_diverges {
+        "model_vs_v1_disagree"
+    } else {
+        "within_budget"
+    };
     format!(
-        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"body_model\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{},\"dropped\":{},\"predicted_diverges\":{},\"phase_used\":{},\"pending_bytes\":{},\"phase_credit\":{},\"dropped_total\":{}}}",
+        "{{\"frame\":{frame},\"applied\":{},\"base\":{},\"body_model\":{},\"body_pred\":{},\"columns\":{},\"slots\":[{}],\"enemy_total\":{},\"total\":{},\"frame_cycles\":{},\"bogged\":{},\"dropped\":{},\"predicted_diverges\":{},\"phase_used\":{},\"pending_bytes\":{},\"phase_credit\":{},\"dropped_total\":{},\"reason\":\"{}\"}}",
         b.applied,
         b.base,
         b.body_model,
+        b.body_pred,
         b.columns,
         slots.join(","),
         b.enemy_total,
@@ -428,7 +440,8 @@ pub fn lag_row(frame: u64, b: &game_core::frame::tick::WorkBreakdown) -> String 
         b.phase_used,
         b.pending_bytes,
         b.phase_credit,
-        b.dropped_total
+        b.dropped_total,
+        reason
     )
 }
 

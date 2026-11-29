@@ -231,6 +231,16 @@ f1859/f1860/f1861 的可观测输入完全相同——同一 Brinstar 房（`$18
 ⇒ 卡面要的 `(0,1,0)` 在 §5.2 的公式下不可达。单测 `per_frame_formula_gives_identical_body_for_the_three_frames`
 与 `body_pred_follows_190_formula_with_samus_branch` 钉住这两点。
 
+**导出读数（`--trace lag`，f1850–f1870 逐帧，2026-11-29 实跑 `/tmp/r191/lag2.jsonl`）**：
+
+| 帧 | body_model | body_pred | V1 total | dropped | reason |
+|---|---|---|---|---|---|
+| 1850–1870（21 帧全同） | 21,292 | **23,087** | 19,200 | **0** | `within_budget` |
+
+21 帧的 `body_pred` 全为 23,087（`Samus.status=Run` 分支），`dropped` 全 0、`reason` 全 `within_budget`；
+与 V1 判定面一致（`predicted_diverges=false`）。这同时说明：§5.2 公式在该窗口没有逐帧变化，
+**导出面不能制造三帧差异**——卡面 `(0,1,0)` 的缺口不在导出、在驱动因子（#190 §6 已写明缺帧内相位维度）。
+
 ### 4.5.3 行为无回归
 
 `replay --frames 2400 --allow-rust-missing`：首分歧仍 `{1861, $0401, offset 1, emu 110, rust 109, 8B}`，
