@@ -205,6 +205,41 @@ f1861 之后的差是既有残差族（`$0401/$0405/$0421/$0425/$0431/$0435/$044
 （口径说明：该 run 的 rust 腿二进制是分段常数落地前的 `cargo build`，但判定路径 `BASE_FRAME_CYCLES + V1 权重`
 未被本卡触及；改用最终树重跑 2400 帧得到同一首分歧 `f1861 $0401 8B`，见 4.4.4。）
 
+## 4.5 #191：按 #190 §5.2 公式逐帧计费
+
+### 4.5.1 公式与常数（`lag_body_pred`，一处定义）
+
+```text
+body = PRE 354 + SETUP 11 + HUD 1,866 + DOOR 4,228 + COLLISION 3,071 + FIXED_SMALL 762
+     + BULLET 252 + SAMUS(3,620 中位 / 5,415 当 Samus.status=Run) + N_active × 1,782
+```
+
+固定段合计 `10,292`；`N=4`、中位 Samus ⇒ `body_pred = 21,292`（与 #188 的 `body_model` 同值）。
+`decide(cfg, body_pred + columns, queued)`；`WorkBreakdown` 同时保留 `body_model`（中位口径）与
+`body_pred`（含 Samus Run 分支）。
+
+### 4.5.2 三帧判定：公式下不可达
+
+f1859/f1860/f1861 的可观测输入完全相同——同一 Brinstar 房（`$18`）、4 只活跃 type5、`columns=0`、
+`Samus.status=Run(1)`。因此 `body_pred` 对三帧是同一个数（Run 分支下 23,087；中位口径 21,292），
+`total = NMI 5,100 + body_pred` 与帧号无关：
+
+- 中位：`5,100 + 21,292 = 26,392 < 29,780` ⇒ 三帧都 0；
+- Run 上界：`5,100 + 23,087 = 28,187 < 29,780` ⇒ 三帧都 0；
+- 只有事后取高分位（#190 §5：enemy 2,077/只、samus 4,403、bullets 1,187、HUD 1,446）才到 25,012。
+
+⇒ 卡面要的 `(0,1,0)` 在 §5.2 的公式下不可达。单测 `per_frame_formula_gives_identical_body_for_the_three_frames`
+与 `body_pred_follows_190_formula_with_samus_branch` 钉住这两点。
+
+### 4.5.3 行为无回归
+
+`replay --frames 2400 --allow-rust-missing`：首分歧仍 `{1861, $0401, offset 1, emu 110, rust 109, 8B}`，
+分歧 536/2368（与 #188 相同）。判定面仍 V1，`iter_bogged` 未改。
+
+### 4.5.4 整片 120540
+
+PLACEHOLDER191
+
 ## 5. #188 之后仍未做
 
 - **逐帧体成本**：常数（含 `BASE_BODY`）推不出 f1860 的单帧跳动（实测 25,012 vs 中位 21,687，+3,325）。

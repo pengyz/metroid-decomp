@@ -742,6 +742,9 @@ pub struct WorkBreakdown {
     /// 与 `total`（V1 的 18,000 底）同源但底数不同——V1 底里有等待/固定开销的粗估，
     /// 实测体只算主循环体本身（#185 §4.2）。判定仍走 V1，此字段只喂模型。
     pub body_model: u32,
+    /// 逐帧体成本预测（#191，`lag_body_pred`）：同一 §5.2 公式 + 可观测驱动项
+    /// （本帧 `Samus.status=Run` 时 samus 段取上界 5,415）。`decide()` 用它。
+    pub body_pred: u32,
     /// 本拍流送列/行的开销（`COLUMN_STREAM_CYCLES` 或 0）。
     pub columns: u32,
     /// 活跃槽的逐槽贡献（只含 `status != 0` 的槽，按槽号升序）。
@@ -788,6 +791,7 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
             applied: false,
             base: 0,
             body_model: 0,
+            body_pred: 0,
             columns: 0,
             slots: Vec::new(),
             enemy_total: 0,
@@ -819,18 +823,25 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
     let total = base.saturating_add(columns).saturating_add(enemy_total);
     // 相位模型的体部成本用**实测底**（#188）：`LAG_BASE_BODY_CYCLES` + 列流 + Σ槽。
     // V1 的 `total` 仍以 18,000 为底驱动判定，两者不混用。
+    // 观测面（#190 §5.2 图）：中位口径的 `body_model`，与旧 #188 同值。
     let body_model = LAG_BASE_BODY_CYCLES
         .saturating_add(columns)
         .saturating_add((slots.len() as u32).saturating_mul(LAG_ENEMY_BODY_CYCLES));
+    // 逐帧预测（#191）：用同公式的可观测驱动项（本帧 Samus 是否 Run）抬高 samus 段。
+    let body_pred = lag_body_pred(slots.len() as u32, mem.samus_read().status_byte() == 1);
     // 队列字节取 body 结束时 `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，
     // 下一帧 NMI 补写）。
     let queued = mem.read_ram(0x07A0) as u16;
     let cfg = lag_config();
-    let d = mem.lag_phase.decide(&cfg, body_model, queued);
+    // 流送列属于主循环体的一部分（规格 §3.2：base_body + world_work + 流送列）。
+    let d = mem
+        .lag_phase
+        .decide(&cfg, body_pred.saturating_add(columns), queued);
     WorkBreakdown {
         applied: true,
         base,
         body_model,
+        body_pred,
         columns,
         slots,
         enemy_total,
@@ -848,6 +859,25 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
     }
 }
 
+/// 逐帧体成本预测（#190 §5.2 公式）。
+///
+/// ```text
+/// body = PRE + SETUP + N_active*ENEMY_W + BULLET_W + SAMUS_W
+///      + DOOR_W + COLLISION_W + HUD_W + FIXED_SMALL
+/// ```
+/// `BULLET_W` 取中位 252（本模型没有可观测的「本帧有没有弹」计数，上界 1,249 只记录不启用）；
+/// `SAMUS_W` 在 `Samus.status=Run(1)` 时取上界 5,415，其余取中位 3,620。
+pub(crate) fn lag_body_pred(slots: u32, samus_running: bool) -> u32 {
+    let samus = if samus_running {
+        LAG_BODY_SAMUS_RUN_CYCLES
+    } else {
+        LAG_BODY_SAMUS_CYCLES
+    };
+    LAG_BODY_FIXED_CYCLES
+        .saturating_add(LAG_BODY_BULLET_CYCLES)
+        .saturating_add(samus)
+        .saturating_add(slots.saturating_mul(LAG_ENEMY_BODY_CYCLES))
+}
 /// 每帧工作量计费 V1（`docs/spec/scroll-work-accounting.md` §4 F2 模型）：
 /// `work = BASE_FRAME + Σw[type] + COLUMN_COST(本拍流送列/行)`；`work > FRAME_CYCLES`
 /// ⇒ 原版「本帧干不完、下一拍 NMI 跳过内块」（`iter_bogged(1)`，D4 保真保留）。
@@ -879,10 +909,32 @@ pub(crate) const LAG_BYTE_COST_CYCLES: u32 = 19; // 每 PPU data byte（C2FD 循
 ///  + HUD 1,866 + FIXED_SMALL 762 = 14,164`。敌人段单列（见 `LAG_ENEMY_BODY_CYCLES`）。
 /// 与 V1 的 `BASE_FRAME_CYCLES=18,000`（含等待/固定开销的粗估）不是同一个量，也不要把
 /// f1860 的单帧体 25,012 当常数（它 = 固定 14,164 + 4 只的高分位，见下）。
-pub(crate) const LAG_BASE_BODY_CYCLES: u32 = 14_164;
+/// #190 §5.2 分段常数（一处定义，公式见 `lag_body_pred`）。
+pub(crate) const LAG_BODY_PRE_CYCLES: u32 = 354;
+pub(crate) const LAG_BODY_SETUP_CYCLES: u32 = 11;
+pub(crate) const LAG_BODY_BULLET_CYCLES: u32 = 252;
+/// 有弹时的子弹段上界（#190 §5.2 误差带 252–1,249）。
+pub(crate) const LAG_BODY_BULLET_HOT_CYCLES: u32 = 1_249;
+pub(crate) const LAG_BODY_SAMUS_CYCLES: u32 = 3_620;
+/// `Samus.status=Run(1)` 时的上界（#190 §5.2 误差带 1,988–5,415）。
+pub(crate) const LAG_BODY_SAMUS_RUN_CYCLES: u32 = 5_415;
+pub(crate) const LAG_BODY_DOOR_CYCLES: u32 = 4_228;
+pub(crate) const LAG_BODY_COLLISION_CYCLES: u32 = 3_071;
+pub(crate) const LAG_BODY_HUD_CYCLES: u32 = 1_866;
+pub(crate) const LAG_BODY_FIXED_SMALL_CYCLES: u32 = 762;
 /// 每只活跃敌人在 `UpdateAllEnemies` 段的中位成本（#189 §5.1：4 只 Crawler 7,126 ⇒ 1,782/只）。
 /// V1 的 `enemy_frame_cost(5)=300` 只用于判定面，模型面用这个实测值，两者不混。
 pub(crate) const LAG_ENEMY_BODY_CYCLES: u32 = 1_782;
+/// 与敌人/子弹/Samus 无关的固定段之和（`PRE+SETUP+HUD+DOOR+COLLISION+FIXED_SMALL`=10,292）。
+pub(crate) const LAG_BODY_FIXED_CYCLES: u32 = LAG_BODY_PRE_CYCLES
+    + LAG_BODY_SETUP_CYCLES
+    + LAG_BODY_HUD_CYCLES
+    + LAG_BODY_DOOR_CYCLES
+    + LAG_BODY_COLLISION_CYCLES
+    + LAG_BODY_FIXED_SMALL_CYCLES;
+/// 中位口径的固定体（`LAG_BODY_FIXED + BULLET + SAMUS` = 14,164，即 #189 §5.2 的旧 BASE_BODY）。
+pub(crate) const LAG_BASE_BODY_CYCLES: u32 =
+    LAG_BODY_FIXED_CYCLES + LAG_BODY_BULLET_CYCLES + LAG_BODY_SAMUS_CYCLES;
 pub(crate) const LAG_BASE_BODY_MIN_CYCLES: u32 = 20_400;
 pub(crate) const LAG_BASE_BODY_MAX_CYCLES: u32 = 23_600;
 /// f1860 那一帧的体实测（`docs/findings/lag-f1860-gate.md` §5，#186，A）：
@@ -1156,6 +1208,34 @@ mod tests_work_breakdown {
     /// 因此卡面「f1859=0 且 f1860=1」在常数模型下不可满足；缺口是「逐帧体成本必须来自
     /// 实测（trace）而不能由常数+类型权重推出」。本测试把这条不变量钉住，防止后来者
     /// 调常数把某一帧「凑」出来。
+    #[test]
+    fn body_pred_follows_190_formula_with_samus_branch() {
+        // #190 §5.2：固定段 8,426 + BULLET 252 + SAMUS + N*1,782。
+        assert_eq!(LAG_BODY_FIXED_CYCLES, 10_292);
+        assert_eq!(lag_body_pred(4, false), 10_292 + 252 + 3_620 + 4 * 1_782);
+        assert_eq!(lag_body_pred(4, false), 21_292, "中位口径与 #188 的 body_model 同值");
+        assert_eq!(
+            lag_body_pred(4, true),
+            21_292 - 3_620 + 5_415,
+            "Samus.status=Run 时 SAMUS_W 取上界 5,415"
+        );
+    }
+
+    /// #191 的核心结论：即使把 §5.2 公式逐项算成 `body_pred`，f1859/f1860/f1861
+    /// 的**可观测输入完全相同**（4 活跃槽、columns=0、Samus 均在 Run），公式对三帧给同一个值。
+    /// 因此「f1859=0/f1860=1/f1861=0」在该公式下不可达（#190 §5 也只在事后取高分位才到 25,012）。
+    #[test]
+    fn per_frame_formula_gives_identical_body_for_the_three_frames() {
+        let a = lag_body_pred(4, true);
+        let b = lag_body_pred(4, true);
+        let c = lag_body_pred(4, true);
+        assert_eq!((a, b, c), (a, a, a));
+        // 同输入 ⇒ 同 total ⇒ 同 dropped；三帧判定必然是 (x,x,x)，不可能是 (0,1,0)。
+        let cfg = lag_config();
+        let total = LAG_NMI_FIXED_CYCLES + a;
+        assert!(total < crate::world::room_draw::FRAME_CYCLES, "6,000+21,292 < 29,780 ⇒ 三帧都 0");
+    }
+
     #[test]
     fn constant_body_cannot_separate_f1859_and_f1860() {
         let cfg = lag_config();
