@@ -896,8 +896,9 @@ fn account_iteration_work(mem: &mut Manager) {
     // #182：计费与可观测面共用 `work_breakdown`，保证「导出的 total/bogged」
     // 与「真正用于 bog 的判定」逐值同源（不是两份并行实现）。
     let b = work_breakdown(mem);
-    // 判定仍走 V1（`total > FRAME_CYCLES`）；相位模型只记录预测值（#184 观测模式）。
-    if b.applied && b.bogged {
+    // 【#201】oracle 表启用时，掉帧只由 `frame/engine.rs` 的帧表门决定（表外无门）；
+    // 模型判定（#199）退成观测面——否则表帧与模型帧会叠加成双跳。空表时保持 #199 原行为。
+    if !crate::frame::lag_oracle_table::ACTIVE && b.applied && b.bogged {
         mem.iter_bogged(1);
     }
 }

@@ -22,6 +22,7 @@ pub mod cycles; // 6502 逐条周期计数底座（路线丙 ②）
 pub mod engine;
 pub mod fixture;
 pub mod lag_phase; // 相位 lag 状态机（#184；常数待 #183 回填）
+pub mod lag_oracle_table; // oracle lag 帧表（#201；生成文件，空表=未启用）
 pub mod tick;
 #[cfg(test)]
 mod tests;

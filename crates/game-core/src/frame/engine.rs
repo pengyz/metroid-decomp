@@ -44,6 +44,12 @@ pub struct FrameEngine {
     pending_fc_inc: bool,
     /// 【#47·按径区分】密码进场径已 arm（置真于 START 消费拍），ClearAll 收口时清假。
     title_entry_mode: bool,
+    /// 【#201】tick 序号（1 起，每次 `tick_frame_with` 加 1）——lag 帧表按它查表。
+    /// 与 rust 腿导出帧号同锚（rust.state.jsonl 第 f 行=本引擎第 f 次 tick）。
+    pub frame_index: u32,
+    /// 【#201】oracle lag 帧表（升序）。`None`=不启用；默认挂生成表
+    /// （空表=不生效，见 `lag_oracle_table::ACTIVE`）。
+    lag_oracle: Option<&'static [u32]>,
 }
 
 impl Default for FrameEngine {
@@ -63,7 +69,15 @@ impl FrameEngine {
             skip_next_nmi: false,
             pending_fc_inc: false,
             title_entry_mode: false,
+            frame_index: 0,
+            lag_oracle: Some(super::lag_oracle_table::LAG_FRAMES),
         }
+    }
+
+    /// 【#201 测试面】注入合成 oracle 表（生产路径恒用生成表，不得由这里改写）。
+    #[cfg(test)]
+    pub(crate) fn set_lag_oracle_for_test(&mut self, table: &'static [u32]) {
+        self.lag_oracle = Some(table);
     }
 
     /// 【Task 4 snapshot 消费面】bundle 恢复=**从快照态起跑**（非重跑 boot——
@@ -94,6 +108,15 @@ impl FrameEngine {
     /// （`inc FrameCount`（asm prg7:207）延至此+唤醒门）。
     pub fn tick_frame_with<F: FnMut(&Manager)>(&mut self, mut on_spin_exit: F) {
         self.clock.tick();
+        // 【#201】帧号推进 + oracle 门：命中表帧 ⇒ 本帧 NMI 内块跳过（UpdateWorld 丢）。
+        // 等价于「上一拍 account_iteration_work 置 iter_bogged(1)」留下的门：NMI 看到
+        // `NMI_STATUS != 0` 只做尾写、主循环体照跑；tick 尾 settle_iteration 清 0。
+        self.frame_index = self.frame_index.saturating_add(1);
+        if let Some(table) = self.lag_oracle {
+            if super::lag_oracle_table::is_lag_in(table, self.frame_index) {
+                self.mem.write_ram(crate::ram_map::NMI_STATUS, 1);
+            }
+        }
         if self.pending_fc_inc {
             self.pending_fc_inc = false;
             self.title_entry_mode = false;
