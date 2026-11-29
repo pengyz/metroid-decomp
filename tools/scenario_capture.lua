@@ -387,8 +387,8 @@ if #ctAddrs > 0 then
     local n = st and st.frameCount or frame
     local t = {}
     for i = 0, 11 do t[#t+1] = string.format("%02X", emu.read(i, MEMTYPE) or 0) end
-    ctLog:write(string.format("[cputrace] f=%d memop=%04X val=%02X pc=%04X a=%02X x=%02X y=%02X sp=%02X zp=%s\n",
-      n, address or 0, value or 0, st["cpu.pc"] or 0, st["cpu.a"] or 0, st["cpu.x"] or 0,
+    ctLog:write(string.format("[cputrace] hf=%d f=%d memop=%04X val=%02X pc=%04X a=%02X x=%02X y=%02X sp=%02X zp=%s\n",
+      frame, n, address or 0, value or 0, st["cpu.pc"] or 0, st["cpu.a"] or 0, st["cpu.x"] or 0,
       st["cpu.y"] or 0, st["cpu.sp"] or 0, table.concat(t, "")))
     ctLog:flush()
   end
