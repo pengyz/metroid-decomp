@@ -26,6 +26,8 @@ pub mod nesmap;
 pub mod tile_blast_face;
 /// B1-b 第二批：零页 `$0000-$0032`（51 B）typed 声明层（卡 #81）。
 pub mod zero_page_face;
+/// B2 收口第一批：零页补面 `$0034-$0079` 具名段（52 B）typed 声明层（卡 #125）。
+pub mod zero_page_extra_face;
 /// B1-b：房间精灵表面（`$0700-$077F`：Mem0700 / PipeBugHoles / PowerUps / Zebetites）的 typed 声明层。
 pub mod room_sprite_table_face;
 /// B1-c 第二批：声引擎 RAM 面（`$0600-$068D`，音乐/SFX 常驻状态）的 typed 声明层。
@@ -49,7 +51,6 @@ pub mod samus_projectile_face;
 /// B2 收口第六批（#168）：页 1 残余两段 `$0100-$0105`（6 B）+ `$0110-$01CF`（192 B）的不透明
 /// Owner 面；`$01D0-$01FF` 6502 栈按 #155/#97 继续留 Undeclared。
 pub mod page1_residual_face;
-pub mod zero_page_extra_face;
 pub mod pickup_quota_face;
 #[cfg(test)]
 pub(crate) mod verify_shim;

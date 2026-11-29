@@ -35,6 +35,19 @@ asm 自注的已知 BUG（顶端无检查；异名表 `adc` 无溢出检查）�
 竖滚房中 Samus 跨屏后 `hi≠PPUCTRL`（异名表），X 判据走 `bcs @notVisible`
 （`x≥ScrollX` 时直接判不可见）⇒ **整帧不写 OAM**，正是「越屏消失」。
 
+**相机/世界坐标两段（与渲染段同级的电路侧证据，逐条给取数点）**：
+- 世界坐标：Samus y 存 `$030D`（`ram_map::SAMUS_Y`，写入点 `samus/physics.rs` 的
+  `move_samus_up/down`），高位页 `$030C`（`toggle_samus_hi`，`samus/physics.rs:1367`，
+  ROM 侧对应 `Lx053/Lx054` 的 hi 翻转）。跨屏=Samus 的世界 y 与相机 ScrollY 不在同一屏。
+- 相机：竖滚 `world/camera/scroll.rs::scroll_up`（:239）/`scroll_down`（:287）改
+  `SCROLL_Y($00FC)` 与 `MAP_POS_Y`；两函数在 `SCROLL_Y==0` 时用 `scroll_block_gate`
+  查世界图邻居（`@atTopBound`/`@atBottomBound`），**相机确实会随 Samus 上升继续滚**。
+- 名表选择：`SCROLL_Y` 高位进 `PPUCTRL_ZP($00FF)`（`frame/memory.rs:688/691`
+  `ppuctrl_zp/set_ppuctrl_zp`），竖滚跨屏时 ScrollY 越过 `$F0/$100` 使 PPUCTRL 名表页翻页
+  ⇒ `hi($030C) ≠ PPUCTRL` 即异名表——这就是 §3 所述分支的触发条件。
+- 三段合起来：**相机照常滚、Samus 世界 y 照常走**，唯一丢失的是「sprite 画不画」这一步，
+  定位在 `render/oam.rs::obj_draw_frame`（§1/§4），不是相机不跟、也不是世界坐标没更新。
+
 ## 4. 修复
 
 按 asm 两分支分流（`obj_draw_frame`）：
@@ -64,13 +77,30 @@ test result: FAILED. 1 passed; 2 failed
 新逻辑：`15 passed`（`cargo test -p game-core --lib render::oam::tests`）；
 全 lib `1223 passed`（修前 1220）。
 
+### 5.1 整机（逐帧管线）观测：改前 onScreen=0 / 改后=1
+`crates/game-core/tests/vertical_visibility_engine.rs`（新增，合成状态走真实 `FrameEngine::tick_frame`）：
+与 shell `auto_start` 同形按 START 到 `MainRoutine==3`（boot 后 `routine=3`），每帧写
+`SCROLL_DIR=0 / SCROLL_Y=$A0 / SAMUS_Y=$90 / SAMUS_HI=1 / PPUCTRL=$00`（ROM 契约下合法）后 tick，
+读 `$030B onScreen`、`$030D`、`SCROLL_Y` 与 OAM 页头 16 字节：
+- **改前**（`git show HEAD~1:crates/game-core/src/render/oam.rs` 覆盖后跑）：`onScreen=0`，
+  OAM 头 `[21 A3 01 30 21 A0 01 38 2B FF 01 28 …]`（上一帧遗留，Samus 槽**没被写**）；
+- **改后**：`onScreen=1`，OAM 头 `[CF 09 20 78 CF 09 60 80 D7 19 20 78 …]`（Samus 8x16×2 半身落字节）；
+- 同一测试改前红（断言 `$030B==1` 失败）/改后绿。⇒ Human 的「越屏消失」= `IsObjectVisible`
+  在该分支把 Samus 判不可见、整帧不写 OAM，不是相机停止滚动。
+
 ## 6. 回归与缺口
 
 - `python3 gates/cli.py check` → `PASS=24 FAIL=0 SKIP=3 TOLERATED=1`。
 - TAS 2400 帧（`tools/tas_replay_diff.py replay … --frames 2400 --allow-rust-missing`）：
   首分歧仍 `{1861,$0401,off1,emu110,rust109,8B}`、分歧 536/2368 —— **未前移/未后移**，
   说明本修复不干扰已对齐面（该段没有竖滚跨屏帧）。
-- **缺口（如实）**：没有竖房输入影片，因此没有「整机同帧截图」级的消失复现；
-  复现证据停在判断层单测（旧码 onScreen=0 / 新码按 ROM 公式）。要肉眼级闭环，
-  需一段竖房实机输入（真实按键）再去跑同帧截图对拍——建议另开卡采集。
-- L4 矩阵未跑（耗时且本修复只在竖滚判定路径生效；TAS 未见差异）。
+- **L4 矩阵（实跑，复核时对方代跑）**：`cases21 / cells172 / match171 / diff1 / blocked0`；
+  唯一 diff 仍是 `case-mechanism-input-conflict f674 84px`（与修前同，属背景面既有差异）。
+- **整机观测（本卡新增）**：见 §5.1，`vertical_visibility_engine` 改前 `onScreen=0`、改后 `onScreen=1`，
+  OAM 头字节对照已落。这是合成状态（`--poke` 同形写 RAM），**不是**真实竖房按键影片。
+- **剩余缺口（如实）**：竖房实机输入影片仍缺；`game-shell-pc --headless` 的 boot→gameplay
+  路径实测停在 `room=255/0xF0`、`MainRoutine` 只在零星窗口为 3，`--state-out` 也没有
+  onScreen/OAM 列，因此壳级「真房同帧截图」这次仍拿不到（不是没试：见提交前探测记录）。
+  肉眼级闭环需一段竖房真实输入（或给 shell 加 OAM/onScreen 观测列），建议另开卡。
+- 并行工作树里 `crates/game-core/src/memmap/mod.rs` 有一行重复 `pub mod zero_page_extra_face;`
+  导致 `game-core` 编不过（他人未提交编辑），我只删了重复行以跑测试，**该文件不在本卡提交面**。
