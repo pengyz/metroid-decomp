@@ -3,6 +3,8 @@
 //! 用法：`game-shell-pc [--scale N] [--fps N] [--frames N]`
 //! 无窗口验收：`--headless [--script FILE] [--state-out FILE] [--shot-frames 1,100] [--shot-dir DIR]`。
 //! 单帧 RAM 注入（只做一次 `write_ram`，用于把已证实的输入条件摆到位）：`--poke 700:0x58=2`。
+//! 窗口逐帧输入面观测（#196）：`--input-trace FILE` 落 CSV `frame,joy1,status,routine,room`
+//! ——joy1=本帧传给引擎的按键字、status=$0300、routine=$001E；非 headless 路径专用。
 //! 启动定位（只摆房号/MapPos/坐标，让引擎自己按载房判据装载；不是 `--poke`）：
 //! `--start-room 0x1E [--start-map 19,14] [--start-pos 0x20,0x20] [--start-frame 60]`。
 //! 注：重制=Rust 逻辑移植（非模拟器）——**运行不需 ROM**（rom/ 仅验证轨用（BYO-ROM））。
@@ -31,6 +33,10 @@ fn main() {
     // （AGENTS.md §3.8 禁 env 钩子），值由命令行显式传入。
     let mut trace_kind: Option<String> = None;
     let mut trace_out: Option<String> = None;
+    // #196：窗口（非 headless）逐帧输入面观测。`--input-trace FILE` 落 CSV：
+    // frame,joy1,status（joy1=本帧传给引擎的位形，status=$0300 Samus 状态）。
+    // 显式参数、非环境变量（AGENTS.md §3.8），不改变游戏行为。
+    let mut input_trace: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -58,6 +64,7 @@ fn main() {
             }
             "--start-preset" => start_preset_spec = args.next(),
             "--trace" => trace_kind = args.next(),
+            "--input-trace" => input_trace = args.next(),
             "--trace-out" => trace_out = args.next(),
             "--start-pos-frame" => {
                 start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -291,6 +298,36 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let n = run_game(&mut driver, &mut shell, frames);
+    let n = match input_trace.as_deref() {
+        None => run_game(&mut driver, &mut shell, frames),
+        Some(path) => {
+            use game_platform::runtime::run_frame;
+            use std::io::Write as _;
+            let f = std::fs::File::create(path).unwrap_or_else(|e| {
+                eprintln!("[input-trace] 建 {path} 失败：{e}");
+                std::process::exit(2);
+            });
+            let mut out = std::io::BufWriter::new(f);
+            let mut scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
+            let mut n = 0u64;
+            writeln!(out, "frame,joy1,status,routine,room").ok();
+            while frames.map_or(true, |m| n < m) {
+                if !run_frame(&mut driver, &mut shell, &mut scratch) {
+                    break;
+                }
+                n += 1;
+                let joy = driver.engine.mem.joy1;
+                let status = driver.engine.mem.read_ram(0x0300);
+                let routine = driver.engine.mem.read_ram(game_core::ram_map::MAIN_ROUTINE);
+                let room = driver.engine.mem.read_ram(0x0079);
+                writeln!(out, "{n},{joy:02X},{status:02X},{routine:02X},{room:02X}").ok();
+                // 逐帧落盘：窗口实跑时的观测必须是实时的（否则 BufWriter 每 8KB
+                // 才刷一次，排查时看起来像"卡住"）。
+                let _ = out.flush();
+            }
+            out.flush().ok();
+            n
+        }
+    };
     println!("game-shell-pc: {n} 帧后退出");
 }
