@@ -263,10 +263,12 @@ pub(crate) fn uw_check_missile_toggle(_mem: &mut crate::frame::Manager) {}
 /// UpdateAllPowerUps（$DB37——吃能力！槽环+埋实心块判+拾取碰撞+授予）。
 /// 【能力移植（2026-10-31）】全链端口（pickup::spawn——ScanForItems 上图/DB37 显示/
 /// DC7F 触碰/DB2F 授予/EE4A 唯一物史）——sc-item-pickup 流程件。
-pub(crate) fn uw_all_power_ups(mem: &mut crate::frame::Manager) {
+pub fn uw_all_power_ups(mem: &mut crate::frame::Manager) {
     if let Some(item) = crate::pickup::spawn::update_all_power_ups(mem) {
-        // 拾取音乐/延迟（CBF9 PowerUpMusic——声包随件记账）
+        // 拾取音乐/延迟（CBF9 PowerUpMusic——请求位 |=$40，声包随件记账）
         crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0CBF9));
+        // `PowerUpMusic ;07:CBF9`: `lda #sfxMulti_PowerUp($40)` → `$0684 |= $40`。
+        mem.or_sfx_multi_init(0x40);
         let _ = item;
     }
 }

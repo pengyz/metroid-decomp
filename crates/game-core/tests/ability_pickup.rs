@@ -115,3 +115,18 @@ fn energy_tank_seventh_caps_count_but_refills_health() {
     assert_eq!(m.read_ram(0x0107), (6 << 4) | 0x09, "Health+1 = (6<<4)|9");
     assert_eq!(m.read_ram(0x0106), 0x99, "Health 满");
 }
+
+/// 拾取当帧置 `SFXMultiInitFlags($0684)` bit6（`PowerUpMusic ;07:CBF9 → |=$40`）。
+#[test]
+fn pickup_sets_power_up_music_request_bit() {
+    let mut m = Manager::default();
+    room_item(&mut m, 0x03, 140, 44); // pu_MARUMARI，变形球
+    assert_eq!(m.read_ram(ram_map::SFX_MULTI_INIT) & 0x40, 0, "起始不应有请求位");
+    game_core::world::uw_all_power_ups(&mut m);
+    assert_eq!(m.read_ram(0x0748), 0xFF, "物品槽应清空（确实拾取）");
+    assert_eq!(
+        m.read_ram(ram_map::SFX_MULTI_INIT) & 0x40,
+        0x40,
+        "拾取当帧必须置 PowerUpMusic 请求位（$0684 bit6）"
+    );
+}

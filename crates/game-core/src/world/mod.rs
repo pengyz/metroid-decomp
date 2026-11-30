@@ -7,6 +7,9 @@ pub(crate) mod end_timer;
 pub(crate) mod room_load;
 pub(crate) mod room_ram;
 pub(crate) mod update;
+
+/// UpdateAllPowerUps 的能力链测试入口（music 请求位回归用）。
+pub use update::uw_all_power_ups;
 pub(crate) mod camera;
 pub(crate) mod object;
 pub(crate) mod tile_blast;
