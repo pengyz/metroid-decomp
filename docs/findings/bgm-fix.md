@@ -138,3 +138,30 @@ python3 gates/cli.py check
 区域乐位（Brinstar=0x01），再初始化后 `$068D=0x01`。9 passed。
 披露：这是机制级（A 级 RAM 写序）而非音频捕获；`--audio-log` 的实物录音需要 poke 摆物品+重叠拾取，
 超出本卡写面与剩余时间，未做。
+
+### 2.5 关键修正：`$065E` 的扫描在 HEAD 上**根本没被执行**（推翻 §2.4 的门控假设）
+
+按 `refs/m1disasm/SRC/sound_engine.asm` 复核调用序：
+
+- `RunSFXMultiInitRoutine ; $B34B`：`jsr GetSoundRoutine`（`$064D←$0684`）→
+  `jsr FindMusicInitIndex ; $BC53` → `jsr MusicInitIndexAdd8 ; $BC64` → `jmp (SoundRoutinePtr)`
+  ——**无条件**（无 flag 判断）。
+- `RunMusicLoopRoutine ; $BC36` → `@Common`：`jsr GetSoundRoutine($065D)` → `jsr FindMusicInitIndex`（无 Add8）。
+- `FindMusicInitIndex`：先 `sta $065E=#FF`，再 `lda $064D; beq RTS`，否则 `inc $065E / asl A / bcc` 循环。
+
+复核 `febfbe9e`（HEAD）的 `replay --frames 120 --range 0600-06ff` 原始帧：
+
+| f | emu `$065E` | rust `$065E` |
+|---|---|---|
+| 1 | 00 | 00 |
+| 2 | FF | (无状态行) |
+| 3/10/30/60/90/120 | FF | 00 |
+
+即 **Rust 在整段里从未写 `$065E`**（不是扫得不对，而是扫描代码没被走到）。§2.4 六组门控全不改
+首分歧的原因由此清楚：门控改的是「进入 handler 后扫不扫」，而 HEAD 上 handler（MultiInit/MusicLoop
+→FindMusicInitIndex）在标题/开场段没被触达（`SoundEngine` 的静音径 `SFXNoiseInitFlags bit0`
+或 `SOUND_CYCLES` 链在早期即短路）。正确修法需在 `sound/hook.rs` + `frame/nmi.rs` 把 handler
+入口/静音径的触达按 asm 对齐，属新增写面（本卡未授权）。
+
+§2.4 的实验读数保留为「门控不是根因」的否证；§3 的「定层」结论改为：断点=**扫描未执行**，
+根因层在 `frame/nmi.rs::sound_engine` 的 cycle 分派/静音短路，而非 `find_music_init_index_writes` 写序。
