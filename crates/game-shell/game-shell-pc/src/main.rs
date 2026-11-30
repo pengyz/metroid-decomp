@@ -41,6 +41,9 @@ fn main() {
     // 校验由本进程做：文件可读、lag_frames 升序、且必须等于编译进二进制的窗口表，
     // 否则退出非零（不静默跳过）。
     let mut lag_oracle_path: Option<String> = None;
+    // #234：离线出声与寄存器写流落盘（headless 与 --script 一起用；与窗口实时同合成路径）。
+    let mut audio_dump: Option<String> = None;
+    let mut audio_log: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -71,6 +74,8 @@ fn main() {
             "--input-trace" => input_trace = args.next(),
             "--lag-oracle" => lag_oracle_path = args.next(),
             "--trace-out" => trace_out = args.next(),
+            "--audio-dump" => audio_dump = args.next(),
+            "--audio-log" => audio_log = args.next(),
             "--start-pos-frame" => {
                 start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
                     eprintln!("--start-pos-frame 需要正整数帧号");
@@ -102,6 +107,7 @@ fn main() {
                 println!("  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点");
                 println!("  --trace lag --trace-out FILE    # 逐帧工作量计费明细（JSONL，仅 --headless）");
                 println!("  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）");
+                println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 return;
             }
             other => {
@@ -111,6 +117,8 @@ fn main() {
         }
     }
 
+    let audio_out_path: Option<std::path::PathBuf> = audio_dump.clone().map(std::path::PathBuf::from);
+    let audio_log_path: Option<std::path::PathBuf> = audio_log.clone().map(std::path::PathBuf::from);
     // 资产包（ROM 派生数据的唯一载体；见 docs/spec/data-code-separation.md）。
     // 缺包 ⇒ 打印生成命令后退出——绝不静默回落到内置副本。
     if let Err(e) = game_core::pack::init_from_env() {
@@ -276,6 +284,8 @@ fn main() {
             start.as_ref(),
             lag_path.as_deref(),
             rom_path.as_deref(),
+            audio_out_path.as_deref(),
+            audio_log_path.as_deref(),
         ) {
             Ok(r) => {
                 if let Some(p) = wram_out.as_deref() {

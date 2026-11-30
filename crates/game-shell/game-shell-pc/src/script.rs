@@ -7,7 +7,7 @@
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
-use game_platform::{GameDriver, PadState, FRAME_H, FRAME_W};
+use game_platform::{AudioSink, GameDriver, PadState, FRAME_H, FRAME_W};
 
 use crate::CoreDriver;
 
@@ -456,6 +456,8 @@ pub fn run_scripted(
     start: Option<&StartRoom>,
     lag_out: Option<&Path>,
     rom_out: Option<&Path>,
+    audio_out: Option<&Path>,
+    audio_log: Option<&Path>,
 ) -> std::io::Result<RunReport> {
     let mut sink: Box<dyn Write> = match state_out {
         Some(p) => Box::new(BufWriter::new(std::fs::File::create(p)?)),
@@ -469,6 +471,16 @@ pub fn run_scripted(
     };
     // #233：ROM 执行入口 trace（JSONL）。同样只在显式 `--trace rom` 时建文件；未启用时
     // 下面的 `take()` 与 core 侧 note_* 都不产生任何状态变化（输出字节不变）。
+    // #234：离线出声——与窗口实时播放**同一合成路径**（`PcAudio` + `frame_boundary`）。
+    // `--audio-dump wav` 时把每帧 PCM 累积，结束落 44.1k/16bit/mono WAV；
+    // `--audio-log jsonl` 同时把该帧 APU 寄存器写流落盘，供与 SoundEngine 对表（验收第 3 条）。
+    let mut audio: Option<crate::PcAudio> =
+        if audio_out.is_some() || audio_log.is_some() { Some(crate::PcAudio::default()) } else { None };
+    let mut audio_log_sink: Option<Box<dyn Write>> = match audio_log {
+        Some(p) => Some(Box::new(BufWriter::new(std::fs::File::create(p)?))),
+        None => None,
+    };
+    let mut apu_scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
     let mut rom_sink: Option<Box<dyn Write>> = match rom_out {
         Some(p) => {
             game_core::frame::rom_trace::enable();
@@ -667,6 +679,20 @@ pub fn run_scripted(
             }
         }
         driver.step(pad.bits, 0);
+        if let Some(a) = audio.as_mut() {
+            // 与 `game_platform::runtime::run_frame` 同一环序：step → drain_apu → 写寄存器 → 帧界。
+            apu_scratch.clear();
+            driver.drain_apu(&mut apu_scratch);
+            for &(addr, value) in &apu_scratch {
+                a.write_reg(addr, value);
+            }
+            a.frame_boundary();
+            if let Some(sink) = audio_log_sink.as_mut() {
+                let writes: Vec<String> =
+                    apu_scratch.iter().map(|&(a, v)| format!("[\"{a:#06X}\",{v}]")).collect();
+                writeln!(sink, "{{\"frame\":{frame},\"writes\":[{}]}}", writes.join(","))?;
+            }
+        }
         // #182：`work_breakdown` 与 `account_iteration_work` 共用同一份计算（见
         // `frame/tick.rs`），所以这里的 total/bogged 就是引擎本帧真正用于 bog 的那组值。
         if let Some(out) = lag_sink.as_mut() {
@@ -768,6 +794,10 @@ pub fn run_scripted(
                 report.frames
             );
         }
+    }
+    if let (Some(a), Some(path)) = (audio.as_mut(), audio_out) {
+        let pcm = a.take_pcm();
+        crate::PcAudio::write_wav(path, &pcm)?;
     }
     Ok(report)
 }
