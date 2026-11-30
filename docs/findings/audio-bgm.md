@@ -46,8 +46,9 @@ game-shell-pc --headless --script /tmp/none600.script --frames 600 --audio-dump 
 | ② sink 有数据但设备未启动 | 窗口 sink 的 stdin 是否收到 PCM | 假 `aplay` 捕获 440,991 采样，与离线逐字节相同 | 排除（数据确实到达播放器进程） |
 | ③ 设备在跑但只出部分通道 | 窗口 PCM 与离线 PCM 是否同形 | 字节完全一致，四通道内容都在（含音乐包络与 `$4006/$4007` 音高写造成的波形） | 排除 |
 
-⇒ **排除 ①②③ 后，剩余最可能层 = 设备/播放器集成层（证据级别 B：可复现的静态推理 + 本机旁证，
-不是对用户机器故障的直接观测）**：本机 `aplay -q -t raw -f S16_LE -r 44100 -c 1 -` 直喂数据 `rc=0`，
+⇒ **排除 ①②③ 后，剩余最可能层 = 设备/播放器集成层**：本机追加观测——真 `paplay` 起播后
+`pactl list sink-inputs` 出现 `application.name = "paplay"` 的 sink input（即流确实进了 Pulse 默认 sink），
+故「设备在跑且收到流」在本机是 A 级；对**用户机器**仍是 B 级推断（无直接观测）：本机 `aplay -q -t raw -f S16_LE -r 44100 -c 1 -` 直喂数据 `rc=0`，
 PCM 也确认非静音；因此「窗口无声」只可能发生在「选错播放器/播放器打不开默认设备」这一步——
 而原实现 `PcAudio::start_live()` **只写死 `aplay`**，spawn 失败才提示，PulseAudio/PipeWire 会话里
 默认设备常只经 `paplay`/`pw-cat` 可见；spawn 成功但进程随后打不开设备时，写失败会**永久静默降级**，
