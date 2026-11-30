@@ -162,6 +162,12 @@ fn main() {
         }
     }
 
+    // #234：`--audio-dump/--audio-log` 只在无窗口脚本径实现；窗口模式传了却不生效就是
+    // 「静默无文件」的假证据，故显式拒绝（与 --trace 同纪律：要么成对生效，要么直接报错）。
+    if !headless && (audio_out_path.is_some() || audio_log_path.is_some()) {
+        eprintln!("--audio-dump/--audio-log 需要配 --headless --script（离线导出径）");
+        std::process::exit(2);
+    }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
     if headless {
         let script = match script_path {
