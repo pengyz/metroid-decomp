@@ -18,6 +18,32 @@ pactl list sink-inputs | grep -E "Sink Input|Buffer Latency|Sink Latency|applica
 - **Buffer Latency** = 客户端环形缓冲（软件层，随播放器参数变化）
 - **Sink Latency** = 驱动/重采样/硬件信宿侧（固定开销，随参数几乎不变）
 
+### 1.1 端到端：键按下帧 → 首个可听样本（5 次重复，A 级组合量）
+
+窗口/信宿读数只覆盖「播放器→信宿」一段；端到端还要含「输入→帧→采样→写 ring」。用同一台机的真实 `paplay` + 真实信宿测（**临时探针，未提交，测完已 revert**）：
+
+- `script.rs`：在应用按键前打 `KEYWALL f=<frame> us=<epoch微秒>`；`frame_boundary` 后按 60Hz `sleep 16.666ms` 喂信宿（不加节拍时 headless 会以 >60× 速度把 Pulse 缓冲堆到秒级，见下）。
+- `lib.rs`：`LiveSink` 每帧写 stdin 前打 `WRITEWALL f=<frame> us=<epoch微秒> n=735`。
+- 同跑期间每 100ms `pacmd list-sink-inputs | grep "current latency"` 采样，取本轮**中位**。
+- **端到端 = (WRITEWALL f=600 − KEYWALL f=600) + 并发信宿 current latency 中位**。前半段是键帧处理到该帧 PCM 写入 sink 的墙钟（A 级时钟），后半段是写入到可听的设备队列（A 级读数）——不是预算推算。
+- 脚本与 #239 的 APU 声事件同帧：jump `1-599 NONE / 600-601 A`；fire `1-599 NONE / 600-640 B`。
+
+| 试次 | 跳跃：键→写入 | 信宿中位 | 端到端 | 射击：键→写入 | 信宿中位 | 端到端 |
+|---|---|---|---|---|---|---|
+| 1 | 10.42ms | 16.67ms | **27.09ms** | 8.59ms | 16.67ms | **25.26ms** |
+| 2 | 9.06ms | 16.67ms | **25.73ms** | 9.26ms | 16.67ms | **25.93ms** |
+| 3 | 11.18ms | 16.64ms | **27.82ms** | 8.71ms | 16.67ms | **25.38ms** |
+| 4 | 9.41ms | 16.67ms | **26.08ms** | 10.12ms | 16.67ms | **26.80ms** |
+| 5 | 9.78ms | 16.67ms | **26.45ms** | 15.71ms | 16.67ms | **32.38ms** |
+| **中位 / 最大** | | | **26.45 / 27.82ms** | | | **25.93 / 32.38ms** |
+
+两点必须写明：
+
+1. **未加 60Hz 节拍的首批读数不可用**：同一探针下 `current latency` 后期出现 1986ms，原因是 headless 以远高于实时的速度喂 PCM，Pulse 缓冲被堆大（读取的是「积压量」，不是播放延迟）。加节拍后中位 16.67ms（= 一帧量子），复测表如上。
+2. **`rc=8` 与延迟无关**：`--start-preset bridge-tourian --headless` 在当前树落坐标未站稳触发 `[start] 坐标没有被落成`（`POS_DEADLINE_FRAMES`）；620 帧照跑、f600 键帧与写帧齐全，测量只用时间戳，不受影响。生产窗口径没有这条 exit。
+
+未采用 `parec` 录 monitor 求波形起点：BGM 与 SFX 共享同一信宿，波形起点无法唯一归因到被按键触发的 SFX；本表用两段 A 级时钟/读数组合，并已标注为组合法。
+
 ## 2. 逐层排除（A 级读数）
 
 | 层 | 假设 | 读数 | 判定 |
