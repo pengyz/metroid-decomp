@@ -1107,6 +1107,58 @@ def _anchor_sha(anchor: dict) -> str:
     return sha256_bytes(_json.dumps(payload, sort_keys=True, ensure_ascii=False).encode())[:16]
 
 
+def _pair_key(rust_anchor_sha: str, emu_sha256: str) -> str:
+    """emu 段工件与 rust 腿锚的世代配对键（#231）。
+
+    单看任意一侧都不够：rust 腿变了 `_check_resume_anchor` 会拒；但 emu 段工件被换成
+    另一世代（同尺寸不同内容）时旧锚仍一致、结论却是混跑的。配对键把两侧绑在一起。
+    """
+    return sha256_bytes(f"{rust_anchor_sha}:{emu_sha256}".encode())[:16]
+
+
+def _emu_artifact(out: Path, idx: int, a: int, b: int, rows: int) -> dict:
+    """emu 段工件指纹：文件 sha256/size/mtime + 行数（写进段结论，resume 时复核）。"""
+    rel = Path("emu") / f"seg-{a:06d}-{b:06d}.jsonl"
+    p = out / rel
+    if not p.exists():
+        raise ReplayError(f"emu 段工件不存在：{p}（段 {idx} [{a},{b})）")
+    return {"file": str(rel), "sha256": sha256_file(p), "size": p.stat().st_size,
+            "mtime": int(p.stat().st_mtime), "rows": rows}
+
+
+def _check_resume_pairing(old: dict, current_anchor: dict, out: Path) -> None:
+    """`--resume` 前校验 emu 段工件与 rust 腿的世代配对（#231）。
+
+    拒绝的三种情形：缺 emu 段工件（旧格式）、文件缺失/内容被换、pair_key 与当前 rust 锚不符。
+    缺任何一条就把「另一世代」的段结论当旧结论沿用 = 假分歧/假绿，所以一律 rc=2。
+    """
+    for e in old.get("segments", []):
+        if e.get("status") not in ("pass", "diverge"):
+            continue
+        idx, a, b = e.get("index"), e.get("from"), e.get("to")
+        art = e.get("emu_artifact")
+        if not isinstance(art, dict) or not art.get("sha256"):
+            raise ReplayError(
+                f"缺 emu 段工件（emu_artifact）：段 {idx} [{a},{b}) 的结论无法判断世代配对，"
+                f"拒绝 --resume；请去掉 --resume 从头重跑（旧格式 coverage 不能直接续跑）")
+        p = out / art["file"]
+        if not p.exists():
+            raise ReplayError(
+                f"emu 段工件缺失：seg{idx} [{a},{b}) 记录 {art['file']} 但文件不存在，"
+                f"拒绝 --resume（混跑其它世代会造出假分歧）")
+        cur_sha = sha256_file(p)
+        if cur_sha != art["sha256"] or p.stat().st_size != art.get("size"):
+            raise ReplayError(
+                f"emu 段工件世代不匹配：seg{idx} [{a},{b}) 记录 sha {art['sha256'][:16]}/"
+                f"{art.get('size')}B，磁盘上 {art['file']} 现在是 {cur_sha[:16]}/"
+                f"{p.stat().st_size}B；换回原世代或去掉 --resume 重跑该段")
+        if e.get("pair_key") != _pair_key(current_anchor["anchor_sha"], cur_sha):
+            raise ReplayError(
+                f"emu/rust 世代配对不匹配：seg{idx} [{a},{b}) 记录 pair_key {e.get('pair_key')}，"
+                f"当前 rust 锚 {current_anchor['anchor_sha']} + emu sha {cur_sha[:16]} ⇒ "
+                f"{_pair_key(current_anchor['anchor_sha'], cur_sha)}；两侧工件不同代，拒绝 --resume")
+
+
 def _check_resume_anchor(old: dict, current: dict) -> None:
     """`--resume` 前逐段校验 rust 腿锚；缺锚或锚不一致必须 fail-loud（#115）。
 
@@ -1159,6 +1211,8 @@ def run_segments(args, inputlog: Path, have: int, frames: int, seed: int) -> int
             raise ReplayError(f"coverage.json 不可解析，拒绝 --resume（{exc}）") from exc
         # #115：段结论必须与当前 rust 腿同一锚，否则改代码后 --resume 会沿用旧结论（假绿）。
         _check_resume_anchor(old, _current_rust_anchor(out, frames))
+        # #231：rust 腿锚只看单侧；emu 段工件换世代同样会让旧结论混跑，必须成对校验。
+        _check_resume_pairing(old, _current_rust_anchor(out, frames), out)
         # 已完成 = pass 或 diverge（分歧是合法结论，段本身已跑完并落了下一段检查点）；
         # 只有 fail/缺条目才需要重跑。否则中断一次就要把几十分钟的分段重跑一遍。
         prior = {e["index"]: e for e in old.get("segments", [])
@@ -1224,6 +1278,9 @@ def run_segments(args, inputlog: Path, have: int, frames: int, seed: int) -> int
                                       axis=axis, update_frames=update_frames)
                 (out / "emu").mkdir(exist_ok=True)
                 shutil.copy2(emu_jsonl, out / "emu" / f"seg-{a:06d}-{b:06d}.jsonl")
+                art = _emu_artifact(out, idx, a, b, len(emu))
+                entry["emu_artifact"] = art
+                entry["pair_key"] = _pair_key(rust_anchor["anchor_sha"], art["sha256"])
                 entry.update({"status": "pass" if cmp_["diverge_frames"] == 0 else "diverge",
                               "emu_rows": len(emu), "rust_rows": len(rust_rows),
                               "compared": cmp_["compared"],
@@ -1329,7 +1386,10 @@ def write_coverage(out: Path, inputlog: Path, frames: int, seg: int, args,
                   "movie_frames": have, "total_frames": frames, "segment_size": seg,
                   "range": args.range, "tag": args.tag,
                   "axis": getattr(args, "axis", "frames"),
-                  "update_frames": (sorted(update_frames) if update_frames else None)},
+                  # 本函数没有 update_frames 形参（分段/单段调用点各自持有），按同一口径现算，
+                  # 否则 axis=updates 的 coverage 写入直接 NameError（阻塞 --resume 复跑）。
+                  "update_frames": (sorted(input_change_frames(inputlog, frames))
+                                    if getattr(args, "axis", "frames") == "updates" else None)},
         "total_frames": frames, "segment_size": seg, "ran_frames": ran_to,
         "coverage_pct": round(100.0 * ran_to / frames, 2),
         "segments": entries,

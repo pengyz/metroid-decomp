@@ -87,3 +87,43 @@ def test_resume_rejects_changed_rust_leg(field, value, needle):
     with pytest.raises(trd.ReplayError, match="段结论失效") as ei:
         trd._check_resume_anchor(rep, cur)
     assert needle in str(ei.value)
+
+
+# ---------------------------------------------------------------- 世代配对（#231）
+def _emu_art(tmp_path, name="seg-000000-000100.jsonl", body='{"f":0}\n'):
+    """造一份 emu 段工件并返回 (文件, 段结论里的 artifact 字典)。"""
+    seg = tmp_path / "out" / "emu" / name
+    seg.parent.mkdir(parents=True, exist_ok=True)
+    seg.write_text(body, encoding="utf-8")
+    return seg, {"file": f"emu/{name}", "sha256": trd.sha256_file(seg),
+                 "size": seg.stat().st_size, "mtime": int(seg.stat().st_mtime), "rows": 1}
+
+
+def _paired_report(tmp_path):
+    a = _anchor()
+    rep = _report(a)
+    seg, art = _emu_art(tmp_path)
+    for e in rep["segments"]:
+        e["emu_artifact"] = art
+        e["pair_key"] = trd._pair_key(a["anchor_sha"], art["sha256"])
+    return rep, seg
+
+
+def test_resume_pairing_accepts_matching_generations(tmp_path):
+    rep, _seg = _paired_report(tmp_path)
+    trd._check_resume_pairing(rep, rep["rust_anchor"], tmp_path / "out")  # 不抛即通过
+
+
+def test_resume_pairing_rejects_swapped_emu_generation(tmp_path):
+    rep, seg = _paired_report(tmp_path)
+    seg.write_text('{"f":0,"generation":"other"}\n', encoding="utf-8")  # 换成另一世代
+    with pytest.raises(trd.ReplayError, match="emu 段工件世代不匹配") as ei:
+        trd._check_resume_pairing(rep, rep["rust_anchor"], tmp_path / "out")
+    assert "seg0" in str(ei.value)
+
+
+def test_resume_pairing_rejects_missing_emu_artifact(tmp_path):
+    rep, _seg = _paired_report(tmp_path)
+    rep["segments"][1].pop("emu_artifact", None)
+    with pytest.raises(trd.ReplayError, match="缺 emu 段工件"):
+        trd._check_resume_pairing(rep, rep["rust_anchor"], tmp_path / "out")
