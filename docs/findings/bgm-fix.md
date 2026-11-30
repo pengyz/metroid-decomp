@@ -159,3 +159,10 @@ python3 gates/cli.py check
 2. 真实断点是**音乐 tick 计数器相位**：`$0640/$0642`（音长计数）emu 比 rust 恰好大 1 帧、`$0641/$0643` 同步偏 1；`$066A/$066B`（曲内计数）同理；`$066E` 只在 f7-f10 段差（emu FF / rust 00），第 30 帧后消失；
 3. 即：**下游并没有「静音」，而是音乐 loop 的推进比 ROM 慢一拍**（或音乐队列起点晚一拍）；`$064D`/`beq` 提前退出的假设不再必需——先定位 `RunMusicLoopRoutine` 在 rust 里相对 emu 的调用相位。
 
+进一步的量化（同一产物逐帧看差量形状）：
+- f7/f8/f9/f10/f30/f60/f90/f120 的 `$0640/$0642` 差值**恒为 1**（emu=rust+1），`$0641/$0643/$066A/$066B` 同样 +1，说明不是「每帧越拉越开」，而是**开局少跑了一次音乐 loop 的 tick**（一次性 +1 的起点差），之后两边同速递增；
+- `$066E` 只在 f7–f10 差（emu FF / rust 00），f30 起回归一致；
+- 由于 `SOUND_CYCLES` 四链项与 asm `$B3B4` 的 jsr 序逐项一致（`crates/game-core/src/frame/nmi.rs:236-262`），差量形状更像**首帧 NMI 里 rust 少进一次 SoundEngine/MusicLoop**（初始化窗口），而非循环内计数逻辑错。
+⇒ 待验证的断点：`crates/game-core/src/frame/nmi.rs` 的 NMI→SoundEngine 调用时机在 `FrameCount` 起点前后是否比 ROM 少一拍（B 级候选）。
+
+
