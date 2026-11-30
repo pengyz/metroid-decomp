@@ -518,6 +518,11 @@ fn fire_samus_projectile_forwards(mem: &mut Manager) {
     mem.write_ram(base + 0x0D, sy.wrapping_sub(6)); // bullet.y = Samus.y − 6
     mem.write_ram(base + 0x0E, sx.wrapping_add(offset_x)); // bullet.x = Samus.x + offset
     mem.write_ram(base + 0x0C, shi); // bullet.hi = Samus.hi
+    // ROM `07:D260-D266`：`ldx Objects.0.status,y / dex / bne @exit / jsr SFX_BulletFire`
+    // ⇒ **仅 status==1（普通束）** 置 `$0681|=0x10`；波/冰已改 status=2/3，在各自分支置位。
+    if mem.read_ram(base) == 1 {
+        mem.or_sfx_sq1_init(0x10); // SFX_BulletFire（sfxSQ1_BulletFire）
+    }
     // Forwards @exit（$D269）：animIndex←ObjAnim_SamusStandFire(0x09（$857B-$8572）)
     // （SetSamusNextAnim（Index+delay0）——弹形态 ②（f810/820 射姿残差根因））
     mem.samus().set_anim_index(0x09);
@@ -570,6 +575,10 @@ fn fire_samus_projectile_upwards(mem: &mut Manager) {
     mem.write_ram(base + 0x0D, sy.wrapping_add(off_y));
     mem.write_ram(base + 0x0E, sx.wrapping_add(off_x));
     mem.write_ram(base + 0x0C, shi);
+    // ROM `07:D260-D266` 同款：仅普通束（status==1）置 `$0681|=0x10`。
+    if mem.read_ram(base) == 1 {
+        mem.or_sfx_sq1_init(0x10); // SFX_BulletFire（sfxSQ1_BulletFire）
+    }
     // 上射 @exit（$D2CC-$D2DC）：**不是** Forwards 的 StandFire——按离地与否选表
     // `StandAimUpFireAnimTbl`（$D2E3，值 $26 = ObjAnim_SamusPntUpFire）或
     // `AimUpFireMidairAnimTbl`（$D2E5，值 $34 = ObjAnim_SamusJumpPntUpFire），再 `SetSamusNextAnim`
@@ -603,6 +612,9 @@ fn set_samus_jump_anim(mem: &mut Manager, anim: u8) {
     mem.samus().set_anim_delay(4);
     mem.samus().set_jump_displacement(0);
     mem.write_ram(super::physics::SAMUS_SPEED_Y_I, 0xFC);
+    // ROM `07:CFF0: jsr sub_CBAC`（= `lda #$02; ldx #1; ora $0681; sta`）——起跳置
+    // `SFXSQ1InitFlags` bit1；SFX 数据/处理器已端口（`sound/mod.rs samus_jump_sfx_init`）。
+    mem.or_sfx_sq1_init(0x02); // SFX_SamusJump（sfxSQ1_SamusJump）
     // 【goal-r10+CFC3 Lx017/18（audit §3）】重力常数：$18=普通/$12=高跳齿轮
     // （低重力=高跳）——入口一次性。
     let gear = mem.read_ram(crate::ram_map::SAMUS_GEAR);
@@ -2565,5 +2577,32 @@ mod tests_shoot_aim {
         assert_eq!(slot0[0], 1, "子弹入槽 0（status=1）");
         assert_eq!(slot0[9], 4, "横射 speedX=+4（LEFT 未按）");
         assert_eq!(slot0[8], 0, "speedY=0 ⇒ 不是下射/上射");
+    }
+
+    /// #239 红测试①：起跳置 `SFX_SQ1_INIT` bit1（ROM `07:CFF0 jsr SFX_SamusJump` →
+    /// `07:CBAC lda #$02` → `ora $0681/sta`）。旧码无此写 ⇒ 位恒 0（先红后绿）。
+    #[test]
+    fn jump_sets_sfx_sq1_init_bit1() {
+        use crate::ram_map::SFX_SQ1_INIT;
+        let mut m = Manager::default();
+        m.write_ram(SFX_SQ1_INIT, 0);
+        set_samus_jump(&mut m);
+        assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x02, 0x02,
+                   "起跳须置 SFX_SQ1_INIT(0x0681) bit1（SFX_SamusJump）");
+    }
+
+    /// #239 红测试②：普通 power beam 开火置 `$0681` bit4（ROM `07:D260-D266`：
+    /// `ldx Objects.0.status,y / dex / bne @exit / jsr SFX_BulletFire`；`07:CBB4 lda #$10`）。
+    /// 波/冰分支已各自置 0x04/0x01，本测试锁普通束位并验波束不回归。
+    #[test]
+    fn power_beam_fire_sets_sfx_sq1_init_bit4() {
+        use crate::ram_map::SFX_SQ1_INIT;
+        let mut m = Manager::default();
+        m.write_ram(SFX_SQ1_INIT, 0);
+        fire_samus_projectile(&mut m);
+        assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x10, 0x10,
+                   "普通束开火须置 SFX_SQ1_INIT bit4（SFX_BulletFire）");
+        // 波束/冰束不回归由既有用例（apply_wave_beam/apply_ice_beam 的 0x04/0x01）覆盖；
+        // 本测试只锁普通束位（0x10）。
     }
 }
