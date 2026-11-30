@@ -377,6 +377,30 @@ mod tests {
         assert_eq!(mem.object(13).status(), 0);
     }
 
+    /// 链路：B 埋弹 → 引信 24 个奇数帧 → 起爆（0x0A）→ 爆炸相位递进。
+    /// 分段单测已覆盖各函数；这条钉「同一 Manager 上整链走通」。
+    #[test]
+    fn chain_launch_countdown_explode_on_one_manager() {
+        let mut mem = m();
+        give_bomb_gear(&mut mem);
+        press_fire(&mut mem);
+        check_bomb_launch(&mut mem);
+        assert_eq!(mem.object(13).status(), WA_LAY_BOMB);
+        mem.set_page_index(13 * 16);
+        bomb_init(&mut mem);
+        assert_eq!(mem.object(13).status(), WA_BOMB_COUNT);
+        assert_eq!(mem.object(13).die_delay(), 0x18, "引信 24 帧");
+        for i in 0..24 {
+            mem.set_frame_count(0x21 + 2 * i); // 只奇数帧递减
+            bomb_countdown(&mut mem);
+        }
+        assert_eq!(mem.object(13).status(), WA_BOMB_COUNT + 1);
+        assert_eq!(mem.noise_init_flags() & 0x10, 0x10);
+        let d0 = mem.object(13).die_delay();
+        bomb_explode(&mut mem);
+        assert_eq!(mem.object(13).die_delay(), d0.wrapping_add(1), "爆炸相位递进");
+    }
+
     /// 相位 1 只炸中心格：可炸瓦（$84）⇒ 占一个瓦片爆槽，指针 = 弹所在 RoomRAM 地址。
     #[test]
     fn explode_phase_one_claims_center_tile() {

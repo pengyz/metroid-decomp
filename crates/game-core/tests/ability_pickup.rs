@@ -79,3 +79,39 @@ fn missile_launch_does_not_panic_and_fills_slot_13() {
     assert_eq!(m.object(13).status(), 0x0B, "槽 13 = 导弹");
     assert_eq!(m.object(13).anim_index(), 0x8D, "导弹动画");
 }
+
+/// 导弹罐边界：已 0xFF 再拾取不变（`$FF + 5` 饱和钳回 `$FF`）。
+#[test]
+fn missile_pickup_already_full_stays_ff() {
+    let mut m = Manager::default();
+    room_item(&mut m, 0x09, 140, 44);
+    m.set_missile_count(0xFF);
+    m.set_max_missiles(0xFF);
+    assert_eq!(update_all_power_ups(&mut m), Some(0x09));
+    assert_eq!(m.missile_count(), 0xFF);
+    assert_eq!(m.max_missiles(), 0xFF);
+}
+
+/// 导弹罐：当前数从 0 补到 5、上限从 0 到 5（原版「同时补满当前数」的零基边界）。
+#[test]
+fn missile_pickup_from_zero_grants_five_and_five() {
+    let mut m = Manager::default();
+    room_item(&mut m, 0x09, 140, 44);
+    m.set_missile_count(0);
+    m.set_max_missiles(0);
+    assert_eq!(update_all_power_ups(&mut m), Some(0x09));
+    assert_eq!(m.missile_count(), 0x05);
+    assert_eq!(m.max_missiles(), 0x05);
+}
+
+/// 能量罐上限：第 7 罐（n=6）不再加罐，但仍 `Health=$99`、`$0107=(6<<4)|9`。
+#[test]
+fn energy_tank_seventh_caps_count_but_refills_health() {
+    let mut m = Manager::default();
+    room_item(&mut m, 0x0A, 140, 44);
+    m.set_energy_tank_count(0x06);
+    assert_eq!(update_all_power_ups(&mut m), Some(0x0A));
+    assert_eq!(m.energy_tank_count(), 0x06, "min(6, n+1) 钳在 6");
+    assert_eq!(m.read_ram(0x0107), (6 << 4) | 0x09, "Health+1 = (6<<4)|9");
+    assert_eq!(m.read_ram(0x0106), 0x99, "Health 满");
+}
