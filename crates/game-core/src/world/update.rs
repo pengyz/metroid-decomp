@@ -348,3 +348,105 @@ mod tests_scroll_door {
         assert!(!m.in_update_world, "正常返回后 in_update_world 必须为 false");
     }
 }
+
+/// 【#247】可暂停的 UpdateWorld 分段游标（#246 设计 §2 的落地面）。
+///
+/// 只描述「一个迭代的 UpdateWorld 进到哪个阶段」，不含 FC（FC 仍由 frame 层管）。
+/// 分段单位取 asm 件序（`: 07:CB29` 19 件）的自然边界：
+/// - `Enemies`：SpritePagePos←0 + UpdateAllEnemies（`07:F345`）——`F3AA` 的 30fps
+///   标位翻转在这里读 FC，房载窗口跨帧推进时它必须在 FC 冻结值上完成；
+/// - `Projectiles`：UpdateSamusProjectiles（`07:D4BF`）；
+/// - `Samus`：UpdateSamus（`07:CC0D`）——载房请求常在此段抬起；
+/// - `Remainder`：雕像/区域/电梯/门/碰撞/HUD/尾清余件（`uw_*` 串）。
+///
+/// 本类型供 `frame/` 侧持有（`Manager.world_ckpt`）；本卡未接线到 tick/engine
+/// （接线会改变 f466/f484 的 FC 相位，见 `docs/findings/tas-round23.md`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorldPhase {
+    #[default]
+    Enemies,
+    Projectiles,
+    Samus,
+    Remainder,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WorldCheckpoint {
+    pub phase: WorldPhase,
+}
+
+/// 推进一个阶段（每次调用只跑当前阶段，随后 `phase` 前进）。返回是否整轮完成。
+pub fn update_world_phased(mem: &mut crate::frame::Manager, ckpt: &mut WorldCheckpoint) -> bool {
+    match ckpt.phase {
+        WorldPhase::Enemies => {
+            mem.set_sprite_page_pos(0);
+            mem.in_update_world = true;
+            mem.draw_interrupted = false;
+            update_all_enemies(mem);
+            ckpt.phase = WorldPhase::Projectiles;
+            false
+        }
+        WorldPhase::Projectiles => {
+            update_samus_projectiles(mem);
+            ckpt.phase = WorldPhase::Samus;
+            false
+        }
+        WorldPhase::Samus => {
+            crate::samus::update_samus(mem);
+            ckpt.phase = WorldPhase::Remainder;
+            false
+        }
+        WorldPhase::Remainder => {
+            uw_area_routine(mem);
+            uw_elevator(mem);
+            uw_enemy_explosions(mem);
+            uw_mellows(mem);
+            uw_en_projectiles(mem);
+            uw_skree_projectiles(mem);
+            uw_samus_enter_door(mem);
+            uw_all_doors(mem);
+            uw_tile_blasts(mem);
+            uw_collision_detection(mem);
+            uw_display_bar(mem);
+            uw_pipe_bug_holes(mem);
+            uw_check_missile_toggle(mem);
+            uw_all_power_ups(mem);
+            uw_tourian_items(mem);
+            mem.in_update_world = false;
+            ckpt.phase = WorldPhase::Done;
+            true
+        }
+        WorldPhase::Done => true,
+    }
+}
+
+#[cfg(test)]
+mod world_ckpt_tests {
+    use super::*;
+
+    #[test]
+    fn phased_world_runs_enemy_ring_once_and_reaches_done() {
+        let mut m = crate::frame::Manager::default();
+        let mut ck = WorldCheckpoint::default();
+        crate::frame::rom_trace::enable();
+        let mut f345 = 0u32;
+        let mut f3aa = 0u32;
+        let mut phases = 0;
+        while !update_world_phased(&mut m, &mut ck) {
+            phases += 1;
+            assert!(phases < 8, "阶段机不得死循环");
+            if ck.phase == WorldPhase::Projectiles {
+                // Enemies 阶段已完成：整个敌环结束才进入 Projectiles
+                let t = crate::frame::rom_trace::take();
+                f345 += t.f345;
+                f3aa += t.f3aa;
+                assert_eq!(f345, 1, "UpdateAllEnemies 每轮恰一次（F345）");
+                assert_eq!(f3aa, 6, "F3AA 每槽一次（6 槽）");
+            }
+        }
+        assert_eq!(ck.phase, WorldPhase::Done);
+        assert!(phases >= 3, "真分段（Enemies→Projectiles→Samus→Remainder）");
+    }
+}
+

@@ -111,3 +111,50 @@ QA（对影）按 `analysis/traces/case-span227rom.cputrace.log`（`f−hf=15`�
 - ⇒ #227 把 f482/f483 标成 span 依据是「页面相等」，而页面相等可由「跑了但净变化为零」产生（#227 §1.2 自己写过）；把它当「不跑世界段」实现，是把观测误差误当机制。
 - ⇒ H/I 两版必然对不上：emu 无「某帧少跑一次 world」状态；差的是**帧内截断点**。I 的「跳过 f484 世界段」不改变 f484 的 10B，正是同一事实的镜像。
 - 判定：engine 层七版（A/C/E/F/G/H/I）穷举不可达；P1 仍未达。本卡收口，另开定界卡：只回答「`F351` 循环第 6 次后为什么停」（帧预算计数 / 门标志 / NMI 相位），复现命令=上面的逐帧计数。`crates/` 零改动。
+
+# #247 世界更新可暂停 checkpoint：分段骨架落地 + 接线否证
+
+> 卡：`tsk_01M8NYAT476GJ2WE8FAY5W`（按 #246 设计实现 span 帧可暂停世界更新）
+> 规格：`docs/spec/fc-span-timing.md`（rev6）+ `docs/spec/f482-span-fix-plan.md`
+> 树状态：HEAD 基线跑题（工作树仅本卡两文件），读数口径 = 600 帧
+> `python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog
+> --frames 600 --out /tmp/r247* --allow-rust-missing --lag-oracle
+> tools/lag_oracle/lag-frames-full-gameplay.json`
+
+## 1 结论
+
+1. **分段骨架已落**：`crates/game-core/src/world/update.rs` 新增 `WorldPhase`
+   （Enemies/Projectiles/Samus/Remainder/Done）与 `WorldCheckpoint`、
+   `update_world_phased(mem, &mut ckpt)`——每调用只推进一个 asm 件序边界，返回整轮完成。
+   单测 `world_ckpt_tests::phased_world_runs_enemy_ring_once_and_reaches_done`（F345=1、F3AA=6、
+   phase 真分段）绿。
+2. **接线否证（三变体，全部回滚）**：把「gameplay span 帧补一次世界更新」接进
+   `frame/engine.rs` 后，600 帧首分歧都在 **f484 `$0405` 12B**；把 FC 自增推迟到 span 收口
+   的变体首分歧提前到 **f467 `$0405` 8B**。即：**span 帧补世界更新会打穿 f484 的 FC 相位**，
+   与 #243/#246 两次实测同结论。
+3. **根因读数**：debug 探针显示 span tick（idx482/483）进入时 `FrameCount` **已是 211**，
+   而金腿（qa246 fcstate + 独立复跑）在 f482/f483 是 **210**、f484 才 211。补更新时 F3AA
+   按 211 翻 bit6 ⇒ f484 槽0 data05 由 0 变 0x40（12B 中的 8B）。
+4. **需要但不在本卡写面**：`Manager` 字段（`world_ckpt`）落点 `crates/game-core/src/state.rs`；
+   把「迭代内 FC 自增」搬到「阶段推进之后」需要改 `frame/tick.rs` 的 inc 时点并重验 f466 族
+   （本卡试过全局推迟 ⇒ f467 8B，故不是简单搬移）。这两项需 PMO 扩写面或另开卡。
+
+## 2 变体读数表
+
+| 变体 | 实现 | 600 帧首分歧 | 读数文件 |
+|---|---|---|---|
+| 基线（HEAD） | span 拍不跑世界段 | **无（0/600）** | `/tmp/r247base600` |
+| A | `is_gameplay_span` 且 `RoomNumber!=0xF1` 时 span 拍跑 `world_update_only` | **f484 `$0405` 12B** | `/tmp/r247e` |
+| B | A + span 末拍 `iter_span_fc=true`（FC 收口补 inc） | f484 FC=212（双增） | `/tmp/r247b` |
+| C | `tick` 尾：只要声明 span 就推迟 inc（`iter_span_fc=true`） | **f467 `$0405` 8B** | `/tmp/r247d` |
+
+基线 0/600 说明：**f484 本身在 HEAD 是对的**；#246 的「f484 12B」只在「span 拍重跑整段
+UpdateWorld」路径上出现（变体 A/B/C 全部复现），不是 HEAD 既有缺陷。
+
+## 3 边界与建议
+
+- 本卡实际改动：`world/update.rs`（分段骨架 + 单测）、本文件。`frame/`、`enemy/slot_cycle.rs`
+  保持 HEAD（实验已 `git checkout` 回滚）。
+- 建议：①扩写面到 `crates/game-core/src/state.rs`（`Manager.world_ckpt: WorldCheckpoint`）+
+  `frame/tick.rs`（迭代内 FC inc 时点），再接 `update_world_phased`；②或按 #246 的
+  「F345 入口 checkpoint/resume」另开规格卡，明确「哪一拍读 210、哪一拍读 211」再实现。
