@@ -60,6 +60,14 @@ pw-cat --playback --format=s16le --rate=44100 --channels=1 -
 `start_live_playback(&mut shell.audio)` 逐个尝试 `start_live_with(program,args)`（已有注入缝，不读 env），
 成功返回程序名；全部失败才打印「未找到可用播放器（aplay/paplay/pw-cat），本次静默运行」。
 
+**顺序不是死链**：存在 `/run/user/<uid>/pulse/native`（PulseAudio/PipeWire per-user 套接字）时
+先试 `paplay`，否则先试 `aplay`。原因：`aplay` 走 ALSA 默认设备，常落到另一张声卡/另一个 ALSA 设备，
+而桌面音量控制的默认 sink 是 Pulse 的——这正是「aplay 启动成功但人耳无声」的典型形态。
+套接字判定只看文件系统（`pulse_socket_present()`），不读环境变量（AGENTS §3.8）。
+
+本机实测（有 Pulse 套接字，假 `paplay` 捕获）：窗口启动打印 `[audio] 实时播放已启用（paplay, …）`，
+`/tmp/live_pa2.pcm` 120 帧 88,198 采样、RMS 1437.8（标题淡入段），`paplay --raw …` 直喂静音数据 `rc=0`。
+
 ## 4. 回归
 
 | 项 | 命令 | 读数 |

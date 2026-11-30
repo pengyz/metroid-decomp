@@ -437,33 +437,48 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
         })
 }
 
-/// 实时播放器回退链（#240）：aplay 依赖 ALSA 默认设备；PulseAudio/PipeWire 会话里
-/// 默认设备可能只经 `paplay`/`pw-cat` 可见。逐个尝试，返回实际使用的程序名。
+/// 实时播放器回退链（#240）：PulseAudio/PipeWire 会话里默认设备常只经 `paplay` 可见，
+/// 而 `aplay` 走 ALSA 默认设备可能落到另一声卡——所以有 Pulse 套接字时先试 `paplay`。
+/// 每个候选都复用 `start_live_with` 注入缝（不读环境变量），命中即返回程序名。
 fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static str> {
-    const CANDIDATES: &[(&str, &[&str])] = &[
-        (
-            "aplay",
-            &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
-        ),
-        (
-            "paplay",
-            &["--raw", "--rate=44100", "--channels=1", "--format=s16le"],
-        ),
-        (
-            "pw-cat",
-            &[
-                "--playback",
-                "--format=s16le",
-                "--rate=44100",
-                "--channels=1",
-                "-",
-            ],
-        ),
-    ];
-    for (program, args) in CANDIDATES {
+    const APLAY: (&str, &[&str]) = (
+        "aplay",
+        &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
+    );
+    const PAPLAY: (&str, &[&str]) = (
+        "paplay",
+        &["--raw", "--rate=44100", "--channels=1", "--format=s16le"],
+    );
+    const PWCAT: (&str, &[&str]) = (
+        "pw-cat",
+        &[
+            "--playback",
+            "--format=s16le",
+            "--rate=44100",
+            "--channels=1",
+            "-",
+        ],
+    );
+    let order: [( &str, &[&str]); 3] = if pulse_socket_present() {
+        [PAPLAY, APLAY, PWCAT]
+    } else {
+        [APLAY, PAPLAY, PWCAT]
+    };
+    for (program, args) in order {
         if audio.start_live_with(program, args) {
             return Some(program);
         }
     }
     None
+}
+
+/// 是否已有 PulseAudio/PipeWire 的 per-user 套接字（`/run/user/<uid>/pulse/native`）。
+/// 只看文件系统，不读环境变量（AGENTS §3.8）。
+fn pulse_socket_present() -> bool {
+    let Ok(entries) = std::fs::read_dir("/run/user") else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.path().join("pulse/native").exists() || entry.path().join("pulse").is_dir()
+    })
 }
