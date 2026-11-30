@@ -1985,3 +1985,32 @@ mod tests_choose_ending {
         assert_eq!(choose_ending([0x00, 0x00, 0xFF]), (1, 0));
     }
 }
+
+#[cfg(test)]
+mod tests_menu_updown {
+    use super::menu_choose;
+
+    /// #235（Human 更正）：原版就是 SELECT 切、START 确认，UP/DOWN **不参与**菜单。
+    /// 本测试是**原版语义的不变量扫描**（改前改后都绿），不是「修复」的判别测试。
+    #[test]
+    fn up_down_do_not_toggle_cursor() {
+        for joy in [0x08u8, 0x04u8, 0x0C] {
+            let o = menu_choose(joy, 0);
+            assert!(
+                !o.writes.iter().any(|&(a, _)| a == 0x0325),
+                "UP/DOWN 边沿 {joy:#04X} 不应切菜单光标（原版 $90D7 的 AND #$30 会滤掉）；actual writes={:?}",
+                o.writes
+            );
+            assert!(!o.jumped, "UP/DOWN 不应触发 START 分支");
+        }
+        // SELECT 仍然切换（0x20 边沿）。
+        let sel = menu_choose(0x20, 1);
+        assert!(sel.writes.iter().any(|&(a, v)| a == 0x0325 && v == 0), "SELECT 仍须切换 1→0");
+        // START 在 START 光标上仍跳到 InitializeStats。
+        let st = menu_choose(0x10, 0);
+        assert!(st.jumped, "START 在 START 光标上必须仍跳到 $932B");
+        // both-quirk：START|SELECT 同按两路皆不入。
+        let both = menu_choose(0x30, 0);
+        assert!(!both.jumped && !both.writes.iter().any(|&(a, _)| a == 0x0325));
+    }
+}
