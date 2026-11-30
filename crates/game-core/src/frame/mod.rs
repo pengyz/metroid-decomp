@@ -28,6 +28,7 @@ pub mod tick;
 mod tests;
 pub mod memory;
 pub mod nmi;
+pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
 pub mod rng;
 
 pub use clock::{VirtualClock, TARGET_FPS};

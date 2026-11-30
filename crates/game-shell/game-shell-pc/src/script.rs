@@ -455,6 +455,7 @@ pub fn run_scripted(
     pokes: &[Poke],
     start: Option<&StartRoom>,
     lag_out: Option<&Path>,
+    rom_out: Option<&Path>,
 ) -> std::io::Result<RunReport> {
     let mut sink: Box<dyn Write> = match state_out {
         Some(p) => Box::new(BufWriter::new(std::fs::File::create(p)?)),
@@ -464,6 +465,15 @@ pub fn run_scripted(
     // FILE 才建这个文件**；不传时下面每帧的 `lag_row` 一次都不会被调用，输出字节不变。
     let mut lag_sink: Option<Box<dyn Write>> = match lag_out {
         Some(p) => Some(Box::new(BufWriter::new(std::fs::File::create(p)?))),
+        None => None,
+    };
+    // #233：ROM 执行入口 trace（JSONL）。同样只在显式 `--trace rom` 时建文件；未启用时
+    // 下面的 `take()` 与 core 侧 note_* 都不产生任何状态变化（输出字节不变）。
+    let mut rom_sink: Option<Box<dyn Write>> = match rom_out {
+        Some(p) => {
+            game_core::frame::rom_trace::enable();
+            Some(Box::new(BufWriter::new(std::fs::File::create(p)?)))
+        }
         None => None,
     };
     writeln!(
@@ -662,6 +672,12 @@ pub fn run_scripted(
         if let Some(out) = lag_sink.as_mut() {
             let b = game_core::frame::tick::work_breakdown(&mut driver.engine.mem);
             writeln!(out, "{}", lag_row(frame, &b))?;
+        }
+        if let Some(out) = rom_sink.as_mut() {
+            let mut t = game_core::frame::rom_trace::snapshot(&mut driver.engine.mem);
+            writeln!(out, "{}", t.to_json_line(frame))?;
+            t = game_core::frame::rom_trace::take();
+            let _ = t;
         }
         // nudge 的退出条件：载房任务机开窗（`room_load_phase != 0`）**或**本帧真的滚了
         // （SCROLL_X 0→非 0）。后者是必须的：滚屏调用里 `check_update_name_table` 会当场

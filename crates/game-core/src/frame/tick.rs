@@ -295,6 +295,7 @@ use crate::ram_map;
 use crate::ram_map::*;
 
 pub fn main_loop_iter(mem: &mut Manager) {
+    crate::frame::rom_trace::note_uip(); // 主循环迭代入口（UIP 映射，见 rom_trace 注释）
     // 【Step 4 完成拍哨兵】cursor==0xFF=臂末窗（asm：例程体尾段自旋窗——rts 后迭代
     // 收尾 `inc FrameCount`（prg7:207）落本窗尾）。无 prelude（同迭代早过 RandomNumbers/
     // CheckBankSwitch/UpdateTimer——emu 0x01/0x1B 窗各仅 1 次 TD dec 实录，map-v2 §3）；

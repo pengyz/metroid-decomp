@@ -16,8 +16,10 @@ use crate::ram_map;
 /// ④JumpEngine：0=ExitSub/1=Resting/2=Active/3=Explode/4=Frozen/5=Pickup/6=Hurt/
 /// ≥7⇒RemoveEnemy。件径=敌域 L2 单位（engine::update_enemy_*）会师面。
 pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
+    crate::frame::rom_trace::note_f345();
     let mut x: u8 = 0x50; // _sizeof_Ens-_sizeof_Ens.0（5 槽×16）
     loop {
+        crate::frame::rom_trace::note_f351(); // 每槽一次 UpdateEnemy（07:F351）
         // 【goal-轮45 可见位直证】敌B bit1（金方冻结=离屏）。
     // 【goal-轮97 updateAll 径直证】敌更新调用（金方冻径）。
     // 【goal-轮144 updateAll 遍历径直证】敌更新调用链（paradox 解）。
@@ -32,6 +34,7 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
             x = if x == 0 { break } else { x - 0x10 };
             continue;
         }
+        crate::frame::rom_trace::note_f3aa(); // 07:F3AA
         update_en_data05_bit6(mem, x); // $F3AA（30fps 标位翻转）
         // EnemyStatusPreAI←status（asm prg7:10511 `lda EnsExtra.0.status/sta EnemyStatusPreAI`
         // ——分派前捕获，激活同帧 AI 例程据它拦 Resting（crawler.asm:8-11——路径分叉根因件
@@ -57,6 +60,7 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
 /// UpdateEnemy_CheckIfVisible（**asm 内容锚** `: 07:F37F`——r26）：
 /// data05 bit1≠0⇒退出；否则位置/半径→IsObjectVisible⇒**不可见双返**（跳过该敌）。
 pub(crate) fn enemy_check_if_visible(mem: &mut crate::frame::Manager, x: u8) -> bool {
+    crate::frame::rom_trace::note_f37f(); // 07:F37F 实际入口
     // 【goal-轮64 闩置位帧直证】draw visible 写面（闩自持差源）。
     if mem.read_ram(0x0400 + x as u16 + 5) & 0x02 != 0 {
         return true; // $F37F bit1 闩=1 ⇒ 免 fresh 检（视为可见）
