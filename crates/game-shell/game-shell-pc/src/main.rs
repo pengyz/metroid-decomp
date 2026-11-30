@@ -334,6 +334,13 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // 实时出声：接系统播放器（aplay 读本壳合成的 44.1k mono PCM）。缺设备只提示，
+    // 不影响画面/输入/存档；无设备时 `PcAudio` 仍写 PCM 缓冲（离线 WAV 路径不变）。
+    if shell.audio.start_live() {
+        eprintln!("[audio] 实时播放已启用（aplay, S16_LE/44100/mono）");
+    } else {
+        eprintln!("[audio] 未找到可用播放器（aplay），本次静默运行；安装 alsa-utils 即可出声");
+    }
     let n = match input_trace.as_deref() {
         None => run_game(&mut driver, &mut shell, frames),
         Some(path) => {

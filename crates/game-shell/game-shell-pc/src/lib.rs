@@ -77,11 +77,32 @@ pub struct PcAudio {
     apu: game_platform::apu::Apu,
     pcm: Vec<i16>,
     frames: u64,
+    /// 实时播放管道（子进程 stdin）。`None` = 无设备/未启用/写失败后降级；
+    /// 降级只关掉出声，PCM 缓冲与帧节拍照常（离线 `take_pcm` 仍可读）。
+    live: Option<LiveSink>,
+}
+
+/// 播放子进程（默认 `aplay` 读 stdin 的裸 PCM：S16_LE/44100/mono）。
+/// 用系统播放器而不是内嵌音频后端，是为了不引入平台依赖（AGENTS §2）、
+/// 也不让缺设备时的失败向上传染——放不出声只降级，不影响模拟。
+struct LiveSink {
+    child: Option<std::process::Child>,
+    stdin: Option<std::process::ChildStdin>,
+}
+
+impl Drop for LiveSink {
+    fn drop(&mut self) {
+        // 先关 stdin（子进程读到 EOF 会自然退出），再回收，避免僵尸进程。
+        self.stdin.take();
+        if let Some(mut c) = self.child.take() {
+            let _ = c.wait();
+        }
+    }
 }
 
 impl Default for PcAudio {
     fn default() -> Self {
-        Self { regs_seen: 0, apu: game_platform::apu::Apu::new(), pcm: Vec::new(), frames: 0 }
+        Self { regs_seen: 0, apu: game_platform::apu::Apu::new(), pcm: Vec::new(), frames: 0, live: None }
     }
 }
 
@@ -94,6 +115,48 @@ impl PcAudio {
     /// 已推进的帧数。
     pub fn frames(&self) -> u64 {
         self.frames
+    }
+
+    /// 是否已接上实时播放设备（子进程存活且写入未失败）。
+    pub fn live_active(&self) -> bool {
+        self.live.is_some()
+    }
+
+    /// 接上系统播放器开始实时出声（`aplay` 读 stdin 裸 PCM）。
+    ///
+    /// 返回 false 表示本机没有可用播放器/设备——调用方只提示，不报错：
+    /// 无声不该阻止游戏运行（离线 WAV 路径仍完整）。
+    pub fn start_live(&mut self) -> bool {
+        self.start_live_with(
+            "aplay",
+            &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
+        )
+    }
+
+    /// 可注入命令版本（测试用；生产入口固定 `aplay`，不读环境变量——AGENTS §3.8）。
+    pub fn start_live_with(&mut self, program: &str, args: &[&str]) -> bool {
+        use std::process::{Command, Stdio};
+        if self.live.is_some() {
+            return true;
+        }
+        match Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(mut child) => {
+                let stdin = child.stdin.take();
+                if stdin.is_none() {
+                    let _ = child.wait();
+                    return false;
+                }
+                self.live = Some(LiveSink { child: Some(child), stdin });
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     /// 把 PCM 落成 WAV（16-bit mono 44.1 kHz；零依赖，供人耳/工具核对）。
@@ -132,7 +195,27 @@ impl AudioSink for PcAudio {
         for _ in 0..CYCLES_PER_FRAME {
             self.apu.clock_cpu();
         }
-        self.pcm.extend_from_slice(&self.apu.take_samples());
+        let samples = self.apu.take_samples();
+        self.pcm.extend_from_slice(&samples);
+        if let Some(sink) = self.live.as_mut() {
+            // 写失败（播放器被关/设备断）⇒ 永久降级为静默，不重试、不 panic。
+            let mut broken = false;
+            if let Some(stdin) = sink.stdin.as_mut() {
+                use std::io::Write;
+                let mut bytes = Vec::with_capacity(samples.len() * 2);
+                for s in &samples {
+                    bytes.extend_from_slice(&s.to_le_bytes());
+                }
+                if stdin.write_all(&bytes).and_then(|_| stdin.flush()).is_err() {
+                    broken = true;
+                }
+            } else {
+                broken = true;
+            }
+            if broken {
+                self.live = None;
+            }
+        }
         self.frames += 1;
     }
 }
@@ -296,6 +379,32 @@ mod audio_tests {
         }
         let pcm = a.take_pcm();
         assert!(pcm.iter().any(|&v| v > 0), "pulse 使能后应有非零采样");
+    }
+
+    /// 实时播放：设备命令不存在时必须**降级**而不是 panic/报错。
+    #[test]
+    fn live_playback_rejects_missing_program() {
+        let mut a = PcAudio::default();
+        assert!(!a.start_live_with("/nonexistent/audio-device", &[]));
+        assert!(!a.live_active());
+        a.frame_boundary();
+        assert!(a.frames() == 1, "无设备时帧节拍照常推进");
+    }
+
+    /// 实时播放：命令可用时把 PCM 真正写进子进程 stdin（用 `cat` 当假设备）。
+    #[test]
+    fn live_playback_streams_to_child() {
+        let mut a = PcAudio::default();
+        assert!(a.start_live_with("cat", &[]));
+        assert!(a.live_active());
+        a.write_reg(0x4015, 0x01);
+        a.write_reg(0x4000, 0xBF);
+        a.write_reg(0x4002, 0x80);
+        a.write_reg(0x4003, 0x00);
+        a.frame_boundary();
+        assert!(a.live_active(), "子进程存活时保持激活");
+        // 降级只丢出声，PCM 缓冲不受影响。
+        assert!(a.take_pcm().iter().any(|&v| v != 0));
     }
 
     /// WAV 头部字段正确且长度 == 44 + 2×采样数。
