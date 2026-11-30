@@ -17,14 +17,14 @@
 
 **同一段 PCM 对照**（600 帧、无输入，标题曲起播段）：
 
-| 指标 | 窗口（假 `aplay` 捕获 stdin） | 离线 `--audio-dump` |
+| 指标 | 窗口（假播放器捕获 stdin，a24bc342 后=假 `paplay`） | 离线 `--audio-dump` |
 |---|---|---|
 | 采样数 | 440,991 | 440,991 |
 | RMS | 2273.4 | 2273.4 |
 | 峰值 | 11926 | 11926 |
 | 字节一致 | **完全相同**（`live.pcm == dump 的 frames`） | — |
 
-**版本口径**：上表的窗口读数取自 `8a25a42c`（回退链 aplay 优先）时的实跑；最终 HEAD（`a24bc342`）
+**版本口径**：上表窗口读数最初在 `8a25a42c`（回退链 aplay 优先、假 `aplay` 捕获）阶段取得；`a24bc342` 后本机窗口改走假 `paplay`（`/tmp/live_pa2.pcm`，120 帧 88,198 采样、RMS 1437.8），最终 HEAD（`a24bc342`）
 已改为「有 `/run/user/<uid>/pulse/native` → `paplay` 优先」，本机窗口现在打印
 `[audio] 实时播放已启用（paplay, S16_LE/44100/mono）`。两次只是「选中哪个播放器」不同，
 合成的 PCM 同源（同一 `PcAudio`），故 §1 的逐字节一致结论对最终代码同样成立。
@@ -90,4 +90,5 @@ pw-cat --playback --format=s16le --rate=44100 --channels=1 -
   或 `game-shell-pc --headless --start-preset bridge-tourian --frames 900 --audio-dump /tmp/bgm.wav` 区分合成与设备。
 - 播放器**启动后死亡**（设备被占用/挂起）仍会静默降级——检测子进程存活需要改
   `crates/game-shell/game-shell-pc/src/lib.rs`（本卡写面外），建议单开小卡。
+- **`pulse_socket_present()` 是启发式**：只判「存在某个 `/run/user/*/pulse`」，多用户机上可能命中别人的套接字而优先 `paplay`；此后 spawn 成功但连不上自己的 Pulse ⇒ 又退回静默，且当前检测不到「启动后死亡」（同上一条缺陷）。改成按当前 uid 取套接字需要 `$XDG_RUNTIME_DIR`/getuid，会引入 env 钩子或 libc 依赖，未做。
 - 只改 `main.rs`（+34 行）；未动合成器/引擎阈值/判定面。
