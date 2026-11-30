@@ -58,3 +58,28 @@ Rust 把「主循环体（C0BC）→ `GameEngine` → `UpdateWorld`（`07:CB29`�
 - 未改 lag 表、未改 `load_enemy`；`crates/` 零改动入库。
 
 检查：`python3 gates/cli.py check`（见提交前输出）。
+
+## 8. 二轮返工实测（已回滚）：跨到 tick.rs 的两种「恢复」仍然把相位打乱
+
+按 QA 建议把 `main_loop_iter` 拆出世界段入口后，我做了两次 tick 层实验（均在 `/tmp` 跑、跑完 `git checkout`）：
+
+| 变体 | 做法 | 2400 首分歧 | 分歧 |
+|---|---|---|---|
+| F | gameplay span 拍跑 `world_phase`（`update_world`），span 排空后的下一主拍 `request_skip_world_once()` 跳过世界段；gameplay 判据 `GameMode==0` | **f28 `$0405` 6B**（emu0/rust64） | 2291/2375 |
+| G | 同 F，但 gameplay 判据改 `MainRoutine==3` | **f467 `$0405` 5B**（emu64/rust0） | 1769/2366 |
+
+读数：`/tmp/r228f/report.json`、`/tmp/r228g/report.json`。
+
+结论收紧为：**在「每帧一个主循环体」的现有 Rust 结构里，把世界段搬到 span 拍会让世界段与 emu 的帧相位错开（F 从 f28 起、G 从 f467 起），不是「补不补一次 F345」的开关问题**。要落地 #227 §4 的语义，前置必须是：
+
+1. 在 tick 层先做 `F345` 逐帧计数探针（f481–f485、f1901–f1905），确认「一轮迭代在 emu 侧到底几次 UpdateWorld、分别落在哪几帧」；
+2. 再按读数决定 span 拍跑几次、主拍跳不跳；
+3. 之后才谈 P1–P4 与单测。
+
+## 9. 拆分方案（待 PMO 批准写面后采用）
+
+- `crates/game-core/src/frame/tick.rs`：`pub fn world_phase(mem)`（只做 `update_world`）；`pub fn request_skip_world_once()` + `game_engine` 内一次性消费（已试写、已回滚）；
+- `crates/game-core/src/frame/engine.rs`：span 分支 gameplay 拍调 `world_phase`，span 排空后下一主拍请求跳过世界段（已试写、已回滚）；
+- 单测（≥3）：boot span 不跑世界段；gameplay span 跑且同一轮只一次；跳过标志消费一次即清。
+
+以上两实验都回滚，crates 干净（`git status` 无 engine.rs/tick.rs）。
