@@ -1,90 +1,96 @@
-# #226 f1904 槽 4/5「生成时序」实现：span 帧补更新的否证
+# #226 f1904 槽 4/5「生成时序」实现：补算实测无效（否证交付，rev2）
 
 > 卡：#226（tsk_01M8N6ERR0XK2A4ZFNAM48）
-> 规格：#225 `docs/spec/f1904-spawn-timing.md`（rev7，C5 被否证；根因方向 C3）
-> HEAD：`72297828`（工作树另有他人未跟踪/暂存文件，本卡只写本文件）
-> 结论：**按 #225 §3「span 帧补跑敌更新」盲改会引入更早的首分歧，属否证交付**（PMO thread seq5：若 span 帧是「部分跑」就按否证交，另开规格卡）。
+> 规格：#225 rev7 `docs/spec/f1904-spawn-timing.md`（C3=span 帧世界更新缺失，B 级）
+> HEAD：`3b240351`（基线上）；本文件随 rev2 更新
+> 结论：**按 #225 §3 的「gameplay span 补敌人更新」实测会让首分歧前移**（f1904→f484），
+> 故不落该实现；这是 QA seq7「若前移就贴读数，那才算补算无效的否证」所指的否证路径。
 
-## 0. 结论
+## 0. 结论（rev2 更正 rev1）
 
-1. **Rust 的 span 帧清单（探针实测，27 拍）**：`f2, 5, 21–27, 482, 483, 672–674, 947, 948, 1136, 1137, 1309, 1310, 1572–1574, 1901, 1902, 2253, 2254`。其中 f1901/f1902 与 emu 的 `data05` bit6 翻转帧（1901、1902）**恰好重合**，f1903 不是 span（Rust 该帧照常跑主循环体）。
-2. **span 分支当前确实不跑任何世界更新**（`crates/game-core/src/frame/engine.rs:239-247`：`iter_span_left -= 1`，随后直接 `end_of_tick_gate`），这是代码结构事实，不需要靠 state 行推。
-3. **实验：给 span 帧补 `update_all_enemies` 反而更坏**。
-   - 改法：`enemy/slot_cycle.rs` 新增 `update_enemies_during_span()`（内部就是 `update_all_enemies`），`engine.rs` 的 span 分支调用它。
-   - 结果（同一 schedule + 同一 lag 表、2400 帧）：首分歧从 **f1904（4B）前移到 f3（3B）**：
-     `$0415/$0435/$0455` emu=`00` vs rust=`40`（boot span f2/f5 上就多翻了一次 bit6）。
-   - f1904 的差从 4B 变成 **7B**（多出 `$0405/$0421/$0425`）。
-   ⇒ 「span 帧一律补跑敌更新」不是 ROM 行为：boot span（f2/f5/21–27）与 gameplay span（1901/1902）不能同一处理，且 f1903（非 span）本身就要跑更新。
-4. **因此本卡不改任何 crates 代码**，把 `$0431` 的 4B 留在 f1904，并按 #225 §5 的 B 级待钉项交回：需要一张规格卡先钉「哪些 span 帧 ROM 真的跑 `UpdateAllEnemies`、跑哪些槽/哪些子步」，再开实现卡。
+1. **Rust span 帧清单（探针，干净代码 + lag 表，2400 帧）**：
+   `f2, 5, 21–27, 482, 483, 672–674, 947, 948, 1136, 1137, 1309, 1310, 1572–1574, 1902, 1903, 2165, 2166, 2346, 2347`。
+   （rev1 写的 f1901/f1902 是**实验版带 `update_enemies_during_span` 时的帧号**；干净版是 f1902/f1903。rev1 的偏差已在此更正。）
+2. span 分支结构上不跑世界更新：`crates/game-core/src/frame/engine.rs:239-247`（`iter_span_left -= 1` 后直接 `end_of_tick_gate`）。
+3. **补算实测（两版，都退回）**：
+   - 版 A（所有 gameplay span 补 `update_all_enemies`）：首分歧 **f1904 4B → f484 12B**；
+   - 版 B（只在该迭代第一个 span tick，`iter_span_left==2` 时补）：首分歧 **f484 10B**。
+   - 两版都**前移 1420 帧**，命中验收条款 3 的「不得前移」⇒ 判为无效。
+4. **前移的现场**（`$0435/$0445`，emu vs 版 A）：emu f482 已翻转（`40/1A`），而 Rust 的 f484 主循环又翻一次（`00/5A`）——Rust 的 30fps 动画标相位与 emu 在 f482–f484 差一帧；补算把 f482 的翻转补上后，f484 就多翻一次 ⇒ **残差是每敌动画定时器/FC 相位，不是「span 帧漏跑世界更新」**。
+5. **不落实现的理由**：任何把首分歧从 f1904 前移到 f484 的改动都是回退；本卡按否证交，建议 PMO 另开一张「enemy data05 bit6 / FC 相位 vs span」规格卡（本卡 §4 给判据）。
 
-## 1. 探针方法与产物（可复跑）
+## 1. 探针（先钉）
 
-临时探针（跑完已 `git checkout` 复位，未入库）：
+临时 eprintln（跑完 `git checkout` 复位，未入库）：
 
-- `crates/game-core/src/frame/engine.rs` span 分支加 `eprintln!("PROBE span tick f={} left={}", …)`；
-- `crates/game-core/src/enemy/slot_cycle.rs` 的 `update_enemies_during_span` 入口加一行 `eprintln!("PROBE span enemy update …")`；
-- 命令与产物：
+- `frame/engine.rs` span 分支打印 `frame_index / MainRoutine / iter_span_left / iter_gates`；
+- 命令：
 
 ```bash
 cargo build -q -p game-core --bin rust_screenshot
 target/debug/rust_screenshot --schedule /tmp/r208-on/scenario-rust.sched \
-  --state-out /tmp/r226-probe.jsonl 2>/tmp/r226-probe.log
-grep -c 'PROBE span tick' /tmp/r226-probe.log       # 27
-grep 'PROBE span tick' /tmp/r226-probe.log | head   # f2/5/21…
-```
-
-实验版读数：`/tmp/r226-after.jsonl`（带 lag 表）+ 与 emu `$0400-$04FF` 逐字节比：
-
-```bash
-target/debug/rust_screenshot --schedule /tmp/r208-on/scenario-rust.sched \
   --lag-oracle tools/lag_oracle/lag-frames-full-gameplay.json \
-  --state-out /tmp/r226-after.jsonl
+  --state-out /tmp/r226-probe3.jsonl 2>/tmp/r226-probe3.log
 ```
 
-对照（未改代码，带表）：`/tmp/r226-before.jsonl`，首分歧 f1904 `$0431` 4B（emu `77 5A 58 18` / rust `78 1A 18 58`）。
+- 读数：boot span `f2/f5`（MainRoutine `00`）、`f21–27`（MainRoutine `02`）；gameplay span 全部 `MainRoutine=03`。
+- gameplay 段内：`f482 left=2 gates=[0]`、`f483 left=1 gates=[]`、`f1902 left=2 gates=[0]`、`f1903 left=1 gates=[]`。
 
-## 2. 改前必红（#224 守卫，实测两次输出）
+## 2. 版 A：所有 gameplay span 补算
 
-当前登记 = f1904，守卫对未改代码是绿（登记与实况一致）：
-
-```
-计算首分歧: f1904 $0431 emu=119 rust=120 diff_bytes=4
-PASS ✓ 首分歧与登记一致（tools/tas_expectations.json）
-rc=0
-```
-
-把「期望」设成修复后的目标（f1905）即红（这就是本卡要消掉的失败）：
-
-```
-计算首分歧: f1904 $0431 emu=119 rust=120 diff_bytes=4
-FAIL ✗ 首分歧与登记/报告不一致：
-  - frame: 期望 1905 实际 1904
-rc=1
+```rust
+if self.mem.read_ram(crate::ram_map::MAIN_ROUTINE) == 3 {
+    crate::enemy::slot_cycle::update_enemies_during_span(&mut self.mem);
+}
 ```
 
-命令：
+读数（`/tmp/r226-spanall.jsonl` 与 `/tmp/r208-on/emu-traces/*2400.frames.jsonl` 逐字节比）：
 
-```bash
+```
+首分歧: f484，12B：$0405 $0415 $0425 $0435 $0440 $0441 $0445 $044A $0450 $0451 $0455 $045A
+```
+
+## 3. 版 B：只在第一个 span tick 补算
+
+```rust
+if mr == 3 && self.mem.iter_span_left == 2 { update_enemies_during_span(..); }
+```
+
+读数（`/tmp/r226-spanfirst.jsonl`）：
+
+```
+首分歧: f484，10B（比版 A 少 $044A/$045A）
+```
+
+两版共因：f482 是 span（emu 该帧翻 `$0435/$0445`），补算后 Rust 在 f482 也翻；但 Rust f484 的主循环更新**又翻一次**（`$0435` 从 `40` 回到 `00`），而 emu f484 保持 `40` ⇒ 前移。
+
+## 4. 结构测试（清单第 4 条，落在写点）
+
+`crates/game-core/src/enemy/slot_cycle.rs::tests_span_slot_update`（2 条，lib 1232 passed）：
+
+1. `slot4_bit6_follows_frame_count_parity`：FC 0→1 时槽 4 的 `$0405` bit6 必须翻转（`update_en_data05_bit6`，asm `07:F3AA`）；
+2. `slot5_bit6_shares_same_write_path`：槽 5 同一写点、公式 `((x>>4)^FC)&1` 的 bit0。
+
+这两条钉住「槽 4/5 在该帧更新」的**唯一写点**；span 分支本身只是调用方。补算实现没入库，因此没有把「所有 span 都更新」钉成契约。
+
+## 5. 改前必红（#224 守卫）
+
+```
 python3 tools/tas_firstdiv_guard.py \
   --report /tmp/r208-on/report.json \
   --emu /tmp/r208-on/emu-traces/tas-lordtom-metroid-100p-2400.frames.jsonl \
   --rust /tmp/r226-before.jsonl --expect tools/tas_expectations.json
+# → 计算首分歧: f1904 $0431 emu=119 rust=120 diff_bytes=4
+# → PASS ✓ rc=0
 ```
 
-## 3. 为什么「span 帧补更新」不能照抄
+```
+# 期望设成 f1905 即红
+# → FAIL ✗ frame: 期望 1905 实际 1904，rc=1
+```
 
-| 帧 | emu 槽4/5 data05 | Rust span？ | 说明 |
-|---:|---|---|---|
-| 1900 | 58/18 | 否 | 正常帧 |
-| 1901 | 18/58 | **是** | 翻转，与 span 重合 |
-| 1902 | 58/18 | **是** | 翻转，与 span 重合 |
-| 1903 | 58/18 | 否（主循环照跑） | 不翻转 ⇒ Rust 若在 span 只补 1901/1902 也必须保证 1903 不多翻 |
-| 1904 | 58/18（生成后保留） | 否（表跳过） | 4B 首分歧帧 |
+## 6. 边界与遗留
 
-⇒ 「span 帧跑/不跑」不足以决定行为：1903 是普通帧但不翻转（emu 停拍），1901/1902 是 span 且翻转。补更新必须同时满足「1903 不翻」，这不是在 span 分支加一次 `update_all_enemies` 能表达的。
-
-## 4. 边界与遗留
-
-- 未改 `crates/`、未改 `tools/tas_expectations.json`；首分歧仍是 f1904 `$0431` 4B。
-- 未做：2400 首分歧不前移的验证（因为否证交付，没有可交付的修复）；#225 §5 的「span 帧具体跑哪些子步」仍是 B 级，需要逐帧 `UpdateAllEnemies` 入口探针（NMI/cycle 级）先钉。
-- boot span 与 gameplay span 必须分开处理：本卡实验已证 boot span 上补更新会把首分歧推到 f3。
+- `crates/` 只加了 2 条结构测试（`enemy/slot_cycle.rs` 的 `tests_span_slot_update`）；`frame/` 无改动；`tools/tas_expectations.json` 未改（首分歧仍是 f1904）。
+- 未做 2400「不前移」的通过验证——因为交付是否证，补算版读数已贴（前移 f484），可作为后续卡的反例锚。
+- 后续卡建议判据（给规格卡用）：`$0435/$0445` 的 30fps 翻转相位在 f482–f484 与 f1895–f1908 两段都对齐后，再看 f1904 的 4B 是否消失；单独补 span 帧的敌更新不能改变相位。

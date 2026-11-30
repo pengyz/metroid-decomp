@@ -207,3 +207,40 @@ pub(crate) const EN_DELAY: u16 = 9;
 
 
 
+
+#[cfg(test)]
+mod tests_span_slot_update {
+    use super::*;
+
+    /// 结构测试 1（#226 清单第 4 条）：槽 4 的 `data05` bit6 写点按 `(x>>4)^FC` 翻转——
+    /// 这是 span 帧若补算时必须走到的写入路径（`update_en_data05_bit6`，asm `07:F3AA`）。
+    /// 用 typed 视图（`mem.enemy(x)`）读写，不引入裸地址。
+    #[test]
+    fn slot4_bit6_follows_frame_count_parity() {
+        let mut m = crate::frame::Manager::default();
+        let slot = 4u8;
+        let x = slot << 4; // UpdateEnemy 用字节偏移 $0400+x
+        m.enemy(slot).set_data05(0x00);
+        m.set_frame_count(0x00);
+        update_en_data05_bit6(&mut m, x);
+        let d0 = m.enemy(slot).data05() & 0x40;
+        m.set_frame_count(0x01);
+        update_en_data05_bit6(&mut m, x);
+        let d1 = m.enemy(slot).data05() & 0x40;
+        assert_ne!(d0, d1, "FC 奇偶变化必须让槽 4 的 bit6 翻转");
+    }
+
+    /// 结构测试 2：槽 5 走同一写点、同一条公式（槽号参与异或）——覆盖「槽 4/5 同时在该帧更新」。
+    #[test]
+    fn slot5_bit6_shares_same_write_path() {
+        let mut m = crate::frame::Manager::default();
+        let slot = 5u8;
+        let x = slot << 4; // UpdateEnemy 用字节偏移 $0400+x
+        m.enemy(slot).set_data05(0x00);
+        m.set_frame_count(0x00);
+        update_en_data05_bit6(&mut m, x);
+        let bit6 = m.enemy(slot).data05() & 0x40;
+        let expect = (((x >> 4) & 1) ^ 0x00) << 6;
+        assert_eq!(bit6, expect, "槽 5 的 bit6 必须等于 (x>>4)^FC 的 bit0");
+    }
+}
