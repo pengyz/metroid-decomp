@@ -77,10 +77,11 @@ fn main() {
             "--audio-dump" => audio_dump = args.next(),
             "--audio-log" => audio_log = args.next(),
             "--start-pos-frame" => {
-                start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
-                    eprintln!("--start-pos-frame 需要正整数帧号");
-                    std::process::exit(2);
-                }))
+                start_pos_frame =
+                    Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
+                        eprintln!("--start-pos-frame 需要正整数帧号");
+                        std::process::exit(2);
+                    }))
             }
             "--start-frame" => {
                 start_frame = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -103,10 +104,16 @@ fn main() {
             "--help" | "-h" => {
                 println!("game-shell-pc [--scale N] [--fps N] [--frames N]");
                 println!("  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]");
-                println!("  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]");
-                println!("  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点");
+                println!(
+                    "  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]"
+                );
+                println!(
+                    "  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点"
+                );
                 println!("  --trace lag --trace-out FILE    # 逐帧工作量计费明细（JSONL，仅 --headless）");
-                println!("  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）");
+                println!(
+                    "  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）"
+                );
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 return;
             }
@@ -117,8 +124,10 @@ fn main() {
         }
     }
 
-    let audio_out_path: Option<std::path::PathBuf> = audio_dump.clone().map(std::path::PathBuf::from);
-    let audio_log_path: Option<std::path::PathBuf> = audio_log.clone().map(std::path::PathBuf::from);
+    let audio_out_path: Option<std::path::PathBuf> =
+        audio_dump.clone().map(std::path::PathBuf::from);
+    let audio_log_path: Option<std::path::PathBuf> =
+        audio_log.clone().map(std::path::PathBuf::from);
     // 资产包（ROM 派生数据的唯一载体；见 docs/spec/data-code-separation.md）。
     // 缺包 ⇒ 打印生成命令后退出——绝不静默回落到内置副本。
     if let Err(e) = game_core::pack::init_from_env() {
@@ -141,7 +150,10 @@ fn main() {
                     std::process::exit(2);
                 }
                 driver.enable_lag_oracle();
-                eprintln!("[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）", frames.len());
+                eprintln!(
+                    "[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）",
+                    frames.len()
+                );
             }
             Err(e) => {
                 eprintln!("[lag-oracle] 读不到/解析失败 {path}：{e}");
@@ -395,7 +407,9 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
         let at = text.find(&pat).ok_or(format!("缺字段 {key}"))?;
         let rest = text[at + pat.len()..].trim_start();
         let rest = rest.strip_prefix(':').unwrap_or(rest).trim_start();
-        let rest = rest.strip_prefix('"').ok_or(format!("字段 {key} 不是字符串"))?;
+        let rest = rest
+            .strip_prefix('"')
+            .ok_or(format!("字段 {key} 不是字符串"))?;
         let end = rest.find('"').ok_or(format!("字段 {key} 未闭合"))?;
         let v = &rest[..end];
         if v.len() != 64 || !v.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -404,5 +418,11 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
     }
     game_core::frame::lag_oracle_table::sidecar_frames(&text)
         .map_err(|e| format!("lag_frames 非法：{e:?}"))
-        .and_then(|f| if f.is_empty() { Err("lag_frames 为空".into()) } else { Ok(f) })
+        .and_then(|f| {
+            if f.is_empty() {
+                Err("lag_frames 为空".into())
+            } else {
+                Ok(f)
+            }
+        })
 }

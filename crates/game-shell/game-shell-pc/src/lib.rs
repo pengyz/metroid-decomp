@@ -14,8 +14,8 @@ use game_core::frame::FrameEngine;
 use game_core::render::render_frame;
 use game_platform::runtime::GameDriver;
 use game_platform::{
-    AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_W,
-    FRAME_RGB_LEN,
+    AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_RGB_LEN,
+    FRAME_W,
 };
 
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。
@@ -102,7 +102,13 @@ impl Drop for LiveSink {
 
 impl Default for PcAudio {
     fn default() -> Self {
-        Self { regs_seen: 0, apu: game_platform::apu::Apu::new(), pcm: Vec::new(), frames: 0, live: None }
+        Self {
+            regs_seen: 0,
+            apu: game_platform::apu::Apu::new(),
+            pcm: Vec::new(),
+            frames: 0,
+            live: None,
+        }
     }
 }
 
@@ -129,7 +135,9 @@ impl PcAudio {
     pub fn start_live(&mut self) -> bool {
         self.start_live_with(
             "aplay",
-            &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
+            &[
+                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-",
+            ],
         )
     }
 
@@ -152,7 +160,10 @@ impl PcAudio {
                     let _ = child.wait();
                     return false;
                 }
-                self.live = Some(LiveSink { child: Some(child), stdin });
+                self.live = Some(LiveSink {
+                    child: Some(child),
+                    stdin,
+                });
                 true
             }
             Err(_) => false,
@@ -260,12 +271,18 @@ impl PcShell {
             title,
             FRAME_W * scale,
             FRAME_H * scale,
-            minifb::WindowOptions { resize: true, ..Default::default() },
+            minifb::WindowOptions {
+                resize: true,
+                ..Default::default()
+            },
         )
         .map_err(|e| std::io::Error::other(e.to_string()))?;
         let shared: SharedWindow = Rc::new(RefCell::new(window));
         Ok(Self {
-            video: PcVideo { window: shared.clone(), argb: vec![0u32; FRAME_W * FRAME_H] },
+            video: PcVideo {
+                window: shared.clone(),
+                argb: vec![0u32; FRAME_W * FRAME_H],
+            },
             audio: PcAudio::default(),
             input: PcInput { window: shared },
             clock: PcClock::new(fps),
@@ -306,7 +323,10 @@ impl CoreDriver {
     }
 
     pub fn new() -> Self {
-        Self { engine: FrameEngine::new(), rgb: vec![0u8; FRAME_RGB_LEN] }
+        Self {
+            engine: FrameEngine::new(),
+            rgb: vec![0u8; FRAME_RGB_LEN],
+        }
     }
 }
 
@@ -417,8 +437,14 @@ mod audio_tests {
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..12], b"WAVE");
-        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, 36 + pcm.len() * 2);
-        assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize, pcm.len() * 2);
+        assert_eq!(
+            u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize,
+            36 + pcm.len() * 2
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize,
+            pcm.len() * 2
+        );
         assert_eq!(bytes.len(), 44 + pcm.len() * 2);
         let _ = std::fs::remove_file(&path);
     }
