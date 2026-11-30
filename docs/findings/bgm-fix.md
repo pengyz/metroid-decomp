@@ -139,29 +139,20 @@ python3 gates/cli.py check
 披露：这是机制级（A 级 RAM 写序）而非音频捕获；`--audio-log` 的实物录音需要 poke 摆物品+重叠拾取，
 超出本卡写面与剩余时间，未做。
 
-### 2.5 关键修正：`$065E` 的扫描在 HEAD 上**根本没被执行**（推翻 §2.4 的门控假设）
+### 2.5 更正（撤回 §2.5 旧表）：`$065E` 的扫描**有执行**，f1 差一帧是观测相位
 
-按 `refs/m1disasm/SRC/sound_engine.asm` 复核调用序：
+【2026-11-30 更正】前一版 §2.5 把 rust 的 `$065E` 从 `zp` 解出来的——**错误**：`$0600-$06FF` 属 IRAM
+（`zp` 只到 `$00FF`），Rust `rust.state.jsonl` 的 iram 索引应为 `(addr-0x100)*2`。按正确口径重解 `/tmp/r252b`：
 
-- `RunSFXMultiInitRoutine ; $B34B`：`jsr GetSoundRoutine`（`$064D←$0684`）→
-  `jsr FindMusicInitIndex ; $BC53` → `jsr MusicInitIndexAdd8 ; $BC64` → `jmp (SoundRoutinePtr)`
-  ——**无条件**（无 flag 判断）。
-- `RunMusicLoopRoutine ; $BC36` → `@Common`：`jsr GetSoundRoutine($065D)` → `jsr FindMusicInitIndex`（无 Add8）。
-- `FindMusicInitIndex`：先 `sta $065E=#FF`，再 `lda $064D; beq RTS`，否则 `inc $065E / asl A / bcc` 循环。
+```
+f1  $065E: rust=FF  emu=00
+f2  $065E: rust=FF  emu=FF
+f3/10/30/60/90/120: 双方 FF
+```
 
-复核 `febfbe9e`（HEAD）的 `replay --frames 120 --range 0600-06ff` 原始帧：
+即 **Rust 在 f1 就执行了 FindMusicInitIndex 并写 FF，emu 在 f2 才写**——两边写序一致，f1 的差是
+「watch 采样 vs NMI」的相位，不是「扫描没执行」。QA（对影）复跑得到 `f1 emu=0/rust=255` 与本更正一致；
+前一版表被证伪，撤回。§2.4 六组门控仍全不动首分歧的结论不变（它们改的门控都不影响 FF 写入本身），
+但「根因=nmi 分派未触达」的判断也一并撤回——真正的差异要到「请求帧之后 `$065E` 是否推进到有效索引」
+（emu f2+ FF、请求帧转 0x07/0x0B）上逐帧比对，属下一轮实现卡。
 
-| f | emu `$065E` | rust `$065E` |
-|---|---|---|
-| 1 | 00 | 00 |
-| 2 | FF | (无状态行) |
-| 3/10/30/60/90/120 | FF | 00 |
-
-即 **Rust 在整段里从未写 `$065E`**（不是扫得不对，而是扫描代码没被走到）。§2.4 六组门控全不改
-首分歧的原因由此清楚：门控改的是「进入 handler 后扫不扫」，而 HEAD 上 handler（MultiInit/MusicLoop
-→FindMusicInitIndex）在标题/开场段没被触达（`SoundEngine` 的静音径 `SFXNoiseInitFlags bit0`
-或 `SOUND_CYCLES` 链在早期即短路）。正确修法需在 `sound/hook.rs` + `frame/nmi.rs` 把 handler
-入口/静音径的触达按 asm 对齐，属新增写面（本卡未授权）。
-
-§2.4 的实验读数保留为「门控不是根因」的否证；§3 的「定层」结论改为：断点=**扫描未执行**，
-根因层在 `frame/nmi.rs::sound_engine` 的 cycle 分派/静音短路，而非 `find_music_init_index_writes` 写序。
