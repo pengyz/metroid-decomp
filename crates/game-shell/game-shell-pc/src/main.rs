@@ -364,10 +364,14 @@ fn main() {
     };
     // 实时出声：接系统播放器（aplay 读本壳合成的 44.1k mono PCM）。缺设备只提示，
     // 不影响画面/输入/存档；无设备时 `PcAudio` 仍写 PCM 缓冲（离线 WAV 路径不变）。
-    if shell.audio.start_live() {
-        eprintln!("[audio] 实时播放已启用（aplay, S16_LE/44100/mono）");
-    } else {
-        eprintln!("[audio] 未找到可用播放器（aplay），本次静默运行；安装 alsa-utils 即可出声");
+    match start_live_playback(&mut shell.audio) {
+        Some(player) => {
+            eprintln!("[audio] 实时播放已启用（{player}, S16_LE/44100/mono）")
+        }
+        None => eprintln!(
+            "[audio] 未找到可用播放器（aplay/paplay/pw-cat），本次静默运行；\
+             安装 alsa-utils 或 pipewire-pulse 即可出声"
+        ),
     }
     let n = match input_trace.as_deref() {
         None => run_game(&mut driver, &mut shell, frames),
@@ -431,4 +435,35 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
                 Ok(f)
             }
         })
+}
+
+/// 实时播放器回退链（#240）：aplay 依赖 ALSA 默认设备；PulseAudio/PipeWire 会话里
+/// 默认设备可能只经 `paplay`/`pw-cat` 可见。逐个尝试，返回实际使用的程序名。
+fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static str> {
+    const CANDIDATES: &[(&str, &[&str])] = &[
+        (
+            "aplay",
+            &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
+        ),
+        (
+            "paplay",
+            &["--raw", "--rate=44100", "--channels=1", "--format=s16le"],
+        ),
+        (
+            "pw-cat",
+            &[
+                "--playback",
+                "--format=s16le",
+                "--rate=44100",
+                "--channels=1",
+                "-",
+            ],
+        ),
+    ];
+    for (program, args) in CANDIDATES {
+        if audio.start_live_with(program, args) {
+            return Some(program);
+        }
+    }
+    None
 }
