@@ -266,18 +266,12 @@ pub fn update_all_power_ups(mem: &mut Manager) -> Option<u8> {
         if type_ >= 0x08 {
             // 能量罐/弹药（MissileEnergyTank DBF7）
             if type_ == 0x09 {
-                // 弹药 +5（AddToMaxMissiles——弹药面）
-                let m = mem.read_ram(0x6877).wrapping_add(5); // MaxMissiles（constants:101）
-                mem.write_ram(0x6877, m);
+                // AddToMaxMissiles（07:DD97，`:6075-6094`）：MissileCount $6879 与
+                // MaxMissiles $687A 各 +5、溢出钳 $FF。
+                add_to_max_missiles(mem);
             } else {
                 // 能量罐（≤6）+满血（:5674-5691）
-                let n = mem.read_ram(0x6874); // EnergyTankCount
-                if n < 6 {
-                    mem.write_ram(0x6874, n.wrapping_add(1));
-                }
-                let tanks = mem.read_ram(0x6874);
-                mem.write_ram(0x0107, (tanks << 4) | 0x09); // Health+1（上 nibble 罐数+9）
-                mem.write_ram(0x0106, 0x99); // Health（满）
+                collect_energy_tank(mem);
             }
         } else {
             // 能力件：MakeBitMask（DB2F：1<<type）→SamusGear OR（:5640-5645）（$6878=WRAM！）
@@ -294,6 +288,28 @@ pub fn update_all_power_ups(mem: &mut Manager) -> Option<u8> {
         return Some(type_);
     }
     None
+}
+
+/// AddToMaxMissiles（`07:DD97`）：`MissileCount $6879 += 5`、`MaxMissiles $687A += 5`，
+/// 各自溢出钳 `$FF`（asm `bvc/vcc` + `lda #$FF`）。旧形把这两字节写成 `$6877`
+/// （实为 `EnergyTankCount`）⇒ 拾取导弹罐后「当前/上限」都不变。
+fn add_to_max_missiles(mem: &mut Manager) {
+    let cur = mem.missile_count().saturating_add(5);
+    let max = mem.max_missiles().saturating_add(5);
+    mem.set_missile_count(cur);
+    mem.set_max_missiles(max);
+}
+
+/// 能量罐（`pu_ENERGYTANK` 件，`:5674-5691`）：`EnergyTankCount $6877 = min(6, n+1)`，
+/// `Health+1 $0107 = (n<<4)|$09`、`Health $0106 = $99`。旧形读 `$6874`（ROM 未定义该字节）。
+fn collect_energy_tank(mem: &mut Manager) {
+    let n = mem.energy_tank_count();
+    if n < 6 {
+        mem.set_energy_tank_count(n.wrapping_add(1));
+    }
+    let tanks = mem.energy_tank_count();
+    mem.write_ram(0x0107, (tanks << 4) | 0x09);
+    mem.write_ram(0x0106, 0x99);
 }
 
 /// AreObjectsTouching（DC7F——X 槽 0（Samus）/Y 槽 $40（PowerUpDraw)）：

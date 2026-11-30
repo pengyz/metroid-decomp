@@ -623,7 +623,14 @@ pub fn run_scripted(
             pad.bits |= 0x01; // RIGHT：触发 scroll_right → check_update_name_table 的真实装载径
         }
         for p in pokes.iter().filter(|p| p.frame == frame) {
-            driver.engine.mem.write_ram(p.addr, p.value);
+            // WRAM（$6000 起的图格/物品面）走 write_wram；$0000-$07FF 走 RAM 页。
+            // 能力场景要摆「实心块门」需要的图格字节（$6000|page|idx），否则
+            // `UpdateAllPowerUps` 的 room_byte<0xA0 门会直接跳过物品槽。
+            if p.addr >= 0x6000 {
+                driver.engine.mem.write_wram(p.addr, p.value);
+            } else {
+                driver.engine.mem.write_ram(p.addr, p.value);
+            }
         }
         // 启动定位：把目标房号摆进 RAM，让引擎按自己的载房判据重新装载（见 StartRoom 注释）。
         // 坐标要等**载房完成之后**再摆：装载会把 Samus 放回该房的默认出生点（实测 f20 写入

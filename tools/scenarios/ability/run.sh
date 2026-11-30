@@ -21,20 +21,30 @@ highjump-ball)
   echo "case=highjump-ball rc=$rc gear=$gear (期望 12)"
   [ "$rc" = 0 ] && [ "$gear" = "12" ]
   ;;
-missile-fire|missile-drop)
-  if [ "$case" = missile-fire ]; then printf '800-950 B\n' > "$OUT/mf.script";
-  else printf '790-810 A\n830-870 B\n' > "$OUT/mf.script"; fi
+missile-fire)
+  printf '800-950 B\n' > "$OUT/mf.script"
   "$BIN" --headless --start-preset missile-start --script "$OUT/mf.script" \
-      --frames 1100 --state-out "$OUT/$case.csv" > "$OUT/$case.log" 2>&1
+      --frames 1100 --state-out "$OUT/mf.csv" > "$OUT/mf.log" 2>&1
   rc=$?
-  if [ "$rc" = 101 ] && grep -q '对象槽号越界' "$OUT/$case.log"; then
-    echo "case=$case BLOCKED：apply_missile_launch 传 0xD0 给 mem.object()（game-core 缺陷，待修复卡）"
-    exit 3
-  fi
-  before=$(awk -F, 'NR==801{print $(NF-4)}' "$OUT/$case.csv")
-  after=$(awk -F, 'NR==950{print $(NF-4)}' "$OUT/$case.csv")
-  echo "case=$case rc=$rc missiles=${before}->${after} (期望递减)"
+  before=$(awk -F, 'NR==801{print $(NF-4)}' "$OUT/mf.csv")
+  after=$(awk -F, 'NR==900{print $(NF-4)}' "$OUT/mf.csv")
+  echo "case=missile-fire rc=$rc missiles=${before}->${after} (期望递减：0A->...) "
   [ "$rc" = 0 ] && [ "$((16#$before))" -gt "$((16#$after))" ]
+  ;;
+missile-drop)
+  # 导弹罐拾取：摆一个 pu_MISSILES 槽到 Samus 脚下（桥房 f790 屏位 06A/0B1），
+  # 并把该图格的「实心块门」字节写成 $FF（UpdateAllPowerUps 的 room_byte>=A0 门）。
+  # 拾取后 AddToMaxMissiles：$6879/$687A 各 +5（由 0A 变 0F）。
+  printf '790-810 NONE\n' > "$OUT/md.script"
+  "$BIN" --headless --start-preset missile-start --script "$OUT/md.script" \
+      --frames 900 --state-out "$OUT/md.csv" \
+      --poke 790:0x0748=9 --poke 790:0x0749=177 --poke 790:0x074A=106 \
+      --poke 790:0x074B=0 --poke 790:0x62CD=255 > "$OUT/md.log" 2>&1
+  rc=$?
+  before=$(awk -F, 'NR==789{print $(NF-4)}' "$OUT/md.csv")
+  after=$(awk -F, 'NR==791{print $(NF-4)}' "$OUT/md.csv")
+  echo "case=missile-drop rc=$rc missiles=${before}->${after} (期望 0A->0F)"
+  [ "$rc" = 0 ] && [ "$((16#$before))" -lt "$((16#$after))" ]
   ;;
 unarmed)
   # 反例（红判据）：不注入导弹/不选导弹模式，按 B 不能扣导弹（missiles 恒 00）。

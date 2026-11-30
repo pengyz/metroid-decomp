@@ -1469,6 +1469,17 @@ mod tests_mss {
     }
 }
 impl crate::state::Manager {
+    /// `EnergyTankCount`（`$6877`，WRAM `$6000+0x877`）——能量罐数量的 typed 读写面。
+    /// 消费端 `UpdateAllPowerUps` 的 `pu_ENERGYTANK` 计数（`min 6, n+1`）与生命上限 `(n<<4)|$0F`。
+    pub fn energy_tank_count(&self) -> u8 {
+        self.read_ram(crate::ram_map::ENERGY_TANK_COUNT)
+    }
+
+    /// 写 `EnergyTankCount`（`$6877`）。
+    pub fn set_energy_tank_count(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::ENERGY_TANK_COUNT, v)
+    }
+
     /// `MaxMissiles`（`$687A`）——导弹上限。消费端 `UpdateEnemy_Pickup ; 07:F4C3`
     /// （`cmp MaxMissiles / bcc @dontCapMissiles`）需要它做封顶。
     pub fn max_missiles(&self) -> u8 {

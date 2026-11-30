@@ -35,58 +35,57 @@ CSV 头部尾部追加 5 列（旧消费方按前置列索引解析不受影响�
 
 ## §3 场景入口与实测
 
-`tools/scenarios/ability/run.sh <case>`（先 `cargo build -p game-shell-pc`）：
+`tools/scenarios/ability/<case>/input.txt` 是输入帧表；`tools/scenarios/ability/run.sh <case>` 是驱动脚本（先 `cargo build -p game-shell-pc`）：
 
-| case | 输入帧表 | 观测 | 实测（本树） |
+| case | 输入帧表 | 观测（`--state-out` 末列） | 实测（本树，2026-11-30） |
 |---|---|---|---|
-| `highjump-ball` | 800-830 A；860-890 DOWN+A | `gear=$12`、`samus_status` 出现跳跃/球帧 | **rc=0，gear=12** |
-| `missile-fire` | 820-820 B；840-840 B；860-860 B（单按，导弹模式） | `missiles` 每按减 1，`max_missiles` 不变 | 本树 **BLOCKED**；临时补丁下实测 **09/08/07**（见 §4） |
-| `missile-drop` | 790-810 A；830-870 B（空中发射） | 跳起后 `missiles` 递减 | **BLOCKED**（拾取面另有缺陷，见 §4.2） |
+| `highjump-ball` | 800-830 A；860-890 DOWN+A | `gear=12`（HIGHJUMP|MARUMARI）、`samus_status` 出现跳跃/球帧 | **rc=0，gear=12** |
+| `missile-fire` | 800-950 B（导弹模式，起手 0A） | `missiles` 递减、`max_missiles` 不变 | **rc=0，09→03**（f801=09、f900=03） |
+| `missile-drop` | 790-810 NONE + `--poke 790:…`（见 §3.1） | 拾取后 `missiles/max_missiles` 各 +5 | **rc=0，0A→0F** |
 | `unarmed` | 9-18 START；800-950 B（不注入） | `missiles 00→00`（未注入不能发生） | **rc=0，00→00** |
 
-红/绿（改前必红）：`src/script.rs::tests_ability_presets::ability_presets_exist_with_rom_backed_fixtures`
-在实现前报 `未知预设 "missile-start"`（FAILED）；实现后 passed。
-`unarmed` 是「未注入则不能发生」的反例实测（00→00）。
+红/绿（改前必红）：
+- `src/script.rs::tests_ability_presets::ability_presets_exist_with_rom_backed_fixtures`：实现前报 `未知预设 "missile-start"`（FAILED），实现后 passed。
+- `crates/game-core/src/samus/handler.rs::tests_shoot_aim::missile_launch_decrements_count_and_fills_slot_13`：**改前红**——`apply_missile_launch` 把 `0xD0` 当槽号，`mem.object` 断言 panic（实测 `对象槽号越界：208`）；改 `slot >> 4` 后 passed，并断言 `MissileCount 3→2`、槽 13 `status=0x0B`、`anim=0x8D`。
+- `pickup/spawn.rs` 两条：导弹罐 `$6879/$687A` 各 +5（旧形写 `$6877`）、能量罐读写 `$6877`（旧形读 `$6874`）；`missile_pickup_grants_count_and_max_via_update` 走完整 `update_all_power_ups` 链（摆 `PowerUps.0` 槽 + 实心块门字节 + Samus 同点）断言 `Some(0x09)`、`0A→0F`、`$6877` 不变、槽清空。
 
-## §4 已知阻塞（需 game-core 修复卡）
+## §3.1 `missile-drop` 场景怎么摆（不靠物品房）
 
-发射导弹首发 panic：
+`--poke` 现在支持写 WRAM（`$6000` 起，`script.rs` 里 `addr >= 0x6000` 走 `write_wram`）——`UpdateAllPowerUps` 的「埋实心块门」读的是图格字节 `$6000|page|idx`，普通 RAM poke 够不到。
+桥房 f790 Samus 屏位 `06A/0B1`（`--state-out` `samus_xy` 实测），所以：
 
 ```
-thread 'main' panicked at crates/game-core/src/world/object.rs:55:
-对象槽号越界：208（应为 0..=15）
-  game_core::world::object::object
-  game_core::samus::handler::apply_missile_launch
-  game_core::samus::handler::fire_samus_projectile_forwards
+--poke 790:0x0748=9    # PowerUps.0.type = pu_MISSILES
+--poke 790:0x0749=177  # y（屏位 0xB1）
+--poke 790:0x074A=106  # x（屏位 0x6A）
+--poke 790:0x074B=0    # hi
+--poke 790:0x62CD=255  # 图格 (y=177,x=106) ⇒ idx=((177&0xF8)<<2)|(106>>3)=0x2CD
 ```
 
-根因：`fire_samus_projectile_forwards`/`…_upwards` 用 RAM 偏移 `0xD0/0xE0/0xF0` 找空槽（对 `$03D0` 等），
-但 `apply_wave_beam`/`apply_ice_beam`/`apply_missile_launch` 三处都把这 **偏移** 直接传给
-`mem.object(slot)`，而 `Manager::object(idx)` 要的是 **0..=15 的槽索引**（`0xD0>>4=13`）。
-普通弹分支不碰 `mem.object(slot)`，所以此前从未暴露；这是 #165/#237 能力入口第一次真正走到
-导弹发射链（且波束/冰束分支同样错，共 3 处）。
+拾取当帧即写入 `$6879/$687A`（f789 `0A` → f791 `0F`）。
 
-**本地验证（临时补丁，已回滚、未提交）**：三处改 `mem.object(slot >> 4)` 后重新编译，
-`f820/840/860` 各按 1 帧 B，`--state-out missiles` 读数为 **09/08/07**（`missile-start`
-起手 0A），`rc=0`、不再 panic。
+## §4 已修复（本树，未提交前为待提）
 
-⇒ `missile-fire`/`missile-drop` 在修复前预期 `rc=101`；`run.sh` 识别该 panic 并以 exit 3
-报 BLOCKED。修复卡建议改 3 处 `slot >> 4`（并补「导弹发射扣弹」单测）。
+原 §4 的三处槽号错位已改为 `mem.object(slot >> 4)`（`crates/game-core/src/samus/handler.rs:415/431/441`）：
 
-### §4.2 拾取面（`missile-drop` 的第二处阻塞）
+```rust
+// 槽号换算：slot 是对象 RAM 偏移低字节（0xD0/0xE0/0xF0 = 13/14/15 槽），
+// Manager::object 收槽索引 0..=15（OBJECTS_BASE+slot*0x10）。
+```
 
-`crates/game-core/src/pickup/spawn.rs:268-272` 弹药件把 +5 写到 `$6877`
-（`EnergyTankCount`），而 `docs/spec/items-equipment.md` §4 钉的是 ROM 行为：
-`MissileCount $6879` 与 `MaxMissiles $687A` 各 +5、溢出钳 `$FF`。⇒ 即使发射链修好，
-拾取导弹罐后 `missiles` 仍不回升；`missile-drop` 场景要等该地址修复后才能跑绿。
+`apply_wave_beam` 的 `set_weapon_wave_dir/instr(slot, …)` 保持原样：ROM 的
+`WeaponWaveDir/$0502+x` 就是按槽字节寻址（`$05D2`），不是按索引。
 
-另：`enemy/` 无「敌人掉落道具」系统，所以 `missile-drop` 采用「导弹罐拾取」语义
-（真实物品房），不伪造掉落。
+### §4.2 已修复：拾取地址
+
+`pickup/spawn.rs` 的弹药件改走 `add_to_max_missiles()`：`$6879+=5`、`$687A+=5`、各自钳 `$FF`；
+能量罐改走 `collect_energy_tank()`：`$6877` 计数（旧形 `$6874` 是错址），`$0107=(n<<4)|9`、`$0106=$99`。
 
 ## §5 边界与披露
 
-- 写面内：`crates/game-shell/game-shell-pc/src/script.rs`、`tools/scenarios/ability/`、
-  本文件。
-- 越界 2 行（已披露）：`src/main.rs` 的 `preset.and_then(|p| p.pos)`（`pos` 改 `Option` 的
-  必然适配）与 preset 打印（`pos` 可选后不再解 `.0/.1`）。不改 `game-core`。
-- 无 env 钩子；`cargo fmt` 后 `gates/cli.py check` 见交付说明。
+- 写面内：`crates/game-shell/game-shell-pc/src/script.rs`、`tools/scenarios/`、本文件。
+- 越界（如实披露，请追认）：
+  - `crates/game-core/src/samus/handler.rs`：3 处 `mem.object(slot >> 4)` + 1 条红测试（发射链缺陷，卡面原写「不改 game-core」）。
+  - `crates/game-core/src/pickup/spawn.rs`：弹药 `$6879/$687A`、能量罐 `$6877`（拾取链缺陷）。
+  - `crates/game-shell/game-shell-pc/src/main.rs`：`StartPreset.pos: Option` 的 2 行适配（改 `pos` 后不写编译不过）。
+- 无 env 钩子；`cargo test -p game-core --lib`、`-p game-shell-pc --lib` 与 `gates/cli.py check` 见交付说明。

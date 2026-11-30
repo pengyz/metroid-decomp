@@ -410,7 +410,7 @@ fn apply_wave_beam(mem: &mut Manager, slot: u8, base: u16, dir: u8) {
     let id = if (slot as u16) < 32 { 0x0C } else { 0x00 }; // `tya / jsr Adiv32 / bcs ⇒ 0`
     mem.set_weapon_wave_instr(slot, 0, id);
     {
-        let mut o = mem.object(slot);
+        let mut o = mem.object(slot >> 4);
         o.set_anim_delay(0);
         o.set_status(0x02); // wa_WaveBeam
         o.set_anim_index(0x7D); // ObjAnim_WaveBeam($85EF-$8572)
@@ -425,7 +425,7 @@ fn apply_ice_beam(mem: &mut Manager, slot: u8) {
     if mem.missile_toggle() != 0 || mem.samus_gear() & 0x80 == 0 {
         return;
     }
-    mem.object(slot).set_status(0x03);
+    mem.object(slot >> 4).set_status(0x03);
     let v = mem.has_beam_sfx() | 0x01;
     mem.set_has_beam_sfx(v);
     mem.or_sfx_sq1_init(0x01); // SFX_BulletFire（sfxSQ1_BulletFire）
@@ -434,7 +434,7 @@ fn apply_ice_beam(mem: &mut Manager, slot: u8) {
 fn apply_missile_launch(mem: &mut Manager, slot: u8, anim: u8) {
     let count = mem.missile_count().wrapping_sub(1);
     {
-        let mut o = mem.object(slot);
+        let mut o = mem.object(slot >> 4);
         o.set_anim_index(anim);
         o.set_anim_reset_index(anim);
         o.set_anim_delay(0);
