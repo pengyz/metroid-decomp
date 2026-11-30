@@ -130,3 +130,22 @@ fn pickup_sets_power_up_music_request_bit() {
         "拾取当帧必须置 PowerUpMusic 请求位（$0684 bit6）"
     );
 }
+
+/// 物品 BGM「回场」机制（B 级，非音频捕获）：`$0684|=$40` 请求被 NMI sound 循环消费后，
+/// 物品乐初始化把 `$068D MusicContFlags` 置为物品乐位（0x20）；出门时
+/// `ItemRoomMusicStatus≠0 → start_music` 把请求改回区域乐位（Brinstar=0x01），
+/// 再经同一循环初始化，`$068D` 回到区域乐位。
+#[test]
+fn item_music_request_advances_then_returns_to_area_music() {
+    let mut m = Manager::default();
+    m.write_ram(ram_map::IN_AREA, 0x00); // Brinstar
+    // 物品乐请求（RAM `$0685` bit5=music_ItemRoom）
+    m.write_ram(ram_map::MUSIC_INIT, 0x20);
+    game_core::frame::nmi::sound_engine(&mut m);
+    assert_eq!(m.read_ram(0x068D), 0x20, "物品乐初始化后 MusicContFlags=物品乐位");
+    // 出门：`Lx049`（samus/handler）ItemRoomMusicStatus≠0 ⇒ start_music 回区域乐
+    m.write_ram(ram_map::ITEM_ROOM_MUSIC_STATUS, 0x81);
+    game_core::frame::tick::start_music(&mut m);
+    game_core::frame::nmi::sound_engine(&mut m);
+    assert_eq!(m.read_ram(0x068D), 0x01, "回场 MusicContFlags=Brinstar 区域乐位");
+}

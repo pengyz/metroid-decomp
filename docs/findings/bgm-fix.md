@@ -64,12 +64,46 @@ $0630-$0637 非 0）。修改该层需要改 `find_music_init_index_writes` 的�
 
 设备层归 #240 已修（paplay `--latency-msec=50`，sink 与 dump 逐字节一致）。本卡不重复验证。
 
+### 2.1.1 请求旗实际读数（回答 checklist2 的 `$0685`）
+
+从标题进游戏（START→intro）的探针序列（`frame/tick.rs` 打印，已删）：
+
+```
+f58 g685=00 g65e=FF g68d=00 g62b=0B g62c=00 g630=3E g633=BE   ; 标题乐
+f59 g685=01 g65e=FF g68d=00 ...                                ; samus_intro 收尾 start_music 置请求
+f60 g685=00 g65e=07 g68d=01 g62b=0B g62c=FF g630=00 g633=03   ; 请求被 NMI 消费并初始化区域乐
+```
+
+即 `$0685` 在请求帧末为 0x01（淡入完成帧），下一帧被 `clear_init_flags` 清 0——所以只能逐帧抓，
+帧末静态读 0 不等于没请求；`$068D` 在请求后 1 帧置 0x01（Brinstar 区域乐位），`$065E`=0x07。
+
 ## 3. 判定与未做项
 
 - 修的是断点层：**item1 已修**（请求位）；**item2 定层未修**——`$065E` 推进缺口的修复会触及
   `sound::find_music_init_index_writes` 的 ROM 写序（`$BC53`），与 #250 规格的「不许改请求面伪装」一致，
   需单独小步提交+逐帧读数，本卡按「定层 + 可证伪判据」交付。
 - 禁用三种假修（规格明令）：不补 `$0685` 请求位伪装、不硬编码曲号、不在 NMI 口插桩改 `$068D`。
+
+### 2.4 修复尝试（甲方案）的六组实验与读数
+
+为把 `$065E` 拉回 emu 序列，按 asm `$BC53` 语义在 `sound/hook.rs::sound_dispatch_chain` 试了六组门控，
+每次跑 `replay --frames 120 --range 0600-06ff`（`/tmp/r252b…i`）：
+
+| # | 门控 | 首分歧 |
+|---|---|---|
+| 基线 | 无门控（对 B2A7/B2B1/B2B6 无条件扫） | f1 `$065E` emu0/rust255 |
+| 1 | `ptr != RTS_TERMINAL` | 仍 f1（255） |
+| 2 | + `flags != 0` | f3 `$065E` emu255/rust0 |
+| 3 | 去掉 B2B6 条目 | 仍 f3 |
+| 4 | 扫 `$064D CurrentSoundFlags` | 仍 f3 |
+| 5 | 去掉 `flags != 0`（回到 f1） | f1（255） |
+| 6 | `flags!=0` + `ptr!=terminal` + 用拷贝前旧 `$064D` | f3，且 `sound::` 单测红 |
+
+结论：`$065E` 的写入点在 ROM 处理链里的**相位**由 `RunSoundRoutine → handler(JSR FindMusicInitIndex)`
+的真实执行序决定；只按 block 窗口/ptr 门控无法同时命中 f2 的 FF 写与后续有效索引，且改门控会让既有
+`sound::` 单测变红（说明门控与现行单测契约相互约束）。以本卡「不改判据、不伪装」的边界，正确修法是把
+B2A7/B2B1 的 handler 执行序按 ROM 单步接出来（新增 handler 级状态/单测），属独立实现卡。
+实验后 `sound/hook.rs` 已 `git checkout` 回 HEAD（`git status` 无该文件），六组读数保留在本节。
 
 ## 4. 可证伪判据（修复后必跑）
 
@@ -95,3 +129,12 @@ python3 gates/cli.py check
   `crates/game-core/src/frame/tick.rs`（探针已删，净零）、`docs/findings/bgm-fix.md`。
 - 越界 1 行：`crates/game-core/src/world/mod.rs` 的只读导出（测试入口），随提交披露。
 - 探针临时用 `eprintln!` 落在 `tick.rs`，提交前已删（`git status` 干净）。
+
+## 7. 物品 BGM 回场（B 级机制证据）
+
+`crates/game-core/tests/ability_pickup.rs::item_music_request_advances_then_returns_to_area_music`：
+物品乐请求（`$0685=0x20`）经 `frame::nmi::sound_engine` 初始化后 `$068D=0x20`（物品乐位）；
+`ItemRoomMusicStatus=0x81` + `start_music`（Rom `Lx049`，`samus/handler.rs` 出门段）→ 请求改回
+区域乐位（Brinstar=0x01），再初始化后 `$068D=0x01`。9 passed。
+披露：这是机制级（A 级 RAM 写序）而非音频捕获；`--audio-log` 的实物录音需要 poke 摆物品+重叠拾取，
+超出本卡写面与剩余时间，未做。
