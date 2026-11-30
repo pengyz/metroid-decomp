@@ -1,0 +1,60 @@
+# #228 span 迭代暂停/恢复：引擎层单文件写面不足（否证 + 写面请求）
+
+> 卡：#228 `tsk_01M8NAW2SX72RRM4053VHF`（按 #227 §4 实现暂停/恢复，P1–P4 回归）
+> 规格：`docs/spec/span-frame-update.md`（rev4，f=hf+15；27 span 帧里 18 个 gameplay 帧
+> 每帧都有 `CB29×1 + F345×1 + F351×6`）
+> HEAD：master（工作树回滚到干净状态）；本卡 writeScope 只有 `frame/engine.rs`
+
+## 0 结论
+
+按 §4 的语义（「span 帧属于一轮进行中的迭代，必须执行该轮一次 `UpdateAllEnemies`；NMI
+切断后续跑 `F351/F37F`，不得二次进 `F345`」）在 `frame/engine.rs` 单文件里**实现不了**：
+Rust 把「主循环体（C0BC）→ `GameEngine` → `UpdateWorld`（`07:CB29`）→ `UpdateAllEnemies`
+（`07:F345`）」拍平在 `super::tick::main_loop_iter` / `game_engine`（`frame/tick.rs:297` /
+`:684`）内部。span 拍在 engine 里只有两个动作：`iter_span_left -= 1`、`end_of_tick_gate`。
+要让「世界更新落到 span 拍、且同一轮只进一次 F345」，必须把 `main_loop_iter` 拆成
+「体段 / 世界段」两个可分别调度的阶段（`frame/tick.rs`，本卡写面外）。
+
+本卡按纪律交**否证 + 写面请求**，没有把错误语义钉成实现。
+
+## 1 实测的两种 engine-only 近似（都失败，已回滚）
+
+所有跑法：`python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog
+--frames 2400 --out /tmp/r228* --allow-rust-missing --lag-oracle tools/lag_oracle/lag-frames-full-gameplay.json`
+
+| 变体 | 实现 | 首分歧 | 分歧帧 | 判定 |
+|---|---|---|---|---|
+| 现状 | span 拍不跑世界更新 | f1904 `$0431` 4B | 493/2366 | 基线 |
+| C | gameplay span 的**最后一个** span 拍补一次 `update_all_enemies`（`iter_span_left==1`，`span_enemy_done` 防同轮二次） | **f1904 `$0405` 5B**（emu90/rust26） | 493 | 未离开 f1904，且字段从 `$0431` 变 `$0405`（把槽0 bit2 也改了） |
+| E | gameplay span 拍补整段 `main_loop_iter`（等价「span 也是正常迭代」） | **f466 `$0405` 5B**（emu0/rust64） | 1798/2368 | 前移 1438 帧，P3 型回退 |
+
+读数文件：`/tmp/r228/report.json`（变体 C）、`/tmp/r228e/report.json`（变体 E）；变体源码已
+`git checkout -- crates/game-core/src/frame/engine.rs` 回滚（`git status --short` 无 engine 行）。
+
+## 2 为什么 engine-only 不够（结构证据）
+
+- `crates/game-core/src/frame/engine.rs:231-244`：span 拍只做 `iter_span_left -= 1`；
+  非 span 拍调 `main_loop_iter`（:237），迭代声明跨帧后 `iter_span_left = iter_gates.len()`（:240-242）。
+- `crates/game-core/src/frame/tick.rs:297` `main_loop_iter`：体段（RandomNumbers/CheckBankSwitch/
+  UpdateTimer/GoMainRoutine）与 MR=3 的 `game_engine`（`:684`）在同一次调用里；
+  `game_engine` 内 `update_world(mem)`（`world/update.rs:103`）→ `update_all_enemies`。
+- 因此「在 T 拍运行过世界更新、T+1/T+2 是 span」已成事实；span 再补就是同一轮第二次 F345
+  （变体 C/E 实测都印证：要么字段变、要么大幅前移）。正确语义要求 **T 拍不跑世界段、
+  把世界段留到 T+1 的 span 拍**——需要把 `main_loop_iter` 拆阶段，engine 无法单方决定。
+
+## 3 建议（请求 PMO 二选一）
+
+1. **扩写面**：允许改 `crates/game-core/src/frame/tick.rs`，把 `main_loop_iter` 拆成
+   `main_loop_body()`（体段+scroll 入口，不含 `update_world`）与 `main_loop_world()`（`game_engine`
+   的世界段：`update_world`+敌更新+其余子系统）。engine 在「本拍将声明跨帧迭代」时只调体段、
+   跨帧的 span 第一拍调世界段一次、后续 span 拍只跑 `F351/F37F` 续段（由世界段内部的槽游标
+   或复用现有 `iter_gates` 门语义表达）。验收仍按 P1–P4。
+2. **拆卡**：本卡缩为「P1–P4 只在引擎层不可达标」的结论卡（本文件即交付），
+   另开实现卡给 `tick.rs` 写面。
+
+## 4 未做
+
+- P1–P4 无一条通过（无实现可验）；3 条单测未加（不做「钉错误语义」的测试）。
+- 未改 lag 表、未改 `load_enemy`；`crates/` 零改动入库。
+
+检查：`python3 gates/cli.py check`（见提交前输出）。
