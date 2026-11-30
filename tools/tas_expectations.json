@@ -1,0 +1,14 @@
+{
+  "_comment": "TAS 首分歧期望登记（#224）。改这里不写代码；工具 tools/tas_firstdiv_guard.py 逐项核对。",
+  "first_divergence": {
+    "frame": 1904,
+    "field": "$0431",
+    "emu": 119,
+    "rust": 120,
+    "diff_bytes": 4
+  },
+  "products": {
+    "full": "/tmp/r221full（HEAD c79e97c0，开 gameplay 全片 lag 表）",
+    "window_2400": "/tmp/r212-off 或任一 2400 帧产物（首分歧应同为 f1904）"
+  }
+}
