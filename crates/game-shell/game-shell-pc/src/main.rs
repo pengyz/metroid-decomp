@@ -441,13 +441,21 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
 /// 而 `aplay` 走 ALSA 默认设备可能落到另一声卡——所以有 Pulse 套接字时先试 `paplay`。
 /// 每个候选都复用 `start_live_with` 注入缝（不读环境变量），命中即返回程序名。
 fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static str> {
+    // 【#249】低延迟参数：默认 buffer 实测 paplay≈2.5s / aplay≈0.59s；显式收窄到
+    // ≤100ms（pactl 缓冲+信宿：paplay 45ms / aplay 92ms，见 findings §延迟表）。
     const APLAY: (&str, &[&str]) = (
         "aplay",
-        &["-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-"],
+        &[
+            "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1",
+            "-B80000", "-F20000", "-",
+        ],
     );
     const PAPLAY: (&str, &[&str]) = (
         "paplay",
-        &["--raw", "--rate=44100", "--channels=1", "--format=s16le"],
+        &[
+            "--raw", "--rate=44100", "--channels=1", "--format=s16le",
+            "--latency-msec=50",
+        ],
     );
     const PWCAT: (&str, &[&str]) = (
         "pw-cat",
@@ -456,6 +464,7 @@ fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static st
             "--format=s16le",
             "--rate=44100",
             "--channels=1",
+            "--latency=50ms",
             "-",
         ],
     );

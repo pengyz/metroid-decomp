@@ -136,7 +136,9 @@ impl PcAudio {
         self.start_live_with(
             "aplay",
             &[
-                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-",
+                // 【#249】显式 80ms buffer/20ms period（默认 aplay 缓冲≈0.59s）。
+                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000",
+                "-F20000", "-",
             ],
         )
     }
