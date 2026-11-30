@@ -215,7 +215,7 @@ fn main() {
                 Ok(p) => {
                     println!(
                         "[start] 预设 {}：房 {:#04X} MapPos {}/{} 坐标 {:#04X}/{:#04X} area={} fixtures={}",
-                        p.name, p.room, p.map.0, p.map.1, p.pos.0, p.pos.1, p.area, p.fixtures.len()
+                        p.name, p.room, p.map.0, p.map.1, p.pos.map(|(x, _)| x).unwrap_or(0xFF), p.pos.map(|(_, y)| y).unwrap_or(0xFF), p.area, p.fixtures.len()
                     );
                     Some(p)
                 }
@@ -246,7 +246,7 @@ fn main() {
             let map = parse_pair_opt(start_map_spec.as_deref(), "--start-map")
                 .or_else(|| preset.map(|p| p.map));
             let pos = parse_pair_opt(start_pos_spec.as_deref(), "--start-pos")
-                .or_else(|| preset.map(|p| p.pos));
+                .or_else(|| preset.and_then(|p| p.pos));
             Some(game_shell_pc::script::StartRoom {
                 frame: start_frame,
                 room,

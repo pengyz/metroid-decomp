@@ -139,7 +139,9 @@ pub struct StartPreset {
     pub name: &'static str,
     pub room: u8,
     pub map: (u8, u8),
-    pub pos: (u8, u8),
+    /// `None` = 用房默认出生点（能力预设不需要精确站位；坐标落位在载房后会被物理顶掉，
+    /// 见 `POS_SETTLE_FRAMES` 注释）。
+    pub pos: Option<(u8, u8)>,
     pub area: u8,
     /// 与房号同帧写的世界状态（`(地址, 值)`）。
     pub fixtures: &'static [(u16, u8)],
@@ -155,17 +157,84 @@ pub const PRESET_BRIDGE_TOURIAN: StartPreset = StartPreset {
     name: "bridge-tourian",
     room: 0x2B,
     map: (4, 2),
-    pos: (0xE0, 0x6F),
+    pos: Some((0xE0, 0x6F)),
     area: 0,
     fixtures: &[(0x687B, 0x81), (0x687C, 0x82), (0x0054, 0x00)],
+};
+
+/// `missile-start`：导弹起步（6 罐满血 + 10 发导弹 + 已选导弹）。
+///
+/// 位/地址出处：`docs/spec/items-equipment.md` §1（`pu_MISSILES`：`$6879 MissileCount`/
+/// `$687A MaxMissiles`，上限 255；`$6877 EnergyTankCount`、`$0106 Health`/`$0107 Health+1`
+/// = `(n<<4)|$09`）与 §2 RAM 表；`$010E` 是 `wa_Missile` 计数（导弹模式剩余发数，
+/// `samus/handler.rs` 的 `missile_toggle()` 读它，>0 时 B 发射导弹并 `dec`）。
+/// 这是「已通过正常流程拿到 2 个导弹罐 + 选好导弹」的世界状态，不改逻辑。
+pub const PRESET_MISSILE_START: StartPreset = StartPreset {
+    name: "missile-start",
+    room: 0x2B,
+    map: (4, 2),
+    pos: None,
+    area: 0,
+    fixtures: &[
+        (0x6877, 6),    // EnergyTankCount=6
+        (0x0106, 0x99), // Health=$99
+        (0x0107, 0x69), // Health+1=(6<<4)|$09=999
+        (0x6879, 10),   // MissileCount
+        (0x687A, 10),   // MaxMissiles
+        (0x010E, 10),   // wa_Missile=10（已选导弹）
+    ],
+};
+
+/// `high-jump-ball`：高跳 + 变形球（`$6878 SamusGear = HIGHJUMP($02)|MARUMARI($10)`）。
+///
+/// 位定义：`docs/spec/items-equipment.md` §1（`pu_HIGHJUMP |= $02`、`pu_MARUMARI |= $10`，
+/// 掩码 `1<<pu_id`）；满血与 10 发导弹便于直接试高跳+下蹲炸弹。
+pub const PRESET_HIGH_JUMP_BALL: StartPreset = StartPreset {
+    name: "high-jump-ball",
+    room: 0x2B,
+    map: (4, 2),
+    pos: None,
+    area: 0,
+    fixtures: &[
+        (0x6877, 6),
+        (0x0106, 0x99),
+        (0x0107, 0x69),
+        (0x6878, 0x12), // HIGHJUMP($02)|MARUMARI($10)
+        (0x6879, 10),
+        (0x687A, 10),
+    ],
+};
+
+/// `jump-attack`：跳跃攻击装备（高跳 + 长束 + 导弹）。
+///
+/// `$6878 = HIGHJUMP($02)|LONGBEAM($04)`（同上 §1）；长束让空中射击更远；
+/// 导弹 10 发 + `$010E=10` 用于空中 B 发射观察。
+pub const PRESET_JUMP_ATTACK: StartPreset = StartPreset {
+    name: "jump-attack",
+    room: 0x2B,
+    map: (4, 2),
+    pos: None,
+    area: 0,
+    fixtures: &[
+        (0x6877, 6),
+        (0x0106, 0x99),
+        (0x0107, 0x69),
+        (0x6878, 0x06), // HIGHJUMP($02)|LONGBEAM($04)
+        (0x6879, 10),
+        (0x687A, 10),
+        (0x010E, 10),
+    ],
 };
 
 /// 解析 `--start-preset` 的名字。
 pub fn parse_preset(name: &str) -> Result<StartPreset, String> {
     match name.trim() {
         "bridge-tourian" => Ok(PRESET_BRIDGE_TOURIAN),
+        "missile-start" => Ok(PRESET_MISSILE_START),
+        "high-jump-ball" => Ok(PRESET_HIGH_JUMP_BALL),
+        "jump-attack" => Ok(PRESET_JUMP_ATTACK),
         other => Err(format!(
-            "未知预设 {other:?}；可用：bridge-tourian（双 Boss 已死+石像已抬+桥房起点）"
+            "未知预设 {other:?}；可用：bridge-tourian / missile-start / high-jump-ball / jump-attack"
         )),
     }
 }
@@ -343,6 +412,16 @@ fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
         door_tiles(m),
         r(game_core::ram_map::IN_AREA),
     ) + &format!(",{:02X},{:02X},{:02X}", r(0x0054), r(0x687B), r(0x687C))
+        // #237 能力验收观测列（追加在末尾，旧消费方按前置列索引解析不受影响）：
+        // missiles=$6879 / max=$687A / health=$0106 / health+1=$0107 / gear=$6878
+        + &format!(
+            ",{:02X},{:02X},{:02X},{:02X},{:02X}",
+            r(game_core::ram_map::MISSILE_COUNT),
+            r(game_core::ram_map::MAX_MISSILES),
+            r(game_core::ram_map::SAMUS_HEALTH),
+            r(game_core::ram_map::SAMUS_HEALTH + 1),
+            r(game_core::ram_map::SAMUS_GEAR),
+        )
 }
 
 /// 四门槽 status（$B0/$A0/$90/$80——按槽序 8..11）拼成 `a/b/c/d`。
@@ -504,7 +583,7 @@ pub fn run_scripted(
     };
     writeln!(
         sink,
-        "frame,joy,game_mode,main_routine,room,map_x,map_y,scroll_x,scroll_y,door_entry,door_delay,samus_xy,samus_status,load_phase,door_data,door_scroll_status,door_slots,probe_tile,door_tiles,in_area,bridge,statue_kraid,statue_ridley"
+        "frame,joy,game_mode,main_routine,room,map_x,map_y,scroll_x,scroll_y,door_entry,door_delay,samus_xy,samus_status,load_phase,door_data,door_scroll_status,door_slots,probe_tile,door_tiles,in_area,bridge,statue_kraid,statue_ridley,missiles,max_missiles,health,health_hi,gear"
     )?;
     if shot_dir.is_some() {
         std::fs::create_dir_all(shot_dir.unwrap())?;
@@ -1035,5 +1114,47 @@ mod tests_lag_trace {
             row.contains("\"frame_cycles\":29780"),
             "预算常量仍要写出：{row}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_ability_presets {
+    use super::{parse_preset, StartPreset};
+
+    fn f(p: &StartPreset, addr: u16) -> Option<u8> {
+        p.fixtures.iter().find(|(a, _)| *a == addr).map(|(_, v)| *v)
+    }
+
+    /// #237：能力类预设必须存在且注入了 ROM 证实的能力位/计数（改前 parse_preset 只有
+    /// bridge-tourian，本测试红）。
+    #[test]
+    fn ability_presets_exist_with_rom_backed_fixtures() {
+        let m = parse_preset("missile-start").expect("missile-start 预设");
+        assert!(m.pos.is_none(), "能力预设不强制坐标（用房默认出生点）");
+        assert_eq!(f(&m, 0x6879), Some(10), "$6879 MissileCount=10");
+        assert_eq!(f(&m, 0x687A), Some(10), "$687A MaxMissiles=10");
+        assert_eq!(f(&m, 0x6877), Some(6), "$6877 EnergyTankCount=6");
+        assert_eq!(f(&m, 0x0106), Some(0x99), "$0106 Health=$99（6 罐 999）");
+        assert_eq!(f(&m, 0x0107), Some(0x69), "$0107 Health+1=($6<<4)|$09");
+        assert_eq!(
+            f(&m, 0x010E),
+            Some(10),
+            "$010E wa_Missile 计数=10（已选导弹）"
+        );
+
+        let h = parse_preset("high-jump-ball").expect("high-jump-ball 预设");
+        assert_eq!(
+            f(&h, 0x6878),
+            Some(0x12),
+            "$6878 SamusGear=HIGHJUMP($02)|MARUMARI($10)"
+        );
+
+        let j = parse_preset("jump-attack").expect("jump-attack 预设");
+        assert_eq!(
+            f(&j, 0x6878),
+            Some(0x06),
+            "$6878 SamusGear=HIGHJUMP($02)|LONGBEAM($04)"
+        );
+        assert_eq!(f(&j, 0x6879), Some(10), "跳跃攻击也给导弹用于空中攻击");
     }
 }
