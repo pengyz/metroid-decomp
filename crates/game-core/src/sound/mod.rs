@@ -1302,7 +1302,7 @@ mod music_family_tests {
         // 曲头烘焙（12×13B+偏移表 12B）
         assert_eq!(game_data::assets::song_headers().len(), 156);
         assert_eq!(game_data::assets::song_header_offsets().len(), 12);
-        assert_eq!(&game_data::assets::song_headers()[0..5], &[0x0B, 0xFF, 0xF5, 0x00, 0x00]);
+        assert_eq!(&game_data::assets::song_headers()[0..5], &[0x0B, 0xFF, 0xF0, 0x01, 0x01], "首行=Ridley 执行 bank4 $BD31+#0x41（#273）");
     }
 }
 

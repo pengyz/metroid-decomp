@@ -654,7 +654,7 @@ fn seg_meta() -> Vec<SegMeta> {
         SegMeta { key: PackKey::NoteLen7, kind: "bytes", elem: 1, count: 12, rom: "bank00:$BF0E", note: "NoteLengthsTbl 组2（曲头 Byte0=$17，12 项）" },
         SegMeta { key: PackKey::SongStreams, kind: "bytes", elem: 1, count: 0, rom: "bank00:$BD31 SongHeaders", note: "12 曲×4 通道指令流拼接（自界 $00 含尾）" },
         SegMeta { key: PackKey::SongStreamOffs, kind: "offs-table", elem: 8, count: 48, rom: "(派生)", note: "×48 (off,len) u32 LE" },
-        SegMeta { key: PackKey::StreamBases, kind: "u16-table", elem: 2, count: 48, rom: "SongHeaders[5..13]", note: "48 条流基址（含历史 quirk：部分为音乐 RAM 地址 $0100/$0300/$0500/$0700）" },
+        SegMeta { key: PackKey::StreamBases, kind: "u16-table", elem: 2, count: 48, rom: "SongHeaders[5..13]", note: "48 条流基址（按曲取执行 bank 的曲头，$B000-$BFFF；0=空通道）" },
         SegMeta { key: PackKey::EnvPtrs, kind: "u16-table", elem: 2, count: 5, rom: "bank00:$BCB0", note: "VolumeEnvelopePtrTable 5 word" },
         SegMeta { key: PackKey::EnvBody, kind: "bytes", elem: 1, count: 0, rom: "bank00:$BCBA 起", note: "5 条包络拼接（自界 $FF/$F0 含尾）" },
         SegMeta { key: PackKey::EnvOffs, kind: "offs-table", elem: 8, count: 5, rom: "(派生)", note: "×5 (off,len) u32 LE" },
@@ -665,7 +665,7 @@ fn seg_meta() -> Vec<SegMeta> {
         SegMeta { key: PackKey::SpriteData, kind: "bytes", elem: 1, count: SPRITE_BLOB_LEN, rom: "bank01:$8572", note: "OBJ 精灵 blob（三表界 $0000/$0099/$016D）" },
         SegMeta { key: PackKey::SndRegion, kind: "bytes", elem: 1, count: SOUND_REGION_LEN, rom: "bank00:$B289", note: "声引擎区窗口 $B289..$BD09（区内偏移寻址）" },
         SegMeta { key: PackKey::SfxTables, kind: "bytes", elem: 1, count: SFX_TABLES_LEN, rom: "bank00:$B20D", note: "SFXData@GamePaused(4B) + 4B 记录窗 $B211..$B289，按绝对地址引用" },
-        SegMeta { key: PackKey::SongHdrs, kind: "song-hdr", elem: 13, count: N_SONGS, rom: "bank00:$BD31", note: "SongHeaders 12×13B（流/偏移另有段）" },
+        SegMeta { key: PackKey::SongHdrs, kind: "song-hdr", elem: 13, count: N_SONGS, rom: "各曲执行 bank:$BD31（#273）", note: "SongHeaders 12×13B，按曲取执行 bank 的副本（流/偏移另有段）" },
         SegMeta { key: PackKey::BrItems, kind: "item-rec", elem: 6, count: 0, rom: "bank01:$A3D6", note: "SpecItmsTbl_BRINSTAR（Y 链→扁平 6B 记录）" },
         SegMeta { key: PackKey::VramIntro, kind: "vram-struct", elem: 1, count: 1066, rom: "bank00:$82F4", note: "INTRO_BG（hi==0 终止含尾）" },
         SegMeta { key: PackKey::VramStart, kind: "vram-struct", elem: 1, count: 20, rom: "bank00:$9984", note: "START_CONTINUE（hi==0 终止含尾）" },
@@ -1039,12 +1039,14 @@ fn extract_music_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
 /// 头[5..13]=4 通道基址字 → 流=基址起至 `0x00`(SongEnd) 含尾；
 /// `VolumeEnvelopePtrTable ; $BCB0` 5 word → 包络至 `$FF`/`$F0` 含尾）。
 ///
-/// **历史 quirk（必须复刻，否则数据不等价）**：部分曲目的"基址"是音乐 RAM 地址
-/// （`$0100/$0300/$0500/$0700`），`base - $8000` 为负 —— 旧烘焙器以 Python 负索引回绕
-/// 取到 PRG 尾部数据（`prg[len+off]`）。这是自 `bake_music_streams.py` 起的既有行为，
-/// 本函数按同一口径复刻；真值待独立卡考证（登记于 findings）。
+/// 曲头**按曲逐 bank 抽取**（#273）：同一 `SongHeaders` 表在 7 个 bank 各有一份，
+/// 但只有「执行该曲时的 bank」那份带真实 `$Bxxx` 流指针；其余副本是
+/// `$0100/$0300/$0500/$0700` 一类的占位（bank0/2/3/4/5/6 里 Brinstar 等就是这种）。
+/// 执行 bank 来自 ROM 曲头跨 bank 实测（A 级，见 `docs/findings/song-header-banks.md`）。
 const SONG_HDR_OFF_TBL: usize = 0x3BFA;
 const SONG_HEADERS: usize = 0x3D31;
+/// 12 曲（`SongHeaderOffsetTable` 序）各自的执行 bank。
+const SONG_BANKS: [u8; N_SONGS] = [4, 0, 0, 4, 2, 3, 3, 1, 0, 0, 0, 0];
 const ENV_PTRS_TBL: usize = 0x3CB0;
 const N_SONGS: usize = 12;
 const N_ENVS: usize = 5;
@@ -1071,6 +1073,28 @@ fn read_until_any(prg: &[u8], addr: u16, terms: &[u8], cap: usize) -> Vec<u8> {
         }
     }
     out
+}
+
+/// 与 `read_until_any` 同语义，但按**指定 bank** 取字节（#273：乐流住在曲头所在 bank）。
+fn read_until_in_bank(
+    prg: &[u8],
+    bank: u8,
+    addr: u16,
+    terms: &[u8],
+    cap: usize,
+) -> Result<Vec<u8>, String> {
+    let off = bank_source_offset(bank, addr)?;
+    let tail = prg
+        .get(off..)
+        .ok_or_else(|| format!("bank{bank} 地址 {addr:04X} 越界"))?;
+    let mut out = Vec::new();
+    for &b in tail.iter().take(cap) {
+        out.push(b);
+        if terms.contains(&b) {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 /// SFX 4B 记录窗 `$B211..$B289`（120 B）：`$B200` 起 `SFXData` 16 B 之后，三族记录表
@@ -1659,11 +1683,27 @@ fn extract_sfx_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     Ok(vec![Section { key: PackKey::SfxTables, data: body.to_vec() }])
 }
 
+fn song_header_index(bank: u8, ho: usize) -> usize {
+    bank as usize * 0x4000 + SONG_HEADERS + ho
+}
+
+/// 读取某曲在自己执行 bank 里的 13 B 曲头。
+fn song_header(prg: &[u8], song: usize) -> Result<&[u8], String> {
+    let ho = *prg
+        .get(SONG_HDR_OFF_TBL + song)
+        .ok_or_else(|| format!("SongHeaderOffsetTable 越界：{song}"))?
+        as usize;
+    let idx = song_header_index(SONG_BANKS[song], ho);
+    prg.get(idx..idx + 13)
+        .ok_or_else(|| format!("SongHeaders 越界：song {song} bank{} off {ho}", SONG_BANKS[song]))
+}
+
 fn extract_song_headers(prg: &[u8]) -> Result<Vec<Section>, String> {
-    let body = prg
-        .get(SONG_HEADERS..SONG_HEADERS + SONG_HEADERS_LEN)
-        .ok_or("SongHeaders $BD31（12×13B）越界")?;
-    Ok(vec![Section { key: PackKey::SongHdrs, data: body.to_vec() }])
+    let mut body = Vec::with_capacity(SONG_HEADERS_LEN);
+    for s in 0..N_SONGS {
+        body.extend_from_slice(song_header(prg, s)?);
+    }
+    Ok(vec![Section { key: PackKey::SongHdrs, data: body }])
 }
 
 fn extract_music_streams(prg: &[u8]) -> Result<Vec<Section>, String> {
@@ -1671,20 +1711,15 @@ fn extract_music_streams(prg: &[u8]) -> Result<Vec<Section>, String> {
     let mut offs = Vec::new();
     let mut bases = Vec::with_capacity(N_SONGS * 8);
     for s in 0..N_SONGS {
-        let ho = *prg
-            .get(SONG_HDR_OFF_TBL + s)
-            .ok_or_else(|| format!("SongHeaderOffsetTable 越界：{s}"))?
-            as usize;
-        let hdr = prg
-            .get(SONG_HEADERS + ho..SONG_HEADERS + ho + 13)
-            .ok_or_else(|| format!("SongHeaders 越界：song {s} off {ho}"))?;
+        let hdr = song_header(prg, s)?;
         for c in 0..4 {
             let base = hdr[5 + c * 2] as u16 | ((hdr[6 + c * 2] as u16) << 8);
             bases.extend_from_slice(&base.to_le_bytes());
             let st = if base == 0 {
                 Vec::new()
             } else {
-                read_until_any(prg, base, &[0x00], 1024)
+                // 流与曲头在同一个执行 bank（地址 $B000-$BFFF）。
+                read_until_in_bank(prg, SONG_BANKS[s], base, &[0x00], 1024)?
             };
             offs.extend_from_slice(&(streams.len() as u32).to_le_bytes());
             offs.extend_from_slice(&(st.len() as u32).to_le_bytes());
@@ -1932,6 +1967,53 @@ mod tests {
         assert_eq!(bank_source_offset(0, 0xA441).unwrap(), 0x2441);
         assert!(bank_source_offset(7, 0x8000).is_err(), "bank7 低址应拒绝");
         assert!(bank_source_offset(3, 0x7000).is_err(), "切 bank 低址应拒绝");
+    }
+
+    /// 曲头跨 bank（#273）：12 曲的 4 通道流基址必须全是 $B000-$BFFF 的真实乐流地址，
+    /// 且按该曲执行 bank 能解出非空流（乐流地址范围 $8000-$BFFF）。改前（只取 bank0 副本）有 6 条区域曲是
+    /// `$0100/$0300/$0500/$0700`，本测会在那些项上红。
+    #[test]
+    fn song_stream_bases_resolve_in_each_songs_execution_bank() {
+        let rom = match std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../rom/Metroid (USA).nes")) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("跳过：无 ROM（{e}）");
+                return;
+            }
+        };
+        let prg = &rom[0x10..];
+        let hdrs = extract_song_headers(prg).unwrap()[0].data.clone();
+        let secs = extract_music_streams(prg).unwrap();
+        let get = |k: PackKey| secs.iter().find(|s| s.key == k).unwrap().data.clone();
+        let bases = get(PackKey::StreamBases);
+        let streams = get(PackKey::SongStreams);
+        let offs = get(PackKey::SongStreamOffs);
+        for s in 0..N_SONGS {
+            for c in 0..4 {
+                let i = s * 4 + c;
+                let base = u16::from_le_bytes([bases[i * 2], bases[i * 2 + 1]]);
+                if base == 0 {
+                    continue;
+                }
+                // 乐流住在执行 bank 的 $8000-$BFFF（End 曲在 bank0 的 $AC00 一带；
+                // 假指针是 $0100/$0300/… 这种低于 $8000 的音乐 RAM 地址）。
+                assert!(
+                    (0x8000..=0xBFFF).contains(&base),
+                    "song {s} ch {c} 基址 {base:04X} 不是乐流地址（改前假指针形态 = $0100/$0300/…）"
+                );
+                let off = u32::from_le_bytes(offs[i * 8..i * 8 + 4].try_into().unwrap()) as usize;
+                let len = u32::from_le_bytes(offs[i * 8 + 4..i * 8 + 8].try_into().unwrap()) as usize;
+                assert!(len > 0, "song {s} ch {c} 流为空（base {base:04X}）");
+                assert!(off + len <= streams.len());
+            }
+            // A 级锚（#271/#272 复核）：Brinstar 执行 bank1 的曲头流指针。
+            if s == 7 {
+                assert_eq!(&hdrs[7 * 13 + 5..7 * 13 + 13], &[0x00, 0xB0, 0x57, 0xB0, 0xC1, 0xB0, 0x2B, 0xB1], "Brinstar bank1 $BDB3");
+            }
+            // 曲头[5..] 与 StreamBases 同源（逐曲 8 字节）。
+            let h = &hdrs[s * 13..s * 13 + 13];
+            assert_eq!(&h[5..13], &bases[s * 8..s * 8 + 8], "song {s} 曲头与基址表不一致");
+        }
     }
 
     /// 包往返：写出来的包能被 `PackView` 解析并逐段取回。

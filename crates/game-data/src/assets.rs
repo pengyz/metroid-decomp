@@ -1027,7 +1027,7 @@ mod palette_tests {
         assert!(sfx_record4(0xB20C).is_none(), "窗外低址（$B200 SFXData 头区）");
         assert!(sfx_record4(0xB286).is_none(), "窗外高址（跨窗尾）");
         assert_eq!(song_headers().len(), 12 * 13);
-        assert_eq!(&song_headers()[0..5], &[0x0B, 0xFF, 0xF5, 0x00, 0x00], "表首行 ROM $BD31");
+        assert_eq!(&song_headers()[0..5], &[0x0B, 0xFF, 0xF0, 0x01, 0x01], "表首行=Ridley 执行 bank4 $BD31+#0x41（#273）");
         assert_eq!(song_header_offsets().len(), 12);
         assert_eq!(
             &song_header_offsets()[0..6],
