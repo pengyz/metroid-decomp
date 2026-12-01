@@ -52,3 +52,14 @@ f7=51/6D/51/6D 且 f30 起仍=01/01 ⇒ guard 位只在 init 拍生效，不会�
 - 只改 `crates/game-core/src/sound/{music.rs,hook.rs}` 与本文档；未动 `frame/nmi.rs`
   （spec §3.1 曾提议在 engine 加旗，实测直接在 init 分支传掩码即可，无需跨帧状态，杜绝泄漏）。
 - 未动 lag 表常数/判据；无 env 钩子；`check` PASS24/0/3/1。
+
+## 6. 复核补充读数（#256 rev4）
+
+- **物品 BGM 回场不倒退**：Tourian 房（`--start-preset bridge-tourian`，f470 在 Samus 脚下 poke
+  `pu_MISSILES` 槽与实心块门 `0x62CD=255`）→ f520 起 `missiles/max_missiles` 00→05（拾取生效），
+  WAV 逐段 RMS：f400–470 **2252.0**（区域BGM）→ f470–520 **2603.6**（物品乐）→
+  f520–560 **2674.5**、f560–600 **2652.0**（回场）⇒ 拾取后区域 BGM 继续可听、未静音。
+  语义侧另有既有单测 `item_music_request_advances_then_returns_to_area_music`（`$068D=0x20`→`0x01`）。
+- **#249 延迟不倒退**：窗口模式实跑（`xvfb-run game-shell-pc --frames 500`）打印
+  `[audio] 实时播放已启用（paplay, S16_LE/44100/mono）`；同期 `pactl` 读 paplay
+  Buffer 37,657µs + Sink 10,686µs ≈ **48.3ms**（与 #249 的 49ms 同档，≤100ms 判据不倒退）。
