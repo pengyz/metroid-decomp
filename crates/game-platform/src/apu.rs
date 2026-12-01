@@ -748,6 +748,41 @@ mod tests {
         assert!(s.iter().any(|&v| v > 0), "三角波应产生非零采样");
     }
 
+
+    /// pulse 单独出声（混音 pulse 支路接上了，且不受 tnd 支路干扰）。
+    #[test]
+    fn pulse_alone_mixes_to_nonzero() {
+        let mut a = Apu::new();
+        a.write_reg(0x4015, 0x01);
+        a.write_reg(0x4000, 0xBF); // duty 2、恒定音量 15
+        a.write_reg(0x4002, 0x40);
+        a.write_reg(0x4003, 0x08);
+        for _ in 0..CPU_HZ / 20 {
+            a.clock_cpu();
+        }
+        let s = a.take_samples();
+        let peak = s.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
+        assert!(peak > 1000, "pulse 应产生非零采样，实得峰值 {peak}");
+    }
+
+    /// 音量差应体现在采样幅度：满音量峰值 > 四分之一音量峰值。
+    #[test]
+    fn mixer_output_scales_with_pulse_volume() {
+        fn peak(vol: u8) -> u16 {
+            let mut a = Apu::new();
+            a.write_reg(0x4015, 0x01);
+            a.write_reg(0x4000, 0xB0 | (vol & 0x0F));
+            a.write_reg(0x4002, 0x40);
+            a.write_reg(0x4003, 0x08);
+            for _ in 0..CPU_HZ / 20 {
+                a.clock_cpu();
+            }
+            a.take_samples().iter().map(|v| v.unsigned_abs()).max().unwrap_or(0)
+        }
+        let full = peak(15);
+        let quarter = peak(4);
+        assert!(full > quarter, "满音量峰值应更大：{full} vs {quarter}");
+    }
     /// sweep 静音硬门：目标周期越界 ⇒ 声道静音。
     #[test]
     fn sweep_muting_gate() {
