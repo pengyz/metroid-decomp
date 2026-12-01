@@ -78,3 +78,36 @@ cd /tmp/old258 && CARGO_TARGET_DIR=/tmp/old258-target cargo build -p game-shell-
 - 不接 git hook；后续卡直接跑 `tools/audio_gate.sh` 一行即可（退出码与非零断言可直接判）。
 - 产物目录由 `OUT_DIR` 控制（默认 `analysis/verify/258-gate/`，不入库）；断言失败时 stderr 里会有逐条 `rms/nonzero` 差值。
 - `gates/cli.py check`：PASS24/0/3/1（本次只动 `tools/` 与本文档，`crates/` 零改动）。
+
+## 6. 三区覆盖（#260）：Brinstar / Norfair / Kraid 进区 BGM 断言
+
+**方法（为什么走物品音乐回归链）**：本树普通载房（`--start-room` 固定房间启动）不会重发区域音乐请求；
+按 ROM `InArea` 重读 `AreaMusicFlag($95CD)` 的 `start_music`（`07:D92C`）只在物品音乐结束或电梯时被调。
+所以三区统一走「进区 → 拾一件导弹 → 物品乐结束 → `start_music` 按区起点播区域 BGM」这一条可达链，
+三区参数除 `--start-*`/房间外完全一致。脚本：`tools/audio_gate_regions.sh`（一行跑三区）。
+
+**产物与读数（当前构建，`check` 前树）**：
+
+| 区 | 启动参数 | WAV | 窗口 | 实测 rms / peak / nonzero | 阈值（实测取整） | 结论 |
+|---|---|---|---|---|---|---|
+| Brinstar | `--start-preset missile-start --start-area 0` | `analysis/verify/260/brinstar.wav` | f800–900 | 1430.0 / 3999 / 1.000 | rms≥800, nz≥0.5 | PASS |
+| Norfair | `--start-room 0x00 --start-area 1 --start-map 19,14` | `analysis/verify/260/norfair.wav` | f800–900 | 712.6 / 1993 / 1.000 | rms≥400, nz≥0.5 | PASS |
+| Kraid | `--start-room 0x06 --start-area 2 --start-map 0x1D,0x06` | `analysis/verify/260/kraid.wav` | f800–900 | **0.0 / 0 / 0.000** | rms≥300, nz≥0.5 | **FAIL（静音）** |
+
+三区共用：`--start-frame 60 --poke 470:0x0748=9 --poke 470:0x0749=177 --poke 470:0x074A=145 --poke 470:0x074B=0 --poke 470:0x62CD=255 --frames 900`（脚本内固化）。
+
+**当前结论**：Brinstar/Norfair 进区后 BGM 出声；**Kraid 进区后在 f800–900 完全静音（0 采样）**。
+Kraid 拾取确实发生（状态 CSV f519/f879 `missiles=0x05`），说明请求与物品回收链通了、断在区域曲
+（`AreaMusicFlag=0x10`）到 `FindMusicInitIndex`/曲头这一段——B 级候选，与 #252 item2 的「请求面通、下游静」
+同类，留给后续实现卡（本卡只做断言，不改 `crates/`）。
+
+**改前必红（A 级，旧构建 `494b4f21`）**：同一脚本 `tools/audio_gate_regions.sh /tmp/old260-target/debug/game-shell-pc`，
+三区全 FAIL（旧构建物品乐不响 ⇒ 回归链根本不起播）。Brinstar 读数 `rms=0.0 peak=0 nonzero=0.000`，退出码 1。
+⇒ 三区断言不是恒真，能抓住「物品乐/区域曲整链断」的回归；Kraid 的 FAIL 是当前构建的真实缺口，不是脚本抖动。
+
+**一键复跑**：
+
+```
+tools/audio_gate_regions.sh ./target/debug/game-shell-pc analysis/verify/260
+# PASS brinstar / PASS norfair / FAIL kraid（退出码 1，打印区名与窗口）
+```
