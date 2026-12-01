@@ -1526,10 +1526,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", required=True)
     r.add_argument("--range", default="0400-04FF")
     r.add_argument("--tag", default="ens")
-    r.add_argument("--axis", choices=["frames", "updates"], default="updates",
-                   help="判等轴：updates=只比 inputlog 输入字变更帧（默认，对齐开源项目对照口径，"
-                        "lag 帧不计入差异）；frames=逐帧全比（旧口径，保留可用）"
-                        "（B2 读键边界更新清单未落地前的工具侧近似，报告强制带 axis 字段）")
+    r.add_argument("--axis", choices=["frames", "updates"], default="frames",
+                   help="判等轴：frames=逐帧全比（默认，与 tas_firstdiv_guard/expectations 登记一致）；"
+                        "updates=只比 inputlog 输入字变更帧（TAS 主报告口径，须显式传；"
+                        "无输入变化帧含 lag 帧被跳过，报告强制带 axis 字段）"
+                        "（B2 读键边界更新清单未落地前的工具侧近似）")
     r.add_argument("--name")
     r.add_argument("--capture", action="append", default=[])
     r.add_argument("--timeout", type=float, default=600)
