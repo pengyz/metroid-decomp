@@ -25,7 +25,7 @@ run_area() { # name start_args window label_thresholds
     --poke 470:0x0748=9 --poke 470:0x0749=177 --poke 470:0x074A=145 \
     --poke 470:0x074B=0 --poke 470:0x62CD=255 \
     --script "$OUT/none.script" --frames "${FRAMES:-900}" \
-    --audio-dump "$wav" > "$OUT/${name}.log" 2>&1
+    --state-out "$OUT/${name}.csv" --audio-dump "$wav" > "$OUT/${name}.log" 2>&1
   local rc=$?
   if [ $rc -ne 0 ]; then echo "  input-error rc=$rc" >> "$OUT/${name}.assert"; fi
   python3 tools/audio_assert.py --wav "$wav" --assert "${name}@${win}:${th}" \

@@ -92,14 +92,21 @@ cd /tmp/old258 && CARGO_TARGET_DIR=/tmp/old258-target cargo build -p game-shell-
 |---|---|---|---|---|---|---|
 | Brinstar | `--start-preset missile-start --start-area 0` | `analysis/verify/260/brinstar.wav` | f800–900 | 1430.0 / 3999 / 1.000 | rms≥800, nz≥0.5 | PASS |
 | Norfair | `--start-room 0x00 --start-area 1 --start-map 19,14` | `analysis/verify/260/norfair.wav` | f800–900 | 712.6 / 1993 / 1.000 | rms≥400, nz≥0.5 | PASS |
-| Kraid | `--start-room 0x06 --start-area 2 --start-map 0x1D,0x06` | `analysis/verify/260/kraid.wav` | f800–900 | **0.0 / 0 / 0.000** | rms≥300, nz≥0.5 | **FAIL（静音）** |
+| Kraid | `--start-room 0x06 --start-area 2 --start-map 0x1D,0x06` | `analysis/verify/260/kraid.wav` | f800–900 | **0.0 / 0 / 0.000** | rms≥300, nz≥0.5 | **FAIL（窗口内静音）** |
 
 三区共用：`--start-frame 60 --poke 470:0x0748=9 --poke 470:0x0749=177 --poke 470:0x074A=145 --poke 470:0x074B=0 --poke 470:0x62CD=255 --frames 900`（脚本内固化）。
 
-**当前结论**：Brinstar/Norfair 进区后 BGM 出声；**Kraid 进区后在 f800–900 完全静音（0 采样）**。
-Kraid 拾取确实发生（状态 CSV f519/f879 `missiles=0x05`），说明请求与物品回收链通了、断在区域曲
-（`AreaMusicFlag=0x10`）到 `FindMusicInitIndex`/曲头这一段——B 级候选，与 #252 item2 的「请求面通、下游静」
-同类，留给后续实现卡（本卡只做断言，不改 `crates/`）。
+**当前结论（窗口事实）**：Brinstar/Norfair 进区后 BGM 在 f800–900 出声；**Kraid 在同一窗口完全静音（0 采样）**，
+所以门禁在本卡窗口下判 FAIL。
+
+**但 Kraid 不是永久静音（A 级，1500+ 帧长采样，`analysis/verify/260/kraid-long.wav`）**：
+`kraid1200-1400` 窗口 `rms=306.9 peak=7701 nonzero=0.023`（PASS），APU 日志 f1200–1400 有 406 笔通道写；
+即拾取在 f≈519 已发生（`analysis/verify/260/kraid-long.csv`：f519/f879/f1199 `missiles=0x05`、`in_area=2`），
+区域曲在物品乐结束后**延迟约 400 帧才起播**，不是「一直不响」。
+
+**归因降级为假设**：先前「断在 `AreaMusicFlag=0x10`→`FindMusicInitIndex`/曲头」只是 B 级候选，
+与「延迟起播（相位/队列）」并列，本卡未定界；后续定界卡应先量 `$0685/$065E/$068D` 在 f900–1200 的变化，
+再决定修哪一层（本卡只做断言，不改 `crates/`）。
 
 **改前必红（A 级，旧构建 `494b4f21`）**：同一脚本 `tools/audio_gate_regions.sh /tmp/old260-target/debug/game-shell-pc`，
 三区全 FAIL（旧构建物品乐不响 ⇒ 回归链根本不起播）。Brinstar 读数 `rms=0.0 peak=0 nonzero=0.000`，退出码 1。
