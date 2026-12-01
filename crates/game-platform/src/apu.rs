@@ -432,9 +432,6 @@ pub struct Apu {
     hp_x: f32,
     hp_y: f32,
     samples: Vec<i16>,
-    /// 当前采样窗内累计的 CPU 级混音和与个数（盒式低通）。
-    acc_sum: f32,
-    acc_n: u32,
 }
 
 impl Default for Apu {
@@ -457,8 +454,6 @@ impl Apu {
             hp_x: 0.0,
             hp_y: 0.0,
             samples: Vec::new(),
-            acc_sum: 0.0,
-            acc_n: 0,
         }
     }
 
@@ -504,23 +499,14 @@ impl Apu {
             self.triangle.clock_half();
             self.noise.clock_half();
         }
-        if step == 0 {
-        }
-
         self.cycles += 1;
 
-        // 重采样：CPU_HZ / SAMPLE_RATE ≈ 40.585 周期/样本；对一个采样窗内的 CPU 采样取均值
-        // （一阶盒式低通），避免把 >22.05 kHz 的方波谐波折叠回音频带（混叠噪声）。
-        let y = self.mix_cpu();
-        self.acc_sum += y;
-        self.acc_n += 1;
+        // 重采样：CPU_HZ / SAMPLE_RATE ≈ 40.585 周期/样本。
         self.sample_acc += SAMPLE_RATE;
         if self.sample_acc >= CPU_HZ {
             self.sample_acc -= CPU_HZ;
-            let avg = if self.acc_n == 0 { 0.0 } else { self.acc_sum / self.acc_n as f32 };
-            self.acc_sum = 0.0;
-            self.acc_n = 0;
-            self.samples.push((avg.clamp(-1.0, 1.0) * i16::MAX as f32) as i16);
+            let s = self.mix();
+            self.samples.push(s);
         }
     }
 
@@ -530,7 +516,7 @@ impl Apu {
     }
 
     /// pulse 支路混音（2A03 非线性公式；triangle/noise 尚未接入）。
-    fn mix_cpu(&mut self) -> f32 {
+    fn mix(&mut self) -> i16 {
         let p = self.pulse1.output() as f32 + self.pulse2.output() as f32;
         let pulse_out = if p == 0.0 { 0.0 } else { 95.88 / (8128.0 / p + 100.0) };
         let t = self.triangle.output() as f32;
@@ -546,7 +532,7 @@ impl Apu {
         let y = x - self.hp_x + 0.995 * self.hp_y;
         self.hp_x = x;
         self.hp_y = y;
-        y
+        (y.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
     }
 }
 
