@@ -158,3 +158,55 @@ UpdateWorld」路径上出现（变体 A/B/C 全部复现），不是 HEAD 既�
 - 建议：①扩写面到 `crates/game-core/src/state.rs`（`Manager.world_ckpt: WorldCheckpoint`）+
   `frame/tick.rs`（迭代内 FC inc 时点），再接 `update_world_phased`；②或按 #246 的
   「F345 入口 checkpoint/resume」另开规格卡，明确「哪一拍读 210、哪一拍读 211」再实现。
+
+## #275 表坐标修正实验：单改 apply 1904→1902 不能消除 f1904 4B（否证）
+
+### 读一：改前基线（本卡新跑，同 inputlog/同表）
+
+```bash
+python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
+  --frames 2400 --out /tmp/r275pre --allow-rust-missing \
+  --lag-oracle tools/lag_oracle/lag-frames-full-gameplay.json
+# 报告 /tmp/r275pre/report.json：首分歧 {frame:1904, field:$0431, offset:49, emu:119, rust:120, diff_bytes:4}
+# 分歧帧 493 / 比较 2366；1901 页 0 差
+```
+
+### 读二：按 #274 §4.2 冻结对判据，1904 这条确实错
+
+用**同一份 emu 帧表** `/tmp/r275pre/emu-traces/*.frames.jsonl`（整页 256B）判：
+
+| 表项 | emu[f]==emu[f+1] | emu[f-1]!=emu[f] | emu[f+2]!=emu[f+1] | 判定 |
+|---|---|---|---|---|
+| 1860 | 256/256 等 | 真 | 真 | apply=1860 ✓（现行） |
+| **1904** | **253/256（不等）** | 真 | 真 | apply=1904 ✗（现行） |
+| 1928 | 256/256 等 | 真 | 真 | apply=1928 ✓（现行） |
+
+1800–2000 区间按该判据扫出的冻结对是 **1860 / 1902 / 1928**（1902：`emu[1902]==emu[1903]`、前后各不等）。
+
+### 读三：把表与生成表都改成 1902，仍 f1904 4B
+
+临时把 `tools/lag_oracle/lag-frames-full-gameplay.json` 的 `lag_frames`/`lag_apply_frames` 与编译表 `crates/game-core/src/frame/lag_oracle_table.rs` 的 `1904` 改为 `1902`（runtime sidecar 与编译表保持相等，`[lag-oracle] 已启用编译期窗口表` 无 fail-loud），重跑同命令：
+
+```bash
+# 报告 /tmp/r275t/report.json
+# 首分歧仍 {frame:1904, field:$0431, offset:49, emu:119, rust:120, diff_bytes:4}；493/2366
+```
+
+逐页看为什么没变（`/tmp/r275t`）：
+
+| frame | rust 状态行 | 与 emu 差 |
+|---|---|---|
+| 1901 | 有 | 0 |
+| 1902 | **无行** | —（span 未出快照） |
+| 1903 | **无行** | — |
+| 1904 | 有 | 4B（同上） |
+| 1905 | 有 | 2B（`$0445/$0455`） |
+
+即：**1902/1903 本来就是 Rust 的 span 行（没有主循环输出行）**，把表门挪到 1902 相当于对一段已经不产生输出的帧再门一次——被 span 屏蔽，X3/bit6 的停滞点仍在 1904。同一时刻 emu 的世界更新在 1903 已恢复（`emu[1903]→emu[1904]` 11B 差），Rust 要等到 1905 之后才在 X3 上动一步。
+
+### 结论（本卡交付=否证 + 定层）
+
+1. #274 §4「整表按冻结对重生成、apply 应为 1902」在**坐标上正确**（读二），但**单改表坐标不能修复** f1904（读三）。
+2. 真正缺的相位在 **span 尾**：Rust 在 1902/1903 两拍处于 span（无迭代输出），emu 只在 1902 停一拍、1903 已恢复；所以 f1904 的 X3/bit6 差是「Rust 的迭代完成点比 emu 晚」的直接后果，不是 `$0431` 写点或 Crawler 逻辑。
+3. 表与生成文件已恢复原样（`git diff` 对 `tools/lag_oracle/*`、`crates/game-core/src/frame/lag_oracle_table.rs` 为空）；本卡未改 `crates/`。
+4. 建议下一步（#277 口径）：把「e（停拍）+d（延迟）」精确到拍——定位 Rust 在停拍帧为什么会多 span 一拍（`settle_iteration`/`pending_fc_inc` 的完成点），再决定是修 span 完成点还是修表的配合；只挪表坐标已被本实验否证。
