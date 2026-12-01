@@ -678,6 +678,33 @@ mod tests {
 
     /// 噪声 LFSR：短模式（tap=6）周期远短于长模式（tap=1）。
     #[test]
+    /// #267：噪声通道的包络闭环——`$400C` 写入决定输出音量，
+    /// quarter-frame 时钟推进 decay（与硬件 240 Hz 包络同拍）。
+    #[test]
+    fn noise_envelope_closes_loop_from_400c() {
+        let mut a = Apu::new();
+        a.write_reg(0x4015, 0x0B); // 打开 pulse1/pulse2/noise；triangle 不用
+        a.write_reg(0x400E, 0x04); // 最快周期
+        a.write_reg(0x400F, 0x08); // 长度 254
+        a.write_reg(0x400C, 0x1F); // 恒定音量 15
+        a.noise.shift = 0; // LFSR 最低位 0 ⇒ 有输出
+        assert_eq!(a.noise.output(), 15, "恒定音量模式必须按 $400C 低 4 位输出");
+        a.write_reg(0x400C, 0x10); // 恒定音量 0 = 静音
+        assert_eq!(a.noise.output(), 0, "音量 0 必须静音（不能漏成 15）");
+        a.write_reg(0x400C, 0x08); // 包络模式、周期 8
+        a.write_reg(0x400F, 0x08); // 重起振 ⇒ 下一个 quarter 帧 decay=15
+        // 走 1.2 个 quarter 帧（7457 CPU 周期/帧）⇒ 起振到 15。
+        for _ in 0..7457 + 900 {
+            a.clock_cpu();
+        }
+        assert_eq!(a.noise.output(), 15, "起振后应从 15 开始衰减");
+        // 再走 9 个 quarter 帧（周期 8）⇒ decay 至少降一级：包络在 240 Hz 时钟下走。
+        for _ in 0..9 * 7457 {
+            a.clock_cpu();
+        }
+        assert!(a.noise.output() < 15, "包络必须在 quarter-frame 时钟下衰减");
+    }
+
     fn noise_lfsr_short_mode_cycles_faster() {
         fn period_steps(short: bool) -> usize {
             let mut n = Noise::default();
