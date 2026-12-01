@@ -17,6 +17,9 @@ fn main() {
     let mut frames: Option<u64> = None;
     let mut headless = false;
     let mut script_path: Option<String> = None;
+    // #279：TAS 调度表（`.sched`，与 rust_screenshot --schedule 同格式）直接吃进本壳，
+    // 用 `--trace lag --trace-out` 得到 TAS 路径上的逐拍 work 真值。
+    let mut tas_sched_path: Option<String> = None;
     let mut state_out: Option<String> = None;
     let mut shot_dir: Option<String> = None;
     let mut shot_frames: Vec<u64> = Vec::new();
@@ -52,6 +55,7 @@ fn main() {
             "--frames" => frames = args.next().and_then(|v| v.parse().ok()),
             "--headless" => headless = true,
             "--script" => script_path = args.next(),
+            "--tas-sched" => tas_sched_path = args.next(),
             "--state-out" => state_out = args.next(),
             "--shot-dir" => shot_dir = args.next(),
             "--wram-out" => wram_out = args.next(),
@@ -103,7 +107,8 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!("game-shell-pc [--scale N] [--fps N] [--frames N]");
-                println!("  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]");
+                println!("  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]
+  --headless --tas-sched FILE      # TAS 调度表（rust_screenshot --schedule 同格式）");
                 println!(
                     "  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]"
                 );
@@ -170,8 +175,12 @@ fn main() {
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
     if headless {
-        let script = match script_path {
-            Some(p) => match std::fs::read_to_string(&p) {
+        if script_path.is_some() && tas_sched_path.is_some() {
+            eprintln!("--script 与 --tas-sched 只能二选一（两者都提供逐帧键形）");
+            std::process::exit(2);
+        }
+        let script = match (&script_path, &tas_sched_path) {
+            (Some(p), _) => match std::fs::read_to_string(p) {
                 Ok(text) => match game_shell_pc::script::Script::parse(&text) {
                     Ok(s) => s,
                     Err(e) => {
@@ -184,7 +193,29 @@ fn main() {
                     std::process::exit(2);
                 }
             },
-            None => game_shell_pc::script::Script::default(),
+            (None, Some(p)) => match std::fs::read_to_string(p) {
+                Ok(text) => match game_shell_pc::script::parse_tas_sched(&text) {
+                    Ok((s, n)) => {
+                        if frames.is_none() && n > 0 {
+                            frames = Some(n);
+                        }
+                        println!(
+                            "[tas-sched] {p}：{} 个单帧键形，frames={n}",
+                            s.windows().len()
+                        );
+                        s
+                    }
+                    Err(e) => {
+                        eprintln!("[tas-sched] {p} 解析失败：{e}");
+                        std::process::exit(2);
+                    }
+                },
+                Err(e) => {
+                    eprintln!("[tas-sched] 读不到 {p}：{e}");
+                    std::process::exit(2);
+                }
+            },
+            (None, None) => game_shell_pc::script::Script::default(),
         };
         let mut pokes = Vec::new();
         for spec in &poke_specs {

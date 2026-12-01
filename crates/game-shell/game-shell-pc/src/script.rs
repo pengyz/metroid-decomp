@@ -288,6 +288,75 @@ pub fn parse_pair(spec: &str) -> Result<(u8, u8), String> {
 }
 
 /// 解析一行 `起始-结束 KEYS`：
+/// TAS 调度表（`.sched`，与 `rust_screenshot --schedule` 同格式）→ `Script`。
+///
+/// 支持 `name <n>`、`frames <n>`、`joy <frame> <hex>`（单帧键形）；`joy2` 由 P2 注入路径
+/// 消费，TAS 主路径不需要，显式忽略。解析失败带行号，避免静默丢帧（判据面要么生效要么报错）。
+pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
+    let mut windows = Vec::new();
+    let mut frames: u64 = 0;
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut it = line.split_whitespace();
+        match it.next() {
+            Some("name") => {
+                if it.next().is_none() {
+                    return Err(format!("第 {} 行：name 缺名字", i + 1));
+                }
+            }
+            Some("frames") => {
+                let n = it
+                    .next()
+                    .ok_or_else(|| format!("第 {} 行：frames 缺数值", i + 1))?;
+                frames = n
+                    .parse()
+                    .map_err(|_| format!("第 {} 行：frames 不是整数 {n:?}", i + 1))?;
+            }
+            Some(k @ ("joy" | "joy1")) => {
+                let f = it
+                    .next()
+                    .ok_or_else(|| format!("第 {} 行：{k} 缺帧号", i + 1))?;
+                let frame: u64 = f
+                    .parse()
+                    .map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
+                if frame == 0 {
+                    return Err(format!("第 {} 行：帧号从 1 开始（1-based）", i + 1));
+                }
+                let hex = it
+                    .next()
+                    .ok_or_else(|| format!("第 {} 行：{k} 缺键位", i + 1))?;
+                let digits = hex.trim_start_matches("0x").trim_start_matches("0X");
+                let bits = u8::from_str_radix(digits, 16)
+                    .map_err(|_| format!("第 {} 行：键位不是 16 进制 {hex:?}", i + 1))?;
+                if let Some(rest) = it.next() {
+                    return Err(format!("第 {} 行：多余字段 {rest:?}", i + 1));
+                }
+                windows.push(KeyWindow {
+                    start: frame,
+                    end: Some(frame),
+                    pad: PadState { bits },
+                });
+            }
+            // P2（joy2）在 TAS 主路径不按键：忽略但显式记账在返回窗口数外，不改键形。
+            Some("joy2") => {
+                let _ = it.next();
+                let _ = it.next();
+            }
+            Some(other) => {
+                return Err(format!("第 {} 行：未识别的调度指令 {other:?}", i + 1))
+            }
+            None => {}
+        }
+    }
+    if frames == 0 {
+        frames = windows.iter().map(|w| w.start).max().unwrap_or(0);
+    }
+    Ok((Script { windows }, frames))
+}
+
 /// - 帧号 1-based，`20-80` 闭区间；`20-` 表示开到脚本结束；
 /// - KEYS 用 `+` 分隔，如 `RIGHT+A`；`NONE` 表示显式无键（可省略）。
 pub fn parse_line(line: &str) -> Result<Option<KeyWindow>, String> {
@@ -1055,6 +1124,19 @@ mod tests_lag_trace {
 
     /// #182：导出行必须逐字段等于 `work_breakdown` 的返回值（同源），且是单行 JSON。
     #[test]
+    #[test]
+    fn tas_sched_parses_joy_and_frames() {
+        let text = "name t\nframes 12\njoy 3 41\njoy 5 82\njoy2 7 88\n";
+        let (script, frames) = parse_tas_sched(text).expect("解析调度表");
+        assert_eq!(frames, 12);
+        assert_eq!(script.windows().len(), 2, "joy2 不进入主路径键形");
+        assert_eq!(script.pad_at(2).bits, 0);
+        assert_eq!(script.pad_at(3).bits, 0x41);
+        assert_eq!(script.pad_at(5).bits, 0x82);
+        assert!(parse_tas_sched("joy 0 01\n").is_err(), "帧号 1-based");
+        assert!(parse_tas_sched("what 1\n").is_err(), "未知指令 fail-loud");
+    }
+
     fn lag_row_mirrors_breakdown_fields() {
         let mut m = game_core::frame::Manager::default();
         m.frame_streamed = true;
