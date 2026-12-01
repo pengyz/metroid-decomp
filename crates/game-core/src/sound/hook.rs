@@ -286,9 +286,13 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
                     bases_tail[ch] = b;
                     if b == 0 { None } else { game_data::assets::stream_by_base(b) }
                 });
+                // #256：本拍刚初始化 → 四个音乐通道（bit0..3）都跳过这一次 dec。
+                // 判据：改前 f7 $0640-$0643=50/6C/50/6C，改后 51/6D/51/6D 与 emu 逐值相等；
+                // ch3（$0643）实测同样差 1（spec §3.3 说不用 guard 的推断被这组读数推翻，
+                // f30 起两侧仍是 01，说明 guard 位只在 init 拍生效、不会把它改成 02）。
                 let out_tail = sound::music::update_all_music_channels(
                     streams_tail, bases_tail,
-                    game_data::assets::sfx_data(), &st_tail);
+                    game_data::assets::sfx_data(), &st_tail, 0x0F);
                 ram.extend(out_tail.events);
                 apu.extend(out_tail.apu);
                 Some(sound::HandlerOutcome { ram_events: ram, apu_events: apu,
@@ -370,7 +374,7 @@ pub(crate) fn continue_music_face(mem: &mut crate::frame::Manager) {
         }
     });
     let out = sound::music::update_all_music_channels(
-        streams, bases_arr, game_data::assets::sfx_data(), &st);
+        streams, bases_arr, game_data::assets::sfx_data(), &st, 0);
     for (a, v) in out.events {
         mem.write_ram(a, v); // 有序回写（$EA 末值语义自动成立）
     }
