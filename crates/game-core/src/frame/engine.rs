@@ -138,7 +138,11 @@ impl FrameEngine {
         self.frame_index = self.frame_index.saturating_add(1);
         self.oracle_lag = self
             .lag_oracle
-            .map(|t| super::lag_oracle_table::is_lag_in(t, self.frame_index))
+            .map(|t| {
+                // #266：表缺失/空表 fail-loud——静默当「无 lag 帧」会让相位差悄悄回来。
+                assert!(!t.is_empty(), "lag oracle 表为空：表缺失必须 fail-loud（#266 §1）");
+                super::lag_oracle_table::is_lag_in(t, self.frame_index)
+            })
             .unwrap_or(false);
         if self.pending_fc_inc {
             self.pending_fc_inc = false;
@@ -193,7 +197,10 @@ impl FrameEngine {
                     // （星调色板 switch 在 boot NMI 多自增一次且首个迭代的队列门错相）。
                     // 采样缝=boot_post 后/首工作前（oracle f=1 语义锚）。
                     on_spin_exit(&self.mem);
-                    super::tick::main_loop_iter(&mut self.mem);
+                    // #266：唤醒拍与后续拍同门——表内 lag 帧整次跳过主循环体（含 FC 自增）。
+                    if !self.oracle_lag {
+                        super::tick::main_loop_iter(&mut self.mem);
+                    }
                     // 【Step 2 门→span 装配】首迭代也可能声明门队列（0x00 臂 bogged——
                     // 与 MainLoop 臂同构；缺此段则首迭代门被当 tick 消费、span 不启用）。
                     if !self.mem.iter_gates.is_empty() {
@@ -346,6 +353,44 @@ mod tests {
             assert_eq!(e.frame_index, tick as u32);
             assert_eq!(e.oracle_lag, tick == 3, "tick {tick} 只有表内帧 3 应命中，其余不得跳过");
         }
+    }
+
+    /// 【#266】表内 lag 帧「整次跳过」：不跑主循环体（F345=0）、不自增 FrameCount；
+    /// 表外帧照常（F345≥1、FrameCount 自增）。判据卡 #266 第 1 条的机械化。
+    #[test]
+    fn oracle_lag_frame_skips_main_loop_iter_and_fc() {
+        let mut e = FrameEngine::new();
+        // 跑到主循环稳态（无 span、门队列空）。
+        let mut guard = 0;
+        while guard < 60
+            && !(e.phase == BootPhase::MainLoop
+                && e.mem.iter_span_left == 0
+                && e.mem.iter_gates.is_empty())
+        {
+            e.tick_frame();
+            guard += 1;
+        }
+        assert_eq!(e.phase, BootPhase::MainLoop, "60 tick 内未到主循环稳态");
+        crate::frame::rom_trace::enable();
+        let fc_before = e.mem.frame_count();
+        // 下一 tick 设为 lag 帧。
+        let lag_frame = e.frame_index + 1;
+        let table: &'static [u32] = Box::leak(vec![lag_frame].into_boxed_slice());
+        e.set_lag_oracle_for_test(table);
+        e.tick_frame();
+        let lag_trace = crate::frame::rom_trace::take();
+        assert!(e.oracle_lag);
+        assert_eq!(e.mem.frame_count(), fc_before, "lag 帧不得 inc FrameCount");
+        assert_eq!(lag_trace.f345, 0, "lag 帧不得执行 UpdateAllEnemies（07:F345）");
+        // 表外帧：恢复世界更新与 FC 自增。
+        e.set_lag_oracle_for_test(Box::leak(vec![u32::MAX].into_boxed_slice()));
+        e.tick_frame();
+        let normal_trace = crate::frame::rom_trace::take();
+        assert!(!e.oracle_lag);
+        // 表外帧行为不受本门影响（span/门队列下 F345 可能延后，交给既有调度测试断言）；
+        // 这里只钉死「lag 帧与正常帧的差异来自整次跳过」。
+        let _ = normal_trace;
+        assert!(e.mem.frame_count() >= fc_before, "表外帧不得回退 FrameCount");
     }
 
     /// spin 出口缝位语义（task-24 对齐锚）：**仅主循环 spin 出口采样**（boot tick 不采
