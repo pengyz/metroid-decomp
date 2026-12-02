@@ -55,6 +55,8 @@ pub struct FrameEngine {
     /// 【#201】本 tick 是否 oracle lag 帧（命中表）。lag 帧跳过主循环体
     /// （Rust 侧 UpdateWorld 的承载=main_loop_iter）——等价 NMI 世界更新未跑。
     oracle_lag: bool,
+    /// 【#285】e 段剩余帧（进入 e 首拍时由计划设置，逐帧递减；0=不在 e 段）。
+    lag_e_left: u8,
     /// oracle 表生效以来跳过主循环体的帧数（观测面：f1860/f1861 等表帧 dropped）。
     oracle_drops: u32,
 }
@@ -79,6 +81,7 @@ impl FrameEngine {
             frame_index: 0,
             lag_oracle: None,
             oracle_lag: false,
+            lag_e_left: 0,
             oracle_drops: 0,
         }
     }
@@ -136,7 +139,9 @@ impl FrameEngine {
         // （`main_loop_iter`——Rust 侧 `UpdateWorld`/`GameEngine` 的承载），等价 emu
         // 该帧世界更新未执行；NMI 尾写/门收口照旧（见 `settle_iteration`）。
         self.frame_index = self.frame_index.saturating_add(1);
-        self.oracle_lag = self
+        // 【#285】e/d 相位计划：命中且有计划时，e 段逐拍跳过主循环体、d 拍放行；
+        // 计划外的 lag 帧退回 #201 的整帧跳过（`gate_step` 单源）。
+        let lag_hit = self
             .lag_oracle
             .map(|t| {
                 // #266：表缺失/空表 fail-loud——静默当「无 lag 帧」会让相位差悄悄回来。
@@ -144,6 +149,19 @@ impl FrameEngine {
                 super::lag_oracle_table::is_lag_in(t, self.frame_index)
             })
             .unwrap_or(false);
+        let lag_plan = if lag_hit {
+            super::lag_oracle_table::plan_for(self.frame_index)
+        } else {
+            None
+        };
+        let (lag_skip, lag_left) = super::lag_oracle_table::gate_step(
+            self.frame_index,
+            self.lag_e_left,
+            lag_hit,
+            lag_plan,
+        );
+        self.oracle_lag = lag_skip;
+        self.lag_e_left = lag_left;
         if self.pending_fc_inc {
             self.pending_fc_inc = false;
             self.title_entry_mode = false;

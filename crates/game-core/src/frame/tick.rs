@@ -1410,8 +1410,11 @@ mod tests_lag_oracle_table {
                 seen.push((e.frame_index, e.lag_gated()));
             }
         }
-        assert_eq!(seen, vec![(1859, false), (1860, true), (1861, false)],
-                   "gameplay+apply：D 集 1861 → Rust tick 1860；f1860 必须被门、f1861 不得被门（#207 §5）");
+        // 【#285】e/d 模型：f1860–1861 都是 e 拍（emu 页面静止），f1862 是 d 拍。
+        // 旧测试断言 1861 不得被门是 #207 的旧口径；规格 `span-phase-model.md` §1.1
+        // 的 emu 页表（1861 相对 1860 0 B）要求 1861 同样跳过世界更新。
+        assert_eq!(seen, vec![(1859, false), (1860, true), (1861, true)],
+                   "#285：e=[1860,1861] 两拍都跳过，d=1862 放行");
         assert!(e.oracle_drops() >= 2, "累计跳过帧数应 ≥2");
     }
 
