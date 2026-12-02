@@ -1551,7 +1551,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="#282 emu 腿 lag 重放策略 none|movie|fixed:N（默认读场景=movie=现行为）")
     r.add_argument("--lag-oracle", default=None, metavar="PATH",
                    help="把 lag oracle 帧表 sidecar 传给 rust 腿（默认不传；"
-                        "只在显式给出时转发，其余命令行与改前逐字节一致）")
+                        "只在显式给出时转发，其余命令行与改前逐字节一致）。"
+                        "【辅助、非 FCEUX 真值】该表由 Mesen 生成；FCEUX 判等请用 "
+                        "tools/fceux_oracle.py，不得用本表修正 FCEUX 相位")
     r.add_argument("--allow-rust-missing", action="store_true",
                    help="允许 rust 腿在 span/载房窗未 tick 的帧只记「不可比」而不 fail-loud")
     r.set_defaults(func=cmd_replay)
