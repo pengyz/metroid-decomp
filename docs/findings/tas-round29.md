@@ -36,3 +36,9 @@
 ## 5. 边界
 
 未改判据/门禁/`FRAME_CYCLES`；实验分支未提交。
+
+## 6. 返工后的收口口径（2026-12-02）
+
+- **本卡不走「Mesen mask 交付」路线**：基准已切 FCEUX，`tools/lag_oracle_table.py` 的 `slot_mask/plan_masks` 与 `LagPlan.masks` 模板只保留为草稿（未生成到编译表、无判据读取、主线 `lag_oracle_table.rs` 无 `masks` 字段）。规则层：现编译表不含 `masks`，引擎/`slot_cycle` 无槽门代码。
+- **「为什么这一拍该跑这些槽」的 ROM 级答案**（不是拟合）：`UpdateAllEnemies 07:F345` 每帧按 `$50,$40,$30,$20,$10,$00` 六槽顺序 `jsr UpdateEnemy`；`UpdateEnemy 07:F351` 先存 PageIndex，再对 status∈{01,02} 调 `CheckIfVisible 07:F37F`——不可见时 `pla pla` 双返回，**整条 UpdateEnemy（含 `F3AA` bit6 翻转与 AI）都不执行**；status=00/其他仍执行 `F3AA` 与 JumpEngine。因此逐槽调用序列是「帧号 × 槽状态 × 可见性」的函数，**不能从相邻帧 RAM 页差分反推**（奇偶与双返回混淆），必须用逐调用/逐槽可观测证据（FCEUX 侧等同 `F351` 命中或逐槽 toggle 序列）。
+- 结论：本卡在 Mesen 基线下已证明「页差推 mask」不可行（A 级否证，见 §3–§4）；后续实现等 #293 方案用 FCEUX 可观测量重写判据后再做。
