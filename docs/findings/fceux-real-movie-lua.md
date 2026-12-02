@@ -48,8 +48,8 @@ MODE=watch FRAMES=600 OUT="Z:${OUTDIR//\//\\}/watch.log" \
 | ROM | `rom/Metroid (USA).nes`，sha256 `e6e6b701…65b6`；fm2 的 `romChecksum` base64 解码 = headerless MD5 `b2d2d9ed68b3e5e0d29053ea525bd37c`，与本 ROM 匹配 ⇒ 不会弹「movie/ROM 不匹配」模态 |
 | 2,400 帧 dump | rc=0，wall 4 s，`/tmp/fceuxreal/real2400.bin` 4,915,200 B，sha256 `0cb28d59c28feedec59bc674fbc9e428b8bc8096c1b30bffd13b35c9dd95f0ed`（与 #293 `analysis/traces/fceux-poc/rams2400.bin` 相同） |
 | 全片 | `FRAMES=120540` rc=0，wall **133 s**，`RESULT state=OK frames=120540`（`logs/full.log`，sha256 `84417b87…`） |
-| 300 帧 dump | rc=0，wall 2 s（`logs/d300.log`，sha256 `c9e54cd0…`） |
-| `registerexec(0xF345)` | 600 帧命中 **131** 次；首次 `exec hit=1 f=468`（`audit299.lua` 的 `MODE=watch`，rc=0、wall 2 s，日志 sha256 `56e0ff61…`） |
+| 300 帧 dump | rc=0，wall ≈2 s（`logs/d300.log`，sha256 `c9e54cd0…`） |
+| `registerexec(0xF345)` | 600 帧命中 **131** 次；首次 `exec hit=1 f=468`（`audit299.lua` 的 `MODE=watch`，rc=0、wall ≈2 s，日志 sha256 `56e0ff61…`） |
 | `registerwrite(0x0405)` | 600 帧命中 **272** 次；首次 `write hit=1 f=4` |
 
 ## 3. rc=124 的二分（逐项对照）
@@ -71,7 +71,7 @@ MODE=watch FRAMES=600 OUT="Z:${OUTDIR//\//\\}/watch.log" \
 
 - FCEUX 的 `print` 与 Lua 错误只进它的 **Lua 窗口**，进程 stdout/stderr 为空。实测最小错误脚本（`memory.readbyterange()` 缺参）→ 无任何 stdout/stderr，进程停在错误模态，只能被超时杀（rc=124）。
 - 因此 `tools/fceux_real_movie.py run` 默认给脚本套**哨兵包装器**（`<out>/wrap.lua`）：启动写 `RUNNING`，脚本正常返回写 `OK`；脚本抛错时 FCEUX 弹模态、进程不退出、`OK` 不出现。工具读到「未到 OK 且 rc≠0」即返回 **4** 并打印「Lua 运行期抛错」与日志尾；`lua-status.txt` 保存 `RUNNING/OK/ERROR`。
-- **不能用 `xpcall` 包脚本**：`emu.frameadvance()` 会 yield，跨 `pcall` 的 C 边界直接报 `attempt to yield across metamethod/C-call boundary`（实测 audit299 的 watch 分支被 xpcall 包后即此错）。
+- **不能用 `xpcall` 包脚本**：`emu.frameadvance()` 会 yield，跨 `pcall` 的 C 边界直接报 `attempt to yield across metamethod/C-call boundary`（实测 audit299 的 watch 分支被 xpcall 包后即此错）。这是 Lua 5.1 的 coroutine/yield 限制（yield 不能跨 C 调用边界），不是 FCEUX 独有。
 - 错误文本本身只有 FCEUX 窗口里有：要直接看文字，在桌面环境去掉包装（`--no-wrap`）或把可疑调用拆成最小脚本。
 - 静态 lint：`readbyterange` 只给两参会报 `bad argument #1 … (number expected, got no value)`（FCEUX 2.2.3 实测；必须 `(addr,size,unpack)`），`check-lua` 会对此打 WARN。
 - 工具返回码：0=成功，1=进程非 0/超时，2=输入或静态检查失败，3=包装器自身 ERROR，4=Lua 运行期抛错（哨兵未到 OK）。
