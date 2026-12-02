@@ -49,7 +49,7 @@ MODE=watch FRAMES=600 OUT="Z:${OUTDIR//\//\\}/watch.log" \
 | 2,400 帧 dump | rc=0，wall 4 s，`/tmp/fceuxreal/real2400.bin` 4,915,200 B，sha256 `0cb28d59c28feedec59bc674fbc9e428b8bc8096c1b30bffd13b35c9dd95f0ed`（与 #293 `analysis/traces/fceux-poc/rams2400.bin` 相同） |
 | 全片 | `FRAMES=120540` rc=0，wall **133 s**，`RESULT state=OK frames=120540`（`logs/full.log`，sha256 `84417b87…`） |
 | 300 帧 dump | rc=0，wall 2 s（`logs/d300.log`，sha256 `c9e54cd0…`） |
-| `registerexec(0xF345)` | 600 帧命中 **131** 次；首次 `exec hit=1 f=468`（`logs/watch.log`，sha256 `56e0ff61…`） |
+| `registerexec(0xF345)` | 600 帧命中 **131** 次；首次 `exec hit=1 f=468`（`audit299.lua` 的 `MODE=watch`，rc=0、wall 2 s，日志 sha256 `56e0ff61…`） |
 | `registerwrite(0x0405)` | 600 帧命中 **272** 次；首次 `write hit=1 f=4` |
 
 ## 3. rc=124 的二分（逐项对照）
@@ -60,16 +60,28 @@ MODE=watch FRAMES=600 OUT="Z:${OUTDIR//\//\\}/watch.log" \
 | 同脚本加 `os.exit(0)`（`audit299.lua`，300 帧） | rc=0、wall 2 s、`RESULT dump=OK frames=300` | 根因确认 |
 | 帧数 200,000、`timeout 200` | rc=124，日志有 `f1/f2/f3`（脚本在跑） | **超时源**：200k 帧 ≈ 220 s > 200 s |
 | 全片 120,540、`timeout 400` | rc=0，133 s | 同一影片可跑完 |
-| 影片 0 B（#296 当天） | 能跑，但**无输入**，dump 不是真实影片 | 「空影片矩阵」只证明 API 可用，不是真实影片基线 |
-| 影片 2.77 MB（恢复后） | 2,400 帧 dump sha 与 #293 相同 | 真实影片基线成立 |
-| `-playmovie` 与 `-lua` 顺序 | 两者都是 `-lua` 放后（与 #296 相同）；本卡未发现顺序敏感（唯一差异是脚本 `os.exit`） | 顺序不是 rc=124 来源 |
+| 影片大小 / 加载耗时（同脚本对照） | `MODE=state FRAMES=300`：0 B 影片 rc=0/wall 2 s；2,772,665 B 影片 rc=0/wall 2 s；两次日志 sha256 均 `ff5284ff…` | 不是 rc=124 来源（两跑均正常退出） |
+| fm2 编码兼容 | **未测**：`movies/lordtom-metroid-100p.fm2`、`/tmp/mov.fm2`、`analysis/traces/fceux-real/m2rep-100p.fm2` 三份 `cmp` 相同，无独立样本；只核对了 `romChecksum` 与 ROM MD5 匹配 | 本卡无法判定（不是已证伪项） |
+| `-playmovie` 与 `-lua` 顺序 | 沿用 #296 的可用组合（`-lua` 在后）；**本卡未做顺序对照** | 未测 |
 | `-pause 0` | 全程使用；缺省 `-pause` 会进暂停，属已知需要显式 0 | 不是本次 rc=124 来源 |
 | Z: 映射 | 工作路径 `Z:\home\…`，空格 ROM 路径加引号；`OUT`/`DUMP` 都用 `Z:` | 不是本次来源；用 `tools/fceux_real_movie.py` 统一生成 |
+
+
+## 3.1 Lua 错误可见性（工具机制）
+
+- FCEUX 的 `print` 与 Lua 错误只进它的 **Lua 窗口**，进程 stdout/stderr 为空。实测最小错误脚本（`memory.readbyterange()` 缺参）→ 无任何 stdout/stderr，进程停在错误模态，只能被超时杀（rc=124）。
+- 因此 `tools/fceux_real_movie.py run` 默认给脚本套**哨兵包装器**（`<out>/wrap.lua`）：启动写 `RUNNING`，脚本正常返回写 `OK`；脚本抛错时 FCEUX 弹模态、进程不退出、`OK` 不出现。工具读到「未到 OK 且 rc≠0」即返回 **4** 并打印「Lua 运行期抛错」与日志尾；`lua-status.txt` 保存 `RUNNING/OK/ERROR`。
+- **不能用 `xpcall` 包脚本**：`emu.frameadvance()` 会 yield，跨 `pcall` 的 C 边界直接报 `attempt to yield across metamethod/C-call boundary`（实测 audit299 的 watch 分支被 xpcall 包后即此错）。
+- 错误文本本身只有 FCEUX 窗口里有：要直接看文字，在桌面环境去掉包装（`--no-wrap`）或把可疑调用拆成最小脚本。
+- 静态 lint：`readbyterange` 只给两参会报 `bad argument #1 … (number expected, got no value)`（FCEUX 2.2.3 实测；必须 `(addr,size,unpack)`），`check-lua` 会对此打 WARN。
+- 工具返回码：0=成功，1=进程非 0/超时，2=输入或静态检查失败，3=包装器自身 ERROR，4=Lua 运行期抛错（哨兵未到 OK）。
 
 ## 4. watch/exec 在真实影片下的用法
 
 - `memory.registerexec(0xF345, cb)`、`memory.registerwrite(0x0405, 0x05, cb)` 均可用；回调里用 `emu.framecount()` 记帧号。
 - 首次 `F345` 在 **f=468**（与 #298 的 f467/f468 相位相邻，可直接用于槽扫描起点取证）。
+- 计数器只在 `audit299.lua` 的 `watch` 分支产生；不带 `os.exit(0)` 的旧探针（`watch-real.lua`/`dump2400.lua`/`speed.lua`）已删除，其日志来自被超时杀掉的进程（rc=124），不作可用证据。
+- 环境噪声：两次 wine 之间若不做 `wineserver -k`，第二次可能卡在启动（实测一次 rc=124、无日志；`-k` 后同命令 rc=0/wall 2 s）。
 - 注意：`registerwrite` 的回调参数是 `(addr, size, value)`；本卡只计数，不判断写入值。
 
 ## 5. 与 #296 的关系与更正
