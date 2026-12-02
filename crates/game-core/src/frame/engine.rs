@@ -261,6 +261,15 @@ impl FrameEngine {
                     }
                     self.mem.title_spin = 0; // 忙等结束，本拍交回主循环体
                 }
+                // 【#311 实验】title 续段忙等拍（title_spin>0）=ROM 例程体内
+                // WaitNMIPass 等待帧：例程尚未返回 MainLoop ⇒ 不进入新迭代。
+                if !in_span && self.mem.title_spin > 0 && self.mem.title_continuation() {
+                    self.mem.title_spin -= 1;
+                    self.mem.title_no_return = true; // 迭代未完成：FC 不自增
+                    self.mem.write_ram(crate::ram_map::NMI_STATUS, 1);
+                    self.phase = BootPhase::MainLoop;
+                    return;
+                }
                 if in_span {
                     // span tick：迭代工作中（四件/臂冻结——等待帧/bogged 帧见门队列语义）
                     self.mem.iter_span_left -= 1;

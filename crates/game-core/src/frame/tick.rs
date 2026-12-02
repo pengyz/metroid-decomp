@@ -295,7 +295,6 @@ use crate::ram_map;
 use crate::ram_map::*;
 
 pub fn main_loop_iter(mem: &mut Manager) {
-    crate::frame::rom_trace::note_uip(); // 主循环迭代入口（UIP 映射，见 rom_trace 注释）
     // 【Step 4 完成拍哨兵】cursor==0xFF=臂末窗（asm：例程体尾段自旋窗——rts 后迭代
     // 收尾 `inc FrameCount`（prg7:207）落本窗尾）。无 prelude（同迭代早过 RandomNumbers/
     // CheckBankSwitch/UpdateTimer——emu 0x01/0x1B 窗各仅 1 次 TD dec 实录，map-v2 §3）；
@@ -318,6 +317,11 @@ pub fn main_loop_iter(mem: &mut Manager) {
         && mem.title_cursor != 0xFF
         && mem.read_ram(TITLE_ROUTINE) != 0;
     let continuation = mem.title_continuation();
+    // 【#311】uip=新迭代入口计数：续段拍（例程体内 WaitNMIPass/SpinWait 冻结）不是
+    // 新的 MainLoop 入口（asm `inc FrameCount`/`jmp C0BC` 未执行）——不计 UIP。
+    if !continuation {
+        crate::frame::rom_trace::note_uip();
+    }
     if !continuation {
         random_numbers(mem); // C000（唤醒后首件）
         super::boot::check_bank_switch(mem); // CheckBankSwitch（已端口复用）
@@ -1479,5 +1483,30 @@ mod tests_lag_oracle_table {
         let unsorted = good.replace("[3,7,14]", "[7,3,14]");
         assert_eq!(verify_table_text(&unsorted, &movie, &trace),
                    Err(TableError::NotSorted));
+    }
+}
+
+#[cfg(test)]
+mod tests_311_iteration_count {
+    use super::*;
+
+    /// #311：续段拍（例程体内 WaitNMIPass/SpinWait 冻结）不是新的 MainLoop 入口。
+    /// 可注入起点：`title_cursor==0xFF`（迭代内完成拍）/ 普通起点——不写死帧号。
+    #[test]
+    fn continuation_tick_is_not_counted_as_new_iteration() {
+        crate::frame::rom_trace::enable();
+        // 续段拍：0xFF 完成拍（迭代尚未返回 MainLoop）
+        let mut m = Manager::default();
+        m.title_cursor = 0xFF;
+        let _ = crate::frame::rom_trace::take();
+        main_loop_iter(&mut m);
+        assert_eq!(crate::frame::rom_trace::take().uip, 0, "续段拍不应计入 uip");
+        // 普通拍：cursor=0/相位一致=新迭代入口
+        m.title_cursor = 0;
+        m.title_cursor_phase = 0;
+        crate::frame::rom_trace::enable();
+        let _ = crate::frame::rom_trace::take();
+        main_loop_iter(&mut m);
+        assert_eq!(crate::frame::rom_trace::take().uip, 1, "普通拍应计 1 次 uip");
     }
 }
