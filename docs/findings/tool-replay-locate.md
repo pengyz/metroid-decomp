@@ -79,6 +79,8 @@ python3 tools/replay_locate.py --dump … --rust … --lo 28 --hi 2400 --bench
 
 ## 边界
 
+- `holes_after_first` 依赖 rust 侧输入的代际：#301 对齐修后（`/tmp/r301b`）f467 之后的零差帧是 `[472,480,490,498,506,514]` 共 6 个，对齐修前（`/tmp/v298`）是 `[472,480]` 共 2 个；复现请用同一份 `state`，否则计数会变。
+- `--lo 468` 这类「窗口第一帧就分叉」时 `last_equal=null`（窗口内没有它之前的全等帧），JSON 保留 null 而不是 0。
 - 只比 CPU RAM；不做 savestate 续跑（当前 `tas_replay_diff` 产物足够；要续跑需先补 savestate 路径）。
 - 二分假设「前缀全等」；遇到非单调会用 `monotonic=false` 明示并给回验证据，不回退成假结论。
 - 复用 `divergence_report.py` 的 RAM 解码/窗口/表加载；与 #303/#304 同一 `$0400` 页窗口口径。
