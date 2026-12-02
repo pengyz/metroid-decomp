@@ -41,7 +41,7 @@ Rust 的迭代语义与 Mesen 腿同构（§2），故不改代码；对拍口�
 - 下一拍 `GoMainRoutine 07:C114` 才分派 GameEngine→`UpdateEnemy 07:F351`（`:301-346`、`:2026`、`:2494`）。
   ⇒ ROM 硬约束：**末拍写 MR=3，下一拍才首次 F345**。
 
-### 2.2 Rust 实测（480 帧，`/tmp/r293f/scenario-rust.sched`）
+### 2.2 Rust 实测（480 帧，`analysis/verify/320/scenario-rust.sched`）
 
 - `--trace rom --trace-out analysis/verify/320/rust-rom-trace.jsonl`（sha `d128db2e…`）：
   f451–f465 `f345=0`，**f466 `f345=1`**（首次命中），f466–f480 恒 1；`uip=1` 全程。
@@ -62,6 +62,9 @@ Rust 的迭代语义与 Mesen 腿同构（§2），故不改代码；对拍口�
 | **Mesen（主基准）** | 0/2375，首分歧 **无**（`analysis/verify/320/mesen2400/report.json` sha `910aaa66…`） | 0/5967，首分歧 **无**（`mesen6000/report.json` sha `70af978a…`） | **未跑**：Mesen 侧没有整片 dump（另卡） |
 | **FCEUX（交叉校验）** | 1912/2368，首分歧 **f1 `$0404` 128B**（`fceux2400.json` sha `21688391…`） | 5500/5956，首分歧 **f1 `$0404` 128B**（`fceux6000.json` sha `4f3a443e…`） | 119876/120332，首分歧 **f1 `$0404` 128B**（`fceux_full.json` sha `5df0c18e…`） |
 
+> 字段名：工具输出的 `diverge_frames` 即表中「差异帧数」（如 1912/2368），`first_divergence` 是首分歧对象；
+> 0 差异时 `diverge_frames=0`、`first_divergence=null`。
+
 FCEUX 腿的差异解释（与 #318 审计 bucket 一致）：
 1. **f1 `power_on_ram_init`（128B）**：`$0404/$0405/…` 各槽 `isHit/data05/data06`，FCEUX 上电填 `0xFF`，
    Rust 按 ROM 清零环/初始化序为 `0x00`。上电未初始化字节不是 ROM 定义的行为，不可作为「Rust 错」。
@@ -80,6 +83,7 @@ FCEUX 腿的差异解释（与 #318 审计 bucket 一致）：
 ## 5. 复现命令
 
 ```bash
+# sched 由 movie_sched 从 movies/lordtom-metroid-100p.inputlog 生成（已拷副本见 analysis/verify/320/scenario-rust.sched）
 # Mesen 2400 / 6000
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
   --frames 2400 --out analysis/verify/320/mesen2400 --allow-rust-missing
@@ -92,7 +96,7 @@ python3 tools/fceux_ram_diff.py --fceux /tmp/fceux2400.bin --rust analysis/verif
 python3 tools/fceux_ram_diff.py --fceux /tmp/fceux6000.bin --rust analysis/verify/317/rust/rust.state.jsonl --frames 6000  --out analysis/verify/320/fceux6000.json
 python3 tools/fceux_ram_diff.py --fceux analysis/verify/318/native120540/rams120540.bin --rust analysis/verify/317/rust/rust.state.jsonl --frames 120540 --out analysis/verify/320/fceux_full.json
 # Rust 的 F345 时序（480 帧）
-game-shell-pc --headless --tas-sched /tmp/r293f/scenario-rust.sched --frames 480 \
+game-shell-pc --headless --tas-sched analysis/verify/320/scenario-rust.sched --frames 480 \
   --trace rom --trace-out analysis/verify/320/rust-rom-trace.jsonl
 ```
 
