@@ -89,7 +89,7 @@ def build_scenarios(inputlog: Path, frames: int, name: str, out_dir: Path,
 
 
 def run_emu(scen: Path, timeout: float, traces: Path, shots: Path,
-            expect: Path | None = None) -> None:
+            expect: Path | None = None, lag_policy: str | None = None) -> None:
     """跑 emu 腿。产物一律落 `--out`（`GUNNAC_TRACES`/`GUNNAC_SHOTS` 覆盖），
     不往仓库的 `analysis/traces`、`shots/` 写——卡面边界要求不碰 shots/。"""
     traces.mkdir(parents=True, exist_ok=True)
@@ -97,6 +97,8 @@ def run_emu(scen: Path, timeout: float, traces: Path, shots: Path,
     env = dict(os.environ, GUNNAC_TRACES=str(traces), GUNNAC_SHOTS=str(shots))
     cmd = [sys.executable, str(ROOT / "tools" / "scenario_run.py"), "run", str(scen),
            "--timeout", str(timeout)]
+    if lag_policy:
+        cmd += ["--lag-policy", lag_policy]
     r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     if r.returncode != 0:
@@ -787,7 +789,8 @@ def cmd_replay(args) -> int:
     # finally 包住**整个** replay 主体：emu 腿之后的 rust 腿、fail-loud、报告写入任一处抛错，
     # staging 都不会留在 analysis/.tas-m1-runs/ 里（#32 复核抓到的缺陷）。
     try:
-        run_emu(scen, args.timeout, emu_traces, emu_shots_dir)
+        run_emu(scen, args.timeout, emu_traces, emu_shots_dir,
+                 lag_policy=getattr(args, "lag_policy", None))
         emu_jsonl = emu_traces / f"{name}.frames.jsonl"
         emu_shots = collect_shots(name, [emu_shots_dir])
         run_rust(sched, out / "rust-shots", out / "rust.state.jsonl",
@@ -1067,7 +1070,8 @@ def _run_emu_wait_lock(scen: Path, timeout: float, traces: Path, shots: Path,
     last: ReplayError | None = None
     for i in range(polls):
         try:
-            run_emu(scen, timeout, traces, shots, expect=expect)
+            run_emu(scen, timeout, traces, shots, expect=expect,
+                    lag_policy=getattr(args, "lag_policy", None))
             if i:
                 print(f"[tas] 串行锁等待 {i} 轮后取得，继续")
             return
@@ -1543,6 +1547,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="给定时再对该产物目录判 L1，落 auth-emu-only.json/auth-both.json")
     r.add_argument("--auth-require-pass", dest="auth_require_pass", action="store_true",
                    help="L1 非 PASS 时 rc=3")
+    r.add_argument("--lag-policy", default=None, metavar="P",
+                   help="#282 emu 腿 lag 重放策略 none|movie|fixed:N（默认读场景=movie=现行为）")
     r.add_argument("--lag-oracle", default=None, metavar="PATH",
                    help="把 lag oracle 帧表 sidecar 传给 rust 腿（默认不传；"
                         "只在显式给出时转发，其余命令行与改前逐字节一致）")

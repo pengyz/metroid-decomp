@@ -69,6 +69,18 @@ end
 -- 帧计数与计数器：必须先于 requestShot/fulfillShot/dumpRam 等闭包声明（Lua 词法作用域，
 -- 声明在后的 local 不会被先前闭包捕获——t12 更正注）。
 local frame = 0
+-- #282：lag 策略（none/movie/fixed:N）。`movie`/`none` 都按影片帧 1:1 推进（当前
+-- 输入日志无 lag 标记，两者等价）；`fixed:N` 每 N+1 个仿真帧重复上帧输入一次，
+-- 用于回答「重放硬件 lag 是否改变结局」。只影响仿真时序，不改任何 RAM/判定。
+local lagPolicy = PLAN.lag_policy or "movie"
+local lagEvery = PLAN.lag_every or 0
+local function movieIndexOf(f)
+  if lagPolicy == "fixed" and lagEvery > 0 then
+    return f - math.floor(f / (lagEvery + 1))
+  end
+  return f
+end
+local emuFrames = frames + (((lagPolicy == "fixed" and lagEvery > 0) and math.floor(frames / (lagEvery + 1))) or 0)
 local inputWarned = false
 local inputWarned2 = false
 local nTrace, nCap, nShot = 0, 0, 0
@@ -90,6 +102,8 @@ local navPrev = {}
 -- 采集点索引
 local capAt = {}
 for _, e in ipairs(PLAN.captures) do capAt[e.frame] = e.tag end
+-- #282：fixed:N 的末帧是 emuFrames；场景末帧 capture 以影片帧号写，这里映射过去。
+if emuFrames ~= frames and capAt[frames] then capAt[emuFrames] = capAt[frames] end
 local everyN = PLAN.capture_every and PLAN.capture_every.n or 0
 local everyTag = PLAN.capture_every and PLAN.capture_every.tag or "auto"
 
@@ -1017,8 +1031,10 @@ emu.addEventCallback(function()
   -- 消费预展开 joy1（位解码为按钮表——算术式取位，勿引入 Lua 版本位运算依赖）。
   -- 静态对向键已在 expand_schedule 消解（后写覆盖）；本帧内 nav/trigger 与录像原始位
   -- 仍可对向相撞，此时按 ROM 语义交给 BitScan 07:E1E1（最低位优先），工具不消解。
-  local joy = schedule[frame] or 0
-  local joy2 = schedule2[frame] or 0
+  local movieIndex = movieIndexOf(frame)
+  if movieIndex > frames then movieIndex = frames end
+  local joy = schedule[movieIndex] or 0
+  local joy2 = schedule2[movieIndex] or 0
   local btn = {}
   for b, bit in pairs(btnBits) do
     if math.floor(joy / bit) % 2 == 1 then btn[b] = true end
@@ -1377,7 +1393,7 @@ emu.addEventCallback(function()
 
   if frame % 120 == 0 then traceF:flush() end
 
-  if frame == frames then
+  if frame == emuFrames then
     -- 【2026-11-09 更正】原此处 traceF/capF/winF 预关（原 :842-844）=末缝 sampleTrace
     -- closed-file 抛错根因——关闭已移入 writeDoneAndStop 收口（见彼处注）。
     if PLAN.coverage then

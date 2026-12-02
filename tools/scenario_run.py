@@ -163,6 +163,7 @@ def parse_scenario(path: Path) -> dict:
         "triggers": [],
         "holds": [],
         "input_log": None,  # 录像逐帧输入表（tools/movie_import.py 产物；绝对优先覆盖）
+        "lag_policy": None,  # #282：none/movie/fixed:N（仿真侧 lag 重放策略；默认 movie）
         "captures": [],
         "capture_every": None,
         "watch": [],
@@ -277,6 +278,16 @@ def parse_scenario(path: Path) -> dict:
                 if b not in BUTTONS:
                     raise err(f"未知按钮 {b!r}（可选: {sorted(BUTTONS)}）")
             plan["holds"].append({"from": int(a_s), "to": int(b_s), "buttons": btns})
+        elif op == "lag_policy":
+            # #282：lag_policy none|movie|fixed:N（默认 movie=现行为）。
+            if len(args) != 1:
+                raise err("lag_policy 用法: lag_policy none|movie|fixed:N")
+            v = args[0].lower()
+            if v not in ("none", "movie") and not re.fullmatch(r"fixed:\d+", v):
+                raise err(f"lag_policy 只认 none/movie/fixed:N，收到 {args[0]!r}")
+            if v.startswith("fixed:") and int(v.split(":", 1)[1]) <= 0:
+                raise err("lag_policy fixed:N 要求 N>=1")
+            plan["lag_policy"] = v
         elif op == "inputlog":
             # 录像输入面：inputlog <路径>（相对仓库根；逐帧表由 tools/movie_import.py 生成）。
             # 语义=该表对 1..N 帧**绝对优先**（覆盖 press/hold 的合成结果）——录像即权威输入。
@@ -716,6 +727,10 @@ def generate_lua(plan: dict, scenario_path: Path) -> tuple[str, str]:
     """
     # None 字段（缺省 DSL 项如 capture_every）不进 Lua 表（r4 工程卫生：缺省场景必须可跑）
     plan_lua = {k: v for k, v in plan.items() if v is not None}
+    # #282：lag 策略落 Lua 常量。默认 movie（不插入合成 lag，与旧行为逐字节一致）。
+    lp = plan.get("lag_policy") or "movie"
+    plan_lua["lag_policy"] = "fixed" if lp.startswith("fixed:") else lp
+    plan_lua["lag_every"] = int(lp.split(":", 1)[1]) if lp.startswith("fixed:") else 0
     # raw 输入段不进 Lua（唯一展开源=expand_schedule——防二次展开漂移假对拍）
     plan_lua.pop("presses", None)
     plan_lua.pop("holds", None)
@@ -1114,9 +1129,12 @@ def kill_orphan_mesen(mesen: Path, run_id: str) -> int:
     return n
 
 
-def run_scenario(name_or_path: str, timeout_s: float = 1800.0, keep_gen: bool = True) -> dict:
+def run_scenario(name_or_path: str, timeout_s: float = 1800.0, keep_gen: bool = True,
+                 lag_policy: str | None = None) -> dict:
     spath = scenario_path_of(name_or_path)
     plan = parse_scenario(spath)
+    if lag_policy:
+        plan["lag_policy"] = lag_policy
     name = plan["name"]
     mesen = find_mesen()
     if not mesen.is_file():
@@ -1368,6 +1386,8 @@ def main() -> int:
     p_run = sub.add_parser("run", help="运行单个场景")
     p_run.add_argument("scenario")
     p_run.add_argument("--timeout", type=float, default=1800.0)
+    p_run.add_argument("--lag-policy", default=None,
+                       help="#282 lag 重放策略 none|movie|fixed:N（默认读场景，未写=movie）")
     p_all = sub.add_parser("run-all", help="顺序运行全部场景")
     p_all.add_argument("--timeout", type=float, default=1800.0)
     args = ap.parse_args()
@@ -1385,7 +1405,7 @@ def main() -> int:
             print(f"生成 {out.relative_to(ROOT)} sha256={sha}")
             return 0
         if args.cmd == "run":
-            run_scenario(args.scenario, args.timeout)
+            run_scenario(args.scenario, args.timeout, lag_policy=getattr(args, 'lag_policy', None))
             return 0
         if args.cmd == "run-all":
             failed = []
