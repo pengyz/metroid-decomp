@@ -88,6 +88,30 @@ def load_emu_pages(path: Path) -> dict[int, bytes]:
     return pages
 
 
+def slot_mask(prev: bytes, cur: bytes) -> int:
+    """逐槽 bit6 parity：data05（槽内 offset 5）bit6 翻转 ⇒ 该槽本拍执行过 UpdateEnemy。"""
+    mask = 0
+    for i in range(6):
+        off = 16 * i + 5
+        if off >= len(prev) or off >= len(cur):
+            break
+        if ((prev[off] ^ cur[off]) & 0x40) != 0:
+            mask |= 1 << i
+    return mask
+
+
+def plan_masks(e_start: int, d_frame: int, pages: dict[int, bytes]) -> list[int]:
+    """e_start..=d_frame 逐拍 slots_mask（按 emu 页 bit6 翻转推导；缺页 fail-loud）。"""
+    masks: list[int] = []
+    for frame in range(e_start, d_frame + 1):
+        cur = pages.get(frame)
+        prev = pages.get(frame - 1)
+        if cur is None or prev is None:
+            raise SystemExit(f"plan_masks: 缺帧页 f{frame} 或 f{frame-1}")
+        masks.append(slot_mask(prev, cur))
+    return masks
+
+
 def plan_entries(ticks: list[int], pages: dict[int, bytes]) -> list[tuple[int, int]]:
     """按 emu 页表把 lag 命中帧换算 e/d（#285 §0 迁移规则，apply 坐标）。
 
@@ -131,9 +155,13 @@ def sha256_file(path: Path) -> str:
 
 def render_rs(ticks: list[int], *, movie_sha: str, trace_sha: str, frames: int,
               command: str, kind: str = "all",
-              plans: list[tuple[int, int]] | None = None) -> str:
+              plans: list[tuple[int, int]] | None = None,
+              pages: dict[int, bytes] | None = None) -> str:
     body = ",\n    ".join(str(t) for t in ticks)
-    plan_body = ",\n    ".join(f"LagPlan {{ e_start: {e}, d_frame: {d} }}" for e, d in (plans or []))
+    plan_body = ",\n    ".join(
+        "LagPlan { e_start: %d, d_frame: %d, masks: &[%s] }" % (
+            e, d, ", ".join(str(m) for m in plan_masks(e, d, pages)))
+        for e, d in (plans or []))
     tpl = """//! 本文件由 `tools/lag_oracle_table.py` 生成，**禁止手改**（#201/#205）。
 //!
 //! 来源（同源可复现）：
@@ -160,6 +188,8 @@ pub(crate) const ACTIVE: bool = !LAG_FRAMES.is_empty();
 pub(crate) struct LagPlan {
     pub e_start: u32,
     pub d_frame: u32,
+    /// #292：e_start..=d_frame 逐拍 slots_mask（bit i=槽 i 本拍跑 UpdateEnemy）。
+    pub masks: &'static [u8],
 }
 
 /// 生成器从 emu 帧表（`--emu-frames` 的 `w.ens` 整页）推导；无计划帧保持 #201 整次跳过。
@@ -353,6 +383,8 @@ def main() -> int:
     emitted = [t + apply_offset for t in selected]
     pages = load_emu_pages(args.emu_frames) if args.emu_frames else {}
     plans = plan_entries(emitted, pages)
+    if plans and pages is None:
+        raise SystemExit("plan_entries 需要 pages")
     coverage = max(ticks) if ticks else 0
     command = " ".join([sys.executable, "tools/lag_oracle_table.py",
                         "--from-cputrace", str(trace), "--frames", str(args.frames),
@@ -387,7 +419,7 @@ def main() -> int:
     args.out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                              encoding="utf-8")
     args.out_rs.parent.mkdir(parents=True, exist_ok=True)
-    args.out_rs.write_text(render_rs(emitted, movie_sha=movie_sha, trace_sha=trace_sha,
+    args.out_rs.write_text(render_rs(emitted, movie_sha=movie_sha, trace_sha=trace_sha, pages=pages,
                                      frames=args.frames, command=command,
                                      kind=f"{args.only}/emit={args.emit}",
                                      plans=plans),
