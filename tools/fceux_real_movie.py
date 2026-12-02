@@ -28,6 +28,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FCEUX = os.path.join(ROOT, "analysis/traces/fceux-poc/fceux223.exe")
 ROM = os.path.join(ROOT, "rom/Metroid (USA).nes")
 DEFAULT_MOVIE = os.path.join(ROOT, "movies/lordtom-metroid-100p.fm2")
+LUA_DUMP = os.path.join(ROOT, "analysis/traces/fceux-real/audit299.lua")
+
+# 最近一次 run 的墙钟秒数（dump 子命令写进 JSON 用）
+LAST_WALL = 0.0
 
 
 def zpath(p):
@@ -115,6 +119,8 @@ def cmd_run(args):
         out, err = e.stdout or b"", e.stderr or b""
         print(f"TIMEOUT after {timeout}s（frames={args.frames}）", file=sys.stderr)
     wall = time.time() - t0
+    global LAST_WALL
+    LAST_WALL = wall
     (open(os.path.join(args.out, "stdout.bin"), "wb").write(out or b""))
     (open(os.path.join(args.out, "stderr.bin"), "wb").write(err or b""))
     if status_path:
@@ -149,6 +155,42 @@ def cmd_run(args):
     return 0 if rc == 0 else 1
 
 
+def cmd_dump(args):
+    """#315：一次跑出 ramsN.bin（无头、每帧 2048B）+ 运行 JSON。"""
+    import hashlib
+    import json
+    os.makedirs(args.out, exist_ok=True)
+    dest = os.path.join(args.out, f"rams{args.frames}.bin")
+    if os.path.exists(dest):
+        os.unlink(dest)  # 不追加：每次从零写，帧 1 在 (1-1)*2048
+    run_args = argparse.Namespace(
+        lua=args.lua, frames=args.frames, out=args.out, movie=args.movie,
+        env=[f"MODE=dump", f"FRAMES={args.frames}", f"DUMP={zpath(dest)}"],
+        no_wrap=False)
+    rc = cmd_run(run_args)
+    if rc != 0:
+        return rc
+    size = os.path.getsize(dest) if os.path.exists(dest) else -1
+    want = args.frames * 2048
+    if size != want:
+        print(f"ERROR: dump 大小 {size} != {want}（frames*2048）", file=sys.stderr)
+        return 5
+    h = hashlib.sha256()
+    with open(dest, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    meta = {"frames": args.frames, "bytes": size, "frame_bytes": 2048,
+            "sha256": h.hexdigest(), "wall_s": round(LAST_WALL, 1),
+            "movie": args.movie, "lua": args.lua,
+            "layout": "frame n at (n-1)*2048, no header"}
+    jpath = os.path.join(args.out, f"rams{args.frames}.json")
+    with open(jpath, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    print(f"DUMP frames={args.frames} bytes={size} sha256={meta['sha256']} wall={meta['wall_s']}s")
+    print(f"json={jpath}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -158,11 +200,18 @@ def main():
     r.add_argument("--out", required=True)
     r.add_argument("--movie", default=DEFAULT_MOVIE)
     r.add_argument("--env", action="append", default=[], metavar="K=V")
+    d = sub.add_parser("dump", help="#315 一次跑出 ramsN.bin + JSON（无头、每帧 2048B）")
+    d.add_argument("--frames", type=int, default=2400)
+    d.add_argument("--out", required=True)
+    d.add_argument("--movie", default=DEFAULT_MOVIE)
+    d.add_argument("--lua", default=LUA_DUMP)
     c = sub.add_parser("check-lua")
     c.add_argument("lua")
     args = ap.parse_args()
     if args.cmd == "check-lua":
         return 0 if check_lua(args.lua) else 2
+    if args.cmd == "dump":
+        return cmd_dump(args)
     return cmd_run(args)
 
 
