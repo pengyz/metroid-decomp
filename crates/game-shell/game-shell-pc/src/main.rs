@@ -40,6 +40,7 @@ fn main() {
     // frame,joy1,status（joy1=本帧传给引擎的位形，status=$0300 Samus 状态）。
     // 显式参数、非环境变量（AGENTS.md §3.8），不改变游戏行为。
     let mut input_trace: Option<String> = None;
+    let mut trace_frames = false;
     // #204：lag oracle 帧表 sidecar（默认不传=不启用；显式参数，非环境变量）。
     // 校验由本进程做：文件可读、lag_frames 升序、且必须等于编译进二进制的窗口表，
     // 否则退出非零（不静默跳过）。
@@ -76,6 +77,8 @@ fn main() {
             "--start-preset" => start_preset_spec = args.next(),
             "--trace" => trace_kind = args.next(),
             "--input-trace" => input_trace = args.next(),
+            // 【#283】逐帧耗时诊断：p50/p95/p99/最大 + 超预算帧数（只观测，不改行为）。
+            "--trace-frames" => trace_frames = true,
             "--lag-oracle" => lag_oracle_path = args.next(),
             "--trace-out" => trace_out = args.next(),
             "--audio-dump" => audio_dump = args.next(),
@@ -119,6 +122,7 @@ fn main() {
                 println!(
                     "  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）"
                 );
+                println!("  --trace-frames                 # 逐帧耗时 p50/p95/p99/最大 + 超预算帧数（#283 诊断）");
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 return;
             }
@@ -405,6 +409,45 @@ fn main() {
         ),
     }
     let n = match input_trace.as_deref() {
+        None if trace_frames => {
+            use game_platform::runtime::GameDriver as _;
+            use game_platform::{AudioSink as _, FrameClock as _, InputSource as _, PlatformShell as _, VideoSink as _};
+            use std::time::Instant;
+            let mut scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
+            let mut times: Vec<u128> = Vec::new();
+            let mut n = 0u64;
+            let mut steps: Vec<u128> = Vec::new();
+            while frames.map_or(true, |m| n < m) {
+                let t0 = Instant::now();
+                // 与 runtime::run_frame 同序，只把 driver.step 单独计时（vsync 睡眠不混入）。
+                if !shell.video().pump_events() {
+                    break;
+                }
+                let (joy1, joy2) = shell.input().poll();
+                let s0 = Instant::now();
+                driver.step(joy1.bits, joy2.bits);
+                steps.push(s0.elapsed().as_micros());
+                scratch.clear();
+                driver.drain_apu(&mut scratch);
+                {
+                    let audio = shell.audio();
+                    for &(a, v) in scratch.iter() {
+                        audio.write_reg(a, v);
+                    }
+                    audio.frame_boundary();
+                }
+                let frame = driver.video_frame();
+                shell.video().present(frame);
+                shell.clock().wait_next();
+                times.push(t0.elapsed().as_micros());
+                n += 1;
+            }
+            eprintln!("[perf] step(仅模拟+渲染)分布：");
+            report_frame_times(&mut steps);
+            eprintln!("[perf] 整帧（含 vsync 等待）：");
+            report_frame_times(&mut times);
+            n
+        }
         None => run_game(&mut driver, &mut shell, frames),
         Some(path) => {
             use game_platform::runtime::run_frame;
@@ -514,6 +557,29 @@ fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static st
 
 /// 是否已有 PulseAudio/PipeWire 的 per-user 套接字（`/run/user/<uid>/pulse/native`）。
 /// 只看文件系统，不读环境变量（AGENTS §3.8）。
+/// 【#283】逐帧耗时分布报告（微秒）：p50/p95/p99/最大 + 超 16.7ms 帧数。
+fn report_frame_times(times: &mut [u128]) {
+    if times.is_empty() {
+        eprintln!("[perf] 无帧数据");
+        return;
+    }
+    times.sort_unstable();
+    let pick = |q: f64| times[((times.len() - 1) as f64 * q).round() as usize];
+    let budget = 16_666u128;
+    let over = times.iter().filter(|&&t| t > budget).count();
+    let sum: u128 = times.iter().sum();
+    eprintln!(
+        "[perf] frames={} p50={}us p95={}us p99={}us max={}us over16.7ms={} mean={}us",
+        times.len(),
+        pick(0.50),
+        pick(0.95),
+        pick(0.99),
+        times[times.len() - 1],
+        over,
+        sum / times.len() as u128
+    );
+}
+
 fn pulse_socket_present() -> bool {
     let Ok(entries) = std::fs::read_dir("/run/user") else {
         return false;

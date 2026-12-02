@@ -86,16 +86,23 @@ pub struct PcAudio {
 /// 用系统播放器而不是内嵌音频后端，是为了不引入平台依赖（AGENTS §2）、
 /// 也不让缺设备时的失败向上传染——放不出声只降级，不影响模拟。
 struct LiveSink {
+    /// 有界通道（4 帧≈64ms）：主线程 `try_send` 永不阻塞；后端卡住时丢帧而不是卡游戏。
+    tx: Option<std::sync::mpsc::SyncSender<Vec<i16>>>,
+    join: Option<std::thread::JoinHandle<()>>,
     child: Option<std::process::Child>,
-    stdin: Option<std::process::ChildStdin>,
 }
 
 impl Drop for LiveSink {
     fn drop(&mut self) {
-        // 先关 stdin（子进程读到 EOF 会自然退出），再回收，避免僵尸进程。
-        self.stdin.take();
+        // 顺序：杀子进程（让写线程的 write_all 立刻 EPIPE 退出）→ 关通道 → join → wait。
+        // 不能先 join 再 wait：播放器卡住时 write_all 会永久阻塞，退出会挂住。
         if let Some(mut c) = self.child.take() {
+            let _ = c.kill();
             let _ = c.wait();
+        }
+        self.tx.take();
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
         }
     }
 }
@@ -157,14 +164,28 @@ impl PcAudio {
             .spawn()
         {
             Ok(mut child) => {
-                let stdin = child.stdin.take();
-                if stdin.is_none() {
+                let Some(mut stdin) = child.stdin.take() else {
                     let _ = child.wait();
                     return false;
-                }
+                };
+                // 【#283】写线程 + 有界通道：播放器卡住/管道满时主线程只丢帧、绝不阻塞。
+                let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<i16>>(4);
+                let join = std::thread::spawn(move || {
+                    use std::io::Write as _;
+                    while let Ok(samples) = rx.recv() {
+                        let mut bytes = Vec::with_capacity(samples.len() * 2);
+                        for s in &samples {
+                            bytes.extend_from_slice(&s.to_le_bytes());
+                        }
+                        if stdin.write_all(&bytes).and_then(|_| stdin.flush()).is_err() {
+                            break; // 播放器退出：线程结束，主线程下一次 try_send 得到 Disconnected 后降级
+                        }
+                    }
+                });
                 self.live = Some(LiveSink {
+                    tx: Some(tx),
+                    join: Some(join),
                     child: Some(child),
-                    stdin,
                 });
                 true
             }
@@ -211,22 +232,14 @@ impl AudioSink for PcAudio {
         let samples = self.apu.take_samples();
         self.pcm.extend_from_slice(&samples);
         if let Some(sink) = self.live.as_mut() {
-            // 写失败（播放器被关/设备断）⇒ 永久降级为静默，不重试、不 panic。
-            let mut broken = false;
-            if let Some(stdin) = sink.stdin.as_mut() {
-                use std::io::Write;
-                let mut bytes = Vec::with_capacity(samples.len() * 2);
-                for s in &samples {
-                    bytes.extend_from_slice(&s.to_le_bytes());
+            // 非阻塞投递：通道满（后端卡住）⇒ 丢这一帧音频，不阻塞游戏主环。
+            // 通道断开（播放器退出）⇒ 永久降级为静默，不重试、不 panic。
+            match sink.tx.as_ref().map(|tx| tx.try_send(samples.clone())) {
+                Some(Ok(())) => {}
+                Some(Err(std::sync::mpsc::TrySendError::Full(_))) => {}
+                Some(Err(std::sync::mpsc::TrySendError::Disconnected(_))) | None => {
+                    self.live = None;
                 }
-                if stdin.write_all(&bytes).and_then(|_| stdin.flush()).is_err() {
-                    broken = true;
-                }
-            } else {
-                broken = true;
-            }
-            if broken {
-                self.live = None;
             }
         }
         self.frames += 1;
@@ -429,6 +442,24 @@ mod audio_tests {
         assert!(a.take_pcm().iter().any(|&v| v != 0));
     }
 
+
+    /// 【#283】播放器卡住（不读 stdin）时，帧节拍不得被同步写阻塞：
+    /// 有界通道满则丢音频帧，200 帧必须远快于「管道塞满后 write_all 永久阻塞」。
+    #[test]
+    fn stalled_backend_never_blocks_frame_boundary() {
+        let mut a = PcAudio::default();
+        assert!(a.start_live_with("sleep", &["60"]), "sleep 应能启动");
+        let t0 = std::time::Instant::now();
+        for _ in 0..200 {
+            a.frame_boundary();
+        }
+        let dt = t0.elapsed();
+        assert!(
+            dt < std::time::Duration::from_millis(1500),
+            "200 帧耗时 {dt:?}，说明帧节拍被音频后端阻塞"
+        );
+        assert_eq!(a.frames(), 200);
+    }
     /// WAV 头部字段正确且长度 == 44 + 2×采样数。
     #[test]
     fn wav_roundtrip_header() {
