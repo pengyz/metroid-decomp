@@ -1,0 +1,86 @@
+# FCEUX 真实影片 + `-lua`：打通与 rc=124 定界
+
+状态：已打通（可复现）；日期：2026-12-02；任务：#299。
+证据级别：读数 A（真实运行、产物 sha、退出码、日志），归因 A（两类 rc=124 均由对照实验复现）。
+
+## 0. 结论
+
+1. **真实 100% 影片 + `-lua` + `watch/exec` 在 Windows FCEUX 2.2.3 + Wine 6.0.3 下可用**，不需要空影片。
+2. `rc=124` 有两个独立来源，都不是「Lua 不可用」：
+   - **脚本缺 `os.exit(0)`**：脚本跑完停在 Lua 控制台/模态，进程不退出，`timeout` 杀掉 → rc=124（A：同一脚本仅加 `os.exit(0)` 即 rc=0）。
+   - **帧数 × 速度超过调用方超时**：全片 120,540 帧实测 133 s（约 906 帧/s）；跑 200,000 帧约 220 s，`timeout 200` 会先杀 → rc=124。
+3. 用真实影片重跑 #293 的 2,400 帧 dump，**sha256 与 `rams2400.bin` 完全一致**（`0cb28d59…`）：之前「空影片」的说法只说明 #296 当天 `movies/lordtom-metroid-100p.fm2` 被截成 0 B，不是 oracle 产物来源。
+4. #296 里「M2REP 播放时脚本不启动（rc=124）」是**误读**：日志里 `f1/f2/f3` 已打印，脚本在跑，只是跑完不退出（本卡 `speed2.lua` 5 帧即复现）。
+
+## 1. 复现命令
+
+```bash
+cd "$(git rev-parse --show-toplevel)"   # 仓库根
+ROOT=$PWD; WIN_ROOT="Z:${ROOT//\//\\}"
+OUTDIR=/tmp/fceuxreal; mkdir -p "$OUTDIR"
+
+# ① 2,400 帧 + 逐帧 dump（audit299.lua 末尾有 os.exit(0)）
+MODE=dump FRAMES=2400 \
+  DUMP="Z:${OUTDIR//\//\\}/real2400.bin" OUT="Z:${OUTDIR//\//\\}/real2400.log" \
+  WINEDEBUG=-all timeout 120 xvfb-run -a wine analysis/traces/fceux-poc/fceux223.exe \
+  -nothrottle -pause 0 -readonly 1 \
+  -playmovie "$WIN_ROOT\\movies\\lordtom-metroid-100p.fm2" \
+  -lua "$WIN_ROOT\\analysis\\traces\\fceux-real\\audit299.lua" \
+  "$WIN_ROOT\\rom\\Metroid (USA).nes"
+
+# ② watch/exec（真影片，600 帧）
+MODE=watch FRAMES=600 OUT="Z:${OUTDIR//\//\\}/watch.log" \
+  WINEDEBUG=-all timeout 120 xvfb-run -a wine analysis/traces/fceux-poc/fceux223.exe \
+  -nothrottle -pause 0 -readonly 1 \
+  -playmovie "$WIN_ROOT\\movies\\lordtom-metroid-100p.fm2" \
+  -lua "$WIN_ROOT\\analysis\\traces\\fceux-real\\audit299.lua" \
+  "$WIN_ROOT\\rom\\Metroid (USA).nes"
+```
+
+更省事的入口：`python3 tools/fceux_real_movie.py run --lua <脚本> --frames N --out DIR`
+（会先检查脚本里有没有 `os.exit`，并按帧数给足超时）。
+
+## 2. 实测读数（本卡运行）
+
+| 项 | 值 |
+|---|---|
+| 影片 | `movies/lordtom-metroid-100p.fm2`，2,772,665 B，sha256 `471b441cb2368c95cd450f53b5d5d24d061c0ad43465d61bc410a76d4117f7eb`（与 `movies/lordtom-metroid-100p.provenance.json` 一致） |
+| ROM | `rom/Metroid (USA).nes`，sha256 `e6e6b701…65b6`；fm2 的 `romChecksum` base64 解码 = headerless MD5 `b2d2d9ed68b3e5e0d29053ea525bd37c`，与本 ROM 匹配 ⇒ 不会弹「movie/ROM 不匹配」模态 |
+| 2,400 帧 dump | rc=0，wall 4 s，`/tmp/fceuxreal/real2400.bin` 4,915,200 B，sha256 `0cb28d59c28feedec59bc674fbc9e428b8bc8096c1b30bffd13b35c9dd95f0ed`（与 #293 `analysis/traces/fceux-poc/rams2400.bin` 相同） |
+| 全片 | `FRAMES=120540` rc=0，wall **133 s**，`RESULT state=OK frames=120540`（`logs/full.log`，sha256 `84417b87…`） |
+| 300 帧 dump | rc=0，wall 2 s（`logs/d300.log`，sha256 `c9e54cd0…`） |
+| `registerexec(0xF345)` | 600 帧命中 **131** 次；首次 `exec hit=1 f=468`（`logs/watch.log`，sha256 `56e0ff61…`） |
+| `registerwrite(0x0405)` | 600 帧命中 **272** 次；首次 `write hit=1 f=4` |
+
+## 3. rc=124 的二分（逐项对照）
+
+| 变量 | 读数 | 结论 |
+|---|---|---|
+| Lua 脚本无 `os.exit(0)`（`speed2.lua`，5 帧） | rc=124、wall 40 s（被 `timeout` 杀）、日志无 `RESULT`（`logs/q-5.out` 空） | **模态挂死**：脚本跑完不退出 |
+| 同脚本加 `os.exit(0)`（`audit299.lua`，300 帧） | rc=0、wall 2 s、`RESULT dump=OK frames=300` | 根因确认 |
+| 帧数 200,000、`timeout 200` | rc=124，日志有 `f1/f2/f3`（脚本在跑） | **超时源**：200k 帧 ≈ 220 s > 200 s |
+| 全片 120,540、`timeout 400` | rc=0，133 s | 同一影片可跑完 |
+| 影片 0 B（#296 当天） | 能跑，但**无输入**，dump 不是真实影片 | 「空影片矩阵」只证明 API 可用，不是真实影片基线 |
+| 影片 2.77 MB（恢复后） | 2,400 帧 dump sha 与 #293 相同 | 真实影片基线成立 |
+| `-playmovie` 与 `-lua` 顺序 | 两者都是 `-lua` 放后（与 #296 相同）；本卡未发现顺序敏感（唯一差异是脚本 `os.exit`） | 顺序不是 rc=124 来源 |
+| `-pause 0` | 全程使用；缺省 `-pause` 会进暂停，属已知需要显式 0 | 不是本次 rc=124 来源 |
+| Z: 映射 | 工作路径 `Z:\home\…`，空格 ROM 路径加引号；`OUT`/`DUMP` 都用 `Z:` | 不是本次来源；用 `tools/fceux_real_movie.py` 统一生成 |
+
+## 4. watch/exec 在真实影片下的用法
+
+- `memory.registerexec(0xF345, cb)`、`memory.registerwrite(0x0405, 0x05, cb)` 均可用；回调里用 `emu.framecount()` 记帧号。
+- 首次 `F345` 在 **f=468**（与 #298 的 f467/f468 相位相邻，可直接用于槽扫描起点取证）。
+- 注意：`registerwrite` 的回调参数是 `(addr, size, value)`；本卡只计数，不判断写入值。
+
+## 5. 与 #296 的关系与更正
+
+- #296 的结论「`-lua` 可用、`-loadlua` 四跑四崩」仍成立；本卡没有使用 `-loadlua`。
+- 更正一条：#296 里「M2REP 播放时脚本不启动（rc=124）」应读作「脚本启动了但跑完不退出/超出超时」。证据：本卡 `speed2.lua` 5 帧即 rc=124，而日志已打印 `f1..f3`（真实影片时同样打印）。
+- #296 的截图/像素 diff 读数来自 0 B 影片，不能当真实影片基线；真实影片的截图取证需要另跑（本卡未做截图，只做 dump 与 watch/exec）。
+
+## 6. 边界与未覆盖
+
+- `movies/` 不入库；影片恢复依赖 provenance 中的 sha256（本卡已验证）。
+- 未做 `-loadlua`（#296 已判不可用）；未做真实影片截图 diff。
+- 未测其他影片（仅 lordtom 100% 与 M2REP 转换版，二者 sha 相同）。
+- `tools/fceux_real_movie.py` 只做启动与超时检查，不解析 dump；dump 比对仍用 `tools/fceux_oracle.py diff --dump ...`。
