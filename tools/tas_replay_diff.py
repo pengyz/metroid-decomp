@@ -274,9 +274,11 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
         if len(e) != len(r):
             raise ReplayError(f"帧 {f} 两侧判等面长度不等 {len(e)} vs {len(r)}")
         eq = e == r
-        # 按键面两侧采样时刻不同：emu 的 Joy1Status[f] 是**应用前**（== inputlog 第 f-1 行），
-        # rust 的 zp[0x14][f] 是**应用后**（== 第 f 行）。故对齐比 emu[f] 与 rust[f-1]，
-        # 原样比只保留在 joy_raw_equal 里作溯源，不参与「一致」判断。
+        # 按键面采样口径按腿区分（#301）：
+        #  - FCEUX dump 的 `$14[f]` 与 Rust `zp[0x14][f]` **同帧相等**（修复后 28..1200
+        #    0 mismatch；docs/findings/input-frame-align.md）；
+        #  - Mesen 腿的 `$14[f]` 是**应用前**（== 第 f-1 帧生效值），故仍比 rust[f-1]，
+        #    同帧比会出 18 帧假差。joy_raw_equal 保留同帧口径作溯源。
         prev = rust.get(f - 1)
         je = None if prev is None else emu[f]["Joy1Status"] == prev["Joy1Status"]
         row = {"frame": f, "equal": eq,
