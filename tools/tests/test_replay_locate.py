@@ -85,3 +85,25 @@ def test_nondeterministic_two_runs(tmp_path):
     assert p.returncode == 5
     assert "确定性断言失败" in p.stderr
     assert "last_equal" in p.stderr and "first_diverge" in p.stderr
+
+
+def test_non_monotonic_returns_earliest_true(tmp_path):
+    """先分叉、再回全等、再分叉：first_diverge 必须是最早分叉（线性真值）。"""
+    dp, rp = build(tmp_path, frames=200, rust_changes={100: ANCHOR, 150: {0x0405: 0x11}})
+    rep = json.loads(run("--dump", str(dp), "--rust", str(rp), "--lo", "1", "--hi", "200",
+                         "--json").stdout)
+    assert rep["first_diverge"] == 100
+    assert rep["last_equal"] == 99
+    assert rep["monotonic"] is False
+    assert rep["status"] == "non_monotonic"
+    assert rep["holes_after_first_count"] == 99   # 101..149（49）+ 151..200（50）
+    assert rep["holes_after_first"][:5] == [101, 102, 103, 104, 105]
+    assert rep["method"] == "linear_scan"
+
+
+def test_lo_inside_divergence_still_reports_real_first(tmp_path):
+    """从已分叉帧起扫（lo=468 场景）：first_diverge 不能晚于 lo。"""
+    dp, rp = build(tmp_path, frames=500, rust_changes={468: ANCHOR})
+    rep = json.loads(run("--dump", str(dp), "--rust", str(rp), "--lo", "468", "--hi", "500",
+                         "--json").stdout)
+    assert rep["first_diverge"] == 468

@@ -4,7 +4,8 @@
 
 在给定帧窗口里回答两件事，并把它固化成一条命令：
 
-- `last_equal` / `first_diverge`：窗口内最后一个**逐字节全等**的帧、最早出现分歧的帧；
+- `last_equal` / `first_diverge`：`last_equal` 是**首个分叉之前**最后一个逐字节全等帧，
+  `first_diverge` 是窗口内**最早**出现分歧的帧（线性扫描真值，不是二分近似）；
 - 确定性断言：同输入两跑必须同结果；不一致直接退出码 5 并给差异摘要（不静默取一次）。
 
 ## 输入 / 输出
@@ -21,7 +22,9 @@
 | `--json` | 键序固定；含 `last_equal/first_diverge/monotonic/prefix_violations/first_diverge_bytes/deterministic` |
 
 缺 rust 行的帧记为 `skipped`（TAS 的 span 帧本来没有行），不参与「分歧」也不参与「全等」的结论。
-若分叉不是「前缀全等、之后一直分叉」，`monotonic=false` 并列出 `prefix_violations`，不硬给一个漂亮结论。
+**非单调**（首个分叉之后仍有全等帧，真实数据 f467 之后 f472/f480 就全等）时：`monotonic=false`、
+`status="non_monotonic"`、`holes_after_first` 列出这些帧；`first_diverge` 仍是线性扫描得到的**真实最早分叉**
+（不是二分数、不会晚于窗口起点）。`method` 恒为 `linear_scan`——窗口一般 <3000 帧，0.4s 级，不值得为二分牺牲正确性。
 
 ## 真实锚（仓库内命令）
 
@@ -40,10 +43,16 @@ python3 tools/replay_locate.py --dump analysis/traces/fceux-poc/rams2400.bin \
 
 ```
 python3 tools/replay_locate.py --dump … --rust … --lo 28 --hi 2400 --bench
-→ 加速：索引版 0.4655s（全窗口 28..2400） vs 朴素 4.0899s（仅 81 帧，每帧重载整文件）
+→ 加速：索引版 0.4058s（全窗口 28..2400，可比 2368 帧） vs 朴素 0.6769s（仅 13 帧，每帧重读整份 dump + rust 状态）
 ```
-索引版一次性载入 dump 与 rust 行，之后每帧只做内存比较（~0.0002s/帧）；朴素实现每帧重读
-5MB dump + 50MB jsonl（~0.05s/帧）。**朴素只跑 81 帧就花了 4.1s**，全窗口按此推算约 2 分钟。
+索引版一次性载入 dump 与 rust 行，之后每帧只做内存比较（~0.00017s/帧）；朴素每帧重读
+5MB dump + 50MB jsonl（~0.052s/帧，约为索引版的 **300×**）。朴素全窗口按此推算约 2 分钟。
+
+## 真实数据上的非单调（复核发现，已修）
+
+`--lo 28 --hi 1200`：`last_equal=466`、`first_diverge=467`、`monotonic=False`、`holes_after_first=[472,480]`。
+`--lo 468 --hi 1200`：`first_diverge=468`（旧二分版会错报 473——它只在「前缀全等」时成立，遇到空洞会把
+首个 True 搜到右边；现在一律线性扫描，`status` 明示非单调）。
 
 ## 确定性断言
 
@@ -53,9 +62,11 @@ python3 tools/replay_locate.py --dump … --rust … --lo 28 --hi 2400 --bench
 
 ## 测试
 
-`python3 -m pytest tools/tests/test_replay_locate.py -q` → **5 passed**：
+`python3 -m pytest tools/tests/test_replay_locate.py -q` → **7 passed**：
 ①已知锚 466/467（含 5 字节）；②全等区间（first=None、last_equal=hi）；③全分叉（first=lo、last=None）；
-④越界窗口（hi>总帧 / lo>hi）返回 2；⑤两跑不一致（`--rust-b` 假抖动）返回 5 且 stderr 有差异摘要。
+④越界窗口（hi>总帧 / lo>hi / lo<1）返回 2；⑤两跑不一致（`--rust-b` 假抖动）返回 5 且 stderr 有差异摘要；
+⑥非单调（先分叉、再全等、再分叉）：first=最早分叉、`status=non_monotonic`、holes 计数正确；
+⑦从已分叉帧起扫（lo=468）：first=468（不允许晚于 lo）。
 
 ## 退出码
 

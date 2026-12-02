@@ -77,73 +77,59 @@ class Index:
 
 
 def locate(idx: Index, lo: int, hi: int, window: tuple[int, int]) -> dict:
-    if lo < 1 or hi > idx.frames or lo > hi:
-        raise dr.SystemExit_with(2, f"窗口 {lo}..{hi} 越界（dump 共 {idx.frames} 帧）")
-    comparable = [f for f in range(lo, hi + 1) if idx.rows.get(f) is not None]
-    if not comparable:
-        raise dr.SystemExit_with(3, f"{lo}..{hi} 内没有可比帧")
-
-    # 二分：假设「前缀全等、之后分叉」单调；先找到第一个分叉，再回验前缀。
-    a, b = 0, len(comparable) - 1
-    first_idx = None
-    while a <= b:
-        mid = (a + b) // 2
-        d = idx.diff_bytes(comparable[mid], window[0], window[1])
-        if d is None:  # 理论上不会发生（comparable 已过滤）
-            a = mid + 1
+    """线性扫描求真实最早分叉；不假设「前缀全等」（非单调窗口也正确）。"""
+    win_lo, win_hi = window
+    if lo < 1 or lo > idx.frames:
+        raise dr.SystemExit_with(2, f"lo={lo} 超出 1..{idx.frames}")
+    if hi > idx.frames:
+        raise dr.SystemExit_with(2, f"hi={hi} 超出 1..{idx.frames}")
+    if lo > hi:
+        raise dr.SystemExit_with(2, f"可比较帧为空：lo={lo} 超过 hi={hi}")
+    pattern: list[tuple[int, bool]] = []
+    skipped_in = []
+    for f in range(lo, hi + 1):
+        d = idx.diff_bytes(f, win_lo, win_hi)
+        if d is None:
+            skipped_in.append(f)
             continue
-        if d:
-            first_idx = mid
-            b = mid - 1
-        else:
-            a = mid + 1
-    first_diverge = comparable[first_idx] if first_idx is not None else None
-    last_equal = None
-    if first_idx is None:
-        last_equal = comparable[-1]
-    elif first_idx == 0:
-        last_equal = None
-    else:
-        last_equal = comparable[first_idx - 1]
+        pattern.append((f, not d))
 
-    # 回验：last_equal 之前必须全等；first_diverge 必须真分叉；并检查是否存在
-    # 「中间有分叉又回到全等」的非单调（bisect 会漏）。
-    violations = []
-    for f in comparable[: (first_idx if first_idx is not None else len(comparable))]:
-        d = idx.diff_bytes(f, window[0], window[1])
-        if d:
-            violations.append(f)
-    pattern = []
-    for f in comparable:
-        d = idx.diff_bytes(f, window[0], window[1])
-        pattern.append((f, 0 if d is None else len(d)))
-    non_monotonic = any(n > 0 for _, n in pattern[: (first_idx if first_idx is not None else len(pattern))])
-    first_bytes = idx.diff_bytes(first_diverge, window[0], window[1]) if first_diverge else []
+    first_eq = next((i for i, (_, eq) in enumerate(pattern) if not eq), None)
+    first_diverge = pattern[first_eq][0] if first_eq is not None else None
+    # last_equal = 首个分叉之前的最后一个零差帧（与 first_diverge 配对；不是窗口内最后一个零差帧）
+    pre = pattern[:first_eq] if first_eq is not None else pattern
+    last_equal = pre[-1][0] if pre and pre[-1][1] else None
+    holes = [f for f, eq in pattern if eq and first_diverge is not None and f > first_diverge]
+    monotonic = not holes
+    first_bytes = idx.diff_bytes(first_diverge, win_lo, win_hi) if first_diverge is not None else []
     return {
-        "lo": lo,
-        "hi": hi,
-        "window": f"${window[0]:04X}-${window[1]:04X}",
-        "frames_total": idx.frames,
-        "compared": len(comparable),
-        "skipped": [f for f in range(lo, hi + 1) if idx.rows.get(f) is None][:20],
-        "last_equal": last_equal,
-        "first_diverge": first_diverge,
-        "monotonic": not non_monotonic,
-        "prefix_violations": violations[:20],
-        "first_diverge_bytes": first_bytes,
-        "first_diverge_count": len(first_bytes),
-        "last_equal_evidence": (idx.diff_bytes(last_equal, window[0], window[1]) if last_equal else None),
+        "lo": lo, "hi": hi, "compared": len(pattern),
+        "last_equal": last_equal, "first_diverge": first_diverge,
+        "monotonic": monotonic, "status": "ok" if monotonic else "non_monotonic",
+        "holes_after_first": holes[:20], "holes_after_first_count": len(holes),
+        "first_diverge_bytes": first_bytes or [],
+        "skipped": skipped_in[:20], "skipped_count": len(skipped_in),
+        "window": f"{win_lo:04X}-{win_hi - 1:04X}",
+        "method": "linear_scan",
     }
 
 
-def naive(idx_paths: tuple[Path, Path], lo: int, hi: int, window: tuple[int, int]) -> float:
-    """朴素实现：每帧重新读 dump / rust 文件（只用于 bench 对比）。"""
-    t0 = time.perf_counter()
+def naive(paths: tuple[Path, Path], lo: int, hi: int, window: tuple[int, int]) -> float:
+    """朴素实现（对照用，不是执行路径）：每帧重读整份 dump 与 rust 状态。"""
+    import time as _t
+    dump_path, rust_path = paths
+    win_lo, win_hi = window
+    import divergence_report as _dr
+    t0 = _t.perf_counter()
     for f in range(lo, hi + 1):
-        _ = Index(*idx_paths)  # 故意重载，模拟旧做法
-        for a in range(window[0], window[1] + 1):
-            _ = (None, a)
-    return time.perf_counter() - t0
+        page = dump_path.read_bytes()[(f - 1) * FRAME_BYTES:f * FRAME_BYTES]
+        rows, _bad = _dr.load_rust_state(rust_path)
+        if f not in rows:
+            continue
+        r = rows[f]
+        rp = r["zp"][:256] + r["iram"][:1792]
+        page[win_lo:win_hi] == rp[win_lo:win_hi]
+    return _t.perf_counter() - t0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -191,8 +177,8 @@ def main(argv: list[str] | None = None) -> int:
             idx2 = Index(args.dump, args.rust)  # 索引构建一次的成本
             locate(idx2, args.lo, hi, window)
             rep["index_wall_s"] = round(time.perf_counter() - t1, 4)
-            rep["naive_wall_s"] = round(naive((args.dump, args.rust), args.lo, min(hi, args.lo + 80), window), 4)
-            rep["bench_note"] = "naive 只跑 lo..lo+80（每帧重载整文件）；索引版跑全窗口"
+            rep["naive_wall_s"] = round(naive((args.dump, args.rust), args.lo, min(hi, args.lo + 12), window), 4)
+            rep["bench_note"] = "naive 只跑 lo..lo+12（每帧重载整份 dump+rust 状态）；索引版跑全窗口"
     except dr.SystemExit_with as exc:
         print(f"[error] {exc.message}", file=sys.stderr)
         return exc.code
@@ -203,11 +189,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"窗口 {rep['window']}  {rep['lo']}..{rep['hi']}  可比 {rep['compared']} 帧")
         print(f"last_equal={rep['last_equal']}  first_diverge={rep['first_diverge']}  monotonic={rep['monotonic']}")
         if rep["first_diverge_bytes"]:
-            print(f"f{rep['first_diverge']} 分歧 {rep['first_diverge_count']} 字节：")
+            print(f"f{rep['first_diverge']} 分歧 {len(rep['first_diverge_bytes'])} 字节：")
             for b in rep["first_diverge_bytes"][:20]:
                 print(f"  {b['addr']} emu={b['emu']} rust={b['rust']}")
-        if rep["prefix_violations"]:
-            print(f"[warn] 前缀回验有分叉帧：{rep['prefix_violations']}")
+        if rep["holes_after_first"]:
+            print(f"[warn] 首个分叉之后仍有全等帧 {rep['holes_after_first_count']} 个：{rep['holes_after_first']}")
+            print("[warn] 非单调窗口：first_diverge 已按线性扫描取真实最早分叉")
         if rep.get("deterministic"):
             print("确定性：两跑一致")
         if rep.get("index_wall_s"):
