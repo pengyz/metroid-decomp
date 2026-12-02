@@ -40,3 +40,23 @@ f437/f447/f457/f467）；`MainRoutine` 进 GameEngine 也早 1 帧（Rust f466�
 把写面扩到 `crates/game-core/src/frame/boot.rs`（`ScreenOn/MoreInit` 的等待消费）或
 `crates/game-core/src/world/`，在那里对齐 boot→SamusInit 的相位；`UpdateTimer` 的
 10 帧网格语义本身与 ROM 一致，不要再调它。
+
+## 6 尝试 A：在 MR==2 分派口消费一次 boot 等待（2026-12-02，已回滚）
+
+<explore>
+ROM `MoreInit` 尾 `jmp ScreenOn`（07:C447）→ `WriteAndWait`（07:C43D）→
+`WaitNMIPass_`（07:C43F 自旋等 NMI）。按 PMO 授权（world/ 已入写面）实现：
+`frame/engine.rs::settle_iteration` 在 `MainRoutine==2 && !title_entry_mode` 时不兑现
+`apply_deferred_screen_on`，改由 `frame/tick.rs` 的 `game_main_routine` MR==2 分支空掉
+一拍兑现并 `NMI_STATUS=0`，下一拍再 `samus_init`。
+
+读数（同一输入、本 run 自带 emu trace）：
+- `replay --frames 480`：分歧 **0/480**（比较 466 帧）；f466/f467/f468 逐字节 0B。
+- `replay --frames 2400`：分歧 **0/2400**（比较 2375 帧），首分歧 None。
+- 但 `card_e_animi_anchor` 失败：f360 金值 `Timer3=0x2C`，改后 `0x12`（晚 1 帧）——
+  该场景 emu 本就在 f360 进 `SamusInit`，不需要延后。
+
+**结论**：`ScreenOn` 的等待是否跨帧取决于开始等待时点相对 NMI 周期的位置，不是常数。
+统一 +1 能在 lordtom 开局把相位补正，却把 card E 锚打穿，属于换场景搬家，不可接受。
+已 `git checkout` 回滚（engine.rs/tick.rs），`card_e_animi_anchor` 恢复 PASS。
+</explore>
