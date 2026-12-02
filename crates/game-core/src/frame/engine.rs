@@ -218,8 +218,13 @@ impl FrameEngine {
                     // 采样缝=boot_post 后/首工作前（oracle f=1 语义锚）。
                     on_spin_exit(&self.mem);
                     // #266：唤醒拍与后续拍同门——表内 lag 帧整次跳过主循环体（含 FC 自增）。
+                    // 【#290】计划 e 拍：同拍收口（跑完整迭代、回滚本拍 FC 自增），d 拍正常。
                     if !self.oracle_lag {
                         super::tick::main_loop_iter(&mut self.mem);
+                    } else if lag_plan.is_some() {
+                        let fc_before = self.mem.frame_count();
+                        super::tick::main_loop_iter(&mut self.mem);
+                        self.mem.set_frame_count(fc_before);
                     }
                     // 【Step 2 门→span 装配】首迭代也可能声明门队列（0x00 臂 bogged——
                     // 与 MainLoop 臂同构；缺此段则首迭代门被当 tick 消费、span 不启用）。
@@ -262,6 +267,11 @@ impl FrameEngine {
                 } else {
                     if !self.oracle_lag {
                         super::tick::main_loop_iter(&mut self.mem); // 主循环一迭代（C0BC 体）
+                    } else if lag_plan.is_some() {
+                        // 【#290】e 拍同拍收口：迭代完整执行、FC 自增回滚（冻结由 d 拍兑现）。
+                        let fc_before = self.mem.frame_count();
+                        super::tick::main_loop_iter(&mut self.mem);
+                        self.mem.set_frame_count(fc_before);
                     }
                     if !self.mem.iter_gates.is_empty() {
                         // 迭代声明跨帧：span=门队列长（门描述 T+1..T+n 的 NMI 内块跑/跳）
