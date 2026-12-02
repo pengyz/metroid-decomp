@@ -1,13 +1,19 @@
 # TAS 复盘 31 —— SamusIntro/Timer3 相位（#307）
 
 ## 结论（A 级读数，未达成目标）
-Rust 比 FCEUX **早 1 帧**走完 `Timer3` 的倒计时网格：Rust 在 f436/f446/f456/f466 各减一次
-（`$2C` 4→3→2→1→0），emu 在 f437/f447/f457/f467。因此 SamusIntro 在 Rust 的 f466 看到
-`Timer3==0` 并写 `MainRoutine=3`，GameEngine 同帧生效；emu 到 f467 才写、f468 才首次
-`F345`。这与 #302 §5.1 的分派结论一致（Rust f466 `f345=1`，f467 亦然）。
+Rust 进 `SamusInit` 比 FCEUX **早 2 帧**（Rust f28 `MR=8/T3=$2C`，emu f30 才到），
+随后 `Timer3` 网格从 f436 起差 **1 拍**（Rust f436/f446/f456/f466 各减一次，emu 在
+f437/f447/f457/f467）；`MainRoutine` 进 GameEngine 也早 1 帧（Rust f466，emu f467），
+于是 Rust f466 `f345=1`、f467 首次物理差 5B，而 emu f467 才进 GameEngine、f468 才产生
+首次差异（3B `$0451/$0455/$0459`）。差异不只相位：Rust 首拍即动槽 0/2/5，emu 首拍只动
+槽 5，**首拍参与更新的槽集合不同**。
 
 ## 证据
 - 复现表：`analysis/verify/307/repro.md`（命令、逐帧 `$2C/$29/$1E/$2D` 双列）。
+- **复现口径更正（2026-12-02）**：rev3 提交时误把 emu `rams2400.bin` 当作带 11 字节头、
+  并把 iram 索引用成 `(addr-0x100)*2`。正确口径：该文件无头（第 0 行=第 1 帧，每帧 2048B），
+  `w.iram` 是 1792 字节、按 `addr-0x100` 直接索引；`w.zp` 才是 `$00xx` 面。按正确口径
+  重算的 f27–f30、f436–f468 双列表见 repro.md 的「复算」节；`f467=5B`/`f468=3B` 与更正前一致。
 - ROM：`SamusInit 07:C8D1` 置 `Timer3=$2C`、`MainRoutine=8`；`UpdateTimer 07:C266`
   `dec TimerDelay`，`bpl` 不递减 Timer3，wrap 当帧 `Timer3--`；
   `SamusIntro 07:C9D7` 读 `Timer3` 为 0 时写 `_id_GameEngine`，注释「next frame」。
@@ -16,7 +22,7 @@ Rust 比 FCEUX **早 1 帧**走完 `Timer3` 的倒计时网格：Rust 在 f436/f
 
 ## 定界到上游（非本卡写面）
 两侧 `Timer3` 网格相差 1 帧，但 `FrameCount` 在 f466 相差 12（Rust 195 / emu 183），
-`SamusInit` 生效帧 Rust≈f27、emu≈f29 ⇒ 差异来自 **title→game 的进入相位**
+`SamusInit` 生效帧 Rust=f28、emu=f30（早 2 帧）⇒ 差异来自 **title→game 的进入相位**
 （`MoreInit/SamusInit` 前的等待与 `ScreenOn` 消费），不是 `samus_intro` 写入时机。
 本卡 writeScope 为 `samus/`+`frame/`，`MoreInit/ScreenOn` 在 `frame/boot.rs`/`world/`，
 按卡面「禁帧号特判、禁调阈值」不做拟合式补丁。
