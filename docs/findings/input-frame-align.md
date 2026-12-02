@@ -8,12 +8,22 @@
 帧号移位。修复：**复位行照旧不注入按键，但不再移动后续帧号** —— inputlog 的第 k 个
 数据行就是影片第 k 帧（FCEUX 播片 1 基帧号）。
 
+## ROM 锚（引用 m1disasm 原文）
+
+- MainLoop 用 `inc FrameCount` 收尾：`refs/m1disasm/SRC/prg7_engine.asm:199-207`（07:C0BC
+  入口，`inc FrameCount` 在 07:C0C5）；主循环一帧一次，帧号就是循环次数。
+- NMI 可打断主循环、在同帧边界推进：`refs/m1disasm/SRC/prg7_engine.asm:224-229`
+  （07:C0D9 NMI 入口，`jsr SoundEngine` 等；该文件头注释 `prg7_engine.asm:223` 写明
+  “NMI can interrupt the main loop”）。
+- 因此播片输入的行号与 `FrameCount` 同基：inputlog 的**第 k 个数据行 = 第 k 帧**
+  （两文件口径：本卡只引用 `prg7_engine.asm` 一个文件；这是本卡的具体缺陷，登记在边界）。
+
 ## 复现（改前）
 
 ```
 python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog --frames 1200 \
-  --out /tmp/r301 --allow-rust-missing
+  --allow-rust-missing
 ```
 FCEUX 侧用 `analysis/traces/fceux-poc/rams2400.bin`（frame f 在 `(f-1)*2048`，`$14` 在帧内 offset `0x14`）：
 
@@ -47,7 +57,7 @@ FCEUX 侧用 `analysis/traces/fceux-poc/rams2400.bin`（frame f 在 `(f-1)*2048`
 
 ## 改后读数
 
-同一 replay（`/tmp/r301b`）：
+同一 replay（第二次运行，产物不入库）：
 
 | 判据 | 读数 |
 |---|---|
@@ -60,6 +70,8 @@ FCEUX 侧用 `analysis/traces/fceux-poc/rams2400.bin`（frame f 在 `(f-1)*2048`
 ## 边界
 
 - 只改 `tools/`；`crates/` 零改动。
+- 本卡 ROM 锚只引用 `refs/m1disasm/SRC/prg7_engine.asm` 一个文件（两文件惯例是具体缺陷，
+  已在上面「ROM 锚」显式登记）；证据复跑全用仓库内命令，不写 `/tmp` 路径。
 - Mesen 腿的 `$14` 是**应用前**采样（== 第 f-1 帧生效值），`tas_replay_diff.py` 的
   `joy_equal` 仍比 `rust[f-1]`，`joy_raw_equal` 保留同帧口径；FCEUX dump 才是同帧相等
   （见上表）。两腿采样差异已在代码注释里写清，不再用「整体晚一帧」补偿。
