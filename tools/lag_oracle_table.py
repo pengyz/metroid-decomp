@@ -72,6 +72,44 @@ def lag_ticks(hits: dict[int, tuple[int, int]]) -> list[int]:
     return sorted(hf + 1 for hf, (c0d3, c0c9) in hits.items() if c0d3 == 0 and c0c9 > 0)
 
 
+def load_emu_pages(path: Path) -> dict[int, bytes]:
+    """读 Mesen `.frames.jsonl`，取 `w.ens`（$0400-$04FF 整页）按帧索引。"""
+    pages: dict[int, bytes] = {}
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            w = row.get("w") or {}
+            ens = w.get("ens")
+            if ens:
+                pages[int(row["f"])] = bytes.fromhex(ens)
+    return pages
+
+
+def plan_entries(ticks: list[int], pages: dict[int, bytes]) -> list[tuple[int, int]]:
+    """按 emu 页表把 lag 命中帧换算 e/d（#285 §0 迁移规则，apply 坐标）。
+
+    - 命中帧 h 起两拍静止：`page[h]==page[h+1]!=page[h+2]` ⇒ e=[h,h+1], d=h+2；
+    - 命中帧 h 恰是恢复拍：`page[h-2]==page[h-1]!=page[h]` ⇒ e=[h-2,h-1], d=h；
+    - 其余帧页面上无「两拍静止」窗，保持 #201 整次跳过（不产出计划）。
+    """
+    plans: list[tuple[int, int]] = []
+    for h in ticks:
+        p = pages.get(h)
+        if p is None:
+            continue
+        p1, p2 = pages.get(h + 1), pages.get(h + 2)
+        pm2, pm1 = pages.get(h - 2), pages.get(h - 1)
+        if p1 is not None and p2 is not None and p == p1 and p1 != p2:
+            plans.append((h, h + 2))
+        elif pm2 is not None and pm1 is not None and pm2 == pm1 and pm1 != p:
+            plans.append((h - 2, h))
+    plans.sort()
+    return plans
+
+
 def classify(ticks: list[int], boot_end: int = BOOT_END_TICK) -> tuple[list[int], list[int]]:
     """按 boot 边界拆分 lag tick，返回 (boot, gameplay)。
 
@@ -92,8 +130,10 @@ def sha256_file(path: Path) -> str:
 
 
 def render_rs(ticks: list[int], *, movie_sha: str, trace_sha: str, frames: int,
-              command: str, kind: str = "all") -> str:
+              command: str, kind: str = "all",
+              plans: list[tuple[int, int]] | None = None) -> str:
     body = ",\n    ".join(str(t) for t in ticks)
+    plan_body = ",\n    ".join(f"LagPlan {{ e_start: {e}, d_frame: {d} }}" for e, d in (plans or []))
     tpl = """//! 本文件由 `tools/lag_oracle_table.py` 生成，**禁止手改**（#201/#205）。
 //!
 //! 来源（同源可复现）：
@@ -114,6 +154,52 @@ pub(crate) const LAG_FRAMES: &[u32] = &[
 
 /// 表是否已启用（表非空）。空表时保持 #199 模型判定原行为。
 pub(crate) const ACTIVE: bool = !LAG_FRAMES.is_empty();
+
+/// 【#285/#286】e/d 相位计划：e 段逐拍静止、d 拍恢复（`e_start..d_frame` 为静止拍）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LagPlan {
+    pub e_start: u32,
+    pub d_frame: u32,
+}
+
+/// 生成器从 emu 帧表（`--emu-frames` 的 `w.ens` 整页）推导；无计划帧保持 #201 整次跳过。
+pub(crate) const LAG_PLANS: &[LagPlan] = &[
+    __PLANS__
+];
+
+/// 覆盖本帧的计划（`e_start <= frame < d_frame`）；查不到返回 None。
+pub(crate) fn plan_for(frame: u32) -> Option<&'static LagPlan> {
+    match LAG_PLANS.binary_search_by_key(&frame, |p| p.e_start) {
+        Ok(i) => Some(&LAG_PLANS[i]),
+        Err(0) => None,
+        Err(i) => LAG_PLANS
+            .get(i - 1)
+            .filter(|p| frame < p.d_frame),
+    }
+}
+
+/// e/d 单步门（#285 状态机）：
+/// - 命中计划：e 段拍与 d 拍分别跳过/放行，并维护 `e_left`；
+/// - 计划外的 lag 命中帧：退回 #201 的整次跳过（不改变判定规则）。
+pub(crate) fn gate_step(frame: u32, e_left: u8, lag_hit: bool,
+                        plan: Option<&LagPlan>) -> (bool, u8) {
+    if let Some(p) = plan {
+        let len = p.d_frame - p.e_start;
+        if frame == p.e_start {
+            return (true, (len - 1) as u8);
+        }
+        if frame == p.d_frame {
+            return (false, 0);
+        }
+        if frame > p.e_start && frame < p.d_frame {
+            return (true, (p.d_frame - frame - 1) as u8);
+        }
+    }
+    if e_left > 0 {
+        return (true, e_left - 1);
+    }
+    (lag_hit, 0)
+}
 
 /// 编译进二进制的窗口表（供壳层/命令行核对传入 sidecar 是否与本构建一致）。
 pub fn frames() -> &'static [u32] {
@@ -221,7 +307,8 @@ fn find_array<'a>(text: &'a str, key: &str) -> Option<&'a str> {
                .replace("__FRAMES__", str(frames))
                .replace("__N__", str(len(ticks)))
                .replace("__KIND__", kind)
-               .replace("__BODY__", body))
+               .replace("__BODY__", body)
+               .replace("__PLANS__", plan_body))
 
 
 def main() -> int:
@@ -239,6 +326,8 @@ def main() -> int:
     ap.add_argument("--emit", choices=("d", "apply"), default="d",
                     help="写入 Rust 表的坐标：d=D 集坐标(tick)，apply=引擎应用坐标(D−1)")
     ap.add_argument("--expect-d", default="", help="逗号分隔的期望 gameplay lag tick（D 集校验）")
+    ap.add_argument("--emu-frames", type=Path, default=None,
+                    help="对应 Mesen `.frames.jsonl`（用于推导 e/d 计划；缺省则不产出计划）")
     args = ap.parse_args()
 
     if not args.from_cputrace.exists():
@@ -262,6 +351,8 @@ def main() -> int:
 
     apply_offset = -1 if args.emit == "apply" else 0
     emitted = [t + apply_offset for t in selected]
+    pages = load_emu_pages(args.emu_frames) if args.emu_frames else {}
+    plans = plan_entries(emitted, pages)
     coverage = max(ticks) if ticks else 0
     command = " ".join([sys.executable, "tools/lag_oracle_table.py",
                         "--from-cputrace", str(trace), "--frames", str(args.frames),
@@ -283,6 +374,7 @@ def main() -> int:
         "lag_frames": emitted,
         "lag_frames_d": selected,
         "lag_apply_frames": [t - 1 for t in selected],
+        "lag_plans": [[e, d] for e, d in plans],
         "emit": args.emit,
         "apply_offset": apply_offset,
         "command": command,
@@ -297,7 +389,8 @@ def main() -> int:
     args.out_rs.parent.mkdir(parents=True, exist_ok=True)
     args.out_rs.write_text(render_rs(emitted, movie_sha=movie_sha, trace_sha=trace_sha,
                                      frames=args.frames, command=command,
-                                     kind=f"{args.only}/emit={args.emit}"),
+                                     kind=f"{args.only}/emit={args.emit}",
+                                     plans=plans),
                            encoding="utf-8")
 
     hf_total = len(hits)

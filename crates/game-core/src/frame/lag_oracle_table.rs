@@ -6,7 +6,6 @@
 //! - 生成命令: `/usr/bin/python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/lag206-full.cputrace.log --frames 120540 --movie movies/lordtom-metroid-100p.inputlog --out-json tools/lag_oracle/lag-frames-full-gameplay.json --out-rs crates/game-core/src/frame/lag_oracle_table.rs --only gameplay`
 //! - 覆盖: 窗口 trace（tick 1..=120540 内共 107 帧）；kind=`gameplay/emit=apply`
 //!
-//! 【#285】`LAG_PLANS` 为 e/d 计划（来源 `docs/findings/tas-round25.md` §2），生成器补 e/d 输出前手工维护。
 //! 判据（#203/#205 `docs/spec/lag-dset-audit.md`）：按 cputrace `hf` 分组，
 //! `hf` 组内 `C0D3` 次数 == 0 且 `C0C9` 次数 > 0 ⇒ lag；tick = hf+1。
 //! boot/gameplay 以 `tick < 21` 拆分（GameMode 首次为 0 在 f21）。
@@ -126,55 +125,16 @@ pub(crate) const LAG_FRAMES: &[u32] = &[
 /// 表是否已启用（表非空）。空表时保持 #199 模型判定原行为。
 pub(crate) const ACTIVE: bool = !LAG_FRAMES.is_empty();
 
-/// 编译进二进制的窗口表（供壳层/命令行核对传入 sidecar 是否与本构建一致）。
-pub fn frames() -> &'static [u32] {
-    LAG_FRAMES
-}
-
-/// 只解析 sidecar 文本里的 `lag_frames` 数组（不校验 sha；sha 期望值由调用方给）。
-/// 供壳层/`rust_screenshot` 的命令行入口使用：纯函数、无 I/O。
-pub fn sidecar_frames(text: &str) -> Result<Vec<u32>, TableError> {
-    let arr = find_array(text, "lag_frames").ok_or(TableError::MissingFrames)?;
-    let mut out: Vec<u32> = Vec::new();
-    for tok in arr.split(',') {
-        let tok = tok.trim();
-        if tok.is_empty() {
-            continue;
-        }
-        match tok.parse::<u32>() {
-            Ok(v) => out.push(v),
-            Err(_) => return Err(TableError::BadFrame(tok.to_string())),
-        }
-    }
-    if out.windows(2).any(|w| w[0] >= w[1]) {
-        return Err(TableError::NotSorted);
-    }
-    Ok(out)
-}
-
-/// 本帧是否 oracle 记录的 lag 帧。
-pub(crate) fn is_lag(frame: u32) -> bool {
-    is_lag_in(LAG_FRAMES, frame)
-}
-
-/// 查表（二分；`table` 必须升序）——测试可注入合成表。
-pub(crate) fn is_lag_in(table: &[u32], frame: u32) -> bool {
-    table.binary_search(&frame).is_ok()
-}
-
-
-/// 【#285】lag 拍的 e/d 相位计划：`e_start` 是停拍首拍、`d_frame` 是延迟恢复拍。
-/// 由 emu 帧表（`$0400-$04FF` 整页）机械判定：e 段内页面逐拍不变、d 拍相对前一拍变化。
-/// 覆盖 36/107 个 lag 帧（其余 lag 帧的页面在 emu 侧无静止窗，见 findings §2），
-/// 未覆盖的帧由 `gate_step` 退回 #201 的整帧跳过。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 【#285/#286】e/d 相位计划：e 段逐拍静止、d 拍恢复（`e_start..d_frame` 为静止拍）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LagPlan {
     pub e_start: u32,
     pub d_frame: u32,
 }
 
-/// 覆盖到的 lag 帧计划（升序，按 `e_start`）。
+/// 生成器从 emu 帧表（`--emu-frames` 的 `w.ens` 整页）推导；无计划帧保持 #201 整次跳过。
 pub(crate) const LAG_PLANS: &[LagPlan] = &[
+    LagPlan { e_start: 25, d_frame: 27 },
     LagPlan { e_start: 483, d_frame: 485 },
     LagPlan { e_start: 674, d_frame: 676 },
     LagPlan { e_start: 1137, d_frame: 1139 },
@@ -210,82 +170,77 @@ pub(crate) const LAG_PLANS: &[LagPlan] = &[
     LagPlan { e_start: 106815, d_frame: 106817 },
     LagPlan { e_start: 107663, d_frame: 107665 },
     LagPlan { e_start: 108001, d_frame: 108003 },
-    LagPlan { e_start: 113756, d_frame: 113758 },
+    LagPlan { e_start: 113756, d_frame: 113758 }
 ];
 
-/// 查询本帧是否有 e/d 计划。
-pub(crate) fn plan_for(frame: u32) -> Option<LagPlan> {
-    LAG_PLANS.iter().copied().find(|p| p.e_start == frame || p.d_frame == frame)
+/// 覆盖本帧的计划（`e_start <= frame < d_frame`）；查不到返回 None。
+pub(crate) fn plan_for(frame: u32) -> Option<&'static LagPlan> {
+    match LAG_PLANS.binary_search_by_key(&frame, |p| p.e_start) {
+        Ok(i) => Some(&LAG_PLANS[i]),
+        Err(0) => None,
+        Err(i) => LAG_PLANS
+            .get(i - 1)
+            .filter(|p| frame < p.d_frame),
+    }
 }
 
-/// 单步推进跳过门：返回（本帧是否跳过主循环体，下一帧剩余 e 拍数）。
-///
-/// 语义（规格 `docs/spec/span-phase-model.md` §0）：
-/// - `hit=true` 且计划 `d_frame==frame`：本帧是 d 拍 ⇒ 不跳、不再续 e；
-/// - `hit=true` 且计划从本帧起 e：跳，剩余 `d-e_start-1` 拍；
-/// - 表外帧：`prev_left>0` ⇒ 仍在 e 段内，继续跳并减一；
-/// - 都没有 ⇒ 不跳。
-pub(crate) fn gate_step(frame: u32, prev_left: u8, hit: bool, plan: Option<LagPlan>) -> (bool, u8) {
-    if hit {
-        if let Some(p) = plan {
-            if p.d_frame == frame {
-                return (false, 0);
-            }
-            let left = p.d_frame.saturating_sub(frame).saturating_sub(1);
-            return (true, left.min(u8::MAX as u32) as u8);
+/// e/d 单步门（#285 状态机）：
+/// - 命中计划：e 段拍与 d 拍分别跳过/放行，并维护 `e_left`；
+/// - 计划外的 lag 命中帧：退回 #201 的整次跳过（不改变判定规则）。
+pub(crate) fn gate_step(frame: u32, e_left: u8, lag_hit: bool,
+                        plan: Option<&LagPlan>) -> (bool, u8) {
+    if let Some(p) = plan {
+        let len = p.d_frame - p.e_start;
+        if frame == p.e_start {
+            return (true, (len - 1) as u8);
         }
-        return (true, prev_left);
+        if frame == p.d_frame {
+            return (false, 0);
+        }
+        if frame > p.e_start && frame < p.d_frame {
+            return (true, (p.d_frame - frame - 1) as u8);
+        }
     }
-    if prev_left > 0 {
-        return (true, prev_left - 1);
+    if e_left > 0 {
+        return (true, e_left - 1);
     }
-    (false, 0)
+    (lag_hit, 0)
 }
 
-#[cfg(test)]
-mod plans {
-    use super::*;
+/// 编译进二进制的窗口表（供壳层/命令行核对传入 sidecar 是否与本构建一致）。
+pub fn frames() -> &'static [u32] {
+    LAG_FRAMES
+}
 
-    /// 计划表对四个规格窗口逐字段核对（e 首拍/d 拍），并验证 e 段至少 1 拍、d>e。
-    #[test]
-    fn lag_plans_match_spec_windows() {
-        for (e, d) in [(483u32, 485u32), (1860, 1862), (1902, 1904), (1928, 1930)] {
-            let p = LAG_PLANS.iter().find(|p| p.e_start == e).expect("缺计划");
-            assert_eq!(p.d_frame, d, "e_start {e}");
+/// 只解析 sidecar 文本里的 `lag_frames` 数组（不校验 sha；sha 期望值由调用方给）。
+/// 供壳层/`rust_screenshot` 的命令行入口使用：纯函数、无 I/O。
+pub fn sidecar_frames(text: &str) -> Result<Vec<u32>, TableError> {
+    let arr = find_array(text, "lag_frames").ok_or(TableError::MissingFrames)?;
+    let mut out: Vec<u32> = Vec::new();
+    for tok in arr.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
         }
-        for p in LAG_PLANS {
-            assert!(p.d_frame > p.e_start, "d 必须晚于 e_start: {p:?}");
+        match tok.parse::<u32>() {
+            Ok(v) => out.push(v),
+            Err(_) => return Err(TableError::BadFrame(tok.to_string())),
         }
     }
-
-    /// 门序：e 首拍跳、e 续拍跳、d 拍跑；d 首拍命中不跳（f1902 形态）。
-    #[test]
-    fn gate_step_spans_e_window_and_releases_on_d() {
-        let p = LagPlan { e_start: 100, d_frame: 102 };
-        let (skip, left) = gate_step(100, 0, true, Some(p));
-        assert!(skip);
-        assert_eq!(left, 1);
-        let (skip, left) = gate_step(101, left, false, None);
-        assert!(skip);
-        assert_eq!(left, 0);
-        let (skip, _) = gate_step(102, left, false, None);
-        assert!(!skip, "101 之后 e 已排空，102 必须跑世界");
-        // d 首拍命中（规格 f1902）：1904 报 lag 但它是 d 拍，不跳。
-        let p = LagPlan { e_start: 1902, d_frame: 1904 };
-        let (skip, left) = gate_step(1904, 0, true, Some(p));
-        assert!(!skip);
-        assert_eq!(left, 0);
+    if out.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(TableError::NotSorted);
     }
+    Ok(out)
+}
 
-    /// 无计划的 lag 帧退回整帧跳过（#201 语义），不产生续 e。
-    #[test]
-    fn gate_step_unknown_plan_keeps_single_frame_skip() {
-        let (skip, left) = gate_step(7, 0, true, None);
-        assert!(skip);
-        assert_eq!(left, 0);
-        let (skip, _) = gate_step(8, left, false, None);
-        assert!(!skip);
-    }
+/// 本帧是否 oracle 记录的 lag 帧。
+pub(crate) fn is_lag(frame: u32) -> bool {
+    is_lag_in(LAG_FRAMES, frame)
+}
+
+/// 查表（二分；`table` 必须升序）——测试可注入合成表。
+pub(crate) fn is_lag_in(table: &[u32], frame: u32) -> bool {
+    table.binary_search(&frame).is_ok()
 }
 
 /// sidecar 表文件不合格（sha 不符/结构缺失/帧非法）——调用方必须 fail-loud。

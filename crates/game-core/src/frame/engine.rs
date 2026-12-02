@@ -149,7 +149,9 @@ impl FrameEngine {
                 super::lag_oracle_table::is_lag_in(t, self.frame_index)
             })
             .unwrap_or(false);
-        let lag_plan = if lag_hit {
+        // 计划按「覆盖本帧」查（e 段中间帧不在 LAG_FRAMES 里，必须独立查）；
+        // 无 oracle 时不得启用计划门（否则 boot 期 e 段会静默吞帧，见 FC 单测）。
+        let lag_plan = if self.lag_oracle.is_some() {
             super::lag_oracle_table::plan_for(self.frame_index)
         } else {
             None
