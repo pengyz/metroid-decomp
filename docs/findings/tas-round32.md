@@ -32,14 +32,16 @@
 | card E 形输入（press 310/311/350/351 start） | hf352 | hf359 | **7 帧** |
 | TAS 输入（`movies/lordtom-metroid-100p.inputlog`，40 帧窗） | hf20 | hf27 | **7 帧** |
 
-产物：`analysis/traces/sc309a.cputrace.log`（card E）、`analysis/traces/sc309b.cputrace.log`（TAS）。
+产物（`analysis/verify/309/` 内，sha256 见 §7）：
+`card-e.cputrace.log`（card E）、`tas-input.cputrace.log`（TAS）。
 两条路径的 boot 等待代价相同。
 
 ## 4. 测量二：title 阶段逐帧迭代计数（差异所在）
 
 emu：`cputrace c0bc`（`MainLoop ; 07:C0BC`，`prg7_engine.asm:199`）在 40 帧窗内的命中；
 Rust：`game-shell-pc --headless --trace rom` 的 `uip`（`MainLoopIterPhase`）。
-产物：`analysis/traces/sc309c.cputrace.log` + `/tmp/uip309.jsonl`。
+产物：`analysis/verify/309/title-window.cputrace.log`（emu）与 `analysis/verify/309/uip309.jsonl`（Rust）。
+sha256：`title-window.cputrace.log`=`57a44697…e394`；`uip309.jsonl`=`b231d44b…4711`。
 
 | 帧 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13–19 | 20–26 | 27 | 28 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -69,13 +71,36 @@ Rust：`game-shell-pc --headless --trace rom` 的 `uip`（`MainLoopIterPhase`）
 
 ## 7. 证据与复跑
 
+全部脚本与产物在 `analysis/verify/309/`；一键脚本 `bash analysis/verify/309/repro.sh`。
+
 ```bash
-# 等待间隔
-python3 tools/scenario_run.py run /tmp/ce309.txt   # 见 analysis/traces/sc309a.cputrace.log
-python3 tools/scenario_run.py run /tmp/tas309.txt  # 见 analysis/traces/sc309b.cputrace.log
-# 迭代计数
-python3 tools/scenario_run.py run /tmp/s309c.txt   # 见 analysis/traces/sc309c.cputrace.log
+# 1) 等待间隔（emu）
+python3 tools/scenario_run.py run analysis/verify/309/ce309.txt
+python3 tools/scenario_run.py run analysis/verify/309/tas309.txt
+# 产物 sha256：
+#   analysis/traces/sc309a.cputrace.log = 7ac44ef4…f913（副本 card-e.cputrace.log）
+#   analysis/traces/sc309b.cputrace.log = d1579e98…cd0e（副本 tas-input.cputrace.log）
+
+# 2) 迭代计数（emu）
+python3 tools/scenario_run.py run analysis/verify/309/s309c.txt
+#   analysis/traces/sc309c.cputrace.log = 57a44697…e394（副本 title-window.cputrace.log）
+
+# 3) 迭代计数（Rust）：先由 TAS 输入生成 sched，再跑 trace rom
+python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 40 \
+  --out analysis/verify/309/rustrun --allow-rust-missing
+#   sched sha256 = 0baeb12e…869f（本次生成；replay 报分歧 0/40）
+cargo build -q -p game-shell-pc
+./target/debug/game-shell-pc --headless \
+  --tas-sched analysis/verify/309/rustrun/scenario-rust.sched \
+  --frames 40 --trace rom --trace-out analysis/verify/309/uip309.jsonl
+#   uip309.jsonl 的 f/uip 列即 §4 表；sha256 b231d44b…4711
 ```
+
+sha256 的用途：qa 复跑后按同一 sha 比对产物，而不是只对行数。
+
+`bash analysis/verify/309/repro.sh` 已实跑通过（rc=0），输出：card E `hf352→359`、TAS `hf20→27`、Rust 多跑帧 `[4,6,10,11,12]`、`f20-26 uip` 全 0。
+脚本 sha：`ce309.txt`=`90f44e75…6242`、`tas309.txt`=`f0e1d14d…8f0`、`s309c.txt`=`39414d5c…e394`。
 
 - HEAD 无代码改动（`crates/` 零 diff）；`gates/cli.py check` PASS24/0/3/1（改动前基线）。
 - `card_e_animi_anchor` 在 HEAD PASS（金值 f360 `Timer3=0x2C`）。
