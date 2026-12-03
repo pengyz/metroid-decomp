@@ -1,0 +1,29 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "3f3e31f8f7dfffb52ea94c88587a6f11065dcc9d6785e09c7e5692d5a5c31680",
+  "case": "case-mechanism-input-conflict",
+  "input_schedule_sha256": "0b7d8652b5341df7db1079c7b1c4fc00cec0002278f4135829393ee44650b780",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 700,
+  "artifacts": {
+    "case-mechanism-input-conflict_f00661_pre-conflict.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00662_first-rl.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00670_rl-plus-b.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00671_c671.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00672_c672.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00673_c673.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+    "case-mechanism-input-conflict_f00674_c674.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+    "case-mechanism-input-conflict_f00676_c676.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+    "case-mechanism-input-conflict_f00678_c678.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+    "case-mechanism-input-conflict_f00680_after-conflict.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+    "case-mechanism-input-conflict_f00700_end.png": "34acbfa71920692d0158a9edce31155895bca9c0291306410d9600425ce43731"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "946f6d59cc79a3ef486b0ff38cf0261925f0c3f095718efa039c1670a5954d03",
+  "case": "case-morphball-tail-probe",
+  "input_schedule_sha256": "13bc8008aef372bb3a14fa720731d61b446a178200d2576f8a92219fa3f85d75",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 600,
+  "artifacts": {
+    "case-morphball-tail-probe_f00476_pre.png": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+    "case-morphball-tail-probe_f00576_tail576.png": "f8521a207005b8bdc9260c30fc8a90e65dd9275ea2f8c6411921cbe56d40a73e",
+    "case-morphball-tail-probe_f00588_tail588.png": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68",
+    "case-morphball-tail-probe_f00600_end.png": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

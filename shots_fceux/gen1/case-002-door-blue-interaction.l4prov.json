@@ -1,0 +1,26 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "3756133f761f48181d87f44542c59e8c69747a8a12d6b818e763478b587b31c5",
+  "case": "case-002-door-blue-interaction",
+  "input_schedule_sha256": "848ae233f6afb995be3b21c4448ff7a9b95a2f495697fad3e8660ba1810e9615",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1660,
+  "artifacts": {
+    "case-002-door-blue-interaction_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-002-door-blue-interaction_f01080_at-door.png": "7bb78099a7eaf5ab46a92767f519e16f385338cd1836abda48169fd3842f238c",
+    "case-002-door-blue-interaction_f01110_bullet-out.png": "75a617cf53ef8f61db0cd1e79564204e46c8ee36593f414603697e8885d9468b",
+    "case-002-door-blue-interaction_f01160_door-open.png": "2a2f74f416a0ba9f54edec474652c4193071a59b83f0159f2e8a778db1c66122",
+    "case-002-door-blue-interaction_f01250_door-enter.png": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+    "case-002-door-blue-interaction_f01310_scrolling.png": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+    "case-002-door-blue-interaction_f01460_neighbor-room.png": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed",
+    "case-002-door-blue-interaction_f01610_end.png": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

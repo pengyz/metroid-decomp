@@ -1,0 +1,26 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "bfc71fc33a3129ddf0b76c6c6bbb71266835b3fba895012709556147a23a58c3",
+  "case": "case-jumpledge-probe",
+  "input_schedule_sha256": "a3f7b1bc4ba36cc89fcbd507cf6d6e6c4b6698bc771c91bdf6bc4bb62df55479",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1460,
+  "artifacts": {
+    "case-jumpledge-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-jumpledge-probe_f01010_walk-mid.png": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+    "case-jumpledge-probe_f01150_pre-jump.png": "ea3089970754844021f2a25b1c72e6827b497ad01db1c6219334f3842142034f",
+    "case-jumpledge-probe_f01165_takeoff.png": "7ffc981ff11f2401b442afc26788680e56583c7ce1881658b1de9561b6a57014",
+    "case-jumpledge-probe_f01190_rise.png": "cf65c8b86493a6ca7c61bd028be4d6ffd12f4903d48a180d19d8b714514abbee",
+    "case-jumpledge-probe_f01215_peak.png": "e4c9b52fbb36a0647a52e6eb3f0e8c1ea336fd6caacba77ae2f9dfef42125d50",
+    "case-jumpledge-probe_f01240_land.png": "c9cc8db898f922310a296aeb5f917929f001bdc52ebf075771afca8aa7c769f9",
+    "case-jumpledge-probe_f01260_land-settled.png": "68cec0ad412848c5556ac57c2daf599a9a471db827d5fc89e17db4c075dfa182"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

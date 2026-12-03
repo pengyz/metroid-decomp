@@ -1,0 +1,32 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "72f690d995a065966920b35246c938d3378a815ff07b8ef43c606d53a77f7fd7",
+  "case": "case-scrollseam-probe",
+  "input_schedule_sha256": "cc3fb88e9c6df3c13f6236dc30c0c283f46e876b2292f256adb033679318c1f0",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1380,
+  "artifacts": {
+    "case-scrollseam-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-scrollseam-probe_f00950_scroll-r30.png": "30b94b44fa81f60c1fd892d0c68e91cae7dd3c87c3cc41cb671cc94eb4a14adf",
+    "case-scrollseam-probe_f00980_scroll-r60.png": "80f21c31097723e3d123f7b280c3644c158865a6161ea50d9805cbd7b0c8df75",
+    "case-scrollseam-probe_f01010_scroll-r90.png": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+    "case-scrollseam-probe_f01040_scroll-r120.png": "0097a93aac129ddb21e461f950f31f243392e0f117a0d34c4e9cc65e67fd1cfe",
+    "case-scrollseam-probe_f01070_scroll-r150.png": "5df3544022c172f21d7f086521d8cdf6785f36ff00c4be5d4fa84c2754f82570",
+    "case-scrollseam-probe_f01100_scroll-r180.png": "ca6d421b857e51a1d5e57e09bd36bd659f4147bb5a44dd2b3288f743b30a2d05",
+    "case-scrollseam-probe_f01130_scroll-r210.png": "0abaa2532c62dae05a7109c629b5bf0bbb20e2fc04a133c3af2d6ffb94815ea8",
+    "case-scrollseam-probe_f01160_scroll-r240.png": "1268699f52ba5629fc98ab36c0bc2c44d9212a209db63fb88872971cd595f0d8",
+    "case-scrollseam-probe_f01180_scroll-end.png": "7719414d2521e4b4451c2e9116d1315ad0b5907c5566f74b69106dfde6a11247",
+    "case-scrollseam-probe_f01240_scroll-l40.png": "04e480edf9b945d0e809240304caf7029418e2c4833d430eab1035b8be8db6e1",
+    "case-scrollseam-probe_f01280_scroll-l80.png": "4e647b32b46166db2b296c733b63f5d7925727539c5b77c652e55245f633de43",
+    "case-scrollseam-probe_f01320_scroll-l120.png": "4c54d5704898816eadea3b48e3405c4b718cf41ed615489ca9a2056c8e1ab0ac",
+    "case-scrollseam-probe_f01360_end.png": "e4987861bf7d25d95c5bc19aee968fbd4ca7c80f2e7dccb2078d082e7dc55bd1"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

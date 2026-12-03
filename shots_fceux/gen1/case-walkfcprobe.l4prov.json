@@ -1,0 +1,23 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "8f31635c023bbc637526c64cd7531d34eeeb5b98b776832d31e9054c61c58118",
+  "case": "case-walkfcprobe",
+  "input_schedule_sha256": "472e8ce917e37c64e097239eb88581a934420075efb464ad86885683dedd45b2",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1870,
+  "artifacts": {
+    "case-walkfcprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-walkfcprobe_f01090_l180.png": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+    "case-walkfcprobe_f01290_l380.png": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a",
+    "case-walkfcprobe_f01490_l580.png": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70",
+    "case-walkfcprobe_f01870_end.png": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

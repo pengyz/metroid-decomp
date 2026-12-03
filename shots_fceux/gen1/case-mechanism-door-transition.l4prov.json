@@ -1,0 +1,24 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "564703505642aeac9bfe73c2dfe65ac250b6d49e41492fcc94b2dcccd85558f2",
+  "case": "case-mechanism-door-transition",
+  "input_schedule_sha256": "0b7d8652b5341df7db1079c7b1c4fc00cec0002278f4135829393ee44650b780",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 600,
+  "artifacts": {
+    "case-mechanism-door-transition_f00470_approach.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+    "case-mechanism-door-transition_f00481_door-trigger.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+    "case-mechanism-door-transition_f00486_load-chain.png": "fcd3bb873b88de122c87aa3003f9c052f664a5ac3b55173fffd2a37fde9d1c56",
+    "case-mechanism-door-transition_f00500_transition.png": "2b86dad2fe1f881eaccd2cbf137a93554855c74f174218c8cedb683950f99a9e",
+    "case-mechanism-door-transition_f00560_in-room.png": "a5d99796e6ed8c613137e7d89522756d2c1a14416c689d1ed1ef4ebb4156153a",
+    "case-mechanism-door-transition_f00600_end.png": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

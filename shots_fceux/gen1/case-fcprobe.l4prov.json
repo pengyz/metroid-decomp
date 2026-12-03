@@ -1,0 +1,20 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "80b1bbb4c8ba315781dbe6559dd7ce8029b7991ef80e003a690a2d00cd82bfde",
+  "case": "case-fcprobe",
+  "input_schedule_sha256": "1f6edaf4d66898e3e81c4bdeae07677ddac25ae7513994a5ebe7e269504ae643",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 460,
+  "artifacts": {
+    "case-fcprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-fcprobe_f00460_end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

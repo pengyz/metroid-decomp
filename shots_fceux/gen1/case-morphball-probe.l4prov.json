@@ -1,0 +1,39 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "33c772991bb69d424aaa4a4cc01311a1db001455c76592c2319912ac85b7ab14",
+  "case": "case-morphball-probe",
+  "input_schedule_sha256": "4c0d0775eda729e0469e1bc08c3f726b4a6cca66bfdf23807fbd8c194a1cada1",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 2160,
+  "artifacts": {
+    "case-morphball-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-morphball-probe_f01588_wall-takeoff.png": "433a7b7543b5f104a918c08e67b82b30c634192f467adc36aa1c627f9ab69f36",
+    "case-morphball-probe_f01594_wall-rise0a.png": "2e2bd3bda10cbb2b602392716eb4dc53ef7b6ab9e371b328c3fb417f793dc022",
+    "case-morphball-probe_f01600_wall-rise1.png": "6eb658b53c9f18018e51bd6e0bf0459a50b40890ab95cfe271ad6a921f086da1",
+    "case-morphball-probe_f01606_wall-rise1b.png": "22401bc775147bdc5252427d1089a45c1c0172e927aeb8270318ca3e74866570",
+    "case-morphball-probe_f01612_wall-rise2.png": "072ac3dac8f86a25fd790c5ed626cbb046257c08a32f4f35bcf386100aac83a6",
+    "case-morphball-probe_f01618_wall-rise2b.png": "1ad30b3732c2d0584cf9df2d7aee7459758764e064b59ab85f7e9f9187c9143e",
+    "case-morphball-probe_f01624_wall-top.png": "dbf580b7ef7aee915057504017de4b524c8ccb9abee3b9a5f2e17c0736e9e3ef",
+    "case-morphball-probe_f01630_wall-overa.png": "b0e0a116f5697a5b1736043b988ccb2e03781ccbb9d9fd60c496271e49f63237",
+    "case-morphball-probe_f01636_wall-over.png": "88531e10335834d95c9c9f2f8bc9803e8ce771de121d89a44151267e560d778b",
+    "case-morphball-probe_f01642_wall-overb.png": "f332793d159d9bd906f1dee46eb2459722660fcf980b30638a60c18da62529d7",
+    "case-morphball-probe_f01648_pit-land.png": "2e8acc81cb8794f9d795794309a25f2ee1ef6df06335738acae5a05780cc1b01",
+    "case-morphball-probe_f01654_pit-landb.png": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+    "case-morphball-probe_f01660_wall-jump.png": "8727526a652a60ee89c7c9927e33d5753aaa7ab07cea0d531654e25af8a01d85",
+    "case-morphball-probe_f01760_pit.png": "5d7472b8bff2e088921ded516cdeda9e6a17cf3284060611dd2073ce278cd81a",
+    "case-morphball-probe_f01920_pit-fall.png": "5f74865a21744782ad45a7f957485485b721ebb74d947db4101ed67c764eed01",
+    "case-morphball-probe_f01980_pit-jump.png": "5d6966b2bae99aa526e52cb42aad0fc580b634973c4507b6eac1f27af972cfde",
+    "case-morphball-probe_f02020_ball-jump.png": "22c21a102137c30d4aeefdbe03e9d18a734c1ba45cc25567e8c520e4a76aaf6a",
+    "case-morphball-probe_f02080_on-pedestal.png": "fdcb843ebbcd412a9bd5ce6a318ae99248216f63e24a9db35c139d9f133a27f0",
+    "case-morphball-probe_f02110_after-pickup.png": "16067ecfd40025ebbbde4b3eee12a4eb8103a219cbe11392ebd020ec3cefadf7",
+    "case-morphball-probe_f02160_end.png": "53d48b58dab1f19f5743e44cd930afa79d7abb58ab0149f231237914b368c233"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

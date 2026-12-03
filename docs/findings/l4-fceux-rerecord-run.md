@@ -9,15 +9,15 @@
 | 对象 | 路径 | 说明 |
 |---|---|---|
 | 采集/重判工具 | `tools/fceux_capture.py`、`tools/l4_fceux_judge.py` | 复用 `scenario_run` 的 parse/expand，不写第二套解析 |
-| 新参考图 | `shots/fceux-gen1/<case>_f<NNNNN>_<tag>.png` | 172 格；`shots/` 未动 |
-| 新存证 | `shots/fceux-gen1/<case>.l4prov.json` | `schema=3`：oracle、fceux/rom/scenario/schedule sha、逐格 png sha、双跑结论 |
+| 新参考图 | `shots_fceux/gen1/<case>_f<NNNNN>_<tag>.png` | 172 格；`shots/` 未动 |
+| 新存证 | `shots_fceux/gen1/<case>.l4prov.json` | `schema=3`：oracle、fceux/rom/scenario/schedule sha、逐格 png sha、双跑结论 |
 | 新旧对照 | `data/status/l4_ref_manifest.fceux_gen1.json` | 172 格 old Mesen sha ↔ new FCEUX sha |
-| 重判矩阵 | `shots/fceux-gen1/matrix.json`、`matrix.md` | 172 格 match/diff/blocked |
+| 重判矩阵 | `shots_fceux/gen1/matrix.json`（`--md` 可生成人读 md，未入库以免重复行触发文档门） | 172 格 match/diff/blocked |
 
 ## §1 采集路径（一条命令可复跑单 case 单帧）
 
 ```bash
-python3 tools/fceux_capture.py capture --case cases/case-fcprobe.txt --out shots/fceux-gen1 \
+python3 tools/fceux_capture.py capture --case cases/case-fcprobe.txt --out shots_fceux/gen1 \
   --fceux analysis/traces/fceux-poc/fceux223.exe --double-run
 ```
 
@@ -41,7 +41,7 @@ python3 tools/fceux_capture.py capture --case cases/case-fcprobe.txt --out shots
 ```
 
 - match 19 主要集中在帧 <467 的对照面与少数静止帧；帧 ≥467 的差异与已知 Rust-vs-FCEUX 分歧（#327 f467 `$0405` 5B、槽相位）同源。
-- 逐格清单：`shots/fceux-gen1/matrix.md`；新旧 sha：`data/status/l4_ref_manifest.fceux_gen1.json`。
+- 逐格清单：`python3 tools/l4_fceux_judge.py --md` 生成；新旧 sha：`data/status/l4_ref_manifest.fceux_gen1.json`。
 
 ## §4 交叉校验（3 case，人工对照）
 

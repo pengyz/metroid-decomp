@@ -1,0 +1,24 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "a877799fd609d3dc94970db10ff480789499806d5dac38fadeb0ea96d385a438",
+  "case": "case-crawlprobe",
+  "input_schedule_sha256": "f244fc3fe5ea576ef2c9fab4a2ebffc7ae650281f2dd22b30d2bc798e3983a2e",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1370,
+  "artifacts": {
+    "case-crawlprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-crawlprobe_f00960_after-right.png": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+    "case-crawlprobe_f01060_after-left.png": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+    "case-crawlprobe_f01130_after-jump.png": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+    "case-crawlprobe_f01230_after-shoot.png": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+    "case-crawlprobe_f01370_end.png": "64b1e47181c02a62d10df81b3310d141771d910719afcceb1f7408dc49ad1143"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

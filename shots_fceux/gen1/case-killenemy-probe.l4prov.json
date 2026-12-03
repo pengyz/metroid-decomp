@@ -1,0 +1,25 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "f22e03f3ebdde9c9ccc2f89d0256a85e5b0b580beabc22fe774b55fcca5cff39",
+  "case": "case-killenemy-probe",
+  "input_schedule_sha256": "245db6b2267d688478667e178d00e31b432e6f82774fc5e4f440e0e2a458df87",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1560,
+  "artifacts": {
+    "case-killenemy-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-killenemy-probe_f01020_at-enemy.png": "8a2641c7150d4d1802bcb75a694bcd19380cbd6c56ff0d8c1a962bd9b4b77e3a",
+    "case-killenemy-probe_f01050_hit-1.png": "e3b25d7410104d9319db6b074c5e0287436529e51a24cf217326c0bcb9892924",
+    "case-killenemy-probe_f01080_hit-2.png": "4d26083617d647a8db20db0768b9bdad704b60a1549efb8e5105988a4aa27d24",
+    "case-killenemy-probe_f01110_dying.png": "d03c836787049811fa0f42b7599688ffe0b7494c91e9a6b129a5e5f4007f6a04",
+    "case-killenemy-probe_f01160_dead.png": "4f9ed4d874bf22fc9930be0abf8873f3c80223d520ee99e142061f0dbcd10302",
+    "case-killenemy-probe_f01260_after.png": "f512275c18cd7339f1c7c5c1e688926dd26bb1db19c1a82f66643c85d65d5a89"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

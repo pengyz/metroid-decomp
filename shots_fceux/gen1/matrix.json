@@ -1,0 +1,2388 @@
+{
+  "schema": "l4-fceux-gen1",
+  "judge": "inner224-palette-remap",
+  "note": "FCEUX 256x224 vs Rust 240 裁行8..231；调色板最近邻映射；无容差",
+  "rows": [
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "46b2ce1b90357ebf3e9a91d64d8953c0906da5f10f9bf99d6919e822b3a27ecd",
+        "case": "case-001-game-start-samus-interaction",
+        "input_schedule_sha256": "44cbcf6bde751e28a8f9a0fd2b0eed398e5e5f787fed088108386e5d5d05a2de",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1610,
+        "artifacts": {
+          "case-001-game-start-samus-interaction_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-001-game-start-samus-interaction_f00960_after-right.png": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+          "case-001-game-start-samus-interaction_f01060_after-left.png": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+          "case-001-game-start-samus-interaction_f01130_after-jump.png": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+          "case-001-game-start-samus-interaction_f01225_bullet-mid-2.png": "bae0f8bc2174e512bfa02726144230e24a64d03e36df4198a980153b943e96e5",
+          "case-001-game-start-samus-interaction_f01230_after-shoot.png": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+          "case-001-game-start-samus-interaction_f01235_bullet-late.png": "b70f7b2672cff69f228408a0e539eae371ea519c9599c28172af0b7bbbcba45a",
+          "case-001-game-start-samus-interaction_f01360_combo-action.png": "345bad9f6db0d148853b3dc57206ceb1f57bf5729107d93ce55bc4ff1855444f",
+          "case-001-game-start-samus-interaction_f01125_jump-shoot.png": "04bc3096507f566f4ef7d164fa9f1997f611967266eadc49932fa7e51694b135",
+          "case-001-game-start-samus-interaction_f01135_landing-early.png": "d907092a8521a1ba0efe8459d288311d11c8dc1ecd9672972cb5f2809c7c4b5b",
+          "case-001-game-start-samus-interaction_f01145_landing-settled.png": "86de003c5fda9585102cb3556048cadf1d3f40c94c6b25045f969fade6b7eb86",
+          "case-001-game-start-samus-interaction_f01220_bullet-midflight.png": "4beef17f1c9dc79fd5bdb4f46d3f3b258b9d603316a4ab119d33d36bfd4798d9",
+          "case-001-game-start-samus-interaction_f01610_end.png": "304b4bd0a97b6dfef66e91b67b684968fa712ddd306128b8af232e4ac90fc361"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 12613,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f00960_after-right.png",
+          "tag": "after-right",
+          "frame": 960,
+          "ref_sha256": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 15332,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01060_after-left.png",
+          "tag": "after-left",
+          "frame": 1060,
+          "ref_sha256": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13100,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01130_after-jump.png",
+          "tag": "after-jump",
+          "frame": 1130,
+          "ref_sha256": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13000,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01225_bullet-mid-2.png",
+          "tag": "bullet-mid-2",
+          "frame": 1225,
+          "ref_sha256": "bae0f8bc2174e512bfa02726144230e24a64d03e36df4198a980153b943e96e5"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13005,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01230_after-shoot.png",
+          "tag": "after-shoot",
+          "frame": 1230,
+          "ref_sha256": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13024,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01235_bullet-late.png",
+          "tag": "bullet-late",
+          "frame": 1235,
+          "ref_sha256": "b70f7b2672cff69f228408a0e539eae371ea519c9599c28172af0b7bbbcba45a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13448,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01360_combo-action.png",
+          "tag": "combo-action",
+          "frame": 1360,
+          "ref_sha256": "345bad9f6db0d148853b3dc57206ceb1f57bf5729107d93ce55bc4ff1855444f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13101,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01125_jump-shoot.png",
+          "tag": "jump-shoot",
+          "frame": 1125,
+          "ref_sha256": "04bc3096507f566f4ef7d164fa9f1997f611967266eadc49932fa7e51694b135"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13069,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01135_landing-early.png",
+          "tag": "landing-early",
+          "frame": 1135,
+          "ref_sha256": "d907092a8521a1ba0efe8459d288311d11c8dc1ecd9672972cb5f2809c7c4b5b"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13003,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01145_landing-settled.png",
+          "tag": "landing-settled",
+          "frame": 1145,
+          "ref_sha256": "86de003c5fda9585102cb3556048cadf1d3f40c94c6b25045f969fade6b7eb86"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13013,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01220_bullet-midflight.png",
+          "tag": "bullet-midflight",
+          "frame": 1220,
+          "ref_sha256": "4beef17f1c9dc79fd5bdb4f46d3f3b258b9d603316a4ab119d33d36bfd4798d9"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11102,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-001-game-start-samus-interaction_f01610_end.png",
+          "tag": "end",
+          "frame": 1610,
+          "ref_sha256": "304b4bd0a97b6dfef66e91b67b684968fa712ddd306128b8af232e4ac90fc361"
+        }
+      ]
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "3756133f761f48181d87f44542c59e8c69747a8a12d6b818e763478b587b31c5",
+        "case": "case-002-door-blue-interaction",
+        "input_schedule_sha256": "848ae233f6afb995be3b21c4448ff7a9b95a2f495697fad3e8660ba1810e9615",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1660,
+        "artifacts": {
+          "case-002-door-blue-interaction_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-002-door-blue-interaction_f01080_at-door.png": "7bb78099a7eaf5ab46a92767f519e16f385338cd1836abda48169fd3842f238c",
+          "case-002-door-blue-interaction_f01110_bullet-out.png": "75a617cf53ef8f61db0cd1e79564204e46c8ee36593f414603697e8885d9468b",
+          "case-002-door-blue-interaction_f01160_door-open.png": "2a2f74f416a0ba9f54edec474652c4193071a59b83f0159f2e8a778db1c66122",
+          "case-002-door-blue-interaction_f01250_door-enter.png": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+          "case-002-door-blue-interaction_f01310_scrolling.png": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+          "case-002-door-blue-interaction_f01460_neighbor-room.png": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed",
+          "case-002-door-blue-interaction_f01610_end.png": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7513,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01080_at-door.png",
+          "tag": "at-door",
+          "frame": 1080,
+          "ref_sha256": "7bb78099a7eaf5ab46a92767f519e16f385338cd1836abda48169fd3842f238c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2479,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01110_bullet-out.png",
+          "tag": "bullet-out",
+          "frame": 1110,
+          "ref_sha256": "75a617cf53ef8f61db0cd1e79564204e46c8ee36593f414603697e8885d9468b"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2667,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01160_door-open.png",
+          "tag": "door-open",
+          "frame": 1160,
+          "ref_sha256": "2a2f74f416a0ba9f54edec474652c4193071a59b83f0159f2e8a778db1c66122"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2243,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01250_door-enter.png",
+          "tag": "door-enter",
+          "frame": 1250,
+          "ref_sha256": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2243,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01310_scrolling.png",
+          "tag": "scrolling",
+          "frame": 1310,
+          "ref_sha256": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2266,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01460_neighbor-room.png",
+          "tag": "neighbor-room",
+          "frame": 1460,
+          "ref_sha256": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2266,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-002-door-blue-interaction_f01610_end.png",
+          "tag": "end",
+          "frame": 1610,
+          "ref_sha256": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed"
+        }
+      ]
+    },
+    {
+      "case": "case-collide-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "3f4a0018dc0f0e5ad41f5e2f0b516a19ebf2dd5f2c5ae413d1c2c0315426db51",
+        "case": "case-collide-probe",
+        "input_schedule_sha256": "38c5d91c5a27eb297cbe605cc3b723eb2ffe06caa074fc6abd2e006d1ecdc168",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1370,
+        "artifacts": {
+          "case-collide-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-collide-probe_f01010_r100.png": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+          "case-collide-probe_f01090_l60.png": "6ff30b15a4df92693d09bc7d0b63dc01891b2901506bfc2927957f6ca953f37c",
+          "case-collide-probe_f01170_l140.png": "624227fd25d1ba3ee7c2dab68527455d31f1c6fc6cf9645874038728bae3df82",
+          "case-collide-probe_f01270_l240.png": "708ac27d8b42a9e883c2574537b68cdd61346b2897879d7bb349a8d81313cbe2",
+          "case-collide-probe_f01360_l330.png": "f045ff103e40166518693db69259659d55819fcc170a94b0bd8760cdc39e8ec6",
+          "case-collide-probe_f01370_end.png": "770a503ba8dadc8715047b65a3ee7e6366b2c2fc20fd5d7c49f92e02875c853d"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 9984,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01010_r100.png",
+          "tag": "r100",
+          "frame": 1010,
+          "ref_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13769,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01090_l60.png",
+          "tag": "l60",
+          "frame": 1090,
+          "ref_sha256": "6ff30b15a4df92693d09bc7d0b63dc01891b2901506bfc2927957f6ca953f37c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3631,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01170_l140.png",
+          "tag": "l140",
+          "frame": 1170,
+          "ref_sha256": "624227fd25d1ba3ee7c2dab68527455d31f1c6fc6cf9645874038728bae3df82"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3567,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01270_l240.png",
+          "tag": "l240",
+          "frame": 1270,
+          "ref_sha256": "708ac27d8b42a9e883c2574537b68cdd61346b2897879d7bb349a8d81313cbe2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3573,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01360_l330.png",
+          "tag": "l330",
+          "frame": 1360,
+          "ref_sha256": "f045ff103e40166518693db69259659d55819fcc170a94b0bd8760cdc39e8ec6"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3631,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-collide-probe_f01370_end.png",
+          "tag": "end",
+          "frame": 1370,
+          "ref_sha256": "770a503ba8dadc8715047b65a3ee7e6366b2c2fc20fd5d7c49f92e02875c853d"
+        }
+      ]
+    },
+    {
+      "case": "case-crawlprobe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "a877799fd609d3dc94970db10ff480789499806d5dac38fadeb0ea96d385a438",
+        "case": "case-crawlprobe",
+        "input_schedule_sha256": "f244fc3fe5ea576ef2c9fab4a2ebffc7ae650281f2dd22b30d2bc798e3983a2e",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1370,
+        "artifacts": {
+          "case-crawlprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-crawlprobe_f00960_after-right.png": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+          "case-crawlprobe_f01060_after-left.png": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+          "case-crawlprobe_f01130_after-jump.png": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+          "case-crawlprobe_f01230_after-shoot.png": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+          "case-crawlprobe_f01370_end.png": "64b1e47181c02a62d10df81b3310d141771d910719afcceb1f7408dc49ad1143"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 12613,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f00960_after-right.png",
+          "tag": "after-right",
+          "frame": 960,
+          "ref_sha256": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 15332,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f01060_after-left.png",
+          "tag": "after-left",
+          "frame": 1060,
+          "ref_sha256": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13058,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f01130_after-jump.png",
+          "tag": "after-jump",
+          "frame": 1130,
+          "ref_sha256": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 13005,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f01230_after-shoot.png",
+          "tag": "after-shoot",
+          "frame": 1230,
+          "ref_sha256": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11364,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-crawlprobe_f01370_end.png",
+          "tag": "end",
+          "frame": 1370,
+          "ref_sha256": "64b1e47181c02a62d10df81b3310d141771d910719afcceb1f7408dc49ad1143"
+        }
+      ]
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "9da73def9d53c958e1217d4fa98ea9cd395db4e42e017c784fa454599d314a9a",
+        "case": "case-elev-norf-room-load",
+        "input_schedule_sha256": "9c2dbb9164cb1cb03421c2087eb1029864c63096fc1ae988d8f30cfca92bd00f",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1800,
+        "artifacts": {
+          "case-elev-norf-room-load_f00800_intro-end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-elev-norf-room-load_f00960_armed.png": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66",
+          "case-elev-norf-room-load_f01040_idle-check.png": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306",
+          "case-elev-norf-room-load_f01120_activate.png": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35",
+          "case-elev-norf-room-load_f01200_moving.png": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+          "case-elev-norf-room-load_f01207_transition-core.png": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c",
+          "case-elev-norf-room-load_f01300_fading.png": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2",
+          "case-elev-norf-room-load_f01420_transition.png": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2",
+          "case-elev-norf-room-load_f01560_settle.png": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea",
+          "case-elev-norf-room-load_f01620_load.png": "9302fd13a76a446898f1aa695c54f8a2556e46616c3836862f9d7dce1a41f9e1",
+          "case-elev-norf-room-load_f01700_done.png": "18e6481901b100b788752243576c038386097722e95e06791c8bb50174d6eec2",
+          "case-elev-norf-room-load_f01600_end.png": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 4263,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f00800_intro-end.png",
+          "tag": "intro-end",
+          "frame": 800,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4473,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f00960_armed.png",
+          "tag": "armed",
+          "frame": 960,
+          "ref_sha256": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4404,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01040_idle-check.png",
+          "tag": "idle-check",
+          "frame": 1040,
+          "ref_sha256": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4127,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01120_activate.png",
+          "tag": "activate",
+          "frame": 1120,
+          "ref_sha256": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3891,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01200_moving.png",
+          "tag": "moving",
+          "frame": 1200,
+          "ref_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01207_transition-core.png",
+          "tag": "transition-core",
+          "frame": 1207,
+          "ref_sha256": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14062,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01300_fading.png",
+          "tag": "fading",
+          "frame": 1300,
+          "ref_sha256": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14062,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01420_transition.png",
+          "tag": "transition",
+          "frame": 1420,
+          "ref_sha256": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14339,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01560_settle.png",
+          "tag": "settle",
+          "frame": 1560,
+          "ref_sha256": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14338,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01620_load.png",
+          "tag": "load",
+          "frame": 1620,
+          "ref_sha256": "9302fd13a76a446898f1aa695c54f8a2556e46616c3836862f9d7dce1a41f9e1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14152,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01700_done.png",
+          "tag": "done",
+          "frame": 1700,
+          "ref_sha256": "18e6481901b100b788752243576c038386097722e95e06791c8bb50174d6eec2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14339,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norf-room-load_f01600_end.png",
+          "tag": "end",
+          "frame": 1600,
+          "ref_sha256": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27"
+        }
+      ]
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "87f0cbdf935afe23f5f2a74f988c9276cb5cdad9e10261b4614136ed07ca0025",
+        "case": "case-elev-norfair-transition",
+        "input_schedule_sha256": "9c2dbb9164cb1cb03421c2087eb1029864c63096fc1ae988d8f30cfca92bd00f",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1600,
+        "artifacts": {
+          "case-elev-norfair-transition_f00800_intro-end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-elev-norfair-transition_f00960_armed.png": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66",
+          "case-elev-norfair-transition_f01040_idle-check.png": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306",
+          "case-elev-norfair-transition_f01120_activate.png": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35",
+          "case-elev-norfair-transition_f01200_moving.png": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+          "case-elev-norfair-transition_f01207_transition-core.png": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c",
+          "case-elev-norfair-transition_f01300_fading.png": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2",
+          "case-elev-norfair-transition_f01420_transition.png": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2",
+          "case-elev-norfair-transition_f01560_settle.png": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea",
+          "case-elev-norfair-transition_f01600_end.png": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 4263,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f00800_intro-end.png",
+          "tag": "intro-end",
+          "frame": 800,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4473,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f00960_armed.png",
+          "tag": "armed",
+          "frame": 960,
+          "ref_sha256": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4404,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01040_idle-check.png",
+          "tag": "idle-check",
+          "frame": 1040,
+          "ref_sha256": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4127,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01120_activate.png",
+          "tag": "activate",
+          "frame": 1120,
+          "ref_sha256": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3891,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01200_moving.png",
+          "tag": "moving",
+          "frame": 1200,
+          "ref_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01207_transition-core.png",
+          "tag": "transition-core",
+          "frame": 1207,
+          "ref_sha256": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14062,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01300_fading.png",
+          "tag": "fading",
+          "frame": 1300,
+          "ref_sha256": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14062,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01420_transition.png",
+          "tag": "transition",
+          "frame": 1420,
+          "ref_sha256": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14339,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01560_settle.png",
+          "tag": "settle",
+          "frame": 1560,
+          "ref_sha256": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14339,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-elev-norfair-transition_f01600_end.png",
+          "tag": "end",
+          "frame": 1600,
+          "ref_sha256": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27"
+        }
+      ]
+    },
+    {
+      "case": "case-fcprobe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "80b1bbb4c8ba315781dbe6559dd7ce8029b7991ef80e003a690a2d00cd82bfde",
+        "case": "case-fcprobe",
+        "input_schedule_sha256": "1f6edaf4d66898e3e81c4bdeae07677ddac25ae7513994a5ebe7e269504ae643",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 460,
+        "artifacts": {
+          "case-fcprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-fcprobe_f00460_end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-fcprobe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-fcprobe_f00460_end.png",
+          "tag": "end",
+          "frame": 460,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        }
+      ]
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "bfc71fc33a3129ddf0b76c6c6bbb71266835b3fba895012709556147a23a58c3",
+        "case": "case-jumpledge-probe",
+        "input_schedule_sha256": "a3f7b1bc4ba36cc89fcbd507cf6d6e6c4b6698bc771c91bdf6bc4bb62df55479",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1460,
+        "artifacts": {
+          "case-jumpledge-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-jumpledge-probe_f01010_walk-mid.png": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+          "case-jumpledge-probe_f01150_pre-jump.png": "ea3089970754844021f2a25b1c72e6827b497ad01db1c6219334f3842142034f",
+          "case-jumpledge-probe_f01165_takeoff.png": "7ffc981ff11f2401b442afc26788680e56583c7ce1881658b1de9561b6a57014",
+          "case-jumpledge-probe_f01190_rise.png": "cf65c8b86493a6ca7c61bd028be4d6ffd12f4903d48a180d19d8b714514abbee",
+          "case-jumpledge-probe_f01215_peak.png": "e4c9b52fbb36a0647a52e6eb3f0e8c1ea336fd6caacba77ae2f9dfef42125d50",
+          "case-jumpledge-probe_f01240_land.png": "c9cc8db898f922310a296aeb5f917929f001bdc52ebf075771afca8aa7c769f9",
+          "case-jumpledge-probe_f01260_land-settled.png": "68cec0ad412848c5556ac57c2daf599a9a471db827d5fc89e17db4c075dfa182"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 9984,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01010_walk-mid.png",
+          "tag": "walk-mid",
+          "frame": 1010,
+          "ref_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7479,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01150_pre-jump.png",
+          "tag": "pre-jump",
+          "frame": 1150,
+          "ref_sha256": "ea3089970754844021f2a25b1c72e6827b497ad01db1c6219334f3842142034f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 8105,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01165_takeoff.png",
+          "tag": "takeoff",
+          "frame": 1165,
+          "ref_sha256": "7ffc981ff11f2401b442afc26788680e56583c7ce1881658b1de9561b6a57014"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7878,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01190_rise.png",
+          "tag": "rise",
+          "frame": 1190,
+          "ref_sha256": "cf65c8b86493a6ca7c61bd028be4d6ffd12f4903d48a180d19d8b714514abbee"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 6826,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01215_peak.png",
+          "tag": "peak",
+          "frame": 1215,
+          "ref_sha256": "e4c9b52fbb36a0647a52e6eb3f0e8c1ea336fd6caacba77ae2f9dfef42125d50"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5348,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01240_land.png",
+          "tag": "land",
+          "frame": 1240,
+          "ref_sha256": "c9cc8db898f922310a296aeb5f917929f001bdc52ebf075771afca8aa7c769f9"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7976,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-jumpledge-probe_f01260_land-settled.png",
+          "tag": "land-settled",
+          "frame": 1260,
+          "ref_sha256": "68cec0ad412848c5556ac57c2daf599a9a471db827d5fc89e17db4c075dfa182"
+        }
+      ]
+    },
+    {
+      "case": "case-killenemy-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "f22e03f3ebdde9c9ccc2f89d0256a85e5b0b580beabc22fe774b55fcca5cff39",
+        "case": "case-killenemy-probe",
+        "input_schedule_sha256": "245db6b2267d688478667e178d00e31b432e6f82774fc5e4f440e0e2a458df87",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1560,
+        "artifacts": {
+          "case-killenemy-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-killenemy-probe_f01020_at-enemy.png": "8a2641c7150d4d1802bcb75a694bcd19380cbd6c56ff0d8c1a962bd9b4b77e3a",
+          "case-killenemy-probe_f01050_hit-1.png": "e3b25d7410104d9319db6b074c5e0287436529e51a24cf217326c0bcb9892924",
+          "case-killenemy-probe_f01080_hit-2.png": "4d26083617d647a8db20db0768b9bdad704b60a1549efb8e5105988a4aa27d24",
+          "case-killenemy-probe_f01110_dying.png": "d03c836787049811fa0f42b7599688ffe0b7494c91e9a6b129a5e5f4007f6a04",
+          "case-killenemy-probe_f01160_dead.png": "4f9ed4d874bf22fc9930be0abf8873f3c80223d520ee99e142061f0dbcd10302",
+          "case-killenemy-probe_f01260_after.png": "f512275c18cd7339f1c7c5c1e688926dd26bb1db19c1a82f66643c85d65d5a89"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 9899,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01020_at-enemy.png",
+          "tag": "at-enemy",
+          "frame": 1020,
+          "ref_sha256": "8a2641c7150d4d1802bcb75a694bcd19380cbd6c56ff0d8c1a962bd9b4b77e3a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3060,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01050_hit-1.png",
+          "tag": "hit-1",
+          "frame": 1050,
+          "ref_sha256": "e3b25d7410104d9319db6b074c5e0287436529e51a24cf217326c0bcb9892924"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3036,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01080_hit-2.png",
+          "tag": "hit-2",
+          "frame": 1080,
+          "ref_sha256": "4d26083617d647a8db20db0768b9bdad704b60a1549efb8e5105988a4aa27d24"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3036,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01110_dying.png",
+          "tag": "dying",
+          "frame": 1110,
+          "ref_sha256": "d03c836787049811fa0f42b7599688ffe0b7494c91e9a6b129a5e5f4007f6a04"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2982,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01160_dead.png",
+          "tag": "dead",
+          "frame": 1160,
+          "ref_sha256": "4f9ed4d874bf22fc9930be0abf8873f3c80223d520ee99e142061f0dbcd10302"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3013,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-killenemy-probe_f01260_after.png",
+          "tag": "after",
+          "frame": 1260,
+          "ref_sha256": "f512275c18cd7339f1c7c5c1e688926dd26bb1db19c1a82f66643c85d65d5a89"
+        }
+      ]
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "15a705d44bcbd342f86f8eedde543593d2ff72d2f176b59b2b8aa3dd3242e4e5",
+        "case": "case-leftwalk-probe",
+        "input_schedule_sha256": "83bf631c0a965bb28cbcf71a343eb10096461acb32f54aa5ceff73b6f27991a3",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1270,
+        "artifacts": {
+          "case-leftwalk-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-leftwalk-probe_f00990_left-80.png": "9b78b21f26664500fae6abe3747fa9879f562f06e758467b8d8575a2ee2adae3",
+          "case-leftwalk-probe_f01090_left-180.png": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+          "case-leftwalk-probe_f01190_left-280.png": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+          "case-leftwalk-probe_f01260_left-350.png": "53755564cf1e27d14e944a599c268183f20f98c1563ab8d7daebe0e978803dbd",
+          "case-leftwalk-probe_f01270_end.png": "0626dea32cdb128fc31fc9fcc51b70e956f27c91a528a4cbb13c91610418ebf6"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 15863,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f00990_left-80.png",
+          "tag": "left-80",
+          "frame": 990,
+          "ref_sha256": "9b78b21f26664500fae6abe3747fa9879f562f06e758467b8d8575a2ee2adae3"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f01090_left-180.png",
+          "tag": "left-180",
+          "frame": 1090,
+          "ref_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f01190_left-280.png",
+          "tag": "left-280",
+          "frame": 1190,
+          "ref_sha256": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f01260_left-350.png",
+          "tag": "left-350",
+          "frame": 1260,
+          "ref_sha256": "53755564cf1e27d14e944a599c268183f20f98c1563ab8d7daebe0e978803dbd"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe_f01270_end.png",
+          "tag": "end",
+          "frame": 1270,
+          "ref_sha256": "0626dea32cdb128fc31fc9fcc51b70e956f27c91a528a4cbb13c91610418ebf6"
+        }
+      ]
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "2fe91822045cbbf65a5dac43b891494e66edfc982050258e269d273e8dd00fe3",
+        "case": "case-leftwalk-probe2",
+        "input_schedule_sha256": "472e8ce917e37c64e097239eb88581a934420075efb464ad86885683dedd45b2",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1870,
+        "artifacts": {
+          "case-leftwalk-probe2_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-leftwalk-probe2_f01090_l180.png": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+          "case-leftwalk-probe2_f01290_l380.png": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a",
+          "case-leftwalk-probe2_f01490_l580.png": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70",
+          "case-leftwalk-probe2_f01690_l780.png": "4d09c5fe2bf298147d38e21a89c54d2898578cc704feb7a5a388553e33b3869f",
+          "case-leftwalk-probe2_f01860_l950.png": "2a20459efda178f323d71e0ed985aadf082c90bf83eba5df4d61a5cf201af8b9",
+          "case-leftwalk-probe2_f01870_end.png": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01090_l180.png",
+          "tag": "l180",
+          "frame": 1090,
+          "ref_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01290_l380.png",
+          "tag": "l380",
+          "frame": 1290,
+          "ref_sha256": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01490_l580.png",
+          "tag": "l580",
+          "frame": 1490,
+          "ref_sha256": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01690_l780.png",
+          "tag": "l780",
+          "frame": 1690,
+          "ref_sha256": "4d09c5fe2bf298147d38e21a89c54d2898578cc704feb7a5a388553e33b3869f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01860_l950.png",
+          "tag": "l950",
+          "frame": 1860,
+          "ref_sha256": "2a20459efda178f323d71e0ed985aadf082c90bf83eba5df4d61a5cf201af8b9"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-leftwalk-probe2_f01870_end.png",
+          "tag": "end",
+          "frame": 1870,
+          "ref_sha256": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601"
+        }
+      ]
+    },
+    {
+      "case": "case-mechanism-door-negative",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "42fade2f74ded5fdc5e2c0dcd07e1780a88121e5c20ed306da5bd87f5dffbfc5",
+        "case": "case-mechanism-door-negative",
+        "input_schedule_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 600,
+        "artifacts": {
+          "case-mechanism-door-negative_f00470_approach.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+          "case-mechanism-door-negative_f00481_door-trigger.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+          "case-mechanism-door-negative_f00600_end.png": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 26,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-negative_f00470_approach.png",
+          "tag": "approach",
+          "frame": 470,
+          "ref_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 26,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-negative_f00481_door-trigger.png",
+          "tag": "door-trigger",
+          "frame": 481,
+          "ref_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 10054,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-negative_f00600_end.png",
+          "tag": "end",
+          "frame": 600,
+          "ref_sha256": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+        }
+      ]
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "564703505642aeac9bfe73c2dfe65ac250b6d49e41492fcc94b2dcccd85558f2",
+        "case": "case-mechanism-door-transition",
+        "input_schedule_sha256": "0b7d8652b5341df7db1079c7b1c4fc00cec0002278f4135829393ee44650b780",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 600,
+        "artifacts": {
+          "case-mechanism-door-transition_f00470_approach.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+          "case-mechanism-door-transition_f00481_door-trigger.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+          "case-mechanism-door-transition_f00486_load-chain.png": "fcd3bb873b88de122c87aa3003f9c052f664a5ac3b55173fffd2a37fde9d1c56",
+          "case-mechanism-door-transition_f00500_transition.png": "2b86dad2fe1f881eaccd2cbf137a93554855c74f174218c8cedb683950f99a9e",
+          "case-mechanism-door-transition_f00560_in-room.png": "a5d99796e6ed8c613137e7d89522756d2c1a14416c689d1ed1ef4ebb4156153a",
+          "case-mechanism-door-transition_f00600_end.png": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 21575,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00470_approach.png",
+          "tag": "approach",
+          "frame": 470,
+          "ref_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 21604,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00481_door-trigger.png",
+          "tag": "door-trigger",
+          "frame": 481,
+          "ref_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 21688,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00486_load-chain.png",
+          "tag": "load-chain",
+          "frame": 486,
+          "ref_sha256": "fcd3bb873b88de122c87aa3003f9c052f664a5ac3b55173fffd2a37fde9d1c56"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22411,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00500_transition.png",
+          "tag": "transition",
+          "frame": 500,
+          "ref_sha256": "2b86dad2fe1f881eaccd2cbf137a93554855c74f174218c8cedb683950f99a9e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22740,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00560_in-room.png",
+          "tag": "in-room",
+          "frame": 560,
+          "ref_sha256": "a5d99796e6ed8c613137e7d89522756d2c1a14416c689d1ed1ef4ebb4156153a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 24144,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-door-transition_f00600_end.png",
+          "tag": "end",
+          "frame": 600,
+          "ref_sha256": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+        }
+      ]
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "3f3e31f8f7dfffb52ea94c88587a6f11065dcc9d6785e09c7e5692d5a5c31680",
+        "case": "case-mechanism-input-conflict",
+        "input_schedule_sha256": "0b7d8652b5341df7db1079c7b1c4fc00cec0002278f4135829393ee44650b780",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 700,
+        "artifacts": {
+          "case-mechanism-input-conflict_f00661_pre-conflict.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00662_first-rl.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00670_rl-plus-b.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00671_c671.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00672_c672.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00673_c673.png": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+          "case-mechanism-input-conflict_f00674_c674.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+          "case-mechanism-input-conflict_f00676_c676.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+          "case-mechanism-input-conflict_f00678_c678.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+          "case-mechanism-input-conflict_f00680_after-conflict.png": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+          "case-mechanism-input-conflict_f00700_end.png": "34acbfa71920692d0158a9edce31155895bca9c0291306410d9600425ce43731"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 23249,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00661_pre-conflict.png",
+          "tag": "pre-conflict",
+          "frame": 661,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23197,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00662_first-rl.png",
+          "tag": "first-rl",
+          "frame": 662,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23222,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00670_rl-plus-b.png",
+          "tag": "rl-plus-b",
+          "frame": 670,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23225,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00671_c671.png",
+          "tag": "c671",
+          "frame": 671,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23333,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00672_c672.png",
+          "tag": "c672",
+          "frame": 672,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23432,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00673_c673.png",
+          "tag": "c673",
+          "frame": 673,
+          "ref_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23427,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00674_c674.png",
+          "tag": "c674",
+          "frame": 674,
+          "ref_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23423,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00676_c676.png",
+          "tag": "c676",
+          "frame": 676,
+          "ref_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23593,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00678_c678.png",
+          "tag": "c678",
+          "frame": 678,
+          "ref_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23794,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00680_after-conflict.png",
+          "tag": "after-conflict",
+          "frame": 680,
+          "ref_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 23920,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-input-conflict_f00700_end.png",
+          "tag": "end",
+          "frame": 700,
+          "ref_sha256": "34acbfa71920692d0158a9edce31155895bca9c0291306410d9600425ce43731"
+        }
+      ]
+    },
+    {
+      "case": "case-mechanism-morphball",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "3b5f8658e74caed05c2c3797c1072505d9f17a17da021c42dd2979e900546766",
+        "case": "case-mechanism-morphball",
+        "input_schedule_sha256": "13bc8008aef372bb3a14fa720731d61b446a178200d2576f8a92219fa3f85d75",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 600,
+        "artifacts": {
+          "case-mechanism-morphball_f00476_pre.png": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+          "case-mechanism-morphball_f00570_ball-exit.png": "91bf1ee6b19fccf096486460e696c04974328a571ed7e0d0630bedc7c5537ed0",
+          "case-mechanism-morphball_f00588_tail588.png": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68",
+          "case-mechanism-morphball_f00600_end.png": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 347,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-morphball_f00476_pre.png",
+          "tag": "pre",
+          "frame": 476,
+          "ref_sha256": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11381,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-morphball_f00570_ball-exit.png",
+          "tag": "ball-exit",
+          "frame": 570,
+          "ref_sha256": "91bf1ee6b19fccf096486460e696c04974328a571ed7e0d0630bedc7c5537ed0"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11126,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-morphball_f00588_tail588.png",
+          "tag": "tail588",
+          "frame": 588,
+          "ref_sha256": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11114,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-mechanism-morphball_f00600_end.png",
+          "tag": "end",
+          "frame": 600,
+          "ref_sha256": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840"
+        }
+      ]
+    },
+    {
+      "case": "case-morphball-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "33c772991bb69d424aaa4a4cc01311a1db001455c76592c2319912ac85b7ab14",
+        "case": "case-morphball-probe",
+        "input_schedule_sha256": "4c0d0775eda729e0469e1bc08c3f726b4a6cca66bfdf23807fbd8c194a1cada1",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 2160,
+        "artifacts": {
+          "case-morphball-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-morphball-probe_f01588_wall-takeoff.png": "433a7b7543b5f104a918c08e67b82b30c634192f467adc36aa1c627f9ab69f36",
+          "case-morphball-probe_f01594_wall-rise0a.png": "2e2bd3bda10cbb2b602392716eb4dc53ef7b6ab9e371b328c3fb417f793dc022",
+          "case-morphball-probe_f01600_wall-rise1.png": "6eb658b53c9f18018e51bd6e0bf0459a50b40890ab95cfe271ad6a921f086da1",
+          "case-morphball-probe_f01606_wall-rise1b.png": "22401bc775147bdc5252427d1089a45c1c0172e927aeb8270318ca3e74866570",
+          "case-morphball-probe_f01612_wall-rise2.png": "072ac3dac8f86a25fd790c5ed626cbb046257c08a32f4f35bcf386100aac83a6",
+          "case-morphball-probe_f01618_wall-rise2b.png": "1ad30b3732c2d0584cf9df2d7aee7459758764e064b59ab85f7e9f9187c9143e",
+          "case-morphball-probe_f01624_wall-top.png": "dbf580b7ef7aee915057504017de4b524c8ccb9abee3b9a5f2e17c0736e9e3ef",
+          "case-morphball-probe_f01630_wall-overa.png": "b0e0a116f5697a5b1736043b988ccb2e03781ccbb9d9fd60c496271e49f63237",
+          "case-morphball-probe_f01636_wall-over.png": "88531e10335834d95c9c9f2f8bc9803e8ce771de121d89a44151267e560d778b",
+          "case-morphball-probe_f01642_wall-overb.png": "f332793d159d9bd906f1dee46eb2459722660fcf980b30638a60c18da62529d7",
+          "case-morphball-probe_f01648_pit-land.png": "2e8acc81cb8794f9d795794309a25f2ee1ef6df06335738acae5a05780cc1b01",
+          "case-morphball-probe_f01654_pit-landb.png": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+          "case-morphball-probe_f01660_wall-jump.png": "8727526a652a60ee89c7c9927e33d5753aaa7ab07cea0d531654e25af8a01d85",
+          "case-morphball-probe_f01760_pit.png": "5d7472b8bff2e088921ded516cdeda9e6a17cf3284060611dd2073ce278cd81a",
+          "case-morphball-probe_f01920_pit-fall.png": "5f74865a21744782ad45a7f957485485b721ebb74d947db4101ed67c764eed01",
+          "case-morphball-probe_f01980_pit-jump.png": "5d6966b2bae99aa526e52cb42aad0fc580b634973c4507b6eac1f27af972cfde",
+          "case-morphball-probe_f02020_ball-jump.png": "22c21a102137c30d4aeefdbe03e9d18a734c1ba45cc25567e8c520e4a76aaf6a",
+          "case-morphball-probe_f02080_on-pedestal.png": "fdcb843ebbcd412a9bd5ce6a318ae99248216f63e24a9db35c139d9f133a27f0",
+          "case-morphball-probe_f02110_after-pickup.png": "16067ecfd40025ebbbde4b3eee12a4eb8103a219cbe11392ebd020ec3cefadf7",
+          "case-morphball-probe_f02160_end.png": "53d48b58dab1f19f5743e44cd930afa79d7abb58ab0149f231237914b368c233"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01588_wall-takeoff.png",
+          "tag": "wall-takeoff",
+          "frame": 1588,
+          "ref_sha256": "433a7b7543b5f104a918c08e67b82b30c634192f467adc36aa1c627f9ab69f36"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5075,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01594_wall-rise0a.png",
+          "tag": "wall-rise0a",
+          "frame": 1594,
+          "ref_sha256": "2e2bd3bda10cbb2b602392716eb4dc53ef7b6ab9e371b328c3fb417f793dc022"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5222,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01600_wall-rise1.png",
+          "tag": "wall-rise1",
+          "frame": 1600,
+          "ref_sha256": "6eb658b53c9f18018e51bd6e0bf0459a50b40890ab95cfe271ad6a921f086da1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5180,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01606_wall-rise1b.png",
+          "tag": "wall-rise1b",
+          "frame": 1606,
+          "ref_sha256": "22401bc775147bdc5252427d1089a45c1c0172e927aeb8270318ca3e74866570"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5214,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01612_wall-rise2.png",
+          "tag": "wall-rise2",
+          "frame": 1612,
+          "ref_sha256": "072ac3dac8f86a25fd790c5ed626cbb046257c08a32f4f35bcf386100aac83a6"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5196,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01618_wall-rise2b.png",
+          "tag": "wall-rise2b",
+          "frame": 1618,
+          "ref_sha256": "1ad30b3732c2d0584cf9df2d7aee7459758764e064b59ab85f7e9f9187c9143e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 5225,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01624_wall-top.png",
+          "tag": "wall-top",
+          "frame": 1624,
+          "ref_sha256": "dbf580b7ef7aee915057504017de4b524c8ccb9abee3b9a5f2e17c0736e9e3ef"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 18668,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01630_wall-overa.png",
+          "tag": "wall-overa",
+          "frame": 1630,
+          "ref_sha256": "b0e0a116f5697a5b1736043b988ccb2e03781ccbb9d9fd60c496271e49f63237"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 18908,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01636_wall-over.png",
+          "tag": "wall-over",
+          "frame": 1636,
+          "ref_sha256": "88531e10335834d95c9c9f2f8bc9803e8ce771de121d89a44151267e560d778b"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14900,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01642_wall-overb.png",
+          "tag": "wall-overb",
+          "frame": 1642,
+          "ref_sha256": "f332793d159d9bd906f1dee46eb2459722660fcf980b30638a60c18da62529d7"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14978,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01648_pit-land.png",
+          "tag": "pit-land",
+          "frame": 1648,
+          "ref_sha256": "2e8acc81cb8794f9d795794309a25f2ee1ef6df06335738acae5a05780cc1b01"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14971,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01654_pit-landb.png",
+          "tag": "pit-landb",
+          "frame": 1654,
+          "ref_sha256": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 14977,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01660_wall-jump.png",
+          "tag": "wall-jump",
+          "frame": 1660,
+          "ref_sha256": "8727526a652a60ee89c7c9927e33d5753aaa7ab07cea0d531654e25af8a01d85"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22363,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01760_pit.png",
+          "tag": "pit",
+          "frame": 1760,
+          "ref_sha256": "5d7472b8bff2e088921ded516cdeda9e6a17cf3284060611dd2073ce278cd81a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22478,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01920_pit-fall.png",
+          "tag": "pit-fall",
+          "frame": 1920,
+          "ref_sha256": "5f74865a21744782ad45a7f957485485b721ebb74d947db4101ed67c764eed01"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 21996,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f01980_pit-jump.png",
+          "tag": "pit-jump",
+          "frame": 1980,
+          "ref_sha256": "5d6966b2bae99aa526e52cb42aad0fc580b634973c4507b6eac1f27af972cfde"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22745,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f02020_ball-jump.png",
+          "tag": "ball-jump",
+          "frame": 2020,
+          "ref_sha256": "22c21a102137c30d4aeefdbe03e9d18a734c1ba45cc25567e8c520e4a76aaf6a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22831,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f02080_on-pedestal.png",
+          "tag": "on-pedestal",
+          "frame": 2080,
+          "ref_sha256": "fdcb843ebbcd412a9bd5ce6a318ae99248216f63e24a9db35c139d9f133a27f0"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22831,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f02110_after-pickup.png",
+          "tag": "after-pickup",
+          "frame": 2110,
+          "ref_sha256": "16067ecfd40025ebbbde4b3eee12a4eb8103a219cbe11392ebd020ec3cefadf7"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 22831,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-probe_f02160_end.png",
+          "tag": "end",
+          "frame": 2160,
+          "ref_sha256": "53d48b58dab1f19f5743e44cd930afa79d7abb58ab0149f231237914b368c233"
+        }
+      ]
+    },
+    {
+      "case": "case-morphball-tail-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "946f6d59cc79a3ef486b0ff38cf0261925f0c3f095718efa039c1670a5954d03",
+        "case": "case-morphball-tail-probe",
+        "input_schedule_sha256": "13bc8008aef372bb3a14fa720731d61b446a178200d2576f8a92219fa3f85d75",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 600,
+        "artifacts": {
+          "case-morphball-tail-probe_f00476_pre.png": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+          "case-morphball-tail-probe_f00576_tail576.png": "f8521a207005b8bdc9260c30fc8a90e65dd9275ea2f8c6411921cbe56d40a73e",
+          "case-morphball-tail-probe_f00588_tail588.png": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68",
+          "case-morphball-tail-probe_f00600_end.png": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 347,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-tail-probe_f00476_pre.png",
+          "tag": "pre",
+          "frame": 476,
+          "ref_sha256": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11115,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-tail-probe_f00576_tail576.png",
+          "tag": "tail576",
+          "frame": 576,
+          "ref_sha256": "f8521a207005b8bdc9260c30fc8a90e65dd9275ea2f8c6411921cbe56d40a73e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11126,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-tail-probe_f00588_tail588.png",
+          "tag": "tail588",
+          "frame": 588,
+          "ref_sha256": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 11114,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-morphball-tail-probe_f00600_end.png",
+          "tag": "end",
+          "frame": 600,
+          "ref_sha256": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840"
+        }
+      ]
+    },
+    {
+      "case": "case-password-justin",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "67c0db95e4b572f876fa1b2513eea527c989d8e581b4a384b0c8db7b82359756",
+        "case": "case-password-justin",
+        "input_schedule_sha256": "8a081d9e16de013a2484c7bb851f9fa54aba70befdc83571095c3991a5f1a619",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 2600,
+        "artifacts": {
+          "case-password-justin_f00320_title.png": "146daabc7536da1400ca22c43eb2d07340bc1ed580e70cf1450b1d6e09c15e9f",
+          "case-password-justin_f00420_menu.png": "eb74257599afca89fc75455343bb1273e0794263c986495ed2ad9f8853c1016f",
+          "case-password-justin_f00530_pwd-screen.png": "c3b2ceae4e2ba24887a19ee8ccb3d2c8dcd1f4b260b5933d3f08f8f01b53b636",
+          "case-password-justin_f00700_mid-1.png": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+          "case-password-justin_f00850_mid-2.png": "4554c772ec54c3bf0a1590972310125f1b8cd5d99f7ccdad95adaa468712ba38",
+          "case-password-justin_f00950_mid-3.png": "50ba90abe9a82c11e6ef7a1820f5aef86c1810cafa1edef40cc9296dd14c10c0",
+          "case-password-justin_f01100_mid-4.png": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+          "case-password-justin_f01150_pw-done.png": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+          "case-password-justin_f01190_submit.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+          "case-password-justin_f01191_dark-window.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+          "case-password-justin_f01197_last-dark.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+          "case-password-justin_f01300_post-submit.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-password-justin_f01430_spawn-t4s.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-password-justin_f02390_spawn-t20s.png": "68b94804e0e58579f8009818fbac9869cc1755f8cd2a63b58cd7bebc26c62240"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00320_title.png",
+          "tag": "title",
+          "frame": 320,
+          "ref_sha256": "146daabc7536da1400ca22c43eb2d07340bc1ed580e70cf1450b1d6e09c15e9f"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00420_menu.png",
+          "tag": "menu",
+          "frame": 420,
+          "ref_sha256": "eb74257599afca89fc75455343bb1273e0794263c986495ed2ad9f8853c1016f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 36,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00530_pwd-screen.png",
+          "tag": "pwd-screen",
+          "frame": 530,
+          "ref_sha256": "c3b2ceae4e2ba24887a19ee8ccb3d2c8dcd1f4b260b5933d3f08f8f01b53b636"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 167,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00700_mid-1.png",
+          "tag": "mid-1",
+          "frame": 700,
+          "ref_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 223,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00850_mid-2.png",
+          "tag": "mid-2",
+          "frame": 850,
+          "ref_sha256": "4554c772ec54c3bf0a1590972310125f1b8cd5d99f7ccdad95adaa468712ba38"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 348,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f00950_mid-3.png",
+          "tag": "mid-3",
+          "frame": 950,
+          "ref_sha256": "50ba90abe9a82c11e6ef7a1820f5aef86c1810cafa1edef40cc9296dd14c10c0"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 399,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01100_mid-4.png",
+          "tag": "mid-4",
+          "frame": 1100,
+          "ref_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 369,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01150_pw-done.png",
+          "tag": "pw-done",
+          "frame": 1150,
+          "ref_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2063,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01190_submit.png",
+          "tag": "submit",
+          "frame": 1190,
+          "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 2063,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01191_dark-window.png",
+          "tag": "dark-window",
+          "frame": 1191,
+          "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01197_last-dark.png",
+          "tag": "last-dark",
+          "frame": 1197,
+          "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 18968,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01300_post-submit.png",
+          "tag": "post-submit",
+          "frame": 1300,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 18968,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f01430_spawn-t4s.png",
+          "tag": "spawn-t4s",
+          "frame": 1430,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 19957,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-password-justin_f02390_spawn-t20s.png",
+          "tag": "spawn-t20s",
+          "frame": 2390,
+          "ref_sha256": "68b94804e0e58579f8009818fbac9869cc1755f8cd2a63b58cd7bebc26c62240"
+        }
+      ]
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "72f690d995a065966920b35246c938d3378a815ff07b8ef43c606d53a77f7fd7",
+        "case": "case-scrollseam-probe",
+        "input_schedule_sha256": "cc3fb88e9c6df3c13f6236dc30c0c283f46e876b2292f256adb033679318c1f0",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1380,
+        "artifacts": {
+          "case-scrollseam-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-scrollseam-probe_f00950_scroll-r30.png": "30b94b44fa81f60c1fd892d0c68e91cae7dd3c87c3cc41cb671cc94eb4a14adf",
+          "case-scrollseam-probe_f00980_scroll-r60.png": "80f21c31097723e3d123f7b280c3644c158865a6161ea50d9805cbd7b0c8df75",
+          "case-scrollseam-probe_f01010_scroll-r90.png": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+          "case-scrollseam-probe_f01040_scroll-r120.png": "0097a93aac129ddb21e461f950f31f243392e0f117a0d34c4e9cc65e67fd1cfe",
+          "case-scrollseam-probe_f01070_scroll-r150.png": "5df3544022c172f21d7f086521d8cdf6785f36ff00c4be5d4fa84c2754f82570",
+          "case-scrollseam-probe_f01100_scroll-r180.png": "ca6d421b857e51a1d5e57e09bd36bd659f4147bb5a44dd2b3288f743b30a2d05",
+          "case-scrollseam-probe_f01130_scroll-r210.png": "0abaa2532c62dae05a7109c629b5bf0bbb20e2fc04a133c3af2d6ffb94815ea8",
+          "case-scrollseam-probe_f01160_scroll-r240.png": "1268699f52ba5629fc98ab36c0bc2c44d9212a209db63fb88872971cd595f0d8",
+          "case-scrollseam-probe_f01180_scroll-end.png": "7719414d2521e4b4451c2e9116d1315ad0b5907c5566f74b69106dfde6a11247",
+          "case-scrollseam-probe_f01240_scroll-l40.png": "04e480edf9b945d0e809240304caf7029418e2c4833d430eab1035b8be8db6e1",
+          "case-scrollseam-probe_f01280_scroll-l80.png": "4e647b32b46166db2b296c733b63f5d7925727539c5b77c652e55245f633de43",
+          "case-scrollseam-probe_f01320_scroll-l120.png": "4c54d5704898816eadea3b48e3405c4b718cf41ed615489ca9a2056c8e1ab0ac",
+          "case-scrollseam-probe_f01360_end.png": "e4987861bf7d25d95c5bc19aee968fbd4ca7c80f2e7dccb2078d082e7dc55bd1"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 12371,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f00950_scroll-r30.png",
+          "tag": "scroll-r30",
+          "frame": 950,
+          "ref_sha256": "30b94b44fa81f60c1fd892d0c68e91cae7dd3c87c3cc41cb671cc94eb4a14adf"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 12507,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f00980_scroll-r60.png",
+          "tag": "scroll-r60",
+          "frame": 980,
+          "ref_sha256": "80f21c31097723e3d123f7b280c3644c158865a6161ea50d9805cbd7b0c8df75"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 9984,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01010_scroll-r90.png",
+          "tag": "scroll-r90",
+          "frame": 1010,
+          "ref_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 9135,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01040_scroll-r120.png",
+          "tag": "scroll-r120",
+          "frame": 1040,
+          "ref_sha256": "0097a93aac129ddb21e461f950f31f243392e0f117a0d34c4e9cc65e67fd1cfe"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7511,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01070_scroll-r150.png",
+          "tag": "scroll-r150",
+          "frame": 1070,
+          "ref_sha256": "5df3544022c172f21d7f086521d8cdf6785f36ff00c4be5d4fa84c2754f82570"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7604,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01100_scroll-r180.png",
+          "tag": "scroll-r180",
+          "frame": 1100,
+          "ref_sha256": "ca6d421b857e51a1d5e57e09bd36bd659f4147bb5a44dd2b3288f743b30a2d05"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7467,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01130_scroll-r210.png",
+          "tag": "scroll-r210",
+          "frame": 1130,
+          "ref_sha256": "0abaa2532c62dae05a7109c629b5bf0bbb20e2fc04a133c3af2d6ffb94815ea8"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7480,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01160_scroll-r240.png",
+          "tag": "scroll-r240",
+          "frame": 1160,
+          "ref_sha256": "1268699f52ba5629fc98ab36c0bc2c44d9212a209db63fb88872971cd595f0d8"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7524,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01180_scroll-end.png",
+          "tag": "scroll-end",
+          "frame": 1180,
+          "ref_sha256": "7719414d2521e4b4451c2e9116d1315ad0b5907c5566f74b69106dfde6a11247"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7276,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01240_scroll-l40.png",
+          "tag": "scroll-l40",
+          "frame": 1240,
+          "ref_sha256": "04e480edf9b945d0e809240304caf7029418e2c4833d430eab1035b8be8db6e1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7287,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01280_scroll-l80.png",
+          "tag": "scroll-l80",
+          "frame": 1280,
+          "ref_sha256": "4e647b32b46166db2b296c733b63f5d7925727539c5b77c652e55245f633de43"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 7292,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01320_scroll-l120.png",
+          "tag": "scroll-l120",
+          "frame": 1320,
+          "ref_sha256": "4c54d5704898816eadea3b48e3405c4b718cf41ed615489ca9a2056c8e1ab0ac"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 8380,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-scrollseam-probe_f01360_end.png",
+          "tag": "end",
+          "frame": 1360,
+          "ref_sha256": "e4987861bf7d25d95c5bc19aee968fbd4ca7c80f2e7dccb2078d082e7dc55bd1"
+        }
+      ]
+    },
+    {
+      "case": "case-shootprobe-probe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "98ba8c8a6b3f31e071b2607455c8230e677cce7aec1a8bc36440136033a0dff8",
+        "case": "case-shootprobe-probe",
+        "input_schedule_sha256": "99c84672f1a5540e5ced3f019906a657a217b6ca8dff69c93d7ef9a43a55a4eb",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1360,
+        "artifacts": {
+          "case-shootprobe-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-shootprobe-probe_f01270_fire-10.png": "ecb9d4a8163d7b05c9aab195a0929e95bb6d6c4357db2f0bf20eb43bac9dd980",
+          "case-shootprobe-probe_f01275_fire-15.png": "653bf2bafdebbc8e86be8d3499955a8641b638d6df7ae378a6e8b8326e9f363d",
+          "case-shootprobe-probe_f01285_fire-25.png": "1d03176b40cd3b74a7b0e0fd12f3fba126f9c32f8cff2dc527b424b210f580ac"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-shootprobe-probe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3463,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-shootprobe-probe_f01270_fire-10.png",
+          "tag": "fire-10",
+          "frame": 1270,
+          "ref_sha256": "ecb9d4a8163d7b05c9aab195a0929e95bb6d6c4357db2f0bf20eb43bac9dd980"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3517,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-shootprobe-probe_f01275_fire-15.png",
+          "tag": "fire-15",
+          "frame": 1275,
+          "ref_sha256": "653bf2bafdebbc8e86be8d3499955a8641b638d6df7ae378a6e8b8326e9f363d"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3491,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-shootprobe-probe_f01285_fire-25.png",
+          "tag": "fire-25",
+          "frame": 1285,
+          "ref_sha256": "1d03176b40cd3b74a7b0e0fd12f3fba126f9c32f8cff2dc527b424b210f580ac"
+        }
+      ]
+    },
+    {
+      "case": "case-walkfcprobe",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "8f31635c023bbc637526c64cd7531d34eeeb5b98b776832d31e9054c61c58118",
+        "case": "case-walkfcprobe",
+        "input_schedule_sha256": "472e8ce917e37c64e097239eb88581a934420075efb464ad86885683dedd45b2",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1870,
+        "artifacts": {
+          "case-walkfcprobe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-walkfcprobe_f01090_l180.png": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+          "case-walkfcprobe_f01290_l380.png": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a",
+          "case-walkfcprobe_f01490_l580.png": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70",
+          "case-walkfcprobe_f01870_end.png": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601"
+        },
+        "checklist": {
+          "double_run": "pass"
+        }
+      },
+      "cells": [
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-walkfcprobe_f00420_game-in.png",
+          "tag": "game-in",
+          "frame": 420,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-walkfcprobe_f01090_l180.png",
+          "tag": "l180",
+          "frame": 1090,
+          "ref_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4748,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-walkfcprobe_f01290_l380.png",
+          "tag": "l380",
+          "frame": 1290,
+          "ref_sha256": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-walkfcprobe_f01490_l580.png",
+          "tag": "l580",
+          "frame": 1490,
+          "ref_sha256": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4746,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "file": "case-walkfcprobe_f01870_end.png",
+          "tag": "end",
+          "frame": 1870,
+          "ref_sha256": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "cells": 172,
+    "match": 19,
+    "diff": 153,
+    "blocked": 0
+  }
+}

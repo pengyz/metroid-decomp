@@ -67,8 +67,9 @@ def judge(rust: Path, ref: Path) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref-dir", default="shots/fceux-gen1")
-    ap.add_argument("--out", default="shots/fceux-gen1/matrix.json")
+    ap.add_argument("--ref-dir", default="shots_fceux/gen1")
+    ap.add_argument("--out", default="shots_fceux/gen1/matrix.json")
+    ap.add_argument("--md", action="store_true", help="同时写人读矩阵（默认只写 JSON）")
     a = ap.parse_args()
     refdir = Path(a.ref_dir)
     rows = []
@@ -110,12 +111,13 @@ def main() -> int:
            "rows": rows, "summary": {"cells": total_cells, "match": match, "diff": diff, "blocked": blocked}}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    md = [f"# L4 FCEUX 重判（visible-224 口径）", "", f"- cells={total_cells} match={match} diff={diff} blocked={blocked}"]
-    for r in rows:
-        md.append(f"\n## {r['case']}")
-        for c in r["cells"]:
-            md.append(f"- f{c.get('frame')} {c.get('tag')}: {c['status']} diff_px={c.get('diff_pixels','-')} wl={c.get('whitelist_hits','-')}")
-    Path(Path(a.out).with_suffix(".md")).write_text("\n".join(md), encoding="utf-8")
+    if a.md:
+        md = [f"# L4 FCEUX 重判（visible-224 口径）", "", f"- cells={total_cells} match={match} diff={diff} blocked={blocked}"]
+        for r in rows:
+            md.append(f"\n## {r['case']}")
+            for c in r["cells"]:
+                md.append(f"- f{c.get('frame')} {c.get('tag')}: {c['status']} diff_px={c.get('diff_pixels','-')} wl={c.get('whitelist_hits','-')}")
+        Path(Path(a.out).with_suffix(".md")).write_text("\n".join(md), encoding="utf-8")
     print(json.dumps(out["summary"]))
     return 0
 

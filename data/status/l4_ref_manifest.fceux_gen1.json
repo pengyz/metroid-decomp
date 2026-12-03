@@ -2,6 +2,7 @@
   "schema": "l4-ref-manifest.fceux-gen1",
   "oracle": "fceux-2.2.3",
   "judge": "inner224-palette-remap",
+  "ref_dir": "shots_fceux/gen1",
   "cells": [
     {
       "case": "case-001-game-start-samus-interaction",

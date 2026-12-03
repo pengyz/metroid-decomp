@@ -1,0 +1,31 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "46b2ce1b90357ebf3e9a91d64d8953c0906da5f10f9bf99d6919e822b3a27ecd",
+  "case": "case-001-game-start-samus-interaction",
+  "input_schedule_sha256": "44cbcf6bde751e28a8f9a0fd2b0eed398e5e5f787fed088108386e5d5d05a2de",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1610,
+  "artifacts": {
+    "case-001-game-start-samus-interaction_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-001-game-start-samus-interaction_f00960_after-right.png": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+    "case-001-game-start-samus-interaction_f01060_after-left.png": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+    "case-001-game-start-samus-interaction_f01130_after-jump.png": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+    "case-001-game-start-samus-interaction_f01225_bullet-mid-2.png": "bae0f8bc2174e512bfa02726144230e24a64d03e36df4198a980153b943e96e5",
+    "case-001-game-start-samus-interaction_f01230_after-shoot.png": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+    "case-001-game-start-samus-interaction_f01235_bullet-late.png": "b70f7b2672cff69f228408a0e539eae371ea519c9599c28172af0b7bbbcba45a",
+    "case-001-game-start-samus-interaction_f01360_combo-action.png": "345bad9f6db0d148853b3dc57206ceb1f57bf5729107d93ce55bc4ff1855444f",
+    "case-001-game-start-samus-interaction_f01125_jump-shoot.png": "04bc3096507f566f4ef7d164fa9f1997f611967266eadc49932fa7e51694b135",
+    "case-001-game-start-samus-interaction_f01135_landing-early.png": "d907092a8521a1ba0efe8459d288311d11c8dc1ecd9672972cb5f2809c7c4b5b",
+    "case-001-game-start-samus-interaction_f01145_landing-settled.png": "86de003c5fda9585102cb3556048cadf1d3f40c94c6b25045f969fade6b7eb86",
+    "case-001-game-start-samus-interaction_f01220_bullet-midflight.png": "4beef17f1c9dc79fd5bdb4f46d3f3b258b9d603316a4ab119d33d36bfd4798d9",
+    "case-001-game-start-samus-interaction_f01610_end.png": "304b4bd0a97b6dfef66e91b67b684968fa712ddd306128b8af232e4ac90fc361"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "98ba8c8a6b3f31e071b2607455c8230e677cce7aec1a8bc36440136033a0dff8",
+  "case": "case-shootprobe-probe",
+  "input_schedule_sha256": "99c84672f1a5540e5ced3f019906a657a217b6ca8dff69c93d7ef9a43a55a4eb",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1360,
+  "artifacts": {
+    "case-shootprobe-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-shootprobe-probe_f01270_fire-10.png": "ecb9d4a8163d7b05c9aab195a0929e95bb6d6c4357db2f0bf20eb43bac9dd980",
+    "case-shootprobe-probe_f01275_fire-15.png": "653bf2bafdebbc8e86be8d3499955a8641b638d6df7ae378a6e8b8326e9f363d",
+    "case-shootprobe-probe_f01285_fire-25.png": "1d03176b40cd3b74a7b0e0fd12f3fba126f9c32f8cff2dc527b424b210f580ac"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

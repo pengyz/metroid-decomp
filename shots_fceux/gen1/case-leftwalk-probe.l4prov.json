@@ -1,0 +1,24 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "15a705d44bcbd342f86f8eedde543593d2ff72d2f176b59b2b8aa3dd3242e4e5",
+  "case": "case-leftwalk-probe",
+  "input_schedule_sha256": "83bf631c0a965bb28cbcf71a343eb10096461acb32f54aa5ceff73b6f27991a3",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1270,
+  "artifacts": {
+    "case-leftwalk-probe_f00420_game-in.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-leftwalk-probe_f00990_left-80.png": "9b78b21f26664500fae6abe3747fa9879f562f06e758467b8d8575a2ee2adae3",
+    "case-leftwalk-probe_f01090_left-180.png": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+    "case-leftwalk-probe_f01190_left-280.png": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+    "case-leftwalk-probe_f01260_left-350.png": "53755564cf1e27d14e944a599c268183f20f98c1563ab8d7daebe0e978803dbd",
+    "case-leftwalk-probe_f01270_end.png": "0626dea32cdb128fc31fc9fcc51b70e956f27c91a528a4cbb13c91610418ebf6"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}
