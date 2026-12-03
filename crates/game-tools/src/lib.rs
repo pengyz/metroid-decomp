@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 pub mod cmd;
+pub mod eventjoin;
 
 pub type Result<T> = std::result::Result<T, ToolError>;
 
