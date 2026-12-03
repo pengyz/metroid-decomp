@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FCEUX 参考代 L4 重判（#342）。
 
-输入：`shots/fceux-gen1/`（`tools/fceux_capture.py` 产物）+ `shots_rust/`（rust_screenshot）
+输入：`shots_fceux/gen1/`（`tools/fceux_capture.py` 产物）+ `shots_rust/`（rust_screenshot）
 输出：JSON+Markdown 矩阵（172 格），并给出 `retina`（内窗 224 行）判据说明。
 
 口径（与 #340 规格的差异，必须显式打印）：
