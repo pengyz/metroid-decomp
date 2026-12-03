@@ -61,8 +61,14 @@ def judge(rust: Path, ref: Path) -> dict:
         hits += int(hit.sum())
         kept &= ~sub
     diff = int(kept.sum())
+    rows_hit = np.where(kept.any(axis=1))[0]
+    diff_rows = [int(rows_hit[0]), int(rows_hit[-1])] if rows_hit.size else None
+    # clip band = 可见窗最上/最下各 8 行（紧邻被裁掉的 overscan 16 行）
+    clip_band_only = bool(rows_hit.size) and bool((rows_hit < 8).all() or (rows_hit >= 224 - 8).all())
     return {"status": "match" if diff == 0 else "diff", "diff_pixels": diff,
-            "whitelist_hits": hits, "total_pixels": int(r.shape[0]*r.shape[1])}
+            "whitelist_hits": hits, "total_pixels": int(r.shape[0]*r.shape[1]),
+            "diff_rows": diff_rows, "diff_only_clip_band": clip_band_only,
+            "window": "rust rows 8..231 vs fceux rows 0..223", "uncompared_rows": 16}
 
 
 def main() -> int:
@@ -70,6 +76,11 @@ def main() -> int:
     ap.add_argument("--ref-dir", default="shots_fceux/gen1")
     ap.add_argument("--out", default="shots_fceux/gen1/matrix.json")
     ap.add_argument("--md", action="store_true", help="同时写人读矩阵（默认只写 JSON）")
+    ap.epilog = ("FCEUX 腿口径（PMO #342 裁定②）：FCEUX 2.2.3 输出 256x224，Rust/Mesen 256x240；"
+                 "比较窗取共同可见区（Rust 行 8..231 对 FCEUX 行 0..223，共 224 行），调色板做确定性最近邻映射。"
+                 "这是几何/颜色口径，不是容差、不是白名单。被裁掉的 16 行（Rust 行 0..7、232..239）不参与比较，"
+                 "矩阵以 uncompared_rows=16 明示；若差异像素全部落在可见窗上下各 8 行的 clip band，"
+                 "标 diff_only_clip_band=true 并以 diff 计，不算 match。")
     a = ap.parse_args()
     refdir = Path(a.ref_dir)
     rows = []

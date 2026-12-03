@@ -56,3 +56,7 @@ python3 tools/fceux_capture.py capture --case cases/case-fcprobe.txt --out shots
 - 未改判据/白名单/容差；未改 `crates/`；未改 `data/status/l4_ratchet_baseline.json`（重基按规格 §6 须 `--rebase --evidence` 且逐格人工确认）。
 - 旧 Mesen 图归档（`analysis/l4_ref_archive/`）按规格属后续卡，本卡只保证 `shots/` 未被覆盖。
 - `case-mechanism-input-conflict` 的 Rust 采集在 `l4_diff_run run --skip-emu` 下退出码 1（该 case 对旧 Mesen 有既有 1 格 diff），但 `shots_rust/` 产物齐全，本卡重判已使用。
+## §2.1 PMO 裁定与复核口径（#342）
+
+- PMO 裁定（洞渊 thread seq9）：写面追加 `shots_fceux/`，`46708ef8` 保留；**接受 `visible-224 + palette-remap`** 为 FCEUX 腿正式判据，条件：文档与 judge help 写明几何/颜色口径、矩阵给可见窗双数与 clip-band 标记、白名单/容差/ratchet/旧 Mesen 矩阵不动。
+- 已落实：`docs/spec/l4-fceux-rerecord.md` §7；`tools/l4_fceux_judge.py` 的 `--help` epilog 与每格 `window/diff_rows/diff_only_clip_band/uncompared_rows` 字段；本矩阵 clip-band 格数 **0**（153 个 diff 均非「只在上下 8 行」）。
