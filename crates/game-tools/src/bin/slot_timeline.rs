@@ -19,7 +19,11 @@ fn parse_range(s: &str) -> Option<(u32, u32)> {
     Some((a, b))
 }
 
-fn main() {
+pub fn main() {
+    std::process::exit(cli(std::env::args().skip(1).collect()));
+}
+
+pub fn cli(args: Vec<String>) -> i32 {
     let mut dump: Option<String> = None;
     let mut rust: Option<String> = None;
     let mut slots = (0u8, 7u8);
@@ -29,12 +33,12 @@ fn main() {
     let mut max_window: u32 = 2;
     let mut fail_on_diff = false;
     let mut rust_phase: u32 = 0;
-    let mut args = std::env::args().skip(1);
+    let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--help" | "-h" => {
                 print!("{USAGE}");
-                std::process::exit(0);
+                return 0;
             }
             "--dump" => dump = Some(args.next().unwrap_or_else(|| die("--dump 缺参数"))),
             "--rust" => rust = Some(args.next().unwrap_or_else(|| die("--rust 缺参数"))),
@@ -147,6 +151,7 @@ fn main() {
         println!("CSV 已写 {path}（{} 行）", matrix.rows.len());
     }
     if fail_on_diff && diffs > 0 {
-        std::process::exit(1);
+        return 1;
     }
+    0
 }

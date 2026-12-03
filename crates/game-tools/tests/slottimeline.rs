@@ -161,3 +161,25 @@ fn card_command_slot_timeline_hyphen_bin_uses_new_implementation() {
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stdout).contains("首个翻转: f1"));
 }
+
+#[test]
+fn card_command_without_bin_flag_dispatches_to_new_implementation() {
+    // 卡面 checklist 原句：`cargo run -p game-tools -- slot-timeline --dump …`
+    // 走 default-run 的 main.rs 分派，必须与 --bin slot-timeline 同一实现。
+    let bin = env!("CARGO_BIN_EXE_game-tools");
+    let d = tempdir();
+    let dump = d.path().join("rams.bin");
+    let state = d.path().join("rust.state.jsonl");
+    std::fs::write(&dump, vec![0u8; 2048]).unwrap();
+    let mut p = [0u8; 256];
+    p[0x05] = 0x40;
+    write_state(&state, &[(1, p)]);
+    let out = Command::new(bin)
+        .arg("slot-timeline")
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
+        .args(["--slots", "0-0", "--diff-only"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("首个翻转: f1"));
+}
