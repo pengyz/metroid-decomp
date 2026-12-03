@@ -32,7 +32,11 @@ FCEUX_SHA = "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d"
 # FCEUX 2.2.3 的 joypad.set 键名是**首字母大写的官方名**：小写 "a"/"right" 不报错但被忽略
 # （#349 实测：lowercase 只有 Start/Select 的路径偶然通，A/方向全部丢，密码屏因此一个字都进不去）。
 BUTTON_ORDER = ["a", "b", "select", "start", "up", "down", "left", "right"]
-FCEUX_BUTTON_NAME = {"a": "A", "b": "B", "select": "Select", "start": "Start",
+# 实测（#349）：FCEUX 2.2.3 对本批键名的接受并不统一——
+#   start/select 必须小写（大写 Start/Select 被静默忽略 → 留在标题屏）；
+#   A/方向必须首字母大写（小写 a 被静默忽略）。
+# 这是该版本实现的怪癖，不是笔误；改动前先跑 /tmp 单键对照。
+FCEUX_BUTTON_NAME = {"a": "A", "b": "B", "select": "select", "start": "start",
                      "up": "Up", "down": "Down", "left": "Left", "right": "Right"}
 
 
