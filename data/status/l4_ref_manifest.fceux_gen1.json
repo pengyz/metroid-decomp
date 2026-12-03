@@ -1,0 +1,1383 @@
+{
+  "schema": "l4-ref-manifest.fceux-gen1",
+  "oracle": "fceux-2.2.3",
+  "judge": "inner224-palette-remap",
+  "cells": [
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f00960_after-right.png",
+      "old_mesen_sha256": "c9d48c68dd5a9c43cfc47ec766ac68da8968000d8d7089595202d690f8c00c8c",
+      "new_fceux_sha256": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+      "status": "diff",
+      "diff_pixels": 12613
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01060_after-left.png",
+      "old_mesen_sha256": "5066d34ccb039601b8154176378d8e5076dd92c0536127bd6cb84b3bb0838dea",
+      "new_fceux_sha256": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+      "status": "diff",
+      "diff_pixels": 15332
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01130_after-jump.png",
+      "old_mesen_sha256": "856be5a350344b943e5fe9e20a5834c3c6ee6a404c9a59731ac1cad67d024f41",
+      "new_fceux_sha256": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+      "status": "diff",
+      "diff_pixels": 13100
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01225_bullet-mid-2.png",
+      "old_mesen_sha256": "e7207a770984dc445c734340b6bd640d5b29d719f35309593ac3f0c8963a40fe",
+      "new_fceux_sha256": "bae0f8bc2174e512bfa02726144230e24a64d03e36df4198a980153b943e96e5",
+      "status": "diff",
+      "diff_pixels": 13000
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01230_after-shoot.png",
+      "old_mesen_sha256": "6fb296b3c25b7ff9880cf9fc7d4ab0e3d8a8ef268bfb7e207c776cf6983cc438",
+      "new_fceux_sha256": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+      "status": "diff",
+      "diff_pixels": 13005
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01235_bullet-late.png",
+      "old_mesen_sha256": "0cb637ddfb2a806423e751bb256fae89857cee8db54753f8b1f561547352d4cd",
+      "new_fceux_sha256": "b70f7b2672cff69f228408a0e539eae371ea519c9599c28172af0b7bbbcba45a",
+      "status": "diff",
+      "diff_pixels": 13024
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01360_combo-action.png",
+      "old_mesen_sha256": "618d42fe6410ee02e2a1a3aa175cb5f8c174d12ec82ab8713be4ea5cc495b090",
+      "new_fceux_sha256": "345bad9f6db0d148853b3dc57206ceb1f57bf5729107d93ce55bc4ff1855444f",
+      "status": "diff",
+      "diff_pixels": 13448
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01125_jump-shoot.png",
+      "old_mesen_sha256": "9e84e3f0e297d4bc753dc7e883f19927be2090ba0c4baad8c49297c90a84d614",
+      "new_fceux_sha256": "04bc3096507f566f4ef7d164fa9f1997f611967266eadc49932fa7e51694b135",
+      "status": "diff",
+      "diff_pixels": 13101
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01135_landing-early.png",
+      "old_mesen_sha256": "4388df4a2b3730760ca880c948bb9dd6e4b84a0560ea6bb760bf02da44f61bdd",
+      "new_fceux_sha256": "d907092a8521a1ba0efe8459d288311d11c8dc1ecd9672972cb5f2809c7c4b5b",
+      "status": "diff",
+      "diff_pixels": 13069
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01145_landing-settled.png",
+      "old_mesen_sha256": "ee419a1fd960758c4be9d8151c9292df19b192a101706f1d8e99082267400cf6",
+      "new_fceux_sha256": "86de003c5fda9585102cb3556048cadf1d3f40c94c6b25045f969fade6b7eb86",
+      "status": "diff",
+      "diff_pixels": 13003
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01220_bullet-midflight.png",
+      "old_mesen_sha256": "68fc0f32fe593517d3c382eed0ce59e3c749913beadf9e2e0a3596101038f022",
+      "new_fceux_sha256": "4beef17f1c9dc79fd5bdb4f46d3f3b258b9d603316a4ab119d33d36bfd4798d9",
+      "status": "diff",
+      "diff_pixels": 13013
+    },
+    {
+      "case": "case-001-game-start-samus-interaction",
+      "file": "case-001-game-start-samus-interaction_f01610_end.png",
+      "old_mesen_sha256": "5ed4060e933f5483cdac16dcf91107046dafe5767e6cd42b5662c92884387b14",
+      "new_fceux_sha256": "304b4bd0a97b6dfef66e91b67b684968fa712ddd306128b8af232e4ac90fc361",
+      "status": "diff",
+      "diff_pixels": 11102
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01080_at-door.png",
+      "old_mesen_sha256": "c357aa155f6f389cb38fb67bd87d0df2f27ed65713c05ef30cbf8e8d7e8e3247",
+      "new_fceux_sha256": "7bb78099a7eaf5ab46a92767f519e16f385338cd1836abda48169fd3842f238c",
+      "status": "diff",
+      "diff_pixels": 7513
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01110_bullet-out.png",
+      "old_mesen_sha256": "cd09605e13ffd18410204463f99f2674fcd70ea0904f11f4af5c69e8ae960f71",
+      "new_fceux_sha256": "75a617cf53ef8f61db0cd1e79564204e46c8ee36593f414603697e8885d9468b",
+      "status": "diff",
+      "diff_pixels": 2479
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01160_door-open.png",
+      "old_mesen_sha256": "d7dea0ae7b68586d2f2d2de60fbe87bb1975a80e2d98717f0a666afb1bd9c52a",
+      "new_fceux_sha256": "2a2f74f416a0ba9f54edec474652c4193071a59b83f0159f2e8a778db1c66122",
+      "status": "diff",
+      "diff_pixels": 2667
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01250_door-enter.png",
+      "old_mesen_sha256": "cf8b320104fe365c6ffffc97e8a698a6bea7a40ab0b1bb641d6bd08d4332752b",
+      "new_fceux_sha256": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+      "status": "diff",
+      "diff_pixels": 2243
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01310_scrolling.png",
+      "old_mesen_sha256": "cf8b320104fe365c6ffffc97e8a698a6bea7a40ab0b1bb641d6bd08d4332752b",
+      "new_fceux_sha256": "3e42a79f67aed7d57db85850c607d025d06a2bc5e31968c7eec46aedf22afbb1",
+      "status": "diff",
+      "diff_pixels": 2243
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01460_neighbor-room.png",
+      "old_mesen_sha256": "f94765f2a4c363265b9f22396e478473069ffc6920bd024afac4dbc864843bbf",
+      "new_fceux_sha256": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed",
+      "status": "diff",
+      "diff_pixels": 2266
+    },
+    {
+      "case": "case-002-door-blue-interaction",
+      "file": "case-002-door-blue-interaction_f01610_end.png",
+      "old_mesen_sha256": "f94765f2a4c363265b9f22396e478473069ffc6920bd024afac4dbc864843bbf",
+      "new_fceux_sha256": "d52ea6822bf65c8006ceb656800e36b045ef3fcb6b51bd3b8c9aa64eebd05bed",
+      "status": "diff",
+      "diff_pixels": 2266
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01010_r100.png",
+      "old_mesen_sha256": "188710c197c6b672b7fb21084dc62bd29d8f2f0888b33b9a5c7b67bd264f5630",
+      "new_fceux_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+      "status": "diff",
+      "diff_pixels": 9984
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01090_l60.png",
+      "old_mesen_sha256": "79e1eb2af1fd76143f89e7738253dfb1711731d2b15683594f95afd3cac5e5b5",
+      "new_fceux_sha256": "6ff30b15a4df92693d09bc7d0b63dc01891b2901506bfc2927957f6ca953f37c",
+      "status": "diff",
+      "diff_pixels": 13769
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01170_l140.png",
+      "old_mesen_sha256": "2e5eaaa8ce9fa9bf227dffc8392ac8ef4f6c5d2be325ad3ea8581e59ff04c6e6",
+      "new_fceux_sha256": "624227fd25d1ba3ee7c2dab68527455d31f1c6fc6cf9645874038728bae3df82",
+      "status": "diff",
+      "diff_pixels": 3631
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01270_l240.png",
+      "old_mesen_sha256": "aa935885e7de53a718b29980ce67922ff4e2179eb4671a779a6e40d92bf75150",
+      "new_fceux_sha256": "708ac27d8b42a9e883c2574537b68cdd61346b2897879d7bb349a8d81313cbe2",
+      "status": "diff",
+      "diff_pixels": 3567
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01360_l330.png",
+      "old_mesen_sha256": "e02e40589b6c2cc0f3be3dd99114b7470754378538d41ea3157de8d68ae9bc91",
+      "new_fceux_sha256": "f045ff103e40166518693db69259659d55819fcc170a94b0bd8760cdc39e8ec6",
+      "status": "diff",
+      "diff_pixels": 3573
+    },
+    {
+      "case": "case-collide-probe",
+      "file": "case-collide-probe_f01370_end.png",
+      "old_mesen_sha256": "d85814adb08f50a3c9297a9ccde64c6932203c55124a4d36208684e9aef41523",
+      "new_fceux_sha256": "770a503ba8dadc8715047b65a3ee7e6366b2c2fc20fd5d7c49f92e02875c853d",
+      "status": "diff",
+      "diff_pixels": 3631
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f00960_after-right.png",
+      "old_mesen_sha256": "c9d48c68dd5a9c43cfc47ec766ac68da8968000d8d7089595202d690f8c00c8c",
+      "new_fceux_sha256": "ff73023f40724e62181fb7570c5998a4263550996967ca159702a00233652f7c",
+      "status": "diff",
+      "diff_pixels": 12613
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f01060_after-left.png",
+      "old_mesen_sha256": "5066d34ccb039601b8154176378d8e5076dd92c0536127bd6cb84b3bb0838dea",
+      "new_fceux_sha256": "33f3ee00744a75ef310c429572a6919cf9753b405b935745dc557620fc4c8d6e",
+      "status": "diff",
+      "diff_pixels": 15332
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f01130_after-jump.png",
+      "old_mesen_sha256": "70f476092bb39537aed03fde7f4f63b39e83039c9ccd5b75cb44d7a5abc9ffcb",
+      "new_fceux_sha256": "2c32c98d20e4bac45109d48efd4b27188ee4b3a74528e7aab47d54a86e8fd242",
+      "status": "diff",
+      "diff_pixels": 13058
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f01230_after-shoot.png",
+      "old_mesen_sha256": "6fb296b3c25b7ff9880cf9fc7d4ab0e3d8a8ef268bfb7e207c776cf6983cc438",
+      "new_fceux_sha256": "5686d600604f37270b1db75ad757bf78cec01fa241962d03a97f9d6fe98602f2",
+      "status": "diff",
+      "diff_pixels": 13005
+    },
+    {
+      "case": "case-crawlprobe",
+      "file": "case-crawlprobe_f01370_end.png",
+      "old_mesen_sha256": "adc049b174ea650f667edf9ef80823b852cdfab28697f68d629a4c55038d36cd",
+      "new_fceux_sha256": "64b1e47181c02a62d10df81b3310d141771d910719afcceb1f7408dc49ad1143",
+      "status": "diff",
+      "diff_pixels": 11364
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f00800_intro-end.png",
+      "old_mesen_sha256": "6f774514c54564395476cd6f9ec00f4c98d95f66aa63ca66eefeb72f93da2445",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "diff",
+      "diff_pixels": 4263
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f00960_armed.png",
+      "old_mesen_sha256": "1e319d1945a667dc9af39d803ccd4b507fe23acb21c896c61c9f2b761aa0022b",
+      "new_fceux_sha256": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66",
+      "status": "diff",
+      "diff_pixels": 4473
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01040_idle-check.png",
+      "old_mesen_sha256": "ea9f47da9a6c02e926e76655c91ddcb5388cc35e78e7efeb5bf378958097ae38",
+      "new_fceux_sha256": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306",
+      "status": "diff",
+      "diff_pixels": 4404
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01120_activate.png",
+      "old_mesen_sha256": "762d2b162ee81e0a7ef84aab0ea64950b45f93ea53f8a57831d44fe9c123dee7",
+      "new_fceux_sha256": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35",
+      "status": "diff",
+      "diff_pixels": 4127
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01200_moving.png",
+      "old_mesen_sha256": "38f07bda7371dfa214697dfdd2d0c14bf3c9f0ec76e7dcfed816ef9438587d78",
+      "new_fceux_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+      "status": "diff",
+      "diff_pixels": 3891
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01207_transition-core.png",
+      "old_mesen_sha256": "788d6984576bb13490a00df106ec8ec4a1c2f966e544debd99f7ffce8d65c029",
+      "new_fceux_sha256": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01300_fading.png",
+      "old_mesen_sha256": "e57778a26612e45ba4ebf912e5c19be7382b63e50ef214f3e9f5e2490b750d74",
+      "new_fceux_sha256": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2",
+      "status": "diff",
+      "diff_pixels": 14062
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01420_transition.png",
+      "old_mesen_sha256": "e57778a26612e45ba4ebf912e5c19be7382b63e50ef214f3e9f5e2490b750d74",
+      "new_fceux_sha256": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2",
+      "status": "diff",
+      "diff_pixels": 14062
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01560_settle.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea",
+      "status": "diff",
+      "diff_pixels": 14339
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01620_load.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "9302fd13a76a446898f1aa695c54f8a2556e46616c3836862f9d7dce1a41f9e1",
+      "status": "diff",
+      "diff_pixels": 14338
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01700_done.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "18e6481901b100b788752243576c038386097722e95e06791c8bb50174d6eec2",
+      "status": "diff",
+      "diff_pixels": 14152
+    },
+    {
+      "case": "case-elev-norf-room-load",
+      "file": "case-elev-norf-room-load_f01600_end.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27",
+      "status": "diff",
+      "diff_pixels": 14339
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f00800_intro-end.png",
+      "old_mesen_sha256": "6f774514c54564395476cd6f9ec00f4c98d95f66aa63ca66eefeb72f93da2445",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "diff",
+      "diff_pixels": 4263
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f00960_armed.png",
+      "old_mesen_sha256": "1e319d1945a667dc9af39d803ccd4b507fe23acb21c896c61c9f2b761aa0022b",
+      "new_fceux_sha256": "17bacc9ababbab315c25970100a8f29ff5e44752ea8cc2a1556b82d264784d66",
+      "status": "diff",
+      "diff_pixels": 4473
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01040_idle-check.png",
+      "old_mesen_sha256": "ea9f47da9a6c02e926e76655c91ddcb5388cc35e78e7efeb5bf378958097ae38",
+      "new_fceux_sha256": "fcdcb0d675cf0705b0b4b7d2bd1fa5ca1fd0f7e66dde347e8b60149e62b85306",
+      "status": "diff",
+      "diff_pixels": 4404
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01120_activate.png",
+      "old_mesen_sha256": "762d2b162ee81e0a7ef84aab0ea64950b45f93ea53f8a57831d44fe9c123dee7",
+      "new_fceux_sha256": "3c4f842b2b6544b180b4bcb4eb1009ef5c266fa3319250d7908b854ba774eb35",
+      "status": "diff",
+      "diff_pixels": 4127
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01200_moving.png",
+      "old_mesen_sha256": "38f07bda7371dfa214697dfdd2d0c14bf3c9f0ec76e7dcfed816ef9438587d78",
+      "new_fceux_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+      "status": "diff",
+      "diff_pixels": 3891
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01207_transition-core.png",
+      "old_mesen_sha256": "788d6984576bb13490a00df106ec8ec4a1c2f966e544debd99f7ffce8d65c029",
+      "new_fceux_sha256": "967c4262ec3c40744796d040d649d86baa5cc076047756629c79f140e6714b6c",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01300_fading.png",
+      "old_mesen_sha256": "e57778a26612e45ba4ebf912e5c19be7382b63e50ef214f3e9f5e2490b750d74",
+      "new_fceux_sha256": "8e98e1fbda27c53ee3ab78fbc99a6d737f7950fe6a0a0a698882e18316b270c2",
+      "status": "diff",
+      "diff_pixels": 14062
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01420_transition.png",
+      "old_mesen_sha256": "e57778a26612e45ba4ebf912e5c19be7382b63e50ef214f3e9f5e2490b750d74",
+      "new_fceux_sha256": "35032cb95347b15727b05b6f4c68d3908e57b776884f6376b505099fa2dd3ea2",
+      "status": "diff",
+      "diff_pixels": 14062
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01560_settle.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "ba85908f0d43414f0b4b1fc3bcb1da4dfd0112a3725f10ef901d3676a60e75ea",
+      "status": "diff",
+      "diff_pixels": 14339
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "file": "case-elev-norfair-transition_f01600_end.png",
+      "old_mesen_sha256": "13dca7a322ec74bd0702b935622e8c413081e9ef28d788c3c6ea472ebedba2a7",
+      "new_fceux_sha256": "98a7917bd8a12eaac74763e10340a91a6d6f8c46ac106d0aa82797d8cd064e27",
+      "status": "diff",
+      "diff_pixels": 14339
+    },
+    {
+      "case": "case-fcprobe",
+      "file": "case-fcprobe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-fcprobe",
+      "file": "case-fcprobe_f00460_end.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01010_walk-mid.png",
+      "old_mesen_sha256": "188710c197c6b672b7fb21084dc62bd29d8f2f0888b33b9a5c7b67bd264f5630",
+      "new_fceux_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+      "status": "diff",
+      "diff_pixels": 9984
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01150_pre-jump.png",
+      "old_mesen_sha256": "b86658a71ea436d773f0153807eeb9c1f5d0d258e19c050df1ae0837270b95f9",
+      "new_fceux_sha256": "ea3089970754844021f2a25b1c72e6827b497ad01db1c6219334f3842142034f",
+      "status": "diff",
+      "diff_pixels": 7479
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01165_takeoff.png",
+      "old_mesen_sha256": "bb074cb75a3efde53aa82c18483accfed2c9294dd459c924102a3c568f5ab5a9",
+      "new_fceux_sha256": "7ffc981ff11f2401b442afc26788680e56583c7ce1881658b1de9561b6a57014",
+      "status": "diff",
+      "diff_pixels": 8105
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01190_rise.png",
+      "old_mesen_sha256": "37f36cd3a28ad82852717c04df17ee3d277d9f44f2f2ea125e4022309348f66c",
+      "new_fceux_sha256": "cf65c8b86493a6ca7c61bd028be4d6ffd12f4903d48a180d19d8b714514abbee",
+      "status": "diff",
+      "diff_pixels": 7878
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01215_peak.png",
+      "old_mesen_sha256": "5a32df615c100272e08946e70cca290da2721ef716fa702cdb8a8ef84aa5ed7b",
+      "new_fceux_sha256": "e4c9b52fbb36a0647a52e6eb3f0e8c1ea336fd6caacba77ae2f9dfef42125d50",
+      "status": "diff",
+      "diff_pixels": 6826
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01240_land.png",
+      "old_mesen_sha256": "211253931f385a861b4cb73cba802d0505365db8c849e91fc934f340b66be4dc",
+      "new_fceux_sha256": "c9cc8db898f922310a296aeb5f917929f001bdc52ebf075771afca8aa7c769f9",
+      "status": "diff",
+      "diff_pixels": 5348
+    },
+    {
+      "case": "case-jumpledge-probe",
+      "file": "case-jumpledge-probe_f01260_land-settled.png",
+      "old_mesen_sha256": "e38f8d09986e69896d922f85ed1b4eaff0f255c8f6692fbaf02b5c95714d11fa",
+      "new_fceux_sha256": "68cec0ad412848c5556ac57c2daf599a9a471db827d5fc89e17db4c075dfa182",
+      "status": "diff",
+      "diff_pixels": 7976
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01020_at-enemy.png",
+      "old_mesen_sha256": "ef259e322b18525fb21e7f5469d6058e7f02b11aeff29c6ea2e706eed17139ab",
+      "new_fceux_sha256": "8a2641c7150d4d1802bcb75a694bcd19380cbd6c56ff0d8c1a962bd9b4b77e3a",
+      "status": "diff",
+      "diff_pixels": 9899
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01050_hit-1.png",
+      "old_mesen_sha256": "0f4b2426d93b2f36daad702b193338413a352bad30a670a1d9f44850492a48df",
+      "new_fceux_sha256": "e3b25d7410104d9319db6b074c5e0287436529e51a24cf217326c0bcb9892924",
+      "status": "diff",
+      "diff_pixels": 3060
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01080_hit-2.png",
+      "old_mesen_sha256": "9199b09cae2ca1815a56d8e38435d3c30f99989533f70ba9ae2c59f492372d12",
+      "new_fceux_sha256": "4d26083617d647a8db20db0768b9bdad704b60a1549efb8e5105988a4aa27d24",
+      "status": "diff",
+      "diff_pixels": 3036
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01110_dying.png",
+      "old_mesen_sha256": "930648dae16acc41c43c7b9b26a9ed03bae8c70c79d457b3a8c688a6e8dc097d",
+      "new_fceux_sha256": "d03c836787049811fa0f42b7599688ffe0b7494c91e9a6b129a5e5f4007f6a04",
+      "status": "diff",
+      "diff_pixels": 3036
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01160_dead.png",
+      "old_mesen_sha256": "2a2247b1bdf7b96a291cd0db7d55cfa7d63318b71633c48e01e100cd16f74306",
+      "new_fceux_sha256": "4f9ed4d874bf22fc9930be0abf8873f3c80223d520ee99e142061f0dbcd10302",
+      "status": "diff",
+      "diff_pixels": 2982
+    },
+    {
+      "case": "case-killenemy-probe",
+      "file": "case-killenemy-probe_f01260_after.png",
+      "old_mesen_sha256": "39bbd5a606fb9de1bdda876e7a2ee97d5c0458e43de5bd52f7dab148339215bb",
+      "new_fceux_sha256": "f512275c18cd7339f1c7c5c1e688926dd26bb1db19c1a82f66643c85d65d5a89",
+      "status": "diff",
+      "diff_pixels": 3013
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f00990_left-80.png",
+      "old_mesen_sha256": "38a111f0f4c788f0fce3f84590242036f04f922a17d887526faa0bc1953ddefa",
+      "new_fceux_sha256": "9b78b21f26664500fae6abe3747fa9879f562f06e758467b8d8575a2ee2adae3",
+      "status": "diff",
+      "diff_pixels": 15863
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f01090_left-180.png",
+      "old_mesen_sha256": "fc50896792ab637abc5c9797269b3c0413c8e4bf3b8d13dcdf555c4b34a14e40",
+      "new_fceux_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f01190_left-280.png",
+      "old_mesen_sha256": "911656598a74761eba8afce705b14ea6c07a70e401c269ba62d38646908229de",
+      "new_fceux_sha256": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f01260_left-350.png",
+      "old_mesen_sha256": "7d24b8c76b82da39e2267a3734d13a04cab414a892e9eb07482758b19c931f81",
+      "new_fceux_sha256": "53755564cf1e27d14e944a599c268183f20f98c1563ab8d7daebe0e978803dbd",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-leftwalk-probe",
+      "file": "case-leftwalk-probe_f01270_end.png",
+      "old_mesen_sha256": "25bdfe1da9aa2de54431fec7894c15c994d862af20135530bb3cf5db619b12c3",
+      "new_fceux_sha256": "0626dea32cdb128fc31fc9fcc51b70e956f27c91a528a4cbb13c91610418ebf6",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01090_l180.png",
+      "old_mesen_sha256": "fc50896792ab637abc5c9797269b3c0413c8e4bf3b8d13dcdf555c4b34a14e40",
+      "new_fceux_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01290_l380.png",
+      "old_mesen_sha256": "995cb78b2ddd25fdca41d5917a1eeb56f1aa59f50d6a795ba9c2b8483e7c9474",
+      "new_fceux_sha256": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01490_l580.png",
+      "old_mesen_sha256": "40549799a2ecb1bea4df2e40ecd78128c9625b8ff802d355c5530034cbefad46",
+      "new_fceux_sha256": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01690_l780.png",
+      "old_mesen_sha256": "c505baece60375fd15728922a1854d11cde4b04a806b0bf582b36b39188b369c",
+      "new_fceux_sha256": "4d09c5fe2bf298147d38e21a89c54d2898578cc704feb7a5a388553e33b3869f",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01860_l950.png",
+      "old_mesen_sha256": "1587164295924c52e31f3d6c050825fcb5b965c2064fe9f53374c5ea8ccec9d3",
+      "new_fceux_sha256": "2a20459efda178f323d71e0ed985aadf082c90bf83eba5df4d61a5cf201af8b9",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-leftwalk-probe2",
+      "file": "case-leftwalk-probe2_f01870_end.png",
+      "old_mesen_sha256": "4c84648c057329e3279c4b45a3b87b5677a2efca1891be9ee7eef85164305857",
+      "new_fceux_sha256": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-mechanism-door-negative",
+      "file": "case-mechanism-door-negative_f00470_approach.png",
+      "old_mesen_sha256": "680da3044fb3e370daf3187a0d7df55fc325288dc4d074fbfa47b7a92d1a382f",
+      "new_fceux_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+      "status": "diff",
+      "diff_pixels": 26
+    },
+    {
+      "case": "case-mechanism-door-negative",
+      "file": "case-mechanism-door-negative_f00481_door-trigger.png",
+      "old_mesen_sha256": "680da3044fb3e370daf3187a0d7df55fc325288dc4d074fbfa47b7a92d1a382f",
+      "new_fceux_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+      "status": "diff",
+      "diff_pixels": 26
+    },
+    {
+      "case": "case-mechanism-door-negative",
+      "file": "case-mechanism-door-negative_f00600_end.png",
+      "old_mesen_sha256": "5b16c30e1e0d8394937ad16cd61c6e4297f8fe108a1723fc65ad6488b334389e",
+      "new_fceux_sha256": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2",
+      "status": "diff",
+      "diff_pixels": 10054
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00470_approach.png",
+      "old_mesen_sha256": "73838fc23416642bafb7a6ebdfd6032d3ed199a6f221e41422e159bfa5c0b056",
+      "new_fceux_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+      "status": "diff",
+      "diff_pixels": 21575
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00481_door-trigger.png",
+      "old_mesen_sha256": "d67774b21e79e17ec91847c8ddb350243f9f738eed332cccd81ce98c251e37dd",
+      "new_fceux_sha256": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+      "status": "diff",
+      "diff_pixels": 21604
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00486_load-chain.png",
+      "old_mesen_sha256": "dd3d0abd89e33386de39d6bc2401b573381d64143971ce57691db517d664e2ac",
+      "new_fceux_sha256": "fcd3bb873b88de122c87aa3003f9c052f664a5ac3b55173fffd2a37fde9d1c56",
+      "status": "diff",
+      "diff_pixels": 21688
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00500_transition.png",
+      "old_mesen_sha256": "6204d7539fbb7ee6fd3a06a79d13508455eb5e49c6f1ae14b2f61366a5a98b93",
+      "new_fceux_sha256": "2b86dad2fe1f881eaccd2cbf137a93554855c74f174218c8cedb683950f99a9e",
+      "status": "diff",
+      "diff_pixels": 22411
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00560_in-room.png",
+      "old_mesen_sha256": "a6a8d2ee93a8327918247fa16086b00414906e80d45a42d408ce05dc568209c1",
+      "new_fceux_sha256": "a5d99796e6ed8c613137e7d89522756d2c1a14416c689d1ed1ef4ebb4156153a",
+      "status": "diff",
+      "diff_pixels": 22740
+    },
+    {
+      "case": "case-mechanism-door-transition",
+      "file": "case-mechanism-door-transition_f00600_end.png",
+      "old_mesen_sha256": "7236c2b74b155e860dcb6b831d69211d91f78fb6b38b75ffae8ec90809c3dc97",
+      "new_fceux_sha256": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2",
+      "status": "diff",
+      "diff_pixels": 24144
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00661_pre-conflict.png",
+      "old_mesen_sha256": "1eb9df4791a6f810556a9ac2ba7a525ce3d84ced2029ed7482866f8388baac76",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23249
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00662_first-rl.png",
+      "old_mesen_sha256": "b9088d1e237b4c91d6e40b5390c266c26f359157f949727e7eddf888de518476",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23197
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00670_rl-plus-b.png",
+      "old_mesen_sha256": "3d06002f1117aeb9dfaeb6cd5f8fa64b8a32b35314b8fed5ffcac8f869690036",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23222
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00671_c671.png",
+      "old_mesen_sha256": "62c1f0fcbc131df65b468f689a2c0be1918437f3129269cb611839f3787b84cf",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23225
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00672_c672.png",
+      "old_mesen_sha256": "5380c98a87e1e2e2dae0f7c4182f6f1863e97d383776ad7dcd65c8d84941a62d",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23333
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00673_c673.png",
+      "old_mesen_sha256": "48bb94b9fc5721f70f27089d79ac0b99cad0c1eedd938f6144ca6a78565b58b4",
+      "new_fceux_sha256": "a2bc70cbb57140f11efbf29540fc43f696898daacdc620c6f60457a4e94b72fa",
+      "status": "diff",
+      "diff_pixels": 23432
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00674_c674.png",
+      "old_mesen_sha256": "472b8dd8ce846cb75162621d6909cb206218938cebb2cad02ad8e3acc287ed95",
+      "new_fceux_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+      "status": "diff",
+      "diff_pixels": 23427
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00676_c676.png",
+      "old_mesen_sha256": "472b8dd8ce846cb75162621d6909cb206218938cebb2cad02ad8e3acc287ed95",
+      "new_fceux_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+      "status": "diff",
+      "diff_pixels": 23423
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00678_c678.png",
+      "old_mesen_sha256": "547f23f39303b38c2d5043b2d3b010df96e48621a5b9b16e908e22035f7dc79e",
+      "new_fceux_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+      "status": "diff",
+      "diff_pixels": 23593
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00680_after-conflict.png",
+      "old_mesen_sha256": "daab497e1d0d5a78aa51b89685d36b556169d00e061bf9bb0420c5c418f834a2",
+      "new_fceux_sha256": "2e45d41c48b1573e259203e2c98ca85ba6ec06a1144680c5904813b02d303ffc",
+      "status": "diff",
+      "diff_pixels": 23794
+    },
+    {
+      "case": "case-mechanism-input-conflict",
+      "file": "case-mechanism-input-conflict_f00700_end.png",
+      "old_mesen_sha256": "00fdcaabbe1094c80356314f0a4c18d9baa0eba5c89c0a04a305627d28876788",
+      "new_fceux_sha256": "34acbfa71920692d0158a9edce31155895bca9c0291306410d9600425ce43731",
+      "status": "diff",
+      "diff_pixels": 23920
+    },
+    {
+      "case": "case-mechanism-morphball",
+      "file": "case-mechanism-morphball_f00476_pre.png",
+      "old_mesen_sha256": "2c33c0669badd49e1868cc79f3925b6ac1bb0a3bb9ff10fedce3580015c05a75",
+      "new_fceux_sha256": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+      "status": "diff",
+      "diff_pixels": 347
+    },
+    {
+      "case": "case-mechanism-morphball",
+      "file": "case-mechanism-morphball_f00570_ball-exit.png",
+      "old_mesen_sha256": "38853ab384300e68a77502b1b8c1c7c6cd320cc4442bdd984925c54c7baf92aa",
+      "new_fceux_sha256": "91bf1ee6b19fccf096486460e696c04974328a571ed7e0d0630bedc7c5537ed0",
+      "status": "diff",
+      "diff_pixels": 11381
+    },
+    {
+      "case": "case-mechanism-morphball",
+      "file": "case-mechanism-morphball_f00588_tail588.png",
+      "old_mesen_sha256": "bc1f2226d6f9431920baec151284492bfa2372be158a3a7de057224ca351ae23",
+      "new_fceux_sha256": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68",
+      "status": "diff",
+      "diff_pixels": 11126
+    },
+    {
+      "case": "case-mechanism-morphball",
+      "file": "case-mechanism-morphball_f00600_end.png",
+      "old_mesen_sha256": "662558ea5af5c1c86ad2ede931cb9922dcb554e1a343030673487d2d035da3dd",
+      "new_fceux_sha256": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840",
+      "status": "diff",
+      "diff_pixels": 11114
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01588_wall-takeoff.png",
+      "old_mesen_sha256": "b121b18d8311d90ff4a214392d2fbd22c1bfb394867682201723e8d2457b5781",
+      "new_fceux_sha256": "433a7b7543b5f104a918c08e67b82b30c634192f467adc36aa1c627f9ab69f36",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01594_wall-rise0a.png",
+      "old_mesen_sha256": "085fe39911527d6d7dd8582dd536e2946456f9c11de2d2fac80f36d60e406ac1",
+      "new_fceux_sha256": "2e2bd3bda10cbb2b602392716eb4dc53ef7b6ab9e371b328c3fb417f793dc022",
+      "status": "diff",
+      "diff_pixels": 5075
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01600_wall-rise1.png",
+      "old_mesen_sha256": "a2c96642ebd9f7bd63f59f9e95a35fdc29839d036ccf27174a27043a770fa5b5",
+      "new_fceux_sha256": "6eb658b53c9f18018e51bd6e0bf0459a50b40890ab95cfe271ad6a921f086da1",
+      "status": "diff",
+      "diff_pixels": 5222
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01606_wall-rise1b.png",
+      "old_mesen_sha256": "aae61f8b1d074ed24fb061b780e98238339cd4ebb668446bfa0f7aee3dcc535b",
+      "new_fceux_sha256": "22401bc775147bdc5252427d1089a45c1c0172e927aeb8270318ca3e74866570",
+      "status": "diff",
+      "diff_pixels": 5180
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01612_wall-rise2.png",
+      "old_mesen_sha256": "0db2dcb317eaeee49c6ff541dedd2731507696b0a9704931603a8faaf2869df9",
+      "new_fceux_sha256": "072ac3dac8f86a25fd790c5ed626cbb046257c08a32f4f35bcf386100aac83a6",
+      "status": "diff",
+      "diff_pixels": 5214
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01618_wall-rise2b.png",
+      "old_mesen_sha256": "8c1d391397ecede8cca1ebd5b2d1fc8222f47e5bebbe0329be57567f5463ae60",
+      "new_fceux_sha256": "1ad30b3732c2d0584cf9df2d7aee7459758764e064b59ab85f7e9f9187c9143e",
+      "status": "diff",
+      "diff_pixels": 5196
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01624_wall-top.png",
+      "old_mesen_sha256": "7b4e47468bdbcf0779b7807abdc559c582d1fa9de030832b54240fd4e3f5beb3",
+      "new_fceux_sha256": "dbf580b7ef7aee915057504017de4b524c8ccb9abee3b9a5f2e17c0736e9e3ef",
+      "status": "diff",
+      "diff_pixels": 5225
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01630_wall-overa.png",
+      "old_mesen_sha256": "4068f21fb9eb78cc3adb4b59fcb3c6db90e040aa50093b54d8751dce49a197c6",
+      "new_fceux_sha256": "b0e0a116f5697a5b1736043b988ccb2e03781ccbb9d9fd60c496271e49f63237",
+      "status": "diff",
+      "diff_pixels": 18668
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01636_wall-over.png",
+      "old_mesen_sha256": "0dbca9900e6f889f9c7e28b3f0f9864e5b055929e8a988f6db6252ed7c4ebc15",
+      "new_fceux_sha256": "88531e10335834d95c9c9f2f8bc9803e8ce771de121d89a44151267e560d778b",
+      "status": "diff",
+      "diff_pixels": 18908
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01642_wall-overb.png",
+      "old_mesen_sha256": "1ad4c76e48cd11c9ff8f32374a3c8f3979553b4f7d4b9157feeb1e74e98e71ac",
+      "new_fceux_sha256": "f332793d159d9bd906f1dee46eb2459722660fcf980b30638a60c18da62529d7",
+      "status": "diff",
+      "diff_pixels": 14900
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01648_pit-land.png",
+      "old_mesen_sha256": "adb095004eb3b0cafeb73f2a39f1124062667324b57fae91073bdaa2d4a11053",
+      "new_fceux_sha256": "2e8acc81cb8794f9d795794309a25f2ee1ef6df06335738acae5a05780cc1b01",
+      "status": "diff",
+      "diff_pixels": 14978
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01654_pit-landb.png",
+      "old_mesen_sha256": "1f37031e23481208eef6b3e724b7bce05d4c7efdaa9fe73240228603778cc2b4",
+      "new_fceux_sha256": "5ced4ddd3f38edea89976da8a140eafc33b526a063cf14eb70c5329093c0dceb",
+      "status": "diff",
+      "diff_pixels": 14971
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01660_wall-jump.png",
+      "old_mesen_sha256": "e1087e210e289ad87fa37af32368767cd9902811ac7fd61459393f46590c88bc",
+      "new_fceux_sha256": "8727526a652a60ee89c7c9927e33d5753aaa7ab07cea0d531654e25af8a01d85",
+      "status": "diff",
+      "diff_pixels": 14977
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01760_pit.png",
+      "old_mesen_sha256": "4c0f755eaa0bd1697c3c073411f20e9c546b032a248cbec0f7f4b0660832c8d2",
+      "new_fceux_sha256": "5d7472b8bff2e088921ded516cdeda9e6a17cf3284060611dd2073ce278cd81a",
+      "status": "diff",
+      "diff_pixels": 22363
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01920_pit-fall.png",
+      "old_mesen_sha256": "a5bd629943fe278fc72ded1d6423f01435c2c10c8016172ffd570de0e52bd749",
+      "new_fceux_sha256": "5f74865a21744782ad45a7f957485485b721ebb74d947db4101ed67c764eed01",
+      "status": "diff",
+      "diff_pixels": 22478
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f01980_pit-jump.png",
+      "old_mesen_sha256": "e65e90d8bad8db66fc61222cc4ad6678a677c0f690e37eb78dbe1cdb288365e8",
+      "new_fceux_sha256": "5d6966b2bae99aa526e52cb42aad0fc580b634973c4507b6eac1f27af972cfde",
+      "status": "diff",
+      "diff_pixels": 21996
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f02020_ball-jump.png",
+      "old_mesen_sha256": "8650ea240b0d50e70b42232de8d181bea6a8b98d28b154442863a840e752aba4",
+      "new_fceux_sha256": "22c21a102137c30d4aeefdbe03e9d18a734c1ba45cc25567e8c520e4a76aaf6a",
+      "status": "diff",
+      "diff_pixels": 22745
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f02080_on-pedestal.png",
+      "old_mesen_sha256": "9c829c5a232bd2cac5709ff8aff9d565c1cb436fa936923a98ab73552d06e96e",
+      "new_fceux_sha256": "fdcb843ebbcd412a9bd5ce6a318ae99248216f63e24a9db35c139d9f133a27f0",
+      "status": "diff",
+      "diff_pixels": 22831
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f02110_after-pickup.png",
+      "old_mesen_sha256": "aea5b82bd7f7c63c483febc43ffc58ec52d99e5ef5704ffbc2fb3943aff6b273",
+      "new_fceux_sha256": "16067ecfd40025ebbbde4b3eee12a4eb8103a219cbe11392ebd020ec3cefadf7",
+      "status": "diff",
+      "diff_pixels": 22831
+    },
+    {
+      "case": "case-morphball-probe",
+      "file": "case-morphball-probe_f02160_end.png",
+      "old_mesen_sha256": "9c829c5a232bd2cac5709ff8aff9d565c1cb436fa936923a98ab73552d06e96e",
+      "new_fceux_sha256": "53d48b58dab1f19f5743e44cd930afa79d7abb58ab0149f231237914b368c233",
+      "status": "diff",
+      "diff_pixels": 22831
+    },
+    {
+      "case": "case-morphball-tail-probe",
+      "file": "case-morphball-tail-probe_f00476_pre.png",
+      "old_mesen_sha256": "2c33c0669badd49e1868cc79f3925b6ac1bb0a3bb9ff10fedce3580015c05a75",
+      "new_fceux_sha256": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+      "status": "diff",
+      "diff_pixels": 347
+    },
+    {
+      "case": "case-morphball-tail-probe",
+      "file": "case-morphball-tail-probe_f00576_tail576.png",
+      "old_mesen_sha256": "cb8fa11b526826257457e340795287b12857b6b36232f386b6ac1ea7253a5a83",
+      "new_fceux_sha256": "f8521a207005b8bdc9260c30fc8a90e65dd9275ea2f8c6411921cbe56d40a73e",
+      "status": "diff",
+      "diff_pixels": 11115
+    },
+    {
+      "case": "case-morphball-tail-probe",
+      "file": "case-morphball-tail-probe_f00588_tail588.png",
+      "old_mesen_sha256": "bc1f2226d6f9431920baec151284492bfa2372be158a3a7de057224ca351ae23",
+      "new_fceux_sha256": "f82f055ad15757f33a233b5ebceba6f8d72e3b8bcfc9d9a12c4910d1b1acfb68",
+      "status": "diff",
+      "diff_pixels": 11126
+    },
+    {
+      "case": "case-morphball-tail-probe",
+      "file": "case-morphball-tail-probe_f00600_end.png",
+      "old_mesen_sha256": "662558ea5af5c1c86ad2ede931cb9922dcb554e1a343030673487d2d035da3dd",
+      "new_fceux_sha256": "041519c679261b94a5448a550fec3ec86bfd1672b0e6bf58d33aaff4b70cb840",
+      "status": "diff",
+      "diff_pixels": 11114
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00320_title.png",
+      "old_mesen_sha256": "8e198f3b73aaabb3989c460ffa938af6140c77101dd878a296080efddd4ccb7e",
+      "new_fceux_sha256": "146daabc7536da1400ca22c43eb2d07340bc1ed580e70cf1450b1d6e09c15e9f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00420_menu.png",
+      "old_mesen_sha256": "927ef440087955c8a36915fab7201a715d3e8172ad39402d58df47e5bf5d416b",
+      "new_fceux_sha256": "eb74257599afca89fc75455343bb1273e0794263c986495ed2ad9f8853c1016f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00530_pwd-screen.png",
+      "old_mesen_sha256": "6a80ab2d4b0295e246dc4083ad871de85a9e2d0476fa8b07cdb10c89f82cb2af",
+      "new_fceux_sha256": "c3b2ceae4e2ba24887a19ee8ccb3d2c8dcd1f4b260b5933d3f08f8f01b53b636",
+      "status": "diff",
+      "diff_pixels": 36
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00700_mid-1.png",
+      "old_mesen_sha256": "15e8ce20460a5d5773e1ee568aba086f3f4ef4572c0ffbff85b139a028ee235a",
+      "new_fceux_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+      "status": "diff",
+      "diff_pixels": 167
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00850_mid-2.png",
+      "old_mesen_sha256": "fc1ceb338e99b7fa3b3d4fbd3b0c29c4e60e599414b846438ef995c2fb6d9d7b",
+      "new_fceux_sha256": "4554c772ec54c3bf0a1590972310125f1b8cd5d99f7ccdad95adaa468712ba38",
+      "status": "diff",
+      "diff_pixels": 223
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f00950_mid-3.png",
+      "old_mesen_sha256": "d75a9ab549ebe3908e59931e1c18d2662d112abee6b1553d513f4188df54f944",
+      "new_fceux_sha256": "50ba90abe9a82c11e6ef7a1820f5aef86c1810cafa1edef40cc9296dd14c10c0",
+      "status": "diff",
+      "diff_pixels": 348
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01100_mid-4.png",
+      "old_mesen_sha256": "0e4b97424fd57d9e7b238cb32d252496bc475e73f7021e194b488412311fcc04",
+      "new_fceux_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+      "status": "diff",
+      "diff_pixels": 399
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01150_pw-done.png",
+      "old_mesen_sha256": "68208de428bb086dc04c8d338921387f5ba567d55c37f27daadd0e7bd1037573",
+      "new_fceux_sha256": "25d5d49ffe821e2fd064ee142ff1d3e8ee83dc9f2444e7e6c476d2f2dee23a6e",
+      "status": "diff",
+      "diff_pixels": 369
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01190_submit.png",
+      "old_mesen_sha256": "68208de428bb086dc04c8d338921387f5ba567d55c37f27daadd0e7bd1037573",
+      "new_fceux_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+      "status": "diff",
+      "diff_pixels": 2063
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01191_dark-window.png",
+      "old_mesen_sha256": "68208de428bb086dc04c8d338921387f5ba567d55c37f27daadd0e7bd1037573",
+      "new_fceux_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+      "status": "diff",
+      "diff_pixels": 2063
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01197_last-dark.png",
+      "old_mesen_sha256": "788d6984576bb13490a00df106ec8ec4a1c2f966e544debd99f7ffce8d65c029",
+      "new_fceux_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01300_post-submit.png",
+      "old_mesen_sha256": "f269fcbb309846f8f840a9d1fd3576806653c6c78fb8cffc1936af020dacd1df",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "diff",
+      "diff_pixels": 18968
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f01430_spawn-t4s.png",
+      "old_mesen_sha256": "f269fcbb309846f8f840a9d1fd3576806653c6c78fb8cffc1936af020dacd1df",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "diff",
+      "diff_pixels": 18968
+    },
+    {
+      "case": "case-password-justin",
+      "file": "case-password-justin_f02390_spawn-t20s.png",
+      "old_mesen_sha256": "e61b95538cae6417b4ebca69715d47715719a7cec88f409af71882ce5424416f",
+      "new_fceux_sha256": "68b94804e0e58579f8009818fbac9869cc1755f8cd2a63b58cd7bebc26c62240",
+      "status": "diff",
+      "diff_pixels": 19957
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f00950_scroll-r30.png",
+      "old_mesen_sha256": "0d6d4a5c9296706b5c07eb0e5fc05f67cfa56056f6c98b292000cde21f1f6c84",
+      "new_fceux_sha256": "30b94b44fa81f60c1fd892d0c68e91cae7dd3c87c3cc41cb671cc94eb4a14adf",
+      "status": "diff",
+      "diff_pixels": 12371
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f00980_scroll-r60.png",
+      "old_mesen_sha256": "aa64f031362c288c727fed8afc88e43a046b1d9b1674baf99795d6f88ae3470f",
+      "new_fceux_sha256": "80f21c31097723e3d123f7b280c3644c158865a6161ea50d9805cbd7b0c8df75",
+      "status": "diff",
+      "diff_pixels": 12507
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01010_scroll-r90.png",
+      "old_mesen_sha256": "188710c197c6b672b7fb21084dc62bd29d8f2f0888b33b9a5c7b67bd264f5630",
+      "new_fceux_sha256": "75380b36ddfe91177c1cca4c3c2fcf1b174eee6bed4d46686b542fe12f932e23",
+      "status": "diff",
+      "diff_pixels": 9984
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01040_scroll-r120.png",
+      "old_mesen_sha256": "b01a2fd723210145259863e50883f86cf639df8782a65602544a66484997f87e",
+      "new_fceux_sha256": "0097a93aac129ddb21e461f950f31f243392e0f117a0d34c4e9cc65e67fd1cfe",
+      "status": "diff",
+      "diff_pixels": 9135
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01070_scroll-r150.png",
+      "old_mesen_sha256": "641e7a45151a4ed475f24030ad3f08f3f4913a77a93607c7b3f5d3f7e6bc4688",
+      "new_fceux_sha256": "5df3544022c172f21d7f086521d8cdf6785f36ff00c4be5d4fa84c2754f82570",
+      "status": "diff",
+      "diff_pixels": 7511
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01100_scroll-r180.png",
+      "old_mesen_sha256": "147d0b3b633fb2e6e9376c150231a1b2a0edeec90554a400122ae2d9f8551854",
+      "new_fceux_sha256": "ca6d421b857e51a1d5e57e09bd36bd659f4147bb5a44dd2b3288f743b30a2d05",
+      "status": "diff",
+      "diff_pixels": 7604
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01130_scroll-r210.png",
+      "old_mesen_sha256": "6b076e2e4bf5907096a4a059ef2566a995e6c0baaca23da047e894f9bbaafb32",
+      "new_fceux_sha256": "0abaa2532c62dae05a7109c629b5bf0bbb20e2fc04a133c3af2d6ffb94815ea8",
+      "status": "diff",
+      "diff_pixels": 7467
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01160_scroll-r240.png",
+      "old_mesen_sha256": "169e2979428ea24a42218777e08fe070436f0ec486c4ffd290d09b48236bae9f",
+      "new_fceux_sha256": "1268699f52ba5629fc98ab36c0bc2c44d9212a209db63fb88872971cd595f0d8",
+      "status": "diff",
+      "diff_pixels": 7480
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01180_scroll-end.png",
+      "old_mesen_sha256": "289add22e04aca1d19c0a2cdb2a07a38047101473ee3cb44b5f8b5da2ec255f8",
+      "new_fceux_sha256": "7719414d2521e4b4451c2e9116d1315ad0b5907c5566f74b69106dfde6a11247",
+      "status": "diff",
+      "diff_pixels": 7524
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01240_scroll-l40.png",
+      "old_mesen_sha256": "36b55f089e68d13b1a3f023caae0f9f96fc2d8525783f13f6a763ccfe79759c3",
+      "new_fceux_sha256": "04e480edf9b945d0e809240304caf7029418e2c4833d430eab1035b8be8db6e1",
+      "status": "diff",
+      "diff_pixels": 7276
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01280_scroll-l80.png",
+      "old_mesen_sha256": "4b4b0726c690eb63897acc4c1be59ebe862dba3276b9451b2f806b603d8af532",
+      "new_fceux_sha256": "4e647b32b46166db2b296c733b63f5d7925727539c5b77c652e55245f633de43",
+      "status": "diff",
+      "diff_pixels": 7287
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01320_scroll-l120.png",
+      "old_mesen_sha256": "d520b9ef6f41d320114b14e74b121e6f474401c9860326c1fa8d073f876d56f1",
+      "new_fceux_sha256": "4c54d5704898816eadea3b48e3405c4b718cf41ed615489ca9a2056c8e1ab0ac",
+      "status": "diff",
+      "diff_pixels": 7292
+    },
+    {
+      "case": "case-scrollseam-probe",
+      "file": "case-scrollseam-probe_f01360_end.png",
+      "old_mesen_sha256": "fcef922f3bf6f07e3c547950a21ee7bb120628caf30de71571ad0c45e5ab49f0",
+      "new_fceux_sha256": "e4987861bf7d25d95c5bc19aee968fbd4ca7c80f2e7dccb2078d082e7dc55bd1",
+      "status": "diff",
+      "diff_pixels": 8380
+    },
+    {
+      "case": "case-shootprobe-probe",
+      "file": "case-shootprobe-probe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-shootprobe-probe",
+      "file": "case-shootprobe-probe_f01270_fire-10.png",
+      "old_mesen_sha256": "159879f91f2cfdc9b49195f650e613cd53365b85701c2eae9cd66382c54cbf81",
+      "new_fceux_sha256": "ecb9d4a8163d7b05c9aab195a0929e95bb6d6c4357db2f0bf20eb43bac9dd980",
+      "status": "diff",
+      "diff_pixels": 3463
+    },
+    {
+      "case": "case-shootprobe-probe",
+      "file": "case-shootprobe-probe_f01275_fire-15.png",
+      "old_mesen_sha256": "901e7177cccd93ee520045dea96d3f472d6fe0350cc49ebee125969a5374b7bd",
+      "new_fceux_sha256": "653bf2bafdebbc8e86be8d3499955a8641b638d6df7ae378a6e8b8326e9f363d",
+      "status": "diff",
+      "diff_pixels": 3517
+    },
+    {
+      "case": "case-shootprobe-probe",
+      "file": "case-shootprobe-probe_f01285_fire-25.png",
+      "old_mesen_sha256": "9aa80ac2e37cb6e5ea09c6191bb9e7018173e49cb4cc9789709011274d7054f9",
+      "new_fceux_sha256": "1d03176b40cd3b74a7b0e0fd12f3fba126f9c32f8cff2dc527b424b210f580ac",
+      "status": "diff",
+      "diff_pixels": 3491
+    },
+    {
+      "case": "case-walkfcprobe",
+      "file": "case-walkfcprobe_f00420_game-in.png",
+      "old_mesen_sha256": "8cbf4a35ef742679841290063a3fc930149ca4da125ff42c7107ef69cacb693c",
+      "new_fceux_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+      "status": "match",
+      "diff_pixels": 0
+    },
+    {
+      "case": "case-walkfcprobe",
+      "file": "case-walkfcprobe_f01090_l180.png",
+      "old_mesen_sha256": "fc50896792ab637abc5c9797269b3c0413c8e4bf3b8d13dcdf555c4b34a14e40",
+      "new_fceux_sha256": "c8950fa7a14e5ae5359fac6a83b3fa29a73790ff197ff0d6c8e8f39e2a093ec8",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-walkfcprobe",
+      "file": "case-walkfcprobe_f01290_l380.png",
+      "old_mesen_sha256": "995cb78b2ddd25fdca41d5917a1eeb56f1aa59f50d6a795ba9c2b8483e7c9474",
+      "new_fceux_sha256": "e71e9963510e0d866d093f0834c6fdde585776f8cdfff2761064ff785eb11f0a",
+      "status": "diff",
+      "diff_pixels": 4748
+    },
+    {
+      "case": "case-walkfcprobe",
+      "file": "case-walkfcprobe_f01490_l580.png",
+      "old_mesen_sha256": "40549799a2ecb1bea4df2e40ecd78128c9625b8ff802d355c5530034cbefad46",
+      "new_fceux_sha256": "c34175b998eace6794a121437e4cce548d1855d7a15124ce4e7edcb5a6d64a70",
+      "status": "diff",
+      "diff_pixels": 4746
+    },
+    {
+      "case": "case-walkfcprobe",
+      "file": "case-walkfcprobe_f01870_end.png",
+      "old_mesen_sha256": "4c84648c057329e3279c4b45a3b87b5677a2efca1891be9ee7eef85164305857",
+      "new_fceux_sha256": "02642e4e03090178dae417e9940ac1bd5cd75eed39b90705e7aa9386ccb91601",
+      "status": "diff",
+      "diff_pixels": 4746
+    }
+  ]
+}
