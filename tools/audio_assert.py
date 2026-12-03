@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import struct
 import sys
@@ -87,6 +88,7 @@ def measure(samples: list[int], lo: int, hi: int) -> tuple[float, int, float, in
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="音频可听断言门禁（PASS/FAIL + 固定退出码）")
     ap.add_argument("--wav", required=True, help="--audio-dump 产物（44.1k/16bit/mono）")
+    ap.add_argument("--json-out", help="把每条断言的结构化结果写成 JSON")
     ap.add_argument(
         "--assert",
         dest="assertions",
@@ -105,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     failed = 0
+    results: list[dict] = []
     print(f"[audio-assert] wav={args.wav} 采样={total}（≈{total // SAMPLES_PER_FRAME} 帧）")
     for label, lo, hi, min_rms, min_nz in specs:
         try:
@@ -124,6 +127,30 @@ def main(argv: list[str] | None = None) -> int:
             f"[{'PASS' if ok else 'FAIL'}] {label} f{lo}-{hi} "
             f"rms={rms:.1f} peak={peak} nonzero={nonzero:.3f} n={n}{why}"
         )
+        results.append(
+            {
+                "id": label,
+                "window": f"{lo}-{hi}",
+                "rms": round(rms, 3),
+                "peak": peak,
+                "nonzero": round(nonzero, 4),
+                "pass": ok,
+                "failure": why.strip(),
+            }
+        )
+
+    if args.json_out:
+        payload = {
+            "schema": 1,
+            "tool": "audio_assert",
+            "wav": args.wav,
+            "samples": total,
+            "asserts": results,
+            "pass": failed == 0,
+        }
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+            f.write("\n")
 
     print(f"[audio-assert] {'PASS' if failed == 0 else 'FAIL'}（{len(specs) - failed}/{len(specs)} 条通过）")
     return 0 if failed == 0 else 1

@@ -4,6 +4,15 @@
 #       OUT_DIR=/tmp/ag GAME_SHELL_BIN=target/debug/game-shell-pc tools/audio_gate.sh
 set -u
 cd "$(dirname "$0")/.."
+JSON_OUT=""
+if [ $# -gt 0 ]; then
+  if [ "$1" = "--json-out" ] && [ $# -ge 2 ]; then
+    JSON_OUT="$2"
+  else
+    echo "[audio-gate] 未知参数：$*（用法：tools/audio_gate.sh [--json-out FILE]）" >&2
+    exit 2
+  fi
+fi
 OUT=${OUT_DIR:-analysis/verify/258-gate}
 BIN=${GAME_SHELL_BIN:-target/debug/game-shell-pc}
 mkdir -p "$OUT"
@@ -38,10 +47,28 @@ printf '790-810 NONE\n811-1000 NONE\n' > "$OUT/pick.script"
 
 rc=0
 python3 tools/audio_assert.py --wav "$OUT/region.wav" \
+  --json-out "$OUT/.assert-region.json" \
   --assert "region_bgm@520-700:rms>=1000:nonzero>=0.8" || rc=1
 python3 tools/audio_assert.py --wav "$OUT/jump.wav" \
+  --json-out "$OUT/.assert-jump.json" \
   --assert "jump_sfx@600-620:rms>=100:nonzero>=0.2" || rc=1
 python3 tools/audio_assert.py --wav "$OUT/item.wav" \
+  --json-out "$OUT/.assert-item.json" \
   --assert "item_bgm_return@820-1000:rms>=300:nonzero>=0.5" || rc=1
+if [ -n "$JSON_OUT" ]; then
+  python3 - "$OUT" "$JSON_OUT" "$rc" <<'PYMERGE'
+import json, pathlib, sys
+out, dst, rc = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3])
+asserts = []
+for name in (".assert-region.json", ".assert-jump.json", ".assert-item.json"):
+    p = out / name
+    if p.exists():
+        asserts.extend(json.loads(p.read_text())["asserts"])
+payload = {"schema": 1, "tool": "audio_gate", "asserts": asserts,
+           "pass": rc == 0 and all(a.get("pass") for a in asserts)}
+dst.parent.mkdir(parents=True, exist_ok=True)
+dst.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PYMERGE
+fi
 echo "[audio-gate] $([ "$rc" = 0 ] && echo PASS || echo FAIL)（产物目录 $OUT）"
 exit "$rc"
