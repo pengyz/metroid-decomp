@@ -649,6 +649,32 @@ pub fn energy_pickup_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
     sfx_data_init(6, sfx4(0xB23D), 0xB23D, ct, flags)
 }
 
+/// #353 音频级证据：拾取置 `$0681` 位后，SoundEngine 的 SQ1 派发链必须真的写 APU
+/// （改前拾取分支从不置位 ⇒ 这里 apu_log 无 SQ1 音高写）。
+#[cfg(test)]
+mod sfx_pickup_tests {
+    use super::*;
+    use crate::frame::Manager;
+
+    #[test]
+    fn pickup_flag_reaches_sq1_apu_registers() {
+        let mut m = Manager::default();
+        m.or_sfx_sq1_init(0x80); // ROM 07:F4B7 → SetSFXSQ1InitFlag
+        let before = m.apu_log.len();
+        crate::frame::nmi::sound_engine(&mut m);
+        let hits: Vec<u16> = m.apu_log[before..]
+            .iter()
+            .map(|(a, _)| *a)
+            .filter(|a| (0x4000..=0x4003).contains(a))
+            .collect();
+        assert!(
+            !hits.is_empty(),
+            "SQ1 拾取旗必须让 SoundEngine 写 $4000-$4003（apu_log 尾={:?}）",
+            &m.apu_log[before..]
+        );
+    }
+}
+
 #[cfg(test)]
 mod w2_tests {
     use super::*;

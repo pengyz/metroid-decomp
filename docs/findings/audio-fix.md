@@ -34,6 +34,16 @@ mem.or_sfx_sq1_init(0x40); // $F49D.. jmp SFX_EnergyPickup($CBBC) ⇒ $0681 |= $
 cargo test -q -p game-core --lib pickup_touch_sets_sfx_sq1_init_bits
 ```
 
+**音频级证据（2026-12-03 补，qa seq10）**：新测试
+`sound::sfx_pickup_tests::pickup_flag_reaches_sq1_apu_registers` 走完整派发链——
+`$0681` bit7 → `frame/nmi.rs::sound_engine` 的 SQ1 链（`hook.rs:52/60` →
+`B293`）→ 断言 `apu_log` 新增 `$4000-$4003` 写；把置位行注释掉后 FAILED、
+恢复后 passed。即「拾取→旗→SQ1 APU 写」两段都有先红后绿：
+
+```
+cargo test -q -p game-core --lib pickup_flag_reaches_sq1_apu_registers
+```
+
 ## 2. BGM「播错」：没能复现成「换曲」，读数指向同一首 Brinstar
 
 探针（临时，已撤）跑 `--start-preset missile-start --frames 900`：
@@ -55,8 +65,13 @@ cargo test -q -p game-core --lib pickup_touch_sets_sfx_sq1_init_bits
 ```bash
 game-shell-pc --headless --start-preset missile-start --frames 900 \
   --audio-dump /tmp/bgm353b.wav --audio-log /tmp/bgm353b.jsonl
-python3 tools/audio_gate.sh   # 既有三区/拾取门禁
+python3 tools/audio_gate.sh            # 单区/跳/道具门禁（PASS）
+bash tools/audio_gate_regions.sh       # 三区身份门禁：brinstar/norfair/kraid 均 PASS
 ```
+
+三区门禁 2026-12-03 实跑：`PASS brinstar / PASS norfair / PASS kraid`（脚本逐区
+`audio_assert`，阈值与 #258 同口径）；它验的是「进区后 BGM 有声且非噪声级静音」，
+不验曲目 id 与参考音高序列——那部分需要 #352 的参考帧清单才能逐拍对照。
 
 ## 3. 边界与残余
 
