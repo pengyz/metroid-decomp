@@ -1,3 +1,10 @@
+> 【2026-12-03 #322 基准切换】Human 决定 **Mesen2 退役、主基准=FCEUX**：Mesen 无法通过本 TAS 到结局（§6.3 已记 L1-FAIL-UNREACHED），拿它做「TAS 正确」的判据没有意义。
+>
+> - 主基准 = **FCEUX 2.2.3（Wine/Windows 版，能跑到结局的腿）**；Mesen 仅保留为显式交叉校验（`tools/fceux_oracle.py mesen-diff`、`scenario_run.py --emu mesen`），不再作为判定腿。
+> - 工具默认腿：`tools/tas_replay_diff.py replay` 默认 `--emu fceux`（FCEUX `.fm2` capture → `$0400-$04FF`+`$0014`）；`tools/fceux_oracle.py` 默认 `--start 28`（f1–f27 上电 `$0400` 页 FF/00 是初始化语义，不是行为分歧）；`tools/divergence_report.py` 本来就只认 FCEUX dump。
+> - L1 四态判据不变（§3.3 定义），只是**在 FCEUX 腿上计算**：PASS-ENDING=`AtEnding`+`EndingType∈1..5`+`IsCredits`、PASS-RESTART、FAIL-UNREACHED、FAIL-INCONSISTENT；FCEUX dump 若在结局后清零则按 INCONSISTENT 先查写点。
+> - lag_oracle / `lag_plans` / Mesen lag 表**不是 FCEUX 真值**（`tools/fceux_oracle.py` 头部同口径），不得用于 FCEUX 判等。
+
 # TAS 回放真实性校验规格（L0/L1/L2）
 
 > 状态：#156 交付稿；所有读数按 2026-11-27 的仓库实测，复跑命令见 §8。

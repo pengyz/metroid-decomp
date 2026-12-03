@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TAS M1：inputlog → 双侧逐帧报告（emu Mesen 腿 + Rust 腿）。
+"""TAS M1：inputlog → 双侧逐帧报告（emu 腿默认 FCEUX；--emu mesen 显式交叉校验 + Rust 腿）。
 
 只出报告、不做判定：判等粒度（整片/断点帧/关卡出口）留在工具外，由调用方按报告里的
 `first_divergence` 与逐帧表自行裁定。
@@ -96,7 +96,7 @@ def run_emu(scen: Path, timeout: float, traces: Path, shots: Path,
     shots.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GUNNAC_TRACES=str(traces), GUNNAC_SHOTS=str(shots))
     cmd = [sys.executable, str(ROOT / "tools" / "scenario_run.py"), "run", str(scen),
-           "--timeout", str(timeout)]
+           "--timeout", str(timeout), "--emu", "mesen"]
     if lag_policy:
         cmd += ["--lag-policy", lag_policy]
     r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True,
@@ -107,6 +107,31 @@ def run_emu(scen: Path, timeout: float, traces: Path, shots: Path,
     # 变成上层一句没信息的「缺产物」。这里把它的输出带上，锁冲突才能被重试逻辑识别。
     if expect is not None and not expect.exists():
         raise ReplayError(f"emu 腿没产出 {expect.name}\nstdout:{r.stdout[-800:]}\nstderr:{r.stderr[-800:]}")
+
+
+def run_emu_fceux(inputlog: Path, frames: int, out_dir: Path, movie: Path | None) -> Path:
+    """FCEUX 腿（#322 默认腿）：用配套 .fm2 跑 FCEUX capture，落 frames.jsonl。
+
+    FCEUX 是唯一能跑通 TAS 到结局的仿真腿；捕获的 `$0400-$04FF`（ens）与 `$0014`
+    正是 compare() 要的两面。显式 `--emu mesen` 才走 scenario_run（Mesen2）。
+    """
+    mv = movie or inputlog.with_suffix(".fm2")
+    if not mv.is_absolute():
+        mv = ROOT / mv
+    if not mv.is_file():
+        raise ReplayError(f"FCEUX 腿缺影片文件: {mv}（--movie 指定，或与 inputlog 同名的 .fm2）")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [sys.executable, str(ROOT / "tools" / "fceux_oracle.py"), "capture",
+           "--movie", str(mv), "--frames", str(frames), "--out", str(out_dir)]
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise ReplayError(f"FCEUX 腿 rc={r.returncode}\nstdout:{r.stdout[-800:]}\nstderr:{r.stderr[-800:]}")
+    jl = out_dir / "frames.jsonl"
+    if not jl.is_file():
+        raise ReplayError(f"FCEUX 腿没产出 frames.jsonl\nstdout:{r.stdout[-800:]}")
+    print(f"[tas] FCEUX 腿完成: {jl}（{frames} 帧）")
+    return jl
 
 
 def verify_lag_oracle_sidecar(path: str, inputlog: Path) -> None:
@@ -210,9 +235,12 @@ def emu_frames(path: Path, tag: str, joy_key: str, n: int) -> dict[int, dict[str
             raw = bytes.fromhex(w[tag])
         except ValueError as exc:
             raise ReplayError(f"emu 帧 {f} 面 {tag} 非 hex: {exc}") from exc
-        joy = w.get(joy_key)
-        if joy is None:
+        joy = w.get(joy_key) if joy_key else None
+        if joy_key and joy is None:
             raise ReplayError(f"emu 帧 {f} 缺按键面 {joy_key!r}")
+        if joy is None:
+            out[f] = {"range": raw, "tag": tag}
+            continue
         if isinstance(joy, int):  # `watch` 单字节面落整数
             joy = bytes([joy & 0xFF])
         else:
@@ -245,17 +273,17 @@ def rust_frames(path: Path, lo: int, hi: int, n: int) -> dict[int, dict[str, byt
 
 def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
             lo: int, n: int, axis: str = "frames",
-            update_frames: set[int] | None = None) -> dict:
+            update_frames: set[int] | None = None, start: int = 1) -> dict:
     per = []
     first = None
-    common_all = sorted(set(emu) & set(rust))
+    common_all = sorted(f for f in (set(emu) & set(rust)) if f >= start)
     if not common_all:
         raise ReplayError("两侧无共同帧——空跑不得绿")
     # emu_missing 记账（#150 / #149 B 批）：交集判等会把单侧缺帧静默退出比较，
     # 首分歧可能被右移（#143 实测：emu 缺 f1572-1574 ⇒ 真实首分歧 f1574 被报成 f1575）。
     # 这里把两侧缺帧都显式带出，报告必须标注「覆盖 M/N 帧、缺 k 帧」。
-    emu_missing = [f for f in range(1, n + 1) if f not in emu]
-    rust_missing_cmp = [f for f in range(1, n + 1) if f not in rust]
+    emu_missing = [f for f in range(start, n + 1) if f not in emu]
+    rust_missing_cmp = [f for f in range(start, n + 1) if f not in rust]
     # B1 --axis updates（#150）：只比「inputlog 输入字变更帧」（B2 读键边界更新清单
     # 未落地前的工具侧近似，见设计文档 §2.3）；no-input 帧显式记为设计内跳过，
     # 与缺帧（意外不可比）分开，绝不静默。
@@ -280,12 +308,15 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
         # 0 mismatch；docs/findings/input-frame-align.md），该比对在 fceux_oracle.py /
         # dump 直接比对侧完成，不在本函数里做腿分支。joy_raw_equal 保留同帧口径作溯源。
         prev = rust.get(f - 1)
-        je = None if prev is None else emu[f]["Joy1Status"] == prev["Joy1Status"]
+        ej = emu[f].get("Joy1Status")
+        rj = rust[f].get("Joy1Status")
+        je = None if (prev is None or ej is None or rj is None) else ej == prev["Joy1Status"]
         row = {"frame": f, "equal": eq,
                "sha256_emu": sha256_bytes(e), "sha256_rust": sha256_bytes(r),
-               "joy_emu": emu[f]["Joy1Status"].hex(), "joy_rust": rust[f]["Joy1Status"].hex(),
+               "joy_emu": ej.hex() if ej is not None else None,
+               "joy_rust": rj.hex() if rj is not None else None,
                "joy_equal": je,
-               "joy_raw_equal": emu[f]["Joy1Status"] == rust[f]["Joy1Status"]}
+               "joy_raw_equal": (ej == rj) if (ej is not None and rj is not None) else None}
         if not eq:
             row["diff_bytes"] = sum(1 for a, b in zip(e, r) if a != b)
             if first is None:
@@ -791,16 +822,22 @@ def cmd_replay(args) -> int:
     # finally 包住**整个** replay 主体：emu 腿之后的 rust 腿、fail-loud、报告写入任一处抛错，
     # staging 都不会留在 analysis/.tas-m1-runs/ 里（#32 复核抓到的缺陷）。
     try:
-        run_emu(scen, args.timeout, emu_traces, emu_shots_dir,
-                 lag_policy=getattr(args, "lag_policy", None))
-        emu_jsonl = emu_traces / f"{name}.frames.jsonl"
+        emu_leg = getattr(args, "emu", "fceux")
+        if emu_leg == "fceux":
+            emu_jsonl = run_emu_fceux(inputlog, frames, emu_traces,
+                                      getattr(args, "movie", None))
+        else:
+            run_emu(scen, args.timeout, emu_traces, emu_shots_dir,
+                    lag_policy=getattr(args, "lag_policy", None))
+            emu_jsonl = emu_traces / f"{name}.frames.jsonl"
         emu_shots = collect_shots(name, [emu_shots_dir])
         run_rust(sched, out / "rust-shots", out / "rust.state.jsonl",
                  getattr(args, "lag_oracle", None))
         rust_jsonl = out / "rust.state.jsonl"
         emu = emu_frames(emu_jsonl, args.tag, "Joy1Status", frames)
         rust = rust_frames(rust_jsonl, *rng, frames)
-        cmp_ = compare(emu, rust, rng[0], frames, axis=axis, update_frames=update_frames)
+        cmp_ = compare(emu, rust, rng[0], frames, axis=axis, update_frames=update_frames,
+                       start=start)
         missing = [f for f in range(1, frames + 1) if f not in rust]
         if missing and not args.allow_rust_missing:
             raise ReplayError(
@@ -832,6 +869,8 @@ def cmd_replay(args) -> int:
         write_parts(out, payload, start)
         # staging → --out（/tmp 也可用）：产物随报告走，仓库里不留残渣
         for src in (emu_traces, emu_shots_dir):
+            if not src.exists():  # FCEUX 腿不产截图（capture 只有 RAM dump）
+                continue
             dst = out / src.name
             if dst.exists():
                 shutil.rmtree(dst)
@@ -1515,6 +1554,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("replay")
     r.add_argument("--inputlog", required=True)
+    r.add_argument("--emu", choices=("fceux", "mesen"), default="fceux",
+                   help="emu 腿：fceux=默认（唯一能跑到结局，用配套 .fm2 捕获）；"
+                        "mesen=显式交叉校验（Mesen2，已退役，仅 --emu mesen 时可用）")
+    r.add_argument("--movie", default=None,
+                   help="--emu fceux 的影片（.fm2）；缺省取 inputlog 同名 .fm2")
     r.add_argument("--frames", type=int, default=None,
                    help="回放帧数；省略=取 inputlog 全长")
     r.add_argument("--start", type=int, default=1,

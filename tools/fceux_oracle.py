@@ -81,10 +81,17 @@ def _find_fceux(root: Path, override: str | None) -> Path:
 
 
 def _dump_to_frames(raw: bytes, frames: int) -> list[dict]:
+    """逐帧转成 {f,w:{ens,Joy1Status}}。
+
+    joy 取同一帧内 `$0014`（FCEUX 的 Joy1Status 在帧末采样，与 Rust zp[0x14] 同帧，
+    docs/findings/input-frame-align.md）；tas_replay_diff 的 FCEUX 腿直接消费本格式。
+    """
     out = []
     for f in range(1, frames + 1):
-        base = (f - 1) * FRAME_BYTES + ENS_OFFSET
-        out.append({"f": f, "w": {"ens": raw[base:base + 0x100].hex()}})
+        fbase = (f - 1) * FRAME_BYTES
+        base = fbase + ENS_OFFSET
+        out.append({"f": f, "w": {"ens": raw[base:base + 0x100].hex(),
+                                   "Joy1Status": raw[fbase + 0x14]}})
     return out
 
 

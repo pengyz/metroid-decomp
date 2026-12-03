@@ -1,3 +1,29 @@
+> 【2026-12-03 #322 基准切换】主基准改为 **FCEUX**（唯一能跑到 TAS 结局的腿）；Mesen2 退役，仅保留显式 `--emu mesen` / `fceux_oracle.py mesen-diff` 的交叉校验。
+> `tools/tas_replay_diff.py` 默认 `--emu fceux`：FCEUX `.fm2` capture 出逐帧 `$0000-$07FF`，取 `$0400-$04FF`（ens）+ `$0014`（Joy1Status）与 Rust state 比；`--emu mesen` 仍走 `tools/scenario_run.py`（Mesen2，需显式 flag）。
+> 对齐轴与判等面未改：仍以 `f` 为唯一轴，`f1-f27` 上电 FF/00 差按 `--start 28` 起始比较（初始化语义，不是行为分歧）。
+
+### 0.1 Mesen 硬依赖盘点（#322，grep 口径见 §0.2）
+
+| 位置 | 现状 | 处置 |
+|---|---|---|
+| `tools/scenario_run.py:8-12,64-81` | Mesen2 场景运行器（Lua testRunner） | 默认 `--emu fceux` 时 fail-loud 并指向 FCEUX 工具；仅 `--emu mesen` 运行（本卡） |
+| `tools/tas_replay_diff.py:2,63` | 原文档写「emu Mesen 腿」 | 默认 `--emu fceux`（FCEUX `.fm2` capture），`--emu mesen` 显式交叉校验（本卡） |
+| `tools/divergence_report.py:2` | 已是 FCEUX dump 口径 | 无需改（本卡核实） |
+| `tools/l4_diff_run.py:6,16,322-358` | L4 像素腿=Mesen2 截图 | 未迁移：FCEUX capture 不产截图；登记为「显式交叉校验/待迁」，不冒充判定腿 |
+| `tools/lag_oracle_table.py:4,23,41` | 输入=Mesen cputrace | 保留为历史 lag 表生成器；FCEUX 不消费该表（`fceux_oracle.py:11-12`） |
+| `tools/mesen_audio_capture.py:2-4` | 区域 BGM 音频采集=Mesen2 SDL | 退役待迁（FCEUX 无等价 SDL 采音入口） |
+| `tools/diff_traces.py:7` | 左腿=Mesen 场景 trace | 只读历史 trace；新对拍走 FCEUX |
+| `tools/probe_infra.py:5,56` | Mesen2 取真径 | 登记待迁 |
+| `gates/cli.py:55` | 门禁产物清单含 `mesen2` | gates/ 不在本卡写面，未改；check 仍绿 |
+
+### 0.2 判据与回归（#322 实测）
+
+- 清单命令：`grep -rni mesen tools/ gates/ docs/spec/ docs/design/ | grep -vi 'mesen_home|kill_orphan|mesen.lock|XDG'`
+- 默认腿回归（FCEUX 2400，`--emu fceux --start 28 --allow-rust-missing`）：
+  `首分歧 f467 $0405 5B（emu 0x00 / rust 0x40）`，与切换前（Mesen 腿）同一首分歧读数一致；差异帧 1917/2400、比较 2362 帧；产物 `/tmp/r322/report.json`。
+- `crates/` 零改动；FCEUX 腿与 Rust 腿都在同一 run 内重跑（不是复用旧 dump）。
+
+
 # TAS 对拍基建落地方案（B1/B2/B4/B8）— 设计与评审材料
 
 > Task #149（tsk_01M8E126RAVFDXY1D784EW）。只读调研 + 方案设计，**crates/tools/oracle 零代码改动**；

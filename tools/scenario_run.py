@@ -5,6 +5,9 @@
 职责：
 1. 解析场景 DSL（oracle/scenarios/*.txt）——**DSL 语义只在本文件解析**（无第二套解析器）；
 2. 生成 analysis/_gen/<name>.lua = PLAN 表字面量 + tools/scenario_capture.lua 执行器；
+【#322】Mesen2 已退役：本运行器仅在显式 `--emu mesen` 时执行，作为交叉校验；
+对拍默认腿=FCEUX（`tools/fceux_oracle.py capture` → `tools/tas_replay_diff.py --emu fceux`）。
+
 3. 驱动 Mesen2 2.1.1 采集：
    - Windows：`Mesen --testRunner <lua> <rom> --timeout=N --enableStdout
      --debug.scriptWindow.allowIoOsAccess=true`（headless：无窗口、Lua 自动执行、
@@ -1380,6 +1383,9 @@ def main() -> int:
     p_run.add_argument("--timeout", type=float, default=1800.0)
     p_run.add_argument("--lag-policy", default=None,
                        help="#282 lag 重放策略 none|movie|fixed:N（默认读场景，未写=movie）")
+    p_run.add_argument("--emu", choices=("fceux", "mesen"), default="fceux",
+                       help="#322 emu 腿：fceux=默认（对拍请用 tools/fceux_oracle.py）；"
+                            "mesen=显式交叉校验（Mesen2 已退役，仅 --emu mesen 时运行）")
     p_all = sub.add_parser("run-all", help="顺序运行全部场景")
     p_all.add_argument("--timeout", type=float, default=1800.0)
     args = ap.parse_args()
@@ -1397,6 +1403,11 @@ def main() -> int:
             print(f"生成 {out.relative_to(ROOT)} sha256={sha}")
             return 0
         if args.cmd == "run":
+            if getattr(args, "emu", "fceux") != "mesen":
+                raise ScenarioError(
+                    "Mesen2 已退役（#322）：默认仿真腿=FCEUX。对拍请用 "
+                    "`tools/fceux_oracle.py capture` + `tools/tas_replay_diff.py --emu fceux`；"
+                    "确需 Mesen 交叉校验时显式传 `--emu mesen`（Mesen 无法跑到 TAS 结局）。")
             run_scenario(args.scenario, args.timeout, lag_policy=getattr(args, 'lag_policy', None))
             return 0
         if args.cmd == "run-all":
