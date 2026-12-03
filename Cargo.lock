@@ -201,6 +201,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-tools"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

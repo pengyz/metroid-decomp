@@ -1,0 +1,12 @@
+[package]
+name = "game-tools"
+version = "0.1.0"
+default-run = "game-tools"
+edition = "2021"
+description = "观察面工具 Rust 基座：dump/state.jsonl/事件 CSV 读取与三子命令骨架"
+
+[dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
