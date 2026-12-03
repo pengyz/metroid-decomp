@@ -473,6 +473,10 @@ pub(crate) fn update_enemy_pickup(mem: &mut crate::frame::Manager, x: u8) {
             let max = mem.max_missiles();
             let v = if carry || sum >= max { max } else { sum };
             mem.write_wram(crate::ram_map::MISSILE_COUNT, v);
+            // asm `@pickupMissile: … jmp SFX_MissilePickup ;$F4B7` →
+            // `SFX_MissilePickup ;$CBC0 lda #sfxSQ1_MissilePickup(=$80)` +
+            // `SetSFXSQ1InitFlag`（`ora SFXSQ1InitFlags($0681) / sta`）。
+            mem.or_sfx_sq1_init(0x80);
             return;
         }
 
@@ -492,6 +496,8 @@ pub(crate) fn update_enemy_pickup(mem: &mut crate::frame::Manager, x: u8) {
         };
         mem.set_health_change(hc);
         crate::samus::health_change::add_health(mem);
+        // asm `jmp SFX_EnergyPickup ;$F4AC` → `$CBBC`→`$0681 |= $40`。
+        mem.or_sfx_sq1_init(0x40);
         return;
     }
     // `@pickupWasNotTouched ; 07:F4D4`：`lda FrameCount / and #$03 / bne @endIf_D` ⇒
@@ -1111,6 +1117,24 @@ mod tests_pickup_flicker {
         m.enemy(slot_of(x as u8)).set_anim_frame(0x89);
         super::update_enemy_pickup(&mut m, x);
         assert_eq!(m.read_ram(0x0202), 0x21, "bit1 置 ⇒ 调色板 1（$80|$20|1）");
+    }
+
+    /// 拾取触碰 → ROM `jmp SFX_MissilePickup ;$F4B7`/`jmp SFX_EnergyPickup ;$F49D`
+    /// ⇒ `$0681`（SFXSQ1InitFlags）bit7/bit6。改前两分支直接 return，位从不置。
+    #[test]
+    fn pickup_touch_sets_sfx_sq1_init_bits() {
+        let mut m = Manager::default();
+        let x = stage(&mut m, 0x00, 0x60);
+        m.enemy(slot_of(x)).set_anim_frame(0x80); // MissilePickup
+        m.enemy(slot_of(x)).set_is_hit(0x24);
+        super::update_enemy_pickup(&mut m, x);
+        assert_eq!(m.sq1_init_flags() & 0x80, 0x80, "导弹拾取须置 $0681 bit7");
+        let mut m = Manager::default();
+        let x = stage(&mut m, 0x00, 0x60);
+        m.enemy(slot_of(x)).set_anim_frame(0x89); // 大能量
+        m.enemy(slot_of(x)).set_is_hit(0x24);
+        super::update_enemy_pickup(&mut m, x);
+        assert_eq!(m.sq1_init_flags() & 0x40, 0x40, "能量拾取须置 $0681 bit6");
     }
 
     /// `lda FrameCount / and #$03 / bne @endIf_D` ⇒ data0D **每 4 帧**才递减一次。
