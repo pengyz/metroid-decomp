@@ -36,8 +36,11 @@ BUTTON_ORDER = ["a", "b", "select", "start", "up", "down", "left", "right"]
 #   start/select 必须小写（大写 Start/Select 被静默忽略 → 留在标题屏）；
 #   A/方向必须首字母大写（小写 a 被静默忽略）。
 # 这是该版本实现的怪癖，不是笔误；改动前先跑 /tmp 单键对照。
+# 实测（#349）：
+#   A/B 大写；start/select/方向 小写。大写 Start/Select/Right 会被静默忽略；
+#   小写 a/b 也会被忽略。改动前先跑 /tmp 单键对照（hold 100 帧看 $0322）。
 FCEUX_BUTTON_NAME = {"a": "A", "b": "B", "select": "select", "start": "start",
-                     "up": "Up", "down": "Down", "left": "Left", "right": "Right"}
+                     "up": "up", "down": "down", "left": "left", "right": "right"}
 
 
 def _win_path(p: Path) -> str:
