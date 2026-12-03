@@ -1,4 +1,4 @@
-//! 槽级时间线 CLI（本卡实现；独立于既有骨架 bin，逻辑在 ../slottimeline.rs）。
+// 槽级时间线 CLI（本卡实现；独立于既有骨架 bin，逻辑在 ../slottimeline.rs）。
 include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/slottimeline.rs"));
 
 const USAGE: &str = "slot-timeline：FCEUX dump 与 Rust state 的逐帧逐槽对照，并指认首个翻转点\n\n用法:\n  slot-timeline --dump <rams*.bin> --rust <state.jsonl> [选项]\n\n选项:\n  --slots a-b     槽范围（默认 0-7）\n  --range a-b     帧范围（默认 1-<dump 帧数>）\n  --diff-only     只输出两侧都有值且不等的行\n  --csv <file>    导出 CSV（frame,slot,field,addr,emu,rust,diff）\n  --max-window N  首个翻转窗口前后帧数（默认 2）\n  --fail-on-diff  发现差值时退出码 1（默认 0）

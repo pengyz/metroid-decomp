@@ -141,3 +141,23 @@ fn csv_and_diff_only_reduce_rows() {
     assert!(csv_text.starts_with("frame,slot,field,addr,emu,rust,diff"));
     assert!(csv_text.contains(",0,data05,0x0405,0,26,1"));
 }
+
+#[test]
+fn card_command_slot_timeline_hyphen_bin_uses_new_implementation() {
+    // 卡面 checklist 第 1 条的命令名是 `slot-timeline`；旧骨架 bin 曾遮蔽新实现，这里钉死回归。
+    let bin = env!("CARGO_BIN_EXE_slot-timeline");
+    let d = tempdir();
+    let dump = d.path().join("rams.bin");
+    let state = d.path().join("rust.state.jsonl");
+    std::fs::write(&dump, vec![0u8; 2048]).unwrap();
+    let mut p = [0u8; 256];
+    p[0x05] = 0x40;
+    write_state(&state, &[(1, p)]);
+    let out = Command::new(bin)
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
+        .args(["--slots", "0-0", "--diff-only"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("首个翻转: f1"));
+}
