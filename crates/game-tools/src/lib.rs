@@ -5,6 +5,8 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
+pub mod cmd;
+
 pub type Result<T> = std::result::Result<T, ToolError>;
 
 /// 2KB/帧 dump 的固定帧宽。
@@ -412,5 +414,115 @@ mod tests {
         assert_eq!(r.mismatched.len(), 2);
         assert_eq!(r.mismatched[0].frame, 2);
         assert_eq!(r.mismatched[1].frame, 3);
+    }
+}
+
+/// `scenario_run.py` 消费的 `.sched` 计划（`name`/`frames` 头 + `joy`/`joy2` 行）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchedPlan {
+    pub name: String,
+    pub frames: u32,
+    pub joy_lines: usize,
+    pub joy2_lines: usize,
+    pub last_joy_frame: Option<u32>,
+    pub last_joy2_frame: Option<u32>,
+}
+
+/// 解析 `.sched` DSL：`name <slug>`、`frames <N>`、`joy <帧> <两位hex>`、`joy2 <帧> <两位hex>`。
+/// 校验：头两个字段各出现且仅一次；每类数据行帧号严格递增；hex 恰两位；空行与 `#` 注释忽略。
+pub fn parse_sched(text: &str) -> Result<SchedPlan> {
+    let mut name: Option<String> = None;
+    let mut frames: Option<u32> = None;
+    let mut last_joy: Option<u32> = None;
+    let mut last_joy2: Option<u32> = None;
+    let mut joy_lines = 0usize;
+    let mut joy2_lines = 0usize;
+    for (idx, raw) in text.lines().enumerate() {
+        let line_no = idx + 1;
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = l.split_whitespace().collect();
+        match cols.as_slice() {
+            ["name", slug] => {
+                if name.replace((*slug).to_string()).is_some() {
+                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "重复的 name 行".into() });
+                }
+            }
+            ["frames", n] => {
+                let v: u32 = n.parse().map_err(|e| ToolError::Parse {
+                    path: "<sched>".into(),
+                    line: line_no,
+                    message: format!("frames 非数字 {n:?}: {e}"),
+                })?;
+                if v == 0 {
+                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "frames 必须 > 0".into() });
+                }
+                if frames.replace(v).is_some() {
+                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "重复的 frames 行".into() });
+                }
+            }
+            [kind @ ("joy" | "joy2"), f, hex] => {
+                let frame: u32 = f.parse().map_err(|e| ToolError::Parse {
+                    path: "<sched>".into(),
+                    line: line_no,
+                    message: format!("{kind} 帧号非数字 {f:?}: {e}"),
+                })?;
+                if hex.len() != 2 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err(ToolError::Parse {
+                        path: "<sched>".into(),
+                        line: line_no,
+                        message: format!("{kind} 按键需两位十六进制，实际 {hex:?}"),
+                    });
+                }
+                let slot = if *kind == "joy" { &mut last_joy } else { &mut last_joy2 };
+                if let Some(prev) = *slot {
+                    if frame <= prev {
+                        return Err(ToolError::Parse {
+                            path: "<sched>".into(),
+                            line: line_no,
+                            message: format!("{kind} 帧号 {frame} 未严格递增（上一条 {prev}）"),
+                        });
+                    }
+                }
+                *slot = Some(frame);
+                if *kind == "joy" { joy_lines += 1 } else { joy2_lines += 1 }
+            }
+            _ => {
+                return Err(ToolError::Parse {
+                    path: "<sched>".into(),
+                    line: line_no,
+                    message: format!("无法识别的行 {l:?}（只接受 name/frames/joy/joy2）"),
+                });
+            }
+        }
+    }
+    let name = name.ok_or_else(|| ToolError::BadInput("sched 缺 name 头".into()))?;
+    let frames = frames.ok_or_else(|| ToolError::BadInput("sched 缺 frames 头".into()))?;
+    Ok(SchedPlan { name, frames, joy_lines, joy2_lines, last_joy_frame: last_joy, last_joy2_frame: last_joy2 })
+}
+
+#[cfg(test)]
+mod sched_tests {
+    use super::*;
+
+    #[test]
+    fn parses_real_dsl_with_joy_and_joy2() {
+        let text = "name tas-x\nframes 2400\njoy 9 10\njoy 18 10\njoy2 22450 88\n";
+        let p = parse_sched(text).unwrap();
+        assert_eq!(p.name, "tas-x");
+        assert_eq!(p.frames, 2400);
+        assert_eq!((p.joy_lines, p.joy2_lines), (2, 1));
+        assert_eq!(p.last_joy_frame, Some(18));
+        assert_eq!(p.last_joy2_frame, Some(22450));
+    }
+
+    #[test]
+    fn rejects_bad_hex_regression_and_unknown_line() {
+        assert!(parse_sched("name a\nframes 10\njoy 5 1\n").is_err());
+        assert!(parse_sched("name a\nframes 10\njoy 5 10\njoy 5 20\n").is_err());
+        assert!(parse_sched("name a\nframes 10\nfoo 5 10\n").is_err());
+        assert!(parse_sched("frames 10\n").is_err());
     }
 }

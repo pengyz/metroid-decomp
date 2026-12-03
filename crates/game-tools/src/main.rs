@@ -1,11 +1,11 @@
-//! game-tools 入口：`game-tools --help` 列子命令；其余参数转交同名兄弟二进制。
-use std::process::{Command, ExitCode};
+//! game-tools 入口：`game-tools <子命令> ...` 与三个独立 bin 共用库内实现。
+use std::process::ExitCode;
 
-const USAGE: &str = "game-tools：观察面工具集（Rust 基座）\n\n用法:\n  game-tools <slot-timeline|event-join|frozen-replay> [参数...]\n  game-tools --help\n\n子命令:\n  slot-timeline   敌槽 data05 bit6 首个翻转帧（FCEUX/Rust 双端）\n  event-join      按 (帧,地址) 双端逐帧事件对照\n  frozen-replay   帧对齐回放骨架（校验调度表，执行器后续接入）\n\n各子命令帮助: game-tools <子命令> --help\n";
+const USAGE: &str = "game-tools：观察面工具集（Rust 基座）\n\n用法:\n  game-tools <slot-timeline|event-join|frozen-replay> [参数...]\n  game-tools --help\n\n子命令:\n  slot-timeline   敌槽 data05 bit6 首个翻转帧（FCEUX/Rust 双端）\n  event-join      按 (帧,地址) 双端逐帧事件对照\n  frozen-replay   调度表校验（.sched DSL，执行器后续接入）\n\n各子命令帮助: game-tools <子命令> --help\n";
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let Some(cmd) = args.next() else {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = args.first().cloned() else {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     };
@@ -13,17 +13,15 @@ fn main() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    if !matches!(cmd.as_str(), "slot-timeline" | "event-join" | "frozen-replay") {
-        eprintln!("game-tools: 未知子命令 {cmd}\n\n{USAGE}");
-        return ExitCode::from(2);
-    }
-    let exe = std::env::current_exe().expect("current_exe");
-    let sibling = exe.with_file_name(&cmd);
-    match Command::new(&sibling).args(args).status() {
-        Ok(s) => ExitCode::from(s.code().unwrap_or(1) as u8),
-        Err(e) => {
-            eprintln!("game-tools: 无法启动 {}: {e}（先 `cargo build -p game-tools`）", sibling.display());
-            ExitCode::from(127)
+    args.remove(0);
+    let code = match cmd.as_str() {
+        "slot-timeline" => game_tools::cmd::slot_timeline::run(args),
+        "event-join" => game_tools::cmd::event_join::run(args),
+        "frozen-replay" => game_tools::cmd::frozen_replay::run(args),
+        other => {
+            eprintln!("game-tools: 未知子命令 {other}\n\n{USAGE}");
+            2
         }
-    }
+    };
+    ExitCode::from(code as u8)
 }
