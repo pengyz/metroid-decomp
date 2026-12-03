@@ -1,4 +1,4 @@
-local frames=1200
+local frames=2600
 local caps={}
 local press={}
 press[#press+1]={f=300,b={start=true}}
@@ -326,6 +326,9 @@ caps[1150]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-p
 caps[1190]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f01190_submit.png"
 caps[1191]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f01191_dark-window.png"
 caps[1197]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f01197_last-dark.png"
+caps[1300]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f01300_post-submit.png"
+caps[1430]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f01430_spawn-t4s.png"
+caps[2390]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen1\\case-password-justin_f02390_spawn-t20s.png"
 local fx={}
 local wa={}
 wa[#wa+1]={a=0x002d}
@@ -360,13 +363,13 @@ for f=1,frames do
   for _,p in ipairs(press) do if p.f==f then s=p.b end end
   joypad.set(1, s or {})
   emu.frameadvance()
+  if ram_f then
+    for _,w in ipairs(wa) do
+      ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
+    end
+  end
   if caps[f] then
     gui.savescreenshotas(caps[f])
-    if ram_f then
-      for _,w in ipairs(wa) do
-        ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
-      end
-    end
   end
 end
 -- 冲洗：截图后必须再推进几帧，否则 os.exit 丢图（团队实测 #340 thread seq3）

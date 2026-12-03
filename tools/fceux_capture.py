@@ -108,6 +108,10 @@ def build_lua(plan: dict, out_dir: Path, frames: int, shift: int = 0) -> str:
         except (TypeError, ValueError):
             continue
         watches.append(wa)
+    if not watches:
+        # 卡面要求采到「已离标题」但用例本身没有 watch 行时，仍落四个核心地址，
+        # 让 ram.txt 不再为空（#349 复核意见 2）。
+        watches = [0x001D, 0x001E, 0x0074, 0x005A]
     lines.append("local wa={}")
     for wa in watches:
         lines.append(f"wa[#wa+1]={{a=0x{wa:04x}}}")
@@ -128,13 +132,13 @@ for f=1,frames do
   for _,p in ipairs(press) do if p.f==f then s=p.b end end
   joypad.set(1, s or {})
   emu.frameadvance()
+  if ram_f then
+    for _,w in ipairs(wa) do
+      ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
+    end
+  end
   if caps[f] then
     gui.savescreenshotas(caps[f])
-    if ram_f then
-      for _,w in ipairs(wa) do
-        ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
-      end
-    end
   end
 end
 -- 冲洗：截图后必须再推进几帧，否则 os.exit 丢图（团队实测 #340 thread seq3）

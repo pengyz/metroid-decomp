@@ -33,3 +33,11 @@ FCEUX 2.2.3 对这个构建里的 `joypad.set` 键名接受**不一致**（不�
 ## 4. 边界
 
 未改 `crates/`；未重采 manifest/judge；本文件只记录已实测事实。
+
+## 5. 复核后的补充证据（#349 rev4）
+
+- **根因落点（文件:行）**：键名映射 `tools/fceux_capture.py:42`；按键表→Lua 的注入 `tools/fceux_capture.py:94`；`--shift` 参数与整表平移 `tools/fceux_capture.py:224`；无 watch 用例的核心地址兜底（`$001D/$001E/$0074/$005A`）与逐帧 RAM dump 在 `build_lua` 内（`tools/fceux_capture.py:110-145`）。
+- **input-conflict f600 落盘**：`$001D=0`、`$001E=3`（GameEngine 已在跑，即已离标题屏）、`$0074=0`、`$005A=0xFF`；见 `analysis/verify/349/input-conflict-f600.txt`。
+- **password 字符计数**：f1150 屏上为 `JUSTIN BAILEY`（6+1+6=13 字符），图 `analysis/verify/349/password-fceux-f1150.png`；旧 Mesen 基准同帧图 `password-mesen-f1150.png`（仅画面参考，不是 Rust 腿）。
+- **矩阵 172→169→172**：`--frames 1200` 时 password 场景只采到 11 张（f1300/1430/2390 超出窗口）⇒ 少 3 格；改 `--frames 2600` 后恢复 14 张、cells 回到 172（match=22 / diff=150 / blocked=0）。
+- **elev 未通**：三种 shift 均 `$030D=0x81`、`$032D=0x83`、`$0307=0`，Samus 未站上电梯，换区未发生；见 `analysis/verify/349/elev-shifts.txt`，建议拆子卡。
