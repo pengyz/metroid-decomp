@@ -15,12 +15,20 @@
 | `tools/diff_traces.py:7` | 左腿=Mesen 场景 trace | 只读历史 trace；新对拍走 FCEUX |
 | `tools/probe_infra.py:5,56` | Mesen2 取真径 | 登记待迁 |
 | `gates/cli.py:55` | 门禁产物清单含 `mesen2` | gates/ 不在本卡写面，未改；check 仍绿 |
+| `tools/tas_authenticity.py:51,200,235-237,320` | **判定路径**：`ORACLE=tools/mesen2/Mesen`，manifest 校验该二进制的 sha/size 与内嵌版本 | 本卡只登记、未改判定代码（不在写面）；Mesen 退役后「L1 oracle 身份」应改为 FCEUX 2.2.3 PE32（sha `6d5129bb…013d`）或显式标「历史 L2 oracle，不参与判定」——待 #323/后续卡裁 |
+| `tools/oracle/accuracycoin/run_accuracycoin.py:2` | 分析器：headless Mesen2 跑 AccuracyCoin，非对拍判定腿 | 历史分析工具，登记不参与判定 |
+| `tools/movie_ref/compare_cores.py:2`、`tools/movie_ref/align_legs.py` | 多核心对照/对齐脚本，非默认腿 | 历史交叉对照，登记 |
+| `tools/scenario_capture.lua:1`、`tools/smoke_capture.lua:1`、`tools/lint_mesen_lua.py:1` | 场景/Lua 采集与 linter，仅 Mesen 路径用 | 显式 `--emu mesen` 时可用；不参与默认对拍 |
+
+### 0.1b 非判定腿（分析/历史产物，不参与判定）
+
+上表 `accuracycoin`、`movie_ref/*`、`*.lua`、`lint_mesen_lua` 属此类：按 checklist 第 1 条逐条列出 + 归类，不作为判定腿；Mesen 退役只影响「判定腿/默认腿」，不要求删这些历史分析工具（`l4_diff_run`、`mesen_audio_capture` 仍待迁移，见上表）。
 
 ### 0.2 判据与回归（#322 实测）
 
 - 清单命令：`grep -rni mesen tools/ gates/ docs/spec/ docs/design/ | grep -vi 'mesen_home|kill_orphan|mesen.lock|XDG'`
 - 默认腿回归（FCEUX 2400，`--emu fceux --start 28 --allow-rust-missing`）：
-  `首分歧 f467 $0405 5B（emu 0x00 / rust 0x40）`，与切换前（Mesen 腿）同一首分歧读数一致；差异帧 1917/2400、比较 2362 帧；产物 `/tmp/r322/report.json`。
+  `首分歧 f467 $0405 5B（emu 0x00 / rust 0x40）`，与切换前的 **FCEUX 腿（#293）**同一读数；**Mesen 腿在 2400 帧内零分歧**（`analysis/verify/320/mesen2400/report.json`，sha `910aaa66…`，首分歧 None）——两者本来就在 f467 处不同，本卡只换默认腿、不改判据。差异帧 1917/2400、比较 2362 帧；产物 `/tmp/r322/report.json`。
 - `crates/` 零改动；FCEUX 腿与 Rust 腿都在同一 run 内重跑（不是复用旧 dump）。
 
 

@@ -29,7 +29,7 @@
 | ROM 身份 | FM2 `romChecksum base64:stLZ7Wiz5eDSkFPqUlvTfA==` → `b2d2d9ed68b3e5e0d29053ea525bd37c` = 本仓 ROM 去 16 B 头 MD5 | FM2 头 + `sha256sum`/`md5sum` |
 | 本仓 ROM | `sha256 e6e6b701…f565b6`、`md5 d77c8053…c5964`、`sha1 ecf39ec5…f90b`、`headerless_crc32 70080810`、131088 B | `rom/Metroid (USA).nes` |
 | 输入文件 | `movies/lordtom-metroid-100p.inputlog`，`sha256=094de4afdc1eff604002bbb144d40f36918833b3c211ed67f0f0b75c231b68b8`；文件 **120549 行 = 9 行 `#` 头 + 120540 数据行**，头部源 sha 与 provenance 一致 | `head -9` + `awk '!/^#/' … \| wc -l` + `sha256sum` |
-| oracle 可执行 | `tools/mesen2/Mesen`，83,367,840 B，`sha256=ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41`，`BuildID[sha1]=1b7d630b…17c2` | `sha256sum`、`readelf -n` |
+| oracle 可执行 | `tools/mesen2/Mesen`，83,367,840 B，`sha256=ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41`，`BuildID[sha1]=1b7d630b…17c2`。**该二进制为历史 L2 oracle（Mesen 已退役，2400 帧内与 FCEUX 同帧零分歧但无法跑到结局）；当前判定腿/验收 oracle = FCEUX 2.2.3（`analysis/traces/fceux-poc/fceux223.exe`，sha256 `6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d`）** | `sha256sum`、`readelf -n` |
 | oracle 版本（内嵌） | 二进制含 `2.1.1\2.1.1+137ae7ce3bf3f539d007e2c4ef3cb3b6c97672a1`（`strings \| grep -c '2\.1\.1'` = 26 命中），另有 .NET 程序集串 `Mesen, Version=2.1.1.0` | `strings tools/mesen2/Mesen \| grep` |
 | 全片产物 | `ran_frames=120540`，`coverage_pct=100.0`，`deterministic=true`，`first_divergence={frame:22895,field:$0405,emu:90,rust:26,diff_bytes:8}` | `analysis/tas-100/coverage.json` |
 | 机器账本 | `frames_synced=3889`，`first_divergence=3890 (8px)`，`usable_until=3889`，`known_open=[f4018 关屏相位, f4200 起级联, 2P 段仅抽查]` | `data/status/movie_ledger.json` |

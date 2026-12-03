@@ -188,3 +188,26 @@ def test_compare_window_reports_missing_in_union_window():
     rep = trd.compare_window(hole, dict(faces), 0, 0x400, rust_base=0)
     assert rep["emu_missing_frames"] == [12]
     assert rep["rust_missing_frames"] == []
+
+
+# ---------------------------------------------------------------- #322 FCEUX 腿 --movie
+
+def test_fceux_leg_movie_str_without_file_is_replay_error(tmp_path: Path):
+    """#322 复核：--movie 传字符串/缺文件必须是 ReplayError，不是 AttributeError。"""
+    importlog = tmp_path / "m.inputlog"
+    importlog.write_text("80\n", encoding="utf-8")
+    with pytest.raises(trd.ReplayError) as ei:
+        trd.run_emu_fceux(importlog, 1, tmp_path / "out", str(tmp_path / "nope.fm2"))
+    assert "FCEUX 腿缺影片" in str(ei.value)
+
+
+def test_fceux_leg_movie_path_ok(tmp_path: Path):
+    """传 Path 且存在时不抛 AttributeError（缺 exe 的 ReplayError 也算正常路径）。"""
+    importlog = tmp_path / "m.inputlog"
+    importlog.write_text("80\n", encoding="utf-8")
+    mv = tmp_path / "x.fm2"
+    mv.write_bytes(b"")
+    try:
+        trd.run_emu_fceux(importlog, 1, tmp_path / "out2", mv)
+    except trd.ReplayError as exc:
+        assert "rc=" in str(exc) or "frames.jsonl" in str(exc)

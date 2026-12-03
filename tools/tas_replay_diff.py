@@ -115,7 +115,7 @@ def run_emu_fceux(inputlog: Path, frames: int, out_dir: Path, movie: Path | None
     FCEUX 是唯一能跑通 TAS 到结局的仿真腿；捕获的 `$0400-$04FF`（ens）与 `$0014`
     正是 compare() 要的两面。显式 `--emu mesen` 才走 scenario_run（Mesen2）。
     """
-    mv = movie or inputlog.with_suffix(".fm2")
+    mv = Path(movie) if movie else inputlog.with_suffix(".fm2")
     if not mv.is_absolute():
         mv = ROOT / mv
     if not mv.is_file():
@@ -1557,7 +1557,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--emu", choices=("fceux", "mesen"), default="fceux",
                    help="emu 腿：fceux=默认（唯一能跑到结局，用配套 .fm2 捕获）；"
                         "mesen=显式交叉校验（Mesen2，已退役，仅 --emu mesen 时可用）")
-    r.add_argument("--movie", default=None,
+    r.add_argument("--movie", type=Path, default=None,
                    help="--emu fceux 的影片（.fm2）；缺省取 inputlog 同名 .fm2")
     r.add_argument("--frames", type=int, default=None,
                    help="回放帧数；省略=取 inputlog 全长")
