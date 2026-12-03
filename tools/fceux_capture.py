@@ -29,7 +29,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 import scenario_run  # noqa: E402  —— 唯一 DSL 解析/展开
 
 FCEUX_SHA = "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d"
+# FCEUX 2.2.3 的 joypad.set 键名是**首字母大写的官方名**：小写 "a"/"right" 不报错但被忽略
+# （#349 实测：lowercase 只有 Start/Select 的路径偶然通，A/方向全部丢，密码屏因此一个字都进不去）。
 BUTTON_ORDER = ["a", "b", "select", "start", "up", "down", "left", "right"]
+FCEUX_BUTTON_NAME = {"a": "A", "b": "B", "select": "Select", "start": "Start",
+                     "up": "Up", "down": "Down", "left": "Left", "right": "Right"}
 
 
 def _win_path(p: Path) -> str:
@@ -64,44 +68,78 @@ def _letters(addr: str) -> str:
     return a
 
 
-def build_lua(plan: dict, out_dir: Path, frames: int) -> str:
+def build_lua(plan: dict, out_dir: Path, frames: int, shift: int = 0) -> str:
+    """shift：输入/夹具相对场景帧的平移（负=提前）。FCEUX 的启动相位比 Rust 晚 2 帧，
+    固定帧号的 press 会落在错误的 MainRoutine/InArea 上（#348 的三族 diff 即此），
+    故允许按实测平移整张输入表；capture 帧保持契约帧号不动，便于同帧对拍。"""
     joy = scenario_run.expand_schedule(plan)
     caps = [c for c in plan.get("captures") or [] if int(c["frame"]) <= frames]
     if not caps:
         raise SystemExit("case 没有 capture 行")
-    lines = ["local frames=%d" % frames, "local sched={}", "local caps={}"]
+    lines = ["local frames=%d" % frames, "local caps={}", "local press={}"]
     for f in sorted(joy):
         bits = int(joy[f])
+        tf = int(f) + shift
+        if tf < 1 or tf > frames:
+            continue
         bn = [b for b in BUTTON_ORDER if bits & scenario_run.BUTTON_BITS[b]]
         if bn:
-            body = ",".join(f"{b}=true" for b in bn)
-            lines.append(f'sched[{f}]={{{body}}}')
+            body = ",".join(f"{FCEUX_BUTTON_NAME[b]}=true" for b in bn)
+            # 注意：不落成 `sched[tf]={...}` 表再 `sched[f]` 查表——FCEUX 2.2.3 下该写法实测
+            # 不生效（表里有键、取值正确，但游戏收不到按键）；逐帧 if 链才稳定（#349 实测）。
+            lines.append(f'press[#press+1]={{f={tf},b={{{body}}}}}')
     for c in caps:
         fn = f'{plan["name"]}_f{int(c["frame"]):05d}_{c["tag"]}.png'
         lines.append(f'caps[{int(c["frame"])}]={json.dumps(_win_path(out_dir / fn))}')
-    fx = [e for e in plan.get("fixtures") or [] if int(e["frame"]) <= frames]
+    fj = [e for e in plan.get("fixtures") or [] if int(e["frame"]) + shift <= frames]
+    fx = [e for e in fj]
     lines.append("local fx={}")
+    watches = []
+    for w in plan.get("watch") or []:
+        try:
+            wa = int(str(w["addr"]), 16)
+        except (TypeError, ValueError):
+            continue
+        watches.append(wa)
+    lines.append("local wa={}")
+    for wa in watches:
+        lines.append(f"wa[#wa+1]={{a=0x{wa:04x}}}")
+    ram_path = out_dir / f'{plan["name"]}.ram.txt'
+    lines.append(f'local ram_f=io.open({json.dumps(_win_path(ram_path))},"w")')
     for e in fx:
+        ef = int(e["frame"]) + shift
+        if ef < 1:
+            continue
         a = _letters(e["addr"])
         v = int(str(e["value"]), 16) if all(ch in "0123456789abcdefABCDEF" for ch in str(e["value"])) and \
             not str(e["value"]).isdigit() else int(e["value"])
-        lines.append(f'fx[#fx+1]={{f={int(e["frame"])},a=0x{a},v={v}}}')
+        lines.append(f'fx[#fx+1]={{f={ef},a=0x{a},v={v}}}')
     lines.append(r'''
 for f=1,frames do
   for _,e in ipairs(fx) do if e.f==f then memory.writebyte(e.a,e.v) end end
-  joypad.set(1, sched[f] or {})
+  local s=nil
+  for _,p in ipairs(press) do if p.f==f then s=p.b end end
+  joypad.set(1, s or {})
   emu.frameadvance()
-  if caps[f] then gui.savescreenshotas(caps[f]) end
+  if caps[f] then
+    gui.savescreenshotas(caps[f])
+    if ram_f then
+      for _,w in ipairs(wa) do
+        ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
+      end
+    end
+  end
 end
 -- 冲洗：截图后必须再推进几帧，否则 os.exit 丢图（团队实测 #340 thread seq3）
 for i=1,3 do emu.frameadvance() end
+if ram_f then ram_f:close() end
 os.exit(0)
 ''')
     return "\n".join(lines)
 
 
 def run_case(case: Path, out_dir: Path, rom: Path, exe: Path, frames: int | None,
-             double: bool, timeout: float) -> dict:
+             double: bool, timeout: float, shift: int = 0) -> dict:
     plan = scenario_run.parse_scenario(case)
     all_frames = int(plan["frames"] or 0)
     frames = frames or all_frames
@@ -111,7 +149,7 @@ def run_case(case: Path, out_dir: Path, rom: Path, exe: Path, frames: int | None
     caps = [c for c in plan["captures"] if int(c["frame"]) <= frames]
     if not caps:
         raise SystemExit(f"{plan['name']}: capture 帧都超过 frames")
-    lua = build_lua(plan, out_dir, frames)
+    lua = build_lua(plan, out_dir, frames, shift)
     lua_path = out_dir / f"{plan['name']}.capture.lua"
     lua_path.write_text(lua, encoding="utf-8")
     env = dict(os.environ, WINEDEBUG="-all")
@@ -120,7 +158,7 @@ def run_case(case: Path, out_dir: Path, rom: Path, exe: Path, frames: int | None
     for r in range(runs):
         # 双跑：第二遍写到临时目录，再比较 sha
         tdir = out_dir if r == 0 else Path(tempfile.mkdtemp(prefix="fceux_cap_"))
-        lua_r = build_lua(plan, tdir, frames) if r else lua
+        lua_r = build_lua(plan, tdir, frames, shift) if r else lua
         lp = lua_path if r == 0 else Path(tempfile.mkdtemp(prefix="fceux_lua_")) / "cap.lua"
         if r:
             lp.write_text(lua_r, encoding="utf-8")
@@ -176,6 +214,8 @@ def main() -> int:
     cap.add_argument("--frames", type=int, default=None)
     cap.add_argument("--double-run", action="store_true")
     cap.add_argument("--timeout", type=float, default=300.0)
+    cap.add_argument("--shift", type=int, default=0,
+                     help="输入/夹具相对场景帧平移（负=提前；FCEUX 启动相位晚 2 帧时用 -2）")
     a = ap.parse_args()
     if a.action == "capture":
         case = Path(a.case)
@@ -186,7 +226,7 @@ def main() -> int:
         rom = Path(a.rom)
         if not rom.is_file():
             raise SystemExit(f"rom 不存在: {rom}")
-        run_case(case, Path(a.out), rom, _find_fceux(a.fceux), a.frames, a.double_run, a.timeout)
+        run_case(case, Path(a.out), rom, _find_fceux(a.fceux), a.frames, a.double_run, a.timeout, a.shift)
         return 0
     return 2
 
