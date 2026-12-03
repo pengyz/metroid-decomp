@@ -104,3 +104,61 @@ sha256 的用途：qa 复跑后按同一 sha 比对产物，而不是只对行�
 
 - HEAD 无代码改动（`crates/` 零 diff）；`gates/cli.py check` PASS24/0/3/1（改动前基线）。
 - `card_e_animi_anchor` 在 HEAD PASS（金值 f360 `Timer3=0x2C`）。
+
+---
+
+# #328（第 33 轮续）：f468 残余在 `enemy/` 写面内的 parity shim 否证
+
+日期：2026-12-03；卡片 #328（`tsk_01M8WWEQ14CS779RECV15Z`）；规格 `docs/spec/f468-residual-fix.md`
+写面：`crates/game-core/src/enemy/` + 本文件 + `analysis/verify/328/`
+
+## 结论
+
+按规格 §6.2 在 `enemy/slot_cycle.rs::update_en_data05_bit6` 的 FC 读面加「GameEngine 内奇偶
+XOR 1」（槽序、`$2D` 原值、全局帧号都不动）后：
+
+- **anchor_phase_lag 首残离开 f468**：f468 8B → 0，首残 f469 1B（`$0441`，slot4 的 X：emu 188 / rust 189），
+  分歧 1903 → **1826**（比较帧 2342 不变）；
+- 但 **L4 矩阵崩溃**：`tools/l4_diff_run.py run-all --allow-dirty` = match **91** / diff 81 /
+  pass 91/172（修复前 171/172，唯一 diff 是既有 `case-mechanism-input-conflict`）
+  ⇒ 该 shim 改变敌人动画相位，不能作为修复；
+- raw（同号比较）1917 → **1923**（+6 帧：472/480/490/498/506/514，均为 f468 后每 8 帧的
+  「旧构建错帧巧合相等」被打破，无对齐面回归）。
+
+**否证判定**：`enemy/` 写面内不存在同时满足「f468 后移 + raw 不变差 + L4 171/1」的修法。
+bit6 是整组输出（6 槽 + slot4/5 delay），函数内相位补偿必然把「应翻的帧」和「本已正确的帧」
+一起翻；正确根修在规格 §6.1——首个 GameEngine 迭代的 `$2D` 奇偶——位于 `frame/` 调度。
+
+## 改前必红（已撤除）
+
+新增测试 `f468_bit6_matches_fceux_parity_at_first_engine_call`：`MainRoutine=3`、`FrameCount=195`
+（Rust f467 帧末 196 的 F345 读面），期望 6 槽 bit6=`010101`（FCEUX 读面 184 偶）。
+HEAD 实测 **FAILED**（0 passed/1 failed）；加 shim 后 PASSED。测试与 shim 已 `git checkout`
+回滚，`crates/` 零改动。
+
+## 修后读数（`analysis/verify/328/compare-after.json`）
+
+| 组 | compared | diverged | 首分歧 | 字节 |
+|---|---:|---:|---|---:|
+| raw | 2362 | 1923（前 1917） | f467 | 5 |
+| anchor | 2362 | 1845（前 1922） | f469 | 1（前 f468 8B） |
+| anchor_phase | 2362 | 1845 | f469 | 1 |
+| anchor_phase_lag | 2342 | 1826（前 1903） | f469 | 1 |
+
+对齐面逐帧：新增 77 帧相等、0 帧由等变不等；f469 的 `$0441` 1B（slot4 X 1px）属规格预测内的「X 相位另因」；`$0451`（slot5 X）两腿相同 0x5C，不是首残。
+
+## L4 读数（`analysis/verify/328/l4-after.json`）
+
+match 91 · diff 81 · blocked 0 · pass 91/172（修复前 171/172）。
+
+## 下一步
+
+1. 扩写面到 `crates/game-core/src/frame/`，按 §6.1 对齐首个 GameEngine 迭代 `$2D` 奇偶；
+   必须同时给 L4 171/1、card E（f360 Timer3=0x2C）与 f1861 回归；不得用「整帧移 FC」旧形
+   （`frame/tick.rs:335` 记录轮26 已证伪）。
+2. 或证明 boot→GameEngine 迭代差恒定后一次性扣除，需 #324 逐段迭代账支撑。
+
+## 边界
+
+`crates/` 回滚后零改动；`cargo test -p game-core --lib` 1242 passed；`gates/cli.py check`
+PASS24/0/3/1；证据 `analysis/verify/328/{compare-after.json,l4-after.json}`。
