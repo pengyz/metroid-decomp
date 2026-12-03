@@ -70,3 +70,33 @@ python3 tools/l4_diff_run.py run-all --allow-dirty
 - 改动只在 `crates/game-core/src/frame/engine.rs`，否证后已 `git checkout` 回退（工作树无该文件改动）。
 - 证据：`analysis/verify/336/{a/report.json, compare-after.json, l4-matrix-after.json}`（analysis 不入库）。
 - `gates/cli.py check` 在回退后的树上 PASS 24/0/3/1。
+
+## 7. 可复核性与回退后回归（#336 复核补件）
+
+### 7.1 实验补丁（可 `git apply` 重跑）
+
+```
+git apply analysis/verify/336/fc-epoch.patch        # +17 行：engine_fc_epoch_aligned + run_main_loop_iter()
+python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
+  --frames 2400 --out analysis/verify/336/a --allow-rust-missing --start 28 --emu fceux
+python3 tools/fceux_compare.py --emu-frames analysis/verify/336/a/emu-traces/frames.jsonl \
+  --rust-states analysis/verify/336/a/rust.state.jsonl --start 28 --end 2400 \
+  --lag-ledger analysis/verify/324/lagframes.tsv --out analysis/verify/336/compare-after.json
+python3 tools/l4_diff_run.py run-all --allow-dirty       # 复现 66/172
+git checkout -- crates/game-core/src/frame/engine.rs
+```
+
+§3 的 `compare-after.json` 与 §4 的 `l4-matrix-after.json` 均由该补丁在 clean HEAD 上跑出；
+补丁原文落 `analysis/verify/336/fc-epoch.patch`（57 行 diff，`git apply --check` 通过）。
+
+### 7.2 回退后（当前树 = HEAD `d432943c`，crates 零改动）回归四件
+
+| 项 | 命令 | 读数 |
+|---|---|---|
+| L4 | `tools/l4_diff_run.py run-all --allow-dirty` | **match 171 / diff 1 / blocked 0（pass 171/172）**；唯一 diff=既有 `case-mechanism-input-conflict f674`；矩阵快照 `analysis/verify/336/l4-matrix-baseline.json` |
+| 2400 raw | 见 §1 的 replay + `fceux_compare`（输出 `compare-baseline-2400.json`） | **2362/1917**，首分歧 f467 `$0405` 5B（emu 0/rust 64）；anchor 1922、首 f468 8B；anchor_phase_lag 2342/1903 |
+| 6000 | `replay --frames 6000 … --out analysis/verify/336/base6000` + `fceux_compare --start 28 --end 6000` | **raw 5954/5509**，首分歧 f467 `$0405` 5B；anchor 5954/5514、首 f468 8B；anchor_phase_lag 5850/5411（跳 109 帧）；报告 `analysis/verify/336/base6000/report.json` |
+| check | `python3 gates/cli.py check` | **PASS 24 / FAIL 0 / SKIP 3 / TOLERATED 1**（rust-tests 1403，ratchet WARN 待 baseline） |
+
+带补丁的 6000 读数未跑（时间盒）；若复核需要，按 7.1 的 patch 重放 6000 即可得到
+（预期与 §3 同方向：raw 略差、anchor 首分歧后移到 f686 之后）。
