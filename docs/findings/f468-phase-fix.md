@@ -142,7 +142,21 @@ let parity = ((x >> 4) ^ mem.read_ram(crate::ram_map::FRAME_COUNT) ^ 1) & 1; // 
 - 乙：保留 Mesen L4 基线，**放弃 f468 奇偶对齐**（承认 Mesen/FCEUX 相位不可同时满足）；
 - 丙：把 #339 降级为「记录口径冲突」的否证卡（本文件即交付）。
 
-实验补丁可从本文件 9.1 一行复原；L4 控制版矩阵见 `analysis/verify/330/l4-after.json`（171/1）。
+实验补丁可从本文件 9.1 一行复原。复跑命令：
+
+```bash
+# 补丁生效时（本节的读数）
+python3 tools/l4_diff_run.py run-all --allow-dirty        # 期望 91/172
+python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --start 28 \
+  --emu fceux --allow-rust-missing --out analysis/verify/339/r2400
+# 回滚后（当前 HEAD）
+git checkout -- crates/game-core/src/enemy/slot_cycle.rs
+python3 tools/l4_diff_run.py run-all --allow-dirty        # 期望 171/172
+```
+
+`analysis/verify/339/l4-xor.json` 是**补丁生效时**的产物；当前 HEAD 复跑为 171/172。
+L4 控制版矩阵另见 `analysis/verify/330/l4-after.json`（171/1）。
 
 ## 9.5 与 #338 规格 P4 的交叉核对
 

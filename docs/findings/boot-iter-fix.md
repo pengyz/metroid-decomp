@@ -53,7 +53,30 @@ if title_chain_iter && !mem.iter_gates.is_empty() {
   L4 判据大概率不成立；建议同时启动甲/乙裁定（重录 L4 基线 vs 放弃奇偶对齐）。
 - 乙：承认 frame-only 无解，本卡按否证收，转「title 等待点接线 + L4 基线甲乙」新卡。
 
-## 3. 产物
+## 3. 复跑命令（QA 要求）
+
+```bash
+# 600 帧尝试（补丁生效时；当前 HEAD 已回滚）
+python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 600 --start 28 \
+  --emu fceux --allow-rust-missing --out analysis/verify/339/r600
+
+# 2400 基线（当前 HEAD，crates 零改动）
+python3 tools/tas_replay_diff.py replay \
+  --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --start 28 \
+  --emu fceux --allow-rust-missing --out analysis/verify/339/base2400
+python3 tools/fceux_compare.py \
+  --emu-frames analysis/verify/339/base2400/emu-traces/frames.jsonl \
+  --rust-states analysis/verify/339/base2400/rust.state.jsonl --start 28 --end 2400
+
+# L4（当前 HEAD 应为 171/172；l4-xor.json 是 F3AA 奇偶补丁生效时的产物）
+python3 tools/l4_diff_run.py run-all --allow-dirty
+```
+
+口径说明：`analysis/verify/339/l4-xor.json`/`r2400` 是**补丁生效时**抓的；当前 HEAD 复跑 L4 应为
+171/172、2400 首分歧 f467 `$0405` 5B（QA 对影已实测）。
+
+## 4. 产物
 
 - 本轮 600 帧：`/tmp/r339a/{report.json,emu-traces/frames.jsonl,rust.state.jsonl}`（analysis 外，未入库）。
 - 基线证据：#336 的 `analysis/verify/339/{base2400,r2400,cmp.json,l4-xor.json}`（本目录，已在 #339 提交中）。
