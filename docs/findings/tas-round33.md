@@ -75,3 +75,45 @@ bash analysis/verify/311/repro.sh   # rc=0：uip 断言 + 2400 帧 replay 报告
   `FRAME_CYCLES`。
 - `uip` 定义在 `frame/rom_trace.rs:12` 已是「进入 main_loop_iter 的次数」；本次把它
   收紧为「新迭代入口次数」，与 emu `cputrace c0bc` 对齐；若后续 QA 需要旧口径，可另议。
+
+---
+
+## #330：首次 GameEngine 前 `$2D` 偶对齐（否证收口）
+
+**任务**：`tsk_01M8WYDTXKVMQBTAC49PA3`，按 #329 规格 `docs/spec/f468-m2d-root-fix.md` §4 实现。
+**结论**：机器上按规格实现后，**f468 8B→0 达成、锚定组大幅改善，但 raw 分歧 +6、L4 从 171/172 掉到 50/172**——规格 §5.1 的两项预测（raw≤1917、L4≥171）未复现；按规格 §5.2「任一不成立即否证」回退实现，本卡按否证交。
+
+### 实现（已回退，补丁留档）
+
+- `crates/game-core/src/frame/engine.rs`：`FrameEngine` 加 `fc_first_engine_aligned: bool`（`restore_mss` 置 true），`take_first_engine_alignment()` 只在 `MainRoutine==3` 时一次性消费；分派路径改走 `main_loop_iter_first_engine_aligned`。
+- `crates/game-core/src/frame/tick.rs`：`go_main_routine_inner`/`game_main_routine_inner` 增加 `align_first_engine` 参数，`3 =>` 分支在 `game_engine(mem)` 前调 `align_fc_for_first_engine`（FC 奇则减 1、不恢复）。
+- 补丁全文（本地可再生，不入库——`analysis/` 为忽略区）：`analysis/verify/331/attempt.diff`（已 `git checkout` 回退；`cargo test -p game-core --lib` 1241 passed）。
+
+### 改前必红（TDD）
+
+| 测试 | 禁用对齐体 | 恢复 |
+|---|---|---|
+| `frame::engine::tests::first_engine_alignment_fires_once` | FAILED（非 GE 也消费/重复消费） | 1 passed |
+| `frame::tick::tests_311_iteration_count::first_engine_fc_alignment_subtracts_only_when_odd` | FAILED（195 未减） | 1 passed |
+
+### 实测（本地 `analysis/verify/331/`，未入库）
+
+| 指标 | 基线（#323/#325 同工件） | 补丁后 | 规格预测 |
+|---|---|---|---|
+| raw 分歧 | 1917 | **1923** | 1916 |
+| anchor 分歧/首残 | 1917 / f467 5B | **1845 / f469 1B（`$0441`）** | f468 0B |
+| anchor_phase_lag | 1917 | **1826 / f469 1B**（跳25帧） | — |
+| L4 matrix | 171 match / 1 diff | **50 match / 122 diff** | 171/1 |
+
+- f468 8B→0 成立：锚定后 f468 与 f469 页差为零（`tools/fceux_compare.py` 四组读数）。
+- raw 1923 恰等于 #328 敌人层 parity shim 的读数（#328 已证 shim 不可用）；首残仍是 f467 5B（rust 首迭代领先 emu 一拍，属帧轴偏移，锚定组才可比）。
+
+### 与规格读数的差异
+
+规格 §5.1 的临时补丁（`analysis/verify/330/temp-patch.diff`）用 **进程级 `static AtomicBool F329_FIRST_GE`** 做一次性门；落地版按规格 §4.1 改为实例字段后，L4 实测 50/172。差异来源待 QA 裁定（可能是临时补丁的进程级门在矩阵批跑里只对首个进程生效，或 L4 批跑的环境与当时不同）；本卡不据此改判据。
+
+### 判词
+
+- 规格 §4 的「首次 GE 前减 1」能消 f468 组，但 **不是 L4 安全的根修**：只要对齐对每个引擎实例生效，视觉矩阵 122/172 格变化。
+- 回退后工作树只保留本记录与 `analysis/verify/331/`；未改 `enemy/`、未改判据、未按帧号/场景特判。
+- 下一步建议：回到 #327/§6.2 局部诊断，或在 `frame/` 找「只对齐 F3AA 读面、不移动全局 FC 相位」的缝（需 QA/PMO 定写面与判据）。
