@@ -32,7 +32,7 @@ pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
 pub mod rng;
 
 pub use clock::{VirtualClock, TARGET_FPS};
-pub use engine::FrameEngine;
+pub use engine::{DebugView, FrameEngine};
 pub use crate::render::gfx::init_title_gfx;
 pub use tick::{main_loop_iter, samus_init};
 pub use crate::title::intro::star_palette_switch;

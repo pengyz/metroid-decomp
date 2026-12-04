@@ -115,6 +115,29 @@ impl FrameEngine {
         out.copy_from_slice(&fb);
     }
 
+    /// 【#370】壳层只读快照面：调试/脚本/trace 路径读 RAM、房间装载相位、
+    /// NMI 使能都走这里，不再直接读 `engine.mem`。写面（poke/起点注入）仍由
+    /// `Manager` 承担，留待后续卡。
+    pub fn debug_view(&self) -> DebugView<'_> {
+        DebugView { engine: self }
+    }
+
+    /// 【#370】取走 APU 寄存器写日志（壳层音频回放用）。
+    pub fn drain_apu_log(&mut self, out: &mut Vec<(u16, u8)>) {
+        out.extend_from_slice(&self.mem.apu_log);
+        self.mem.apu_log.clear();
+    }
+
+    /// 【#370】`--trace lag` 用的工作量分解（tick 与 account_iteration_work 同一份计算）。
+    pub fn work_breakdown(&mut self) -> crate::frame::tick::WorkBreakdown {
+        crate::frame::tick::work_breakdown(&mut self.mem)
+    }
+
+    /// 【#370】`--trace rom` 用的逐帧 ROM 例程快照。
+    pub fn rom_trace_snapshot(&mut self) -> crate::frame::rom_trace::FrameRomTrace {
+        crate::frame::rom_trace::snapshot(&mut self.mem)
+    }
+
     /// 【#201 测试面】注入合成 oracle 表（生产路径恒用生成表，不得由这里改写）。
     #[cfg(test)]
     pub(crate) fn set_lag_oracle_for_test(&mut self, table: &'static [u32]) {
@@ -576,5 +599,31 @@ mod tests_fc_per_tick {
         let fc = e.mem.read_ram(crate::ram_map::FRAME_COUNT);
         // 修复后：FC 每 tick 递增（跨度不延迟）——FC 应接近 30（boot 期少量偏移）
         assert!(fc >= 25, "FC 应每帧递增（asm 60Hz），实际 FC={}（延迟于 span）", fc);
+    }
+}
+
+/// 【#370】壳层只读快照（见 `FrameEngine::debug_view`）。
+///
+/// 只暴露调试/观测需要的读操作；不提供 `Manager` 的可写句柄，
+/// 防止壳层绕过 typed 域直接改玩法状态。
+pub struct DebugView<'a> {
+    engine: &'a FrameEngine,
+}
+
+impl DebugView<'_> {
+    pub fn read_ram(&self, addr: u16) -> u8 {
+        self.engine.mem.read_ram(addr)
+    }
+    pub fn read_wram(&self, addr: u16) -> u8 {
+        self.engine.mem.read_wram(addr)
+    }
+    pub fn room_load_phase(&self) -> u8 {
+        self.engine.mem.room_load_phase
+    }
+    pub fn nmi_enabled(&self) -> bool {
+        self.engine.mem.nmi_enabled
+    }
+    pub fn joy1(&self) -> u8 {
+        self.engine.mem.joy1
     }
 }

@@ -363,8 +363,7 @@ impl GameDriver for CoreDriver {
     }
 
     fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>) {
-        out.extend_from_slice(&self.engine.mem.apu_log);
-        self.engine.mem.apu_log.clear();
+        self.engine.drain_apu_log(out);
     }
 }
 

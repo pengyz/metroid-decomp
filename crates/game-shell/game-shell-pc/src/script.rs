@@ -451,7 +451,7 @@ impl Script {
 
 /// 逐帧状态行（观测面：房间/地图格/滚屏/门状态/萨姆斯位置——门→切房的最小证据集）。
 fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
-    let m = &driver.engine.mem;
+    let m = driver.engine.debug_view();
     let r = |a: u16| m.read_ram(a);
     let (sx, sy) = (
         r(game_core::ram_map::SAMUS_X),
@@ -473,12 +473,12 @@ fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
     ) + &format!(
         ",{},{},{},{},{},{},{},{}",
         r(game_core::ram_map::SAMUS_STATUS),
-        m.room_load_phase,
+        m.room_load_phase(),
         r(game_core::ram_map::SAMUS_DOOR_DATA),
         r(game_core::ram_map::DOOR_SCROLL_STATUS),
-        door_slots(m),
-        probe_tile(m),
-        door_tiles(m),
+        door_slots(&m),
+        probe_tile(&m),
+        door_tiles(&m),
         r(game_core::ram_map::IN_AREA),
     ) + &format!(",{:02X},{:02X},{:02X}", r(0x0054), r(0x687B), r(0x687C))
         // #237 能力验收观测列（追加在末尾，旧消费方按前置列索引解析不受影响）：
@@ -493,32 +493,47 @@ fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
         )
 }
 
+
+/// 【#370】shell 侧只读面：`Manager`（写块内）与 `DebugView`（外部读）共用同一组 helper。
+trait Readable {
+    fn ram(&self, addr: u16) -> u8;
+    fn wram(&self, addr: u16) -> u8;
+}
+impl Readable for game_core::frame::Manager {
+    fn ram(&self, addr: u16) -> u8 { self.read_ram(addr) }
+    fn wram(&self, addr: u16) -> u8 { self.read_wram(addr) }
+}
+impl Readable for game_core::frame::DebugView<'_> {
+    fn ram(&self, addr: u16) -> u8 { self.read_ram(addr) }
+    fn wram(&self, addr: u16) -> u8 { self.read_wram(addr) }
+}
+
 /// 四门槽 status（$B0/$A0/$90/$80——按槽序 8..11）拼成 `a/b/c/d`。
-fn door_slots(m: &game_core::frame::Manager) -> String {
+fn door_slots<M: Readable>(m: &M) -> String {
     (0x80u16..=0xB0)
         .step_by(0x10)
-        .map(|o| m.read_ram(0x0300 + o).to_string())
+        .map(|o| m.ram(0x0300 + o).to_string())
         .collect::<Vec<_>>()
         .join("/")
 }
 
 /// Samus 右侧判点所在 WRAM 瓦（页选=Samus.hi($030C)&1；越界回 `--`）。
-fn probe_tile(m: &game_core::frame::Manager) -> String {
-    let sx = m.read_ram(game_core::ram_map::SAMUS_X);
-    let sy = m.read_ram(game_core::ram_map::SAMUS_Y);
-    let hi = m.read_ram(0x030C) & 1;
+fn probe_tile<M: Readable>(m: &M) -> String {
+    let sx = m.ram(game_core::ram_map::SAMUS_X);
+    let sy = m.ram(game_core::ram_map::SAMUS_Y);
+    let hi = m.ram(0x030C) & 1;
     let x = sx.wrapping_add(8);
     let idx = (((sy & 0xF8) as u16) << 2) | ((x >> 3) as u16);
     let page = if hi != 0 { 0x0400u16 } else { 0 };
-    format!("{:02X}", m.read_wram(0x6000 | page | (idx & 0x3FF)))
+    format!("{:02X}", m.wram(0x6000 | page | (idx & 0x3FF)))
 }
 
 /// 房间碰撞图里 `$A0/$A1`（门瓦）的个数 `竖门/横门`——判「本房有没有门瓦」。
-fn door_tiles(m: &game_core::frame::Manager) -> String {
+fn door_tiles<M: Readable>(m: &M) -> String {
     let mut a0 = 0u32;
     let mut a1 = 0u32;
     for i in 0..0x800u16 {
-        match m.read_wram(0x6000 | i) {
+        match m.wram(0x6000 | i) {
             0xA0 => a0 += 1,
             0xA1 => a1 += 1,
             _ => {}
@@ -687,7 +702,7 @@ pub fn run_scripted(
         {
             pad.bits |= 0x10; // START：推进开场/标题，直到进 GameEngine
         }
-        let scroll_x_before = driver.engine.mem.read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_before = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
         if frame <= nudge_right_until && !nudge_done {
             pad.bits |= 0x01; // RIGHT：触发 scroll_right → check_update_name_table 的真实装载径
         }
@@ -710,14 +725,15 @@ pub fn run_scripted(
             // 不会走装载径。预设自带 START；普通 --start-room 由调用方脚本保证已进游戏。
             if start_applied.is_none()
                 && frame >= s.frame
-                && driver.engine.mem.read_ram(game_core::ram_map::MAIN_ROUTINE) == 3
+                && driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE) == 3
             {
                 start_applied = Some(frame);
+                let cur_area = driver.engine.debug_view().read_ram(game_core::ram_map::IN_AREA);
                 let mem = &mut driver.engine.mem;
                 // 区号必须先写：载房用哪张区表由 InArea 低 4 位决定（room_load::area_idx），
                 // 同一帧写进去，引擎在下一拍的载房判据里才会用新区的房间表。
                 if let Some(a) = s.area {
-                    let cur = mem.read_ram(game_core::ram_map::IN_AREA);
+                    let cur = cur_area;
                     mem.write_ram(game_core::ram_map::IN_AREA, with_area(cur, a));
                     // 只改 InArea 不够：AreaPointers_RAM（$3B-$48）在 boot 时已按 Brinstar 拷好，
                     // 载房/绘制读的是那张表。原版在区切换（电梯）时调 CopyAreaPointers 重拷，
@@ -769,16 +785,20 @@ pub fn run_scripted(
             let applied_at = start_applied.unwrap_or(s.frame);
             match pos_phase {
                 PosPhase::Wait if frame > applied_at => {
+                    let dv = driver.engine.debug_view();
+                    let phase = dv.room_load_phase();
+                    let idle = phase == 0 && door_tiles(&dv) != "0/0";
+                    let room_num = dv.read_ram(game_core::ram_map::ROOM_NUMBER);
+                    drop(dv);
                     let mem = &mut driver.engine.mem;
-                    let idle = mem.room_load_phase == 0 && door_tiles(mem) != "0/0";
                     // nudge 装载路径下，载房任务机会把 RoomNumber 走到 $F0..$FF（尾游标），
                     // 不能再用「房号==目标」判就位；改用「任务机空闲 + 已观测到载房窗开过」
                     // ——窗开过就证明引擎确实按目标房号执行了装载（MapPos 预置在右邻同房的格）。
                     let room_ok = s
                         .room
-                        .map(|r| mem.read_ram(game_core::ram_map::ROOM_NUMBER) == r)
+                        .map(|r| room_num == r)
                         .unwrap_or(true)
-                        || (nudge_loaded && mem.room_load_phase == 0);
+                        || (nudge_loaded && phase == 0);
                     // nudge 路径要等「载房窗确实开过又关上」才允许落位/恢复地图格：
                     // 窗还没开就恢复 MapPos，会让下一帧的 RIGHT 从 4/2 推到 5/2，载成邻房。
                     // 只要请求了房号，就等到「真的装载过」才允许落位：否则 pos 会写在
@@ -827,12 +847,15 @@ pub fn run_scripted(
                     }
                 }
                 PosPhase::Verify { left, retries } => {
-                    let mem = &mut driver.engine.mem;
                     let target = s.pos.unwrap_or((0, 0));
-                    let cur = (
-                        mem.read_ram(game_core::ram_map::SAMUS_X),
-                        mem.read_ram(game_core::ram_map::SAMUS_Y),
-                    );
+                    let cur = {
+                        let dv = driver.engine.debug_view();
+                        (
+                            dv.read_ram(game_core::ram_map::SAMUS_X),
+                            dv.read_ram(game_core::ram_map::SAMUS_Y),
+                        )
+                    };
+                    let mem = &mut driver.engine.mem;
                     if cur == target {
                         if nudge_restore_map {
                             if let Some((mx, my)) = s.map {
@@ -888,11 +911,11 @@ pub fn run_scripted(
         // #182：`work_breakdown` 与 `account_iteration_work` 共用同一份计算（见
         // `frame/tick.rs`），所以这里的 total/bogged 就是引擎本帧真正用于 bog 的那组值。
         if let Some(out) = lag_sink.as_mut() {
-            let b = game_core::frame::tick::work_breakdown(&mut driver.engine.mem);
+            let b = driver.engine.work_breakdown();
             writeln!(out, "{}", lag_row(frame, &b))?;
         }
         if let Some(out) = rom_sink.as_mut() {
-            let mut t = game_core::frame::rom_trace::snapshot(&mut driver.engine.mem);
+            let mut t = driver.engine.rom_trace_snapshot();
             writeln!(out, "{}", t.to_json_line(frame))?;
             t = game_core::frame::rom_trace::take();
             let _ = t;
@@ -902,11 +925,11 @@ pub fn run_scripted(
         // `setup_room`，载房窗可能同拍开完，壳层每帧采样看不到 `phase!=0`——只认 phase
         // 会让 `nudge_started` 永远为 false（复核阻断 A 的根因）。滚动发生即证明
         // `check_update_name_table` 跑过且 `is_load` 为真（启动帧写入的房号 <$F0）。
-        let scroll_x_after = driver.engine.mem.read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_after = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
         let scrolled = scroll_x_before == 0 && scroll_x_after != 0;
         if !nudge_done
             && nudge_right_until > 0
-            && (driver.engine.mem.room_load_phase != 0 || scrolled)
+            && (driver.engine.debug_view().room_load_phase() != 0 || scrolled)
         {
             nudge_done = true;
             nudge_started = true;
@@ -927,7 +950,7 @@ pub fn run_scripted(
             }
         }
         writeln!(sink, "{}", state_row(driver, frame, pad))?;
-        let m = &driver.engine.mem;
+        let m = driver.engine.debug_view();
         let now = (
             m.read_ram(game_core::ram_map::ROOM_NUMBER),
             m.read_ram(game_core::ram_map::MAP_POS_X),
@@ -969,14 +992,14 @@ pub fn run_scripted(
     // 那是另一类故障。这里给出可执行的诊断，调用方仍按 pos=Some(false) 退 8。
     if let Some(s) = start {
         if let Some(r) = s.room {
-            let m = &driver.engine.mem;
+            let m = driver.engine.debug_view();
             let room = m.read_ram(game_core::ram_map::ROOM_NUMBER);
-            let tiles = door_tiles(m) != "0/0";
+            let tiles = door_tiles(&m) != "0/0";
             let loaded = room == r || (room == 0xFF && tiles);
-            if !loaded || m.room_load_phase != 0 || !tiles {
+            if !loaded || m.room_load_phase() != 0 || !tiles {
                 eprintln!(
                     "[start] 结束态不是目标房：room=0x{room:02X}（目标 0x{r:02X}）、load_phase={}、门瓦非零={tiles}",
-                    m.room_load_phase
+                    m.room_load_phase()
                 );
                 if s.pos.is_some() && report.pos != Some(true) {
                     report.pos = Some(false);

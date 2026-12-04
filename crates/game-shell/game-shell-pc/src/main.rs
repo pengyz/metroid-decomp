@@ -344,7 +344,7 @@ fn main() {
                 if let Some(p) = wram_out.as_deref() {
                     let mut text = String::new();
                     for a in 0x6000u16..0x6800 {
-                        text.push_str(&format!("{:02X}", driver.engine.mem.read_wram(a)));
+                        text.push_str(&format!("{:02X}", driver.engine.debug_view().read_wram(a)));
                         if a % 0x20 == 0x1F {
                             text.push('\n');
                         }
@@ -465,10 +465,10 @@ fn main() {
                     break;
                 }
                 n += 1;
-                let joy = driver.engine.mem.joy1;
-                let status = driver.engine.mem.read_ram(0x0300);
-                let routine = driver.engine.mem.read_ram(game_core::ram_map::MAIN_ROUTINE);
-                let room = driver.engine.mem.read_ram(0x0079);
+                let joy = driver.engine.debug_view().joy1();
+                let status = driver.engine.debug_view().read_ram(0x0300);
+                let routine = driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE);
+                let room = driver.engine.debug_view().read_ram(0x0079);
                 writeln!(out, "{n},{joy:02X},{status:02X},{routine:02X},{room:02X}").ok();
                 // 逐帧落盘：窗口实跑时的观测必须是实时的（否则 BufWriter 每 8KB
                 // 才刷一次，排查时看起来像"卡住"）。
