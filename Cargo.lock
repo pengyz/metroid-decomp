@@ -173,6 +173,7 @@ version = "0.1.0"
 dependencies = [
  "game-data",
  "game-leaf",
+ "game-present-nes",
 ]
 
 [[package]]
@@ -195,6 +196,10 @@ dependencies = [
 
 [[package]]
 name = "game-platform"
+version = "0.1.0"
+
+[[package]]
+name = "game-present-nes"
 version = "0.1.0"
 
 [[package]]
