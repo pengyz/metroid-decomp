@@ -45,7 +45,9 @@
 | `$0320` Elevator 槽状态 | `ElevatorIdle 07:D7D1`（`prg7_engine.asm:4822`）读 `SamusOnElevator`+DOWN，`inc` 到下一状态（`:4842`）；`ElevatorScrollXToCenter 07:D80E`（`:4862`）、`ElevatorScrollY 07:D870`（`:4928`）、`ElevatorD8BF`/`ElevatorStop` 依次推进 | `crates/game-core/src/world/elevator.rs:24 ELEVATOR=0x0320`；`elev_idle:129`/`elev_scroll_x_to_center:157`/`elev_move:182`/`elev_scroll_y:215`/`elev_stop:334` |
 | `$0307` SamusOnElevator | `SamusCollisionWithSolidEntities 07:D976` 开头 `sta SamusOnElevator` 清 0（`:5121`）；touching+on-top 时 `inc SamusOnElevator`（`:5163`） | `elevator.rs:358 samus_elevator`/`:437 samus_on_elevator_check` |
 | `$0074` InArea | 换区核写 `InArea`（`prg7_engine.asm:1412` housekeeping、`:2264` `SwitchBank` 保存当前区） | `elevator.rs:272 elev_transition`/`:656 换区核`（`IN_AREA`） |
-| `$030D` Samus Y（落点 3px 来源） | Samus 碰撞/重力更新（`07:D976` 段与 Samus 物理例程） | `samus/` 物理面；本卡未改 |
+| `$030D` Samus Y（落点 3px 来源） | `ElevatorMove 07:D83D`（`prg7_engine.asm:4891`，y cmp/$83→status4）、`ElevScrollRoom 07:D892`（`:4953`）、`ElevatorScrollY 07:D870`（`:4928`）；取整/落点由这段的 y 比较与加 1 决定 | `elevator.rs:182 elev_move`/`:215 elev_scroll_y`/`:231 elev_scroll_room`；Samus 物理面本卡未改 |
+| f1207 `$0320` 6 vs 7（一帧差） | 状态机推进点：`ElevScrollXToCenter` 尾部 `inc`（`:4874` 附近）→`ElevatorMove 07:D83D` 的 y 比较；FCEUX 在 f1207 还停在 6 | `elevator.rs:157 elev_scroll_x_to_center` → `:182 elev_move` |
+| f1300 `$030D` 199 vs 202（3px） | `ElevScrollRoom 07:D892`/`ElevatorScrollY 07:D870` 的 y 增量与落点 | `elevator.rs:215/231` |
 
 ## 3. 像素读数（l4_fceux_judge，ref_dir=gen1 替换两 case 为 /tmp/gen3）
 
