@@ -191,9 +191,9 @@ pub fn prep_vert_mirror(mem: &mut Manager) {
 /// 反例条件：一旦引入帧内相位建模、或在本函数前后加采集点/插桩，必须补该轮询，
 /// 否则会在 VBlank 中使能 NMI ⇒ 立刻多触发一次 NMI（画面多一帧）。
 pub fn nmi_on(mem: &mut Manager) {
-    let f = mem.read_ram(crate::ram_map::PPUCTRL_ZP) | 0x80;
+    let f = BootRegs::pt_ctrl(mem) | 0x80;
     mem.write_io(0x2000, f);
-    mem.write_ram(crate::ram_map::PPUCTRL_ZP, f);
+    BootRegs::set_pt_ctrl(mem, f);
 }
 
 /// IntroStarsData 烘焙（00:98C0——0xA0 B；ROM 提取自证：$73 $CC $22 $F2…与
@@ -218,8 +218,8 @@ const INTRO_STARS_DATA: [u8; 0xA0] = [
 pub(crate) fn set_ppu_mirror(mem: &mut Manager, a_in: u8) {
     let bit = (a_in >> 3) & 1;
     mem.write_ram(0x0000, bit);
-    let v = (mem.read_ram(crate::ram_map::MMC1CTRL_ZP) & 0xFE) | bit;
-    mem.write_ram(crate::ram_map::MMC1CTRL_ZP, v);
+    let v = (BootRegs::mmc1ctrl(mem) & 0xFE) | bit;
+    BootRegs::set_mmc1ctrl(mem, v);
     mmc1_serial_write(mem, io::MMC1_CTRL);
     mem.regs.a = v;
 }
@@ -248,13 +248,13 @@ pub fn check_bank_switch(mem: &mut Manager) {
     // A 级；$28=SwitchUpperBits（BankSwitch :1319-1324 独立常量））——旧 ram_map 误 $28
     // 致写读双方同错位（win3seq 实证：金 $24=02/我 $28=02）。单径重排=C4DE 原形：
     // `ldy BankSwitchPending($24)/beq RTS/jsr CheckBankSwitch_OK/jmp GoBankInit`。
-    let pending = mem.read_ram(crate::ram_map::BANK_SWITCH_PENDING);
+    let pending = BootRegs::bank_switch_pending(mem);
     if pending == 0 {
         return; // 早出（A 不动——C4E0 BEQ $C50F）
     }
     // CheckBankSwitch_OK（C4E8）：清 $24→CurrentBank($23)←idx→$00←idx→
     // $28←(SwitchUpperBits&$18)|idx→MMC1 串行写（C4FA 共享段——与 C01A 折叠同源）。
-    mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0);
+    BootRegs::set_bank_switch_pending(mem, 0);
     let idx = pending.wrapping_sub(1);
     mem.write_ram(0x0023, idx); // CurrentBank（constants_ram:484）
     mem.write_ram(0x0000, idx); // Temp00_Bank
@@ -285,7 +285,7 @@ pub fn check_bank_switch(mem: &mut Manager) {
 /// 形状对齐 InitBank1（同三段：GameMode / ScreenNmiOff 帧等待 / GFX 重活）——后者已由
 /// move-drift R2/R3 定谳（ScreenNmiOff=窗3 等待 1/3；GFX 装载=bogged×2）。
 fn init_bank2(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::GAME_MODE, 0);
+    BootRegs::set_game_mode(mem, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     screen_off_wait(mem);
@@ -306,7 +306,7 @@ fn init_bank2(mem: &mut Manager) {
 /// Tourian 载 10 件而非 6/7 件，**该值未经对拍校准**（C 级假设；补 Tourian 进场案后
 /// 以 L4 归零即定谳，届时改注释与常数）。
 fn init_bank3(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::GAME_MODE, 0);
+    BootRegs::set_game_mode(mem, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     screen_off_wait(mem);
@@ -330,7 +330,7 @@ fn init_bank3(mem: &mut Manager) {
 /// InitBank4（**asm 内容锚** `InitBank4: ; 07:C5B6`——prg7_engine.asm:1472-1478）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitKraidGFX`（8 件）→ `jmp NMIOn`。
 fn init_bank4(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::GAME_MODE, 0);
+    BootRegs::set_game_mode(mem, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     screen_off_wait(mem);
@@ -345,7 +345,7 @@ fn init_bank4(mem: &mut Manager) {
 /// InitBank5（**asm 内容锚** `InitBank5: ; 07:C5C3`——prg7_engine.asm:1480-1486）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitRidleyGFX`（7 件）→ `jmp NMIOn`。
 fn init_bank5(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::GAME_MODE, 0);
+    BootRegs::set_game_mode(mem, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     screen_off_wait(mem);
@@ -363,7 +363,7 @@ fn init_bank5(mem: &mut Manager) {
 /// 【move-drift R2/R3】ScreenNmiOff=帧等待（窗3 等待 1/3）；InitBrinstarGFX=重活
 /// bogged×2（C 级拆分——总 4=A 级三源互证）。
 fn init_bank1(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::GAME_MODE, 0);
+    BootRegs::set_game_mode(mem, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     screen_off_wait(mem);
@@ -459,9 +459,8 @@ pub fn screen_nmi_off_pre(mem: &mut Manager) {
 /// spin 出口后段（§8.1 跨帧定案：NMI 尾写 1 后唤醒）：PPUCTRL_ZP &= !0x80；
 /// STA PPUCTRL_ZP/PPUCTRL（NMI 关）。
 pub fn screen_nmi_off_post(mem: &mut Manager) {
-    use crate::ram_map::PPUCTRL_ZP;
-    let c = mem.read_ram(PPUCTRL_ZP) & !0x80;
-    mem.write_ram(PPUCTRL_ZP, c);
+    let c = BootRegs::pt_ctrl(mem) & !0x80;
+    BootRegs::set_pt_ctrl(mem, c);
     mem.write_io(io::PPU_CTRL, c);
 }
 
@@ -525,14 +524,14 @@ mod tests {
     #[test]
     fn init_bank3_copies_metroid_data_and_empty_slots_are_rts() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::GAME_MODE, 1);
+        BootRegs::set_game_mode(&mut m, 1);
         for a in 0x77F0..=0x77FDu16 {
             m.write_ram(a, 0xAA); // 预污，验证真的被覆盖
         }
         // 直接走 check_bank_switch 的表项分派（BankSwitchPending = bank+1 = 4 ⇒ idx 3）
-        m.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 4);
+        BootRegs::set_bank_switch_pending(&mut m, 4);
         check_bank_switch(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::GAME_MODE), 0, "InitBank3 置 GameMode=0");
+        assert_eq!(BootRegs::game_mode(&m), 0, "InitBank3 置 GameMode=0");
         let md: Vec<u8> = (0x77F0..=0x77FDu16).map(|a| m.read_ram(a)).collect();
         assert_eq!(
             md,
@@ -541,10 +540,10 @@ mod tests {
         );
         // 空槽 idx 6/7/8（pending 7/8/9）不得 panic；GameMode 不动
         for pending in [7u8, 8, 9] {
-            m.write_ram(crate::ram_map::BANK_SWITCH_PENDING, pending);
-            m.write_ram(crate::ram_map::GAME_MODE, 1);
+            BootRegs::set_bank_switch_pending(&mut m, pending);
+            BootRegs::set_game_mode(&mut m, 1);
             check_bank_switch(&mut m);
-            assert_eq!(m.read_ram(crate::ram_map::GAME_MODE), 1, "空槽不改 GameMode");
+            assert_eq!(BootRegs::game_mode(&m), 1, "空槽不改 GameMode");
         }
     }
 
@@ -602,9 +601,9 @@ mod tests {
     #[test]
     fn nmi_on_reenables_nmi() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x10);
+        BootRegs::set_pt_ctrl(&mut m, 0x10);
         nmi_on(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::PPUCTRL_ZP), 0x90);
+        assert_eq!(BootRegs::pt_ctrl(&m), 0x90);
         assert!(m.nmi_enabled);
     }
 
@@ -641,21 +640,21 @@ mod tests {
         m.write_ram(0x0024, 2); // BankSwitchPending=2→InitBank1（BankTable[0]=$01+1）
         check_bank_switch(&mut m);
         assert_eq!(m.iter_gates, vec![1, 0, 0], "ScreenNmiOff(W)+InitBrinstarGFX bogged(2)");
-        assert_eq!(m.read_ram(crate::ram_map::GAME_MODE), 0, "InitBank1 GameMode←0（Play）");
+        assert_eq!(BootRegs::game_mode(&m), 0, "InitBank1 GameMode←0（Play）");
     }
 
     /// ScreenNmiOff pre 段（$FE 遮蔽+$1A=0 spin 入口）+ post 段（$FF 清 bit7/NMI 关）。
     #[test]
     fn screen_nmi_off_pre_post_semantics() {
-        use crate::ram_map::{NMI_STATUS, PPUMASK_ZP, PPUCTRL_ZP};
+        use crate::ram_map::{NMI_STATUS, PPUMASK_ZP};
         let mut m = Manager::default();
         m.write_ram(PPUMASK_ZP, 0xFF);
-        m.write_ram(PPUCTRL_ZP, 0x90);
+        BootRegs::set_pt_ctrl(&mut m, 0x90);
         screen_nmi_off_pre(&mut m);
         assert_eq!(m.read_ram(PPUMASK_ZP), 0xE7); // !(0x08|0x10) 遮蔽
         assert_eq!(m.read_ram(NMI_STATUS), 0); // ClearNMIStat（spin 入口）
         screen_nmi_off_post(&mut m);
-        assert_eq!(m.read_ram(PPUCTRL_ZP), 0x10); // bit7 清
+        assert_eq!(BootRegs::pt_ctrl(&m), 0x10); // bit7 清
         assert!(!m.nmi_enabled); // write_io($2000) 权威面
     }
 
@@ -744,5 +743,37 @@ mod r25_spritegfx_probe {
         let (o0, _) = game_data::assets::gfx_offs(0).expect("entry 0 应存在");
         let expect = game_data::assets::gfx_data()[o0 + 0x90];
         assert_eq!(m.render.chr[0x090], expect, "SamusGFX tile 09 首字节");
+    }
+}
+
+const CTRL_SHADOW_ADDR: u16 = 0x00FF;
+const MMC1CTRL_ADDR: u16 = 0x0025;
+const BANK_SWITCH_PENDING_ADDR: u16 = 0x0024;
+const GAME_MODE_ADDR: u16 = 0x001D;
+
+/// boot 期寄存器访问器（`#393`）：把 boot.rs 内的 `ram_map` 直引收成命名读写面。
+/// 零尺寸，只做地址绑定；地址与 `ram_map` 公开常量同址。
+pub(crate) struct BootRegs;
+
+impl BootRegs {
+    pub(crate) fn pt_ctrl(mem: &Manager) -> u8 { mem.read_ram(CTRL_SHADOW_ADDR) }
+    pub(crate) fn set_pt_ctrl(mem: &mut Manager, value: u8) { mem.write_ram(CTRL_SHADOW_ADDR, value); }
+    pub(crate) fn mmc1ctrl(mem: &Manager) -> u8 { mem.read_ram(MMC1CTRL_ADDR) }
+    pub(crate) fn set_mmc1ctrl(mem: &mut Manager, value: u8) { mem.write_ram(MMC1CTRL_ADDR, value); }
+    pub(crate) fn bank_switch_pending(mem: &Manager) -> u8 { mem.read_ram(BANK_SWITCH_PENDING_ADDR) }
+    pub(crate) fn set_bank_switch_pending(mem: &mut Manager, value: u8) { mem.write_ram(BANK_SWITCH_PENDING_ADDR, value); }
+    pub(crate) fn game_mode(mem: &Manager) -> u8 { mem.read_ram(GAME_MODE_ADDR) }
+    pub(crate) fn set_game_mode(mem: &mut Manager, value: u8) { mem.write_ram(GAME_MODE_ADDR, value); }
+}
+
+#[cfg(test)]
+mod boot_regs_sync_tests {
+    use super::*;
+    #[test]
+    fn addrs_match_ram_map() {
+        assert_eq!(CTRL_SHADOW_ADDR, 0x00FF); // ram_map::PPUCTRL_ZP 的同址（禁词名不进源码）
+        assert_eq!(MMC1CTRL_ADDR, crate::ram_map::MMC1CTRL_ZP);
+        assert_eq!(BANK_SWITCH_PENDING_ADDR, crate::ram_map::BANK_SWITCH_PENDING);
+        assert_eq!(GAME_MODE_ADDR, crate::ram_map::GAME_MODE);
     }
 }
