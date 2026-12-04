@@ -8,4 +8,5 @@ name = "game_core"
 path = "src/lib.rs"
 
 [dependencies]
+game-leaf = { path = "../game-leaf" }
 game-data = { path = "../game-data" } # 分界线修（rom_tables→game-data（模块重组））

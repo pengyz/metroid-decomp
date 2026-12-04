@@ -7,15 +7,17 @@
 /// 不必各自直连 `game-data`。见 `docs/spec/data-code-separation.md`。
 pub use game_data::pack;
 
-pub mod gap;
+pub use game_leaf::gap;
+// `unported!` 定义随 gap 迁入 game-leaf（宏的 `$crate` 因此指向 leaf）；core 侧保持同名入口。
+pub use game_leaf::unported;
 pub mod state;
 pub mod enemy;
 pub mod frame;
 pub mod memmap;
 pub mod ram_map;
 pub mod samus;
-pub mod rng;
-pub mod arith;
+pub use game_leaf::rng;
+pub use game_leaf::arith;
 pub mod world;
 pub mod pickup;
 pub mod input;

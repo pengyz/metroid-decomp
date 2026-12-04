@@ -172,10 +172,15 @@ name = "game-core"
 version = "0.1.0"
 dependencies = [
  "game-data",
+ "game-leaf",
 ]
 
 [[package]]
 name = "game-data"
+version = "0.1.0"
+
+[[package]]
+name = "game-leaf"
 version = "0.1.0"
 
 [[package]]

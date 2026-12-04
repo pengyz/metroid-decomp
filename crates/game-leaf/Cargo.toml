@@ -1,0 +1,10 @@
+[package]
+name = "game-leaf"
+version = "0.1.0"
+edition = "2021"
+
+# 零外部依赖：只允许 std（#374 / #373 候选 A 的预算要求）。
+[dependencies]
+
+[lib]
+name = "game_leaf"
