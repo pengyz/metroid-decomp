@@ -92,7 +92,7 @@ def main(argv: list[str]) -> int:
             sched = sem._derive_sched(case)
             rust_jsonl = WORK / f"{case}.rust.jsonl"
             rec["rust_s"] = round(run(
-                ["cargo", "run", "-q", "-p", "game-core", "--bin", "rust_screenshot", "--",
+                ["cargo", "run", "-q", "-p", "game-oracle", "--bin", "rust_screenshot", "--",
                  "--schedule", str(sched), "--out", str(WORK / f"{case}.rust.out"),
                  "--state-out", str(rust_jsonl)], f"{case} rust"), 1)
 

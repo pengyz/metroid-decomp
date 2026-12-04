@@ -407,7 +407,7 @@ def emu_cache_hit(name: str, anchors: dict, caps: list,
 def run_rust(name: str, sched: Path, out_dir: Path,
              state_out: Path | None = None, bundle: str | None = None) -> bool:
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = ["cargo", "run", "-q", "-p", "game-core", "--bin", "rust_screenshot",
+    cmd = ["cargo", "run", "-q", "-p", "game-oracle", "--bin", "rust_screenshot",
            "--", "--schedule", str(sched), "--out", str(out_dir)]
     if bundle:  # 【Task 4】显式 --bundle（CLI 面（验收①）——覆盖调度表 snapshot 行）
         cmd += ["--bundle", bundle]

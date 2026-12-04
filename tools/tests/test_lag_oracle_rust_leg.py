@@ -41,7 +41,7 @@ def _run(tmp_path: Path, lag: str | None):
 
 def test_default_rust_leg_cmd_unchanged(tmp_path: Path):
     cmd = _run(tmp_path, None)
-    assert cmd == ["cargo", "run", "-q", "-p", "game-core", "--bin",
+    assert cmd == ["cargo", "run", "-q", "-p", "game-oracle", "--bin",
                    "rust_screenshot", "--",
                    "--schedule", str(tmp_path / "sched.txt"),
                    "--out", str(tmp_path / "shots"),

@@ -17,7 +17,7 @@
   Undeclared/Unmodeled 字节。
 * 重叠 / 跨域冲突 / 账本外新空洞 / Unmodeled 包含 Owner / 手工改账本：FAIL。
 
-空洞的真相**不来自账本**：本工具每次跑 `cargo run -q -p game-core --bin nesmap-dump`，
+空洞的真相**不来自账本**：本工具每次跑 `cargo run -q -p game-oracle --bin nesmap-dump`，
 用 Rust 侧 `NesMapped::SPANS` 与 `memmap::observe::dump::EXTRA_RANGE`（= oracle ram.hex
 同一比对面，2272 B）机械重算；账本只是“已批准的空洞/未 typed 清单”，被逐段与重算
 结果**精确比对**。
@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "data" / "status" / "nes_map.json"
 SCHEMA = "nes-map-v2"
 DUMP_SCHEMA = "nesmap-dump-v1"
-DUMP_CMD = ["cargo", "run", "-q", "-p", "game-core", "--bin", "nesmap-dump"]
+DUMP_CMD = ["cargo", "run", "-q", "-p", "game-oracle", "--bin", "nesmap-dump"]
 DUMP_TIMEOUT_S = 180
 MAX_ERRORS = 24
 

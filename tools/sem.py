@@ -382,7 +382,7 @@ def cmd_case(case_name: str, meta: bool = False) -> int:
     WORK.mkdir(parents=True, exist_ok=True)
     sched = _derive_sched(case_name)
     rust_jsonl = WORK / f"{case_name}.rust.jsonl"
-    cmd = ["cargo", "run", "-q", "-p", "game-core", "--bin", "rust_screenshot", "--",
+    cmd = ["cargo", "run", "-q", "-p", "game-oracle", "--bin", "rust_screenshot", "--",
            "--schedule", str(sched), "--out", str(WORK / f"{case_name}.rust.out"),
            "--state-out", str(rust_jsonl)]
     print(f"[sem] Rust 腿：{' '.join(cmd)}")

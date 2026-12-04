@@ -179,7 +179,7 @@ def run_rust(scen: Path, out_dir: Path, state_out: Path,
     显式传 `--lag-oracle <path>` 时才把该参数转发给 `rust_screenshot`。
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = ["cargo", "run", "-q", "-p", "game-core", "--bin", "rust_screenshot", "--",
+    cmd = ["cargo", "run", "-q", "-p", "game-oracle", "--bin", "rust_screenshot", "--",
            "--schedule", str(scen), "--out", str(out_dir), "--state-out", str(state_out)]
     if lag_oracle is not None:
         cmd += ["--lag-oracle", lag_oracle]
