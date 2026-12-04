@@ -9,6 +9,7 @@
 pub use crate::state::{Manager, Registers};
 
 impl Manager {
+
     /// IO/寄存器面写（PPU/APU/手柄——**不入 RAM**：write_ram 的 2KB 镜像归一会把
     /// $2000 等寄存器址漏进 RAM $0000——本方法是寄存器面唯一入口；渲染面建模挂点=task-13）。
     pub fn write_io(&mut self, addr: u16, v: u8) {
@@ -319,8 +320,8 @@ impl TypedRestoreManifest {
             // MSS 回灌/清零必须一并覆盖（漏了它 = 存档丢血）。
             .chain(crate::memmap::samus_vitals_face::SamusVitals::ADDRS)
             .chain(crate::sound::state::SoundInitFlags::ADDRS)
-            .chain(crate::world::object_globals::ObjectGlobals::ADDRS)
-            .chain(crate::world::scroll_blocks::ScrollBlocks::ADDRS)
+            .chain(crate::frame::Manager::world_object_global_addrs())
+            .chain(crate::frame::Manager::world_scroll_blocks_addrs())
             .chain(crate::render::oam_shadow::OamShadow::addrs())
     }
 
@@ -382,7 +383,7 @@ impl Manager {
                 "`SamusVitals` 地址必须在 typed 域内"
             );
         }
-        for a in crate::world::scroll_blocks::ScrollBlocks::ADDRS {
+        for a in crate::frame::Manager::world_scroll_blocks_addrs() {
             assert!(
                 mem.scroll_blocks.set_byte(a, ram[a as usize & 0x7FF]),
                 "`ScrollBlocks` 地址必须在 typed 域内"
@@ -394,7 +395,7 @@ impl Manager {
                 "`SoundInitFlags` 地址必须在 typed 域内"
             );
         }
-        for a in crate::world::object_globals::ObjectGlobals::ADDRS {
+        for a in crate::frame::Manager::world_object_global_addrs() {
             assert!(
                 mem.object_globals.set_byte(a, ram[a as usize & 0x7FF]),
                 "`ObjectGlobals` 地址必须在 typed 域内"

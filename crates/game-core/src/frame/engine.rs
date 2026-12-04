@@ -352,7 +352,7 @@ impl FrameEngine {
         // 【转场暗窗建模】迭代完成点=本迭代全部 WaitNMIPass 已兑现（帧门排空）——
         // 此刻才把 MoreInit 尾的 ScreenOn 影写落到 $FE（下一 tick 的 WritePPUCtrl
         // 写真 PPUMASK，与 asm 两段等待同相位）。
-        super::tick::apply_deferred_screen_on(&mut self.mem);
+        self.mem.world_apply_deferred_screen_on();
         // 【f673 载房超帧卡（2026-11-19）】迭代完成拍=载房窗结束那一帧：兑现被挂起的
         // 水平像素（asm `07:E65E`/`07:E692` 在 `jsr ScrollLeft` 之后——见
         // `samus::physics::apply_deferred_horz_px` 的逐帧探针实录）。同时清吞帧标位。
@@ -362,7 +362,7 @@ impl FrameEngine {
         // 固定三段尾段（帧边界 F1 → F3 → FF——Mesen 三房实录，见
         // `docs/findings/room-load-pixel-deferral.md`）。任务机相位与 `iter_gates` 是同一条
         // 时间轴上的两个刻度：窗用门队列计数，尾段用相位计数。
-        crate::world::room_load::room_load_gate_step(&mut self.mem);
+        self.mem.world_room_load_gate_step();
         // 【名表镜像同步（2026-11-22）】`MirrorCntrl($FA)` bit3 置=横镜（竖滚房
         // `$2000≡$2400`）、清=竖镜（横滚房 `$2000≡$2800`）——渲染层按此选物理页
         // （`render::nt_offset_with` / `bg_lookup` / `write_ppudata`）。asm 侧由

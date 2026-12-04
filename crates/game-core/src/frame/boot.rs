@@ -16,6 +16,11 @@
 
 use super::memory::Manager;
 
+fn screen_off_wait(mem: &mut Manager) {
+    Manager::world_screen_off_wait(mem, super::tick::screen_nmi_off);
+}
+
+
 /// MMC1 寄存器面（memmap 纪律：非 RAM 地址只活在此；bank07:$FFB0/$C01A 序引用）。
 pub mod io {
     /// MMC1 CHR0（bank07:C01C `8D 00 A0` STA $A000）。
@@ -283,7 +288,7 @@ fn init_bank2(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::GAME_MODE, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    super::tick::screen_nmi_off(mem);
+    screen_off_wait(mem);
     mem.iter_wait();
     crate::render::gfx::init_norfair_gfx(mem);
     mem.iter_bogged(2);
@@ -304,7 +309,7 @@ fn init_bank3(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::GAME_MODE, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    super::tick::screen_nmi_off(mem);
+    screen_off_wait(mem);
     mem.iter_wait();
     // `ldy #$0D / lda MetroidData,y / sta MetroidRepelSpeed,y / dey / bpl`
     // ⇒ $77F0+i ← MetroidData[i]（i=0..13；倒序遍历只是循环形，落值同序）。
@@ -328,7 +333,7 @@ fn init_bank4(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::GAME_MODE, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    super::tick::screen_nmi_off(mem);
+    screen_off_wait(mem);
     mem.iter_wait();
     crate::render::gfx::init_kraid_gfx(mem);
     mem.iter_bogged(2);
@@ -343,7 +348,7 @@ fn init_bank5(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::GAME_MODE, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    super::tick::screen_nmi_off(mem);
+    screen_off_wait(mem);
     mem.iter_wait();
     crate::render::gfx::init_ridley_gfx(mem);
     mem.iter_bogged(2);
@@ -361,7 +366,7 @@ fn init_bank1(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::GAME_MODE, 0);
     // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    super::tick::screen_nmi_off(mem);
+    screen_off_wait(mem);
     mem.iter_wait();
     // InitBrinstarGFX（$C604）：BrinBG1/CREBG1/CREBG2/BrinstarSprites/Solid_0FC0/
     // Solid_1FC0（GFXInfo 项 3/4/5/6/25/22——bake_gfx 29 项自描述）

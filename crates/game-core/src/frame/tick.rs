@@ -387,9 +387,9 @@ pub fn game_main_routine(mem: &mut Manager) {
             mem.write_ram(0x0748, 0xFF);
             mem.write_ram(0x0750, 0xFF);
             area_init(mem);
-            more_init(mem);
+            mem.world_more_init();
         }
-        1 => more_init(mem), // MoreInit 独派（mr=01 直设路径——asm 分派表项 1）
+        1 => mem.world_more_init(), // MoreInit 独派（mr=01 直设路径——asm 分派表项 1）
         2 => samus_init(mem), // SamusInit（r25 端口——萨姆斯出场态）
         3 => game_engine(mem), // GameEngine（已端口——移动帧环壳）
         8 => samus_intro(mem), // SamusIntro（r25 端口——淡入序+sprite 装载）
@@ -678,15 +678,15 @@ pub fn select_samus_palette(mem: &mut Manager) {
 /// 延时旗（MiniBossKill/PowerUp→SetTimer 240 帧）/死亡链（SilenceMusic→GameOver）。
 pub fn game_engine(mem: &mut Manager) {
     mem.frame_streamed = false; // 每帧工作量计费 V1：本拍流送旗起清
-    scroll_door(mem); // E1F1×2（双速滚门——2 调=2 px/帧）
-    scroll_door(mem);
+    mem.world_scroll_door(); // E1F1×2（双速滚门——2 调=2 px/帧）
+    mem.world_scroll_door();
     if mem.read_ram(0x69B2) != 0 {
         // NARPASSWORD quirk（D4 保真）：每帧满血/满装/满弹（$69B2——constants:1263）
         mem.write_ram(0x0107, 0x03); // Health+1=3（血 30）
         mem.write_ram(0x6878, 0xFF); // SamusGear（全能力！）
         mem.write_ram(0x6879, 0x05); // MissileCount（$6879——constants:1210）
     }
-    update_world(mem); // CB29（19 件环——渐进端口面）
+    mem.world_update_world(); // CB29（19 件环——渐进端口面）
     // 延时旗（MiniBossKill/PowerUp→SetTimer 240 帧→routine 3）
     // 【缝会计卡·检点勘误（2026-11-05）】asm 旗址=MiniBossKillDelayFlag($0108)/
     // PowerUpDelayFlag($0109)（constants_ram:809-810）——旧形读 $0083/$0084（错位）
@@ -955,11 +955,11 @@ pub(crate) const LAG_BASE_BODY_MAX_CYCLES: u32 = 23_600;
 /// 24,671（体窗口）+ 341（NMI 之后才收尾）= **25,012**。这是**单帧读数**，
 /// 不是每帧常数——把它当 `BASE_BODY` 会让每帧体都超预算（见 `tests_body_baseline`）。
 pub(crate) const LAG_BODY_F1860_MEASURED_CYCLES: u32 = 25_012;
-pub(crate) const LAG_COLUMN_CYCLES: u32 = crate::world::room_draw::COLUMN_STREAM_CYCLES;
+pub(crate) const LAG_COLUMN_CYCLES: u32 = Manager::WORLD_COLUMN_STREAM_CYCLES;
 
 /// 体预算线（#195 §1）：`FRAME_CYCLES(29,780) - NMI_FIXED(5,100) = 24,680`。
 /// **判定面的唯一门限**——`body + carry > 该值` ⇔ 本帧迭代干不完（#195 §2.2）。
-pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 = crate::world::room_draw::FRAME_CYCLES - LAG_NMI_FIXED_CYCLES;
+pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 = Manager::WORLD_FRAME_CYCLES - LAG_NMI_FIXED_CYCLES;
 
 /// #199 判定面：实测体口径的掉帧判定（V1 权重式退役）。
 ///
@@ -1002,7 +1002,7 @@ pub(crate) fn lag_config() -> crate::frame::lag_phase::LagPhaseConfig {
         byte_cost: LAG_BYTE_COST_CYCLES,
         base_body: LAG_BASE_BODY_CYCLES,
         column: LAG_COLUMN_CYCLES,
-        frame_cycles: crate::world::room_draw::FRAME_CYCLES,
+        frame_cycles: Manager::WORLD_FRAME_CYCLES,
     }
 }
 
@@ -1324,7 +1324,7 @@ mod tests_work_breakdown {
         // 同输入 ⇒ 同 total ⇒ 同 dropped；三帧判定必然是 (x,x,x)，不可能是 (0,1,0)。
         let cfg = lag_config();
         let total = LAG_NMI_FIXED_CYCLES + a;
-        assert!(total < crate::world::room_draw::FRAME_CYCLES, "6,000+21,292 < 29,780 ⇒ 三帧都 0");
+        assert!(total < Manager::WORLD_FRAME_CYCLES, "6,000+21,292 < 29,780 ⇒ 三帧都 0");
     }
 
     #[test]
