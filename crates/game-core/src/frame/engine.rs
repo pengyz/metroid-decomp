@@ -260,7 +260,7 @@ impl FrameEngine {
             // （fail-loud 守卫：违反 invariant 即爆，不许静默滑过）。
             BootPhase::PreSpin => unreachable!("boot_pre 已内联 tick 首——PreSpin 不得到达 match"),
             BootPhase::AwaitNmi => {
-                if self.mem.read_ram(crate::ram_map::NMI_STATUS) != 0 {
+                if self.mem.nmi_status() != 0 {
                     super::boot::boot_post_spin(&mut self.mem);
                     self.phase = BootPhase::PostSpin;
                     // 【唤醒 tick 合并首迭代】（r14 $C3 根因件）：真机 f1=NMI#1+boot_post+
@@ -306,7 +306,7 @@ impl FrameEngine {
                     let n = self.mem.title_spin & 0x7F;
                     if n > 0 {
                         self.mem.title_spin = 0x80 | (n - 1);
-                        self.mem.write_ram(crate::ram_map::NMI_STATUS, 1);
+                        self.mem.set_nmi_status(1);
                         self.phase = BootPhase::MainLoop;
                         return;
                     }
@@ -317,7 +317,7 @@ impl FrameEngine {
                 if !in_span && self.mem.title_spin > 0 && self.mem.title_continuation() {
                     self.mem.title_spin -= 1;
                     self.mem.title_no_return = true; // 迭代未完成：FC 不自增
-                    self.mem.write_ram(crate::ram_map::NMI_STATUS, 1);
+                    self.mem.set_nmi_status(1);
                     self.phase = BootPhase::MainLoop;
                     return;
                 }
@@ -368,7 +368,7 @@ impl FrameEngine {
         // （`render::nt_offset_with` / `bg_lookup` / `write_ppudata`）。asm 侧由
         // `SetPPUMirror ; 07:C4B6` 串行写 MMC1CTRL 生效。
         self.mem.sync_mirroring();
-        self.mem.write_ram(crate::ram_map::NMI_STATUS, 0);
+        self.mem.set_nmi_status(0);
         // 【根修③（2026-11-02）】span_fc 收口 inc（**defer 单增唯一源**（span 尾
         // skip 期 tail 不 inc（title_no_return）））——收口 tick 尾 inc 跳（fc_inced
         // 旗（mainloop:67 门）——旧收口 inc+尾 inc 同 tick=+2（±1 陀螺源（B2 签名））
@@ -539,7 +539,7 @@ mod tests {
             // bogged/哨兵)+0x02/0x03 常规(t7-8)——臂全毕 cursor=0 稳态，注入不撞游标
             e.tick_frame();
         }
-        let fc0 = e.mem.read_ram(crate::ram_map::FRAME_COUNT);
+        let fc0 = e.mem.frame_count();
         // 手工注入声明径结果（门件生产=more_init/check_bank_switch iter_wait/iter_bogged——另测）；
         // 形态=工作 tick 尾已弹首门后（不变量 span_left=gates.len()+1）。
         e.mem.iter_gates = vec![1, 0];
@@ -551,9 +551,9 @@ mod tests {
         }
         assert_eq!(samples, 0, "span tick 无采样缝（迭代跨帧无 spin 出口）");
         assert_eq!(e.mem.iter_span_left, 0);
-        assert_eq!(e.mem.read_ram(crate::ram_map::FRAME_COUNT), fc0.wrapping_add(1),
+        assert_eq!(e.mem.frame_count(), fc0.wrapping_add(1),
                    "FC 延至 span 尾收尾（一迭代恰一次 inc）");
-        assert_eq!(e.mem.read_ram(crate::ram_map::NMI_STATUS), 0, "排空 tick 尾=唤醒门");
+        assert_eq!(e.mem.nmi_status(), 0, "排空 tick 尾=唤醒门");
         e.tick_frame_with(|_| samples += 1);
         assert_eq!(samples, 1, "span 后采样缝恢复（新迭代界）");
     }
@@ -610,7 +610,7 @@ mod tests_fc_per_tick {
         let mut e = FrameEngine::new();
         // 跑 30 tick（boot 后 FC 应 ≈ tick 数（每帧递增））
         for _ in 0..30 { e.tick_frame(); }
-        let fc = e.mem.read_ram(crate::ram_map::FRAME_COUNT);
+        let fc = e.mem.frame_count();
         // 修复后：FC 每 tick 递增（跨度不延迟）——FC 应接近 30（boot 期少量偏移）
         assert!(fc >= 25, "FC 应每帧递增（asm 60Hz），实际 FC={}（延迟于 span）", fc);
     }

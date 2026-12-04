@@ -271,7 +271,7 @@ pub fn sound_engine(mem: &mut Manager) {
         return;
     }
     // `cmp #_id_PauseMode.b / beq SoundEngine_GameIsPaused`（sound_engine.asm:395）
-    if mem.read_ram(crate::ram_map::MAIN_ROUTINE) == 5 {
+    if mem.main_routine() == 5 {
         sound_engine_game_is_paused(mem);
         return;
     }
@@ -319,7 +319,7 @@ pub fn read_joy_pads(mem: &mut Manager) {
             let changed = (b_removed ^ new) & new;
             mem.write_ram(crate::title::state::JOY1_CHANGE + idx, changed);
             mem.write_ram(crate::title::state::JOY1_RETRIG + idx, changed);
-            mem.write_ram(0x0018 + idx, 0x20); // 变更重置率 $20
+            mem.set_retrig_delay(idx, 0x20); // 变更重置率 $20
         } else {
             // 【r26 根修】同键路径清 Joy1Change/Retrig（**1 帧边沿**！——旧形未清致边沿存活 2 帧）
             mem.write_ram(crate::title::state::JOY1_CHANGE + idx, 0);
@@ -327,14 +327,14 @@ pub fn read_joy_pads(mem: &mut Manager) {
             // 同键路径（asm C24D+：`lda Joy1Status/x/cmp $00/bne` 同→`dec RetrigDelay1,x`
             // ——**B 案 $18 机理**：清零后每 NMI dec（0→FF→FE…）；归零→重触发 sty $20
             // 路径（变更件桩））。
-            let d = mem.read_ram(0x0018 + idx).wrapping_sub(1);
-            mem.write_ram(0x0018 + idx, d);
+            let d = mem.retrig_delay(idx).wrapping_sub(1);
+            mem.set_retrig_delay(idx, d);
             if d == 0 {
                 // 重触发路径（asm C25x：`sta Joy1Retrig,x`（A=当前状态）/`ldy #$08`→
                 // `sty RetrigDelay1,x`（快重触发率 $08）——无输入亦可达（dec 归零自然
                 // 触发——B 跑 300 帧实证）。
                 mem.write_ram(crate::title::state::JOY1_RETRIG + idx, new);
-                mem.write_ram(0x0018 + idx, 0x08);
+                mem.set_retrig_delay(idx, 0x08);
             }
         }
     }
@@ -383,13 +383,13 @@ pub fn write_scroll(mem: &mut Manager) {
 /// **结构互核注**：三重短路门（GameMode/MainRoutine/FrameCount 节拍）——标题态全不触
 /// SamusAge（帧界可观测面零写）；游戏路径=**Samus 年龄域件**（task-11 面）fail-loud。
 pub fn update_age(mem: &mut Manager) {
-    if mem.read_ram(crate::ram_map::GAME_MODE) != 0 {
+    if mem.game_mode() != 0 {
         return; // 标题/密码态即时 RTS
     }
-    if mem.read_ram(crate::ram_map::MAIN_ROUTINE) != 3 {
+    if mem.main_routine() != 3 {
         return; // 非 GameEngine（注证：3 = Game engine running）→ RTS
     }
-    if mem.read_ram(crate::ram_map::FRAME_COUNT) != 0 {
+    if mem.frame_count() != 0 {
         return; // 节拍门（每 256 帧一更）
     }
     // SamusAge（$687D——4B 计数器：minor+$D0 进位链！）
@@ -479,14 +479,14 @@ mod tests {
         let mut m = Manager::default();
         let seg = [0x20u8, 0x00, 0x45, 0xAA, 0x20, 0x10, 0x03, 0x01, 0x02, 0x03, 0x00];
         for (i, b) in seg.iter().enumerate() {
-            m.write_ram(0x07A1 + i as u16, *b);
+            m.set_vram_struct_byte(i as u16, *b);
         }
         let mut off = 0usize;
         let mut chunks = 0;
         loop {
-            let hi = m.read_ram(0x07A1 + off as u16);
+            let hi = m.vram_struct_byte(off as u16);
             if hi == 0 { break; }
-            let ctrl = m.read_ram(0x07A1 + off as u16 + 2);
+            let ctrl = m.vram_struct_byte(off as u16 + 2);
             let rle = ctrl & 0x40 != 0;
             let count = (ctrl & 0x3F) as usize;
             off += if rle { 4 } else { 3 + count }; // F5 修正步长
@@ -794,7 +794,7 @@ pub fn palette_write_pending(mem: &mut Manager) {
     // 旧式 `(InArea&0xF)+1` 给 [1,2,3,4,5]——**Kraid/Tourian 互换**（读错 bank
     // 调色板，静默错数据）。与 mainloop.rs BANK_TABLE 同源真值（$03-1=2 等价）。
     const AREA_TO_ROM_BANK: [usize; 5] = [1, 2, 4, 3, 5];
-    let bank = if mem.read_ram(crate::ram_map::GAME_MODE) != 0 {
+    let bank = if mem.game_mode() != 0 {
         0usize // 标题（bank0）
     } else {
         let area = (mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as usize;

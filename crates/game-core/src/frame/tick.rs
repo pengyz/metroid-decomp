@@ -369,7 +369,7 @@ pub fn game_main_routine(mem: &mut Manager) {
     // `sta MainRoutine` / `lda GamePaused / eor #$01 / sta GamePaused` / `jsr PauseMusic($CB92)`。
     // **注意顺序**：切换发生在本帧分派**之前**，故同一帧就跑新例程（asm 原序）。
     start_pause_toggle(mem);
-    let mr = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
+    let mr = mem.main_routine();
     if (mr as usize) < 10 {
         let target = MAIN_ROUTINE_PTR_TABLE[mr as usize];
         // JumpEngine 指针写（$0C/$0D——同标题面）
@@ -399,11 +399,11 @@ pub fn game_main_routine(mem: &mut Manager) {
             // （GameOver(4)/GoPassword(6) 免起乐；否则 StartMusic（D92C）后置——
             // asm :2494-2505 全径）。
             if mem.read_ram(crate::ram_map::TIMER3) == 0 {
-                let next = mem.read_ram(0x0020); // NextRoutine（constants_ram:480）
+                let next = mem.next_routine(); // NextRoutine（constants_ram:480）
                 if next != 4 && next != 6 {
                     start_music(mem); // D92C（区乐/ItemRoom 乐——声链消费面）
                 }
-                mem.write_ram(crate::ram_map::MAIN_ROUTINE, next);
+                mem.set_main_routine(next);
             }
         }
         4 => prepare_game_over(mem), // PrepareGameOver（$C9A6——死亡链第二段；见函数注释）
@@ -439,8 +439,8 @@ pub fn game_main_routine(mem: &mut Manager) {
 pub fn prepare_game_over(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::TITLE_ROUTINE, 0x1C); // _id_GameOver
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01); // 切标题页（BankTable[0]=bank0）
-    let pm = mem.read_ram(0x00FE) & !0x18; // PPUMASK_ZP &= ~(BG_ON|OBJ_ON)
-    mem.write_ram(0x00FE, pm);
+    let pm = mem.ppumask_shadow() & !0x18; // PPUMASK_ZP &= ~(BG_ON|OBJ_ON)
+    mem.set_ppumask_shadow(pm);
     mem.write_io(0x2001, pm); // WriteAndWait → 该 NMI 落真寄存器
 }
 
@@ -452,13 +452,13 @@ pub fn start_pause_toggle(mem: &mut Manager) -> bool {
     if mem.read_ram(crate::ram_map::JOY1_CHANGE) & 0x10 == 0 {
         return false; // BUTTON_START=%0001_0000（hardware.asm:93）
     }
-    let now = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
+    let now = mem.main_routine();
     let next = match now {
         3 => 5u8, // GameEngine → PauseMode
         5 => 3u8, // PauseMode → GameEngine
         _ => return false,
     };
-    mem.write_ram(crate::ram_map::MAIN_ROUTINE, next);
+    mem.set_main_routine(next);
     let gp = mem.read_ram(crate::ram_map::GAME_PAUSED) ^ 1; // `eor #$01`
     mem.write_ram(crate::ram_map::GAME_PAUSED, gp);
     crate::sound::hook::pause_music(mem); // `jsr PauseMusic($CB92)`
@@ -488,8 +488,8 @@ pub fn pause_mode(mem: &mut Manager) {
         return;
     }
     mem.write_ram(crate::ram_map::GAME_PAUSED, 0); // `sta GamePaused`（A=0）
-    let mr = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
-    mem.write_ram(crate::ram_map::MAIN_ROUTINE, mr.wrapping_add(1)); // `inc MainRoutine`
+    let mr = mem.main_routine();
+    mem.set_main_routine(mr.wrapping_add(1)); // `inc MainRoutine`
 }
 
 /// GoPassword（**asm 内容锚** `GoPassword: ; 07:C9C4`——`prg7_engine.asm:2170-2182`）：
@@ -507,15 +507,15 @@ pub fn go_password(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::TITLE_ROUTINE, 0x19); // _id_DisplayPassword
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01);
     crate::sound::hook::silence_music(mem); // $CB8E
-    let pm = mem.read_ram(0x00FE) & !0x18;
-    mem.write_ram(0x00FE, pm);
+    let pm = mem.ppumask_shadow() & !0x18;
+    mem.set_ppumask_shadow(pm);
     mem.write_io(0x2001, pm); // WriteAndWait 的 NMI 落真寄存器（同 prepare_game_over）
 }
 
 /// IncrementRoutine（**asm 内容锚** `IncrementRoutine: ; 07:C155`）= `inc MainRoutine / rts`。
 pub fn increment_routine(mem: &mut Manager) {
-    let mr = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
-    mem.write_ram(crate::ram_map::MAIN_ROUTINE, mr.wrapping_add(1));
+    let mr = mem.main_routine();
+    mem.set_main_routine(mr.wrapping_add(1));
 }
 
 /// AreaInit（**asm 内容锚** `AreaInit: ; 07:C801`——游戏侧区域初始化）：
@@ -527,7 +527,7 @@ pub fn area_init(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::SCROLL_Y, 0);
     let ff = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & 0xFC;
     mem.write_ram(crate::ram_map::PPUCTRL_ZP, ff);
-    mem.write_ram(crate::ram_map::MAIN_ROUTINE, mem.read_ram(crate::ram_map::MAIN_ROUTINE).wrapping_add(1));
+    mem.set_main_routine(mem.main_routine().wrapping_add(1));
     let ab = mem.read_ram(crate::title::state::JOY1_STATUS) & 0xC0;
     mem.write_ram(0x0027, ab); // ABStatus（:254 族）
     crate::frame::boot::erase_all_sprites(mem); // EraseAllSprites（已折）
@@ -546,7 +546,7 @@ pub fn area_init(mem: &mut Manager) {
 pub fn samus_init(mem: &mut Manager) {
     use crate::ram_map::{IN_AREA, MIRROR_CNTRL, MAIN_ROUTINE, SAMUS_STATUS, SAMUS_Y};
     mem.write_ram(MAIN_ROUTINE, 8); // SamusIntro（下一帧——表序 _id_SamusIntro=8（r25 正））
-    mem.write_ram(0x002C, 0x2C); // Timer3（440 帧淡入）
+    mem.set_timer3(0x2C); // Timer3（440 帧淡入）
     // `SamusInit ; 07:C8D1` 尾 `jsr IntroMusic ; ($CBFD)`：
     //   IntroMusic: lda #sfxMulti_Intro(%10000000) / ldx #SFXMultiInitFlags-SFXNoiseInitFlags
     //   → SetSoundInitFlag: ora/sta $0684
@@ -599,7 +599,7 @@ pub fn samus_init(mem: &mut Manager) {
 pub fn samus_intro(mem: &mut Manager) {
     crate::frame::boot::erase_all_sprites(mem); // EraseAllSprites（$C1A3）
     let status = mem.samus().status_raw(); // Samus.status（$300）
-    let t3 = mem.read_ram(0x002C); // Timer3（$2C）
+    let t3 = mem.timer3(); // Timer3（$2C）
     if t3 == 0 {
         // 淡入完成（r26 端口——asm 逐字）：ItemRoomMusicStatus($79)←0/Samus.status←
         // sa_Begin(255)/StartMusic($D92C)/SelectSamusPalette($CB73)/MainRoutine←3
@@ -607,7 +607,7 @@ pub fn samus_intro(mem: &mut Manager) {
         mem.samus().set_status_byte(0xFF); // sa_Begin（constants.asm:121 export=255）
         start_music(mem); // $D92C
         select_samus_palette(mem); // $CB73
-        mem.write_ram(crate::ram_map::MAIN_ROUTINE, 3);
+        mem.set_main_routine(3);
         return;
     }
     if t3 >= 0x1F {
@@ -621,7 +621,7 @@ pub fn samus_intro(mem: &mut Manager) {
         mem.write_ram(crate::ram_map::PALETTE_PENDING, status); // sty（Y=status）
     }
     // 奇帧闪现（FC&1）——sprite 装载径（r25 端口：AnimDrawObject 全径）
-    if mem.read_ram(crate::ram_map::FRAME_COUNT) & 1 == 1 {
+    if mem.frame_count() & 1 == 1 {
         // SetSamusAnim(SamusFront)（$CF6B）：animResetIndex/animIndex←表偏 **4**
         // （ObjAnim_SamusFront $8576-$8572——common_sprite_data 1c）+animDelay←0
         mem.samus().set_anim_reset_index(4);
@@ -700,8 +700,8 @@ pub fn game_engine(mem: &mut Manager) {
         // （下例行误当本行）⇒无 WaitTimer 冻结⇒拾取后萨姆斯续动（emu 冻 240 帧能力
         // 动画实录（f1522 起 MainRoutine=9 恒驻））。
         mem.write_ram(crate::ram_map::TIMER3, 0x18);
-        mem.write_ram(0x0020, 3); // NextRoutine（constants_ram:480）
-        mem.write_ram(crate::ram_map::MAIN_ROUTINE, 9); // _id_WaitTimer
+        mem.set_next_routine(3); // NextRoutine（constants_ram:480）
+        mem.set_main_routine(9); // _id_WaitTimer
     }
     // 死亡链（Samus.status==sa_Dead2(=$FD?) 且 animDelay==0⇒SilenceMusic+GameOver）
     // 【2026-11-17 修】旧形比 `0xFD`（错值）⇒ 死亡链永不触发：Samus 停在 sa_Dead2 而
@@ -711,21 +711,20 @@ pub fn game_engine(mem: &mut Manager) {
     let status = mem.samus().status_raw();
     if status == 8 && mem.samus().anim_delay() == 0 {
         // SilenceMusic（$B283 族——SFXNoiseInitFlags|=sfxNoise_SilenceMusic）
-        let f = mem.read_ram(0x0684) | 0x01;
-        mem.write_ram(0x0684, f);
+        mem.or_sfx_multi_init(0x01);
         // 【2026-11-20 修】旧形读 `$687B`（= KraidStatueStatus）当 MotherBrainStatus：
         // asm `GameEngine ; 07:C92A`（`prg7_engine.asm:2063-2080`）读的是
         // `MotherBrainStatus ; $0098`（`constants_ram.asm:708`）。用错址 ⇒「MB 已死 ⇒
         // 立即 GameOver」这条边永不触发，进 Tourian 死亡必走 40 帧计时器。
         if mem.read_ram(crate::ram_map::MOTHER_BRAIN_STATUS) == 0x0A {
             // MotherBrainStatus==0x0A ⇒ inc MainRoutine（→GameOver）
-            let mr = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
-            mem.write_ram(crate::ram_map::MAIN_ROUTINE, mr.wrapping_add(1));
+            let mr = mem.main_routine();
+            mem.set_main_routine(mr.wrapping_add(1));
         } else {
             // SetTimer 40 帧→routine 4（GameOver）——同 C4AA 三写形（缝会计卡勘误）
             mem.write_ram(crate::ram_map::TIMER3, 0x04);
-            mem.write_ram(0x0020, 4); // NextRoutine←4（_id_PrepareGameOver）
-            mem.write_ram(crate::ram_map::MAIN_ROUTINE, 9); // _id_WaitTimer
+            mem.set_next_routine(4); // NextRoutine←4（_id_PrepareGameOver）
+            mem.set_main_routine(9); // _id_WaitTimer
         }
     }
     account_iteration_work(mem); // 每帧工作量计费 V1（超帧预算 ⇒ 下一拍 bogged）
@@ -836,7 +835,7 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
     let body_pred = lag_body_pred(slots.len() as u32, mem.samus_read().status_byte() == 1);
     // 队列字节取 body 结束时 `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，
     // 下一帧 NMI 补写）。
-    let queued = mem.read_ram(0x07A0) as u16;
+    let queued = mem.vram_struct_index() as u16;
     let cfg = lag_config();
     // #199：判定体取 #190 §5.2 的分段预测（`body_pred`），不再叠加 V1 的流送列 8,200——
     // 分段项已含门/tile/碰撞/HUD 等世界侧成本（#192 §2 段表），再计列流会把同一帧算两遍；
@@ -1011,7 +1010,7 @@ pub(crate) fn lag_config() -> crate::frame::lag_phase::LagPhaseConfig {
 /// beq SwitchBank`→否则 RTS。SwitchBank（CA23）：`sta InArea($74)/and #$0F/tay/
 /// lda BankTable,y/sta BankSwitchPending($28)/jmp CheckBankSwitch`（已折）。
 pub fn is_engine_running(mem: &mut Manager, a_in: u8) {
-    let mr = mem.read_ram(crate::ram_map::MAIN_ROUTINE);
+    let mr = mem.main_routine();
     if mr == 7 {
         return; // IncrementRoutine（淡入/等待——RTS）
     }

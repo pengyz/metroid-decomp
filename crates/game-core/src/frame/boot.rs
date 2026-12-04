@@ -75,7 +75,7 @@ pub fn boot_pre_spin(mem: &mut Manager) {
     mem.write_ram(0x00FC, 0x00);
     mem.write_io(io::PPU_SCROLL, 0x00); // STY $2005 ×2（Y=0）
     mem.write_io(io::PPU_SCROLL, 0x00);
-    mem.write_ram(0x001D, 0x01); // INY/STY $1D
+    mem.set_game_mode(0x01); // INY/STY $1D
     // C158 单元（VRAM 清屏双遍——已端口）
     clear_name_tables(mem);
     // C1A3 单元（OAM 影子清屏——已端口）
@@ -94,7 +94,7 @@ pub fn boot_pre_spin(mem: &mut Manager) {
             mem.write_io(io::APU_4011, 0x00);
             mem.write_io(io::APU_4015, 0x0F);
             mem.write_ram(0x001F, 0x00);
-            mem.write_ram(0x001E, 0x00);
+            mem.set_main_routine(0x00);
             mem.write_ram(0x002E, 0x11);
             mem.write_ram(0x002F, 0xFF);
             mem.write_ram(0x0024, 0x01);
@@ -118,7 +118,7 @@ pub fn clear_name_tables(mem: &mut Manager) {
     mem.write_ram(0x0001, 0x01);
     mem.write_ram(0x0000, 0xFF);
     // 次遍：$1D/$1F 分派（C15B-C16B）→ 尾共段 $01∈{2,3}
-    let hi = if mem.read_ram(0x001D) == 0 || mem.read_ram(0x001F) != 0x1D { 2 } else { 3 };
+    let hi = if mem.game_mode() == 0 || mem.read_ram(0x001F) != 0x1D { 2 } else { 3 };
     mem.write_ram(0x0001, hi);
     mem.write_ram(0x0000, 0xFF);
     // $FF 清 bit2（AND #$FB/STA $FF/STA $2000——PPU ctrl NMI 位清）
@@ -150,7 +150,7 @@ pub fn erase_all_sprites(mem: &mut Manager) {
     }
     mem.write_ram(0x0000, 0);
     mem.write_ram(0x0001, 2);
-    if mem.read_ram(0x001D) != 0 {
+    if mem.game_mode() != 0 {
         // $988A 双检：$1F>=$1D 或 $C8==0 或 $2D bit0=1 ⇒ 出口 $98AD（RTS）
         let in_game_path = mem.read_ram(0x001F) < 0x1D
             && mem.read_ram(0x00C8) != 0
@@ -402,7 +402,7 @@ fn init_bank1(mem: &mut Manager) {
 /// 链首桩=ScreenNmiOff（C45D）——逐段端口。
 fn init_bank0_title(mem: &mut Manager) {
     mem.write_ram(0x0031, 0); // GamePaused=0
-    mem.write_ram(0x001D, 1); // GameMode=1（title）
+    mem.set_game_mode(1); // GameMode=1（title）
     // ScreenNmiOff（asm :1165——pre 段；spin=跨帧 yield（§8.1））
     screen_nmi_off_pre(mem);
 }

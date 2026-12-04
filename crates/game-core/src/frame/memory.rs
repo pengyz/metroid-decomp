@@ -649,6 +649,12 @@ impl Manager {
         let v = self.read_ram(crate::sound::addrs::MUSIC_INIT_FLAGS) | bit;
         self.write_ram(crate::sound::addrs::MUSIC_INIT_FLAGS, v);
     }
+
+    /// `MusicInitFlags`（`$0685`，asm `ora #bit / sta` 的或写；与 `$0692` 族同名不同址）。
+    pub fn or_music_init_flags_0685(&mut self, bit: u8) {
+        let v = self.read_ram(0x0685) | bit;
+        self.write_ram(0x0685, v);
+    }
     /// `EndTimer`（`$010A-$010B`，BCD 四位 `9999`）双字节写。
     pub fn set_end_timer_pair(&mut self, v: u8) {
         self.write_ram(crate::ram_map::END_TIMER, v);
@@ -854,6 +860,73 @@ impl Manager {
     /// 与 `random_number1()` 同族（同一类 asm 全局量），收口在本豁免文件。
     pub fn frame_count(&self) -> u8 {
         self.read_ram(crate::ram_map::FRAME_COUNT)
+    }
+
+    // ---- GameMode / MainRoutine / NMIStatus / NextRoutine（`$1D/$1E/$1A/$20`）----
+    // 【为什么收口在本文件】与 [`Self::frame_count`] 同族：主循环全局量不属于任何 typed 域，
+    // `frame/` 内调度代码按 `raw-surface` 纪律不许新接入裸字节面，故统一走这里。
+
+    /// `$1D` GameMode（0=playable/HUD，1=菜单/标题）。
+    pub fn game_mode(&self) -> u8 {
+        self.read_ram(crate::ram_map::GAME_MODE)
+    }
+    /// 设 `$1D` GameMode。
+    pub fn set_game_mode(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::GAME_MODE, v);
+    }
+
+    /// `$1E` MainRoutine（0…15 的主例程分派索引）。
+    pub fn main_routine(&self) -> u8 {
+        self.read_ram(crate::ram_map::MAIN_ROUTINE)
+    }
+    /// 设 `$1E` MainRoutine。
+    pub fn set_main_routine(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::MAIN_ROUTINE, v);
+    }
+
+    /// `$1A` NMIStatus（只读；清除走 [`Self::clear_nmi_status`]）。
+    pub fn nmi_status(&self) -> u8 {
+        self.read_ram(crate::ram_map::NMI_STATUS)
+    }
+    /// 设 `$1A` NMIStatus（置位端）。
+    pub fn set_nmi_status(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::NMI_STATUS, v);
+    }
+
+    /// `$20` NextRoutine（`GoMainRoutine` 的下一个例程号）。
+    pub fn next_routine(&self) -> u8 {
+        self.read_ram(0x0020)
+    }
+    /// 设 `$20` NextRoutine。
+    pub fn set_next_routine(&mut self, v: u8) {
+        self.write_ram(0x0020, v);
+    }
+
+    /// 设 `$07A0` VRAMStructBufferIndex。
+    pub fn set_vram_struct_index(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::VRAM_STRUCT_INDEX, v);
+    }
+
+    /// `$0018+idx` RetrigDelay（手柄重触发延时；idx 0…2）。
+    pub fn retrig_delay(&self, idx: u16) -> u8 {
+        debug_assert!(idx < 3, "RetrigDelay 槽号越界：{idx}");
+        self.read_ram(0x0018 + idx)
+    }
+    /// 设 `$0018+idx` RetrigDelay。
+    pub fn set_retrig_delay(&mut self, idx: u16, v: u8) {
+        debug_assert!(idx < 3, "RetrigDelay 槽号越界：{idx}");
+        self.write_ram(0x0018 + idx, v);
+    }
+
+    /// `$07A1+off` VRAMStructBuffer 字节（`$4F` 上限内）。
+    pub fn vram_struct_byte(&self, off: u16) -> u8 {
+        debug_assert!(off < 0x4F, "VRAMStructBuffer 偏移越界：{off}");
+        self.read_ram(0x07A1 + off)
+    }
+    /// 设 `$07A1+off` VRAMStructBuffer 字节。
+    pub fn set_vram_struct_byte(&mut self, off: u16, v: u8) {
+        debug_assert!(off < 0x4F, "VRAMStructBuffer 偏移越界：{off}");
+        self.write_ram(0x07A1 + off, v);
     }
 
     // ---- TileBlasts 池（`$0500`，13 槽 × 16 B；`constants_ram.asm:986`）----
