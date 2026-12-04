@@ -298,3 +298,20 @@ python3 gates/cli.py report-only --gate core-shape --selftest
 python3 gates/cli.py report-only --gate layer-ledger [--root DIR] [--json]
 python3 gates/cli.py report-only --gate layer-ledger --selftest
 ```
+
+## semantic-purity：NES 词泄漏词表门（#380，report-only）
+
+口径在 `gates/lib_semantic.py`（与 `analysis/verify/379/census.py` 同 strip/term 思路）：扫描
+`crates/game-core/src/**/*.rs`，去注释/字符串、排除测试文件与 `crates/present-nes/**`，
+按**标识符词边界**（词首 / `_` 后 / 大小写转折）命中 `oam|ppu|nmi|vram|nametable|chr|scanline|mapper`，
+`$2000-$2007`/`0x2000-0x2007` 归并 `ppu_reg`。only-shrink：基线 `data/status/semantic_purity_baseline.json`
+按 `(file,term)` 冻结，新文件/新词/超量都 RED。
+
+```bash
+python3 gates/cli.py report-only --gate semantic-purity [--write] [--root DIR] [--json]
+python3 gates/cli.py report-only --gate semantic-purity --selftest
+```
+
+> 计数口径说明：#379 普查的正则漏掉了「标识符以 NES 词开头」的情形（`OamShadow`、`ppuctrl`、`oam`
+> 全不命中），所以它报 51 文件/282 次；本门按卡面负例（`OamShadow` 必须 RED）计入这些标识符，
+> 冻结基线为 75 文件/1025 次（5 术语子集 853 次）。`--write` 只能把基线写小，改大需单独 commit 说明。

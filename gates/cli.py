@@ -3271,6 +3271,7 @@ def run_report_only() -> dict:
     report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
     report["seconds"] = time.monotonic() - t0
     report["layer"] = evaluate_layer_ledger(ROOT)
+    report["semantic"] = evaluate_semantic_purity(ROOT)
     return report
 
 
@@ -3284,7 +3285,7 @@ def format_report_only(report: dict) -> str:
             f"missing_fields={c.get('missing_fields', 0)} sha_mismatch={c.get('sha_mismatch', 0)} "
             f"orphan={c.get('orphan_artifacts', 0)} matrix_prov_mismatch={c.get('matrix_prov_mismatch', 0)}"
             f" —— report-only：不参与 PASS24/FAIL0 计数，FAIL/RED 也不阻断 CHECK；"
-            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report)
+            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report) + _format_semantic_purity(report)
 
 def _format_layer_ledger(report: dict) -> str:
     layer = report.get("layer")
@@ -3303,6 +3304,111 @@ def _format_layer_ledger(report: dict) -> str:
     return body
 
 
+# ---------------------------------------------------------------- report-only 门：semantic-purity（#380）
+SEMANTIC_PURITY_REL = Path("data/status/semantic_purity_baseline.json")
+
+
+def _load_lib_semantic():
+    """脚本方式运行时 gates/ 不在 sys.path 上，按同目录导入。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "lib_semantic", Path(__file__).with_name("lib_semantic.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+FIVE_TERMS = ("oam", "ppu", "nmi", "vram", "ppu_reg")
+
+
+def evaluate_semantic_purity(root: Path = ROOT,
+                             baseline_path: Path | None = None) -> dict:
+    """语义纯度词表门（#380）：`crates/game-core/src` 内 NES 词泄漏 only-shrink。
+
+    口径复用 `gates/lib_semantic.py`（与 #379 census.py 同一 strip/term）：
+    新文件命中、同文件新词、同 (file,term) 超量都 RED；`present-nes` 豁免。
+    """
+    _sem = _load_lib_semantic()
+    path = Path(baseline_path) if baseline_path else root / SEMANTIC_PURITY_REL
+    if not path.is_file():
+        return {"gate": "semantic-purity", "state": "RED",
+                "problems": [f"缺 {SEMANTIC_PURITY_REL.as_posix()}（先跑 --write 生成基线）"],
+                "counts": {}}
+    baseline = _sem.load_baseline(path)
+    res = _sem.check(root, baseline)
+    five = {t: res["totals"].get(t, 0) for t in FIVE_TERMS}
+    five_files = sum(1 for per in res["files"].values() if any(t in FIVE_TERMS for t in per))
+    return {"gate": "semantic-purity",
+            "state": res["state"],
+            "problems": res["problems"],
+            "counts": {
+                "files": len(res["files"]), "hits": res["cur_total"],
+                "base_files": baseline.get("total_files"),
+                "base_hits": baseline.get("total_hits"),
+                "five_term_files": five_files, "five_term_hits": sum(five.values()),
+            }}
+
+
+def format_semantic_purity(report: dict) -> str:
+    c = report.get("counts", {})
+    probs = report.get("problems", [])
+    body = (f"[REPORT-ONLY {report.get('state', 'WARN'):<9}] semantic-purity           "
+            f"(ENABLED, README: report-only) files={c.get('files', 0)} hits={c.get('hits', 0)} "
+            f"base={c.get('base_files')}/{c.get('base_hits')} "
+            f"five_term={c.get('five_term_files', 0)}文件/{c.get('five_term_hits', 0)}次"
+            f" —— only-shrink：新文件/新词/超量即 RED；present-nes 豁免；"
+            f"report-only 不计 PASS，问题={len(probs)}")
+    if probs:
+        body += "\n" + "\n".join(f"  - {x}" for x in probs[:8])
+    return body
+
+
+def selftest_semantic_purity() -> int:
+    """自检：基线冻结 PASS；同文件新词 RED；新文件命中 RED；present-nes 豁免。"""
+    import tempfile
+    _sem = _load_lib_semantic()
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="sem-purity-selftest-") as td:
+        root = Path(td)
+        src = root / "crates/game-core/src"
+        src.mkdir(parents=True)
+        (src / "ok.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
+        (src / "frame_nmi.rs").write_text("pub fn t() -> u8 { 1 }\n", encoding="utf-8")
+        base_path = root / SEMANTIC_PURITY_REL
+        _sem.write_baseline(root, base_path, "selftest")
+        good = evaluate_semantic_purity(root, base_path)
+        ok = ok and good["state"] == "PASS"
+        print(f"[{'PASS' if good['state'] == 'PASS' else 'FAIL'}] semantic-purity 正向：state={good['state']}")
+
+        (src / "ok.rs").write_text("pub struct X; pub fn f() -> u8 { let _ = X; 1 }\n"
+                                   "pub fn bad() -> u8 { let _ = OamShadow; 1 }\n",
+                                   encoding="utf-8")
+        red_same = evaluate_semantic_purity(root, base_path)
+        ok = ok and red_same["state"] == "RED"
+        print(f"[{'PASS' if red_same['state'] == 'RED' else 'FAIL'}] semantic-purity 负向（同文件新词）：state={red_same['state']}")
+
+        (src / "ok.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
+        (src / "newbad.rs").write_text("pub const R: u16 = 0x2002;\n", encoding="utf-8")
+        red_new = evaluate_semantic_purity(root, base_path)
+        ok = ok and red_new["state"] == "RED"
+        print(f"[{'PASS' if red_new['state'] == 'RED' else 'FAIL'}] semantic-purity 负向（新文件命中）：state={red_new['state']}")
+
+        (src / "newbad.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
+        pn = root / "crates/present-nes/src"
+        pn.mkdir(parents=True)
+        (pn / "ppu.rs").write_text("pub const PPUCTRL: u8 = 0x80; // OAM/NMI/VRAM\n", encoding="utf-8")
+        exempt = evaluate_semantic_purity(root, base_path)
+        ok = ok and exempt["state"] == "PASS"
+        print(f"[{'PASS' if exempt['state'] == 'PASS' else 'FAIL'}] semantic-purity present-nes 豁免：state={exempt['state']}")
+    print(f"semantic-purity selftest: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
+def _format_semantic_purity(report: dict) -> str:
+    sem = report.get("semantic")
+    if not isinstance(sem, dict):
+        return ""
+    return "\n" + format_semantic_purity(sem)
+
+
 def cmd_report_only(args) -> int:
     gate = getattr(args, "gate", "all")
     if args.selftest:
@@ -3315,6 +3421,8 @@ def cmd_report_only(args) -> int:
             rc = max(rc, selftest_layer_ledger())
         if gate in ("all", "core-shape"):
             rc = max(rc, selftest_core_shape())
+        if gate in ("all", "semantic-purity"):
+            rc = max(rc, selftest_semantic_purity())
         return rc
     reports: list[dict] = []
     if gate in ("all", "dependency-direction"):
@@ -3339,7 +3447,23 @@ def cmd_report_only(args) -> int:
         report = evaluate_layer_ledger(Path(args.root) if args.root else ROOT)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
+    if gate in ("all", "semantic-purity"):
+        root = Path(args.root) if args.root else ROOT
+        if getattr(args, "write", False):
+            _sem = _load_lib_semantic()
+            data = _sem.write_baseline(root, root / SEMANTIC_PURITY_REL,
+                                       "语义纯度基线（--write 生成）")
+            print(f"已写 {SEMANTIC_PURITY_REL.as_posix()}：files={data['total_files']} hits={data['total_hits']}")
+        t0 = time.monotonic()
+        report = evaluate_semantic_purity(root)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
     for report in reports:
+        if report.get("gate") == "semantic-purity":
+            print(format_semantic_purity(report).strip())
+            for line in report.get("problems", [])[:20]:
+                print(f"  RED: {line}")
+            continue
         if report.get("gate") == "layer-ledger":
             print(_format_layer_ledger({"layer": report}).strip())
             for line in report.get("problems", [])[:20]:
@@ -5370,8 +5494,9 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger"),
+    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger", "semantic-purity"),
                       default="all", help="选择 report-only 门（默认全部）")
+    p_ro.add_argument("--write", action="store_true", help="仅 semantic-purity：按当前树重写 only-shrink 基线")
     p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
     p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")

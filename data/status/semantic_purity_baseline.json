@@ -1,0 +1,339 @@
+{
+  "exempt": [],
+  "files": {
+    "ending/credits.rs": {
+      "nametable": 2
+    },
+    "ending/mod.rs": {
+      "vram": 1
+    },
+    "ending/vram.rs": {
+      "ppu": 7,
+      "vram": 8
+    },
+    "enemy/cannon.rs": {
+      "ppu": 4
+    },
+    "enemy/en_projectile.rs": {
+      "ppu": 1
+    },
+    "enemy/metroid.rs": {
+      "oam": 2
+    },
+    "enemy/mother_brain.rs": {
+      "vram": 2
+    },
+    "enemy/motion.rs": {
+      "nametable": 5,
+      "ppu": 9
+    },
+    "enemy/pipe_bug_hole.rs": {
+      "ppu": 9
+    },
+    "enemy/prep.rs": {
+      "ppu": 1
+    },
+    "enemy/rinka.rs": {
+      "ppu": 2
+    },
+    "enemy/slot_cycle.rs": {
+      "nametable": 1,
+      "ppu": 3
+    },
+    "enemy/state.rs": {
+      "ppu_reg": 1
+    },
+    "enemy/zebetite.rs": {
+      "vram": 2
+    },
+    "frame/boot.rs": {
+      "chr": 6,
+      "nmi": 27,
+      "oam": 3,
+      "ppu": 25,
+      "ppu_reg": 4,
+      "vram": 7
+    },
+    "frame/engine.rs": {
+      "nmi": 26,
+      "oam": 3,
+      "ppu_reg": 1
+    },
+    "frame/lag_phase.rs": {
+      "nmi": 11
+    },
+    "frame/memory.rs": {
+      "chr": 1,
+      "nametable": 1,
+      "nmi": 5,
+      "oam": 11,
+      "ppu": 11,
+      "ppu_reg": 20,
+      "vram": 2
+    },
+    "frame/mod.rs": {
+      "nmi": 3
+    },
+    "frame/nmi.rs": {
+      "nmi": 27,
+      "oam": 2,
+      "ppu": 23,
+      "ppu_reg": 12,
+      "scanline": 3,
+      "vram": 15
+    },
+    "frame/tick.rs": {
+      "nmi": 10,
+      "oam": 1,
+      "ppu": 6,
+      "ppu_reg": 2
+    },
+    "memmap/enemy_extra_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/mod.rs": {
+      "vram": 1
+    },
+    "memmap/nesmap.rs": {
+      "oam": 2,
+      "ppu_reg": 4,
+      "vram": 2
+    },
+    "memmap/object_slot_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/observe/frame_face.rs": {
+      "ppu_reg": 3
+    },
+    "memmap/page1_residual_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/raw.rs": {
+      "oam": 2
+    },
+    "memmap/room_sprite_table_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/samus_vitals_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/sound_ram_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/spare_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/stack_page_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/storage.rs": {
+      "ppu_reg": 4
+    },
+    "memmap/tile_blast_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/verify_shim.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/vram_buffer_face.rs": {
+      "ppu_reg": 1,
+      "vram": 26
+    },
+    "memmap/wave_beam_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/zero_page_extra_face.rs": {
+      "ppu_reg": 1
+    },
+    "memmap/zero_page_face.rs": {
+      "nmi": 3,
+      "ppu": 3,
+      "ppu_reg": 1
+    },
+    "pickup/spawn.rs": {
+      "nametable": 1,
+      "oam": 1,
+      "ppu": 5
+    },
+    "ram_map.rs": {
+      "nametable": 1,
+      "nmi": 2,
+      "ppu": 5,
+      "vram": 1
+    },
+    "render/enemy_sprite.rs": {
+      "oam": 2
+    },
+    "render/gfx.rs": {
+      "chr": 4,
+      "ppu": 5,
+      "ppu_reg": 4
+    },
+    "render/mod.rs": {
+      "chr": 25,
+      "nametable": 31,
+      "oam": 32,
+      "ppu": 17,
+      "ppu_reg": 8,
+      "vram": 1
+    },
+    "render/oam.rs": {
+      "oam": 6,
+      "ppu": 3
+    },
+    "render/oam_shadow.rs": {
+      "oam": 51,
+      "ppu_reg": 1
+    },
+    "render/ppu.rs": {
+      "chr": 10,
+      "nametable": 10,
+      "ppu": 21,
+      "ppu_reg": 4
+    },
+    "render/vram.rs": {
+      "nametable": 9,
+      "ppu": 8,
+      "ppu_reg": 9,
+      "vram": 6
+    },
+    "samus/handler.rs": {
+      "nametable": 2,
+      "nmi": 5,
+      "oam": 1,
+      "ppu": 2
+    },
+    "samus/health_change.rs": {
+      "ppu_reg": 1
+    },
+    "samus/physics.rs": {
+      "nametable": 6,
+      "oam": 3,
+      "ppu": 7
+    },
+    "sound/mod.rs": {
+      "nmi": 1
+    },
+    "sound/state.rs": {
+      "ppu_reg": 1
+    },
+    "state.rs": {
+      "chr": 2,
+      "nametable": 2,
+      "nmi": 2,
+      "oam": 5,
+      "ppu": 6,
+      "ppu_reg": 3
+    },
+    "title/bridge.rs": {
+      "nametable": 7,
+      "nmi": 3,
+      "ppu": 4,
+      "ppu_reg": 7,
+      "vram": 21
+    },
+    "title/ending_sprites.rs": {
+      "oam": 13
+    },
+    "title/gfx.rs": {
+      "chr": 19,
+      "nametable": 4,
+      "ppu_reg": 15
+    },
+    "title/intro.rs": {
+      "ppu": 13,
+      "vram": 28
+    },
+    "title/mod.rs": {
+      "nametable": 10,
+      "nmi": 19,
+      "ppu": 14,
+      "ppu_reg": 4,
+      "vram": 11
+    },
+    "title/state.rs": {
+      "ppu": 1,
+      "ppu_reg": 1
+    },
+    "title/step_glue.rs": {
+      "nametable": 2,
+      "ppu": 7
+    },
+    "weapon/bomb.rs": {
+      "nametable": 2,
+      "oam": 1
+    },
+    "weapon/projectile.rs": {
+      "oam": 3,
+      "ppu": 2
+    },
+    "world/camera/scroll.rs": {
+      "ppu_reg": 8
+    },
+    "world/door.rs": {
+      "ppu": 1
+    },
+    "world/elevator.rs": {
+      "nmi": 5,
+      "oam": 5,
+      "ppu": 6
+    },
+    "world/end_timer.rs": {
+      "oam": 4
+    },
+    "world/object_globals.rs": {
+      "ppu_reg": 1
+    },
+    "world/room_draw.rs": {
+      "nametable": 6,
+      "oam": 1,
+      "ppu": 23,
+      "ppu_reg": 3
+    },
+    "world/room_load.rs": {
+      "nmi": 2,
+      "ppu": 4,
+      "ppu_reg": 11
+    },
+    "world/room_ram.rs": {
+      "ppu": 1
+    },
+    "world/scroll_blocks.rs": {
+      "ppu_reg": 1
+    },
+    "world/statue.rs": {
+      "oam": 2,
+      "ppu": 1
+    },
+    "world/tile_blast.rs": {
+      "ppu": 2,
+      "vram": 3
+    }
+  },
+  "note": "语义纯度 only-shrink 基线（#380）。口径=词边界匹配（词首/_后/大小写转折）+ $2000-$2007/0x2000-0x2007；与 #379 census.py 差异：#379 的正则漏掉了「标识符以词开头」的情形（OamShadow/ppuctrl/oam 等全不命中），所以它报 51 文件/282 次；按卡面要求的 OamShadow 负例必须计入这类标识符，本基线按正确口径冻结为 75 文件/1025 次（5 术语子集 853 次）。",
+  "schema": "semantic-purity-baseline/v2",
+  "terms": [
+    "oam",
+    "ppu",
+    "nmi",
+    "vram",
+    "nametable",
+    "chr",
+    "scanline",
+    "mapper",
+    "ppu_reg"
+  ],
+  "total_files": 75,
+  "total_hits": 1025,
+  "words": {
+    "chr": 67,
+    "mapper": 0,
+    "nametable": 102,
+    "nmi": 151,
+    "oam": 156,
+    "ppu": 262,
+    "ppu_reg": 147,
+    "scanline": 3,
+    "vram": 137
+  }
+}
