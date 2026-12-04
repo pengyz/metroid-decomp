@@ -38,6 +38,12 @@ fixture 900 0323 23 evolving
 fixture 920 030e 80 evolving
 fixture 920 030d 74 evolving
 fixture 920 0308 00 evolving
+# 上台前置：SamusOnElevator=1（= 站上电梯台面）。ROM 每帧在 SamusCollisionWithSolidEntities
+# 开头清 0、碰撞到电梯才置 1；本 room 为合成几何（电梯 y=$83 低于地面），物理上站不上台面，
+# 故按卡面允许的「上台前置」在激活窗内逐帧注入三次（961 起 Idle→ScrollXToCenter 即不再读它）。
+fixture 960 0307 01 evolving
+fixture 961 0307 01 evolving
+fixture 962 0307 01 evolving
 hold 960-1560 down
 capture 960 armed
 capture 1040 idle-check
