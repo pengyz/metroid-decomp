@@ -2,11 +2,12 @@
 
 日期：2026-12-05　树：master（HEAD 含 `33578ee6`）　级别：A（ROM 行号）/ A（自录读数）
 
-## 0. 结论（先说阻塞）
+## 0. 结论（按复核更正）
 
-- ROM 侧把「换区」钉死了：`ElevatorD8BF ; 07:D8BF` 在电梯 status=5 时调 `IsEngineRunning(dest|$10)`；`IsEngineRunning ; 07:CA18` 在 MR==GameEngine 时跳 `SwitchBank ; 07:CA23`，**`sta InArea` 是这条链唯一的写点**（`refs/m1disasm/SRC/prg7_engine.asm:4824-4860, 2255-2264`）。Rust 对应 `world/elevator.rs::elev_transition`（`elevator.rs:272-330`）。
-- **但本卡无法做「改前必红 / 改后复跑」**：用仓库里的 gen1 lua 原样复跑（`analysis/verify/408/elev-watch.lua`），FCEUX 的电梯 `$0320` 在 f1180–f1220 恒 `0x01`（Idle），Samus `$0300`=0、`InArea` 恒 0、`ScrollY` 恒 0 —— **回放根本没有触发电梯**，与参考截图（f1120 armed / f1200 moving / f1300 fading）不是同一过程。先前 #405 记录的「FCEUX 到 1800 仍 0 并进死亡链」同样出自这次不一致的回放，不能当作参考真值。
-- 因此本轮只交 ROM 表 + 复现阻塞证据；未改一行代码（改前必红都无法成立）。
+- ROM 侧换区链：`ElevatorD8BF ; 07:D8BF`（status=5）→ `IsEngineRunning ; 07:CA18` → `SwitchBank ; 07:CA23` 的 `sta InArea` 是**电梯换区路径上**写 `$0074` 的点；`$0074` 另有开局 housekeeping 写点（`07:C42C` 附近，`lda #$00 ;_id_AreaInit` → `sta InArea`，`prg7_engine.asm:1407-1412`）。Rust 对应 `world/elevator.rs::elev_transition`（`elevator.rs:272-330`）。
+- **回放与参考一致（按复核更正）**：复核用同一份 lua 只改输出路径复放，f1120/f1200 截图与 `shots_fceux/gen1/*` **逐字节相同**（sha `3c4f842b…` / `e702c48c…`）⇒ 「参考不可信/回放不可复现」撤回。真实情况是 **本 case 的 fixture 没有造出「Samus 站上电梯并按 down 激活」**（`$0307 SamusOnElevator` 无 fixture，900/920 只写 `$0320/$032F/$032D/$032E/$0323/$030E/$030D/$0308`），所以参考图本身就是 Idle 状态。
+- 因此 #405 记录的「FCEUX f1200–1800 仍 `InArea=0`」是真实读数，但根因在 **case fixture 未触发电梯**，不是采集/回放缺陷。要修的是 case（加 `$0307=1` 或补「按 down 上台」前置），不在本卡写面。
+- 本卡未改代码（改前必红仍不成立：参考侧不是换区过程）。
 
 ## 1. ROM 逐字段表（A 级）
 
@@ -37,10 +38,10 @@ Rust 映射：
 | 1209 | 00 | 01 | 00 | 00/00 |
 | 1220 | 00 | 01 | 00 | 00/00 |
 
-对照参考截图 f1120（armed）/f1200（moving）应为电梯已启动；本次回放三帧全 Idle ⇒ 输入/固定点（`sched`/`fx`）与参考那次录制不一致，参考不可信。
+复核已证：同一 lua 复放的 f1120/f1200 截图与参考逐字节相同 ⇒ 上表就是参考过程本身的读数；电梯停在 Idle 是 fixture 缺 `$0307`（未激活），不是回放差异。
 
-## 3. 对卡面的请求
+## 3. 对卡面的请求（按复核意见更新）
 
-1. **先修回放可复现性**（`tools/scenarios/` 或本 case 的 sched/fx 与参考录制同源），否则本卡任何「改前/改后 14062→?」都不可信。
-2. 回放修好后，按 ROM 表核对 Rust 首分歧帧：`elevator.rs` status 迁移帧 vs FCEUX（`$0320` 0→2→3→4→5→6 的逐帧），再定最小修点（游标速度/ScrollY 门/目标区表）。
-3. 本卡按「ROM 表 + 复现阻塞」交；是否需要拆「回放可复现性」卡由 PMO 决定。
+1. **给 cases/ 写面或另开 fixture 卡**：在 `cases/case-elev-norf-room-load.txt` 补 `$0307=1`（或补「按 down 上台」前置），使 `$0320` 真正走 0→2→3→4→5→6；修好后再看两格 f1300。
+2. fixture 修好后，按 ROM 表逐帧对齐 `$0320` 迁移帧与 `$0074 0→0x11` 的帧号，再定 `elevator.rs` 最小修点。
+3. 本卡按「ROM 表 + fixture 未激活定界」交；是否扩写面或拆卡由 PMO 决定。
