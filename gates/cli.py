@@ -3090,10 +3090,187 @@ def selftest_core_shape() -> int:
     return 0 if ok else 1
 
 
+# ---------------------------------------------------------------- report-only 门：layer-ledger（#378）
+LAYER_LEDGER_REL = Path("data/status/layer-ledger.json")
+LAYER_ALLOWED = {"contract", "domain", "game", "pc-shell", "tool", "leaf"}
+
+
+def _workspace_layer_crates(root: Path) -> list[tuple[str, str]]:
+    """从 workspace `members` 解析（包名, 目录），包名取各 crate 的 Cargo.toml `name`。"""
+    manifest = root / "Cargo.toml"
+    if not manifest.is_file():
+        return []
+    m = re.search(r"members\s*=\s*\[(.*?)\]", manifest.read_text(encoding="utf-8"), re.S)
+    if not m:
+        return []
+    out: list[tuple[str, str]] = []
+    for raw in re.findall(r'"([^"]+)"', m.group(1)):
+        cargo = root / raw / "Cargo.toml"
+        if not cargo.is_file():
+            continue
+        mm = re.search(r'^\s*name\s*=\s*"([^"]+)"', cargo.read_text(encoding="utf-8"), re.M)
+        if mm:
+            out.append((mm.group(1), raw))
+    return out
+
+
+def evaluate_layer_ledger(root: Path = ROOT) -> dict:
+    """层准入账本（#378）：每层为何存在、凭哪份证据获准、准入条件是否可解析。
+
+    判据：workspace 每个 crate 都要有登记；`id/layer/proof/date/admission` 齐全；
+    `proof`/`scenario_pool`/`zero_diff_evidence` 必须指向仓内真实路径；`min_n>=3`；
+    `layer` 取值受限。**只管「层是否获准存在」**：箭头由 `dependency-direction`、
+    大小由 `core-shape` 各自判，本门不重复它们。
+    """
+    problems: list[str] = []
+    warnings: list[str] = []
+    crates = _workspace_layer_crates(root)
+    crate_names = [n for n, _ in crates]
+    counts = {"entries": 0, "crates": len(crate_names), "min_n_min": None}
+    path = root / LAYER_LEDGER_REL
+    if not path.is_file():
+        return {"gate": "layer-ledger", "state": "RED",
+                "problems": [f"缺 {LAYER_LEDGER_REL.as_posix()}（层准入账本未落地）"],
+                "warnings": [], "counts": counts}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 - 账本损坏按 RED 报
+        return {"gate": "layer-ledger", "state": "RED",
+                "problems": [f"{LAYER_LEDGER_REL.as_posix()} 不是合法 JSON：{exc}"],
+                "warnings": [], "counts": counts}
+
+    def _exists(rel: str) -> bool:
+        return bool(rel) and (root / rel).exists()
+
+    def _is_date(s: str) -> bool:
+        return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", s or ""))
+
+    entries = data.get("layers") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return {"gate": "layer-ledger", "state": "RED",
+                "problems": [f"{LAYER_LEDGER_REL.as_posix()} 缺 layers 数组"],
+                "warnings": [], "counts": counts}
+    counts["entries"] = len(entries)
+    seen: dict[str, int] = {}
+    for i, e in enumerate(entries):
+        where = f"layers[{i}]"
+        if not isinstance(e, dict):
+            problems.append(f"{where} 不是对象")
+            continue
+        eid = e.get("id")
+        if not isinstance(eid, str) or not eid.strip():
+            problems.append(f"{where} 缺 id")
+            continue
+        seen[eid] = seen.get(eid, 0) + 1
+        layer = e.get("layer")
+        if layer not in LAYER_ALLOWED:
+            problems.append(f"{eid} 的 layer={layer!r} 不在 {sorted(LAYER_ALLOWED)}")
+        proof = e.get("proof")
+        if not isinstance(proof, str) or not proof.strip():
+            problems.append(f"{eid} 缺 proof")
+        elif not _exists(proof):
+            problems.append(f"{eid} 的 proof 不存在：{proof}")
+        if not _is_date(str(e.get("date", ""))):
+            problems.append(f"{eid} 的 date 不是 YYYY-MM-DD：{e.get('date')!r}")
+        adm = e.get("admission")
+        if not isinstance(adm, dict):
+            problems.append(f"{eid} 缺 admission")
+            continue
+        n = adm.get("min_n")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 3:
+            problems.append(f"{eid} 的 admission.min_n 必须为 >=3 的整数：{n!r}")
+        else:
+            counts["min_n_min"] = n if counts["min_n_min"] is None else min(counts["min_n_min"], n)
+        pool = adm.get("scenario_pool")
+        if not isinstance(pool, str) or not pool.strip():
+            problems.append(f"{eid} 的 admission.scenario_pool 缺失")
+        elif not _exists(pool):
+            problems.append(f"{eid} 的 scenario_pool 不存在：{pool}")
+        zd = adm.get("zero_diff_evidence")
+        if not isinstance(zd, str) or not zd.strip():
+            problems.append(f"{eid} 的 admission.zero_diff_evidence 缺失")
+        elif not _exists(zd):
+            problems.append(f"{eid} 的 zero_diff_evidence 不存在：{zd}")
+    for eid, c in seen.items():
+        if c > 1:
+            problems.append(f"层 {eid} 重复登记 {c} 次")
+    for name in crate_names:
+        if name not in seen:
+            problems.append(
+                "未登记层：workspace crate `" + name + "` 不在 "
+                + LAYER_LEDGER_REL.as_posix() + " 里")
+    for eid in seen:
+        if crate_names and eid not in crate_names:
+            problems.append(f"账本登记了不存在的层：`{eid}`（workspace 无此 crate）")
+    return {"gate": "layer-ledger",
+            "state": "RED" if problems else "PASS",
+            "problems": problems, "warnings": warnings, "counts": counts}
+
+
+def selftest_layer_ledger() -> int:
+    """自检：正向 fixture PASS；缺 admission、未登记 crate、min_n<3 必须 RED。"""
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="layer-ledger-selftest-") as td:
+        root = Path(td)
+        members = ["crates/alpha", "crates/beta"]
+        for m in members:
+            (root / m).mkdir(parents=True)
+            (root / m / "Cargo.toml").write_text(
+                f'[package]\nname = "{m.split("/")[-1]}"\nversion = "0.1.0"\n', encoding="utf-8")
+        (root / "Cargo.toml").write_text(
+            "[workspace]\nmembers = [" + ", ".join(f'"{m}"' for m in members) + "]\n",
+            encoding="utf-8")
+        (root / "scenarios").mkdir()
+        (root / "scenarios" / "a.txt").write_text("x\n", encoding="utf-8")
+        (root / "zero.json").write_text("{}\n", encoding="utf-8")
+        ledger = {"layers": [
+            {"id": "alpha", "layer": "game", "proof": "scenarios/a.txt", "date": "2026-12-04",
+             "admission": {"min_n": 3, "scenario_pool": "scenarios",
+                           "zero_diff_evidence": "zero.json"}},
+            {"id": "beta", "layer": "tool", "proof": "scenarios/a.txt", "date": "2026-12-04",
+             "admission": {"min_n": 3, "scenario_pool": "scenarios",
+                           "zero_diff_evidence": "zero.json"}},
+        ]}
+        (root / LAYER_LEDGER_REL).parent.mkdir(parents=True)
+        (root / LAYER_LEDGER_REL).write_text(json.dumps(ledger), encoding="utf-8")
+        good = evaluate_layer_ledger(root)
+        ok = ok and good["state"] == "PASS"
+        print(f"[{'PASS' if good['state'] == 'PASS' else 'FAIL'}] layer-ledger 正向 fixture：state={good['state']}")
+
+        del ledger["layers"][1]["admission"]
+        (root / LAYER_LEDGER_REL).write_text(json.dumps(ledger), encoding="utf-8")
+        red_adm = evaluate_layer_ledger(root)
+        ok = ok and red_adm["state"] == "RED"
+        print(f"[{'PASS' if red_adm['state'] == 'RED' else 'FAIL'}] layer-ledger 负向（删 admission）：state={red_adm['state']}")
+
+        ledger["layers"][1]["admission"] = {"min_n": 2, "scenario_pool": "scenarios",
+                                            "zero_diff_evidence": "zero.json"}
+        (root / LAYER_LEDGER_REL).write_text(json.dumps(ledger), encoding="utf-8")
+        red_n = evaluate_layer_ledger(root)
+        ok = ok and red_n["state"] == "RED"
+        print(f"[{'PASS' if red_n['state'] == 'RED' else 'FAIL'}] layer-ledger 负向（min_n<3）：state={red_n['state']}")
+
+        ledger["layers"][1]["admission"] = {"min_n": 3, "scenario_pool": "scenarios",
+                                            "zero_diff_evidence": "zero.json"}
+        (root / LAYER_LEDGER_REL).write_text(json.dumps(ledger), encoding="utf-8")
+        (root / "crates/gamma").mkdir()
+        (root / "crates/gamma/Cargo.toml").write_text(
+            '[package]\nname = "gamma"\nversion = "0.1.0"\n', encoding="utf-8")
+        (root / "Cargo.toml").write_text(
+            "[workspace]\nmembers = [" + ", ".join(f'"{m}"' for m in members + ["crates/gamma"]) + "]\n",
+            encoding="utf-8")
+        red_unknown = evaluate_layer_ledger(root)
+        ok = ok and red_unknown["state"] == "RED"
+        print(f"[{'PASS' if red_unknown['state'] == 'RED' else 'FAIL'}] layer-ledger 负向（未登记 crate）：state={red_unknown['state']}")
+    print(f"layer-ledger selftest: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
 def run_report_only() -> dict:
     t0 = time.monotonic()
     report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
     report["seconds"] = time.monotonic() - t0
+    report["layer"] = evaluate_layer_ledger(ROOT)
     return report
 
 
@@ -3107,7 +3284,23 @@ def format_report_only(report: dict) -> str:
             f"missing_fields={c.get('missing_fields', 0)} sha_mismatch={c.get('sha_mismatch', 0)} "
             f"orphan={c.get('orphan_artifacts', 0)} matrix_prov_mismatch={c.get('matrix_prov_mismatch', 0)}"
             f" —— report-only：不参与 PASS24/FAIL0 计数，FAIL/RED 也不阻断 CHECK；"
-            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}")
+            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report)
+
+def _format_layer_ledger(report: dict) -> str:
+    layer = report.get("layer")
+    if not isinstance(layer, dict):
+        return ""
+    c = layer.get("counts", {})
+    probs = layer.get("problems", [])
+    body = (f"\n[REPORT-ONLY {layer.get('state', 'WARN'):<9}] "
+            f"{layer.get('gate', 'layer-ledger'):<24} "
+            f"(ENABLED, README: report-only) entries={c.get('entries', 0)} "
+            f"crates={c.get('crates', 0)} min_n_min={c.get('min_n_min')} "
+            f"—— 本门只判「层是否获准存在」；箭头=dependency-direction，大小=core-shape；"
+            f"report-only 不计 PASS，问题={len(probs)}")
+    if probs:
+        body += "\n" + "\n".join(f"  - {x}" for x in probs[:8])
+    return body
 
 
 def cmd_report_only(args) -> int:
@@ -3118,6 +3311,8 @@ def cmd_report_only(args) -> int:
             rc = max(rc, selftest_report_only())
         if gate in ("all", "dependency-direction"):
             rc = max(rc, selftest_dependency_direction())
+        if gate in ("all", "layer-ledger"):
+            rc = max(rc, selftest_layer_ledger())
         if gate in ("all", "core-shape"):
             rc = max(rc, selftest_core_shape())
         return rc

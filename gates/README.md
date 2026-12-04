@@ -281,3 +281,20 @@ python3 gates/cli.py report-only --gate core-shape --selftest
 
 `--selftest` 临时 fixture：正向 PASS，模块环 RED，>3000 行文件 RED。
 （不影响 `check` 的 PASS/FAIL 计数）。
+
+## layer-ledger：层准入账本（#378，report-only）
+
+`data/status/layer-ledger.json` 回答「这一层/这个 crate 凭什么存在」：每个 workspace crate 一条
+`id/layer/proof/date/admission`，其中 `admission` 含 `min_n`（≥3）、`scenario_pool`（可解析路径）、
+`zero_diff_evidence`（真实产物或门禁读数）。
+
+判 RED 的条件：workspace 有未登记 crate、缺字段、`layer` 不在允许集合、`proof`/`scenario_pool`/
+`zero_diff_evidence` 路径不存在、`min_n<3`、重复 id、账本登记了不存在的 crate。
+
+分工：本门只判「层是否获准存在」；箭头方向由 `dependency-direction` 判，模块/文件大小由
+`core-shape` 判，三者不重复。起步为 report-only，不参与 `check` 的 PASS/FAIL 计数。
+
+```bash
+python3 gates/cli.py report-only --gate layer-ledger [--root DIR] [--json]
+python3 gates/cli.py report-only --gate layer-ledger --selftest
+```

@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "note": "层准入账本（#378）：每层为何存在、凭哪份证据获准、准入条件是什么。`min_n>=3` 表示该层至少 3 个可解析的场景池样本；`scenario_pool`/`zero_diff_evidence`/`proof` 都必须是仓内真实存在的路径。地役分工：本账本管「层是否获准存在」，dependency-direction 管箭头，core-shape 管大小。",
+  "layers": [
+    {
+      "id": "game-data",
+      "layer": "contract",
+      "proof": "docs/design/data-driven-gamedata.md",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
+      "id": "game-platform",
+      "layer": "domain",
+      "proof": "crates/game-platform/src/lib.rs",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "data/status/l4_ratchet_baseline.json"
+      }
+    },
+    {
+      "id": "game-core",
+      "layer": "game",
+      "proof": "docs/design/core-module-boundaries.md",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
+      "id": "game-shell-pc",
+      "layer": "pc-shell",
+      "proof": "docs/design/architecture-refactor-plan.md",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
+      "id": "game-oracle",
+      "layer": "tool",
+      "proof": "crates/game-oracle/src/lib.rs",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "data/status/l4_ratchet_baseline.json"
+      }
+    },
+    {
+      "id": "game-tools",
+      "layer": "tool",
+      "proof": "crates/game-tools/src/lib.rs",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "data/status/baselines/baseline.json"
+      }
+    },
+    {
+      "id": "pack-tool",
+      "layer": "tool",
+      "proof": "crates/pack-tool/src/main.rs",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "data/status/baselines/SHA256SUMS"
+      }
+    },
+    {
+      "id": "game-leaf",
+      "layer": "leaf",
+      "proof": "docs/design/interface-ization-plan.md",
+      "date": "2026-12-04",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    }
+  ]
+}
