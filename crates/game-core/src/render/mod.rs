@@ -8,6 +8,8 @@
 //! 【2026-10-18 收编】先版自建 RenderState=与 840ad00 重复（卡图澄清后收编——单一型）。
 
 pub(crate) mod enemy_sprite;
+pub mod presenter;
+pub mod snapshot;
 
 use crate::state::RenderState;
 
