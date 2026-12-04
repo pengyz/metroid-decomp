@@ -15,7 +15,7 @@
 |---|---|---|
 | `$0320` Elevator.status | 0 Idle / 2 ScrollXToCenter / 3 Move / 4 ScrollY / 5 Fade(out) / 6 D8BF / 7 Fade(in) / 8 Move / 9 Stop | `UpdateElevator 07:D7B3` JumpEngine（`prg7_engine.asm:4806-4820`） |
 | `$032F` ElevatorType | bit7=向上；`$8F`=通往结局 | `D8BF :07:D8BF` 读、`ElevatorMove/D8BF` 用 |
-| `$0074` InArea | 目的区（低半字节），**唯一写点** `SwitchBank :07:CA23` | `IsEngineRunning :07:CA18`→`SwitchBank`；调用者 `D8BF` |
+| `$0074` InArea | 目的区（低半字节）；**电梯换区路径上的写点** `SwitchBank :07:CA23`（另有开局 housekeeping 写点 `07:C42C`，`prg7_engine.asm:1407-1412`） | `IsEngineRunning :07:CA18`→`SwitchBank`；调用者 `D8BF` |
 | `$0321` 电梯 y | `cmp #$83`→status4；`ScrollY==0`→status5 | `ElevatorMove 07:D83D`、`ElevatorScrollY 07:D870` |
 | `$00FC/$00FD` ScrollY | status4 每帧 `ScrollUp/Down`，到 0 才进 fade | `ElevScrollRoom 07:D892` |
 | `$00FD`… `$0320` 时间线 | 目的区在 `D8BF` 的 `IsEngineRunning` 同拍写入 | 见上 |
