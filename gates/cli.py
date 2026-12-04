@@ -2926,16 +2926,16 @@ def cmd_report_only(args) -> int:
             rc = max(rc, selftest_dependency_direction())
         return rc
     reports: list[dict] = []
-    if gate in ("all", "l4-reference-provenance"):
-        ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
-        t0 = time.monotonic()
-        report = evaluate_l4_reference_provenance(ref_dir)
-        report["seconds"] = time.monotonic() - t0
-        reports.append(report)
     if gate in ("all", "dependency-direction"):
         root = Path(args.root) if args.root else ROOT
         t0 = time.monotonic()
         report = evaluate_dependency_direction(root)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
+    if gate in ("all", "l4-reference-provenance"):
+        ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
+        t0 = time.monotonic()
+        report = evaluate_l4_reference_provenance(ref_dir)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
     for report in reports:
@@ -3126,6 +3126,35 @@ def run_dependency_direction() -> dict:
     return report
 
 
+def gate_dependency_direction() -> tuple[str, str]:
+    """#372 阻断门：crate 依赖方向。
+
+    判定（写死于 README §dependency-direction）：
+    - violations>0 ⇒ FAIL（禁止方向/反向依赖 game-oracle）；
+    - manifest_errors>0 ⇒ FAIL（清单不可解析=边界不可判定，不能按绿放行）；
+    - unknown_crates>0 ⇒ FAIL（新 crate 未登记层；登记 DEP_KNOWN_PACKAGES 后才放行）；
+    - 其余 PASS。WARN 仅用于「没有 crates/ 目录」的自举态。
+    """
+    return _dep_verdict(evaluate_dependency_direction(ROOT))
+
+
+def _dep_verdict(report: dict) -> tuple[str, str]:
+    """把 evaluate 的 report 映射成门禁裁决（纯函数，selftest 可直测）。"""
+    c = report["counts"]
+    line = (
+        f"dependency-direction：crates={c['crates']} edges={c['edges']} "
+        f"path_edges={c['path_edges']} violations={c['violations']} "
+        f"unknown_crates={c['unknown_crates']} manifest_errors={c['manifest_errors']}"
+    )
+    bad = c["violations"] + c["manifest_errors"] + c["unknown_crates"]
+    if bad:
+        names = "; ".join((report["problems"] + report["warnings"])[:6])
+        return FAIL, f"{line} — {names}"
+    if report["state"] == "WARN":
+        return PASS, line + "（自举态：无 crates/ 目录）"
+    return PASS, line
+
+
 def format_dependency_direction(report: dict) -> str:
     c = report.get("counts", {})
     state = report.get("state", "WARN")
@@ -3163,6 +3192,14 @@ def selftest_dependency_direction() -> int:
                            'game-platform = { path = "../game-platform" }\n')
         red = evaluate_dependency_direction(root)
         ok = ok and red["state"] == "RED" and red["counts"]["violations"] == 1
+        v, _ = _dep_verdict(red)
+        ok = ok and v == FAIL
+        write("new-probe", '[package]\nname = "new-probe"\n[dependencies]\n')
+        unknown = evaluate_dependency_direction(root)
+        ok = ok and unknown["counts"]["unknown_crates"] == 1
+        v2, line2 = _dep_verdict(unknown)
+        ok = ok and v2 == FAIL and "new-probe" in line2
+        print(f"[{'PASS' if v2==FAIL else 'FAIL'}] 未登记 crate ⇒ FAIL：{line2[:120]}")
         print(f"[{'PASS' if red['state']=='RED' else 'FAIL'}] dependency-direction 负向 fixture（game-core→game-platform）：state={red['state']} violations={red['counts']['violations']}")
     print(f"dependency-direction selftest: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
@@ -3226,6 +3263,9 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("raw-surface", "启用（typed 域）", "check",
      "裸字节读写面文件级棘轮：新文件不许接入 + 总量只减不增（tools/raw_surface.py）",
      gate_raw_surface),
+    ("dependency-direction", "启用（#372 阻断）", "check",
+     "crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL",
+     gate_dependency_direction),
 ]
 
 
@@ -3435,9 +3475,9 @@ def cmd_check(args) -> int:
     print(f"== gates/cli.py check —— 总闸 [{tier}]（SKIP/TOLERATED 显式打印） ==")
     for line in format_gate_lines(results):
         print(line)
-    # report-only 门（#369）：单独打印，不进入 GATES/summarize，绝不改变 PASS24/FAIL0 口径。
+    # report-only 门（#369/#371）：单独打印，不进入 GATES/summarize。
+    # dependency-direction 已按 #372 转入 GATES/阻断（不再在此打印）。
     print(format_report_only(run_report_only()))
-    print(format_dependency_direction(run_dependency_direction()))
     ratchet_ok = True
     for key, old, new, state in rows:
         verdict = "FAIL" if state.startswith("FAIL") else ("WARN" if state.startswith("PENDING") else "OK")

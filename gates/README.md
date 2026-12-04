@@ -18,7 +18,7 @@
 | `python3 gates/cli.py visual` | 视觉 L4 | 改渲染后 |
 | `python3 gates/cli.py l4` | L4 自动对拍：run-all 矩阵（用例×采集点三态）+ 逐采集点 ratchet（match 集合只增/blocked 只减，非聚合率） | 改 game-core/渲染后、里程碑收尾 |
 | `python3 gates/cli.py all` | 全量（所有门禁 + selftest） | 里程碑收尾 |
-| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`l4-reference-provenance` 校验 FCEUX 参考图 21 case/172 cell 的 12 字段 provenance、artifacts sha、matrix↔prov 一致；`dependency-direction` 扫 `crates/**/Cargo.toml` 直依赖，报 `game-core→platform/shell/oracle`、`game-data→core` 等禁止方向。缺目录 WARN、违规 RED 但不阻断 CHECK；`--gate` 选门，`--ref-dir`/`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture | 采图后 / 复核参考图代际 / 重构依赖边界 |
+| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`l4-reference-provenance` 校验 FCEUX 参考图 21 case/172 cell 的 12 字段 provenance、artifacts sha、matrix↔prov 一致；`dependency-direction` 扫 `crates/**/Cargo.toml` 直依赖（#372 起已**转为 check 阻断门**，见下文同名小节；此命令保留为只读诊断入口）。`--gate` 选门，`--ref-dir`/`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture | 采图后 / 复核参考图代际 / 重构依赖边界 |
 | `python3 gates/cli.py selftest` | 工具链自证：ratchet 只升不降 / 基线↔历史完整性（历史下界·快照覆盖·sha 链·状态锚点）/ commit-msg 证据门禁（含 ProofDeferred）/ SKIP·TOLERATED 显式打印 / 注册表↔本文件清单 + 命令面双向相等 / proof 证书标记校验 + 触发判定 + DEFERRED 欠账（突变打回用例）/ L4 逐采集点 ratchet 反向打回（match 缩水·新增 blocked·9/10 换坏） | 改门禁后；`all` 内含 |
 | `python3 gates/cli.py sync-anchors` | 状态文件由 sanctioned CLI 写盘后，把 `STATE_ANCHOR_FILES` 的 sha256 重新登记进 `data/status/baselines/SHA256SUMS`（唯一实现 `sync_state_anchors`） | 改基线/台账基线写盘后（工具自动调用） |
 | `python3 gates/cli.py baseline show\|update\|tolerate` | 基线管理：show=基线+历史；update=只升不降+强制 `--reason` 留痕；tolerate=登记显式 TOLERATED（强制 `--bug` BUG-xxx） | 基线/tolerance 变更 |
@@ -246,3 +246,23 @@ PY
 
 - FAIL 文案归属线索（port2 提议，lead 2026-10-15 入账）：门禁 FAIL 时标注「哪个文件/谁的 diff
   引入的红」——现排查靠人肉对圈；实现面=FAIL detail 附相关文件路径/近期改动 hint。
+
+### dependency-direction（#372 起为阻断门）
+
+判据（每次 `check` 跑，进入 `GATES` 与 SUMMARY；`PASS24` 口径随之 +1 条）：
+
+| 情形 | 处置 |
+|---|---|
+| 禁止方向（`DEP_FORBIDDEN`，如 `game-core → game-platform`） | **FAIL**，错误行点名 `crate: section 依赖 dep` |
+| 任意 crate（非 `game-oracle` 自身）依赖 `game-oracle` | **FAIL**（生产/工具不得依赖对拍宿主） |
+| `Cargo.toml` 缺 `[package].name` 或读取失败 | **FAIL**（边界不可判定=不能按绿放行） |
+| `crates/` 下出现未登记 crate（不在 `DEP_KNOWN_PACKAGES`） | **FAIL**：先登记分层意图（并更新本表）再放行 |
+| 仓库尚无 `crates/` 目录（自举态） | PASS（行内注明「自举态」） |
+| 外部依赖（非本仓 crate） | 只计数，不判定 |
+
+豁免白名单：**当前为空**，本门不接受例外。确需临时放行时，必须在本节逐条写明
+「crate、方向、理由、到期任务卡」，并在 `DEP_FORBIDDEN` 中显式收窄；禁止用
+`--allow-*`/环境变量绕过（门禁不接受静默豁免）。
+
+只读诊断：`python3 gates/cli.py report-only --gate dependency-direction [--root DIR] [--json] [--selftest]`
+（不影响 `check` 的 PASS/FAIL 计数）。
