@@ -2896,6 +2896,200 @@ def evaluate_l4_reference_provenance(ref_dir: Path) -> dict:
     return report
 
 
+CORE_SHAPE_GATE_NAME = "core-shape"
+CORE_SRC_REL = Path("crates") / "game-core" / "src"
+CORE_MAX_FILE_LINES = 3000
+CORE_MAX_MODULE_LINES = 16000
+_CORE_MOD_PAT = re.compile(r"crate::(\w+)(?:::([A-Za-z_]\w*))?")
+_CORE_BRACE_PAT = re.compile(r"crate::\{([^}]*)\}")
+
+
+def _core_shape_module(rel: str) -> str:
+    if "/" in rel:
+        return rel.split("/")[0]
+    stem = rel[:-3] if rel.endswith(".rs") else rel
+    return "(root)" if stem == "lib" else stem
+
+
+def _core_shape_brace_names(body: str) -> list[str]:
+    """crate::{a, b::c, d::{e,f}} 的顶层项名（不展开嵌套）。"""
+    out, cur, depth = [], "", 0
+    for ch in body:
+        if ch == "{":
+            depth += 1
+            cur += ch
+        elif ch == "}":
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    if cur:
+        out.append(cur)
+    return [x.strip() for x in out if x.strip()]
+
+
+def evaluate_core_shape(root: Path | None = None) -> dict:
+    """report-only M1/M4（#373）：模块级循环 SCC、单文件/单模块行数。
+
+    M1 管「形状」：模块依赖图里的循环 SCC 数（size>1）不得超过 1；
+    M4 管「体积」：单文件 <=3000 行、单模块 <=16000 行。
+    箭头方向由 dependency-direction 门负责，本门不重复判箭头。
+    目录不存在（干净 checkout/裁剪）返回 WARN，不阻断。
+    """
+    root = Path(root) if root else ROOT
+    src = root / CORE_SRC_REL
+    report: dict = {
+        "gate": CORE_SHAPE_GATE_NAME,
+        "dir": str(src),
+        "state": "PASS",
+        "counts": {
+            "modules": 0, "files": 0, "lines": 0, "edges": 0,
+            "module_scc": 0, "max_file_lines": 0, "max_module_lines": 0,
+        },
+        "thresholds": {"file": CORE_MAX_FILE_LINES, "module": CORE_MAX_MODULE_LINES},
+        "max_file": "", "max_module": "", "problems": [], "warnings": [],
+    }
+    if not src.is_dir():
+        report["state"] = "WARN"
+        report["warnings"].append(f"game-core 源目录不存在：{src}")
+        return report
+    mods: dict[str, dict] = {}
+    edges: set[tuple[str, str]] = set()
+    for path in sorted(src.rglob("*.rs")):
+        rel = path.relative_to(src).as_posix()
+        mod = _core_shape_module(rel)
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        lines = text.count("\n") + (0 if text.endswith("\n") else 1)
+        m = mods.setdefault(mod, {"files": 0, "lines": 0, "max_file": 0, "max_path": ""})
+        m["files"] += 1
+        m["lines"] += lines
+        if lines > m["max_file"]:
+            m["max_file"], m["max_path"] = lines, rel
+        report["counts"]["files"] += 1
+        report["counts"]["lines"] += lines
+        for hit in _CORE_MOD_PAT.finditer(text):
+            tgt = hit.group(1)
+            if tgt != mod:
+                edges.add((mod, tgt))
+        for hit in _CORE_BRACE_PAT.finditer(text):
+            for part in _core_shape_brace_names(hit.group(1)):
+                tgt = part.split("::")[0].strip()
+                if re.fullmatch(r"\w+", tgt) and tgt not in ("self", "super", "crate") and tgt != mod:
+                    edges.add((mod, tgt))
+    known = set(mods)
+    edges = {(s, t) for s, t in edges if s in known and t in known}
+    report["counts"]["modules"] = len(mods)
+    report["counts"]["edges"] = len(edges)
+    report["counts"]["max_module_lines"] = max((v["lines"] for v in mods.values()), default=0)
+    report["max_module"] = max(mods, key=lambda k: mods[k]["lines"]) if mods else ""
+    if mods:
+        mf = max(mods.values(), key=lambda v: v["max_file"])
+        report["counts"]["max_file_lines"] = mf["max_file"]
+        report["max_file"] = mf["max_path"]
+    # Tarjan SCC（模块级；只把 size>1 计为循环 SCC）
+    graph: dict[str, set[str]] = {m: set() for m in mods}
+    for a, b in edges:
+        graph[a].add(b)
+    idx: dict[str, int] = {}
+    low: dict[str, int] = {}
+    stack: list[str] = []
+    on: set[str] = set()
+    cyclic: list[list[str]] = []
+    counter = [0]
+
+    def strong(v: str) -> None:
+        idx[v] = low[v] = counter[0]
+        counter[0] += 1
+        stack.append(v)
+        on.add(v)
+        for w in graph.get(v, ()):
+            if w not in idx:
+                strong(w)
+                low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], idx[w])
+        if low[v] == idx[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on.discard(w)
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                cyclic.append(sorted(comp))
+
+    for v in mods:
+        if v not in idx:
+            strong(v)
+    report["counts"]["module_scc"] = len(cyclic)
+    if cyclic:
+        report["warnings"].append("循环 SCC: " + "; ".join(",".join(c) for c in cyclic))
+    if len(cyclic) > 1:
+        report["problems"].append(f"M1 模块循环 SCC={len(cyclic)} > 1")
+    if report["counts"]["max_file_lines"] > CORE_MAX_FILE_LINES:
+        report["problems"].append(
+            f"M4 单文件 {report['max_file']} {report['counts']['max_file_lines']} > {CORE_MAX_FILE_LINES}")
+    if report["counts"]["max_module_lines"] > CORE_MAX_MODULE_LINES:
+        report["problems"].append(
+            f"M4 单模块 {report['max_module']} {report['counts']['max_module_lines']} > {CORE_MAX_MODULE_LINES}")
+    if report["problems"]:
+        report["state"] = "RED"
+    return report
+
+
+def run_core_shape() -> dict:
+    t0 = time.monotonic()
+    report = evaluate_core_shape(ROOT)
+    report["seconds"] = time.monotonic() - t0
+    return report
+
+
+def format_core_shape(report: dict) -> str:
+    c = report.get("counts", {})
+    t = report.get("thresholds", {})
+    state = report.get("state", "WARN")
+    return (f"[REPORT-ONLY {state:<9}] {report.get('gate', CORE_SHAPE_GATE_NAME):<24} "
+            f"({report.get('seconds', 0.0):6.2f}s, ENABLED, README: report-only) "
+            f"modules={c.get('modules', 0)} files={c.get('files', 0)} lines={c.get('lines', 0)} "
+            f"module_scc={c.get('module_scc', 0)} "
+            f"max_file={report.get('max_file', '')}:{c.get('max_file_lines', 0)}/{t.get('file', CORE_MAX_FILE_LINES)} "
+            f"max_module={report.get('max_module', '')}:{c.get('max_module_lines', 0)}/{t.get('module', CORE_MAX_MODULE_LINES)}"
+            f" —— M1/M4 只判形状；箭头由 dependency-direction 判；"
+            f"report-only：不参与 PASS 计数；问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}")
+
+
+def selftest_core_shape() -> int:
+    """自检：临时 fixture 正向 PASS，>3000 行文件与模块环必须 RED。"""
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="core-shape-selftest-") as td:
+        root = Path(td)
+        src = root / CORE_SRC_REL
+        src.mkdir(parents=True)
+        (src / "a.rs").write_text("pub fn a() {}\n", encoding="utf-8")
+        (src / "b.rs").write_text("pub fn b() {}\n", encoding="utf-8")
+        good = evaluate_core_shape(root)
+        ok = ok and good["state"] == "PASS"
+        print(f"[{'PASS' if good['state'] == 'PASS' else 'FAIL'}] core-shape 正向 fixture：state={good['state']}")
+        for a, b in (("bad_cycle_a", "bad_cycle_b"), ("bad_cycle_c", "bad_cycle_d")):
+            (src / f"{a}.rs").write_text(f"pub fn a() {{ crate::{b}::b(); }}\n", encoding="utf-8")
+            (src / f"{b}.rs").write_text(f"pub fn b() {{ crate::{a}::a(); }}\n", encoding="utf-8")
+        red_cycle = evaluate_core_shape(root)
+        ok = ok and red_cycle["state"] == "RED"
+        print(f"[{'PASS' if red_cycle['state'] == 'RED' else 'FAIL'}] core-shape 负向 fixture（2个模块环）：state={red_cycle['state']}")
+        for n in ("bad_cycle_a", "bad_cycle_b", "bad_cycle_c", "bad_cycle_d"):
+            (src / f"{n}.rs").unlink()
+        (src / "big.rs").write_text("\n" * (CORE_MAX_FILE_LINES + 1), encoding="utf-8")
+        red_size = evaluate_core_shape(root)
+        ok = ok and red_size["state"] == "RED"
+        print(f"[{'PASS' if red_size['state'] == 'RED' else 'FAIL'}] core-shape 负向 fixture（>{CORE_MAX_FILE_LINES}行）：state={red_size['state']}")
+    print(f"core-shape selftest: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
 def run_report_only() -> dict:
     t0 = time.monotonic()
     report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
@@ -2924,6 +3118,8 @@ def cmd_report_only(args) -> int:
             rc = max(rc, selftest_report_only())
         if gate in ("all", "dependency-direction"):
             rc = max(rc, selftest_dependency_direction())
+        if gate in ("all", "core-shape"):
+            rc = max(rc, selftest_core_shape())
         return rc
     reports: list[dict] = []
     if gate in ("all", "dependency-direction"):
@@ -2938,9 +3134,16 @@ def cmd_report_only(args) -> int:
         report = evaluate_l4_reference_provenance(ref_dir)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
+    if gate in ("all", "core-shape"):
+        t0 = time.monotonic()
+        report = evaluate_core_shape(Path(args.root) if args.root else ROOT)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
     for report in reports:
         if report.get("gate") == DEPENDENCY_GATE_NAME:
             print(format_dependency_direction(report))
+        elif report.get("gate") == CORE_SHAPE_GATE_NAME:
+            print(format_core_shape(report))
         else:
             print(format_report_only(report))
         for line in report.get("problems", [])[:20]:
@@ -3478,6 +3681,7 @@ def cmd_check(args) -> int:
     # report-only 门（#369/#371）：单独打印，不进入 GATES/summarize。
     # dependency-direction 已按 #372 转入 GATES/阻断（不再在此打印）。
     print(format_report_only(run_report_only()))
+    print(format_core_shape(run_core_shape()))
     ratchet_ok = True
     for key, old, new, state in rows:
         verdict = "FAIL" if state.startswith("FAIL") else ("WARN" if state.startswith("PENDING") else "OK")
@@ -4959,7 +5163,7 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction"),
+    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape"),
                       default="all", help="选择 report-only 门（默认全部）")
     p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")

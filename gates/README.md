@@ -18,7 +18,7 @@
 | `python3 gates/cli.py visual` | 视觉 L4 | 改渲染后 |
 | `python3 gates/cli.py l4` | L4 自动对拍：run-all 矩阵（用例×采集点三态）+ 逐采集点 ratchet（match 集合只增/blocked 只减，非聚合率） | 改 game-core/渲染后、里程碑收尾 |
 | `python3 gates/cli.py all` | 全量（所有门禁 + selftest） | 里程碑收尾 |
-| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`l4-reference-provenance` 校验 FCEUX 参考图 21 case/172 cell 的 12 字段 provenance、artifacts sha、matrix↔prov 一致；`dependency-direction` 扫 `crates/**/Cargo.toml` 直依赖（#372 起已**转为 check 阻断门**，见下文同名小节；此命令保留为只读诊断入口）。`--gate` 选门，`--ref-dir`/`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture | 采图后 / 复核参考图代际 / 重构依赖边界 |
+| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`l4-reference-provenance` 校验 FCEUX 参考图 21 case/172 cell 的 12 字段 provenance、artifacts sha、matrix↔prov 一致；`dependency-direction` 扫 `crates/**/Cargo.toml` 直依赖（#372 起已**转为 check 阻断门**，见下文同名小节；此命令保留为只读诊断入口）；`core-shape` 按 #373 的 M1/M4 判 module SCC≤1、单文件≤3000、单模块≤16000（report-only，箭头由 dependency-direction 判）。`--gate` 选门，`--ref-dir`/`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture | 采图后 / 复核参考图代际 / 重构依赖边界 |
 | `python3 gates/cli.py selftest` | 工具链自证：ratchet 只升不降 / 基线↔历史完整性（历史下界·快照覆盖·sha 链·状态锚点）/ commit-msg 证据门禁（含 ProofDeferred）/ SKIP·TOLERATED 显式打印 / 注册表↔本文件清单 + 命令面双向相等 / proof 证书标记校验 + 触发判定 + DEFERRED 欠账（突变打回用例）/ L4 逐采集点 ratchet 反向打回（match 缩水·新增 blocked·9/10 换坏） | 改门禁后；`all` 内含 |
 | `python3 gates/cli.py sync-anchors` | 状态文件由 sanctioned CLI 写盘后，把 `STATE_ANCHOR_FILES` 的 sha256 重新登记进 `data/status/baselines/SHA256SUMS`（唯一实现 `sync_state_anchors`） | 改基线/台账基线写盘后（工具自动调用） |
 | `python3 gates/cli.py baseline show\|update\|tolerate` | 基线管理：show=基线+历史；update=只升不降+强制 `--reason` 留痕；tolerate=登记显式 TOLERATED（强制 `--bug` BUG-xxx） | 基线/tolerance 变更 |
@@ -265,4 +265,19 @@ PY
 `--allow-*`/环境变量绕过（门禁不接受静默豁免）。
 
 只读诊断：`python3 gates/cli.py report-only --gate dependency-direction [--root DIR] [--json] [--selftest]`
+
+### core-shape（#375，report-only）
+
+按 #373 的机械判据接进 `check`，只判**形状**，不判箭头：
+
+- M1：`crates/game-core/src` 模块级循环 SCC 数 ≤1（当前 1 个 12 模块 SCC）；
+- M4：单文件 ≤3000 行、单模块 ≤16000 行（当前 max file 2931、max module 13969）；
+- 与 `dependency-direction` 分工：本门只看“多大/是否成环”，箭头方向由前者管，不重复判定。
+
+```bash
+python3 gates/cli.py report-only --gate core-shape [--root DIR] [--json]
+python3 gates/cli.py report-only --gate core-shape --selftest
+```
+
+`--selftest` 临时 fixture：正向 PASS，模块环 RED，>3000 行文件 RED。
 （不影响 `check` 的 PASS/FAIL 计数）。
