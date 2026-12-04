@@ -2743,6 +2743,236 @@ def gate_asset_pack() -> tuple[str, str]:
     return PASS, f"{len(ok_lines)} 段逐段 == ROM 重算（pack-tool verify）"
 
 
+
+# ---------------------------------------------------------------- report-only 门（#369）
+# #367 迁移顺序第 1 条：l4-reference-provenance，先 report-only，不进入 GATES 计数，
+# 因此 check 仍 PASS24/FAIL0；但每次 check 都单独打印一行计数/状态，绝不静默。
+L4_REFERENCE_DIR = ROOT / "shots_fceux" / "gen1"
+REPORT_ONLY_GATE_NAME = "l4-reference-provenance"
+_REPORT_ONLY_REQUIRED = (
+    "schema", "side", "oracle", "fceux_sha256", "rom_sha256",
+    "scenario_sha256", "case", "input_schedule_sha256", "capture_api",
+    "frame_origin", "frames", "artifacts",
+)
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def evaluate_l4_reference_provenance(ref_dir: Path) -> dict:
+    """report-only 判据（#367 §4.3）：
+    - matrix.json 的每 case 必须有同名 .l4prov.json；
+    - 每份 prov 必带 12 字段（schema/side/oracle/fceux_sha256/rom_sha256/
+      scenario_sha256/case/input_schedule_sha256/capture_api/frame_origin/frames/artifacts）；
+    - 每个 cell 的 file 必须在 artifacts 中、sha 对 cell.ref_sha256、文件存在且 sha 一致；
+    - matrix 不得有未声明 artifacts / 多余 png；summary.cells 必须等于实际 cells。
+    目录不存在时返回 WARN（干净 checkout 无 shots_fceux，不阻断）。
+    """
+    report = {
+        "gate": REPORT_ONLY_GATE_NAME,
+        "dir": str(ref_dir),
+        "state": "PASS",
+        "counts": {
+            "cases": 0, "cells": 0, "prov_files": 0, "png_files": 0,
+            "artifacts": 0, "missing_fields": 0, "sha_mismatch": 0,
+            "orphan_artifacts": 0, "matrix_prov_mismatch": 0,
+        },
+        "problems": [],
+        "warnings": [],
+    }
+    counts = report["counts"]
+    problems = report["problems"]
+    warnings = report["warnings"]
+
+    if not ref_dir.is_dir():
+        report["state"] = "WARN"
+        warnings.append(f"参考目录不存在（干净 checkout/未采图）：{ref_dir}")
+        return report
+
+    matrix_path = ref_dir / "matrix.json"
+    try:
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        report["state"] = "RED"
+        problems.append(f"matrix.json 不可读/非法 JSON: {exc}")
+        return report
+
+    rows = matrix.get("rows", [])
+    if not isinstance(rows, list) or not rows:
+        report["state"] = "RED"
+        problems.append("matrix.json 无 rows")
+        return report
+    counts["cases"] = len(rows)
+
+    expected_cells = 0
+    for row in rows:
+        case = row.get("case") if isinstance(row, dict) else None
+        if not case:
+            problems.append("matrix row 缺 case")
+            continue
+        prov_path = ref_dir / f"{case}.l4prov.json"
+        if not prov_path.is_file():
+            problems.append(f"{case}: 缺 {prov_path.name}")
+            continue
+        try:
+            prov = json.loads(prov_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            problems.append(f"{case}: prov 不可读/非法 JSON: {exc}")
+            continue
+        counts["prov_files"] += 1
+
+        for key in _REPORT_ONLY_REQUIRED:
+            if key not in prov or prov.get(key) in (None, "", {}):
+                counts["missing_fields"] += 1
+                problems.append(f"{case}: prov 缺字段 {key}")
+        if prov.get("schema") != 3:
+            problems.append(f"{case}: prov.schema={prov.get('schema')} != 3")
+        if prov.get("side") != "emu":
+            problems.append(f"{case}: prov.side={prov.get('side')} != emu")
+        oracle = str(prov.get("oracle") or "")
+        if not oracle:
+            problems.append(f"{case}: prov.oracle 为空")
+        if oracle.startswith("fceux") and not _HEX64.match(str(prov.get("fceux_sha256") or "")):
+            problems.append(f"{case}: oracle={oracle} 但 fceux_sha256 不是 64 hex")
+        if not isinstance(prov.get("frames"), int) or prov["frames"] <= 0:
+            problems.append(f"{case}: prov.frames 必须是正整数")
+        if not isinstance(prov.get("artifacts"), dict) or not prov["artifacts"]:
+            problems.append(f"{case}: prov.artifacts 必须是非空 dict")
+
+        row_prov = row.get("prov") or {}
+        for key in ("oracle", "fceux_sha256", "rom_sha256", "scenario_sha256", "case"):
+            if row_prov.get(key) != prov.get(key):
+                counts["matrix_prov_mismatch"] += 1
+                problems.append(f"{case}: matrix.prov.{key} 与 prov 不一致")
+
+        cells = row.get("cells") or []
+        expected_cells += len(cells)
+        declared = prov.get("artifacts") or {}
+        counts["artifacts"] += len(declared)
+        cell_files = set()
+        for cell in cells:
+            fname = cell.get("file")
+            if not fname:
+                problems.append(f"{case}: cell 缺 file")
+                continue
+            cell_files.add(fname)
+            want = str(cell.get("ref_sha256") or "")
+            if fname not in declared:
+                counts["orphan_artifacts"] += 1
+                problems.append(f"{case}: cell {fname} 未在 prov.artifacts 声明")
+            elif declared.get(fname) != want:
+                counts["sha_mismatch"] += 1
+                problems.append(f"{case}: cell {fname} 的 ref_sha 与 prov.artifacts 不一致")
+            png = ref_dir / fname
+            if not png.is_file():
+                problems.append(f"{case}: 缺图 {fname}")
+                continue
+            if _sha256_file(png) != want:
+                counts["sha_mismatch"] += 1
+                problems.append(f"{case}: 图 {fname} sha 与 cell.ref_sha256 不一致")
+        for fname in declared:
+            if fname not in cell_files:
+                counts["orphan_artifacts"] += 1
+                problems.append(f"{case}: prov.artifacts 多出未使用图 {fname}")
+
+    counts["cells"] = expected_cells
+    counts["png_files"] = len(list(ref_dir.glob("*.png")))
+    summary = matrix.get("summary") or {}
+    if summary.get("cells") not in (None, expected_cells):
+        problems.append(f"matrix.summary.cells={summary.get('cells')} != 实际 {expected_cells}")
+    if counts["png_files"] != expected_cells:
+        warnings.append(f"目录 png={counts['png_files']} 与矩阵 cells={expected_cells} 不等（可能有多余中间图）")
+
+    if problems:
+        report["state"] = "RED"
+    elif warnings:
+        report["state"] = "WARN"
+    return report
+
+
+def run_report_only() -> dict:
+    t0 = time.monotonic()
+    report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
+    report["seconds"] = time.monotonic() - t0
+    return report
+
+
+def format_report_only(report: dict) -> str:
+    c = report.get("counts", {})
+    state = report.get("state", "WARN")
+    return (f"[REPORT-ONLY {state:<9}] {report.get('gate', REPORT_ONLY_GATE_NAME):<24} "
+            f"({report.get('seconds', 0.0):6.2f}s, ENABLED, README: report-only) "
+            f"cases={c.get('cases', 0)} cells={c.get('cells', 0)} "
+            f"prov={c.get('prov_files', 0)} png={c.get('png_files', 0)} "
+            f"missing_fields={c.get('missing_fields', 0)} sha_mismatch={c.get('sha_mismatch', 0)} "
+            f"orphan={c.get('orphan_artifacts', 0)} matrix_prov_mismatch={c.get('matrix_prov_mismatch', 0)}"
+            f" —— report-only：不参与 PASS24/FAIL0 计数，FAIL/RED 也不阻断 CHECK；"
+            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}")
+
+
+def cmd_report_only(args) -> int:
+    if args.selftest:
+        return selftest_report_only()
+    ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
+    t0 = time.monotonic()
+    report = evaluate_l4_reference_provenance(ref_dir)
+    report["seconds"] = time.monotonic() - t0
+    print(format_report_only(report))
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    for line in report["problems"][:20]:
+        print(f"  RED: {line}")
+    for line in report["warnings"][:20]:
+        print(f"  WARN: {line}")
+    return 0 if report["state"] != "RED" else 1
+
+
+def selftest_report_only() -> int:
+    """自检：临时 fixture 正向 PASS，去掉 oracle 字段后必须 RED。"""
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="l4prov-selftest-") as td:
+        d = Path(td)
+        png = d / "case-selftest_f00001_tag.png"
+        png.write_bytes(b"png-selftest")
+        sha = _sha256_file(png)
+        prov = {
+            "schema": 3, "side": "emu", "oracle": "fceux-2.2.3",
+            "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+            "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+            "scenario_sha256": sha, "case": "case-selftest",
+            "input_schedule_sha256": sha, "capture_api": "gui.savescreenshotas",
+            "frame_origin": "frame-start", "frames": 1,
+            "artifacts": {png.name: sha},
+        }
+        row = {
+            "case": "case-selftest", "prov": dict(prov),
+            "cells": [{"file": png.name, "ref_sha256": sha, "frame": 1, "tag": "tag"}],
+        }
+        (d / "matrix.json").write_text(json.dumps({
+            "schema": "l4-fceux-gen1", "rows": [row],
+            "summary": {"cells": 1, "match": 1, "diff": 0, "blocked": 0},
+        }), encoding="utf-8")
+        (d / "case-selftest.l4prov.json").write_text(json.dumps(prov), encoding="utf-8")
+        good = evaluate_l4_reference_provenance(d)
+        ok = ok and good["state"] == "PASS"
+        print(f"[{'PASS' if good['state']=='PASS' else 'FAIL'}] report-only 正向 fixture：state={good['state']}")
+
+        bad = dict(prov)
+        bad.pop("oracle")
+        (d / "case-selftest.l4prov.json").write_text(json.dumps(bad), encoding="utf-8")
+        red = evaluate_l4_reference_provenance(d)
+        ok = ok and red["state"] == "RED"
+        print(f"[{'PASS' if red['state']=='RED' else 'FAIL'}] report-only 负向 fixture（缺 oracle）：state={red['state']}")
+    print(f"report-only selftest: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
 GATES: list[tuple[str, str, str, str, object]] = [
     # (name, readme_state, 所属命令, 一句话内容, runner)
     ("rom-integrity", "启用（P0）", "rom", "rom/ sha256 对照 SHA256SUMS", gate_rom_integrity),
@@ -3009,6 +3239,8 @@ def cmd_check(args) -> int:
     print(f"== gates/cli.py check —— 总闸 [{tier}]（SKIP/TOLERATED 显式打印） ==")
     for line in format_gate_lines(results):
         print(line)
+    # report-only 门（#369）：单独打印，不进入 GATES/summarize，绝不改变 PASS24/FAIL0 口径。
+    print(format_report_only(run_report_only()))
     ratchet_ok = True
     for key, old, new, state in rows:
         verdict = "FAIL" if state.startswith("FAIL") else ("WARN" if state.startswith("PENDING") else "OK")
@@ -4486,6 +4718,14 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(cmd_name, help=f"单门禁 {gate_name}")
         p.set_defaults(func=cmd_single(cmd_name, gate_name))
     sub.add_parser("all", help="全量：所有门禁 + selftest").set_defaults(func=cmd_all)
+    p_ro = sub.add_parser(
+        "report-only",
+        help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
+    )
+    p_ro.add_argument("--ref-dir", help="参考图根目录（默认 shots_fceux/gen1）")
+    p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")
+    p_ro.add_argument("--selftest", action="store_true", help="临时 fixture 正向 PASS/缺字段 RED 自检")
+    p_ro.set_defaults(func=cmd_report_only)
     sub.add_parser(
         "sync-anchors",
         help="把 STATE_ANCHOR_FILES 的 sha256 重新登记进 SHA256SUMS（状态文件写盘后调用）",
