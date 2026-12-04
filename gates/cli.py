@@ -3334,7 +3334,17 @@ def cmd_report_only(args) -> int:
         report = evaluate_core_shape(Path(args.root) if args.root else ROOT)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
+    if gate in ("all", "layer-ledger"):
+        t0 = time.monotonic()
+        report = evaluate_layer_ledger(Path(args.root) if args.root else ROOT)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
     for report in reports:
+        if report.get("gate") == "layer-ledger":
+            print(_format_layer_ledger({"layer": report}).strip())
+            for line in report.get("problems", [])[:20]:
+                print(f"  RED: {line}")
+            continue
         if report.get("gate") == DEPENDENCY_GATE_NAME:
             print(format_dependency_direction(report))
         elif report.get("gate") == CORE_SHAPE_GATE_NAME:
@@ -5360,7 +5370,7 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape"),
+    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger"),
                       default="all", help="选择 report-only 门（默认全部）")
     p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
