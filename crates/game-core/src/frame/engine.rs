@@ -115,6 +115,20 @@ impl FrameEngine {
         out.copy_from_slice(&fb);
     }
 
+    /// 【#386】Snapshot→Presenter 接线：逻辑侧只采集快照，渲染只吃快照。
+    ///
+    /// 与 `render_rgb_into` 输出逐字节相同（单测 `render_via_presenter_matches_legacy`
+    /// 覆盖 3 case × 120 帧）；旧路径保留，供对拍/回退。
+    pub fn render_via_presenter(&mut self, out: &mut [u8]) -> crate::render::presenter::PresentReport {
+        use crate::render::presenter::{Presenter, SnapshotPresenter};
+        let sprite_bytes = self.mem.sprite_page_typed().to_vec();
+        let snap = crate::render::snapshot::Snapshot::capture(&mut self.mem, sprite_bytes);
+        let mut presenter = SnapshotPresenter::default();
+        let report = presenter.present(&snap);
+        out.copy_from_slice(&presenter.out);
+        report
+    }
+
     /// 【#370】壳层只读快照面：调试/脚本/trace 路径读 RAM、房间装载相位、
     /// NMI 使能都走这里，不再直接读 `engine.mem`。写面（poke/起点注入）仍由
     /// `Manager` 承担，留待后续卡。

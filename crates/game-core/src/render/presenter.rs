@@ -33,6 +33,37 @@ pub trait Presenter {
     fn video_status(&self) -> VideoStatus;
 }
 
+
+/// 只吃 `Snapshot` 的默认实现（#386）：渲染输入全部来自快照的 `RenderInputs`，
+/// 不持有 `Manager`、不读 `mem.render`、不回读 OAM 影子。
+pub struct SnapshotPresenter {
+    /// 最近一次呈现的帧缓冲（与旧路径同型）。
+    pub out: FrameBuffer,
+    pub status: VideoStatus,
+}
+
+impl Default for SnapshotPresenter {
+    fn default() -> Self {
+        Self { out: FrameBuffer::new(), status: VideoStatus::default() }
+    }
+}
+
+impl Presenter for SnapshotPresenter {
+    fn present(&mut self, snap: &Snapshot) -> PresentReport {
+        let r = &snap.render;
+        self.out = render_frame(&r.state, &r.bg_palette, &r.sprite_palette, &r.sprite_bytes);
+        PresentReport {
+            frame_no: snap.frame.frame_no,
+            drew_items: snap.enemies.iter().filter(|e| e.active).count() as u32,
+            status: self.status,
+        }
+    }
+
+    fn video_status(&self) -> VideoStatus {
+        self.status
+    }
+}
+
 /// 默认实现：包装现有 `render_frame`（旧路径），不改变任何字节。
 pub struct LegacyFramePresenter<'a> {
     /// 现有渲染面（`frame/render.rs` 的 `RenderState`）。

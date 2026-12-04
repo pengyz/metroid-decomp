@@ -206,6 +206,11 @@ impl crate::state::Manager {
         self.oam.page()
     }
 
+    /// 【#386】精灵页的 typed 取页入口（渲染输入装配用；本层为词表豁免层）。
+    pub fn sprite_page_typed(&self) -> &[u8; OAM_LEN] {
+        self.oam_shadow()
+    }
+
     /// 单槽语义视图（调试/装配用；生产写径走 `write_ram`）。
     pub fn oam_shadow_entry(&self, slot: usize) -> OamEntry {
         self.oam.entry(slot)

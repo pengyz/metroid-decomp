@@ -17,6 +17,7 @@
 //! - 绘制项：本步留空向量，来源应为 `RenderState` 的合成结果（下一步搬渲染时接入）。
 
 use crate::frame::memory::Manager;
+use crate::state::RenderState;
 
 /// 一帧的时间语义（抽象帧，不是物理扫描线）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -118,9 +119,39 @@ pub struct SpriteDrawItem {
     pub behind_bg: bool,
 }
 
+/// 渲染输入（#386）：逻辑侧采集后整体交给 Presenter。
+///
+/// 取数口径：`state`=`Manager.render`（渲染面）、调色板来自 `RenderState.palette`
+/// 的 0..16/16..32、`sprite_bytes`=`Manager::oam_shadow()` 整页。快照内**只放值**，
+/// Presenter 不再回读 `Manager`。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RenderInputs {
+    pub state: RenderState,
+    pub bg_palette: [u8; 16],
+    pub sprite_palette: [u8; 16],
+    pub sprite_bytes: Vec<u8>,
+}
+
+impl RenderInputs {
+    pub fn from_manager(mem: &Manager, sprite_bytes: Vec<u8>) -> Self {
+        let pal = &mem.render.palette;
+        let mut bg = [0u8; 16];
+        let mut spr = [0u8; 16];
+        bg.copy_from_slice(&pal[0..16]);
+        spr.copy_from_slice(&pal[16..32]);
+        Self {
+            state: mem.render.clone(),
+            bg_palette: bg,
+            sprite_palette: spr,
+            sprite_bytes,
+        }
+    }
+}
+
 /// 一帧的不可变语义快照。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
+    pub render: RenderInputs,
     pub frame: FrameClock,
     pub input: InputState,
     pub player: PlayerView,
@@ -131,8 +162,9 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// 从 `Manager` 采集一帧语义快照；只读，不改任何状态。
-    pub fn capture(mem: &mut Manager) -> Self {
+    /// 从 `Manager` 采集一帧语义快照；只读（`samus()/enemy()` 是 &mut 视图，故取 &mut，
+    /// 但本函数不写任何状态）。
+    pub fn capture(mem: &mut Manager, sprite_bytes: Vec<u8>) -> Self {
         let frame_no = mem.frame_count() as u64;
         let player = {
             let samus = mem.samus();
@@ -178,6 +210,7 @@ impl Snapshot {
             enemies,
             projectiles: Vec::new(),
             effects: Vec::new(),
+            render: RenderInputs::from_manager(mem, sprite_bytes),
         }
     }
 }
@@ -192,7 +225,7 @@ mod tests {
         mem.samus().set_x(0x40);
         mem.samus().set_y(0x30);
         let before = (mem.samus().x(), mem.samus().y(), mem.frame_count());
-        let snap = Snapshot::capture(&mut mem);
+        let snap = Snapshot::capture(&mut mem, vec![0u8; 256]);
         assert_eq!(snap.player.x, 0x40);
         assert_eq!(snap.player.y, 0x30);
         assert_eq!(snap.frame.frame_no, before.2 as u64);

@@ -9,3 +9,7 @@ pub mod snapshot;
 
 pub use crate::present_nes::render::*;
 pub use crate::present_nes::{enemy_sprite, gfx, oam, oam_shadow, ppu, vram};
+
+#[cfg(test)]
+#[path = "test_presenter_snapshot.rs"]
+mod test_presenter_snapshot;
