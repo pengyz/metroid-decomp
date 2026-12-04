@@ -678,7 +678,7 @@
       "kind": "undeclared",
       "refs": [
         "world/room_load.rs:32",
-        "render/vram.rs:35",
+        "present_nes/vram.rs:35",
         "frame/memory.rs:198"
       ]
     },

@@ -161,41 +161,10 @@
       "ppu": 5,
       "vram": 1
     },
-    "render/enemy_sprite.rs": {
-      "oam": 2
-    },
-    "render/gfx.rs": {
-      "chr": 4,
-      "ppu": 5,
-      "ppu_reg": 4
-    },
     "render/mod.rs": {
-      "chr": 25,
-      "nametable": 31,
-      "oam": 32,
-      "ppu": 17,
-      "ppu_reg": 8,
+      "oam": 2,
+      "ppu": 1,
       "vram": 1
-    },
-    "render/oam.rs": {
-      "oam": 6,
-      "ppu": 3
-    },
-    "render/oam_shadow.rs": {
-      "oam": 51,
-      "ppu_reg": 1
-    },
-    "render/ppu.rs": {
-      "chr": 10,
-      "nametable": 10,
-      "ppu": 21,
-      "ppu_reg": 4
-    },
-    "render/vram.rs": {
-      "nametable": 9,
-      "ppu": 8,
-      "ppu_reg": 9,
-      "vram": 6
     },
     "samus/handler.rs": {
       "nametable": 2,
@@ -323,17 +292,17 @@
     "mapper",
     "ppu_reg"
   ],
-  "total_files": 75,
-  "total_hits": 1025,
+  "total_files": 69,
+  "total_hits": 762,
   "words": {
-    "chr": 67,
+    "chr": 28,
     "mapper": 0,
-    "nametable": 102,
+    "nametable": 52,
     "nmi": 151,
-    "oam": 156,
-    "ppu": 262,
-    "ppu_reg": 147,
+    "oam": 67,
+    "ppu": 209,
+    "ppu_reg": 121,
     "scanline": 3,
-    "vram": 137
+    "vram": 131
   }
 }

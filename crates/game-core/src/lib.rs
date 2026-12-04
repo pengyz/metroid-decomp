@@ -23,6 +23,7 @@ pub mod pickup;
 pub mod input;
 pub mod weapon;
 pub mod ui;
+pub mod present_nes;
 pub mod render;
 pub mod sound;
 pub mod ending;
