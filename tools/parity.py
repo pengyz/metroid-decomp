@@ -88,6 +88,26 @@ def run_l4(json_out: str | None) -> dict:
 
 
 def run_tas(args: argparse.Namespace, json_out: str | None) -> dict:
+    if getattr(args, "axis", "frames") == "updates":
+        if not getattr(args, "updates_json", None):
+            return {"schema": 1, "tool": "tas", "rc": 2,
+                    "error": "updates 轴需要 --updates-json（fceux_updates 产物）"}
+        if not getattr(args, "rust", None) or not getattr(args, "emu", None):
+            return {"schema": 1, "tool": "tas", "rc": 2,
+                    "error": "updates 轴需要 --rust/--emu（含状态页的 jsonl）"}
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools/fceux_updates.py"), "compare",
+             "--updates", str(args.updates_json), "--rust", str(args.rust), "--emu", str(args.emu)],
+            cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        if proc.returncode not in (0, 2):
+            return {"schema": 1, "tool": "tas", "rc": 2,
+                    "error": f"fceux_updates compare 失败 rc={proc.returncode}",
+                    "stderr_tail": proc.stderr.strip().splitlines()[-5:]}
+        try:
+            data = json.loads(proc.stdout)
+        except Exception:  # noqa: BLE001
+            return {"schema": 1, "tool": "tas", "rc": 2, "error": "compare 输出非 JSON"}
+        return data
     if args.start != 28:
         return {"schema": 1, "tool": "tas", "rc": 2,
                 "error": f"start={args.start} 不是契约要求的 28（首分歧不可比）"}
@@ -170,6 +190,10 @@ def main(argv: list[str] | None = None) -> int:
     p_tas.add_argument("--frames", type=int, default=2400)
     p_tas.add_argument("--start", type=int, default=28)
     p_tas.add_argument("--json-out")
+    p_tas.add_argument("--axis", choices=["frames", "updates"], default="frames")
+    p_tas.add_argument("--updates-json", default=None)
+    p_tas.add_argument("--rust", default=None)
+    p_tas.add_argument("--emu", default=None)
     p_audio = sub.add_parser("audio", help="包 audio_gate.sh")
     p_audio.add_argument("--json-out")
     p_all = sub.add_parser("all", help="音频 → L4 → TAS 顺序跑（慢）")
