@@ -365,7 +365,7 @@ mod tests_mother_brain {
 
     fn mgr() -> Manager {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian
+        m.set_in_area(0x13); // Tourian
         m.set_mb_hi(0x03); // 名表号 3（母脑房在 $65 页）
         m
     }

@@ -166,7 +166,7 @@ mod tests_rinka {
         m.enemy(0).set_pos_x(0x80);
         m.enemy(0).set_speed_x(7);
         m.enemy(0).set_speed_y(9);
-        m.write_ram(crate::ram_map::IN_AREA, 0x30); // Tourian（InArea 位 4 用于 CheckBlastTile）
+        m.set_in_area(0x30); // Tourian（InArea 位 4 用于 CheckBlastTile）
         rinka_ai(&mut m, 0);
         assert_eq!(m.enemy(0).speed_x(), 7, "非 Active 不得改 speedX");
         assert_eq!(m.enemy(0).speed_y(), 9, "非 Active 不得改 speedY");
@@ -287,7 +287,7 @@ mod tests_rinka {
         m.enemy(0).set_pos_x(0xF8);
         set_pre_ai(&mut m, 2); // 不定速
         m.enemy(0).set_speed_x(0x10);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x00); // 竖滚 ⇒ x 进位失败
+        m.set_scroll_dir(0x00); // 竖滚 ⇒ x 进位失败
         rinka_ai(&mut m, 0);
         assert_eq!(m.enemy(0).status_raw(), 0, "移动失败 ⇒ status=0（删除）");
     }
@@ -321,7 +321,7 @@ pub(crate) fn spawn_rinka_spawner(mem: &mut crate::frame::Manager, item_type: u8
             continue; // `bpl @RTS`：已有生成器（或本轮已建）⇒ 换下一个
         }
         mem.set_rinka_spawner_status(slot, item_type >> 4);
-        let nt = (mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR)) & 0x01;
+        let nt = (mem.ppuctrl_zp() ^ mem.scroll_dir()) & 0x01;
         mem.set_rinka_spawner_hi(slot, nt);
         break;
     }
@@ -434,10 +434,10 @@ mod tests_rinka_spawners {
 
     fn mgr() -> Manager {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian
+        m.set_in_area(0x13); // Tourian
         m.write_ram(crate::ram_map::END_TIMER + 1, 0xFF); // 计时器停用
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x00);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x00);
+        m.set_scroll_dir(0x00);
         m
     }
 
@@ -464,13 +464,13 @@ mod tests_rinka_spawners {
     fn generators_alternate_on_frame_count_bit0() {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00); // hi=0
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x00); // 0^0=0 ⇒ 跳过
+        m.set_frame_count(0x00); // 0^0=0 ⇒ 跳过
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.ens_face(0x20).status(), EnemyStatus::NoEnemy, "未生成");
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x02); // 0^2 bit0=1 ⇒ 处理；且 &6==2 ⇒ 仍被门挡
+        m.set_frame_count(0x02); // 0^2 bit0=1 ⇒ 处理；且 &6==2 ⇒ 仍被门挡
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.ens_face(0x20).status(), EnemyStatus::NoEnemy, "FrameCount&6 挡");
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01); // bit0=1 且 &6==0 ⇒ 生成
+        m.set_frame_count(0x01); // bit0=1 且 &6==0 ⇒ 生成
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.ens_face(0x20).status(), EnemyStatus::Resting, "生成 Rinka");
         assert_eq!(m.enemy(2).enemy_type(), 0x04, "type=4");
@@ -481,7 +481,7 @@ mod tests_rinka_spawners {
     fn no_spawn_when_mother_brain_is_dying() {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m.set_frame_count(0x01);
         m.set_mb_status(0x04);
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.ens_face(0x20).status(), EnemyStatus::NoEnemy);
@@ -492,7 +492,7 @@ mod tests_rinka_spawners {
     fn timer_active_blocks_all_spawning() {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m.set_frame_count(0x01);
         m.store_end_timer(0x99, 0x99);
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.ens_face(0x20).status(), EnemyStatus::NoEnemy);
@@ -503,7 +503,7 @@ mod tests_rinka_spawners {
     fn position_comes_from_spawn_table() {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m.set_frame_count(0x01);
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.enemy(2).y(), 0x27, "(0x22 & $F0)|7");
         assert_eq!(m.enemy(2).pos_x(), 0x27, "(0x22<<4)|7");
@@ -511,7 +511,7 @@ mod tests_rinka_spawners {
 
         let mut m2 = mgr();
         arm(&mut m2, 0, 0x01, 0x00); // status=1 ⇒ 奇数列
-        m2.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m2.set_frame_count(0x01);
         super::update_all_rinka_spawners(&mut m2);
         assert_eq!(m2.enemy(2).y(), 0x27, "表项 $2A 的 Y");
         assert_eq!(m2.enemy(2).pos_x(), 0xA7, "表项 $2A 的 X=(0xA<<4)|7");
@@ -523,7 +523,7 @@ mod tests_rinka_spawners {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00);
         m.set_rinka_spawner_pos_index(0, 5);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m.set_frame_count(0x01);
         super::update_all_rinka_spawners(&mut m);
         assert_eq!(m.rinka_spawner_pos_index(0), 0);
     }
@@ -533,7 +533,7 @@ mod tests_rinka_spawners {
     fn occupied_visible_slots_block_spawn() {
         let mut m = mgr();
         arm(&mut m, 0, 0x00, 0x00);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x01);
+        m.set_frame_count(0x01);
         for slot in 0..3u8 {
             m.enemy(slot).set_status(EnemyStatus::Active);
             m.enemy(slot).set_data05(0x02);

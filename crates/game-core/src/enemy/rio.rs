@@ -90,7 +90,7 @@ mod tests_rio {
 
     fn stage(m: &mut Manager, pre: u8, speed_y: i8, data05: u8, ey: u8, sy: u8) {
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 0); // Brinstar
+        m.set_in_area(0); // Brinstar
         m.write_wram(ens_addr(X, ENS_F_STATUS), pre);
         // AI 读的是分派前快照 `$0081`（asm `lda EnemyStatusPreAI`）——同步写入，
         // 其余测试与 asm 语义一致。
@@ -194,7 +194,7 @@ mod tests_rio {
     fn dispatch_wiring_reaches_rio_for_type_6() {
         let mut m = Manager::default();
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_wram(ens_addr(X, ENS_F_STATUS), 0x02);
         m.write_wram(ens_addr(X, ENS_F_TYPE), 6);
         m.write_ram(en_addr(X, 0), 0x40);

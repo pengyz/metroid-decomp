@@ -46,7 +46,7 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
     // 按区语义（bank 1/4 vs bank 2/5 在 `crawler.asm` 里是多处 `.if BANK` 分支）：三处
     // 按区分叉共用这一个区号（岩浆折返阈值 `$E4/$EB`、Resting 出口带不带 anim、重取向表）。
     let area = crate::frame::cur_area(mem);
-    let gate = crawler_move_gate(x, mem.read_ram(crate::ram_map::FRAME_COUNT));
+    let gate = crawler_move_gate(x, mem.frame_count());
     // 【goal-轮15 gate 值直证】F852 门值逐帧（金方 2 帧跳 vs 我方移动模式）。
     if gate == 0 {
         update_enemy_anim(mem, x, 3); // @exit `lda #3/jsr UpdateEnemyAnim`
@@ -240,7 +240,7 @@ mod tests {
         e.set_anim_delay(0);
         e.set_reset_anim_index(0x69);
         e.set_anim_index(0x69);
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0); // gate=(x>>3)+bit2=2 ⇒ 非 0
+        m.set_frame_count(0); // gate=(x>>3)+bit2=2 ⇒ 非 0
         crawler_ai(&mut m, x);
         let e = m.enemy(crate::enemy::state::slot_of(x));
         assert_eq!(

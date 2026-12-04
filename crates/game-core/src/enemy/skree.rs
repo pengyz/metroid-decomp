@@ -4,7 +4,6 @@ use crate::enemy::framework::*;
 use crate::enemy::motion::*;
 use crate::enemy::prep::*;
 use crate::frame::tick::*;
-use crate::ram_map;
 
 /// SkreeAIRoutine（**asm 内容锚** `SkreeAIRoutine_{AREA}`（refs/m1disasm/SRC/enemies/
 /// skree.asm:2-71——A 级逐行））：悬顶静息（PreAI=Resting⇒anim 8）→近距激活（阈距

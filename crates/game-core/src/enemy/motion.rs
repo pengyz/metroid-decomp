@@ -881,7 +881,7 @@ pub(crate) fn apply_speed_to_position_raw(
     dy: i8,
     dx: i8,
 ) -> (bool, u8, u8, u8) {
-    let horizontal = mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0;
+    let horizontal = mem.scroll_dir() & 0x02 != 0;
     let mut hi = hi0;
     let mut ny = y0;
     let mut nx = x0;
@@ -948,7 +948,7 @@ pub(crate) fn enemy_check_move_up(mem: &mut crate::frame::Manager, x: u8) -> boo
     match crate::enemy::movement::check_move_boundary(st, false) {
         crate::enemy::movement::MoveCheckOutcome::NoCollision => true,
         crate::enemy::movement::MoveCheckOutcome::NeedsBgCollision(st) => {
-            let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+            let sd = mem.scroll_dir();
             let (mut row, hi0) = first_bg_point_y(st.pos_y, st.dist_to_center_y, st.pos_hi, sd);
             let (left, n) = crate::samus::physics::vertical_span_cols(st.pos_x, st.radius_x);
             // 垂直查的 X 段另有一次回绕修正（distX = radiusX）：左边界借位且 `ScrollDir & $02`
@@ -987,7 +987,7 @@ pub(crate) fn enemy_check_move_down(mem: &mut crate::frame::Manager, x: u8) -> b
     match crate::enemy::movement::check_move_boundary(st, false) {
         crate::enemy::movement::MoveCheckOutcome::NoCollision => true,
         crate::enemy::movement::MoveCheckOutcome::NeedsBgCollision(st) => {
-            let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+            let sd = mem.scroll_dir();
             let (mut row, hi0) = first_bg_point_y(st.pos_y, st.dist_to_center_y, st.pos_hi, sd);
             let (left, n) = crate::samus::physics::vertical_span_cols(st.pos_x, st.radius_x);
             // 垂直查的 X 段另有一次回绕修正（distX = radiusX）：左边界借位且 `ScrollDir & $02`
@@ -1026,7 +1026,7 @@ pub(crate) fn enemy_check_move_left(mem: &mut crate::frame::Manager, x: u8) -> b
     match crate::enemy::movement::check_move_boundary(st, true) {
         crate::enemy::movement::MoveCheckOutcome::NoCollision => true,
         crate::enemy::movement::MoveCheckOutcome::NeedsBgCollision(st) => {
-            let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+            let sd = mem.scroll_dir();
             let (col, hi0) = first_bg_point_x(st.pos_x, st.dist_to_center_x, st.pos_hi, sd);
             let (mut row, mut hi_eff) = first_bg_point_y(st.pos_y, st.radius_y, hi0, sd);
             let (top, n) = crate::samus::physics::horizontal_span_rows(st.pos_y, st.radius_y);
@@ -1061,7 +1061,7 @@ pub(crate) fn enemy_check_move_right(mem: &mut crate::frame::Manager, x: u8) -> 
     match crate::enemy::movement::check_move_boundary(st, true) {
         crate::enemy::movement::MoveCheckOutcome::NoCollision => true,
         crate::enemy::movement::MoveCheckOutcome::NeedsBgCollision(st) => {
-            let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+            let sd = mem.scroll_dir();
             let (col, hi0) = first_bg_point_x(st.pos_x, st.dist_to_center_x, st.pos_hi, sd);
             let (mut row, mut hi_eff) = first_bg_point_y(st.pos_y, st.radius_y, hi0, sd);
             let (top, n) = crate::samus::physics::horizontal_span_rows(st.pos_y, st.radius_y);

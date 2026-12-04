@@ -91,7 +91,7 @@ mod tests_pipe_bug {
 
     fn stage(m: &mut Manager, status: u8, speed_x: i8, accel_y: i8, speed_y: i8) {
         game_data::pack::init_from_env().ok();
-        m.write_ram(crate::ram_map::IN_AREA, 0x10); // Brinstar（测试夹具面，生产径走 cur_area）
+        m.set_in_area(0x10); // Brinstar（测试夹具面，生产径走 cur_area）
         m.enemy(SLOT).set_status(EnemyStatus::from_byte(status));
         m.enemy(SLOT).set_speed_x(speed_x);
         m.enemy(SLOT).set_accel_y(accel_y);
@@ -140,7 +140,7 @@ mod tests_pipe_bug {
 
         let mut m3 = Manager::default();
         stage(&mut m3, 2, 0, 0x7F, 2);
-        m3.write_ram(crate::ram_map::IN_AREA, 0x01); // Norfair
+        m3.set_in_area(0x01); // Norfair
         m3.enemy(SLOT).set_data05(0x00);
         pipe_bug_ai(&mut m3, X);
         assert_eq!(m3.enemy(SLOT).speed_x(), 0x08, "非 Brinstar 区 = ±8");
@@ -196,7 +196,7 @@ mod tests_pipe_bug {
         let mut m = Manager::default();
         stage(&mut m, 2, 0x04, 0x00, 0x0E);
         m.enemy(SLOT).set_y(0xE8);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x03); // 横滚
+        m.set_scroll_dir(0x03); // 横滚
         pipe_bug_ai(&mut m, X);
         assert_eq!(m.enemy(SLOT).status_raw(), 0, "越界应自删");
     }

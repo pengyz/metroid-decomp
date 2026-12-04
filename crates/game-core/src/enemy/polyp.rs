@@ -213,8 +213,7 @@ mod tests_polyp {
     use crate::enemy::prep::ENS_F_TYPE;
     use crate::enemy::state::EnemyStatus;
     use crate::enemy::tables::ens_addr;
-    use crate::ram_map;
-
+    
     const X: u8 = 0x20; // slot 2 ⇒ `$00 = (0x20<<2)&$FF = $80`
     const SLOT: u8 = X / 16;
 
@@ -223,10 +222,10 @@ mod tests_polyp {
     /// 不预置 `data05`：本件进门第一件事就是把它写成 `$10`（这也是被锚测的一条）。
     fn stage(m: &mut Manager, fc: u8, rng: u8) {
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1); // Norfair(bank2)
+        m.set_in_area(1); // Norfair(bank2)
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0E); // Polyp
-        m.write_ram(ram_map::FRAME_COUNT, fc);
-        m.write_ram(ram_map::RANDOM1, rng);
+        m.set_frame_count(fc);
+        m.set_random1(rng);
         m.enemy(SLOT).set_status(EnemyStatus::Resting); // 实机 Polyp 恒休止
         m.enemy(SLOT).set_y(0x50);
         m.enemy(SLOT).set_pos_x(0x70);
@@ -307,7 +306,7 @@ mod tests_polyp {
 
         let mut m = Manager::default();
         stage(&mut m, 0x3E, 0x02);
-        m.write_ram(ram_map::IN_AREA, 4); // Ridley ⇒ area_bank=5
+        m.set_in_area(4); // Ridley ⇒ area_bank=5
         polyp_ai(&mut m, X);
         assert_eq!(
             spawned_slot(&mut m),
@@ -384,7 +383,7 @@ mod tests_polyp {
     fn dispatch_wiring_reaches_polyp_for_type_0x0e() {
         let mut m = Manager::default();
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1);
+        m.set_in_area(1);
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0E);
         m.enemy(SLOT).set_status(EnemyStatus::Resting);
         m.enemy(SLOT).set_y(0x50);

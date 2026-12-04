@@ -259,10 +259,10 @@ mod tests_dragon {
     /// （bits3/4 族），**本卡不断言其运行时取值**；夹具显式置 `$10` 打开该门。
     fn stage(m: &mut Manager, status: EnemyStatus, fc: u8, rng: u8, data05: u8) {
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1); // Norfair
+        m.set_in_area(1); // Norfair
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0D); // Dragon
-        m.write_ram(ram_map::FRAME_COUNT, fc);
-        m.write_ram(ram_map::RANDOM1, rng);
+        m.set_frame_count(fc);
+        m.set_random1(rng);
         m.enemy(SLOT).set_status(status);
         m.enemy(SLOT).set_y(0x40);
         m.enemy(SLOT).set_pos_x(0x60);
@@ -428,7 +428,7 @@ mod tests_dragon {
     fn dispatch_wiring_reaches_dragon_for_type_0x0d() {
         let mut m = Manager::default();
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1);
+        m.set_in_area(1);
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0D);
         m.enemy(SLOT).set_status(EnemyStatus::Resting);
         m.enemy(SLOT).set_y(0x30);

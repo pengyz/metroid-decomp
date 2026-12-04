@@ -1104,7 +1104,7 @@ impl<'a> Samus<'a> {
         self.mem.write_ram(crate::ram_map::SAMUS_KNOCKBACK_DIR, 0xFF);
         self.mem.set_health_change(0);
         self.mem.set_samus_invincible_delay(0x32);
-        let fc = self.mem.read_ram(crate::ram_map::FRAME_COUNT);
+        let fc = self.mem.frame_count();
         if fc & 0x03 == 0 {
             // SFX_SamusJump（constants.asm:160 `sfxSQ1_SamusJump = %00000010`）
             let f = self.mem.read_ram(0x0681) | 0x02;

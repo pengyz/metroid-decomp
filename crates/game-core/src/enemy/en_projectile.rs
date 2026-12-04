@@ -408,7 +408,7 @@ mod tests {
     /// 滚轴 0、hi bit0 与 PPUCTRL_ZP 同相——否则 DrawEnemy 会清 data05 bit1
     /// （:6178-6186 闩），下一帧 data05&2 径把弹回收（offscreen 忠实行径）。
     fn make_visible(m: &mut Manager) {
-        m.write_ram(ram_map::SCROLL_X, 0);
+        m.set_scroll_x(0);
         m.write_ram(ram_map::SCROLL_Y, 0);
         m.write_ram(ram_map::PPUCTRL_ZP, 0);
     }
@@ -421,7 +421,7 @@ mod tests {
 
     /// 区号直写 InArea（测试样板；cur_area=InArea&$0F）。
     fn set_area(m: &mut Manager, raw: u8) {
-        m.write_ram(ram_map::IN_AREA, raw);
+        m.set_in_area(raw);
     }
 
     fn spawn_fireball(m: &mut Manager, status: EnemyStatus) -> bool {

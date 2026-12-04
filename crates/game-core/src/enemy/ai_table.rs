@@ -293,7 +293,7 @@ mod tests_ai_table {
             let mut m = Manager::default();
             game_data::pack::init_from_env().ok();
             let x = 0x20u8;
-            m.write_ram(crate::ram_map::IN_AREA, area);
+            m.set_in_area(area);
             m.write_ram(en_addr(x, 0), 0x40);
             m.write_ram(en_addr(x, 1), 0x50);
             m.write_ram(en_addr(x, EN_F_DATA05), 0x02); // bit1 闩 ⇒ 免 fresh 可见检

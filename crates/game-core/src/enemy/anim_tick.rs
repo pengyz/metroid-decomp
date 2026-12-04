@@ -8,7 +8,6 @@
 //! 敌槽 `x` 步长 16、爆炸槽步长 8，靠 `$6AF4 + $C0 == $6BB4` 恰好接上。两个池各有具名
 //! 入口把关，巧合被关在各自的换算里并由 pin 测守着（见文末测试）。
 
-use crate::ram_map;
 
 /// `UpdateEnemyAnim ; 07:E094`（走表动画推进）。
 /// UpdateEnemyAnim（**asm 内容锚** `UpdateEnemyAnim: ; 07:E094`——敌人动画走表全径）：
@@ -29,7 +28,7 @@ pub(crate) fn update_enemy_anim(mem: &mut crate::frame::Manager, x: u8, a: u8) {
 /// 现在两个池各有具名入口，巧合被关在 `update_anim_at` 里且有 pin 测守着。
 pub(crate) fn update_explosion_anim(mem: &mut crate::frame::Manager, slot: u8, a: u8) {
     // 与敌侧同源：表由调用方按区取，推进在实体（`Explosion::advance_anim`，无 Pickup 门）。
-    let area = crate::world::room_load::area_idx(mem.read_ram(ram_map::IN_AREA)) as u8;
+    let area = crate::world::room_load::area_idx(mem.in_area_raw()) as u8;
     let table = game_data::assets::enemy_anim_table(area);
     mem.explosion(slot).advance_anim(table, a);
 }
@@ -38,7 +37,7 @@ fn update_anim_at(mem: &mut crate::frame::Manager, x: u8, a: u8) {
     // 【2026-11-17 三层归位】走表逻辑已下沉到 `Anim::step`（值对象，纯函数），
     // Pickup 门与写回在 `Enemy::advance_anim`（实体）。本函数只剩「按区取表 + 分派到句柄」
     // 这一件跨域适配——资产是外部依赖，实体不该自己去查。
-    let area = crate::world::room_load::area_idx(mem.read_ram(ram_map::IN_AREA)) as u8;
+    let area = crate::world::room_load::area_idx(mem.in_area_raw()) as u8;
     let table = game_data::assets::enemy_anim_table(area);
     mem.enemy(crate::enemy::state::slot_of(x)).advance_anim(table, a);
 }

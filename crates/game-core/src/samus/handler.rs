@@ -257,7 +257,7 @@ pub fn samus_run(mem: &mut Manager) {
         }
         // samL05（CD0E）：熔岩跳判
         if mem.read_ram(crate::ram_map::SAMUS_IN_LAVA) != 0
-            && mem.read_ram(crate::ram_map::JOY1_CHANGE) & 0x80 != 0
+            && mem.joy1_change() & 0x80 != 0
         {
             // LCD40（:3110（audit（D002 族）））：SetSamusJump+SamusHorzSpeedMax←$12
             // +SetSamusData_3FrameAnimDelay（熔岩跳（三件全在（2026-10-28 端口）））
@@ -290,7 +290,7 @@ pub fn samus_run(mem: &mut Manager) {
     // samL09：LCF2E（固实实体反应）
     solid_entity_response(mem);
     // JUMP 判（CD39：`lda Joy1Change/bpl samL10`）⇒LCD40 起跳
-    if mem.read_ram(crate::ram_map::JOY1_CHANGE) & 0x80 != 0 {
+    if mem.joy1_change() & 0x80 != 0 {
         set_samus_jump(mem); // CFC3（动画+位移/速面）
         mem.samus().set_horz_speed_max(0x12);
         mem.regs.a = 3;
@@ -300,7 +300,7 @@ pub fn samus_run(mem: &mut Manager) {
     // FIRE 判（CD4B：`ora Joy1Retrig/asl/bpl`——bit6（B 键族））⇒SamusRun_Fire（CDD7）
     // 【打不死根修（2026-11-01 自跑实证 sc-shoot-kill：全程 $03D0=0——弹从未生成！）】
     // 旧形=占位臂记账（不发射）⇒跑动开火死。正解=FireSamusProjectile（D1EE）+RunFire 动画。
-    if (mem.read_ram(crate::ram_map::JOY1_CHANGE) | mem.read_ram(crate::title::state::JOY1_RETRIG)) & 0x40 != 0 {
+    if (mem.joy1_change() | mem.read_ram(crate::title::state::JOY1_RETRIG)) & 0x40 != 0 {
         fire_samus_projectile(mem); // D1EE（SamusRun_Fire :3055-3057 `jsr FireSamusProjectile`）
         // RunFire 动画（:3058-3063）：¬UP⇒animIndex←RunFire(0x22（$8594-$8572）)
         if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP == 0 {
@@ -853,7 +853,7 @@ mod tests {
         let mut m = Manager::default();
         // 音乐在放（TRI 高字节非 0）+ 空中按 A + 不在岩浆 ⇒ 必须拒绝
         m.write_ram(0x0609, 0x30);
-        m.write_ram(ram_map::JOY1_CHANGE, 0x80);
+        m.set_joy1_change(0x80);
         m.write_ram(ram_map::SAMUS_IN_LAVA, 0);
         assert!(
             !lava_jump_allowed(&m),
@@ -863,7 +863,7 @@ mod tests {
         m.write_ram(ram_map::SAMUS_IN_LAVA, 1);
         assert!(lava_jump_allowed(&m), "岩浆中按 A 应允许重跳");
         // 在岩浆里但没按 A ⇒ 不允许
-        m.write_ram(ram_map::JOY1_CHANGE, 0x00);
+        m.set_joy1_change(0x00);
         assert!(!lava_jump_allowed(&m));
     }
 
@@ -1208,10 +1208,10 @@ pub fn set_samus_stand_no_footstep(mem: &mut Manager) {
     // CF81：$0304←Y（`8c 04 03`）
     mem.samus().set_anim_delay(y);
     // CF5D：status←Y（`8c 00 03`——stand=0）
-    mem.write_ram(crate::ram_map::SAMUS_STATUS, y);
+    mem.samus().set_status_byte(y);
     if mem.read_ram(crate::ram_map::JOY1_STATUS) & button::UP != 0 {
         // SetSamusPntUp（CF77：`a9 04 8d 00 03 a9 27 20 6b cf`）
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 4);
+        mem.samus().set_status_byte(4);
         mem.samus().set_anim_reset_index(0x27);
         mem.samus().set_anim_index(0x27);
     } else {
@@ -1234,7 +1234,7 @@ pub fn set_samus_stand(mem: &mut Manager) {
 /// SetSamusPntUp（**asm 内容锚** `: 07:CF77`）：status←sa_PntUp(4)+
 /// anim←ObjAnim_SamusPntUp(0x27)（表算（$8599-$8572））。
 pub fn set_samus_pnt_up(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::SAMUS_STATUS, 4);
+    mem.samus().set_status_byte(4);
     mem.write_ram(ANIM_RESET_INDEX, 0x27);
     mem.write_ram(ANIM_RESET_INDEX + 1, 0x27);
     mem.write_ram(ANIM_RESET_INDEX.wrapping_sub(1), 0);
@@ -1289,7 +1289,7 @@ pub fn samus_stand(mem: &mut Manager) {
     }
     let mut input = joy & (DOWN | LEFT | RIGHT);
     if input == 0 {
-        if mem.read_ram(crate::ram_map::JOY1_CHANGE) & UP != 0 {
+        if mem.joy1_change() & UP != 0 {
             input = UP; // 上帧 UP 按下（Joy1Change 面）
         }
     }
@@ -1304,13 +1304,13 @@ pub fn samus_stand(mem: &mut Manager) {
         }
     }
     // FIRE（Joy1Change|Joy1Retrig 高位）→ FireSamusProjectile
-    let fire = mem.read_ram(crate::ram_map::JOY1_CHANGE) | mem.read_ram(crate::title::state::JOY1_RETRIG);
+    let fire = mem.joy1_change() | mem.read_ram(crate::title::state::JOY1_RETRIG);
     if fire & B != 0 {
         fire_samus_projectile(mem); // D1EE（射弹——goal-r10 端口） // FireSamusProjectile
     }
     // JUMP（Joy1Change bit7）→ sa_Jump
-    if mem.read_ram(crate::ram_map::JOY1_CHANGE) & A != 0 {
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 2); // sa_Jump
+    if mem.joy1_change() & A != 0 {
+        mem.samus().set_status_byte(2); // sa_Jump
     }
     // 【goal-r16 修】asm SamusStand(CC36)→LCC6E `lda #$04/jsr SetSamusData`——A=4（站立动画
     // delay）。旧形漏设 regs.a⇒update_obj_anim 的 `sta animDelay←A` 重置为垃圾⇒动画错乱/过快。
@@ -1321,7 +1321,7 @@ pub fn samus_stand(mem: &mut Manager) {
     // SetSamusPntUp($CF77)]——JUMP⇒status2 后派发 SetSamusJump（入口件（speedY←$FC/
     // JumpDisp/anim））——旧形漏派发⇒**静止跳无冲量**（用户实测②（移动跳经 LCD40 直调
     // 故活））。门态（sa_Door+）⇒RTS（cmp bcs 形）。
-    let st = mem.read_ram(crate::ram_map::SAMUS_STATUS);
+    let st = mem.samus().status_raw();
     if st < 5 {
         match st {
             0 => {} // ExitSub（站立保持）
@@ -1399,7 +1399,7 @@ pub fn samus_jump_check_horz_movement(mem: &mut Manager) {
 /// bit6）⇒animReset==JumpPntUp(0x35)⇒Upwards/否则 Forwards+JumpFire 动画。
 pub fn samus_jump_check_fire(mem: &mut Manager) {
     use button::*;
-    let fire = mem.read_ram(crate::ram_map::JOY1_CHANGE)
+    let fire = mem.joy1_change()
         | mem.read_ram(crate::title::state::JOY1_RETRIG);
     if fire & B == 0 {
         return;
@@ -1426,7 +1426,7 @@ pub fn samus_jump_tail(mem: &mut Manager) {
     solid_entity_response(mem); // LCF2E（r26 端口件（复用））
     if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP != 0 {
         mem.write_ram(ANIM_RESET_INDEX, OBJ_ANIM_SAMUS_JUMP_PNT_UP);
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 6); // sa_PntJump
+        mem.samus().set_status_byte(6); // sa_PntJump
     }
     samus_jump_check_fire(mem); // D09C
     // 岩浆跳（SamusInLava≠0 且 Joy1Change bit7）⇒SetSamusJump+3 帧延迟
@@ -1450,7 +1450,7 @@ pub fn samus_jump_tail(mem: &mut Manager) {
         // `SetSamusStand`**。也就是「落地时先按 PntUp、随即被 Stand 覆盖」是原版行为，
         // 上指跳落地一律回 Stand（PntUp 姿态只在**空中**保持）。
         // 实测（100% 录像 f3577）：emu 落地后 `status=00/anim=08`，旧 rust 停在 `04/27`。
-        if mem.read_ram(crate::ram_map::SAMUS_STATUS) == 6 {
+        if mem.samus().status_raw() == 6 {
             set_samus_pnt_up(mem); // CF77（副作用面：写 PntUp 动画，随后被覆盖）
         }
         set_samus_stand(mem); // CF55（`SetSamusPntUp` 的 Z 标志恒 1 ⇒ 必然执行）
@@ -1472,7 +1472,7 @@ pub fn samus_jump_tail(mem: &mut Manager) {
 /// （`MusicTriPeriodHigh`，放音乐时恒非 0）⇒ 空中按 A 即重跳（无限跳）。
 pub fn lava_jump_allowed(mem: &Manager) -> bool {
     mem.read_ram(crate::ram_map::SAMUS_IN_LAVA) != 0
-        && mem.read_ram(crate::ram_map::JOY1_CHANGE) & 0x80 != 0 // BUTTON_A
+        && mem.joy1_change() & 0x80 != 0 // BUTTON_A
 }
 
 /// SamusRoll 处理件（asm 内容锚 `SamusRoll: ; 07:D0E1`——**变形球滚动全径**）：
@@ -1483,7 +1483,7 @@ pub fn lava_jump_allowed(mem: &Manager) -> bool {
 /// →A=2→SetSamusData（物理链会师——滚动积分/位移/镜头跟随全径复用）。
 pub fn samus_roll(mem: &mut Manager) {
     use button::*;
-    let change = mem.read_ram(crate::ram_map::JOY1_CHANGE);
+    let change = mem.joy1_change();
     let up_or_jump = (change & UP != 0) || (change & A != 0); // JUMP=A（bit7）
     if up_or_jump && mem.read_ram(crate::ram_map::JOY1_STATUS) & DOWN == 0 {
         // 球形解除（Lx031）：radiusY+=8（字节自证 `clc/adc #$08/sta Samus.radiusY`）
@@ -1535,11 +1535,11 @@ pub fn samus_roll(mem: &mut Manager) {
 /// 【变形球根件】能力位=gr_MARUMARI=%00010000（constants.asm:59——pu_MARUMARI=4 同源）。
 fn set_samus_roll(mem: &mut Manager) {
     if mem.read_wram(crate::ram_map::SAMUS_GEAR) & 0x10 == 0 {
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 0); // 无变形球⇒站姿（Lx030）
+        mem.samus().set_status_byte(0); // 无变形球⇒站姿（Lx030）
         return;
     }
     if mem.read_ram(crate::ram_map::SAMUS_ACCEL_Y) != 0 {
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 0); // 空中⇒站姿
+        mem.samus().set_status_byte(0); // 空中⇒站姿
         return;
     }
     let dir = mem.read_ram(crate::ram_map::SAMUS_DIR);
@@ -1566,7 +1566,7 @@ pub fn samus_pnt_up(mem: &mut Manager) {
     use button::*;
     let joy = mem.read_ram(crate::ram_map::JOY1_STATUS);
     if joy & UP == 0 {
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 0); // 松开→Stand
+        mem.samus().set_status_byte(0); // 松开→Stand
     }
     let dirs = joy & (DOWN | LEFT | RIGHT);
     if dirs != 0 {
@@ -1578,12 +1578,12 @@ pub fn samus_pnt_up(mem: &mut Manager) {
             mem.write_ram(crate::ram_map::SAMUS_STATUS, pnt_up_status_table()[bit]);
         }
     }
-    let fire = mem.read_ram(crate::ram_map::JOY1_CHANGE) | mem.read_ram(crate::title::state::JOY1_RETRIG);
+    let fire = mem.joy1_change() | mem.read_ram(crate::title::state::JOY1_RETRIG);
     if fire & B != 0 {
         fire_samus_projectile(mem); // D1EE（射弹——goal-r10 端口） // FireSamusProjectile（上射）
     }
-    if mem.read_ram(crate::ram_map::JOY1_CHANGE) & A != 0 {
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, 6); // sa_PntJump
+    if mem.joy1_change() & A != 0 {
+        mem.samus().set_status_byte(6); // sa_PntJump
     }
     // 【goal-r16 修】asm SamusPntUp(D198) `lda #$04/jsr SetSamusData`——A=4。旧形漏设 regs.a。
     mem.regs.a = 4;
@@ -1654,7 +1654,7 @@ fn samus_door_tail(mem: &mut Manager) {
 /// y=5..0）——`ClearMetroidLatch(03:99B1)` = `lda #$00 / sta MetroidLatch0400,y`，
 /// 故清 `$77F8..$77FD`；尾 `sta MetroidOnSamus`（A=0）⇒ `$92 ← 0`。
 pub(crate) fn goto_clear_all_metroid_latches(mem: &mut Manager) {
-    let area = (mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as usize;
+    let area = (mem.in_area_raw() & 0x0F) as usize;
     if crate::frame::tick::BANK_TABLE[area] != 0x04 {
         return; // 非 Tourian bank ⇒ 空桩
     }
@@ -1718,7 +1718,7 @@ pub fn samus_door(mem: &mut Manager) {
         }
         // Lx052
         let st = mem.read_ram(crate::ram_map::SAMUS_DOOR_DATA) & 0x0F;
-        mem.write_ram(crate::ram_map::SAMUS_STATUS, st);
+        mem.samus().set_status_byte(st);
         mem.write_ram(crate::ram_map::SAMUS_DOOR_DATA, 0x00);
         mem.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, 0x00);
         super::physics::stop_vert_movement(mem); // D147
@@ -1786,18 +1786,18 @@ mod tests_jump_chain {
     fn jump_check_fire_faces() {
         // 无 B ⇒ 弹槽不动
         let mut m = jmp_mem();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0);
+        m.set_joy1_change(0);
         m.write_ram(crate::title::state::JOY1_RETRIG, 0);
         samus_jump_check_fire(&mut m);
         assert_eq!(m.read_ram(0x03D0), 0, "无 B⇒不发弹");
         // B（Forwards（animReset≠0x35））⇒弹生（status=1）+anim JumpFire
         let mut m = jmp_mem();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40);
+        m.set_joy1_change(0x40);
         samus_jump_check_fire(&mut m);
         assert_eq!(m.read_ram(0x03D0), 1, "B⇒弹生（wa_Bullet）");
         // B+PntUp 动画（0x35）⇒Upwards（speedY=$FC）
         let mut m = jmp_mem();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40);
+        m.set_joy1_change(0x40);
         m.write_ram(ANIM_RESET_INDEX, OBJ_ANIM_SAMUS_JUMP_PNT_UP);
         samus_jump_check_fire(&mut m);
         assert_eq!(m.read_ram(0x03D8), 0xFC, "Upwards（speedY=$FC）");
@@ -1810,7 +1810,7 @@ mod tests_jump_chain {
     #[test]
     fn jump_fire_ignores_up_button() {
         let mut m = jmp_mem();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40); // B 新按
+        m.set_joy1_change(0x40); // B 新按
         m.write_ram(crate::ram_map::JOY1_STATUS, 0x48); // UP 按住 + B
         m.write_ram(ANIM_RESET_INDEX, 0x0C); // SamusJump（≠ JumpPntUp 0x35）
         samus_jump_check_fire(&mut m);
@@ -1828,29 +1828,29 @@ mod tests_jump_chain {
         m.write_ram(crate::ram_map::JOY1_STATUS, 0x08); // UP
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0x18); // 空中
         samus_jump_tail(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 6, "UP⇒PntJump");
+        assert_eq!(m.samus().status_raw(), 6, "UP⇒PntJump");
         assert_eq!(m.read_ram(ANIM_RESET_INDEX), 0x35, "anim←JumpPntUp");
         // 落地（AccY==0）+status≠6⇒Stand
         let mut m = jmp_mem();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0);
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 2);
+        m.samus().set_status_byte(2);
         samus_jump_tail(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, "落地⇒Stand");
+        assert_eq!(m.samus().status_raw(), 0, "落地⇒Stand");
         // 落地+status==6⇒PntUp(4)
         let mut m = jmp_mem();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0);
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 6);
+        m.samus().set_status_byte(6);
         samus_jump_tail(&mut m);
         // 【2026-11-17 更正】旧期望 4(PntUp) 错：asm `SetSamusPntUp` 尾 `jsr ClearSamusMovementX`
         // → `ldy #$00`（LDY 置 Z=1）→ 返回后 `bne Lx023` 永不跳 ⇒ **落地必落 SetSamusStand**。
         // 100% 录像 f3577 实证：emu 落地 `status=00/anim=08`。
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, "落地必回 Stand（原版 Z 标志 quirk）");
+        assert_eq!(m.samus().status_raw(), 0, "落地必回 Stand（原版 Z 标志 quirk）");
         // 空中（AccY≠0）+无 UP⇒status 不动
         let mut m = jmp_mem();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0x18);
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 2);
+        m.samus().set_status_byte(2);
         samus_jump_tail(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2, "空中⇒status 不动");
+        assert_eq!(m.samus().status_raw(), 2, "空中⇒status 不动");
     }
 }
 
@@ -1869,10 +1869,10 @@ mod tests_landing_pose {
     fn landing_switches_to_stand() {
         let mut m = Manager::default();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0); // ground（phys 面置 0）
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 2);
+        m.samus().set_status_byte(2);
         m.write_ram(ANIM_RESET_INDEX, OBJ_ANIM_SAMUS_JUMP);
         samus_jump(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, "status→Stand");
+        assert_eq!(m.samus().status_raw(), 0, "status→Stand");
         assert_eq!(m.read_ram(ANIM_RESET_INDEX), 0x07, "anim→Stand（0x07）");
     }
 
@@ -1881,7 +1881,7 @@ mod tests_landing_pose {
     fn jump_handler_preserves_accel_y() {
         let mut m = Manager::default();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0x1A); // fall 态（phys 写）
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 2);
+        m.samus().set_status_byte(2);
         samus_jump(&mut m);
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_ACCEL_Y), 0x1A, "handler 不触 AccelY");
     }
@@ -1890,7 +1890,7 @@ mod tests_landing_pose {
     #[test]
     fn bullet_anim_regular() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40); // B
+        m.set_joy1_change(0x40); // B
         samus_jump_check_fire(&mut m);
         assert_eq!(m.read_ram(0x03D5), 0x1B, "弹 anim=RegularBullet");
     }
@@ -1911,11 +1911,11 @@ mod tests_stand_jump {
     #[test]
     fn standing_jump_triggers_entry() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 0);
+        m.samus().set_status_byte(0);
         m.write_ram(crate::ram_map::JOY1_STATUS, 0x80); // A（无方向）
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x80);
+        m.set_joy1_change(0x80);
         samus_stand(&mut m);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2, "status→sa_Jump");
+        assert_eq!(m.samus().status_raw(), 2, "status→sa_Jump");
         assert_eq!(m.read_ram(super::super::physics::SAMUS_SPEED_Y_I), 0xFC,
             "speedY←$FC（SetSamusJump 入口件（派发生效实锤））");
     }
@@ -1935,7 +1935,7 @@ mod tests_bullet_onscreen {
     #[test]
     fn fire_sets_onscreen() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40); // B
+        m.set_joy1_change(0x40); // B
         samus_jump_check_fire(&mut m);
         assert_eq!(m.read_ram(0x03DB) & 1, 1, "onScreen 位0=1（存活旗）");
         assert_eq!(m.read_ram(0x03D0), 1, "status=wa_Bullet(1)");
@@ -1972,7 +1972,7 @@ mod tests_burst_anchor {
     fn burst_four_bullets() {
         let mut m = Manager::default();
         for i in 0..4u8 {
-            m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40);
+            m.set_joy1_change(0x40);
             m.write_ram(crate::ram_map::JOY1_STATUS, 0);
             samus_jump_check_fire(&mut m);
             let alive = (0..3u16).filter(|s| m.read_ram(0x03D0 + s * 0x10) == 1).count();
@@ -1993,7 +1993,7 @@ mod tests_fire_probe {
     #[test]
     fn fire_write_set_full() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::JOY1_CHANGE, 0x40);
+        m.set_joy1_change(0x40);
         m.write_ram(crate::ram_map::JOY1_STATUS, 0);
         samus_jump_check_fire(&mut m);
         for off in [0u16, 1, 2, 4, 5, 6, 8, 9, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F] {
@@ -2082,7 +2082,7 @@ mod tests_door_chain {
         m.write_ram(0x0308, 0xFA);
         samus_door(&mut m);
         assert_eq!(m.read_ram(crate::ram_map::DOOR_ENTRY_STATUS), 0x00);
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0x0A);
+        assert_eq!(m.samus().status_raw(), 0x0A);
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_DOOR_DATA), 0x00);
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_X), 0x81);
         assert_eq!(m.read_ram(0x0308), 0x00); // StopVertMovement
@@ -2116,10 +2116,10 @@ mod tests_door_chain {
     fn bit7_flag_clears_and_defers_completion() {
         let mut m = door_mem(0x85, 0x01);
         m.write_ram(crate::ram_map::SAMUS_DOOR_DATA, 0x0A);
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 0x05);
+        m.samus().set_status_byte(0x05);
         samus_door(&mut m);
         assert_eq!(m.read_ram(crate::ram_map::DOOR_ENTRY_STATUS), 0x05); // 0x85 & 0x7F
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0x05); // 未改
+        assert_eq!(m.samus().status_raw(), 0x05); // 未改
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_DOOR_DATA), 0x0A); // 未清
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_X), 0x81); // 仍移位
     }
@@ -2217,7 +2217,7 @@ mod tests_door_chain {
     fn pipe_bug_holes_clear_matching_nametable_but_skip_slot0() {
         let mut m = door_mem(0x05, 0x01);
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x00);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x00); // ⇒ y=0
+        m.set_scroll_dir(0x00); // ⇒ y=0
         for off in [0x18u16, 0x10, 0x08, 0x00] {
             m.write_ram(PIPE_BUG_HOLES + off, 0x07); // status=pipe bug
             m.write_ram(PIPE_BUG_HOLES + off + 4, 0x00); // hi=0
@@ -2234,7 +2234,7 @@ mod tests_door_chain {
     fn pipe_bug_hole_other_nametable_kept() {
         let mut m = door_mem(0x05, 0x01);
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x00);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x01); // ⇒ y=1
+        m.set_scroll_dir(0x01); // ⇒ y=1
         m.write_ram(PIPE_BUG_HOLES + 0x18, 0x07);
         m.write_ram(PIPE_BUG_HOLES + 0x18 + 4, 0x00);
         samus_door(&mut m);
@@ -2246,7 +2246,7 @@ mod tests_door_chain {
     #[test]
     fn metroid_latches_cleared_only_in_tourian() {
         let mut m = door_mem(0x05, 0x01);
-        m.write_ram(crate::ram_map::IN_AREA, 0x03); // Tourian
+        m.set_in_area(0x03); // Tourian
         for y in 0..=5u16 {
             m.write_ram(0x77F8 + y, 0x7B);
         }
@@ -2258,7 +2258,7 @@ mod tests_door_chain {
         assert_eq!(m.read_ram(crate::ram_map::METROID_ON_SAMUS), 0x00);
 
         let mut m = door_mem(0x05, 0x01);
-        m.write_ram(crate::ram_map::IN_AREA, 0x00); // Brinstar
+        m.set_in_area(0x00); // Brinstar
         m.write_ram(0x77F8, 0x7B);
         m.write_ram(crate::ram_map::METROID_ON_SAMUS, 0x01);
         samus_door(&mut m);

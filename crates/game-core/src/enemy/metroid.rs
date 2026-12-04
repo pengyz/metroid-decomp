@@ -443,7 +443,7 @@ mod tests_metroid {
         m.set_metroid_latch(0, 0x41); // 4 次命中已计（bits4-6 = 4）且低 nibble=1
         m.enemy(0).set_is_hit(0x20);
         m.enemy(0).set_weapon_action(0x0A); // wa_BombExplode
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0x00); // bit1 清
+        m.set_frame_count(0x00); // bit1 清
         metroid_ai(&mut m, 0);
         assert_eq!(
             m.enemy(0).status_raw(),

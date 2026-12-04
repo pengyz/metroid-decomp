@@ -135,7 +135,7 @@ mod tests_squeept {
 
     fn stage(m: &mut Manager, pre: u8, status: u8, mov_idx: u8) {
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1); // Norfair
+        m.set_in_area(1); // Norfair
         m.write_ram(ram_map::ENEMY_STATUS_PRE_AI, pre);
         m.write_wram(ens_addr(X, ENS_F_STATUS), status);
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0B); // Squeept
@@ -251,8 +251,8 @@ mod tests_squeept {
         let mut m = Manager::default();
         game_data::pack::init_from_env().ok();
         stage(&mut m, ENEMY_ACTIVE, ENEMY_ACTIVE, 1);
-        m.write_ram(ram_map::SCROLL_X, 0);
-        m.write_ram(ram_map::SCROLL_DIR, 0x02); // 横滚房
+        m.set_scroll_x(0);
+        m.set_scroll_dir(0x02); // 横滚房
         m.enemy(X / 16).set_anim_frame(0); // 有效帧（0xFF 会被绘径直接跳过）
         m.enemy(X / 16).set_speed_y(4);
         m.enemy(X / 16).set_data06(0);
@@ -267,7 +267,7 @@ mod tests_squeept {
     fn dispatch_wiring_reaches_squeept_for_type_0x0b() {
         let mut m = Manager::default();
         game_data::pack::init_from_env().ok();
-        m.write_ram(ram_map::IN_AREA, 1);
+        m.set_in_area(1);
         m.write_wram(ens_addr(X, ENS_F_STATUS), 0x02);
         m.write_wram(ens_addr(X, ENS_F_TYPE), 0x0B);
         m.write_ram(en_addr(X, 0), 0x40);

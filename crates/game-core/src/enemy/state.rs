@@ -13,7 +13,6 @@
 
 use crate::frame::Manager;
 use crate::memmap::nesmap::{NesSpan, SpanKey};
-use crate::ram_map;
 
 /// `Ens` 结构体的字段偏移（`$0400+i*16+f`）。
 pub mod ens {

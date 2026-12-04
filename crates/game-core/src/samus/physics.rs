@@ -75,7 +75,7 @@ fn object_check_move_vertical(mem: &mut Manager) -> bool {
     // ——碰撞点落到相邻名表（RoomRAM 另一页）。旧形不调 hi ⇒ 在 x≈0..7 的左缘读到本页
     // 第 31 列（可能是固实墙）⇒ 空中误判落地（jumpledge f1181 accelY 被清零根因）。
     let mut hi_eff = hi;
-    let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let scroll_dir = mem.scroll_dir();
     // 【Y 段回卷修（2026-11-14）】asm `CalculateFirstBGCollisionPoint ; 07:E90F` 的 Y 段
     // （向下查：Temp02_DistToCenterY = −radiusY = 0xF1，`bpl` 不取 ⇒ 走 `Lx212/LE934`）：
     //   jsr LE95F              ; X = y − Temp02 = y+radiusY（C=1 ⇔ y ≥ 256−radiusY）
@@ -408,7 +408,7 @@ mod tests {
             m.write_ram(SAMUS_X, 1);
             m.write_ram(SAMUS_RADIUS_X, 8);
             m.write_ram(SAMUS_HI, 0);
-            m.write_ram(crate::ram_map::SCROLL_DIR, 3); // 横滚房
+            m.set_scroll_dir(3); // 横滚房
             m
         };
         // 本页固实、邻页空 ⇒ 必须**可走**（旧形读本页 ⇒ 误判落地）
@@ -448,7 +448,7 @@ mod tests {
             m.write_ram(SAMUS_X, 0x80);
             m.write_ram(SAMUS_RADIUS_X, 8);
             m.write_ram(SAMUS_HI, 0);
-            m.write_ram(crate::ram_map::SCROLL_DIR, scroll_dir);
+            m.set_scroll_dir(scroll_dir);
             m
         };
         // 回卷目标行（0x08）固实、其余空 ⇒ 必须阻挡
@@ -533,7 +533,7 @@ mod tests {
         m.write_ram(0x030E, 0x50);
         m.write_ram(SAMUS_RADIUS_X, 8);
         m.write_ram(SAMUS_HI, 0);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x02);
+        m.set_scroll_dir(0x02);
         assert!(!object_check_move_right(&mut m), "右向应读当前名表（固实⇒阻挡）");
     }
 
@@ -558,7 +558,7 @@ mod tests {
             m.write_ram(0x030E, 0x80);
             m.write_ram(SAMUS_RADIUS_X, 8);
             m.write_ram(SAMUS_HI, 0);
-            m.write_ram(crate::ram_map::SCROLL_DIR, 2);
+            m.set_scroll_dir(2);
             m.write_ram(SAMUS_DOOR_DATA, 0x77); // 脏底——验证覆写
             let _ = object_check_move_right(&mut m);
             assert_eq!(m.read_ram(SAMUS_DOOR_DATA), want, "tile={tile:#X} → $58={want}");
@@ -576,7 +576,7 @@ mod tests {
         let mut m = Manager::default();
         m.write_ram(DOOR_ENTRY_STATUS, 0);
         m.write_ram(SAMUS_DOOR_DATA, 2); // $A1 横滚门触碰
-        m.write_ram(crate::ram_map::SCROLL_DIR, 3); // 横滚
+        m.set_scroll_dir(3); // 横滚
         m.write_ram(0x030E, 0x30); // Samus.x bit7=0 ⇒ X=2
         m.write_ram(SAMUS_STATUS, 2); // 进门前动作
         m.write_ram(0x002E, 0x5A); // RandomNumber1
@@ -698,7 +698,7 @@ mod tests {
         m.write_ram(0x030E, 8);
         m.write_ram(SAMUS_RADIUS_X, 8);
         m.write_ram(SAMUS_HI, 0);
-        m.write_ram(crate::ram_map::SCROLL_DIR, 0x02); // 横滚（asm 调整条件）
+        m.set_scroll_dir(0x02); // 横滚（asm 调整条件）
         assert!(!object_check_move_left(&mut m), "判点环绕应读另一名表（固实⇒阻挡）");
     }
 
@@ -829,7 +829,7 @@ pub fn object_check_move_up(mem: &mut Manager) -> bool {
     let dist_up = ry.wrapping_add(8);
     let mut check_y_adj = check_y;
     let mut hi_eff = hi;
-    let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let scroll_dir = mem.scroll_dir();
     if y < dist_up {
         check_y_adj = check_y.wrapping_sub(0x10);
         if scroll_dir & 0x02 == 0 {
@@ -1021,7 +1021,7 @@ fn check_health_beep(mem: &mut Manager) {
     } else {
         false
     };
-    if beep && mem.read_ram(crate::ram_map::FRAME_COUNT) & 0x0F == 0 {
+    if beep && mem.frame_count() & 0x0F == 0 {
         // SFX_Beep（$CBF3）→SetSFXTriInitFlag：SFXTriInitFlags|=sfxTri_Beep
         let f = mem.read_ram(0x0683) | 0x08;
         mem.write_ram(0x0683, f);
@@ -1035,7 +1035,7 @@ pub fn set_samus_data(mem: &mut Manager) {
     update_obj_anim(mem, mem.regs.a); // DC8F（已端口——A=延迟初值面）
     if is_screw_attack_active(mem) {
         // 攻螺旋转调色（asm：`lda FrameCount/lsr/and #$03/ora #$80|PRIORITY/sta $6B`）
-        let v = ((mem.read_ram(crate::ram_map::FRAME_COUNT) >> 1) & 0x03) | 0x80;
+        let v = ((mem.frame_count() >> 1) & 0x03) | 0x80;
         mem.write_ram(0x006B, v);
     }
     check_health_status(mem); // CDFA（链三件——已端口）
@@ -1199,7 +1199,7 @@ pub fn check_health_status(mem: &mut Manager) {
         // 奇 FC 或 非 bombed ⇒不写（跳绘相位=偶帧隐/奇帧显）。
         let bomb77 = mem.read_ram(crate::ram_map::SAMUS_KNOCKBACK_IS_BOMB77);
         if bomb77 & 0x80 != 0 {
-            let fc = mem.read_ram(crate::ram_map::FRAME_COUNT);
+            let fc = mem.frame_count();
             if fc & 1 == 0 {
                 mem.samus().set_anim_delay(0); // animDelay ← 0（asm `tay/sty`——A=0）
                 mem.samus().set_anim_frame(0xF7); // animFrame ← FrameNone（asm `ldy #$F7/sty`）
@@ -1220,7 +1220,7 @@ pub fn check_health_status(mem: &mut Manager) {
 /// IsSamusInLava（**asm 内容锚** `: 07:E25D`——r26）：ScrollDir≤1（竖滚）⇒非
 /// 熔岩；横滚且 Samus.y≥$D8（底 24px）⇒熔岩中。返回 true=熔岩中。
 fn is_samus_in_lava(mem: &mut Manager) -> bool {
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     if 0x01u8 >= dir {
         return false;
     }
@@ -1328,12 +1328,12 @@ pub fn lava_and_move_check(mem: &mut Manager) {
         // ToggleSamusHi) / y←$FF` 再 `inc y`（⇒0）；MoveSamusUp：`y==0 ⇒ (同门 ⇒
         // ToggleSamusHi) / y←SCRN_VY` 再 `dec y`（⇒239）。
         if going_down && y == SCRN_VY - 1 {
-            if mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 == 0 {
+            if mem.scroll_dir() & 0x02 == 0 {
                 toggle_samus_hi(mem);
             }
             mem.samus().set_y(0xFF);
         } else if !going_down && y == 0 {
-            if mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 == 0 {
+            if mem.scroll_dir() & 0x02 == 0 {
                 toggle_samus_hi(mem);
             }
             mem.samus().set_y(SCRN_VY);
@@ -1436,14 +1436,14 @@ pub fn samus_enter_door(mem: &mut Manager) {
     // 清拾取计数（A=0 形）+ 随机上限（asm `lda RandomNumber1/and #$0F` 族）
     mem.write_ram(0x0095, 0);
     mem.write_ram(0x0096, 0);
-    let r = mem.read_ram(crate::ram_map::RANDOM1) & 0x0F;
+    let r = mem.random1() & 0x0F;
     mem.write_ram(0x0093, r);
     mem.write_ram(0x0094, (r << 1) | 0x40);
     // 擦另一名表门块（asm `eor #$01/and #$01/tay/lsr/sta $6C,y`）
     let y = (mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ 1) & 1;
     mem.write_ram(crate::ram_map::SCROLL_BLOCK_NT3 + y as u16, 0);
     // DoorScrollStatus 判向
-    let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let sd = mem.scroll_dir();
     let x: u8 = if sd & 0x02 != 0 {
         2u8.wrapping_sub(mem.samus().x() >> 7) // 横滚：左门(bit7)⇒1，右⇒2
     } else {
@@ -1486,7 +1486,7 @@ fn object_check_move_horizontal(mem: &mut Manager, x: u8, dist: u8) -> bool {
     let carry = (!borrow) as u8;
     let x_reg: u8 = if dist & 0x80 == 0 { 0xFF } else { 0x00 };
     let wrapped = x_reg.wrapping_add(carry) != 0;
-    if wrapped && mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0 {
+    if wrapped && mem.scroll_dir() & 0x02 != 0 {
         hi ^= 0x01; // asm `inc Temp0B_PositionHi`（两表模 2，inc≡翻转）
     }
     let (top, n) = horizontal_span_rows(y, ry);
@@ -1655,7 +1655,7 @@ pub fn collide_object_slots(mem: &mut Manager, x_page: u16, y_page: u16) -> Slot
     // AddObjectYSlotRadiusY / AddObjectYSlotRadiusX：X 槽半径 + Y 槽半径
     let ry = mem.read_ram(x_page + 0x01).wrapping_add(mem.read_ram(y_page + 0x01));
     let rx = mem.read_ram(x_page + 0x02).wrapping_add(mem.read_ram(y_page + 0x02));
-    let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let sd = mem.scroll_dir();
     check_collision_of_slots(x_pos, y_pos, ry, rx, sd)
 }
 
@@ -1688,7 +1688,7 @@ fn move_samus_left(mem: &mut Manager) -> bool {
         mem.write_ram(crate::ram_map::SAMUS_SCR_X,
                       mem.read_ram(crate::ram_map::SAMUS_SCR_X).wrapping_sub(1));
     }
-    if x == 0 && mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0 {
+    if x == 0 && mem.scroll_dir() & 0x02 != 0 {
         toggle_samus_hi(mem); // 环绕 00（dec 前判——E650）
     }
     // 【07:E65E 相位】载房窗吞帧 ⇒ asm 尚未执行到 dec Samus.x（挂起到装载窗末）。
@@ -1735,7 +1735,7 @@ fn move_samus_right(mem: &mut Manager) -> bool {
     }
     let nx = x.wrapping_add(1);
     mem.samus().set_x(nx);
-    if nx == 0 && mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0 {
+    if nx == 0 && mem.scroll_dir() & 0x02 != 0 {
         toggle_samus_hi(mem); // 环绕 00（inc 后判——E692）
     }
     true
@@ -1758,7 +1758,7 @@ pub fn samus_move_horizontally(mem: &mut Manager, delta: u8) {
     // samus_stand→samus_run 转换径（CC98）面=根（记账 0x0CC98）。
     crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0CC98));
     let x = mem.samus().x();
-    let sx = mem.read_ram(crate::ram_map::SCROLL_X);
+    let sx = mem.scroll_x();
     mem.write_ram(crate::ram_map::SAMUS_SCR_X, x.wrapping_sub(sx)); // E31D
     if delta == 0 {
         return; // beq Exit10
@@ -1802,11 +1802,11 @@ mod tests_stop_horz {
     #[test]
     fn blocked_move_keeps_ball_status() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 3); // sa_Roll
+        m.samus().set_status_byte(3); // sa_Roll
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0); // 着地
         assert!(m.samus().check_stop_horz_mvmt(false));
         assert_eq!(
-            m.read_ram(crate::ram_map::SAMUS_STATUS), 3,
+            m.samus().status_raw(), 3,
             "球形必须原样放行（不得 SetSamusStand）"
         );
         assert_eq!(m.read_ram(crate::ram_map::OBJECT_COUNTER), 1, "破环仍要写 ObjectCounter=1");
@@ -1816,10 +1816,10 @@ mod tests_stop_horz {
     #[test]
     fn blocked_move_stands_when_not_ball() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 1); // sa_Run
+        m.samus().set_status_byte(1); // sa_Run
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0);
         assert!(m.samus().check_stop_horz_mvmt(false));
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0);
+        assert_eq!(m.samus().status_raw(), 0);
         assert_eq!(m.samus().anim_index(), 0x07, "站立动画（SetSamusStand 的 CF5D 支）");
     }
 
@@ -1827,19 +1827,19 @@ mod tests_stop_horz {
     #[test]
     fn blocked_move_in_air_keeps_status() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 2); // sa_Jump
+        m.samus().set_status_byte(2); // sa_Jump
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0x18);
         assert!(m.samus().check_stop_horz_mvmt(false));
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2);
+        assert_eq!(m.samus().status_raw(), 2);
     }
 
     /// 对照：成功移动（carry=1）⇒ 什么都不做。
     #[test]
     fn successful_move_is_noop() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SAMUS_STATUS, 3);
+        m.samus().set_status_byte(3);
         assert!(!m.samus().check_stop_horz_mvmt(true));
-        assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 3);
+        assert_eq!(m.samus().status_raw(), 3);
         assert_eq!(m.read_ram(crate::ram_map::OBJECT_COUNTER), 0);
     }
 
@@ -1972,10 +1972,10 @@ fn scroll_right_column_draw_bogs_two_frames() {
     let mut m = crate::frame::Manager::default();
     // 场景：右向滚（ScrollDir=3）、RoomNumber 已装载完（$5A=FF）、TempScrollDir 同向、
     // SCROLL_X 到 8px 阈（dir==3 ⇒ &7==0）、名表位就绪
-    m.write_ram(crate::ram_map::SCROLL_DIR, 3);
+    m.set_scroll_dir(3);
     m.write_ram(0x004A, 3);
     m.write_ram(0x005A, 0xFF);
-    m.write_ram(crate::ram_map::SCROLL_X, 0x07); // scroll_right 先 +1 ⇒ 0x08（&7=0=阈值 ✓）
+    m.set_scroll_x(0x07); // scroll_right 先 +1 ⇒ 0x08（&7=0=阈值 ✓）
     m.write_ram(0x00FF, 0x03); // 名表位（^dir&1=0 → 表0）
     m.write_ram(crate::ram_map::MAP_POS_X, 1);
     m.write_ram(0x005A, 0xFF); // RoomNumber=FF ⇒ setup_room 立即 RTS（无房任务）
@@ -2026,10 +2026,10 @@ mod tests_camera_follow {
         // asm 的 `GetRoomNum`/`MapPosX` 迁移径（`prg7_engine.asm` `ScrollRight` E6D4+：
         // 只有到格边界才 inc MapPosX，且可能触发邻房装载），与本用例要钉的「ScrX 到界
         // ⇒滚摄像机而非动屏内 x」无关。跨格迁移另由滚动用例覆盖。
-        m.write_ram(crate::ram_map::SCROLL_X, 0x40);
+        m.set_scroll_x(0x40);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x8F); // 右滚界
         assert!(move_samus_right(&mut m));
-        assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0x41, "ScrollX+1（摄像机跟随）");
+        assert_eq!(m.scroll_x(), 0x41, "ScrollX+1（摄像机跟随）");
         // asm `ScrollRight ; 07:E6D2` 首件：ScrollDir 由 2（左）翻成 3（右）时
         // `inc MapPosX`（方向翻转即右移一格图坐标）——与 ScrollX 是否为 0 无关。
         assert_eq!(m.read_ram(crate::ram_map::MAP_POS_X), 4, "转向右：inc MapPosX（E6D4+）");
@@ -2044,10 +2044,10 @@ mod tests_camera_follow {
         m.write_ram(0x030E, 0x80); // x−rx=0x78 &7=0⇒门检
         // 【2026-11-19 更正】同上：`ScrollX=0x40` 房内中段，避开 `ScrollX==0` 的
         // `GetRoomNum`/`MapPosX` 迁移径（那是邻房装载径，不是本用例的被测面）。
-        m.write_ram(crate::ram_map::SCROLL_X, 0x40);
+        m.set_scroll_x(0x40);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x70); // 左滚界（<$71）
         assert!(move_samus_left(&mut m));
-        assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0x3F, "ScrollX−1（摄像机跟随）");
+        assert_eq!(m.scroll_x(), 0x3F, "ScrollX−1（摄像机跟随）");
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_SCR_X), 0x70, "屏内 x 不动（滚动代替）");
         assert_eq!(m.read_ram(0x030E), 0x7F, "房间 x−1");
     }
@@ -2060,11 +2060,11 @@ mod tests_camera_follow {
     fn scroll_right_wraps_scroll_x_and_toggles_name_table() {
         let mut m = walkable_room();
         m.samus().set_x(0x80);
-        m.write_ram(crate::ram_map::SCROLL_X, 0xFF);
+        m.set_scroll_x(0xFF);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x8F); // 右滚界 ⇒ 走 ScrollRight
         let before = m.read_ram(crate::ram_map::PPUCTRL_ZP);
         assert!(move_samus_right(&mut m));
-        assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0x00, "ScrollX 回绕 FF→00");
+        assert_eq!(m.scroll_x(), 0x00, "ScrollX 回绕 FF→00");
         assert_eq!(
             m.read_ram(crate::ram_map::PPUCTRL_ZP),
             before ^ 0x03,
@@ -2079,7 +2079,7 @@ mod tests_camera_follow {
         m.write_ram(0x030E, 0x80);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x8E); // 界内
         assert!(move_samus_right(&mut m));
-        assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0, "不滚");
+        assert_eq!(m.scroll_x(), 0, "不滚");
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_SCR_X), 0x8F, "屏内 x+1");
     }
 
@@ -2088,7 +2088,7 @@ mod tests_camera_follow {
     fn samus_move_horizontally_two_pixel_loop() {
         let mut m = walkable_room();
         m.write_ram(0x030E, 0x80);
-        m.write_ram(crate::ram_map::SCROLL_X, 0x10);
+        m.set_scroll_x(0x10);
         samus_move_horizontally(&mut m, 2);
         assert_eq!(m.read_ram(0x030E), 0x82, "x+2（逐像素环）");
         assert_eq!(m.read_ram(crate::ram_map::SAMUS_SCR_X), 0x72, "ScrX=x−ScrollX+2");
@@ -2178,9 +2178,9 @@ mod tests_column_streaming {
 
     fn walk_mem() -> Manager {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SCROLL_DIR, 2); // 左滚
+        m.set_scroll_dir(2); // 左滚
         m.write_ram(0x00FF, 0); // PPUCTRL（GetNT=(0^2)&1=0⇒NT0）
-        m.write_ram(crate::ram_map::SCROLL_X, 0x07); // 左阈（&7==7）
+        m.set_scroll_x(0x07); // 左阈（&7==7）
         m.write_ram(0x005A, 0xFF); // RoomNumber=idle（真实左行态（非载房任务））
         // RoomRAM 面（NT0 源=$6000+idx+row*32——预置可检图案）
         for row in 0..30u16 {
@@ -2193,7 +2193,7 @@ mod tests_column_streaming {
     #[test]
     fn end_of_room_sets_temp_scroll_dir() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::SCROLL_DIR, 2);
+        m.set_scroll_dir(2);
         crate::world::room_draw::end_of_room(&mut m);
         assert_eq!(m.read_ram(0x005A), 0xF0, "RoomNumber←$F0");
         assert_eq!(m.read_ram(0x004A), 2, "TempScrollDir←ScrollDir（根因修）");
@@ -2477,9 +2477,9 @@ mod tests_lava_damage {
 
     fn mem_in_lava(fc: u8, gear: u8) -> Manager {
         let mut m = Manager::default();
-        m.write_ram(ram_map::FRAME_COUNT, fc);
+        m.set_frame_count(fc);
         m.write_ram(ram_map::SAMUS_GEAR, gear);
-        m.write_ram(ram_map::SAMUS_STATUS, 0); // sa_Stand（非 Dead 门内）
+        m.samus().set_status_byte(0); // sa_Stand（非 Dead 门内）
         m.write_ram(0x0106, 0x99); // Health 低字节（BCD）
         m.write_ram(0x0107, 0x02); // Health 高字节（BCD）
         m
@@ -2547,7 +2547,7 @@ mod tests_ball_bounce {
 
     fn mem(speed_y: u8, sub_y: u8, status: u8) -> Manager {
         let mut m = Manager::default();
-        m.write_ram(ram_map::SAMUS_STATUS, status);
+        m.samus().set_status_byte(status);
         m.write_ram(SAMUS_SPEED_Y_I, speed_y);
         m.write_ram(SAMUS_SPEED_Y_F, sub_y);
         m
@@ -2590,16 +2590,16 @@ mod tests_lava_gate {
     fn elevator_and_dead_status_gate() {
         // sa_Dead ⇒ lava_and_move_check 立即返回（不动 SamusInLava/伤害）
         let mut dead = Manager::default();
-        dead.write_ram(ram_map::SAMUS_STATUS, 7);
-        dead.write_ram(ram_map::SCROLL_DIR, 0x02);
+        dead.samus().set_status_byte(7);
+        dead.set_scroll_dir(0x02);
         dead.write_ram(0x030D, 0xE0);
         dead.write_ram(ram_map::SAMUS_IN_LAVA, 0x7F);
         lava_and_move_check(&mut dead);
         assert_eq!(dead.read_ram(ram_map::SAMUS_IN_LAVA), 0x7F, "死人不出岩浆账");
         // sa_Elevator(9)：asm 跳过死亡门 ⇒ 继续走（此处置于非岩浆区 ⇒ 清 0）
         let mut elev = Manager::default();
-        elev.write_ram(ram_map::SAMUS_STATUS, 9);
-        elev.write_ram(ram_map::SCROLL_DIR, 0x02);
+        elev.samus().set_status_byte(9);
+        elev.set_scroll_dir(0x02);
         elev.write_ram(0x030D, 0x20);
         elev.write_ram(ram_map::SAMUS_IN_LAVA, 0x7F);
         lava_and_move_check(&mut elev);

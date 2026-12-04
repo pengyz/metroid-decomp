@@ -8,7 +8,6 @@
 use crate::enemy::{framework::*, anim_tick::*, skree::*, crawler::*};
 use crate::enemy::prep::*;
 use crate::frame::tick::*;
-use crate::ram_map;
 
 /// UpdateAllEnemies+UpdateEnemy（**asm 内容锚** `UpdateAllEnemies: ; 07:F345`/
 /// `UpdateEnemy: ; 07:F351`——r26 端口：槽环 $50→$00×16B+状态 dispatch（7 态））：
@@ -116,9 +115,9 @@ mod tests_visibility {
     fn enemy_visibility_horz_nametable_and_edge_rules() {
         let mut m = crate::frame::Manager::default();
         let x = 0x40u8; // slot4
-        m.write_ram(crate::ram_map::SCROLL_DIR, 3); // 横房右滚
+        m.set_scroll_dir(3); // 横房右滚
         m.write_ram(0x00FF, 0x00); // PPU 当前名表 0
-        m.write_ram(crate::ram_map::SCROLL_X, 0x03);
+        m.set_scroll_x(0x03);
         m.write_ram(crate::ram_map::SCROLL_Y, 0);
         // 异名表敌（hi=1）：x≥ScrollX ⇒ 隐形（载入侧名表在 PPU 翻转前不可见）
         m.write_ram(0x0400 + x as u16, 0x38);
@@ -170,7 +169,7 @@ pub(crate) fn update_en_data05_bit6(mem: &mut crate::frame::Manager, x: u8) {
     // 【2026-11-04 更正（H3 根修——findings/h3-enemy-slot-residual.md §2）】上列 +1
     // 补偿**失配定谳**：金腿 FC=+1 恒差是 r14 FC 对齐前的错位（补偿把公式对到错位腿）；
     // FC 对齐后 7 采集点双腿全同（f800 全 6 槽反相实证=+1 过补）⇒asm 合形直读 FC。
-    let parity = ((x >> 4) ^ mem.read_ram(crate::ram_map::FRAME_COUNT)) & 1;
+    let parity = ((x >> 4) ^ mem.frame_count()) & 1;
     let nd = (d & 0xBF) | (parity << 6);
     let _ = bit6;
     mem.write_ram(0x0400 + x as u16 + 5, nd);

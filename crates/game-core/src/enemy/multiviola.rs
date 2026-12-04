@@ -19,7 +19,6 @@
 
 use crate::enemy::framework;
 use crate::frame::Manager;
-use crate::ram_map;
 
 /// 零页 anim 节拍预设槽（`$00`=活动 / `$01`=休息）。
 /// `MultiviolaAIRoutine`。

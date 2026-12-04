@@ -57,7 +57,6 @@
 use crate::enemy::framework;
 use crate::enemy::tables::load_table_at_977b;
 use crate::frame::{cur_area, Manager};
-use crate::ram_map;
 
 /// `EnemyStatusPreAI`（`$0081`）/ status 取值（asm `cmp #enemyStatus_*`）。
 const PRE_RESTING: u8 = 1;

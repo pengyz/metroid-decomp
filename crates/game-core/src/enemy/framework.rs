@@ -11,7 +11,6 @@ use crate::enemy::skree::skree_ai;
 use crate::enemy::sidehopper::{ripper_i_ai, ripper_ii_ai, sidehopper_ai};
 use crate::frame::tick::*;
 use crate::enemy::state::{slot_of, EnemyStatus};
-use crate::ram_map;
 
 /// `sfxSQ1_OutOfPipe`（`constants.asm:172` 族）——`SFX_OutOfPipe ; 07:CBA4` 的 `lda #$08`。
 const SFX_SQ1_OUT_OF_PIPE: u8 = 0x08;
@@ -68,7 +67,7 @@ pub(crate) fn try_becoming_active(mem: &mut crate::frame::Manager, x: u8) {
         // 旧形把「Brinstar 七型」硬编码成 match + 恒 `&0x01` 掩码，等于**替 ROM 猜表**；
         // 现改为真读 `area.{x}.en_aux` 的两张按区表。
         let fc = mem.frame_count();
-        let rng1 = mem.read_ram(crate::ram_map::RANDOM1);
+        let rng1 = mem.random1();
         let area = crate::frame::cur_area(mem);
         let ti = (t as usize) & 0x0F;
         let base = game_data::assets::enemy_movement_choice_offset(area)[ti] as usize;
@@ -511,7 +510,7 @@ pub(crate) fn update_enemy_pickup(mem: &mut crate::frame::Manager, x: u8) {
     }
     // 闪色（`07:F4E2`）：`lda FrameCount / and #$02 / lsr / ora #$80|OAMDATA_PRIORITY /
     // sta ObjectCntrl` ⇒ 覆盖态在 0x80（调色板 0）与 0xA1（调色板 1）间每 2 帧交替。
-    let fc = mem.read_ram(crate::ram_map::FRAME_COUNT);
+    let fc = mem.frame_count();
     mem.set_obj_cntrl(((fc & 0x02) >> 1) | 0x80 | 0x20);
     update_enemy_common_no_move_no_anim(mem, x);
 }
@@ -589,7 +588,7 @@ pub(crate) fn enemy_complete_death(mem: &mut crate::frame::Manager, x: u8) {
     }
     mem.enemy(slot_of(x)).set_status(EnemyStatus::Pickup); // status←Pickup
     mem.enemy(slot_of(px as u8)).set_data0d(0x60); // data0D←$60（拾取计时）
-    let r = mem.read_ram(crate::ram_map::RANDOM1);
+    let r = mem.random1();
     if r < 0x10 {
         // `1/16` 无掉 ⇒ `bcc LDD5B`（`07:DD28`）。Tourian 支路复位掉落配额后回 `LDD30`
         // 重试生成；非 Tourian 直接 `jmp RemoveEnemy`（`crate::world::tourian_quota`）。
@@ -768,7 +767,7 @@ pub(crate) fn enemy_active(mem: &mut crate::frame::Manager, x: u8) {
 
 /// RemoveEnemyIfItIsInLava（**asm 内容锚** `: 07:F51E`）：横滚房+敌 y≥$EC（熔岩）⇒清槽。
 pub(crate) fn enemy_remove_if_in_lava(mem: &mut crate::frame::Manager, x: u8) {
-    let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let scroll_dir = mem.scroll_dir();
     if scroll_dir < 2 {
         return; // 竖滚房⇒exit（asm cmp #$02/bcc）
     }
@@ -893,7 +892,7 @@ mod tests {
     #[test]
     fn become_active_reads_per_area_movement_choices_and_tables() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::IN_AREA, 0x00); // Brinstar
+        m.set_in_area(0x00); // Brinstar
         let x = 0u8;
         let e = 0x0400 + x as u16;
         let q = 0x6AF4 + x as u16;
@@ -903,8 +902,8 @@ mod tests {
         m.write_wram(q, 0x01); // status=Resting
         m.write_ram(e + 9, 0x01); // delay=1（dec 后归零）
         m.write_ram(e + 5, 0x08); // data05 bit3=1（允许激活）；bit0=0（朝右）
-        m.write_ram(ram_map::FRAME_COUNT, 0x05);
-        m.write_ram(ram_map::RANDOM1, 0x00);
+        m.set_frame_count(0x05);
+        m.set_random1(0x00);
 
         try_becoming_active(&mut m, x);
 
@@ -927,15 +926,15 @@ mod tests {
     #[test]
     fn become_active_flips_horizontal_when_facing_left() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::IN_AREA, 0x00);
+        m.set_in_area(0x00);
         let x = 0u8;
         let (e, q) = (0x0400u16, 0x6AF4u16);
         m.write_wram(q + 14, 0x00);
         m.write_wram(q, 0x00);
         m.write_ram(e + 9, 0x01);
         m.write_ram(e + 5, 0x09); // bit3=1（可激活）+ bit0=1（朝左）
-        m.write_ram(ram_map::FRAME_COUNT, 0x05);
-        m.write_ram(ram_map::RANDOM1, 0x00);
+        m.set_frame_count(0x05);
+        m.set_random1(0x00);
 
         try_becoming_active(&mut m, x);
 
@@ -986,7 +985,7 @@ mod tests_explode_regular_beam {
         let x = 0x10u16; // 槽 1
         m.write_ram(0x0400 + x + 0x0E, 0x01); // weaponAction = wa_RegularBeam
         m.write_ram(0x0400 + x + 0x0F, 0x00); // specialAttribs：非 miniboss
-        m.write_ram(crate::ram_map::RANDOM1, 0x20); // ≥$10 ⇒ 有掉落
+        m.set_random1(0x20); // ≥$10 ⇒ 有掉落
         // 【#143 门链迁移】掉落物现在要过导弹配额门（07:DD3A `Max==Cur`、07:DD41
         // `MaxMissiles==0`）：摆 Max>Cur 与 $687A>0，保持本测原覆盖点「束杀立刻变掉落物」。
         m.set_pickup_missile_qty_max(1);
@@ -1091,7 +1090,7 @@ mod tests_pickup_flicker {
 
     fn stage(m: &mut Manager, fc: u8, die_delay: u8) -> u8 {
         let x: u8 = 0x10;
-        m.write_ram(crate::ram_map::FRAME_COUNT, fc);
+        m.set_frame_count(fc);
         m.write_wram(0x6AF4 + x as u16, 0x05); // status＝Pickup
         m.write_ram(0x0400 + x as u16, 0x50); // y（屏内）
         m.write_ram(0x0400 + x as u16 + 1, 0x60); // x（屏内）

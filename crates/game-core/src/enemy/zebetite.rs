@@ -183,7 +183,7 @@ mod tests_zebetite {
 
     fn mgr_with_zeb(slot: u8, ptr: u16, qty: u8) -> Manager {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian（区号 3；vram_string 走 17 条真串）
+        m.set_in_area(0x13); // Tourian（区号 3；vram_string 走 17 条真串）
         m.set_zeb_status(slot, 0x01);
         m.set_zeb_ptr(slot, ptr);
         m.set_zeb_qty_hits(slot, qty);
@@ -302,7 +302,7 @@ mod tests_zebetite {
     #[test]
     fn glass_breaks_into_tile_blast() {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian
+        m.set_in_area(0x13); // Tourian
         m.write_ram(crate::ram_map::UPDATING_SAMUS_PROJECTILE, 1);
         m.object(0xD).set_status(crate::weapon::projectile::WA_MISSILE);
         tourian_bullet_hit(&mut m, 0xD, 0x98, 0x40, 0x65);
@@ -363,7 +363,7 @@ mod tests_tourian_items {
 
     fn mgr() -> Manager {
         let mut m = Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian
+        m.set_in_area(0x13); // Tourian
         m
     }
 

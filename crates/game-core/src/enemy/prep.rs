@@ -6,7 +6,6 @@
 
 use crate::frame::tick::*;
 use crate::frame::Manager;
-use crate::ram_map;
 
 pub(crate) use crate::enemy::tables::{en_addr, ens_addr, enemy_type_times2_plus_facing, l968b_of, l977b_raw, load_table_at_977b};
 
@@ -37,11 +36,11 @@ pub(crate) fn enemy_check_if_visible_inner(mem: &mut crate::frame::Manager, x: u
     let hi = mem.read_wram(0x6AF4 + x as u16 + 7);
     let rx = mem.read_wram(0x6AF4 + x as u16 + 2); // Temp09_RadiusX（y 轴检也用 rx——asm 注 "why is $09"）
     let scroll_y = mem.read_ram(crate::ram_map::SCROLL_Y);
-    let scroll_x = mem.read_ram(crate::ram_map::SCROLL_X);
+    let scroll_x = mem.scroll_x();
     let screen_y = y.wrapping_sub(scroll_y); // Temp10_ScreenY
     let screen_x = xpos.wrapping_sub(scroll_x); // Temp0E_ScreenX
     let same_nt = (hi ^ mem.read_ram(0x00FF)) & 0x01 == 0;
-    if mem.read_ram(crate::ram_map::SCROLL_DIR) & 0x02 != 0 {
+    if mem.scroll_dir() & 0x02 != 0 {
         let carry = xpos >= scroll_x; // sec/sbc ScrollX 残留
         if !same_nt {
             if carry {
@@ -101,7 +100,7 @@ pub(crate) fn enemy_force_speed_x_axis(mem: &mut crate::frame::Manager, x: u8, a
 /// x 轴朝向位（`07:F6F5`–`07:F70A`）：横滚房异名表 ⇒ `EnsExtra.hi ^ PPUCTRL_ZP`
 /// 的 bit0；否则 `enX ≥ Samus.x`（`enX == Samus.x` 时先 `inc Enemy82($0082)`）。
 pub(crate) fn enemy_facing_towards_samus_bit(mem: &mut crate::frame::Manager, x: u8) -> u8 {
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     if dir >= 0x02 {
         let en_hi = mem.read_wram(0x6AF4 + x as u16 + 7); // EnsExtra.hi
         let sam_hi = mem.read_ram(crate::ram_map::SAMUS_HI);
@@ -141,7 +140,7 @@ pub(crate) fn enemy_force_speed(mem: &mut crate::frame::Manager, x: u8) {
     let e = 0x0400 + x as u16 + 5;
     let d = mem.read_ram(e);
     mem.write_ram(e, d & !0x04); // AndEnData05(~$04)
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     let mut en_under = false;
     if dir < 0x02 {
         // 竖房：同名表判（简化径：y 比较）

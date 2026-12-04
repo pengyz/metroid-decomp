@@ -493,7 +493,7 @@ mod tests_kraid {
         let mut m = Manager::default();
         // 区序 2 = Kraid（`InArea & $0F`）——本卡的按区表（health/initDelay/
         // forceSpeedDelay/L977B/movement/anim）都走它。
-        m.write_ram(ram_map::IN_AREA, 0x02);
+        m.set_in_area(0x02);
         m
     }
 
@@ -757,13 +757,13 @@ mod tests_kraid {
         // asm: kraid.asm:250-259
         let mut m = stage();
         m.set_kraid_lint_counter(0);
-        m.write_ram(ram_map::FRAME_COUNT, 0);
+        m.set_frame_count(0);
         kraid_try_launch_lint(&mut m);
         assert_eq!(m.kraid_lint_counter(), 0x7F, "空 ⇒ #$80-1");
 
         let mut m = stage();
         m.set_kraid_lint_counter(0);
-        m.write_ram(ram_map::FRAME_COUNT, 0x02);
+        m.set_frame_count(0x02);
         kraid_try_launch_lint(&mut m);
         assert_eq!(m.kraid_lint_counter(), 0, "帧门命中 ⇒ 不写计数器");
     }
@@ -774,7 +774,7 @@ mod tests_kraid {
         // asm: kraid.asm:264-270
         let mut m = stage();
         m.set_kraid_lint_counter(0x41); // 减 1 → 0x40，bit6 置
-        m.write_ram(ram_map::FRAME_COUNT, 0);
+        m.set_frame_count(0);
         let mut l = m.enemy(1);
         l.set_status(EnemyStatus::Resting);
         l.set_delay(0xAA);
@@ -790,7 +790,7 @@ mod tests_kraid {
         // asm: kraid.asm:272-290
         let mut m = stage();
         m.set_kraid_lint_counter(0x06); // 减 1 → 0x05
-        m.write_ram(ram_map::FRAME_COUNT, 0);
+        m.set_frame_count(0);
         for s in 1..=5u8 {
             let mut e = m.enemy(s);
             e.set_status(EnemyStatus::Active);
@@ -809,7 +809,7 @@ mod tests_kraid {
         // asm: kraid.asm:292-294
         let mut m = stage();
         m.set_kraid_lint_counter(0x06);
-        m.write_ram(ram_map::FRAME_COUNT, 0);
+        m.set_frame_count(0);
         for s in 1..=3u8 {
             m.enemy(s).set_status(EnemyStatus::Active);
         }
@@ -823,7 +823,7 @@ mod tests_kraid {
         // asm: kraid.asm:326-341
         let mut m = stage();
         m.set_kraid_nail_counter(0x39); // 减 1 → 0x38
-        m.write_ram(ram_map::FRAME_COUNT, 0);
+        m.set_frame_count(0);
         for s in 1..=5u8 {
             let mut e = m.enemy(s);
             e.set_status(EnemyStatus::Active);

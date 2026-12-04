@@ -172,7 +172,7 @@ mod tests_sidehopper {
         for (area, want) in [(0u8, 0x09u8), (2, 0x09), (4, 0x42)] {
             let mut m = Manager::default();
             stage(&mut m, 0x20, 0, 1);
-            m.write_ram(crate::ram_map::IN_AREA, area);
+            m.set_in_area(area);
             sidehopper_ai(&mut m, 0x20, false);
             assert_eq!(m.read_ram(FLIP_ANIM_IDX), want, "area={area}");
             assert_eq!(m.read_ram(FLIP_ANIM_IDX + 1), want, "左朝向同值");
@@ -187,7 +187,7 @@ mod tests_sidehopper {
         for (area, want) in [(0u8, 0x0Fu8), (4, 0x48)] {
             let mut m = Manager::default();
             stage(&mut m, 0x20, 1, 1);
-            m.write_ram(crate::ram_map::IN_AREA, area);
+            m.set_in_area(area);
             sidehopper_ai(&mut m, 0x20, true);
             assert_eq!(m.read_ram(FLIP_ANIM_IDX), want, "area={area}");
         }
@@ -198,7 +198,7 @@ mod tests_sidehopper {
     fn displacement_8_to_15_switches_to_hopping() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_ram(FLIP_ANIM_IDX, 0x09);
         m.write_ram(FLIP_ANIM_IDX + 1, 0x09);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x01);
@@ -215,7 +215,7 @@ mod tests_sidehopper {
     fn displacement_below_8_returns_to_resting_anim() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_wram(ens_addr(0x20, F_JUMP_DSPL), 0x03);
         enemy_flip_after_displacement(&mut m, 0x20);
         let area = crate::frame::cur_area(&m);
@@ -230,7 +230,7 @@ mod tests_sidehopper {
     fn displacement_16_or_more_leaves_anim_alone() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x11);
         m.write_wram(ens_addr(0x20, F_ANIM_INDEX), 0x12);
         m.write_wram(ens_addr(0x20, F_JUMP_DSPL), 0x10);
@@ -244,7 +244,7 @@ mod tests_sidehopper {
     fn negative_displacement_is_absoluted() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_ram(FLIP_ANIM_IDX, 0x09);
         m.write_ram(FLIP_ANIM_IDX + 1, 0x09);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x01);
@@ -259,7 +259,7 @@ mod tests_sidehopper {
     fn data1f_c0_forces_negative_so_small_jump_does_not_switch() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 4); // Ridley：ceiling dessgeega 的 $48
+        m.set_in_area(4); // Ridley：ceiling dessgeega 的 $48
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x48);
         m.write_wram(ens_addr(0x20, F_ANIM_INDEX), 0x47);
         m.write_wram(ens_addr(0x20, F_ANIM_DELAY), 0x05);
@@ -277,7 +277,7 @@ mod tests_sidehopper {
     fn data1f_sign_beats_jump_sign() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_ram(FLIP_ANIM_IDX, 0x09);
         m.write_ram(FLIP_ANIM_IDX + 1, 0x09);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x01);
@@ -292,7 +292,7 @@ mod tests_sidehopper {
     fn data1f_zero_falls_back_to_jump_sign() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_ram(FLIP_ANIM_IDX, 0x09);
         m.write_ram(FLIP_ANIM_IDX + 1, 0x09);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x01);
@@ -307,7 +307,7 @@ mod tests_sidehopper {
     fn data1f_zero_positive_8_to_15_switches() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 0, 2);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         m.write_ram(FLIP_ANIM_IDX, 0x09);
         m.write_ram(FLIP_ANIM_IDX + 1, 0x09);
         m.write_wram(ens_addr(0x20, F_RESET_ANIM), 0x01);
@@ -322,7 +322,7 @@ mod tests_sidehopper {
     fn ripper_in_brinstar_reuses_sidehopper_tail() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 3, 1);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_in_area(0);
         ripper_i_ai(&mut m, 0x20);
         assert_eq!(m.read_ram(FLIP_ANIM_IDX), 0x09);
         assert_eq!(m.read_ram(ANIM_ACTIVE_SLOT), 0x06);
@@ -337,7 +337,7 @@ mod tests_sidehopper {
     fn ripper_ii_in_norfair_uses_three_frame_anim() {
         let mut m = Manager::default();
         stage(&mut m, 0x20, 2, 3);
-        m.write_ram(crate::ram_map::IN_AREA, 1);
+        m.set_in_area(1);
         ripper_ii_ai(&mut m, 0x20);
         assert_eq!(m.read_ram(ANIM_ACTIVE_SLOT), 0x03);
         assert_eq!(m.read_ram(ANIM_RESTING_SLOT), 0x03);
@@ -352,7 +352,7 @@ mod tests_sidehopper {
             let mut m = Manager::default();
             game_data::pack::init_from_env().ok();
             let x = 0x20u8;
-            m.write_ram(crate::ram_map::IN_AREA, 0); // Brinstar
+            m.set_in_area(0); // Brinstar
             m.write_ram(en_addr(x, 0), 0x40); // y
             m.write_ram(en_addr(x, 1), 0x50); // x
             m.write_ram(en_addr(x, EN_F_DATA05), 0x02); // bit1 闩 ⇒ 免 fresh 可见检
