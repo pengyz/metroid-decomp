@@ -155,8 +155,26 @@ def check(root: Path, baseline: dict) -> dict:
             "state": "RED" if problems else "PASS"}
 
 
-def write_baseline(root: Path, path: Path, note: str) -> dict:
+class BaselineGrowthError(Exception):
+    """--write 只允许缩小基线；任何 (file,term) 增长都拒绝。"""
+
+    def __init__(self, growth: list[str]):
+        self.growth = growth
+        super().__init__("基线只减不增：" + "；".join(growth))
+
+
+def write_baseline(root: Path, path: Path, note: str, allow_grow: bool = False) -> dict:
     cur, totals = census(root, tuple(EXEMPT_PREFIXES))
+    if path.exists() and not allow_grow:
+        old = load_baseline(path)
+        growth = []
+        for f, terms in sorted(cur.items()):
+            for t, n in sorted(terms.items()):
+                allowed = int(old["files"].get(f, {}).get(t, 0))
+                if n > allowed:
+                    growth.append(f"{f}: {t} {n} > {allowed}")
+        if growth:
+            raise BaselineGrowthError(growth)
     import json
     data = {
         "schema": "semantic-purity-baseline/v2",

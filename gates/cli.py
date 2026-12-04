@@ -3352,8 +3352,8 @@ def format_semantic_purity(report: dict) -> str:
     probs = report.get("problems", [])
     body = (f"[REPORT-ONLY {report.get('state', 'WARN'):<9}] semantic-purity           "
             f"(ENABLED, README: report-only) files={c.get('files', 0)} hits={c.get('hits', 0)} "
-            f"base={c.get('base_files')}/{c.get('base_hits')} "
-            f"five_term={c.get('five_term_files', 0)}文件/{c.get('five_term_hits', 0)}次"
+            f"base={c.get('base_files')}/{c.get('base_hits')}(9术语) "
+            f"five_term={c.get('five_term_files', 0)}文件/{c.get('five_term_hits', 0)}次(5术语子集)"
             f" —— only-shrink：新文件/新词/超量即 RED；present-nes 豁免；"
             f"report-only 不计 PASS，问题={len(probs)}")
     if probs:
@@ -3398,6 +3398,15 @@ def selftest_semantic_purity() -> int:
         exempt = evaluate_semantic_purity(root, base_path)
         ok = ok and exempt["state"] == "PASS"
         print(f"[{'PASS' if exempt['state'] == 'PASS' else 'FAIL'}] semantic-purity present-nes 豁免：state={exempt['state']}")
+
+        (src / "ok.rs").write_text("pub fn bad() -> u8 { let _ = OamShadow; 1 }\n", encoding="utf-8")
+        refused = False
+        try:
+            _sem.write_baseline(root, base_path, "selftest-grow")
+        except _sem.BaselineGrowthError:
+            refused = True
+        ok = ok and refused
+        print(f"[{'PASS' if refused else 'FAIL'}] semantic-purity --write 拒绝增长：refused={refused}")
     print(f"semantic-purity selftest: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 
@@ -3451,8 +3460,17 @@ def cmd_report_only(args) -> int:
         root = Path(args.root) if args.root else ROOT
         if getattr(args, "write", False):
             _sem = _load_lib_semantic()
-            data = _sem.write_baseline(root, root / SEMANTIC_PURITY_REL,
-                                       "语义纯度基线（--write 生成）")
+            try:
+                _bp = root / SEMANTIC_PURITY_REL
+                _note = (_sem.load_baseline(_bp).get("note") if _bp.exists()
+                         else "语义纯度基线（--write 生成）")
+                data = _sem.write_baseline(root, _bp, _note)
+            except _sem.BaselineGrowthError as exc:
+                print(f"[REFUSE] --write 只允许缩小基线（only-shrink）；{len(exc.growth)} 处增长：")
+                for line in exc.growth[:20]:
+                    print(f"  {line}")
+                print("改大基线必须手工编辑该 JSON 并单独 commit 说明。")
+                return 1
             print(f"已写 {SEMANTIC_PURITY_REL.as_posix()}：files={data['total_files']} hits={data['total_hits']}")
         t0 = time.monotonic()
         report = evaluate_semantic_purity(root)
@@ -5496,7 +5514,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger", "semantic-purity"),
                       default="all", help="选择 report-only 门（默认全部）")
-    p_ro.add_argument("--write", action="store_true", help="仅 semantic-purity：按当前树重写 only-shrink 基线")
+    p_ro.add_argument("--write", action="store_true", help="仅 semantic-purity：按当前树缩小基线（增长会被拒绝）")
     p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
     p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")

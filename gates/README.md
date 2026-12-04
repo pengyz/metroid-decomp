@@ -314,4 +314,4 @@ python3 gates/cli.py report-only --gate semantic-purity --selftest
 
 > 计数口径说明：#379 普查的正则漏掉了「标识符以 NES 词开头」的情形（`OamShadow`、`ppuctrl`、`oam`
 > 全不命中），所以它报 51 文件/282 次；本门按卡面负例（`OamShadow` 必须 RED）计入这些标识符，
-> 冻结基线为 75 文件/1025 次（5 术语子集 853 次）。`--write` 只能把基线写小，改大需单独 commit 说明。
+> 冻结基线为 75 文件/1025 次（5 术语子集 853 次）。present-nes 落地前，`render/` 与 `frame/nmi.rs` 并**不豁免**，它们计入基线（比卡面括注更严）。`--write` 只允许缩小基线：任何 `(file,term)` 增长都会被拒绝（`[REFUSE]` + rc=1），改大必须手工编辑 JSON 并单独 commit 说明。
