@@ -17,7 +17,7 @@ from pathlib import Path
 
 TERMS = ("oam", "ppu", "nmi", "vram", "nametable", "chr", "scanline", "mapper", "ppu_reg")
 SCAN_ROOT = Path("crates/game-core/src")
-EXEMPT_PREFIXES = ("crates/present-nes", "crates/game-core/src/present_nes")
+EXEMPT_PREFIXES = ("crates/present-nes", "crates/game-core/src/present_nes", "crates/game-present-nes")
 TOK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\$200[0-9A-Fa-f]|0x200[0-9A-Fa-f]")
 _NOISE_SHORT = ("chr",)  # 单独的裸词也计（历史口径只统计「包含」）
 

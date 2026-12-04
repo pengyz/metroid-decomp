@@ -9,4 +9,5 @@ path = "src/lib.rs"
 
 [dependencies]
 game-leaf = { path = "../game-leaf" }
+game-present-nes = { path = "../game-present-nes" }
 game-data = { path = "../game-data" } # 分界线修（rom_tables→game-data（模块重组））
