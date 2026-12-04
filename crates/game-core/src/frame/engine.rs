@@ -101,6 +101,20 @@ impl FrameEngine {
         self.oracle_drops
     }
 
+    /// 窄渲染接口（#368）：以引擎内部状态渲染一帧 256×240 RGB 到 `out`。
+    ///
+    /// 壳层/对拍工具只依赖这一个方法，不再直接读 `engine.mem.render` /
+    /// `engine.mem.oam_shadow()`；渲染态与 OAM 影子的取样口径留在这里单点定义。
+    pub fn render_rgb_into(&self, out: &mut [u8]) {
+        let pal = &self.mem.render.palette;
+        let mut bg = [0u8; 16];
+        let mut spr = [0u8; 16];
+        bg.copy_from_slice(&pal[0..16]);
+        spr.copy_from_slice(&pal[16..32]);
+        let fb = crate::render::render_frame(&self.mem.render, &bg, &spr, self.mem.oam_shadow());
+        out.copy_from_slice(&fb);
+    }
+
     /// 【#201 测试面】注入合成 oracle 表（生产路径恒用生成表，不得由这里改写）。
     #[cfg(test)]
     pub(crate) fn set_lag_oracle_for_test(&mut self, table: &'static [u32]) {

@@ -11,7 +11,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use game_core::frame::FrameEngine;
-use game_core::render::render_frame;
 use game_platform::runtime::GameDriver;
 use game_platform::{
     AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_RGB_LEN,
@@ -356,14 +355,7 @@ impl GameDriver for CoreDriver {
         self.engine.mem.joy1 = joy1;
         self.engine.mem.joy2 = joy2;
         self.engine.tick_frame();
-        let pal = &self.engine.mem.render.palette;
-        let fb = render_frame(
-            &self.engine.mem.render,
-            &slice16(&pal[0..16]),
-            &slice16(&pal[16..32]),
-            self.engine.mem.oam_shadow(),
-        );
-        self.rgb.copy_from_slice(&fb);
+        self.engine.render_rgb_into(&mut self.rgb);
     }
 
     fn video_frame(&self) -> &[u8] {
@@ -376,11 +368,6 @@ impl GameDriver for CoreDriver {
     }
 }
 
-fn slice16(s: &[u8]) -> [u8; 16] {
-    let mut out = [0u8; 16];
-    out.copy_from_slice(s);
-    out
-}
 
 #[cfg(test)]
 mod audio_tests {
