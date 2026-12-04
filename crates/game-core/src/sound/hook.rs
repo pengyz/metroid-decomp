@@ -23,8 +23,8 @@ use crate::sound::{self, SoundDataBlock};
 /// **单一实现面**：此前 `title_bridge::initialize_game` 内联过一份 SilenceMusic，
 /// 本件（抢救件#2）需要 PauseMusic，故收敛到此函数供两处共用（防第二处展开）。
 pub fn set_sfx_noise_init(mem: &mut Manager, bit: u8) {
-    let n = mem.read_ram(crate::ram_map::SFX_NOISE_INIT) | bit;
-    mem.write_ram(crate::ram_map::SFX_NOISE_INIT, n);
+    let n = mem.read_ram(crate::sound::addrs::NOISE_INIT) | bit;
+    mem.write_ram(crate::sound::addrs::NOISE_INIT, n);
 }
 
 /// `SilenceMusic: ; 07:CB8E` = `set_sfx_noise_init(mem, sfxNoise_SilenceMusic)`。
@@ -460,7 +460,7 @@ mod w3_wiring_tests {
         assert_eq!(m.read_ram(0x068D), 0, "无音路零写");
         // $0685≠0：B2B1 周期派发（0x10=bit4→index3 Kraid→GotoMusic00Init BC77 duty $92/$96）
         let mut m2 = crate::frame::Manager::default();
-        m2.write_ram(crate::ram_map::MUSIC_INIT, 0x10);
+        m2.write_ram(crate::sound::addrs::MUSIC_INIT_FLAGS, 0x10);
         sound_dispatch_chain(&mut m2, 0x065D, 0xB2B6, 0);
         assert_eq!(m2.read_ram(0x064D), 0x10, "B2B1 周期旗副本覆盖");
         assert_eq!(m2.read_ram(0x065E), 0x03, "index=3（无 Add8——asm BC46 路无 Add8）");
@@ -483,8 +483,8 @@ mod tests_multi_init_intro_music {
     #[test]
     fn sfx_multi_intro_music_lands_on_music01_init() {
         let mut m = crate::state::Manager::default();
-        m.write_ram(crate::ram_map::SFX_MULTI_INIT, 0x10);
-        let _ = sound_dispatch_chain(&mut m, crate::ram_map::SFX_MULTI_INIT, 0xB2A7, 0);
+        m.write_ram(crate::sound::addrs::MULTI_INIT, 0x10);
+        let _ = sound_dispatch_chain(&mut m, crate::sound::addrs::MULTI_INIT, 0xB2A7, 0);
         assert_eq!(m.read_ram(0x0628), 0xB6, "sfxMulti_IntroMusic 走 GotoMusic01Init（$BCA4 写 SQ1=$B6）");
         assert_eq!(m.read_ram(0x0629), 0xF6, "同上，SQ2=$F6");
     }
@@ -497,9 +497,21 @@ mod tests_multi_init_intro_music {
     #[test]
     fn sfx_multi_intro_lands_on_goto_music03_init() {
         let mut m = crate::state::Manager::default();
-        m.write_ram(crate::ram_map::SFX_MULTI_INIT, 0x80);
-        let _ = sound_dispatch_chain(&mut m, crate::ram_map::SFX_MULTI_INIT, 0xB2A7, 0);
+        m.write_ram(crate::sound::addrs::MULTI_INIT, 0x80);
+        let _ = sound_dispatch_chain(&mut m, crate::sound::addrs::MULTI_INIT, 0xB2A7, 0);
         assert_eq!(m.read_ram(0x0628), 0x34, "sfxMulti_Intro 走 GotoMusic03Init（$BC96 写 $34）");
         assert_eq!(m.read_ram(0x0629), 0x34);
+    }
+}
+
+#[cfg(test)]
+mod sound_addrs_sync_tests {
+    /// 声域地址面与 ram_map 旧常量同址（防两份字面量漂移）。
+    #[test]
+    fn addrs_mirror_ram_map() {
+        use crate::sound::addrs;
+        assert_eq!(addrs::NOISE_INIT, crate::ram_map::SFX_NOISE_INIT);
+        assert_eq!(addrs::MULTI_INIT, crate::ram_map::SFX_MULTI_INIT);
+        assert_eq!(addrs::MUSIC_INIT_FLAGS, crate::ram_map::MUSIC_INIT);
     }
 }
