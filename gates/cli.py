@@ -2917,20 +2917,41 @@ def format_report_only(report: dict) -> str:
 
 
 def cmd_report_only(args) -> int:
+    gate = getattr(args, "gate", "all")
     if args.selftest:
-        return selftest_report_only()
-    ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
-    t0 = time.monotonic()
-    report = evaluate_l4_reference_provenance(ref_dir)
-    report["seconds"] = time.monotonic() - t0
-    print(format_report_only(report))
+        rc = 0
+        if gate in ("all", "l4-reference-provenance"):
+            rc = max(rc, selftest_report_only())
+        if gate in ("all", "dependency-direction"):
+            rc = max(rc, selftest_dependency_direction())
+        return rc
+    reports: list[dict] = []
+    if gate in ("all", "l4-reference-provenance"):
+        ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
+        t0 = time.monotonic()
+        report = evaluate_l4_reference_provenance(ref_dir)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
+    if gate in ("all", "dependency-direction"):
+        root = Path(args.root) if args.root else ROOT
+        t0 = time.monotonic()
+        report = evaluate_dependency_direction(root)
+        report["seconds"] = time.monotonic() - t0
+        reports.append(report)
+    for report in reports:
+        if report.get("gate") == DEPENDENCY_GATE_NAME:
+            print(format_dependency_direction(report))
+        else:
+            print(format_report_only(report))
+        for line in report.get("problems", [])[:20]:
+            print(f"  RED: {line}")
+        for line in report.get("warnings", [])[:20]:
+            print(f"  WARN: {line}")
     if args.json:
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-    for line in report["problems"][:20]:
-        print(f"  RED: {line}")
-    for line in report["warnings"][:20]:
-        print(f"  WARN: {line}")
-    return 0 if report["state"] != "RED" else 1
+        print(json.dumps(reports if len(reports) != 1 else reports[0],
+                         ensure_ascii=False, indent=2))
+    return 0 if all(r.get("state") != "RED" for r in reports) else 1
+
 
 
 def selftest_report_only() -> int:
@@ -2971,6 +2992,181 @@ def selftest_report_only() -> int:
         print(f"[{'PASS' if red['state']=='RED' else 'FAIL'}] report-only 负向 fixture（缺 oracle）：state={red['state']}")
     print(f"report-only selftest: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- report-only 门（#371）
+# #367 迁移顺序第 2 条：dependency-direction。只报告，不参与 PASS/FAIL 计数。
+DEPENDENCY_GATE_NAME = "dependency-direction"
+DEP_KNOWN_PACKAGES = {
+    "game-core", "game-data", "game-oracle", "game-platform",
+    "game-shell-pc", "game-tools", "pack-tool",
+}
+# 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
+# - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
+# - game-core 不得依赖 shell/platform/oracle；
+# - game-data 不得依赖 core/platform/shell/oracle；
+# - game-platform 不得依赖 core/shell/oracle；
+# - shell 不得直接依赖 oracle（当前允许依赖 platform/core，见 #364 G1）；
+# - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
+DEP_FORBIDDEN = {
+    "game-core": {"game-platform", "game-shell-pc", "game-oracle"},
+    "game-data": {"game-core", "game-platform", "game-shell-pc", "game-oracle"},
+    "game-platform": {"game-core", "game-shell-pc", "game-oracle"},
+    "game-shell-pc": {"game-oracle"},
+    "game-tools": {"game-oracle"},
+    "pack-tool": {"game-oracle"},
+}
+_DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
+    """极简 Cargo.toml 直依赖读取：返回 (package, [(dep, section, path?)])。
+
+    只读 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` 的 key；
+    `dep = { package = "real", path = ".." }` 取 `package` 名。不解析 target.* 表。
+    """
+    pkg = ""
+    deps: list[tuple[str, str, str]] = []
+    section = ""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line.strip("[]").strip()
+            continue
+        if section == "package":
+            m = re.match(r'^name\s*=\s*"([^"]+)"', line)
+            if m:
+                pkg = m.group(1)
+            continue
+        if section not in _DEP_SECTIONS or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip().strip('"')
+        dep = key
+        pm = re.search(r'package\s*=\s*"([^"]+)"', val)
+        if pm:
+            dep = pm.group(1)
+        deps.append((dep, section, path.parent.as_posix()))
+    return pkg, deps
+
+
+def evaluate_dependency_direction(root: Path = ROOT) -> dict:
+    """report-only 判据（#367 §3.1 dependency-direction）：
+    - 扫 `root/crates/**/Cargo.toml`，读取 package 与 dependencies/dev/build 直依赖；
+    - 生产 crate 被 `game-oracle` 反向依赖 ⇒ RED；
+    - 按 DEP_FORBIDDEN 检查明确禁止的方向；
+    - 未知 package 记 WARN（不把新 crate 当已知层）；
+    - 外部依赖不进入判定，只计数。
+    说明：`use` 不可能跨 crate 而不在 Cargo.toml 声明直依赖，故本门以 manifest
+    为充分判据；`cargo tree` 只用于人工复核传递依赖。
+    """
+    report = {
+        "gate": DEPENDENCY_GATE_NAME,
+        "dir": str(root),
+        "state": "PASS",
+        "counts": {
+            "crates": 0, "edges": 0, "path_edges": 0,
+            "violations": 0, "unknown_crates": 0, "manifest_errors": 0,
+        },
+        "problems": [],
+        "warnings": [],
+        "crates": {},
+    }
+    counts = report["counts"]
+    problems = report["problems"]
+    warnings = report["warnings"]
+    crates_dir = root / "crates"
+    manifests = sorted(crates_dir.rglob("Cargo.toml")) if crates_dir.is_dir() else []
+    if not manifests:
+        report["state"] = "WARN"
+        warnings.append(f"未找到 crates/*/Cargo.toml：{crates_dir}")
+        return report
+    parsed: dict[str, list[tuple[str, str, str]]] = {}
+    for mf in manifests:
+        try:
+            pkg, deps = _cargo_manifest_edges(mf)
+        except OSError as exc:
+            counts["manifest_errors"] += 1
+            problems.append(f"{mf}: 读取失败 {exc}")
+            continue
+        if not pkg:
+            counts["manifest_errors"] += 1
+            problems.append(f"{mf}: 缺 [package].name")
+            continue
+        counts["crates"] += 1
+        parsed[pkg] = deps
+        report["crates"][pkg] = mf.relative_to(root).as_posix()
+        if pkg not in DEP_KNOWN_PACKAGES:
+            counts["unknown_crates"] += 1
+            warnings.append(f"{pkg}: 未登记层（新 crate 需登记后再转阻断）")
+    for pkg, deps in sorted(parsed.items()):
+        for dep, section, parent in deps:
+            counts["edges"] += 1
+            if dep in DEP_KNOWN_PACKAGES:
+                counts["path_edges"] += 1
+            if dep == "game-oracle" and pkg != "game-oracle":
+                counts["violations"] += 1
+                problems.append(f"{pkg}: {section} 依赖 game-oracle（生产/工具不得依赖对拍宿主）")
+            if dep in DEP_FORBIDDEN.get(pkg, set()):
+                counts["violations"] += 1
+                problems.append(f"{pkg}: {section} 依赖 {dep}（禁止方向）")
+    if problems:
+        report["state"] = "RED"
+    elif warnings:
+        report["state"] = "WARN"
+    return report
+
+
+def run_dependency_direction() -> dict:
+    t0 = time.monotonic()
+    report = evaluate_dependency_direction()
+    report["seconds"] = time.monotonic() - t0
+    return report
+
+
+def format_dependency_direction(report: dict) -> str:
+    c = report.get("counts", {})
+    state = report.get("state", "WARN")
+    return (f"[REPORT-ONLY {state:<9}] {DEPENDENCY_GATE_NAME:<24} "
+            f"({report.get('seconds', 0.0):6.2f}s, ENABLED, README: report-only) "
+            f"crates={c.get('crates', 0)} edges={c.get('edges', 0)} "
+            f"path_edges={c.get('path_edges', 0)} violations={c.get('violations', 0)} "
+            f"unknown_crates={c.get('unknown_crates', 0)} manifest_errors={c.get('manifest_errors', 0)}"
+            f" —— report-only：不参与 PASS24/FAIL0 计数，RED 也不阻断 CHECK；"
+            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}")
+
+
+def selftest_dependency_direction() -> int:
+    """自检：临时 crate 树正向 PASS，加入 game-core→game-platform 必须 RED。"""
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="depdir-selftest-") as td:
+        root = Path(td)
+        crates = root / "crates"
+        def write(name: str, body: str) -> None:
+            d = crates / name
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "Cargo.toml").write_text(body, encoding="utf-8")
+        write("game-data", '[package]\nname = "game-data"\n[dependencies]\n')
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\ngame-data = { path = "../game-data" }\n')
+        write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
+        write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
+                               'game-core = { path = "../game-core" }\n')
+        write("game-oracle", '[package]\nname = "game-oracle"\n[dependencies]\n'
+                             'game-core = { path = "../game-core" }\n')
+        good = evaluate_dependency_direction(root)
+        ok = ok and good["state"] == "PASS"
+        print(f"[{'PASS' if good['state']=='PASS' else 'FAIL'}] dependency-direction 正向 fixture：state={good['state']}")
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
+                           'game-data = { path = "../game-data" }\n'
+                           'game-platform = { path = "../game-platform" }\n')
+        red = evaluate_dependency_direction(root)
+        ok = ok and red["state"] == "RED" and red["counts"]["violations"] == 1
+        print(f"[{'PASS' if red['state']=='RED' else 'FAIL'}] dependency-direction 负向 fixture（game-core→game-platform）：state={red['state']} violations={red['counts']['violations']}")
+    print(f"dependency-direction selftest: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
 
 
 GATES: list[tuple[str, str, str, str, object]] = [
@@ -3241,6 +3437,7 @@ def cmd_check(args) -> int:
         print(line)
     # report-only 门（#369）：单独打印，不进入 GATES/summarize，绝不改变 PASS24/FAIL0 口径。
     print(format_report_only(run_report_only()))
+    print(format_dependency_direction(run_dependency_direction()))
     ratchet_ok = True
     for key, old, new, state in rows:
         verdict = "FAIL" if state.startswith("FAIL") else ("WARN" if state.startswith("PENDING") else "OK")
@@ -4722,9 +4919,12 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--ref-dir", help="参考图根目录（默认 shots_fceux/gen1）")
+    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction"),
+                      default="all", help="选择 report-only 门（默认全部）")
+    p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
+    p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
     p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")
-    p_ro.add_argument("--selftest", action="store_true", help="临时 fixture 正向 PASS/缺字段 RED 自检")
+    p_ro.add_argument("--selftest", action="store_true", help="临时 fixture 正向 PASS/负向 RED 自检")
     p_ro.set_defaults(func=cmd_report_only)
     sub.add_parser(
         "sync-anchors",
