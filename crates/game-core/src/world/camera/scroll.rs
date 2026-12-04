@@ -89,7 +89,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
     if mem.room_number().wrapping_add(1) != 0 {
         return; // RoomNumber≠FF：装载任务未竟
     }
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     if dir & 2 == 0 {
         // 竖滚径（CheckUpdateNameTableVertical ; 07:E571 → EndOfRoomVertical $E57C）
         // 阈值表 `CheckUpdateNameTableVertical_ScrollYThresholds ; 07:E55E` = `07 00`
@@ -105,7 +105,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
         return;
     }
     let threshold: u8 = if dir == 3 { 0 } else { 7 };
-    if mem.read_ram(crate::ram_map::SCROLL_X) & 0x07 != threshold {
+    if mem.scroll_x() & 0x07 != threshold {
         return;
     }
     if dir != mem.read_ram(0x004A) {
@@ -128,8 +128,8 @@ pub fn stream_column_kick(mem: &mut Manager) {
     // 【asm 正源】VRAMStructWrite 入口复位地址锁存（$2002 读（render.rs reset_addr_latch
     // 注））——防 2006 对相位错位（列写落错址根因面）。
     mem.render.reset_addr_latch();
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
-    let idx = (mem.read_ram(crate::ram_map::SCROLL_X) & 0xF8) >> 3;
+    let dir = mem.scroll_dir();
+    let idx = (mem.scroll_x() & 0xF8) >> 3;
     let y = (mem.read_ram(0x00FF) ^ dir) & 1; // GetNameTableAtScrollDir（EB85）
     let src = 0x6000u16 + (y as u16) * 0x400; // RoomRAMAddrs（E562）
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 }; // PPUAddrs（E560）
@@ -149,7 +149,7 @@ pub fn stream_column_kick(mem: &mut Manager) {
 pub fn stream_row_kick(mem: &mut Manager) {
     mem.frame_streamed = true; // 每帧工作量计费 V1：本拍含流送行写
     mem.render.reset_addr_latch();
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     let off = ((mem.read_ram(crate::ram_map::SCROLL_Y) & 0xF8) as u16) << 2;
     let y = (mem.read_ram(0x00FF) ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
     let src = 0x6000u16 + (y as u16) * 0x400 + off;
@@ -237,12 +237,12 @@ pub(crate) fn scroll_right(mem: &mut Manager) -> bool {
 }
 
 pub(crate) fn scroll_up(mem: &mut Manager) -> bool {
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     if dir != 0 {
         if dir != 1 {
             return false; // 横滚不能竖滚（@cantScroll）
         }
-        mem.write_ram(crate::ram_map::SCROLL_DIR, 0);
+        mem.set_scroll_dir(0);
         if mem.read_ram(crate::ram_map::SCROLL_Y) != 0 {
             mem.write_ram(crate::ram_map::MAP_POS_Y,
                           mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_sub(1));
@@ -285,12 +285,12 @@ pub(crate) fn scroll_up(mem: &mut Manager) -> bool {
 /// @noNameTableSwitch: inx / ScrollVertically_Merge: stx ScrollY
 /// ```
 pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);
+    let dir = mem.scroll_dir();
     if dir != 1 {
         if dir != 0 {
             return false; // 横滚（2/3）不能竖滚（dex 后 bpl ⇒ cantScroll）
         }
-        mem.write_ram(crate::ram_map::SCROLL_DIR, 1);
+        mem.set_scroll_dir(1);
         if mem.read_ram(crate::ram_map::SCROLL_Y) != 0 {
             mem.write_ram(crate::ram_map::MAP_POS_Y,
                           mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_add(1));

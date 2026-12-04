@@ -36,11 +36,11 @@ impl<'a> Manager {
 
 impl Camera<'_> {
     pub fn scroll_x(&self) -> u8 {
-        self.mem.read_ram(crate::ram_map::SCROLL_X)
+        self.mem.scroll_x()
     }
 
     pub fn set_scroll_x(&mut self, v: u8) {
-        self.mem.write_ram(crate::ram_map::SCROLL_X, v);
+        self.mem.set_scroll_x(v);
     }
 
     pub fn scroll_y(&self) -> u8 {
@@ -52,11 +52,11 @@ impl Camera<'_> {
     }
 
     pub fn dir(&self) -> u8 {
-        self.mem.read_ram(crate::ram_map::SCROLL_DIR)
+        self.mem.scroll_dir()
     }
 
     pub fn set_dir(&mut self, v: u8) {
-        self.mem.write_ram(crate::ram_map::SCROLL_DIR, v);
+        self.mem.set_scroll_dir(v);
     }
 
     pub fn map_x(&self) -> u8 {
@@ -113,7 +113,7 @@ mod tests_camera {
         m.camera().set_scroll_x(0x7F);
         m.camera().set_map_x(5);
         m.camera().set_dir(dir::RIGHT);
-        assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0x7F);
+        assert_eq!(m.scroll_x(), 0x7F);
         assert_eq!(m.camera().map_x(), 5);
         assert_eq!(m.camera().dir(), dir::RIGHT);
     }

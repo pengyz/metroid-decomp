@@ -341,11 +341,11 @@ mod tests {
         mem.set_tb_delay(0, 1);
         mem.set_tb_type(0, 4);
         // FrameCount & 3 != 0 ⇒ 本帧不动
-        mem.write_ram(crate::ram_map::FRAME_COUNT, 0x01); // 见下：FrameCount 无写口
+        mem.set_frame_count(0x01); // 见下：FrameCount 无写口
         update_all_tile_blasts(&mut mem);
         assert_eq!(mem.tb_delay(0), 1);
         // FrameCount & 3 == 0 ⇒ 减到 0，转 4 并取 RESPAWN_ANIM_INDEX[4]=1
-        mem.write_ram(crate::ram_map::FRAME_COUNT, 0x04);
+        mem.set_frame_count(0x04);
         update_all_tile_blasts(&mut mem);
         assert_eq!(mem.tb_routine(0), 4);
         assert_eq!(mem.tb_anim_index(0), 1);

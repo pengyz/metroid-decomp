@@ -106,7 +106,7 @@ pub fn update_elevator(mem: &mut Manager) {
 /// `DrawElevator`（$D806）：`lda FrameCount / lsr / bcc rts`——**隔帧显示**
 /// （FrameCount bit0=1 才画；`lsr` 把 bit0 移进 carry）。
 fn draw_elevator(mem: &mut Manager) {
-    if mem.read_ram(crate::ram_map::FRAME_COUNT) & 0x01 == 1 {
+    if mem.frame_count() & 0x01 == 1 {
         crate::render::oam::obj_draw_frame(mem, ELEV_PAGE);
     }
 }
@@ -391,7 +391,7 @@ pub fn samus_elevator(mem: &mut Manager) {
             mem.write_ram(SAMUS + S_Y, y);
         }
         // jmp LD47E：隔帧（FrameCount/2）画
-        if mem.read_ram(crate::ram_map::FRAME_COUNT) & 0x01 == 1 {
+        if mem.frame_count() & 0x01 == 1 {
             crate::samus::physics::set_mirror_cntrl_bit(mem);
             crate::render::oam::anim_draw_object(mem, 0x00, 0x01);
         }
@@ -404,7 +404,7 @@ pub fn samus_elevator(mem: &mut Manager) {
         crate::render::oam::anim_draw_object(mem, 0x00, 0x01);
         return;
     }
-    if mem.read_ram(crate::ram_map::FRAME_COUNT) & 0x01 == 1 {
+    if mem.frame_count() & 0x01 == 1 {
         crate::samus::physics::set_mirror_cntrl_bit(mem);
         crate::render::oam::anim_draw_object(mem, 0x00, 0x01);
     }

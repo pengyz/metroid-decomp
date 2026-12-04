@@ -44,14 +44,14 @@ pub fn more_init(mem: &mut Manager) {
     // 命中门挡位即拒滚（Fix1-B）。
     clear_scroll_blocks(mem);
     mem.write_ram(0x0030, 1); // SpareMem30
-    mem.write_ram(crate::ram_map::SCROLL_DIR, 2); // ScrollDir=2（横房）——【勘误修】$49！
+    mem.set_scroll_dir(2); // ScrollDir=2（横房）——【勘误修】$49！
     // AreaMapPosX/Y（各 area bank $95D7/$95D8）——**走区头段**，不再有 Rust 抄本。
-    let hdr = game_data::assets::area_header((mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as u8);
+    let hdr = game_data::assets::area_header((mem.in_area_raw() & 0x0F) as u8);
     mem.write_ram(0x0050, hdr.map_x); // MapPosX（constants_ram:543）
     mem.write_ram(0x004F, hdr.map_y); // MapPosY（constants_ram:542）
     // AreaPaletteToggle（各 area bank $95DA，ROM）——**旧读 $6885 是错址**（WRAM 项扫计数区
     // ⇒ 恒 0 ⇒ 电梯换区 `PaletteToggle^=7` 后 pending 差 1 ⇒ 载错调色板；L4 elevprobe2 实证）。
-    let pt = game_data::assets::area_pal_toggle(mem.read_ram(crate::ram_map::IN_AREA))
+    let pt = game_data::assets::area_pal_toggle(mem.in_area_raw())
         .unwrap_or_else(|| crate::unported!("bank07:CA30-pal-toggle"));
     mem.write_ram(0x0076, pt); // PaletteToggle（constants_ram:609）
     mem.set_room_number(0xFF); // RoomNumber=$FF（constants_ram:567——undefined room）
@@ -119,7 +119,7 @@ pub fn screen_nmi_off(mem: &mut Manager) {
     let pm = mem.read_ram(crate::ram_map::PPUMASK_ZP) & !0x18;
     mem.write_ram(crate::ram_map::PPUMASK_ZP, pm);
     mem.write_io(0x2001, pm); // WriteAndWait 的 NMI 落点（同 tick 近似）
-    let pc = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & !0x80;
+    let pc = mem.ppuctrl_zp() & !0x80;
     mem.write_ram(crate::ram_map::PPUCTRL_ZP, pc);
     mem.write_io(0x2000, pc); // asm `sta PPUCTRL`（NMI 关）
 }
@@ -165,7 +165,7 @@ pub fn copy_map(mem: &mut Manager) {
 /// AreaPointers_ROM→AreaPointers_RAM（$3B-$48——7 指针结构体）。
 /// ROM 侧按 `InArea&$0F` 选区 bank（五区已烘焙——区域未覆盖时 fail-loud D7）。
 pub fn copy_area_pointers(mem: &mut Manager) {
-    let area = mem.read_ram(crate::ram_map::IN_AREA) & 0x0F;
+    let area = mem.in_area_raw() & 0x0F;
     let rom = AREA_POINTERS_BY_AREA
         .get(area as usize)
         .unwrap_or_else(|| crate::unported!("bank07:959A-area"));
@@ -180,7 +180,7 @@ pub fn copy_area_pointers(mem: &mut Manager) {
 /// →RoomNumber($5A)+特别房音乐（$79——AreaItemRoomNumbers 7 项）。
 /// 返回 **true=取得房间号（可滚）**（asm carry 反形：CF=1=失败）。
 pub fn get_room_num(mem: &mut Manager) -> bool {
-    let dir = mem.read_ram(crate::ram_map::SCROLL_DIR); // ScrollDir
+    let dir = mem.scroll_dir(); // ScrollDir
     if dir >= 2 {
         // 横滚面（asm `lsr/beq` 分流：2/3=横）：ScrollBlock 门（门挡=停滚语义）
         let a: u8 = if dir == 2 { 1 } else { 2 }; // asm `rol/adc #$FF`：1（左）/2（右）
@@ -320,7 +320,7 @@ pub fn setup_room(mem: &mut Manager) {
     // RoomPtrTable 查表（**asm `lda (AreaPointers_RAM.RoomPtrTable),y` 经 $3B/$3C 间接**——
     // 基址拷自当前区 bank $959A，表按区分发：0=Brinstar $A314 47 项 / 1=Norfair $A21B 46 项；
     // 折叠等价：直查该区烘焙表（表值与 ROM 逐字节同——各件头注自证），asm 形=间接查 ROM）。
-    let area = mem.read_ram(crate::ram_map::IN_AREA) & 0x0F;
+    let area = mem.in_area_raw() & 0x0F;
     let ptr = game_data::assets::room_ptr(area, room as usize)
         .unwrap_or_else(|| crate::unported!("bank07:A314-RoomPtrTable-oob"));
     mem.write_ram(0x0033, ptr as u8); // RoomPtr lo（constants_ram:508）

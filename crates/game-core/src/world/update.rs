@@ -87,7 +87,7 @@ fn do_one_door_scroll(mem: &mut Manager, x: u8) {
 /// `ToggleScroll ; 07:E252`：ScrollDir ^= $03；返回 MirrorCntrl ^ $08，随后
 /// `sta MirrorCntrl / stx DoorEntryStatus`。
 fn toggle_scroll_and_finish(mem: &mut Manager, x: u8) {
-    let dir = mem.read_ram(ram_map::SCROLL_DIR) ^ 0x03;
+    let dir = mem.scroll_dir() ^ 0x03;
     mem.write_ram(ram_map::SCROLL_DIR, dir);
     let mirror = mem.read_ram(ram_map::MIRROR_CNTRL) ^ 0x08;
     mem.write_ram(ram_map::MIRROR_CNTRL, mirror);
