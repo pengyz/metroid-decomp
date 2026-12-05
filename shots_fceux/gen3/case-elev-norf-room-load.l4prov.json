@@ -1,0 +1,31 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "dd03c5f7987caf36ac3ec2b704d6271fb8a129cd5ed461b0334c9e9be889e735",
+  "case": "case-elev-norf-room-load",
+  "input_schedule_sha256": "9c2dbb9164cb1cb03421c2087eb1029864c63096fc1ae988d8f30cfca92bd00f",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 1800,
+  "artifacts": {
+    "case-elev-norf-room-load_f00800_intro-end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+    "case-elev-norf-room-load_f00960_armed.png": "02c7a8b7ef93c660be3c6d6de3bf80056df6258ca907db131ae6389dd008d7f1",
+    "case-elev-norf-room-load_f01040_idle-check.png": "baab8a34ef2fc229015c88e9ebdbdfa132fa22b8ac5d899bff0dfcfc3dacea3e",
+    "case-elev-norf-room-load_f01120_activate.png": "dc4b5f12b80eb272b85c375562037bf581800074023c6b006c32797d81d8b898",
+    "case-elev-norf-room-load_f01200_moving.png": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+    "case-elev-norf-room-load_f01207_transition-core.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+    "case-elev-norf-room-load_f01300_fading.png": "0bd5b3cb50155f60d6aa04ebc336acd52a0006db639e643d317885d89bf6e755",
+    "case-elev-norf-room-load_f01420_transition.png": "0337cffd508eea2c6fae598f0a75f71f15b53303c938f425bd4ad547117e887a",
+    "case-elev-norf-room-load_f01560_settle.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+    "case-elev-norf-room-load_f01620_load.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+    "case-elev-norf-room-load_f01700_done.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+    "case-elev-norf-room-load_f01600_end.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+  },
+  "checklist": {
+    "double_run": "single-run"
+  },
+  "generation": "gen3"
+}

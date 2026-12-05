@@ -122,8 +122,8 @@ def build_lua(plan: dict, out_dir: Path, frames: int, shift: int = 0) -> str:
         if ef < 1:
             continue
         a = _letters(e["addr"])
-        v = int(str(e["value"]), 16) if all(ch in "0123456789abcdefABCDEF" for ch in str(e["value"])) and \
-            not str(e["value"]).isdigit() else int(e["value"])
+        # case DSL 的 fixture 值统一是十六进制；纯数字（如 74/83/80/23）不能走十进制。
+        v = int(str(e["value"]), 16)
         lines.append(f'fx[#fx+1]={{f={ef},a=0x{a},v={v}}}')
     lines.append(r'''
 for f=1,frames do

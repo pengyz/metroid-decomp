@@ -1,0 +1,452 @@
+{
+  "schema": "l4-fceux-gen3",
+  "judge": "inner224-palette-remap",
+  "note": "FCEUX 256x224 vs Rust 240 裁行8..231；调色板最近邻映射；无容差",
+  "rows": [
+    {
+      "case": "case-elev-norf-room-load",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "dd03c5f7987caf36ac3ec2b704d6271fb8a129cd5ed461b0334c9e9be889e735",
+        "case": "case-elev-norf-room-load",
+        "input_schedule_sha256": "9c2dbb9164cb1cb03421c2087eb1029864c63096fc1ae988d8f30cfca92bd00f",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1800,
+        "artifacts": {
+          "case-elev-norf-room-load_f00800_intro-end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-elev-norf-room-load_f00960_armed.png": "02c7a8b7ef93c660be3c6d6de3bf80056df6258ca907db131ae6389dd008d7f1",
+          "case-elev-norf-room-load_f01040_idle-check.png": "baab8a34ef2fc229015c88e9ebdbdfa132fa22b8ac5d899bff0dfcfc3dacea3e",
+          "case-elev-norf-room-load_f01120_activate.png": "dc4b5f12b80eb272b85c375562037bf581800074023c6b006c32797d81d8b898",
+          "case-elev-norf-room-load_f01200_moving.png": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+          "case-elev-norf-room-load_f01207_transition-core.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+          "case-elev-norf-room-load_f01300_fading.png": "0bd5b3cb50155f60d6aa04ebc336acd52a0006db639e643d317885d89bf6e755",
+          "case-elev-norf-room-load_f01420_transition.png": "0337cffd508eea2c6fae598f0a75f71f15b53303c938f425bd4ad547117e887a",
+          "case-elev-norf-room-load_f01560_settle.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+          "case-elev-norf-room-load_f01620_load.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+          "case-elev-norf-room-load_f01700_done.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+          "case-elev-norf-room-load_f01600_end.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        "checklist": {
+          "double_run": "single-run"
+        },
+        "generation": "gen3"
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 4263,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f00800_intro-end.png",
+          "tag": "intro-end",
+          "frame": 800,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4315,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f00960_armed.png",
+          "tag": "armed",
+          "frame": 960,
+          "ref_sha256": "02c7a8b7ef93c660be3c6d6de3bf80056df6258ca907db131ae6389dd008d7f1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4165,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01040_idle-check.png",
+          "tag": "idle-check",
+          "frame": 1040,
+          "ref_sha256": "baab8a34ef2fc229015c88e9ebdbdfa132fa22b8ac5d899bff0dfcfc3dacea3e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3888,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01120_activate.png",
+          "tag": "activate",
+          "frame": 1120,
+          "ref_sha256": "dc4b5f12b80eb272b85c375562037bf581800074023c6b006c32797d81d8b898"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3891,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01200_moving.png",
+          "tag": "moving",
+          "frame": 1200,
+          "ref_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": null,
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01207_transition-core.png",
+          "tag": "transition-core",
+          "frame": 1207,
+          "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 230,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            33
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01300_fading.png",
+          "tag": "fading",
+          "frame": 1300,
+          "ref_sha256": "0bd5b3cb50155f60d6aa04ebc336acd52a0006db639e643d317885d89bf6e755"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 754,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            93
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01420_transition.png",
+          "tag": "transition",
+          "frame": 1420,
+          "ref_sha256": "0337cffd508eea2c6fae598f0a75f71f15b53303c938f425bd4ad547117e887a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01560_settle.png",
+          "tag": "settle",
+          "frame": 1560,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01620_load.png",
+          "tag": "load",
+          "frame": 1620,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01700_done.png",
+          "tag": "done",
+          "frame": 1700,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norf-room-load_f01600_end.png",
+          "tag": "end",
+          "frame": 1600,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        }
+      ]
+    },
+    {
+      "case": "case-elev-norfair-transition",
+      "prov": {
+        "schema": 3,
+        "side": "emu",
+        "oracle": "fceux-2.2.3",
+        "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+        "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+        "scenario_sha256": "7edfb1841508591dcb4365543baaeae22981655964cb5ed01e52536e52c790c9",
+        "case": "case-elev-norfair-transition",
+        "input_schedule_sha256": "9c2dbb9164cb1cb03421c2087eb1029864c63096fc1ae988d8f30cfca92bd00f",
+        "capture_api": "gui.savescreenshotas",
+        "frame_origin": "frame-start",
+        "frames": 1600,
+        "artifacts": {
+          "case-elev-norfair-transition_f00800_intro-end.png": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f",
+          "case-elev-norfair-transition_f00960_armed.png": "02c7a8b7ef93c660be3c6d6de3bf80056df6258ca907db131ae6389dd008d7f1",
+          "case-elev-norfair-transition_f01040_idle-check.png": "baab8a34ef2fc229015c88e9ebdbdfa132fa22b8ac5d899bff0dfcfc3dacea3e",
+          "case-elev-norfair-transition_f01120_activate.png": "dc4b5f12b80eb272b85c375562037bf581800074023c6b006c32797d81d8b898",
+          "case-elev-norfair-transition_f01200_moving.png": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85",
+          "case-elev-norfair-transition_f01207_transition-core.png": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded",
+          "case-elev-norfair-transition_f01300_fading.png": "0bd5b3cb50155f60d6aa04ebc336acd52a0006db639e643d317885d89bf6e755",
+          "case-elev-norfair-transition_f01420_transition.png": "0337cffd508eea2c6fae598f0a75f71f15b53303c938f425bd4ad547117e887a",
+          "case-elev-norfair-transition_f01560_settle.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52",
+          "case-elev-norfair-transition_f01600_end.png": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        "checklist": {
+          "double_run": "single-run"
+        },
+        "generation": "gen3"
+      },
+      "cells": [
+        {
+          "status": "diff",
+          "diff_pixels": 4263,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f00800_intro-end.png",
+          "tag": "intro-end",
+          "frame": 800,
+          "ref_sha256": "cc6480406e24def4eac97f6dc35afe51e71307fecc0f10f6000e76738ce91a5f"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4315,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f00960_armed.png",
+          "tag": "armed",
+          "frame": 960,
+          "ref_sha256": "02c7a8b7ef93c660be3c6d6de3bf80056df6258ca907db131ae6389dd008d7f1"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 4165,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01040_idle-check.png",
+          "tag": "idle-check",
+          "frame": 1040,
+          "ref_sha256": "baab8a34ef2fc229015c88e9ebdbdfa132fa22b8ac5d899bff0dfcfc3dacea3e"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3888,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01120_activate.png",
+          "tag": "activate",
+          "frame": 1120,
+          "ref_sha256": "dc4b5f12b80eb272b85c375562037bf581800074023c6b006c32797d81d8b898"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 3891,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            223
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01200_moving.png",
+          "tag": "moving",
+          "frame": 1200,
+          "ref_sha256": "e702c48c88f1a87865154cecbb7608350774a019d6b7a3db2febb93683803a85"
+        },
+        {
+          "status": "match",
+          "diff_pixels": 0,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": null,
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01207_transition-core.png",
+          "tag": "transition-core",
+          "frame": 1207,
+          "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 230,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            33
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01300_fading.png",
+          "tag": "fading",
+          "frame": 1300,
+          "ref_sha256": "0bd5b3cb50155f60d6aa04ebc336acd52a0006db639e643d317885d89bf6e755"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 754,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            93
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01420_transition.png",
+          "tag": "transition",
+          "frame": 1420,
+          "ref_sha256": "0337cffd508eea2c6fae598f0a75f71f15b53303c938f425bd4ad547117e887a"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01560_settle.png",
+          "tag": "settle",
+          "frame": 1560,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        },
+        {
+          "status": "diff",
+          "diff_pixels": 518,
+          "whitelist_hits": 0,
+          "total_pixels": 57344,
+          "diff_rows": [
+            0,
+            183
+          ],
+          "diff_only_clip_band": false,
+          "window": "rust rows 8..231 vs fceux rows 0..223",
+          "uncompared_rows": 16,
+          "file": "case-elev-norfair-transition_f01600_end.png",
+          "tag": "end",
+          "frame": 1600,
+          "ref_sha256": "34e7487079b9453d2b1189428701f5b2e3a8fe25e7d2a2251f6684121c5dda52"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "cells": 22,
+    "match": 2,
+    "diff": 20,
+    "blocked": 19
+  },
+  "generation": "gen3"
+}
