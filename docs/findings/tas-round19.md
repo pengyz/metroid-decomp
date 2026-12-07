@@ -56,6 +56,8 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 
 ## 6. #427 试作与读数（2026-12-07，crates 已回滚）
 
+本卡先红同 §1（命令与读数一致：HEAD 2400 `--start 28` → 首分歧 f467 `$0405` 5B、diverge 1917/2362）。
+
 按 #426 `boot-wait-ownership.md` §4 在写面内试作「world 声明等待、frame 拥有边界」：
 `Manager.boot_iter_pending`、`begin_boot_iter_wait()`（MoreInit 两处 `iter_wait` 改调）、
 `consume_boot_iter_wait()`、`boot_iter_waiting()`，并在 `main_loop_iter` 尾对等待拍
@@ -80,3 +82,93 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 真实迭代形态（否则任何等待状态都会误伤它）。建议另开两张卡：
 ①`frame/` 首 GE FC 纪元 + 敌人首拍槽组（含单测改造）；
 ②`world/` 等待声明接口与状态机的正式落地。
+
+### 6.1 两版可重放补丁（共 5 处公共改动 + A/B 各 1 处引擎差异）
+
+公共改动（A、B 相同）：
+
+```diff
+--- a/crates/game-core/src/state.rs
++++ b/crates/game-core/src/state.rs
+     pub fc_inced_this_tick: bool,
++    /// #427：boot 迭代边界——本迭代挂起的 WaitNMIPass 等待门数（>0=例程体内等待）。
++    pub boot_iter_pending: u8,
+@@ impl Default for Manager::default()
+-               iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
++               iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false, boot_iter_pending: 0,
+
+--- a/crates/game-core/src/frame/memory.rs
++++ b/crates/game-core/src/frame/memory.rs
+     pub fn iter_wait(&mut self) {
+         self.iter_gates.push(1);
+     }
++
++    pub fn begin_boot_iter_wait(&mut self) {
++        self.boot_iter_pending = self.boot_iter_pending.saturating_add(1);
++        self.iter_wait();
++    }
++    pub fn boot_iter_waiting(&self) -> bool { self.boot_iter_pending > 0 }
++    pub fn consume_boot_iter_wait(&mut self) -> bool {
++        if self.boot_iter_pending > 0 { self.boot_iter_pending -= 1; }
++        self.boot_iter_pending == 0
++    }
+
+--- a/crates/game-core/src/world/room_load.rs
++++ b/crates/game-core/src/world/room_load.rs
+ ;; 行 37（MoreInit 的 ScreenOff 等待）与行 105（ScreenOn 等待）
+-    mem.iter_wait();
++    mem.begin_boot_iter_wait();
+
+--- a/crates/game-core/src/frame/tick.rs（main_loop_iter 尾）
++++ b/crates/game-core/src/frame/tick.rs
+-    if title_chain_iter && !mem.iter_gates.is_empty() {
++    if mem.boot_iter_waiting() {
++        mem.iter_span_fc = true;              // 等待拍：迭代未结束，不自增
++    } else if title_chain_iter && !mem.iter_gates.is_empty() {
+```
+
+引擎差异：
+
+```diff
+--- a/crates/game-core/src/frame/engine.rs   （A 版：等待拍跳过派发）
+@@ cfg PostSpin | MainLoop
++                } else if self.mem.boot_iter_waiting() {
++                    // 等待拍：不派发新迭代
+                 } else {
+                     if !self.oracle_lag { super::tick::main_loop_iter(&mut self.mem); ... }
+@@ fn settle_iteration(&mut self)
++        if self.mem.boot_iter_waiting() && !self.mem.consume_boot_iter_wait() {
++            self.mem.set_nmi_status(0);
++            return;
++        }
+         self.mem.world_apply_deferred_screen_on();
+```
+
+```diff
+--- a/crates/game-core/src/frame/engine.rs   （B 版：照常派发、只抑制自增）
+@@ fn settle_iteration(&mut self)
++        if self.mem.boot_iter_waiting() {
++            self.mem.set_nmi_status(0);
++            return;
++        }
+@@ fn end_of_tick_gate(&mut self) -> remove(0) 之后
++            if self.mem.boot_iter_waiting() {
++                self.mem.consume_boot_iter_wait();   // 一个等待门=一个等待拍
++            }
+```
+
+复跑命令（两版各自 apply 后执行；结果应与 §6 表一致）：
+
+```bash
+cargo build -q -p game-core
+python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/r427parity.json
+cargo test -q -p game-oracle --test card_e_animi_anchor
+cargo test -q -p game-core --lib fc_increments
+```
+
+### 6.2 关于 `fc_increments_once_per_iteration` 变红
+
+该单测用 `Manager::default()` 连调 10 次 `main_loop_iter`，把每次调用当作一个独立迭代；
+boot 状态机生效后，默认路径第一轮就会置 `boot_iter_pending`，被抑制的增量超过契约允许
+（df<8）。判定：**属实现卡的「测试改造项」（改成可注入起点的真实迭代形态），不是
+「等待状态机此路不通」的证据**；§6 的否证结论只依赖 A/B 的 parity 与 card_e 读数。
