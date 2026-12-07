@@ -16,6 +16,21 @@
 | `pc-shell` | 宿主：窗口、资产、输入、把 present 描述映射成 platform 的硬件类型（`crates/pc-shell/src/render_state.rs:698` `game_platform::ppu::Sprite { y, tile, attr, x }`） | shell → game/platform |
 | `verify` | 验证仪器（tas-compare/update-compare），零第三方依赖 | 独立 |
 
+### 1.1 逐 crate 证据表（`Cargo.toml` 原文 + `lib.rs` 首行 + public 面）
+
+| crate | `[dependencies]`（原文，节选） | `lib.rs` 首 1–2 行 | public 面（对外类型/trait 一句） |
+|---|---|---|---|
+| `contract` | **无**（`Cargo.toml` 的 `[dependencies]` 段为空） | `//! 逆向契约层：只放**有 ROM 出处**的常量与纯函数。` | `SlotRange`、`slot_of(lane, order)` 等纯函数（`contract/src/lib.rs`） |
+| `domain` | `contract = { path = "../contract" }` | `//! 域契约层：只放**接口与类型**，不放实现、不放 ROM 事实。` | `pub mod {motion,boot,adventure,menu,password,present,stg,view}`、`PresentFrame`（re-export） |
+| `subsystem/*`（统计 `stg`/`password`/`boot`/`adventure`/`menu` 五个） | 均 `domain = { path = "../../domain" }`；`adventure` 另加 `stg = { path = "../stg" }` | 各子系统状态机（如 `stg` 的 `lib.rs` 头注释即 dungeon/stage 语义） | 各 crate 只暴露 `pub mod`/状态机入口与输入输出事件类型 |
+| `game` | `ui`、`contract`、`domain`、`stg`、`password`、`boot`、`adventure`、`menu`、`present`（全部 path 依赖） | `//! game-core —— 纯逻辑核心（AGENTS.md §2 红线：无 I/O、无平台依赖；` / `//! 确定性 = 虚拟时钟 Clock + GameRng；逻辑 tick 锁 60Hz）。` | `pub mod stg`、`pub use stg::dungeon` 等（语义模块） |
+| `present` | `domain = { path = "../domain" }`、`game-data = { path = "../game-data" }` | `//! L3 呈现描述层：只描述「要画什么、属于哪条车道」，不含页、扫描线或任何 PPU 概念。` | `Layer`、`SpriteInstance`（`present/src/lib.rs:9,18`） |
+| `game-platform` | `flate2 = "1"`、`contract`、`present`（+ `assets`，见 Cargo.toml） | `//! game-platform —— 平台 trait 缝（Stage A 扩展缝占位，AGENTS.md §2/D2）。` | `pub mod {slots,loopy,ppu,renderer,backend_pc,visual,…}`；硬件类型 `ppu::Sprite`、`compose` |
+| `pc-shell` | `game`、`game-platform`、`game-oracle`、`assets`、`assetgen`、`minifb`、`serde_json` 等 | `//! pc-shell 通用库：宿主/渲染/对拍引擎。` | 宿主入口 `set_attrib_pixels`/`attrib_pixels`、`pub mod dump_util` 等；窗口/输入在 bin |
+| `verify` | **无**（零第三方依赖） | `//! TAS 原生 ↔ 重放比对的可复用实现（零第三方依赖）。` | `pub mod updates`、`Row`、`parse_native`（对拍仪器） |
+
+> 证据取法：上表每格直接抄自 `/home/peng/workspace/GuardicGaidenRemake/crates/<crate>/Cargo.toml` 与 `src/lib.rs`（2026-12-07 当前树）。
+
 ## 2. Guardic 的硬件抽象切法（3 个真实例子）
 
 1. **硬件类型单点**：`crates/game-platform/src/ppu.rs:51` `pub struct Sprite { y, tile, attr, x }`（OAM 条目 4B 布局），`compose()`（`:156`）产出 `ComposedFrame` —— PPU/OAM/扫描线语义只在 platform 层出现。
@@ -25,6 +40,8 @@
 一句话：**硬件概念收敛在 `game-platform`，逻辑层只认识 `present` 的中性描述，`domain` 用注释与依赖门禁禁止硬件词。**
 
 ## 3. 对照本仓（`metroid-decomp`）
+
+现状口径：`crates/game-core/src` 共 **143 个 `.rs`**（统计命令：`find crates/game-core/src -name '*.rs' | wc -l`）；硬件面集中在 `frame/memory.rs`、`state.rs::RenderState`、`present_nes/{ppu,vram,oam_shadow,render}.rs`、`frame/nmi.rs`。
 
 本仓已有方向：
 - `crates/game-present-nes/`（无逻辑依赖的呈现基座：`oam_shadow.rs`、`ppu.rs`、`vram.rs`，见 `crates/game-present-nes/src/lib.rs:1-7`）；
