@@ -93,7 +93,7 @@
 | Tri `$0683` | SamusDie | Door | MetroidHit | StatueRaise | Beep | BigEnemyHit | SamusBall | BombLaunch |
 | Multi `$0684` | IntroMusic | PowerUp | EndMusic | IntroMusic（原版同名不同位） | — | SamusHit | BossHit | IncorrectPassword |
 
-`$0688-$068C` 是同通道的 cont 旗（Noise/SQ1/Tri/Multi/Music），由 `LOADER_MAP` 读取，不是新的 ID。
+`$0688-$068C` 是同通道的 cont 旗（Noise `$0688` / SQ1 `$0689` / SQ2 `$068A` / Tri `$068B` / Multi `$068C`）；`MusicContFlags $068D` 是音乐持续旗，单独一字节。`LOADER_MAP` 只登记实际使用的 cont 项（无 SQ2/Music cont 项），不是新的 ID。
 
 ### 2.2 SFX 编号↔`SFXData` 地址（`sound_engine.asm:25-104`，A）
 
