@@ -26,7 +26,13 @@
 use crate::memmap::nesmap::{NesMapped, NesSpan, SpanKey};
 use crate::memmap::storage::NesImage;
 
-/// `$068E-$06FF`：asm 无命名，C 级假设，未取证（`.enum $0600` 之后、`.enum $0700` 之前）。
+/// `$068E-$06FF`：asm 无命名；**#428 升 A 级：USA/NTSC 下是未使用零写洞**（不是声音族）。
+///
+/// 证据（`docs/spec/sound-hole-6E-FF.md`）：范围 `0x72`=114 B（卡面“118 B”多算 4 B）；
+/// `constants_ram.asm:999-1165` 的 `.enum $0600` 止于 `MusicContFlags=$068D`，本段 0 标签、
+/// `refs/m1disasm/SRC/*.asm` 0 直接引用；Rust 生产代码 0 读/0 写；FCEUX 整片 120540 帧里
+/// 58 B 只在 f1–f3 为上电 `0xFF`、f4 起全 0（`analysis/verify/315/full/rams120540.bin`）。
+/// 因此保留 `Unmodeled`、不拆 typed 字段、不复制 `$0683/$0684` 那种 owner 拆分。
 pub const TODO_068E_BASE: u16 = 0x068E;
 /// 见 [`TODO_068E_BASE`]。
 pub const TODO_068E_LEN: usize = 0x06FF - 0x068E + 1;
@@ -247,5 +253,43 @@ mod tests {
                 assert_eq!(img.ram[a as usize], 0, "project 只写本面三段");
             }
         }
+    }
+
+    #[test]
+    fn todo_068e_is_a_level_unused_hole_not_sound_family() {
+        // #428：114 B 未使用洞；边界由两侧已命名面夹住，不得并入声音 owner。
+        assert_eq!(TODO_068E_LEN, 0x72, "$068E-$06FF 必须是 114 B（#428 A 级算术）");
+        assert_eq!(TODO_068E_BASE, 0x068E);
+        assert_eq!(TODO_068E_BASE as usize + TODO_068E_LEN - 1, 0x06FF);
+        assert_eq!(
+            crate::memmap::sound_ram_face::FACE_END,
+            TODO_068E_BASE,
+            "声音族面尾（排他）必须正好落在本段起点"
+        );
+    }
+
+    #[test]
+    fn todo_068e_roundtrip_preserves_end_bytes() {
+        let mut img = image();
+        let first = TODO_068E_BASE as usize;
+        let last = (TODO_068E_BASE as usize) + TODO_068E_LEN - 1;
+        img.ram[first] = 0xA5;
+        img.ram[last] = 0xFF;
+        let face = SpareFace::decode(&img.ram);
+        assert_eq!(face.get_byte(TODO_068E_BASE), Some(0xA5));
+        assert_eq!(face.get_byte(last as u16), Some(0xFF));
+        let mut out = image();
+        face.encode(&mut out.ram);
+        assert_eq!(out.ram[first], 0xA5);
+        assert_eq!(out.ram[last], 0xFF);
+    }
+
+    #[test]
+    fn todo_068e_boundaries_reject_neighbours() {
+        let mut face = SpareFace::default();
+        assert!(face.set_byte(0x068D, 1).eq(&false), "$068D 属声音族，不得被本面接受");
+        assert!(face.set_byte(0x0700, 1).eq(&false), "$0700 属下一 enum，不得被本面接受");
+        assert!(face.set_byte(TODO_068E_BASE, 1));
+        assert!(face.set_byte(0x06FF, 1));
     }
 }
