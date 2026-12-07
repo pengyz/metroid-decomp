@@ -1,16 +1,16 @@
 # OAM 影子页 `$0200-$02FF` 族盘点与 typed 面规格
 
-> 任务 #421（`tsk_01M97MH019M1C1Q628ZEJ7`）。统计树 `37cb7174`（当前 HEAD，工作树干净）。
+> 任务 #421（`tsk_01M97MH019M1C1Q628ZEJ7`）。扫描树 `37cb7174`（本卡提交前的生产代码树；后续提交 `023b3bd0` 只改本文档）。
 > 只读扫描：`analysis/verify/421/oam_scan.py` → `oam_scan.csv`（analysis 被 gitignore；复跑命令见 §1.3）。
-> 结论先行：`$0200-$02FF` 的**存储真源**已 typed（`game-present-nes::OamShadow`），但**生产写面仍以裸地址为主**：20 个裸写调用、12 个 title 写队列、2 个 256B 清页循环；槽 0–63 没有固定身份，是按 `SpritePagePos` 顺序分配的临时槽。
+> 结论先行：`$0200-$02FF` 的**存储真源**已 typed（`game-present-nes::OamShadow`），但**生产写面仍以裸地址为主**：20 个裸写调用、16 个 title 写队列、2 个 256B 清页循环；槽 0–63 没有固定身份，是按 `SpritePagePos` 顺序分配的临时槽。
 
 ## 0. 结论
 
 - 页格式：64 槽 × 4 B = 256 B，字节序 `{Y, tileID, attributes, X}`；`Y` 是 PPU 的 `Y+1` 形（ROM `WriteSpriteRAM 07:DEE6` 写前 `dec SpriteRAM.0.y,x`，`refs/m1disasm/SRC/prg7_engine.asm:6319-6320`）。
 - **存储真源已 typed，生产写面仍以裸地址为主**：`crates/game-present-nes/src/oam_shadow.rs:47` `OamShadow { page: [u8;0x100] }` 是唯一页；`OamEntry`（`:19-44`）是 4 B 槽视图；`memmap/raw.rs:61/100` 把字节读写拦截进 typed 页。但业务仍通过 `write_ram(0x0200+…)` 写页。
-- 重扫口径（§1）后的生产面：**20 个裸写调用**（17 个纯写 + 2 个读改写 + 1 个 `frame/memory.rs:797` 适配层；业务 19）、**12 个 title 写队列 `push((0x02xx,..))`**、**2 个整页清循环**（各展开 256 次）、**6 个整页 `oam_shadow()` 视图**、**1 条 OAM DMA**。直接读独立调用 0，HUD 的读改写 2 处（`ui/hud.rs:57/61`）。
-- 关键写面不是“4 个零散点”，而是：`present_nes/oam.rs:113-116` **每画一枚精灵写 4 字节**（热路径）、`ui/hud.rs` **12 个 OAM 写/RMW 语句**、`title/mod.rs` 的 12 个写队列 + 2 个 256 字节清页循环。Memory 退役下一步应优先搬 `present_nes/oam.rs` 与 `ui/hud.rs`。
-- 测试面另有 **28 个裸读写**（7 写 + 21 读）与 **13 个页视图**；裸地址写法在测试里仍很顺手，迁移后应提供 typed 构造口。
+- 重扫口径（§1）后的生产面：**20 个裸写调用**（17 个纯写 + 2 个读改写 + 1 个 `frame/memory.rs:797` 适配层；业务 19）、**16 个 title 写队列 `push((0x02xx,..))`**、**2 个整页清循环**（各展开 256 次）、**6 个整页 `oam_shadow()` 视图**、**1 条 OAM DMA**。直接读独立调用 0，HUD 的读改写 2 处（`ui/hud.rs:57/61`）。
+- 关键写面不是“4 个零散点”，而是：`present_nes/oam.rs:113-116` **每画一枚精灵写 4 字节**（热路径）、`ui/hud.rs` **12 个 OAM 写/RMW 语句**、`title/mod.rs` 的 16 个写队列 + 2 个 256 字节清页循环。Memory 退役下一步应优先搬 `present_nes/oam.rs` 与 `ui/hud.rs`。
+- 测试面另有 **35 个裸读写**（9 写 + 26 读）与 **13 个页视图**；裸地址写法在测试里仍很顺手，迁移后应提供 typed 构造口。
 - 槽 0–63 **不是玩家/敌人/武器的固定槽号**：`UpdateWorld 07:CB29` 每帧把 `SpritePagePos($5B)←0`，然后按固定件序顺序分配；件序见 §3。把“槽 0 是 Samus、槽 8 是敌人”之类的固定表写死会与 ROM 冲突。
 - typed 面建议：**整页 `OamShadow` 保留（DMA 源不可拆）**；业务加窄口：
   1. `OamShadow::entry(slot)/set_entry(slot, OamEntry)`（已存在）用于 4 B 槽写；
@@ -31,14 +31,14 @@
 
 | 面 | 生产 | 测试 | 说明 |
 |---|---:|---:|---|
-| `direct_write` | 18 | 7 | 含 `frame/memory.rs:797` 适配写 1；业务纯写 17 |
+| `direct_write` | 18 | 9 | 含 `frame/memory.rs:797` 适配写 1；业务纯写 17 |
 | `direct_rmw` | 2 | 0 | `ui/hud.rs:57/61` 的 `write_ram(ti+2, read_ram(ti+2)+1)` |
-| `direct_read`（独立） | 0 | 21 | 测试断言/观察 |
-| `queued_write` | 12 | 0 | title/mod.rs 的 `(addr,val)` 队列 |
+| `direct_read`（独立） | 0 | 26 | 测试断言/观察 |
+| `queued_write` | 16 | 0 | title/mod.rs 的 `(addr,val)` 队列（含 `$0260/$0270` 星槽） |
 | `range_clear` | 2 | 0 | title/mod.rs:743/1590；每条展开 256 次 |
 | `page_view` | 6 | 13 | 3 业务 + 3 oracle |
 | `dma` | 1 | 1 | `frame/nmi.rs:24`；测试里 1 次 |
-| **合计行** | **41** | **42** | 行数，不是执行次数 |
+| **合计行** | **45** | **49** | 行数，不是执行次数 |
 
 补充：业务裸写调用合计 **19**（18 纯写 + 2 RMW 中的写；再扣掉 1 个适配层，纯业务 19 次写调用）＋`frame/memory.rs:797` 适配 1 次。100% 的 OAM 字节写入最终都由 `raw.rs:100` 落到 `OamShadow`，但调用面仍是裸地址——这就是“存储真源 typed、写面未 typed”。
 
@@ -54,7 +54,7 @@ rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-present-ne
 
 ## 2. 直接面清单（生产代码）
 
-### 2.1 裸写 / 读改写（20 个调用）
+### 2.1 裸写 / 读改写（20 个写调用）与 1 个页读
 
 | # | 文件:行 | 类 | 语义 | 迁移口 |
 |---|---|---|---|---|
@@ -78,7 +78,10 @@ rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-present-ne
 
 | 文件:行 | 形状 | 说明 |
 |---|---|---|
+| `crates/game-core/src/title/mod.rs:165` | `sprite_copy.push((0x0260 + y, …))` | 星精灵拷贝到 `$0260-$02FF` |
 | `crates/game-core/src/title/mod.rs:647-650` | `push((0x0200..0x0203, …))` | 标题波浪首枚精灵四元组 |
+| `crates/game-core/src/title/mod.rs:693` | `w.push((0x0270 + y, …))` | 结局星槽 `$0270-$030B` 写队列 |
+| `crates/game-core/src/title/mod.rs:754/1597` | `e.push((0x0260 + i, …))` | 星槽 Y 递减写队列 |
 | `crates/game-core/src/title/mod.rs:1688-1692` | `push((0x0204..0x0207, …))` | 密码光标 |
 | `crates/game-core/src/title/mod.rs:1723-1726` | `push((0x0208..0x020B, …))` | 字符选择光标 |
 | `crates/game-core/src/title/mod.rs:743` | `for a in 0x0200..0x0300` | EraseAllSprites，展开 256 B |
@@ -219,6 +222,6 @@ python3 gates/cli.py check   # 目标 PASS=25/FAIL=0/SKIP=3/TOLERATED=1
 
 本卡证据：
 - `analysis/verify/421/oam_scan.py`（脚本）
-- `analysis/verify/421/oam_scan.csv`（19 行：4 直接写 + 2 DMA/常量 + 6 页视图/定义 + 7 typed 探针）
+- `analysis/verify/421/oam_scan.csv`（生产 45 行 / 测试 49 行，逐行 scope+kind）
 - `analysis/verify/421/summary.txt`
 - `/tmp/oam421.log`（临时打点 `[OAM] fc=199 ...`，不入库；仓库零改动）
