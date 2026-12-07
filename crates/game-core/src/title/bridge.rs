@@ -92,8 +92,7 @@ pub fn main_title_routine(mem: &mut Manager) {
     // 分发目标址入 $0C/$0D（B 案 $0C/$0D=$8071 对形））
     if (phase as usize) < 31 {
         let target = TITLE_ROUTINE_PTR_TABLE[phase as usize];
-        mem.write_ram(0x000C, target as u8);
-        mem.write_ram(0x000D, (target >> 8) as u8);
+        mem.set_jump_engine_routine_ptr(target);
     }
     // **MainTitleRoutine 头**（$8000-$8027 分派头——port2 契约：头在 JumpEngine 前跑）：
     // `cmp #$15/bcs`+`lda Joy1Change/and #$10/beq`→hit⇒TitleRoutine←$1B（**0x15/0x1B

@@ -372,9 +372,8 @@ pub fn game_main_routine(mem: &mut Manager) {
     let mr = mem.main_routine();
     if (mr as usize) < 10 {
         let target = MAIN_ROUTINE_PTR_TABLE[mr as usize];
-        // JumpEngine 指针写（$0C/$0D——同标题面）
-        mem.write_ram(0x000C, target as u8);
-        mem.write_ram(0x000D, (target >> 8) as u8);
+        // JumpEngine 指针写（$0C/$0D——typed 入口，见 memmap::asm_temp_face）
+        mem.set_jump_engine_routine_ptr(target);
     }
     match mr {
         0 => {

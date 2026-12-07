@@ -130,3 +130,25 @@ impl Manager {
     }
 
 }
+
+/// `$0C/$0D` `JumpEngineRoutinePtr`（`constants_ram.asm:477-478`；`JumpEngine 07:C27C` 写、
+/// `jmp (JumpEngineRoutinePtr)` 读：`prg7_engine.asm:698-713`）。
+///
+/// 语义化 typed 入口（#432 / `docs/spec/asm-temp-face.md`）：不是通用 `read_u16` 便利方法，
+/// 而是这一族里唯一 A 级单义地址对；布局声明仍归 `zero_page_face::ZeroPageFace`。
+impl Manager {
+    /// 读 `$0C/$0D` 的 16 位小端指针（只在一次 `JumpEngine` 调用窗口内有意义）。
+    pub fn jump_engine_routine_ptr(&self) -> u16 {
+        u16::from_le_bytes([
+            self.read_ram(crate::memmap::asm_temp_face::JUMP_ENGINE_ROUTINE_PTR_LO),
+            self.read_ram(crate::memmap::asm_temp_face::JUMP_ENGINE_ROUTINE_PTR_HI),
+        ])
+    }
+
+    /// 写 `$0C/$0D` 的 16 位小端指针（`JumpEngine` 分发目标址）。
+    pub fn set_jump_engine_routine_ptr(&mut self, ptr: u16) {
+        let [lo, hi] = ptr.to_le_bytes();
+        self.write_ram(crate::memmap::asm_temp_face::JUMP_ENGINE_ROUTINE_PTR_LO, lo);
+        self.write_ram(crate::memmap::asm_temp_face::JUMP_ENGINE_ROUTINE_PTR_HI, hi);
+    }
+}
