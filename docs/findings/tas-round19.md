@@ -71,6 +71,7 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 | B | 等待拍照跑、仅不自增 | **f467 `$0415` 5B**（emu0/rust64） | 1923/2362 | PASS（44） | FAIL |
 
 - A 清掉了 f467 的 5B，但把 SamusInit 提前了约 26 帧（MoreInit 未执行完就被收口），card_e 红；
+- **A 行复现说明**：表 A 的 f469/1845 是当时工作树实测；按 §6.1 的 A diff 由对影独立重建得到 `f468 $0415` 5B、diverge 1933/2362（与表不同值）。方向（清 f467、card_e 红）成立，精确读数**未由本文 diff 复现**，以 B 行（逐值对上）为可重放证据；
 - B 保住了 card_e，但 f467 的差异从偶槽移到奇槽，说明等待拍不自增改不了槽相位，只是换了差集；
 - 两版都让 `fc_increments_once_per_iteration` 变红：该单测用 `Manager::default()` 连调
   10 次 `main_loop_iter`，每次都被当成独立迭代；引入「等待未排空」状态后，boot 默认路径
