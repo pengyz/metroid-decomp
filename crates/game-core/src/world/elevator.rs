@@ -501,6 +501,12 @@ mod tests {
         let mut base = m();
         base.write_ram(crate::ram_map::MAIN_ROUTINE, 3);
         base.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 2);
+        // #439 旧断言为何失效：旧 InitBank2 在同一 `check_bank_switch` 内完成
+        // ScreenOff/WaitNMIPass 与 GFX bogged(2)，一次调用即 3 门。拆拍后首调用
+        // 只 `begin_bank_init`（1 门 `iter_wait`），`finish_bank2` 的 bogged(2)
+        // 依赖 `BankSwitchPending` 高位的 resume 拍；依据 `is_engine_running` 的
+        // 调用序（本函数）与 `boot.rs begin_bank_init` 的私有高位协议。
+        // 所以这里调两次是“起拍 + resume 拍”的显式化，断言值 3 不变。
         crate::frame::boot::check_bank_switch(&mut base); // 起拍
         crate::frame::boot::check_bank_switch(&mut base); // resume 拍（#439）
         let bank_only = base.iter_gates.len();

@@ -536,6 +536,12 @@ mod tests {
 
     /// InitBank3（07:C590）：`MetroidData` 14 B 落到 `$77F0-$77FD`（倒序循环，落值同序），
     /// GameMode←0；BankInitTable 的 idx 6/7/8 是 asm 空槽（`ExitSub`）⇒ 不得 panic。
+    ///
+    /// #439 旧断言为何失效：旧路径在同拍内完成 ScreenOff/WaitNMIPass 与 GFX 拷贝，
+    /// 单次 `check_bank_switch` 后 `$77F0-$77FD` 已是 MetroidData。拆拍后首拍只
+    /// `begin_bank_init`（等待 + pending 高位），`finish_bank3` 的 GFX/拷贝/`nmi_on`
+    /// 在 resume 拍；依据 ROM `prg7_engine.asm:1449-1455`（InitBank3 段）。
+    /// 因此第二次调用是语义要求，不是测试噪声。
     #[test]
     fn init_bank3_copies_metroid_data_and_empty_slots_are_rts() {
         let mut m = Manager::default();
@@ -650,6 +656,13 @@ mod tests {
 
     /// 【move-drift R2/R3】InitBank1 链门件组装（asm 序：ScreenNmiOff($C45D→WriteAndWait)
     /// 等待→InitBrinstarGFX 重活 bogged×2）——窗3 门序 [W,B,B,W,B,B,W] 前段。
+    ///
+    /// #439 旧断言为何失效：旧实现把 `iter_wait` 与 `iter_bogged(2)` 放在同一次
+    /// `check_bank_switch` 里，故单拍就能得到 `[1,0,0]`。拆两拍后，首拍只做
+    /// `ScreenOff→WriteAndWait→WaitNMIPass` 的 1 门（`iter_wait`），GFX 收尾
+    /// `InitBrinstarGFX` 的 bogged×2 在 resume 拍才执行；依据 ROM
+    /// `prg7_engine.asm:1397-1403`（InitBank1 段：等待在前、GFX 在其后）。
+    /// 因此这里必须显式调两次，才能观察旧的三门合计；断言值本身不变。
     #[test]
     fn c4de_initbank1_declares_frame_gates() {
         let mut m = Manager::default();
