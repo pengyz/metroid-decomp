@@ -51,3 +51,32 @@ MoreInit/SamusInit 的等待统一改成「迭代不结束 ⇒ 不 INC」。
 ## 5. 边界
 
 crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付物。
+
+（#427 试作的 crates 改动亦已回滚，见 §6。）
+
+## 6. #427 试作与读数（2026-12-07，crates 已回滚）
+
+按 #426 `boot-wait-ownership.md` §4 在写面内试作「world 声明等待、frame 拥有边界」：
+`Manager.boot_iter_pending`、`begin_boot_iter_wait()`（MoreInit 两处 `iter_wait` 改调）、
+`consume_boot_iter_wait()`、`boot_iter_waiting()`，并在 `main_loop_iter` 尾对等待拍
+置 `iter_span_fc`（不自增）。
+
+两版差异与实测（`tools/parity.py tas --frames 2400 --start 28`，FCEUX 腿）：
+
+| 版本 | 派发策略 | 首分歧 | diverge | card_e f360 Timer3 | `fc_increments_once_per_iteration` |
+|---|---|---|---|---|---|
+| A | 等待拍跳过 `main_loop_iter` | **f469 `$0441` 1B**（emu188/rust189） | 1845/2362 | **FAIL**（18 vs 44） | FAIL |
+| B | 等待拍照跑、仅不自增 | **f467 `$0415` 5B**（emu0/rust64） | 1923/2362 | PASS（44） | FAIL |
+
+- A 清掉了 f467 的 5B，但把 SamusInit 提前了约 26 帧（MoreInit 未执行完就被收口），card_e 红；
+- B 保住了 card_e，但 f467 的差异从偶槽移到奇槽，说明等待拍不自增改不了槽相位，只是换了差集；
+- 两版都让 `fc_increments_once_per_iteration` 变红：该单测用 `Manager::default()` 连调
+  10 次 `main_loop_iter`，每次都被当成独立迭代；引入「等待未排空」状态后，boot 默认路径
+  的第一轮就会置 pending，10 轮里被抑制的增量超过契约允许（df<8）。
+
+结论：等待状态机本身不足以同时满足「f467/f469 清空 + card_e 不搬相位 + 既有 FC 单测」。
+这正是 #422 exp5 暴露的同一约束：需要同时改「首 GE 的 FC 纪元」与「敌人首个 UpdateEnemy
+的槽组相位」，且必须把 `fc_increments_once_per_iteration` 的合成测试改成可注入起点的
+真实迭代形态（否则任何等待状态都会误伤它）。建议另开两张卡：
+①`frame/` 首 GE FC 纪元 + 敌人首拍槽组（含单测改造）；
+②`world/` 等待声明接口与状态机的正式落地。
