@@ -1,0 +1,69 @@
+# NES 硬件抽象隔离（现状与 P1 边界）
+
+本文件回答三个问题：现在哪些东西在 `game-core` 里、哪些已经搬到 `game-present-nes`、
+下一批（ppu/oam/vram/gfx/enemy_sprite）为什么**不能**按「搬过去 + re-export」直接做。
+结论均可在本仓 grep/构建复算，不含未来愿景。
+
+## 1. 现状（HEAD 实测）
+
+| 位置 | 内容 | 依赖方向 |
+|---|---|---|
+| `game-present-nes` | 仅 `oam_shadow.rs`：OAM 页 `$0200-$02FF` 的类型真源（64 槽×4 B） | **零依赖**（叶 crate） |
+| `game-core` | `present_nes/{ppu,oam,vram,gfx,enemy_sprite,render}.rs` + `oam_shadow.rs` 适配层、`render::{snapshot,presenter}` 端口 | 依赖 `game-present-nes`（仅为 `oam_shadow` 类型）、`game-leaf`、`game-data` |
+
+外部调用面：`crate::render::{ppu,oam,vram,gfx,enemy_sprite}` 的门面再导出在
+`crates/game-core/src/render/mod.rs:10-11`；逻辑侧引用约 **65 处**（oam 29、gfx 19、
+enemy_sprite 10、vram 7，`grep -rn "crate::render::<mod>" crates/game-core/src`）。
+
+## 2. P1：呈现层搬迁边界
+
+### 2.1 已落地
+
+- `OamShadow` 的**纯值类型**在 `game-present-nes`（无逻辑侧依赖，可被方向门单独卡住）；
+  `NesMapped` 投影、`Manager` 取页入口留在 `game-core/src/present_nes/oam_shadow.rs`
+  （trait 内在方法只能在逻辑侧定义）。
+
+### 2.2 端口（#382 第①步，零行为变化）
+
+- `Snapshot`（`render/snapshot.rs`）：一帧的**不可变语义快照**，字段来源逐条注明，
+  不含 NES 地址/寄存器/页名。
+- `Presenter`（`render/presenter.rs`）：逻辑侧唯一依赖的呈现 trait；默认实现包装现有
+  `render::render_frame`，输出逐字节不变。本步不参与判定、shell 未改。
+
+### 2.3 待搬五模块的阻断点（#418 实测）
+
+五个模块**全部反向引用逻辑侧**：
+
+| 模块 | 行数 | 反向依赖（示例） |
+|---|---:|---|
+| `ppu.rs` | 316 | `state::RenderState`、`render::nt_offset_with` |
+| `oam.rs` | 647 | `frame::Manager`、`samus::physics/state`、`ram_map` |
+| `vram.rs` | 129 | `state::Manager`、`frame::boot::io::PPU_CTRL` |
+| `gfx.rs` | 286 | `state::Manager`、`ram_map`、`frame::boot::{mmc1_serial_write,io}` |
+| `enemy_sprite.rs` | 207 | `enemy::prep`、`frame::Manager`、`ram_map` |
+
+因此「把这五个文件搬进 `game-present-nes`，再让 `game-core` re-export」会形成
+**Cargo 双向依赖**：`game-core → game-present-nes`（re-export 需要）且
+`game-present-nes → game-core`（`use game_core::…` 需要），不可编译。
+
+反向也不行：这些函数由**逻辑侧调用**（`crate::render::oam/…` 65 处），
+若 `game-present-nes` 依赖 `game-core` 而 `game-core` 删门面，逻辑侧无法 import 上层 crate。
+
+## 3. 可执行的搬迁路径（需先选一条）
+
+- **甲**：先按 §2.2 端口把「逻辑→呈现」的调用点改成 `Presenter`/`Snapshot`，
+  再把五模块整体搬入 `game-present-nes`（该 crate 只依赖端口所需数据，不依赖 `game-core`）。
+- **乙**：只搬**无逻辑侧依赖**的纯函数/常量（如 `vram` 的寄存器写序 helper、`ppu` 的调色板常量），
+  Manager 耦合部分留 `game-core`；旧路径由 `game-core` re-export。
+- **丙**：允许破坏兼容——`game-present-nes` 依赖 `game-core`、`game-core` 删门面、
+  逻辑侧 65 处调用改为经新 trait；超出「行为零变搬迁」范围。
+
+在选定之前，本卡不搬文件：按字面搬只会得到无法编译的树（证据见 #418 thread seq3）。
+
+## 4. 判据（搬迁时统一用）
+
+- 行为零变：`tools/parity.py guard` rc=0、`l4_diff_run run-all` 172/22/150/0、
+  `cargo test --workspace` 不降、`gates/cli.py check` PASS25/0/3/1。
+- 方向：`dependency-direction` violations 不增；`game-core` 不再出现
+  `pub mod ppu/oam/vram/gfx/enemy_sprite`（只在甲达成后成立）。
+- 引用不悬空：本文件即 §2/§2.2 引用的实体。
