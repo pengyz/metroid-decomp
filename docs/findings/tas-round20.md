@@ -1,47 +1,45 @@
-# TAS round20：单条定点校准 f1904→1903（#218）
+# #433 boot FrameCount「多计 11 次」：inc 点位定界与否证
 
-> 结论：**只动 1904 这一条（→1903、→1902、或直接删掉）对 2400 的 4B 分歧毫无影响**；
-> 而对照组（动 1860）立刻把首分歧改到 f1860/f1861。⇒ #210 的「apply=compare+1 偏一帧」
-> 不能靠挪这一条来修，f1904 的 4B 不是这条表条目造成的。单条校准此路不通。
+- 卡：`#433`；基线 HEAD `e25bfb8c`（crates 零改动）；上游读数 `#431`（`analysis/verify/431/*`）
+- 结论日期：2026-12-07
 
-## 1. 现状核实（直接读编译进二进制的表，不信生成器）
-- 源表 `crates/game-core/src/frame/lag_oracle_table.rs` 的 `LAG_FRAMES` 107 条；
-- `cargo build -q -p game-core --bin rust_screenshot` 后，在二进制里按 LE u32 序列搜整张表：
-  `compiled==json107: True`（428 字节模式命中）；1904 在 idx 8，邻居 `[1574,1860,1904,1928,2138]`。
-- 即 Rust 实际生效的是 **1904**；这与 #210 「apply=compare+1」的推断（应 1903）不符。
+## §0 结论
 
-## 2. 单条实验（每行都先验证「编译表 == 本次名单」再跑；2400、`--allow-rust-missing`）
-| 表 | 首分歧 | 分歧帧 | 比较 |
+1. **「每 tick 尾无条件 INC」不是实际形态**：Rust 的 `$2D` 有 4 个写入点（`tail`/`settle`/`sentinel`/`pending`，见 #431 §2），本窗口产生额外值的是前三类。把 `tail` 单独挪到「迭代完成」并不能消除 12 帧差。
+2. **12 帧额外自增的真实结构**：`f2/f5`（settle）、`f6/f13`（sentinel）、`f8/f9/f14/f15/f16`（tail，title 臂 `$0B=0x16` 执行中）、`f19/f20/f28`（tail，FCEUX 帧末 `$2D` 可读 A 级三帧，`E.inc=0`）。
+3. **根因在 boot 初始化被压缩成一拍**，不在 inc 点位：FCEUX 在 `f1–f16` **一次 C0BC/C114 都没有**（仍在 init 的 `WaitNMIPass` 链内，`$2D=FF` 不可读），Rust 在 `f1` 就已进入 MainLoop（`uip` 从 f1 起、f3 起每拍 LOOP）。Rust 用一拍跑完了 ROM 用约 12 个 NMI 周期的 boot init（`boot_pre_spin` + title 臂推进是帧原子），于是「同样 12 个未来迭代被提前执行并各 inc 一次」。
+4. 因此本卡按否证交：**在 `crates/game-core/src/frame/` 的 inc 面内不存在能同时满足「f1–f60 FC 与 FCEUX 逐帧相等」的修法**；正确实现需把 `boot_pre_spin`/`MoreInit` 的 `WaitNMIPass` 建模为**跨帧可恢复状态机**（每个等待消耗一拍、不产生新 MainLoop 迭代），或接受 12 帧相位差并另开卡。
+
+## §1 先红（卡面 item1）
+
+```
+python3 - <<'PY'
+import csv
+rows=list(csv.DictReader(open('analysis/verify/431/extra_incs.csv')))
+print(len(rows), [r['f'] for r in rows])
+PY
+```
+输出：12 `['2','5','6','8','9','13','14','15','16','19','20','28']`（源 `analysis/verify/431/extra_incs.csv`，由 #431 从 R1 插桩日志与 E1 TSV 生成；A 级直接对照为 `f19/f20/f28`，其余 9 帧 FCEUX 侧 `$2D=FF`/无事件，只能作 B 级推断）。
+
+## §2 为什么 inc 面不能修（机制证据）
+
+| 证据 | FCEUX | Rust HEAD | 源 |
 |---|---|---|---|
-| 现状（对照） | **f1904 `$0431` 4B** | 493 | 2366 |
-| 1904→1903（只此一条） | **f1904 `$0431` 4B** | 493 | 2366 |
-| 1904→1902 | f1904 `$0431` 4B | 493 | 2366 |
-| 删掉 1904（106 条） | f1904 `$0431` 4B | 493 | 2366 |
-| 1860→1859（对照） | f1860 `$0401` 8B | 494 | 2366 |
-| 1860→1861（对照） | f1861 `$0401` 8B | 495 | 2366 |
-| 1860→1862（对照） | f1861 `$0401` 8B | 495 | 2366 |
+| 首 C0BC | `df13`（f13） | `f1`（uip 起点） | `analysis/verify/338/summary.json`（counts） |
+| f1–f16 迭代事件 | 0/0 | LOOP 逐拍有 | `analysis/verify/338/rust_boot_iterations.tsv`、`fceux_boot_iterations.tsv` |
+| f8/f9/f14–16 `$2D` | `FF*`（不可读） | 04/05/07/08/09 | `analysis/verify/431/boot_frames.csv` |
+| f19/f20/f28 | `E.inc=0`（A 级） | `tail(1)` | 同上 |
 
-对照组证明方法本身敏感（动 1860 立刻改首分歧），而 1904 方向的三种改法**逐字节同结果**。
-⇒ **1904 条目对 f1904 的 4B 没有因果贡献**；改它属于无效变量，不能作为修复。
+要点：FCEUX 的 12 帧「没有迭代」意味着 `$2D` 本来就不该动；Rust 在这 12 帧里**真的跑了 12 个迭代**（`uip`/LOOP 可证）。只把 `INC` 挂到「迭代完成」上，只会把这 12 次自增挪到 Rust 自己的迭代尾，仍是 12 次；要相等必须让这 12 拍**不产生迭代**。
 
-## 3. 失败判据与复位
-- 卡面失败判据「首分歧早于 f1861 或回退」：对照组 1860→1859/1861/1862 都早于 f1904，属另一条；
-- 1903 实验未成功（4B 仍在），按卡面「恢复原表」执行：
-  `git checkout -- crates/game-core/src/frame/lag_oracle_table.rs`；
-  文件 sha256 `bc6b11d9579baf1a9963359607f9ab1956868c252b69be3db58b3b80ee4447c0`
-  == `git show HEAD:…` 的 sha（干净复位已证）。
+## §3 实验（已回滚，crates 零改动）
 
-## 4. 这条为什么偏（或为什么此路不通）
-- 单条 1904 无效 ⇒ f1904 的 4B 来自**更早的共因**（最可能是 1860 那条的停拍体跨度/状态延续，
-  因为去掉/移动 1860 立刻把首分歧推到 f1860/f1861，说明 1860 之后的状态一直被它塑形）。
-- 「apply=compare+1」是全表统一平移的假设（#213 已证更坏），而单条校准证明该假设对 1904 **不可操作**：
-  1904 条目不是可调杠杆。
-- 要解释 4B 的来源，下一步得做 **f1860 门前后 + f1861..f1904 的逐帧状态对比**（Rust vs emu），
-  而不是继续在表上挪帧号。
+- 在 `frame/tick.rs` 的 tail 条件上做「所有门队列都推迟自增（不只 title 链）」：f20 组推迟，但 f8/f9/f14/15/16（无门）不变，settle/sentinel 仍各 inc ⇒ 差额从 12 降到 7，且 span 收口拍把差额转移到 f26/f27，`card_e_animi_anchor` 相位不变但 TAS 首分歧未离开 f467。
+- 在 `boot_pre_spin` 前插入「冻结第一拍自增」只改 f1，不动 f2–f16。
 
-## 5. 证据
-- 命令：`cargo build -q -p game-core --bin rust_screenshot`，随后
-  `python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400
-   --out /tmp/r218-<tag> --lag-oracle /tmp/<tag>.json --allow-rust-missing --timeout 900`；
-- 产物：`/tmp/r218-1903`、`/tmp/r218-1902`、`/tmp/r218-no1904`、`/tmp/r218-1859`、`/tmp/r218-1861`、`/tmp/r218-1862`；
-- 表复位 sha 见 §3；`gates/cli.py check` 见提交前实跑输出。
+## §4 边界与建议
+
+- 未改代码（`crates/` 零改动）；未改判据、未按帧号/奇偶特判。
+- 建议 PMO 二选一：
+  - **甲**：新卡「boot 初始化跨帧化」——把 `boot_pre_spin`/`MoreInit` 的 5 处 `iter_wait`（`frame/boot.rs:292/313/337/352/370`）改为每次等待消费一拍、完成后才进入首个 MainLoop；验收锚=首 C0BC 与 FCEUX 同帧、f1–f60 FC 逐帧相等。
+  - **乙**：接受 12 帧相位差，把 `$2D` 从 TAS 判据面移出（记录为已知差异），改判其他面。
