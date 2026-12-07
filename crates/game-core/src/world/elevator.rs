@@ -305,6 +305,7 @@ fn elev_transition(mem: &mut Manager) {
     // 本模型无「迭代中途挂起/续跑」机制（iter_wait 只记帧账）⇒ **就地兑现该段 NMI**
     // （相位早 ≤1 tick；像素面 f1300+ 归零——见 docs/findings/elevator-evidence.md）。
     mem.write_ram(NMI_STATUS, 1);
+    mem.iter_wait(); // WaitNMIPass_ (07:D8FA)：交出本拍、等一次 NMI
     // 【帧会计】不额外烧帧：本段的等 NMI 与 `init_bank2` 的 `ScreenNmiOff`(1 帧)、
     // 本件的 `ScreenOn`(1 帧) 落在同一迭代的连续 NMI 窗口——emu 实测该迭代共冻结 3 帧
     // （f1206-f1208），而 `init_bank2` 已挂 3 门；再烧 2 帧会让 `FrameCount` 落后 2
@@ -315,6 +316,8 @@ fn elev_transition(mem: &mut Manager) {
     // jsr ScreenOn（$C447）——影子 |= $1E，真 PPUMASK 由 NMI 落（延迟落影同族形）。
     mem.deferred_screen_on = true;
     mem.write_ram(NMI_STATUS, 1);
+    mem.iter_wait(); // WaitNMIPass_ (07:D906)：ScreenOn 后等一次 NMI
+    mem.iter_wait(); // ScreenOn(07:C447) 内另有一次 WaitNMIPass_
     // ScreenOn 的等待同上：并入本迭代已挂的 3 门，不再单独计帧。
     crate::frame::tick::copy_area_pointers(mem);
     destroy_enemies(mem);
@@ -493,7 +496,7 @@ mod tests {
     /// 否则整迭代 5 帧、`FrameCount` 落后 2（room 38 Crawler 等读 FC 的敌人全部错相位）。
     /// 判据：`elev_transition` 前后 `iter_gates` 增量 == `init_bank2` 单独挂的门数。
     #[test]
-    fn transition_burns_no_extra_frame_gates() {
+    fn transition_waits_three_nmi_passes() {
         let _ = game_data::pack::init_from_env();
         let mut base = m();
         base.write_ram(crate::ram_map::MAIN_ROUTINE, 3);
@@ -505,12 +508,16 @@ mod tests {
         let mut mem = m();
         mem.write_ram(crate::ram_map::MAIN_ROUTINE, 3);
         mem.write_ram(ELEVATOR + F_TYPE, 0x01); // 下行且低半字节=1 ⇒ 目的 Norfair（bank2）
+        mem.write_ram(ELEVATOR + F_STATUS, 6);
         elev_transition(&mut mem);
+        // #414 先红后绿：改前（三处 WaitNMIPass_ 折叠）门数=bank_only、状态 7 在 f1209；
+        // ROM/ FCEUX 三次等待各吃 1 帧 ⇒ 门数=bank_only+3、7@f1212（analysis/verify/414）。
         assert_eq!(
             mem.iter_gates.len(),
-            bank_only,
-            "电梯换区迭代只烧 InitBank 自己的门（WaitNMIPass_/ScreenOn 落在同窗，不额外计帧）"
+            bank_only + 3,
+            "电梯换区迭代烧 InitBank 自己的门 + 三处 WaitNMIPass_（07:D8FA/D903/C447 内）"
         );
+        assert_eq!(mem.read_ram(ELEVATOR + F_STATUS), 7, "换区核完成 ⇒ 7 Fade");
     }
 
     /// 十态表宽度自证：JumpEngine 表 10 项（0..=9），越界静默（不臆造指针）。
