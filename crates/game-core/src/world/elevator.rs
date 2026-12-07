@@ -292,7 +292,7 @@ fn elev_transition(mem: &mut Manager) {
     } else {
         etype & 0x0F
     };
-    crate::frame::tick::is_engine_running(mem, dest | 0x10);
+    crate::frame::tick::is_engine_running(mem, dest | 0x10); crate::frame::boot::check_bank_switch(mem); // #439 resume 拍，保电梯同迭代契约
     // 调色板切换：PaletteToggle eor (Palette00+1)^(Palette05+1)
     let pt = mem.read_ram(PALETTE_TOGGLE) ^ PALETTE_TOGGLE_XOR;
     mem.write_ram(PALETTE_TOGGLE, pt);
@@ -501,7 +501,8 @@ mod tests {
         let mut base = m();
         base.write_ram(crate::ram_map::MAIN_ROUTINE, 3);
         base.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 2);
-        crate::frame::boot::check_bank_switch(&mut base);
+        crate::frame::boot::check_bank_switch(&mut base); // 起拍
+        crate::frame::boot::check_bank_switch(&mut base); // resume 拍（#439）
         let bank_only = base.iter_gates.len();
         assert_eq!(bank_only, 3, "InitBank2 = iter_wait(1) + iter_bogged(2)");
 

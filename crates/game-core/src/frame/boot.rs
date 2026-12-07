@@ -233,7 +233,31 @@ pub(crate) fn set_ppu_mirror(mem: &mut Manager, a_in: u8) {
 /// `BankInitTable: ; 07:C51F`（.word InitBank0..5/ExitSub×3）。
 /// ROM 抽查佐证：`C4DE: A4 24 F0 2D 20 E8 C4 4C 10 C5`。
 /// boot 态 $24=1（C0B4 置）→ 索引 0 → 表项 InitBank0（$C531）。其他表项未端口——fail-loud。
+fn begin_bank_init(mem: &mut Manager, idx: u8) {
+    BootRegs::set_game_mode(mem, 0);
+    screen_off_wait(mem);
+    mem.iter_wait();
+    BootRegs::set_bank_switch_pending(mem, 0x80 | (idx + 1));
+    mem.title_no_return = true;
+}
+
+fn finish_bank_init(mem: &mut Manager, idx: u8) {
+    match idx {
+        1 => finish_bank1(mem), 2 => finish_bank2(mem), 3 => finish_bank3(mem),
+        4 => finish_bank4(mem), 5 => finish_bank5(mem),
+        _ => crate::unported!("bank07:C510-resume"),
+    }
+}
+
 pub fn check_bank_switch(mem: &mut Manager) {
+    let pending0 = BootRegs::bank_switch_pending(mem);
+    if (pending0 & 0x80) != 0 {
+        let idx = (pending0 & 0x7F).wrapping_sub(1);
+        BootRegs::set_bank_switch_pending(mem, 0);
+        mem.title_no_return = true;
+        finish_bank_init(mem, idx);
+        return;
+    }
     // GoBankInit 指针写（asm C510：`lda BankInitTable,y/sta Temp0A/sta $0B`——
     // B 案 $0A/$0B=$C531 对形；InitBank0=$C531）
     mem.write_ram(0x000A, 0x31);
@@ -263,14 +287,18 @@ pub fn check_bank_switch(mem: &mut Manager) {
     mem.regs.a = v;
     mmc1_serial_write(mem, io::MMC1_PRG);
     mem.regs.a = mem.read_ram(0x0000); // C50D LDA $00（分派索引）
+    if (2..=5).contains(&idx) { begin_bank_init(mem, idx); return; }
+    if idx == 1 {
+        BootRegs::set_game_mode(mem, 0);
+        screen_off_wait(mem);
+        mem.iter_wait();
+        finish_bank1(mem);
+        return;
+    }
     // GoBankInit（C510）：BankInitTable（bank0:C51F `31 C5 52 C5 …`）分派。
     match idx {
         0 => init_bank0_title(mem), // InitBank0（$C531——boot 链 pre 段）
-        1 => init_bank1(mem),    // InitBank1（$C552——游戏入场链 Brinstar）
-        2 => init_bank2(mem),    // InitBank2（$C583——Norfair，密码进场 InArea=$11 落此）
-        3 => init_bank3(mem),    // InitBank3（$C590——Tourian；含 MetroidData 14B 拷贝）
-        4 => init_bank4(mem),    // InitBank4（$C5B6——Kraid）
-        5 => init_bank5(mem),    // InitBank5（$C5C3——Ridley）
+        1..=5 => unreachable!("handled by begin_bank_init"),    // InitBank5（$C5C3——Ridley）
         // BankInitTable 余 3 项（$C51F+12/+14/+16）在 asm 里就是 `ExitSub`（rts）——
         // 即 idx 6/7/8 是**空槽**，不是未端口（见 prg7_engine.asm:1370-1372。
         6 | 7 | 8 => {}
@@ -284,12 +312,9 @@ pub fn check_bank_switch(mem: &mut Manager) {
 ///
 /// 形状对齐 InitBank1（同三段：GameMode / ScreenNmiOff 帧等待 / GFX 重活）——后者已由
 /// move-drift R2/R3 定谳（ScreenNmiOff=窗3 等待 1/3；GFX 装载=bogged×2）。
-fn init_bank2(mem: &mut Manager) {
-    BootRegs::set_game_mode(mem, 0);
-    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+fn finish_bank2(mem: &mut Manager) {
+        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    screen_off_wait(mem);
-    mem.iter_wait();
     crate::render::gfx::init_norfair_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
@@ -305,12 +330,9 @@ fn init_bank2(mem: &mut Manager) {
 /// 【口径】`iter_bogged(2)` 沿 InitBank1/2 同族取值（两区已定谳：GFX 装载=重活×2）。
 /// Tourian 载 10 件而非 6/7 件，**该值未经对拍校准**（C 级假设；补 Tourian 进场案后
 /// 以 L4 归零即定谳，届时改注释与常数）。
-fn init_bank3(mem: &mut Manager) {
-    BootRegs::set_game_mode(mem, 0);
-    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+fn finish_bank3(mem: &mut Manager) {
+        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    screen_off_wait(mem);
-    mem.iter_wait();
     // `ldy #$0D / lda MetroidData,y / sta MetroidRepelSpeed,y / dey / bpl`
     // ⇒ $77F0+i ← MetroidData[i]（i=0..13；倒序遍历只是循环形，落值同序）。
     let md = game_data::assets::tourian_metroid_data();
@@ -329,12 +351,9 @@ fn init_bank3(mem: &mut Manager) {
 
 /// InitBank4（**asm 内容锚** `InitBank4: ; 07:C5B6`——prg7_engine.asm:1472-1478）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitKraidGFX`（8 件）→ `jmp NMIOn`。
-fn init_bank4(mem: &mut Manager) {
-    BootRegs::set_game_mode(mem, 0);
-    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+fn finish_bank4(mem: &mut Manager) {
+        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    screen_off_wait(mem);
-    mem.iter_wait();
     crate::render::gfx::init_kraid_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
@@ -344,12 +363,9 @@ fn init_bank4(mem: &mut Manager) {
 
 /// InitBank5（**asm 内容锚** `InitBank5: ; 07:C5C3`——prg7_engine.asm:1480-1486）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitRidleyGFX`（7 件）→ `jmp NMIOn`。
-fn init_bank5(mem: &mut Manager) {
-    BootRegs::set_game_mode(mem, 0);
-    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+fn finish_bank5(mem: &mut Manager) {
+        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    screen_off_wait(mem);
-    mem.iter_wait();
     crate::render::gfx::init_ridley_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
@@ -362,12 +378,9 @@ fn init_bank5(mem: &mut Manager) {
 /// `ldy #$00/jsr BankSwitch`/`jsr InitBrinstarGFX`/`jmp NMIOn`。
 /// 【move-drift R2/R3】ScreenNmiOff=帧等待（窗3 等待 1/3）；InitBrinstarGFX=重活
 /// bogged×2（C 级拆分——总 4=A 级三源互证）。
-fn init_bank1(mem: &mut Manager) {
-    BootRegs::set_game_mode(mem, 0);
-    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+fn finish_bank1(mem: &mut Manager) {
+        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
-    screen_off_wait(mem);
-    mem.iter_wait();
     // InitBrinstarGFX（$C604）：BrinBG1/CREBG1/CREBG2/BrinstarSprites/Solid_0FC0/
     // Solid_1FC0（GFXInfo 项 3/4/5/6/25/22——bake_gfx 29 项自描述）
     // 【止血件3 补件】统一到 `frame::gfx::load_gfx`（asm `LoadGFX: ; 07:C7AB` 全形：
@@ -530,7 +543,8 @@ mod tests {
         }
         // 直接走 check_bank_switch 的表项分派（BankSwitchPending = bank+1 = 4 ⇒ idx 3）
         BootRegs::set_bank_switch_pending(&mut m, 4);
-        check_bank_switch(&mut m);
+        check_bank_switch(&mut m); // 首拍：ScreenOff 等待入队
+        check_bank_switch(&mut m); // 次拍：resume GFX/MetroidData/NMIOn
         assert_eq!(BootRegs::game_mode(&m), 0, "InitBank3 置 GameMode=0");
         let md: Vec<u8> = (0x77F0..=0x77FDu16).map(|a| m.read_ram(a)).collect();
         assert_eq!(
@@ -638,7 +652,8 @@ mod tests {
     fn c4de_initbank1_declares_frame_gates() {
         let mut m = Manager::default();
         m.write_ram(0x0024, 2); // BankSwitchPending=2→InitBank1（BankTable[0]=$01+1）
-        check_bank_switch(&mut m);
+        check_bank_switch(&mut m); // 首拍：ScreenOff 等待入队
+        check_bank_switch(&mut m); // 次拍：resume InitBrinstarGFX bogged(2)
         assert_eq!(m.iter_gates, vec![1, 0, 0], "ScreenNmiOff(W)+InitBrinstarGFX bogged(2)");
         assert_eq!(BootRegs::game_mode(&m), 0, "InitBank1 GameMode←0（Play）");
     }

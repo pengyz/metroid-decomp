@@ -30,11 +30,18 @@
 
 ## §2 每站点的“消费一拍”改写方案（伪代码）
 
-### 2.1 新增状态字段（`frame/memory.rs`，字段名可按实现者习惯改）
+### 2.1 新增状态字段（`state.rs` 的 `Manager`，字段名可按实现者习惯改）
+
+`Manager` 定义在 `crates/game-core/src/state.rs:105`（`frame/memory.rs:10-11` 只是 `pub use` + `impl Manager`），
+`Default` 是手写实现（`state.rs:210-218`），新增字段必须同时在 `Default` 里补 `boot_bank_resume: None`。
 
 ```rust
+// state.rs:105 pub struct Manager 内
 /// 0=None；1..=5=该 bank 的 ScreenNmiOff 已发出、等下一 NMI 后继续 GFX/NMIOn。
 pub boot_bank_resume: Option<u8>,
+
+// state.rs:210 impl Default for Manager 内
+boot_bank_resume: None,
 ```
 
 不新增 `$2D` 写点；不复制 `FrameCount`；不改变 `iter_wait` 的 gate 队列语义（它仍是“下一拍等待”）。
@@ -84,18 +91,23 @@ fn finish_bank2(mem: &mut Manager) {
 
 ## §3 可直接落地的补丁草案（不 apply）
 
-> 以下为文档内 diff 草案；实现者按当前 HEAD 复核行号后再应用。`frame/memory.rs` 的字段位置可在
-> `pub struct Manager` 内任意稳定位置，但必须 `Default` 为 `None`。
+> 以下为文档内 diff 草案；实现者按当前 HEAD 复核行号后再应用。字段加在 `state.rs:105` 的
+> `pub struct Manager`，并在 `state.rs:210` 手写 `impl Default for Manager` 中补 `boot_bank_resume: None`；
+> `frame/memory.rs` 只保留 `impl Manager` 方法。
 
 ```diff
---- a/crates/game-core/src/frame/memory.rs
-+++ b/crates/game-core/src/frame/memory.rs
+--- a/crates/game-core/src/state.rs
++++ b/crates/game-core/src/state.rs
 @@
  pub struct Manager {
 +    /// boot InitBank 的跨帧续跑点：None=不在续跑；Some(1..=5)=等下一 NMI 后继续该 bank 的 GFX/NMIOn。
 +    pub boot_bank_resume: Option<u8>,
 @@
  }
+@@ impl Default for Manager {
+-               render: RenderState::default() }
++               render: RenderState::default(),
++               boot_bank_resume: None }
 ```
 
 ```diff
@@ -145,9 +157,10 @@ fn finish_bank2(mem: &mut Manager) {
 | 量 | 改前 | 改后预测 | 证伪/说明 |
 |---|---:|---:|---|
 | f1–f16 `extra_incs`（相对 FCEUX） | 9（f2,5,6,8,9,13,14,15,16） | **0** | 若仍有任一帧多 INC，查 resume 是否在同一拍被清或 iter_wait 仍被 gate 消费 |
-| f1–f60 `extra_incs` | 12（额外 f19,20,28） | **0** | f19/20/28 属 MoreInit world 等待，须同时按 #426 接；只改 boot.rs 不会清这三个 |
+| f1–f60 `extra_incs`（只改 boot.rs） | 12（额外 f19,20,28） | **3**（f19/20/28 保留） | 本补丁只覆盖 f1–f16 的 boot 九帧；若只改 boot.rs 却报 0，说明 f19/20/28 被别处顺手改了，需查 |
+| f1–f60 `extra_incs`（boot + #426 world 段同落） | 12 | **0** | #426 的 MoreInit title 等待同时接上时才是 0；两卡分开验收 |
 | 首个 `C0BC` | f14 | **f14（不变）** | 首 C0BC 在 boot prelude 后，不由 InitBank 的 NMI 等待决定；若变，说明 resume 分派把控制流提前了 |
-| Rust f1–f16 帧末 `$2D` | 0,1,1,1,2,3,3,4,5,5,5,5,6,7,8,9 | f1=0；f2–f16 应停在 0（无 INC） | FCEUX f1–f16=`FF` 为上电未初始化，不能要求相等；只要求 f17 起对齐 |
+| Rust f1–f16 帧末 `$2D` | 0,1,1,1,2,3,3,4,5,5,5,5,6,7,8,9 | f1=0；f2–f16 应停在 0（无 INC） | 这是本草案的断言，不是与 FCEUX 的逐帧比对：FCEUX f1–f16=`FF` 为上电未初始化，不可读；只要求 f17 起对齐 |
 | 首 GE 的 `$2D`（F345 读） | 195 | **184**（#426 预测） | 若仍195，boot 五支之外还有未消费的等待（MoreInit/title NmiYield） |
 | 全 boot INC 总数（f1–f60） | 46（FCEUX34+12） | **34** | 与 FCEUX 同；若 34 但分布不同，查 resume 的拍序列 |
 | f467 `$0405` 5B | 仍5B | 不承诺归零（#425 已证可能右移） | 若归零是额外收获；不允许为清它改 F3AA/帧号 |
