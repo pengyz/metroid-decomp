@@ -22,19 +22,30 @@ Rust 首写 `fc=195`（奇）。`$0405` bit6=((slot>>4)^FC)&1，奇偶决定写�
 
 ## 2.1 先红：Rust 首 GE 前多计的逐帧清单（item1）
 
-调用点统一为 `crates/game-core/src/frame/tick.rs` 的迭代尾 `FRAME_COUNT += 1`
-（对应 ROM `MainLoop 07:C0BC → 07:C0C5 E6 2D`）；`site=cursorFF` 是 `title_cursor==0xFF`
-的完成拍哨兵（`tick.rs:305`），`site=tail` 是普通迭代尾（`tick.rs:339`）。
+三个量必须分开（此前写成「FC 差 11」会误导实现卡）：
 
-- 逐帧计数表：`analysis/verify/338/rust_boot_iterations.tsv`（列 `frame fc event n_loop`）与
-  `analysis/verify/338/fceux_boot_iterations.tsv`（列 `df emu_fc n_c0bc`）。
-- 累计：Rust `LOOP 457`、`GOMAIN 455`；FCEUX `MainLoop 442`、`GoMain 442` ⇒ **Rust 多 15 次迭代**，
-  对应 `FC` 到首 GE 时 **195 vs 468 的低位差 11**（跨过 256 边界的部分由 `$2D` 8 位截断吸收）。
-- 多计集中在 boot 前导（`MoreInit/SamusInit` 已由 #330 对齐）：#336 已 A 级定位的 6 个多计帧
-  `f9/f14/f15/f16/f19/f28` + 初值差 1 帧；其余差值来自 title 完成拍与等待拍的同帧多次入口
-  （`cursorFF` 与 `tail` 各记一次，见 `analysis/verify/338/boot_iterations.tsv` 的 `fceux`/`rust` 行对照）。
-- 复算命令：`awk -F'\t' '$4=="LOOP"{c[$2]++} END{for(k in c) print k,c[k]}' analysis/verify/338/rust_boot_iterations.tsv | sort -n`。
+| 量 | Rust | FCEUX | 差 |
+|---|---|---|---|
+| MainLoop/LOOP 迭代次数（到首 GE） | 457 | 442 | **+15** |
+| 首 GE 时 `$2D`(FrameCount) | 195 | 212（`emu_fc` 低 8 位） | **+17** |
+| 首 GE 时 `TimerDelay` | 195 | 184 | **+11** |
 
+（Rust 侧 `FC=195`、`TD=195` 是同一计数器在当前实现里的两种暴露；FCEUX 侧 `fceux-boot338.tsv` 首 GE 行给 `emu_fc=212`、`TimerDelay=184`。）
+
+逐帧落点（按 `rust f ↔ fceux df=f` 同帧对齐，窗口 df13–466）：
+`f14、f15、f16、f19、f20、f28` 各 **+1**，其余 449 帧相等。
+另 **f9 的 +1** 落在 FCEUX tsv 可观测窗口之前（首行 `df=13`），来自 #336 的 A 级探针，不是本表算出的。
+
+闭合：Rust `f12–466` 共 448 次迭代，FCEUX `df13–466` 共 442 次 ⇒ 可观测差 6；
+Rust `f1–f11` 还有 9 次（其中含 f9），落在 FCEUX 无观测区 ⇒ 6+9=15，闭合到 457−442。
+这 9 次里 4 次为 `title_cursor==0xFF` 完成拍哨兵（`tick.rs:305`），5 次为普通迭代尾（`tick.rs:339`）。
+
+**迭代次数 ≠ `INC FrameCount` 次数**：ROM 里只有走完 `MainLoop 07:C0BC → 07:C0C5 E6 2D`
+的迭代才 inc；`WaitNMIPass_` 内的等待与 `title_no_return` 冻结拍不返回尾段，因此 457 次迭代
+只对应其中一部分 INC（#336 已定 6 个多计帧 + 初值差 1 的旧口径按 FCEUX 的 INC 计数表述，
+本表的 15 是迭代入口次数，含不 INC 的等待拍，两者不要混用）。
+
+调用点：`site=cursorFF` = `crates/game-core/src/frame/tick.rs:305`；`site=tail` = `tick.rs:339`。
 ## 3. 五种 frame-only 实验（全部已回滚，crates 零改动）
 
 | # | 机制 | 首分歧（480 帧） | card_e | 说明 |
