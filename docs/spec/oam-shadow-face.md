@@ -2,41 +2,45 @@
 
 > 任务 #421（`tsk_01M97MH019M1C1Q628ZEJ7`）。统计树 `37cb7174`（当前 HEAD，工作树干净）。
 > 只读扫描：`analysis/verify/421/oam_scan.py` → `oam_scan.csv`（analysis 被 gitignore；复跑命令见 §1.3）。
-> 结论先行：`$0200-$02FF` 已经是 typed 真源（`game-present-nes::OamShadow`）。剩余裸面只有 4 个生产写点和 1 个生产整页读点；槽 0–63 **没有固定身份**，是按 `SpritePagePos` 顺序分配的临时槽。
+> 结论先行：`$0200-$02FF` 的**存储真源**已 typed（`game-present-nes::OamShadow`），但**生产写面仍以裸地址为主**：20 个裸写调用、12 个 title 写队列、2 个 256B 清页循环；槽 0–63 没有固定身份，是按 `SpritePagePos` 顺序分配的临时槽。
 
 ## 0. 结论
 
 - 页格式：64 槽 × 4 B = 256 B，字节序 `{Y, tileID, attributes, X}`；`Y` 是 PPU 的 `Y+1` 形（ROM `WriteSpriteRAM 07:DEE6` 写前 `dec SpriteRAM.0.y,x`，`refs/m1disasm/SRC/prg7_engine.asm:6319-6320`）。
-- 真源：`crates/game-present-nes/src/oam_shadow.rs:47` `OamShadow { page: [u8;0x100] }`；`OamEntry`（`:19-44`）只是 4 B 槽视图，`page()` 仍是 DMA 源。`game-core` 侧 `present_nes/oam_shadow.rs` 只做 `NesMapped` 投影（`$0200-$02FF` 一段 Owner）与 `Manager::oam_shadow()` 取页。
-- 生产代码对页内地址的**直接字面量** `read_ram/write_ram` 共 **4 次写 / 0 次读 / 4 文件**（§2）。另有 1 个生产整页读点（`title/ending_sprites.rs:67` 取 attr）和 1 条 DMA 写（`frame/nmi.rs:24`）。
-- 测试里还有 **35 次**直接字面量（26 读 + 9 写）；它们不是业务面，但说明裸地址写法仍是最顺手的测试手法。
+- **存储真源已 typed，生产写面仍以裸地址为主**：`crates/game-present-nes/src/oam_shadow.rs:47` `OamShadow { page: [u8;0x100] }` 是唯一页；`OamEntry`（`:19-44`）是 4 B 槽视图；`memmap/raw.rs:61/100` 把字节读写拦截进 typed 页。但业务仍通过 `write_ram(0x0200+…)` 写页。
+- 重扫口径（§1）后的生产面：**20 个裸写调用**（17 个纯写 + 2 个读改写 + 1 个 `frame/memory.rs:797` 适配层；业务 19）、**12 个 title 写队列 `push((0x02xx,..))`**、**2 个整页清循环**（各展开 256 次）、**6 个整页 `oam_shadow()` 视图**、**1 条 OAM DMA**。直接读独立调用 0，HUD 的读改写 2 处（`ui/hud.rs:57/61`）。
+- 关键写面不是“4 个零散点”，而是：`present_nes/oam.rs:113-116` **每画一枚精灵写 4 字节**（热路径）、`ui/hud.rs` **12 个 OAM 写/RMW 语句**、`title/mod.rs` 的 12 个写队列 + 2 个 256 字节清页循环。Memory 退役下一步应优先搬 `present_nes/oam.rs` 与 `ui/hud.rs`。
+- 测试面另有 **28 个裸读写**（7 写 + 21 读）与 **13 个页视图**；裸地址写法在测试里仍很顺手，迁移后应提供 typed 构造口。
 - 槽 0–63 **不是玩家/敌人/武器的固定槽号**：`UpdateWorld 07:CB29` 每帧把 `SpritePagePos($5B)←0`，然后按固定件序顺序分配；件序见 §3。把“槽 0 是 Samus、槽 8 是敌人”之类的固定表写死会与 ROM 冲突。
-- typed 面建议：**整页 `OamShadow` 保留（DMA 源不可拆）**；业务只加两个窄口：
-  1. `OamShadow::entry(slot)/set_entry(slot, OamEntry)` 的槽视图（已存在）；
-  2. 一个 `OamPageWriter` 的**范围清页/单槽写**口（`clear_range(start,len,fill)`、`write_slot(slot, OamEntry)`），用于替换 §2 的 4 个写点和 title 固定偏移写。
-  3. `ending_sprites` 的 attr 读改成 `oam_shadow_entry(dst/4).attr` 或 `OamShadow::get(dst+2)`（如果 `dst` 不保证 4 对齐，用字节 `get`）。
+- typed 面建议：**整页 `OamShadow` 保留（DMA 源不可拆）**；业务加窄口：
+  1. `OamShadow::entry(slot)/set_entry(slot, OamEntry)`（已存在）用于 4 B 槽写；
+  2. `OamPageWriter` 的 `clear_range/clear_from/write_slot` 用于清页、尾清、title 固定偏移；
+  3. `ending_sprites` 的 attr 读改 `oam_shadow_entry(dst/4).attr` 或 `OamShadow::get(dst+2)`。
 - DMA 源必须保持连续 256 B：`NMI` 头 `lda #>SpriteRAM / sta OAMDMA`（`07:C0D9` 头；Rust `frame/nmi.rs:24` `write_io(OAMDMA,0x02)`）；任何“按槽结构体数组”重排都会破坏 `$4014` 的一页拷贝语义。
 
 ## 1. 盘点口径与计数
 
 ### 1.1 扫描范围
 
-- `crates/**/*.rs`，排除 `tests/`、`tests.rs`、`test_*.rs`、`#[cfg(test)] mod` 块、整行注释。
-- 直接面：`read_ram/write_ram(0x02xx)`、`ram()[0x2xx]` 字面量；`0x0200 + expr` 也计入（它确实是页内写）。
-- DMA：`write_io(OAMDMA,0x02)` 与 `0x4014` 常量。
-- 页视图：`oam_shadow()` 整页取用；`oam_shadow_entry()`/`OamEntry` 单槽视图。
+- `crates/**/*.rs`，排除 `tests/`、`tests.rs`、`test_*.rs`、`#[cfg(test)] mod` 块、整行注释、`const` 定义。
+- 直接面：`0x02xx`、`0x0200 + expr`、`0x0200u16 + expr`、`0x0200u16.wrapping_add(expr)`、HUD 局部地址变量 `ti/me`、`for a in 0x0200..0x0300`、`push((0x02xx,..))`。
+- 分类：`direct_write`（纯写）、`direct_rmw`（同一语句读改写）、`queued_write`（title 写队列）、`range_clear`（整页清循环，按语句计数并注明展开 256）、`page_view`（`oam_shadow()`）、`dma`（`$4014`）。
+- 测试面：同一脚本对 `#[cfg(test)]` 块做互补扫描；不把测试混入生产计数。
 
-### 1.2 计数（统计树 `37cb7174`，生产面）
+### 1.2 计数（统计树 `37cb7174`）
 
-| 面 | 次数 | 文件 |
-|---|---:|---|
-| 直接写 | 4 | `frame/boot.rs:149`、`world/update.rs:162`、`title/bridge.rs:241`、`frame/memory.rs:797` |
-| 直接读 | 0 | — |
-| 整页视图 `oam_shadow()` | 6（3 业务 + 3 oracle） | `frame/engine.rs:114`、`title/ending_sprites.rs:67`、`present_nes/oam_shadow.rs:82`（wrapper）、`game-oracle/render-dump.rs:94`、`game-oracle/rust_screenshot.rs:468/665` |
-| DMA 写 | 1/frame | `frame/nmi.rs:24` |
-| OAM 页 typed 适配 | 2 | `memmap/raw.rs:61/100`（读/写拦截到 `OamShadow`） |
+| 面 | 生产 | 测试 | 说明 |
+|---|---:|---:|---|
+| `direct_write` | 18 | 7 | 含 `frame/memory.rs:797` 适配写 1；业务纯写 17 |
+| `direct_rmw` | 2 | 0 | `ui/hud.rs:57/61` 的 `write_ram(ti+2, read_ram(ti+2)+1)` |
+| `direct_read`（独立） | 0 | 21 | 测试断言/观察 |
+| `queued_write` | 12 | 0 | title/mod.rs 的 `(addr,val)` 队列 |
+| `range_clear` | 2 | 0 | title/mod.rs:743/1590；每条展开 256 次 |
+| `page_view` | 6 | 13 | 3 业务 + 3 oracle |
+| `dma` | 1 | 1 | `frame/nmi.rs:24`；测试里 1 次 |
+| **合计行** | **41** | **42** | 行数，不是执行次数 |
 
-补充：测试面直接字面量 **35 次**（26 读 + 9 写），全仓直接字面量合计 **39 次**（生产 4 + 测试 35）。测试不是本卡迁移目标；迁移后用 typed 测试构造可减少这部分。
+补充：业务裸写调用合计 **19**（18 纯写 + 2 RMW 中的写；再扣掉 1 个适配层，纯业务 19 次写调用）＋`frame/memory.rs:797` 适配 1 次。100% 的 OAM 字节写入最终都由 `raw.rs:100` 落到 `OamShadow`，但调用面仍是裸地址——这就是“存储真源 typed、写面未 typed”。
 
 ### 1.3 复跑
 
@@ -44,22 +48,55 @@
 python3 analysis/verify/421/oam_scan.py
 # 输出 analysis/verify/421/oam_scan.csv / summary.txt
 
-rg -n '(read|write)_(ram|wram)\(\s*0x0?02[0-9A-Fa-f]{2}' crates --glob '!**/tests.rs' --glob '!**/test_*'
+rg -n '0x0200u16|0x020[0-3]|x_sprite|\bti\b|\bme\b' crates/game-core/src --glob '!**/tests.rs'
 rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-present-nes/src --glob '!**/tests.rs'
 ```
 
 ## 2. 直接面清单（生产代码）
 
-| # | 文件:行 | 读/写 | 语义 | 迁移口 |
-|---|---|---|---|---|
-| 1 | `crates/game-core/src/frame/boot.rs:149` | 写 | C1A3 清 OAM 页：`SpriteRAM[x]←$F0`（boot 清页；不是 `$F4` 尾清） | `oam_clear_range(0, 0x100, 0xF0)` |
-| 2 | `crates/game-core/src/world/update.rs:162` | 写 | `UpdateWorld` 尾清：从 `SpritePagePos` 起每 4 B 写 `$F4` 到页尾（`07:CB6A`） | `oam_clear_from(pos, 0xF4)` |
-| 3 | `crates/game-core/src/title/bridge.rs:241` | 写 | title 星槽清：`$0200+i` 填 `$F4`（`IntroStarSprite` / 星槽范围） | `oam_clear_range(start,len,0xF4)`；title 固定偏移保留在 title 视图 |
-| 4 | `crates/game-core/src/frame/memory.rs:797` | 写 | `OamShadow::set_byte` 的字节适配（`write_ram` 进 typed 页的唯一入口） | 保留；它是适配层，不是业务 |
-| 5 | `crates/game-core/src/title/ending_sprites.rs:67` | 读 | `mem.oam_shadow()[dst+2]` 读 attr（结局精灵换色） | `oam_shadow_entry(dst/4).attr` 或 `OamShadow::get(dst+2)` |
+### 2.1 裸写 / 读改写（20 个调用）
 
-- 4 个写点都是**页清/范围清**，没有“单槽语义写”；单槽写已经在 `present_nes/oam.rs` 走 `OamShadow`（`anim_draw_object` 等）。
-- 1 个读点只读 attr 字节，不依赖整页结构；改成槽视图不改变像素，只改变取数口。
+| # | 文件:行 | 类 | 语义 | 迁移口 |
+|---|---|---|---|---|
+| 1–4 | `crates/game-core/src/present_nes/oam.rs:113-116` | 写×4 | `draw_sprite_stream` 每枚精灵写 y/tile/attr/x（热路径） | `oam_shadow_entry(slot).set` / `write_slot` |
+| 5 | `crates/game-core/src/ui/hud.rs:20` | 写 | HUD 字模 tile 字节 | `OamPageWriter` |
+| 6 | `crates/game-core/src/ui/hud.rs:36` | 写 | HUD Y 行 | 同上 |
+| 7 | `crates/game-core/src/ui/hud.rs:56` | 写 | 导弹/能量 “TI” tile | 同上 |
+| 8–9 | `crates/game-core/src/ui/hud.rs:57/61` | RMW | “TI/ME” attr 自增 | `entry(slot).attr = …` |
+| 10 | `crates/game-core/src/ui/hud.rs:60` | 写 | “ME” tile | `OamPageWriter` |
+| 11 | `crates/game-core/src/ui/hud.rs:75/78` | 写 | 罐子空槽 X 字节 `$FF` | 同上 |
+| 12–15 | `crates/game-core/src/ui/hud.rs:98-101` | 写×4 | 罐子四元组 | `write_slot` |
+| 16 | `crates/game-core/src/frame/boot.rs:149` | 写 | C1A3 清页 `$F0` | `clear_range(0,0x100,0xF0)` |
+| 17 | `crates/game-core/src/world/update.rs:162` | 写 | UpdateWorld 尾清 `$F4` | `clear_from(pos,0xF4)` |
+| 18 | `crates/game-core/src/title/bridge.rs:241` | 写 | title 星槽清 `$F4` | `clear_range(start,len,0xF4)` |
+| 19 | `crates/game-core/src/frame/memory.rs:797` | 写 | `OamShadow::set_byte` 适配 | 保留（适配层，不是业务） |
+| 20 | `crates/game-core/src/title/ending_sprites.rs:67` | 页读 attr | 结局精灵换色读 attr | `entry(dst/4).attr` / `get(dst+2)` |
+
+> 行数口径：第3行 `57/61`、第11行 `75/78`、第12–15行 `98-101` 是同一语义的相邻写点，表中合并；脚本 CSV 逐行展开。
+
+### 2.2 title 写队列与整页清（不是 `write_ram`，但仍是 OAM 写）
+
+| 文件:行 | 形状 | 说明 |
+|---|---|---|
+| `crates/game-core/src/title/mod.rs:647-650` | `push((0x0200..0x0203, …))` | 标题波浪首枚精灵四元组 |
+| `crates/game-core/src/title/mod.rs:1688-1692` | `push((0x0204..0x0207, …))` | 密码光标 |
+| `crates/game-core/src/title/mod.rs:1723-1726` | `push((0x0208..0x020B, …))` | 字符选择光标 |
+| `crates/game-core/src/title/mod.rs:743` | `for a in 0x0200..0x0300` | EraseAllSprites，展开 256 B |
+| `crates/game-core/src/title/mod.rs:1590` | 同上 | 密码路径 EraseAllSprites，展开 256 B |
+
+这些走 `MenuOutcome.writes` / `Vec<(u16,u8)>` 队列，最终由调用方写 `$0200`；在“Memory 退役”口径里它们是**未 typed 的写请求**，不能因为不出现 `write_ram` 就漏掉。
+
+### 2.3 整页视图与 DMA
+
+| 位点 | 作用 |
+|---|---|
+| `frame/engine.rs:117` | 渲染消费整页 |
+| `title/ending_sprites.rs:67` | 读 attr（见 §2.1 第20行） |
+| `present_nes/oam_shadow.rs:82` | wrapper `oam_shadow()` |
+| `game-oracle/render-dump.rs:94`、`rust_screenshot.rs:468/665` | oracle 截图/RAM 投影 |
+| `frame/nmi.rs:24` | `write_io(OAMDMA,0x02)` 整页→硬件 OAM |
+
+- **没有“单槽语义写已经在 `present_nes/oam.rs` 走 OamShadow”这回事**：`present_nes/oam.rs:113-116` 的调用面就是裸 `write_ram`，只是被 `raw.rs:100` 拦截进 typed 页。存储真源 typed ≠ 写面 typed。
 - `frame/memory.rs:797` 是 `write_ram` 的适配层，必须保留；它不是业务直读。
 
 ## 3. 槽语义：0–63 不是固定身份
