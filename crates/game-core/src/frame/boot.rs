@@ -234,6 +234,8 @@ pub(crate) fn set_ppu_mirror(mem: &mut Manager, a_in: u8) {
 /// ROM 抽查佐证：`C4DE: A4 24 F0 2D 20 E8 C4 4C 10 C5`。
 /// boot 态 $24=1（C0B4 置）→ 索引 0 → 表项 InitBank0（$C531）。其他表项未端口——fail-loud。
 fn begin_bank_init(mem: &mut Manager, idx: u8) {
+    // #439 私有 resume 标记：BankSwitchPending 高 bit 不是 ROM 语义（ROM 只写 0/1..5），
+    // 只在本拍与下一拍之间表达“GFX 收尾尚未消费”，check_bank_switch 开头优先消费它。
     BootRegs::set_game_mode(mem, 0);
     screen_off_wait(mem);
     mem.iter_wait();
