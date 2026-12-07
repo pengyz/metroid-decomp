@@ -201,6 +201,9 @@ version = "0.1.0"
 [[package]]
 name = "game-present-nes"
 version = "0.1.0"
+dependencies = [
+ "game-data",
+]
 
 [[package]]
 name = "game-shell-pc"

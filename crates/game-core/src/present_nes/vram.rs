@@ -20,40 +20,28 @@ use crate::state::Manager;
 pub fn vram_struct_write(mem: &mut Manager, blob: &[u8]) {
     // asm 入口：`ldx PPUSTATUS`（07:C30C）——地址锁存复位
     mem.render.reset_addr_latch();
-    let mut i = 0usize;
-    loop {
-        let hi = blob[i];
-        if hi == 0 {
-            return; // VRAMStructEnd ⇒ jmp WriteScroll（滚动恢复——渲染面不建模）
-        }
-        let lo = blob[i + 1];
-        let ctrl = blob[i + 2];
-        // SetPPUInc（07:C318）：CF=ctrl bit7 ⇒ 增量 32/1（PPUCTRL_ZP bit2 + PPUCTRL 面）
-        let inc_down = ctrl & 0x80 != 0;
+    use game_present_nes::vram::{for_each_record, VramData};
+    let _ = for_each_record(blob, |rec| {
+        // SetPPUInc（07:C318）：ctrl bit7 ⇒ 增量 32/1（PPUCTRL_ZP bit2 + PPUCTRL 面）
         let ff = mem.read_ram(crate::ram_map::PPUCTRL_ZP);
-        let ff = if inc_down { ff | 0x04 } else { ff & !0x04 };
+        let ff = if rec.increment_down() { ff | 0x04 } else { ff & !0x04 };
         mem.write_ram(crate::ram_map::PPUCTRL_ZP, ff);
         mem.write_io(crate::frame::boot::io::PPU_CTRL, ff);
-        let rle = ctrl & 0x40 != 0;
-        let count = match ctrl & 0x3F {
-            0 => 256usize, // `and #$3F; tax`+`dex/bne`：0⇒256 次（字节驱动 quirk）
-            n => n as usize,
-        };
-        mem.write_io(0x2006, hi);
-        mem.write_io(0x2006, lo);
-        if rle {
-            let b = blob[i + 3];
-            for _ in 0..count {
-                mem.write_io(0x2007, b);
+        mem.write_io(0x2006, rec.addr_hi);
+        mem.write_io(0x2006, rec.addr_lo);
+        match rec.data {
+            VramData::Repeat(b) => {
+                for _ in 0..rec.count {
+                    mem.write_io(0x2007, b);
+                }
             }
-            i += 4;
-        } else {
-            for k in 0..count {
-                mem.write_io(0x2007, blob[i + 3 + k]);
+            VramData::Bytes(bytes) => {
+                for &b in bytes {
+                    mem.write_io(0x2007, b);
+                }
             }
-            i += 3 + count;
         }
-    }
+    });
 }
 
 /// 单名表清屏 PPU 面（asm 引证主体 `ClearNameTable: ; 07:C175`——prg7_engine.asm:395）：
@@ -66,10 +54,10 @@ pub fn clear_name_table_ppu(mem: &mut Manager, nt: u8, fill: u8) {
     let ff = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & !0x04;
     mem.write_ram(crate::ram_map::PPUCTRL_ZP, ff);
     mem.write_io(crate::frame::boot::io::PPU_CTRL, ff);
-    let base: u16 = 0x2000 + 0x400 * (nt as u16 & 3); // HiPPUTable[nt]=20/24/28/2C
+    let base = game_present_nes::vram::name_table_base(nt); // HiPPUTable[nt]=20/24/28/2C
     mem.write_io(0x2006, (base >> 8) as u8);
     mem.write_io(0x2006, 0x00);
-    for _ in 0..1024 {
+    for _ in 0..game_present_nes::vram::NAME_TABLE_CLEAR_LEN {
         mem.write_io(0x2007, fill);
     }
 }

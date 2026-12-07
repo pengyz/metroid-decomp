@@ -16,11 +16,7 @@ use crate::render::nt_offset_with;
 impl RenderState {
     /// $2006 双写（hi/lo flip-flop——先 hi 后 lo）。
     pub fn write_ppuaddr(&mut self, byte: u8, is_hi: bool) {
-        if is_hi {
-            self.ppuaddr = (self.ppuaddr & 0x00FF) | ((byte as u16) << 8);
-        } else {
-            self.ppuaddr = (self.ppuaddr & 0xFF00) | byte as u16;
-        }
+        self.ppuaddr = game_present_nes::ppu::ppuaddr_compose(self.ppuaddr, byte, is_hi);
     }
 
     /// $2006 写（flip-flop 自动——先 hi 后 lo）。
@@ -50,14 +46,14 @@ impl RenderState {
 
     /// $2007 写（按 PPUADDR 分域：$0000-$1FFF=CHR/$2000-$2FFF=名表）+地址步进。
     pub fn write_ppudata(&mut self, v: u8, increment: u16) {
-        match self.ppuaddr {
-            0x0000..=0x1FFF => {
+        match game_present_nes::ppu::classify(self.ppuaddr) {
+            game_present_nes::ppu::PpuAddrSpace::Chr => {
                 let i = self.ppuaddr as usize;
                 if i < self.chr.len() {
                     self.chr[i] = v;
                 }
             }
-            0x2000..=0x2FFF => {
+            game_present_nes::ppu::PpuAddrSpace::Nametable => {
                 // 【2026-11-22】名表镜像映射按 `RenderState.mirror`（`MirrorCntrl($FA)` bit3）：
                 // 竖镜（横滚房）= $2000/$2800 同 A、$2400/$2C00 同 B（既有行为）；
                 // 横镜（竖滚房）= $2000/$2400 同 A、$2800/$2C00 同 B（emu `a1_r00` 实测）。
@@ -68,11 +64,12 @@ impl RenderState {
                     self.nametable[i] = v;
                 }
             }
-            0x3F00..=0x3FFF => {
-                let i = (self.ppuaddr - 0x3F00) as usize & 0x1F;
-                self.palette[i] = v;
+            game_present_nes::ppu::PpuAddrSpace::Palette => {
+                if let Some(i) = game_present_nes::ppu::palette_index(self.ppuaddr) {
+                    self.palette[i] = v;
+                }
             }
-            _ => {} // 其余域——随件
+            game_present_nes::ppu::PpuAddrSpace::Other => {} // 其余域——随件
         }
         self.ppuaddr = self.ppuaddr.wrapping_add(increment);
     }

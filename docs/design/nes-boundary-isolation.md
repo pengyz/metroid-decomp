@@ -67,3 +67,22 @@ enemy_sprite 10、vram 7，`grep -rn "crate::render::<mod>" crates/game-core/src
 - 方向：`dependency-direction` violations 不增；`game-core` 不再出现
   `pub mod ppu/oam/vram/gfx/enemy_sprite`（只在甲达成后成立）。
 - 引用不悬空：本文件即 §2/§2.2 引用的实体。
+
+## 5. 本轮（#418 乙批）实际搬迁范围
+
+按 PMO #418 seq5 裁定「只搬无逻辑侧依赖的纯函数」，本轮搬入 `game-present-nes`：
+
+| 新位置 | 内容 | 消费方 |
+|---|---|---|
+| `game-present-nes/src/vram.rs` | VRAMStruct 记录纯解析（`for_each_record`/`VramRecord`/`VramData`）、`name_table_base`、`NAME_TABLE_CLEAR_LEN` | `game-core/src/present_nes/vram.rs` 的写面消费 |
+| `game-present-nes/src/ppu.rs` | `NES_PALETTE` re-export（真源 game-data）、`classify`/`palette_index`/`ppuaddr_compose` | `game-core/src/present_nes/ppu.rs` 的 `RenderState` 实现 |
+
+留在 `game-core`（反向依赖 Manager/ram_map/samus/enemy，按裁定归 #416 端口卡）：
+
+- `vram.rs` 的 `vram_struct_write`/`clear_name_table_ppu`（寄存器写面，仍由 Manager 驱动）；
+- `ppu.rs` 的 `RenderState` 四个写方法（地址锁存/分域写状态）；
+- `gfx.rs`/`oam.rs`/`enemy_sprite.rs`/`render.rs` 全部（Manager 与逻辑侧数据耦合）。
+
+行为零变证据（本轮实测）：`cargo test --workspace` 1414 passed（基线 1411）；
+`tools/parity.py tas` 首分歧仍 f467 `$0405` 5B；`tools/parity.py l4` 172/22/150/0；
+`gates/cli.py check` PASS25/FAIL0/SKIP3/TOLERATED1。
