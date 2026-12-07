@@ -14,7 +14,9 @@
 //! 【生命周期】一次 `JumpEngine` 调用；不得跨 NMI/跨帧保存。
 
 //! 【实现位置】Manager typed 入口放在 `memmap::raw` 的 `impl Manager` 块内（该文件是
-//! 裸面本体、已在 raw-surface 豁免清单中），本模块只放常量/契约与单测，避免新文件接入裸面。
+//! 裸面本体、已在 raw-surface 豁免清单中），本模块只放常量/契约与单测。
+//! **这是刻意选择、不是遗漏**：raw.rs 是 `read_ram/write_ram` 的唯一实现且 EXEMPT，
+//! 把 typed 入口放这里不会新增「接入裸面」的文件；下一次维护不要把它搬回本文件。
 
 /// `JumpEngineRoutinePtr` 低字节地址（`constants_ram.asm:477`）。
 pub const JUMP_ENGINE_ROUTINE_PTR_LO: u16 = 0x000C;
