@@ -70,3 +70,115 @@ bit6 是 **FrameCount 奇偶**的 30fps 动画标。emu 在 f482/f483 也跑 `F3
 - 单测：`cargo test -p game-core --lib gameplay_span_tick_runs_world_update`（实现期）。
 - 计数：`./target/debug/game-shell-pc --headless --script /tmp/p243.script --frames 2400 --trace rom --trace-out <out.jsonl>`（实现期输出 /tmp/p243/rom-fix.jsonl；改前 /tmp/p243/rom.jsonl）。
 - 双腿：`tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --allow-rust-missing`，`--frames` 取 600 / 2400、`--out` 取 /tmp/r243base（回滚后基线 0/584）、/tmp/r243b、/tmp/r243a。
+
+
+---
+
+# 附录：#439 后 TAS 重基线（round 21b）
+
+> 任务：`#440`。基线 HEAD：`c99b29e3`（含 `#439` 的 boot 跨帧等待）。`crates/` 零改动。
+> 结论日期：2026-12-08。
+
+## §0 结论
+
+1. **4000 帧首分歧**：原始帧轴 f1（上电 128B，已知非 ROM 行为）；跳过 boot 盲区 f1–f16 后 f27 `$0441` 4B（敌人生成相位，`#319/#320` 已登记）；正式 post-boot 窗口（`--start 28`）**f468 `$0405` 8B**。
+2. 与 `#431` 的 f467 `$0405` 5B 对照：**帧后移 1（467→468）、字节 5→8**。这是 `#439` 把 boot 初始化拆成跨帧后的直接结果；`#439` 没有消掉后续分歧，只把它推后一拍。
+3. **整片 120540 帧（帧轴）**：`first_divergence = f1861 $0401`（emu `0x6E` / rust `0x6D`，**8B**），`compared=120104`，`diverge_frames=118273`，`emu_missing=321`，`rust_missing=115`。与旧 state（`#433` 同 emu 腿）逐字段**完全相同**——`#439` 只改 boot 段，f1861 后的漂移未变。
+4. **L1 四态：FAIL-UNREACHED**。emu 末帧 `GameMode=1 / MainRoutine=4 / EndingType=0 / AtEnding=0 / IsCredits=0`，末段 540 帧无任何结局阳性帧；`may_judge_rust=False`，Rust 侧不判。该片 120540 帧本身不包含结局，不能用它做「100% 通关」结论。
+5. **L4**：172 格 / match 22 / diff 150 / blocked 0，与 `#429` 基线一致；`#439` 不影响 L4 判据面。
+
+## §1 四组读数（同 HEAD、同输入）
+
+| 组 | 命令 | 比较/分歧 | 首分歧 |
+|---|---|---|---|
+| 4000 raw | `--frames 4000` | 3967 / 3517 | f1 `$0404` 128B（上电） |
+| 4000 skip boot | `--frames 4000 --start 17` | 3958 / 3515 | **f27 `$0441` 4B**（spawn phase） |
+| 4000 post-boot | `--frames 4000 --start 28` | 3954 / 3514 | **f468 `$0405` 8B** |
+| 整片帧轴 | 见 §3 | 120104 / 118273 | **f1861 `$0401` 8B** |
+
+f468 的 8B（FCEUX→Rust）：
+
+```
+0405 00→40   0415 40→00   0425 00→40   0435 40→00
+0445 1A→42   0449 00→01   0455 42→1A   0459 01→00
+```
+
+这是 `F3AA` 的 `bit6=((X>>4)^FrameCount)&1` 槽对反相 + slot4/5 delay 互换；不是新的算法差，见 `#431/#432`。
+
+## §2 与 #431 的对照
+
+| 项 | #431（HEAD 8e88fa78） | #440（HEAD c99b29e3） | 变化 |
+|---|---|---|---|
+| 首 boot 后分歧 | f467 `$0405` 5B | **f468 `$0405` 8B** | 后移 1 帧；字节 5→8 |
+| f468 内容 | 3B（`$0451/$0455/$0459`） | 8B（上述槽对整组） | 多 5B（bit6 反相组 + delay） |
+| 整片首分歧 | 未在本 HEAD 跑 | f1861 `$0401` 8B | 新增基线；旧 state 同值 |
+
+结论：`#439` 的 boot 跨帧使 f467 的 5B 消失，但同一槽组在 f468 完整出现（8B）；后续 f469 仍 2B。**不能把“f467 消失”当成首分歧消失**。
+
+## §3 整片 120540 帧（帧轴）
+
+命令（Rust 腿用正确 JSON 输出面；`game-shell-pc --state-out` 是 CSV，不能给 `tas_authenticity`）：
+
+```bash
+# 1) 新 Rust 全片 JSON state
+./target/debug/rust_screenshot --schedule /tmp/r257s/rust/full.sched \
+  --out /tmp/r440/shotsjson --state-out /tmp/r440/rust/fulljson.state.jsonl
+# 2) emu/checkpoints 复用旧整片参考（#439 不改 emu；旧 emu trace 与 #433 同源）
+mkdir -p /tmp/r440/run2/rust
+ln -s /tmp/r257s/{emu,checkpoints,work} /tmp/r440/run2/
+ln -s /tmp/r440/rust/fulljson.state.jsonl /tmp/r440/run2/rust/full.state.jsonl
+python3 tools/tas_authenticity.py judge --run /tmp/r440/run2 --auth-out /tmp/r440/auth-new
+# 3) 帧轴逐帧比较（脚本见 analysis/verify/441/full_diff.py）
+python3 analysis/verify/441/full_diff.py
+```
+
+读数（`analysis/verify/441/full/full_frame_axis.json`）：
+
+| 字段 | 值 |
+|---|---|
+| emu_frames | 120219 |
+| rust_frames | 120332 |
+| emu_missing | 321（前 5: 2,4,5,6,11） |
+| rust_missing | 115 |
+| compared | 120104 |
+| diverge_frames | 118273（漂移计数，不是缺陷数） |
+| first_divergence | f1861 `$0401` offset1，emu 0x6E / rust 0x6D，8B |
+
+8B 明细：`$0401` 6E/6D、`$0405` 1A/5A、`$0421` 65/66、`$0425` 1E/5E、`$0431` 97/96、`$0435` 5A/1A、`$0445` 18/58、`$0455` 58/18。
+
+与旧 state（`5ecf32bc…`）用同一脚本对比，f1861/8B/120104/118273 完全相同；新 state（`150f15c9…`，2.4GB）与旧 state 的差异只在 boot 段，f1861 后逐字节相同。
+
+## §4 L1 四态
+
+`analysis/verify/441/full/l1_emu.json` / `l1_both.json`：
+
+- `verdict = FAIL-UNREACHED`；末段 f120000–f120539 中 `AtEnding==1` 0 帧、`IsCredits>=1` 0 帧。
+- 末帧：`GameMode=1, MainRoutine=4, IsCredits=0, CreditPageNumber=0, EndingType=0, SamusAge=101, AtEnding=0`。
+- `may_judge_rust=False`；Rust 侧 `rust.present=true, deviates=true`（SamusAge 172 vs101），但因 emu 自己没过 L1，**不判 Rust**。
+- 与旧完整跑（`/tmp/r257s`，同一 emu 腿/checkpoints）比较：旧也是 `FAIL-UNREACHED`，末帧值相同 ⇒ `#439` 不改变 L1 结论。
+
+## §5 L4 172 格
+
+```bash
+python3 tools/parity.py l4 --json-out /tmp/r440/l4.json
+```
+
+`cells=172, match=22, diff=150, blocked=0`（`analysis/verify/441/l4/l4.json` sha `f3b1eb52…`）。与 `#429` 的 172/22/150 完全一致；`baseline=absent` 是工具未读 ratchet 文件，不是拒跑。
+
+## §6 证据索引
+
+- `analysis/verify/441/tas4000s17/report.json` — sha `7e0df2b5…`
+- `analysis/verify/441/tas4000s28/report.json` — sha `8546b69c…`
+- `analysis/verify/441/l4/l4.json` — sha `f3b1eb52…`
+- `analysis/verify/441/full/full_frame_axis.json` — sha `d712596e…`
+- `analysis/verify/441/full/l1_emu.json` — sha `69d8d983…`
+- `analysis/verify/441/full/l1_both.json` — sha `f2187c44…`
+- 新 Rust full state：`/tmp/r440/rust/fulljson.state.jsonl`，2,4xx,xxx,xxx B，sha `150f15c9…`（2.4GB，不入库；命令见 §3）
+- `analysis/verify/441/full_diff.py`、`README.md`
+
+## §7 边界
+
+- 整片 emu 腿复用 `/tmp/r257s/emu`（与 #433 同源 FCEUX 参考）；`#439` 只改 Rust 腿，故 emu 参考不变。不是在新模拟器上重跑 emu。
+- `emu_missing=321`、`rust_missing=115` 是采样缺口，不是缺陷；首分歧按可比帧计，缺口可能右移首分歧（本表已标）。
+- L1 是「影片内是否到达结局」；本片 120540 帧不包含结局，FAIL-UNREACHED 不表示 Rust 逻辑错。
+- `diverge_frames` 是漂移计数，不用于缺陷数量或族分布；族归因见 #429/#434。
