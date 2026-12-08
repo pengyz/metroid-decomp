@@ -1320,6 +1320,58 @@ def l4_touchlist_violations(matrix: dict, sidecar_dir: Path,
     return out
 
 
+L4_FCEUX_REF_DIR = Path("shots_fceux") / "gen4"
+L4_FCEUX_MATRIX_REL = Path("shots_rust") / "matrix.fceux.json"
+
+
+def gate_l4_fceux() -> tuple[str, str] | None:
+    """L4 判定腿切 FCEUX-wine/gen4（#455）。返回 None = 参考面不存在，交回旧 Mesen 径。
+
+    fail-closed：参考目录/矩阵缺失、judge rc≠0、矩阵非 l4-fceux-gen4、cells 非法 ⇒ FAIL。
+    ratchet 基线（按旧 Mesen 世代登记）不在此代际比较——显式注记「腿切换、基线未动」。
+    """
+    judge = ROOT / "tools" / "l4_fceux_judge.py"
+    ref_dir = ROOT / L4_FCEUX_REF_DIR
+    out = ROOT / L4_FCEUX_MATRIX_REL
+    if not judge.is_file():
+        return None
+    if not ref_dir.is_dir():
+        return FAIL, (f"L4 FCEUX 参考缺位（{rel(ref_dir)} 不存在）——Mesen2 已退役，"
+                      "不得回退旧腿；fail-closed（见 docs/findings/l4-gate-leg-switch.md）")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(judge), "--ref-dir", str(ref_dir), "--out", str(out)],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=_child_env(), timeout=L4_RUN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return FAIL, f"L4 FCEUX 判定腿超时（>{L4_RUN_TIMEOUT_S}s）"
+    tail = " | ".join(((proc.stdout or "") + (proc.stderr or "")).strip().splitlines()[-3:])
+    if proc.returncode not in (0, 1):
+        return FAIL, f"L4 FCEUX 判定腿 exit {proc.returncode}（fail-closed）: {tail}"
+    if not out.is_file():
+        return FAIL, f"FCEUX 判定腿未产出 {rel(out)}（fail-closed）"
+    try:
+        matrix = json.loads(out.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return FAIL, f"{rel(out)} 解析失败（fail-closed）: {exc}"
+    if matrix.get("schema") != "l4-fceux-gen4":
+        return FAIL, f"{rel(out)} 非 gen4 FCEUX 矩阵（schema={matrix.get('schema')!r}，fail-closed）"
+    summ = matrix.get("summary") or {}
+    try:
+        cells = int(summ.get("cells", 0)); match = int(summ.get("match", 0))
+        diff = int(summ.get("diff", 0)); blocked = int(summ.get("blocked", 0))
+    except Exception as exc:  # noqa: BLE001
+        return FAIL, f"FCEUX 矩阵 summary 不可解析（fail-closed）: {exc}"
+    if cells <= 0 or match + diff + blocked != cells:
+        return FAIL, f"FCEUX 矩阵计数不自洽（cells={cells} match={match} diff={diff} blocked={blocked}）"
+    note = ("判定腿=FCEUX-wine/gen4（visible-224 + 调色板最近邻，无容差）；"
+            "旧 Mesen ratchet 基线未改、本代际不比 ratchet（腿切换，见 docs/findings/l4-gate-leg-switch.md）")
+    if blocked:
+        return FAIL, f"L4 FCEUX 判定腿有未判定格 {blocked} 个（fail-closed）｜{note}"
+    return PASS, (f"L4 FCEUX 判定腿可跑：{cells} 格（match {match} diff {diff} blocked {blocked}）"
+                  f"｜{note}｜judge: {tail[:200]}")
+
+
 def gate_l4() -> tuple[str, str]:
     """L4 自动对拍门禁（Task 6）：run-all 实跑出矩阵 → 逐采集点 ratchet 裁定。
 
@@ -1327,6 +1379,12 @@ def gate_l4() -> tuple[str, str]:
     不过（本轮未落盘/落盘早于本轮=崩溃残留旧矩阵）⇒ FAIL（C1：绝不判旧矩阵）；矩阵/基线
     不可解析 ⇒ FAIL（禁 vacuous）；ratchet 违规（match 缩水/新增 blocked）⇒ FAIL；
     守住 ⇒ PASS（diff 现状持平不阻塞——判据是逐采集点 ratchet，非「全 match」）。"""
+    # 【#455 L4 判定腿切换】Mesen2 已退役：若 FCEUX 代际参考在位，判定腿改跑
+    # tools/l4_fceux_judge.py（gen4 参考、visible-224 + 调色板最近邻映射），不再
+    # 启动退役的 Mesen 腿。参考缺失时 fail-closed（FAIL，不静默跳过）。
+    l4_leg = gate_l4_fceux()
+    if l4_leg is not None:
+        return l4_leg
     runner = ROOT / L4_RUNNER_REL
     cases_dir = ROOT / "cases"
     baseline_path = ROOT / L4_RATCHET_REL
