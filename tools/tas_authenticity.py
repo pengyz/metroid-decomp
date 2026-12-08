@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import hashlib
 import json
 import sys
@@ -48,7 +49,31 @@ MANIFEST_DEFAULT = REPO / "tools" / "tas_authenticity_manifest.json"
 MOVIE = Path("movies/lordtom-metroid-100p.fm2")
 INPUTLOG = Path("movies/lordtom-metroid-100p.inputlog")
 ROM = Path("rom/Metroid (USA).nes")
-ORACLE = Path("tools/mesen2/Mesen")
+# 【#445 2026-12-08】Mesen2 已退役：它不是真值（无法跑到 TAS 结局）。
+# 活跃 oracle 入口只认 FCEUX 2.2.3（Windows/Wine）；METROID_ORACLE 可覆盖。
+# 缺失时 fail-closed（不静默回退 Mesen）。历史 manifest 的 oracle.binary 仍按文件校验。
+_FCEUX_CANDIDATES = (
+    Path("analysis/traces/fceux-poc/fceux223.exe"),
+    Path("analysis/fceux223-win/fceux.exe"),
+    Path("tools/fceux223/fceux.exe"),
+)
+
+
+def resolve_oracle(repo: Path = REPO) -> Path:
+    """活跃 oracle 定位：env > FCEUX 候选；缺失 fail-closed。"""
+    env = os.environ.get("METROID_ORACLE")
+    cands = [Path(env)] if env else list(_FCEUX_CANDIDATES)
+    for c in cands:
+        p = c if c.is_absolute() else repo / c
+        if p.is_file():
+            return p
+    raise AuthError(
+        "Mesen2 已退役（不是真值）；未找到 FCEUX 2.2.3，请用 METROID_ORACLE 指定"
+        f"（候选：{', '.join(str(c) for c in cands)}）"
+    )
+
+
+ORACLE = Path(os.environ.get("MID_TAS_ORACLE", "analysis/traces/fceux-poc/fceux223.exe"))
 PROVENANCE = Path("movies/lordtom-metroid-100p.provenance.json")
 
 # 规格 §3.1 观察变量（地址 -> 名称）。
@@ -197,7 +222,7 @@ def build_manifest(repo: Path = REPO) -> dict:
     movie = repo / MOVIE
     inp = repo / INPUTLOG
     rom = repo / ROM
-    oracle = repo / ORACLE
+    oracle = resolve_oracle(repo)
     prov = repo / PROVENANCE
     for p in (movie, inp, rom, oracle):
         if not p.is_file():
@@ -230,12 +255,12 @@ def build_manifest(repo: Path = REPO) -> dict:
             "headerless_md5": md5_file(rom, skip=16),
         },
         "oracle": {
-            "name": "Mesen2",
+            "name": "FCEUX 2.2.3 (Windows/Wine)",
             "version_embedded": embedded_binary_version(oracle),
-            "binary": str(ORACLE),
+            "binary": str(oracle.relative_to(repo)) if oracle.is_relative_to(repo) else str(oracle),
             "binary_sha256": sha256_file(oracle),
             "binary_size": oracle.stat().st_size,
-            "core": "MesenCore",
+            "core": "fceux-2.2.3",
         },
         "run": {
             "frames": data_lines,
@@ -834,7 +859,7 @@ def selftest() -> int:
         root = Path(td)
         (root / "movies").mkdir()
         (root / "rom").mkdir()
-        (root / "tools/mesen2").mkdir(parents=True)
+        (root / ORACLE).parent.mkdir(parents=True)
         (root / MOVIE).write_bytes(b"|version 3\n|rerecordCount 74462\n")
         (root / INPUTLOG).write_text("#h1\n#h2\n0100\n0200\n", encoding="utf-8")
         (root / ROM).write_bytes(b"ROMDATA")

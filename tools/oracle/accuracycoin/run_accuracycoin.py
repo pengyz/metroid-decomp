@@ -37,11 +37,19 @@ def main():
     ap.add_argument("--rom", default="analysis/accuracycoin/AccuracyCoin.nes")
     ap.add_argument("--lua", default=os.path.join(os.path.dirname(__file__), "accuracycoin_dump.lua"))
     ap.add_argument("--out", default="analysis/accuracycoin/accuracycoin_dump.log")
-    ap.add_argument("--mesen", default="tools/mesen2/Mesen")
+    ap.add_argument("--mesen", default=None,
+                    help="【#445】Mesen2 已退役，不是真值。必须显式传入路径才允许历史复核；"
+                         "默认 fail-closed，不静默回退。")
     ap.add_argument("--home", default=os.path.expanduser("~/.config/acc-home"))
     ap.add_argument("--display", default=":121")
     ap.add_argument("--timeout", type=int, default=420)
     args = ap.parse_args()
+
+    # 【#445】Mesen2 已退役（不是真值，无法跑到 TAS 结局）：默认 fail-closed，
+    # 只有显式传 --mesen 才做历史复核；常规对拍走 tools/fceux_oracle.py。
+    if not args.mesen:
+        sys.exit("Mesen2 已退役：本工具默认 fail-closed；确需历史复核请显式传 "
+                 "--mesen <path>，常规对拍请用 tools/fceux_oracle.py")
 
     lock_path = os.path.join(ROOT, "analysis", ".scenario.lock")
     f = open(lock_path, "a+")

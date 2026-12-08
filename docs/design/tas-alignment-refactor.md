@@ -4,6 +4,8 @@
 
 ### 0.1 Mesen 硬依赖盘点（#322，grep 口径见 §0.2）
 
+> 【2026-12-08 退役】Mesen2 已退役：它不是真值（无法跑到 TAS 结局）；对拍/判等一律用 FCEUX 2.2.3（Windows/Wine）。本文 Mesen 相关描述只作历史证据，保留原文。（本文：TAS 对齐设计）
+
 | 位置 | 现状 | 处置 |
 |---|---|---|
 | `tools/scenario_run.py:8-12,64-81` | Mesen2 场景运行器（Lua testRunner） | 默认 `--emu fceux` 时 fail-loud 并指向 FCEUX 工具；仅 `--emu mesen` 运行（本卡） |

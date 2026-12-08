@@ -1,5 +1,7 @@
 # oracle 验证链规格（三腿契约 + 仲裁规则）
 
+> 【2026-12-08 退役】Mesen2 已退役：它不是真值（无法跑到 TAS 结局）；对拍/判等一律用 FCEUX 2.2.3（Windows/Wine）。本文 Mesen 相关描述只作历史证据，保留原文。（本文：oracle 验证链）
+
 > 状态：current（2026-11-18 首版）。本文回答一个问题：**当录像（TAS）、两个模拟器核心、Rust 重制
 > 三方不一致时，谁有裁定权**。本文只定判据与路由，不重复各腿的操作细节（那些在
 > `docs/findings/movie-bizhawk-6725m.md`、`docs/findings/movie-reference-core-fceux.md`、
