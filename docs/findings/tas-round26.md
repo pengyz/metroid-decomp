@@ -1,75 +1,48 @@
-# TAS 第 26 轮：e/d 生成器重算与引擎状态机（#286）
+# FC 逐帧序列对齐：#458 定界（boot 前导被 tick 模型吃掉）
 
-日期 2026-12-02。承接 #285（`docs/findings/tas-round25.md`）。
+日期：2026-12-09　HEAD：`00e3d81d`（#456 后）+ 本卡文档
+基准：`tools/parity.py tas --frames 2400 --start 28`（FCEUX-wine）；本文件全部读数可复算（§5）。
 
-## 1. 生成器（`tools/lag_oracle_table.py`）
+## §1 目标（#456 交付，直接沿用）
 
-- 新增 `--emu-frames PATH`：读 Mesen `.frames.jsonl` 的 `w.ens`（`$0400-$04FF` 整页）。
-- `plan_entries(ticks, pages)`（迁移规则=规格 §0）：
-  - 命中帧 h 起两拍静止（`page[h]==page[h+1]!=page[h+2]`）⇒ `e=[h,h+1], d=h+2`；
-  - 命中帧 h 是恢复拍（`page[h-2]==page[h-1]!=page[h]`）⇒ `e=[h-2,h-1], d=h`；
-  - 其余帧无计划，保持 #201 整次跳过。
-- 输出：JSON 新字段 `lag_plans`（37 条），Rust 表新模板 `LagPlan/LAG_PLANS/plan_for/gate_step`；
-  `apply`/`lag_frames` 保留给旧消费方。
-- 生成命令（写表头）：
-  ```
-  python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/lag206-full.cputrace.log \
-    --frames 120540 --movie movies/lordtom-metroid-100p.inputlog \
-    --out-json tools/lag_oracle/lag-frames-full-gameplay.json \
-    --out-rs crates/game-core/src/frame/lag_oracle_table.rs --only gameplay --emit apply \
-    --emu-frames /tmp/r184full/emu-traces/tas-lordtom-metroid-100p-120540.frames.jsonl
-  ```
+- FCEUX `memory.registerexec(0xC0C5)` 2400 帧累加：**f467=441、f2400=2350**（`analysis/verify/456/fceux-exec.tsv`）。
+- Rust 单点探针（`tick_frame_with` 首尾 `frame_count` 差）：**f467=453、f2400=2375**；逐帧差 = 多 30 / 少 6。
 
-## 2. 四窗口对账（逐项相等）
+## §2 本轮两次实验（独立 worktree，已删除；crates 零改动）
 
-| lag 命中帧 | 生成计划 `e_start/d_frame` | 规格期望 |
-|---|---|---|
-| 483 | 483/485 | e=[483,484], d=485 ✅ |
-| 1860 | 1860/1862 | e=[1860,1861], d=1862 ✅ |
-| 1904 | 1902/1904 | e=[1902,1903], d=1904 ✅ |
-| 1928 | 1928/1930 | e=[1928,1929], d=1930 ✅ |
+### A. 首迭代前空转 12 拍（只挡 AwaitNmi 分支的首个 `main_loop_iter`）
 
-覆盖 **37/107** 个 gameplay lag 帧；其余 70 帧在 120540 帧 emu 页表上无「两拍静止 + 后拍变化」窗
-（多为结尾长静止段/单拍冻结被同帧其它系统改动掩盖），保持旧语义。
+- 实现：`boot_prelude_left=12`，AwaitNmi 首迭代前递减，其余照跑。
+- 读数：**f467=452、f2400=2374**（几乎不变）。
+- 解释：boot 期大多数 tick 并不在 AwaitNmi 分支，gate 只挡了 1 拍。
 
-### 2.1 与旧手工 36 条的差异（逐条）
+### B. 前 12 拍整拍不进 MainLoop（挡 PostSpin/MainLoop 分支）
 
-旧表（`cb551e98` 的手写 `LAG_PLANS`）共 38 行，生成器输出 37 条。逐条比对：
+- 读数：**f467=451、f2400=2384**（f467 只 −2，f2400 反而 +9）。
+- 解释：Rust 的 1 tick ≠ ROM 1 帧；boot 的 NMI 等待被内联进 tick1（`frame/engine.rs:228-236`），
+  在 tick 粒度上空转会把后续 lag/span 相位一起推移，净效果是「总量略减、逐帧序列更乱」。
+- 金值：本轮未跑金值锚（实验读数已足以说明不可达；未提交任何 crates 改动）。
 
-| 差异 | 旧手工 | 生成器 | 解释 |
-|---|---|---|---|
-| 多 1 条 | — | `25→27` | 旧表在 boot 段漏了 e=[25,26]、d=27；120540 帧页表 `page[25]==page[26]!=page[27]` 成立 |
-| 少 2 条 | `100→102` | — | 该窗口在 `page[100..102]` 上不满足「两拍静止+后拍变化」（100 前后至少一拍有其它系统写入），旧表是手工误加 |
-| 少 1 行 | `1902→1904`（重复两行） | 1 条 | 旧表重复；生成器按 e 去重 |
-| 其余 34 条 | 相同 | 相同 | 逐条一致（含 483/1860/1928） |
+## §3 结构结论（A 级）
 
-## 3. 引擎（`crates/game-core/src/frame/engine.rs:139`）
+- 30 拍多计里 boot 只占 12（f2/5/6/8/12–19/27），另外 18 拍成对出现在 lag/span 窗（945/946、1134/1135…），
+  与「少 6 拍」（947/948、1579/1580、1755/1756）配对 ⇒ 不是单一 boot 计数问题。
+- boot 的 12 拍无法在「tick 粒度空转」里消掉：FCEUX 的 boot 是**多帧 NMI 链**（MoreInit/SamusInit 在 df23/df30），
+  而 Rust 把整条 boot 折叠进 tick1。要逐帧对齐，必须把 boot 拆成按 NMI 帧推进的状态机
+  （`frame/boot.rs` + `world/room_load.rs` 一起改），属架构级改动，不是加一个前导计数器能完成。
 
-- 计划按「覆盖本帧」查（`plan_for`）；**只有 oracle 开启时**启用计划门（否则 boot 期 e 段会吞帧，
-  回归单测 `fc_increments_per_tick_not_delayed_by_span` 曾因此红，已修）。
-- e 段逐拍跳过、d 拍放行；计划外命中帧退回 #201 整次跳过。
+## §4 建议（按优先级）
 
-## 4. 实测（2400 帧）
+1. 新卡「boot 多帧状态机」：把 `boot_pre_spin/boot_post_spin` 的 `iter_wait` 与 AreYouReady/MoreInit 的
+   真实 NMI 帧链按 FCEUX 逐帧序列建模；判据直接用 `fceux-exec.tsv` 逐帧差分，而不是总量。
+2. 在 1 完成前，`f467 $0405` 5B 与 C0C5exec +12 保留为**已知偏差**并在台账登记，不用容差吞。
+3. lag/span 窗的 18+6 配对差另立一张卡（槽相位），与 boot 解耦。
 
-| 运行 | 首分歧 | 差异帧/比较帧 |
-|---|---|---|
-| 开表+e/d（`/tmp/r286lag`） | **f485 `$0405` 10 B（emu 64/rust 0）** | 1907/2375 |
-| 无表（`/tmp/r286n`） | f1861 `$0401` 8 B | 536/2368 |
+## §5 复算命令
 
-- 开表首分歧与 #285 一致（f485），未过 f1904：f485 是首个 lag 的 **d 拍**，Rust 在该拍跑完整世界更新，
-  而 emu 的 d 拍只允许通过 delay/bit6 门的槽子集变化（规格 §1.4）⇒ **e/d 门必要不充分，缺 d 拍槽级更新门**；
-  `world/` 不在本卡写面，需另开卡。
-- f1904 窗口四字节仍不相等（判据未达）。
-
-## 5. 其余判据
-
-- 无表：f1861 8 B、536/2368（不早于基线、不超上限）。
-- 三区音频：`bash tools/audio_gate_regions.sh ./target/release/game-shell-pc /tmp/g286` → 3/3 PASS。
-- `cargo test -p game-core --lib` 1240 passed；`gates/cli.py check` PASS24/0/3/1。
-- `tools/lag_oracle/lag-frames-full-gameplay.json` 的 `lag_frames` 已与编译表一致（107 个 apply 坐标），
-  TAS 的 sidecar 一致性校验通过。
-
-## 6. 边界
-
-未改 lag 判定规则、`FRAME_CYCLES`、门禁；未加帧号特判。d 拍槽级门与生成器 `--emu-frames` 的
-长跑来源（当前为 `/tmp/r184full`）是后续卡的事。
+```bash
+# 目标（需 FCEUX-wine；见 #456 thread）
+python3 tools/fceux_oracle.py run --movie movies/lordtom-metroid-100p.fm2 --frames 2400 --out /tmp/f456
+# 现状
+python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/p458.json
+```
