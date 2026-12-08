@@ -74,7 +74,10 @@ def judge(rust: Path, ref: Path) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ref-dir", default="shots_fceux/gen1")
-    ap.add_argument("--out", default="shots_fceux/gen1/matrix.json")
+    ap.add_argument("--out", default=None,
+                    help="输出矩阵路径；默认 <ref-dir>/matrix.json（不再回写 gen1 基线）")
+    ap.add_argument("--generation", default=None,
+                    help="代际标识（默认取 --ref-dir 的目录名，如 gen4）")
     ap.add_argument("--md", action="store_true", help="同时写人读矩阵（默认只写 JSON）")
     ap.epilog = ("FCEUX 腿口径（PMO #342 裁定②）：FCEUX 2.2.3 输出 256x224，Rust/Mesen 256x240；"
                  "比较窗取共同可见区（Rust 行 8..231 对 FCEUX 行 0..223，共 224 行），调色板做确定性最近邻映射。"
@@ -117,18 +120,20 @@ def main() -> int:
                 diff += 1
             cells.append(res)
         rows.append({"case": name, "prov": meta, "cells": cells})
-    out = {"schema": "l4-fceux-gen1", "judge": "inner224-palette-remap",
+    gen = a.generation or refdir.name
+    out = {"schema": f"l4-fceux-{gen}", "generation": gen, "judge": "inner224-palette-remap",
            "note": "FCEUX 256x224 vs Rust 240 裁行8..231；调色板最近邻映射；无容差",
            "rows": rows, "summary": {"cells": total_cells, "match": match, "diff": diff, "blocked": blocked}}
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    outp = Path(a.out) if a.out else refdir / "matrix.json"
+    outp.parent.mkdir(parents=True, exist_ok=True)
+    outp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     if a.md:
         md = [f"# L4 FCEUX 重判（visible-224 口径）", "", f"- cells={total_cells} match={match} diff={diff} blocked={blocked}"]
         for r in rows:
             md.append(f"\n## {r['case']}")
             for c in r["cells"]:
                 md.append(f"- f{c.get('frame')} {c.get('tag')}: {c['status']} diff_px={c.get('diff_pixels','-')} wl={c.get('whitelist_hits','-')}")
-        Path(Path(a.out).with_suffix(".md")).write_text("\n".join(md), encoding="utf-8")
+        Path(outp.with_suffix(".md")).write_text("\n".join(md), encoding="utf-8")
     print(json.dumps(out["summary"]))
     return 0
 

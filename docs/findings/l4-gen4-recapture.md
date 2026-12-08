@@ -18,6 +18,9 @@ for c in cases/*.txt; do
   python3 tools/fceux_capture.py capture --case "$c" --out shots_fceux/gen4 \
     --fceux /tmp/fceuxwin/fceux.exe --double-run
 done
+
+# 重判：显式 --out（不带的话旧版会回写 gen1/matrix.json；已修好默认=<ref-dir>/matrix.json）
+python3 tools/l4_fceux_judge.py --ref-dir shots_fceux/gen4 --out shots_fceux/gen4/matrix.json
 ```
 
 产物：`shots_fceux/gen4/` 下 **172 张 png + 21 份 `*.l4prov.json`**（schema=3，含 oracle/ROM/case/schedule
@@ -36,18 +39,24 @@ sha 与逐格 png sha），另 `matrix.json`（重判结果）与 `SHA256SUMS`�
 
 ## 3. 重判读数（`tools/l4_fceux_judge.py --ref-dir shots_fceux/gen4`）
 
-| 参考代 | cells | match | diff | blocked |
-|---|---|---|---|---|
-| gen1 | 172 | 22 | 150 | 0 |
-| **gen4** | 172 | **22** | **150** | **0** |
+matrix 现在是 `schema=l4-fceux-gen4 / generation=gen4`（judge 新增 `--generation`，默认取 ref-dir 目录名）。
 
-聚合完全不变。逐格看也不是互换（gen4 的 diff 集合与 gen1 一致到格）。
+| 时点 | cells | match | diff | blocked |
+|---|---|---|---|---|
+| gen1（旧参考） | 172 | 22 | 150 | 0 |
+| gen4 采集时点（01:40:25 的 matrix，当时 `shots_rust/` 仍是更早一版） | 172 | 22 | 150 | 0 |
+| **gen4 当前 HEAD 复跑（以本文件提交树为准）** | 172 | **21** | **151** | **0** |
+
+唯一翻转格：`case-password-justin f1197 last-dark`——采集时点 matrix 记 match/0px，当前判定 diff/10127px；
+对应 Rust 截图 `shots_rust/case-password-justin_f01197_last-dark.png`
+sha256 `b6e06144986924cfbde5331fc965af60587e595540f19cf4221f1515ade44b56`（mtime 01:39:22），
+说明采集时 matrix 比该截图更早。**以本树 21/151/0 为准**；两个数都指向同一结论（150+ 格 diff 不是参考漂移）。
 
 ## 4. 为什么「换参考」不改变 diff（证据链）
 
 - 74 格参考像素确实变了，但判定用的是**共同可见窗 + 调色板最近邻**（256×224 裁 Rust 行 8..231）；
   参考换代后这些格仍与 Rust 帧不等 ⇒ 差异来自 Rust 侧内容（相位/输入/渲染），不是参考管线。
-- 同批 case 的 Rust 截图来自 `shots_rust/`（当前构建）；若把参考换回 gen1，判定同样 22/150/0。
+- 同批 case 的 Rust 截图来自 `shots_rust/`（当前树，上述 sha 可核）；换参考世代只让 1 格翻转（密码屏 last-dark），其余 171 格稳定。
 - 结论：**要提升 match，杠杆在 Rust 侧或场景输入，不在参考图**。参考重采的价值是「消除代际不确定性」，
   不是提高通过率。
 

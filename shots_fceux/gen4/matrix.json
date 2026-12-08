@@ -1,5 +1,6 @@
 {
-  "schema": "l4-fceux-gen1",
+  "schema": "l4-fceux-gen4",
+  "generation": "gen4",
   "judge": "inner224-palette-remap",
   "note": "FCEUX 256x224 vs Rust 240 裁行8..231；调色板最近邻映射；无容差",
   "rows": [
@@ -846,7 +847,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 547,
+          "diff_pixels": 754,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -863,7 +864,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -880,7 +881,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -897,7 +898,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -914,7 +915,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -1080,7 +1081,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 547,
+          "diff_pixels": 754,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -1097,7 +1098,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -1114,7 +1115,7 @@
         },
         {
           "status": "diff",
-          "diff_pixels": 298,
+          "diff_pixels": 518,
           "whitelist_hits": 0,
           "total_pixels": 57344,
           "diff_rows": [
@@ -2979,11 +2980,14 @@
           "ref_sha256": "d14da68ac2fa7e114e37a3afac87c9439e72c179afaeba5963b7521950affded"
         },
         {
-          "status": "match",
-          "diff_pixels": 0,
+          "status": "diff",
+          "diff_pixels": 10127,
           "whitelist_hits": 0,
           "total_pixels": 57344,
-          "diff_rows": null,
+          "diff_rows": [
+            0,
+            222
+          ],
           "diff_only_clip_band": false,
           "window": "rust rows 8..231 vs fceux rows 0..223",
           "uncompared_rows": 16,
@@ -3519,8 +3523,8 @@
   ],
   "summary": {
     "cells": 172,
-    "match": 22,
-    "diff": 150,
+    "match": 21,
+    "diff": 151,
     "blocked": 0
   }
 }
