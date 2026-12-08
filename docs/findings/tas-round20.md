@@ -35,7 +35,18 @@ PY
 ## §3 实验（已回滚，crates 零改动）
 
 - 在 `frame/tick.rs` 的 tail 条件上做「所有门队列都推迟自增（不只 title 链）」：f20 组推迟，但 f8/f9/f14/15/16（无门）不变，settle/sentinel 仍各 inc ⇒ 差额从 12 降到 7，且 span 收口拍把差额转移到 f26/f27，`card_e_animi_anchor` 相位不变但 TAS 首分歧未离开 f467。
-- 在 `boot_pre_spin` 前插入「冻结第一拍自增」只改 f1，不动 f2–f16。
+- 「冻结第一拍自增」只在 f1 生效、不动 f2–f16；该形按帧号门控，违反卡面 item5，**不保留、不作为证据**。
+
+实验 A 的最小可重放 diff（对 `crates/game-core/src/frame/tick.rs`，仅用于复核「门队列不是主因」；**未入库**）：
+
+```diff
+-    if title_chain_iter && !mem.iter_gates.is_empty() {
++    if !mem.iter_gates.is_empty() {
+         mem.iter_span_fc = true;
+     } else if !mem.title_no_return && !mem.fc_inced_this_tick {
+```
+
+复跑：打上该 diff 后 `cargo build -p game-shell-pc`，按 §1 的 #431 插桩流程（`analysis/verify/431/instrument.patch`）跑 470 帧，`extra_incs` 由 12 降到 7（f20/f21/f22/f23/f24/f25 组 + settle/sentinel 仍在）。
 
 ## §4 边界与建议
 
