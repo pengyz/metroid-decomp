@@ -1,0 +1,203 @@
+local frames=1370
+local caps={}
+local press={}
+press[#press+1]={f=310,b={start=true}}
+press[#press+1]={f=311,b={start=true}}
+press[#press+1]={f=350,b={start=true}}
+press[#press+1]={f=351,b={start=true}}
+press[#press+1]={f=910,b={right=true}}
+press[#press+1]={f=911,b={right=true}}
+press[#press+1]={f=912,b={right=true}}
+press[#press+1]={f=913,b={right=true}}
+press[#press+1]={f=914,b={right=true}}
+press[#press+1]={f=915,b={right=true}}
+press[#press+1]={f=916,b={right=true}}
+press[#press+1]={f=917,b={right=true}}
+press[#press+1]={f=918,b={right=true}}
+press[#press+1]={f=919,b={right=true}}
+press[#press+1]={f=920,b={right=true}}
+press[#press+1]={f=921,b={right=true}}
+press[#press+1]={f=922,b={right=true}}
+press[#press+1]={f=923,b={right=true}}
+press[#press+1]={f=924,b={right=true}}
+press[#press+1]={f=925,b={right=true}}
+press[#press+1]={f=926,b={right=true}}
+press[#press+1]={f=927,b={right=true}}
+press[#press+1]={f=928,b={right=true}}
+press[#press+1]={f=929,b={right=true}}
+press[#press+1]={f=930,b={right=true}}
+press[#press+1]={f=931,b={right=true}}
+press[#press+1]={f=932,b={right=true}}
+press[#press+1]={f=933,b={right=true}}
+press[#press+1]={f=934,b={right=true}}
+press[#press+1]={f=935,b={right=true}}
+press[#press+1]={f=936,b={right=true}}
+press[#press+1]={f=937,b={right=true}}
+press[#press+1]={f=938,b={right=true}}
+press[#press+1]={f=939,b={right=true}}
+press[#press+1]={f=940,b={right=true}}
+press[#press+1]={f=941,b={right=true}}
+press[#press+1]={f=942,b={right=true}}
+press[#press+1]={f=943,b={right=true}}
+press[#press+1]={f=944,b={right=true}}
+press[#press+1]={f=945,b={right=true}}
+press[#press+1]={f=946,b={right=true}}
+press[#press+1]={f=947,b={right=true}}
+press[#press+1]={f=948,b={right=true}}
+press[#press+1]={f=949,b={right=true}}
+press[#press+1]={f=950,b={right=true}}
+press[#press+1]={f=951,b={right=true}}
+press[#press+1]={f=952,b={right=true}}
+press[#press+1]={f=953,b={right=true}}
+press[#press+1]={f=954,b={right=true}}
+press[#press+1]={f=955,b={right=true}}
+press[#press+1]={f=956,b={right=true}}
+press[#press+1]={f=957,b={right=true}}
+press[#press+1]={f=958,b={right=true}}
+press[#press+1]={f=959,b={right=true}}
+press[#press+1]={f=960,b={right=true}}
+press[#press+1]={f=1010,b={left=true}}
+press[#press+1]={f=1011,b={left=true}}
+press[#press+1]={f=1012,b={left=true}}
+press[#press+1]={f=1013,b={left=true}}
+press[#press+1]={f=1014,b={left=true}}
+press[#press+1]={f=1015,b={left=true}}
+press[#press+1]={f=1016,b={left=true}}
+press[#press+1]={f=1017,b={left=true}}
+press[#press+1]={f=1018,b={left=true}}
+press[#press+1]={f=1019,b={left=true}}
+press[#press+1]={f=1020,b={left=true}}
+press[#press+1]={f=1021,b={left=true}}
+press[#press+1]={f=1022,b={left=true}}
+press[#press+1]={f=1023,b={left=true}}
+press[#press+1]={f=1024,b={left=true}}
+press[#press+1]={f=1025,b={left=true}}
+press[#press+1]={f=1026,b={left=true}}
+press[#press+1]={f=1027,b={left=true}}
+press[#press+1]={f=1028,b={left=true}}
+press[#press+1]={f=1029,b={left=true}}
+press[#press+1]={f=1030,b={left=true}}
+press[#press+1]={f=1031,b={left=true}}
+press[#press+1]={f=1032,b={left=true}}
+press[#press+1]={f=1033,b={left=true}}
+press[#press+1]={f=1034,b={left=true}}
+press[#press+1]={f=1035,b={left=true}}
+press[#press+1]={f=1036,b={left=true}}
+press[#press+1]={f=1037,b={left=true}}
+press[#press+1]={f=1038,b={left=true}}
+press[#press+1]={f=1039,b={left=true}}
+press[#press+1]={f=1040,b={left=true}}
+press[#press+1]={f=1041,b={left=true}}
+press[#press+1]={f=1042,b={left=true}}
+press[#press+1]={f=1043,b={left=true}}
+press[#press+1]={f=1044,b={left=true}}
+press[#press+1]={f=1045,b={left=true}}
+press[#press+1]={f=1046,b={left=true}}
+press[#press+1]={f=1047,b={left=true}}
+press[#press+1]={f=1048,b={left=true}}
+press[#press+1]={f=1049,b={left=true}}
+press[#press+1]={f=1050,b={left=true}}
+press[#press+1]={f=1051,b={left=true}}
+press[#press+1]={f=1052,b={left=true}}
+press[#press+1]={f=1053,b={left=true}}
+press[#press+1]={f=1054,b={left=true}}
+press[#press+1]={f=1055,b={left=true}}
+press[#press+1]={f=1056,b={left=true}}
+press[#press+1]={f=1057,b={left=true}}
+press[#press+1]={f=1058,b={left=true}}
+press[#press+1]={f=1059,b={left=true}}
+press[#press+1]={f=1060,b={left=true}}
+press[#press+1]={f=1110,b={A=true}}
+press[#press+1]={f=1111,b={A=true}}
+press[#press+1]={f=1210,b={B=true}}
+press[#press+1]={f=1211,b={B=true}}
+press[#press+1]={f=1310,b={right=true}}
+press[#press+1]={f=1311,b={right=true}}
+press[#press+1]={f=1312,b={right=true}}
+press[#press+1]={f=1313,b={right=true}}
+press[#press+1]={f=1314,b={right=true}}
+press[#press+1]={f=1315,b={right=true}}
+press[#press+1]={f=1316,b={right=true}}
+press[#press+1]={f=1317,b={right=true}}
+press[#press+1]={f=1318,b={right=true}}
+press[#press+1]={f=1319,b={right=true}}
+press[#press+1]={f=1320,b={right=true}}
+press[#press+1]={f=1321,b={right=true}}
+press[#press+1]={f=1322,b={right=true}}
+press[#press+1]={f=1323,b={right=true}}
+press[#press+1]={f=1324,b={right=true}}
+press[#press+1]={f=1325,b={right=true}}
+press[#press+1]={f=1326,b={right=true}}
+press[#press+1]={f=1327,b={right=true}}
+press[#press+1]={f=1328,b={right=true}}
+press[#press+1]={f=1329,b={right=true}}
+press[#press+1]={f=1330,b={A=true,right=true}}
+press[#press+1]={f=1331,b={A=true,right=true}}
+press[#press+1]={f=1332,b={right=true}}
+press[#press+1]={f=1333,b={right=true}}
+press[#press+1]={f=1334,b={right=true}}
+press[#press+1]={f=1335,b={right=true}}
+press[#press+1]={f=1336,b={right=true}}
+press[#press+1]={f=1337,b={right=true}}
+press[#press+1]={f=1338,b={right=true}}
+press[#press+1]={f=1339,b={right=true}}
+press[#press+1]={f=1340,b={right=true}}
+press[#press+1]={f=1341,b={right=true}}
+press[#press+1]={f=1342,b={right=true}}
+press[#press+1]={f=1343,b={right=true}}
+press[#press+1]={f=1344,b={right=true}}
+press[#press+1]={f=1345,b={right=true}}
+press[#press+1]={f=1346,b={right=true}}
+press[#press+1]={f=1347,b={right=true}}
+press[#press+1]={f=1348,b={right=true}}
+press[#press+1]={f=1349,b={right=true}}
+press[#press+1]={f=1350,b={B=true,right=true}}
+press[#press+1]={f=1351,b={B=true,right=true}}
+press[#press+1]={f=1352,b={right=true}}
+press[#press+1]={f=1353,b={right=true}}
+press[#press+1]={f=1354,b={right=true}}
+press[#press+1]={f=1355,b={right=true}}
+press[#press+1]={f=1356,b={right=true}}
+press[#press+1]={f=1357,b={right=true}}
+press[#press+1]={f=1358,b={right=true}}
+press[#press+1]={f=1359,b={right=true}}
+press[#press+1]={f=1360,b={right=true}}
+caps[420]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f00420_game-in.png"
+caps[960]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f00960_after-right.png"
+caps[1060]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f01060_after-left.png"
+caps[1130]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f01130_after-jump.png"
+caps[1230]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f01230_after-shoot.png"
+caps[1370]="Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe_f01370_end.png"
+local fx={}
+local wa={}
+wa[#wa+1]={a=0x002d}
+wa[#wa+1]={a=0x002c}
+wa[#wa+1]={a=0x0029}
+wa[#wa+1]={a=0x001e}
+wa[#wa+1]={a=0x00fc}
+wa[#wa+1]={a=0x00fd}
+wa[#wa+1]={a=0x00fe}
+wa[#wa+1]={a=0x0300}
+wa[#wa+1]={a=0x030d}
+wa[#wa+1]={a=0x030e}
+local ram_f=io.open("Z:\\home\\peng\\workspace\\metroid-decomp\\shots_fceux\\gen4\\case-crawlprobe.ram.txt","w")
+
+for f=1,frames do
+  for _,e in ipairs(fx) do if e.f==f then memory.writebyte(e.a,e.v) end end
+  local s=nil
+  for _,p in ipairs(press) do if p.f==f then s=p.b end end
+  joypad.set(1, s or {})
+  emu.frameadvance()
+  if ram_f then
+    for _,w in ipairs(wa) do
+      ram_f:write(string.format("%d %04X %d\n", f, w.a, memory.readbyte(w.a)))
+    end
+  end
+  if caps[f] then
+    gui.savescreenshotas(caps[f])
+  end
+end
+-- 冲洗：截图后必须再推进几帧，否则 os.exit 丢图（团队实测 #340 thread seq3）
+for i=1,3 do emu.frameadvance() end
+if ram_f then ram_f:close() end
+os.exit(0)

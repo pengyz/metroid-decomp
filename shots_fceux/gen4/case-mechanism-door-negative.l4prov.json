@@ -1,0 +1,21 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "42fade2f74ded5fdc5e2c0dcd07e1780a88121e5c20ed306da5bd87f5dffbfc5",
+  "case": "case-mechanism-door-negative",
+  "input_schedule_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 600,
+  "artifacts": {
+    "case-mechanism-door-negative_f00470_approach.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+    "case-mechanism-door-negative_f00481_door-trigger.png": "60616ba5de71651b9346f7eedbb72d833e79af4aafc31f3c176e4e1024489310",
+    "case-mechanism-door-negative_f00600_end.png": "eef69ca1f4710a9124424a854f42e6fcfe74828d54e7cf2d852d45da9687d7f2"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}

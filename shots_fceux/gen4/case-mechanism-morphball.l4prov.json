@@ -1,0 +1,22 @@
+{
+  "schema": 3,
+  "side": "emu",
+  "oracle": "fceux-2.2.3",
+  "fceux_sha256": "6d5129bbf0e71fed54347583c024a04d671ebcbbd8bd52e5ab7b7d74beac013d",
+  "rom_sha256": "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6",
+  "scenario_sha256": "3b5f8658e74caed05c2c3797c1072505d9f17a17da021c42dd2979e900546766",
+  "case": "case-mechanism-morphball",
+  "input_schedule_sha256": "13bc8008aef372bb3a14fa720731d61b446a178200d2576f8a92219fa3f85d75",
+  "capture_api": "gui.savescreenshotas",
+  "frame_origin": "frame-start",
+  "frames": 600,
+  "artifacts": {
+    "case-mechanism-morphball_f00476_pre.png": "e63936b26ba3ef66d9721295c52df6442a1333a571b07874724b80ec30c11e36",
+    "case-mechanism-morphball_f00570_ball-exit.png": "c302319162f11d565403c9738112dd4acbfa9fee1bad924f80931870ab44eb09",
+    "case-mechanism-morphball_f00588_tail588.png": "65d28da1d4ccfe47ad7678fcf81807c3d8b09183e2ae17a2f2e85ea9912b22ed",
+    "case-mechanism-morphball_f00600_end.png": "066bbaebf9e19125d4a32988558a6260ea8d146a806b24aae4b806d1e822260a"
+  },
+  "checklist": {
+    "double_run": "pass"
+  }
+}
