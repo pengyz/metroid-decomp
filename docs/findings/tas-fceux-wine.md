@@ -16,19 +16,29 @@
 
 ## §1 FCEUX-wine 跑到结局
 
-### 1.1 命令
+### 1.1 两条命令（页面 dump 与结局变量分开）
+
+两趟都从 f1 跑到 f122700，均用 `/tmp/fceuxwin/fceux.exe`；第一趟拿逐帧 `$0000-$07FF` 页，第二趟拿 `$6000-$7FFF` 里的结局变量。
 
 ```bash
-mkdir -p /tmp/f442
 cd /tmp/fceuxwin
+# A) 页面 dump + 每帧 8 列 meta
 WINEDEBUG=-all OUT='Z:/tmp/f442/rams.bin' \
   wine fceux.exe -nothrottle -pause 0 -readonly 1 \
   -playmovie 'Z:\home\peng\workspace\metroid-decomp\movies\lordtom-metroid-100p.fm2' \
-  -lua 'Z:\tmp\f442\probe442.lua' \
+  -lua 'Z:\home\peng\workspace\metroid-decomp\analysis\verify\443\probe442.lua' \
+  'Z:\home\peng\workspace\metroid-decomp\rom\Metroid (USA).nes'
+# B) 结局变量（$6872/$6883 在 $6000 页，A 的 2KB/帧装不下）
+WINEDEBUG=-all \
+  wine fceux.exe -nothrottle -pause 0 -readonly 1 \
+  -playmovie 'Z:\home\peng\workspace\metroid-decomp\movies\lordtom-metroid-100p.fm2' \
+  -lua 'Z:\home\peng\workspace\metroid-decomp\analysis\verify\443\probe442b.lua' \
   'Z:\home\peng\workspace\metroid-decomp\rom\Metroid (USA).nes'
 ```
 
-`probe442.lua` 每帧 `emu.frameadvance()` 后写 `$0000-$07FF` 2048B 到 `rams.bin`，并写 `f/gm/mr/$1F/$7B/$80/ScrollY/$2D` 到 `.tsv`；循环上限 `122700`，末尾 `os.exit(0)`。
+- `probe442.lua`（sha `89c063a0…`）：每帧写 2048B 页到 `rams.bin`，并写 `f/gm/mr/$1F/$7B/$80/ScrollY/$2D` 到 `rams.bin.tsv`。
+- `probe442b.lua`（sha `028b57c3…`）：从 f119900 起写 `f/gm/mr/$1F/$7B/$2D/$6872(EndingType)/$6883(AtEnding)/$74(area)/$5A(room)` 到 `rams_meta.tsv`；两趟都在 f122700 后 `os.exit(0)`，命令 rc=0。
+- `make_key_events.py` 合并 A 的 `rams.bin.tsv`（1–122700 的 GM/MR/FC）与 B 的 `rams_meta.tsv`（结局变量），生成 `key_events.tsv`。
 
 ### 1.2 关键事件帧（`analysis/verify/443/key_events.tsv`）
 
@@ -105,10 +115,14 @@ START=28 RUST=/tmp/f442/rustfull_lag.state.jsonl \
 
 | 文件 | 说明 / sha256 |
 |---|---|
-| `/tmp/f442/rams.bin` | 122700×2048，sha `23813570…b0df1`（2,4xx,xxx,xxx B；不入库） |
-| `/tmp/f442/rams.bin.tsv` | 122701 行含表头，sha `d7a89db1…6c48` |
+| `/tmp/f442/rams.bin` | 122700×2048，sha `23813570…b0df1`（251,289,600 B；不入库） |
+| `analysis/verify/443/rams.bin.tsv` | 122701 行含表头，sha `d7a89db1…6c48`（从 /tmp 复制） |
 | `/tmp/f442/rustfull_lag.state.jsonl` | 120341 行，sha `225a3342…37916`（2.4GB；不入库） |
-| `analysis/verify/443/key_events.tsv` | sha `868fa14c…f202` |
+| `analysis/verify/443/probe442.lua` | 页面 dump + meta；sha `89c063a0…` |
+| `analysis/verify/443/probe442b.lua` | 结局变量（$6872/$6883）；sha `028b57c3…` |
+| `analysis/verify/443/rams_meta.tsv` | 2802 行（表头+2801），sha `c1e796cb…` |
+| `analysis/verify/443/make_key_events.py` | sha `3cceb765…` |
+| `analysis/verify/443/key_events.tsv` | sha `4bc4203c…` |
 | `analysis/verify/443/end122700.png` | sha `c4c1a389…ccee` |
 | `analysis/verify/443/full_start1.json` | sha `474b8890…0ba6` |
 | `analysis/verify/443/full_start28.json` | sha `bd3677ed…0584` |
