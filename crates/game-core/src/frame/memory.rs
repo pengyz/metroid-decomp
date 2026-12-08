@@ -1234,6 +1234,26 @@ impl Manager {
     /// `LDD5B ; 07:DD5F` 的 `cmp #$13`）必须用它，不能走 `frame::cur_area`（那是 `& $0F`）。
     pub fn in_area_raw(&self) -> u8 { self.read_ram(crate::ram_map::IN_AREA) }
 
+    /// `TitleRoutine`（`$001F`）——标题/引导流程的当前步（`$15` 起进密码、`$1D` 起进画面）。
+    pub fn title_routine(&self) -> u8 { self.read_ram(crate::ram_map::TITLE_ROUTINE) }
+    /// 见 [`Self::title_routine`]。
+    pub fn set_title_routine(&mut self, v: u8) { self.write_ram(crate::ram_map::TITLE_ROUTINE, v) }
+
+    /// `GamePaused`（`$0031`）——`PauseMode` 翻转的暂停位。
+    pub fn game_paused(&self) -> u8 { self.read_ram(crate::ram_map::GAME_PAUSED) }
+    /// 见 [`Self::game_paused`]。
+    pub fn set_game_paused(&mut self, v: u8) { self.write_ram(crate::ram_map::GAME_PAUSED, v) }
+
+    /// `TimerDelay`（`$0029`）——每 10 帧递减一次的延时计数（`UpdateTimer ; 07:C103`）。
+    pub fn timer_delay(&self) -> u8 { self.read_ram(crate::ram_map::TIMER_DELAY) }
+    /// 见 [`Self::timer_delay`]。
+    pub fn set_timer_delay(&mut self, v: u8) { self.write_ram(crate::ram_map::TIMER_DELAY, v) }
+
+    /// `Joy2Status`（`$0015` 读口）——副手柄原始按键位（测试/回放摆键用）。
+    pub fn joy2_status_raw(&self) -> u8 { self.read_ram(crate::ram_map::JOY2_STATUS) }
+    /// 见 [`Self::joy2_status_raw`]。
+    pub fn set_joy2_status_raw(&mut self, v: u8) { self.write_ram(crate::ram_map::JOY2_STATUS, v) }
+
     /// `RandomNumber1`（`$0015`）——掉落/敌方 AI 的随机字节。
     pub fn random1(&self) -> u8 { self.read_ram(crate::ram_map::RANDOM1) }
     /// 写 `RandomNumber1`（`$0015`）——测试/诊断摆随机源用。

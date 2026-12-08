@@ -38,9 +38,9 @@ pub fn nmi_handler(mem: &mut Manager) {
 /// ScrollDir（Temp02/03=$02/$03——$00=纵房/$02=横房）=scratch 面（非持久影子）。
 fn nmi_body(mem: &mut Manager) {
     // 超帧门（E4 表：NMIStatus==0 才做 b-g 相——超时帧跳过 vblank 后半=掉帧语义）
-    if mem.read_ram(NMI_STATUS) == 0 {
+    if mem.read_ram(crate::ram_map::NMI_STATUS) == 0 {
         // GameMode 分派（GameMode=$1D（N-00xx asm 名）：≠0 → NMIScreenWrite）
-        if mem.read_ram(GAME_MODE) != 0 {
+        if mem.game_mode() != 0 {
             nmi_screen_write(mem); // NMIScreenWrite（asm :3590——已端口）
         }
         check_palette_write(mem); // CheckPaletteWrite（asm :507——已端口）
@@ -63,7 +63,7 @@ fn nmi_body(mem: &mut Manager) {
 /// ≥$1D=结束画面路径（LoadCredits (9C45)/EndMsgWrite/HideShowEndMsg 族——未端口 fail-loud）。
 /// 出口 A=TitleRoutine（帧界可观测面）。
 pub fn nmi_screen_write(mem: &mut Manager) {
-    let t = mem.read_ram(TITLE_ROUTINE);
+    let t = mem.title_routine();
     mem.regs.a = t;
     if t < 0x1D {
         return; // Exit100（:3596 `bcc Exit100`→:3608 rts）
@@ -81,17 +81,17 @@ pub fn nmi_screen_write(mem: &mut Manager) {
 ///   →`jmp StarPaletteSwitch`（00:8AC7——intro 星星闪烁轮换，**boot 路径**）；
 /// ④否则 RTS。
 pub fn check_palette_write(mem: &mut Manager) {
-    if mem.read_ram(GAME_MODE) != 0 && mem.read_ram(TITLE_ROUTINE) >= 0x1D {
+    if mem.game_mode() != 0 && mem.title_routine() >= 0x1D {
         crate::unported!("bank00:9F54"); // EndGamePaletteWrite（结束路径）
     }
-    if mem.read_ram(PALETTE_PENDING) != 0 {
+    if mem.palette_pending() != 0 {
         palette_write_pending(mem); // C1FF（S6-3——已端口）
         // 【互斥修正（r14 残差件）】asm ②③=jmp 链互斥分支——Pending≠0 入写段后 RTS，
         // **不落 ③**；串行执行会先 flush 清空 $7A0 队列门、再误入 StarPaletteSwitch
         // 多自增 IntroStarOffset（$C3 恒差 1 根因——星调色板集错相）。
         return;
     }
-    if mem.read_ram(GAME_MODE) != 0 && mem.read_ram(TITLE_ROUTINE) < 0x15 {
+    if mem.game_mode() != 0 && mem.title_routine() < 0x15 {
         crate::title::intro::star_palette_switch(mem); // StarPaletteSwitch（asm 内容锚——已端口）
     }
     // ④否则 RTS（静默）
@@ -211,7 +211,7 @@ fn clear_init_flags(mem: &mut Manager) {
 /// ```
 fn sound_engine_game_is_paused(mem: &mut Manager) {
     use crate::ram_map::{PAUSE_SFX_STATUS, SFX_PAUSED};
-    if mem.read_ram(SFX_PAUSED) != 0 {
+    if mem.sfx_paused() != 0 {
         let st = mem.read_ram(PAUSE_SFX_STATUS);
         if st == 0x12 {
             return; // `cmp #$12 / beq @RTS`
@@ -224,7 +224,7 @@ fn sound_engine_game_is_paused(mem: &mut Manager) {
         return;
     }
     // PauseSFX（$B38F）：首帧进暂停
-    mem.write_ram(SFX_PAUSED, 1); // `inc SFXPaused`（0→1）
+    mem.set_sfx_paused( 1); // `inc SFXPaused`（0→1）
     for (reg, v) in [(0x4000u16, 0x10u8), (0x4004, 0x10), (0x400C, 0x10),
                      (0x4008, 0x00), (0x4011, 0x00)] {
         mem.write_io(reg, v); // ClearSounds $B43E 五写
@@ -275,7 +275,7 @@ pub fn sound_engine(mem: &mut Manager) {
         sound_engine_game_is_paused(mem);
         return;
     }
-    mem.write_ram(crate::ram_map::SFX_PAUSED, 0); // `sta SFXPaused`
+    mem.set_sfx_paused( 0); // `sta SFXPaused`
     // 四 init 子件：flags=0 短路（RunSoundRoutine 分派出口）；非零=域件桩
     // 四 cycle 链走分派（B31B 行清偿——port2 分派核会师接点）。
     // 【task-music-2 + 复核 F1 修】asm `SoundEngine`（sound_engine.asm:400-403）
@@ -415,7 +415,7 @@ pub fn update_age(mem: &mut Manager) {
 /// 尾段（**恒量 1 写**——:279-280 `ldy #$01 / sty NMIStatus`）。
 /// 契约断言面：spin 出口采样点 $1A==1（§8.1②采样点对齐）。
 pub fn nmi_tail(mem: &mut Manager) {
-    mem.write_ram(NMI_STATUS, 0x01);
+    mem.write_ram(crate::ram_map::NMI_STATUS, 0x01);
 }
 
 #[cfg(test)]
@@ -425,20 +425,20 @@ mod tests {
     fn c3_intro_route_repro() {
         use crate::ram_map::{FRAME_COUNT, GAME_MODE, INTRO_STAR_OFFSET, PALETTE_PENDING, TITLE_ROUTINE};
         let mut m = Manager::default();
-        m.write_ram(GAME_MODE, 1);
-        m.write_ram(TITLE_ROUTINE, 0);
-        m.write_ram(FRAME_COUNT, 0);
-        m.write_ram(PALETTE_PENDING, 0);
+        m.set_game_mode( 1);
+        m.set_title_routine( 0);
+        m.set_frame_count( 0);
+        m.set_palette_pending( 0);
         check_palette_write(&mut m);
-        println!("[repro-clean] $C3={} $1C={} $2D={}", m.read_ram(INTRO_STAR_OFFSET), m.read_ram(PALETTE_PENDING), m.read_ram(FRAME_COUNT));
+        println!("[repro-clean] $C3={} $1C={} $2D={}", m.read_ram(INTRO_STAR_OFFSET), m.palette_pending(), m.frame_count());
         assert_eq!(m.read_ram(INTRO_STAR_OFFSET), 1, "intro 路应 inc $C3");
         // 全 boot 序列态复现
         let mut m2 = Manager::default();
         crate::frame::boot::boot_pre_spin(&mut m2);
         crate::frame::boot::boot_post_spin(&mut m2);
         println!("[boot-state] $C3={} $1C={} $2D={} $1D={} $1F={} $07A0={}",
-            m2.read_ram(INTRO_STAR_OFFSET), m2.read_ram(PALETTE_PENDING), m2.read_ram(FRAME_COUNT),
-            m2.read_ram(GAME_MODE), m2.read_ram(TITLE_ROUTINE), m2.read_ram(0x07A0));
+            m2.read_ram(INTRO_STAR_OFFSET), m2.palette_pending(), m2.frame_count(),
+            m2.game_mode(), m2.title_routine(), m2.read_ram(0x07A0));
         check_palette_write(&mut m2);
         println!("[boot-后] $C3={}", m2.read_ram(INTRO_STAR_OFFSET));
     }
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(m.read_ram(0x0018), 0xFE); // B 案机理面
         assert_eq!(m.read_ram(0x0019), 0xFE);
         assert_eq!(m.read_ram(JOY1_STATUS), 0);
-        assert_eq!(m.read_ram(JOY2_STATUS), 0);
+        assert_eq!(m.joy2_status_raw(), 0);
     }
 
     /// 【S6-5】寄存器影子契约：$FF/$FE 影子驱动 $2000/$2001+滚动双写面。
@@ -525,9 +525,9 @@ mod tests {
     #[test]
     fn nmi_tail_writes_constant_one() {
         let mut m = Manager::default();
-        m.write_ram(NMI_STATUS, 0);
+        m.write_ram(crate::ram_map::NMI_STATUS, 0);
         nmi_tail(&mut m);
-        assert_eq!(m.read_ram(NMI_STATUS), 1);
+        assert_eq!(m.read_ram(crate::ram_map::NMI_STATUS), 1);
     }
 
     /// NMIScreenWrite boot 态短路（TitleRoutine<$1D：零 RAM 写+A=TitleRoutine）。
@@ -543,7 +543,7 @@ mod tests {
     #[test]
     fn nmi_screen_write_endgame_path_detonates() {
         let mut m = Manager::default();
-        m.write_ram(TITLE_ROUTINE, 0x1D);
+        m.set_title_routine( 0x1D);
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| nmi_screen_write(&mut m)));
         let msg = panic_message(&r.unwrap_err());
         assert!(msg.contains("unported @ bank00:9C45"), "引爆点失准: {msg}");
@@ -556,15 +556,15 @@ mod tests {
     #[test]
     fn palette_pending_excludes_star_switch() {
         let mut m = crate::frame::Manager::default();
-        m.write_ram(GAME_MODE, 1);
-        m.write_ram(crate::ram_map::TITLE_ROUTINE, 0x03); // <0x15（③条件本应命中）
-        m.write_ram(crate::ram_map::FRAME_COUNT, 0); // 16 帧门开
+        m.set_game_mode( 1);
+        m.set_title_routine( 0x03); // <0x15（③条件本应命中）
+        m.set_frame_count( 0); // 16 帧门开
         m.write_ram(crate::ram_map::PPU_DATA_PENDING, 1);
-        m.write_ram(crate::ram_map::PALETTE_PENDING, 1); // ② 命中
+        m.set_palette_pending( 1); // ② 命中
         m.write_ram(0x00C3, 0x00);
         check_palette_write(&mut m);
         assert_eq!(m.read_ram(0x00C3), 0, "② 分支独占——IntroStarOffset 不得自增");
-        assert_eq!(m.read_ram(crate::ram_map::PALETTE_PENDING), 0, "写段已消费");
+        assert_eq!(m.palette_pending(), 0, "写段已消费");
     }
 
     fn check_palette_write_routes_three_paths() {
@@ -575,17 +575,17 @@ mod tests {
             })).unwrap_err())
         };
         let mut m = Manager::default();
-        m.write_ram(GAME_MODE, 1); // boot/title 态 → StarPaletteSwitch（已端口=全通）
+        m.set_game_mode( 1); // boot/title 态 → StarPaletteSwitch（已端口=全通）
         check_palette_write(&mut m);
         assert_eq!(m.read_ram(crate::ram_map::PPU_DATA_PENDING), 1); // 生产端效应断言
         let mut m2 = Manager::default();
-        m2.write_ram(GAME_MODE, 1);
-        m2.write_ram(TITLE_ROUTINE, 0x1D); // ending
+        m2.set_game_mode( 1);
+        m2.set_title_routine( 0x1D); // ending
         assert!(boom(&mut m2).contains("unported @ bank00:9F54"));
         let mut m3 = Manager::default();
-        m3.write_ram(PALETTE_PENDING, 2);
+        m3.set_palette_pending( 2);
         check_palette_write(&mut m3); // pending 路径全通（S6-3 已端口）
-        assert_eq!(m3.read_ram(PALETTE_PENDING), 0); // 重置面
+        assert_eq!(m3.palette_pending(), 0); // 重置面
         let mut m4 = Manager::default(); // GameMode=0 & 无 pending → 静默
         check_palette_write(&mut m4);
     }
@@ -595,13 +595,13 @@ mod tests {
     fn update_age_title_short_circuits() {
         use crate::ram_map::{FRAME_COUNT, GAME_MODE, MAIN_ROUTINE, SAMUS_AGE};
         let mut m = Manager::default();
-        m.write_ram(GAME_MODE, 1); // title 态
+        m.set_game_mode( 1); // title 态
         update_age(&mut m); // 短路（零写）
         assert_eq!(m.read_wram(SAMUS_AGE), 0); // WRAM 面（$687D）
         // 游戏路径（GameMode=0/主例程=3/帧计数=0）——r26 年龄件已端口（零爆！）
-        m.write_ram(GAME_MODE, 0);
-        m.write_ram(MAIN_ROUTINE, 3);
-        m.write_ram(FRAME_COUNT, 0);
+        m.set_game_mode( 0);
+        m.set_main_routine( 3);
+        m.set_frame_count( 0);
         update_age(&mut m);
         assert_eq!(m.read_wram(SAMUS_AGE), 1); // minor age+1（$687D）
     }
@@ -635,7 +635,7 @@ mod tests {
         use crate::ram_map::{MUSIC_INIT, SFX_NOISE_INIT, SFX_PAUSED, SFX_SQ1_INIT};
         let mut m = Manager::default();
         sound_engine(&mut m);
-        assert_eq!(m.read_ram(SFX_PAUSED), 0);
+        assert_eq!(m.sfx_paused(), 0);
         assert_eq!(m.read_ram(SFX_NOISE_INIT), 0); // 6 旗清（同值写事件）
         assert_eq!(m.read_ram(SFX_SQ1_INIT), 0);
         // 音乐 init 正面：MUSIC_INIT=0x80（位7→MusicRoutineTbl[0]=GotoMusic04Init BC83）
@@ -702,18 +702,18 @@ mod tests {
     fn superframe_runs_sound_but_skips_screen_phase() {
         use crate::ram_map::{JOY1_STATUS, NMI_STATUS, SFX_PAUSED};
         let mut m = crate::frame::Manager::default();
-        m.write_ram(NMI_STATUS, 1); // 超帧态（帧未完成旗）
-        m.write_ram(SFX_PAUSED, 5); // 判别位（声面跑⇒被清）
+        m.write_ram(crate::ram_map::NMI_STATUS, 1); // 超帧态（帧未完成旗）
+        m.set_sfx_paused( 5); // 判别位（声面跑⇒被清）
         m.joy1 = 0x20; // 判别位（读手柄挡⇒$14 不落）
         nmi_body(&mut m);
-        assert_eq!(m.read_ram(SFX_PAUSED), 0, "SoundEngine 无条件（E4 门外）");
+        assert_eq!(m.sfx_paused(), 0, "SoundEngine 无条件（E4 门外）");
         assert_eq!(m.read_ram(JOY1_STATUS), 0, "ReadJoyPads 属门内 b-g 相（超帧挡）");
         // 对照：非超帧两面全跑
         let mut m2 = crate::frame::Manager::default();
-        m2.write_ram(SFX_PAUSED, 5);
+        m2.set_sfx_paused( 5);
         m2.joy1 = 0x20;
         nmi_body(&mut m2);
-        assert_eq!(m2.read_ram(SFX_PAUSED), 0);
+        assert_eq!(m2.sfx_paused(), 0);
         assert_eq!(m2.read_ram(JOY1_STATUS), 0x20, "非超帧 ReadJoyPads 跑");
     }
 
@@ -724,12 +724,12 @@ mod tests {
         let mut m = Manager::default(); // joy1/joy2=0
         read_joy_pads(&mut m);
         assert_eq!(m.read_ram(JOY1_STATUS), 0);
-        assert_eq!(m.read_ram(JOY2_STATUS), 0);
+        assert_eq!(m.joy2_status_raw(), 0);
         assert_eq!(m.read_ram(0x0001), 1); // pad # scratch 终态
         m.joy1 = 0x20; // 按钮按下（输入场景——变更路已折）
         read_joy_pads(&mut m);
         // 变更路效果：Change/Retrig←掩码 + delay←$20 重置
-        assert_eq!(m.read_ram(crate::title::state::JOY1_CHANGE), 0x20);
+        assert_eq!(m.joy1_change(), 0x20);
         assert_eq!(m.read_ram(0x0018), 0x20); // 变更重置率
     }
 
@@ -739,10 +739,10 @@ mod tests {
         use crate::ram_map::PPUCTRL_ZP;
         let mut m = Manager::default();
         crate::title::intro::star_palette_switch(&mut m); // 生产（双 call 缓冲）
-        m.write_ram(PPUCTRL_ZP, 0x90); // NMI 位+增量位预置
+        m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x90); // NMI 位+增量位预置
         vram_struct_write(&mut m); // 全通（尾跳 WriteScroll 已端口）
         // ctrl bit7=0（两段皆 0x03）⇒ $FF 增量位（0x04）清——SetPPUInc 域形
-        assert_eq!(m.read_ram(PPUCTRL_ZP) & 0x04, 0x00);
+        assert_eq!(m.read_ram(crate::ram_map::PPUCTRL_ZP) & 0x04, 0x00);
     }
 
     /// C2CA 消费端：boot 态（$1B=0）静默 + pending 路径引爆 C2E4。
@@ -763,11 +763,11 @@ mod tests {
     #[test]
     fn overframe_gate_skips_body() {
         let mut m = Manager::default();
-        m.write_ram(NMI_STATUS, 1);
+        m.write_ram(crate::ram_map::NMI_STATUS, 1);
         nmi_body(&mut m); // 不炸=跳过成功
-        m.write_ram(NMI_STATUS, 0);
+        m.write_ram(crate::ram_map::NMI_STATUS, 0);
         nmi_body(&mut m); // NMI 体全通（boot 态各单元短路面）
-        assert_eq!(m.read_ram(crate::ram_map::SFX_PAUSED), 0); // 体效应面
+        assert_eq!(m.sfx_paused(), 0); // 体效应面
     }
 }
 
@@ -781,7 +781,7 @@ mod tests {
 /// `PaletteDataPending←0`→PreparePPUProcess（C20E）：`Temp00←X/Y→**jmp VRAMStructWrite**
 /// （共享解码器——spec「与缓冲冲刷共用解码器」自证）。
 pub fn palette_write_pending(mem: &mut Manager) {
-    let idx = (mem.read_ram(PALETTE_PENDING).wrapping_sub(1) & 0xFF) as usize;
+    let idx = (mem.palette_pending().wrapping_sub(1) & 0xFF) as usize;
     // 【per-bank 面】PalettePtrTable $9560 各 bank 同址但**项数异**：
     //   bank0 标题=19 项（`prg0_title.asm:3201`）/ bank1-5 区域=28 项（`prg2_norfair.asm:53-80`）。
     //   suitless `SelectSamusPalette 07:CB73` 写 pending=25..28 ⇒ idx 24..27 是区域 bank 合法项。
@@ -797,7 +797,7 @@ pub fn palette_write_pending(mem: &mut Manager) {
     let bank = if mem.game_mode() != 0 {
         0usize // 标题（bank0）
     } else {
-        let area = (mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as usize;
+        let area = (mem.in_area_raw() & 0x0F) as usize;
         *AREA_TO_ROM_BANK
             .get(area)
             .unwrap_or_else(|| crate::unported!("bank07:CA30-area")) // area>4 表外（fail-loud）
@@ -806,7 +806,7 @@ pub fn palette_write_pending(mem: &mut Manager) {
     let Some(data) = game_data::assets::palette_stream(bank, idx) else {
         crate::unported!("bank07:C1FF-idx"); // 真表外索引（fail-loud）
     };
-    mem.write_ram(PALETTE_PENDING, 0); // 重置（`sta PaletteDataPending`）
+    mem.set_palette_pending( 0); // 重置（`sta PaletteDataPending`）
     let mut o = 0usize;
     // 共享解码器（VRAMStruct 形——块体走带：[hi][lo][ctrl][data…] 终止符制）
     loop {
@@ -887,13 +887,13 @@ mod r25_pal_probe {
     #[test]
     fn palette_entry19_decodes() {
         let mut m = crate::frame::Manager::default();
-        m.write_ram(crate::ram_map::GAME_MODE, 0);
-        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.set_game_mode( 0);
+        m.set_in_area( 0);
         // entry 0（房调色——MoreInit `PaletteDataPending←1`）
-        m.write_ram(crate::ram_map::PALETTE_PENDING, 1);
+        m.set_palette_pending( 1);
         palette_write_pending(&mut m);
         // entry 19（淡入 sprite 色——SamusIntro 步进 `sty` 旧 status=0x14→idx 19）
-        m.write_ram(crate::ram_map::PALETTE_PENDING, 20);
+        m.set_palette_pending( 20);
         palette_write_pending(&mut m);
         let p = &m.render.palette;
         println!("[pal-probe] BG : {:02X?}", &p[..16]);

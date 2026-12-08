@@ -468,7 +468,7 @@ pub fn screen_nmi_off_pre(mem: &mut Manager) {
     use crate::ram_map::{NMI_STATUS, PPUMASK_ZP};
     let m = mem.read_ram(PPUMASK_ZP) & !(0x08u8 | 0x10);
     mem.write_ram(PPUMASK_ZP, m); // WriteAndWait `sta PPUMASK_ZP`
-    mem.write_ram(NMI_STATUS, 0); // ClearNMIStat（C434）——spin 入口（跨帧 yield）
+    mem.write_ram(crate::ram_map::NMI_STATUS, 0); // ClearNMIStat（C434）——spin 入口（跨帧 yield）
 }
 
 /// spin 出口后段（§8.1 跨帧定案：NMI 尾写 1 后唤醒）：PPUCTRL_ZP &= !0x80；
@@ -682,7 +682,7 @@ mod tests {
         BootRegs::set_pt_ctrl(&mut m, 0x90);
         screen_nmi_off_pre(&mut m);
         assert_eq!(m.read_ram(PPUMASK_ZP), 0xE7); // !(0x08|0x10) 遮蔽
-        assert_eq!(m.read_ram(NMI_STATUS), 0); // ClearNMIStat（spin 入口）
+        assert_eq!(m.read_ram(crate::ram_map::NMI_STATUS), 0); // ClearNMIStat（spin 入口）
         screen_nmi_off_post(&mut m);
         assert_eq!(BootRegs::pt_ctrl(&m), 0x10); // bit7 清
         assert!(!m.nmi_enabled); // write_io($2000) 权威面

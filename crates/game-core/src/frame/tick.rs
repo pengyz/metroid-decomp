@@ -55,23 +55,23 @@ mod tests_pause_chain {
     #[test]
     fn start_toggles_between_engine_and_pause() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 3);
-        m.write_ram(ram_map::JOY1_CHANGE, 0x10); // START
+        m.set_main_routine( 3);
+        m.set_joy1_change( 0x10); // START
         assert!(start_pause_toggle(&mut m), "3 + START 应切换");
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 5, "GameEngine → PauseMode");
-        assert_eq!(m.read_ram(ram_map::GAME_PAUSED), 1, "GamePaused ^= 1（0→1）");
+        assert_eq!(m.main_routine(), 5, "GameEngine → PauseMode");
+        assert_eq!(m.game_paused(), 1, "GamePaused ^= 1（0→1）");
         assert_eq!(m.read_ram(ram_map::SFX_NOISE_INIT) & 0x02, 0x02, "PauseMusic 置 noise init bit1");
     }
 
     #[test]
     fn start_unpauses_back_to_engine() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 5);
-        m.write_ram(ram_map::GAME_PAUSED, 1);
-        m.write_ram(ram_map::JOY1_CHANGE, 0x10);
+        m.set_main_routine( 5);
+        m.set_game_paused( 1);
+        m.set_joy1_change( 0x10);
         assert!(start_pause_toggle(&mut m));
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 3, "PauseMode → GameEngine");
-        assert_eq!(m.read_ram(ram_map::GAME_PAUSED), 0, "GamePaused ^= 1（1→0）");
+        assert_eq!(m.main_routine(), 3, "PauseMode → GameEngine");
+        assert_eq!(m.game_paused(), 0, "GamePaused ^= 1（1→0）");
     }
 
     /// 对照（防空对照）：非 3/5 态必须忽略 START（asm `cmp #5 / bne @endIf_B`）。
@@ -79,18 +79,18 @@ mod tests_pause_chain {
     fn start_ignored_outside_engine_and_pause() {
         for mr in [0u8, 1, 2, 4, 8, 9] {
             let mut m = Manager::default();
-            m.write_ram(ram_map::MAIN_ROUTINE, mr);
-            m.write_ram(ram_map::JOY1_CHANGE, 0x10);
+            m.set_main_routine( mr);
+            m.set_joy1_change( 0x10);
             assert!(!start_pause_toggle(&mut m), "mr={mr} 不应被 START 改变");
-            assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), mr);
+            assert_eq!(m.main_routine(), mr);
             assert_eq!(m.read_ram(ram_map::SFX_NOISE_INIT), 0, "不得起 PauseMusic");
         }
         // 无 START 也不切
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 3);
-        m.write_ram(ram_map::JOY1_CHANGE, 0x00);
+        m.set_main_routine( 3);
+        m.set_joy1_change( 0x00);
         assert!(!start_pause_toggle(&mut m));
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 3);
+        assert_eq!(m.main_routine(), 3);
     }
 
     /// PauseMode 成功退出：**2P 的 A+UP 同按** + `EndTimer+1==0` ⇒ `GamePaused←0` + `inc MainRoutine`
@@ -98,12 +98,12 @@ mod tests_pause_chain {
     #[test]
     fn pause_mode_exits_to_go_password() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 5);
-        m.write_ram(ram_map::GAME_PAUSED, 1);
-        m.write_ram(ram_map::JOY2_STATUS, 0x88); // BUTTON_A|BUTTON_UP
+        m.set_main_routine( 5);
+        m.set_game_paused( 1);
+        m.set_joy2_status_raw( 0x88); // BUTTON_A|BUTTON_UP
         pause_mode(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 6, "5 → 6（inc MainRoutine = GoPassword）");
-        assert_eq!(m.read_ram(ram_map::GAME_PAUSED), 0, "sta GamePaused（A=0）");
+        assert_eq!(m.main_routine(), 6, "5 → 6（inc MainRoutine = GoPassword）");
+        assert_eq!(m.game_paused(), 0, "sta GamePaused（A=0）");
     }
 
     /// 对照三态：只按 A / 只按 UP / 逃脱计时器活动 —— 都不得退出。
@@ -111,28 +111,28 @@ mod tests_pause_chain {
     fn pause_mode_blocked_when_gate_not_met() {
         for joy2 in [0x80u8, 0x08, 0x00] {
             let mut m = Manager::default();
-            m.write_ram(ram_map::MAIN_ROUTINE, 5);
-            m.write_ram(ram_map::JOY2_STATUS, joy2);
+            m.set_main_routine( 5);
+            m.set_joy2_status_raw( joy2);
             pause_mode(&mut m);
-            assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 5, "joy2={joy2:02X} 不应退出");
+            assert_eq!(m.main_routine(), 5, "joy2={joy2:02X} 不应退出");
         }
         // 逃脱场景（EndTimer+1≠0）禁止退出
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 5);
-        m.write_ram(ram_map::JOY2_STATUS, 0x88);
+        m.set_main_routine( 5);
+        m.set_joy2_status_raw( 0x88);
         m.write_ram(ram_map::END_TIMER + 1, 1);
         pause_mode(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 5, "逃脱场景中不能退出暂停");
+        assert_eq!(m.main_routine(), 5, "逃脱场景中不能退出暂停");
     }
 
     /// GoPassword：`TitleRoutine←0x19` + `$24←1` + `SilenceMusic` + ScreenOff（三件 + 关屏）。
     #[test]
     fn go_password_switches_to_title_bank_for_display_password() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 6);
+        m.set_main_routine( 6);
         m.write_ram(0x00FE, 0x1E);
         go_password(&mut m);
-        assert_eq!(m.read_ram(ram_map::TITLE_ROUTINE), 0x19, "TitleRoutine←_id_DisplayPassword");
+        assert_eq!(m.title_routine(), 0x19, "TitleRoutine←_id_DisplayPassword");
         assert_eq!(m.read_ram(ram_map::BANK_SWITCH_PENDING), 0x01, "BankSwitchPending←1");
         assert_eq!(m.read_ram(ram_map::SFX_NOISE_INIT) & 0x01, 0x01, "SilenceMusic 置 bit0");
         assert_eq!(m.read_ram(0x00FE), 0x06, "ScreenOff（0x1E & ~0x18）");
@@ -143,31 +143,31 @@ mod tests_pause_chain {
     #[test]
     fn pause_to_password_is_reachable_end_to_end() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 3);
-        m.write_ram(ram_map::JOY1_CHANGE, 0x10);
+        m.set_main_routine( 3);
+        m.set_joy1_change( 0x10);
         // 第一拍：START ⇒ 暂停（同帧分派 PauseMode；Joy2 未按 ⇒ 停在 5）
         game_main_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 5, "第一拍后应处暂停");
+        assert_eq!(m.main_routine(), 5, "第一拍后应处暂停");
         // 第二拍：2P A+UP ⇒ GoPassword ⇒ 关屏 + 切页
-        m.write_ram(ram_map::JOY1_CHANGE, 0);
-        m.write_ram(ram_map::JOY2_STATUS, 0x88);
+        m.set_joy1_change( 0);
+        m.set_joy2_status_raw( 0x88);
         game_main_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 6, "第二拍应进 GoPassword（PauseMode 的 inc 已生效）");
+        assert_eq!(m.main_routine(), 6, "第二拍应进 GoPassword（PauseMode 的 inc 已生效）");
         // 第三拍：mr=6 才被分派（asm `PauseMode` 的 inc 在 JumpEngine 之后 ⇒ 新值下一帧才跑）
         game_main_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::TITLE_ROUTINE), 0x19, "DisplayPassword 相位");
+        assert_eq!(m.title_routine(), 0x19, "DisplayPassword 相位");
         // 帧界：消费 $24=1 ⇒ InitBank0 ⇒ GameMode←1（标题轴接管）
         crate::frame::boot::check_bank_switch(&mut m);
-        assert_eq!(m.read_ram(ram_map::GAME_MODE), 1, "InitBank0 置 GameMode←1");
+        assert_eq!(m.game_mode(), 1, "InitBank0 置 GameMode←1");
     }
 
     /// IncrementRoutine（$C155）= `inc MainRoutine / rts`。
     #[test]
     fn increment_routine_advances_one() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 7);
+        m.set_main_routine( 7);
         increment_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 8);
+        assert_eq!(m.main_routine(), 8);
     }
 }
 
@@ -187,18 +187,18 @@ mod tests_prepare_game_over {
     fn death_chain_reaches_game_over_and_switches_to_title_bank() {
         let mut m = Manager::default();
         // 死亡前置：GameEngine 已 SetTimer(#$04, x=4) 且 Timer3 已尽（WaitTimer 待跑）
-        m.write_ram(ram_map::MAIN_ROUTINE, 9); // WaitTimer
-        m.write_ram(ram_map::TIMER3, 0);
+        m.set_main_routine( 9); // WaitTimer
+        m.set_timer3( 0);
         m.write_ram(0x0020, 4); // NextRoutine←PrepareGameOver
         m.write_ram(0x00FE, 0x1E); // 屏亮态（ScreenOff 前）
 
         // 第一拍：WaitTimer 尽 ⇒ MainRoutine←NextRoutine(4)，且不得起乐（NextRoutine∈{4,6}）
         game_main_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 4, "WaitTimer 尽应置 PrepareGameOver");
+        assert_eq!(m.main_routine(), 4, "WaitTimer 尽应置 PrepareGameOver");
 
         // 第二拍：PrepareGameOver 三写
         game_main_routine(&mut m);
-        assert_eq!(m.read_ram(ram_map::TITLE_ROUTINE), 0x1C, "TitleRoutine←_id_GameOver");
+        assert_eq!(m.title_routine(), 0x1C, "TitleRoutine←_id_GameOver");
         assert_eq!(m.read_ram(ram_map::BANK_SWITCH_PENDING), 0x01, "BankSwitchPending←1（切标题页）");
         assert_eq!(m.read_ram(0x00FE) & 0x18, 0, "ScreenOff：PPUMASK_ZP 关 BG/OBJ（and #~$18）");
         assert_eq!(m.render.ppumask & 0x18, 0, "WriteAndWait：真 PPUMASK 同拍落地");
@@ -206,7 +206,7 @@ mod tests_prepare_game_over {
         // 帧界：CheckBankSwitch 消费 $24=1 ⇒ InitBank0 ⇒ GameMode←1（标题轴接管）
         crate::frame::boot::check_bank_switch(&mut m);
         assert_eq!(m.read_ram(ram_map::BANK_SWITCH_PENDING), 0, "CheckBankSwitch 先清 $24");
-        assert_eq!(m.read_ram(ram_map::GAME_MODE), 1, "InitBank0 置 GameMode←1");
+        assert_eq!(m.game_mode(), 1, "InitBank0 置 GameMode←1");
     }
 
     /// `LC95F` 的分支址：asm 读 **`MotherBrainStatus ; $0098`**（`constants_ram.asm:708`），
@@ -217,27 +217,27 @@ mod tests_prepare_game_over {
     #[test]
     fn death_chain_branches_on_mother_brain_status_not_kraid_statue() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 3);
+        m.set_main_routine( 3);
         m.samus().set_status(crate::samus::state::SamusStatus::Dead2);
         m.samus().set_anim_delay(1);
         m.write_ram(ram_map::MOTHER_BRAIN_STATUS, 0x0A);
         m.write_ram(0x687B, 0x00); // 雕像状态与判据无关
         game_engine(&mut m);
         assert_eq!(
-            m.read_ram(ram_map::MAIN_ROUTINE), 4,
+            m.main_routine(), 4,
             "MB 已死 ⇒ inc MainRoutine 直接到 PrepareGameOver"
         );
         assert_eq!(m.read_ram(0x0020), 0, "不得写 NextRoutine（那条是 40 帧径）");
 
         // 反向：MB 未死但雕像状态是 $0A ⇒ 必须走 40 帧计时器那条
         let mut n = Manager::default();
-        n.write_ram(ram_map::MAIN_ROUTINE, 3);
+        n.set_main_routine( 3);
         n.samus().set_status(crate::samus::state::SamusStatus::Dead2);
         n.samus().set_anim_delay(1);
         n.write_ram(ram_map::MOTHER_BRAIN_STATUS, 0x01);
         n.write_ram(0x687B, 0x0A);
         game_engine(&mut n);
-        assert_eq!(n.read_ram(ram_map::MAIN_ROUTINE), 9, "走 WaitTimer 径");
+        assert_eq!(n.main_routine(), 9, "走 WaitTimer 径");
         assert_eq!(n.read_ram(0x0020), 4);
     }
 
@@ -246,7 +246,7 @@ mod tests_prepare_game_over {
     #[test]
     fn prepare_game_over_clears_only_bg_obj_bits() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 4);
+        m.set_main_routine( 4);
         m.write_ram(0x00FE, 0x1E);
         prepare_game_over(&mut m);
         assert_eq!(m.read_ram(0x00FE), 0x06, "0x1E & ~0x18 = 0x06（低位保留，asm 只清 $18）");
@@ -260,22 +260,22 @@ mod tests_prepare_game_over {
     #[test]
     fn death_chain_fires_on_status_eight_and_zero_delay() {
         let mut m = Manager::default();
-        m.write_ram(ram_map::MAIN_ROUTINE, 3);
+        m.set_main_routine( 3);
         m.samus().set_status(crate::samus::state::SamusStatus::Dead2);
         // 真序列：`UpdateWorld`（Dead2 handler `dec animDelay`）先跑，1→0，随后死链读到 0。
         m.samus().set_anim_delay(1);
         game_engine(&mut m);
-        assert_eq!(m.read_ram(ram_map::MAIN_ROUTINE), 9, "SetTimer ⇒ MainRoutine←WaitTimer(9)");
+        assert_eq!(m.main_routine(), 9, "SetTimer ⇒ MainRoutine←WaitTimer(9)");
         assert_eq!(m.read_ram(0x0020), 4, "NextRoutine←PrepareGameOver(4)");
-        assert_eq!(m.read_ram(ram_map::TIMER3), 0x04);
+        assert_eq!(m.timer3(), 0x04);
 
         // 对照：还有延时 ⇒ 不转（否则死亡爆炸会被提前截断）
         let mut m2 = Manager::default();
-        m2.write_ram(ram_map::MAIN_ROUTINE, 3);
+        m2.set_main_routine( 3);
         m2.samus().set_status(crate::samus::state::SamusStatus::Dead2);
         m2.samus().set_anim_delay(5);
         game_engine(&mut m2);
-        assert_eq!(m2.read_ram(ram_map::MAIN_ROUTINE), 3);
+        assert_eq!(m2.main_routine(), 3);
     }
 }
 
@@ -302,8 +302,8 @@ pub fn main_loop_iter(mem: &mut Manager) {
     // 游标值域（<0x1E）——与 F4 孤儿规则零碰撞。
     if mem.title_cursor == 0xFF {
         mem.title_cursor = 0;
-        mem.write_ram(FRAME_COUNT, mem.read_ram(FRAME_COUNT).wrapping_add(1));
-        mem.write_ram(NMI_STATUS, 0);
+        mem.set_frame_count( mem.frame_count().wrapping_add(1));
+        mem.write_ram(crate::ram_map::NMI_STATUS, 0);
         return;
     }
     // 【Step 3 谓词单源】续段/完成拍/spin 判定=Manager::title_continuation（唯一实现
@@ -315,7 +315,7 @@ pub fn main_loop_iter(mem: &mut Manager) {
     // 敌人/载房/引擎的帧门不是迭代边界（v9 把判据挂到所有门 ⇒ 13 个敌人测试被挪位）。
     let title_chain_iter = mem.title_cursor > 0
         && mem.title_cursor != 0xFF
-        && mem.read_ram(TITLE_ROUTINE) != 0;
+        && mem.title_routine() != 0;
     let continuation = mem.title_continuation();
     // 【#311】uip=新迭代入口计数：续段拍（例程体内 WaitNMIPass/SpinWait 冻结）不是
     // 新的 MainLoop 入口（asm `inc FrameCount`/`jmp C0BC` 未执行）——不计 UIP。
@@ -336,11 +336,11 @@ pub fn main_loop_iter(mem: &mut Manager) {
         // `iter_span_fc` 收口，单增不重）——与 asm「等待全部兑现后才 inc」同相。
         mem.iter_span_fc = true;
     } else if !mem.title_no_return && !mem.fc_inced_this_tick {
-        mem.write_ram(FRAME_COUNT, mem.read_ram(FRAME_COUNT).wrapping_add(1));
+        mem.set_frame_count( mem.frame_count().wrapping_add(1));
     }
     mem.title_no_return = false;
     mem.fc_inced_this_tick = false;
-    mem.write_ram(NMI_STATUS, 0); // 清 0（spin 入口）
+    mem.write_ram(crate::ram_map::NMI_STATUS, 0); // 清 0（spin 入口）
 }
 
 /// RandomNumbers 单元（**asm 内容锚+结构互核注**）——
@@ -397,7 +397,7 @@ pub fn game_main_routine(mem: &mut Manager) {
             // 保持——能力动画/GameOver 前置窗）；尽⇒NextRoutine($20)→MainRoutine
             // （GameOver(4)/GoPassword(6) 免起乐；否则 StartMusic（D92C）后置——
             // asm :2494-2505 全径）。
-            if mem.read_ram(crate::ram_map::TIMER3) == 0 {
+            if mem.timer3() == 0 {
                 let next = mem.next_routine(); // NextRoutine（constants_ram:480）
                 if next != 4 && next != 6 {
                     start_music(mem); // D92C（区乐/ItemRoom 乐——声链消费面）
@@ -436,7 +436,7 @@ pub fn game_main_routine(mem: &mut Manager) {
 /// 那个 NMI 里 `WritePPUCtrl`（`sta PPUMASK`）落 —— 与 `initialize_game` 的 ScreenNmiOff
 /// 同构（实测不显式写 `$2001` 会晚一帧，见 b92 暗窗定谳），故此处同样双写。
 pub fn prepare_game_over(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::TITLE_ROUTINE, 0x1C); // _id_GameOver
+    mem.set_title_routine( 0x1C); // _id_GameOver
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01); // 切标题页（BankTable[0]=bank0）
     let pm = mem.ppumask_shadow() & !0x18; // PPUMASK_ZP &= ~(BG_ON|OBJ_ON)
     mem.set_ppumask_shadow(pm);
@@ -448,7 +448,7 @@ pub fn prepare_game_over(mem: &mut Manager) {
 /// 双向切换 + `GamePaused ^= 1` + `PauseMusic`；其余态忽略 START（asm `bne @endIf_B`）。
 /// 返回是否发生切换（供单测；生产路径不依赖返回值）。
 pub fn start_pause_toggle(mem: &mut Manager) -> bool {
-    if mem.read_ram(crate::ram_map::JOY1_CHANGE) & 0x10 == 0 {
+    if mem.joy1_change() & 0x10 == 0 {
         return false; // BUTTON_START=%0001_0000（hardware.asm:93）
     }
     let now = mem.main_routine();
@@ -458,8 +458,8 @@ pub fn start_pause_toggle(mem: &mut Manager) -> bool {
         _ => return false,
     };
     mem.set_main_routine(next);
-    let gp = mem.read_ram(crate::ram_map::GAME_PAUSED) ^ 1; // `eor #$01`
-    mem.write_ram(crate::ram_map::GAME_PAUSED, gp);
+    let gp = mem.game_paused() ^ 1; // `eor #$01`
+    mem.set_game_paused( gp);
     crate::sound::hook::pause_music(mem); // `jsr PauseMusic($CB92)`
     true
 }
@@ -479,14 +479,14 @@ pub fn start_pause_toggle(mem: &mut Manager) -> bool {
 /// 即退出到「显示密码」屏。
 pub fn pause_mode(mem: &mut Manager) {
     // `and #$88 / eor #$88` ⇒ 全按才为 0
-    if mem.read_ram(crate::ram_map::JOY2_STATUS) & 0x88 != 0x88 {
+    if mem.joy2_status_raw() & 0x88 != 0x88 {
         return;
     }
     // `ldy EndTimer+1 / iny / bne` ⇒ 高字节非 0 则出
     if mem.read_ram(crate::ram_map::END_TIMER + 1) != 0 {
         return;
     }
-    mem.write_ram(crate::ram_map::GAME_PAUSED, 0); // `sta GamePaused`（A=0）
+    mem.set_game_paused( 0); // `sta GamePaused`（A=0）
     let mr = mem.main_routine();
     mem.set_main_routine(mr.wrapping_add(1)); // `inc MainRoutine`
 }
@@ -503,7 +503,7 @@ pub fn pause_mode(mem: &mut Manager) {
 /// `CalculatePassword` + `NMIOn` + `PasswordToScreen` + `PaletteDataPending←Palette12+1`）
 /// → 相位→`0x1A WaitForSTART` → `jmp CheckPassword` → 有效密码回 `InitializeGame`。
 pub fn go_password(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::TITLE_ROUTINE, 0x19); // _id_DisplayPassword
+    mem.set_title_routine( 0x19); // _id_DisplayPassword
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01);
     crate::sound::hook::silence_music(mem); // $CB8E
     let pm = mem.ppumask_shadow() & !0x18;
@@ -544,7 +544,7 @@ pub fn area_init(mem: &mut Manager) {
 /// hi←PPUCTRL_ZP&1 ⑩Health($0106)←30（$00/$03）。
 pub fn samus_init(mem: &mut Manager) {
     use crate::ram_map::{IN_AREA, MIRROR_CNTRL, MAIN_ROUTINE, SAMUS_STATUS, SAMUS_Y};
-    mem.write_ram(MAIN_ROUTINE, 8); // SamusIntro（下一帧——表序 _id_SamusIntro=8（r25 正））
+    mem.set_main_routine( 8); // SamusIntro（下一帧——表序 _id_SamusIntro=8（r25 正））
     mem.set_timer3(0x2C); // Timer3（440 帧淡入）
     // `SamusInit ; 07:C8D1` 尾 `jsr IntroMusic ; ($CBFD)`：
     //   IntroMusic: lda #sfxMulti_Intro(%10000000) / ldx #SFXMultiInitFlags-SFXNoiseInitFlags
@@ -562,7 +562,7 @@ pub fn samus_init(mem: &mut Manager) {
     mem.write_ram(0x010B, 0xFF); // EndTimer（escape 未活）
     mem.write_ram(0x008B, 0xFF);
     mem.write_ram(0x008E, 0xFF); // RinkaSpawners.0/.1
-    let y = if mem.read_ram(IN_AREA) & 0x0F == 0 {
+    let y = if mem.in_area_raw() & 0x0F == 0 {
         0x27u8 // Brinstar
     } else {
         // 非 Brinstar（asm `SamusInit` prg7_engine.asm:1996-2005，`07:C900`）：
@@ -572,15 +572,15 @@ pub fn samus_init(mem: &mut Manager) {
         // ROM 实证（bank7 fixed, file 0x1C900）= 29 0F F0 04 **46 49** A0 2F。
         // 旧形为 fail-loud 桩（注释「ScrollAddr 未定谳」）——ROM 直读后地址已定谳，
         // 按 asm 真形端口：lsr 的 carry 出被随后 ldy 丢弃，故只写回右移结果。
-        let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);
-        mem.write_ram(crate::ram_map::SCROLL_DIR, sd >> 1);
+        let sd = mem.scroll_dir();
+        mem.set_scroll_dir( sd >> 1);
         0x2F
     };
     mem.write_ram(MIRROR_CNTRL, y);
     mem.write_ram(0x0093, y); // MissilePickupQtyMax
     mem.write_ram(0x0094, y); // EnergyPickupQtyMax
     // AreaSamusY（各 area bank $95D9）——走区头段（旧形是 Rust 抄本 `AREA_SAMUS_Y`）。
-    let y_pos = game_data::assets::area_header((mem.read_ram(IN_AREA) & 0x0F) as u8).samus_y;
+    let y_pos = game_data::assets::area_header((mem.in_area_raw() & 0x0F) as u8).samus_y;
     mem.write_ram(SAMUS_Y, y_pos);
     mem.samus().set_x(0x80); // Samus.x
     let hi = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & 0x01;
@@ -617,7 +617,7 @@ pub fn samus_intro(mem: &mut Manager) {
     const FADE_TBL: [u8; 5] = [0x1E, 0x14, 0x0B, 0x04, 0xFF]; // $CA13 五值（ROM 锚）
     if idx < FADE_TBL.len() && t3 == FADE_TBL[idx] {
         mem.samus().set_status_byte(status.wrapping_add(1));
-        mem.write_ram(crate::ram_map::PALETTE_PENDING, status); // sty（Y=status）
+        mem.set_palette_pending( status); // sty（Y=status）
     }
     // 奇帧闪现（FC&1）——sprite 装载径（r25 端口：AnimDrawObject 全径）
     if mem.frame_count() & 1 == 1 {
@@ -644,7 +644,7 @@ pub fn samus_intro(mem: &mut Manager) {
 /// ④Lx114：`ora MusicInitFlags($0685) / sta MusicInitFlags`（**音乐起**——声链消费面）。
 pub fn start_music(mem: &mut Manager) {
     // AreaMusicFlag（各 area bank $95CD）——走区头段（旧形是 Rust 抄本 `AREA_MUSIC_FLAG`）。
-    let mut a = game_data::assets::area_header((mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as u8)
+    let mut a = game_data::assets::area_header((mem.in_area_raw() & 0x0F) as u8)
         .music_flag;
     let elevator_up = mem.read_ram(0x0320) == 0x06 && mem.read_ram(0x032F) & 0x80 != 0;
     let item_room = mem.read_ram(0x0079);
@@ -668,7 +668,7 @@ pub fn select_samus_palette(mem: &mut Manager) {
     if mem.read_ram(0x69B3) != 0 {
         id = id.wrapping_add(0x17); // _id_Palette18-_id_Palette01=$17（no-suit 族）
     }
-    mem.write_ram(crate::ram_map::PALETTE_PENDING, id);
+    mem.set_palette_pending( id);
 }
 
 /// GameEngine 移动帧环壳（**asm 内容锚** `GameEngine: ; 07:C92B`——r26 端口）：
@@ -698,7 +698,7 @@ pub fn game_engine(mem: &mut Manager) {
         // （`lda #_id_WaitTimer/bne SetMainRoutine`）——旧形只写 Timer3+MainRoutine←3
         // （下例行误当本行）⇒无 WaitTimer 冻结⇒拾取后萨姆斯续动（emu 冻 240 帧能力
         // 动画实录（f1522 起 MainRoutine=9 恒驻））。
-        mem.write_ram(crate::ram_map::TIMER3, 0x18);
+        mem.set_timer3( 0x18);
         mem.set_next_routine(3); // NextRoutine（constants_ram:480）
         mem.set_main_routine(9); // _id_WaitTimer
     }
@@ -721,7 +721,7 @@ pub fn game_engine(mem: &mut Manager) {
             mem.set_main_routine(mr.wrapping_add(1));
         } else {
             // SetTimer 40 帧→routine 4（GameOver）——同 C4AA 三写形（缝会计卡勘误）
-            mem.write_ram(crate::ram_map::TIMER3, 0x04);
+            mem.set_timer3( 0x04);
             mem.set_next_routine(4); // NextRoutine←4（_id_PrepareGameOver）
             mem.set_main_routine(9); // _id_WaitTimer
         }
@@ -1017,7 +1017,7 @@ pub fn is_engine_running(mem: &mut Manager, a_in: u8) {
         return; // 非 GameEngine——RTS（AreaInit 调用点=此路（MainRoutine=1））
     }
     // SwitchBank
-    mem.write_ram(crate::ram_map::IN_AREA, a_in);
+    mem.set_in_area( a_in);
     let idx = (a_in & 0x0F) as usize;
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, BANK_TABLE[idx]);
     crate::frame::boot::check_bank_switch(mem); // CheckBankSwitch（已折）
@@ -1030,10 +1030,10 @@ pub fn update_timer(mem: &mut Manager) {
     // 寄存器残迹注（B 案 $69 机理）：asm 定时环 `ldx #$02/lda $2A,x/dex/bpl`——
     // **dex 出口 X=$FF**（JumpEngine `stx TempX($69)` 保存面源）。
     mem.regs.x = 0xFF;
-    let delay = mem.read_ram(TIMER_DELAY).wrapping_sub(1);
-    mem.write_ram(TIMER_DELAY, delay);
+    let delay = mem.timer_delay().wrapping_sub(1);
+    mem.set_timer_delay( delay);
     let last = if (delay as i8) >= 0 { 1 } else {
-        mem.write_ram(TIMER_DELAY, 0x09);
+        mem.set_timer_delay( 0x09);
         2
     };
     for i in (0..=last).rev() {
@@ -1049,7 +1049,7 @@ pub fn update_timer(mem: &mut Manager) {
 /// GameMode≠0 ⇒ `jmp MainTitleRoutine`（**00:8000 会师点**——port2 title 簇头）；
 /// GameMode=0 ⇒ START 检查/主例程分发（游戏面——task-11 面 fail-loud）。
 pub fn go_main_routine(mem: &mut Manager) {
-    if mem.read_ram(GAME_MODE) != 0 {
+    if mem.game_mode() != 0 {
         crate::title::bridge::main_title_routine(mem); // **会师接线**（bank00:8000 穿越）
         return; // 标题路终（asm：`jmp MainTitleRoutine` 尾跳语义）
     }
@@ -1088,7 +1088,7 @@ mod tests_bank_switch_same_iteration {
         m.write_ram(0x0024, 1); // BankSwitchPending=1 ⇒ InitBank0
         main_loop_iter(&mut m);
         assert_eq!(m.read_ram(0x0024), 0, "C4E8 应清 BankSwitchPending");
-        assert_eq!(m.read_ram(ram_map::GAME_MODE), 1, "InitBank0 应置 GameMode←1");
+        assert_eq!(m.game_mode(), 1, "InitBank0 应置 GameMode←1");
     }
 
     /// 换区拍仍执行 UpdateTimer（asm：CBS→UT 同迭代顺序；UT 的可见面=TimerDelay 递减）。
@@ -1096,10 +1096,10 @@ mod tests_bank_switch_same_iteration {
     fn bank_switch_iteration_still_runs_update_timer() {
         let mut m = Manager::default();
         m.write_ram(0x0024, 1);
-        m.write_ram(ram_map::TIMER_DELAY, 6);
+        m.set_timer_delay( 6);
         main_loop_iter(&mut m);
         assert_eq!(
-            m.read_ram(ram_map::TIMER_DELAY),
+            m.timer_delay(),
             5,
             "换区拍不得跳过 UpdateTimer 的 TimerDelay 递减"
         );
@@ -1110,9 +1110,9 @@ mod tests_bank_switch_same_iteration {
     fn bank_switch_iteration_dispatches_main_routine() {
         let mut m = Manager::default();
         m.write_ram(0x0024, 1);
-        m.write_ram(ram_map::MAIN_ROUTINE, 0); // AreaInit/MoreInit 段（非 3/7，IsEngineRunning 早出）
+        m.set_main_routine( 0); // AreaInit/MoreInit 段（非 3/7，IsEngineRunning 早出）
         main_loop_iter(&mut m);
-        assert_eq!(m.read_ram(ram_map::NMI_STATUS), 0, "迭代尾清 NMIStatus（spin 入口）");
+        assert_eq!(m.read_ram(crate::ram_map::NMI_STATUS), 0, "迭代尾清 NMIStatus（spin 入口）");
     }
 }
 
@@ -1122,7 +1122,7 @@ mod tests_music_init_chain {
     #[test]
     fn brinstar_music_flag_reaches_music03_init() {
         let mut m = crate::state::Manager::default();
-        m.write_ram(crate::ram_map::IN_AREA, 0x00); // Brinstar
+        m.set_in_area( 0x00); // Brinstar
         crate::frame::tick::start_music(&mut m);
         assert_eq!(
             m.read_ram(crate::ram_map::MUSIC_INIT),
@@ -1146,16 +1146,16 @@ mod tests_samus_intro_music {
     #[test]
     fn fade_end_starts_area_music_and_enters_game_engine() {
         let mut m = crate::state::Manager::default();
-        m.write_ram(crate::ram_map::TIMER3, 0x00); // 淡入完成
-        m.write_ram(crate::ram_map::MAIN_ROUTINE, 0x08); // SamusIntro
-        m.write_ram(crate::ram_map::IN_AREA, 0x00); // Brinstar
+        m.set_timer3( 0x00); // 淡入完成
+        m.set_main_routine( 0x08); // SamusIntro
+        m.set_in_area( 0x00); // Brinstar
         crate::frame::tick::samus_intro(&mut m);
         assert_eq!(
             m.read_ram(crate::ram_map::MUSIC_INIT),
             0x01,
             "SamusIntro 收尾应写 MusicInitFlags=AreaMusicFlag(Brinstar)=0x01"
         );
-        assert_eq!(m.read_ram(crate::ram_map::MAIN_ROUTINE), 3, "应收尾进 GameEngine");
+        assert_eq!(m.main_routine(), 3, "应收尾进 GameEngine");
     }
 }
 
