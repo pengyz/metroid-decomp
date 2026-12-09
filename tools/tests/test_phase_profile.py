@@ -148,3 +148,74 @@ def test_predicate_requires_convergence(tmp_path):
 def test_predicate_rule_validation_rejects_wide_delta(tmp_path):
     with pytest.raises(t.ProfileError):
         t.load_phase_profile(_profile(tmp_path, [_pred_rule(1, 3, max_delta=3)]))
+
+
+# ---- #478 clamp_tail / beat ---- #
+
+def _clamp_rule(a=1, b=8, max_frames=8):
+    return {"category": "post_crawler_clamp_phase", "type": "clamp_tail",
+            "evidence": "#476 clamp", "window": {"start": a, "end": b},
+            "anchor": {"slot": 4, "field_offset": 1, "value": 200},
+            "max_frames": max_frames}
+
+
+def _beat_rule(a=1, b=20, beat_len=4):
+    return {"category": "crawler_vertical_beat_phase", "type": "beat",
+            "evidence": "#477 beat", "window": {"start": a, "end": b},
+            "slots": [4, 5], "field_offsets": [0, 1], "beat_len": beat_len,
+            "max_delta": 1, "type_value": 5, "status_value": 2}
+
+
+def _pairs(x4, y4=None):
+    vals = {0x41: x4}
+    if y4 is not None:
+        vals[0x40] = y4
+    return _page(vals)
+
+
+def test_clamp_tail_absorbs_until_page_equal():
+    emu = {1: {"range": _pairs(201, 40)}, 2: {"range": _pairs(200, 41)}, 3: {"range": _pairs(200, 41)}}
+    rust = {1: {"range": _pairs(200, 40)}, 2: {"range": _pairs(200, 41)}, 3: {"range": _pairs(200, 41)}}
+    out = t.compare(emu, rust, 0x400, 3,
+                    profile=_prof(None, [_clamp_rule(1, 6)]))
+    assert out["suppressed_frames"] == [1]
+    assert out["first_divergence"] is None
+
+
+def test_clamp_tail_without_page_equal_is_not_absorbed():
+    emu = {f: {"range": _pairs(200, 40 + f)} for f in (1, 2, 3)}
+    rust = {f: {"range": _pairs(199, 40 + f)} for f in (1, 2, 3)}
+    out = t.compare(emu, rust, 0x400, 3,
+                    profile=_prof(None, [_clamp_rule(1, 4, max_frames=2)]))
+    assert out["first_divergence"]["frame"] == 1
+    assert out["suppressed_frames"] == []
+
+
+def test_beat_absorbs_closed_beat():
+    emu = {1: {"range": _pairs(100, 40)}, 2: {"range": _pairs(101, 41)},
+           3: {"range": _pairs(102, 42)}, 4: {"range": _pairs(102, 42)}}
+    rust = {1: {"range": _pairs(101, 41)}, 2: {"range": _pairs(100, 42)},
+            3: {"range": _pairs(101, 43)}, 4: {"range": _pairs(102, 42)}}
+    out = t.compare(emu, _with_extras(rust, _extras()), 0x400, 4,
+                    profile=_prof(None, [_beat_rule(1, 10)]))
+    assert out["suppressed_frames"] == [1, 2, 3]
+    assert out["first_divergence"] is None
+
+
+def test_beat_rejects_non_xy_field():
+    emu = {1: {"range": _page({0x41: 100})}, 2: {"range": _page({0x41: 100, 0x45: 0})},
+           3: {"range": _page({0x41: 100})}, 4: {"range": _page({0x41: 100})}}
+    rust = {1: {"range": _page({0x41: 101})}, 2: {"range": _page({0x41: 101, 0x45: 1})},
+            3: {"range": _page({0x41: 101})}, 4: {"range": _page({0x41: 100})}}
+    out = t.compare(emu, _with_extras(rust, _extras()), 0x400, 4,
+                    profile=_prof(None, [_beat_rule(1, 10)]))
+    assert out["first_divergence"]["frame"] == 1
+    assert out["suppressed_frames"] == []
+
+
+def test_beat_requires_closing_equal_frame():
+    emu = {f: {"range": _page({0x41: 100 + f})} for f in range(1, 5)}
+    rust = {f: {"range": _page({0x41: 101 + f})} for f in range(1, 5)}
+    out = t.compare(emu, _with_extras(rust, _extras()), 0x400, 4,
+                    profile=_prof(None, [_beat_rule(1, 10)]))
+    assert out["first_divergence"]["frame"] == 1

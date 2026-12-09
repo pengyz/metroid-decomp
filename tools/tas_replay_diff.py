@@ -40,7 +40,8 @@ class ReplayError(RuntimeError):
 # #470：声明式相位配置档。允许吸收的「非逻辑」相位类别；逻辑相位（#463 判定的 0 项）
 # 永不被吸收——出现在 profile 里直接拒跑。
 PHASE_CATEGORIES = ("boot_prefix", "room_load", "lag_compensation", "capture_phase",
-                    "crawler_move_gate_phase")
+                    "crawler_move_gate_phase", "post_crawler_clamp_phase",
+                    "crawler_vertical_beat_phase")
 LOGICAL_PHASE_CATEGORIES = ("logical_phase",)
 PROFILE_DIR = ROOT / "tools" / "phase_profiles"
 
@@ -92,6 +93,25 @@ def load_phase_profile(name_or_path: str) -> dict:
                 raise ProfileError(f"rules[{i}] predicate.x_limit 非法：{xlim!r}")
             if rule.get("require_convergence") is False:
                 raise ProfileError(f"rules[{i}] predicate 必须带收敛证据（require_convergence 不得为 false）")
+        if rule.get("type") == "clamp_tail":
+            anc = rule.get("anchor")
+            if not isinstance(anc, dict) or not isinstance(anc.get("slot"), int) \
+                    or not 0 <= anc["slot"] < 16 or not isinstance(anc.get("value"), int):
+                raise ProfileError(f"rules[{i}] clamp_tail.anchor 非法：{anc!r}")
+            mf = rule.get("max_frames", 16)
+            if not isinstance(mf, int) or not 2 <= mf <= 64:
+                raise ProfileError(f"rules[{i}] clamp_tail.max_frames 非法：{mf!r}")
+        if rule.get("type") == "beat":
+            slots = rule.get("slots")
+            if (not isinstance(slots, list) or not slots
+                    or not all(isinstance(s, int) and 0 <= s < 16 for s in slots)):
+                raise ProfileError(f"rules[{i}] beat.slots 非法：{slots!r}")
+            length = rule.get("beat_len", 8)
+            if not isinstance(length, int) or not 2 <= length <= 16:
+                raise ProfileError(f"rules[{i}] beat.beat_len 非法：{length!r}")
+            md = rule.get("max_delta", 1)
+            if not isinstance(md, int) or not 1 <= md <= 2:
+                raise ProfileError(f"rules[{i}] beat.max_delta 只允许 1..2：{md!r}")
         if cat in seen:
             raise ProfileError(f"类别 {cat!r} 重复声明")
         seen.add(cat)
@@ -155,34 +175,137 @@ def _predicate_absorb(rule: dict, row: dict, emu: dict, rust: dict) -> bool:
     return False
 
 
+def _page_equal(emu: dict, rust: dict, f: int) -> bool:
+    e, r = emu.get(f), rust.get(f)
+    return bool(e and r and e["range"] == r["range"])
+
+
+def _entry(rule: dict, row: dict, profile_name: str, reason: str, basis: str) -> dict:
+    fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
+              for addr, eb, rb in row.get("_bytes", [])]
+    return {"frame": row["frame"], "diff_bytes": row.get("diff_bytes", 0),
+            "fields": fields, "category": rule["category"],
+            "reason": reason, "basis": basis}
+
+
+def _crawler_ok(rule: dict, rust: dict, f: int) -> bool:
+    ex = (rust.get(f) or {}).get("extras")
+    if not ex:
+        return False
+    tv, sv = rule.get("type_value"), rule.get("status_value")
+    for s in rule["slots"]:
+        base = 16 * s
+        if len(ex) < base + 16:
+            return False
+        if tv is not None and ex[base + 0x0E] != tv:
+            return False
+        if sv is not None and ex[base] != sv:
+            return False
+    return True
+
+
+def _beat_ok(rule: dict, rows: dict, rust: dict, start: int) -> bool:
+    length = rule.get("beat_len", 8)
+    endf = start + length - 1
+    row_end = rows.get(endf)
+    if row_end is None or not row_end["equal"]:
+        return False
+    allowed = set()
+    for s in rule["slots"]:
+        for off in rule.get("field_offsets", [0, 1]):
+            allowed.add(0x400 + 16 * s + off)
+    md = rule.get("max_delta", 1)
+    if not _crawler_ok(rule, rust, start):
+        return False
+    for g in range(start, endf):
+        row = rows.get(g)
+        if row is None:
+            return False
+        for addr, eb, rb in row.get("_bytes", []):
+            if addr not in allowed or abs(eb - rb) > md:
+                return False
+    return True
+
+
 def _profile_absorb(per: list, profile: dict,
                     emu: dict[int, dict[str, bytes]],
                     rust: dict[int, dict[str, bytes]]) -> tuple[list, set]:
     absorb, absorbed = [], set()
+    rows = {row["frame"]: row for row in per}
+    cursor = 1
     for rule in profile["rules"]:
         a, b = rule["window"]["start"], rule["window"]["end"]
+        typ = rule.get("type")
+        if typ == "clamp_tail":
+            start = max(a, cursor)
+            stop = None
+            for f in range(start, b + 1):
+                if _page_equal(emu, rust, f):
+                    stop = f
+                    break
+            if stop is None or stop - start > rule.get("max_frames", 16):
+                cursor = start
+                continue
+            anchor = rule["anchor"]
+            slot, off, val = anchor["slot"], anchor.get("field_offset", 0), anchor["value"]
+            found = False
+            for g in range(start, stop):
+                rr = rust.get(g)
+                idx = 0x400 + 16 * slot + off - 0x400
+                if rr and len(rr["range"]) > idx and rr["range"][idx] == val:
+                    found = True
+                    break
+            if not found:
+                cursor = start
+                continue
+            for g in range(start, stop):
+                row = rows.get(g)
+                if row is not None and not row["equal"]:
+                    absorb.append(_entry(rule, row, profile["name"],
+                                         f"profile {profile['name']}：{rule['category']} clamp 尾迹",
+                                         f"{rule['evidence']}；锚 slot{slot} field+{off}={val}，"
+                                         f"整页于 f{stop} 重新相等（吸收 [{start},{stop})）"))
+                    absorbed.add(g)
+            cursor = stop + 1
+            continue
+        if typ == "beat":
+            start = max(a, cursor)
+            f = start
+            length = rule.get("beat_len", 8)
+            while f <= b:
+                row = rows.get(f)
+                if row is None or row["equal"]:
+                    f += 1
+                    continue
+                if not _beat_ok(rule, rows, rust, f):
+                    break
+                for g in range(f, f + length - 1):
+                    r2 = rows.get(g)
+                    if r2 is not None and not r2["equal"]:
+                        absorb.append(_entry(rule, r2, profile["name"],
+                                             f"profile {profile['name']}：{rule['category']} 垂直步进拍",
+                                             f"{rule['evidence']}；拍 [{f},{f + length - 1}]，"
+                                             f"拍末 f{f + length - 1} 整页相等"))
+                        absorbed.add(g)
+                f += length
+            cursor = f
+            continue
         for row in per:
             f = row["frame"]
             if row["equal"] or f < a or f > b:
                 continue
-            if rule.get("type") == "predicate":
+            if typ == "predicate":
                 if not _predicate_absorb(rule, row, emu, rust):
                     continue
-                fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
-                          for addr, eb, rb in row.get("_bytes", [])]
-                absorb.append({"frame": f, "diff_bytes": row.get("diff_bytes", 0),
-                               "fields": fields, "category": rule["category"],
-                               "reason": f"profile {profile['name']}：{rule['category']} 逐帧谓词",
-                               "basis": f"{rule['evidence']}；谓词槽 {rule['slots']} 字段 +{rule['field_offset']} "
-                                        f"max_delta={rule.get('max_delta', 2)} x_limit={rule.get('x_limit', 200)}"})
+                absorb.append(_entry(rule, row, profile["name"],
+                                     f"profile {profile['name']}：{rule['category']} 逐帧谓词",
+                                     f"{rule['evidence']}；谓词槽 {rule['slots']} 字段 +{rule['field_offset']} "
+                                     f"max_delta={rule.get('max_delta', 2)} x_limit={rule.get('x_limit', 200)}"))
                 absorbed.add(f)
                 continue
-            fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
-                      for addr, eb, rb in row.get("_bytes", [])]
-            absorb.append({"frame": f, "diff_bytes": row.get("diff_bytes", 0),
-                           "fields": fields, "category": rule["category"],
-                           "reason": f"profile {profile['name']}：{rule['category']} 相位",
-                           "basis": f"{rule['evidence']}；吸收窗 [{a},{b}]"})
+            absorb.append(_entry(rule, row, profile["name"],
+                                 f"profile {profile['name']}：{rule['category']} 相位",
+                                 f"{rule['evidence']}；吸收窗 [{a},{b}]"))
             absorbed.add(f)
     return absorb, absorbed
 
