@@ -1,7 +1,7 @@
 {
   "name": "crawler-phase-v3",
   "version": 3,
-  "description": "boot 前缀 + crawler 移动门（逐帧 x 差）+ clamp 尾迹 + 垂直步进拍，四类相位各用各自判据；依据 #476/#477 判定。",
+  "description": "boot 前缀 + crawler 移动门（逐帧 x 差）+ clamp 尾迹 + 垂直步进拍（max_delta=2），四类相位各用各自判据；依据 #476/#477/#478/#480 判定。",
   "rules": [
     {
       "category": "boot_prefix",
@@ -13,14 +13,23 @@
         "plus_frames": 2,
         "end_frame_resolved": 470
       },
-      "window": {"start": 1, "end": 470}
+      "window": {
+        "start": 1,
+        "end": 470
+      }
     },
     {
       "category": "crawler_move_gate_phase",
       "type": "predicate",
       "evidence": "#474/#475：Crawler 移动门在 FC 相位差下每帧 1–2px；f475–f477 槽5 为 2px，收敛帧 f472/f480/f490。",
-      "window": {"start": 471, "end": 500},
-      "slots": [4, 5],
+      "window": {
+        "start": 471,
+        "end": 500
+      },
+      "slots": [
+        4,
+        5
+      ],
       "field_offset": 1,
       "max_delta": 2,
       "x_limit": 200,
@@ -32,19 +41,35 @@
       "category": "post_crawler_clamp_phase",
       "type": "clamp_tail",
       "evidence": "#476：f484–f489 是 slot4 撞 x=200 后的 clamp 尾迹（FCEUX 先到 200、Rust 晚 2 帧），f490 两侧整页重新相等。",
-      "window": {"start": 482, "end": 500},
-      "anchor": {"slot": 4, "field_offset": 1, "value": 200},
+      "window": {
+        "start": 482,
+        "end": 500
+      },
+      "anchor": {
+        "slot": 4,
+        "field_offset": 1,
+        "value": 200
+      },
       "max_frames": 16
     },
     {
       "category": "crawler_vertical_beat_phase",
       "type": "beat",
-      "evidence": "#477：f491–f497 / f499–f505 / f507–f513 是 8 帧拍，差异只在 slot4/5 的 y,x 且每帧 |d|≤1；拍末 f498/f506/f514 整页相等。",
-      "window": {"start": 491, "end": 600},
-      "slots": [4, 5],
-      "field_offsets": [0, 1],
+      "evidence": "#477/#478/#480：f491–f497 / f499–f505 / f507–f513 是 8 帧拍，差异只在 slot4/5 的 y,x；#478 实测 f494 `$0450` 为 2px（emu46/rust48，A 级，同 dump），故 max_delta 定为 2；拍末 f498/f506/f514 整页相等。",
+      "window": {
+        "start": 491,
+        "end": 600
+      },
+      "slots": [
+        4,
+        5
+      ],
+      "field_offsets": [
+        0,
+        1
+      ],
       "beat_len": 8,
-      "max_delta": 1,
+      "max_delta": 2,
       "type_value": 5,
       "status_value": 2
     }
