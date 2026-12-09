@@ -37,6 +37,72 @@ class ReplayError(RuntimeError):
     """fail-loud：缺帧/超时/rc 非 0/字段缺失一律抛，调用方按 rc=2 退出。"""
 
 
+# #470：声明式相位配置档。允许吸收的「非逻辑」相位类别；逻辑相位（#463 判定的 0 项）
+# 永不被吸收——出现在 profile 里直接拒跑。
+PHASE_CATEGORIES = ("boot_prefix", "room_load", "lag_compensation", "capture_phase")
+LOGICAL_PHASE_CATEGORIES = ("logical_phase",)
+PROFILE_DIR = ROOT / "tools" / "phase_profiles"
+
+
+class ProfileError(ValueError):
+    """配置档非法：未知类别/逻辑相位/缺字段，一律拒跑，不做默认猜测。"""
+
+
+def load_phase_profile(name_or_path: str) -> dict:
+    p = Path(name_or_path)
+    if not p.is_file():
+        p = PROFILE_DIR / f"{name_or_path}.json"
+    if not p.is_file():
+        raise ProfileError(f"找不到相位配置档 {name_or_path!r}（查 {PROFILE_DIR}）")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise ProfileError(f"相位配置档不是合法 JSON：{exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list) or not data["rules"]:
+        raise ProfileError("相位配置档必须是对象且含非空 rules 数组")
+    seen = set()
+    for i, rule in enumerate(data["rules"]):
+        cat = rule.get("category")
+        if cat in LOGICAL_PHASE_CATEGORIES:
+            raise ProfileError(f"rules[{i}] 是逻辑相位 {cat!r}——逻辑相位永不被吸收（#463 判定）")
+        if cat not in PHASE_CATEGORIES:
+            raise ProfileError(f"rules[{i}] 未知类别 {cat!r}（允许 {PHASE_CATEGORIES}）")
+        if not isinstance(rule.get("evidence"), str) or not rule["evidence"].strip():
+            raise ProfileError(f"rules[{i}] 缺可证伪依据 evidence")
+        win = rule.get("window")
+        if not isinstance(win, dict):
+            raise ProfileError(f"rules[{i}] 缺 window（start/end）")
+        a, b = win.get("start"), win.get("end")
+        if not isinstance(a, int) or not isinstance(b, int) or a < 1 or b < a:
+            raise ProfileError(f"rules[{i}] window 非法：{win!r}")
+        if cat in seen:
+            raise ProfileError(f"类别 {cat!r} 重复声明")
+        seen.add(cat)
+        exp = rule.get("expected_absorbed")
+        if exp is not None and (not isinstance(exp, int) or exp < 0):
+            raise ProfileError(f"rules[{i}] expected_absorbed 非法")
+    return {"name": data.get("name") or p.stem, "description": data.get("description") or "",
+            "path": str(p), "rules": data["rules"]}
+
+
+def _profile_absorb(per: list, profile: dict) -> tuple[list, set]:
+    absorb, absorbed = [], set()
+    for rule in profile["rules"]:
+        a, b = rule["window"]["start"], rule["window"]["end"]
+        for row in per:
+            f = row["frame"]
+            if row["equal"] or f < a or f > b:
+                continue
+            fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
+                      for addr, eb, rb in row.get("_bytes", [])]
+            absorb.append({"frame": f, "diff_bytes": row.get("diff_bytes", 0),
+                           "fields": fields, "category": rule["category"],
+                           "reason": f"profile {profile['name']}：{rule['category']} 相位",
+                           "basis": f"{rule['evidence']}；吸收窗 [{a},{b}]"})
+            absorbed.add(f)
+    return absorb, absorbed
+
+
 def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
@@ -277,7 +343,8 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
             suppress_boot_phase: bool = False,
             boot_window_end: int | None = None,
             align: str | None = None,
-            boot_prefix_offset: int | None = None) -> dict:
+            boot_prefix_offset: int | None = None,
+            profile: dict | None = None) -> dict:
     per = []
     first = None
     suppressed_rows: list[dict] = []
@@ -330,7 +397,22 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
     # 判据来自 #463 §2 P1–P3：boot/FC 迭代边界造成的整组槽位早/晚一帧，
     # 逐条列出吸收项（帧、字段、两侧字节、依据），不静默跳过。
     absorb = []
-    if suppress_boot_phase and boot_window_end:
+    if profile is not None:
+        absorb, absorbed_frames = _profile_absorb(per, profile)
+        first = None
+        for row in per:
+            if row["equal"] or row["frame"] in absorbed_frames:
+                continue
+            b = row.get("_bytes") or []
+            if b:
+                a, eb, rb = b[0]
+                first = {"frame": row["frame"], "field": f"${a:04X}",
+                         "offset": a - lo, "emu": eb, "rust": rb,
+                         "diff_bytes": row["diff_bytes"]}
+            break
+        for row in per:
+            row.pop("_bytes", None)
+    elif suppress_boot_phase and boot_window_end:
         absorbed_frames = set()
         for row in per:
             if row["equal"] or row["frame"] > boot_window_end:
@@ -370,11 +452,13 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
                     break
         for row in per:
             row.pop("_bytes", None)
-    return {"frames": per, "first_divergence": first,
+    result = {"frames": per, "first_divergence": first,
             "diverge_frames": sum(1 for r in per if not r["equal"]),
             "compared": len(common),
             "suppressed_phases": absorb,
             "suppressed_frames": [x["frame"] for x in absorb],
+            "profile": ({"name": profile["name"], "path": profile["path"]}
+                        if profile is not None else None),
             "align": align or axis,
             "boot_prefix_offset": boot_prefix_offset,
             "boot_window_end": boot_window_end,
@@ -392,6 +476,9 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
                               + (f"；updates 轴跳过 {len(skipped_no_input)} 个无输入变化帧"
                                  if skipped_no_input else "")),
             "range": f"${lo:04X}-${lo + len(emu[common[0]]['range']) - 1:04X}"}
+    if profile is None:
+        result.pop("profile", None)
+    return result
 
 
 def shot_report(emu_shots: dict[int, Path], rust_shots: dict[int, Path]) -> list[dict]:
@@ -683,6 +770,16 @@ def write_report(out: Path, payload: dict) -> None:
              (f"- {cmp_note}" if cmp_note else "- 判等覆盖完整（无缺帧退出）"),
              "",
              ]
+    eff = cmp_.get("effective")
+    if eff:
+        lines += ["", "## 有效对拍（`effective`，profile 口径）", "",
+                  f"- profile: `{eff['profile']}`",
+                  f"- 参与比较帧数: {eff['compared']}；吸收帧数: {eff['absorbed']}",
+                  f"- 首分歧（吸收后）: {eff['first_divergence'] or '无'}",
+                  "", "| 类别 | 吸收窗 | 命中帧数 | 依据 |", "|---|---|---|---|"]
+        for rule in eff["rules"]:
+            lines.append(f"| {rule['category']} | [{rule['window'][0]},{rule['window'][1]}] | "
+                         f"{rule['hits']} | {rule['evidence']} |")
     sup = cmp_.get("suppressed_phases") or []
     if payload["input"].get("suppress_boot_phase"):
         lines += ["", "## 加载/掉帧相位吸收清单（`suppressed_phases`，不静默跳过）", ""]
@@ -919,8 +1016,10 @@ def cmd_replay(args) -> int:
         boot_prefix_offset = (emu_anchor - rust_anchor
                               if emu_anchor is not None and rust_anchor is not None else None)
         align = getattr(args, "align", None) or axis
+        profile = (load_phase_profile(getattr(args, "profile", None))
+                   if getattr(args, "profile", None) else None)
         cmp_ = compare(emu, rust, rng[0], frames, axis=axis, update_frames=update_frames,
-                       start=start,
+                       start=start, profile=profile,
                        suppress_boot_phase=getattr(args, "suppress_boot_phase", False),
                        boot_window_end=(getattr(args, "boot_window_end", None)
                                         if getattr(args, "boot_window_end", None) is not None
@@ -934,6 +1033,19 @@ def cmd_replay(args) -> int:
             fd["note"] = ("事件轴读数：首分歧帧号按 boot_prefix_offset 平移后报；"
                           "判等面与判定逻辑未变")
             cmp_["execution_first_divergence"] = fd
+        if profile is not None:
+            cmp_["effective"] = {
+                "profile": profile["name"],
+                "compared": cmp_["compared"],
+                "absorbed": len(cmp_["suppressed_phases"]),
+                "first_divergence": cmp_["first_divergence"],
+                "rules": [{"category": rule["category"],
+                           "window": [rule["window"]["start"], rule["window"]["end"]],
+                           "evidence": rule["evidence"],
+                           "hits": sum(1 for x in cmp_["suppressed_phases"]
+                                       if x.get("category") == rule["category"])}
+                          for rule in profile["rules"]],
+            }
         missing = [f for f in range(1, frames + 1) if f not in rust]
         if missing and not args.allow_rust_missing:
             raise ReplayError(
@@ -963,6 +1075,8 @@ def cmd_replay(args) -> int:
             "shots": shot_report(emu_caps, rust_caps) if emu_caps else [],
             "deterministic": True,
         }
+        if profile is not None:
+            payload["input"]["profile"] = profile["name"]
         write_report(out, payload)
         write_parts(out, payload, start)
         # staging → --out（/tmp 也可用）：产物随报告走，仓库里不留残渣
@@ -1681,6 +1795,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--boot-window-end", type=int, default=None,
                    help="吸收窗右端帧（含）；仅在 --suppress-boot-phase 下使用。"
                         "不给则尝试用首个 $0451=0x80 事件锚（不可得时吸收为空，不静默猜）")
+    r.add_argument("--profile", default=None, metavar="NAME_OR_PATH",
+                   help="声明式相位配置档（tools/phase_profiles/<name>.json）；"
+                        "逐条吸收并输出 effective 段；逻辑相位命中即拒跑。")
     r.add_argument("--suppress-boot-phase", action="store_true",
                    help="显式吸收加载/掉帧相位（#463 §2 P1–P3 的 boot/FC 边界）：首 GE 事件之前的"
                         "分歧不再参与首分歧判定，但逐条写进 suppressed_phases（帧/字段/两侧字节/依据）；"

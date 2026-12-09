@@ -1,0 +1,12 @@
+{
+  "name": "boot-prefix",
+  "description": "只吸收 boot 前缀（第一次引擎迭代之前）的相位差；#463 判定该段为加载/启动相位，不是逻辑相位。",
+  "rules": [
+    {
+      "category": "boot_prefix",
+      "evidence": "#463 §2 P1–P3 / docs/spec/phase-classification.md：f1–f466 是 boot/FC 迭代边界造成的整组槽位早/晚一帧；固定前缀，写清理由后允许显式窗。",
+      "window": {"start": 1, "end": 466},
+      "expected_absorbed": 0
+    }
+  ]
+}
