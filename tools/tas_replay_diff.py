@@ -273,9 +273,14 @@ def rust_frames(path: Path, lo: int, hi: int, n: int) -> dict[int, dict[str, byt
 
 def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
             lo: int, n: int, axis: str = "frames",
-            update_frames: set[int] | None = None, start: int = 1) -> dict:
+            update_frames: set[int] | None = None, start: int = 1,
+            suppress_boot_phase: bool = False,
+            boot_window_end: int | None = None,
+            align: str | None = None,
+            boot_prefix_offset: int | None = None) -> dict:
     per = []
     first = None
+    suppressed_rows: list[dict] = []
     common_all = sorted(f for f in (set(emu) & set(rust)) if f >= start)
     if not common_all:
         raise ReplayError("两侧无共同帧——空跑不得绿")
@@ -319,16 +324,60 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
                "joy_raw_equal": (ej == rj) if (ej is not None and rj is not None) else None}
         if not eq:
             row["diff_bytes"] = sum(1 for a, b in zip(e, r) if a != b)
-            if first is None:
-                off = next(i for i, (a, b) in enumerate(zip(e, r)) if a != b)
-                first = {"frame": f, "field": f"${lo + off:04X}",
-                         "offset": off, "emu": e[off], "rust": r[off],
-                         "diff_bytes": row["diff_bytes"]}
-                row["first_field"] = first["field"]
+            row["_bytes"] = [(lo + i, a, b) for i, (a, b) in enumerate(zip(e, r)) if a != b]
         per.append(row)
+    # #464：加载/掉帧相位吸收（显式开关，默认关）。
+    # 判据来自 #463 §2 P1–P3：boot/FC 迭代边界造成的整组槽位早/晚一帧，
+    # 逐条列出吸收项（帧、字段、两侧字节、依据），不静默跳过。
+    absorb = []
+    if suppress_boot_phase and boot_window_end:
+        absorbed_frames = set()
+        for row in per:
+            if row["equal"] or row["frame"] > boot_window_end:
+                continue
+            fields = [{"field": f"${a:04X}", "emu": b, "rust": c}
+                      for a, b, c in row.get("_bytes", [])]
+            absorb.append({"frame": row["frame"], "diff_bytes": row["diff_bytes"],
+                           "fields": fields,
+                           "reason": "加载/掉帧相位（boot/FC 迭代边界整组槽位早/晚一帧）",
+                           "basis": (f"#463 §2 P1–P3；吸收窗 [1,{boot_window_end}]"
+                                     + ("（boot_prefix_offset 抵消）" if boot_prefix_offset is not None
+                                        else "（未取到事件锚，按显式窗吸收）"))})
+            absorbed_frames.add(row["frame"])
+        first = None
+        for row in per:
+            if row["equal"] or row["frame"] in absorbed_frames:
+                continue
+            b = row.get("_bytes") or []
+            if b:
+                a, eb, rb = b[0]
+                first = {"frame": row["frame"], "field": f"${a:04X}",
+                         "offset": a - lo, "emu": eb, "rust": rb,
+                         "diff_bytes": row["diff_bytes"]}
+            break
+        for row in per:
+            row.pop("_bytes", None)
+    else:
+        for row in per:
+            if row.get("_bytes") is not None:
+                b = row["_bytes"]
+                if b and not row["equal"]:
+                    a, eb, rb = b[0]
+                    first = {"frame": row["frame"], "field": f"${a:04X}",
+                             "offset": a - lo, "emu": eb, "rust": rb,
+                             "diff_bytes": row["diff_bytes"]}
+                    row["first_field"] = first["field"]
+                    break
+        for row in per:
+            row.pop("_bytes", None)
     return {"frames": per, "first_divergence": first,
             "diverge_frames": sum(1 for r in per if not r["equal"]),
             "compared": len(common),
+            "suppressed_phases": absorb,
+            "suppressed_frames": [x["frame"] for x in absorb],
+            "align": align or axis,
+            "boot_prefix_offset": boot_prefix_offset,
+            "boot_window_end": boot_window_end,
             "emu_missing_frames": emu_missing,
             "rust_missing_frames": rust_missing_cmp,
             "axis": axis,
@@ -616,7 +665,13 @@ def write_report(out: Path, payload: dict) -> None:
                 "B2 读键边界更新清单未落地前的工具侧近似，见设计文档 §2.3）"
                 if payload['input'].get('axis') == 'updates' else ""),
              f"- 判等面: `{cmp_['range']}`（逐帧 sha256）",
+             f"- 报告时间轴: `{payload['input'].get('align') or payload['input'].get('axis', 'frames')}`"
+             f"（boot_prefix_offset = {payload['input'].get('boot_prefix_offset')}；"
+             f"首个 $0451=0x80 事件锚，见 #463 §3.3）",
              f"- 首分歧: {cmp_['first_divergence'] or '无'}",
+             (f"- 事件轴首分歧（boot_prefix_offset={payload['input'].get('boot_prefix_offset')}）: "
+              f"{cmp_.get('execution_first_divergence') or '—'}"
+              if payload['input'].get('align') == 'execution' else None),
              f"- 分歧帧数: {cmp_['diverge_frames']}",
              f"- 覆盖: emu {cov['emu_frames']} 帧 / rust {cov['rust_frames']} 帧 / "
              f"可比 {cov['compared']} 帧",
@@ -627,6 +682,21 @@ def write_report(out: Path, payload: dict) -> None:
              + (f"，前 10: {emu_miss[:10]}" if emu_miss else ""),
              (f"- {cmp_note}" if cmp_note else "- 判等覆盖完整（无缺帧退出）"),
              "",
+             ]
+    sup = cmp_.get("suppressed_phases") or []
+    if payload["input"].get("suppress_boot_phase"):
+        lines += ["", "## 加载/掉帧相位吸收清单（`suppressed_phases`，不静默跳过）", ""]
+        if not sup:
+            lines += ["本次开窗内无可吸收分歧（首 GE 前无差异）。"]
+        else:
+            lines += ["| 帧 | 字段 | emu | rust | 吸收依据 |", "|---|---|---|---|---|"]
+            for item in sup:
+                for fld in item["fields"]:
+                    lines.append(f"| {item['frame']} | `{fld['field']}` | "
+                                 f"`{fld['emu']:02X}` | `{fld['rust']:02X}` | {item['basis']} |")
+            lines += ["", f"共 {len(sup)} 帧 / {sum(len(i['fields']) for i in sup)} 字段被吸收；"
+                          "这些帧不再参与首分歧判定，但仍逐条列出（#464 / #463 §2 P1–P3）。"]
+    lines += [
              "> 按键列：emu 采的是**应用前**（inputlog 第 f−1 行），rust 是**应用后**（第 f 行）；"
              "表中已按 emu[f] ↔ rust[f−1] 对齐，`joy_raw_equal` 只作溯源、不是判据。", "",
              "| 帧 | 内存一致 | emu sha | rust sha | 按键对齐一致 |", "|---|---|---|---|---|"]
@@ -645,6 +715,7 @@ def write_report(out: Path, payload: dict) -> None:
               "含 2P 输入的片段只能比 1P 面。",
               "- 判等粒度不在本工具：报告只给逐帧事实与首分歧，整片/断点帧/出口由调用方裁。",
               "- 画面 sha 只覆盖场景里 `capture` 声明的帧（逐帧截图成本高），内存面逐帧全覆盖。"]
+    lines = [x for x in lines if x is not None]
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -836,8 +907,33 @@ def cmd_replay(args) -> int:
         rust_jsonl = out / "rust.state.jsonl"
         emu = emu_frames(emu_jsonl, args.tag, "Joy1Status", frames)
         rust = rust_frames(rust_jsonl, *rng, frames)
+        # #464：boot 前缀偏移（首个 $0451=0x80 事件锚，来自 #463 §3.3）
+        def _first_ge_anchor(frames_map):
+            for _f in sorted(frames_map):
+                _r = frames_map[_f].get("range") or b""
+                if len(_r) > 0x51 and _r[0x51] == 0x80:
+                    return _f
+            return None
+        emu_anchor = _first_ge_anchor(emu)
+        rust_anchor = _first_ge_anchor(rust)
+        boot_prefix_offset = (emu_anchor - rust_anchor
+                              if emu_anchor is not None and rust_anchor is not None else None)
+        align = getattr(args, "align", None) or axis
         cmp_ = compare(emu, rust, rng[0], frames, axis=axis, update_frames=update_frames,
-                       start=start)
+                       start=start,
+                       suppress_boot_phase=getattr(args, "suppress_boot_phase", False),
+                       boot_window_end=(getattr(args, "boot_window_end", None)
+                                        if getattr(args, "boot_window_end", None) is not None
+                                        else emu_anchor),
+                       align=align,
+                       boot_prefix_offset=boot_prefix_offset)
+        if (align == "execution" and boot_prefix_offset is not None
+                and cmp_.get("first_divergence")):
+            fd = dict(cmp_["first_divergence"])
+            fd["frame"] = fd["frame"] + boot_prefix_offset
+            fd["note"] = ("事件轴读数：首分歧帧号按 boot_prefix_offset 平移后报；"
+                          "判等面与判定逻辑未变")
+            cmp_["execution_first_divergence"] = fd
         missing = [f for f in range(1, frames + 1) if f not in rust]
         if missing and not args.allow_rust_missing:
             raise ReplayError(
@@ -851,6 +947,8 @@ def cmd_replay(args) -> int:
         payload = {
             "input": {"inputlog": str(inputlog.relative_to(ROOT)), "frames": frames,
                       "start": start, "range": args.range, "tag": args.tag,
+                      "align": align, "boot_prefix_offset": boot_prefix_offset,
+                      "suppress_boot_phase": getattr(args, "suppress_boot_phase", False),
                       "chunk": args.chunk or 0,
                       "axis": axis,
                       "update_frames": sorted(update_frames) if update_frames else None},
@@ -1576,6 +1674,17 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", required=True)
     r.add_argument("--range", default="0400-04FF")
     r.add_argument("--tag", default="ens")
+    r.add_argument("--align", choices=["frames", "updates", "execution"], default=None,
+                   help="对拍时间轴报告口径（#464）：frames=绝对帧号（默认）；updates=只比输入变更帧；"
+                        "execution=事件轴（按首个 $0451=0x80 的 boot_prefix_offset 报告首分歧）"
+                        "——只影响报告的读数口径，不改判等面与首分歧判定逻辑")
+    r.add_argument("--boot-window-end", type=int, default=None,
+                   help="吸收窗右端帧（含）；仅在 --suppress-boot-phase 下使用。"
+                        "不给则尝试用首个 $0451=0x80 事件锚（不可得时吸收为空，不静默猜）")
+    r.add_argument("--suppress-boot-phase", action="store_true",
+                   help="显式吸收加载/掉帧相位（#463 §2 P1–P3 的 boot/FC 边界）：首 GE 事件之前的"
+                        "分歧不再参与首分歧判定，但逐条写进 suppressed_phases（帧/字段/两侧字节/依据）；"
+                        "默认关闭，默认读数不变")
     r.add_argument("--axis", choices=["frames", "updates"], default="frames",
                    help="判等轴：frames=逐帧全比（默认，与 tas_firstdiv_guard/expectations 登记一致）；"
                         "updates=只比 inputlog 输入字变更帧（TAS 主报告口径，须显式传；"
