@@ -357,6 +357,8 @@ fn main() {
     // #204：lag oracle 帧表 sidecar（默认不传=不启用；显式参数，非环境变量）。
     // 只接受与编译进二进制的窗口表一致的 sidecar，否则退出非零。
     let mut lag_oracle_path: Option<String> = None;
+    // #482：span tick 状态行（每个 tick 末尾额外采一行；默认关=字节不变）。
+    let mut state_span_ticks = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -367,6 +369,7 @@ fn main() {
             // 诊断面（启动参数，非逻辑层钩子）：`--trace oam:<f0>-<f1>` 打印采集帧 OAM。
             "--capture-live" => { capture_live = true; i += 1; }
             "--lag-oracle" => { lag_oracle_path = args.get(i + 1).cloned(); i += 2; }
+            "--state-span-ticks" => { state_span_ticks = true; i += 1; }
             "--trace" => {
                 for f in args.get(i + 1).map(|s| s.as_str()).unwrap_or("").split(',') {
                     if !f.is_empty() { trace_flags.push(f.to_string()); }
@@ -441,6 +444,8 @@ fn main() {
     let mut produced: Vec<(usize, String, String)> = Vec::new(); // (frame, tag, file)
     let mut blocked: Vec<(usize, String, String)> = Vec::new();  // (frame, tag, reason)
     let mut state_rows: Vec<String> = Vec::new(); // 对齐验收状态行（--state-out 时收集）
+    // #482：本 tick 是否已由 spin 出口缝写过行（span tick 补行判重）。
+    let mut seam_state_frame: usize = 0;
     let mut caps = plan.captures.clone();
     caps.sort_by_key(|c| c.0);
     let mut next_cap = 0usize;
@@ -652,6 +657,7 @@ fn main() {
                 }
                 if want_state {
                     state_rows.push(state_row(frame, mem));
+                    seam_state_frame = frame;
                 }
                 // 缝快照（修径 a 图像/PPU 面——=state 行同缝，findings §2c 之②）：
                 // post-NMI(frame)/pre-work(frame) 的 RenderState ——供采集帧 frame+1
@@ -680,6 +686,10 @@ fn main() {
                 }
             });
         }));
+        // #482：span tick 在 spin 出口缝无行（迭代未完成）——显式开关下于 tick 末尾补采。
+        if want_state && state_span_ticks && seam_state_frame != frame {
+            state_rows.push(state_row(frame, &engine.mem));
+        }
         // 【止血件1】本帧缺口增量（sound_hook `_ => None` 记账臂等）→ 逐帧事件面。
         // 先于 gap 分支记账：引爆帧自身的记账（panic 前 push）不丢。
         let now_div = game_core::frame::FrameEngine::divergences();

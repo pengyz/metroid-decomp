@@ -586,6 +586,7 @@ pub(crate) fn enemy_move_one_pixel_down(mem: &mut crate::frame::Manager, x: u8) 
         if !enemy_check_move_down(mem, x) {
             mem.write_ram(0x00, 0); // $00=0（碰撞）
             // 【goal-轮101 ok 失败径直证】块撞。
+            crate::frame::rom_trace::note_ens_move_fail(x / 16, 0);
             return false;
         }
     }
@@ -600,6 +601,7 @@ pub(crate) fn enemy_move_one_pixel_down(mem: &mut crate::frame::Manager, x: u8) 
         // 【goal-轮110 asm 合形修】wrap 回滚（:1125 `dec Ens.0.y`——旧形缺回滚 ✗）。
         mem.write_ram(0x0400 + x as u16 + 0, y); // 回滚（asm dec）
         mem.write_ram(0x00, 1); // $00=1（离屏/wrap）
+        crate::frame::rom_trace::note_ens_move_fail(x / 16, 1);
         return false;
     }
     // 【2026-10-31 jD 补装】asm $849D @success：`lda data05/bmi @endIf_D`（bit7 清）⇒
@@ -609,6 +611,7 @@ pub(crate) fn enemy_move_one_pixel_down(mem: &mut crate::frame::Manager, x: u8) 
         let j = mem.read_wram(0x6AF4 + x as u16 + 13); // jumpDsplcmnt=+13
         mem.write_wram(0x6AF4 + x as u16 + 13, j.wrapping_sub(1));
     }
+    crate::frame::rom_trace::note_ens_y_step(x / 16);
     true
 }
 

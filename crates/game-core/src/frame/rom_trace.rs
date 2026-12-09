@@ -29,6 +29,10 @@ pub struct FrameRomTrace {
     pub f37f: u32,
     pub uip: u32,
     pub slots: [SlotTrace; 6],
+    /// #482：每槽 `EnemyMoveOnePixelDown` 成功写 y 的次数（只读计数）。
+    pub ens_y_steps: [u32; 6],
+    /// #482：每槽末次下移失败种类：0=瓦撞（$00=0），1=离屏回滚（$00=1），0 兼「未失败」。
+    pub ens_move_fail: [u8; 6],
 }
 
 impl FrameRomTrace {
@@ -43,6 +47,16 @@ impl FrameRomTrace {
             }
             s.push_str(&format!(
                 "{{\"data05\":{},\"x\":{},\"x_high\":{}}}", sl.data05, sl.x, sl.x_high));
+        }
+        s.push_str("],\"ens_y_steps\":[");
+        for (i, v) in self.ens_y_steps.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&v.to_string());
+        }
+        s.push_str("],\"ens_move_fail\":[");
+        for (i, v) in self.ens_move_fail.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&v.to_string());
         }
         s.push_str("]}");
         s
@@ -77,6 +91,18 @@ pub fn snapshot(mem: &mut crate::frame::Manager) -> FrameRomTrace {
 /// 取走并清零本帧计数。
 pub fn take() -> FrameRomTrace {
     C.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
+/// #482：记录一次 `EnemyMoveOnePixelDown` 成功写 y 的步数（按槽）。
+pub fn note_ens_y_step(slot: u8) {
+    if !is_enabled() || slot >= 6 { return; }
+    C.with(|c| c.borrow_mut().ens_y_steps[slot as usize] += 1);
+}
+
+/// #482：记录一次下移失败（0=瓦撞 / 1=离屏回滚——末次覆盖）。
+pub fn note_ens_move_fail(slot: u8, kind: u8) {
+    if !is_enabled() || slot >= 6 { return; }
+    C.with(|c| c.borrow_mut().ens_move_fail[slot as usize] = kind);
 }
 
 pub fn note_f345() {
@@ -143,5 +169,27 @@ mod tests {
         assert_eq!(t.slots[0], SlotTrace { data05: 0x41, x: x0, x_high: 1 });
         assert_eq!(take().f351, 2);
         assert_eq!(take(), FrameRomTrace::default());
+    }
+}
+
+#[cfg(test)]
+mod tests_482 {
+    use super::*;
+
+    /// #482：y 步数/失败种类计数只在 enable 后生效，`take` 清零。
+    #[test]
+    fn ens_move_counters_accumulate_and_reset() {
+        enable();
+        let _ = take();
+        note_ens_y_step(5);
+        note_ens_y_step(5);
+        note_ens_move_fail(4, 1);
+        let t = take();
+        assert_eq!(t.ens_y_steps[5], 2);
+        assert_eq!(t.ens_move_fail[4], 1);
+        assert_eq!(t.ens_y_steps[0], 0);
+        let t2 = take();
+        assert_eq!(t2.ens_y_steps[5], 0, "take 后清零");
+        ENABLED.with(|e| e.set(false));
     }
 }

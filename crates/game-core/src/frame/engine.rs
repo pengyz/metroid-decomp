@@ -184,7 +184,17 @@ impl FrameEngine {
     /// 四件/臂/采样缝（金腿窗内无行同形），tick 尾按门置 NMIStatus（等待帧=0→下一 NMI 内块
     /// 全跑；bogged=1→内块跳过（asm prg7:251 掉帧门）），队列排空 tick 尾=迭代完成点
     /// （`inc FrameCount`（asm prg7:207）延至此+唤醒门）。
-    pub fn tick_frame_with<F: FnMut(&Manager)>(&mut self, mut on_spin_exit: F) {
+    pub fn tick_frame_with<F: FnMut(&Manager)>(&mut self, on_spin_exit: F) {
+        self.tick_frame_with_end(on_spin_exit, |_| {});
+    }
+
+    /// 同 [`Self::tick_frame_with`]，但额外在**每个 tick 末尾**调用一次只读观察回调
+    /// （#482：`--state-out` 的 span tick 行采集；回调只读，不改状态）。
+    pub fn tick_frame_with_end<F: FnMut(&Manager), G: FnMut(&Manager)>(
+        &mut self,
+        mut on_spin_exit: F,
+        mut on_tick_end: G,
+    ) {
         self.clock.tick();
         // 【#201】帧号推进 + oracle 门：命中表帧 ⇒ 本 tick **不跑主循环体**
         // （`main_loop_iter`——Rust 侧 `UpdateWorld`/`GameEngine` 的承载），等价 emu
@@ -342,6 +352,7 @@ impl FrameEngine {
                 self.phase = BootPhase::MainLoop;
             }
         }
+        on_tick_end(&self.mem);
     }
 
     /// tick 尾 NMI 门（描述**下一 tick** NMI 内块是否跑——asm prg7:251 `lda NMIStatus/
