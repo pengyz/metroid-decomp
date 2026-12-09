@@ -1,0 +1,34 @@
+{
+  "name": "crawler-move-gate",
+  "version": 1,
+  "description": "boot 前缀（事件锚窗口）+ crawler 移动门逐帧谓词：f471–f483 只剩槽 4/5 的 x 相位差（|dx|≤2），f484 起才是非 x 差异。依据 #475 裁定（甲+）。",
+  "rules": [
+    {
+      "category": "boot_prefix",
+      "evidence": "#463 §2 P1–P3 / #471 §2.3：f1–f470 是 boot/FC 迭代边界与其槽位追赶尾迹；f471 起为 crawler 移动门相位。",
+      "anchor": {
+        "event": "first_slot_data05_write",
+        "leg": "fceux",
+        "event_frame_observed": 468,
+        "plus_frames": 2,
+        "end_frame_resolved": 470,
+        "why_not_466": "466 只覆盖 f1/f3/f27；#471 实测 f467–f470 仍是同一相位差的槽位追赶。",
+        "re_measure_if": "frame/ 改动使首 GE 帧变化，或 FCEUX 腿换版本"
+      },
+      "window": {"start": 1, "end": 470}
+    },
+    {
+      "category": "crawler_move_gate_phase",
+      "type": "predicate",
+      "evidence": "#474 §3 + #475 裁定：Crawler 的移动门（07:F852）在 FC 相位差下每帧走 1–2px，表现为槽 4/5 的 x 差；f475–f477 槽5 为 2px，其余 1px；f484 首个非 x 差异 10B。",
+      "window": {"start": 471, "end": 500},
+      "slots": [4, 5],
+      "field_offset": 1,
+      "max_delta": 2,
+      "x_limit": 200,
+      "type_value": 5,
+      "status_value": 2,
+      "require_convergence": true
+    }
+  ]
+}

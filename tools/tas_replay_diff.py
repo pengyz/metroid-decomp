@@ -39,7 +39,8 @@ class ReplayError(RuntimeError):
 
 # #470：声明式相位配置档。允许吸收的「非逻辑」相位类别；逻辑相位（#463 判定的 0 项）
 # 永不被吸收——出现在 profile 里直接拒跑。
-PHASE_CATEGORIES = ("boot_prefix", "room_load", "lag_compensation", "capture_phase")
+PHASE_CATEGORIES = ("boot_prefix", "room_load", "lag_compensation", "capture_phase",
+                    "crawler_move_gate_phase")
 LOGICAL_PHASE_CATEGORIES = ("logical_phase",)
 PROFILE_DIR = ROOT / "tools" / "phase_profiles"
 
@@ -75,6 +76,22 @@ def load_phase_profile(name_or_path: str) -> dict:
         a, b = win.get("start"), win.get("end")
         if not isinstance(a, int) or not isinstance(b, int) or a < 1 or b < a:
             raise ProfileError(f"rules[{i}] window 非法：{win!r}")
+        if rule.get("type") == "predicate":
+            slots = rule.get("slots")
+            if (not isinstance(slots, list) or not slots or len(slots) > 16
+                    or not all(isinstance(s, int) and 0 <= s < 16 for s in slots)):
+                raise ProfileError(f"rules[{i}] predicate.slots 非法：{slots!r}")
+            off = rule.get("field_offset")
+            if not isinstance(off, int) or not 0 <= off < 16:
+                raise ProfileError(f"rules[{i}] predicate.field_offset 非法：{off!r}")
+            md = rule.get("max_delta")
+            if not isinstance(md, int) or not 1 <= md <= 2:
+                raise ProfileError(f"rules[{i}] predicate.max_delta 只允许 1..2（#475 裁定）：{md!r}")
+            xlim = rule.get("x_limit")
+            if not isinstance(xlim, int) or not 1 <= xlim <= 0xFF:
+                raise ProfileError(f"rules[{i}] predicate.x_limit 非法：{xlim!r}")
+            if rule.get("require_convergence") is False:
+                raise ProfileError(f"rules[{i}] predicate 必须带收敛证据（require_convergence 不得为 false）")
         if cat in seen:
             raise ProfileError(f"类别 {cat!r} 重复声明")
         seen.add(cat)
@@ -85,13 +102,80 @@ def load_phase_profile(name_or_path: str) -> dict:
             "path": str(p), "rules": data["rules"]}
 
 
-def _profile_absorb(per: list, profile: dict) -> tuple[list, set]:
+def _predicate_absorb(rule: dict, row: dict, emu: dict, rust: dict) -> bool:
+    """#475 predicate 类别的逐帧判定：只针对规则声明的槽位字段做相位吸收。
+
+    - 差异地址必须全部落在 `0x0400 + 16*slot + field_offset`；
+    - 每槽 |dx| ≤ max_delta 且两侧值 < x_limit；
+    - Rust 侧该槽 EnsExtra.type/status 必须等于声明值（emu 侧不采集，见 findings 局限）；
+    - 必须存在收敛证据：窗口内更晚的某一帧，两腿在这些槽位上**全部相等**。
+    """
+    slots = rule["slots"]
+    off = rule["field_offset"]
+    md = rule.get("max_delta", 2)
+    xlim = rule.get("x_limit", 200)
+    f = row["frame"]
+    diffs = row.get("_bytes") or []
+    if not diffs:
+        return False
+    allowed = {0x400 + 16 * s + off for s in slots}
+    hit_slots = set()
+    for addr, eb, rb in diffs:
+        if addr not in allowed:
+            return False
+        if abs(eb - rb) > md or eb >= xlim or rb >= xlim:
+            return False
+        hit_slots.add((addr - 0x400 - off) // 16)
+    ex = (rust.get(f) or {}).get("extras")
+    if not ex:
+        return False
+    tv, sv = rule.get("type_value"), rule.get("status_value")
+    for s in hit_slots:
+        base = 16 * s
+        if len(ex) < base + 16:
+            return False
+        if tv is not None and ex[base + 0x0E] != tv:
+            return False
+        if sv is not None and ex[base + 0] != sv:
+            return False
+    # 收敛证据：窗口内更晚帧这些槽位全部相等（不是「永不相等」的漂移）。
+    for g in range(f + 1, rule["window"]["end"] + 1):
+        e2, r2 = emu.get(g), rust.get(g)
+        if not e2 or not r2 or "extras" not in r2:
+            continue
+        ok = True
+        for s in slots:
+            addr = 0x400 + 16 * s + off
+            ei = addr - 0x400
+            if e2["range"][ei] != r2["range"][ei]:
+                ok = False
+                break
+        if ok:
+            return True
+    return False
+
+
+def _profile_absorb(per: list, profile: dict,
+                    emu: dict[int, dict[str, bytes]],
+                    rust: dict[int, dict[str, bytes]]) -> tuple[list, set]:
     absorb, absorbed = [], set()
     for rule in profile["rules"]:
         a, b = rule["window"]["start"], rule["window"]["end"]
         for row in per:
             f = row["frame"]
             if row["equal"] or f < a or f > b:
+                continue
+            if rule.get("type") == "predicate":
+                if not _predicate_absorb(rule, row, emu, rust):
+                    continue
+                fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
+                          for addr, eb, rb in row.get("_bytes", [])]
+                absorb.append({"frame": f, "diff_bytes": row.get("diff_bytes", 0),
+                               "fields": fields, "category": rule["category"],
+                               "reason": f"profile {profile['name']}：{rule['category']} 逐帧谓词",
+                               "basis": f"{rule['evidence']}；谓词槽 {rule['slots']} 字段 +{rule['field_offset']} "
+                                        f"max_delta={rule.get('max_delta', 2)} x_limit={rule.get('x_limit', 200)}"})
+                absorbed.add(f)
                 continue
             fields = [{"field": f"${addr:04X}", "emu": eb, "rust": rb}
                       for addr, eb, rb in row.get("_bytes", [])]
@@ -330,8 +414,15 @@ def rust_frames(path: Path, lo: int, hi: int, n: int) -> dict[int, dict[str, byt
         ir = bytes.fromhex(iram)  # $0100-$07FF
         if lo < 0x100 or hi > 0x7FF:
             raise ReplayError("本工具只支持 $0100-$07FF 范围的判等面")
+        extras = None
+        wram = w.get("wram")
+        if isinstance(wram, str):
+            wb = bytes.fromhex(wram)  # $6000-$7FFF
+            off = 0x6AF4 - 0x6000
+            extras = wb[off:off + 0x100]  # EnsExtra 16 槽 × 16B
         out[f] = {"range": ir[lo - 0x100: hi - 0x100 + 1],
-                  "Joy1Status": bytes.fromhex(zp)[0x14:0x15]}
+                  "Joy1Status": bytes.fromhex(zp)[0x14:0x15],
+                  "extras": extras}
     # Rust 腿在 span/载房窗帧**不跑 tick**（引擎一跳多帧），这些帧没有状态行是引擎行为，
     # 不是工具故障：记进 coverage.rust_missing 并在报告里显式列出，绝不静默当成一致。
     return out
@@ -398,7 +489,7 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
     # 逐条列出吸收项（帧、字段、两侧字节、依据），不静默跳过。
     absorb = []
     if profile is not None:
-        absorb, absorbed_frames = _profile_absorb(per, profile)
+        absorb, absorbed_frames = _profile_absorb(per, profile, emu, rust)
         first = None
         for row in per:
             if row["equal"] or row["frame"] in absorbed_frames:
@@ -1233,8 +1324,15 @@ def rust_rows_rel(path: Path, lo: int, hi: int) -> dict[int, dict[str, bytes]]:
         ir = bytes.fromhex(iram)
         if lo < 0x100 or hi > 0x7FF:
             raise ReplayError("本工具只支持 $0100-$07FF 范围的判等面")
+        extras = None
+        wram = w.get("wram")
+        if isinstance(wram, str):
+            wb = bytes.fromhex(wram)  # $6000-$7FFF
+            off = 0x6AF4 - 0x6000
+            extras = wb[off:off + 0x100]  # EnsExtra 16 槽 × 16B
         out[f] = {"range": ir[lo - 0x100: hi - 0x100 + 1],
-                  "Joy1Status": bytes.fromhex(zp)[0x14:0x15]}
+                  "Joy1Status": bytes.fromhex(zp)[0x14:0x15],
+                  "extras": extras}
     return out
 
 
