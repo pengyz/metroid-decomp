@@ -156,12 +156,8 @@ mod tests_fill_render_state {
 /// room_id=保留参数（房间寻址留扩展缝（LoadGFX 07:C7AB 写径填充后走真实图形面））。
 pub fn fill_render_state(rs: &mut RenderState, room_id: u8) {
     let _ = room_id;
-    for i in 0..0x400usize {
-        rs.nametable[i] = 0;
-    }
-    for i in 0..0x2000usize {
-        rs.chr[i] = 0;
-    }
+    // 纯清零语义在 `game-present-nes::ppu`（P1 乙批搬迁）；这里只做类型适配。
+    game_present_nes::ppu::clear_boot_render_state(&mut rs.nametable, &mut rs.chr);
 }
 
 // ===== test_render_frame_matches_emulator 渲染帧一致性验证（TDD 件）=====

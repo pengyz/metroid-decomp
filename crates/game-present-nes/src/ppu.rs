@@ -64,3 +64,14 @@ mod tests {
         assert_eq!(ppuaddr_compose(0x1234, 0xCD, false), 0x12CD);
     }
 }
+
+/// boot 初值面（Power-on RAM：NT0 段 0x400←0、CHR 0x2000←0）的**纯切片**实现。
+///
+/// 语义锚：`LoadGameData ; 07:CA72` 的 boot 初值面；消费端在
+/// `game-core/src/present_nes/ppu.rs::fill_render_state`（对 `RenderState` 的
+/// 两段缓冲原地清零）。逻辑侧类型 `RenderState` 留在 core，这里只收切片，
+/// 保证本 crate 零逻辑依赖。
+pub fn clear_boot_render_state(nametable: &mut [u8], chr: &mut [u8]) {
+    nametable.iter_mut().take(0x400).for_each(|b| *b = 0);
+    chr.iter_mut().take(0x2000).for_each(|b| *b = 0);
+}
