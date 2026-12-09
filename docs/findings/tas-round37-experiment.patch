@@ -1,0 +1,15 @@
+diff --git a/crates/game-core/src/frame/engine.rs b/crates/game-core/src/frame/engine.rs
+index 5547055a..85755d03 100644
+--- a/crates/game-core/src/frame/engine.rs
++++ b/crates/game-core/src/frame/engine.rs
+@@ -334,6 +334,10 @@ impl FrameEngine {
+                 if in_span {
+                     // span tick：迭代工作中（四件/臂冻结——等待帧/bogged 帧见门队列语义）
+                     self.mem.iter_span_left -= 1;
++                    // 【#484 实验】span 帧补跑世界更新（MR==3 才跑；只 world_update_world）。
++                    if self.mem.main_routine() == 3 {
++                        crate::world::update::update_world(&mut self.mem);
++                    }
+                 } else {
+                     if !self.oracle_lag {
+                         super::tick::main_loop_iter(&mut self.mem); // 主循环一迭代（C0BC 体）

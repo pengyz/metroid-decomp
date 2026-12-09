@@ -6,7 +6,21 @@
 emu 同期 F345=1/F351=6。本卡要求 span tick 内也跑世界更新，并验证 `$0441` 与
 f517/f583 的 `$0440/$0450` 终态差。
 
-## §2 尝试（已全部回滚）
+## §2 尝试（已回滚；可复现补丁 `docs/findings/tas-round37-experiment.patch`）
+
+补丁内容（`frame/engine.rs` span 分支）：
+
+```diff
+@@
+                 if in_span {
+                     self.mem.iter_span_left -= 1;
++                    if self.mem.main_routine() == 3 {
++                        crate::world::update::update_world(&mut self.mem);
++                    }
+                 } else {
+```
+
+复现：`git apply docs/findings/tas-round37-experiment.patch` → 下列读数 → `git checkout -- crates/game-core/src/frame/engine.rs`。
 
 `frame/engine.rs` 的 span 分支改为：`iter_span_left -= 1` 后，若 `MainRoutine==3`
 则 `mem.world_update_world()`（只跑世界更新；不跑主循环体/FCI/渲染）。另做过一版
