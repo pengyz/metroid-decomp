@@ -60,6 +60,7 @@ pub fn sections(rom: &[u8]) -> Result<Vec<Section>, String> {
     out.extend(extract_enemy_rom_tables(prg)?);
     out.extend(extract_tourian_metroid_data(prg)?);
     out.extend(extract_area_pal_toggle(prg)?);
+    out.extend(extract_a_class_rom_tables(prg)?);
     out.extend(extract_area_vram_strings(prg)?);
     out.extend(extract_area_headers(prg)?);
     out.extend(extract_en_aux(prg)?);
@@ -701,6 +702,14 @@ fn seg_meta() -> Vec<SegMeta> {
         SegMeta { key: PackKey::CrossLen, kind: "title-tbl", elem: 1, count: 5, rom: "bank00:$89AA", note: "CrossExplodeLengthTbl" },
         SegMeta { key: PackKey::CrossData, kind: "title-tbl", elem: 1, count: 68, rom: "bank00:$8A4B", note: "CrossExplodeDataTbl" },        SegMeta { key: PackKey::ToItems, kind: "item-rec", elem: 6, count: 0, rom: "bank03:$A83B", note: "SpecItmsTbl_TOURIAN" },
         SegMeta { key: PackKey::RiItems, kind: "item-rec", elem: 6, count: 0, rom: "bank05:$A20D", note: "SpecItmsTbl_RIDLEY" },
+        SegMeta { key: PackKey::IntroStarsData, kind: "bytes", elem: 1, count: 160, rom: "bank00:$98C0", note: "IntroStarsData（boot 写 $6E00-$6E9F）" },
+        SegMeta { key: PackKey::ItemData, kind: "bytes", elem: 2, count: 59, rom: "bank00:$9029", note: "ItemData 59×u16（UniqueItemSearch）" },
+        SegMeta { key: PackKey::DataDisplayTbl, kind: "bytes", elem: 1, count: 40, rom: "bank07:$E1B9", note: "DataDisplayTbl（HUD 拷 OAM）" },
+        SegMeta { key: PackKey::PasswordVram, kind: "bytes", elem: 1, count: 21, rom: "bank00:$937F", note: "PasswordVram（DisplayPassword @VRAMStruct）" },
+        SegMeta { key: PackKey::BankTable, kind: "bytes", elem: 1, count: 16, rom: "bank07:$CA30", note: "BankTable（区域 bank 选择）" },
+        SegMeta { key: PackKey::NarPasswordTbl, kind: "bytes", elem: 1, count: 16, rom: "bank00:$8E07", note: "NarPasswordTbl（NARPASSWORD 识别/回填）" },
+        SegMeta { key: PackKey::ObjAnimIndexTbl, kind: "bytes", elem: 1, count: 153, rom: "bank01:$8572", note: "ObjectAnimIndexTbl（bank1-5 镜面）" },
+        SegMeta { key: PackKey::TileBlastAnim, kind: "bytes", elem: 4, count: 10, rom: "bank07:$FF86", note: "TileBlastAnim 10×4" },
         SegMeta { key: PackKey::TourianMetroidData, kind: "bytes", elem: 1, count: 14, rom: "bank07:$C5A8",
                   note: "MetroidData（InitBank3 逐字节拷到 $77F0-$77FD）" },
         SegMeta { key: PackKey::AreaPalToggle, kind: "bytes", elem: 1, count: 5, rom: "bank1/2/3/4/5:$95DA",
@@ -1471,6 +1480,28 @@ fn extract_area_vram_strings(prg: &[u8]) -> Result<Vec<Section>, String> {
         }
         data.extend_from_slice(&body);
         out.push(Section { key: keys[area], data });
+    }
+    Ok(out)
+}
+
+/// A 类内嵌 ROM 表（#468 第一批，8 段）。
+///
+/// 逐字节真值见 `docs/spec/rom-data-inventory.md` §3.2；本函数只按 `(bank,addr,len)` 取，
+/// 所有长度都是规格里的 A 级读数。
+fn extract_a_class_rom_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
+    let specs: [(PackKey, u8, u16, usize, &str); 8] = [
+        (PackKey::IntroStarsData, 0, 0x98C0, 160, "IntroStarsData $98C0"),
+        (PackKey::ItemData, 0, 0x9029, 118, "ItemData $9029"),
+        (PackKey::DataDisplayTbl, 7, 0xE1B9, 40, "DataDisplayTbl $E1B9"),
+        (PackKey::PasswordVram, 0, 0x937F, 21, "PasswordVram $937F"),
+        (PackKey::BankTable, 7, 0xCA30, 16, "BankTable $CA30"),
+        (PackKey::NarPasswordTbl, 0, 0x8E07, 16, "NarPasswordTbl $8E07"),
+        (PackKey::ObjAnimIndexTbl, 1, 0x8572, 153, "ObjectAnimIndexTbl $8572"),
+        (PackKey::TileBlastAnim, 7, 0xFF86, 40, "TileBlastAnim $FF86"),
+    ];
+    let mut out = Vec::new();
+    for (key, bank, addr, len, label) in specs {
+        out.push(Section { key, data: bank_slice(prg, bank, addr, len).map_err(|e| format!("{label}: {e}"))? });
     }
     Ok(out)
 }

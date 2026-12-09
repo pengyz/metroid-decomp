@@ -40,19 +40,6 @@ const F_TYPE: u16 = 10;
 ///
 /// 元素是 **VRAM 字符串 id**（`VRAMStringPtrTable` 下标），经 `assets::vram_string`
 /// 取到按区不同的图案。
-const TILE_BLAST_ANIM: [[u8; 4]; 10] = [
-    [0x06, 0x07, 0x00, 0xFE], // @0 炸开 / 复原 tile #$7C
-    [0x07, 0x06, 0x01, 0xFE], // @1 复原 tile #$80
-    [0x07, 0x06, 0x02, 0xFE], // @2 复原 tile #$84
-    [0x07, 0x06, 0x03, 0xFE], // @3 复原 tile #$88
-    [0x07, 0x06, 0x04, 0xFE], // @4 复原 tile #$8C
-    [0x07, 0x06, 0x05, 0xFE], // @5 复原 tile #$94
-    [0x07, 0x06, 0x09, 0xFE], // @6 复原 tile #$70
-    [0x07, 0x06, 0x0A, 0xFE], // @7 复原 tile #$74
-    [0x07, 0x06, 0x0B, 0xFE], // @8 复原 tile #$78（Norfair 的 #$76 同用）
-    [0x07, 0x06, 0x08, 0xFE], // @9 复原 tile #$90
-];
-
 /// `TileBlastRespawnAnimIndexTable ; 07:FE79`（10 B，按 `type` 选复原动画项）。
 const RESPAWN_ANIM_INDEX: [u8; 10] = [6, 7, 8, 0, 1, 2, 3, 4, 9, 5];
 
@@ -158,7 +145,12 @@ fn update_tile_blast_anim(mem: &mut Manager, slot: u8, delay_reset: u8) -> bool 
     let mut y = mem.tb_anim_index(slot) as usize;
     for _ in 0..4 {
         // 每项 4 B（含 $FE 尾），最多走两项即遇尾
-        let entry = *TILE_BLAST_ANIM.get(y / 4).unwrap_or(&[0xFE; 4]);
+        let tbl = game_data::assets::tile_blast_anim();
+        let idx = (y / 4) as usize * 4;
+        let entry: &[u8; 4] = tbl
+            .get(idx..idx + 4)
+            .and_then(|s| s.try_into().ok())
+            .unwrap_or(&[0xFE; 4]);
         let id = *entry.get(y % 4).unwrap_or(&0xFE);
         if id == 0xFE {
             // @end：`inc TileBlasts.0.routine,x` + `pla / pla / rts`

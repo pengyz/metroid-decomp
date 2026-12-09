@@ -336,11 +336,7 @@ fn process_unique_items(mem: &mut Manager, pb: &mut [u8; 18]) {
         // UniqueItemSearch：x=0..=59（60 项——第 60 项越界读 ITEM_DATA_OOB）
         let mut found = None;
         for x in 0..60u8 {
-            let item = if (x as usize) < ITEM_DATA.len() {
-                ITEM_DATA[x as usize]
-            } else {
-                ITEM_DATA_OOB
-            };
+            let item = game_data::assets::item_data_at(x as usize).unwrap_or(ITEM_DATA_OOB);
             if item == word {
                 found = Some(x);
                 break;
@@ -481,7 +477,7 @@ fn prepare_vram(mem: &mut Manager, addr: u16) {
         //   00                                   (VRAMStructEnd)
         // 不扩资产包 PackKey（三处同源+包重建代价）：按 `INTRO_STARS_DATA` 先例在
         // game-core 内以 const 烘焙（doc 注释即字节锚，`tests` 中断言前 3 字节）。
-        0x937F => crate::render::vram::vram_struct_write(mem, &PASS_WORD_VRAM),
+        0x937F => crate::render::vram::vram_struct_write(mem, game_data::assets::password_vram()),
         // VRAMStruct_EndBackground ; 00:A052（EndGame 段0 `LoadEndGFX :9AD5` 的
         // `PreparePPUProcess`）：结局背景名表 17 条记录 + 终止符（360 B，入包段
         // `title.end_background`）。
@@ -493,13 +489,6 @@ fn prepare_vram(mem: &mut Manager, addr: u16) {
 
 /// `bank00:$937F` DisplayPassword 的 @VRAMStruct（21 B，见 `prepare_vram` 臂注——
 /// ROM 逐字节实取：`python3 -c "print(open('rom/Metroid (USA).nes','rb').read()[16+0x137F:16+0x1394].hex())"`）。
-pub const PASS_WORD_VRAM: [u8; 21] = [
-    0x21, 0x4B, 0x09, // 目标 $214B，非 RLE，9 B："PASS WORD"
-    0x19, 0x0A, 0x1C, 0x1C, 0xFF, 0x20, 0x18, 0x1B, 0x0D, //
-    0x23, 0xD0, 0x48, 0x00, // $23D0 RLE count 8 填 $00
-    0x23, 0xD8, 0x60, 0x55, // $23D8 RLE count $20=32 填 $55
-    0x00, // VRAMStructEnd
-];
 
 #[cfg(test)]
 mod tests {
@@ -756,7 +745,7 @@ fn load_unique_items(mem: &mut Manager, pw: &[u8; 18]) {
     let mut n = 0u16;
     for item in 0..59usize {
         if pw[item >> 3] & (1 << (item & 7)) != 0 {
-            let v = ITEM_DATA[item];
+            let v = game_data::assets::item_data_at(item as usize).unwrap_or(ITEM_DATA_OOB);
             mem.write_ram(crate::ram_map::UNIQUE_ITEM_HISTORY + n, (v & 0xFF) as u8);
             mem.write_ram(crate::ram_map::UNIQUE_ITEM_HISTORY + n + 1, (v >> 8) as u8);
             n += 2;
@@ -842,14 +831,6 @@ fn load_tanks_and_missiles(mem: &mut Manager, pw: &[u8; 18]) {
 
 /// ItemData 59 项（**asm 数据锚** `ItemData: ; 00:9029`-$909F @end——prg0_title.asm:
 /// 2237-2416 逐行抄录：.word ui_X+(x<<5)+y；ui_ enumid=constants.asm:67-87）。
-pub const ITEM_DATA: [u16; 59] = [
-    0x104E, 0x264B, 0x28E5, 0x2882, 0x2327, 0x2B25, 0x0325, 0x2A69, 0x2703, 0x2363,
-    0x29E2, 0x15E2, 0x212E, 0x264E, 0x262F, 0x2B4C, 0x276A, 0x278A, 0x278B, 0x276B,
-    0x274B, 0x268F, 0x266F, 0x2B71, 0x0771, 0x29F0, 0x0DF0, 0x2676, 0x2696, 0x2A55,
-    0x2353, 0x2794, 0x28F5, 0x2535, 0x2495, 0x28F6, 0x2156, 0x28F8, 0x287B, 0x24BB,
-    0x2559, 0x291D, 0x211D, 0x2658, 0x2A39, 0x2239, 0x269E, 0x2A1D, 0x21FD, 0x271B,
-    0x2867, 0x2927, 0x292B, 0x3C00, 0x4000, 0x4400, 0x4800, 0x4C00, 0x3800,
-];
 
 #[cfg(test)]
 mod tests_title_no_return {

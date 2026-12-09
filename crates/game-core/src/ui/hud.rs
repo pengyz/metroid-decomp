@@ -7,14 +7,6 @@ use crate::frame::tick::*;
 use crate::frame::Manager;
 use crate::ram_map;
 
-pub(crate) const DATA_DISPLAY_TBL: [u8; 40] = [
-    0x21, 0xA0, 0x01, 0x30, 0x21, 0xA0, 0x01, 0x38,
-    0x2B, 0xFF, 0x01, 0x28, 0x2B, 0xFF, 0x01, 0x30,
-    0x2B, 0xFF, 0x01, 0x38, 0x2B, 0x5E, 0x00, 0x18,
-    0x2B, 0x5F, 0x00, 0x20, 0x21, 0x76, 0x01, 0x18,
-    0x21, 0x7F, 0x01, 0x20, 0x21, 0x3A, 0x00, 0x28,
-];
-
 /// SPRWriteDigit（E173）：tile=A|$A0（数字图案区），X+4（Xplus4 E193）。
 pub(crate) fn spr_write_digit(mem: &mut crate::frame::Manager, x: u8, a: u8) {
     mem.write_ram(0x0200u16 + x as u16 + 1, a | 0xA0);
@@ -32,8 +24,9 @@ pub(crate) fn uw_display_bar(mem: &mut crate::frame::Manager) {
     // ① 拷表（E0C7 循环：40B→OAM[X..X+40)，$5B←X+40，pla 恢复原 X）
     let x0 = mem.sprite_page_pos();
     let mut x = x0;
+    let data_display_tbl = game_data::assets::data_display_tbl();
     for i in 0..40usize {
-        mem.write_ram(0x0200u16 + x as u16, DATA_DISPLAY_TBL[i]);
+        mem.write_ram(0x0200u16 + x as u16, data_display_tbl[i]);
         x = x.wrapping_add(1);
     }
     mem.set_sprite_page_pos(x);

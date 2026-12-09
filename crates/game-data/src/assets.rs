@@ -1187,6 +1187,53 @@ pub fn area_pal_toggle(area: u8) -> Option<u8> {
         .copied()
 }
 
+/// `IntroStarsData ; 00:98C0`（160 B）——boot 写 WRAM `$6E00-$6E9F` 的源。
+pub fn intro_stars_data() -> &'static [u8] {
+    pack::get(PackKey::IntroStarsData)
+}
+
+/// `ItemData ; 00:9029`（118 B = 59×u16，小端）——`UniqueItemSearch` 的项表。
+pub fn item_data() -> &'static [u8] {
+    pack::get(PackKey::ItemData)
+}
+
+/// `ItemData` 第 `index` 项（0..59）；越界由调用方按原版读 `ITEM_DATA_OOB` 处理。
+pub fn item_data_at(index: usize) -> Option<u16> {
+    let b = item_data();
+    let i = index.checked_mul(2)?;
+    b.get(i..i + 2).map(|w| u16::from_le_bytes([w[0], w[1]]))
+}
+
+/// `DataDisplayTbl ; 07:E1B9`（40 B）——HUD 拷 OAM 的源。
+pub fn data_display_tbl() -> &'static [u8] {
+    pack::get(PackKey::DataDisplayTbl)
+}
+
+/// `PasswordVram ; 00:937F`（21 B）——DisplayPassword 的 @VRAMStruct。
+pub fn password_vram() -> &'static [u8] {
+    pack::get(PackKey::PasswordVram)
+}
+
+/// `BankTable ; 07:CA30`（16 B）——区域 bank 选择。
+pub fn bank_table() -> &'static [u8] {
+    pack::get(PackKey::BankTable)
+}
+
+/// `NarPasswordTbl ; 00:8E07`（16 B）——NARPASSWORD 识别/回填。
+pub fn nar_password_tbl() -> &'static [u8] {
+    pack::get(PackKey::NarPasswordTbl)
+}
+
+/// `ObjectAnimIndexTbl ; 01:8572`（153 B，bank1-5 镜面）——`update_obj_anim` 取帧。
+pub fn obj_anim_index_tbl() -> &'static [u8] {
+    pack::get(PackKey::ObjAnimIndexTbl)
+}
+
+/// `TileBlastAnim ; 07:FF86`（40 B = 10×4）——`UpdateTileBlast` 选 VRAM 串。
+pub fn tile_blast_anim() -> &'static [u8] {
+    pack::get(PackKey::TileBlastAnim)
+}
+
 /// 区头参数窗（ROM `$95CD-$95D9`，13 B）——**唯一访问面**。
 ///
 /// 这些值原先在 Rust 侧被抄成三张硬编码表（`AREA_MUSIC_FLAG`/`AREA_MAP_POS`/

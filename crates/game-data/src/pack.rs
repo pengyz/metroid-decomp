@@ -210,6 +210,24 @@ pub enum PackKey {
     NoEnMovStr = 152,
     // ---- Tourian 初始化数据（bank7，InitBank3 消费）----
     TourianMetroidData = 153,
+    // ---- A 类内嵌 ROM 表（#468；与 ROM 逐字节已验证，见 docs/spec/rom-data-inventory.md §3.2）----
+    /// `IntroStarsData ; 00:98C0`（160 B）——boot 逐字节写 WRAM `$6E00-$6E9F`。
+    IntroStarsData = 215,
+    /// `ItemData ; 00:9029`（118 B = 59×u16）——`UniqueItemSearch` 读 59 项。
+    ItemData = 216,
+    /// `DataDisplayTbl ; 07:E1B9`（40 B）——HUD 40 B 拷 OAM。
+    DataDisplayTbl = 217,
+    /// `PasswordVram ; 00:937F`（21 B）——DisplayPassword 的 VRAMStruct。
+    PasswordVram = 218,
+    /// `BankTable ; 07:CA30`（16 B）——LoadPasswordData/区域 bank 选择。
+    BankTable = 219,
+    /// `NarPasswordTbl ; 00:8E07`（16 B）——NARPASSWORD 识别/回填。
+    NarPasswordTbl = 220,
+    /// `ObjectAnimIndexTbl ; 01:8572`（153 B，bank1-5 镜面）——`update_obj_anim` 取帧。
+    ObjAnimIndexTbl = 221,
+    /// `TileBlastAnim ; 07:FF86`（40 B = 10×4）——`UpdateTileBlast` 选 VRAM 串。
+    TileBlastAnim = 222,
+
     /// `AreaPaletteToggle`（各 area bank `$95DA`，1 B/区，area 序 Br/No/Kr/To/Ri）。
     /// 修：`MoreInit` 把它写进 `PaletteToggle`；旧 rust 读 WRAM $6885（**错址**）⇒ 恒 0
     /// ⇒ 电梯换区 `PaletteToggle^=7` 后 pending 差 1 ⇒ 载错调色板（L4 实证 12421px）。
@@ -394,6 +412,14 @@ impl PackKey {
             PackKey::BrEnemyDistanceThreshold => "area.br.en_dist_thr",
             PackKey::BrEnemyInitDelay => "area.br.en_init_delay",
             PackKey::BrEnemyFacing => "area.br.en_facing",
+            PackKey::IntroStarsData => "rom.intro_stars",
+            PackKey::ItemData => "rom.item_data",
+            PackKey::DataDisplayTbl => "rom.data_display",
+            PackKey::PasswordVram => "rom.password_vram",
+            PackKey::BankTable => "rom.bank_table",
+            PackKey::NarPasswordTbl => "rom.nar_password",
+            PackKey::ObjAnimIndexTbl => "rom.obj_anim_index",
+            PackKey::TileBlastAnim => "rom.tile_blast_anim",
             PackKey::RomTable968B => "rom.tbl968b",
             PackKey::RomVec95CE => "rom.vec95ce",
             PackKey::MusicNotes => "sound.notes",
@@ -745,6 +771,14 @@ impl PackKey {
             212 => PackKey::MetroidLatchOffsetY,
             213 => PackKey::CannonInstrLists,
             214 => PackKey::RinkaSpawnPos,
+            215 => PackKey::IntroStarsData,
+            216 => PackKey::ItemData,
+            217 => PackKey::DataDisplayTbl,
+            218 => PackKey::PasswordVram,
+            219 => PackKey::BankTable,
+            220 => PackKey::NarPasswordTbl,
+            221 => PackKey::ObjAnimIndexTbl,
+            222 => PackKey::TileBlastAnim,
             153 => PackKey::TourianMetroidData,
             154 => PackKey::AreaPalToggle,
             165 => PackKey::AreaBrHeader,

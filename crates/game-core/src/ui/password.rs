@@ -102,10 +102,6 @@ mod tests {
 
 /// NARPASSWORDTbl（00:8E07——`"NARPASSWORD00000"` charmap.tbl 映射：N=17 A=0A R=1B
 /// P=19 S=1C W=20 O=18 D=0D + '0'=00×5；prg0_title.asm:2033）。
-pub const NAR_PASSWORD_TBL: [u8; 16] = [
-    0x17, 0x0A, 0x1B, 0x19, 0x0A, 0x1C, 0x1C, 0x20, 0x18, 0x1B, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00,
-];
-
 /// ConsolidatePassword（00:8F60）——24 char→18 byte（6 组×3 byte，$8FF1/$9001/$9011）：
 /// b[3I+0]=(c[4I]<<2)|(c[4I+1]>>4)；b[3I+1]=((c[4I+1]&0x0F)<<4)|(c[4I+2]>>2)
 /// （$9001 入口 y=#I*4+1——读 c[4I+1]/c[4I+2]，A 级 prg0_title.asm:2191-2214）；
@@ -204,7 +200,7 @@ pub fn load_password_char(pb: &[u8; 18]) -> [u8; 24] {
 /// Checksum cmp PB[17]（==⇒valid/:8E05 clc，≠⇒:8E02 sec）。返回 (valid,
 /// nar_activated)；NAR 串命中路不 Unscramble（quirk 保真）。
 pub fn validate_password(chars: &[u8; 24], pb: &mut [u8; 18], nar_active: bool) -> (bool, bool) {
-    if !nar_active && chars[..16] == NAR_PASSWORD_TBL {
+    if !nar_active && chars[..16] == game_data::assets::nar_password_tbl()[..] {
         return (true, true); // NAR 串命中：NARPASSWORD←1+valid（:2029-2036）
     }
     unscramble_password(pb);
@@ -262,7 +258,7 @@ mod tests_real_rules {
     #[test]
     fn nar_password_path() {
         let mut chars = [0x3Fu8; 24];
-        chars[..16].copy_from_slice(&NAR_PASSWORD_TBL);
+        chars[..16].copy_from_slice(game_data::assets::nar_password_tbl());
         let (pb, valid, nar_hit) = check_password(&chars, false);
         assert!(valid && nar_hit);
         // NAR 路不 Unscramble：pb=纯 Consolidate 面（PB[16]=((3F<<6)&C0)|3F=0x3F）
@@ -280,7 +276,7 @@ mod tests_real_rules {
         assert!(pb.iter().all(|&b| b == 0));
         // nar=true 时不触发 NAR 串激活（比较被跳过）
         let mut nar_chars = [0x3Fu8; 24];
-        nar_chars[..16].copy_from_slice(&NAR_PASSWORD_TBL);
+        nar_chars[..16].copy_from_slice(game_data::assets::nar_password_tbl());
         let (_, _valid, nar_hit) = check_password(&nar_chars, true);
         assert!(!nar_hit, "nar_active 面串比较被跳过");
         // （valid 面与 checksum 语义一致——nar=true×NAR 串组合 ROM 对拍已被 1014 组覆盖）
