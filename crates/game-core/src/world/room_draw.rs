@@ -106,6 +106,22 @@ pub struct DrawRoomCursor {
     pub room_stream_index: usize,
     /// RoomRAMA($6000)/RoomRAMB($6400)。
     pub room_ram_base: u16,
+    /// ROM `$37/$38`（RoomRAMWorkPtr）：当前对象/行的写入起点（每个对象结束后刷新）。
+    pub room_ram_work: u16,
+    /// ROM `$35/$36`（StructPtr）：当前结构流地址（每个对象结束后刷新）。
+    pub struct_ptr: u16,
+    /// 当前对象内结构序号（y 环/行环切片时才推进；对象环切片下恒 0）。
+    pub struct_index: u8,
+    /// 当前行内元 tile 计数（行环切片时才推进；当前恒 0）。
+    pub metatile_counter: u8,
+    /// 当前元 tile 在 ROM 元 tile 表内的地址（行环切片时才推进；当前恒 0）。
+    pub metatile_ptr: u16,
+    /// 对象调色板（对象环切片下按对象刷新）。
+    pub object_palette: u8,
+    /// 对象内 y 环剩余单元（y 环切片时才推进；当前恒 0）。
+    pub y_units_left: u8,
+    /// 对象绘制进度（当前=y 环起点）。
+    pub object_pos: u8,
     /// 房间默认属性（`RoomPalette` 首字节）。
     pub room_palette: u8,
     /// 下一个对象前的已完成结构数（观测用；不计行为）。
@@ -148,6 +164,14 @@ pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<Draw
         room,
         room_stream_index: 1,
         room_ram_base: base,
+        room_ram_work: mem.room().work_ptr(),
+        struct_ptr: 0, // 占位：$35/$36 尚无 typed 访问器（arch-coupling 禁裸读），行切片时补
+        struct_index: 0,
+        metatile_counter: 0,
+        metatile_ptr: 0,
+        object_palette: room_palette,
+        y_units_left: 0,
+        object_pos: 0,
         room_palette,
         objects_drawn: 0,
         stage: DrawRoomStage::NextObject,
