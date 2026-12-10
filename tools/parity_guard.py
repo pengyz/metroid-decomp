@@ -29,7 +29,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PARITY = ROOT / "tools/parity.py"
 
 GOLDEN_TAS = {"frame": 467, "field": "$0405", "diff_bytes": 5}
-GOLDEN_L4 = {"cells": 172, "match": 22, "diff": 150, "blocked": 0}
+# #483 起 L4 判定腿=FCEUX（`gates/cli.py l4` → l4_fceux_judge），实测 172 格
+# 21/151/0（#483/#487 同一读数）。旧值 22/150 是 Mesen 参考时代的读数，已过期。
+GOLDEN_L4 = {"cells": 172, "match": 21, "diff": 151, "blocked": 0}
 GOLDEN = {"tas": GOLDEN_TAS, "l4": GOLDEN_L4}
 SYMLINK = ["rom", "movies", "assets", "shots", "shots_fceux", "refs", "analysis", "data", "tools/mesen2"]
 # shots_rust 不链接：before 必须在干净树里重生成，才是真正的改前截图
