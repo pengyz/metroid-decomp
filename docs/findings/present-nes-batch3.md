@@ -33,3 +33,12 @@
 ## 4. 回归读数
 
 （提交前实跑，见卡面 evidence）
+
+## 5. `parity_guard --before-ref` 为什么不可比
+
+- `tools/parity_guard.py --before-ref HEAD` 的 before 腿 l4 读出来是 `19/131/22`（blocked=22），
+  after 腿是 `21/151/0`。原因是 before 干净树里的 `shots_rust/matrix.json` 仍是 Mesen 时代的
+  旧矩阵（blocked=22），而当前 `gates/cli.py l4` 走 FCEUX 腿写 `matrix.fceux.json`；
+  guard 的 before 腿复用 symlink 的 `shots_rust`，没有重新生成 FCEUX 矩阵。
+- 因此 `--before-ref` 模式只用于 TAS 对照；L4 对照以 `gates/cli.py l4` 与默认模式
+  （AFTER vs GOLDEN）为准。默认模式实测 `GUARD: PASS`。
