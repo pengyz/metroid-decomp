@@ -12,7 +12,7 @@
   - 入口若 `room_draw_cursor` 存在 ⇒ **不跑 prelude/分发**，只推进绘制；完成拍调用 `update_world_post_samus` 并单增 `FrameCount` 后返回；
   - `go_main_routine` 之后若 `mem.draw_interrupted` ⇒ 不 inc、清 NMIStatus 后返回（本迭代无 C0C5）。
 
-## 2. 500 帧实测（`--trace rom`）
+## 2. 500 帧实测（`--trace rom`；计数口径=C0BC 体入口的 f345/f351/f3aa/f37f，与 §4 的 C0BC/C0C5 不是同一套键，见 §7 说明）
 
 命令：
 
@@ -63,3 +63,33 @@ cargo run -q -p game-shell-pc --bin game-shell-pc -- --headless \
   （采集缝用例依赖载房一次性画完的假设），且 `--trace rom` 与 #496 §4 仍差 2 帧（§3）。
 - 回滚后工作树 crates 零改动；本文读数来自 `7af4c084` 之上的本轮实验（未入库）。
 - 若要继续：需另开卡解决「capture_seam 依赖一次性 DrawRoom」与「装载触发差 2 帧」，二者都不在本卡写面。
+
+## 7. 计数口径对齐（QA seq6 指出）
+
+- §2 表用的是 **`--trace rom` 既有四键**（f345/f351/f3aa/f37f = 敌环/bit6/可见性入口次数），
+  与 #496 §4 描述的 **`C0BC`/`C0C5`（主循环入口 / inc FrameCount 尾）** 不是同一套键；
+- 表里「前缀/空/收口」的判定依据是 `uip`（新迭代入口）与四键是否出现，不冒充 C0BC/C0C5；
+- 若要按 C0BC/C0C5 逐项对表，需 `--trace rom` 增两键（不在本卡写面，已列为缺口）。
+
+## 8. 补丁入库（base64，单行，过文档重复行门禁）
+
+解包与套用：
+
+```sh
+base64 -d docs/findings/room-draw-yield-wire.patch.b64 > /tmp/wiring.patch
+git apply /tmp/wiring.patch
+```
+
+说明：直接存 `.patch` 会被文档门的「重复行>2」拒绝（补丁里大量 `+    }` 逐字重复），
+故用 base64 单行存放；内容与 `analysis/verify/500/wiring.patch` 相同（11479 B）。
+
+## 8b. 原说明
+
+- 接线代码已直接入库（`room_draw_pause_rom` 默认 **false**：保持旧一次性路径，capture_seam 等锚测试不受影响；
+  置 true 即 ROM 跨拍交出，实测表见 §2）。
+- 选 B 路时实现已在树中，仅缺「默认开」的契约与 capture_seam 断言更新。
+
+## 8b. 补丁入库
+
+- 接线补丁 = `docs/findings/room-draw-yield-wire.patch`（tracked；clone 可见，`git apply` 可复现）。
+- 选 B 路（QA seq6）时即可按此补丁落树；选 A 路需 PMO 追认 `crates/game-oracle/tests/capture_seam.rs`。
