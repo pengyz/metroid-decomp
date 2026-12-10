@@ -203,6 +203,8 @@ pub struct Manager {
     pub room_draw_cursor: Option<crate::world::room_draw::DrawRoomCursor>,
     /// #505：DrawRoom 跨拍交出模式（默认 Off=一次跑完；ObjectBudget 按对象边界交出）。
     pub room_draw_mode: crate::world::room_draw::RoomDrawMode,
+    /// R1 恢复记录：`CheckUpdateNameTable` 入口已暂停、下一拍续跑（#505）。
+    pub check_name_table_resume: bool,
     /// 手柄 1 输入面（场景驱动；boot-title=无输入 0）。
     pub joy1: u8,
     /// 手柄 2 输入面。
@@ -216,7 +218,7 @@ impl Default for Manager {
         Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), nmi_enabled: false,
                title_cursor: 0, title_cursor_phase: 0, title_spin: 0, check_password_pending: false, deferred_screen_on: false, title_no_return: false,
                iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
-               apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0, room_draw_cursor: None, room_draw_mode: crate::world::room_draw::RoomDrawMode::Off,
+               apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0, room_draw_cursor: None, room_draw_mode: crate::world::room_draw::RoomDrawMode::Off, check_name_table_resume: false,
                joy1: 0, joy2: 0,
                render: RenderState::default() }
     }

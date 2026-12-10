@@ -18,6 +18,27 @@ const SCRN_VY: u8 = 240;
 /// 目标=PPU 名表（$2000/$2C00——PPUAddrs 表 E560）；30 块竖写（控制位 $1E|$80）。
 /// 【V2-lite】流送直写 PPU 面（金径=VRAMStructBuffer+NMI 刷（WritePPUByte $C36B）——
 /// 行级等价；缓冲面 $07A0+ 的 L3 对拍差异随 V2 收敛）。
+/// R1 恢复点门（#505 / #501 §0.3）：`CheckUpdateNameTable 07:E54A` 入口。
+///
+/// 语义：本拍若已在 DrawRoom 里交出（`draw_interrupted`），本拍不再重跑名表核，
+/// 只记 resume；下一拍进入时清记录并继续跑 `E54A..E549` 的剩余体。
+/// 默认 `Off` 模式不生效（TAS/金值基线不变）。
+pub(crate) fn name_table_r1_gate(mem: &mut Manager) -> bool {
+    use crate::world::room_draw::RoomDrawMode;
+    if mem.room_draw_mode == RoomDrawMode::Off {
+        return false;
+    }
+    if mem.check_name_table_resume {
+        mem.check_name_table_resume = false;
+        return false; // 恢复拍：放行，继续跑 E54A 余下体
+    }
+    if mem.draw_interrupted {
+        mem.check_name_table_resume = true;
+        return true; // 暂停拍：本拍不跑名表核
+    }
+    false
+}
+
 pub(crate) fn check_update_name_table(mem: &mut Manager) {
     // ①邻房装载（E54A 首件——ScrollRight/Left 每像素调；多帧（RoomNumber 任务机））
     // 【载房窗 bog（2026-10-31 重考定谳）】ScrollRight/Left 的 ScrollX==0 特殊径（asm
@@ -29,6 +50,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
     // （asm prg7:251）。FC 不走 iter_span_fc（滚动迭代=普通游戏迭代——main_loop_iter 尾
     // inc 即该迭代唯一一次；emu 实录 f915=132→f918=133→f919=134 每 iteration 单 inc；
     // span_fc 只适用于工作拍 FC 被冻结的 title 臂形——双加=+1 相位差根因，f918 实录）。
+    if name_table_r1_gate(mem) { return; }
     let rn = mem.room_number();
     // 【多帧载房任务机（2026-11-19 A-lite）】`RoomNumber` 在冻结窗内保持**要载的房号**
     // （emu 帧边界实录），所以「这是不是一次载房请求」不能只看 `RoomNumber < $F0`——
@@ -321,4 +343,27 @@ pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
 pub(crate) fn toggle_name_table(mem: &mut Manager) {
     let ff = mem.read_ram(0x00FF) ^ 0x03;
     mem.write_ram(0x00FF, ff);
+}
+
+#[cfg(test)]
+mod tests_505_name_table_resume {
+    use super::*;
+    use crate::frame::Manager;
+    use crate::world::room_draw::RoomDrawMode;
+
+    #[test]
+    fn r1_gate_pauses_once_then_resumes_only_in_mode() {
+        let mut m = Manager::default();
+        m.room_draw_mode = RoomDrawMode::ObjectBudget(1);
+        m.draw_interrupted = true;
+        assert!(name_table_r1_gate(&mut m), "interrupted 拍必须暂停并记 resume");
+        assert!(m.check_name_table_resume);
+        assert!(!name_table_r1_gate(&mut m), "恢复拍必须放行");
+        assert!(!m.check_name_table_resume, "恢复拍必须清记录");
+        m.draw_interrupted = false;
+        assert!(!name_table_r1_gate(&mut m), "无中断时不得暂停");
+        m.room_draw_mode = RoomDrawMode::Off;
+        m.draw_interrupted = true;
+        assert!(!name_table_r1_gate(&mut m), "Off 模式不得改变口径");
+    }
 }

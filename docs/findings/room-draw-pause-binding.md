@@ -41,7 +41,7 @@ pub struct RoomDrawResume { kind, room_number /*$5A*/, room_ptr /*$33/$34*/, roo
 
 ## 4. 未达与原因（如实）
 
-1. **R1（`CheckUpdateNameTable 07:E54A`）未实现**：滚动路径入口在 `scroll_*` 内联，本节只落 R2 记录类型；规格要求的「本像素已消费」标志（`ResumeKind` + 不重放）未接入。
+1. **R1（`CheckUpdateNameTable 07:E54A`）已接门、未接滚动像素的字段级续跑**：`world/camera/scroll.rs::name_table_r1_gate` 在「本拍 DrawRoom 已交出（`draw_interrupted`）且 non-Off 模式」时暂停本拍名表核并记 resume，下一拍清记录放行（单测 `r1_gate_pauses_once_then_resumes_only_in_mode` 1 passed）。滚动像素本身仍由调用者在同一拍消费，未做像素级「已消费」标志。
 2. **f482–f485 的 `C0BC/C0C5` 双键表未复算**：实测窗口在 f467 就出现 5B，尚未到 §5 预测的 f482 段；`ObjectBudget(9)` 的对象预算与 ROM 的 CPU 超时不是同一机制（ROM 无显式让出点，见 #501 §3「DrawRoom 内无安全交出点」）。
 3. **契约测试**：`capture_seam` 仍是 #502 的通用化断言（未按模式分支）；`crates/game-oracle/tests/` 本卡写面包含它，但需要 `rust_screenshot` 的 `--room-draw-mode` 开关（bin 不在写面）⇒ 未做。
 4. 默认 `Off`：`ObjectBudget` 会产生上述相位差，不能作为默认。
