@@ -3,7 +3,15 @@
 > 任务 #488。只改 `crates/game-core/src/frame/`、`crates/game-core/src/world/` 与本文；
 > 未接线到 tick/engine。基线工作树 HEAD 与改动前后 parity 由 §5 列。
 
-## 0. 结论（先说未完成的部分）
+## 0. 结论
+
+- **已落**：`WorldIterStage`/`WorldIterStageState` 类型与 3 条单测（`world/update.rs`，
+  `cargo test -p game-core --lib world_iter_stage` 3 passed）；默认路径未接线，
+  行为与基线一致（`in_update_world`/FC/span 全未改）。
+- **未接线**：把 stage 接到 `frame/engine.rs` 的 span 尾与下一拍（f483 前缀 / f484 空 /
+  f485 后缀+C0C5）仍需 frame 层调度改动与金值授权；理由见 §3。
+
+### 0.1 未完成的部分（原说明保留）
 
 按 #486 `docs/findings/span-frame-rom-actions.md` 的动作集，ROM 在 f482–f485 是
 **完整 → 前缀 → 空 → 后缀+C0C5**；Rust 当前在 f482/f483 不进主迭代、f484 才跑一次完整迭代
@@ -20,6 +28,24 @@
   `iter_gates`/`iter_span_fc`/`lag` 三条共用路径。
 
 本卡交付**定界与方案**，不交付「接线后的读数」；原因与阻塞点见 §3。
+
+## 1.5 本卡新增：`WorldIterStage`（`world/update.rs`）
+
+```rust
+pub enum WorldIterStage { Idle, Complete, Prefix, Empty, Suffix }
+pub struct WorldIterStageState { pub stage, ckpt: WorldCheckpoint }
+impl WorldIterStageState {
+    pub fn begin_prefix(&mut self);            // 新迭代从前缀开始
+    pub fn step(&mut self, mem) -> bool;       // 跑当前 stage 一拍；返回是否完成迭代
+}
+```
+
+- `Complete` = `update_world`（f482/f486 形态，迭代完成）；
+- `Prefix` = 循环 `update_world_phased` 到 `Remainder` 为止（f483 形态，不收 `in_update_world`）；
+- `Empty` = 空拍（f484 形态）；
+- `Suffix` = 只跑 `Remainder` 并完成（f485 形态）。
+- 单测：`complete_stage_runs_full_iteration_and_finishes`、`prefix_empty_suffix_matches_486_action_set`、
+  `empty_stage_is_noop`（F345/F351 计数与 `in_update_world` 观测）。
 
 ## 1. 复用点（不重造）
 

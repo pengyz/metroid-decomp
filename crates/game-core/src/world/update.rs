@@ -423,6 +423,78 @@ pub fn update_world_phased(mem: &mut crate::frame::Manager, ckpt: &mut WorldChec
     }
 }
 
+/// 【#488】可恢复迭代阶段的逐步执行器（按 #486 动作集）。
+///
+/// 与 `update_world_phased` 的区别：后者以「件序阶段」为单位，每次调用推进一个阶段；
+/// 本类型以「一拍」为单位，把 19 件映射到 ROM 的四拍动作集：
+/// - `Complete`：完整迭代（f482/f486 形态；= 现有 `update_world`）；
+/// - `Prefix`：一拍内跑完 Enemies+Projectiles+Samus，不跑 Remainder（f483 形态）；
+/// - `Empty`：一拍什么都不跑（f484 形态，ROM 在 `UpdateSamus` 内跨帧）；
+/// - `Suffix`：只跑 Remainder 并在末尾完成迭代（f485 形态）。
+///
+/// 本卡只落类型与单测，**未接线到 `frame/engine.rs`**：迭代结束点/`FrameCount`
+/// 收口在 frame 层 span 路径，接线会移动多组金值，见 `docs/findings/tas-round38.md`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorldIterStage {
+    #[default]
+    Idle,
+    /// 一拍内完整迭代（等价 `update_world`，供阶段机复位/完整拍使用）。
+    Complete,
+    /// 只跑前缀（Enemies→Projectiles→Samus），不跑 Remainder、不收 `in_update_world`。
+    Prefix,
+    /// 空拍：ROM 在 `UpdateSamus` 内跨帧，本拍无世界动作。
+    Empty,
+    /// 只跑 Remainder（`$95C3` 起 8 件 + 尾清），并复位 `in_update_world`。
+    Suffix,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WorldIterStageState {
+    pub stage: WorldIterStage,
+    ckpt: WorldCheckpoint,
+}
+
+impl WorldIterStageState {
+    /// 进入前缀拍：从头开始一段新迭代（与 `Complete` 后的下一轮一致）。
+    pub fn begin_prefix(&mut self) {
+        self.ckpt = WorldCheckpoint::default();
+        self.stage = WorldIterStage::Prefix;
+    }
+
+    /// 跑当前 stage 的一拍。返回该 stage 是否使一个迭代完成
+    /// （`Complete`/`Suffix` 为 true；`Prefix`/`Empty` 为 false）。
+    /// `Idle` 不做任何事，返回 false。
+    pub fn step(&mut self, mem: &mut crate::frame::Manager) -> bool {
+        match self.stage {
+            WorldIterStage::Idle => false,
+            WorldIterStage::Complete => {
+                update_world(mem);
+                self.stage = WorldIterStage::Idle;
+                true
+            }
+            WorldIterStage::Prefix => {
+                while self.ckpt.phase != WorldPhase::Remainder
+                    && self.ckpt.phase != WorldPhase::Done
+                {
+                    update_world_phased(mem, &mut self.ckpt);
+                }
+                self.stage = WorldIterStage::Empty;
+                false
+            }
+            WorldIterStage::Empty => {
+                // ROM：`UpdateSamus` 跨帧，本拍只有 NMI/音效。
+                self.stage = WorldIterStage::Suffix;
+                false
+            }
+            WorldIterStage::Suffix => {
+                let done = update_world_phased(mem, &mut self.ckpt);
+                self.stage = WorldIterStage::Idle;
+                done
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod world_ckpt_tests {
     use super::*;
@@ -452,3 +524,60 @@ mod world_ckpt_tests {
     }
 }
 
+#[cfg(test)]
+mod world_iter_stage_tests {
+    use super::*;
+
+    #[test]
+    fn complete_stage_runs_full_iteration_and_finishes() {
+        let mut m = crate::frame::Manager::default();
+        let mut st = WorldIterStageState::default();
+        st.stage = WorldIterStage::Complete;
+        crate::frame::rom_trace::enable();
+        let done = st.step(&mut m);
+        let t = crate::frame::rom_trace::take();
+        assert!(done, "Complete 拍必须完成一个迭代");
+        assert_eq!(t.f345, 1, "Complete：F345 一次");
+        assert_eq!(t.f351, 6, "Complete：F351 六槽");
+        assert_eq!(st.stage, WorldIterStage::Idle);
+        assert!(!m.in_update_world, "完整迭代后 in_update_world 复位");
+    }
+
+    #[test]
+    fn prefix_empty_suffix_matches_486_action_set() {
+        let mut m = crate::frame::Manager::default();
+        let mut st = WorldIterStageState::default();
+        crate::frame::rom_trace::enable();
+        st.begin_prefix();
+        // f483 形态：前缀（Enemies+Projectiles+Samus），不跑 Remainder
+        assert!(!st.step(&mut m));
+        let t = crate::frame::rom_trace::take();
+        assert_eq!(t.f345, 1, "前缀：F345 一次");
+        assert_eq!(t.f351, 6, "前缀：F351 六槽");
+        assert!(m.in_update_world, "前缀后迭代未完成：in_update_world 保持置位");
+        assert_eq!(st.stage, WorldIterStage::Empty);
+
+        // f484 形态：空拍，无世界动作
+        assert!(!st.step(&mut m));
+        let t = crate::frame::rom_trace::take();
+        assert_eq!((t.f345, t.f351, t.f3aa, t.f37f), (0, 0, 0, 0), "空拍无世界件");
+
+        // f485 形态：后缀（Remainder），并完成迭代
+        assert!(st.step(&mut m), "后缀拍完成迭代");
+        let t = crate::frame::rom_trace::take();
+        assert_eq!((t.f345, t.f351), (0, 0), "后缀拍不重跑前缀");
+        assert!(!m.in_update_world, "后缀完成：in_update_world 复位");
+        assert_eq!(st.stage, WorldIterStage::Idle);
+    }
+
+    #[test]
+    fn empty_stage_is_noop() {
+        let mut m = crate::frame::Manager::default();
+        let mut st = WorldIterStageState::default();
+        st.stage = WorldIterStage::Empty;
+        crate::frame::rom_trace::enable();
+        assert!(!st.step(&mut m));
+        let t = crate::frame::rom_trace::take();
+        assert_eq!((t.f345, t.f351, t.f3aa, t.f37f), (0, 0, 0, 0));
+    }
+}
