@@ -295,6 +295,24 @@ use crate::ram_map;
 use crate::ram_map::*;
 
 pub fn main_loop_iter(mem: &mut Manager) {
+    // 【#500】跨拍 DrawRoom 续跑拍：不跑 prelude/分发，只推绘制；完成拍补跑 post-samus 尾段并单增 FC。
+    if let Some(mut cur) = mem.room_draw_cursor.take() {
+        let mut finished = false; let mut enemies: Option<bool> = None;
+        for _ in 0..9 {
+            match crate::world::room_draw::draw_room_step(mem, &mut cur) {
+                crate::world::room_draw::DrawRoomStep::Continue => {}
+                crate::world::room_draw::DrawRoomStep::Done => { finished = true; break; }
+                crate::world::room_draw::DrawRoomStep::Enemies(ok) => { finished = true; enemies = Some(ok); break; }
+            }
+        }
+        if !finished { mem.room_draw_cursor = Some(cur); mem.write_ram(crate::ram_map::NMI_STATUS, 0); return; }
+        if let Some(ok) = enemies { if !ok { crate::unported!("bank07:EAD4"); } }
+        mem.draw_interrupted = false;
+        crate::world::update::update_world_post_samus(mem);
+        mem.set_frame_count(mem.frame_count().wrapping_add(1));
+        mem.write_ram(crate::ram_map::NMI_STATUS, 0);
+        return;
+    }
     // 【Step 4 完成拍哨兵】cursor==0xFF=臂末窗（asm：例程体尾段自旋窗——rts 后迭代
     // 收尾 `inc FrameCount`（prg7:207）落本窗尾）。无 prelude（同迭代早过 RandomNumbers/
     // CheckBankSwitch/UpdateTimer——emu 0x01/0x1B 窗各仅 1 次 TD dec 实录，map-v2 §3）；
@@ -328,6 +346,13 @@ pub fn main_loop_iter(mem: &mut Manager) {
         update_timer(mem); // C266
     }
     go_main_routine(mem); // C114（分发壳——会师点；续段=GoMainRoutine 内部续跑）
+    // 【#500】载房绘制在对象环边界交出：本迭代无 C0C5/无 inc。
+    // 【#502】只认「DrawRoom 主动交出」（cursor 存在），不碰 door/滚动置位的 draw_interrupted。
+    if mem.room_draw_cursor.is_some() {
+        mem.title_no_return = false; mem.fc_inced_this_tick = false;
+        mem.write_ram(crate::ram_map::NMI_STATUS, 0);
+        return;
+    }
     // 【goal-轮56 证伪更正（§3.6）】FC 前置增量（轮26 形重试）L4 判定证伪——match 骤降
     // （1/13 等 vs 基线 55/97）⇒回退。金腿 FC=+1 恒差（ram.hex 直证）=**症状非根**——
     // FC 依赖行为（gate/toggle/相位）随移全错；真根=FC 读面各自的相位语义（非全局移）。

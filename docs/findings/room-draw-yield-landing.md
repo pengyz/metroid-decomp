@@ -78,3 +78,23 @@ assertion `left == right` failed: f820 敌B 位形双腿 0 差
 2. tick 的候选续跑分支必须只在 `room_draw_cursor.is_some()` 时生效，且不能改变其它路径的 FC 语义；
 3. 仍需三段恢复点（见 §3）。
 这三点都属于「恢复流程设计」，不是补丁可修的小问题，故本卡按否证交。
+
+## 7. 第三轮：落树（默认 off + cursor-only 守卫），锚恢复绿
+
+按对影 seq2 的「落树」要求重做，并修掉 §6 的语义污染：
+
+- `frame/tick.rs`：早退条件从 `mem.draw_interrupted` 改为 `mem.room_draw_cursor.is_some()`
+  ——只认「DrawRoom 主动交出」，不再影响 door/滚动置位路径。
+- `state.rs`：`room_draw_pause_rom` **默认 false**（rom 模式需三段恢复点，见 §3；本卡不禁用在该模式下会发现 boot 冻结）。
+- 读数（落树后、默认 off）：
+  - `cargo test -p game-oracle --test morphball_traj_anchor` → **1 passed**
+  - `cargo test -p game-oracle --test capture_seam` → **1 passed**
+  - `gates/cli.py check` → PASS25/0/3/1
+  - 4000 帧 FCEUX：首分歧 **f467 `$0405` 5B**（diverge 3517/3962）
+  - `parity_guard` → GUARD PASS（L4 172 格 21/151/0）
+- 仍未达：rom 模式下 boot 冻结（§2），故 `capture_seam` 的 rom/off 模式绑定契约与 rom 模式读数一并延后（#502b）。
+
+## 8. #502 交付边界（如实）
+
+- 已落树：补丁五文件（默认 off + cursor-only 守卫）、`capture_seam` 通用化断言、本文。
+- 未落：rom 模式默认开（会冻结 boot）、模式绑定契约、f482–f485 的 C0BC/C0C5 双键表（需 trace 增键）。

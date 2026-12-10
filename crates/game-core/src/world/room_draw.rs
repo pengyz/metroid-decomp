@@ -235,6 +235,28 @@ pub fn draw_room(mem: &mut crate::frame::Manager, room: u8) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StagedDrawOutcome { Done, Enemies(bool), Paused }
+
+/// #500：跨拍 `DrawRoom`——每拍最多 `steps` 个对象边界；未完把游标存回 Manager。
+pub fn draw_room_staged(mem: &mut crate::frame::Manager, room: u8, steps: u32) -> StagedDrawOutcome {
+    let Some(mut cur) = mem.room_draw_cursor.take().or_else(|| draw_room_begin(mem, room)) else {
+        if game_data::assets::room_streams(mem.in_area_raw() & 0x0F).is_none() {
+            crate::unported!("bank07:959A-room_streams-area");
+        }
+        return StagedDrawOutcome::Done;
+    };
+    for _ in 0..steps {
+        match draw_room_step(mem, &mut cur) {
+            DrawRoomStep::Continue => {}
+            DrawRoomStep::Done => return StagedDrawOutcome::Done,
+            DrawRoomStep::Enemies(ok) => return StagedDrawOutcome::Enemies(ok),
+        }
+    }
+    mem.room_draw_cursor = Some(cur);
+    StagedDrawOutcome::Paused
+}
+
 /// DrawStruct（$EF8C）——结构行流（行头+元 tile 流至 $FF）。
 fn draw_struct(
     mem: &mut crate::frame::Manager,

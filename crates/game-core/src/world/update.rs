@@ -133,35 +133,7 @@ pub fn update_world(mem: &mut crate::frame::Manager) {
         // （写由 `render::oam::obj_draw_frame` 的 `draw_interrupted` 守卫拦）；②尾清不做
         // （`$F4` 填是唯一把剩余槽写白的路径，emu f1097 写计数 30 = 仅 slot0-4 即证）。
         // 其余件序照跑。
-        crate::world::statue::update_all_statues(mem); // UpdateAllStatues（D9D4 会师）
-                                                       // ---- r26 dispatch 壳补齐（复核 C blocker——asm 件序 5-20 逐件！）----
-        uw_area_routine(mem); // $95C3（区专径）
-        uw_elevator(mem); // $D7B3
-        uw_enemy_explosions(mem); // 爆族
-        uw_mellows(mem); // 虫族
-        uw_en_projectiles(mem); // 敌弹族
-        uw_skree_projectiles(mem); // Skree 弹族（dieDelay 生命周期——goal-轮7 件）
-        uw_samus_enter_door(mem); // $8B13（过门检！）
-        uw_all_doors(mem); // 门链
-        uw_tile_blasts(mem); // 瓦片爆/复原
-        uw_collision_detection(mem); // 实体碰撞
-        uw_display_bar(mem); // $E0C1（HUD 动态面！）
-        uw_pipe_bug_holes(mem); // 虫洞族
-        uw_check_missile_toggle(mem); // 弹切检
-        uw_all_power_ups(mem); // $DB37（吃能力！）
-        uw_tourian_items(mem); // $FDE3
-                               // 尾清 sprite RAM（$F4 填——asm CB6A 环）
-        // 【#27 v14】载房打断拍不尾清：emu f1097 只有 30 次精灵页写（=slot0-4），
-        // 若照清会把 slot5..63 写 F4、窗后续写就丢旧字节。
-        let mut x = if mem.draw_interrupted {
-            0
-        } else {
-            mem.sprite_page_pos()
-        };
-        while x != 0 {
-            mem.write_ram(0x0200 + x as u16, 0xF4);
-            x = x.wrapping_add(4);
-        }
+        update_world_post_samus(mem);
     }
     // 正常路径必须复位：否则首帧之后该旗恒 true，后续任何帧界门链载房
     // （tick.rs scroll_door→scroll_left/right→check_update_name_table）都会被误判成
@@ -169,6 +141,40 @@ pub fn update_world(mem: &mut crate::frame::Manager) {
     mem.in_update_world = false;
 }
 
+
+/// 【#500】`UpdateWorld` 在 `UpdateSamus` 之后的件序（载房交出后续跑拍补跑）。
+pub fn update_world_post_samus(mem: &mut crate::frame::Manager) {
+    crate::world::statue::update_all_statues(mem); // UpdateAllStatues（D9D4 会师）
+                                                   // ---- r26 dispatch 壳补齐（复核 C blocker——asm 件序 5-20 逐件！）----
+    uw_area_routine(mem); // $95C3（区专径）
+    uw_elevator(mem); // $D7B3
+    uw_enemy_explosions(mem); // 爆族
+    uw_mellows(mem); // 虫族
+    uw_en_projectiles(mem); // 敌弹族
+    uw_skree_projectiles(mem); // Skree 弹族（dieDelay 生命周期——goal-轮7 件）
+    uw_samus_enter_door(mem); // $8B13（过门检！）
+    uw_all_doors(mem); // 门链
+    uw_tile_blasts(mem); // 瓦片爆/复原
+    uw_collision_detection(mem); // 实体碰撞
+    uw_display_bar(mem); // $E0C1（HUD 动态面！）
+    uw_pipe_bug_holes(mem); // 虫洞族
+    uw_check_missile_toggle(mem); // 弹切检
+    uw_all_power_ups(mem); // $DB37（吃能力！）
+    uw_tourian_items(mem); // $FDE3
+                           // 尾清 sprite RAM（$F4 填——asm CB6A 环）
+    // 【#27 v14】载房打断拍不尾清：emu f1097 只有 30 次精灵页写（=slot0-4），
+    // 若照清会把 slot5..63 写 F4、窗后续写就丢旧字节。
+    let mut x = if mem.draw_interrupted {
+        0
+    } else {
+        mem.sprite_page_pos()
+    };
+    while x != 0 {
+        mem.write_ram(0x0200 + x as u16, 0xF4);
+        x = x.wrapping_add(4);
+    }
+    mem.in_update_world = false;
+}
 /// AreaRoutine（区 bank $95C3——区专径）。
 ///
 /// `AreaRoutine_Tourian ; 03:9B25`（`prg3_tourian.asm:566-575`）件序：
