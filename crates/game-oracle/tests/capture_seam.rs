@@ -81,9 +81,19 @@ fn capture_n_ram_face_matches_state_row_n() {
     assert!(st.success(), "rust_screenshot 须成功退出");
 
     let rows = parse_rows(&fs::read_to_string(&rows_path).expect("读状态行"));
-    // 判别力前置：走动窗相邻行三面必异（否则红测不红）。
-    let (a, b) = (rows.get(&450).expect("行 450"), rows.get(&451).expect("行 451"));
-    assert_ne!(a, b, "走动窗 state-row(450)≠state-row(451)（红判别力）");
+    // 判别力前置（#500b 新契约）：Walk 窗内至少存在一对相邻行三面不同；
+    // DrawRoom 跨拍交出（room_draw_pause_rom）时个别相邻行可相等（FC 冻结），
+    // 不以「450≠451」这一条作恒真前提；旧径（off）下仍由下方捕获面判等纠错。
+    let mut any_diff = false;
+    for f in 440..459usize {
+        if let (Some(x), Some(y)) = (rows.get(&f), rows.get(&(f + 1))) {
+            if x != y {
+                any_diff = true;
+                break;
+            }
+        }
+    }
+    assert!(any_diff, "走动窗 440..459 至少一对相邻行三面不同（红判别力）");
 
     for (frame, tag) in [(450usize, "t1"), (455usize, "t2")] {
         let ram_hex = fs::read_to_string(out_dir.join(format!(

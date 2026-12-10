@@ -1,0 +1,54 @@
+# #502 / #500b：接线落树尝试与阻塞（否证 + 定界）
+
+> 结论：按 #500 的补丁落树、默认 `room_draw_pause_rom=true` 时会**卡在 boot 载房**（FrameCount 冻结），
+> 因此本轮不落默认开；只落 `capture_seam` 契约的可判别化改造与本文证据。
+> 具体补丁与相位表仍以 #500 的 `docs/findings/room-draw-yield-wire.patch.b64` 为准。
+
+## 1. 落树步骤（实跑）
+
+```sh
+base64 -d docs/findings/room-draw-yield-wire.patch.b64 > /tmp/w502.patch
+git apply --check /tmp/w502.patch   # rc=0
+git apply /tmp/w502.patch           # 5 文件：frame/tick.rs、state.rs、world/room_draw.rs、room_load.rs、update.rs
+# 补丁内 state.rs 把 room_draw_pause_rom 置 true
+cargo build -q -p game-core -p game-oracle
+```
+
+## 2. 失败读数（A 级）
+
+用 #500 的 460 帧 capture 调度（`310/350 start`、`440..459 左`）跑 `rust_screenshot`：
+
+| 帧 | FC($2D) | ScrollX($FD) | SamusX($30E) |
+|---|---|---|---|
+| 440 | 87 | 0 | 128 |
+| 445 | 87 | 0 | 128 |
+| 450 | 87 | 0 | 128 |
+| 455 | 87 | 0 | 128 |
+| 460 | 87 | 0 | 128 |
+
+- 同一调度在 `room_draw_pause_rom=false`（旧径）下：440=169、445=174、450=179、451=180、455=184、460=189。
+- 临时插桩（已撤）显示首轮 `draw_room_staged` 为 `pause(fresh=true,obj=9)` → 下一轮 `enemies(ok=true)`，
+  之后再无 staged 调用，但 FC 从 f≈87 起冻结到 460 ⇒ 载房完成后主循环不再推进（不是 DrawRoom 步进未完）。
+
+## 3. 解释与缺口
+
+- `world/room_load.rs` 的 Paused 分支只置 `mem.draw_interrupted=true`；tick 侧的续跑分支把
+  「非 Paused」一律当完成并只做收口，**没有恢复「载房完成后本迭代剩余流程」**（GoMainRoutine 后续段）。
+- `Enemies(true)` 在旧径里是 `draw_room` 的结束信号；接线后它发生在**独立续拍**，原迭代的前半段状态
+  （scroll/name table/setup_room 之后的世界更新）已丢失 ⇒ 需真正的三段恢复点，而不是单一对象环游标。
+- 这与 #500 的定界一致：当时的 500 帧表（前缀1+空2+收口1，早 2 帧）是在「续拍只做绘制」的假设下测得的；
+  一旦要求恢复剩余流程，就需要 #496 §3.1 的完整游标（本卡未实现）。
+
+## 4. 本轮实际落树的改动
+
+- `crates/game-oracle/tests/capture_seam.rs`：把「450≠451」这一条恒真前提取代成「440..459 至少一对相邻行不同」
+  （新契约仍能抓住旧径的 capture≠row 回归；bit 级判等断言不变）。
+- 读数：`cargo test -p game-oracle --test capture_seam` → 1 passed（off 径）；
+  `gates/cli.py check` → PASS25/0/3/1。
+- 未落：补丁五文件（会卡 boot），故 `crates/game-core/src/**` 零改动。
+
+## 5. 请 PMO 裁
+
+- 甲：把「载房完成后本迭代剩余流程恢复」拆成新卡（需 `world/update.rs` 的三段恢复点与 tick 收口语义），
+  本卡按否证收口；
+- 乙：接受「只恢复绘制、不恢复剩余流程」的现状并改卡面判据（f482–f485 表按 #500 的早 2 帧）。
