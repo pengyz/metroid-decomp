@@ -52,6 +52,13 @@ cargo run -q -p game-shell-pc --bin game-shell-pc -- --headless \
 
 ## 6. 回滚说明（本卡交付态）
 
+- 补丁存档：`analysis/verify/500/wiring.patch`（含 state/room_draw/room_load/update/tick 五文件，可直接 `git apply` 复现）。
+- 第二次尝试的失败点（A 级）：`cargo test -p game-oracle --test capture_seam` 的
+  `capture_n_ram_face_matches_state_row_n` 断言「走动窗 state-row(450)≠state-row(451)」，
+  在默认跨拍交出下两行相等（载房拍 RAM 不推进）⇒ 该锚测试与「默认 rom 跨拍」直接冲突，
+  且 `crates/game-oracle/tests/` 不在此卡写面。
+
+
 - 接线已实跑验证后回滚：`cargo test --workspace` 的 `game-oracle --test capture_seam` 在该默认下失败
   （采集缝用例依赖载房一次性画完的假设），且 `--trace rom` 与 #496 §4 仍差 2 帧（§3）。
 - 回滚后工作树 crates 零改动；本文读数来自 `7af4c084` 之上的本轮实验（未入库）。
