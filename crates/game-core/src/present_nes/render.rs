@@ -9,30 +9,12 @@
 
 
 use crate::state::RenderState;
+
+pub use game_present_nes::render::{nt_offset, nt_offset_with};
+pub use game_present_nes::render::FrameBuffer;
 use super::{enemy_sprite, gfx, ppu, vram};
 
 /// 名表区映射（NT 号→frame/render.rs nametable vec 偏移——垂直镜像 NT2→0/NT3→1）。
-fn nt_offset(nt_plus1: u8) -> usize {
-    nt_offset_with(nt_plus1, false)
-}
-
-/// 名表逻辑页→物理 2KB 内偏移（`MirrorCntrl($FA)` bit3 决定排布，A 级锚
-/// `constants_ram.asm:811-813` + `prg7_engine.asm:1250-1290 SetPPUMirror`）。
-///
-/// - `mirror=false`（bit3 清 = asm 注释的 "vertical mirroring"，横滚房）：
-///   NT0→A、NT1→B、NT2→A、NT3→B（`$2000≡$2800`）——本仓既有行为。
-/// - `mirror=true`（bit3 置 = "horizontal mirroring"，竖滚房）：
-///   NT0→A、NT1→A、NT2→B、NT3→B（`$2000≡$2400`）——emu 实测
-///   `a1_r00` 的 ppu.hex 四页 `p0==p1`、`p2==p3` 即此排布。
-pub fn nt_offset_with(nt_plus1: u8, mirror: bool) -> usize {
-    let nt = nt_plus1.wrapping_sub(1) as usize;
-    if mirror {
-        ((nt >> 1) & 1) * 0x400
-    } else {
-        (nt & 1) * 0x400
-    }
-}
-
 /// ClearNameTable（$C175）：单名表填充环（名表+属性整块 $400B←fill）+
 /// RAM 面（$00←fill/$01←NT+1/$FF&=~$04——PPUCTRL INCR_DOWN 清）。
 pub fn clear_name_table(rs: &mut RenderState, nt_plus1: u8, fill: u8, ppuctrl: u8)
@@ -136,7 +118,6 @@ mod tests {
 // 2 位选组）③确定性=纯函数（同输入同帧缓冲逐字节——验收判据 4）。
 
 /// 256×240 RGB 帧缓冲（3B/像素——PNG 8 位 RGB 输入面）。
-pub type FrameBuffer = Vec<u8>; // 256*240*3
 
 /// NES 64 色调色板（RGB 三元组烘焙——白名单面参照 spec §3）。
 pub use game_data::render::render_data::NES_PALETTE;

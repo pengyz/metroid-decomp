@@ -4,6 +4,7 @@
 //! 卡住，必须不依赖逻辑侧（`game-core`）。本 crate 只持纯值类型与页语义，
 //! 与 Manager 的接线、`NesMapped` 投影、诊断入口留在 `game-core` 的适配文件。
 pub mod gfx;
+pub mod render;
 pub mod oam_shadow;
 pub mod ppu;
 pub mod vram;
