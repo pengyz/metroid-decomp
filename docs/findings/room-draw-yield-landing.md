@@ -52,3 +52,29 @@ cargo build -q -p game-core -p game-oracle
 - 甲：把「载房完成后本迭代剩余流程恢复」拆成新卡（需 `world/update.rs` 的三段恢复点与 tick 收口语义），
   本卡按否证收口；
 - 乙：接受「只恢复绘制、不恢复剩余流程」的现状并改卡面判据（f482–f485 表按 #500 的早 2 帧）。
+
+## 6. 第二轮：落树（默认 off）也打穿既有锚（A 级）
+
+补丁落树后把 `room_draw_pause_rom` 置 **false**（旧一次性路径也应复现旧行为），实跑：
+
+```sh
+cargo test -p game-oracle --test morphball_traj_anchor
+```
+
+结果 **FAILED**（`morphball_traj_anchor.rs:115`）：
+
+```
+assertion `left == right` failed: f820 敌B 位形双腿 0 差
+  left: [43, 200, 90]
+ right: [43, 200, 26]
+```
+
+`git checkout` 五个文件后同测试 **1 passed**。说明补丁里 `frame/tick.rs` 的
+「`mem.draw_interrupted` ⇒ 本次迭代直接 `return`（无 inc）」分支会改变 door/其它置位路径的语义，
+即使 rom 模式关闭也不等价。
+
+⇒ 落树的前置条件是：
+1. `draw_interrupted` 的语义要区分「DrawRoom 主动交出」与「已有的门/滚动交出」；
+2. tick 的候选续跑分支必须只在 `room_draw_cursor.is_some()` 时生效，且不能改变其它路径的 FC 语义；
+3. 仍需三段恢复点（见 §3）。
+这三点都属于「恢复流程设计」，不是补丁可修的小问题，故本卡按否证交。
