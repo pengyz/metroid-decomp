@@ -9,6 +9,7 @@
 
 use super::clock::VirtualClock;
 use super::memory::{Manager, Registers};
+use super::room_draw_yield::{CompressedToday, RoomDrawYieldPolicy};
 use super::rng::GameRng;
 
 /// boot 相位（spin=跨帧 yield 构造物——契约 §8.1①；tick 序=NMI(尾写 1)→唤醒→帧工作→清 0→spin）。
@@ -59,6 +60,9 @@ pub struct FrameEngine {
     lag_e_left: u8,
     /// oracle 表生效以来跳过主循环体的帧数（观测面：f1860/f1861 等表帧 dropped）。
     oracle_drops: u32,
+    /// 【#497】房间绘制停顿策略（默认 `CompressedToday`=同拍跑完、不交出）。
+    /// #496 的 `DrawRoom` 跨 tick 续跑落地时换实现，不再动 `FrameEngine` 主干。
+    room_draw_yield: Box<dyn RoomDrawYieldPolicy>,
 }
 
 impl Default for FrameEngine {
@@ -83,6 +87,7 @@ impl FrameEngine {
             oracle_lag: false,
             lag_e_left: 0,
             oracle_drops: 0,
+            room_draw_yield: Box::new(CompressedToday),
         }
     }
 
@@ -99,6 +104,16 @@ impl FrameEngine {
     /// oracle 生效以来累计跳过的帧数（观测面，供 TAS 对拍/trace 报告用）。
     pub fn oracle_drops(&self) -> u32 {
         self.oracle_drops
+    }
+
+    /// 【#497】当前房间绘制停顿策略（只读；默认 `CompressedToday`）。
+    pub fn room_draw_yield(&self) -> &dyn RoomDrawYieldPolicy {
+        &*self.room_draw_yield
+    }
+
+    /// 【#497】替换房间绘制停顿策略（供 #496 落地时注入新实现）。
+    pub fn set_room_draw_yield(&mut self, policy: Box<dyn RoomDrawYieldPolicy>) {
+        self.room_draw_yield = policy;
     }
 
     /// 窄渲染接口（#368）：以引擎内部状态渲染一帧 256×240 RGB 到 `out`。

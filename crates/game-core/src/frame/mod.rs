@@ -30,6 +30,7 @@ pub mod memory;
 pub mod nmi;
 pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
 pub mod rng;
+pub mod room_draw_yield;
 
 pub use clock::{VirtualClock, TARGET_FPS};
 pub use engine::{DebugView, FrameEngine};
