@@ -92,71 +92,121 @@ pub(crate) fn enemy_frame_cost(t: u8) -> u32 {
     }
 }
 
-pub fn draw_room(mem: &mut crate::frame::Manager, room: u8) -> bool {
-    // 房流按区分发（asm `SetupRoom` 经 $3B/$3C 间接查当前区 RoomPtrTable——
-    // 表值=ROM 当前区 bank；0=Brinstar/1=Norfair，其余区 unported fail-loud D7）。
+/// `DrawRoom` 跨 tick 续跑游标（#498；字段清单对齐 #496 §3.1）。
+///
+/// 只在对象环边界（`AddToRoomPtr` 返回后）交出；`draw_struct/draw_struct_row` 仍同拍跑完
+///（y 环/元 tile 环的切片需要把 draw_struct 的局部提升为游标，见 findings）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawRoomCursor {
+    /// 当前区（0..5）；ROM `InArea & $0F`。
+    pub area: u8,
+    /// 房间号（流下标）。
+    pub room: u8,
+    /// 房间流内下一个待处理对象的字节偏移（`RoomPtr` 低层等价物）。
+    pub room_stream_index: usize,
+    /// RoomRAMA($6000)/RoomRAMB($6400)。
+    pub room_ram_base: u16,
+    /// 房间默认属性（`RoomPalette` 首字节）。
+    pub room_palette: u8,
+    /// 下一个对象前的已完成结构数（观测用；不计行为）。
+    pub objects_drawn: u16,
+    /// 下一步从哪个子步骤开始。
+    pub stage: DrawRoomStage,
+}
+
+/// 游标阶段（#496 §3.1 子集：对象环边界之外仍同步）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawRoomStage {
+    /// 读 `room_stream_index` 处的对象类型字节。
+    NextObject,
+    /// `DrawRoom` 已结束（`$FF` 收尾或 `$FD` 转敌门环）。
+    Done,
+}
+
+/// 单步结果。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawRoomStep {
+    /// 处理完一个对象，游标已前进；下一拍可继续。
+    Continue,
+    /// 流以 `$FF` 收尾（已写 `end_of_room`）。
+    Done,
+    /// 流以 `$FD` 转敌门环（返回值同一次性口径）。
+    Enemies(bool),
+}
+
+/// 开始一次 `DrawRoom`：建游标（只读流头，不写 RoomRAM）。
+///
+/// 返回 `None`=流不存在（与 `draw_room` 的 `return false` 同口径，不 `unported`）。
+pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<DrawRoomCursor> {
     let area = mem.in_area_raw() & 0x0F;
-    let Some(stream) = game_data::assets::room_streams(area).and_then(|ss| ss.get(room as usize))
-    else {
-        if game_data::assets::room_streams(area).is_none() {
+    let stream = game_data::assets::room_streams(area).and_then(|ss| ss.get(room as usize))?;
+    let base = if (mem.ppuctrl_zp() ^ mem.scroll_dir()) & 1 != 0 { 0x6400u16 } else { 0x6000u16 };
+    mem.room().set_room_ptr(base);
+    let room_palette = stream.first().copied().unwrap_or(0);
+    Some(DrawRoomCursor {
+        area,
+        room,
+        room_stream_index: 1,
+        room_ram_base: base,
+        room_palette,
+        objects_drawn: 0,
+        stage: DrawRoomStage::NextObject,
+    })
+}
+
+/// 处理一个对象边界（#496 §3.2：`AddToRoomPtr` 返回后所有局部寄存器死）。
+pub fn draw_room_step(mem: &mut crate::frame::Manager, cur: &mut DrawRoomCursor) -> DrawRoomStep {
+    let area = cur.area;
+    let Some(stream) = game_data::assets::room_streams(area).and_then(|ss| ss.get(cur.room as usize)) else {
+        return DrawRoomStep::Done;
+    };
+    let i = cur.room_stream_index;
+    let Some(&b) = stream.get(i) else { return DrawRoomStep::Done };
+    match b {
+        0xFF => {
+            end_of_room(mem);
+            cur.stage = DrawRoomStage::Done;
+            DrawRoomStep::Done
+        }
+        0xFE => {
+            mem.set_room_number(0xFE);
+            cur.room_stream_index += 1;
+            DrawRoomStep::Continue
+        }
+        0xFD => {
+            cur.stage = DrawRoomStage::Done;
+            DrawRoomStep::Enemies(enemy_loop(mem, stream, i + 1, cur.room_palette))
+        }
+        _ => {
+            mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_OBJ_CYCLES);
+            let pos = b;
+            let yu = (pos >> 4) as u32;
+            mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_YLOOP_CYCLES * yu);
+            let struct_idx = stream.get(i + 1).copied().unwrap_or(0);
+            let obj_palette = stream.get(i + 2).copied().unwrap_or(0);
+            let y = (pos >> 4) as u16;
+            let x = (pos & 0x0F) as u16;
+            let work = cur.room_ram_base + y * 0x40 + x * 2;
+            draw_struct(mem, work, struct_idx, obj_palette, cur.room_palette);
+            cur.room_stream_index += 3;
+            cur.objects_drawn += 1;
+            DrawRoomStep::Continue
+        }
+    }
+}
+
+pub fn draw_room(mem: &mut crate::frame::Manager, room: u8) -> bool {
+    let Some(mut cur) = draw_room_begin(mem, room) else {
+        if game_data::assets::room_streams(mem.in_area_raw() & 0x0F).is_none() {
             crate::unported!("bank07:959A-room_streams-area");
         }
         return false;
     };
-    // 【V2-lite】SelectRoomRAM（$EA05）：缓冲按名表位（EB85：PPUCTRL^ScrollDir）&1
-    // ——名表 0→RoomRAMA($6000)/名表 3→RoomRAMB($6400)（双屏邻房径）。旧形硬编码 $6000
-    // 致邻房装载落错缓冲（碰撞读 $6400 空=tile 00 固实——移动冻结根）。
-    let base = if (mem.ppuctrl_zp()
-        ^ mem.scroll_dir())
-        & 1
-        != 0
-    {
-        0x6400u16
-    } else {
-        0x6000u16
-    };
-    // 【址勘误 r28-1】RoomRAMPtr=**$39/$3A**（constants_ram:519-521「Low byte of pointer to
-    // room RAM (#$00)」/「High byte of pointer to room RAM (#$60 or #$64)」）；$37/$38 是
-    // RoomRAMWorkPtr（装载写游标，DrawObject 逐行推进）。旧形把缓冲基址写进游标槽。
-    mem.room().set_room_ptr(base); // RoomRAMPtr（$39/$3A）
-    let room_palette = stream.first().copied().unwrap_or(0); // RoomPalette（首字节——SetupRoom 读）
-    let mut i = 1usize; // 对象环起点=首字节后（RoomPalette 已消费——asm 形）
     loop {
-        let Some(&b) = stream.get(i) else {
-            return false;
-        };
-        match b {
-            0xFF => {
-                // 【径汇修正（2026-10-28（scroll-content-mapping.md））】EndOfRoom（$EAF4）
-                // 双写面（RoomNumber←$F0+TempScrollDir($4A)←ScrollDir）——旧内联径漏
-                // $4A 写⇒流送防重判永跳⇒内容映射锁死（f1200/f1000 族根因候选）——
-                // 与 enemy_loop 尾径同汇共享件。
-                end_of_room(mem);
-                return true;
-            }
-            0xFE => {
-                mem.set_room_number(0xFE); // 空对象占位（LEABC）
-                i += 1;
-            }
-            0xFD => {
-                // EndOfObjs→敌门环（$EAD4——3B 条目：slot|type/敌型/位；type=低半字节）
-                return enemy_loop(mem, stream, i + 1, room_palette);
-            }
-            _ => {
-                mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_OBJ_CYCLES); // DrawObject 壳
-                                                                                 // DrawObject：pos/struct 索引/属性 3B
-                let pos = b;
-                let yu = (pos >> 4) as u32;
-                mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_YLOOP_CYCLES * yu);
-                let struct_idx = stream.get(i + 1).copied().unwrap_or(0);
-                let obj_palette = stream.get(i + 2).copied().unwrap_or(0);
-                let y = (pos >> 4) as u16;
-                let x = (pos & 0x0F) as u16;
-                // RoomRAMWorkPtr = base + y*0x40 + x*2（y 单元=2 行/x 单元=2 tile）
-                let work = base + y * 0x40 + x * 2;
-                draw_struct(mem, work, struct_idx, obj_palette, room_palette);
-                i += 3;
-            }
+        match draw_room_step(mem, &mut cur) {
+            DrawRoomStep::Continue => {}
+            DrawRoomStep::Done => return true,
+            DrawRoomStep::Enemies(ok) => return ok,
         }
     }
 }
@@ -2120,5 +2170,52 @@ mod tests_f1575_window {
             2,
             "只抬 ROW ⇒ 57240，仍差 3646"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_room_draw_cursor {
+    use super::{draw_room, draw_room_begin, draw_room_step, DrawRoomStep};
+    use crate::frame::Manager;
+
+    fn room_ram_snapshot(m: &mut Manager) -> Vec<u8> {
+        (0x6000u16..0x6800u16).map(|a| m.room().tile_raw(a)).collect()
+    }
+
+    /// 一次跑完 vs 逐对象一步：RoomRAM 字节、RoomNumber、work_cycles 全部相等。
+    #[test]
+    fn stepwise_matches_oneshot() {
+        for room in [0u8, 1, 5] {
+            let mut a = Manager::default();
+            let mut b = Manager::default();
+            let ok_a = draw_room(&mut a, room);
+            let mut cur = draw_room_begin(&mut b, room).expect("流存在");
+            let mut terminal = None;
+            for _ in 0..4096 {
+                match draw_room_step(&mut b, &mut cur) {
+                    DrawRoomStep::Continue => {}
+                    DrawRoomStep::Done => { terminal = Some(true); break; }
+                    DrawRoomStep::Enemies(ok) => { terminal = Some(ok); break; }
+                }
+            }
+            let ok_b = terminal.expect("必须在 4096 步内结束");
+            assert_eq!(ok_a, ok_b, "room {room} 终态返回值必须一致");
+            assert_eq!(room_ram_snapshot(&mut a), room_ram_snapshot(&mut b), "room {room} RoomRAM 必须逐字节一致");
+            assert_eq!(a.work_cycles, b.work_cycles, "room {room} work_cycles 必须一致（不得多计/漏计）");
+            assert_eq!(a.room().number(), b.room().number(), "room {room} RoomNumber 必须一致");
+        }
+    }
+
+    /// 游标字段可保存/恢复（跨 tick 接线的结构前提）。
+    #[test]
+    fn cursor_roundtrips() {
+        let mut m = Manager::default();
+        let cur = draw_room_begin(&mut m, 5).expect("流存在");
+        let mut m2 = Manager::default();
+        let mut resumed = cur;
+        let first = draw_room_step(&mut m2, &mut resumed);
+        assert_eq!(cur.stage, super::DrawRoomStage::NextObject);
+        assert!(matches!(first, DrawRoomStep::Continue | DrawRoomStep::Done | DrawRoomStep::Enemies(_)));
+        assert!(resumed.room_stream_index >= cur.room_stream_index);
     }
 }

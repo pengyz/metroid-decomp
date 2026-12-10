@@ -29,6 +29,42 @@ pub enum RoomDrawYield {
     Pause { frames: u8 },
 }
 
+/// 房间绘制暂停口径（#498）：`Rom`=按 ROM 成本模型在安全边界交出；`Off`=现代优化路径
+/// （同拍跑完，不算 bug——只是不与 ROM 帧轴对齐）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoomDrawPause {
+    /// ROM 口径：绘制超过本帧预算时在检查点交出（跨 tick 续跑）。
+    #[default]
+    Rom,
+    /// 关闭暂停：一次性跑完（默认实现之前的 `CompressedToday` 行为）。
+    Off,
+}
+
+/// ROM 成本口径的停顿策略（#498 起的默认实现）。
+///
+/// 判定输入是 [`RoomDrawCtx`]：只要还有待绘结构且房间尾未到，就按 `frames=1` 交出；
+/// 细节预算（cycles）留给接线方按 `FRAME_CYCLES - work_cycles` 计算后填 `structures_left`。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RomDrawCost {
+    /// 暂停口径（`Rom`/`Off`）。
+    pub pause: RoomDrawPause,
+}
+
+impl RoomDrawYieldPolicy for RomDrawCost {
+    fn decide(&self, ctx: RoomDrawCtx) -> RoomDrawYield {
+        match self.pause {
+            RoomDrawPause::Off => RoomDrawYield::Continue,
+            RoomDrawPause::Rom => {
+                if ctx.structures_left > 0 && !ctx.room_end_reached {
+                    RoomDrawYield::Pause { frames: 1 }
+                } else {
+                    RoomDrawYield::Continue
+                }
+            }
+        }
+    }
+}
+
 /// 停顿策略端口。
 pub trait RoomDrawYieldPolicy {
     /// 依据绘制上下文决定本 tick 是否交出。
@@ -59,6 +95,20 @@ mod tests_room_draw_yield {
         ] {
             assert_eq!(p.decide(ctx), RoomDrawYield::Continue, "默认实现必须不交出");
         }
+    }
+
+    #[test]
+    fn rom_cost_yields_only_with_pending_structures() {
+        use super::{RomDrawCost, RoomDrawPause};
+        let on = RomDrawCost { pause: RoomDrawPause::Rom };
+        let off = RomDrawCost { pause: RoomDrawPause::Off };
+        let pending = RoomDrawCtx { structures_left: 3, cursor: 1, room_end_reached: false };
+        let end = RoomDrawCtx { structures_left: 3, cursor: 1, room_end_reached: true };
+        let empty = RoomDrawCtx::default();
+        assert_eq!(on.decide(pending), RoomDrawYield::Pause { frames: 1 });
+        assert_eq!(on.decide(end), RoomDrawYield::Continue);
+        assert_eq!(on.decide(empty), RoomDrawYield::Continue);
+        assert_eq!(off.decide(pending), RoomDrawYield::Continue);
     }
 
     #[test]

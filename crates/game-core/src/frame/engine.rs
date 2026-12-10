@@ -9,7 +9,8 @@
 
 use super::clock::VirtualClock;
 use super::memory::{Manager, Registers};
-use super::room_draw_yield::{CompressedToday, RoomDrawYieldPolicy};
+use super::room_draw_yield::{RomDrawCost, RoomDrawPause, RoomDrawYieldPolicy};
+use crate::world::room_draw::DrawRoomCursor;
 use super::rng::GameRng;
 
 /// boot 相位（spin=跨帧 yield 构造物——契约 §8.1①；tick 序=NMI(尾写 1)→唤醒→帧工作→清 0→spin）。
@@ -60,9 +61,13 @@ pub struct FrameEngine {
     lag_e_left: u8,
     /// oracle 表生效以来跳过主循环体的帧数（观测面：f1860/f1861 等表帧 dropped）。
     oracle_drops: u32,
-    /// 【#497】房间绘制停顿策略（默认 `CompressedToday`=同拍跑完、不交出）。
-    /// #496 的 `DrawRoom` 跨 tick 续跑落地时换实现，不再动 `FrameEngine` 主干。
+    /// 【#497/#498】房间绘制停顿策略（默认 `RomDrawCost{pause: Rom}`；`Off` 等价旧
+    /// `CompressedToday` 的同拍跑完行为）。
     room_draw_yield: Box<dyn RoomDrawYieldPolicy>,
+    /// 【#498】房间绘制暂停口径（`Rom`/`Off`）。
+    pub room_draw_pause: RoomDrawPause,
+    /// 【#498】跨 tick 续跑游标（`Some`=一次 DrawRoom 进行中；接线方按它继续）。
+    draw_room_cursor: Option<DrawRoomCursor>,
 }
 
 impl Default for FrameEngine {
@@ -87,7 +92,9 @@ impl FrameEngine {
             oracle_lag: false,
             lag_e_left: 0,
             oracle_drops: 0,
-            room_draw_yield: Box::new(CompressedToday),
+            room_draw_yield: Box::new(RomDrawCost { pause: RoomDrawPause::Rom }),
+            room_draw_pause: RoomDrawPause::Rom,
+            draw_room_cursor: None,
         }
     }
 
@@ -114,6 +121,16 @@ impl FrameEngine {
     /// 【#497】替换房间绘制停顿策略（供 #496 落地时注入新实现）。
     pub fn set_room_draw_yield(&mut self, policy: Box<dyn RoomDrawYieldPolicy>) {
         self.room_draw_yield = policy;
+    }
+
+    /// 【#498】当前 `DrawRoom` 续跑游标（只读）。
+    pub fn draw_room_cursor(&self) -> Option<DrawRoomCursor> {
+        self.draw_room_cursor
+    }
+
+    /// 【#498】设置/清除续跑游标（接线方在对象环边界保存/续跑）。
+    pub fn set_draw_room_cursor(&mut self, cursor: Option<DrawRoomCursor>) {
+        self.draw_room_cursor = cursor;
     }
 
     /// 窄渲染接口（#368）：以引擎内部状态渲染一帧 256×240 RGB 到 `out`。
