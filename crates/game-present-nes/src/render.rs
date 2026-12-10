@@ -64,6 +64,8 @@ pub trait RenderView {
     fn nametable(&self) -> &[u8];
     fn nametable_mut(&mut self) -> &mut [u8];
     fn chr(&self) -> &[u8];
+    fn chr_mut(&mut self) -> &mut [u8];
+    fn clear_boot_state(&mut self);
 }
 
 /// ClearNameTable（$C175）：单名表填充环（名表+属性整块 $400B←fill）+
@@ -180,4 +182,72 @@ pub fn render_frame_bg<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16]) ->
         }
     }
     fb
+}
+
+pub fn render_frame<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16], sprite_palette: &[u8; 16],
+                    oam: &[u8]) -> FrameBuffer {
+    let mut fb = render_frame_bg(rs, bg_palette);
+    // 【PPUMASK 门控】bit4=精灵可见（asm `PPUMASK_OBJ_ON`）；关时 BG 面即终稿。
+    if rs.ppumask() & 0x10 == 0 {
+        return fb;
+    }
+    let grid = bg_pix_grid(rs); // 优先级真值面（pix≠0 遮挡——非 RGB 近似）
+    let pat_base = if rs.ppuctrl() & 0x08 != 0 { 0x1000usize } else { 0 };
+    for y in 0..240usize {
+        // 8/行限额（OAM 序取前 8 个命中者）——命中判定=硬件 (line-(Y+1)) mod 256 < 8
+        // （Y=0xFF ⇒ 顶行 0 环绕可见——mod 语义保真）。
+        let mut line: Vec<usize> = Vec::new();
+        for s in 0..64usize {
+            let sy = (oam[s * 4] as usize + 1) & 0xFF;
+            if (y + 256 - sy) % 256 < 8 {
+                line.push(s);
+                if line.len() == 8 {
+                    break;
+                }
+            }
+        }
+        for x in 0..256usize {
+            for &s in &line {
+                let sy = (oam[s * 4] as usize + 1) & 0xFF;
+                let tile = oam[s * 4 + 1] as usize;
+                let attr = oam[s * 4 + 2];
+                let sx = oam[s * 4 + 3] as usize;
+                if x < sx || x >= sx + 8 {
+                    continue;
+                }
+                let mut fx = x - sx;
+                let mut fy = (y + 256 - sy) % 256;
+                if attr & 0x40 != 0 { fx = 7 - fx; } // 水平翻转
+                if attr & 0x80 != 0 { fy = 7 - fy; } // 垂直翻转
+                let lo = rs.chr().get(pat_base + tile * 16 + fy).copied().unwrap_or(0);
+                let hi = rs.chr().get(pat_base + tile * 16 + fy + 8).copied().unwrap_or(0);
+                let bit = 7 - fx;
+                let pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+                if pix == 0 {
+                    continue; // 透明
+                }
+                let o = (y * 256 + x) * 3;
+                if attr & 0x20 != 0 && grid[y * 256 + x] != 0 {
+                    continue; // 精灵在 BG 后且 BG pix≠0 ⇒ BG 胜（硬件真值——pix≠0 可为黑）
+                }
+                let group = (attr & 0x03) as usize;
+                let pal_index = sprite_palette[group * 4 + pix as usize];
+                let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
+                fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
+                break; // OAM 序首非透明胜（低索引高优先）
+            }
+        }
+    }
+    fb
+}
+
+/// load_gfx（图形加载（LoadGFX（行为等价）））。
+///
+/// refs asm 考证（bank07:C7AB（prg7_engine.asm））——真规则（公式形（零字面特值））。
+/// 语义：加载图形数据（CHR）。
+pub fn load_gfx<V: RenderView + ?Sized>(rs: &mut V, gfx_data: &[u8; 0x2000]) {
+    // 加载图形数据（CHR）
+    for i in 0..0x2000 {
+        rs.chr_mut()[i] = gfx_data[i];
+    }
 }

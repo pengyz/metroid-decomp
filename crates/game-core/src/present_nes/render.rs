@@ -12,7 +12,7 @@ use crate::state::RenderState;
 
 pub use game_present_nes::render::{
     bg_lookup, bg_pix_grid, clear_name_table, clear_name_tables, nt_offset, nt_offset_with,
-    render_frame_bg, FrameBuffer, RenderView,
+    load_gfx, render_frame, render_frame_bg, FrameBuffer, RenderView,
 };
 use super::{enemy_sprite, gfx, ppu, vram};
 
@@ -110,354 +110,6 @@ pub use game_data::render::render_data::NES_PALETTE;
 /// · 精灵图案表=PPUCTRL bit3（8×8 面；bit5=8/16 尺寸未建模随件）
 /// · attr bit6/7=水平/垂直翻转；bit5=1 精灵在 BG 后（BG 像素非 0 时 BG 胜）
 /// · **每扫描线前 8 个精灵参与**（OAM 序——第 9+ 丢弃；溢出旗标面随件）
-pub fn render_frame(rs: &RenderState, bg_palette: &[u8; 16], sprite_palette: &[u8; 16],
-                    oam: &[u8]) -> FrameBuffer {
-    let mut fb = render_frame_bg(rs, bg_palette);
-    // 【PPUMASK 门控】bit4=精灵可见（asm `PPUMASK_OBJ_ON`）；关时 BG 面即终稿。
-    if rs.ppumask & 0x10 == 0 {
-        return fb;
-    }
-    let grid = bg_pix_grid(rs); // 优先级真值面（pix≠0 遮挡——非 RGB 近似）
-    let pat_base = if rs.ppuctrl & 0x08 != 0 { 0x1000usize } else { 0 };
-    for y in 0..240usize {
-        // 8/行限额（OAM 序取前 8 个命中者）——命中判定=硬件 (line-(Y+1)) mod 256 < 8
-        // （Y=0xFF ⇒ 顶行 0 环绕可见——mod 语义保真）。
-        let mut line: Vec<usize> = Vec::new();
-        for s in 0..64usize {
-            let sy = (oam[s * 4] as usize + 1) & 0xFF;
-            if (y + 256 - sy) % 256 < 8 {
-                line.push(s);
-                if line.len() == 8 {
-                    break;
-                }
-            }
-        }
-        for x in 0..256usize {
-            for &s in &line {
-                let sy = (oam[s * 4] as usize + 1) & 0xFF;
-                let tile = oam[s * 4 + 1] as usize;
-                let attr = oam[s * 4 + 2];
-                let sx = oam[s * 4 + 3] as usize;
-                if x < sx || x >= sx + 8 {
-                    continue;
-                }
-                let mut fx = x - sx;
-                let mut fy = (y + 256 - sy) % 256;
-                if attr & 0x40 != 0 { fx = 7 - fx; } // 水平翻转
-                if attr & 0x80 != 0 { fy = 7 - fy; } // 垂直翻转
-                let lo = rs.chr.get(pat_base + tile * 16 + fy).copied().unwrap_or(0);
-                let hi = rs.chr.get(pat_base + tile * 16 + fy + 8).copied().unwrap_or(0);
-                let bit = 7 - fx;
-                let pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-                if pix == 0 {
-                    continue; // 透明
-                }
-                let o = (y * 256 + x) * 3;
-                if attr & 0x20 != 0 && grid[y * 256 + x] != 0 {
-                    continue; // 精灵在 BG 后且 BG pix≠0 ⇒ BG 胜（硬件真值——pix≠0 可为黑）
-                }
-                let group = (attr & 0x03) as usize;
-                let pal_index = sprite_palette[group * 4 + pix as usize];
-                let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
-                fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
-                break; // OAM 序首非透明胜（低索引高优先）
-            }
-        }
-    }
-    fb
-}
-
-#[cfg(test)]
-mod s69_tests {
-    use super::*;
-
-    /// BG 帧渲染确定性（验收判据 4：同输入同帧缓冲逐字节）+形检（256×240×3）。
-    #[test]
-    fn render_bg_deterministic() {
-        let mut rs = RenderState::default();
-        rs.nametable[0] = 1; // tile 1 @ (0,0)
-        rs.chr[16] = 0x80;   // tile 1 第 0 行 lo 位面（bit7=左像素）
-        let pal = [0x0F; 16];
-        let a = render_frame_bg(&rs, &pal);
-        let b = render_frame_bg(&rs, &pal);
-        assert_eq!(a, b, "确定性（判据 4）");
-        assert_eq!(a.len(), 256 * 240 * 3);
-        // 像素 (0,0)=位 1（lo=1/hi=0）→pal[1]→0x0F→NES_PALETTE[0x0F]=黑
-        assert_eq!(&a[0..3], &[0, 0, 0]);
-        // 像素 (1,0)=位 0→背景色 pal[0]=0x0F 同黑
-        assert_eq!(&a[3..6], &[0, 0, 0]);
-    }
-
-    /// 属性表象限选组（32×32 2 位）。
-    #[test]
-    fn attr_quadrant_select() {
-        let mut rs = RenderState::default();
-        rs.nametable[0] = 1;
-        rs.nametable[3 * 32 + 3] = 1; // tile (3,3)=tile 1（先版漏设——测误正）
-        rs.nametable[0x3C0] = 0b11_00_00_00; // 象限 3（右下）组 3
-        rs.chr[16] = 0x80; // 位 1
-        let mut pal = [0x0F; 16];
-        pal[3 * 4 + 1] = 0x21; // 组 3 色 1=0x21
-        let fb = render_frame_bg(&rs, &pal);
-        // (0,0) 在象限 0（组 0）→pal[1]=0x0F
-        assert_eq!(&fb[0..3], &[0, 0, 0]);
-        // (24,24) tile (3,3) 在象限 3（组 3）→pal[13]=0x21
-        let o = (24 * 256 + 24) * 3;
-        let rgb = NES_PALETTE[0x21];
-        assert_eq!(&fb[o..o + 3], &rgb);
-    }
-}
-
-#[cfg(test)]
-mod tests_extract_frame {
-    use super::*;
-
-    /// 提取渲染帧（运行游戏（渲染帧展示））。
-    #[test]
-    fn test_extract_render_frame() {
-        // 创建渲染状态
-        let mut rs = RenderState::default();
-        // 填充游戏写径（使用 fill_render_state）
-        fill_render_state(&mut rs, 0);
-        // 设置调色板
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
-        
-        // 渲染帧
-        let fb = render_frame_bg(&rs, &bg_palette);
-        
-        // 保存渲染帧（PPM 格式）
-        let mut ppm = format!("P6\n{} {}\n255\n", 256, 240);
-        ppm.push_str(&String::from_utf8_lossy(&fb));
-        std::fs::write("/tmp/render_frame.ppm", ppm).unwrap();
-        
-        println!("渲染帧已保存到 /tmp/render_frame.ppm");
-        assert_eq!(fb.len(), 256 * 240 * 3, "渲染帧大小正确");
-    }
-}
-
-// ===== render_frame_bg 穷举等价证明（TDD 补强（全域穷举（边界条件（异常路径））））=====
-
-#[cfg(test)]
-mod tests_render_frame_bg {
-    //! 判径（结构互核注 BG 像素管）：tile=nt[ty*32+tx]；(lo,hi)=chr[tile*16+fy(+8)]；
-    //! pix=(lo>>bit&1)|((hi>>bit&1)<<1)（bit=7-(x&7)）；属性象限（ax=tx/4/ay=ty/4/
-    //! q=((ty&2)>>1)|((tx&2)>>0)）；pal_group=attr>>(q*2)&3；色索引=（pix==0?bg_palette[0]
-    //! :bg_palette[group*4+pix]）；RGB=NES_PALETTE[idx&0x3F]。
-    use super::*;
-
-    /// 独立参考径（证伪立场）：逐像素公式直序（单点函数）。
-    fn ref_pixel(rs: &RenderState, bg: &[u8; 16], x: usize, y: usize) -> [u8; 3] {
-        let nt = &rs.nametable[0..0x400];
-        let (tile_x, tile_y) = (x / 8, y / 8);
-        let tile = nt[tile_y * 32 + tile_x] as usize;
-        let fine_y = y & 7;
-        let lo = rs.chr.get(tile * 16 + fine_y).copied().unwrap_or(0);
-        let hi = rs.chr.get(tile * 16 + fine_y + 8).copied().unwrap_or(0);
-        let bit = 7 - (x & 7);
-        let pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-        let (ax, ay) = (tile_x / 4, tile_y / 4);
-        let attr = nt[0x3C0 + ay * 8 + ax];
-        let q = ((tile_y & 2) >> 0) | ((tile_x & 2) >> 1); // 象限位（r16 修：低位 x、高位 y）
-        let group = (attr >> (q * 2)) & 0x03;
-        let pal = if pix == 0 { bg[0] } else { bg[(group as usize) * 4 + pix as usize] };
-        NES_PALETTE[(pal & 0x3F) as usize]
-    }
-
-    /// 【穷举·色面】四色索引×64 调色板——逐像素公式对拍（定点扫描线）。
-    #[test]
-    fn exhaustive_pixel_formula() {
-        for pix_pat in 0u8..4 {
-            for pal in 0u8..64u8 {
-                let mut rs = RenderState::default();
-                rs.nametable[0] = 1; // tile 1 @ (0,0)
-                // 双位面构造 pix（位7）
-                rs.chr[16] = (pix_pat & 1) << 7;
-                rs.chr[24] = ((pix_pat >> 1) & 1) << 7;
-                let bg = [pal; 16];
-                let fb = render_frame_bg(&rs, &bg);
-                let want = ref_pixel(&rs, &bg, 0, 0);
-                assert_eq!([fb[0], fb[1], fb[2]], want, "pix={} pal={}", pix_pat, pal);
-            }
-        }
-    }
-
-    /// 【穷举·属性象限】4 象限×4 组全组合——组选逐钉（pix=3）。
-    #[test]
-    fn exhaustive_attr_quadrants() {
-        for q_sel in 0u8..4 {
-            for group in 0u8..4 {
-                let mut rs = RenderState::default();
-                rs.nametable[0] = 1;
-                rs.chr[16] = 0x80; rs.chr[24] = 0x80; // pix=3
-                // 象限 q_sel 填 group（tile(0,0) 在象限 0；tile(2,0) 象限 1；(0,2) 象限 2；(2,2) 象限 3）
-                let (tx, ty) = (if q_sel & 1 != 0 { 2 } else { 0 }, if q_sel & 2 != 0 { 2 } else { 0 });
-                rs.nametable[ty * 32 + tx] = 1;
-                let attr_i = 0x3C0 + (ty / 4) * 8 + (tx / 4);
-                rs.nametable[attr_i] = group << (q_sel * 2);
-                let bg = [0u8, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
-                let fb = render_frame_bg(&rs, &bg);
-                let (px, py) = (tx * 8 + 4, ty * 8 + 4);
-                let want = ref_pixel(&rs, &bg, px, py);
-                let o = (py * 256 + px) * 3;
-                assert_eq!([fb[o], fb[o + 1], fb[o + 2]], want, "q={} group={}", q_sel, group);
-            }
-        }
-    }
-
-    /// 【边界】首/末像素（(0,0)/(255,239)）定钉+【异常路径】CHR 越界（tile 大表（空 CHR））
-    /// ⇒unwrap_or(0)（背景色面）。
-    #[test]
-    fn boundary_and_exception() {
-        let bg = [7u8; 16];
-        let mut rs = RenderState::default();
-        rs.nametable[0] = 0xFF; // 越界 tile（CHR 空）
-        let fb = render_frame_bg(&rs, &bg);
-        let want = NES_PALETTE[(7 & 0x3F) as usize]; // pix=0⇒bg[0]
-        assert_eq!([fb[0], fb[1], fb[2]], want, "异常路径（CHR 越界（空表）⇒背景色）");
-        assert_eq!(fb.len(), 256 * 240 * 3, "形检（256×240×3）");
-        let o = (239 * 256 + 255) * 3;
-        assert_eq!([fb[o], fb[o + 1], fb[o + 2]], want, "末像素（255,239）");
-    }
-}
-
-    // 从游戏数据填充 CHR
-
-#[cfg(test)]
-    /// 【r16 钉死】属性表象限位序=标准（低位=x、高位=y：q0 左上/q1 右上/q2 左下/q3 右下）。
-    /// 非对称 attr=0b11_10_01_00 四象限各映组 0/1/2/3——位序互换曾致 (0,2) 块错取组 3
-    /// （boot-title 文本行 58px 残差根因）。
-    #[test]
-    fn attr_quadrant_bit_order_standard() {
-        let mut rs = RenderState::default();
-        rs.nametable[0] = 1;     // tile(0,0) 左上
-        rs.nametable[2] = 1;     // tile(2,0) 右上
-        rs.nametable[2 * 32] = 1; // tile(0,2) 左下
-        rs.nametable[2 * 32 + 2] = 1; // tile(2,2) 右下
-        rs.nametable[0x3C0] = 0b11_10_01_00; // q0=0 q1=1 q2=2 q3=3
-        for i in 16..24usize {
-            rs.chr[i] = 0xFF; // tile1 低平面（pix=1）
-        }
-        let mut pal = [0u8; 16];
-        pal[1] = 0x01; // 组0色1
-        pal[5] = 0x02; // 组1色1
-        pal[9] = 0x03; // 组2色1
-        pal[13] = 0x04; // 组3色1
-        let fb = render_frame_bg(&rs, &pal);
-        let idx = |x: usize, y: usize| (y * 256 + x) * 3;
-        let expect = |x: usize, y: usize, pal_i: u8| {
-            let rgb = NES_PALETTE[(pal_i & 0x3F) as usize];
-            let o = idx(x, y);
-            assert_eq!([fb[o], fb[o + 1], fb[o + 2]], rgb, "像素({x},{y}) 组映射");
-        };
-        expect(0, 0, 0x01);   // 左上象限→组0
-        expect(16, 0, 0x02);  // 右上象限→组1
-        expect(0, 16, 0x03);  // 左下象限→组2（位序修复锚点）
-        expect(16, 16, 0x04); // 右下象限→组3
-    }
-
-mod tests_title_screen {
-    use super::*;
-
-    /// TDD 流程·第一步：写测试（穷举等价证明（全域穷举（边界条件（异常路径））））。
-    #[test]
-    fn test_render_title_screen() {
-        // 创建渲染状态
-        let mut rs = RenderState::default();
-        // 填充游戏写径（标题画面）
-        fill_render_state(&mut rs, 0);
-        // 设置调色板（标题画面）
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
-        
-        // 渲染标题画面
-        let fb = render_frame_bg(&rs, &bg_palette);
-        
-        // 验证标题画面（行为等价）
-        assert_eq!(fb.len(), 256 * 240 * 3, "标题画面大小正确");
-        
-        // 验证标题画面非黑屏（行为等价）
-        let non_zero = fb.iter().filter(|&&x| x != 0).count();
-        assert!(non_zero > 0, "标题画面非黑屏");
-    }
-
-    /// TDD 流程·第一步：边界条件。
-    #[test]
-    fn test_render_title_screen_boundary() {
-        let mut rs = RenderState::default();
-        fill_render_state(&mut rs, 0);
-        let bg_palette = [0x0F; 16];
-        let fb = render_frame_bg(&rs, &bg_palette);
-        
-        // 边界：首像素
-        assert_eq!(fb.len(), 256 * 240 * 3, "首像素边界");
-    }
-
-    /// TDD 流程·第一步：异常路径。
-    #[test]
-    fn test_render_title_screen_exception_path() {
-        let mut rs = RenderState::default();
-        // 空态输入（异常路径）
-        let bg_palette = [0x0F; 16];
-        let fb = render_frame_bg(&rs, &bg_palette);
-        
-        // 异常路径：空态⇒背景色帧
-        assert_eq!(fb.len(), 256 * 240 * 3, "空态帧大小正确");
-    }
-}
-
-#[cfg(test)]
-mod tests_load_gfx {
-    use super::*;
-
-    /// TDD 流程·第一步：写测试（穷举等价证明（全域穷举（边界条件（异常路径））））。
-    #[test]
-    fn test_load_gfx() {
-        // 创建渲染状态
-        let mut rs = RenderState::default();
-        // 加载图形（行为等价）
-        let gfx_data = [0u8; 0x2000];
-        load_gfx(&mut rs, &gfx_data);
-        
-        // 验证图形加载（行为等价）
-        assert_eq!(rs.chr.len(), 0x2000, "图形数据大小正确");
-    }
-
-    /// TDD 流程·第一步：边界条件。
-    #[test]
-    fn test_load_gfx_boundary() {
-        let mut rs = RenderState::default();
-        let gfx_data = [0u8; 0x2000];
-        load_gfx(&mut rs, &gfx_data);
-        
-        // 边界：首字节
-        assert_eq!(rs.chr[0], 0, "首字节边界");
-    }
-
-    /// TDD 流程·第一步：异常路径。
-    #[test]
-    fn test_load_gfx_exception_path() {
-        let mut rs = RenderState::default();
-        // 空态输入（异常路径）
-        let gfx_data = [0u8; 0x2000];
-        load_gfx(&mut rs, &gfx_data);
-        
-        // 异常路径：空态⇒默认值
-        assert_eq!(rs.chr.len(), 0x2000, "空态帧大小正确");
-    }
-}
-
-/// load_gfx（图形加载（LoadGFX（行为等价）））。
-///
-/// refs asm 考证（bank07:C7AB（prg7_engine.asm））——真规则（公式形（零字面特值））。
-/// 语义：加载图形数据（CHR）。
-pub fn load_gfx(rs: &mut RenderState, gfx_data: &[u8; 0x2000]) {
-    // 加载图形数据（CHR）
-    for i in 0..0x2000 {
-        rs.chr[i] = gfx_data[i];
-    }
-}
-
 /// fill_render_state（游戏写径（填充 RenderState.nametable/CHR））。
 ///
 /// refs asm 考证（bank07:C7AB+C5DC+CA72（prg7_engine.asm））——真规则（公式形（零字面特值））。
@@ -631,6 +283,8 @@ impl game_present_nes::render::RenderView for RenderState {
     fn nametable(&self) -> &[u8] { &self.nametable }
     fn nametable_mut(&mut self) -> &mut [u8] { &mut self.nametable }
     fn chr(&self) -> &[u8] { &self.chr }
+    fn chr_mut(&mut self) -> &mut [u8] { &mut self.chr }
+    fn clear_boot_state(&mut self) { game_present_nes::ppu::clear_boot_render_state(&mut self.nametable, &mut self.chr) }
 }
 
 #[cfg(test)]
@@ -655,5 +309,265 @@ mod tests_batch2_frame_sha {
         for i in 0..16 { pal[i] = i as u8; }
         let fb = render_frame_bg(&rs, &pal);
         assert_eq!(fnv(&fb), 0xa3a0c073f0aebcc2, "#494 帧输出 sha 必须与迁移前相同");
+    }
+}
+
+#[cfg(test)]
+mod s69_tests {
+    use super::*;
+
+    /// BG 帧渲染确定性（验收判据 4：同输入同帧缓冲逐字节）+形检（256×240×3）。
+    #[test]
+    fn render_bg_deterministic() {
+        let mut rs = RenderState::default();
+        rs.nametable[0] = 1; // tile 1 @ (0,0)
+        rs.chr[16] = 0x80;   // tile 1 第 0 行 lo 位面（bit7=左像素）
+        let pal = [0x0F; 16];
+        let a = render_frame_bg(&rs, &pal);
+        let b = render_frame_bg(&rs, &pal);
+        assert_eq!(a, b, "确定性（判据 4）");
+        assert_eq!(a.len(), 256 * 240 * 3);
+        // 像素 (0,0)=位 1（lo=1/hi=0）→pal[1]→0x0F→NES_PALETTE[0x0F]=黑
+        assert_eq!(&a[0..3], &[0, 0, 0]);
+        // 像素 (1,0)=位 0→背景色 pal[0]=0x0F 同黑
+        assert_eq!(&a[3..6], &[0, 0, 0]);
+    }
+
+    /// 属性表象限选组（32×32 2 位）。
+    #[test]
+    fn attr_quadrant_select() {
+        let mut rs = RenderState::default();
+        rs.nametable[0] = 1;
+        rs.nametable[3 * 32 + 3] = 1; // tile (3,3)=tile 1（先版漏设——测误正）
+        rs.nametable[0x3C0] = 0b11_00_00_00; // 象限 3（右下）组 3
+        rs.chr[16] = 0x80; // 位 1
+        let mut pal = [0x0F; 16];
+        pal[3 * 4 + 1] = 0x21; // 组 3 色 1=0x21
+        let fb = render_frame_bg(&rs, &pal);
+        // (0,0) 在象限 0（组 0）→pal[1]=0x0F
+        assert_eq!(&fb[0..3], &[0, 0, 0]);
+        // (24,24) tile (3,3) 在象限 3（组 3）→pal[13]=0x21
+        let o = (24 * 256 + 24) * 3;
+        let rgb = NES_PALETTE[0x21];
+        assert_eq!(&fb[o..o + 3], &rgb);
+    }
+}
+
+#[cfg(test)]
+mod tests_extract_frame {
+    use super::*;
+
+    /// 提取渲染帧（运行游戏（渲染帧展示））。
+    #[test]
+    fn test_extract_render_frame() {
+        // 创建渲染状态
+        let mut rs = RenderState::default();
+        // 填充游戏写径（使用 fill_render_state）
+        fill_render_state(&mut rs, 0);
+        // 设置调色板
+        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        
+        // 渲染帧
+        let fb = render_frame_bg(&rs, &bg_palette);
+        
+        // 保存渲染帧（PPM 格式）
+        let mut ppm = format!("P6\n{} {}\n255\n", 256, 240);
+        ppm.push_str(&String::from_utf8_lossy(&fb));
+        std::fs::write("/tmp/render_frame.ppm", ppm).unwrap();
+        
+        println!("渲染帧已保存到 /tmp/render_frame.ppm");
+        assert_eq!(fb.len(), 256 * 240 * 3, "渲染帧大小正确");
+    }
+}
+
+// ===== render_frame_bg 穷举等价证明（TDD 补强（全域穷举（边界条件（异常路径））））=====
+
+#[cfg(test)]
+mod tests_render_frame_bg {
+    //! 判径（结构互核注 BG 像素管）：tile=nt[ty*32+tx]；(lo,hi)=chr[tile*16+fy(+8)]；
+    //! pix=(lo>>bit&1)|((hi>>bit&1)<<1)（bit=7-(x&7)）；属性象限（ax=tx/4/ay=ty/4/
+    //! q=((ty&2)>>1)|((tx&2)>>0)）；pal_group=attr>>(q*2)&3；色索引=（pix==0?bg_palette[0]
+    //! :bg_palette[group*4+pix]）；RGB=NES_PALETTE[idx&0x3F]。
+    use super::*;
+
+    /// 独立参考径（证伪立场）：逐像素公式直序（单点函数）。
+    fn ref_pixel(rs: &RenderState, bg: &[u8; 16], x: usize, y: usize) -> [u8; 3] {
+        let nt = &rs.nametable[0..0x400];
+        let (tile_x, tile_y) = (x / 8, y / 8);
+        let tile = nt[tile_y * 32 + tile_x] as usize;
+        let fine_y = y & 7;
+        let lo = rs.chr().get(tile * 16 + fine_y).copied().unwrap_or(0);
+        let hi = rs.chr().get(tile * 16 + fine_y + 8).copied().unwrap_or(0);
+        let bit = 7 - (x & 7);
+        let pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+        let (ax, ay) = (tile_x / 4, tile_y / 4);
+        let attr = nt[0x3C0 + ay * 8 + ax];
+        let q = ((tile_y & 2) >> 0) | ((tile_x & 2) >> 1); // 象限位（r16 修：低位 x、高位 y）
+        let group = (attr >> (q * 2)) & 0x03;
+        let pal = if pix == 0 { bg[0] } else { bg[(group as usize) * 4 + pix as usize] };
+        NES_PALETTE[(pal & 0x3F) as usize]
+    }
+
+    /// 【穷举·色面】四色索引×64 调色板——逐像素公式对拍（定点扫描线）。
+    #[test]
+    fn exhaustive_pixel_formula() {
+        for pix_pat in 0u8..4 {
+            for pal in 0u8..64u8 {
+                let mut rs = RenderState::default();
+                rs.nametable[0] = 1; // tile 1 @ (0,0)
+                // 双位面构造 pix（位7）
+                rs.chr[16] = (pix_pat & 1) << 7;
+                rs.chr[24] = ((pix_pat >> 1) & 1) << 7;
+                let bg = [pal; 16];
+                let fb = render_frame_bg(&rs, &bg);
+                let want = ref_pixel(&rs, &bg, 0, 0);
+                assert_eq!([fb[0], fb[1], fb[2]], want, "pix={} pal={}", pix_pat, pal);
+            }
+        }
+    }
+
+    /// 【穷举·属性象限】4 象限×4 组全组合——组选逐钉（pix=3）。
+    #[test]
+    fn exhaustive_attr_quadrants() {
+        for q_sel in 0u8..4 {
+            for group in 0u8..4 {
+                let mut rs = RenderState::default();
+                rs.nametable[0] = 1;
+                rs.chr[16] = 0x80; rs.chr[24] = 0x80; // pix=3
+                // 象限 q_sel 填 group（tile(0,0) 在象限 0；tile(2,0) 象限 1；(0,2) 象限 2；(2,2) 象限 3）
+                let (tx, ty) = (if q_sel & 1 != 0 { 2 } else { 0 }, if q_sel & 2 != 0 { 2 } else { 0 });
+                rs.nametable[ty * 32 + tx] = 1;
+                let attr_i = 0x3C0 + (ty / 4) * 8 + (tx / 4);
+                rs.nametable[attr_i] = group << (q_sel * 2);
+                let bg = [0u8, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
+                let fb = render_frame_bg(&rs, &bg);
+                let (px, py) = (tx * 8 + 4, ty * 8 + 4);
+                let want = ref_pixel(&rs, &bg, px, py);
+                let o = (py * 256 + px) * 3;
+                assert_eq!([fb[o], fb[o + 1], fb[o + 2]], want, "q={} group={}", q_sel, group);
+            }
+        }
+    }
+
+    /// 【边界】首/末像素（(0,0)/(255,239)）定钉+【异常路径】CHR 越界（tile 大表（空 CHR））
+    /// ⇒unwrap_or(0)（背景色面）。
+    #[test]
+    fn boundary_and_exception() {
+        let bg = [7u8; 16];
+        let mut rs = RenderState::default();
+        rs.nametable[0] = 0xFF; // 越界 tile（CHR 空）
+        let fb = render_frame_bg(&rs, &bg);
+        let want = NES_PALETTE[(7 & 0x3F) as usize]; // pix=0⇒bg[0]
+        assert_eq!([fb[0], fb[1], fb[2]], want, "异常路径（CHR 越界（空表）⇒背景色）");
+        assert_eq!(fb.len(), 256 * 240 * 3, "形检（256×240×3）");
+        let o = (239 * 256 + 255) * 3;
+        assert_eq!([fb[o], fb[o + 1], fb[o + 2]], want, "末像素（255,239）");
+    }
+}
+
+    // 从游戏数据填充 CHR
+
+#[cfg(test)]
+    /// 【r16 钉死】属性表象限位序=标准（低位=x、高位=y：q0 左上/q1 右上/q2 左下/q3 右下）。
+    /// 非对称 attr=0b11_10_01_00 四象限各映组 0/1/2/3——位序互换曾致 (0,2) 块错取组 3
+    /// （boot-title 文本行 58px 残差根因）。
+    #[test]
+    fn attr_quadrant_bit_order_standard() {
+        let mut rs = RenderState::default();
+        rs.nametable[0] = 1;     // tile(0,0) 左上
+        rs.nametable[2] = 1;     // tile(2,0) 右上
+        rs.nametable[2 * 32] = 1; // tile(0,2) 左下
+        rs.nametable[2 * 32 + 2] = 1; // tile(2,2) 右下
+        rs.nametable[0x3C0] = 0b11_10_01_00; // q0=0 q1=1 q2=2 q3=3
+        for i in 16..24usize {
+            rs.chr[i] = 0xFF; // tile1 低平面（pix=1）
+        }
+        let mut pal = [0u8; 16];
+        pal[1] = 0x01; // 组0色1
+        pal[5] = 0x02; // 组1色1
+        pal[9] = 0x03; // 组2色1
+        pal[13] = 0x04; // 组3色1
+        let fb = render_frame_bg(&rs, &pal);
+        let idx = |x: usize, y: usize| (y * 256 + x) * 3;
+        let expect = |x: usize, y: usize, pal_i: u8| {
+            let rgb = NES_PALETTE[(pal_i & 0x3F) as usize];
+            let o = idx(x, y);
+            assert_eq!([fb[o], fb[o + 1], fb[o + 2]], rgb, "像素({x},{y}) 组映射");
+        };
+        expect(0, 0, 0x01);   // 左上象限→组0
+        expect(16, 0, 0x02);  // 右上象限→组1
+        expect(0, 16, 0x03);  // 左下象限→组2（位序修复锚点）
+        expect(16, 16, 0x04); // 右下象限→组3
+    }
+
+mod tests_title_screen {
+    use super::*;
+
+    /// TDD 流程·第一步：写测试（穷举等价证明（全域穷举（边界条件（异常路径））））。
+    #[test]
+    fn test_render_title_screen() {
+        // 创建渲染状态
+        let mut rs = RenderState::default();
+        // 填充游戏写径（标题画面）
+        fill_render_state(&mut rs, 0);
+        // 设置调色板（标题画面）
+        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        
+        // 渲染标题画面
+        let fb = render_frame_bg(&rs, &bg_palette);
+        
+        // 验证标题画面（行为等价）
+        assert_eq!(fb.len(), 256 * 240 * 3, "标题画面大小正确");
+        
+        // 验证标题画面非黑屏（行为等价）
+        let non_zero = fb.iter().filter(|&&x| x != 0).count();
+        assert!(non_zero > 0, "标题画面非黑屏");
+    }
+
+    /// TDD 流程·第一步：边界条件。
+    #[test]
+    fn test_render_title_screen_boundary() {
+        let mut rs = RenderState::default();
+        fill_render_state(&mut rs, 0);
+        let bg_palette = [0x0F; 16];
+        let fb = render_frame_bg(&rs, &bg_palette);
+        
+        // 边界：首像素
+        assert_eq!(fb.len(), 256 * 240 * 3, "首像素边界");
+    }
+
+    /// TDD 流程·第一步：异常路径。
+    #[test]
+    fn test_render_title_screen_exception_path() {
+        let mut rs = RenderState::default();
+        // 空态输入（异常路径）
+        let bg_palette = [0x0F; 16];
+        let fb = render_frame_bg(&rs, &bg_palette);
+        
+        // 异常路径：空态⇒背景色帧
+        assert_eq!(fb.len(), 256 * 240 * 3, "空态帧大小正确");
+    }
+}
+
+
+#[cfg(test)]
+mod tests_batch3_frame_sha {
+    use super::*;
+    use crate::state::RenderState;
+    fn fnv(bs: &[u8]) -> u64 { let mut h = 0xcbf2_9ce4_8422_2325u64; for b in bs { h ^= *b as u64; h = h.wrapping_mul(0x100_0000_01b3); } h }
+    #[test]
+    fn render_frame_full_sha_is_stable() {
+        let mut rs = RenderState::default();
+        let mut x = 0x0BADF00Du32;
+        for i in 0..0x800usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.nametable[i] = (x >> 24) as u8; }
+        for i in 0..0x2000usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.chr[i] = (x >> 24) as u8; }
+        rs.ppuctrl = 0xB0; rs.ppumask = 0x1E; rs.scroll_x = 5; rs.scroll_y = 7; rs.mirror = false;
+        let mut bg = [0u8; 16]; for i in 0..16 { bg[i] = i as u8; }
+        let mut spr = [0u8; 16]; for i in 0..16 { spr[i] = (0x10 + i) as u8; }
+        let mut oam = vec![0u8; 256];
+        for s in 0..64usize { oam[s*4]=(s*3) as u8; oam[s*4+1]=(s*2+1) as u8; oam[s*4+2]=(s&3) as u8; oam[s*4+3]=(s*5) as u8; }
+        assert_eq!(fnv(&render_frame(&rs, &bg, &spr, &oam)), 0xb49b8ef0c815ed45, "#495 full-frame sha 必须与迁移前相同");
     }
 }

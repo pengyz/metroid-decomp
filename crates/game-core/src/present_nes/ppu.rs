@@ -149,16 +149,7 @@ mod tests_fill_render_state {
 // refs 考证（bank:addr（A 级原文））：LoadGFX（bank07:C7AB）+LoadSamusGFX（bank07:C5DC）+
 // LoadGameData（bank07:CA72）。
 
-/// 游戏写径（填充 RenderState.nametable/CHR）——**boot 初值面（Power-on RAM（公式形））**
-/// （NT0 段 0x400←0/CHR 0x2000←0）。
-/// 【证伪更正（2026-10-23）】原 i%256 图案面被模拟器像素证据证伪（boot-title_f00030
-/// [4]/[5]=(0,0,0)（黑屏（Power-on RAM 初值=0））——正源=初值面（黑屏一致性）。
-/// room_id=保留参数（房间寻址留扩展缝（LoadGFX 07:C7AB 写径填充后走真实图形面））。
-pub fn fill_render_state(rs: &mut RenderState, room_id: u8) {
-    let _ = room_id;
-    // 纯清零语义在 `game-present-nes::ppu`（P1 乙批搬迁）；这里只做类型适配。
-    game_present_nes::ppu::clear_boot_render_state(&mut rs.nametable, &mut rs.chr);
-}
+pub use game_present_nes::ppu::fill_render_state;
 
 // ===== test_render_frame_matches_emulator 渲染帧一致性验证（TDD 件）=====
 

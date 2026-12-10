@@ -75,3 +75,10 @@ pub fn clear_boot_render_state(nametable: &mut [u8], chr: &mut [u8]) {
     nametable.iter_mut().take(0x400).for_each(|b| *b = 0);
     chr.iter_mut().take(0x2000).for_each(|b| *b = 0);
 }
+
+/// 游戏写径（填充 RenderState.nametable/CHR）——boot 初值面。
+/// 纯清零语义复用 `clear_boot_render_state`；`room_id` 保留参数。
+pub fn fill_render_state<V: crate::render::RenderView + ?Sized>(rs: &mut V, room_id: u8) {
+    let _ = room_id;
+    rs.clear_boot_state();
+}
