@@ -128,6 +128,8 @@ pub struct DrawRoomCursor {
     pub objects_drawn: u16,
     /// 下一步从哪个子步骤开始。
     pub stage: DrawRoomStage,
+    /// #505：#501 §4 的恢复记录（R2 边界快照）。
+    pub resume: RoomDrawResume,
 }
 
 /// 游标阶段（#496 §3.1 子集：对象环边界之外仍同步）。
@@ -137,6 +139,38 @@ pub enum DrawRoomStage {
     NextObject,
     /// `DrawRoom` 已结束（`$FF` 收尾或 `$FD` 转敌门环）。
     Done,
+}
+
+/// 跨拍交出模式（#505 §2：rom 模式按 ROM 语义在对象环边界交出；off 模式同一次跑完）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomDrawMode {
+    /// 一次跑完（默认；#500 前的口径，TAS/金值基线）。
+    Off,
+    /// 按 ROM 语义交出：每拍最多 `steps` 个对象边界（对象环边界=#496 的安全点）。
+    ObjectBudget(u32),
+}
+
+/// #501 §4 的 `ResumeKind`：恢复点种类（R1/R2）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumeKind {
+    /// R1 = `CheckUpdateNameTable 07:E54A` 入口（本像素已消费）。
+    CheckUpdateNameTable,
+    /// R2 = `SetupRoom 07:EA2D` 头部完成、`DrawRoom 07:EAAA` 之前。
+    SetupRoomDraw,
+}
+
+/// #501 §2.2 / §4：R2 恢复记录（字段名与 spec 表逐条对应，typed 快照）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomDrawResume {
+    pub kind: ResumeKind,
+    /// `$5A` RoomNumber（R2 时必须 <0xF0，DrawRoom 结束才 F0）。
+    pub room_number: u8,
+    /// `$33/$34` RoomPtr（下一对象首字节指针；R2 初值=房间流首字节）。
+    pub room_ptr: u16,
+    /// `$39/$3A` RoomRAMPtr（目标缓冲基址）。
+    pub room_ram_ptr: u16,
+    /// `$68` RoomPalette（`UpdateAttrib` 属性判据）。
+    pub room_palette: u8,
 }
 
 /// 单步结果。
@@ -175,6 +209,13 @@ pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<Draw
         room_palette,
         objects_drawn: 0,
         stage: DrawRoomStage::NextObject,
+        resume: RoomDrawResume {
+            kind: ResumeKind::SetupRoomDraw,
+            room_number: room,
+            room_ptr: base,
+            room_ram_ptr: mem.room().work_ptr(),
+            room_palette,
+        },
     })
 }
 
@@ -214,6 +255,7 @@ pub fn draw_room_step(mem: &mut crate::frame::Manager, cur: &mut DrawRoomCursor)
             draw_struct(mem, work, struct_idx, obj_palette, cur.room_palette);
             cur.room_stream_index += 3;
             cur.objects_drawn += 1;
+            cur.resume.room_ptr = cur.room_ram_base.wrapping_add((cur.room_stream_index as u16) & 0x3FFF);
             DrawRoomStep::Continue
         }
     }
@@ -2250,6 +2292,36 @@ mod tests_room_draw_cursor {
             assert_eq!(a.work_cycles, b.work_cycles, "room {room} work_cycles 必须一致（不得多计/漏计）");
             assert_eq!(a.room().number(), b.room().number(), "room {room} RoomNumber 必须一致");
         }
+    }
+
+    /// #505 模式绑定契约：ObjectBudget(1) 必暂停并留游标；Off 一次跑完无游标；两者 RoomRAM 一致。
+    #[test]
+    fn room_draw_mode_binds_and_switches() {
+        use super::{draw_room_staged, RoomDrawMode, StagedDrawOutcome};
+        let mut slow = Manager::default();
+        slow.room_draw_mode = RoomDrawMode::ObjectBudget(1);
+        let out = draw_room_staged(&mut slow, 5, 1);
+        assert_eq!(out, StagedDrawOutcome::Paused, "ObjectBudget(1) 须在对象边界交出");
+        assert!(slow.room_draw_cursor.is_some(), "暂停必须留下游标");
+        let Some(cur) = slow.room_draw_cursor else { unreachable!() };
+        assert_eq!(cur.resume.kind, super::ResumeKind::SetupRoomDraw);
+        assert_eq!(cur.resume.room_number, 5);
+        // 把暂停的游标逐拍排空（每拍 1 对象）→ 与一次性口径逐字节一致。
+        let mut guard = 0u32;
+        loop {
+            match draw_room_staged(&mut slow, 5, 1) {
+                StagedDrawOutcome::Paused => {}
+                StagedDrawOutcome::Done | StagedDrawOutcome::Enemies(_) => break,
+            }
+            guard += 1;
+            assert!(guard < 4096, "游标必须在 4096 拍内排空");
+        }
+        assert!(slow.room_draw_cursor.is_none(), "排空后不得留游标");
+        let mut fast = Manager::default();
+        fast.room_draw_mode = RoomDrawMode::Off;
+        let _ = draw_room(&mut fast, 5);
+        assert!(fast.room_draw_cursor.is_none(), "Off 模式不得留游标");
+        assert_eq!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "两模式 RoomRAM 必须一致");
     }
 
     /// 游标字段可保存/恢复（跨 tick 接线的结构前提）。

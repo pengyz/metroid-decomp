@@ -333,9 +333,9 @@ pub fn setup_room(mem: &mut Manager) {
     let palette = room_stream.and_then(|s| s.first().copied()).unwrap_or(0);
     mem.write_ram(0x0068, palette); // RoomPalette（**$68**——r25 址勘误修（旧 $36 随证形误））
     crate::world::room_draw::init_tables(mem);
-    if mem.room_draw_pause_rom {
+    if let crate::world::room_draw::RoomDrawMode::ObjectBudget(steps) = mem.room_draw_mode {
         use crate::world::room_draw::StagedDrawOutcome;
-        match crate::world::room_draw::draw_room_staged(mem, room, 9) {
+        match crate::world::room_draw::draw_room_staged(mem, room, steps) {
             StagedDrawOutcome::Done => {}
             StagedDrawOutcome::Enemies(ok) => {
                 if !ok { crate::unported!("bank07:EAD4"); }
