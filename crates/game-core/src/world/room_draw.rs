@@ -96,6 +96,29 @@ pub(crate) fn enemy_frame_cost(t: u8) -> u32 {
 ///
 /// 只在对象环边界（`AddToRoomPtr` 返回后）交出；`draw_struct/draw_struct_row` 仍同拍跑完
 ///（y 环/元 tile 环的切片需要把 draw_struct 的局部提升为游标，见 findings）。
+/// #509 R3：`DrawStruct` 中段恢复状态（结构流字节索引 + 行内元 tile 位置）。
+///
+/// 切点＝`DrawMetatile` 完成一次 4-tile 复制并 `UpdateAttrib` 之后（含行满换行与
+/// 行内计数递减）；`row_head` 表示下一步要先读行头（`EF2B` 的 `head` 解析）。
+/// 不可切点（4-tile 复制中途、`UpdateAttrib` 中途）不落此状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MidStruct {
+    /// 结构序号（`$10` 等价；structure 表下标）。
+    pub struct_idx: u8,
+    /// 结构流下一字节索引（行头或元 tile）。
+    pub idx: usize,
+    /// 当前行基址（`$37/$38` 等价；每行 +$40）。
+    pub work: u16,
+    /// 当前行下一元 tile 目标（行头已解析时有效）。
+    pub row_ptr: u16,
+    /// 当前行剩余元 tile 计（`$0E`）。
+    pub counter: u8,
+    /// 下一步是否先读行头。
+    pub row_head: bool,
+    /// 本对象 palette（`$67`）。
+    pub obj_palette: u8,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrawRoomCursor {
     /// 当前区（0..5）；ROM `InArea & $0F`。
@@ -128,6 +151,8 @@ pub struct DrawRoomCursor {
     pub objects_drawn: u16,
     /// 下一步从哪个子步骤开始。
     pub stage: DrawRoomStage,
+    /// #509 R3：结构行内中段状态（None=对象边界）。
+    pub mid: Option<MidStruct>,
     /// #505：#501 §4 的恢复记录（R2 边界快照）。
     pub resume: RoomDrawResume,
 }
@@ -157,6 +182,8 @@ pub enum ResumeKind {
     CheckUpdateNameTable,
     /// R2 = `SetupRoom 07:EA2D` 头部完成、`DrawRoom 07:EAAA` 之前。
     SetupRoomDraw,
+    /// R3 = `DrawRoom` 中段（结构行内的元 tile 边界，`#509`）。
+    DrawRoomMid,
 }
 
 /// #501 §2.2 / §4：R2 恢复记录（字段名与 spec 表逐条对应，typed 快照）。
@@ -209,6 +236,7 @@ pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<Draw
         room_palette,
         objects_drawn: 0,
         stage: DrawRoomStage::NextObject,
+        mid: None,
         resume: RoomDrawResume {
             kind: ResumeKind::SetupRoomDraw,
             room_number: room,
@@ -225,6 +253,16 @@ pub fn draw_room_step(mem: &mut crate::frame::Manager, cur: &mut DrawRoomCursor)
     let Some(stream) = game_data::assets::room_streams(area).and_then(|ss| ss.get(cur.room as usize)) else {
         return DrawRoomStep::Done;
     };
+    if let Some(mut m) = cur.mid.take() {
+        if mid_step(mem, area, &mut m, cur.room_palette) {
+            cur.mid = Some(m);
+            cur.resume.kind = ResumeKind::DrawRoomMid;
+            return DrawRoomStep::Continue;
+        }
+        cur.resume.kind = ResumeKind::SetupRoomDraw;
+        // 结构结束：对象已在开始时推进，本步继续读下一个对象字节。
+        return DrawRoomStep::Continue;
+    }
     let i = cur.room_stream_index;
     let Some(&b) = stream.get(i) else { return DrawRoomStep::Done };
     match b {
@@ -252,8 +290,16 @@ pub fn draw_room_step(mem: &mut crate::frame::Manager, cur: &mut DrawRoomCursor)
             let y = (pos >> 4) as u16;
             let x = (pos & 0x0F) as u16;
             let work = cur.room_ram_base + y * 0x40 + x * 2;
-            draw_struct(mem, work, struct_idx, obj_palette, cur.room_palette);
             cur.room_stream_index += 3;
+            if mem.room_draw_mode == RoomDrawMode::Off {
+                draw_struct(mem, work, struct_idx, obj_palette, cur.room_palette);
+            } else {
+                let Some(m) = mid_begin(area, struct_idx, work, obj_palette) else {
+                    return DrawRoomStep::Done;
+                };
+                cur.mid = Some(m);
+                cur.resume.kind = ResumeKind::DrawRoomMid;
+            }
             cur.objects_drawn += 1;
             cur.resume.room_ptr = cur.room_ram_base.wrapping_add((cur.room_stream_index as u16) & 0x3FFF);
             DrawRoomStep::Continue
@@ -297,6 +343,64 @@ pub fn draw_room_staged(mem: &mut crate::frame::Manager, room: u8, steps: u32) -
     }
     mem.room_draw_cursor = Some(cur);
     StagedDrawOutcome::Paused
+}
+
+/// #509 R3：进入结构行流的中段状态。
+fn mid_begin(area: u8, struct_idx: u8, work: u16, obj_palette: u8) -> Option<MidStruct> {
+    let structures = game_data::assets::structures(area)?;
+    structures.get(struct_idx as usize)?;
+    Some(MidStruct { struct_idx, idx: 0, work, row_ptr: 0, counter: 0, row_head: true, obj_palette })
+}
+
+/// #509 R3：处理**一个元 tile 边界**（`DrawMetatile` 完成 4-tile+UpdateAttrib 之后）。
+/// 返回 `true`=仍在中段；`false`=结构结束（含 0xFF/越界/流尽）。
+fn mid_step(mem: &mut crate::frame::Manager, area: u8, m: &mut MidStruct, room_palette: u8) -> bool {
+    let Some(data) = game_data::assets::structures(area).and_then(|ss| ss.get(m.struct_idx as usize)) else { return false };
+    if m.row_head {
+        let Some(head) = data.get(m.idx).copied() else { return false };
+        if head == 0xFF {
+            return false;
+        }
+        m.idx += 1;
+        mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_ROW_CYCLES);
+        let count = match head & 0x0F { 0 => 16u8, n => n };
+        let x_off = ((head >> 4) as u16) * 2;
+        m.row_ptr = m.work + x_off;
+        m.counter = count;
+        m.row_head = false;
+    }
+    if metatile_out_of_bounds(m.row_ptr) {
+        return false;
+    }
+    let Some(mt) = data.get(m.idx).copied() else { return false };
+    m.idx += 1;
+    mem.work_cycles = mem.work_cycles.wrapping_add(if m.obj_palette == room_palette {
+        LOAD_MT_FAST
+    } else {
+        LOAD_MT_FULL
+    });
+    let Some(metatile) = game_data::assets::metatile_defs(area) else {
+        crate::unported!("bank07:959A-metatile-area");
+    };
+    let mt_base = (mt as usize) * 4;
+    for k in 0..4u16 {
+        let tile = metatile.get(mt_base + k as usize).copied().unwrap_or(0);
+        let at = m.row_ptr.wrapping_add(TILE_POS[k as usize]);
+        mem.write_wram(at, tile);
+    }
+    update_attrib(mem, m.row_ptr, m.obj_palette, room_palette);
+    m.row_ptr = m.row_ptr.wrapping_add(2);
+    if m.row_ptr & 0x1F == 0 {
+        m.idx += (m.counter as usize) - 1;
+        m.counter = 0;
+    } else {
+        m.counter -= 1;
+    }
+    if m.counter == 0 {
+        m.work = m.work.wrapping_add(0x40);
+        m.row_head = true;
+    }
+    true
 }
 
 /// DrawStruct（$EF8C）——结构行流（行头+元 tile 流至 $FF）。
@@ -2304,7 +2408,9 @@ mod tests_room_draw_cursor {
         assert_eq!(out, StagedDrawOutcome::Paused, "ObjectBudget(1) 须在对象边界交出");
         assert!(slow.room_draw_cursor.is_some(), "暂停必须留下游标");
         let Some(cur) = slow.room_draw_cursor else { unreachable!() };
-        assert_eq!(cur.resume.kind, super::ResumeKind::SetupRoomDraw);
+        // #509 R3：暂停点从对象边界改为结构行内 ⇒ 首次交出即 DrawRoomMid。
+        assert_eq!(cur.resume.kind, super::ResumeKind::DrawRoomMid, "R3 后交出点=结构行内");
+        assert!(cur.mid.is_some(), "R3 后首次交出必须带 mid 状态");
         assert_eq!(cur.resume.room_number, 5);
         // 把暂停的游标逐拍排空（每拍 1 对象）→ 与一次性口径逐字节一致。
         let mut guard = 0u32;
@@ -2335,5 +2441,41 @@ mod tests_room_draw_cursor {
         assert_eq!(cur.stage, super::DrawRoomStage::NextObject);
         assert!(matches!(first, DrawRoomStep::Continue | DrawRoomStep::Done | DrawRoomStep::Enemies(_)));
         assert!(resumed.room_stream_index >= cur.room_stream_index);
+    }
+
+    /// #509 R3：`ObjectBudget(1)` 第一次交出必须停在**结构行内**（`mid.is_some()`），
+    /// 而不是对象边界；继续排空到 Done 后 RoomRAM 与 Off 一次性口径逐字节一致。
+    ///
+    /// 先红证据：改前 `DrawRoomCursor` 无 `mid` 字段且在对象边界一步完成整个结构，
+    /// 本测试在改前 HEAD 上编译失败；行为对照用 Off 快照给出。
+    #[test]
+    fn staged_pauses_mid_struct_then_matches_oneshot() {
+        use super::{draw_room_staged, RoomDrawMode, StagedDrawOutcome};
+        let room = 5u8;
+        let mut slow = Manager::default();
+        slow.room_draw_mode = RoomDrawMode::ObjectBudget(1);
+        let out = draw_room_staged(&mut slow, room, 1);
+        assert_eq!(out, StagedDrawOutcome::Paused, "ObjectBudget(1) 须交出");
+        let cur = slow.room_draw_cursor.expect("暂停必须留游标");
+        assert!(cur.mid.is_some(), "R3：交出点必须在结构行内（mid 状态）");
+        assert_eq!(cur.resume.kind, super::ResumeKind::DrawRoomMid, "恢复点须标 R3");
+        // 中段快照必须不是终值（否则说明一步跑完了整对象）。
+        let mut fast = Manager::default();
+        fast.room_draw_mode = RoomDrawMode::Off;
+        let _ = draw_room(&mut fast, room);
+        assert_ne!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "中段快照不得等于终值");
+        // 排空到 Done → 与一次性逐字节一致。
+        let mut guard = 0u32;
+        loop {
+            match draw_room_staged(&mut slow, room, 1) {
+                StagedDrawOutcome::Paused => {}
+                StagedDrawOutcome::Done | StagedDrawOutcome::Enemies(_) => break,
+            }
+            guard += 1;
+            assert!(guard < 200_000, "元 tile 粒度排空也须有上界");
+        }
+        assert!(slow.room_draw_cursor.is_none());
+        assert_eq!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "R3 续跑终值须与 Off 一致");
+        assert_eq!(slow.work_cycles, fast.work_cycles, "周期累加须一致");
     }
 }
