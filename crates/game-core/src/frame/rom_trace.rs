@@ -31,6 +31,10 @@ pub struct FrameRomTrace {
     pub slots: [SlotTrace; 6],
     /// #482：每槽 `EnemyMoveOnePixelDown` 成功写 y 的次数（只读计数）。
     pub ens_y_steps: [u32; 6],
+    /// #510：`07:C0BC`（MainLoop 入口）执行次数。
+    pub c0bc: u32,
+    /// #510：`07:C0C5`（`INC $2D`，一次迭代收口）执行次数。
+    pub c0c5: u32,
     /// #482：每槽末次下移失败种类：0=瓦撞（$00=0），1=离屏回滚（$00=1），0 兼「未失败」。
     pub ens_move_fail: [u8; 6],
 }
@@ -39,8 +43,8 @@ impl FrameRomTrace {
     /// 一帧一行 JSON（字段顺序固定；供与 emu cputrace 并排比对）。
     pub fn to_json_line(&self, frame: u64) -> String {
         let mut s = format!(
-            "{{\"f\":{},\"f345\":{},\"f351\":{},\"f3aa\":{},\"f37f\":{},\"uip\":{},\"slots\":[",
-            frame, self.f345, self.f351, self.f3aa, self.f37f, self.uip);
+            "{{\"f\":{},\"f345\":{},\"f351\":{},\"f3aa\":{},\"f37f\":{},\"uip\":{},\"c0bc\":{},\"c0c5\":{},\"slots\":[",
+            frame, self.f345, self.f351, self.f3aa, self.f37f, self.uip, self.c0bc, self.c0c5);
         for (i, sl) in self.slots.iter().enumerate() {
             if i > 0 {
                 s.push(',');
@@ -133,6 +137,16 @@ pub fn note_f37f() {
     C.with(|c| c.borrow_mut().f37f += 1);
 }
 
+
+/// #510：`07:C0BC` 入口计数（与 `uip` 同点，独立字段便于双键表并排）。
+pub fn note_c0bc() {
+    C.with(|c| c.borrow_mut().c0bc += 1);
+}
+
+/// #510：`07:C0C5`（`INC $2D`）计数；只在迭代收口自增点调用。
+pub fn note_c0c5() {
+    C.with(|c| c.borrow_mut().c0c5 += 1);
+}
 pub fn note_uip() {
     if !is_enabled() {
         return;

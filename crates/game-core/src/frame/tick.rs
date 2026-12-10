@@ -309,7 +309,7 @@ pub fn main_loop_iter(mem: &mut Manager) {
         if let Some(ok) = enemies { if !ok { crate::unported!("bank07:EAD4"); } }
         mem.draw_interrupted = false;
         crate::world::update::update_world_post_samus(mem);
-        mem.set_frame_count(mem.frame_count().wrapping_add(1));
+        { crate::frame::rom_trace::note_c0c5(); mem.set_frame_count(mem.frame_count().wrapping_add(1)); }
         mem.write_ram(crate::ram_map::NMI_STATUS, 0);
         return;
     }
@@ -320,7 +320,7 @@ pub fn main_loop_iter(mem: &mut Manager) {
     // 游标值域（<0x1E）——与 F4 孤儿规则零碰撞。
     if mem.title_cursor == 0xFF {
         mem.title_cursor = 0;
-        mem.set_frame_count( mem.frame_count().wrapping_add(1));
+        { crate::frame::rom_trace::note_c0c5(); mem.set_frame_count( mem.frame_count().wrapping_add(1)); }
         mem.write_ram(crate::ram_map::NMI_STATUS, 0);
         return;
     }
@@ -339,6 +339,7 @@ pub fn main_loop_iter(mem: &mut Manager) {
     // 新的 MainLoop 入口（asm `inc FrameCount`/`jmp C0BC` 未执行）——不计 UIP。
     if !continuation {
         crate::frame::rom_trace::note_uip();
+        crate::frame::rom_trace::note_c0bc();
     }
     if !continuation {
         random_numbers(mem); // C000（唤醒后首件）
@@ -361,7 +362,7 @@ pub fn main_loop_iter(mem: &mut Manager) {
         // `iter_span_fc` 收口，单增不重）——与 asm「等待全部兑现后才 inc」同相。
         mem.iter_span_fc = true;
     } else if !mem.title_no_return && !mem.fc_inced_this_tick {
-        mem.set_frame_count( mem.frame_count().wrapping_add(1));
+        { crate::frame::rom_trace::note_c0c5(); mem.set_frame_count( mem.frame_count().wrapping_add(1)); }
     }
     mem.title_no_return = false;
     mem.fc_inced_this_tick = false;

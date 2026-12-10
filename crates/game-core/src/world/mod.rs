@@ -62,3 +62,6 @@ impl crate::frame::Manager {
         crate::world::room_draw::COLUMN_STREAM_CYCLES;
     pub(crate) const WORLD_FRAME_CYCLES: u32 = crate::world::room_draw::FRAME_CYCLES;
 }
+
+// #510：壳层 rom 模式入口只需要模式枚举（模块本身仍 crate 私有）。
+pub use room_draw::RoomDrawMode;

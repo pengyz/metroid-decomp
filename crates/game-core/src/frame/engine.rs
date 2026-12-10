@@ -164,6 +164,12 @@ impl FrameEngine {
     /// 【#370】壳层只读快照面：调试/脚本/trace 路径读 RAM、房间装载相位、
     /// NMI 使能都走这里，不再直接读 `engine.mem`。写面（poke/起点注入）仍由
     /// `Manager` 承担，留待后续卡。
+    /// #510：rom 模式端到端入口（`--room-draw-mode rom` ⇒ `ObjectBudget(1)`）。
+    /// 默认 `Off`；只改 `DrawRoom` 交出粒度，不改判定/金值。
+    pub fn set_room_draw_mode(&mut self, mode: crate::world::room_draw::RoomDrawMode) {
+        self.mem.room_draw_mode = mode;
+    }
+
     pub fn debug_view(&self) -> DebugView<'_> {
         DebugView { engine: self }
     }

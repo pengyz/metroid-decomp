@@ -26,6 +26,8 @@ fn main() {
     let mut wram_out: Option<String> = None;
     let mut poke_specs: Vec<String> = Vec::new();
     let mut start_room_spec: Option<String> = None;
+    // #510：rom 模式（DrawRoom 按对象边界交出）。默认 off。
+    let mut room_draw_mode_rom = false;
     let mut start_map_spec: Option<String> = None;
     let mut start_pos_spec: Option<String> = None;
     let mut start_area: Option<u8> = None;
@@ -62,6 +64,17 @@ fn main() {
             "--wram-out" => wram_out = args.next(),
             "--poke" => poke_specs.push(args.next().unwrap_or_default()),
             "--start-room" => start_room_spec = args.next(),
+            "--room-draw-mode" => {
+                let v = args.next().unwrap_or_default();
+                match v.as_str() {
+                    "off" => room_draw_mode_rom = false,
+                    "rom" => room_draw_mode_rom = true,
+                    other => {
+                        eprintln!("--room-draw-mode 只接受 off|rom（收到 {other:?}）");
+                        std::process::exit(2);
+                    }
+                }
+            }
             "--start-map" => start_map_spec = args.next(),
             "--start-pos" => start_pos_spec = args.next(),
             "--start-area" => {
@@ -146,6 +159,11 @@ fn main() {
     }
 
     let mut driver = game_shell_pc::CoreDriver::new();
+    if room_draw_mode_rom {
+        driver.engine.set_room_draw_mode(
+            game_core::world::RoomDrawMode::ObjectBudget(1),
+        );
+    }
     if let Some(path) = &lag_oracle_path {
         match load_lag_oracle_sidecar(path) {
             Ok(frames) => {
