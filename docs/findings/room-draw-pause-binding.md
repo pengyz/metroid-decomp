@@ -51,3 +51,18 @@ pub struct RoomDrawResume { kind, room_number /*$5A*/, room_ptr /*$33/$34*/, roo
 - 能落的：模式绑定 API + R2 恢复记录类型 + 单测（`46 passed`）。
 - 不能落的：R1 接线、f482–f485 双键表、`capture_seam` 模式分支——缺口如 §4。
 - 建议：#505 按「部分交付 + 否证」收口；R1 与 `--room-draw-mode` 开关各开实现卡（写面含 `crates/game-oracle/src/bin/`、`crates/game-core/src/world/scroll*`）。
+
+## 6. 恢复字段清单 ↔ `docs/spec/setup-room-resume.md`（逐条对照）
+
+| # | 规格字段（#501 §2.1/§4） | 本卡落点 | 区间/写点 | 状态 |
+|---|---|---|---|---|
+| 1 | 房间号 `$5A` | `RoomDrawResume.room_number` | R1 入口前写作；恢复后只读 | 已落树 |
+| 2 | `RoomPtr` `$33/$34` | `RoomDrawResume.room_ptr` | `setup_room` 解析后、`draw_room_begin` 前 | 已落树（每对象推进刷新） |
+| 3 | RoomRAM 指针 `$39/$3A` | `RoomDrawResume.room_ram_ptr` | `SelectRoomRAM` 后、`draw_room_begin` 前 | 已落树 |
+| 4 | 房间调色板 `$68` | `RoomDrawResume.room_palette` | `draw_room_begin` 建游标时 | 已落树 |
+| 5 | 恢复种类（R1/R2） | `ResumeKind{CheckUpdateNameTable,SetupRoomDraw}` | 建游标时写；R1 门读 | 已落树 |
+| 6 | R1：本像素已消费（不重放滚动/GetRoomNum） | `Manager.check_name_table_resume`（下一拍清）+ `scroll.rs::name_table_r1_gate`（non-Off 且 `draw_interrupted` 时本拍不跑名表核） | `07:E54A` 入口/`E54D` 返回点的 Rust 对应处 | **部分**：入口门已落；「像素已消费」由滚动帧推进本身保证，没有独立的 1-bit 字段 |
+| 7 | R2：DrawRoom 对象环恢复索引 | `DrawRoomCursor.object_index`（#498） | `draw_room_begin`/`step_room` | 已落树（#498 已验） |
+| 8 | 空拍（f484） | `RoomDrawCursor` 暂停 + `room_draw_cursor.is_some()` 早退 | tick 末尾 | 已落树（rom 模式实测无冻结） |
+
+> 未做：第 6 行的独立「像素已消费」1-bit 字段（规格原文要求）；原因=滚动像素推进发生在 `scroll_*` 内联，独立 bit 需要把 `scroll_right/left` 的像素循环改成可恢复形态，属新写面。
