@@ -27,3 +27,28 @@ pub fn nt_offset_with(nt_plus1: u8, mirror: bool) -> usize {
 
 /// 帧缓冲：256×240×RGB（与旧路径同型）。
 pub type FrameBuffer = Vec<u8>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 抽壳前后逐值等价指纹：FNV-1a 64 覆盖 mirror∈{false,true} × nt_plus1∈0..=255。
+    /// 期望值由迁移前实现（`game-core/src/present_nes/render.rs` @79deed2e^ 的
+    /// `nt_offset_with`）离线枚举算出——若两版任一差异，指纹必变。
+    #[test]
+    fn nt_offset_table_matches_pre_migration_fingerprint() {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for mirror in [false, true] {
+            for x in 0u16..=255 {
+                let off = nt_offset_with(x as u8, mirror) as u16;
+                for b in off.to_le_bytes() {
+                    h ^= b as u64;
+                    h = h.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(h, 0xa753_c6d2_d290_9b25, "nt_offset_with 表指纹改变");
+        assert_eq!(nt_offset(2), 0x400);
+        assert_eq!(nt_offset(3), 0);
+    }
+}
