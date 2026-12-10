@@ -10,34 +10,13 @@
 
 use crate::state::RenderState;
 
-pub use game_present_nes::render::{nt_offset, nt_offset_with};
-pub use game_present_nes::render::FrameBuffer;
+pub use game_present_nes::render::{
+    bg_lookup, bg_pix_grid, clear_name_table, clear_name_tables, nt_offset, nt_offset_with,
+    render_frame_bg, FrameBuffer, RenderView,
+};
 use super::{enemy_sprite, gfx, ppu, vram};
 
 /// 名表区映射（NT 号→frame/render.rs nametable vec 偏移——垂直镜像 NT2→0/NT3→1）。
-/// ClearNameTable（$C175）：单名表填充环（名表+属性整块 $400B←fill）+
-/// RAM 面（$00←fill/$01←NT+1/$FF&=~$04——PPUCTRL INCR_DOWN 清）。
-pub fn clear_name_table(rs: &mut RenderState, nt_plus1: u8, fill: u8, ppuctrl: u8)
-    -> (Vec<(u16, u8)>, u8) {
-    let off = nt_offset_with(nt_plus1, rs.mirror);
-    for b in rs.nametable[off..off + 0x400].iter_mut() {
-        *b = fill;
-    }
-    let new_ctrl = ppuctrl & !0x04;
-    (vec![(0x0000, fill), (0x0001, nt_plus1), (0x00FF, new_ctrl)], new_ctrl)
-}
-
-/// ClearNameTables（$C158）：NT0 恒清+模式分路（Play⇒NT1；EndGame(0x1D)⇒NT2 否则 NT1）。
-/// 返回 (RAM 写事件, 新 PPUCTRL)。
-pub fn clear_name_tables(rs: &mut RenderState, game_mode: u8, title_routine: u8, ppuctrl: u8)
-    -> (Vec<(u16, u8)>, u8) {
-    let (mut events, ctrl) = clear_name_table(rs, 1, 0xFF, ppuctrl);
-    let nt2 = game_mode != 0 && title_routine == 0x1D;
-    let nt_plus1 = if nt2 { 3 } else { 2 };
-    let (ev2, ctrl2) = clear_name_table(rs, nt_plus1, 0xFF, ctrl);
-    events.extend(ev2);
-    (events, ctrl2)
-}
 
 #[cfg(test)]
 mod tests {
@@ -122,97 +101,6 @@ mod tests {
 /// NES 64 色调色板（RGB 三元组烘焙——白名单面参照 spec §3）。
 pub use game_data::render::render_data::NES_PALETTE;
 
-/// 【V1 摄像机】屏像素→名表环查点（asm 硬件形）：wx=x+PPUSCROLL_X、wy=y+PPUSCROLL_Y；
-/// 双屏环（竖镜 $2000/$2C00——ToggleNameTable^=3；名表选位=PPUCTRL bit0）：
-/// ring_x=wx mod 512⇒(nt_off=(nt0+wx/256)&1)*0x400+列；wy mod 240⇒行。
-/// 返回 (名表偏移, tile 索引位置, fine x/y)。
-fn bg_lookup(rs: &RenderState, x: usize, y: usize) -> (usize, usize, (usize, usize)) {
-    let wx_full = x + rs.scroll_x as usize;
-    let wy_full = y + rs.scroll_y as usize;
-    // 【2026-11-22 修正】页选择分两形（此前只按 X 选页 ⇒ 竖滚房第二竖屏永不可见）：
-    // - 横滚房（`mirror=false`）：环宽 512，`wx/256` 翻元表 bit0（`$2000`↔`$2400`）。
-    // - 竖滚房（`mirror=true`）：环高 480，`wy/240` 翻元表 bit1（`$2000`↔`$2800`）——
-    //   硬件上粗 Y 溢出 240 时 `inc` PPUCTRL bit1 并清零粗 Y（`stream_row_kick`
-    //   写 `$2000`/`$2C00` 两页即此形，`world/camera/scroll.rs:142-156`）。
-    let mut page = (rs.ppuctrl & 0x03) as usize;
-    if rs.mirror {
-        page ^= ((wy_full / 240) & 1) << 1;
-    } else {
-        page ^= (wx_full / 256) & 1;
-    }
-    let nt = nt_offset_with((page as u8).wrapping_add(1), rs.mirror);
-    let wx = wx_full & 0xFF;
-    let wy = wy_full % 240;
-    let col = wx / 8;
-    let row = wy / 8;
-    let idx = nt + row * 32 + col;
-    (nt, idx, ((wx & 7), (wy & 7)))
-}
-
-/// BG 像素值网格（0=背景/透明面——**精灵优先级硬件真值**：BG pix≠0 即遮挡精灵，
-/// 与调色板渲染出的颜色无关（pix≠0 可渲染成黑——logo 暗瓦实证））。
-fn bg_pix_grid(rs: &RenderState) -> Vec<u8> {
-    let pat_base = if rs.ppuctrl & 0x10 != 0 { 0x1000usize } else { 0 };
-    let mut grid = vec![0u8; 256 * 240];
-    for y in 0..240usize {
-        for x in 0..256usize {
-            let (_nt, idx, (fine_x, fine_y)) = bg_lookup(rs, x, y);
-            let tile = rs.nametable.get(idx).copied().unwrap_or(0) as usize;
-            let lo = rs.chr.get(pat_base + tile * 16 + fine_y).copied().unwrap_or(0);
-            let hi = rs.chr.get(pat_base + tile * 16 + fine_y + 8).copied().unwrap_or(0);
-            let bit = 7 - fine_x;
-            grid[y * 256 + x] = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-        }
-    }
-    grid
-}
-
-/// BG 帧渲染（s6-9 §1 BG-only 面）：名表（nt0 视图 $2000-$23FF+属性 $3C0-$3FF）+
-/// CHR 双位面→256×240 RGB。
-/// bg_palette=16B（4 组×4 色——组 0 色 0=背景色）；rs.nametable[0..0x400]=NT0。
-/// 【2026-10-24 补】BG 图案表选=PPUCTRL bit4（`$0000/$1000`——boot $FF=0x90 ⇒ $1000；
-/// 漏此前 tile $8C 误读 SAMUS 块 $08C0，golden 为 TITLE 块 $18C0 尖刺——f30 对拍根因）。
-pub fn render_frame_bg(rs: &RenderState, bg_palette: &[u8; 16]) -> FrameBuffer {
-    let mut fb = vec![0u8; 256 * 240 * 3];
-    // 【PPUMASK 门控（A 级）】bit3=BG 可见：asm `ScreenOff: ; 07:C439`
-    // `lda PPUMASK_ZP / and #~(PPUMASK_BG_ON|PPUMASK_OBJ_ON)`，真寄存器由 NMI 里
-    // `WritePPUCtrl`（:517 `sta PPUMASK`）落（prg7_engine.asm）。关时整屏只剩背景色
-    // `$3F00`（palette 组 0 色 0）——emu 渲染关窗口实测单色帧（case-password-justin
-    // f1191-f1197 = 258B/1 色）即此面；未建模时 rust 照画密码屏（旧 2063px 差）。
-    if rs.ppumask & 0x08 == 0 {
-        let rgb = NES_PALETTE[(bg_palette[0] & 0x3F) as usize];
-        for px in fb.chunks_exact_mut(3) {
-            px[0] = rgb[0];
-            px[1] = rgb[1];
-            px[2] = rgb[2];
-        }
-        return fb;
-    }
-    let grid = bg_pix_grid(rs);
-    for y in 0..240usize {
-        for x in 0..256usize {
-            let (nt, idx, _f) = bg_lookup(rs, x, y);
-            let tile_y = (idx - nt) / 32;
-            let tile_x = (idx - nt) % 32;
-            let pix = grid[y * 256 + x];
-            // 属性表象限（32×32——$3C0 段——名表环同径）
-            let ax = tile_x / 4;
-            let ay = tile_y / 4;
-            let attr = rs.nametable.get(nt + 0x3C0 + ay * 8 + ax).copied().unwrap_or(0);
-            let q = ((tile_y & 2) >> 0) | ((tile_x & 2) >> 1); // 象限位（r16 修：标准序=低位 x、高位 y——位序互换曾致非对称 attr 选错组）
-            let pal_group = (attr >> (q * 2)) & 0x03;
-            let pal_index = if pix == 0 {
-                bg_palette[0] // 背景色（组 0 色 0）
-            } else {
-                bg_palette[(pal_group as usize) * 4 + pix as usize]
-            };
-            let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
-            let o = (y * 256 + x) * 3;
-            fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
-        }
-    }
-    fb
-}
 
 /// 全帧渲染（BG+精灵——S6-10 视觉腿完整面）。
 /// oam=$0200-$02FF 影子（64×[y,tile,attr,x]）；sprite_palette=16B（$3F10-$3F1F 面，
@@ -734,3 +622,38 @@ mod tests_ppumask_gate {
     }
 }
 
+impl game_present_nes::render::RenderView for RenderState {
+    fn scroll_x(&self) -> u8 { self.scroll_x }
+    fn scroll_y(&self) -> u8 { self.scroll_y }
+    fn ppuctrl(&self) -> u8 { self.ppuctrl }
+    fn ppumask(&self) -> u8 { self.ppumask }
+    fn mirror(&self) -> bool { self.mirror }
+    fn nametable(&self) -> &[u8] { &self.nametable }
+    fn nametable_mut(&mut self) -> &mut [u8] { &mut self.nametable }
+    fn chr(&self) -> &[u8] { &self.chr }
+}
+
+#[cfg(test)]
+mod tests_batch2_frame_sha {
+    use super::*;
+    use crate::state::RenderState;
+
+    fn fnv(bs: &[u8]) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for b in bs { h ^= *b as u64; h = h.wrapping_mul(0x100_0000_01b3); }
+        h
+    }
+
+    #[test]
+    fn render_frame_bg_frame_sha_is_stable() {
+        let mut rs = RenderState::default();
+        let mut x = 0x1234_5678u32;
+        for i in 0..0x800usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.nametable[i] = (x >> 24) as u8; }
+        for i in 0..0x2000usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.chr[i] = (x >> 24) as u8; }
+        rs.ppuctrl = 0x90; rs.ppumask = 0x1E; rs.scroll_x = 3; rs.scroll_y = 5; rs.mirror = true;
+        let mut pal = [0u8; 16];
+        for i in 0..16 { pal[i] = i as u8; }
+        let fb = render_frame_bg(&rs, &pal);
+        assert_eq!(fnv(&fb), 0xa3a0c073f0aebcc2, "#494 帧输出 sha 必须与迁移前相同");
+    }
+}

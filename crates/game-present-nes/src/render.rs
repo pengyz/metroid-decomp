@@ -3,6 +3,8 @@
 //! 出自 `crates/game-core/src/present_nes/render.rs`（#493），行为逐字节不变；
 //! game-core 该文件改为 re-export。
 
+use crate::ppu::NES_PALETTE;
+
 pub fn nt_offset(nt_plus1: u8) -> usize {
     nt_offset_with(nt_plus1, false)
 }
@@ -51,4 +53,131 @@ mod tests {
         assert_eq!(nt_offset(2), 0x400);
         assert_eq!(nt_offset(3), 0);
     }
+}
+
+pub trait RenderView {
+    fn scroll_x(&self) -> u8;
+    fn scroll_y(&self) -> u8;
+    fn ppuctrl(&self) -> u8;
+    fn ppumask(&self) -> u8;
+    fn mirror(&self) -> bool;
+    fn nametable(&self) -> &[u8];
+    fn nametable_mut(&mut self) -> &mut [u8];
+    fn chr(&self) -> &[u8];
+}
+
+/// ClearNameTable（$C175）：单名表填充环（名表+属性整块 $400B←fill）+
+/// RAM 面（$00←fill/$01←NT+1/$FF&=~$04——PPUCTRL INCR_DOWN 清）。
+pub fn clear_name_table<V: RenderView + ?Sized>(rs: &mut V, nt_plus1: u8, fill: u8, ppuctrl: u8)
+    -> (Vec<(u16, u8)>, u8) {
+    let off = nt_offset_with(nt_plus1, rs.mirror());
+    for b in rs.nametable_mut()[off..off + 0x400].iter_mut() {
+        *b = fill;
+    }
+    let new_ctrl = ppuctrl & !0x04;
+    (vec![(0x0000, fill), (0x0001, nt_plus1), (0x00FF, new_ctrl)], new_ctrl)
+}
+
+/// ClearNameTables（$C158）：NT0 恒清+模式分路（Play⇒NT1；EndGame(0x1D)⇒NT2 否则 NT1）。
+/// 返回 (RAM 写事件, 新 PPUCTRL)。
+pub fn clear_name_tables<V: RenderView + ?Sized>(rs: &mut V, game_mode: u8, title_routine: u8, ppuctrl: u8)
+    -> (Vec<(u16, u8)>, u8) {
+    let (mut events, ctrl) = clear_name_table(rs, 1, 0xFF, ppuctrl);
+    let nt2 = game_mode != 0 && title_routine == 0x1D;
+    let nt_plus1 = if nt2 { 3 } else { 2 };
+    let (ev2, ctrl2) = clear_name_table(rs, nt_plus1, 0xFF, ctrl);
+    events.extend(ev2);
+    (events, ctrl2)
+}
+
+/// 【V1 摄像机】屏像素→名表环查点（asm 硬件形）：wx=x+PPUSCROLL_X、wy=y+PPUSCROLL_Y；
+/// 双屏环（竖镜 $2000/$2C00——ToggleNameTable^=3；名表选位=PPUCTRL bit0）：
+/// ring_x=wx mod 512⇒(nt_off=(nt0+wx/256)&1)*0x400+列；wy mod 240⇒行。
+/// 返回 (名表偏移, tile 索引位置, fine x/y)。
+pub fn bg_lookup<V: RenderView + ?Sized>(rs: &V, x: usize, y: usize) -> (usize, usize, (usize, usize)) {
+    let wx_full = x + rs.scroll_x() as usize;
+    let wy_full = y + rs.scroll_y() as usize;
+    // 【2026-11-22 修正】页选择分两形（此前只按 X 选页 ⇒ 竖滚房第二竖屏永不可见）：
+    // - 横滚房（`mirror=false`）：环宽 512，`wx/256` 翻元表 bit0（`$2000`↔`$2400`）。
+    // - 竖滚房（`mirror=true`）：环高 480，`wy/240` 翻元表 bit1（`$2000`↔`$2800`）——
+    //   硬件上粗 Y 溢出 240 时 `inc` PPUCTRL bit1 并清零粗 Y（`stream_row_kick`
+    //   写 `$2000`/`$2C00` 两页即此形，`world/camera/scroll.rs:142-156`）。
+    let mut page = (rs.ppuctrl() & 0x03) as usize;
+    if rs.mirror() {
+        page ^= ((wy_full / 240) & 1) << 1;
+    } else {
+        page ^= (wx_full / 256) & 1;
+    }
+    let nt = nt_offset_with((page as u8).wrapping_add(1), rs.mirror());
+    let wx = wx_full & 0xFF;
+    let wy = wy_full % 240;
+    let col = wx / 8;
+    let row = wy / 8;
+    let idx = nt + row * 32 + col;
+    (nt, idx, ((wx & 7), (wy & 7)))
+}
+
+/// BG 像素值网格（0=背景/透明面——**精灵优先级硬件真值**：BG pix≠0 即遮挡精灵，
+/// 与调色板渲染出的颜色无关（pix≠0 可渲染成黑——logo 暗瓦实证））。
+pub fn bg_pix_grid<V: RenderView + ?Sized>(rs: &V) -> Vec<u8> {
+    let pat_base = if rs.ppuctrl() & 0x10 != 0 { 0x1000usize } else { 0 };
+    let mut grid = vec![0u8; 256 * 240];
+    for y in 0..240usize {
+        for x in 0..256usize {
+            let (_nt, idx, (fine_x, fine_y)) = bg_lookup(rs, x, y);
+            let tile = rs.nametable().get(idx).copied().unwrap_or(0) as usize;
+            let lo = rs.chr().get(pat_base + tile * 16 + fine_y).copied().unwrap_or(0);
+            let hi = rs.chr().get(pat_base + tile * 16 + fine_y + 8).copied().unwrap_or(0);
+            let bit = 7 - fine_x;
+            grid[y * 256 + x] = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+        }
+    }
+    grid
+}
+
+/// BG 帧渲染（s6-9 §1 BG-only 面）：名表（nt0 视图 $2000-$23FF+属性 $3C0-$3FF）+
+/// CHR 双位面→256×240 RGB。
+/// bg_palette=16B（4 组×4 色——组 0 色 0=背景色）；rs.nametable()[0..0x400]=NT0。
+/// 【2026-10-24 补】BG 图案表选=PPUCTRL bit4（`$0000/$1000`——boot $FF=0x90 ⇒ $1000；
+/// 漏此前 tile $8C 误读 SAMUS 块 $08C0，golden 为 TITLE 块 $18C0 尖刺——f30 对拍根因）。
+pub fn render_frame_bg<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16]) -> FrameBuffer {
+    let mut fb = vec![0u8; 256 * 240 * 3];
+    // 【PPUMASK 门控（A 级）】bit3=BG 可见：asm `ScreenOff: ; 07:C439`
+    // `lda PPUMASK_ZP / and #~(PPUMASK_BG_ON|PPUMASK_OBJ_ON)`，真寄存器由 NMI 里
+    // `WritePPUCtrl`（:517 `sta PPUMASK`）落（prg7_engine.asm）。关时整屏只剩背景色
+    // `$3F00`（palette 组 0 色 0）——emu 渲染关窗口实测单色帧（case-password-justin
+    // f1191-f1197 = 258B/1 色）即此面；未建模时 rust 照画密码屏（旧 2063px 差）。
+    if rs.ppumask() & 0x08 == 0 {
+        let rgb = NES_PALETTE[(bg_palette[0] & 0x3F) as usize];
+        for px in fb.chunks_exact_mut(3) {
+            px[0] = rgb[0];
+            px[1] = rgb[1];
+            px[2] = rgb[2];
+        }
+        return fb;
+    }
+    let grid = bg_pix_grid(rs);
+    for y in 0..240usize {
+        for x in 0..256usize {
+            let (nt, idx, _f) = bg_lookup(rs, x, y);
+            let tile_y = (idx - nt) / 32;
+            let tile_x = (idx - nt) % 32;
+            let pix = grid[y * 256 + x];
+            // 属性表象限（32×32——$3C0 段——名表环同径）
+            let ax = tile_x / 4;
+            let ay = tile_y / 4;
+            let attr = rs.nametable().get(nt + 0x3C0 + ay * 8 + ax).copied().unwrap_or(0);
+            let q = ((tile_y & 2) >> 0) | ((tile_x & 2) >> 1); // 象限位（r16 修：标准序=低位 x、高位 y——位序互换曾致非对称 attr 选错组）
+            let pal_group = (attr >> (q * 2)) & 0x03;
+            let pal_index = if pix == 0 {
+                bg_palette[0] // 背景色（组 0 色 0）
+            } else {
+                bg_palette[(pal_group as usize) * 4 + pix as usize]
+            };
+            let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
+            let o = (y * 256 + x) * 3;
+            fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
+        }
+    }
+    fb
 }
