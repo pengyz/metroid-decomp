@@ -16,8 +16,9 @@ mod sd {
 
 const BLOB_BASE: u16 = 0x8572;
 
-/// `ExplodeRotationTbl ; 07:DC8B`（ROM 实测 `00 80 C0 40`）——爆炸时每帧旋转精灵。
-const EXPLODE_ROTATION: [u8; 4] = [0x00, 0x80, 0xC0, 0x40];
+// 纯面已迁 `game-present-nes`（#504 批四）；core 只引常量与函数。
+use game_present_nes::oam_impl::EXPLODE_ROTATION;
+pub use game_present_nes::oam_impl::{new_ctrl_byte, place_disp};
 
 /// blob 内字节（指针→偏移——**OOB→0xFF**（环终止形——r26 安全化））。
 fn blob(addr: u16) -> u8 {
@@ -43,20 +44,6 @@ pub fn anim_draw_object(mem: &mut crate::frame::Manager, page_index: u8, a_in: u
 /// ObjDrawFrame（$DE4A）——纯绘制（**无走表**）。AnimDrawObject（$DE47）=UpdateObjAnim
 /// （$DC8F）+本件；SetSamusData（$CD6D）尾=`jmp ObjDrawFrame`（单走表形——
 /// 【r14 双调根修】旧形尾调 DE47 形致同帧 2×DC8F（AD 周期 4→2 别名（dossier Q4）））。
-/// GetNewControlByte（$DF3B）的取值律（纯函数，便于单测）：
-/// - `ObjectCntrl` MSB=0 ⇒ **原值直用**（帧数据字节本身就是 OAM attr 位形）；
-/// - MSB=1 ⇒ `SpriteAttrsOverride`（E038）`attr = (ctrl & $C0) | (ObjectCntrl & $7F)`。
-///
-/// 帧数据里 `FD <ctrl>` 是「换一组 sprite 属性」（门/物品的多段 metasprite），
-/// 覆盖与否**只由 ObjectCntrl 的 MSB 决定**，与入口那次覆盖同一条律。
-pub(crate) fn new_ctrl_byte(c: u8, obj_cntrl: u8) -> u8 {
-    if obj_cntrl & 0x80 != 0 {
-        (c & 0xC0) | (obj_cntrl & 0x7F)
-    } else {
-        c
-    }
-}
-
 /// **帧流环唯一实现**（`DrawSpriteObject ; $DF19`）——对象（`obj_draw_frame`）与
 /// 敌人（`crate::render::enemy_sprite::draw_enemy`）共用。
 ///
@@ -325,16 +312,6 @@ pub fn obj_draw_frame(mem: &mut crate::frame::Manager, page_index: u8) {
     mem.set_obj_cntrl(0); // 尾 ClearObjectCntrl（$DF2D）
 }
 
-/// 位移符号形（Y/XDisplacement 正常径——翻转=二补-8（$DFB1 `eor #$FF/adc #$F8`））。
-pub fn place_disp(b: u8, flip_flags: u8, is_y: bool) -> i8 {
-    let mut v = b as i8;
-    let flip_bit = if is_y { 0x80 } else { 0x40 };
-    if flip_flags & flip_bit != 0 {
-        v = (!v).wrapping_add(0xF9u8 as i8) as i8; // eor #$FF + adc #$F8（含进位 1）
-    }
-    v
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,7 +320,7 @@ mod tests {
     /// Samus（槽 0）sprite 装载形：OAM 落字节（金侧 f520 萨姆斯 sprite 对形底座）。
     #[test]
     fn samus_sprite_writes_oam() {
-        let mut m = Manager::default();
+        let mut m = crate::frame::Manager::default();
         m.write_ram(0x0055, 1); // IsSamus
         m.write_ram(0x0303, 0); // animFrame=0（帧 0）
         m.write_ram(0x030C, 0); // hi
@@ -353,6 +330,12 @@ mod tests {
         anim_draw_object(&mut m, 0, 0);
         let oam: Vec<u8> = (0..0x20).map(|i| m.read_ram(0x0200 + i)).collect();
         assert!(oam.iter().any(|&b| b != 0), "OAM 有 sprite 落");
+        // #504 批四：OAM 页指纹冻结（迁移前后同输入必须同 sha；见 findings §3）。
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for i in 0..0xE0u16 {
+            h = (h ^ m.read_ram(0x0200 + i) as u64).wrapping_mul(0x100_0000_01b3);
+        }
+        assert_eq!(h, 0xc905_cfd0_e16c_f4e2, "OAM 指纹（#504 迁移前基线）");
     }
 
     /// 【物品闪帧相位卡】GetSpriteCntrlData（DCC3）尾：ObjectCntrl MSB=1⇒
@@ -361,7 +344,7 @@ mod tests {
     /// 物品调色板恒取 ctrl_byte 静态位⇒emu 闪/rust 不闪（118px 恒定残差根）。
     #[test]
     fn sprite_attrs_override_flash_palette() {
-        let mut m = Manager::default();
+        let mut m = crate::frame::Manager::default();
         m.write_ram(0x0055, 1); // IsSamus（槽 0 绘）
         m.write_ram(0x0303, 0); // animFrame=0
         m.write_ram(0x030C, 0); // hi
@@ -378,7 +361,7 @@ mod tests {
     /// 径写语义）；常规帧（<0xF0）径写保留（帧格式字节 1/2）。
     #[test]
     fn radius_guard_skips_marker_frames() {
-        let mut m = Manager::default();
+        let mut m = crate::frame::Manager::default();
         m.write_ram(0x0055, 1); // IsSamus
         m.write_ram(0x030C, 0); // hi
         m.write_ram(0x00FF, 0); // PPUCTRL_ZP
@@ -454,7 +437,7 @@ mod tests {
     /// 【守门】ObjectCntrl MSB=0⇒无覆盖（调色板=ctrl_byte 静态位）。
     #[test]
     fn sprite_attrs_no_override_without_msb() {
-        let mut m = Manager::default();
+        let mut m = crate::frame::Manager::default();
         m.write_ram(0x0055, 1);
         m.write_ram(0x0303, 0);
         m.write_ram(0x030C, 0);
@@ -644,4 +627,5 @@ mod tests_samus_explode_draw {
         ));
         assert_eq!(m.object_counter(), 0);
     }
+
 }
