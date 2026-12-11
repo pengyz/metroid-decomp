@@ -5,6 +5,9 @@
 > `check` 因此 FAIL；按 owner 决定本卡交「文档 + 可复现补丁 + 裁决请求」，实现补丁见
 > `analysis/verify/519/pause-impl.patch` 与 `analysis/verify/519/room_pause.rs`（analysis 不入库）。
 >
+> 【PMO 裁定乙（#519 thread seq12）】本卡 = **补丁 + 离线兑现证据 + 金值裁决请求**；不落库、不改金值、不扩写面；
+> 判据 = 569/128/f467/f484-f485 0B 复算一致 + `capture_seam` 绿 + 树干净。落库与金值批准另卡（写面带 `crates/game-oracle/tests/`）。
+>
 > 结论先写：**首版单键模型生效，600 帧预测全部兑现**（compared 569 / diverge 128 / 首分歧仍 f467 / f484-f485 归零）；
 > 2400 帧 1918/2359；整片数字见 §5。morphball f820 出现 1px 纯相位变化（§6，按裁定向 PMO 报告、不静默改金值）。
 
@@ -46,14 +49,19 @@
   （off 基线 2362/1917；compared 少 3 = 2 个等待门 + 尾窗，diverge +1。）
 - 整片 120540：本节待 `/tmp/r519_full` 完成后补（compared/diverge/首分歧）。
 
+## 5.1 本路径实际命中的装载（插桩实测，已撤）
+
+`morphball_traj_anchor` 同一路径命中 **3 个 Brinstar 已知房**：`room 0x08 pause=3`、`0x09 pause=2`、`0x17 pause=2`；
+门径房（`$56/$57≠0`）按裁定制为 `Uncovered`（0 帧 + WARN once）。单键 `(room)` 模型在门径房**不成立**是本卡的真实结论。
+
 ## 6 金值对照（裁定的「金值必须给对照」）
 
 - `card_e_animi_anchor`：未在本卡改动路径上（ammo/颜色无关），HEAD 复跑通过。
 - `capture_seam`：`cargo test -p game-oracle --test capture_seam` **1 passed**。
 - `morphball_traj_anchor`：**FAILED（f820 敌B 位形腿 0 差）**：实得 `[42,200,26]`，金值 `[43,200,26]` ⇒ **1 px、纯相位**
   （x 落后 1；y/status 不变）。按裁定：`允许提交但要逐条说明「变了多少、是否纯相位、是否要 PMO 重录基线」`
-  ⇒ 本卡选择 **不重录金值**（金值属 `crates/game-oracle/tests/`，写面外；且其为相位变化而非内容变化），
-  请 PMO 决定：接受 1px 相位差 / 开重录卡（需含 `crates/game-oracle/tests/` 写面）。
+  ⇒ 本卡**不重录金值**（金值属 `crates/game-oracle/tests/`，写面外）；**请求批准把该锚 f820 敌B x 由 43 改为 42（纯相位，y/status 不变）**，
+  并另开「落库 + 改金值 + check/parity/L4 齐」的实现卡（PMO 已承诺，写面带 `crates/game-oracle/tests/`）。
 
 ## 7 边界
 
