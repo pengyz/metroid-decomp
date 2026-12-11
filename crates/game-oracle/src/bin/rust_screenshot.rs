@@ -359,6 +359,8 @@ fn main() {
     let mut lag_oracle_path: Option<String> = None;
     // #482：span tick 状态行（每个 tick 末尾额外采一行；默认关=字节不变）。
     let mut state_span_ticks = false;
+    // #516：DrawRoom 模式（off=现行为；rom=ObjectBudget(1) 跨帧续跑）。显式启动参数，默认 off。
+    let mut room_draw_mode: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -370,6 +372,7 @@ fn main() {
             "--capture-live" => { capture_live = true; i += 1; }
             "--lag-oracle" => { lag_oracle_path = args.get(i + 1).cloned(); i += 2; }
             "--state-span-ticks" => { state_span_ticks = true; i += 1; }
+            "--room-draw-mode" => { room_draw_mode = args.get(i + 1).cloned(); i += 2; }
             "--trace" => {
                 for f in args.get(i + 1).map(|s| s.as_str()).unwrap_or("").split(',') {
                     if !f.is_empty() { trace_flags.push(f.to_string()); }
@@ -432,6 +435,18 @@ fn main() {
                 std::process::exit(1);
             }
         }
+    }
+
+    if let Some(m) = &room_draw_mode {
+        match m.as_str() {
+            "off" => engine.set_room_draw_mode(game_core::world::RoomDrawMode::Off),
+            "rom" => engine.set_room_draw_mode(game_core::world::RoomDrawMode::ObjectBudget(1)),
+            other => {
+                eprintln!("--room-draw-mode 只接受 off|rom（收到 {other:?}）");
+                std::process::exit(2);
+            }
+        }
+        eprintln!("[room-draw] mode={m}");
     }
 
     let out = PathBuf::from(&out_dir);

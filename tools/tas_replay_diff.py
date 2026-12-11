@@ -446,7 +446,8 @@ def verify_lag_oracle_sidecar(path: str, inputlog: Path) -> None:
 
 def run_rust(scen: Path, out_dir: Path, state_out: Path,
              lag_oracle: str | None = None,
-             state_span_ticks: bool = False) -> None:
+             state_span_ticks: bool = False,
+             room_draw_mode: str | None = None) -> None:
     """rust 腿。
 
     `lag_oracle` 为 None 时命令行与 #204 之前逐字节一致（默认零注入）；
@@ -459,6 +460,8 @@ def run_rust(scen: Path, out_dir: Path, state_out: Path,
         cmd += ["--lag-oracle", lag_oracle]
     if state_span_ticks:  # #482：span tick 状态行（显式开关，默认字节不变）
         cmd += ["--state-span-ticks"]
+    if room_draw_mode is not None:  # #516：DrawRoom off/rom（显式开关；不传=命令行逐字节不变）
+        cmd += ["--room-draw-mode", room_draw_mode]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ReplayError(f"rust 腿 rc={r.returncode}\n{r.stderr[-1200:]}")
@@ -1218,7 +1221,8 @@ def cmd_replay(args) -> int:
         emu_shots = collect_shots(name, [emu_shots_dir])
         run_rust(sched, out / "rust-shots", out / "rust.state.jsonl",
                  getattr(args, "lag_oracle", None),
-                 state_span_ticks=args.state_span_ticks)
+                 state_span_ticks=args.state_span_ticks,
+                 room_draw_mode=getattr(args, "room_draw_mode", None))
         rust_jsonl = out / "rust.state.jsonl"
         emu = emu_frames(emu_jsonl, args.tag, "Joy1Status", frames)
         rust = rust_frames(rust_jsonl, *rng, frames)
@@ -2000,6 +2004,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="回放帧数；省略=取 inputlog 全长")
     r.add_argument("--state-span-ticks", dest="state_span_ticks", action="store_true",
                    help="#482：rust 腿对 span tick 也采状态行（新增 f482/f483 等行；默认关=字节不变）")
+    r.add_argument("--room-draw-mode", choices=("off", "rom"), default=None,
+                   help="#516：DrawRoom 模式；不传=off（命令行与旧版逐字节一致），rom=ObjectBudget(1) 跨帧续跑")
     r.add_argument("--start", type=int, default=1,
                    help="比较窗口起点（1 基）；回放仍从第 1 帧跑，见文档「分段」节")
     r.add_argument("--report-only", dest="report_only", action="store_true",
