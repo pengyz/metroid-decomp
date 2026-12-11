@@ -23,7 +23,7 @@ use crate::ram_map;
 /// 又往 mapper 控制口写值，是"看起来在滚门、实际在改 bank 寄存器"的典型。
 pub fn scroll_door(mem: &mut Manager) {
     use crate::world::camera::scroll::{scroll_down, scroll_left, scroll_right, scroll_up};
-    let d = mem.read_ram(ram_map::DOOR_ENTRY_STATUS);
+    let d = mem.door_entry_status();
     if d == 0 {
         return;
     }
@@ -69,11 +69,11 @@ fn vertical_room_centered(mem: &mut Manager) {
 /// `DoorScrollStatus<3` 决定是否 ToggleScroll，末了写 MirrorCntrl 与 DoorEntryStatus。
 fn do_one_door_scroll(mem: &mut Manager, x: u8) {
     mem.write_ram(ram_map::DOOR_DELAY, 0x20); // `lda #$20 / sta DoorDelay`
-    let data = mem.read_ram(ram_map::SAMUS_DOOR_DATA);
+    let data = mem.samus_door_data();
     let carry = data & 0xE0 != 0; // `jsr Amul8` 的进位 = A*8 溢出（A≥$20）
     if carry {
         mem.write_ram(ram_map::MIRROR_CNTRL, 0x47); // `lda #$47`（横滚镜）
-        mem.write_ram(ram_map::DOOR_ENTRY_STATUS, x); // `stx DoorEntryStatus`
+        mem.set_door_entry_status(x); // `stx DoorEntryStatus`
         return;
     }
     if mem.read_ram(ram_map::DOOR_SCROLL_STATUS) < 0x03 {
@@ -81,17 +81,17 @@ fn do_one_door_scroll(mem: &mut Manager, x: u8) {
         return;
     }
     mem.write_ram(ram_map::MIRROR_CNTRL, 0x47);
-    mem.write_ram(ram_map::DOOR_ENTRY_STATUS, x);
+    mem.set_door_entry_status(x);
 }
 
 /// `ToggleScroll ; 07:E252`：ScrollDir ^= $03；返回 MirrorCntrl ^ $08，随后
 /// `sta MirrorCntrl / stx DoorEntryStatus`。
 fn toggle_scroll_and_finish(mem: &mut Manager, x: u8) {
     let dir = mem.scroll_dir() ^ 0x03;
-    mem.write_ram(ram_map::SCROLL_DIR, dir);
+    mem.set_scroll_dir(dir);
     let mirror = mem.read_ram(ram_map::MIRROR_CNTRL) ^ 0x08;
     mem.write_ram(ram_map::MIRROR_CNTRL, mirror);
-    mem.write_ram(ram_map::DOOR_ENTRY_STATUS, x);
+    mem.set_door_entry_status(x);
 }
 
 /// UpdateWorld（**asm 内容锚** `UpdateWorld: ; 07:CB29`——r26 环壳：19 件渐进端口）。

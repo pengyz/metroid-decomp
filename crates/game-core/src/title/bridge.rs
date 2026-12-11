@@ -47,7 +47,7 @@ pub fn main_title_routine(mem: &mut Manager) {
     // 属门禁/oracle 口径问题非移植错，需修 harness。此处仅修正 FC 计数相位使与 asm/emu 一致。
     // 【F6' 抽取（r9'-F6'，2026-11-12）】判据抽纯函数供单测（0x17 前 2 段冻结；
     // 依据=ClearAll+LoadPasswordScreen 两次 WaitNMIPass 跨 3 帧只 inc 1 次，见 58859f65）
-    mem.title_no_return = title_no_return_for(mem.read_ram(TITLE_ROUTINE), mem.title_cursor);
+    mem.title_no_return = title_no_return_for(mem.title_routine(), mem.title_cursor);
     if mem.title_spin > 0 {
         mem.title_spin -= 1;
         mem.title_no_return = true;
@@ -63,7 +63,7 @@ pub fn main_title_routine(mem: &mut Manager) {
         // 但 piece④ 前未建模也 match（f1430=0）；置 true 反引入 f1430 169px 回归（NT B 未写）。
         return;
     }
-    let mut phase = mem.read_ram(TITLE_ROUTINE);
+    let mut phase = mem.title_routine();
     let mut star_src = [0u8; 0xA0];
     for (i, b) in star_src.iter_mut().enumerate() {
         *b = mem.read_wram(0x6E00 + i as u16);
@@ -74,10 +74,10 @@ pub fn main_title_routine(mem: &mut Manager) {
         a: mem.regs.a,
         x: mem.regs.x,
         y: mem.regs.y,
-        timer3: mem.read_ram(title::TIMER3),
-        frame_count: mem.read_ram(FRAME_COUNT),
-        joy_change: mem.read_ram(JOY1_CHANGE),
-        ppuctrl: mem.read_ram(PPUCTRL_ZP),
+        timer3: mem.timer3(),
+        frame_count: mem.frame_count(),
+        joy_change: mem.joy1_change(),
+        ppuctrl: mem.ppuctrl_zp(),
         star_src,
         // 【取投影不取裸存储】TitleFace 是"整面快照"输出面（喂 L2/trace 比对），
         // typed 化字段的真相在 `Manager.samus` 等域状态里，裸 `ram()` 会漏掉它们。
@@ -100,14 +100,14 @@ pub fn main_title_routine(mem: &mut Manager) {
     let cursor = mem.read_ram(crate::ram_map::TITLE_ROUTINE); // 当前相位（头检面）
     let (head_hit, head_events, head_new) = crate::title::title_tick_head(
         cursor,
-        mem.read_ram(crate::title::state::JOY1_CHANGE),
-        mem.read_ram(crate::ram_map::PPUCTRL_ZP),
+        mem.joy1_change(),
+        mem.ppuctrl_zp(),
     );
     if head_hit {
         for (addr, val) in head_events {
             mem.write_ram(addr, val);
         }
-        mem.write_ram(crate::ram_map::TITLE_ROUTINE, head_new); // 0x1B 落位
+        mem.set_title_routine(head_new); // 0x1B 落位
         // 【r9 FC 冻结】命中帧=转换例程体同帧执行（不返回主循环）⇒冻
         // （【复核 R3 更正】emu 行距实录：menu 冻结窗=f311-f313 三行 FC 持平，命中帧
         // 所处行号的采样归因依采样沿惯例而定——以 fcprobe 逐帧 0 分歧为判据）
@@ -217,8 +217,8 @@ fn run_check_password_chain(mem: &mut Manager) {
     } else {
         let f = mem.read_ram(crate::ram_map::SFX_MULTI_INIT) | 0x01;
         mem.write_ram(crate::ram_map::SFX_MULTI_INIT, f);
-        mem.write_ram(title::TIMER3, 0x0C);
-        mem.write_ram(crate::ram_map::TITLE_ROUTINE, 0x18);
+        mem.set_timer3(0x0C);
+        mem.set_title_routine(0x18);
     }
 }
 

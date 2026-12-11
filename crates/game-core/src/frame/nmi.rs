@@ -38,7 +38,7 @@ pub fn nmi_handler(mem: &mut Manager) {
 /// ScrollDir（Temp02/03=$02/$03——$00=纵房/$02=横房）=scratch 面（非持久影子）。
 fn nmi_body(mem: &mut Manager) {
     // 超帧门（E4 表：NMIStatus==0 才做 b-g 相——超时帧跳过 vblank 后半=掉帧语义）
-    if mem.read_ram(crate::ram_map::NMI_STATUS) == 0 {
+    if mem.nmi_status() == 0 {
         // GameMode 分派（GameMode=$1D（N-00xx asm 名）：≠0 → NMIScreenWrite）
         if mem.game_mode() != 0 {
             nmi_screen_write(mem); // NMIScreenWrite（asm :3590——已端口）
@@ -146,9 +146,9 @@ pub fn vram_struct_write(mem: &mut Manager) {
         mem.write_io(0x2006, hi); // PPUADDR hi
         mem.write_io(0x2006, lo); // PPUADDR lo
         // SetPPUInc：ctrl bit7=PPU 增量位（0=1/1=32）→ $FF（PPUCTRL_ZP）
-        let f = mem.read_ram(crate::ram_map::PPUCTRL_ZP);
+        let f = mem.ppuctrl_zp();
         let f = if ctrl & 0x80 != 0 { f | 0x04 } else { f & !0x04 };
-        mem.write_ram(crate::ram_map::PPUCTRL_ZP, f);
+        mem.set_ppuctrl_zp(f);
         mem.write_io(0x2000, f);
         // 数据段（RLE=bit6；计数=低 6 位）
         let count = (ctrl & 0x3F) as usize;
@@ -350,9 +350,9 @@ pub fn read_joy_pads(mem: &mut Manager) {
 /// （$2000/$2001——NMI 使能位面同步 nmi_enabled 权威）③ExitSub（C45C）=共享 RTS 尾
 /// （asm 「Exit subroutines」）。
 pub fn write_ppu_ctrl(mem: &mut Manager) {
-    let c = mem.read_ram(crate::ram_map::PPUCTRL_ZP);
+    let c = mem.ppuctrl_zp();
     mem.write_io(0x2000, c);
-    let m = mem.read_ram(crate::ram_map::PPUMASK_ZP);
+    let m = mem.ppumask_shadow();
     mem.write_io(0x2001, m);
     let mirror = mem.read_ram(crate::ram_map::MIRROR_CNTRL);
     super::boot::set_ppu_mirror(mem, mirror);
@@ -368,7 +368,7 @@ pub fn write_ppu_ctrl(mem: &mut Manager) {
 /// 尾跳路的 RTS 回 CheckVRAMStructBufferWrite 清理段（栈深一层，走带注②面），直调路回
 /// NMI 体——域形折叠为普通返回，调用方各自续。
 pub fn write_scroll(mem: &mut Manager) {
-    let x = mem.read_ram(crate::ram_map::SCROLL_X);
+    let x = mem.scroll_x();
     let y = mem.read_ram(crate::ram_map::SCROLL_Y);
     mem.write_io(0x2005, x); // PPUSCROLL
     mem.write_io(0x2005, y);
@@ -415,7 +415,7 @@ pub fn update_age(mem: &mut Manager) {
 /// 尾段（**恒量 1 写**——:279-280 `ldy #$01 / sty NMIStatus`）。
 /// 契约断言面：spin 出口采样点 $1A==1（§8.1②采样点对齐）。
 pub fn nmi_tail(mem: &mut Manager) {
-    mem.write_ram(crate::ram_map::NMI_STATUS, 0x01);
+    mem.set_nmi_status(0x01);
 }
 
 #[cfg(test)]

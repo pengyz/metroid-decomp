@@ -152,7 +152,7 @@ pub fn stream_column_kick(mem: &mut Manager) {
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
     let idx = (mem.scroll_x() & 0xF8) >> 3;
-    let y = (mem.read_ram(0x00FF) ^ dir) & 1; // GetNameTableAtScrollDir（EB85）
+    let y = (mem.ppuctrl_zp() ^ dir) & 1; // GetNameTableAtScrollDir（EB85）
     let src = 0x6000u16 + (y as u16) * 0x400; // RoomRAMAddrs（E562）
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 }; // PPUAddrs（E560）
     for row in 0..30u16 {
@@ -173,7 +173,7 @@ pub fn stream_row_kick(mem: &mut Manager) {
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
     let off = ((mem.read_ram(crate::ram_map::SCROLL_Y) & 0xF8) as u16) << 2;
-    let y = (mem.read_ram(0x00FF) ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
+    let y = (mem.ppuctrl_zp() ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
     let src = 0x6000u16 + (y as u16) * 0x400 + off;
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 } + off;
     for i in 0..32u16 {
@@ -285,7 +285,7 @@ pub(crate) fn scroll_up(mem: &mut Manager) -> bool {
     }
     x = x.wrapping_sub(1);
     // ScrollVertically_Merge
-    mem.write_ram(crate::ram_map::SCROLL_Y, x);
+    mem.set_scroll_y(x);
     check_update_name_table(mem);
     true
 }
@@ -334,15 +334,15 @@ pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
         x = 0xFF;
     }
     x = x.wrapping_add(1);
-    mem.write_ram(crate::ram_map::SCROLL_Y, x);
+    mem.set_scroll_y(x);
     check_update_name_table(mem);
     true
 }
 
 /// ToggleNameTable（**asm 内容锚** `ToggleNameTable: ; 07:E9B7`）：PPUCTRL_ZP^=3。
 pub(crate) fn toggle_name_table(mem: &mut Manager) {
-    let ff = mem.read_ram(0x00FF) ^ 0x03;
-    mem.write_ram(0x00FF, ff);
+    let ff = mem.ppuctrl_zp() ^ 0x03;
+    mem.set_ppuctrl_zp(ff);
 }
 
 #[cfg(test)]
