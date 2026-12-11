@@ -16,6 +16,20 @@
    尾部按 `pause_frames(area, entry_room)` 取表值，按 `max(table − dropped, 0)` 补冻，多房环内不补；
 3. 探针（已撤）记录决策点。
 
+## 2.1 补充实验（按评审要求做「替换而非叠加」的定位）
+
+| 注入点 | compared | diverge | morphball |
+|---|---:|---:|---|
+| off | 571 | 126 | PASS |
+| 全部 setup_room 注 `iter_wait(pause)`（含 boot/多房环） | 568 | 129 | **FAIL** |
+| 仅 f=210 room=23、MR=3 注 | **569** | **128** | PASS |
+| 「首个 MR=3 载房」注（不限房） | 569 | 128 | **FAIL** |
+| 「首个 MR=3 载房且房 ∉ {08,09,17}」注 | 571 | 126 | PASS |
+
+关键：600 窗的「首个 MR=3 载房」落在 morphball 三房集合内，所以任何**不按房号特判**的取样谓词，
+要么注到它（569，同时 morphball 红），要么排除它（morphball 绿，回到 571）；
+`room=23` 那一次注入单独就能给 569/128 且 morphball 绿——但那是按房号特判，不是路径判据。
+
 ## 2 读数
 
 | 口径 | compared | diverge | 备注 |
