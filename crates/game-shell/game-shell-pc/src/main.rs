@@ -435,18 +435,29 @@ fn main() {
             let mut times: Vec<u128> = Vec::new();
             let mut n = 0u64;
             let mut steps: Vec<u128> = Vec::new();
+            // #529：把一帧拆成 events / input / step(模拟+渲染到 CPU 缓冲) / audio(drain+mix) /
+            // present / vsync 等待 六段，逐段给 p50/p95/p99，避免只看总 fps。
+            let mut t_events: Vec<u128> = Vec::new();
+            let mut t_input: Vec<u128> = Vec::new();
+            let mut t_audio: Vec<u128> = Vec::new();
+            let mut t_present: Vec<u128> = Vec::new();
+            let mut t_wait: Vec<u128> = Vec::new();
             while frames.map_or(true, |m| n < m) {
                 let t0 = Instant::now();
                 // 与 runtime::run_frame 同序，只把 driver.step 单独计时（vsync 睡眠不混入）。
                 if !shell.video().pump_events() {
                     break;
                 }
+                t_events.push(t0.elapsed().as_micros());
+                let i0 = Instant::now();
                 let (joy1, joy2) = shell.input().poll();
+                t_input.push(i0.elapsed().as_micros());
                 let s0 = Instant::now();
                 driver.step(joy1.bits, joy2.bits);
                 steps.push(s0.elapsed().as_micros());
                 scratch.clear();
                 driver.drain_apu(&mut scratch);
+                let a0 = Instant::now();
                 {
                     let audio = shell.audio();
                     for &(a, v) in scratch.iter() {
@@ -454,14 +465,29 @@ fn main() {
                     }
                     audio.frame_boundary();
                 }
+                t_audio.push(a0.elapsed().as_micros());
                 let frame = driver.video_frame();
+                let p0 = Instant::now();
                 shell.video().present(frame);
+                t_present.push(p0.elapsed().as_micros());
+                let w0 = Instant::now();
                 shell.clock().wait_next();
+                t_wait.push(w0.elapsed().as_micros());
                 times.push(t0.elapsed().as_micros());
                 n += 1;
             }
+            eprintln!("[perf] events(pump)分布：");
+            report_frame_times(&mut t_events);
+            eprintln!("[perf] input(poll)分布：");
+            report_frame_times(&mut t_input);
             eprintln!("[perf] step(仅模拟+渲染)分布：");
             report_frame_times(&mut steps);
+            eprintln!("[perf] audio(drain+mix)分布：");
+            report_frame_times(&mut t_audio);
+            eprintln!("[perf] present(提交)分布：");
+            report_frame_times(&mut t_present);
+            eprintln!("[perf] vsync 等待分布：");
+            report_frame_times(&mut t_wait);
             eprintln!("[perf] 整帧（含 vsync 等待）：");
             report_frame_times(&mut times);
             n
