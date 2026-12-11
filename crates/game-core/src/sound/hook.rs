@@ -85,6 +85,21 @@ fn table_slice(table_ptr: u16) -> &'static [u8] {
 ///
 /// 链走分派一步（B31B 行清偿核心）：装载→get_sound_routine→
 /// 终端/链续/handler 记账。
+/// #530：按 `MusicInitIndex`（曲号）取 13B 曲头。
+///
+/// `SongHeaderOffsetTable($BBFA)` 的值是 `$BD31` 原始 blob 内的**字节偏移**
+/// （Brinstar idx=7 → 130 = 10×13），不是 packed `song_headers()` 的行下标；
+/// packed 数组按**曲号**排列（`extract_song_headers` 逐曲提取），故正确行号=曲号 `idx`。
+pub(crate) fn music_header_for_index(idx: usize) -> [u8; 13] {
+    let rows = game_data::assets::song_headers();
+    let off = idx * 13;
+    let mut header = [0u8; 13];
+    if off + 13 <= rows.len() {
+        header.copy_from_slice(&rows[off..off + 13]);
+    }
+    header
+}
+
 pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, depth: u8) {
     if depth > 12 {
         crate::unported!("bank07:B3xx-chain"); // 链深护栏（环走防御）
@@ -267,7 +282,12 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
                 // InitializeMusic（$BF19）：MusicContFlags←CurrentSoundFlags + 13B 曲头
                 // （SongHeaderOffsetTable[MusicInitIndex]——$065E=曲号，0x0B=Intro）
                 let idx = mem.music_init_index() as usize;
-                let off = *game_data::assets::song_header_offsets().get(idx).unwrap_or(&0) as usize;
+                // #530：`SongHeaderOffsetTable($BBFA)` 是 `$BD31` 原始 blob 内的**字节偏移**
+                // （Brinstar idx=7 → 130 = 10×13），而 packed `song_headers()` 是**按曲号
+                // 行**排列的 12×13 数组。把 130 当行下标会读到第 10 行（End 曲头）。
+                // 正确行号=曲号 idx；ROM：InitMusic 用 `$BD31 + SongHeaderOffsetTable[7]`
+                // 即第 7 行，二者在「行号」上同值（表项是 13 的整数倍是 #528 已证事实）。
+                let off = idx * 13;
                 let mut header = [0u8; 13];
                 if off + 13 <= game_data::assets::song_headers().len() {
                     header.copy_from_slice(&game_data::assets::song_headers()[off..off + 13]);

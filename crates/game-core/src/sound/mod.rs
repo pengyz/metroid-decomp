@@ -1331,6 +1331,28 @@ mod music_family_tests {
         assert_eq!(game_data::assets::song_header_offsets().len(), 12);
         assert_eq!(&game_data::assets::song_headers()[0..5], &[0x0B, 0xFF, 0xF0, 0x01, 0x01], "首行=Ridley 执行 bank4 $BD31+#0x41（#273）");
     }
+
+    /// #530：曲头行号必须是曲号（`idx`），不是 `$BBFA` 表内的 blob 字节偏移。
+    /// 改前实现（off=130 当行号）读到的是第 10 行 End 曲头；第三条断言在旧语义下必红。
+    #[test]
+    fn music_header_index_is_song_number_not_blob_offset() {
+        let rows = game_data::assets::song_headers();
+        assert_eq!(rows.len(), 12 * 13);
+        let idx = 7usize; // Brinstar（MusicInitIndex=7）
+        let off = game_data::assets::song_header_offsets()[idx] as usize;
+        assert_eq!(off, 130, "表项 = blob 内字节偏移（Brinstar 在 $BD31 第 10 个 13B 行）");
+        assert_eq!(off / 13, 10, "偏移 130 ⇒ blob 行 10；曲号行是 7，二者不同");
+        assert_ne!(
+            &rows[off..off + 5],
+            &rows[idx * 13..idx * 13 + 5],
+            "旧语义（把 blob 偏移当行号）必然错位"
+        );
+        assert_eq!(
+            crate::sound::hook::music_header_for_index(idx),
+            [0x0B, 0xFF, 0x00, 0x02, 0x03, 0x00, 0xB0, 0x57, 0xB0, 0xC1, 0xB0, 0x2B, 0xB1],
+            "Brinstar 曲头必须逐字节等于 ROM bank1:$BDB3（改前实现取到 End 曲头，必红）"
+        );
+    }
 }
 
 // ---- task-44 W4 收官：InitializeSoundAddresses 全清面 + GotoMusic 6 桩 ----

@@ -166,3 +166,35 @@ python3 gates/cli.py check
 ⇒ 待验证的断点：`crates/game-core/src/frame/nmi.rs` 的 NMI→SoundEngine 调用时机在 `FrameCount` 起点前后是否比 ROM 少一拍（B 级候选）。
 
 
+
+---
+
+# 附：#530 首区 BGM 曲头索引修复（2026-12-12）
+
+## 结论
+
+`sound/hook.rs` 取曲头时把 `SongHeaderOffsetTable($BBFA)` 的**字节偏移**当成了 packed
+`song_headers()` 的行下标：Brinstar `MusicInitIndex=7`，表项 `130`（= `$BD31` blob 第 10 个
+13B 行），却被当作 `rows[130..143]`（= 曲号 10 的 End 曲头）。修法：行号=曲号，新增
+`music_header_for_index(idx)`（`idx*13`）。
+
+## 改前/改后曲头字节
+
+| | 13B |
+|---|---|
+| 改前（off=130 当行号） | `17 00 00 02 01 00 AC 00 C5 AD F5 AC 8E AE`（End 曲头；与 #528 §3.1 GDB 读数逐字节相同） |
+| 改后（行号=idx=7） | `0B FF 00 02 03 00 B0 57 B0 C1 B0 2B B1`（ROM `$BD31+130` = `$BDB3`） |
+
+复算：`cargo test -p game-core --lib music_header_index`。
+
+## 单测与红证据
+
+`music_header_index_is_song_number_not_blob_offset`：钉 `offsets[7]==130`、`130/13==10 ≠ 7`，
+断言 `music_header_for_index(7)` 逐字节等于 Brinstar 头；把实现临时还原为旧语义后该测试失败
+（实得 `[23,0,0,2,1,0,172,197,...]`，即 End 曲头）。
+
+## 回归与限制
+
+`cargo test -p game-core --lib` 1259 passed；`check` PASS25/0/3/1。首区是否真实播放 Brinstar
+主题、其它区是否各回其曲，**需人工听感确认**；本卡只证曲头 13B 与 ROM 逐字节一致，音序器/
+声道层未在本卡比对。
