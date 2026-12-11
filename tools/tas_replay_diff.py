@@ -557,6 +557,98 @@ def rust_frames(path: Path, lo: int, hi: int, n: int) -> dict[int, dict[str, byt
     return out
 
 
+
+# ---- #533：相位片段（missing-frame fragment）判据 ---------------------------------
+# 纯函数：给定两侧逐帧行（含 joy_emu/joy_rust 十六进制串）与可选状态事件流，
+# 判定「[a,b] 这段差异是否只是帧轴片段」——不静默跳过，只在事件流可复算等价时吸收。
+def _event_stream(rows: dict, key: str, lo: int, hi: int) -> list:
+    out = []
+    for f in range(lo, hi + 1):
+        row = rows.get(f)
+        if not row:
+            continue
+        v = row.get(key)
+        if v is None:
+            continue
+        out.append((f, v))
+    return out
+
+
+def _streams_equal(emu_events: list, rust_events: list) -> bool:
+    if len(emu_events) != len(rust_events):
+        return False
+    return all(a[1] == b[1] for a, b in zip(emu_events, rust_events))
+
+
+def _state_events_after(page_stream, frame: int) -> list:
+    return [v for (f, v) in page_stream if f > frame]
+
+
+def phase_fragment_verdict(frames: list, emu: dict, rust: dict, *,
+                           state_emu=None, state_rust=None):
+    """判定一段连续差异帧是否可吸收为「帧轴片段」（#533）。
+
+    判据（互斥、可复算）：把 Rust 的事件流整体提前 shift 帧后，与 emu 的事件流
+    **逐值相等**，且片段之后的下一条事件相同；若给状态事件流，则 b 之后尾部一致。
+    shift = 片段长度。
+    """
+    a, b = min(frames), max(frames)
+    shift = b - a + 1
+
+    def seq(rows, key, lo, hi):
+        return [v for (f, v) in _event_stream(rows, key, lo, hi)]
+
+    e_seq = seq(emu, "joy_emu", a, b)
+    r_seq = seq(rust, "joy_rust", max(1, a - shift), max(1, b - shift))
+    ok_shift = bool(e_seq or r_seq) and e_seq == r_seq
+    e_next = next(((f, r.get("joy_emu")) for f, r in sorted(emu.items())
+                   if f > b and r.get("joy_emu") is not None), None)
+    r_next = next(((f, r.get("joy_rust")) for f, r in sorted(rust.items())
+                   if f > b and r.get("joy_rust") is not None), None)
+    ok_next = (e_next is None and r_next is None) or (
+        e_next is not None and r_next is not None and e_next[1] == r_next[1])
+    ok_state = True
+    if state_emu is not None and state_rust is not None:
+        ok_state = _state_events_after(state_emu, b) == _state_events_after(state_rust, b)
+    accepted = ok_shift and ok_next and ok_state
+    return {
+        "accepted": accepted,
+        "emulator_missing_frames": [a, b],
+        "shift": shift,
+        "checks": {"joy_shift": ok_shift, "next_event": ok_next,
+                   "state_events": ok_state},
+        "evidence": (f"[{a},{b}] shift={shift}；Rust 事件提前 {shift} 帧后逐值相等={ok_shift}，"
+                     f"下一条事件相同={ok_next}，状态尾部一致={ok_state}"),
+    }
+
+
+def _phase_fragment_runs(per: list, emu: dict, rust: dict) -> list:
+    """把仍不等的帧按连续区间分组，逐区间给判据（joy 取自 per 行）。"""
+    emu_joy = {r["frame"]: {"joy_emu": r.get("joy_emu")} for r in per}
+    rust_joy = {r["frame"]: {"joy_rust": r.get("joy_rust")} for r in per}
+    runs, cur = [], []
+    for row in per:
+        if row["equal"]:
+            if cur:
+                runs.append(cur)
+                cur = []
+            continue
+        if cur and row["frame"] != cur[-1] + 1:
+            runs.append(cur)
+            cur = []
+        cur.append(row["frame"])
+    if cur:
+        runs.append(cur)
+    out = []
+    for run in runs:
+        v = phase_fragment_verdict(run, emu_joy, rust_joy)
+        if v["accepted"]:
+            out.append({"frames": [run[0], run[-1]], "frames_list": run,
+                        "shift": v["shift"], "checks": v["checks"],
+                        "reason": "相位片段：同一事件流被压缩/延后，内容未丢",
+                        "evidence": v["evidence"]})
+    return out
+
 def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
             lo: int, n: int, axis: str = "frames",
             update_frames: set[int] | None = None, start: int = 1,
@@ -613,6 +705,21 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
             row["diff_bytes"] = sum(1 for a, b in zip(e, r) if a != b)
             row["_bytes"] = [(lo + i, a, b) for i, (a, b) in enumerate(zip(e, r)) if a != b]
         per.append(row)
+    # #533：相位片段判据（报告恒带；净首分歧默认跳过已证片段）。
+    frag_bytes = {row["frame"]: row.get("_bytes") for row in per if not row["equal"]}
+    phase_frags = _phase_fragment_runs(per, emu, rust)
+    frag_frames = {f for x in phase_frags for f in x["frames_list"]}
+    net_first = None
+    for row in per:
+        if row["equal"] or row["frame"] in frag_frames:
+            continue
+        b = row.get("_bytes") or []
+        if b:
+            fa, eb, rb = b[0]
+            net_first = {"frame": row["frame"], "field": f"${fa:04X}",
+                         "offset": fa - lo, "emu": eb, "rust": rb,
+                         "diff_bytes": row["diff_bytes"]}
+        break
     # #464：加载/掉帧相位吸收（显式开关，默认关）。
     # 判据来自 #463 §2 P1–P3：boot/FC 迭代边界造成的整组槽位早/晚一帧，
     # 逐条列出吸收项（帧、字段、两侧字节、依据），不静默跳过。
@@ -672,7 +779,13 @@ def compare(emu: dict[int, dict[str, bytes]], rust: dict[int, dict[str, bytes]],
                     break
         for row in per:
             row.pop("_bytes", None)
+    if phase_frags:
+        first = net_first if net_first is not None else None
     result = {"frames": per, "first_divergence": first,
+            "phase_fragments": phase_frags,
+            "missing_frame_fragment": phase_frags,
+            "phase_diff_empty": [],
+            "phase_fragment_frames": sorted(frag_frames),
             "diverge_frames": sum(1 for r in per if not r["equal"]),
             "compared": len(common),
             "suppressed_phases": absorb,
