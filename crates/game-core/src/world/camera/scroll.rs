@@ -67,6 +67,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
     if is_load {
         mem.work_cycles = 0; // 周期累加起点（载房工作量——room.rs LOAD_* 模型）
         mem.room_load_phase = 0; // 抢占旧任务：让 setup_room 走完整装载径
+        crate::frame::room_pause::record(crate::frame::room_pause::LoadKind::Full);
         crate::frame::tick::setup_room(mem);
         // 开窗：`draw_room` 尾巴的 `EndOfRoom ; 07:EAF4` 把 RoomNumber 置了 $F0，但 emu 在整个
         // 冻结窗里保持**房号**（room8：f900–f903 恒 8）⇒ 这里改回房号，$F0 留到窗末。
@@ -80,6 +81,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
         // 空闲，或尾段（相位 2）：ROM 每次滚动调用都 `jsr SetupRoom`(07:E54A 首件)——尾段
         // `RoomNumber >= $F0` 时 `setup_room` 正是 `AttribTableWrite ; 07:EA13` 的一步。
         // 冻结窗（相位 1）不调（窗内像素不重触发装载）。
+        crate::frame::room_pause::record(crate::frame::room_pause::LoadKind::ScrollTail);
         crate::frame::tick::setup_room(mem);
     }
     if is_load {

@@ -60,6 +60,7 @@ pub fn more_init(mem: &mut Manager) {
     // 【r25 对拍根】asm LC86F 房间环：`jsr SetupRoom/ldy RoomNumber/iny/bne LC86F`
     // ——循环至 RoomNumber==FF（多房装载序）。
     loop {
+        crate::frame::room_pause::record(crate::frame::room_pause::LoadKind::Full);
         setup_room(mem); // EA2B（DrawRoom 未端口面=fail-loud 随爆）
         if mem.room_number().wrapping_add(1) == 0 {
             break;
