@@ -117,10 +117,10 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
         // 阈值表 `CheckUpdateNameTableVertical_ScrollYThresholds ; 07:E55E` = `07 00`
         // （ScrollDir 0=向上⇒7 / 1=向下⇒0）。
         let threshold: u8 = if dir == 1 { 0 } else { 7 };
-        if mem.read_ram(crate::ram_map::SCROLL_Y) & 0x07 != threshold {
+        if mem.scroll_y() & 0x07 != threshold {
             return;
         }
-        if dir != mem.read_ram(0x004A) {
+        if dir != mem.temp_scroll_dir() {
             return; // TempScrollDir 防重流
         }
         stream_row_kick(mem);
@@ -130,7 +130,7 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
     if mem.scroll_x() & 0x07 != threshold {
         return;
     }
-    if dir != mem.read_ram(0x004A) {
+    if dir != mem.temp_scroll_dir() {
         return; // TempScrollDir 防重流
     }
     // ④列流送（E590——30 块竖写：PPU inc=32）——共用核（stream_column_kick）
@@ -172,7 +172,7 @@ pub fn stream_row_kick(mem: &mut Manager) {
     mem.frame_streamed = true; // 每帧工作量计费 V1：本拍含流送行写
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
-    let off = ((mem.read_ram(crate::ram_map::SCROLL_Y) & 0xF8) as u16) << 2;
+    let off = ((mem.scroll_y() & 0xF8) as u16) << 2;
     let y = (mem.ppuctrl_zp() ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
     let src = 0x6000u16 + (y as u16) * 0x400 + off;
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 } + off;
@@ -265,19 +265,16 @@ pub(crate) fn scroll_up(mem: &mut Manager) -> bool {
             return false; // 横滚不能竖滚（@cantScroll）
         }
         mem.set_scroll_dir(0);
-        if mem.read_ram(crate::ram_map::SCROLL_Y) != 0 {
-            mem.write_ram(crate::ram_map::MAP_POS_Y,
-                          mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_sub(1));
+        if mem.scroll_y() != 0 {
+            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
         }
     }
-    let mut x = mem.read_ram(crate::ram_map::SCROLL_Y);
+    let mut x = mem.scroll_y();
     if x == 0 {
-        mem.write_ram(crate::ram_map::MAP_POS_Y,
-                      mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_sub(1));
+        { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
         if !scroll_block_gate(mem) {
             // @atTopBound：上界（GetRoomNum CF=1）——MapPosY 复位
-            mem.write_ram(crate::ram_map::MAP_POS_Y,
-                          mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_add(1));
+            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
             return false;
         }
         toggle_name_table(mem);
@@ -313,22 +310,19 @@ pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
             return false; // 横滚（2/3）不能竖滚（dex 后 bpl ⇒ cantScroll）
         }
         mem.set_scroll_dir(1);
-        if mem.read_ram(crate::ram_map::SCROLL_Y) != 0 {
-            mem.write_ram(crate::ram_map::MAP_POS_Y,
-                          mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_add(1));
+        if mem.scroll_y() != 0 {
+            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
         }
     }
-    if mem.read_ram(crate::ram_map::SCROLL_Y) == 0 {
-        mem.write_ram(crate::ram_map::MAP_POS_Y,
-                      mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_add(1));
+    if mem.scroll_y() == 0 {
+        { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
         if !scroll_block_gate(mem) {
             // atBottomBound：下界——MapPosY 复位
-            mem.write_ram(crate::ram_map::MAP_POS_Y,
-                          mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_sub(1));
+            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
             return false;
         }
     }
-    let mut x = mem.read_ram(crate::ram_map::SCROLL_Y);
+    let mut x = mem.scroll_y();
     if x == SCRN_VY - 1 {
         toggle_name_table(mem);
         x = 0xFF;
@@ -365,5 +359,49 @@ mod tests_505_name_table_resume {
         m.room_draw_mode = RoomDrawMode::Off;
         m.draw_interrupted = true;
         assert!(!name_table_r1_gate(&mut m), "Off 模式不得改变口径");
+    }
+}
+
+#[cfg(test)]
+mod accessor_476_checks {
+    use super::*;
+    use crate::frame::Manager;
+
+    /// 负例判据（#515 / #514 §5.3）：`set_map_pos_y` 只写 `$4F`，不得连带改 `$50`。
+    /// 若把实现误换成 `set_map_pos(x, v)`（先写 `$0050` 再写 `$004F`），本测试红。
+    #[test]
+    fn set_map_pos_y_does_not_touch_map_pos_x() {
+        let mut m = Manager::default();
+        m.set_map_pos(0xAB, 0xCD);
+        assert_eq!(m.map_pos(), (0xAB, 0xCD));
+
+        m.set_map_pos_y(0x22);
+
+        assert_eq!(m.map_pos_y(), 0x22, "MapPosY 必须被写入");
+        assert_eq!(
+            m.map_pos().0, 0xAB,
+            "MapPosX($0050) 必须保持不变（set_map_pos_y 只写 Y）"
+        );
+        assert_eq!(m.map_pos(), (0xAB, 0x22));
+    }
+
+    /// 字段互换负例：`map_pos_y()` 必须读 `$4F`，不能读成 `$50`。
+    /// 若访问器误用 MAP_POS_X，本测试红。
+    #[test]
+    fn map_pos_y_reads_4f_not_50() {
+        let mut m = Manager::default();
+        m.set_map_pos(0xAB, 0x22);
+        assert_eq!(m.map_pos_y(), 0x22, "map_pos_y() 必须读 $4F(MapPosY)");
+        assert_ne!(m.map_pos_y(), m.map_pos().0, "$4F 与 $50 是不同字节");
+    }
+
+    /// 读改写守卫：走 `scroll_up` 的 MapPosY 递减路径时，`$50` 也不得被连带写。
+    #[test]
+    fn scroll_up_pair_keeps_map_pos_x() {
+        let mut m = Manager::default();
+        m.set_map_pos(0x33, 0x44);
+        m.set_scroll_y(0x00);
+        let _ = scroll_up(&mut m);
+        assert_eq!(m.map_pos().0, 0x33, "scroll_up 的 Y 递减不得写 MapPosX");
     }
 }

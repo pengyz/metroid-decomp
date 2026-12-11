@@ -76,7 +76,7 @@ pub fn star_palette_switch(mem: &mut Manager) {
 /// walk 终止（缓冲满 `cpx #_sizeof_VRAMStructBuffer`（$4F）路径=unported）；
 /// 终止符写 buffer[x] **不推进索引**——下 call 从索引处覆写（双 call 连续生产语义自证）。
 pub fn prep_ppu_palette_string(mem: &mut Manager, src: &[u8]) {
-    mem.write_ram(PPU_DATA_PENDING, 1);
+    mem.set_ppu_data_pending(1);
     let mut x = mem.read_ram(VRAM_STRUCT_INDEX) as usize;
     let dst_lo = mem.read_ram(0x0000);
     let dst_hi = mem.read_ram(0x0001);
@@ -293,7 +293,7 @@ fn end_vram_struct(mem: &mut Manager, x: usize) {
 /// **结构互核注**：行间 +$20=名表换行语义（spec §2.1 自证）；段头宽=长度（解码器
 /// 同构消费——[hi][lo][len][tile…] 行 chunk）；src 格式=[宽|高 打包字节][瓦数据...]。
 pub fn write_vram_string(mem: &mut Manager, src: &[u8]) {
-    mem.write_ram(PPU_DATA_PENDING, 1);
+    mem.set_ppu_data_pending(1);
     let packed = src[0];
     let width = (packed & 0x0F) as usize;
     let height = (packed >> 4) as usize;

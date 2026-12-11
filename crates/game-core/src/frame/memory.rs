@@ -1283,6 +1283,22 @@ impl Manager {
     /// 测试/诊断用：写 `ScrollY($00FC)`（`no-raw-addr` 门要求经访问器而非裸地址）。
     pub fn set_scroll_y(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_Y, v); }
 
+    /// `ScrollY`（`$00FC`）——房间竖向滚动像素。
+    pub fn scroll_y(&self) -> u8 { self.read_ram(crate::ram_map::SCROLL_Y) }
+
+    /// `MapPosY`（`$004F`）读；写请用 [`Self::set_map_pos_y`]（只写 Y，不连带 `$0050`）。
+    pub fn map_pos_y(&self) -> u8 { self.read_ram(crate::ram_map::MAP_POS_Y) }
+    /// `MapPosY`（`$004F`）单字节写——**不**触碰 `MapPosX($0050)`。
+    pub fn set_map_pos_y(&mut self, v: u8) { self.write_ram(crate::ram_map::MAP_POS_Y, v); }
+
+    /// `TempScrollDir`（`$004A`）——列流防重判基准。
+    pub fn temp_scroll_dir(&self) -> u8 { self.read_ram(0x004A) }
+    pub fn set_temp_scroll_dir(&mut self, v: u8) { self.write_ram(0x004A, v); }
+
+    /// `PPUDataPending`（`$001B`）——NMI 数据泵门（≠ `$001C PalettePending`）。
+    pub fn ppu_data_pending(&self) -> u8 { self.read_ram(crate::ram_map::PPU_DATA_PENDING) }
+    pub fn set_ppu_data_pending(&mut self, v: u8) { self.write_ram(crate::ram_map::PPU_DATA_PENDING, v); }
+
     /// `ScrollDir`（`$0049`，0=Up/1=Down/2=Left/3=Right）。
     /// `ScrollX($00FD)`——垂直/水平滚动的列像素（敌换名表判据要读它）。
     pub fn scroll_x(&self) -> u8 { self.read_ram(crate::ram_map::SCROLL_X) }

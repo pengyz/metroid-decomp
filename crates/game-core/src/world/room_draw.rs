@@ -1051,7 +1051,7 @@ pub fn end_of_room(mem: &mut crate::frame::Manager) {
     // check_update_name_table 防重判永跳⇒左列空根因）+滚向尾径（首列/行流送 kick
     // （EndOfRoomHorizontal/Vertical（$E70C/$E57C））。
     let sd = mem.scroll_dir();
-    mem.write_ram(0x004A, sd);
+    mem.set_temp_scroll_dir(sd);
     // 【kick 恢复（2026-10-29（接缝定向卡（lead 复盘定谳）））】asm $EAF4 尾径含
     // 首列 kick（EndOfRoomHorizontal（$E70C）→UpdateNameTable（findings §6））——
     // 2026-10-28 移出的理由（kick 列写 bog 2 帧与 more_init [1,0,0,1] 冲突）已被

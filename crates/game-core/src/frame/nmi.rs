@@ -104,7 +104,7 @@ pub fn check_palette_write(mem: &mut Manager) {
 /// （缓冲走带——PPU 面/渲染面）→ 清三态（VRAMStructBufferIndex/$07A1/PPUDataPending=0）。
 /// 消费端=StarPaletteSwitch 生产端的对子（$07A0 队列门复位面）。
 pub fn check_vram_struct_write(mem: &mut Manager) {
-    if mem.read_ram(PPU_DATA_PENDING) == 0 {
+    if mem.ppu_data_pending() == 0 {
         return; // boot 态静默（@RTS）
     }
     mem.write_ram(0x0000, 0xA1); // Temp00_VRAMStructPtr lo（VRAMStructBuffer=$07A1）
@@ -114,7 +114,7 @@ pub fn check_vram_struct_write(mem: &mut Manager) {
     {
         mem.write_ram(VRAM_STRUCT_INDEX, 0);
         mem.write_ram(0x07A1, 0); // VRAMStructBuffer 清
-        mem.write_ram(PPU_DATA_PENDING, 0);
+        mem.set_ppu_data_pending(0);
     }
 }
 
@@ -369,7 +369,7 @@ pub fn write_ppu_ctrl(mem: &mut Manager) {
 /// NMI 体——域形折叠为普通返回，调用方各自续。
 pub fn write_scroll(mem: &mut Manager) {
     let x = mem.scroll_x();
-    let y = mem.read_ram(crate::ram_map::SCROLL_Y);
+    let y = mem.scroll_y();
     mem.write_io(0x2005, x); // PPUSCROLL
     mem.write_io(0x2005, y);
 }
