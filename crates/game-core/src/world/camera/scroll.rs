@@ -102,6 +102,8 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
             / crate::world::room_draw::FRAME_CYCLES)
             .max(1);
         // 【case-002 归因卡·临时探针（2026-11-05）】载房工作量+计数实测。
+        // #526：完整装载若已按 ROM 表在 `setup_room` 末尾冻结（iter_wait），这里不再叠加
+        // iter_bogged 的周期估算，避免双重冻结（#519 morphball 整窗 -1 拍）。
         mem.iter_bogged(dropped.min(255) as u8);
         // 【f673 载房超帧卡（2026-11-19）】本帧被载房窗吞掉：asm 的像素写点
         // （`Lx180: ; 07:E65E` / `inc Samus.x ; go right` = `07:E692`）在 `jsr ScrollLeft`

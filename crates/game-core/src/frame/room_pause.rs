@@ -136,3 +136,199 @@ mod tests {
         assert_eq!(25 + 1, 26); // 占位防误删
     }
 }
+
+// ---------------------------------------------------------------------------
+// #526：ROM 表冻结（仅 `LoadKind::Full`）
+// ---------------------------------------------------------------------------
+
+/// 停顿帧数决策（#517/519 的 ROM 算式）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomPause {
+    /// ROM 表给出的停顿帧数（0 也可能出现：不冻结）。
+    Known(u8),
+    /// 无房流/结构流（未定义房）：调用方不得猜默认值。
+    Uncovered,
+}
+
+/// `pause_frames(room)` 的 ROM 表驱动实现。
+pub struct RoomPauseBudget;
+
+impl RoomPauseBudget {
+    /// ROM 算式：`floor((28454 + work) / 29780)`；`Uncovered` 表示无法从资产求出。
+    pub fn pause_frames(area: u8, room: u8) -> RoomPause {
+        match work_upper(area, room as usize) {
+            Some(w) => RoomPause::Known(((28_454 + w) / 29_780) as u8),
+            None => RoomPause::Uncovered,
+        }
+    }
+}
+
+const LOAD_SHELL: u32 = 1_300;
+const LOAD_BASE: u32 = 9_262;
+const LOAD_OBJ: u32 = 180;
+const LOAD_YU: u32 = 20;
+const LOAD_ROW: u32 = 30;
+const LOAD_MT_FAST: u32 = 214;
+const LOAD_MT_FULL: u32 = 349;
+const LOAD_ENEMY: u32 = 300;
+
+fn work_upper(area: u8, idx: usize) -> Option<u32> {
+    let rooms = game_data::assets::room_streams(area)?;
+    let s = *rooms.get(idx)?;
+    if s.is_empty() {
+        return None;
+    }
+    let pal = s[0];
+    let mut j = 1usize;
+    let mut objs: u32 = 0;
+    let mut yu: u32 = 0;
+    let mut rows: u32 = 0;
+    let mut fast: u32 = 0;
+    let mut full: u32 = 0;
+    while j < s.len() {
+        match s[j] {
+            0xFF => break,
+            0xFE => {
+                j += 1;
+                continue;
+            }
+            0xFD => {
+                j += 1;
+                break;
+            }
+            _ => {}
+        }
+        if j + 2 >= s.len() {
+            return None;
+        }
+        let pos = s[j];
+        let si = s[j + 1];
+        let opal = s[j + 2];
+        objs += 1;
+        yu += (pos >> 4) as u32;
+        let structs = game_data::assets::structures(area)?;
+        let st = *structs.get(si as usize)?;
+        let mut k = 0usize;
+        while k < st.len() {
+            let h = st[k];
+            if h == 0xFF {
+                break;
+            }
+            k += 1;
+            let c = match h & 0x0F {
+                0 => 16u32,
+                v => v as u32,
+            };
+            rows += 1;
+            if opal == pal {
+                fast += c;
+            } else {
+                full += c;
+            }
+            k += c as usize;
+        }
+        j += 3;
+    }
+    let mut en: u32 = 0;
+    while j < s.len() {
+        let b = s[j];
+        if b == 0xFF {
+            break;
+        }
+        let ty = b & 0x0F;
+        let adv = match ty {
+            1 => {
+                en += 1;
+                3usize
+            }
+            2 | 4 => 2,
+            6 => 1,
+            7 => 3,
+            0 | 3 | 5 => ty as usize,
+            _ => 1,
+        };
+        j += adv;
+    }
+    Some(
+        LOAD_SHELL
+            + LOAD_BASE
+            + LOAD_OBJ * objs
+            + LOAD_YU * yu
+            + LOAD_ROW * rows
+            + LOAD_MT_FAST * fast
+            + LOAD_MT_FULL * full
+            + LOAD_ENEMY * en,
+    )
+}
+
+/// 注入门数：#519 实测 `pause`（不是 `pause-1`）。
+pub const fn pause_waits(pause: u8) -> u8 {
+    pause
+}
+
+/// #526：在完整装载（`LoadKind::Full`）的 `setup_room` 末尾注入 `pause` 个等待门。
+///
+/// 条件：
+/// - `last_kind() == Some(Full)`（#524 调用点赋值，`ScrollTail`/`Incremental` 不冻）；
+/// - `room_draw_mode == Off`（R1 已暂停的 rom 模式不重复冻结）；
+/// - 门径房（`$56/$57` 非 0）`Uncovered`：0 帧 + WARN 一次；
+/// - 未定义房/流缺失 `Uncovered`：0 帧 + WARN 一次。
+#[allow(dead_code)] // #526 未接线：本树两组读数互相冲突，留给后续卡（见 tas-round39）
+pub fn inject_room_pause(mem: &mut crate::frame::Manager, area: u8, room: u8) {
+    if last_kind() != Some(LoadKind::Full) {
+        return;
+    }
+    if mem.room_draw_mode != crate::world::room_draw::RoomDrawMode::Off {
+        return;
+    }
+    // 同一 tick 内多次 setup_room（boot 环/重入）：已排等待门就不叠加（#519 实测翻倍会平移 4 帧）。
+    if !mem.iter_gates.is_empty() {
+        return;
+    }
+    if mem.door_entry_status() != 0 || mem.door_scroll_status() != 0 {
+        static WARNED_DOOR: core::sync::atomic::AtomicBool =
+            core::sync::atomic::AtomicBool::new(false);
+        if !WARNED_DOOR.swap(true, core::sync::atomic::Ordering::Relaxed) {
+            eprintln!("[room-pause] WARN door-entry load: area={} room={:02X} ⇒ pause=0", area, room);
+        }
+        return;
+    }
+    match RoomPauseBudget::pause_frames(area, room) {
+        RoomPause::Known(pause) => {
+            for _ in 0..pause_waits(pause) {
+                mem.iter_wait();
+            }
+        }
+        RoomPause::Uncovered => {
+            static WARNED: core::sync::atomic::AtomicBool =
+                core::sync::atomic::AtomicBool::new(false);
+            if !WARNED.swap(true, core::sync::atomic::Ordering::Relaxed) {
+                eprintln!(
+                    "[room-pause] WARN uncovered room: area={} room={:02X} ⇒ pause=0（禁默认值）",
+                    area, room
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_budget {
+    use super::{RoomPause, RoomPauseBudget};
+
+    #[test]
+    fn brinstar_matches_517_table_for_measured_rooms() {
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0x17), RoomPause::Known(2));
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0x08), RoomPause::Known(3));
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0x09), RoomPause::Known(2));
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0x18), RoomPause::Known(2));
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0x00), RoomPause::Known(1));
+    }
+
+    #[test]
+    fn unknown_room_is_uncovered_not_default_two() {
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0xFE), RoomPause::Uncovered);
+        assert_eq!(RoomPauseBudget::pause_frames(0, 0xFF), RoomPause::Uncovered);
+        assert_eq!(RoomPauseBudget::pause_frames(9, 0x17), RoomPause::Uncovered);
+    }
+}
