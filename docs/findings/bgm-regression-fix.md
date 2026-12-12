@@ -69,3 +69,32 @@ python3 tools/apu_write_diff.py --fceux /tmp/apu_fceux.tsv --rust /tmp/r551.json
 - ROM 的首条记录在 f8（`$4014/$4016`，DMA/帧计数，**不是 APU 音乐寄存器**）；`$4000` 首写在 **f31=0x40**。f4–f30 ROM 无 `$4000-$400F` 写。
 
 工具判定只看「同帧写序列是否逐条相同」，不含任何音乐语义；详情 JSON 含逐帧两侧序列。
+
+## 6. 根因调用点（A 级，探针实证；2026-12-12 追加）
+
+探针（已撤回，工作树干净）在 `crates/game-core/src/sound/mod.rs::initialize_sound_addresses` 与
+`initialize_music` 各加一行打印，20 帧实跑得到：
+
+```
+init_addrs
+init_music flags=10 header=[17,00,F0,02,05,B9,B0,00,B0,76,B0,15,B1]
+```
+
+- 调用链：`sound/hook.rs:255-295` 的音乐 init 臂 → `initialize_sound_addresses()` → `initialize_music()`；
+  触发旗 `$0685` 在 boot 段已置（`flags=0x10`）。
+- 传入曲头首字节 **`0x17`**（End/坏曲头族，与 #530 的坏读形态同族）；随后每帧 `music_loop` 以该数据推进。
+- 结论：boot 段不只在 f4 出声，而且**用的不是可奏曲头**——这是「首区 BGM 错」的直接机制。
+
+**量化实验（已回滚）**：在 init 臂入口加 `if mem.main_routine() == 0 { return; }` 后
+（`crates/game-core/src/sound/hook.rs`，`git checkout` 已撤）：
+
+| 量 | HEAD | 实验 |
+|---|---|---|
+| 首个 `$4000` 写 | f4（值 16） | **f28**（值 16） |
+| ROM 首个 `$4000` 写 | f31（0x40） | f31（0x40） |
+| 差 | 27 帧 | **3 帧** |
+
+停在 f28 的原因：boot 的 MainRoutine 在 f19 起已是 2/8、f28 前后进入 title 初始化，init 臂随即被触发；
+要再后移 3 帧必须改 title 初始化相位（不在本卡写面）。
+
+回滚后 `git status` 无 `crates/` 改动；`check` PASS25/0/3/1。
