@@ -10,8 +10,7 @@
 //! 2 ScrollXToCenter($D80E) / 3 Move($D83D) / 4 ScrollY($D870) / 5 Fade($D8A3) /
 //! 6 ElevatorD8BF（换区核）/ 7 Fade / 8 Move / 9 Stop($D94E)。
 //!
-//! **帧等待口径**：`WaitNMIPass_`（07:C43F）= `ClearNMIStat` + 等 NMI 走完 ⇒ rust 侧
-//! 沿用全仓同族形（`NMI_STATUS←1` + `iter_wait()`；见 `frame::boot::init_bank1`）。
+//! **帧等待口径**：`WaitNMIPass_`（07:C43F）= `ClearNMIStat` + 等 NMI 走完；换区核 `ElevatorD8BF` 的三处等待（07:D8FA/07:D906/07:C447 内）与 `init_bank2` 同 NMI 窗口——FCEUX 实录该迭代只冻结 3 帧（f1206-f1208 status 6、f1209 才 7）⇒ 电梯侧只写 `NMI_STATUS`、不再 `iter_wait()` 压门（#550：否则 6 门、status 7 迟到 3 帧、Y 差 2px）。
 
 use crate::frame::Manager;
 use crate::ram_map::{
@@ -302,23 +301,20 @@ fn elev_transition(mem: &mut Manager) {
     // jsr WaitNMIPass_（ClearNMIStat + 等 NMI）——asm 语义=交出本迭代余量、等一次 NMI；
     // 该 NMI 的 `CheckPaletteWrite`（07:C1E0）**先消费刚写的 pending**：emu 实录
     // f1207 pending=6 → f1208 消费（bank 已切换 ⇒ 取 Norfair 表 pal05）。
-    // 本模型无「迭代中途挂起/续跑」机制（iter_wait 只记帧账）⇒ **就地兑现该段 NMI**
-    // （相位早 ≤1 tick；像素面 f1300+ 归零——见 docs/findings/elevator-evidence.md）。
-    mem.write_ram(NMI_STATUS, 1);
-    mem.iter_wait(); // WaitNMIPass_ (07:D8FA)：交出本拍、等一次 NMI
-    // 【帧会计】不额外烧帧：本段的等 NMI 与 `init_bank2` 的 `ScreenNmiOff`(1 帧)、
-    // 本件的 `ScreenOn`(1 帧) 落在同一迭代的连续 NMI 窗口——emu 实测该迭代共冻结 3 帧
-    // （f1206-f1208），而 `init_bank2` 已挂 3 门；再烧 2 帧会让 `FrameCount` 落后 2
-    // （读 FC 做门的敌人全体错相位）。见 docs/findings/bank-switch-frame-accounting.md。
+    // 本模型无「迭代中途挂起/续跑」机制；该等待属于 init_bank2 已挂的同一 NMI 窗口
+    // ⇒ **只写 NMI_STATUS、不压门**（#550：压门会让整迭代 6 帧、status 7 迟到 3 帧）。
+    mem.write_ram(NMI_STATUS, 1); // WaitNMIPass_ (07:D8FA)：交出本拍、等一次 NMI
+    // 【帧会计】本段的等 NMI 与 `init_bank2` 的 `ScreenNmiOff`(1 帧) 落在同一迭代的
+    // 连续 NMI 窗口——FCEUX 实录该迭代共冻结 3 帧（f1206-f1208 均 status 6），与
+    // `init_bank2` 已挂的 3 门相等；电梯侧再加门会让 status 7 迟到 3 帧（#550）。
     crate::frame::nmi::check_palette_write(mem);
     crate::frame::tick::select_samus_palette(mem);
     crate::frame::tick::start_music(mem);
     // jsr ScreenOn（$C447）——影子 |= $1E，真 PPUMASK 由 NMI 落（延迟落影同族形）。
     mem.deferred_screen_on = true;
-    mem.write_ram(NMI_STATUS, 1);
-    mem.iter_wait(); // WaitNMIPass_ (07:D906)：ScreenOn 后等一次 NMI
-    mem.iter_wait(); // ScreenOn(07:C447) 内另有一次 WaitNMIPass_
-    // ScreenOn 的等待同上：并入本迭代已挂的 3 门，不再单独计帧。
+    mem.write_ram(NMI_STATUS, 1); // WaitNMIPass_ (07:D906)：ScreenOn 后等一次 NMI
+    // ScreenOn(07:C447) 内另有一次 WaitNMIPass_（并入 init_bank2 已挂的 3 门，不再单独压帧）
+    // ScreenOn 的等待同上：并入本迭代已挂的 3 门，不另压门（#550 FCEUX 实录）。
     crate::frame::tick::copy_area_pointers(mem);
     destroy_enemies(mem);
     // 淡入动画 + status+1（⇒ 7 Fade）+ Timer1←$40
@@ -489,12 +485,12 @@ mod tests {
         Manager::default()
     }
 
-    /// 换区帧会计（**A 级锚**，见 `docs/findings/bank-switch-frame-accounting.md`）：
-    /// `elev_transition` 的等待全在同一迭代的连续 NMI 窗口内——emu 实测 f1206-f1208
-    /// 只冻结 3 帧（`ScreenNmiOff` 1 + `WaitNMIPass_` 1 + `ScreenOn` 1），而
-    /// `init_bank2` 自己已挂 3 门（`iter_wait` + `iter_bogged(2)`）⇒ 电梯侧**不得再烧帧**，
-    /// 否则整迭代 5 帧、`FrameCount` 落后 2（room 38 Crawler 等读 FC 的敌人全部错相位）。
-    /// 判据：`elev_transition` 前后 `iter_gates` 增量 == `init_bank2` 单独挂的门数。
+    /// 换区帧会计（**A 级锚**，#550 按 FCEUX 实录更正）：`elev_transition` 的三处
+    /// `WaitNMIPass_` 全落在 `init_bank2` 已挂的同一连续 NMI 窗口里——FCEUX
+    /// `case-elev-norfair-transition` 实录 f1205 status 6、f1206-f1208 仍 6、f1209 才 7
+    /// （原创 3 帧）；Rust 若再压 3 门则 f1212 才 7、Y 差 2px（#414 旧断言即此错）。
+    /// 判据：`elev_transition` 前后 `iter_gates` 增量 == `init_bank2` 单独挂的门数；
+    /// 且函数返回时 status 已 = 7。
     #[test]
     fn transition_waits_three_nmi_passes() {
         let _ = game_data::pack::init_from_env();
@@ -517,12 +513,12 @@ mod tests {
         mem.write_ram(ELEVATOR + F_TYPE, 0x01); // 下行且低半字节=1 ⇒ 目的 Norfair（bank2）
         mem.write_ram(ELEVATOR + F_STATUS, 6);
         elev_transition(&mut mem);
-        // #414 先红后绿：改前（三处 WaitNMIPass_ 折叠）门数=bank_only、状态 7 在 f1209；
-        // ROM/ FCEUX 三次等待各吃 1 帧 ⇒ 门数=bank_only+3、7@f1212（analysis/verify/414）。
+        // #550 更正：三处 WaitNMIPass_ 与 init_bank2 同窗口 → 电梯侧不另压门；
+        // FCEUX 实录 status 6 只占 3 帧（f1206-f1208）、f1209 为 7。
         assert_eq!(
             mem.iter_gates.len(),
-            bank_only + 3,
-            "电梯换区迭代烧 InitBank 自己的门 + 三处 WaitNMIPass_（07:D8FA/D903/C447 内）"
+            bank_only,
+            "电梯换区迭代只烧 init_bank2 的 3 门；三处 WaitNMIPass_ 同窗口折叠（07:D8FA/D906/C447）"
         );
         assert_eq!(mem.read_ram(ELEVATOR + F_STATUS), 7, "换区核完成 ⇒ 7 Fade");
     }
