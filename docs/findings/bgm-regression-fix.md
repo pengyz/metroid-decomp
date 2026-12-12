@@ -46,3 +46,10 @@
 ## 4. 边界与回归
 
 本卡未改 `crates/`（采集默认关、无 env 钩子）；`gates/cli.py check` PASS25/0/3/1。
+
+## 4. 首写帧定界（#551 rev3；PMO seq6 第 1 条）
+
+- Rust 的脉冲写来自每帧 NMI 的声引擎链：`crates/game-core/src/frame/nmi.rs:191` 把 `MUSIC_INIT=$0643` 注册进 `SOUND_CYCLES`；`frame/nmi.rs:615-626` 的测试固定了「`MUSIC_INIT` 是链项、`B2B6` 默认续」。
+- 当 `$065E`（music init index，`mem.music_init_index()`）非 0 时，`crates/game-core/src/sound/hook.rs:284` 取 `idx` 并在 `:295` 调 `initialize_music`；`initialize_music` 的写序（`sound/mod.rs:843`）就是 f4 起那串 `$4000` 包络的来源。
+- ROM 侧：f31 才首次写 `$4000`（`0x40`），f4–f30 只有 `$4011/$4015`；即 ROM 的 `SoundInit`/首曲启动在 f31 附近，而 Rust 在 boot 的 f4 已让 `$065E` 生效。
+- 结论：首写帧差来自「`$065E` 在 boot 段被提前置位 + 声引擎每帧即派发」，不是 `#547 §4` 的曲头换算；最小修复方向=让 boot 段不派发音乐（或 `$065E` 生效推迟到 f31），不动曲目/包络。
