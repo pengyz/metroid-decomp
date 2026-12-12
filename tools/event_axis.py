@@ -17,6 +17,33 @@ FACE_LO, FACE_HI = 0x0400, 0x04FF
 IN_AREA = 0x74
 FRAME_BYTES = 2048
 
+# #527 docs/spec/event-segments.md §2：整片 10 段骨架（InArea 变化，非门/载房）
+SPEC_SEGMENTS = [
+    (1, 0xFF, 1, 19), (2, 0x00, 20, 31295), (3, 0x11, 31296, 62271), (4, 0x14, 62272, 78016),
+    (5, 0x11, 78017, 91781), (6, 0x10, 91782, 91811), (7, 0x00, 91812, 93786),
+    (8, 0x12, 93787, 106558), (9, 0x10, 106559, 112655), (10, 0x13, 112656, 120540),
+]
+
+
+def validate_segments(segs: list[dict]) -> None:
+    prev_end = None
+    for s in segs:
+        if s["start"] > s["end"]:
+            raise ValueError(f"segment {s['segment']} start>end")
+        if prev_end is not None and s["start"] <= prev_end:
+            raise ValueError(f"segment {s['segment']} overlaps previous (start {s['start']} <= {prev_end})")
+        prev_end = s["end"]
+
+
+def spec_segments(start: int, end: int) -> list[dict]:
+    out = []
+    for num, area, s, e in SPEC_SEGMENTS:
+        lo, hi = max(s, start), min(e, end)
+        if lo <= hi:
+            out.append({"segment": num, "start": lo, "end": hi, "key": area})
+    validate_segments(out)
+    return out
+
 
 def hex_to_bytes(h: str) -> bytes:
     return bytes.fromhex(h.strip())
@@ -138,6 +165,8 @@ def main(argv=None) -> int:
     ap.add_argument("--rust-states", type=Path, required=True, help="rust.state.jsonl")
     ap.add_argument("--start", type=int, default=1)
     ap.add_argument("--end", type=int, default=None)
+    ap.add_argument("--segments", choices=["auto", "builtin"], default="auto",
+                    help="auto=按 emu rams 的 InArea 变化切; builtin=按 #527 §2 十段骨架（越界/重叠即报错）")
     ap.add_argument("--json", type=Path, default=None)
     ap.add_argument("--csv", type=Path, default=None)
     a = ap.parse_args(argv)
@@ -149,7 +178,18 @@ def main(argv=None) -> int:
         print("[event-axis] FAIL: end < start", file=sys.stderr); return 2
     emu_frames = load_emu_frames(a.emu_frames) if a.emu_frames else {}
     rust = load_rust_states(a.rust_states)
-    segs = segments_from_rams(rams, a.start, end)
+    if a.segments == "builtin":
+        segs = spec_segments(a.start, end)
+        for s in segs:
+            for f in (s["start"], s["end"]):
+                fr = rams.get(f)
+                if fr is None or len(fr) <= IN_AREA:
+                    print(f"[event-axis] FAIL: builtin 段的帧 {f} 不在 rams", file=sys.stderr); return 2
+                if fr[IN_AREA] != s["key"]:
+                    print(f"[event-axis] FAIL: builtin 段 S{s['segment']} 端点 f{f} InArea={fr[IN_AREA]:#x} != 表值 {s['key']:#x}", file=sys.stderr); return 2
+    else:
+        segs = segments_from_rams(rams, a.start, end)
+        validate_segments(segs)
     results = [compare_segment(s, rams, emu_frames, rust, bool(emu_frames)) for s in segs]
     payload = {"schema": 1, "axis": "event", "key": "InArea($74)", "range": [a.start, end],
                "segments": results,

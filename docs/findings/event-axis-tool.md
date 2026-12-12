@@ -10,9 +10,12 @@
 - `--emu-rams`（必填）：FCEUX 整帧 dump（每帧 2048B，第 f 帧=第 f-1 个 2048B 块），用 `$74` 切段、用 `$0400-$04FF` 作 emu 判等面；
 - `--rust-states`（必填）：`rust.state.jsonl`；InArea 取 `w.zp[0x74]`，判等面取 `w.iram` 的 `(addr-0x100)*2` 起 512 位 hex；
 - `--emu-frames`（可选）：FCEUX `frames.jsonl`（`w.ens=$0400-$04FF`），用于交叉校验 emu 判等面；不一致计入 `emu_face_mismatch` 并跳过该帧；
+- `--segments {auto,builtin}`：`auto` 按 emu rams 的 InArea 变化切；`builtin` 用 #527 §2 的 10 段骨架（S1–S10，含开局 FF 段），并与 rams 端点 InArea 逐个比对，越界/重叠/端点不符即报错退出 2；
 - `--start/--end/--json/--csv`。
 
-段不可比（缺 emu 帧、缺 rust 帧、缺 InArea 键、面交叉校验不一致）一律进 `skipped` 并给出原因计数，**不静默计 0**。
+段表（#527 §2）：S1 FF 1–19、S2 0 20–31295、S3 11 31296–62271、S4 14 62272–78016、S5 11 78017–91781、S6 10 91782–91811、S7 0 91812–93786、S8 12 93787–106558、S9 10 106559–112655、S10 13 112656–120540。
+
+段不可比（缺 emu 帧、缺 rust 帧、缺 InArea 键、面交叉校验不一致）一律进 `skipped` 并给出原因计数，**不静默计 0**；声明段相互重叠时直接报错（单测 `test_overlapping_segments_rejected`）。
 首版不做相位段/吸收窗跳过（第二版）。
 
 ## §2 验证：600 帧已知差异被正确归段

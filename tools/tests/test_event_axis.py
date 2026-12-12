@@ -45,3 +45,18 @@ def test_divergence_attributed_to_segment():
     r = E.compare_segment(seg, rams, {}, rust, False)
     assert r["compared"] == 2 and r["diverge"] == 1 and r["first_diverge"]["f"] == 2
     assert r["first_diverge"]["bytes"] == 256
+
+
+def test_overlapping_segments_rejected():
+    try:
+        E.validate_segments([{"segment": 1, "start": 1, "end": 10, "key": 0},
+                             {"segment": 2, "start": 10, "end": 20, "key": 0}])
+    except ValueError as e:
+        assert "overlaps" in str(e)
+    else:
+        raise AssertionError("overlapping segments not rejected")
+
+
+def test_builtin_spec_clips_to_window():
+    segs = E.spec_segments(28, 600)
+    assert [(s["segment"], s["start"], s["end"], s["key"]) for s in segs] == [(2, 28, 600, 0)]
