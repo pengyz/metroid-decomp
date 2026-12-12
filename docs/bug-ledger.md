@@ -125,9 +125,12 @@
   → `compared=571 diverge=126 首分歧=f467 $0405 5B`（本机实跑）；事件轴读同一次产物：
   `python3 tools/event_axis.py --emu-rams /tmp/bug093/emu-traces/run1/rams.bin
   --rust-states /tmp/bug093/rust.state.jsonl --start 28 --end 600 --segments builtin`。
-- 影响面：仅 `is_load` 装载（`scroll.rs` 的 Full 装载分支，房 0x09/0x17 等）与 `DrawRoom` 在途的门厅；
-  单次最大偏差 = 5–8 帧（原版停顿的落帧），累计由被跳过的停顿帧数决定；对 T1（可玩/通关）**无影响**，
-  对 T2（事件轴）只在 `S2 InArea=0` 段出现相位片段（#533 吸收后首分歧在 f484），T3（帧轴）表现为该窗内 `$04xx` 1–10B 差。
+- 影响面（量化）：仅 `is_load`（`scroll.rs` Full 装载）与 `DrawRoom` 在途的门厅；本机 600 帧窗内
+  受影响帧 **f467–f485**（装载序列），morphball 侧的装载点在 **f7（房 0x09）/ f28（房 0x17）/ f52（房 0x08）**；
+  单次停顿量按 #517 公式 `pause_frames = floor((28454+work)/29780)` 为 **5–8 帧**（窗口对应值，见 #526），
+  本机实测该窗最大偏差 = **2 帧相位**（Rust `571/126` vs #519 预算注入目标 `569/128`；后者是注入后的预算目标，
+  不是 ROM 直接采集）。对 T1（可玩/通关）**无影响**（`playable_gate.py` 只读 `$6883/$6872/$7B`）；
+  对 T2（事件轴）只在 `S2 InArea=0` 段出现相位片段（#533 吸收后首分歧 f484）；T3（帧轴）该窗 `$04xx` 1–10B 差。
 - 五次否证指针（全部指向「单靠现有可用信号无法同时兑现 569/128 与 morphball 金值」）：
   - #517 `docs/findings/drawroom-pause-model.md`（预算公式与候选）；
   - #526 `docs/findings/drawroom-pause-frames.md`（`RoomPauseBudget` 落地、零接线）；
