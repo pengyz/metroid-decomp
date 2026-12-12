@@ -53,3 +53,19 @@
 - 当 `$065E`（music init index，`mem.music_init_index()`）非 0 时，`crates/game-core/src/sound/hook.rs:284` 取 `idx` 并在 `:295` 调 `initialize_music`；`initialize_music` 的写序（`sound/mod.rs:843`）就是 f4 起那串 `$4000` 包络的来源。
 - ROM 侧：f31 才首次写 `$4000`（`0x40`），f4–f30 只有 `$4011/$4015`；即 ROM 的 `SoundInit`/首曲启动在 f31 附近，而 Rust 在 boot 的 f4 已让 `$065E` 生效。
 - 结论：首写帧差来自「`$065E` 在 boot 段被提前置位 + 声引擎每帧即派发」，不是 `#547 §4` 的曲头换算；最小修复方向=让 boot 段不派发音乐（或 `$065E` 生效推迟到 f31），不动曲目/包络。
+
+## 5. 对照工具（`tools/apu_write_diff.py`）
+
+命令（同输入 1200 帧）：
+
+```
+python3 tools/apu_write_diff.py --fceux /tmp/apu_fceux.tsv --rust /tmp/r551.jsonl --start 1 --end 1200 --json /tmp/apu_diff_1200.json
+```
+
+本次读数：
+
+- 帧窗 1..1200，比较 1200 帧，`$4000-$400F` **写序列完全相同 54 帧**。
+- **首差 f4**：emu 无 APU 写；Rust 写 20 条（`$4000=16/$4004=16/$400C=16` 初始化 + `180/250` 音高 + `$4001/$4002/$4003` 等）。
+- ROM 的首条记录在 f8（`$4014/$4016`，DMA/帧计数，**不是 APU 音乐寄存器**）；`$4000` 首写在 **f31=0x40**。f4–f30 ROM 无 `$4000-$400F` 写。
+
+工具判定只看「同帧写序列是否逐条相同」，不含任何音乐语义；详情 JSON 含逐帧两侧序列。
