@@ -113,3 +113,27 @@
   查 `EndTimer+1` → `sta GamePaused / inc MainRoutine`；rust 侧 `crates/game-core/src/frame/tick.rs:410`。
 - 处理: Stage A 保真保留（代码注释已引 BUG-092）；Stage B 若要改，应改为「暂停菜单里显式确认」。
 - 登记: 2026-11-16 / lead（用户裁定 D4：保真保留，不修成对话框）
+
+## BUG-093：DrawRoom 跨帧停顿的落帧模型未还原——Rust 在门厅/竖井装载时少停 5–8 帧（已知偏差，D4 保留）
+
+- 现象：门/竖井进入新房时，原版 ROM 的 `DrawRoom` 在 IRQ 内按预算逐帧绘制、期间主循环停顿
+  （`$1A` 冻结 5–8 帧）；Rust 用 `fceux` 对拍显示该类装载的**停拍落帧**与 ROM 不同：整窗
+  600 帧读数为 Rust `571/126`（相比 f467/f484/f485 三处 0B）而 ROM 期望 `569/128`，
+  即 f484/f485 两页各差 1 帧或 1 字节（`$0441/$0451` 等）。
+- 复现：`python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog
+  --frames 600 --start 28 --emu fceux --allow-rust-missing --out /tmp/bug093`
+  → `compared=571 diverge=126 首分歧=f467 $0405 5B`（本机实跑）；事件轴读同一次产物：
+  `python3 tools/event_axis.py --emu-rams /tmp/bug093/emu-traces/run1/rams.bin
+  --rust-states /tmp/bug093/rust.state.jsonl --start 28 --end 600 --segments builtin`。
+- 影响面：仅 `is_load` 装载（`scroll.rs` 的 Full 装载分支，房 0x09/0x17 等）与 `DrawRoom` 在途的门厅；
+  单次最大偏差 = 5–8 帧（原版停顿的落帧），累计由被跳过的停顿帧数决定；对 T1（可玩/通关）**无影响**，
+  对 T2（事件轴）只在 `S2 InArea=0` 段出现相位片段（#533 吸收后首分歧在 f484），T3（帧轴）表现为该窗内 `$04xx` 1–10B 差。
+- 五次否证指针（全部指向「单靠现有可用信号无法同时兑现 569/128 与 morphball 金值」）：
+  - #517 `docs/findings/drawroom-pause-model.md`（预算公式与候选）；
+  - #526 `docs/findings/drawroom-pause-frames.md`（`RoomPauseBudget` 落地、零接线）；
+  - #531 `docs/findings/drawroom-pause-binding.md`（`$17/$08/$09` 表与 morphball 三房实测）；
+  - #532 `docs/findings/drawroom-pause-wiring-v2.md`（注入试错：569/128 ⇔ morphball 红）；
+  - #537 `docs/findings/drawroom-r3.md`（room23 单点、首载房集合，证明需房号/帧号特判）。
+- Stage A 保留理由（D4）：原版停顿本身存在，Rust 只是落帧模型不同；差异是时序/相位，不是新增行为；
+  修复需显式 `LoadKind` 或房号特判（属 Stage B 设计），Stage A 以对拍报告引用本编号解释该窗差异。
+- 登记：2026-12-12 / #544（Human 定「已知偏差」）。
