@@ -43,6 +43,7 @@ fn main() {
     // 显式参数、非环境变量（AGENTS.md §3.8），不改变游戏行为。
     let mut input_trace: Option<String> = None;
     let mut trace_frames = false;
+    let mut present_dirty = false;
     // #204：lag oracle 帧表 sidecar（默认不传=不启用；显式参数，非环境变量）。
     // 校验由本进程做：文件可读、lag_frames 升序、且必须等于编译进二进制的窗口表，
     // 否则退出非零（不静默跳过）。
@@ -92,6 +93,7 @@ fn main() {
             "--input-trace" => input_trace = args.next(),
             // 【#283】逐帧耗时诊断：p50/p95/p99/最大 + 超预算帧数（只观测，不改行为）。
             "--trace-frames" => trace_frames = true,
+            "--present-dirty" => present_dirty = true,
             "--lag-oracle" => lag_oracle_path = args.next(),
             "--trace-out" => trace_out = args.next(),
             "--audio-dump" => audio_dump = args.next(),
@@ -136,6 +138,7 @@ fn main() {
                     "  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）"
                 );
                 println!("  --trace-frames                 # 逐帧耗时 p50/p95/p99/最大 + 超预算帧数（#283 诊断）");
+            println!("  --present-dirty                # 窗口 present 仅在帧内容变化时转换/提交（#536，默认关）");
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 return;
             }
@@ -415,6 +418,9 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if present_dirty {
+        shell.set_present_dirty_only(true);
+    }
     // 实时出声：接系统播放器（aplay 读本壳合成的 44.1k mono PCM）。缺设备只提示，
     // 不影响画面/输入/存档；无设备时 `PcAudio` 仍写 PCM 缓冲（离线 WAV 路径不变）。
     match start_live_playback(&mut shell.audio) {

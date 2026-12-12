@@ -22,6 +22,9 @@ type SharedWindow = Rc<RefCell<minifb::Window>>;
 
 /// PC 视频面（RGB888→ARGB 呈现）。
 pub struct PcVideo {
+    /// #536：仅当帧内容变化才转换+提交（默认 false = 旧行为）。
+    dirty_only: bool,
+    last_hash: Option<u64>,
     window: SharedWindow,
     argb: Vec<u32>,
 }
@@ -272,14 +275,33 @@ impl FrameClock for PcClock {
 
 /// PC 壳（PlatformShell 实现——窗体共用面装配）。
 pub struct PcShell {
+    pub present_dirty_only: bool,
     pub video: PcVideo,
     pub audio: PcAudio,
     pub input: PcInput,
     pub clock: PcClock,
 }
 
+/// 低成本帧哈希（FNV-1a，按 8 字节步进）。
+fn fast_hash(b: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for c in b.chunks(8).step_by(1) {
+        for &x in c {
+            h ^= x as u64;
+            h = h.wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    h
+}
+
 impl PcShell {
     /// 开壳（title=窗口标题；scale=放大倍数；fps=帧率（NTSC 60））。
+    /// #536：开启「仅内容变化才提交」的 present 路径（默认关）。
+    pub fn set_present_dirty_only(&mut self, on: bool) {
+        self.present_dirty_only = on;
+        self.video.dirty_only = on;
+    }
+
     pub fn new(title: &str, scale: usize, fps: u32) -> std::io::Result<Self> {
         let window = minifb::Window::new(
             title,
@@ -296,7 +318,10 @@ impl PcShell {
             video: PcVideo {
                 window: shared.clone(),
                 argb: vec![0u32; FRAME_W * FRAME_H],
+                dirty_only: false,
+                last_hash: None,
             },
+            present_dirty_only: false,
             audio: PcAudio::default(),
             input: PcInput { window: shared },
             clock: PcClock::new(fps),
