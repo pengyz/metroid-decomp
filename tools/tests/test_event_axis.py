@@ -60,3 +60,33 @@ def test_overlapping_segments_rejected():
 def test_builtin_spec_clips_to_window():
     segs = E.spec_segments(28, 600)
     assert [(s["segment"], s["start"], s["end"], s["key"]) for s in segs] == [(2, 28, 600, 0)]
+
+
+def test_profile_windows_overlap_absorb_union(tmp_path):
+    """#538：两个重叠 window 规则的吸收集取并集，不重复计数，且每帧都进 skip 原因。"""
+    import event_axis as ea
+    prof = {"name": "overlap", "rules": [
+        {"category": "boot_prefix", "window": {"start": 10, "end": 20}, "evidence": "t"},
+        {"category": "crawler_move_gate_phase", "window": {"start": 15, "end": 25}, "evidence": "t"},
+    ]}
+    p = tmp_path / "p.json"
+    p.write_text(json.dumps(prof), encoding="utf-8")
+    iram = bytearray(0x700)
+    face_lo = 0x400 - 0x100
+    rams, rust = {}, {}
+    for f in (12, 18, 22):
+        face = bytearray(256)
+        face[0] = 0x11
+        ram = bytearray(2048)
+        ram[0x400:0x500] = face
+        ram[0x74] = 0
+        rams[f] = bytes(ram)
+        ir = bytearray(iram)
+        rface = bytearray(face)
+        rface[0] = 0x22  # Rust 侧不同 ⇒ 该帧有 1B 差异
+        ir[face_lo:face_lo + 256] = rface
+        rust[f] = {"w": {"iram": ir.hex(), "zp": "00" * 256}}
+    skip, meta = ea._load_profile_absorb(str(p), rams, rust)
+    assert set(skip) == {12, 18, 22}
+    assert meta["absorbed"] == 3
+    assert sum(meta["by_category"].values()) == 3

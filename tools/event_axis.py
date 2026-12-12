@@ -116,8 +116,49 @@ def segments_from_rams(rams: dict[int, bytes], start: int, end: int) -> list[dic
     return segs
 
 
+def _load_profile_absorb(profile_path: str, rams: dict[int, bytes],
+                         rust_rows: dict[int, dict]) -> tuple[dict[int, str], dict]:
+    """#538：按 profile JSON 算吸收集；判定复用 tas_replay_diff 的同一函数（不重写谓词）。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tas_replay_diff as trd
+    prof = json.loads(Path(profile_path).read_text(encoding="utf-8"))
+    emu: dict[int, dict] = {}
+    rust: dict[int, dict] = {}
+    for f, fr in rams.items():
+        if len(fr) >= FACE_HI + 1:
+            emu[f] = {"range": fr[FACE_LO:FACE_HI + 1]}
+    for f, obj in rust_rows.items():
+        face = rust_face(obj, f)
+        if face is None:
+            continue
+        w = obj.get("w") or {}
+        wr = w.get("wram")
+        ex = None
+        if isinstance(wr, str) and len(wr) >= (0x6BF4 - 0x6000) * 2:
+            wb = bytes.fromhex(wr)
+            ex = wb[0x6AF4 - 0x6000:0x6BF4 - 0x6000]
+        rust[f] = {"range": face, "extras": ex}
+    per = []
+    for f in sorted(set(emu) & set(rust)):
+        diffs = [(FACE_LO + i, eb, rb) for i, (eb, rb)
+                 in enumerate(zip(emu[f]["range"], rust[f]["range"])) if eb != rb]
+        per.append({"frame": f, "equal": not diffs, "diff_bytes": len(diffs), "_bytes": diffs})
+    entries, absorbed = trd._profile_absorb(per, prof, emu, rust)
+    frame_cat: dict[int, str] = {}
+    for en in entries:
+        frame_cat[en["frame"]] = en["category"]
+    by_cat: dict[str, int] = {}
+    for c in frame_cat.values():
+        by_cat[c] = by_cat.get(c, 0) + 1
+    meta = {"name": prof.get("name"), "rules": len(prof.get("rules", [])),
+            "absorbed": len(absorbed), "by_category": by_cat,
+            "expected_absorbed": prof.get("expected_absorbed")}
+    return frame_cat, meta
+
+
 def compare_segment(seg: dict, rams: dict[int, bytes], emu_frames: dict[int, bytes],
-                    rust: dict[int, dict], emu_partial: bool) -> dict:
+                    rust: dict[int, dict], emu_partial: bool,
+                    profile_skip: dict[int, str] | None = None) -> dict:
     skipped = {"no_emu": 0, "no_rust": 0, "no_key": 0, "emu_face_mismatch": 0}
     compared = 0
     diverge = 0
@@ -146,6 +187,10 @@ def compare_segment(seg: dict, rams: dict[int, bytes], emu_frames: dict[int, byt
         if e_area != r_area:
             skipped["no_key"] += 1
             continue
+        if profile_skip and f in profile_skip:
+            key = f"profile:{profile_skip[f]}"
+            skipped[key] = skipped.get(key, 0) + 1
+            continue
         compared += 1
         if face_emu != r_face:
             diverge += 1
@@ -167,6 +212,8 @@ def main(argv=None) -> int:
     ap.add_argument("--end", type=int, default=None)
     ap.add_argument("--segments", choices=["auto", "builtin"], default="auto",
                     help="auto=按 emu rams 的 InArea 变化切; builtin=按 #527 §2 十段骨架（越界/重叠即报错）")
+    ap.add_argument("--profile", default=None,
+                    help="#538：phase profile 名或路径（吸收集由 profile JSON 驱动，命中帧记 profile:<category>）")
     ap.add_argument("--json", type=Path, default=None)
     ap.add_argument("--csv", type=Path, default=None)
     a = ap.parse_args(argv)
@@ -190,8 +237,12 @@ def main(argv=None) -> int:
     else:
         segs = segments_from_rams(rams, a.start, end)
         validate_segments(segs)
-    results = [compare_segment(s, rams, emu_frames, rust, bool(emu_frames)) for s in segs]
+    prof_skip, prof_meta = ({}, None)
+    if a.profile:
+        prof_skip, prof_meta = _load_profile_absorb(a.profile, rams, rust)
+    results = [compare_segment(s, rams, emu_frames, rust, bool(emu_frames), prof_skip) for s in segs]
     payload = {"schema": 1, "axis": "event", "key": "InArea($74)", "range": [a.start, end],
+               "profile": prof_meta,
                "segments": results,
                "totals": {"segments": len(results), "compared": sum(r["compared"] for r in results),
                           "diverge": sum(r["diverge"] for r in results),

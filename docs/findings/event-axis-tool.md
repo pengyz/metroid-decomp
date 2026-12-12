@@ -42,3 +42,26 @@ S1 InArea=0 [28,600] compared=571 diverge=126 first={'f': 467, 'bytes': 5, 'fiel
 - 不做相位/吸收窗跳过：第二版按 #527 §5 的不可比窗与 #533 的相位片段口径补；
 - 段内不细分（S2a 子窗不在首版）；
 - 只读：不写 `crates/`、不改 `tas_replay_diff` 默认行为。
+
+## §13 第二版：profile 驱动的相位段/吸收窗跳过（#538）
+
+- 入口：`--profile <name|path>`。吸收集由 profile JSON 的规则（`window`/`anchor`/`predicate`/`clamp_tail`/`beat`）驱动，**不写死帧号**；判定直接调用 `tools/tas_replay_diff.py::_profile_absorb`（同一函数，防口径漂移），因此 event 轴与帧轴对同一 profile 的吸收帧必须逐帧一致。
+- 输出：新增顶层 `profile:{name,rules,absorbed,by_category,expected_absorbed}`；逐段 `skipped` 里每类相位单独计数，原因键为 `profile:<category>`（例：`profile:boot_prefix`），不静默计 0；不带 `--profile` 时输出字段与第一版完全一致（向后兼容）。
+- 实测（2400 帧，`--start 28 --end 2400 --segments builtin`；FCEUX rams `/tmp/o538b/run1/rams.bin`（2400 帧，sha `0cb28d59…`）+ `/tmp/r538/rust.state.jsonl`；`--start 28` 会排除 f1–f27，因此 boot_prefix 计数为 7−3=4）：
+
+| profile | 吸收分类（帧数） | 首分歧 |
+|---|---|---:|
+| `boot-prefix` | boot_prefix=4 | f471 `$0441` 1B |
+| `crawler-move-gate` | boot_prefix=4, crawler_move_gate=9 | f484 `$0405` 10B |
+| `crawler-phase-v3` | boot_prefix=4, crawler_move_gate=9, clamp=6, beat=21 | f515 `$0440` 1B |
+
+- 四类相位（boot/crawler/clamp/beat）在 `crawler-phase-v3` 中各命中一次；计数与 #471–#480 记录一致（7/16/22 减去 start28 排除的 3 帧 boot）。未命中原因一律显式：`no_rust=11`（span 拍无状态行）、`profile:<category>=n`，不静默计 0。
+- 单测：`test_profile_windows_overlap_absorb_union`（两个重叠 window 取并集、每帧进 skip 原因）；全套 `pytest tools/tests/test_event_axis.py` 7 passed。
+- 复现：
+
+```bash
+python3 tools/fceux_oracle.py capture --movie movies/lordtom-metroid-100p.fm2 --out /tmp/o538 --frames 600
+python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --start 28 --emu fceux --out /tmp/r538 --allow-rust-missing
+python3 tools/event_axis.py --emu-rams /tmp/o538/run1/rams.bin --rust-states /tmp/r538/rust.state.jsonl \
+  --start 28 --end 600 --segments builtin --profile tools/phase_profiles/crawler-phase-v3.json
+```
