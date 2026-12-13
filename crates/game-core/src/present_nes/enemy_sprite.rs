@@ -31,6 +31,22 @@ pub(crate) struct View {
     pub area: u8,
 }
 
+/// `IsObjectVisible($DFDF)` 的 `VertScrollCheck($DFF6)` 异名表分支：
+/// `(Temp06_PositionHi ^ PPUCTRL_ZP) & 1 != 0` 且 `y < ScrollY` ⇒ `Temp10_ScreenY -= #$10`
+/// （asm `sbc #$0F` 且 carry 已被前一条 `cpy ScrollY` 的清零带走；与 `oam.rs` 的
+/// `screen_y_draw` 同口径）。同一函数同时决定可见性与绘制 Y，避免两处各算一遍。
+#[must_use]
+pub(crate) fn enemy_screen_y(y: u8, scroll_y: u8, horizontal: bool, hi: u8, ppuctrl: u8) -> u8 {
+    if horizontal {
+        return y;
+    }
+    let mut sy = y.wrapping_sub(scroll_y);
+    if (hi ^ ppuctrl) & 1 != 0 && y < scroll_y {
+        sy = sy.wrapping_sub(0x10);
+    }
+    sy
+}
+
 impl View {
     /// 从场景读一次相机状态（**唯一**读相机处；核心函数只吃本结构）。
     pub(crate) fn from_scene(mem: &crate::frame::Manager) -> Self {
@@ -127,7 +143,8 @@ fn draw_at(mem: &mut crate::frame::Manager, x: u8, view: View) {
     let visible = enemy_check_if_visible_inner(mem, x);
     // bit1 闩（`asm :6178-6186` `and #$FD / ora (txa<<1)`）。
     let d5 = mem.ens_face(x).data05();
-    mem.ens_face(x).set_data05((d5 & 0xFD) | ((visible as u8) << 1));
+    mem.ens_face(x)
+        .set_data05((d5 & 0xFD) | ((visible as u8) << 1));
     if !visible {
         mem.set_obj_cntrl(0);
         return;
@@ -151,11 +168,13 @@ fn draw_at(mem: &mut crate::frame::Manager, x: u8, view: View) {
         let f = mem.ens_face(x);
         (f.y(), f.x_pos())
     };
-    let sy = (if view.horizontal {
-        y
-    } else {
-        y.wrapping_sub(view.scroll_y)
-    }) as i16;
+    // 【#571 根修】`IsObjectVisible` 的 `VertScrollCheck($DFF6)` 异名表分支：
+    // 对象与 PPU 当前名表不同且 `y < ScrollY` 时，ROM 把 `Temp10_ScreenY` 再 `sbc #$0F`
+    // （carry 已被 `cpy ScrollY` 清走 ⇒ 有效 -16）。Rust 旧形只做 `y-ScrollY`，敌人
+    // 跨名表时 OAM Y 比 ROM 高 15/16px。这里与 `oam.rs` 的可见性推导共用同一函数。
+    let hi = mem.enemy(x >> 4).hi();
+    let ppuctrl = mem.ppuctrl_zp();
+    let sy = enemy_screen_y(y, view.scroll_y, view.horizontal, hi, ppuctrl) as i16;
     // 【勘误修（2026-10-29（问题 A 根因））】敌屏位 x=房位−**ScrollX($FD)**——旧形减
     // $26（SpareMem26（constants:488（$25=MMC1CTRL_ZP 同族误读（sprite.rs 勘误注
     // 早已证）））——走滚径写 $FD（scroll_right）而 0x26 停旧值⇒敌屏位不减镜头⇒
@@ -203,5 +222,19 @@ mod tests_view {
         // 区号同样在边界取一次（0=Brinstar 默认；换成 4=Ridley 后应跟随）。
         m.write_ram(ram_map::IN_AREA, 0x04);
         assert_eq!(View::from_scene(&m).area, 4, "InArea&$0F=4 ⇒ 区号 4");
+    }
+
+    /// 【#571 红→绿】`$07:DFF6` 异名表分支：不同名表且 y<ScrollY ⇒ 再 -16。
+    #[test]
+    fn enemy_screen_y_matches_vert_scroll_check() {
+        // 横滚房：不减 ScrollY（HorzScrollCheck 径）。
+        assert_eq!(enemy_screen_y(0x40, 0x20, true, 1, 0), 0x40);
+        // 同名表：y-ScrollY。
+        assert_eq!(enemy_screen_y(0x40, 0x20, false, 1, 1), 0x20);
+        // 异名表且 y>=ScrollY：ROM 走 bcs @notVisible；绘制值仍按 y-ScrollY（可见性另判）。
+        assert_eq!(enemy_screen_y(0x40, 0x20, false, 1, 0), 0x20);
+        // 异名表且 y<ScrollY：`sbc #$0F`（carry 清零）⇒ 有效 -16。
+        assert_eq!(enemy_screen_y(0x10, 0x20, false, 1, 0), 0xE0);
+        assert_eq!(enemy_screen_y(0x05, 0x08, false, 1, 0), 0xED);
     }
 }
