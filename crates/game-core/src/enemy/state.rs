@@ -384,6 +384,10 @@ impl<'a> EnsFace<'a> {
     pub(crate) fn set_hi(&mut self, v: u8) {
         self.putx(ensx::HI as u16, v);
     }
+    /// `EnsExtra.hi`（+7）读侧——OAM/名表号（`07:DFF6` 的 `Temp06_PositionHi` 来源）。
+    pub(crate) fn hi(&self) -> u8 {
+        self.getx_(ensx::HI as u16)
+    }
     /// `EnsExtra.animFrame`（+3）写侧。
     pub(crate) fn set_anim_frame(&mut self, v: u8) {
         self.putx(ensx::ANIM_FRAME as u16, v);

@@ -172,7 +172,7 @@ fn draw_at(mem: &mut crate::frame::Manager, x: u8, view: View) {
     // 对象与 PPU 当前名表不同且 `y < ScrollY` 时，ROM 把 `Temp10_ScreenY` 再 `sbc #$0F`
     // （carry 已被 `cpy ScrollY` 清走 ⇒ 有效 -16）。Rust 旧形只做 `y-ScrollY`，敌人
     // 跨名表时 OAM Y 比 ROM 高 15/16px。这里与 `oam.rs` 的可见性推导共用同一函数。
-    let hi = mem.enemy(x >> 4).hi();
+    let hi = mem.ens_face(x).hi();
     let ppuctrl = mem.ppuctrl_zp();
     let sy = enemy_screen_y(y, view.scroll_y, view.horizontal, hi, ppuctrl) as i16;
     // 【勘误修（2026-10-29（问题 A 根因））】敌屏位 x=房位−**ScrollX($FD)**——旧形减
