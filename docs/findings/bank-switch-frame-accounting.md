@@ -79,6 +79,10 @@ emu 的 `FrameCount` 冻结窗全集（1720 帧用例）：`f2`、`f4-6`、`f311
 > 【2026-12-14 更正-挂账】R13 对抗复核（[`docs/rounds/r13-fix-correctness-review.md`](../rounds/r13-fix-correctness-review.md) §2）
 > 指出：上表假设 B 的读数来自「删电梯 **2 处** `iter_wait`」，而实际落地的 `13f6f8b9` 删的是 **3 处**；
 > 后者使 `FrameCount` 自换区 seam 起**永久 −1**。两份测量至少一份过期或错，此处只记录互斥，不下结论。
+>
+> 【2026-12-14 更正-实测】R15 直测（§4.2）显示**符号相反**：HEAD（保留 3 门 + 删 3 处）在
+> `case-password-justin` seam 上使 `FrameCount` 由「rust=emu+14」走到「rust=emu+20」，
+> 即 rust **领先 6**，不是落后 1。上面「永久 −1」的表述撤回。
 
 事实（A 级，本轮独立复核）：换区核 `ElevatorD8BF` 的 `$D8F6-$D90C` =
 `LDA #1; STA $1C; jsr $C43F; jsr $CB73; jsr $D92C; jsr $C447; jsr $C8B0; jsr $C8BB; …`
@@ -98,6 +102,56 @@ Norfair**（`watch 0074 InArea`，`InArea=0x11`）⇒ 密码进场同样走 `ini
 ⇒ 两个场景共用 `init_bank2`，但**只有电梯径**能承受减 2：电梯径里 `ScreenNmiOff` 的等待
 与紧随其后的 `WaitNMIPass_`/`ScreenOn` 落在同一迭代的连续 NMI 窗口内，
 门队列与实际等待不是 1:1；而密码进场径的等待是分开的迭代预算。
+### 4.2 直测读数（2026-12-14，HEAD=`f1293451`）
+
+方法（两腿都已有 `$2D` 观测面，无需改游戏代码）：emu 侧用 `shots_fceux/gen4/case-password-justin.ram.txt`
+（逐帧 `f addr val` 三列，该用例本就 `watch 002D`）；rust 侧用同一用例的调度表跑 `rust_screenshot --state-out`，
+再逐帧取 `zp[0x2D]`：
+
+```
+# 生成 /tmp/pw.sched（l4_diff_run.schedule_text，与 emu 侧同源展开）
+import sys, pathlib; sys.path.insert(0, 'tools')
+import scenario_run, l4_diff_run as L
+plan = scenario_run.parse_scenario(pathlib.Path('cases/case-password-justin.txt'))
+caps = [(c['frame'], c['tag']) for c in plan.get('captures') or []]
+pathlib.Path('/tmp/pw.sched').write_text(
+    L.schedule_text(plan['name'], plan['frames'], scenario_run.expand_schedule(plan),
+                    caps, plan.get('snapshot'), plan.get('fixtures') or [], plan.get('joy2') or []),
+    encoding='utf-8', newline='\n')
+
+cargo run -q -p game-oracle --bin rust_screenshot -- \
+  --schedule /tmp/pw.sched --out /tmp/pwshots --state-out /tmp/pw.rust.jsonl
+```
+
+读数（`FrameCount = $2D`，`diff = rust − emu`）：
+
+| f | emu | rust | diff |
+|---|---|---|---|
+| 1184 | 135 | 149 | +14 |
+| 1186 | 137 | 151 | +14 |
+| 1188 | 138 | 153 | +15 |
+| 1192 | 138 | 154 | +16 |
+| 1198 | 139 | 155 | +16 |
+| 1202 | 139 | 156 | +17 |
+| 1204 | 139 | 158 | +19 |
+| 1206 | 140 | 160 | +20 |
+| 1208 | 142 | 162 | +20 |
+| 1210 | 144 | 164 | +20 |
+| 2400 | 54 | 74 | +20 |
+
+即：偏移在 seam 内（f1188–f1206）由 +14 长到 +20，此后稳定；**不是「永久 −1」**，而是「seam 后再偏 +6」。
+
+两条同形读数（A 级）：
+
+1. +14 是 **seam 之前**（标题/菜单段）就已存在的偏移，与本节讨论的换区门数无关——本文件此前把它与换区账混写。
+2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1202 恒 138–139），rust 每帧照常 +1。ROM 的 `WaitNMIPass_`
+   只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），故「门帧数」与「FC 增量」**不是 1:1**；而 Rust 侧每个
+   `iter_wait` 都记一次主循环迭代（= FC+1）——这正是 seam 内 +6 的来源。
+
+因此：**在 FC 口径上「保留 3 门」比 ROM 多算 6 次迭代**；但把 `iter_wait` 从「FC+1」改成「只冻结画面、不加 FC」
+会击穿像素侧的既有拟合（假设 B 的 34/34、`case-password-justin` 的 12/14 都建立在 FC+1 语义上），
+属独立工卡（FC 会计模型），不在本卡「换区等待处数」范畴。本文件不再据此宣称「删 2 ⇒ FC 对齐」。
+
 
 ## 5. 已知缺口（未闭合，留判据）
 
