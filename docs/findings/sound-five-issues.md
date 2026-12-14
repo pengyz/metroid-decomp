@@ -4,6 +4,31 @@
 - 取证 HEAD：`e4ddfbaf`；本文件只读，`crates/` 零改动。
 - 五条中 **两条有 A 级可复现证据**（#1 曲头、#5 击中 SFX 缺口）；#2/#3 是「本会话未复现」，#4 是「未触发，不能判」。
 - 统一口径：`A`=运行时断点/日志/全仓 grep 可直接复算；`B`=静态调用链推断；`C`=听感/猜测。
+  > 【2026-12-14 更正】该口径与 AGENTS.md §3 冲突：A 级=ROM 字节/汇编行/Mesen trace/RAM dump/资源 hexdump；
+  > **全仓 grep 缺失属 B 级**。本文后续按项目口径重分级。
+
+> 【2026-12-14 更正（R13 对抗复核，见 [docs/rounds/r13-fix-correctness-review.md](../rounds/r13-fix-correctness-review.md)）】
+> 复核以证伪立场独立复导 ROM 字节与运行时读数，推翻/下调了本文四处结论，历史主张保留如下：
+> 1. **§1「f4 载 End 曲头」被本文自己贴的字节证伪**：`FRAME=4` 的 `17 00 f0 02 05 b9 b0 00 b0 76 b0 15 b1`
+>    恰是 **Intro（`$BD8C`）**；`$BD7F`（End）是 `17 00 00 02 01 00 AC C5 AD F5 AC 8E AE`。旧代码在 f4 只会读到
+>    **Brinstar**，End 只在旧代码的 f466 出现 ⇒「f4 载 End」既非改前也非改后（两条曲头同以 `17 00` 开头，
+>    疑为只看首字节）。**复现**：`xxd -p -s 0x3d9c -l 13 "rom/Metroid (USA).nes"`（Intro）、
+>    `xxd -p -s 0x3d8f -l 13`（End）。正确读数：f4=Intro、f28=FadeIn、f466=Brinstar。
+> 2. **§5 由 A 降为 B**：`UpdateEnemy` 的**伤害反应已移植**（`crates/game-core/src/enemy/framework.rs:176
+>    enemy_react_to_projectile`，调用点 `:737/:764`）；缺的是 `07:F589–F5AA` 的 **SFX 请求分支**（Metal
+>    `F56C` / BossHit `F583` / EnemyHit `F59D` / BigEnemyHit `F5A7` / MetroidHit），且 `$0683` tri 请求需新增
+>    `or_sfx_tri_init`（全仓只有 `or_sfx_sq1_init`/`or_sfx_multi_init`）。本文引用的
+>    `crates/game-core/src/enemy/framework.rs:610` 是掉落路径错行（命中路径在 `:176`）。
+> 3. **「生产代码无 `$0681 & $04` 写点」不成立**：`crates/game-core/src/samuss/handler.rs:419`（`apply_wave_beam`）
+>    写 `or_sfx_sq1_init(0x04)`，而 ROM `07:CBC6 SFX_WaveFire`=`#$01`、`#$04` 是 `sfxSQ1_EnemyHit`；
+>    `handler.rs:431`（冰束）写 `#$01`，ROM `07:D38E → SFX_BulletFire=$10`。ROM 字节旁证 `$CBB0=A9 04`、
+>    `$CBB4=A9 10`、`$CBC6=A9 01`。⇒ 补 SFX 前须先修 wave/ice 位，否则「击中敌 `$0681&4` 恒 0」是假命题。
+> 4. **§3 判据恒真、§2 表格算术错**：f467–f3600 中 3133/3134 帧本就有 `$4000/$4004` 写，"下一帧有音乐写"
+>    无鉴别力；所谓 noise 帧就是 BGM 自身 noise 通道（f466 写 `$400C=16`）⇒ §3 降为「判据无效，未验证」。
+>    §2 末行 `2401–3600 | 3600 | 900` 实为 2401–3300；前两行行计数不可复现（HEAD 复跑 1168/1133，非 1158/1131）。
+> 结论：本文宣称的「两条 A 级可复现」均不成立 ⇒ 更正后**仅 #4 保留未定，其余全部降为 B/C**；
+> 「首区错曲」的根因仍未定位（f4 End 说已证伪）。
+
 
 ## TL;DR
 
