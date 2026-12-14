@@ -28,7 +28,7 @@ Norfair room 38 的 `f120` 采集点：两腿 `Ens`/`EnsExtra` 只差 2 px（emu
 
 ## 2. `FrameCount` 偏移落在换区窗（机械定位）
 
-探针 `watch 002D FrameCount` + 每 40 帧采集（`case-probe-fc-north38`）：
+探针 `watch 002D FrameCount` + 每 40 帧采集（`case-fcprobe`）：
 `f320…f1200` 差恒 0，**`f1240` 起恒 2**。逐帧带（capture 1198–1215）看得更清楚：
 
 | 帧 | emu FC | rust FC |
@@ -162,7 +162,7 @@ cargo run -q -p game-oracle --bin rust_screenshot -- \
 
 ## 6. 可证伪判据（后继改动必须满足）
 
-- `case-probe-fc-north38` 34/34 全 0px（FC 与像素双面）。
+- `case-fcprobe` 的 `FrameCount` 差不再增长（该用例是 `cases/` 现存 21 个之一）。
 - `case-password-justin` 不低于 12/14，且失配只能是 f700/f1100 两格。
 - 矩阵 21 案 / 172 格 ≥ 166 match（不得出现新回退）。
 

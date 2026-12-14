@@ -129,7 +129,7 @@
 
 形状：**144 文件 / 62,380 行 / 96 模块边 / 1 个 13 模块循环 SCC**
 （`enemy,frame,memmap,pickup,present_nes,render,samus,sound,state,title,ui,weapon,world`）；
-文件门 `samus/physics.rs:2931 < 3000`，模块门 `enemy:13960 < 16000`（`core-shape` 实测）。
+文件门 `samus/physics.rs:2931 < 3000`，模块门 `enemy:13960 < 16000`（`core-shape` 实测于统计树 `82e35373`；现值为 147 文件 / 63,643 行 / enemy 14,081）。
 
 ### 3.2 拆分顺序（先纯数据/纯算法，再子系统）
 

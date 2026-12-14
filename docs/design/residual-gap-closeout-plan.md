@@ -9,8 +9,8 @@
 | # | 残留项 | 现在的性质 | 收口动作 | 判据 |
 |---|---|---|---|---|
 | 1 | `L968B` 只切 16 项 | **不是缺口**：ROM 表就是 16 字节，表尾读是原版行为 | 把「扩表」提案撤回，写进 findings | ROM `$968B..$969A` 16 字节 + 现有用例 `force_attribs_overread_follows_rom_adjacent_table` 绿 |
-| 2 | `$0500` 双语义 | **不是缺口**：符号基址是 `$0500`，但 `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，与 `TileBlasts`（`$0500-$05CF`）不重叠 | 用一条 findings 记「基址+Y 偏移」的地址链，两个 face 边界不变 | `07:D1F8 ldy #$D0`（`SamusProjectiles.0-Objects=$03D0-$0300`）+ `07:D35B sta $0502,y` ⇒ `$05D2`；`xxd` 复算 |
-| 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）、Rust 冻 f1189–f1201（13 帧），+6 来自 Rust 比 emu 早 4–5 帧恢复 | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长、`case-fcprobe` 34/34、矩阵不回退 |
+| 2 | `$0500` 双语义 | **不是缺口**：符号基址是 `$0500`，但 `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，与 `TileBlasts`（`$0500-$05CF`）不重叠 | 用一条 findings 记「基址+Y 偏移」的地址链，两个 face 边界不变 | `07:D1F7 ldy #$D0`（`SamusProjectiles` 槽）+ `07:D35B sta $0502,y` ⇒ `$05D2`；`xxd` 复算 |
+| 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间只自增 1 次（f1198），+6 = Rust 晚 2 帧进停顿（1189 vs 1188）+ 早 4 帧恢复（1202 vs 1206） | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长、`case-fcprobe` 的 `$2D` 差不增长、矩阵不回退 |
 | 4 | `layer-ledger` RED（4 项） | 账本指向三份不存在的 proof 文档 + 未登记 `game-present-nes` | 补三份层准入文档 + 登记 present-nes | `evaluate_layer_ledger` 问题数 0 |
 | 5 | `semantic-purity` RED（9 项） | 五个文件 NES 词超出基线（only-shrink） | 把超量文件的词频压回基线以下 | `evaluate_semantic_purity` 问题数 0 |
 
@@ -20,7 +20,7 @@
 下一标签 `EnemyForceSpeedDelay` 在 `bank01:969B` ⇒ 表长 16 字节；资产包
 `crates/game-data/src/extract.rs:571` 的 `count: 16` 与 ROM 逐字节一致（`asset-pack` 门 209 段全等）。
 
-ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`07:F589` 起 `lda $968B,Y`），
+ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:F74B`，其 `07:F74E lda $968B,Y`），
 `type` 可达 63（`GetEnemyType` 写 `etype & $3F`），因此 `type ≥ 16` 时**必然**读到
 `EnemyForceSpeedDelay` 的前若干字节——这是原版行为，不是移植缺口。
 
@@ -38,7 +38,7 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`07:F589` 起 `lda $96
    亦写「slot D to F is for samus weapon projectiles」）。
 2. `SearchOpenSamusProjectileslot ; 07:D1F7`：`ldy #SamusProjectiles.0 - Objects`（`:3818`）⇒
    **`y = $D0`**，命中后 `Yplus16` 走到 `$E0/$F0`。
-3. `sta WeaponWaveDir,y`（`07:D35B`, `:4061`）⇒ `$0502 + $D0 = $05D2`；`WeaponWaveInstrID,y`
+3. `sta WeaponWaveDir,y`（`07:D35B`, m1 `:4053`）⇒ `$0502 + $D0 = $05D2`；`WeaponWaveInstrID,y`
    ⇒ `$05D0`；`WeaponWaveInstrTimer,y` ⇒ `$05D1`。三个槽 = `$05D0/$05E0/$05F0` 各占 `+0..+2`。
 
 ⇒ 与 `TileBlasts`（`$0500-$05CF`，`constants_ram.asm:984-986`）**不重叠**；
@@ -51,11 +51,11 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`07:F589` 起 `lda $96
 
 ## 3 FC 会计模型（结构性改动，本方案只定判据）
 
-结论先行：+6 是 **Rust 比 emu 早 4–5 帧恢复自增**，不是「Rust 不停自增」。成因（为什么早）
+结论先行：+6 = **Rust 晚 2 帧进停顿 + 早 4 帧恢复自增**，不是「Rust 不停自增」。成因（为什么早）
 尚未定界；两种试图直接改自增口径的做法都已被否决或不可采信，本轮不动生产代码。
 
 现状（可复算，A 级）：`docs/findings/bank-switch-frame-accounting.md` §4.2 的逐帧直测——
-seam 内 emu 的 `FrameCount` 冻结 f1188–f1205（18 帧），Rust 冻结 f1189–f1201（13 帧），
+seam 内 emu 的 `FrameCount` 冻结 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间只自增 1 次（f1198），
 之后两侧同步 +1；偏移由 +14 长到 +20 并稳定。
 
 已否决的做法（无法复算，不采信）：曾把 `crates/game-core/src/frame/tick.rs` 的自增判据由
@@ -75,7 +75,7 @@ FC 推迟只在 `title_chain_iter && !iter_gates.is_empty()` 时置 `iter_span_f
 验收（后继负责该工卡者必须满足，任一不过即回退）：
 1. `cargo test -p game-core --lib`：`tests_fc_per_iter` 与新增「门帧不自增」用例全绿。
 2. `case-password-justin`：`$2D` 逐帧差在 seam 之后不再增长（+14 → 恒 +14，或按剩余模型解释）。
-3. `case-fcprobe`（`cases/` 现存 22 个用例之一；findings 里写的 `case-probe-fc-north38` 从未入库，
+3. `case-fcprobe`（`cases/` 现存 21 个用例之一；findings 里写的 `case-probe-fc-north38` 从未入库，
    属旧名）逐格 0px。
 4. `tools/l4_diff_run.py run` 抽样：`case-001-game-start-samus-interaction`、
    `case-walkfcprobe`、`case-elev-norfair-transition`、`case-password-justin` 的逐格 match 不低于改动前；

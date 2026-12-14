@@ -44,7 +44,9 @@
 3. 三处写点（`CheckHorizontalWaveBulletFire ; 07:D359`，m1 `prg7_engine.asm`）：
    `sta WeaponWaveDir,y`（`07:D35B`，m1 `:4053`）、`sta WeaponWaveInstrTimer,y`（m1 `:4059`）、
    `sta WeaponWaveInstrID,y`（`07:D37A`，m1 `:4067`）⇒ `$0502+$D0=$05D2` / `$05D1` / `$05D0`。
-   另有裸 `sta $0502`（`07:D348`，无索引）走别的路径，不参与本表。
+   > 【2026-12-14 更正】本文此前记载「另有裸 `sta $0502`（`07:D348`，无索引）」不成立：`07:D347 = D0 0F`
+   > 是 `BNE +$0F`，`$D348` 落在其操作数内；全 ROM 搜 `8D 02 05`（绝对写 `$0502`）0 命中，
+   > 唯一的 `STA $502,Y` 就在 `07:D35B`。该假指针已撤回（commit `94cdb6a4` 的 message 内同款表述一并作废）。
 
 ⇒ wave 面有效地址 `$05D0-$05F2`；`TileBlasts` 占 `$0500-$05CF`
 （`constants_ram.asm:984-986`，13 槽 × 16 B）⇒ **不重叠**。
