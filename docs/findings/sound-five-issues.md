@@ -57,6 +57,12 @@
 >    `SkipChunkyExplosion`）。用例改名/补测（bit7 吃导弹瞬杀、bit7 吃波束 −2），metroid 用例改用
 >    Tourian（area3）type 0（`L977B[0]=$50` 才是真 metroid；旧用法 area0 type45 是 `EnProjectileMovementPtrTable`
 >    窗口里的巧合字节 $99）⇒ 共 13 例。第 6 条「按 ROM 全序补齐」的表述以此为界不再成立。
+>
+> 8. **两项「残留缺口」经复核后撤回（2026-12-14）**：① L968B 表长 16 B 是 ROM 原样，扩到 128 会引入
+>    原版没有的行为（D4 违规），提案撤回；② 「`$0500` 波束与 TileBlasts 重叠」是漏看 `y` 的误判——
+>    `Objects` 基址 `$0300`、`SamusProjectiles.0=$03D0` ⇒ `y=$D0/$E0/$F0`，`WeaponWaveDir,y=$05D2`
+>    ⇒ wave 面有效地址 `$05D0-$05F2`，与 `$0500-$05CF` 不重叠。地址链与推翻过程见
+>    [docs/findings/sfx-residual-closures.md](sfx-residual-closures.md)。
 
 ## TL;DR
 

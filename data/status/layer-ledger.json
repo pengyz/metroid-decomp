@@ -80,6 +80,17 @@
       }
     },
     {
+      "id": "game-present-nes",
+      "layer": "leaf",
+      "proof": "crates/game-present-nes/src/lib.rs",
+      "date": "2026-12-14",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
       "id": "game-leaf",
       "layer": "leaf",
       "proof": "docs/design/interface-ization-plan.md",
