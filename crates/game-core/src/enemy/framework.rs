@@ -214,7 +214,11 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         return; // 非被弹⇒RTS
     }
     let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
-    let miniboss = sa & 0x40 != 0; // bit6（`bit Temp0A / bvs`；:11140 `asl / bmi` 也是这一位）
+    // bit6（`bit Temp0A / bvs`；:11145-11146 `asl / bmi` 搬的也是这一位）。
+    // 注：asm 的 `asl` 作用在 `(status|prevStatus)|Temp0A` 上，这里只看入口 sa——可达状态等价：
+    // 冻结要求 `!miniboss`（:11052）且 `FreezeEnemyAndRememberPrevStatus` 存的是**裸 status**
+    // （无 bit6），受伤/冻结径把 specialAttribs 只改写成 `$0A`/`$03`，故 bit6 只可能来自入口 sa。
+    let miniboss = sa & 0x40 != 0;
     // `ens_extra_type()` 是 `type` 字节全 8 位：L968B/L977B 都以它作索引（`0x3F` 只用于
     // 64 项 L977B 的取表，与 L968B 的取值互不影响）。
     let etype = mem.enemy(slot_of(px as u8)).enemy_type();
@@ -1614,10 +1618,10 @@ mod tests_mini_boss_kill {
         assert_eq!(m.statue_status_word(0), 0, "Kraid 槽不受影响");
     }
 
-    /// `asl / bmi` 判的是 **bit6**：只有 tough 位（$80）、没有小 Boss 位（$40）的普通敌
+    /// `asl / bmi` 判的是 **bit6**（小 Boss 位）：只带 bit7（$80，未证语义）的普通敌
     /// 死亡时走原掉落径，绝不碰雕像/加成。
     #[test]
-    fn tough_non_miniboss_uses_pickup_path() {
+    fn bit7_only_non_miniboss_uses_pickup_path() {
         let mut m = Manager::default();
         let x = 0x40u8;
         area(&mut m, 0x02);

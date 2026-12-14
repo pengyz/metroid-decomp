@@ -1,6 +1,7 @@
 //! `EnemyReactToSamusProjectile`（`07:F536`）的**受伤 / 无效 SFX 请求层**回归。
 //!
-//! 文本锚：`refs/m1disasm/SRC/prg7_engine.asm:1244-1301`；位表锚
+//! 文本锚：`refs/m1disasm/SRC/prg7_engine.asm:11038-11270`（`EnemyReactToSamusProjectile`
+//! `07:F536` 起）；位表锚
 //! `refs/m1disasm/SRC/constants.asm:150-180`：
 //! `sfxSQ1_Metal=$20 / sfxSQ1_EnemyHit=$04`；`sfxTri_MetroidHit=$20 / sfxTri_BigEnemyHit=$04`；
 //! `sfxMulti_BossHit=$02`。L968B 档位（`$F583-$F5A7`）：`&$0C == $00/$04 ⇒ EnemyHit`、
@@ -161,7 +162,7 @@ fn miniboss_missile_damage_is_four() {
 }
 
 /// `specialAttribs` bit7（$80）**不是** `EnemyReactToSamusProjectile` 的判据：asm
-/// `:11140 asl / bmi` 搬的是 bit6（miniboss），所以带 bit7 的敌人吃导弹照常瞬杀。
+/// `:11145-11146 asl / bmi` 搬的是 bit6（miniboss），所以带 bit7 的敌人吃导弹照常瞬杀。
 #[test]
 fn special_attribs_bit7_does_not_skip_missile_instant_kill() {
     let mut m = Manager::default();
@@ -179,6 +180,30 @@ fn special_attribs_bit7_wave_beam_decrements_two() {
     react(&mut m);
     assert_eq!(m.enemy(SLOT).status_raw(), 6, "波束不瞬杀 ⇒ status←Hurt");
     assert_eq!(m.enemy(SLOT).health(), 3, "wa==2 ⇒ @damage_2（−2）");
+}
+
+/// `ExplodeEnemy` 的 `SkipChunkyExplosion` 判据读**入口** `Temp0A` 的快照：miniboss 吃普通束
+/// 归零时，本函数已把 `specialAttribs` 改写成 `$03`，若重读内存会误走「掉落物」径（status 5）。
+/// 本例用入口 `sa=$40` 锁住这一点（旧实现 → status 5）。
+#[test]
+fn miniboss_beam_kill_uses_entry_special_attribs() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 0x01, 1, 0x40);
+    m.set_random1(0x20); // ≥$10 ⇒ 若误走掉落物径会置 status 5
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 3, "入口 sa=$40 ⇒ 爆炸动画（不重读改写后的 $03）");
+}
+
+/// metroid 吃**导弹**（`wa==$0B`）：`$F5AA` 的 `ldy Ens.0.weaponAction` 在 metroid 径被跳过，
+/// Y 仍是 `L977B` 取出的 **type**（Tourian type 0 ≠ 2）⇒ 只扣 1 血，不是导弹的 4。
+#[test]
+fn metroid_missile_decrements_by_type_not_weapon_action() {
+    let mut m = Manager::default();
+    m.set_in_area(0x13); // Tourian（区号 3；L977B[0]=$50 带 metroid 位）
+    stage(&mut m, 0, 0x0B, 5, 0);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 6, "metroid 吃导弹 ⇒ status←Hurt");
+    assert_eq!(m.enemy(SLOT).health(), 4, "y_reg=type(0) ≠ 2 ⇒ 扣 1");
 }
 
 /// 普通敌吃导弹 ⇒ `ExplodeEnemy`（命中即爆，不看剩余血）。
