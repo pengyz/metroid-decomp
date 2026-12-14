@@ -214,7 +214,8 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         return; // 非被弹⇒RTS
     }
     let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
-    // bit6（`bit Temp0A / bvs`；:11145-11146 `asl / bmi` 搬的也是这一位）。
+    // bit6（`bit Temp0A`（`07:F580 = 24 0A`）后 `bvc @endIf_A`（`F582 = 50 05`）；
+    // :11145-11146 `asl / bmi` 搬的也是这一位）。
     // 注：asm 的 `asl` 作用在 `(status|prevStatus)|Temp0A` 上，这里只看入口 sa——可达状态等价：
     // 冻结要求 `!miniboss`（:11052）且 `FreezeEnemyAndRememberPrevStatus` 存的是**裸 status**
     // （无 bit6），受伤/冻结径把 specialAttribs 只改写成 `$0A`/`$03`，故 bit6 只可能来自入口 sa。

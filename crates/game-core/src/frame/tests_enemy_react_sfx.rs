@@ -4,7 +4,7 @@
 //! `07:F536` 起）；位表锚
 //! `refs/m1disasm/SRC/constants.asm:150-180`：
 //! `sfxSQ1_Metal=$20 / sfxSQ1_EnemyHit=$04`；`sfxTri_MetroidHit=$20 / sfxTri_BigEnemyHit=$04`；
-//! `sfxMulti_BossHit=$02`。L968B 档位（`$F583-$F5A7`）：`&$0C == $00/$04 ⇒ EnemyHit`、
+//! `sfxMulti_BossHit=$02`。L968B 档位（`$F589-$F5A9`）：`&$0C == $00/$04 ⇒ EnemyHit`、
 //! `== $08 ⇒ BigEnemyHit`、`== $0C ⇒ MetroidHit`。
 
 use crate::enemy::state::EnemyStatus;
@@ -184,7 +184,8 @@ fn special_attribs_bit7_wave_beam_decrements_two() {
 
 /// `ExplodeEnemy` 的 `SkipChunkyExplosion` 判据读**入口** `Temp0A` 的快照：miniboss 吃普通束
 /// 归零时，本函数已把 `specialAttribs` 改写成 `$03`，若重读内存会误走「掉落物」径（status 5）。
-/// 本例用入口 `sa=$40` 锁住这一点（旧实现 → status 5）。
+/// 本例用入口 `sa=$40` 锁住这一点。旧实现（重读被改写的 `$03`）下 `SkipChunkyExplosion` 成立、
+/// `enemy_complete_death` 见 `prevStatus & $40` 走非 Tourian 的 RemoveEnemy ⇒ status 0，用例红。
 #[test]
 fn miniboss_beam_kill_uses_entry_special_attribs() {
     let mut m = Manager::default();
@@ -192,6 +193,17 @@ fn miniboss_beam_kill_uses_entry_special_attribs() {
     m.set_random1(0x20); // ≥$10 ⇒ 若误走掉落物径会置 status 5
     react(&mut m);
     assert_eq!(m.enemy(SLOT).status_raw(), 3, "入口 sa=$40 ⇒ 爆炸动画（不重读改写后的 $03）");
+}
+
+/// **miniboss** 吃波束（`wa==2`）：`y_reg = type`（≠2）⇒ 只扣 1，而非波束的 2——
+/// 这是 `y_reg` 唯一可观测的分支（真 metroid 的 type 0/1 与 `wa=$0B` 都不等于 2，两种取法同值）。
+#[test]
+fn miniboss_wave_beam_decrements_by_type() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 0x02, 5, 0x40);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 6, "miniboss 波束 ⇒ status←Hurt");
+    assert_eq!(m.enemy(SLOT).health(), 4, "y_reg=type(0) ≠ 2 ⇒ 扣 1（不是 wa=2 的 2）");
 }
 
 /// metroid 吃**导弹**（`wa==$0B`）：`$F5AA` 的 `ldy Ens.0.weaponAction` 在 metroid 径被跳过，
