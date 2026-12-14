@@ -100,6 +100,17 @@
         "scenario_pool": "tools/scenarios",
         "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
       }
+    },
+    {
+      "id": "game-domain",
+      "layer": "domain",
+      "proof": "crates/game-domain/src/lib.rs",
+      "date": "2026-12-15",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
     }
   ]
 }

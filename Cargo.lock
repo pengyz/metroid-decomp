@@ -181,6 +181,10 @@ name = "game-data"
 version = "0.1.0"
 
 [[package]]
+name = "game-domain"
+version = "0.1.0"
+
+[[package]]
 name = "game-leaf"
 version = "0.1.0"
 
