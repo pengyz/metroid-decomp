@@ -173,6 +173,20 @@ pub(crate) fn init_en_active_anim_index_no_init_offset(mem: &mut crate::frame::M
 
 /// `LoadTableAt977B ; $80B0` 的 **bit4**（原字节 `0x10`）——该例程返回 `值<<1`，
 /// 调用方用 `and #$20` 判 Metroid；`refs/m1disasm/SRC/areas_common.asm:184` 为体。
+/// `lda $968B,Y`（Y=`type` 全 8 位）的**表尾读**复刻：L968B 只有 16 项，紧随其后的是
+/// `EnemyForceSpeedDelay`（`$969B`，64 项，packed 同序）⇒ `type >= 16` 时原版读到的是
+/// 相邻表的 `type-16` 字节，不是 0。`type` 由 `GetEnemyType ; 07:EB28` 写为 `etype & $3F`，
+/// 可达 16..63，全落在 `$969B..$96EA` 这段窗口内（64 项够覆盖）。
+fn force_attribs_byte(area: u8, etype: u8) -> u8 {
+    if let Some(v) = game_data::assets::enemy_force_attribs(area).get(etype as usize) {
+        return *v;
+    }
+    game_data::assets::enemy_force_speed_delay(area)
+        .get(etype as usize - 16)
+        .copied()
+        .unwrap_or(0)
+}
+
 fn enemy_is_metroid(mem: &crate::frame::Manager, etype: u8) -> bool {
     game_data::assets::enemy_facing(crate::frame::cur_area(mem))
         .get((etype & 0x3F) as usize)
@@ -242,14 +256,8 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
     if miniboss {
         mem.or_sfx_multi_init(0x02); // `SFX_BossHit ; 07:CBD6`（sfxMulti_BossHit）
     } else {
-        // `jsr ReadTableAt968B / and #$0C`：L968B = `EnemyForceAttribs`（assets 索引 4）。
-        // ROM 该表 128 项（`docs/spec/f1551-fix-plan.md:146`），packed 包只切了前 16 项
-        // （`crates/game-data/src/extract.rs:571` count:16）⇒ 表外用 0（= EnemyHit 档）记账。
-        let attr = game_data::assets::enemy_force_attribs(crate::frame::cur_area(mem))
-            .get(etype as usize)
-            .copied()
-            .unwrap_or(0)
-            & 0x0C;
+        // `jsr ReadTableAt968B / and #$0C`：L968B = `EnemyForceAttribs`（assets 索引 4，16 项）。
+        let attr = force_attribs_byte(crate::frame::cur_area(mem), etype) & 0x0C;
         match attr {
             0x04 => mem.or_sfx_sq1_init(0x04), // @sfx_2 `SFX_EnemyHit ; 07:CBB0`
             0x08 => mem.or_sfx_tri_init(0x04), // @sfx_3 `SFX_BigEnemyHit ; 07:CBCE`

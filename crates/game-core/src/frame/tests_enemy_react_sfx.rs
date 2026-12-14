@@ -65,6 +65,27 @@ fn miniboss_hit_requests_boss_hit_audio() {
     assert_eq!(sq1, 0, "miniboss 不走 L968B");
 }
 
+/// `type >= 16` 的 `L968B` 表尾读：ROM `$968B+type` 落到 `EnemyForceSpeedDelay`（`$969B`）。
+/// area0 type=$18 ⇒ `$96A3 = 0x20`（`& $0C == 0` ⇒ EnemyHit 档）。
+#[test]
+fn force_attribs_overread_follows_rom_adjacent_table() {
+    assert_eq!(
+        game_data::assets::enemy_force_speed_delay(0)[8],
+        0x20,
+        "ROM bank01:$96A3（= $968B+$18）字节，packed 段与 ROM 逐字节一致"
+    );
+    let mut m = Manager::default();
+    stage(&mut m, 0x18, 1, 9, 0);
+    let (sq1, tri, _) = react(&mut m);
+    assert_eq!(sq1, 0x04, "$968B+$18 = $96A3 = $20 ⇒ EnemyHit");
+    assert_eq!(tri, 0, "0x81 & $0C == 0，不落三音");
+    assert_eq!(
+        m.enemy(SLOT).health(),
+        8,
+        "相邻表字节不改变扣血路径（非 tough/miniboss/metroid，wa=1）"
+    );
+}
+
 /// `health == $FF` 且非 metroid ⇒ `SFX_Metal`（SQ1 bit5），并清 isHit / weaponAction。
 #[test]
 fn invulnerable_enemy_plays_metal_and_clears_flags() {

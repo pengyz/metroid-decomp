@@ -143,7 +143,11 @@ if !drop_ok(mem) {
 实现注意：
 
 - `frame` 取 `PickupTypeTable` 的**输出值**（`$80/$81/$89`），不是 `r&7`；表已硬编码在 `:602`。
-- `orig_type` 必须在 `:597-603` 的 `type` 覆盖之前捕获；`enemy_force_attribs`（16 项）**不能用**——`ReadTableAt968B` 索引是 `type` 全 8 位、表 128 项，`type=$20` 已越界 16 项表。
+- `orig_type` 必须在 `:597-603` 的 `type` 覆盖之前捕获；`enemy_force_attribs`（16 项）**不能用**——`ReadTableAt968B` 索引是 `type` 全 8 位。
+  > 【2026-12-14 更正】「表 128 项」有误：ROM `$968B..$969A` 只有 **16 字节**（与资产包 count:16 逐字节一致）。
+  > `type≥16` 是**表尾读**，落到紧随的 `EnemyForceSpeedDelay`（`$969B`，64 项）；复刻见
+  > `crates/game-core/src/enemy/framework.rs::force_attribs_byte` 与用例
+  > `crates/game-core/src/frame/tests_enemy_react_sfx.rs::force_attribs_overread_follows_rom_adjacent_table`。
 - Tourian 分支先按 §7 C1 处理：记账 + 清槽。若验收要求逐字节复刻「重置后重试」，把 `break` 换成 `continue` 并加 `#[cfg(test)]` 次数上限断言。
 
 **与 #137 的关系**：不同链、无先后依赖。#137 修的是 `07:F1FA` 判盒（`$0454/$045E` 由 `07:F2CA` 写），本卡修的是 `07:DD0D` 死亡掉落（`$040D`）。两者都在 `UpdateWorld` 帧内，但判盒在 `CollisionDetection`、死亡在敌 AI 尾，互不调用。**#137 已修**是本卡能以 f1551 为首分歧的前提。

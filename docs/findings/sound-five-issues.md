@@ -43,9 +43,10 @@
 >    新增 `frame/memory.rs` 的 `or_sfx_tri_init`（`$0683`）与三个 SFX 只读取值器，回归用例
 >    `crates/game-core/src/frame/tests_enemy_react_sfx.rs`（11 例）。**级 B**（ROM 静态 + 单测）——
 >    尚无「击中敌人出声」的正向运行时观测量。
->    遗留（独立工卡）：L968B 在 ROM 是 128 项（`docs/spec/f1551-fix-plan.md:146`），资产包只切前 16 项
->    （`crates/game-data/src/extract.rs:571` count:16）⇒ `type≥16` 的敌人取档落默认 $00；rom 侧取数已按
->    全 8 位 type 索引，扩表后无需再改代码。
+>    L968B 是 16 项（ROM `$968B..$969A`，`extract.rs:571` count:16 与 ROM 逐字节一致；旧记「128 项」有误）。
+>    ROM 以 `type` 全 8 位索引（`GetEnemyType` 写 `etype & $3F`），`type≥16` 时是**表尾读**——落到紧随其后
+>    的 `EnemyForceSpeedDelay`（`$969B`，64 项）；`force_attribs_byte` 复刻该窗口，用例
+>    `force_attribs_overread_follows_rom_adjacent_table` 锁 `$96A3=0x20`。
 
 ## TL;DR
 
