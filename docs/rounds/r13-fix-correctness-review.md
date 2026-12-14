@@ -29,7 +29,7 @@
 
 ## 2. #550 电梯换区核等待折叠（partial）
 
-**事实错（A）**：ROM 换区核 `$D8F5-D90C` = `… 20 3F C4 | 20 73 CB | 20 2C D9 | 20 47 C4 | 20 B0 C8 | 20 BB C8`，即 `WaitNMIPass_($D8FA)` → `SelectSamusPalette` → `StartMusic` → `ScreenOn($C447，内含 $C43F 等待)` → **`CopyAreaPointers($C8B0)`** → `DestroyEnemies($C8BB)`。`$C8B0` 体 `A2 0D BD 9A 95 95 3B CA 10 F8 60`（14 字节指针表拷贝）。⇒ **核内只有 2 处 `WaitNMIPass_`**；`07:D906` 不是等待。commit message、`crates/game-core/src/world/elevator.rs:13`/`:315`/`:489`/`:516`/`:521` 与 `docs/findings/elevator-y-2px.md` 的「三处」均为硬事实错误（任何基于该 roster 的密度推理都建在错符号上）。
+**事实错（A）**：ROM 换区核 `$D8F6-$D90C` = `… 20 3F C4 | 20 73 CB | 20 2C D9 | 20 47 C4 | 20 B0 C8 | 20 BB C8`，即 `WaitNMIPass_($D8FA)` → `SelectSamusPalette` → `StartMusic` → `ScreenOn($C447，内含 $C43F 等待)` → **`CopyAreaPointers($C8B0)`** → `DestroyEnemies($C8BB)`。`$C8B0` 体 `A2 0D BD 9A 95 95 3B CA 10 F8 60`（14 字节指针表拷贝）。⇒ **核内只有 2 处 `WaitNMIPass_`**；`07:D906` 不是等待。commit message、`crates/game-core/src/world/elevator.rs:13`/`:316`/`:489`/`:516`/`:521` 与 `docs/findings/elevator-y-2px.md` 的「三处」均为硬事实错误（任何基于该 roster 的密度推理都建在错符号上）。
 
 **主症已修（A）**：`analysis/sem/case-elev-norfair-transition.rust.jsonl`（Dec-12 20:24）与 emu 帧 trace 对拍，f1190–1260 内 68 帧四路寄存器（`$0320 ElevStatus / $032D ElevY / $0300 SamusStatus / $030D SamusY`）mismatch **0**；逐帧 1205=6/131/112、1209=7/131/112、1211=8/132/113、1212=8/133/114 ⇒ Y 落后 2px 与 3 帧滞后确已消失。
 
