@@ -3608,6 +3608,7 @@ DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-core", "game-data", "game-oracle", "game-platform",
     "game-shell-pc", "game-tools", "pack-tool", "game-leaf", "game-present-nes",
+    "game-domain",
 }
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
 # - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
@@ -3626,6 +3627,9 @@ DEP_FORBIDDEN = {
     "game-present-nes": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-leaf"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     "game-leaf": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool"},
+    # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2/§11）：
+    # 它只被规则与投影引用，自己不得依赖任何本仓 crate——否则领域层就会随实现漂移。
+    "game-domain": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-present-nes"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
