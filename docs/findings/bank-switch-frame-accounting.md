@@ -6,6 +6,11 @@
 `init_bank2` 已挂的 3 门之上 ⇒ 一次换区多烧 2 帧，`FrameCount($2D)` 从此落后 2，
 凡是「每帧按 `FrameCount` 取模/移位做门」的敌人（Crawler、Swooper 族）全部错相位。
 
+> 【2026-12-14 更正】本段「再烧 2 帧」是测量当时的模型；落地实现 `13f6f8b9` 删的是 **3 处**
+> `iter_wait`，而 ROM 换区核只有 **2 处** `WaitNMipass_`（`$D8FA` + `ScreenOn` 内 `$C43F`；
+> `$D906` 是 `CopyAreaPointers`）⇒ 「删 2 对齐 ROM / 删 3 多吞一帧」的互斥与裁决读数见 §4.1。
+> 本段结论在读数出来前不得单独作为基线依据。
+
 ## 1. 症状与起点（room 38，tough Crawler）
 
 Norfair room 38 的 `f120` 采集点：两腿 `Ens`/`EnsExtra` 只差 2 px（emu `y=0x86` vs Rust `0x88`，
@@ -79,7 +84,7 @@ emu 的 `FrameCount` 冻结窗全集（1720 帧用例）：`f2`、`f4-6`、`f311
 `LDA #1; STA $1C; jsr $C43F; jsr $CB73; jsr $D92C; jsr $C447; jsr $C8B0; jsr $C8BB; …`
 ⇒ **核内 `WaitNMIPass_` 只有 2 处**（`$D8FA` 显式 + `ScreenOn($C447)` 体内 `$C43F`）；
 `$D906 = 20 B0 C8` 是 `jsr $C8B0 = CopyAreaPointers`（`A2 0D / BD 9A 95 / 95 3B / CA / 10 F8 / 60`，14 字节指针表拷贝，**无等待**）。
-因此「删 2」与 ROM 的等待数对齐，而「删 3」多吞了一帧。复核观测到 FC 永久 −1，与此**同向**；但同向只是假设，需下方读数确认（不得据此外推根因）。
+因此「删 2」与 ROM 的等待数对齐；若实现删 3 处，则相对 ROM **多吞 1 帧**（这是从等待数推出的假设，不是直测）。复核观测到 FC 永久 −1，与此同向；同向不等于已证，需下方读数确认。
 
 裁决所需读数（具体待执行，本文件不预判）：对 `case-elev-norfair-transition` 在 FCEUX 腿逐帧取
 `FrameCount`/`$1C` 与 status 时序，分别跑「保留 3 门 + 删 2 处」与当前 HEAD（保留 3 门 + 删 3 处），
