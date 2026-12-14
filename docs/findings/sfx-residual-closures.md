@@ -7,15 +7,16 @@
 
 | 项 | 结论 | 关键证据 |
 |---|---|---|
-| `L968B`「只切 16 项，应扩到 128」 | **不是缺口**：ROM 表就是 16 B，`type≥16` 读到相邻表是原版行为 | seed 标签 `EnemyForceAttribs bank01:968B` / `EnemyForceSpeedDelay bank01:969B`；资产包 `count:16` 与 ROM 209 段全等 |
+| `L968B`「只切 16 项，应扩到 128」 | **不是缺口**：ROM 表就是 16 B，`type≥16` 读到相邻表是原版行为 | m1disasm 标签 `L968B:`（`prg1_brinstar.asm:281`）/ `EnemyForceSpeedTowardsSamusDelayTbl:`（`:300`）；资产包 `count:16` 与 ROM 209 段全等 |
 | `$0500`「波束与 `TileBlasts` 重叠」 | **不是缺口**：符号基址 `$0500` + `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，不重叠 | `07:D1F7 ldy #$D0` + `07:D35B sta $0502,y`；`Objects` 基址 `$0300` |
 
 两项在方案阶段都被判成「需要改生产代码」，复核后**撤回**。下面记可复算路径，避免同一误判再次发生。
 
 ## 1 `L968B` 表长 16 B，表尾读是原版行为
 
-**证据 A（标签边界）**：`refs/m1disasm/SRC/constants_ram.asm` 的枚举段里
-`BrEnemyForceAttribs` 紧随 `BrEnemyActiveAnimInitOffset`，下一标签即 `BrEnemyForceSpeedDelay`；
+**证据 A（标签边界）**：`refs/m1disasm/SRC/prg1_brinstar.asm:281` 的 `L968B:`（`bank01:968B`）与
+`:300` 的 `EnemyForceSpeedTowardsSamusDelayTbl:`（`bank01:969B`）相邻（seed 无这对标签；
+`BrEnemyForceAttribs`/`BrEnemyForceSpeedDelay` 是资产包键，见 `crates/game-data/src/pack.rs:80`）；
 资产包 `crates/game-data/src/extract.rs:571` 的 `count: 16` 与 ROM `bank01:968B..$969A` 逐字节一致
 （`asset-pack` 门 209 段全等）。
 
@@ -36,8 +37,8 @@
 而三个符号声明写成 `WeaponWaveInstrID = $0500` / `…Timer = $0501` / `WeaponWaveDir = $0502`。
 两者不矛盾，因为访问一律带 `,y`：
 
-1. `constants_ram.asm:866-868`：`Objects .instanceof Object $10 startfrom 0` 起于 **`$0300`**
-   （16 槽 × 16 B = `$0300-$03FF`）；`SamusProjectiles instanceof Object 3 startfrom 0` 是第 4 槽
+1. `constants_ram.asm:877`：`SamusProjectiles instanceof Object 3 startfrom 0`；`Objects .instanceof Object $10 stopfrom $10`
+   起于 **`$0300`**（16 槽 × 16 B = `$0300-$03FF`）；`startfrom 0` 的编号 3 是 Object 序号，落在 D–F 三槽之首
    ⇒ **`$03D0-$03FF`**（枚举注释亦写「slot D to F is for samus weapon projectiles」）。
 2. `SearchOpenSamusProjectileslot ; 07:D1F7`：`ldy #SamusProjectiles.0 - Objects`（`prg7_engine.asm:3818`）
    ⇒ `y = $03D0 - $0300 = $D0`；`Yplus16`（`:3824`）把 y 推到 `$E0/$F0`。

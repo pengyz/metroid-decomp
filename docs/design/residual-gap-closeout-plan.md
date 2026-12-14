@@ -33,9 +33,8 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:
 **本项在方案评审时被推翻一次**（原文写「ROM 真重叠」，据 `07:D35B = 99 02 05 sta $0502,y`
 直接读成「写 `$0502`」）。正确的地址链是：
 
-1. `constants_ram.asm:858-868`：`Objects .instanceof Object $10 startfrom 0` 起于 **`$0300`**，
-   `SamusProjectiles instanceof Object 3 startfrom 0` = 第 4 个 16 B 槽 ⇒ **`$03D0-$03FF`**（注释
-   亦写「slot D to F is for samus weapon projectiles」）。
+1. `constants_ram.asm:877`：`SamusProjectiles instanceof Object 3 startfrom 0`；`Objects .instanceof Object $10 stopfrom $10`
+   起于 **`$0300`**，编号 3 落在 D–F 三槽之首 ⇒ **`$03D0-$03FF`**（注释亦写「slot D to F is for samus weapon projectiles」）。
 2. `SearchOpenSamusProjectileslot ; 07:D1F7`：`ldy #SamusProjectiles.0 - Objects`（`:3818`）⇒
    **`y = $D0`**，命中后 `Yplus16` 走到 `$E0/$F0`。
 3. `sta WeaponWaveDir,y`（`07:D35B`, m1 `:4053`）⇒ `$0502 + $D0 = $05D2`；`WeaponWaveInstrID,y`
