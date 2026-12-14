@@ -139,14 +139,15 @@ cargo run -q -p game-oracle --bin rust_screenshot -- \
 | 1210 | 144 | 164 | +20 |
 | 2400 | 54 | 74 | +20 |
 
-即：偏移在 seam 内（f1188–f1206）由 +14 长到 +20，此后稳定；**不是「永久 −1」**，而是「seam 后再偏 +6」。
+即：seam 前基线已 +14；seam 内 f1188 为 +15，至 f1205/f1206 达 +20，此后稳定；**不是「永久 −1」**，而是「seam 后再偏 +6」。
 
 两条同形读数（A 级）：
 
 1. +14 是 **seam 之前**（标题/菜单段）就已存在的偏移，与本节讨论的换区门数无关——本文件此前把它与换区账混写。
-2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），rust 每帧照常 +1。ROM 的 `WaitNMIPass_`
-   只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），故「门帧数」与「FC 增量」**不是 1:1**；而 Rust 侧每个
-   `iter_wait` 都记一次主循环迭代（= FC+1）——这正是 seam 内 +6 的来源。
+2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），Rust 侧 seam 内**并非逐帧 +1**（`crates/game-core/src/frame/engine.rs` 的忙等拍不跑主循环体、不自增 FC；
+   实测 f1189–f1197 恒定、f1198 采样见 155）。ROM 的 `WaitNMIPass_` 只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），
+   故「门帧数」与「FC 增量」**不是 1:1**；+6 的成因是 Rust 晚 2 帧进停顿、早 4 帧恢复自增（见
+   `residual-gap-closeout-plan.md` §3），不是「每个门帧都多计一次」。
 
 因此：**在 FC 口径上「保留 3 门」比 ROM 多算 6 次迭代**；但把 `iter_wait` 从「FC+1」改成「只冻结画面、不加 FC」
 会击穿像素侧的既有拟合（假设 B 的 34/34、`case-password-justin` 的 12/14 都建立在 FC+1 语义上），
