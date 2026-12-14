@@ -1,76 +1,82 @@
 # 弹体槽结构体化：字段契约与迁移步骤
 
-> 状态：S1（盘点与契约）产物。上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
-> 本文件只记录**已取证**的事实与**未决**项；结构体设计在 S3 落码时定稿。
+> 状态：S1 修订版（首版 `130927a6` 被对抗复核判 fail，错误见末节「被推翻的假设」）。
+> 上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
 
 ## 摘要
 
-`weapon` 域的字节面由三部分组成：Samus 弹体槽（`$0300 + $D0/$E0/$F0`，每槽 16 B）、
-武器表与弹体指针表（零页 `$5C-$5E`、`$71`）、炸弹半程状态。三者中**弹体槽**是结构体化的
-首选目标：它是唯一被现代功能（新光束/新弹道）直接读写的状态。
+`SamusProjectiles` 是三个 16 B 的 `Object` 槽（`$03D0/$03E0/$03F0`），字段布局照
+`refs/m1disasm/SRC/constants_ram.asm:217-240` 的 `.struct Object`。
 
-本文件把弹体槽拆成字段表，标明每个字段的证据级别与未决项；迁移步骤见末节。
+关键事实：**该 48 B 区域已有 typed 声明层** —— `crates/game-core/src/memmap/samus_projectile_face.rs`
+的 `SamusProjectileFace`（`BASE=$03D0`、`SLOT_LEN=16`、`SLOTS=3`、`FIELDS` 表 16 字段逐条带 asm 行号、
+`decode/encode` 与 `get_byte/set_byte` 互为镜像），并在 `crates/game-core/src/memmap/nesmap.rs:336`
+注册为 `SpanKey::Owner`（卡 #138）。
 
-## 弹体槽布局（已取证）
+因此本批的真问题不是「再造一个结构体」，而是：**消费者还没走 face，face 也还不是真源**。
+S3 起全部围绕这一点，禁止再注册第二个 Owner 或第二份投影。
 
-```mermaid
-flowchart LR
-    subgraph 槽基址
-      S0["slot $D0<br/>$03D0-$03DF"]
-      S1["slot $E0<br/>$03E0-$03EF"]
-      S2["slot $F0<br/>$03F0-$03FF"]
-    end
-```
+## 字段表（`Object`，已取证）
 
-- 槽基址 = `$0300 + slot`，`slot ∈ {$D0,$E0,$F0}`（三槽）。
-  - 证据：`crates/game-core/src/weapon/projectile.rs:89`（`base = 0x0300 + page_index`）、
-    `:63-66`（`update_samus_projectiles` 遍历 `[0xD0, 0xE0, 0xF0]` 并 `set_page_index(slot)`）。
-  - 交叉：`refs/m1disasm/SRC/constants_ram.asm:877` 的 `SamusProjectiles` 段起 `$03D0`，
-    与 `$0300+$D0` 一致。
-- 每槽 16 B：`$03D0-$03DF` / `$03E0-$03EF` / `$03F0-$03FF`。
-  - 证据：`crates/game-core/src/weapon/projectile.rs:16-40` 的 `y = (xb*8)|$80` 槽偏移与
-    `$0300+y` 寻址；`y` 步长 8 用于**对象**数组，弹体槽步长 16（`constants_ram.asm:877`）。
+证据：`constants_ram.asm:217-240`（声明行逐条）+ `refs/m1disasm/out/M1_NES_NTSC.sym:10483-10518`
+（`SamusProjectiles.0/.1/.2`）+ `crates/game-core/src/world/object.rs:19-45`（Rust 侧同名常量）。
 
-## 字段表
-
-| 偏移 | 语义 | 证据级别 | 证据 |
-|---|---|---|---|
-| `+0` | 状态（`wa_*`）：`1` 子弹 / `2` 波 / `3` 冰 / `4` 爆炸 / `5,8` 炸弹起爆 / `6,9` 炸弹计时 / `7,10` 炸弹爆 / `11` 导弹 / `0` 空 | A | `projectile.rs:64-83` 的 dispatch 与 asm 锚注释 `DoOneSamusProjectile ; 07:D4CB` |
-| `+1` | y 坐标（格/像素口径见下） | B | `projectile.rs:329`（`read_ram(base + 1)`）、移动段写回 |
-| `+2` | x 坐标 | B | `projectile.rs:330` |
-| `+3` | 高分字节 / 朝向（变量名 `phi`，语义未定名） | B/C | `projectile.rs:331` 读入 `phi`；写点未取证 ⇒ **S2 必须定名** |
-| `+4` | 动画帧计数器 | B | `projectile.rs:101`（`write_ram(base + 4, 0)` = 重置） |
-| `+5` | 动画 id | A | `projectile.rs:99`（写 `0x1D` 或导弹 `0x91`） |
-| `+6` | 动画 id（第二份） | A | 同上 `:100` |
-| `+0x0A` | `isHit`（受击标记：`!=0` ⇒ 清并引爆） | A | `projectile.rs:216-221` 注释锚 `ExplodeIfHitSprite ; $D5DA` |
-| `+0x0B` | `onScreen`（bit0=在屏；清 ⇒ 删弹） | A | `projectile.rs:208-212` 注释锚 `DeleteIfOffScreen ; $D5FC` |
-| `+0x0F` | 存活倒计时（`dieDelay`） | A | `projectile.rs:269-272` 注释与 `dec` 语义 |
-
-未决项只剩 `+3`（`phi`）与 `+7..+9/+0xC..+0xE` 区间（本批未见读写点）；S2 取证后才能进
-结构体，在此之前只允许用 `未知字节` 占位并标 `// TODO(S2)`——禁止猜名。
-
-## 槽外状态（同域但不同对象，不在本批）
-
-| 位置 | 语义 | 处理 |
+| 槽内偏移 | 字段 | 弹体上的用途 |
 |---|---|---|
-| `$0071` `UpdatingSamusProjectile` | 弹更新模式旗（0=非弹径即退） | 保留为 `Manager` 标量字段（无结构体价值） |
-| `$005C/$005D` 弹指针表 | 命中门/雕像时的对象指针 | 属「对象数组」域，随 `world` 批迁移 |
-| `$0366/$0367` 雕像命中计数 | `KraidStatueIsHit[]` | 小数组，随 `ui`/`world` 批 |
-| `$0683` 三元 SFX | 命中音（已 typed：`tri_init_flags`） | 已迁移，本批不动 |
+| `+0x0` | `status` | 状态机：`0` 空 / `1,11` 子弹壳 / `2,3` 波·冰 / `4` 爆炸 / `5,8` 炸弹布放 / `6,9` 炸弹计时 / `7,10` 炸弹爆 / 其余走 `DIVERGENCES` |
+| `+0x1` | `radiusY` | 弹体碰撞半径 |
+| `+0x2` | `radiusX` | 弹体碰撞半径 |
+| `+0x3` | `animFrame` | 动画帧索引；`0xF7`（`_id_FrameNone`）是「无帧」哨兵 |
+| `+0x4` | `animDelay` | 帧间延迟计数（未被 `dec` 时重置） |
+| `+0x5` | `animResetIndex` | 动画复位索引（爆炸时写 `0x1D` 或导弹 `0x91`） |
+| `+0x6` | `animIndex` | 当前动画表索引（与 `+5` 同写） |
+| `+0x7` | `data07` | **同址多义**：门槽是 `DoorType`，弹体径未见语义 |
+| `+0x8` | `speedY` | 速度 Y（i8 语义，`MSB`=向上） |
+| `+0x9` | `speedX` | 速度 X（i8 语义） |
+| `+0xA` | `isHit` | 受击标记（`$04`=被弹击；`!=0` 则清并引爆） |
+| `+0xB` | `onScreen` | 上屏标记，`bit0` 清即删弹 |
+| `+0xC` | `hi` | 名表号（0=名表 0，1=名表 3） |
+| `+0xD` | `y` | 房间坐标（非屏幕坐标） |
+| `+0xE` | `x` | 房间坐标 |
+| `+0xF` | `data0F` | 弹体上皮：`SamusProjectileDieDelay`（`constants_ram.asm:946`），`dec` 到 0 删弹 |
+
+A 级补充（asm 实体，非代码注释自证）：
+`UpdateBullet_ExplodeIfHitSprite ; 07:D5DA`（`prg7_engine.asm:4469`，seed `reference/seed/metroid.asm:103256`
+= `BD 0A 03 / F0 1C / A9 00 / 9D 0A 03`）、
+`UpdateBullet_DeleteIfOffScreen ; 07:D5FC`（`prg7_engine.asm:4493`，seed `:103277` =
+`BD 0B 03 / 4A / B0 F9 / A9 00`）、
+状态跳转表 `07:D4CB`（seed `:103031-103045`，11 项 `.word`）。
+
+第三方命名隔离：`DoOneSamusProjectile` 只存在于 m1disasm 投影，seed 里可核的是 `bank07:D4CB`。
+
+## 消费者现状（S4 的范围）
+
+`crates/game-core/src/weapon/projectile.rs` 共 **107 处** `read_ram/write_ram`，但同一文件混着
+五类对象，S4 只收第一类：
+
+| 对象 | 地址 | 本批是否迁移 |
+|---|---|---|
+| Samus 弹体槽 | `$0300 + $D0/$E0/$F0` | **是** |
+| Skree 弹阵列 | `$00A0` 起（`projectile.rs:313`） | 否（批 6 `enemy`） |
+| 门/雕像命中 | `$0307 + y`、`$030A + y`（`:26-47`） | 否（批 7 `world`） |
+| PowerUpDraw 对象 | `$0340` 起（`:397`） | 否（批 2 `pickup`） |
+| 弹更新模式旗 | `$0071` | 否（保留标量，无结构体价值） |
 
 ## 迁移步骤（每步独立复核）
 
-| 步 | 动作 | 交付 | 复核者要验的事 |
+| 步 | 动作 | 交付 | 复核点 |
 |---|---|---|---|
-| S1 | 盘点与字段契约 | 本文件 | 槽基址/步长/字段偏移是否逐条有证据；级别标注是否诚实（C 级不得写成 A 级） |
-| S2 | 未决字段取证（`+3/+0x0A/+0x0B`） | 本文件字段表更新 | 每条新语义是否给出可复算命令（seed 行号/ROM 字节/运行 trace） |
-| S3 | 落 `ProjectileSlot` 结构体 + 投影 | 新增 `weapon/state.rs`，`snapshot_nes` 投影 | 结构体字段与字段表一一对应；投影逐字节等价（单测） |
-| S4 | 迁移消费者（`projectile.rs` 全部裸地址） | `read_ram/write_ram` 在该文件归零 | 是否还有裸地址；是否有 `struct { raw: [u8; 16] }` 式换名 |
-| S5 | 等价验证 | 单测 + sem 对拍抽样 | 三槽状态迁移前后逐帧字节一致；L4 抽样不回退 |
-| S6 | 门禁与提交 | 提交 | `check` PASS；`no-raw-addr` 账本下调；基线变更写明无回退 |
+| S1 | 盘点与字段契约（本文件） | 本文件 | 字段偏移/证据行号；是否承认既有 `SamusProjectileFace` |
+| S2 | face 升级为真源：`SamusProjectileFace` 从「旁路视图」改为唯一持有者，`snapshot_nes()` 改为向它投影 | `samus_projectile_face.rs` + `state.rs` | 是否只有一个 Owner；`decode/encode` 与 `get_byte/set_byte` 是否仍互为镜像 |
+| S3 | 消费者迁移：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
+| S4 | 等价验证 | 单测 + sem 抽样 | 三槽逐帧字节一致；`DieDelay`/`speed` 行为不变 |
+| S5 | 门禁与提交 | 提交 | `check` PASS；判据用 `raw-surface` 账本或「弹体槽相关裸地址计数脚本」，不用 `no-raw-addr`（它不监控 `$03D0`） |
 
-## 反模式（本批特别容易犯）
+## 被推翻的假设（首版错误，留档）
 
-- 把 `+3` 命名为 `facing` 或 `hi` 而不取证——它是 C 级，必须留 `TODO(S2)`。
-- 用 `u8` 数组包装成结构体冒充迁移（`struct Slot { bytes: [u8; 16] }`）。
-- 迁移 `$0071` 这类**模式旗**时强行造结构体——它没有领域语义。
+首版 `130927a6` 的字段表把 **Skree 弹阵列（`$00A0`）的布局**套到了 Samus 弹槽（`$03D0`）上：
+`+1/+2` 写成坐标（实为 `radiusY/radiusX`；坐标在 `+0xD/+0xE`）、`+3` 写成「未定名 hi」（实为
+`animFrame` 且有读点）、`+4` 写成「动画帧计数器」（实为 `animDelay`）、并声称 `+8/+9/+0xC..+0xE`
+「本批未见读写点」（生产代码 `:120-121`/`:188-190`/`:233` 都在读写）。
+根因：把 `projectile.rs:329-331`（`uw_skree_projectiles`，`base = $00A0 + yy`）当成了弹体槽代码。
+教训：**同一文件多对象混居时，字段表必须先按对象分组，再逐字段取址**。
