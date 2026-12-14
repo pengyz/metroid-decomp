@@ -29,7 +29,8 @@ Norfair room 38 的 `f120` 采集点：两腿 `Ens`/`EnsExtra` 只差 2 px（emu
 ## 2. `FrameCount` 偏移落在换区窗（机械定位）
 
 探针 `watch 002D FrameCount` + 每 40 帧采集（`case-fcprobe`）：
-`f320…f1200` 差恒 0，**`f1240` 起恒 2**。逐帧带（capture 1198–1215）看得更清楚：
+`f320…f1200` 差恒 0，**`f1240` 起恒 2**。逐帧带（capture 1198–1215）看得更清楚
+（**该 capture 的原始产物未入库，本表为历史读数，不可从当前仓复算**；可复算的 seam 读数见 §4.2）：
 
 | 帧 | emu FC | rust FC |
 |---|---|---|
@@ -43,7 +44,7 @@ Norfair room 38 的 `f120` 采集点：两腿 `Ens`/`EnsExtra` 只差 2 px（emu
 emu 在 `f1206/1207/1208` 冻结 3 帧后 `f1209` 继续；同一窗口 `InArea=0x11` 两侧一致、
 `MainRoutine` 恒 3、`RoomNumber` 恒 `FF`。
 
-emu 的 `FrameCount` 冻结窗全集（1720 帧用例）：`f2`、`f4-6`、`f311-313`、`f352-358`、
+emu 的 `FrameCount` 冻结窗全集（1720 帧用例，产物同样未入库）：`f2`、`f4-6`、`f311-313`、`f352-358`、
 `f1206-1208`（=本次换区）、`f1601-1602`（=载房尾段）。前四组在标题/入场段。
 
 ## 3. asm 事实（A 级）
@@ -144,8 +145,9 @@ cargo run -q -p game-oracle --bin rust_screenshot -- \
 两条同形读数（A 级）：
 
 1. +14 是 **seam 之前**（标题/菜单段）就已存在的偏移，与本节讨论的换区门数无关——本文件此前把它与换区账混写。
-2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），Rust 侧 seam 内**并非逐帧 +1**（`crates/game-core/src/frame/engine.rs` 的忙等拍不跑主循环体、不自增 FC；
-   实测 f1189–f1197 恒定、f1198 采样见 155）。ROM 的 `WaitNMIPass_` 只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），
+2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），Rust 侧 seam 内**并非逐帧 +1**（`crates/game-core/src/frame/engine.rs:344-353` 的忙等拍不跑主循环体、不自增 FC，
+   且有一次 `set_frame_count(fc-1)` 回滚）。dense tick-end 实测：f1189=154、f1190=153（回滚那拍）、
+   f1191–f1196=154、f1197=155、f1198–f1201=155、f1202=156。ROM 的 `WaitNMIPass_` 只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），
    故「门帧数」与「FC 增量」**不是 1:1**；+6 的成因是 Rust 晚 2 帧进停顿、早 4 帧恢复自增（见
    `residual-gap-closeout-plan.md` §3），不是「每个门帧都多计一次」。
 

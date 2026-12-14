@@ -10,14 +10,14 @@
 |---|---|---|---|---|
 | 1 | `L968B` 只切 16 项 | **不是缺口**：ROM 表就是 16 字节，表尾读是原版行为 | 把「扩表」提案撤回，写进 findings | ROM `$968B..$969A` 16 字节 + 现有用例 `force_attribs_overread_follows_rom_adjacent_table` 绿 |
 | 2 | `$0500` 双语义 | **不是缺口**：符号基址是 `$0500`，但 `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，与 `TileBlasts`（`$0500-$05CF`）不重叠 | 用一条 findings 记「基址+Y 偏移」的地址链，两个 face 边界不变 | `07:D1F7 ldy #$D0`（`SamusProjectiles` 槽）+ `07:D35B sta $0502,y` ⇒ `$05D2`；`xxd` 复算 |
-| 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间只自增 1 次（seam 采样帧 f1198 首见 155；dense tick-end 相位在 f1197 已至 155），+6 = Rust 晚 2 帧进停顿（Rust 末次自增 f1189 vs emu 末次自增 f1187）+ 早 4 帧恢复（f1202 vs f1206） | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长（`case-fcprobe`）、矩阵不回退 |
+| 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间净增 1（dense tick-end：f1189=154、f1190=153 回滚、f1191–f1196=154、f1197=155、f1198–f1201=155；seam 采样在 f1198 首见 155），+6 = Rust 晚 2 帧进停顿（emu 末次自增 f1187 → Rust 末次主循环体自增 f1189）+ 早 4 帧恢复（f1202 vs f1206） | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长（`case-fcprobe`）、矩阵不回退 |
 | 4 | `layer-ledger` RED（4 项） | 账本指向三份不存在的 proof 文档 + 未登记 `game-present-nes` | 补三份层准入文档 + 登记 present-nes | `evaluate_layer_ledger` 问题数 0 |
 | 5 | `semantic-purity` RED（9 项） | 五个文件 NES 词超出基线（only-shrink） | 把超量文件的词频压回基线以下 | `evaluate_semantic_purity` 问题数 0 |
 
 ## 1 `L968B` 表长（撤回「扩表」提案）
 
-现状证据：`refs/m1disasm/SRC/prg7_engine.asm` 的 `EnemyForceAttribs` 标签在 `bank01:968B`，
-下一标签 `EnemyForceSpeedDelay` 在 `bank01:969B` ⇒ 表长 16 字节；资产包
+现状证据：`refs/m1disasm/SRC/prg1_brinstar.asm:281` 的 `L968B:` 标签在 `bank01:968B`，
+同文件 `:300 EnemyForceSpeedTowardsSamusDelayTbl:` 起 `bank01:969B` ⇒ 表长 16 字节；资产包
 `crates/game-data/src/extract.rs:571` 的 `count: 16` 与 ROM 逐字节一致（`asset-pack` 门 209 段全等）。
 
 ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:F74B`，其 `07:F74E lda $968B,Y`），
