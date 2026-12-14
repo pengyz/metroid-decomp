@@ -294,8 +294,8 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
     mem.enemy(slot_of(px as u8))
         .set_special_attribs(if miniboss { 0x03 } else { 0x0A });
     // ---- 扣血（$F5EF-$F60C）----
-    // `cpy #wa_WaveBeam(2)`：Y = type（miniboss / metroid 径，来自 :11121 的 LoadTableAt977B）
-    // 或 weaponAction（:11152 `ldy Ens.0.weaponAction,x`，其余径）
+    // `cpy #wa_WaveBeam(2)`：Y = type（miniboss / metroid 径，来自 :11124 的 LoadTableAt977B）
+    // 或 weaponAction（:11153 `ldy Ens.0.weaponAction,x`，其余径）
     let y_reg = if miniboss || metroid { etype } else { wa };
     let decs: u8 = if y_reg == 0x02 {
         2 // @damage_2：波束 −2
