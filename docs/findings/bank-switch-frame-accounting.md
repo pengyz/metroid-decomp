@@ -69,6 +69,23 @@ emu 的 `FrameCount` 冻结窗全集（1720 帧用例）：`f2`、`f4-6`、`f311
 | A | `init_bank2` 的 `iter_bogged(2)` → `0` | FC 对齐、room38 34/34 全 0px；但 `case-password-justin` 的 `f1197 last-dark` 由 match 变 **11431 px** ⇒ **否决** |
 | B（采用） | 保留 `init_bank2` 的 3 门，删电梯到达的 2 处 `iter_wait` | FC 对齐（仅 1206-1208 有 −1 帧窗内相位）、room38 **34/34**、`case-password-justin` **12/14**（唯一失配=f700=23/f1100=42，即既有 `oracle-present-pipeline-lag` 挂账两格）、矩阵 **166/172 与基线逐格一致** |
 
+### 4.1 「删 2」与 `13f6f8b9`「删 3」的互斥（2026-12-14 挂账，未决）
+
+> 【2026-12-14 更正-挂账】R13 对抗复核（[`docs/rounds/r13-fix-correctness-review.md`](../rounds/r13-fix-correctness-review.md) §2）
+> 指出：上表假设 B 的读数来自「删电梯 **2 处** `iter_wait`」，而实际落地的 `13f6f8b9` 删的是 **3 处**；
+> 后者使 `FrameCount` 自换区 seam 起**永久 −1**。两份测量至少一份过期或错，此处只记录互斥，不下结论。
+
+事实（A 级，本轮独立复核）：换区核 `ElevatorD8BF` 的 `$D8F6-$D90C` =
+`LDA #1; STA $1C; jsr $C43F; jsr $CB73; jsr $D92C; jsr $C447; jsr $C8B0; jsr $C8BB; …`
+⇒ **核内 `WaitNMIPass_` 只有 2 处**（`$D8FA` 显式 + `ScreenOn($C447)` 体内 `$C43F`）；
+`$D906 = 20 B0 C8` 是 `jsr $C8B0 = CopyAreaPointers`（`A2 0D / BD 9A 95 / 95 3B / CA / 10 F8 / 60`，14 字节指针表拷贝，**无等待**）。
+因此「删 2」与 ROM 的等待数对齐，而「删 3」多吞了一帧。复核观测到 FC 永久 −1，与此**同向**；但同向只是假设，需下方读数确认（不得据此外推根因）。
+
+裁决所需读数（具体待执行，本文件不预判）：对 `case-elev-norfair-transition` 在 FCEUX 腿逐帧取
+`FrameCount`/`$1C` 与 status 时序，分别跑「保留 3 门 + 删 2 处」与当前 HEAD（保留 3 门 + 删 3 处），
+看 FC 差异是否只在 seam 之后恒 −1、以及 `case-password-justin` 的 12/14 是否复现。在此之前
+本文件的「删 2 ⇒ FC 对齐」与 `13f6f8b9` 的 commit message 都不能单独作为基线依据。
+
 为什么 A 会翻车：`cases/case-password-justin.txt:4,:33` 注明该场景**游戏内 spawn 在
 Norfair**（`watch 0074 InArea`，`InArea=0x11`）⇒ 密码进场同样走 `init_bank2`，
 它的暗窗 `f1191–f1197`（7 帧黑）正是靠这 2 门拟合出来的宽度。删掉后 rust 提前 2 帧点亮。

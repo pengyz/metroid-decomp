@@ -54,7 +54,7 @@
 
 **#579 其余条目**：#5 应降为 **B**（「伤害反应」已在 `crates/game-core/src/enemy/framework.rs:176 enemy_react_to_projectile` 移植、调用点 `:737/:764`；缺的是 `07:F589–F5AA` 的 SFX 请求分支，含 Metal `F56C`/BossHit `F583`/EnemyHit `F59D`/BigEnemyHit `F5A7`/MetroidHit，且 `$0683` 的 tri 请求需新增 `or_sfx_tri_init`——全仓只有 `or_sfx_sq1_init`/`or_sfx_multi_init`）；文档引用的 `enemy/framework.rs:610` 是掉落路径错行。#3 判据恒真（f467–f3600 中 3133/3134 帧本就有 `$4000/$4004` 写，且所谓 noise 帧就是 BGM 自身 noise 通道）。#2 表格算术错（`2401–3600 | 3600 | 900` 实为 2401–3300=3600/900）且行计数不可复现（HEAD 1168/1133 vs 文档 1158/1131）。口径与 AGENTS §3 冲突（A 级定义写成「运行时断点/日志/**全仓 grep**」；grep 缺失属 B）。
 
-**#579 的关键反例（A）**：文档称「生产代码无 `$0681 & $04` 写点」不成立——`crates/game-core/src/samuss/handler.rs:419`（`apply_wave_beam`）写 `or_sfx_sq1_init(0x04)`，而 ROM `07:CBC6 SFX_WaveFire` 是 `#$01`、`#$04` 是 `sfxSQ1_EnemyHit`；`handler.rs:431`（冰束）写 `#$01`，ROM `07:D38E → SFX_BulletFire=$10`。ROM 字节旁证：`$CBB0=A9 04`、`$CBB4=A9 10`、`$CBC6=A9 01`。⇒ 拿到波束后每次开火都会置「敌命中」位，P5「击中敌时 `$0681&4` 恒 0」不成立；补 SFX 前必须先修 wave/ice 位。
+**#579 的关键反例（A）**：文档称「生产代码无 `$0681 & $04` 写点」不成立——`crates/game-core/src/samus/handler.rs:419`（`apply_wave_beam`）写 `or_sfx_sq1_init(0x04)`，而 ROM `07:CBC6 SFX_WaveFire` 是 `#$01`、`#$04` 是 `sfxSQ1_EnemyHit`；`handler.rs:431`（冰束）写 `#$01`，ROM `07:D38E → SFX_BulletFire=$10`。ROM 字节旁证：`$CBB0=A9 04`、`$CBB4=A9 10`、`$CBC6=A9 01`。⇒ 拿到波束后每次开火都会置「敌命中」位，P5「击中敌时 `$0681&4` 恒 0」不成立；补 SFX 前必须先修 wave/ice 位。
 
 ## 4. 后续动作（本复核不代改，逐条挂账）
 
@@ -72,3 +72,19 @@
 - seam 的正确补法未必是放开 `title_entry_mode`（仓库注释记载反例），可能落在 `init_bank2`/`settle_iteration` 的门语义上。
 - f4=Intro/f28=FadeIn 是否符合「存档直入」真机 boot 选曲序：仅有 f466=Brinstar 的旁证，未与 Mesen2 trace 对拍。
 - `$0683` tri 请求的完整语义（BigEnemyHit `0x04` / MetroidHit `0x20`）未做运行时验证。
+
+## 7. 复核后处置（lead，2026-12-14；R14 二轮复核后更正）
+
+> 【2026-12-14 更正】本表初版有三处失实，由 R14 文档复核（`docs/rounds/r14-fix-correctness-review.md` §D4）证伪，
+> 现按仓库实际状态重写。凡「已改」都必须给出**存在的** commit 或本 commit 的 diff。
+
+| 复核项 | 处置 | 证据/commit |
+|---|---|---|
+| §2 #550「三处」事实错 | **已改**：`crates/game-core/src/world/elevator.rs:13/:316/:489/:516/:521` 与 `docs/findings/elevator-y-2px.md` 统一为「两处（`$D8FA` + `ScreenOn` 内 `$C43F`；`$D906` = `CopyAreaPointers($C8B0)`）」；测试更名 `transition_waits_fold_into_bank_gates`；文档内「删 2 处 / 3+2=5 门」算术一并改为「删 3 处 / 3+3=6 门」（与 `13f6f8b9` 父版断言 `bank_only+3` 一致） | `26c08795` |
+| §2 #550 `FrameCount` 永久 −1 | **未修，仅挂账**。初版误引不存在的 `09b4e85e`（`git cat-file -t 09b4e85e` → Not a valid object name），该「seam 修正」并不存在；"删 3 vs 删 2" 读数互斥已挂账于 `docs/findings/bank-switch-frame-accounting.md` §4.1，裁决读数待跑 | 撤回原表述 |
+| §3 #579 wave/ice 位互换 | **已修**：`samus/handler.rs` 波束 `0x04 → 0x01`（`07:CBC6 lda #$01`）、冰束 `0x01 → 0x10`（`07:CBB4 lda #$10`）；新增 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4` | `26c08795` |
+| §3 #579 文档 #1/#2/#3/#5 | **更正块由 `128affd5` 引入**（非本 commit）；本 commit 只补「第 5 条：位互换已修」与路径笔误；本轮再补 TL;DR 行内更正标记、§2 表算术（2401–3300）、§7 边界行 | `128affd5` + `26c08795` |
+| §5.4 #571 横径「单开工卡」 | **撤销该项（限定在本 TAS）**：`docs/findings/camera-scrolly-audit.md`（#573）证明的是「本 TAS 自 f484 分叉后从未到达竖滚写点，`$FC` 全程 0」⇒ 横径差异在本对拍不可观测；**不**等于「ROM 语义上横房恒 `$FC==0`」，该命题仍是 §5 的 C 级假设，不据此下结论 | #573 审计 |
+| 本文路径笔误 | §3 原把 `crates/game-core/src/samus/handler.rs` 写成 `.../samuss/handler.rs`（重复 s），已改正 | `26c08795` |
+
+未处置（保持开放）：`07:F589–F5AA` SFX 请求分支移植、seam 的 `FrameCount −1` 根因读数。

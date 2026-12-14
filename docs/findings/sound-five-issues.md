@@ -19,7 +19,7 @@
 >    `F56C` / BossHit `F583` / EnemyHit `F59D` / BigEnemyHit `F5A7` / MetroidHit），且 `$0683` tri 请求需新增
 >    `or_sfx_tri_init`（全仓只有 `or_sfx_sq1_init`/`or_sfx_multi_init`）。本文引用的
 >    `crates/game-core/src/enemy/framework.rs:610` 是掉落路径错行（命中路径在 `:176`）。
-> 3. **「生产代码无 `$0681 & $04` 写点」不成立**：`crates/game-core/src/samuss/handler.rs:419`（`apply_wave_beam`）
+> 3. **「生产代码无 `$0681 & $04` 写点」不成立**：`crates/game-core/src/samus/handler.rs:419`（`apply_wave_beam`）
 >    写 `or_sfx_sq1_init(0x04)`，而 ROM `07:CBC6 SFX_WaveFire`=`#$01`、`#$04` 是 `sfxSQ1_EnemyHit`；
 >    `handler.rs:431`（冰束）写 `#$01`，ROM `07:D38E → SFX_BulletFire=$10`。ROM 字节旁证 `$CBB0=A9 04`、
 >    `$CBB4=A9 10`、`$CBC6=A9 01`。⇒ 补 SFX 前须先修 wave/ice 位，否则「击中敌 `$0681&4` 恒 0」是假命题。
@@ -30,17 +30,22 @@
 > 「首区错曲」的根因仍未定位（f4 End 说已证伪）。
 
 
+> 5. **wave/ice SFX 位互换已修（2026-12-14，本轮）**：`crates/game-core/src/samus/handler.rs` 的波束由
+>    `or_sfx_sq1_init(0x04)` 改为 `0x01`（ROM `07:CBC6 lda #$01`）、冰束由 `0x01` 改为 `0x10`（`07:CBB4 lda #$10`）；
+>    回归用例 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4`。
+>    原文第 3 点里「补 SFX 前须先修 wave/ice 位」的前置条件已消除；`07:F589–F5AA` 请求分支仍未移植。
+
 ## TL;DR
 
 | # | 现象 | 本轮结论 | 级别 | 可复现 |
 |---|---|---|---|---|
-| 1 | 首区 BGM 错 | f4 先载 **End** 曲头，f28 FadeIn，f466 才是 Brinstar；首区选曲表本身正确 | A | 是 |
+| 1 | 首区 BGM 错 | **【2026-12-14 更正】**f4 = **Intro**、f28 FadeIn、f466 Brinstar；原「f4 载 End」已被 ROM 字节证伪（见卷首更正块 #1） | A（原主张证伪） | 是 |
 | 2 | 长播后变纯杂音 | 3600 帧无「持续只写 noise」窗；本会话未复现，指向 `game-platform` APU 合成层 | A（未复现） | 否 |
-| 3 | SFX 后 BGM 不恢复 | SFX 帧的下一帧都恢复音乐通道写，状态层无「抢了不还」 | A（未复现） | 否 |
+| 3 | SFX 后 BGM 不恢复 | **【2026-12-14 更正】**原判据（「每 16 帧有写」）恒真、无鉴别力（见更正块 #4）；现象本会话未复现 | B（未验证） | 否 |
 | 4 | 低血量警报不复播 | `check_health_beep` 存在且与 ROM 同构；本会话高血，0 次触发 | 未定 | 否 |
-| 5 | 击中敌人无音效 | ROM `UpdateEnemy` 会发 `SFX_EnemyHit`；Rust 生产代码无 `$0681 & $04` 写点 | A | 是（静态） |
+| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应已移植（`enemy/framework.rs:176`），缺 `07:F589–F5AA` 请求分支 | B（静态） | 否 |
 
-## 1. 首区错曲：f4 载 End 曲头
+## 1. 首区错曲：f4 载 End 曲头【2026-12-14 更正：f4 实为 Intro，见卷首更正块 #1；本标题为历史主张】
 
 **现象**：进入游戏后的首区 BGM 不正确，像是结束曲或错曲。
 
@@ -120,7 +125,7 @@ FRAME=466 flags=0x1
 | 901–1200 | 1398 | 300 |
 | 1201–1800 | 2811 | 600 |
 | 1801–2400 | 2528 | 599 |
-| 2401–3600 | 3600 | 900 |
+| 2401–3300 | 3300 | 900 |　← **【2026-12-14 更正】**原写 2401–3600（算术错）；且各行行计数与 HEAD 复跑不符（1168/1133 vs 1158/1131），此表降 B
 
 - 音乐空窗只有 f411→f466（54 帧，boot 曲结束→首区载入）与 f2002→f2004（1 帧）。
 - 没有从某帧起只剩 `$400C-$400F` 的持续噪声窗 ⇒ **本轮未复现**，不能判根因。
@@ -250,6 +255,6 @@ SFX_EnemyHit: ; 07:CBB0
 
 ## 7. 边界
 
-- #1/#5 是可复现 A 级；#2/#3 是**本会话未复现**，不冒充「已证 APU 根因」；#4 未触发。
+- #1 的原主张已被 ROM 字节证伪（f4=Intro 而非 End）；#5 降 B（缺的是 `07:F589–F5AA` 请求分支，不是「无写点」）；#2/#3 是**本会话未复现/判据无效**，不冒充「已证 APU 根因」；#4 未触发。
 - 没有 FCEUX 音频波形对照（headless 不能导 WAV），所以听感类结论最高只能到状态位 A 级。
 - 本文件不实现修复；所有「最小方向」都要求走真实判定点，禁止帧号/房间特判。

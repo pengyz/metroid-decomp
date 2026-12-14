@@ -416,7 +416,8 @@ fn apply_wave_beam(mem: &mut Manager, slot: u8, base: u16, dir: u8) {
         o.set_anim_index(0x7D); // ObjAnim_WaveBeam($85EF-$8572)
         o.set_anim_reset_index(0x7D);
     }
-    mem.or_sfx_sq1_init(0x04); // SFX_WaveFire（sfxSQ1_WaveFire）
+    // ROM `07:D387 jmp loc_CBC6` → `07:CBC6 lda #$01` ⇒ bit0（不是 0x04；0x04 属 `07:CBB0`，与波束无关）。
+    mem.or_sfx_sq1_init(0x01); // SFX_WaveFire（sfxSQ1_WaveFire）
 }
 
 /// `CheckIceBulletFire ; 07:D38E`：非导弹模式 + 有冰束 ⇒ `status←wa_IceBeam($03)`、
@@ -428,7 +429,8 @@ fn apply_ice_beam(mem: &mut Manager, slot: u8) {
     mem.object(slot >> 4).set_status(0x03);
     let v = mem.has_beam_sfx() | 0x01;
     mem.set_has_beam_sfx(v);
-    mem.or_sfx_sq1_init(0x01); // SFX_BulletFire（sfxSQ1_BulletFire）
+    // ROM `07:D3A5 jmp sub_CBB4` → `07:CBB4 lda #$10` ⇒ bit4，与普通束同入口。
+    mem.or_sfx_sq1_init(0x10); // SFX_BulletFire（sfxSQ1_BulletFire）
 }
 
 fn apply_missile_launch(mem: &mut Manager, slot: u8, anim: u8) {
@@ -2593,7 +2595,8 @@ mod tests_shoot_aim {
 
     /// #239 红测试②：普通 power beam 开火置 `$0681` bit4（ROM `07:D260-D266`：
     /// `ldx Objects.0.status,y / dex / bne @exit / jsr SFX_BulletFire`；`07:CBB4 lda #$10`）。
-    /// 波/冰分支已各自置 0x04/0x01，本测试锁普通束位并验波束不回归。
+    /// 波束位（bit0）与冰束位（bit4）另有 `wave_beam_fire_sets_sfx_sq1_init_bit0` /
+    /// `ice_beam_fire_sets_sfx_sq1_init_bit4` 各自锁定。
     #[test]
     fn power_beam_fire_sets_sfx_sq1_init_bit4() {
         use crate::ram_map::SFX_SQ1_INIT;
@@ -2602,7 +2605,44 @@ mod tests_shoot_aim {
         fire_samus_projectile(&mut m);
         assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x10, 0x10,
                    "普通束开火须置 SFX_SQ1_INIT bit4（SFX_BulletFire）");
-        // 波束/冰束不回归由既有用例（apply_wave_beam/apply_ice_beam 的 0x04/0x01）覆盖；
-        // 本测试只锁普通束位（0x10）。
+        // 本测试只锁普通束位（0x10）；波/冰束位见下方两个专属用例。
+    }
+
+    /// #579 回归：波束开火置 `$0681` bit0（ROM `07:D387 jmp loc_CBC6` → `07:CBC6 lda #$01`
+    /// → `ldx #1 / bne / ora $680,x`）。旧码误写 0x04（= `07:CBB0` 的位，与波束无关）。
+    #[test]
+    fn wave_beam_fire_sets_sfx_sq1_init_bit0() {
+        use crate::ram_map::SFX_SQ1_INIT;
+        let mut m = Manager::default();
+        m.set_samus_gear(0x40); // 波束
+        m.write_ram(SFX_SQ1_INIT, 0);
+        apply_wave_beam(&mut m, 0, 0, 0);
+        assert_eq!(
+            m.read_ram(SFX_SQ1_INIT) & 0x01,
+            0x01,
+            "波束开火须置 SFX_SQ1_INIT(0x0681) bit0（SFX_WaveFire，07:CBC6 lda #$01）"
+        );
+        assert_eq!(
+            m.read_ram(SFX_SQ1_INIT) & 0x04,
+            0,
+            "波束不得置 bit2（0x04 属 07:CBB0，与波束无关）"
+        );
+    }
+
+    /// #579 回归：冰束开火置 `$0681` bit4（ROM `07:D3A5 jmp sub_CBB4` → `07:CBB4 lda #$10`），
+    /// 与普通束同一位。旧码误写 0x01（波束的位）。
+    #[test]
+    fn ice_beam_fire_sets_sfx_sq1_init_bit4() {
+        use crate::ram_map::SFX_SQ1_INIT;
+        let mut m = Manager::default();
+        m.set_samus_gear(0x80); // 冰束
+        m.write_ram(SFX_SQ1_INIT, 0);
+        apply_ice_beam(&mut m, 0);
+        assert_eq!(
+            m.read_ram(SFX_SQ1_INIT) & 0x10,
+            0x10,
+            "冰束开火须置 SFX_SQ1_INIT(0x0681) bit4（SFX_BulletFire，07:CBB4 lda #$10）"
+        );
+        assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x01, 0, "冰束不得置 bit0");
     }
 }
