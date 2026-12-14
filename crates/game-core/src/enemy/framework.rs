@@ -201,9 +201,10 @@ fn enemy_is_metroid(mem: &crate::frame::Manager, etype: u8) -> bool {
 /// prevStatus 记账 `$F5BA`、瞬杀 `$F5C4`、扣血 `$F5EF`）。
 ///
 /// 寄存器语义（`refs/m1disasm/SRC/prg7_engine.asm:11033-11210`）：
-/// - `Temp0A = specialAttribs`（bit6 miniboss / bit7 tough）；`Y` 在 `@sfx_common` 的
-///   `jsr LoadTableAt977B` 后被置成 **type**，只有「非 tough 非 miniboss 非 metroid」径才
-///   `ldy weaponAction` ⇒ 扣血段的 `cpy #wa_WaveBeam` 对前三种敌比的是 **type**（原版 quirk）。
+/// - `Temp0A = specialAttribs`（bit6 = miniboss；本函数**没有** bit7/tough 判据）；`Y` 在
+///   `@sfx_common` 的 `jsr LoadTableAt977B` 后被置成 **type**，只有「非 miniboss 且非 metroid」径
+///   才在 :11152 用 `ldy Ens.0.weaponAction,x` 覆盖成 weaponAction ⇒ 扣血段 `cpy #wa_WaveBeam`
+///   对 miniboss / metroid 比的是 **type**（原版 quirk）。
 /// - 全程**不清** `isHit/weaponAction`：清旗在 `UpdateEnemyCommon@clearIsHitFlags ; 07:F42D`，
 ///   每帧尾件执行（`update_enemy_common_no_move_no_anim`），只有 `@ineffective` 提前清。
 pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) {
@@ -213,8 +214,7 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         return; // 非被弹⇒RTS
     }
     let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
-    let miniboss = sa & 0x40 != 0; // bit6（`bit Temp0A / bvs`）
-    let tough = sa & 0x80 != 0; // bit7（`asl / bmi`）
+    let miniboss = sa & 0x40 != 0; // bit6（`bit Temp0A / bvs`；:11140 `asl / bmi` 也是这一位）
     // `ens_extra_type()` 是 `type` 字节全 8 位：L968B/L977B 都以它作索引（`0x3F` 只用于
     // 64 项 L977B 的取表，与 L968B 的取值互不影响）。
     let etype = mem.enemy(slot_of(px as u8)).enemy_type();
@@ -279,9 +279,9 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         st
     };
     mem.enemy(slot_of(px as u8)).set_prev_status(base | sa);
-    // 瞬杀（$F5C4-$F5DE）：tough / miniboss / metroid 一律跳过；弹(0x0B)/螺(0x81)⇒爆（**不清 isHit**）
-    if !tough && !miniboss && !metroid && (wa == 0x0B || wa == 0x81) {
-        explode_enemy(mem, x);
+    // 瞬杀（:11144-:11163）：miniboss / metroid 跳过；弹(0x0B)/螺(0x81)⇒爆（**不清 isHit**）
+    if !miniboss && !metroid && (wa == 0x0B || wa == 0x81) {
+        explode_enemy(mem, x, sa);
         return;
     }
     // ---- status←Hurt + specialAttribs←$0A/$03（$F5DE-$F5EB）----
@@ -289,8 +289,9 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
     mem.enemy(slot_of(px as u8))
         .set_special_attribs(if miniboss { 0x03 } else { 0x0A });
     // ---- 扣血（$F5EF-$F60C）----
-    // `cpy #wa_WaveBeam(2)`：Y = type（tough/miniboss/metroid 径）或 weaponAction（其余径）
-    let y_reg = if tough || miniboss || metroid { etype } else { wa };
+    // `cpy #wa_WaveBeam(2)`：Y = type（miniboss / metroid 径，来自 :11121 的 LoadTableAt977B）
+    // 或 weaponAction（:11152 `ldy Ens.0.weaponAction,x`，其余径）
+    let y_reg = if miniboss || metroid { etype } else { wa };
     let decs: u8 = if y_reg == 0x02 {
         2 // @damage_2：波束 −2
     } else if miniboss && wa == 0x0B {
@@ -303,7 +304,7 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         cur = cur.wrapping_sub(1); // `dec Ens.0.health,x`
         if cur == 0 {
             mem.enemy(slot_of(px as u8)).set_health(0);
-            explode_enemy(mem, x); // `beq ExplodeEnemy`
+            explode_enemy(mem, x, sa); // `beq ExplodeEnemy`
             return;
         }
     }
@@ -313,7 +314,7 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
 /// ExplodeEnemy（**asm 内容锚** `: 07:F611`）：status←3+EnemyDeathAnimIndex[type×2+向]
 /// →InitEnAnimIndex+chunkyExplosionTimer←A（+06）——EnExplosions 池=小爆效果件
 /// （分卡（记账））。
-pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8) {
+pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8, sa_entry: u8) {
     let px = x as u16;
     mem.enemy(slot_of(x)).set_status(EnemyStatus::Explode); // status←Explode
     // `bit Temp0A_EnSpecialAttribs / bvs @endIf_A` + `lda weaponAction / cmp #wa_RegularBeam+1 /
@@ -322,7 +323,9 @@ pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8) {
     // 旧形无此分支 ⇒ 一律播 0x40 帧爆炸动画，掉落物晚 ~64 帧出现（录像 f2151：emu status=5
     // 画掉落帧、rust status=3 画爆散帧 ⇒ OAM 多/少各 4 枚精灵）。
     // 注意 asm **不 return**：随后仍执行 InitEnAnimIndex + `sta chunkyExplosionTimer`。
-    let sa_x = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs
+    // `bit Temp0A_EnSpecialAttribs`：asm 用的是函数入口保存的 **Temp0A**，不是此刻内存里的
+    // `Ens.0.specialAttribs`——扣血到 0 的径在 :11198 已被改写成 $0A/$03，重读会丢 miniboss 位。
+    let sa_x = sa_entry;
     let wa_x = mem.enemy(slot_of(px as u8)).weapon_action(); // weaponAction
     if sa_x & 0x40 == 0 && wa_x < 0x02 {
         enemy_complete_death(mem, x);
@@ -1077,7 +1080,8 @@ mod tests_explode_regular_beam {
         // `MaxMissiles==0`）：摆 Max>Cur 与 $687A>0，保持本测原覆盖点「束杀立刻变掉落物」。
         m.set_pickup_missile_qty_max(1);
         m.set_max_missiles(10); // MaxMissiles（typed 句柄）
-        super::explode_enemy(&mut m, 0x10);
+        let sa = m.enemy(crate::enemy::state::slot_of(0x10)).special_attribs();
+        super::explode_enemy(&mut m, 0x10, sa);
         assert_eq!(m.read_wram(0x6AF4 + x), 5, "status←Pickup（不等爆炸动画）");
         assert_eq!(m.read_ram(0x0400 + x + 0x0D), 0x60, "data0D←$60 拾取计时");
     }
@@ -1090,12 +1094,14 @@ mod tests_explode_regular_beam {
         let x = 0x10u16;
         m.write_ram(0x0400 + x + 0x0E, 0x0B); // 导弹
         m.write_ram(0x0400 + x + 0x0F, 0x00);
-        super::explode_enemy(&mut m, 0x10);
+        let sa = m.enemy(crate::enemy::state::slot_of(0x10)).special_attribs();
+        super::explode_enemy(&mut m, 0x10, sa);
         assert_eq!(m.read_wram(0x6AF4 + x), 3, "导弹杀：爆炸动画");
         let mut m2 = Manager::default();
         m2.write_ram(0x0400 + x + 0x0E, 0x01);
         m2.write_ram(0x0400 + x + 0x0F, 0x40); // miniboss
-        super::explode_enemy(&mut m2, 0x10);
+        let sa = m2.enemy(crate::enemy::state::slot_of(0x10)).special_attribs();
+        super::explode_enemy(&mut m2, 0x10, sa);
         assert_eq!(m2.read_wram(0x6AF4 + x), 3, "miniboss：爆炸动画");
     }
 }
@@ -1118,7 +1124,8 @@ mod tests_enemy_explosion_pool {
         let mut m = Manager::default();
         let x = 0x10u16;
         stage_enemy(&mut m, x);
-        super::explode_enemy(&mut m, x as u8);
+        let sa = m.enemy(crate::enemy::state::slot_of(x as u8)).special_attribs();
+        super::explode_enemy(&mut m, x as u8, sa);
         assert_eq!(m.read_wram(0x6AF4 + 0xC0), 1, "池槽 0 status←Active");
         assert_eq!(m.read_ram(0x04C0), 0x50, "y 抄自敌槽");
         assert_eq!(m.read_ram(0x04C1), 0x80, "x 抄自敌槽");
@@ -1134,7 +1141,8 @@ mod tests_enemy_explosion_pool {
         let x = 0x10u16;
         stage_enemy(&mut m, x);
         m.write_ram(0x0400 + x + 0x0F, 0x40);
-        super::explode_enemy(&mut m, x as u8);
+        let sa = m.enemy(crate::enemy::state::slot_of(x as u8)).special_attribs();
+        super::explode_enemy(&mut m, x as u8, sa);
         assert_eq!(m.read_ram(0x04C7), 3, "miniboss ⇒ quantity=3");
     }
 
@@ -1164,7 +1172,8 @@ mod tests_enemy_explosion_pool {
         }
         let x = 0x10u16;
         stage_enemy(&mut m, x);
-        super::explode_enemy(&mut m, x as u8);
+        let sa = m.enemy(crate::enemy::state::slot_of(x as u8)).special_attribs();
+        super::explode_enemy(&mut m, x as u8, sa);
         assert_eq!(m.read_ram(0x04C0), 0x00, "槽 0 未被覆盖");
         assert_eq!(m.read_ram(0x04C6), 0x00, "槽 0 delay 未被写");
     }

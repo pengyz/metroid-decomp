@@ -82,7 +82,7 @@ fn force_attribs_overread_follows_rom_adjacent_table() {
     assert_eq!(
         m.enemy(SLOT).health(),
         8,
-        "相邻表字节不改变扣血路径（非 tough/miniboss/metroid，wa=1）"
+        "相邻表字节不改变扣血路径（非 miniboss / 非 metroid，wa=1）"
     );
 }
 
@@ -100,15 +100,17 @@ fn invulnerable_enemy_plays_metal_and_clears_flags() {
     assert_eq!(m.enemy(SLOT).weapon_action(), 0, "weaponAction 清");
 }
 
-/// 无冰冻的 metroid（area0 `L977B[45]&$10`）吃非导弹 ⇒ `SFX_MetroidHit`（TRI bit5）且**不清旗标**。
+/// 真 metroid（Tourian=area3 的 type 0/1，`L977B[0]=$50` bit4）吃非导弹
+/// ⇒ `SFX_MetroidHit`（TRI bit5）且**不清旗标**。
 #[test]
 fn metroid_ignores_non_missile_and_keeps_flags() {
     let mut m = Manager::default();
+    m.set_in_area(0x13); // Tourian（区号 3）
     assert!(
-        game_data::assets::enemy_facing(0)[45] & 0x10 != 0,
-        "area0 L977B[45] 应带 metroid 位"
+        game_data::assets::enemy_facing(3)[0] & 0x10 != 0,
+        "area3 L977B[0] 带 metroid 位（$50）"
     );
-    stage(&mut m, 45, 1, 5, 0);
+    stage(&mut m, 0, 1, 5, 0);
     let (_, tri, _) = react(&mut m);
     assert_eq!(tri, 0x20, "07:CBD2 sfxTri_MetroidHit");
     assert_eq!(m.enemy(SLOT).status_raw(), 2, "@ineffective 不清 status");
@@ -132,11 +134,12 @@ fn ice_beam_freezes_without_touching_health() {
     assert_eq!(tri, 0, "冰冻不落三音");
 }
 
-/// 冰冻 metroid：hp←$05 + 清该 slot 的 metroid latch 与 `MetroidOnSamus`。
+/// 冰冻 metroid（Tourian type 0）：hp←$05 + 清该 slot 的 metroid latch 与 `MetroidOnSamus`。
 #[test]
 fn ice_beam_on_metroid_resets_health_and_latch() {
     let mut m = Manager::default();
-    stage(&mut m, 45, 3, 5, 0);
+    m.set_in_area(0x13); // Tourian（区号 3）
+    stage(&mut m, 0, 3, 5, 0);
     m.set_metroid_latch(4, 0x80);
     m.set_metroid_on_samus(3);
     react(&mut m);
@@ -157,14 +160,25 @@ fn miniboss_missile_damage_is_four() {
     assert_eq!(m.enemy(SLOT).special_attribs(), 0x03, "specialAttribs←$03");
 }
 
-/// tough（specialAttribs bit7）挡瞬杀：导弹只扣 1 血，不直接爆。
+/// `specialAttribs` bit7（$80）**不是** `EnemyReactToSamusProjectile` 的判据：asm
+/// `:11140 asl / bmi` 搬的是 bit6（miniboss），所以带 bit7 的敌人吃导弹照常瞬杀。
 #[test]
-fn tough_enemy_skips_missile_instant_kill() {
+fn special_attribs_bit7_does_not_skip_missile_instant_kill() {
     let mut m = Manager::default();
-    stage(&mut m, 0, 0x0B, 2, 0x80);
+    stage(&mut m, 0, 0x0B, 5, 0x80);
     react(&mut m);
-    assert_eq!(m.enemy(SLOT).health(), 1, "tough：导弹 −1");
-    assert_eq!(m.enemy(SLOT).status_raw(), 6, "不直接 Explode");
+    assert_eq!(m.enemy(SLOT).status_raw(), 3, "bit7 不豁免 ⇒ ExplodeEnemy");
+    assert_eq!(m.enemy(SLOT).health(), 5, "瞬杀径不扣血（ExplodeEnemy 直接返回）");
+}
+
+/// 同上但吃**波束**（wa=2）：不瞬杀，扣 2 血——锁 `y_reg = weaponAction`（bit7 不改变 Y 的来源）。
+#[test]
+fn special_attribs_bit7_wave_beam_decrements_two() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 2, 5, 0x80);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 6, "波束不瞬杀 ⇒ status←Hurt");
+    assert_eq!(m.enemy(SLOT).health(), 3, "wa==2 ⇒ @damage_2（−2）");
 }
 
 /// 普通敌吃导弹 ⇒ `ExplodeEnemy`（命中即爆，不看剩余血）。

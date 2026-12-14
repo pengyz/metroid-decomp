@@ -47,6 +47,16 @@
 >    ROM 以 `type` 全 8 位索引（`GetEnemyType` 写 `etype & $3F`），`type≥16` 时是**表尾读**——落到紧随其后
 >    的 `EnemyForceSpeedDelay`（`$969B`，64 项）；`force_attribs_byte` 复刻该窗口，用例
 >    `force_attribs_overread_follows_rom_adjacent_table` 锁 `$96A3=0x20`。
+>
+> 7. **R15 对抗复核钉出的 tough 误判已修（2026-12-14，本轮）**：复核以证伪立场复导 `prg7_engine.asm:11136-11210`，
+>    指出第 6 条首版把 `:11140 asl / bmi` 误读成 specialAttribs **bit7/tough**——`asl` 搬的是 **bit6**，
+>    与 `:11138 bit Temp0A / bvs` 同一位（miniboss）；该函数全程无 bit7 判据。修正：① 去掉 `!tough` 豁免
+>    （带 bit7 的敌人吃导弹照常 `ExplodeEnemy`）；② `y_reg` 只在 miniboss / metroid 取 `type`，其余径取
+>    `weaponAction`（`:11152 ldy Ens.0.weaponAction,x` 只在该径执行）；③ `explode_enemy` 改用入口 `Temp0A`，
+>    不再重读此刻已被改写成 `$0A/$03` 的 `Ens.0.specialAttribs`（否则 miniboss 被普通束打死会误走
+>    `SkipChunkyExplosion`）。用例改名/补测（bit7 吃导弹瞬杀、bit7 吃波束 −2），metroid 用例改用
+>    Tourian（area3）type 0（`L977B[0]=$50` 才是真 metroid；旧用法 area0 type45 是 `EnProjectileMovementPtrTable`
+>    窗口里的巧合字节 $99）⇒ 共 13 例。第 6 条「按 ROM 全序补齐」的表述以此为界不再成立。
 
 ## TL;DR
 
@@ -56,7 +66,7 @@
 | 2 | 长播后变纯杂音 | 3600 帧无「持续只写 noise」窗；本会话未复现，指向 `game-platform` APU 合成层 | B（未复现，根因未判） | 否 |
 | 3 | SFX 后 BGM 不恢复 | **【2026-12-14 更正】**原判据（「每 16 帧有写」）恒真、无鉴别力（见更正块 #4）；现象本会话未复现 | B（未验证） | 否 |
 | 4 | 低血量警报不复播 | `check_health_beep` 存在且与 ROM 同构；本会话高血，0 次触发 | 未定 | 否 |
-| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应与 `07:F589–F5AA` 请求分支均已移植（更正块 #5/#6；`frame/tests_enemy_react_sfx.rs` 11 例） | B（静态+单测） | 否 |
+| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应与 `07:F589–F5AA` 请求分支均已移植（更正块 #5/#6/#7；`frame/tests_enemy_react_sfx.rs` 13 例） | B（静态+单测） | 否 |
 
 ## 1. 首区错曲：f4 载 End 曲头【2026-12-14 更正：f4 实为 Intro，见卷首更正块 #1；本标题为历史主张】
 
