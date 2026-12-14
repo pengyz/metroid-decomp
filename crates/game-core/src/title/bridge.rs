@@ -77,7 +77,7 @@ pub fn main_title_routine(mem: &mut Manager) {
         timer3: mem.timer3(),
         frame_count: mem.frame_count(),
         joy_change: mem.joy1_change(),
-        ppuctrl: mem.ppuctrl_zp(),
+        ppuctrl: mem.ctrl_shadow(),
         star_src,
         // 【取投影不取裸存储】TitleFace 是"整面快照"输出面（喂 L2/trace 比对），
         // typed 化字段的真相在 `Manager.samus` 等域状态里，裸 `ram()` 会漏掉它们。
@@ -101,7 +101,7 @@ pub fn main_title_routine(mem: &mut Manager) {
     let (head_hit, head_events, head_new) = crate::title::title_tick_head(
         cursor,
         mem.joy1_change(),
-        mem.ppuctrl_zp(),
+        mem.ctrl_shadow(),
     );
     if head_hit {
         for (addr, val) in head_events {
@@ -454,19 +454,19 @@ fn password_to_screen(mem: &mut Manager) {
 /// 未接址 fail-loud（随件补）。
 fn prepare_vram(mem: &mut Manager, addr: u16) {
     match addr {
-        0x82F4 => crate::render::vram::vram_struct_write(
+        0x82F4 => crate::render::vram::page_write(
             mem, game_data::assets::vram_intro()),
         // L9984（prg0_title.asm:3534——StartContinueScreen :2333 装载件；r25 补）
-        0x9984 => crate::render::vram::vram_struct_write(
+        0x9984 => crate::render::vram::page_write(
             mem, game_data::assets::vram_start_continue()),
         // L99E3（prg0_title.asm:3560——LoadPasswordScreen :2399 `ldx #<L99E3.b / ldy #>L99E3.b
         // jsr PreparePPUProcess_`）："PASS WORD PLEASE" 行 $2088 + 属性表四段
         // （$23C0×$10 $00 / $23D0×$08 $55 / $23D8×$20 $FF / $23DA×$04 $F0）。卡 C 阻塞件。
-        0x99E3 => crate::render::vram::vram_struct_write(
+        0x99E3 => crate::render::vram::page_write(
             mem, game_data::assets::vram_password_please()),
         // @VRAMStruct（prg0_title.asm:2874——GameOver :939E `ldx #<@VRAMStruct.b /
         // jsr PreparePPUProcess_`）："GAME OVER" 行 $218C。
-        0x93B9 => crate::render::vram::vram_struct_write(
+        0x93B9 => crate::render::vram::page_write(
             mem, game_data::assets::vram_game_over()),
         // @VRAMStruct（prg0_title.asm:2882——DisplayPassword :9359 的
         // `ldx #<@VRAMStruct.b / ldy #>@VRAMStruct.b / jsr PreparePPUProcess_`）。
@@ -477,11 +477,11 @@ fn prepare_vram(mem: &mut Manager, addr: u16) {
         //   00                                   (VRAMStructEnd)
         // 不扩资产包 PackKey（三处同源+包重建代价）：按 `INTRO_STARS_DATA` 先例在
         // game-core 内以 const 烘焙（doc 注释即字节锚，`tests` 中断言前 3 字节）。
-        0x937F => crate::render::vram::vram_struct_write(mem, game_data::assets::password_vram()),
+        0x937F => crate::render::vram::page_write(mem, game_data::assets::password_vram()),
         // VRAMStruct_EndBackground ; 00:A052（EndGame 段0 `LoadEndGFX :9AD5` 的
         // `PreparePPUProcess`）：结局背景名表 17 条记录 + 终止符（360 B，入包段
         // `title.end_background`）。
-        0xA052 => crate::render::vram::vram_struct_write(
+        0xA052 => crate::render::vram::page_write(
             mem, game_data::assets::end_background()),
         other => crate::unported!(&format!("bank00:{other:04X}-PrepareVram")),
     }
@@ -708,7 +708,7 @@ fn initialize_game(mem: &mut Manager, pw: &[u8; 18], nar_active: bool) {
     crate::render::gfx::load_samus_gfx(mem);
     // NMIOn（07:C487）——**共用件**（`boot::nmi_on`：`sta PPUCTRL` + `sta PPUCTRL_ZP` 双写）。
     // 旧形只写影子 $FF、不写真 $2000 ⇒ 配合上面 ScreenNmiOff 的「真关 NMI」会让
-    // `nmi_enabled` 永远为 false（NMI 死锁、调色板/PPU 面全停）——收口到共用件。
+    // `intr_enabled` 永远为 false（NMI 死锁、调色板/PPU 面全停）——收口到共用件。
     crate::frame::boot::nmi_on(mem);
     // BankTable（07:CA30）={$02,$03,$05,$04,$06, $48,$48,$20,$96,$CA,...}→BankSwitchPending($24)。
     // 表外索引（InArea&$0F>4=checksum 合法伪造密码域）读表后代码字节——quirk 照烤

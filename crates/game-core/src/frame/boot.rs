@@ -176,7 +176,7 @@ pub fn prep_vert_mirror(mem: &mut Manager) {
 /// bne LC481`/`LC481: sta PPUCTRL/sta PPUCTRL_ZP`（**置 NMI 位**））。
 ///
 /// **结构互核注**：①PPUSTATUS 轮询=瞬时级（序幕双 vblank 先例——task-13 对齐注）②
-/// $FF bit7 置=write_io($2000) 同步 **nmi_enabled 复启**（ScreenNmiOff 的关↔NMIOn 的开
+/// $FF bit7 置=write_io($2000) 同步 **intr_enabled 复启**（ScreenNmiOff 的关↔NMIOn 的开
 /// =boot 链 NMI 开关配对面）③`bne LC481` 恒转（ora 非零——相位互核）。
 /// `NMIOn ; 07:C487` = 等 VBlank **结束**（`@loop`: `lda PPUSTATUS / and #PPUSTATUS_VBLK /
 /// bne @loop`）→ `or #VBLKNMI_ON` → `LC481`（`sta PPUCTRL` / `sta PPUCTRL_ZP` 双写）。
@@ -186,7 +186,7 @@ pub fn prep_vert_mirror(mem: &mut Manager) {
 /// handler 只有几条指令），而 VBlank 有约 20 行 ⇒ NMI 返回时 VBLK 位通常**仍为 1**，真机上
 /// `@loop` 确实会自旋（且本函数共 7 处调用，其中 `title_bridge` 那条路径前面没有 `iter_wait()`）。
 /// 不建模的真实代价评估：`@loop` 只消耗**帧内剩余 VBlank（≤1 帧）**，其唯一效果是把
-/// `sta $2000` 的落点从「帧内中段」推到「帧边界」；而 `nmi_enabled` 的生效点是**下一帧的 NMI**
+/// `sta $2000` 的落点从「帧内中段」推到「帧边界」；而 `intr_enabled` 的生效点是**下一帧的 NMI**
 /// ⇒ 在按帧采集的任何采集点上**不可观测**（本模型帧原子，无帧内相位面）。
 /// 反例条件：一旦引入帧内相位建模、或在本函数前后加采集点/插桩，必须补该轮询，
 /// 否则会在 VBlank 中使能 NMI ⇒ 立刻多触发一次 NMI（画面多一帧）。
@@ -320,7 +320,7 @@ fn finish_bank2(mem: &mut Manager) {
     crate::render::gfx::init_norfair_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
-    // NMI 使能位，漏这一句会让 `nmi_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
+    // NMI 使能位，漏这一句会让 `intr_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
     nmi_on(mem);
 }
 
@@ -347,7 +347,7 @@ fn finish_bank3(mem: &mut Manager) {
     crate::render::gfx::init_tourian_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
-    // NMI 使能位，漏这一句会让 `nmi_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
+    // NMI 使能位，漏这一句会让 `intr_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
     nmi_on(mem);
 }
 
@@ -359,7 +359,7 @@ fn finish_bank4(mem: &mut Manager) {
     crate::render::gfx::init_kraid_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
-    // NMI 使能位，漏这一句会让 `nmi_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
+    // NMI 使能位，漏这一句会让 `intr_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
     nmi_on(mem);
 }
 
@@ -371,7 +371,7 @@ fn finish_bank5(mem: &mut Manager) {
     crate::render::gfx::init_ridley_gfx(mem);
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
-    // NMI 使能位，漏这一句会让 `nmi_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
+    // NMI 使能位，漏这一句会让 `intr_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
     nmi_on(mem);
 }
 
@@ -402,7 +402,7 @@ fn finish_bank1(mem: &mut Manager) {
     }
     mem.iter_bogged(2);
     // asm 尾 `jmp NMIOn ; 07:C487`——**必须显式复启**：ScreenNmiOff 已写真 $2000 关掉
-    // NMI 使能位，漏这一句会让 `nmi_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
+    // NMI 使能位，漏这一句会让 `intr_enabled` 永久 false（NMI 死锁、调色板/PPU 面全停）。
     nmi_on(mem);
 }
 
@@ -619,14 +619,14 @@ mod tests {
         assert!(msg.contains("unported @ bank00:988A"), "引爆点失准: {msg}");
     }
 
-    /// NMIOn：$FF bit7 置+nmi_enabled 复启（开关配对面）。
+    /// NMIOn：$FF bit7 置+intr_enabled 复启（开关配对面）。
     #[test]
     fn nmi_on_reenables_nmi() {
         let mut m = Manager::default();
         BootRegs::set_pt_ctrl(&mut m, 0x10);
         nmi_on(&mut m);
         assert_eq!(BootRegs::pt_ctrl(&m), 0x90);
-        assert!(m.nmi_enabled);
+        assert!(m.intr_enabled);
     }
 
     /// C4B2 MMC1 control 状态面（boot 态 $25=0x0E→$00=0/$25=0x0E/A=0x0E）。
@@ -685,7 +685,7 @@ mod tests {
         assert_eq!(m.read_ram(crate::ram_map::NMI_STATUS), 0); // ClearNMIStat（spin 入口）
         screen_nmi_off_post(&mut m);
         assert_eq!(BootRegs::pt_ctrl(&m), 0x10); // bit7 清
-        assert!(!m.nmi_enabled); // write_io($2000) 权威面
+        assert!(!m.intr_enabled); // write_io($2000) 权威面
     }
 
     /// CopyMap：WRAM $7000-$73FF 拷贝 + 指针终态（asm 终态自证）。

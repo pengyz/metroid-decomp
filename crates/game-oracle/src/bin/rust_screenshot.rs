@@ -641,7 +641,7 @@ fn main() {
         }
         engine.mem.joy1 = plan.joy.get(&frame).copied().unwrap_or(0);
         if trace_flags.iter().any(|t| t == "sprite") && frame >= 918 && frame <= 924 {
-            eprintln!("[joy] f{} nmi_en={} ppuctrl={:02X}", frame, engine.mem.nmi_enabled, engine.mem.ram()[0x00FF]);
+            eprintln!("[joy] f{} nmi_en={} ppuctrl={:02X}", frame, engine.mem.intr_enabled, engine.mem.ram()[0x00FF]);
             eprintln!("[joy] f{} joy1_field={:02X} sched={:02X}", frame, engine.mem.joy1, plan.joy.get(&frame).copied().unwrap_or(0));
         }
         // 2P（2026-11-16）：录像 p2 列——Metroid 的 2P 用于 `PauseMode ; 07:C9B1` 的

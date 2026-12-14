@@ -225,7 +225,7 @@ fn disappear(mem: &mut Manager) {
             e.set_status(crate::enemy::state::EnemyStatus::NoEnemy);
         }
     }
-    if mem.vram_struct_index() == 0 {
+    if mem.page_ram_index() == 0 {
         let p = DISAPPEAR_PALETTE[(y & 1) as usize];
         mem.set_palette_pending(p);
     }
@@ -297,7 +297,7 @@ fn time_bomb_message(mem: &mut Manager) {
     let hi = ((mem.mb_hi() << 2) | 0x61).wrapping_add(carry as u8);
     mem.set_tb_anim_frame(0, BOMB_MSG_ANIM[y]);
     mem.set_tb_ptr(0, (hi as u16) << 8 | lo as u16);
-    if mem.vram_struct_index() != 0 {
+    if mem.page_ram_index() != 0 {
         return;
     }
     if !crate::world::tile_blast::draw_tile_blast_slot(mem, 0) {

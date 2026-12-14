@@ -618,7 +618,7 @@ mod tests {
             m.set_samus_door_data(2);
             m.set_scroll_dir(sd);
             m.camera().set_scroll_y(sy);
-            m.set_ppuctrl_zp(ppu);
+            m.set_ctrl_shadow(ppu);
             m.samus().set_hi(hi);
             m.samus().set_x(sx);
             m.samus().set_status(crate::samus::state::SamusStatus::Jump);

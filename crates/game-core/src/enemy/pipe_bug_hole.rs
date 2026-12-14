@@ -66,7 +66,7 @@ pub fn load_pipe_bug_hole(mem: &mut Manager, b0: u8, b1: u8, b2: u8) {
         mem.set_pbh_y(slot, (b2 & 0xF0) | 0x08);
         mem.set_pbh_x(slot, b2.wrapping_shl(4));
         // `GetNameTableAtScrollDir`（`$EB85`）：`(PPUCTRL_ZP ^ ScrollDir) & $01`。
-        let hi = mem.ppuctrl_zp() ^ mem.scroll_dir();
+        let hi = mem.ctrl_shadow() ^ mem.scroll_dir();
         mem.set_pbh_hi(slot, hi & 0x01);
         return;
     }
@@ -122,7 +122,7 @@ fn update_pipe_bug_hole(mem: &mut Manager, slot: u8) {
     mem.enemy(eslot).set_radius_y(0x0C);
 
     // `ldy #$00 / GetObjectYSlotPosition`＝Samus（`Objects` 槽 0）作 Y 槽。
-    let ppuctrl = mem.ppuctrl_zp();
+    let ppuctrl = mem.ctrl_shadow();
     let sy = mem.object(0).y();
     let sx = mem.object(0).x();
     let shi = (mem.object(0).hi() ^ ppuctrl) & 0x01;
@@ -182,7 +182,7 @@ mod tests_pipe_bug_hole {
     fn boot_area0(m: &mut Manager) {
         game_data::pack::init_from_env().ok();
         m.set_in_area(0x10); // Brinstar
-        m.set_ppuctrl_zp(0x00);
+        m.set_ctrl_shadow(0x00);
         m.set_scroll_dir(0x02); // 横滚
     }
 
@@ -336,7 +336,7 @@ mod tests_pipe_bug_hole {
     fn load_hi_follows_ppuctrl_xor_scroll_dir() {
         let mut m = Manager::default();
         boot_area0(&mut m);
-        m.set_ppuctrl_zp(0x00);
+        m.set_ctrl_shadow(0x00);
         m.set_scroll_dir(0x01); // 奇 ⇒ hi = (0^1)&1 = 1
         for s in 0..4 {
             m.set_pbh_status(s, 0xFF); // 显式空槽（`status+1==0` 才是空）
@@ -346,7 +346,7 @@ mod tests_pipe_bug_hole {
 
         let mut m = Manager::default();
         boot_area0(&mut m);
-        m.set_ppuctrl_zp(0x01); // 1^1 = 0 ⇒ hi = 0
+        m.set_ctrl_shadow(0x01); // 1^1 = 0 ⇒ hi = 0
         m.set_scroll_dir(0x01);
         for s in 0..4 {
             m.set_pbh_status(s, 0xFF);

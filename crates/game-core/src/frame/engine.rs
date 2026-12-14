@@ -283,7 +283,7 @@ impl FrameEngine {
         }
         if self.skip_next_nmi {
             self.skip_next_nmi = false; // restore 续跑：装载点=post-NMI——首 tick 不再 NMI
-        } else if self.mem.nmi_enabled {
+        } else if self.mem.intr_enabled {
             super::nmi::nmi_handler(&mut self.mem);
         }
         // === spin 出口采样缝（$C0D3 对齐）——**仅主循环 spin 出口**（boot 链无主循环
@@ -308,7 +308,7 @@ impl FrameEngine {
             // （fail-loud 守卫：违反 invariant 即爆，不许静默滑过）。
             BootPhase::PreSpin => unreachable!("boot_pre 已内联 tick 首——PreSpin 不得到达 match"),
             BootPhase::AwaitNmi => {
-                if self.mem.nmi_status() != 0 {
+                if self.mem.intr_status() != 0 {
                     super::boot::boot_post_spin(&mut self.mem);
                     self.phase = BootPhase::PostSpin;
                     // 【唤醒 tick 合并首迭代】（r14 $C3 根因件）：真机 f1=NMI#1+boot_post+
@@ -354,7 +354,7 @@ impl FrameEngine {
                     let n = self.mem.title_spin & 0x7F;
                     if n > 0 {
                         self.mem.title_spin = 0x80 | (n - 1);
-                        self.mem.set_nmi_status(1);
+                        self.mem.set_intr_status(1);
                         self.phase = BootPhase::MainLoop;
                         return;
                     }
@@ -365,7 +365,7 @@ impl FrameEngine {
                 if !in_span && self.mem.title_spin > 0 && self.mem.title_continuation() {
                     self.mem.title_spin -= 1;
                     self.mem.title_no_return = true; // 迭代未完成：FC 不自增
-                    self.mem.set_nmi_status(1);
+                    self.mem.set_intr_status(1);
                     self.phase = BootPhase::MainLoop;
                     return;
                 }
@@ -414,10 +414,10 @@ impl FrameEngine {
         self.mem.world_room_load_gate_step();
         // 【名表镜像同步（2026-11-22）】`MirrorCntrl($FA)` bit3 置=横镜（竖滚房
         // `$2000≡$2400`）、清=竖镜（横滚房 `$2000≡$2800`）——渲染层按此选物理页
-        // （`render::nt_offset_with` / `bg_lookup` / `write_ppudata`）。asm 侧由
+        // （`render::nt_offset_with` / `bg_lookup` / `write_data`）。asm 侧由
         // `SetPPUMirror ; 07:C4B6` 串行写 MMC1CTRL 生效。
         self.mem.sync_mirroring();
-        self.mem.set_nmi_status(0);
+        self.mem.set_intr_status(0);
         // 【根修③（2026-11-02）】span_fc 收口 inc（**defer 单增唯一源**（span 尾
         // skip 期 tail 不 inc（title_no_return）））——收口 tick 尾 inc 跳（fc_inced
         // 旗（mainloop:67 门）——旧收口 inc+尾 inc 同 tick=+2（±1 陀螺源（B2 签名））
@@ -566,16 +566,16 @@ mod tests {
         let mut seam: Option<(u8, u8, u8, bool, u8)> = None;
         e.tick_frame_with(|m| {
             seam = Some((m.read_ram(0x0355), m.read_ram(0x0200), m.read_ram(0x0001),
-                         m.nmi_enabled, m.read_ram(crate::ram_map::NMI_STATUS)));
+                         m.intr_enabled, m.read_ram(crate::ram_map::NMI_STATUS)));
         });
         assert_eq!(e.clock.ticks(), 1); // 契约②：f=1 帧界锚
         assert_eq!(e.phase, BootPhase::MainLoop, "tick1=完整 boot 帧（Step 1：首迭代同 tick）");
-        let (zeroed, oam, ptr_hi, nmi_on, nmi_status) = seam.expect("tick1 必出缝行（boot 唤醒即穿 C0D3）");
+        let (zeroed, oam, ptr_hi, nmi_on, intr_status) = seam.expect("tick1 必出缝行（boot 唤醒即穿 C0D3）");
         assert_eq!(zeroed, 0x00); // 清零环已跑（**零填充**——更正案）
         assert_eq!(oam, 0xF0); // C1A3 OAM 影子 F0 填充（帧 1 实测面）
         assert_eq!(ptr_hi, 0x80, "ptr 高位缝位值（NMI/boot_post 中途转用——emu f1 行实测 0x80；旧值 2=旧锚 pre-NMI）");
         assert!(nmi_on); // C08A $2000=$90
-        assert_eq!(nmi_status, 1); // 缝位=post-NMI#1（\$1A=1 残留——emu f1 行实测同值）
+        assert_eq!(intr_status, 1); // 缝位=post-NMI#1（\$1A=1 残留——emu f1 行实测同值）
     }
 
     /// 【move-drift R2/R3】span 机制：迭代声明帧门后——span tick 无采样缝（金腿窗内无行
@@ -602,7 +602,7 @@ mod tests {
         assert_eq!(e.mem.iter_span_left, 0);
         assert_eq!(e.mem.frame_count(), fc0.wrapping_add(1),
                    "FC 延至 span 尾收尾（一迭代恰一次 inc）");
-        assert_eq!(e.mem.nmi_status(), 0, "排空 tick 尾=唤醒门");
+        assert_eq!(e.mem.intr_status(), 0, "排空 tick 尾=唤醒门");
         e.tick_frame_with(|_| samples += 1);
         assert_eq!(samples, 1, "span 后采样缝恢复（新迭代界）");
     }
@@ -683,8 +683,8 @@ impl DebugView<'_> {
     pub fn room_load_phase(&self) -> u8 {
         self.engine.mem.room_load_phase
     }
-    pub fn nmi_enabled(&self) -> bool {
-        self.engine.mem.nmi_enabled
+    pub fn intr_enabled(&self) -> bool {
+        self.engine.mem.intr_enabled
     }
     pub fn joy1(&self) -> u8 {
         self.engine.mem.joy1

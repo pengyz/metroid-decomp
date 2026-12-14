@@ -92,7 +92,7 @@ impl<'a> Room<'a> {
     /// ⇒ **NT 与 RoomRAM 页由同一个 y 现算**，不能用载房时的 `RoomRAMPtr` 快照反推
     /// （`SelectRoomRAM` 之后 `PPUCTRL`/`ScrollDir` 可能已变）。
     pub fn attrib_write_pages(&mut self) -> (u16, u16) {
-        let y = (self.mem.ppuctrl_zp()
+        let y = (self.mem.ctrl_shadow()
             ^ self.mem.scroll_dir())
             & 0x01;
         let nt_hi = if y == 0 { 0x23 } else { 0x2F };

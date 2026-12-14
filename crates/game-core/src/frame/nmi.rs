@@ -38,13 +38,13 @@ pub fn nmi_handler(mem: &mut Manager) {
 /// ScrollDir（Temp02/03=$02/$03——$00=纵房/$02=横房）=scratch 面（非持久影子）。
 fn nmi_body(mem: &mut Manager) {
     // 超帧门（E4 表：NMIStatus==0 才做 b-g 相——超时帧跳过 vblank 后半=掉帧语义）
-    if mem.nmi_status() == 0 {
+    if mem.intr_status() == 0 {
         // GameMode 分派（GameMode=$1D（N-00xx asm 名）：≠0 → NMIScreenWrite）
         if mem.game_mode() != 0 {
             nmi_screen_write(mem); // NMIScreenWrite（asm :3590——已端口）
         }
         check_palette_write(mem); // CheckPaletteWrite（asm :507——已端口）
-        check_vram_struct_write(mem); // CheckVRAMStructBufferWrite（asm :790——已端口）
+        check_page_write(mem); // CheckVRAMStructBufferWrite（asm :790——已端口）
         // 执行序补全（前版漏桩自查）：WritePPUCtrl/WriteScroll/ReadJoyPads（asm 调用序列）
         write_ppu_ctrl(mem); // WritePPUCtrl（asm :1150 族——已端口）
         write_scroll(mem); // WriteScroll（asm :717——已端口）
@@ -103,18 +103,18 @@ pub fn check_palette_write(mem: &mut Manager) {
 /// 未跑）⇒ 静默 RTS**；≠0 ⇒ ptr=$07A1（Temp00_VRAMStructPtr）→ `jsr VRAMStructWrite`
 /// （缓冲走带——PPU 面/渲染面）→ 清三态（VRAMStructBufferIndex/$07A1/PPUDataPending=0）。
 /// 消费端=StarPaletteSwitch 生产端的对子（$07A0 队列门复位面）。
-pub fn check_vram_struct_write(mem: &mut Manager) {
-    if mem.ppu_data_pending() == 0 {
+pub fn check_page_write(mem: &mut Manager) {
+    if mem.data_pending() == 0 {
         return; // boot 态静默（@RTS）
     }
     mem.write_ram(0x0000, 0xA1); // Temp00_VRAMStructPtr lo（VRAMStructBuffer=$07A1）
     mem.write_ram(0x0001, 0x07); // hi
-    vram_struct_write(mem); // 走带（asm :856——已端口；尾跳 WriteScroll 桩）
+    page_write(mem); // 走带（asm :856——已端口；尾跳 WriteScroll 桩）
     #[allow(unreachable_code)]
     {
         mem.write_ram(VRAM_STRUCT_INDEX, 0);
         mem.write_ram(0x07A1, 0); // VRAMStructBuffer 清
-        mem.set_ppu_data_pending(0);
+        mem.set_data_pending(0);
     }
 }
 
@@ -132,7 +132,7 @@ pub fn check_vram_struct_write(mem: &mut Manager) {
 /// **动 $FF**（PPUCTRL_ZP——RAM watch 面）：ctrl bit7=1→增量 32 置位 INCR_DOWN、
 /// bit7=0→清——段级 $FF 副作用=可观测面。
 /// PPU 面（PPUADDR/PPUDATA）=write_io 族（渲染面暂不建模——挂 task-13）。
-pub fn vram_struct_write(mem: &mut Manager) {
+pub fn page_write(mem: &mut Manager) {
     let base = 0x07A1u16;
     let mut off = 0usize; // 走带偏移（AddYToPtr00 的域形）
     loop {
@@ -146,9 +146,9 @@ pub fn vram_struct_write(mem: &mut Manager) {
         mem.write_io(0x2006, hi); // PPUADDR hi
         mem.write_io(0x2006, lo); // PPUADDR lo
         // SetPPUInc：ctrl bit7=PPU 增量位（0=1/1=32）→ $FF（PPUCTRL_ZP）
-        let f = mem.ppuctrl_zp();
+        let f = mem.ctrl_shadow();
         let f = if ctrl & 0x80 != 0 { f | 0x04 } else { f & !0x04 };
-        mem.set_ppuctrl_zp(f);
+        mem.set_ctrl_shadow(f);
         mem.write_io(0x2000, f);
         // 数据段（RLE=bit6；计数=低 6 位）
         let count = (ctrl & 0x3F) as usize;
@@ -347,12 +347,12 @@ pub fn read_joy_pads(mem: &mut Manager) {
 ///
 /// **结构互核注**：①零直接 RAM 写，但 **SetPPUMirror 共享尾动 $00/$25**（三路汇入共享段
 /// ——boot 的 prep_vert_mirror 同段复用，域形=共享 fn 复刻共享结构）②寄存器面写走 write_io
-/// （$2000/$2001——NMI 使能位面同步 nmi_enabled 权威）③ExitSub（C45C）=共享 RTS 尾
+/// （$2000/$2001——NMI 使能位面同步 intr_enabled 权威）③ExitSub（C45C）=共享 RTS 尾
 /// （asm 「Exit subroutines」）。
 pub fn write_ppu_ctrl(mem: &mut Manager) {
-    let c = mem.ppuctrl_zp();
+    let c = mem.ctrl_shadow();
     mem.write_io(0x2000, c);
-    let m = mem.ppumask_shadow();
+    let m = mem.mask_shadow();
     mem.write_io(0x2001, m);
     let mirror = mem.read_ram(crate::ram_map::MIRROR_CNTRL);
     super::boot::set_ppu_mirror(mem, mirror);
@@ -415,7 +415,7 @@ pub fn update_age(mem: &mut Manager) {
 /// 尾段（**恒量 1 写**——:279-280 `ldy #$01 / sty NMIStatus`）。
 /// 契约断言面：spin 出口采样点 $1A==1（§8.1②采样点对齐）。
 pub fn nmi_tail(mem: &mut Manager) {
-    mem.set_nmi_status(0x01);
+    mem.set_intr_status(0x01);
 }
 
 #[cfg(test)]
@@ -464,7 +464,7 @@ mod tests {
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x90);
         m.write_ram(crate::ram_map::PPUMASK_ZP, 0x1E);
         write_ppu_ctrl(&mut m);
-        assert!(m.nmi_enabled); // bit7 影子同步
+        assert!(m.intr_enabled); // bit7 影子同步
         m.write_ram(crate::ram_map::SCROLL_X, 0x12);
         m.write_ram(crate::ram_map::SCROLL_Y, 0x34);
         write_scroll(&mut m);
@@ -473,20 +473,20 @@ mod tests {
 
     /// 【返工补案 5】F5 镜像测（RLE 步长——生产/消费对偶：RLE 段=4B 非 +5）。
     #[test]
-    fn vram_walk_rle_step_mirror() {
+    fn page_rle_step_mirror() {
         // 构造 RLE 段：[20][00][45][AA]（hi=20/lo=00/ctrl=0x45（RLE+5）/val=AA）
         // 段长=4（3 hdr+1 val）→ 下段头应在 +4
         let mut m = Manager::default();
         let seg = [0x20u8, 0x00, 0x45, 0xAA, 0x20, 0x10, 0x03, 0x01, 0x02, 0x03, 0x00];
         for (i, b) in seg.iter().enumerate() {
-            m.set_vram_struct_byte(i as u16, *b);
+            m.set_page_ram_byte(i as u16, *b);
         }
         let mut off = 0usize;
         let mut chunks = 0;
         loop {
-            let hi = m.vram_struct_byte(off as u16);
+            let hi = m.page_ram_byte(off as u16);
             if hi == 0 { break; }
-            let ctrl = m.vram_struct_byte(off as u16 + 2);
+            let ctrl = m.page_ram_byte(off as u16 + 2);
             let rle = ctrl & 0x40 != 0;
             let count = (ctrl & 0x3F) as usize;
             off += if rle { 4 } else { 3 + count }; // F5 修正步长
@@ -735,25 +735,25 @@ mod tests {
 
     /// 走带镜像测：生产→消费对偶（$FF 增量位更新+尾跳 C29A——结构互核注①③面）。
     #[test]
-    fn vram_struct_walk_mirror_producer() {
+    fn page_walk_mirror_producer() {
         use crate::ram_map::PPUCTRL_ZP;
         let mut m = Manager::default();
         crate::title::intro::star_palette_switch(&mut m); // 生产（双 call 缓冲）
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0x90); // NMI 位+增量位预置
-        vram_struct_write(&mut m); // 全通（尾跳 WriteScroll 已端口）
+        page_write(&mut m); // 全通（尾跳 WriteScroll 已端口）
         // ctrl bit7=0（两段皆 0x03）⇒ $FF 增量位（0x04）清——SetPPUInc 域形
         assert_eq!(m.read_ram(crate::ram_map::PPUCTRL_ZP) & 0x04, 0x00);
     }
 
     /// C2CA 消费端：boot 态（$1B=0）静默 + pending 路径引爆 C2E4。
     #[test]
-    fn check_vram_struct_boot_silent_and_pending_detonates() {
+    fn check_page_boot_silent_and_pending_detonates() {
         use crate::ram_map::{PPU_DATA_PENDING, VRAM_STRUCT_INDEX};
         let mut m = Manager::default(); // $1B=0
-        check_vram_struct_write(&mut m); // 静默
+        check_page_write(&mut m); // 静默
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 0);
         m.write_ram(PPU_DATA_PENDING, 1);
-        check_vram_struct_write(&mut m); // 空缓冲：终止符即刻→WriteScroll→清理段全通
+        check_page_write(&mut m); // 空缓冲：终止符即刻→WriteScroll→清理段全通
         assert_eq!(m.read_ram(PPU_DATA_PENDING), 0); // 清理段三态
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 0);
         assert_eq!(m.read_ram(0x07A1), 0);

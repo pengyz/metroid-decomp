@@ -217,7 +217,7 @@ pub enum DrawRoomStep {
 pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<DrawRoomCursor> {
     let area = mem.in_area_raw() & 0x0F;
     let stream = game_data::assets::room_streams(area).and_then(|ss| ss.get(room as usize))?;
-    let base = if (mem.ppuctrl_zp() ^ mem.scroll_dir()) & 1 != 0 { 0x6400u16 } else { 0x6000u16 };
+    let base = if (mem.ctrl_shadow() ^ mem.scroll_dir()) & 1 != 0 { 0x6400u16 } else { 0x6000u16 };
     mem.room().set_room_ptr(base);
     let room_palette = stream.first().copied().unwrap_or(0);
     Some(DrawRoomCursor {
@@ -644,7 +644,7 @@ pub fn delete_offscreen_room_sprites(mem: &mut crate::frame::Manager) {
     const WA_BULLET_EXPLODE: u8 = 0x04;
 
     let scroll_dir = mem.scroll_dir();
-    let ppuctrl = mem.ppuctrl_zp();
+    let ppuctrl = mem.ctrl_shadow();
     let nt = get_name_table_at_scroll_dir(ppuctrl, scroll_dir);
 
     // ① UpdateDoorData（$ED51）——x 入口 = ScrollDir-1；两 y 槽（$6C/$6D）。
@@ -1032,7 +1032,7 @@ fn load_elevator(mem: &mut crate::frame::Manager, info: u8) {
     mem.write_ram(ELEVATOR + 0x0D, 0x83); // y
     mem.write_ram(ELEVATOR + 0x0E, 0x80); // x
     let hi = get_name_table_at_scroll_dir(
-        mem.ppuctrl_zp(),
+        mem.ctrl_shadow(),
         mem.scroll_dir(),
     );
     mem.write_ram(ELEVATOR + 0x0C, hi);
@@ -1107,7 +1107,7 @@ fn load_enemy(mem: &mut crate::frame::Manager, b0: u8, etype: u8, pos: u8) -> bo
     mem.write_wram(ex, 0x01); // EnsExtra.status←enemyStatus_Resting（constants.asm:121）
     mem.write_ram(en + 4, 0x00); // Ens.isHit
                                  // GetNameTableAtScrollDir（$EB85）：(PPUCTRL_ZP^ScrollDir)&1
-    let hi = mem.ppuctrl_zp() ^ mem.scroll_dir();
+    let hi = mem.ctrl_shadow() ^ mem.scroll_dir();
     // 【goal-轮65 装载帧 hi 直证】PPUCTRL^ScrollDir（金 hi=1/我 hi=0 源）。
     mem.write_wram(ex + 0x07, hi & 0x01); // EnsExtra.hi
                                           // LEB6E：data05←shl（facing 位旋入 bit7）；InitEnemyFacing（$FB7B）：ror（L977B 位7）
@@ -1156,7 +1156,7 @@ fn load_enemy(mem: &mut crate::frame::Manager, b0: u8, etype: u8, pos: u8) -> bo
 /// SelectRoomRAM（$EA05）：名表 0→$6000/名表 3→$6400（RoomRAMPtr 高字节）。
 pub fn select_room_ram(mem: &mut crate::frame::Manager) {
     let hi = 0x60u8
-        | ((mem.ppuctrl_zp() ^ mem.scroll_dir())
+        | ((mem.ctrl_shadow() ^ mem.scroll_dir())
             & 1)
             << 2;
     mem.room().set_room_ptr((hi as u16) << 8); // RoomRAMPtr lo=$00 / hi（址勘误 r28-1）
@@ -1547,7 +1547,7 @@ mod tests_load_door {
     /// 永远写 A 页，而列 kick 按 `(PPUCTRL^ScrollDir)&1` 读 B 页 ⇒ 名表恒 `$FF`
     /// （room 0/11 的 rows10-15 col2 `$4E` 缺失即此）。
     #[test]
-    fn door_bg_tiles_land_on_page_selected_by_nametable_bit() {
+    fn door_bg_tiles_land_on_page_selected_by_name_table_bit() {
         for (hi, base) in [(0u8, 0x6000u16), (1u8, 0x6400u16)] {
             let mut m = Manager::default();
             // 左门槽 0x90（x_off>>4&1=1 ⇒ DoorXTable[1]=0x10 ⇒ 列 2）
@@ -1606,7 +1606,7 @@ mod tests_load_door {
             load_door(&mut m, (side << 4) | 1); // 蓝门（免 item 检）
             let x_off = if side == 1 { 0x30u16 } else { 0x00 }; // 白格（mx+my=0）
             let nt = get_name_table_at_scroll_dir(
-                m.ppuctrl_zp(),
+                m.ctrl_shadow(),
                 m.scroll_dir(),
             );
             assert_eq!(m.read_ram(0x038C + x_off), nt, "hi（名表）");

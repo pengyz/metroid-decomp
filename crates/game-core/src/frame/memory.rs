@@ -15,7 +15,7 @@ impl Manager {
     pub fn write_io(&mut self, addr: u16, v: u8) {
         match addr {
             0x2000 => {
-                self.nmi_enabled = v & 0x80 != 0; // PPUCTRL bit7=NMI（hardware.asm:28）
+                self.intr_enabled = v & 0x80 != 0; // PPUCTRL bit7=NMI（hardware.asm:28）
                 self.render.ppuctrl = v; // 全寄存器面（图案表选 bit3/4——渲染腿）
             }
             // $2001 PPUMASK 真寄存器面（asm `WritePPUCtrl: ; 07:C44D` 的
@@ -32,7 +32,7 @@ impl Manager {
                 } else {
                     1u16
                 };
-                self.render.write_ppudata(v, inc);
+                self.render.write_data(v, inc);
             }
             _ => {
                 // APU 面（$4000-$4017）：壳层音频消费源（apu_log 捕获——驱动逐帧 drain）
@@ -177,17 +177,17 @@ impl Manager {
     }
 
     /// PPUMASK 影子（$FE；渲染权威面——`nmi.rs` 每帧据此刷真 $2001）。
-    pub fn ppumask_shadow(&self) -> u8 {
+    pub fn mask_shadow(&self) -> u8 {
         self.read_ram(0x00FE)
     }
 
     /// 写 PPUMASK 影子（`ScreenOff/ScreenOn ; 07:C439/C447` 的 `sta PPUMASK_ZP` 面）。
-    pub fn set_ppumask_shadow(&mut self, v: u8) {
+    pub fn set_mask_shadow(&mut self, v: u8) {
         self.write_ram(0x00FE, v);
     }
 
     /// `ClearNMIStat ; 07:C434`（`lda #0 / sta NMIStatus`——自旋入口）。
-    pub fn clear_nmi_status(&mut self) {
+    pub fn clear_intr_status(&mut self) {
         self.write_ram(crate::ram_map::NMI_STATUS, 0);
     }
 
@@ -240,7 +240,7 @@ fn write_io_feeds_render_state() {
     m.ram_mut()[0x00FF] = 0x04; // 32 增量
     m.write_io(0x2007, 0xCD); // 名表写+32 步进
     assert_eq!(m.render.nametable[0], 0xCD);
-    assert_eq!(m.render.ppuaddr, 0x2020);
+    assert_eq!(m.render.addr_reg, 0x2020);
 }
 #[cfg(test)]
 mod tests {
@@ -423,7 +423,7 @@ impl Manager {
             mem.wram_mut()[((a - 0x6000) & 0x1FFF) as usize] = 0;
         }
         mem.regs = regs;
-        mem.nmi_enabled = mem.ram()[0x00FF] & 0x80 != 0;
+        mem.intr_enabled = mem.ram()[0x00FF] & 0x80 != 0;
         // 「typed 是唯一真相、storage 只留未迁族」——恢复完成后立刻钉住：回灌漏项或
         // 清零漏项都在这里 fail-loud，而不是等 dump 差分再回溯。
         debug_assert!(
@@ -527,7 +527,7 @@ mod mss_map_tests {
         assert_eq!(mem.read_ram(0x001A), 1);
         assert_eq!(mem.read_wram(0x7234), 0xAB);
         assert_eq!((mem.regs.a, mem.regs.pc), (1, 0x8000));
-        assert!(mem.nmi_enabled);
+        assert!(mem.intr_enabled);
         let (r2, w2, regs2) = mem.capture_mss();
         assert_eq!(&r2[..0x800], &ram[..]);
         assert_eq!(&w2[..0x2000], &wram[..]);
@@ -698,10 +698,10 @@ impl Manager {
     }
 
     /// `PPUCTRL_ZP`（`$00FF`）——NMI 影子 PPUCTRL（bit0=名表基、bit2=VRAM 增量）。
-    pub fn ppuctrl_zp(&self) -> u8 {
+    pub fn ctrl_shadow(&self) -> u8 {
         self.read_ram(crate::ram_map::PPUCTRL_ZP)
     }
-    pub fn set_ppuctrl_zp(&mut self, v: u8) {
+    pub fn set_ctrl_shadow(&mut self, v: u8) {
         self.write_ram(crate::ram_map::PPUCTRL_ZP, v);
     }
 
@@ -906,12 +906,12 @@ impl Manager {
         self.write_ram(crate::ram_map::MAIN_ROUTINE, v);
     }
 
-    /// `$1A` NMIStatus（只读；清除走 [`Self::clear_nmi_status`]）。
-    pub fn nmi_status(&self) -> u8 {
+    /// `$1A` NMIStatus（只读；清除走 [`Self::clear_intr_status`]）。
+    pub fn intr_status(&self) -> u8 {
         self.read_ram(crate::ram_map::NMI_STATUS)
     }
     /// 设 `$1A` NMIStatus（置位端）。
-    pub fn set_nmi_status(&mut self, v: u8) {
+    pub fn set_intr_status(&mut self, v: u8) {
         self.write_ram(crate::ram_map::NMI_STATUS, v);
     }
 
@@ -925,7 +925,7 @@ impl Manager {
     }
 
     /// 设 `$07A0` VRAMStructBufferIndex。
-    pub fn set_vram_struct_index(&mut self, v: u8) {
+    pub fn set_page_ram_index(&mut self, v: u8) {
         self.write_ram(crate::ram_map::VRAM_STRUCT_INDEX, v);
     }
 
@@ -941,12 +941,12 @@ impl Manager {
     }
 
     /// `$07A1+off` VRAMStructBuffer 字节（`$4F` 上限内）。
-    pub fn vram_struct_byte(&self, off: u16) -> u8 {
+    pub fn page_ram_byte(&self, off: u16) -> u8 {
         debug_assert!(off < 0x4F, "VRAMStructBuffer 偏移越界：{off}");
         self.read_ram(0x07A1 + off)
     }
     /// 设 `$07A1+off` VRAMStructBuffer 字节。
-    pub fn set_vram_struct_byte(&mut self, off: u16, v: u8) {
+    pub fn set_page_ram_byte(&mut self, off: u16, v: u8) {
         debug_assert!(off < 0x4F, "VRAMStructBuffer 偏移越界：{off}");
         self.write_ram(0x07A1 + off, v);
     }
@@ -1323,8 +1323,8 @@ impl Manager {
     pub fn set_temp_scroll_dir(&mut self, v: u8) { self.write_ram(0x004A, v); }
 
     /// `PPUDataPending`（`$001B`）——NMI 数据泵门（≠ `$001C PalettePending`）。
-    pub fn ppu_data_pending(&self) -> u8 { self.read_ram(crate::ram_map::PPU_DATA_PENDING) }
-    pub fn set_ppu_data_pending(&mut self, v: u8) { self.write_ram(crate::ram_map::PPU_DATA_PENDING, v); }
+    pub fn data_pending(&self) -> u8 { self.read_ram(crate::ram_map::PPU_DATA_PENDING) }
+    pub fn set_data_pending(&mut self, v: u8) { self.write_ram(crate::ram_map::PPU_DATA_PENDING, v); }
 
     /// `ScrollDir`（`$0049`，0=Up/1=Down/2=Left/3=Right）。
     /// `ScrollX($00FD)`——垂直/水平滚动的列像素（敌换名表判据要读它）。
@@ -1335,7 +1335,7 @@ impl Manager {
     }
 
     /// `VRAMStructBufferIndex`（`$07A0`）——PPU 写缓冲游标（>= `$1F` 视为满）。
-    pub fn vram_struct_index(&self) -> u8 {
+    pub fn page_ram_index(&self) -> u8 {
         self.read_ram(crate::ram_map::VRAM_STRUCT_INDEX)
     }
 

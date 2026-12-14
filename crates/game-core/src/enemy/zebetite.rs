@@ -97,7 +97,7 @@ fn gfx_update(mem: &mut Manager, slot: u8, y: u8) {
     let ptr = mem.zeb_ptr(slot);
     mem.set_tb_ptr(TB_SLOT, ptr);
     // 缓冲里有 VRAM 结构 ⇒ 本帧不画（`lda VRAMStructBufferIndex / bne @gfxUpdateFailure`）
-    let drawn = if mem.vram_struct_index() != 0 {
+    let drawn = if mem.page_ram_index() != 0 {
         false
     } else {
         crate::world::tile_blast::draw_tile_blast_slot(mem, TB_SLOT)

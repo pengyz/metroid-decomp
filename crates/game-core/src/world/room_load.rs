@@ -120,7 +120,7 @@ pub fn screen_nmi_off(mem: &mut Manager) {
     let pm = mem.read_ram(crate::ram_map::PPUMASK_ZP) & !0x18;
     mem.write_ram(crate::ram_map::PPUMASK_ZP, pm);
     mem.write_io(0x2001, pm); // WriteAndWait 的 NMI 落点（同 tick 近似）
-    let pc = mem.ppuctrl_zp() & !0x80;
+    let pc = mem.ctrl_shadow() & !0x80;
     mem.write_ram(crate::ram_map::PPUCTRL_ZP, pc);
     mem.write_io(0x2000, pc); // asm `sta PPUCTRL`（NMI 关）
 }

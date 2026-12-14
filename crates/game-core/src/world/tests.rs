@@ -212,7 +212,7 @@ fn vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code() {
     m.set_samus_door_data(2);
     m.set_scroll_dir(0); // 竖滚
     m.camera().set_scroll_y(0); // 房间已居中 ⇒ ROM 走 L8B6D
-    m.set_ppuctrl_zp(0);
+    m.set_ctrl_shadow(0);
     m.samus().set_hi(0);
     m.samus().set_x(0xF0); // bit7=1 ⇒ VerticalRoomCentered 的 X=1
     m.samus().set_status(SamusStatus::Jump);
@@ -242,7 +242,7 @@ fn vertical_door_while_centered_left_half_writes_left_code() {
     m.set_samus_door_data(2);
     m.set_scroll_dir(0);
     m.camera().set_scroll_y(0);
-    m.set_ppuctrl_zp(0);
+    m.set_ctrl_shadow(0);
     m.samus().set_hi(0);
     m.samus().set_x(0x30);
     m.samus().set_status(SamusStatus::Jump);
@@ -261,7 +261,7 @@ fn vertical_door_not_centered_keeps_vertical_code() {
         m.set_samus_door_data(2);
         m.set_scroll_dir(0);
         m.camera().set_scroll_y(scroll_y);
-        m.set_ppuctrl_zp(ppuctrl);
+        m.set_ctrl_shadow(ppuctrl);
         m.samus().set_hi(hi);
         m.samus().set_x(0xF0);
         m.samus().set_status(SamusStatus::Jump);

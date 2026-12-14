@@ -9,14 +9,14 @@
 //! `SetupRoom`（`$00=RoomRAMPtr→PPUADDR=$2000→4 页×256B 直拷 PPUDATA`——spec §2.3）。
 
 /// G11 类型下沉（r19）：RenderState 定义归 `crate::state`——本件保留 re-export（兼容径）
-/// +方法实现（write_ppuaddr/write_reg_2006/write_ppudata——同 crate 跨模块 impl）。
+/// +方法实现（write_ppuaddr/write_reg_2006/write_data——同 crate 跨模块 impl）。
 pub use crate::state::RenderState;
 use crate::render::nt_offset_with;
 
 impl RenderState {
     /// $2006 双写（hi/lo flip-flop——先 hi 后 lo）。
     pub fn write_ppuaddr(&mut self, byte: u8, is_hi: bool) {
-        self.ppuaddr = game_present_nes::ppu::ppuaddr_compose(self.ppuaddr, byte, is_hi);
+        self.addr_reg = game_present_nes::ppu::ppuaddr_compose(self.addr_reg, byte, is_hi);
     }
 
     /// $2006 写（flip-flop 自动——先 hi 后 lo）。
@@ -45,10 +45,10 @@ impl RenderState {
     }
 
     /// $2007 写（按 PPUADDR 分域：$0000-$1FFF=CHR/$2000-$2FFF=名表）+地址步进。
-    pub fn write_ppudata(&mut self, v: u8, increment: u16) {
-        match game_present_nes::ppu::classify(self.ppuaddr) {
+    pub fn write_data(&mut self, v: u8, increment: u16) {
+        match game_present_nes::ppu::classify(self.addr_reg) {
             game_present_nes::ppu::PpuAddrSpace::Chr => {
-                let i = self.ppuaddr as usize;
+                let i = self.addr_reg as usize;
                 if i < self.chr.len() {
                     self.chr[i] = v;
                 }
@@ -57,7 +57,7 @@ impl RenderState {
                 // 【2026-11-22】名表镜像映射按 `RenderState.mirror`（`MirrorCntrl($FA)` bit3）：
                 // 竖镜（横滚房）= $2000/$2800 同 A、$2400/$2C00 同 B（既有行为）；
                 // 横镜（竖滚房）= $2000/$2400 同 A、$2800/$2C00 同 B（emu `a1_r00` 实测）。
-                let rel = (self.ppuaddr - 0x2000) as usize;
+                let rel = (self.addr_reg - 0x2000) as usize;
                 let idx = (rel >> 10) & 0x03;
                 let i = nt_offset_with((idx as u8) + 1, self.mirror) + (rel & 0x3FF);
                 if i < self.nametable.len() {
@@ -65,13 +65,13 @@ impl RenderState {
                 }
             }
             game_present_nes::ppu::PpuAddrSpace::Palette => {
-                if let Some(i) = game_present_nes::ppu::palette_index(self.ppuaddr) {
+                if let Some(i) = game_present_nes::ppu::palette_index(self.addr_reg) {
                     self.palette[i] = v;
                 }
             }
             game_present_nes::ppu::PpuAddrSpace::Other => {} // 其余域——随件
         }
-        self.ppuaddr = self.ppuaddr.wrapping_add(increment);
+        self.addr_reg = self.addr_reg.wrapping_add(increment);
     }
 }
 
@@ -85,14 +85,14 @@ mod tests {
         let mut r = RenderState::default();
         r.write_ppuaddr(0x10, true);
         r.write_ppuaddr(0x00, false); // $1000
-        r.write_ppudata(0xAB, 1);
+        r.write_data(0xAB, 1);
         assert_eq!(r.chr[0x1000], 0xAB);
-        assert_eq!(r.ppuaddr, 0x1001);
+        assert_eq!(r.addr_reg, 0x1001);
         r.write_ppuaddr(0x20, true);
         r.write_ppuaddr(0x00, false); // $2000
-        r.write_ppudata(0xCD, 32); // 32 增量（名表换行）
+        r.write_data(0xCD, 32); // 32 增量（名表换行）
         assert_eq!(r.nametable[0], 0xCD);
-        assert_eq!(r.ppuaddr, 0x2020);
+        assert_eq!(r.addr_reg, 0x2020);
     }
 }
 

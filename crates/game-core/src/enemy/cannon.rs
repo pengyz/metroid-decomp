@@ -112,7 +112,7 @@ fn cannon_offscreen(mem: &mut Manager, index: u8) -> bool {
         carry = y >= scroll_y;
     }
     let hi = get(mem, index, f::HI);
-    let ppuctrl = mem.ppuctrl_zp();
+    let ppuctrl = mem.ctrl_shadow();
     let same_page = (hi ^ ppuctrl) & 0x01 == 0;
     !(if same_page { carry } else { !carry })
 }
@@ -232,7 +232,7 @@ mod tests_cannon {
     fn cannon(m: &mut Manager, index: u8, list: u8, id: u8) {
         crate::frame::set_in_area_raw(m, 0x13); // Tourian
         m.camera().set_dir(0x02); // 横滚房：只比 ScrollX
-        m.set_ppuctrl_zp(0x00);
+        m.set_ctrl_shadow(0x00);
         m.camera().set_scroll_x(0x00);
         m.store_end_timer(0x00, 0xFF); // 逃脱计时器停用（asm：高位 $FF=inactive）
         super::put(m, index, super::f::STATUS, 0x01);

@@ -1653,7 +1653,7 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         // 【2026-11-12 修】EndVRAMStruct 终止符：asm `WriteVRAMString ; 07:C328` 尾
         // `jsr EndVRAMStruct`（`; 07:C376`）＝`lda #$00 / sta VRAMStructBuffer,x`
         // ——在段末（索引之后）写 #$00 终止符并弹栈退出。旧形缺此写 ⇒ 消费端
-        // `vram_struct_write` 在本段（4B）之后继续按下一段解析缓冲残留（密码屏期
+        // `page_write` 在本段（4B）之后继续按下一段解析缓冲残留（密码屏期
         // 残留=未初始化 $FF/消息体）⇒ 垃圾段写到 CHR 低址（实测 PPUADDR=$001F+
         // v=$FF/inc32、$0001 v=$00）⇒ f700/f1100 各 70/71B CHR 失配。
         // 【F3 整改（2026-11-12）】EndVRAMStruct 终止符语义对齐 asm：

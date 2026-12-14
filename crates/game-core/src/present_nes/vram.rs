@@ -17,7 +17,7 @@ use crate::state::Manager;
 
 /// VRAMStructWrite 消费（blob 含 hi==0 终止符——消费至终止）。
 /// 写径=write_io($2006/$2007)（RenderState 三分域）；增量由 SetPPUInc 面（$FF bit2）进 write_io 取。
-pub fn vram_struct_write(mem: &mut Manager, blob: &[u8]) {
+pub fn page_write(mem: &mut Manager, blob: &[u8]) {
     // asm 入口：`ldx PPUSTATUS`（07:C30C）——地址锁存复位
     mem.render.reset_addr_latch();
     use game_present_nes::vram::{for_each_record, VramData};
@@ -72,11 +72,11 @@ mod tests {
         let mut m = Manager::default();
         // $2000 起 3 字节 AB CD EF + 终止
         let blob = [0x20, 0x00, 0x03, 0xAB, 0xCD, 0xEF, 0x00];
-        vram_struct_write(&mut m, &blob);
+        page_write(&mut m, &blob);
         assert_eq!(m.render.nametable[0..3], [0xAB, 0xCD, 0xEF]);
         // CIRAM 初值 $FF（emu 未写区实测）——终止后不写 ⇒ 保持 FF
         assert_eq!(m.render.nametable[3], 0xFF, "终止后不写（初值 $FF 保持）");
-        assert_eq!(m.render.ppuaddr, 0x2003, "ppuaddr 终态=起点+count（inc=1）");
+        assert_eq!(m.render.addr_reg, 0x2003, "addr_reg 终态=起点+count（inc=1）");
     }
 
     /// RLE 记录（ctrl|0x40）：单字节重复 count 次。
@@ -84,7 +84,7 @@ mod tests {
     fn rle_record_repeats_byte() {
         let mut m = Manager::default();
         let blob = [0x20, 0x00, 0x40 | 0x04, 0x77, 0x00]; // 0x77 ×4 @ $2000
-        vram_struct_write(&mut m, &blob);
+        page_write(&mut m, &blob);
         assert_eq!(m.render.nametable[0..4], [0x77; 4]);
     }
 
@@ -96,7 +96,7 @@ mod tests {
         let mut blob = vec![0x21, 0x00, 0x40, 0x55];
         blob.extend([0x23, 0xC0, 0x80 | 0x02, 0x11, 0x22]);
         blob.push(0x00);
-        vram_struct_write(&mut m, &blob);
+        page_write(&mut m, &blob);
         assert_eq!(m.render.nametable[0x100..0x200], [0x55; 256], "RLE 256 面");
         // $23C0=属性表区（nametable vec $2000-$23FF 域内偏移 0x3C0）
         assert_eq!(m.render.nametable[0x3C0], 0x11);
@@ -109,7 +109,7 @@ mod tests {
         let mut m = Manager::default();
         let blob: &[u8] = game_data::assets::vram_intro();
         assert_eq!(*blob.last().unwrap(), 0x00, "含 VRAMStructEnd 终止");
-        vram_struct_write(&mut m, blob);
+        page_write(&mut m, blob);
         // 首记录：$23C0 属性表 32B（前 8B=00——asm :620 自证）
         assert_eq!(m.render.nametable[0x3C0..0x3C8], [0u8; 8], "attr 首 8B=00（asm 对）");
         assert_eq!(m.render.nametable[0x3C8], 0xFF, "attr 次 8B 起=FF（asm 对）");

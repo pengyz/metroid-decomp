@@ -638,7 +638,7 @@ pub(crate) fn enemy_move_one_pixel_left(mem: &mut crate::frame::Manager, x: u8) 
         let sd = mem.scroll_dir();
         if sd >= 0x02 {
             let hi = mem.enemy(slot).hi();
-            if mem.scroll_x() == 0 || other_name_table_index(hi, mem.ppuctrl_zp()) == 0 {
+            if mem.scroll_x() == 0 || other_name_table_index(hi, mem.ctrl_shadow()) == 0 {
                 return false;
             }
             mem.enemy(slot).set_hi(switch_enemy_name_table(hi));
@@ -657,7 +657,7 @@ pub(crate) fn enemy_move_one_pixel_left(mem: &mut crate::frame::Manager, x: u8) 
         // 【2026-11-22 修（Norfair room 19 f1710）】旧形无条件回滚失败 ⇒ ScrollX≠0 且名表
         // 不同时误判撞墙，触发水平反弹（`data05 bit0` 翻转 + speedX 取负）⇒ 该敌从此右移。
         let hi = mem.enemy(slot).hi();
-        if mem.scroll_x() == 0 || other_name_table_index(hi, mem.ppuctrl_zp()) == 0 {
+        if mem.scroll_x() == 0 || other_name_table_index(hi, mem.ctrl_shadow()) == 0 {
             mem.enemy(slot).set_pos_x(xpos); // inc x（回滚）
             mem.write_ram(0x00, 1);
             return false;
@@ -1127,7 +1127,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x08); // radiusX=8
         m.enemy(1).set_pos_x(0x09); // dec 后 x == radiusX
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x00); // (1 ^ 0) & 1 == 1 ⇒ 名表不同
+        m.set_ctrl_shadow(0x00); // (1 ^ 0) & 1 == 1 ⇒ 名表不同
         m.set_scroll_x(0x40);
         m.set_scroll_dir(0x03);
         assert!(super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1144,7 +1144,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x08);
         m.enemy(1).set_pos_x(0x09);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x01); // (1 ^ 1) & 1 == 0 ⇒ 名表相同
+        m.set_ctrl_shadow(0x01); // (1 ^ 1) & 1 == 0 ⇒ 名表相同
         m.set_scroll_x(0x40);
         m.set_scroll_dir(0x03);
         assert!(!super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1160,7 +1160,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x01); // radiusX=1 ⇒ (0-1)&7 != 0 ⇒ 跳过块判
         m.enemy(1).set_pos_x(0x00);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x01); // 名表相同（若误入换表径就会失败）
+        m.set_ctrl_shadow(0x01); // 名表相同（若误入换表径就会失败）
         m.set_scroll_x(0x00);
         m.set_scroll_dir(0x01); // < 2 ⇒ 跳过
         assert!(super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1176,7 +1176,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x01);
         m.enemy(1).set_pos_x(0x00);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x00);
+        m.set_ctrl_shadow(0x00);
         m.set_scroll_x(0x00);
         m.set_scroll_dir(0x03);
         assert!(!super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1192,7 +1192,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x01);
         m.enemy(1).set_pos_x(0x00);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x01);
+        m.set_ctrl_shadow(0x01);
         m.set_scroll_x(0x40);
         m.set_scroll_dir(0x03);
         assert!(!super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1207,7 +1207,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x01);
         m.enemy(1).set_pos_x(0x00);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x00); // (1 ^ 0) & 1 == 1 ⇒ 不同
+        m.set_ctrl_shadow(0x00); // (1 ^ 0) & 1 == 1 ⇒ 不同
         m.set_scroll_x(0x40);
         m.set_scroll_dir(0x03);
         assert!(super::enemy_move_one_pixel_left(&mut m, 0x10));
@@ -1223,7 +1223,7 @@ mod tests_jump_dsplcmnt_signs {
         m.write_wram(ens_addr(0x10, 2), 0x08);
         m.enemy(1).set_pos_x(0x09);
         m.enemy(1).set_hi(0x01);
-        m.set_ppuctrl_zp(0x00);
+        m.set_ctrl_shadow(0x00);
         m.set_scroll_x(0x00);
         m.set_scroll_dir(0x03);
         assert!(!super::enemy_move_one_pixel_left(&mut m, 0x10));

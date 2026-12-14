@@ -41,7 +41,7 @@
 //!
 //! 【与既有面的边界】本段此前是 Undeclared 空洞（`nes_map.json` 记 51 B，refs 见
 //! `ram_map.rs:38/46/82/89`）；`NMIStatus`/`FrameCount`/`PPUMASK` 等**另有**字节面访问器
-//! （`frame/memory.rs` 的 `nmi_status()/frame_count()`），本面只声明布局，不替换那些访问器。
+//! （`frame/memory.rs` 的 `intr_status()/frame_count()`），本面只声明布局，不替换那些访问器。
 
 use crate::memmap::nesmap::{NesMapped, NesSpan, SpanKey};
 use crate::memmap::storage::NesImage;
@@ -140,9 +140,9 @@ pub struct ZeroPageFace {
     /// `$19` 手柄 2 重触发延时计数。
     pub retrig_delay2: u8,
     /// `$1A` `0`=NMI 进行中，非 0=NMI 未在进行。
-    pub nmi_status: u8,
+    pub intr_status: u8,
     /// `$1B` PPU 数据待写标志。
-    pub ppu_data_pending: u8,
+    pub data_pending: u8,
     /// `$1C` 调色板待写标志（`1` → 第 `0` 组）。
     pub palette_data_pending: u8,
     /// `$1D` `0`=游戏中，`1`=标题/密码屏。
@@ -210,8 +210,8 @@ impl ZeroPageFace {
         f.joy2_retrig = bytes[0x17];
         f.retrig_delay1 = bytes[0x18];
         f.retrig_delay2 = bytes[0x19];
-        f.nmi_status = bytes[0x1A];
-        f.ppu_data_pending = bytes[0x1B];
+        f.intr_status = bytes[0x1A];
+        f.data_pending = bytes[0x1B];
         f.palette_data_pending = bytes[0x1C];
         f.game_mode = bytes[0x1D];
         f.main_routine = bytes[0x1E];
@@ -259,8 +259,8 @@ impl ZeroPageFace {
         bytes[0x17] = self.joy2_retrig;
         bytes[0x18] = self.retrig_delay1;
         bytes[0x19] = self.retrig_delay2;
-        bytes[0x1A] = self.nmi_status;
-        bytes[0x1B] = self.ppu_data_pending;
+        bytes[0x1A] = self.intr_status;
+        bytes[0x1B] = self.data_pending;
         bytes[0x1C] = self.palette_data_pending;
         bytes[0x1D] = self.game_mode;
         bytes[0x1E] = self.main_routine;

@@ -446,7 +446,7 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
             // ③折算是**按页大小的有符号差**（竖滚 y 页 240、横滚 x 页 256），取绝对值后与
             //   半径和比；|差| ≥ $100 由 `sec / lda Temp01_DiffHi / bne @RTS` 天然拒掉。
             //   旧形（第一版修）写成 `|Δlow| + $100` ⇒ 一跨页就永远 ≥256 ⇒ 跨页小距离命中全漏。
-            let c = mem.ppuctrl_zp() & 0x01;
+            let c = mem.ctrl_shadow() & 0x01;
             let s_hi = { let s = mem.samus(); (s.hi() ^ c) & 0x01 };
             let p_hi = { let o = mem.object(POWERUP_DRAW_SLOT); (o.hi() ^ c) & 0x01 };
             let vertical = mem.camera().dir() & 0x02 == 0;
@@ -574,7 +574,7 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
             // 262 px 当成 6 px，误入 F2CA 写 $0454/$045E（首分歧，见 docs/findings/tas-round6.md）。
             // typed 句柄取位（B0 允许面）：相机朝向 / PPUCTRL 影子 / 敌与弹的 nametable 页号。
             let vertical_room = mem.camera().dir() & 0x02 == 0;
-            let base = mem.ppuctrl_zp() & 0x01;
+            let base = mem.ctrl_shadow() & 0x01;
             let e_hi = mem.enemy((x / 16) as u8).hi() ^ base;
             let p_hi = mem.object(((py - 0x0300) / 16) as u8).hi() ^ base;
             let (dy, dx) = if vertical_room {

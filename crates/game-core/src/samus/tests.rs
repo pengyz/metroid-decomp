@@ -9,7 +9,7 @@ use crate::state::Manager;
 
 /// 把 Samus 与敌槽 4（字节 `$0440`）摆成重叠（照 `frame/tests.rs::frozen_enemy_deals_no_damage`）。
 fn overlap_enemy(m: &mut Manager, enemy_status: crate::enemy::state::EnemyStatus) {
-    m.set_ppuctrl_zp(1); // NT 位 0
+    m.set_ctrl_shadow(1); // NT 位 0
     m.set_scroll_dir(0x02); // 横房
     {
         let mut e = m.enemy(4);

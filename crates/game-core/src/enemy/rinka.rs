@@ -321,7 +321,7 @@ pub(crate) fn spawn_rinka_spawner(mem: &mut crate::frame::Manager, item_type: u8
             continue; // `bpl @RTS`：已有生成器（或本轮已建）⇒ 换下一个
         }
         mem.set_rinka_spawner_status(slot, item_type >> 4);
-        let nt = (mem.ppuctrl_zp() ^ mem.scroll_dir()) & 0x01;
+        let nt = (mem.ctrl_shadow() ^ mem.scroll_dir()) & 0x01;
         mem.set_rinka_spawner_hi(slot, nt);
         break;
     }

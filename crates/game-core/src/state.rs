@@ -127,7 +127,7 @@ pub struct Manager {
     /// 寄存器面。
     pub regs: Registers,
     /// NMI 使能态（PPUCTRL bit7——write_io($2000) 权威面；60Hz VBlank 调度开关）。
-    pub nmi_enabled: bool,
+    pub intr_enabled: bool,
     /// title 子步游标（跨帧件段索引——port2 契约面：next_cursor>0=spin 续点/0=完成复位）。
     pub title_cursor: u8,
     /// 续段归属相位（**同相位续段判定**（r14 复核 F4）：cursor 由该相位的段序列发出——
@@ -215,7 +215,7 @@ pub struct Manager {
 
 impl Default for Manager {
     fn default() -> Self {
-        Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), nmi_enabled: false,
+        Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), intr_enabled: false,
                title_cursor: 0, title_cursor_phase: 0, title_spin: 0, check_password_pending: false, deferred_screen_on: false, title_no_return: false,
                iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
                apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0, room_draw_cursor: None, room_draw_mode: crate::world::room_draw::RoomDrawMode::Off, check_name_table_resume: false,
@@ -232,7 +232,7 @@ pub struct RenderState {
     /// 名表 2KB（$2000-$2FFF）。
     pub nametable: Vec<u8>,
     /// PPUADDR 当前地址（$2006 双写累积）。
-    pub ppuaddr: u16,
+    pub addr_reg: u16,
     /// $2006 flip-flop（true=下一写为 hi）。
     pub latch_hi: bool,
     /// PPU 调色板 RAM（$3F00-$3F1F 32B——S6-10 渲染腿供面）。
@@ -257,7 +257,7 @@ impl Default for RenderState {
     fn default() -> Self {
         // emu CIRAM 未写区实测=$FF（case-password-justin ppu.hex 未写页全 FF）；
         // 旧形初值 0 使未写名表渲染成 tile0（属性区也归调色板组 0）——A 级对拍定谳。
-        Self { chr: vec![0; 0x2000], nametable: vec![0xFF; 0x800], ppuaddr: 0, latch_hi: true,
+        Self { chr: vec![0; 0x2000], nametable: vec![0xFF; 0x800], addr_reg: 0, latch_hi: true,
                scroll_x: 0, scroll_y: 0,
                // 渲染开（BG|OBJ|左 8 掩码=$1E 面）；测试面默认，真实路径由 $2001 写同步。
                ppumask: 0x1E,

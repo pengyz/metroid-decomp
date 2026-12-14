@@ -1,6 +1,6 @@
 //! PPU 地址面的**纯函数**与调色板常量（无逻辑侧依赖，P1 乙批）。
 //!
-//! 地址分域语义锚：`write_ppudata`（`$0000-$1FFF` CHR / `$2000-$2FFF` 名表 /
+//! 地址分域语义锚：`write_data`（`$0000-$1FFF` CHR / `$2000-$2FFF` 名表 /
 //! `$3F00-$3FFF` 调色板），见 `game-core/src/present_nes/ppu.rs` 的消费端与
 //! asm `WriteScroll`/`VRAMStructWriteData` 的寄存器写序。
 

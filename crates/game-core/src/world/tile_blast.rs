@@ -174,7 +174,7 @@ fn update_tile_blast_anim(mem: &mut Manager, slot: u8, delay_reset: u8) -> bool 
 /// `DrawTileBlast ; 07:FEDC`：帧字符串写进 RoomRAM **并**排一次 PPU 写。
 /// 返回 `false` = `VRAMStructBufferIndex >= $1F`（缓冲满，调用方回滚）。
 pub(crate) fn draw_tile_blast_slot(mem: &mut Manager, slot: u8) -> bool {
-    if mem.vram_struct_index() >= 0x1F {
+    if mem.page_ram_index() >= 0x1F {
         return false;
     }
     let room_ptr = mem.tb_ptr(slot);

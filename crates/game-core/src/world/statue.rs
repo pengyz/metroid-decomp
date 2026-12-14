@@ -189,7 +189,7 @@ fn update_statue(mem: &mut Manager, idx: u8) {
 
 /// `LoadStatues ; 07:EC2F`——房间里出现石像时初始化（房间流 type=6）。
 pub fn load_statues(mem: &mut Manager) {
-    let nt = (mem.ppuctrl_zp() ^ mem.camera().dir()) & 1;
+    let nt = (mem.ctrl_shadow() ^ mem.camera().dir()) & 1;
     mem.set_statue_hi(nt);
     mem.write_ram(RIDLEY_Y, if mem.statue_status_word(1) & 0x80 != 0 { 0x30 } else { 0x40 });
     mem.write_ram(KRAID_Y, if mem.statue_status_word(0) & 0x80 != 0 { 0x50 } else { 0x60 });

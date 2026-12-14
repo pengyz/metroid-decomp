@@ -464,8 +464,8 @@ pub fn game_main_routine(mem: &mut Manager) {
 pub fn prepare_game_over(mem: &mut Manager) {
     mem.set_title_routine( 0x1C); // _id_GameOver
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01); // 切标题页（BankTable[0]=bank0）
-    let pm = mem.ppumask_shadow() & !0x18; // PPUMASK_ZP &= ~(BG_ON|OBJ_ON)
-    mem.set_ppumask_shadow(pm);
+    let pm = mem.mask_shadow() & !0x18; // PPUMASK_ZP &= ~(BG_ON|OBJ_ON)
+    mem.set_mask_shadow(pm);
     mem.write_io(0x2001, pm); // WriteAndWait → 该 NMI 落真寄存器
 }
 
@@ -532,8 +532,8 @@ pub fn go_password(mem: &mut Manager) {
     mem.set_title_routine( 0x19); // _id_DisplayPassword
     mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 0x01);
     crate::sound::hook::silence_music(mem); // $CB8E
-    let pm = mem.ppumask_shadow() & !0x18;
-    mem.set_ppumask_shadow(pm);
+    let pm = mem.mask_shadow() & !0x18;
+    mem.set_mask_shadow(pm);
     mem.write_io(0x2001, pm); // WriteAndWait 的 NMI 落真寄存器（同 prepare_game_over）
 }
 
@@ -860,7 +860,7 @@ pub fn work_breakdown(mem: &mut crate::frame::Manager) -> WorkBreakdown {
     let body_pred = lag_body_pred(slots.len() as u32, mem.samus_read().status_byte() == 1);
     // 队列字节取 body 结束时 `$07A0`（`VRAMStructBufferIndex` = 本帧排入的 PPU 写字节数，
     // 下一帧 NMI 补写）。
-    let queued = mem.vram_struct_index() as u16;
+    let queued = mem.page_ram_index() as u16;
     let cfg = lag_config();
     // #199：判定体取 #190 §5.2 的分段预测（`body_pred`），不再叠加 V1 的流送列 8,200——
     // 分段项已含门/tile/碰撞/HUD 等世界侧成本（#192 §2 段表），再计列流会把同一帧算两遍；
@@ -936,7 +936,7 @@ fn account_iteration_work(mem: &mut Manager) {
 ///
 /// 来源：`docs/findings/lag-nmi-probe.md`（#183，A 级）与 `docs/spec/lag-phase-model.md` §3.2。
 /// 集中在此一处，禁止散落魔数。
-pub(crate) const LAG_NMI_FIXED_CYCLES: u32 = 5100; // 实测中位（IQR 4967–5121，p90 5180）
+pub(crate) const LAG_INTR_FIXED_CYCLES: u32 = 5100; // 实测中位（IQR 4967–5121，p90 5180）
 pub(crate) const LAG_PENDING_HEADER_CYCLES: u32 = 187; // 每次非空 flush 的固定头
 pub(crate) const LAG_BYTE_COST_CYCLES: u32 = 19; // 每 PPU data byte（C2FD 循环体）
 /// `BASE_BODY`：主循环体里**与敌人数量无关**的固定段之和（实测中位）。
@@ -983,7 +983,7 @@ pub(crate) const LAG_COLUMN_CYCLES: u32 = Manager::WORLD_COLUMN_STREAM_CYCLES;
 
 /// 体预算线（#195 §1）：`FRAME_CYCLES(29,780) - NMI_FIXED(5,100) = 24,680`。
 /// **判定面的唯一门限**——`body + carry > 该值` ⇔ 本帧迭代干不完（#195 §2.2）。
-pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 = Manager::WORLD_FRAME_CYCLES - LAG_NMI_FIXED_CYCLES;
+pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 = Manager::WORLD_FRAME_CYCLES - LAG_INTR_FIXED_CYCLES;
 
 /// #199 判定面：实测体口径的掉帧判定（V1 权重式退役）。
 ///
@@ -1021,7 +1021,7 @@ pub(crate) fn lag_decision_measured(
 /// 相位模型配置（唯一构造点）。
 pub(crate) fn lag_config() -> crate::frame::lag_phase::LagPhaseConfig {
     crate::frame::lag_phase::LagPhaseConfig {
-        nmi_fixed: LAG_NMI_FIXED_CYCLES,
+        nmi_fixed: LAG_INTR_FIXED_CYCLES,
         pending_header: LAG_PENDING_HEADER_CYCLES,
         byte_cost: LAG_BYTE_COST_CYCLES,
         base_body: LAG_BASE_BODY_CYCLES,
@@ -1347,7 +1347,7 @@ mod tests_work_breakdown {
         assert_eq!((a, b, c), (a, a, a));
         // 同输入 ⇒ 同 total ⇒ 同 dropped；三帧判定必然是 (x,x,x)，不可能是 (0,1,0)。
         let cfg = lag_config();
-        let total = LAG_NMI_FIXED_CYCLES + a;
+        let total = LAG_INTR_FIXED_CYCLES + a;
         assert!(total < Manager::WORLD_FRAME_CYCLES, "6,000+21,292 < 29,780 ⇒ 三帧都 0");
     }
 

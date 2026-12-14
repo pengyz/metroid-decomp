@@ -393,7 +393,7 @@ mod tests {
         let mut m = Manager::default();
         m.samus().set_anim_frame(0);
         m.samus().set_hi(hi);
-        m.set_ppuctrl_zp(ppuctrl);
+        m.set_ctrl_shadow(ppuctrl);
         m.samus().set_y(y);
         m.samus().set_x(x);
         m.set_scroll_dir(0); // 竖滚（bit1=0）

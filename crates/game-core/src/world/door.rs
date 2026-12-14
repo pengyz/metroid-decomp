@@ -71,7 +71,7 @@ pub(crate) fn door_delete_offscreen_enemies(mem: &mut Manager) {
         }
         x -= 0x20;
     }
-    let y = (mem.ppuctrl_zp() ^ mem.scroll_dir())
+    let y = (mem.ctrl_shadow() ^ mem.scroll_dir())
         & 0x01;
     let mut x: u16 = 0x18;
     loop {

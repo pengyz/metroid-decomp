@@ -156,7 +156,7 @@ pub fn stream_column_kick(mem: &mut Manager) {
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
     let idx = (mem.scroll_x() & 0xF8) >> 3;
-    let y = (mem.ppuctrl_zp() ^ dir) & 1; // GetNameTableAtScrollDir（EB85）
+    let y = (mem.ctrl_shadow() ^ dir) & 1; // GetNameTableAtScrollDir（EB85）
     let src = 0x6000u16 + (y as u16) * 0x400; // RoomRAMAddrs（E562）
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 }; // PPUAddrs（E560）
     for row in 0..30u16 {
@@ -177,7 +177,7 @@ pub fn stream_row_kick(mem: &mut Manager) {
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
     let off = ((mem.scroll_y() & 0xF8) as u16) << 2;
-    let y = (mem.ppuctrl_zp() ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
+    let y = (mem.ctrl_shadow() ^ dir) & 1; // GetNameAddrs（$E564 经 GetNameTableAtScrollDir）
     let src = 0x6000u16 + (y as u16) * 0x400 + off;
     let dst = if y == 0 { 0x2000u16 } else { 0x2C00 } + off;
     for i in 0..32u16 {
@@ -339,8 +339,8 @@ pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
 
 /// ToggleNameTable（**asm 内容锚** `ToggleNameTable: ; 07:E9B7`）：PPUCTRL_ZP^=3。
 pub(crate) fn toggle_name_table(mem: &mut Manager) {
-    let ff = mem.ppuctrl_zp() ^ 0x03;
-    mem.set_ppuctrl_zp(ff);
+    let ff = mem.ctrl_shadow() ^ 0x03;
+    mem.set_ctrl_shadow(ff);
 }
 
 #[cfg(test)]
