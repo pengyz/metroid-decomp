@@ -80,11 +80,11 @@
 
 | 复核项 | 处置 | 证据/commit |
 |---|---|---|
-| §2 #550「三处」事实错 | **已改**：`crates/game-core/src/world/elevator.rs:13/:316/:489/:516/:521` 与 `docs/findings/elevator-y-2px.md` 统一为「两处（`$D8FA` + `ScreenOn` 内 `$C43F`；`$D906` = `CopyAreaPointers($C8B0)`）」；测试更名 `transition_waits_fold_into_bank_gates`；文档内「删 2 处 / 3+2=5 门」算术一并改为「删 3 处 / 3+3=6 门」（与 `13f6f8b9` 父版断言 `bank_only+3` 一致） | `26c08795` |
+| §2 #550「三处」事实错 | **已改**：`crates/game-core/src/world/elevator.rs:13/:316/:489/:516/:521` 与 `docs/findings/elevator-y-2px.md` 统一为「两处（`$D8FA` + `ScreenOn` 内 `$C43F`；`$D906` = `CopyAreaPointers($C8B0)`）」；测试更名 `transition_waits_fold_into_bank_gates`；文档内「删 2 处 / 3+2=5 门」算术一并改为「删 3 处 / 3+3=6 门」（与 `13f6f8b9` 父版断言 `bank_only+3` 一致） | `595d106f` |
 | §2 #550 `FrameCount` 永久 −1 | **未修，仅挂账**。初版误引不存在的 `09b4e85e`（`git cat-file -t 09b4e85e` → Not a valid object name），该「seam 修正」并不存在；"删 3 vs 删 2" 读数互斥已挂账于 `docs/findings/bank-switch-frame-accounting.md` §4.1，裁决读数待跑 | 撤回原表述 |
-| §3 #579 wave/ice 位互换 | **已修**：`samus/handler.rs` 波束 `0x04 → 0x01`（`07:CBC6 lda #$01`）、冰束 `0x01 → 0x10`（`07:CBB4 lda #$10`）；新增 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4` | `26c08795` |
-| §3 #579 文档 #1/#2/#3/#5 | **更正块由 `128affd5` 引入**（非本 commit）；本 commit 只补「第 5 条：位互换已修」与路径笔误；本轮再补 TL;DR 行内更正标记、§2 表算术（2401–3300）、§7 边界行 | `128affd5` + `26c08795` |
+| §3 #579 wave/ice 位互换 | **已修**：`samus/handler.rs` 波束 `0x04 → 0x01`（`07:CBC6 lda #$01`）、冰束 `0x01 → 0x10`（`07:CBB4 lda #$10`）；新增 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4` | `595d106f` |
+| §3 #579 文档 #1/#2/#3/#5 | **更正块由 `128affd5` 引入**（非本 commit）；本 commit 只补「第 5 条：位互换已修」与路径笔误；本轮再补 TL;DR 行内更正标记、§2 表算术（2401–3300）、§7 边界行 | `128affd5` + `595d106f` |
 | §5.4 #571 横径「单开工卡」 | **撤销该项（限定在本 TAS）**：`docs/findings/camera-scrolly-audit.md`（#573）证明的是「本 TAS 自 f484 分叉后从未到达竖滚写点，`$FC` 全程 0」⇒ 横径差异在本对拍不可观测；**不**等于「ROM 语义上横房恒 `$FC==0`」，该命题仍是 §5 的 C 级假设，不据此下结论 | #573 审计 |
-| 本文路径笔误 | §3 原把 `crates/game-core/src/samus/handler.rs` 写成 `.../samuss/handler.rs`（重复 s），已改正 | `26c08795` |
+| 本文路径笔误 | §3 原把 `crates/game-core/src/samus/handler.rs` 写成 `.../samuss/handler.rs`（重复 s），已改正 | `595d106f` |
 
 未处置（保持开放）：`07:F589–F5AA` SFX 请求分支移植、seam 的 `FrameCount −1` 根因读数。
