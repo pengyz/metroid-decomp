@@ -1,14 +1,14 @@
 # 残留项的定性收口：L968B 表长与 `$0500` 地址链
 
 > 来源：`docs/design/residual-gap-closeout-plan.md` §1/§2；登记处
-> `docs/findings/sound-five-issues.md` 更正块 #7。本文只裁两件事：**哪些「残留」其实不是缺口**。
+> `docs/findings/sound-five-issues.md` 更正块 #8。本文只裁两件事：**哪些「残留」其实不是缺口**。
 
 ## 摘要
 
 | 项 | 结论 | 关键证据 |
 |---|---|---|
 | `L968B`「只切 16 项，应扩到 128」 | **不是缺口**：ROM 表就是 16 B，`type≥16` 读到相邻表是原版行为 | seed 标签 `EnemyForceAttribs bank01:968B` / `EnemyForceSpeedDelay bank01:969B`；资产包 `count:16` 与 ROM 209 段全等 |
-| `$0500`「波束与 `TileBlasts` 重叠」 | **不是缺口**：符号基址 `$0500` + `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，不重叠 | `07:D1F8 ldy #$D0` + `07:D35B sta $0502,y`；`Objects` 基址 `$0300` |
+| `$0500`「波束与 `TileBlasts` 重叠」 | **不是缺口**：符号基址 `$0500` + `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，不重叠 | `07:D1F7 ldy #$D0` + `07:D35B sta $0502,y`；`Objects` 基址 `$0300` |
 
 两项在方案阶段都被判成「需要改生产代码」，复核后**撤回**。下面记可复算路径，避免同一误判再次发生。
 
@@ -19,7 +19,7 @@
 资产包 `crates/game-data/src/extract.rs:571` 的 `count: 16` 与 ROM `bank01:968B..$969A` 逐字节一致
 （`asset-pack` 门 209 段全等）。
 
-**证据 A（索引宽度）**：`07:F589` 起的 `ReadTableAt968B` 用 `type` 全 8 位索引（`lda $968B,Y`），
+**证据 A（索引宽度）**：`ReadTableAt968B ; 07:F74B` 用 `type` 全 8 位索引（`ldy EnsExtra.0.type,x` 经 `$6B02` 中转 → `lda L968B,y` @`07:F74E`），
 而 `GetEnemyType ; 07:EB28` 写 `EnsExtra.type = etype & $3F` ⇒ `type` 可达 63。
 `$968B + 16..79` 正好落在紧随其后的 `EnemyForceSpeedDelay`（64 B，`$969B..$96DA`）里。
 
@@ -41,8 +41,10 @@
    ⇒ **`$03D0-$03FF`**（枚举注释亦写「slot D to F is for samus weapon projectiles」）。
 2. `SearchOpenSamusProjectileslot ; 07:D1F7`：`ldy #SamusProjectiles.0 - Objects`（`prg7_engine.asm:3818`）
    ⇒ `y = $03D0 - $0300 = $D0`；`Yplus16`（`:3824`）把 y 推到 `$E0/$F0`。
-3. 三处写点：`sta WeaponWaveDir,y`(`$0502+$D0=$05D2`)、`sta WeaponWaveInstrTimer,y`(`$05D1`)、
-   `sta WeaponWaveInstrID,y`(`$05D0`)（`prg7_engine.asm:4059-4067`）。
+3. 三处写点（`CheckHorizontalWaveBulletFire ; 07:D359`，m1 `prg7_engine.asm`）：
+   `sta WeaponWaveDir,y`（`07:D35B`，m1 `:4053`）、`sta WeaponWaveInstrTimer,y`（m1 `:4059`）、
+   `sta WeaponWaveInstrID,y`（`07:D37A`，m1 `:4067`）⇒ `$0502+$D0=$05D2` / `$05D1` / `$05D0`。
+   另有裸 `sta $0502`（`07:D348`，无索引）走别的路径，不参与本表。
 
 ⇒ wave 面有效地址 `$05D0-$05F2`；`TileBlasts` 占 `$0500-$05CF`
 （`constants_ram.asm:984-986`，13 槽 × 16 B）⇒ **不重叠**。
@@ -61,4 +63,4 @@
 - `crates/game-core/src/frame/memory.rs` 的 `weapon_wave_dir/set_weapon_wave_dir/set_weapon_wave_instr`
   仍按 `$0500 + y` 形态（与 ROM 符号声明同形，`y` 由调用方给）；当前 **0 个读者**，不改签名。
   将来端口 `UpdateWaveBullet ; 07:D52C` 时按 `$05D0 + slot*16 + off` 用 `wave_beam_face` 的访问器。
-- 本条无生产代码改动；`cargo test -p game-core --lib` 全绿即可（既有 1275 例）。
+- 本条无生产代码改动；`cargo test -p game-core --lib` 全绿即可（既有 1278 例）。

@@ -29,7 +29,7 @@
 |---|---|---|
 | 1 | 只依赖契约与逻辑核 | `Cargo.toml`：`game-platform` + `game-core` + `minifb`（无 `game-data` 直连、无 `game-tools`） |
 | 2 | 不放玩法规则 | 壳内只做呈现/输入/定拍/CLI；状态推进一律经 `game_core::frame::FrameEngine` |
-| 3 | 产物形态隔离 | 本 crate 同时提供 lib（`PcShell` 供 `game-oracle`/工具复用）与 bin（玩家入口） |
+| 3 | 产物形态隔离 | 本 crate 同时提供 lib（`PcShell`，当前仅本 crate 的 bin 使用）与 bin（玩家入口）；`game-oracle` 与 `game-tools` 都不依赖它 |
 | 4 | 无头可测 | `--headless --shot-frames` 能脱离窗口产出截图，供 L4 对拍 |
 | 5 | 运行不需 ROM | 逻辑移植不是模拟器；`rom/` 只服务于验证轨（BYO-ROM） |
 
@@ -38,7 +38,8 @@
 ```
 game-shell-pc ──→ game-platform（FrameClock/InputSource/VideoSink/AudioSink/PadState/PlatformShell）
       └────────→ game-core（FrameEngine + 渲染出口）
-game-oracle / game-tools ──→ game-shell-pc（复用 PcShell 的 headless 驱动，不反向依赖）
+game-oracle ──→ game-core + game-data（差分宿主，不经 shell）
+game-tools ──→ 无 workspace 依赖（只 serde_json，读 dump/state.jsonl）
 ```
 
 **禁止**：`game-core`/`game-platform` 依赖 `game-shell-*`；`game-shell-pc` 承载任何 `BUG-xxx` 修复或玩法规则。

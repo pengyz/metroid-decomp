@@ -41,7 +41,7 @@
 >    `$08 ⇒ SFX_BigEnemyHit`、`$0C ⇒ SFX_MetroidHit`）、miniboss ⇒ `SFX_BossHit`（`$0684` bit1）、
 >    `health==$FF` 的 `SFX_Metal` + 清 `isHit`/`weaponAction`、metroid 挡、`prevStatus` 记账、瞬杀、扣血；
 >    新增 `frame/memory.rs` 的 `or_sfx_tri_init`（`$0683`）与三个 SFX 只读取值器，回归用例
->    `crates/game-core/src/frame/tests_enemy_react_sfx.rs`（11 例）。**级 B**（ROM 静态 + 单测）——
+>    `crates/game-core/src/frame/tests_enemy_react_sfx.rs`（首版 11 例，现 16 例）。**级 B**（ROM 静态 + 单测）——
 >    尚无「击中敌人出声」的正向运行时观测量。
 >    L968B 是 16 项（ROM `$968B..$969A`，`extract.rs:571` count:16 与 ROM 逐字节一致；旧记「128 项」有误）。
 >    ROM 以 `type` 全 8 位索引（`GetEnemyType` 写 `etype & $3F`），`type≥16` 时是**表尾读**——落到紧随其后
@@ -56,7 +56,7 @@
 >    不再重读此刻已被改写成 `$0A/$03` 的 `Ens.0.specialAttribs`（否则 miniboss 被普通束打死会误走
 >    `SkipChunkyExplosion`）。用例改名/补测（bit7 吃导弹瞬杀、bit7 吃波束 −2），metroid 用例改用
 >    Tourian（area3）type 0（`L977B[0]=$50` 才是真 metroid；旧用法 area0 type45 是 `EnProjectileMovementPtrTable`
->    窗口里的巧合字节 $99）⇒ 共 13 例。第 6 条「按 ROM 全序补齐」的表述以此为界不再成立。
+>    窗口里的巧合字节 $99）⇒ 首版 13 例（后续增至 16 例）。第 6 条「按 ROM 全序补齐」的表述以此为界不再成立。
 >
 > 8. **两项「残留缺口」经复核后撤回（2026-12-14）**：① L968B 表长 16 B 是 ROM 原样，扩到 128 会引入
 >    原版没有的行为（D4 违规），提案撤回；② 「`$0500` 波束与 TileBlasts 重叠」是漏看 `y` 的误判——
@@ -72,7 +72,7 @@
 | 2 | 长播后变纯杂音 | 3600 帧无「持续只写 noise」窗；本会话未复现，指向 `game-platform` APU 合成层 | B（未复现，根因未判） | 否 |
 | 3 | SFX 后 BGM 不恢复 | **【2026-12-14 更正】**原判据（「每 16 帧有写」）恒真、无鉴别力（见更正块 #4）；现象本会话未复现 | B（未验证） | 否 |
 | 4 | 低血量警报不复播 | `check_health_beep` 存在且与 ROM 同构；本会话高血，0 次触发 | 未定 | 否 |
-| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应与 `07:F589–F5AA` 请求分支均已移植（更正块 #5/#6/#7；`frame/tests_enemy_react_sfx.rs` 13 例） | B（静态+单测） | 否 |
+| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应与 `07:F589–F5AA` 请求分支均已移植（更正块 #5/#6/#7；`frame/tests_enemy_react_sfx.rs` 16 例） | B（静态+单测） | 否 |
 
 ## 1. 首区错曲：f4 载 End 曲头【2026-12-14 更正：f4 实为 Intro，见卷首更正块 #1；本标题为历史主张】
 

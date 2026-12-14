@@ -454,19 +454,19 @@ fn password_to_screen(mem: &mut Manager) {
 /// 未接址 fail-loud（随件补）。
 fn prepare_vram(mem: &mut Manager, addr: u16) {
     match addr {
-        0x82F4 => crate::render::vram::page_write(
+        0x82F4 => crate::render::vram::page_write_from_blob(
             mem, game_data::assets::vram_intro()),
         // L9984（prg0_title.asm:3534——StartContinueScreen :2333 装载件；r25 补）
-        0x9984 => crate::render::vram::page_write(
+        0x9984 => crate::render::vram::page_write_from_blob(
             mem, game_data::assets::vram_start_continue()),
         // L99E3（prg0_title.asm:3560——LoadPasswordScreen :2399 `ldx #<L99E3.b / ldy #>L99E3.b
         // jsr PreparePPUProcess_`）："PASS WORD PLEASE" 行 $2088 + 属性表四段
         // （$23C0×$10 $00 / $23D0×$08 $55 / $23D8×$20 $FF / $23DA×$04 $F0）。卡 C 阻塞件。
-        0x99E3 => crate::render::vram::page_write(
+        0x99E3 => crate::render::vram::page_write_from_blob(
             mem, game_data::assets::vram_password_please()),
         // @VRAMStruct（prg0_title.asm:2874——GameOver :939E `ldx #<@VRAMStruct.b /
         // jsr PreparePPUProcess_`）："GAME OVER" 行 $218C。
-        0x93B9 => crate::render::vram::page_write(
+        0x93B9 => crate::render::vram::page_write_from_blob(
             mem, game_data::assets::vram_game_over()),
         // @VRAMStruct（prg0_title.asm:2882——DisplayPassword :9359 的
         // `ldx #<@VRAMStruct.b / ldy #>@VRAMStruct.b / jsr PreparePPUProcess_`）。
@@ -477,11 +477,11 @@ fn prepare_vram(mem: &mut Manager, addr: u16) {
         //   00                                   (VRAMStructEnd)
         // 不扩资产包 PackKey（三处同源+包重建代价）：按 `INTRO_STARS_DATA` 先例在
         // game-core 内以 const 烘焙（doc 注释即字节锚，`tests` 中断言前 3 字节）。
-        0x937F => crate::render::vram::page_write(mem, game_data::assets::password_vram()),
+        0x937F => crate::render::vram::page_write_from_blob(mem, game_data::assets::password_vram()),
         // VRAMStruct_EndBackground ; 00:A052（EndGame 段0 `LoadEndGFX :9AD5` 的
         // `PreparePPUProcess`）：结局背景名表 17 条记录 + 终止符（360 B，入包段
         // `title.end_background`）。
-        0xA052 => crate::render::vram::page_write(
+        0xA052 => crate::render::vram::page_write_from_blob(
             mem, game_data::assets::end_background()),
         other => crate::unported!(&format!("bank00:{other:04X}-PrepareVram")),
     }

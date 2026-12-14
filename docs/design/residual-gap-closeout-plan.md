@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | 1 | `L968B` 只切 16 项 | **不是缺口**：ROM 表就是 16 字节，表尾读是原版行为 | 把「扩表」提案撤回，写进 findings | ROM `$968B..$969A` 16 字节 + 现有用例 `force_attribs_overread_follows_rom_adjacent_table` 绿 |
 | 2 | `$0500` 双语义 | **不是缺口**：符号基址是 `$0500`，但 `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，与 `TileBlasts`（`$0500-$05CF`）不重叠 | 用一条 findings 记「基址+Y 偏移」的地址链，两个 face 边界不变 | `07:D1F8 ldy #$D0`（`SamusProjectiles.0-Objects=$03D0-$0300`）+ `07:D35B sta $0502,y` ⇒ `$05D2`；`xxd` 复算 |
-| 3 | FC 会计模型（seam 内 +6） | 真缺口，但成因不是记账口径：Rust 把 ROM「同一迭代体内的 6 次 `WaitNMIPass_`」实现成了 6 次新迭代 | 本方案只定判据与已否决做法（放宽自增判据实测 +21，更差），门化属独立工卡 | 判据写死：`$2D` 差不再增长、`case-probe-fc-north38` 34/34、矩阵不回退 |
+| 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）、Rust 冻 f1189–f1201（13 帧），+6 来自 Rust 比 emu 早 4–5 帧恢复 | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长、`case-fcprobe` 34/34、矩阵不回退 |
 | 4 | `layer-ledger` RED（4 项） | 账本指向三份不存在的 proof 文档 + 未登记 `game-present-nes` | 补三份层准入文档 + 登记 present-nes | `evaluate_layer_ledger` 问题数 0 |
 | 5 | `semantic-purity` RED（9 项） | 五个文件 NES 词超出基线（only-shrink） | 把超量文件的词频压回基线以下 | `evaluate_semantic_purity` 问题数 0 |
 
@@ -51,38 +51,39 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`07:F589` 起 `lda $96
 
 ## 3 FC 会计模型（结构性改动，本方案只定判据）
 
-结论先行：+6 不是记账口径错，而是**等待被实现成了独立迭代**。原「放宽 inc 判据」的做法已实测否决；
-修它必须先把该段等待门化，属独立工卡，本轮不动生产代码。
+结论先行：+6 是 **Rust 比 emu 早 4–5 帧恢复自增**，不是「Rust 不停自增」。成因（为什么早）
+尚未定界；两种试图直接改自增口径的做法都已被否决或不可采信，本轮不动生产代码。
 
-现状：`docs/findings/bank-switch-frame-accounting.md` §4.2 的逐帧直测（A 级）：
-seam 内 emu 的 `FrameCount` 冻结在 138–139，Rust 每帧 `+1`，偏移由 +14 长到 +20。
+现状（可复算，A 级）：`docs/findings/bank-switch-frame-accounting.md` §4.2 的逐帧直测——
+seam 内 emu 的 `FrameCount` 冻结 f1188–f1205（18 帧），Rust 冻结 f1189–f1201（13 帧），
+之后两侧同步 +1；偏移由 +14 长到 +20 并稳定。
 
-已否决的做法（实测）：把 `crates/game-core/src/frame/tick.rs` 的自增判据由
+已否决的做法（无法复算，不采信）：曾把 `crates/game-core/src/frame/tick.rs` 的自增判据由
 `title_chain_iter && !iter_gates.is_empty()` 放宽为「所有门队列非空即推迟到 `settle_iteration` 收口」。
-结果 `case-password-justin` 的 `$2D` 差由 **+20 变 +21**（f1184–f2400 逐点），且
-`frame::tests::tests::fc_frozen_on_no_return_title_arms` 与
-`frame::tests::tests_fc_per_iter::fc_increments_once_per_iteration` 双红 ⇒ 回滚。
+当时读到 `case-password-justin` 的 `$2D` 差由 +20 变 +21、且两测红，随后 `git checkout` 回滚——
+改动已不存，该 +21 读数**无法复算**，只能作为「不值得沿这条线再试」的弱信号。
 
-根因证据（A 级，入口插桩 `pub fn main_loop_iter(mem: &mut Manager)` 后已回滚）：
-seam 内逐拍打印为 `fc=150..169 mr=0 tr=3 tc=0 gates=0 span=0 tcont=false` ——
-每个 tick 都跑完整新迭代，门队列恒空、span 恒 0。ROM 在那 6 帧里是在**同一迭代体内**连续
-`WaitNMIPass_`（`07:C43F`）自旋，`inc FrameCount`（`07:C0C5`）只发生一次。
+不可采信的根因表述（已撤回）：曾据插桩 trace 断言「seam 内每个 tick 都跑完整新迭代、`gates=0`」。
+该 trace 是在**上述被否决补丁仍然生效时**取的，补丁本身改变了门队列与 span 的行为，
+因此不能描述 HEAD 的形态；同一批数据也显示 HEAD 在 seam 内有 13 帧冻结。撤回。
 
-⇒ 正确修法是把该段的多次 `WaitNMIPass_` 收进一次迭代、用 `iter_wait`/`iter_bogged` 表达
-（`crates/game-core/src/frame/memory.rs:50`），使后续 gate 帧走 span 而不是新迭代。
-但这会改变「每帧一迭代」的现形，而现有 166/172 像素拟合正建立在现形上（历史「轮26 FC 前置增量」
-曾直接击穿 match，见 `crates/game-core/src/frame/tick.rs:357` 注释），必须逐段替换并全程对拍。
+代码级缺环（`crates/game-core/src/frame/tick.rs:360`、`crates/game-core/src/frame/engine.rs:425`）：
+FC 推迟只在 `title_chain_iter && !iter_gates.is_empty()` 时置 `iter_span_fc`，而 `iter_span_fc`
+是唯一 defer inc 源 ⇒ 单纯「门化」后 span 期不长 FC、收口也没有 inc 来源。
+因此「门化即可对齐」不成立；先要补齐 producer，或改用别的记账面。
 
 验收（后继负责该工卡者必须满足，任一不过即回退）：
 1. `cargo test -p game-core --lib`：`tests_fc_per_iter` 与新增「门帧不自增」用例全绿。
 2. `case-password-justin`：`$2D` 逐帧差在 seam 之后不再增长（+14 → 恒 +14，或按剩余模型解释）。
-3. `case-probe-fc-north38`：34/34 全 0px。
+3. `case-fcprobe`（`cases/` 现存 22 个用例之一；findings 里写的 `case-probe-fc-north38` 从未入库，
+   属旧名）逐格 0px。
 4. `tools/l4_diff_run.py run` 抽样：`case-001-game-start-samus-interaction`、
    `case-walkfcprobe`、`case-elev-norfair-transition`、`case-password-justin` 的逐格 match 不低于改动前；
    `gates/cli.py l4` 的 FCEUX 判定腿读数不回退。
 
-不动它的理由：本轮目标是收口「可知的残留」，而这一项的前置条件（门化 title/准备期等待）尚未设计，
-贸然改会让 166/172 的像素拟合整体漂移，代价远超收益；判据已写死，后继者按判据分段落地即可。
+不动它的理由：成因未定界，前置设计（谁在 seam 内提前恢复自增）还没答案；改自增口径会让 166/172
+的像素拟合整体漂移（历史「轮26 FC 前置增量」曾直接击穿 match，见 `crates/game-core/src/frame/tick.rs:357`
+注释），代价远超收益。判据已写死，后继者按判据分段落地。
 
 ## 4 `layer-ledger`
 

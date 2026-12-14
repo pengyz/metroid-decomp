@@ -9,7 +9,7 @@
 `crates/game-core` 是《银河战士》重制的**纯逻辑核**：把 ROM 行为翻译成与平台无关的状态机，
 每 60Hz tick 推进一步，产出 `Manager` 状态与渲染指令；它不知道窗口、键盘、音频设备或文件系统存在。
 
-分层（`crates/game-core/src/lib.rs` 头注）：
+分层（产品层/映射层＝`crates/game-core/src/lib.rs` 头注；适配层＝`present_nes/`、`render/` 的既有职责，头注未单列）：
 
 | 面 | 模块 | 允许做什么 | 禁止做什么 |
 |---|---|---|---|
@@ -27,13 +27,13 @@
 
 | # | 条件 | 判据 | 门禁 |
 |---|---|---|---|
-| 1 | 无 I/O、无平台依赖 | `Cargo.toml` 依赖只允许 `game-leaf`/`game-present-nes`/`game-data` 与 std | `dependency-direction`、`platform-crate-coupling` |
+| 1 | 无 I/O、无平台依赖 | `Cargo.toml` 依赖只允许 `game-leaf`/`game-present-nes`/`game-data` 与 std | `dependency-direction`（本仓无独立的平台耦合门） |
 | 2 | 确定性 | 时钟=虚拟 tick、随机=`GameRng` 可注入；不用系统时间/环境变量 | `no-env-hooks`、`rust-tests` |
 | 3 | 地址只在映射层 | 产品面裸地址数不高于基线（only-shrink） | `no-raw-addr`、`raw-surface` |
 | 4 | 命名不带 NES 词泄漏 | 产品面 `oam/ppu/nmi/vram/…` 词频 only-shrink | `semantic-purity` |
-| 5 | 体量受控 | 单模块行数 ≤ 16,000（当前 147 文件 / 63,643 行，最大 `enemy` 14,081 行） | `core-shape` |
-| 6 | 行为有对拍 | 渲染帧对拍（L4）+ 状态对拍（sem）作为诊断仪器 | `l4`、`trace` |
-| 7 | 缺口 fail-loud | 未移植处 `unported!` 宏爆在 bank:addr，不得静默跳过 | `rust-tests`、`unported` 清单 |
+| 5 | 体量受控 | 单模块 ≤ 16,000 行、单文件 ≤ 3,000 行（当前 147 文件 / 63,643 行；最大模块 `enemy` 14,081 行；最大文件 `samus/physics.rs` 2,931 行，已贴近上限） | `core-shape` |
+| 6 | 行为有对拍 | 渲染帧对拍（L4）+ 状态对拍（sem）作为诊断仪器 | `l4`、`trace-diff` |
+| 7 | 缺口 fail-loud | 未移植处 `unported!` 宏爆在 bank:addr，不得静默跳过 | `rust-tests`、`routine-inventory`（unported 计数） |
 
 ## 与相邻层的依赖方向
 
@@ -44,7 +44,7 @@ game-shell-*（平台壳） ──→ game-core ──→ game-present-nes（纯
 ```
 
 - **上游**：`game-leaf`（零依赖叶子原语）、`game-present-nes`（OAM/VRAM/PPU 纯值类型）、`game-data`（资产包，`pub use game_data::pack` 后上游统一从这里初始化）。
-- **下游**：`game-shell-pc` 等平台壳、`game-oracle`（差分宿主）、`game-tools`（调参/探针）。
+- **下游**：`game-shell-pc` 等平台壳；`game-oracle`（差分宿主，依赖 `game-core` + `game-data`）；`game-tools` 只依赖 `serde_json`（读 dump/state.jsonl），当前**不**依赖逻辑核。
 - **禁止**：`game-core` 依赖任何 `game-shell-*`；`game-present-nes` 反向依赖 `game-core`。
 
 ## 证据指针
