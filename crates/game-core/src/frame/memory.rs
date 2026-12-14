@@ -644,6 +644,12 @@ impl Manager {
         let v = self.read_ram(crate::ram_map::SFX_MULTI_INIT) | bit;
         self.write_ram(crate::ram_map::SFX_MULTI_INIT, v);
     }
+    /// `SFXTriInitFlags`（`$0683`）的或写——`SetSFXTriInitFlag ; 07:CBFE` 族
+    /// （`SFX_BigEnemyHit $CBCE` / `SFX_MetroidHit $CBD2` 等）。
+    pub fn or_sfx_tri_init(&mut self, bit: u8) {
+        let v = self.read_ram(crate::ram_map::SFX_TRI_INIT) | bit;
+        self.write_ram(crate::ram_map::SFX_TRI_INIT, v);
+    }
     /// `MusicInitFlags`（`$0692`）的或写（`music_Escape` 等）。
     pub fn or_music_init_flags(&mut self, bit: u8) {
         let v = self.read_ram(crate::sound::addrs::MUSIC_INIT_FLAGS) | bit;
@@ -805,6 +811,18 @@ impl Manager {
     pub fn or_sfx_sq1_init(&mut self, bit: u8) {
         let v = self.read_ram(crate::sound::addrs::SQ1_INIT) | bit;
         self.write_ram(crate::sound::addrs::SQ1_INIT, v);
+    }
+    /// `SFXSQ1InitFlags`（`$0681`）当前值（测试/诊断观测点，写侧走 `or_sfx_sq1_init`）。
+    pub fn sfx_sq1_init_flags(&self) -> u8 {
+        self.read_ram(crate::sound::addrs::SQ1_INIT)
+    }
+    /// `SFXTriInitFlags`（`$0683`）当前值。
+    pub fn sfx_tri_init_flags(&self) -> u8 {
+        self.read_ram(crate::ram_map::SFX_TRI_INIT)
+    }
+    /// `SFXMultiInitFlags`（`$0684`）当前值。
+    pub fn sfx_multi_init_flags(&self) -> u8 {
+        self.read_ram(crate::ram_map::SFX_MULTI_INIT)
     }
     /// `PaletteDataPending`（`$001C`）——NMI 期按它（值 = 调色板 id + 1）挑 VRAM 结构。
     pub fn set_palette_pending(&mut self, v: u8) {

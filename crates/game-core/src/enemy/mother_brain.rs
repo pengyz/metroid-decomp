@@ -99,8 +99,10 @@ fn handle_being_hit(mem: &mut Manager) {
     if mem.mb_is_hit() == 0 {
         return;
     }
-    // SFXMultiInitFlags |= sfxMulti_BossHit（asm `$0684` 的 multi 队面）
-    mem.or_sfx_multi_init(0x04); // sfxMulti_BossHit
+    // `lda SFXMultiInitFlags / ora #sfxMulti_BossHit / sta`（03:9FF3，`prg3_tourian.asm:1534`）
+    // sfxMulti_BossHit = %00000010 ⇒ **bit1**（`constants.asm:178`）；bit2（0x04）是
+    // sfxMulti_SamusHit，写错位会播成「萨姆斯受伤」音效。
+    mem.or_sfx_multi_init(0x02);
     let qty = mem.mb_qty_hits().wrapping_add(1);
     mem.set_mb_qty_hits(qty);
     if qty < 0x20 {
@@ -429,6 +431,17 @@ mod tests_mother_brain {
         assert_eq!(m.mb_qty_hits(), 6);
         assert_eq!(m.mb_status(), 0x02);
         assert_eq!(m.mb_flash_delay(), 0x10);
+        // asm 03:9FF1-03:9FF5 `lda SFXMultiInitFlags / ora #sfxMulti_BossHit(=%10→bit1) / sta`
+        assert_eq!(
+            m.sfx_multi_init_flags() & 0x02,
+            0x02,
+            "$0684 bit1 = sfxMulti_BossHit"
+        );
+        assert_eq!(
+            m.sfx_multi_init_flags() & 0x04,
+            0,
+            "bit2 是 sfxMulti_SamusHit，不得置位"
+        );
 
         let mut m2 = mgr();
         m2.set_mb_status(0x01);

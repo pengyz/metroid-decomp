@@ -34,7 +34,18 @@
 > 5. **wave/ice SFX 位互换已修（2026-12-14，本轮）**：`crates/game-core/src/samus/handler.rs` 的波束由
 >    `or_sfx_sq1_init(0x04)` 改为 `0x01`（ROM `07:CBC6 lda #$01`）、冰束由 `0x01` 改为 `0x10`（`07:CBB4 lda #$10`）；
 >    回归用例 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4`。
->    原文第 3 点里「补 SFX 前须先修 wave/ice 位」的前置条件已消除；`07:F589–F5AA` 请求分支仍未移植。
+>    原文第 3 点里「补 SFX 前须先修 wave/ice 位」的前置条件已消除。
+>
+> 6. **`07:F589–F5AA` 受伤/无效 SFX 请求分支已移植（2026-12-14，本轮）**：`crates/game-core/src/enemy/framework.rs`
+>    的 `enemy_react_to_projectile` 按 ROM 全序补齐——L968B×`$0C` 三档（`$00/$04 ⇒ SFX_EnemyHit`、
+>    `$08 ⇒ SFX_BigEnemyHit`、`$0C ⇒ SFX_MetroidHit`）、miniboss ⇒ `SFX_BossHit`（`$0684` bit1）、
+>    `health==$FF` 的 `SFX_Metal` + 清 `isHit`/`weaponAction`、metroid 挡、`prevStatus` 记账、瞬杀、扣血；
+>    新增 `frame/memory.rs` 的 `or_sfx_tri_init`（`$0683`）与三个 SFX 只读取值器，回归用例
+>    `crates/game-core/src/frame/tests_enemy_react_sfx.rs`（11 例）。**级 B**（ROM 静态 + 单测）——
+>    尚无「击中敌人出声」的正向运行时观测量。
+>    遗留（独立工卡）：L968B 在 ROM 是 128 项（`docs/spec/f1551-fix-plan.md:146`），资产包只切前 16 项
+>    （`crates/game-data/src/extract.rs:571` count:16）⇒ `type≥16` 的敌人取档落默认 $00；rom 侧取数已按
+>    全 8 位 type 索引，扩表后无需再改代码。
 
 ## TL;DR
 
@@ -44,7 +55,7 @@
 | 2 | 长播后变纯杂音 | 3600 帧无「持续只写 noise」窗；本会话未复现，指向 `game-platform` APU 合成层 | B（未复现，根因未判） | 否 |
 | 3 | SFX 后 BGM 不恢复 | **【2026-12-14 更正】**原判据（「每 16 帧有写」）恒真、无鉴别力（见更正块 #4）；现象本会话未复现 | B（未验证） | 否 |
 | 4 | 低血量警报不复播 | `check_health_beep` 存在且与 ROM 同构；本会话高血，0 次触发 | 未定 | 否 |
-| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应已移植（`enemy/framework.rs:176`），缺 `07:F589–F5AA` 请求分支 | B（静态） | 否 |
+| 5 | 击中敌人无音效 | **【2026-12-14 更正】**ROM 发 `SFX_EnemyHit`；伤害反应与 `07:F589–F5AA` 请求分支均已移植（更正块 #5/#6；`frame/tests_enemy_react_sfx.rs` 11 例） | B（静态+单测） | 否 |
 
 ## 1. 首区错曲：f4 载 End 曲头【2026-12-14 更正：f4 实为 Intro，见卷首更正块 #1；本标题为历史主张】
 

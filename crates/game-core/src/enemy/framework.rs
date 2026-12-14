@@ -171,56 +171,135 @@ pub(crate) fn init_en_active_anim_index_no_init_offset(mem: &mut crate::frame::M
     }
 }
 
-/// EnemyReactToSamusProjectile（**asm 内容锚** `: 07:F536`——r26）：isHit(+4) bit5=0⇒
-/// RTS（未中弹径——移动对拍主径）；中弹径=冰冻/伤害族（打敌人流程件——随件）。
+/// `LoadTableAt977B ; $80B0` 的 **bit4**（原字节 `0x10`）——该例程返回 `值<<1`，
+/// 调用方用 `and #$20` 判 Metroid；`refs/m1disasm/SRC/areas_common.asm:184` 为体。
+fn enemy_is_metroid(mem: &crate::frame::Manager, etype: u8) -> bool {
+    game_data::assets::enemy_facing(crate::frame::cur_area(mem))
+        .get((etype & 0x3F) as usize)
+        .copied()
+        .unwrap_or(0)
+        & 0x10
+        != 0
+}
+
+/// EnemyReactToSamusProjectile（**asm 内容锚** `: 07:F536`）：isHit(+4) bit5=0⇒RTS；
+/// 中弹径分两支——`$F54D` 冰冻（IceBeam）与 `$F579` 伤害族（SFX 选择 `$F583`、
+/// prevStatus 记账 `$F5BA`、瞬杀 `$F5C4`、扣血 `$F5EF`）。
+///
+/// 寄存器语义（`refs/m1disasm/SRC/prg7_engine.asm:11033-11210`）：
+/// - `Temp0A = specialAttribs`（bit6 miniboss / bit7 tough）；`Y` 在 `@sfx_common` 的
+///   `jsr LoadTableAt977B` 后被置成 **type**，只有「非 tough 非 miniboss 非 metroid」径才
+///   `ldy weaponAction` ⇒ 扣血段的 `cpy #wa_WaveBeam` 对前三种敌比的是 **type**（原版 quirk）。
+/// - 全程**不清** `isHit/weaponAction`：清旗在 `UpdateEnemyCommon@clearIsHitFlags ; 07:F42D`，
+///   每帧尾件执行（`update_enemy_common_no_move_no_anim`），只有 `@ineffective` 提前清。
 pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) {
-    // 【实录（asm $F536 全径（findings §11）+探针偏移（+0B=health/+0D=data0D/
-    // +0E=weaponAction/+0F=specialAttribs（ens_probe trace（F863/F437/F41B 锚）））】
     let px = x as u16;
     let e4 = 0x0400 + px + 4; // isHit
     if mem.read_ram(e4) & 0x20 == 0 {
         return; // 非被弹⇒RTS
     }
-    let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Lx321 prevStatus 记账）
-    let st0 = mem.enemy(slot_of(x)).status_raw(); // EnsExtra.status（保存面）
-    // 【goal-轮31 保存式修】prevStatus←**status 低6|sa 高2**（asm Lx321 语义：恢复=status
-    // &$3F+sa&$C0 逆向）——旧形 psc|sa 缺 status 面⇒恢复 status=0 ✗。
-    mem.write_ram(0x0400 + px + 0x0C, (st0 & 0x3F) | (sa & 0xC0)); // prevStatus
-    let wa = mem.enemy(slot_of(px as u8)).weapon_action(); // weaponAction
-    let miniboss = sa & 0x40 != 0;
-    // 冰冻臂（IceBeam=wa 3（constants.asm:104！旧形误 2=Wave）+非 miniboss+非冻）
-    // ——status 4=冻结
+    let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
+    let miniboss = sa & 0x40 != 0; // bit6（`bit Temp0A / bvs`）
+    let tough = sa & 0x80 != 0; // bit7（`asl / bmi`）
+    // `ens_extra_type()` 是 `type` 字节全 8 位：L968B/L977B 都以它作索引（`0x3F` 只用于
+    // 64 项 L977B 的取表，与 L968B 的取值互不影响）。
+    let etype = mem.enemy(slot_of(px as u8)).enemy_type();
+    let metroid = enemy_is_metroid(mem, etype);
+    let wa = mem.enemy(slot_of(px as u8)).weapon_action(); // weaponAction=+0x0E
     let st = mem.enemy(slot_of(x)).status_raw(); // EnsExtra.status
+    // ---- 冰冻臂（$F54D-$F56B）：IceBeam(3)、非 miniboss、非已冻 ----
     if wa == 3 && !miniboss && st != 4 {
-        mem.enemy(slot_of(x)).set_status(EnemyStatus::Frozen); // status←Frozen
-        mem.enemy(slot_of(px as u8)).set_data0d(0x40); // data0D←$40（冻计时）
-        mem.write_ram(e4, 0); // isHit 清
+        // `jsr FreezeEnemyAndRememberPrevStatus ; 07:F515`：A=status（`cmp #Frozen` 的载入）
+        // ⇒ `sta Ens.0.prevStatus,x` —— 存**裸 status**，不带 specialAttribs 高位。
+        mem.enemy(slot_of(px as u8)).set_prev_status(st);
+        mem.enemy(slot_of(x)).set_status(EnemyStatus::Frozen);
+        mem.enemy(slot_of(px as u8)).set_data0d(0x40); // 冻计时 512 帧
+        if !metroid {
+            return; // 非 metroid ⇒ `beq @RTS`（isHit 不在此清）
+        }
+        mem.enemy(slot_of(px as u8)).set_health(0x05); // metroid ⇒ HP←$05
+        // `jmp GotoClearCurrentMetroidLatchAndMetroidOnSamus ; 03:95A8` →
+        // `txa / jsr Adiv16_ / tay / jsr ClearMetroidLatch / sta MetroidOnSamus`
+        mem.set_metroid_latch((px >> 4) as u8, 0);
+        mem.set_metroid_on_samus(0);
         return;
     }
-    // Lx317：HP==$FF⇒无效（SFX（声=桩）+清 isHit/weaponAction）
-    let hp = mem.enemy(slot_of(px as u8)).health(); // health（trace +0B）
+    // ---- HP==$FF ⇒ @ineffective（$F56C）----
+    let hp = mem.enemy(slot_of(px as u8)).health();
     if hp == 0xFF {
-        mem.write_ram(e4, 0);
-        mem.write_ram(0x0400 + px + 0x0E, 0);
+        if metroid {
+            // `EnemyReactToSamusProjectile_MetroidIneffective ; 07:F530`：
+            // `jsr SFX_MetroidHit($CBD2)` + `jmp ExplodeEnemy@exit`（= `ldx PageIndex; rts`）
+            mem.or_sfx_tri_init(0x20); // sfxTri_MetroidHit
+            return;
+        }
+        mem.or_sfx_sq1_init(0x20); // `SFX_Metal ; 07:CBB8`（sfxSQ1_Metal）
+        mem.write_ram(e4, 0); // `jmp UpdateEnemyCommon@clearIsHitFlags`
+        mem.enemy(slot_of(px as u8)).set_weapon_action(0);
         return;
     }
-    // 弹（wa_Missile）/螺（$81）⇒瞬杀（非 miniboss）
-    if !miniboss && (wa == 0x0B || wa == 0x81) {
-        mem.write_ram(e4, 0);
+    // ---- 受伤 SFX 选择（$F583-$F5A7）----
+    if miniboss {
+        mem.or_sfx_multi_init(0x02); // `SFX_BossHit ; 07:CBD6`（sfxMulti_BossHit）
+    } else {
+        // `jsr ReadTableAt968B / and #$0C`：L968B = `EnemyForceAttribs`（assets 索引 4）。
+        // ROM 该表 128 项（`docs/spec/f1551-fix-plan.md:146`），packed 包只切了前 16 项
+        // （`crates/game-data/src/extract.rs:571` count:16）⇒ 表外用 0（= EnemyHit 档）记账。
+        let attr = game_data::assets::enemy_force_attribs(crate::frame::cur_area(mem))
+            .get(etype as usize)
+            .copied()
+            .unwrap_or(0)
+            & 0x0C;
+        match attr {
+            0x04 => mem.or_sfx_sq1_init(0x04), // @sfx_2 `SFX_EnemyHit ; 07:CBB0`
+            0x08 => mem.or_sfx_tri_init(0x04), // @sfx_3 `SFX_BigEnemyHit ; 07:CBCE`
+            0x0C => mem.or_sfx_tri_init(0x20), // `SFX_MetroidHit ; 07:CBD2`
+            // `beq @sfx_1`：L968B 该位为 0 ⇒ 也是 EnemyHit
+            _ => mem.or_sfx_sq1_init(0x04),
+        }
+    }
+    // ---- @sfx_common（$F5AA）：metroid 挡、prevStatus、瞬杀 ----
+    if metroid && wa != 0x0B {
+        // `bne @ineffective`：metroid 只吃导弹；此处会再播一次 MetroidHit（同 bit 幂等）
+        mem.or_sfx_tri_init(0x20);
+        return;
+    }
+    // prevStatus ← (`status==Frozen` ? 旧 prevStatus : status) | specialAttribs（$F5BA-$F5C4）
+    let base = if st == 4 {
+        mem.enemy(slot_of(px as u8)).prev_status()
+    } else {
+        st
+    };
+    mem.enemy(slot_of(px as u8)).set_prev_status(base | sa);
+    // 瞬杀（$F5C4-$F5DE）：tough / miniboss / metroid 一律跳过；弹(0x0B)/螺(0x81)⇒爆（**不清 isHit**）
+    if !tough && !miniboss && !metroid && (wa == 0x0B || wa == 0x81) {
         explode_enemy(mem, x);
         return;
     }
-    // Lx322：status←Hurt(6)+specialAttribs←$0A/$03
+    // ---- status←Hurt + specialAttribs←$0A/$03（$F5DE-$F5EB）----
     mem.enemy(slot_of(x)).set_status(EnemyStatus::Hurt);
-    mem.write_ram(0x0400 + px + 0x0F, if miniboss { 0x03 } else { 0x0A });
-    // HP dec（波=2/束=1（Lx324/325））⇒0⇒爆
-    let dec = if wa == 2 { 2u8 } else { 1u8 }; // wa_WaveBeam=2（constants.asm:103！旧形误 4）
-    let nhp = hp.wrapping_sub(dec);
-    mem.enemy(slot_of(px as u8)).set_health(nhp);
-    mem.write_ram(e4, 0);
-    if nhp == 0 {
-        explode_enemy(mem, x);
+    mem.enemy(slot_of(px as u8))
+        .set_special_attribs(if miniboss { 0x03 } else { 0x0A });
+    // ---- 扣血（$F5EF-$F60C）----
+    // `cpy #wa_WaveBeam(2)`：Y = type（tough/miniboss/metroid 径）或 weaponAction（其余径）
+    let y_reg = if tough || miniboss || metroid { etype } else { wa };
+    let decs: u8 = if y_reg == 0x02 {
+        2 // @damage_2：波束 −2
+    } else if miniboss && wa == 0x0B {
+        4 // miniboss + 导弹：前两 dec + @damage_2 + @damage_1
+    } else {
+        1 // @damage_1
+    };
+    let mut cur = hp;
+    for _ in 0..decs {
+        cur = cur.wrapping_sub(1); // `dec Ens.0.health,x`
+        if cur == 0 {
+            mem.enemy(slot_of(px as u8)).set_health(0);
+            explode_enemy(mem, x); // `beq ExplodeEnemy`
+            return;
+        }
     }
+    mem.enemy(slot_of(px as u8)).set_health(cur);
 }
 
 /// ExplodeEnemy（**asm 内容锚** `: 07:F611`）：status←3+EnemyDeathAnimIndex[type×2+向]

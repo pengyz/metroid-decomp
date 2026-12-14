@@ -1,0 +1,165 @@
+//! `EnemyReactToSamusProjectile`（`07:F536`）的**受伤 / 无效 SFX 请求层**回归。
+//!
+//! 文本锚：`refs/m1disasm/SRC/prg7_engine.asm:1244-1301`；位表锚
+//! `refs/m1disasm/SRC/constants.asm:150-180`：
+//! `sfxSQ1_Metal=$20 / sfxSQ1_EnemyHit=$04`；`sfxTri_MetroidHit=$20 / sfxTri_BigEnemyHit=$04`；
+//! `sfxMulti_BossHit=$02`。L968B 档位（`$F583-$F5A7`）：`&$0C == $00/$04 ⇒ EnemyHit`、
+//! `== $08 ⇒ BigEnemyHit`、`== $0C ⇒ MetroidHit`。
+
+use crate::enemy::state::EnemyStatus;
+use crate::frame::Manager;
+
+const SLOT: u8 = 4;
+
+fn stage(m: &mut Manager, etype: u8, wa: u8, hp: u8, sa: u8) {
+    m.enemy(SLOT).set_enemy_type(etype);
+    m.enemy(SLOT).set_status(EnemyStatus::Active);
+    m.enemy(SLOT).set_is_hit(0x20); // bit5
+    m.enemy(SLOT).set_health(hp);
+    m.enemy(SLOT).set_weapon_action(wa);
+    m.enemy(SLOT).set_special_attribs(sa);
+}
+
+fn react(m: &mut Manager) -> (u8, u8, u8) {
+    crate::enemy::framework::enemy_react_to_projectile(m, SLOT * 16);
+    (
+        m.sfx_sq1_init_flags(),
+        m.sfx_tri_init_flags(),
+        m.sfx_multi_init_flags(),
+    )
+}
+
+/// L968B&$0C=$00（type 0/1/2）与 $04（area0 type 4=$86）都走 `SFX_EnemyHit`（SQ1 bit2）。
+#[test]
+fn force_attribs_zero_and_four_map_to_enemy_hit() {
+    for ty in [0u8, 4u8] {
+        let mut m = Manager::default();
+        stage(&mut m, ty, 1, 9, 0);
+        let (sq1, tri, _) = react(&mut m);
+        assert_eq!(sq1, 0x04, "type {ty}：L968B&$0C ⇒ SQ1 EnemyHit");
+        assert_eq!(tri, 0, "type {ty}：不得落三音");
+        assert_eq!(m.enemy(SLOT).status_raw(), 6, "status←Hurt");
+        assert_eq!(m.enemy(SLOT).health(), 8, "非波束、非 miniboss ⇒ −1");
+    }
+}
+
+/// L968B&$0C=$08（area0 type 6=$89）⇒ `SFX_BigEnemyHit`（TRI bit2）。
+#[test]
+fn force_attribs_eight_maps_to_big_enemy_hit() {
+    let mut m = Manager::default();
+    stage(&mut m, 6, 1, 9, 0);
+    let (sq1, tri, _) = react(&mut m);
+    assert_eq!(tri, 0x04, "L968B&$0C=$08 ⇒ TRI BigEnemyHit");
+    assert_eq!(sq1, 0, "不得落 Sq1");
+    assert_eq!(m.enemy(SLOT).health(), 8);
+}
+
+/// miniboss（specialAttribs bit6）不经 L968B，直接 `SFX_BossHit`（MULTI bit1）。
+#[test]
+fn miniboss_hit_requests_boss_hit_audio() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 1, 9, 0x40);
+    let (sq1, _, multi) = react(&mut m);
+    assert_eq!(multi & 0x02, 0x02, "07:CBD6 sfxMulti_BossHit");
+    assert_eq!(multi & 0x04, 0, "bit2 是 SamusHit，不得置位");
+    assert_eq!(sq1, 0, "miniboss 不走 L968B");
+}
+
+/// `health == $FF` 且非 metroid ⇒ `SFX_Metal`（SQ1 bit5），并清 isHit / weaponAction。
+#[test]
+fn invulnerable_enemy_plays_metal_and_clears_flags() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 1, 0xFF, 0);
+    let (sq1, tri, _) = react(&mut m);
+    assert_eq!(sq1, 0x20, "07:CBB8 sfxSQ1_Metal");
+    assert_eq!(tri, 0, "metal 不落三音");
+    assert_eq!(m.enemy(SLOT).status_raw(), 2, "status 不变（无效臂只清旗）");
+    assert_eq!(m.enemy(SLOT).health(), 0xFF, "hp 不变");
+    assert_eq!(m.enemy(SLOT).is_hit() & 0x20, 0, "isHit 清（$F42D 径）");
+    assert_eq!(m.enemy(SLOT).weapon_action(), 0, "weaponAction 清");
+}
+
+/// 无冰冻的 metroid（area0 `L977B[45]&$10`）吃非导弹 ⇒ `SFX_MetroidHit`（TRI bit5）且**不清旗标**。
+#[test]
+fn metroid_ignores_non_missile_and_keeps_flags() {
+    let mut m = Manager::default();
+    assert!(
+        game_data::assets::enemy_facing(0)[45] & 0x10 != 0,
+        "area0 L977B[45] 应带 metroid 位"
+    );
+    stage(&mut m, 45, 1, 5, 0);
+    let (_, tri, _) = react(&mut m);
+    assert_eq!(tri, 0x20, "07:CBD2 sfxTri_MetroidHit");
+    assert_eq!(m.enemy(SLOT).status_raw(), 2, "@ineffective 不清 status");
+    assert_eq!(m.enemy(SLOT).health(), 5, "非导弹 ⇒ 无伤");
+    assert_eq!(m.enemy(SLOT).is_hit() & 0x20, 0x20, "@exit 径不清 isHit");
+    assert_eq!(m.enemy(SLOT).weapon_action(), 1, "wa 不清");
+}
+
+/// 冰冻（IceBeam=3、非 miniboss、非已冻）：prevStatus 存**裸 status**，data0D←$40，hp 不变、isHit 不清。
+#[test]
+fn ice_beam_freezes_without_touching_health() {
+    let mut m = Manager::default();
+    stage(&mut m, 4, 3, 5, 0);
+    m.enemy(SLOT).set_prev_status(0x7F); // 旧 prevStatus 占位
+    let (_, tri, _) = react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 4, "status←Frozen");
+    assert_eq!(m.enemy(SLOT).data0d(), 0x40, "冻计时 $40");
+    assert_eq!(m.enemy(SLOT).prev_status(), 2, "prevStatus←裸 status（Active）");
+    assert_eq!(m.enemy(SLOT).health(), 5, "冰冻不改 hp");
+    assert_eq!(m.enemy(SLOT).is_hit() & 0x20, 0x20, "冰冻臂不清 isHit");
+    assert_eq!(tri, 0, "冰冻不落三音");
+}
+
+/// 冰冻 metroid：hp←$05 + 清该 slot 的 metroid latch 与 `MetroidOnSamus`。
+#[test]
+fn ice_beam_on_metroid_resets_health_and_latch() {
+    let mut m = Manager::default();
+    stage(&mut m, 45, 3, 5, 0);
+    m.set_metroid_latch(4, 0x80);
+    m.set_metroid_on_samus(3);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 4, "status←Frozen");
+    assert_eq!(m.enemy(SLOT).health(), 5, "hp←$05（03:95A8 径）");
+    assert_eq!(m.metroid_latch(4), 0, "ClearMetroidLatch");
+    assert_eq!(m.metroid_on_samus(), 0, "MetroidOnSamus←0");
+}
+
+/// miniboss 吃导弹：4 次 dec（两 dec + @damage_2 + @damage_1）⇒ hp 10→6。
+#[test]
+fn miniboss_missile_damage_is_four() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 0x0B, 10, 0x40);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).health(), 6, "miniboss 导弹 −4");
+    assert_eq!(m.enemy(SLOT).status_raw(), 6, "status←Hurt");
+    assert_eq!(m.enemy(SLOT).special_attribs(), 0x03, "specialAttribs←$03");
+}
+
+/// tough（specialAttribs bit7）挡瞬杀：导弹只扣 1 血，不直接爆。
+#[test]
+fn tough_enemy_skips_missile_instant_kill() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 0x0B, 2, 0x80);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).health(), 1, "tough：导弹 −1");
+    assert_eq!(m.enemy(SLOT).status_raw(), 6, "不直接 Explode");
+}
+
+/// 普通敌吃导弹 ⇒ `ExplodeEnemy`（命中即爆，不看剩余血）。
+#[test]
+fn normal_enemy_missile_hit_explodes_immediately() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 0x0B, 5, 0);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).status_raw(), 3, "导弹命中⇒爆（status 3）");
+}
+
+/// 波束（wa=2）扣 2 血。
+#[test]
+fn wave_beam_decrements_two() {
+    let mut m = Manager::default();
+    stage(&mut m, 0, 2, 3, 0);
+    react(&mut m);
+    assert_eq!(m.enemy(SLOT).health(), 1, "波束 −2");
+}

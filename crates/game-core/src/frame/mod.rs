@@ -27,6 +27,8 @@ pub mod lag_oracle_table; // oracle lag 帧表（#201；生成文件，空表=�
 pub mod tick;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_enemy_react_sfx;
 pub mod memory;
 pub mod nmi;
 pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
