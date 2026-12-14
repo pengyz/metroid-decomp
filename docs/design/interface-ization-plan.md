@@ -28,7 +28,7 @@
 |---|---|---|
 | 1 | 零依赖 | `Cargo.toml` 的 `[dependencies]` 必须为空（仅 std） |
 | 2 | 无状态/可重入 | 只有纯函数、值类型、宏；不持全局可变状态 |
-| 3 | 不承载 RAM/寄存器/运行期 ROM 语义 | 不读 RAM/寄存器、不执行 ROM 逻辑（否则属 `game-core` 映射层）。注释里可引用 bank:addr 作**出处**（`arith.rs` 就带 `bank7 $C2C4` 这类指针），但不据此实现行为 |
+| 3 | 不承载 RAM/寄存器/运行期 ROM 语义 | 不读 RAM/寄存器、不写硬件、不驱动帧或实体行为（否则属 `game-core` 映射层）。允许逐字节移植 6502 纯函数原语（`arith.rs` 即 `$C2A8/$C2BE/$C2C4/$C3D4` 的纯函数移植）；注释里引用 bank:addr 作**出处**，但不得据此产生副作用 |
 | 4 | 命名空间回引 | `game-core/src/lib.rs` 以 `pub use game_leaf::{...}` 统一引回，外部仍写 `crate::arith` 等 |
 | 5 | 单测独立 | 可在 `cargo test -p game-leaf` 单独跑（不依赖资产包） |
 

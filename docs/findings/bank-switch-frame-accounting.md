@@ -144,7 +144,7 @@ cargo run -q -p game-oracle --bin rust_screenshot -- \
 两条同形读数（A 级）：
 
 1. +14 是 **seam 之前**（标题/菜单段）就已存在的偏移，与本节讨论的换区门数无关——本文件此前把它与换区账混写。
-2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1202 恒 138–139），rust 每帧照常 +1。ROM 的 `WaitNMIPass_`
+2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），rust 每帧照常 +1。ROM 的 `WaitNMIPass_`
    只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），故「门帧数」与「FC 增量」**不是 1:1**；而 Rust 侧每个
    `iter_wait` 都记一次主循环迭代（= FC+1）——这正是 seam 内 +6 的来源。
 

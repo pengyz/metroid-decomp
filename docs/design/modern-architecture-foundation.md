@@ -52,7 +52,7 @@ flowchart LR
 | 改分辨率 | 需要动 OAM/PPU 语义 | 只换呈现后端 |
 | 子系统直写 RAM 的文件数 | **50**（`grep -rl write_ram\|write_io`，8 个子系统目录） | 0（只经 typed face/事件） |
 | `game-core` 内 `render::oam` 调用点 | **24**（不含 `present_nes` 自身） | 0（经中性 `PresentFrame`） |
-| 逻辑层里 256×240 / 8-sprite / PPU 概念 | `core/src/present_nes` 2,055 行整块在逻辑 crate；`memmap` 8,741 行 | 呈现后端内 |
+| 逻辑层里 256×240 / 8-sprite / PPU 概念 | `core/src/present_nes` 2,055 行整块在逻辑 crate；`memmap` 8,978 行 | 呈现后端内 |
 
 一句话：**现代架构 = 内容量增长时，上面这些数字不跟着涨。**
 
@@ -101,7 +101,7 @@ flowchart LR
 | 方案 | 为什么否决 |
 |---|---|
 | 在现有 `game-core` 里加 `modern/*` 子树（`stage-b-roadmap.md` v0 的默认） | 保住判定网，但现代内容仍读 RAM 字节与 NMI 帧账 ⇒ 每加一个内容都要理解 6502 布局，扩展成本曲线不降 |
-| 另起一个新引擎、把原版当参考 | 丢掉 1450 例测试、TAS/L4 判定网与全部已有语义考证，等于重开项目；且「保真」这一实验变量消失 |
+| 另起一个新引擎、把原版当参考 | 丢掉 1466 例测试、TAS/L4 判定网与全部已有语义考证，等于重开项目；且「保真」这一实验变量消失 |
 
 ## 3. 目标分层与依赖方向
 
@@ -111,7 +111,7 @@ flowchart LR
 |---|---|---|---|
 | contract | 有出处的常量、纯数据布局 | 资产 schema（版本化） | `game-data`、`game-leaf`、`ram_map` |
 | domain | 纯语义类型 | 领域模型：房间/实体/能力/地图/进度 | **缺失**：塞在 `memmap/*_face.rs` |
-| subsystem | 自己的状态机 + 输入/输出事件 | 行为规则（数据驱动、可组合） | **缺失**：与 game 同 crate（9 模块 4.1 万行） |
+| subsystem | 自己的状态机 + 输入/输出事件 | 行为规则（数据驱动、可组合） | **缺失**：与 game 同 crate（9 模块 4.2 万行） |
 | game | 帧调度、子系统编排、确定性时钟 | 固定步长 + 快照/回放 | `game-core/src/frame` 9,558 行（超载） |
 | present | 「要画什么」的中性描述 | 视口参数化、装饰层、HUD | `render/{snapshot,presenter}.rs` 半成品 |
 | present-nes | PPU/OAM/VRAM 字节映射 | 作为**一个**后端存在 | `core/src/present_nes` 2,055 行 + `game-present-nes` |
@@ -253,4 +253,4 @@ flowchart LR
 | `docs/design/core-module-boundaries.md` | `game-core` 层准入判据（7 条）；本文新增 `domain`/`fidelity` 层的准入草案 |
 | `docs/design/interface-ization-plan.md` | `game-leaf` 零依赖原语层；本文 P0 可复用的地基 |
 | `docs/design/data-driven-architecture.md` | 数据/逻辑分离已裁定；本文把它推进到「内容 schema + 管线」 |
-| `docs/findings/nes-hardware-inventory.md` | NES 概念计数与泄漏分级；本文所有「现状数字」的取数口径来源 |
+| `docs/design/nes-hardware-inventory.md` | NES 概念计数与泄漏分级；本文所有「现状数字」的取数口径来源 |
