@@ -19,8 +19,17 @@
 
 ## 二、生产面清单（非测试代码）
 
-测试边界按 `tools/raw_surface.py` 的「首个 `#[cfg(test)]\nmod `」切分：`bridge.rs` 生产 = 1-492、`intro.rs` 生产 = 1-118、
-`title/state.rs` 生产 0 处。合计生产裸调用 **38 处**（bridge 17 = 14 `ram` + 3 `wram`；intro 21）；测试面 107 处不动。
+测试边界按 `tools/raw_surface.py` 的「首个 `#[cfg(test)]\nmod `」切分（intro 切 119、bridge 切 493、state 切 48），
+但该切分会把**测试模块之后**的生产代码并入「测试尾」。手工复核后的真实生产面：
+
+| 文件 | 生产 raw | 位置 |
+|---|---|---|
+| `title/intro.rs` | **31** | 1-118（21 处）+ 261-330 `write_ppu_byte_to_buffer`/`end_vram_struct`/`write_vram_string`（10 处） |
+| `title/bridge.rs` | **17** | 1-492 |
+| `title/state.rs` | **1** | `:270-278 apply_title_step`（通用事件落地器，写任意 `addr`） |
+| 合计 | **49** | |
+
+本批迁移范围 = **面 A 的 34 处**：intro.rs 31 + bridge.rs 288/289/303。其余 15 处按 §4 归属别面/别批。
 
 ### 2.1 `title/intro.rs`（21 处，面 A 全迁）
 
@@ -46,7 +55,7 @@
 | 108 | `$D1/$BB/$B7/$B8/$FF` | W | 头部事件表 | 无（不处理） |
 | 175 | 13 个统计字段 | W | `InitializeStats` 清零 | 部分（不处理） |
 | 177 | `$24 BankSwitchPending` | W | ←2 | 自由函数 `set_bank_switch_pending`（`frame/boot.rs:794`）——可迁 |
-| 203,205,210,213 | `$6988+/$69B2` | R/W | 密码链 | `password_char`（`:123`）/`password_set_byte`（`:118`）/`nar_password_flag`（`:818`，只读）——不处理（属密码面） |
+| 203,205,210,213 | `$699A+i`(PasswordChar)/`$69B2`(NARPASSWORD)/`$6988+i`(PasswordByte) | R/W | 密码链 | `password_char`（`:123`）/`password_set_byte`（`:118`）/`nar_password_flag`（`:818`，只读）——不处理（属密码面） |
 | 218,219 | `$684 SFXMultiInit` | R+W | `\|0x01` 回写 | `or_sfx_multi_init(bit)`（`:659`）——可迁 |
 | 240 | `$0200+i` | W | `RemoveIntroSprites` 填 `$F4` | `set_oam_byte`（`:822`）——可迁但属 OAM 页面，本批不计 |
 
@@ -54,14 +63,14 @@
 
 **ROM 依据**（`refs/m1disasm/SRC/`）：
 - `prg0_title.asm:1434-1472` `StarPaletteSwitch`（00:8AC7）：`sta Temp00_PaletteDestination`、`sta Temp02_PaletteSource`、`inc IntroStarOffset`。
-- `prg7_engine.asm:933-960` `WritePPUByte`（07:C36B）、`:963-1050` `PrepPPUPaletteString`（07:C37E）、`:999` `lda (Temp02_PaletteSource),y`。
+- `prg7_engine.asm:933-960` `WritePPUByte`（07:C36B）、`:963-1050` `PrepPPUPaletteString`（07:C37E）、`:998` `lda (Temp02_PaletteSource),y`。
 - `constants_ram.asm`：`447-451`（Temp00-03）、`520`（FrameCount）、`759`（IntroStarOffset）、`1190`（VRAMStructBufferIndex）、`1204`（VRAMStructBuffer `$07A1-$07EF`）。
 
 **字段语义**（不新建结构体，沿用 `Manager` 上的 typed 真相面）：
 
 | 地址 | 语义名 | 访问器（现状 / 本批新增） |
 |---|---|---|
-| `$00/$01` | `ptr00`（Temp00/01：PPU 目标或行计数，NMI 可覆写不恢复） | `set_ptr00_lo_hi` 已有；**新增** `ptr00_lo()/ptr00_hi()` |
+| `$00/$01` | `ptr00`（Temp00/01：PPU 目标或行计数，NMI 可覆写不恢复） | `set_ptr00_lo_hi` 已有；**新增** `ptr00_lo()/ptr00_hi()` 与 `set_ptr00_hi(v)`（`DisplayInputCharacters` 只 `inc $01`） |
 | `$02/$03` | `ptr02`（Temp02_PaletteSource：源指针） | **新增** `set_ptr02_lo_hi` + `ptr02_lo()`（prep 只读 lo） |
 | `$07A0` | VRAM 写串游标 | `page_ram_index`/`set_page_ram_index` 已有 |
 | `$07A1-$07EF` | VRAM 写串缓冲（`$4F` 上限） | `page_ram_byte`/`set_page_ram_byte` 已有 |
@@ -80,22 +89,27 @@
 | `$6876-$6883/$69B3` | `bridge.rs:175` | Samus 统计 WRAM 面（`InitializeStats`），属 Samus/stat 域 |
 | `$6E00` 星源缓冲 160 B | `bridge.rs:69` | title 专属 WRAM，可单列建面（需覆盖 bridge+boot） |
 | `$69/$6A TempX/TempY` | `bridge.rs:89-90` | `zero_page_extra_face.rs` 仅布局声明，缺 Manager 访问器；JumpEngine 保存/恢复属 boot/桥面 |
-| `$6988+/$69B2/$684` | `bridge.rs:203-219` | 密码面 / 声 init 旗，各自已有 typed 面，按面归属单列 |
+| `$699A+/$69B2/$684` | `bridge.rs:203-219` | 密码面 / 声 init 旗，各自已有 typed 面，按面归属单列 |
+| `title/mod.rs` 事件向量写 `$0000/$0001/$07A0/$07A1/$0780/$0781` | `clear_all_seg1_events:739-742`、`enter_password_body:1605-1671` | 事件是数据（`(addr,val)` 向量），落地在 `title/state.rs:270-278 apply_title_step`（`:273` `write_ram(addr,v)`）。迁它=事件机制 typed 化，属独立工卡；本批范围**不覆盖**这些生产端，故不宣称「面 A 全量清零」 |
 
 ## 五、已知缺口（不是本批引入，迁移不改变它）
 
 ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）：把 `$00` 写回**段头**并 `pla/pla`
-弹栈**中止整个例程**（丢弃半截段）。Rust `prep_ppu_palette_string`（`title/intro.rs:78-116`）在 `x>=0x4F`
-时执行 `unported!("bank07:C36E-full")`（panic 而非中止），终止符写在当前 `x` 而非段头。⇒ **该路径未移植**，
-本批只保证迁移前后同一行为。
+弹栈**中止整个例程**（丢弃半截段）。Rust `prep_ppu_palette_string`（`title/intro.rs:78-116`）：
+头部三字节写入（行 90-93）在 `x>=0x4F` 时执行 `unported!("bank07:C36E-full")`（**panic 而非中止**）；
+数据字节写入（行 99-111）**没有** `x>=0x4F` 守卫，`x` 可越界写到 `$07F0+` 且不 panic。
+终止符（行 86-88）写 `0x07A1+x`，正常流里 `x == 已提交段头`，与 ROM `ldx VRAMStructBufferIndex`
+等价；偏差只出现在满缓冲路径（头部 panic / 数据越界）。共享件 `write_ppu_byte_to_buffer`
+（`:264-277`）实现了 ROM 的「写已提交索引 + 返回 None」语义，但 `prep_ppu_palette_string` 未用它。
+⇒ **满缓冲路径未移植**，本批只保证迁移前后同一行为。
 
 ## 六、验收判据
 
-1. **主棘轮**：`title/intro.rs` 生产面 `read_ram/write_ram` 21 → **0**（`tools/raw_surface.py --list` 可见）；
-   `title/bridge.rs` 17 → **14**（只迁 `$00/$01` 三处时；若同批顺手迁 100/177/218-219 则到 10，按实际提交记）。
+1. **主棘轮**：`title/intro.rs` 生产面 `read_ram/write_ram` 31 → **0**（含 261-330 的 `write_vram_string` 族）；
+   `title/bridge.rs` 17 → **14**。`data/status/raw_surface.json` 用 `python3 tools/raw_surface.py --write` 下调。
 2. **no-raw-addr**：不触及（`no_raw_addr.py` 仍 PASS，title 监控族 0 增量）。
 3. **变异红测**（至少各一条）：
-   - 终止符写地址 `set_page_ram_byte(x,…)` → `x+1`：intro 现有 `terminator_byte_assertion_standalone` 应红。
+   - 终止符写地址 `set_page_ram_byte(x,…)` → `x+1`：intro 现有 `terminator_byte_assertion_standalone` 应红（前提：`write_vram_string` 也纳入本批迁移，见 §2 范围）。
    - `star_palette_switch` 目标 `$3F19`→`$3F1A`：title 差分/trace 测试应红。
 4. **回归**：`cargo test -p game-core --lib`、`cargo test --workspace` 全绿；`gates/cli.py check` PASS；
    `gates/cli.py trace`（L1-L3）与 L4 抽样不回退。
