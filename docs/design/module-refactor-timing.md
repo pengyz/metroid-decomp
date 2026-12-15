@@ -13,9 +13,9 @@
 3. 一次性重切违反 AGENTS §9「一个 commit 一个逻辑变更」，且会让 L4 失败无法定位。
 
 **建议分三阶段**：
-- **现在可做**：docs/comments/注释清理 + naming ledger 证据整理（低风险、零冲突）。
+- **现在可做**：docs/comments/注释清理 + naming ledger 证据整理（低风险、需 Evidence/Confidence）。
 - **批次 1–5 期间**：每批完成后做小规模清理，单独 commit + 独立复核。
-- **批次 1–5 完成后**：模块边界重切（输入稳定、纯结构操作、风险最低）。
+- **批次 1–5 完成后**：模块边界重切（输入稳定、纯结构操作、需冻结窗口与独立复核）。
 
 ## 1. 「6502 影子」的三层划分
 
@@ -105,7 +105,7 @@
 | 批次 1 阶段 B（敌域逻辑迁移） | `enemy/` 模块边界按稳定职责重切（数据表/编排/叶子例程） | 输入稳定（`Enemy` 方法集已定） |
 | 批次 2（world） | `world/room_draw.rs` 按渲染 pass 拆（背景/前景/敌/门） | world 是最大域（8,030 行/17 文件、raw-surface 271/531=51%），`room_draw.rs` 2,521 行已逼近上限 |
 | 批次 3（title/sound） | `title/mod.rs`（2,016 行）拆 | 输入稳定 |
-| 批次 4（samus） | `samus/physics.rs`（2,946 行）、`samus/handler.rs`（2,668 行）拆 | 已逼近上限 |
+| 批次 4 开始前（samus） | `samus/physics.rs`（2,946 行）、`samus/handler.rs`（2,668 行）拆 | 已逼近上限；批次 4 还要把 samus 逻辑搬进 entity 方法，拆完再做会直接破 3,000 |
 | 批次 5（frame/render） | `frame/memory.rs`（2,008 行）拆 | 输入稳定 |
 
 > **修正**：v1 写的「world 域本身不大，趁热做」是假的——world 是最大域（8,030 行/17 文件、raw-surface 271/531=51%、`room_draw.rs` 2,521 行）。v1 写的「批次 3（samus）」是错的——samus 是批次 4。
@@ -129,32 +129,39 @@
 | 门禁总闸 | `python3 gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
 | 独立对抗复核 | 非实施方 verifier 以证伪立场独立重导证据 | verdict=pass |
 
-### 4.2 report-only 门（WARN，不阻断）
+### 4.2 check 内 PASS 门（在 `python3 gates/cli.py check` 中执行）
+
+| 门禁 | 判据 |
+|---|---|
+| routine-inventory | code 1135 / unported 588；unported 不增 |
+| completeness-ratchet | 57；不降 |
+| coverage-ratchet | 3；不降 |
+| naming-ledger | 738 条；不降 |
+
+> **修正**：v1 把这四项列为 report-only，但它们是 `gates/cli.py check` 内的 PASS 门，不是 report-only WARN。`python3 gates/cli.py report-only --gate routine-inventory` 会报 `invalid choice`。
+
+### 4.3 report-only 门（WARN，不阻断）
 
 | 门禁 | 命令 | 当前值 | 判据 |
 |---|---|---|---|
 | core-shape | `python3 gates/cli.py report-only --gate core-shape` | max_file=samus/physics.rs:2946/3000；max_module=enemy:14295/16000；module_scc=1 (WARN) | 不超阈值；SCC 不增 |
 | semantic-purity | `python3 gates/cli.py report-only --gate semantic-purity` | 65 文件/654 hits | 不新增 RED |
-| routine-inventory | `python3 gates/cli.py report-only --gate routine-inventory` | code 1135 / unported 588 | unported 不增 |
-| completeness-ratchet | `python3 gates/cli.py report-only --gate completeness-ratchet` | 57 | 不降 |
-| coverage-ratchet | `python3 gates/cli.py report-only --gate coverage-ratchet` | 3 | 不降 |
-| naming-ledger | `python3 gates/cli.py report-only --gate naming-ledger` | 738 条 | 不降 |
 
 > **修正**：v1 写的「3000 行上限是 `gates/cli.py core-shape` 的当前值」命令错——正确命令是 `python3 gates/cli.py report-only --gate core-shape`；core-shape 是 report-only（WARN 不阻断）。
 
-### 4.3 行为等价判据
+### 4.4 行为等价判据
 
 | 判据 | 命令 | 说明 |
 |---|---|---|
-| ram_hex_diff | `python3 tools/ram_hex_diff.py` | 逐字节 ram.hex 比对 |
-| GameState 边界恒等 | `to_nes(from_nes(x)) == x` | 实体装载/投影边界 |
+| ram_hex_diff | `python3 tools/ram_hex_diff.py <基准.ram.hex> <对照.ram.hex>` | 逐字节 ram.hex 比对（需两个 ram.hex 路径） |
+| GameState 边界恒等 | `to_nes(from_nes(x)) == x` | 实体装载/投影边界；**待批次 1 补测试**（当前无实体测试） |
 | entity_ownership | `python3 tools/entity_ownership.py --check` | 350 B 归属表对账 |
 | trace-diff | `python3 gates/cli.py trace` | **不新增 TOLERATED 之外的失败**（当前 1 个 TOLERATED：`samus-move3`） |
-| L4 smoke | `python3 tools/l4_diff_run.py run` | **需补命令/场景文件/基线来源**（见 §5 遗留假设） |
+| L4 smoke | **待补**（需 case 名/场景文件/基线来源） | `python3 tools/l4_diff_run.py run <case-name>` 需要 case 名；当前 `gates/cli.py status` 里 `l4` 是 SKIP |
 
 > **修正**：v1 写的「L4 smoke 三案 4·0 / 6·0 / 6·0」不可复现——`gates/cli.py` 的 GATES 列表里没有 L4 smoke 条目；`python3 gates/cli.py status` 里 `l4` 是 SKIP；`grep "4·0\|6·0"` 只命中本文档。需要补命令/场景文件/基线来源，或删除该判据。
 
-### 4.4 重基线流程
+### 4.5 重基线流程
 
 - **arch-coupling**：文件 + 归一化指纹（`gates/cli.py:2084-2106`）。
 - **no-raw-addr**：文件 + 计数（`data/status/no_raw_addr.json` 的 `total`/`files`）。
@@ -164,10 +171,12 @@
 **重基线规则**（`entity-owned-memory-plan.md` §3.3 item 6）：
 1. `nes-map` 只更新 span 归属，`bankvars` 不变；
 2. `raw-surface`/`no-raw-addr`/`arch-coupling` 用 `--write` 刷新 JSON；
-3. **单独 commit + 基线影响说明**；
-4. 棘轮只降不升。
+3. **EXEMPT 变更 = 单独 gate commit + Evidence/Confidence + 理由 + 基线影响**；
+4. **no-raw-addr 也可用 `--write` 下调账本**（当前 384/388 与账本 388 的差要说明）；
+5. **单独 commit + 基线影响说明**；
+6. 棘轮只降不升。
 
-**⚠️ 盲区**：`gates/cli.py:2086-2089` 的 `ARCH_COUPLING_DIRS` 缺 `entity/`——把代码搬进 `entity/` 后，arch-coupling 扫描看不到它。需要补 `entity/` 到扫描目录。
+**⚠️ 盲区**：`gates/cli.py:2086-2089` 的 `ARCH_COUPLING_DIRS` 缺 `entity/`——把代码搬进 `entity/` 后，arch-coupling 扫描看不到它。**批次 2 前必须补 `entity/` 到扫描目录，否则 world 迁移期间 arch-coupling 不覆盖 entity/**。
 
 ## 5. 遗留假设
 
