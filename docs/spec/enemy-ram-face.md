@@ -476,23 +476,21 @@
 
 **命令**：`python3 gates/cli.py check` 的 arch-coupling 门应 PASS，且 enemy 域无新增指纹。
 
-### 6.3 候选变异判据（S2 必须逐条实测并回填实测结果）
+### 6.3 变异判据与 S2 实测结果
 
-每条写清改哪行、哪个测试预期红、为什么能红。**以下均为候选判据，尚未实测；S2 迁移完成后必须逐条构造变异、运行对应测试、回填实测结果。**
+S2 已逐条构造变异、运行 `cargo test -p game-core --lib` 并记录（跑完逐条还原）。实测结果如下：
 
-1. **prep.rs:34** `y()` → `pos_x()`：`enemy_check_if_visible_inner` 用错 Y 坐标。测试：`slot_cycle.rs::update_all_enemies`（test=16）或 `framework.rs` 测试（test=75）**预期红（待实测）**——敌人可见性判断错误导致行为分叉。
+| # | 变异 | 契约点名的既有测试 | 实测 | 补的可构造测试 |
+|---|---|---|---|---|
+| 1 | `prep.rs:34` `y()`→`x_pos()` | `enemy_visibility_horz_nametable_and_edge_rules` | **绿**（横房分支不读 y） | `enemy_visibility_vertical_uses_y_axis_and_radius_x_quirk` **红** |
+| 2 | `motion.rs:22` `set_data05(d\|0x20)`→`set_data05(d)` | `enemy_move_skips_when_data05_bit6_set` | **绿**（bit6 早退门不经 TriggerResting）；**但既有 `failed_down_with_data1f_40_triggers_resting` 也红** | `trigger_resting_sets_data05_bit5_and_clears_accel_y` **红** |
+| 3 | `motion.rs:254` `movement_index()`→`delay()` | `enemy_move_skips_when_not_active` | **绿** | `delta_reads_movement_index_not_delay` **红** |
+| 4 | `crawler.rs:82` `status_raw()`→`data05()` | `resting_exit_anim_beat_is_pre_ai_status` | **绿**（Resting 且 data05=0，两侧都 false） | `explode_status_takes_no_move_path` **红** |
+| 5 | `framework.rs:533` `enemy_type()&0x0F`→`status_raw()&0x0F` | — | **不可构造**（`t` 恒 0..15） | 无（见 §7.2.4） |
+| 6 | `sidehopper.rs:103` `status_raw()`→`data05()` | 点名 4 条 sidehopper 测试 | **全绿**（status=1 时两值都 ≠3） | `explode_status_skips_flip_after_displacement` **红** |
+| 7 | `skree.rs:25` `data06()`→`delay()` | `landing_branch_still_runs_enemy_move_and_advances_delay` | **绿**（两分支都调 `update_enemy_common_anim_move`，delay 照样到 1） | `landing_branch_counts_down_jump_dsplcmnt` **红** |
 
-2. **motion.rs:22** `set_data05(v|0x20)` → `set_data05(v)`：移除 bit5 置位。测试：`motion.rs::enemy_move_skips_when_data05_bit6_set`（test 函数名已确认）**预期红（待实测）**——bit5 未置位导致静止触发失败。
-
-3. **motion.rs:245** `movement_index()` → `delay()`：`enemy_delta_for_move` 读错字段。测试：`motion.rs::enemy_move_skips_when_not_active`（test 函数名已确认）或 `enemy_delta_for_move` 相关测试**预期红（待实测）**——移动表索引取错导致位移计算错误。
-
-4. **crawler.rs:82** `status_raw()` → `data05()`：`crawler_ai` 检查错误字节。测试：`crawler.rs::resting_exit_anim_beat_is_pre_ai_status`（test 函数名已确认）**预期红（待实测）**——状态判断错误导致 AI 分支错误。
-
-5. **framework.rs:533** `enemy_type()` → `status_raw()`：`update_enemy_hurt` 读错类型。测试：`framework.rs` 测试（test=75）**预期红（待实测）**——武器伤害判定错误。
-
-6. **sidehopper.rs:107** `status_raw()` → `data05()`：`sidehopper_ai` 检查错误字节。测试：`sidehopper.rs` 测试（test=69）**预期红（待实测）**——状态判断错误导致翻转逻辑错误。
-
-**补充（7）**：**skree.rs:25** `movement_index()` → `delay()`：`skree_ai` 读错字段。测试：`framework.rs` 或 `slot_cycle.rs` 中调用 `skree_ai` 的测试**预期红（待实测）**——弹丸触发条件错误。
+**结论**：7 条中 **6 条在既有测试下不红**，故本批补 7 条可构造面测试（未改任何既有测试断言）；**#2 既有测试已红**（`failed_down_with_data1f_40_triggers_resting` 断言 `data05 & 0x20 == 0x20`，迁移 diff 未触及它），新增测试只是更直接的锁。第 5 条不可构造的根因见 §7.2.4。
 
 ### 6.4 lib / workspace / check / trace 读数
 
@@ -529,7 +527,9 @@
 
 2. **`$0406` 三语义**：`chunkyExplosionTimer` / `movementInstrIndex` / `speedSubPixelY` 三个语义名在 asm 中共用偏移 6。`ens::DATA06_ALIASES` 已登记三名，契约保持分别暴露。
 
-3. **`$82` `Enemy82`**：语义为「阈值/方向暂存」，prep.rs 中用于距离阈值计算（`inc Enemy82`），prg7_engine.asm:11385 也有 `inc Enemy82`。具体语义未完全证，降级为 B 级。
+3. **`$82` `Enemy82`**：语义未证，**C 级**（§4.1 已注记）。asm 符号本名 `Enemy82`（`constants_ram.asm:656`）；生产用法 `prep.rs:114-115`（`inc Enemy82`，不影响 carry）与 `:154/:160`（`+2`，bit1 置位）。不得据此派生其它命名。
+
+4. **`enemy/framework.rs:533` 的 `enemy_type() & 0x0F` 掩码——已证实的移植偏差（A 级）**：asm `reference/seed/metroid.asm:11913-11917` 为 `LDY $6B02,X / LDA $977B,Y / ASL A / RTS`（**完整 type 字节索引**，无掩码；调用点 `bank07:DD18` 的 `AND #$20` 测的是 `ASL A` 后的原字节 bit4，与 Rust `flags & 0x10` 等价）。而 Rust 用 `& 0x0F` 把索引压到 0..15。生产里 type ≥16 确实存在（`pipe_bug_hole.rs:98` = 0xFF、`kraid.rs:209` PROJECTILE_TYPE、`ridley.rs:150` TYPE_RIDLEY_FIREBALL），且**五区表首 16 项并非全无 bit4**——Tourian（bank03 off `0xD78B`）idx 0/1 为 `0x50`（有 bit4），Brinstar/Norfair/Kraid/Ridley 首 16 项无。⇒ 该掩码会改变查表项，是**预存偏差**（`ebf90d54:533` 就已如此，`prep.rs:72/:152` 同款），非本批迁移引入。**处置**：登记为独立工卡（修=去掩码对齐 asm，需 TAS 回放差分验证），不在本批修；本批只登记。
 
 ### 7.3 写点不在本批的项
 
@@ -544,6 +544,22 @@
 **Option B**：把 34 处边界调用搬到 `frame/memory.rs` 兼容辖（`Manager::ens_read/ens_write` 等）。结果：raw_surface 760→531；arch-coupling 252→163；无 gate 变更；enemy/ grep raw = 0。**缺点**：层序倒置（enemy 字节原语放 frame），开「往兼容辖倒裸调用」的先例。
 
 **Option C**：把 state.rs 11 处 raw → direct `.ram[`/`.wram[` 索引（镜像 samus/state.rs）。结果：arch-coupling enemy 252→178（新增 11 direct 指纹，移除 4 lit）。**缺点**：破坏 arch-coupling 棘轮（新 allowlist 条目不可能进），门禁必红。**否决**。
+
+---
+
+### 7.5 S2 实测读数（第 6 批完成态）
+
+| 项 | 读数 |
+|---|---|
+| `cargo test -p game-core --lib` | **1314 passed / 0 failed**（迁移前 1302；+12 新测试） |
+| `cargo test --workspace` | **1518 passed / 0 failed**（迁移前 1506） |
+| `gates/cli.py check` | **PASS=25 / FAIL=0 / SKIP=3（visual-diff、l4、proof-checks）/ TOLERATED=1（trace-diff：26 条 1 失败 2 容忍，未回退）** |
+| `gates/cli.py trace` | 26 条用例，1 失败=已 TOLERATED 的 `l3-samus-move3-oracle-determinism`（oracle 缓存载体缺损，预存） |
+| `tools/raw_surface.py` | **531/531 处 / 20 文件**（迁移前 760/31；enemy 域 0；豁免 13 文件） |
+| arch-coupling enemy 域 | **163 点**（迁移前 252；全仓 1388→1299 点、982→898 键；`arch_coupling_ledger_deltas`=0，只减不增、无新增指纹） |
+| L4 smoke 三案 | `case-shootprobe-probe` **4/0**、`case-mechanism-door-transition` **6/0**、`case-leftwalk-probe` **6/0**（emu 腿回落复用 `shots/` 缓存，三 sha 锚校验通过；Rust 腿为当前 HEAD 新鲜运行） |
+
+**偏差登记**：①契约 §6.3 的 6 条候选判据在既有测试下不红（#2 例外），已补 7 条可构造测试；②判据 #5 不可构造，根因是预存的 `&0x0F` 掩码偏差（§7.2.4），非本批引入；③L4 emu 腿自 #322 起结构性无法实跑，回落合法性由三 sha 锚保证（复核 D10 已核）。
 
 ---
 

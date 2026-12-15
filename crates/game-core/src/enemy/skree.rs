@@ -8,7 +8,7 @@ use crate::frame::tick::*;
 
 /// SkreeAIRoutine（**asm 内容锚** `SkreeAIRoutine_{AREA}`（refs/m1disasm/SRC/enemies/
 /// skree.asm:2-71——A 级逐行））：悬顶静息（PreAI=Resting⇒anim 8）→近距激活（阈距
-/// data05 bit3——F75B 件）→坠落（movementInstrIndex($+7)<$0F——EnemyGetDeltaY delta 径）
+/// data05 bit3——F75B 件）→坠落（movementInstrIndex($+6)<$0F——EnemyGetDeltaY delta 径）
 /// →落地（≥$0F）⇒爆延时←$3A→≥$11⇒爆体径（jumpDsplcmnt($+13) 倒数⇒清槽+**4 弹**）。
 pub(crate) fn skree_ai(mem: &mut crate::frame::Manager, x: u8) {
     let pre = mem.enemy_status_pre_ai(); // EnemyStatusPreAI
