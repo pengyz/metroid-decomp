@@ -686,3 +686,10 @@ $ sed -n '650,665p' refs/m1disasm/SRC/constants_ram.asm
     SpawnEnProjectile_AnimTableIndex .db ;$85
     EnemyFlipAfterDisplacementAnimIndex dw ;$85
 ```
+
+### 7.2.5 后续卡（本批未做，已登记）
+
+| 项 | 现状 | 建议做法 | 为什么现在不做 |
+|---|---|---|---|
+| EXEMPT 盲区：`enemy/state.rs`、`enemy/explosion.rs` 内的新增非字面量 raw 对 raw_surface 与 arch-coupling 均不可见 | 两文件整体 skip（`tools/raw_surface.py:58`），现状 prod 调用数 11 / 23 | 给 EXEMPT 条目加**每文件上限**（`EXEMPT_CAP = {path: max_prod_calls}`），超限即 FAIL，把"整体豁免"变成"带棘轮的豁免" | 属门禁语义变更，须单独 commit + 基线影响说明；本批只登记 |
+| `enemy/explosion.rs:211-212` 的 `anim_index()` 直接 `read_wram`，与同文件 `extra_read`/`extra_write` 风格不一致 | 功能等价 | 统一走 `extra_read` | 纯风格，不影响行为 |
