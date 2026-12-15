@@ -87,7 +87,7 @@
 |---|---|---|---|
 | `sound/hook.rs` | 20（行 1-415；416 起为 `#[cfg(test)]`） | `:26/:27` `$0680` RMW；`:107` 动态 `flag_addr` 读；`:113` 事件写环；`:120` `FindMusicInitIndex` 写环；`:127/:128` `$00E0/$00E1`；`:299` MusicNNInit 事件写；`:304/:305` `$0630/$0631` 基址；`:325` `HandlerOutcome.ram_events`；`:346` `read_music_frame_state` 读闭包；`:379` `$068D`；`:387/:388` 基址；`:399` `out.events`；`:406` `$062C`；`:407` `$068D←0`；`:410` `$068D`；`:411` `$065D` | **迁 11**（`:127/:128/:304/:305/:379/:387/:388/:406/:407/:410/:411`）；`:26/:27` = `$0680` RMW，已用具名常量 `sound::addrs::NOISE_INIT`（单一实现面，不计 arch-coupling，保留）；`:107/:113/:120/:299/:325/:399` = 事件写环 / 动态地址（§5.2，本批不做）；`:346` = 字面量字段**读**闭包（§5.2） |
 | `sound/mod.rs` | 4（`:296-:299` `load_sfx_data_sq1`，调用者 `frame/nmi.rs:221`） | `$00E0-$00E3` | **全迁**（复用 `set_apu_register_ptr` / `set_sfx_data_ptr`） |
-| `sound/state.rs` | 2（`SoundInitFlags::project` `:295/:296`；arch-coupling **direct** 口径，raw_surface 整文件豁免、不计 846） | `out.ram[lo]` / `out.ram[lo+1]` 直接索引 | **全迁**（新增 `NesImage::set_ram_byte`，见 §4.3） |
+| `sound/state.rs` | 2（`SoundInitFlags::project` `:295/:296`；arch-coupling **direct** 口径，raw_surface 整文件豁免、不计 846） | `out.ram[lo]` / `out.ram[lo+1]` 直接索引 | **仍留**（本批不做，见 §7.1；§4.3 的 `set_ram_byte` 计划**未执行**） |
 
 **棘轮基线（迁移前实测）**：
 - `data/status/raw_surface.json` 总数 **846**；`sound/hook.rs=20`、`sound/mod.rs=4`（`mod.rs` 的 4 处被误算为 test，因 `:206` 就有 `#[cfg(test)]`，见 §7.1）。
@@ -104,7 +104,7 @@
 | 访问器 | 地址 | 方向 | asm 锚 |
 |---|---|---|---|
 | `music_loops_on_end()` | `$062C` | R | CR 1051 / SE 423 |
-| `music_cont_flags()`（已有 `sound/state.rs:202`）+ `set_music_cont_flags(v)`（`frame/memory.rs`） | `$068D` | R/W | CR 1163 / SE 2117、457-469 |
+| `music_cont_flags()`（已有 `sound/state.rs:202`）+ `set_music_cont_flags(v)`（`frame/memory.rs`） | `$068D` | R/W | CR 1163 / SE 2117、457-469；读写分置两文件，S3 随 `:346` 迁移统一到同一文件 |
 | └ 读写分置说明：getter 留在 `sound/state.rs`（已被 `:379/:410` 消费），setter 落 `frame/memory.rs`（唯一写入口）；同字段分置不触发编译错误，但写侧仍只有一个实现面 | | | |
 | `set_music_loop_flags(v)` | `$065D` | W | CR 1103 / SE 425-426 |
 | `music_init_index()` / `set_music_init_index(v)`（**已有** `sound/state.rs:49/:53`，同为 `Manager` 固有方法、跨 impl 块亦触发 E0592 ⇒ 本批**不新增**） | `$065E` | R/W | CR 1104 / SE 2128-2143 |
@@ -136,7 +136,10 @@
 | `music_volume_index(i)` / `music_volume_data(i)` | `$066A + i` / `$066C + i` | **0..2** | CR 1120-1124 |
 
 **S2 落地子集（有生产消费点）**：`music_channel_base(ch)`（消费点 `:304/:305/:387/:388`）、§4.1 的 `music_loops_on_end()`（`:406`）、
-`set_music_cont_flags(v)`（`:407`）、`set_music_loop_flags(v)`（`:411`）、`set_apu_register_ptr`（已有，`:127/:128`）。
+`set_music_cont_flags(v)`（`:407/:410`）、`set_music_loop_flags(v)`（`:411`）、`set_apu_register_ptr`（已有，`:127/:128`）。
+**S3 预备 API（本批仅测试消费，非死 API）**：`set_music_channel_base(ch, v)`、`set_music_loops_on_end(v)`、`music_loop_flags()`——
+对应写点/读点在 S3 的 `:346` 读闭包与 `SE 453`（`ClearSpecialAddresses` 清 `$062C`）路径，届时接入；本批由
+`tests_sound_ram_face` 与 `end_or_loop_music_*` 测试覆盖，删除反而会失去回归锚。
 **其余单字段 / 数组访问器登记为 S3 预备 API**：`note_length_tbl_offset`、`tri_counter_cntrl`、`this_sound_channel` 等的唯一读点是
 `:346` 读闭包（§5.2），S2 不迁该闭包，随它迁移时一并落；`get_sound_routine_data_ptr`（`$E4/$E5`）不在该闭包 18 个地址内，
 其唯一写点是 `sound/mod.rs:137-138` 的事件产出（`ev.push((0x00E4, low))`/`(0x00E5, 0xB2)`），S2 无消费点，同样延后。
@@ -156,7 +159,7 @@
 迁 §3 表列的 **17 个生产点**（hook 11 + mod 4 + state 2）。迁移后预期：
 - `raw_surface.json`：总数 **846 → 835**（hook 20→9；`mod.rs` 的 4 处属 test 面、`sound/state.rs` 整文件豁免，两者均不影响 846）；
   `sound/hook.rs` 仍在账本，值 9。
-- arch-coupling：sound **46 → 29**（只剩测试点）；下调用 `gates/README.md:217-239`（代码体 `:219-237`）的重生成片段，
+- arch-coupling：sound **46 → 31**（hook 11 处生产点已迁；`state.rs` 2 处生产 direct + 5 处测试点仍留）；下调用 `gates/README.md:217-239`（代码体 `:219-237`）的重生成片段，
   **单独 commit** 说明（会顺带清掉全仓 304 条 stale）。
 
 ### 5.2 S3（本批不做，登记为独立工卡）
@@ -195,13 +198,13 @@
 
 ### 7.1 S4/S5 读数（`4c148010`）
 
-- `cargo test -p game-core --lib` = **1299 通过**（新增 8 测）；`cargo test --workspace` 全绿；
+- `cargo test -p game-core --lib` = **1299 通过**（新增 9 测：`frame/memory.rs` 5 + `sound/hook.rs` 3 + `sound/mod.rs` 1）；`cargo test --workspace` 全绿；
   `rust_test_count` 基线 **1492 → 1503**（`baseline update` 留痕，确认无回退）。
 - `python3 gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`raw_surface` **846 → 835**（`sound/hook.rs` 20→9，手工差值 -11）。
 - `python3 gates/cli.py trace`：26 条用例、1 失败记账容忍（`samus-move3.frames.jsonl` 0 字节，既有非本批）。
 - L4 smoke（emu 腿复用既有缓存，未重采）：`case-shootprobe-probe` **4 一致 / 0 失配**；`case-mechanism-door-transition` **6/0**；
   `case-leftwalk-probe` **6/0**；三案均「缺口阻塞 0 / 错误 0」。
-- arch-coupling：sound 域 **46 → 29**（迁移 11 生产 + 4 mod lit；`state.rs` 2 处 direct 仍留）——门禁通过，账本未重写。
+- arch-coupling：sound 域 **46 → 31**（迁移 11 生产 + 4 mod lit；`state.rs` 2 处生产 direct + 5 处测试点仍留）——门禁通过，账本未重写。
 
 1. **raw_surface 的 test 尾切分**：`tools/raw_surface.py` 在首个 `#[cfg(test)]\nmod` 处截断，
    `sound/mod.rs:206` 之后仍有生产函数 `load_sfx_data_sq1`（:295），故该 4 处当前被计入 test 面（prod 0 / test 4）。
