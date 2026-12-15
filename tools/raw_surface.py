@@ -30,6 +30,8 @@ CALL_RE = re.compile(r"\b(?:read|write)_(?:ram|wram)\s*\(")
 # 边界/兼容面：这些文件本来就在裸字节层工作，不入账（理由写在账本 exempt 里）。
 EXEMPT = {
     "world/object.rs": "对象池基址/槽步长唯一定义处（边界件，等价 enemy/state.rs）",
+    "enemy/state.rs": "敌对象池 typed 视图 `impl Enemy` 的唯一字节实现面（边界件，等价 world/object.rs）",
+    "enemy/explosion.rs": "爆炸池行为层唯一实现面（自带 expl/explx 偏移模块，`impl Explosion` 全走 `self.addr()`/`self.eaddr()`；`memmap/object_slot_face.rs` 的 `pub mod expl` 是声明/编码层，业务不经它读写）",
     "world/room_ram.rs": "房间缓冲基址与游标唯一定义处（边界件）",
     "memmap/raw.rs": "裸面本体（`read_ram/write_ram/read_wram/write_wram` 的唯一实现）",
     "memmap/storage.rs": "存储层（NesStorage 字节数组的持有者）",
