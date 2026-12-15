@@ -120,22 +120,20 @@ pub struct SharedZp {
     pub temp00: u8,
 }
 
-/// HUD 暂存（`$01D0-$01FF`，48 B）。
+/// HUD（**不拥有任何 RAM 字节**）。
+///
+/// 【2026-12-16 更正（批 9）】原骨架把 `$01D0-$01FF`（48 B）当「HUD 暂存」并给 `buffer: [u8; 48]`。
+/// 该 48 B 是 6502 硬件栈：`docs/spec/stack-face-0108.md` §0 段 C 判它「只能 ephemeral」，
+/// `crates/game-core/src/memmap/stack_page_face.rs` 裁定留 Undeclared（php/pha/jsr/rts 隐式写，
+/// Rust 侧不存在这个栈）。`crates/game-core/src/ui/hud.rs` 写的是 `$0200+x` OAM 影子、读的是
+/// `$0106/$0107/$010A/$010B`（其它实体的字节），HUD 自己不持有 RAM。
 impl Hud {
-    /// `$01D0-$01FF`（48 B）。
-    pub const SPANS: &'static [(u16, u16)] = &[(0x01D0, 48)];
+    /// 无字节跨度（`$01D0-$01FF` 是栈，不归实体）。
+    pub const SPANS: &'static [(u16, u16)] = &[];
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Hud {
-    pub buffer: [u8; 48],
-}
-
-impl Default for Hud {
-    fn default() -> Self {
-        Self { buffer: [0; 48] }
-    }
-}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hud;
 
 /// 电梯（`$0091-$0092` + `$0097-$00FB`，含 MotherBrain status `$0098-$009F`）。
 impl Elevator {
@@ -171,10 +169,10 @@ pub struct Title {
 mod tests {
     use super::*;
 
-    /// 批次 0 判据：三个实体声明的字节跨度两两不相交，且合计 350 B
-    /// （`data/status/entity_ownership.json` 的 350 B 分母）。
+    /// 批次 0 判据：实体声明的字节跨度两两不相交，且合计 302 B
+    /// （`data/status/entity_ownership.json` 的 302 B 分母；另有 48 B 栈排除）。
     #[test]
-    fn entity_spans_are_disjoint_and_total_350() {
+    fn entity_spans_are_disjoint_and_total_302() {
         // Render 的 `$00FE-$00FF`（ppuctrl_zp / PPUMASK 影子，2 B）——RenderState 是既有类型，
         // 跨度登记在 `RENDER_SPANS` 常量里。
         let all: Vec<(u16, u16)> = World::SPANS
@@ -195,10 +193,20 @@ mod tests {
         }
 
         let total: u16 = all.iter().map(|(_, n)| *n).sum();
-        assert_eq!(total, 350, "实体跨度合计应为 350 B（nes_map unmodeled 197 + undeclared 153）");
+        assert_eq!(total, 302, "实体跨度合计应为 302 B（nes_map 350 B 减 48 B 栈）");
+        // 栈 `$01D0-$01FF` 不得落入任何实体跨度
+        for (s, n) in &all {
+            let (a0, a1) = (*s, *s + *n);
+            assert!(
+                a1 <= 0x01D0 || a0 >= 0x0200,
+                "实体跨度 {:04X}+{} 覆盖了 6502 栈 $01D0-$01FF",
+                s,
+                n
+            );
+        }
     }
 
-    /// 归属表分母：World 197 + Elevator 103 + Hud 48 + Render 2 = 350。
+    /// 归属表分母：World 197 + Elevator 103 + Hud 0 + Render 2 = 302。
     #[test]
     fn entity_span_totals_match_ownership_table() {
         let w: u16 = World::SPANS.iter().map(|(_, n)| *n).sum();
@@ -207,7 +215,7 @@ mod tests {
         let r: u16 = RENDER_SPANS.iter().map(|(_, n)| *n).sum();
         assert_eq!(w, 197);
         assert_eq!(e, 103);
-        assert_eq!(h, 48);
+        assert_eq!(h, 0, "Hud 不拥有 RAM：$01D0-$01FF 是 6502 硬件栈（ephemeral）");
         assert_eq!(r, 2);
     }
 

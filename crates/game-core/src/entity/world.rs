@@ -1,6 +1,6 @@
 //! 世界域实体：`World`（对象池尾部 / 房间缓冲 / 滚动与房间 RAM 字段）。
 //!
-//! 方案：`docs/design/entity-owned-memory-plan.md` §2.4（350 B 归属 World 197 B）
+//! 方案：`docs/design/entity-owned-memory-plan.md` §2.4（实体归属 302 B，World 197 B；v3.2 更正）
 //! 与 §3.2 批次 2。
 //!
 //! 【真实布局（A 级）】`refs/m1disasm/SRC/constants_ram.asm:855-900`：
@@ -289,7 +289,7 @@ impl RoomBuffer {
 
 /// 世界域：房间 / 滚动 / 地形 / 房间缓冲 / 对象池尾部 / camera。
 ///
-/// 350 B 归属（`data/status/entity_ownership.json`）：对象池尾部 `$0317-$03CF` 185 B、
+/// 302 B 实体归属（`data/status/entity_ownership.json`；v3.2 更正）中的 World 197 B：对象池尾部 `$0317-$03CF` 185 B、
 /// room_ram `$0033/$0037-$0038/$0039-$003A` 5 B、camera `$0049/$004F-$0052/$00FC-$00FD` 7 B。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct World {

@@ -1,7 +1,19 @@
 {
-  "schema": "entity-ownership-v1",
+  "schema": "entity-ownership-v2",
   "source": "data/status/nes_map.json",
-  "total_bytes": 350,
+  "total_bytes": 302,
+  "excluded": [
+    {
+      "start": 464,
+      "len": 48,
+      "kind": "undeclared",
+      "reason": "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared",
+      "refs": [
+        "ui/hud.rs:47",
+        "frame/memory.rs:198"
+      ]
+    }
+  ],
   "entries": [
     {
       "start": 51,
@@ -136,17 +148,6 @@
       "refs": [
         "world/room_load.rs:32",
         "present_nes/vram.rs:35",
-        "frame/memory.rs:198"
-      ]
-    },
-    {
-      "start": 464,
-      "len": 48,
-      "kind": "undeclared",
-      "entity": "Hud",
-      "evidence": "crates/game-core/src/ui/hud.rs:47（读 $010A/$010B 写 $0200+x）",
-      "refs": [
-        "ui/hud.rs:47",
         "frame/memory.rs:198"
       ]
     },
