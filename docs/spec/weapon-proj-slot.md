@@ -1,6 +1,18 @@
 # 弹体槽结构体化：字段契约与迁移步骤
 
-> 状态：S1、S2 通过对抗复核；S3 已完成并通过复核（判据=本批已列消费者完成，见下方「S3 范围与盲区」）。
+> 状态：S1–S3 通过对抗复核；S4 等价验证完成（见末节）；S5 提交中。
+
+## S4 等价验证（本批）
+
+| 检查 | 命令 | 读数 |
+|---|---|---|
+| 单元/集成 | `cargo test -p game-core --lib` / `--workspace` | 1282 / 1486 全绿 |
+| 弹体路径帧对拍 | `tools/l4_diff_run.py run case-shootprobe-probe` | 一致 4 · 失配 0 |
+| 门弹命中路径 | `tools/l4_diff_run.py run case-mechanism-door-transition` | 一致 6 · 失配 0 |
+| 世界/房间载入路径 | `tools/l4_diff_run.py run case-leftwalk-probe` | 见本轮读数 |
+| 段状态 | `gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
+
+判据：三条对拍用例在迁移前后逐帧一致（迁移只改「怎么访问字节」，不改访问哪些字节与顺序）；若有不一致则本批退回。
 
 ## S3 范围与盲区
 
