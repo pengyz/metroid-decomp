@@ -24,7 +24,8 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 | 项 | 理由 |
 |---|---|
-| 测试面裸调用（handler 368 / physics 486 / state 35 / death 5 / health_change 5，合计 899 处） | 本批只退生产面；测试面随各模块 S3/S4 单独工卡 |
+| 测试面裸调用（handler 358 / physics 432 / state 35 / death 5 / health_change 4，合计 **834 处**，ram-only 口径） | 本批只退生产面；测试面随各模块 S3/S4 单独工卡 |
+| 同上，wram-inclusive 口径（加 `read_wram/write_wram` 与 `.ram()[]`/`.wram()[]`）为 **904 处**（handler 368 / physics 486 / health_change 5 各多 10/54/1） | 两个口径都列出，避免与上表 899/974 混用 |
 | `samus/state.rs`、`samus/death.rs`、`samus/health_change.rs`、`samus/control.rs`、`samus/integrators.rs`、`samus/mod.rs` 生产面 | 实测生产裸调用 **0 处**（state.rs 35 处全在测试面；`Samus::get/set` 走 `self.mem.ram()[...]` 直接索引，不经 `read_ram`） |
 | `SamusGear` `$6878`（handler.rs:622 读） | 装备位属 WRAM 装备面，不在 Samus 结构体 23 字节内；已有 `samus_gear()` 可直接复用，见 §4.1 |
 | `JOY1_STATUS`/`JOY1_RETRIG` 的 joypad 写入面 | 手柄读入/NMI 面，非本批 |
@@ -54,7 +55,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 ### 2.3 位置 / 速度 / 加速度面（Samus 结构体 `$0300-$0316`）
 
-`.struct Object` 定义 **CR:217-240**（22 B，`$0300-$0315`）；`.enum $0300`（Objects 16 槽 `$0300-$03FF` + `Samus instanceof Object` 别名）**CR:864-879**；`.enum $0310`（SamusSubPixel…SamusHorzSpeedMax `$0310-$0316`）**CR:893-903**。Rust 侧 `samus/state.rs` 的 `SamusState::TYPED_ADDRS` 覆盖 23 个 typed 字节（`$0300-$0316`），SPANS 23 条 Owner。
+`.struct Object` 定义 **CR:217-240**（**16 B**，`$0300-$030F`；`$0310-$0316` 是紧随其后的独立 `.enum`，CR:893-903）；`.enum $0300`（Objects 16 槽 `$0300-$03FF` + `Samus instanceof Object` 别名）**CR:864-879**；`.enum $0310`（SamusSubPixel…SamusHorzSpeedMax `$0310-$0316`）**CR:893-903**。Rust 侧 `samus/state.rs` 的 `SamusState::TYPED_ADDRS` 覆盖 23 个 typed 字节（`$0300-$0316`），SPANS 23 条 Owner。
 
 | 地址 | asm 字段 | CR 行 | 语义 | prg7 锚点 | Rust 现成 typed 面 |
 |---|---|---|---|---|---|
@@ -93,7 +94,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 | `samus/physics.rs` | **6**（含 1 注释 phantom） | :155 | 1-154 | 438（生产 6 + 测试 432） |
 | `samus/state.rs` | 0 | :761 | — | 35（全测试面；宽口径另含 1 处 `.ram()[]` 生产点，见 §5） |
 | `samus/death.rs` | 0 | :56 | — | 5（全测试面） |
-| `samus/health_change.rs` | 0 | :79 | — | 5（全测试面） |
+| `samus/health_change.rs` | 0 | :79 | — | 4（全测试面） |
 | `samus/control.rs` / `integrators.rs` / `mod.rs` / `tests.rs` | 0 | — | — | 0 |
 | **合计（本批生产面）** | **75** | | | 全量 **909 处 / 903 行**（生产 75 + 测试 834） |
 
@@ -101,7 +102,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 ### 3.2 69 处逐点清单（按子域归并，行号为实测）
 
-**A. 位置 / 速度 / 加速度（Samus 结构体，13 处）**
+**A. 位置 / 速度 / 加速度（Samus 结构体，14 处）**
 - `handler.rs:188/:213` `write(SAMUS_SPEED_X_I, 0)`、`:189/:214` `write(SAMUS_SPEED_X_F, 0)`（StopHorzMovement 两处）→ `Samus::set_speed_x(0)` / `set_speed_sub_pixel_x(0)`
 - `handler.rs:232` `read(SAMUS_SPEED_Y_I)` → `Samus::speed_y()`
 - `handler.rs:514` `read(SAMUS_Y)`、`:516` `read(SAMUS_HI)` → `Samus::y()` / `hi()`
@@ -112,7 +113,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - `physics.rs:131` `read(SAMUS_ACCEL_Y)` → `Samus::accel_y()`
 - `physics.rs:152` `write(SAMUS_ACCEL_Y, 0x1A)` → `Samus::set_accel_y(0x1A)`
 
-**B. 朝向 / 输入（17 处）**
+**B. 朝向 / 输入（15 处）**
 - `handler.rs:154/:245/:248/:306/:311/:379/:465` `read(JOY1_STATUS)` → **新增 `joy1_status()`**
 - `handler.rs:303` `read(JOY1_RETRIG)` → 复用 `joy1_retrig()`（`frame/memory.rs:1445`，已存在、当前未在此处使用）
 - `handler.rs:279` `read(SAMUS_DIR)` → 复用 `samus_dir()`（`frame/memory.rs:789`）
@@ -120,11 +121,13 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - `handler.rs:505/:570/:668` `read(SAMUS_DIR)` → 复用 `samus_dir()`
 - `handler.rs:166` `write(SAMUS_DIR, x)` → **新增 `set_samus_dir()`**
 
-**C. 状态旗（6 处）**
-- `handler.rs:84` `write(IS_SAMUS, 1)`、`:86` `write(IS_SAMUS, 0)` → **新增 `is_samus()` / `set_is_samus(bool)`**
+**C. 状态旗（8 处：7 真实调用 + 1 注释 phantom）**
+- `handler.rs:84` `write(IS_SAMUS, 1)`、`:86` `write(IS_SAMUS, 0)` → **新增 `set_is_samus(bool)`（setter-only，无生产读点）**
 - `handler.rs:259` `read(SAMUS_IN_LAVA)` → **新增 `in_lava()`**
 - `handler.rs:278` `read(SAMUS_ON_ELEVATOR)`、`physics.rs:142` `read(SAMUS_ON_ELEVATOR)` → 复用 `Samus::on_elevator()`（`state.rs:511`）
 - `physics.rs:143` `read(ON_FROZEN_ENEMY)` → **新增 `on_frozen_enemy()`**
+- `handler.rs:622` `read(SAMUS_GEAR)` → 复用 `samus_gear()`（`frame/memory.rs:1434`，已存在）
+- `physics.rs:148` 注释 phantom（原 `read_ram(ON_FROZEN_ENEMY)` 注释行）→ 迁移时一并改写为访问器调用形式，不单独计入门禁点
 
 **D. 声音延时（4 处）**
 - `handler.rs:353` `read(addr)`、`:355` `write(addr, 0x09)`、`:360` `write(addr, wd-1)`、`:367` `write(addr, v)`（`addr = WALK_SOUND_DELAY = 0x0053`，私有常量在 `:338`）→ **新增 `walk_sound_delay()` / `set_walk_sound_delay(v)`**；`:365 fn set_walk_sound_delay` free fn 收敛为访问器调用（或删，测试 helper `:372` 一并收口）
@@ -170,7 +173,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 | 访问器 | 地址 | 方向 | asm 锚 | 生产消费点 |
 |---|---|---|---|---|
-| `is_samus() -> u8` / `set_is_samus(bool)` | `$0055` | R/W | CR:570 / SE 2711、2714 | handler.rs:84、:86 |
+| `set_is_samus(bool)`（setter-only，**getter 延后**） | `$0055` | W | CR:570 / SE 2711、2714 | handler.rs:84、:86（全仓无 `$0055` 生产读点，加 getter 即死 API） |
 | `joy1_status() -> u8` | `$0014` | R | CR:489 / SE 2887、2894、2949、3039、3393、3809 | handler.rs:154、:245、:248、:306、:311、:379、:465 |
 | `set_samus_dir(v: u8)` | `$004D` | W | CR:562 / SE 2763、2960、3409 | handler.rs:166、:321 |
 | `in_lava() -> u8` | `$0064` | R | CR:596 / SE 2905、3493 | handler.rs:259 |
@@ -189,9 +192,9 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 | 子域 | 点数 | 依赖 | 风险 |
 |---|---|---|---|
-| A 位置/速度/加速度 | 13 | 全部现成 `Samus` 方法 | 低（i8/u8 类型对齐） |
-| B 朝向/输入 | 17 | 现成 `samus_dir()`/`joy1_retrig()` + 新增 `joy1_status()`/`set_samus_dir()` | 低 |
-| C 状态旗 | 6 | 现成 `on_elevator()` + 新增 `is_samus`/`in_lava`/`on_frozen_enemy` | 低 |
+| A 位置/速度/加速度 | 14 | 全部现成 `Samus` 方法 | 低（i8/u8 类型对齐） |
+| B 朝向/输入 | 15 | 现成 `samus_dir()`/`joy1_retrig()` + 新增 `joy1_status()`/`set_samus_dir()` | 低 |
+| C 状态旗 | 8（7 真实 + 1 注释 phantom） | 现成 `on_elevator()`/`samus_gear()` + 新增 `set_is_samus`/`in_lava`/`on_frozen_enemy` | 低 |
 | D 声音延时 | 4 | 新增 `walk_sound_delay`/`set_walk_sound_delay` | 中（free fn + 私有常量 + 测试 helper 三处收口） |
 | E 射弹对象面 | 34 | 全部现成 `mem.object()` | 中（base 偏移→`Object` 字段映射需单测逐字节对齐） |
 
@@ -204,16 +207,16 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - `python3 tools/raw_surface.py --write`：total **835 → 760**（handler 69→0、physics 6→0）。若保留 `physics.rs:148` 注释则为 **761**（注释被正则命中）——**必须删/改写该注释**才能到 760，并在 commit 说明。
 - `gates/cli.py arch-coupling`：samus 域 **513 → 487**（移除 26 个被计数点：handler lit 2 + sym 22、physics sym 2；`read_ram(addr)`/`read_ram(base)`/本地常量写法本就不在 arch-coupling 计数内，`health_change.rs` direct 2 与 `state.rs` direct 1 非本批）。
 - `cargo test -p game-core --lib` 全绿；`python3 gates/cli.py check` = PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1；`trace` 不回退（26 条，1 失败记账容忍）；L4 smoke 三案读数不劣于迁移前。
-- `handler.rs:84` 是 `tools/nes_map_check.py` `PIECES`（`:161` 起；该条目在 `:173`）硬编码行号指针，`_line_problem`（`:93` 起）要求该行非空非纯注释 ⇒ 迁移后 **:84 必须仍是代码行**（`mem.set_is_samus(true);` 即可），否则 `nes-map` 门禁红。
+- `handler.rs:84` 是 `tools/nes_map_check.py` `PIECES`（`:161` 起；该条目在 `:173`）在**genesis 建账时**硬编码的行号指针（日常 `--write` 走 `_inherited_refs` 继承旧账本，当前 `data/status/nes_map.json` 已不含该指针，check 不评估）。仍按「**genesis 重建时该行必须是代码行**」执行：迁移后 `:84` 保留非空代码行（`mem.set_is_samus(true);`），不靠注释占位。
 
 ### 6.2 变异判据（逐项必红）
 
-1. `is_samus()` 地址 `$0055 → $0054` ⇒ `update_samus` 置/清 1 的测试红；
-2. `set_is_samus(true/false)` 写值反转 ⇒ `update_samus` 测试红；
+1. `set_is_samus()` 地址 `$0055 → $0054` ⇒ **新增固定地址观察测试**（`set_is_samus(true)` 后断言 `read_ram(0x0055) == 1`）红；现有 `update_samus_spine_face` 只观察 update 后归零，不足以捕获地址漂移；
+2. `set_is_samus(true/false)` 写值反转 ⇒ `update_samus_spine_face` 测试红；
 3. `joy1_status()` `$0014 → $0015` ⇒ 依赖按钮位的测试（`samus_stand_action_table_transitions` 等）红；
-4. `set_samus_dir()` 地址 `$004D → $004E` ⇒ 转身/弹朝向测试红；
+4. `set_samus_dir()` 地址 `$004D → $004E` ⇒ `midair_steering_full_sets_jump_anim`（断言 `read_ram(SAMUS_DIR)==1`）红；「弹朝向测试」用 raw write 设 SAMUS_DIR，捕获不到本变异，不列入判据；
 5. `walk_sound_delay` 重载值 `0x09 → 0x08` ⇒ `tests_walk_sound_delay` 红；
-6. `on_frozen_enemy()` `$007D → $007C` ⇒ 双旗门测试红；
+6. `on_frozen_enemy()` `$007D → $007C` ⇒ **新增双旗门读点测试**（写 `$007D=1` 后调 `vert_accelerate`，断言 accelY 不推进）红；现有测试无 `$007D=1` 读点，本判据依赖新增用例；
 7. `mem.object(slot >> 4)` 槽号 `>>4 → >>5` ⇒ 弹槽写入测试（`fire_samus_projectile_places_bullet_at_arm_cannon`）红。
 
 ## 7. 风险与假设区
@@ -223,17 +226,17 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - 生产面切分位置（handler :675 非 :371；physics :155 非 :155 之外的 1790/1855 等后续 cfg）；
 - raw_surface 现值 835（非 837）；目标 760（非 762）；
 - 69 处 = 行 84-367 的 23 处 + 379-668 的 46 处（非「20 源行」清单）；
-- 全量口径：`read_ram(|write_ram(` 出现 **909 处 / 903 行**（非 974）；含 `read_wram(`/`write_wram(` 与 `.ram()[]`/`.wram()[]` 的宽口径为 **981 处**（生产 77 + 测试 904），本批不迁宽口径多出的 2 处生产点（`state.rs` 1 处 `.ram()[]`、`handler.rs` 1 处 `read_wram`）。
+- 全量口径：`read_ram(|write_ram(` 出现 **909 处 / 903 行**（非 974）；含 `read_wram(`/`write_wram(` 与 `.ram()[]`/`.wram()[]` 的宽口径为 **981 处**（生产 77 + 测试 904），宽口径生产 77 = 75 raw + `state.rs:438`（`.ram()[]`，生产）+ `handler.rs:374`（`.ram()[]`，`#[cfg(test)]` helper）；本批不迁这 2 处。
 
 ### 7.2 假设区（语义未完全证，不进结论）
 
 1. **`WalkSoundDelay`（$0053）无 asm 注释**（CR:568 只有 `WalkSoundDelay db ;$53`）。语义「走路音效倒计时（初值 $09、每帧 dec、归零播 SFX 后重载）」为 **B 级**（SE 2825-2826 / 2925-2930 的代码流推断），不是 asm 注释背书。本批只做「读写地址/数值不变」的等价迁移，行为一致性由 L3/L4 对拍守，不在本文断言。
 2. **`SamusInLava`/`OnFrozenEnemy`/`SamusOnElevator` 的写点**（SE 7171 `sty`、SE 5121-5122 `sta`、SE 5143/5163 `inc`）本批不迁，本文只锁读点语义；其「站上/离开」的完整状态机属 `world`/`enemy` 域，跨模块契约不在本批。
-3. **`is_samus()` 的读点**：CR:570 注释给语义，SE 2711/2714 给写点，但本批**没有**读点（`UpdateSamus` 写完即 `dec`）。若 S2 只加 setter 会造出死 API——故访问器设计为 `set_is_samus(bool)` 单口，`is_samus()` 仅在测试/调试需要时加，并在 §4.1 标注「当前无生产读点」。**本项列为待 lead 裁定的开放问题**。
+3. **`is_samus()` 的读点**：CR:570 注释给语义，SE 2711/2714 给写点，但本批**没有**读点（`UpdateSamus` 写完即 `dec`）。若 S2 只加 setter 会造出死 API——故访问器设计为 `set_is_samus(bool)` 单口，`is_samus()` 仅在测试/调试需要时加，并在 §4.1 标注「当前无生产读点」。**lead 裁定（本批）**：只加 `set_is_samus(bool)` 单口，不加 `is_samus()` getter（避免死 API）；getter 若后续确有读点需求再随读点一起加，届时同步补进 §4.1。
 4. **`joy1_status()` 的位定义**取自 CR:485（bit7=A … bit0=Right）与 `hardware.asm:89/92`（BUTTON_RIGHT=%00000001、BUTTON_UP=%00001000），A 级。
 
 ### 7.3 门禁约束（S2 必须遵守）
 
-- **不得往 `ram_map.rs` 中部插常量**：`tools/nes_map_check.py` `PIECES`（:164-190）硬编码 `ram_map.rs:26/:34/:70/:73/:102` 与 `samus/handler.rs:84` 等行号指针，`_line_problem`（:93-110）校验越界/空行/纯注释 ⇒ 插行会移位破 `nes-map` 门禁。`WALK_SOUND_DELAY` 常量落 `frame/memory.rs` 局部常量。
+- **不得往 `ram_map.rs` 中部插常量**：`tools/nes_map_check.py` `PIECES`（:164-190）在 genesis 建账时硬编码 `ram_map.rs:26/:34/:70/:73/:102` 与 `samus/handler.rs:84` 等行号指针（日常 `--write` 继承旧账本、当前 check 不评估）；为免将来 genesis 重建失配，`WALK_SOUND_DELAY` 常量落 `frame/memory.rs` 局部常量，不插 `ram_map.rs`。
 - **`samus` 在 `ARCH_COUPLING_DIRS` 内**：新访问器不得放 `samus/` 或 `world/`（会造新 arch-coupling 点）；`frame/memory.rs` 与 `memmap/*` 不在扫描目录内。
-- **`Samus::get/set` 的回落**（`state.rs:431/:442`）走 `self.mem.ram()[addr & 0x7FF]` 直接索引，不经 `read_ram`、不进 raw_surface，但属 `samus` 域 `direct` 计数（现值 24 点）——本批不新增该面。
+- **`Samus::get/set` 的回落**（get `state.rs:438` 用 `self.mem.ram()[addr & 0x7FF]`，set `:445` 用 `ram_mut()`）走直接索引，不经 `read_ram`、不进 raw_surface，但属 `samus` 域 `direct` 计数（现值 24 点）——本批不新增该面。
