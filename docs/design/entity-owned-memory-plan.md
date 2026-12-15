@@ -423,10 +423,16 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 ## 8. 下一步
 
 1. **批次 0（纯文档 + 骨架，零风险）**：
-   - `data/status/entity_ownership.json` + `tools/entity_ownership.py`（350 B + 531 处裸调用归属表）；
-   - 立 `World`/`Samus`/`Oam`/`ApuLog`/`Render`/`Hud`/`Elevator`/`Title` 类型骨架（阶段 A）；
-   - 新建 `tools/ram_hex_diff.py`（ram.hex 逐字节比对门）；
-   - 新建 GameState 级边界恒等测试 `to_nes(from_nes(x)) == x`。
+   - ✅ `data/status/entity_ownership.json` + `tools/entity_ownership.py`（350 B 归属表；
+     `--check` 做覆盖与实体名两条机械对账）。**未做**：531 处裸调用的逐条归属表（待批次 1 按域出）；
+   - ✅ `crates/game-core/src/entity/mod.rs`：`GameState` + `World`/`Enemies`/`Enemy`/`Explosion`/
+     `Oam`/`ApuLog`/`FrameState`/`SharedZp`/`Hud`/`Elevator`/`Title` 类型骨架（阶段 A，零逻辑迁移）；
+     既有 typed face 以字段形式持有（8 个）；
+   - ✅ `tools/ram_hex_diff.py`（ram.hex 逐字节比对门）；
+   - ✅ 实体跨度判据（2 测，绿）：`World`/`Elevator`/`Hud`/`Render` 声明的字节跨度两两不相交、
+     合计 350 B（与 `entity_ownership.json` 一致）；
+   - ⬜ GameState 级边界恒等测试 `to_nes(from_nes(x)) == x`——**待批次 1**：`from_nes`/`write_nes`
+     是批次 1 的产物，骨架阶段无从测起。
 2. 批次 1（enemies/explosion）：阶段 B——按 §3.2 三件套推进，先做"实体持有 + 装载/投影"的最小闭环，
    跑通边界恒等与运行等价，再迁逻辑；
 3. 每批独立复核（证伪立场）通过后才算完成。
