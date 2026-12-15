@@ -106,7 +106,7 @@ Title 16 B 等，v3.4 更正），**必须给实体字段，不能直通**；14 
 | `Manager` 持有 `NesStorage`（`[u8; 0x800]` RAM + `[u8; 0x2000]` WRAM） | 所有状态在一个字节数组里 |
 | `Samus<'a> { mem: &'a mut Manager }` | Samus 不持有任何状态，只是全局内存的借用视图 |
 | `mem.enemy82()` / `mem.ctrl_shadow()` 等 typed 访问器 | 地址换成了方法名，**容器没变**；仍是"全局内存换皮" |
-| `data/status/nes_map.json`：face 2272 B = Owner 1922 + View 23 + **Unmodeled 197 + Undeclared 153** | **350 字节无 typed 归属**——其中 302 B 是实体活状态、48 B 是 6502 栈（v3.2 更正，见 §2.4 与文首 v3.2），实体化前必须先指定归属 |
+| `data/status/nes_map.json`：face 2272 B = Owner 1922 + View 23 + **Unmodeled 197 + Undeclared 153** | **350 字节无 typed 归属**——其中 288 B 是实体归属（v3.4：含只写位与 scratch）、14 B 零访问排除、48 B 是 6502 栈（见 §2.4 与文首 v3.4），实体化前必须先指定归属 |
 | 生产面裸调用 **531 处 / 20 文件**（raw-surface 门禁） | room_draw 112、elevator 93、projectile 63、boot 46、hud 36、room_load 36、nmi 30、spawn 26、oam 17、bridge 14、gfx 10、camera/mod 10、sound/hook 9、update 9、door 7、enemy_sprite 4、vram 4、camera/scroll 2、statue 2、engine 1 |
 
 ---
@@ -279,7 +279,7 @@ NES 原版用 zero-page 当"共享寄存器"，各例程反复读写同一批字
 除非在执行期记录；执行期记录 = 共享可变 scratch = 又是全局容器。**v3 取消该类**：
 zero-page 的 51 B（`$00-$11`）早已是 **Owner**（`zero_page_face.rs:1-60` 声明层），
 它们是**有 typed face 的状态**，不是"投影才存在的字节"。288 B 实体归属里没有 v2 那种整类 scratch（见 §2.4；v3.4 更正，原 278/308 为误计）；
-但 v3.3 已确认其中含少量只写位与 `$E0-$EF` 声音瞬时指针（docs/spec/sound-ram-face.md §1），按实际取证记，不笼统称活状态。
+但 v3.4 已确认其中含少量只写位与声音零页指针（`$E0-$E5` 瞬时 scratch 见 docs/spec/sound-ram-face.md §1/§2.4；`$E6-$E7/$EA-$ED` 见 §2.4 归属），按实际取证记，不笼统称活状态。
 
 ### 2.4 与 ROM 物理内存的映射（不丢 oracle；**288 B 实体归属 + 14 B 零访问排除 + 48 B 栈**，v3.4）
 
@@ -466,7 +466,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 |---|---|
 | **批次间依赖倒置**（enemies↔world↔samus↔frame↔render 互相要类型） | 每批拆阶段 A（类型骨架先行）+ 阶段 B（逻辑迁移）；批次 0 一次立齐所有实体类型骨架 |
 | **zero-page 共享字节无法用"每类自己的内存"表达**（$00/$01 跨 title+NMI+enemy 三域写） | 具名字段（`frame.ptr00: u16` 等），**不是**参数贯穿；多语义同址分别暴露 |
-| **288 B 实体归属里 274 B 是活状态**（对象池尾部 + MotherBrain status 等；v3.4 更正），不能"直通" | §2.4 已逐段给实体字段；批次 0 归属表（v3.4 更正为 288 B）作为分母 |
+| **288 B 实体归属**（对象池尾部 + MotherBrain status + Title 保留位等；v3.4 更正）不能"直通" | §2.4 已逐段给实体字段；批次 0 归属表（v3.4 更正为 288 B，14 B 零访问与 48 B 栈在分母之外）作为分母 |
 | 迁移过程中丢失 oracle 等价性 | 每批"装载→投影→边界恒等→运行等价"闭环先跑通，再迁逻辑 |
 | 工作量失控（架构级重写，非几百个调用点） | 分批推进，每批可独立验证与回滚；先小实体后大实体 |
 | 与现有 6 批工作冲突 | 明确 typed 访问器是过渡态，退场不保留兼容层；验证层重做成本已计入 |

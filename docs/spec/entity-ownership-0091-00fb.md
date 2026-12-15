@@ -2,7 +2,7 @@
 
 > 状态：**取证完成；归属已由 lead §9 裁定**（2026-12-16，decomp-analyst；v2 更正见 §9.2：清环写入 10 B 归 Title，实体分母 288 B）。
 > 范围：`$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= **103 B**。
-> 约束：本文只新建本文件；未修改任何代码、数据、门禁或其它文档，未 commit。
+> 约束：本文初稿只新建本文件；后续 v2 更正与 §9 裁定由 lead 同仓维护（已提交）。
 > 目标实体集合：`crates/game-core/src/entity/mod.rs:41-62` 的 `GameState` 字段
 > `samus / enemies / world / render / oam / apu_log / frame / shared_zp / hud / elevator / title`
 > 与 8 个既有 typed face（`entity/mod.rs:54-61`：SamusProjectileFace / SoundInitFlags / HealthChange /
@@ -36,7 +36,7 @@
    是同址双义指针，必须一个存储 + 两个具名视图/访问器。
 6. **与已知说法的三处不符**（详见 §7）：
    - 计划 §2.4 称“302 B 里 0 字节是 scratch、全是活状态”；实际 **14 B 无任何 gameplay 访问**（另 10 B 被清环写 0），
-     且 `$E0-$EF` 声音指针被既有 `docs/spec/sound-ram-face.md` 明确定义为瞬时 scratch。
+     且 `$E0-$E5` 声音指针被既有 `docs/spec/sound-ram-face.md` 明确定义为瞬时 scratch（该文不覆盖 `$E6-$E7/$EA-$ED`）。
    - 计划 v3.2 待办把 `$00B0-$00CF` 写成 `Mellows 4×8`；实际 `.union` 到 `$DF`，Title 分支从 `$B0`
      就开始覆盖，`$D0-$DF` 是 Title 分支独有字节。
    - 计划 v3.2 说重归属到 `World/Enemies/Title/Sound/…`，但 `GameState` 没有 `sound` 顶层实体
@@ -156,7 +156,7 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 5. **只写不读的 SpareMem（A 级，供 Q4 参考）**：
    - `prg0_title.asm` 对 `SpareMemB7/B8/BB/C5/C9/CB/CC/CD/CE/CF/D0/D1/D2/D3/D7` 都有 `sty/sta` 写点，
      但除 B7/B8 在“unused routine”中有读（`:536/:538`）外，其余未见读点；
-   - 这些不是零访问字节（有写），本批主建议仍给 `title`/`shared_zp` 保留位，未随 24 B 一起出账。
+   - 这些不是零访问字节（有写），本批主建议仍给 `title`/`shared_zp` 保留位，未随 14 B 一起出账。
 
 ### 2.3 当前 `Elevator 103 B` 租约审计
 
@@ -473,7 +473,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 (c) 归 `frame`（现有 `frame/memory.rs` 是 raw-surface 汇聚点）。
 另外，v3.2 文本中的 “Sound/…” 不在当前实体集合里，需要同步更正。
 
-**Q4（零访问 SpareMem 是否出账 + 分母）**（已在 §9 裁定；v2 更正为 14 B / 288 B）
+**Q4（零访问 SpareMem 是否出账 + 分母）**（已在 §9 裁定；v2 更正为 14 B / 288 B；初稿正文如下，已被 §9/§9.2 取代）
 本批建议排除 24 B（清单见 §5.4），把实体分母从 302 B 降到 278 B；备选是保留 302 B、把 24 B 挂
 `title`/`shared_zp` 保留位。是否接受“零访问字节出账，分母下降”？另外，只写不读的
 `$D0-$D3/$D7` 以及 Title 分支里其它只写 SpareMem 是否也一并出账（会再减少分母）？
