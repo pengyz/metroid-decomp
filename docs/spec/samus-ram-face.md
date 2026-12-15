@@ -244,11 +244,12 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 - `tools/raw_surface.py --list | grep samus` = **0 行**；`data/status/raw_surface.json` total **835 → 760**（handler 69→0、physics 6→0，含 `:148` 注释 phantom 改写）。
 - `cargo test -p game-core --lib` = **1302 通过**（较 S1 前 1299 增 3 测）；`cargo test --workspace` = **1506**（基线已按流程 1503→1506 上调并留痕）。
-- `gates/cli.py arch-coupling`：samus 域 **513 → 487**（生产被计数点移除 26 = handler 24 + physics 2）；账本重生成 1893 → 1388 点，门禁 PASS。
+- arch-coupling（`gates/cli.py check` 内 arch-coupling 门；`arch-coupling` 不是独立子命令）：samus 域 **513 → 487**（生产被计数点移除 26 = handler 24 + physics 2）；账本重生成 1893 → 1388 点，门禁 PASS。
 - `gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`trace` 26 条 1 失败 2 记账容忍（`samus-move3.frames.jsonl` 0 字节，既有）。
 - 四条变异实测（改回后恢复）：①`set_is_samus` 地址漂移红 1；②`joy1_status` 地址漂移红 **9**（含 5 条 world 门链测试）；③`set_samus_dir` 地址漂移红 1；④`on_frozen_enemy` 地址漂移红 1（`on_frozen_enemy_reads_007d`）。
+- L4 smoke（emu 腿复用 2026-12-02 缓存）：`case-shootprobe-probe` **4/0**、`case-mechanism-door-transition` **6/0**、`case-leftwalk-probe` **6/0**，三案均 0 缺口阻塞 / 0 错误，与迁移前读数一致。
 
 **偏差登记（S2 实测发现的规格前提错误，已就地改判据）**
 
-1. **双旗门测试不可构造（§6.2 #6）**：S1 假设「写 `$007D=1` 调 `vert_accelerate` 应拦住重力」。实测 `samus_collision_with_solid_entities`（`physics.rs:881`，D976）在门读点之前**无条件清 `$007D=0`**，冻敌环（`:887-899`）只推 divergence `0x0D983` 不重设该旗；全仓 `ON_FROZEN_ENEMY` 生产写点仅 D976 一处且只写 0 ⇒ 门读点处恒 0、恒放行，「`$007D=1` 拦截」方向在当前 port 不可达。等效覆盖改为直接访问器地址自证测试（`on_frozen_enemy_reads_007d`），并把该门测改名为 `vert_accelerate_double_flag_gate_passes_when_flags_clear`（覆盖「旗清⇒门放行 `accel_y=0x1A`」读点）。
-2. **登记缺口（非本批范围，留后续批次）**：ROM 侧 `OnFrozenEnemy` 的置 1 写点（SE 7400/7604 一族）尚未移植，导致「冻敌时重力被挡」分支在 Rust 侧是死代码；Stage A 保真要求补齐，建议在 `enemy` 或 `world` 批次单独立卡。
+1. **双旗门测试不可构造（§6.2 #6）**：S1 假设「写 `$007D=1` 调 `vert_accelerate` 应拦住重力」。实测 `samus_collision_with_solid_entities`（`physics.rs:897`，D976）在门读点之前**无条件清 `$007D=0`**（写点 `:901`），冻敌环（`:905-912`）只推 divergence `0x0D983` 不重设该旗；全仓 `ON_FROZEN_ENEMY` 生产写点仅 D976 一处且只写 0 ⇒ 门读点处恒 0、恒放行，「`$007D=1` 拦截」方向在当前 port 不可达。等效覆盖改为直接访问器地址自证测试（`on_frozen_enemy_reads_007d`），并把该门测改名为 `vert_accelerate_double_flag_gate_passes_when_flags_clear`（覆盖「旗清⇒门放行 `accel_y=0x1A`」读点）。
+2. **登记缺口（非本批范围，留后续批次）**：ROM 侧 `OnFrozenEnemy` 的置 1 写点（`prg7_engine.asm:5143 inc OnFrozenEnemy`，D976 `@loop` 内；`SE 7400/7604` 是 `lda OnFrozenEnemy` **读点**）尚未移植，`samus/physics.rs:905-912` 冻敌环目前只推 divergence 占位，导致「冻敌时重力被挡」分支在 Rust 侧是死代码；Stage A 保真要求补齐，建议在 `enemy` 或 `world` 批次单独立卡。

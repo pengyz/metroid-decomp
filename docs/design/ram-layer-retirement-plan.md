@@ -67,7 +67,7 @@ flowchart LR
 | 2 | `pickup` | 63 处、1 文件，掉落物与「道具台」是新内容扩展的最小闭环 | **本批关闭**（PowerUps 面；S1–S3 各过独立复核；S4 见 `docs/spec/pickup-powerup-slot.md`）|
 | 3 | `title` | 141 处、3 文件，存档 UI 要读写它 | **本批关闭（面 A：VRAM 写串面）**；S1/S2 各过独立复核，S4 见 `docs/spec/title-temp-vram-face.md`；密码校验跨帧忙等其余面留别批 |
 | 4 | `sound` | 94 处（实测 130 处 raw 面 + 46 处 arch-coupling），音源格式替换的前提 | **本批关闭**（`$0600-$068D` 声音面 + zp `$E0-$E5` 指针具名化；S1/S2 各过独立复核；S4/S5 见 `docs/spec/sound-ram-face.md`；`apu_log` 未迁，符合计划约束） |
-| 5 | `samus` | 903 处，新动作（下蹲射击/蓄力/新变身）的主战场 | 与像素对拍强耦合，须逐子域切 |
+| 5 | `samus` | 903 处（实测生产面 **75 处**：handler 69 + physics 6；测试面 834 处留别批），新动作（下蹲射击/蓄力/新变身）的主战场 | **本批关闭**（生产面全迁；S1/S2 各过独立复核；S4/S5 见 `docs/spec/samus-ram-face.md` §7.4；登记缺口：OnFrozenEnemy 置 1 写点未移植，冻敌挡重力分支为死代码） |
 | 6 | `enemy` | 370 处，新敌人扩展 | 敌槽上限与原版 quirk（8 精灵/扫描线） |
 | 7 | `world` | 725 处，地图/房间扩展 | 与渲染与载房窗耦合最深，放最后 |
 | 8 | `ui` | 30 处，但全是写 OAM 的呈现代码 | 属呈现层，应随 P1a（`render::oam` 下沉）一起走，不是纯结构体化 |
