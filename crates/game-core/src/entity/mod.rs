@@ -18,6 +18,7 @@
 //! 地址常量只允许出现在 `from_nes`/`write_nes` 边界编解码（批次 1 起落地）。
 
 use crate::memmap::room_sprite_table_face::RoomSpriteTablesFace;
+use crate::memmap::storage::NesImage;
 use crate::memmap::samus_projectile_face::SamusProjectileFace;
 use crate::memmap::stack_page_face::StackPageFace;
 use crate::memmap::tile_blast_face::TileBlastFace;
@@ -64,6 +65,7 @@ pub struct GameState {
 /// 地址与字段证据集中在 [`enemy`] 模块（`refs/m1disasm/SRC/constants_ram.asm`），
 /// 本处只 re-export，避免同一结构两处声明漂移。
 pub use enemy::{Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram};
+use enemy::{ram_at, wram_at};
 
 /// `EnsExtra.status`——**复用既有类型**（`crate::enemy::state::EnemyStatus`），
 /// 本模块不另造同名 enum（避免两个同名类型）。
@@ -85,6 +87,41 @@ impl World {
         (0x004F, 4),
         (0x00FC, 2),
     ];
+
+    /// 装载：从 NesImage 读 World 拥有的 197 B（RAM 185 B 对象池尾部 + 7 B 滚动/相机
+    /// + WRAM 2 KB 房间缓冲）。
+    pub fn from_nes(img: &NesImage) -> Self {
+        let mut object_pool_tail = [0u8; 185];
+        object_pool_tail.copy_from_slice(&img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
+        let mut room_buffer = [0u8; 0x800];
+        room_buffer.copy_from_slice(&img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800]);
+        Self {
+            object_pool_tail: ObjectPoolTail(object_pool_tail),
+            room_buffer: RoomBuffer(room_buffer),
+            scroll_dir: img.ram[ram_at(0x0049)],
+            map_pos_y: img.ram[ram_at(0x004F)],
+            map_pos_x: img.ram[ram_at(0x0050)],
+            samus_scr_x: img.ram[ram_at(0x0051)],
+            samus_scr_y: img.ram[ram_at(0x0052)],
+            camera_fc: img.ram[ram_at(0x00FC)],
+            camera_fd: img.ram[ram_at(0x00FD)],
+        }
+    }
+
+    /// 投影：把 World 拥有的 197 B 写回 NesImage。
+    pub fn write_nes(&self, dst: &mut NesImage) {
+        let at = ram_at(0x0317);
+        dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.0);
+        let wat = wram_at(0x6000);
+        dst.wram[wat..wat + 0x800].copy_from_slice(&self.room_buffer.0);
+        dst.ram[ram_at(0x0049)] = self.scroll_dir;
+        dst.ram[ram_at(0x004F)] = self.map_pos_y;
+        dst.ram[ram_at(0x0050)] = self.map_pos_x;
+        dst.ram[ram_at(0x0051)] = self.samus_scr_x;
+        dst.ram[ram_at(0x0052)] = self.samus_scr_y;
+        dst.ram[ram_at(0x00FC)] = self.camera_fc;
+        dst.ram[ram_at(0x00FD)] = self.camera_fd;
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -260,5 +297,51 @@ mod tests {
         assert_eq!(e, 103);
         assert_eq!(h, 48);
         assert_eq!(r, 2);
+    }
+
+    /// World 装载/投影最小闭环：from_nes 读入的 197 B 经 write_nes 写回后逐字节相等，
+    /// 面外哨兵不被覆盖。
+    #[test]
+    fn world_roundtrip_is_byte_exact_and_touches_only_owned_faces() {
+        let mut img = NesImage::default();
+        // 哨兵：对象池尾部前后各 1 B
+        img.ram[ram_at(0x0317) - 1] = 0xAA;
+        img.ram[ram_at(0x0317) + 185] = 0xBB;
+        // 哨兵：房间缓冲后 1 B（wram[0] 在房间缓冲内，不能用）
+        img.wram[0x800] = 0xDD;
+        // 写入可识别模式
+        for i in 0..185u16 {
+            img.ram[ram_at(0x0317 + i)] = (i as u8).wrapping_mul(3).wrapping_add(7);
+        }
+        for i in 0..0x800u16 {
+            img.wram[wram_at(0x6000 + i)] = (i as u8).wrapping_mul(5).wrapping_add(11);
+        }
+        img.ram[ram_at(0x0049)] = 0x42;
+        img.ram[ram_at(0x004F)] = 0x10;
+        img.ram[ram_at(0x0050)] = 0x20;
+        img.ram[ram_at(0x0051)] = 0x30;
+        img.ram[ram_at(0x0052)] = 0x40;
+        img.ram[ram_at(0x00FC)] = 0x50;
+        img.ram[ram_at(0x00FD)] = 0x60;
+
+        let w = World::from_nes(&img);
+        let mut dst = NesImage::default();
+        w.write_nes(&mut dst);
+
+        // 逐字节相等
+        assert_eq!(w.object_pool_tail.0, img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
+        assert_eq!(w.room_buffer.0, img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800]);
+        assert_eq!(w.scroll_dir, 0x42);
+        assert_eq!(w.map_pos_y, 0x10);
+        assert_eq!(w.map_pos_x, 0x20);
+        assert_eq!(w.samus_scr_x, 0x30);
+        assert_eq!(w.samus_scr_y, 0x40);
+        assert_eq!(w.camera_fc, 0x50);
+        assert_eq!(w.camera_fd, 0x60);
+
+        // 面外哨兵不被覆盖
+        assert_eq!(dst.ram[ram_at(0x0317) - 1], 0, "哨兵前字节未被写");
+        assert_eq!(dst.ram[ram_at(0x0317) + 185], 0, "哨兵后字节未被写");
+        assert_eq!(dst.wram[0x800], 0, "WRAM哨兵后字节未被写");
     }
 }

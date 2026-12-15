@@ -65,13 +65,13 @@ pub const WRAM_SPAN: u16 = 0x100;
 
 /// RAM 槽在 2KB 镜像里的起始下标（`$0400 & 0x7FF`）。
 #[inline]
-fn ram_at(addr: u16) -> usize {
+pub(crate) fn ram_at(addr: u16) -> usize {
     usize::from(addr & 0x7FF)
 }
 
 /// WRAM 槽在 `NesImage::wram`（`$6000-$7FFF`）里的起始下标。
 #[inline]
-fn wram_at(addr: u16) -> usize {
+pub(crate) fn wram_at(addr: u16) -> usize {
     usize::from(addr - 0x6000)
 }
 
