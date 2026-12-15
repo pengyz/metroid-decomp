@@ -556,8 +556,8 @@ mod tests {
             assert_eq!(
                 dst.wram[wram_at(WRAM_ENS_BASE) + i],
                 src.wram[wram_at(WRAM_ENS_BASE) + i],
-                "WRAM 面第 {i} 字节（$6A{:02X}）往返不一致",
-                0xF4 + i
+                "WRAM 面第 {i} 字节（${:04X}）往返不一致",
+                u32::from(WRAM_ENS_BASE) + i as u32
             );
         }
         // 面外哨兵未被覆盖。
@@ -605,7 +605,7 @@ mod tests {
         assert!(used.iter().all(|&u| u), "RAM 面 256 B 未被槽集完整覆盖");
     }
 
-    /// `+12 spare1C`（asm Unused）必须原样往返——它在运行时被当 scratch 用，
+    /// `+12 spare1C`（asm `spare1C db ; Unused`，constants_ram.asm:139）必须原样往返——
     /// 解码后丢掉会让实体状态与镜像不一致。
     #[test]
     fn spare1c_roundtrip_preserves_unused_byte() {
