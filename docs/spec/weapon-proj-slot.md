@@ -1,6 +1,6 @@
 # 弹体槽结构体化：字段契约与迁移步骤
 
-> 状态：S1 通过（修订版），S2 已实现待复核。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
+> 状态：S1、S2 均通过对抗复核；S3 消费者迁移进行中。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
 > 上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
 
 ## 摘要
@@ -67,7 +67,7 @@ A 级补充（asm 实体，非代码注释自证）：
 | 步 | 动作 | 交付 | 复核点 |
 |---|---|---|---|
 | S1 | 盘点与字段契约（本文件） | 本文件 | 字段偏移/证据行号；是否承认既有 `SamusProjectileFace` |
-| S2 ✅ | face 升级为真源：`SamusProjectileFace` 从「旁路视图」改为唯一持有者，`snapshot_nes()` 改为向它投影 | `samus_projectile_face.rs` + `state.rs` | 是否只有一个 Owner；`decode/encode` 与 `get_byte/set_byte` 是否仍互为镜像 |
+| S2 ✅ 通过复核 | face 升级为真源：`SamusProjectileFace` 从「旁路视图」改为唯一持有者，`snapshot_nes()` 改为向它投影 | `samus_projectile_face.rs` + `state.rs` | 是否只有一个 Owner；`decode/encode` 与 `get_byte/set_byte` 是否仍互为镜像 |
 | S3 | 消费者迁移：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
 | S4 | 等价验证 | 单测 + sem 抽样 | 三槽逐帧字节一致；`DieDelay`/`speed` 行为不变 |
 | S5 | 门禁与提交 | 提交 | `check` PASS；判据用 `raw-surface` 账本或「弹体槽相关裸地址计数脚本」，不用 `no-raw-addr`（它不监控 `$03D0`） |
