@@ -1,0 +1,164 @@
+{
+  "schema": "entity-ownership-v1",
+  "source": "data/status/nes_map.json",
+  "total_bytes": 350,
+  "entries": [
+    {
+      "start": 51,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/room_ram.rs:162",
+      "refs": [
+        "crates/game-core/src/world/room_ram.rs:162"
+      ]
+    },
+    {
+      "start": 55,
+      "len": 2,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/room_ram.rs:162",
+      "refs": [
+        "crates/game-core/src/world/room_ram.rs:162"
+      ]
+    },
+    {
+      "start": 57,
+      "len": 2,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/room_ram.rs:162",
+      "refs": [
+        "crates/game-core/src/world/room_ram.rs:162"
+      ]
+    },
+    {
+      "start": 73,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/memmap/ram_map.rs:75（SCROLL_DIR=$0049）",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 79,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/memmap/ram_map.rs:308（MAP_POS_Y=$004F）",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 80,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/memmap/ram_map.rs:307（MAP_POS_X=$0050）",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 81,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/memmap/ram_map.rs:326（SAMUS_SCR_X=$0051）",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 82,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/memmap/ram_map.rs:330（SAMUS_SCR_Y=$0052）",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 145,
+      "len": 2,
+      "kind": "undeclared",
+      "entity": "Elevator",
+      "evidence": "crates/game-core/src/world/elevator.rs:425",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 151,
+      "len": 101,
+      "kind": "undeclared",
+      "entity": "Elevator",
+      "evidence": "crates/game-core/src/world/elevator.rs:425（含 MotherBrain status $0098-$009F）",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 252,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/camera/mod.rs:96",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 253,
+      "len": 1,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/camera/mod.rs:96",
+      "refs": [
+        "crates/game-core/src/world/camera/mod.rs:96"
+      ]
+    },
+    {
+      "start": 254,
+      "len": 2,
+      "kind": "undeclared",
+      "entity": "Render",
+      "evidence": "crates/game-core/src/world/room_load.rs:32（PPUMASK_ZP）",
+      "refs": [
+        "world/room_load.rs:32",
+        "present_nes/vram.rs:35",
+        "frame/memory.rs:198"
+      ]
+    },
+    {
+      "start": 464,
+      "len": 48,
+      "kind": "undeclared",
+      "entity": "Hud",
+      "evidence": "crates/game-core/src/ui/hud.rs:47（读 $010A/$010B 写 $0200+x）",
+      "refs": [
+        "ui/hud.rs:47",
+        "frame/memory.rs:198"
+      ]
+    },
+    {
+      "start": 791,
+      "len": 185,
+      "kind": "unmodeled",
+      "entity": "World",
+      "evidence": "crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16；$0317 起 185 B = 对象池尾部门/子弹/道具）",
+      "refs": [
+        "crates/game-core/src/world/object.rs:11"
+      ]
+    }
+  ]
+}

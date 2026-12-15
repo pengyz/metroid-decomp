@@ -66,12 +66,13 @@
 ```rust
 pub struct GameState {
     pub samus:     Samus,
-    pub enemies:   Enemies,          // 见下（5 个数组 + WRAM 扩展）
+    pub enemies:   Enemies,          // 见下（12 个双存储面槽 + 4 个爆散 + 2 个 boss 槽）
     pub world:     World,            // 房间 / 滚动 / 地形 / 房间缓冲 / 对象池尾部
     pub render:    Render,           // PPU：CHR 8KB + nametable + palette + scroll + ppuctrl + ppumask + mirror
     pub oam:       Oam,              // $0200-$02FF（256 B 精灵表）
     pub apu_log:   ApuLog,           // APU $4000-$4017 写日志（写序/写次/字节值保真）
-    pub frame:     FrameState,       // 帧计数 / 手柄 / 区域 / NMI / 中断相位
+    pub frame:     FrameState,       // 帧计数 / 手柄 / 区域 / NMI / 中断相位 / 迭代级状态（iter_gates、work_cycles、lag_phase）
+    pub shared_zp: SharedZp,         // 跨例程/跨帧共享的 zero-page 具名字段（ptr00/ptr01/ptr02/temp00…，见 2.3 class B）
     pub hud:       Hud,              // $01D0-$01FF（HUD 暂存，48 B）
     pub elevator:  Elevator,         // $0091-$0092 + $0097-$00FB（含 MotherBrain status $0098-$009F）
     pub title:     Title,            // 控制面状态机（见 2.1.3）
@@ -123,17 +124,25 @@ pub struct Samus {
 WRAM 侧扩展（`crates/game-core/src/state.rs:102-110`）：`$6AF4 + slot*16`，每槽 16 B = `Enemy` 7 B
 （`$6AF4-$6AFA`）+ `EnemyExtra` 9 B（`$6AFB-$6B03`，**含 `$6B03 data1F`**）。
 
+**归属裁定（v3.1，R2）**：`Enemy` 是**单 struct、双存储面**——每个 `Enemy` 槽同时拥有
+RAM 面 16 B（`$0400 + i*16`）与 WRAM 面 16 B（`$6AF4 + i*16`），共 32 B。
+v3 曾拆成 `ens:[Enemy;6]`（RAM）+ `extra:[EnemyExtra;12]`（WRAM），导致 `$6B02 type_flags`
+（offset14，落在 `EnemyExtra` 的 9 B 区间 `$6AFB-$6B03` 内）被两个 struct 同时声明。
+**选 (A)：`Enemy` 单 struct 拥有 RAM+WRAM，删 `extra` 数组**，EnsExtra 的 9 B 字段全部并入 `Enemy`。
+与现有 `enemy/state.rs` 的 `Enemy = EnsExtra 16 B` 句柄一致，改名成本最低。
+
 ```rust
 pub struct Enemies {
-    ens:         [Enemy; 6],        // $0400 + i*16
-    projectiles: [Enemy; 6],        // $0460 + i*16（同 En 布局）
-    explosions:  [Explosion; 4],    // $04C0 + i*8（8 B，字段集不同）
+    slots:      [Enemy; 12],      // 每槽双存储面：RAM $0400+i*16 + WRAM $6AF4+i*16
+                                   //   i=0..5 → Ens（$0400-$045F）
+                                   //   i=6..11 → EnProjectiles（$0460-$04BF，同 En 布局）
+    explosions: [Explosion; 4],    // $04C0 + i*8（8 B，字段集不同）
     mother_brain: Enemy,            // $04E0（1 槽）
     mellow:      Enemy,             // $04F0（1 槽）
-    extra:       [EnemyExtra; 12],  // WRAM $6AF4 + i*16
 }
 
 pub struct Enemy {
+    // ── RAM 面 $0400+i*16 ──
     status: EnemyStatus,     // 具名类型
     y: u8, x: u8,            // Ens Y/X（**不臆造 Position/Speed 类型**）
     speed_y: u8, speed_x: u8,
@@ -143,6 +152,7 @@ pub struct Enemy {
     speed_subpixel_x: u8,
     movement_index: u8,      // $0408 —— MOVEMENT_INDEX=8（enemy/state.rs:20-26）
     delay: u8,               // $0409
+    // ── WRAM 面 $6AF4+i*16（EnsExtra 16 B = Enemy 7 B + EnemyExtra 9 B）──
     type_flags: u8,          // $6B02 —— 位域，保持 u8（&0x0F/&0x1F/&0x3F 皆有）
     // …其余字段名沿用现有 Ens/EnsExtra 的语义命名，逐条给 asm 证据指针
 }
@@ -160,9 +170,12 @@ pub struct Enemy {
 
 **2.1.3 控制面（~20 个 Manager 字段，`state.rs:135-215`）**：
 
-`title_cursor` / `title_spin` / `deferred_screen_on` / `check_password_pending` / `iter_gates` /
-`work_cycles` / `lag_phase` / `room_load_*` / `room_draw_*` 等——它们是**状态机状态**，不是地址映射，
-全部收进 `Title`（或按域拆 `RoomLoadState`/`RoomDrawState` 子结构），**不再挂在 `Manager` 上**。
+`title_cursor` / `title_spin` / `deferred_screen_on` / `check_password_pending` / `room_load_*` /
+`room_draw_*` 等——它们是**状态机状态**，不是地址映射，按域收进 `Title` / `RoomLoadState` /
+`RoomDrawState` 子结构，**不再挂在 `Manager` 上**。
+
+**归属订正（v3.1，R5）**：`iter_gates` / `work_cycles` / `lag_phase` 是**帧/迭代级状态**（不是标题态），
+归 `FrameState`；`Title` 只收真标题态（`title_cursor`/`title_spin`/`deferred_screen_on`/`check_password_pending`）。
 
 ### 2.2 三条规则
 
@@ -228,9 +241,9 @@ impl Enemy {
 |---|---|---|---|---|
 | **Unmodeled 197 B** | `$0317-$03CF` | 185 | **对象池尾部**（门/子弹/道具，`object.rs:11` `OBJECTS_BASE=0x0300`/`SLOT_STRIDE=16`） | `World` 字段（活状态） |
 | | `$0033/$0037-$0038/$0039-$003A` | 5 | room_ram 相关（`room_ram.rs:162`） | `World` 字段 |
-| | `$0049` | 1 | 对象全局 | `ObjectGlobals` |
-| | `$004F-$0052` | 4 | 对象全局 | `ObjectGlobals` |
-| | `$00FC/$00FD` | 2 | camera（`camera/mod.rs:96`） | `World`（camera） |
+| | `$0049` | 1 | **Camera**：`SCROLL_DIR=$0049`（`ram_map.rs:75`） | `World`（camera） |
+| | `$004F-$0052` | 4 | **Camera**：`MAP_POS_Y=$004F`/`:308`、`MAP_POS_X=$0050`/`:307`、`SAMUS_SCR_X=$0051`/`:326`、`SAMUS_SCR_Y=$0052`/`:330` | `World`（camera） |
+| | `$00FC/$00FD` | 2 | **Camera**（`camera/mod.rs:96`） | `World`（camera） |
 | **Undeclared 153 B** | `$0097-$00FB` | 101 | **MotherBrain status 联合区 `$0098-$009F` + skree 弹 `$00A0` + 杂项**（`elevator.rs:425`、`update.rs:75`、`elevator.rs:159-160`） | `Elevator` 字段 |
 | | `$01D0-$01FF` | 48 | **HUD 暂存**（`hud.rs:47` 读 `$010A/$010B` 写 `$0200+x`） | `Hud` 字段 |
 | | `$0091-$0092` | 2 | elevator（`elevator.rs:425`、`update.rs:75`、`elevator.rs:159-160`） | `Elevator` 字段 |
@@ -324,7 +337,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
      `gates/cli.py:2615-2625`），与 RAM 实体化**无关** ⇒ **不需要任何改动**；
    - `raw-surface` / `no-raw-addr` / `arch-coupling`：都是"字面量/调用计数只减不增"棘轮，
      实体化后自然归零 ⇒ **只需重基线**（`--write` 刷新 `raw_surface.json`、`no_raw_addr.json`、
-     `arch_coupling.json`），**不改判据**；
+     `data/status/arch_coupling_allowlist.json`，`gates/cli.py:2084 ARCH_COUPLING_REL`），**不改判据**；
    - 任何基线变更须**单独 commit + 基线影响说明**（AGENTS.md §5）；
 7. 不加"同域直改违规"类文本扫描门禁；域隔离由 `pub(crate)`/私有可见性承担。
 
