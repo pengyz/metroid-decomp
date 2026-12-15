@@ -1451,6 +1451,38 @@ mod tests_mss {
     /// · 逐地址：读径 == 输入字节（回灌真发生）且 storage == 0（整段拷贝被抹掉）；
     /// · 全集：`{a | read(a) != storage[a]}` **等于**清单集合——多一个=漏清零，
     ///   少一个=漏回灌（两种情况都会让字节面变成第二真相/读回陈旧值）。
+    /// 各 typed 面的地址枚举必须**逐条包含**在 `TypedRestoreManifest` 里。
+    ///
+    /// 为什么单列：`restore_mss` 的回灌是逐面显式循环、清零走清单，两者若不同源，
+    /// 「清单漏接某个面」在 restore 时点因为 typed 与 storage 同值而**无法被差分看见**
+    /// （变异实验实测：删掉 `.chain(SamusProjectileFace::addrs())` 后全库仍全绿）。
+    /// 本测把「每个面的 addrs ⊆ 清单」钉死，漏接即红。
+    #[test]
+    fn every_typed_face_is_covered_by_restore_manifest() {
+        let manifest: Vec<u16> = TypedRestoreManifest::ram_addrs().collect();
+        let faces: Vec<(&str, Vec<u16>)> = vec![
+            ("SamusState", crate::samus::state::SamusState::TYPED_ADDRS.to_vec()),
+            ("HealthChange", crate::samus::health_change::HealthChange::ADDRS.to_vec()),
+            ("SamusVitals", crate::memmap::samus_vitals_face::SamusVitals::ADDRS.to_vec()),
+            ("SoundInitFlags", crate::sound::state::SoundInitFlags::ADDRS.to_vec()),
+            ("ObjectGlobals", crate::frame::Manager::world_object_global_addrs().collect()),
+            ("ScrollBlocks", crate::frame::Manager::world_scroll_blocks_addrs().collect()),
+            ("OamShadow", crate::render::oam_shadow::OamShadow::addrs().collect()),
+            (
+                "SamusProjectileFace",
+                crate::memmap::samus_projectile_face::SamusProjectileFace::addrs().collect(),
+            ),
+        ];
+        for (name, addrs) in faces {
+            for a in addrs {
+                assert!(
+                    manifest.contains(&a),
+                    "{name} 的地址 {a:#06X} 不在 TypedRestoreManifest：restore 会留下陈旧字节面"
+                );
+            }
+        }
+    }
+
     #[test]
     fn typed_manifest_exactly_covers_bypass_face_and_carves_out_storage() {
         let ram = nonzero_face(0x800);

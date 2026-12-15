@@ -86,7 +86,7 @@ impl Manager {
             }
         }
         // Samus 弹体槽（`$03D0-$03FF`）typed 域投影（3 槽 × 16 B）。
-        for a in 0x03D0u16..0x0400 {
+        for a in crate::memmap::samus_projectile_face::SamusProjectileFace::addrs() {
             if let Some(v) = self.samus_projectiles.get_byte(a) {
                 img.ram[a as usize & 0x7FF] = v;
             }

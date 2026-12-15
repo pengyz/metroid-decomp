@@ -16,8 +16,9 @@
 //!   `:9299-9303`（三槽逐个处理）、`:10086`、`:10222`（循环上界 `SamusProjectiles - Objects + sizeof - sizeof.0`）。
 //! - 行为面：`UpdateSamusProjectiles ; 07:D4BF`（`prg7_engine.asm:4273`，主循环 `:2500 jsr`）每帧推进三槽。
 //!
-//! 【本面只做声明】`world/`、`weapon/`、`samus/` 的读写路径一行不动；本面不接管访问，
-//! 也不改任何裸地址。字节真源仍是 `storage`（`Manager`），本结构是按需解码视图。
+//! 【真源】RAM 层退役第 1 批 S2（`docs/spec/weapon-proj-slot.md`）起，本结构是
+//! `$03D0-$03FF` 的**唯一真相面**：`Manager.samus_projectiles` 持它，`read_ram/write_ram`
+//! 在归一化后分流到此，`snapshot_nes()` 单向投影回字节面，`storage` 不再持有这 48 B。
 //!
 //! 【与相邻面的边界】
 //! - `$0300-$0316`：Samus 本体（`Samus instanceof Object`，`constants_ram.asm:867`），
