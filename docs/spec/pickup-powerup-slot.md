@@ -2,7 +2,7 @@
 
 > 范围：RAM 层退役第 2 批（`pickup`）。本批只处理 **PowerUps 面**（2 槽 × 8 B）及其全部直接读写点（`pickup/spawn.rs` 四处、
 > `frame/tick.rs` 开机预置、`world/room_draw.rs` ⑫ 清屏段）；触碰到但属于别批的对象列在「不处理」表里。
-> 状态：S1 盘点与字段契约（首版被复核判 partial，已按必修项订正，待复审）。
+> 状态：**本批关闭**（S1 契约经 partial→订正→pass；S2 经两轮 partial 后 pass；S3 经 partial→两轮收口后 pass；S4 读数见末节，含 emu 腿复用披露）。
 
 ## 证据（A 级，bank:addr / 字节偏移）
 
@@ -33,12 +33,14 @@
 
 ## 本批消费者（S3 迁移目标）
 
+> 下表「文件:行」除 tick 行外均为**迁移前**（`989b8a83`）行号，便于与提交 diff 对照；迁移后位置见「S3 实施」。
+
 | 消费者 | 文件:行 | 现访问 | 迁移后 |
 |---|---|---|---|
 | `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍读裸 `read_ram(PPUCTRL_ZP) ^ read_ram(SCROLL_DIR)`（S3 未接 typed，面 `ctrl_shadow()/scroll_dir()` 存在但本处未用） |
 | `update_all_power_ups` 双槽扫描 | 同文件 `:213-219` | 4×`read_ram(0x748+slot+{0,1,2,3})` | typed 读 |
 | 拾取清槽 | 同文件 `:284` | `write_ram(0x748+slot, $FF)` | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
-| **首版漏列** `frame/tick.rs:414-418` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 覆盖：该测把两槽 `hi` 置 1（≠nt）令 ⑫ 早退，从而端到端观测本臂；变异实测 `$FF`→`$00` → 1287/1 红；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；`$FF` 实际来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` 的 LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
+| **首版漏列** `frame/tick.rs:414-418` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 覆盖：该测把两槽 `hi` 置 1（≠nt）令 ⑫ 早退，从而端到端观测本臂；变异实测 `$FF`→`$00` → 1287/1 红；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；最可能在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
 | **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/game-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
 | 空槽探测 | 同文件 `:175-177` | `read_ram(0x748/0x750)` | typed |
 

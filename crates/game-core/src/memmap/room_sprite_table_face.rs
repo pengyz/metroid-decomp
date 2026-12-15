@@ -769,7 +769,7 @@ mod tests {
         // `world/room_draw.rs:379-382` 的三个常量。
         assert_eq!(MEM0700_BASE, 0x0700, "room_draw::MEM0700");
         assert_eq!(PIPE_BUG_HOLES_BASE, 0x0728, "room_draw::PIPE_BUG_HOLES");
-        assert_eq!(POWER_UPS_BASE, 0x0748, "room_draw::POWER_UPS");
+        assert_eq!(POWER_UPS_BASE, 0x0748, "room_draw ⑫ 段（POWER_UPS 常量已删）");
         // `frame/memory.rs:1030` 的 `0x0758 + slot*8 + off`。
         for slot in 0..ZEBETITE_SLOTS {
             assert_eq!(
