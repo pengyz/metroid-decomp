@@ -85,6 +85,12 @@ impl Manager {
                 img.ram[a as usize & 0x7FF] = v;
             }
         }
+        // Samus 弹体槽（`$03D0-$03FF`）typed 域投影（3 槽 × 16 B）。
+        for a in 0x03D0u16..0x0400 {
+            if let Some(v) = self.samus_projectiles.get_byte(a) {
+                img.ram[a as usize & 0x7FF] = v;
+            }
+        }
         // OAM 整页（`$0200-$02FF`）typed 域投影（64 槽 × 4 B）。
         img.ram[0x200..0x300].copy_from_slice(self.oam.page());
         // 敌槽 typed 域（`EnsExtra` 前 7 字节）：`$6AF4` 在 WRAM 面 ⇒ 投影到 `wram`。
@@ -121,6 +127,10 @@ pub struct Manager {
     pub(crate) scroll_blocks: crate::world::scroll_blocks::ScrollBlocks,
     /// OAM 整页（`$0200-$02FF`）typed 状态。真相面；`snapshot_nes()` 投影回字节面。
     pub(crate) oam: crate::render::oam_shadow::OamShadow,
+    /// Samus 弹体槽（`$03D0-$03FF` 三槽 × `Object` 16 B）typed 状态。
+    /// 真相面；`snapshot_nes()` 投影回字节面。原为 `memmap` 旁路视图（卡 #138 声明层），
+    /// RAM 层退役第 1 批 S2 起升为唯一持有者（`docs/spec/weapon-proj-slot.md`）。
+    pub(crate) samus_projectiles: crate::memmap::samus_projectile_face::SamusProjectileFace,
     /// 敌槽 typed 状态（`EnsExtra` 前 7 字节 × 12 槽）。真相面；`snapshot_nes()` 投影回
     /// `$6AF4 + slot*16`。其余 `EnsExtra` 字节仍在 `storage`。
     pub(crate) enemies: [crate::enemy::state::SlotState; crate::enemy::state::SLOT_COUNT as usize],
@@ -215,7 +225,7 @@ pub struct Manager {
 
 impl Default for Manager {
     fn default() -> Self {
-        Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), intr_enabled: false,
+        Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), samus_projectiles: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), intr_enabled: false,
                title_cursor: 0, title_cursor_phase: 0, title_spin: 0, check_password_pending: false, deferred_screen_on: false, title_no_return: false,
                iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
                apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0, room_draw_cursor: None, room_draw_mode: crate::world::room_draw::RoomDrawMode::Off, check_name_table_resume: false,

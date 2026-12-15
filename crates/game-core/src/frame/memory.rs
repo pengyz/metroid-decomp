@@ -323,6 +323,8 @@ impl TypedRestoreManifest {
             .chain(crate::frame::Manager::world_object_global_addrs())
             .chain(crate::frame::Manager::world_scroll_blocks_addrs())
             .chain(crate::render::oam_shadow::OamShadow::addrs())
+            // Samus 弹体槽（`$03D0-$03FF`）：RAM 层退役第 1 批 S2 起由 typed 认领。
+            .chain(crate::memmap::samus_projectile_face::SamusProjectileFace::addrs())
     }
 
     /// WRAM 面 typed 地址迭代器（$6000-$7FFF，未做字节偏移变换）。
@@ -387,6 +389,12 @@ impl Manager {
             assert!(
                 mem.scroll_blocks.set_byte(a, ram[a as usize & 0x7FF]),
                 "`ScrollBlocks` 地址必须在 typed 域内"
+            );
+        }
+        for a in crate::memmap::samus_projectile_face::SamusProjectileFace::addrs() {
+            assert!(
+                mem.samus_projectiles.set_byte(a, ram[a as usize & 0x7FF]),
+                "`SamusProjectileFace` 地址必须在 typed 域内"
             );
         }
         for a in crate::sound::state::SoundInitFlags::ADDRS {

@@ -41,6 +41,10 @@ impl Manager {
         if let Some(v) = self.samus.get_byte(a) {
             return v;
         }
+        // Samus 弹体槽（`$03D0-$03FF`）：typed 真源在 `Manager.samus_projectiles`。
+        if let Some(v) = self.samus_projectiles.get_byte(a) {
+            return v;
+        }
         // `HealthChange`（`$006E/$006F`）：typed 真源在 `Manager.health_change`。
         if let Some(v) = self.health_change.get_byte(a) {
             return v;
@@ -78,6 +82,10 @@ impl Manager {
         }
         let a = addr & 0x7FF;
         if self.samus.set_byte(a, v) {
+            return;
+        }
+        // Samus 弹体槽（`$03D0-$03FF`）：写径同读径，落 typed 真相。
+        if self.samus_projectiles.set_byte(a, v) {
             return;
         }
         // `HealthChange`（`$006E/$006F`）：写径同读径，落 typed 真相。

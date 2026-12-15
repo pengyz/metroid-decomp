@@ -92,6 +92,11 @@ impl SamusProjectileFace {
         out
     }
 
+    /// 面内全部地址（`$03D0-$03FF`）——typed 清单枚举源（`TypedRestoreManifest`）。
+    pub fn addrs() -> impl Iterator<Item = u16> {
+        BASE..BASE + FACE_LEN
+    }
+
     /// 面内是否包含该地址（`$03D0-$03FF`）。
     pub fn contains(addr: u16) -> bool {
         addr >= BASE && addr < BASE + FACE_LEN
@@ -148,6 +153,18 @@ impl NesMapped for SamusProjectileFace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S2 判据：面是唯一真源——`write_ram` 落 typed、`storage` 保持为零、
+    /// `snapshot_nes()` 单向投影回去。三者缺一就会变成「双份真相」。
+    #[test]
+    fn face_is_truth_and_storage_stays_zero() {
+        let mut mem = crate::frame::Manager::default();
+        mem.write_ram(0x03D5, 0x1D); // 槽 0 `animResetIndex`
+        assert_eq!(mem.samus_projectiles.get_byte(0x03D5), Some(0x1D), "typed 真源");
+        assert_eq!(mem.read_ram(0x03D5), 0x1D, "读径走 typed");
+        assert_eq!(mem.ram()[0x03D5], 0, "storage 不得持有 typed 格");
+        assert_eq!(mem.snapshot_nes().ram[0x03D5], 0x1D, "投影单向生成");
+    }
 
     /// 几何与声明：48 B 一段 `Owner`，`contains` 边界正确。
     #[test]
