@@ -392,7 +392,8 @@
 1. **Ens/EnsExtra 字段访问器**（`y()`/`data05()` 等）：**放 `enemy/state.rs` 的 `impl Enemy`**（体内调 `self.get/set/getx/setx`，新行不含 `read_ram` 调用表达式 ⇒ 不新增 raw_surface 点也不新增 arch-coupling 点）。
 2. **全局/伪寄存器/临时量访问器**（`$81`/`$82`/`$00`/`$01`/`$85`/`$86`/`$FF`/`$A0-$AF`/`$0108`）：**放 `frame/memory.rs`**（不在 `ARCH_COUPLING_DIRS` 且 raw_surface 豁免；samus 批 §4 同款落点）。
 3. **爆炸池边界**（explosion.rs 23 处）与**敌槽边界**（state.rs 11 处）：**保持原位、声明豁免**（平行 `sound/state.rs` / `world/object.rs`）。
-   - **explosion.rs 豁免论证**：它是爆炸池唯一实现面，自带 `expl`/`explx` 偏移模块（`explosion.rs:26/:40`），`impl Explosion` 全部走 `self.addr()`/`self.eaddr()` + `self.mem.read_`/`write_` 字节层，平行 `world/object.rs`（对象池基址/槽步长唯一定义处，EXEMPT 注释明写「等价 enemy/state.rs」）。参数是 `self.addr()`/`self.eaddr()` 变量 ⇒ 生产 arch-coupling 点 0。
+   - **explosion.rs 豁免论证**：它是爆炸池**行为层唯一实现面**，自带 `expl`/`explx` 偏移模块（`explosion.rs:26/:40`），`impl Explosion` 全部走 `self.addr()`/`self.eaddr()` + `self.mem.read_`/`write_` 字节层，平行 `world/object.rs`（对象池基址/槽步长唯一定义处，EXEMPT 注释明写「等价 enemy/state.rs」）。参数是 `self.addr()`/`self.eaddr()` 变量 ⇒ 生产 arch-coupling 点 0。
+   - **与 `memmap/object_slot_face.rs` 的关系（避免误判）**：该文件也有一份 `pub mod expl`（`object_slot_face.rs:132`），但它是**声明/编码层**——其模块头明写「行为零变化：**业务层仍是唯一读写路径**」（`object_slot_face.rs:30`），只做 typed 声明 + `nesmap` 登记 + `decode/encode` 往返互检，业务不经过它读写。因此爆炸池的**读写路径**仍唯一在 `enemy/explosion.rs`，豁免成立；若后续要退役爆炸池字节层，应让 `impl Explosion` 改走 `ObjectSlotFace`，那是独立批次，不在本批。
 4. **state.rs 4 处字面量原语**（`:431/:436/:441/:446` 的 `0x0400`/`0x6AF4`）：改写为 `ENS_BASE`/`ENS_EXTRA_BASE` 常量（同址、行为不变）⇒ state 生产 arch 点 4→0，且是账本只减不增。
 
 **否决的替代方案**：
