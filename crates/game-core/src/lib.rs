@@ -11,6 +11,7 @@ pub use game_leaf::gap;
 // `unported!` 定义随 gap 迁入 game-leaf（宏的 `$crate` 因此指向 leaf）；core 侧保持同名入口。
 pub use game_leaf::unported;
 pub mod state;
+pub mod entity;
 pub mod enemy;
 pub mod frame;
 pub mod memmap;
