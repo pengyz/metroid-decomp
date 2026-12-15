@@ -1,6 +1,6 @@
 # 弹体槽结构体化：字段契约与迁移步骤
 
-> 状态：S1–S3 通过对抗复核；S4 等价验证完成（见末节）；S5 提交中。
+> 状态：S1–S3 通过对抗复核；S4 等价验证完成（见下方「S4 等价验证」节）；S5 提交完成。
 
 ## S4 等价验证（本批）
 
@@ -9,10 +9,15 @@
 | 单元/集成 | `cargo test -p game-core --lib` / `--workspace` | 1282 / 1486 全绿 |
 | 弹体路径帧对拍 | `tools/l4_diff_run.py run case-shootprobe-probe` | 一致 4 · 失配 0 |
 | 门弹命中路径 | `tools/l4_diff_run.py run case-mechanism-door-transition` | 一致 6 · 失配 0 |
-| 世界/房间载入路径 | `tools/l4_diff_run.py run case-leftwalk-probe` | 见本轮读数 |
+| 世界/房间载入路径 | `tools/l4_diff_run.py run case-leftwalk-probe` | 一致 6 · 失配 0 |
 | 段状态 | `gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
 
 判据：三条对拍用例在迁移前后逐帧一致（迁移只改「怎么访问字节」，不改访问哪些字节与顺序）；若有不一致则本批退回。
+
+**证据边界（必须如实读）**：这三条 L4 是**「当前 rust 二进制 vs 冻结 emu 参考」**，不是双侧实采。
+`tools/l4_diff_run.py` 的 emu 腿自 Mesen 退役（#322）后结构性不可跑（`tools/scenario_run.py:1406-1411` 在 `--emu != mesen` 时 raise，而 `tools/l4_diff_run.py:423` 不传 `--emu`），故 emu 腿三次都走「回落复用既有 `shots/`（锚校验通过：三 sha 与当前一致；产物未更新，prov 不重写）」，复用的是 `git_head=4432b7d5`（2026-12-02）、`mesen_sha256=ae43f143` 的产物；`--fresh-emu` 也不能强制实跑。
+因此本批的等价结论是「迁移后 rust 行为未漂离 2026-12-02 的参考」，逻辑上足够支撑「只改访问方式」，但不覆盖「参考本身是否仍对应当前 ROM 语义」。工具层缺陷（腿失败被静默记成「✅ 全部一致」而非 matrix `blocked`）已登记为独立工卡。
+**单测覆盖补充**：`weapon/projectile.rs` 的 `update_bullet` y 轴读取原为零覆盖（把 `o.y()` 写成 `o.x()` 时 1282 全绿）；本批补 `tests_bullet_move_axis` 三例（y≠x 的 yes 轴、负 speed_y、越界写回 hi），变异实测三例全红于 `projectile.rs:985/1007/1028`。
 
 ## S3 范围与盲区
 

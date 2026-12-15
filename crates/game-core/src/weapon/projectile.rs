@@ -958,6 +958,78 @@ mod tests_bullet_explode_order {
 }
 
 #[cfg(test)]
+mod tests_bullet_move_axis {
+    //! `UpdateBullet_Move ; 07:D624` 的**轴向读取**回归（v-s45-weapon 变异实验补的零覆盖缺口）：
+    //! 把 `o.y()` 错写成 `o.x()` 时全库单测原本仍绿（仅 L4 一条 16 px 边距能抓）。这里用
+    //! 「y 与 x 取不同值 + speed_y≠0」使轴混淆必然可见，并顺带钉「越界写回 hi」。
+    use super::*;
+
+    #[test]
+    fn y_axis_reads_object_y_not_x() {
+        let mut m = crate::frame::Manager::default();
+        m.set_page_index(0x0D0); // Samus 弹槽 D
+        m.set_scroll_dir(0x00); // 无横向滚动 ⇒ 纵向越界不判失败
+        {
+            let mut o = m.object(0x0D);
+            o.set_status(1);
+            o.set_is_hit(0);
+            o.set_on_screen(1);
+            o.set_hi(0);
+            o.set_y(0x10);
+            o.set_x(0x20); // 与 y 不同，轴混淆必现
+            o.set_speed_y(1);
+            o.set_speed_x(0);
+        }
+        assert!(bullet_move(&mut m), "正常移动不应失败");
+        let o = m.object(0x0D);
+        assert_eq!(o.y(), 0x11, "y 必须是「对象 y + speed_y」；写成 x 会得 0x10");
+        assert_eq!(o.x(), 0x20, "speed_x=0 ⇒ x 不变");
+        assert_eq!(o.hi(), 0, "未越界 ⇒ hi 不变");
+    }
+
+    #[test]
+    fn y_axis_negative_speed_moves_up() {
+        let mut m = crate::frame::Manager::default();
+        m.set_page_index(0x0E0);
+        m.set_scroll_dir(0x00);
+        {
+            let mut o = m.object(0x0E);
+            o.set_status(1);
+            o.set_is_hit(0);
+            o.set_on_screen(1);
+            o.set_hi(0);
+            o.set_y(0x30);
+            o.set_x(0x40);
+            o.set_speed_y(-2);
+            o.set_speed_x(0);
+        }
+        assert!(bullet_move(&mut m));
+        assert_eq!(m.object(0x0E).y(), 0x2E, "speed_y=-2 ⇒ y 减 2");
+    }
+
+    #[test]
+    fn y_wrap_stores_hi_bit_and_lifts_by_0x10() {
+        let mut m = crate::frame::Manager::default();
+        m.set_page_index(0x0F0);
+        m.set_scroll_dir(0x00);
+        {
+            let mut o = m.object(0x0F);
+            o.set_status(1);
+            o.set_is_hit(0);
+            o.set_on_screen(1);
+            o.set_hi(0);
+            o.set_y(0xF8); // +1 ⇒ 0xF9 ≥ 0xF0 越界
+            o.set_x(0x10);
+            o.set_speed_y(1);
+            o.set_speed_x(0);
+        }
+        assert!(bullet_move(&mut m));
+        let o = m.object(0x0F);
+        assert_eq!(o.hi(), 1, "纵越界且方向允许 ⇒ 名表号翻位");
+        assert_eq!(o.y(), 0x09, "回卷 +0x10");
+    }
+}
+
 mod tests_bullet_hi_page {
     //! 【复核 P1 锚（2026-11-20）】`GetObjRoomRAMPtr ; 07:D79F` → `MakeRoomRAMPtr ; 07:E96A`
     //! 把对象 `hi`（名表号 0/1）按 `asl / asl / and #$04` 换成页选位；`UpdateBullet_Move`
