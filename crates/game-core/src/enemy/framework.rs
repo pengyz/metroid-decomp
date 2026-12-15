@@ -20,7 +20,7 @@ const SFX_SQ1_OUT_OF_PIPE: u8 = 0x08;
 pub(crate) fn update_en_data1f(mem: &mut crate::frame::Manager, x: u8) {
     let v = load_table_at_977b(mem, x);
     let v = v.wrapping_shl(3); // asl×3（含载器 ×2=条目×16）
-    mem.write_wram(0x6AF4 + x as u16 + 15, v & 0xC0); // EnsExtra.data1F
+    mem.enemy(slot_of(x)).set_data1f(v & 0xC0); // EnsExtra.data1F
 }
 
 /// UpdateEnemy_Resting_TryBecomingActive（**asm 内容锚** `: 07:F7BA`——r26）：
@@ -209,8 +209,7 @@ fn enemy_is_metroid(mem: &crate::frame::Manager, etype: u8) -> bool {
 ///   每帧尾件执行（`update_enemy_common_no_move_no_anim`），只有 `@ineffective` 提前清。
 pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) {
     let px = x as u16;
-    let e4 = 0x0400 + px + 4; // isHit
-    if mem.read_ram(e4) & 0x20 == 0 {
+    if mem.enemy(slot_of(px as u8)).is_hit() & 0x20 == 0 {
         return; // 非被弹⇒RTS
     }
     let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
@@ -253,7 +252,7 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
             return;
         }
         mem.or_sfx_sq1_init(0x20); // `SFX_Metal ; 07:CBB8`（sfxSQ1_Metal）
-        mem.write_ram(e4, 0); // `jmp UpdateEnemyCommon@clearIsHitFlags`
+        mem.enemy(slot_of(px as u8)).set_is_hit(0); // `jmp UpdateEnemyCommon@clearIsHitFlags`
         mem.enemy(slot_of(px as u8)).set_weapon_action(0);
         return;
     }
@@ -431,7 +430,7 @@ fn update_enemy_explosion(mem: &mut crate::frame::Manager, slot: u8, x: u8) {
 /// `@applySpeed`（`ApplySpeedToPosition ; 07:FD8F` 的敌侧入口）。失败（carry clear）
 /// ⇒ 调用方 `RemoveEnemy`。
 fn apply_explosion_speed(mem: &mut crate::frame::Manager, slot: u8, dy: u8, dx: u8) {
-    let horizontal_scroll = mem.read_ram(0x0049) & 0x02 != 0; // ScrollDir
+    let horizontal_scroll = mem.scroll_dir() & 0x02 != 0; // ScrollDir
     let mut hi = mem.explosion(slot).hi();
     let mut y = mem.explosion(slot).y();
     let mut pos_x = mem.explosion(slot).x();
@@ -521,22 +520,23 @@ pub(crate) fn update_enemy_hurt(mem: &mut crate::frame::Manager, x: u8) {
     let px = x as u16;
     let d = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs=+0x0F（hitstun 延）
     let nd = d.wrapping_sub(1); // dec 环绕（asm DE 0F 04）
-    mem.write_ram(0x0400 + px + 0x0F, nd);
+    mem.enemy(slot_of(px as u8)).set_special_attribs(nd);
     if nd == 0 {
         // hitstun over：prevStatus(+0x0C) 高 2 位→specialAttribs/低 6 位→status
         let prev = mem.enemy(slot_of(px as u8)).prev_status(); // prevStatus
-        mem.write_ram(0x0400 + px + 0x0F, prev & 0xC0); // 高 2 位回
+        mem.enemy(slot_of(px as u8)).set_special_attribs(prev & 0xC0); // 高 2 位回
         mem.enemy(slot_of(x))
         .set_status(EnemyStatus::from_byte(prev & 0x3F)); // status←prevStatus&$3F（asm :10810-10812）
         // `jsr LoadTableAt977B / and #$20`（该例程返回 `val<<1` ⇒ 实为原字节 bit4）：
         // 置位=Metroid 被导弹打中时仍保持冻结（`FreezeEnemyAndRememberPrevStatus`）。
-        let t = (mem.read_wram(0x6AF4 + px + 0x0E) & 0x0F) as usize;
+        let t = (mem.enemy(slot_of(px as u8)).enemy_type() & 0x0F) as usize;
         let flags = game_data::assets::enemy_facing(crate::frame::cur_area(mem))
             .get(t)
             .copied()
             .unwrap_or(0);
         if flags & 0x10 != 0 {
-            mem.write_ram(0x0400 + px + 0x0C, mem.read_wram(0x6AF4 + px)); // prevStatus←status
+            let s = mem.enemy(slot_of(px as u8)).status_raw();
+            mem.enemy(slot_of(px as u8)).set_prev_status(s); // prevStatus←status
             mem.enemy(slot_of(x)).set_status(EnemyStatus::Frozen); // status←enemyStatus_Frozen
         }
     }
@@ -562,11 +562,11 @@ pub(crate) fn update_enemy_pickup(mem: &mut crate::frame::Manager, x: u8) {
         if frame == 0x80 {
             // `07:F4B7`：+2；metroid 掉落（type!=0）⇒ +$1E；再按 MaxMissiles 封顶。
             let add = if etype != 0 { 0x1E } else { 0x02 };
-            let m = mem.read_wram(crate::ram_map::MISSILE_COUNT);
+            let m = mem.missile_count();
             let (sum, carry) = m.overflowing_add(add);
             let max = mem.max_missiles();
             let v = if carry || sum >= max { max } else { sum };
-            mem.write_wram(crate::ram_map::MISSILE_COUNT, v);
+            mem.set_missile_count(v);
             // asm `@pickupMissile: … jmp SFX_MissilePickup ;$F4B7` →
             // `SFX_MissilePickup ;$CBC0 lda #sfxSQ1_MissilePickup(=$80)` +
             // `SetSFXSQ1InitFlag`（`ora SFXSQ1InitFlags($0681) / sta`）。
@@ -631,17 +631,19 @@ pub(crate) fn update_enemy_pickup(mem: &mut crate::frame::Manager, x: u8) {
 /// `UpdateStatue_Raise ; 07:DA3D` 的 `ora #$80 / sta KraidStatueStatus-…` 置。
 /// `MiniBossKillDelayFlag=$0108`、`KraidStatueStatus-1=$687A`（`constants_ram.asm:830/1234`）。
 /// 以本文件局部常量承接地址（与 `world/statue.rs` 同形——B0 判据只认「字面量/sym 直进访问器」）。
+#[cfg(test)]
 const MINI_BOSS_KILL_DELAY: u16 = 0x0108;
+#[cfg(test)]
 const STATUE_STATUS_BASE: u16 = 0x687A;
 
 fn mini_boss_killed(mem: &mut crate::frame::Manager) {
     // `jsr PowerUpMusic`（声包未端口——与 `world/update.rs` 的拾取音乐同口径记账）。
     crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0CBF9));
     let area = crate::frame::cur_area(mem); // `lda InArea / and #$0F`（InArea 含 $10 位）
-    mem.write_ram(MINI_BOSS_KILL_DELAY, area); // MiniBossKillDelayFlag（$0108）← InArea&$0F
+    mem.set_mini_boss_kill_delay(area); // MiniBossKillDelayFlag（$0108）← InArea&$0F
     let y = area >> 1; // `lsr / tay`：Kraid→1、Ridley→2
     // `sta KraidStatueStatus-1,y` ⇒ 基址 $687A(MaxMissiles)+y = 1→$687B、2→$687C。
-    mem.write_wram(STATUE_STATUS_BASE + y as u16, y);
+    mem.set_statue_status_word((y - 1) as u8, y);
     add_to_max_missiles(mem, 75); // `lda #75 / jsr AddToMaxMissiles`（$DD97）
 }
 
@@ -652,7 +654,7 @@ fn add_to_max_missiles(mem: &mut crate::frame::Manager, add: u8) {
     mem.set_missile_count(if carry { 0xFF } else { sum });
     let max = mem.max_missiles(); // MaxMissiles=$687A
     let (sum, carry) = max.overflowing_add(add);
-    mem.write_wram(STATUE_STATUS_BASE, if carry { 0xFF } else { sum });
+    mem.set_max_missiles(if carry { 0xFF } else { sum });
 }
 
 /// EnemyCompleteDeath（**asm 内容锚** `: 07:DCF5`）：小 Boss 击杀支路（`LDD75`）优先，
@@ -713,7 +715,7 @@ pub(crate) fn enemy_complete_death(mem: &mut crate::frame::Manager, x: u8) {
     let facing_bit = if t_idx < 64 {
         game_data::assets::enemy_facing(crate::frame::cur_area(mem))[t_idx] & 0x20
     } else { 0 };
-    mem.write_wram(0x6AF4 + px + 14, facing_bit); // type←0 / $20
+    mem.enemy(slot_of(px as u8)).set_enemy_type(facing_bit); // type←0 / $20
     let tbl = [0x80u8, 0x81, 0x89, 0x80, 0x81, 0x89, 0x81, 0x89]; // PickupTypeTable（ROM $DE35）
     let frame = tbl[(r & 7) as usize];
     mem.enemy(slot_of(px as u8)).set_anim_frame(frame); // animFrame←掉落型
@@ -817,9 +819,9 @@ pub(crate) fn enemy_resting(mem: &mut crate::frame::Manager, x: u8) {
     let d = mem.enemy(slot_of(x)).data05();
     if d & 0x40 == 0 {
         // 30fps 标 clear⇒全件（bit6 set 时跳过=30fps 节拍）
-        mem.write_wram(0x6AF4 + x as u16 + 13, 0); // jumpDsplcmnt←0
+        mem.enemy(slot_of(x)).set_jump_dsplcmnt(0); // jumpDsplcmnt←0
         mem.enemy(slot_of(x)).set_data06(0); // movementInstrIndex←0（07:F3C9 `9D 06 04`；不是 $0407）
-        mem.write_ram(0x0400 + x as u16 + 10, 0); // data0A←0
+        mem.enemy(slot_of(x)).set_data0a(0); // data0A←0
         enemy_force_speed(mem, x); // F6B9（件序首——速向萨姆斯力）
         enemy_distance_threshold(mem, x); // F75B（件序 2——阈距判）
         init_en_resting_anim_index(mem, x); // F682（件序 3）
@@ -884,8 +886,8 @@ pub(crate) fn update_enemy_common_anim_move(mem: &mut crate::frame::Manager, x: 
 /// `UpdateEnemyCommon_Decide`（prg1_brinstar.asm:863）：按 `EnemyStatusPreAI` 选入口；
 /// 活动态 anim 索引取 `$00`、休止态取 `$01`（均由调用者预设）。
 pub(crate) fn update_enemy_common_decide(mem: &mut crate::frame::Manager, x: u8) {
-    let active = mem.read_ram(0x0000);
-    let resting = mem.read_ram(0x0001);
+    let active = mem.decide_anim_active();
+    let resting = mem.decide_anim_resting();
     update_enemy_common_decide_with_beats(mem, x, active, resting);
 }
 
@@ -1807,3 +1809,5 @@ mod tests_f1658_resting_clear {
         assert_eq!(m.enemy(slot_of(X)).speed_subpixel_x(), 0x2A, "bit6 set ⇒ 不动 $0407");
     }
 }
+
+

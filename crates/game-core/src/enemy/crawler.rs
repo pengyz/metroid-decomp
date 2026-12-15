@@ -19,6 +19,7 @@
 //! 只有名字没有值），且全仓零引用——已删除，改由下方 ROM 锚测试守住真实现。
 
 use crate::enemy::motion::*;
+use crate::enemy::state::slot_of;
 use crate::frame::tick::*;
 
 /// ShouldCrawlerMove（**asm 内容锚** `07:F852`——`txa/lsr×3（carry←bit2）/adc FrameCount/
@@ -54,7 +55,7 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
         return;
     }
     // EnemyStatusPreAI 三连门（crawler.asm:8-22 逐条——激活帧拦 Resting=本修核心）。
-    let pre_ai = mem.read_ram(0x0081);
+    let pre_ai = mem.enemy_status_pre_ai();
     if pre_ai == 1 {
         // 【按区出口（2026-11-22 修）】asm `crawler.asm:8-14`：
         // `.if BANK == 1 || BANK == 4 ⇒ beq SkreeExit_Resting`（`lda #$08` +
@@ -79,7 +80,7 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
         update_enemy_common_no_move_no_anim(mem, x);
         return;
     }
-    if mem.read_wram(0x6AF4 + x as u16) == 3 {
+    if mem.enemy(slot_of(x)).status_raw() == 3 {
         // 现役 Explode⇒@exit（crawler.asm:20-22——anim3 落穿 noMoveNoAnim）
         update_enemy_anim(mem, x, 3);
         update_enemy_common_no_move_no_anim(mem, x);
@@ -87,23 +88,23 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
     }
     // @move 径：JumpByRTSToMovementRoutine（areas_common \$8048 表 RTS 跳）
     // Y=(orientation*2+direction)*2→CrawlerMovementRoutinesTable→四例行。
-    let d5 = mem.read_ram(0x0400 + x as u16 + 5);
-    let orientation = mem.read_ram(0x0400 + x as u16 + 10) & 0x03; // data0A=+10
+    let d5 = mem.enemy(slot_of(x)).data05();
+    let orientation = mem.enemy(slot_of(x)).data0a() & 0x03; // data0A=+10
     // 【goal-轮7 转向路径直证】orientation 变化+原因。
     let direction = d5 & 1;
     // 【岩浆折返径】（crawler.asm:26-64——**asm BUG 注保真**（D4：竖房误触发不修））：
     // orientation==1（下墙径）∧ y==$E4（BANK1/4 阈——BANK2/5=$EB）⇒FlipDirection+
     // orientation←3（上墙）+跳过本帧移动（@afterLavaTurnAround 直入外角检）。
-    let ey = mem.read_ram(0x0400 + x as u16 + 0);
+    let ey = mem.enemy(slot_of(x)).y();
     // 【按区阈值（2026-11-22 修）】asm `crawler.asm:40-46`：
     // `.if BANK == 1 || BANK == 4 ⇒ cpy #$E4` / `.elif BANK == 2 || BANK == 5 ⇒ cpy #$EB`。
     // 即 Brinstar(bank1)/Kraid(bank4) 用 `$E4`，Norfair(bank2)/Ridley(bank5) 用 `$EB`；
     // 旧形恒用 `$E4` ⇒ 后两区的 Crawler 提前 7px 折返。
     let lava_y = if area == 1 || area == 4 { 0xEB } else { 0xE4 };
     if orientation == 1 && ey == lava_y {
-        let d = mem.read_ram(0x0400 + x as u16 + 5);
-        mem.write_ram(0x0400 + x as u16 + 5, d ^ 0x01); // CrawlerFlipDirection
-        mem.write_ram(0x0400 + x as u16 + 10, 0x03); // orientation←3（上墙）
+        let d = mem.enemy(slot_of(x)).data05();
+        mem.enemy(slot_of(x)).set_data05(d ^ 0x01); // CrawlerFlipDirection
+        mem.enemy(slot_of(x)).set_data0a(0x03); // orientation←3（上墙）
         // @afterLavaTurnAround（跳过 @move 移动+内角检）
         crawler_outside_corner_check(mem, x);
         update_enemy_anim(mem, x, 3);
@@ -126,13 +127,13 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
         // CrawlerInsideCornerCheck（bank1:$9AA8——**goal-r16 G3'**）：$00 契约判据。
         // $00=1(离屏/wrap)⇒FlipDirection(data05 eor #1)；$00=0(块界碰撞)⇒data0A=(data0A−1)&3。
         // asm：move($9AE2)后 **InsideCorner($9AA8 失败径)+OutsideCorner($9AC6 探径)都跑**（非互斥）。
-        let zero = mem.read_ram(0x00);
+        let zero = mem.move_fail_kind();
         if zero != 0 {
-            let d = mem.read_ram(0x0400 + x as u16 + 5);
-            mem.write_ram(0x0400 + x as u16 + 5, d ^ 0x01); // FlipDirection（离屏径）
+            let d = mem.enemy(slot_of(x)).data05();
+            mem.enemy(slot_of(x)).set_data05(d ^ 0x01); // FlipDirection（离屏径）
         } else {
-            let o = mem.read_ram(0x0400 + x as u16 + 10); // data0A
-            mem.write_ram(0x0400 + x as u16 + 10, o.wrapping_sub(1) & 0x03); // 朝向--
+            let o = mem.enemy(slot_of(x)).data0a(); // data0A
+            mem.enemy(slot_of(x)).set_data0a(o.wrapping_sub(1) & 0x03); // 朝向--
             crawler_reorient_sprite(mem, x); // $9A8F（ InsideCorner 碰撞径 `4C 8F 9A`）
         }
     }
@@ -146,9 +147,9 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
 /// `bcc @RTS`（探移失败⇒RTS）/成功⇒data0A←next+ReorientSprite）——恒跑（@move 与
 /// @afterLavaTurnAround 共径）。
 pub(crate) fn crawler_outside_corner_check(mem: &mut crate::frame::Manager, x: u8) {
-    let o = mem.read_ram(0x0400 + x as u16 + 10) & 0x03;
+    let o = mem.enemy(slot_of(x)).data0a() & 0x03;
     let next_o = (o + 1) & 0x03;
-    let dir = mem.read_ram(0x0400 + x as u16 + 5) & 1;
+    let dir = mem.enemy(slot_of(x)).data05() & 1;
     let nidx = ((next_o as usize) * 2 + dir as usize) & 0x07;
     let probe_ok = match nidx {
         0 | 5 => enemy_move_one_pixel_right(mem, x),
@@ -158,7 +159,7 @@ pub(crate) fn crawler_outside_corner_check(mem: &mut crate::frame::Manager, x: u
     };
     // 【goal-轮91 探径碰撞直证】外角探径成功/失败（转向差源）。
     if probe_ok {
-        mem.write_ram(0x0400 + x as u16 + 10, next_o); // data0A+1（asm `9D 0A 04`）
+        mem.enemy(slot_of(x)).set_data0a(next_o); // data0A+1（asm `9D 0A 04`）
         crawler_reorient_sprite(mem, x); // $9A8F（OutsideCorner 径 `20 8F 9A`）
     }
 }
@@ -179,16 +180,16 @@ pub(crate) fn crawler_reorient_sprite(mem: &mut crate::frame::Manager, x: u8) {
     let Some(tbl) = game_data::assets::crawler_anim_table(area) else {
         crate::unported!("bank03:crawler-anim-tbl");
     };
-    let d05 = mem.read_ram(0x0400 + x as u16 + 5);
+    let d05 = mem.enemy(slot_of(x)).data05();
     let flip = d05 & 0x01; // lsr→carry=bit0
-    let orient = (mem.read_ram(0x0400 + x as u16 + 10) & 0x03) as usize;
+    let orient = (mem.enemy(slot_of(x)).data0a() & 0x03) as usize;
     let idx = ((orient << 1) | flip as usize) & 0x07;
     let v = tbl[idx];
     // 【goal-轮86 reorient idx 直证】reset 源（帧面差源）。
     // InitEnAnimIndex(F68D)
-    mem.write_wram(0x6AF4 + x as u16 + 5, v); // resetAnimIndex
-    mem.write_wram(0x6AF4 + x as u16 + 6, v); // animIndex
-    mem.write_wram(0x6AF4 + x as u16 + 4, 0); // animDelay←0
+    mem.enemy(slot_of(x)).set_reset_anim_index(v); // resetAnimIndex
+    mem.enemy(slot_of(x)).set_anim_index(v); // animIndex
+    mem.enemy(slot_of(x)).set_anim_delay(0); // animDelay←0
     // 【B4/#55】此处**不写 data05**：asm `CrawlerReorientSprite ; 01:9A8F` 只
     // `lda data05/lsr`（读 bit0 进进位）后写 EnsExtra(+5/+6/+4)，全程无 data05 写。
     // 旧形额外 `d5c & 0xF9` 清 bit2/bit1 是误加：原注释引的「f1838 0x1A→0x58」与
@@ -253,6 +254,60 @@ mod tests {
 
     /// `CrawlerReorientSprite`：`idx=朝向*2+方向位` 取 ROM `$9AA0` 表，
     /// 写入 `resetAnimIndex` 与 `animIndex`、`animDelay←0`。
+    /// 【S2 迁移点锁】`CrawlerInsideCornerCheck ; 01:9AA8` 的 `$00` 判据：
+    /// 右界回滚（`enemy_move_one_pixel_right` 的 wrap+边界回滚径）把 `$00` 写 1
+    /// ⇒ 失败分支走 FlipDirection（data05 ^= 1），**不走** data0A-- 的碰撞径。
+    /// 迁移后判据来自 `mem.move_fail_kind()`（$0000 读侧访问器）；读错字段本测试红。
+    /// 【S2 迁移点锁（契约 §6.3 判据 #4 的可构造面）】`crawler_ai` 的 Explode 门
+    /// 必须读 **`status_raw()`**（status==3）；迁移后若读成 `data05()`，
+    /// data05=0 时该门恒不成立 ⇒ 落入移动径、posX 被推动，本测试红。
+    #[test]
+    fn explode_status_takes_no_move_path() {
+        let _ = game_data::pack::init_from_env();
+        let mut m = Manager::default();
+        m.set_in_area(0x01);
+        let x = 0x10u8;
+        m.set_enemy_status_pre_ai(0);
+        {
+            let mut e = m.enemy(crate::enemy::state::slot_of(x));
+            e.set_status(crate::enemy::state::EnemyStatus::Explode);
+            e.set_data05(0x00);
+            e.set_data0a(0x00);
+            e.set_y(0x40);
+            e.set_pos_x(0x40);
+            e.set_radius_x(0x01);
+            e.set_radius_y(0x40);
+        }
+        m.set_frame_count(0);
+        crawler_ai(&mut m, x);
+        assert_eq!(m.enemy(crate::enemy::state::slot_of(x)).pos_x(), 0x40, "Explode 径不移动");
+    }
+
+    #[test]
+    fn move_fail_kind_nonzero_flips_direction_in_crawler() {
+        let _ = game_data::pack::init_from_env();
+        let mut m = Manager::default();
+        m.set_in_area(0x01);
+        let x = 0x10u8;
+        m.set_enemy_status_pre_ai(0); // 非 Resting / 非 SkreeExit
+        {
+            let mut e = m.enemy(crate::enemy::state::slot_of(x));
+            e.set_status(crate::enemy::state::EnemyStatus::Active);
+            e.set_data05(0x00); // direction=0（右向），bit0 未置
+            e.set_data0a(0x00); // orientation=0 → idx=0 → 右移
+            e.set_y(0x40); // 非岩浆阈（area1 的 0xEB）
+            e.set_pos_x(0xFF); // 右界：x+1 wrap 且 nx+rx==0 ⇒ 回滚，$00=1
+            e.set_radius_x(0x00);
+            e.set_radius_y(0x40);
+        }
+        m.set_frame_count(0); // gate≠0
+        crawler_ai(&mut m, x);
+        let e = m.enemy(crate::enemy::state::slot_of(x));
+        assert_eq!(e.data05(), 0x01, "$00=1 ⇒ FlipDirection（data05 bit0 翻）");
+        assert_eq!(e.pos_x(), 0xFF, "右界回滚：posX 保持");
+        assert_eq!(e.hi(), 0x01, "wrap 径 hi 翻转（$6BFB）");
+    }
+
     #[test]
     fn reorient_writes_rom_table_entry() {
         game_data::pack::init_from_env().ok();

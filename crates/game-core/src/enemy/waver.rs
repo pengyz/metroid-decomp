@@ -27,12 +27,10 @@
 
 use crate::enemy::framework;
 use crate::enemy::sidehopper::{enemy_flip_after_displacement, FLIP_ANIM_IDX};
+use crate::enemy::state::slot_of;
 
+// 敌面基址（测试播种用；生产面已走 `mem.enemy(slot)` 句柄）。
 const ENS: u16 = 0x6AF4;
-const F_STATUS: u16 = 0;
-/// `$00/$01`：`UpdateEnemyCommon_Decide` 用的活动/休止动画索引（asm 尾件写入）。
-const ANIM_ACTIVE_SLOT: u16 = 0x0000;
-const ANIM_RESTING_SLOT: u16 = 0x0001;
 const STATUS_EXPLODE: u8 = 3;
 
 /// `EnAnim_Waver2_R/L - EnAnimTable`（Brinstar 与 Kraid 同值）。
@@ -41,15 +39,14 @@ pub(crate) const WAVER_ANIM_L: u8 = 0x1E;
 
 /// `WaverAIRoutine`（`enemies/waver.asm`）。
 pub(crate) fn waver_ai(mem: &mut crate::frame::Manager, x: u8) {
-    mem.write_ram(FLIP_ANIM_IDX, WAVER_ANIM_R);
-    mem.write_ram(FLIP_ANIM_IDX + 1, WAVER_ANIM_L);
-    let sq = ENS + x as u16;
-    if mem.read_wram(sq + F_STATUS) != STATUS_EXPLODE {
+    mem.set_flip_anim_index(false, WAVER_ANIM_R);
+    mem.set_flip_anim_index(true, WAVER_ANIM_L);
+    if mem.enemy(slot_of(x)).status_raw() != STATUS_EXPLODE {
         enemy_flip_after_displacement(mem, x); // CommonJump_EnemyFlipAfterDisplacement
     }
-    // CommonEnemyStub2 / CommonEnemyStub：`$00←$06`、`$01←$08`
-    mem.write_ram(ANIM_ACTIVE_SLOT, 0x06);
-    mem.write_ram(ANIM_RESTING_SLOT, 0x08);
+    // CommonEnemyStub2 / CommonEnemyStub：`$00←$06`、`$01←$08`（Decide 的活动/休止动画索引）
+    mem.set_decide_anim_active(0x06);
+    mem.set_decide_anim_resting(0x08);
     framework::update_enemy_common_decide(mem, x);
 }
 

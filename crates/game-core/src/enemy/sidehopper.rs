@@ -18,8 +18,6 @@
 use crate::enemy::anim_idx::AnimIdx;
 use crate::enemy::{framework, prep, state, tables};
 
-const ENS: u16 = 0x6AF4;
-const F_STATUS: u16 = 0;
 const F_ANIM_DELAY: u16 = 4;
 const F_RESET_ANIM: u16 = 5;
 const F_ANIM_INDEX: u16 = 6;
@@ -70,8 +68,7 @@ fn hopping_anim(area: u8, ceiling: bool) -> u8 {
 /// 【2026-11-23 更正】旧实现只看 jump 自身符号 ⇒ `data1F=$C0, jump=$08` 被当成 `+8`
 /// 而切动画（Ridley37 首分歧，见 docs/findings/sprite-residual-tourian10-ridley37.md §5）。
 pub(crate) fn enemy_flip_after_displacement(mem: &mut crate::frame::Manager, x: u8) {
-    let sq = ENS + x as u16;
-    let mut d = mem.read_wram(sq + F_JUMP_DSPL);
+    let mut d = mem.enemy(state::slot_of(x)).jump_dsplcmnt();
     // typed 视图：符号判据（data1F bit7 优先、为零时回落 jump）收在 `Enemy` 句柄内
     let negative = mem
         .enemy(state::slot_of(x))
@@ -88,28 +85,27 @@ pub(crate) fn enemy_flip_after_displacement(mem: &mut crate::frame::Manager, x: 
     }
     // tya / and #$01 / tay ⇒ 水平朝向位
     let y = tables::enemy_type_times2_plus_facing(mem, x);
-    let idx = mem.read_ram(FLIP_ANIM_IDX + (y & 1));
-    if idx == mem.read_wram(sq + F_RESET_ANIM) {
+    let idx = mem.flip_anim_index(y & 1 != 0);
+    if idx == mem.enemy(state::slot_of(x)).reset_anim_index() {
         return; // 已是该动画
     }
-    mem.write_wram(sq + F_ANIM_INDEX, idx.wrapping_sub(1)); // sta animIndex / dec animIndex
-    mem.write_wram(sq + F_RESET_ANIM, idx); // InitEnResetAnimIndex
-    mem.write_wram(sq + F_ANIM_DELAY, 0); // ClearEnAnimDelay
+    mem.enemy(state::slot_of(x)).set_anim_index(idx.wrapping_sub(1)); // sta animIndex / dec animIndex
+    mem.enemy(state::slot_of(x)).set_reset_anim_index(idx); // InitEnResetAnimIndex
+    mem.enemy(state::slot_of(x)).set_anim_delay(0); // ClearEnAnimDelay
 }
 
 /// `SidehopperFloorAIRoutine` / `SidehopperCeilingAIRoutine`（`enemies/sidehopper.asm:4-32`）。
 pub(crate) fn sidehopper_ai(mem: &mut crate::frame::Manager, x: u8, ceiling: bool) {
     let area = crate::frame::cur_area(mem);
     let anim = hopping_anim(area, ceiling);
-    mem.write_ram(FLIP_ANIM_IDX, anim);
-    mem.write_ram(FLIP_ANIM_IDX + 1, anim);
-    let sq = ENS + x as u16;
-    if mem.read_wram(sq + F_STATUS) != STATUS_EXPLODE {
+    mem.set_flip_anim_index(false, anim);
+    mem.set_flip_anim_index(true, anim);
+    if mem.enemy(state::slot_of(x)).status_raw() != STATUS_EXPLODE {
         enemy_flip_after_displacement(mem, x); // CommonJump_EnemyFlipAfterDisplacement
     }
-    // CommonEnemyStub2 / CommonEnemyStub：$00←$06、$01←$08
-    mem.write_ram(ANIM_ACTIVE_SLOT, 0x06);
-    mem.write_ram(ANIM_RESTING_SLOT, 0x08);
+    // CommonEnemyStub2 / CommonEnemyStub：$00←$06、$01←$08（Decide 的活动/休止动画索引）
+    mem.set_decide_anim_active(0x06);
+    mem.set_decide_anim_resting(0x08);
     framework::update_enemy_common_decide(mem, x);
 }
 
@@ -119,20 +115,18 @@ fn init_en_active_anim_index_no_init_offset(mem: &mut crate::frame::Manager, x: 
     let area = crate::frame::cur_area(mem);
     let y = tables::enemy_type_times2_plus_facing(mem, x);
     let idx = AnimIdx::at(area, game_data::assets::enemy_active_anim(area)[y as usize & 0x1F]);
-    let sq = ENS + x as u16;
-    if idx.off() == mem.read_wram(sq + F_RESET_ANIM) {
+    if idx.off() == mem.enemy(state::slot_of(x)).reset_anim_index() {
         return;
     }
-    mem.write_wram(sq + F_RESET_ANIM, idx.off());
-    mem.write_wram(sq + F_ANIM_INDEX, idx.off());
-    mem.write_wram(sq + F_ANIM_DELAY, 0);
+    mem.enemy(state::slot_of(x)).set_reset_anim_index(idx.off());
+    mem.enemy(state::slot_of(x)).set_anim_index(idx.off());
+    mem.enemy(state::slot_of(x)).set_anim_delay(0);
 }
 
 /// `RipperAIRoutine`（**bank1/4 版**，`enemies/ripper.asm`）：`InitEnActiveAnimIndex_
 /// NoInitOffset` 后 `jmp CommonEnemyStub2`（= Sidehopper 尾件，floor 动画）。
 pub(crate) fn ripper_i_ai(mem: &mut crate::frame::Manager, x: u8) {
-    let sq = ENS + x as u16;
-    if mem.read_wram(sq + F_STATUS) != STATUS_EXPLODE {
+    if mem.enemy(state::slot_of(x)).status_raw() != STATUS_EXPLODE {
         init_en_active_anim_index_no_init_offset(mem, x);
     }
     sidehopper_ai(mem, x, false);
@@ -141,12 +135,11 @@ pub(crate) fn ripper_i_ai(mem: &mut crate::frame::Manager, x: u8) {
 /// `RipperAIRoutine`（**bank2 版 = Ripper II**）：`$00←$03`/`$01←$03` 后直接 Decide
 /// （喷焰型；帧步进 3 而非 Sidehopper 的 6/8）。
 pub(crate) fn ripper_ii_ai(mem: &mut crate::frame::Manager, x: u8) {
-    let sq = ENS + x as u16;
-    if mem.read_wram(sq + F_STATUS) != STATUS_EXPLODE {
+    if mem.enemy(state::slot_of(x)).status_raw() != STATUS_EXPLODE {
         init_en_active_anim_index_no_init_offset(mem, x);
     }
-    mem.write_ram(ANIM_ACTIVE_SLOT, 0x03);
-    mem.write_ram(ANIM_RESTING_SLOT, 0x03);
+    mem.set_decide_anim_active(0x03);
+    mem.set_decide_anim_resting(0x03);
     framework::update_enemy_common_decide(mem, x);
 }
 
@@ -167,6 +160,29 @@ mod tests_sidehopper {
     }
 
     /// `SidehopperFloorAIRoutine` 尾件：`$85/$86` = floor hopping 动画偏移、`$00/$01` = 6/8。
+    /// 【S2 迁移点锁（契约 §6.3 判据 #6 的可构造面）】Explode（status==3）时
+    /// **跳过** `enemy_flip_after_displacement`（asm `lda EnemyStatus / cmp #3 / beq`）；
+    /// 若错读成 `data05()`，data05=0≠3 ⇒ 会走 flip 径并改写 resetAnimIndex，本测试红。
+    #[test]
+    fn explode_status_skips_flip_after_displacement() {
+        let mut m = Manager::default();
+        stage(&mut m, 0x20, 0, 3); // status=Explode
+        m.set_in_area(0);
+        {
+            let mut e = m.enemy(state::slot_of(0x20));
+            e.set_jump_dsplcmnt(0x09); // 8..15 ⇒ flip 径会写 animIndex/resetAnimIndex
+            e.set_reset_anim_index(0x00);
+            e.set_anim_index(0x00);
+            e.set_anim_delay(0x07);
+        }
+        sidehopper_ai(&mut m, 0x20, false);
+        assert_eq!(
+            m.enemy(state::slot_of(0x20)).reset_anim_index(),
+            0x00,
+            "Explode 径跳过 flip ⇒ resetAnimIndex 不被改写"
+        );
+    }
+
     #[test]
     fn floor_sets_hopping_anim_and_common_slots() {
         for (area, want) in [(0u8, 0x09u8), (2, 0x09), (4, 0x42)] {

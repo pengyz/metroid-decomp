@@ -9,6 +9,7 @@ use crate::enemy::prep::*;
 use crate::enemy::slot_cycle::{
     EN_DELAY, EN_INSTR, EN_MOV_IDX, EN_SUBPIXEL_X, EN_SUBPIXEL_Y,
 };
+use crate::enemy::state::slot_of;
 
 
 
@@ -18,20 +19,20 @@ use crate::enemy::slot_cycle::{
 
 /// `EnemyTriggerResting ; $81B8`：data05 bit5 置（A 恒 0）。
 fn enemy_trigger_resting(mem: &mut crate::frame::Manager, x: u8) {
-    let a = en_addr(x, EN_F_DATA05);
-    mem.write_ram(a, mem.read_ram(a) | 0x20);
+    let d = mem.enemy(slot_of(x)).data05();
+    mem.enemy(slot_of(x)).set_data05(d | 0x20);
 }
 
 /// `EnemyTriggerResting_AndClearEnAccelY ; $81B1`。
 fn enemy_trigger_resting_clear_accel_y(mem: &mut crate::frame::Manager, x: u8) {
     enemy_trigger_resting(mem, x);
-    mem.write_wram(ens_addr(x, ENS_F_ACCEL_Y), 0);
+    mem.enemy(slot_of(x)).set_accel_y(0);
 }
 
 /// `EnemyTriggerResting_AndClearEnAccelX ; $81C0`。
 fn enemy_trigger_resting_clear_accel_x(mem: &mut crate::frame::Manager, x: u8) {
     enemy_trigger_resting(mem, x);
-    mem.write_wram(ens_addr(x, ENS_F_ACCEL_X), 0);
+    mem.enemy(slot_of(x)).set_accel_x(0);
 }
 
 
@@ -108,27 +109,35 @@ fn enemy_if_move_failed_bounce(mem: &mut crate::frame::Manager, x: u8, vertical:
     }
     // 2. 翻该轴朝向。
     xor_en_data05(mem, x, if vertical { 0x04 } else { 0x01 });
-    // 3. `@flipSpeedAndAccel`：accel 取负。
-    let accel_f = if vertical { ENS_F_ACCEL_Y } else { ENS_F_ACCEL_X };
-    let a = ens_addr(x, accel_f);
-    mem.write_wram(a, twos(mem.read_wram(a)));
+    // 3. `@flipSpeedAndAccel`：accel 取负（ENS_F_ACCEL_Y/X 两轴 → 对应 typed 访问器）。
+    if vertical {
+        let a = mem.enemy(slot_of(x)).accel_y();
+        mem.enemy(slot_of(x)).set_accel_y(twos(a as u8) as i8);
+    } else {
+        let a = mem.enemy(slot_of(x)).accel_x();
+        mem.enemy(slot_of(x)).set_accel_x(twos(a as u8) as i8);
+    }
     // 4. `@flipSpeed` 再查一次 bit5（asm 原样，不是笔误）。
     if l968b_of(mem, x) & 0x20 != 0 {
         return;
     }
     // 5. 加速类先翻子像素；串类只翻速度。
     let uses_accel = l977b_raw(mem, x) & 0x40 != 0;
-    let (sub_f, spd_f) = if vertical {
-        (EN_SUBPIXEL_Y, EN_F_SPEED_Y)
+    if vertical {
+        if uses_accel {
+            let sp = mem.enemy(slot_of(x)).speed_subpixel_y();
+            mem.enemy(slot_of(x)).set_speed_subpixel_y(twos(sp));
+        }
+        let s = mem.enemy(slot_of(x)).speed_y();
+        mem.enemy(slot_of(x)).set_speed_y(twos(s as u8) as i8);
     } else {
-        (EN_SUBPIXEL_X, EN_F_SPEED_X)
-    };
-    if uses_accel {
-        let sp = mem.read_ram(en_addr(x, sub_f));
-        mem.write_ram(en_addr(x, sub_f), twos(sp));
+        if uses_accel {
+            let sp = mem.enemy(slot_of(x)).speed_subpixel_x();
+            mem.enemy(slot_of(x)).set_speed_subpixel_x(twos(sp));
+        }
+        let s = mem.enemy(slot_of(x)).speed_x();
+        mem.enemy(slot_of(x)).set_speed_x(twos(s as u8) as i8);
     }
-    let s = mem.read_ram(en_addr(x, spd_f));
-    mem.write_ram(en_addr(x, spd_f), twos(s));
 }
 
 /// 竖直失败（`EnemyIfMoveFailedUp $80B8` / `_Down $80FB`）。
@@ -137,7 +146,7 @@ fn enemy_if_move_failed_bounce(mem: &mut crate::frame::Manager, x: u8, vertical:
 /// **Up 是「减半且向上」、Down 是「触发休止后 fallthrough 到 movementStrings」**，
 /// 后者不清 speedY。这里按 ROM 保真（D4）。
 fn enemy_if_move_failed_vertical(mem: &mut crate::frame::Manager, x: u8, up: bool) {
-    if mem.read_ram(en_addr(x, EN_F_DATA05)) & 0x80 != 0 {
+    if mem.enemy(slot_of(x)).data05() & 0x80 != 0 {
         enemy_if_move_failed_bounce(mem, x, true);
         return;
     }
@@ -149,7 +158,7 @@ fn enemy_if_move_failed_vertical(mem: &mut crate::frame::Manager, x: u8, up: boo
         }
         return;
     }
-    let d1f = mem.read_wram(ens_addr(x, ENS_F_DATA1F));
+    let d1f = mem.enemy(slot_of(x)).data1f();
     if d1f == 0 {
         enemy_if_move_failed_bounce(mem, x, true);
         return;
@@ -157,12 +166,12 @@ fn enemy_if_move_failed_vertical(mem: &mut crate::frame::Manager, x: u8, up: boo
     if d1f & 0x80 == 0 {
         if up {
             let (hi, lo) = ror16(
-                mem.read_ram(en_addr(x, EN_F_SPEED_Y)),
-                mem.read_ram(en_addr(x, EN_SUBPIXEL_Y)),
+                mem.enemy(slot_of(x)).speed_y() as u8,
+                mem.enemy(slot_of(x)).speed_subpixel_y(),
                 true,
             );
-            mem.write_ram(en_addr(x, EN_F_SPEED_Y), hi);
-            mem.write_ram(en_addr(x, EN_SUBPIXEL_Y), lo);
+            mem.enemy(slot_of(x)).set_speed_y(hi as i8);
+            mem.enemy(slot_of(x)).set_speed_subpixel_y(lo);
         } else {
             enemy_trigger_resting_clear_accel_y(mem, x);
             let raw2 = l977b_raw(mem, x);
@@ -174,16 +183,16 @@ fn enemy_if_move_failed_vertical(mem: &mut crate::frame::Manager, x: u8, up: boo
     }
     if up {
         enemy_trigger_resting_clear_accel_y(mem, x);
-        mem.write_ram(en_addr(x, EN_F_SPEED_Y), 0);
-        mem.write_ram(en_addr(x, EN_SUBPIXEL_Y), 0);
+        mem.enemy(slot_of(x)).set_speed_y(0);
+        mem.enemy(slot_of(x)).set_speed_subpixel_y(0);
     } else {
         let (hi, lo) = ror16(
-            mem.read_ram(en_addr(x, EN_F_SPEED_Y)),
-            mem.read_ram(en_addr(x, EN_SUBPIXEL_Y)),
+            mem.enemy(slot_of(x)).speed_y() as u8,
+            mem.enemy(slot_of(x)).speed_subpixel_y(),
             false,
         );
-        mem.write_ram(en_addr(x, EN_F_SPEED_Y), hi);
-        mem.write_ram(en_addr(x, EN_SUBPIXEL_Y), lo);
+        mem.enemy(slot_of(x)).set_speed_y(hi as i8);
+        mem.enemy(slot_of(x)).set_speed_subpixel_y(lo);
     }
 }
 
@@ -199,11 +208,11 @@ fn enemy_if_move_failed_horizontal(mem: &mut crate::frame::Manager, x: u8, right
         }
         return;
     }
-    if mem.read_ram(en_addr(x, EN_F_DATA05)) & 0x80 == 0 {
+    if mem.enemy(slot_of(x)).data05() & 0x80 == 0 {
         enemy_if_move_failed_bounce(mem, x, false);
         return;
     }
-    let d1f = mem.read_wram(ens_addr(x, ENS_F_DATA1F));
+    let d1f = mem.enemy(slot_of(x)).data1f();
     if d1f == 0 {
         enemy_if_move_failed_bounce(mem, x, false);
         return;
@@ -213,42 +222,43 @@ fn enemy_if_move_failed_horizontal(mem: &mut crate::frame::Manager, x: u8, right
             enemy_trigger_resting_clear_accel_x(mem, x);
         } else {
             let (hi, lo) = ror16(
-                mem.read_ram(en_addr(x, EN_F_SPEED_X)),
-                mem.read_ram(en_addr(x, EN_SUBPIXEL_X)),
+                mem.enemy(slot_of(x)).speed_x() as u8,
+                mem.enemy(slot_of(x)).speed_subpixel_x(),
                 true,
             );
-            mem.write_ram(en_addr(x, EN_F_SPEED_X), hi);
-            mem.write_ram(en_addr(x, EN_SUBPIXEL_X), lo);
+            mem.enemy(slot_of(x)).set_speed_x(hi as i8);
+            mem.enemy(slot_of(x)).set_speed_subpixel_x(lo);
         }
         return;
     }
     if right {
         let (hi, lo) = ror16(
-            mem.read_ram(en_addr(x, EN_F_SPEED_X)),
-            mem.read_ram(en_addr(x, EN_SUBPIXEL_X)),
+            mem.enemy(slot_of(x)).speed_x() as u8,
+            mem.enemy(slot_of(x)).speed_subpixel_x(),
             false,
         );
-        mem.write_ram(en_addr(x, EN_F_SPEED_X), hi);
-        mem.write_ram(en_addr(x, EN_SUBPIXEL_X), lo);
+        mem.enemy(slot_of(x)).set_speed_x(hi as i8);
+        mem.enemy(slot_of(x)).set_speed_subpixel_x(lo);
     } else {
         enemy_trigger_resting_clear_accel_x(mem, x);
-        mem.write_ram(en_addr(x, EN_F_SPEED_X), 0);
-        mem.write_ram(en_addr(x, EN_SUBPIXEL_X), 0);
+        mem.enemy(slot_of(x)).set_speed_x(0);
+        mem.enemy(slot_of(x)).set_speed_subpixel_x(0);
     }
 }
 
 /// 取本帧 Δ（`EnemyGetDeltaY` + `EnemyGetDeltaX` 共用一次串步进——`$8318` 明确
 /// 「Read the same sign-magnitude speed vector byte as in EnemyGetDeltaY」）。
 fn enemy_delta_for_move(mem: &mut crate::frame::Manager, x: u8) -> (i8, i8) {
-    let type_ = mem.read_wram(ens_addr(x, ENS_F_TYPE)) & 0x0F;
-    let d05 = mem.read_ram(en_addr(x, EN_F_DATA05));
-    let mov_idx = mem.read_ram(en_addr(x, EN_MOV_IDX));
-    let instr = mem.read_ram(en_addr(x, EN_INSTR));
-    let delay = mem.read_ram(en_addr(x, EN_DELAY));
-    let sub_y = mem.read_ram(en_addr(x, EN_SUBPIXEL_Y));
-    let speed_y = mem.read_ram(en_addr(x, EN_F_SPEED_Y));
-    let accel_y = mem.read_wram(ens_addr(x, ENS_F_ACCEL_Y));
-    let d1f = mem.read_wram(ens_addr(x, ENS_F_DATA1F));
+    let type_ = mem.enemy(slot_of(x)).enemy_type() & 0x0F;
+    let d05 = mem.enemy(slot_of(x)).data05();
+    let mov_idx = mem.enemy(slot_of(x)).movement_index(); // $0408 = Ens.movementIndex
+    // $0406 一字节三名（见下方写回注释）：本径按串语义读 `movementInstrIndex`。
+    let instr = mem.enemy(slot_of(x)).data06();
+    let delay = mem.enemy(slot_of(x)).delay();
+    let sub_y = mem.enemy(slot_of(x)).speed_subpixel_y(); // $0406 加速径语义
+    let speed_y = mem.enemy(slot_of(x)).speed_y() as u8;
+    let accel_y = mem.enemy(slot_of(x)).accel_y() as u8;
+    let d1f = mem.enemy(slot_of(x)).data1f();
     let can_up = enemy_check_move_up(mem, x);
     let can_down = enemy_check_move_down(mem, x);
     let (dy, dx_chain, ndelay, ninstr, nd1f, trig) = crate::enemy::common::enemy_get_delta_xy(
@@ -288,32 +298,34 @@ fn enemy_delta_for_move(mem: &mut crate::frame::Manager, x: u8) -> (i8, i8) {
     } else {
         dx_chain
     };
-    mem.write_wram(ens_addr(x, ENS_F_DATA1F), nd1f);
-    mem.write_ram(en_addr(x, EN_DELAY), ndelay);
+    mem.enemy(slot_of(x)).set_data1f(nd1f);
+    mem.enemy(slot_of(x)).set_delay(ndelay);
     // `$0406` 一字节三名（`chunkyExplosionTimer` / `movementInstrIndex` / `speedSubPixelY`，
     // `refs/m1disasm/out/M1_NES_NTSC.sym:11118-11120`）：串径用 `movementInstrIndex`，
     // 加速径用 `speedSubPixelY`，**两者互斥**（原版不会同时用）。加速径若照串径回写
     // `ninstr`（=纯函数返回的入参，通常 0），会把刚积分出来的 `speedSubPixelY` 清零
     // ⇒ 亚像素全丢（room 19 slot5 的 `Ens+6` emu 0x80 / rust 0x00）。
     if l977b_x & 0x40 == 0 {
-        mem.write_ram(en_addr(x, EN_INSTR), ninstr);
+        // 写 $0406（串径语义 movementInstrIndex）→ `set_data06`；不得用
+        // `set_movement_index`（那是 $0408，见本函数上方 mov_idx 读侧）。
+        mem.enemy(slot_of(x)).set_data06(ninstr);
     }
     if trig {
         // `EnemyGetDeltaY@fail ; $82FB`（areas_common.asm:773-797）：`L968B[type]` bit5 置 ⇒
         // `data05 = ((data05 ^ $05) | L968B) & $1F`（清 bits6-7；bit5 随后由 TriggerResting 置）。
-        let t = mem.read_wram(ens_addr(x, ENS_F_TYPE)) & 0x0F;
+        let t = mem.enemy(slot_of(x)).enemy_type() & 0x0F;
         let l968b = game_data::assets::enemy_force_attribs(crate::frame::cur_area(mem))
             .get(t as usize)
             .copied()
             .unwrap_or(0);
         if l968b & 0x20 != 0 {
-            let d5 = mem.read_ram(en_addr(x, EN_F_DATA05));
-            mem.write_ram(en_addr(x, EN_F_DATA05), ((d5 ^ 0x05) | l968b) & 0x1F);
+            let d5 = mem.enemy(slot_of(x)).data05();
+            mem.enemy(slot_of(x)).set_data05(((d5 ^ 0x05) | l968b) & 0x1F);
         }
         // `EnemyTriggerResting_AndClearEnAccelY ; $81B1`：data05 bit5 置 + accelY←0。
-        let d5 = mem.read_ram(en_addr(x, EN_F_DATA05));
-        mem.write_ram(en_addr(x, EN_F_DATA05), d5 | 0x20);
-        mem.write_wram(ens_addr(x, ENS_F_ACCEL_Y), 0);
+        let d5 = mem.enemy(slot_of(x)).data05();
+        mem.enemy(slot_of(x)).set_data05(d5 | 0x20);
+        mem.enemy(slot_of(x)).set_accel_y(0);
     }
     (dy, dx)
 }
@@ -347,11 +359,11 @@ pub(crate) fn apply_enemy_delta_axis(mem: &mut crate::frame::Manager, x: u8, del
 /// `EnemyMove ; $8058`。
 pub(crate) fn enemy_move(mem: &mut crate::frame::Manager, x: u8) {
     // 门 1：`lda data05 / asl / bmi @RTS` ⇒ bit6 置（30FPS 半速帧）整件跳过。
-    if mem.read_ram(en_addr(x, EN_F_DATA05)) & 0x40 != 0 {
+    if mem.enemy(slot_of(x)).data05() & 0x40 != 0 {
         return;
     }
     // 门 2：只有 Active 状态移动。
-    if mem.read_wram(ens_addr(x, ENS_F_STATUS)) != 0x02 {
+    if mem.enemy(slot_of(x)).status_raw() != 0x02 {
         return;
     }
     let (dy, dx) = enemy_delta_for_move(mem, x);
@@ -407,6 +419,59 @@ mod tests_enemy_move_shell {
         m.write_ram(en_addr(0x10, 0), 0x50);
         enemy_move(&mut m, 0x10);
         assert_eq!(m.read_ram(en_addr(0x10, 0)), 0x50, "非 Active 不移动");
+    }
+
+    /// 【S2 迁移点锁（契约 §6.3 判据 #3 的可构造面）】`enemy_delta_for_move` 的
+    /// movementIndex 读侧必须是 **$0408 的 `movement_index()`**，不是 `delay()`：
+    /// 同一 type 下 movementIndex 0 与 1 指向两条不同的串 ⇒ 写回的 (delay, data06) 不同；
+    /// 若读成 delay，两次都读 delay=0 ⇒ 相同，本测试红。
+    #[test]
+    fn delta_reads_movement_index_not_delay() {
+        let _ = game_data::pack::init_from_env();
+        let run = |t: u8, mov_idx: u8| {
+            let mut m = Manager::default();
+            stage(&mut m, 0x00, t, 0x00, 0x02);
+            m.enemy(0).set_movement_index(mov_idx);
+            m.enemy(0).set_delay(0);
+            enemy_move(&mut m, 0x00);
+            let e = m.enemy(0);
+            (e.y(), e.pos_x(), e.delay(), e.data06())
+        };
+        let mut picked = None;
+        for t in 0u8..16 {
+            let flags = game_data::assets::enemy_facing(0).get(t as usize).copied().unwrap_or(0);
+            if flags & 0x40 != 0 {
+                continue; // 加速径不走串表
+            }
+            let a = run(t, 0);
+            let b = run(t, 1);
+            if a != b {
+                picked = Some((t, a, b));
+                break;
+            }
+        }
+        let (t, a, b) = picked.expect("至少要有一个串径类型的 movementIndex 0/1 产生不同结果");
+        assert_ne!(a, b, "type={t} 的 movementIndex 0/1 应给不同写回（读 delay 时相同）");
+    }
+
+    /// 【S2 迁移点锁（契约 §6.3 判据 #2 的可构造面）】`EnemyTriggerResting ; $81B8`：
+    /// data05 置 bit5 且**保留其它位**（旧形裸写 `write_ram(en_addr(x,5), d|0x20)`，
+    /// 迁移后走 `set_data05(d | 0x20)`）；同函数 `$81B1` 派生径再把 accelY 清零、
+    /// accelX 不动。若 bit5 被丢掉或整字节被覆写，本测试红。
+    #[test]
+    fn trigger_resting_sets_data05_bit5_and_clears_accel_y() {
+        let mut m = Manager::default();
+        {
+            let mut e = m.enemy(0);
+            e.set_data05(0x44);
+            e.set_accel_y(0x7F);
+            e.set_accel_x(-128i8);
+        }
+        enemy_trigger_resting_clear_accel_y(&mut m, 0);
+        let e = m.enemy(0);
+        assert_eq!(e.data05(), 0x64, "bit5 置位、其它位保留");
+        assert_eq!(e.accel_y(), 0, "$81B1 径清 accelY");
+        assert_eq!(e.accel_x(), -128i8, "accelX 不受影响");
     }
 
     /// `EnemyGetDeltaY ; $82ED` 的加速类分支：加速类必须用
@@ -1331,3 +1396,4 @@ mod tests_accel_x_overflow {
         let _ = d;
     }
 }
+

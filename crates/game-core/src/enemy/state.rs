@@ -346,6 +346,13 @@ impl<'a> EnsFace<'a> {
     pub(crate) fn set_radius_x(&mut self, v: u8) {
         self.putx(ensx::RADIUS_X as u16, v);
     }
+    /// 同面读侧（`IsObjectVisible` 的半径判据；`y` 轴也用 rx——asm 注 "why is $09"）。
+    pub(crate) fn radius_y(&self) -> u8 {
+        self.getx_(ensx::RADIUS_Y as u16)
+    }
+    pub(crate) fn radius_x(&self) -> u8 {
+        self.getx_(ensx::RADIUS_X as u16)
+    }
 
     /// `Ens.data05`（+5）——`bit1` 是 `IsObjectVisible` 的逐帧闩。
     pub(crate) fn data05(&self) -> u8 {
@@ -428,22 +435,22 @@ impl<'a> Enemy<'a> {
 
     #[inline]
     fn get(&self, f: u16) -> u8 {
-        self.mem.read_ram(0x0400 + self.x() as u16 + f)
+        self.mem.read_ram(ENS_BASE + self.x() as u16 + f)
     }
 
     #[inline]
     fn set(&mut self, f: u16, v: u8) {
-        self.mem.write_ram(0x0400 + self.x() as u16 + f, v);
+        self.mem.write_ram(ENS_BASE + self.x() as u16 + f, v);
     }
 
     #[inline]
     fn getx(&self, f: u16) -> u8 {
-        self.mem.read_wram(0x6AF4 + self.x() as u16 + f)
+        self.mem.read_wram(ENS_EXTRA_BASE + self.x() as u16 + f)
     }
 
     #[inline]
     fn setx(&mut self, f: u16, v: u8) {
-        self.mem.write_wram(0x6AF4 + self.x() as u16 + f, v);
+        self.mem.write_wram(ENS_EXTRA_BASE + self.x() as u16 + f, v);
     }
 
     // ---- Ens 面 ----

@@ -7,6 +7,7 @@
 
 use crate::enemy::{framework::*, anim_tick::*, skree::*, crawler::*};
 use crate::enemy::prep::*;
+use crate::enemy::state::slot_of;
 use crate::frame::tick::*;
 
 /// UpdateAllEnemies+UpdateEnemy（**asm 内容锚** `UpdateAllEnemies: ; 07:F345`/
@@ -23,7 +24,7 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
     // 【goal-轮97 updateAll 径直证】敌更新调用（金方冻径）。
     // 【goal-轮144 updateAll 遍历径直证】敌更新调用链（paradox 解）。
     mem.set_page_index(x); // PageIndex
-        let status = mem.read_wram(0x6AF4 + x as u16); // EnsExtra.0.status
+        let status = mem.enemy(slot_of(x)).status_raw(); // EnsExtra.0.status
         // CheckIfVisible（$F37F——不可见⇒双返跳过该敌）
         // 【敌槽生成/位形卡（2026-11-05）】asm F351 适用域=**status 1|2（Resting|Active）**
         // （`ldy status/beq 跳0 / cpy #$03/bcs 跳≥3`）——旧形 `status<2` 只护 Resting，
@@ -38,7 +39,7 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
         // EnemyStatusPreAI←status（asm prg7:10511 `lda EnsExtra.0.status/sta EnemyStatusPreAI`
         // ——分派前捕获，激活同帧 AI 例程据它拦 Resting（crawler.asm:8-11——路径分叉根因件
         // ①：缺此门则激活帧即跑 AI 且半径未写（draw 在 AI 后）⇒rx=0 快径⇒外角下探伪成功）。
-        mem.write_ram(0x0081, status); // EnemyStatusPreAI（constants_ram:633 zp $81）
+        mem.set_enemy_status_pre_ai(status); // EnemyStatusPreAI（constants_ram:633 zp $81）
         match status {
             0 => {} // ExitSub（rts）
             1 => enemy_resting(mem, x), // F3BE
@@ -61,7 +62,7 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
 pub(crate) fn enemy_check_if_visible(mem: &mut crate::frame::Manager, x: u8) -> bool {
     crate::frame::rom_trace::note_f37f(); // 07:F37F 实际入口
     // 【goal-轮64 闩置位帧直证】draw visible 写面（闩自持差源）。
-    if mem.read_ram(0x0400 + x as u16 + 5) & 0x02 != 0 {
+    if mem.enemy(slot_of(x)).data05() & 0x02 != 0 {
         return true; // $F37F bit1 闩=1 ⇒ 免 fresh 检（视为可见）
     }
     enemy_check_if_visible_inner(mem, x)
@@ -135,6 +136,33 @@ mod tests_visibility {
         // bit1 闩=1 ⇒ 免 fresh 检（$F37F 首件）
         m.write_ram(0x0400 + x as u16 + 5, 0x02);
         assert!(enemy_check_if_visible(&mut m, x), "bit1 闩直通");
+    }
+
+    /// 纵房（`scroll_dir & $02 == 0`）走 VertScrollCheck：判据用 **`y` 轴**
+    /// （`cpy ScrollY` 残留 + `rx < screenY`，asm quirk：y 轴检用 radiusX）。
+    /// 【S2 迁移点锁（契约 §6.3 判据 #1 的可构造面）】若可见性把 `y` 读成 `pos_x`
+    /// （迁移前 prep.rs:34 的 `y()` 位置），本测试红。
+    #[test]
+    fn enemy_visibility_vertical_uses_y_axis_and_radius_x_quirk() {
+        let mut m = crate::frame::Manager::default();
+        let x = 0x40u8;
+        m.set_scroll_dir(0); // 纵房
+        m.set_ctrl_shadow(0x00);
+        m.set_scroll_x(0x00);
+        m.set_scroll_y(0);
+        {
+            let mut e = m.enemy(crate::enemy::state::slot_of(x));
+            e.set_y(0x01); // rx=8 不小于它 ⇒ 隐形
+            e.set_pos_x(0x40); // 与 y 明显不同
+            e.set_hi(0x00);
+            e.set_radius_x(8); // y 轴检也用它
+        }
+        assert!(
+            !enemy_check_if_visible(&mut m, x),
+            "纵房：rx(8) ≥ screenY(1) ⇒ 隐形（读错 y/posX 会误判可见）"
+        );
+        m.enemy(crate::enemy::state::slot_of(x)).set_y(0x10); // y=16 ⇒ rx(8) < 16 可见
+        assert!(enemy_check_if_visible(&mut m, x), "纵房：rx(8) < screenY(16) ⇒ 可见");
     }
 }
 

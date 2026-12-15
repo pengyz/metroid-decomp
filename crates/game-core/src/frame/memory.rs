@@ -288,6 +288,68 @@ mod tests {
         assert_eq!(m.on_frozen_enemy(), 1, "on_frozen_enemy 读 $007D=1");
     }
 
+    /// 【enemy S2 固定地址观察（2026-12 批6）】`enemy82`/`set_enemy82` 必须钉在 `$0082`。
+    /// 读写各一次、都与固定字面地址互校，防地址漂移（`frame/memory.rs` 对 raw-surface 豁免）。
+    #[test]
+    fn enemy82_roundtrips_0082() {
+        let mut m = Manager::default();
+        assert_eq!(m.read_ram(0x0082), 0, "初值 0");
+        m.write_ram(0x0082, 0x37);
+        assert_eq!(m.enemy82(), 0x37, "enemy82 读 $0082");
+        m.set_enemy82(0x5A);
+        assert_eq!(m.read_ram(0x0082), 0x5A, "set_enemy82 写 $0082");
+    }
+
+    /// 【enemy S2 固定地址观察】`$0000` 三名分域：移动失败种类 / Decide 活动动画索引。
+    #[test]
+    fn temp00_accessors_pin_0000() {
+        let mut m = Manager::default();
+        m.write_ram(0x0000, 0x11);
+        assert_eq!(m.move_fail_kind(), 0x11, "move_fail_kind 读 $0000");
+        assert_eq!(m.decide_anim_active(), 0x11, "decide_anim_active 同址读 $0000");
+        m.set_decide_anim_active(0x06);
+        assert_eq!(m.read_ram(0x0000), 0x06, "set_decide_anim_active 写 $0000");
+    }
+
+    /// 【enemy S2 固定地址观察】`$0001` Decide 休止动画索引（与 `$0000` 分域，不得串址）。
+    #[test]
+    fn decide_anim_resting_pins_0001() {
+        let mut m = Manager::default();
+        m.write_ram(0x0000, 0x06);
+        m.write_ram(0x0001, 0x08);
+        assert_eq!(m.decide_anim_resting(), 0x08, "decide_anim_resting 读 $0001");
+        m.set_decide_anim_resting(0x03);
+        assert_eq!(m.read_ram(0x0001), 0x03, "set_decide_anim_resting 写 $0001");
+        assert_eq!(m.read_ram(0x0000), 0x06, "$0000 不被 $0001 写口污染");
+    }
+
+    /// 【enemy S2 固定地址观察】`set_skree_projectile` 写 4 槽×4 B（$A0-$AF）逐槽四字节。
+    #[test]
+    fn set_skree_projectile_writes_a0_af() {
+        let mut m = Manager::default();
+        for slot in 0..4u8 {
+            m.set_skree_projectile(slot, 0x10 + slot, 0x20 + slot, 0x30 + slot);
+        }
+        for slot in 0..4u8 {
+            let base = 0x00A0 + slot as u16 * 4;
+            assert_eq!(m.read_ram(base), 0x0A, "槽{slot} dieDelay=$0A");
+            assert_eq!(m.read_ram(base + 1), 0x10 + slot, "槽{slot} y");
+            assert_eq!(m.read_ram(base + 2), 0x20 + slot, "槽{slot} x");
+            assert_eq!(m.read_ram(base + 3), 0x30 + slot, "槽{slot} hi");
+        }
+        // 槽界之外（$B0）不受影响——防 base 算式写成 `0xA0 + slot` 之外的漂移。
+        assert_eq!(m.read_ram(0x00B0), 0, "$B0 不被越界写");
+    }
+
+    /// 【enemy S2 固定地址观察】`set_mini_boss_kill_delay` 写 `$0108`（页 1 段 A）。
+    #[test]
+    fn set_mini_boss_kill_delay_writes_0108() {
+        let mut m = Manager::default();
+        assert_eq!(m.read_ram(0x0108), 0, "初值 0");
+        m.set_mini_boss_kill_delay(2);
+        assert_eq!(m.read_ram(0x0108), 2, "set_mini_boss_kill_delay 写 $0108");
+    }
+
     /// 寄存器面不漏 RAM 镜像（write_ram 的 &0x7FF 归一会把 $2000 漏进 $0000——
     /// tick_frame 测试实抓回归案；寄存器面唯一入口=write_io）。
     #[test]
@@ -957,6 +1019,70 @@ impl Manager {
 
     pub fn enemy_status_pre_ai(&mut self) -> u8 {
         self.read_ram(crate::ram_map::ENEMY_STATUS_PRE_AI)
+    }
+
+    // ===== enemy 域 S2 typed 访问器（第 6 批，2026-12）=====
+    // 同 samus 批：地址常量就地钉死在本豁免文件（不插 `ram_map.rs`，避免牵动其他消费者）；
+    // 本文件不在 ARCH_COUPLING_DIRS 且对 raw-surface 全豁免。同址多义（`$00`/`$01` 各有两义）
+    // 按项目纪律**分别暴露、不合并命名**（`move_fail_kind` vs `decide_anim_active`；
+    // `$0000` 另有更泛的 `ptr00_lo()`、`$0001` 另有 `ptr00_hi()`，互不取代）。
+    const ADDR_ENEMY82: u16 = 0x0082;
+    const ADDR_MOVE_FAIL_KIND: u16 = 0x0000;
+    const ADDR_DECIDE_ANIM_ACTIVE: u16 = 0x0000;
+    const ADDR_DECIDE_ANIM_RESTING: u16 = 0x0001;
+    const ADDR_SKREE_PROJECTILES: u16 = 0x00A0;
+    const ADDR_MINI_BOSS_KILL_DELAY: u16 = 0x0108;
+
+    /// `Enemy82=$0082`（`constants_ram.asm:656`，asm 符号名原样沿用）——
+    /// **语义未证（C 级）**：生产用法见 `enemy/prep.rs:114/:152/:160`
+    /// （`inc Enemy82` / `+2`，bit1 置位），**不得据此派生其它命名**。
+    pub fn enemy82(&self) -> u8 {
+        self.read_ram(Self::ADDR_ENEMY82)
+    }
+    pub fn set_enemy82(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_ENEMY82, v);
+    }
+
+    /// `$0000` 的**移动失败种类**语义（`areas_common.asm:1004` `sty $00`=0 瓦撞贴墙 /
+    /// `:1010` `inc $00`=1 边界回滚）：crawler 的 `CrawlerInsideCornerCheck` 判据。
+    /// 与 [`Self::decide_anim_active`] 同址不同义，不合并。
+    pub fn move_fail_kind(&self) -> u8 {
+        self.read_ram(Self::ADDR_MOVE_FAIL_KIND)
+    }
+
+    /// `$0000` 的 **Decide 活动动画索引**语义（`sidehopper.asm:16` `sta $00`）——
+    /// `UpdateEnemyCommon_Decide` 的三个 AI 入口读它当 `active` 节拍。
+    pub fn decide_anim_active(&self) -> u8 {
+        self.read_ram(Self::ADDR_DECIDE_ANIM_ACTIVE)
+    }
+    pub fn set_decide_anim_active(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_DECIDE_ANIM_ACTIVE, v);
+    }
+
+    /// `$0001` 的 **Decide 休止动画索引**语义（`sidehopper.asm:20` `sta $01`）。
+    pub fn decide_anim_resting(&self) -> u8 {
+        self.read_ram(Self::ADDR_DECIDE_ANIM_RESTING)
+    }
+    pub fn set_decide_anim_resting(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_DECIDE_ANIM_RESTING, v);
+    }
+
+    /// `SkreeProjectiles=$00A0-$00AF`（`constants_ram.asm:737`，4 槽×4 B）——
+    /// `enemies/skree.asm:41-48` 逐字：`dieDelay←$0A`、随后 `y/x/hi` 三字节。
+    pub fn set_skree_projectile(&mut self, slot: u8, y: u8, x: u8, hi: u8) {
+        debug_assert!(slot < 4, "SkreeProjectiles 只有 4 槽（$A0-$AF），越界：{slot}");
+        let base = Self::ADDR_SKREE_PROJECTILES + slot as u16 * 4;
+        self.write_ram(base, 0x0A);
+        self.write_ram(base + 1, y);
+        self.write_ram(base + 2, x);
+        self.write_ram(base + 3, hi);
+    }
+
+    /// `MiniBossKillDelayFlag=$0108`（`constants_ram.asm:830`，页 1 段 A）——
+    /// `prg7_engine.asm:6051` 写 `InArea&$0F`。读侧见 `memmap/stack_page_face.rs` 的
+    /// `StackPageFace` 声明层（该层只做 decode/encode 往返，不经它读写）。
+    pub fn set_mini_boss_kill_delay(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_MINI_BOSS_KILL_DELAY, v);
     }
 
     /// `FrameCount`（`$002D`，`constants_ram.asm`）——**全局帧计数器**，asm AI 例程把它当

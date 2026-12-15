@@ -3,6 +3,7 @@
 use crate::enemy::framework::*;
 use crate::enemy::motion::*;
 use crate::enemy::prep::*;
+use crate::enemy::state::{slot_of, EnemyStatus};
 use crate::frame::tick::*;
 
 /// SkreeAIRoutine（**asm 内容锚** `SkreeAIRoutine_{AREA}`（refs/m1disasm/SRC/enemies/
@@ -10,7 +11,7 @@ use crate::frame::tick::*;
 /// data05 bit3——F75B 件）→坠落（movementInstrIndex($+7)<$0F——EnemyGetDeltaY delta 径）
 /// →落地（≥$0F）⇒爆延时←$3A→≥$11⇒爆体径（jumpDsplcmnt($+13) 倒数⇒清槽+**4 弹**）。
 pub(crate) fn skree_ai(mem: &mut crate::frame::Manager, x: u8) {
-    let pre = mem.read_ram(0x0081); // EnemyStatusPreAI
+    let pre = mem.enemy_status_pre_ai(); // EnemyStatusPreAI
     if pre == 1 {
         // SkreeExit_Resting（:62-66）：anim 8+noMove
         update_enemy_anim(mem, x, 8);
@@ -22,25 +23,24 @@ pub(crate) fn skree_ai(mem: &mut crate::frame::Manager, x: u8) {
         update_enemy_common_no_move_no_anim(mem, x);
         return;
     }
-    let instr = mem.read_ram(0x0400 + x as u16 + 6); // movementInstrIndex=+6（ROM BC 06 04）
+    // `$0406` 在本径按 `movementInstrIndex` 语义使用（ROM `BC 06 04`）；typed 面按
+    // 项目「同址三名分别暴露」纪律落到通用 `data06()`（`movement_index()` 是 $0408）。
+    let instr = mem.enemy(slot_of(x)).data06(); // movementInstrIndex=+6（ROM BC 06 04）
     if instr >= 0x11 {
         // SkreeBlowUpIntoProjectiles（:27-54）：jumpDsplcmnt 倒数⇒0⇒清槽+4 弹
-        let d = mem.read_wram(0x6AF4 + x as u16 + 13); // EnsExtra.jumpDsplcmnt=+13
+        let d = mem.enemy(slot_of(x)).jump_dsplcmnt(); // EnsExtra.jumpDsplcmnt=+13
         let nd = d.wrapping_sub(1);
-        mem.write_wram(0x6AF4 + x as u16 + 13, nd);
+        mem.enemy(slot_of(x)).set_jump_dsplcmnt(nd);
         if nd == 0 {
-            mem.write_wram(0x6AF4 + x as u16, 0); // status←NoEnemy（:33-35）
+            mem.enemy(slot_of(x)).set_status(EnemyStatus::NoEnemy); // status←NoEnemy（:33-35）
             // 4 弹生成（skree.asm:36-54 逐字——SkreeProjectiles=$A0-$AF（4 槽×4B））：
             // 每槽 dieDelay←$0A+y/x/hi←Skree 位（Y=12/8/4/0 递减环）
-            let ey = mem.read_ram(0x0400 + x as u16 + 0);
-            let ex = mem.read_ram(0x0400 + x as u16 + 1);
-            let ehi = mem.read_wram(0x6AF4 + x as u16 + 7);
+            let ey = mem.enemy(slot_of(x)).y();
+            let ex = mem.enemy(slot_of(x)).pos_x();
+            let ehi = mem.enemy(slot_of(x)).hi();
+            // 写口收口在 `frame::Manager::set_skree_projectile`（$A0-$AF 唯一实现面）。
             for yy in [12u16, 8, 4, 0] {
-                let base = 0x00A0u16 + yy;
-                mem.write_ram(base, 0x0A); // dieDelay←10 帧
-                mem.write_ram(base + 1, ey);
-                mem.write_ram(base + 2, ex);
-                mem.write_ram(base + 3, ehi);
+                mem.set_skree_projectile((yy / 4) as u8, ey, ex, ehi);
             }
         }
         // 【2026-11-25 修（#49 f1787）】ROM 的 Explode 分支**没有 rts**：spawn 循环
@@ -53,7 +53,7 @@ pub(crate) fn skree_ai(mem: &mut crate::frame::Manager, x: u8) {
     }
     if instr >= 0x0F {
         // 刚落地（:21-25）：爆延时←$3A（约 1 秒）
-        mem.write_wram(0x6AF4 + x as u16 + 13, 0x3A);
+        mem.enemy(slot_of(x)).set_jump_dsplcmnt(0x3A);
     }
     // SkreeExit_Active（skree.asm:56-60 逐字）：`lda #$02 / jmp CommonJump_UpdateEnemyCommon`
     // ⇒ **标准件** UpdateEnemyCommon（07:F410）= UpdateEnemyAnim(2) + EnemyMove + 尾件。
@@ -102,5 +102,23 @@ mod tests {
             "落地径仍走 UpdateEnemyCommon：EnemyMove 每帧推进 Ens.delay（旧形恒 0）"
         );
         assert_eq!(m.enemy(0).status_raw(), 2, "status 仍是 Active");
+    }
+
+    /// 【S2 迁移点锁（契约 §6.3 判据 #7 的可构造面）】落地爆体径必须读
+    /// **`data06()`（movementInstrIndex，$0406）**；若错读 `delay()`（此时 =0 < $0F），
+    /// 会走 `SkreeExit_Active` 的 else 径、`jumpDsplcmnt` 不倒数，本测试红。
+    #[test]
+    fn landing_branch_counts_down_jump_dsplcmnt() {
+        pack();
+        let mut m = crate::frame::Manager::default();
+        crate::frame::set_enemy_status_pre_ai(&mut m, 0);
+        m.enemy(0).set_status(EnemyStatus::Active);
+        m.enemy(0).set_data05(0x00);
+        m.enemy(0).set_data06(0x11); // 爆体径
+        m.enemy(0).set_jump_dsplcmnt(10);
+        m.enemy(0).set_enemy_type(4);
+        m.enemy(0).set_delay(0);
+        skree_ai(&mut m, 0);
+        assert_eq!(m.enemy(0).jump_dsplcmnt(), 9, "爆体径 jumpDsplcmnt 倒数");
     }
 }
