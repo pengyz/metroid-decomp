@@ -985,6 +985,8 @@ impl Manager {
     pub fn ptr02_lo(&self) -> u8 { self.read_ram(0x0002) }
     /// 设 `Temp02`（`$0002`）单字节。
     pub fn set_ptr02_lo(&mut self, v: u8) { self.write_ram(0x0002, v) }
+    /// `Temp03_PaletteSource` 高字节（`$0003`）——只读取证（`$02/$03` 源指针）。
+    pub fn ptr02_hi(&self) -> u8 { self.read_ram(0x0003) }
 
     /// `IntroStarOffset`（`$00C3`）——星调色板表游标（`inc $C3` 每 16 帧一次）。
     pub fn intro_star_offset(&self) -> u8 { self.read_ram(crate::ram_map::INTRO_STAR_OFFSET) }

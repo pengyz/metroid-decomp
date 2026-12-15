@@ -129,6 +129,35 @@ mod tests {
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 10); // 索引=段末（终止符不计）
     }
 
+    /// 【S2 复核收口】终止符**恰写 x 且不碰 x+1**（预填非零哨兵——否则缓冲区默认 0 使
+    /// 「写 x+1」变异不可见；spec §6.3/§7 口径由本测落地）。
+    #[test]
+    fn terminator_lands_exactly_at_x_and_leaves_next_byte() {
+        let mut m = Manager::default();
+        for a in 0x07A1..=0x07FFu16 {
+            m.write_ram(a, 0xAA); // 哨兵（含 $07A0 索引本身除外）
+        }
+        m.set_page_ram_index(0);
+        write_vram_string(&mut m, &[0x13, 0xAA, 0xBB, 0xCC]); // 高1|宽3
+        assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 6); // 索引=段末（终止符不计）
+        assert_eq!(m.page_ram_byte(6), 0x00, "终止符必须落在 x=6");
+        assert_eq!(m.page_ram_byte(7), 0xAA, "x+1 不得被改写");
+    }
+
+    /// 【S2 复核收口】prep 的 `ctrl==0` 终止符同样恰写当前索引、不推进、不碰下一字节。
+    #[test]
+    fn prep_ctrl_zero_terminator_writes_current_index_only() {
+        let mut m = Manager::default();
+        for a in 0x07A1..=0x07FFu16 {
+            m.write_ram(a, 0xAA);
+        }
+        m.set_page_ram_index(0x10);
+        prep_ppu_palette_string(&mut m, &[0x00]);
+        assert_eq!(m.page_ram_index(), 0x10, "终止符不推进索引");
+        assert_eq!(m.page_ram_byte(0x10), 0x00, "终止符落在 x=0x10");
+        assert_eq!(m.page_ram_byte(0x11), 0xAA, "x+1 不得被改写");
+    }
+
     /// 【返工补案 1】单行块（宽=3|高=1）+**终止符断言**（F1——+末=0 且索引不动）。
     #[test]
     fn write_vram_string_single_row_terminator() {
@@ -252,6 +281,10 @@ mod tests {
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 12);
         assert_eq!(m.read_ram(PPU_DATA_PENDING), 1);
         assert_eq!(m.read_ram(INTRO_STAR_OFFSET), 1);
+        // $02/$03 源指针：call2 的 AddYToPtr02 = 表值+5（含 inc $03 无进位面）。
+        // 使「+5→+6」类变异可见（复核 B：原测只断言缓冲字节，$02/$03 无覆盖）。
+        assert_eq!(m.ptr02_lo(), 0x14, "call2 后 $02 = 表值 0x8B0F+5 的低字节");
+        assert_eq!(m.ptr02_hi(), 0x8B, "$03 不变（无进位）");
     }
 }
 

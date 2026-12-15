@@ -25,7 +25,7 @@
 | 文件 | 生产 raw | 位置 |
 |---|---|---|
 | `title/intro.rs` | **31** | 1-118（21 处）+ 261-330 `write_ppu_byte_to_buffer`/`end_vram_struct`/`write_vram_string`（10 处） |
-| `title/bridge.rs` | **17** | 1-492 |
+| `title/bridge.rs` | **17**（1-492，raw_surface 棘轮口径） | 1-492；**另 659-833 生产代码 32 处（目标族 0，属别面/别批）**，不在棘轮口径内 |
 | `title/state.rs` | **1** | `:270-278 apply_title_step`（通用事件落地器，写任意 `addr`） |
 | 合计 | **49** | |
 
@@ -97,7 +97,11 @@
 ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）：把 `$00` 写回**段头**并 `pla/pla`
 弹栈**中止整个例程**（丢弃半截段）。Rust `prep_ppu_palette_string`（`title/intro.rs:78-116`）：
 头部三字节写入（行 90-93）在 `x>=0x4F` 时执行 `unported!("bank07:C36E-full")`（**panic 而非中止**）；
-数据字节写入（行 99-111）**没有** `x>=0x4F` 守卫，`x` 可越界写到 `$07F0+` 且不 panic。
+数据字节写入（行 99-111）**没有** `x>=0x4F` 守卫，`x` 可越界写到 `$07F0+`。
+> 【S2 更正】迁移后行为变化：写入改走 `set_page_ram_byte`（`debug_assert!(off < 0x4F)`，`crates/game-core/src/frame/memory.rs:966`），
+> 于是 debug 构建下该越界路由「静默写 `$07F0+`」变为 **panic**（实测消息「VRAMStructBuffer 偏移越界：79」）。
+> 当前游戏流不可达（队列门要求 `index==0`、每 call 6 B），但「迁移前后同一行为」这句话对 debug 溢出路**不成立**，
+> 已列为行为差异并留档；若后续要恢复静默语义，应在 `set_page_ram_byte` 之外另设显式钳位，而不是绕回 raw 写。
 终止符（行 86-88）写 `0x07A1+x`，正常流里 `x == 已提交段头`，与 ROM `ldx VRAMStructBufferIndex`
 等价；偏差只出现在满缓冲路径（头部 panic / 数据越界）。共享件 `write_ppu_byte_to_buffer`
 （`:264-277`）实现了 ROM 的「写已提交索引 + 返回 None」语义，但 `prep_ppu_palette_string` 未用它。
@@ -110,6 +114,9 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
 2. **no-raw-addr**：不触及（`no_raw_addr.py` 仍 PASS，title 监控族 0 增量）。
 3. **变异红测**（至少各一条）：
    - 终止符写地址 `set_page_ram_byte(x,…)` → `x+1`：intro 现有 `terminator_byte_assertion_standalone` 应红（前提：`write_vram_string` 也纳入本批迁移，见 §2 范围）。
+> 【S2 更正】原测在缓冲区该处默认 0 的前提下**未红**（变异不可见），故补两条预填 0xAA 哨兵的测：
+> `terminator_lands_exactly_at_x_and_leaves_next_byte`（断言恰写 x、x+1 不动）与
+> `prep_ctrl_zero_terminator_writes_current_index_only`（`ctrl==0` 路）。补齐后两条变异均实测红，判据成立。
    - `star_palette_switch` 目标 `$3F19`→`$3F1A`：title 差分/trace 测试应红。
 4. **回归**：`cargo test -p game-core --lib`、`cargo test --workspace` 全绿；`gates/cli.py check` PASS；
    `gates/cli.py trace`（L1-L3）与 L4 抽样不回退。
@@ -136,7 +143,9 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
 |---|---|
 | 数据字节写 `x → x+1` | `title::intro::tests::star_palette_produces_two_stream_chunks` 红 |
 | 调色板目标 `$3F19 → $3F1A` | 同上红 |
-| 终止符写 `x → x+1` | **未红**（缓冲区该处本为 0）⇒ 不据此声称覆盖 |
+| 终止符写 `x → x+1`（迁移前） | **未红**（缓冲区该处本为 0）⇒ 当时不据此声称覆盖 |
+| 终止符写 `x → x+1`（补哨兵测后） | `terminator_lands_exactly_at_x_and_leaves_next_byte` / `prep_ctrl_zero_terminator_writes_current_index_only` **两条均红** |
+| `AddYToPtr02` `+5 → +6` | `star_palette_produces_two_stream_chunks` 红（新增 `$02/$03` 断言前**未红**，复核 B 指出） |
 
 **读数**：`title/intro.rs` 生产 `read_ram/write_ram` 31 → **0**；`title/bridge.rs` 17 → **14**；
 `data/status/raw_surface.json` 883 → 846（同时回写第 2 批遗留：`pickup/spawn.rs` 37→26、
