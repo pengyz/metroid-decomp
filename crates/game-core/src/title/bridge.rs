@@ -285,8 +285,7 @@ fn exec_shell_call(mem: &mut Manager, sc: &crate::title::ShellCall) {
 fn display_input_characters(mem: &mut Manager) {
     mem.render.reset_addr_latch();
     // $00/$01 初值 0（asm `tya/sta $00/sta $01`——$01=行计数器）
-    mem.write_ram(0x0000, 0);
-    mem.write_ram(0x0001, 0);
+    mem.set_ptr00_lo_hi(0, 0);
     const ROWS: [u16; 5] = [0x21E4, 0x2224, 0x2264, 0x22A4, 0x22E4];
     let mut y = 0usize;
     for (row, &addr) in ROWS.iter().enumerate() {
@@ -300,7 +299,7 @@ fn display_input_characters(mem: &mut Manager) {
             y += 1;
         }
         // `inc $01`（行计数——终值 5 与 asm 环出口一致）
-        mem.write_ram(0x0001, (row + 1) as u8);
+        mem.set_ptr00_hi((row + 1) as u8);
     }
 }
 

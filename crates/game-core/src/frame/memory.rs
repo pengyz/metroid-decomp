@@ -967,6 +967,30 @@ impl Manager {
         self.write_ram(0x07A1 + off, v);
     }
 
+    /// `Temp00`（`$0000`）——PPU 目标低字节或 `DisplayInputCharacters` 行计数低位。
+    pub fn ptr00_lo(&self) -> u8 { self.read_ram(0x0000) }
+    /// `Temp01`（`$0001`）——PPU 目标高字节或行计数。
+    pub fn ptr00_hi(&self) -> u8 { self.read_ram(0x0001) }
+    /// 设 `Temp01`（`$0001`）单字节（`inc $01` 面：不碰 `$00`）。
+    pub fn set_ptr00_hi(&mut self, v: u8) { self.write_ram(0x0001, v) }
+
+    /// 设 `Temp02/Temp03`（`$0002/$0003`）这对源指针——`StarPaletteSwitch`
+    /// 把 `IntroStarPalettePtrTable` 表项装进它们，`PrepPPUPaletteString` 用
+    /// `lda (Temp02_PaletteSource),y` 间接读写串。
+    pub fn set_ptr02_lo_hi(&mut self, lo: u8, hi: u8) {
+        self.write_ram(0x0002, lo);
+        self.write_ram(0x0003, hi);
+    }
+    /// `Temp02`（`$0002`）——源指针低字节（`AddYToPtr02` 只回写 lo）。
+    pub fn ptr02_lo(&self) -> u8 { self.read_ram(0x0002) }
+    /// 设 `Temp02`（`$0002`）单字节。
+    pub fn set_ptr02_lo(&mut self, v: u8) { self.write_ram(0x0002, v) }
+
+    /// `IntroStarOffset`（`$00C3`）——星调色板表游标（`inc $C3` 每 16 帧一次）。
+    pub fn intro_star_offset(&self) -> u8 { self.read_ram(crate::ram_map::INTRO_STAR_OFFSET) }
+    /// 设 `IntroStarOffset`（`$00C3`）。
+    pub fn set_intro_star_offset(&mut self, v: u8) { self.write_ram(crate::ram_map::INTRO_STAR_OFFSET, v) }
+
     // ---- TileBlasts 池（`$0500`，13 槽 × 16 B；`constants_ram.asm:986`）----
     // 【为什么收口在本文件】与 [`Self::frame_count`]/[`Self::kraid_lint_counter`] 同族：
     // `$0500` 不属于任何 typed 域（既不是敌槽也不是 RoomRAM），`world/tile_blast.rs`

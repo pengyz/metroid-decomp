@@ -41,29 +41,26 @@ fn intro_star_palettes() -> &'static [u8] {
 /// StarPaletteSwitch 单元（boot 场景：FrameCount=0/队列空 ⇒ 双 call 生产）。
 pub fn star_palette_switch(mem: &mut Manager) {
     // ①16 帧门
-    if mem.read_ram(FRAME_COUNT) & 0x0F != 0 {
+    if mem.frame_count() & 0x0F != 0 {
         return;
     }
     // ②队列门
-    if mem.read_ram(VRAM_STRUCT_INDEX) != 0 {
+    if mem.page_ram_index() != 0 {
         return;
     }
     // ③表游标 → Temp02_PaletteSource（$02/$03）+ inc
-    let idx = (mem.read_ram(INTRO_STAR_OFFSET) & 0x07) as usize;
+    let idx = (mem.intro_star_offset() & 0x07) as usize;
     let ptr = INTRO_STAR_PALETTE_PTRS[idx];
-    mem.write_ram(0x0002, ptr as u8 & 0xFF);
-    mem.write_ram(0x0003, (ptr >> 8) as u8);
-    mem.write_ram(INTRO_STAR_OFFSET, mem.read_ram(INTRO_STAR_OFFSET).wrapping_add(1));
+    mem.set_ptr02_lo_hi(ptr as u8 & 0xFF, (ptr >> 8) as u8);
+    mem.set_intro_star_offset(mem.intro_star_offset().wrapping_add(1));
     let block = &intro_star_palettes()[idx * 10..idx * 10 + 10];
     // call1（$3F19 面）：stream1=block[0..5]
-    mem.write_ram(0x0000, 0x19);
-    mem.write_ram(0x0001, 0x3F);
+    mem.set_ptr00_lo_hi(0x19, 0x3F);
     prep_ppu_palette_string(mem, &block[0..5]);
     // call2（$3F1D 面）：y walk 残值 4+iny=5 ⇒ ptr+5=stream2（结构互核注面）
-    mem.write_ram(0x0000, 0x1D);
-    mem.write_ram(0x0001, 0x3F);
-    let src_lo = mem.read_ram(0x0002).wrapping_add(5);
-    mem.write_ram(0x0002, src_lo);
+    mem.set_ptr00_lo_hi(0x1D, 0x3F);
+    let src_lo = mem.ptr02_lo().wrapping_add(5);
+    mem.set_ptr02_lo(src_lo);
     prep_ppu_palette_string(mem, &block[5..10]);
 }
 
@@ -77,21 +74,21 @@ pub fn star_palette_switch(mem: &mut Manager) {
 /// 终止符写 buffer[x] **不推进索引**——下 call 从索引处覆写（双 call 连续生产语义自证）。
 pub fn prep_ppu_palette_string(mem: &mut Manager, src: &[u8]) {
     mem.set_data_pending(1);
-    let mut x = mem.read_ram(VRAM_STRUCT_INDEX) as usize;
-    let dst_lo = mem.read_ram(0x0000);
-    let dst_hi = mem.read_ram(0x0001);
+    let mut x = mem.page_ram_index() as usize;
+    let dst_lo = mem.ptr00_lo();
+    let dst_hi = mem.ptr00_hi();
     let mut i = 0usize;
     loop {
         let ctrl = src[i];
         if ctrl == 0 {
-            mem.write_ram(0x07A1 + x as u16, 0);
+            mem.set_page_ram_byte(x as u16, 0);
             return;
         }
         for b in [dst_hi, dst_lo, ctrl & 0xBF] {
             if x >= 0x4F {
                 crate::unported!("bank07:C36E-full");
             }
-            mem.write_ram(0x07A1 + x as u16, b);
+            mem.set_page_ram_byte(x as u16, b);
             x += 1;
         }
         let count = (ctrl & 0x3F) as usize;
@@ -99,18 +96,18 @@ pub fn prep_ppu_palette_string(mem: &mut Manager, src: &[u8]) {
         if rle {
             let v = src[i + 1];
             for _ in 0..count {
-                mem.write_ram(0x07A1 + x as u16, v);
+                mem.set_page_ram_byte(x as u16, v);
                 x += 1;
             }
             i += 2;
         } else {
             for k in 0..count {
-                mem.write_ram(0x07A1 + x as u16, src[i + 1 + k]);
+                mem.set_page_ram_byte(x as u16, src[i + 1 + k]);
                 x += 1;
             }
             i += 1 + count;
         }
-        mem.write_ram(VRAM_STRUCT_INDEX, x as u8);
+        mem.set_page_ram_index(x as u8);
         // 结构互核：段间 iny 已含于分支步（非 RLE i+=1+count / RLE i+=2）——
         // 尾部不再 +1（初版双计越界案=相位误读族实例）
     }
@@ -262,7 +259,7 @@ mod tests {
 /// inx/cpx #$4F/bcc @RTS`——**先写后检**：写 x=0..0x4E（79B）→inx 至 $4F⇒溢出。
 /// 返回 Some(新 x) 或 None（溢出——调用方走 EndVRAMStruct 语义：补 0 终止+中止）。
 fn write_ppu_byte_to_buffer(mem: &mut Manager, x: usize, byte: u8) -> Option<usize> {
-    mem.write_ram(0x07A1 + x as u16, byte);
+    mem.set_page_ram_byte(x as u16, byte);
     let x = x + 1;
     if x < 0x4F {
         Some(x)
@@ -270,8 +267,8 @@ fn write_ppu_byte_to_buffer(mem: &mut Manager, x: usize, byte: u8) -> Option<usi
         // **溢出路**（port2 字节对表——`ldx $07A0`（重载 committed 索引）/`lda #0/
         // sta $07A1,x`（终止写在**重载索引**非溢出点）/`pla pla`（双 PLA 断链））。
         // 语义=**丢弃未提交段**（终止落上次 stx 索引处）。
-        let committed = mem.read_ram(VRAM_STRUCT_INDEX) as u16;
-        mem.write_ram(0x07A1 + committed, 0);
+        let committed = mem.page_ram_index() as u16;
+        mem.set_page_ram_byte(committed, 0);
         None // 调用方返回（双 PLA 断链域形=中止）
     }
 }
@@ -280,7 +277,7 @@ fn write_ppu_byte_to_buffer(mem: &mut Manager, x: usize, byte: u8) -> Option<usi
 /// VRAMStructBuffer,x`（终止符——**索引不动**）+溢出安全（PLA PLA 逃逸域形=中止）。
 fn end_vram_struct(mem: &mut Manager, x: usize) {
     if x < 0x4F {
-        mem.write_ram(0x07A1 + x as u16, 0);
+        mem.set_page_ram_byte(x as u16, 0);
     }
     // 索引不推进（终止符在当前 x——下 call 覆写语义）
 }
@@ -297,8 +294,8 @@ pub fn write_vram_string(mem: &mut Manager, src: &[u8]) {
     let packed = src[0];
     let width = (packed & 0x0F) as usize;
     let height = (packed >> 4) as usize;
-    let mut x = mem.read_ram(VRAM_STRUCT_INDEX) as usize;
-    let mut dst = (mem.read_ram(0x0001) as u16) << 8 | mem.read_ram(0x0000) as u16;
+    let mut x = mem.page_ram_index() as usize;
+    let mut dst = (mem.ptr00_hi() as u16) << 8 | mem.ptr00_lo() as u16;
     let mut yi = 1usize;
     let mut overflowed = false;
     for _row in 0..height {
@@ -320,11 +317,10 @@ pub fn write_vram_string(mem: &mut Manager, src: &[u8]) {
             }
         }
         if overflowed { break; }
-        mem.write_ram(VRAM_STRUCT_INDEX, x as u8);
+        mem.set_page_ram_index(x as u8);
         dst = dst.wrapping_add(0x20);
     }
     // **F1：正常路径 EndVRAMStruct 终止符**（asm C376 契约——0+$7A1,X 索引不动）
     end_vram_struct(mem, x);
-    mem.write_ram(0x0000, dst as u8);
-    mem.write_ram(0x0001, (dst >> 8) as u8);
+    mem.set_ptr00_lo_hi(dst as u8, (dst >> 8) as u8);
 }
