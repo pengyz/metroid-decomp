@@ -865,7 +865,10 @@ mod tests {
         mem.enemy(1).set_data06(0x3C);
         let e = mem.enemy(1);
         assert_eq!(e.data06(), 0x3C);
-        assert_eq!(e.movement_index(), mem.enemy(1).movement_index()); // 不同格，仅确认访问器不串
+        // 三名同址：speedSubPixelY 与 data06 是同一字节（$0406）。
+        assert_eq!(e.speed_subpixel_y(), 0x3C, "speed_subpixel_y 与 data06 同址");
+        // movement_index 是 $0408（另一格），不该被 $0406 的写入影响。
+        assert_eq!(e.movement_index(), 0x00, "movement_index 是 $0408，与 $0406 不同格");
         assert_eq!(ens::DATA06_ALIASES.len(), 3);
         assert_eq!(mem.read_ram(0x0410 + ens::DATA06), 0x3C);
     }

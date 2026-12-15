@@ -643,7 +643,7 @@ fn mini_boss_killed(mem: &mut crate::frame::Manager) {
     mem.set_mini_boss_kill_delay(area); // MiniBossKillDelayFlag（$0108）← InArea&$0F
     let y = area >> 1; // `lsr / tay`：Kraid→1、Ridley→2
     // `sta KraidStatueStatus-1,y` ⇒ 基址 $687A(MaxMissiles)+y = 1→$687B、2→$687C。
-    mem.set_statue_status_word((y - 1) as u8, y);
+    mem.set_statue_status_offset(y, y);
     add_to_max_missiles(mem, 75); // `lda #75 / jsr AddToMaxMissiles`（$DD97）
 }
 
@@ -1606,6 +1606,20 @@ mod tests_mini_boss_kill {
             EnemyStatus::NoEnemy.to_byte(),
             "LDD5B 非 Tourian ⇒ RemoveEnemy"
         );
+    }
+
+    /// `set_statue_status_offset` 保留 asm 的「基址 + y」形式：y=1→$687B、y=2→$687C、
+    /// y=0→$687A（MaxMissiles）。旧形 `(y - 1) as u8` 在 y=0 时 debug 下溢 panic，
+    /// 本测钉住「不 panic 且写 $687A」的 ROM 语义。
+    #[test]
+    fn statue_status_offset_keeps_base_plus_y_without_underflow() {
+        let mut m = Manager::default();
+        m.set_statue_status_offset(1, 0xAA);
+        m.set_statue_status_offset(2, 0xBB);
+        assert_eq!(m.statue_status_word(0), 0xAA, "y=1 ⇒ $687B");
+        assert_eq!(m.statue_status_word(1), 0xBB, "y=2 ⇒ $687C");
+        m.set_statue_status_offset(0, 0xCC);
+        assert_eq!(m.read_wram(STATUE_STATUS_BASE), 0xCC, "y=0 ⇒ $687A（不夹取）");
     }
 
     /// Ridley（InArea 低半字节=4）⇒ `y=2`、`$687C←2`。

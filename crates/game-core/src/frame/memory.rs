@@ -1300,6 +1300,13 @@ impl Manager {
             crate::ram_map::RIDLEY_STATUE_STATUS
         })
     }
+    /// `sta KraidStatueStatus-1,y`——写 `$687A + y`（y=1→$687B、y=2→$687C）。
+    ///
+    /// 与 `set_statue_status_word`（idx 语义）分开：本入口保留 asm 的「基址 + y」形式，
+    /// y=0 时按 ROM 语义写 `$687A`（MaxMissiles），不夹取、不 panic。
+    pub fn set_statue_status_offset(&mut self, y: u8, v: u8) {
+        self.write_ram(crate::ram_map::MAX_MISSILES + u16::from(y), v);
+    }
     /// 设像的状态字。
     pub fn set_statue_status_word(&mut self, idx: u8, v: u8) {
         let a = if idx == 0 {
