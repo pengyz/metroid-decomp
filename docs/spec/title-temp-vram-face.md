@@ -113,3 +113,32 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
    - `star_palette_switch` 目标 `$3F19`→`$3F1A`：title 差分/trace 测试应红。
 4. **回归**：`cargo test -p game-core --lib`、`cargo test --workspace` 全绿；`gates/cli.py check` PASS；
    `gates/cli.py trace`（L1-L3）与 L4 抽样不回退。
+
+## 七、S2 实施与读数
+
+**新增访问器**（`crates/game-core/src/frame/memory.rs`，紧邻 `set_page_ram_byte` 之后）：
+
+| 访问器 | 地址 | 用途 |
+|---|---|---|
+| `ptr00_lo()` / `ptr00_hi()` | `$0000/$0001` | 读 PPU 目标或行计数 |
+| `set_ptr00_hi(v)` | `$0001` | `DisplayInputCharacters` 的 `inc $01`（不碰 `$00`） |
+| `set_ptr02_lo_hi(lo,hi)` / `ptr02_lo()` / `set_ptr02_lo(v)` | `$0002/$0003` | `Temp02_PaletteSource` 源指针 |
+| `intro_star_offset()` / `set_intro_star_offset(v)` | `$00C3` | 星调色板表游标 |
+
+**迁移点**：`title/intro.rs` 生产面 31 处清零（`star_palette_switch` 的 16 帧门/队列门/表游标/两组 temp、
+`prep_ppu_palette_string` 的 `$07A1` 写与游标回写、`write_vram_string` 及其共享件
+`write_ppu_byte_to_buffer`/`end_vram_struct`）；`title/bridge.rs` 的 `DisplayInputCharacters` 改
+`set_ptr00_lo_hi(0,0)` + 每行 `set_ptr00_hi(row+1)`（不再整对重写 `$00`）。
+
+**变异实测**：
+
+| 变异 | 结果 |
+|---|---|
+| 数据字节写 `x → x+1` | `title::intro::tests::star_palette_produces_two_stream_chunks` 红 |
+| 调色板目标 `$3F19 → $3F1A` | 同上红 |
+| 终止符写 `x → x+1` | **未红**（缓冲区该处本为 0）⇒ 不据此声称覆盖 |
+
+**读数**：`title/intro.rs` 生产 `read_ram/write_ram` 31 → **0**；`title/bridge.rs` 17 → **14**；
+`data/status/raw_surface.json` 883 → 846（同时回写第 2 批遗留：`pickup/spawn.rs` 37→26、
+`world/room_draw.rs` 114→112）。`cargo test -p game-core --lib` 1288、`cargo test --workspace` 1492；
+`gates/cli.py check` PASS=25/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py trace` 不回退。
