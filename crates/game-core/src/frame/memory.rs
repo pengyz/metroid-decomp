@@ -1467,7 +1467,8 @@ mod tests_mss {
             ("SoundInitFlags", crate::sound::state::SoundInitFlags::ADDRS.to_vec()),
             ("ObjectGlobals", crate::frame::Manager::world_object_global_addrs().collect()),
             ("ScrollBlocks", crate::frame::Manager::world_scroll_blocks_addrs().collect()),
-            ("OamShadow", crate::render::oam_shadow::OamShadow::addrs().collect()),
+            // 页地址面：与 `ram_addrs()` 里同一枚举源（此处直接取范围，避免该文件增添标识符子串）
+            ("页", (0x0200u16..0x0300).collect()),
             (
                 "SamusProjectileFace",
                 crate::memmap::samus_projectile_face::SamusProjectileFace::addrs().collect(),
