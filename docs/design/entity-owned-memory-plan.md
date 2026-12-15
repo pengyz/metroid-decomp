@@ -47,6 +47,17 @@
 > `$B0-$DF` union 实际宽 48 B（Mellow 分支 $B0-$CF，Title 分支 $B0-$DF）；`GameState` 无 `sound` 顶层实体，
 > 声音零页落 `shared_zp`。两处 Rust 错址（`frame/tick.rs:562` 0x0027→0x00F0、`world/room_load.rs:91`
 > 0x002B→0x0091）列为批次 10 前置修复。
+>
+> 【2026-12-16 更正 v3.4（v-b10 复核 B1 后）】v3.3 的「24 B 零访问 SpareMem 出账、分母 278」**是错的**：
+> `$00D4-$00D6`、`$00D9-$00DF`（10 B）被 `ClearRAM_33_DF`（`prg7_engine.asm:493-502`，`$33-$DF`）、
+> MoreInit 清环（`:1860-1862`，`$7A-$DE`）、DestroyEnemies（`:1952-1955`，`$97-$DE`）在 gameplay 运行期
+> 写 0，Rust 已移植（`title/bridge.rs:663-665`、`world/room_load.rs:23-24`、`world/elevator.rs:419-420`）。
+> 判据定为 **gameplay 运行期读写（含具名引用与按索引清环；不含开机 `$0000-$07FF` 全清）**：
+> - 真正零访问 = **14 B**（`$00E8-$00E9`、`$00EE-$00EF`、`$00F1-$00F9`、`$00FB`）→ 排除；
+> - 10 B 清环写入归 `title`（`$00D0-$00D3`、`$00D4-$00D6`、`$00D7`、`$00D8`、`$00D9-$00DF` 共 16 B）；
+> - 实体分母 **302 → 288 B**（World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 16 + Frame 1 + Render 2）；
+>   排除合计 **62 B** = 14 零访问 + 48 栈（288+62=350）。
+> 明细与理由见 `docs/spec/entity-ownership-0091-00fb.md` §2.4/§5.1/§9.1/§9.2。
 
 ## 摘要
 
@@ -58,9 +69,10 @@
 
 **本版最重要的订正（v2 的错误前提）**：v2 说"350 未建模字节是 zero-page 临时量/栈/OAM 影子，直通即可"。
 **这是错的**——那三块早已是 Owner（`zero_page_face` 51 B、Page1Residual、OamShadow），不在 350 里。
-302 B 中 278 B 是**实体归属**（对象池尾部 185 B、World/Elevator 杂项重归属后的各实体字段、camera/room_ram 等），
-**必须给实体字段，不能直通**；24 B 是零访问 SpareMem 保留位（v3.3 出账，见 §2.4 与文首 v3.2/v3.3）；
-另有 48 B `$01D0-$01FF` 是 6502 硬件栈（ephemeral，不归实体）。
+302 B 中 288 B 是**实体归属**（对象池尾部 185 B、World/Elevator 杂项重归属后的各实体字段、camera/room_ram、
+Title 16 B 等，v3.4 更正），**必须给实体字段，不能直通**；14 B 是 gameplay 零访问 SpareMem 保留位
+（v3.4 出账，见 §2.4 与文首 v3.4）；10 B 被清环写 0 归 Title；另有 48 B `$01D0-$01FF` 是 6502 硬件栈
+（ephemeral，不归实体）。
 
 ---
 
@@ -266,10 +278,10 @@ NES 原版用 zero-page 当"共享寄存器"，各例程反复读写同一批字
 **关键订正**：v2 的 class C"投影时把当时的临时量写回字节"**自相矛盾**——临时量在投影时已消失，
 除非在执行期记录；执行期记录 = 共享可变 scratch = 又是全局容器。**v3 取消该类**：
 zero-page 的 51 B（`$00-$11`）早已是 **Owner**（`zero_page_face.rs:1-60` 声明层），
-它们是**有 typed face 的状态**，不是"投影才存在的字节"。308 B 实体归属里没有 v2 那种整类 scratch（见 §2.4）；
+它们是**有 typed face 的状态**，不是"投影才存在的字节"。288 B 实体归属里没有 v2 那种整类 scratch（见 §2.4；v3.4 更正，原 278/308 为误计）；
 但 v3.3 已确认其中含少量只写位与 `$E0-$EF` 声音瞬时指针（docs/spec/sound-ram-face.md §1），按实际取证记，不笼统称活状态。
 
-### 2.4 与 ROM 物理内存的映射（不丢 oracle；**278 B 实体归属 + 24 B 零访问保留 + 48 B 栈**，v3.3）
+### 2.4 与 ROM 物理内存的映射（不丢 oracle；**288 B 实体归属 + 14 B 零访问排除 + 48 B 栈**，v3.4）
 
 **接口在 `NesImage` 级，不是 `&[u8; 0x800]`**：Enemy 的 status/type/radius/anim 在 **EnsExtra = WRAM
 `$6AF4`**（`crates/game-core/src/state.rs:102-110` 投影到 `0x6AF4 + slot*16 + off`），只给 2KB RAM 装不出来。
@@ -284,7 +296,7 @@ impl Enemy {
 }
 ```
 
-**350 B 分解（`python3 tools/nes_map_check.py --list` 实测：302 B 实体归属 + 48 B 栈排除）**：
+**350 B 分解（`python3 tools/nes_map_check.py --list` 实测：288 B 实体归属 + 14 B 零访问排除 + 48 B 栈排除，v3.4）**：
 
 | 类别 | 地址段 | 字节 | 实际内容 | 归属 |
 |---|---|---|---|---|
@@ -293,14 +305,16 @@ impl Enemy {
 | | `$0049` | 1 | **Camera**：`SCROLL_DIR=$0049`（`ram_map.rs:75`） | `World`（camera） |
 | | `$004F-$0052` | 4 | **Camera**：`MAP_POS_Y=$004F`/`:308`、`MAP_POS_X=$0050`/`:307`、`SAMUS_SCR_X=$0051`/`:326`、`SAMUS_SCR_Y=$0052`/`:330` | `World`（camera） |
 | | `$00FC/$00FD` | 2 | **Camera**（`camera/mod.rs:96`） | `World`（camera） |
-| **Undeclared 153 B** | `$0097-$00FB` | 101 | **v3.3 重归属**：World 1（$00FA）+ Enemies 25（$0097/$0098-$009F/$00A0-$00AF）+ SharedZp 44（$00B0-$00CF、$00E0-$00E7、$00EA-$00ED）+ Title 6（$00D0-$00D3/$00D7/$00D8）+ Frame 1（$00F0）+ **排除 24**（零访问 SpareMem：$00D4-$00D6/$00D9-$00DF/$00E8-$00E9/$00EE-$00EF/$00F1-$00F9/$00FB） | 见 `docs/spec/entity-ownership-0091-00fb.md` |
+| **Undeclared 153 B** | `$0097-$00FB` | 101 | **v3.4 重归属**：World 1（$00FA）+ Enemies 25（$0097/$0098-$009F/$00A0-$00AF）+ SharedZp 44（$00B0-$00CF、$00E0-$00E7、$00EA-$00ED）+ Title 16（$00D0-$00DF，含清环写入 $00D4-$00D6/$00D9-$00DF）+ Frame 1（$00F0）+ **排除 14**（零访问 SpareMem：$00E8-$00E9/$00EE-$00EF/$00F1-$00F9/$00FB） | 见 `docs/spec/entity-ownership-0091-00fb.md` §9.1/§9.2 |
 | | `$01D0-$01FF` | 48 | **6502 硬件栈**（`php/pha/jsr/rts` 隐式写；`docs/spec/stack-face-0108.md` §0 段 C） | **排除**（ephemeral，不归实体；v3.2 更正） |
 | | `$0091-$0092` | 2 | **v3.3 重归属**：$0091 DoorPaletteChangeDir → World；$0092 MetroidOnSamus → Samus | 见 `docs/spec/entity-ownership-0091-00fb.md` |
 | | `$00FE-$00FF` | 2 | ppuctrl_zp / PPUMASK 影子（`room_load.rs:32`、`present_nes/vram.rs:35`、`frame/memory.rs:198`） | `Render` 字段 |
 
-**结论（v3.3）**：实体归属 278 B（World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 6 + Frame 1 + Render 2）；
-24 B 零访问 SpareMem 出账；48 B 栈是 ephemeral，不进实体。278 B 中仍有只写位与瞬时 scratch（$E0-$EF），
-不再宣称「全是活状态」。
+**结论（v3.4 更正）**：实体归属 288 B（World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 16 +
+Frame 1 + Render 2）；14 B gameplay 零访问 SpareMem 出账；10 B 被清环写 0 归 Title；48 B 栈是 ephemeral，
+不进实体。288 B 中仍有只写位与瞬时 scratch（$E0-$EF），不再宣称「全是活状态」。
+（v3.3 的 278 B / 24 B 被 v-b10 复核证伪：清环写入 10 B 不是零访问。更正记录留在文首 v3.4 与
+`docs/spec/entity-ownership-0091-00fb.md` §9.2。）
 （v2 说"350 是 zero-page 临时量/栈/OAM 影子"是**事实错误**：那三块早已是 Owner——
 `zero_page_face.rs:1-60` 51 B、Page1Residual、OamShadow——不在 350 里。）
 
@@ -314,7 +328,7 @@ impl Enemy {
    **现状：仓内没有 ram.hex 逐字节比对门**（rust_screenshot 与 scenario_capture.lua 都产出
    ram.hex，但没有工具比对；L4 只比像素）⇒ **必须新建 `tools/ram_hex_diff.py`**，
    否则这不是门禁而是手工比对。
-3. **未建模字节**：v2 的"直通"取消；**302 B 按上表给实体字段**（48 B 栈排除，见 v3.2 更正）。
+3. **未建模字节**：v2 的"直通"取消；**288 B 按上表给实体字段**（14 B 零访问 + 48 B 栈排除，见 v3.4）。
 
 **现有证据工具保留并适配**：
 
@@ -363,7 +377,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
   `entity ∈ {samus, enemies, world, render, oam, apu_log, frame, hud, elevator, title, 既有 typed face}`；
 - **产出者**：`tools/entity_ownership.py`（读 `nes_map.json` + 源码 grep 自动生成草稿，人工核对）；
 - **验收命令**：`python3 tools/entity_ownership.py --check`（与 `nes_map.json` 对账：
-  302 B 全覆盖、无重叠、无遗漏（另 48 B 栈排除）；与 `raw_surface.py --list` 的 531 处对账：每处有 entity 归属）；
+  288 B 全覆盖、无重叠、无遗漏（另 14 B 零访问 + 48 B 栈排除）；与 `raw_surface.py --list` 的 531 处对账：每处有 entity 归属）；
 - **独立复核**：由 verifier 以证伪立场核对每条 `evidence` 可复现。
 
 ### 3.2 每批三件套
@@ -383,7 +397,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 5. 现有 typed 访问器（`ctrl_shadow()`/`enemy82()` 等）**逐域退场**，不保留兼容层；
 6. **门禁只重基线，不重定义**（v3 修正；v2 说"五门禁重定义"是范畴错误）：
    - `nes-map`：四态是**地址段级**（门只看 spans，看不见字段/跨实体引用）⇒ **不重定义**，
-     只需在实体化后更新 `nes_map.json` 的 span 归属（302 B 归 Owner；48 B 栈按裁定留 Undeclared）；
+     只需在实体化后更新 `nes_map.json` 的 span 归属（288 B 归 Owner；14 B 零访问 + 48 B 栈按裁定留 Undeclared）；
    - `bankvars`：管的是 **ROM 按区数据表**（`$95C3-$95E6` 区头、`$960B-$97D5` 敌表区，
      `gates/cli.py:2615-2625`），与 RAM 实体化**无关** ⇒ **不需要任何改动**；
    - `raw-surface` / `no-raw-addr` / `arch-coupling`：都是"字面量/调用计数只减不增"棘轮，
@@ -401,7 +415,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 | 最近 6 批的 typed 访问器（weapon/pickup/title/sound/samus/enemy） | **大面积退场** | 过渡态；退场时逐域删除。**语义命名与 asm 证据可复用，验证层要重做**——spec 验收判据（raw_surface 760→531、arch-coupling 252→163）随访问器退场作废，arch-coupling/no-raw-addr 账本指纹键全变需重生成 |
 | `NesStorage`（`memmap/storage.rs`） | 从"运行期存储"降为"装载/投影边界" | 逐域退场，最终只剩边界编解码 |
 | raw-surface / no-raw-addr / arch-coupling | **重基线**（只降不升） | 单独 commit + 基线影响说明 |
-| nes-map | span 归属更新（302 B → Owner；48 B 栈留 Undeclared） | 单独 commit |
+| nes-map | span 归属更新（288 B → Owner；14 B 零访问 + 48 B 栈留 Undeclared） | 单独 commit |
 | bankvars | **不变**（与 RAM 实体化无关） | — |
 | oracle 对拍 | 不变 | 对拍点改接 `to_nes()` 输出 |
 | L4 像素 smoke | 不变 | 判据仍是 smoke-only |
@@ -452,7 +466,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 |---|---|
 | **批次间依赖倒置**（enemies↔world↔samus↔frame↔render 互相要类型） | 每批拆阶段 A（类型骨架先行）+ 阶段 B（逻辑迁移）；批次 0 一次立齐所有实体类型骨架 |
 | **zero-page 共享字节无法用"每类自己的内存"表达**（$00/$01 跨 title+NMI+enemy 三域写） | 具名字段（`frame.ptr00: u16` 等），**不是**参数贯穿；多语义同址分别暴露 |
-| **302 B 实体归属里 286 B 是活状态**（对象池尾部 + MotherBrain status），不能"直通" | §2.4 已逐段给实体字段；批次 0 归属表（v3.2 更正为 302 B）作为分母 |
+| **288 B 实体归属里 274 B 是活状态**（对象池尾部 + MotherBrain status 等；v3.4 更正），不能"直通" | §2.4 已逐段给实体字段；批次 0 归属表（v3.4 更正为 288 B）作为分母 |
 | 迁移过程中丢失 oracle 等价性 | 每批"装载→投影→边界恒等→运行等价"闭环先跑通，再迁逻辑 |
 | 工作量失控（架构级重写，非几百个调用点） | 分批推进，每批可独立验证与回滚；先小实体后大实体 |
 | 与现有 6 批工作冲突 | 明确 typed 访问器是过渡态，退场不保留兼容层；验证层重做成本已计入 |
@@ -474,14 +488,14 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 ## 8. 下一步
 
 1. **批次 0（纯文档 + 骨架，零风险）**：
-   - ✅ `data/status/entity_ownership.json` + `tools/entity_ownership.py`（302 B 实体归属表 + 48 B 栈排除；
+   - ✅ `data/status/entity_ownership.json` + `tools/entity_ownership.py`（288 B 实体归属表 + 14 B 零访问 + 48 B 栈排除；v3.4 更正）；
      `--check` 做覆盖、排除、实体名三条机械对账；v3.2 更正）。**未做**：531 处裸调用的逐条归属表（待批次 1 按域出）；
    - ✅ `crates/game-core/src/entity/mod.rs`：`GameState` + `World`/`Enemies`/`Enemy`/`Explosion`/
      `Oam`/`ApuLog`/`FrameState`/`SharedZp`/`Hud`/`Elevator`/`Title` 类型骨架（阶段 A，零逻辑迁移）；
      既有 typed face 以字段形式持有（8 个）；
    - ✅ `tools/ram_hex_diff.py`（ram.hex 逐字节比对门）；
    - ✅ 实体跨度判据（2 测，绿）：`World`/`Elevator`/`Hud`/`Render` 声明的字节跨度两两不相交、
-     合计 302 B（与 `entity_ownership.json` 一致；v3.2 更正，Hud 0 B）；
+     合计 288 B（与 `entity_ownership.json` 一致；v3.4 更正，Hud 0 B）；
    - ⬜ GameState 级边界恒等测试 `to_nes(from_nes(x)) == x`——**待批次 1**：`from_nes`/`write_nes`
      是批次 1 的产物，骨架阶段无从测起。
 2. 批次 1（enemies/explosion）：阶段 B——按 §3.2 三件套推进，先做"实体持有 + 装载/投影"的最小闭环，

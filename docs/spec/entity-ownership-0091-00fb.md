@@ -1,11 +1,12 @@
 # 实体内存归属逐字节盘点：`$0091-$0092` 与 `$0097-$00FB`
 
-> 状态：**取证完成；归属为提案，待 lead / 用户裁定**（2026-12-16，decomp-analyst）。
+> 状态：**取证完成；归属已由 lead §9 裁定**（2026-12-16，decomp-analyst；v2 更正见 §9.2：清环写入 10 B 归 Title，实体分母 288 B）。
 > 范围：`$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= **103 B**。
 > 约束：本文只新建本文件；未修改任何代码、数据、门禁或其它文档，未 commit。
 > 目标实体集合：`crates/game-core/src/entity/mod.rs:41-62` 的 `GameState` 字段
 > `samus / enemies / world / render / oam / apu_log / frame / shared_zp / hud / elevator / title`
-> 与 8 个既有 typed face（含 `PickupQuotaFace`）。
+> 与 8 个既有 typed face（`entity/mod.rs:54-61`：SamusProjectileFace / SoundInitFlags / HealthChange /
+> ObjectGlobals / ScrollBlocks / TileBlastFace / RoomSpriteTablesFace / StackPageFace；不含 `PickupQuotaFace`）。
 
 ## 0. 结论摘要
 
@@ -19,17 +20,22 @@
 3. **未被任何 typed face Owner 覆盖**：`data/status/nes_map.json:84-96` 的 `owner_spans` 与目标区间交集为空；
    相邻的 `$0093-$0096` 由 `PickupQuotaFace` 以 Owner 身份持有（`memmap/pickup_quota_face.rs:157,215`），
    边界恰好停在 `$0097` 前。**没有“某地址其实已被 typed face 覆盖”的情况**（已逐段核对）。
-4. **归属主建议（零访问 SpareMem 排除口径）**：103 B 分成
-   `world 2 B + samus 1 B + enemies 25 B + shared_zp 44 B + title 6 B + frame 1 B + 排除 24 B`。
-   其中 24 B 在 asm 中无任何具名读/写（`SpareMem*` 纯保留位），建议出账；实体/共享合计 **79 B**。
-   若用户要求保持 `302 B` 分母，则 24 B 作为保留位挂回（`title 16 B + shared_zp 58 B`），合计仍 103 B。
+4. **归属主建议（gameplay 零访问 SpareMem 排除口径，v2 更正）**：103 B 分成
+   `world 2 B + samus 1 B + enemies 25 B + shared_zp 44 B + title 16 B + frame 1 B + 排除 14 B`。
+   其中 **14 B** 在 gameplay 中无任何读写（`SpareMemE8/EE/F1/FB`：`$00E8-$00E9`、`$00EE-$00EF`、
+   `$00F1-$00F9`、`$00FB`），建议出账；实体/共享合计 **89 B**。
+   `$00D4-$00D6`、`$00D9-$00DF` 共 10 B 虽无具名符号读写，但被 `ClearRAM_33_DF`（`prg7_engine.asm:493-502`，
+   `$33-$DF`）、MoreInit 清环（`:1860-1862`，`$7A-$DE`）、DestroyEnemies（`:1952-1955`，`$97-$DE`）
+   在运行期写 0，且 Rust 已移植（`title/bridge.rs:663-665`、`world/room_load.rs:23-24`、`world/elevator.rs:419-420`），
+   故归 `title`（`$00D0-$00DF` 共 16 B）保真。判据 = gameplay 运行期读写（不含开机 `$0000-$07FF` 全清）。
+   若要求保持 `302 B` 分母，则 14 B 挂回（`shared_zp 58 B + title 16 B`），合计仍 103 B。
 5. **关键结构事实**：`$B0-$DF` 是一个 48 B 的 `.union`：Mellow 分支只占 `$B0-$CF`（32 B），
    Title 分支占满 `$B0-$DF`（48 B）；`$C0=FlashScreen` 等同址覆盖 `Mellows.2.status` 等，
    不能按“Mellow 4×8”把 `$B0-$CF` 硬拆，更不能把 `$D0-$DF` 误算进 Mellow。
    `$E0-$E1`（APURegisterPtr / SoundRoutineTablePtr）和 `$E2-$E3`（SFXDataPtr / SoundRoutinePtr）
    是同址双义指针，必须一个存储 + 两个具名视图/访问器。
 6. **与已知说法的三处不符**（详见 §7）：
-   - 计划 §2.4 称“302 B 里 0 字节是 scratch、全是活状态”；实际至少 **24 B 无任何具名访问**，
+   - 计划 §2.4 称“302 B 里 0 字节是 scratch、全是活状态”；实际 **14 B 无任何 gameplay 访问**（另 10 B 被清环写 0），
      且 `$E0-$EF` 声音指针被既有 `docs/spec/sound-ram-face.md` 明确定义为瞬时 scratch。
    - 计划 v3.2 待办把 `$00B0-$00CF` 写成 `Mellows 4×8`；实际 `.union` 到 `$DF`，Title 分支从 `$B0`
      就开始覆盖，`$D0-$DF` 是 Title 分支独有字节。
@@ -73,10 +79,13 @@
   具名字段”（`entity/mod.rs:87-99`）。
 - **View**：同一字节的其它解释作为只读/独立具名视图存在，不抢 owner 位；同址多义不拆成互相矛盾的字段。
 - **排除**：没有可建模行为、且无其它分支消费的字节，明确标注“不归实体/排除”并给依据。
-- **“零访问”判据**：在 `refs/m1disasm/SRC/**/*.asm` 中 grep 字段名（含 `Symbol+N`/`Symbol,y`/
-  `Symbol.0.field,x` 等写法）既无读也无写；链接器/尺寸符号 `_sizeof_*` 不计为字段访问。
-- **SpareMem 说明**：`SpareMem*` 是 `constants_ram.asm` 中声明的预留 RAM 标签。无代码引用的
-  `SpareMem*` 不是可建模字段；有代码只写不读的，仍按“预留/待处理”标出，不与活跃字段混淆。
+- **“零访问”判据（v2 更正）**：在 `refs/m1disasm/SRC/**/*.asm` 中 grep 字段名（含 `Symbol+N`/`Symbol,y`/
+  `Symbol.0.field,x` 等写法）既无读也无写，**且**不在运行期按索引清环内（`ClearRAM_33_DF` `$33-$DF`、
+  MoreInit 清环 `$7A-$DE`、DestroyEnemies `$97-$DE`）；链接器/尺寸符号 `_sizeof_*` 不计为字段访问；
+  开机 `$0000-$07FF` 全清覆盖全部 RAM，不作为判据。初稿只做了 grep，漏掉清环（v-b10 B1）。
+- **SpareMem 说明**：`SpareMem*` 是 `constants_ram.asm` 中声明的预留 RAM 标签。grep 无引用**且**不在
+  清环内的 14 B 不是可建模字段（出账）；有代码只写不读或被清环写 0 的，仍归实体保留字段，
+  不与活跃字段混淆。
 
 ### 1.4 验证命令与结果（本机实跑）
 
@@ -131,15 +140,19 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
    - `$E0-$E1`：`APURegisterPtr` 与 `SoundRoutineTablePtr` 同址（两个 `.dw`/`dw`）；
    - `$E2-$E3`：`SFXDataPtr` 与 `SoundRoutinePtr` 同址；
    - 这是同址多义，不是两套独立字节。
-4. **零访问字节（A 级）**：在 `refs/m1disasm/SRC/**/*.asm` 中用 `grep -rn` 查 `SpareMem*` 符号，
-   以下 24 B 只有 `constants_ram.asm` 声明、无任何读写：
-   - `$00D4-$00D6`（`SpareMemD3` 的剩余 3 B；`SpareMemD3` 仅在 `prg0_title.asm:114` 写 `$D3`）
-   - `$00D9-$00DF`（`SpareMemD9` ds7）
+4. **零访问字节（A 级，v2 更正）**：判据 = gameplay 运行期读写（含具名引用与按索引清环；不含开机
+   `$0000-$07FF` 全清，该清覆盖全部 RAM、不具区分力）。以下 **14 B** 只有 `constants_ram.asm` 声明、
+   且不在任何清环/写路径内：
    - `$00E8-$00E9`（`SpareMemE8` dw）
    - `$00EE-$00EF`（`SpareMemEE` dw）
    - `$00F1-$00F9`（`SpareMemF1` ds9）
    - `$00FB`（`SpareMemFB`）
-   合计 `3+7+2+2+9+1 = 24 B`。
+   合计 `2+2+9+1 = 14 B`。
+   另 10 B 无具名符号读写但**被 gameplay 清环写 0**：`$00D4-$00D6`（`SpareMemD3` 剩余 3 B）与
+   `$00D9-$00DF`（`SpareMemD9 ds7`），被 `ClearRAM_33_DF`（`prg7_engine.asm:493-502`，清 `$33-$DF`）、
+   MoreInit 清环（`:1860-1862`，`sta SpareMem7A,x` 清 `$7A-$DE`）、DestroyEnemies（`:1952-1955`，
+   `sta CannonIndex,x` 清 `$97-$DE`）写 0；Rust 已移植：`title/bridge.rs:663-665`（`for a in 0x33..=0xDF`）、
+   `world/room_load.rs:23-24`、`world/elevator.rs:419-420`。故不属零访问，归 `title`（16 B）。
 5. **只写不读的 SpareMem（A 级，供 Q4 参考）**：
    - `prg0_title.asm` 对 `SpareMemB7/B8/BB/C5/C9/CB/CC/CD/CE/CF/D0/D1/D2/D3/D7` 都有 `sty/sta` 写点，
      但除 B7/B8 在“unused routine”中有读（`:536/:538`）外，其余未见读点；
@@ -204,11 +217,13 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
    `$E0-$EF` 是声音引擎跨例程的临时指针/索引。它们都不是单一业务实体的持久状态，也不属于
    `apu_log`（后者是 `$4000-$4017` 的 APU 写日志，`entity/mod.rs:101-105`）。在没有 phase discriminant
    和跨实体写规则前，归 `shared_zp` 能保证“每字节一个 owner”，并把视图解释单独声明。
-4. **零访问 SpareMem 出账**：24 B 纯保留位没有行为语义；主建议将其标为“排除/待处理”，
-   不让它们撑大“实体活状态”分母。若项目坚持 302 B 分母，则改挂保留位（见 §5 备选表），
-   但必须修正“全是活状态”的措辞。
-5. **不把 `SpareMem` 当字段**：`SpareMem*` 是 RAM 预留标签；没有访问的标签不产生字段名，
-   更不能写成 `spare_b0: u8` 这样的伪语义字段去掩盖未取证字节。
+4. **零访问 SpareMem 出账（v2）**：14 B（`$E8-$E9`、`$EE-$EF`、`$F1-$F9`、`$FB`）在 gameplay 中无
+   任何读写；主建议将其标为“排除/待处理”，不让它们撑大“实体活状态”分母。10 B 被清环写 0
+   （`$D4-$D6`、`$D9-$DF`）不是零访问，归 `title` 保留位（用 asm 原名 `spare_mem_*` 命名）。若项目
+   坚持 302 B 分母，则 14 B 挂回 `shared_zp`（见 §5.2）。
+5. **不臆造语义名，但如实命名被写字节**：`SpareMem*` 是 asm 原本的预留标签；零访问的 14 B 不产生
+   字段名；被清环写的 10 B 归 `title` 保留字段时一律用 asm 原名（`spare_mem_d3: [u8;4]`、
+   `spare_mem_d9: [u8;7]`），不得外加“看起来有意义”的语义名。
 
 ### 3.2 字段名草案的约定
 
@@ -374,7 +389,7 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 
 ## 5. 实体归属汇总与旧 Elevator 租约的冲突
 
-### 5.1 主建议：零访问 SpareMem 出账（推荐）
+### 5.1 主建议：gameplay 零访问 SpareMem 出账（推荐，v2 更正）
 
 | 归属 | 地址段 | 字节 | 与旧 `Elevator 103 B` 冲突 | 说明 |
 |---|---|---|---:|---|
@@ -382,15 +397,15 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 | `samus` | `$0092` | 1 | 是（1 B） | Metroid 吸附状态 |
 | `enemies` | `$0097`, `$0098-$009F`, `$00A0-$00AF` | 25 | 是（25 B） | CannonIndex、MotherBrain 状态机、Skree 弹 |
 | `shared_zp` | `$00B0-$00CF`, `$00E0-$00E7`, `$00EA-$00ED` | 44 | 是（44 B） | Mellow/Title 32 B phase union；声音零页 12 B |
-| `title` | `$00D0-$00D3`, `$00D7`, `$00D8` | 6 | 是（6 B） | Title 只写保留位 + IntroMusicRestart |
+| `title` | `$00D0-$00DF` | 16 | 是（16 B） | Title 只写保留位（`$D0-$D3/$D7`）与清环写入保留位（`$D4-$D6/$D9-$DF`）+ IntroMusicRestart `$D8` |
 | `frame` | `$00F0` | 1 | 是（1 B） | ABStatus 只写兼容位（待 Q6） |
-| **排除/待处理** | `$00D4-$00D6`, `$00D9-$00DF`, `$00E8-$00E9`, `$00EE-$00EF`, `$00F1-$00F9`, `$00FB` | **24** | 是（旧租约中的 24 B 也应撤销） | 零具名访问；无行为语义 |
-| **合计** |  | **103** | **103/103 B 冲突** | 实体/共享 79 B + 排除 24 B |
+| **排除/待处理** | `$00E8-$00E9`, `$00EE-$00EF`, `$00F1-$00F9`, `$00FB` | **14** | 是（旧租约中的 14 B 也应撤销） | gameplay 无任何读写（含清环） |
+| **合计** |  | **103** | **103/103 B 冲突** | 实体/共享 89 B + 排除 14 B |
 
-> 影响：`entity_ownership.json` 的实体分母将从 302 B 变为 **278 B**（302 - 24），排除从 48 B 变为 72 B。
+> 影响：`entity_ownership.json` 的实体分母将从 302 B 变为 **288 B**（302 - 14），排除从 48 B 变为 62 B（14 零访问 + 48 栈）。
 > 这需要 lead / 用户确认是否接受分母变化与 `tools/entity_ownership.py` 的 `EXCLUDED_SPANS` 扩展。
 
-### 5.2 备选：保持 302 B 分母（24 B 改挂保留位）
+### 5.2 备选：保持 302 B 分母（14 B 改挂保留位）
 
 | 归属 | 地址段 | 字节 | 说明 |
 |---|---|---|---:|
@@ -398,9 +413,9 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 | `samus` | `$0092` | 1 | 同上 |
 | `enemies` | `$0097`, `$0098-$009F`, `$00A0-$00AF` | 25 | 同上 |
 | `shared_zp` | `$00B0-$00CF`, `$00E0-$00E7`, `$00EA-$00ED`, `$00E8-$00E9`, `$00EE-$00EF`, `$00F1-$00F9`, `$00FB` | 58 | 44 B 活跃语义 + 14 B 保留位 |
-| `title` | `$00D0-$00D8`, `$00D9-$00DF` | 16 | 6 B 活跃/只写 + 10 B 保留位（`$D4-$D6`、`$D9-$DF`） |
+| `title` | `$00D0-$00D8`, `$00D9-$00DF` | 16 | 6 B 活跃/只写 + 10 B 清环写入保留位（`$D4-$D6`、`$D9-$DF`） |
 | `frame` | `$00F0` | 1 | ABStatus |
-| **合计** |  | **103** | **302 B 分母保持**；但“全是活状态”措辞仍须修正（至少 24 B 零访问） |
+| **合计** |  | **103** | **302 B 分母保持**；但“全是活状态”措辞仍须修正（14 B 零访问 + 10 B 清环写入） |
 
 ### 5.3 旧 Elevator 账面的处置建议
 
@@ -417,13 +432,16 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 
 | 地址 | 字节 | 依据（A 级） |
 |---|---:|---|
-| `$00D4-$00D6` | 3 | `SpareMemD3 ds4` 仅 `$D3` 在 `prg0_title.asm:114` 被写，余 3 B 无引用 |
-| `$00D9-$00DF` | 7 | `SpareMemD9 ds7` 仅 `constants_ram.asm:778` 声明，无 asm 引用 |
-| `$00E8-$00E9` | 2 | `SpareMemE8 dw` 仅 `constants_ram.asm:797` 声明，无 asm 引用 |
-| `$00EE-$00EF` | 2 | `SpareMemEE dw` 仅 `constants_ram.asm:805` 声明，无 asm 引用 |
-| `$00F1-$00F9` | 9 | `SpareMemF1 ds9` 仅 `constants_ram.asm:809` 声明，无 asm 引用 |
-| `$00FB` | 1 | `SpareMemFB` 仅 `constants_ram.asm:815` 声明，无 asm 引用 |
-| **合计** | **24** | 以上均无读/无写；Rust 侧也无对应常量/访问器 |
+| `$00E8-$00E9` | 2 | `SpareMemE8 dw` 仅 `constants_ram.asm:797` 声明，无 asm 引用，且不在清环区间（$33-$DF、$7A-$DE、$97-$DE）内 |
+| `$00EE-$00EF` | 2 | `SpareMemEE dw` 仅 `constants_ram.asm:805` 声明，无 asm 引用，且不在清环区间内 |
+| `$00F1-$00F9` | 9 | `SpareMemF1 ds9` 仅 `constants_ram.asm:809` 声明，无 asm 引用，且不在清环区间内 |
+| `$00FB` | 1 | `SpareMemFB` 仅 `constants_ram.asm:815` 声明，无 asm 引用，且不在清环区间内 |
+| **合计** | **14** | 以上均无读/无写；Rust 侧也无对应常量/访问器 |
+
+> 更正（v2）：初稿把 `$00D4-$00D6`、`$00D9-$00DF` 共 10 B 也列为零访问，但被 `ClearRAM_33_DF`
+> （`prg7_engine.asm:493-502`，清 `$33-$DF`）、MoreInit 清环（`:1860-1862`，清 `$7A-$DE`）、
+> DestroyEnemies（`:1952-1955`，清 `$97-$DE`）在运行期写 0，Rust 已移植（`title/bridge.rs:663-665`、
+> `world/room_load.rs:23-24`、`world/elevator.rs:419-420`）。故这 10 B 不计零访问、归 `title`（16 B）。
 
 > 注：`$00D0-$00D3`、`$00D7` 是“只写不读”的 SpareMem（`prg0_title.asm` 有 `sty/sta`），
 > 本批主建议仍挂 `title` 保留位，以便保留地址覆盖；若用户要把“只写不读”也出账，需另算 5 B（见 Q4）。
@@ -455,7 +473,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 (c) 归 `frame`（现有 `frame/memory.rs` 是 raw-surface 汇聚点）。
 另外，v3.2 文本中的 “Sound/…” 不在当前实体集合里，需要同步更正。
 
-**Q4（零访问 SpareMem 是否出账 + 分母）**
+**Q4（零访问 SpareMem 是否出账 + 分母）**（已在 §9 裁定；v2 更正为 14 B / 288 B）
 本批建议排除 24 B（清单见 §5.4），把实体分母从 302 B 降到 278 B；备选是保留 302 B、把 24 B 挂
 `title`/`shared_zp` 保留位。是否接受“零访问字节出账，分母下降”？另外，只写不读的
 `$D0-$D3/$D7` 以及 Title 分支里其它只写 SpareMem 是否也一并出账（会再减少分母）？
@@ -482,7 +500,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 ## 7. 与既有说法不符、待校正项
 
 1. **“302 B 全是活状态 / 0 scratch”与证据不符**
-   - 本批有 24 B 零访问 SpareMem（`$D4-$D6`、`$D9-$DF`、`$E8-$E9`、`$EE-$EF`、`$F1-$F9`、`$FB`）；
+   - 本批有 14 B gameplay 零访问（`$E8-$E9`、`$EE-$EF`、`$F1-$F9`、`$FB`），另 10 B（`$D4-$D6`、`$D9-$DF`）被清环写 0；
    - `$E0-$EF` 是声音引擎的指针/索引临时区，`docs/spec/sound-ram-face.md` §1 明确把 `$E0-$E5`
      定义为“瞬时指针 scratch”，且要求不并入业务 struct；
    - `$B0-$CF` 里存在 Mellow `unused` 字节和 Title 只写 SpareMem。
@@ -519,8 +537,10 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
   本批保留为 `u8`，不细分位域。
 - `$00B0-$CF` 的 “phase union” 设计是 C 级实现建议；在 Mesen2 上确认 Mellow/Title 两分支的
   时间相位（串行、互斥）与是否需要 discriminant，是下一批实现前的前置证据。
-- 本文的“零访问”来自全仓 `grep` 符号名（含点号/逗号偏移形式），若存在未显式写符号名的
-  间接索引访问（例如运行时计算地址）可能漏计；目前 asm 未观察到此类访问，低风险。
+- 本文的“零访问”判据 = 全仓 `grep` 符号名（含点号/逗号偏移形式）**加上**排查所有按索引清环
+  （`ClearRAM_33_DF` `$33-$DF`、MoreInit `$7A-$DE`、DestroyEnemies `$97-$DE`）；初稿只做了前者，
+  v2 已补后者。仍可能存在未显式符号名、非这三处清环的间接索引写；目前未观察到。开机
+  `$0000-$07FF` 全清覆盖全部 RAM，不作为判据。
 - 未运行差分/视觉门禁（任务为只读取证，未改代码）；`tools/entity_ownership.py --check` 的 PASS
   仅是工具账面复核。
 
@@ -532,12 +552,12 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 |---|---|---|
 | Q1 Skree/MotherBrain 分组 | 并入 `enemies` 子结构：`enemies.skree_projectiles`（$00A0-$00AF，4×4 B）与 `enemies.mother_brain`（$0098-$009F，8 B）；不新增顶层实体 | 与 `Enemies`（slots/explosions/boss）同域；asm 中由敌域更新/绘制路径消费；新增顶层实体会再拆 GameState 语义边界 |
 | Q2 $00B0-$00CF union owner | (a) `shared_zp` phase-union：一个存储 + Mellow 32 B 视图 / Title 32 B 视图两个具名视图；写侧按 phase 写同一存储 | 两边都是活跃写路径（Mellow prg7_engine.asm / Title prg0_title.asm）；二选一会让另一方写共享区，破坏「实体只碰 self」；$00D0-$00DF 无 Mellow 别名，不属 union 争议 |
-| Q3 $00E0-$00EF 声音零页 | (a) `shared_zp.sound_zp`（$00E0-$00E7 + $00EA-$00ED 活跃 12 B）；API 暂留 `sound/state.rs`、`frame/memory.rs` 访问器；不新建 `sound` 顶层实体、不归 `apu_log` | `apu_log` 是 $4000-$4017 APU 写日志（不是零页）；`sound-ram-face.md` 已把 $E0-$E5 定为瞬时指针 scratch、只做访问器；新建 sound 顶层实体超出本批范围 |
-| Q4 零访问 SpareMem | 排除 24 B（$00D4-$00D6、$00D9-$00DF、$00E8-$00E9、$00EE-$00EF、$00F1-$00F9、$00FB）；实体分母 302 → **278 B**；只写不读的 $00D0-$00D3/$00D7 仍归 `title`（确实被写） | 零访问字节无行为可建模、不拥有状态；保留只会造出伪语义字段（AGENTS.md §3.2）；只写字节被写，保留在 title 以保真 |
+| Q3 $00E0-$00EF 声音零页 | (a) `shared_zp.sound_zp`（$00E0-$00E7 + $00EA-$00ED 活跃 12 B）；API 暂留 `sound/state.rs`、`frame/memory.rs` 访问器；不新建 `sound` 顶层实体、不归 `apu_log` | `apu_log` 是 $4000-$4017 APU 写日志（不是零页）；`sound-ram-face.md` §1/§2.4 只覆盖 zp `$E0-$E5`（瞬时 scratch、只做访问器），不覆盖 `$E6-$E7/$EA-$ED`；本批 `shared_zp.sound_zp` 是实体账面的存储归属，运行期访问器路径不变（不新建 sound 顶层实体，也不把 $E0-$E5 并入 sound 业务 struct） |
+| Q4 gameplay 零访问 SpareMem（v2 更正） | 排除 **14 B**（$00E8-$00E9、$00EE-$00EF、$00F1-$00F9、$00FB）；实体分母 302 → **288 B**；`$00D4-$00D6/$00D9-$00DF` 10 B 被清环写 0，归 `title`（$00D0-$00DF 共 16 B，asm 原名 `spare_mem_*`）；只写不读的 $00D0-$00D3/$00D7 仍归 `title` | 判据 = gameplay 运行期读写（含按索引清环，不含开机全清）；初稿「24 B 无任何读写」错误：`ClearRAM_33_DF`（prg7_engine.asm:493-502）、MoreInit 清环（:1860-1862）、DestroyEnemies（:1952-1955）在运行期写这 10 B，Rust 已移植（title/bridge.rs:663-665、world/room_load.rs:23-24、world/elevator.rs:419-420）。14 B 与清环/具名引用均无交，可出账 |
 | Q5 CannonIndex/MotherBrain | (a) `enemies.cannon_index`（$0097）与 `enemies.mother_brain`（$0098-$009F）；不独立成顶层 | 同 Q1 |
 | Q6 MirrorCntrl/ABStatus/错址前置 | $00FA → `world`（render.mirror 是派生视图）；$00F0 → `frame`（只写兼容位）；两处 Rust 错址（`frame/tick.rs:562` 0x0027→0x00F0、`world/room_load.rs:91` 0x002B→0x0091）列为同批前置修复（独立 commit + 证据） | 两条错址是移植错误（asm `sta ABStatus`/`stx DoorPaletteChangeDir` 分别见 prg7_engine.asm:1836/:1925），与归属无关，须先修以免边界恒等/差分再受污染 |
 
-### 9.1 裁定后的归属汇总（278 B 实体 + 24 B 零访问排除 + 48 B 栈排除 = 350 B）
+### 9.1 裁定后的归属汇总（v2 更正：288 B 实体 + 14 B zero-access 排除 + 48 B 栈排除 = 350 B）
 
 | 实体 | 字节 | 地址 |
 |---|---:|---|
@@ -545,9 +565,19 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 | Samus | 1 | $0092 |
 | Enemies | 25 | $0097(1) + $0098-$009F(8) + $00A0-$00AF(16) |
 | SharedZp | 44 | $00B0-$00CF(32) + $00E0-$00E7(8) + $00EA-$00ED(4) |
-| Title | 6 | $00D0-$00D3(4) + $00D7(1) + $00D8(1) |
+| Title | 16 | $00D0-$00DF（只写 $D0-$D3/$D7、清环写入 $D4-$D6/$D9-$DF、$D8 IntroMusicRestart） |
 | Frame | 1 | $00F0(1) |
 | Render | 2 | 既有 $00FE-$00FF |
-| **合计** | **278** | |
+| **合计** | **288** | |
 
-排除 72 B = 零访问 24 B + 栈 48 B。
+排除 62 B = 零访问 14 B + 栈 48 B。
+
+### 9.2 更正（2026-12-16，v-b10 复核 B1 后）
+
+> 【2026-12-16 更正】§9 Q4 初版把 `$00D4-$00D6`、`$00D9-$00DF`（10 B）与 14 B 一并记为「零访问」，
+> 分母 278。**这是错的**：这 10 B 被 `ClearRAM_33_DF`（`prg7_engine.asm:493-502`，`$33-$DF`）、
+> MoreInit 清环（`:1860-1862`，`$7A-$DE`）、DestroyEnemies（`:1952-1955`，`$97-$DE`）在 gameplay
+> 运行期写 0，Rust 已移植（`title/bridge.rs:663-665`、`world/room_load.rs:23-24`、`world/elevator.rs:419-420`）。
+> 「零访问」判据定为 **gameplay 运行期读写（含具名引用与按索引清环；不含开机 `$0000-$07FF` 全清）**。
+> 因此真正零访问 = 14 B（`$00E8-$00E9`、`$00EE-$00EF`、`$00F1-$00F9`、`$00FB`），实体分母 = **288 B**
+> （Title 6→16：$D0-$DF 全归 Title；其余不变），排除 = 14 + 48 = 62 B。
