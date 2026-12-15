@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
-"""302 B 未建模字节 → 实体归属表（实体内存方案批次 0；批次 9 更正）。
+"""350 B 未建模字节 → 实体归属表（实体内存方案批次 0；批次 10 v3 重写）。
 
 背景：`data/status/nes_map.json` 的 `unmodeled`(197 B) + `undeclared`(153 B) = 350 B
-是"没有任何 typed face 认领"的 RAM 字节。其中 **`$01D0-$01FF`（48 B）是 6502 硬件栈**
-（`docs/spec/stack-face-0108.md` §0 段 C；`crates/game-core/src/memmap/stack_page_face.rs`
-裁定：php/pha/jsr/rts 隐式写、Rust 侧无此栈、只能 ephemeral、留在 Undeclared），**不归任何实体**。
-实体内存方案（`docs/design/entity-owned-memory-plan.md` §2.4）的实体分母因此是
-**302 B = World 197 + Elevator 103 + Render 2**（Hud 0 B）。本工具把 302 B 逐段映射到实体，
-并把 48 B 栈记入 `excluded`（不进 `entries`），并做三条机械对账：
+是"没有任何 typed face 认领"的 RAM 字节。按 `docs/spec/entity-ownership-0091-00fb.md`
+§9 裁定与 §9.2 更正，归属分母是 **288 B 实体字节**，另 **62 B 排除**：
 
-1. **覆盖对账**：映射出的地址集合必须与 `nes_map.json` 的 unmodeled+undeclared **减去排除集**
-   逐字节相等（漏一个字节或多一个字节都红）。
-2. **排除对账**：`excluded` 的地址必须确实是 nes_map 的段、且与 `entries` 不相交。
-3. **实体名对账**：实体名必须落在允许集内（`GameState` 字段名），防止臆造归属。
+- 48 B `$01D0-$01FF`：6502 硬件栈（`docs/spec/stack-face-0108.md` §0 段 C；
+  `crates/game-core/src/memmap/stack_page_face.rs` 裁定留 Undeclared），ephemeral，不归实体。
+- 14 B gameplay 运行期零访问 SpareMem（`$00E8-$00E9`、`$00EE-$00EF`、`$00F1-$00F9`、`$00FB`），
+  判据 = gameplay 运行期读写（含具名引用与按索引清环；不含开机 `$0000-$07FF` 全清）。
 
-工具只做机械对账与生成，**不持有判定权**（AGENTS.md §2）：归属规则本身是设计决定，
-落在本文件的 `RULES` 常量里，每条带证据指针（源码行号 / ram_map 常量）。
+288 B 实体归属：World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 16 + Frame 1 + Render 2。
+
+本工具把 288 B 按**地址区间**逐段映射到实体（同一 nes_map 段会被切成多段），并做机械对账：
+
+1. **覆盖对账**：实体条目 + 排除条目必须与 nes_map 的 unmodeled+undeclared 逐字节相等。
+2. **排除对账**：排除集合固定为栈 48 B + 零访问 14 B（不变量，改错即退出码 2），且与实体不相交。
+3. **实体名对账**：实体名必须落在 `ALLOWED_ENTITIES`（GameState 字段名）内。
+
+工具只做机械对账与生成，**不持有判定权**（AGENTS.md §2）：归属规则落在 `RULES` 常量里，
+每条带证据指针（源码行号 / spec 行）。
 
 用法：
-    python3 tools/entity_ownership.py --check   # 对账（门禁用，退出码 0/1/2）
+    python3 tools/entity_ownership.py --check   # 对账（退出码 0/1/2）
     python3 tools/entity_ownership.py --write   # 重新生成 data/status/entity_ownership.json
     python3 tools/entity_ownership.py --list    # 打印归属表（人读）
 """
@@ -33,47 +37,82 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NES_MAP_REL = "data/status/nes_map.json"
 OWNERSHIP_REL = "data/status/entity_ownership.json"
+SPEC_REL = "docs/spec/entity-ownership-0091-00fb.md"
 
-ALLOWED_ENTITIES = {"World", "Elevator", "Hud", "Render"}
+ALLOWED_ENTITIES = {"World", "Samus", "Enemies", "SharedZp", "Title", "Frame", "Render"}
 
-# 非实体归属（排除集）：地址 → 理由。`$01D0-$01FF` 是 6502 硬件栈（ephemeral，见
-# `docs/spec/stack-face-0108.md` §0 段 C 与 `crates/game-core/src/memmap/stack_page_face.rs` 的裁定），
-# 不归任何实体、不进 `entries`，但仍在 nes_map 的 undeclared 里。
-EXCLUDED_SPANS: dict[int, str] = {
-    0x01D0: "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared",
-}
+# ── 排除集（不归实体，但仍在 nes_map 的 undeclared 里） ─────────────────────────
 
-# 排除段必须恰为 6502 栈 $01D0-$01FF（48 B）——写死不变量，防止改 nes_map 段长/或换地址后静默接受
-# （批次 9 复核 M4）。
+# 6502 硬件栈 $01D0-$01FF（48 B），固定不变量（批次 9 复核 M4）。
 STACK_SPAN: tuple[int, int] = (0x01D0, 48)
+STACK_REASON = (
+    "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；"
+    "crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared"
+)
+STACK_REFS: tuple[str, ...] = (
+    "docs/spec/stack-face-0108.md",
+    "crates/game-core/src/memmap/stack_page_face.rs:3-37",
+    "crates/game-core/src/memmap/nesmap.rs:340",
+    "refs/m1disasm/SRC/prg7_engine.asm:233-241",
+)
 
-# 排除段的证据引用（不用 nes_map 段的旧 refs——旧的 `ui/hud.rs:47` 只是被推翻的旧依据）。
-EXCLUDED_REFS: dict[int, tuple[str, ...]] = {
-    0x01D0: (
-        "docs/spec/stack-face-0108.md",
-        "crates/game-core/src/memmap/stack_page_face.rs:3-37",
-        "crates/game-core/src/memmap/nesmap.rs:340",
-        "refs/m1disasm/SRC/prg7_engine.asm:233-241",
-    ),
-}
+# gameplay 运行期零访问 SpareMem（14 B，§9 Q4 / §9.2 更正）。
+ZERO_ACCESS_SPANS: list[tuple[int, int]] = [
+    (0x00E8, 2),  # SpareMemE8 dw
+    (0x00EE, 2),  # SpareMemEE dw
+    (0x00F1, 9),  # SpareMemF1 ds9
+    (0x00FB, 1),  # SpareMemFB
+]
+ZERO_ACCESS_REASON = (
+    "gameplay 运行期零访问 SpareMem（判据见 docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2；"
+    "不含开机 $0000-$07FF 全清）：仅 asm 声明（constants_ram.asm:797/805/809/:813）、无具名引用与清环写入"
+)
+ZERO_ACCESS_REFS: tuple[str, ...] = (
+    f"{SPEC_REL} §9 Q4 / §9.2",
+    "refs/m1disasm/SRC/constants_ram.asm:797",
+    "refs/m1disasm/SRC/constants_ram.asm:805",
+    "refs/m1disasm/SRC/constants_ram.asm:809",
+    "refs/m1disasm/SRC/constants_ram.asm:813",
+)
 
-# 归属规则：起始地址 → (实体, 证据指针)。证据指针必须能在仓内复核。
-RULES: dict[int, tuple[str, str]] = {
-    0x0317: ("World", "crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16；$0317 起 185 B = 对象池尾部门/子弹/道具）"),
-    0x0033: ("World", "crates/game-core/src/world/room_ram.rs:162"),
-    0x0037: ("World", "crates/game-core/src/world/room_ram.rs:162"),
-    0x0039: ("World", "crates/game-core/src/world/room_ram.rs:162"),
-    0x0049: ("World", "crates/game-core/src/memmap/ram_map.rs:75（SCROLL_DIR=$0049）"),
-    0x004F: ("World", "crates/game-core/src/memmap/ram_map.rs:308（MAP_POS_Y=$004F）"),
-    0x0050: ("World", "crates/game-core/src/memmap/ram_map.rs:307（MAP_POS_X=$0050）"),
-    0x0051: ("World", "crates/game-core/src/memmap/ram_map.rs:326（SAMUS_SCR_X=$0051）"),
-    0x0052: ("World", "crates/game-core/src/memmap/ram_map.rs:330（SAMUS_SCR_Y=$0052）"),
-    0x00FC: ("World", "crates/game-core/src/world/camera/mod.rs:96"),
-    0x00FD: ("World", "crates/game-core/src/world/camera/mod.rs:96"),
-    0x0091: ("Elevator", "crates/game-core/src/world/elevator.rs:425"),
-    0x0097: ("Elevator", "crates/game-core/src/world/elevator.rs:425（含 MotherBrain status $0098-$009F）"),
-    0x00FE: ("Render", "crates/game-core/src/world/room_load.rs:32（PPUMASK_ZP）"),
-}
+# ── 归属规则：区间 → (实体, 证据指针) ─────────────────────────────────────────
+# 同一 nes_map 段（如 $0097-$00FB 101 B）由多条规则/排除段切分，必须精确铺满。
+RULES: list[tuple[int, int, str, str]] = [
+    # 对象池尾部 $0317-$03CF（185 B）—— World
+    (0x0317, 185, "World", "docs/spec/entity-ownership-0091-00fb.md §9.1；crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16）"),
+    # room_ram 5 B —— World
+    (0x0033, 1, "World", "crates/game-core/src/world/room_ram.rs:162（$0033 房间号）"),
+    (0x0037, 2, "World", "crates/game-core/src/world/room_ram.rs:162（RoomRAMWorkPtr dw，小端）"),
+    (0x0039, 2, "World", "crates/game-core/src/world/room_ram.rs:162（RoomRAMPtr dw，小端）"),
+    # camera 7 B —— World
+    (0x0049, 1, "World", "crates/game-core/src/memmap/ram_map.rs:75（SCROLL_DIR=$0049）"),
+    (0x004F, 1, "World", "crates/game-core/src/memmap/ram_map.rs:308（MAP_POS_Y=$004F）"),
+    (0x0050, 1, "World", "crates/game-core/src/memmap/ram_map.rs:307（MAP_POS_X=$0050）"),
+    (0x0051, 1, "World", "crates/game-core/src/memmap/ram_map.rs:326（SAMUS_SCR_X=$0051）"),
+    (0x0052, 1, "World", "crates/game-core/src/memmap/ram_map.rs:330（SAMUS_SCR_Y=$0052）"),
+    (0x00FC, 1, "World", "crates/game-core/src/world/camera/mod.rs:96"),
+    (0x00FD, 1, "World", "crates/game-core/src/world/camera/mod.rs:96"),
+    # v3 归属（§9 Q6）：DoorPaletteChangeDir / MirrorCntrl —— World
+    (0x0091, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/world/elevator.rs:425；refs/m1disasm/SRC/constants_ram.asm:691"),
+    (0x00FA, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/memmap/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160"),
+    # MetroidOnSamus —— Samus
+    (0x0092, 1, "Samus", f"{SPEC_REL} §9；crates/game-core/src/memmap/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426"),
+    # CannonIndex / MotherBrain $0098-$009F / SkreeProjectiles $00A0-$00AF —— Enemies
+    (0x0097, 1, "Enemies", f"{SPEC_REL} §9 Q5（CannonIndex）；crates/game-core/src/world/elevator.rs:419"),
+    (0x0098, 8, "Enemies", f"{SPEC_REL} §9 Q1/Q5（MotherBrainStatus…FlashDelay $0098-$009F）；crates/game-core/src/frame/memory.rs:686-716"),
+    (0x00A0, 16, "Enemies", f"{SPEC_REL} §9 Q1（SkreeProjectiles 4×4 B $00A0-$00AF）；crates/game-core/src/frame/memory.rs:1033"),
+    # $00B0-$00CF Mellow/Title union（一个存储两个视图）—— SharedZp
+    (0x00B0, 32, "SharedZp", f"{SPEC_REL} §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/frame/memory.rs:1048-1080"),
+    # Title $00D0-$00DF（16 B；只写 $D0-$D3/$D7、清环 $D4-$D6/$D9-$DF、$D8 IntroMusicRestart）
+    (0x00D0, 16, "Title", f"{SPEC_REL} §9 Q4（$00D0-$00DF 全归 Title，spare_mem_* 原名）；refs/m1disasm/SRC/constants_ram.asm:772-780"),
+    # sound zero-page —— SharedZp.sound_zp（活跃 12 B；$E8-$E9/$EE-$EF 排除）
+    (0x00E0, 8, "SharedZp", f"{SPEC_REL} §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166"),
+    (0x00EA, 4, "SharedZp", f"{SPEC_REL} §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/state.rs:96-110"),
+    # ABStatus —— Frame（只写兼容位）
+    (0x00F0, 1, "Frame", f"{SPEC_REL} §9 Q6；crates/game-core/src/frame/tick.rs:562；refs/m1disasm/SRC/prg7_engine.asm:1836"),
+    # ppuctrl_zp / PPUMASK 影子 —— Render
+    (0x00FE, 2, "Render", "crates/game-core/src/world/room_load.rs:32（PPUMASK_ZP）；crates/game-core/src/present_nes/vram.rs:35"),
+]
 
 
 def load_nes_map() -> dict:
@@ -83,54 +122,76 @@ def load_nes_map() -> dict:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def _all_excluded_spans() -> list[tuple[int, int, str, tuple[str, ...]]]:
+    spans = [(STACK_SPAN[0], STACK_SPAN[1], STACK_REASON, STACK_REFS)]
+    for start, length in ZERO_ACCESS_SPANS:
+        spans.append((start, length, ZERO_ACCESS_REASON, ZERO_ACCESS_REFS))
+    return spans
+
+
+def _range_ok(start: int, length: int, lo: int, hi: int) -> bool:
+    return start >= lo and start + length <= hi
+
+
 def build_entries(nes_map: dict) -> list[dict]:
-    """把 nes_map.json 的 unmodeled+undeclared 逐段映射到实体（排除集跳过）。"""
+    """把 nes_map.json 的 unmodeled+undeclared 逐段按规则切分到实体。"""
     entries = []
     for kind in ("unmodeled", "undeclared"):
         for span in nes_map.get(kind, []):
-            start = int(span["start"])
-            length = int(span["len"])
-            if start in EXCLUDED_SPANS:
-                continue
-            if start not in RULES:
-                raise ValueError(f"地址 ${start:04X}（{length} B，{kind}）没有归属规则")
-            entity, evidence = RULES[start]
-            entries.append(
-                {
-                    "start": start,
-                    "len": length,
-                    "kind": kind,
-                    "entity": entity,
-                    "evidence": evidence,
-                    "refs": span.get("refs", []),
-                }
-            )
+            lo = int(span["start"])
+            hi = lo + int(span["len"])
+            pieces: list[tuple[int, int, str, str]] = []
+            for start, length, entity, evidence in RULES:
+                if _range_ok(start, length, lo, hi):
+                    pieces.append((start, length, entity, evidence))
+            # 排除段也参与铺满，确保切分无缺口
+            for start, length, _, _ in _all_excluded_spans():
+                if _range_ok(start, length, lo, hi):
+                    pieces.append((start, length, "", ""))
+            pieces.sort()
+            cursor = lo
+            for start, length, entity, evidence in pieces:
+                if start < cursor:
+                    raise ValueError(f"${start:04X}（{length} B）与前一段重叠（期望从 ${cursor:04X} 起）")
+                if start > cursor:
+                    raise ValueError(f"地址 ${cursor:04X} 起 {start - cursor} B 没有归属规则（段 ${lo:04X}+{hi - lo}）")
+                cursor = start + length
+                if not entity:
+                    continue
+                entries.append(
+                    {
+                        "start": start,
+                        "len": length,
+                        "kind": kind,
+                        "entity": entity,
+                        "evidence": evidence,
+                        "refs": span.get("refs", []),
+                    }
+                )
+            if cursor != hi:
+                raise ValueError(f"地址 ${cursor:04X} 起 {hi - cursor} B 没有归属规则（段 ${lo:04X}+{hi - lo}）")
     entries.sort(key=lambda e: e["start"])
     return entries
 
 
 def build_excluded(nes_map: dict) -> list[dict]:
-    """把 nes_map.json 里落入 EXCLUDED_SPANS 的段单独列出（不归实体）。"""
+    """把 nes_map.json 里落入排除段的字节单独列出（不归实体）。"""
     excluded = []
     for kind in ("unmodeled", "undeclared"):
         for span in nes_map.get(kind, []):
-            start = int(span["start"])
-            if start in EXCLUDED_SPANS:
-                length = int(span["len"])
-                if (start, length) != STACK_SPAN:
-                    raise ValueError(
-                        f"排除段必须恰为 6502 栈 $01D0-$01FF（48 B），"
-                        f"实际 ${start:04X} {length} B（{kind}）"
+            lo = int(span["start"])
+            hi = lo + int(span["len"])
+            for start, length, reason, refs in _all_excluded_spans():
+                if _range_ok(start, length, lo, hi):
+                    excluded.append(
+                        {
+                            "start": start,
+                            "len": length,
+                            "kind": kind,
+                            "reason": reason,
+                            "refs": list(refs),
+                        }
                     )
-                excluded.append(
-                    {
-                        "start": start,
-                        "len": length,
-                        "kind": kind,
-                        "reason": EXCLUDED_SPANS[start],
-                        "refs": list(EXCLUDED_REFS.get(start, ())),
-                    }
-                )
     excluded.sort(key=lambda e: e["start"])
     return excluded
 
@@ -157,9 +218,39 @@ def expected_bytes(nes_map: dict) -> set[int]:
     return out - excluded_bytes(nes_map)
 
 
+def _validate_invariants(nes_map: dict) -> None:
+    """排除集合不变量：栈恰为 STACK_SPAN；零访问 14 B 齐备；都在 nes_map 内。"""
+    spans = {(int(s["start"]), int(s["len"])) for k in ("unmodeled", "undeclared") for s in nes_map.get(k, [])}
+    # 栈：必须恰为 STACK_SPAN 且落在 nes_map 段内
+    if not any(s <= STACK_SPAN[0] and STACK_SPAN[0] + STACK_SPAN[1] <= s + l for s, l in spans):
+        raise ValueError("STACK_SPAN $01D0+48 未落在 nes_map 任何段内")
+    if sum(l for _, l in ZERO_ACCESS_SPANS) != 14:
+        raise ValueError(f"零访问排除集必须合计 14 B，实际 {sum(l for _, l in ZERO_ACCESS_SPANS)}")
+    for start, length in ZERO_ACCESS_SPANS:
+        if not any(_range_ok(start, length, s, s + l) for s, l in spans):
+            raise ValueError(f"零访问排除段 ${start:04X}+{length} 未落在 nes_map 任何段内")
+    # 规则与排除不得重叠
+    rule_bytes: set[int] = set()
+    for start, length, _, _ in RULES:
+        rs = set(range(start, start + length))
+        if rule_bytes & rs:
+            raise ValueError(f"归属规则区间重叠：${start:04X}+{length}")
+        rule_bytes |= rs
+    excl: set[int] = set()
+    for start, length, _, _ in _all_excluded_spans():
+        es = set(range(start, start + length))
+        if excl & es:
+            raise ValueError(f"排除区间重叠：${start:04X}+{length}")
+        excl |= es
+    overlap = rule_bytes & excl
+    if overlap:
+        raise ValueError("归属规则与排除集重叠：" + ", ".join(f"${a:04X}" for a in sorted(overlap)[:10]))
+
+
 def cmd_check() -> int:
     try:
         nes_map = load_nes_map()
+        _validate_invariants(nes_map)
         entries = build_entries(nes_map)
         excluded = build_excluded(nes_map)
     except ValueError as exc:
@@ -187,7 +278,7 @@ def cmd_check() -> int:
         )
 
     # 每条排除规则必须真的命中 nes_map 的某段（防规则腐烂）
-    for start in EXCLUDED_SPANS:
+    for start, _, _, _ in _all_excluded_spans():
         if not any(e["start"] == start for e in excluded):
             ok = False
             print(f"FAIL 排除规则 ${start:04X} 未命中 nes_map 任何段")
@@ -210,15 +301,15 @@ def cmd_check() -> int:
     p = ROOT / OWNERSHIP_REL
     if p.is_file():
         committed = json.loads(p.read_text(encoding="utf-8"))
+        if committed.get("schema") != "entity-ownership-v3":
+            ok = False
+            print(f"FAIL {OWNERSHIP_REL} 的 schema {committed.get('schema')!r} != 'entity-ownership-v3'")
         if committed.get("entries") != entries:
             ok = False
             print(f"FAIL {OWNERSHIP_REL} 与当前 nes_map.json 派生结果不一致（先跑 --write）")
         if committed.get("excluded") != excluded:
             ok = False
             print(f"FAIL {OWNERSHIP_REL} 的 excluded 与当前 nes_map.json 派生结果不一致（先跑 --write）")
-        if committed.get("schema") != "entity-ownership-v2":
-            ok = False
-            print(f"FAIL {OWNERSHIP_REL} 的 schema {committed.get('schema')!r} != 'entity-ownership-v2'")
         if committed.get("total_bytes") != total:
             ok = False
             print(
@@ -231,7 +322,7 @@ def cmd_check() -> int:
     print(
         f"{'PASS' if ok else 'FAIL'} 实体归属：{len(exp)} B / {len(entries)} 段"
         f"（" + "、".join(f"{k} {v} B" for k, v in sorted(by_entity.items())) + "）"
-        + f"；排除 {len(excl)} B"
+        + f"；排除 {len(excl)} B（栈 48 + 零访问 14）"
     )
     return 0 if ok else 1
 
@@ -239,13 +330,14 @@ def cmd_check() -> int:
 def cmd_write() -> int:
     try:
         nes_map = load_nes_map()
+        _validate_invariants(nes_map)
         entries = build_entries(nes_map)
         excluded = build_excluded(nes_map)
     except ValueError as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 2
     payload = {
-        "schema": "entity-ownership-v2",
+        "schema": "entity-ownership-v3",
         "source": NES_MAP_REL,
         "total_bytes": sum(e["len"] for e in entries),
         "excluded": excluded,
@@ -256,7 +348,7 @@ def cmd_write() -> int:
     )
     print(
         f"已写入 {OWNERSHIP_REL}：{len(entries)} 段 / {payload['total_bytes']} B"
-        f"（另排除 {sum(e['len'] for e in excluded)} B 栈）"
+        f"（另排除 {sum(e['len'] for e in excluded)} B：栈 48 + 零访问 14）"
     )
     return 0
 
@@ -281,7 +373,7 @@ def cmd_list() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="302 B 实体归属字节（+48 B 栈排除）→ 实体归属表")
+    ap = argparse.ArgumentParser(description="350 B 未建模字节 → 288 B 实体归属 + 62 B 排除")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--check", action="store_true", help="对账（门禁用）")
     g.add_argument("--write", action="store_true", help="重新生成归属表 JSON")

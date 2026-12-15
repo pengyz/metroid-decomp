@@ -472,6 +472,11 @@ pub struct Enemies {
 }
 
 impl Enemies {
+    /// 本实体在 350 B 归属分母里拥有的字节：CannonIndex `$0097`（1 B）、
+    /// MotherBrainStatus…FlashDelay `$0098-$009F`（8 B）、SkreeProjectiles `$00A0-$00AF`（16 B），
+    /// 共 25 B（spec §9 Q1/Q5）。RAM 面其余字节（`$0400-$04FF`）是另一张图（nes_map Owner）。
+    pub const SPANS: &'static [(u16, u16)] = &[(0x0097, 1), (0x0098, 8), (0x00A0, 16)];
+
     /// 装载整个敌域（RAM 256 B + WRAM 256 B）。
     pub fn from_nes(img: &NesImage) -> Self {
         let mut slots = [Enemy::default(); EN_SLOT_COUNT];

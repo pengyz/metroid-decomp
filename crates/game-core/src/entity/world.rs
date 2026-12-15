@@ -1,6 +1,6 @@
 //! 世界域实体：`World`（对象池尾部 / 房间缓冲 / 滚动与房间 RAM 字段）。
 //!
-//! 方案：`docs/design/entity-owned-memory-plan.md` §2.4（实体归属 302 B，World 197 B；v3.2 更正）
+//! 方案：`docs/design/entity-owned-memory-plan.md` §2.4（实体归属 288 B，World 199 B；v3.4 更正）
 //! 与 §3.2 批次 2。
 //!
 //! 【真实布局（A 级）】`refs/m1disasm/SRC/constants_ram.asm:855-900`：
@@ -289,8 +289,9 @@ impl RoomBuffer {
 
 /// 世界域：房间 / 滚动 / 地形 / 房间缓冲 / 对象池尾部 / camera。
 ///
-/// 302 B 实体归属（`data/status/entity_ownership.json`；v3.2 更正）中的 World 197 B：对象池尾部 `$0317-$03CF` 185 B、
-/// room_ram `$0033/$0037-$0038/$0039-$003A` 5 B、camera `$0049/$004F-$0052/$00FC-$00FD` 7 B。
+/// 288 B 实体归属（`data/status/entity_ownership.json`；v3.4 更正）中的 World 199 B：对象池尾部 `$0317-$03CF` 185 B、
+/// room_ram `$0033/$0037-$0038/$0039-$003A` 5 B、camera `$0049/$004F-$0052/$00FC-$00FD` 7 B、
+/// `$0091` DoorPaletteChangeDir 1 B、`$00FA` MirrorCntrl 1 B。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct World {
     /// 对象池尾部（`$0317-$03CF`，185 B）——门/子弹/道具的活状态。
@@ -311,11 +312,15 @@ pub struct World {
     pub room_number: u8,
     pub work_ptr: u16,
     pub room_ptr: u16,
+    /// `$0091` DoorPaletteChangeDir（门滚动开始后切调色板并清 0；spec §9 Q6）。
+    pub door_palette_change_dir: u8,
+    /// `$00FA` MirrorCntrl（镜像控制；spec §9 Q6）。
+    pub mirror_ctrl: u8,
 }
 
 impl World {
     /// 本实体在 RAM 里拥有的字节跨度（`$0317-$03CF` 对象池尾部 185 B + room_ram 5 B
-    /// + camera 7 B = 197 B）。
+    /// + camera 7 B + `$0091` DoorPaletteChangeDir 1 B + `$00FA` MirrorCntrl 1 B = 199 B）。
     pub const SPANS: &'static [(u16, u16)] = &[
         (0x0317, 185),
         (0x0033, 1),
@@ -324,10 +329,12 @@ impl World {
         (0x0049, 1),
         (0x004F, 4),
         (0x00FC, 2),
+        (0x0091, 1),
+        (0x00FA, 1),
     ];
 
-    /// 装载：从 NesImage 读 World 拥有的 197 B（RAM 185 B 对象池尾部 + 5 B room_ram
-    /// + 7 B 滚动/相机 + WRAM 2 KB 房间缓冲）。
+    /// 装载：从 NesImage 读 World 拥有的 199 B（RAM 185 B 对象池尾部 + 5 B room_ram
+    /// + 7 B 滚动/相机 + `$0091`/`$00FA` 2 B + WRAM 2 KB 房间缓冲）。
     pub fn from_nes(img: &NesImage) -> Self {
         let mut object_pool_bytes = [0u8; 185];
         object_pool_bytes.copy_from_slice(&img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
@@ -346,10 +353,12 @@ impl World {
             room_number: img.ram[ram_at(0x0033)],
             work_ptr: u16::from_le_bytes([img.ram[ram_at(0x0037)], img.ram[ram_at(0x0038)]]),
             room_ptr: u16::from_le_bytes([img.ram[ram_at(0x0039)], img.ram[ram_at(0x003A)]]),
+            door_palette_change_dir: img.ram[ram_at(0x0091)],
+            mirror_ctrl: img.ram[ram_at(0x00FA)],
         }
     }
 
-    /// 投影：把 World 拥有的 197 B 写回 NesImage。
+    /// 投影：把 World 拥有的 199 B 写回 NesImage。
     pub fn write_nes(&self, dst: &mut NesImage) {
         let at = ram_at(0x0317);
         dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.to_bytes());
@@ -369,6 +378,8 @@ impl World {
         let rp = self.room_ptr.to_le_bytes();
         dst.ram[ram_at(0x0039)] = rp[0];
         dst.ram[ram_at(0x003A)] = rp[1];
+        dst.ram[ram_at(0x0091)] = self.door_palette_change_dir;
+        dst.ram[ram_at(0x00FA)] = self.mirror_ctrl;
     }
 }
 

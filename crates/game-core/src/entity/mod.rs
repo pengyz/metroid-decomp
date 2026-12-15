@@ -48,7 +48,6 @@ pub struct GameState {
     pub frame: FrameState,
     pub shared_zp: SharedZp,
     pub hud: Hud,
-    pub elevator: Elevator,
     pub title: Title,
     // ── 既有 typed face（8 个）逐个给家 ──
     pub samus_projectiles: SamusProjectileFace, // $03D0-$03FF（48 B）
@@ -108,6 +107,11 @@ pub struct FrameState {
     pub pad: u8,
 }
 
+impl FrameState {
+    /// 本实体在 350 B 归属分母里拥有的字节：`$00F0` ABStatus（只写兼容位，§9 Q6）。
+    pub const SPANS: &'static [(u16, u16)] = &[(0x00F0, 1)];
+}
+
 /// 跨例程/跨帧共享的 zero-page 具名字段（方案 §2.3 class B）。
 ///
 /// 反例证据：`title/intro.rs:58/61` 置 `ptr00` → `:331` 读作 dst → `:358` 写回推进后 dst；
@@ -119,6 +123,18 @@ pub struct SharedZp {
     pub ptr02: u16,
     pub temp00: u8,
 }
+
+impl SharedZp {
+    /// 本实体在 350 B 归属分母里拥有的字节：Mellow/Title union `$00B0-$00CF`（32 B）、
+    /// 声音指针 `$00E0-$00E7`（8 B）、声音零页活跃 `$00EA-$00ED`（4 B），共 44 B（§9 Q2/Q3）。
+    pub const SPANS: &'static [(u16, u16)] = &[(0x00B0, 32), (0x00E0, 8), (0x00EA, 4)];
+}
+
+/// Samus 实体在 350 B 归属分母里拥有的字节：`$0092` MetroidOnSamus（§9）。
+///
+/// 注意：`SamusState::SPANS` 已是 typed face 声明面（`memmap/nesmap.rs:262`），
+/// 此处用独立常量名避免与既有面冲突。
+pub const SAMUS_ENTITY_SPANS: &[(u16, u16)] = &[(0x0092, 1)];
 
 /// HUD（**不拥有任何 RAM 字节**）。
 ///
@@ -135,27 +151,6 @@ impl Hud {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hud;
 
-/// 电梯（`$0091-$0092` + `$0097-$00FB`，含 MotherBrain status `$0098-$009F`）。
-impl Elevator {
-    /// `$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= 103 B。
-    pub const SPANS: &'static [(u16, u16)] = &[(0x0091, 2), (0x0097, 101)];
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Elevator {
-    pub lo: u8,   // $0091
-    pub hi: u8,   // $0092
-    /// `$0097-$00FB`（101 B）：MotherBrain status 联合区 + skree 弹 `$00A0` + 杂项。
-    /// **边界字节缓冲**，批次 2 按字段拆分。
-    pub status_area: [u8; 101],
-}
-
-impl Default for Elevator {
-    fn default() -> Self {
-        Self { lo: 0, hi: 0, status_area: [0; 101] }
-    }
-}
-
 /// 标题/控制面状态机（真标题态；帧/迭代级状态归 `FrameState`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Title {
@@ -165,19 +160,27 @@ pub struct Title {
     pub check_password_pending: u8,
 }
 
+impl Title {
+    /// 本实体在 350 B 归属分母里拥有的字节：`$00D0-$00DF` 共 16 B（只写 $D0-$D3/$D7、
+    /// 清环写入 $D4-$D6/$D9-$DF、$D8 IntroMusicRestart；§9 Q4）。
+    pub const SPANS: &'static [(u16, u16)] = &[(0x00D0, 16)];
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// 批次 0 判据：实体声明的字节跨度两两不相交，且合计 302 B
-    /// （`data/status/entity_ownership.json` 的 302 B 分母；另有 48 B 栈排除）。
+    /// 批次 10 判据：实体声明的字节跨度两两不相交，且合计 288 B
+    /// （`data/status/entity_ownership.json` 的 288 B 实体分母；另有 62 B 排除：48 B 栈 + 14 B 零访问）。
     #[test]
-    fn entity_spans_are_disjoint_and_total_302() {
-        // Render 的 `$00FE-$00FF`（ppuctrl_zp / PPUMASK 影子，2 B）——RenderState 是既有类型，
-        // 跨度登记在 `RENDER_SPANS` 常量里。
+    fn entity_spans_are_disjoint_and_total_288() {
         let all: Vec<(u16, u16)> = World::SPANS
             .iter()
-            .chain(Elevator::SPANS.iter())
+            .chain(SAMUS_ENTITY_SPANS.iter())
+            .chain(Enemies::SPANS.iter())
+            .chain(SharedZp::SPANS.iter())
+            .chain(Title::SPANS.iter())
+            .chain(FrameState::SPANS.iter())
             .chain(Hud::SPANS.iter())
             .chain(RENDER_SPANS.iter())
             .copied()
@@ -193,33 +196,47 @@ mod tests {
         }
 
         let total: u16 = all.iter().map(|(_, n)| *n).sum();
-        assert_eq!(total, 302, "实体跨度合计应为 302 B（nes_map 350 B 减 48 B 栈）");
-        // 栈 `$01D0-$01FF` 不得落入任何实体跨度
+        assert_eq!(total, 288, "实体跨度合计应为 288 B（350 B 减 48 B 栈减 14 B 零访问）");
+        // 排除字节不得落入任何实体跨度：栈 $01D0-$01FF（48 B）与 gameplay 零访问 14 B
+        let excluded: [(u16, u16); 5] = [
+            (0x01D0, 48),
+            (0x00E8, 2),
+            (0x00EE, 2),
+            (0x00F1, 9),
+            (0x00FB, 1),
+        ];
         for (s, n) in &all {
             let (a0, a1) = (*s, *s + *n);
-            assert!(
-                a1 <= 0x01D0 || a0 >= 0x0200,
-                "实体跨度 {:04X}+{} 覆盖了 6502 栈 $01D0-$01FF",
-                s,
-                n
-            );
+            for (es, en) in excluded {
+                let (e0, e1) = (es, es + en);
+                assert!(
+                    a1 <= e0 || e1 <= a0,
+                    "实体跨度 {:04X}+{} 覆盖了排除字节 {:04X}+{}",
+                    s,
+                    n,
+                    es,
+                    en
+                );
+            }
         }
     }
 
-    /// 归属表分母：World 197 + Elevator 103 + Hud 0 + Render 2 = 302。
+    /// 归属表分母：World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 16 + Frame 1
+    /// + Render 2 = 288（spec §9.1）。
     #[test]
     fn entity_span_totals_match_ownership_table() {
-        let w: u16 = World::SPANS.iter().map(|(_, n)| *n).sum();
-        let e: u16 = Elevator::SPANS.iter().map(|(_, n)| *n).sum();
-        let h: u16 = Hud::SPANS.iter().map(|(_, n)| *n).sum();
-        let r: u16 = RENDER_SPANS.iter().map(|(_, n)| *n).sum();
-        assert_eq!(w, 197);
-        assert_eq!(e, 103);
-        assert_eq!(h, 0, "Hud 不拥有 RAM：$01D0-$01FF 是 6502 硬件栈（ephemeral）");
-        assert_eq!(r, 2);
+        let sum = |spans: &[(u16, u16)]| -> u16 { spans.iter().map(|(_, n)| *n).sum() };
+        assert_eq!(sum(World::SPANS), 199);
+        assert_eq!(sum(SAMUS_ENTITY_SPANS), 1);
+        assert_eq!(sum(Enemies::SPANS), 25);
+        assert_eq!(sum(SharedZp::SPANS), 44);
+        assert_eq!(sum(Title::SPANS), 16);
+        assert_eq!(sum(FrameState::SPANS), 1);
+        assert_eq!(sum(Hud::SPANS), 0, "Hud 不拥有 RAM：$01D0-$01FF 是 6502 硬件栈（ephemeral）");
+        assert_eq!(sum(RENDER_SPANS), 2);
     }
 
-    /// World 装载/投影最小闭环：from_nes 读入的 197 B 经 write_nes 写回后逐字节相等，
+    /// World 装载/投影最小闭环：from_nes 读入的 199 B 经 write_nes 写回后逐字节相等，
     /// 面外哨兵不被覆盖。
     #[test]
     fn world_roundtrip_is_byte_exact_and_touches_only_owned_faces() {
@@ -243,6 +260,9 @@ mod tests {
         img.ram[ram_at(0x0052)] = 0x40;
         img.ram[ram_at(0x00FC)] = 0x50;
         img.ram[ram_at(0x00FD)] = 0x60;
+        // v3.4: $0091 DoorPaletteChangeDir / $00FA MirrorCntrl
+        img.ram[ram_at(0x0091)] = 0x71;
+        img.ram[ram_at(0x00FA)] = 0x72;
         // B2: room_ram 5 B
         img.ram[ram_at(0x0033)] = 0x01;
         img.ram[ram_at(0x0037)] = 0x34;
@@ -252,6 +272,9 @@ mod tests {
 
         let w = World::from_nes(&img);
         let mut dst = NesImage::default();
+        // 零访问排除字节与栈的哨兵：World 不得写它们
+        dst.ram[ram_at(0x00FB)] = 0x9A;
+        dst.ram[ram_at(0x01D0)] = 0x9B;
         w.write_nes(&mut dst);
 
         // B1: 投影方向——dst 的 owned 区域与 img 逐字节相等
@@ -265,11 +288,15 @@ mod tests {
         assert_eq!(dst.ram[ram_at(0x0052)], 0x40, "write_nes samus_scr_y 投影不一致");
         assert_eq!(dst.ram[ram_at(0x00FC)], 0x50, "write_nes camera_fc 投影不一致");
         assert_eq!(dst.ram[ram_at(0x00FD)], 0x60, "write_nes camera_fd 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x0091)], 0x71, "write_nes door_palette_change_dir 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x00FA)], 0x72, "write_nes mirror_ctrl 投影不一致");
         assert_eq!(dst.ram[ram_at(0x0033)], 0x01, "write_nes room_number 投影不一致");
         assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0037)], dst.ram[ram_at(0x0038)]]), 0x1234, "write_nes work_ptr 投影不一致");
         assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0039)], dst.ram[ram_at(0x003A)]]), 0x5678, "write_nes room_ptr 投影不一致");
 
         // 面外哨兵不被覆盖
+        assert_eq!(dst.ram[ram_at(0x00FB)], 0x9A, "write_nes 写入了零访问排除字节 $00FB");
+        assert_eq!(dst.ram[ram_at(0x01D0)], 0x9B, "write_nes 写入了 6502 栈 $01D0");
         assert_eq!(dst.ram[ram_at(0x0317) - 1], 0, "哨兵前字节未被写");
         assert_eq!(dst.ram[ram_at(0x0317) + 185], 0, "哨兵后字节未被写");
         assert_eq!(dst.wram[0x800], 0, "WRAM哨兵后字节未被写");

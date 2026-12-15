@@ -89,8 +89,9 @@ Title 16 B 等，v3.4 更正），**必须给实体字段，不能直通**；14 
    ├─ FrameState ─┘                          ├─ oam:       Oam      ($0200-$02FF)
    └─ 全部状态都在一个字节数组里               ├─ apu_log:   ApuLog   (APU 寄存器写日志)
                                               ├─ hud:       Hud      (无 RAM；$01D0-$01FF 是栈)
-                                              ├─ elevator:  Elevator ($0091-$0092, $0097-$00FB)
-                                              ├─ title:     Title    (控制面状态机)
+                                              ├─ title:     Title    ($00D0-$00DF, 16 B)
+                                              ├─ shared_zp: SharedZp (union $00B0-$00CF + 声音 $00E0-$00E7/$00EA-$00ED, 44 B)
+                                              ├─ frame:     FrameState ($00F0, 1 B)
                                               ├─ frame:     FrameState
                                               └─ 小面: samus_projectiles / sound_init /
                                                        health_change / object_globals /
@@ -126,8 +127,10 @@ pub struct GameState {
     pub frame:     FrameState,       // 帧计数 / 手柄 / 区域 / NMI / 中断相位 / 迭代级状态（iter_gates、work_cycles、lag_phase）
     pub shared_zp: SharedZp,         // 跨例程/跨帧共享的 zero-page 具名字段（ptr00/ptr01/ptr02/temp00…，见 2.3 class B）
     pub hud:       Hud,              // 不持有 RAM（$01D0-$01FF 是 6502 栈，ephemeral；v3.2 更正）
-    pub elevator:  Elevator,         // $0091-$0092 + $0097-$00FB（含 MotherBrain status $0098-$009F）
-    pub title:     Title,            // 控制面状态机（见 2.1.3）
+    pub title:     Title,            // $00D0-$00DF（16 B；控制面状态机，见 2.1.3）
+    pub shared_zp: SharedZp,         // 350 B 归属里的 44 B：union $00B0-$00CF + 声音 $00E0-$00E7/$00EA-$00ED
+    // 注：v3.5 删除 `elevator: Elevator` 顶层实体——$0091/$0092/$0097-$00FB 已按 spec §9 重归属
+    // （World/Enemies/Samus/SharedZp/Title/Frame），Elevator 不再拥有任何 RAM 字节。
     // 既有 typed face（8 个）逐个给家：
     pub samus_projectiles: [SamusProjectile; 6],  // $03D0-$03FF（48 B）
     pub sound_init: SoundInit,       // $0683/$0684（SoundInitFlags）
@@ -374,7 +377,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 **批次 0 归属表的格式与验收**（v2 没写）：
 
 - **格式**：`data/status/entity_ownership.json`，每条 = `{addr, len, entity, field, evidence}`，
-  `entity ∈ {samus, enemies, world, render, oam, apu_log, frame, hud, elevator, title, 既有 typed face}`；
+  `entity ∈ {samus, enemies, world, render, oam, apu_log, frame, shared_zp, hud, title, 既有 typed face}`；
 - **产出者**：`tools/entity_ownership.py`（读 `nes_map.json` + 源码 grep 自动生成草稿，人工核对）；
 - **验收命令**：`python3 tools/entity_ownership.py --check`（与 `nes_map.json` 对账：
   288 B 全覆盖、无重叠、无遗漏（另 14 B 零访问 + 48 B 栈排除）；与 `raw_surface.py --list` 的 531 处对账：每处有 entity 归属）；
