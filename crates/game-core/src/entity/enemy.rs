@@ -13,7 +13,7 @@
 //! | RAM | `$04E0-$04EF` | 1 × 16 B | `EnMotherBrain` |
 //! | RAM | `$04F0-$04FF` | 1 × 16 B | `EnMellowHandler` |
 //! | WRAM | `$6AF4-$6B53` | 6 × 16 B | `EnsExtra` |
-//! | WRAM | `$6B54-$6B93` | 6 × 16 B | `EnProjectilesExtra` |
+//! | WRAM | `$6B54-$6BB3` | 6 × 16 B | `EnProjectilesExtra` |
 //! | WRAM | `$6BB4-$6BD3` | 4 × 8 B | `EnExplosionsExtra` |
 //! | WRAM | `$6BD4-$6BE3` | 1 × 16 B | `EnMotherBrainExtra` |
 //! | WRAM | `$6BE4-$6BF3` | 1 × 16 B | `EnMellowHandlerExtra` |

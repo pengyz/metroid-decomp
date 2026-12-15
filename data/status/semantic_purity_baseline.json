@@ -1,5 +1,7 @@
 {
-  "exempt": [],
+  "exempt": [
+    "entity/mod.rs"
+  ],
   "files": {
     "ending/credits.rs": {
       "nametable": 2
@@ -262,7 +264,7 @@
       "vram": 2
     }
   },
-  "note": "实体内存批次 0/1：entity/mod.rs 的 oam/nmi 是实体字段名（pub oam: Oam / pub nmi_phase），非 NES 泄漏",
+  "note": "实体内存批次 1：entity/mod.rs 加入 exempt（实体字段名 oam/nmi 是方案强制的领域名，非 NES 泄漏）",
   "schema": "semantic-purity-baseline/v2",
   "terms": [
     "oam",

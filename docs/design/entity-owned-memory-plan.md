@@ -128,7 +128,7 @@ WRAM 侧扩展（`crates/game-core/src/state.rs:102-110`）：`$6AF4 + slot*16`�
 | WRAM 地址段 | 对象 | 槽数 × 步长 | sym 锚 |
 |---|---|---|---|
 | `$6AF4-$6B53` | `EnsExtra` | 6 × 16 B | sym:12485 `EnsExtra.0` |
-| `$6B54-$6B93` | `EnProjectilesExtra` | 6 × 16 B | sym:12588（**独立 instance**） |
+| `$6B54-$6BB3` | `EnProjectilesExtra` | 6 × 16 B | sym:12588（**独立 instance**） |
 | `$6BB4-$6BD3` | `EnExplosionsExtra` | 4 × 8 B | sym:12691 |
 | `$6BD4-$6BE3` | `EnMotherBrainExtra` | 1 × 16 B | sym:12728 |
 | `$6BE4-$6BF3` | `EnMellowHandlerExtra` | 1 × 16 B | — |
@@ -148,7 +148,7 @@ v3 曾拆成 `ens:[Enemy;6]`（RAM）+ `extra:[EnemyExtra;12]`（WRAM），导�
 pub struct Enemies {
     slots:      [Enemy; 12],      // 每槽双存储面：RAM $0400+i*16 + WRAM $6AF4+i*16
                                    //   i=0..5 → Ens（$0400-$045F / $6AF4-$6B53）
-                                   //   i=6..11 → EnProjectiles（$0460-$04BF / $6B54-$6B93）
+                                   //   i=6..11 → EnProjectiles（$0460-$04BF / $6B54-$6BB3）
     explosions: [Explosion; 4],    // RAM $04C0+i*8 + WRAM $6BB4+i*8（各 8 B）
     mother_brain: Enemy,            // RAM $04E0 + WRAM $6BD4（各 16 B）
     mellow:      Enemy,             // RAM $04F0 + WRAM $6BE4（各 16 B）
