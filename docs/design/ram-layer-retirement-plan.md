@@ -65,7 +65,7 @@ flowchart LR
 |---|---|---|---|
 | 1 | `weapon` | 118 处、2 文件，结构清晰（武器表 + 弹体槽），且新动作/新光束立刻要用 | 弹体槽与 `EnemyProjectile` 共址，要确认槽归属 |
 | 2 | `pickup` | 63 处、1 文件，掉落物与「道具台」是新内容扩展的最小闭环 | **本批关闭**（PowerUps 面；S1–S3 各过独立复核；S4 见 `docs/spec/pickup-powerup-slot.md`）|
-| 3 | `title` | 141 处、3 文件，存档 UI 要读写它 | 密码校验有跨帧忙等（见 `check_password_pending`） |
+| 3 | `title` | 141 处、3 文件，存档 UI 要读写它 | **本批关闭（面 A：VRAM 写串面）**；S1/S2 各过独立复核，S4 见 `docs/spec/title-temp-vram-face.md`；密码校验跨帧忙等其余面留别批 |
 | 4 | `sound` | 94 处，音源格式替换的前提 | APU 寄存器面已 typed，别把 `apu_log` 误迁 |
 | 5 | `samus` | 903 处，新动作（下蹲射击/蓄力/新变身）的主战场 | 与像素对拍强耦合，须逐子域切 |
 | 6 | `enemy` | 370 处，新敌人扩展 | 敌槽上限与原版 quirk（8 精灵/扫描线） |
