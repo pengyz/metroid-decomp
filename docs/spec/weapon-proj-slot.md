@@ -1,6 +1,16 @@
 # 弹体槽结构体化：字段契约与迁移步骤
 
-> 状态：S1、S2 均通过对抗复核；S3 消费者迁移进行中。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
+> 状态：S1、S2 通过对抗复核；S3 已完成并通过复核（判据=本批已列消费者完成，见下方「S3 范围与盲区」）。
+
+## S3 范围与盲区
+
+**已迁移的消费者**（`$03D0-$03FF` 的裸地址算术全部消失）：
+- `crates/game-core/src/weapon/projectile.rs`：`update_samus_projectiles`、`bullet_explode`、`update_bullet`、`update_bullet_explode`、`uw_collision_detection`、`samus_projectile_hit_door_or_statue`；
+- `crates/game-core/src/world/room_draw.rs`：载房清屏的弹槽环。
+
+**明确留在 next 的生产者**（发射路径，属 `samus` 批次边界）：`crates/game-core/src/samus/handler.rs` 的 `fire_samus_projectile_forwards`（:485）与另一发射入口（:546），仍以 `base = 0x0300 + slot` 写 10 个字段。
+
+**判据盲区（必须记住）**：`tools/no_raw_addr.py` 的 `ADDR_RE` **不覆盖 `$03D0-$03FF`**，因此该门的 `461/461` 不能当作本批判据；`FAMILIES` 里的 `samus-projectile` 项因不可达已删除。唯一能抓「新增裸访问」的是 `arch-coupling`（新增字面量进访问器），且其对存量条目只减不增。本批的实际判据是「本文件内该族的地址算术归零」，由上方清单机械核对。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
 > 上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
 
 ## 摘要
@@ -68,7 +78,7 @@ A 级补充（asm 实体，非代码注释自证）：
 |---|---|---|---|
 | S1 | 盘点与字段契约（本文件） | 本文件 | 字段偏移/证据行号；是否承认既有 `SamusProjectileFace` |
 | S2 ✅ 通过复核 | face 升级为真源：`SamusProjectileFace` 从「旁路视图」改为唯一持有者，`snapshot_nes()` 改为向它投影 | `samus_projectile_face.rs` + `state.rs` | 是否只有一个 Owner；`decode/encode` 与 `get_byte/set_byte` 是否仍互为镜像 |
-| S3 | 消费者迁移：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
+| S3 ✅ | 消费者迁移（弹体更新/清屏/命中门与雕像径；发射生产者列 next）：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
 | S4 | 等价验证 | 单测 + sem 抽样 | 三槽逐帧字节一致；`DieDelay`/`speed` 行为不变 |
 | S5 | 门禁与提交 | 提交 | `check` PASS；判据用 `raw-surface` 账本或「弹体槽相关裸地址计数脚本」，不用 `no-raw-addr`（它不监控 `$03D0`） |
 

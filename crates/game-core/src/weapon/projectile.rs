@@ -26,15 +26,15 @@ pub fn samus_projectile_hit_door_or_statue(
             if mem.read_ram(0x0300 + y as u16) != 0 {
                 // 门存在——类型门（DoorType=$307+y（lsr/奇=蓝））
                 let door_type = mem.read_ram(0x0307 + y as u16);
-                let pi = mem.page_index() as u16; // PageIndex（弹槽偏移）
-                let pstat = mem.read_ram(0x0300 + pi);
+                let pslot = mem.page_index() / 16; // PageIndex（弹槽偏移）
+                let pstat = mem.object(pslot).status();
                 let hit = if door_type & 1 != 0 {
                     true // 蓝/音乐蓝：任意弹伤
                 } else {
                     // 红/导弹：仅 wa_Missile($0B) 或（wa_BulletExplode($04) 且
                     // animResetIndex==$91（ObjAnim_MissileExplode（$8603-$8572（表算））））
                     pstat == 0x0B
-                        || (pstat == 0x04 && mem.read_ram(0x0305 + pi) == 0x91)
+                        || (pstat == 0x04 && mem.object(pslot).anim_reset_index() == 0x91)
                 };
                 if hit {
                     if door_type & 1 == 0 {

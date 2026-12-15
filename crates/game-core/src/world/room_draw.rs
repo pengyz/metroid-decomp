@@ -704,10 +704,9 @@ pub fn delete_offscreen_room_sprites(mem: &mut crate::frame::Manager) {
     }
 
     // ⑦ Samus 弹三槽（D/E/F）：非束族（status >= wa_BulletExplode+1）且在该名表 ⇒ 清。
-    for off in [0xD0u8, 0xE0, 0xF0] {
-        let o = 0x0300 + off as u16;
-        if mem.read_ram(o) >= WA_BULLET_EXPLODE + 1 && (nt ^ mem.read_ram(o + 0x0C)) & 1 == 0 {
-            mem.write_ram(o, 0);
+    for slot in crate::memmap::samus_projectile_face::SamusProjectileFace::object_slots() {
+        if mem.object(slot).status() >= WA_BULLET_EXPLODE + 1 && (nt ^ mem.object(slot).hi()) & 1 == 0 {
+            mem.object(slot).set_status(0);
         }
     }
 

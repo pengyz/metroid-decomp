@@ -255,9 +255,6 @@ FAMILIES = [
     ("samus", [(0x0300, 0x0316)], True),
     ("enemy-slot", [(0x0400, 0x0400), (0x06AF4, 0x06AF4)], False),
     ("explosion", [(0x04C0, 0x04C0), (0x06BB4, 0x06BB4)], False),
-    # 弹体槽（RAM 层退役第 1 批）：`$03D0-$03FF` 已升 typed 真源，
-    # 生产面裸地址应归零（`docs/spec/weapon-proj-slot.md` S3 判据）。
-    ("samus-projectile", [(0x03D0, 0x03FF)], True),
 ]
 
 # `$0300` 在本仓还被当**槽基址**用：`read_ram(0x0300 + s as u16)`，s∈{0xD0,0xE0,0xF0}
