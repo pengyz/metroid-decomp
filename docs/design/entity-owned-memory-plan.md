@@ -23,9 +23,17 @@
 >
 > 另记待办（未在本批改动）：`Elevator` 的 103 B 是按 `elevator.rs:425`/`update.rs:75` 的粗桶归类；
 > asm 逐名为 `$0091=DoorPaletteChangeDir`、`$0092=MetroidOnSamus`、`$0097=CannonIndex`、
-> `$0098-$009F=MotherBrainStatus..MotherBrainFlashDelay`、`$00A0-$00AF=SkreeProjectiles`、
-> `$00B0-$00CF=Mellows/SpareMem`、`$00D0-$00FB=Intro/杂项`（`constants_ram.asm:690-760` 等）。
-> 实现字段前必须先按 asm 逐名重归属到正确实体（World/Enemies/Title/…），不得把这 101 B 全当 Elevator 字段。
+> `$0098-$009F=MotherBrainStatus..MotherBrainFlashDelay`、`$00A0-$00AF=SkreeProjectiles 4×4`、
+> `$00B0-$00CF=Mellows 4×8`（同址另见 `SpareMemB7/B8/BB/BE`、`CrossMsl0to3SlowDelay`、
+> `CrossMsl4to7SpawnDelay`、`SecondCrosshairSprites`）与 `$00C0-$00C7=FlashScreen/PaletteDataIndex/
+> ScreenFlashPaletteIndex/IntroStarOffset/FadeDataIndex/CrossExplodeLengthIndex/IsUpdatingCrossExplode`、
+> `$00C8=SpriteLoadPending`、`$00D0-$00D3/$00D7/$00D9=SpareMem*`、`$00D8=IntroMusicRestart`、
+> `$00E0-$00E7=APURegisterPtr/SoundRoutineTablePtr/SFXDataPtr/SoundRoutinePtr/GetSoundRoutineDataPtr/
+> MusicChannelBase`、`$00E8-$00EF=SpareMemE8/Cntrl0Data/VolumeEnvelopeIndex/VolumeEnvelopePtr/SpareMemEE`、
+> `$00F0=ABStatus`、`$00F1=SpareMemF1`、`$00FA=MirrorCntrl`（World 已在用：`ram_map.rs:79`、
+> `world/elevator.rs:159-160/347-348`、`world/update.rs:75/83/92-93`）、`$00FB=SpareMemFB`
+> （`constants_ram.asm:690-815`；`out/M1_NES_NTSC.sym`）。
+> 实现字段前必须先按 asm 逐名重归属到正确实体（World/Enemies/Title/Sound/…），不得把这 101 B 全当 Elevator 字段。
 
 ## 摘要
 
@@ -72,7 +80,7 @@
 | `Manager` 持有 `NesStorage`（`[u8; 0x800]` RAM + `[u8; 0x2000]` WRAM） | 所有状态在一个字节数组里 |
 | `Samus<'a> { mem: &'a mut Manager }` | Samus 不持有任何状态，只是全局内存的借用视图 |
 | `mem.enemy82()` / `mem.ctrl_shadow()` 等 typed 访问器 | 地址换成了方法名，**容器没变**；仍是"全局内存换皮" |
-| `data/status/nes_map.json`：face 2272 B = Owner 1922 + View 23 + **Unmodeled 197 + Undeclared 153** | **350 字节无 typed 归属**——且它们全是活状态（§2.4），实体化前必须先指定归属 |
+| `data/status/nes_map.json`：face 2272 B = Owner 1922 + View 23 + **Unmodeled 197 + Undeclared 153** | **350 字节无 typed 归属**——其中 302 B 是实体活状态、48 B 是 6502 栈（v3.2 更正，见 §2.4 与文首 v3.2），实体化前必须先指定归属 |
 | 生产面裸调用 **531 处 / 20 文件**（raw-surface 门禁） | room_draw 112、elevator 93、projectile 63、boot 46、hud 36、room_load 36、nmi 30、spawn 26、oam 17、bridge 14、gfx 10、camera/mod 10、sound/hook 9、update 9、door 7、enemy_sprite 4、vram 4、camera/scroll 2、statue 2、engine 1 |
 
 ---
@@ -325,7 +333,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 
 | 批次 | 域 | 依赖（实测） | 理由 |
 |---|---|---|---|
-| **0** | **归属表 + 类型骨架**（纯文档 + 骨架，零风险） | — | 350 B + 531 裸调用族的"字节→实体"归属表；同时立 `World`/`Samus`/`Oam`/`ApuLog`/`Render`/`Hud`/`Elevator`/`Title` 的类型骨架（阶段 A）。没有这两件，任何批次的"迁移完成"都不可证 |
+| **0** | **归属表 + 类型骨架**（纯文档 + 骨架，零风险） | — | 350 B（v3.2 更正为 302 B 实体 + 48 B 栈）+ 531 裸调用族的"字节→实体"归属表；同时立 `World`/`Samus`/`Oam`/`ApuLog`/`Render`/`Hud`/`Elevator`/`Title` 的类型骨架（阶段 A）。没有这两件，任何批次的"迁移完成"都不可证 |
 | 1 | enemies / explosion | samus(16)/frame(14)/object(7)/room(3)/camera(2)/mb_hi(1) | 依赖骨架在批次 0 已立；本批做阶段 B（195 处已迁，真工作是实体持有 + `$0406` 三语义 + `$00/$01` 具名字段） |
 | 2 | world | enemies/samus/frame/render | 269 处（room_draw 112 + elevator 93 + room_load 36 + camera 10 + update 9 + door 7 + statue 2） |
 | 3 | title / sound | frame/world | 重开已关闭批次：typed 访问器是过渡态，实体化要在它们之上再做一层 |

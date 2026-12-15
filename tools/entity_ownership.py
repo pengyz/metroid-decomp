@@ -43,6 +43,20 @@ EXCLUDED_SPANS: dict[int, str] = {
     0x01D0: "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared",
 }
 
+# 排除段必须恰为 6502 栈 $01D0-$01FF（48 B）——写死不变量，防止改 nes_map 段长/或换地址后静默接受
+# （批次 9 复核 M4）。
+STACK_SPAN: tuple[int, int] = (0x01D0, 48)
+
+# 排除段的证据引用（不用 nes_map 段的旧 refs——旧的 `ui/hud.rs:47` 只是被推翻的旧依据）。
+EXCLUDED_REFS: dict[int, tuple[str, ...]] = {
+    0x01D0: (
+        "docs/spec/stack-face-0108.md",
+        "crates/game-core/src/memmap/stack_page_face.rs:3-37",
+        "crates/game-core/src/memmap/nesmap.rs:340",
+        "refs/m1disasm/SRC/prg7_engine.asm:233-241",
+    ),
+}
+
 # 归属规则：起始地址 → (实体, 证据指针)。证据指针必须能在仓内复核。
 RULES: dict[int, tuple[str, str]] = {
     0x0317: ("World", "crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16；$0317 起 185 B = 对象池尾部门/子弹/道具）"),
@@ -102,13 +116,19 @@ def build_excluded(nes_map: dict) -> list[dict]:
         for span in nes_map.get(kind, []):
             start = int(span["start"])
             if start in EXCLUDED_SPANS:
+                length = int(span["len"])
+                if (start, length) != STACK_SPAN:
+                    raise ValueError(
+                        f"排除段必须恰为 6502 栈 $01D0-$01FF（48 B），"
+                        f"实际 ${start:04X} {length} B（{kind}）"
+                    )
                 excluded.append(
                     {
                         "start": start,
-                        "len": int(span["len"]),
+                        "len": length,
                         "kind": kind,
                         "reason": EXCLUDED_SPANS[start],
-                        "refs": span.get("refs", []),
+                        "refs": list(EXCLUDED_REFS.get(start, ())),
                     }
                 )
     excluded.sort(key=lambda e: e["start"])
@@ -196,6 +216,14 @@ def cmd_check() -> int:
         if committed.get("excluded") != excluded:
             ok = False
             print(f"FAIL {OWNERSHIP_REL} 的 excluded 与当前 nes_map.json 派生结果不一致（先跑 --write）")
+        if committed.get("schema") != "entity-ownership-v2":
+            ok = False
+            print(f"FAIL {OWNERSHIP_REL} 的 schema {committed.get('schema')!r} != 'entity-ownership-v2'")
+        if committed.get("total_bytes") != total:
+            ok = False
+            print(
+                f"FAIL {OWNERSHIP_REL} 的 total_bytes {committed.get('total_bytes')!r} != 派生合计 {total}"
+            )
     else:
         ok = False
         print(f"FAIL {OWNERSHIP_REL} 不存在（先跑 --write）")
@@ -212,10 +240,10 @@ def cmd_write() -> int:
     try:
         nes_map = load_nes_map()
         entries = build_entries(nes_map)
+        excluded = build_excluded(nes_map)
     except ValueError as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 2
-    excluded = build_excluded(nes_map)
     payload = {
         "schema": "entity-ownership-v2",
         "source": NES_MAP_REL,

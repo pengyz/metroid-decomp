@@ -9,8 +9,10 @@
       "kind": "undeclared",
       "reason": "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared",
       "refs": [
-        "ui/hud.rs:47",
-        "frame/memory.rs:198"
+        "docs/spec/stack-face-0108.md",
+        "crates/game-core/src/memmap/stack_page_face.rs:3-37",
+        "crates/game-core/src/memmap/nesmap.rs:340",
+        "refs/m1disasm/SRC/prg7_engine.asm:233-241"
       ]
     }
   ],
