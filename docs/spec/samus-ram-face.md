@@ -25,7 +25,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 | 项 | 理由 |
 |---|---|
 | 测试面裸调用（handler 358 / physics 432 / state 35 / death 5 / health_change 4，合计 **834 处**，ram-only 口径） | 本批只退生产面；测试面随各模块 S3/S4 单独工卡 |
-| 同上，wram-inclusive 口径（加 `read_wram/write_wram` 与 `.ram()[]`/`.wram()[]`）为 **904 处**（handler 368 / physics 486 / health_change 5 各多 10/54/1） | 两个口径都列出，避免与上表 899/974 混用 |
+| 同上，wram-inclusive 口径（加 `read_wram/write_wram` 与 `.ram()[]`/`.wram()[]`）为 **904 处** = 834 ram + 65 wram + 5 直接索引（逐文件：handler 368 / physics 486 / state 35 / death 5 / health_change 5） | 两个口径都列出，避免与上表 899/974 混用 |
 | `samus/state.rs`、`samus/death.rs`、`samus/health_change.rs`、`samus/control.rs`、`samus/integrators.rs`、`samus/mod.rs` 生产面 | 实测生产裸调用 **0 处**（state.rs 35 处全在测试面；`Samus::get/set` 走 `self.mem.ram()[...]` 直接索引，不经 `read_ram`） |
 | `SamusGear` `$6878`（handler.rs:622 读） | 装备位属 WRAM 装备面，不在 Samus 结构体 23 字节内；已有 `samus_gear()` 可直接复用，见 §4.1 |
 | `JOY1_STATUS`/`JOY1_RETRIG` 的 joypad 写入面 | 手柄读入/NMI 面，非本批 |
@@ -143,9 +143,6 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - `:508/:563` `write(base+0x0B, 1)` → `set_on_screen(1)`
 - `:517/:571` `read(base)` → `obj.status()`；`:525/:581` `read(base) == 1` → `obj.status() == 1`
 - `:520/:577` `write(base+0x0D, …)` → `set_y(…)`；`:521/:578` `write(base+0x0E, …)` → `set_x(…)`；`:522/:579` `write(base+0x0C, …)` → `set_hi(…)`
-
-**F. 装备位（1 处）**
-- `handler.rs:622` `read(SAMUS_GEAR)` → 复用 `samus_gear()`（`frame/memory.rs:1434`，已存在）
 
 ### 3.3 已有 typed 面（可直接替换，零新增访问器）
 
