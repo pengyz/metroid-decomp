@@ -20,20 +20,8 @@
   "sym": "ram_map 符号进访问器",
   "direct": "绕过访问器直接索引 .ram/.wram/.oam/.io"
  },
- "total_points": 1893,
+ "total_points": 1388,
  "entries": [
-  {
-   "file": "crates/game-core/src/enemy/ai_table.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, area);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/anim_tick.rs",
-   "kind": "sym",
-   "fingerprint": "let area = crate::world::room_load::area_idx(mem.read_ram(ram_map::IN_AREA)) as u8;",
-   "count": 2
-  },
   {
    "file": "crates/game-core/src/enemy/crawler.rs",
    "kind": "lit",
@@ -74,12 +62,6 @@
    "file": "crates/game-core/src/enemy/crawler.rs",
    "kind": "lit",
    "fingerprint": "let d5 = mem.read_ram(HEX + x as u16 + 5);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/crawler.rs",
-   "kind": "lit",
-   "fingerprint": "let d5c = mem.read_ram(HEX + x as u16 + 5);",
    "count": 1
   },
   {
@@ -157,12 +139,6 @@
   {
    "file": "crates/game-core/src/enemy/crawler.rs",
    "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16 + 5, d5c & HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/crawler.rs",
-   "kind": "lit",
    "fingerprint": "mem.write_wram(HEX + x as u16 + 4, 0);",
    "count": 1
   },
@@ -179,18 +155,6 @@
    "count": 1
   },
   {
-   "file": "crates/game-core/src/enemy/crawler.rs",
-   "kind": "sym",
-   "fingerprint": "let gate = crawler_move_gate(x, mem.read_ram(crate::ram_map::FRAME_COUNT));",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/crawler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::FRAME_COUNT, 0);",
-   "count": 1
-  },
-  {
    "file": "crates/game-core/src/enemy/dragon.rs",
    "kind": "sym",
    "fingerprint": "assert_eq!(m.read_ram(ram_map::SFX_NOISE_INIT) & SFX_NOISE_SPIT_FLAME, 0, \"空放 ⇒ 不放音效\");",
@@ -203,24 +167,6 @@
    "count": 1
   },
   {
-   "file": "crates/game-core/src/enemy/dragon.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, fc);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/dragon.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, 1);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/dragon.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::RANDOM1, rng);",
-   "count": 1
-  },
-  {
    "file": "crates/game-core/src/enemy/en_projectile.rs",
    "kind": "sym",
    "fingerprint": "assert_eq!(m.read_ram(ram_map::SAMUS_HURT_010F), HEX, \"SamusHurt010F\");",
@@ -229,19 +175,7 @@
   {
    "file": "crates/game-core/src/enemy/en_projectile.rs",
    "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, raw);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/en_projectile.rs",
-   "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::PPUCTRL_ZP, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/en_projectile.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_X, 0);",
    "count": 1
   },
   {
@@ -403,12 +337,6 @@
   {
    "file": "crates/game-core/src/enemy/framework.rs",
    "kind": "lit",
-   "fingerprint": "if mem.read_wram(HEX + x as u16) != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
    "fingerprint": "let active = mem.read_ram(HEX);",
    "count": 1
   },
@@ -529,30 +457,6 @@
   {
    "file": "crates/game-core/src/enemy/framework.rs",
    "kind": "lit",
-   "fingerprint": "match mem.read_ram(HEX) {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px + HEX, (st0 & HEX) | (sa & HEX));",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px + HEX, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px + HEX, if miniboss { HEX } else { HEX });",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
    "fingerprint": "mem.write_ram(HEX + px + HEX, mem.read_wram(HEX + px));",
    "count": 1
   },
@@ -572,18 +476,6 @@
    "file": "crates/game-core/src/enemy/framework.rs",
    "kind": "lit",
    "fingerprint": "mem.write_ram(HEX + x as u16 + 10, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16 + 14, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16 + 4, 0);",
    "count": 1
   },
   {
@@ -613,31 +505,7 @@
   {
    "file": "crates/game-core/src/enemy/framework.rs",
    "kind": "sym",
-   "fingerprint": "let fc = mem.read_ram(crate::ram_map::FRAME_COUNT);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
    "fingerprint": "let m = mem.read_wram(crate::ram_map::MISSILE_COUNT);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "let r = mem.read_ram(crate::ram_map::RANDOM1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "let rng1 = mem.read_ram(crate::ram_map::RANDOM1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
    "count": 1
   },
   {
@@ -645,36 +513,6 @@
    "kind": "sym",
    "fingerprint": "m.read_ram(crate::ram_map::SFX_SQ1_INIT) & SFX_SQ1_OUT_OF_PIPE,",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::FRAME_COUNT, fc);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::RANDOM1, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/framework.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::RANDOM1, HEX);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/enemy/framework.rs",
@@ -698,36 +536,6 @@
    "file": "crates/game-core/src/enemy/kraid.rs",
    "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::ENEMY_STATUS_PRE_AI, pre);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/kraid.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, 0);",
-   "count": 5
-  },
-  {
-   "file": "crates/game-core/src/enemy/kraid.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/kraid.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/metroid.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::FRAME_COUNT, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/mother_brain.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, HEX);",
    "count": 1
   },
   {
@@ -839,60 +647,6 @@
    "count": 1
   },
   {
-   "file": "crates/game-core/src/enemy/motion.rs",
-   "kind": "sym",
-   "fingerprint": "let horizontal = mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/motion.rs",
-   "kind": "sym",
-   "fingerprint": "let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 4
-  },
-  {
-   "file": "crates/game-core/src/enemy/pipe_bug.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/pipe_bug.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/pipe_bug.rs",
-   "kind": "sym",
-   "fingerprint": "m3.write_ram(crate::ram_map::IN_AREA, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/polyp.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, fc);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/polyp.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, 1);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/polyp.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, 4);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/polyp.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::RANDOM1, rng);",
-   "count": 1
-  },
-  {
    "file": "crates/game-core/src/enemy/prep.rs",
    "kind": "lit",
    "fingerprint": "let d0d = mem.read_ram(HEX + x as u16 + 13);",
@@ -945,12 +699,6 @@
    "kind": "lit",
    "fingerprint": "let s = mem.read_ram(HEX + x as u16 + EN_SUBPIXEL_Y);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/prep.rs",
-   "kind": "lit",
-   "fingerprint": "let sam_y = mem.read_ram(HEX);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/enemy/prep.rs",
@@ -1069,18 +817,6 @@
   {
    "file": "crates/game-core/src/enemy/prep.rs",
    "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/prep.rs",
-   "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/prep.rs",
-   "kind": "sym",
    "fingerprint": "let sam_hi = mem.read_ram(crate::ram_map::SAMUS_HI) & 1;",
    "count": 1
   },
@@ -1088,12 +824,6 @@
    "file": "crates/game-core/src/enemy/prep.rs",
    "kind": "sym",
    "fingerprint": "let sam_hi = mem.read_ram(crate::ram_map::SAMUS_HI);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/prep.rs",
-   "kind": "sym",
-   "fingerprint": "let scroll_x = mem.read_ram(crate::ram_map::SCROLL_X);",
    "count": 1
   },
   {
@@ -1123,26 +853,8 @@
   {
    "file": "crates/game-core/src/enemy/rinka.rs",
    "kind": "sym",
-   "fingerprint": "let nt = (mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR)) & HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/rinka.rs",
-   "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::END_TIMER + 1, HEX);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/rinka.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::FRAME_COUNT, HEX);",
-   "count": 8
-  },
-  {
-   "file": "crates/game-core/src/enemy/rinka.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, HEX);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/enemy/rinka.rs",
@@ -1151,52 +863,10 @@
    "count": 1
   },
   {
-   "file": "crates/game-core/src/enemy/rinka.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/rinka.rs",
-   "kind": "sym",
-   "fingerprint": "m2.write_ram(crate::ram_map::FRAME_COUNT, HEX);",
-   "count": 1
-  },
-  {
    "file": "crates/game-core/src/enemy/rio.rs",
    "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::ENEMY_STATUS_PRE_AI, pre);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/rio.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, 0);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/sidehopper.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, 0);",
-   "count": 9
-  },
-  {
-   "file": "crates/game-core/src/enemy/sidehopper.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, 1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/sidehopper.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, 4);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/sidehopper.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, area);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/enemy/skree.rs",
@@ -1345,24 +1015,6 @@
   {
    "file": "crates/game-core/src/enemy/slot_cycle.rs",
    "kind": "sym",
-   "fingerprint": "let parity = ((x >> 4) ^ mem.read_ram(crate::ram_map::FRAME_COUNT)) & 1;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/slot_cycle.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, 3);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/slot_cycle.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_X, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/slot_cycle.rs",
-   "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::SCROLL_Y, 0);",
    "count": 1
   },
@@ -1376,24 +1028,6 @@
    "file": "crates/game-core/src/enemy/squeept.rs",
    "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::ENEMY_STATUS_PRE_AI, pre);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/squeept.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, 1);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/enemy/squeept.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_DIR, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/squeept.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_X, 0);",
    "count": 1
   },
   {
@@ -1475,12 +1109,6 @@
    "count": 1
   },
   {
-   "file": "crates/game-core/src/enemy/waver.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, 0);",
-   "count": 1
-  },
-  {
    "file": "crates/game-core/src/enemy/zebetite.rs",
    "kind": "sym",
    "fingerprint": "if mem.end_timer_hi() == HEX && mem.read_ram(crate::ram_map::END_TIMER) == 0 {",
@@ -1497,12 +1125,6 @@
    "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::END_TIMER, HEX);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/enemy/zebetite.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, HEX);",
-   "count": 3
   },
   {
    "file": "crates/game-core/src/enemy/zebetite.rs",
@@ -1550,48 +1172,6 @@
    "file": "crates/game-core/src/pickup/spawn.rs",
    "kind": "lit",
    "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"animIndex 不动（幻影走表会推进）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let m = mem.read_ram(HEX).wrapping_add(5);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let n = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let rx = mem.read_ram(HEX) as u16 + mem.read_ram(POWERUP_DRAW_BASE + HEX) as u16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let ry = mem.read_ram(HEX) as u16 + mem.read_ram(POWERUP_DRAW_BASE + HEX) as u16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let sx = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let sy = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "let tanks = mem.read_ram(HEX);",
    "count": 1
   },
   {
@@ -1670,18 +1250,6 @@
    "file": "crates/game-core/src/pickup/spawn.rs",
    "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, m);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/pickup/spawn.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, n.wrapping_add(1));",
    "count": 1
   },
   {
@@ -1779,348 +1347,6 @@
    "kind": "sym",
    "fingerprint": "mem.write_wram(crate::ram_map::SAMUS_GEAR, gear | mask);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "area: crate::world::room_load::area_idx(mem.read_ram(ram_map::IN_AREA)) as u8,",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "horizontal: mem.read_ram(ram_map::SCROLL_DIR) & HEX != 0,",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::IN_AREA, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_DIR, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_X, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SCROLL_Y, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "scroll_x: mem.read_ram(ram_map::SCROLL_X),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/enemy_sprite.rs",
-   "kind": "sym",
-   "fingerprint": "scroll_y: mem.read_ram(ram_map::SCROLL_Y),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/gfx.rs",
-   "kind": "lit",
-   "fingerprint": "[m.read_ram(1), m.read_ram(2), m.read_ram(3), m.read_ram(4), m.read_ram(5), m.read_ram(6)],",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/gfx.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!((m.read_ram(HEX), m.read_ram(HEX)), (0, 0), \"size 消耗终态\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/gfx.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/gfx.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, 0);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/render/gfx.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, bank);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 0, \"SpritePagePos 不推进\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 0, \"帧终清 ObjectCntrl\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 0, \"无 sprite\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 15, \"HEX 帧跳径写（ry 保持 15）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 4, \"HEX 帧跳径写（rx 保持 4）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), 4, \"SpritePagePos 推进 4\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"tile 落位\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"x=100+8（用了第 2 组的 dx）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"x=100-4（place dx=-4）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"y=60-12-1（place dy=-12，PPU y+1 形）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"第三枚仍 100-4（累计不丢失）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"第二枚 x=100-4（偏移累计）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"覆盖形：attr=(ctrl&HEX)|(HEX&HEX)=(00)|(20)\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"跳过一位件后才画\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX, \"首枚 x=100+0\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let anim_frame = mem.read_ram(HEX + px);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let attr = m.read_ram(HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let hi = mem.read_ram(HEX + px);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let oam: Vec<u8> = (0..HEX).map(|i| m.read_ram(HEX + i)).collect();",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let radius_x = mem.read_ram(HEX + px);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let ry = m.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let same_nt = (hi ^ mem.read_ram(HEX)) & 1 == 0;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let x_pos = mem.read_ram(HEX + px);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "let y_pos = mem.read_ram(HEX + px);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, 0);",
-   "count": 19
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, 1);",
-   "count": 5
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, 15);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, 4);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, 99);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, HEX);",
-   "count": 15
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px, blob(fptr + 1));",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px, blob(fptr + 2));",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + px, visible as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "sym",
-   "fingerprint": "let horz = mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "sym",
-   "fingerprint": "let scroll_x = mem.read_ram(crate::ram_map::SCROLL_X);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam.rs",
-   "kind": "sym",
-   "fingerprint": "let scroll_y = mem.read_ram(crate::ram_map::SCROLL_Y);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam_shadow.rs",
-   "kind": "direct",
-   "fingerprint": "assert_eq!(&img.ram[HEX..HEX], &[HEX, HEX, HEX, HEX]);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam_shadow.rs",
-   "kind": "direct",
-   "fingerprint": "assert_eq!(img.ram[HEX], 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam_shadow.rs",
-   "kind": "direct",
-   "fingerprint": "out.ram[base..base + OAM_LEN].copy_from_slice(&self.page);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/oam_shadow.rs",
-   "kind": "lit",
-   "fingerprint": "assert_eq!(m.read_ram(HEX), HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/render/oam_shadow.rs",
-   "kind": "lit",
-   "fingerprint": "m.write_ram(HEX, HEX);",
-   "count": 4
-  },
-  {
-   "file": "crates/game-core/src/render/vram.rs",
-   "kind": "sym",
-   "fingerprint": "let ff = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & !HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/vram.rs",
-   "kind": "sym",
-   "fingerprint": "let ff = mem.read_ram(crate::ram_map::PPUCTRL_ZP);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/render/vram.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::PPUCTRL_ZP, ff);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2257,12 +1483,6 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "lit",
-   "fingerprint": "if mem.read_ram(HEX + s as u16) == 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
    "fingerprint": "let alive = (0..3u16).filter(|s| m.read_ram(HEX + s * HEX) == 1).count();",
    "count": 1
   },
@@ -2281,31 +1501,13 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "lit",
-   "fingerprint": "let ishit = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
    "fingerprint": "let sx = m.read_ram(HEX);",
    "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "lit",
-   "fingerprint": "let sx = mem.read_ram(HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
    "fingerprint": "let x = m.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "let y = mem.read_ram(HEX);",
    "count": 1
   },
   {
@@ -2359,43 +1561,7 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, 0);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, 1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, HEX);",
-   "count": 5
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, d);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, x);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, y);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, y.wrapping_sub(HEX));",
    "count": 1
   },
   {
@@ -2403,12 +1569,6 @@
    "kind": "lit",
    "fingerprint": "println!(\"rustfire +{:02X} = {:02X}\", off, m.read_ram(HEX + off));",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "&& mem.read_ram(crate::ram_map::JOY1_CHANGE) & HEX != 0",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2467,74 +1627,8 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, \"status→Stand\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, \"落地⇒Stand\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0, \"落地必回 Stand（原版 Z 标志 quirk）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2, \"status→sa_Jump\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2, \"空中⇒status 不动\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 6, \"UP⇒PntJump\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_X), HEX);",
    "count": 6
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if (mem.read_ram(crate::ram_map::JOY1_CHANGE) | mem.read_ram(crate::title::state::JOY1_RETRIG)) & HEX != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_CHANGE) & A != 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_CHANGE) & HEX != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_CHANGE) & UP != 0 {",
-   "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2546,24 +1640,12 @@
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_STATUS) & A == 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_STATUS) & HEX != 0 {",
    "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP != 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP == 0 {",
    "count": 1
   },
   {
@@ -2599,24 +1681,6 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_IN_LAVA) != 0",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_ON_ELEVATOR) == 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_STATUS) == 6 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "if mem.read_wram(crate::ram_map::SAMUS_GEAR) & HEX == 0 {",
    "count": 1
   },
@@ -2629,19 +1693,7 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "if x != mem.read_ram(crate::ram_map::SAMUS_DIR) {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "if y != mem.read_ram(crate::ram_map::SAMUS_DIR) {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let area = (mem.read_ram(crate::ram_map::IN_AREA) & HEX) as usize;",
    "count": 1
   },
   {
@@ -2653,26 +1705,14 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "let change = mem.read_ram(crate::ram_map::JOY1_CHANGE);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "let delay = mem.read_ram(crate::ram_map::DOOR_DELAY).wrapping_sub(1);",
    "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(crate::ram_map::SAMUS_DIR) & 1;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "let dir = mem.read_ram(crate::ram_map::SAMUS_DIR);",
-   "count": 3
+   "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2689,32 +1729,8 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "let fire = mem.read_ram(crate::ram_map::JOY1_CHANGE)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let fire = mem.read_ram(crate::ram_map::JOY1_CHANGE) | mem.read_ram(crate::title::state::JOY1_RETRIG);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let gear = mem.read_ram(crate::ram_map::SAMUS_GEAR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let input = mem.read_ram(crate::ram_map::JOY1_STATUS) & (RIGHT | LEFT);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "let joy = mem.read_ram(crate::ram_map::JOY1_STATUS);",
-   "count": 4
+   "count": 3
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2731,37 +1747,13 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "let shi = mem.read_ram(crate::ram_map::SAMUS_HI);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "let st = mem.read_ram(crate::ram_map::SAMUS_DOOR_DATA) & HEX;",
    "count": 1
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "let st = mem.read_ram(crate::ram_map::SAMUS_STATUS);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "let status = mem.read_ram(crate::ram_map::DOOR_ENTRY_STATUS);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let sy = mem.read_ram(crate::ram_map::SAMUS_Y);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "let x = if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP != 0 { 1usize } else { 0 };",
    "count": 1
   },
   {
@@ -2775,24 +1767,6 @@
    "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, status);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::IN_AREA, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::JOY1_CHANGE, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::JOY1_CHANGE, HEX);",
-   "count": 8
   },
   {
    "file": "crates/game-core/src/samus/handler.rs",
@@ -2887,43 +1861,7 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 2);",
-   "count": 4
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 6);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::SAMUS_X, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::JOY1_CHANGE, HEX);",
    "count": 2
   },
   {
@@ -2995,12 +1933,6 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_ACCEL_Y,",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_DIR, bit as u8);",
    "count": 1
   },
@@ -3008,12 +1940,6 @@
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
    "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_DIR, bit);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_DIR, x);",
    "count": 2
   },
   {
@@ -3037,30 +1963,6 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, 0);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, 2);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, 4);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, 6);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, action_table()[bit as usize]);",
    "count": 1
   },
@@ -3073,20 +1975,8 @@
   {
    "file": "crates/game-core/src/samus/handler.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, st);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SAMUS_STATUS, y);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/handler.rs",
-   "kind": "sym",
    "fingerprint": "set_samus_run_accel(mem, mem.read_ram(crate::ram_map::SAMUS_DIR));",
-   "count": 2
+   "count": 1
   },
   {
    "file": "crates/game-core/src/samus/health_change.rs",
@@ -3313,12 +2203,6 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "lit",
-   "fingerprint": "let anim = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "lit",
    "fingerprint": "let base = HEXu16 + mem.read_ram(HEX) as u16;",
    "count": 1
   },
@@ -3343,20 +2227,8 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "lit",
-   "fingerprint": "let is_hit = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "lit",
    "fingerprint": "let low = mem.read_ram(HEX);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "lit",
-   "fingerprint": "let ry = mem.read_ram(HEX);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/samus/physics.rs",
@@ -3554,7 +2426,7 @@
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, 0);",
-   "count": 3
+   "count": 2
   },
   {
    "file": "crates/game-core/src/samus/physics.rs",
@@ -3691,48 +2563,6 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 2);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SAMUS_STATUS), 3);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), 0, \"不滚\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), HEX, \"ScrollX 回绕 FF→00\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), HEX, \"ScrollX+1（摄像机跟随）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), HEX, \"ScrollX−1（摄像机跟随）\");",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "assert_eq!(m.read_ram(ram_map::HEALTH_CHANGE), HEX, \"非岩浆径不清伤害账\");",
    "count": 1
   },
@@ -3769,37 +2599,7 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "dead.write_ram(ram_map::SAMUS_STATUS, 7);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "dead.write_ram(ram_map::SCROLL_DIR, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "elev.write_ram(ram_map::SAMUS_IN_LAVA, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "elev.write_ram(ram_map::SAMUS_STATUS, 9);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "elev.write_ram(ram_map::SCROLL_DIR, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "if beep && mem.read_ram(crate::ram_map::FRAME_COUNT) & HEX == 0 {",
    "count": 1
   },
   {
@@ -3847,12 +2647,6 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_ON_ELEVATOR) != 0",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_SCR_X) < HEX {",
    "count": 1
   },
@@ -3871,31 +2665,7 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX == 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_Y) != 0",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "if nx == 0 && mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "if wrapped && mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "if x == 0 && mem.read_ram(crate::ram_map::SCROLL_DIR) & HEX != 0 {",
    "count": 1
   },
   {
@@ -3937,31 +2707,13 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "let de = mem.read_ram(crate::ram_map::DOOR_ENTRY_STATUS);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "let dir = mem.read_ram(crate::ram_map::SAMUS_KNOCKBACK_DIR);",
    "count": 1
   },
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "let disp_cnt = mem.read_ram(crate::ram_map::SAMUS_JUMP_DISP);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "let fc = mem.read_ram(crate::ram_map::FRAME_COUNT);",
    "count": 1
   },
   {
@@ -3991,14 +2743,8 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "let r = mem.read_ram(crate::ram_map::RANDOM1) & HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);",
-   "count": 6
+   "count": 5
   },
   {
    "file": "crates/game-core/src/samus/physics.rs",
@@ -4021,30 +2767,6 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "let sx = mem.read_ram(crate::ram_map::SCROLL_X);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "let v = ((mem.read_ram(crate::ram_map::FRAME_COUNT) >> 1) & HEX) | HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "let v = (mem.read_ram(crate::ram_map::SAMUS_DIR) & 1) << 4;",
    "count": 1
   },
@@ -4058,12 +2780,6 @@
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
    "fingerprint": "m.read_ram(crate::ram_map::PPUCTRL_ZP),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.read_ram(crate::ram_map::SAMUS_STATUS), 3,",
    "count": 1
   },
   {
@@ -4183,60 +2899,6 @@
   {
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 2);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SAMUS_STATUS, 3);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, 2);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, 3);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, scroll_dir);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SCROLL_X, HEX);",
-   "count": 6
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::FRAME_COUNT, fc);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::HEALTH_CHANGE, HEX);",
    "count": 1
   },
@@ -4250,18 +2912,6 @@
    "file": "crates/game-core/src/samus/physics.rs",
    "kind": "sym",
    "fingerprint": "m.write_ram(ram_map::SAMUS_IN_LAVA, 1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SAMUS_STATUS, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/physics.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(ram_map::SAMUS_STATUS, status);",
    "count": 1
   },
   {
@@ -4567,12 +3217,6 @@
   {
    "file": "crates/game-core/src/samus/state.rs",
    "kind": "sym",
-   "fingerprint": "let fc = self.mem.read_ram(crate::ram_map::FRAME_COUNT);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/samus/state.rs",
-   "kind": "sym",
    "fingerprint": "let has_varia = self.mem.read_ram(crate::ram_map::SAMUS_GEAR) & HEX != 0;",
    "count": 1
   },
@@ -4675,30 +3319,6 @@
   {
    "file": "crates/game-core/src/sound/hook.rs",
    "kind": "lit",
-   "fingerprint": "if mem.read_ram(HEX) == 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "let b = mem.read_ram(HEX + ch as u16 * 2) as u16",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "let base = mem.read_ram(HEX + ch as u16 * 2) as u16",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "let cont = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
    "fingerprint": "let ea = m.read_ram(HEX);",
    "count": 1
   },
@@ -4725,72 +3345,6 @@
    "kind": "lit",
    "fingerprint": "m.write_ram(HEX, HEX);",
    "count": 6
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, (block.table_ptr >> 8) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, block.table_ptr as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, cont);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "lit",
-   "fingerprint": "| ((mem.read_ram(HEX + ch as u16 * 2) as u16) << 8);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "sym",
-   "fingerprint": "let n = mem.read_ram(crate::ram_map::SFX_NOISE_INIT) | bit;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::SFX_MULTI_INIT, HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "sym",
-   "fingerprint": "m2.write_ram(crate::ram_map::MUSIC_INIT, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/hook.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SFX_NOISE_INIT, n);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/sound/mod.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, HEX);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/sound/mod.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, low);",
-   "count": 1
   },
   {
    "file": "crates/game-core/src/sound/state.rs",
@@ -4885,24 +3439,6 @@
   {
    "file": "crates/game-core/src/title/bridge.rs",
    "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, (row + 1) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, (target >> 8) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, 0);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, mem.regs.x);",
    "count": 1
   },
@@ -4910,12 +3446,6 @@
    "file": "crates/game-core/src/title/bridge.rs",
    "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, mem.regs.y);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, target as u8);",
    "count": 1
   },
   {
@@ -5113,12 +3643,6 @@
   {
    "file": "crates/game-core/src/title/bridge.rs",
    "kind": "sym",
-   "fingerprint": "mem.read_ram(crate::ram_map::PPUCTRL_ZP),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "sym",
    "fingerprint": "mem.write_ram(crate::ram_map::BANK_SWITCH_PENDING, 2);",
    "count": 1
   },
@@ -5281,18 +3805,6 @@
   {
    "file": "crates/game-core/src/title/bridge.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::TITLE_ROUTINE, HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::TITLE_ROUTINE, head_new);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/bridge.rs",
-   "kind": "sym",
    "fingerprint": "mem.write_ram(crate::ram_map::UNIQUE_ITEM_HISTORY + n + 1, (v >> 8) as u8);",
    "count": 1
   },
@@ -5365,104 +3877,8 @@
   {
    "file": "crates/game-core/src/title/intro.rs",
    "kind": "lit",
-   "fingerprint": "let dst_hi = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "let dst_lo = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "let mut dst = (mem.read_ram(HEX) as u16) << 8 | mem.read_ram(HEX) as u16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "let src_lo = mem.read_ram(HEX).wrapping_add(5);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
    "fingerprint": "m.write_ram(HEX, HEX);",
    "count": 10
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + committed, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16, 0);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16, b);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16, byte);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16, src[i + 1 + k]);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX + x as u16, v);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, (dst >> 8) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, (ptr >> 8) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, HEX);",
-   "count": 4
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, dst as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, ptr as u8 & HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/title/intro.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, src_lo);",
-   "count": 1
   },
   {
    "file": "crates/game-core/src/title/mod.rs",
@@ -5803,12 +4219,6 @@
   {
    "file": "crates/game-core/src/weapon/projectile.rs",
    "kind": "lit",
-   "fingerprint": "let pstat = mem.read_ram(HEX + pi);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
    "fingerprint": "let ptr_hi = mem.read_ram(HEX + xb as u16);",
    "count": 1
   },
@@ -5821,49 +4231,7 @@
   {
    "file": "crates/game-core/src/weapon/projectile.rs",
    "kind": "lit",
-   "fingerprint": "let s_hi = mem.read_ram(HEX) & 1;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let samus_status = mem.read_ram(HEX);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let srx = mem.read_ram(HEX) as i16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let sry = mem.read_ram(HEX) as i16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
    "fingerprint": "let st = mem.read_wram(HEX + x);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let status = mem.read_ram(HEX + slot as u16);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let sx = mem.read_ram(HEX) as i16;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "let sy = mem.read_ram(HEX) as i16;",
    "count": 1
   },
   {
@@ -6024,12 +4392,6 @@
   },
   {
    "file": "crates/game-core/src/weapon/projectile.rs",
-   "kind": "lit",
-   "fingerprint": "|| (pstat == HEX && mem.read_ram(HEX + pi) == HEX)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/weapon/projectile.rs",
    "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_INVINCIBLE_DELAY) == 0 {",
    "count": 1
@@ -6145,12 +4507,6 @@
   {
    "file": "crates/game-core/src/world/camera/mod.rs",
    "kind": "sym",
-   "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SCROLL_X), HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/mod.rs",
-   "kind": "sym",
    "fingerprint": "self.mem.read_ram(crate::ram_map::MAP_POS_X)",
    "count": 1
   },
@@ -6170,18 +4526,6 @@
    "file": "crates/game-core/src/world/camera/mod.rs",
    "kind": "sym",
    "fingerprint": "self.mem.read_ram(crate::ram_map::SAMUS_SCR_Y)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/mod.rs",
-   "kind": "sym",
-   "fingerprint": "self.mem.read_ram(crate::ram_map::SCROLL_DIR)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/mod.rs",
-   "kind": "sym",
-   "fingerprint": "self.mem.read_ram(crate::ram_map::SCROLL_X)",
    "count": 1
   },
   {
@@ -6217,139 +4561,13 @@
   {
    "file": "crates/game-core/src/world/camera/mod.rs",
    "kind": "sym",
-   "fingerprint": "self.mem.write_ram(crate::ram_map::SCROLL_DIR, v);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/mod.rs",
-   "kind": "sym",
-   "fingerprint": "self.mem.write_ram(crate::ram_map::SCROLL_X, v);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/mod.rs",
-   "kind": "sym",
    "fingerprint": "self.mem.write_ram(crate::ram_map::SCROLL_Y, v);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "lit",
-   "fingerprint": "if dir != mem.read_ram(HEX) {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "lit",
-   "fingerprint": "let ff = mem.read_ram(HEX) ^ HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "lit",
-   "fingerprint": "let y = (mem.read_ram(HEX) ^ dir) & 1;",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, ff);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_X) & HEX != threshold {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_Y) != 0 {",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_Y) & HEX != threshold {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::SCROLL_Y) == 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 5
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "let idx = (mem.read_ram(crate::ram_map::SCROLL_X) & HEX) >> 3;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "let mut x = mem.read_ram(crate::ram_map::SCROLL_Y);",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "let off = ((mem.read_ram(crate::ram_map::SCROLL_Y) & HEX) as u16) << 2;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_add(1));",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.read_ram(crate::ram_map::MAP_POS_Y).wrapping_sub(1));",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::MAP_POS_Y,",
-   "count": 6
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SCROLL_DIR, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SCROLL_DIR, 1);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/camera/scroll.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SCROLL_Y, x);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/world/door.rs",
    "kind": "sym",
    "fingerprint": "if mem.read_ram(crate::ram_map::SAMUS_DOOR_DIR) != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/door.rs",
-   "kind": "sym",
-   "fingerprint": "let y = (mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR))",
    "count": 1
   },
   {
@@ -6375,12 +4593,6 @@
    "kind": "sym",
    "fingerprint": "base.write_ram(crate::ram_map::MAIN_ROUTINE, 3);",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/elevator.rs",
-   "kind": "sym",
-   "fingerprint": "if mem.read_ram(crate::ram_map::FRAME_COUNT) & HEX == 1 {",
-   "count": 3
   },
   {
    "file": "crates/game-core/src/world/elevator.rs",
@@ -6919,18 +5131,6 @@
   {
    "file": "crates/game-core/src/world/room_draw.rs",
    "kind": "lit",
-   "fingerprint": "let samus_hi = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "lit",
-   "fingerprint": "let samus_x = mem.read_ram(HEX);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "lit",
    "fingerprint": "let tiles: Vec<u8> = (0..HEXu16).map(|i| m.read_wram(HEX + i)).collect();",
    "count": 1
   },
@@ -7231,73 +5431,13 @@
   {
    "file": "crates/game-core/src/world/room_draw.rs",
    "kind": "lit",
-   "fingerprint": "mem.write_ram(HEX, sd);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "lit",
    "fingerprint": "mem.write_ram(HEX, v);",
    "count": 2
   },
   {
    "file": "crates/game-core/src/world/room_draw.rs",
    "kind": "sym",
-   "fingerprint": "^ mem.read_ram(crate::ram_map::SCROLL_DIR))",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let area = mem.read_ram(crate::ram_map::IN_AREA) & HEX;",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let base = if (mem.read_ram(crate::ram_map::PPUCTRL_ZP)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let hi = mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let ppuctrl = mem.read_ram(crate::ram_map::PPUCTRL_ZP);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let scroll_dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "let sd = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "m.read_ram(crate::ram_map::PPUCTRL_ZP),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
    "fingerprint": "m.read_ram(crate::ram_map::SCROLL_BLOCK_NT3 + other) & want,",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "m.read_ram(crate::ram_map::SCROLL_DIR),",
    "count": 1
   },
   {
@@ -7340,24 +5480,6 @@
    "file": "crates/game-core/src/world/room_draw.rs",
    "kind": "sym",
    "fingerprint": "m.write_ram(crate::ram_map::SCROLL_DIR, scroll_dir);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "mem.read_ram(crate::ram_map::PPUCTRL_ZP),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "mem.read_ram(crate::ram_map::SCROLL_DIR),",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_draw.rs",
-   "kind": "sym",
-   "fingerprint": "| ((mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR))",
    "count": 1
   },
   {
@@ -7537,55 +5659,13 @@
   {
    "file": "crates/game-core/src/world/room_load.rs",
    "kind": "sym",
-   "fingerprint": "if mem.room_load_tail == 2 && mem.read_ram(crate::ram_map::DOOR_ENTRY_STATUS) != 0 {",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "let area = mem.read_ram(crate::ram_map::IN_AREA) & HEX;",
-   "count": 2
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(crate::ram_map::SCROLL_DIR);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "let hdr = game_data::assets::area_header((mem.read_ram(crate::ram_map::IN_AREA) & HEX) as u8);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "let pc = mem.read_ram(crate::ram_map::PPUCTRL_ZP) & !HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
    "fingerprint": "let pm = mem.read_ram(crate::ram_map::PPUMASK_ZP) & !HEX;",
    "count": 1
   },
   {
    "file": "crates/game-core/src/world/room_load.rs",
    "kind": "sym",
-   "fingerprint": "let pt = game_data::assets::area_pal_toggle(mem.read_ram(crate::ram_map::IN_AREA))",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
    "fingerprint": "m.read_ram(crate::ram_map::SCROLL_BLOCK_NT3)",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "m.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, 1);",
    "count": 1
   },
   {
@@ -7639,18 +5719,6 @@
   {
    "file": "crates/game-core/src/world/room_load.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::SCROLL_DIR, 2);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
-   "fingerprint": "n.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_load.rs",
-   "kind": "sym",
    "fingerprint": "| m.read_ram(crate::ram_map::SCROLL_BLOCK_NT0),",
    "count": 1
   },
@@ -7659,18 +5727,6 @@
    "kind": "lit",
    "fingerprint": "assert_eq!(m.read_ram(HEX), HEX);",
    "count": 3
-  },
-  {
-   "file": "crates/game-core/src/world/room_ram.rs",
-   "kind": "sym",
-   "fingerprint": "^ self.mem.read_ram(crate::ram_map::SCROLL_DIR))",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/room_ram.rs",
-   "kind": "sym",
-   "fingerprint": "let y = (self.mem.read_ram(crate::ram_map::PPUCTRL_ZP)",
-   "count": 1
   },
   {
    "file": "crates/game-core/src/world/scroll_blocks.rs",
@@ -7719,12 +5775,6 @@
    "kind": "sym",
    "fingerprint": "assert_eq!(m.read_ram(crate::ram_map::SFX_TRI_INIT) & HEX, HEX, \"sfxTri_StatueRaise\");",
    "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/tile_blast.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(crate::ram_map::FRAME_COUNT, HEX);",
-   "count": 2
   },
   {
    "file": "crates/game-core/src/world/update.rs",
@@ -7807,24 +5857,6 @@
   {
    "file": "crates/game-core/src/world/update.rs",
    "kind": "sym",
-   "fingerprint": "let d = mem.read_ram(ram_map::DOOR_ENTRY_STATUS);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/update.rs",
-   "kind": "sym",
-   "fingerprint": "let data = mem.read_ram(ram_map::SAMUS_DOOR_DATA);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/update.rs",
-   "kind": "sym",
-   "fingerprint": "let dir = mem.read_ram(ram_map::SCROLL_DIR) ^ HEX;",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/update.rs",
-   "kind": "sym",
    "fingerprint": "let mirror = mem.read_ram(ram_map::MIRROR_CNTRL) ^ HEX;",
    "count": 1
   },
@@ -7861,12 +5893,6 @@
   {
    "file": "crates/game-core/src/world/update.rs",
    "kind": "sym",
-   "fingerprint": "mem.write_ram(ram_map::DOOR_ENTRY_STATUS, x);",
-   "count": 3
-  },
-  {
-   "file": "crates/game-core/src/world/update.rs",
-   "kind": "sym",
    "fingerprint": "mem.write_ram(ram_map::MIRROR_CNTRL, HEX);",
    "count": 2
   },
@@ -7886,12 +5912,6 @@
    "file": "crates/game-core/src/world/update.rs",
    "kind": "sym",
    "fingerprint": "mem.write_ram(ram_map::SCROLL_BLOCK_NT3, 0);",
-   "count": 1
-  },
-  {
-   "file": "crates/game-core/src/world/update.rs",
-   "kind": "sym",
-   "fingerprint": "mem.write_ram(ram_map::SCROLL_DIR, dir);",
    "count": 1
   }
  ]
