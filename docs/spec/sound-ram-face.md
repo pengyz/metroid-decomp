@@ -1,6 +1,6 @@
 # sound 批（第 4 批）S1 — 声音 RAM 面字段契约与访问器面
 
-状态：**S1 起草（待独立复核）**；本批未关闭。
+状态：**S1 复核 fail → 已按复核清单订正（B1/B2/M1-M4/m1-m8），待复审**；本批未关闭。
 范围裁定见 `docs/design/ram-layer-retirement-plan.md` 第 4 批行；本文只裁「字段 / 访问器 / 迁移与验收」，不改行为。
 
 ## 1. 范围
@@ -15,7 +15,7 @@
 | `apu_log` 观测器（`frame/engine.rs drain_apu_log` 等） | 计划明令「别把 apu_log 误迁」 |
 | 曲谱 / SFX 数据（`$B200-$B289`、曲头、流） | ROM 数据面，走 `game_data::assets` |
 | zp `$E0-$E5` 并入业务 struct | 双语义 scratch（见 §2.4），只做显式命名访问器 |
-| `$0682 SFXSQ2InitFlags` | asm 注「never used」（CR 1147），不建访问器 |
+| `$0682 SFXSQ2InitFlags` | asm 注「never used」（CR 1147），不建访问器。**限定**：`frame/nmi.rs:184-195 clear_init_flags` 经 `ram_map::SFX_SQ2_INIT` 每帧写 0，字节并非无人触碰，只是无人置位/读旗 |
 | `$060C/$060D SpareMem060A` | 保留区，不建访问器（见 §7.2） |
 | `sound/hook.rs` 内 `LOADER_MAP` 的 ROM 窗口址 | ROM 地址，非 RAM 状态 |
 
@@ -28,7 +28,7 @@
 | `$0600/$0601` | `MusicSQ1PeriodLow/High` | 1001-1002 | 音乐周期（SE 1902-1914 `sta MusicSQ1PeriodLow,x`，x=0,4,8） |
 | `$0604/$0605` | `MusicSQ2PeriodLow/High` | 1007-1008 | 同上（x=4） |
 | `$0608/$0609` | `MusicTriPeriodLow/High` | 1014-1015 | 同上（x=8） |
-| `$0607` | `LoadMusicSQ1SQ2PeriodsFlag` | 1012 | `1`=本拍需写 SQ1/SQ2 周期 |
+| `$0607` | `LoadMusicSQ1SQ2PeriodsFlag` | 1012 | SFX 刚结束时置非 0，表示需把音乐周期/扫频恢复到 APU；恢复后清零（SE 802/1020 `inc`、1622-1628 读到即清） |
 | `$0620-$0623` | `MusicSQ1..NoiseInstrLength` | 1036-1039 | 音符剩余帧数（SE 1756-1986） |
 | `$0624-$0627` | `MusicSQ1..NoiseRepeatCounter` | 1041-1044 | 重复计数 |
 | `$0628/$0629` | `MusicSQ1/SQ2DutyEnvelope` | 1046-1047 | 音量+占空比（SE 1595-1603 `SetVolumeAndDisableSweep`） |
@@ -52,7 +52,7 @@
 | `$064D` | `CurrentSoundFlags` | 1091 | 本轮 SFX/music 旗副本（SE 563） |
 | `$0652` | `NoiseUsedBySFX` | 1095 | 噪声通道被 SFX 占用 |
 | `$0653-$0655` | `SQ1/SQ2/TriUsedBySFX` | 1096-1098 | 通道被 SFX 占用 |
-| `$065C` | `ChannelType` | 1102 | 通道类型（0..4，SE 580） |
+| `$065C` | `ChannelType` | 1102 | 通道类型（0..4，SE 581 `sta ChannelType`，580 取数） |
 | `$065D` | `MusicLoopFlags` | 1103 | 循环旗（SE 425-426） |
 | `$065E` | `MusicInitIndex` | 1104 | 曲号（SE 2128-2143 `FindMusicInitIndex`） |
 | `$066A/$066B` | `MusicSQ1/SQ2VolumeIndex` | 1120-1121 | 音量数据下标 |
@@ -75,7 +75,7 @@
 |---|---|---|---|---|
 | `$E0/$E1` | `APURegisterPtr`（SE 313-318 `LoadSFXData@Common`） | 781-782 | `SoundRoutineTablePtr`（SE 570-579 `GetSoundRoutine`） | 783-784 |
 | `$E2/$E3` | `SFXDataPtr`（SE 320-324） | 786-787 | `SoundRoutinePtr`（SE 611-615） | 788-789 |
-| `$E4/$E5` | `GetSoundRoutineDataPtr`（SE 565-566） | 791-792 | — | — |
+| `$E4/$E5` | `GetSoundRoutineDataPtr`（SE 565 `stx`、567 `sty`） | 791-792 | — | — |
 
 同址不同名是**两条互不相交的执行路径**（SFX 数据装载 vs 声音例程分派），不是同一状态。
 
@@ -85,9 +85,9 @@
 
 | 文件 | 生产裸调用 | 具体点 | 处置 |
 |---|---|---|---|
-| `sound/hook.rs` | 20（行 1-415；416 起为 `#[cfg(test)]`） | `:26/:27` `$0680` RMW；`:107` 动态 `flag_addr` 读；`:113` 事件写环；`:120` `FindMusicInitIndex` 写环；`:127/:128` `$00E0/$00E1`；`:299` MusicNNInit 事件写；`:304/:305` `$0630/$0631` 基址；`:325` `HandlerOutcome.ram_events`；`:346` `read_music_frame_state` 闭包；`:379` `$068D`；`:387/:388` 基址；`:399` `out.events`；`:406` `$062C`；`:407` `$068D←0`；`:410` `$068D`；`:411` `$065D` | **迁 11**（`:127/:128/:304/:305/:379/:387/:388/:406/:407/:410/:411`）；其余 9 处为「ROM 表驱动事件写环 / 动态地址」，见 §5.2 |
+| `sound/hook.rs` | 20（行 1-415；416 起为 `#[cfg(test)]`） | `:26/:27` `$0680` RMW；`:107` 动态 `flag_addr` 读；`:113` 事件写环；`:120` `FindMusicInitIndex` 写环；`:127/:128` `$00E0/$00E1`；`:299` MusicNNInit 事件写；`:304/:305` `$0630/$0631` 基址；`:325` `HandlerOutcome.ram_events`；`:346` `read_music_frame_state` 读闭包；`:379` `$068D`；`:387/:388` 基址；`:399` `out.events`；`:406` `$062C`；`:407` `$068D←0`；`:410` `$068D`；`:411` `$065D` | **迁 11**（`:127/:128/:304/:305/:379/:387/:388/:406/:407/:410/:411`）；`:26/:27` = `$0680` RMW，已用具名常量 `sound::addrs::NOISE_INIT`（单一实现面，不计 arch-coupling，保留）；`:107/:113/:120/:299/:325/:399` = 事件写环 / 动态地址（§5.2，本批不做）；`:346` = 字面量字段**读**闭包（§5.2） |
 | `sound/mod.rs` | 4（`:296-:299` `load_sfx_data_sq1`，调用者 `frame/nmi.rs:221`） | `$00E0-$00E3` | **全迁**（复用 `set_apu_register_ptr` / `set_sfx_data_ptr`） |
-| `sound/state.rs` | 2（`SoundInitFlags::project` `:295/:296`） | `out.ram[lo]` / `out.ram[lo+1]` 直接索引 | **全迁**（新增 `NesImage::set_ram_byte`，见 §4.3） |
+| `sound/state.rs` | 2（`SoundInitFlags::project` `:295/:296`；arch-coupling **direct** 口径，raw_surface 整文件豁免、不计 846） | `out.ram[lo]` / `out.ram[lo+1]` 直接索引 | **全迁**（新增 `NesImage::set_ram_byte`，见 §4.3） |
 
 **棘轮基线（迁移前实测）**：
 - `data/status/raw_surface.json` 总数 **846**；`sound/hook.rs=20`、`sound/mod.rs=4`（`mod.rs` 的 4 处被误算为 test，因 `:206` 就有 `#[cfg(test)]`，见 §7.1）。
@@ -104,17 +104,18 @@
 | 访问器 | 地址 | 方向 | asm 锚 |
 |---|---|---|---|
 | `music_loops_on_end()` | `$062C` | R | CR 1051 / SE 423 |
-| `music_cont_flags()`（已有）+ `set_music_cont_flags(v)` | `$068D` | R/W | CR 1163 / SE 2117、457-469 |
+| `music_cont_flags()`（已有 `sound/state.rs`）+ `set_music_cont_flags(v)` | `$068D` | R/W | CR 1163 / SE 2117、457-469 |
 | `set_music_loop_flags(v)` | `$065D` | W | CR 1103 / SE 425-426 |
-| `set_music_init_index(v)` | `$065E` | W | CR 1104 / SE 2128-2143 |
+| `music_init_index()` / `set_music_init_index(v)`（**已有** `sound/state.rs:47/:53`，同 impl 内同名 ⇒ 本批**不新增**，否则 E0592） | `$065E` | R/W | CR 1104 / SE 2128-2143 |
 | `note_length_tbl_offset()` | `$062B` | R | CR 1050 |
 | `tri_counter_cntrl()` | `$062D` | R | CR 1052 |
-| `load_music_periods_flag()` | `$0607` | R | CR 1012（`set_load_music_periods_flag` 已有） |
+| `load_music_sq12_periods_flag()`（**已有** `sound/state.rs:199`；setter `set_load_music_periods_flag` 已有 `:141`） | `$0607` | R | CR 1012 |
 | `this_sound_channel()` | `$064B` | R | CR 1087 |
-| `current_sound_flags()`（已有） | `$064D` | R | CR 1091 |
-| `sound_routine_table_ptr()` / `set_sound_routine_table_ptr(lo,hi)` | `$00E0/$00E1` | R/W | CR 783-784 / SE 570-579 |
-| `apu_register_ptr()`/`set_apu_register_ptr()`（已有） | `$00E0/$00E1` | R/W | CR 781-782 / SE 313-318 |
-| `get_sound_routine_data_ptr()` / `set_get_sound_routine_data_ptr(lo,hi)` | `$00E4/$00E5` | R/W | CR 791-792 / SE 565-566 |
+| `current_sound_flags()`（已有 `sound/state.rs:31`） | `$064D` | R | CR 1091 |
+| `apu_register_ptr()`/`set_apu_register_ptr(lo,hi)`（**已有** `sound/state.rs:146/:152`，同址 `$E0/$E1` 的**唯一**写点） | `$00E0/$00E1` | R/W | CR 781-782（语义 A）/ CR 783-784（语义 B） |
+| `get_sound_routine_data_ptr()` / `set_get_sound_routine_data_ptr(lo,hi)` | `$00E4/$00E5` | R/W | CR 791-792 / SE 565、567 |
+
+同址双语义（`$E0/$E1`、`$E2/$E3`）：**写侧只允许一个 setter**（`set_apu_register_ptr` / `set_sfx_data_ptr`），避免同一地址两个写入口；读侧如需区分语义，用注释标明当前调用点属哪条路径，不新增第二个 getter。
 
 ### 4.2 数组 / 基址 + 通道索引（`ch` 只在 asm 合法域内暴露）
 
@@ -133,6 +134,11 @@
 | `music_period_lo(ch)` / `music_period_hi(ch)` | `$0600 + ch*4` / `$0601 + ch*4` | **0..3** | CR 1001-1002/1007-1008/1014-1015（SE 1902-1914 只对 x=0,4,8 存周期；ch3 = `$060C/$060D SpareMem060A`，不建） |
 | `music_volume_index(i)` / `music_volume_data(i)` | `$066A + i` / `$066C + i` | **0..2** | CR 1120-1124 |
 
+**S2 落地子集（有生产消费点）**：`music_channel_base(ch)`（消费点 `:304/:305/:387/:388`）、§4.1 的 `music_loops_on_end()`（`:406`）、
+`set_music_cont_flags(v)`（`:407`）、`set_music_loop_flags(v)`（`:411`）、`set_apu_register_ptr`（已有，`:127/:128`）。
+**其余单字段 / 数组访问器登记为 S3 预备 API**：它们的唯一读点是 `:346` 读闭包（§5.2），S2 不迁该闭包；先建无人调用的访问器即死 API，
+故随 `:346` 迁移时一并落（含 `note_length_tbl_offset`、`tri_counter_cntrl`、`this_sound_channel`、`get_sound_routine_data_ptr` 等）。
+
 越界分支（ch 超出合法域）**不提供访问器**，调用方须按 asm 语义另走既有通道。
 
 ### 4.3 `NesImage` 写口
@@ -145,26 +151,37 @@
 ### 5.1 S2（本批）
 
 迁 §3 表列的 **17 个生产点**（hook 11 + mod 4 + state 2）。迁移后预期：
-- `raw_surface.json`：总数 **846 → 837**（hook 20→9、mod 4→0）；`sound/hook.rs` 仍在账本，值 9。
-- arch-coupling：sound **46 → 29**（只剩测试点）；下调用 `gates/README.md:223-241` 的重生成片段，**单独 commit** 说明（会顺带清掉全仓 304 条 stale）。
+- `raw_surface.json`：总数 **846 → 835**（hook 20→9；`mod.rs` 的 4 处属 test 面、`sound/state.rs` 整文件豁免，两者均不影响 846）；
+  `sound/hook.rs` 仍在账本，值 9。
+- arch-coupling：sound **46 → 29**（只剩测试点）；下调用 `gates/README.md:217-239`（代码体 `:219-237`）的重生成片段，
+  **单独 commit** 说明（会顺带清掉全仓 304 条 stale）。
 
 ### 5.2 S3（本批不做，登记为独立工卡）
 
-`:107`（动态 `flag_addr`）、`:113`、`:120`、`:299`、`:325`、`:346`、`:399` 是「由 ROM 表/例程产出 `(addr, v)` 事件集、逐条 `write_ram`」的泛化环。
-它们不是字段访问，硬套单字段访问器会造出「一个入口写十几个地址」的假 typed 面。
-替代方案（独立工卡）：新增 `Manager::apply_sound_event(addr, v)` 分派器，按 §2 地址表路由到 typed setter，
-未命中地址 `write_ram` 兜底并在 debug 断言里暴露未登记地址；**本批不做**，避免与字段迁移混在一起无法归因。
+两类残留，**性质不同**，不混为一谈：
+
+1. **事件写环 / 动态地址**（`:107` 动态 `flag_addr` 读、`:113`、`:120`、`:299`、`:325`、`:399`）：由 ROM 表或例程产出
+   `(addr, v)` 事件集、逐条 `write_ram`。它们不是字段访问，硬套单字段访问器会造出「一个入口写十几个地址」的假 typed 面。
+   替代方案（独立工卡）：新增 `Manager::apply_sound_event(addr, v)` 分派器，按 §2 地址表路由到 typed setter，
+   未命中地址 `write_ram` 兜底并在 debug 断言里暴露未登记地址。
+2. **`:346` 读闭包**（`read_music_frame_state`）：`let r = |a: u16| mem.read_ram(a);`，17 处字面量字段读
+   （`$0620+ch` … `$0607`），**不是写环**。S3 改为按 §4.1/§4.2 的具名访问器逐字段读；届时本节登记的
+   S3 预备 API（`music_instr_length` 等 11 个数组访问器 + `note_length_tbl_offset` 等）获得真实消费点。
+
+**本批不做这两类**，避免与字段迁移混在一起无法归因。
 
 ## 6. 验收判据
 
 1. `cargo test -p game-core --lib` 全绿，新增用例至少覆盖：
-   - `set_sfx_noise_init(bit)` 的 RMW（`$0680` 原值 + bit，且 bit 越界不污染高位）；
+   - `$0680` RMW（`hook.rs:26/:27`）：`noise_init_flags()` 原值 `|` bit，且 bit 越界不污染高位；
    - `music_channel_base(ch)` 对 ch=0..3 分别读 `$0630/$0632/$0634/$0636`（写哨兵到对应字节再断言）；
-   - `EndOrLoopMusic` 分支：`$062C==0` ⇒ `$068D←0`；`$062C≠0` ⇒ `$065D←$068D`；
+   - `EndOrLoopMusic` 分支：`$062C==0` ⇒ `$068D←0`；`$062C≠0` ⇒ `$065D←$068D`
+     （构造法：`$0630/$0631←45090(0xB022)`、`$0638←28`（流长-1）、`$0640←1`、`$062B←0x0B`、`$068D←0x10`，
+     其余通道基址 0 ⇒ `song_end=true`；否则分支永不触达）；
    - `set_apu_register_ptr(0x00,0x40)` + `set_sfx_data_ptr(low,0xB2)` 后 `$E0-$E3` 逐字节等于 asm 形。
-2. **变异必红**（每条给出实测读数）：`set_sfx_noise_init` 的 `|`→`&`；`music_channel_base` 的 `ch*2`→`ch*3`；
+2. **变异必红**（每条给出实测读数）：`$0680` RMW 的 `|`→`&`；`music_channel_base` 的 `ch*2`→`ch*3`；
    `EndOrLoop` 的 `$062C` 判零反转；`set_apu_register_ptr` 的 lo/hi 互换。
-3. `python3 tools/raw_surface.py --write` 后总数 = 837，且与手工差值一致。
+3. `python3 tools/raw_surface.py --write` 后总数 = **835**，且与手工差值（-11）一致。
 4. `python3 gates/cli.py check`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（TOLERATED 项见 §7.3，属既有非本批）。
 5. `python3 gates/cli.py trace` 不回退；L4 smoke 三案（`shootprobe`、`door-transition`、`leftwalk`）读数不劣于迁移前。
 
