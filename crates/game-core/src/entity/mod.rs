@@ -28,6 +28,8 @@ use crate::state::RenderState;
 use crate::world::object_globals::ObjectGlobals;
 use crate::world::scroll_blocks::ScrollBlocks;
 
+pub mod enemy;
+
 /// `Render` 实体在 RAM 里拥有的字节跨度（`$00FE` ppuctrl_zp / `$00FF` PPUMASK 影子，2 B）。
 /// `RenderState` 是既有类型（`crate::state::RenderState`），跨度登记在此。
 pub const RENDER_SPANS: &[(u16, u16)] = &[(0x00FE, 2)];
@@ -57,79 +59,15 @@ pub struct GameState {
     pub stack_page: StackPageFace,               // $0108-$010F
 }
 
-/// 敌域（`Ens`/`EnProjectiles`/`EnExplosions`/`EnMotherBrain`/`EnMellowHandler`）。
+/// 敌域类型（**批次 1 起持有型**，装载/投影边界见 [`enemy`]）。
 ///
-/// 布局证据：`crates/game-core/src/memmap/object_slot_face.rs:10-16`
-/// （`$0400-$045F` Ens 6×16、`$0460-$04BF` EnProjectiles 6×16、`$04C0-$04DF` EnExplosions 4×8、
-/// `$04E0-$04EF` EnMotherBrain 16、`$04F0-$04FF` EnMellowHandler 16）。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Enemies {
-    /// 每槽**双存储面**：RAM `$0400+i*16` + WRAM `$6AF4+i*16`（EnsExtra 16 B）。
-    /// i=0..5 → Ens；i=6..11 → EnProjectiles（同 En 布局）。
-    pub slots: [Enemy; 12],
-    /// `$04C0+i*8`，4 槽，每槽 8 B（字段集与 `Enemy` 不同）。
-    pub explosions: [Explosion; 4],
-    /// `$04E0`（1 槽）。
-    pub mother_brain: Enemy,
-    /// `$04F0`（1 槽）。
-    pub mellow: Enemy,
-}
-
-/// 单个敌槽：RAM 面 16 B + WRAM 面 16 B，共 32 B。
-///
-/// 字段偏移证据：`crates/game-core/src/enemy/state.rs` 的 `ens` / `ens_extra` 常量模块
-/// （`Ens.0 = $0400`、`EnsExtra.0 = $6AF4`，槽步长 16 B，共 12 槽）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Enemy {
-    // ── RAM 面 $0400+i*16 ──
-    pub y: u8,                  // +0
-    pub x: u8,                  // +1
-    pub speed_y: u8,            // +2
-    pub speed_x: u8,            // +3
-    pub is_hit: u8,             // +4
-    pub data05: u8,             // +5
-    /// +6 `$0406` —— **同址三语义**（`chunkyExplosionTimer` / `movementInstrIndex` /
-    /// `speedSubPixelY`，`enemy/state.rs:22-26`）。一个存储字段 + 三个语义读方法，
-    /// **不合并命名**（`frame/memory.rs:1031-1034` 现行纪律）。
-    pub data06: u8,
-    pub speed_subpixel_x: u8,   // +7
-    pub movement_index: u8,     // +8（MOVEMENT_INDEX=8）
-    pub delay: u8,              // +9
-    pub data0a: u8,             // +10
-    pub health: u8,             // +11
-    pub prev_status: u8,        // +12
-    pub data0d: u8,             // +13
-    pub weapon_action: u8,      // +14（$040E；击杀它的武器类型）
-    pub special_attribs: u8,    // +15（$040F；$40=miniboss）
-    // ── WRAM 面 $6AF4+i*16（EnsExtra）──
-    pub status: EnemyStatus,    // +0
-    pub radius_y: u8,           // +1
-    pub radius_x: u8,           // +2
-    pub anim_frame: u8,         // +3
-    pub anim_delay: u8,         // +4
-    pub reset_anim_index: u8,   // +5
-    pub anim_index: u8,         // +6
-    pub hi: u8,                 // +7
-    pub sub_pixel_y: u8,        // +8
-    pub sub_pixel_x: u8,        // +9
-    pub accel_y: u8,            // +10
-    pub accel_x: u8,            // +11
-    pub jump_dsplcmnt: u8,      // +13（$6B01；Skree 跳跃位移倒数）
-    pub type_flags: u8,         // +14（$6B02；位域，保持 u8）
-    pub data1f: u8,             // +15（$6B03）
-}
+/// 地址与字段证据集中在 [`enemy`] 模块（`refs/m1disasm/SRC/constants_ram.asm`），
+/// 本处只 re-export，避免同一结构两处声明漂移。
+pub use enemy::{Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram};
 
 /// `EnsExtra.status`——**复用既有类型**（`crate::enemy::state::EnemyStatus`），
 /// 本模块不另造同名 enum（避免两个同名类型）。
 pub use crate::enemy::state::EnemyStatus;
-
-/// 爆散槽（`$04C0+i*8`，8 B）。字段偏移待批次 1 按 `EnExplosions` 布局考证后填。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Explosion {
-    pub y: u8,
-    pub x: u8,
-    pub data: [u8; 6],
-}
 
 /// 世界域：房间 / 滚动 / 地形 / 房间缓冲 / 对象池尾部 / camera。
 ///

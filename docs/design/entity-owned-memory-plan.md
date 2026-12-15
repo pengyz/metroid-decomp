@@ -121,8 +121,21 @@ pub struct Samus {
 | `$04E0-$04EF` | `EnMotherBrain` | 1 × 16 B |
 | `$04F0-$04FF` | `EnMellowHandler` | 1 × 16 B |
 
-WRAM 侧扩展（`crates/game-core/src/state.rs:102-110`）：`$6AF4 + slot*16`，每槽 16 B = `Enemy` 7 B
-（`$6AF4-$6AFA`）+ `EnemyExtra` 9 B（`$6AFB-$6B03`，**含 `$6B03 data1F`**）。
+WRAM 侧扩展（`crates/game-core/src/state.rs:102-110`）：`$6AF4 + slot*16`，每槽 16 B。
+
+**WRAM 侧真实表布局（A 级，`refs/m1disasm/out/M1_NES_NTSC.sym` + `constants_ram.asm:1294-1298`）**：
+
+| WRAM 地址段 | 对象 | 槽数 × 步长 | sym 锚 |
+|---|---|---|---|
+| `$6AF4-$6B53` | `EnsExtra` | 6 × 16 B | sym:12485 `EnsExtra.0` |
+| `$6B54-$6B93` | `EnProjectilesExtra` | 6 × 16 B | sym:12588（**独立 instance**） |
+| `$6BB4-$6BD3` | `EnExplosionsExtra` | 4 × 8 B | sym:12691 |
+| `$6BD4-$6BE3` | `EnMotherBrainExtra` | 1 × 16 B | sym:12728 |
+| `$6BE4-$6BF3` | `EnMellowHandlerExtra` | 1 × 16 B | — |
+
+`EnsExtra` 与 `EnProjectilesExtra` 是**两张独立表**（`instanceof EnExtra 6` 各一次），
+但地址连续且步长同为 16 B，故 `$6AF4 + slot*16`（slot 0..11）恰好覆盖两表；
+boss 两槽的 WRAM 面是各自独立表（`$6BD4`/`$6BE4`），**不在** 12 槽步长公式内。
 
 **归属裁定（v3.1，R2）**：`Enemy` 是**单 struct、双存储面**——每个 `Enemy` 槽同时拥有
 RAM 面 16 B（`$0400 + i*16`）与 WRAM 面 16 B（`$6AF4 + i*16`），共 32 B。
@@ -134,29 +147,24 @@ v3 曾拆成 `ens:[Enemy;6]`（RAM）+ `extra:[EnemyExtra;12]`（WRAM），导�
 ```rust
 pub struct Enemies {
     slots:      [Enemy; 12],      // 每槽双存储面：RAM $0400+i*16 + WRAM $6AF4+i*16
-                                   //   i=0..5 → Ens（$0400-$045F）
-                                   //   i=6..11 → EnProjectiles（$0460-$04BF，同 En 布局）
-    explosions: [Explosion; 4],    // $04C0 + i*8（8 B，字段集不同）
-    mother_brain: Enemy,            // $04E0（1 槽）
-    mellow:      Enemy,             // $04F0（1 槽）
+                                   //   i=0..5 → Ens（$0400-$045F / $6AF4-$6B53）
+                                   //   i=6..11 → EnProjectiles（$0460-$04BF / $6B54-$6B93）
+    explosions: [Explosion; 4],    // RAM $04C0+i*8 + WRAM $6BB4+i*8（各 8 B）
+    mother_brain: Enemy,            // RAM $04E0 + WRAM $6BD4（各 16 B）
+    mellow:      Enemy,             // RAM $04F0 + WRAM $6BE4（各 16 B）
 }
 
+/// 敌槽：**两个面各一个具名子结构**（批次 1 落地形态）。
 pub struct Enemy {
-    // ── RAM 面 $0400+i*16 ──
-    status: EnemyStatus,     // 具名类型
-    y: u8, x: u8,            // Ens Y/X（**不臆造 Position/Speed 类型**）
-    speed_y: u8, speed_x: u8,
-    is_hit: u8,
-    data05: u8,
-    data06: u8,              // $0406 —— **同址三语义**（见下），不合并命名
-    speed_subpixel_x: u8,
-    movement_index: u8,      // $0408 —— MOVEMENT_INDEX=8（enemy/state.rs:20-26）
-    delay: u8,               // $0409
-    // ── WRAM 面 $6AF4+i*16（EnsExtra 16 B = Enemy 7 B + EnemyExtra 9 B）──
-    type_flags: u8,          // $6B02 —— 位域，保持 u8（&0x0F/&0x1F/&0x3F 皆有）
-    // …其余字段名沿用现有 Ens/EnsExtra 的语义命名，逐条给 asm 证据指针
+    pub ram:  EnemyRam,   // $0400+i*16（Ens 16 B）
+    pub wram: EnemyWram,  // $6AF4+i*16（EnsExtra 16 B）
 }
 ```
+
+> **落地形态订正（批次 1）**：上面的「平铺 30 字段」草案改成 `ram`/`wram` 两个具名子结构——
+> 两个面的字段集不同（`EnExtra` 有 `type`/`jumpDsplcmnt`，`En` 有 `health`/`weaponAction`），
+> 平铺后分不清哪个字节属于哪一面。字段清单以 `crates/game-core/src/entity/enemy.rs` 为准
+> （`EnemyRam` 16 字段 / `EnemyWram` 16 字段，逐字段带 asm 锚）。
 
 **`$0406` 三语义（v2 只处理了 `$6B02`）**：`DATA06` 同时是 `chunkyExplosionTimer` / `movementInstrIndex` /
 `speedSubPixelY`（`enemy/state.rs:22-26`）。纪律是**分别暴露、不合并命名**（`frame/memory.rs:1031-1034`）：

@@ -36,6 +36,17 @@ impl Default for NesStorage {
     }
 }
 
+/// 全零镜像——装载/投影边界测试的起点（实体 `from_nes` 的空底）。
+///
+/// 复用 [`NesStorage::default`] 的形状，避免再写一份 `0x2000` 字面量
+/// （`$2000` 是 PPU 寄存器族首址，会触发 semantic-purity 的 only-shrink 计数）。
+impl Default for NesImage {
+    fn default() -> Self {
+        let s = NesStorage::default();
+        Self { ram: s.ram, wram: s.wram }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

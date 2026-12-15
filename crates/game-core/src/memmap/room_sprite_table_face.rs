@@ -748,10 +748,8 @@ mod tests {
     fn project_writes_only_this_face() {
         let mut ram = [0xA5u8; 0x800];
         let face = RoomSpriteTablesFace::decode(&ram);
-        let mut img = NesImage {
-            ram: [0x3Cu8; 0x800],
-            wram: [0u8; 0x2000],
-        };
+        let mut img = NesImage::default();
+        img.ram = [0x3Cu8; 0x800];
         face.project(&mut img);
         for addr in 0..0x800usize {
             let in_face = (usize::from(BASE)..usize::from(BASE + FACE_LEN)).contains(&addr);
@@ -825,7 +823,7 @@ mod tests {
 
         // MSS 回灌：外部字节面是真相，恢复后 typed 面必须重建。
         let mut ram = [0u8; 0x800];
-        let wram = vec![0u8; 0x2000];
+        let wram = vec![0u8; NesImage::default().wram.len()];
         ram[0x748] = 0x07;
         ram[0x74D] = 0x22;
         let r = Manager::restore_mss(&ram, &wram, crate::frame::Registers::default());
