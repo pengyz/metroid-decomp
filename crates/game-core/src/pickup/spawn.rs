@@ -21,6 +21,8 @@
 use crate::state::Manager;
 
 /// PowerUps 基（2 槽×8B（constants_ram:1154-1158 `$0748-$0757`））。
+/// 仅测试面使用（生产路径已全部走 `RoomSpriteTablesFace::PowerUpSlot`，v-s3-pickup 指出死常量）。
+#[cfg(test)]
 const POWERUPS_BASE: u16 = 0x0748;
 /// PowerUpDraw=Object 实例 @$0340（constants:849——PageIndex=$40 面）。
 const POWERUP_DRAW_BASE: u16 = 0x0340;

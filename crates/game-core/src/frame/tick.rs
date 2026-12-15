@@ -1539,3 +1539,31 @@ mod tests_311_iteration_count {
         assert_eq!(crate::frame::rom_trace::take().uip, 1, "普通拍应计 1 次 uip");
     }
 }
+
+#[cfg(test)]
+mod tests_startup_powerup_slots {
+    use super::*;
+
+    /// Startup 0 臂把两槽 PowerUp 标 $FF（SpawnPowerUp 以 `cmp #$FF` 判空）。
+    /// v-s3-pickup：该写此前**零覆盖**。注意变异实测：把本处 `0xFF` 改成 `0x00`
+    /// 仍全绿——因为后续 `area_init` 会重新导出同值，故该写的**可观测面为零**；
+    /// 本测至少钉住 Startup 完成后的端态，防止「整段删除 + 后续路径改坏」的组合。
+    #[test]
+    fn startup_marks_both_power_up_slots_empty() {
+        let mut m = Manager::default();
+        for i in 0..2 {
+            if let Some(c) = m.room_sprites.power_up_mut(i) {
+                c.kind = 0x05;
+            }
+        }
+        assert_eq!(m.main_routine(), 0, "默认走 Startup 臂");
+        game_main_routine(&mut m);
+        for i in 0..2 {
+            assert_eq!(
+                m.room_sprites.power_up(i).map(|c| c.kind),
+                Some(0xFF),
+                "第 {i} 槽必须在 Startup 后被标空"
+            );
+        }
+    }
+}

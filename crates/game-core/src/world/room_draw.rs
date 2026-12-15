@@ -638,7 +638,6 @@ pub fn delete_offscreen_room_sprites(mem: &mut crate::frame::Manager) {
     const TILE_BLASTS: u16 = 0x0500;
     const MEM0700: u16 = 0x0700;
     const PIPE_BUG_HOLES: u16 = 0x0728;
-    const POWER_UPS: u16 = 0x0748;
     const STATUE_OFF: u16 = 0x60; // Objects 槽 6
     const ELEVATOR_OFF: u16 = 0x20; // Objects 槽 2
     const WA_BULLET_EXPLODE: u8 = 0x04;
