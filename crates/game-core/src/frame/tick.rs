@@ -409,8 +409,13 @@ pub fn game_main_routine(mem: &mut Manager) {
             // 【能力移植（2026-10-31）】PowerUps 槽空标初值=**$FF**（SpawnPowerUp（EDFE）
             // `lda #$FF/cmp type` 空槽判/UpdateOnePowerUp 同标——游戏起始面（RAM 填充面
             // 细节随核；观测=开局无物品 ✓）。
-            mem.write_ram(0x0748, 0xFF);
-            mem.write_ram(0x0750, 0xFF);
+            // PowerUps 两槽空标（`SpawnPowerUp` 用 `cmp #$FF`；面真相见
+            // `crates/game-core/src/memmap/room_sprite_table_face.rs` 真源边界注）
+            for i in 0..2 {
+                if let Some(cell) = mem.room_sprites.power_up_mut(i) {
+                    cell.kind = 0xFF;
+                }
+            }
             area_init(mem);
             mem.world_more_init();
         }

@@ -76,3 +76,32 @@ S2 改为**把既有面接入真源链**：
 - `unused` 3 B ROM 无直接访问，常态 0 来自 `Startup 07:C01A`；投影按原字节保真（不强行写 0）。
 - `room_draw.rs` 的清屏函数注释「asm:9064-9180」实为 `9234-9351`（复核顺手记，未改）。
 - 环境断言：`UpdateAllPowerUps` 进入即 `PageIndex←$40`，`SpritePagePos` 比较依赖该端口；本批不动，但迁移时不得改变调用序。
+
+## S3 实施（消费者迁移，2026-12-15）
+
+已迁到 `Manager.room_sprites`（`RoomSpriteTablesFace::PowerUps` 段，`power_up(0|1)` / `power_up_mut(0|1)`）：
+
+| 消费者 | 迁移前 | 迁移后 |
+|---|---|---|
+| `SpawnPowerUp ; 07:EDFE`（槽分配 + 四字节写入） | `read_ram/write_ram $0748+0/8` | `power_up(kind)` 判空 → `power_up_mut(idx)` 写 `kind/y/x/hi` |
+| `UpdateAllPowerUps ; 07:DB37`（双槽显示/触碰） | `read_ram $0748+slot(+1..+3)` | `power_up(idx)` 读四字段 |
+| 拾取清槽（`:5646-5658` 段） | `write_ram $0748+slot ← $FF` | `power_up_mut(idx).kind = $FF` |
+| `Startup` 空槽初值（`crates/game-core/src/frame/tick.rs` 0 臂） | `write_ram $0748/$0750 ← $FF` | `power_up_mut(0..2).kind = $FF` |
+| `GotoDeleteOffscreenRoomSprites` ⑫（`crates/game-core/src/world/room_draw.rs`） | `read/write_ram $0748+xo(+3)` | `power_up_mut(idx)` 读 `hi` / 写 `kind` |
+
+未迁移（列明）：`$0748` 的测试断言仍用裸地址（测试面按门禁口径不计入消费者）；`unused[3]` 仍无访问点（S1 结论不变）。
+
+## S4 等价验证（2026-12-15）
+
+| 判据 | 实测 |
+|---|---|
+| `cargo test -p game-core --lib` | 1287 passed |
+| `cargo test --workspace` | 1491 passed（基线 1491） |
+| `python3 gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
+| L4 `case-shootprobe-probe` | 4/4 一致、失配 0 |
+| L4 `case-mechanism-door-transition` | 6/6 一致、失配 0 |
+| L4 `case-leftwalk-probe` | 6/6 一致、失配 0 |
+
+**L4 口径披露（必须如实读）**：以上三条的 emu 腿**全部失败并回落复用** 2026-12-02 的 Mesen 截图（`[!] 模拟器运行失败——回落复用已有 shots/（锚校验通过：三 sha 与当前一致）`；`shots/*.l4prov.json` 的 `git_head=4432b7d5`）。根因：`tools/scenario_run.py` 在 `--emu != mesen` 时 raise（Mesen2 已退役 #322），`tools/l4_diff_run.py` 调它时不传 `--emu`，`--fresh-emu` 也绕不开回落分支。故本节证明的是「只改访问方式的这批改动未破坏与冻结 emu 参考的一致性」，**不是双侧新采**。接 FCEUX 腿 / 把腿失败记 `blocked` 已登记为独立工卡（`docs/design/ram-layer-retirement-plan.md` 判据工具边界）。
+
+`TOLERATED=1` 是真红：`trace-diff` 账内容忍 `l3-samus-move3-oracle-determinism`（`analysis/traces/samus-move3.frames.jsonl` 0 字节，自 2026-10-26），本批未触碰该基线。

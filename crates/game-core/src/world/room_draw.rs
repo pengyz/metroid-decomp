@@ -747,9 +747,12 @@ pub fn delete_offscreen_room_sprites(mem: &mut crate::frame::Manager) {
     }
 
     // ⑫ PowerUp 两槽（$00/$08）：hi(+3) 命中 ⇒ type←$FF。
-    for xo in [0u8, 0x08] {
-        if nt == mem.read_ram(POWER_UPS + xo as u16 + 3) {
-            mem.write_ram(POWER_UPS + xo as u16, 0xFF);
+    for idx in [0usize, 1usize] {
+        let Some(cell) = mem.room_sprites.power_up_mut(idx) else {
+            continue;
+        };
+        if nt == cell.hi {
+            cell.kind = 0xFF;
         }
     }
 

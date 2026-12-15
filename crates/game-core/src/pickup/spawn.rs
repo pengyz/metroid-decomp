@@ -172,10 +172,11 @@ fn get_item_xy_pos(mem: &Manager, item_hi: u8) -> (u8, u8) {
 
 /// SpawnPowerUp（EDFE）：槽分配→PrepareItemID+CheckForItem→位置解码→槽写。
 fn spawn_power_up(mem: &mut Manager, item: &game_data::area::items::SpecialItem) {
-    let slot = if mem.read_ram(POWERUPS_BASE) == 0xFF {
-        0u16
-    } else if mem.read_ram(POWERUPS_BASE + 8) == 0xFF {
-        8
+    // 槽号 0/1（地址步长 8 由面句柄承担，见 RoomSpriteTablesFace）
+    let idx = if mem.room_sprites.power_up(0).map(|s| s.kind) == Some(0xFF) {
+        0usize
+    } else if mem.room_sprites.power_up(1).map(|s| s.kind) == Some(0xFF) {
+        1usize
     } else {
         return; // 双槽满（EE0F 后 @exit）
     };
@@ -197,10 +198,11 @@ fn spawn_power_up(mem: &mut Manager, item: &game_data::area::items::SpecialItem)
     let y = (pos & 0xF0) | 0x08;
     let x = ((pos << 4) & 0xF0) | 0x08;
     let hi = (mem.read_ram(crate::ram_map::PPUCTRL_ZP) ^ mem.read_ram(crate::ram_map::SCROLL_DIR)) & 1;
-    mem.write_ram(POWERUPS_BASE + slot, item_type);
-    mem.write_ram(POWERUPS_BASE + slot + 1, y);
-    mem.write_ram(POWERUPS_BASE + slot + 2, x);
-    mem.write_ram(POWERUPS_BASE + slot + 3, hi);
+    let slot = mem.room_sprites.power_up_mut(idx).expect("槽号已知在面内");
+    slot.kind = item_type;
+    slot.y = y;
+    slot.x = x;
+    slot.hi = hi;
 }
 
 /// UpdateAllPowerUps（DB37）帧径（uw_all_power_ups 会师）：双槽→埋实心块门→显示→
@@ -209,14 +211,14 @@ pub fn update_all_power_ups(mem: &mut Manager) -> Option<u8> {
     // 【卡 E D2-1 端口】asm UpdateAllPowerUps 循环头（prg7_engine.asm:5502-5504）：
     // `lda #$40 / sta PageIndex`——双槽显示面共用 $340 槽（r14 dossier §3.3「漏端口」补）。
     mem.set_page_index(0x40);
-    for slot in [0u16, 8u16] {
-        let type_ = mem.read_ram(POWERUPS_BASE + slot);
+    for idx in [0usize, 1usize] {
+        let Some(cell) = mem.room_sprites.power_up(idx) else {
+            continue;
+        };
+        let (type_, y, x, hi) = (cell.kind, cell.y, cell.x, cell.hi);
         if type_ == 0xFF {
             continue; // 空槽（:5517-5519）
         }
-        let y = mem.read_ram(POWERUPS_BASE + slot + 1);
-        let x = mem.read_ram(POWERUPS_BASE + slot + 2);
-        let hi = mem.read_ram(POWERUPS_BASE + slot + 3);
         // 埋实心块门（:5529-5537 GetObjRoomRAMPtr→房间字节<$A0⇒出口）
         let room_byte = {
             let idx = (((y & 0xF8) as u16) << 2) | ((x >> 3) as u16);
@@ -281,7 +283,9 @@ pub fn update_all_power_ups(mem: &mut Manager) -> Option<u8> {
         }
         // PowerUpDelayFlag←$FF/槽清/ItemRoomMusicStatus（:5646-5658）
         mem.write_ram(POWER_UP_DELAY_FLAG, 0xFF);
-        mem.write_ram(POWERUPS_BASE + slot, 0xFF);
+        if let Some(cell) = mem.room_sprites.power_up_mut(idx) {
+            cell.kind = 0xFF; // 槽清（:5646-5658）
+        }
         if mem.read_ram(crate::ram_map::ITEM_ROOM_MUSIC_STATUS) != 0 {
             mem.write_ram(crate::ram_map::ITEM_ROOM_MUSIC_STATUS, 0x01);
         }
