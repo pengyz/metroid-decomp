@@ -13,7 +13,7 @@
         "refs/m1disasm/SRC/constants_ram.asm:797",
         "refs/m1disasm/SRC/constants_ram.asm:805",
         "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:813"
+        "refs/m1disasm/SRC/constants_ram.asm:815"
       ]
     },
     {
@@ -26,7 +26,7 @@
         "refs/m1disasm/SRC/constants_ram.asm:797",
         "refs/m1disasm/SRC/constants_ram.asm:805",
         "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:813"
+        "refs/m1disasm/SRC/constants_ram.asm:815"
       ]
     },
     {
@@ -39,7 +39,7 @@
         "refs/m1disasm/SRC/constants_ram.asm:797",
         "refs/m1disasm/SRC/constants_ram.asm:805",
         "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:813"
+        "refs/m1disasm/SRC/constants_ram.asm:815"
       ]
     },
     {
@@ -52,7 +52,7 @@
         "refs/m1disasm/SRC/constants_ram.asm:797",
         "refs/m1disasm/SRC/constants_ram.asm:805",
         "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:813"
+        "refs/m1disasm/SRC/constants_ram.asm:815"
       ]
     },
     {
@@ -104,7 +104,7 @@
       "len": 1,
       "kind": "unmodeled",
       "entity": "World",
-      "evidence": "crates/game-core/src/memmap/ram_map.rs:75（SCROLL_DIR=$0049）",
+      "evidence": "crates/game-core/src/ram_map.rs:75（SCROLL_DIR=$0049）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
       ]
@@ -114,7 +114,7 @@
       "len": 1,
       "kind": "unmodeled",
       "entity": "World",
-      "evidence": "crates/game-core/src/memmap/ram_map.rs:308（MAP_POS_Y=$004F）",
+      "evidence": "crates/game-core/src/ram_map.rs:308（MAP_POS_Y=$004F）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
       ]
@@ -124,7 +124,7 @@
       "len": 1,
       "kind": "unmodeled",
       "entity": "World",
-      "evidence": "crates/game-core/src/memmap/ram_map.rs:307（MAP_POS_X=$0050）",
+      "evidence": "crates/game-core/src/ram_map.rs:307（MAP_POS_X=$0050）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
       ]
@@ -134,7 +134,7 @@
       "len": 1,
       "kind": "unmodeled",
       "entity": "World",
-      "evidence": "crates/game-core/src/memmap/ram_map.rs:326（SAMUS_SCR_X=$0051）",
+      "evidence": "crates/game-core/src/ram_map.rs:326（SAMUS_SCR_X=$0051）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
       ]
@@ -144,7 +144,7 @@
       "len": 1,
       "kind": "unmodeled",
       "entity": "World",
-      "evidence": "crates/game-core/src/memmap/ram_map.rs:330（SAMUS_SCR_Y=$0052）",
+      "evidence": "crates/game-core/src/ram_map.rs:330（SAMUS_SCR_Y=$0052）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
       ]
@@ -154,7 +154,7 @@
       "len": 1,
       "kind": "undeclared",
       "entity": "World",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/world/elevator.rs:425；refs/m1disasm/SRC/constants_ram.asm:691",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/world/room_load.rs:91；crates/game-core/src/world/room_draw.rs:880,888；refs/m1disasm/SRC/constants_ram.asm:691",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -166,7 +166,7 @@
       "len": 1,
       "kind": "undeclared",
       "entity": "Samus",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9；crates/game-core/src/memmap/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9；crates/game-core/src/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -214,7 +214,7 @@
       "len": 32,
       "kind": "undeclared",
       "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/frame/memory.rs:1048-1080",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/world/room_draw.rs:637（MELLOWS=0x00B0）；crates/game-core/src/title/state.rs:110",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -238,7 +238,7 @@
       "len": 8,
       "kind": "undeclared",
       "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166（$00E0-$00E3）；crates/game-core/src/sound/mod.rs:24,137-138（$00E4-$00E5）；crates/game-core/src/sound/music.rs:760-761（$00E6-$00E7）",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -250,7 +250,7 @@
       "len": 4,
       "kind": "undeclared",
       "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/state.rs:96-110",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/music.rs:334,562,588-602；crates/game-core/src/sound/hook.rs:459",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -274,7 +274,7 @@
       "len": 1,
       "kind": "undeclared",
       "entity": "World",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/memmap/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160",
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -306,7 +306,7 @@
       "len": 2,
       "kind": "undeclared",
       "entity": "Render",
-      "evidence": "crates/game-core/src/world/room_load.rs:32（PPUMASK_ZP）；crates/game-core/src/present_nes/vram.rs:35",
+      "evidence": "crates/game-core/src/world/room_load.rs:32,33,137,138,189（PPUMASK_ZP $00FE / $00FF 消费）；crates/game-core/src/frame/boot.rs:87-88,125",
       "refs": [
         "world/room_load.rs:32",
         "present_nes/vram.rs:35",

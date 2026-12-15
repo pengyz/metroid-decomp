@@ -69,7 +69,7 @@
 
 **本版最重要的订正（v2 的错误前提）**：v2 说"350 未建模字节是 zero-page 临时量/栈/OAM 影子，直通即可"。
 **这是错的**——那三块早已是 Owner（`zero_page_face` 51 B、Page1Residual、OamShadow），不在 350 里。
-302 B 中 288 B 是**实体归属**（对象池尾部 185 B、World/Elevator 杂项重归属后的各实体字段、camera/room_ram、
+350 B 中 288 B 是**实体归属**（对象池尾部 185 B、World/Elevator 杂项重归属后的各实体字段、camera/room_ram、
 Title 16 B 等，v3.4 更正），**必须给实体字段，不能直通**；14 B 是 gameplay 零访问 SpareMem 保留位
 （v3.4 出账，见 §2.4 与文首 v3.4）；10 B 被清环写 0 归 Title；另有 48 B `$01D0-$01FF` 是 6502 硬件栈
 （ephemeral，不归实体）。
@@ -92,7 +92,6 @@ Title 16 B 等，v3.4 更正），**必须给实体字段，不能直通**；14 
                                               ├─ title:     Title    ($00D0-$00DF, 16 B)
                                               ├─ shared_zp: SharedZp (union $00B0-$00CF + 声音 $00E0-$00E7/$00EA-$00ED, 44 B)
                                               ├─ frame:     FrameState ($00F0, 1 B)
-                                              ├─ frame:     FrameState
                                               └─ 小面: samus_projectiles / sound_init /
                                                        health_change / object_globals /
                                                        stack_page
@@ -125,10 +124,10 @@ pub struct GameState {
     pub oam:       Oam,              // $0200-$02FF（256 B 精灵表）
     pub apu_log:   ApuLog,           // APU $4000-$4017 写日志（写序/写次/字节值保真）
     pub frame:     FrameState,       // 帧计数 / 手柄 / 区域 / NMI / 中断相位 / 迭代级状态（iter_gates、work_cycles、lag_phase）
-    pub shared_zp: SharedZp,         // 跨例程/跨帧共享的 zero-page 具名字段（ptr00/ptr01/ptr02/temp00…，见 2.3 class B）
+    pub shared_zp: SharedZp,         // 跨例程/跨帧共享的 zero-page 具名字段（ptr00/ptr01/ptr02/temp00…，见 2.3 class B）；
+                                     // 350 B 归属里的 44 B：union $00B0-$00CF + 声音 $00E0-$00E7/$00EA-$00ED
     pub hud:       Hud,              // 不持有 RAM（$01D0-$01FF 是 6502 栈，ephemeral；v3.2 更正）
     pub title:     Title,            // $00D0-$00DF（16 B；控制面状态机，见 2.1.3）
-    pub shared_zp: SharedZp,         // 350 B 归属里的 44 B：union $00B0-$00CF + 声音 $00E0-$00E7/$00EA-$00ED
     // 注：v3.5 删除 `elevator: Elevator` 顶层实体——$0091/$0092/$0097-$00FB 已按 spec §9 重归属
     // （World/Enemies/Samus/SharedZp/Title/Frame），Elevator 不再拥有任何 RAM 字节。
     // 既有 typed face（8 个）逐个给家：
@@ -367,7 +366,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 
 | 批次 | 域 | 依赖（实测） | 理由 |
 |---|---|---|---|
-| **0** | **归属表 + 类型骨架**（纯文档 + 骨架，零风险） | — | 350 B（v3.2 更正为 302 B 实体 + 48 B 栈）+ 531 裸调用族的"字节→实体"归属表；同时立 `World`/`Samus`/`Oam`/`ApuLog`/`Render`/`Hud`/`Elevator`/`Title` 的类型骨架（阶段 A）。没有这两件，任何批次的"迁移完成"都不可证 |
+| **0** | **归属表 + 类型骨架**（纯文档 + 骨架，零风险） | — | 350 B（v3.4 更正为 288 B 实体 + 62 B 排除：48 栈 + 14 零访问）+ 531 裸调用族的"字节→实体"归属表；同时立 `World`/`Samus`/`Oam`/`ApuLog`/`Render`/`Hud`/`Title`/`SharedZp`/`FrameState` 的类型骨架（阶段 A；v3.5 删除 `Elevator` 顶层实体，它不再拥有 RAM）。没有这两件，任何批次的"迁移完成"都不可证 |
 | 1 | enemies / explosion | samus(16)/frame(14)/object(7)/room(3)/camera(2)/mb_hi(1) | 依赖骨架在批次 0 已立；本批做阶段 B（195 处已迁，真工作是实体持有 + `$0406` 三语义 + `$00/$01` 具名字段） |
 | 2 | world | enemies/samus/frame/render | 269 处（room_draw 112 + elevator 93 + room_load 36 + camera 10 + update 9 + door 7 + statue 2） |
 | 3 | title / sound | frame/world | 重开已关闭批次：typed 访问器是过渡态，实体化要在它们之上再做一层 |
@@ -494,11 +493,11 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
    - ✅ `data/status/entity_ownership.json` + `tools/entity_ownership.py`（288 B 实体归属表 + 14 B 零访问 + 48 B 栈排除；v3.4 更正）；
      `--check` 做覆盖、排除、实体名三条机械对账；v3.2 更正）。**未做**：531 处裸调用的逐条归属表（待批次 1 按域出）；
    - ✅ `crates/game-core/src/entity/mod.rs`：`GameState` + `World`/`Enemies`/`Enemy`/`Explosion`/
-     `Oam`/`ApuLog`/`FrameState`/`SharedZp`/`Hud`/`Elevator`/`Title` 类型骨架（阶段 A，零逻辑迁移）；
+     `Oam`/`ApuLog`/`FrameState`/`SharedZp`/`Hud`/`Title` 类型骨架（阶段 A，零逻辑迁移；v3.5 删除 `Elevator`）；
      既有 typed face 以字段形式持有（8 个）；
    - ✅ `tools/ram_hex_diff.py`（ram.hex 逐字节比对门）；
-   - ✅ 实体跨度判据（2 测，绿）：`World`/`Elevator`/`Hud`/`Render` 声明的字节跨度两两不相交、
-     合计 288 B（与 `entity_ownership.json` 一致；v3.4 更正，Hud 0 B）；
+   - ✅ 实体跨度判据（2 测，绿）：`World`/`Samus`/`Enemies`/`SharedZp`/`Title`/`Frame`/`Hud`/`Render`
+     声明的字节跨度两两不相交、合计 288 B（与 `entity_ownership.json` 一致；v3.4 更正，Hud 0 B）；
    - ⬜ GameState 级边界恒等测试 `to_nes(from_nes(x)) == x`——**待批次 1**：`from_nes`/`write_nes`
      是批次 1 的产物，骨架阶段无从测起。
 2. 批次 1（enemies/explosion）：阶段 B——按 §3.2 三件套推进，先做"实体持有 + 装载/投影"的最小闭环，

@@ -72,7 +72,7 @@ ZERO_ACCESS_REFS: tuple[str, ...] = (
     "refs/m1disasm/SRC/constants_ram.asm:797",
     "refs/m1disasm/SRC/constants_ram.asm:805",
     "refs/m1disasm/SRC/constants_ram.asm:809",
-    "refs/m1disasm/SRC/constants_ram.asm:813",
+    "refs/m1disasm/SRC/constants_ram.asm:815",
 )
 
 # ── 归属规则：区间 → (实体, 证据指针) ─────────────────────────────────────────
@@ -85,33 +85,33 @@ RULES: list[tuple[int, int, str, str]] = [
     (0x0037, 2, "World", "crates/game-core/src/world/room_ram.rs:162（RoomRAMWorkPtr dw，小端）"),
     (0x0039, 2, "World", "crates/game-core/src/world/room_ram.rs:162（RoomRAMPtr dw，小端）"),
     # camera 7 B —— World
-    (0x0049, 1, "World", "crates/game-core/src/memmap/ram_map.rs:75（SCROLL_DIR=$0049）"),
-    (0x004F, 1, "World", "crates/game-core/src/memmap/ram_map.rs:308（MAP_POS_Y=$004F）"),
-    (0x0050, 1, "World", "crates/game-core/src/memmap/ram_map.rs:307（MAP_POS_X=$0050）"),
-    (0x0051, 1, "World", "crates/game-core/src/memmap/ram_map.rs:326（SAMUS_SCR_X=$0051）"),
-    (0x0052, 1, "World", "crates/game-core/src/memmap/ram_map.rs:330（SAMUS_SCR_Y=$0052）"),
+    (0x0049, 1, "World", "crates/game-core/src/ram_map.rs:75（SCROLL_DIR=$0049）"),
+    (0x004F, 1, "World", "crates/game-core/src/ram_map.rs:308（MAP_POS_Y=$004F）"),
+    (0x0050, 1, "World", "crates/game-core/src/ram_map.rs:307（MAP_POS_X=$0050）"),
+    (0x0051, 1, "World", "crates/game-core/src/ram_map.rs:326（SAMUS_SCR_X=$0051）"),
+    (0x0052, 1, "World", "crates/game-core/src/ram_map.rs:330（SAMUS_SCR_Y=$0052）"),
     (0x00FC, 1, "World", "crates/game-core/src/world/camera/mod.rs:96"),
     (0x00FD, 1, "World", "crates/game-core/src/world/camera/mod.rs:96"),
     # v3 归属（§9 Q6）：DoorPaletteChangeDir / MirrorCntrl —— World
-    (0x0091, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/world/elevator.rs:425；refs/m1disasm/SRC/constants_ram.asm:691"),
-    (0x00FA, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/memmap/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160"),
+    (0x0091, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/world/room_load.rs:91；crates/game-core/src/world/room_draw.rs:880,888；refs/m1disasm/SRC/constants_ram.asm:691"),
+    (0x00FA, 1, "World", f"{SPEC_REL} §9 Q6；crates/game-core/src/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160"),
     # MetroidOnSamus —— Samus
-    (0x0092, 1, "Samus", f"{SPEC_REL} §9；crates/game-core/src/memmap/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426"),
+    (0x0092, 1, "Samus", f"{SPEC_REL} §9；crates/game-core/src/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426"),
     # CannonIndex / MotherBrain $0098-$009F / SkreeProjectiles $00A0-$00AF —— Enemies
     (0x0097, 1, "Enemies", f"{SPEC_REL} §9 Q5（CannonIndex）；crates/game-core/src/world/elevator.rs:419"),
     (0x0098, 8, "Enemies", f"{SPEC_REL} §9 Q1/Q5（MotherBrainStatus…FlashDelay $0098-$009F）；crates/game-core/src/frame/memory.rs:686-716"),
     (0x00A0, 16, "Enemies", f"{SPEC_REL} §9 Q1（SkreeProjectiles 4×4 B $00A0-$00AF）；crates/game-core/src/frame/memory.rs:1033"),
     # $00B0-$00CF Mellow/Title union（一个存储两个视图）—— SharedZp
-    (0x00B0, 32, "SharedZp", f"{SPEC_REL} §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/frame/memory.rs:1048-1080"),
+    (0x00B0, 32, "SharedZp", f"{SPEC_REL} §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/world/room_draw.rs:637（MELLOWS=0x00B0）；crates/game-core/src/title/state.rs:110"),
     # Title $00D0-$00DF（16 B；只写 $D0-$D3/$D7、清环 $D4-$D6/$D9-$DF、$D8 IntroMusicRestart）
     (0x00D0, 16, "Title", f"{SPEC_REL} §9 Q4（$00D0-$00DF 全归 Title，spare_mem_* 原名）；refs/m1disasm/SRC/constants_ram.asm:772-780"),
     # sound zero-page —— SharedZp.sound_zp（活跃 12 B；$E8-$E9/$EE-$EF 排除）
-    (0x00E0, 8, "SharedZp", f"{SPEC_REL} §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166"),
-    (0x00EA, 4, "SharedZp", f"{SPEC_REL} §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/state.rs:96-110"),
+    (0x00E0, 8, "SharedZp", f"{SPEC_REL} §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166（$00E0-$00E3）；crates/game-core/src/sound/mod.rs:24,137-138（$00E4-$00E5）；crates/game-core/src/sound/music.rs:760-761（$00E6-$00E7）"),
+    (0x00EA, 4, "SharedZp", f"{SPEC_REL} §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/music.rs:334,562,588-602；crates/game-core/src/sound/hook.rs:459"),
     # ABStatus —— Frame（只写兼容位）
     (0x00F0, 1, "Frame", f"{SPEC_REL} §9 Q6；crates/game-core/src/frame/tick.rs:562；refs/m1disasm/SRC/prg7_engine.asm:1836"),
     # ppuctrl_zp / PPUMASK 影子 —— Render
-    (0x00FE, 2, "Render", "crates/game-core/src/world/room_load.rs:32（PPUMASK_ZP）；crates/game-core/src/present_nes/vram.rs:35"),
+    (0x00FE, 2, "Render", "crates/game-core/src/world/room_load.rs:32,33,137,138,189（PPUMASK_ZP $00FE / $00FF 消费）；crates/game-core/src/frame/boot.rs:87-88,125"),
 ]
 
 
@@ -229,6 +229,10 @@ def _validate_invariants(nes_map: dict) -> None:
     for start, length in ZERO_ACCESS_SPANS:
         if not any(_range_ok(start, length, s, s + l) for s, l in spans):
             raise ValueError(f"零访问排除段 ${start:04X}+{length} 未落在 nes_map 任何段内")
+    # 每条 RULES 必须落在某个 nes_map 段内（防规则腐烂/段边界移动后静默失效）
+    for start, length, _, _ in RULES:
+        if not any(_range_ok(start, length, s, s + l) for s, l in spans):
+            raise ValueError(f"归属规则 ${start:04X}+{length} 未落在 nes_map 任何段内（规则腐烂）")
     # 规则与排除不得重叠
     rule_bytes: set[int] = set()
     for start, length, _, _ in RULES:
