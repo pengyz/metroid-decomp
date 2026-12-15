@@ -24,16 +24,29 @@
 > 另记待办（未在本批改动）：`Elevator` 的 103 B 是按 `elevator.rs:425`/`update.rs:75` 的粗桶归类；
 > asm 逐名为 `$0091=DoorPaletteChangeDir`、`$0092=MetroidOnSamus`、`$0097=CannonIndex`、
 > `$0098-$009F=MotherBrainStatus..MotherBrainFlashDelay`、`$00A0-$00AF=SkreeProjectiles 4×4`、
-> `$00B0-$00CF=Mellows 4×8`（同址另见 `SpareMemB7/B8/BB/BE`、`CrossMsl0to3SlowDelay`、
+> `$00B0-$00CF=Mellows 4×8`（同址另见 `SpareMemB0/$00B1-$00B6`、`SpareMemB7/B8/BB/BE`、`CrossMsl0to3SlowDelay`、
 > `CrossMsl4to7SpawnDelay`、`SecondCrosshairSprites`）与 `$00C0-$00C7=FlashScreen/PaletteDataIndex/
 > ScreenFlashPaletteIndex/IntroStarOffset/FadeDataIndex/CrossExplodeLengthIndex/IsUpdatingCrossExplode`、
-> `$00C8=SpriteLoadPending`、`$00D0-$00D3/$00D7/$00D9=SpareMem*`、`$00D8=IntroMusicRestart`、
+> `$00C5=SpareMemC5`、`$00C8=SpriteLoadPending`、`$00C9-$00CF=SpareMemC9/CB/CC/CD/CE/CF`、`$00D0-$00D3/$00D7/$00D9=SpareMem*`、`$00D8=IntroMusicRestart`、
 > `$00E0-$00E7=APURegisterPtr/SoundRoutineTablePtr/SFXDataPtr/SoundRoutinePtr/GetSoundRoutineDataPtr/
 > MusicChannelBase`、`$00E8-$00EF=SpareMemE8/Cntrl0Data/VolumeEnvelopeIndex/VolumeEnvelopePtr/SpareMemEE`、
 > `$00F0=ABStatus`、`$00F1=SpareMemF1`、`$00FA=MirrorCntrl`（World 已在用：`ram_map.rs:79`、
 > `world/elevator.rs:159-160/347-348`、`world/update.rs:75/83/92-93`）、`$00FB=SpareMemFB`
 > （`constants_ram.asm:690-815`；`out/M1_NES_NTSC.sym`）。
 > 实现字段前必须先按 asm 逐名重归属到正确实体（World/Enemies/Title/Sound/…），不得把这 101 B 全当 Elevator 字段。
+>
+> 【2026-12-16 更正 v3.3（批次 10 取证，`docs/spec/entity-ownership-0091-00fb.md` §9 裁定）】v3.2 的 103 B
+> 已逐字节盘点并裁定：`$0091-$0092` 与 `$0097-$00FB` **不是 Elevator 字段**——
+> World 2 B（$0091 DoorPaletteChangeDir、$00FA MirrorCntrl）+ Samus 1 B（$0092 MetroidOnSamus）+
+> Enemies 25 B（$0097 CannonIndex、$0098-$009F MotherBrain、$00A0-$00AF SkreeProjectiles）+
+> SharedZp 44 B（$00B0-$00CF 与 Title 的 phase union、$00E0-$00E7/$00EA-$00ED 声音零页）+
+> Title 6 B（$00D0-$00D3/$00D7/$00D8）+ Frame 1 B（$00F0 ABStatus）；另 **24 B 零访问 SpareMem 出账**
+> （$00D4-$00D6、$00D9-$00DF、$00E8-$00E9、$00EE-$00EF、$00F1-$00F9、$00FB）。实体分母
+> **302 → 278 B**（278 实体 + 24 零访问排除 + 48 栈 = 350）。「302 B 全是活状态 / 0 scratch」措辞作废：
+> 278 B 中仍有只写位（$D0-$D3/$D7）与瞬时 scratch（$E0-$EF 声音指针，`docs/spec/sound-ram-face.md` §1）；
+> `$B0-$DF` union 实际宽 48 B（Mellow 分支 $B0-$CF，Title 分支 $B0-$DF）；`GameState` 无 `sound` 顶层实体，
+> 声音零页落 `shared_zp`。两处 Rust 错址（`frame/tick.rs:562` 0x0027→0x00F0、`world/room_load.rs:91`
+> 0x002B→0x0091）列为批次 10 前置修复。
 
 ## 摘要
 
@@ -45,8 +58,9 @@
 
 **本版最重要的订正（v2 的错误前提）**：v2 说"350 未建模字节是 zero-page 临时量/栈/OAM 影子，直通即可"。
 **这是错的**——那三块早已是 Owner（`zero_page_face` 51 B、Page1Residual、OamShadow），不在 350 里。
-302 B 全是**活状态**（对象池尾部 185 B、MotherBrain/skree/杂项 101 B、camera/room_ram/对象池尾余量等），
-**必须给实体字段，不能直通**；另有 48 B `$01D0-$01FF` 是 6502 硬件栈（ephemeral，不归实体）。见 §2.4 与 v3.2 更正。
+302 B 中 278 B 是**实体归属**（对象池尾部 185 B、World/Elevator 杂项重归属后的各实体字段、camera/room_ram 等），
+**必须给实体字段，不能直通**；24 B 是零访问 SpareMem 保留位（v3.3 出账，见 §2.4 与文首 v3.2/v3.3）；
+另有 48 B `$01D0-$01FF` 是 6502 硬件栈（ephemeral，不归实体）。
 
 ---
 
@@ -252,9 +266,10 @@ NES 原版用 zero-page 当"共享寄存器"，各例程反复读写同一批字
 **关键订正**：v2 的 class C"投影时把当时的临时量写回字节"**自相矛盾**——临时量在投影时已消失，
 除非在执行期记录；执行期记录 = 共享可变 scratch = 又是全局容器。**v3 取消该类**：
 zero-page 的 51 B（`$00-$11`）早已是 **Owner**（`zero_page_face.rs:1-60` 声明层），
-它们是**有 typed face 的状态**，不是"投影才存在的字节"。所以实体归属的 302 B 里没有 scratch（见 §2.4）。
+它们是**有 typed face 的状态**，不是"投影才存在的字节"。308 B 实体归属里没有 v2 那种整类 scratch（见 §2.4）；
+但 v3.3 已确认其中含少量只写位与 `$E0-$EF` 声音瞬时指针（docs/spec/sound-ram-face.md §1），按实际取证记，不笼统称活状态。
 
-### 2.4 与 ROM 物理内存的映射（不丢 oracle；**302 B 实体活状态 + 48 B 栈**）
+### 2.4 与 ROM 物理内存的映射（不丢 oracle；**278 B 实体归属 + 24 B 零访问保留 + 48 B 栈**，v3.3）
 
 **接口在 `NesImage` 级，不是 `&[u8; 0x800]`**：Enemy 的 status/type/radius/anim 在 **EnsExtra = WRAM
 `$6AF4`**（`crates/game-core/src/state.rs:102-110` 投影到 `0x6AF4 + slot*16 + off`），只给 2KB RAM 装不出来。
@@ -278,12 +293,14 @@ impl Enemy {
 | | `$0049` | 1 | **Camera**：`SCROLL_DIR=$0049`（`ram_map.rs:75`） | `World`（camera） |
 | | `$004F-$0052` | 4 | **Camera**：`MAP_POS_Y=$004F`/`:308`、`MAP_POS_X=$0050`/`:307`、`SAMUS_SCR_X=$0051`/`:326`、`SAMUS_SCR_Y=$0052`/`:330` | `World`（camera） |
 | | `$00FC/$00FD` | 2 | **Camera**（`camera/mod.rs:96`） | `World`（camera） |
-| **Undeclared 153 B** | `$0097-$00FB` | 101 | **MotherBrain status 联合区 `$0098-$009F` + skree 弹 `$00A0` + 杂项**（`elevator.rs:425`、`update.rs:75`、`elevator.rs:159-160`） | `Elevator` 字段 |
+| **Undeclared 153 B** | `$0097-$00FB` | 101 | **v3.3 重归属**：World 1（$00FA）+ Enemies 25（$0097/$0098-$009F/$00A0-$00AF）+ SharedZp 44（$00B0-$00CF、$00E0-$00E7、$00EA-$00ED）+ Title 6（$00D0-$00D3/$00D7/$00D8）+ Frame 1（$00F0）+ **排除 24**（零访问 SpareMem：$00D4-$00D6/$00D9-$00DF/$00E8-$00E9/$00EE-$00EF/$00F1-$00F9/$00FB） | 见 `docs/spec/entity-ownership-0091-00fb.md` |
 | | `$01D0-$01FF` | 48 | **6502 硬件栈**（`php/pha/jsr/rts` 隐式写；`docs/spec/stack-face-0108.md` §0 段 C） | **排除**（ephemeral，不归实体；v3.2 更正） |
-| | `$0091-$0092` | 2 | elevator（`elevator.rs:425`、`update.rs:75`、`elevator.rs:159-160`） | `Elevator` 字段 |
+| | `$0091-$0092` | 2 | **v3.3 重归属**：$0091 DoorPaletteChangeDir → World；$0092 MetroidOnSamus → Samus | 见 `docs/spec/entity-ownership-0091-00fb.md` |
 | | `$00FE-$00FF` | 2 | ppuctrl_zp / PPUMASK 影子（`room_load.rs:32`、`present_nes/vram.rs:35`、`frame/memory.rs:198`） | `Render` 字段 |
 
-**结论：实体归属的 302 B 里 0 字节是 scratch**——全是活状态，必须给实体字段；48 B 栈是 ephemeral，不进实体（v3.2 更正）。
+**结论（v3.3）**：实体归属 278 B（World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 6 + Frame 1 + Render 2）；
+24 B 零访问 SpareMem 出账；48 B 栈是 ephemeral，不进实体。278 B 中仍有只写位与瞬时 scratch（$E0-$EF），
+不再宣称「全是活状态」。
 （v2 说"350 是 zero-page 临时量/栈/OAM 影子"是**事实错误**：那三块早已是 Owner——
 `zero_page_face.rs:1-60` 51 B、Page1Residual、OamShadow——不在 350 里。）
 
