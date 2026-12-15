@@ -50,7 +50,7 @@ fn object_check_move_vertical(mem: &mut Manager) -> bool {
     let ry = mem.samus().radius_y(); // Objects.radiusY（typed 访问器）
     let x = pos.x;
     let hi = pos.hi; // Samus.hi（$30C——Object 结构字节锚 F186 `BD 0C 03`）
-    let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);
+    let rx = mem.samus().radius_x();
     let mut check_y = y.wrapping_add(ry); // 向下查撞点=y+radiusY（asm E7AD/E90F）
     if rx == 0 {
         return true; // asm CheckMoveVertical `bne Lx198/sec/rts`（radiusX=0⇒跳过检）
@@ -128,7 +128,7 @@ pub(crate) fn vertical_span_cols(x: u8, rx: u8) -> (u8, u32) {
 }
 
 pub fn vert_accelerate(mem: &mut Manager) {
-    if mem.read_ram(SAMUS_ACCEL_Y) != 0 {
+    if mem.samus().accel_y() != 0 {
         return; // 空中——`bne @dontStartFalling`
     }
     mem.samus().set_horz_speed_max(0x18); // 最大跑速 1.5px（R-mv 跑速面）
@@ -139,17 +139,16 @@ pub fn vert_accelerate(mem: &mut Manager) {
         return; // 受阻（地上）——@dontStartFalling 不设重力
     }
     samus_collision_with_solid_entities(mem); // D976（asm :5117——壳已端口）
-    if mem.read_ram(crate::ram_map::SAMUS_ON_ELEVATOR) != 0
-        || mem.read_ram(crate::samus::physics::ON_FROZEN_ENEMY) != 0
+    if mem.samus().on_elevator() || mem.on_frozen_enemy() != 0
     {
         return;
     }
     // 双旗门（D976 内部置位后检查）
-    // if mem.samus().on_elevator() != 0 || mem.read_ram(ON_FROZEN_ENEMY) != 0 { return; }
+    // if mem.samus().on_elevator() != 0 || mem.on_frozen_enemy() != 0 { return; }
     // 【goal-r11】asm E37A：受阻（地上）⇒@dontStartFalling **不设重力**。旧形落地清
     // accelY=0→下帧 accelY==0→再设重力→弹跳（accelY 交替 1A/00）。修=受阻不设重力
     // （object_check_move_down false=固实=受阻⇒return 已有），此处仅"不阻"时设。
-    mem.write_ram(SAMUS_ACCEL_Y, 0x1A); // 落体重力（E37A）
+    mem.samus().set_accel_y(0x1A); // 落体重力（E37A）
 }
 
 #[cfg(test)]
@@ -761,6 +760,22 @@ mod tests {
         m.write_ram(SAMUS_RADIUS_Y, 0x10); // y+ry=0x50 → &7=0 → 对齐
         vert_accelerate(&mut m); // r26 collision 已端口（零爆！）
         assert_eq!(m.samus().horz_speed_max(), 0x18); // maxspeed 已初始化
+    }
+    /// 双旗门读点（samus S2）：VertAccelerate 双旗门 `on_elevator() || on_frozen_enemy()`
+    /// 放行路径自证——旗清后（D976 无条件清双旗）门不拦截 ⇒ accel_y←0x1A。
+    ///
+    /// 说明（诚实边界）：现行 port 下 $007D(OnFrozenEnemy) 在门读点前被 D976 清 0、
+    /// 冻敌环不重设该旗，故「$007D=1 ⇒ 门拦截」方向**不可达**，本测只覆盖「旗清 ⇒ 门放行」。
+    /// on_frozen_enemy 访问器**读地址正确性**（mutation④ 敏感性）由 frame/memory.rs 的
+    /// `on_frozen_enemy_reads_007d` 直接读写自证覆盖（不落裸字面写，避免 arch-coupling 新增依赖）。
+    #[test]
+    fn vert_accelerate_double_flag_gate_passes_when_flags_clear() {
+        let mut m = Manager::default();
+        m.write_ram(SAMUS_ACCEL_Y, 0); // 地面（accelY==0 才进初始化）
+        m.write_ram(SAMUS_Y, 0x40);
+        m.write_ram(SAMUS_RADIUS_Y, 0x10); // y+ry=0x50 → &7=0 → 对齐
+        vert_accelerate(&mut m); // D976 清双旗后，门读 $007D=0/$0307=0 ⇒ 放行
+        assert_eq!(m.samus().accel_y(), 0x1A, "旗清 ⇒ 双旗门放行，置重力 0x1A");
     }
 }
 

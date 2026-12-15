@@ -17,7 +17,7 @@
 //! （Object 结构首字段——constants_ram `.struct Object` 内容锚）。
 
 use crate::state::Manager; // G11 破环：类型层直取（原经 frame/）
-use crate::ram_map::{IS_SAMUS, PAGE_INDEX, SAMUS_STATUS};
+use crate::ram_map::SAMUS_STATUS;
 
 /// Samus 处理态（GoSamusHandler 表序自证——asm `.word` 10 项）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,9 +81,9 @@ impl SamusHandler {
 /// UpdateSamus（asm :2705 内容锚）：PageIndex=0/IsSamus=1→处理→IsSamus=0。
 pub fn update_samus(mem: &mut Manager) {
     mem.set_page_index(0); // `ldx #$00/stx PageIndex`
-    mem.write_ram(IS_SAMUS, 1); // `inx/stx IsSamus`
+    mem.set_is_samus(true); // `inx/stx IsSamus`
     go_samus_handler(mem);
-    mem.write_ram(IS_SAMUS, 0); // `dec IsSamus`
+    mem.set_is_samus(false); // `dec IsSamus`
 }
 
 /// GoSamusHandler 分发壳（asm :2716 族内容锚）：status 位 7=站立直入；否则表序分派。
@@ -151,7 +151,7 @@ fn set_samus_run_accel(mem: &mut Manager, x: u8) {
 /// （Table06=Jump 动画族）；无键⇒中立跳族（上行/落地/非中立跳返→StopHorzMovement）。
 fn samus_run_check_horz_movement_midair(mem: &mut Manager) {
     use button::*;
-    let joy = mem.read_ram(crate::ram_map::JOY1_STATUS);
+    let joy = mem.joy1_status();
     let input = joy & (RIGHT | LEFT);
     if input != 0 {
         let x = bit_scan(input);
@@ -163,7 +163,7 @@ fn samus_run_check_horz_movement_midair(mem: &mut Manager) {
         if mem.samus().anim_reset_index() == OBJ_ANIM_SAMUS_SALTO {
             return;
         }
-        mem.write_ram(crate::ram_map::SAMUS_DIR, x); // stx SamusDir
+        mem.set_samus_dir(x); // stx SamusDir
         // 【卡 E D1（animi-divergence-collide-f800.md §11）】asm CF88 pressed 尾
         // （prg7_engine.asm:3404-3409）：`stx SamusDir / lda Table06+1,x / jmp SetSamusAnim`
         // ——Table06（:3566-3568）=**0x0C×3**（ObjAnim_SamusJump 三连）⇒ **SetSamusAnim
@@ -185,8 +185,8 @@ fn samus_run_check_horz_movement_midair(mem: &mut Manager) {
     }
     // StopHorzMovement（$CFB7）
     mem.samus().set_accel_x(0);
-    mem.write_ram(crate::samus::physics::SAMUS_SPEED_X_I, 0);
-    mem.write_ram(crate::samus::physics::SAMUS_SPEED_X_F, 0);
+    mem.samus().set_speed_x(0);
+    mem.samus().set_speed_sub_pixel_x(0);
 }
 
 /// LCF2E（**asm 内容锚** `: 07:CF2E`——r26）：Samus.isHit 判（固实实体接触）→贴墙反应。
@@ -210,8 +210,8 @@ fn solid_entity_response(mem: &mut Manager) {
     }
     // StopHorzMovement（CF55 族）：清水平动量
     mem.samus().set_accel_x(0);
-    mem.write_ram(crate::samus::physics::SAMUS_SPEED_X_I, 0);
-    mem.write_ram(crate::samus::physics::SAMUS_SPEED_X_F, 0);
+    mem.samus().set_speed_x(0);
+    mem.samus().set_speed_sub_pixel_x(0);
 }
 
 /// SamusRun（**asm 内容锚** `SamusRun: ; 07:CCC2`）——**地面/空中双径**
@@ -229,7 +229,7 @@ pub fn samus_run(mem: &mut Manager) {
     if accel_y != 0 {
         // ==== 空中径（samL01-06）====
         let disp = mem.samus().jump_displacement();
-        let speed_y_i = mem.read_ram(super::physics::SAMUS_SPEED_Y_I);
+        let speed_y_i = mem.samus().speed_y() as u8;
         if speed_y_i & 0x80 == 0 {
             // 下落：位移<$18→unspin（Jump 动画）
             if disp < 0x18 {
@@ -242,10 +242,10 @@ pub fn samus_run(mem: &mut Manager) {
                     mem.samus().set_anim_reset_index(OBJ_ANIM_SAMUS_SALTO);
                 }
                 if disp >= 0x20 {
-                    if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP != 0 {
+                    if mem.joy1_status() & UP != 0 {
                         mem.samus().set_anim_reset_index(OBJ_ANIM_SAMUS_JUMP_PNT_UP);
                     }
-                    if mem.read_ram(crate::ram_map::JOY1_STATUS) & A == 0 {
+                    if mem.joy1_status() & A == 0 {
                         super::physics::stop_vert_movement(mem); // D147（已全折）
                     }
                 }
@@ -256,7 +256,7 @@ pub fn samus_run(mem: &mut Manager) {
             mem.samus().set_anim_reset_index(OBJ_ANIM_SAMUS_JUMP);
         }
         // samL05（CD0E）：熔岩跳判
-        if mem.read_ram(crate::ram_map::SAMUS_IN_LAVA) != 0
+        if mem.in_lava() != 0
             && mem.joy1_change() & 0x80 != 0
         {
             // LCD40（:3110（audit（D002 族）））：SetSamusJump+SamusHorzSpeedMax←$12
@@ -275,8 +275,8 @@ pub fn samus_run(mem: &mut Manager) {
         return;
     }
     // ==== 地面径（samL07-12）====
-    if mem.read_ram(crate::ram_map::SAMUS_ON_ELEVATOR) == 0 {
-        set_samus_run_accel(mem, mem.read_ram(crate::ram_map::SAMUS_DIR)); // CCB7
+    if !mem.samus().on_elevator() {
+        set_samus_run_accel(mem, mem.samus_dir()); // CCB7
     }
     // samL08：SamusRun_SetAnim（CDBF——run 动画置位；aim 变⇒尾跳 3 帧延迟径）
     if samus_run_set_anim(mem) {
@@ -300,15 +300,15 @@ pub fn samus_run(mem: &mut Manager) {
     // FIRE 判（CD4B：`ora Joy1Retrig/asl/bpl`——bit6（B 键族））⇒SamusRun_Fire（CDD7）
     // 【打不死根修（2026-11-01 自跑实证 sc-shoot-kill：全程 $03D0=0——弹从未生成！）】
     // 旧形=占位臂记账（不发射）⇒跑动开火死。正解=FireSamusProjectile（D1EE）+RunFire 动画。
-    if (mem.joy1_change() | mem.read_ram(crate::title::state::JOY1_RETRIG)) & 0x40 != 0 {
+    if (mem.joy1_change() | mem.joy1_retrig()) & 0x40 != 0 {
         fire_samus_projectile(mem); // D1EE（SamusRun_Fire :3055-3057 `jsr FireSamusProjectile`）
         // RunFire 动画（:3058-3063）：¬UP⇒animIndex←RunFire(0x22（$8594-$8572）)
-        if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP == 0 {
+        if mem.joy1_status() & UP == 0 {
             mem.samus().set_anim_index(0x22);
         }
     }
     // samL11：无方向键⇒SetSamusStand（CF55——停跑站姿；无脚步件 CF5D 折叠（SFX 随件））
-    let input = mem.read_ram(crate::ram_map::JOY1_STATUS) & (RIGHT | LEFT);
+    let input = mem.joy1_status() & (RIGHT | LEFT);
     if input == 0 {
         set_samus_stand_no_footstep(mem);
         mem.regs.a = 3;
@@ -317,8 +317,8 @@ pub fn samus_run(mem: &mut Manager) {
     }
     // samL12：BitScan→方向判⇒转身（SetSamusRun——CC98）
     let x = bit_scan(input);
-    if x != mem.read_ram(crate::ram_map::SAMUS_DIR) {
-        mem.write_ram(crate::ram_map::SAMUS_DIR, x);
+    if x != mem.samus_dir() {
+        mem.set_samus_dir(x);
         set_samus_run(mem); // CC98（转身：Front 动画过渡+Run 动画+加速）
     }
     mem.regs.a = 3;
@@ -335,6 +335,7 @@ pub fn samus_run(mem: &mut Manager) {
 /// undeclared 段），没有 typed 域可挂；`ram_map.rs` 也无法新增常量（该文件的
 /// `undeclared.refs` 按行号定位，插行会让 `nes-map` 门禁误报）。故地址收敛在本文件单点，
 /// 只经下面两个 helper 访问，不散落裸字面量。
+#[cfg(test)]
 const WALK_SOUND_DELAY: u16 = 0x0053;
 
 /// `07:CD2B`（`samL08` 尾件）：`dec WalkSoundDelay`（`CD2E` `C6 53 D0 07`）；
@@ -349,22 +350,20 @@ const WALK_SOUND_DELAY: u16 = 0x0053;
 fn walk_sound_tick(mem: &mut Manager) {
     /// `sfxNoise_SamusWalk = %00001000`（`constants.asm:149`；`07:CB96 lda #$08`）。
     const SFX_NOISE_SAMUS_WALK: u8 = 0x08;
-    let addr = WALK_SOUND_DELAY;
-    let wd = mem.read_ram(addr);
+    let wd = mem.walk_sound_delay();
     if wd.wrapping_sub(1) == 0 {
-        mem.write_ram(addr, 0x09);
+        mem.set_walk_sound_delay(0x09);
         // `jsr SFX_SamusWalk`（07:CD36）→ `07:CB96`：置 noise-init 旗 bit3。
         crate::sound::hook::set_sfx_noise_init(mem, SFX_NOISE_SAMUS_WALK);
         crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0xCB96));
     } else {
-        mem.write_ram(addr, wd.wrapping_sub(1));
+        mem.set_walk_sound_delay(wd.wrapping_sub(1));
     }
 }
 
 /// `SetSamusRun` 的 `lda #$09 / sta WalkSoundDelay`（`prg7_engine.asm:2825-2826`）。
 fn set_walk_sound_delay(mem: &mut Manager, v: u8) {
-    let addr = WALK_SOUND_DELAY;
-    mem.write_ram(addr, v);
+    mem.set_walk_sound_delay(v);
 }
 
 /// 供单测读回（生产路径无需读点：原版该字节只自读自写）。
@@ -376,7 +375,7 @@ fn walk_sound_delay(mem: &Manager) -> u8 {
 
 fn samus_run_set_anim(mem: &mut Manager) -> bool {
     use button::*;
-    let x = if mem.read_ram(crate::ram_map::JOY1_STATUS) & UP != 0 { 1usize } else { 0 };
+    let x = if mem.joy1_status() & UP != 0 { 1usize } else { 0 };
     let anim = [OBJ_ANIM_SAMUS_RUN, OBJ_ANIM_SAMUS_RUN_PNT_UP][x];
     if anim == mem.samus().anim_reset_index() {
         return false;
@@ -402,7 +401,7 @@ fn samus_run_set_anim(mem: &mut Manager) -> bool {
 /// `CheckHorizontalWaveBulletFire ; 07:D359` / `CheckVerticalWaveBulletFire ; 07:D38A`：
 /// 有波束且非导弹模式 ⇒ `WeaponWaveDir←dir(横 SamusDir/竖 $02)`、`InstrTimer←0`、`animDelay←0`、
 /// `InstrID←(y<32 ? $0C : 0)`、`status←wa_WaveBeam($02)`、`anim←ObjAnim_WaveBeam($7D)` + `SFX_WaveFire`。
-fn apply_wave_beam(mem: &mut Manager, slot: u8, base: u16, dir: u8) {
+fn apply_wave_beam(mem: &mut Manager, slot: u8, dir: u8) {
     if mem.samus_gear() & 0x40 == 0 || mem.missile_toggle() != 0 {
         return;
     }
@@ -462,7 +461,7 @@ fn fire_samus_projectile(mem: &mut Manager) {
     // `jsr FireSamusProjectileForwards`（**直接跳向 Forwards，不经过 UP 判**）。
     // 旧形把 Forwards 的实体写在分派器里、空中径改调分派器 ⇒ 空中按住 UP 射击被
     // 错判成竖射（6725M f1784 弹道分叉：emu 向右飞 / rust 向上飞）。
-    if mem.read_ram(crate::ram_map::JOY1_STATUS) & 0x08 != 0 {
+    if mem.joy1_status() & 0x08 != 0 {
         fire_samus_projectile_upwards(mem);
         return;
     }
@@ -476,22 +475,27 @@ fn fire_samus_projectile_forwards(mem: &mut Manager) {
     // SearchOpenSamusProjectileslot（D1F7）：找 status==0 槽
     let mut slot: Option<u8> = None;
     for s in [0xD0u8, 0xE0, 0xF0] {
-        if mem.read_ram(0x0300 + s as u16) == 0 {
+        if mem.object(s >> 4).status() == 0 {
             slot = Some(s);
             break;
         }
     }
     let Some(slot) = slot else { return; }; // 无空槽（bne @exit）
-    let base = 0x0300u16 + slot as u16;
+    // Object 槽号换算（$D0→13 / $E0→14 / $F0→15），等价旧形 `0x0300 + slot` 基址。
+    let obj_slot = slot >> 4;
     // InitBullet（D2EB）：status+=1/radiusY=2/radiusX=2/anim=RegularBullet
-    mem.write_ram(base, mem.read_ram(base).wrapping_add(1));
-    mem.write_ram(base + 1, 2); // radiusY
-    mem.write_ram(base + 2, 2); // radiusX
-    mem.write_ram(base + 5, 0x1B); // RegularBullet（$858D-$8572（弹形态 ① 修））
-    mem.write_ram(base + 6, 0x1B); // animIndex
-    mem.write_ram(base + 4, 0); // animDelay
+    {
+        let mut o = mem.object(obj_slot);
+        let st = o.status();
+        o.set_status(st.wrapping_add(1));
+        o.set_radius_y(2); // radiusY
+        o.set_radius_x(2); // radiusX
+        o.set_anim_reset_index(0x1B); // RegularBullet（$858D-$8572（弹形态 ① 修））
+        o.set_anim_index(0x1B); // animIndex
+        o.set_anim_delay(0); // animDelay
+    }
     // 束形态：波束/冰束先于导弹判定（asm 序 InitBullet→Wave→Ice→…→Missile）
-    apply_wave_beam(mem, slot, base, mem.samus_dir() & 1);
+    apply_wave_beam(mem, slot, mem.samus_dir() & 1);
     apply_ice_beam(mem, slot);
     // MissileToggle≠0 ⇒ 本次发射是导弹（`CheckHorizontalMissileLaunch ; 07:D315`）
     if mem.missile_toggle() != 0 {
@@ -499,30 +503,36 @@ fn fire_samus_projectile_forwards(mem: &mut Manager) {
         apply_missile_launch(mem, slot, if d == 0 { 0x8D } else { 0x8B });
     } else {
         // DieDelay=0x0C
-        mem.write_ram(base + 0x0F, 0x0C);
+        mem.object(obj_slot).set_die_delay(0x0C);
     }
     // speedX=BulletSpeedXTable[SamusDir]（±4）
-    let dir = mem.read_ram(crate::ram_map::SAMUS_DIR);
-    mem.write_ram(base + 9, if dir & 1 == 0 { 4 } else { 0xFC }); // speedX
-    mem.write_ram(base + 8, 0); // speedY=0
-    mem.write_ram(base + 0x0B, 1); // onScreen=1
+    let dir = mem.samus_dir();
+    {
+        let mut o = mem.object(obj_slot);
+        o.set_speed_x(if dir & 1 == 0 { 4i8 } else { 0xFCu8 as i8 }); // speedX
+        o.set_speed_y(0); // speedY=0
+        o.set_on_screen(1); // onScreen=1
+    }
     // PlaceBulletAtArmCannon（**asm 内容锚** `PlaceBulletAtArmCannon: ; 07:D306`）：
     // 子弹置 arm cannon 处=Samus 位置+偏移（ApplySpeedToPosition）。偏移 index=
     // (bullet.status*2|SamusDir)&3→BulletForwardsOffsetXTable[$0C,−$0C,$08,−$08]
     // （wave=±$0C/power-ice-missile=±$08）；Y=−$06（Temp04_SpeedY）。
     // 【goal-r16 修】旧漏此径→子弹滞 (0,0)（emu 置 arm cannon 处移动）。
-    let sy = mem.read_ram(crate::ram_map::SAMUS_Y);
+    let sy = mem.samus().y();
     let sx = mem.samus().x(); // typed 访问器（Object 结构 x）
-    let shi = mem.read_ram(crate::ram_map::SAMUS_HI);
-    let status = mem.read_ram(base); // 子弹 status（status+=1 后——1=常规光束）
+    let shi = mem.samus().hi();
+    let status = mem.object(obj_slot).status(); // 子弹 status（status+=1 后——1=常规光束）
     let idx = (((status << 1) | (dir & 1)) & 3) as usize; // D210 asl/ora SamusDir/and #3
     let offset_x = [0x0Cu8, 0xF4, 0x08, 0xF8][idx]; // BulletForwardsOffsetXTable（有符号）
-    mem.write_ram(base + 0x0D, sy.wrapping_sub(6)); // bullet.y = Samus.y − 6
-    mem.write_ram(base + 0x0E, sx.wrapping_add(offset_x)); // bullet.x = Samus.x + offset
-    mem.write_ram(base + 0x0C, shi); // bullet.hi = Samus.hi
+    {
+        let mut o = mem.object(obj_slot);
+        o.set_y(sy.wrapping_sub(6)); // bullet.y = Samus.y − 6
+        o.set_x(sx.wrapping_add(offset_x)); // bullet.x = Samus.x + offset
+        o.set_hi(shi); // bullet.hi = Samus.hi
+    }
     // ROM `07:D260-D266`：`ldx Objects.0.status,y / dex / bne @exit / jsr SFX_BulletFire`
     // ⇒ **仅 status==1（普通束）** 置 `$0681|=0x10`；波/冰已改 status=2/3，在各自分支置位。
-    if mem.read_ram(base) == 1 {
+    if mem.object(obj_slot).status() == 1 {
         mem.or_sfx_sq1_init(0x10); // SFX_BulletFire（sfxSQ1_BulletFire）
     }
     // Forwards @exit（$D269）：animIndex←ObjAnim_SamusStandFire(0x09（$857B-$8572）)
@@ -537,48 +547,58 @@ fn fire_samus_projectile_forwards(mem: &mut Manager) {
 fn fire_samus_projectile_upwards(mem: &mut Manager) {
     let mut slot: Option<u8> = None;
     for s in [0xD0u8, 0xE0, 0xF0] {
-        if mem.read_ram(0x0300 + s as u16) == 0 {
+        if mem.object(s >> 4).status() == 0 {
             slot = Some(s);
             break;
         }
     }
     let Some(slot) = slot else { return; };
-    let base = 0x0300u16 + slot as u16;
-    mem.write_ram(base, mem.read_ram(base).wrapping_add(1));
-    mem.write_ram(base + 1, 2);
-    mem.write_ram(base + 2, 2);
-    mem.write_ram(base + 5, 0x1B); // RegularBullet（$858D-$8572（弹形态 ① 修））
-    mem.write_ram(base + 6, 0x1B);
-    mem.write_ram(base + 4, 0);
-    apply_wave_beam(mem, slot, base, 0x02); // 竖发：dir=$02
+    let obj_slot = slot >> 4;
+    {
+        let mut o = mem.object(obj_slot);
+        let st = o.status();
+        o.set_status(st.wrapping_add(1));
+        o.set_radius_y(2);
+        o.set_radius_x(2);
+        o.set_anim_reset_index(0x1B); // RegularBullet（$858D-$8572（弹形态 ① 修））
+        o.set_anim_index(0x1B);
+        o.set_anim_delay(0);
+    }
+    apply_wave_beam(mem, slot, 0x02); // 竖发：dir=$02
     apply_ice_beam(mem, slot);
     // MissileToggle≠0 ⇒ 竖发导弹（`CheckVerticalMissileLaunch ; 07:D340`，anim=0x8F）
     if mem.missile_toggle() != 0 {
         apply_missile_launch(mem, slot, 0x8F);
     } else {
-        mem.write_ram(base + 0x0F, 0x0C);
+        mem.object(obj_slot).set_die_delay(0x0C);
     }
-    mem.write_ram(base + 8, 0xFC); // speedY←$FC（上）
-    mem.write_ram(base + 9, 0); // speedX←0
-    mem.write_ram(base + 0x0B, 1);
+    {
+        let mut o = mem.object(obj_slot);
+        o.set_speed_y(0xFCu8 as i8); // speedY←$FC（上）
+        o.set_speed_x(0); // speedX←0
+        o.set_on_screen(1);
+    }
     // 纵臂炮位放：`BulletUpwardsOffsetXTable ; 07:D2E7 = [$01, -$01]`（按 SamusDir）、
     // `BulletUpwardsOffsetYTable ; 07:D2E9 = [-$14, -$10]`（按 status&1）——两表都由
     // `PlaceBulletAtArmCannon ; 07:D306` 以 `ApplySpeedToPosition` 加一次。
     // 【r9 修】旧形写 ±$04 / −$08,−$04（把 speedS 当偏移表），竖射出生点因此低 12px、
     // 右 3px：emu f1293 弹 (77,177)=Samus(76,193)+($01,−$10) 命中槽 $0454 isHit=0x20，
     // rust 弹 (80,189) 差 21px 打不到 ⇒ any% 首分歧（0001 frame divergence）。
-    let dir = mem.read_ram(crate::ram_map::SAMUS_DIR) & 1;
-    let status = mem.read_ram(base);
+    let dir = mem.samus_dir() & 1;
+    let status = mem.object(obj_slot).status();
     let off_x: u8 = if dir == 0 { 0x01 } else { 0xFF }; // UpwardsOffsetX[Dir] = $01/-$01
     let off_y: u8 = if status & 1 == 0 { 0xEC } else { 0xF0 }; // UpwardsOffsetY[status&1] = -$14/-$10
-    let sy = mem.read_ram(crate::ram_map::SAMUS_Y);
+    let sy = mem.samus().y();
     let sx = mem.samus().x();
-    let shi = mem.read_ram(crate::ram_map::SAMUS_HI);
-    mem.write_ram(base + 0x0D, sy.wrapping_add(off_y));
-    mem.write_ram(base + 0x0E, sx.wrapping_add(off_x));
-    mem.write_ram(base + 0x0C, shi);
+    let shi = mem.samus().hi();
+    {
+        let mut o = mem.object(obj_slot);
+        o.set_y(sy.wrapping_add(off_y));
+        o.set_x(sx.wrapping_add(off_x));
+        o.set_hi(shi);
+    }
     // ROM `07:D260-D266` 同款：仅普通束（status==1）置 `$0681|=0x10`。
-    if mem.read_ram(base) == 1 {
+    if mem.object(obj_slot).status() == 1 {
         mem.or_sfx_sq1_init(0x10); // SFX_BulletFire（sfxSQ1_BulletFire）
     }
     // 上射 @exit（$D2CC-$D2DC）：**不是** Forwards 的 StandFire——按离地与否选表
@@ -613,15 +633,15 @@ fn set_samus_jump_anim(mem: &mut Manager, anim: u8) {
     mem.samus().set_anim_index(anim.wrapping_sub(1));
     mem.samus().set_anim_delay(4);
     mem.samus().set_jump_displacement(0);
-    mem.write_ram(super::physics::SAMUS_SPEED_Y_I, 0xFC);
+    mem.samus().set_speed_y(0xFCu8 as i8);
     // ROM `07:CFF0: jsr sub_CBAC`（= `lda #$02; ldx #1; ora $0681; sta`）——起跳置
     // `SFXSQ1InitFlags` bit1；SFX 数据/处理器已端口（`sound/mod.rs samus_jump_sfx_init`）。
     mem.or_sfx_sq1_init(0x02); // SFX_SamusJump（sfxSQ1_SamusJump）
     // 【goal-r10+CFC3 Lx017/18（audit §3）】重力常数：$18=普通/$12=高跳齿轮
     // （低重力=高跳）——入口一次性。
-    let gear = mem.read_ram(crate::ram_map::SAMUS_GEAR);
-    mem.write_ram(crate::ram_map::SAMUS_ACCEL_Y,
-                  if gear & crate::ram_map::gear::HIGHJUMP != 0 { 0x12 } else { 0x18 });
+    let gear = mem.samus_gear();
+    mem.samus()
+        .set_accel_y(if gear & crate::ram_map::gear::HIGHJUMP != 0 { 0x12 } else { 0x18 });
 }
 
 /// `SetSamusExplode ; 07:CC8B`：**死亡爆炸起手**——`SamusJumpDsplcmnt←$50`（asm 自注
@@ -665,7 +685,7 @@ fn set_samus_run(mem: &mut Manager) {
     };
     let anim = [OBJ_ANIM_SAMUS_RUN, OBJ_ANIM_SAMUS_RUN_PNT_UP][x];
     mem.samus().set_anim_reset_index(anim);
-    let dir = mem.read_ram(crate::ram_map::SAMUS_DIR);
+    let dir = mem.samus_dir();
     set_samus_run_accel(mem, dir);
 }
 
@@ -2616,7 +2636,7 @@ mod tests_shoot_aim {
         let mut m = Manager::default();
         m.set_samus_gear(0x40); // 波束
         m.write_ram(SFX_SQ1_INIT, 0);
-        apply_wave_beam(&mut m, 0, 0, 0);
+        apply_wave_beam(&mut m, 0, 0);
         assert_eq!(
             m.read_ram(SFX_SQ1_INIT) & 0x01,
             0x01,

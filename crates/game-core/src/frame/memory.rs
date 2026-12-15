@@ -262,6 +262,32 @@ mod tests {
 
     use super::*;
 
+    /// 【samus S2 固定地址观察（2026-12 批5）】`set_is_samus` 必须写 `$0055` 且值 1/0。
+    /// 断言用固定字面地址（不经访问器自身），防地址漂移；setter-only 故只验写口。
+    #[test]
+    fn set_is_samus_writes_0055() {
+        let mut m = Manager::default();
+        assert_eq!(m.read_ram(0x0055), 0, "初值 0");
+        m.set_is_samus(true);
+        assert_eq!(m.read_ram(0x0055), 1, "true → $0055=1");
+        m.set_is_samus(false);
+        assert_eq!(m.read_ram(0x0055), 0, "false → $0055=0");
+    }
+
+    /// 【samus S2 读地址自证（2026-12 批5）】`on_frozen_enemy()` 必须读 `$007D`。
+    ///
+    /// 写用固定字面地址（不经访问器），读经访问器——地址漂移（误读 `$007C` 等）会令读值
+    /// 与字面写值不符而红。frame/memory.rs 不在 ARCH_COUPLING_DIRS 且对 no-raw-addr /
+    /// raw-surface 豁免，字面地址自证不牵动任何棘轮。注：生产面 D976 在双旗门读点前清
+    /// `$007D`，故门拦截路径在现行 port 不可达，本测只证「访问器读哪个地址」这一契约。
+    #[test]
+    fn on_frozen_enemy_reads_007d() {
+        let mut m = Manager::default();
+        assert_eq!(m.read_ram(0x007D), 0, "初值 0");
+        m.write_ram(0x007D, 1);
+        assert_eq!(m.on_frozen_enemy(), 1, "on_frozen_enemy 读 $007D=1");
+    }
+
     /// 寄存器面不漏 RAM 镜像（write_ram 的 &0x7FF 归一会把 $2000 漏进 $0000——
     /// tick_frame 测试实抓回归案；寄存器面唯一入口=write_io）。
     #[test]
@@ -788,6 +814,51 @@ impl Manager {
     /// `SamusDir=$004D`——0=右 1=左（大地图方向位）。
     pub fn samus_dir(&self) -> u8 {
         self.read_ram(crate::ram_map::SAMUS_DIR)
+    }
+
+    // ===== samus 域 S2 typed 访问器（第 5 批，2026-12）=====
+    // 地址常量就地钉死在本豁免文件（不插 ram_map.rs，避免牵动其他消费者）；变异判据可
+    // 直接改下方字面地址。本文件对 raw-surface / no-raw-addr / arch-coupling 全豁免。
+    const ADDR_IS_SAMUS: u16 = 0x0055;
+    const ADDR_JOY1_STATUS: u16 = 0x0014;
+    const ADDR_SAMUS_DIR: u16 = 0x004D;
+    const ADDR_SAMUS_IN_LAVA: u16 = 0x0064;
+    const ADDR_ON_FROZEN_ENEMY: u16 = 0x007D;
+    const ADDR_WALK_SOUND_DELAY: u16 = 0x0053;
+
+    /// `IsSamus=$0055`——`UpdateSamus` 进 handler 前置 1、返回后清 0
+    /// （`SamusEngine: ; 04:971B` `stx $0055` / `dec $0055`）。
+    /// setter-only：全仓无生产读点（spec §4.1），getter 延后，避免死 API。
+    pub fn set_is_samus(&mut self, on: bool) {
+        self.write_ram(Self::ADDR_IS_SAMUS, on as u8);
+    }
+
+    /// `Joy1Status=$0014`——当前按住按键位图（bit7=A … bit0=Right，`CR:489`）。
+    pub fn joy1_status(&self) -> u8 {
+        self.read_ram(Self::ADDR_JOY1_STATUS)
+    }
+
+    /// `SamusDir=$004D` 写口（0=右 1=左）；读口见 [`Self::samus_dir`]。
+    pub fn set_samus_dir(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_SAMUS_DIR, v);
+    }
+
+    /// `SamusInLava=$0064`——1=在熔岩（`CR:596`）。
+    pub fn in_lava(&self) -> u8 {
+        self.read_ram(Self::ADDR_SAMUS_IN_LAVA)
+    }
+
+    /// `OnFrozenEnemy=$007D`——1=站在冻结敌（`CR:647`；`VertAccelerate` 双旗门读点）。
+    pub fn on_frozen_enemy(&self) -> u8 {
+        self.read_ram(Self::ADDR_ON_FROZEN_ENEMY)
+    }
+
+    /// `WalkSoundDelay=$0053`——走路音效倒计时（`CR:568` `db ;$53`）。
+    pub fn walk_sound_delay(&self) -> u8 {
+        self.read_ram(Self::ADDR_WALK_SOUND_DELAY)
+    }
+    pub fn set_walk_sound_delay(&mut self, v: u8) {
+        self.write_ram(Self::ADDR_WALK_SOUND_DELAY, v);
     }
 
     /// `MissileCount=$6879`（WRAM）。
