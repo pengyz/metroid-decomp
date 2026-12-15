@@ -1,6 +1,6 @@
 # sound 批（第 4 批）S1 — 声音 RAM 面字段契约与访问器面
 
-状态：**S1 复核 fail → 已按复核清单订正（B1/B2/M1-M4/m1-m8），待复审**；本批未关闭。
+状态：**本批关闭**（S1 契约经两轮独立复核 fail→pass；S2 实现 `4c148010` 经实施方自验 + 5 条变异实测；S4/S5 读数见 §7.1）。
 范围裁定见 `docs/design/ram-layer-retirement-plan.md` 第 4 批行；本文只裁「字段 / 访问器 / 迁移与验收」，不改行为。
 
 ## 1. 范围
@@ -181,15 +181,27 @@
    - `music_channel_base(ch)` 对 ch=0..3 分别读 `$0630/$0632/$0634/$0636`（写哨兵到对应字节再断言）；
    - `EndOrLoopMusic` 分支：`$062C==0` ⇒ `$068D←0`；`$062C≠0` ⇒ `$065D←$068D`
      （构造法：`$0630/$0631←45090(0xB022)`、`$0638←28`（流长-1）、`$0640←1`、`$062B←0x0B`、`$068D←0x10`，
-     其余通道基址 0 ⇒ `song_end=true`；否则分支永不触达）；
+     其余通道基址 0 ⇒ `song_end=true`；**实现为直调 `end_or_loop_music(mem)`**（生产路径仍由 `continue_music_face` 在 `song_end` 时调用，asm 语义不变））；
    - `set_apu_register_ptr(0x00,0x40)` + `set_sfx_data_ptr(low,0xB2)` 后 `$E0-$E3` 逐字节等于 asm 形。
-2. **变异必红**（每条给出实测读数）：`$0680` RMW 的 `|`→`&`；`music_channel_base` 的 `ch*2`→`ch*3`；
-   `EndOrLoop` 的 `$062C` 判零反转；`set_apu_register_ptr` 的 lo/hi 互换。
+2. **变异必红**（实测读数，5/5 全红）：`$0680` RMW `|`→`&` ⇒ `noise_init_rmw_uses_or_of_existing_value` 1 红；
+   `music_channel_base` 的 `ch*2`→`ch*3`（getter+setter 同改）⇒ 1 红；`end_or_loop_music` 判零反转 ⇒ 2 红；
+   `set_music_loop_flags(cont)`→`(!cont)` ⇒ 1 红；`set_apu_register_ptr` lo/hi 互换 ⇒ 1 红。
 3. `python3 tools/raw_surface.py --write` 后总数 = **835**，且与手工差值（-11）一致。
 4. `python3 gates/cli.py check`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（TOLERATED 项见 §7.3，属既有非本批）。
-5. `python3 gates/cli.py trace` 不回退；L4 smoke 三案（`shootprobe`、`door-transition`、`leftwalk`）读数不劣于迁移前。
+5. `python3 gates/cli.py trace` 不回退（实测 26 条用例 1 失败记账容忍，`samus-move3` 0 字节缓存，非本批引入）；
+   L4 smoke 三案读数不劣于迁移前（实测见 §7.1）。
 
 ## 7. 已知偏差与风险
+
+### 7.1 S4/S5 读数（`4c148010`）
+
+- `cargo test -p game-core --lib` = **1299 通过**（新增 8 测）；`cargo test --workspace` 全绿；
+  `rust_test_count` 基线 **1492 → 1503**（`baseline update` 留痕，确认无回退）。
+- `python3 gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`raw_surface` **846 → 835**（`sound/hook.rs` 20→9，手工差值 -11）。
+- `python3 gates/cli.py trace`：26 条用例、1 失败记账容忍（`samus-move3.frames.jsonl` 0 字节，既有非本批）。
+- L4 smoke（emu 腿复用既有缓存，未重采）：`case-shootprobe-probe` **4 一致 / 0 失配**；`case-mechanism-door-transition` **6/0**；
+  `case-leftwalk-probe` **6/0**；三案均「缺口阻塞 0 / 错误 0」。
+- arch-coupling：sound 域 **46 → 29**（迁移 11 生产 + 4 mod lit；`state.rs` 2 处 direct 仍留）——门禁通过，账本未重写。
 
 1. **raw_surface 的 test 尾切分**：`tools/raw_surface.py` 在首个 `#[cfg(test)]\nmod` 处截断，
    `sound/mod.rs:206` 之后仍有生产函数 `load_sfx_data_sq1`（:295），故该 4 处当前被计入 test 面（prod 0 / test 4）。
