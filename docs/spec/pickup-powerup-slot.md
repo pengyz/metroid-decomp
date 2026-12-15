@@ -35,10 +35,10 @@
 
 | 消费者 | 文件:行 | 现访问 | 迁移后 |
 |---|---|---|---|
-| `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍用 typed `ctrl_shadow()/scroll_dir()` |
+| `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍读裸 `read_ram(PPUCTRL_ZP) ^ read_ram(SCROLL_DIR)`（S3 未接 typed，面 `ctrl_shadow()/scroll_dir()` 存在但本处未用） |
 | `update_all_power_ups` 双槽扫描 | 同文件 `:213-219` | 4×`read_ram(0x748+slot+{0,1,2,3})` | typed 读 |
 | 拾取清槽 | 同文件 `:284` | `write_ram(0x748+slot, $FF)` | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
-| **首版漏列** `frame/tick.rs:412-413` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:301` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 钉住端态；**变异实测：本处 `$FF`→`$00` 仍全绿**——后续 `area_init` 会重新导出同值，故该写可观测面为零（等价性仅靠代码对照，不按「已验证」计）；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；`$FF` 实际来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:301` 的 LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
+| **首版漏列** `frame/tick.rs:414-418` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 覆盖：该测把两槽 `hi` 置 1（≠nt）令 ⑫ 早退，从而端到端观测本臂；变异实测 `$FF`→`$00` → 1287/1 红；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；`$FF` 实际来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` 的 LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
 | **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/game-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
 | 空槽探测 | 同文件 `:175-177` | `read_ram(0x748/0x750)` | typed |
 
@@ -95,8 +95,8 @@ S2 改为**把既有面接入真源链**：
 
 | 判据 | 实测 |
 |---|---|
-| `cargo test -p game-core --lib` | 1287 passed |
-| `cargo test --workspace` | 1491 passed（基线 1491） |
+| `cargo test -p game-core --lib` | 1287 passed（S3 提交时读数；复核收口后为 1288） |
+| `cargo test --workspace` | 1491 passed（S3 提交时读数；复核收口后为 1492） |
 | `python3 gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
 | L4 `case-shootprobe-probe` | 4/4 一致、失配 0 |
 | L4 `case-mechanism-door-transition` | 6/6 一致、失配 0 |

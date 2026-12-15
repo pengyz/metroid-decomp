@@ -1546,14 +1546,17 @@ mod tests_startup_powerup_slots {
 
     /// Startup 0 臂把两槽 PowerUp 标 $FF（SpawnPowerUp 以 `cmp #$FF` 判空）。
     /// v-s3-pickup：该写此前**零覆盖**。注意变异实测：把本处 `0xFF` 改成 `0x00`
-    /// 仍全绿——因为后续 `area_init` 会重新导出同值，故该写的**可观测面为零**；
-    /// 本测至少钉住 Startup 完成后的端态，防止「整段删除 + 后续路径改坏」的组合。
+    /// 要在本测里真正**看见**它，必须挡住后续
+    /// `world_more_init → setup_room → delete_offscreen_room_sprites` 的 ⑫ 段重标：
+    /// 把两槽 `hi` 置 1（≠ 当前名表 nt）即可令 ⑫ 早退。变异实测（本形）：
+    /// 生产 `cell.kind = 0xFF` → `0x00` ⇒ 1287 passed / 1 failed（本测红）。
     #[test]
     fn startup_marks_both_power_up_slots_empty() {
         let mut m = Manager::default();
         for i in 0..2 {
             if let Some(c) = m.room_sprites.power_up_mut(i) {
                 c.kind = 0x05;
+                c.hi = 1; // ≠ nt(0)：挡住 ⑫ 段重标，使本测看到 Startup 自己的写
             }
         }
         assert_eq!(m.main_routine(), 0, "默认走 Startup 臂");
