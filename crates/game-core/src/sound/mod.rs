@@ -293,10 +293,9 @@ pub(crate) fn sfx4(addr: u16) -> &'static [u8; 4] {
 /// `SFXDataPtr←$B2:Y`，随后 4 字节**间接**写 `$4000..$4003`。
 /// 调用形（asm `$B3AF`）：`ldy #<SFXData@Xxx` 只传低字节——高字节恒 `>SFXData($B2)`。
 pub(crate) fn load_sfx_data_sq1(mem: &mut crate::frame::Manager, low: u8) {
-    mem.write_ram(0x00E0, 0x00); // APURegisterPtr ← $4000（<SQ1_VOL / >SQ1_VOL）
-    mem.write_ram(0x00E1, 0x40);
-    mem.write_ram(0x00E2, low); // SFXDataPtr ← $B2:low
-    mem.write_ram(0x00E3, 0xB2);
+    // zp $E0-$E3：APURegisterPtr=$4000 与 SFXDataPtr=$B2:low（asm `$B368` 逐字节）
+    mem.set_apu_register_ptr(0x00, 0x40);
+    mem.set_sfx_data_ptr(low, 0xB2);
     let rec = sfx4(0xB200 | low as u16);
     for i in 0..4u16 {
         mem.write_io(0x4000 + i, rec[i as usize]);
@@ -2238,3 +2237,17 @@ mod task_sfx1_tests {
 pub mod music;
 
 pub(crate) mod hook;
+
+#[cfg(test)]
+mod tests_apu_ptr {
+    use super::*;
+
+    /// `LoadSFXData@SQ1`（asm `$B368`）：`$E0/$E1=$00/$40`、`$E2/$E3=low/$B2` 逐字节。
+    #[test]
+    fn load_sfx_data_sq1_writes_apu_and_data_ptrs() {
+        let mut m = crate::frame::Manager::default();
+        load_sfx_data_sq1(&mut m, 0x25);
+        assert_eq!(m.apu_register_ptr(), (0x00, 0x40));
+        assert_eq!(m.sfx_data_ptr(), (0x25, 0xB2));
+    }
+}

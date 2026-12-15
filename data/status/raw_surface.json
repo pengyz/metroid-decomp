@@ -1,7 +1,7 @@
 {
   "schema": "raw-surface-v1",
   "note": "裸字节读写的**文件级**棘轮（只减不增）。语义视图已覆盖 Samus/敌槽/爆炸池/对象池/相机/房间；剩余族（asm Temp、OAM 影子、声音旗标、PageIndex 等伪寄存器）尚未视图化。",
-  "total": 846,
+  "total": 835,
   "files": {
     "enemy/crawler.rs": 21,
     "enemy/explosion.rs": 23,
@@ -24,7 +24,7 @@
     "present_nes/vram.rs": 4,
     "samus/handler.rs": 69,
     "samus/physics.rs": 6,
-    "sound/hook.rs": 20,
+    "sound/hook.rs": 9,
     "title/bridge.rs": 14,
     "ui/hud.rs": 36,
     "weapon/projectile.rs": 63,

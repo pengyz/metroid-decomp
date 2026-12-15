@@ -104,9 +104,10 @@
 | 访问器 | 地址 | 方向 | asm 锚 |
 |---|---|---|---|
 | `music_loops_on_end()` | `$062C` | R | CR 1051 / SE 423 |
-| `music_cont_flags()`（已有 `sound/state.rs`）+ `set_music_cont_flags(v)` | `$068D` | R/W | CR 1163 / SE 2117、457-469 |
+| `music_cont_flags()`（已有 `sound/state.rs:202`）+ `set_music_cont_flags(v)`（`frame/memory.rs`） | `$068D` | R/W | CR 1163 / SE 2117、457-469 |
+| └ 读写分置说明：getter 留在 `sound/state.rs`（已被 `:379/:410` 消费），setter 落 `frame/memory.rs`（唯一写入口）；同字段分置不触发编译错误，但写侧仍只有一个实现面 | | | |
 | `set_music_loop_flags(v)` | `$065D` | W | CR 1103 / SE 425-426 |
-| `music_init_index()` / `set_music_init_index(v)`（**已有** `sound/state.rs:47/:53`，同 impl 内同名 ⇒ 本批**不新增**，否则 E0592） | `$065E` | R/W | CR 1104 / SE 2128-2143 |
+| `music_init_index()` / `set_music_init_index(v)`（**已有** `sound/state.rs:49/:53`，同为 `Manager` 固有方法、跨 impl 块亦触发 E0592 ⇒ 本批**不新增**） | `$065E` | R/W | CR 1104 / SE 2128-2143 |
 | `note_length_tbl_offset()` | `$062B` | R | CR 1050 |
 | `tri_counter_cntrl()` | `$062D` | R | CR 1052 |
 | `load_music_sq12_periods_flag()`（**已有** `sound/state.rs:199`；setter `set_load_music_periods_flag` 已有 `:141`） | `$0607` | R | CR 1012 |
@@ -136,8 +137,10 @@
 
 **S2 落地子集（有生产消费点）**：`music_channel_base(ch)`（消费点 `:304/:305/:387/:388`）、§4.1 的 `music_loops_on_end()`（`:406`）、
 `set_music_cont_flags(v)`（`:407`）、`set_music_loop_flags(v)`（`:411`）、`set_apu_register_ptr`（已有，`:127/:128`）。
-**其余单字段 / 数组访问器登记为 S3 预备 API**：它们的唯一读点是 `:346` 读闭包（§5.2），S2 不迁该闭包；先建无人调用的访问器即死 API，
-故随 `:346` 迁移时一并落（含 `note_length_tbl_offset`、`tri_counter_cntrl`、`this_sound_channel`、`get_sound_routine_data_ptr` 等）。
+**其余单字段 / 数组访问器登记为 S3 预备 API**：`note_length_tbl_offset`、`tri_counter_cntrl`、`this_sound_channel` 等的唯一读点是
+`:346` 读闭包（§5.2），S2 不迁该闭包，随它迁移时一并落；`get_sound_routine_data_ptr`（`$E4/$E5`）不在该闭包 18 个地址内，
+其唯一写点是 `sound/mod.rs:137-138` 的事件产出（`ev.push((0x00E4, low))`/`(0x00E5, 0xB2)`），S2 无消费点，同样延后。
+先建无人调用的访问器即死 API，故本批只落有生产消费点的子集。
 
 越界分支（ch 超出合法域）**不提供访问器**，调用方须按 asm 语义另走既有通道。
 
@@ -164,7 +167,7 @@
    `(addr, v)` 事件集、逐条 `write_ram`。它们不是字段访问，硬套单字段访问器会造出「一个入口写十几个地址」的假 typed 面。
    替代方案（独立工卡）：新增 `Manager::apply_sound_event(addr, v)` 分派器，按 §2 地址表路由到 typed setter，
    未命中地址 `write_ram` 兜底并在 debug 断言里暴露未登记地址。
-2. **`:346` 读闭包**（`read_music_frame_state`）：`let r = |a: u16| mem.read_ram(a);`，17 处字面量字段读
+2. **`:346` 读闭包**（`read_music_frame_state`）：`let r = |a: u16| mem.read_ram(a);`，18 处字面量字段读（16 个源行，`:351-368`）
    （`$0620+ch` … `$0607`），**不是写环**。S3 改为按 §4.1/§4.2 的具名访问器逐字段读；届时本节登记的
    S3 预备 API（`music_instr_length` 等 11 个数组访问器 + `note_length_tbl_offset` 等）获得真实消费点。
 
@@ -173,7 +176,8 @@
 ## 6. 验收判据
 
 1. `cargo test -p game-core --lib` 全绿，新增用例至少覆盖：
-   - `$0680` RMW（`hook.rs:26/:27`）：`noise_init_flags()` 原值 `|` bit，且 bit 越界不污染高位；
+   - `$0680` RMW：调 `set_sfx_noise_init(mem, bit)`（`sound/hook.rs:25-28`，函数内 `mem.read_ram(NOISE_INIT) | bit`）后断言
+     `noise_init_flags()`；预置 `$0680=0x81`、`bit=0x04` ⇒ 期望 `0x85`，且 `bit=0x00` 时高位不受影响；
    - `music_channel_base(ch)` 对 ch=0..3 分别读 `$0630/$0632/$0634/$0636`（写哨兵到对应字节再断言）；
    - `EndOrLoopMusic` 分支：`$062C==0` ⇒ `$068D←0`；`$062C≠0` ⇒ `$065D←$068D`
      （构造法：`$0630/$0631←45090(0xB022)`、`$0638←28`（流长-1）、`$0640←1`、`$062B←0x0B`、`$068D←0x10`，
@@ -195,5 +199,5 @@
    若日后确需 ch2/ch3 的「别名读」，必须先有 asm 证据说明该路径被消费（当前无）。
 3. **TOLERATED=1**：`analysis/traces/samus-move3.frames.jsonl` 为 0 字节（既有，非本批引入），本批不改。
 4. **行为缺口（非本批）**：`docs/findings/sound-five-issues.md`（#579）记「击中敌 SFX 派发整段未移植」，已更正为 A→B：
-   `07:F589-F5AA` 的请求分支已在 `crates/game-core/src/enemy/framework.rs enemy_react_to_projectile`（调用点 :737/:764）
-   移植并走 `or_sfx_tri_init`（`$0683`）；残留是运行时观测缺口，不是 RAM 层任务。
+   `07:F589-F5AA` 的请求分支已在 `crates/game-core/src/enemy/framework.rs enemy_react_to_projectile`（定义 `:210`，
+   调用点 `:832/:859`）移植并走 `or_sfx_tri_init`（`$0683`，调用点 `:252/:268/:269/:277`）；残留是运行时观测缺口，不是 RAM 层任务。

@@ -993,6 +993,32 @@ impl Manager {
     /// 设 `IntroStarOffset`（`$00C3`）。
     pub fn set_intro_star_offset(&mut self, v: u8) { self.write_ram(crate::ram_map::INTRO_STAR_OFFSET, v) }
 
+    // ---- 声音 RAM 面（sound 批 S2；契约见 `docs/spec/sound-ram-face.md` §4）----
+    /// `MusicSQ1/SQ2/Tri/NoiseBase`（`$0630 + 2*ch`）——`ch ∈ 0..4` 为四通道基址字。
+    /// 越界 panic（asm 形：`lda MusicSQ1Base,x` 只由 x=0/2/4/6 遍历）。
+    pub fn music_channel_base(&self, ch: usize) -> u16 {
+        assert!(ch < 4, "music_channel_base 通道越界：{ch}");
+        let a = 0x0630 + ch as u16 * 2;
+        self.read_ram(a) as u16 | ((self.read_ram(a + 1) as u16) << 8)
+    }
+    /// 设 `MusicSQ1/SQ2/Tri/NoiseBase`（`$0630 + 2*ch`）。
+    pub fn set_music_channel_base(&mut self, ch: usize, v: u16) {
+        assert!(ch < 4, "set_music_channel_base 通道越界：{ch}");
+        let a = 0x0630 + ch as u16 * 2;
+        self.write_ram(a, v as u8);
+        self.write_ram(a + 1, (v >> 8) as u8);
+    }
+    /// `MusicLoopsOnEnd`（`$062C`）——曲终重复标志（0=无重复）。
+    pub fn music_loops_on_end(&self) -> u8 { self.read_ram(0x062C) }
+    /// 设 `MusicLoopsOnEnd`（`$062C`）——asm `sound_engine.asm:453` `sta MusicLoopsOnEnd`。
+    pub fn set_music_loops_on_end(&mut self, v: u8) { self.write_ram(0x062C, v) }
+    /// 设 `MusicContFlags`（`$068D`）。
+    pub fn set_music_cont_flags(&mut self, v: u8) { self.write_ram(0x068D, v) }
+    /// `MusicLoopFlags`（`$065D`）。
+    pub fn music_loop_flags(&self) -> u8 { self.read_ram(0x065D) }
+    /// 设 `MusicLoopFlags`（`$065D`）。
+    pub fn set_music_loop_flags(&mut self, v: u8) { self.write_ram(0x065D, v) }
+
     // ---- TileBlasts 池（`$0500`，13 槽 × 16 B；`constants_ram.asm:986`）----
     // 【为什么收口在本文件】与 [`Self::frame_count`]/[`Self::kraid_lint_counter`] 同族：
     // `$0500` 不属于任何 typed 域（既不是敌槽也不是 RoomRAM），`world/tile_blast.rs`
@@ -1718,5 +1744,61 @@ impl crate::state::Manager {
     /// 避免 `write_wram(ram_map::…)` 直写（B0 判据：typed 字段/域句柄是允许面）。
     pub fn set_max_missiles(&mut self, v: u8) {
         self.write_ram(crate::ram_map::MAX_MISSILES, v)
+    }
+}
+
+#[cfg(test)]
+mod tests_sound_ram_face {
+    use super::*;
+
+    /// 四通道基址字逐通道读回（`$0630+2*ch`）：写哨兵到对应字节再断言。
+    #[test]
+    fn music_channel_base_reads_each_channel_pair() {
+        let mut m = Manager::default();
+        m.write_ram(0x0630, 0x10); m.write_ram(0x0631, 0x11);
+        m.write_ram(0x0632, 0x20); m.write_ram(0x0633, 0x21);
+        m.write_ram(0x0634, 0x30); m.write_ram(0x0635, 0x31);
+        m.write_ram(0x0636, 0x40); m.write_ram(0x0637, 0x41);
+        assert_eq!(m.music_channel_base(0), 0x1110);
+        assert_eq!(m.music_channel_base(1), 0x2120);
+        assert_eq!(m.music_channel_base(2), 0x3130);
+        assert_eq!(m.music_channel_base(3), 0x4140);
+        // setter 回写同址同序（lo 在前）
+        m.set_music_channel_base(1, 0x4321);
+        assert_eq!(m.read_ram(0x0632), 0x21);
+        assert_eq!(m.read_ram(0x0633), 0x43);
+        assert_eq!(m.music_channel_base(1), 0x4321);
+    }
+
+    #[test]
+    #[should_panic(expected = "music_channel_base 通道越界")]
+    fn music_channel_base_channel_out_of_range_panics() {
+        let m = Manager::default();
+        let _ = m.music_channel_base(4);
+    }
+
+    #[test]
+    fn music_loops_on_end_reads_062c() {
+        let mut m = Manager::default();
+        assert_eq!(m.music_loops_on_end(), 0, "默认 0=无重复");
+        m.write_ram(0x062C, 0x80);
+        assert_eq!(m.music_loops_on_end(), 0x80);
+    }
+
+    #[test]
+    fn set_music_cont_flags_writes_068d() {
+        let mut m = Manager::default();
+        m.set_music_cont_flags(0x10);
+        assert_eq!(m.read_ram(0x068D), 0x10);
+        assert_eq!(m.music_cont_flags(), 0x10);
+    }
+
+    #[test]
+    fn set_music_loop_flags_writes_065d() {
+        let mut m = Manager::default();
+        m.set_music_loop_flags(0x10);
+        assert_eq!(m.read_ram(0x065D), 0x10);
+        m.set_music_loop_flags(0);
+        assert_eq!(m.read_ram(0x065D), 0);
     }
 }

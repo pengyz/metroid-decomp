@@ -124,8 +124,7 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
     // 终步写 $E2/$E3（B337 面）。oracle 实证：$E0=$BC26（RunMusicInit）/$E2=$BC4B（终）。
     if block_win == 0xB2B1 || block_win == 0xB2B6 {
         // $E0/$E1=**TablePtr**（block[0/1]——B4CA 4B 拷形；oracle 实证 $BC26=MusicRoutineTbl）
-        mem.write_ram(0x00E0, block.table_ptr as u8);
-        mem.write_ram(0x00E1, (block.table_ptr >> 8) as u8);
+        mem.set_apu_register_ptr(block.table_ptr as u8, (block.table_ptr >> 8) as u8);
     }
     let _ = hit;
     if ptr == RTS_TERMINAL {
@@ -301,8 +300,7 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
                 let st_tail = read_music_frame_state(mem);
                 let mut bases_tail = [0u16; 4];
                 let streams_tail: [Option<&[u8]>; 4] = core::array::from_fn(|ch| {
-                    let b = mem.read_ram(0x0630 + ch as u16 * 2) as u16
-                        | ((mem.read_ram(0x0631 + ch as u16 * 2) as u16) << 8);
+                    let b = mem.music_channel_base(ch);
                     bases_tail[ch] = b;
                     if b == 0 { None } else { game_data::assets::stream_by_base(b) }
                 });
@@ -376,7 +374,7 @@ fn read_music_frame_state(mem: &crate::frame::Manager) -> sound::music::MusicFra
 /// ContinueMusic（BC4B）装配面——$068D≠0 ⇒ BAA5 全径（W3-3/4）；SongEnd⇒EndOrLoopMusic
 /// 最小面（$062C 无重复⇒$068D←0；有重复⇒unported fail-loud——曲重启面随件）。
 pub(crate) fn continue_music_face(mem: &mut crate::frame::Manager) {
-    if mem.read_ram(0x068D) == 0 {
+    if mem.music_cont_flags() == 0 {
         return; // beq 出（无音路）
     }
     let st = read_music_frame_state(mem);
@@ -384,8 +382,7 @@ pub(crate) fn continue_music_face(mem: &mut crate::frame::Manager) {
     // FindMusicInitIndex 重置（FF），不可作键（实测 $065E=FF 而流仍走=asm 形）。
     let mut bases_arr = [0u16; 4];
     let streams: [Option<&[u8]>; 4] = core::array::from_fn(|ch| {
-        let base = mem.read_ram(0x0630 + ch as u16 * 2) as u16
-            | ((mem.read_ram(0x0631 + ch as u16 * 2) as u16) << 8);
+        let base = mem.music_channel_base(ch);
         bases_arr[ch] = base;
         if base == 0 {
             None // 基址 0（MusicChannelBaseEmpty）
@@ -402,14 +399,20 @@ pub(crate) fn continue_music_face(mem: &mut crate::frame::Manager) {
         mem.write_io(a, v);
     }
     if out.song_end {
-        // EndOrLoopMusic（$B3F0）最小面：$062C=Repeat music byte（0=无重复）
-        if mem.read_ram(0x062C) == 0 {
-            mem.write_ram(0x068D, 0); // MusicContFlags←0（曲终收）
-        } else {
-            // 【r26 端口】repeat 径（asm $B3F0）：MusicLoopFlags($065D)←MusicContFlags($068D)
-            let cont = mem.read_ram(0x068D);
-            mem.write_ram(0x065D, cont);
-        }
+        end_or_loop_music(mem);
+    }
+}
+
+/// `EndOrLoopMusic`（`$B3F0`）最小面——`$062C==0` ⇒ `$068D←0`；否则 `$065D←$068D`。
+/// 抽成独立函数只为可测（`continue_music_face` 的 `song_end` 依赖真实流终字节，
+/// 直调本函数可覆盖两臂；asm 语义不变）。
+pub(crate) fn end_or_loop_music(mem: &mut crate::frame::Manager) {
+    if mem.music_loops_on_end() == 0 {
+        mem.set_music_cont_flags(0); // MusicContFlags←0（曲终收）
+    } else {
+        // 【r26 端口】repeat 径（asm $B3F0）：MusicLoopFlags($065D)←MusicContFlags($068D)
+        let cont = mem.music_cont_flags();
+        mem.set_music_loop_flags(cont);
     }
 }
 
@@ -455,6 +458,41 @@ mod w3_wiring_tests {
         // $EA 终值=末通道事件流末写（噪无 $EA⇒Tri 面）——mem 态=0/10/B6 族之一
         let ea = m.read_ram(0x00EA);
         assert!(ea == 0xB6 || ea == 0x10 || ea == 0x00, "$EA 落值={ea:02X}");
+    }
+
+    /// 接线-6（sound S2 收口）：`$0680` RMW 走 `set_sfx_noise_init`（本文件 :25-28）——
+    /// `read_ram(NOISE_INIT) | bit` 后回写。若改成「先读 getter 再自行 OR」的测法，
+    /// 变异 `|`→`&` 不会红，故本测钉生产函数本身。
+    #[test]
+    fn noise_init_rmw_uses_or_of_existing_value() {
+        let mut m = crate::frame::Manager::default();
+        m.write_ram(crate::sound::addrs::NOISE_INIT, 0x81);
+        set_sfx_noise_init(&mut m, 0x04);
+        assert_eq!(m.read_ram(crate::sound::addrs::NOISE_INIT), 0x85, "0x81 | 0x04");
+        assert_eq!(m.noise_init_flags(), 0x85);
+        set_sfx_noise_init(&mut m, 0x00);
+        assert_eq!(m.noise_init_flags(), 0x85, "bit=0 不影响高位");
+    }
+
+    /// 接线-5（sound S2 收口）：EndOrLoopMusic 两臂——`$062C==0` ⇒ `$068D←0`；
+    /// `$062C≠0` ⇒ `$065D←$068D`（asm `$B3F0`）。全通道基址 0 ⇒ song_end=true。
+    #[test]
+    fn end_or_loop_music_zero_clears_cont_flags() {
+        let mut m = crate::frame::Manager::default();
+        m.set_music_cont_flags(0x10);
+        m.set_music_loops_on_end(0);
+        end_or_loop_music(&mut m);
+        assert_eq!(m.music_cont_flags(), 0, "$062C==0 ⇒ MusicContFlags←0");
+    }
+
+    #[test]
+    fn end_or_loop_music_nonzero_copies_cont_to_loop_flags() {
+        let mut m = crate::frame::Manager::default();
+        m.set_music_cont_flags(0x10);
+        m.set_music_loops_on_end(0x80);
+        end_or_loop_music(&mut m);
+        assert_eq!(m.music_loop_flags(), 0x10, "$062C≠0 ⇒ MusicLoopFlags←MusicContFlags");
+        assert_eq!(m.music_cont_flags(), 0x10, "repeat 径不清 MusicContFlags");
     }
 
     /// 接线-3（task-music-2）：MusicLoop 周期（$BC36，9th，B2B6）——$065D≠0 ⇒
