@@ -138,8 +138,9 @@
 **S2 落地子集（有生产消费点）**：`music_channel_base(ch)`（消费点 `:304/:305/:387/:388`）、§4.1 的 `music_loops_on_end()`（`:406`）、
 `set_music_cont_flags(v)`（`:407/:410`）、`set_music_loop_flags(v)`（`:411`）、`set_apu_register_ptr`（已有，`:127/:128`）。
 **S3 预备 API（本批仅测试消费，非死 API）**：`set_music_channel_base(ch, v)`、`set_music_loops_on_end(v)`、`music_loop_flags()`——
-对应写点/读点在 S3 的 `:346` 读闭包与 `SE 453`（`ClearSpecialAddresses` 清 `$062C`）路径，届时接入；本批由
-`tests_sound_ram_face` 与 `end_or_loop_music_*` 测试覆盖，删除反而会失去回归锚。
+对应写点/读点：`set_music_loops_on_end` 写点 `SE 453`（`ClearSpecialAddresses` 清 `$062C`）；`music_loop_flags` 读点 `SE 2097`
+（`RunMusicLoopRoutine`）；`set_music_channel_base` 写点 `SE 1786-1798` 初始化路径；`music_channel_base` 读点在 `:346` 读闭包——均随 S3 接入；
+本批由 `tests_sound_ram_face` 与 `end_or_loop_music_*` 测试覆盖，删除反而会失去回归锚。
 **其余单字段 / 数组访问器登记为 S3 预备 API**：`note_length_tbl_offset`、`tri_counter_cntrl`、`this_sound_channel` 等的唯一读点是
 `:346` 读闭包（§5.2），S2 不迁该闭包，随它迁移时一并落；`get_sound_routine_data_ptr`（`$E4/$E5`）不在该闭包 18 个地址内，
 其唯一写点是 `sound/mod.rs:137-138` 的事件产出（`ev.push((0x00E4, low))`/`(0x00E5, 0xB2)`），S2 无消费点，同样延后。
@@ -156,7 +157,7 @@
 
 ### 5.1 S2（本批）
 
-迁 §3 表列的 **17 个生产点**（hook 11 + mod 4 + state 2）。迁移后预期：
+迁 §3 表列的 **15 个生产点**（hook 11 + mod 4；`state.rs` 2 处按 §3 判「仍留」）。迁移后预期：
 - `raw_surface.json`：总数 **846 → 835**（hook 20→9；`mod.rs` 的 4 处属 test 面、`sound/state.rs` 整文件豁免，两者均不影响 846）；
   `sound/hook.rs` 仍在账本，值 9。
 - arch-coupling：sound **46 → 31**（hook 11 处生产点已迁；`state.rs` 2 处生产 direct + 5 处测试点仍留）；下调用 `gates/README.md:217-239`（代码体 `:219-237`）的重生成片段，
