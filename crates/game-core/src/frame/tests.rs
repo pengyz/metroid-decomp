@@ -668,6 +668,34 @@ mod tests {
 
     /// 【move-drift R1 链合一】AreaInit→MoreInit fallthrough（asm prg7:1826-1843 无 RTS
     /// 直落 C81D）：**一迭代双步 mr 00→02**（金腿窗3 状态差实证——同迭代链断裂修复锚）。
+    /// 地址勘误回归（2026-12-16）：AreaInit 的 `sta ABStatus` 写 `$00F0`
+    /// （`refs/m1disasm/SRC/prg7_engine.asm:1836`；`constants_ram.asm:807`），旧形误写 `$0027`。
+    #[test]
+    fn area_init_writes_ab_status_to_f0_not_0027() {
+        let mut m = Manager::default();
+        m.write_ram(crate::ram_map::JOY1_STATUS, 0xC0);
+        m.write_ram(0x0027, 0x55); // 旧形误写目标：必须不变
+        area_init(&mut m);
+        assert_eq!(m.read_ram(0x00F0), 0xC0, "AreaInit 必须写 $00F0 ABStatus = Joy1Status & 0xC0");
+        assert_eq!(m.read_ram(0x0027), 0x55, "AreaInit 不得写 $0027");
+    }
+
+    /// 地址勘误回归（2026-12-16）：MoreInit 的 `stx DoorPaletteChangeDir` 写的是 `$0091`
+    /// （`refs/m1disasm/SRC/prg7_engine.asm:1925`），旧形误写 `$002B`（TIMER2）。
+    /// 测试放在 frame/tests.rs（`world/room_load.rs` 属 arch-coupling 扫描面，不新增依赖点）。
+    #[test]
+    fn more_init_clears_door_palette_change_dir_not_timer2() {
+        let mut m = Manager::default();
+        copy_map(&mut m);
+        m.write_ram(crate::ram_map::MAIN_ROUTINE, 1);
+        m.write_ram(crate::ram_map::IN_AREA, 0);
+        m.write_ram(0x0091, 5); // DoorPaletteChangeDir 残留
+        m.write_ram(crate::ram_map::TIMER2, 0x77); // 旧形误写目标：必须不变
+        crate::world::room_load::more_init(&mut m);
+        assert_eq!(m.read_ram(0x0091), 0, "MoreInit 必须清 $0091 DoorPaletteChangeDir");
+        assert_eq!(m.read_ram(crate::ram_map::TIMER2), 0x77, "MoreInit 不得写 $002B（TIMER2）");
+    }
+
     #[test]
     fn game_dispatch_area_init_falls_into_more_init_same_iter() {
         let mut m = Manager::default();

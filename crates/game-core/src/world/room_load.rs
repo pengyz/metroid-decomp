@@ -88,7 +88,7 @@ pub fn more_init(mem: &mut Manager) {
         }
         hi = hi.wrapping_add(1);
     }
-    mem.write_ram(0x002B, 0); // DoorPaletteChangeDir
+    mem.write_ram(0x0091, 0); // DoorPaletteChangeDir（asm 07:C8AA stx $91；旧形误写 $002B=TIMER2）
     mem.write_ram(crate::ram_map::PALETTE_PENDING, 1);
     mem.write_ram(0x0030, 1); // SpareMem30
     mem.write_ram(crate::ram_map::MAIN_ROUTINE,
