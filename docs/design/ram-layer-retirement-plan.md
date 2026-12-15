@@ -3,6 +3,12 @@
 > 状态：已裁定（2026-12-15，用户指令「删掉 ram 层，转换成 rust 结构体」）。
 > 上位文档：[modern-architecture-foundation.md](modern-architecture-foundation.md)（§2.2 领域态为唯一真源、§3 八层）。
 > 本文定义「怎么退」：目标、判据、逐域顺序、每步验收。
+>
+> 【2026-12-15 更正】本文的"typed 访问器"路线已被取代——用户裁定「不存在全局 mem 对象，每个类有自己的内存，
+> 比如 Samus、Enemy，它们不会在内部把内存写入全局」，把 `mem.read_mem` 改名成 `mem.ctrl_shadow` 只是把通用读写换成操作语义，
+> mem 实体还在，不算满足。**上位文档改为 [entity-owned-memory-plan.md](entity-owned-memory-plan.md)**（实体持有自己的字段、
+> NES 布局只在装载/投影边界、批次按实体化重排）。本文保留作为历史记录与"typed 访问器"阶段的验收依据，
+> 其 §3 逐域顺序不再执行。
 
 ## 摘要
 
