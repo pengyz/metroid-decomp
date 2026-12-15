@@ -45,6 +45,13 @@ impl Manager {
         if let Some(v) = self.samus_projectiles.get_byte(a) {
             return v;
         }
+        // PowerUps 段（`$0748-$0757`）：typed 真源在 `Manager.room_sprites`
+        // （`RoomSpriteTablesFace`；本批只辖该段，`$0700-$0747`/`$0758-$077F` 仍走字节面）。
+        if (0x0748..0x0758).contains(&a) {
+            if let Some(v) = self.room_sprites.get_byte(a) {
+                return v;
+            }
+        }
         // `HealthChange`（`$006E/$006F`）：typed 真源在 `Manager.health_change`。
         if let Some(v) = self.health_change.get_byte(a) {
             return v;
@@ -86,6 +93,10 @@ impl Manager {
         }
         // Samus 弹体槽（`$03D0-$03FF`）：写径同读径，落 typed 真相。
         if self.samus_projectiles.set_byte(a, v) {
+            return;
+        }
+        // PowerUps 段（`$0748-$0757`）：写径同读径，落 typed 真相。
+        if (0x0748..0x0758).contains(&a) && self.room_sprites.set_byte(a, v) {
             return;
         }
         // `HealthChange`（`$006E/$006F`）：写径同读径，落 typed 真相。

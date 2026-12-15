@@ -210,6 +210,12 @@ impl PipeBugHoleSlot {
 
 /// 单槽 `PowerUp`（8 B）：名表上的道具。
 ///
+/// **真源边界（RAM 层退役第 2 批 S2）**：本面的 `PowerUps` 段（`$0748-$0757`）已是
+/// `Manager.room_sprites` 的唯一真相，`read_ram/write_ram` 在该段分派到本面；
+/// `Mem0700`/`PipeBugHoles`/`Zebetites` 段**仍以 `storage` 为真相**（本面里的对应字段
+/// 是死态，读它们不会得到当前值）——若后续批次要接管，必须同样接进 `raw.rs` 分派与
+/// `TypedRestoreManifest`，否则两面会静默分叉。
+///
 /// ⑫ 段判据：`nt == hi` ⇒ `type←$FF`（道具所在位面正在进入视野 ⇒ 删）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerUpSlot {
@@ -474,6 +480,14 @@ impl RoomSpriteTablesFace {
     /// `PowerUps` 第 `index` 槽的绝对地址（`$0748 + index*8`）。
     pub fn power_up_addr(index: usize) -> u16 {
         POWER_UPS_BASE + (index as u16) * POWER_UP_SLOT_LEN
+    }
+
+    /// `PowerUps` 段地址（`$0748-$0757`，2 槽 × 8 B）：MSS 回灌/清零与 typed 投影共用。
+    pub fn power_up_addrs() -> impl Iterator<Item = u16> {
+        (0..POWER_UP_SLOTS).flat_map(|i| {
+            let base = Self::power_up_addr(i);
+            base..base + POWER_UP_SLOT_LEN
+        })
     }
 
     /// `Zebetites` 第 `index` 槽的绝对地址（`$0758 + index*8`）。
@@ -770,5 +784,52 @@ mod tests {
             RoomSpriteTablesFace::pipe_bug_hole_addr(3),
             0x0728 + 3 * 8
         );
+    }
+
+    /// PowerUps 段（`$0748-$0757`）接进 `Manager` 真源链后的**正例**：写→读→快照→MSS 回灌。
+    /// 变异实测（在含 `spawn_falls_into_second_slot_when_first_is_occupied` 的当前树上）：
+    /// 删 read 分派 7 红 / 删 write 分派 4 红 / 删 manifest chain 1 红 / 删回灌 4 红 /
+    /// 删 `TypedRestoreManifest` 守卫里本面列表项 1 红。
+    #[test]
+    fn manager_routes_power_up_span_to_typed_face() {
+        use crate::frame::Manager;
+        let mut m = Manager::default();
+        m.write_ram(0x0748, 0x01); // 槽 0 kind
+        m.write_ram(0x074F, 0xAB); // 槽 0 data07
+        let o = m.room_sprites.power_up(0).expect("槽 0 存在");
+        assert_eq!(o.kind, 0x01, "写径必须落 typed 面");
+        assert_eq!(o.data07, 0xAB, "data07 也必须落 typed 面（保字节等价）");
+        assert_eq!(m.read_ram(0x0748), 0x01, "读径必须回到同一真源");
+        assert_eq!(m.read_ram(0x074F), 0xAB);
+        // 槽 1 与 y/x/hi 四字段（v-s2-pickup：正例原先只覆盖槽 0 的 kind/data07）
+        m.write_ram(0x0750, 0x02); // 槽 1 kind
+        m.write_ram(0x0751, 0x33); // 槽 1 y
+        m.write_ram(0x0752, 0x44); // 槽 1 x
+        m.write_ram(0x0753, 0x01); // 槽 1 hi
+        {
+            let s1 = m.room_sprites.power_up(1).expect("槽 1 存在");
+            assert_eq!(
+                (s1.kind, s1.y, s1.x, s1.hi),
+                (0x02, 0x33, 0x44, 0x01),
+                "槽 1 四字段必须落 typed 面（失败=槽基址算错）"
+            );
+        }
+        let snap = m.snapshot_nes();
+        assert_eq!(snap.ram[0x748], 0x01, "快照必须投影 typed 面");
+        assert_eq!(snap.ram[0x74F], 0xAB);
+        assert_eq!(
+            (&snap.ram[0x750], &snap.ram[0x751], &snap.ram[0x752], &snap.ram[0x753]),
+            (&0x02, &0x33, &0x44, &0x01),
+            "槽 1 必须投影到 $0750-$0753"
+        );
+
+        // MSS 回灌：外部字节面是真相，恢复后 typed 面必须重建。
+        let mut ram = [0u8; 0x800];
+        let wram = vec![0u8; 0x2000];
+        ram[0x748] = 0x07;
+        ram[0x74D] = 0x22;
+        let r = Manager::restore_mss(&ram, &wram, crate::frame::Registers::default());
+        assert_eq!(r.room_sprites.power_up(0).unwrap().kind, 0x07, "回灌必须重建 typed");
+        assert_eq!(r.read_ram(0x74D), 0x22);
     }
 }

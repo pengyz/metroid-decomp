@@ -1,7 +1,7 @@
 # 规格：拾取面 PowerUps 槽（`$0748-$0757`）与 S2/S3 边界
 
-> 范围：RAM 层退役第 2 批（`pickup`）。本批只处理 **PowerUps 面**（2 槽 × 8 B）与它在本域的两个消费者
-> （装载 `SpawnPowerUp`、帧径 `UpdateAllPowerUps`）；触碰到但属于别批的对象列在「不处理」表里。
+> 范围：RAM 层退役第 2 批（`pickup`）。本批只处理 **PowerUps 面**（2 槽 × 8 B）及其全部直接读写点（`pickup/spawn.rs` 四处、
+> `frame/tick.rs` 开机预置、`world/room_draw.rs` ⑫ 清屏段）；触碰到但属于别批的对象列在「不处理」表里。
 > 状态：S1 盘点与字段契约（首版被复核判 partial，已按必修项订正，待复审）。
 
 ## 证据（A 级，bank:addr / 字节偏移）
@@ -35,11 +35,11 @@
 
 | 消费者 | 文件:行 | 现访问 | 迁移后 |
 |---|---|---|---|
-| `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `mem.power_ups().slot(slot)` typed 写；hi 仍用 typed `ctrl_shadow()/scroll_dir()` |
+| `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍用 typed `ctrl_shadow()/scroll_dir()` |
 | `update_all_power_ups` 双槽扫描 | 同文件 `:213-219` | 4×`read_ram(0x748+slot+{0,1,2,3})` | typed 读 |
-| 拾取清槽 | 同文件 `:284` | `write_ram(0x748+slot, $FF)` | typed `set_kind($FF)` |
+| 拾取清槽 | 同文件 `:284` | `write_ram(0x748+slot, $FF)` | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
 | **首版漏列** `frame/tick.rs:412-413` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)` **ROM 无对应物**（注释自称「RAM 填充面细节随核」；`$FF` 实际来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:301` 的 LoadRoom 序里先于 `ScanForItems`） | 待 S2：能给出 ROM 依据则改为按 `:9419` 语义写；不能则显式标「待核」并说明门禁 `grep` 判据会看到这一处裸写 |
-| **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/game-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed `set_kind($FF)` |
+| **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/game-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
 | 空槽探测 | 同文件 `:175-177` | `read_ram(0x748/0x750)` | typed |
 
 ## 不处理（列明原因，避免下一批误以为遗漏）
@@ -57,12 +57,12 @@
 
 S2 改为**把既有面接入真源链**：
 
-1. `Manager::power_ups()` → `RoomSpriteTablesFace` 的 PowerUps 段 typed 句柄（读写 `kind/y/x/hi/data07`）；
+1. `Manager.room_sprites`（`RoomSpriteTablesFace` 的 PowerUps 段）为唯一真相，读写 `kind/y/x/hi/data07`——**不新增 `Manager::power_ups()` 包装**（S3 直接用 `room_sprites.power_up_mut(i)`）；
 2. `crates/game-core/src/memmap/raw.rs` 的 `read_ram/write_ram` 在 `$0748-$0757` 分派到该句柄（与 SamusProjectileFace 同法）；
 3. `snapshot_nes()` 投影该段；`TypedRestoreManifest::ram_addrs()` 增该段；
 4. `pickup/powerup.rs` 的同名局部 `PowerUpSlot` 改为引用 memmap 类型（第三种同名类型禁止存在）。
 
-守卫判据（首版三条已被复核判不可用，另加重写）：
+守卫判据（首版三条经复核判定为单向/不足/不可构造，现重写）：
 
 1. `every_typed_face_is_covered_by_restore_manifest` 是**手工 faces 列表**（`crates/game-core/src/frame/memory.rs:1461-1476`）——只加 `.chain()` 不加列表仍绿 ⇒ 判据改为「删 `.chain()` 与删列表项**各做一次**变异，均须红」；
 2. `typed_manifest_exactly_covers_bypass_face_and_carves_out_storage`（`:1487`）会强制 `raw.rs` 分派——接入后须仍绿（这条比 1 更硬，首版没列）；

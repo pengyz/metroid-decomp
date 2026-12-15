@@ -325,6 +325,8 @@ impl TypedRestoreManifest {
             .chain(crate::render::oam_shadow::OamShadow::addrs())
             // Samus 弹体槽（`$03D0-$03FF`）：RAM 层退役第 1 批 S2 起由 typed 认领。
             .chain(crate::memmap::samus_projectile_face::SamusProjectileFace::addrs())
+            // PowerUps 段（`$0748-$0757`）：RAM 层退役第 2 批 S2 起由 typed 认领。
+            .chain(crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs())
     }
 
     /// WRAM 面 typed 地址迭代器（$6000-$7FFF，未做字节偏移变换）。
@@ -395,6 +397,12 @@ impl Manager {
             assert!(
                 mem.samus_projectiles.set_byte(a, ram[a as usize & 0x7FF]),
                 "`SamusProjectileFace` 地址必须在 typed 域内"
+            );
+        }
+        for a in crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs() {
+            assert!(
+                mem.room_sprites.set_byte(a, ram[a as usize & 0x7FF]),
+                "`RoomSpriteTablesFace::power_up_addrs` 地址必须在面内"
             );
         }
         for a in crate::sound::state::SoundInitFlags::ADDRS {
@@ -1473,15 +1481,30 @@ mod tests_mss {
                 "SamusProjectileFace",
                 crate::memmap::samus_projectile_face::SamusProjectileFace::addrs().collect(),
             ),
+            (
+                "RoomSpriteTablesFace::PowerUps",
+                crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs()
+                    .collect(),
+            ),
         ];
+        let mut union: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
         for (name, addrs) in faces {
             for a in addrs {
                 assert!(
                     manifest.contains(&a),
                     "{name} 的地址 {a:#06X} 不在 TypedRestoreManifest：restore 会留下陈旧字节面"
                 );
+                union.insert(a);
             }
         }
+        // 双向断言（v-s2-pickup）：只做「面 ⊆ 清单」是单向的——把本测里的 faces 列表项
+        // 删掉后仍全绿（变异实测 1286 全绿）⇒ 清单里出现「没有任何面认领」的地址时，
+        // 这条守卫必须也能红。两侧去重后按集合相等比较。
+        let manifest_set: std::collections::BTreeSet<u16> = manifest.iter().copied().collect();
+        assert_eq!(
+            union, manifest_set,
+            "faces 并集与 TypedRestoreManifest 必须互为同一集合（缺面或多地址都算错）"
+        );
     }
 
     #[test]

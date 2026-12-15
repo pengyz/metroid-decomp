@@ -17,24 +17,18 @@
 //! 【step5 测试】type×房间字节 全域穷举+ObjectCntrl 全域（下 `mod tests`）；
 //! 【step6 registry 登记】l2ports.rs `s4_cluster_powerup`。
 
-/// PowerUp 槽（PowerUp 结构 8 字节步距（constants_ram.asm:67-74））。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PowerUpSlot {
-    /// type（+0）——$FF=空槽（iny/beq 出口语义）
-    pub type_: u8,
-    /// y（+1）
-    pub y: u8,
-    /// x（+2）
-    pub x: u8,
-    /// hi（+3）（nametable 0/1）
-    pub hi: u8,
-}
+/// PowerUp 槽：**直接复用 memmap 声明层类型**（`$0748` 8 B 唯一声明）。
+///
+/// RAM 层退役第 2 批（pickup）S2 收敱：本文件原先自持一个 4 字段同名结构（缺
+/// `unused[3]`/`data07`），与 `memmap::room_sprite_table_face::PowerUpSlot` 同址重名，
+/// 易被误读为结构完整。现只保留 `pub use` 别名，字段语义见声明层。
+pub use crate::memmap::room_sprite_table_face::PowerUpSlot;
 
 /// UpdateOnePowerUp（07:DB42）纯面：门（空槽/埋实心块）→staging→animFrame/ObjectCntrl。
 /// 返回 None=出口（07:DB47 beq／07:DB5E bcc）；Some=写集（$034D/$034E/$034C/$0343/$6B）。
 pub fn update_one_power_up(slot: PowerUpSlot, room_ram_byte: u8, frame_count: u8) -> Option<Vec<(u16, u8)>> {
     // ①空槽门（:5517-5519 `ldy type/iny/beq`——type==$FF）
-    if slot.type_ == 0xFF {
+    if slot.kind == 0xFF {
         return None;
     }
     // ②埋实心块门（:5533-5535 `(Temp04_RoomRAMPtr),y/cmp #$A0/bcc`）
@@ -42,7 +36,7 @@ pub fn update_one_power_up(slot: PowerUpSlot, room_ram_byte: u8, frame_count: u8
         return None;
     }
     // ③animFrame（:5536-5543）：(type&$0F)|_id_ObjFrame_BombItem（$50（位 4+6））
-    let anim_frame = (slot.type_ & 0x0F) | 0x50;
+    let anim_frame = (slot.kind & 0x0F) | 0x50;
     // ④ObjectCntrl（:5545-5552）：(FrameCount>>1)&$03|$80（MSB=有效）
     let object_cntrl = ((frame_count >> 1) & 0x03) | 0x80;
     Some(vec![
@@ -74,7 +68,7 @@ mod tests {
     fn exhaustive_type_x_room_gates() {
         for t in 0u8..=255 {
             for room in 0u8..=255 {
-                let slot = PowerUpSlot { type_: t, y: 3, x: 5, hi: 1 };
+                let slot = PowerUpSlot { kind: t, y: 3, x: 5, hi: 1, unused: [0; 3], data07: 0 };
                 let out = update_one_power_up(slot, room, 0);
                 if t == 0xFF || room < 0xA0 {
                     assert!(out.is_none(), "t={} room={}", t, room);
@@ -92,7 +86,7 @@ mod tests {
     #[test]
     fn exhaustive_object_cntrl() {
         for fc in 0u8..=255 {
-            let slot = PowerUpSlot { type_: 0x12, y: 0, x: 0, hi: 0 };
+            let slot = PowerUpSlot { kind: 0x12, y: 0, x: 0, hi: 0, unused: [0; 3], data07: 0 };
             let w = update_one_power_up(slot, 0xA0, fc).unwrap();
             assert_eq!(w[4], (0x006B, ((fc >> 1) & 3) | 0x80));
         }
@@ -102,8 +96,8 @@ mod tests {
     #[test]
     fn all_slots_loop() {
         let slots = [
-            PowerUpSlot { type_: 0xFF, y: 0, x: 0, hi: 0 },
-            PowerUpSlot { type_: 0x12, y: 7, x: 9, hi: 0 },
+            PowerUpSlot { kind: 0xFF, y: 0, x: 0, hi: 0, unused: [0; 3], data07: 0 },
+            PowerUpSlot { kind: 0x12, y: 7, x: 9, hi: 0, unused: [0; 3], data07: 0 },
         ];
         let w = update_all_power_ups(slots, [0xA0, 0xFF], 0);
         assert_eq!(w.len(), 5); // 仅槽 2 落写

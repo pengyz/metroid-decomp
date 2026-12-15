@@ -356,6 +356,28 @@ mod tests {
         assert!(!are_objects_touching(&m), "远距不触");
     }
 
+    /// spec 守卫判据 3（v-s2-pickup 指出原判据不可构造）：**预占槽 0** 后装载必须落槽 1，
+    /// 且 y/x/hi 四字节都要按 `SpawnPowerUp` 公式写到 `$0750+`（不是 `$0748+`）。
+    /// 正例只覆盖槽 0 时，把 slab 基址改错（0x0748 vs 0x0750）不会被发现。
+    #[test]
+    fn spawn_falls_into_second_slot_when_first_is_occupied() {
+        let mut m = Manager::default();
+        m.write_ram(POWERUPS_BASE, 0x01); // 槽 0 占用（非 $FF）
+        m.write_ram(POWERUPS_BASE + 8, 0xFF); // 槽 1 空（`Manager::default` 全 0，非真实上电态）
+        let item = game_data::area::items::SpecialItem {
+            map_y: 0,
+            map_x: 0,
+            item_type: 0x02,
+            args: [0x05, 0xC5, 0x00], // args[0]=pu_XXX 类型字节；args[1]=位置字节（y=(pos&$F0)|8、x=((pos<<4)&$F0)|8）
+        };
+        spawn_power_up(&mut m, &item);
+        assert_eq!(m.read_ram(POWERUPS_BASE), 0x01, "槽 0 原值不得被改写");
+        assert_eq!(m.read_ram(POWERUPS_BASE + 8), 0x05, "type 落槽 1（+0）= args[0]");
+        assert_eq!(m.read_ram(POWERUPS_BASE + 9), 0xC8, "y 落槽 1（+1）");
+        assert_eq!(m.read_ram(POWERUPS_BASE + 10), 0x58, "x 落槽 1（+2）");
+        assert_eq!(m.read_ram(POWERUPS_BASE + 11), 0, "hi 落槽 1（+3）");
+    }
+
     /// 【卡 E D2-1（animi-divergence-collide-f800.md §11）】UpdateAllPowerUps 显示面=
     /// **纯绘**（asm :5555-5561 `jsr ObjDrawFrame`（DE4A））+循环头 **`lda #$40/sta
     /// PageIndex`**（prg7_engine.asm:5502-5504）。旧形 anim_draw_object（DE47=走表+绘）
