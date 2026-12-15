@@ -21,7 +21,7 @@
     "ram_map.rs": "符号→地址的唯一定义处",
     "frame/memory.rs": "read_ram/write_ram 兼容辖（迁移完成后收口）"
   },
-  "total": 636,
+  "total": 633,
   "files": {
     "enemy/crawler.rs": 24,
     "enemy/framework.rs": 48,
@@ -42,9 +42,9 @@
     "title/bridge.rs": 1,
     "title/mod.rs": 2,
     "title/step_glue.rs": 1,
-    "weapon/projectile.rs": 37,
+    "weapon/projectile.rs": 35,
     "world/elevator.rs": 7,
-    "world/room_draw.rs": 97,
+    "world/room_draw.rs": 96,
     "world/room_load.rs": 1
   }
 }

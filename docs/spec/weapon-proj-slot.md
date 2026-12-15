@@ -10,7 +10,7 @@
 
 **明确留在 next 的生产者**（发射路径，属 `samus` 批次边界）：`crates/game-core/src/samus/handler.rs` 的 `fire_samus_projectile_forwards`（:485）与另一发射入口（:546），仍以 `base = 0x0300 + slot` 写 10 个字段。
 
-**判据盲区（必须记住）**：`tools/no_raw_addr.py` 的 `ADDR_RE` **不覆盖 `$03D0-$03FF`**，因此该门的 `461/461` 不能当作本批判据；`FAMILIES` 里的 `samus-projectile` 项因不可达已删除。唯一能抓「新增裸访问」的是 `arch-coupling`（新增字面量进访问器），且其对存量条目只减不增。本批的实际判据是「本文件内该族的地址算术归零」，由上方清单机械核对。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
+**判据盲区（必须记住）**：`tools/no_raw_addr.py` 的 `ADDR_RE` **只认 `0x0300/0x0316` 这类字面量与 `0x0300 + off` 形**，对 `$03D0-$03FF` 字面量失明；`FAMILIES` 里的 `samus-projectile` 项因不可达已删除。故该门的计数不能当作本批判据，本批的实际判据是「本文件内该族的地址算术归零」，由上方清单机械核对。账本已由 `tools/no_raw_addr.py --write` / `tools/raw_surface.py --write` 收紧（no-raw-addr 461→458、raw-surface 1055→883），复核实测「把删掉的裸读加回」现在会在棘轮上体现。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
 > 上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
 
 ## 摘要
@@ -78,7 +78,7 @@ A 级补充（asm 实体，非代码注释自证）：
 |---|---|---|---|
 | S1 | 盘点与字段契约（本文件） | 本文件 | 字段偏移/证据行号；是否承认既有 `SamusProjectileFace` |
 | S2 ✅ 通过复核 | face 升级为真源：`SamusProjectileFace` 从「旁路视图」改为唯一持有者，`snapshot_nes()` 改为向它投影 | `samus_projectile_face.rs` + `state.rs` | 是否只有一个 Owner；`decode/encode` 与 `get_byte/set_byte` 是否仍互为镜像 |
-| S3 ✅ | 消费者迁移（弹体更新/清屏/命中门与雕像径；发射生产者列 next）：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
+| S3 ✅ | 消费者迁移：六个弹体函数 + 载房清屏环（发射生产者列 samus 批次）：弹体槽那段读写改走 face 字段 | `weapon/projectile.rs` | 弹体槽相关裸地址是否归零（其余四类不动） |
 | S4 | 等价验证 | 单测 + sem 抽样 | 三槽逐帧字节一致；`DieDelay`/`speed` 行为不变 |
 | S5 | 门禁与提交 | 提交 | `check` PASS；判据用 `raw-surface` 账本或「弹体槽相关裸地址计数脚本」，不用 `no-raw-addr`（它不监控 `$03D0`） |
 

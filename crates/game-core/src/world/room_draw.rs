@@ -2186,6 +2186,45 @@ mod tests_delete_offscreen_room_sprites {
         );
     }
 
+    /// ⑦ Samus 弹三槽：`status >= wa_BulletExplode+1(5)` 且在目标名表（`(nt ^ hi) & 1 == 0`）⇒ 清 status。
+    /// 复核指出的零覆盖：把实现里的 `.hi()` 换成 `.status()` 时全库仍绿，故单列三条。
+    #[test]
+    fn samus_projectile_in_target_name_table_above_explode_status_is_cleared() {
+        use crate::memmap::samus_projectile_face::SamusProjectileFace;
+        let mut m = mem_with_nt(0x00, 0x00); // nt = 0
+        for slot in SamusProjectileFace::object_slots() {
+            let mut o = m.object(slot);
+            o.set_status(0x05); // wa_BulletExplode+1
+            o.set_hi(0x00); // 同目标名表
+        }
+        delete_offscreen_room_sprites(&mut m);
+        for slot in SamusProjectileFace::object_slots() {
+            assert_eq!(m.object(slot).status(), 0, "目标名表内已爆弹必须被清");
+        }
+    }
+
+    /// ⑦ 的两条否证：低 status（≤4，还可更新/可绘制）与异名表弹都必须保留。
+    #[test]
+    fn samus_projectile_survives_when_status_low_or_other_name_table() {
+        use crate::memmap::samus_projectile_face::SamusProjectileFace;
+        let mut m = mem_with_nt(0x00, 0x00); // nt = 0
+        let mut slots = SamusProjectileFace::object_slots();
+        let (low, other) = (slots.next().unwrap(), slots.next().unwrap());
+        {
+            let mut a = m.object(low);
+            a.set_status(0x01); // 低 status
+            a.set_hi(0x00);
+        }
+        {
+            let mut b = m.object(other);
+            b.set_status(0x05);
+            b.set_hi(0x01); // 异名表（`(nt ^ hi) & 1 == 1`）
+        }
+        delete_offscreen_room_sprites(&mut m);
+        assert_eq!(m.object(low).status(), 0x01, "低 status 弹不得被清（仍会被更新/绘制）");
+        assert_eq!(m.object(other).status(), 0x05, "异名表弹不得被清");
+    }
+
     #[test]
     fn visible_enemy_survives_even_in_target_nt() {
         let mut m = mem_with_nt(0x00, 0x00);
