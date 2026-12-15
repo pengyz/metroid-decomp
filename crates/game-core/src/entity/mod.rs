@@ -105,6 +105,9 @@ impl World {
             samus_scr_y: img.ram[ram_at(0x0052)],
             camera_fc: img.ram[ram_at(0x00FC)],
             camera_fd: img.ram[ram_at(0x00FD)],
+            room_number: img.ram[ram_at(0x0033)],
+            work_ptr: u16::from_le_bytes([img.ram[ram_at(0x0037)], img.ram[ram_at(0x0038)]]),
+            room_ptr: u16::from_le_bytes([img.ram[ram_at(0x0039)], img.ram[ram_at(0x003A)]]),
         }
     }
 
@@ -121,6 +124,13 @@ impl World {
         dst.ram[ram_at(0x0052)] = self.samus_scr_y;
         dst.ram[ram_at(0x00FC)] = self.camera_fc;
         dst.ram[ram_at(0x00FD)] = self.camera_fd;
+        dst.ram[ram_at(0x0033)] = self.room_number;
+        let wp = self.work_ptr.to_le_bytes();
+        dst.ram[ram_at(0x0037)] = wp[0];
+        dst.ram[ram_at(0x0038)] = wp[1];
+        let rp = self.room_ptr.to_le_bytes();
+        dst.ram[ram_at(0x0039)] = rp[0];
+        dst.ram[ram_at(0x003A)] = rp[1];
     }
 }
 
@@ -141,6 +151,11 @@ pub struct World {
     pub samus_scr_y: u8,
     pub camera_fc: u8,
     pub camera_fd: u8,
+    /// 房间 RAM（`$0033` 房间号、`$0037-$0038` 工作指针、`$0039-$003A` 房间指针）——
+    /// 归属表条目 51/55/57，共 5 B。
+    pub room_number: u8,
+    pub work_ptr: u16,
+    pub room_ptr: u16,
 }
 
 /// 对象池尾部字节缓冲（`$0317-$03CF`）。批次 2 拆字段前保持字节缓冲形态。
@@ -323,21 +338,31 @@ mod tests {
         img.ram[ram_at(0x0052)] = 0x40;
         img.ram[ram_at(0x00FC)] = 0x50;
         img.ram[ram_at(0x00FD)] = 0x60;
+        // B2: room_ram 5 B
+        img.ram[ram_at(0x0033)] = 0x01;
+        img.ram[ram_at(0x0037)] = 0x34;
+        img.ram[ram_at(0x0038)] = 0x12;
+        img.ram[ram_at(0x0039)] = 0x78;
+        img.ram[ram_at(0x003A)] = 0x56;
 
         let w = World::from_nes(&img);
         let mut dst = NesImage::default();
         w.write_nes(&mut dst);
 
-        // 逐字节相等
-        assert_eq!(w.object_pool_tail.0, img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
-        assert_eq!(w.room_buffer.0, img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800]);
-        assert_eq!(w.scroll_dir, 0x42);
-        assert_eq!(w.map_pos_y, 0x10);
-        assert_eq!(w.map_pos_x, 0x20);
-        assert_eq!(w.samus_scr_x, 0x30);
-        assert_eq!(w.samus_scr_y, 0x40);
-        assert_eq!(w.camera_fc, 0x50);
-        assert_eq!(w.camera_fd, 0x60);
+        // B1: 投影方向——dst 的 owned 区域与 img 逐字节相等
+        assert_eq!(dst.ram[ram_at(0x0317)..ram_at(0x0317) + 185], img.ram[ram_at(0x0317)..ram_at(0x0317) + 185], "write_nes 对象池尾部投影不一致");
+        assert_eq!(dst.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], "write_nes 房间缓冲投影不一致");
+        // 7 个标量 + room_ram 5 B 逐字段比较
+        assert_eq!(dst.ram[ram_at(0x0049)], 0x42, "write_nes scroll_dir 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x004F)], 0x10, "write_nes map_pos_y 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x0050)], 0x20, "write_nes map_pos_x 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x0051)], 0x30, "write_nes samus_scr_x 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x0052)], 0x40, "write_nes samus_scr_y 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x00FC)], 0x50, "write_nes camera_fc 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x00FD)], 0x60, "write_nes camera_fd 投影不一致");
+        assert_eq!(dst.ram[ram_at(0x0033)], 0x01, "write_nes room_number 投影不一致");
+        assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0037)], dst.ram[ram_at(0x0038)]]), 0x1234, "write_nes work_ptr 投影不一致");
+        assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0039)], dst.ram[ram_at(0x003A)]]), 0x5678, "write_nes room_ptr 投影不一致");
 
         // 面外哨兵不被覆盖
         assert_eq!(dst.ram[ram_at(0x0317) - 1], 0, "哨兵前字节未被写");
