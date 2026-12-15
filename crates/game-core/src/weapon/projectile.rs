@@ -64,7 +64,7 @@ pub fn samus_projectile_hit_door_or_statue(
 pub fn update_samus_projectiles(mem: &mut crate::frame::Manager) {
     for slot in [0xD0u8, 0xE0, 0xF0] {
         mem.set_page_index(slot); // PageIndex（DoOneSamusProjectile（$D4CB））
-        let status = mem.read_ram(0x0300 + slot as u16);
+        let status = mem.object(slot >> 4).status();
         match status {
             0 => {} // ExitSub
             1 | 11 => update_bullet(mem), // UpdateBullet（常规/导弹共壳（:4288））
@@ -89,17 +89,17 @@ pub fn update_samus_projectiles(mem: &mut crate::frame::Manager) {
 /// 弹爆径（UpdateBullet_Explode（$D5E4（audit §8）））：anim←BulletHit(0x1D)
 /// （导弹⇒MissileExplode(0x91)）+status←wa_BulletExplode(4)。
 pub(crate) fn bullet_explode(mem: &mut crate::frame::Manager) {
-    let x = mem.page_index() as u16;
-    let base = 0x0300u16 + x;
-    let st = mem.read_ram(base);
+    let slot = mem.page_index() / 16;
+    let st = mem.object(slot).status();
     if st == 4 {
         return; // 已爆（asm beq @RTS）
     }
     let anim = if st == 0x0B { 0x91 } else { 0x1D };
-    mem.write_ram(base + 5, anim);
-    mem.write_ram(base + 6, anim);
-    mem.write_ram(base + 4, 0);
-    mem.write_ram(base, 4);
+    let mut o = mem.object(slot);
+    o.set_anim_reset_index(anim);
+    o.set_anim_index(anim);
+    o.set_anim_delay(0);
+    o.set_status(4);
 }
 
 /// 弹移动（`UpdateBullet_Move ; 07:D624`）：`StoreObjectPositionToTemp` →
@@ -200,14 +200,12 @@ pub(crate) fn bullet_move(mem: &mut crate::frame::Manager) -> bool {
 pub(crate) const WA_MISSILE: u8 = 0x0B;
 
 pub(crate) fn update_bullet(mem: &mut crate::frame::Manager) {
-    let x = mem.page_index() as u16;
-    let base = 0x0300u16 + x;
     let slot = mem.page_index() / 16;
     let mut deleted = false;
     mem.write_ram(0x0071, 1);
     // DeleteIfOffScreen（$D5FC）：onScreen bit0 清⇒删
-    if mem.read_ram(base + 0x0B) & 1 == 0 {
-        mem.write_ram(base, 0);
+    if mem.object(slot).on_screen() & 1 == 0 {
+        mem.object(slot).set_status(0);
         mem.write_ram(0x0071, 0);
         return;
     }
@@ -216,8 +214,8 @@ pub(crate) fn update_bullet(mem: &mut crate::frame::Manager) {
     // `jsr UpdateBullet_CollisionWithBG`（$D609），撞敌的弹若前方是空气**照样前移**。
     // 旧形把它当「已碰撞」⇒ 跳过 CollisionWithBG ⇒ 弹停在撞点（比原版少移一步）。
     // 实证：录像 f2135——emu `$03D0` status=4 且 x=214（先爆后移），rust 停在 x=210。
-    if mem.read_ram(base + 0x0A) != 0 {
-        mem.write_ram(base + 0x0A, 0);
+    if mem.object(slot).is_hit() != 0 {
+        mem.object(slot).set_is_hit(0);
         bullet_explode(mem);
     }
     // CollisionWithBG（$D609）恒执行；`collided` 只表示**瓦判为固实**（asm carry 清）。
@@ -266,16 +264,16 @@ pub(crate) fn update_bullet(mem: &mut crate::frame::Manager) {
     if deleted {
         // status==0 ⇒ `beq Lx069`：连 DrawBullet 一起跳过
     } else if !collided {
-        let d = mem.read_ram(base + 0x0F).wrapping_sub(1);
-        mem.write_ram(base + 0x0F, d);
+        let d = mem.object(slot).die_delay().wrapping_sub(1);
+        mem.object(slot).set_die_delay(d);
         if d == 0 {
-            mem.write_ram(base, 0); // 时寿耗尽⇒清
+            mem.object(slot).set_status(0); // 时寿耗尽⇒清
         }
-    } else if mem.read_ram(base) != 0 {
+    } else if mem.object(slot).status() != 0 {
         bullet_explode(mem); // 撞⇒爆（status≠0 时）
     }
     // DrawBullet（$D517）：`@collided` 且 status==0 时 asm `beq Lx069` 跳过绘制。
-    if !deleted && !(collided && mem.read_ram(base) == 0) {
+    if !deleted && !(collided && mem.object(slot).status() == 0) {
         // 【goal-轮103 双调修】asm AnimDrawObject(DE47)=UpdateObjAnim+ObjDrawFrame 单含——
         // 旧形显式 update_obj_anim(1)+anim_draw_object 补调=双调 ✗⇒删显式（补调覆盖）。
         crate::render::oam::anim_draw_object(mem, mem.page_index(), 1); // DrawBullet A=1
@@ -286,11 +284,10 @@ pub(crate) fn update_bullet(mem: &mut crate::frame::Manager) {
 /// UpdateBulletExplode（$D5C8）：animFrame==_id_FrameNone($F7)（动画尽）⇒清；
 /// DrawBullet。
 pub(crate) fn update_bullet_explode(mem: &mut crate::frame::Manager) {
-    let x = mem.page_index() as u16;
-    let base = 0x0300u16 + x;
+    let slot = mem.page_index() / 16;
     mem.write_ram(0x0071, 1);
-    if mem.read_ram(base + 3) == 0xF7 {
-        mem.write_ram(base, 0);
+    if mem.object(slot).anim_frame() == 0xF7 {
+        mem.object(slot).set_status(0);
     }
     // 【goal-轮103 双调修】同上（爆径 AnimDrawObject 单含）。
     crate::render::oam::anim_draw_object(mem, mem.page_index(), 1); // DrawBullet A=1
@@ -549,11 +546,11 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
         if st == 0 || st == 3 {
             continue; // 空/爆中（:10140-10147）
         }
-        for py in [0x03D0u16, 0x03E0, 0x03F0] {
+        for pslot in crate::memmap::samus_projectile_face::SamusProjectileFace::object_slots() {
             if st == 5 {
                 break; // Pickup：跳过弹×敌子环（asm :10150 `beq @endIf_EnemyProjectile`）
             }
-            let pstat = mem.read_ram(py);
+            let pstat = mem.object(pslot).status();
             // asm 弹型过滤（:9991-10000）：<wa_BulletExplode(4)（1/2/3=束族）∨7∨0A∨0B
             if !matches!(pstat, 1 | 2 | 3 | 7 | 0x0A | 0x0B) {
                 continue;
@@ -563,10 +560,10 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
             let ex = mem.read_ram(0x0400 + x + 1) as i16;
             let ery = mem.read_wram(0x6AF4 + x + 1) as i16;
             let erx = mem.read_wram(0x6AF4 + x + 2) as i16;
-            let py_y = mem.read_ram(py + 0x0D) as i16;
-            let py_x = mem.read_ram(py + 0x0E) as i16;
-            let pry = mem.read_ram(py + 1) as i16;
-            let prx = mem.read_ram(py + 2) as i16;
+            let py_y = mem.object(pslot).y() as i16;
+            let py_x = mem.object(pslot).x() as i16;
+            let pry = mem.object(pslot).radius_y() as i16;
+            let prx = mem.object(pslot).radius_x() as i16;
             // 【#137 判盒 16 位重建】ROM CheckCollisionOfXSlotAndYSlot(07:F1FA)：
             // 只有**主轴**比 hi（`ScrollDir & 2`：0=纵向房 Y 主轴、1=横向房 X 主轴），
             // 另一轴仍只比低字节；跨页（dhi!=0）一律不碰。
@@ -576,7 +573,7 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
             let vertical_room = mem.camera().dir() & 0x02 == 0;
             let base = mem.ctrl_shadow() & 0x01;
             let e_hi = mem.enemy((x / 16) as u8).hi() ^ base;
-            let p_hi = mem.object(((py - 0x0300) / 16) as u8).hi() ^ base;
+            let p_hi = mem.object(pslot).hi() ^ base;
             let (dy, dx) = if vertical_room {
                 (
                     rom_axis_delta(ey as u8, e_hi, py_y as u8, p_hi, true, true),
@@ -596,7 +593,8 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
             }
             // ==== F2CA 命中面（:10391-10407）====
             mem.write_ram(0x0400 + x + 0x0E, pstat); // weaponAction←弹 status
-            mem.write_ram(py + 0x0A, mem.read_ram(py + 0x0A) | 0x20); // 弹 isHit（SetSamusProjectileIsHit）
+            let hit = mem.object(pslot).is_hit() | 0x20; // 弹 isHit（SetSamusProjectileIsHit）
+            mem.object(pslot).set_is_hit(hit);
             // [r9 修] `GetEnemyIsHitFlags ; 07:F332` = `GetEnemyDistHi ; 07:F340`
             // （`Temp10_DistHi eor #$03`）+ `Amul8` ⇒ **只有 `(distHi^3)<<3` 一项**，
             // bit5(命中) 是 distHi==7 的产物，不是恒置位。旧形「恒 0x20 + 位置比较加

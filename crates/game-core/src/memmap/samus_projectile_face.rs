@@ -93,6 +93,11 @@ impl SamusProjectileFace {
         out
     }
 
+    /// 三槽在 `Objects` 句柄空间的槽号（`$03D0/$03E0/$03F0` = 13/14/15）。
+    pub fn object_slots() -> impl Iterator<Item = u8> {
+        (0..SLOTS).map(|i| 0x0D + i as u8)
+    }
+
     /// 面内全部地址（`$03D0-$03FF`）——typed 清单枚举源（`TypedRestoreManifest`）。
     pub fn addrs() -> impl Iterator<Item = u16> {
         BASE..BASE + FACE_LEN
