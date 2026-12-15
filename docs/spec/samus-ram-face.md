@@ -1,6 +1,6 @@
 # samus 批（第 5 批）S1 — Samus 域 RAM 面字段契约与访问器面
 
-状态：**S1 契约草案**（本文只裁「字段 / 访问器 / 迁移与验收」，不改行为、不动 Rust）。
+状态：**S1 契约已过独立复核（pass）→ S2 已实施**（实现提交 `bec65697`、arch-coupling 账本重生成 `b2464988`；读数与偏差见 §7.4）。本文只裁「字段 / 访问器 / 迁移与验收」，不改行为。
 范围裁定见 `docs/design/ram-layer-retirement-plan.md` 第 5 批行；结构沿用 `docs/spec/sound-ram-face.md`（第 4 批）。
 
 ## 0. 口径修正（先读这条）
@@ -213,7 +213,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 3. `joy1_status()` `$0014 → $0015` ⇒ 依赖按钮位的测试（`samus_stand_action_table_transitions` 等）红；
 4. `set_samus_dir()` 地址 `$004D → $004E` ⇒ `midair_steering_full_sets_jump_anim`（断言 `read_ram(SAMUS_DIR)==1`）红；「弹朝向测试」用 raw write 设 SAMUS_DIR，捕获不到本变异，不列入判据；
 5. `walk_sound_delay` 重载值 `0x09 → 0x08` ⇒ `tests_walk_sound_delay` 红；
-6. `on_frozen_enemy()` `$007D → $007C` ⇒ **新增双旗门读点测试**（写 `$007D=1` 后调 `vert_accelerate`，断言 accelY 不推进）红；现有测试无 `$007D=1` 读点，本判据依赖新增用例；
+6. `on_frozen_enemy()` `$007D → $007C` ⇒ **双旗门读点测试红**——**S2 实施时判定该测不可构造**（见 §7.4 偏差登记）：现行 port 无任何生产点写 `$007D=1`，门读点恒 0；地址漂移改由 `frame/memory.rs::on_frozen_enemy_reads_007d` 直接读写自证覆盖（写 `$007D=1` → `on_frozen_enemy()==1`），变异 ④ 实测该测红；
 7. `mem.object(slot >> 4)` 槽号 `>>4 → >>5` ⇒ 弹槽写入测试（`fire_samus_projectile_places_bullet_at_arm_cannon`）红。
 
 ## 7. 风险与假设区
@@ -237,3 +237,18 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 - **不得往 `ram_map.rs` 中部插常量**：`tools/nes_map_check.py` `PIECES`（:164-190）在 genesis 建账时硬编码 `ram_map.rs:26/:34/:70/:73/:102` 与 `samus/handler.rs:84` 等行号指针（日常 `--write` 继承旧账本、当前 check 不评估）；为免将来 genesis 重建失配，`WALK_SOUND_DELAY` 常量落 `frame/memory.rs` 局部常量，不插 `ram_map.rs`。
 - **`samus` 在 `ARCH_COUPLING_DIRS` 内**：新访问器不得放 `samus/` 或 `world/`（会造新 arch-coupling 点）；`frame/memory.rs` 与 `memmap/*` 不在扫描目录内。
 - **`Samus::get/set` 的回落**（get `state.rs:438` 用 `self.mem.ram()[addr & 0x7FF]`，set `:445` 用 `ram_mut()`）走直接索引，不经 `read_ram`、不进 raw_surface，但属 `samus` 域 `direct` 计数（现值 24 点）——本批不新增该面。
+
+### 7.4 S2 实施读数与偏差（2026-12-15）
+
+**读数**（实现 `bec65697`；账本重生成 `b2464988`）：
+
+- `tools/raw_surface.py --list | grep samus` = **0 行**；`data/status/raw_surface.json` total **835 → 760**（handler 69→0、physics 6→0，含 `:148` 注释 phantom 改写）。
+- `cargo test -p game-core --lib` = **1302 通过**（较 S1 前 1299 增 3 测）；`cargo test --workspace` = **1506**（基线已按流程 1503→1506 上调并留痕）。
+- `gates/cli.py arch-coupling`：samus 域 **513 → 487**（生产被计数点移除 26 = handler 24 + physics 2）；账本重生成 1893 → 1388 点，门禁 PASS。
+- `gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`trace` 26 条 1 失败 2 记账容忍（`samus-move3.frames.jsonl` 0 字节，既有）。
+- 四条变异实测（改回后恢复）：①`set_is_samus` 地址漂移红 1；②`joy1_status` 地址漂移红 **9**（含 5 条 world 门链测试）；③`set_samus_dir` 地址漂移红 1；④`on_frozen_enemy` 地址漂移红 1（`on_frozen_enemy_reads_007d`）。
+
+**偏差登记（S2 实测发现的规格前提错误，已就地改判据）**
+
+1. **双旗门测试不可构造（§6.2 #6）**：S1 假设「写 `$007D=1` 调 `vert_accelerate` 应拦住重力」。实测 `samus_collision_with_solid_entities`（`physics.rs:881`，D976）在门读点之前**无条件清 `$007D=0`**，冻敌环（`:887-899`）只推 divergence `0x0D983` 不重设该旗；全仓 `ON_FROZEN_ENEMY` 生产写点仅 D976 一处且只写 0 ⇒ 门读点处恒 0、恒放行，「`$007D=1` 拦截」方向在当前 port 不可达。等效覆盖改为直接访问器地址自证测试（`on_frozen_enemy_reads_007d`），并把该门测改名为 `vert_accelerate_double_flag_gate_passes_when_flags_clear`（覆盖「旗清⇒门放行 `accel_y=0x1A`」读点）。
+2. **登记缺口（非本批范围，留后续批次）**：ROM 侧 `OnFrozenEnemy` 的置 1 写点（SE 7400/7604 一族）尚未移植，导致「冻敌时重力被挡」分支在 Rust 侧是死代码；Stage A 保真要求补齐，建议在 `enemy` 或 `world` 批次单独立卡。
