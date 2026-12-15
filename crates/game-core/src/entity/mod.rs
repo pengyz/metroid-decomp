@@ -91,12 +91,13 @@ impl World {
     /// 装载：从 NesImage 读 World 拥有的 197 B（RAM 185 B 对象池尾部 + 7 B 滚动/相机
     /// + WRAM 2 KB 房间缓冲）。
     pub fn from_nes(img: &NesImage) -> Self {
-        let mut object_pool_tail = [0u8; 185];
-        object_pool_tail.copy_from_slice(&img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
+        let mut object_pool_bytes = [0u8; 185];
+        object_pool_bytes.copy_from_slice(&img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
+        let object_pool_tail = ObjectPoolTail::from_bytes(&object_pool_bytes);
         let mut room_buffer = [0u8; 0x800];
         room_buffer.copy_from_slice(&img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800]);
         Self {
-            object_pool_tail: ObjectPoolTail(object_pool_tail),
+            object_pool_tail: object_pool_tail,
             room_buffer: RoomBuffer(room_buffer),
             scroll_dir: img.ram[ram_at(0x0049)],
             map_pos_y: img.ram[ram_at(0x004F)],
@@ -114,7 +115,7 @@ impl World {
     /// 投影：把 World 拥有的 197 B 写回 NesImage。
     pub fn write_nes(&self, dst: &mut NesImage) {
         let at = ram_at(0x0317);
-        dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.0);
+        dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.to_bytes());
         let wat = wram_at(0x6000);
         dst.wram[wat..wat + 0x800].copy_from_slice(&self.room_buffer.0);
         dst.ram[ram_at(0x0049)] = self.scroll_dir;
@@ -158,13 +159,79 @@ pub struct World {
     pub room_ptr: u16,
 }
 
-/// 对象池尾部字节缓冲（`$0317-$03CF`）。批次 2 拆字段前保持字节缓冲形态。
+/// 对象池尾部（`$0317-$03CF`，185 B）——门/子弹/道具的活状态。
+/// 布局依据 `refs/m1disasm/SRC/constants_ram.asm:860-880`（A 级）。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ObjectPoolTail(pub [u8; 185]);
+pub struct ObjectPoolTail {
+    /// `$0317-$031F`（9 B）——Object0310 尾部（Samus 运动数据续）。
+    pub object0310_tail: [u8; 9],
+    /// `$0320-$032F`（16 B）——电梯。
+    pub elevator: [u8; 16],
+    /// `$0330-$033F`（16 B）——Object0330。
+    pub object0330: [u8; 16],
+    /// `$0340-$034F`（16 B）——PowerUpDraw（道具台绘制临时 RAM）。
+    pub power_up_draw: [u8; 16],
+    /// `$0350-$035F`（16 B）——Object0350。
+    pub object0350: [u8; 16],
+    /// `$0360-$036F`（16 B）——Statue（雕像）。
+    pub statue: [u8; 16],
+    /// `$0370-$037F`（16 B）——Object0370。
+    pub object0370: [u8; 16],
+    /// `$0380-$03BF`（64 B = 4×16 B）——门。
+    pub doors: [[u8; 16]; 4],
+    /// `$03C0-$03CF`（16 B）——Object03C0。
+    pub object03c0: [u8; 16],
+}
 
 impl Default for ObjectPoolTail {
     fn default() -> Self {
-        Self([0; 185])
+        Self {
+            object0310_tail: [0; 9],
+            elevator: [0; 16],
+            object0330: [0; 16],
+            power_up_draw: [0; 16],
+            object0350: [0; 16],
+            statue: [0; 16],
+            object0370: [0; 16],
+            doors: [[0; 16]; 4],
+            object03c0: [0; 16],
+        }
+    }
+}
+
+impl ObjectPoolTail {
+    /// 从 185 B 切片装载（`$0317-$03CF`）。
+    pub fn from_bytes(src: &[u8; 185]) -> Self {
+        let mut s = Self::default();
+        s.object0310_tail.copy_from_slice(&src[0..9]);
+        s.elevator.copy_from_slice(&src[9..25]);
+        s.object0330.copy_from_slice(&src[25..41]);
+        s.power_up_draw.copy_from_slice(&src[41..57]);
+        s.object0350.copy_from_slice(&src[57..73]);
+        s.statue.copy_from_slice(&src[73..89]);
+        s.object0370.copy_from_slice(&src[89..105]);
+        for i in 0..4 {
+            s.doors[i].copy_from_slice(&src[105 + i * 16..105 + (i + 1) * 16]);
+        }
+        s.object03c0.copy_from_slice(&src[169..185]);
+        s
+    }
+
+    /// 投影回 185 B 切片。
+    pub fn to_bytes(&self) -> [u8; 185] {
+        let mut dst = [0u8; 185];
+        dst[0..9].copy_from_slice(&self.object0310_tail);
+        dst[9..25].copy_from_slice(&self.elevator);
+        dst[25..41].copy_from_slice(&self.object0330);
+        dst[41..57].copy_from_slice(&self.power_up_draw);
+        dst[57..73].copy_from_slice(&self.object0350);
+        dst[73..89].copy_from_slice(&self.statue);
+        dst[89..105].copy_from_slice(&self.object0370);
+        for i in 0..4 {
+            dst[105 + i * 16..105 + (i + 1) * 16].copy_from_slice(&self.doors[i]);
+        }
+        dst[169..185].copy_from_slice(&self.object03c0);
+        dst
     }
 }
 

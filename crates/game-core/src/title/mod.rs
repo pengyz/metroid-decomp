@@ -502,7 +502,7 @@ impl EffectOutcome {
 /// 09 组合结果（复用 EffectOutcome 写面）。
 pub fn crosshair_continue(flash: u8, pal_index: u8, explode_index: u8, is_updating: u8,
                           frame_count: u8, anim_reset: u8, phase: u8,
-                          top: &mut sparkle::SparkleSlot, bottom: &mut sparkle::SparkleSlot) -> EffectOutcome {
+                          _top: &mut sparkle::SparkleSlot, _bottom: &mut sparkle::SparkleSlot) -> EffectOutcome {
     if flash != 0 {
         let (_a1, x1, _y1, mut sw) = sparkle::update_cross_explode(is_updating, explode_index, frame_count);
         let (a2, y2, sw2) = sparkle::flash_intro_screen(pal_index);
@@ -686,7 +686,7 @@ pub fn password_display_gate(timer3: u8) -> MenuOutcome {
 /// 1D EndGame（$9AA7-$9AC0+JumpEngine 分发）：星精灵装载（156B→$0270）+ 调色板循环
 /// （IsCredits 或帧相位门；inc $1C 到 9 回 1）+ JumpEngine 分发（**X/Y 保存恢复**、
 /// A=目标高字节——C27C 语义；停点=表目目标）。
-pub fn end_game(is_credits: u8, frame_count: u8, palette: u8, room_ptr: u8, x_in: u8, y_in: u8)
+pub fn end_game(is_credits: u8, frame_count: u8, palette: u8, room_ptr: u8, x_in: u8, _y_in: u8)
     -> MenuOutcome {
     let mut w = Vec::new();
     for y in 0..0x9Cu16 {
@@ -1095,7 +1095,7 @@ pub fn dispatch_step(face: &TitleFace) -> TitleStep {
                     let mut events = o.writes;
                     let mut tail = false;
                     if face.frame_count & 0x1F == 0 {
-                        let mut cnt = r(0x13).wrapping_add(1);
+                        let cnt = r(0x13).wrapping_add(1);
                         events.push((0x13, cnt));
                         if cnt == 0x08 {
                             let (kind, _suit) = choose_ending([face.wram[0x69B0], face.wram[0x69B1], face.wram[0x69B2]]);
