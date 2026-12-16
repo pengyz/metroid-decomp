@@ -1662,21 +1662,21 @@ git commit -m "docs(contract): 相位实测结论与 T1 any% oracle 输入路径
 - Consumes: `run.py run` 的真实读数与报告。
 - Produces: 基线报告（§7.2/§8.2 要求）、缺口清单（道具/拾取、死亡/重生、Boss/结局、elevator 相位、100% fm2 自检、T1 any% 路径）。
 
-- [ ] **Step 1: 为缺口类别补场景或用真/假清单测试登记缺口**
+- [x] **Step 1: 为缺口类别补场景或用真/假清单测试登记缺口**
 
 对基线类别表中没有独立场景的类别（道具/拾取、死亡/重生、Boss/结局），先搜索现有 TAS/场景能否切出片段：
 - 优先从 `movies/eien86-6725M.inputlog` 或 `lordtom-metroid-100p.fm2` 中找已发生该类事件的源帧（用 FCEUX oracle raw 的 `item_collected`/`player_died`/`ending_reached` 检测结果）；若找到，生成 `movie_slice` 场景条目（`start_frame/end_frame` 覆盖该事件）并加入清单。
 - 若无法可靠切出，不伪造：在 `scenarios.json` 中不新增该类场景，改为在报告缺口清单记录并写明原因/后续切片计划。
 - 新场景必须能通过 `schema.validate_scenarios`；movie_slice 的 `start_frame/end_frame` 必须落在影片帧数内。
 
-- [ ] **Step 2: 真实采集 3 次并写基线报告**
+- [x] **Step 2: 真实采集 3 次并写基线报告**
 
 - 环境前提：`rom/Metroid (USA).nes` 存在且 sha256 匹配、FCEUX 2.2.3 可执行（sha 见 Task 6）、`wine` 与 `xvfb-run` 可用、`target/release/game-shell-pc` 已构建（`cargo build --release -p game-shell-pc`）；前置缺一不可跑真实采集，失败按 error 登记。
 - Run：`python3 tools/contract/run.py run boot-title-start --runs 3`（它同时调用 oracle 与 impl 各 3 次并在 report 记录每次 sha；无需再单独 `capture-oracle`/`capture-impl` 3 次）。再对尽可能多的已就绪场景执行：`password-justin`、`leftwalk`、`jumpledge`、`shootprobe`、`door-transition`、`killenemy`（以及 `input-conflict`/两电梯案若相位实测通过；否则按 `not_covered` 登记）。
 - Run：`python3 tools/contract/run.py selftest` 与 `python3 tools/contract/run.py check`，记录输出。
 - 写 `docs/findings/presentation-contract-baseline.md`：日期、HEAD、命令、工具版本（FCEUX sha/wine）、逐场景表（tier、观测字段/事件、oracle/impl 帧数、runs sha、result、首分歧分类/帧/期望/实际、缺口）、T1 any% 实测结论、elevator 相位结论引用 `presentation-contract-phase.md`、未覆盖类别缺口、复现命令。报告数字必须来自实际输出（不写「通过」覆盖缺口）。
 
-- [ ] **Step 3: 测试与提交**
+- [x] **Step 3: 测试与提交**
 
 `python3 -m pytest tools/tests/test_contract_manifests.py -v`
 ```bash
