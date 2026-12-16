@@ -107,3 +107,20 @@ def test_tolerance_scenario_requires_end_frame_checkpoint():
 
 def test_canonical_json_is_deterministic():
     assert schema.canonical_json({"b": 1, "a": [2, 3]}) == '{"a":[2,3],"b":1}'
+
+
+def test_repo_manifests_pass_schema_validation():
+    data_dir = ROOT / "data" / "contract"
+    obs, sc, tol = schema.load_manifests(data_dir)
+    errs = schema.validate_manifests(
+        obs, sc, tol, data_dir=data_dir, repo_root=ROOT,
+        registered_rules=None, registered_detectors=None)
+    assert errs == [], "\n".join(errs)
+
+
+def test_repo_observation_map_covers_spec_categories_and_has_evidence():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    seen = {schema.category_of(e["id"]) for e in obs["events"]}
+    assert seen == set(schema.EVENT_CATEGORIES)
+    for e in obs["events"]:
+        assert e["status"] == "verified" and e["evidence"]

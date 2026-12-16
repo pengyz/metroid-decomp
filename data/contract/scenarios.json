@@ -1,0 +1,423 @@
+{
+  "scenarios": [
+    {
+      "checkpoints": [
+        1610
+      ],
+      "id": "boot-title-start",
+      "input": {
+        "end_frame": 1610,
+        "file": "cases/case-001-game-start-samus-interaction.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "输入素材：既有场景 DSL。",
+      "observe_events": [
+        "game_mode_changed",
+        "room_entered",
+        "player_shot",
+        "player_jumped",
+        "player_died"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "开机、标题、开始游戏与初始交互",
+      "tier": "T2",
+      "title": "开机/标题/开始",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        2600
+      ],
+      "id": "password-justin",
+      "input": {
+        "end_frame": 2600,
+        "file": "cases/case-password-justin.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "密码输入流程（Justin Bailey 密码）。",
+      "observe_events": [
+        "game_mode_changed",
+        "password_submitted",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "密码输入与提交流程",
+      "tier": "T2",
+      "title": "密码流程",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1270
+      ],
+      "id": "leftwalk",
+      "input": {
+        "end_frame": 1270,
+        "file": "cases/case-leftwalk-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "移动探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "左右移动与滚动探针",
+      "tier": "T2",
+      "title": "移动探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1460
+      ],
+      "id": "jumpledge",
+      "input": {
+        "end_frame": 1460,
+        "file": "cases/case-jumpledge-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "跳跃探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "跳跃与边缘探针",
+      "tier": "T2",
+      "title": "跳跃探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1360
+      ],
+      "id": "shootprobe",
+      "input": {
+        "end_frame": 1360,
+        "file": "cases/case-shootprobe-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "射击探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "射击探针场景",
+      "tier": "T2",
+      "title": "射击探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1300
+      ],
+      "id": "shoot-aim-down",
+      "input": {
+        "end_frame": 1300,
+        "file": "tools/scenarios/shoot-aim-down.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "tools/scenarios 下的探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "向下瞄准射击探针",
+      "tier": "T2",
+      "title": "瞄准下射击",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        600
+      ],
+      "id": "door-transition",
+      "input": {
+        "end_frame": 600,
+        "file": "cases/case-mechanism-door-transition.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "门过渡机制场景。",
+      "observe_events": [
+        "room_entered",
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "门与房间切换",
+      "tier": "T2",
+      "title": "门过渡",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1560
+      ],
+      "id": "killenemy",
+      "input": {
+        "end_frame": 1560,
+        "file": "cases/case-killenemy-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "击杀探针场景。",
+      "observe_events": [
+        "enemy_killed",
+        "player_shot",
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "击杀敌人探针",
+      "tier": "T2",
+      "title": "击杀探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1800
+      ],
+      "id": "elev-norf-room-load",
+      "input": {
+        "end_frame": 1800,
+        "file": "cases/case-elev-norf-room-load.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "observe_events": [
+        "game_mode_changed",
+        "room_entered",
+        "area_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "Norfair 电梯房间加载",
+      "tier": "T2",
+      "title": "Norair 电梯房间加载",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1600
+      ],
+      "id": "elev-norfair-transition",
+      "input": {
+        "end_frame": 1600,
+        "file": "cases/case-elev-norfair-transition.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "observe_events": [
+        "game_mode_changed",
+        "room_entered",
+        "area_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "Norfair 电梯区域过渡",
+      "tier": "T2",
+      "title": "Norair 电梯过渡",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        700
+      ],
+      "id": "input-conflict",
+      "input": {
+        "end_frame": 700,
+        "file": "cases/case-mechanism-input-conflict.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "输入冲突目录边界：用于机制性输入/冲突场景，相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "机制性输入/冲突边界场景",
+      "tier": "T2",
+      "title": "输入冲突",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        28690
+      ],
+      "id": "t1-any-6725m",
+      "input": {
+        "end_frame": 28690,
+        "file": "movies/eien86-6725M.inputlog",
+        "kind": "movie_slice",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "整片 any% 录像；结局/道具/击杀等事件覆盖由基线实测确认，缺口如实登记。",
+      "observe_events": [
+        "game_mode_changed",
+        "ending_reached",
+        "room_entered",
+        "area_changed",
+        "player_jumped",
+        "player_shot",
+        "player_died",
+        "enemy_killed",
+        "item_collected",
+        "sfx_triggered",
+        "password_submitted"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.ending_kind",
+        "player.health",
+        "player.position_x"
+      ],
+      "profile": "fidelity",
+      "purpose": "T1 整片结局等价（28,690 帧）",
+      "tier": "T1",
+      "title": "T1 any% 整片通关",
+      "tolerance_ids": []
+    }
+  ],
+  "schema_version": "scenarios-v1"
+}

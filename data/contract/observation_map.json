@@ -1,0 +1,294 @@
+{
+  "events": [
+    {
+      "data": {
+        "mode": "str"
+      },
+      "evidence": [
+        "docs/spec/core-state-machine.md:22"
+      ],
+      "id": "game_mode_changed",
+      "meaning": "模式切换（非关卡切换）",
+      "oracle": {
+        "detector": "detect_mode_change"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "ending_kind": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1223",
+        "refs/m1disasm/SRC/constants_ram.asm:1243",
+        "docs/spec/ending-routine.md:10-12"
+      ],
+      "id": "ending_reached",
+      "meaning": "到达结局",
+      "oracle": {
+        "detector": "detect_ending_reached"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "area": "int",
+        "room": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:589",
+        "refs/m1disasm/SRC/constants_ram.asm:627"
+      ],
+      "id": "room_entered",
+      "meaning": "进入房间",
+      "oracle": {
+        "detector": "detect_room_entered"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "area": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:627",
+        "docs/spec/presentation-contract.md:205"
+      ],
+      "id": "area_changed",
+      "meaning": "区域切换（含电梯跨区）",
+      "oracle": {
+        "detector": "detect_area_changed"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "player_status": "int"
+      },
+      "evidence": [
+        "crates/game-core/src/samus/state.rs:48-62"
+      ],
+      "id": "player_jumped",
+      "meaning": "跳跃动作",
+      "oracle": {
+        "detector": "detect_player_jumped"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {},
+      "evidence": [
+        "docs/spec/weapon-proj-slot.md"
+      ],
+      "id": "player_shot",
+      "meaning": "发射普通弹",
+      "oracle": {
+        "detector": "detect_player_shot"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {},
+      "evidence": [
+        "crates/game-core/src/samus/state.rs:48-62"
+      ],
+      "id": "player_died",
+      "meaning": "玩家死亡",
+      "oracle": {
+        "detector": "detect_player_died"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "enemy_type": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:125-152"
+      ],
+      "id": "enemy_killed",
+      "meaning": "敌人击杀",
+      "oracle": {
+        "detector": "detect_enemy_killed"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "total": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1250",
+        "crates/game-core/src/ram_map.rs:153"
+      ],
+      "id": "item_collected",
+      "meaning": "拾取道具",
+      "oracle": {
+        "detector": "detect_item_collected"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "channel": "int"
+      },
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1096-1098"
+      ],
+      "id": "sfx_triggered",
+      "meaning": "音效触发",
+      "oracle": {
+        "detector": "detect_sfx_triggered"
+      },
+      "status": "verified"
+    },
+    {
+      "data": {
+        "accepted": "bool"
+      },
+      "evidence": [
+        "crates/game-core/src/title/bridge.rs:200-221",
+        "docs/spec/core-state-machine.md:181"
+      ],
+      "id": "password_submitted",
+      "meaning": "密码提交结果",
+      "oracle": {
+        "detector": "detect_password_submitted"
+      },
+      "status": "verified"
+    }
+  ],
+  "fields": [
+    {
+      "evidence": [
+        "docs/spec/core-state-machine.md:22",
+        "refs/m1disasm/SRC/constants_ram.asm:499"
+      ],
+      "id": "flow.mode",
+      "meaning": "模式：title/game/password/ending（由 GameMode/TitleRoutine/AtEnding 派生）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:501"
+      ],
+      "id": "flow.title_routine",
+      "meaning": "标题/结局例程号 TitleRoutine ($1F)",
+      "oracle": {
+        "addr": "0x001F",
+        "rule": "ram_u8"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1223",
+        "docs/spec/ending-routine.md:12"
+      ],
+      "id": "flow.ending_kind",
+      "meaning": "结局档位 EndingType ($6872，1..5)",
+      "oracle": {
+        "addr": "0x6872",
+        "rule": "ram_u8"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1243"
+      ],
+      "id": "flow.at_ending",
+      "meaning": "结局场景播放中 AtEnding ($6883)",
+      "oracle": {
+        "addr": "0x6883",
+        "rule": "ram_bool"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "bool"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:828-829",
+        "crates/game-core/src/samus/state.rs:711"
+      ],
+      "id": "player.health",
+      "meaning": "Samus 生命值（BCD 两字节，解码后整数）",
+      "oracle": {
+        "addr": "0x0106",
+        "rule": "ram_u16le"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:238",
+        "crates/game-core/src/ram_map.rs:163"
+      ],
+      "id": "player.position_x",
+      "meaning": "Samus X 像素坐标 ($030E)",
+      "oracle": {
+        "addr": "0x030E",
+        "rule": "ram_u8"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:237",
+        "crates/game-core/src/ram_map.rs:318"
+      ],
+      "id": "player.position_y",
+      "meaning": "Samus Y 像素坐标 ($030D)",
+      "oracle": {
+        "addr": "0x030D",
+        "rule": "ram_u8"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:627"
+      ],
+      "id": "world.area",
+      "meaning": "语义区域（InArea&0x0F→Brinstar/Norfair/Kraid/Tourian/Ridley）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:589"
+      ],
+      "id": "world.room",
+      "meaning": "当前房间号 RoomNumber ($5A)",
+      "oracle": {
+        "addr": "0x005A",
+        "rule": "ram_u8"
+      },
+      "since": "v1",
+      "status": "verified",
+      "type": "int"
+    }
+  ],
+  "mapping_version": "27ec52332b710c55d681e22d4024f72f8b868edd13218865da2542b6719f7bb2",
+  "schema_version": "observation-map-v1"
+}
