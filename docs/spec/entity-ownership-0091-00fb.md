@@ -1,11 +1,10 @@
 # 实体内存归属逐字节盘点：`$0091-$0092` 与 `$0097-$00FB`
 
-> 状态：**取证完成；归属已由 lead §9 裁定**（2026-12-16，decomp-analyst；v2 更正见 §9.2：清环写入 10 B 归 Title，实体分母 288 B）。
-> **v3.5 建模口径更正（2026-12-16，用户裁定）：不对零页机制建模，运行期只保留语义状态；归属账本升级 v4（258 B 语义 + 92 B 排除）。见 §10；§9.3 的字段名已作废。**
+> 状态：**取证完成；归属已由 lead §9 裁定**；v3.5 建模口径更正（2026-12-16，用户裁定）为**当前有效口径**：不对零页机制建模，运行期只保留语义状态；归属账本 v4（258 B 语义 + 92 B 排除）。见 §10；§0–§9 为 v1–v3 历史盘点（其中 302/288 B 等为当时口径，不作现行依据）；§9.3 的字段名已作废。
 > 范围：`$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= **103 B**。
 > 约束：本文初稿只新建本文件；后续 v2 更正、§9 裁定与 §10 口径由 lead 同仓维护（已提交）。
-> 目标实体集合：`crates/game-core/src/entity/mod.rs:41-62` 的 `GameState` 字段
-> `samus / enemies / world / render / oam / apu_log / frame / shared_zp / hud / elevator / title`
+> 目标实体集合：`crates/game-core/src/entity/mod.rs:42-61` 的 `GameState` 字段
+> `samus / enemies / world / render / oam / apu_log / frame / hud / title`
 > 与 8 个既有 typed face（`entity/mod.rs:54-61`：SamusProjectileFace / SoundInitFlags / HealthChange /
 > ObjectGlobals / ScrollBlocks / TileBlastFace / RoomSpriteTablesFace / StackPageFace；不含 `PickupQuotaFace`）。
 
@@ -600,7 +599,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 | SharedZp `$00E0-$00E7` + `$00EA-$00ED` | `SharedZp::sound_zp: SoundZp` = `apu_register_ptr:u16`（$E0-$E1，同址双义 SoundRoutineTablePtr）/ `sfx_data_ptr:u16`（$E2-$E3，同义 SoundRoutinePtr）/ `sound_routine_data_ptr:u16`（$E4-$E5）/ `music_channel_base:u16`（$E6-$E7）/ `cntrl0_data`（$EA）/ `volume_envelope_index`（$EB）/ `volume_envelope_ptr:u16`（$EC-$ED） | `SharedZp::from_nes` / `write_nes` + `SoundZp::from_nes` / `write_nes` |
 | Title `$00D0-$00DF` | `Title::spare_mem_d0` / `d1` / `d2` / `spare_mem_d3:[u8;4]`（$D3-$D6）/ `spare_mem_d7` / `intro_music_restart`（$D8）/ `spare_mem_d9:[u8;7]`（$D9-$DF） | `Title::from_nes` / `write_nes` |
 | Frame `$00F0` | `FrameState::ab_status: u8` | `FrameState::from_nes` / `write_nes` |
-| Render `$00FE-$00FF` | `RenderState::mask_zp: u8`（asm `PPUMASK_ZP` $00FE）、`RenderState::ctrl_zp: u8`（asm `PPUCTRL_ZP` $00FF） | `RenderState::load_owned_shadows` / `write_owned_shadows`（只动 2 B）；字段名不带 `ppu` 前缀是为不增长 semantic-purity 的 only-shrink 计数（注释保留 asm 原名） |
+| Render `$00FE-$00FF` | `RenderState::mask_zp: u8`（asm `PPUMASK_ZP` $00FE）、`RenderState::ctrl_zp: u8`（asm `PPUCTRL_ZP` $00FF） | `RenderState::load_staged_registers` / `write_staged_registers`（只动 2 B；实现于 `entity/projection.rs`）；字段名不带 `ppu` 前缀是为不增长 semantic-purity 的 only-shrink 计数（注释保留 asm 原名） |
 
 边界规则：`entity` 模块是 NES 字节布局的唯一合法处（`from_nes`/`write_nes` 边界）；实体方法只读写自身字段。
 新增 6 个往返测试（`cargo test -p game-core --lib entity::` 19 个绿）：Title 16 B、SharedZp 44 B（含 Mellow 4 槽视图互逆与 $C9/$CA 小端）、Frame 1 B、Render 2 B、Samus 1 B、Enemies 零页 25 B；
@@ -649,16 +648,22 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 |---|---|---|
 | `Title` | `cross_msl_0to3_slow_delay`($BC)、`cross_msl_4to7_spawn_delay`($BD)、`second_crosshair_sprites`($BF)、`flash_screen`($C0)、`palette_data_index`($C1)、`screen_flash_palette_index`($C2)、`intro_star_offset`($C3)、`fade_data_index`($C4)、`cross_explode_length_index`($C6)、`is_updating_cross_explode`($C7)、`sprite_load_pending`($C8)、`intro_music_restart`($D8)（12 字段） | `Title::from_nes` / `write_nes` 只读写这 12 B |
 | `Enemies` | 新增 `mellows: [Mellow; 4]`（每槽 `status/y/x/hi/attack_state/attack_timer/is_hit`；`unused` 不入字段）；`mother_brain_state: MotherBrainState`（`status`$98、`$99` 三义访问器 `qty_hits`/`death_string_id`/`time_bomb_counter`、`$9A` 二义访问器 `brain_delay`/`death_instr_id`、`anim_eye_delay`$9B、`anim_frame_table_id`$9C、`hi`$9D、`is_hit`$9E、`flash_delay`$9F）；`cannon_index`$97；`skree_projectiles: [SkreeProjectile; 4]`$A0-$AF | `Enemies::from_nes` / `write_nes` |
-| `Samus` | 保持 `metroid_on_samus`（`$0092`） | `entity/mod.rs` 内 `impl SamusState` 的边界方法 |
-| `RenderState` | 保持 `ppumask`/`ppuctrl`；`$00FE/$00FF` 影子改名 `staged_mask`/`staged_ctrl`（语义 = 下一 vblank 提交值） | `RenderState::load_owned_shadows` / `write_owned_shadows` |
+| `Samus` | 保持 `metroid_on_samus`（`$0092`） | `entity/projection.rs` 内 `impl SamusState` 的 `load_metroid_on_samus` / `write_metroid_on_samus` |
+| `RenderState` | 保持 `ppumask`/`ppuctrl`；`$00FE/$00FF` 影子改名 `staged_mask`/`staged_ctrl`（语义 = 下一 vblank 提交值） | `RenderState::load_staged_registers` / `write_staged_registers`（实现于 `entity/projection.rs`） |
 | `FrameState` | **删除 `ab_status`**（$00F0 只写不读、不是语义状态；写入仍由 `frame/tick.rs` 的 `area_init` 边界写保留） | 无 |
 | `SharedZp`/`MellowOrTitleZp`/`SoundZp`/`Mellow` 视图 | **删除** | — |
 | `::SPANS` 常量 | **删除**（归属分母由 `entity_ownership.py --check` 机械对账） | — |
 
 `$0099`/`$009A` 同址多义：一个字节只有一份真实存储，语义访问器分别暴露、不合并命名；
-`$009A` 存在**跨阶段残值依赖**（进入消融期时 asm 不重置，`prg3_tourian.asm:1243` 直接
+`$009A` 存在**跨阶段残值依赖**（进入消融期时 asm 不重置，`prg3_tourian.asm:1238` 直接
 `inc MotherBrainDeathInstrID`，沿用存活期 `AnimBrainDelay` 留下的值）——建模须保留该字节的延续性，
 不能按阶段丢弃；`$0099` 在 `MotherBrain_Killed` 由 `sty MotherBrainDeathStringID` 写 0（进入消融期即重置）。
 
 边界恒等测试：每个实体只断言自身语义字节往返 + 面外哨兵不被写；phase-shared 字节按阶段各自测试；
 `GameState` 级一次投影无法同时表达两个阶段（需阶段选择器，接入调用链时再做）。
+
+**边界模块**：全部 NES 地址常量与 `from_nes`/`write_nes` 边界实现集中在私有模块
+`crates/game-core/src/entity/projection.rs`（`mod projection;`，不对外暴露地址表）；领域模块
+`entity/mod.rs`、`entity/enemy.rs`、`entity/world.rs` 不含地址基址常量、不含 `::SPANS` 表、
+不含「任意基址」参数——装载/投影只按固定槽表读写。`enemy.rs`/`world.rs` 的纯域类型方法（编解码 16 B 槽、
+房间行映射等）与地址无关，保留在域文件。

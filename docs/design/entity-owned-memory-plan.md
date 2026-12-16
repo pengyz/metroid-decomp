@@ -281,7 +281,7 @@ NES 原版把 6502 零页 `$0000-$00FF` 当"共享寄存器"。零页只是**寻
 |---|---|---|
 | 例程内临时量/指针（声音引擎 `$00E0-$00E7`、`$00EA-$00ED`；`$00/$01` 作 `decide_anim` 即时量） | 否 | 局部变量 / 参数 / 返回值（`enemy/framework.rs:868-895` 已有先例）；账本记 `scratch` |
 | 跨例程/跨帧共享的真实状态（`$00/$01` 作 16 位指针：`title/intro.rs:58/61`、`frame/nmi.rs:110`、enemy 三域写） | 是 | 归语义所属实体字段（按调用链取证后落到对应实体）；**不建**一个 `SharedZp` 顶层实体 |
-| 多语义同址字节（`$0099` QtyHits/DeathStringID/TimeBombCounter、`$009A` AnimBrainDelay/DeathInstrID） | 是 | 一个字节一份存储；**按语义分别暴露访问器、不合并命名**（`frame/memory.rs:1031-1034` 现行纪律）；跨阶段残值依赖须取证并显式记录（`$009A` 进入消融不重置：`prg3_tourian.asm:1243` `inc MotherBrainDeathInstrID`） |
+| 多语义同址字节（`$0099` QtyHits/DeathStringID/TimeBombCounter、`$009A` AnimBrainDelay/DeathInstrID） | 是 | 一个字节一份存储；**按语义分别暴露访问器、不合并命名**（`frame/memory.rs:1031-1034` 现行纪律）；跨阶段残值依赖须取证并显式记录（`$009A` 进入消融不重置：`prg3_tourian.asm:1238` `inc MotherBrainDeathInstrID`） |
 | phase union（`$00B0-$00DF`：Mellow 4×8 vs Title 状态；`$00B0-$00CF` 两边都活） | 是，按两个实体各自的语义 | Mellow → `Enemies.mellows: [Mellow; 4]`；Title → `Title` 12 个活跃字段；**不建** `MellowOrTitleZp` union 容器；地址映射只在边界与账本（账本这 9 B 记双 owner） |
 | 只写不读保留字节（`$00B7/$00CF/$00D0-$00D7/$00D9-$00DF/$00F0`） | 否 | 不入字段；账本记 `write-only`（对拍需要时由边界/清环代码写 0；`$00F0` 由 `frame/tick.rs:562` 的 `area_init` 边界写保留） |
 | 无任何访问的保留字节（`$00E8-$00E9/$00EE-$00EF/$00F1-$00F9/$00FB`，14 B） | 否 | 账本记 `zero-access` |
@@ -296,13 +296,13 @@ NES 原版把 6502 零页 `$0000-$00FF` 当"共享寄存器"。零页只是**寻
 `$6AF4`**（`crates/game-core/src/state.rs:102-110` 投影到 `0x6AF4 + slot*16 + off`），只给 2KB RAM 装不出来。
 
 ```rust
-impl Enemy {
-    const RAM_BASE:   u16 = 0x0400;   // Ens 表基址（RAM）
-    const WRAM_BASE:  u16 = 0x6AF4;   // EnsExtra 表基址（WRAM）
-    const STRIDE:     u16 = 0x10;     // 每槽 16 B
-    pub fn from_nes(img: &NesImage, slot: usize) -> Self;   // 装载
-    pub fn write_nes(&self, dst: &mut NesImage, slot: usize); // 投影
-}
+// 边界集中在私有模块 entity/projection.rs：
+//   - 地址常量（RAM/WRAM 基址、槽长、零页地址）只在这里出现；
+//   - 领域类型不提供「任意基址」参数，装载/投影只按固定槽表读写；
+//   - entity/mod.rs、entity/enemy.rs、entity/world.rs 只留语义字段与类型方法。
+//   Enemies::from_nes(&NesImage) / write_nes(&mut NesImage)
+//   World::from_nes(&NesImage)   / write_nes(&mut NesImage)
+//   Title::from_nes(&NesImage)   / write_nes(&mut NesImage)
 ```
 
 **350 B 分解（`python3 tools/entity_ownership.py --check` 实测，v3.5：258 B 语义实体 + 92 B 排除）**：
