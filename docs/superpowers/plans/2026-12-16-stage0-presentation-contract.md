@@ -1701,7 +1701,7 @@ git commit -m "docs(contract): 阶段 0 基线报告与缺口清单（WP0.5）"
 - Consumes: `docs/design/modern-rewrite-charter.md` §4、`docs/design/modern-rewrite-development-plan.md` §5 S1–S6、`docs/spec/presentation-contract.md` §8、`git log`（旧核心冻结 `f922c960`）。
 - Produces: 退役账本。
 
-- [ ] **Step 1: 写账本**
+- [x] **Step 1: 写账本**
 
 章节：
 1. 目的与使用方式（不是进行中任务表；按切片登记退役单元）。
@@ -1713,7 +1713,7 @@ git commit -m "docs(contract): 阶段 0 基线报告与缺口清单（WP0.5）"
 7. 与新内核/门禁切换的关系与验收（对应宪章 §4 阶段 4；不提前删除仍被阶段 2 依赖的模块）。
 8. 未决/风险。
 
-- [ ] **Step 2: 校验与提交**
+- [x] **Step 2: 校验与提交**
 
 `python3 gates/cli.py check`（docs-links 等通过；不新增门禁）
 ```bash
