@@ -15,7 +15,7 @@
 - 规格 `docs/spec/presentation-contract.md` 是唯一契约：字段/事件 id 与语义、`mapping_version` 计算式、帧号/预热规则、退出码均以它为准，不得在本计划里私自改名或改写语义。
 - 每个工作包（WP0.1–WP0.7）完成后，必须派独立 verifier 以证伪立场对该 WP 的改动与证据做对抗复核（AGENTS §5）；**verdict=pass 才算该 WP 完成**，复核结论记录到对应 findings 或任务交接中；不得自己给自己放行。
 - 每个任务动手前先运行只读预检 `python3 gates/cli.py status`；修改 `game-core` 的任务（Task 7）提交前必须运行 `python3 gates/cli.py trace` 并记录输出（无回退）；Task 12 收尾运行 `python3 gates/cli.py all`（AGENTS §5 强制检查点）。
-- 地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
+- 新增契约测试台代码中，地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json`、`tools/contract/oracle_adapter.py`、`tools/contract/oracle_driver.py` 与测试夹具；实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
 - 每个任务先写失败测试，再实现，跑通测试后提交；提交前 `python3 gates/cli.py check` 必须无新增失败与静默跳过（**不要**改门禁阈值/白名单）。
 - 本阶段不把契约测试台注册为阻断门禁（规格 §8.3），不改 `gates/`。
 - Python 只用标准库；不得新增第三方依赖（pytest 是现成测试依赖，只在 `tools/tests/` 用）。
