@@ -10,7 +10,7 @@
 
 等价判据沿用既有裁定（[acceptance-paradigm.md](acceptance-paradigm.md)、宪章 §2）：
 
-- **T1 整片通关不变量**（最高验收）：TAS 整片走到结局，事件计数一致，用户看录屏确认无异常；
+- **T1 整片通关不变量**（最高验收，自动比较与人工录像确认并列）：TAS 整片 `run.py` 比较要求两侧均出现 `ending_reached`、声明事件逐类计数相等、`end_frame` 检查点状态全等（详见 §7.4）；缺失结局即 fail，不得记 match。用户看整片录屏确认无异常是人工验收记录，不由 `compare` 的 pass 代替；
 - **T2 事件轴分段全等**（本测试台的主判据）：已登记场景内，事件序列与语义检查点全等；只允许 manifest 中已登记、可复算、有界的相位偏移；
 - **T3 帧轴逐帧对照**：仅作定位首分歧的调试仪器，不作硬判定；
 - 画面：保真呈现后端在检查点的像素对比属诊断，验收以人看整片录像为准；既有 L4 像素对拍继续作 smoke；
@@ -43,7 +43,7 @@
 | 实现适配器 | 以显式启动参数让被测实现经 `game-shell-pc` 导出同 schema 的规范观测流 |
 | 观测映射表 | `data/contract/observation_map.json`：观测字段/事件 ↔ oracle 取证来源（地址与解码规则）+ 证据锚 |
 | 检查点 | 场景声明做语义状态比较的本地帧号列表；事件序列时刻比较 |
-| 未覆盖（not_covered） | 场景声明了要观测的字段/事件，但某一侧在检查点无法产出（缺映射、缺字段），不得静默当作通过 |
+| 未覆盖（not_covered） | 流结构合法，但场景声明要观测的字段/事件在某一侧缺失或整段未出现（缺映射、缺字段、未产出）；与 `error`（结构不合法/缺帧/格式错）和 `diverge`（两侧都有值但不等）区分，见 §7.1 |
 | 容差 manifest | `data/contract/tolerances.json`：已登记、可复算、有界的相位偏移规则 |
 | 本地帧 | 场景内 1 基帧号；第 1 帧 = 场景第一帧输入采样并完成一次 tick 之后 |
 
@@ -94,12 +94,20 @@ flowchart LR
 
 测试台只包装这些工具的采集/回放能力，不改它们的既有判定口径；对既有工具的修正（如有）单独提交。
 
+既有工具的能力边界（WP0.3 必须扩展或另写采集驱动，不得假定现成可用）：
+
+- `tools/fceux_capture.py` 只采集 `plan["watch"]` 列出的地址（无 watch 时兜底 `$001D/$001E/$0074/$005A`），不读 `watch_range`，也不 dump 全 RAM；
+- `tools/fceux_oracle.py` 只支持 `-playmovie` 播 `.fm2` 并 dump `$0000-$07FF` 全 RAM；`--start` 只影响 diff 的跳过口径，不做切片采集；
+- `tools/tas_replay_diff.py` 的 FCEUX 腿要求 `.fm2`（`--movie` 或与 inputlog 同名），不能直接播 `.inputlog`；
+- `tools/scenario_run.py` 的 FCEUX run 腿按 #322 已禁用，不能补位。
+
 ## 4. 规范观测流 schema v1（`presentation-contract-v1`）
 
 ### 4.1 基本约定
 
 - 文件为 UTF-8 JSONL（LF 换行），一行一个 JSON object；第 1 行是 header，其后为本地帧 1..N 的 frame 记录，每帧恰好一行、无缺帧、无重复帧。
 - 记录中不得出现墙钟时间、随机数、绝对路径、用户名等不确定内容；同一输入、同一构建连续多次运行输出字节相同（见 §7.3 确定性）。
+- 规范序列化：JSON 对象键按 Unicode 码点字典序排序，分隔符紧凑（`,`、`:`，无空格），每行以 `\n` 结尾（含最后一行），UTF-8 无 BOM、无空行。§4.2/§4.3 的示例仅为可读性，键序不要求与示例一致。
 - `frame` 为该帧所有更新完成之后的状态（帧末状态）；`events` 为该帧内产生的事件，按产生顺序排列。
 - 观测值只允许 JSON 标量：`bool`、整数、字符串（枚举/标识符）。集合类观测（多个敌人、子弹等）不按实现内部槽位编号暴露；须以语义聚合或事件流表达，无法做到实现无关的登记为缺口（宪章 §2、§3.4）。
 
@@ -115,10 +123,11 @@ flowchart LR
 | `schema_version` | 固定 `"presentation-contract-v1"`；两侧必须一致 |
 | `scenario` | 场景 id，必须存在于 `scenarios.json`；两侧必须一致 |
 | `profile` | v1 只允许 `"fidelity"`；两侧必须一致 |
-| `emitter` | `{"kind":"oracle"\|"impl","tool":字符串,"build":字符串}`；oracle 的 `tool` 记录实际仿真器版本（如 `fceux-2.2.3`），`build` 记采集脚本/ROM 版本标签；impl 的 `tool` 为 `game-shell-pc`，`build` 由启动参数传入（验收运行传 `git rev-parse HEAD`） |
+| `emitter` | `{"kind":"oracle"\|"impl","tool":字符串,"build":字符串}`；oracle 的 `tool` 记录实际仿真器版本（如 `fceux-2.2.3`），`build` 记采集脚本/ROM 版本标签；impl 的 `tool` 为 `game-shell-pc`，`build` 由 `--contract-build` 传入（验收运行由 runner 传 `git rev-parse HEAD`；省略记 `unknown`） |
 | `input` | `source`（`movie_slice` 或 `scenario_case`）、`file`（仓库相对路径）、`sha256`（输入文件字节哈希）、`start_frame`/`end_frame`（输入侧 1 基帧范围） |
-| `frames` | 本流包含的本地帧数；两侧必须一致且等于 `end_frame - start_frame + 1` |
-| `mapping_version` | oracle 侧必须记录（`observation_map.json` 的版本）；与仓库当前映射表版本不一致时报错 |
+| `frames` | 本流包含的本地帧数；两侧必须一致。`movie_slice` 时等于 `end_frame - start_frame + 1`；`scenario_case` 时等于 DSL `frames` 指令声明的帧数（此时 `input.start_frame=1`、`end_frame=frames`） |
+| `mapping_version` | 必填；= `data/contract/observation_map.json` 按 §4.1 规范序列化（去除根字段 `mapping_version` 若有）所得字节的 SHA-256 十六进制；两侧必须一致且等于仓库当前映射表版本；不一致判 `error`（退出码 2） |
+| `alignment` | 可选，缺省 `{"input_shift":0,"pre_roll_frames":0}`；须等于场景 `oracle_alignment` 对应值（无则缺省）；两侧一致 |
 
 ### 4.3 frame 记录
 
@@ -130,7 +139,7 @@ flowchart LR
 |---|---|
 | `kind` | 固定 `"frame"` |
 | `frame` | 本地帧号，1..N 连续递增；与两侧必须一致 |
-| `state` | 观测字段 id → 标量值；必须包含场景 `observe_fields` 声明的字段（在检查点帧上），可含额外字段（未被声明则不比较） |
+| `state` | 观测字段 id → 标量值；应包含场景 `observe_fields` 声明的字段（在检查点帧上）；缺失字段不写默认值，由比较器记 `not_covered`；可含额外字段（未被声明则不比较） |
 | `events` | 事件对象数组 `{"type":<事件 id>,"data":{...}}`；事件的 `data` 字段与类型由观测映射表的事件条目声明 |
 
 比较器只比较场景声明的观测项：`observe_fields` 中的字段在 `checkpoints` 帧比较；`observe_events` 中的事件类型按次序比较（未声明的事件/字段即使出现在流中也被忽略，避免要求两侧产出全量事件）。
@@ -172,7 +181,7 @@ flowchart LR
 - `oracle.rule` 支持的基本形式：`ram_u8`（无符号字节）、`ram_i8`（有符号字节）、`ram_u16le`（小端 u16）、`ram_bool`（0/非 0）、`ram_bits`（位掩码 + 移位）、`derived`（由 `oracle_adapter.py` 按 `id` 注册的派生规则计算）。`oracle.detector` 引用 `oracle_adapter.py` 按名称注册的事件检测器。
 - 地址、位掩码、检测器只出现在本文件与 `oracle_adapter.py` 中；实现侧只按字段/事件 id 产出相同语义，不读取、不依赖这些地址。
 - 映射表中的每个 `rule`/`detector` 名称必须在 `oracle_adapter.py` 的注册表中存在；未注册即清单自检失败。
-- 观测字段/事件的新增、改名、类型变化、语义变化必须提升 `schema_version`（或映射表版本）并复核；不得在原地改义。
+- 观测字段/事件的新增、改名、类型变化、语义变化必须提升 `schema_version` 并复核；不得在原地改义；`mapping_version` 由内容哈希自动变化，任何语义/地址/规则修改都自动反映在 header 中。
 - 派生扩展无法可靠映射到 oracle 的项列作缺口，不得编造规则或默认值。
 
 ### 4.5 事件目录 v1（初始集）
@@ -194,7 +203,8 @@ flowchart LR
 ### 4.6 帧号与已知边界
 
 - `movie_slice` 场景的本地帧 1 = 源 movie 帧 `start_frame`；输入范围为闭区间 `[start_frame, end_frame]`，两侧流都只含该范围内的帧。
-- `scenario_case` 场景的本地帧与既有场景 DSL 口径一致：第 N 帧按键在第 N 次输入采样时生效，随后完成一次完整 tick；`tools/scenario_run.py` 的 `parse_scenario`/`expand_schedule` 是唯一解析器。
+- `scenario_case` 场景的本地帧与既有场景 DSL 口径一致：DSL `frames` 指令给出帧数 N，第 N 帧按键在第 N 次输入采样时生效，随后完成一次完整 tick；`tools/scenario_run.py` 的 `parse_scenario`/`expand_schedule` 是唯一解析器。采样表、预卷与复位命令计数均按该解析器口径，header 的 `frames=N`、`input.start_frame=1`、`end_frame=N`。
+- 两侧本地帧语义必须一致（第 f 帧 = 第 f 次输入采样后完成一次 tick 的帧末状态）。FCEUX 与 Rust 的启动相位/输入应用偏移若存在，按场景记录的 `oracle_alignment`（§5.1）显式登记并在 header 照录；默认 `input_shift=0`、`pre_roll_frames=0`。`pre_roll_frames` 表示 oracle 侧在本地帧 1 之前多跑的预热帧数，`input_shift` 表示应用到 oracle 输入的帧偏移；任何非零值必须附证据，且不得用未登记的 shift 把分歧吸收为相位。
 - FCEUX 上电初始化差（`tools/fceux_oracle.py` 的 `DEFAULT_START=28`，f1–f27 的 `$0400` 页 FF/00 差是初始化语义）不并入场比较；场景起始帧必须显式声明，不得由适配器静默裁掉分歧帧。
 - 时间为输入帧序（固定 60Hz tick 语义），不采用墙钟。
 
@@ -211,6 +221,7 @@ flowchart LR
 | `tier` | `"T2"`（默认）或 `"T1"`（整片通关场景） |
 | `input` | `{"kind":"movie_slice"\|"scenario_case","file":"...","start_frame":N,"end_frame":M}`；`scenario_case` 的帧范围可省略，由解析器给出的帧数决定 |
 | `profile` | 固定 `"fidelity"` |
+| `oracle_alignment` | 可选：`{"input_shift":K,"pre_roll_frames":P,"evidence":"..."}`；oracle 侧启动/输入相位对齐登记，缺省全 0；非零必须附证据（见 §4.6）；只影响 oracle 输入应用/预热，不改变本地帧编号 |
 | `observe_fields` | 观测字段 id 列表；可空 |
 | `observe_events` | 事件 id 列表；可空 |
 | `checkpoints` | 本地帧号列表（在该帧比较 `observe_fields`）；可空（仅比事件） |
@@ -218,7 +229,7 @@ flowchart LR
 | `media` | 可选：`{"screenshot_frames":[...]}`，诊断用 |
 | `notes` | 输入素材来源、已知缺口说明 |
 
-约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`tolerance_ids` 条目必须存在；输入文件必须存在且哈希可计算。
+约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`tolerance_ids` 条目必须存在且引用容差的场景 `checkpoints` 含 `end_frame`（见 §5.3）；`oracle_alignment` 非零须有证据；`input` 为 `scenario_case` 时 `start_frame/end_frame` 可省略（按 §4.6 解析器口径填入 header）；输入文件必须存在且哈希可计算。
 
 ### 5.2 基线场景覆盖类别
 
@@ -237,7 +248,9 @@ flowchart LR
 | Boss / 结局 | 影片切片或补场景 DSL |
 | T1 整片（any%） | `movies/eien86-6725M.inputlog`（28,690 帧） |
 
-100% 整片素材 `movies/lordtom-metroid-100p.fm2` 当前无法整片回放（fm2 自检缺口未补），在场景清单与基线报告中登记为缺口，补齐前不得声明为 T1 场景。旧截断素材 `movies/metroid-anyp-3666.inputlog` 不使用。
+- 电梯族 `case-elev-norf-room-load` / `case-elev-norfair-transition`：在 oracle 启动/输入相位对齐（§4.6）经实测可复现前不纳入 T2 基线，登记为缺口（WP0.3 任务）。
+- 100% 整片素材 `movies/lordtom-metroid-100p.fm2`：FCEUX 原生可回放，卡住的是项目自有 `movie_check`/`movie_sched` 自检整片通过（见 findings `tas-injection-phase.md`）；自检通过并接入 T1 前，在场景清单与基线报告登记为缺口，不得声明为 T1 场景。旧截断素材 `movies/metroid-anyp-3666.inputlog` 不使用。
+- T1 整片 any%（`movies/eien86-6725M.inputlog`）：当前无同名 `.fm2`，不能走 `fceux_oracle.py -playmovie`；WP0.3 必须交付可行 oracle 输入路径（见 §6.1），若两条路径均不可行，须报 lead/用户裁定并把 T1 从阶段 2 硬出口调整，不得静默保留不可执行出口。
 
 ### 5.3 容差 manifest（`data/contract/tolerances.json`）
 
@@ -252,27 +265,31 @@ flowchart LR
 | `max_shift_frames` | 非负整数：每对匹配事件的两侧帧号绝对差上限 |
 | `reason` / `evidence` | 偏移原因与可复算依据（证据锚） |
 
-判定语义：
+判定规则（可执行语义，比较器实现必须逐条满足）：
 
-- 窗口内、所列事件：按序匹配（同事件 id、数据相等），允许两侧帧号差 ≤ `max_shift_frames`，相对次序必须保持；
-- 窗口内未列事件、窗口外全部事件、全部检查点状态：仍须帧号与值全等；
-- 检查点帧的状态全等要求使窗口结束后的偏移必须收敛（终点重新相等）；贯穿多段的单向漂移必然在窗口外/检查点上失败；
-- 未在 manifest 登记或未被场景引用的容差不得生效；比较器遇到未知 id、越界窗口、无效参数报错（退出码 2）。
+- 窗口 `[from_frame, to_frame]` 含两端；容差只作用于窗口内且只作用于 `events` 列出的声明事件类型；窗口内未列事件、窗口外全部事件仍须帧号与数据全等，不因窗口存在而放宽。
+- 每一类被容差覆盖的事件在窗口内按出现次序一对一匹配：该类型的第 k 个 oracle 事件匹配该类型的第 k 个 impl 事件（不跨类型、不跨窗口）；匹配对 `|oracle_frame - impl_frame| <= max_shift_frames`；匹配对的 `data` 必须相等；同一类事件的相对次序必须保持（对任意 k<k'，不得出现匹配对帧序反转）。
+- 任一侧该类型事件数不同、某事件缺失、数据不等、次序反转或超出 `max_shift_frames` → `diverge`（首分歧分类 `phase_tolerance_exceeded` 或 `event_mismatch`）。
+- 任何声明 `tolerance_ids` 的场景，`checkpoints` 必须包含 `end_frame`；并且每个容差窗口的 `to_frame` 之后的首个检查点（存在性由 `end_frame` 检查点保证）必须做全字段状态比较且全等。终态/检查点不等 → `diverge`（`state_mismatch`），不因任何容差豁免；由此「终点整页重新相等、单向漂移必败」成为机械判据。
+- 容差只用于事件相位，不能用于检查点状态字段；多个窗口按帧序不重叠（重叠或越界 → 清单错误，退出码 2）；`tolerances.json` 缺失即清单错误（退出码 2），默认空数组等价于无容差。
+- `selftest` 必须覆盖测试向量：①窗口内 ±1 帧匹配通过；②单对超 `max_shift_frames` 失败；③窗口内少/多一个事件失败；④次序反转失败；⑤窗口后 `end_frame` 状态不等失败；⑥窗口外事件被豁免偏移时失败；⑦重叠/越界窗口清单错误。
 
 ## 6. 适配器接口
 
 ### 6.1 oracle 适配器
 
-- 输入：场景记录；按 `input.kind` 选择既有 FCEUX 采集路径（`scenario_case` → `scenario_run.py` 解析 + `fceux_capture.py` 采集；`movie_slice` → `fceux_oracle.py` / `tas_replay_diff.py` 的 FCEUX 腿），原始采集保留在 `analysis/contract/<scenario>/raw/`。
+- 输入来源与采集：`scenario_case` 走 `scenario_run.py` 解析 + FCEUX Lua 采集驱动；`movie_slice` 走 FCEUX 回放驱动（`.fm2` 可用 `fceux_oracle.py -playmovie`，起始切片在驱动内按 §4.6 重编号）；原始采集保留在 `analysis/contract/<scenario>/raw/`。
+- 采集驱动必须覆盖映射表声明的全部地址：不得依赖 case 的 `watch` 列表；`watch_range` 与映射中任意地址（含不在 `watch` 的地址）都必须可产出；实现可扩展现有 `tools/fceux_capture.py` 或新增 `tools/contract/oracle_driver.py`，其输出（逐帧 RAM 全量或映射地址全集）满足 schema 生成需要。
+- T1 any% oracle 输入路径：`movies/eien86-6725M.inputlog` 无同名 `.fm2`，不得假定 `fceux_oracle.py -playmovie` 可用。WP0.3 必须交付其一并实测出完整 oracle 流：(a) 由 inputlog 生成并逐帧校验 FCEUX 可播 `.fm2`；或 (b) FCEUX Lua 驱动按 inputlog 逐帧注入输入并落逐帧 RAM。两者都不可行时按 §5.2 报告并请用户裁定，不得保留不可执行出口。
 - 采集前校验 `rom/Metroid (USA).nes` 的 sha256 与项目锚点一致；不一致报错（退出码 2），不产出观测流。
-- 按 `observation_map.json` 的 `oracle` 规则把原始 RAM/trace 转成字段值与事件；地址、掩码、解码、检测器只在此实现；`mapping_version` 写入 header。
-- 输出：`analysis/contract/<scenario>/oracle.jsonl`（规范观测流）；可另存原始 dump；失败退出码 2 并在 stderr 说明。
+- 按 `observation_map.json` 的 `oracle` 规则把原始 RAM/trace 转成字段值与事件；地址、掩码、解码、检测器只在此实现；header 写入 `mapping_version`（§4.2 计算式）。
+- 输出：`analysis/contract/<scenario>/oracle.jsonl`（规范观测流）；可另存原始 dump；适配器/IO/模拟器失败退出码 2 并在 stderr 说明。采集成功但某字段/事件在该流中未产出（结构合法）→ 由比较器记 `not_covered`（退出码 1），不是采集错误。
 - 复用现有工具的确定性采集约定；同一输入连续多次采集的规范观测流字节相同。
 
 ### 6.2 实现适配器（启动参数导出）
 
-- `game-shell-pc` 新增两个显式启动参数：`--contract-observe <scenario-id>` 与 `--contract-out <path>`（另可传 `--contract-build <label>`，验收运行由 runner 传入 `git rev-parse HEAD`）。
-- 两个参数必须同时出现；缺一、未知 scenario id、IO 失败均报错退出码 2。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。
+- `game-shell-pc` 新增两个显式启动参数：`--contract-observe <scenario-id>` 与 `--contract-out <path>`（另可传 `--contract-build <label>`，省略记 `unknown`，验收运行由 runner 传入 `git rev-parse HEAD`）。
+- 两个参数必须同时出现；缺一、未知 scenario id、采集/导出/IO/参数错误均报错退出码 2；结构合法的流中缺少声明字段/事件由比较器记 `not_covered`（退出码 1）。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。
 - 实现按 `scenarios.json` 的场景输入逐帧回放（确定性固定 tick），在边界适配层把语义状态写成规范观测流：`state` 的字段 id 与 `events` 的事件 id/数据字段按映射表对照；阶段 0 被测实现是旧 `game-core` 时，读取旧实现状态的代码只放在 shell 的边界适配模块，不扩散进生产逻辑。
 - 输出：`analysis/contract/<scenario>/impl.jsonl`；header 的 `emitter.kind` 为 `"impl"`。阶段 1 起新内核以自身语义模型产出同一 schema，不依赖本规格中的地址。
 - 适配器必须 fail-loud：空缺字段不写默认值（由比较器判 `not_covered`）；出错不产出半截“通过”结果。
@@ -305,10 +322,14 @@ flowchart TB
   F --> G["首分歧分类 + 报告 JSON + 摘要"]
 ```
 
-- 校验不过、流不完整、缺帧、重复帧、JSON 损坏 → `error`（退出码 2），报告中说明原因。
-- 比较结果四类：`match`（声明项全部满足）、`diverge`（存在事件/状态不等，或超出容差窗口）、`not_covered`（声明字段在某检查点缺失，附缺失侧/字段/帧）、`error`。
-- 总体判定：仅当所有声明比较均 `match` 且无 `not_covered` 时为 `pass`；任何 `diverge`/`not_covered` 时 `fail`（退出码 1）；`error` 时退出码 2。
-- 首分歧分类：`event_mismatch`、`state_mismatch`、`missing_field`、`phase_tolerance_exceeded`、`missing_frame`、`header_mismatch`、`adapter_error`。
+- **判定分类与退出码**：
+  - `error`（退出码 2）：流结构不合法（JSON 解析失败、header 字段缺失/类型错、`frames` 与记录数或 input 范围不符、缺帧、重复帧、多余行、`mapping_version` 不一致）或清单错误（未知场景/容差 id、越界/重叠窗口）或适配器/IO/模拟器失败。
+  - `not_covered`（退出码 1）：流结构合法，但场景声明的某字段在一侧检查点未出现（省略），或声明的事件类型在任一侧窗口/整场景完全未出现；缺失字段不写默认值。
+  - `diverge`（退出码 1）：两侧均有值但不等（帧号、状态字段值、事件数据、次序或次数）；容差窗口超限。
+  - `match`（退出码 0）：所有声明字段/事件/检查点满足。
+- 总体判定：仅当所有声明比较均 `match` 且无 `not_covered` 时为 `pass`（退出码 0）；任一 `diverge` 或 `not_covered` 为 `fail`（退出码 1）；任一 `error` 为 `error`（退出码 2）。`compare` 单场景同此退出码。
+- 事件判定：声明事件类型在一侧整段完全缺失 → `not_covered`；两侧都有该类事件但匹配失败（数据/次序/次数/超容差）→ `diverge`。
+- 首分歧分类：`event_mismatch`、`state_mismatch`、`missing_field`、`missing_event`、`phase_tolerance_exceeded`、`missing_frame`、`header_mismatch`、`adapter_error`。
 
 ### 7.2 报告
 
@@ -333,7 +354,13 @@ flowchart TB
 
 ### 7.4 T1 整片场景
 
-`tier: "T1"` 的场景按同一比较流程跑完整片：事件轴/检查点（可为稀疏检查点）满足为 `match`；报告附 `ending_reached` 是否出现、`observe_events` 声明事件的总数对照。用户看录屏确认无异常属于人工验收记录，写入基线报告/阶段验收记录，不伪装成自动判定。
+`tier: "T1"` 的场景必须满足：
+
+- `observe_events` 必须声明 `ending_reached`；`checkpoints` 必须包含 `end_frame`；
+- 比较器要求：两侧均出现 `ending_reached`（任一侧缺失按 §7.1 记 `not_covered` 或 `diverge`）、两侧 `observe_events` 声明的事件逐类计数相等、`end_frame` 检查点状态全字段全等、事件轴按 §7.1 规则匹配；
+- 上述任一项不满足即 `fail`，不得将「是否出现结局」仅写入报告；
+- `ending_reached` 的 `data` 记录结局类别（如 `ending_kind`）；
+- 用户看整片录屏确认无异常是人工验收记录（写入基线报告/阶段验收），不由 `compare` 的 `pass` 代替或反证。
 
 ## 8. 阶段 0 交付物与验收
 
@@ -343,7 +370,7 @@ flowchart TB
 - `data/contract/observation_map.json` v1（已核实条目，含证据锚）；
 - `data/contract/scenarios.json` v1（覆盖 §5.2 各类别或登记缺口）；
 - `data/contract/tolerances.json` v1（默认空；有容差时逐条有理由与证据）；
-- `tools/contract/`（`run.py`、`schema.py`、`oracle_adapter.py`、`compare.py`、`report.py` 与自测）；
+- `tools/contract/`（`run.py`、`schema.py`、`oracle_adapter.py`、`compare.py`、`report.py` 与自测；如新增采集驱动 `oracle_driver.py` 或扩展既有采集工具，在报告中写明）；
 - `game-shell-pc` 的启动参数观测导出（边界适配层）；
 - `docs/findings/presentation-contract-baseline.md`（基线报告）；
 - `docs/design/legacy-retirement-ledger.md`（旧架构退役账本，按宪章 §4 阶段 0 建立：切片映射、退役单元、1553 个既有测试的去向分类、旧核心冻结于 `f922c960`、共享依赖兼容约定）。
@@ -352,12 +379,13 @@ flowchart TB
 
 1. `python3 tools/contract/run.py check` 通过：映射表所有引用条目 `verified` 且有证据锚、规则/检测器在适配器注册；场景引用合法；`tolerances.json` 参数合法。
 2. `python3 tools/contract/run.py selftest` 通过：schema 校验、事件/状态比较、`lag_window` 规则、`not_covered`、`error` 与退出码 0/1/2 均有合成用例覆盖。
-3. oracle 适配器至少完整跑通一个基线场景：从中断恢复后重跑仍可复现（`analysis/contract/<scenario>/raw/` 保留原始采集），连续 3 次流 sha 一致。
+3. oracle 适配器至少完整跑通一个基线场景：连续 3 次采集/生成的规范观测流 sha256 逐次相同，且重新采集（不依赖上次产物缓存、重新走采集路径）结果一致（`analysis/contract/<scenario>/raw/` 保留原始采集）；至少一个映射字段（其地址不在该 case 的 `watch` 列表内）被正确产出；elevator 族相位对齐可复现。
 4. 实现侧启动参数导出至少完整跑通一个基线场景，连续 3 次流 sha 一致；参数缺省时既有行为回归通过（含旧测试与门禁）。
 5. `compare` 能产出报告并正确给出首分歧分类与未覆盖清单；`run.py run <scenario|all>` 可端到端复现。
 6. `docs/findings/presentation-contract-baseline.md` 已写入：逐场景状态、首分歧分类、缺口清单、运行命令、构建/oracle 信息；如实反映现状（阶段 0 不要求对齐全绿），不把缺口写成通过。
 7. `docs/design/legacy-retirement-ledger.md` 已建账并复核（切片映射、退役单元、1553 测试分类、冻结与共享依赖兼容）。
 8. 以上提交各工作包独立对抗复核 pass；提交前 `python3 gates/cli.py check` 无新增失败与静默跳过。
+9. T1 any% 的 oracle 输入路径已实测走通并产出完整规范观测流（或按 §5.2 报告并经开单人裁定降级/登记缺口）。
 
 ### 8.3 不属于阶段 0 验收的内容
 

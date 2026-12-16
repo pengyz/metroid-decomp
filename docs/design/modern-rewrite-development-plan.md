@@ -9,7 +9,7 @@
 
 | 项 | 现状 |
 |---|---|
-| 产品实现 | 旧 `game-core` 约 67,334 行，`memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 非测试调用 3,309 处 / 67 文件（测试面另计 442 处，共 3,751 处 / 70 文件） |
+| 产品实现 | 旧 `game-core` 约 67,334 行，`memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 粗计 3,394 处 / 73 文件（非测试路径口径；全量 3,838 处 / 77 文件；`grep -rnoE '\b(read_ram\|write_ram\|read_wram\|write_wram)\b' crates/game-core/src --include='*.rs'` 按路径含 `tests` 排除，未剥离文件内测试模块） |
 | 测试 | workspace 1,553 个测试；契约测试台尚不存在 |
 | crate | `game-core`、`game-data`、`game-oracle`、`game-platform`、`game-tools`、`game-leaf`、`game-domain`、`game-present-nes`、`game-shell/game-shell-pc`、`pack-tool` |
 | 门禁 | `gates/cli.py status`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（含旧字节面门禁与 10 s 预算告警） |
@@ -39,12 +39,12 @@ flowchart TB
 
 | 工作包 | 内容 | 出口判据 |
 |---|---|---|
-| WP0.1 契约清单 v1 | `data/contract/observation_map.json`（字段/事件目录与 oracle 映射，逐条 verified 证据锚）、`scenarios.json`（按 §5.2 类别覆盖或登记缺口）、`tolerances.json`（默认空，有则逐条理由+证据） | `run.py check` PASS；清单经独立复核 |
-| WP0.2 观测流与比较器核心 | `tools/contract/{schema,compare,report}.py`：schema v1 校验、事件轴/检查点比较、`lag_window` 容差、四类结果、首分歧分类、退出码 0/1/2；`selftest` 合成用例 | `run.py selftest` PASS；合成用例覆盖 schema/比较/容差/not_covered/error |
-| WP0.3 oracle 适配器 | `tools/contract/oracle_adapter.py`：包装现有 FCEUX 采集（`scenario_run.py`+`fceux_capture.py` / `fceux_oracle.py`），ROM sha 校验、原始采集留 `analysis/contract/<id>/raw/`、连续 3 次流 sha 一致 | 至少一个基线场景端到端可复现；采集失败退出码 2 |
-| WP0.4 实现侧观测导出 | `game-shell-pc` 显式启动参数 `--contract-observe <scenario-id>` / `--contract-out <path>`（+ `--contract-build <label>`），边界适配层产出同 schema；缺省行为不变；无 env 开关 | 至少一个基线场景连续 3 次流 sha 一致；缺省路径回归（旧测试与门禁）通过 |
-| WP0.5 基线报告与覆盖缺口 | `docs/findings/presentation-contract-baseline.md`：逐场景状态、首分歧分类、not_covered/缺口（含 100% fm2 整片回放缺口）、复现命令、构建/oracle 版本；如实反映现状，不把缺口写成通过 | 报告落库并经复核 |
-| WP0.6 旧架构退役账本 | `docs/design/legacy-retirement-ledger.md`：S1–S6 切片↔旧模块/函数映射、退役单元（可独立删除 vs 阶段 4 整体退役）、1,553 个既有测试的去向分类（语义迁移 / 随旧核心删除）、旧核心冻结 `f922c960` 与共享依赖兼容约定 | 账本落库并经复核 |
+| WP0.1 契约清单 v1 | `data/contract/observation_map.json`（字段/事件目录与 oracle 映射，逐条 verified 证据锚）、`scenarios.json`（按 §5.2 类别覆盖或登记缺口；`oracle_alignment` 逐场景登记，elevator 族在相位对齐前不入 T2）、`tolerances.json`（默认空；有则每条含理由+证据，且引用场景的 `checkpoints` 含 `end_frame`） | `run.py check` PASS（含 `mapping_version` 计算比对）；清单经独立复核 |
+| WP0.2 观测流与比较器核心 | `tools/contract/{run,schema,compare,report}.py`：`run.py` 完整 CLI（check/list/capture-oracle/capture-impl/compare/run/selftest，退出码 0/1/2）；schema v1 校验、事件轴/检查点比较、`lag_window` 可执行规则（§5.3，含窗口后检查点全等与逐类一对一匹配）、四类结果与分类、`not_covered`/`error` 边界；`selftest` 合成用例 | `run.py selftest` PASS；覆盖 §5.3 七条测试向量与错误/未覆盖/退出码 |
+| WP0.3 oracle 适配器与采集扩展 | `tools/contract/oracle_adapter.py` + 采集驱动（扩展 `fceux_capture.py`/`fceux_oracle.py` 或新增 `tools/contract/oracle_driver.py`）：按映射地址全集采集（不依赖 case `watch`；支持 `watch_range` 与全 RAM dump）、`scenario_case`/`movie_slice` 帧号重编号、启动/输入相位 `oracle_alignment` 落 header、ROM sha 校验、原始采集留 `analysis/contract/<id>/raw/`、连续 3 次流 sha 一致；T1 any% 的 oracle 输入路径（inputlog→fm2 或 Lua 注入）实测交付 | 映射中不在 watch 列表的字段可产出；非零 alignment 有证据且两侧本地帧语义一致；elevator 族相位对齐可复现；any% oracle 路径可走或按 §5.2 报告请用户裁定；采集失败退出码 2 |
+| WP0.4 实现侧观测导出 | `game-shell-pc` 显式启动参数 `--contract-observe <scenario-id>` / `--contract-out <path>`（`--contract-build <label>` 省略记 `unknown`，验收运行由 runner 传 HEAD），边界适配层产出同 schema；缺省行为不变；无 env 开关；边界适配层若读写旧核心状态，其命中按宪章 §3.4 记入 legacy baseline 并只减不增 | 至少一个基线场景连续 3 次流 sha 一致；缺省路径回归（旧测试与门禁）通过 |
+| WP0.5 基线报告与覆盖缺口 | `docs/findings/presentation-contract-baseline.md`：逐场景状态、首分歧分类、not_covered/缺口（含 100% fm2 自检缺口、elevator 相位对齐）、T1 自动判据读数（`ending_reached`/事件类计数/`end_frame` 状态）、复现命令、构建/oracle 版本；如实反映现状，不把缺口写成通过 | 报告落库并经复核 |
+| WP0.6 旧架构退役账本 | `docs/design/legacy-retirement-ledger.md`：S1–S6 切片↔旧模块/函数映射、退役单元（可独立删除 vs 阶段 4 整体退役，含 `game-leaf` 及其被依赖边）、1,553 个既有测试的去向分类（语义迁移 / 随旧核心删除）、旧核心冻结 `f922c960` 与共享依赖兼容约定 | 账本落库并经复核 |
 | WP0.7 阶段 0 出口复核 | 独立 verifier 对 WP0.1–WP0.6 交付物与规格 §8.2 八条验收判据逐条复核 | verdict=pass；记录阶段出口证据 |
 
 阶段 0 退出后才允许开工阶段 1；契约测试台暂不注册阻断门禁。
@@ -55,7 +55,7 @@ flowchart TB
 
 | 工作包 | 内容 | 出口判据 |
 |---|---|---|
-| WP1.1 新内核骨架与边界门禁 | 新建 `game-sim`、`game-present`（名称/划分在阶段 1 规格中定稿）及领域模型起点；同批更新 `dependency-direction` 门禁（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`、`_cargo_manifest_edges` 子表解析），新增 `gates/architecture_boundary.py` 并登记（扫描面/禁用词/地址区间/白名单按宪章 §3.4）；新 crate 公开接口不含字节数组/地址 | 门禁 check 通过；新 crate 零命中与白名单记录；独立复核 |
+| WP1.1 新内核骨架与边界门禁 | 新建 `game-sim`、`game-present`（名称/划分在阶段 1 规格中定稿）及领域模型起点；同批单独 gate commit 更新 `dependency-direction`（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`、`_cargo_manifest_edges` 子表解析），把 `crates/game-domain/src/world.rs` 的 `0xFFFF` 改 `u16::MAX`，登记 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照，逐条命中指纹）；新增 `gates/architecture_boundary.py` 并登记（扫描面/禁用词/地址区间/白名单按宪章 §3.4） | 门禁 check 通过；新 crate 零命中与白名单记录；基线快照与门禁单独 commit；独立复核 |
 | WP1.2 开机/标题/开始流程竖切 | 语义模式流、事件（`game_mode_changed` 等）、中性场景、保真呈现后端 | 对应契约场景 T2 全绿；独立复核 |
 | WP1.3 第一房间玩家动作竖切 | 移动/跳跃/射击的语义实现（亚像素与物理规则按已取证 spec），碰撞/动作寄存器等价语义，事件（`player_jumped`/`player_shot` 等） | 对应契约场景 T2 全绿；独立复核 |
 | WP1.4 保真呈现后端接入 | 中性场景 → 保真光栅化输出；检查点截图诊断与既有 L4 smoke 口径 | 画面检查点与 L4 smoke 不回退；独立复核 |
@@ -64,6 +64,8 @@ flowchart TB
 第一竖切以测试台路径/显式启动参数运行，不改变用户默认路径；阶段 2 出口再切换默认路径。
 
 ## 5. 阶段 2：等价覆盖（切片 S1–S6）
+
+本规划 S1–S6 是对宪章阶段 2 五个切片（玩家动作与战斗 / 世界与转场 / 敌人与投射物 / 流程与叙事 / 音频）的细化与映射：S1 对应玩家动作与战斗中的动作/物理/武器部分，S2 对应世界与转场，S3 对应敌人与投射物，S4 对应玩家动作与战斗中的道具与进度部分，S5 对应流程与叙事的其余部分，S6 对应音频。切片编号以本表为准。
 
 每个切片：补规格与证据 → 新内核实现全部语义 → 扩展契约场景（T2）→ T1 可走到该切片 → 更新退役账本并删除已可独立退役的旧实现 → 工作包复核 + 切片出口复核。切片内部按工作包细分（阶段 2 计划另行展开），不得跨切片免费搭车。
 
@@ -79,8 +81,8 @@ flowchart TB
 阶段 2 出口（硬门）：
 
 1. 全部已登记契约场景（T2）全绿，无 `not_covered` 隐藏项；覆盖缺口逐条登记并有处置；
-2. T1：`movies/eien86-6725M.inputlog` 整片经新内核走到结局，事件计数与 oracle 一致；用户看完整录屏确认无异常；
-3. 100% 素材的 fm2 整片回放缺口：补齐并通过 T1，或在该出口经用户确认登记为已知缺口；
+2. T1：`movies/eien86-6725M.inputlog` 整片经新内核按契约 T1 场景自动比较通过（两侧 `ending_reached`、声明事件逐类计数相等、`end_frame` 状态全等）；用户看完整录屏确认无异常（人工验收记录）；
+3. 100% 素材的 fm2 整片回放：补齐项目自有 `movie_check`/`movie_sched` 自检并接入 T1 通过，或在该出口经用户确认登记为已知缺口（FCEUX 原生可播，缺口在项目自检）；
 4. `game-shell-pc` 默认路径切换到新内核；旧核心不再参与默认运行；
 5. 独立对抗复核 pass（阶段 2 出口复核）；
 6. `docs/design/legacy-retirement-ledger.md` 更新：已删除的可独立退役单元、留给阶段 4 的整体退役单元（共享 memmap/storage/ram_map/raw 路由/NMI 帧组织/调度层）。
@@ -106,7 +108,7 @@ flowchart TB
 
 | 工作包 | 内容 | 出口判据 |
 |---|---|---|
-| WP4.1 旧核心整体退役 | 按退役账本删除旧 `game-core`、`memmap`、`ram_map`、`raw` 路由、NMI 帧组织、调度层及已判定随删的测试；保留保真后端与 oracle/契约适配器 | 新路径构建与全部契约通过；无悬空引用 |
+| WP4.1 旧核心整体退役 | 按退役账本删除旧 `game-core`、`memmap`、`ram_map`、`raw` 路由、NMI 帧组织、调度层、`game-leaf` 及其与旧核心的依赖边、已判定随删的测试；保留保真后端与 oracle/契约适配器 | 新路径构建与全部契约通过；无悬空引用 |
 | WP4.2 门禁切换 | 退役字节面门禁（nes-map、no-raw-addr、raw-surface、entity_ownership 对账、semantic-purity 等）并注册替代门禁：`architecture-boundary`、表现层契约门禁（阶段 2 全绿后单独提交注册）、领域测试；门禁改动单独 commit 写明基线影响 | 新门禁集 check 通过；独立复核；用户确认 |
 | WP4.3 文档与知识定稿 | 更新 `AGENTS.md`（D2 阶段顺序与旧计划归档）、`README.md`、`docs/north-star.md`、`docs/design/modern-architecture-foundation.md` 关系与知识库；旧计划标历史 | 文档链接 check 通过；独立复核 |
 | WP4.4 终验 | `gates/cli.py all`、契约 T1/T2 复跑、L4 smoke、独立复核 | 全量证据记录 |
