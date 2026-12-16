@@ -14,13 +14,14 @@
 
 - 规格 `docs/spec/presentation-contract.md` 是唯一契约：字段/事件 id 与语义、`mapping_version` 计算式、帧号/预热规则、退出码均以它为准，不得在本计划里私自改名或改写语义。
 - 每个工作包（WP0.1–WP0.7）完成后，必须派独立 verifier 以证伪立场对该 WP 的改动与证据做对抗复核（AGENTS §5）；**verdict=pass 才算该 WP 完成**，复核结论记录到对应 findings 或任务交接中；不得自己给自己放行。
-- 地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；实现侧（Rust shell 与 `game-core`）只产出语义 id/值。
+- 每个任务动手前先运行只读预检 `python3 gates/cli.py status`；修改 `game-core` 的任务（Task 7）提交前必须运行 `python3 gates/cli.py trace` 并记录输出（无回退）；Task 12 收尾运行 `python3 gates/cli.py all`（AGENTS §5 强制检查点）。
+- 地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
 - 每个任务先写失败测试，再实现，跑通测试后提交；提交前 `python3 gates/cli.py check` 必须无新增失败与静默跳过（**不要**改门禁阈值/白名单）。
 - 本阶段不把契约测试台注册为阻断门禁（规格 §8.3），不改 `gates/`。
 - Python 只用标准库；不得新增第三方依赖（pytest 是现成测试依赖，只在 `tools/tests/` 用）。
 - Rust 生产逻辑不得用 `std::env::var*` 开关行为（AGENTS §3.8）；观测模式由显式启动参数控制；无参数时程序行为、画面、音频、时序必须与现有版本逐字节/逐状态一致。
 - `analysis/`、`shots*` 产物不入库；`data/contract/*.json`、`tools/contract/*.py`、`docs/findings/presentation-contract-baseline.md`、`docs/design/legacy-retirement-ledger.md` 入库。
-- 证据纪律（AGENTS §3）：`observation_map.json` 每条 `evidence` 必须是可复核锚（`constants_ram.asm:行` / `docs/spec/*.md:行` / finding 标题），无证据不得标 `verified`。
+- 证据纪律（AGENTS §3）：`observation_map.json` 每条 `evidence` 必须是可复核锚并带仓库相对路径（如 `refs/m1disasm/SRC/constants_ram.asm:1223` / `docs/spec/*.md:行` / finding 标题），无证据不得标 `verified`。
 - 不做超出 WP0 的实现：新内核、`architecture-boundary` 门禁、现代渲染/音频后端、场景全量 T2 全绿都属于阶段 1–3（规格 §8.3）。
 
 **Review Focus：**
@@ -39,7 +40,7 @@
 | 文件 | 责任 | 任务 |
 |---|---|---|
 | `tools/contract/__init__.py` | 包标记；常量 `COMPONENT_VERSION` | Task 1 |
-| `tools/contract/schema.py` | 清单加载/校验、`parse_addr`、`canonical_json`、`mapping_version`、流读取/结构校验、`stream_sha256` | Task 1、4 |
+| `tools/contract/schema.py` | 清单加载/校验、`parse_addr`、`canonical_json`、`mapping_version`、流读取/结构校验、`stream_sha256` | Task 1、4、5 |
 | `tools/contract/oracle_adapter.py` | 规则注册表、检测器注册表、`RawFrame` 语义解码、原始采集→规范流 | Task 3 |
 | `tools/contract/compare.py` | 事件轴/检查点比较、容差、T1、首分歧分类 | Task 4、5 |
 | `tools/contract/report.py` | 报告 JSON 组装、摘要文本 | Task 4 |
@@ -55,7 +56,7 @@
 | `crates/game-shell/game-shell-pc/src/sha256.rs` | 纯 Rust SHA-256（输入文件哈希，带已知向量测试） | Task 7 |
 | `crates/game-shell/game-shell-pc/src/main.rs` | 新增 `--contract-*` 参数解析与模式接入 | Task 7 |
 | `crates/game-shell/game-shell-pc/src/script.rs` | `run_scripted` 增加可选帧末观察回调 | Task 7 |
-| `tools/tests/test_contract_manifests.py` | 清单校验测试 | Task 1、2、3、9、10 |
+| `tools/tests/test_contract_manifests.py` | 清单校验测试 | Task 1、2、9、10 |
 | `tools/tests/test_contract_stream.py` | 流结构校验/规范哈希测试 | Task 4 |
 | `tools/tests/test_contract_compare.py` | 比较器/报告/退出码测试 | Task 4 |
 | `tools/tests/test_contract_tolerance_t1.py` | lag_window/T1/selftest 向量测试 | Task 5 |
@@ -63,7 +64,7 @@
 | `tools/tests/test_contract_oracle_driver.py` | Lua 生成/帧号/窗口测试 | Task 6 |
 | `tools/tests/test_contract_inputs.py` | 输入转换测试 | Task 8 |
 | `tools/tests/test_contract_run.py` | `run` 端到端编排（假适配器）/确定性 | Task 8 |
-| `docs/findings/presentation-contract-baseline.md` | 阶段 0 真实基线报告 | Task 10 |
+| `docs/findings/presentation-contract-baseline.md` | 阶段 0 真实基线报告 | Task 10、12 |
 | `docs/findings/presentation-contract-phase.md` | 相位实测与 T1 any% 路径记录 | Task 9 |
 | `docs/design/legacy-retirement-ledger.md` | 旧架构退役账本 | Task 11 |
 
@@ -341,7 +342,7 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 ```python
 # 一次性命令：写入 mapping_version
 python3 - <<'PY'
-import json, sys
+import sys, hashlib, json
 from pathlib import Path
 sys.path.insert(0, "tools")
 from contract import schema
@@ -469,7 +470,7 @@ def test_all_manifest_rules_and_detectors_registered():
   - `detect_sfx_triggered`：`$0653/$0654/$0655` 每通道从 0 → 非 0 分别发一条 `{"channel": 1/2/3}`（1=SQ1,2=SQ2,3=Tri；`$0652` 噪声标注未用可选不加）。
   - `detect_password_submitted`：`TitleRoutine` 从 0x19 离开且 GameMode 变 0 → `{"accepted": True}`；`TitleRoutine` 从 0x19 变 0x18 → `{"accepted": False}`。**WP0.3 用 case-password-justin 真实 trace 验证这个序列；若实际序列不同（例如 valid 路径 TitleRoutine 变化不在同一帧），以 trace 证据修正检测器并更新本计划/映射 evidence。**
 - `detect_events(obs, raws, scenario)`：按 `sorted(raws, key=frame)` 逐帧，按 `scenario["observe_events"]` 只检测声明的事件（未声明不输出），输出 `[{"frame": local_frame, "events": [...]}]`（仅当帧有事件时可省略空事件帧；`build_stream` 负责补齐每帧 `events: []`）。**只输出声明事件**，避免未覆盖事件进入比较。
-- `build_stream(obs, scenario, raws, *, mapping_version, emitter, input_sha256, pre_roll_frames=0)`：产出 header（`kind:"header"`, `schema_version:"presentation-contract-v1"`, `scenario`, `profile:"fidelity"`, `emitter`, `input`（`source`=scenario.input.kind、`file`、`sha256`=input_sha256、`start_frame`/`end_frame` 按 scenario/解析器有效范围）, `frames`, `mapping_version`, `alignment`=`{"pre_roll_frames": pre_roll_frames}`）与每帧记录 `{"kind":"frame","frame":f,"state":{...},"events":[...]}`；`state` 只放场景声明的字段；缺失字段不写（不写默认值）；按帧号升序；`event` 排序按声明顺序（同帧内按 `scenario.observe_events` 次序）。
+- `build_stream(obs, scenario, raws, *, mapping_version, emitter, input_sha256, pre_roll_frames=0)`：产出 header（`kind:"header"`, `schema_version:"presentation-contract-v1"`, `scenario`, `profile:"fidelity"`, `emitter`, `input`（`source`=scenario.input.kind、`file`、`sha256`=input_sha256、`start_frame`/`end_frame` 按 scenario/解析器有效范围）, `frames`, `mapping_version`, `alignment`=`{"pre_roll_frames": pre_roll_frames}`）与每帧记录 `{"kind":"frame","frame":f,"state":{...},"events":[...]}`；`state` 只放场景声明的字段；缺失字段不写（不写默认值）；按帧号升序；同帧 `events` 保持事件产生顺序（检测器固定评估顺序；同类型多条按产生顺序），**不按** `observe_events` 的声明顺序重排。
 - 检测器/规则注册字典：
   - `REGISTERED_RULES = set(FIELD_RULES)`
   - `REGISTERED_DETECTORS = {"detect_mode_change", ...}`（全部 11 个）
@@ -519,19 +520,23 @@ git commit -m "feat(contract): oracle 解码适配器注册表与字段/事件�
 
 ```python
 from __future__ import annotations
-import json, sys
+import hashlib, json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from contract import compare, schema  # noqa: E402
 
 
+def input_sha(scenario):
+    return hashlib.sha256((ROOT / scenario["input"]["file"]).read_bytes()).hexdigest()
+
+
 def header(scenario, **kw):
     base = {
         "kind": "header", "schema_version": "presentation-contract-v1",
         "scenario": scenario["id"], "profile": "fidelity",
-        "emitter": {"kind": "oracle", "tool": "fceux", "build": "2.2.3"},
-        "input": {"source": scenario["input"]["kind"], "file": scenario["input"]["file"], "sha256": "0"*64,
+        "emitter": {"kind": "oracle", "tool": "fceux-2.2.3", "build": "capture-v1"},
+        "input": {"source": scenario["input"]["kind"], "file": scenario["input"]["file"], "sha256": input_sha(scenario),
                   "start_frame": scenario["input"]["start_frame"],
                   "end_frame": scenario["input"]["end_frame"]},
         "frames": scenario["input"]["end_frame"] - scenario["input"]["start_frame"] + 1,
@@ -558,8 +563,7 @@ def test_compare_match_exit_zero():
     s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"],
          "observe_events": ["game_mode_changed"], "checkpoints": [2],
          "tolerance_ids": [],
-         "input": {"kind": "scenario_case", "file": "cases/case-001-game-start-samus-interaction.txt",
-                   "start_frame": 1, "end_frame": 2}}
+         "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2}}
     h = header(s, mapping_version=obs["mapping_version"])
     f = frames_for(2, {"flow.mode": "title"}, {2: [{"type": "game_mode_changed", "data": {"mode": "game"}}]})
     out = compare.compare_streams(h, f, h, f, s, obs, tol)
@@ -570,7 +574,7 @@ def test_compare_diverge_state_and_event_data():
     obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
     s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"],
          "observe_events": ["game_mode_changed"], "checkpoints": [2], "tolerance_ids": [],
-         "input": {"kind":"scenario_case","file":"cases/case-001-game-start-samus-interaction.txt","start_frame":1,"end_frame":2}}
+         "input": {"file": "movies/eien86-6725M.inputlog", "kind": "movie_slice", "start_frame": 1, "end_frame": 2}}
     h = header(s, mapping_version=obs["mapping_version"])
     ev_o = {1: [{"type": "game_mode_changed", "data": {"mode": "title"}}]}
     ev_i = {1: [{"type": "game_mode_changed", "data": {"mode": "game"}}]}
@@ -584,7 +588,7 @@ def test_compare_not_covered_when_event_absent_both_sides():
     obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
     s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"],
          "observe_events": ["game_mode_changed"], "checkpoints": [2], "tolerance_ids": [],
-         "input": {"kind":"scenario_case","file":"cases/case-001-game-start-samus-interaction.txt","start_frame":1,"end_frame":2}}
+         "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "end_frame": 2, "start_frame": 1}}
     h = header(s, mapping_version=obs["mapping_version"])
     f = frames_for(2, {"flow.mode": "title"}, {})
     out = compare.compare_streams(h, f, h, f, s, obs, tol)
@@ -596,7 +600,7 @@ def test_stream_validation_rejects_bad_frame_count_and_dup():
     obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
     s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"], "observe_events": [],
          "checkpoints": [1], "tolerance_ids": [],
-         "input": {"kind":"scenario_case","file":"cases/case-001-game-start-samus-interaction.txt","start_frame":1,"end_frame":2}}
+         "input": {"kind": "movie_slice", "start_frame": 1, "end_frame": 2, "file": "movies/eien86-6725M.inputlog"}}
     h = header(s, mapping_version=obs["mapping_version"])
     f = frames_for(2, {"flow.mode": "title"})
     f[1]["frame"] = 1  # 重复帧
@@ -608,8 +612,7 @@ def test_unknown_state_field_and_undeclared_event_are_ignored():
     obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
     s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"],
          "observe_events": ["game_mode_changed"], "checkpoints": [2], "tolerance_ids": [],
-         "input": {"kind": "scenario_case", "file": "cases/case-001-game-start-samus-interaction.txt",
-                   "start_frame": 1, "end_frame": 2}}
+         "input": {"start_frame": 1, "end_frame": 2, "kind": "movie_slice", "file": "movies/eien86-6725M.inputlog"}}
     h = header(s, mapping_version=obs["mapping_version"])
     f = frames_for(2, {"flow.mode": "title", "player.position_x": 99},
                    {1: [{"type": "sfx_triggered", "data": {"channel": 1}}]})
@@ -617,6 +620,20 @@ def test_unknown_state_field_and_undeclared_event_are_ignored():
                                   obs_events=["game_mode_changed"]) == []
     out = compare.compare_streams(h, f, h, f, s, obs, tol)
     assert out.result == "not_covered"  # 只有声明事件缺席；额外字段/未声明事件不参与比较
+
+
+def test_compare_error_result_for_invalid_header():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = {"id": "t0", "tier": "T2", "observe_fields": ["flow.mode"],
+         "observe_events": ["game_mode_changed"], "checkpoints": [2], "tolerance_ids": [],
+         "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                   "start_frame": 1, "end_frame": 2}}
+    h = header(s, mapping_version=obs["mapping_version"])
+    f = frames_for(2, {"flow.mode": "title"})
+    bad = dict(h, emitter={"kind": "bogus", "tool": "x", "build": "y"})
+    out = compare.compare_streams(bad, f, h, f, s, obs, tol)
+    assert out.result == "error" and out.status == "error"
+    assert compare.exit_code(out.result) == 2
 ```
 
 - [ ] **Step 2: 运行确认失败（Task 4）**
@@ -625,8 +642,8 @@ def test_unknown_state_field_and_undeclared_event_are_ignored():
 
 `schema.py` 追加：
 - `read_stream(path)`：逐行 `json.loads`，第一行 `kind == "header"`，后续 `kind == "frame"`；JSON 失败/缺 header/非法行抛 `StreamError(str)`；返回 `(header, frames)`。
-- `validate_stream(header, frames, scenario, obs, obs_fields, obs_events)`：
-  - header：`kind == "header"`、`schema_version == SCHEMA_VERSION`、`scenario == scenario["id"]`、`profile == "fidelity"`、`emitter` 是含 `kind/tool/build` 的 dict；`input` 为 dict 且 `source == scenario.input.kind`、`file` 相同、`sha256` 为 64 位 hex、`start_frame`/`end_frame` 等于场景有效帧范围（scenario_case 取清单显式值，缺省时按 `parse_scenario` 的 N 补；movie_slice 取清单声明）；`frames` int 等于帧列表长度且等于有效帧数；`mapping_version == obs["mapping_version"]`；`alignment` 若存在只含 `pre_roll_frames`（非负 int），缺省视为 0，且必须等于场景 `oracle_alignment.pre_roll_frames`（缺省 0）；`movie_slice` 时 `pre_roll_frames` 必须为 0。
+- `validate_stream(header, frames, scenario, obs, obs_fields, obs_events, repo_root=ROOT)`：
+  - header：`kind == "header"`、`schema_version == SCHEMA_VERSION`、`scenario == scenario["id"]`、`profile == "fidelity"`、`emitter` 为 dict 且 `kind in {"oracle","impl"}`、`tool`/`build` 为非空字符串（oracle 的 `tool` 记仿真器版本如 `fceux-2.2.3`，`build` 记采集脚本/ROM 标签）；`input` 为 dict 且 `source == scenario.input.kind`、`file` 相同、`sha256` 等于仓库输入文件实际 SHA-256（`hashlib.sha256((repo_root / file).read_bytes()).hexdigest()`；文件缺失或哈希不等→error）、`start_frame`/`end_frame` 等于场景有效帧范围（scenario_case 恒为 `1..parse_scenario(repo_root / file)["frames"]`，清单的显式值必须与之相等——Task 1 已校验；movie_slice 取清单声明）；`frames` int 等于帧列表长度且等于有效帧数；`mapping_version == obs["mapping_version"]`；`alignment` 若存在只含 `pre_roll_frames`（非负 int），缺省视为 0，且必须等于场景 `oracle_alignment.pre_roll_frames`（缺省 0）；`movie_slice` 时 `pre_roll_frames` 必须为 0。
   - 帧：每帧 `kind=="frame"`、`frame` 整数序列严格为 1..N（缺帧/重复/乱序/多余→错误）；`state` 为 dict（**允许额外字段**：规格 §4.3 明确未声明字段不比较，不属于结构错误）；`events` 为 list，每项 `type` 为非空 str、`data` dict（**允许未声明事件**：规格 §4.3 明确未声明事件被忽略，比较器只筛 `obs_events` 声明项）。
   - 返回错误字符串列表（空=合法）。
 - `stream_sha256`：按上述 canonical 规则。
@@ -641,7 +658,7 @@ def test_unknown_state_field_and_undeclared_event_are_ignored():
     - 否则要求两侧列表长度相等、逐个 frame/data 相等；不等 → `diverge`（`event_mismatch`）。
   - `result` 选择：有 error→error；否则有 diverge→diverge；否则有 not_covered→not_covered；否则 match。`status`：`pass` 仅当 result==match，否则 `fail`（error→`error`）。
 - `report.build_report(scenario_id, outcome, oracle_header, impl_header, stream_shas, runs, commands)`：包含 §7.2 所有字段：`scenario`、`schema_version`、`status`、`result`、`runs`（每侧运行次数、各次流 sha256、build 标签/oracle 版本）、`checks`（events/checkpoints/tolerances 摘要）、`first_divergence`（None 或 `{frame, category, expected, actual}`）、`not_covered`（列表）、`media`（空/诊断）、`commands`（复现命令列表与输入哈希）。`summary_text` 一行中文摘要 + 首分歧 + not_covered 数量。
-- `run.py compare`：按 `--scenario` 加载清单（`--data-dir` 默认仓库 `data/contract`）、读取两侧流（捕获 `StreamError`→退出 2）、调用 compare、写报告（`--report` 默认 `analysis/contract/<id>/report.json`，自动建目录），stdout 打印 summary，退出码 `exit_code(outcome.result)`（error→2）。测试直接用函数；CLI 测试可选。
+- `run.py compare`：按 `--scenario` 加载清单（`--data-dir` 默认仓库 `data/contract`）、读取两侧流（捕获 `StreamError`→退出 2）、调用 compare、写报告（`--report` 默认 `analysis/contract/<id>/report.json`，自动建目录），stdout 打印 summary，退出码 `exit_code(outcome.result)`（error→2）。必须写 CLI 合成测试覆盖退出码 0/1/2（见 Task 5 的 `test_compare_cli_exit_codes_0_1_2`）；不得把 CLI 测试标为可选。
 
 - [ ] **Step 4: 跑测试**
 
@@ -686,23 +703,27 @@ from contract import compare, schema  # noqa: E402
 def base_scenario():
     return {"id": "tol", "tier": "T2", "observe_fields": ["flow.mode"],
             "observe_events": ["game_mode_changed"], "checkpoints": [5, 10], "tolerance_ids": ["w1"],
-            "input": {"kind": "scenario_case", "file": "cases/case-001-game-start-samus-interaction.txt",
+            "input": {"file": "movies/eien86-6725M.inputlog", "kind": "movie_slice",
                       "start_frame": 1, "end_frame": 10}}
 
 
-def tol_doc(max_shift=2):
+def tol_doc(max_shift=2, to_frame=6):
     return {"schema_version": "tolerances-v1", "tolerances": [{
-        "id": "w1", "kind": "lag_window", "segment": {"from_frame": 4, "to_frame": 6},
+        "id": "w1", "kind": "lag_window", "segment": {"from_frame": 4, "to_frame": to_frame},
         "events": ["game_mode_changed"], "max_shift_frames": max_shift,
         "reason": "test", "evidence": "test"}]}
+
+
+def input_sha(scenario):
+    return hashlib.sha256(Path(ROOT / scenario["input"]["file"]).read_bytes()).hexdigest()
 
 
 def mk_header(obs, scenario, n):
     inp = scenario["input"]
     return {"kind": "header", "schema_version": "presentation-contract-v1",
             "scenario": scenario["id"], "profile": "fidelity",
-            "emitter": {"kind": "x", "tool": "t", "build": "b"},
-            "input": {"source": inp["kind"], "file": inp["file"], "sha256": "0" * 64,
+            "emitter": {"kind": "oracle", "tool": "fceux-2.2.3", "build": "capture-v1"},
+            "input": {"source": inp["kind"], "file": inp["file"], "sha256": input_sha(scenario),
                       "start_frame": inp["start_frame"], "end_frame": inp["end_frame"]},
             "frames": n, "mapping_version": obs["mapping_version"],
             "alignment": {"pre_roll_frames": 0}}
@@ -729,7 +750,7 @@ def test_tolerance_plus_minus_one_passes():
 
 def test_tolerance_exceed_max_shift_fails():
     obs, _, _ = schema.load_manifests(ROOT / "data/contract")
-    sc = base_scenario(); tol = tol_doc(1)
+    sc = base_scenario(); tol = tol_doc(1, to_frame=8)  # 5 与 7 都在窗口 [4,8] 内
     h, fo, _, fi = mk_stream(obs, sc, 10, {5}, {7})
     out = compare.compare_streams(h, fo, h, fi, sc, obs, tol)
     assert out.result == "diverge"
@@ -770,6 +791,27 @@ def test_event_outside_window_not_exempted():
     assert out.result == "diverge"
 
 
+def test_window_only_applies_to_listed_event_types():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    sc["observe_events"] = ["game_mode_changed", "room_entered"]
+    tol = tol_doc(2)  # 窗口只列 game_mode_changed
+    h = mk_header(obs, sc, 10)
+
+    def fr(evs):
+        return [{"kind": "frame", "frame": f, "state": {"flow.mode": "title"},
+                 "events": [{"type": t, "data": ({"mode": "game"} if t == "game_mode_changed"
+                                                  else {"area": 0, "room": 1})}
+                            for t, ef in evs if ef == f]}
+                for f in range(1, 11)]
+
+    out = compare.compare_streams(h, fr([("game_mode_changed", 5), ("room_entered", 5)]),
+                                  h, fr([("game_mode_changed", 5), ("room_entered", 6)]),
+                                  sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["category"] == "event_mismatch"
+
+
 def test_overlap_or_out_of_range_windows_is_manifest_error():
     obs, _, _ = schema.load_manifests(ROOT / "data/contract")
     sc = base_scenario()
@@ -789,7 +831,7 @@ def t1_scenario():
             "observe_fields": ["flow.mode", "flow.ending_kind", "player.health"],
             "observe_events": ["ending_reached", "area_changed", "item_collected", "enemy_killed", "room_entered"],
             "checkpoints": [10], "tolerance_ids": [],
-            "input": {"kind": "scenario_case", "file": "cases/case-001-game-start-samus-interaction.txt",
+            "input": {"file": "movies/eien86-6725M.inputlog", "kind": "movie_slice",
                       "start_frame": 1, "end_frame": 10}}
 
 
@@ -838,6 +880,39 @@ def test_selftest_cli_returns_zero():
     r = subprocess.run([sys.executable, "tools/contract/run.py", "selftest"], cwd=ROOT,
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_compare_cli_exit_codes_0_1_2(tmp_path):
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = {"schema_version": "scenarios-v1", "scenarios": [{
+        "id": "t-cli", "title": "t", "purpose": "t", "tier": "T2",
+        "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 2},
+        "profile": "fidelity", "observe_fields": ["flow.mode"], "observe_events": [],
+        "checkpoints": [2], "tolerance_ids": [], "media": {}, "notes": "t"}]}
+    dd = tmp_path / "data"; dd.mkdir()
+    (dd / "observation_map.json").write_text(schema.canonical_json(obs), encoding="utf-8")
+    (dd / "scenarios.json").write_text(schema.canonical_json(sc), encoding="utf-8")
+    (dd / "tolerances.json").write_text(schema.canonical_json(
+        {"schema_version": "tolerances-v1", "tolerances": []}), encoding="utf-8")
+    h = mk_header(obs, {"id": "t-cli", "input": sc["scenarios"][0]["input"]}, 2)
+    def wr(p, fs):
+        p.write_text("\n".join(schema.canonical_json(x) for x in [h, *fs]) + "\n", encoding="utf-8")
+    def fr(mode):
+        return [{"kind": "frame", "frame": f, "state": {"flow.mode": mode}, "events": []} for f in (1, 2)]
+    def run_compare(o, i):
+        r = subprocess.run([sys.executable, "tools/contract/run.py", "compare", "--scenario", "t-cli",
+                            "--data-dir", str(dd), "--oracle", str(o), "--impl", str(i),
+                            "--report", str(tmp_path / "rep.json")],
+                           cwd=ROOT, capture_output=True, text=True)
+        return r.returncode
+    o = tmp_path / "o.jsonl"; i = tmp_path / "i.jsonl"
+    wr(o, fr("title")); wr(i, fr("title"))
+    assert run_compare(o, i) == 0
+    wr(i, fr("game"))
+    assert run_compare(o, i) == 1
+    i.write_text("not json\n", encoding="utf-8")
+    assert run_compare(o, i) == 2
 ```
 
 - [ ] **Step 2: 运行确认失败（Task 5）**
@@ -846,12 +921,13 @@ def test_selftest_cli_returns_zero():
 
 容差算法（严格按规格 §5.3）：
 1. `schema.validate_scenarios` 对引用容差的场景调用 `validate_scenario_tolerances`：场景 `tolerance_ids` 所有条目存在且 `kind=="lag_window"`；每个容差 `segment.from_frame <= segment.to_frame <= end_frame`，窗口在整个场景帧范围 [1,end_frame] 内；场景内引用的所有容差窗口两两不重叠（按帧区间，任一 overlap → 错误）；引用容差的场景 `checkpoints` 含 `end_frame`，且对每个窗口，存在一个检查点 `cp` 满足 `cp > to_frame` 或 `to_frame == end_frame` 且 `cp == end_frame`（即取窗口后首个检查点）。（`validate_tolerances` 已做基础验证。）
-2. `compare.compare_streams` 事件比较：
-   - 若 `len(oracle_events)==0 or len(impl_events)==0` → `not_covered`（整场景）。
-   - 把每个侧列表分成窗口分组：对每个容差窗口 `w`（按 from 升序）取 `from <= frame <= to` 的事件；剩余（frames 不在任何窗口）为 outside 列表。
-   - Outside：要求两侧长度相同且逐项 `(frame, data)` 相等，否则 diverge（首分歧 event_mismatch）；窗口外事件不得被任何窗口吸收。
-   - 每个窗口调用 `compare._match_event_pairs(o_pairs, i_pairs, max_shift) -> (bool, str|None)`（入参是 `[(frame, data)]`；两侧窗口内长度必须相等，不等→`(False, "event_mismatch")`；逐 k 检查 `abs(o.frame - i.frame) <= max_shift`，超限→`(False, "phase_tolerance_exceeded")`；检查两侧帧序不反转（`o_frames[k] < o_frames[k+1] => i_frames[k] <= i_frames[k+1]` 且同样处理逆向），反转→`(False, "order_reversed")`；`o.data == i.data`，不等→`(False, "event_mismatch")`）。
-   - 顺序反转用 `compare._match_event_pairs` 直接单测（构造乱序输入）。
+2. `compare.compare_streams` 事件比较（严格按规格 §5.3）：
+   - 若某侧整场景所有声明事件总数为 0 → `not_covered`（整场景）；仅此情况记 `not_covered`。
+   - 对 `scenario.observe_events` 中的每个事件类型 `t` 分别比较：取两侧该类型事件列表 `[(frame, data)]`（按帧升序、保留产生顺序）。
+     - 仅当容差窗口 `w["events"]` 含 `t` 且 `from <= frame <= to` 时，该事件属于 `w` 的容差集合；其余事件（窗口外事件、以及窗口内但 `w["events"]` 未列出 `t` 的事件）一律进入严格集合。
+     - 严格集合：两侧长度必须相等且逐项 `(frame, data)` 相等，否则 diverge（`event_mismatch`）；窗口内未列类型的事件即便偏移也判 `event_mismatch`，不得被窗口吸收。
+     - 对每个适用窗口 `w`（按 `from` 升序）：取该类型在窗口内的事件对，调用 `compare._match_event_pairs(o_pairs, i_pairs, max_shift) -> (bool, str|None)`：长度不等→`(False,"event_mismatch")`；逐项 `abs(o.frame - i.frame) > max_shift`→`(False,"phase_tolerance_exceeded")`；两侧帧序反转（`o_frames[k] < o_frames[k+1]` 时 `i_frames[k] > i_frames[k+1]`，逆向同理）→`(False,"order_reversed")`；`o.data != i.data`→`(False,"event_mismatch")`；否则 `(True,None)`。
+     - 一个事件只属于其类型命中的窗口；窗口重叠由清单校验禁止。顺序反转用 `_match_event_pairs` 直接单测。
 3. T1 额外检查（在 manifest 校验与 compare 中）：`schema.validate_scenarios` 对 `tier=="T1"` 检查 §7.4 字段（已部分 Task 1 实现；补齐事件五类、`checkpoints` 含 `end_frame`、`observe_fields` 规则）。compare 中：若 `tier=="T1"`，除了通用比较，再显式检查：两侧 `ending_reached` 都存在（否则 not_covered）、每个 `observe_events` 的整场景计数相等（不满足→diverge）、`end_frame` 检查点 state 的全部 `observe_fields` 都存在且相等（不满足→not_covered/diverge）。注意通用比较已覆盖大部分，但保留显式检查以便报错清晰。
 4. `run.py selftest` 子命令：`subprocess.run([sys.executable, "-m", "pytest", *sorted(glob("tools/tests/test_contract_*.py")), "-q"], cwd=ROOT)`；返回 0 当 rc=0 否则 2；stdout 显示摘要。
 
@@ -897,7 +973,7 @@ git commit -m "feat(contract): lag_window 容差、T1 整片判定与 selftest�
 
 ```python
 from __future__ import annotations
-import json, sys
+import sys, json, hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -939,14 +1015,15 @@ def test_prepare_case_with_pre_roll_shifts_whole_timeline():
 def test_prepare_movie_slice_replays_prefix_and_keeps_pre_roll_zero():
     sc = {"id": "m", "tier": "T2", "profile": "fidelity",
           "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
-                    "start_frame": 2, "end_frame": 5},
+                    "start_frame": 2, "end_frame": 20},
           "observe_fields": ["flow.mode"], "observe_events": ["game_mode_changed"],
-          "checkpoints": [5], "tolerance_ids": []}
+          "checkpoints": [20], "tolerance_ids": []}
     inp = D.prepare_capture_inputs(sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
-    assert inp.base_raw == 1 and inp.frames == 4 and inp.pre_roll == 0
-    assert inp.total_raw_frames == 5
-    assert set(inp.joy) == {1, 2, 3, 4, 5}          # 前缀 1 也喂输入
-    assert inp.local_frame(2) == 1 and inp.local_frame(5) == 4
+    assert inp.base_raw == 1 and inp.frames == 19 and inp.pre_roll == 0
+    assert inp.total_raw_frames == 20
+    # 前缀 1 也包含在内；整表输入必须过滤到 1..end（不补零、不带 end 之后的按键）
+    assert inp.joy and {8, 17} <= set(inp.joy) and max(inp.joy) <= 20
+    assert inp.local_frame(2) == 1 and inp.local_frame(20) == 19
     bad = json.loads(json.dumps(sc))
     bad["oracle_alignment"] = {"pre_roll_frames": 1, "evidence": "x"}
     try:
@@ -961,7 +1038,7 @@ def test_capture_lua_is_sparse_and_emits_local_frames_after_base_raw():
     inp = D.CaptureInputs(joy={3: 0x08}, joy2={}, fixtures=[], base_raw=2, frames=4, pre_roll=2)
     lua = D.build_capture_lua(inp, [0x0010, 0x001D], "Z:\\tmp\\r.jsonl")
     assert "local frames=6" in lua
-    assert "press[#press+1]={f=3,b={start=true}}" in lua
+    assert "press[#press+1]={f=3,b={up=true}}" in lua
     assert "addrs[#addrs+1]=0x0010" in lua and "addrs[#addrs+1]=0x001d" in lua
     assert "if f > 2 then" in lua or "if f>=3 and f<=6" in lua
     assert 'string.format(\'"f":%d\', f - 2)' in lua or "f-2" in lua
@@ -984,10 +1061,10 @@ Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
 
 - [ ] **Step 3: 实现 `tools/contract/oracle_driver.py`**
 
-1. `DETECTOR_ADDRESSES`：`(0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D, 0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872, 0x6883, 0x6886, *range(0x6988, 0x699A), *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)])`（只保留字段/检测器真实读取的地址；不得含未使用的 0x04E0/0x6BD4/0x6BE4）。`capture_addresses(obs)` = 映射表中所有非 derived 字段 `parse_addr(addr)` ∪ `DETECTOR_ADDRESSES`，排序去重，必须覆盖 §6.1「映射地址全集」（加测试断言每个字段地址都在结果里）。
+1. `DETECTOR_ADDRESSES`：`(0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D, 0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872, 0x6883, 0x6886, *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)])`（只保留字段/检测器真实读取的地址；不得含未使用的 0x04E0/0x6BD4/0x6BE4 或检测器未读取的密码字节 0x6988-0x6999）。`capture_addresses(obs)` = 映射表中所有非 derived 字段 `parse_addr(addr)` ∪ `DETECTOR_ADDRESSES`，排序去重，必须覆盖 §6.1「映射地址全集」（加测试断言每个字段地址都在结果里）。
 2. `prepare_capture_inputs`：
    - `scenario_case`：`plan = scenario_run.parse_scenario(repo_root / scenario["input"]["file"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`P = scenario.get("oracle_alignment", {}).get("pre_roll_frames", 0)`；`N = plan["frames"]`；断言 scenario 的 `start_frame=1,end_frame=N`（缺省按 §4.6 由解析器口径填 1/N）；`base_raw = P`；`joy = {f + P: bits for f, bits in joy.items()}`（`joy2` 同理）；`fixtures = [{**fx, "frame": int(fx["frame"]) + P} for fx in plan.get("fixtures") or []]`，若 fixture frame < 0 或 > N 报错；`pre_roll=P`；`frames=N`。
-   - `movie_slice`：`P = ...`，必须 0（非 0 抛 `ValueError`）；`input_file = repo_root / scenario["input"]["file"]`；若 `.fm2`，调用 `tools/movie_import.py convert`（子进程 `python3 tools/movie_import.py convert <in> <tmp.inputlog>`，或导入函数，二选一须在代码注释说明）得到临时 `.inputlog`；否则直接使用；`plan = movie_sched.build_plan(inputlog, int(scenario["input"]["end_frame"]), scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`start = int(scenario["input"]["start_frame"])`、`end = int(scenario["input"]["end_frame"])`；`base_raw = start - 1`；`frames = end - start + 1`；`fixtures=[]`。**不跳过前缀**（`joy` 含源帧 1..end）。
+   - `movie_slice`：`P = ...`，必须 0（非 0 抛 `ValueError`）；`input_file = repo_root / scenario["input"]["file"]`；若 `.fm2`，调用 `tools/movie_import.py convert`（子进程 `python3 tools/movie_import.py convert <in> -o <tmp.inputlog>`，或导入函数，二选一须在代码注释说明）得到临时 `.inputlog`；否则直接使用；`start = int(scenario["input"]["start_frame"])`、`end = int(scenario["input"]["end_frame"])`；`plan = movie_sched.build_plan(inputlog, end, scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；**按 `1 <= f <= end` 过滤 `joy`/`joy2`**（整表输入超出 end 的条目必须丢弃，不补零输入）；`base_raw = start - 1`；`frames = end - start + 1`；`fixtures=[]`。**不跳过前缀**（过滤后 `joy` 含源帧 1..end）。
    - 返回 `CaptureInputs`；`total_raw_frames = base_raw + frames`。
 3. `build_capture_lua`：用 f-string 拼 Lua（全部用字面数字，便于测试）：
    - `local frames=<total_raw_frames>`
@@ -998,7 +1075,7 @@ Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
    - 主循环 `for f=1,frames do`：fixture 写入 → `joypad.set(1, s or {})` → `emu.frameadvance()` → **仅当 `f > <base_raw> and f <= <total_raw_frames>`**：读 `addrs` 全部地址（一次读入 `t[i]` 再写字符串），写 `{"f": <f-base_raw>, "v": {"<addr hex4>": <dec>, ...}}`（Lua table 无序，生成器必须按**升序的 addrs 列表**迭代写 `v` 的键，保证输出确定性；键 4 位小写 hex；`memory.readbyte(a)` 对 `$0000-$07FF` 与 `$6000-$7FFF` 都有效）。
    - `out:close(); os.exit(0)`。
 4. `read_raw_jsonl`：逐行 `json.loads`，字段 `f/v`；`v` 的 key 为 4 位十六进制地址字符串，value 为 int；`addr < 0x2000` 放 `RawFrame.ram[addr]`，否则放 `RawFrame.wram[addr]`；帧按 `f` 升序返回；结构错误抛 `ValueError`。
-5. `capture_oracle`：加载清单取 scenario；校验 ROM `repo_root / "rom/Metroid (USA).nes"` SHA-256 == `e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6`（不等报错）；校验 FCEUX exe（`_find_fceux`）SHA-256 == `fceux_capture.FCEUX_SHA`；`inp = prepare_capture_inputs(...)`；`obs` 取 observation_map；`addresses = capture_addresses(obs)`；生成 Lua（`out_jsonl = out_dir/"raw/oracle.raw.jsonl"`，写入前删旧文件）；`run_fceux_lua` 用 `xvfb-run -a wine <exe> -nothrottle -pause 0 -readonly 1 -lua <win lua> <win rom>`（`env WINEDEBUG=-all`；找不到 `xvfb-run`/`wine`/exe 时抛错退出 2）；读 raw → 取全部 raw（本地帧 1..N）→ 计算 input sha256（用 `hashlib.sha256(file_bytes)`；若为 movie_slice 且曾由 fm2 转换，`input.file` 仍按 scenario 声明，需在代码注释记录转换链；本计划 T1 any% 输入为 `.inputlog` 直接文件）、`mapping_version`（`schema.mapping_version(obs)`）、`emitter = {"kind":"oracle","tool":"fceux","build":"2.2.3"}`、`pre_roll_frames`（scenario `oracle_alignment.pre_roll_frames`，缺省 0）、`input_sha256` → `oracle_adapter.build_stream(obs, scenario, raws, mapping_version=..., emitter=..., input_sha256=..., pre_roll_frames=...)` 写 `oracle.jsonl`（规范 JSONL：`schema.canonical_json(header) + "\n"` + 每帧一行）→ 返回路径。
+5. `capture_oracle`：加载清单取 scenario；校验 ROM `repo_root / "rom/Metroid (USA).nes"` SHA-256 == `e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6`（不等报错）；校验 FCEUX exe（`_find_fceux`）SHA-256 == `fceux_capture.FCEUX_SHA`；`inp = prepare_capture_inputs(...)`；`obs` 取 observation_map；`addresses = capture_addresses(obs)`；生成 Lua（`out_jsonl = out_dir/"raw/oracle.raw.jsonl"`，写入前删旧文件）；`run_fceux_lua` 用 `xvfb-run -a wine <exe> -nothrottle -pause 0 -readonly 1 -lua <win lua> <win rom>`（`env WINEDEBUG=-all`；找不到 `xvfb-run`/`wine`/exe 时抛错退出 2）；读 raw → 取全部 raw（本地帧 1..N）→ 计算 input sha256（用 `hashlib.sha256(file_bytes)`；若为 movie_slice 且曾由 fm2 转换，`input.file` 仍按 scenario 声明，需在代码注释记录转换链；本计划 T1 any% 输入为 `.inputlog` 直接文件）、`mapping_version`（`schema.mapping_version(obs)`）、`emitter = {"kind":"oracle","tool":"fceux-2.2.3","build":"capture-v1"}`、`pre_roll_frames`（scenario `oracle_alignment.pre_roll_frames`，缺省 0）、`input_sha256` → `oracle_adapter.build_stream(obs, scenario, raws, mapping_version=..., emitter=..., input_sha256=..., pre_roll_frames=...)` 写 `oracle.jsonl`（规范 JSONL：`schema.canonical_json(header) + "\n"` + 每帧一行）→ 返回路径。
 6. `run.py capture-oracle`：解析场景、调用 `capture_oracle`；`--out DIR` 指定输出目录（默认 `analysis/contract/<id>`），在 `DIR/raw/oracle.raw.jsonl` 与 `DIR/oracle.jsonl` 写出；`--raw-only` 时只留 raw.jsonl；打印输出路径与帧数；异常统一 `print(..., stderr); return 2`。Task 8 的 `run` 可复用同一 `capture_oracle(..., out_dir=...)`。
 
 - [ ] **Step 4: 测试与真实采集冒烟**
@@ -1030,12 +1107,15 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
 - Test: `crates/game-core/src/frame/memory.rs` 内 `#[cfg(test)]` 测试（访问器）
 
 **Interfaces (Task 7):**
-- Consumes: `game_core` 现有公开语义 API（`Manager::game_mode/title_routine/ending_kind/at_ending/room_number/sfx_channel_used/samus_projectile_status`、`Manager::samus()`、`Manager::enemy(slot)`、`unique_item_count()`、`frame_count()` 等）；`GameDriver::step`。
+- Consumes: `game_core` 现有公开语义 API（`Manager::game_mode()`、`title_routine()`、`in_area_raw()`、`samus()`、`enemy(slot)`、`unique_item_count()`、`frame_count()`、`password_bytes()` 等既有接口）；`GameDriver::step`。
+- 地址隔离边界：`game-shell-pc/src/contract.rs` 只调用 `Manager` 语义访问器与 `game-core` 具名常量/枚举（`SamusStatus`/`EnemyStatus`/`TITLE_ROUTINE` 等），不写裸 NES 地址、不读 `observation_map.json`；`ENDING_TYPE` 等 RAM 地址常量只存在于 `game-core` 内部（`ram_map.rs`/访问器实现）。
 - Produces (Task 7):
+  - `game_core::Manager` 新增只读语义访问器：`ending_kind() -> u8`、`at_ending() -> bool`、`room_number() -> u8`、`sfx_channel_used(channel: u8) -> u8`、`samus_projectile_status(slot: u8) -> Option<u8>`；`ram_map::ENDING_TYPE: u16`（仅 `game-core` 内部使用，供访问器读取）。
   - `game_shell_pc::sha256::sha256_hex(bytes: &[u8]) -> String`（标准 SHA-256；无新依赖）
   - `game_shell_pc::contract`：
     - `parse_json(text: &str) -> Result<JsonValue, String>`（最小 JSON 解析器；`JsonValue::{Null,Bool,Num,Str,Array,Object}`）
     - `load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String>`（字段 `id/file/kind/start_frame/end_frame/frames/pre_roll_frames/observe_fields/observe_events/build` / `alignment` 来自 `oracle_alignment`；找不到 id/缺必需字段或 JSON 损坏报错；scenario_case 的 start/end 缺省按 `frames` 补 1..frames）
+    - `local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32>`（movie_slice 前缀/越界跳过，scenario_case 越界跳过；供 `observe` 与测试共用）
     - `file_sha256(path: &Path) -> Result<String, String>`
     - `pub struct ContractObserver { scenario: ScenarioSpec, mapping_version: String, build: String, input_sha256: String, out: BufWriter<File>, prev: Option<Snapshot>, ... }`
     - `impl ContractObserver { pub fn create(scenario: ScenarioSpec, mapping_version: String, build: String, input_sha256: String, out_path: &Path) -> io::Result<Self>; pub fn observe(&mut self, mem: &mut Manager, sched_frame: u32) -> io::Result<()>; pub fn finish(self) -> io::Result<()> }`
@@ -1054,7 +1134,7 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
 ```rust
 #[test]
 fn contract_read_accessors_reflect_runtime_state() {
-    let mut mem = Manager::new();
+    let mut mem = Manager::default();
     // 通过既有的公开/typed setter 构造状态（不直接碰地址表以外的新 API）
     mem.set_game_mode(0);
     mem.samus().set_status_byte(7); // 现有 API：Samus::set_status_byte（samus/state.rs:481）
@@ -1167,7 +1247,7 @@ pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
     - `item_collected`：`item_total` 增大 → `{"total": item_total}`
     - `sfx_triggered`：通道 0..2 的 used 由 0 → 非 0 → `{"channel": channel+1}`
     - `password_submitted`：`title_routine` 由 0x19 → 0x18（且 GameMode != 0）→ `{"accepted": false}`；`title_routine` 由 0x19 离开且 `game_mode == 0` → `{"accepted": true}`（与 oracle_adapter 保持完全一致，必要时两边同时修）。
-    - 每帧事件数组顺序：按 `scenario.observe_events` 的声明顺序（同帧内稳定）；无事件输出空数组。
+    - 每帧事件数组顺序：按事件产生顺序（固定检测器评估顺序、同类型多条按产生顺序），**不按** `observe_events` 声明序重排；无事件输出空数组。
   - 每帧写 `{"kind":"frame","frame":<local>,"state":{...},"events":[...]}`；`local` 从 1 递增；文件 buf flush。
 - `main.rs`：在 `--headless` 分支，若 `--contract-observe` 存在：
   - 验证 `--contract-out` 与 64 位十六进制 `--contract-mapping-version`（否则 eprintln + exit 2）；
@@ -1182,6 +1262,7 @@ pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
 Run: `cargo test -p game-core --lib contract_read_accessors_reflect_runtime_state`
 Run: `cargo test -p game-shell-pc`
 Run: `cargo test --workspace`（基线 1553；若新增测试数，按既有做法 `python3 gates/cli.py baseline update --metric rust_test_count --value <新值> --reason "..."` 并在同 commit 留痕；不修改门禁阈值）
+Run: `python3 gates/cli.py trace`（改 game-core 后必须无回退；记录输出）
 Run: `python3 gates/cli.py check`
 
 - [ ] **Step 5: 提交（Task 7）**
@@ -1209,7 +1290,7 @@ git commit -m "feat(shell): 实现侧边界观测导出（WP0.4）——显式�
 - Consumes: `schema`、`oracle_driver`（`capture_oracle`）、`tools/scenario_run.py`（`parse_scenario`、`expand_pads`）、`tools/l4_diff_run.py`（`schedule_text`）、`tools/movie_ref/movie_sched.py`（`build_plan`）、`tools/movie_import.py`（`convert`）、`oracle_adapter`。
 - Produces (Task 8):
   - `inputs.write_case_sched(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> tuple[Path, list[str], int]`：返回 `(sched_path, pokes, frames)`；`sched_path` 是仅含 `name/frames/joy/joy2` 的 `.sched`（**不写 fixture/capture 行**，因 `parse_tas_sched` 不认）；`pokes` 为 `["<frame>:0x<addr_hex>=<int(value,16)>", ...]`（fixtures 转为 `--poke`，帧号保持 DSL 本地帧号，至少 1）；`frames = plan["frames"]`。
-  - `inputs.write_movie_sched(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> tuple[Path, str, int, list[dict]]`：返回 `(sched_path, original_sha256, total_frames, conversions)`；若输入为 `.fm2`，先经 `tools/movie_import.py convert <fm2> <tmp.inputlog>`（子进程，检查退出码）再生成；`.sched` 覆盖源帧 **1..end_frame**（含 1..start_frame-1 前缀），`frames` 字段=总数 `end_frame`；`conversions` 记录工具/命令/输入输出 sha256；`original_sha256` = scenario 输入文件原始 sha256。
+  - `inputs.write_movie_sched(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> tuple[Path, str, int, list[dict]]`：返回 `(sched_path, original_sha256, total_frames, conversions)`；若输入为 `.fm2`，先经 `tools/movie_import.py convert <fm2> -o <tmp.inputlog>`（子进程，检查退出码）再生成；`joy`/`joy2` 过滤为 `1 <= f <= end_frame`（整表输入不截断的条目必须丢弃、不补零）；`.sched` 覆盖源帧 **1..end_frame**（含 1..start_frame-1 前缀），`frames` 字段=总数 `end_frame`；`conversions` 记录工具/命令/输入输出 sha256；`original_sha256` = scenario 输入文件原始 sha256。
   - `run.py capture-impl <scenario-id> [--out PATH] [--data-dir DIR] [--scenarios PATH] [--bin PATH] [--build LABEL]`：生成输入（scenario_case 用 case sched + pokes；movie_slice 用 movie sched），调用 `game-shell-pc --headless --tas-sched <sched> --poke ... --contract-observe <id> --contract-out <out> --contract-mapping-version <hash> --contract-build <label> [--contract-scenarios <path>]`（`--out` 默认 `analysis/contract/<id>/impl.jsonl`；二进制默认 `target/release/game-shell-pc`，可用 `--bin` 覆盖）；退出码 0 成功，2 失败。
   - `run.py run <scenario-id|all> [--runs N] [--data-dir DIR] [--out-root DIR] [--skip-oracle] [--skip-impl]`：对每个场景（默认 any-id；`all` 遍历清单）：
     1. `runs = N`（默认 3）同时用于 oracle 与 impl；每次写入 `analysis/contract/<id>/runs/<side>-<k>.jsonl`（或 `raw`），计算 `schema.stream_sha256(header, frames)`；如果 N 次 sha 不完全一致 → 写 error 报告并返回退出码 2。
@@ -1251,30 +1332,39 @@ def test_case_sched_has_no_fixture_lines_and_pokes_are_hex(tmp_path):
 def test_movie_sched_covers_prefix_to_end_frame(tmp_path):
     sc = {"id": "m", "input": {"kind": "movie_slice",
                                "file": "movies/eien86-6725M.inputlog",
-                               "start_frame": 2, "end_frame": 5}}
+                               "start_frame": 2, "end_frame": 20}}
     sched, sha, total, conv = inputs.write_movie_sched(
         sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract", out_dir=tmp_path)
     text = sched.read_text(encoding="utf-8")
-    assert total == 5 and "frames 5" in text
+    assert total == 20 and "frames 20" in text
+    joy_frames = [int(line.split()[1]) for line in text.splitlines() if line.startswith("joy ")]
+    assert joy_frames and max(joy_frames) <= 20  # 不输出 end 之后的按键
     assert sha == hashlib.sha256((ROOT / "movies/eien86-6725M.inputlog").read_bytes()).hexdigest()
     assert conv == []  # inputlog 直接使用，无转换
 ```
 `tools/tests/test_contract_run.py`：
 ```python
 from __future__ import annotations
-import sys
+import hashlib, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 
-def _write_stream(path, scenario, mv, *, mode="title"):
+def _input_sha(scenario):
+    data = (ROOT / scenario["input"]["file"]).read_bytes()
+
+    return hashlib.sha256(data).hexdigest()
+
+def _write_stream(path, scenario, mv, *, mode="title", kind="impl"):
     path.parent.mkdir(parents=True, exist_ok=True)
     h = {"kind": "header", "schema_version": "presentation-contract-v1",
          "scenario": scenario["id"], "profile": "fidelity",
-         "emitter": {"kind": "stub", "tool": "test", "build": "stub"},
+         "emitter": {"kind": kind,
+                     "tool": "game-shell-pc" if kind == "impl" else "fceux-2.2.3",
+                     "build": "test"},
          "input": {"source": scenario["input"]["kind"], "file": scenario["input"]["file"],
-                   "sha256": "0" * 64,
+                   "sha256": _input_sha(scenario),
                    "start_frame": scenario["input"]["start_frame"],
                    "end_frame": scenario["input"]["end_frame"]},
          "frames": 2, "mapping_version": mv,
@@ -1290,15 +1380,13 @@ def test_run_reports_determinism_failure_when_impl_stream_changes(monkeypatch, t
     obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
     mv = obs["mapping_version"]
     sc = {"id": "t-run", "tier": "T2", "profile": "fidelity",
-          "input": {"kind": "scenario_case",
-                    "file": "cases/case-001-game-start-samus-interaction.txt",
-                    "start_frame": 1, "end_frame": 2},
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
           "observe_fields": ["flow.mode"], "observe_events": [],
           "checkpoints": [2], "tolerance_ids": []}
 
     def fake_oracle(scenario, obs_, out_dir):
         p = Path(out_dir) / "oracle.jsonl"
-        _write_stream(p, scenario, mv)
+        _write_stream(p, scenario, mv, kind="oracle")
         return p
 
     calls = {"impl": 0}
@@ -1320,14 +1408,12 @@ def test_run_accepts_three_equal_runs(monkeypatch, tmp_path):
     obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
     mv = obs["mapping_version"]
     sc = {"id": "t-run", "tier": "T2", "profile": "fidelity",
-          "input": {"kind": "scenario_case",
-                    "file": "cases/case-001-game-start-samus-interaction.txt",
-                    "start_frame": 1, "end_frame": 2},
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
           "observe_fields": ["flow.mode"], "observe_events": [],
           "checkpoints": [2], "tolerance_ids": []}
 
     def fake_oracle(scenario, obs_, out_dir):
-        p = Path(out_dir) / "oracle.jsonl"; _write_stream(p, scenario, mv); return p
+        p = Path(out_dir) / "oracle.jsonl"; _write_stream(p, scenario, mv, kind="oracle"); return p
 
     def fake_impl(scenario, obs_, out_dir, **kw):
         p = Path(out_dir) / "impl.jsonl"; _write_stream(p, scenario, mv); return p
@@ -1346,7 +1432,7 @@ def test_run_accepts_three_equal_runs(monkeypatch, tmp_path):
 - [ ] **Step 3: 实现（Task 8）**
 
 - `inputs.write_case_sched`：`plan = scenario_run.parse_scenario(...)`；`joy, joy2 = scenario_run.expand_pads(plan)`；`l4_diff_run.schedule_text(name, frames, joy, caps=[], snapshot=None, fixtures=None, joy2=joy2)`（不传 fixtures/caps）；fixtures 的 `frame/addr/value`：`value` 是 DSL 十六进制（`int(str(value),16)`），`addr` 转 `0x` 形式（`int(addr,16)` 再格式化为 `0x%04x` 或 `0x%02x`）；`poke = f"{frame}:0x{addr:04x}={value_int}"`（`game-shell-pc/src/script.rs:41 parse_poke` 已支持 0x/十进制地址与值、帧≥1、addr≤0xFFFF、value≤0xFF，无需改解析器）。
-- `inputs.write_movie_sched`：`.fm2` 用子进程调用 `tools/movie_import.py convert`（检查返回码；若该 CLI 不存在/参数不同，按 `tools/movie_import.py` 的实际接口改用其函数），得到 `.inputlog`；然后 `plan = movie_sched.build_plan(inputlog, int(end_frame), scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；写 `schedule_text(name, end_frame, joy, [], snapshot=None, fixtures=None, joy2=joy2)`；记录转换链。
+- `inputs.write_movie_sched`：`.fm2` 用子进程调用 `tools/movie_import.py convert <in> -o <tmp.inputlog>`（检查返回码；实际参数见 `tools/movie_import.py` 的 `-o/--out`），得到 `.inputlog`；然后 `plan = movie_sched.build_plan(inputlog, int(end_frame), scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`joy = {f: b for f, b in joy.items() if 1 <= f <= int(end_frame)}`、`joy2` 同；写 `schedule_text(name, end_frame, joy, [], snapshot=None, fixtures=None, joy2=joy2)`；记录转换链。
 - `run.py capture-impl`：加载清单与 scenario；`mapping_version = schema.mapping_version(obs)`；`out_dir = analysis/contract/<id>`（`--out` 可覆盖）；按 input.kind 生成 sched/pokes；拼命令行 `[bin, "--headless", "--tas-sched", str(sched), *sum([["--poke", p] for p in pokes], []), "--contract-observe", id, "--contract-out", str(out), "--contract-mapping-version", mv, "--contract-build", build, "--contract-scenarios", scenarios_path]`；subprocess run（cwd=repo root）；返回 0/2（stderr 原样转出）。
 - `run.py run`：实现按上述接口；确定性：采集函数每次写到临时路径后读流算 sha；若某次采集失败→error 2。报告复用 `report.build_report`，新增 `runs` 记录。
 - 任何情况下不得把产物写到 `data/` 或 `docs/`（除 Task 10/11 的报告/发现文档）。
@@ -1537,6 +1623,7 @@ git commit -m "docs(design): 旧架构退役账本（WP0.6）"
 Run: `python3 gates/cli.py check`（必须 PASS=25 FAIL=0 SKIP=3 TOLERATED=1，无新增失败；如 rust 测试数变化已更新 baseline 并留痕）
 Run: `python3 -m pytest tools/tests/test_contract_*.py -v`
 Run: `cargo test --workspace`（记录总数）
+Run: `python3 gates/cli.py all`（AGENTS §5 里程碑收尾全量；记录读数，SKIP/TOLERATED 显式列出）
 
 - [ ] **Step 3: 派独立 verifier（证伪立场）**
 
