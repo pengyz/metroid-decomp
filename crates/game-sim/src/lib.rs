@@ -1,3 +1,5 @@
 //! 阶段 1 模拟内核骨架（确定性、无 I/O、无平台依赖）。
 
 #![forbid(unsafe_code)]
+
+pub mod content;

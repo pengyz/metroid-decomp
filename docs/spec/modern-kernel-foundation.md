@@ -141,7 +141,7 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 
 ## 5. 内容数据边界（`game-data`）
 
-- `game-sim` 从 `game-data::assets` 只读读取：Brinstar 房间流（`room_streams(0)` 的 Room 9）、结构流、元 tile 定义（`MetatileDef { lr, ll, ur, ul }`）、调色板流；把房间流解析为 `RoomLayout`（32×30 瓦片，`tile` 为 CHR 瓦片号、`passable` 按 `< 0xA0` 阻挡语义算出）；不调用旧 `game-core` 的 `draw_room`，不保留 nametable/VRAM 镜像；
+- `game-sim` 从 `game-data::assets` 只读读取：Brinstar 房间流（`room_streams(0)` 的 Room 9）、结构流、元 tile 定义（`MetatileDef { lr, ll, ur, ul }`）、调色板流；把房间流解析为 `RoomLayout`（32×30 瓦片，`tile` 为 CHR 瓦片号、`passable` 按 `< 0xA0` 阻挡语义算出；初始 tile 全 255 可走、调色板组为房间调色板低 2 位 `base_attr & 3`；结构对象 `attr == 房间调色板` 时按旧 `UpdateAttrib` 不写属性、保留该格已有调色板组，`attr != 房间调色板` 时写入 `attr & 3`；对象/结构/网格越界按原版守卫忽略不 panic）；不调用旧 `game-core` 的 `draw_room`，不保留 nametable/VRAM 镜像；
 - 瓦片图形/调色板解析只在保真呈现后端（`game-present-nes`）使用 `game-data` 的图形/调色板接口；`game-sim` 不依赖呈现；
 - 内容加载只在 `Sim::new` 时一次完成（不可变内容对象）；阶段 1 不实现内容包/文件 I/O（由 `game-shell-pc`/测试程序初始化 pack，沿用现有 `game-data` 约定）。
 

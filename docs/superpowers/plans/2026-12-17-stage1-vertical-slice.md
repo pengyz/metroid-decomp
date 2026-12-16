@@ -192,18 +192,19 @@ pub const TILE_ROWS: u16 = 30;
 pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout>;
 pub fn load_start_room_layout() -> Option<RoomLayout>;
 ```
-- 转换语义：`game_data::assets::room_streams(area)?[room]` → 首字节房间调色板（`TileRef.palette` 初值）；`game_data::parse_room(stream)` 得 `RoomDef{base_attr,objects,tail}`；对每个 `RoomObject{pos,struct_idx,attr}`：结构行取 `game_data::assets::structures(area)?[struct_idx]` → `parse_structure` → 行头低 4 位元 tile 数（0 → 16）、高 4 位列偏移（×2）；每个元 tile 索引取 `metatile_defs(area)[idx]` → `parse_metatile` → `MetatileDef{lr,ll,ur,ul}` 按 `TILE_POS`（左上 `(0,0)`、右上 `(1,0)`、左下 `(0,1)`、右下 `(1,1)`）落到 32×30 网格；`pos` 高 4 位 = 行单位（×2 行）、低 4 位 = 列单位（×2 列）；`attr` 与房间调色板不同时作为该结构的调色板组（每元 tile 内所有 tile 同组），相同则沿用房间调色板；`passable = tile >= 160`（`tile < 160` 为阻挡；原版 halftile 阈值 0xA0=160；见规格 §3/§5 与旧 `collision_point_samus`/`tile_blocks_non_projectile`）；越界结构索引/网格越界按原版忽略（不 panic，测试覆盖）。
+- 转换语义：`game_data::assets::room_streams(area)?[room]` → 首字节房间调色板（`base_attr`）；`game_data::parse_room(stream)` 得 `RoomDef{base_attr,objects,tail}`；初始 32×30 网格按旧 `InitTables`：tile 全 255（可走），每格调色板组 = 房间调色板低 2 位（`base_attr & 3`）；对每个 `RoomObject{pos,struct_idx,attr}`：结构行取 `game_data::assets::structures(area)?[struct_idx]` 并按结构流格式逐行读取（行头低 4 位元 tile 数 0→16、高 4 位列偏移×2；直接按行头解析，不调用 `parse_structure`——后者按整字节行长解析，无法表达高 4 位列偏移）；每个元 tile 索引取 `metatile_defs(area)[idx]` → `parse_metatile` → `MetatileDef{lr,ll,ur,ul}` 按 `TILE_POS`（左上 `(0,0)`、右上 `(1,0)`、左下 `(0,1)`、右下 `(1,1)`）落到 32×30 网格；`pos` 高 4 位 = 行单位（×2 行）、低 4 位 = 列单位（×2 列）；调色板组按旧 `UpdateAttrib`：`attr == room_palette` 时不写属性表（保留该格已有调色板组），仅 `attr != room_palette` 时把该结构覆盖格调色板组写为 `attr & 3`（每元 tile 内所有 tile 同组）；`passable = tile >= 160`（`tile < 160` 为阻挡；原版 halftile 阈值 0xA0=160；见规格 §3/§5 与旧 `collision_point_samus`/`tile_blocks_non_projectile`）；越界结构索引跳过、结构流截断/元 tile 越界/网格越界按原版忽略（不 panic，测试覆盖）。
 - 不调用旧 `game-core`、不写 RAM、不保留 nametable 镜像。
 
 **Steps (Task 3):**
-- [ ] Step 1: 先写失败测试（`#[cfg(test)]`）：
+- [x] Step 1: 先写失败测试（`#[cfg(test)]`）：
   - `load_start_room_layout` 存在且 `columns=32, rows=30, cells.len()=960`；
   - 与 oracle 第一房间几何钉：站在 `(128,176)` 时脚底下一格 `(128,192)` 所在 tile 为阻挡（`is_passable(col,row)=false`），而玩家周围空位 `(128,160)` 可走；起始房地板行=24；
   - `passable` 与内容 tile 对应：构造/读取一个可走瓦 tile≥160 为 true、固实 tile<160 为 false（用真实房间数据找到两类格子断言一致性，可扫全网格验证规则）；
   - 元 tile 落位：取一个小型合成 metatile 列表或直接断言 `TILE_COLUMNS*TILE_ROWS` 与 `structures/metatile_defs` 尺寸一致；`load_room_layout(0, 0xFF)` 返回 `None`。
+  - 调色板/属性语义：直接断言 `tile_passable(159)=false`、`tile_passable(160)=true`；合成结构覆盖验证 `attr == room_palette` 时保持覆盖前调色板组（tile 仍更新）、`attr != room_palette` 时写入 `attr & 3`（含 >3 的 attr 掩码）；越界结构索引跳过且后续对象继续；截断元 tile 流/整块列越界不 panic、不写越界格；房 9 全网格调色板与旧核心 `room9_attrib_table` 输出 64 B 属性表逐格一致。
   - 测试前若 `!game_data::assets::ensure_ready()` 直接 `panic!`/显式失败（不得静默 return）。
-- [ ] Step 2: 实现 `content.rs`（解析函数错误路径返回 `None`；不 panic）。
-- [ ] Step 3: 跑 `cargo test -p game-sim`；跑 `python3 gates/cli.py check`（边界门禁不得出现新命中）。
+- [x] Step 2: 实现 `content.rs`（解析函数错误路径返回 `None`；不 panic）。
+- [x] Step 3: 跑 `cargo test -p game-sim`；跑 `python3 gates/cli.py check`（边界门禁不得出现新命中）。
 - [ ] Step 4: 派 `v-wp13-content` 独立复核 Task 3（内容转换与测试真实性；只读+变异抽验）；verdict=pass 才继续。
 - [ ] Step 5: 提交 `feat(sim): 从内容数据生成语义房间格（RoomLayout）`。
 
