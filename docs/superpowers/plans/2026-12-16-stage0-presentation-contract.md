@@ -15,7 +15,7 @@
 - 规格 `docs/spec/presentation-contract.md` 是唯一契约：字段/事件 id 与语义、`mapping_version` 计算式、帧号/预热规则、退出码均以它为准，不得在本计划里私自改名或改写语义。
 - 每个工作包（WP0.1–WP0.7）完成后，必须派独立 verifier 以证伪立场对该 WP 的改动与证据做对抗复核（AGENTS §5）；**verdict=pass 才算该 WP 完成**，复核结论记录到对应 findings 或任务交接中；不得自己给自己放行。
 - 每个任务动手前先运行只读预检 `python3 gates/cli.py status`；修改 `game-core` 的任务（Task 7）提交前必须运行 `python3 gates/cli.py trace` 并记录输出（无回退）；Task 12 收尾运行 `python3 gates/cli.py all`（AGENTS §5 强制检查点）。
-- 新增契约测试台代码中，地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json`、`tools/contract/oracle_adapter.py`、`tools/contract/oracle_driver.py` 与测试夹具；实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
+- 新增生产代码中，地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合（不自写地址表）；测试夹具中的字面地址属于测试数据，不在生产地址隔离检查范围。实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
 - 每个任务先写失败测试，再实现，跑通测试后提交；提交前 `python3 gates/cli.py check` 必须无新增失败与静默跳过（**不要**改门禁阈值/白名单）。
 - 本阶段不把契约测试台注册为阻断门禁（规格 §8.3），不改 `gates/`。
 - Python 只用标准库；不得新增第三方依赖（pytest 是现成测试依赖，只在 `tools/tests/` 用）。
@@ -27,7 +27,7 @@
 **Review Focus：**
 
 - 规格一致性：每个字段/事件/容差语义是否与 `docs/spec/presentation-contract.md` §4–§7 逐条对应；退出码 0/1/2 与四类结果是否严格按 §7.1。
-- 地址隔离：新增契约测试台代码中，地址、位掩码、检测器只允许出现在 `observation_map.json`、`oracle_adapter.py`、`oracle_driver.py` 与测试夹具；实现侧 `game-shell-pc/src/contract.rs` 只调用 game-core 只读语义访问器/具名枚举常量，不出现裸 NES 地址，也不读取 `observation_map.json`（`game-core` 既有 `ram_map` 与 Task 7 允许新增的访问器内部常量不在此限）。
+- 地址隔离：新增生产代码（`tools/contract/*.py` 除测试、`crates/` 生产文件）中，地址、位掩码、检测器只允许出现在 `observation_map.json` 与 `oracle_adapter.py`（`oracle_driver.py` 只从 `oracle_adapter` 取计算出的地址集合）；实现侧 `game-shell-pc/src/contract.rs` 只调用 game-core 只读语义访问器/具名枚举常量，不出现裸 NES 地址，也不读取 `observation_map.json`（`game-core` 既有 `ram_map` 与 Task 7 允许新增的访问器内部常量不在此限）；测试夹具字面地址不在检查范围。
 - 边界纪律：`game-shell-pc` 的观测只走 `game-core` 的公开语义访问器，不把 NES 地址/字节布局扩散到生产逻辑；不改 `game-core` 行为；缺省路径不建文件、不落盘。
 - 测试真实有效：每个断言在变异（改地址/字段值/事件数据/退出码）后必红；测试不得依赖仿真器（除非明确标注手工验收命令）；失败时没有静默跳过。
 - 数据真实：基线报告数字来自实际运行命令与真实场景，缺口如实登记（elevator 相位、100% fm2 自检、T1 any% 路径、道具/死亡/Boss 场景缺口），不得写「通过」覆盖缺口。
@@ -280,34 +280,34 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 
 - [ ] **Step 3: 写三个清单**
 
-`data/contract/observation_map.json`（`mapping_version` 用 `python3 -c` 算完后写入；**不要**手填假值；所有 `oracle.addr` 按规格 §4.4 示例写十六进制字符串（如 `"0x001F"`，`parse_addr` 也接受 int）；下表 evidence 中的 `constants_ram.asm:行` 落地为完整仓库相对路径 `refs/m1disasm/SRC/constants_ram.asm:行`）：
+`data/contract/observation_map.json`（`mapping_version` 用 `python3 -c` 算完后写入；**不要**手填假值；所有 `oracle.addr` 按规格 §4.4 示例写十六进制字符串（如 `"0x001F"`，`parse_addr` 也接受 int）；下表 evidence 使用仓库相对路径或 finding/spec 标题）：
 
 | 字段 id | type | oracle | evidence |
 |---|---|---|---|
-| `flow.mode` | str | `derived` | `docs/spec/core-state-machine.md:22`、`constants_ram.asm:482` |
-| `flow.title_routine` | int | `ram_u8 @ 0x001F` | `constants_ram.asm:484` |
-| `flow.ending_kind` | int | `ram_u8 @ 0x6872` | `constants_ram.asm:1223` |
-| `flow.at_ending` | bool | `ram_bool @ 0x6883` | `constants_ram.asm:1243` |
-| `player.health` | int | `ram_u16le @ 0x0106` | `constants_ram.asm:806-807`、`crates/game-core/src/samus/state.rs:789` |
-| `player.position_x` | int | `ram_u8 @ 0x030E` | `constants_ram.asm:242`、`crates/game-core/src/ram_map.rs:163` |
-| `player.position_y` | int | `ram_u8 @ 0x030D` | `constants_ram.asm:241`、`crates/game-core/src/ram_map.rs:318` |
-| `world.area` | int | `derived` | `constants_ram.asm:627`（$10 Brinstar/$11 Norfair/$12 Kraid/$13 Tourian/$14 Ridley） |
-| `world.room` | int | `ram_u8 @ 0x005A` | `constants_ram.asm:589`、`docs/design/entity-owned-memory-plan.md:309` |
+| `flow.mode` | str | `derived` | `docs/spec/core-state-machine.md:22`、`refs/m1disasm/SRC/constants_ram.asm:482` |
+| `flow.title_routine` | int | `ram_u8 @ 0x001F` | `refs/m1disasm/SRC/constants_ram.asm:484` |
+| `flow.ending_kind` | int | `ram_u8 @ 0x6872` | `refs/m1disasm/SRC/constants_ram.asm:1223` |
+| `flow.at_ending` | bool | `ram_bool @ 0x6883` | `refs/m1disasm/SRC/constants_ram.asm:1243` |
+| `player.health` | int | `ram_u16le @ 0x0106` | `refs/m1disasm/SRC/constants_ram.asm:806-807`、`crates/game-core/src/samus/state.rs:789` |
+| `player.position_x` | int | `ram_u8 @ 0x030E` | `refs/m1disasm/SRC/constants_ram.asm:242`、`crates/game-core/src/ram_map.rs:163` |
+| `player.position_y` | int | `ram_u8 @ 0x030D` | `refs/m1disasm/SRC/constants_ram.asm:241`、`crates/game-core/src/ram_map.rs:318` |
+| `world.area` | int | `derived` | `refs/m1disasm/SRC/constants_ram.asm:627`（$10 Brinstar/$11 Norfair/$12 Kraid/$13 Tourian/$14 Ridley） |
+| `world.room` | int | `ram_u8 @ 0x005A` | `refs/m1disasm/SRC/constants_ram.asm:589`、`docs/design/entity-owned-memory-plan.md:309` |
 
 事件（id 必须取自规格 §4.5 目录，覆盖全部 7 类别；`data` 为字段名→类型）：
 
 | 事件 id | 类别 | data | detector | evidence |
 |---|---|---|---|---|
 | `game_mode_changed` | 流程 | `{"mode":"str"}` | `detect_mode_change` | `docs/spec/core-state-machine.md:22` |
-| `ending_reached` | 流程 | `{"ending_kind":"int"}` | `detect_ending_reached` | `constants_ram.asm:1223,1243`、`docs/spec/ending-routine.md:12-13` |
-| `room_entered` | 世界 | `{"area":"int","room":"int"}` | `detect_room_entered` | `constants_ram.asm:589,627` |
-| `area_changed` | 世界 | `{"area":"int"}` | `detect_area_changed` | `constants_ram.asm:627`、`docs/spec/presentation-contract.md:194` |
+| `ending_reached` | 流程 | `{"ending_kind":"int"}` | `detect_ending_reached` | `refs/m1disasm/SRC/constants_ram.asm:1223,1243`、`docs/spec/ending-routine.md:12-13` |
+| `room_entered` | 世界 | `{"area":"int","room":"int"}` | `detect_room_entered` | `refs/m1disasm/SRC/constants_ram.asm:589,627` |
+| `area_changed` | 世界 | `{"area":"int"}` | `detect_area_changed` | `refs/m1disasm/SRC/constants_ram.asm:627`、`docs/spec/presentation-contract.md:194` |
 | `player_jumped` | 玩家动作 | `{"player_status":"int"}` | `detect_player_jumped` | `crates/game-core/src/samus/state.rs:48-62` |
 | `player_shot` | 玩家动作 | `{}` | `detect_player_shot` | `docs/spec/weapon-proj-slot.md`（弹体槽激活） |
 | `player_died` | 战斗 | `{}` | `detect_player_died` | `crates/game-core/src/samus/state.rs:48-62`（Dead=7/Dead2=8） |
-| `enemy_killed` | 战斗 | `{"enemy_type":"int"}` | `detect_enemy_killed` | `constants_ram.asm:125-152`（EnExtra status/type 偏移） |
-| `item_collected` | 道具 | `{"total":"int"}` | `detect_item_collected` | `constants_ram.asm:1250`、`crates/game-core/src/ram_map.rs:153` |
-| `sfx_triggered` | 音频 | `{"channel":"int"}` | `detect_sfx_triggered` | `constants_ram.asm:1076-1080` |
+| `enemy_killed` | 战斗 | `{"enemy_type":"int"}` | `detect_enemy_killed` | `refs/m1disasm/SRC/constants_ram.asm:125-152`（EnExtra status/type 偏移） |
+| `item_collected` | 道具 | `{"total":"int"}` | `detect_item_collected` | `refs/m1disasm/SRC/constants_ram.asm:1250`、`crates/game-core/src/ram_map.rs:153` |
+| `sfx_triggered` | 音频 | `{"channel":"int"}` | `detect_sfx_triggered` | `refs/m1disasm/SRC/constants_ram.asm:1076-1080` |
 | `password_submitted` | 流程文本 | `{"accepted":"bool"}` | `detect_password_submitted` | `crates/game-core/src/title/bridge.rs:200-221`、`docs/spec/core-state-machine.md:181` |
 
 `data/contract/tolerances.json`：`{"schema_version":"tolerances-v1","tolerances":[]}`（空容差即全等）。
@@ -379,6 +379,8 @@ git commit -m "feat(contract): 阶段 0 契约清单 v1——观察字段/事件
 - Produces (Task 3):
   - `oracle_adapter.REGISTERED_RULES: set[str]`（= `{"ram_u8","ram_i8","ram_u16le","ram_bool","ram_bits","derived"}`）
   - `oracle_adapter.REGISTERED_DETECTORS: set[str]`（本计划的 11 个 detector 名）
+  - `oracle_adapter.detector_addresses() -> tuple[int, ...]`（检测器读取的全部 NES 地址；地址表唯一所在处）
+  - `oracle_adapter.capture_addresses(obs_map: dict) -> list[int]`（映射表非 derived 字段地址（u16le 含 addr+1）∪ `detector_addresses()`，升序去重）
   - `oracle_adapter.RawFrame`（或从 schema 导入）：`frame:int`、`ram:dict[int,int]`（稀疏：只含采集到的 RAM 地址）、`wram:dict[int,int]`（稀疏：只含采集到的 WRAM 地址）；`read_u8(addr)->int|None`、`read_u16le(addr)->int|None`
   - `oracle_adapter.eval_field(field_spec: dict, raw: RawFrame) -> object`
   - `oracle_adapter.detect_events(obs: dict, raws: list[RawFrame], scenario: dict) -> list[dict]`（每条 `{"frame": local_frame, "events":[{"type":..., "data":...}]}` 按帧）
@@ -454,6 +456,7 @@ def test_all_manifest_rules_and_detectors_registered():
 - [ ] **Step 3: 实现 `oracle_adapter.py`**
 
 必需函数与语义（**地址/常量只在本文件出现**；evidence 与 observation_map 一致）：
+- 地址表（唯一允许处）：`DETECTOR_ADDRESSES = (0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D, 0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872, 0x6883, 0x6886, *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)])`；`detector_addresses()` 返回该 tuple；`capture_addresses(obs_map)` 在映射表全部非 derived 字段地址（`schema.parse_addr(addr)`，`ram_u16le` 含 addr+1）上并该 tuple 后升序去重；不得含未使用的 0x04E0/0x6BD4/0x6BE4 或检测器未读取的密码字节 0x6988-0x6999。
 - `RawFrame`：`@dataclass(frozen=True)`，字段 `frame: int`、`ram: dict[int,int]`（稀疏：只含采集到的 RAM 地址）、`wram: dict[int,int]`（稀疏：只含采集到的 WRAM 地址）；`read_u8(addr)`：`addr < 0x2000` 时 `ram.get(addr)`，否则 `wram.get(addr)`，找不到返回 `None`；`read_u16le(addr)` 用两字节（低位在低地址），任一字节缺失返回 `None`。地址不做读写归一（原始采集帧只有实际采到的地址）。
 - `_RAM = {"ram_u8","ram_i8","ram_u16le","ram_bool","ram_bits","derived"}`；`eval_field(spec, raw)`：地址先用 `schema.parse_addr(spec["oracle"]["addr"])` 归一（清单里写 `"0x...."` 或 int 均可）；`ram_u8`→int；`ram_i8`→`b if b<128 else b-256`；`ram_u16le`→`lo | hi<<8`；`ram_bool`→`b != 0`；`ram_bits`→`((b & params["mask"]) >> params["shift"])`（掩码先按位与再右移；加测试）；`derived` 按 `spec["id"]` 分派：`flow.mode`（`GameMode $001D`==0→`"game"`；`TitleRoutine $001F`==0x1D→`"ending"`；否则 `"title"`，值域 `game|title|ending`）、`world.area`（`InArea $0074 & 0x0F`：0..4 → 语义区域 0..4，对应 Brinstar/Norfair/Kraid/Tourian/Ridley，文档/映射 meaning 写清）。遇到未注册 derived id 抛 `KeyError`（fail-loud）。
 - 检测器（签名 `(prev: RawFrame|None, cur: RawFrame, scenario) -> list[tuple[str, dict]]` 或统一 `(prevs, curs)`；实现自定义但需 `detect_events` 输出按帧；所有事件检测遵守首帧 prev 为空语义）：
@@ -469,7 +472,7 @@ def test_all_manifest_rules_and_detectors_registered():
   - `detect_item_collected`：`$6886`（`NumberOfUniqueItems` 字节数，每件 +2）增大 → `{"total": cur // 2}`（使用**语义物品数** = 字节/2；是否 /2 在规格/映射 meaning 写清；WP0.3 用真实 trace 验证）。
   - `detect_sfx_triggered`：`$0653/$0654/$0655` 每通道从 0 → 非 0 分别发一条 `{"channel": 1/2/3}`（1=SQ1,2=SQ2,3=Tri；`$0652` 噪声标注未用可选不加）。
   - `detect_password_submitted`：`TitleRoutine` 从 0x19 离开且 GameMode 变 0 → `{"accepted": True}`；`TitleRoutine` 从 0x19 变 0x18 → `{"accepted": False}`。**WP0.3 用 case-password-justin 真实 trace 验证这个序列；若实际序列不同（例如 valid 路径 TitleRoutine 变化不在同一帧），以 trace 证据修正检测器并更新本计划/映射 evidence。**
-- `detect_events(obs, raws, scenario)`：按 `sorted(raws, key=frame)` 逐帧，按 `scenario["observe_events"]` 只检测声明的事件（未声明不输出），输出 `[{"frame": local_frame, "events": [...]}]`（仅当帧有事件时可省略空事件帧；`build_stream` 负责补齐每帧 `events: []`）。**只输出声明事件**，避免未覆盖事件进入比较。
+- `detect_events(obs, raws, scenario)`：按 `sorted(raws, key=frame)` 逐帧，按 `scenario["observe_events"]` 只检测声明的事件（未声明不输出），输出 `[{"frame": local_frame, "events": [...]}]`（仅当帧有事件时可省略空事件帧；`build_stream` 负责补齐每帧 `events: []`）。**只输出声明事件**，避免未覆盖事件进入比较。同帧事件产生顺序固定为：`mode_change → ending_reached → area_changed → room_entered → player_jumped → player_shot → player_died → enemy_killed → item_collected → sfx_triggered → password_submitted`（Task 7 按同一顺序）。
 - `build_stream(obs, scenario, raws, *, mapping_version, emitter, input_sha256, pre_roll_frames=0)`：产出 header（`kind:"header"`, `schema_version:"presentation-contract-v1"`, `scenario`, `profile:"fidelity"`, `emitter`, `input`（`source`=scenario.input.kind、`file`、`sha256`=input_sha256、`start_frame`/`end_frame` 按 scenario/解析器有效范围）, `frames`, `mapping_version`, `alignment`=`{"pre_roll_frames": pre_roll_frames}`）与每帧记录 `{"kind":"frame","frame":f,"state":{...},"events":[...]}`；`state` 只放场景声明的字段；缺失字段不写（不写默认值）；按帧号升序；同帧 `events` 保持事件产生顺序（检测器固定评估顺序；同类型多条按产生顺序），**不按** `observe_events` 的声明顺序重排。
 - 检测器/规则注册字典：
   - `REGISTERED_RULES = set(FIELD_RULES)`
@@ -947,7 +950,7 @@ def test_compare_cli_exit_codes_0_1_2(tmp_path):
      - 严格集合：两侧长度必须相等且逐项 `(frame, data)` 相等，否则 diverge（`event_mismatch`）；窗口内未列类型的事件即便偏移也判 `event_mismatch`，不得被窗口吸收。
      - 对每个适用窗口 `w`（按 `from` 升序）：取该类型在窗口内的事件对，调用 `compare._match_event_pairs(o_pairs, i_pairs, max_shift) -> (bool, str|None)`：长度不等→`(False,"event_mismatch")`；逐项 `abs(o.frame - i.frame) > max_shift`→`(False,"phase_tolerance_exceeded")`；两侧帧序反转（`o_frames[k] < o_frames[k+1]` 时 `i_frames[k] > i_frames[k+1]`，逆向同理）→`(False,"order_reversed")`；`o.data != i.data`→`(False,"event_mismatch")`；否则 `(True,None)`。
      - 一个事件只属于其类型命中的窗口；窗口重叠由清单校验禁止。顺序反转用 `_match_event_pairs` 直接单测。
-3. T1 额外检查（在 manifest 校验与 compare 中）：`schema.validate_scenarios` 对 `tier=="T1"` 检查 §7.4 字段（已部分 Task 1 实现；补齐事件五类、`checkpoints` 含 `end_frame`、`observe_fields` 规则）。compare 中：若 `tier=="T1"`，除了通用比较，再显式检查：两侧 `ending_reached` 都存在（否则 not_covered）、每个 `observe_events` 的整场景计数相等（不满足→diverge）、`end_frame` 检查点 state 的全部 `observe_fields` 都存在且相等（不满足→not_covered/diverge）。注意通用比较已覆盖大部分，但保留显式检查以便报错清晰。
+3. T1 额外检查（在 manifest 校验与 compare 中）：`schema.validate_scenarios` 对 `tier=="T1"` 检查 §7.4 字段（已部分 Task 1 实现；补齐事件五类、`checkpoints` 含 `end_frame`、`observe_fields` 规则）。compare 中：若 `tier=="T1"`，通用比较已按 §7.1 给出字段/事件结果；显式检查仅为：两侧 `ending_reached` 均出现（任一侧整场景为 0 → `not_covered`，不得升级为 `diverge`）、`end_frame` 检查点 state 的全部 `observe_fields` 都存在且相等（缺失→`not_covered`，值不等→`diverge`）。事件计数只在两侧该类型整场景均非空时比较（通用规则已保证：任一侧为 0 记 `not_covered`），T1 不另立与 §7.1 冲突的计数规则。
 4. `run.py selftest` 子命令：`subprocess.run([sys.executable, "-m", "pytest", *sorted(glob("tools/tests/test_contract_*.py")), "-q"], cwd=ROOT)`；返回 0 当 rc=0 否则 2；stdout 显示摘要。
 
 - [ ] **Step 4: 跑测试**
@@ -976,10 +979,8 @@ git commit -m "feat(contract): lag_window 容差、T1 整片判定与 selftest�
 - Test: `tools/tests/test_contract_oracle_driver.py`
 
 **Interfaces (Task 6):**
-- Consumes: `contract.oracle_adapter`（`RawFrame`、`build_stream`、`REGISTERED_RULES`、`REGISTERED_DETECTORS`）、`tools/scenario_run.py`（`parse_scenario`、`expand_pads`）、`tools/movie_ref/movie_sched.py`（`build_plan`）、`tools/movie_import.py`（`convert`）、`tools/fceux_capture.py`（`_find_fceux`、`_win_path`、`FCEUX_BUTTON_NAME`、`BUTTON_ORDER`、`FCEUX_SHA`）。
+- Consumes: `contract.oracle_adapter`（`RawFrame`、`build_stream`、`REGISTERED_RULES`、`REGISTERED_DETECTORS`、`capture_addresses`）、`tools/scenario_run.py`（`parse_scenario`、`expand_pads`）、`tools/movie_ref/movie_sched.py`（`build_plan`）、`tools/movie_import.py`（`convert`）、`tools/fceux_capture.py`（`_find_fceux`、`_win_path`、`FCEUX_BUTTON_NAME`、`BUTTON_ORDER`、`FCEUX_SHA`）。
 - Produces (Task 6):
-  - `DETECTOR_ADDRESSES: tuple[int, ...]`：检测器读取的全部地址（见 Step 3）
-  - `capture_addresses(obs_map: dict) -> list[int]`：`observation_map` 中非 `derived` 字段的地址（`ram_u16le` 含 `addr+1`）∪ `DETECTOR_ADDRESSES`，升序去重
   - `@dataclass(frozen=True) class CaptureInputs`：`joy: dict[int,int]`（**原始帧号** → pad bits）、`joy2: dict[int,int]`、`fixtures: list[dict]`（`frame` 为原始帧号，`addr`/`value` 为 DSL 十六进制字符串）、`base_raw: int`、`frames: int`（本地帧数 N）、`pre_roll: int`；`total_raw_frames = base_raw + frames`；`local_frame(raw: int) -> int` = `raw - base_raw`
   - `prepare_capture_inputs(scenario: dict, *, repo_root: Path, data_dir: Path) -> CaptureInputs`
   - `build_capture_lua(inputs: CaptureInputs, addresses: list[int], out_jsonl_win_path: str) -> str`
@@ -1009,7 +1010,7 @@ def _scenario(sc_id):
 
 def test_capture_addresses_cover_fields_and_detectors():
     obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
-    addrs = D.capture_addresses(obs)
+    addrs = A.capture_addresses(obs)
     for a in (0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D,
               0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872,
               0x6883, 0x6886, 0x6AF4):
@@ -1080,7 +1081,7 @@ Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
 
 - [ ] **Step 3: 实现 `tools/contract/oracle_driver.py`**
 
-1. `DETECTOR_ADDRESSES`：`(0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D, 0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872, 0x6883, 0x6886, *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)])`（只保留字段/检测器真实读取的地址；不得含未使用的 0x04E0/0x6BD4/0x6BE4 或检测器未读取的密码字节 0x6988-0x6999）。`capture_addresses(obs)` = 映射表中所有非 derived 字段 `parse_addr(addr)` ∪ `DETECTOR_ADDRESSES`，排序去重，必须覆盖 §6.1「映射地址全集」（加测试断言每个字段地址都在结果里）。
+1. 地址集合由 `oracle_adapter.capture_addresses(obs)` 提供（Task 3 已定义 `DETECTOR_ADDRESSES`/`detector_addresses()`/`capture_addresses()`，本文件不得自写字面地址表）。采集地址集 = 该返回值，必须覆盖 §6.1「映射地址全集」（加测试断言每个字段地址都在结果里）。
 2. `prepare_capture_inputs`：
    - `scenario_case`：`plan = scenario_run.parse_scenario(repo_root / scenario["input"]["file"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`P = scenario.get("oracle_alignment", {}).get("pre_roll_frames", 0)`；`N = plan["frames"]`；断言 scenario 的 `start_frame=1,end_frame=N`（缺省按 §4.6 由解析器口径填 1/N）；`base_raw = P`；`joy = {f + P: bits for f, bits in joy.items()}`（`joy2` 同理）；`fixtures = [{**fx, "frame": int(fx["frame"]) + P} for fx in plan.get("fixtures") or []]`，若 fixture frame < 0 或 > N 报错；`pre_roll=P`；`frames=N`。
    - `movie_slice`：`P = ...`，必须 0（非 0 抛 `ValueError`）；`input_file = repo_root / scenario["input"]["file"]`；若 `.fm2`，调用 `tools/movie_import.py convert`（子进程 `python3 tools/movie_import.py convert <in> -o <tmp.inputlog>`，或导入函数，二选一须在代码注释说明）得到临时 `.inputlog`；否则直接使用；`start = int(scenario["input"]["start_frame"])`、`end = int(scenario["input"]["end_frame"])`；`plan = movie_sched.build_plan(inputlog, end, scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；**按 `1 <= f <= end` 过滤 `joy`/`joy2`**（整表输入超出 end 的条目必须丢弃，不补零输入）；`base_raw = start - 1`；`frames = end - start + 1`；`fixtures=[]`。**不跳过前缀**（过滤后 `joy` 含源帧 1..end）。
@@ -1133,7 +1134,7 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
   - `game_shell_pc::sha256::sha256_hex(bytes: &[u8]) -> String`（标准 SHA-256；无新依赖）
   - `game_shell_pc::contract`：
     - `parse_json(text: &str) -> Result<JsonValue, String>`（最小 JSON 解析器；`JsonValue::{Null,Bool,Num,Str,Array,Object}`）
-    - `load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String>`（字段 `id/file/kind/start_frame/end_frame/frames/pre_roll_frames/observe_fields/observe_events/build` / `alignment` 来自 `oracle_alignment`；找不到 id/缺必需字段或 JSON 损坏报错；Rust 侧不解析 DSL，scenario_case 必须由清单显式给出 `start_frame=1/end_frame=N`，缺失或与 N 无法核对时报错）
+    - `load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String>`（字段 `id/file/kind/start_frame/end_frame/frames/pre_roll_frames/observe_fields/observe_events/build` / `alignment` 来自 `oracle_alignment`；找不到 id/缺必需字段或 JSON 损坏报错；Rust 侧不解析 DSL：`capture-impl`（Task 8）调用前把 scenario_case 按 `scenario_run.parse_scenario` 规范化并传入显式 `start_frame=1/end_frame=N` 的临时清单（`--contract-scenarios`），本模块读取该规范化清单，缺省/非法时报错）
     - `local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32>`（movie_slice 前缀/越界跳过，scenario_case 越界跳过；供 `observe` 与测试共用）
     - `file_sha256(path: &Path) -> Result<String, String>`
     - `pub struct ContractObserver { scenario: ScenarioSpec, mapping_version: String, build: String, input_sha256: String, out: BufWriter<File>, prev: Option<Snapshot>, ... }`
@@ -1206,7 +1207,7 @@ mod tests {
 
 `ram_map.rs`：
 ```rust
-/// `EndingType`（`constants_ram.asm:1223`，`$6872`）。
+/// `EndingType`（`refs/m1disasm/SRC/constants_ram.asm:1223`，`$6872`）。
 pub const ENDING_TYPE: u16 = 0x6872;
 ```
 `frame/memory.rs` 的 `impl Manager` 增加（只读语义访问器，不改任何行为）：
@@ -1223,7 +1224,7 @@ pub fn sfx_channel_used(&self, channel: u8) -> u8 {
     };
     self.read_ram(addr)
 }
-pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
+pub fn samus_projectile_status(&self, slot: u8) -> Option<u8> {
     self.samus_projectiles.slots.get(slot).map(|s| s[0])
 }
 ```
@@ -1233,7 +1234,7 @@ pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
 
 `contract.rs`：
 - JSON 解析器：跳过空白；对象/数组/字符串（支持 `\" \\ \/ \b \f \n \r \t \uXXXX`）/数字（i64；浮点不支持，遇 `.` 报错）/`true/false/null`。提供 `as_object/as_array/as_str/as_i64/as_bool/get`。
-- `ScenarioSpec` 从 `scenarios.json` 的 `scenarios` 数组里按 `id` 查找，读取 `input.kind/file/start_frame/end_frame`（`scenario_case` 以清单显式值为准：Task 1 校验要求 start=1、end=parse_scenario 的帧数 N；Rust 侧不解析 DSL，缺失或非法时返回错误；本仓库清单均显式填写）、`observe_fields/observe_events`（`Vec<String>`）、`oracle_alignment.pre_roll_frames`（`u32`，缺省 0）。`mapping_version` 由 CLI 参数给出；`input_sha256` 由 `file_sha256` 计算（文件路径相对当前工作目录，即仓库根；找不到返回 err）。
+- `ScenarioSpec` 从 `scenarios.json` 的 `scenarios` 数组里按 `id` 查找，读取 `input.kind/file/start_frame/end_frame`（`scenario_case` 以 `capture-impl` 规范化后的清单显式值为准：Task 1 校验接受缺省并按 `parse_scenario` 补 1..N，Task 8 在调用 Rust 前写出显式 1..N 的规范化清单；Rust 侧不解析 DSL，规范化清单缺失/非法时报错）、`observe_fields/observe_events`（`Vec<String>`）、`oracle_alignment.pre_roll_frames`（`u32`，缺省 0）。`mapping_version` 由 CLI 参数给出；`input_sha256` 由 `file_sha256` 计算（文件路径相对当前工作目录，即仓库根；找不到返回 err）。
 - Header 写出：
 ```json
 {"kind":"header","schema_version":"presentation-contract-v1","scenario":"<id>","profile":"fidelity",
@@ -1266,7 +1267,7 @@ pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
     - `item_collected`：`item_total` 增大 → `{"total": item_total}`
     - `sfx_triggered`：通道 0..2 的 used 由 0 → 非 0 → `{"channel": channel+1}`
     - `password_submitted`：`title_routine` 由 0x19 → 0x18（且 GameMode != 0）→ `{"accepted": false}`；`title_routine` 由 0x19 离开且 `game_mode == 0` → `{"accepted": true}`（与 oracle_adapter 保持完全一致，必要时两边同时修）。
-    - 每帧事件数组顺序：按事件产生顺序（固定检测器评估顺序、同类型多条按产生顺序），**不按** `observe_events` 声明序重排；无事件输出空数组。
+    - 每帧事件数组顺序：按事件产生顺序（固定检测器评估顺序：`ending_reached → game_mode_changed → area_changed → room_entered → player_jumped → player_shot → player_died → enemy_killed → item_collected → sfx_triggered → password_submitted`；同类型多条按产生顺序），**不按** `observe_events` 声明序重排；无事件输出空数组。
   - 每帧写 `{"kind":"frame","frame":<local>,"state":{...},"events":[...]}`；`local` 从 1 递增；文件 buf flush。
 - `main.rs`：在 `--headless` 分支，若 `--contract-observe` 存在：
   - 验证 `--contract-out` 与 64 位十六进制 `--contract-mapping-version`（否则 eprintln + exit 2）；
@@ -1310,6 +1311,7 @@ git commit -m "feat(shell): 实现侧边界观测导出（WP0.4）——显式�
 - Produces (Task 8):
   - `inputs.write_case_sched(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> tuple[Path, list[str], int]`：返回 `(sched_path, pokes, frames)`；`sched_path` 是仅含 `name/frames/joy/joy2` 的 `.sched`（**不写 fixture/capture 行**，因 `parse_tas_sched` 不认）；`pokes` 为 `["<frame>:0x<addr_hex>=<int(value,16)>", ...]`（fixtures 转为 `--poke`，帧号保持 DSL 本地帧号，至少 1）；`frames = plan["frames"]`。
   - `inputs.write_movie_sched(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> tuple[Path, str, int, list[dict]]`：返回 `(sched_path, original_sha256, total_frames, conversions)`；若输入为 `.fm2`，先经 `tools/movie_import.py convert <fm2> -o <tmp.inputlog>`（子进程，检查退出码）再生成；`joy`/`joy2` 过滤为 `1 <= f <= end_frame`（整表输入不截断的条目必须丢弃、不补零）；`.sched` 覆盖源帧 **1..end_frame**（含 1..start_frame-1 前缀），`frames` 字段=总数 `end_frame`；`conversions` 记录工具/命令/输入输出 sha256；`original_sha256` = scenario 输入文件原始 sha256。
+  - `inputs.normalize_scenario_for_impl(scenario: dict, *, repo_root: Path, data_dir: Path, out_dir: Path) -> Path`：写规范化 `scenarios.json`（`{"scenarios":[...]}`）到 `out_dir/scenarios.normalized.json`；目标 `scenario_case` 缺省 `start_frame/end_frame` 按 `parse_scenario` 补 1/`frames`，其余场景原样；返回路径供 `--contract-scenarios`。
   - `run.py capture-impl <scenario-id> [--out PATH] [--data-dir DIR] [--scenarios PATH] [--bin PATH] [--build LABEL]`：生成输入（scenario_case 用 case sched + pokes；movie_slice 用 movie sched），调用 `game-shell-pc --headless --tas-sched <sched> --poke ... --contract-observe <id> --contract-out <out> --contract-mapping-version <hash> --contract-build <label> [--contract-scenarios <path>]`（`--out` 默认 `analysis/contract/<id>/impl.jsonl`；二进制默认 `target/release/game-shell-pc`，可用 `--bin` 覆盖）；退出码 0 成功，2 失败。
   - `run.py run <scenario-id|all> [--runs N] [--data-dir DIR] [--out-root DIR] [--skip-oracle] [--skip-impl]`：对每个场景（默认 any-id；`all` 遍历清单）：
     1. `runs = N`（默认 3）同时用于 oracle 与 impl；每次写入 `analysis/contract/<id>/runs/<side>-<k>.jsonl`（或 `raw`），计算 `schema.stream_sha256(header, frames)`；如果 N 次 sha 不完全一致 → 写 error 报告并返回退出码 2。
@@ -1322,7 +1324,7 @@ git commit -m "feat(shell): 实现侧边界观测导出（WP0.4）——显式�
 
 ```python
 from __future__ import annotations
-import hashlib, sys
+import hashlib, json, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1360,6 +1362,18 @@ def test_movie_sched_covers_prefix_to_end_frame(tmp_path):
     assert joy_frames and max(joy_frames) <= 20  # 不输出 end 之后的按键
     assert sha == hashlib.sha256((ROOT / "movies/eien86-6725M.inputlog").read_bytes()).hexdigest()
     assert conv == []  # inputlog 直接使用，无转换
+
+
+def test_normalize_scenario_fills_omitted_case_frames(tmp_path):
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    target = next(s for s in sc["scenarios"] if s["id"] == "boot-title-start")
+    target = {**target, "input": {k: v for k, v in target["input"].items()
+                                  if k not in ("start_frame", "end_frame")}}
+    path = inputs.normalize_scenario_for_impl(
+        target, repo_root=ROOT, data_dir=ROOT / "data" / "contract", out_dir=tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    got = next(s for s in data["scenarios"] if s["id"] == "boot-title-start")
+    assert got["input"]["start_frame"] == 1 and got["input"]["end_frame"] == 1610
 ```
 `tools/tests/test_contract_run.py`：
 ```python
@@ -1452,7 +1466,8 @@ def test_run_accepts_three_equal_runs(monkeypatch, tmp_path):
 
 - `inputs.write_case_sched`：`plan = scenario_run.parse_scenario(...)`；`joy, joy2 = scenario_run.expand_pads(plan)`；`l4_diff_run.schedule_text(name, frames, joy, caps=[], snapshot=None, fixtures=None, joy2=joy2)`（不传 fixtures/caps）；fixtures 的 `frame/addr/value`：`value` 是 DSL 十六进制（`int(str(value),16)`），`addr` 转 `0x` 形式（`int(addr,16)` 再格式化为 `0x%04x` 或 `0x%02x`）；`poke = f"{frame}:0x{addr:04x}={value_int}"`（`game-shell-pc/src/script.rs:41 parse_poke` 已支持 0x/十进制地址与值、帧≥1、addr≤0xFFFF、value≤0xFF，无需改解析器）。
 - `inputs.write_movie_sched`：`.fm2` 用子进程调用 `tools/movie_import.py convert <in> -o <tmp.inputlog>`（检查返回码；实际参数见 `tools/movie_import.py` 的 `-o/--out`），得到 `.inputlog`；然后 `plan = movie_sched.build_plan(inputlog, int(end_frame), scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`joy = {f: b for f, b in joy.items() if 1 <= f <= int(end_frame)}`、`joy2` 同；写 `schedule_text(name, end_frame, joy, [], snapshot=None, fixtures=None, joy2=joy2)`；记录转换链。
-- `run.py capture-impl`：加载清单与 scenario；`mapping_version = schema.mapping_version(obs)`；`out_dir = analysis/contract/<id>`（`--out` 可覆盖）；按 input.kind 生成 sched/pokes；拼命令行 `[bin, "--headless", "--tas-sched", str(sched), *sum([["--poke", p] for p in pokes], []), "--contract-observe", id, "--contract-out", str(out), "--contract-mapping-version", mv, "--contract-build", build, "--contract-scenarios", scenarios_path]`；subprocess run（cwd=repo root）；返回 0/2（stderr 原样转出）。
+- `inputs.normalize_scenario_for_impl`：载入 `data_dir` 的 scenario 清单，替换目标场景为传入的 `scenario`（缺 `start_frame`/`end_frame` 的 `scenario_case` 用 `parse_scenario(repo_root/file)["frames"]` 填 1/N），写 `schema.canonical_json({"scenarios": ...})` 到 `out_dir/scenarios.normalized.json`，返回路径。
+- `run.py capture-impl`：加载清单与 scenario；一律调用 `inputs.normalize_scenario_for_impl` 生成规范化清单并把该路径传给 `--contract-scenarios`；`mapping_version = schema.mapping_version(obs)`；`out_dir = analysis/contract/<id>`（`--out` 可覆盖）；按 input.kind 生成 sched/pokes；拼命令行 `[bin, "--headless", "--tas-sched", str(sched), *sum([["--poke", p] for p in pokes], []), "--contract-observe", id, "--contract-out", str(out), "--contract-mapping-version", mv, "--contract-build", build, "--contract-scenarios", scenarios_path]`；subprocess run（cwd=repo root）；返回 0/2（stderr 原样转出）。
 - `run.py run`：实现按上述接口；确定性：采集函数每次写到临时路径后读流算 sha；若某次采集失败→error 2。报告复用 `report.build_report`，新增 `runs` 记录。
 - 任何情况下不得把产物写到 `data/` 或 `docs/`（除 Task 10/11 的报告/发现文档）。
 
@@ -1646,7 +1661,7 @@ Run: `python3 gates/cli.py all`（AGENTS §5 里程碑收尾全量；记录读�
 
 - [ ] **Step 3: 派独立 verifier（证伪立场）**
 
-派独立 subagent（不得为实施者；只读或独立 worktree），任务：以证伪立场逐条验证规格 §8.2 九条判据与真实工具输出、检查测试有效性（对关键断言做变异：改比较器分类、容差窗口、header 校验、地址映射、事件检测、T1 判定、`--runs` 确定性；确认必有测试变红）、检查地址隔离（除 `observation_map.json`/`oracle_adapter.py` 外无 NES 地址；实现侧不读映射）、确认产物不入库/门禁未改。输出 verdict（pass/fail + 阻断清单 + 非阻断建议）。
+派独立 subagent（不得为实施者；只读或独立 worktree），任务：以证伪立场逐条验证规格 §8.2 九条判据与真实工具输出、检查测试有效性（对关键断言做变异：改比较器分类、容差窗口、header 校验、地址映射、事件检测、T1 判定、`--runs` 确定性；确认必有测试变红）、检查地址隔离（新增生产代码 `tools/contract/*.py` 除测试、`crates/` 生产文件中，除 `observation_map.json`/`oracle_adapter.py` 及 game-core 既有 `ram_map`/Task 7 允许新增的访问器内部常量外无裸 NES 地址；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合；测试夹具字面地址不在检查范围；实现侧不读映射）、确认产物不入库/门禁未改。输出 verdict（pass/fail + 阻断清单 + 非阻断建议）。
 - 如 fail：逐条修复、重跑测试/门禁、追加 commit（不改已通过的测试来掩盖），再送复核直到 pass；每次复核结果记录到基线报告。
 
 - [ ] **Step 4: 汇报**
