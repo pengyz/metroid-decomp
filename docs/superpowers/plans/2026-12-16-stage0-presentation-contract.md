@@ -27,7 +27,7 @@
 **Review Focus：**
 
 - 规格一致性：每个字段/事件/容差语义是否与 `docs/spec/presentation-contract.md` §4–§7 逐条对应；退出码 0/1/2 与四类结果是否严格按 §7.1。
-- 地址隔离：除 `observation_map.json` 与 `oracle_adapter.py` 外，任何 Python/Rust 文件是否出现 `0x` 地址常量、`read_ram(0x...)` 或把槽位号当语义值；实现侧不得读取 `observation_map.json`。
+- 地址隔离：新增契约测试台代码中，地址、位掩码、检测器只允许出现在 `observation_map.json`、`oracle_adapter.py`、`oracle_driver.py` 与测试夹具；实现侧 `game-shell-pc/src/contract.rs` 只调用 game-core 只读语义访问器/具名枚举常量，不出现裸 NES 地址，也不读取 `observation_map.json`（`game-core` 既有 `ram_map` 与 Task 7 允许新增的访问器内部常量不在此限）。
 - 边界纪律：`game-shell-pc` 的观测只走 `game-core` 的公开语义访问器，不把 NES 地址/字节布局扩散到生产逻辑；不改 `game-core` 行为；缺省路径不建文件、不落盘。
 - 测试真实有效：每个断言在变异（改地址/字段值/事件数据/退出码）后必红；测试不得依赖仿真器（除非明确标注手工验收命令）；失败时没有静默跳过。
 - 数据真实：基线报告数字来自实际运行命令与真实场景，缺口如实登记（elevator 相位、100% fm2 自检、T1 any% 路径、道具/死亡/Boss 场景缺口），不得写「通过」覆盖缺口。
@@ -110,7 +110,7 @@ def toy_map():
         {"id": "flow.mode", "type": "str", "meaning": "模式", "since": "v1",
          "oracle": {"rule": "derived"}, "evidence": ["spec §7.4"], "status": "verified"},
         {"id": "player.health", "type": "int", "meaning": "生命", "since": "v1",
-         "oracle": {"rule": "ram_u16le", "addr": "0x0106"}, "evidence": ["constants_ram.asm:806"], "status": "verified"},
+         "oracle": {"rule": "ram_u16le", "addr": "0x0106"}, "evidence": ["refs/m1disasm/SRC/constants_ram.asm:806"], "status": "verified"},
     ]
     events = [
         {"id": "game_mode_changed", "meaning": "模式切换", "data": {"mode": "str"},
@@ -280,7 +280,7 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 
 - [ ] **Step 3: 写三个清单**
 
-`data/contract/observation_map.json`（`mapping_version` 用 `python3 -c` 算完后写入；**不要**手填假值；所有 `oracle.addr` 按规格 §4.4 示例写十六进制字符串（如 `"0x001F"`，`parse_addr` 也接受 int）：
+`data/contract/observation_map.json`（`mapping_version` 用 `python3 -c` 算完后写入；**不要**手填假值；所有 `oracle.addr` 按规格 §4.4 示例写十六进制字符串（如 `"0x001F"`，`parse_addr` 也接受 int）；下表 evidence 中的 `constants_ram.asm:行` 落地为完整仓库相对路径 `refs/m1disasm/SRC/constants_ram.asm:行`）：
 
 | 字段 id | type | oracle | evidence |
 |---|---|---|---|
@@ -509,7 +509,7 @@ git commit -m "feat(contract): oracle 解码适配器注册表与字段/事件�
 - Consumes: `schema`、`oracle_adapter`。
 - Produces (Task 4):
   - `schema.read_stream(path: Path) -> tuple[dict, list[dict]]`（返回 `(header, frame_records)`，解析失败抛 `ContractError` 或返回错误列表；设计成 `read_stream` 抛 `StreamError(msg)`，由 CLI 捕获转退出 2）
-  - `schema.validate_stream(header: dict, frames: list[dict], scenario: dict, obs: dict, *, obs_fields: list[str], obs_events: list[str]) -> list[str]`
+  - `schema.validate_stream(header: dict, frames: list[dict], scenario: dict, obs: dict, *, obs_fields: list[str], obs_events: list[str], repo_root: Path = ROOT) -> list[str]`
   - `schema.stream_sha256(header: dict, frames: list[dict]) -> str`（对每个 record 的 `canonical_json(record)` 用 `\n` 连接后 SHA-256；不含尾随换行差异）
   - `compare.compare_streams(oracle_header, oracle_frames, impl_header, impl_frames, scenario, obs, tolerances) -> Outcome`（`Outcome` dataclass 字段 `status` in `pass|fail|error`、`result` in `match|diverge|not_covered|error`、`checks`、`first_divergence`、`not_covered`、`errors`）
   - `compare.exit_code(result: str) -> int`（`match`→0，`diverge`/`not_covered`→1，`error`→2）
@@ -653,9 +653,10 @@ def test_compare_error_result_for_invalid_header():
   - 字段检查：对每个 `checkpoint` 帧及 `scenario.observe_fields`（忽略 state 中的额外字段）：
     - 如果 oracle 或 impl 该帧 `state` 缺该字段 → 记 `not_covered`（字段缺失侧、字段、帧）；不写默认值。
     - 否则值不等 → 记 `diverge`（分类 `state_mismatch`，含期望/实际、帧）。
-  - 事件检查（v1 无容差时；Task 5 接入容差）：对每个 `observe_events`：
-    - 展平两侧事件列表 `[(frame, data)]`；若两侧中任一侧整场景为空（总数为 0）→ `not_covered`（事件、缺失侧），不进入 diverge。
-    - 否则要求两侧列表长度相等、逐个 frame/data 相等；不等 → `diverge`（`event_mismatch`）。
+  - 事件检查（v1 无容差时；Task 5 接入容差）：对 `observe_events` 的**每个事件类型** `t` 分别处理：
+    - 展平两侧该类型事件列表 `[(frame, data)]`；若两侧中任一侧整场景该类型总数为 0（含两侧均为 0）→ 记该类型的 `not_covered`（事件类型、缺失侧），不进入 diverge。
+    - 否则要求两侧该类型列表长度相等、逐个 frame/data 相等；不等 → `diverge`（`event_mismatch`）。
+    - `observe_events` 为空时不做事件检查（不得误记 not_covered），只有字段/检查点检查。
   - `result` 选择：有 error→error；否则有 diverge→diverge；否则有 not_covered→not_covered；否则 match。`status`：`pass` 仅当 result==match，否则 `fail`（error→`error`）。
 - `report.build_report(scenario_id, outcome, oracle_header, impl_header, stream_shas, runs, commands)`：包含 §7.2 所有字段：`scenario`、`schema_version`、`status`、`result`、`runs`（每侧运行次数、各次流 sha256、build 标签/oracle 版本）、`checks`（events/checkpoints/tolerances 摘要）、`first_divergence`（None 或 `{frame, category, expected, actual}`）、`not_covered`（列表）、`media`（空/诊断）、`commands`（复现命令列表与输入哈希）。`summary_text` 一行中文摘要 + 首分歧 + not_covered 数量。
 - `run.py compare`：按 `--scenario` 加载清单（`--data-dir` 默认仓库 `data/contract`）、读取两侧流（捕获 `StreamError`→退出 2）、调用 compare、写报告（`--report` 默认 `analysis/contract/<id>/report.json`，自动建目录），stdout 打印 summary，退出码 `exit_code(outcome.result)`（error→2）。必须写 CLI 合成测试覆盖退出码 0/1/2（见 Task 5 的 `test_compare_cli_exit_codes_0_1_2`）；不得把 CLI 测试标为可选。
@@ -692,6 +693,7 @@ git commit -m "feat(contract): 规范观测流校验、比较器与报告（WP0.
 
 ```python
 from __future__ import annotations
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -789,6 +791,22 @@ def test_event_outside_window_not_exempted():
     h, fo, _, fi = mk_stream(obs, sc, 10, {8}, {9})
     out = compare.compare_streams(h, fo, h, fi, sc, obs, tol)
     assert out.result == "diverge"
+
+
+def test_not_covered_is_per_event_type_not_whole_scenario():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    sc["observe_events"] = ["game_mode_changed", "room_entered"]
+    tol = tol_doc(2)
+    h = mk_header(obs, sc, 10)
+    def frames(with_room):
+        return [{"kind": "frame", "frame": f, "state": {"flow.mode": "title"},
+                 "events": ([{"type": "game_mode_changed", "data": {"mode": "game"}}] if f == 5 else [])
+                           + ([{"type": "room_entered", "data": {"area": 0, "room": 1}}] if with_room and f == 4 else [])}
+                for f in range(1, 11)]
+    out = compare.compare_streams(h, frames(True), h, frames(False), sc, obs, tol)
+    assert out.result == "not_covered"
+    assert any(n["event"] == "room_entered" for n in out.not_covered)
 
 
 def test_window_only_applies_to_listed_event_types():
@@ -922,8 +940,9 @@ def test_compare_cli_exit_codes_0_1_2(tmp_path):
 容差算法（严格按规格 §5.3）：
 1. `schema.validate_scenarios` 对引用容差的场景调用 `validate_scenario_tolerances`：场景 `tolerance_ids` 所有条目存在且 `kind=="lag_window"`；每个容差 `segment.from_frame <= segment.to_frame <= end_frame`，窗口在整个场景帧范围 [1,end_frame] 内；场景内引用的所有容差窗口两两不重叠（按帧区间，任一 overlap → 错误）；引用容差的场景 `checkpoints` 含 `end_frame`，且对每个窗口，存在一个检查点 `cp` 满足 `cp > to_frame` 或 `to_frame == end_frame` 且 `cp == end_frame`（即取窗口后首个检查点）。（`validate_tolerances` 已做基础验证。）
 2. `compare.compare_streams` 事件比较（严格按规格 §5.3）：
-   - 若某侧整场景所有声明事件总数为 0 → `not_covered`（整场景）；仅此情况记 `not_covered`。
    - 对 `scenario.observe_events` 中的每个事件类型 `t` 分别比较：取两侧该类型事件列表 `[(frame, data)]`（按帧升序、保留产生顺序）。
+     - 若两侧中任一侧整场景该类型总数为 0（含两侧均为 0）→ 记该类型的 `not_covered`，该类型不再做其他比较；仅此情况记 `not_covered`（`observe_events` 为空时不做事件检查）。
+     - 否则按下列容差/严格集合规则比较该类型。
      - 仅当容差窗口 `w["events"]` 含 `t` 且 `from <= frame <= to` 时，该事件属于 `w` 的容差集合；其余事件（窗口外事件、以及窗口内但 `w["events"]` 未列出 `t` 的事件）一律进入严格集合。
      - 严格集合：两侧长度必须相等且逐项 `(frame, data)` 相等，否则 diverge（`event_mismatch`）；窗口内未列类型的事件即便偏移也判 `event_mismatch`，不得被窗口吸收。
      - 对每个适用窗口 `w`（按 `from` 升序）：取该类型在窗口内的事件对，调用 `compare._match_event_pairs(o_pairs, i_pairs, max_shift) -> (bool, str|None)`：长度不等→`(False,"event_mismatch")`；逐项 `abs(o.frame - i.frame) > max_shift`→`(False,"phase_tolerance_exceeded")`；两侧帧序反转（`o_frames[k] < o_frames[k+1]` 时 `i_frames[k] > i_frames[k+1]`，逆向同理）→`(False,"order_reversed")`；`o.data != i.data`→`(False,"event_mismatch")`；否则 `(True,None)`。
@@ -993,7 +1012,7 @@ def test_capture_addresses_cover_fields_and_detectors():
     addrs = D.capture_addresses(obs)
     for a in (0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D,
               0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872,
-              0x6883, 0x6886, 0x6988, 0x6999, 0x6AF4):
+              0x6883, 0x6886, 0x6AF4):
         assert a in addrs
     assert addrs == sorted(set(addrs))
 
@@ -1110,11 +1129,11 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
 - Consumes: `game_core` 现有公开语义 API（`Manager::game_mode()`、`title_routine()`、`in_area_raw()`、`samus()`、`enemy(slot)`、`unique_item_count()`、`frame_count()`、`password_bytes()` 等既有接口）；`GameDriver::step`。
 - 地址隔离边界：`game-shell-pc/src/contract.rs` 只调用 `Manager` 语义访问器与 `game-core` 具名常量/枚举（`SamusStatus`/`EnemyStatus`/`TITLE_ROUTINE` 等），不写裸 NES 地址、不读 `observation_map.json`；`ENDING_TYPE` 等 RAM 地址常量只存在于 `game-core` 内部（`ram_map.rs`/访问器实现）。
 - Produces (Task 7):
-  - `game_core::Manager` 新增只读语义访问器：`ending_kind() -> u8`、`at_ending() -> bool`、`room_number() -> u8`、`sfx_channel_used(channel: u8) -> u8`、`samus_projectile_status(slot: u8) -> Option<u8>`；`ram_map::ENDING_TYPE: u16`（仅 `game-core` 内部使用，供访问器读取）。
+  - `game_core::Manager` 新增只读语义访问器：`ending_kind() -> u8`、`at_ending() -> bool`、`room_number() -> u8`（委托既有 `ObjectGlobals::room_number()`）、`sfx_channel_used(channel: u8) -> u8`、`samus_projectile_status(slot: u8) -> Option<u8>`；`ram_map::ENDING_TYPE: u16`（仅 `game-core` 内部使用，供访问器读取）。
   - `game_shell_pc::sha256::sha256_hex(bytes: &[u8]) -> String`（标准 SHA-256；无新依赖）
   - `game_shell_pc::contract`：
     - `parse_json(text: &str) -> Result<JsonValue, String>`（最小 JSON 解析器；`JsonValue::{Null,Bool,Num,Str,Array,Object}`）
-    - `load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String>`（字段 `id/file/kind/start_frame/end_frame/frames/pre_roll_frames/observe_fields/observe_events/build` / `alignment` 来自 `oracle_alignment`；找不到 id/缺必需字段或 JSON 损坏报错；scenario_case 的 start/end 缺省按 `frames` 补 1..frames）
+    - `load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String>`（字段 `id/file/kind/start_frame/end_frame/frames/pre_roll_frames/observe_fields/observe_events/build` / `alignment` 来自 `oracle_alignment`；找不到 id/缺必需字段或 JSON 损坏报错；Rust 侧不解析 DSL，scenario_case 必须由清单显式给出 `start_frame=1/end_frame=N`，缺失或与 N 无法核对时报错）
     - `local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32>`（movie_slice 前缀/越界跳过，scenario_case 越界跳过；供 `observe` 与测试共用）
     - `file_sha256(path: &Path) -> Result<String, String>`
     - `pub struct ContractObserver { scenario: ScenarioSpec, mapping_version: String, build: String, input_sha256: String, out: BufWriter<File>, prev: Option<Snapshot>, ... }`
@@ -1214,7 +1233,7 @@ pub fn samus_projectile_status(&self, slot: usize) -> Option<u8> {
 
 `contract.rs`：
 - JSON 解析器：跳过空白；对象/数组/字符串（支持 `\" \\ \/ \b \f \n \r \t \uXXXX`）/数字（i64；浮点不支持，遇 `.` 报错）/`true/false/null`。提供 `as_object/as_array/as_str/as_i64/as_bool/get`。
-- `ScenarioSpec` 从 `scenarios.json` 的 `scenarios` 数组里按 `id` 查找，读取 `input.kind/file/start_frame/end_frame`（`scenario_case` 的 start/end 缺省按场景 `frames` 字段：start=1、end=frames，或 `scenarios.json` 显式值优先——与 `tools/scenario_run.parse_scenario` 的有效帧口径一致；本仓库清单均已显式填写）、`observe_fields/observe_events`（`Vec<String>`）、`oracle_alignment.pre_roll_frames`（`u32`，缺省 0）。`mapping_version` 由 CLI 参数给出；`input_sha256` 由 `file_sha256` 计算（文件路径相对当前工作目录，即仓库根；找不到返回 err）。
+- `ScenarioSpec` 从 `scenarios.json` 的 `scenarios` 数组里按 `id` 查找，读取 `input.kind/file/start_frame/end_frame`（`scenario_case` 以清单显式值为准：Task 1 校验要求 start=1、end=parse_scenario 的帧数 N；Rust 侧不解析 DSL，缺失或非法时返回错误；本仓库清单均显式填写）、`observe_fields/observe_events`（`Vec<String>`）、`oracle_alignment.pre_roll_frames`（`u32`，缺省 0）。`mapping_version` 由 CLI 参数给出；`input_sha256` 由 `file_sha256` 计算（文件路径相对当前工作目录，即仓库根；找不到返回 err）。
 - Header 写出：
 ```json
 {"kind":"header","schema_version":"presentation-contract-v1","scenario":"<id>","profile":"fidelity",
@@ -1349,11 +1368,11 @@ import hashlib, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+from contract import schema  # noqa: E402
 
 
 def _input_sha(scenario):
     data = (ROOT / scenario["input"]["file"]).read_bytes()
-
     return hashlib.sha256(data).hexdigest()
 
 def _write_stream(path, scenario, mv, *, mode="title", kind="impl"):
