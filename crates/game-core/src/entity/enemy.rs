@@ -363,6 +363,166 @@ pub struct Enemy {
     pub wram: EnemyWram,
 }
 
+impl Enemy {
+    /// `EnemyTriggerResting ; $81B8`：data05 bit5 置（A 恒 0）。
+    pub fn trigger_resting(&mut self) {
+        self.ram.data05 |= 0x20;
+    }
+
+    /// `EnemyTriggerResting_AndClearEnAccelY ; $81B1`。
+    pub fn trigger_resting_clear_accel_y(&mut self) {
+        self.trigger_resting();
+        self.wram.accel_y = 0;
+    }
+
+    /// `EnemyTriggerResting_AndClearEnAccelX ; $81C0`。
+    pub fn trigger_resting_clear_accel_x(&mut self) {
+        self.trigger_resting();
+        self.wram.accel_x = 0;
+    }
+
+    /// `EnemyGetDeltaY_UsingAcceleration ; $833F`（`areas_common.asm`）：把 `accelY`
+    /// 积分进 `speedY/speedSubPixelY`、按 ±14 钳位，再把小数累进 `subPixelY`，
+    /// 返回本帧 Δy（含进位）。
+    pub fn delta_y_using_acceleration(&mut self) -> i8 {
+        let accel = self.wram.accel_y as i8;
+        let mut sub = self.ram.data06; // $0406 == speedSubPixelY（三名同址）
+        let mut sp = self.ram.speed_y;
+        if accel >= 0 {
+            let t = sub as u16 + accel as u16;
+            sub = t as u8;
+            sp = sp.wrapping_add((t >> 8) as u8);
+        } else {
+            // TwosComplement(|accel|)
+            let a = (accel as u8).wrapping_neg();
+            let t = (sub as i16) - (a as i16);
+            sub = t as u8;
+            if t < 0 {
+                sp = sp.wrapping_sub(1);
+            }
+        }
+        let mut cap: u8 = 0x0E;
+        let mut abs = sp;
+        if (sp as i8) < 0 {
+            abs = (sp as i8).wrapping_neg() as u8;
+            cap = 0xF2;
+        }
+        if abs >= 0x0E {
+            sub = 0;
+            sp = cap;
+        }
+        // `subPixelY += speedSubPixelY`（进位链）⇒ Delta = speedY + carry
+        let (nsub, carry) = self.wram.sub_pixel_y.overflowing_add(sub);
+        self.wram.sub_pixel_y = nsub;
+        self.ram.data06 = sub;
+        self.ram.speed_y = sp;
+        (sp as i8).wrapping_add(carry as i8)
+    }
+
+    /// `EnemyGetDeltaX_UsingAcceleration ; $8395`（`areas_common.asm`）：与 Y 件同构，
+    /// 但用**有符号 16 位对**比较：`speedSubPixelX += accelX`（负加速时高字节符号
+    /// 扩展）⇒ 负速取绝对值与 `(0x00,0x0E)` 比 ⇒ 超限钳 `±0x0E`。
+    pub fn delta_x_using_acceleration(&mut self) -> i8 {
+        let accel = self.wram.accel_x as i8;
+        let mut sub = self.ram.speed_subpixel_x;
+        // `accel` 按 asm 符号扩成 16 位（`accelX=$FC` ⇒ `$FFFC`），相加溢出丢弃进位。
+        let t = (sub as u16).wrapping_add(accel as i8 as i16 as u16);
+        sub = t as u8;
+        // 高字节按有符号字节解释（asm 负加速径是 `adc #$FF`，即 -1）。
+        let mut sp = (self.ram.speed_x as i8 as i16)
+            .wrapping_add((t >> 8) as u8 as i8 as i16);
+        let abs_int = if sp < 0 { (-sp) as u16 } else { sp as u16 };
+        let abs_pair = (abs_int << 8) | sub as u16; // 高=整数绝对值，低=小数
+        if abs_pair >= (0x0E << 8) {
+            sub = 0;
+            sp = if sp < 0 { -0x0E } else { 0x0E };
+        }
+        let (nsub, carry) = self.wram.sub_pixel_x.overflowing_add(sub);
+        self.wram.sub_pixel_x = nsub;
+        self.ram.speed_subpixel_x = sub;
+        self.ram.speed_x = sp as u8;
+        (sp as i8).wrapping_add(carry as i8)
+    }
+
+    /// `ApplySpeedToPosition ; 07:FD8F` 的拆分变体：只算 `(ok, ny, nx, hi)`，**不写回**。
+    pub fn speed_to_position_parts(&self, dy: i8, dx: i8, scroll_dir: u8) -> (bool, u8, u8, u8) {
+        speed_to_position_raw(self.ram.y, self.ram.x, self.wram.hi, dy, dx, scroll_dir)
+    }
+
+    /// `ApplySpeedToPosition ; 07:FD8F`：把整段 Δ 一次性加到位（只判屏幕边界回绕）。
+    /// 返回 true=成功；失败时位置不写回。
+    pub fn apply_speed_to_position(&mut self, dy: i8, dx: i8, scroll_dir: u8) -> bool {
+        let (ok, ny, nx, hi) = self.speed_to_position_parts(dy, dx, scroll_dir);
+        if ok {
+            self.ram.y = ny;
+            self.ram.x = nx;
+            self.wram.hi = hi;
+        }
+        ok
+    }
+}
+
+/// `ApplySpeedToPosition`（`07:FD8F`）的**原始三元组**：对给定 `(y, x, hi)` 按
+/// `scroll_dir` 做屏幕边界回绕修正，返回 `(ok, ny, nx, hi)`；纯函数，不读写任何存储。
+pub(crate) fn speed_to_position_raw(
+    y0: u8,
+    x0: u8,
+    hi0: u8,
+    dy: i8,
+    dx: i8,
+    scroll_dir: u8,
+) -> (bool, u8, u8, u8) {
+    let horizontal = scroll_dir & 0x02 != 0;
+    let mut hi = hi0;
+    let mut ny = y0;
+    let mut nx = x0;
+    if dy != 0 {
+        if dy > 0 {
+            let (v, carry) = y0.overflowing_add(dy as u8);
+            ny = v;
+            if carry || ny >= 0xF0 {
+                ny = ny.wrapping_add(0x10);
+                if horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        } else {
+            let (v, carry) = y0.overflowing_add(dy as u8);
+            ny = v;
+            if !carry {
+                ny = ny.wrapping_sub(0x10);
+                if horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        }
+    }
+    if dx != 0 {
+        if dx > 0 {
+            let (v, carry) = x0.overflowing_add(dx as u8);
+            nx = v;
+            if carry {
+                if !horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        } else {
+            let (v, carry) = x0.overflowing_add(dx as u8);
+            nx = v;
+            if !carry {
+                if !horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        }
+    }
+    (true, ny, nx, hi)
+}
+
 /// 爆散槽 RAM 面（`EnExplosion`，8 B）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExplosionRam {
@@ -729,4 +889,125 @@ pub struct Enemies {
     pub skree_projectiles: [SkreeProjectile; 4],
     /// `$00B0-$00CF` Mellow 4 槽（每槽 8 B，`unused` 字节不入字段）。
     pub mellows: [Mellow; 4],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trigger_resting_sets_bit5_and_preserves_other_bits() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x41;
+        e.trigger_resting();
+        assert_eq!(e.ram.data05, 0x61);
+    }
+
+    #[test]
+    fn trigger_resting_clear_accel_only_clears_the_requested_axis() {
+        let mut e = Enemy::default();
+        e.wram.accel_y = 0xFC;
+        e.wram.accel_x = 0x03;
+        e.trigger_resting_clear_accel_y();
+        assert_eq!(e.wram.accel_y, 0);
+        assert_eq!(e.wram.accel_x, 0x03);
+        assert_eq!(e.ram.data05 & 0x20, 0x20);
+
+        let mut e = Enemy::default();
+        e.wram.accel_y = 0xFC;
+        e.wram.accel_x = 0x03;
+        e.trigger_resting_clear_accel_x();
+        assert_eq!(e.wram.accel_y, 0xFC);
+        assert_eq!(e.wram.accel_x, 0);
+    }
+
+    #[test]
+    fn delta_y_using_acceleration_accumulates_subpixel_carry() {
+        let mut e = Enemy::default();
+        e.ram.data06 = 0x80;
+        e.wram.sub_pixel_y = 0x90;
+        let dy = e.delta_y_using_acceleration();
+        assert_eq!(dy, 1);
+        assert_eq!(e.ram.speed_y, 0);
+        assert_eq!(e.ram.data06, 0x80);
+        assert_eq!(e.wram.sub_pixel_y, 0x10);
+    }
+
+    #[test]
+    fn delta_y_using_acceleration_clamps_to_plus_minus_14() {
+        let mut e = Enemy::default();
+        e.ram.speed_y = 0x10;
+        assert_eq!(e.delta_y_using_acceleration(), 0x0E);
+        assert_eq!(e.ram.speed_y, 0x0E);
+
+        let mut e = Enemy::default();
+        e.ram.speed_y = 0xF0;
+        assert_eq!(e.delta_y_using_acceleration(), -0x0E);
+        assert_eq!(e.ram.speed_y, 0xF2);
+    }
+
+    #[test]
+    fn delta_x_using_acceleration_sign_extends_negative_accel() {
+        let mut e = Enemy::default();
+        e.ram.speed_subpixel_x = 5;
+        e.wram.accel_x = 0xFC; // -4
+        let dx = e.delta_x_using_acceleration();
+        assert_eq!(dx, 0);
+        assert_eq!(e.ram.speed_x, 0);
+        assert_eq!(e.ram.speed_subpixel_x, 1);
+        assert_eq!(e.wram.sub_pixel_x, 1);
+    }
+
+    #[test]
+    fn delta_x_using_acceleration_clamps_and_adds_carry() {
+        let mut e = Enemy::default();
+        e.wram.accel_x = 1;
+        e.wram.sub_pixel_x = 0xFF;
+        assert_eq!(e.delta_x_using_acceleration(), 1);
+        assert_eq!(e.ram.speed_x, 0);
+        assert_eq!(e.ram.speed_subpixel_x, 1);
+        assert_eq!(e.wram.sub_pixel_x, 0x00);
+
+        let mut e = Enemy::default();
+        e.ram.speed_x = 0x20;
+        assert_eq!(e.delta_x_using_acceleration(), 0x0E);
+        assert_eq!(e.ram.speed_x, 0x0E);
+        assert_eq!(e.ram.speed_subpixel_x, 0);
+
+        let mut e = Enemy::default();
+        e.ram.speed_x = 0xF0;
+        assert_eq!(e.delta_x_using_acceleration(), -0x0E);
+        assert_eq!(e.ram.speed_x, 0xF2);
+    }
+
+    #[test]
+    fn apply_speed_to_position_wraps_vertical_scroll_and_fails_horizontal() {
+        let mut e = Enemy::default();
+        e.ram.y = 0xE8;
+        e.ram.x = 0x10;
+        assert!(e.apply_speed_to_position(0x10, 0, 0));
+        assert_eq!((e.ram.y, e.ram.x, e.wram.hi), (0x08, 0x10, 1));
+
+        let mut e = Enemy::default();
+        e.ram.y = 0xE8;
+        e.ram.x = 0x10;
+        assert!(!e.apply_speed_to_position(0x10, 0, 0x02));
+        assert_eq!((e.ram.y, e.ram.x, e.wram.hi), (0xE8, 0x10, 0));
+        assert_eq!(e.speed_to_position_parts(0x10, 0, 0x02), (false, 0x08, 0x10, 0));
+    }
+
+    #[test]
+    fn apply_speed_to_position_wraps_horizontal_scroll_x() {
+        let mut e = Enemy::default();
+        e.ram.y = 0x20;
+        e.ram.x = 0xF8;
+        assert!(e.apply_speed_to_position(0, 0x10, 0x02));
+        assert_eq!((e.ram.y, e.ram.x, e.wram.hi), (0x20, 0x08, 1));
+
+        let mut e = Enemy::default();
+        e.ram.y = 0x20;
+        e.ram.x = 0xF8;
+        assert!(!e.apply_speed_to_position(0, 0x10, 0));
+        assert_eq!((e.ram.y, e.ram.x, e.wram.hi), (0x20, 0xF8, 0));
+    }
 }

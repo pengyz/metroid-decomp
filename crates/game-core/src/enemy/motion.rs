@@ -17,22 +17,19 @@ use crate::enemy::state::slot_of;
 
 
 
-/// `EnemyTriggerResting ; $81B8`：data05 bit5 置（A 恒 0）。
+/// `EnemyTriggerResting ; $81B8`：data05 bit5 置（A 恒 0）——委托给 `entity::Enemy`。
 fn enemy_trigger_resting(mem: &mut crate::frame::Manager, x: u8) {
-    let d = mem.enemy(slot_of(x)).data05();
-    mem.enemy(slot_of(x)).set_data05(d | 0x20);
+    mem.enemies.slots[slot_of(x) as usize].trigger_resting();
 }
 
-/// `EnemyTriggerResting_AndClearEnAccelY ; $81B1`。
+/// `EnemyTriggerResting_AndClearEnAccelY ; $81B1`——委托给 `entity::Enemy`。
 fn enemy_trigger_resting_clear_accel_y(mem: &mut crate::frame::Manager, x: u8) {
-    enemy_trigger_resting(mem, x);
-    mem.enemy(slot_of(x)).set_accel_y(0);
+    mem.enemies.slots[slot_of(x) as usize].trigger_resting_clear_accel_y();
 }
 
-/// `EnemyTriggerResting_AndClearEnAccelX ; $81C0`。
+/// `EnemyTriggerResting_AndClearEnAccelX ; $81C0`——委托给 `entity::Enemy`。
 fn enemy_trigger_resting_clear_accel_x(mem: &mut crate::frame::Manager, x: u8) {
-    enemy_trigger_resting(mem, x);
-    mem.enemy(slot_of(x)).set_accel_x(0);
+    mem.enemies.slots[slot_of(x) as usize].trigger_resting_clear_accel_x();
 }
 
 
@@ -802,145 +799,52 @@ pub(crate) fn collision_point_ok(mem: &mut crate::frame::Manager, y: u8, x: u8, 
 }
 
 /// `EnemyGetDeltaY_UsingAcceleration ; $833F`（`areas_common.asm`）——PipeBug 等
-/// 加速径敌专用：把 `accelY` 积分进 `speedY/speedSubPixelY`、按 ±14 钳位，再把
-/// 小数累进 `subPixelY`，返回本帧 Δy（含进位）。
-///
-/// asm 逐段：`ldy #$0E`（正极速）→ `lda accelY / bmi @else_A`；正加速 `clc/adc
-/// speedSubPixelY/sta`+`lda speedY/adc #$00/sta`；负加速先 `TwosComplement` 取
-/// |accel| 再 16 位减；两径汇合后 `bpl @endIf_B`（速度仍负 ⇒ `TwosComplement` 取
-/// 绝对速度、`ldy #$F2`＝−14）→ `cmp #$0E / bcc @endIf_C`（|speed| ≥ 14 ⇒ 钳位：
-/// `speedSubPixelY←0`、`speedY←Y`）→ `subPixelY += speedSubPixelY`（进位链）→
-/// `Delta = speedY + carry`。
+/// 加速径敌专用：把 `accelY` 积分进 `speedY/speedSubPixelY`、按 ±14 钳位，
+/// 再把小数累进 `subPixelY`，返回本帧 Δy（含进位）。逻辑在 `entity::Enemy`。
 pub(crate) fn enemy_get_delta_y_using_acceleration(
     mem: &mut crate::frame::Manager,
     x: u8,
 ) -> i8 {
-    let slot = x / 16;
-    let accel = mem.enemy(slot).accel_y();
-    let mut sub = mem.enemy(slot).data06(); // $0406 == speedSubPixelY（三名同址）
-    let mut sp = mem.enemy(slot).speed_y() as u8;
-    if accel >= 0 {
-        let t = sub as u16 + accel as u16;
-        sub = t as u8;
-        sp = sp.wrapping_add((t >> 8) as u8);
-    } else {
-        let a = (accel as u8).wrapping_neg(); // TwosComplement(|accel|)
-        let t = (sub as i16) - (a as i16);
-        sub = t as u8;
-        if t < 0 {
-            sp = sp.wrapping_sub(1);
-        }
-    }
-    let mut cap: u8 = 0x0E;
-    let mut abs = sp;
-    if (sp as i8) < 0 {
-        abs = (sp as i8).wrapping_neg() as u8;
-        cap = 0xF2;
-    }
-    if abs >= 0x0E {
-        sub = 0;
-        sp = cap;
-    }
-    // `subPixelY += speedSubPixelY`（进位链）⇒ Delta = speedY + carry
-    let (nsub, carry) = mem.enemy(slot).subpixel_y().overflowing_add(sub);
-    mem.enemy(slot).set_subpixel_y(nsub);
-    mem.enemy(slot).set_data06(sub);
-    mem.enemy(slot).set_speed_y(sp as i8);
-    (sp as i8).wrapping_add(carry as i8)
+    mem.enemies.slots[slot_of(x) as usize].delta_y_using_acceleration()
 }
 
 /// `EnemyGetDeltaX_UsingAcceleration ; $8395`（`areas_common.asm`）——与 Y 件同构，
 /// 但用**有符号 16 位对**比较：`speedSubPixelX += accelX`（`accelX<0` 时高字节
-/// `adc #$FF` 符号扩展）⇒ 负速取绝对值与 `(0x00,0x0E)` 比 ⇒ 超限钳 `±0x0E`。
+/// 符号扩展）⇒ 负速取绝对值与 `(0x00,0x0E)` 比 ⇒ 超限钳 `±0x0E`。逻辑在 `entity::Enemy`。
 pub(crate) fn enemy_get_delta_x_using_acceleration(
     mem: &mut crate::frame::Manager,
     x: u8,
 ) -> i8 {
-    let slot = x / 16;
-    let accel = mem.enemy(slot).accel_x();
-    let mut sub = mem.enemy(slot).speed_subpixel_x();
-    // 【2026-11-23 修】此处必须 `wrapping_add`：`accel` 按 asm 符号扩成 16 位
-    // （`accelX=$FC` ⇒ `$FFFC`），与 `sub` 相加会越过 `u16` 上限（debug 构建
-    // **panic: attempt to add with overflow** —— Tourian room 6 f1644 实测，
-    // 整案被记 blocked）。asm 里这条加法本就是 16 位二补数相加、进位出界丢弃：
-    // `sub=5, accel=$FC` ⇒ `$10001` ⇒ lo=`$01`、hi=`$00`（speedX 不进位）。
-    let t = (sub as u16).wrapping_add(accel as i8 as i16 as u16);
-    sub = t as u8;
-    // 【2026-11-23 修·第二处】高字节必须**按有符号字节**解释：asm 负加速径是
-    // `adc #$FF`（即 -1），旧形 `(t >> 8) as i16` 把 `$FF` 当 **+255** 加进 speedX，
-    // 于是负加速敌人被算出 `+0x0E` 并被钳位（行为错，非仅溢出）。
-    let mut sp = (mem.enemy(slot).speed_x() as i16)
-        .wrapping_add((t >> 8) as u8 as i8 as i16);
-    let sp8 = sp as u8;
-    // 绝对速度 vs 绝对极速（(0x00,0x0E) 或 (0xFF,0xF2) 的绝对值同为 0x0E）
-    let abs_sp: u16 = if sp < 0 {
-        (0u16).wrapping_sub(sp as u16) & 0x00FF | ((sp as u8 == 0) as u16 * 0)
-    } else {
-        sp as u16 & 0x00FF
-    };
-    let _ = abs_sp;
-    // 简化等价：|speedX|（含小数进位后）≥ 14 ⇒ 钳位到 ±0x0E（小数清零）。
-    let abs_int = if sp < 0 { (-sp) as u16 } else { sp as u16 };
-    let abs_pair = (abs_int << 8) | sub as u16; // 高=整数绝对值，低=小数
-    if abs_pair >= (0x0E << 8) {
-        sub = 0;
-        sp = if sp < 0 { -0x0E } else { 0x0E };
-    }
-    let (nsub, carry) = mem.enemy(slot).subpixel_x().overflowing_add(sub);
-    mem.enemy(slot).set_subpixel_x(nsub);
-    mem.enemy(slot).set_speed_subpixel_x(sub);
-    mem.enemy(slot).set_speed_x(sp as i8);
-    let _ = sp8;
-    (sp as i8).wrapping_add(carry as i8)
+    mem.enemies.slots[slot_of(x) as usize].delta_x_using_acceleration()
 }
 
 /// `ApplySpeedToPosition ; 07:FD8F`（`prg7_engine.asm:12693`）——把整段 Δ 一次性
 /// 加到位（**不是逐像素碰撞**：此径只判屏幕边界回绕）。返回 true=成功。
-///
-/// asm 逐段：`ScrollDir&$02 → Temp02`（横滚标志）；y 正：`adc y`，`bcs || y>=$F0`
-/// ⇒ `adc #$0F`（进位恒置＝+$10）且**横滚则失败**否则 `hi++`；y 负：`adc y`，
-/// 无进位 ⇒ `sbc #$0F`（＝−$10）且横滚则失败否则 `hi++`；x 正：`adc x`，进位 ⇒
-/// 竖滚则失败否则 `hi++`；x 负：无进位 ⇒ 同上。失败时**位置不写回**（asm 只改
-/// Temp08/09/0B，敌面位置由调用方的 `LoadEnemyPositionFromTemp` 落盘）。
 pub(crate) fn apply_speed_to_position(
     mem: &mut crate::frame::Manager,
     x: u8,
     dy: i8,
     dx: i8,
 ) -> bool {
-    let (ok, ny, nx, hi) = apply_speed_to_position_parts(mem, x, dy, dx);
-    if ok {
-        let slot = x / 16;
-        mem.enemy(slot).set_y(ny);
-        mem.enemy(slot).set_pos_x(nx);
-        mem.enemy(slot).set_hi(hi);
-    }
-    ok
+    let scroll_dir = mem.scroll_dir();
+    mem.enemies.slots[slot_of(x) as usize].apply_speed_to_position(dy, dx, scroll_dir)
 }
 
 /// `ApplySpeedToPosition`（`07:FD8F`）的**拆分变体**：只算 Temp08/09/0B 三个暂存值
 /// （`(ok, ny, nx, hi)`），**不写回**敌面。`apply_speed_to_position` = ok 时落盘。
-///
-/// 需要「失败也执行 `LoadEnemyPositionFromTemp`」的调用方（Squeept 熔岩回吸，
-/// `02:9ABD @then_C` 后 `02:9AC7 jsr LoadEnemyPositionFromTemp` 恒执行——
-/// 越界时 asm 把环绕修正后的暂存值写回敌面）用本变体自行落盘。
 pub(crate) fn apply_speed_to_position_parts(
     mem: &mut crate::frame::Manager,
     x: u8,
     dy: i8,
     dx: i8,
 ) -> (bool, u8, u8, u8) {
-    let slot = x / 16;
-    let e = mem.enemy(slot);
-    let (y0, x0, hi0) = (e.y(), e.pos_x(), e.hi());
-    apply_speed_to_position_raw(mem, y0, x0, hi0, dy, dx)
+    let scroll_dir = mem.scroll_dir();
+    mem.enemies.slots[slot_of(x) as usize].speed_to_position_parts(dy, dx, scroll_dir)
 }
 
 /// `ApplySpeedToPosition`（`07:FD8F`）的**原始三元组变体**：不读敌面，直接对给定
-/// `(y,x,hi)` 计算环绕修正——asm 里 `Temp08/09/0B` 是纯暂存（`StoreEnemyPositionToTemp`
-/// 之后才落 `ApplySpeedToPosition`），敌弹出生定位（07:F91D `SetEnProjectilePosition`：
-/// temp=射主位置，偏移量施加后 `LoadEnemyPositionFromTemp` 写入**弹体**槽）走的就是
-/// 暂存面而非敌面。
+/// `(y,x,hi)` 计算环绕修正（`scroll_dir` 取当前 `Manager`）。纯算法在
+/// `crate::entity::enemy::speed_to_position_raw`。
 pub(crate) fn apply_speed_to_position_raw(
     mem: &mut crate::frame::Manager,
     y0: u8,
@@ -949,57 +853,9 @@ pub(crate) fn apply_speed_to_position_raw(
     dy: i8,
     dx: i8,
 ) -> (bool, u8, u8, u8) {
-    let horizontal = mem.scroll_dir() & 0x02 != 0;
-    let mut hi = hi0;
-    let mut ny = y0;
-    let mut nx = x0;
-    if dy != 0 {
-        if dy > 0 {
-            let (v, carry) = y0.overflowing_add(dy as u8);
-            ny = v;
-            if carry || ny >= 0xF0 {
-                ny = ny.wrapping_add(0x10);
-                if horizontal {
-                    return (false, ny, nx, hi);
-                }
-                hi = hi.wrapping_add(1);
-            }
-        } else {
-            let (v, carry) = y0.overflowing_add(dy as u8);
-            ny = v;
-            if !carry {
-                ny = ny.wrapping_sub(0x10);
-                if horizontal {
-                    return (false, ny, nx, hi);
-                }
-                hi = hi.wrapping_add(1);
-            }
-        }
-    }
-    if dx != 0 {
-        if dx > 0 {
-            let (v, carry) = x0.overflowing_add(dx as u8);
-            nx = v;
-            if carry {
-                if !horizontal {
-                    return (false, ny, nx, hi);
-                }
-                hi = hi.wrapping_add(1);
-            }
-        } else {
-            let (v, carry) = x0.overflowing_add(dx as u8);
-            nx = v;
-            if !carry {
-                if !horizontal {
-                    return (false, ny, nx, hi);
-                }
-                hi = hi.wrapping_add(1);
-            }
-        }
-    }
-    (true, ny, nx, hi)
+    let scroll_dir = mem.scroll_dir();
+    crate::entity::enemy::speed_to_position_raw(y0, x0, hi0, dy, dx, scroll_dir)
 }
-
 /// EnemyCheckMoveUp（**asm 内容锚** `: 07:E770`→EnemyCheckMoveVertical `07:E783`→
 /// CheckMoveVertical **x 全距走环**——r9 转向族考证修（crawler-corner-divergence.md））：
 /// staging=enemy::movement（distY=ry+8 忠实），探行=y−distY（进入块上块），

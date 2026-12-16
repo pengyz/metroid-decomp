@@ -712,6 +712,29 @@ mod tests {
         assert!(used.iter().all(|&u| u), "WRAM 面 256 B 未被槽集完整覆盖");
     }
 
+    /// 两个首领槽基址钉死：RAM `$04E0`/`$04F0` 与 WRAM `$6BD4`/`$6BE4`。
+    /// 整面对称往返分不出两者互换（都落在 256 B 内），这条测试直接按地址装载并断言归属。
+    #[test]
+    fn boss_slot_bases_are_pinned_in_both_faces() {
+        let mut src = zeroed();
+        src.ram[ram_at(RAM_MOTHER_BRAIN)] = 0x11;
+        src.ram[ram_at(RAM_MELLOW)] = 0x22;
+        src.wram[wram_at(WRAM_MOTHER_BRAIN)] = 2;
+        src.wram[wram_at(WRAM_MELLOW)] = 3;
+        let enemies = Enemies::from_nes(&src);
+        assert_eq!(enemies.mother_brain.ram.y, 0x11);
+        assert_eq!(enemies.mellow.ram.y, 0x22);
+        assert_eq!(enemies.mother_brain.wram.status.to_byte(), 2);
+        assert_eq!(enemies.mellow.wram.status.to_byte(), 3);
+
+        let mut dst = zeroed();
+        enemies.write_nes(&mut dst);
+        assert_eq!(dst.ram[ram_at(0x04E0)], 0x11);
+        assert_eq!(dst.ram[ram_at(0x04F0)], 0x22);
+        assert_eq!(dst.wram[wram_at(0x6BD4)], 2);
+        assert_eq!(dst.wram[wram_at(0x6BE4)], 3);
+    }
+
     /// 零页敌域语义状态（`$0097-$00AF` 25 B + Mellow 4 槽活跃字节 28 B = 53 B）
     /// 装载/投影往返；只写保留字节（$B7/$BF/$C7/$CF）与排除字节哨兵不被写。
     #[test]

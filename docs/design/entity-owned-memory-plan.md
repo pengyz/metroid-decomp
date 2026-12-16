@@ -539,3 +539,5 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 改为 `Manager.enemies: entity::Enemies` 持有；`read_ram/write_ram/read_wram/write_wram` 路由到实体；
 `TypedRestoreManifest` 与 `nes-map` 声明对账同步；实体字节访问器 + 路由测试 + `--check` 通过。
 未做：敌域逻辑方法迁进实体（`enemy/motion.rs` 等视图方法仍持 `&mut Manager` 读地址）；批次 2 world。
+
+批次 1 阶段 B（第 2 步，2026-12-16）：`enemy/motion.rs` 的叶子单槽例程（`EnemyTriggerResting*`、`EnemyGetDeltaY/X_UsingAcceleration`、`ApplySpeedToPosition*`）逻辑迁入 `entity::Enemy` 方法，旧 `(mem, x)` 函数改为薄委托；`entity::enemy` 新增 8 个实体级单测。字段/方法表见 `docs/spec/entity-ownership-0091-00fb.md` §10.5。

@@ -686,3 +686,24 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 `python3 gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS。
 
 未做（后续）：把敌域逻辑（`enemy/motion.rs` 等 `Enemy<'a>` 视图方法）迁进实体方法、去掉视图的 `&mut Manager`。
+
+### 10.5 批次 1 阶段 B 第 2 步：叶子单槽例程迁入 `entity::Enemy`（2026-12-16）
+
+按 `docs/design/module-refactor-timing.md` §1.3：**叶子单槽例程**（只读写单槽自身字段 + 显式上下文参数）迁入实体方法；**编排/跨槽例程**（`enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`、各 `Enemy<'a>` 视图与碰撞检查）仍留在 `enemy/motion.rs`，待后续步骤。
+
+| 实体方法（`crates/game-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
+|---|---|---|
+| `Enemy::trigger_resting()` | `EnemyTriggerResting ; $81B8` | `enemy/motion.rs` 的 `enemy_trigger_resting` 委托 |
+| `Enemy::trigger_resting_clear_accel_y()` / `_accel_x()` | `$81B1` / `$81C0` | `enemy_trigger_resting_clear_accel_y/x` 委托 |
+| `Enemy::delta_y_using_acceleration() -> i8` | `EnemyGetDeltaY_UsingAcceleration ; $833F` | `enemy_get_delta_y_using_acceleration` 委托 |
+| `Enemy::delta_x_using_acceleration() -> i8` | `EnemyGetDeltaX_UsingAcceleration ; $8395` | `enemy_get_delta_x_using_acceleration` 委托 |
+| `Enemy::speed_to_position_parts(dy, dx, scroll_dir)` | `ApplySpeedToPosition ; 07:FD8F` 拆分变体 | `apply_speed_to_position_parts` 委托 |
+| `Enemy::apply_speed_to_position(dy, dx, scroll_dir) -> bool` | `ApplySpeedToPosition ; 07:FD8F` | `apply_speed_to_position` 委托 |
+| `speed_to_position_raw(y0, x0, hi0, dy, dx, scroll_dir)`（纯函数） | 同上原始三元组 | `apply_speed_to_position_raw` 委托 |
+
+- 语义不变：旧函数签名 `(mem, x, ...)` 保留，内部 `mem.enemies.slots[slot_of(x) as usize]` 委托；`scroll_dir` 由 `mem.scroll_dir()` 读出后作为显式参数传入实体方法。累加/钳位/进位/回绕逐位对照旧实现。
+- 实体方法零 `read_ram`/`write_ram`，零 `&mut Manager`。
+- 测试：`entity::enemy::tests` 8 个实体级单测（TriggerResting 位保留与两轴分别清 accel、Y 加速亚像素进位与 ±14 钳位、X 加速负加速符号扩展/进位/±14 钳位、ApplySpeedToPosition 竖滚回绕与横滚失败不写回、横滚 X 回绕）；`enemy::motion` 既有 27 测保持通过；`entity::projection::tests` 新增 `boss_slot_bases_are_pinned_in_both_faces` 钉死 `$04E0`/`$04F0`/`$6BD4`/`$6BE4` 两个首领槽基址（v-b1b-s1 复核非阻断项）。
+- 读数：`cargo test -p game-core --lib` 1343 passed；`cargo test --workspace` 1547 passed（baseline 1538→1547）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
+
+未做（后续）：`enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`/`enemy_if_move_failed_*`/`enemy_move_one_pixel_*`/`enemy_check_move_*` 仍用 `Enemy<'a>` 视图与 `&mut Manager`（需先把碰撞/数据表上下文改为显式参数）。
