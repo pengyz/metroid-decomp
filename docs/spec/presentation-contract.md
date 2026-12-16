@@ -184,6 +184,7 @@ flowchart LR
 - 地址、位掩码、检测器只出现在本文件与 `oracle_adapter.py` 中；实现侧只按字段/事件 id 产出相同语义，不读取、不依赖这些地址。
 - 映射表中的每个 `rule`/`detector` 名称必须在 `oracle_adapter.py` 的注册表中存在；未注册即清单自检失败。
 - 观测字段/事件的新增、改名、类型变化、语义变化必须提升 `schema_version` 并复核；不得在原地改义；`mapping_version` 由内容哈希自动变化，任何语义/地址/规则修改都自动反映在 header 中。
+- 观测字段 id 采用 `<域>.<名字>` 形式，域段取自固定集合 `player|flow|world|enemy|item|audio|system`；`run.py check` 据此机械校验 T1 的玩家/流程语义字段声明（见 §7.4）：`observe_fields` 除 `flow.mode` 外至少有一个 id 以 `player.` 或 `flow.` 开头，否则清单错误（退出码 2）。
 - 派生扩展无法可靠映射到 oracle 的项列作缺口，不得编造规则或默认值。
 
 ### 4.5 事件目录 v1（初始集）
@@ -210,6 +211,9 @@ flowchart LR
 - 两侧本地帧语义必须一致：本地帧 f（1..N）= 第 f 次场景输入采样在本地帧 f 生效、随后完成一次完整 tick 的帧末状态（实现侧只按此定义运行，不套用 oracle 的预热/相位参数）。oracle 侧的启动相位差以场景 `oracle_alignment`（§5.1）登记并在 header 照录；默认 `pre_roll_frames=0`；任何非零值必须附证据，且不得用未登记的偏移把分歧吸收为相位。
 - 帧号换算（仅 oracle 采集/对齐使用）：`scenario_case` 下，局部帧 f（1..N）对应 oracle 原始采集帧 `raw(f) = pre_roll_frames + f`，场景输入第 s 个采样（DSL 第 s 个采样）在 oracle 原始帧 `raw_input(s) = pre_roll_frames + s` 应用；oracle 原始帧 1..pre_roll_frames 为预热帧，只做模拟器初始化/夹具复位序列，不应用任何场景输入采样。故 `pre_roll_frames` 是唯一的相位参数（`input_shift` 在 v1 不存在）；两侧本地帧 1 都必须是第 1 个场景输入采样生效后完成一次 tick 的帧末状态，`pre_roll_frames` 不得改变该语义。
 - `movie_slice` 下，局部帧 f 对应源 movie 帧 `start_frame + f - 1`（`1 ≤ f ≤ end_frame - start_frame + 1`）；oracle 与实现都必须从源 movie 帧 1 起回放（或从经已校验等价的快照恢复）到局部帧 1，源帧 1..start_frame-1 的前缀回放不登记为 `pre_roll_frames`（该场景 `oracle_alignment.pre_roll_frames` 必须为 0/缺省）；场景输入第 s 个采样 = 源帧 `start_frame + s - 1` 的输入，最后一个采样即 `end_frame` 的输入（应用后完成 tick 并记录为该局部帧）；不得应用 `end_frame` 之后的输入或记录其后的帧。
+- `scenario_case` 的所有场景帧轴事件（输入采样、`fixture`、`hold`、截图/检查点采集等）统一绑定场景帧号 f；oracle 采集时整体平移 P（局部帧 f 对应 raw(f)=P+f，场景事件在 raw 帧 P+f 应用）；预热帧 1..P 只做模拟器初始化或不在场景帧轴上的全局复位，不执行任何 case 的 `fixture`/`hold`/输入采样/截图。
+- FCEUX 已知启动相位（`docs/findings/fceux-capture-input-fix.md` 记录的 `fceux_capture --shift -2`、input-conflict 的 `--shift 20`、elevator 三案 shift 0/+20/+30 未通）是历史工具参数，不是已定义的对齐模型。WP0.3 必须对 `case-password-justin`、`case-mechanism-input-conflict`、`case-elev-norf-room-load`、`case-elev-norfair-transition` 逐案实测非负 `pre_roll_frames` 能否复现可解释的启动相位；若不能，不得引入未登记字段或沿用旧 `--shift` 语义，须提交规格修订（新增有界、可复算的相位参数，附证据并经独立复核/用户裁定）后才可使用；在此之前该场景以 `not_covered`/缺口登记，不得进入 T2 基线。
+- `movie_slice` 若 FCEUX 影片回放存在启动相位差，由 oracle 驱动从源 movie 帧 1 起完整重放（含前缀）消除；不得跳过前缀或把历史 `DEFAULT_START`/`--start` 偏移当作对齐。若仍有无法由前缀回放消除的固定偏移，登记缺口并走上述规格修订路径，不得静默平移。
 - 截图按 `raw(f)`（`movie_slice` 为源帧）对齐；`oracle_alignment.evidence` 须记录实测依据。
 - FCEUX 上电初始化差（`tools/fceux_oracle.py` 的 `DEFAULT_START=28`，f1–f27 的 `$0400` 页 FF/00 差是初始化语义）不并入场比较；场景起始帧必须显式声明，不得由适配器静默裁掉分歧帧。
 - 时间为输入帧序（固定 60Hz tick 语义），不采用墙钟。
@@ -296,6 +300,7 @@ flowchart LR
 
 - `game-shell-pc` 新增三个显式启动参数：`--contract-observe <scenario-id>`、`--contract-out <path>`、`--contract-mapping-version <sha256>`，以及可选 `--contract-build <label>`（省略记 `unknown`，验收运行由 runner 传入 `git rev-parse HEAD`）。
 - `--contract-observe`、`--contract-out` 与 `--contract-mapping-version` 必须同时出现；`--contract-mapping-version` 由 `run.py` 按 §4.2 计算后传入，实现原样写入 header、不读取也不校验 `observation_map.json`；缺失、非 64 位十六进制由实现侧报错退出码 2，与仓库当前映射表版本不一致由 `run.py`/比较器校验判 `error`（退出码 2）。缺一、未知 scenario id、采集/导出/IO/参数错误均报错退出码 2；结构合法的流中缺少声明字段/事件由比较器按 §7.1 分类（字段缺失或事件整场景至少一侧完全未出现 → `not_covered`；两侧均有但计数/次序/数据不符 → `diverge`）（退出码 1）。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。
+- 实现适配器必须支持所有场景类型的输入回放：`scenario_case` 经唯一 DSL 解析器展开；`movie_slice` 与 T1 any% 整片的 `.inputlog` 输入可由 shell 直接读取，或由 `run.py` 先经 `tools/movie_ref/movie_sched.py --format sched` 转成 `.sched` 后传给 shell 的 `--tas-sched`（转换必须逐帧保真；运行报告记录原 inputlog sha256、转换工具与产物 sha256；不得要求人工无记录转换）。
 - 实现按 `scenarios.json` 的场景输入逐帧回放（确定性固定 tick），在边界适配层把语义状态写成规范观测流：`state` 的字段 id 与 `events` 的事件 id/数据字段按映射表对照；阶段 0 被测实现是旧 `game-core` 时，读取旧实现状态的代码只放在 shell 的边界适配模块，不扩散进生产逻辑。
 - 输出：`analysis/contract/<scenario>/impl.jsonl`；header 的 `emitter.kind` 为 `"impl"`。阶段 1 起新内核以自身语义模型产出同一 schema，不依赖本规格中的地址。
 - 适配器必须 fail-loud：空缺字段不写默认值（由比较器判 `not_covered`）；出错不产出半截“通过”结果。
@@ -363,7 +368,7 @@ flowchart TB
 `tier: "T1"` 的场景必须满足：
 
 - `observe_events` 必须声明 `ending_reached`，并且至少各声明一个覆盖宪章 §2 T1 计数四类的事件：关卡（`area_changed`）、道具（`item_collected`）、击杀（`enemy_killed`）、换房（`room_entered`）；`checkpoints` 必须包含 `end_frame`；
-- `observe_fields` 必须非空，且 `end_frame` 检查点位于 `checkpoints` 中；`end_frame` 检查点比较的声明字段须包含结局相关语义字段（v1 至少 `flow.mode`；映射表若登记结局类别字段如 `flow.ending_kind` 一并列入）以及至少一个 `flow.mode` 之外的玩家/流程语义字段；
+- `observe_fields` 必须非空，且 `end_frame` 检查点位于 `checkpoints` 中；`end_frame` 检查点比较的声明字段须包含结局相关语义字段（v1 至少 `flow.mode`；映射表若登记结局类别字段如 `flow.ending_kind` 一并列入）以及至少一个 `flow.mode` 之外、以 `player.` 或 `flow.` 开头的玩家/流程语义字段（`run.py check` 按 §4.4 前缀规则机械校验）；
 - 上述声明由 `run.py check` 校验，T1 场景缺声明即清单错误（退出码 2），不得进入 T1 比较；
 - 比较器要求：两侧均出现 `ending_reached`（整场景任一侧完全未出现 → `not_covered`；两侧均有但计数/次序/数据不符 → `diverge`）、两侧 `observe_events` 声明的事件逐类计数相等（含上条四类与 `ending_reached`）、`end_frame` 检查点所比较的场景声明 `observe_fields` 全部字段值全等、事件轴按 §7.1 规则匹配；
 - 上述任一项不满足即 `fail`，不得将「是否出现结局」仅写入报告；
