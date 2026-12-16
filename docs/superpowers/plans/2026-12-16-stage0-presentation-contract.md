@@ -1589,7 +1589,7 @@ python3 tools/contract/run.py run boot-title-start --runs 3
 git add tools/contract/inputs.py tools/contract/run.py tools/tests/test_contract_inputs.py tools/tests/test_contract_run.py
 git commit -m "feat(contract): 输入转换与实现侧采集编排（WP0.4）"
 ```
-- [ ] **Step 6: 独立对抗复核（WP0.4 收口）**
+- [x] **Step 6: 独立对抗复核（WP0.4 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 7–8 的边界观测导出、输入转换与 run 编排 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 
@@ -1683,7 +1683,7 @@ git commit -m "docs(contract): 相位实测结论与 T1 any% oracle 输入路径
 git add data/contract/scenarios.json docs/findings/presentation-contract-baseline.md tools/tests/test_contract_manifests.py
 git commit -m "docs(contract): 阶段 0 基线报告与缺口清单（WP0.5）"
 ```
-- [ ] **Step 4: 独立对抗复核（WP0.5 收口）**
+- [x] **Step 4: 独立对抗复核（WP0.5 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 10 的基线报告与缺口清单 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 

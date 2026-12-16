@@ -4,7 +4,7 @@
 代码基线：`0bc53ecb`（阶段 0 实现起点；含 WP0.1–WP0.4 提交与 WP0.4 复核修复）
 规格：`docs/spec/presentation-contract.md`、`docs/superpowers/plans/2026-12-16-stage0-presentation-contract.md`
 
-> 阶段 0 的判据是“测试台建好 + 基线如实记录 + 缺口透明”，**不要求 T2 场景全绿**。本报告所有读数均来自本目录下 `analysis/contract/<id>/report.json`（不入库的可再生产物）与真实采集；未将缺口改写为通过。
+> 阶段 0 的判据是“测试台建好 + 基线如实记录 + 缺口透明”，**不要求 T2 场景全绿**。本报告读数来自本目录下 `analysis/contract/<id>/report.json`（不入库的可再生产物）与真实采集；T1 any% 读数来自 `analysis/contract/t1-any-6725m/oracle.jsonl`（未生成 T1 report.json）；未将缺口改写为通过。
 
 ## 1. 环境与运行命令
 
@@ -66,7 +66,7 @@ python3 gates/cli.py check
 
 ### 2.2 首分歧的期望/实际（摘要）
 
-- **boot-title-start / leftwalk / jumpledge / shootprobe / shoot-aim-down / elev 两案**：`room_entered` 两侧序列长度/帧号/room 值不同。oracle 侧先出现启动瞬态 `room 9`（358）与 `room 255`（360），impl 侧 `room_entered` 首事件为 351（room 255）；此后房间序列普遍相差 1 帧与 room 值差 1（如 boot-title-start oracle 925/241,242,244,255 vs impl 925/240,241,243,244,255）。属于阶段 0 如实记录的行为分歧，比较器未放宽。
+- **boot-title-start / leftwalk / jumpledge / shootprobe / shoot-aim-down / elev 两案**：`room_entered` 两侧序列长度/帧号/room 值不同。oracle 侧先出现启动瞬态 `room 9`（358）与 `room 255`（360），impl 侧 `room_entered` 首事件为 351（room 255）；此后房间序列普遍相差 1 帧与 room 值差 1（如 boot-title-start：oracle 925 帧 room 20、926 帧 241、928 帧 242；impl 925 帧 room 20、927 帧 240、928 帧 241）。属于阶段 0 如实记录的行为分歧，比较器未放宽。
 - **password-justin**：`game_mode_changed` oracle 1196 / impl 1192（4 帧差，`docs/findings/presentation-contract-phase.md` §3 已证明不是预热相位可解释的）。
 - **door-transition**：帧 600 `flow.mode` expected `title`（oracle）/ actual `game`（impl）；因此该场景末尾 room/mode 事件在 oracle 侧不存在（not_covered 两条）。
 - **input-conflict**（`pre_roll_frames=16`）：oracle 启动瞬态 room 9/255（25/27）导致首分歧帧 18；后续 481–486 帧与 impl 位置对齐、房间序列仍有 room 值/帧差（见 §5 相位实测）。
@@ -87,7 +87,7 @@ python3 tools/contract/run.py capture-oracle t1-any-6725m --out analysis/contrac
 
 ## 4. 相位结论引用
 
-`docs/findings/presentation-contract-phase.md`：`input-conflict` 登记 `oracle_alignment.pre_roll_frames=16`（P=0 标题屏未就绪吞键、P=20 位移早 4 帧）；`password-justin` 的 4 帧入场差不是预热相位，登记缺口（不入 T2 基线）；两电梯案 P=0 关键锚对齐（P=16 结果相同），其启动瞬态与 room 序列差异作为行为分歧保留在基线报告。
+`docs/findings/presentation-contract-phase.md`：`input-conflict` 登记 `oracle_alignment.pre_roll_frames=16`（P=0 标题屏未就绪吞键、P=20 位移早 4 帧）；`password-justin` 的 4 帧入场差不是预热相位，登记缺口（该场景列入 T2 基线但按实测如实记为 diverge，非通过）；两电梯案 P=0 关键锚对齐（P=16 结果相同），其启动瞬态与 room 序列差异作为行为分歧保留在基线报告。
 
 ## 5. 未覆盖类别缺口
 
