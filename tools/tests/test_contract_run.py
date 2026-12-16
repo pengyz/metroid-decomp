@@ -1,0 +1,130 @@
+from __future__ import annotations
+import hashlib, json, sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from contract import schema  # noqa: E402
+
+
+def _input_sha(scenario):
+    data = (ROOT / scenario["input"]["file"]).read_bytes()
+    return hashlib.sha256(data).hexdigest()
+
+
+def _write_case_stream(path, scenario, mv, *, kind="impl"):
+    import scenario_run
+    n = scenario_run.parse_scenario(ROOT / scenario["input"]["file"])["frames"]
+    h = {"kind": "header", "schema_version": "presentation-contract-v1",
+         "scenario": scenario["id"], "profile": "fidelity",
+         "emitter": {"kind": kind, "tool": "game-shell-pc" if kind == "impl" else "fceux-2.2.3",
+                     "build": "test"},
+         "input": {"source": "scenario_case", "file": scenario["input"]["file"],
+                   "sha256": _input_sha(scenario), "start_frame": 1, "end_frame": n},
+         "frames": n, "mapping_version": mv, "alignment": {"pre_roll_frames": 0}}
+    frames = [{"kind": "frame", "frame": i, "state": {"flow.mode": "game"}, "events": []}
+              for i in range(1, n + 1)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(schema.canonical_json(x) for x in [h, *frames]) + "\n",
+                    encoding="utf-8")
+
+
+def _write_stream(path, scenario, mv, *, mode="title", kind="impl"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    h = {"kind": "header", "schema_version": "presentation-contract-v1",
+         "scenario": scenario["id"], "profile": "fidelity",
+         "emitter": {"kind": kind,
+                     "tool": "game-shell-pc" if kind == "impl" else "fceux-2.2.3",
+                     "build": "test"},
+         "input": {"source": scenario["input"]["kind"], "file": scenario["input"]["file"],
+                   "sha256": _input_sha(scenario),
+                   "start_frame": scenario["input"]["start_frame"],
+                   "end_frame": scenario["input"]["end_frame"]},
+         "frames": 2, "mapping_version": mv,
+         "alignment": {"pre_roll_frames": 0}}
+    frames = [{"kind": "frame", "frame": i, "state": {"flow.mode": mode}, "events": []}
+              for i in (1, 2)]
+    path.write_text("\n".join(schema.canonical_json(x) for x in [h, *frames]) + "\n",
+                    encoding="utf-8")
+
+
+def test_run_reports_determinism_failure_when_impl_stream_changes(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
+    mv = obs["mapping_version"]
+    sc = {"id": "t-run", "tier": "T2", "profile": "fidelity",
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
+          "observe_fields": ["flow.mode"], "observe_events": [],
+          "checkpoints": [2], "tolerance_ids": []}
+
+    def fake_oracle(scenario, obs_, out_dir):
+        p = Path(out_dir) / "oracle.jsonl"
+        _write_stream(p, scenario, mv, kind="oracle")
+        return p
+
+    calls = {"impl": 0}
+
+    def fake_impl(scenario, obs_, out_dir, **kw):
+        calls["impl"] += 1
+        p = Path(out_dir) / "impl.jsonl"
+        _write_stream(p, scenario, mv, mode=("game" if calls["impl"] == 2 else "title"))
+        return p
+
+    monkeypatch.setattr(R, "capture_oracle_for", fake_oracle)
+    monkeypatch.setattr(R, "capture_impl_for", fake_impl)
+    rc, rep = R.run_scenario(sc, obs, tol, runs=3, out_root=tmp_path)
+    assert rc == 2 and rep["result"] == "error" and len(rep["runs"]["impl"]) == 3
+
+
+def test_run_accepts_three_equal_runs(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
+    mv = obs["mapping_version"]
+    sc = {"id": "t-run", "tier": "T2", "profile": "fidelity",
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
+          "observe_fields": ["flow.mode"], "observe_events": [],
+          "checkpoints": [2], "tolerance_ids": []}
+
+    def fake_oracle(scenario, obs_, out_dir):
+        p = Path(out_dir) / "oracle.jsonl"; _write_stream(p, scenario, mv, kind="oracle"); return p
+
+    def fake_impl(scenario, obs_, out_dir, **kw):
+        p = Path(out_dir) / "impl.jsonl"; _write_stream(p, scenario, mv); return p
+
+    monkeypatch.setattr(R, "capture_oracle_for", fake_oracle)
+    monkeypatch.setattr(R, "capture_impl_for", fake_impl)
+    rc, rep = R.run_scenario(sc, obs, tol, runs=3, out_root=tmp_path)
+    assert rc == 0 and rep["result"] == "match" and len(rep["runs"]["oracle"]) == 3
+
+
+def test_run_scenario_passes_normalized_case_manifest(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
+    sc = {"id": "t-case", "title": "t", "purpose": "t", "tier": "T2",
+          "profile": "fidelity",
+          "input": {"kind": "scenario_case", "file": "cases/case-fcprobe.txt"},
+          "observe_fields": ["flow.mode"], "observe_events": [],
+          "checkpoints": [460], "tolerance_ids": [], "media": {}, "notes": "t"}
+    manifest = tmp_path / "scenarios.json"
+    manifest.write_text(json.dumps({"scenarios": [sc]}), encoding="utf-8")
+    seen = {}
+
+    def fake_impl(scenario, obs_, out_dir, **kw):
+        p = Path(kw["scenarios_path"])
+        seen["manifest"] = p
+        data = json.loads(p.read_text(encoding="utf-8"))
+        got = next(s for s in data["scenarios"] if s["id"] == scenario["id"])
+        assert got["input"]["start_frame"] == 1 and got["input"]["end_frame"] == 460
+        out = Path(out_dir) / "impl.jsonl"
+        _write_case_stream(out, got, obs_["mapping_version"], kind="impl")
+        return out
+
+    def fake_oracle(scenario, obs_, out_dir):
+        out = Path(out_dir) / "oracle.jsonl"
+        _write_case_stream(out, scenario, obs_["mapping_version"], kind="oracle")
+        return out
+
+    monkeypatch.setattr(R, "capture_oracle_for", fake_oracle)
+    monkeypatch.setattr(R, "capture_impl_for", fake_impl)
+    rc, rep = R.run_scenario(sc, obs, tol, runs=1, out_root=tmp_path,
+                             scenarios_path=manifest)
+    assert "manifest" in seen and rc == 0 and rep["result"] == "match"

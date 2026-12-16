@@ -93,7 +93,7 @@
   - `schema.validate_manifests(obs: dict, scenarios: dict, tolerances: dict, *, data_dir: Path, repo_root: Path, registered_rules=None, registered_detectors=None) -> list[str]`
   - `run.py check [--data-dir DIR]` → 0/2；`run.py list [--data-dir DIR]` → 0/2
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_manifests.py`）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_manifests.py`）
 
 ```python
 from __future__ import annotations
@@ -207,12 +207,12 @@ def test_canonical_json_is_deterministic():
     assert schema.canonical_json({"b": 1, "a": [2, 3]}) == '{"a":[2,3],"b":1}'
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run（清单测试，Task 1）: `python3 -m pytest tools/tests/test_contract_manifests.py -v`
 Expected: FAIL（`ModuleNotFoundError: No module named 'contract'` 或 `AttributeError: ... mapping_version`）。
 
-- [ ] **Step 3: 实现 `tools/contract/__init__.py`、`schema.py`、`run.py`**
+- [x] **Step 3: 实现 `tools/contract/__init__.py`、`schema.py`、`run.py`**
 
 `schema.py` 至少包含：
 - 常量：`SCHEMA_VERSION`、`OBSERVATION_MAP_VERSION`、`SCENARIOS_VERSION`、`TOLERANCES_VERSION`、`FIELD_DOMAINS = ("player","flow","world","enemy","item","audio","system")`、`FIELD_TYPES = ("int","bool","str")`、`FIELD_RULES = ("ram_u8","ram_i8","ram_u16le","ram_bool","ram_bits","derived")`、`EVENT_CATEGORIES`（7 类别按规格 §4.5 的表：流程=`game_mode_changed/ending_reached`；世界=`room_entered/area_changed/door_opened/elevator_used`；玩家动作=`player_jumped/player_shot/player_missile_fired/player_bomb_placed`；战斗=`enemy_hit/enemy_killed/player_damaged/player_died/player_respawned`；道具=`item_spawned/item_collected`；音频=`music_started/sfx_triggered`；流程文本=`password_submitted`）、`EVENT_IDS`（上述并集）、`T1_REQUIRED_EVENTS = ("ending_reached","area_changed","item_collected","enemy_killed","room_entered")`。
@@ -227,13 +227,13 @@ Expected: FAIL（`ModuleNotFoundError: No module named 'contract'` 或 `Attribut
   - 解析 `--data-dir` 默认 `data/contract`（相对 `ROOT`）；`check` 载入三个 JSON、从 `oracle_adapter` 导入 `REGISTERED_RULES`/`REGISTERED_DETECTORS`（Task 3 前不存在时，用 `try ImportError` 返回清单错误「缺少 oracle_adapter 注册表」并退出 2；Task 3 完成后正常通过）；打印每条错误到 stderr，通过时打印 `契约清单检查通过：<n> 字段、<n> 事件、<n> 场景、<n> 容差；mapping_version=<hash>`；`list` 打印场景 id/tier/类别（`input.kind`）/title。
   - 用 `sys.path` 把 `tools/` 加入以 `from contract import schema` 导入。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run（清单测试，Task 1）: `python3 -m pytest tools/tests/test_contract_manifests.py -v`
 Expected: 6 passed。
 另外确认 CLI 在无数据时清晰报错：`python3 tools/contract/run.py check; echo $?`（应为 2，stderr 指出缺文件）。
 
-- [ ] **Step 5: 提交（Task 1）**
+- [x] **Step 5: 提交（Task 1）**
 
 ```bash
 git add tools/contract/__init__.py tools/contract/schema.py tools/contract/run.py tools/tests/test_contract_manifests.py
@@ -254,7 +254,7 @@ git commit -m "feat(contract): 阶段 0 契约清单校验基础（schema 与 ru
 - Consumes: `schema.mapping_version`、`schema.load_manifests`、`schema.validate_*`（Task 1）。
 - Produces: 三个 JSON 文件（`data/contract/`）。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 def test_repo_manifests_pass_schema_validation():
@@ -276,9 +276,9 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 
 （`schema.category_of(event_id)` 在 Task 1 加一个辅助函数；若 Task 1 没加，本任务在 schema.py 加。）
 
-- [ ] **Step 2: 运行测试确认失败**（`FileNotFoundError`）
+- [x] **Step 2: 运行测试确认失败**（`FileNotFoundError`）
 
-- [ ] **Step 3: 写三个清单**
+- [x] **Step 3: 写三个清单**
 
 `data/contract/observation_map.json`（`mapping_version` 用 `python3 -c` 算完后写入；**不要**手填假值；所有 `oracle.addr` 按规格 §4.4 示例写十六进制字符串（如 `"0x001F"`，`parse_addr` 也接受 int）；下表 evidence 使用仓库相对路径或 finding/spec 标题）：
 
@@ -337,7 +337,7 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 - `t1-any-6725m`：全部 11 事件；`observe_fields` 含 `flow.mode`、`flow.ending_kind`、`player.health`、`player.position_x`（T1 规则要求 `flow.mode` 与至少一个其他 `player.`/`flow.` 字段，映射表登记 `flow.ending_kind` 时一并列入）。
 **注意**：W2 阶段不一定能验证这些事件真在生产中触发；如果 `run.py` 跑出某事件整场景未出现，比较器按 not_covered 如实报告（阶段 0 不要求全绿），不删事件掩盖。
 
-- [ ] **Step 4: 生成 `mapping_version` 并跑测试**
+- [x] **Step 4: 生成 `mapping_version` 并跑测试**
 
 ```python
 # 一次性命令：写入 mapping_version
@@ -357,7 +357,7 @@ PY
 Run: `python3 -m pytest tools/tests/test_contract_manifests.py -v`（此时 `validate_manifests` 不要求 adapter 注册表；`registered_rules=None` 跳过注册检查）。
 Run: `python3 -c "import sys; sys.path.insert(0,'tools'); from contract import schema; print(schema.load_manifests(schema.DEFAULT_DATA_DIR)[0]['mapping_version'])"`
 
-- [ ] **Step 5: 提交（Task 2）**
+- [x] **Step 5: 提交（Task 2）**
 
 ```bash
 git add data/contract/observation_map.json data/contract/scenarios.json data/contract/tolerances.json tools/contract/schema.py tools/tests/test_contract_manifests.py
@@ -387,7 +387,7 @@ git commit -m "feat(contract): 阶段 0 契约清单 v1——观察字段/事件
   - `oracle_adapter.build_stream(obs, scenario, raws, *, mapping_version, emitter, input_sha256, pre_roll_frames: int = 0) -> tuple[dict, list[dict]]`（header + frame records；header 的 `input` 含 `source`，`alignment` 恒写 `{"pre_roll_frames": pre_roll_frames}`）
   - 规则/检测器注册检查：`run.py check` 读取 `REGISTERED_RULES`/`REGISTERED_DETECTORS` 传入 `schema.validate_manifests`。
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_oracle_adapter.py`）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_oracle_adapter.py`）
 
 ```python
 from __future__ import annotations
@@ -481,9 +481,9 @@ def test_all_manifest_rules_and_detectors_registered():
 
 （`RawFrame` 设计：稀疏 `ram: dict[int,int]` / `wram: dict[int,int]`，只保存采集到的地址；`read_u8(addr)` 返回 `ram.get(addr)`（`addr < 0x2000`）或 `wram.get(addr)`，缺地址返回 `None`（fail-loud：`eval_field`/检测器遇 `None` 抛 `KeyError`，不写默认值）。Task 6 的 `oracle_driver.py` 读同一结构，原始 JSONL 为稀疏地址表。）
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
-- [ ] **Step 3: 实现 `oracle_adapter.py`**
+- [x] **Step 3: 实现 `oracle_adapter.py`**
 
 必需函数与语义（**地址/常量只在本文件出现**；evidence 与 observation_map 一致）：
 - 地址表（唯一允许处）：`DETECTOR_ADDRESSES = (0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D, 0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872, 0x6883, 0x6886, *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)])`；`detector_addresses()` 返回该 tuple；`capture_addresses(obs_map)` 在映射表全部非 derived 字段地址（`schema.parse_addr(addr)`，`ram_u16le` 含 addr+1）上并该 tuple 后升序去重；不得含未使用的 0x04E0/0x6BD4/0x6BE4 或检测器未读取的密码字节 0x6988-0x6999。
@@ -509,19 +509,19 @@ def test_all_manifest_rules_and_detectors_registered():
   - `REGISTERED_DETECTORS = {"detect_mode_change", ...}`（全部 11 个）
   - 增加 `compute_mapping_version(obs)` 使用 `schema.mapping_version`。
 
-- [ ] **Step 4: 跑测试 + `run.py check`**
+- [x] **Step 4: 跑测试 + `run.py check`**
 
 Run: `python3 -m pytest tools/tests/test_contract_oracle_adapter.py tools/tests/test_contract_manifests.py -v`
 Run: `python3 tools/contract/run.py check` → 0（打印 mapping_version）。
 Run: `python3 tools/contract/run.py list` → 列出 11+ 场景。
 
-- [ ] **Step 5: 提交（Task 3）**
+- [x] **Step 5: 提交（Task 3）**
 
 ```bash
 git add tools/contract/oracle_adapter.py tools/tests/test_contract_oracle_adapter.py tools/contract/schema.py tools/contract/run.py
 git commit -m "feat(contract): oracle 解码适配器注册表与字段/事件语义转换（WP0.3 基础）"
 ```
-- [ ] **Step 6: 独立对抗复核（WP0.1 收口）**
+- [x] **Step 6: 独立对抗复核（WP0.1 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 1–3 的清单 schema/校验基础、三个清单与 oracle 适配器注册表 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 
@@ -549,7 +549,7 @@ git commit -m "feat(contract): oracle 解码适配器注册表与字段/事件�
   - `report.build_report(...) -> dict`、`report.summary_text(report) -> str`
   - `run.py compare --scenario <id> --oracle <path> --impl <path> [--report <path>] [--data-dir DIR]` → 退 0/1/2，默认写 `analysis/contract/<scenario>/report.json`。
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_compare.py` 核心用例）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_compare.py` 核心用例）
 
 ```python
 from __future__ import annotations
@@ -669,9 +669,9 @@ def test_compare_error_result_for_invalid_header():
     assert compare.exit_code(out.result) == 2
 ```
 
-- [ ] **Step 2: 运行确认失败（Task 4）**
+- [x] **Step 2: 运行确认失败（Task 4）**
 
-- [ ] **Step 3: 实现（Task 4）**
+- [x] **Step 3: 实现（Task 4）**
 
 `schema.py` 追加：
 - `read_stream(path)`：逐行 `json.loads`，第一行 `kind == "header"`，后续 `kind == "frame"`；JSON 失败/缺 header/非法行抛 `StreamError(str)`；返回 `(header, frames)`。
@@ -694,11 +694,11 @@ def test_compare_error_result_for_invalid_header():
 - `report.build_report(scenario_id, outcome, oracle_header, impl_header, stream_shas, runs, commands)`：包含 §7.2 所有字段：`scenario`、`schema_version`、`status`、`result`、`runs`（每侧运行次数、各次流 sha256、build 标签/oracle 版本）、`checks`（events/checkpoints/tolerances 摘要）、`first_divergence`（None 或 `{frame, category, expected, actual}`）、`not_covered`（列表）、`media`（空/诊断）、`commands`（复现命令列表与输入哈希）。`summary_text` 一行中文摘要 + 首分歧 + not_covered 数量。
 - `run.py compare`：按 `--scenario` 加载清单（`--data-dir` 默认仓库 `data/contract`）、读取两侧流（捕获 `StreamError`→退出 2）、调用 compare、写报告（`--report` 默认 `analysis/contract/<id>/report.json`，自动建目录），stdout 打印 summary，退出码 `exit_code(outcome.result)`（error→2）。必须写 CLI 合成测试覆盖退出码 0/1/2（见 Task 5 的 `test_compare_cli_exit_codes_0_1_2`）；不得把 CLI 测试标为可选。
 
-- [ ] **Step 4: 跑测试**
+- [x] **Step 4: 跑测试**
 
 Run: `python3 -m pytest tools/tests/test_contract_stream.py tools/tests/test_contract_compare.py tools/tests/test_contract_manifests.py -v`
 
-- [ ] **Step 5: 提交（Task 4）**
+- [x] **Step 5: 提交（Task 4）**
 
 ```bash
 git add tools/contract/schema.py tools/contract/compare.py tools/contract/report.py tools/contract/run.py tools/tests/test_contract_stream.py tools/tests/test_contract_compare.py
@@ -722,7 +722,7 @@ git commit -m "feat(contract): 规范观测流校验、比较器与报告（WP0.
   - `schema.validate_scenario_tolerances(scenario, tolerances, obs) -> list[str]`（被 `validate_scenarios` 调用）
   - `run.py selftest` → 运行 `python3 -m pytest tools/tests/test_contract_*.py -q`，返回 0/2（失败时退出 2，stdout 显示失败摘要）。
 
-- [ ] **Step 1: 写失败测试**（覆盖七向量与 T1）
+- [x] **Step 1: 写失败测试**（覆盖七向量与 T1）
 
 ```python
 from __future__ import annotations
@@ -966,9 +966,9 @@ def test_compare_cli_exit_codes_0_1_2(tmp_path):
     assert run_compare(o, i) == 2
 ```
 
-- [ ] **Step 2: 运行确认失败（Task 5）**
+- [x] **Step 2: 运行确认失败（Task 5）**
 
-- [ ] **Step 3: 实现（Task 5）**
+- [x] **Step 3: 实现（Task 5）**
 
 容差算法（严格按规格 §5.3）：
 1. `schema.validate_scenarios` 对引用容差的场景调用 `validate_scenario_tolerances`：场景 `tolerance_ids` 所有条目存在且 `kind=="lag_window"`；每个容差 `segment.from_frame <= segment.to_frame <= end_frame`，窗口在整个场景帧范围 [1,end_frame] 内；场景内引用的所有容差窗口两两不重叠（按帧区间，任一 overlap → 错误）；引用容差的场景 `checkpoints` 含 `end_frame`，且对每个窗口，存在一个检查点 `cp` 满足 `cp > to_frame` 或 `to_frame == end_frame` 且 `cp == end_frame`（即取窗口后首个检查点）。（`validate_tolerances` 已做基础验证。）
@@ -983,18 +983,18 @@ def test_compare_cli_exit_codes_0_1_2(tmp_path):
 3. T1 额外检查（在 manifest 校验与 compare 中）：`schema.validate_scenarios` 对 `tier=="T1"` 检查 §7.4 字段（已部分 Task 1 实现；补齐事件五类、`checkpoints` 含 `end_frame`、`observe_fields` 规则）。compare 中：若 `tier=="T1"`，通用比较已按 §7.1 给出字段/事件结果；显式检查仅为：两侧 `ending_reached` 均出现（任一侧整场景为 0 → `not_covered`，不得升级为 `diverge`）、`end_frame` 检查点 state 的全部 `observe_fields` 都存在且相等（缺失→`not_covered`，值不等→`diverge`）。事件计数只在两侧该类型整场景均非空时比较（通用规则已保证：任一侧为 0 记 `not_covered`），T1 不另立与 §7.1 冲突的计数规则。
 4. `run.py selftest` 子命令：`subprocess.run([sys.executable, "-m", "pytest", *sorted(glob("tools/tests/test_contract_*.py")), "-q"], cwd=ROOT)`；返回 0 当 rc=0 否则 2；stdout 显示摘要。
 
-- [ ] **Step 4: 跑测试**
+- [x] **Step 4: 跑测试**
 
 Run: `python3 -m pytest tools/tests/test_contract_tolerance_t1.py -v`
 Run: `python3 tools/contract/run.py selftest`（此时所有 `test_contract_*` 测试通过；耗时约几秒）。
 
-- [ ] **Step 5: 提交（Task 5）**
+- [x] **Step 5: 提交（Task 5）**
 
 ```bash
 git add tools/contract/compare.py tools/contract/schema.py tools/contract/run.py tools/tests/test_contract_tolerance_t1.py
 git commit -m "feat(contract): lag_window 容差、T1 整片判定与 selftest（WP0.2）"
 ```
-- [ ] **Step 6: 独立对抗复核（WP0.2 收口）**
+- [x] **Step 6: 独立对抗复核（WP0.2 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 4–5 的流校验、比较器、报告 CLI、容差窗口与 T1 判定 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 
@@ -1019,7 +1019,7 @@ git commit -m "feat(contract): lag_window 容差、T1 整片判定与 selftest�
   - `capture_oracle(scenario_id: str, *, data_dir: Path = schema.DEFAULT_DATA_DIR, repo_root: Path = ROOT, out_dir: Path | None = None, fceux_exe: Path | None = None) -> Path`：写 `analysis/contract/<id>/raw/oracle.raw.jsonl` 与 `oracle.jsonl`，返回 `oracle.jsonl` 路径
   - CLI：`run.py capture-oracle <scenario-id> [--data-dir DIR] [--out DIR] [--raw-only]` → 0/2
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_oracle_driver.py`）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_oracle_driver.py`）
 
 ```python
 from __future__ import annotations
@@ -1107,11 +1107,11 @@ def test_read_raw_jsonl_roundtrip(tmp_path):
     assert raws[0].wram == {}
 ```
 
-- [ ] **Step 2: 运行确认失败（Task 6）**
+- [x] **Step 2: 运行确认失败（Task 6）**
 
 Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
 
-- [ ] **Step 3: 实现 `tools/contract/oracle_driver.py`**
+- [x] **Step 3: 实现 `tools/contract/oracle_driver.py`**
 
 1. 地址集合由 `oracle_adapter.capture_addresses(obs)` 提供（Task 3 已定义 `DETECTOR_ADDRESSES`/`detector_addresses()`/`capture_addresses()`，本文件不得自写字面地址表）。采集地址集 = 该返回值，必须覆盖 §6.1「映射地址全集」（加测试断言每个字段地址都在结果里）。
 2. `prepare_capture_inputs`：
@@ -1131,13 +1131,13 @@ Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
 5. `capture_oracle`：加载清单取 scenario；校验 ROM `repo_root / "rom/Metroid (USA).nes"` SHA-256 == `e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6`（不等报错）；校验 FCEUX exe（`_find_fceux`）SHA-256 == `fceux_capture.FCEUX_SHA`；`inp = prepare_capture_inputs(...)`；`obs` 取 observation_map；`addresses = capture_addresses(obs)`；生成 Lua（`out_jsonl = out_dir/"raw/oracle.raw.jsonl"`，写入前删旧文件）；`run_fceux_lua` 用 `xvfb-run -a wine <exe> -nothrottle -pause 0 -readonly 1 -lua <win lua> <win rom>`（`env WINEDEBUG=-all`；找不到 `xvfb-run`/`wine`/exe 时抛错退出 2）；读 raw → 取全部 raw（本地帧 1..N）→ 计算 input sha256（用 `hashlib.sha256(file_bytes)`；若为 movie_slice 且曾由 fm2 转换，`input.file` 仍按 scenario 声明，需在代码注释记录转换链；本计划 T1 any% 输入为 `.inputlog` 直接文件）、`mapping_version`（`schema.mapping_version(obs)`）、`emitter = {"kind":"oracle","tool":"fceux-2.2.3","build":"capture-v1"}`、`pre_roll_frames`（scenario `oracle_alignment.pre_roll_frames`，缺省 0）、`input_sha256` → `oracle_adapter.build_stream(obs, scenario, raws, mapping_version=..., emitter=..., input_sha256=..., pre_roll_frames=...)` 写 `oracle.jsonl`（规范 JSONL：`schema.canonical_json(header) + "\n"` + 每帧一行）→ 返回路径。
 6. `run.py capture-oracle`：解析场景、调用 `capture_oracle`；`--out DIR` 指定输出目录（默认 `analysis/contract/<id>`），在 `DIR/raw/oracle.raw.jsonl` 与 `DIR/oracle.jsonl` 写出；`--raw-only` 时只留 raw.jsonl；打印输出路径与帧数；异常统一 `print(..., stderr); return 2`。Task 8 的 `run` 可复用同一 `capture_oracle(..., out_dir=...)`。
 
-- [ ] **Step 4: 测试与真实采集冒烟**
+- [x] **Step 4: 测试与真实采集冒烟**
 
 Run: `python3 -m pytest tools/tests/test_contract_oracle_driver.py -v`
 Run（真实 FCEUX，需手工验收）：`python3 tools/contract/run.py capture-oracle boot-title-start` → 首行为 header，`frames` 条 frame；`wc -l analysis/contract/boot-title-start/oracle.jsonl` = 1+1610。失败时先查 FCEUX 路径/ROM sha/`xvfb-run`。
 Expected: pytest 全绿；真实采集输出文件存在且行数正确。
 
-- [ ] **Step 5: 提交（Task 6）**
+- [x] **Step 5: 提交（Task 6）**
 
 ```bash
 git add tools/contract/oracle_driver.py tools/contract/run.py tools/tests/test_contract_oracle_driver.py
@@ -1363,7 +1363,7 @@ git commit -m "feat(shell): 实现侧边界观测导出（WP0.4）——显式�
     4. `--skip-oracle` 重用已有 `oracle.jsonl`（调试用）；`--skip-impl` 同理；默认不跳过。**缺省不写仓库跟踪文件**（产物均在 `analysis/`）。
   - 可替换采集接口（供测试 monkeypatch）：`capture_oracle_for(scenario: dict, obs: dict, out_dir: Path) -> Path`（默认实现调用 `oracle_driver.capture_oracle`）、`capture_impl_for(scenario: dict, obs: dict, out_dir: Path, *, bin_path: Path, build: str, data_dir: Path, scenarios_path: Path) -> Path`（`scenarios_path` 是**已归一化**的清单路径；本函数不再归一化，只把该路径传 `--contract-scenarios` 调用 `game-shell-pc`）；`run_scenario(scenario: dict, obs: dict, tol: dict, *, runs: int, out_root: Path, skip_oracle: bool = False, skip_impl: bool = False, bin_path: Path | None = None, build: str = "unknown", data_dir: Path | None = None, scenarios_path: Path | None = None) -> tuple[int, dict]`（`data_dir` 缺省 `ROOT/"data"/"contract"`，`scenarios_path` 缺省 `data_dir/"scenarios.json"`；`run_out_dir = out_root / scenario["id"]`，先 `run_out_dir.mkdir(parents=True, exist_ok=True)`；`run_scenario` 在调用可替换的 `capture_impl_for` **之前**调用 `inputs.normalize_scenario_for_impl(scenario, repo_root=ROOT, scenarios_path=scenarios_path, out_dir=run_out_dir)`，把返回的规范化路径作为 `scenarios_path` 传给 `capture_impl_for`）返回 `(exit_code, report)`，由 `run.py run` 调用。
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_inputs.py`）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_inputs.py`）
 
 ```python
 from __future__ import annotations
@@ -1554,11 +1554,11 @@ def test_run_scenario_passes_normalized_case_manifest(monkeypatch, tmp_path):
 ```
 （断言：3 次两侧 sha 一致 → 按 compare 返回 0/1；impl 某次流变化 → rc 2 且报告含 error；报告 runs 含每侧 3 条 sha；`run_scenario` 经 `capture_impl_for` 使用规范化清单。）
 
-- [ ] **Step 2: 运行确认失败（Task 8）**
+- [x] **Step 2: 运行确认失败（Task 8）**
 
 `python3 -m pytest tools/tests/test_contract_inputs.py tools/tests/test_contract_run.py -v`
 
-- [ ] **Step 3: 实现（Task 8）**
+- [x] **Step 3: 实现（Task 8）**
 
 - `inputs.write_case_sched`：`plan = scenario_run.parse_scenario(...)`；`joy, joy2 = scenario_run.expand_pads(plan)`；`l4_diff_run.schedule_text(name, frames, joy, caps=[], snapshot=None, fixtures=None, joy2=joy2)`（不传 fixtures/caps）；fixtures 的 `frame/addr/value`：`value` 是 DSL 十六进制（`int(str(value),16)`），`addr` 转 `0x` 形式（`int(addr,16)` 再格式化为 `0x%04x` 或 `0x%02x`）；`poke = f"{frame}:0x{addr:04x}={value_int}"`（`game-shell-pc/src/script.rs:41 parse_poke` 已支持 0x/十进制地址与值、帧≥1、addr≤0xFFFF、value≤0xFF，无需改解析器）。
 - `inputs.write_movie_sched`：`.fm2` 用子进程调用 `tools/movie_import.py convert <in> -o <tmp.inputlog>`（检查返回码；实际参数见 `tools/movie_import.py` 的 `-o/--out`），得到 `.inputlog`；然后 `plan = movie_sched.build_plan(inputlog, int(end_frame), scenario["id"])`；`joy, joy2 = scenario_run.expand_pads(plan)`；`joy = {f: b for f, b in joy.items() if 1 <= f <= int(end_frame)}`、`joy2` 同；写 `schedule_text(name, end_frame, joy, [], snapshot=None, fixtures=None, joy2=joy2)`；记录转换链。
@@ -1570,7 +1570,7 @@ def test_run_scenario_passes_normalized_case_manifest(monkeypatch, tmp_path):
 - `run.py run`：实现按上述接口（`--scenarios` 默认 `<data-dir>/scenarios.json`，原样传 `run_scenario`）；确定性：采集函数每次写到临时路径后读流算 sha；若某次采集失败→error 2。报告复用 `report.build_report`，新增 `runs` 记录。
 - 任何情况下不得把产物写到 `data/` 或 `docs/`（除 Task 10/11 的报告/发现文档）。
 
-- [ ] **Step 4: 测试**
+- [x] **Step 4: 测试**
 
 `python3 -m pytest tools/tests/test_contract_inputs.py tools/tests/test_contract_run.py -v`
 实际端到端（需先完成任务 6 的 oracle 采集与任务 7 的 Rust 观测导出，并完成 Task 8 本步的 `cargo build --release -p game-shell-pc`）：
@@ -1583,7 +1583,7 @@ python3 tools/contract/run.py run boot-title-start --runs 3
 ```
 记录实际退出码/首分歧（阶段 0 基线允许 diverge/not_covered，不得为通过修改比较器）。
 
-- [ ] **Step 5: 提交（Task 8）**
+- [x] **Step 5: 提交（Task 8）**
 
 ```bash
 git add tools/contract/inputs.py tools/contract/run.py tools/tests/test_contract_inputs.py tools/tests/test_contract_run.py
