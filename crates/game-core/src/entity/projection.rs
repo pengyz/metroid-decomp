@@ -236,22 +236,192 @@ impl Enemies {
     }
 }
 
-/// `Manager::snapshot_nes` 的敌槽 typed 面投影（`SlotState` 前 7 字节 → EnsExtra 槽前 7 字节）。
+/// 敌域 RAM 面字节读：`addr` 落在 `$0400-$04FF` 时按槽表分派到 `Enemies`，否则 `None`。
 ///
-/// 地址表仍只在本模块：`EnsExtra` 基址 `$6AF4` + 16 B 步长；调用方（`state.rs`）
-/// 不出现 `$6AF4` 字面量。
-pub(crate) fn snapshot_typed_enemy_slots(
-    slots: &[crate::enemy::state::SlotState; crate::enemy::state::SLOT_COUNT as usize],
-    img: &mut NesImage,
-) {
-    for (slot, st) in slots.iter().enumerate() {
-        for off in 0..=crate::enemy::state::ensx::TYPED_MAX {
-            if let Some(v) = st.get_byte(off) {
-                let a = WRAM_ENS_BASE + slot as u16 * EN_SLOT_LEN + off;
-                img.wram[wram_at(a)] = v;
-            }
-        }
+/// 这是运行期 `Manager::read_ram` 的敌域路由入口——地址算术只在边界层；
+/// `Enemies`/`Enemy`/`Explosion` 自身只认槽内偏移。
+pub(crate) fn read_enemy_ram(enemies: &Enemies, addr: u16) -> Option<u8> {
+    if !(RAM_ENS_BASE..RAM_ENS_BASE + RAM_SPAN).contains(&addr) {
+        return None;
     }
+    let off = addr - RAM_ENS_BASE;
+    if off < RAM_EXPLOSION_BASE - RAM_ENS_BASE {
+        let slot = usize::from(off / EN_SLOT_LEN);
+        return enemies.slots[slot].ram.get_byte(off % EN_SLOT_LEN);
+    }
+    if off < RAM_MOTHER_BRAIN - RAM_ENS_BASE {
+        let rel = off - (RAM_EXPLOSION_BASE - RAM_ENS_BASE);
+        let slot = usize::from(rel / EXPLOSION_SLOT_LEN);
+        return enemies.explosions[slot].ram.get_byte(rel % EXPLOSION_SLOT_LEN);
+    }
+    if off < RAM_MELLOW - RAM_ENS_BASE {
+        return enemies
+            .mother_brain
+            .ram
+            .get_byte(off - (RAM_MOTHER_BRAIN - RAM_ENS_BASE));
+    }
+    enemies
+        .mellow
+        .ram
+        .get_byte(off - (RAM_MELLOW - RAM_ENS_BASE))
+}
+
+/// 敌域 RAM 面字节写（与 [`read_enemy_ram`] 同一分派）；地址不在敌域时返回 false。
+pub(crate) fn write_enemy_ram(enemies: &mut Enemies, addr: u16, v: u8) -> bool {
+    if !(RAM_ENS_BASE..RAM_ENS_BASE + RAM_SPAN).contains(&addr) {
+        return false;
+    }
+    let off = addr - RAM_ENS_BASE;
+    if off < RAM_EXPLOSION_BASE - RAM_ENS_BASE {
+        let slot = usize::from(off / EN_SLOT_LEN);
+        return enemies.slots[slot].ram.set_byte(off % EN_SLOT_LEN, v);
+    }
+    if off < RAM_MOTHER_BRAIN - RAM_ENS_BASE {
+        let rel = off - (RAM_EXPLOSION_BASE - RAM_ENS_BASE);
+        let slot = usize::from(rel / EXPLOSION_SLOT_LEN);
+        return enemies.explosions[slot].ram.set_byte(rel % EXPLOSION_SLOT_LEN, v);
+    }
+    if off < RAM_MELLOW - RAM_ENS_BASE {
+        return enemies
+            .mother_brain
+            .ram
+            .set_byte(off - (RAM_MOTHER_BRAIN - RAM_ENS_BASE), v);
+    }
+    enemies
+        .mellow
+        .ram
+        .set_byte(off - (RAM_MELLOW - RAM_ENS_BASE), v)
+}
+
+/// 敌域 WRAM 面字节读：`addr` 落在 `$6AF4-$6BF3` 时按槽表分派，否则 `None`。
+pub(crate) fn read_enemy_wram(enemies: &Enemies, addr: u16) -> Option<u8> {
+    if !(WRAM_ENS_BASE..WRAM_ENS_BASE + WRAM_SPAN).contains(&addr) {
+        return None;
+    }
+    let off = addr - WRAM_ENS_BASE;
+    if off < WRAM_EXPLOSION_BASE - WRAM_ENS_BASE {
+        let slot = usize::from(off / EN_SLOT_LEN);
+        return enemies.slots[slot].wram.get_byte(off % EN_SLOT_LEN);
+    }
+    if off < WRAM_MOTHER_BRAIN - WRAM_ENS_BASE {
+        let rel = off - (WRAM_EXPLOSION_BASE - WRAM_ENS_BASE);
+        let slot = usize::from(rel / EXPLOSION_SLOT_LEN);
+        return enemies.explosions[slot].wram.get_byte(rel % EXPLOSION_SLOT_LEN);
+    }
+    if off < WRAM_MELLOW - WRAM_ENS_BASE {
+        return enemies
+            .mother_brain
+            .wram
+            .get_byte(off - (WRAM_MOTHER_BRAIN - WRAM_ENS_BASE));
+    }
+    enemies
+        .mellow
+        .wram
+        .get_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE))
+}
+
+/// 敌域 WRAM 面字节写（与 [`read_enemy_wram`] 同一分派）；地址不在敌域时返回 false。
+pub(crate) fn write_enemy_wram(enemies: &mut Enemies, addr: u16, v: u8) -> bool {
+    if !(WRAM_ENS_BASE..WRAM_ENS_BASE + WRAM_SPAN).contains(&addr) {
+        return false;
+    }
+    let off = addr - WRAM_ENS_BASE;
+    if off < WRAM_EXPLOSION_BASE - WRAM_ENS_BASE {
+        let slot = usize::from(off / EN_SLOT_LEN);
+        return enemies.slots[slot].wram.set_byte(off % EN_SLOT_LEN, v);
+    }
+    if off < WRAM_MOTHER_BRAIN - WRAM_ENS_BASE {
+        let rel = off - (WRAM_EXPLOSION_BASE - WRAM_ENS_BASE);
+        let slot = usize::from(rel / EXPLOSION_SLOT_LEN);
+        return enemies.explosions[slot].wram.set_byte(rel % EXPLOSION_SLOT_LEN, v);
+    }
+    if off < WRAM_MELLOW - WRAM_ENS_BASE {
+        return enemies
+            .mother_brain
+            .wram
+            .set_byte(off - (WRAM_MOTHER_BRAIN - WRAM_ENS_BASE), v);
+    }
+    enemies
+        .mellow
+        .wram
+        .set_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE), v)
+}
+
+/// 敌域零页语义状态字节读：`$0097`（CannonIndex）、`$0098-$009F`（MotherBrainState）、
+/// `$00A0-$00AF`（Skree 4 槽）、`$00B0-$00CE` 的每槽 `+0..+6`（Mellow 4 槽）。
+///
+/// `$00B7/$00BF/$00C7/$00CF`（每槽 +7 asm `unused`）不归实体，返回 `None` 让它留在字节面。
+pub(crate) fn read_enemy_zero_page(enemies: &Enemies, addr: u16) -> Option<u8> {
+    if addr == CANNON_INDEX {
+        return Some(enemies.cannon_index);
+    }
+    if (MOTHER_BRAIN_STATE..MOTHER_BRAIN_STATE + 8).contains(&addr) {
+        return enemies
+            .mother_brain_state
+            .get_byte(addr - MOTHER_BRAIN_STATE);
+    }
+    if (SKREE_PROJECTILES..SKREE_PROJECTILES + 16).contains(&addr) {
+        let rel = addr - SKREE_PROJECTILES;
+        let slot = usize::from(rel / 4);
+        return enemies.skree_projectiles[slot].get_byte(rel % 4);
+    }
+    if (MELLOWS_BASE..MELLOWS_BASE + 32).contains(&addr) {
+        let rel = addr - MELLOWS_BASE;
+        let slot = usize::from(rel / 8);
+        return enemies.mellows[slot].get_byte(rel % 8);
+    }
+    None
+}
+
+/// 敌域零页语义状态字节写（与 [`read_enemy_zero_page`] 同一分派）；
+/// 未归实体的字节（每槽 `unused` `+7`）返回 false 留在字节面。
+pub(crate) fn write_enemy_zero_page(enemies: &mut Enemies, addr: u16, v: u8) -> bool {
+    if addr == CANNON_INDEX {
+        enemies.cannon_index = v;
+        return true;
+    }
+    if (MOTHER_BRAIN_STATE..MOTHER_BRAIN_STATE + 8).contains(&addr) {
+        return enemies
+            .mother_brain_state
+            .set_byte(addr - MOTHER_BRAIN_STATE, v);
+    }
+    if (SKREE_PROJECTILES..SKREE_PROJECTILES + 16).contains(&addr) {
+        let rel = addr - SKREE_PROJECTILES;
+        let slot = usize::from(rel / 4);
+        return enemies.skree_projectiles[slot].set_byte(rel % 4, v);
+    }
+    if (MELLOWS_BASE..MELLOWS_BASE + 32).contains(&addr) {
+        let rel = addr - MELLOWS_BASE;
+        let slot = usize::from(rel / 8);
+        return enemies.mellows[slot].set_byte(rel % 8, v);
+    }
+    false
+}
+
+/// 敌域 RAM 面地址集合（`$0400-$04FF`）——`TypedRestoreManifest` 的唯一枚举源之一。
+pub(crate) fn enemy_ram_addrs() -> impl Iterator<Item = u16> {
+    RAM_ENS_BASE..RAM_ENS_BASE + RAM_SPAN
+}
+
+/// 敌域 WRAM 面地址集合（`$6AF4-$6BF3`）。
+pub(crate) fn enemy_wram_addrs() -> impl Iterator<Item = u16> {
+    WRAM_ENS_BASE..WRAM_ENS_BASE + WRAM_SPAN
+}
+
+/// 敌域零页语义状态地址集合（53 B：`$0097` 1 + `$0098-$009F` 8 + `$00A0-$00AF` 16 +
+/// Mellow 4×7=28；每槽 `+7` unused 不在内）。
+pub(crate) fn enemy_zero_page_addrs() -> impl Iterator<Item = u16> {
+    [
+        CANNON_INDEX..CANNON_INDEX + 1,
+        MOTHER_BRAIN_STATE..MOTHER_BRAIN_STATE + 8,
+        SKREE_PROJECTILES..SKREE_PROJECTILES + 16,
+    ]
+    .into_iter()
+    .flatten()
+    .chain((0..4u16).flat_map(|slot| {
+        let base = MELLOWS_BASE + slot * 8;
+        (0..7u16).map(move |off| base + off)
+    }))
 }
 
 // ─────────────────────────────── 其它域（World / Title / Samus / Render） ───────────────────────────────
@@ -784,5 +954,46 @@ mod tests {
         enemies.write_nes(&mut dst);
         assert_eq!(dst.ram[ram_at(0x0099)], 0x07);
         assert_eq!(dst.ram[ram_at(0x009A)], 0x80);
+    }
+
+    /// 批次 1 阶段 B：`Manager` 的字节面路由（read/write_ram、read/write_wram）对敌域
+    /// 以实体字段为真相——RAM `$0400-$04FF`、WRAM `$6AF4-$6BF3`、零页 53 B 都不再落 storage。
+    #[test]
+    fn manager_routing_reaches_entity_fields_for_enemy_domain() {
+        let mut mem = crate::state::Manager::default();
+
+        // RAM 面：槽 0 y / 爆散槽 0 y。
+        mem.write_ram(0x0400, 0x21);
+        assert_eq!(mem.enemies.slots[0].ram.y, 0x21);
+        assert_eq!(mem.ram()[0x0400], 0, "storage 不再保存敌域 RAM 真相");
+        assert_eq!(mem.read_ram(0x0400), 0x21);
+        mem.write_ram(0x04C0, 0x33);
+        assert_eq!(mem.enemies.explosions[0].ram.y, 0x33);
+        assert_eq!(mem.read_ram(0x04C0), 0x33);
+
+        // WRAM 面：槽 0 status 走 EnemyStatus 取值域。
+        mem.write_wram(0x6AF4, 0x05);
+        assert_eq!(
+            mem.enemies.slots[0].wram.status,
+            crate::enemy::state::EnemyStatus::from_byte(0x05)
+        );
+        assert_eq!(mem.wram()[0x0AF4], 0, "storage 不再保存敌域 WRAM 真相");
+        assert_eq!(mem.read_wram(0x6AF4), 0x05);
+
+        // 零页语义状态：CannonIndex / Skree / Mellow。
+        mem.write_ram(0x0097, 0x07);
+        assert_eq!(mem.enemies.cannon_index, 0x07);
+        assert_eq!(mem.read_ram(0x0097), 0x07);
+        mem.write_ram(0x00A0, 0x09);
+        assert_eq!(mem.enemies.skree_projectiles[0].die_delay, 0x09);
+        assert_eq!(mem.read_ram(0x00A0), 0x09);
+        mem.write_ram(0x00B0, 0x0B);
+        assert_eq!(mem.enemies.mellows[0].status, 0x0B);
+        assert_eq!(mem.read_ram(0x00B0), 0x0B);
+
+        // 每槽 +7 是 asm `unused`（不建模）：留在字节面，路由不接管。
+        mem.write_ram(0x00B7, 0x7F);
+        assert_eq!(mem.ram()[0x00B7], 0x7F);
+        assert_eq!(mem.read_ram(0x00B7), 0x7F);
     }
 }

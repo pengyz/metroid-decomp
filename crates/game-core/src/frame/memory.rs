@@ -415,13 +415,16 @@ impl TypedRestoreManifest {
             .chain(crate::memmap::samus_projectile_face::SamusProjectileFace::addrs())
             // PowerUps 段（`$0748-$0757`）：RAM 层退役第 2 批 S2 起由 typed 认领。
             .chain(crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs())
+            // 敌域实体（RAM 面 `$0400-$04FF` + 零页语义状态 53 B）：实体内存批次 1 阶段 B。
+            .chain(crate::entity::enemy_ram_addrs())
+            .chain(crate::entity::enemy_zero_page_addrs())
     }
 
     /// WRAM 面 typed 地址迭代器（$6000-$7FFF，未做字节偏移变换）。
     pub(crate) fn wram_addrs() -> impl Iterator<Item = u16> {
-        (0..crate::enemy::state::SLOT_COUNT as u16).flat_map(|slot| {
-            (0..=crate::enemy::state::ensx::TYPED_MAX).map(move |off| 0x6AF4 + slot * 16 + off)
-        })
+        // 敌域实体 WRAM 面（`$6AF4-$6BF3` = 256 B：En/EnProjectiles/EnExplosions/
+        // EnMotherBrain/EnMellowHandler 的 Extra 全家）。
+        crate::entity::enemy_wram_addrs()
     }
 }
 
@@ -509,13 +512,14 @@ impl Manager {
         let mut oam_page = [0u8; crate::render::oam_shadow::OAM_LEN];
         oam_page.copy_from_slice(&ram[0x0200..0x0300]);
         mem.oam = crate::render::oam_shadow::OamShadow::from_page(oam_page);
-        // 敌槽 `EnsExtra` 前 7 字节（$6AF4 + slot*16）同样从字节面回灌——否则恢复后
-        // 这些字段读回的是 typed 默认零值（同族事故：整面 dump 曾漏 typed）。
-        for a in TypedRestoreManifest::wram_addrs() {
-            let (slot, off) = crate::enemy::state::split_ens_extra(a)
-                .expect("typed 清单地址必须落在敌槽面 $6AF4-$6BD3");
-            mem.enemies[slot].set_byte(off, wram[(a - 0x6000) as usize & 0x1FFF]);
-        }
+        // 敌域实体从字节面整域回灌（RAM 256 B + WRAM 256 B + 零页语义状态 53 B）：
+        // 真相面是 `Manager.enemies`，整段拷贝进 storage 只是过渡，随后由实体装载覆盖。
+        use crate::memmap::nesmap::{RAM_LEN, WRAM_LEN};
+        let img = crate::memmap::storage::NesImage {
+            ram: ram[..RAM_LEN].try_into().expect("MSS RAM 面"),
+            wram: wram[..WRAM_LEN].try_into().expect("MSS WRAM 面"),
+        };
+        mem.enemies = crate::entity::Enemies::from_nes(&img);
         // 【spec §2 R3 / P1】**清零 typed 格**：typed 是唯一真相，`storage` 只留未迁族。
         // 不清零 ⇒ 字节面冻结一份「恢复时刻的旧值」，此后任何 typed 写都不再同步它，
         // `ram()`/`wram()` 便静默说谎（Task 1 刚修好的同源 dump 跟着说谎）——而读径照走
@@ -583,26 +587,26 @@ mod mss_map_tests {
     #[test]
     fn mss_roundtrip_preserves_enemy_typed_slots() {
         let mut mem = Manager::default();
-        for slot in 0..crate::enemy::state::SLOT_COUNT as usize {
-            mem.enemies[slot].set_byte(0, slot as u8 + 1); // status
-            mem.enemies[slot].set_byte(3, slot as u8 + 0x20); // animFrame
-            mem.enemies[slot].set_byte(6, slot as u8 + 0x40); // animIndex
+        for slot in 0..crate::entity::enemy::EN_SLOT_COUNT {
+            mem.enemies.slots[slot].wram.set_byte(0, slot as u8 + 1); // status
+            mem.enemies.slots[slot].wram.set_byte(3, slot as u8 + 0x20); // animFrame
+            mem.enemies.slots[slot].wram.set_byte(6, slot as u8 + 0x40); // animIndex
         }
         let (ram, wram, regs) = mem.capture_mss();
         let back = Manager::restore_mss(&ram, &wram, regs);
-        for slot in 0..crate::enemy::state::SLOT_COUNT as usize {
+        for slot in 0..crate::entity::enemy::EN_SLOT_COUNT {
             assert_eq!(
-                back.enemies[slot].get_byte(0),
+                back.enemies.slots[slot].wram.get_byte(0),
                 Some(slot as u8 + 1),
                 "槽 {slot} status"
             );
             assert_eq!(
-                back.enemies[slot].get_byte(3),
+                back.enemies.slots[slot].wram.get_byte(3),
                 Some(slot as u8 + 0x20),
                 "槽 {slot} animFrame"
             );
             assert_eq!(
-                back.enemies[slot].get_byte(6),
+                back.enemies.slots[slot].wram.get_byte(6),
                 Some(slot as u8 + 0x40),
                 "槽 {slot} animIndex"
             );
@@ -1742,6 +1746,12 @@ mod tests_mss {
                 crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs()
                     .collect(),
             ),
+            // 实体内存批次 1 阶段 B：敌域 RAM 面 256 B + 零页语义状态 53 B 归 `Manager.enemies`。
+            ("Enemies::RAM", crate::entity::enemy_ram_addrs().collect()),
+            (
+                "Enemies::zero_page",
+                crate::entity::enemy_zero_page_addrs().collect(),
+            ),
         ];
         let mut union: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
         for (name, addrs) in faces {
@@ -1807,14 +1817,13 @@ mod tests_mss {
         );
     }
 
-    /// **I-1 回归**：爆炸额外面（`enemy::explosion::EXTRA_BASE + slot*EXTRA_STRIDE + off`）
-    /// **不是** typed 域——它必须留在字节面，且不得落进「读径绕过 storage」集合。
-    ///
-    /// 区间一律从 `enemy::explosion` 常量推导（不手写 `$6BB4`），并断言它**紧跟**敌槽 typed 面
-    /// 末格（`ENS_EXTRA_BASE + SLOT_COUNT*16 - 1`）：两域相邻，任何一侧步长/槽数改动都会红。
-    /// 旧形把扫描窗右端截在 `$6BB4` 之前，故「$6BB4 被 typed 化但漏接清单」在窗内不可见。
+    /// **I-1 回归（批次 1 阶段 B 更新）**：爆炸额外面
+    /// （`enemy::explosion::EXTRA_BASE + slot*EXTRA_STRIDE + off`）现在**归实体**
+    /// （`Manager.enemies.explosions`），在 `TypedRestoreManifest` 内：restore 后读径
+    /// 走实体、storage 被清零；区间仍从 `enemy::explosion` 常量推导，并断言它**紧跟**
+    /// 敌槽 WRAM 面末格（`ENS_EXTRA_BASE + 12*16 - 1`）——步长/槽数一改就红。
     #[test]
-    fn explosion_extra_face_stays_outside_typed_manifest() {
+    fn explosion_extra_face_is_entity_owned_and_carves_out_storage() {
         use crate::enemy::explosion::{EXTRA_BASE, EXTRA_STRIDE, SLOT_COUNT as EX_SLOTS};
         let face: Vec<u16> = (0..EX_SLOTS as u16)
             .flat_map(|slot| {
@@ -1823,19 +1832,16 @@ mod tests_mss {
             .collect();
 
         let manifest: Vec<u16> = TypedRestoreManifest::wram_addrs().collect();
-        let overlap: Vec<u16> = face
-            .iter()
-            .copied()
-            .filter(|a| manifest.contains(a))
-            .collect();
-        assert!(
-            overlap.is_empty(),
-            "爆炸额外面与敌槽 typed 清单重叠：{overlap:?}"
-        );
+        for a in &face {
+            assert!(
+                manifest.contains(a),
+                "{a:#06X}：爆炸额外面（EnExplosionsExtra）归实体内存，必须在回灌清单内"
+            );
+        }
 
         let ens_end =
             crate::enemy::state::ENS_EXTRA_BASE + crate::enemy::state::SLOT_COUNT as u16 * 16 - 1;
-        assert_eq!(face[0], ens_end + 1, "爆炸额外面必须紧接敌槽 typed 面末格");
+        assert_eq!(face[0], ens_end + 1, "爆炸额外面必须紧接敌槽 WRAM 面末格");
         assert_eq!(
             *face.last().unwrap(),
             EXTRA_BASE + EX_SLOTS as u16 * EXTRA_STRIDE - 1,
@@ -1848,14 +1854,14 @@ mod tests_mss {
         for a in face {
             let i = ((a - 0x6000) & 0x1FFF) as usize;
             assert_eq!(
-                mem.wram()[i],
-                wram[i],
-                "{a:#06X}：爆炸额外面是未迁族，必须留在字节面"
-            );
-            assert_eq!(
                 mem.read_wram(a),
                 wram[i],
-                "{a:#06X}：爆炸额外面读径不得绕过 storage"
+                "{a:#06X}：爆炸额外面读径走实体回灌值"
+            );
+            assert_eq!(
+                mem.wram()[i],
+                0,
+                "{a:#06X}：爆炸额外面已归实体，storage 必须被清零"
             );
         }
     }

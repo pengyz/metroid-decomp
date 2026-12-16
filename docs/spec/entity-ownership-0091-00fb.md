@@ -667,3 +667,22 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 `entity/mod.rs`、`entity/enemy.rs`、`entity/world.rs` 不含地址基址常量、不含 `::SPANS` 表、
 不含「任意基址」参数——装载/投影只按固定槽表读写。`enemy.rs`/`world.rs` 的纯域类型方法（编解码 16 B 槽、
 房间行映射等）与地址无关，保留在域文件。
+
+### 10.4 批次 1 阶段 B 第 1 步：敌域实体持有 + 路由（2026-12-16）
+
+按 `docs/design/entity-owned-memory-plan.md` §3.1 批次 1 阶段 B：先做「实体持有 + 装载/投影」最小闭环。
+
+| 项 | 内容 |
+|---|---|
+| 运行期真相 | `crates/game-core/src/state.rs` 的 `Manager.enemies: crate::entity::Enemies`（原 `[SlotState; 12]`）；`snapshot_nes()` 改 `self.enemies.write_nes(&mut img)` |
+| 字节面路由 | `crates/game-core/src/memmap/raw.rs`：`read_ram`/`write_ram` 在镜像归一后先查敌域 RAM（`$0400-$04FF`）与零页 53 B（`$0097` CannonIndex、`$0098-$009F` MotherBrainState、`$00A0-$00AF` Skree、`$00B0-$00CE` Mellow 4×7），再走既有 typed 路由；`read_wram`/`write_wram` 先查 `$6AF4-$6BF3` 256 B（替换旧 `split_ens_extra` 7 B/槽路由） |
+| 实体字节访问器 | `crates/game-core/src/entity/enemy.rs`：`EnemyRam`/`EnemyWram`/`ExplosionRam`/`ExplosionWram`/`MotherBrainState`/`Mellow`/`SkreeProjectile` 各加 `get_byte(off: u16)`/`set_byte(off: u16, v: u8)`（纯槽内偏移，不含 NES 基址；Mellow 每槽 `+7` unused 不入字段，路由返回 `None`/`false` 落字节面） |
+| 边界路由函数 | `crates/game-core/src/entity/projection.rs`：`read_enemy_ram`/`write_enemy_ram`（`$0400-$04FF`：slots 12×16 → explosions 4×8 → mother_brain → mellow）、`read_enemy_wram`/`write_enemy_wram`（`$6AF4-$6BF3` 同构）、`read_enemy_zero_page`/`write_enemy_zero_page`、`enemy_ram_addrs()`/`enemy_wram_addrs()`/`enemy_zero_page_addrs()`；删除旧 `snapshot_typed_enemy_slots` |
+| 回灌清单 | `crates/game-core/src/frame/memory.rs`：`TypedRestoreManifest::wram_addrs()` 改为 `entity::enemy_wram_addrs()`（256 B）；`ram_addrs()` 追加 `enemy_ram_addrs()` + `enemy_zero_page_addrs()`；`restore_mss` 用输入 ram/wram 构造 `NesImage` 后 `Enemies::from_nes(&img)` |
+| 归属声明对账 | `crates/game-core/src/memmap/nesmap.rs` 的 `enemy_owner_bytes_agree_with_restore_manifest` 改为：manifest == 敌域 WRAM 256 B；旧声明 `Enemy::SPANS`（84 B）+ `EnemyExtraFace::SPANS`（140 B）⊆ manifest；差集 = `$6BD4-$6BF3`（32 B，EnMotherBrainExtra/EnMellowHandlerExtra，此前不在 nes-map 比对面 `EXTRA_RANGE`） |
+| 测试 | `entity/projection.rs::manager_routing_reaches_entity_fields_for_enemy_domain`（RAM 槽 0 y / 爆散槽 0 y / WRAM 槽 0 status / 零页 CannonIndex/Skree/Mellow 走实体字段且 storage 保持 0；Mellow `+7` 留字节面）；`frame/memory.rs` 的 `explosion_extra_face_stays_outside_typed_manifest` 改写为 `explosion_extra_face_is_entity_owned_and_carves_out_storage`；`every_typed_face_is_covered_by_restore_manifest` 补敌域两 face |
+
+读数：`cargo test -p game-core --lib` 1334 passed；`cargo test --workspace` 1538 passed（baseline 1537→1538）；
+`python3 gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS。
+
+未做（后续）：把敌域逻辑（`enemy/motion.rs` 等 `Enemy<'a>` 视图方法）迁进实体方法、去掉视图的 `&mut Manager`。

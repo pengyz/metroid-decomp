@@ -62,6 +62,7 @@
 >   （write-only 18、scratch 12、zero-access 14、stack 48）；258 + 92 = 350。
 > - `FrameState` 删除 `ab_status`（$00F0 只写非语义）；`RenderState` 的 `$00FE/$00FF` 影子改名
 >   `staged_mask`/`staged_ctrl`（语义 = 下一 vblank 提交值）。明细见 `docs/spec/entity-ownership-0091-00fb.md` §10。
+
 >
 > 【2026-12-16 更正 v3.4（v-b10 复核 B1 后）】v3.3 的「24 B 零访问 SpareMem 出账、分母 278」**是错的**：
 > `$00D4-$00D6`、`$00D9-$00DF`（10 B）被 `ClearRAM_33_DF`（`prg7_engine.asm:493-502`，`$33-$DF`）、
@@ -329,7 +330,9 @@ NES 原版把 6502 零页 `$0000-$00FF` 当"共享寄存器"。零页只是**寻
 **结论（v3.5）**：语义实体 258 B（owner 口径 World 199 + Samus 1 + Enemies 53 + Title 12 + Render 2；
 phase-shared 9 B 双计，唯一字节 258）；排除 92 B（write-only 18 + scratch 12 + zero-access 14 + stack 48）；
 258 + 92 = 350。**账本不驱动代码结构**：规则字段名与边界见
-`docs/spec/entity-ownership-0091-00fb.md` §10。明细与历史更正（v3.3 278 B / v3.4 288 B 已作废）见
+`docs/spec/entity-ownership-0091-00fb.md` §10。
+
+明细与历史更正（v3.3 278 B / v3.4 288 B 已作废）见
 `docs/spec/entity-ownership-0091-00fb.md` §9.2 与 §10。
 
 **恒等判据（v3 重写，分三档）**：
@@ -531,3 +534,8 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 `Enemies.mother_brain_state` 语义字段（`$0099`/`$009A` 多义访问器），`RenderState` 的影子字段改名
 `staged_mask`/`staged_ctrl`；账本升级 v4（258 B 语义 + 92 B 排除）。字段名与边界见
 `docs/spec/entity-ownership-0091-00fb.md` §10。
+
+批次 1 阶段 B（第 1 步，2026-12-16）：敌域（RAM `$0400-$04FF`、WRAM `$6AF4-$6BF3`、零页 53 B）
+改为 `Manager.enemies: entity::Enemies` 持有；`read_ram/write_ram/read_wram/write_wram` 路由到实体；
+`TypedRestoreManifest` 与 `nes-map` 声明对账同步；实体字节访问器 + 路由测试 + `--check` 通过。
+未做：敌域逻辑方法迁进实体（`enemy/motion.rs` 等视图方法仍持 `&mut Manager` 读地址）；批次 2 world。

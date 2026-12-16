@@ -167,6 +167,56 @@ impl EnemyRam {
     }
 }
 
+
+impl EnemyRam {
+    /// 槽内字节读（`off` 0..=15；纯偏移，不含 NES 基址——基址分派在边界层）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off as usize {
+            ens_off::Y => self.y,
+            ens_off::X => self.x,
+            ens_off::SPEED_Y => self.speed_y,
+            ens_off::SPEED_X => self.speed_x,
+            ens_off::IS_HIT => self.is_hit,
+            ens_off::DATA05 => self.data05,
+            ens_off::DATA06 => self.data06,
+            ens_off::SPEED_SUBPIXEL_X => self.speed_subpixel_x,
+            ens_off::MOVEMENT_INDEX => self.movement_index,
+            ens_off::DELAY => self.delay,
+            ens_off::DATA0A => self.data0a,
+            ens_off::HEALTH => self.health,
+            ens_off::PREV_STATUS => self.prev_status,
+            ens_off::DATA0D => self.data0d,
+            ens_off::WEAPON_ACTION => self.weapon_action,
+            ens_off::SPECIAL_ATTRIBS => self.special_attribs,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=15）；越界返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off as usize {
+            ens_off::Y => self.y = v,
+            ens_off::X => self.x = v,
+            ens_off::SPEED_Y => self.speed_y = v,
+            ens_off::SPEED_X => self.speed_x = v,
+            ens_off::IS_HIT => self.is_hit = v,
+            ens_off::DATA05 => self.data05 = v,
+            ens_off::DATA06 => self.data06 = v,
+            ens_off::SPEED_SUBPIXEL_X => self.speed_subpixel_x = v,
+            ens_off::MOVEMENT_INDEX => self.movement_index = v,
+            ens_off::DELAY => self.delay = v,
+            ens_off::DATA0A => self.data0a = v,
+            ens_off::HEALTH => self.health = v,
+            ens_off::PREV_STATUS => self.prev_status = v,
+            ens_off::DATA0D => self.data0d = v,
+            ens_off::WEAPON_ACTION => self.weapon_action = v,
+            ens_off::SPECIAL_ATTRIBS => self.special_attribs = v,
+            _ => return false,
+        }
+        true
+    }
+}
+
 // ─────────────────────────────── WRAM 面 ───────────────────────────────
 
 /// 敌槽 WRAM 面（`EnExtra`，16 B）。
@@ -249,6 +299,56 @@ impl EnemyWram {
         b[ens_extra_off::JUMP_DSPLCMNT] = self.jump_dsplcmnt;
         b[ens_extra_off::TYPE] = self.enemy_type;
         b[ens_extra_off::DATA1F] = self.data1f;
+    }
+}
+
+
+impl EnemyWram {
+    /// 槽内字节读（`off` 0..=15）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off as usize {
+            ens_extra_off::STATUS => self.status.to_byte(),
+            ens_extra_off::RADIUS_Y => self.radius_y,
+            ens_extra_off::RADIUS_X => self.radius_x,
+            ens_extra_off::ANIM_FRAME => self.anim_frame,
+            ens_extra_off::ANIM_DELAY => self.anim_delay,
+            ens_extra_off::RESET_ANIM_INDEX => self.reset_anim_index,
+            ens_extra_off::ANIM_INDEX => self.anim_index,
+            ens_extra_off::HI => self.hi,
+            ens_extra_off::SUB_PIXEL_Y => self.sub_pixel_y,
+            ens_extra_off::SUB_PIXEL_X => self.sub_pixel_x,
+            ens_extra_off::ACCEL_Y => self.accel_y,
+            ens_extra_off::ACCEL_X => self.accel_x,
+            ens_extra_off::SPARE1C => self.spare1c,
+            ens_extra_off::JUMP_DSPLCMNT => self.jump_dsplcmnt,
+            ens_extra_off::TYPE => self.enemy_type,
+            ens_extra_off::DATA1F => self.data1f,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=15）；越界返回 false。`+0` 复用既有 `EnemyStatus` 词表。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off as usize {
+            ens_extra_off::STATUS => self.status = EnemyStatus::from_byte(v),
+            ens_extra_off::RADIUS_Y => self.radius_y = v,
+            ens_extra_off::RADIUS_X => self.radius_x = v,
+            ens_extra_off::ANIM_FRAME => self.anim_frame = v,
+            ens_extra_off::ANIM_DELAY => self.anim_delay = v,
+            ens_extra_off::RESET_ANIM_INDEX => self.reset_anim_index = v,
+            ens_extra_off::ANIM_INDEX => self.anim_index = v,
+            ens_extra_off::HI => self.hi = v,
+            ens_extra_off::SUB_PIXEL_Y => self.sub_pixel_y = v,
+            ens_extra_off::SUB_PIXEL_X => self.sub_pixel_x = v,
+            ens_extra_off::ACCEL_Y => self.accel_y = v,
+            ens_extra_off::ACCEL_X => self.accel_x = v,
+            ens_extra_off::SPARE1C => self.spare1c = v,
+            ens_extra_off::JUMP_DSPLCMNT => self.jump_dsplcmnt = v,
+            ens_extra_off::TYPE => self.enemy_type = v,
+            ens_extra_off::DATA1F => self.data1f = v,
+            _ => return false,
+        }
+        true
     }
 }
 
@@ -353,6 +453,72 @@ impl ExplosionWram {
     }
 }
 
+impl ExplosionRam {
+    /// 槽内字节读（`off` 0..=7）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off {
+            0 => self.y,
+            1 => self.x,
+            2 => self.unused[0],
+            3 => self.unused[1],
+            4 => self.unused[2],
+            5 => self.data05,
+            6 => self.delay,
+            7 => self.quantity,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=7）；越界返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off {
+            0 => self.y = v,
+            1 => self.x = v,
+            2 => self.unused[0] = v,
+            3 => self.unused[1] = v,
+            4 => self.unused[2] = v,
+            5 => self.data05 = v,
+            6 => self.delay = v,
+            7 => self.quantity = v,
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl ExplosionWram {
+    /// 槽内字节读（`off` 0..=7）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off {
+            0 => self.status.to_byte(),
+            1 => self.radius_y,
+            2 => self.radius_x,
+            3 => self.anim_frame,
+            4 => self.anim_delay,
+            5 => self.reset_anim_index,
+            6 => self.anim_index,
+            7 => self.hi,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=7）；越界返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off {
+            0 => self.status = EnemyStatus::from_byte(v),
+            1 => self.radius_y = v,
+            2 => self.radius_x = v,
+            3 => self.anim_frame = v,
+            4 => self.anim_delay = v,
+            5 => self.reset_anim_index = v,
+            6 => self.anim_index = v,
+            7 => self.hi = v,
+            _ => return false,
+        }
+        true
+    }
+}
+
 /// 单个爆散槽：RAM 面 + WRAM 面（各 8 B）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Explosion {
@@ -425,6 +591,37 @@ impl MotherBrainState {
     pub fn set_death_instr_id(&mut self, v: u8) {
         self.brain_delay = v;
     }
+
+    /// 状态机内字节读（`off` 0..=7，对应 `$0098-$009F`）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off {
+            0 => self.status,
+            1 => self.qty_hits,
+            2 => self.brain_delay,
+            3 => self.anim_eye_delay,
+            4 => self.anim_frame_table_id,
+            5 => self.hi,
+            6 => self.is_hit,
+            7 => self.flash_delay,
+            _ => return None,
+        })
+    }
+
+    /// 状态机内字节写（`off` 0..=7）；越界返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off {
+            0 => self.status = v,
+            1 => self.qty_hits = v,
+            2 => self.brain_delay = v,
+            3 => self.anim_eye_delay = v,
+            4 => self.anim_frame_table_id = v,
+            5 => self.hi = v,
+            6 => self.is_hit = v,
+            7 => self.flash_delay = v,
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// `$00B0-$00CF` Mellow 4 槽之一（每槽 8 B，`constants_ram.asm:25-34`；
@@ -454,6 +651,62 @@ pub struct SkreeProjectile {
     pub x: u8,
     /// 高字节 / 页。
     pub hi: u8,
+}
+
+impl Mellow {
+    /// 槽内字节读（`off` 0..=6；`+7` 是 asm `unused`，返回 `None` 不建模）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off {
+            0 => self.status,
+            1 => self.y,
+            2 => self.x,
+            3 => self.hi,
+            4 => self.attack_state,
+            5 => self.attack_timer,
+            6 => self.is_hit,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=6）；越界或 `+7` 返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off {
+            0 => self.status = v,
+            1 => self.y = v,
+            2 => self.x = v,
+            3 => self.hi = v,
+            4 => self.attack_state = v,
+            5 => self.attack_timer = v,
+            6 => self.is_hit = v,
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl SkreeProjectile {
+    /// 槽内字节读（`off` 0..=3）。
+    pub fn get_byte(&self, off: u16) -> Option<u8> {
+        Some(match off {
+            0 => self.die_delay,
+            1 => self.y,
+            2 => self.x,
+            3 => self.hi,
+            _ => return None,
+        })
+    }
+
+    /// 槽内字节写（`off` 0..=3）；越界返回 false。
+    pub fn set_byte(&mut self, off: u16, v: u8) -> bool {
+        match off {
+            0 => self.die_delay = v,
+            1 => self.y = v,
+            2 => self.x = v,
+            3 => self.hi = v,
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// 敌域（`Ens`/`EnProjectiles`/`EnExplosions`/`EnMotherBrain`/`EnMellowHandler` +

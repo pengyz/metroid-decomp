@@ -725,23 +725,49 @@ mod tests {
         );
     }
 
-    /// 声明与回灌清单（`TypedRestoreManifest`）逐地址互查——两份独立枚举必须一致。
+    /// 声明与回灌清单（`TypedRestoreManifest`）逐地址互查——阶段 B 起敌域 WRAM
+    /// 全 256 B 归 `Manager.enemies`，回灌清单枚举整面；旧 typed 声明面
+    /// （`Enemy` 槽头 7 B × 12 + `EnemyExtraFace` 140 B = 224 B）仍记录字节布局，
+    /// 必须是清单子集；差集 32 B = EnMotherBrainExtra + EnMellowHandlerExtra。
     #[test]
     fn enemy_owner_bytes_agree_with_restore_manifest() {
-        let declared: Vec<u16> = Enemy::SPANS
+        let manifest: Vec<u16> = TypedRestoreManifest::wram_addrs().collect();
+        assert_eq!(
+            manifest,
+            crate::entity::enemy_wram_addrs().collect::<Vec<_>>(),
+            "回灌清单必须等于实体敌域 WRAM 面（同一地址表）"
+        );
+        assert_eq!(manifest.len(), 256, "敌域 WRAM = 12×16 + 4×8 + 16 + 16");
+        let mut declared: Vec<u16> = Enemy::SPANS
             .iter()
             .filter(|(_, k)| matches!(k, SpanKey::Owner))
             .flat_map(|(s, _)| s.addrs())
             .collect();
-        let manifest: Vec<u16> = TypedRestoreManifest::wram_addrs().collect();
-        assert_eq!(
-            declared, manifest,
-            "声明的 owner 字节 ≠ 回灌清单（声明或清单有一方漂移）"
+        declared.extend(
+            crate::memmap::enemy_extra_face::EnemyExtraFace::SPANS
+                .iter()
+                .filter(|(_, k)| matches!(k, SpanKey::Owner))
+                .flat_map(|(s, _)| s.addrs()),
         );
+        declared.sort_unstable();
         assert_eq!(
             declared.len(),
-            usize::from(ENS_SLOTS) * (usize::from(ensx::TYPED_MAX) + 1),
-            "owner 字节数 = 槽数 × 每槽 typed 字节数"
+            usize::from(ENS_SLOTS) * (usize::from(ensx::TYPED_MAX) + 1) + 140,
+            "旧声明 = 槽头 7 B × 槽数 + 额外面 140 B"
+        );
+        assert!(
+            declared.iter().all(|a| manifest.contains(a)),
+            "旧 typed 声明面必须落在实体回灌清单内"
+        );
+        let rest: Vec<u16> = manifest
+            .iter()
+            .copied()
+            .filter(|a| !declared.contains(a))
+            .collect();
+        assert_eq!(
+            rest,
+            (0x6BD4u16..=0x6BF3).collect::<Vec<_>>(),
+            "差集 = EnMotherBrainExtra($6BD4) + EnMellowHandlerExtra($6BE4) 各 16 B"
         );
     }
 

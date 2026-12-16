@@ -99,8 +99,9 @@ impl Manager {
         }
         // OAM 整页（`$0200-$02FF`）typed 域投影：用 NesMapped 投影（地址常量在该层）。
         crate::memmap::nesmap::NesMapped::project(&self.oam, &mut img);
-        // 敌槽 typed 域（`EnsExtra` 前 7 字节）：投影实现与地址表在 `entity/projection.rs`。
-        crate::entity::snapshot_typed_enemy_slots(&self.enemies, &mut img);
+        // 敌域（`entity::Enemies`：RAM 256 B + WRAM 256 B + 零页语义状态）：
+        // 投影实现与地址表在 `entity/projection.rs`。
+        self.enemies.write_nes(&mut img);
         img
     }
 }
@@ -133,9 +134,11 @@ pub struct Manager {
     /// 房间精灵表 typed 状态（`$0748-$0757` 的 `PowerUps` 段；面本身覆盖 `$0700-$077F`）。
     /// 真相面；`snapshot_nes()` 投影回字节面。RAM 层退役第 2 批（pickup）S2 起接管该段。
     pub(crate) room_sprites: crate::memmap::room_sprite_table_face::RoomSpriteTablesFace,
-    /// 敌槽 typed 状态（`EnsExtra` 前 7 字节 × 12 槽）。真相面；`snapshot_nes()` 投影回
-    /// `$6AF4 + slot*16`。其余 `EnsExtra` 字节仍在 `storage`。
-    pub(crate) enemies: [crate::enemy::state::SlotState; crate::enemy::state::SLOT_COUNT as usize],
+    /// 敌域实体（**实体内存批次 1 阶段 B**）：持有 12 个 `En` 槽 + 4 个爆散槽 +
+    /// Mother Brain / Mellow handler 槽 + 零页语义状态（CannonIndex/MotherBrainState/
+    /// Skree/Mellow）。真相面；`snapshot_nes()` 经 `Enemies::write_nes` 投影回字节面，
+    /// `restore_mss` 经 `Enemies::from_nes` 回灌。字节路由的地址表在 `entity/projection.rs`。
+    pub(crate) enemies: crate::entity::Enemies,
     /// 寄存器面。
     pub regs: Registers,
     /// NMI 使能态（PPUCTRL bit7——write_io($2000) 权威面；60Hz VBlank 调度开关）。

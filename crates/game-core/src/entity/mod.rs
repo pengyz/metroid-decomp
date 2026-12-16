@@ -64,7 +64,10 @@ pub struct GameState {
 ///
 /// 地址与字段证据集中在 [`enemy`] 模块（`refs/m1disasm/SRC/constants_ram.asm`），
 /// 本处只 re-export，避免同一结构两处声明漂移。
-pub(crate) use projection::snapshot_typed_enemy_slots;
+pub(crate) use projection::{
+    enemy_ram_addrs, enemy_wram_addrs, enemy_zero_page_addrs, read_enemy_ram, read_enemy_wram,
+    read_enemy_zero_page, write_enemy_ram, write_enemy_wram, write_enemy_zero_page,
+};
 pub use enemy::{
     Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram, Mellow,
     MotherBrainState, SkreeProjectile,

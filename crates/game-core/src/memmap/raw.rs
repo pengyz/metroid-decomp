@@ -38,6 +38,14 @@ impl Manager {
         // 【镜像归一先于 typed 分派（2026-11-17）】`read_ram(0x0B00)` 与 `read_ram(0x0300)`
         // 是同一格（2KB 镜像），若先查 typed 会漏判 ⇒ 别名绕过 typed 面。
         let a = addr & 0x7FF;
+        // 【实体内存批次 1 阶段 B】敌域（RAM `$0400-$04FF` + 零页语义状态）真相在
+        // `Manager.enemies`（`entity::Enemies`）；分派表在 `entity/projection.rs`。
+        if let Some(v) = crate::entity::read_enemy_ram(&self.enemies, a) {
+            return v;
+        }
+        if let Some(v) = crate::entity::read_enemy_zero_page(&self.enemies, a) {
+            return v;
+        }
         if let Some(v) = self.samus.get_byte(a) {
             return v;
         }
@@ -88,6 +96,13 @@ impl Manager {
             return;
         }
         let a = addr & 0x7FF;
+        // 【实体内存批次 1 阶段 B】敌域写径同读径（真相在 `Manager.enemies`）。
+        if crate::entity::write_enemy_zero_page(&mut self.enemies, a, v) {
+            return;
+        }
+        if crate::entity::write_enemy_ram(&mut self.enemies, a, v) {
+            return;
+        }
         if self.samus.set_byte(a, v) {
             return;
         }
@@ -127,11 +142,10 @@ impl Manager {
     pub fn read_wram(&self, addr: u16) -> u8 {
         #[cfg(test)]
         crate::memmap::verify_shim::note_read(addr);
-        // 【typed 域辖】敌槽 `EnsExtra` 前 7 字节真相在 `Manager.enemies`。
-        if let Some((slot, off)) = crate::enemy::state::split_ens_extra(addr) {
-            if let Some(v) = self.enemies[slot].get_byte(off) {
-                return v;
-            }
+        // 【实体内存批次 1 阶段 B】敌域 WRAM（`$6AF4-$6BF3`：敌槽/敌弹/爆散/母脑/Mellow
+        // handler 的 Extra 面，256 B）真相在 `Manager.enemies`。
+        if let Some(v) = crate::entity::read_enemy_wram(&self.enemies, addr) {
+            return v;
         }
         self.wram()[(addr as usize - 0x6000) & 0x1FFF]
     }
@@ -140,10 +154,8 @@ impl Manager {
     pub fn write_wram(&mut self, addr: u16, v: u8) {
         #[cfg(test)]
         crate::memmap::verify_shim::note_write(addr);
-        if let Some((slot, off)) = crate::enemy::state::split_ens_extra(addr) {
-            if self.enemies[slot].set_byte(off, v) {
-                return;
-            }
+        if crate::entity::write_enemy_wram(&mut self.enemies, addr, v) {
+            return;
         }
         self.wram_mut()[(addr as usize - 0x6000) & 0x1FFF] = v;
     }
