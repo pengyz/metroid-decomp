@@ -26,9 +26,9 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 |---|---|---|
 | D1 | 语言 | Rust（桌面优先，预留 wasm）。C++/TS 已否决 |
 | D2 | 路线 | 先行为一致后现代化；A 阶段预留扩展缝（分辨率/输入/音频/存档/UI） |
-| D3 | 锚点 | **ROM 字节 + Mesen2 执行是最终真相**（`rom/` 永不修改，sha256 门禁校验）。IDA/Ghidra/反汇编与伪代码是**可再生投影**，不是真相；`reference/seed/` 投影冻结为基准 |
+| D3 | 锚点 | **ROM 字节 + Mesen2 执行是最终真相**（`rom/` 永不修改，sha256 门禁校验）。IDA/Ghidra/反汇编与伪代码是**可再生投影**，不是真相；`reference/seed/` 投影冻结为基准。（2026-12-16 更正：按 #445，Mesen2 已退役，活跃判定 oracle 为 FCEUX 2.2.3；Mesen2 仅作历史证据或显式交叉校验。见 [docs/findings/mesen-retirement.md](docs/findings/mesen-retirement.md)） |
 | D4 | Bug | Stage A **保真保留原版 quirks**（8 sprites/scanline、闪烁、掉帧、溢出、密码系统怪癖），只登记 [docs/bug-ledger.md](docs/bug-ledger.md)（`BUG-xxx`），Stage B 修复 |
-| D5 | 反编译路线 | 6502 **没有 Hex-Rays**，四方交叉：**m1disasm 社区匹配反汇编（已验证与 ROM 逐字节等价）** + IDA（`m65` 模块）静态分析/数据表/xref + Ghidra（6502 SLEIGH）伪代码 + Mesen2 动态 trace；**LLM 负责语义化，判定权在门禁**。第三方命名只作线索，语义结论必须自证（台账隔离） |
+| D5 | 反编译路线 | 6502 **没有 Hex-Rays**，四方交叉：**m1disasm 社区匹配反汇编（已验证与 ROM 逐字节等价）** + IDA（`m65` 模块）静态分析/数据表/xref + Ghidra（6502 SLEIGH）伪代码 + Mesen2 动态 trace（2026-12-16 更正：现行动态采集/判定用 FCEUX，Mesen2 为历史/显式交叉校验）；**LLM 负责语义化，判定权在门禁**。第三方命名只作线索，语义结论必须自证（台账隔离） |
 | D6 | 版本范围 | 保真期只做 **NES_NTSC**（等价性证据：[docs/findings/rom-disasm-equivalence.md](docs/findings/rom-disasm-equivalence.md)）。PAL/FDS/MZM/CNS 等官方变体差异不进保真期，单列 findings |
 | D7 | 完备性 | **分母独立于测试、机械可导出——仅限 S 符号面 / D 数据面**（`tools/completeness_denoms.py`）。B 行为面分母=已登记场景清单（**行为空间无机械分母**）、R 规则面**完备性不可证**（S4 起登记）——两面属声明性覆盖，不是机械完备。对拍只裁「对不对」、不证「全不全」（绿≠完整）。**未覆盖缺口类（显式声明，rounds/r2 F3）**：D 面字段切分（S3 出字段级分母）、跨模块交互（调用序/共享 RAM 契约/NMI 同步）、时序边界（帧相位/NMI 时序）、R 面未写规则。缺口左移四机制：① L2 勾格清单（S 面有限分母逐格走 `未实现→已实现→有L2→已验证`）② Rust 侧 `unported!` fail-loud 桩（缺口确定性爆在 bank:addr）③ oracle 覆盖（**语义验证前=未验证线索**，自校验不过即降级，禁止派生任务卡）④ 首分歧点分类路由（pipeline §4.2 现行 6 类；缺口=一张任务卡）。详见 [docs/ai-decompile-pipeline.md](docs/ai-decompile-pipeline.md) §4 |
 
@@ -40,7 +40,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
   人肉 review 只能发现风格问题，不能证明等价。
 - **机器码是最终真相，反汇编/伪代码只是投影**。反编译是有损的：我们不是"恢复"原源码，
   而是再创作一个行为完全一致的程序。任何投影与 ROM 行为冲突时，以 ROM 为准。
-- **参考轨道永久存活**：`rom/` 与 Mesen2 oracle 一切验证的基准，永不删除、永不迁就 Rust 侧。
+- **参考轨道永久存活**：`rom/` 与 Mesen2 oracle 一切验证的基准，永不删除、永不迁就 Rust 侧。（2026-12-16 更正：活跃判定 oracle 按 #445 为 FCEUX 2.2.3；Mesen2 已退役）
 - **保真期的行为只增不减**：原版有的行为（含 bug）必须保留；原版没有的行为（含修复）禁止引入。
 
 ## 2. 仓库结构与红线
@@ -51,7 +51,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `reference/seed/` | 冻结投影：规范化 6502 反汇编 listing | 不可变基准，重生成需 commit 说明 |
 | `reference/src/` | 命名/注释后的参考汇编轨道（可汇编、可比对） | 只允许语义等价的改名/注释/拆分；行为变化必须差分证据不变 |
 | `refs/` | 社区参考源码（m1disasm / MetroidMMC3 / nmikstas），**git submodule 钉死**（= 等价性验证所用版本，证据锚点机械化） | **只作线索**（D5 命名不背书的纪律不变）；版本 bump 须单独 commit 并注明证据影响；只读不修改 |
-| `oracle/` | Mesen2 自动化宿主：Lua harness、输入回放、trace/RAM dump、截图 | 比对逻辑不得为"通过测试"放宽阈值 |
+| `oracle/` | 自动化宿主（活跃判定 oracle=FCEUX 2.2.3；Mesen2 历史宿主已退役，仅历史证据/显式交叉校验，见 #445）：输入回放、trace/RAM dump、截图 | 比对逻辑不得为"通过测试"放宽阈值 |
 | `analysis/` | 可再生工作区（IDA idb、Ghidra project、trace 导出） | 不入库；由 `rom/` + 工具可复现 |
 | `docs/spec/` | 规格书（S4 产物） | 每条结论必须带证据指针（汇编地址/字节偏移/trace id） |
 | `docs/findings/` | 考证记录 | **必须区分"已证实 / 假设"**，假设不得混入结论 |

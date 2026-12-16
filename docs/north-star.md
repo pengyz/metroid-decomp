@@ -1,6 +1,6 @@
 # north-star —— 长线目标与收敛回路
 
-> 【2026-12-16 更正】Stage A 的等价判据按 [modern-rewrite-charter.md](design/modern-rewrite-charter.md) §2 细化为表现层契约（整片 TAS 通关 + 事件轴语义对齐 + 人看录像；T1/T2 为验收，T3 与字节级对拍、L4 像素为诊断/smoke 仪器）；S/D 完备性矩阵继续作为覆盖/缺口登记与任务卡来源，是覆盖仪器而非 Stage A 验收门（符合 D7）。
+> 【2026-12-16 更正】Stage A 的等价判据按 [modern-rewrite-charter.md](design/modern-rewrite-charter.md) §2 细化为表现层契约（整片 TAS 通关 + 事件轴语义对齐 + 人看录像；T1/T2 为验收，T3 与字节级对拍、L4 像素为诊断/smoke 仪器）；S/D 完备性矩阵继续作为覆盖/缺口登记与任务卡来源，是覆盖仪器而非 Stage A 验收门（符合 D7）。M5「音频（软件 APU 或占位 scope-decision）」的静音占位条款已被 [acceptance-paradigm.md](spec/acceptance-paradigm.md) 与宪章 §2 取代：Stage A 须完整实现 APU 语义（事件级触发时序 + 人听验收，不判输出波形）。
 > 本文件是**稳定的长线目标定义**（不随进度滚动）；滚动计划见 [master-plan.md](master-plan.md)，
 > 纪律见 [AGENTS.md](../AGENTS.md)（D1–D7）。制定于 2026-10-14。
 
