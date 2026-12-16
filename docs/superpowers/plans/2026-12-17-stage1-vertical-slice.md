@@ -239,9 +239,9 @@ impl TitleFlow {
   - `StartMenu` 只有按下沿触发一次（持续按住不重复 `StartGame`）。
 
 **Steps (Task 4):**
-- [ ] Step 1: 先写上述测试。
-- [ ] Step 2: 实现 `flow.rs`；`TitleFlow::new()` 从 `PowerOn` 开始。
-- [ ] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`。
+- [x] Step 1: 先写上述测试。
+- [x] Step 2: 实现 `flow.rs`；`TitleFlow::new()` 从 `PowerOn` 开始。
+- [x] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`。
 - [ ] Step 4: 派 `v-wp12-flow` 独立复核 Task 4（相位/快捷门时序与测试真实性）；verdict=pass 才继续。
 - [ ] Step 5: 提交 `feat(sim): 标题/开始语义状态机（开机→标题→开始竖切）`。
 
