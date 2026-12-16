@@ -1181,7 +1181,7 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
     - `--contract-scenarios <path>`（可选，缺省 `data/contract/scenarios.json`，相对当前工作目录）
   - `script.rs`：`pub fn run_scripted(...)` 保持原签名（现有调用者不变），新增 `pub fn run_scripted_observed(..., observer: &mut dyn FnMut(&mut CoreDriver, u32) -> io::Result<()>) -> io::Result<RunReport>`（由 `run_scripted` 以 no-op 回调委托；帧循环在 `driver.step(...)` 与现有 per-frame 逻辑之后调用 `observer(driver, frame)`；`run_scripted` 的行为与产物字节不变）。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `crates/game-core/src/frame/memory.rs` 内 `#[cfg(test)]`：
 ```rust
@@ -1240,12 +1240,12 @@ mod tests {
 ```
 （最终字段名可按实现调整，但测试必须断言：非首帧前导不产出、movie_slice 前缀跳过、header 字段齐全、SHA 向量、JSON 解析。）
 
-- [ ] **Step 2: 运行确认失败（Task 7）**
+- [x] **Step 2: 运行确认失败（Task 7）**
 
 `cargo test -p game-core --lib contract_read_accessors_reflect_runtime_state`（预期编译失败/测试失败）
 `cargo test -p game-shell-pc contract`（预期失败）
 
-- [ ] **Step 3: 实现（Task 7）**
+- [x] **Step 3: 实现（Task 7）**
 
 `ram_map.rs`：
 ```rust
@@ -1320,7 +1320,7 @@ pub fn samus_projectile_status(&self, slot: u8) -> Option<u8> {
   - 结束时 `observer.finish()`；缺省（无 `--contract-observe`）走原 `run_scripted`，行为/输出完全不变；`--script` 与 `--tas-sched` 二选一规则保持不变。
 - `script.rs`：抽出 `run_scripted_observed`；注意帧循环顺序——`driver.step(pad.bits, 0)` → `driver.drain_apu()` → 现有 lag/rom 输出 → 写 state/截图 → **末尾调用 `observer(driver, frame)`**（观察帧末状态，与「完成一次完整 tick 后的帧末状态」一致）。`--contract-observe` 下不要求截图采集；`--shot-frames` 仍可并行工作。
 
-- [ ] **Step 4: 测试**
+- [x] **Step 4: 测试**
 
 Run: `cargo test -p game-core --lib contract_read_accessors_reflect_runtime_state`
 Run: `cargo test -p game-shell-pc`
@@ -1328,7 +1328,7 @@ Run: `cargo test --workspace`（基线 1553；若新增测试数，按既有做�
 Run: `python3 gates/cli.py trace`（改 game-core 后必须无回退；记录输出）
 Run: `python3 gates/cli.py check`
 
-- [ ] **Step 5: 提交（Task 7）**
+- [x] **Step 5: 提交（Task 7）**
 
 ```bash
 git add crates/game-core/src/ram_map.rs crates/game-core/src/frame/memory.rs \

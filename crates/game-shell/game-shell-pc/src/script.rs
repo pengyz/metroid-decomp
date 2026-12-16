@@ -633,6 +633,39 @@ pub fn run_scripted(
     audio_out: Option<&Path>,
     audio_log: Option<&Path>,
 ) -> std::io::Result<RunReport> {
+    run_scripted_observed(
+        driver,
+        script,
+        frames,
+        state_out,
+        shot_frames,
+        shot_dir,
+        pokes,
+        start,
+        lag_out,
+        rom_out,
+        audio_out,
+        audio_log,
+        &mut |_, _| Ok(()),
+    )
+}
+
+/// 与 [`run_scripted`] 相同，但在每帧结束后调用 `observer`（阶段 0 契约观测导出，WP0.4）。
+pub fn run_scripted_observed(
+    driver: &mut CoreDriver,
+    script: &Script,
+    frames: u64,
+    state_out: Option<&Path>,
+    shot_frames: &[u64],
+    shot_dir: Option<&Path>,
+    pokes: &[Poke],
+    start: Option<&StartRoom>,
+    lag_out: Option<&Path>,
+    rom_out: Option<&Path>,
+    audio_out: Option<&Path>,
+    audio_log: Option<&Path>,
+    observer: &mut dyn FnMut(&mut CoreDriver, u32) -> std::io::Result<()>,
+) -> std::io::Result<RunReport> {
     let mut sink: Box<dyn Write> = match state_out {
         Some(p) => Box::new(BufWriter::new(std::fs::File::create(p)?)),
         None => Box::new(std::io::stdout()),
@@ -976,6 +1009,7 @@ pub fn run_scripted(
             }
         }
         report.frames = frame;
+        observer(driver, frame as u32)?;
     }
     sink.flush()?;
     if let Some(out) = lag_sink.as_mut() {

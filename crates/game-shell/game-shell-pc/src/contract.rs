@@ -1,0 +1,946 @@
+//! 实现侧边界观测导出（阶段 0 契约，WP0.4）。
+//!
+//! 规格：`docs/spec/presentation-contract.md` §4.2–§4.5、§6.2。
+//! 本模块只调用 `game-core` 的语义访问器与具名常量，不出现 NES 裸地址、不读
+//! `observation_map.json`；地址隔离边界内聚在 `game-core` 的访问器实现里。
+
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+
+use game_core::state::Manager;
+
+/// 默认场景清单（相对当前工作目录 = 仓库根）。
+pub const DEFAULT_SCENARIOS_PATH: &str = "data/contract/scenarios.json";
+/// 契约 schema 版本（与 `tools/contract/schema.py` 一致）。
+pub const SCHEMA_VERSION: &str = "presentation-contract-v1";
+/// 观测 profile（保真期固定）。
+pub const PROFILE: &str = "fidelity";
+/// 事件产生顺序固定：与 `tools/contract/oracle_adapter.py::_EVENT_ORDER` 逐项相同。
+pub(crate) const EVENT_ORDER: [&str; 11] = [
+    "ending_reached",
+    "game_mode_changed",
+    "area_changed",
+    "room_entered",
+    "player_jumped",
+    "player_shot",
+    "player_died",
+    "enemy_killed",
+    "item_collected",
+    "sfx_triggered",
+    "password_submitted",
+];
+
+/// 本实现支持的观察字段（与 `data/contract/observation_map.json` v1 的 9 个字段一致）。
+const OBSERVED_FIELDS: [&str; 9] = [
+    "flow.mode",
+    "flow.title_routine",
+    "flow.ending_kind",
+    "flow.at_ending",
+    "player.health",
+    "player.position_x",
+    "player.position_y",
+    "world.area",
+    "world.room",
+];
+
+// ---- 最小 JSON 解析器（仅场景清单需要的子集；不支持浮点） ----
+
+/// 最小 JSON 值。
+#[derive(Debug, Clone, PartialEq)]
+pub enum JsonValue {
+    Null,
+    Bool(bool),
+    Num(i64),
+    Str(String),
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>),
+}
+
+impl JsonValue {
+    pub fn get(&self, key: &str) -> Option<&JsonValue> {
+        match self {
+            JsonValue::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    pub fn as_array(&self) -> Option<&[JsonValue]> {
+        match self {
+            JsonValue::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+    pub fn as_object(&self) -> Option<&[(String, JsonValue)]> {
+        match self {
+            JsonValue::Object(entries) => Some(entries),
+            _ => None,
+        }
+    }
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            JsonValue::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            JsonValue::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            JsonValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+}
+
+struct Parser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn new(text: &'a str) -> Self {
+        Self { bytes: text.as_bytes(), pos: 0 }
+    }
+    fn err<T>(&self, msg: &str) -> Result<T, String> {
+        Err(format!("JSON 解析错误（字节偏移 {}）：{msg}", self.pos))
+    }
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r') {
+            self.pos += 1;
+        }
+    }
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+    fn parse_value(&mut self) -> Result<JsonValue, String> {
+        self.skip_ws();
+        match self.peek() {
+            None => self.err("意外的输入结束"),
+            Some(b'{') => self.parse_object(),
+            Some(b'[') => self.parse_array(),
+            Some(b'"') => self.parse_string().map(JsonValue::Str),
+            Some(b't') => self.parse_literal("true", JsonValue::Bool(true)),
+            Some(b'f') => self.parse_literal("false", JsonValue::Bool(false)),
+            Some(b'n') => self.parse_literal("null", JsonValue::Null),
+            Some(b'-') | Some(b'0'..=b'9') => self.parse_number(),
+            Some(c) => self.err(&format!("非法字符 {:?}", c as char)),
+        }
+    }
+    fn parse_literal(&mut self, lit: &str, value: JsonValue) -> Result<JsonValue, String> {
+        if self.bytes[self.pos..].starts_with(lit.as_bytes()) {
+            self.pos += lit.len();
+            Ok(value)
+        } else {
+            self.err(&format!("期望 {lit}"))
+        }
+    }
+    fn parse_number(&mut self) -> Result<JsonValue, String> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.pos += 1;
+        }
+        if matches!(self.peek(), Some(b'.') | Some(b'e') | Some(b'E')) {
+            return self.err("不支持浮点数（只接受 i64 整数）");
+        }
+        let text = std::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| "数字不是合法 UTF-8".to_string())?;
+        text.parse::<i64>()
+            .map(JsonValue::Num)
+            .map_err(|_| format!("非法整数: {text:?}（字节偏移 {start}）"))
+    }
+    fn parse_string(&mut self) -> Result<String, String> {
+        if self.peek() != Some(b'"') {
+            return self.err("期望字符串");
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        loop {
+            let Some(c) = self.peek() else {
+                return self.err("字符串未闭合");
+            };
+            self.pos += 1;
+            match c {
+                b'"' => return Ok(out),
+                b'\\' => {
+                    let Some(e) = self.peek() else {
+                        return self.err("转义序列未完成");
+                    };
+                    self.pos += 1;
+                    match e {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{08}'),
+                        b'f' => out.push('\u{0C}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => out.push(self.parse_unicode_escape()?),
+                        other => return self.err(&format!("未知转义 \\{}", other as char)),
+                    }
+                }
+                c if c < 0x20 => return self.err("字符串含未转义控制字符"),
+                c => {
+                    // UTF-8 多字节序列原样拼接。
+                    let start = self.pos - 1;
+                    let width = if c < 0x80 { 1 } else if c >> 5 == 0b110 { 2 } else if c >> 4 == 0b1110 { 3 } else if c >> 3 == 0b11110 { 4 } else { return self.err("非法 UTF-8 字节"); };
+                    if start + width > self.bytes.len() {
+                        return self.err("UTF-8 序列被截断");
+                    }
+                    let s = std::str::from_utf8(&self.bytes[start..start + width])
+                        .map_err(|_| "非法 UTF-8".to_string())?;
+                    out.push_str(s);
+                    self.pos = start + width;
+                }
+            }
+        }
+    }
+    fn parse_unicode_escape(&mut self) -> Result<char, String> {
+        let hex = |p: &mut Parser<'a>| -> Result<u32, String> {
+            if p.pos + 4 > p.bytes.len() {
+                return Err("\\u 转义未完成".to_string());
+            }
+            let s = std::str::from_utf8(&p.bytes[p.pos..p.pos + 4])
+                .map_err(|_| "\\u 转义非法".to_string())?;
+            let v = u32::from_str_radix(s, 16).map_err(|_| format!("\\u 转义非法: {s}"))?;
+            p.pos += 4;
+            Ok(v)
+        };
+        let hi = hex(self)?;
+        let value = if (0xD800..=0xDBFF).contains(&hi) {
+            if self.pos + 6 > self.bytes.len() || &self.bytes[self.pos..self.pos + 2] != b"\\u" {
+                return self.err("高位代理项缺低位代理项");
+            }
+            self.pos += 2;
+            let lo = hex(self)?;
+            if !(0xDC00..=0xDFFF).contains(&lo) {
+                return self.err("低位代理项非法");
+            }
+            0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
+        } else {
+            hi
+        };
+        char::from_u32(value).ok_or_else(|| format!("非法码点 U+{value:04X}"))
+    }
+    fn parse_array(&mut self) -> Result<JsonValue, String> {
+        self.pos += 1; // '['
+        let mut items = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Ok(JsonValue::Array(items));
+        }
+        loop {
+            items.push(self.parse_value()?);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b']') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Array(items));
+                }
+                _ => return self.err("数组元素后应为 , 或 ]"),
+            }
+        }
+    }
+    fn parse_object(&mut self) -> Result<JsonValue, String> {
+        self.pos += 1; // '{'
+        let mut entries = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Ok(JsonValue::Object(entries));
+        }
+        loop {
+            self.skip_ws();
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.peek() != Some(b':') {
+                return self.err("对象键后应为 :");
+            }
+            self.pos += 1;
+            let value = self.parse_value()?;
+            entries.push((key, value));
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Object(entries));
+                }
+                _ => return self.err("对象成员后应为 , 或 }"),
+            }
+        }
+    }
+}
+
+/// 解析最小 JSON 子集（对象/数组/字符串/整数/bool/null；浮点报错）。
+pub fn parse_json(text: &str) -> Result<JsonValue, String> {
+    let mut p = Parser::new(text);
+    let v = p.parse_value()?;
+    p.skip_ws();
+    if p.pos != p.bytes.len() {
+        return Err(format!("JSON 解析错误：末尾有多余内容（字节偏移 {}）", p.pos));
+    }
+    Ok(v)
+}
+
+// ---- 场景规格与观测 ----
+
+/// Rust 侧读取的场景规格（`scenario_case` 帧范围须由规范化的场景清单显式给出）。
+#[derive(Debug, Clone)]
+pub struct ScenarioSpec {
+    pub id: String,
+    pub file: String,
+    pub kind: String,
+    pub start_frame: u32,
+    pub end_frame: u32,
+    pub frames: u32,
+    pub pre_roll_frames: u32,
+    pub build: String,
+    pub observe_fields: Vec<String>,
+    pub observe_events: Vec<String>,
+}
+
+fn required_str<'a>(obj: &'a JsonValue, key: &str, ctx: &str) -> Result<&'a str, String> {
+    obj.get(key)
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("{ctx} 缺字符串字段 {key}"))
+}
+
+fn required_u32(obj: &JsonValue, key: &str, ctx: &str) -> Result<u32, String> {
+    let value = obj
+        .get(key)
+        .ok_or_else(|| format!("{ctx} 缺整数字段 {key}"))?;
+    match value {
+        JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => Ok(*n as u32),
+        _ => Err(format!("{ctx} 字段 {key} 必须是非负整数")),
+    }
+}
+
+fn string_list(obj: &JsonValue, key: &str, ctx: &str) -> Result<Vec<String>, String> {
+    let arr = obj
+        .get(key)
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| format!("{ctx} 缺字符串数组 {key}"))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for (i, item) in arr.iter().enumerate() {
+        let s = item
+            .as_str()
+            .ok_or_else(|| format!("{ctx} 的 {key}[{i}] 必须是字符串"))?;
+        out.push(s.to_string());
+    }
+    Ok(out)
+}
+
+/// 从场景清单加载指定 id 的场景；Rust 侧不解析 DSL（scenario_case 的显式帧范围
+/// 由 `capture-impl` 规范化后的清单给出），缺省/非法字段报错。
+pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, String> {
+    let text = std::fs::read_to_string(scenarios_path)
+        .map_err(|e| format!("读不到场景清单 {}：{e}", scenarios_path.display()))?;
+    let root = parse_json(&text)?;
+    let scenarios = root
+        .get("scenarios")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| format!("{} 缺 scenarios 数组", scenarios_path.display()))?;
+    let sc = scenarios
+        .iter()
+        .find(|s| s.get("id").and_then(|v| v.as_str()) == Some(id))
+        .ok_or_else(|| format!("场景清单中没有 id={id}"))?;
+    let ctx = format!("场景 {id}");
+    let inp = sc.get("input").ok_or_else(|| format!("{ctx} 缺 input"))?;
+    let kind = required_str(inp, "kind", &ctx)?;
+    if kind != "scenario_case" && kind != "movie_slice" {
+        return Err(format!("{ctx} 的 input.kind 非法: {kind}"));
+    }
+    let file = required_str(inp, "file", &ctx)?;
+    if file.is_empty() {
+        return Err(format!("{ctx} 的 input.file 不能为空"));
+    }
+    let start_frame = required_u32(inp, "start_frame", &ctx)?;
+    let end_frame = required_u32(inp, "end_frame", &ctx)?;
+    if start_frame < 1 || end_frame < start_frame {
+        return Err(format!("{ctx} 的帧范围非法: {start_frame}..{end_frame}"));
+    }
+    let frames = end_frame - start_frame + 1;
+    let observe_fields = string_list(sc, "observe_fields", &ctx)?;
+    for f in &observe_fields {
+        if !OBSERVED_FIELDS.contains(&f.as_str()) {
+            return Err(format!("{ctx} 声明了本实现不支持的观察字段: {f}"));
+        }
+    }
+    let observe_events = string_list(sc, "observe_events", &ctx)?;
+    for e in &observe_events {
+        if !EVENT_ORDER.contains(&e.as_str()) {
+            return Err(format!("{ctx} 声明了本实现不支持的事件: {e}"));
+        }
+    }
+    let pre_roll_frames = match sc.get("oracle_alignment") {
+        None => 0,
+        Some(align) => match align.get("pre_roll_frames") {
+            None => 0,
+            Some(v) => match v {
+                JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => *n as u32,
+                _ => return Err(format!("{ctx} 的 oracle_alignment.pre_roll_frames 必须是非负整数")),
+            },
+        },
+    };
+    if kind == "movie_slice" && pre_roll_frames != 0 {
+        return Err(format!("{ctx} 是 movie_slice，oracle_alignment.pre_roll_frames 必须为 0"));
+    }
+    let build = sc
+        .get("build")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    Ok(ScenarioSpec {
+        id: id.to_string(),
+        file: file.to_string(),
+        kind: kind.to_string(),
+        start_frame,
+        end_frame,
+        frames,
+        pre_roll_frames,
+        build,
+        observe_fields,
+        observe_events,
+    })
+}
+
+/// 调度帧（1-based）到本地观测帧（1..N）的映射；不在场景有效范围内返回 None。
+pub fn local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32> {
+    match spec.kind.as_str() {
+        "movie_slice" => {
+            if sched_frame < spec.start_frame || sched_frame > spec.end_frame {
+                None
+            } else {
+                Some(sched_frame - spec.start_frame + 1)
+            }
+        }
+        "scenario_case" => {
+            if sched_frame >= 1 && sched_frame <= spec.frames {
+                Some(sched_frame)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// 输入文件（相对当前工作目录）的 SHA-256。
+pub fn file_sha256(path: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
+    Ok(crate::sha256::sha256_hex(&bytes))
+}
+
+/// 64 位十六进制（mapping_version 等）校验。
+pub fn is_hex64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+// ---- 规范序列化 ----
+
+fn json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// 规范 header 行（键按字典序，无多余空白；字段与 `oracle_adapter.build_stream` 对齐）。
+fn header_line(
+    spec: &ScenarioSpec,
+    mapping_version: &str,
+    build: &str,
+    input_sha256: &str,
+) -> String {
+    let alignment = format!("{{\"pre_roll_frames\":{}}}", spec.pre_roll_frames);
+    let emitter = format!(
+        "{{\"build\":{},\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}}",
+        json_string(build)
+    );
+    let input = format!(
+        "{{\"end_frame\":{},\"file\":{},\"sha256\":{},\"source\":{},\"start_frame\":{}}}",
+        spec.end_frame,
+        json_string(&spec.file),
+        json_string(input_sha256),
+        json_string(&spec.kind),
+        spec.start_frame
+    );
+    format!(
+        "{{\"alignment\":{},\"emitter\":{},\"frames\":{},\"input\":{},\"kind\":\"header\",\"mapping_version\":{},\"profile\":{},\"scenario\":{},\"schema_version\":{}}}",
+        alignment,
+        emitter,
+        spec.frames,
+        input,
+        json_string(mapping_version),
+        json_string(PROFILE),
+        json_string(&spec.id),
+        json_string(SCHEMA_VERSION)
+    )
+}
+
+// ---- 观测快照与事件检测 ----
+
+#[derive(Debug, Clone)]
+struct Snapshot {
+    mode: &'static str,
+    title_routine: u8,
+    ending_kind: u8,
+    at_ending: bool,
+    health: u16,
+    x: u8,
+    y: u8,
+    status: u8,
+    area: u8,
+    room: u8,
+    projectiles: [u8; 3],
+    enemy_status: [u8; 6],
+    enemy_type: [u8; 6],
+    item_total: u16,
+    sfx_used: [u8; 3],
+}
+
+fn snapshot(mem: &mut Manager) -> Snapshot {
+    let game_mode = mem.game_mode();
+    let title_routine = mem.title_routine();
+    let mode = if game_mode == 0 {
+        "game"
+    } else if title_routine == 0x1D {
+        "ending"
+    } else {
+        "title"
+    };
+    let (health, x, y, status) = {
+        let s = mem.samus();
+        (s.health(), s.x(), s.y(), s.status_raw())
+    };
+    let ending_kind = mem.ending_kind();
+    let at_ending = mem.at_ending();
+    let area = mem.in_area_raw() & 0x0F;
+    let room = mem.room_number();
+    let projectiles = [
+        mem.samus_projectile_status(0).unwrap_or(0),
+        mem.samus_projectile_status(1).unwrap_or(0),
+        mem.samus_projectile_status(2).unwrap_or(0),
+    ];
+    let mut enemy_status = [0u8; 6];
+    let mut enemy_type = [0u8; 6];
+    for slot in 0..6u8 {
+        let e = mem.enemy(slot);
+        enemy_status[slot as usize] = e.status_raw();
+        enemy_type[slot as usize] = e.enemy_type();
+    }
+    let item_total = (mem.unique_item_count() / 2) as u16;
+    let sfx_used = [
+        mem.sfx_channel_used(0),
+        mem.sfx_channel_used(1),
+        mem.sfx_channel_used(2),
+    ];
+    Snapshot {
+        mode,
+        title_routine,
+        ending_kind,
+        at_ending,
+        health,
+        x,
+        y,
+        status,
+        area,
+        room,
+        projectiles,
+        enemy_status,
+        enemy_type,
+        item_total,
+        sfx_used,
+    }
+}
+
+fn event_json(event_type: &str, data_json: &str) -> String {
+    format!(
+        "{{\"data\":{},\"type\":{}}}",
+        data_json,
+        json_string(event_type)
+    )
+}
+
+fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -> Vec<String> {
+    let declared = |eid: &str| spec.observe_events.iter().any(|e| e == eid);
+    let mut out = Vec::new();
+    for eid in EVENT_ORDER {
+        if !declared(eid) {
+            continue;
+        }
+        match eid {
+            "ending_reached" => {
+                let holds = |s: &Snapshot| s.title_routine == 0x1D && s.at_ending;
+                if holds(cur) && !prev.is_some_and(holds) {
+                    out.push(event_json(eid, &format!("{{\"ending_kind\":{}}}", cur.ending_kind)));
+                }
+            }
+            "game_mode_changed" => {
+                if let Some(p) = prev {
+                    if p.mode != cur.mode {
+                        out.push(event_json(eid, &format!("{{\"mode\":{}}}", json_string(cur.mode))));
+                    }
+                }
+            }
+            "area_changed" => {
+                if let Some(p) = prev {
+                    if p.area != cur.area {
+                        out.push(event_json(eid, &format!("{{\"area\":{}}}", cur.area)));
+                    }
+                }
+            }
+            "room_entered" => {
+                if let Some(p) = prev {
+                    if p.room != cur.room && cur.mode == "game" {
+                        out.push(event_json(
+                            eid,
+                            &format!("{{\"area\":{},\"room\":{}}}", cur.area, cur.room),
+                        ));
+                    }
+                }
+            }
+            "player_jumped" => {
+                if let Some(p) = prev {
+                    let before = p.status;
+                    let after = cur.status;
+                    let in_jump = |s: u8| s == 2 || s == 6;
+                    if !in_jump(before) && in_jump(after) {
+                        out.push(event_json(eid, &format!("{{\"player_status\":{after}}}")));
+                    }
+                }
+            }
+            "player_shot" => {
+                if let Some(p) = prev {
+                    if (0..3).any(|slot| p.projectiles[slot] == 0 && cur.projectiles[slot] != 0) {
+                        out.push(event_json(eid, "{}"));
+                    }
+                }
+            }
+            "player_died" => {
+                if let Some(p) = prev {
+                    let before = p.status;
+                    let after = cur.status;
+                    let is_dead = |s: u8| s == 7 || s == 8;
+                    if !is_dead(before) && is_dead(after) {
+                        out.push(event_json(eid, "{}"));
+                    }
+                }
+            }
+            "enemy_killed" => {
+                if let Some(p) = prev {
+                    for slot in 0..6 {
+                        if p.enemy_status[slot] != 3 && cur.enemy_status[slot] == 3 {
+                            out.push(event_json(
+                                eid,
+                                &format!("{{\"enemy_type\":{}}}", cur.enemy_type[slot]),
+                            ));
+                        }
+                    }
+                }
+            }
+            "item_collected" => {
+                if let Some(p) = prev {
+                    if cur.item_total > p.item_total {
+                        out.push(event_json(eid, &format!("{{\"total\":{}}}", cur.item_total)));
+                    }
+                }
+            }
+            "sfx_triggered" => {
+                if let Some(p) = prev {
+                    for channel in 0..3 {
+                        if p.sfx_used[channel] == 0 && cur.sfx_used[channel] != 0 {
+                            out.push(event_json(
+                                eid,
+                                &format!("{{\"channel\":{}}}", channel + 1),
+                            ));
+                        }
+                    }
+                }
+            }
+            "password_submitted" => {
+                if let Some(p) = prev {
+                    let before = p.title_routine;
+                    let after = cur.title_routine;
+                    if before == 0x19 && after != 0x19 {
+                        if after == 0x18 {
+                            out.push(event_json(eid, "{\"accepted\":false}"));
+                        } else if cur.mode == "game" {
+                            out.push(event_json(eid, "{\"accepted\":true}"));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn state_json(spec: &ScenarioSpec, cur: &Snapshot) -> String {
+    let mut pairs: Vec<(String, String)> = Vec::with_capacity(spec.observe_fields.len());
+    for fid in &spec.observe_fields {
+        let value = match fid.as_str() {
+            "flow.mode" => json_string(cur.mode),
+            "flow.title_routine" => cur.title_routine.to_string(),
+            "flow.ending_kind" => cur.ending_kind.to_string(),
+            "flow.at_ending" => {
+                if cur.at_ending { "true".to_string() } else { "false".to_string() }
+            }
+            "player.health" => cur.health.to_string(),
+            "player.position_x" => cur.x.to_string(),
+            "player.position_y" => cur.y.to_string(),
+            "player.status" => cur.status.to_string(),
+            "world.area" => cur.area.to_string(),
+            "world.room" => cur.room.to_string(),
+            _ => unreachable!("load_scenario 已校验观察字段"),
+        };
+        pairs.push((fid.clone(), value));
+    }
+    pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    let body: Vec<String> = pairs
+        .into_iter()
+        .map(|(key, value)| format!("{}:{}", json_string(&key), value))
+        .collect();
+    format!("{{{}}}", body.join(","))
+}
+
+/// 实现侧边界观测器：写规范 JSONL（header 行 + 每帧一行）。
+pub struct ContractObserver {
+    scenario: ScenarioSpec,
+    out: BufWriter<File>,
+    prev: Option<Snapshot>,
+}
+
+impl ContractObserver {
+    /// 新建观测流并在 `out_path` 写入规范 header（文件覆盖）。
+    pub fn create(
+        scenario: ScenarioSpec,
+        mapping_version: String,
+        build: String,
+        input_sha256: String,
+        out_path: &Path,
+    ) -> io::Result<Self> {
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let file = File::create(out_path)?;
+        let mut out = BufWriter::new(file);
+        let build = if build.is_empty() { "unknown".to_string() } else { build };
+        let header = header_line(&scenario, &mapping_version, &build, &input_sha256);
+        out.write_all(header.as_bytes())?;
+        out.write_all(b"\n")?;
+        Ok(Self { scenario, out, prev: None })
+    }
+
+    /// 观测调度帧 `sched_frame` 的帧末状态；不在本地帧范围内时跳过（不输出、不更新 prev）。
+    pub fn observe(&mut self, mem: &mut Manager, sched_frame: u32) -> io::Result<()> {
+        let Some(local) = local_frame(&self.scenario, sched_frame) else {
+            return Ok(());
+        };
+        let cur = snapshot(mem);
+        let events = detect_events(&self.scenario, self.prev.as_ref(), &cur);
+        let state = state_json(&self.scenario, &cur);
+        writeln!(
+            self.out,
+            "{{\"events\":[{}],\"frame\":{},\"kind\":\"frame\",\"state\":{}}}",
+            events.join(","),
+            local,
+            state
+        )?;
+        self.prev = Some(cur);
+        Ok(())
+    }
+
+    /// 刷出缓冲并关闭。
+    pub fn finish(mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn spec_movie() -> ScenarioSpec {
+        ScenarioSpec {
+            id: "m".into(),
+            file: "a".into(),
+            kind: "movie_slice".into(),
+            start_frame: 2,
+            end_frame: 3,
+            frames: 2,
+            pre_roll_frames: 0,
+            build: "b".into(),
+            observe_fields: vec!["flow.mode".into()],
+            observe_events: vec![],
+        }
+    }
+
+    fn spec_case() -> ScenarioSpec {
+        ScenarioSpec {
+            id: "c".into(),
+            file: "f".into(),
+            kind: "scenario_case".into(),
+            start_frame: 1,
+            end_frame: 4,
+            frames: 4,
+            pre_roll_frames: 0,
+            build: "b".into(),
+            observe_fields: vec!["flow.mode".into(), "world.area".into(), "player.health".into()],
+            observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn parse_json_reads_manifest_subset() {
+        let v = parse_json(
+            r#"{"scenarios":[{"id":"x","input":{"kind":"scenario_case","file":"a","start_frame":1,"end_frame":3}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(v.get("scenarios").unwrap().as_array().unwrap().len(), 1);
+        assert_eq!(
+            v.get("scenarios").unwrap().as_array().unwrap()[0]
+                .get("id")
+                .unwrap()
+                .as_str(),
+            Some("x")
+        );
+        assert!(parse_json("{\"a\":1.5}").is_err());
+        assert!(parse_json("{\"a\":}").is_err());
+        assert_eq!(parse_json("\"a\\nb\"").unwrap().as_str(), Some("a\nb"));
+    }
+
+    #[test]
+    fn event_order_matches_contract() {
+        assert_eq!(
+            EVENT_ORDER,
+            [
+                "ending_reached",
+                "game_mode_changed",
+                "area_changed",
+                "room_entered",
+                "player_jumped",
+                "player_shot",
+                "player_died",
+                "enemy_killed",
+                "item_collected",
+                "sfx_triggered",
+                "password_submitted",
+            ]
+        );
+    }
+
+    #[test]
+    fn header_and_frame_lines_are_canonical_and_local_frame() {
+        let spec = spec_movie();
+        assert_eq!(local_frame(&spec, 1), None);
+        assert_eq!(local_frame(&spec, 2), Some(1));
+        assert_eq!(local_frame(&spec, 3), Some(2));
+        assert_eq!(local_frame(&spec, 4), None);
+        let case = spec_case();
+        assert_eq!(local_frame(&case, 0), None);
+        assert_eq!(local_frame(&case, 1), Some(1));
+        assert_eq!(local_frame(&case, 4), Some(4));
+        assert_eq!(local_frame(&case, 5), None);
+        let header = header_line(&spec, "ab".repeat(32).as_str(), "bld", &"cd".repeat(32));
+        assert!(header.starts_with(
+            "{\"alignment\":{\"pre_roll_frames\":0},\"emitter\":{\"build\":\"bld\",\"kind\":\"impl\",\"tool\":\"game-shell-pc\"},\"frames\":2,\"input\":{\"end_frame\":3,\"file\":\"a\",\"sha256\":"
+        ), "{header}");
+        assert!(header.ends_with(
+            "\"mapping_version\":\"abababababababababababababababababababababababababababababababab\",\"profile\":\"fidelity\",\"scenario\":\"m\",\"schema_version\":\"presentation-contract-v1\"}"
+        ));
+        let mv = "ab".repeat(32);
+        let sha = "cd".repeat(32);
+        let header = header_line(&spec, &mv, "bld", &sha);
+        assert!(header.contains(&format!("\"sha256\":\"{sha}\"")));
+        let mut mem = Manager::default();
+        mem.set_game_mode(1); // 默认零 RAM 是 game_mode==0；置非 0 才是标题态
+        let state = state_json(&spec, &snapshot(&mut mem));
+        assert_eq!(state, "{\"flow.mode\":\"title\"}");
+    }
+
+    #[test]
+    fn observer_writes_header_and_local_frames() {
+        let spec = spec_movie();
+        let out = std::env::temp_dir().join(format!(
+            "contract_observer_test_{}.jsonl",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&out);
+        let mut mem = Manager::default();
+        let mv = "0".repeat(64);
+        let sha = "1".repeat(64);
+        let mut obs = ContractObserver::create(spec.clone(), mv.clone(), "bld".into(), sha.clone(), &out)
+            .unwrap();
+        obs.observe(&mut mem, 1).unwrap(); // 前缀：跳过
+        obs.observe(&mut mem, 2).unwrap();
+        obs.observe(&mut mem, 3).unwrap();
+        obs.observe(&mut mem, 4).unwrap(); // 越界：跳过
+        obs.finish().unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        let header = parse_json(lines[0]).unwrap();
+        assert_eq!(header.get("kind").and_then(|v| v.as_str()), Some("header"));
+        assert_eq!(header.get("frames").and_then(|v| v.as_i64()), Some(2));
+        let f1 = parse_json(lines[1]).unwrap();
+        assert_eq!(f1.get("frame").and_then(|v| v.as_i64()), Some(1));
+        assert_eq!(f1.get("kind").and_then(|v| v.as_str()), Some("frame"));
+        let f2 = parse_json(lines[2]).unwrap();
+        assert_eq!(f2.get("frame").and_then(|v| v.as_i64()), Some(2));
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn load_scenario_parses_manifest_and_rejects_unknown_field() {
+        let dir = std::env::temp_dir();
+        let path: PathBuf = dir.join(format!("contract_scenarios_test_{}.json", std::process::id()));
+        let body = r#"{"scenarios":[
+            {"id":"ok","input":{"kind":"movie_slice","file":"f","start_frame":2,"end_frame":4},
+             "observe_fields":["flow.mode"],"observe_events":["room_entered"]},
+            {"id":"bad","input":{"kind":"movie_slice","file":"f","start_frame":1,"end_frame":1},
+             "observe_fields":["flow.unknown"],"observe_events":[]}
+        ]}"#;
+        std::fs::write(&path, body).unwrap();
+        let spec = load_scenario(&path, "ok").unwrap();
+        assert_eq!(spec.frames, 3);
+        assert_eq!(spec.pre_roll_frames, 0);
+        assert_eq!(spec.build, "unknown");
+        assert_eq!(spec.start_frame, 2);
+        assert!(load_scenario(&path, "bad").is_err());
+        assert!(load_scenario(&path, "missing").is_err());
+        let _ = std::fs::remove_file(&path);
+    }
+}

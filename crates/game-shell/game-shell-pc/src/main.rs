@@ -51,6 +51,12 @@ fn main() {
     // #234：离线出声与寄存器写流落盘（headless 与 --script 一起用；与窗口实时同合成路径）。
     let mut audio_dump: Option<String> = None;
     let mut audio_log: Option<String> = None;
+    // 阶段 0 契约观测导出（WP0.4）：全部显式参数，非环境变量开关（AGENTS.md §3.8）。
+    let mut contract_observe: Option<String> = None;
+    let mut contract_out: Option<String> = None;
+    let mut contract_mapping_version: Option<String> = None;
+    let mut contract_build: Option<String> = None;
+    let mut contract_scenarios: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -98,6 +104,11 @@ fn main() {
             "--trace-out" => trace_out = args.next(),
             "--audio-dump" => audio_dump = args.next(),
             "--audio-log" => audio_log = args.next(),
+            "--contract-observe" => contract_observe = args.next(),
+            "--contract-out" => contract_out = args.next(),
+            "--contract-mapping-version" => contract_mapping_version = args.next(),
+            "--contract-build" => contract_build = args.next(),
+            "--contract-scenarios" => contract_scenarios = args.next(),
             "--start-pos-frame" => {
                 start_pos_frame =
                     Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -140,6 +151,9 @@ fn main() {
                 println!("  --trace-frames                 # 逐帧耗时 p50/p95/p99/最大 + 超预算帧数（#283 诊断）");
             println!("  --present-dirty                # 窗口 present 仅在帧内容变化时转换/提交（#536，默认关）");
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
+                println!(
+                    "  --contract-observe ID --contract-out FILE --contract-mapping-version HEX [--contract-build LABEL] [--contract-scenarios FILE]  # 阶段 0 契约观测导出（需 --headless 与 --script/--tas-sched）"
+                );
                 return;
             }
             other => {
@@ -196,6 +210,19 @@ fn main() {
     // 「静默无文件」的假证据，故显式拒绝（与 --trace 同纪律：要么成对生效，要么直接报错）。
     if !headless && (audio_out_path.is_some() || audio_log_path.is_some()) {
         eprintln!("--audio-dump/--audio-log 需要配 --headless --script（离线导出径）");
+        std::process::exit(2);
+    }
+    if contract_observe.is_none()
+        && (contract_out.is_some()
+            || contract_mapping_version.is_some()
+            || contract_build.is_some()
+            || contract_scenarios.is_some())
+    {
+        eprintln!("--contract-out/--contract-mapping-version/--contract-build/--contract-scenarios 需要 --contract-observe");
+        std::process::exit(2);
+    }
+    if contract_observe.is_some() && !headless {
+        eprintln!("--contract-observe 需要 --headless");
         std::process::exit(2);
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
@@ -347,20 +374,114 @@ fn main() {
         let n = frames.unwrap_or(600);
         let state_out = state_out.as_deref().map(std::path::Path::new);
         let shot_dir = shot_dir.as_deref().map(std::path::Path::new);
-        match game_shell_pc::script::run_scripted(
-            &mut driver,
-            &script,
-            n,
-            state_out,
-            &shot_frames,
-            shot_dir,
-            &pokes,
-            start.as_ref(),
-            lag_path.as_deref(),
-            rom_path.as_deref(),
-            audio_out_path.as_deref(),
-            audio_log_path.as_deref(),
-        ) {
+        let contract_observer = match contract_observe.as_deref() {
+            None => None,
+            Some(id) => {
+                if script_path.is_none() && tas_sched_path.is_none() {
+                    eprintln!("--contract-observe 需要 --script 或 --tas-sched 输入调度");
+                    std::process::exit(2);
+                }
+                let out = match contract_out.as_deref() {
+                    Some(p) => p,
+                    None => {
+                        eprintln!("--contract-observe 需要 --contract-out PATH");
+                        std::process::exit(2);
+                    }
+                };
+                let mapping_version = match contract_mapping_version.as_deref() {
+                    Some(v) if game_shell_pc::contract::is_hex64(v) => v.to_string(),
+                    Some(v) => {
+                        eprintln!("--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）");
+                        std::process::exit(2);
+                    }
+                    None => {
+                        eprintln!("--contract-observe 需要 --contract-mapping-version 64hex");
+                        std::process::exit(2);
+                    }
+                };
+                let scenarios = contract_scenarios
+                    .as_deref()
+                    .unwrap_or(game_shell_pc::contract::DEFAULT_SCENARIOS_PATH);
+                let spec = match game_shell_pc::contract::load_scenario(
+                    std::path::Path::new(scenarios),
+                    id,
+                ) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("[contract] 场景加载失败：{e}");
+                        std::process::exit(2);
+                    }
+                };
+                let input_sha = match game_shell_pc::contract::file_sha256(
+                    std::path::Path::new(&spec.file),
+                ) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("[contract] 输入文件哈希失败：{e}");
+                        std::process::exit(2);
+                    }
+                };
+                let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
+                match game_shell_pc::contract::ContractObserver::create(
+                    spec,
+                    mapping_version,
+                    build,
+                    input_sha,
+                    std::path::Path::new(out),
+                ) {
+                    Ok(o) => Some(o),
+                    Err(e) => {
+                        eprintln!("[contract] 创建观测输出失败：{e}");
+                        std::process::exit(2);
+                    }
+                }
+            }
+        };
+        let mut contract_observer = contract_observer;
+        let result = match contract_observer.as_mut() {
+            Some(obs) => {
+                let mut on_frame =
+                    |driver: &mut game_shell_pc::CoreDriver, frame: u32| -> std::io::Result<()> {
+                        obs.observe(&mut driver.engine.mem, frame)
+                    };
+                game_shell_pc::script::run_scripted_observed(
+                    &mut driver,
+                    &script,
+                    n,
+                    state_out,
+                    &shot_frames,
+                    shot_dir,
+                    &pokes,
+                    start.as_ref(),
+                    lag_path.as_deref(),
+                    rom_path.as_deref(),
+                    audio_out_path.as_deref(),
+                    audio_log_path.as_deref(),
+                    &mut on_frame,
+                )
+            }
+            None => game_shell_pc::script::run_scripted(
+                &mut driver,
+                &script,
+                n,
+                state_out,
+                &shot_frames,
+                shot_dir,
+                &pokes,
+                start.as_ref(),
+                lag_path.as_deref(),
+                rom_path.as_deref(),
+                audio_out_path.as_deref(),
+                audio_log_path.as_deref(),
+            ),
+        };
+        if let Some(obs) = contract_observer.take() {
+            if let Err(e) = obs.finish() {
+                eprintln!("[contract] 写入完成失败：{e}");
+                std::process::exit(2);
+            }
+        }
+        match result {
             Ok(r) => {
                 if let Some(p) = wram_out.as_deref() {
                     let mut text = String::new();

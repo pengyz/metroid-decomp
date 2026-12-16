@@ -156,7 +156,7 @@ impl Manager {
     }
 
     /// `$5A RoomNumber`——当前房间号（`$FF`=未定义房间；`$F0+` 是绘制游标的行号区间）。
-    pub(crate) fn room_number(&self) -> u8 {
+    pub fn room_number(&self) -> u8 {
         self.object_globals.room_number()
     }
 

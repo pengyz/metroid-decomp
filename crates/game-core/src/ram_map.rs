@@ -141,6 +141,8 @@ pub const MISSILE_COUNT: u16 = 0x6879;
 /// `MissileToggle=$010E`（`constants_ram.asm:840`）：0=普通弹 1=导弹。
 pub const MISSILE_TOGGLE: u16 = 0x010E;
 pub const MAX_MISSILES: u16 = 0x687A;
+/// `EndingType`（`refs/m1disasm/SRC/constants_ram.asm:1223`，`$6872`）。
+pub const ENDING_TYPE: u16 = 0x6872;
 pub const AT_ENDING: u16 = 0x6883;
 /// SamusStat0B dw=$6881（死亡/通关计数——InitializeGame 每次 inc）。
 pub const SAMUS_STAT0B: u16 = 0x6881;

@@ -1542,6 +1542,28 @@ impl Manager {
     /// 见 [`Self::title_routine`]。
     pub fn set_title_routine(&mut self, v: u8) { self.write_ram(crate::ram_map::TITLE_ROUTINE, v) }
 
+    /// `EndingType`（`$6872`，`constants_ram.asm:1223`）——结局档位（0…3）。
+    pub fn ending_kind(&self) -> u8 { self.read_ram(crate::ram_map::ENDING_TYPE) }
+
+    /// `AtEnding`（`$6883`，`constants_ram.asm:1243`）——是否进入结局流程。
+    pub fn at_ending(&self) -> bool { self.read_ram(crate::ram_map::AT_ENDING) != 0 }
+
+    /// 音效通道 `channel`（0..=2 → SQ1/SQ2/TRI）的 `used-by-sfx` 字节（`$0653-$0655`）。
+    pub fn sfx_channel_used(&self, channel: u8) -> u8 {
+        let addr = match channel {
+            0 => crate::sound::addrs::SQ1_USED_BY_SFX,
+            1 => crate::sound::addrs::SQ2_USED_BY_SFX,
+            2 => crate::sound::addrs::TRI_USED_BY_SFX,
+            _ => panic!("sfx_channel_used: channel 0..=2"),
+        };
+        self.read_ram(addr)
+    }
+
+    /// Samus 弹体槽 `slot`（0..=2）的 status 字节（槽内偏移 0）；越界返回 None。
+    pub fn samus_projectile_status(&self, slot: u8) -> Option<u8> {
+        self.samus_projectiles.slots.get(slot as usize).map(|s| s[0])
+    }
+
     /// `GamePaused`（`$0031`）——`PauseMode` 翻转的暂停位。
     pub fn game_paused(&self) -> u8 { self.read_ram(crate::ram_map::GAME_PAUSED) }
     /// 见 [`Self::game_paused`]。
@@ -2010,5 +2032,25 @@ mod tests_sound_ram_face {
         assert_eq!(m.read_ram(0x065D), 0x10);
         m.set_music_loop_flags(0);
         assert_eq!(m.read_ram(0x065D), 0);
+    }
+}
+
+#[cfg(test)]
+mod contract_accessor_tests {
+    use super::*;
+
+    #[test]
+    fn contract_read_accessors_reflect_runtime_state() {
+        let mut mem = Manager::default();
+        mem.set_game_mode(0);
+        mem.samus().set_status_byte(7);
+        assert_eq!(mem.ending_kind(), mem.read_ram(crate::ram_map::ENDING_TYPE));
+        assert_eq!(mem.at_ending(), mem.read_ram(crate::ram_map::AT_ENDING) != 0);
+        assert_eq!(mem.room_number(), mem.object_globals.room_number());
+        assert_eq!(mem.samus_projectile_status(0), Some(0));
+        assert_eq!(mem.samus_projectile_status(3), None);
+        assert_eq!(mem.sfx_channel_used(0), 0);
+        assert_eq!(mem.sfx_channel_used(1), 0);
+        assert_eq!(mem.sfx_channel_used(2), 0);
     }
 }
