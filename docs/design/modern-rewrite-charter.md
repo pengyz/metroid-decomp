@@ -1,20 +1,18 @@
 # 现代化等价重写：项目价值、表现层契约与现代化路线
 
-> 状态：草案（2026-12-16），待独立对抗复核。
+> 状态：草案（2026-12-16），已按独立复核意见订正，待复审。
 > 上位口径：用户 2026-12-16 对项目价值的定义（§1 引文）。
 > 文档关系：本文接替 `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` 作为架构路线；`modern-architecture-foundation.md` 的分层方向继续有效，保真投影的边界以本文 §3.5 为准；`north-star.md` 的 Stage A 判据按本文 §2 细化。
 
 ## 摘要
 
-《银河战士》（1986，NES）的**现代化等价重写**：向玩家呈现一套与原版**体感基本一致**、但实现更现代的游戏；等价的判定落在**表现层**，先用测试手段把表现层对齐，再做现代化改造；现代化既包括新机制、更高分辨率，也包括**架构**采用更现代硬件上更通用、更易理解的模式。
+《银河战士》（1986，NES）的**现代化等价重写**：向玩家呈现一套与原版**体感基本一致**、但实现更现代的游戏；等价的判定落在**表现层**。执行顺序是：**先建表现层契约测试并对齐基准（阶段 0），再在契约保护下做现代化改造**——阶段 1–2 以现代语义架构完成等价重写（架构现代化），阶段 3 做玩家可感知的机制、呈现与体验现代化，阶段 4 退役旧 NES 内存架构。
 
 本文确立三件事：
 
 - 被重写的是**游戏**，不是 6502 程序。ROM、反汇编、规格、findings、NES 内存字节是**证据**，不是游戏架构的模型。
 - 等价性的定义域是**表现层**：同一输入序列下，玩家可观察的规则结果、时序、画面、声音、流程一致；内部内存布局、函数切分、硬件资源不构成判据。
 - 现代化分四个维度：机制与内容、呈现与音频、**架构与工程**、可玩体验基础设施；四者都在测试保护下推进。
-
-路线分两部分：**先建表现层契约测试并完成等价重写**（阶段 0–2），**再做玩家可感知的现代化扩展**（阶段 3）；旧 `game-core` 的 NES 内存架构在切片被替代后删除（阶段 4）。
 
 ## 1. 项目价值（第一性）
 
@@ -62,7 +60,7 @@ flowchart LR
 
 - **保真优先于实现**：保真档下玩家可观察的体感必须与原版一致；实现不被保真约束。
 - **证据仍属于取证层**：字节、地址、反汇编是取证手段，可以为取证写适配器，但不能成为游戏逻辑的表示。
-- **现代化不是另起炉灶**：现代化改造必须建立在表现层契约测试的保护下，不得改变保真档的既有体感（除非用户明确裁定）。
+- **现代化不是另起炉灶**：现代化改造建立在表现层契约测试的保护下，不另建验证基准、不丢弃取证链；实现允许在契约保护下重写。现代化不得改变保真档的既有体感（除非用户明确裁定）。
 - **非目标**：不做通用 NES 模拟器；不兼容任意 ROM；不保留 NES 内存布局兼容；不以“能跑”作为验收。
 
 ## 2. 等价性口径：表现层契约
@@ -79,31 +77,35 @@ flowchart LR
 | 事件 | 射击、受击、拾取、门开、换房、Boss 阶段、音效触发、画面态切换 | 运行时事件导出 | 模拟产生的事件流 | 事件轴对齐 |
 | 手感时序 | 输入到状态响应的延迟、动作时序、无敌窗口、移动曲线 | 逐帧状态快照 | 逐 tick 状态 | 相位与帧序 |
 | 画面 | 256×240 逻辑分辨率（可见 224 行）、调色板、滚动、HUD、转场 | 截图序列 | 保真呈现后端输出 | 保真档下逐像素；现代后端另判 |
-| 声音 | 音乐/音效触发时序与 APU 语义 | APU 状态/事件导出 | 音频事件流 / 保真音源后端 | 事件轴 + 保真后端波形 |
+| 声音 | 音乐/音效触发时序与 APU 语义 | 逐帧 RAM 写流、APU 寄存器写流、声音事件（不采集波形） | 音频事件流 + 保真 APU 音频后端 | 事件级触发时序 + 人听；APU 寄存器逐帧 diff 仅调试记录 |
 | 流程 | 通关、结局、死亡/重生、密码流程 | TAS 整片回放 | TAS 整片回放 | 事件计数 + 人看录像 |
 
 ### 2.3 判据层级
 
 - **T1 整片通关不变量**：TAS 录像（any% 等）能够走到结局，事件计数（关卡/道具/击杀/换房）一致；录屏由用户本人看一遍确认无异常。这是最高层验收判据。
-- **T2 事件轴分段全等**：对已登记场景，事件序列与语义检查点全等；只允许**已登记、可复算、有界**的相位/lag 偏移（偏移规则写入 manifest，工具可复算校验），不得静默放宽。
+- **T2 事件轴分段全等**：对已登记场景，事件序列与语义检查点全等；只允许**已登记、可复算、有界**的相位/lag 偏移（偏移规则沿用 `docs/design/verification-model.md` §3：有规则、可复算、有界、终点整页重新相等；单向漂移判失败），不得静默放宽。
 - **T3 帧轴逐帧对照**：用于定位首分歧与分类的调试仪器，不作硬判定（相位偏移与 lag 会让逐帧出现假分歧）。
-- **画面与声音**：保真呈现/音频后端在 T1/T2 检查点上做像素与波形对比；既有 L4 像素对拍按已定裁定继续作 smoke；音频按完整 APU 语义，寄存器逐帧 diff 仅作调试仪器。
+- **画面与声音**：画面由保真呈现后端在 T1/T2 检查点做像素对比，既有 L4 像素对拍按裁定继续作 smoke；声音按现行 `docs/spec/acceptance-paradigm.md`：保真音频后端实现完整 APU 语义（波形合成保留），验收为事件级触发时序对照 + 人听；APU 寄存器逐帧 diff 与旧 `*.apu.hex` 仅作调试记录（不判等）；不判 APU 输出波形（oracle 侧无波形采集路径）。`BUG-090`（旧 shell 音频 v1 桩、无音频输出）在新内核音频切片交付可出声的保真音频后端后按新验收重估，不继承为永久豁免。
 
 **容差与 quirks**：任何容差或相位偏移都必须在 manifest 中登记并说明理由；除此之外默认全等。原版玩家可观察的 quirks 在保真档保留并登记 bug-ledger，现代化档可显式修复。未见过的输入不因通过既有场景就默认可接受——契约覆盖是声明性场景集合，不是全输入证明。
 
 ### 2.4 测试台形态（先建）
 
-- **契约 spec**：`docs/spec/presentation-contract.md` 定义观测 schema（带版本的 JSONL 观测流）、场景清单、容差/相位 manifest、运行命令与报告格式。
-- **场景集**：复用现有 `cases/`、`movies/*.inputlog` 并派生片段，覆盖：开机/标题/密码、第一房间移动跳跃射击、门/房间切换、电梯、战斗/敌人、道具/拾取、死亡/重生、Boss/结局；缺口登记为待补场景。
+- **契约 spec**：`docs/spec/presentation-contract.md` 定义观测 schema（带版本的 JSONL 观测流）、场景清单、容差/相位 manifest、运行命令与报告格式；并包含**观测字段 ↔ 取证来源映射表**（字段、NES 地址/规格锚、版本），映射由 oracle 适配器承载，不进入重写侧产品代码。
+- **oracle 基准**：FCEUX 为唯一判定 oracle（Mesen2 已按 #322 退役，只可作显式交叉校验）；oracle 基准选择写入契约 spec。
+- **场景集**：复用现有 `cases/` 与有效 `movies/*.inputlog` 并派生片段，覆盖：开机/标题/密码、第一房间移动跳跃射击、门/房间切换、电梯、战斗/敌人、道具/拾取、死亡/重生、Boss/结局；缺口登记为待补场景。
+  - any% 整片只用 `movies/eien86-6725M.inputlog`（28,690 帧，零容差已验）；`movies/metroid-anyp-3666.inputlog` 为旧截断素材，不得使用。
+  - 100% 整片 `movies/lordtom-metroid-100p.fm2` 当前无法整片回放（fm2 自检缺口未补），列作基线缺口，补齐前不计入出口判据。
 - **oracle 适配器**：FCEUX 采集 → 语义观测流；所有地址到语义的映射只存在于适配器与 `tools/`。
 - **实现适配器**：新实现通过显式启动参数导出同 schema 的语义流，不读地址、不用环境变量开关。
-- **比较器**：事件轴对齐、首分歧定位与分类、确定性校验（同输入 3 次结果 sha 一致）。
+- **比较器**：事件轴对齐、首分歧定位与分类、确定性校验（同一构建、同一机器、同一输入连续 3 次结果 sha 一致，记录构建 commit 与平台）。
 - **复用现有工具**：`tools/` 下 `fceux_oracle.py`、`sem.py`、`l4_diff_run.py`、`audio_assert.py`、`event_axis.py`、`parity_guard.py` 等作为采集/诊断组件，统一挂到一份契约报告下。
 
 ### 2.5 证据与旧工具的地位
 
 - ROM、反汇编、findings、规格与页面账本仍是取证真相源；D3 不变。
 - 字节级对拍（RAM 逐字节、内存列 `.sem`、L4 像素）降为诊断仪器与 smoke，不再作为等价性的定义。
+- 完备性矩阵（S/D 机械分母）继续作为覆盖/缺口登记与任务卡来源；它是覆盖仪器，不是 Stage A 验收门（与 `AGENTS.md` D7 的“声明性覆盖、不是机械完备”一致）。
 - 过渡期旧 `game-core` 可作参考实现与交叉对照，但 oracle 才是判定基准。
 
 ## 3. 现代化语义与目标架构
@@ -117,36 +119,57 @@ flowchart LR
 | 架构与工程 | 分层、领域模型、数据驱动、可测试、可替换后端 | 本文 | 结构规则机械检查 + 独立复核 |
 | 可玩体验基础设施 | 存档/续玩、地图、输入重绑定等 | `stage-b-roadmap.md` | 功能验收 |
 
-### 3.2 目标架构分层
+架构与工程维度由阶段 1–2 的新内核承担（属于现代化改造的一部分）；阶段 3 扩展玩家可感知的机制、呈现与体验。
+
+### 3.2 目标架构与依赖方向
+
+箭头方向 = **依赖**（`A → B` 表示 A 依赖 B）；虚线表示测试/取证依赖，不进产品路径。
 
 ```mermaid
 flowchart TB
-  SHELL["桌面外壳 game-shell-pc<br/>窗口·输入设备·帧节奏·存储目录"]
-  PLAT["平台 trait 层 game-platform<br/>时钟·输入源·画面输出·音频输出·存储"]
-  PRES["呈现层（中立）：场景描述 + 音频事件<br/>game-present / 新音频 crate"]
-  BACK["可替换后端<br/>保真后端（类 NES 光栅/APU 合成）· 未来现代后端"]
-  SIM["模拟内核 game-sim（建议新 crate）<br/>状态 + 系统 + 规则，确定性固定 60Hz tick"]
-  DOM["领域模型 game-domain（已有，零依赖）"]
-  DATA["内容数据 game-data<br/>类型化资产包（由 pack-tool 从 ROM 提取）"]
-  ORACLE["测试/取证边界<br/>game-oracle + tools（唯一允许 NES 地址与内存视图的地方之一）"]
-  SHELL --> PLAT --> PRES --> BACK
-  SIM --> PRES
+  SHELL["game-shell-pc<br/>组装·窗口·帧节奏·存储"]
+  PLAT["game-platform<br/>平台 trait：时钟/输入/视频/音频/存储"]
+  SIM["game-sim（新）<br/>确定性模拟：状态+系统+规则"]
+  DOM["game-domain（已有）<br/>语义值对象"]
+  DATA["game-data<br/>类型化内容 schema + 装载"]
+  PRES["game-present（新）<br/>中立场景/音频事件 + 后端 trait"]
+  NES["game-present-nes<br/>保真渲染后端"]
+  APU["game-audio-apu（新）<br/>保真 APU 合成后端"]
+  PACK["pack-tool<br/>ROM 提取器（NES 相关）"]
+  ORACLE["game-oracle + tools<br/>测试台 · oracle 适配器"]
+  SHELL --> PLAT
+  SHELL --> SIM
+  SHELL --> PRES
+  SHELL --> NES
+  SHELL --> APU
   SIM --> DOM
   SIM --> DATA
-  ORACLE -. 采集/对拍 .-> SIM
-  ORACLE -. 采集/对拍 .-> BACK
+  PRES --> DOM
+  NES --> PRES
+  NES --> DATA
+  APU --> PRES
+  PACK --> DATA
+  ORACLE -.-> SIM
+  ORACLE -.-> PRES
+  ORACLE -.-> NES
 ```
 
-| 现有/新增 | 目标职责 | 边界 |
-|---|---|---|
-| `game-domain`（已有） | 语义值对象与纯规则基础类型 | 零依赖、无机器概念、无屏幕坐标 |
-| 新模拟内核（建议 crate `game-sim`） | 确定性模拟、实体持有、事件产出 | 零 NES 概念、零 I/O |
-| `game-data` + `pack-tool` | 类型化内容 schema 与内容提取 | ROM 提取逻辑只在 `pack-tool` |
-| 中立呈现 crate（建议 `game-present`）+ `game-present-nes` | 场景/音频事件描述 + 保真渲染后端 | 呈现只读，不反向改模拟 |
-| 新音频 crate（建议 `game-audio`） | 音频事件、混音与后端 | 保真后端保 APU 语义 |
-| `game-platform` + `game-shell-pc` | 平台 trait 与桌面外壳 | 外壳不含游戏规则 |
-| `game-oracle` + `tools` | 表现层契约测试台、oracle 适配器 | 不属于产品路径 |
-| 旧 `game-core` / `memmap` / `ram_map` / `raw` | 过渡参考实现 | 冻结、切片替代后删除 |
+| crate | 目标职责 | 目标依赖 | 边界与处置 |
+|---|---|---|---|
+| `game-domain`（已有） | 语义值对象与纯规则基础类型 | 无 | 零依赖、无机器概念、无屏幕坐标 |
+| `game-sim`（新） | 确定性模拟、实体持有、事件产出 | `game-domain`、`game-data` | 零 NES 概念、零 I/O、不依赖平台/呈现/后端 |
+| `game-present`（新） | 中立场景与音频事件模型；`Renderer`/`AudioRenderer` trait | `game-domain` | 不引用任何具体后端类型；只读呈现 |
+| `game-present-nes`（已有，改造为后端） | 保真渲染后端（类 NES 光栅，输出现行 256×240 保真画面） | `game-present`、`game-data` | 允许 NES 渲染概念；不依赖模拟内核 |
+| `game-audio-apu`（新） | 保真音频后端（完整 APU 状态机与波形合成） | `game-present` | 允许 APU 语义；实现 `AudioRenderer` |
+| 未来现代后端 | 高分辨率/宽屏渲染、现代音频 | `game-present` | 与保真后端并列，可替换 |
+| `game-data`（已有，改造） | 类型化内容 schema、加载与校验 | 无 | 目标态零 NES 概念；NES 命名提取元数据迁入 `pack-tool`，迁移期按基线只减不增 |
+| `game-platform`（已有） | 平台 trait：时钟/输入源/视频输出/音频输出/存储 | 无 | 不含游戏规则 |
+| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data` | 唯一常规允许 NES 解析的产品侧工具 |
+| `game-shell-pc`（已有） | 组装模拟、呈现、后端与平台；窗口与帧节奏 | `game-platform`、`game-sim`、`game-present`、选定后端、`game-data` | 外壳不含游戏规则；后端选择在此完成 |
+| `game-oracle` + `tools`（已有） | 表现层契约测试台、oracle 适配器 | 新内核与后端 | 不属于产品路径；允许 NES 语义映射与地址 |
+| `game-tools`（已有） | 开发期工具 crate | 按需 | 开发工具边界，允许 NES 概念；不被产品 crate 依赖 |
+| `game-leaf`（已有） | 旧 `game-core` 的小型通用原语 | 无 | 有用原语按需迁入 `game-domain`/`game-sim` 内部模块，其余随旧核心在阶段 4 退役；新 crate 不依赖它 |
+| 旧 `game-core` / `memmap` / `ram_map` / `raw` | 过渡参考实现 | 旧依赖：`game-leaf`、`game-present-nes`、`game-data` | 冻结、不再扩展；这些旧依赖边在阶段 4 随旧核心删除；新 crate 不得依赖旧核心 |
 
 ### 3.3 现代架构原则
 
@@ -170,17 +193,21 @@ impl Player {
 
 - **确定性模拟**：固定 60Hz tick；输入按帧采样；无墙钟、无 I/O、无平台依赖；随机数显式持有种子。
 - **模拟产生事件**：音效/画面态/受击/拾取/换房等以语义事件交给呈现与音频层，反向不耦合。
-- **呈现中立**：呈现层接收只读的场景描述（地块、精灵、HUD、调色板、转场）与音频事件；后端可替换。
+- **呈现中立**：呈现层接收只读的场景描述（地块、精灵、HUD、调色板、转场）与音频事件；后端实现其 trait，可替换。
 - **内容数据驱动**：新增敌人/地形/房间改内容 schema 与数据包，不改引擎代码；内容带版本与校验。
-- **平台抽离**：时钟、输入、画面、音频、存储走 trait；`game-core` 级 crate 无平台依赖。
+- **平台抽离**：时钟、输入、画面、音频、存储走 trait；模拟与领域 crate 无平台依赖。
 - **可测试性**：规则层单元测试直接测语义；表现层契约测试在边界测可观察输出；产品测试不依赖内存布局。
 
-### 3.4 结构硬规则（后续由门禁机械检查）
+### 3.4 结构硬规则（由新门禁 `architecture-boundary` 机械检查）
 
-- `game-domain` / 模拟内核 / 中立呈现层（注释除外）不得出现：`read_ram` / `write_ram` / `read_wram` / `write_wram`、`memmap` / `ram_map` 导入、`$xxxx` 形式的 NES 地址字面量、`oam` / `ppu` / `vram` / `wram` / `nmi` / `bank` / `zero page` 等作为类型名或字段名的 NES 概念。
-- 不允许全局内存对象；实体持有自己的字段，跨实体以显式参数或事件交换；禁止 `&mut Manager` 式全局视图。
-- 模拟内核不依赖平台、呈现、数据提取；呈现不回调模拟；外壳不含规则。
-- NES 相关只允许在：`pack-tool` 提取器、`game-oracle`/`tools` 适配器、保真呈现/音频后端、以及冻结中的旧 `game-core`。
+门禁实现：`gates/architecture_boundary.py`，注册进 `gates/cli.py`（与新 crate 一起单独 commit 引入）；扫描面：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src`、`crates/game-platform/src`、`crates/game-shell/*/src` 与迁移完成后的 `crates/game-data/src`；源码测试模块同样受检（扫描代码标识符与数字字面量，注释与字符串不参与）。
+
+- **禁用标识符**（大小写不敏感，按整个标识符或蛇形片段匹配）：`read_ram`、`write_ram`、`read_wram`、`write_wram`、`memmap`、`ram_map`、`oam`、`ppu`、`vram`、`wram`、`nmi`、`bank`、`zero_page`、`zeropage`、`NesImage`、`NesStorage`、`NesMapped`、`Manager`。
+- **禁用地址字面量**：数字字面量落在 NES 内存映射区间 `0x0000–0x07FF`、`0x2000–0x2007`、`0x6000–0xFFFF` 即违规；确需的领域常量必须具名并在白名单登记理由（包含 `0x8000` 等高位 bit 掩码的非地址用途）。
+- **白名单**：`data/status/architecture_boundary_allowlist.json`（路径、命中项、领域理由、复核提交）；新增条目需单独 commit 并在 commit message 写证据，计数只减不增。
+- **豁免面**（不在扫描范围）：`crates/pack-tool/**`、`crates/game-oracle/**`、`crates/game-tools/**`、`tools/**`、保真/现代后端 crate（`game-present-nes`、`game-audio-apu` 及未来后端）、遗留 `game-core/**` 与 `game-leaf/**`。`game-data` 在迁移到类型化内容 schema 前以遗留基线记录当前命中（只减不增），清零后纳入强制扫描。
+- **依赖方向**：门禁同时检查 `Cargo.toml` 依赖白名单——新 crate 不得依赖 `game-core`/`game-leaf`/`pack-tool`/任何具体后端；`game-sim` 不得依赖 `game-platform`/`game-present`/后端；后端只依赖 `game-present`（以及渲染后端可依赖 `game-data`）；`game-platform` 零依赖。
+- **不可机械判定的整体规则**（全局内存对象、实体自持、跨实体显式传参）在每片独立复核中逐项检查；可机械判定的部分包括：新 crate 的公开接口不得暴露字节数组或绝对地址，类型名不得出现上表禁用项。
 
 ### 3.5 与 `modern-architecture-foundation.md` 的衔接
 
@@ -188,15 +215,22 @@ impl Player {
 
 ## 4. 实施路线
 
+顺序按用户定义：**先建表现层契约测试并对齐基准（阶段 0），再在契约保护下做现代化改造（阶段 1–3）**。架构现代化在阶段 1–2 与等价重写同期完成，阶段 3 是玩家可感知的机制/呈现/体验现代化。不在旧 NES 内存架构上先补完全量对齐再开新内核——旧架构路线已冻结，契约测试独立于实现。
+
 ### 阶段 0 · 表现层契约与测试台（先做）
 
-- 写 `docs/spec/presentation-contract.md`；建统一观测 schema 与比较器；接 FCEUX oracle 适配器；给现有实现接语义观测导出（仅测试适配，不改生产架构）；跑场景集并产出基线报告（哪些对齐、首分歧分类、缺口清单）；3 次重跑确定性校验；独立复核通过。
+- 写 `docs/spec/presentation-contract.md`；建统一观测 schema、映射表与比较器；接 FCEUX oracle 适配器；给现有实现接语义观测导出（仅测试适配，不改生产架构）；跑场景集并产出基线报告（哪些对齐、首分歧分类、缺口清单）；3 次重跑确定性校验；独立复核通过。
+- 建立旧架构退役账本 `docs/design/legacy-retirement-ledger.md`：
+  - **切片映射**：语义切片 → 旧模块/文件 → 旧符号/入口 → 被新实现替代的确认点。
+  - **删除单元**：文件、模块、函数符号、测试模块逐项登记；共享基础设施（`memmap`/`storage`/`ram_map`/`raw` 路由、NMI 帧组织、调度层）作为**整体退役单元**，在阶段 4 一次删除，不强行拆给单个语义切片。
+  - **现有测试去向**：对 1553 个现有测试分类——编码游戏语义/可观察行为的测试（迁移为对应切片的语义测试）与绑定旧内存布局/地址/函数的测试（只保留给旧核心，随旧核心删除）；迁移映射写入账本。
+  - **旧核心的过渡使用**：冻结为参考实现与交叉对照，旧核心内的测试继续作为旧实现的回归网直到删除；不再新增字节面批次（在途实体迁移无未提交改动，冻结于 f922c960，已完成批次保留）。
 
 ### 阶段 1 · 新架构内核第一竖切
 
-- 新建模拟内核（`game-sim`）与中立呈现层，零依赖方向：先走通“开机/标题/开始 → 第一房间玩家移动、跳跃、射击 → 中性场景 → 保真呈现后端”的竖切。
-- 断言：该竖切的表现层场景 T2 全绿、保真像素 smoke 一致；新 crate 内无 NES 概念（机械检查）；独立复核通过。
-- 旧内核不动，作为参考对照；开始记录每片替换后的删除清单。
+- 新建模拟内核（`game-sim`）、中立呈现层与保真后端接入，引入 `architecture-boundary` 门禁（单独 commit）；先走通“开机/标题/开始 → 第一房间玩家移动、跳跃、射击 → 中性场景 → 保真呈现后端”的竖切。
+- 断言：该竖切的表现层场景 T2 全绿、保真像素 smoke 一致；新 crate 无 NES 概念（机械检查）；独立复核通过。
+- 旧内核冻结；在退役账本登记本切片的替代项；可独立安全删除的旧代码可删除，不能独立删除的部分登记到阶段 4 整体退役单元。
 
 ### 阶段 2 · 等价覆盖（按语义域竖切）
 
@@ -206,38 +240,38 @@ impl Player {
 | 世界与转场 | 房间数据、滚动与相机、门、电梯、换区、地图状态 | 房间/转场规格、oracle |
 | 敌人与投射物 | 敌人 AI、生成、投射物、爆炸、拾取 | 敌人规格、bug-ledger |
 | 流程与叙事 | 标题、密码、Boss、结局、存档进度 | 流程规格、整片 TAS |
-| 音频 | 声音事件与完整 APU 语义、保真音频后端 | 声音规格、音频对拍 |
+| 音频 | 声音事件与完整 APU 语义、保真音频后端（能出声） | 声音规格、事件级触发时序对拍、人听 |
 
-每片完成判据：场景 T2 全绿 + 相关 T1 片段可通 + 独立复核 pass + 旧实现对应部分删除。阶段 2 出口：可用 TAS 整片通关（any%；100% 视整片回放现状而定）、用户看录像确认、表现层契约场景集全覆盖。
+每片完成判据：场景 T2 全绿 + 相关 T1 片段可通 + 退役账本登记（旧实现对应项标为仅交叉参考、不再扩展）+ 独立复核 pass；删除以依赖分析为准，不能独立删除的部分留给阶段 4。阶段 2 出口：新内核成为 `game-shell-pc` 默认路径；TAS any% 整片（`eien86-6725M`）走到结局、用户看录像确认；表现层契约场景集全覆盖（100% 整片按 fm2 自检缺口处理，见 §2.4）。
 
-### 阶段 3 · 现代化改造
+### 阶段 3 · 玩家可感知的现代化改造
 
 - 现代呈现后端（更高分辨率、宽屏、现代渲染）、现代音频后端；新机制、新敌人与 AI、新地形与能力锁、Boss 体验；存档/地图/输入重绑定等体验设施。
 - 现代档与保真档分离，由显式配置/档位选择；默认保真档行为与读数和原版一致；每个现代特性单独验收并复核。
 
 ### 阶段 4 · 旧架构退役与门禁切换
 
-- 删除旧 `game-core`/`memmap`/`ram_map`/`raw`/NMI 帧组织等 NES 结构；保留保真后端与测试适配器。
-- 把 `nes-map`、`no-raw-addr`、`raw-surface`、`entity_ownership`、`semantic-purity` 等字节面门禁退役，替换为表现层契约门禁 + 结构边界门禁（§3.4）+ 领域单元测试 + ROM/资产门禁。门禁改动单独提交、写证据、不得弱化判据。
+- 删除旧 `game-core`、`game-leaf`、`memmap`、`ram_map`、`raw`、NMI 帧组织等 NES 结构及整体退役单元；保留保真后端与测试适配器。
+- 把 `nes-map`、`no-raw-addr`、`raw-surface`、`entity_ownership`、`semantic-purity` 等字节面门禁退役，替换为表现层契约门禁 + `architecture-boundary` 门禁 + 领域单元测试 + ROM/资产门禁。门禁改动单独提交、写证据、不得弱化判据。
 - 更新 `AGENTS.md`、`north-star.md`、`README.md` 的权威指针与状态读数。
 
 ## 5. 门禁与治理
 
 - 完成定义：规格/证据 + 实现 + 测试（T2 场景、T1 整片）+ 独立对抗复核 pass + 用户验收（整片 TAS 录像）。
 - 门禁变更规则沿用 `AGENTS.md`：不得绕过/弱化；改动单独 commit；基线更新留痕。
-- 当前基线（2026-12-16）：`gates/cli.py status` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；workspace 测试 1553；`game-core/src` 67,334 行，其中 `memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 调用 3,309 处/70 文件。这些数字是待退役架构的度量，不是目标本身。
+- 当前基线（2026-12-16）：`gates/cli.py status` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；workspace 测试 1553；`game-core/src` 67,334 行，其中 `memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 调用 3,309 处/67 个非测试文件（测试面另计 442 处，共 3,751 处/70 文件）。这些数字是待退役架构的度量，不是目标本身。
 
 ## 6. 与既有文档、决策的关系
 
 | 文档/决策 | 关系 |
 |---|---|
 | `AGENTS.md` D1–D7 | 不冲突：Rust、先等价后现代化、ROM 真相、quirk 保真、证据纪律继续有效；D2 的“等价”判据按本文 §2 细化。待复核通过后单独更新指针。 |
-| `docs/north-star.md` | Stage A/B 框架保留；Stage A 的判据细化为表现层契约（§2）；已加更正指针。 |
+| `docs/north-star.md` | Stage A/B 框架保留；Stage A 的判据细化为表现层契约（§2），完备性矩阵降为覆盖/缺口仪器（见 §2.5）；已加更正指针。 |
 | `docs/design/modern-architecture-foundation.md` | 方向采纳，细节来源；保真投影只在 oracle/测试边界，路线由 §4 替代。 |
-| `docs/design/entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` | 冻结为历史记录；不再开新的字节面批次。已完成批次与证据保留。 |
+| `docs/design/entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` | 冻结为历史记录；不再开新的字节面批次。冻结于 `f922c960`（工作树无在途未提交改动），已完成批次与证据保留。 |
 | `docs/design/stage-b-roadmap.md` | 阶段 3 的特性清单与默认关闭/双轨规则继续有效。 |
-| `docs/design/acceptance-tas-playable.md`、`verification-model.md` | 工具与判据素材保留，并入 §2 测试台。 |
-| `docs/bug-ledger.md` | 原版 quirk 在保真档保留并登记；现代化档修复需显式裁定。 |
+| `docs/design/acceptance-tas-playable.md`、`docs/design/verification-model.md`、`docs/spec/acceptance-paradigm.md` | 工具与判据素材保留，并入 §2 测试台（音频与画面验收按 acceptance-paradigm 现行裁定）。 |
+| `docs/bug-ledger.md` | 原版 quirk 在保真档保留并登记；现代化档修复需显式裁定。`BUG-090`（旧 shell 音频 v1 桩）在阶段 2 音频切片交付后按新验收重估。 |
 
 ## 7. 风险与反模式
 
@@ -245,7 +279,7 @@ impl Player {
 |---|---|
 | 等价重写丢失行为细节 | 取证规格 + oracle 观测契约 + 竖切片；旧实现仅作参考 |
 | 测试锁死旧实现/旧地址 | 观测 schema 只含语义；地址映射只在 oracle 适配器 |
-| 双重代码期拉长 | 每片有删除清单；旧内核冻结，不再扩展 |
+| 双重代码期拉长 | 退役账本 + 旧内核冻结、不再扩展；阶段 2 出口切换默认路径 |
 | 架构过度设计 | 抽象只在有多个后端或测试需求时引入；默认不用重型框架/ECS |
 | 60Hz 性能预算 | 尽早基准化；确定性优先于并行 |
 | 现代化蔓延 | 现代档显式开关；保真档不变；每特性验收 |
