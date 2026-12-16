@@ -1,0 +1,453 @@
+"""契约清单加载/校验与规范序列化（实现规格：docs/spec/presentation-contract.md §4–§5）。"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+SCHEMA_VERSION = "presentation-contract-v1"
+OBSERVATION_MAP_VERSION = "observation-map-v1"
+SCENARIOS_VERSION = "scenarios-v1"
+TOLERANCES_VERSION = "tolerances-v1"
+
+DEFAULT_DATA_DIR = ROOT / "data" / "contract"
+
+FIELD_DOMAINS = ("player", "flow", "world", "enemy", "item", "audio", "system")
+FIELD_TYPES = ("int", "bool", "str")
+FIELD_RULES = ("ram_u8", "ram_i8", "ram_u16le", "ram_bool", "ram_bits", "derived")
+
+EVENT_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "流程": ("game_mode_changed", "ending_reached"),
+    "世界": ("room_entered", "area_changed", "door_opened", "elevator_used"),
+    "玩家动作": ("player_jumped", "player_shot", "player_missile_fired", "player_bomb_placed"),
+    "战斗": ("enemy_hit", "enemy_killed", "player_damaged", "player_died", "player_respawned"),
+    "道具": ("item_spawned", "item_collected"),
+    "音频": ("music_started", "sfx_triggered"),
+    "流程文本": ("password_submitted",),
+}
+EVENT_IDS = tuple(eid for ids in EVENT_CATEGORIES.values() for eid in ids)
+
+T1_REQUIRED_EVENTS = ("ending_reached", "area_changed", "item_collected", "enemy_killed", "room_entered")
+
+_KEBAB_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def canonical_json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def parse_addr(value: object) -> int:
+    """NES 地址：int 0..=0xFFFF 或十六进制字符串 "0x006E"。"""
+    if isinstance(value, bool):
+        raise ValueError(f"地址不能是 bool: {value!r}")
+    if isinstance(value, int):
+        addr = value
+    elif isinstance(value, str) and value.lower().startswith("0x"):
+        try:
+            addr = int(value, 16)
+        except ValueError as e:
+            raise ValueError(f"非法十六进制地址: {value!r}") from e
+    else:
+        raise ValueError(f"地址必须是 int 或 0x 十六进制字符串: {value!r}")
+    if not 0 <= addr <= 0xFFFF:
+        raise ValueError(f"地址越界: {value!r}")
+    return addr
+
+
+def mapping_version(obs_map: dict) -> str:
+    body = {k: v for k, v in obs_map.items() if k != "mapping_version"}
+    return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
+
+
+def category_of(event_id: str) -> str:
+    for category, ids in EVENT_CATEGORIES.items():
+        if event_id in ids:
+            return category
+    raise KeyError(f"未知事件 id: {event_id!r}")
+
+
+def load_manifests(data_dir: Path) -> tuple[dict, dict, dict]:
+    base = Path(data_dir)
+    obs = json.loads((base / "observation_map.json").read_text(encoding="utf-8"))
+    scenarios = json.loads((base / "scenarios.json").read_text(encoding="utf-8"))
+    tolerances = json.loads((base / "tolerances.json").read_text(encoding="utf-8"))
+    return obs, scenarios, tolerances
+
+
+def _is_kebab(value: object) -> bool:
+    return isinstance(value, str) and bool(_KEBAB_RE.match(value))
+
+
+def _nonempty_str(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _evidence_ok(value: object) -> bool:
+    return isinstance(value, list) and bool(value) and all(_nonempty_str(v) for v in value)
+
+
+def validate_observation_map(
+    obs: dict,
+    registered_rules: set[str] | None = None,
+    registered_detectors: set[str] | None = None,
+) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(obs, dict):
+        return ["observation_map 必须是对象"]
+    if obs.get("schema_version") != OBSERVATION_MAP_VERSION:
+        errs.append(f"observation_map.schema_version 应为 {OBSERVATION_MAP_VERSION}")
+    mv = obs.get("mapping_version")
+    if not isinstance(mv, str):
+        errs.append("observation_map 缺 mapping_version")
+    else:
+        expect = mapping_version(obs)
+        if mv != expect:
+            errs.append(f"mapping_version 不符：声明 {mv}，计算 {expect}")
+    fields = obs.get("fields")
+    events = obs.get("events")
+    if not isinstance(fields, list) or not fields:
+        errs.append("observation_map.fields 必须是非空列表")
+        fields = []
+    if not isinstance(events, list) or not events:
+        errs.append("observation_map.events 必须是非空列表")
+        events = []
+
+    seen_fields: set[str] = set()
+    for i, field in enumerate(fields):
+        if not isinstance(field, dict):
+            errs.append(f"fields[{i}] 必须是对象")
+            continue
+        fid = field.get("id")
+        if not isinstance(fid, str) or "." not in fid:
+            errs.append(f"fields[{i}] 缺合法 id（<域>.<名字>）")
+        else:
+            if fid in seen_fields:
+                errs.append(f"字段 id 重复: {fid}")
+            seen_fields.add(fid)
+            domain = fid.split(".", 1)[0]
+            if domain not in FIELD_DOMAINS:
+                errs.append(f"字段 {fid} 域非法: {domain}")
+        if field.get("type") not in FIELD_TYPES:
+            errs.append(f"字段 {fid} type 非法: {field.get('type')!r}")
+        oracle = field.get("oracle")
+        rule = oracle.get("rule") if isinstance(oracle, dict) else None
+        if rule not in FIELD_RULES:
+            errs.append(f"字段 {fid} oracle.rule 非法: {rule!r}")
+        elif rule != "derived":
+            if not isinstance(oracle, dict) or "addr" not in oracle:
+                errs.append(f"字段 {fid} 规则 {rule} 缺 addr")
+            else:
+                try:
+                    parse_addr(oracle["addr"])
+                except ValueError as e:
+                    errs.append(f"字段 {fid} addr 非法: {e}")
+        if rule == "ram_bits":
+            params = oracle.get("params") if isinstance(oracle, dict) else None
+            if not isinstance(params, dict) or not all(
+                isinstance(params.get(k), int) and not isinstance(params.get(k), bool)
+                for k in ("mask", "shift")
+            ):
+                errs.append(f"字段 {fid} ram_bits 需要 int 参数 mask/shift")
+        if field.get("status") != "verified":
+            errs.append(f"字段 {fid} 必须 status=verified")
+        if not _evidence_ok(field.get("evidence")):
+            errs.append(f"字段 {fid} 缺非空 evidence")
+        if registered_rules is not None and rule not in registered_rules:
+            errs.append(f"字段 {fid} rule {rule!r} 未在 oracle_adapter 注册")
+
+    seen_events: set[str] = set()
+    for i, event in enumerate(events):
+        if not isinstance(event, dict):
+            errs.append(f"events[{i}] 必须是对象")
+            continue
+        eid = event.get("id")
+        if eid not in EVENT_IDS:
+            errs.append(f"events[{i}] 事件 id 非法（不在规格 §4.5 目录）: {eid!r}")
+        if isinstance(eid, str):
+            if eid in seen_events:
+                errs.append(f"事件 id 重复: {eid}")
+            seen_events.add(eid)
+        data = event.get("data")
+        if not isinstance(data, dict) or not all(t in FIELD_TYPES for t in data.values()):
+            errs.append(f"事件 {eid} data 必须是 字段名→类型 字典（类型在 {FIELD_TYPES}）")
+        oracle = event.get("oracle")
+        detector = oracle.get("detector") if isinstance(oracle, dict) else None
+        if not _nonempty_str(detector):
+            errs.append(f"事件 {eid} 缺 oracle.detector")
+        elif registered_detectors is not None and detector not in registered_detectors:
+            errs.append(f"事件 {eid} 检测器 {detector!r} 未在 oracle_adapter 注册")
+        if event.get("status") != "verified":
+            errs.append(f"事件 {eid} 必须 status=verified")
+        if not _evidence_ok(event.get("evidence")):
+            errs.append(f"事件 {eid} 缺非空 evidence")
+
+    for category, ids in EVENT_CATEGORIES.items():
+        if not any(eid in seen_events for eid in ids):
+            errs.append(f"事件类别 {category} 未登记任何事件")
+
+    return errs
+
+
+def validate_tolerances(
+    tolerances: dict,
+    *,
+    obs: dict,
+    scenarios: dict | None = None,
+) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(tolerances, dict):
+        return ["tolerances 必须是对象"]
+    if tolerances.get("schema_version") != TOLERANCES_VERSION:
+        errs.append(f"tolerances.schema_version 应为 {TOLERANCES_VERSION}")
+    entries = tolerances.get("tolerances")
+    if not isinstance(entries, list):
+        errs.append("tolerances.tolerances 必须是列表")
+        entries = []
+    verified_events = {
+        e.get("id")
+        for e in (obs.get("events") or [])
+        if isinstance(e, dict) and e.get("status") == "verified"
+    }
+    seen: set[str] = set()
+    for i, tol in enumerate(entries):
+        if not isinstance(tol, dict):
+            errs.append(f"tolerances[{i}] 必须是对象")
+            continue
+        tid = tol.get("id")
+        if not _is_kebab(tid):
+            errs.append(f"tolerances[{i}] id 必须 kebab-case: {tid!r}")
+        elif tid in seen:
+            errs.append(f"容差 id 重复: {tid}")
+        else:
+            seen.add(tid)
+        if tol.get("kind") != "lag_window":
+            errs.append(f"容差 {tid} kind 必须为 lag_window")
+        segment = tol.get("segment")
+        if not isinstance(segment, dict):
+            errs.append(f"容差 {tid} 缺 segment")
+        else:
+            lo, hi = segment.get("from_frame"), segment.get("to_frame")
+            if not all(isinstance(v, int) and not isinstance(v, bool) for v in (lo, hi)):
+                errs.append(f"容差 {tid} segment.from_frame/to_frame 必须是 int")
+            elif not (1 <= lo <= hi):
+                errs.append(f"容差 {tid} segment 窗口非法: {lo}..{hi}")
+        events = tol.get("events")
+        if not isinstance(events, list) or not events:
+            errs.append(f"容差 {tid} events 必须是非空列表")
+        else:
+            for eid in events:
+                if eid not in verified_events:
+                    errs.append(f"容差 {tid} 引用未 verified 事件: {eid!r}")
+            if len(set(events)) != len(events):
+                errs.append(f"容差 {tid} events 有重复")
+        shift = tol.get("max_shift_frames")
+        if not isinstance(shift, int) or isinstance(shift, bool) or shift < 0:
+            errs.append(f"容差 {tid} max_shift_frames 必须是非负 int")
+        if not _nonempty_str(tol.get("reason")):
+            errs.append(f"容差 {tid} 缺 reason")
+        if not _nonempty_str(tol.get("evidence")):
+            errs.append(f"容差 {tid} 缺 evidence")
+    return errs
+
+
+def _effective_frame_range(
+    scenario: dict,
+    *,
+    repo_root: Path,
+) -> tuple[int, int, list[str]]:
+    """按输入种类返回 (start_frame, end_frame, errors)，顺带检查清单声明。"""
+    errs: list[str] = []
+    sid = scenario.get("id", "?")
+    inp = scenario.get("input")
+    if not isinstance(inp, dict):
+        return 1, 0, [f"场景 {sid} 缺 input"]
+    kind = inp.get("kind")
+    file = inp.get("file")
+    if kind not in ("scenario_case", "movie_slice"):
+        return 1, 0, [f"场景 {sid} input.kind 非法: {kind!r}"]
+    if not _nonempty_str(file):
+        return 1, 0, [f"场景 {sid} input.file 缺失"]
+    path = Path(repo_root) / file
+    if not path.is_file():
+        return 1, 0, [f"场景 {sid} 输入文件不存在: {file}"]
+    start, end = inp.get("start_frame"), inp.get("end_frame")
+    if kind == "scenario_case":
+        try:
+            from scenario_run import parse_scenario
+
+            frames = parse_scenario(path).get("frames")
+        except Exception as e:  # noqa: BLE001 - 解析失败一律记清单错误
+            return 1, 0, [f"场景 {sid} 输入 DSL 解析失败: {e}"]
+        if not isinstance(frames, int) or frames <= 0:
+            return 1, 0, [f"场景 {sid} 输入 DSL 缺正整数 frames"]
+        if start is not None or end is not None:
+            if start != 1 or end != frames:
+                errs.append(f"场景 {sid} scenario_case 的 start_frame/end_frame 必须为 1/{frames}，或省略")
+        return 1, frames, errs
+    if not (isinstance(start, int) and not isinstance(start, bool)):
+        errs.append(f"场景 {sid} movie_slice 必须显式给出 int start_frame")
+        return 1, 0, errs
+    if not (isinstance(end, int) and not isinstance(end, bool)):
+        errs.append(f"场景 {sid} movie_slice 必须显式给出 int end_frame")
+        return 1, 0, errs
+    if not (1 <= start <= end):
+        errs.append(f"场景 {sid} movie_slice 帧范围非法: {start}..{end}")
+    return start, end, errs
+
+
+def validate_scenarios(
+    scenarios: dict,
+    obs: dict,
+    tolerances: dict,
+    *,
+    data_dir: Path,
+    repo_root: Path,
+) -> list[str]:
+    del data_dir  # 清单交叉检查只用传入的已加载对象
+    errs: list[str] = []
+    if not isinstance(scenarios, dict):
+        return ["scenarios 必须是对象"]
+    if scenarios.get("schema_version") != SCENARIOS_VERSION:
+        errs.append(f"scenarios.schema_version 应为 {SCENARIOS_VERSION}")
+    items = scenarios.get("scenarios")
+    if not isinstance(items, list):
+        errs.append("scenarios.scenarios 必须是列表")
+        return errs
+
+    verified_fields = {
+        f.get("id")
+        for f in (obs.get("fields") or [])
+        if isinstance(f, dict) and f.get("status") == "verified"
+    }
+    verified_events = {
+        e.get("id")
+        for e in (obs.get("events") or [])
+        if isinstance(e, dict) and e.get("status") == "verified"
+    }
+    tol_entries = tolerances.get("tolerances") if isinstance(tolerances, dict) else []
+    tol_ids = {
+        t.get("id") for t in (tol_entries or []) if isinstance(t, dict)
+    }
+    has_ending_kind = "flow.ending_kind" in verified_fields
+
+    seen: set[str] = set()
+    for i, sc in enumerate(items):
+        if not isinstance(sc, dict):
+            errs.append(f"scenarios[{i}] 必须是对象")
+            continue
+        sid = sc.get("id")
+        if not _is_kebab(sid):
+            errs.append(f"scenarios[{i}] id 必须 kebab-case: {sid!r}")
+        elif sid in seen:
+            errs.append(f"场景 id 重复: {sid}")
+        else:
+            seen.add(sid)
+        if not _nonempty_str(sc.get("title")) or not _nonempty_str(sc.get("purpose")):
+            errs.append(f"场景 {sid} 需要非空 title/purpose")
+        tier = sc.get("tier")
+        if tier not in ("T1", "T2"):
+            errs.append(f"场景 {sid} tier 非法: {tier!r}")
+        if sc.get("profile") != "fidelity":
+            errs.append(f"场景 {sid} profile 必须为 fidelity")
+
+        start, end, inp_errs = _effective_frame_range(sc, repo_root=repo_root)
+        errs.extend(inp_errs)
+
+        obs_fields = sc.get("observe_fields")
+        obs_events = sc.get("observe_events")
+        if not isinstance(obs_fields, list) or not all(isinstance(x, str) for x in obs_fields):
+            errs.append(f"场景 {sid} observe_fields 必须是字符串列表")
+            obs_fields = []
+        if not isinstance(obs_events, list) or not all(isinstance(x, str) for x in obs_events):
+            errs.append(f"场景 {sid} observe_events 必须是字符串列表")
+            obs_events = []
+        if not obs_fields and not obs_events:
+            errs.append(f"场景 {sid} observe_fields/observe_events 至少一项非空")
+        for fid in obs_fields:
+            if fid not in verified_fields:
+                errs.append(f"场景 {sid} 引用未 verified 字段: {fid}")
+        for eid in obs_events:
+            if eid not in verified_events:
+                errs.append(f"场景 {sid} 引用未 verified 事件: {eid}")
+
+        checkpoints = sc.get("checkpoints")
+        if not isinstance(checkpoints, list) or not all(
+            isinstance(c, int) and not isinstance(c, bool) for c in checkpoints
+        ):
+            errs.append(f"场景 {sid} checkpoints 必须是 int 列表")
+            checkpoints = []
+        else:
+            if any(b <= a for a, b in zip(checkpoints, checkpoints[1:])):
+                errs.append(f"场景 {sid} checkpoints 必须严格升序且唯一")
+            for c in checkpoints:
+                if not (start <= c <= end):
+                    errs.append(f"场景 {sid} 检查点 {c} 不在帧范围 {start}..{end}")
+
+        ids = sc.get("tolerance_ids")
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+            errs.append(f"场景 {sid} tolerance_ids 必须是字符串列表")
+            ids = []
+        for tid in ids:
+            if tid not in tol_ids:
+                errs.append(f"场景 {sid} 引用不存在的容差: {tid}")
+
+        if (ids or tier == "T1") and end not in checkpoints:
+            errs.append(f"场景 {sid} 使用容差或 T1 时 checkpoints 必须含 end_frame={end}")
+
+        alignment = sc.get("oracle_alignment")
+        if alignment is not None:
+            kind = sc.get("input", {}).get("kind") if isinstance(sc.get("input"), dict) else None
+            if kind != "scenario_case":
+                errs.append(f"场景 {sid} movie_slice 不得登记 oracle_alignment")
+            if not isinstance(alignment, dict):
+                errs.append(f"场景 {sid} oracle_alignment 必须是对象")
+            else:
+                pre = alignment.get("pre_roll_frames")
+                if not isinstance(pre, int) or isinstance(pre, bool) or pre < 0:
+                    errs.append(f"场景 {sid} oracle_alignment.pre_roll_frames 必须是非负 int")
+                elif pre > 0:
+                    if not _nonempty_str(alignment.get("evidence")):
+                        errs.append(f"场景 {sid} pre_roll_frames={pre} 非零必须附 evidence")
+                extra = set(alignment) - {"pre_roll_frames", "evidence"}
+                if extra:
+                    errs.append(f"场景 {sid} oracle_alignment 有未知键: {sorted(extra)}")
+
+        if tier == "T1":
+            missing = [e for e in T1_REQUIRED_EVENTS if e not in obs_events]
+            if missing:
+                errs.append(f"场景 {sid} T1 缺必备事件: {','.join(missing)}")
+            if "flow.mode" not in obs_fields:
+                errs.append(f"场景 {sid} T1 的 observe_fields 必须含 flow.mode")
+            if has_ending_kind and "flow.ending_kind" not in obs_fields:
+                errs.append(f"场景 {sid} T1 的 observe_fields 必须含已登记的 flow.ending_kind")
+            if not any(
+                (f.startswith("player.") or f.startswith("flow.")) and f != "flow.mode"
+                for f in obs_fields
+            ):
+                errs.append(
+                    f"场景 {sid} T1 的 observe_fields 除 flow.mode 外还需至少一个 player./flow. 字段"
+                )
+    return errs
+
+
+def validate_manifests(
+    obs: dict,
+    scenarios: dict,
+    tolerances: dict,
+    *,
+    data_dir: Path,
+    repo_root: Path,
+    registered_rules: set[str] | None = None,
+    registered_detectors: set[str] | None = None,
+) -> list[str]:
+    errs = validate_observation_map(obs, registered_rules, registered_detectors)
+    errs += validate_tolerances(tolerances, obs=obs, scenarios=scenarios)
+    errs += validate_scenarios(scenarios, obs, tolerances, data_dir=data_dir, repo_root=repo_root)
+    return errs
