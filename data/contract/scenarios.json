@@ -48,7 +48,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "密码输入流程（Justin Bailey 密码）。",
+      "notes": "密码输入流程（Justin Bailey 密码）。WP0.3 实测：pre_roll P=0/4/16 下 game_mode_changed 均为 oracle 1196 / impl 1192（4 帧差不是可解释预热相位），登记缺口、不进入 T2 基线。",
       "observe_events": [
         "game_mode_changed",
         "password_submitted",
@@ -289,7 +289,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "notes": "WP0.3 实测相位对齐（未登记非零 pre_roll）：P=0 与 P=16 下 game_mode_changed 351、area_changed 1205、room_entered 1500 与 impl 一致；启动瞬态额外事件（area 352、room 9@358/255@360）与初始 RAM 0xFF vs 0 属语义差，见基线报告。",
       "observe_events": [
         "game_mode_changed",
         "room_entered",
@@ -323,7 +323,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "notes": "WP0.3 实测相位对齐（未登记非零 pre_roll）：P=0 与 P=16 下 game_mode_changed 351、area_changed 1205 与 impl 一致；启动瞬态额外事件（area 352、room 9@358/255@360）属语义差，见基线报告。",
       "observe_events": [
         "game_mode_changed",
         "room_entered",
@@ -357,7 +357,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "输入冲突目录边界：用于机制性输入/冲突场景，相位对齐待 WP0.3 实测；未对齐前不入 T2 基线",
+      "notes": "输入冲突目录边界：用于机制性输入/冲突场景。WP0.3 实测相位对齐 pre_roll_frames=16（P=0 标题未就绪吞键、P=20 位移早 4 帧）；残余启动瞬态与 room 值差见基线报告。",
       "observe_events": [
         "game_mode_changed",
         "player_jumped",
@@ -374,6 +374,10 @@
         "world.area",
         "world.room"
       ],
+      "oracle_alignment": {
+        "evidence": "docs/findings/presentation-contract-phase.md#input-conflict",
+        "pre_roll_frames": 16
+      },
       "profile": "fidelity",
       "purpose": "机制性输入/冲突边界场景",
       "tier": "T2",

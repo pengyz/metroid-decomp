@@ -254,3 +254,14 @@ def test_scenario_case_frame_range_rejects_bool_and_float():
                 sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT
             )
             assert any("start_frame/end_frame 必须是 int" in e for e in errs), (bad, field, errs)
+
+
+def test_phase_evidence_and_movie_slice_alignment_rules():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    for s in sc["scenarios"]:
+        align = s.get("oracle_alignment")
+        if align and align.get("pre_roll_frames", 0) > 0:
+            assert s["input"]["kind"] == "scenario_case"
+            assert align.get("evidence")
+        if s["input"]["kind"] == "movie_slice":
+            assert not align or align.get("pre_roll_frames", 0) == 0

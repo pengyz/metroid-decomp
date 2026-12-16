@@ -1607,7 +1607,7 @@ git commit -m "feat(contract): 输入转换与实现侧采集编排（WP0.4）"
 - Consumes: `oracle_driver.capture_oracle`、`oracle_adapter`、`schema.validate_manifests`。
 - Produces: 相位实测结论 + `scenarios.json` 的 `oracle_alignment`/`notes`；`docs/findings/presentation-contract-phase.md`。
 
-- [ ] **Step 1: 写失败测试**（`tools/tests/test_contract_manifests.py` 追加）
+- [x] **Step 1: 写失败测试**（`tools/tests/test_contract_manifests.py` 追加）
 
 ```python
 def test_phase_evidence_and_movie_slice_alignment_rules():
@@ -1621,20 +1621,20 @@ def test_phase_evidence_and_movie_slice_alignment_rules():
             assert not align or align.get("pre_roll_frames", 0) == 0
 ```
 
-- [ ] **Step 2: 实测 4 案相位**
+- [x] **Step 2: 实测 4 案相位**
 
 对场景 `password-justin`、`input-conflict`、`elev-norf-room-load`、`elev-norfair-transition`：
 - 临时把场景的 `oracle_alignment.pre_roll_frames` 设 0、1、2、…（以 `DEFAULT_START=28` 历史经验与 `docs/findings/fceux-capture-input-fix.md` 为起点；每次只改一个场景，跑完恢复），用 `run.py capture-oracle <id> --out /tmp/phase/<id>/p<N>` 采集，检查已知锚帧（例如 `password-justin` 的密码提交/进游戏帧、两电梯案已知 `press start 310/350`）在 oracle 流中的本地帧位置是否与 impl 语义对齐。
 - 能用非负 `pre_roll_frames` 复现可解释相位差 ⇒ 在 `scenarios.json` 中给该场景写 `oracle_alignment: {"pre_roll_frames": P, "evidence": "docs/findings/presentation-contract-phase.md#..."}`；不能 ⇒ 不加 `oracle_alignment`，`notes` 写明缺口（不进入 T2 基线），记录全部试过的 P 与失败原因。
 - 把命令、P、观测到的帧差异、结论写入 `docs/findings/presentation-contract-phase.md`（A/B 级证据，引用 FCEUX trace 帧/字段值）。**不得**引入未登记相位字段或沿用旧 `--shift`。
 
-- [ ] **Step 3: T1 any% oracle 输入路径实测**
+- [x] **Step 3: T1 any% oracle 输入路径实测**
 
 - Run: `python3 tools/contract/run.py capture-oracle t1-any-6725m`（28,690 帧；首次可能耗时较长，确保超时余量≥900s）。
 - 期望产出 `analysis/contract/t1-any-6725m/oracle.jsonl`，header `frames=28690`、`input.file=movies/eien86-6725M.inputlog`、sha 为文件实际 hash；若 oracle 流在结尾报告未达 `ending_reached`，记录实测结果与缺口（不伪造通过）；若运行时 FCEUX Lua 逐帧注入在该长度下不可行（超时/OOM），在 `presentation-contract-phase.md` 记录并登记缺口（验收项 9 允许「登记缺口」路径），不得静默裁剪帧。
 - 更新 `docs/findings/presentation-contract-phase.md` 与 `scenarios.json`（如发现锚帧错误，修 `t1-any-6725m` 的 `start/end` 或映射并提交说明）。
 
-- [ ] **Step 4: 测试与提交**
+- [x] **Step 4: 测试与提交**
 
 Run（清单测试，Task 9）: `python3 -m pytest tools/tests/test_contract_manifests.py -v`
 Run: `python3 tools/contract/run.py check`
