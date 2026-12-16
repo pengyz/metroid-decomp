@@ -41,3 +41,11 @@
 
 - 复核链：`71449b3d` 对 `v-wp56` **fail**（5 阻断：`runtime` 位置错误、`sound/addrs` 路径不存在、`ui/` 整域漏登记、game-leaf/game-oracle/game-present-nes 测试分类缺失、测试数 1560 过期）→ `45e31ecc`（逐项修复；测试数 1564 且注明 1553→1560→1564 来源）→ **终审 verdict: pass（无阻断）**。
 - 复核要点：`runtime`/`sound mod addrs`/`apu.rs` 路径核实、`ui/{hud,password}.rs` 登记、§5 四类测试归类与 crate 计数复算 1376/66/16/19/11/18/7/31/20=1564、1560→1564 来源与 `71449b3d` 快照一致；未改门禁/阈值。非阻断：`game-oracle` 退役口径与宪章 WP4.1 的措辞张力留待阶段 4 同步；基线报告措辞可按需再订正。
+
+## WP0.7（Task 12：阶段 0 出口验收）
+
+- 独立 verifier `v-wp07` 对 `1bc1d156`（阶段 0 收口 HEAD）复核：**VERDICT: pass，无阻断**。
+- 九条（spec §8.2）逐条独立核验均通过：`run.py check` rc=0 且 34 个 evidence 锚/`mapping_version` 复算一致；`selftest` 93 passed/1 deselected、pytest 94 passed，七向量/`not_covered`/`error`/退出码齐全；oracle `boot-title-start` 3 次与独立重采 stream sha `e9bbdac0…21b8` 一致、raw 474,820 B 保留、watch 外地址 `0x001D/0x001F/0x005A` 已产出；电梯两案 P=0/P=16 关键锚实测与 phase finding 一致、password 4 帧差登记缺口；impl 3 次一致、`run.py run door-transition` 端到端复现首分歧 `state_mismatch flow.mode@600`、`cargo test --workspace` 1564、`gates check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；基线报告/账本/复核记录真实；`62fc283a..HEAD` 31 文件未碰 `gates/`、产物不入库；T1 流 28,690 帧缺口如实登记。
+- 变异抽验（独立 worktree）：比较器分类、`lag_window` 容差、mapping_version 校验、地址映射、事件检测、T1 判定、`--runs` 确定性、`not_covered` 分类均能使测试变红；地址隔离结论成立（Rust 侧只用量语义访问器，不读映射；Python 地址只在 oracle_adapter）。
+- `gates/cli.py all` 两条失败经独立复现确认为阶段 0 之前既存问题：README（最后改 `8d09960e` 12-04）缺 `dependency-direction`（注册表 29 vs README 28）；本地 ignored `shots_rust/*.divergences.json`（mtime 12-14/15）0xCB96 与 `data/status/handler_touchlist.json` 0xCBAC 不一致。阶段 0 未改 gates/README、shots_rust、handler_touchlist；不阻断阶段 0（§8.2 #8 要求 `check` 无新增失败），但不应声称 `all` 全绿。
+- 非阻断项处理：`header.schema_version` 负例测试补齐（`test_validate_stream_header_errors` 增 `schema_version="presentation-contract-v0"`；变异删校验后测试变红）；验收命令应保留 `--build 0bc53ecb`（缺省 `emitter.build="unknown"` 只改变 header 元数据不改行为）；Task 12 Step3/Step4 待勾选/汇报。

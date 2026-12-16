@@ -153,6 +153,9 @@ def test_validate_stream_header_errors():
     assert schema.validate_stream(
         dict(good, alignment={"pre_roll_frames": 0, "extra": 1}), fs, sc, obs
     )
+    assert schema.validate_stream(
+        dict(good, schema_version="presentation-contract-v0"), fs, sc, obs
+    )
 
 
 def test_stream_sha256_is_deterministic_and_canonical():
