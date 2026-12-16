@@ -1,0 +1,12 @@
+[package]
+name = "game-present"
+version = "0.1.0"
+edition = "2021"
+
+# 呈现层（中立）：只声明场景/视口数据与 Renderer trait，不依赖具体后端；
+# 后端 crate（如 game-present-nes）实现 Renderer，由 shell 组装。
+[dependencies]
+game-domain = { path = "../game-domain" }
+
+[lib]
+name = "game_present"

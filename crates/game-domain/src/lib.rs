@@ -10,17 +10,26 @@
 //! - **不含屏幕坐标**：本层只有世界格与范围；视口、缩放、裁剪属呈现层。
 //! - **纯数据 + 纯函数**：无 I/O、无时钟、无随机源、无全局可变状态。
 //!
-//! 首卡（D0）只落最小类型集：身份、能力、进度、世界格与范围。房间连接图、内容包与存档
-//! schema 由后续卡补齐。
+//! 首卡（D0）落最小类型集；阶段 1 增输入/模式/玩家/事件/房间格语义值对象。
 
 #![forbid(unsafe_code)]
 
 pub mod ability;
+pub mod event;
 pub mod ids;
+pub mod input;
+pub mod mode;
+pub mod player;
 pub mod progress;
+pub mod room;
 pub mod world;
 
 pub use ability::AbilitySet;
+pub use event::GameEvent;
 pub use ids::{AreaId, EntityId, RoomKey};
+pub use input::{Buttons, InputFrame};
+pub use mode::Mode;
+pub use player::{Facing, Health, PlayerAction, Position};
 pub use progress::Progress;
+pub use room::{RoomCell, RoomLayout, TileRef};
 pub use world::{MapCell, WorldExtent};

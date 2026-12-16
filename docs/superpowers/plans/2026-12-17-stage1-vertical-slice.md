@@ -106,20 +106,20 @@
 - `gates/README.md` 增 `### architecture-boundary` 节（判据、基线/白名单、扫描面、豁免；引用宪章 §3.4）并更新 `dependency-direction` 节（新 crate 与子表修复）。
 
 **Steps (Task 1):**
-- [ ] Step 1: `python3 gates/cli.py status` 记录基线（当前 PASS=25/FAIL=0/SKIP=3/TOLERATED=1）。
-- [ ] Step 2: 先写 `tools/tests/test_architecture_boundary.py`（至少 6 测）：
+- [x] Step 1: `python3 gates/cli.py status` 记录基线（当前 PASS=25/FAIL=0/SKIP=3/TOLERATED=1）。
+- [x] Step 2: 先写 `tools/tests/test_architecture_boundary.py`（至少 6 测）：
   - `test_scan_ignores_comments_and_strings_but_hits_code_identifiers`（注释/字符串内的 `ppu`/`vram` 不命中；代码中 `let vram = 1;` 命中）；
   - `test_hex_address_ranges`（`0x0400`/`0x6000`/`0xFFFF` 命中；`0x1_0002`/`0x10000`/十进制 1024 不命中）；
   - `test_strict_dir_hit_fails`（临时根 `crates/game-sim/src/lib.rs` 命中 → FAIL；空 → PASS）；
   - `test_legacy_baseline_count_must_not_increase`（基线 1 次；文件 2 次 → FAIL；1 次 → PASS；新路径命中 → FAIL；白名单条目豁免）；
   - `test_cargo_subtable_dependency_edge_is_read`（临时 `Cargo.toml` 用 `[dependencies.game-data] path=...`，`gates.cli._cargo_manifest_edges` 返回该依赖；`[dependencies.game-core]` 在 `game-sim` 下被 `evaluate_dependency_direction` 判违规；`game-present-nes` 依赖 `game-data` 不违规）；
   - `test_baseline_and_allowlist_schema`（必需字段/类型）。
-- [ ] Step 3: 实现 `gates/architecture_boundary.py`（注释/字符串分词器、命中扫描、基线/白名单加载与比较、`evaluate_architecture_boundary`、`write_baseline`、`python3 gates/architecture_boundary.py --write-baseline` CLI）。
-- [ ] Step 4: 更新 `gates/cli.py`（依赖表、子表解析、门禁注册）与 `gates/README.md`；把 `crates/game-domain/src/world.rs` 的 `0xFFFF`/`u16::MAX` 改为 `u16::MAX`（`clamp_add` 与测试期望不变）。
-- [ ] Step 5: 生成基线 `python3 gates/architecture_boundary.py --write-baseline`，写入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；白名单初始 `{"schema":"architecture-boundary-allowlist-v1","entries":[]}`；检查基线不含 `STRICT_DIRS` 条目且覆盖 `LEGACY_DIRS` 当前命中。
-- [ ] Step 6: 跑 `python3 -m pytest tools/tests/test_architecture_boundary.py -q`、`python3 gates/cli.py report-only --gate dependency-direction --json`（或 `check` 的 dependency-direction 行）、`python3 gates/cli.py check`（新门 PASS、无新增失败、无静默跳过；记录新 PASS 计数与耗时）、`cargo test -p game-domain`。
-- [ ] Step 7: 派独立 verifier `v-wp1-gate` 复核 Task 1（只读 + 变异抽验：注释内命中不误报、新 crate 命中必红、基线计数+1 必红、子表可读、`dependency-direction` 违规必红）；verdict=pass 才继续。
-- [ ] Step 8: **单独 commit**（不得混功能代码）：`gate(arch): 新增 architecture-boundary 门禁并更新阶段 1 依赖方向`；正文写证据（passed 测试、基线快照日期、依赖表变更）+ `Evidence:`/`Confidence:`。
+- [x] Step 3: 实现 `gates/architecture_boundary.py`（注释/字符串分词器、命中扫描、基线/白名单加载与比较、`evaluate_architecture_boundary`、`write_baseline`、`python3 gates/architecture_boundary.py --write-baseline` CLI）。
+- [x] Step 4: 更新 `gates/cli.py`（依赖表、子表解析、门禁注册）与 `gates/README.md`；把 `crates/game-domain/src/world.rs` 的 `0xFFFF`/`u16::MAX` 改为 `u16::MAX`（`clamp_add` 与测试期望不变）。
+- [x] Step 5: 生成基线 `python3 gates/architecture_boundary.py --write-baseline`，写入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；白名单初始 `{"schema":"architecture-boundary-allowlist-v1","entries":[]}`；检查基线不含 `STRICT_DIRS` 条目且覆盖 `LEGACY_DIRS` 当前命中。
+- [x] Step 6: 跑 `python3 -m pytest tools/tests/test_architecture_boundary.py -q`、`python3 gates/cli.py report-only --gate dependency-direction --json`（或 `check` 的 dependency-direction 行）、`python3 gates/cli.py check`（新门 PASS、无新增失败、无静默跳过；记录新 PASS 计数与耗时）、`cargo test -p game-domain`。
+- [x] Step 7: 派独立 verifier `v-wp1-gate` 复核 Task 1（只读 + 变异抽验：注释内命中不误报、新 crate 命中必红、基线计数+1 必红、子表可读、`dependency-direction` 违规必红）；verdict=pass 才继续。
+- [x] Step 8: **单独 commit**（不得混功能代码）：`gate(arch): 新增 architecture-boundary 门禁并更新阶段 1 依赖方向`；正文写证据（passed 测试、基线快照日期、依赖表变更）+ `Evidence:`/`Confidence:`。
 
 ---
 
@@ -169,10 +169,10 @@
 - 层登记：`game-sim` 层 `game`、`game-present` 层 `domain`（`proof` 指向 `docs/spec/modern-kernel-foundation.md`、`admission` 用现有 `tools/scenarios` 与 `shots_fceux/gen1/matrix.json`）。
 
 **Steps (Task 2):**
-- [ ] Step 1: 先写 `game-domain` 与 `game-present` 的 `#[cfg(test)]` 单元测试（结构体字段/`Buttons::none`、`RoomLayout::cell` 边界与 `is_passable`、`TileGrid`/`Scene`/`Frame` 构造、`Renderer` 可被测试桩实现——确认 trait 不引后端类型）。
-- [ ] Step 2: 写 `game-domain` 五个新模块与 `lib.rs` 导出；写 `game-present` crate；写 `game-sim` 骨架与 root `Cargo.toml` members。
-- [ ] Step 3: 更新 `data/status/layer-ledger.json`（两条新层条目）。
-- [ ] Step 4: 跑 `cargo test -p game-domain -p game-present -p game-sim`、`python3 gates/cli.py check`（architecture-boundary 应 PASS：新 crate 零命中；dependency-direction 应 PASS：新 crate 仅允许依赖）、`python3 gates/cli.py report-only --gate layer-ledger`（应 PASS/或记录）。
+- [x] Step 1: 先写 `game-domain` 与 `game-present` 的 `#[cfg(test)]` 单元测试（结构体字段/`Buttons::none`、`RoomLayout::cell` 边界与 `is_passable`、`TileGrid`/`Scene`/`Frame` 构造、`Renderer` 可被测试桩实现——确认 trait 不引后端类型）。
+- [x] Step 2: 写 `game-domain` 五个新模块与 `lib.rs` 导出；写 `game-present` crate；写 `game-sim` 骨架与 root `Cargo.toml` members。
+- [x] Step 3: 更新 `data/status/layer-ledger.json`（两条新层条目）。
+- [x] Step 4: 跑 `cargo test -p game-domain -p game-present -p game-sim`、`python3 gates/cli.py check`（architecture-boundary 应 PASS：新 crate 零命中；dependency-direction 应 PASS：新 crate 仅允许依赖）、`python3 gates/cli.py report-only --gate layer-ledger`（应 PASS/或记录）。
 - [ ] Step 5: 派 `v-wp11` 独立复核 WP1.1（Task 1 gate + Task 2 骨架/边界方向）：确认无 NES 概念、依赖方向符合宪章、边界门禁新 crate 零命中且 legacy 基线只减不增、门禁单独 commit、任务测试真实；verdict=pass 才继续。
 - [ ] Step 6: 提交 `feat(domain): 阶段 1 领域值对象与中立呈现骨架`（`Evidence`/`Confidence`）；提交后进入 WP1.2。
 

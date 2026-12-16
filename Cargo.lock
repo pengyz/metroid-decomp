@@ -203,6 +203,13 @@ name = "game-platform"
 version = "0.1.0"
 
 [[package]]
+name = "game-present"
+version = "0.1.0"
+dependencies = [
+ "game-domain",
+]
+
+[[package]]
 name = "game-present-nes"
 version = "0.1.0"
 dependencies = [
@@ -216,6 +223,14 @@ dependencies = [
  "game-core",
  "game-platform",
  "minifb",
+]
+
+[[package]]
+name = "game-sim"
+version = "0.1.0"
+dependencies = [
+ "game-data",
+ "game-domain",
 ]
 
 [[package]]

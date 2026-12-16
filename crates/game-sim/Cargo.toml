@@ -1,0 +1,13 @@
+[package]
+name = "game-sim"
+version = "0.1.0"
+edition = "2021"
+
+# 模拟内核（阶段 1 竖切）：只依赖领域模型与只读内容数据；
+# 不依赖平台/呈现/旧核心；后续 Task 增 content/flow/player/sim 模块。
+[dependencies]
+game-domain = { path = "../game-domain" }
+game-data = { path = "../game-data" }
+
+[lib]
+name = "game_sim"

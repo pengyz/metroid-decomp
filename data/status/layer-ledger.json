@@ -111,6 +111,28 @@
         "scenario_pool": "tools/scenarios",
         "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
       }
+    },
+    {
+      "id": "game-sim",
+      "layer": "game",
+      "proof": "docs/spec/modern-kernel-foundation.md",
+      "date": "2026-12-17",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
+      "id": "game-present",
+      "layer": "domain",
+      "proof": "docs/spec/modern-kernel-foundation.md",
+      "date": "2026-12-17",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
     }
   ]
 }
