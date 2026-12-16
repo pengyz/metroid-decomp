@@ -104,7 +104,8 @@
         "enemy_type": "int"
       },
       "evidence": [
-        "refs/m1disasm/SRC/constants_ram.asm:125-152"
+        "refs/m1disasm/SRC/constants_ram.asm:125-152",
+        "refs/m1disasm/SRC/constants.asm:135-142"
       ],
       "id": "enemy_killed",
       "meaning": "敌人击杀",
@@ -162,7 +163,9 @@
     {
       "evidence": [
         "docs/spec/core-state-machine.md:22",
-        "refs/m1disasm/SRC/constants_ram.asm:499"
+        "refs/m1disasm/SRC/constants_ram.asm:499",
+        "docs/spec/ending-routine.md:27",
+        "refs/m1disasm/SRC/constants_ram.asm:501"
       ],
       "id": "flow.mode",
       "meaning": "模式：title/game/password/ending（由 GameMode/TitleRoutine/AtEnding 派生）",
@@ -289,6 +292,6 @@
       "type": "int"
     }
   ],
-  "mapping_version": "27ec52332b710c55d681e22d4024f72f8b868edd13218865da2542b6719f7bb2",
+  "mapping_version": "4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394",
   "schema_version": "observation-map-v1"
 }

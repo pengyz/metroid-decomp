@@ -38,9 +38,9 @@ class RawFrame:
     wram: dict[int, int] = field(default_factory=dict)
 
     def read_u8(self, addr: int) -> int | None:
-        value = self.ram.get(addr)
-        if value is not None:
-            return value
+        # 原始采集帧只有实际采到的地址；按 NES 地址区域分派，越区命中不算数。
+        if addr < 0x2000:
+            return self.ram.get(addr)
         return self.wram.get(addr)
 
     def read_u16le(self, addr: int) -> int | None:
@@ -72,9 +72,7 @@ def _mode(raw: RawFrame) -> str:
     game_mode = _careful(0x001D, raw)
     if game_mode == 0:
         return "game"
-    title_routine = raw.read_u8(0x001F)
-    # 缺 TitleRoutine 字节时按「非结局」处理（TitleRoutine 不在流里是首帧正常形态）；
-    # 0x001D 必在采集地址表内，缺它才 fail-loud。
+    title_routine = _title_routine(raw)
     if title_routine == 0x1D:
         return "ending"
     return "title"

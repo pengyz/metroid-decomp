@@ -241,6 +241,8 @@ def validate_tolerances(
         events = tol.get("events")
         if not isinstance(events, list) or not events:
             errs.append(f"容差 {tid} events 必须是非空列表")
+        elif not all(isinstance(eid, str) for eid in events):
+            errs.append(f"容差 {tid} events 必须是非空字符串列表")
         else:
             for eid in events:
                 if eid not in verified_events:
@@ -404,16 +406,18 @@ def validate_scenarios(
         alignment = sc.get("oracle_alignment")
         if alignment is not None:
             kind = sc.get("input", {}).get("kind") if isinstance(sc.get("input"), dict) else None
-            if kind != "scenario_case":
-                errs.append(f"场景 {sid} movie_slice 不得登记 oracle_alignment")
             if not isinstance(alignment, dict):
                 errs.append(f"场景 {sid} oracle_alignment 必须是对象")
             else:
                 pre = alignment.get("pre_roll_frames")
                 if not isinstance(pre, int) or isinstance(pre, bool) or pre < 0:
                     errs.append(f"场景 {sid} oracle_alignment.pre_roll_frames 必须是非负 int")
-                elif pre > 0:
-                    if not _nonempty_str(alignment.get("evidence")):
+                else:
+                    if kind != "scenario_case" and pre != 0:
+                        errs.append(
+                            f"场景 {sid} movie_slice 不得登记非零 oracle_alignment（pre_roll_frames 必须为 0 或省略）"
+                        )
+                    if pre > 0 and not _nonempty_str(alignment.get("evidence")):
                         errs.append(f"场景 {sid} pre_roll_frames={pre} 非零必须附 evidence")
                 extra = set(alignment) - {"pre_roll_frames", "evidence"}
                 if extra:

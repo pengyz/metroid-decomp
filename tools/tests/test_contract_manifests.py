@@ -1,4 +1,5 @@
 from __future__ import annotations
+import subprocess
 import sys
 from pathlib import Path
 
@@ -84,10 +85,61 @@ def test_t1_scenario_requires_events_and_end_frame():
     sc = toy_scenarios()
     s = sc["scenarios"][0]
     s["tier"] = "T1"
+    s["input"] = {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 100}
     s["observe_events"] = ["ending_reached"]  # 缺 area_changed/item_collected/enemy_killed/room_entered
-    s["checkpoints"] = [100]  # 缺 end_frame
+    s["checkpoints"] = [99]  # 缺 end_frame=100
     errs = schema.validate_scenarios(sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT)
-    assert any("ending_reached" in e or "area_changed" in e for e in errs)
+    assert any("T1 缺必备事件" in e and "area_changed" in e for e in errs)
+    assert any("checkpoints 必须含 end_frame=100" in e for e in errs)
+
+
+def test_t1_requires_flow_mode_and_player_field():
+    obs = toy_map()
+    tol = toy_tolerances()
+    sc = toy_scenarios()
+    s = sc["scenarios"][0]
+    s["tier"] = "T1"
+    s["input"] = {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 100}
+    s["observe_fields"] = ["player.health"]
+    s["observe_events"] = list(schema.T1_REQUIRED_EVENTS)
+    s["checkpoints"] = [100]
+    errs = schema.validate_scenarios(sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT)
+    assert any("T1 的 observe_fields 必须含 flow.mode" in e for e in errs)
+
+
+def test_movie_slice_alignment_zero_allowed_nonzero_rejected():
+    obs = toy_map()
+    tol = toy_tolerances()
+    sc = toy_scenarios()
+    s = sc["scenarios"][0]
+    s["input"] = {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 100}
+    s["observe_events"] = ["game_mode_changed"]
+    s["checkpoints"] = [100]
+    s["oracle_alignment"] = {"pre_roll_frames": 0}
+    assert schema.validate_scenarios(sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT) == []
+    s["oracle_alignment"] = {"pre_roll_frames": 2, "evidence": "e"}
+    errs = schema.validate_scenarios(sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT)
+    assert any("movie_slice 不得登记非零 oracle_alignment" in e for e in errs)
+
+
+def test_tolerance_events_must_be_strings():
+    obs = toy_map()
+    tol = {"schema_version": "tolerances-v1", "tolerances": [{
+        "id": "w1", "kind": "lag_window", "segment": {"from_frame": 10, "to_frame": 20},
+        "events": [1], "max_shift_frames": 2, "reason": "r", "evidence": "e",
+    }]}
+    errs = schema.validate_tolerances(tol, obs=obs, scenarios=toy_scenarios())
+    assert any("events 必须是非空字符串列表" in e for e in errs)
+
+
+def test_validate_observation_map_rejects_unregistered_rule():
+    obs = toy_map()
+    dets = {e["oracle"]["detector"] for e in obs["events"]}
+    errs = schema.validate_observation_map(obs, {"derived"}, dets)
+    assert any("ram_u16le" in e and "未在 oracle_adapter 注册" in e for e in errs)
 
 
 def test_tolerance_scenario_requires_end_frame_checkpoint():
@@ -124,3 +176,65 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
     assert seen == set(schema.EVENT_CATEGORIES)
     for e in obs["events"]:
         assert e["status"] == "verified" and e["evidence"]
+
+
+def _movie_scenario(observe_fields, observe_events):
+    sc = toy_scenarios()
+    s = sc["scenarios"][0]
+    s["tier"] = "T1"
+    s["input"] = {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 100}
+    s["observe_fields"] = observe_fields
+    s["observe_events"] = observe_events
+    s["checkpoints"] = [100]
+    return sc
+
+
+def test_t1_requires_non_mode_player_or_flow_field():
+    obs = toy_map()
+    sc = _movie_scenario(["flow.mode"], list(schema.T1_REQUIRED_EVENTS))
+    errs = schema.validate_scenarios(sc, obs, toy_tolerances(),
+                                     data_dir=ROOT / "data" / "contract", repo_root=ROOT)
+    assert any("除 flow.mode 外还需至少一个 player./flow. 字段" in e for e in errs)
+
+
+def test_t1_requires_ending_kind_when_mapped():
+    obs = toy_map()
+    obs["fields"].append({
+        "id": "flow.ending_kind", "type": "int", "meaning": "结局档位", "since": "v1",
+        "oracle": {"rule": "derived"}, "evidence": ["x"], "status": "verified",
+    })
+    obs["mapping_version"] = schema.mapping_version(obs)
+    sc = _movie_scenario(["flow.mode", "player.health"], list(schema.T1_REQUIRED_EVENTS))
+    errs = schema.validate_scenarios(sc, obs, toy_tolerances(),
+                                     data_dir=ROOT / "data" / "contract", repo_root=ROOT)
+    assert any("必须含已登记的 flow.ending_kind" in e for e in errs)
+
+
+def test_t1_reports_each_missing_required_event():
+    obs = toy_map()
+    required = ("ending_reached", "area_changed", "item_collected", "enemy_killed", "room_entered")
+    assert schema.T1_REQUIRED_EVENTS == required
+    for missing in required:
+        events = [e for e in required if e != missing]
+        sc = _movie_scenario(["flow.mode", "player.health"], events)
+        errs = schema.validate_scenarios(sc, obs, toy_tolerances(),
+                                         data_dir=ROOT / "data" / "contract", repo_root=ROOT)
+        assert any("T1 缺必备事件" in e and missing in e for e in errs), (missing, errs)
+
+
+def test_run_cli_check_and_list_exit_codes(tmp_path):
+    def run(*args):
+        return subprocess.run(
+            [sys.executable, "tools/contract/run.py", *args],
+            cwd=ROOT, capture_output=True, text=True, check=False)
+
+    assert run("check").returncode == 0
+    ls = run("list")
+    assert ls.returncode == 0 and "t1-any-6725m" in ls.stdout
+    assert run("check", "--data-dir", str(tmp_path / "missing")).returncode == 2
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "observation_map.json").write_text("{not json", encoding="utf-8")
+    assert run("check", "--data-dir", str(bad)).returncode == 2
+    assert run("list", "--data-dir", str(bad)).returncode == 2
