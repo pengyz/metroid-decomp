@@ -1,5 +1,6 @@
 # 实体持有自己的内存：目标架构与迁移方案
 
+> 【2026-12-16 更正】架构路线已由 [modern-rewrite-charter.md](modern-rewrite-charter.md) 接替：项目按「现代化等价重写」推进，替代表现层契约测试先对齐，新实现以语义结构体与系统组织、不保留 NES 内存面/零页/字节布局建模。本文的已完成批次与证据保留为历史记录，不再新开字节面批次。
 > 状态：**supersede** `docs/design/ram-layer-retirement-plan.md`（该文已加日期更正注）。
 > 起因：用户裁定——「把 `mem.read_mem` 改成 `mem.ctrl_shadow`，是把通用读写语义替换成了操作语义，但 mem
 > 这个实体还在，和我的诉求不对应。我的要求是**不存在全局 mem 对象，每个类有自己的内存，比如 Samus、Enemy，

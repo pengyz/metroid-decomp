@@ -1,5 +1,6 @@
 # 模块与抽象优化时机方案
 
+> 【2026-12-16 更正】本文针对旧 `game-core` 的模块重切，架构路线已由 [modern-rewrite-charter.md](modern-rewrite-charter.md) 接替，本文冻结为历史记录。
 > **状态**：v2（2026-12-15 按 agent-13 对抗复核 B1–B10 重写）。
 > **前置**：`docs/design/entity-owned-memory-plan.md`（实体自持内存迁移方案，v3.1）。
 > **纪律**：AGENTS.md §1「逻辑一致性 > 代码优雅」、§9「小步提交」。

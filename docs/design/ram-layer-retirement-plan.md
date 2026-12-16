@@ -1,5 +1,6 @@
 # RAM 层退役：状态改由 Rust 结构体持有
 
+> 【2026-12-16 更正】架构路线已由 [modern-rewrite-charter.md](modern-rewrite-charter.md) 接替；本文连同其 typed 访问器阶段记录冻结为历史记录，不再执行。
 > 状态：已裁定（2026-12-15，用户指令「删掉 ram 层，转换成 rust 结构体」）。
 > 上位文档：[modern-architecture-foundation.md](modern-architecture-foundation.md)（§2.2 领域态为唯一真源、§3 八层）。
 > 本文定义「怎么退」：目标、判据、逐域顺序、每步验收。

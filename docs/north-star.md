@@ -1,5 +1,6 @@
 # north-star —— 长线目标与收敛回路
 
+> 【2026-12-16 更正】Stage A 的等价判据按 [modern-rewrite-charter.md](design/modern-rewrite-charter.md) §2 细化为表现层契约（整片 TAS 通关 + 事件轴语义对齐 + 人看录像；T1/T2 为验收，T3 与字节级对拍、L4 像素为诊断/smoke 仪器）。
 > 本文件是**稳定的长线目标定义**（不随进度滚动）；滚动计划见 [master-plan.md](master-plan.md)，
 > 纪律见 [AGENTS.md](../AGENTS.md)（D1–D7）。制定于 2026-10-14。
 
