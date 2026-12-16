@@ -173,8 +173,8 @@
 - [x] Step 2: 写 `game-domain` 五个新模块与 `lib.rs` 导出；写 `game-present` crate；写 `game-sim` 骨架与 root `Cargo.toml` members。
 - [x] Step 3: 更新 `data/status/layer-ledger.json`（两条新层条目）。
 - [x] Step 4: 跑 `cargo test -p game-domain -p game-present -p game-sim`、`python3 gates/cli.py check`（architecture-boundary 应 PASS：新 crate 零命中；dependency-direction 应 PASS：新 crate 仅允许依赖）、`python3 gates/cli.py report-only --gate layer-ledger`（应 PASS/或记录）。
-- [ ] Step 5: 派 `v-wp11` 独立复核 WP1.1（Task 1 gate + Task 2 骨架/边界方向）：确认无 NES 概念、依赖方向符合宪章、边界门禁新 crate 零命中且 legacy 基线只减不增、门禁单独 commit、任务测试真实；verdict=pass 才继续。
-- [ ] Step 6: 提交 `feat(domain): 阶段 1 领域值对象与中立呈现骨架`（`Evidence`/`Confidence`）；提交后进入 WP1.2。
+- [x] Step 5: 派 `v-wp11` 独立复核 WP1.1（Task 1 gate + Task 2 骨架/边界方向）：确认无 NES 概念、依赖方向符合宪章、边界门禁新 crate 零命中且 legacy 基线只减不增、门禁单独 commit、任务测试真实；verdict=pass 才继续。
+- [x] Step 6: 提交 `feat(domain): 阶段 1 领域值对象与中立呈现骨架`（`Evidence`/`Confidence`）；提交后进入 WP1.2。
 
 ---
 
