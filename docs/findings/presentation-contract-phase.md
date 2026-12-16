@@ -35,11 +35,11 @@ python3 tools/contract/run.py capture-oracle <id> --data-dir /tmp/phase/data-p<P
 
 状态观察：1210 帧起两侧 `flow.mode=game`、`title_routine=24`、`health=768`、`position=(128,110)`、`area=1`、`room=255` 一致。启动期（1192 前）FCEUX 初始 RAM 为 `$0106/$0107=0xFF`（health=65535）、`$0074=0xFF`（area=15），而 Rust 初值为 0；这是**初始态语义差**，与 P 无关。
 
-结论：`game_mode_changed` 的 4 帧差（oracle 1196 vs impl 1192）在 P=0/4/16 下不变，即它不是可用预热相位解释的帧相位，而是标题→游戏切换的帧时序差。按 Task 9 Step 2 规则：**不登记 `oracle_alignment`，`notes` 写明缺口（不进入 T2 基线）**。
+结论：`game_mode_changed` 的 4 帧差（oracle 1196 vs impl 1192）在 P=0/4/16 下不变，即它不是可用预热相位解释的帧相位，而是标题→游戏切换的帧时序差。按 Task 9 Step 2 规则：**不登记非零 `oracle_alignment`，`notes` 写明缺口**（该场景仍在 T2 基线中如实记为 diverge，非通过）。
 
 ## 3. input-conflict（P=0 / 16 / 20）
 
-impl 事件：`game_mode_changed@18`、`room_entered@18 (room 255)`、`room_entered@481 room=23`、`@483 room=240`、`@484 room=241`、`@485 room=243`、`@486 room=244`、`@487 room=255`、`player_shot@670/671`、`room_entered@672 room=8`…
+impl 事件：`game_mode_changed@18`、`room_entered@18 (room 255)`、`room_entered@481 room=23`、`@483 room=240`、`@484 room=241`、`@485 room=243`、`@486 room=244`、`@487 room=255`、`player_shot@670/671`、`room_entered@672 room=8`、`player_shot@672`…
 
 | P | oracle 现象 |
 |---|---|
@@ -53,17 +53,18 @@ impl 事件：`game_mode_changed@18`、`room_entered@18 (room 255)`、`room_ente
 
 ## 4. elev-norf-room-load / elev-norfair-transition（P=0 / 16）
 
-两个电梯场景结果一致：
+两个电梯场景的入场与换区事件一致；`room_entered@1500` 只出现在 `elev-norf-room-load`（`elev-norfair-transition` 两侧在 1500 帧均无该事件，1500 帧状态保持 `area=1, room=255`）：
 
 | 事件 | oracle（P=0 与 P=16 相同） | impl |
 |---|---|---|
-| `game_mode_changed` | 351 | 351 |
-| `area_changed`（启动瞬态） | 352（area→0） | — |
-| `room_entered`（启动瞬态） | 358（room=9）、360（room=255） | 351（room=255） |
-| `area_changed` | 1205（area=1） | 1205（area=1） |
-| `room_entered` | 1500（area=1, room=0） | 1500（area=1, room=0） |
+| `game_mode_changed`（两案） | 351 | 351 |
+| `area_changed`（启动瞬态，两案） | 352（area→0） | — |
+| `room_entered`（启动瞬态，两案） | 358（room=9）、360（room=255） | 351（room=255） |
+| `area_changed`（两案，电梯换区） | 1205（area=1） | 1205（area=1） |
+| `room_entered@1500`（elev-norf-room-load） | 1500（area=1, room=0） | 1500（area=1, room=0） |
+| `room_entered@1500`（elev-norfair-transition） | 无 | 无 |
 
-- 关键锚：入场帧 351、电梯换区 `area_changed` 1205、`room_entered` 1500 全部与 impl 对齐；**电梯转场在 oracle 采集里确实发生**（旧 `--shift` 采集器遗留的「电梯未换区」缺口已由契约采集驱动消除）。
+- 关键锚：入场帧 351、电梯换区 `area_changed` 1205 两个场景均与 impl 对齐；`elev-norf-room-load` 另有 `room_entered@1500` 对齐，`elev-norfair-transition` 两侧均无 1500 事件（不是缺失缺口）。**电梯转场在 oracle 采集里确实发生**（旧 `--shift` 采集器遗留的「电梯未换区」缺口已由契约采集驱动消除）。
 - 试图用 P=16 对齐启动瞬态：无效（P 平移不改变输入驱控事件本地帧；电动/电梯阶段锚点也不变）。
 - 启动瞬态额外事件与 FCEUX 初始 RAM（`$0074=0xFF`→area 15、`$0106/$0107=0xFF`→health 65535，Rust 初值 0）及两侧入场序列（oracle room 0→9→255 vs impl 351 直接 255）一致；362 帧起两侧 health=768、pos=(128,176)、room=255 相同。属**语义差/初始态差而非相位**，按 Task 9 记录，不影响相位结论。
 
@@ -82,5 +83,5 @@ impl 事件：`game_mode_changed@18`、`room_entered@18 (room 255)`、`room_ente
 ## 6. 边角与缺口
 
 - FCEUX 初始 RAM 与 Rust 初值差异（`$0074`/`$0106`/`$0107` 等为 0xFF）是阶段 0 观测层面的已知语义差，不是相位；如需处理须单独任务卡（Rust 初始值/上电语义），不得在本批调比较器或白名单掩盖。
-- password-justin 的 4 帧入场时序差登记为缺口（Task 9 规则：不登记非零预热、不进入 T2 基线），后续阶段（行为对齐或帧时序任务）处理。
+- password-justin 的 4 帧入场时序差登记为缺口（Task 9 规则：不登记非零预热；该场景仍列入 T2 基线，结果如实为 diverge），后续阶段（行为对齐或帧时序任务）处理。
 - 未做其它未知 P 的全扫描：password 在 P=0/4/16 已证 P 不影响入场帧；input-conflict 在 P=0/16/20 已证 P=16 唯一对齐；电梯在 P=0/16 无变化。

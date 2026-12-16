@@ -171,6 +171,28 @@ def test_build_stream_header_state_and_events():
         {"type": "game_mode_changed", "data": {"mode": "game"}}]
 
 
+def test_build_stream_missing_raw_frame_leaves_state_empty():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    scenario = {
+        "id": "t0",
+        "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 3},
+        "observe_fields": ["flow.mode", "player.health"],
+        "observe_events": ["game_mode_changed"],
+    }
+    sha = hashlib.sha256((ROOT / scenario["input"]["file"]).read_bytes()).hexdigest()
+    r1 = raw(1, ram={0x001D: 1, 0x001F: 0x02, 0x0106: 0x10, 0x0107: 0, 0x005A: 0x10})
+    r3 = raw(3, ram={0x001D: 0, 0x0106: 0x0A, 0x0107: 0, 0x005A: 0x12})
+    header, frames = A.build_stream(
+        obs, scenario, [r1, r3], mapping_version=obs["mapping_version"],
+        emitter={"kind": "oracle", "tool": "fceux-2.2.3", "build": "test"},
+        input_sha256=sha, pre_roll_frames=0)
+    assert header["frames"] == 3 and [f["frame"] for f in frames] == [1, 2, 3]
+    assert frames[1] == {"kind": "frame", "frame": 2, "state": {}, "events": []}
+    assert frames[0]["state"] == {"flow.mode": "title", "player.health": 16}
+    assert frames[2]["state"] == {"flow.mode": "game", "player.health": 10}
+
+
 def test_capture_addresses_covers_fields_and_detectors():
     obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
     addrs = A.capture_addresses(obs)

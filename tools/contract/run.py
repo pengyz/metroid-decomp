@@ -214,7 +214,7 @@ def cmd_capture_oracle(args: argparse.Namespace) -> int:
         from contract import oracle_driver
 
         stream_path = oracle_driver.capture_oracle(
-            args.scenario, data_dir=data_dir, out_dir=out_dir
+            args.scenario, data_dir=data_dir, out_dir=out_dir, raw_only=args.raw_only
         )
     except (Exception, SystemExit) as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
         print(f"oracle 采集失败: {e}", file=sys.stderr)
@@ -222,7 +222,6 @@ def cmd_capture_oracle(args: argparse.Namespace) -> int:
     target = out_dir or ROOT / "analysis" / "contract" / args.scenario
     raw_path = target / "raw" / "oracle.raw.jsonl"
     if args.raw_only:
-        stream_path.unlink(missing_ok=True)
         print(f"oracle 原始采集: {raw_path}")
         return 0
     frames = max(0, sum(1 for _ in stream_path.open(encoding="utf-8")) - 1)

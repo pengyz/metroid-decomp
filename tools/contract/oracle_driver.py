@@ -319,6 +319,7 @@ def capture_oracle(
     repo_root: Path = ROOT,
     out_dir: Path | None = None,
     fceux_exe: Path | None = None,
+    raw_only: bool = False,
 ) -> Path:
     """采集一个场景的 oracle 原始内存并产出规范观测流，返回 oracle.jsonl 路径。"""
     obs, scenarios, _tolerances = schema.load_manifests(data_dir)
@@ -338,6 +339,8 @@ def capture_oracle(
     lua = build_capture_lua(inp, addresses, fceux_capture_win_path(raw_path))
     run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe)
     raws = read_raw_jsonl(raw_path)
+    if raw_only:
+        return raw_path
     input_file = repo_root / str((scenario.get("input") or {}).get("file", ""))
     input_sha = hashlib.sha256(input_file.read_bytes()).hexdigest()
     header, records = oracle_adapter.build_stream(

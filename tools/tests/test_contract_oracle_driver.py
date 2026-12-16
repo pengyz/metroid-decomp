@@ -63,10 +63,10 @@ def test_prepare_movie_slice_replays_prefix_and_keeps_pre_roll_zero():
 
 def test_capture_lua_is_sparse_and_emits_local_frames_after_base_raw():
     inp = D.CaptureInputs(joy={3: 0x08}, joy2={}, fixtures=[], base_raw=2, frames=4, pre_roll=2)
-    lua = D.build_capture_lua(inp, [0x0010, 0x001D], "Z:\\tmp\\r.jsonl")
+    lua = D.build_capture_lua(inp, [0x001D, 0x0010], "Z:\\tmp\\r.jsonl")
     assert "local frames=6" in lua
     assert "press[#press+1]={f=3,b={up=true}}" in lua
-    assert "addrs[#addrs+1]=0x0010" in lua and "addrs[#addrs+1]=0x001d" in lua
+    assert lua.index("addrs[#addrs+1]=0x0010") < lua.index("addrs[#addrs+1]=0x001d")
     assert "if f > 2 and f <= 6 then" in lua
     assert "f=3,b={up=true}" in lua
     assert "f=1,b=" not in lua and "f=2,b=" not in lua
@@ -82,6 +82,28 @@ def test_read_raw_jsonl_roundtrip(tmp_path):
     assert len(raws) == 1 and raws[0].frame == 1
     assert raws[0].read_u8(0x10) == 0x10 and raws[0].read_u8(0x030D) == 0x20
     assert raws[0].wram == {}
+
+
+def test_read_raw_jsonl_rejects_malformed_records(tmp_path):
+    cases = [
+        '{"v": {"0010": 1}}\n',
+        '{"f": 1}\n',
+        '{"f": "1", "v": {"0010": 1}}\n',
+        '{"f": 1, "v": [1]}\n',
+        '{"f": 1, "v": {"zzzz": 1}}\n',
+        '{"f": 1, "v": {"0010": 300}}\n',
+        '{"f": 0, "v": {}}\n',
+        "not json\n",
+    ]
+    for i, text in enumerate(cases):
+        p = tmp_path / f"bad{i}.jsonl"
+        p.write_text(text, encoding="utf-8")
+        try:
+            D.read_raw_jsonl(p)
+        except (ValueError, json.JSONDecodeError):
+            pass
+        else:
+            raise AssertionError(f"非法 raw 记录必须报错: {text!r}")
 
 
 def test_run_fceux_lua_converts_missing_fceux_systemexit_to_runtime_error(monkeypatch, tmp_path):

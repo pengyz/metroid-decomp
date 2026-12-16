@@ -48,7 +48,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "密码输入流程（Justin Bailey 密码）。WP0.3 实测：pre_roll P=0/4/16 下 game_mode_changed 均为 oracle 1196 / impl 1192（4 帧差不是可解释预热相位），登记缺口、不进入 T2 基线。",
+      "notes": "密码输入流程（Justin Bailey 密码）。WP0.3 实测：pre_roll P=0/4/16 下 game_mode_changed 均为 oracle 1196 / impl 1192（4 帧差不是可解释预热相位），登记缺口、不登记非零 alignment（仍列入 T2 基线，结果如实 diverge）。",
       "observe_events": [
         "game_mode_changed",
         "password_submitted",
@@ -375,7 +375,7 @@
         "world.room"
       ],
       "oracle_alignment": {
-        "evidence": "docs/findings/presentation-contract-phase.md#input-conflict",
+        "evidence": "docs/findings/presentation-contract-phase.md",
         "pre_roll_frames": 16
       },
       "profile": "fidelity",
