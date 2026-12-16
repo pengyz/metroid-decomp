@@ -1,0 +1,383 @@
+"""表现层契约比较器（实现规格：docs/spec/presentation-contract.md §5.3、§7）。"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from contract import schema
+
+ROOT = schema.ROOT
+
+
+@dataclass
+class Outcome:
+    """比较结果：status 为总体判定，result 为细分类别。"""
+
+    scenario: str
+    status: str
+    result: str
+    checks: list[dict[str, Any]] = field(default_factory=list)
+    first_divergence: dict[str, Any] | None = None
+    not_covered: list[dict[str, Any]] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+def exit_code(result: str) -> int:
+    """按规格 §7.1：match→0，diverge/not_covered→1，error→2。"""
+    if result == "match":
+        return 0
+    if result == "error":
+        return 2
+    return 1
+
+
+def _value_equal(a: object, b: object) -> bool:
+    """JSON 标量按类型+值相等（bool 与 int 不等）。"""
+    return type(a) is type(b) and a == b
+
+
+def _data_equal(a: object, b: object) -> bool:
+    return schema.canonical_json(a) == schema.canonical_json(b)
+
+
+def _match_event_pairs(
+    oracle_pairs: list[tuple[int, dict]],
+    impl_pairs: list[tuple[int, dict]],
+    max_shift: int,
+) -> tuple[bool, str | None]:
+    """按出现次序一对一匹配两侧同类事件（规格 §5.3）。
+
+    返回 (ok, reason)：长度不等 → event_mismatch；帧差超限 →
+    phase_tolerance_exceeded；相对次序反转 → order_reversed；data 不等 →
+    event_mismatch。
+    """
+    if len(oracle_pairs) != len(impl_pairs):
+        return False, "event_mismatch"
+    for (of, _), (imf, _) in zip(oracle_pairs, impl_pairs):
+        if abs(int(of) - int(imf)) > int(max_shift):
+            return False, "phase_tolerance_exceeded"
+    for k in range(len(oracle_pairs)):
+        for kp in range(k + 1, len(oracle_pairs)):
+            so = int(oracle_pairs[k][0]) - int(oracle_pairs[kp][0])
+            si = int(impl_pairs[k][0]) - int(impl_pairs[kp][0])
+            if so * si < 0:
+                return False, "order_reversed"
+    for (_, od), (_, idd) in zip(oracle_pairs, impl_pairs):
+        if not _data_equal(od, idd):
+            return False, "event_mismatch"
+    return True, None
+
+
+def _normalized_alignment(header: dict) -> dict:
+    align = header.get("alignment")
+    if not isinstance(align, dict):
+        return {"pre_roll_frames": 0}
+    return {"pre_roll_frames": align.get("pre_roll_frames", 0)}
+
+
+def _cross_header_mismatches(oracle_header: dict, impl_header: dict) -> list[str]:
+    mismatches: list[str] = []
+    for key in ("scenario", "profile", "frames", "mapping_version"):
+        if oracle_header.get(key) != impl_header.get(key):
+            mismatches.append(key)
+    if schema.canonical_json(oracle_header.get("input")) != schema.canonical_json(
+        impl_header.get("input")
+    ):
+        mismatches.append("input")
+    if _normalized_alignment(oracle_header) != _normalized_alignment(impl_header):
+        mismatches.append("alignment")
+    return mismatches
+
+
+def _collect_events(frames: list[dict], event_type: str) -> list[tuple[int, dict]]:
+    pairs: list[tuple[int, dict]] = []
+    for fr in frames:
+        events = fr.get("events")
+        if not isinstance(events, list):
+            continue
+        for ev in events:
+            if isinstance(ev, dict) and ev.get("type") == event_type:
+                pairs.append((int(fr.get("frame")), ev.get("data", {})))
+    return pairs
+
+
+def _window_of(frame: int, windows: list[dict]) -> dict | None:
+    for w in windows:
+        seg = w.get("segment", {})
+        if seg.get("from_frame", 0) <= frame <= seg.get("to_frame", -1):
+            return w
+    return None
+
+
+def _events_summary(pairs: list[tuple[int, dict]]) -> dict:
+    return {
+        "frames": [int(f) for f, _ in pairs],
+        "data": [d for _, d in pairs],
+    }
+
+
+def compare_streams(
+    oracle_header: dict,
+    oracle_frames: list[dict],
+    impl_header: dict,
+    impl_frames: list[dict],
+    scenario: dict,
+    obs: dict,
+    tolerances: dict,
+    *,
+    repo_root: Path = ROOT,
+) -> Outcome:
+    """比较两条规范观测流：字段（检查点全等）+ 事件（逐类型，lag_window 容差）。"""
+    sid = scenario.get("id", "?")
+    obs_fields = [f for f in (scenario.get("observe_fields") or []) if isinstance(f, str)]
+    obs_events = [e for e in (scenario.get("observe_events") or []) if isinstance(e, str)]
+
+    errors: list[str] = []
+    for side, header, frames in (
+        ("oracle", oracle_header, oracle_frames),
+        ("impl", impl_header, impl_frames),
+    ):
+        for err in schema.validate_stream(
+            header,
+            frames,
+            scenario,
+            obs,
+            obs_fields=obs_fields,
+            obs_events=obs_events,
+            repo_root=repo_root,
+        ):
+            errors.append(f"{side}: {err}")
+    if errors:
+        return Outcome(
+            scenario=sid,
+            status="error",
+            result="error",
+            first_divergence={
+                "frame": 0,
+                "category": "adapter_error",
+                "expected": None,
+                "actual": None,
+            },
+            errors=errors,
+        )
+
+    cross = _cross_header_mismatches(oracle_header, impl_header)
+    if cross:
+        return Outcome(
+            scenario=sid,
+            status="error",
+            result="error",
+            first_divergence={
+                "frame": 0,
+                "category": "header_mismatch",
+                "expected": None,
+                "actual": ",".join(cross),
+            },
+            errors=[f"两侧 header 不一致: {','.join(cross)}"],
+        )
+
+    checks: list[dict[str, Any]] = []
+    not_covered: list[dict[str, Any]] = []
+    divergences: list[dict[str, Any]] = []
+
+    # 检查点字段比较（忽略 state 中未声明字段）。
+    for cp in sorted(scenario.get("checkpoints") or []):
+        if not (1 <= cp <= len(oracle_frames) and 1 <= cp <= len(impl_frames)):
+            continue
+        o_state = oracle_frames[cp - 1].get("state", {})
+        i_state = impl_frames[cp - 1].get("state", {})
+        for fid in obs_fields:
+            in_o = fid in o_state
+            in_i = fid in i_state
+            if not in_o or not in_i:
+                missing = [
+                    side
+                    for side, present in (("oracle", in_o), ("impl", in_i))
+                    if not present
+                ]
+                side_label = missing[0] if len(missing) == 1 else "both"
+                not_covered.append(
+                    {
+                        "side": side_label,
+                        "field": fid,
+                        "frame": cp,
+                        "reason": "missing_field",
+                    }
+                )
+                checks.append(
+                    {
+                        "kind": "field",
+                        "frame": cp,
+                        "field": fid,
+                        "status": "not_covered",
+                        "missing_sides": missing,
+                    }
+                )
+                continue
+            ov = o_state[fid]
+            iv = i_state[fid]
+            if _value_equal(ov, iv):
+                checks.append(
+                    {
+                        "kind": "field",
+                        "frame": cp,
+                        "field": fid,
+                        "status": "match",
+                    }
+                )
+            else:
+                divergences.append(
+                    {
+                        "frame": cp,
+                        "category": "state_mismatch",
+                        "field": fid,
+                        "expected": ov,
+                        "actual": iv,
+                    }
+                )
+                checks.append(
+                    {
+                        "kind": "field",
+                        "frame": cp,
+                        "field": fid,
+                        "status": "diverge",
+                    }
+                )
+
+    # 事件比较（逐类型；容差窗口仅按 events 列出的类型生效）。
+    tol_entries = tolerances.get("tolerances") if isinstance(tolerances, dict) else []
+    tol_by_id = {t.get("id"): t for t in (tol_entries or []) if isinstance(t, dict)}
+    sc_tols = [
+        tol_by_id[tid]
+        for tid in (scenario.get("tolerance_ids") or [])
+        if tid in tol_by_id and isinstance(tol_by_id[tid], dict)
+    ]
+
+    for etype in obs_events:
+        o_pairs = _collect_events(oracle_frames, etype)
+        i_pairs = _collect_events(impl_frames, etype)
+        if not o_pairs or not i_pairs:
+            missing = []
+            if not o_pairs:
+                missing.append("oracle")
+            if not i_pairs:
+                missing.append("impl")
+            side_label = missing[0] if len(missing) == 1 else "both"
+            not_covered.append(
+                {
+                    "side": side_label,
+                    "event": etype,
+                    "reason": "missing_event",
+                }
+            )
+            checks.append(
+                {
+                    "kind": "event",
+                    "event": etype,
+                    "status": "not_covered",
+                    "missing_sides": missing,
+                }
+            )
+            continue
+
+        windows = [w for w in sc_tols if etype in (w.get("events") or [])]
+        windows.sort(key=lambda w: w["segment"]["from_frame"])
+
+        strict_o: list[tuple[int, dict]] = []
+        strict_i: list[tuple[int, dict]] = []
+        for f, d in o_pairs:
+            if _window_of(f, windows) is None:
+                strict_o.append((f, d))
+        for f, d in i_pairs:
+            if _window_of(f, windows) is None:
+                strict_i.append((f, d))
+
+        event_ok = True
+        strict_ok = len(strict_o) == len(strict_i) and all(
+            _value_equal(oa[0], ia[0]) and _data_equal(oa[1], ia[1])
+            for oa, ia in zip(strict_o, strict_i)
+        )
+        if not strict_ok:
+            event_ok = False
+            first_frame = strict_o[0][0] if strict_o else (strict_i[0][0] if strict_i else 0)
+            divergences.append(
+                {
+                    "frame": first_frame,
+                    "category": "event_mismatch",
+                    "event": etype,
+                    "expected": _events_summary(strict_o),
+                    "actual": _events_summary(strict_i),
+                }
+            )
+
+        for w in windows:
+            seg = w["segment"]
+            w_o = [
+                (f, d)
+                for f, d in o_pairs
+                if seg["from_frame"] <= f <= seg["to_frame"]
+            ]
+            w_i = [
+                (f, d)
+                for f, d in i_pairs
+                if seg["from_frame"] <= f <= seg["to_frame"]
+            ]
+            ok, reason = _match_event_pairs(w_o, w_i, w.get("max_shift_frames", 0))
+            if not ok:
+                event_ok = False
+                category = (
+                    "phase_tolerance_exceeded"
+                    if reason == "phase_tolerance_exceeded"
+                    else "event_mismatch"
+                )
+                first_frame = (
+                    w_o[0][0]
+                    if w_o
+                    else (w_i[0][0] if w_i else seg["from_frame"])
+                )
+                divergences.append(
+                    {
+                        "frame": first_frame,
+                        "category": category,
+                        "event": etype,
+                        "tolerance": w.get("id"),
+                        "reason": reason,
+                        "expected": _events_summary(w_o),
+                        "actual": _events_summary(w_i),
+                    }
+                )
+
+        checks.append(
+            {
+                "kind": "event",
+                "event": etype,
+                "status": "match" if event_ok else "diverge",
+                "windows": [w.get("id") for w in windows],
+            }
+        )
+
+    if divergences:
+        first = min(divergences, key=lambda d: d.get("frame", 0))
+        return Outcome(
+            scenario=sid,
+            status="fail",
+            result="diverge",
+            checks=checks,
+            first_divergence=first,
+            not_covered=not_covered,
+        )
+    if not_covered:
+        return Outcome(
+            scenario=sid,
+            status="fail",
+            result="not_covered",
+            checks=checks,
+            not_covered=not_covered,
+        )
+    return Outcome(
+        scenario=sid,
+        status="pass",
+        result="match",
+        checks=checks,
+    )

@@ -438,6 +438,10 @@ def validate_scenarios(
                 errs.append(
                     f"场景 {sid} T1 的 observe_fields 除 flow.mode 外还需至少一个 player./flow. 字段"
                 )
+        if isinstance(ids, list):
+            errs.extend(
+                validate_scenario_tolerances(sc, tolerances, obs, repo_root=repo_root)
+            )
     return errs
 
 
@@ -454,4 +458,227 @@ def validate_manifests(
     errs = validate_observation_map(obs, registered_rules, registered_detectors)
     errs += validate_tolerances(tolerances, obs=obs, scenarios=scenarios)
     errs += validate_scenarios(scenarios, obs, tolerances, data_dir=data_dir, repo_root=repo_root)
+    return errs
+
+
+class StreamError(Exception):
+    """观测流读取/结构错误（由 CLI 捕获转退出码 2）。"""
+
+
+def _nonempty_str(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def read_stream(path: Path) -> tuple[dict, list[dict]]:
+    text = Path(path).read_text(encoding="utf-8")
+    lines = text.splitlines()
+    if not lines:
+        raise StreamError("观测流为空")
+    records: list[dict] = []
+    for i, line in enumerate(lines, 1):
+        if not line.strip():
+            raise StreamError(f"第 {i} 行为空行")
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise StreamError(f"第 {i} 行 JSON 解析失败: {e}") from e
+        if not isinstance(rec, dict):
+            raise StreamError(f"第 {i} 行必须是 JSON 对象")
+        records.append(rec)
+    header = records[0]
+    if header.get("kind") != "header":
+        raise StreamError("第 1 行必须是 header 记录")
+    frames: list[dict] = []
+    for i, rec in enumerate(records[1:], 2):
+        if rec.get("kind") != "frame":
+            raise StreamError(f"第 {i} 行不是 frame 记录")
+        frames.append(rec)
+    return header, frames
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _stream_expected_frames(scenario: dict, *, repo_root: Path) -> tuple[int, int, int, list[str]]:
+    start, end, errs = _effective_frame_range(scenario, repo_root=repo_root)
+    expected = end - start + 1 if end >= start else 0
+    return start, end, expected, errs
+
+
+def validate_stream(
+    header: dict,
+    frames: list[dict],
+    scenario: dict,
+    obs: dict,
+    *,
+    obs_fields: list[str] | None = None,
+    obs_events: list[str] | None = None,
+    repo_root: Path = ROOT,
+) -> list[str]:
+    """按规格 §4.2/§4.3 校验一条规范观测流。"""
+    del obs_fields, obs_events  # 逐帧结构校验与声明无关：额外字段/未声明事件忽略
+    errs: list[str] = []
+    if not isinstance(header, dict):
+        return ["header 必须是 JSON 对象"]
+    if header.get("kind") != "header":
+        errs.append("header.kind 必须为 header")
+    if header.get("schema_version") != SCHEMA_VERSION:
+        errs.append(f"header.schema_version 应为 {SCHEMA_VERSION}")
+    if header.get("scenario") != scenario.get("id"):
+        errs.append(f"header.scenario 与场景不一致: {header.get('scenario')!r}")
+    if header.get("profile") != "fidelity":
+        errs.append("header.profile 必须为 fidelity")
+    emitter = header.get("emitter")
+    if not isinstance(emitter, dict):
+        errs.append("header.emitter 必须是对象")
+    else:
+        if emitter.get("kind") not in ("oracle", "impl"):
+            errs.append("header.emitter.kind 必须为 oracle 或 impl")
+        if not _nonempty_str(emitter.get("tool")):
+            errs.append("header.emitter.tool 必须是非空字符串")
+        if not _nonempty_str(emitter.get("build")):
+            errs.append("header.emitter.build 必须是非空字符串")
+    start, end, expected, range_errs = _stream_expected_frames(scenario, repo_root=repo_root)
+    errs.extend(range_errs)
+    inp = header.get("input")
+    sinp = scenario.get("input") if isinstance(scenario.get("input"), dict) else {}
+    if not isinstance(inp, dict):
+        errs.append("header.input 必须是对象")
+    else:
+        if inp.get("source") != sinp.get("kind"):
+            errs.append(f"header.input.source 应为 {sinp.get('kind')!r}")
+        if inp.get("file") != sinp.get("file"):
+            errs.append("header.input.file 与场景不一致")
+        file = inp.get("file")
+        if _nonempty_str(file):
+            path = Path(repo_root) / file
+            if not path.is_file():
+                errs.append(f"header.input.file 不存在: {file}")
+            else:
+                sha = hashlib.sha256(path.read_bytes()).hexdigest()
+                if inp.get("sha256") != sha:
+                    errs.append("header.input.sha256 与输入文件实际 SHA-256 不符")
+        else:
+            errs.append("header.input.file 必须是非空字符串")
+        if inp.get("start_frame") != start or inp.get("end_frame") != end:
+            errs.append(f"header.input 帧范围应为 {start}..{end}")
+    if header.get("frames") != len(frames):
+        errs.append(f"header.frames={header.get('frames')!r} 与帧记录数 {len(frames)} 不符")
+    if len(frames) != expected:
+        errs.append(f"帧记录数 {len(frames)} 与有效帧数 {expected} 不符")
+    if header.get("mapping_version") != obs.get("mapping_version"):
+        errs.append("header.mapping_version 与观测映射表不一致")
+    if "alignment" in header:
+        align = header.get("alignment")
+        if not isinstance(align, dict) or set(align) - {"pre_roll_frames"}:
+            errs.append("header.alignment 只允许 pre_roll_frames 键")
+        else:
+            pre = align.get("pre_roll_frames", 0)
+            if not _is_int(pre) or pre < 0:
+                errs.append("header.alignment.pre_roll_frames 必须是非负 int")
+            else:
+                sc_align = scenario.get("oracle_alignment")
+                sc_pre = sc_align.get("pre_roll_frames", 0) if isinstance(sc_align, dict) else 0
+                if pre != sc_pre:
+                    errs.append(f"header.alignment.pre_roll_frames 应为 {sc_pre}")
+                if sinp.get("kind") == "movie_slice" and pre != 0:
+                    errs.append("movie_slice 的 alignment.pre_roll_frames 必须为 0")
+    elif isinstance(scenario.get("oracle_alignment"), dict) and scenario["oracle_alignment"].get("pre_roll_frames", 0) != 0:
+        errs.append("场景登记了非零 oracle_alignment，header 缺 alignment")
+    if not isinstance(frames, list):
+        errs.append("frames 必须是列表")
+        return errs
+    for idx, fr in enumerate(frames, start=1):
+        if not isinstance(fr, dict):
+            errs.append(f"帧记录 {idx} 必须是 JSON 对象")
+            continue
+        if fr.get("kind") != "frame":
+            errs.append(f"帧 {idx} 的 kind 必须为 frame")
+        if fr.get("frame") != idx or not _is_int(fr.get("frame")):
+            errs.append(f"帧号必须从 1 连续递增：第 {idx} 条为 {fr.get('frame')!r}")
+        state = fr.get("state")
+        if not isinstance(state, dict):
+            errs.append(f"帧 {idx} 的 state 必须是对象")
+        else:
+            for k, v in state.items():
+                if not isinstance(k, str):
+                    errs.append(f"帧 {idx} 的 state 键必须是字符串")
+                elif not isinstance(v, (bool, int, str)):
+                    errs.append(f"帧 {idx} 的 state[{k!r}] 必须是 JSON 标量")
+        events = fr.get("events")
+        if not isinstance(events, list):
+            errs.append(f"帧 {idx} 的 events 必须是列表")
+        else:
+            for j, ev in enumerate(events):
+                if not isinstance(ev, dict):
+                    errs.append(f"帧 {idx} 事件 {j} 必须是对象")
+                    continue
+                if not _nonempty_str(ev.get("type")):
+                    errs.append(f"帧 {idx} 事件 {j} 缺非空 type")
+                if not isinstance(ev.get("data"), dict):
+                    errs.append(f"帧 {idx} 事件 {j} 的 data 必须是对象")
+    return errs
+
+
+def stream_sha256(header: dict, frames: list[dict]) -> str:
+    payload = "\n".join(canonical_json(r) for r in [header, *frames])
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def validate_scenario_tolerances(
+    scenario: dict,
+    tolerances: dict,
+    obs: dict,
+    *,
+    repo_root: Path = ROOT,
+) -> list[str]:
+    """按规格 §5.3 校验场景引用的 lag_window 窗口约束。"""
+    del obs
+    errs: list[str] = []
+    sid = scenario.get("id", "?")
+    ids = scenario.get("tolerance_ids")
+    if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+        return [f"场景 {sid} tolerance_ids 必须是字符串列表"]
+    if not ids:
+        return []
+    entries = tolerances.get("tolerances") if isinstance(tolerances, dict) else None
+    if not isinstance(entries, list):
+        return [f"场景 {sid} 引用容差但 tolerances.tolerances 非法"]
+    by_id = {t.get("id"): t for t in entries if isinstance(t, dict)}
+    inp = scenario.get("input") if isinstance(scenario.get("input"), dict) else {}
+    start, end, range_errs = _effective_frame_range(scenario, repo_root=repo_root)
+    if range_errs:
+        errs.extend(range_errs)
+    checkpoints = sc_cps = scenario.get("checkpoints")
+    if not isinstance(sc_cps, list):
+        checkpoints = []
+    windows: list[tuple[int, int, str]] = []
+    for tid in ids:
+        t = by_id.get(tid)
+        if t is None:
+            errs.append(f"场景 {sid} 引用不存在的容差: {tid}")
+            continue
+        if t.get("kind") != "lag_window":
+            errs.append(f"场景 {sid} 容差 {tid} kind 必须为 lag_window")
+        seg = t.get("segment")
+        if not isinstance(seg, dict) or not all(
+            _is_int(seg.get(k)) for k in ("from_frame", "to_frame")
+        ):
+            errs.append(f"场景 {sid} 容差 {tid} 缺合法 segment")
+            continue
+        lo, hi = seg["from_frame"], seg["to_frame"]
+        if not (1 <= lo <= hi <= end):
+            errs.append(f"场景 {sid} 容差 {tid} 窗口 {lo}..{hi} 越出场景帧范围 1..{end}")
+            continue
+        windows.append((lo, hi, tid))
+        if hi == end:
+            if end not in checkpoints:
+                errs.append(f"场景 {sid} 容差 {tid} 窗口到达 end_frame={end} 但 checkpoints 未含 end_frame")
+        elif not any(_is_int(c) and c > hi for c in checkpoints):
+            errs.append(f"场景 {sid} 容差 {tid} 窗口 to_frame={hi} 之后缺检查点")
+    windows.sort()
+    for (lo1, hi1, t1), (lo2, hi2, t2) in zip(windows, windows[1:]):
+        if lo2 <= hi1:
+            errs.append(f"场景 {sid} 容差窗口重叠: {t1}({lo1}..{hi1}) 与 {t2}({lo2}..{hi2})")
     return errs
