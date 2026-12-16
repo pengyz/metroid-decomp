@@ -1064,6 +1064,7 @@ mod tests {
         let mut prev = base_snapshot();
         let mut cur = base_snapshot();
         prev.item_raw = 2;
+        prev.item_total = 1;
         cur.item_raw = 3;
         cur.item_total = 1;
         assert_eq!(
