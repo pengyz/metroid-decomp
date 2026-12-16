@@ -1737,7 +1737,7 @@ git commit -m "docs(design): 旧架构退役账本（WP0.6）"
 - Consumes: 规格 §8.2 九条验收判据 + `run.py check/selftest/run` + `gates/cli.py check`。
 - Produces: 逐条验收记录 + 独立 verifier verdict=pass。
 
-- [ ] **Step 1: 逐条核对九条验收（记录命令与结果）**
+- [x] **Step 1: 逐条核对九条验收（记录命令与结果）**
 
 对 `docs/spec/presentation-contract.md` §8.2 的 1–9 条逐项执行并把命令+输出写入 `docs/findings/presentation-contract-baseline.md` 的验收段（编号严格对应规格）：
 1) `python3 tools/contract/run.py check` 退出 0（映射表引用 verified+证据锚、规则/检测器已注册、场景引用合法、tolerances 参数合法）。
@@ -1751,7 +1751,7 @@ git commit -m "docs(design): 旧架构退役账本（WP0.6）"
 9) T1 any% 的 oracle 输入路径已实测走通并产出完整规范观测流（或按 §5.2 由 Task 9 报告并经开单人裁定降级/登记缺口）。
 - 用 `git diff --stat` 确认阶段 0 改动范围（只新增/修改计划内文件，不碰 `gates/`、不改门禁阈值）。
 
-- [ ] **Step 2: 全量门禁**
+- [x] **Step 2: 全量门禁**
 
 Run: `python3 gates/cli.py check`（必须 PASS=25 FAIL=0 SKIP=3 TOLERATED=1，无新增失败；如 rust 测试数变化已更新 baseline 并留痕）
 Run: `python3 -m pytest tools/tests/test_contract_*.py -v`

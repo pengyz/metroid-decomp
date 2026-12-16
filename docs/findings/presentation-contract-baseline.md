@@ -26,7 +26,7 @@ python3 gates/cli.py check
 
 产物：`analysis/contract/<id>/{oracle.jsonl,impl.jsonl,runs/*.jsonl,report.json,raw/oracle.raw.jsonl}`（`analysis/` 不入库）。
 
-工具读数：`run.py check` → 9 字段 / 11 事件 / 12 场景 / 0 容差，mapping_version `4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394`；`run.py selftest` → 90 passed / 1 deselected（排除 selftest 自身）；`pytest tools/tests/test_contract_*.py` → 91 passed；`cargo test --workspace` → 1564 passed；`gates/cli.py check` → `PASS=25 FAIL=0 SKIP=3 TOLERATED=1`。
+工具读数：`run.py check` → 9 字段 / 11 事件 / 12 场景 / 0 容差，mapping_version `4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394`；`run.py selftest` → 90 passed / 1 deselected（排除 selftest 自身）；`pytest tools/tests/test_contract_*.py` → 91 passed（采集时读数；收口处 §7 为 93/94）；`cargo test --workspace` → 1564 passed；`gates/cli.py check` → `PASS=25 FAIL=0 SKIP=3 TOLERATED=1`。
 
 ## 2. T2 场景基线
 
@@ -107,3 +107,19 @@ python3 tools/contract/run.py capture-oracle t1-any-6725m --out analysis/contrac
 - `python3 -m pytest tools/tests/test_contract_*.py -q` → `91 passed`
 - `cargo test --workspace` → `1564 passed`
 - `python3 gates/cli.py check` → `SUMMARY: PASS=25 FAIL=0 SKIP=3 TOLERATED=1`（无静默跳过）
+
+## 7. 阶段 0 出口验收读数（Task 12 / WP0.7）
+
+基线流采集时的代码基线为 `0bc53ecb`（采集 `build` 标签同）；本验收在阶段 0 收口提交（`4b07f614`，其后仅追加本验收记录）上复跑。逐条对应 `docs/spec/presentation-contract.md` §8.2：
+
+1. **映射清单校验**：`python3 tools/contract/run.py check` → rc=0，`契约清单检查通过：9 字段、11 事件、12 场景、0 容差；mapping_version=4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394`。
+2. **测试台自测**：`python3 tools/contract/run.py selftest` → rc=0（93 passed, 1 deselected，排除递归自身）；`python3 -m pytest tools/tests/test_contract_*.py -q` → 94 passed。schema、比较器、`lag_window` 七向量、`not_covered`、`error`、退出码 0/1/2 均有合成用例。
+3. **oracle 侧**：`boot-title-start` 在 `analysis/contract/boot-title-start/report.json` 中 3 次 runs sha 均为 `e9bbdac0e3a53969728d72cc51daae1034e9b27e0dc5df16b28fe640dcd021b8`；2026-12-16 重新执行 `run.py capture-oracle boot-title-start --out /tmp/t12-boot`（独立临时目录，非缓存）得到 `oracle.jsonl` 文件 sha `00d793f720848152b1586ff82b1e59950144a1ac40365b6b8f34dfad867aa69a`，其 `stream_sha256` 同为 `e9bbdac0…21b8`；`raw/oracle.raw.jsonl` 474,820 B 保留。映射字段地址超出 case `watch` 列表：该 case watch 共 9 个地址（`0x002D,0x0300,0x030D,0x030E,0x03D0,0x03D8,0x03D9,0x03DD,0x03DE`），而 `capture_addresses` 30 个地址中 `0x001D`（flow.mode）/`0x001F`（flow.title_routine）/`0x005A`（world.room）等不在 watch 内，仍被产出到 `oracle.jsonl` 的 state。电梯相位：两案 P=0（与 P=16 事件相同）在 `docs/findings/presentation-contract-phase.md` §4 已实测并登记；`password-justin` 未对齐，按 §5.2 登记缺口。
+4. **实现侧**：`boot-title-start` 3 次 runs sha 均为 `42c5573f5db53fd34023767093d67467cf8bb2320d4b37a432f46569feae7b5f`；`cargo test --workspace` → 1564 passed；`python3 gates/cli.py check` → `SUMMARY: PASS=25 FAIL=0 SKIP=3 TOLERATED=1`（0 静默跳过；17.43s）。
+5. **比较与报告**：各场景 `analysis/contract/<id>/report.json` 含 `first_divergence`（如 `boot-title-start`：`event_mismatch` / `room_entered` @ 351）与 `not_covered`（如 `player_died`：both）；`run.py run <id> --runs 3` 端到端可复现（11 场景已实测，`analysis/` 不入库）。
+6. **基线报告**：本文件 §1–§7 已含逐场景 status/首分歧/缺口清单/T1 读数/运行命令/构建与 oracle 信息；未把缺口写成通过。
+7. **退役账本**：`docs/design/legacy-retirement-ledger.md` 已建账并经独立复核 PASS（`presentation-contract-reviews.md` WP0.6）。
+8. **复核与门禁**：WP0.1–WP0.6 均有独立对抗复核 PASS 记录（`docs/findings/presentation-contract-reviews.md`）；阶段 0 未改 `gates/`、未放宽阈值；`gates/cli.py check` 无新增失败。附：`python3 gates/cli.py all`（里程碑全量）在 2026-12-16 运行 EXIT=1，`check` 段 PASS（PASS=25 FAIL=0 SKIP=3 TOLERATED=1）、`selftest` 段 `171/173` 通过；两条失败均为阶段 0 未触及的既存问题：(a)「注册表与 README 门禁清单一致」——`gates/README.md` 最后修改 `8d09960e`（12-04）早于 `gates/cli.py` 的新门登记（`01167ae1` 12-15），README 门禁清单未同步；(b)「T1⑥ 真仓库现态」读取本地 ignored 产物 `shots_rust/matrix.json` + 14 个 `*.divergences.json`（11 月历史 L4 产物，含 0xCB96 未登记地址）与 `data/status/handler_touchlist.json` 不一致。两项均非阶段 0 改动引入，留待对应责任面处理。
+9. **T1 any% oracle 输入路径**：已实测 `run.py capture-oracle t1-any-6725m` → 28,690 帧规范流；观测到 `ending_reached=0/item_collected=0/enemy_killed=0/password_submitted=0`，按 §5.2 如实登记缺口（见 §3 与 `presentation-contract-phase.md` §5），未裁剪/未伪造。
+
+阶段 0 改动范围（`git diff --stat 62fc283a..4b07f614`）：31 文件 +4924/-81，仅 `crates/game-core/src/{ram_map.rs,frame/memory.rs,world/object_globals.rs}`、`crates/game-shell/game-shell-pc/src/{contract,sha256,lib,main,script}.rs`、`tools/contract/*`、`tools/tests/test_contract_*`、`data/contract/*`、`data/status/baselines/*`（rust_test_count 1553→1564 的 CLI 留痕）、`docs/{design,findings,superpowers/plans}`；未碰 `gates/`。
