@@ -9,28 +9,10 @@
 //! 本模块持有 `$0317-$03CF`（slot 1 尾部 9 B + slot 2..C）共 185 B。
 //! 房间缓冲 `$6000-$67FF`（2 KB）在 WRAM，布局见 `world/room_ram.rs:17-30`。
 
-use crate::memmap::storage::NesImage;
-
-/// 对象池尾部在 RAM 的基址（`$0317` = `Object0310` 的 `data07` 偏移）。
-pub const POOL_TAIL_BASE: u16 = 0x0317;
 /// 对象池尾部字节数（`$0317-$03CF`）。
 pub const POOL_TAIL_LEN: u16 = 185;
-/// 房间缓冲在 WRAM 的基址。
-pub const ROOM_BUFFER_BASE: u16 = 0x6000;
 /// 房间缓冲字节数（2 KB）。
 pub const ROOM_BUFFER_LEN: usize = 0x800;
-
-/// RAM 2KB 镜像里的起始下标（`$0317 & 0x7FF`）。
-#[inline]
-pub(crate) fn ram_at(addr: u16) -> usize {
-    usize::from(addr & 0x7FF)
-}
-
-/// WRAM（`$6000-$7FFF`）里的起始下标。
-#[inline]
-pub(crate) fn wram_at(addr: u16) -> usize {
-    usize::from(addr - 0x6000)
-}
 
 // ─────────────────────────────── Object 槽（16 B） ───────────────────────────────
 
@@ -318,71 +300,6 @@ pub struct World {
     pub mirror_ctrl: u8,
 }
 
-impl World {
-    /// 本实体在 RAM 里拥有的字节跨度（`$0317-$03CF` 对象池尾部 185 B + room_ram 5 B
-    /// + camera 7 B + `$0091` DoorPaletteChangeDir 1 B + `$00FA` MirrorCntrl 1 B = 199 B）。
-    pub const SPANS: &'static [(u16, u16)] = &[
-        (0x0317, 185),
-        (0x0033, 1),
-        (0x0037, 2),
-        (0x0039, 2),
-        (0x0049, 1),
-        (0x004F, 4),
-        (0x00FC, 2),
-        (0x0091, 1),
-        (0x00FA, 1),
-    ];
-
-    /// 装载：从 NesImage 读 World 拥有的 199 B（RAM 185 B 对象池尾部 + 5 B room_ram
-    /// + 7 B 滚动/相机 + `$0091`/`$00FA` 2 B + WRAM 2 KB 房间缓冲）。
-    pub fn from_nes(img: &NesImage) -> Self {
-        let mut object_pool_bytes = [0u8; 185];
-        object_pool_bytes.copy_from_slice(&img.ram[ram_at(0x0317)..ram_at(0x0317) + 185]);
-        let mut room_buffer = [0u8; ROOM_BUFFER_LEN];
-        room_buffer.copy_from_slice(&img.wram[wram_at(0x6000)..wram_at(0x6000) + ROOM_BUFFER_LEN]);
-        Self {
-            object_pool_tail: ObjectPoolTail::from_bytes(&object_pool_bytes),
-            room_buffer: RoomBuffer::from_bytes(&room_buffer),
-            scroll_dir: img.ram[ram_at(0x0049)],
-            map_pos_y: img.ram[ram_at(0x004F)],
-            map_pos_x: img.ram[ram_at(0x0050)],
-            samus_scr_x: img.ram[ram_at(0x0051)],
-            samus_scr_y: img.ram[ram_at(0x0052)],
-            camera_fc: img.ram[ram_at(0x00FC)],
-            camera_fd: img.ram[ram_at(0x00FD)],
-            room_number: img.ram[ram_at(0x0033)],
-            work_ptr: u16::from_le_bytes([img.ram[ram_at(0x0037)], img.ram[ram_at(0x0038)]]),
-            room_ptr: u16::from_le_bytes([img.ram[ram_at(0x0039)], img.ram[ram_at(0x003A)]]),
-            door_palette_change_dir: img.ram[ram_at(0x0091)],
-            mirror_ctrl: img.ram[ram_at(0x00FA)],
-        }
-    }
-
-    /// 投影：把 World 拥有的 199 B 写回 NesImage。
-    pub fn write_nes(&self, dst: &mut NesImage) {
-        let at = ram_at(0x0317);
-        dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.to_bytes());
-        let wat = wram_at(0x6000);
-        dst.wram[wat..wat + ROOM_BUFFER_LEN].copy_from_slice(&self.room_buffer.to_bytes());
-        dst.ram[ram_at(0x0049)] = self.scroll_dir;
-        dst.ram[ram_at(0x004F)] = self.map_pos_y;
-        dst.ram[ram_at(0x0050)] = self.map_pos_x;
-        dst.ram[ram_at(0x0051)] = self.samus_scr_x;
-        dst.ram[ram_at(0x0052)] = self.samus_scr_y;
-        dst.ram[ram_at(0x00FC)] = self.camera_fc;
-        dst.ram[ram_at(0x00FD)] = self.camera_fd;
-        dst.ram[ram_at(0x0033)] = self.room_number;
-        let wp = self.work_ptr.to_le_bytes();
-        dst.ram[ram_at(0x0037)] = wp[0];
-        dst.ram[ram_at(0x0038)] = wp[1];
-        let rp = self.room_ptr.to_le_bytes();
-        dst.ram[ram_at(0x0039)] = rp[0];
-        dst.ram[ram_at(0x003A)] = rp[1];
-        dst.ram[ram_at(0x0091)] = self.door_palette_change_dir;
-        dst.ram[ram_at(0x00FA)] = self.mirror_ctrl;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,31 +344,6 @@ mod tests {
         assert_eq!(tail.to_bytes(), src, "185 B 编解码必须逐字节往返");
     }
 
-    #[test]
-    fn room_ram_bytes_use_rom_order() {
-        // asm `RoomRAMWorkPtr dw ;$37` / `RoomRAMPtr dw ;$39`：小端（低字节在低地址），
-        // 与 world/room_ram.rs::work_ptr/room_ptr 的 from_le_bytes 一致。
-        let mut img = NesImage::default();
-        img.ram[ram_at(0x0037)] = 0x34;
-        img.ram[ram_at(0x0038)] = 0x12;
-        img.ram[ram_at(0x0039)] = 0x78;
-        img.ram[ram_at(0x003A)] = 0x56;
-        let w = World::from_nes(&img);
-        assert_eq!(w.work_ptr, 0x1234);
-        assert_eq!(w.room_ptr, 0x5678);
-
-        let mut dst = NesImage::default();
-        let w2 = World {
-            work_ptr: 0x6412,
-            room_ptr: 0x6000,
-            ..World::default()
-        };
-        w2.write_nes(&mut dst);
-        assert_eq!(dst.ram[ram_at(0x0037)], 0x12);
-        assert_eq!(dst.ram[ram_at(0x0038)], 0x64);
-        assert_eq!(dst.ram[ram_at(0x0039)], 0x00);
-        assert_eq!(dst.ram[ram_at(0x003A)], 0x60);
-    }
 
     #[test]
     fn room_buffer_rows_match_room_addr_mapping() {

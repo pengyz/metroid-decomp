@@ -14,6 +14,7 @@
     "title/state.rs": "typed 层自己的实现面",
     "world/object.rs": "对象池本体：池基址/步长的唯一定义处（等价的 enemy/state.rs）",
     "enemy/explosion.rs": "爆炸池本体：两半存储（$04C0 8 B / $6BB4 16 B）基址与步长的唯一定义处",
+    "entity/projection.rs": "实体装载/投影边界（from_nes/write_nes 直读 img.ram/img.wram）——typed 层自身的实现面，与 enemy/state.rs 同类",
     "state.rs": "`Manager` 本体：存储字段与 `restore_mss` 回灌（字节面→typed 的唯一入口）",
     "memmap/storage.rs": "存储层（字节面本体）",
     "memmap/raw.rs": "裸字节读写面本体（read_ram/write_ram/read_wram/write_wram 的唯一实现=过渡层，删除点）",
@@ -21,7 +22,7 @@
     "ram_map.rs": "符号→地址的唯一定义处",
     "frame/memory.rs": "read_ram/write_ram 兼容辖（迁移完成后收口）"
   },
-  "total": 563,
+  "total": 559,
   "files": {
     "enemy/crawler.rs": 5,
     "enemy/framework.rs": 38,
@@ -29,7 +30,6 @@
     "enemy/prep.rs": 2,
     "enemy/slot_cycle.rs": 10,
     "enemy/waver.rs": 1,
-    "entity/enemy.rs": 4,
     "frame/engine.rs": 1,
     "frame/tests.rs": 175,
     "pickup/spawn.rs": 12,

@@ -71,7 +71,7 @@ EXEMPT = {
     "title/state.rs": "typed 层自己的实现面",
     "world/object.rs": "对象池本体：池基址/步长的唯一定义处（等价的 enemy/state.rs）",
     "enemy/explosion.rs": "爆炸池本体：两半存储（$04C0 8 B / $6BB4 16 B）基址与步长的唯一定义处",
-    "entity/enemy.rs": "实体敌域装载/投影边界（from_nes/write_nes 直读 img.ram/img.wram）——typed 层自身的实现面，与 enemy/state.rs 同类",
+    "entity/projection.rs": "实体装载/投影边界（from_nes/write_nes 直读 img.ram/img.wram）——typed 层自身的实现面，与 enemy/state.rs 同类",
     "state.rs": "`Manager` 本体：存储字段与 `restore_mss` 回灌（字节面→typed 的唯一入口）",
     "memmap/storage.rs": "存储层（字节面本体）",
     "memmap/raw.rs": "裸字节读写面本体（read_ram/write_ram/read_wram/write_wram 的唯一实现=过渡层，删除点）",

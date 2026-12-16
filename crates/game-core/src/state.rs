@@ -292,16 +292,3 @@ impl Default for RenderState {
     }
 }
 
-impl RenderState {
-    /// 装载边界：从镜像读入下一 vblank 提交的 mask/ctrl（`$00FE`/`$00FF`）。
-    pub fn load_staged_registers(&mut self, img: &crate::memmap::storage::NesImage) {
-        self.staged_mask = img.ram[0x00FE];
-        self.staged_ctrl = img.ram[0x00FF];
-    }
-
-    /// 投影边界：把下一 vblank 提交的 mask/ctrl 写回镜像（`$00FE`/`$00FF`，面外不动）。
-    pub fn write_staged_registers(&self, dst: &mut crate::memmap::storage::NesImage) {
-        dst.ram[0x00FE] = self.staged_mask;
-        dst.ram[0x00FF] = self.staged_ctrl;
-    }
-}
