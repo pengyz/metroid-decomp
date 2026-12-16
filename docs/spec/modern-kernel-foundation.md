@@ -41,6 +41,7 @@
 - 扫描面：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src` 零命中硬检；存量迁移目录（`game-platform/src`、`game-shell/*/src`、`game-data/src`）按 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）逐条指纹只减不增；白名单 `data/status/architecture_boundary_allowlist.json`；
 - 禁用标识符、禁用十六进制地址区间、豁免面按宪章 §3.4 原文；源码测试模块同样扫描（注释与字符串不参与）；
 - `dependency-direction` 同批更新：`DEP_KNOWN_PACKAGES` 增 `game-sim` / `game-present`；`DEP_FORBIDDEN` 删除与宪章冲突的 `game-present-nes → game-data` 项；修复 `_cargo_manifest_edges`，能读 `[dependencies.<crate>]` 子表（现漏读 `crates/game-present-nes/Cargo.toml`）；未登记 crate 仍阻断；
+- 新 crate 与 shell 新代码（`game-domain`/`game-sim`/`game-present`、`game-shell-pc/src/modern.rs` 等）不得出现宪章 §3.4 的禁用地址区间字面量（如物理常量 `0xFC00` 或契约投影的 `0x0300`）；物理/契约常量一律用十进制或具名语义常量（如跳跃初速 `-1024`、能量 300 → 契约 768 由语义转换函数计算），白名单初始为空且本阶段不新增条目；
 - `crates/game-domain/src/world.rs` 的 `0xFFFF` 在门禁引入同批改为 `u16::MAX`，不靠白名单跳过。
 
 ## 3. 领域模型（`game-domain` 新增）
@@ -97,11 +98,11 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 | `TitleReady` | 等待 START | 标题主画面（可按下开始；无超时） |
 | `StartTransition` | 2 | START 沿离开标题主画面后的过渡 |
 | `StartMenu` | 等待 START | 开始/继续选择画面（阶段 1 只认 START = 开始新游戏） |
-| `GameEntering` | 10 | 进入游戏：模式已是 `game`（game_mode_changed 事件在切换的 tick 发出），玩家初始化成功后就绪 |
+| `GameEntering` | 10 | 进入游戏：切换 tick T（case-001 下 351）发 `game_mode_changed` 后，T+1..T+10 为过渡 tick，T+11（362）玩家初始化完成就绪 |
 
-- START 沿在 `PowerOn`/`IntroInit`/`IntroBackground`/`IntroFadeDelay`/`IntroFade`/`TitleReady` 任一阶段（即原版 `TitleRoutine < 0x15` 的阶段）→ 立即进入 `StartTransition`（跳过剩余标题序列，与原版快捷开始一致）；
-- `StartMenu` 中 START 沿（选择在新游戏）→ 下一 tick `mode=Game`，发出 `game_mode_changed { mode: game }` 事件并开始 `GameEntering`；
-- `GameEntering` 完成后玩家就绪：起始房间 Brinstar 9，位置 `(128, 176)`，能量 `300`（契约投影 `player.health=768`）；初始化前（mode 已为 `game` 的过渡 tick）`flow.mode=game`，`player.health`/位置为领域定义的过渡值（契约场景的检查点避开这些过渡 tick）；
+- START 沿在 `IntroInit`/`IntroBackground`/`IntroFadeDelay`/`IntroFade`/`TitleReady` 任一阶段（即原版 `TitleRoutine < 0x15` 且非 `PowerOn`；`PowerOn` 是启动 255/0x1F 未就绪态，不响应 START，其 7 tick 不可跳过）→ **同一 tick** 进入 `StartTransition`（跳过剩余标题序列，与原版快捷开始一致）；
+- `StartMenu` 中 START 沿（选择在新游戏）→ 下一 tick `mode=Game`，发出 `game_mode_changed { mode: game }` 事件并开始 `GameEntering`；切换 tick 记为 T（case-001 下 T=351），T+1..T+10 为 10 个过渡 tick，T+11（362）就绪；
+- `GameEntering` 完成后玩家就绪：起始房间 Brinstar 9，位置 `(128, 176)`，能量 `300`（契约投影 `player.health=768`）；初始化前（mode 已为 `game` 的 T+1..T+10，health=0/位置 0,0）`flow.mode=game`，`player.health`/位置为领域定义的过渡值（契约场景的检查点避开这些过渡 tick）；就绪后进入 440 tick 开场淡入/控制锁（旧 `SamusIntro` `Timer3=0x2C`×10：就绪帧 362..801 忽略方向/跳跃/射击输入，802 起响应；oracle 探针 f800/f801 的 right 被吞、f805 首帧位移），期间玩家 `physics_active=false`（不因重力改变位置）；
 - 阶段 1 不实现 Continue/密码/Intro 重放/结局；标题画面相位的时间线常量是保真规则（频次语义），证据指向 `analysis/contract/boot-title-start/oracle.jsonl` 与旧 `title/mod.rs`（`title_tick_head` / `menu_choose`）。
 
 ### 4.3 玩家移动 / 跳跃（第一房间）
@@ -111,15 +112,14 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 - **水平加速**：地面 `Running` 时每 tick 加速度 `±0x30/256` 像素/tick²（右 `+0x30`、左 `-0x30`）；水平速度幅值上限 `0x180/256 = 1.5` 像素/tick（由 `max_speed_source = 0x18` 决定：`limit = 16 × max_speed_source / 256`）；
 - **水平积分**：速度积分到 16 位 Q8.8；超过上限钳到 `±limit`；`subpixel_x += speed_fraction` 进位加到像素位移；`x += disp`；
 - **停下 / 转身**：地面 `Running` 无方向输入 → 立即回到 `Standing` 并清水平速度与加速度；按反方向 → 加速度反向（减速/反向）；`Standing` 无方向输入保持静止（速度清零）；
-- **跳跃入口**：
-  - `Standing` + 跳跃沿（A）→ `Jumping`（status 2），发出 `player_jumped` 事件（契约 data `player_status: 2`）；垂直速度 `-4.0` 像素/tick（`-1024/256`），重力加速度 `0x18/256` 像素/tick²；
-  - `Running` 地面 + 跳跃沿 → 状态保持 `Running`（旧版跑跳不产生 `player_jumped`），同样获得 `-4.0` 垂直速度与 `0x18` 重力；空中水平控制保留；落地后回到 `Running`（方向仍按下）或 `Standing`（无方向）；
+- **跳跃入口**：`Standing` + 跳跃沿 → **同一 tick** 置 `Jumping` 并发 `player_jumped` 事件（契约 data `player_status: 2`）；但 `set_samus_jump` 在 tick 末尾 JumpEngine 才写入垂直速度 `-4.0`（`-1024/256`）、重力 `0x18/256` 与 `jump_displacement=0`，所以事件 tick **无垂直位移**，首位移在下一 tick（oracle：900 事件 y=176、901 y=172）；`Running` 地面 + 跳跃沿 → 状态保持 `Running`（旧版跑跳不产生 `player_jumped`），同样获得 `-4.0` 垂直速度与 `0x18` 重力；落地后回到 `Running`（方向仍按下）或 `Standing`（无方向）；
 - **垂直积分**：`speed_y += accel_y`（重力 `+0x18/256`）；速度整数部分钳位 `[-6, +5]`（负向幅值 ≥6 钳到 `-6`，正向 ≥5 钳到 `+5`，同时清小数）；`subpixel_y += speed_fraction` 进位加入像素位移；`y += disp`；
-- **空中水平控制**：空中每 tick 读方向输入：右 → 加速度 `+0x30`，左 → `-0x30`，无方向 → 水平加速度 0；水平速度/位移按**空中上限** `0x120/256 = 1.125` 像素/tick（由空中 `max_speed_source = 0x12` 决定）积分；跑跳时上限改为 `0x12` 是既有保真规则（`handler.rs` `set_samus_jump` 分支）——以本条的数值为准；
-- **变高跳**：处于上升（`speed_y < 0`）且跳跃键未按住、且跳跃位移计数 `jump_displacement >= 0x20`（每 tick 递增 1）时，垂直速度清零（整/小数），重力加速度不动；着陆时清除跳跃位移计数；
-- **落地**：垂直移动撞到下方阻挡瓦片（`RoomLayout` 的 `passable=false`）时，位置贴到阻挡边界，清垂直速度与 `jump_displacement`，置重力加速度 0；落地下来的状态：`Jumping → Standing`、`Running → Running`（有方向）/`Standing`（无方向）；`Standing` 时每 tick 检查地面阻挡（贴地约束）；**跳跃高度/时间以旧实现为准**（普跳按住 A 约 81px、35 tick 到顶；高跳 gear 不在阶段 1 范围）；
-- **碰撞几何**：玩家包围盒用语义半宽/半高（旧版半径 `rx=4, ry=15`；站立位置 `y` 为包围盒中心 `y`，脚底 = `y + ry`）；每像素垂直移动时在脚底位置检查 32×30 瓦片网格；水平移动同样按逐像素检查阻挡；不实现任意斜坡/滚屏/实体碰撞；位置坐标对外按旧契约 `player.position_x/y`（像素）投影；
-- 具体以旧核心逐字节行为与 oracle 帧位置为证据：`analysis/contract/boot-title-start/oracle.jsonl`（case-001 输入；hold right 910–960 在 f913 起移动、press A 1110 跳）与本规格枚举的语义规则；旧 `samus/handler.rs`、`samus/physics.rs`、`samus/integrators.rs` 作为保真参考实现。
+- **重力激活（旧 `vert_accelerate` 语义）**：`accel_y != 0` 直接跳过；否则 `horz_speed_max=0x18`；若下方碰撞点未受阻（含未对齐 8px 门的视作未受阻）→ 置 `accel_y=0x1A`（26/256）；受阻则保持 `accel_y=0`；落地时 `accel_y=0`；
+- **空中水平控制**：`Jumping` 空中每 tick 读方向输入直接置水平速度 `+1/0/-1` 像素/tick（原版 `samus_jump_check_horz_movement`；跑跳保留 `±0x30` 加速与 `0x12` 上限）；水平速度/位移按空中上限 `0x120/256 = 1.125` 像素/tick 积分；落地判据 `accel_y==0`：`Jumping → Standing`、跑跳 → `Running`（有方向）/`Standing`；
+- **变高跳**：处于上升（`speed_y < 0`）且**本 tick 未按住 jump**、且 `jump_displacement >= 0x20` 时，清垂直速度（整/小数）并保留重力加速度；`jump_displacement` 是**逐像素垂直位移计数**：向上每像素 +1、向下每像素 −1（u8 环绕，`physics.rs:1341/1359/1362`）；`set_samus_jump` 时清 0，落地**不清零**；
+- **碰撞几何与 8px 对齐门**：半宽 rx=4、半高 ry=15（位置为包围盒中心，脚底 `y + ry`）；**8px 对齐门**：垂直向下查撞点 `(y+ry)&7==0`、向上 `(y-ry-8)&7==0`、水平右 `(x+rx)&7==0`、水平左 `(x-rx)&7==0`（未对齐该像素不做碰撞查询，`physics.rs:62-68/1728/1686`）；查撞点落 32×30 网格 `passable`（阻挡 tile<0xA0）；逐像素移动、受阻贴住边界/落地清垂直速度且 `accel_y=0`；仅静态网格；无滚动/敌人/伤害；
+- **就绪初态与物理激活**：`Player::new_ready()` 给定 (128,176)、energy 300、`Standing`，`physics_active=false`（原版 Begin：就绪后无输入不跑玩家物理，f362..f799 位置保持 128,176）；就绪后 440 tick 开场控制锁内 `Sim` 不 tick 玩家（f362..f801）；首个非 START/SELECT 操控输入（f802 起）清除 `physics_active` 并按原版 tick 顺序执行：`set_samus_stand_no_footstep` 清零速度/加速度→置态→`set_samus_data`（物理）→JumpEngine 末尾 `set_samus_jump`；物理激活后即使无输入也执行物理（`lava_and_move_check` 仅 status<7 的语义）；`shoot` 按下沿（B）每 tick 至多一次 `PlayerEvent::Shot`（按住不重复；物理同 tick 继续：s1-shoot f950 事件 y=176、f953 y=177）；
+- 具体以旧核心逐字节行为与 oracle 帧位置为证据：`analysis/contract/boot-title-start/oracle.jsonl`、`s1-*` 采集（`samus/handler.rs`、`samus/physics.rs`、`samus/integrators.rs` 为保真参考实现）。
 
 ### 4.4 射击
 
@@ -179,20 +179,20 @@ pub struct Frame { pub width: u32, pub height: u32, pub rgb: Vec<u8> }
 
 | 场景 id | 输入 | 帧范围 | 观测字段 | 观测事件 | 检查点 |
 |---|---|---|---|---|---|
-| `s1-title-start` | `cases/s1-title-start.txt`（press 310 start、press 350 start） | 1..400 | flow.mode、player.health、player.position_x、player.position_y | game_mode_changed | 100、300、350、362、400 |
-| `s1-walk` | `cases/s1-walk.txt`（同上开始 + hold 800–830 right，避免触发横滚） | 1..900 | flow.mode、player.health、player.position_x、player.position_y | game_mode_changed | 362、400、800、810、830、900 |
-| `s1-jump` | `cases/s1-jump.txt`（同样开始 + press 900 a，或按 oracle 取可复现起跳帧） | 1..960 | flow.mode、player.position_x、player.position_y | game_mode_changed、player_jumped | 362、400、900、901、920、960 |
+| `s1-title-start` | `cases/s1-title-start.txt`（press 310 start、press 350 start） | 1..400 | flow.mode、player.position_x、player.position_y | game_mode_changed | 100、300、350、362、400 |
+| `s1-walk` | `cases/s1-walk.txt`（同上开始 + hold 800–810 right，避免触发横滚；x 最大 134） | 1..900 | flow.mode、player.health、player.position_x、player.position_y | game_mode_changed | 362、400、800、810、900 |
+| `s1-jump` | `cases/s1-jump.txt`（同样开始 + press 900 a） | 1..960 | flow.mode、player.position_x、player.position_y | game_mode_changed、player_jumped | 362、400、900、901、920、960 |
 | `s1-shoot` | `cases/s1-shoot.txt`（同样开始 + press 950 b） | 1..960 | flow.mode、player.position_x、player.position_y、player.health | game_mode_changed、player_shot | 362、400、950、960 |
 
 - 所有场景 `profile=fidelity`、显式 `start_frame=1`、`end_frame=N`、checkpoints 升序且在范围内、`tolerance_ids=[]`、`oracle_alignment` 缺省（scenario_case 预热 0）；不观测 `world.room` / `room_entered` / `flow.title_routine`（S2 或未实现项）；`player.health` 选 checkpoint 均在过渡完成之后（≥362）；
-- 输入文件与场景数值（帧号、checkpoint）以 FCEUX oracle 实测为准，见计划任务的验证步骤；输入窗设计须证明不发生滚动（屏幕 x 落在 (112, 143)）且不引入伤害帧；
+- 输入文件与场景数值（帧号、checkpoint）以 FCEUX oracle 实测为准；输入窗设计须证明不发生滚动（屏幕 x 落在 (112, 143)）且不引入伤害帧；oracle 实测基准（`s1-*` 采集）：所有 s1 场景 `game_mode_changed@351`；`s1-title-start` f100/300/350 mode=title、pos 0,0，f362/400 mode=game、pos 128,176；`s1-walk` f800=128,176、f805=129,177、f810=134,177、f900=134,177；`s1-jump` `player_jumped@900 {player_status:2}`、f900=(128,176)、f901=(128,172)、f920=(128,147)、f960=(128,177)；`s1-shoot` `player_shot@950`、f950=(128,176)、f953=(128,177)、f960=(128,177)；`s1-title-start` 不声明 `player.health`（标题期 raw 未初始化）；
 - 阶段 1 场景的 oracle 侧流沿用阶段 0 采集（`run.py capture-oracle`）；实现侧流经 `game-shell-pc --kernel modern`。
 
 ### 7.2 测试台接口
 
 - `game-shell-pc` 新增显式启动参数 `--kernel <legacy|modern>`（缺省 `legacy`，行为与阶段 0 完全一致）；`--kernel modern` 时驱动 `game-sim`，输入调度沿用既有 `--tas-sched`/脚本宏（press/hold 等离线输入），契约观测走同一 schema、同 `--contract-*` 参数（mapping_version、build、scenarios）；
 - `--kernel modern` 的契约观测边界适配器在 `game-shell-pc`（不改动 `game-sim` 的领域纯净性）：把领域状态投影为契约 `state`（`flow.mode`、`player.health` 的 BCD 两字节、位置像素等）与 `events`（§4.5）；运行时禁止用环境变量开关行为（AGENTS §3.8）；
-- `tools/contract/run.py` 的 `capture-impl` 与 `run` 增 `--kernel`（缺省 legacy）并在调用 shell 时给 `--kernel <val>`；场景采集/比较/报告仍走同一退出码与报告格式；
+- `tools/contract/run.py` 的 `capture-impl` 与 `run` 增 `--kernel`（缺省 legacy）与可选 `--contract-shots <DIR>`（透传 shell；缺省不传、不写文件），并在调用 shell 时给 `--kernel <val>`；场景采集/比较/报告仍走同一退出码与报告格式；
 - `tools/contract/run.py selftest` 的现有契约测试保持绿；新场景必须被 `run.py check` 接受且 oracle/impl 两次采集确定性成立。
 
 ## 8. 验收与门禁
