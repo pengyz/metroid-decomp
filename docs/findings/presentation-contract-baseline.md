@@ -4,7 +4,7 @@
 代码基线：`0bc53ecb`（阶段 0 实现起点；含 WP0.1–WP0.4 提交与 WP0.4 复核修复）
 规格：`docs/spec/presentation-contract.md`、`docs/superpowers/plans/2026-12-16-stage0-presentation-contract.md`
 
-> 阶段 0 的判据是“测试台建好 + 基线如实记录 + 缺口透明”，**不要求 T2 场景全绿**。本报告读数来自本目录下 `analysis/contract/<id>/report.json`（不入库的可再生产物）与真实采集；T1 any% 读数来自 `analysis/contract/t1-any-6725m/oracle.jsonl`（未生成 T1 report.json）；未将缺口改写为通过。
+> 阶段 0 的判据是“测试台建好 + 基线如实记录 + 缺口透明”，**不要求 T2 场景全绿**。本报告读数来自仓库根下 ignored 产物 `analysis/contract/<id>/report.json`（不入库的可再生产物）与真实采集；T1 any% 读数来自 `analysis/contract/t1-any-6725m/oracle.jsonl`（未生成 T1 report.json）；未将缺口改写为通过。
 
 ## 1. 环境与运行命令
 

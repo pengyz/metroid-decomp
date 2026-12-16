@@ -1642,7 +1642,7 @@ Run: `python3 tools/contract/run.py check`
 git add data/contract/scenarios.json docs/findings/presentation-contract-phase.md tools/tests/test_contract_manifests.py
 git commit -m "docs(contract): 相位实测结论与 T1 any% oracle 输入路径（WP0.3）"
 ```
-- [ ] **Step 5: 独立对抗复核（WP0.3 收口）**
+- [x] **Step 5: 独立对抗复核（WP0.3 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 3/6/9 的 oracle 适配器、采集驱动、相位实测与 T1 any% 输入路径 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 
@@ -1720,7 +1720,7 @@ git commit -m "docs(contract): 阶段 0 基线报告与缺口清单（WP0.5）"
 git add docs/design/legacy-retirement-ledger.md
 git commit -m "docs(design): 旧架构退役账本（WP0.6）"
 ```
-- [ ] **Step 3: 独立对抗复核（WP0.6 收口）**
+- [x] **Step 3: 独立对抗复核（WP0.6 收口）**
 
 派独立 verifier（不得为实施者；独立分支/worktree，只读复核为主）对 Task 11 的旧架构退役账本 以证伪立场复核：逐条核对规格对应章节、复算测试/命令读数、检查关键断言有效性（必要时做变异测试）、确认未改门禁/未放宽阈值/产物不入库。记录 verdict（pass/fail + 阻断清单 + 非阻断建议）到基线报告或交接记录；**fail 必须先修复、追加 commit 再复核，直到 pass 才进入下一任务**。
 

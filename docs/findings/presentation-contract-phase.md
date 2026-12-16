@@ -49,7 +49,7 @@ impl 事件：`game_mode_changed@18`、`room_entered@18 (room 255)`、`room_ente
 
 在 P=16 下残余差异（非相位）：oracle 多出启动瞬态 `room_entered@25 room=9`、`@27 room=255`；`room_entered` 的 data 在 483–486 为 241/242/244/255，impl 为 240/241/243/244/255（同一帧值差 1 且少一次事件）。
 
-结论：**登记 `oracle_alignment: {"pre_roll_frames": 16, "evidence": "docs/findings/presentation-contract-phase.md#input-conflict"}`**（P=16 是唯一同时对齐入场帧、移动相位与房间事件帧的值）。
+结论：**登记 `oracle_alignment: {"pre_roll_frames": 16, "evidence": "docs/findings/presentation-contract-phase.md"}`**（P=16 是唯一同时对齐入场帧、移动相位与房间事件帧的值）。
 
 ## 4. elev-norf-room-load / elev-norfair-transition（P=0 / 16）
 

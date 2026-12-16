@@ -74,6 +74,22 @@ def test_capture_lua_is_sparse_and_emits_local_frames_after_base_raw():
     # 预热帧 1..2 不应用 fixture/输入：press/fx 只含 raw>=3
 
 
+def test_capture_oracle_raw_only_removes_stale_stream(monkeypatch, tmp_path):
+    inp = D.CaptureInputs(joy={}, joy2={}, fixtures=[], base_raw=0, frames=1, pre_roll=0)
+    monkeypatch.setattr(D, "prepare_capture_inputs", lambda *a, **k: inp)
+    raw_path = tmp_path / "raw" / "oracle.raw.jsonl"
+
+    def fake_run(_lua, **_kwargs):
+        raw_path.parent.mkdir(parents=True, exist_ok=True)
+        raw_path.write_text(json.dumps({"f": 1, "v": {"001d": 1}}) + "\n", encoding="utf-8")
+
+    monkeypatch.setattr(D, "run_fceux_lua", fake_run)
+    (tmp_path / "oracle.jsonl").write_text("stale", encoding="utf-8")
+    out = D.capture_oracle("boot-title-start", out_dir=tmp_path, raw_only=True)
+    assert out == raw_path
+    assert not (tmp_path / "oracle.jsonl").exists()
+
+
 def test_read_raw_jsonl_roundtrip(tmp_path):
     p = tmp_path / "r.jsonl"
     p.write_text(json.dumps({"f": 1, "v": {"0010": 16, "0020": 52, "030d": 32}}) + "\n",

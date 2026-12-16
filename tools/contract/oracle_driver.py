@@ -340,6 +340,7 @@ def capture_oracle(
     run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe)
     raws = read_raw_jsonl(raw_path)
     if raw_only:
+        (target / "oracle.jsonl").unlink(missing_ok=True)
         return raw_path
     input_file = repo_root / str((scenario.get("input") or {}).get("file", ""))
     input_sha = hashlib.sha256(input_file.read_bytes()).hexdigest()
