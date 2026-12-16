@@ -205,8 +205,8 @@ pub fn load_start_room_layout() -> Option<RoomLayout>;
   - 测试前若 `!game_data::assets::ensure_ready()` 直接 `panic!`/显式失败（不得静默 return）。
 - [x] Step 2: 实现 `content.rs`（解析函数错误路径返回 `None`；不 panic）。
 - [x] Step 3: 跑 `cargo test -p game-sim`；跑 `python3 gates/cli.py check`（边界门禁不得出现新命中）。
-- [ ] Step 4: 派 `v-wp13-content` 独立复核 Task 3（内容转换与测试真实性；只读+变异抽验）；verdict=pass 才继续。
-- [ ] Step 5: 提交 `feat(sim): 从内容数据生成语义房间格（RoomLayout）`。
+- [x] Step 4: 派 `v-wp13-content` 独立复核 Task 3（内容转换与测试真实性；只读+变异抽验）；verdict=pass 才继续。
+- [x] Step 5: 提交 `feat(sim): 从内容数据生成语义房间格（RoomLayout）`。
 
 ---
 
