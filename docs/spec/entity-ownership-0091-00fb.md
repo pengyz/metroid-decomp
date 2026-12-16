@@ -1,8 +1,9 @@
 # 实体内存归属逐字节盘点：`$0091-$0092` 与 `$0097-$00FB`
 
 > 状态：**取证完成；归属已由 lead §9 裁定**（2026-12-16，decomp-analyst；v2 更正见 §9.2：清环写入 10 B 归 Title，实体分母 288 B）。
+> **v3.5 建模口径更正（2026-12-16，用户裁定）：不对零页机制建模，运行期只保留语义状态；归属账本升级 v4（258 B 语义 + 92 B 排除）。见 §10；§9.3 的字段名已作废。**
 > 范围：`$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= **103 B**。
-> 约束：本文初稿只新建本文件；后续 v2 更正与 §9 裁定由 lead 同仓维护（已提交）。
+> 约束：本文初稿只新建本文件；后续 v2 更正、§9 裁定与 §10 口径由 lead 同仓维护（已提交）。
 > 目标实体集合：`crates/game-core/src/entity/mod.rs:41-62` 的 `GameState` 字段
 > `samus / enemies / world / render / oam / apu_log / frame / shared_zp / hud / elevator / title`
 > 与 8 个既有 typed face（`entity/mod.rs:54-61`：SamusProjectileFace / SoundInitFlags / HealthChange /
@@ -581,3 +582,83 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 > 「零访问」判据定为 **gameplay 运行期读写（含具名引用与按索引清环；不含开机 `$0000-$07FF` 全清）**。
 > 因此真正零访问 = 14 B（`$00E8-$00E9`、`$00EE-$00EF`、`$00F1-$00F9`、`$00FB`），实体分母 = **288 B**
 > （Title 6→16：$D0-$DF 全归 Title；其余不变），排除 = 14 + 48 = 62 B。
+
+### 9.3 批次 11 首版落地字段名与边界（2026-12-16；**已被 §10 取代，字段名作废**）
+
+> 【2026-12-16 更正】本节是 v3.4 口径下批次 11 的首版落地（按内存布局建 `SharedZp`/`MellowOrTitleZp`/`SoundZp`/
+> `MotherBrainZp`、`_zp` 后缀、`::SPANS` 常量）。用户裁定不对零页建模后，代码已按 §10 重做，本节仅留作历史记录。
+
+§9 裁定的 89 B（Samus 1 + Enemies 25 + SharedZp 44 + Title 16 + Frame 1 + Render 2）落成实体字段 + 装载/投影边界：
+
+| 实体 | Rust 字段（asm 名对照） | 边界方法 |
+|---|---|---|
+| Samus `$0092` | `SamusState::metroid_on_samus: u8`（私有，`metroid_on_samus()` / `set_metroid_on_samus()`） | `entity/mod.rs` 内 `impl SamusState::load_metroid_on_samus` / `write_metroid_on_samus`（`samus/state.rs` 不直接索引 `.ram`，避免 arch-coupling 新增 direct 依赖） |
+| Enemies `$0097` | `Enemies::cannon_index: u8`（`CannonIndex`） | `Enemies::from_nes` / `write_nes` |
+| Enemies `$0098-$009F` | `Enemies::mother_brain_zp: MotherBrainZp` = `status`(`$98`) / `phase99`(`$99`，同址三义：QtyHits/DeathStringID/TimeBombCounter) / `phase9a`(`$9A`，同址二义：AnimBrainDelay/DeathInstrID) / `anim_eye_delay`(`$9B`) / `anim_frame_table_id`(`$9C`) / `hi`(`$9D`) / `is_hit`(`$9E`) / `flash_delay`(`$9F`) | 同上 |
+| Enemies `$00A0-$00AF` | `Enemies::skree_projectiles: [SkreeProjectile; 4]`，每槽 `die_delay/y/x/hi`（4 B） | 同上 |
+| SharedZp `$00B0-$00CF` | `SharedZp::mellow_or_title: MellowOrTitleZp`（Title 视图 23 个具名字段：`spare_mem_b0:[u8;7]`、`spare_mem_b7`、`spare_mem_b8:[u8;3]`、`spare_mem_bb`、`cross_msl_0to3_slow_delay`、`cross_msl_4to7_spawn_delay`、`spare_mem_be`、`second_crosshair_sprites`、`flash_screen`、`palette_data_index`、`screen_flash_palette_index`、`intro_star_offset`、`fade_data_index`、`spare_mem_c5`、`cross_explode_length_index`、`is_updating_cross_explode`、`sprite_load_pending`、`spare_mem_c9:u16`(LE，$C9/$CA)、`spare_mem_cb`、`spare_mem_cc`、`spare_mem_cd`、`spare_mem_ce`、`spare_mem_cf`）；Mellow 视图经 `mellows()` / `set_mellows([Mellow;4])` 读写同一份存储（`Mellow` 8 字段 `status/y/x/hi/attack_state/attack_timer/is_hit/unused`） | `SharedZp::from_nes` / `write_nes` + `MellowOrTitleZp::from_nes` / `write_nes` |
+| SharedZp `$00E0-$00E7` + `$00EA-$00ED` | `SharedZp::sound_zp: SoundZp` = `apu_register_ptr:u16`（$E0-$E1，同址双义 SoundRoutineTablePtr）/ `sfx_data_ptr:u16`（$E2-$E3，同义 SoundRoutinePtr）/ `sound_routine_data_ptr:u16`（$E4-$E5）/ `music_channel_base:u16`（$E6-$E7）/ `cntrl0_data`（$EA）/ `volume_envelope_index`（$EB）/ `volume_envelope_ptr:u16`（$EC-$ED） | `SharedZp::from_nes` / `write_nes` + `SoundZp::from_nes` / `write_nes` |
+| Title `$00D0-$00DF` | `Title::spare_mem_d0` / `d1` / `d2` / `spare_mem_d3:[u8;4]`（$D3-$D6）/ `spare_mem_d7` / `intro_music_restart`（$D8）/ `spare_mem_d9:[u8;7]`（$D9-$DF） | `Title::from_nes` / `write_nes` |
+| Frame `$00F0` | `FrameState::ab_status: u8` | `FrameState::from_nes` / `write_nes` |
+| Render `$00FE-$00FF` | `RenderState::mask_zp: u8`（asm `PPUMASK_ZP` $00FE）、`RenderState::ctrl_zp: u8`（asm `PPUCTRL_ZP` $00FF） | `RenderState::load_owned_shadows` / `write_owned_shadows`（只动 2 B）；字段名不带 `ppu` 前缀是为不增长 semantic-purity 的 only-shrink 计数（注释保留 asm 原名） |
+
+边界规则：`entity` 模块是 NES 字节布局的唯一合法处（`from_nes`/`write_nes` 边界）；实体方法只读写自身字段。
+新增 6 个往返测试（`cargo test -p game-core --lib entity::` 19 个绿）：Title 16 B、SharedZp 44 B（含 Mellow 4 槽视图互逆与 $C9/$CA 小端）、Frame 1 B、Render 2 B、Samus 1 B、Enemies 零页 25 B；
+均断言 owned 字节逐字节往返且面外哨兵（零访问 14 B、栈 `$01D0`、相邻实体起点）未被写。
+
+## 10. 建模口径更正：零页不是要建模的机制（v3.5，2026-12-16）
+
+### 10.1 用户裁定与原则
+
+用户（m06733）：「我质疑的是 zp 机制本身，我们必须对 zp 建模吗？它是 nes 硬件机制，我们不希望模拟」。
+裁定：**不对零页机制建模**。零页（6502 寻址方式）只是这些变量在 ROM 地址空间里的位置，不是运行期对象；
+运行期模型只保留语义状态；地址只出现在装载/投影边界（`from_nes`/`write_nes`）与证据账本
+（`data/status/entity_ownership.json` / `nes_map.json`）。
+
+规则：
+1. **只留语义状态**：活动变量归语义所属实体；例程临时量/指针 → 局部变量/参数/返回值；
+   同址异义按语义分别暴露（有跨阶段残值依赖先取证再显式表达）；只写不读保留字节不入字段。
+2. **不建零页机制**：无零页数组、无零页寻址、无 `_zp` 后缀结构、无 union 视图容器、无 `::SPANS` 地址表常量。
+3. **账本是证据**：归属表记录每个地址承载的语义实体或排除类别，供完备性对账；账本不驱动代码结构。
+
+### 10.2 归属与排除（账本 v4；`tools/entity_ownership.py --check`）
+
+350 B = **258 B 语义实体** + **92 B 排除**：
+
+| 类 | 字节 | 字节数 | 明细 |
+|---|---|---|---|
+| 语义 · World | 199 | `$0317-$03CF` 185 对象池尾部；`$0033/$0037-$003A` 5 room_ram；`$0049/$004F-$0052/$00FC-$00FD` 7 camera；`$0091` DoorPaletteChangeDir；`$00FA` MirrorCntrl |
+| 语义 · Samus | 1 | `$0092` MetroidOnSamus |
+| 语义 · Enemies | 53（owner 口径；唯一字节 44） | `$0097` CannonIndex 1；`$0098-$009F` MotherBrain 状态机 8；`$00A0-$00AF` SkreeProjectiles 16；`$00B0-$00CF` 中 Mellow 独占 19（`$B0-$B6/$B8-$BB/$BE/$C5/$C9-$CE`）+ 与 Title 共享 9（`$BC-$BD/$C0-$C4/$C6/$C8`） |
+| 语义 · Title | 12（owner 口径；唯一字节 3） | `$BF` SecondCrosshairSprites、`$C7` IsUpdatingCrossExplode、`$D8` IntroMusicRestart + 与 Enemies 共享 9（`$BC-$BD/$C0-$C4/$C6/$C8`：CrossMsl0to3SlowDelay/CrossMsl4to7SpawnDelay/FlashScreen/PaletteDataIndex/ScreenFlashPaletteIndex/IntroStarOffset/FadeDataIndex/CrossExplodeLengthIndex/SpriteLoadPending） |
+| 语义 · Render | 2 | `$00FE` PPUMASK_ZP（下一 vblank 提交值）、`$00FF` PPUCTRL_ZP |
+| 排除 · write-only | 18 | `$00B7/$00CF`（Mellow 槽 unused / Title SpareMemB7/CF）、`$00D0-$00D7`、`$00D9-$00DF`、`$00F0` ABStatus（`constants_ram.asm:811` "Never used"） |
+| 排除 · scratch | 12 | `$00E0-$00E7` 声音指针、`$00EA-$00ED` 音量包络临时量（`docs/spec/sound-ram-face.md` §1/§2.4） |
+| 排除 · zero-access | 14 | `$00E8-$00E9/$00EE-$00EF/$00F1-$00F9/$00FB`（§9 Q4/§9.2） |
+| 排除 · stack | 48 | `$01D0-$01FF` 6502 硬件栈（`docs/spec/stack-face-0108.md` §0 段 C） |
+
+（owner 口径合计 199+1+53+12+2=267，phase-shared 9 B 双计 ⇒ 唯一语义字节 258；258+92=350。）
+
+共享 9 B 的 phase 语义：`$BC/$BD/$C0-$C4/$C6/$C8` 既是 Title 的准星/标题动画状态，也是 Mellow 4 槽
+（status/y/x/hi/attack_state/attack_timer/is_hit）中的对应字节；两者是不同实体、不同阶段的状态，
+边界按阶段分别装载/投影，**不在代码里建 union 容器**（账本记双 owner）。
+
+### 10.3 字段与边界（批次 11 重做）
+
+| 实体 | 运行期字段（语义名） | 边界 |
+|---|---|---|
+| `Title` | `cross_msl_0to3_slow_delay`($BC)、`cross_msl_4to7_spawn_delay`($BD)、`second_crosshair_sprites`($BF)、`flash_screen`($C0)、`palette_data_index`($C1)、`screen_flash_palette_index`($C2)、`intro_star_offset`($C3)、`fade_data_index`($C4)、`cross_explode_length_index`($C6)、`is_updating_cross_explode`($C7)、`sprite_load_pending`($C8)、`intro_music_restart`($D8)（12 字段） | `Title::from_nes` / `write_nes` 只读写这 12 B |
+| `Enemies` | 新增 `mellows: [Mellow; 4]`（每槽 `status/y/x/hi/attack_state/attack_timer/is_hit`；`unused` 不入字段）；`mother_brain_state: MotherBrainState`（`status`$98、`$99` 三义访问器 `qty_hits`/`death_string_id`/`time_bomb_counter`、`$9A` 二义访问器 `brain_delay`/`death_instr_id`、`anim_eye_delay`$9B、`anim_frame_table_id`$9C、`hi`$9D、`is_hit`$9E、`flash_delay`$9F）；`cannon_index`$97；`skree_projectiles: [SkreeProjectile; 4]`$A0-$AF | `Enemies::from_nes` / `write_nes` |
+| `Samus` | 保持 `metroid_on_samus`（`$0092`） | `entity/mod.rs` 内 `impl SamusState` 的边界方法 |
+| `RenderState` | 保持 `ppumask`/`ppuctrl`；`$00FE/$00FF` 影子改名 `staged_mask`/`staged_ctrl`（语义 = 下一 vblank 提交值） | `RenderState::load_owned_shadows` / `write_owned_shadows` |
+| `FrameState` | **删除 `ab_status`**（$00F0 只写不读、不是语义状态；写入仍由 `frame/tick.rs` 的 `area_init` 边界写保留） | 无 |
+| `SharedZp`/`MellowOrTitleZp`/`SoundZp`/`Mellow` 视图 | **删除** | — |
+| `::SPANS` 常量 | **删除**（归属分母由 `entity_ownership.py --check` 机械对账） | — |
+
+`$0099`/`$009A` 同址多义：一个字节只有一份真实存储，语义访问器分别暴露、不合并命名；
+`$009A` 存在**跨阶段残值依赖**（进入消融期时 asm 不重置，`prg3_tourian.asm:1243` 直接
+`inc MotherBrainDeathInstrID`，沿用存活期 `AnimBrainDelay` 留下的值）——建模须保留该字节的延续性，
+不能按阶段丢弃；`$0099` 在 `MotherBrain_Killed` 由 `sty MotherBrainDeathStringID` 写 0（进入消融期即重置）。
+
+边界恒等测试：每个实体只断言自身语义字节往返 + 面外哨兵不被写；phase-shared 字节按阶段各自测试；
+`GameState` 级一次投影无法同时表达两个阶段（需阶段选择器，接入调用链时再做）。
