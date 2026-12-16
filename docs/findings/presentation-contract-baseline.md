@@ -26,6 +26,8 @@ python3 gates/cli.py check
 
 产物：`analysis/contract/<id>/{oracle.jsonl,impl.jsonl,runs/*.jsonl,report.json,raw/oracle.raw.jsonl}`（`analysis/` 不入库）。
 
+注：复现比较时必须保留 `--build 0bc53ecb` 标签——缺省时 `emitter.build="unknown"` 会改变 impl header 哈希（`door-transition` 实测 `beb9bb48…` vs 基线 `ad025586…`），这是元数据差异而非行为差异。
+
 工具读数：`run.py check` → 9 字段 / 11 事件 / 12 场景 / 0 容差，mapping_version `4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394`；`run.py selftest` → 90 passed / 1 deselected（排除 selftest 自身）；`pytest tools/tests/test_contract_*.py` → 91 passed（采集时读数；收口处 §7 为 93/94）；`cargo test --workspace` → 1564 passed；`gates/cli.py check` → `PASS=25 FAIL=0 SKIP=3 TOLERATED=1`。
 
 ## 2. T2 场景基线
