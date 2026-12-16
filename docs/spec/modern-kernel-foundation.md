@@ -100,7 +100,7 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 | `StartMenu` | 等待 START | 开始/继续选择画面（阶段 1 只认 START = 开始新游戏） |
 | `GameEntering` | 10 | 进入游戏：切换 tick T（case-001 下 351）发 `game_mode_changed` 后，T+1..T+10 为过渡 tick，T+11（362）玩家初始化完成就绪 |
 
-- START 沿在 `IntroInit`/`IntroBackground`/`IntroFadeDelay`/`IntroFade`/`TitleReady` 任一阶段（即原版 `TitleRoutine < 0x15` 且非 `PowerOn`；`PowerOn` 是启动 255/0x1F 未就绪态，不响应 START，其 7 tick 不可跳过）→ **同一 tick** 进入 `StartTransition`（跳过剩余标题序列，与原版快捷开始一致）；
+- START 沿在 `IntroInit`/`IntroBackground`/`IntroFadeDelay`/`IntroFade`/`TitleReady` 任一阶段（即原版 `TitleRoutine < 0x15` 且非 `PowerOn`；`PowerOn` 是启动 255（0xFF）未就绪态，不响应 START，其 7 tick 不可跳过）→ **同一 tick** 进入 `StartTransition`（跳过剩余标题序列，与原版快捷开始一致）；
 - `StartMenu` 中 START 沿（选择在新游戏）→ 下一 tick `mode=Game`，发出 `game_mode_changed { mode: game }` 事件并开始 `GameEntering`；切换 tick 记为 T（case-001 下 T=351），T+1..T+10 为 10 个过渡 tick，T+11（362）就绪；
 - `GameEntering` 完成后玩家就绪：起始房间 Brinstar 9，位置 `(128, 176)`，能量 `300`（契约投影 `player.health=768`）；初始化前（mode 已为 `game` 的 T+1..T+10，health=0/位置 0,0）`flow.mode=game`，`player.health`/位置为领域定义的过渡值（契约场景的检查点避开这些过渡 tick）；就绪后进入 440 tick 开场淡入/控制锁（旧 `SamusIntro` `Timer3=0x2C`×10：就绪帧 362..801 忽略方向/跳跃/射击输入，802 起响应；oracle 探针 f800/f801 的 right 被吞、f805 首帧位移），期间玩家 `physics_active=false`（不因重力改变位置）；
 - 阶段 1 不实现 Continue/密码/Intro 重放/结局；标题画面相位的时间线常量是保真规则（频次语义），证据指向 `analysis/contract/boot-title-start/oracle.jsonl` 与旧 `title/mod.rs`（`title_tick_head` / `menu_choose`）。
@@ -118,7 +118,7 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 - **空中水平控制**：`Jumping` 空中每 tick 读方向输入直接置水平速度 `+1/0/-1` 像素/tick（原版 `samus_jump_check_horz_movement`；跑跳保留 `±0x30` 加速与 `0x12` 上限）；水平速度/位移按空中上限 `0x120/256 = 1.125` 像素/tick 积分；落地判据 `accel_y==0`：`Jumping → Standing`、跑跳 → `Running`（有方向）/`Standing`；
 - **变高跳**：处于上升（`speed_y < 0`）且**本 tick 未按住 jump**、且 `jump_displacement >= 0x20` 时，清垂直速度（整/小数）并保留重力加速度；`jump_displacement` 是**逐像素垂直位移计数**：向上每像素 +1、向下每像素 −1（u8 环绕，`physics.rs:1341/1359/1362`）；`set_samus_jump` 时清 0，落地**不清零**；
 - **碰撞几何与 8px 对齐门**：半宽 rx=4、半高 ry=15（位置为包围盒中心，脚底 `y + ry`）；**8px 对齐门**：垂直向下查撞点 `(y+ry)&7==0`、向上 `(y-ry-8)&7==0`、水平右 `(x+rx)&7==0`、水平左 `(x-rx)&7==0`（未对齐该像素不做碰撞查询，`physics.rs:62-68/1728/1686`）；查撞点落 32×30 网格 `passable`（阻挡 tile<0xA0）；逐像素移动、受阻贴住边界/落地清垂直速度且 `accel_y=0`；仅静态网格；无滚动/敌人/伤害；
-- **就绪初态与物理激活**：`Player::new_ready()` 给定 (128,176)、energy 300、`Standing`，`physics_active=false`（原版 Begin：就绪后无输入不跑玩家物理，f362..f799 位置保持 128,176）；就绪后 440 tick 开场控制锁内 `Sim` 不 tick 玩家（f362..f801）；首个非 START/SELECT 操控输入（f802 起）清除 `physics_active` 并按原版 tick 顺序执行：`set_samus_stand_no_footstep` 清零速度/加速度→置态→`set_samus_data`（物理）→JumpEngine 末尾 `set_samus_jump`；物理激活后即使无输入也执行物理（`lava_and_move_check` 仅 status<7 的语义）；`shoot` 按下沿（B）每 tick 至多一次 `PlayerEvent::Shot`（按住不重复；物理同 tick 继续：s1-shoot f950 事件 y=176、f953 y=177）；
+- **就绪初态与物理激活**：`Player::new_ready()` 给定 (128,176)、energy 300、`Standing`，`physics_active=false`（原版 Begin：就绪后无输入不跑玩家物理，f362..f801 位置保持 128,176）；就绪后 440 tick 开场控制锁内 `Sim` 不 tick 玩家（f362..f801）；首个非 START/SELECT 操控输入（f802 起）清除 `physics_active` 并按原版 tick 顺序执行：`set_samus_stand_no_footstep` 清零速度/加速度→置态→`set_samus_data`（物理）→JumpEngine 末尾 `set_samus_jump`；物理激活后即使无输入也执行物理（`lava_and_move_check` 仅 status<7 的语义）；`shoot` 按下沿（B）每 tick 至多一次 `PlayerEvent::Shot`（按住不重复；物理同 tick 继续：s1-shoot f950 事件 y=176、f953 y=177）；
 - 具体以旧核心逐字节行为与 oracle 帧位置为证据：`analysis/contract/boot-title-start/oracle.jsonl`、`s1-*` 采集（`samus/handler.rs`、`samus/physics.rs`、`samus/integrators.rs` 为保真参考实现）。
 
 ### 4.4 射击

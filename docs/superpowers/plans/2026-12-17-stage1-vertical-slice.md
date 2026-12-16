@@ -28,7 +28,7 @@
 
 **Review Focus：**
 
-- **规格一致性**：标题相位时间线（`PowerOn 7 / IntroInit 7 / IntroBackground 3 / IntroFadeDelay 2 / IntroFade 207 / TitleReady 等待 / StartTransition 2 / StartMenu 等待 / GameEntering 10`）、START 快捷门（仅 `IntroInit..TitleReady` 的 `TitleRoutine < 0x15` 阶段响应；`PowerOn` 的 255 不响应；各阶段 START 沿**同 tick**进 `StartTransition`）、`StartMenu` START→下一 tick mode=Game 且 `game_mode_changed@351`、`GameEntering`=切换后 10 过渡 tick、T+11(362) 就绪（health 768、pos 128,176）、随后 440 tick 开场控制锁至 f801（f802 起响应输入）、玩家物理（±0x30 加速、地面 0x180/空中 0x120 限幅、跳跃初速 -4、重力 0x18、钳位 [-6,+5]、`jump_displacement` 逐像素，变高跳=`speed_y<0 && jump_displacement>=0x20 && 本 tick 未按住 jump` 清速度、落地不清 jump_displacement、rx=4/ry=15、tile<0xA0 阻挡、8px 对齐碰撞门、站立起跳事件 tick 无位移/下一 tick 起位移）与 `s1-*` 场景数值对齐（`s1-walk` hold 800–810 不滚动）。
+- **规格一致性**：标题相位时间线（`PowerOn 7 / IntroInit 7 / IntroBackground 3 / IntroFadeDelay 2 / IntroFade 207 / TitleReady 等待 / StartTransition 2 / StartMenu 等待 / GameEntering 10`）、START 快捷门（仅 `IntroInit..TitleReady` 的 `TitleRoutine < 0x15` 阶段响应；`PowerOn` 的 255 不响应；各阶段 START 沿**同 tick**进 `StartTransition`）、`StartMenu` START→下一 tick mode=Game 且 `game_mode_changed@351`、`GameEntering`=切换后 10 过渡 tick、T+11(362) 就绪（health 768、pos 128,176）、随后 440 tick 开场控制锁至 f801（f802 起响应输入）、玩家物理（±48/256 加速、地面 384/256/空中 288/256 限幅、跳跃初速 -4、重力 24/256、钳位 [-6,+5]、`jump_displacement` 逐像素，变高跳=`speed_y<0 && jump_displacement>=32 && 本 tick 未按住 jump` 清速度、落地不清 jump_displacement、rx=4/ry=15、tile<160 阻挡、8px 对齐碰撞门、站立起跳事件 tick 无位移/下一 tick 起位移）与 `s1-*` 场景数值对齐（`s1-walk` hold 800–810 不滚动）。
 - **架构边界**：新 crate 依赖只走允许方向；`game-sim`/`game-present` 零 NES 词汇/地址；`game-domain` 零依赖；`game-data` 只读内容接口；`game-shell-pc` 的契约适配只做语义投影（不引入 NES 布局到 `game-sim`）；`architecture-boundary` 与 `dependency-direction` 均 PASS，基线只减不增。
 - **契约 T2 真实全绿**：`s1-title-start` / `s1-walk` / `s1-jump` / `s1-shoot` 在 `--kernel modern` 下 `run.py run <id> --kernel modern --runs 3` 全为 `match`（无 `not_covered`/`error`/`diverge`），且 `--kernel legacy` 既有 12 场景读数不变；oracle 流仍走 `capture-oracle`（scenario_case 采集）。
 - **确定性**：同一输入三次运行产生的 impl 流 sha256 相同；`Sim` 无 I/O/时钟/随机/环境变量/全局态；输入沿计算不跨 tick 泄漏。
@@ -192,14 +192,14 @@ pub const TILE_ROWS: u16 = 30;
 pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout>;
 pub fn load_start_room_layout() -> Option<RoomLayout>;
 ```
-- 转换语义：`game_data::assets::room_streams(area)?[room]` → 首字节房间调色板（`TileRef.palette` 初值）；`game_data::parse_room(stream)` 得 `RoomDef{base_attr,objects,tail}`；对每个 `RoomObject{pos,struct_idx,attr}`：结构行取 `game_data::assets::structures(area)?[struct_idx]` → `parse_structure` → 行头低 4 位元 tile 数（0 → 16）、高 4 位列偏移（×2）；每个元 tile 索引取 `metatile_defs(area)[idx]` → `parse_metatile` → `MetatileDef{lr,ll,ur,ul}` 按 `TILE_POS`（左上 `(0,0)`、右上 `(1,0)`、左下 `(0,1)`、右下 `(1,1)`）落到 32×30 网格；`pos` 高 4 位 = 行单位（×2 行）、低 4 位 = 列单位（×2 列）；`attr` 与房间调色板不同时作为该结构的调色板组（每元 tile 内所有 tile 同组），相同则沿用房间调色板；`passable = tile >= 0xA0`（`tile < 0xA0` 为阻挡；见规格 §3/§5 与旧 `collision_point_samus`/`tile_blocks_non_projectile`）；越界结构索引/网格越界按原版忽略（不 panic，测试覆盖）。
+- 转换语义：`game_data::assets::room_streams(area)?[room]` → 首字节房间调色板（`TileRef.palette` 初值）；`game_data::parse_room(stream)` 得 `RoomDef{base_attr,objects,tail}`；对每个 `RoomObject{pos,struct_idx,attr}`：结构行取 `game_data::assets::structures(area)?[struct_idx]` → `parse_structure` → 行头低 4 位元 tile 数（0 → 16）、高 4 位列偏移（×2）；每个元 tile 索引取 `metatile_defs(area)[idx]` → `parse_metatile` → `MetatileDef{lr,ll,ur,ul}` 按 `TILE_POS`（左上 `(0,0)`、右上 `(1,0)`、左下 `(0,1)`、右下 `(1,1)`）落到 32×30 网格；`pos` 高 4 位 = 行单位（×2 行）、低 4 位 = 列单位（×2 列）；`attr` 与房间调色板不同时作为该结构的调色板组（每元 tile 内所有 tile 同组），相同则沿用房间调色板；`passable = tile >= 160`（`tile < 160` 为阻挡；原版 halftile 阈值 0xA0=160；见规格 §3/§5 与旧 `collision_point_samus`/`tile_blocks_non_projectile`）；越界结构索引/网格越界按原版忽略（不 panic，测试覆盖）。
 - 不调用旧 `game-core`、不写 RAM、不保留 nametable 镜像。
 
 **Steps (Task 3):**
 - [ ] Step 1: 先写失败测试（`#[cfg(test)]`）：
   - `load_start_room_layout` 存在且 `columns=32, rows=30, cells.len()=960`；
   - 与 oracle 第一房间几何钉：站在 `(128,176)` 时脚底下一格 `(128,192)` 所在 tile 为阻挡（`is_passable(col,row)=false`），而玩家周围空位 `(128,160)` 可走；起始房地板行=24；
-  - `passable` 与内容 tile 对应：构造/读取一个可走瓦 tile≥0xA0 为 true、固实 tile<0xA0 为 false（用真实房间数据找到两类格子断言一致性，可扫全网格验证规则）；
+  - `passable` 与内容 tile 对应：构造/读取一个可走瓦 tile≥160 为 true、固实 tile<160 为 false（用真实房间数据找到两类格子断言一致性，可扫全网格验证规则）；
   - 元 tile 落位：取一个小型合成 metatile 列表或直接断言 `TILE_COLUMNS*TILE_ROWS` 与 `structures/metatile_defs` 尺寸一致；`load_room_layout(0, 0xFF)` 返回 `None`。
   - 测试前若 `!game_data::assets::ensure_ready()` 直接 `panic!`/显式失败（不得静默 return）。
 - [ ] Step 2: 实现 `content.rs`（解析函数错误路径返回 `None`；不 panic）。
@@ -260,8 +260,8 @@ pub struct Player {
     pub health: Health,
     velocity_x: Fixed,   // Q8.8 (i16.8)
     velocity_y: Fixed,
-    accel_x: i8,         // ±0x30 或 0
-    accel_y: i8,         // 0x18 / 0
+    accel_x: i8,         // 右 +48 / 左 -48（Q8.8/256）或 0
+    accel_y: i8,         // 24 / 0（8-bit 重力/256）
     subpixel_x: u8,
     subpixel_y: u8,
     jump_displacement: u8,
@@ -276,17 +276,17 @@ impl Player {
 }
 ```
 - 物理数值（规格 §4.3，证据 `docs/spec/samus-movement.md` + `crates/game-core/src/samus/integrators.rs` + `handler.rs`）：
-  - Q8.8 定点；水平加速度 `±0x30`（每 tick /256）；地面 max_src=0x18（限幅 0x0180=1.5 px/tick），空中/跑跳 max_src=0x12（0x0120=1.125 px/tick）；`int_x` 语义与旧 `int_x` 一致（含负向取负、16 位无符号比较限幅、`subpixel += speed_f` 进位、`disp = speed_i + carry`）。
-  - 垂直：初速 `-4.0`（-1024/256）；重力 `24/256`（0x18；高跳 0x12 不在范围）；`int_y`（+accel、正钳 5/负钳 -6、subpix 进位）；落地/地面 `accel_y=0`；并实现旧 `vert_accelerate` 前处理：`accel_y==0` 时若下方碰撞点未受阻则置 `accel_y=26/256`（0x1A），受阻保持 0（`physics.rs:130-152`）；与 oracle 轨迹对齐：press 900 a（Standing+Jump 沿）事件 tick 900 y 仍 176、901 y=172、920 y=147、960 y=177；`s1-walk` 首个输入后 f805 起 x/y 开始位移。
-  - `jump_displacement` 是**逐像素垂直位移计数**：向上每像素 +1、向下每像素 −1（u8 环绕）；`set_samus_jump` 时清 0，落地**不清零**（`physics.rs:1341/1359/1362`）；变高跳条件 = `speed_y < 0 && jump_displacement >= 0x20 && 本 tick 未按住 jump`（非“松开沿”，`handler.rs:1373-1379`）；满足时清垂直速度整/小数、保留重力加速度。
+  - Q8.8 定点；水平加速度 `±48/256`（具名常量 `RUN_ACCEL`）；地面最大速度源 24（限幅 `384/256 = 1.5` px/tick），空中/跑跳最大速度源 18（`288/256 = 1.125` px/tick）；`int_x` 语义与旧 `int_x` 一致（含负向取负、16 位无符号比较限幅、`subpixel += speed_f` 进位、`disp = speed_i + carry`）。
+  - 垂直：初速 `-4.0`（-1024/256）；重力 `24/256`（高跳 18/256 不在范围）；`int_y`（+accel、正钳 5/负钳 -6、subpix 进位）；落地/地面 `accel_y=0`；并实现旧 `vert_accelerate` 前处理：`accel_y==0` 时若下方碰撞点未受阻则置 `accel_y=26/256`，受阻保持 0（`physics.rs:130-152`）；与 oracle 轨迹对齐：press 900 a（Standing+Jump 沿）事件 tick 900 y 仍 176、901 y=172、920 y=147、960 y=177；`s1-walk` 首个输入后 f805 起 x/y 开始位移。
+  - `jump_displacement` 是**逐像素垂直位移计数**：向上每像素 +1、向下每像素 −1（u8 环绕）；`set_samus_jump` 时清 0，落地**不清零**（`physics.rs:1341/1359/1362`）；变高跳条件 = `speed_y < 0 && jump_displacement >= 32 && 本 tick 未按住 jump`（非“松开沿”，`handler.rs:1373-1379`）；满足时清垂直速度整/小数、保留重力加速度。
   - 状态：`Standing`（持方向→Running 并设 accel；无方向保持静止/清速度）、`Running`（同/反向加速；无方向→Standing 并清速度）、`Jumping`（Standing+Jump 沿**同一 tick** 切 Jumping 并发 `PlayerEvent::Jumped`，但初速/`jump_displacement=0`/重力在 tick 末尾 `set_samus_jump` 写入，所以事件 tick 无垂直位移；下一 tick 起位移）；Running+Jump 沿保持 Running 不产生 Jumped 事件；落地判据 `accel_y==0`：Jumping→Standing，跑跳→Running（有方向）/Standing；`shoot` 按下沿（B）→每 tick 至多 `PlayerEvent::Shot` 一次，按住不重复；物理每 tick 的 `lava_and_move_check` 语义（仅 status<7）也适用于 Standing/Running；就绪初态为 `physics_active=false`（原版 Begin）：就绪首帧（f362）无输入不改变位置，首个非 START/SELECT 操控输入清该标志并按 tick 顺序执行（清零速度/加速度→置态→`set_samus_data` 物理→JumpEngine 末尾 `set_samus_jump`）。
-  - 碰撞：半宽 4、半高 15（位置为中心，脚底 y+15）；**8px 对齐门**：垂直向下查撞点 `(y+ry)&7==0`、向上 `(y-ry-8)&7==0`、水平右 `(x+rx)&7==0`、水平左 `(x-rx)&7==0`（未对齐该像素不做碰撞查询，`physics.rs:62-68/1728/1686`）；查撞点落入 32×30 网格 `passable`（阻挡 tile<0xA0）；逐像素移动、受阻贴住边界/落地清垂直速度与 `accel_y=0`；仅静态网格、无滚动/敌人/伤害。
-  - 玩家只在 `Player::new_ready()` 后 tick；`Sim` 负责在就绪前 440 tick 开场控制锁内屏蔽输入。
+  - 碰撞：半宽 4、半高 15（位置为中心，脚底 y+15）；**8px 对齐门**：垂直向下查撞点 `(y+ry)&7==0`、向上 `(y-ry-8)&7==0`、水平右 `(x+rx)&7==0`、水平左 `(x-rx)&7==0`（未对齐该像素不做碰撞查询，`physics.rs:62-68/1728/1686`）；查撞点落入 32×30 网格 `passable`（阻挡 tile<160）；逐像素移动、受阻贴住边界/落地清垂直速度与 `accel_y=0`；仅静态网格、无滚动/敌人/伤害。
+  - 玩家只在 `Player::new_ready()` 后 tick；`Sim` 负责在就绪后 440 tick 开场控制锁内屏蔽输入（f362..f801）。
 - 测试：
   - 合成 32×30 房间（地板 row 24 以下为空/可走、地板 row 24 固实/不可走）：`new_ready()` 位置 (128,176) 稳定站立（`physics_active=false` 时连续 10 tick 无输入 y 不变；激活后站立其上也不下落）；另测 8px 对齐门（`(y+ry)&7 != 0` 的像素不做碰撞查询；对齐像素遇阻挡才停下）；
   - 向右按住且已激活时的轨迹与 oracle `s1-walk` 一致：第 3 tick 首像素位移（f805=129,177）、f810=134,177；连续输入到 850 时 x=191（无滚动接口，x 随输入前进）；
   - 左/右减速、转向：反向输入后速度反转、无输入回 Standing；
-  - 跳跃：Standing+Jump 沿 → 事件 tick 900 y=176、下一 tick 901 y=172、920 y=147、960 y=177；变高跳（按住 vs 中途未按住）高度差（条件含 `jump_displacement>=0x20` 且**本 tick 未按住**）；跑跳不产生 `Jumped`；落地回 Standing/Running；`jump_displacement` 落地不清零；
+  - 跳跃：Standing+Jump 沿 → 事件 tick 900 y=176、下一 tick 901 y=172、920 y=147、960 y=177；变高跳（按住 vs 中途未按住）高度差（条件含 `jump_displacement>=32` 且**本 tick 未按住**）；跑跳不产生 `Jumped`；落地回 Standing/Running；`jump_displacement` 落地不清零；
   - 射击：`press 950 b` → 事件 tick 950、y=176；之后物理继续（953 y=177、960 y=177）；持续按住不重复（`prev_held` 门）；不实现弹体飞行/muzzle 动画；
   - 天花板/地板阻挡：y 不穿过阻挡瓦；
   - 不触滚动（测试中无滚动接口；x 保持 < 143 的窗口或可达 143 但不触发任何相机逻辑）。
@@ -330,12 +330,20 @@ impl Sim {
 }
 ```
 - tick 语义（与 oracle case-001 对齐）：
-  - 每 tick：① 若 `pending_mode_switch`（上 tick `StartMenu` START 沿）→ `mode=Game`、发 `GameEvent::GameModeChanged{Game}`、`player=None`、`entering_remaining=10`，本 tick 不递减；② 否则若 `mode==Title` → `flow.tick(held,&prev_held)`；返回 `StartGame` → 置 `pending_mode_switch=true`；③ 若 `mode==Game` 且 `entering_remaining>0` → 递减（tick 352..361 共 10 次）；最后一次后 `player=Some(Player::new_ready())` 并置 `intro_lock_remaining=440`（tick 362 就绪可见）；④ `mode==Game` 且 `entering_remaining==0` 且 `intro_lock_remaining>0` → `intro_lock_remaining -= 1`，**不 tick 玩家、忽略输入**（覆盖 tick 362..801）；⑤ `mode==Game` 且 `entering_remaining==0` 且 `intro_lock_remaining==0` → `player.tick(held,&prev_held,&layout)` 并把 `PlayerEvent` 映射成 `GameEvent`；⑥ `prev_held = held`；`tick_count += 1`。
+  - 每 tick（按 oracle 精确对齐，状态在 tick 末尾供契约投影）：
+    ① 若 `pending_mode_switch`（上 tick `StartMenu` START 沿）→ `mode=Game`、发 `GameEvent::GameModeChanged{Game}`、`player=None`、`entering_remaining=10`，本 tick **跳过 ②–⑤**（不递减）；
+    ② 否则若 `mode==Title` → `flow.tick(held,&prev_held)`；返回 `StartGame` → 置 `pending_mode_switch=true`；
+    ③ 若 `mode==Game`：
+       a. `if entering_remaining > 0` → `entering_remaining -= 1`（tick 352..361 共递减 10 次，到现在 `entering_remaining=0`，**本 tick 不创建玩家**）；
+       b. `else if player.is_none()` → `player = Some(Player::new_ready())`；`intro_lock_remaining = 440`（**仅 tick 362 触发**，此后 player 非 None；即 tick 361 结束时仍 `player=None`）；
+       c. `if player.is_some() && intro_lock_remaining > 0` → `intro_lock_remaining -= 1`，**不 tick 玩家、忽略输入**（覆盖 tick 362..801：tick 362 由 440 减 439，tick 801 由 1 减 0）；
+       d. `else if player.is_some()` → `player.tick(held,&prev_held,&layout)` 并把 `PlayerEvent` 映射成 `GameEvent`（tick 802 起响应输入；`hold 800-810 right` 下 f804 仍 (128,176)、f805=(129,177)）；
+    ④ `prev_held = held`；`tick_count += 1`。
   - 事件顺序按规格 §4.5：`GameModeChanged` 在切换 tick 发出；`PlayerJumped`/`PlayerShot` 在对应 tick 发出；同一 tick 多事件按 `[GameModeChanged, PlayerJumped, PlayerShot]` 固定顺序。
   - 就绪前 `player=None`：契约适配层在 player 缺失时投影 `player.health=0`、`position_x=0`、`position_y=0`；就绪后 `health.energy=300` → 契约 `player.health=768`（两字节 BCD 值由能量按 BCD 编码计算，不写十六进制字面量）、`position_x=128`、`position_y=176`；`flow.mode`：`Mode::Title`→`title`、`Game`→`game`；`Mode::Ending` 不在阶段 1。
 - 单元测试（用 `game-data` 真实起始房间；`ensure_ready()` 失败直接 panic/明确失败）：
-  - 以 case-001 输入（press 310 start、press 350 start）驱动 400 tick：事件仅在 tick 351 `GameModeChanged{Game}`；tick 350 mode=Title；tick 362 `player.is_some()` 且 `health=300`、`pos=128,176`；tick 100/300/350/362/400 状态符合规格；
-  - 开场控制锁：press 310/350 序列下 tick 362 player Some（health=300/pos 128,176），tick 362..801 忽略输入（如 hold 800 right 不改变 pos），f802 起响应输入（s1-walk f805=129,177…）；press 900 a 的输入在 960 tick 内产生 `PlayerJumped`@900；press 950 b 产生 `PlayerShot`@950；无输入时 `TitleReady` 等待；
+  - 以 case-001 输入（press 310 start、press 350 start）驱动 400 tick：事件仅在 tick 351 `GameModeChanged{Game}`；tick 350 mode=Title；tick 361 仍 `player.is_none()`（契约投影 health=0、pos=(0,0)）；tick 362 `player.is_some()` 且 `health=300`、`pos=128,176`；tick 100/300/350/362/400 状态符合规格；
+  - 开场控制锁：press 310/350 序列下 tick 362 player Some（health=300/pos 128,176），tick 362..801 忽略输入（hold 800 right 不改 pos；f804 仍 (128,176)），f802 起响应输入（s1-walk f805=(129,177)、f810=(134,177)、f900=(134,177)）；press 900 a 的输入在 960 tick 内产生 `PlayerJumped`@900；press 950 b 产生 `PlayerShot`@950；无输入时 `TitleReady` 等待；
   - 事件顺序测试：同一 tick 模拟 `GameModeChanged`+`PlayerJumped` 的顺序（可按内部 helper/直接构造事件列表验证固定顺序）；
   - 确定性：同一输入序列跑两遍事件/状态完全相同（无时间/随机）。
 
@@ -457,7 +465,7 @@ impl Sim {
 
 ## 阶段 1 出口验收（对应规格 §8）
 
-（下表第 2–7 条对应规格 §8 的出口 1–6 条；第 1 条为规格状态前置。）
+（规格 §8 的 3 条收口门禁由 Task 10 Step 2 执行：`check`/`l4`/`all` + workspace 测试 + 契约测试；下表第 2–7 条对应规格 §8 的 6 条出口 1–6；第 1 条为规格状态前置。）
 
 1. `docs/spec/modern-kernel-foundation.md` 已定稿/通过（含复核记录锚）。
 2. 依赖与边界：`architecture-boundary` / `dependency-direction` PASS，新 crate 零命中、存量基线不增（基线只减不增）；门禁单独 commit 且 `check` 无新增失败/静默 SKIP。
