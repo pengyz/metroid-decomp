@@ -51,15 +51,17 @@ def _match_event_pairs_detail(
     长度不等 → event_mismatch；帧差超限 → phase_tolerance_exceeded；
     相对次序反转 → order_reversed；data 不等 → event_mismatch。
     """
-    if len(oracle_pairs) != len(impl_pairs):
-        idx = min(len(oracle_pairs), len(impl_pairs))
-        extra = oracle_pairs[idx] if idx < len(oracle_pairs) else impl_pairs[idx]
-        return False, "event_mismatch", int(extra[0])
-    for (of, _), (imf, _) in zip(oracle_pairs, impl_pairs):
+    candidates: list[tuple[int, str]] = []
+    n = min(len(oracle_pairs), len(impl_pairs))
+    for idx in range(n):
+        (of, od), (imf, idd) = oracle_pairs[idx], impl_pairs[idx]
+        frame = min(int(of), int(imf))
         if abs(int(of) - int(imf)) > int(max_shift):
-            return False, "phase_tolerance_exceeded", min(int(of), int(imf))
-    for k in range(len(oracle_pairs)):
-        for kp in range(k + 1, len(oracle_pairs)):
+            candidates.append((frame, "phase_tolerance_exceeded"))
+        if not _data_equal(od, idd):
+            candidates.append((frame, "event_mismatch"))
+    for k in range(n):
+        for kp in range(k + 1, n):
             so = int(oracle_pairs[k][0]) - int(oracle_pairs[kp][0])
             si = int(impl_pairs[k][0]) - int(impl_pairs[kp][0])
             if so * si < 0:
@@ -69,10 +71,16 @@ def _match_event_pairs_detail(
                     int(impl_pairs[k][0]),
                     int(impl_pairs[kp][0]),
                 )
-                return False, "order_reversed", min(frames)
-    for (of, od), (imf, idd) in zip(oracle_pairs, impl_pairs):
-        if not _data_equal(od, idd):
-            return False, "event_mismatch", min(int(of), int(imf))
+                candidates.append((min(frames), "order_reversed"))
+    if len(oracle_pairs) != len(impl_pairs):
+        extra = oracle_pairs[n] if n < len(oracle_pairs) else impl_pairs[n]
+        candidates.append((int(extra[0]), "event_mismatch"))
+    if candidates:
+        first_frame = min(frame for frame, _ in candidates)
+        cats = {cat for frame, cat in candidates if frame == first_frame}
+        for pref in ("event_mismatch", "phase_tolerance_exceeded", "order_reversed"):
+            if pref in cats:
+                return False, pref, first_frame
     return True, None, None
 
 

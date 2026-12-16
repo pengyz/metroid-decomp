@@ -488,3 +488,54 @@ def test_earliest_divergence_selected_across_types_and_frames():
     assert out.result == "diverge"
     assert out.first_divergence["frame"] == 2
     assert out.first_divergence["category"] == "event_mismatch"
+
+
+def _frames_with_events(n, events):
+    """events: list of (frame, data) 均为 game_mode_changed。"""
+    by_frame = {}
+    for f, data in events:
+        by_frame.setdefault(f, []).append({"type": "game_mode_changed", "data": data})
+    return [
+        {"kind": "frame", "frame": f, "state": {"flow.mode": "title"},
+         "events": by_frame.get(f, [])}
+        for f in range(1, n + 1)
+    ]
+
+
+def test_window_multiple_failures_first_frame_is_earliest():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    tol = tol_doc(2, to_frame=8)
+    h = mk_header(obs, sc, 10)
+    o = _frames_with_events(10, [(4, {"mode": "game"}), (7, {"mode": "game"})])
+    i = _frames_with_events(10, [(4, {"mode": "title"})])
+    out = compare.compare_streams(h, o, h, i, sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 4
+    assert out.first_divergence["category"] == "event_mismatch"
+
+
+def test_window_data_and_phase_failures_pick_earliest_frame():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    tol = tol_doc(1, to_frame=8)
+    h = mk_header(obs, sc, 10)
+    o = _frames_with_events(10, [(4, {"mode": "game"}), (6, {"mode": "game"})])
+    i = _frames_with_events(10, [(4, {"mode": "title"}), (8, {"mode": "game"})])
+    out = compare.compare_streams(h, o, h, i, sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 4
+    assert out.first_divergence["category"] == "event_mismatch"
+
+
+def test_window_first_divergence_uses_failing_pair_not_window_start():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    tol = tol_doc(2, to_frame=8)
+    h = mk_header(obs, sc, 10)
+    o = _frames_with_events(10, [(5, {"mode": "game"}), (8, {"mode": "game"})])
+    i = _frames_with_events(10, [(5, {"mode": "game"}), (8, {"mode": "title"})])
+    out = compare.compare_streams(h, o, h, i, sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 8
+    assert out.first_divergence["category"] == "event_mismatch"

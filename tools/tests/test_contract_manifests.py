@@ -238,3 +238,19 @@ def test_run_cli_check_and_list_exit_codes(tmp_path):
     (bad / "observation_map.json").write_text("{not json", encoding="utf-8")
     assert run("check", "--data-dir", str(bad)).returncode == 2
     assert run("list", "--data-dir", str(bad)).returncode == 2
+
+
+def test_scenario_case_frame_range_rejects_bool_and_float():
+    obs = toy_map()
+    tol = toy_tolerances()
+    for bad in (True, 1.0, False):
+        for field in ("start_frame", "end_frame"):
+            sc = toy_scenarios()
+            s = sc["scenarios"][0]
+            s["input"]["start_frame"] = 1
+            s["input"]["end_frame"] = 100
+            s["input"][field] = bad
+            errs = schema.validate_scenarios(
+                sc, obs, tol, data_dir=ROOT / "data" / "contract", repo_root=ROOT
+            )
+            assert any("start_frame/end_frame 必须是 int" in e for e in errs), (bad, field, errs)
