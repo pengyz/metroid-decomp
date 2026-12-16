@@ -41,11 +41,11 @@ flowchart TB
 |---|---|---|
 | WP0.1 契约清单 v1 | `data/contract/observation_map.json`（字段/事件目录与 oracle 映射，逐条 verified 证据锚）、`scenarios.json`（按 §5.2 类别覆盖或登记缺口；`oracle_alignment` 逐场景登记，elevator 族在相位对齐前不入 T2）、`tolerances.json`（默认空；有则每条含理由+证据，且引用场景的 `checkpoints` 含 `end_frame`） | `run.py check` PASS（含 `mapping_version` 计算比对）；清单经独立复核 |
 | WP0.2 观测流与比较器核心 | `tools/contract/{run,schema,compare,report}.py`：`run.py` 完整 CLI（check/list/capture-oracle/capture-impl/compare/run/selftest，退出码 0/1/2）；schema v1 校验、事件轴/检查点比较、`lag_window` 可执行规则（§5.3，含窗口后检查点全等与逐类一对一匹配）、四类结果与分类、`not_covered`/`error` 边界；`selftest` 合成用例 | `run.py selftest` PASS；覆盖 §5.3 七条测试向量与错误/未覆盖/退出码 |
-| WP0.3 oracle 适配器与采集扩展 | `tools/contract/oracle_adapter.py` + 采集驱动（扩展 `fceux_capture.py`/`fceux_oracle.py` 或新增 `tools/contract/oracle_driver.py`）：按映射地址全集采集（不依赖 case `watch`；支持 `watch_range` 与全 RAM dump）、`scenario_case`/`movie_slice` 帧号重编号、启动/输入相位 `oracle_alignment` 落 header、ROM sha 校验、原始采集留 `analysis/contract/<id>/raw/`、连续 3 次流 sha 一致；T1 any% 的 oracle 输入路径（inputlog→fm2 或 Lua 注入）实测交付 | 映射中不在 watch 列表的字段可产出；非零 alignment 有证据且两侧本地帧语义一致；elevator 族相位对齐可复现；any% oracle 路径可走或按 §5.2 报告请用户裁定；采集失败退出码 2 |
-| WP0.4 实现侧观测导出 | `game-shell-pc` 显式启动参数 `--contract-observe <scenario-id>` / `--contract-out <path>`（`--contract-build <label>` 省略记 `unknown`，验收运行由 runner 传 HEAD），边界适配层产出同 schema；缺省行为不变；无 env 开关；边界适配层若读写旧核心状态，其命中按宪章 §3.4 记入 legacy baseline 并只减不增 | 至少一个基线场景连续 3 次流 sha 一致；缺省路径回归（旧测试与门禁）通过 |
+| WP0.3 oracle 适配器与采集扩展 | `tools/contract/oracle_adapter.py` + 采集驱动（扩展 `fceux_capture.py`/`fceux_oracle.py` 或新增 `tools/contract/oracle_driver.py`）：按映射地址全集采集（不依赖 case `watch`；支持 `watch_range` 与全 RAM dump）、`scenario_case`/`movie_slice` 帧号重编号、启动/输入相位 `oracle_alignment` 落 header、ROM sha 校验、原始采集留 `analysis/contract/<id>/raw/`、连续 3 次流 sha 一致；T1 any% 的 oracle 输入路径（inputlog→fm2 或 Lua 注入）实测交付 | 映射中不在 watch 列表的字段可产出；非零 alignment 有证据且两侧本地帧语义一致；elevator 族相位对齐若成立连续 3 次可复现、未对齐按规格 §5.2 登记缺口；any% oracle 路径可走或按 §5.2 报告请用户裁定；采集失败退出码 2 |
+| WP0.4 实现侧观测导出 | `game-shell-pc` 显式启动参数 `--contract-observe <scenario-id>` / `--contract-out <path>`（`--contract-build <label>` 省略记 `unknown`，验收运行由 runner 传 HEAD；`--contract-mapping-version <sha256>` 由 runner 按规格 §4.2 计算传入并写入 header，实现不读取映射表），边界适配层产出同 schema；缺省行为不变；无 env 开关；边界适配层若读写旧核心状态，其命中按宪章 §3.4 记入 legacy baseline 并只减不增 | 至少一个基线场景连续 3 次流 sha 一致；缺省路径回归（旧测试与门禁）通过 |
 | WP0.5 基线报告与覆盖缺口 | `docs/findings/presentation-contract-baseline.md`：逐场景状态、首分歧分类、not_covered/缺口（含 100% fm2 自检缺口、elevator 相位对齐）、T1 自动判据读数（`ending_reached`/事件类计数/`end_frame` 状态）、复现命令、构建/oracle 版本；如实反映现状，不把缺口写成通过 | 报告落库并经复核 |
 | WP0.6 旧架构退役账本 | `docs/design/legacy-retirement-ledger.md`：S1–S6 切片↔旧模块/函数映射、退役单元（可独立删除 vs 阶段 4 整体退役，含 `game-leaf` 及其被依赖边）、1,553 个既有测试的去向分类（语义迁移 / 随旧核心删除）、旧核心冻结 `f922c960` 与共享依赖兼容约定 | 账本落库并经复核 |
-| WP0.7 阶段 0 出口复核 | 独立 verifier 对 WP0.1–WP0.6 交付物与规格 §8.2 八条验收判据逐条复核 | verdict=pass；记录阶段出口证据 |
+| WP0.7 阶段 0 出口复核 | 独立 verifier 对 WP0.1–WP0.6 交付物与规格 §8.2 九条（全部）验收判据逐条复核 | verdict=pass；记录阶段出口证据 |
 
 阶段 0 退出后才允许开工阶段 1；契约测试台暂不注册阻断门禁。
 
@@ -81,7 +81,7 @@ flowchart TB
 阶段 2 出口（硬门）：
 
 1. 全部已登记契约场景（T2）全绿，无 `not_covered` 隐藏项；覆盖缺口逐条登记并有处置；
-2. T1：`movies/eien86-6725M.inputlog` 整片经新内核按契约 T1 场景自动比较通过（两侧 `ending_reached`、声明事件逐类计数相等、`end_frame` 状态全等）；用户看完整录屏确认无异常（人工验收记录）；
+2. T1：`movies/eien86-6725M.inputlog` 整片经新内核按契约 T1 场景自动比较通过（两侧 `ending_reached`、声明事件逐类计数相等（含关卡/道具/击杀/换房）、`end_frame` 状态全等）；用户看完整录屏确认无异常（人工验收记录）；若规格 §5.2 的 any% oracle 输入路径两条均不可行并经用户裁定调整，按裁定后的判据记录，不得静默保留不可执行出口；
 3. 100% 素材的 fm2 整片回放：补齐项目自有 `movie_check`/`movie_sched` 自检并接入 T1 通过，或在该出口经用户确认登记为已知缺口（FCEUX 原生可播，缺口在项目自检）；
 4. `game-shell-pc` 默认路径切换到新内核；旧核心不再参与默认运行；
 5. 独立对抗复核 pass（阶段 2 出口复核）；
