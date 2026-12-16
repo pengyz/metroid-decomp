@@ -1,0 +1,356 @@
+"""oracle 采集驱动：场景输入 → FCEUX Lua 稀疏采集 → RawFrame → 规范观测流。
+
+规格：docs/spec/presentation-contract.md §4.6（输入口径）、§6.1（oracle 采集）。
+地址集合由 `contract.oracle_adapter.capture_addresses` 提供，本模块不自写地址表。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from contract import oracle_adapter, schema
+
+ROOT = schema.ROOT
+ROM_SHA256 = "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6"
+
+
+@dataclass(frozen=True)
+class CaptureInputs:
+    """采集输入：帧号为「原始回放帧」，输出流帧号为本地帧 1..N。"""
+
+    joy: dict[int, int]
+    joy2: dict[int, int]
+    fixtures: list[dict]
+    base_raw: int
+    frames: int
+    pre_roll: int
+
+    @property
+    def total_raw_frames(self) -> int:
+        return self.base_raw + self.frames
+
+    def local_frame(self, raw: int) -> int:
+        return raw - self.base_raw
+
+
+def _pre_roll(scenario: dict) -> int:
+    align = scenario.get("oracle_alignment")
+    if not isinstance(align, dict):
+        return 0
+    value = align.get("pre_roll_frames", 0)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError("oracle_alignment.pre_roll_frames 必须是非负 int")
+    return value
+
+
+def _scenario_path(scenario: dict, repo_root: Path) -> Path:
+    inp = scenario.get("input") or {}
+    path = repo_root / str(inp.get("file", ""))
+    if not path.is_file():
+        raise FileNotFoundError(f"输入文件不存在: {path}")
+    return path
+
+
+def _convert_fm2_to_inputlog(src: Path, repo_root: Path) -> Path:
+    """fm2 → inputlog（临时文件），走 tools/movie_import.py 唯一转换实现。"""
+    tmp = Path(tempfile.mkstemp(prefix="contract_movie_", suffix=".inputlog")[1])
+    argv = [
+        sys.executable,
+        str(repo_root / "tools" / "movie_import.py"),
+        "convert",
+        str(src),
+        "-o",
+        str(tmp),
+    ]
+    res = subprocess.run(argv, capture_output=True, text=True)
+    if res.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        raise ValueError(f"movie_import convert 失败 rc={res.returncode}: {res.stderr[-500:]}")
+    return tmp
+
+
+def prepare_capture_inputs(
+    scenario: dict, *, repo_root: Path = ROOT, data_dir: Path | None = None
+) -> CaptureInputs:
+    """按场景 input（scenario_case DSL / movie_slice inputlog）生成采集输入。"""
+    del data_dir
+    import scenario_run
+
+    inp = scenario.get("input") or {}
+    kind = inp.get("kind")
+    path = _scenario_path(scenario, repo_root)
+    pre_roll = _pre_roll(scenario)
+
+    if kind == "scenario_case":
+        plan = scenario_run.parse_scenario(path)
+        frames = int(plan["frames"])
+        start, end = inp.get("start_frame"), inp.get("end_frame")
+        if start is not None or end is not None:
+            if start != 1 or end != frames:
+                raise ValueError(f"scenario_case 帧范围必须为 1/{frames} 或省略")
+        joy, joy2 = scenario_run.expand_pads(plan)
+        fixtures = []
+        for fx in plan.get("fixtures") or []:
+            frame = int(fx["frame"]) + pre_roll
+            raw_frame = int(fx["frame"])
+            if raw_frame < 0 or raw_frame > frames:
+                raise ValueError(f"fixture 帧越界: {raw_frame}")
+            fixtures.append({**fx, "frame": frame})
+        return CaptureInputs(
+            joy={int(f) + pre_roll: int(b) for f, b in joy.items()},
+            joy2={int(f) + pre_roll: int(b) for f, b in joy2.items()},
+            fixtures=fixtures,
+            base_raw=pre_roll,
+            frames=frames,
+            pre_roll=pre_roll,
+        )
+
+    if kind == "movie_slice":
+        if pre_roll != 0:
+            raise ValueError("movie_slice 的 oracle_alignment.pre_roll_frames 必须为 0")
+        from movie_ref import movie_sched
+
+        converted: Path | None = None
+        try:
+            inputlog = path
+            if path.suffix.lower() == ".fm2":
+                converted = _convert_fm2_to_inputlog(path, repo_root)
+                inputlog = converted
+            start = inp.get("start_frame")
+            end = inp.get("end_frame")
+            if not isinstance(start, int) or not isinstance(end, int):
+                raise ValueError("movie_slice 必须显式给出 int start_frame/end_frame")
+            plan = movie_sched.build_plan(inputlog, end, scenario["id"])
+            joy, joy2 = scenario_run.expand_pads(plan)
+            joy = {f: b for f, b in joy.items() if 1 <= f <= end}
+            joy2 = {f: b for f, b in joy2.items() if 1 <= f <= end}
+            return CaptureInputs(
+                joy=joy,
+                joy2=joy2,
+                fixtures=[],
+                base_raw=start - 1,
+                frames=end - start + 1,
+                pre_roll=0,
+            )
+        finally:
+            if converted is not None:
+                converted.unlink(missing_ok=True)
+
+    raise ValueError(f"未知 input.kind: {kind!r}")
+
+
+def _buttons_lua(bits: int) -> str:
+    import fceux_capture
+    import scenario_run
+
+    names = [
+        f"{fceux_capture.FCEUX_BUTTON_NAME[b]}=true"
+        for b in fceux_capture.BUTTON_ORDER
+        if int(bits) & scenario_run.BUTTON_BITS[b]
+    ]
+    return "{" + ",".join(names) + "}"
+
+
+def build_capture_lua(
+    inputs: CaptureInputs, addresses: list[int], out_jsonl_win_path: str
+) -> str:
+    """生成稀疏采集 Lua：输入/夹具按原始帧，输出键按升序地址保证确定性。"""
+    addrs = sorted(set(int(a) for a in addresses))
+    lines = [
+        f"local frames={inputs.total_raw_frames}",
+        "local addrs={}",
+        "local press={}",
+        "local press2={}",
+        "local fx={}",
+    ]
+    for f in sorted(inputs.joy):
+        if int(f) < 1 or int(f) > inputs.total_raw_frames:
+            continue
+        bits = int(inputs.joy[f])
+        if not bits:
+            continue
+        lines.append(f"press[#press+1]={{f={int(f)},b={_buttons_lua(bits)}}}")
+    for f in sorted(inputs.joy2):
+        if int(f) < 1 or int(f) > inputs.total_raw_frames:
+            continue
+        bits = int(inputs.joy2[f])
+        if not bits:
+            continue
+        lines.append(f"press2[#press2+1]={{f={int(f)},b={_buttons_lua(bits)}}}")
+    for a in addrs:
+        lines.append(f"addrs[#addrs+1]=0x{a:04x}")
+    for fx in sorted(inputs.fixtures, key=lambda e: int(e["frame"])):
+        frame = int(fx["frame"])
+        if frame < 1 or frame > inputs.total_raw_frames:
+            continue
+        addr = int(str(fx["addr"]), 16)
+        value = int(str(fx["value"]), 16)
+        lines.append(f"fx[#fx+1]={{f={frame},a=0x{addr:x},v={value}}}")
+    lines.append(
+        f"local out=io.open({json.dumps(out_jsonl_win_path)},\"w\")"
+    )
+    has2 = bool(inputs.joy2)
+    body = [
+        "for f=1,frames do",
+        "  for _,e in ipairs(fx) do if e.f==f then memory.writebyte(e.a,e.v) end end",
+        "  local s=nil",
+        "  for _,p in ipairs(press) do if p.f==f then s=p.b end end",
+        "  joypad.set(1, s or {})",
+    ]
+    if has2:
+        body += [
+            "  local s2=nil",
+            "  for _,p in ipairs(press2) do if p.f==f then s2=p.b end end",
+            "  joypad.set(2, s2 or {})",
+        ]
+    body += [
+        "  emu.frameadvance()",
+        f"  if f > {inputs.base_raw} and f <= {inputs.total_raw_frames} then",
+        "    local t={}",
+        "    for _,a in ipairs(addrs) do t[#t+1]=memory.readbyte(a) end",
+        "    local parts={}",
+        '    for i,a in ipairs(addrs) do parts[#parts+1]=string.format(\'"%04x":%d\', a, t[i]) end',
+        f"    local head = string.format('\"f\":%d', f - {inputs.base_raw})",
+        "    out:write(\"{\" .. head .. ',\"v\":{' .. table.concat(parts, \",\") .. '}}\\n')",
+        "  end",
+        "end",
+        "out:close()",
+        "os.exit(0)",
+    ]
+    return "\n".join(lines + body) + "\n"
+
+
+def run_fceux_lua(
+    lua_text: str,
+    *,
+    repo_root: Path = ROOT,
+    fceux_exe: Path | None = None,
+    timeout_s: int = 900,
+) -> None:
+    """把 Lua 交给 FCEUX（xvfb-run + wine）执行；缺工具/失败抛 RuntimeError。"""
+    import fceux_capture
+
+    rom = repo_root / "rom" / "Metroid (USA).nes"
+    if not rom.is_file():
+        raise RuntimeError(f"ROM 不存在: {rom}")
+    if hashlib.sha256(rom.read_bytes()).hexdigest() != ROM_SHA256:
+        raise RuntimeError("ROM SHA-256 不符")
+    exe = fceux_capture._find_fceux(str(fceux_exe) if fceux_exe else None)
+    if hashlib.sha256(exe.read_bytes()).hexdigest() != fceux_capture.FCEUX_SHA:
+        raise RuntimeError("FCEUX SHA-256 不符")
+    if not shutil.which("xvfb-run") or not shutil.which("wine"):
+        raise RuntimeError("缺 xvfb-run 或 wine")
+    tmp = Path(tempfile.mkdtemp(prefix="contract_oracle_lua_"))
+    try:
+        lua_path = tmp / "capture.lua"
+        lua_path.write_text(lua_text, encoding="utf-8")
+        argv = [
+            "xvfb-run",
+            "-a",
+            "wine",
+            str(exe),
+            "-nothrottle",
+            "-pause",
+            "0",
+            "-readonly",
+            "1",
+            "-lua",
+            fceux_capture._win_path(str(lua_path)),
+            fceux_capture._win_path(str(rom)),
+        ]
+        env = dict(os.environ, WINEDEBUG="-all")
+        res = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=timeout_s)
+        if res.returncode != 0:
+            raise RuntimeError(f"FCEUX 失败 rc={res.returncode}: {res.stderr[-1000:]}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def read_raw_jsonl(path: Path) -> list[oracle_adapter.RawFrame]:
+    """读取稀疏原始采集 JSONL，按帧号升序返回 RawFrame。"""
+    raws: list[oracle_adapter.RawFrame] = []
+    for i, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+            frame = rec["f"]
+            values = rec["v"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise ValueError(f"第 {i} 行原始采集记录非法: {e}") from e
+        if not isinstance(frame, int) or isinstance(frame, bool) or frame < 1:
+            raise ValueError(f"第 {i} 行帧号非法: {frame!r}")
+        if not isinstance(values, dict):
+            raise ValueError(f"第 {i} 行 v 必须是对象")
+        ram: dict[int, int] = {}
+        wram: dict[int, int] = {}
+        for key, val in values.items():
+            try:
+                addr = int(str(key), 16)
+            except ValueError as e:
+                raise ValueError(f"第 {i} 行地址非法: {key!r}") from e
+            if not isinstance(val, int) or isinstance(val, bool) or not (0 <= val <= 0xFF):
+                raise ValueError(f"第 {i} 行值非法: {val!r}")
+            if addr < 0x2000:
+                ram[addr] = val
+            else:
+                wram[addr] = val
+        raws.append(oracle_adapter.RawFrame(frame=frame, ram=ram, wram=wram))
+    raws.sort(key=lambda r: r.frame)
+    return raws
+
+
+def capture_oracle(
+    scenario_id: str,
+    *,
+    data_dir: Path = schema.DEFAULT_DATA_DIR,
+    repo_root: Path = ROOT,
+    out_dir: Path | None = None,
+    fceux_exe: Path | None = None,
+) -> Path:
+    """采集一个场景的 oracle 原始内存并产出规范观测流，返回 oracle.jsonl 路径。"""
+    obs, scenarios, _tolerances = schema.load_manifests(data_dir)
+    scenario = next(
+        (s for s in scenarios.get("scenarios", []) if s.get("id") == scenario_id), None
+    )
+    if scenario is None:
+        raise ValueError(f"未知场景: {scenario_id}")
+    inp = prepare_capture_inputs(scenario, repo_root=repo_root, data_dir=data_dir)
+    addresses = oracle_adapter.capture_addresses(obs)
+    target = Path(out_dir) if out_dir is not None else repo_root / "analysis" / "contract" / scenario_id
+    raw_dir = target / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = raw_dir / "oracle.raw.jsonl"
+    if raw_path.exists():
+        raw_path.unlink()
+    lua = build_capture_lua(inp, addresses, fceux_capture_win_path(raw_path))
+    run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe)
+    raws = read_raw_jsonl(raw_path)
+    input_file = repo_root / str((scenario.get("input") or {}).get("file", ""))
+    input_sha = hashlib.sha256(input_file.read_bytes()).hexdigest()
+    header, records = oracle_adapter.build_stream(
+        obs,
+        scenario,
+        raws,
+        mapping_version=schema.mapping_version(obs),
+        emitter={"kind": "oracle", "tool": "fceux-2.2.3", "build": "capture-v1"},
+        input_sha256=input_sha,
+        pre_roll_frames=inp.pre_roll,
+    )
+    stream_path = target / "oracle.jsonl"
+    lines = [schema.canonical_json(header)] + [schema.canonical_json(r) for r in records]
+    stream_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return stream_path
+
+
+def fceux_capture_win_path(path: Path) -> str:
+    import fceux_capture
+
+    return fceux_capture._win_path(str(path))

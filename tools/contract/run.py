@@ -150,6 +150,41 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return compare.exit_code(outcome.result)
 
 
+def cmd_capture_oracle(args: argparse.Namespace) -> int:
+    data_dir = _resolve_data_dir(args.data_dir)
+    obs, scenarios, tolerances, errs = _load_and_validate(data_dir, require_registry=True)
+    if errs:
+        for e in errs:
+            print(e, file=sys.stderr)
+        return 2
+    if _find_scenario(scenarios, args.scenario) is None:
+        print(f"未知场景: {args.scenario}", file=sys.stderr)
+        return 2
+    out_dir = None
+    if args.out:
+        out_dir = Path(args.out)
+        if not out_dir.is_absolute():
+            out_dir = ROOT / out_dir
+    try:
+        from contract import oracle_driver
+
+        stream_path = oracle_driver.capture_oracle(
+            args.scenario, data_dir=data_dir, out_dir=out_dir
+        )
+    except Exception as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
+        print(f"oracle 采集失败: {e}", file=sys.stderr)
+        return 2
+    target = out_dir or ROOT / "analysis" / "contract" / args.scenario
+    raw_path = target / "raw" / "oracle.raw.jsonl"
+    if args.raw_only:
+        stream_path.unlink(missing_ok=True)
+        print(f"oracle 原始采集: {raw_path}")
+        return 0
+    frames = max(0, sum(1 for _ in stream_path.open(encoding="utf-8")) - 1)
+    print(f"oracle 观测流: {stream_path}（{frames} 帧）")
+    return 0
+
+
 def cmd_selftest(_args: argparse.Namespace) -> int:
     tests = sorted((ROOT / "tools" / "tests").glob("test_contract_*.py"))
     if not tests:
@@ -182,6 +217,12 @@ def main(argv: list[str] | None = None) -> int:
     p_compare.add_argument("--report", default=None)
     p_compare.add_argument("--data-dir", default=None)
     p_compare.set_defaults(func=cmd_compare)
+    p_cap = sub.add_parser("capture-oracle")
+    p_cap.add_argument("scenario")
+    p_cap.add_argument("--data-dir", default=None)
+    p_cap.add_argument("--out", default=None)
+    p_cap.add_argument("--raw-only", action="store_true")
+    p_cap.set_defaults(func=cmd_capture_oracle)
     args = parser.parse_args(argv)
     return args.func(args)
 

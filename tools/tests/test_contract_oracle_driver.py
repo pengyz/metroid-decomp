@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import sys, json, hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from contract import oracle_adapter as A  # noqa: E402
+from contract import oracle_driver as D  # noqa: E402
+from contract import schema  # noqa: E402
+
+
+def _scenario(sc_id):
+    _, sc, _ = schema.load_manifests(ROOT / "data" / "contract")
+    return next(s for s in sc["scenarios"] if s["id"] == sc_id)
+
+
+def test_capture_addresses_cover_fields_and_detectors():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    addrs = A.capture_addresses(obs)
+    for a in (0x001D, 0x001F, 0x005A, 0x0074, 0x0106, 0x0107, 0x0300, 0x030D,
+              0x030E, 0x0653, 0x0654, 0x0655, 0x03D0, 0x03E0, 0x03F0, 0x6872,
+              0x6883, 0x6886, 0x6AF4):
+        assert a in addrs
+    assert addrs == sorted(set(addrs))
+
+
+def test_prepare_case_with_pre_roll_shifts_whole_timeline():
+    sc = dict(_scenario("boot-title-start"))
+    inp0 = D.prepare_capture_inputs(sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    sc2 = dict(sc)
+    sc2["oracle_alignment"] = {"pre_roll_frames": 2, "evidence": "test"}
+    inp2 = D.prepare_capture_inputs(sc2, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    assert inp0.base_raw == 0 and inp2.base_raw == 2
+    assert inp0.frames == inp2.frames == 1610
+    assert inp2.total_raw_frames == 1612
+    assert set(inp2.joy) == {f + 2 for f in inp0.joy}
+    assert {f["frame"] for f in inp2.fixtures} == {f["frame"] + 2 for f in inp0.fixtures}
+    assert inp2.local_frame(3) == 1
+
+
+def test_prepare_movie_slice_replays_prefix_and_keeps_pre_roll_zero():
+    sc = {"id": "m", "tier": "T2", "profile": "fidelity",
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog",
+                    "start_frame": 2, "end_frame": 20},
+          "observe_fields": ["flow.mode"], "observe_events": ["game_mode_changed"],
+          "checkpoints": [20], "tolerance_ids": []}
+    inp = D.prepare_capture_inputs(sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    assert inp.base_raw == 1 and inp.frames == 19 and inp.pre_roll == 0
+    assert inp.total_raw_frames == 20
+    # 前缀 1 也包含在内；整表输入必须过滤到 1..end（不补零、不带 end 之后的按键）
+    assert inp.joy and {8, 17} <= set(inp.joy) and max(inp.joy) <= 20
+    assert inp.local_frame(2) == 1 and inp.local_frame(20) == 19
+    bad = json.loads(json.dumps(sc))
+    bad["oracle_alignment"] = {"pre_roll_frames": 1, "evidence": "x"}
+    try:
+        D.prepare_capture_inputs(bad, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("movie_slice 非零 pre_roll 必须 fail-loud")
+
+
+def test_capture_lua_is_sparse_and_emits_local_frames_after_base_raw():
+    inp = D.CaptureInputs(joy={3: 0x08}, joy2={}, fixtures=[], base_raw=2, frames=4, pre_roll=2)
+    lua = D.build_capture_lua(inp, [0x0010, 0x001D], "Z:\\tmp\\r.jsonl")
+    assert "local frames=6" in lua
+    assert "press[#press+1]={f=3,b={up=true}}" in lua
+    assert "addrs[#addrs+1]=0x0010" in lua and "addrs[#addrs+1]=0x001d" in lua
+    assert "if f > 2 and f <= 6 then" in lua
+    assert "f=3,b={up=true}" in lua
+    assert "f=1,b=" not in lua and "f=2,b=" not in lua
+    assert 'string.format(\'"f":%d\', f - 2)' in lua
+    # 预热帧 1..2 不应用 fixture/输入：press/fx 只含 raw>=3
+
+
+def test_read_raw_jsonl_roundtrip(tmp_path):
+    p = tmp_path / "r.jsonl"
+    p.write_text(json.dumps({"f": 1, "v": {"0010": 16, "0020": 52, "030d": 32}}) + "\n",
+                 encoding="utf-8")
+    raws = D.read_raw_jsonl(p)
+    assert len(raws) == 1 and raws[0].frame == 1
+    assert raws[0].read_u8(0x10) == 0x10 and raws[0].read_u8(0x030D) == 0x20
+    assert raws[0].wram == {}
