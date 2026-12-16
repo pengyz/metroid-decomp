@@ -160,18 +160,18 @@ flowchart TB
 | `game-sim`（新） | 确定性模拟、实体持有、事件产出 | `game-domain`、`game-data` | 零 NES 概念、零 I/O、不依赖平台/呈现/后端 |
 | `game-present`（新） | 中立场景与音频事件模型；`Renderer`/`AudioRenderer` trait | `game-domain` | 不引用任何具体后端类型；只读呈现 |
 | `game-present-nes`（已有，改造为后端） | 保真渲染后端（类 NES 光栅，输出现行 256×240 保真画面） | `game-present`、`game-data` | 允许 NES 渲染概念；不依赖模拟内核 |
-| `game-audio-apu`（新） | 保真音频后端（完整 APU 状态机与波形合成） | `game-present` | 允许 APU 语义；实现 `AudioRenderer` |
+| `game-audio-apu`（新） | 保真音频后端（完整 APU 状态机与波形合成） | `game-present`、`game-data` | 允许 APU 语义；实现 `AudioRenderer`；只读打包后的内容/专属段，不解析 ROM |
 | 未来现代后端 | 高分辨率/宽屏渲染、现代音频 | `game-present` | 与保真后端并列，可替换 |
 | `game-data`（已有，改造） | 类型化内容 schema、校验与内存对象（零 I/O） | 无 | 目标态零 NES 概念；NES 命名提取元数据迁入 `pack-tool`；文件读取/解包由 `game-shell-pc` 或 loader 完成后传入不可变内容对象；迁移期按基线只减不增 |
 | `game-platform`（已有） | 平台 trait：时钟/输入源/视频输出/音频输出/存储 | 无 | 不含游戏规则；目标态不含 APU 状态机（`apu.rs` 迁入 `game-audio-apu`） |
-| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data` | 唯一常规允许 NES 解析的产品侧工具 |
+| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data`、后端 crate 的 schema 模块（可选） | 唯一常规允许 NES 解析的产品侧工具；写通用容器并调用后端提供的专属段编码/校验 |
 | `game-shell-pc`（已有） | 组装模拟、呈现、后端与平台；窗口与帧节奏 | `game-platform`、`game-sim`、`game-present`、选定后端、`game-data` | 外壳不含游戏规则；后端选择在此完成 |
 | `game-oracle` + `tools`（已有） | 表现层契约测试台、oracle 适配器 | 新内核与后端 | 不属于产品路径；允许 NES 语义映射与地址 |
 | `game-tools`（已有） | 开发期工具 crate | 按需 | 开发工具边界，允许 NES 概念；不被产品 crate 依赖 |
 | `game-leaf`（已有） | 旧 `game-core` 的小型通用原语 | 无 | 有用原语按需迁入 `game-domain`/`game-sim` 内部模块，其余随旧核心在阶段 4 退役；新 crate 不依赖它 |
 | 旧 `game-core` / `memmap` / `ram_map` / `raw` | 过渡参考实现 | 旧依赖：`game-leaf`、`game-present-nes`、`game-data` | 冻结、不再扩展；这些旧依赖边在阶段 4 随旧核心删除；新 crate 不得依赖旧核心 |
 
-内容加载与后端资产数据流：`pack-tool` 从 ROM 生成版本化内容包——通用内容段由 `game-data` 的 schema 定义；保真后端所需的来源元数据（渲染资源的提取/上传来源、音频提取信息）由对应后端 crate 定义专属 section schema 并读取（`game-present-nes`、`game-audio-apu`），`game-data` 只提供容器/校验与通用 schema，不认识 NES 概念；运行时后端消费打包后的元数据，不在运行时解析 ROM。内容包经 loader（`game-shell-pc` 或专用 loader，负责 I/O）读取并校验，构建不可变内容对象后传给 `game-sim`。阶段 1 接线前把该数据流写入 `docs/spec/presentation-contract.md` 或内容 schema 文档。
+内容加载与后端资产数据流：`pack-tool` 从 ROM 生成版本化内容包——通用内容段由 `game-data` 的 schema 定义；保真后端所需的来源元数据（渲染资源的提取/上传来源、音频提取信息）由对应后端 crate 定义专属 section schema（`game-present-nes`、`game-audio-apu`），`pack-tool` 写通用容器并调用后端提供的专属段编码/校验函数，专属段由后端 crate 的模式校验并读取；`game-data` 只提供容器/校验与通用 schema，不认识 NES 概念。运行时后端只依赖 `game-present` + `game-data`，消费打包后的元数据/专属段，不在运行时解析 ROM。内容包经 loader（`game-shell-pc` 或专用 loader，负责 I/O）读取并校验，构建不可变内容对象后传给 `game-sim`。阶段 1 接线前把该数据流写入 `docs/spec/presentation-contract.md` 或内容 schema 文档。
 
 ### 3.3 现代架构原则
 
@@ -207,15 +207,15 @@ impl Player {
 **扫描面与存量基线**：扫描分两档。
 
 - 新 crate 零命中硬检（引入门禁即生效）：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src` 以及未来新 crate。`game-domain` 当前 `crates/game-domain/src/world.rs` 的 `0xFFFF` 在门禁引入同批改为 `u16::MAX`，不靠白名单跳过。
-- 存量迁移目录（`crates/game-platform/src`、`crates/game-shell/*/src`、`crates/game-data/src`）：引入门禁时把每文件每类命中数记入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；迁移期门禁要求不得增加（只减不增），随各目录迁移完成清零并删除其条目后转为零命中硬检。已知待清零项：`game-platform/src/apu.rs` 的 APU 状态机在阶段 2 音频切片前移入 `game-audio-apu`；`game-shell-pc/src/script.rs` 的旧核心脚本桥与预设地址随 shell 切到新内核时删除。
+- 存量迁移目录（`crates/game-platform/src`、`crates/game-shell/*/src`、`crates/game-data/src`）：引入门禁时把逐条命中指纹（路径 + 命中的标识符或十六进制字面量 + 类别，不含行号）记入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；迁移期门禁要求不得出现基线外的新命中、基线内各类计数不得增加（只减不增）；删除的命中从基线移除，随各目录迁移完成清零并删除其条目后转为零命中硬检。已知待清零项：`game-platform/src/apu.rs` 的 APU 状态机在阶段 2 音频切片前移入 `game-audio-apu`；`game-shell-pc/src/script.rs` 的旧核心脚本桥与预设地址随 shell 切到新内核时删除。
 
 源码测试模块同样在扫描面内（按代码标识符与数字字面量扫描，注释与字符串不参与）。
 
 - **禁用标识符**（大小写不敏感，按整个标识符或蛇形片段匹配）：`read_ram`、`write_ram`、`read_wram`、`write_wram`、`memmap`、`ram_map`、`oam`、`ppu`、`vram`、`wram`、`nmi`、`bank`、`zero_page`、`zeropage`、`NesImage`、`NesStorage`、`NesMapped`、`Manager`、`apu`、`pulse`、`triangle`、`noise`、`duty_cycle`、`length_counter`。
 - **禁用地址字面量**：十六进制数字字面量落在 NES 内存/设备映射区间即违规——`0x0000–0x07FF`（RAM/零页）、`0x2000–0x2007`（PPU 寄存器）、`0x4000–0x4017`（APU/IO 寄存器）、`0x6000–0xFFFF`（PRG/映射区）；十进制字面量与标准库常量（如 `u16::MAX`、`i16::MAX`）不按地址判定。例外只允许两类：①改写为标准/领域具名常量（如 `u16::MAX`，不得为绕检把地址藏进常量）；②确属非地址用途的领域常量，逐条登记在白名单（按路径、字面量、领域理由、复核提交），新增条目需单独 commit 并写明证据，存量计数只减不增。
-- **白名单**：`data/status/architecture_boundary_allowlist.json`（上述例外条目）；新增条目需单独 commit 并复核，计数只减不增。
+- **白名单**：`data/status/architecture_boundary_allowlist.json`（上述例外条目）；存量条目只减不增（删除即清）；新增条目仅对确属非地址用途的领域常量开放，走独立 commit 写明证据并复核，不计入「只减不增」的存量约束。
 - **豁免面**（不扫描）：`crates/pack-tool/**`、`crates/game-oracle/**`、`crates/game-tools/**`、`tools/**`、保真/现代后端 crate（`game-present-nes`、`game-audio-apu` 及未来后端）、遗留 `game-core/**` 与 `game-leaf/**`。
-- **依赖方向**：门禁同时检查 `Cargo.toml` 依赖白名单——新 crate 不得依赖 `game-core`/`game-leaf`/`pack-tool`/任何具体后端；`game-sim` 不得依赖 `game-platform`/`game-present`/后端；后端只依赖 `game-present`（渲染后端另可依赖 `game-data`）；`game-platform` 零依赖。
+- **依赖方向**：由现有阻断门 `dependency-direction` 唯一判定（`architecture-boundary` 不重复判定、不设两套规则）。阶段 1 新建 `game-sim`/`game-present` 的同一批 gate commit 必须更新 `gates/cli.py` 的 `DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`，并修复 `_cargo_manifest_edges` 读取 Cargo.toml 子表（当前解析器只认 `[dependencies]` 表头，漏读 `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]` 这类写法）；阶段 2 新建 `game-audio-apu` 同批登记。目标规则以 §3.2 表为准：新 crate 不得依赖 `game-core`/`game-leaf`/`pack-tool`/任何具体后端；`game-sim` 不得依赖 `game-platform`/`game-present`/后端；渲染/音频后端只依赖 `game-present` 与 `game-data`；`game-platform` 零依赖；同步删除 `DEP_FORBIDDEN` 中与 §3.2 冲突的 `game-present-nes → game-data` 禁止项。未登记 crate 保持阻断（`unknown_crates>0` FAIL）。
 - **不可机械判定的整体规则**（全局内存对象、实体自持、跨实体显式传参）在每片独立复核中逐项检查；可机械判定的部分包括：新 crate 的公开接口不得暴露字节数组或绝对地址，类型名不得出现上表禁用项。
 
 ### 3.5 与 `modern-architecture-foundation.md` 的衔接
@@ -234,6 +234,7 @@ impl Player {
   - **删除单元**：文件、模块、函数符号、测试模块逐项登记；共享基础设施（`memmap`/`storage`/`ram_map`/`raw` 路由、NMI 帧组织、调度层）作为**整体退役单元**，在阶段 4 一次删除，不强行拆给单个语义切片。
   - **现有测试去向**：对 1553 个现有测试分类——编码游戏语义/可观察行为的测试（迁移为对应切片的语义测试）与绑定旧内存布局/地址/函数的测试（只保留给旧核心，随旧核心删除）；迁移映射写入账本。
   - **旧核心的过渡使用**：冻结为参考实现与交叉对照，旧核心内的测试继续作为旧实现的回归网直到删除；不再新增字节面批次（在途实体迁移无未提交改动，冻结于 f922c960，已完成批次保留）。
+  - **共享依赖兼容**：旧核心依赖的 `game-present-nes`、`game-data` 公共 API 在阶段 1–2 改造期间保持兼容（或用兼容层过渡）；任何公共 API 变更必须让旧核心的 1553 个测试回归网保持通过，直到阶段 4 删除旧核心，兼容层随之一并删除。
 
 ### 阶段 1 · 等价重写内核第一竖切
 

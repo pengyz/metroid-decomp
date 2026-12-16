@@ -61,7 +61,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `crates/` | game-data（资产解析）/ game-core（纯逻辑）/ game-platform（trait+泛型壳运行环）/ game-oracle（差分宿主）/ game-shell/（平台壳目录——每平台独立 crate：game-shell-pc/…） | game-core 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定） |
 | `gates/` | 门禁工具与 git hooks | 不得绕过/弱化/删除门禁；改门禁必须单独 commit 并写明基线影响 |
 | `prompts/` | 角色提示词 | 新任务必须先选角色 prompt（见 §7） |
-| `tools/` | 可再生工具链（WLA-DX、seed 归一化、diff 裁定器、Mesen harness） | 工具自身不持有判定权；判定逻辑只在 `gates/` |
+| `tools/` | 可再生工具链（WLA-DX、seed 归一化、diff 裁定器、FCEUX harness；Mesen harness 为历史/显式交叉校验——2026-12-16 更正） | 工具自身不持有判定权；判定逻辑只在 `gates/` |
 | `assets/` `target/` | 可再生工作区 | 不入库 |
 
 ## 3. 证据纪律（本项目最核心的纪律）
@@ -70,7 +70,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 
 | 级 | 定义 | 例 |
 |---|---|---|
-| **A** | 硬证据：字节偏移、汇编行（bank:addr）、Mesen2 trace、RAM dump、资源 hexdump | `bank7:$FFB0` 处 `sei/cld/…/jmp $C01A` 与 ROM 字节 `78 D8 … 4C 1A C0` 逐字节一致 |
+| **A** | 硬证据：字节偏移、汇编行（bank:addr）、FCEUX/Mesen2 trace（活跃采集用 FCEUX；Mesen2 为历史/显式交叉校验——2026-12-16 更正）、RAM dump、资源 hexdump | `bank7:$FFB0` 处 `sei/cld/…/jmp $C01A` 与 ROM 字节 `78 D8 … 4C 1A C0` 逐字节一致 |
 | **B** | 代码语境 + 调用图/数据流推断（可复现的静态推理） | 子程序只被 NMI 路径调用 ⇒ 帧同步逻辑；数据表两端被同一索引寄存器寻址 |
 | **C** | 直觉/剧情猜测/命名相似 | "这个表可能是敌人速度表"（仅凭名字像） |
 
@@ -82,7 +82,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 3. **禁止猜测性格式结论**：数据表/资源格式的"已证实"必须能给出字节级复现命令（hexdump/python 一行验证）
    或运行时 trace 佐证。
 4. **禁止批量未验证 rename**：一个符号一条台账记录，证据独立可查。
-5. **禁止试错式修改**：不理解机制前不动解析器/核心逻辑。先考证（hexdump → 反汇编 → Mesen2 插桩 trace），
+5. **禁止试错式修改**：不理解机制前不动解析器/核心逻辑。先考证（hexdump → 反汇编 → FCEUX 插桩 trace；Mesen2 为历史/显式交叉校验），
    画出完整使用图景，再动手。
 6. **证伪更正文化**：结论被推翻后，在原文**原地标注日期更正**（`> 【YYYY-MM-DD 更正】…`），
    不删除历史主张。
@@ -141,7 +141,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 ## 8. 知识库
 
 `docs/knowledge/`：跨会话共享知识（7 类：architecture/gotcha/pattern/debug/decision/reference/gap）。
-遇到平台坑（Mesen2/IDA/WLA-DX/6502 banking/MMC1 写序）、门禁失效、被纠正的方法、确认有效的取舍时写入；
+遇到平台坑（FCEUX/历史 Mesen2/IDA/WLA-DX/6502 banking/MMC1 写序）、门禁失效、被纠正的方法、确认有效的取舍时写入；
 **引用前必须验证**文件/命令仍存在。
 
 ## 9. 提交规范
