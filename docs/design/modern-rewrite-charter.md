@@ -1,6 +1,6 @@
 # 现代化等价重写：项目价值、表现层契约与现代化路线
 
-> 状态：草案（2026-12-16），已按独立复核意见订正，待复审。
+> 状态：定稿（2026-12-16），已通过独立对抗复核（verdict: PASS）。
 > 上位口径：用户 2026-12-16 对项目价值的定义（§1 引文）。
 > 文档关系：本文接替 `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` 作为架构路线；`modern-architecture-foundation.md` 的分层方向继续有效，保真投影的边界以本文 §3.5 为准；`north-star.md` 的 Stage A 判据按本文 §2 细化。
 
@@ -148,10 +148,12 @@ flowchart TB
   NES --> PRES
   NES --> DATA
   APU --> PRES
+  APU --> DATA
   PACK --> DATA
   ORACLE -.-> SIM
   ORACLE -.-> PRES
   ORACLE -.-> NES
+  ORACLE -.-> APU
 ```
 
 | crate | 目标职责 | 目标依赖 | 边界与处置 |
@@ -164,7 +166,7 @@ flowchart TB
 | 未来现代后端 | 高分辨率/宽屏渲染、现代音频 | `game-present` | 与保真后端并列，可替换 |
 | `game-data`（已有，改造） | 类型化内容 schema、校验与内存对象（零 I/O） | 无 | 目标态零 NES 概念；NES 命名提取元数据迁入 `pack-tool`；文件读取/解包由 `game-shell-pc` 或 loader 完成后传入不可变内容对象；迁移期按基线只减不增 |
 | `game-platform`（已有） | 平台 trait：时钟/输入源/视频输出/音频输出/存储 | 无 | 不含游戏规则；目标态不含 APU 状态机（`apu.rs` 迁入 `game-audio-apu`） |
-| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data`、后端 crate 的 schema 模块（可选） | 唯一常规允许 NES 解析的产品侧工具；写通用容器并调用后端提供的专属段编码/校验 |
+| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data`，以及可选的后端包（如 `game-present-nes`、`game-audio-apu`；按 Cargo 包名显式声明并由 `dependency-direction` 白名单登记） | 唯一常规允许 NES 解析的产品侧工具；写通用容器并调用后端提供的专属段编码/校验 |
 | `game-shell-pc`（已有） | 组装模拟、呈现、后端与平台；窗口与帧节奏 | `game-platform`、`game-sim`、`game-present`、选定后端、`game-data` | 外壳不含游戏规则；后端选择在此完成 |
 | `game-oracle` + `tools`（已有） | 表现层契约测试台、oracle 适配器 | 新内核与后端 | 不属于产品路径；允许 NES 语义映射与地址 |
 | `game-tools`（已有） | 开发期工具 crate | 按需 | 开发工具边界，允许 NES 概念；不被产品 crate 依赖 |
@@ -200,7 +202,7 @@ impl Player {
 - **平台抽离**：时钟、输入、画面、音频、存储走 trait；模拟与领域 crate 无平台依赖。
 - **可测试性**：规则层单元测试直接测语义；表现层契约测试在边界测可观察输出；产品测试不依赖内存布局。
 
-### 3.4 结构硬规则（由新门禁 `architecture-boundary` 机械检查）
+### 3.4 结构硬规则（由 `architecture-boundary` + `dependency-direction` 机械检查）
 
 门禁实现：`gates/architecture_boundary.py`，注册进 `gates/cli.py`（随新 crate 单独 commit 引入）。
 
