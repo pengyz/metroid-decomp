@@ -92,6 +92,8 @@
 | `no-raw-addr` | typed 绕过面只减不增（字面量识别含 `u16` 后缀与大小写变体；**不含 `0x400` 短形**——它同时是名表段长，会产生假阳）：**生产面**裸地址字面量 + `ram_map::X` 具名常量（`tools/no_raw_addr.py`，双账本；测试面单独统计不参与棘轮——测试钉 NES 字节是断言，用 typed 视图会让断言读回自己） | 启用（typed 域） |
 | `nes-map` | 静态腿三态（P2）：比对面 = `$0000-$07FF ∪ $6AF4-$6BD3`（2272 B，与 `memmap/observe/dump.rs` 的 `DUMP_LEN` 同源）；Owner 每字节恰一个、View 必须叠在 Owner 上、Unmodeled 不得抢已声明位；比对面内无任何声明 = Undeclared，登记 `data/status/nes_map.json` 且**只减不增**、每段 reason 指向真实代码位置；重叠/跨域冲突/账本外新空洞 = FAIL（`tools/nes_map_check.py`） | 启用（P2 收尾） |
 | `raw-surface` | 裸字节读写面（`memmap/raw.rs`）**文件级**棘轮：新文件不许接入、总量只减不增（`tools/raw_surface.py`）。与 `no-raw-addr` 互补——本门管整片裸面、`no-raw-addr` 管受监控地址族的字面量 | 启用（typed 域） |
+| `dependency-direction` | crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL | 启用（#372 阻断） |
+| `architecture-boundary` | 新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（`gates/architecture_boundary.py`） | 启用（阶段 1） |
 
 ### proof-checks（证书防腐 v2，2026-10-15）
 
@@ -265,6 +267,44 @@ PY
 `--allow-*`/环境变量绕过（门禁不接受静默豁免）。
 
 只读诊断：`python3 gates/cli.py report-only --gate dependency-direction [--root DIR] [--json] [--selftest]`
+
+阶段 1 更新（WP1.1，宪章 §3.2）：
+
+- `DEP_KNOWN_PACKAGES` 增 `game-sim`、`game-present`；`game-sim` 禁止除 `game-domain`/`game-data`
+  外的本仓依赖，`game-present` 禁止除 `game-domain` 外的本仓依赖；`game-domain` 增禁
+  `game-sim`/`game-present`；
+- 按宪章 §3.2 删除 `game-present-nes → game-data` 禁止项（保真呈现后端允许读 `game-data`）；
+- 清单解析修正：`_cargo_manifest_edges` 同时识别 `[dependencies.<name>]` /
+  `[dev-dependencies.<name>]` / `[build-dependencies.<name>]` 子表（此前漏读
+  `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]`）；
+- 依赖方向仍由本门唯一判定；NES 词汇/地址字面量扫描由 `architecture-boundary` 负责。
+
+### architecture-boundary（阶段 1 WP1.1，阻断门）
+
+实现单源：`gates/architecture_boundary.py`（`gates/cli.py` 调用并注册进 `GATES`/`check`）。
+判据来自 `docs/design/modern-rewrite-charter.md` §3.4：
+
+- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src`
+  零命中硬检（strict）；存量迁移目录 `crates/game-platform/src`、`crates/game-shell`、
+  `crates/game-data/src` 按 `data/status/architecture_boundary_legacy_baseline.json` 的
+  2026-12-16 快照只减不增（legacy）。`*.rs` 测试模块同样在扫描面内。
+- **命中类型**：代码 token 内含禁用标识符（大小写不敏感；注释与字符串/字符字面量不参与）：
+  `read_ram/write_ram/read_wram/write_wram/memmap/ram_map/oam/ppu/vram/wram/nmi/bank/zero_page/
+  zeropage/NesImage/NesStorage/NesMapped/Manager/apu/pulse/triangle/noise/duty_cycle/length_counter`；
+  十六进制整数字面量落入禁用地址区间 `0x0000–0x07FF`、`0x2000–0x2007`、`0x4000–0x4017`、
+  `0x6000–0xFFFF`（`0x1_0002` 等区间外值、十进制不算）。
+- **判定**：strict 任何未豁免命中、legacy 新 `(path,kind,value)` 条目、计数大于基线、基线缺失/不可解析
+  ⇒ FAIL；legacy 计数减少/命中消失只告警（只减不增）；白名单文件缺失按空白名单告警，格式非法 FAIL。
+- **存量基线**：`data/status/architecture_boundary_legacy_baseline.json`
+  （`schema="architecture-boundary-legacy-baseline-v1"`、`snapshot="2026-12-16"`、逐条 `path/kind/value/count`），
+  仅在显式命令 `python3 gates/architecture_boundary.py --write-baseline` 下生成，不自动刷新。
+- **白名单**：`data/status/architecture_boundary_allowlist.json`
+  （`schema="architecture-boundary-allowlist-v1"`，条目 `path/kind/value/reason/evidence`）；
+  初始为空，仅非地址领域常量可加，须独立 commit + 证据 + 独立复核。本阶段不新增条目。
+- **豁免扫描面**：pack-tool / game-oracle / game-tools / tools / 后端 crate（`game-present-nes`）/
+  `game-core` / `game-leaf`；依赖方向由 `dependency-direction` 唯一判定，本门不重复判箭头。
+
+只读诊断：`python3 gates/architecture_boundary.py [--root DIR] [--write-baseline]`
 
 ### core-shape（#375，report-only）
 

@@ -1,0 +1,4110 @@
+{
+  "entries": [
+    {
+      "count": 44,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 18,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 14,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 17,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0003"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0005"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0007"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0009"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x000A"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x000B"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x000D"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x000E"
+    },
+    {
+      "count": 11,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0012"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0013"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0014"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0016"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0017"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0018"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0019"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x001A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x001C"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0021"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0023"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0024"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0025"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0027"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0028"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x002B"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x002C"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0034"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0035"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0038"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x003F"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0041"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0043"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0048"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x004A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x004F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0055"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0058"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0059"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x005B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0060"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0069"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x006B"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x006E"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0070"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0077"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x007C"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x007F"
+    },
+    {
+      "count": 11,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0088"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0089"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x008C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x008F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0090"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0099"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x009A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00A0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00B0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00B2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00BD"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00C0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00C1"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00D0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00F0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00F8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00FE"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0100"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x016D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0200"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0240"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x0300"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x8000"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x8572"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x860B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x86DF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x890A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x97D1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x97D5"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x97EF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x97F7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x97FD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x98C9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x9965"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x99A2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x99AF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x99BC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x99C9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0x99D6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB20C"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB20D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB211"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB225"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB279"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB285"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB286"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xB289"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "0xBBFA"
+    },
+    {
+      "count": 25,
+      "kind": "identifier",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "bank"
+    },
+    {
+      "count": 29,
+      "kind": "identifier",
+      "path": "crates/game-data/src/assets.rs",
+      "value": "vram"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x4000"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x8000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D7B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D7D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D7F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D81"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D83"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9D85"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9DE0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0x9FC2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3D6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3D9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3DE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3E7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3ED"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3F6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA3FC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA405"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA409"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA412"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA418"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA41F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA425"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA42D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA433"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xA43C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xC000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "0xC6E0"
+    },
+    {
+      "count": 2,
+      "kind": "identifier",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "bank"
+    },
+    {
+      "count": 4,
+      "kind": "identifier",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "ppu"
+    },
+    {
+      "count": 4,
+      "kind": "identifier",
+      "path": "crates/game-data/src/bin/game-data-inspect.rs",
+      "value": "vram"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/constants/ram_layout.rs",
+      "value": "0x0300"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/constants/ram_layout.rs",
+      "value": "0x0302"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/constants/ram_layout.rs",
+      "value": "0x0304"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0003"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0005"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0007"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0009"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x000A"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0012"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0022"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0024"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0028"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x002B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x002C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x003F"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0050"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0057"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0072"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x007C"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00B0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00B1"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00B3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00C1"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00C2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00D3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00F0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00F6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00F8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00FA"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00FC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00FD"
+    },
+    {
+      "count": 18,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x06E0"
+    },
+    {
+      "count": 7,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x4000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x7000"
+    },
+    {
+      "count": 10,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x82F4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8572"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8759"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x87C4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x88BE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x89AA"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x89B3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x89E9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8A4B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8A9A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8ABD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8B0F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8B6D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x8E07"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9029"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9118"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x92B6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x92BB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x92C8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x937F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x93B9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x95CD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x95DA"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x95DC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x960B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x962B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x963B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x965B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x967B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x968B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x969B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x96AB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x96BB"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x96CB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x96DB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x972B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x977B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97AF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97D1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97D5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97EF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97F7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x97FD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x98C0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x98C9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9965"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9984"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9998"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99A2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99BE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99D8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99E3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99ED"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x99EF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9AA0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9AD2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9B85"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9BD1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9BDA"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9BF0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9C64"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9C86"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9CF7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D04"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D1A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D5A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D66"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D6A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D78"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D99"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9D9C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9DD2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9DE0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9E08"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9E25"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9E3E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9E74"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9EB8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9F0E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0x9F9B"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA052"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA17F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA1D3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA1D5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA1DB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA20D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA21B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA21F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA26D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA277"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA2D9"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA2E9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA2FB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA314"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA31A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA31B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA32D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA339"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA34F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA372"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA3D6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA406"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA42C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA441"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA53E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA540"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA7D1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA7FB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xA83B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xAB23"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xAC32"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xAE49"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xAEEC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xAEF0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xBE77"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xBEF7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xBFFF"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xC000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xC5A8"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xC6E0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xCA30"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xCC87"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xCCC0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xD1EB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xE1B9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xFF86"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "0xFFFF"
+    },
+    {
+      "count": 162,
+      "kind": "identifier",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "bank"
+    },
+    {
+      "count": 37,
+      "kind": "identifier",
+      "path": "crates/game-data/src/extract.rs",
+      "value": "vram"
+    },
+    {
+      "count": 27,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 11,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 27,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 12,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0003"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0005"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0007"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0009"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x000B"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x000C"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x000D"
+    },
+    {
+      "count": 13,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0011"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0012"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0015"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0016"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0018"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0019"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x001B"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x001C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0021"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0022"
+    },
+    {
+      "count": 8,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0027"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x002A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0037"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0038"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x003C"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x003F"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0041"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0044"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0048"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0050"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x005F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0060"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0067"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0087"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x008D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00A0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00A1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00A3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00A4"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00B1"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00BF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00E4"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00F0"
+    },
+    {
+      "count": 8,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00F1"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00FD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00FE"
+    },
+    {
+      "count": 23,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x0520"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x8000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x8D60"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x9560"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x9D7B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0x9D7E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA271"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA295"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA314"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA372"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA3D6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA3D9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA3DE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA3E7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA3ED"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xA441"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xAC84"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xAEF0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "0xFFFF"
+    },
+    {
+      "count": 5,
+      "kind": "identifier",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "bank"
+    },
+    {
+      "count": 10,
+      "kind": "identifier",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "ppu"
+    },
+    {
+      "count": 15,
+      "kind": "identifier",
+      "path": "crates/game-data/src/lib.rs",
+      "value": "vram"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/pack.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 3,
+      "kind": "identifier",
+      "path": "crates/game-data/src/pack.rs",
+      "value": "bank"
+    },
+    {
+      "count": 30,
+      "kind": "identifier",
+      "path": "crates/game-data/src/pack.rs",
+      "value": "vram"
+    },
+    {
+      "count": 50,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x000B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x000C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0012"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0014"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0015"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x001A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x001D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x001E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0022"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0027"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x002A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0031"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0032"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0033"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0035"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0038"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x003B"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0042"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0045"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0048"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x004D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x004E"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x004F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0052"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0056"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x005C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x005F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0064"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0066"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x006A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x006B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x006C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x006D"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x006E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0070"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0075"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0076"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x007B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x007C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x007E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0081"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0082"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0087"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0088"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x008D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x008F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0090"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0092"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0093"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0094"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0096"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x0099"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x009E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00A0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00A4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00A5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00A7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00AB"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00AD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00B0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00B3"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00B5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00B7"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00B8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00BC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00BD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00BE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C6"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00C8"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00CC"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00CD"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00CF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00D2"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00D3"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00D8"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00D9"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00DE"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00DF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00E0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00E4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00E5"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00E8"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00EA"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00EB"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00EF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00F2"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00F3"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00F4"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00F7"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00FB"
+    },
+    {
+      "count": 7,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00FE"
+    },
+    {
+      "count": 13,
+      "kind": "hex",
+      "path": "crates/game-data/src/render/render_data.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/room_data/room_ram.rs",
+      "value": "0xA314"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/room_data/room_ram.rs",
+      "value": "0xA372"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/room_data/room_ram.rs",
+      "value": "0xA441"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/room_data/room_ram.rs",
+      "value": "0xAC84"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0003"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0005"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0007"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x000B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x000D"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0017"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0018"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0027"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x0031"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x007E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x007F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x00AB"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x00F0"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-data/src/sound/mod.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 8,
+      "kind": "hex",
+      "path": "crates/game-data/src/tables/enemy_data.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-data/src/tables/enemy_data.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 24,
+      "kind": "hex",
+      "path": "crates/game-data/src/tables/sprite_data.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-data/src/tables/sprite_data.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/title/world_map.rs",
+      "value": "0x0009"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/title/world_map.rs",
+      "value": "0x000E"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-data/src/title/world_map.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/world/world_map.rs",
+      "value": "0x0400"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-data/src/world/world_map.rs",
+      "value": "0x7000"
+    },
+    {
+      "count": 7,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0003"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 8,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0007"
+    },
+    {
+      "count": 13,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x000A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x000B"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x001F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x003F"
+    },
+    {
+      "count": 7,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x007F"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0087"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x008A"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x009F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x00A0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x00B0"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x00BF"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x0700"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x07FF"
+    },
+    {
+      "count": 7,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4001"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4002"
+    },
+    {
+      "count": 10,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4003"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4004"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4007"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4008"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x400A"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x400B"
+    },
+    {
+      "count": 6,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x400C"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x400E"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x400F"
+    },
+    {
+      "count": 9,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4015"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "0x4017"
+    },
+    {
+      "count": 16,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "apu"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "length_counter"
+    },
+    {
+      "count": 25,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "noise"
+    },
+    {
+      "count": 38,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "pulse"
+    },
+    {
+      "count": 18,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/apu.rs",
+      "value": "triangle"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0002"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0004"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0008"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0040"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "0x0081"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/lib.rs",
+      "value": "apu"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-platform/src/runtime.rs",
+      "value": "0x4000"
+    },
+    {
+      "count": 9,
+      "kind": "identifier",
+      "path": "crates/game-platform/src/runtime.rs",
+      "value": "apu"
+    },
+    {
+      "count": 9,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/bin/apu_dump.rs",
+      "value": "apu"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0018"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0019"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x001D"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0042"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0xD800"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0xDBFF"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0xDC00"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "0xDFFF"
+    },
+    {
+      "count": 5,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/contract.rs",
+      "value": "Manager"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x00BF"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x4000"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x4002"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x4003"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "0x4015"
+    },
+    {
+      "count": 14,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/lib.rs",
+      "value": "apu"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x001F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x0020"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x0079"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x0300"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x6000"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "0x6800"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "apu"
+    },
+    {
+      "count": 2,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "pulse"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "ram_map"
+    },
+    {
+      "count": 3,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "read_ram"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "read_wram"
+    },
+    {
+      "count": 3,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/main.rs",
+      "value": "wram"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0000"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0001"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0005"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0006"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x000F"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0010"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0012"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x001E"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x002B"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0030"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0032"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0041"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0054"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0058"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0069"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x006F"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0080"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0081"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0082"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0090"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0099"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00A0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00A1"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00B0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00D0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00E0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00EF"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00F0"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00F8"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x00FF"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0106"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0107"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x010E"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0300"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x030C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x03FF"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x0400"
+    },
+    {
+      "count": 3,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x6000"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x6877"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x6878"
+    },
+    {
+      "count": 5,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x6879"
+    },
+    {
+      "count": 4,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x687A"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x687B"
+    },
+    {
+      "count": 2,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0x687C"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "0xFFFF"
+    },
+    {
+      "count": 3,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "Manager"
+    },
+    {
+      "count": 6,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "apu"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "memmap"
+    },
+    {
+      "count": 57,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "ram_map"
+    },
+    {
+      "count": 14,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "read_ram"
+    },
+    {
+      "count": 2,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "read_wram"
+    },
+    {
+      "count": 5,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "wram"
+    },
+    {
+      "count": 26,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "write_ram"
+    },
+    {
+      "count": 1,
+      "kind": "identifier",
+      "path": "crates/game-shell/game-shell-pc/src/script.rs",
+      "value": "write_wram"
+    },
+    {
+      "count": 1,
+      "kind": "hex",
+      "path": "crates/game-shell/game-shell-pc/src/sha256.rs",
+      "value": "0x0080"
+    }
+  ],
+  "schema": "architecture-boundary-legacy-baseline-v1",
+  "snapshot": "2026-12-16"
+}

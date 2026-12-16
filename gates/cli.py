@@ -3608,7 +3608,7 @@ DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-core", "game-data", "game-oracle", "game-platform",
     "game-shell-pc", "game-tools", "pack-tool", "game-leaf", "game-present-nes",
-    "game-domain",
+    "game-domain", "game-sim", "game-present",
 }
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
 # - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
@@ -3624,12 +3624,18 @@ DEP_FORBIDDEN = {
     "game-shell-pc": {"game-oracle"},
     "game-tools": {"game-oracle"},
     "pack-tool": {"game-oracle"},
-    "game-present-nes": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-leaf"},
+    # 保真呈现后端按宪章 §3.2 依赖 game-present + game-data（不再禁止 game-data）。
+    "game-present-nes": {"game-core", "game-platform", "game-shell-pc", "game-oracle", "game-leaf"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     "game-leaf": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool"},
     # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2/§11）：
     # 它只被规则与投影引用，自己不得依赖任何本仓 crate——否则领域层就会随实现漂移。
-    "game-domain": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-present-nes"},
+    "game-domain": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-present-nes", "game-sim", "game-present"},
+    # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-sim 只依赖
+    # game-domain + game-data；不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
+    "game-sim": {"game-core", "game-platform", "game-present", "game-present-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf"},
+    # 中立呈现层只依赖 game-domain：不得依赖数据/模拟内核/后端/平台/旧核心。
+    "game-present": {"game-core", "game-data", "game-platform", "game-sim", "game-present-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -3637,23 +3643,42 @@ _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
     """极简 Cargo.toml 直依赖读取：返回 (package, [(dep, section, path?)])。
 
-    只读 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` 的 key；
+    读 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` 的 key，以及
+    子表 `[dependencies.<name>]`/`[dev-dependencies.<name>]`/`[build-dependencies.<name>]`
+    （如 `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]`；
+    子表内 `package = "real"` 可覆盖依赖包名）。
     `dep = { package = "real", path = ".." }` 取 `package` 名。不解析 target.* 表。
     """
     pkg = ""
     deps: list[tuple[str, str, str]] = []
     section = ""
+    subtable_idx: int | None = None
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         if line.startswith("[") and line.endswith("]"):
             section = line.strip("[]").strip()
+            subtable_idx = None
+            for base in _DEP_SECTIONS:
+                prefix = base + "."
+                if section.startswith(prefix):
+                    dep_name = section[len(prefix):].strip().strip('"')
+                    if dep_name:
+                        deps.append((dep_name, base, path.parent.as_posix()))
+                        subtable_idx = len(deps) - 1
+                    break
             continue
         if section == "package":
             m = re.match(r'^name\s*=\s*"([^"]+)"', line)
             if m:
                 pkg = m.group(1)
+            continue
+        if subtable_idx is not None:
+            pm = re.match(r'^package\s*=\s*"([^"]+)"', line)
+            if pm:
+                old_dep, base, parent = deps[subtable_idx]
+                deps[subtable_idx] = (pm.group(1), base, parent)
             continue
         if section not in _DEP_SECTIONS or "=" not in line:
             continue
@@ -3739,6 +3764,37 @@ def run_dependency_direction() -> dict:
     report = evaluate_dependency_direction()
     report["seconds"] = time.monotonic() - t0
     return report
+
+
+def _load_architecture_boundary():
+    import importlib.util as _ilu
+    spec = _ilu.spec_from_file_location(
+        "gates_architecture_boundary", Path(__file__).with_name("architecture_boundary.py"))
+    mod = _ilu.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def gate_architecture_boundary() -> tuple[str, str]:
+    """阶段 1 WP1.1 阻断门：新 crate 零命中 + 存量迁移目录基线只减不增/白名单。
+
+    判定（docs/design/modern-rewrite-charter.md §3.4；实现单源 gates/architecture_boundary.py）：
+    strict 目录任何未豁免命中 ⇒ FAIL；legacy 目录新条目/计数上涨/基线不可解析/缺失 ⇒ FAIL；
+    依赖方向由 dependency-direction 唯一判定，本门不重复判箭头。
+    """
+    mod = _load_architecture_boundary()
+    report = mod.evaluate_architecture_boundary(ROOT)
+    c = report["counts"]
+    line = (
+        f"architecture-boundary：strict_hits={c['strict']} legacy_hits={c['legacy']} "
+        f"baseline={c['baseline']} allowlist={c['allowlist']}"
+    )
+    if report["state"] != "PASS":
+        return FAIL, f"{line} — {'; '.join(report['problems'][:6])}"
+    if report["warnings"]:
+        return PASS, f"{line}（警告 {len(report['warnings'])}：{report['warnings'][0]}）"
+    return PASS, line
 
 
 def gate_dependency_direction() -> tuple[str, str]:
@@ -3881,6 +3937,9 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("dependency-direction", "启用（#372 阻断）", "check",
      "crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL",
      gate_dependency_direction),
+    ("architecture-boundary", "启用（阶段 1）", "check",
+     "新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（gates/architecture_boundary.py）",
+     gate_architecture_boundary),
 ]
 
 

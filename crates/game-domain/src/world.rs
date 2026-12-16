@@ -39,8 +39,8 @@ const fn clamp_add(base: u16, delta: i32) -> u16 {
     let v = base as i64 + delta as i64;
     if v < 0 {
         0
-    } else if v > 0xFFFF {
-        0xFFFF
+    } else if v > u16::MAX as i64 {
+        u16::MAX
     } else {
         v as u16
     }
