@@ -27,3 +27,14 @@
 - 独立 verifier `v-wp13-content` 复审 `731cebc2`：**VERDICT: pass（无阻断）**；变异抽验全部被捕获（同调色板写回、结构索引/元 tile `.get` 删除、`tile_passable` 160→161、`attr & 3` 删除、初始 `&3` 删除、填充 255→0 均变红）；房 9 属性表 64 B 与旧核心实测逐项一致（默认 palette 分布 {1:136, 3:768, 0:56}）。
 - 读数：`cargo test -p game-sim` 13 passed；`cargo test --workspace` 1583 passed（1576→1583 为 +7 回归测试）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture-boundary strict_hits=0 legacy_hits=2058 baseline=684 allowlist=0；dependency-direction crates=12 edges=17 path_edges=12 violations=0；rust_test_count 1583/基线 1583）；`layer-ledger` PASS（entries=12 crates=12 min_n_min=3）；`trace-diff` TOLERATED（已知 `l3-samus-move3`）。
 - 非阻断记录：外层 `if column >= TILE_COLUMNS` 为防御性冗余（逐格越界检查已兜底）；裸 worktree 缺少未跟踪资产时门禁读数需注入主树只读资产；`baseline_history.jsonl` 保留 1576→1583 的真实演进记录。
+
+## WP1.2（Task 4 标题 / 开始语义状态机）
+
+### Task 4 `e83f1e7c`
+
+- 独立 verifier `v-wp12-flow2` 复核：
+  - 首轮（`80cf0aa8`）**VERDICT: fail**（唯一阻断 B1：提交误把计划 Task 6 Step 3 从未勾选改成已勾选；Task 4 代码/测试/基线/门禁均无阻断）。
+  - 修复：Task 6 Step 3 改回 `[ ]`，amend 为 `e83f1e7c`；对 `e83f1e7c` 复审 **VERDICT: pass（无阻断）**。
+- 读数：`cargo test -p game-sim` 20 passed（flow 7 + content 13）；`cargo test --workspace` 1590 passed（+7 测试，基线 1583→1590）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture-boundary strict_hits=0 legacy_hits=2058；dependency-direction crates=12 edges=17 path_edges=12 violations=0；rust_test_count 1590/1590；trace-diff 既有 TOLERATED `l3-samus-move3`）。
+- 复核要点：相位常量 7/7/3/2/207 与 oracle f1..7…f312..350 对齐；下一 tick 前进/同 tick shortcut/StartTransition 2 tick/StartMenu 仅确认一次/PowerOn 忽略 START 均核对；7 项变异（INTRO_FADE 207→206、shortcut 延后、PowerOn shortcut、StartMenu 无 START、去沿判定、去 started latch、START_TRANSITION 2→1）全被测试捕获。
+- 计划 Task 4 Steps 1–5 勾选（Step 4/5 在 verdict=pass 后记账）。
