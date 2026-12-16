@@ -285,7 +285,7 @@ impl Player {
   - 玩家只在 `Player::new_ready()` 后 tick；`Sim` 负责在就绪后 440 tick 开场控制锁内屏蔽输入（f362..f801）。
 - 测试：
   - 合成 32×30 房间（地板 row 24 以下为空/可走、地板 row 24 固实/不可走）：`new_ready()` 位置 (128,176) 稳定站立（`physics_active=false` 时连续 10 tick 无输入 y 不变；激活后先下落 1px 到 y=177 后稳定不穿地，与 s1-shoot f953 y=177 一致）；另测 8px 对齐门（`(y+ry)&7 != 0` 的像素不做碰撞查询；对齐像素遇阻挡才停下）；
-  - 向右按住且已激活时的轨迹与 oracle `s1-walk` 一致：第 3 tick 首像素位移（f805=129,177）、f810=134,177；连续输入到 850 时 x=191（无滚动接口，x 随输入前进）；
+  - 向右按住且已激活时的轨迹与 oracle `s1-walk` 一致：第 3 tick 首像素位移（f805=129,177）、f810=134,177；连续输入到 850 时 x=194（无滚动接口；oracle 191 的 3 px 差来自旧核心滚动/载房窗 `defer_if_load_consumed` 吞掉 x 递增——oracle f817 x=143 停、f819 x=145 停，`physics.rs:1725-1750`，阶段 1 明确不滚动）；
   - 左/右减速、转向：反向输入后速度反转、无输入回 Standing；
   - 跳跃：Standing+Jump 沿 → 事件 tick 900 y=176、下一 tick 901 y=172、920 y=147、960 y=177；变高跳（按住 vs 中途未按住）高度差（条件含 `jump_displacement>=32` 且**本 tick 未按住**）；跑跳不产生 `Jumped`；落地回 Standing/Running；`jump_displacement` 落地不清零；
   - 射击：`press 950 b` → 事件 tick 950、y=176；之后物理继续（953 y=177、960 y=177）；持续按住不重复（`prev_held` 门）；不实现弹体飞行/muzzle 动画；
@@ -294,9 +294,9 @@ impl Player {
 - **注意**：若 oracle/旧核心与规格 §4.3 数值有出入，先在此任务用 A 级证据（旧 integrators 测试 + oracle 帧位置）钉死；若规格须更正，先提交 spec 更正（带证据）再改代码，不私自改。
 
 **Steps (Task 5):**
-- [ ] Step 1: 写上述失败测试（合成房间 + probe 轨迹常量）。
-- [ ] Step 2: 实现 `player.rs`（Q8.8 定点/积分器语义、碰撞、事件沿）。
-- [ ] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`；`cargo test --workspace`（基线更新如需）。
+- [x] Step 1: 写上述失败测试（合成房间 + probe 轨迹常量）。
+- [x] Step 2: 实现 `player.rs`（Q8.8 定点/积分器语义、碰撞、事件沿）。
+- [x] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`；`cargo test --workspace`（基线更新如需）。
 - [ ] Step 4: 派 `v-wp13-player` 独立复核 Task 5（物理/碰撞/测试真实性，优先查 oracle 序列与 8px 门）；verdict=pass 才继续。
 - [ ] Step 5: 提交 `feat(sim): 第一房间玩家移动/跳跃/射击语义与静态碰撞`。
 
