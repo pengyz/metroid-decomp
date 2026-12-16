@@ -1,79 +1,22 @@
 {
-  "schema": "entity-ownership-v3",
+  "schema": "entity-ownership-v4",
   "source": "data/status/nes_map.json",
-  "total_bytes": 288,
-  "excluded": [
-    {
-      "start": 232,
-      "len": 2,
-      "kind": "undeclared",
-      "reason": "gameplay 运行期零访问 SpareMem（判据见 docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2；不含开机 $0000-$07FF 全清）：仅 asm 声明（constants_ram.asm:797/805/809/:813）、无具名引用与清环写入",
-      "refs": [
-        "docs/spec/entity-ownership-0091-00fb.md §9 Q4 / §9.2",
-        "refs/m1disasm/SRC/constants_ram.asm:797",
-        "refs/m1disasm/SRC/constants_ram.asm:805",
-        "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:815"
-      ]
-    },
-    {
-      "start": 238,
-      "len": 2,
-      "kind": "undeclared",
-      "reason": "gameplay 运行期零访问 SpareMem（判据见 docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2；不含开机 $0000-$07FF 全清）：仅 asm 声明（constants_ram.asm:797/805/809/:813）、无具名引用与清环写入",
-      "refs": [
-        "docs/spec/entity-ownership-0091-00fb.md §9 Q4 / §9.2",
-        "refs/m1disasm/SRC/constants_ram.asm:797",
-        "refs/m1disasm/SRC/constants_ram.asm:805",
-        "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:815"
-      ]
-    },
-    {
-      "start": 241,
-      "len": 9,
-      "kind": "undeclared",
-      "reason": "gameplay 运行期零访问 SpareMem（判据见 docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2；不含开机 $0000-$07FF 全清）：仅 asm 声明（constants_ram.asm:797/805/809/:813）、无具名引用与清环写入",
-      "refs": [
-        "docs/spec/entity-ownership-0091-00fb.md §9 Q4 / §9.2",
-        "refs/m1disasm/SRC/constants_ram.asm:797",
-        "refs/m1disasm/SRC/constants_ram.asm:805",
-        "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:815"
-      ]
-    },
-    {
-      "start": 251,
-      "len": 1,
-      "kind": "undeclared",
-      "reason": "gameplay 运行期零访问 SpareMem（判据见 docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2；不含开机 $0000-$07FF 全清）：仅 asm 声明（constants_ram.asm:797/805/809/:813）、无具名引用与清环写入",
-      "refs": [
-        "docs/spec/entity-ownership-0091-00fb.md §9 Q4 / §9.2",
-        "refs/m1disasm/SRC/constants_ram.asm:797",
-        "refs/m1disasm/SRC/constants_ram.asm:805",
-        "refs/m1disasm/SRC/constants_ram.asm:809",
-        "refs/m1disasm/SRC/constants_ram.asm:815"
-      ]
-    },
-    {
-      "start": 464,
-      "len": 48,
-      "kind": "undeclared",
-      "reason": "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；crates/game-core/src/memmap/stack_page_face.rs 裁定留 Undeclared",
-      "refs": [
-        "docs/spec/stack-face-0108.md",
-        "crates/game-core/src/memmap/stack_page_face.rs:3-37",
-        "crates/game-core/src/memmap/nesmap.rs:340",
-        "refs/m1disasm/SRC/prg7_engine.asm:233-241"
-      ]
-    }
-  ],
+  "semantic_bytes": 258,
+  "excluded_bytes": 92,
+  "classes": {
+    "write-only": 18,
+    "scratch": 12,
+    "zero-access": 14,
+    "stack": 48
+  },
   "entries": [
     {
       "start": 51,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/world/room_ram.rs:162（$0033 房间号）",
       "refs": [
         "crates/game-core/src/world/room_ram.rs:162"
@@ -83,7 +26,9 @@
       "start": 55,
       "len": 2,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/world/room_ram.rs:162（RoomRAMWorkPtr dw，小端）",
       "refs": [
         "crates/game-core/src/world/room_ram.rs:162"
@@ -93,7 +38,9 @@
       "start": 57,
       "len": 2,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/world/room_ram.rs:162（RoomRAMPtr dw，小端）",
       "refs": [
         "crates/game-core/src/world/room_ram.rs:162"
@@ -103,7 +50,9 @@
       "start": 73,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/ram_map.rs:75（SCROLL_DIR=$0049）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -113,7 +62,9 @@
       "start": 79,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/ram_map.rs:308（MAP_POS_Y=$004F）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -123,7 +74,9 @@
       "start": 80,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/ram_map.rs:307（MAP_POS_X=$0050）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -133,7 +86,9 @@
       "start": 81,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/ram_map.rs:326（SAMUS_SCR_X=$0051）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -143,7 +98,9 @@
       "start": 82,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/ram_map.rs:330（SAMUS_SCR_Y=$0052）",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -153,7 +110,9 @@
       "start": 145,
       "len": 1,
       "kind": "undeclared",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/world/room_load.rs:91；crates/game-core/src/world/room_draw.rs:880,888；refs/m1disasm/SRC/constants_ram.asm:691",
       "refs": [
         "world/elevator.rs:425",
@@ -165,7 +124,9 @@
       "start": 146,
       "len": 1,
       "kind": "undeclared",
-      "entity": "Samus",
+      "owners": [
+        "Samus"
+      ],
       "evidence": "docs/spec/entity-ownership-0091-00fb.md §9；crates/game-core/src/ram_map.rs:207；crates/game-core/src/world/elevator.rs:426",
       "refs": [
         "world/elevator.rs:425",
@@ -177,7 +138,9 @@
       "start": 151,
       "len": 1,
       "kind": "undeclared",
-      "entity": "Enemies",
+      "owners": [
+        "Enemies"
+      ],
       "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q5（CannonIndex）；crates/game-core/src/world/elevator.rs:419",
       "refs": [
         "world/elevator.rs:425",
@@ -189,8 +152,10 @@
       "start": 152,
       "len": 8,
       "kind": "undeclared",
-      "entity": "Enemies",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q1/Q5（MotherBrainStatus…FlashDelay $0098-$009F）；crates/game-core/src/frame/memory.rs:686-716",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q1/Q5/§10（MotherBrainStatus…FlashDelay $0098-$009F）；crates/game-core/src/frame/memory.rs:686-716",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -201,8 +166,10 @@
       "start": 160,
       "len": 16,
       "kind": "undeclared",
-      "entity": "Enemies",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q1（SkreeProjectiles 4×4 B $00A0-$00AF）；crates/game-core/src/frame/memory.rs:1033",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q1/§10（SkreeProjectiles 4×4 B $00A0-$00AF）；crates/game-core/src/frame/memory.rs:1033",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -211,10 +178,12 @@
     },
     {
       "start": 176,
-      "len": 32,
+      "len": 7,
       "kind": "undeclared",
-      "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q2（$00B0-$00CF phase-union：Mellow 32 B / Title 32 B 视图）；crates/game-core/src/world/room_draw.rs:637（MELLOWS=0x00B0）；crates/game-core/src/title/state.rs:110",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q2/§10（Mellow 槽 0 status/y/x/hi/attack_state/attack_timer/is_hit）；crates/game-core/src/world/room_draw.rs:637（MELLOWS=0x00B0）；refs/m1disasm/SRC/constants_ram.asm:743-745",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -222,35 +191,13 @@
       ]
     },
     {
-      "start": 208,
-      "len": 16,
-      "kind": "undeclared",
-      "entity": "Title",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q4（$00D0-$00DF 全归 Title，spare_mem_* 原名）；refs/m1disasm/SRC/constants_ram.asm:772-780",
-      "refs": [
-        "world/elevator.rs:425",
-        "world/update.rs:75",
-        "world/elevator.rs:159-160"
-      ]
-    },
-    {
-      "start": 224,
-      "len": 8,
-      "kind": "undeclared",
-      "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00E0-$00E7 声音指针）；crates/game-core/src/sound/state.rs:148-166（$00E0-$00E3）；crates/game-core/src/sound/mod.rs:24,137-138（$00E4-$00E5）；crates/game-core/src/sound/music.rs:760-761（$00E6-$00E7）",
-      "refs": [
-        "world/elevator.rs:425",
-        "world/update.rs:75",
-        "world/elevator.rs:159-160"
-      ]
-    },
-    {
-      "start": 234,
+      "start": 184,
       "len": 4,
       "kind": "undeclared",
-      "entity": "SharedZp",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q3（$00EA-$00ED Cntrl0Data…VolumeEnvelopePtr）；crates/game-core/src/sound/music.rs:334,562,588-602；crates/game-core/src/sound/hook.rs:459",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（Mellow 槽 1 status/y/x/hi）；refs/m1disasm/SRC/constants_ram.asm:743-745",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -258,11 +205,143 @@
       ]
     },
     {
-      "start": 240,
+      "start": 188,
+      "len": 2,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies",
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10 phase-shared（Mellow 槽 1 attack_state/attack_timer ↔ Title CrossMsl0to3SlowDelay/CrossMsl4to7SpawnDelay）；crates/game-core/src/title/state.rs:110；refs/m1disasm/SRC/constants_ram.asm:749-752",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 190,
       "len": 1,
       "kind": "undeclared",
-      "entity": "Frame",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/frame/tick.rs:562；refs/m1disasm/SRC/prg7_engine.asm:1836",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（Mellow 槽 1 is_hit）；refs/m1disasm/SRC/constants_ram.asm:743-745",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 191,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（SecondCrosshairSprites；Mellow 槽 1 unused）；refs/m1disasm/SRC/constants_ram.asm:754",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 192,
+      "len": 5,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies",
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10 phase-shared（Mellow 槽 2 status/y/x/hi/attack_state ↔ Title FlashScreen/PaletteDataIndex/ScreenFlashPaletteIndex/IntroStarOffset/FadeDataIndex）；crates/game-core/src/title/state.rs:110；refs/m1disasm/SRC/constants_ram.asm:756-763",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 197,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（Mellow 槽 2 attack_timer；Title SpareMemC5 只写）；refs/m1disasm/SRC/constants_ram.asm:743-745",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 198,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies",
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10 phase-shared（Mellow 槽 2 is_hit ↔ Title CrossExplodeLengthIndex）；refs/m1disasm/SRC/constants_ram.asm:765-766",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 199,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（IsUpdatingCrossExplode；Mellow 槽 2 unused）；refs/m1disasm/SRC/constants_ram.asm:767",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 200,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies",
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10 phase-shared（Mellow 槽 3 status ↔ Title SpriteLoadPending）；refs/m1disasm/SRC/constants_ram.asm:768",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 201,
+      "len": 6,
+      "kind": "undeclared",
+      "owners": [
+        "Enemies"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10（Mellow 槽 3 y/x/hi/attack_state/attack_timer/is_hit）；refs/m1disasm/SRC/constants_ram.asm:743-745",
+      "refs": [
+        "world/elevator.rs:425",
+        "world/update.rs:75",
+        "world/elevator.rs:159-160"
+      ]
+    },
+    {
+      "start": 216,
+      "len": 1,
+      "kind": "undeclared",
+      "owners": [
+        "Title"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10；crates/game-core/src/title/state.rs:110；refs/m1disasm/SRC/constants_ram.asm:778",
       "refs": [
         "world/elevator.rs:425",
         "world/update.rs:75",
@@ -273,7 +352,9 @@
       "start": 250,
       "len": 1,
       "kind": "undeclared",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "docs/spec/entity-ownership-0091-00fb.md §9 Q6；crates/game-core/src/ram_map.rs:79；crates/game-core/src/world/elevator.rs:159-160",
       "refs": [
         "world/elevator.rs:425",
@@ -285,7 +366,9 @@
       "start": 252,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/world/camera/mod.rs:96",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -295,7 +378,9 @@
       "start": 253,
       "len": 1,
       "kind": "unmodeled",
-      "entity": "World",
+      "owners": [
+        "World"
+      ],
       "evidence": "crates/game-core/src/world/camera/mod.rs:96",
       "refs": [
         "crates/game-core/src/world/camera/mod.rs:96"
@@ -305,8 +390,10 @@
       "start": 254,
       "len": 2,
       "kind": "undeclared",
-      "entity": "Render",
-      "evidence": "crates/game-core/src/world/room_load.rs:32,33,137,138,189（PPUMASK_ZP $00FE / $00FF 消费）；crates/game-core/src/frame/boot.rs:87-88,125",
+      "owners": [
+        "Render"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §10；crates/game-core/src/world/room_load.rs:32,33,137,138,189；crates/game-core/src/frame/memory.rs:198",
       "refs": [
         "world/room_load.rs:32",
         "present_nes/vram.rs:35",
@@ -317,10 +404,152 @@
       "start": 791,
       "len": 185,
       "kind": "unmodeled",
-      "entity": "World",
-      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9.1；crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16）",
+      "owners": [
+        "World"
+      ],
+      "evidence": "docs/spec/entity-ownership-0091-00fb.md §9.1/§10；crates/game-core/src/world/object.rs:11（OBJECTS_BASE=0x0300/SLOT_STRIDE=16）",
       "refs": [
         "crates/game-core/src/world/object.rs:11"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "start": 183,
+      "len": 1,
+      "kind": "undeclared",
+      "class": "write-only",
+      "reason": "Mellow 槽 0 unused / Title SpareMemB7（只写不读；asm: Written to in title routine, accessed by unused routine）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:747",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 207,
+      "len": 1,
+      "kind": "undeclared",
+      "class": "write-only",
+      "reason": "Mellow 槽 3 unused / Title SpareMemCF（只写不读）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:771",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 208,
+      "len": 8,
+      "kind": "undeclared",
+      "class": "write-only",
+      "reason": "Title SpareMemD0/D1/D2/D3(4)/D7（只写不读；asm: Written to in title routine, never accessed）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:772-775,777",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 217,
+      "len": 7,
+      "kind": "undeclared",
+      "class": "write-only",
+      "reason": "Title SpareMemD9 ds 7（只写不读；ClearRAM 清环写 0）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:779",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 224,
+      "len": 8,
+      "kind": "undeclared",
+      "class": "scratch",
+      "reason": "声音引擎例程指针 APURegisterPtr/SoundRoutineTablePtr/SFXDataPtr/SoundRoutinePtr/GetSoundRoutineDataPtr/MusicChannelBase（瞬时 scratch；→ 局部/参数/返回值，不建实体字段）",
+      "refs": [
+        "docs/spec/sound-ram-face.md §1/§2.4",
+        "crates/game-core/src/sound/state.rs:146-166",
+        "crates/game-core/src/sound/music.rs:760-761",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 232,
+      "len": 2,
+      "kind": "undeclared",
+      "class": "zero-access",
+      "reason": "SpareMemE8 dw：gameplay 运行期零访问（asm 声明 constants_ram.asm:797；无具名引用与清环写入）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:797",
+        "docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2"
+      ]
+    },
+    {
+      "start": 234,
+      "len": 4,
+      "kind": "undeclared",
+      "class": "scratch",
+      "reason": "声音引擎临时量 Cntrl0Data/VolumeEnvelopeIndex/VolumeEnvelopePtr（瞬时 scratch）",
+      "refs": [
+        "crates/game-core/src/sound/music.rs:334,562,588-602",
+        "crates/game-core/src/sound/hook.rs:459",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 238,
+      "len": 2,
+      "kind": "undeclared",
+      "class": "zero-access",
+      "reason": "SpareMemEE dw：gameplay 运行期零访问（asm 声明 constants_ram.asm:805）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:805",
+        "docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2"
+      ]
+    },
+    {
+      "start": 240,
+      "len": 1,
+      "kind": "undeclared",
+      "class": "write-only",
+      "reason": "ABStatus（asm: Stores A and B button status in AreaInit. Never used.；写入保留由 frame/tick.rs:562 边界承担）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:811",
+        "crates/game-core/src/frame/tick.rs:562",
+        "docs/spec/entity-ownership-0091-00fb.md §10"
+      ]
+    },
+    {
+      "start": 241,
+      "len": 9,
+      "kind": "undeclared",
+      "class": "zero-access",
+      "reason": "SpareMemF1 ds 9：gameplay 运行期零访问（asm 声明 constants_ram.asm:813）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:813",
+        "docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2"
+      ]
+    },
+    {
+      "start": 251,
+      "len": 1,
+      "kind": "undeclared",
+      "class": "zero-access",
+      "reason": "SpareMemFB：gameplay 运行期零访问（asm 声明 constants_ram.asm:815）",
+      "refs": [
+        "refs/m1disasm/SRC/constants_ram.asm:815",
+        "docs/spec/entity-ownership-0091-00fb.md §9 Q4/§9.2"
+      ]
+    },
+    {
+      "start": 464,
+      "len": 48,
+      "kind": "undeclared",
+      "class": "stack",
+      "reason": "6502 硬件栈（ephemeral）：docs/spec/stack-face-0108.md §0 段 C；stack_page_face.rs 裁定留 Undeclared",
+      "refs": [
+        "docs/spec/stack-face-0108.md",
+        "crates/game-core/src/memmap/stack_page_face.rs:3-37",
+        "crates/game-core/src/memmap/nesmap.rs:340",
+        "refs/m1disasm/SRC/prg7_engine.asm:233-241"
       ]
     }
   ]

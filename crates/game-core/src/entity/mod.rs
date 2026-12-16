@@ -16,6 +16,10 @@
 //!
 //! 【纪律】本模块内**不得**出现 `read_ram`/`write_ram`/`ram()` 这类按地址 API；
 //! 地址常量只允许出现在 `from_nes`/`write_nes` 边界编解码（批次 1 起落地）。
+//!
+//! 【v3.5 口径（用户裁定 2026-12-16）】不对零页机制建模：运行期只留语义状态，
+//! 地址只活在装载/投影边界与证据账本；没有共享零页容器、union 视图或 `::SPANS` 地址表。
+//! 证据见 `docs/spec/entity-ownership-0091-00fb.md` §10。
 
 use crate::memmap::room_sprite_table_face::RoomSpriteTablesFace;
 use crate::memmap::storage::NesImage;
@@ -32,10 +36,6 @@ use crate::world::scroll_blocks::ScrollBlocks;
 pub mod enemy;
 pub mod world;
 
-/// `Render` 实体在 RAM 里拥有的字节跨度（`$00FE` ppuctrl_zp / `$00FF` PPUMASK 影子，2 B）。
-/// `RenderState` 是既有类型（`crate::state::RenderState`），跨度登记在此。
-pub const RENDER_SPANS: &[(u16, u16)] = &[(0x00FE, 2)];
-
 /// 整机状态：所有实体字段的单一持有处（不再有全局字节数组）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GameState {
@@ -46,7 +46,6 @@ pub struct GameState {
     pub oam: Oam,
     pub apu_log: ApuLog,
     pub frame: FrameState,
-    pub shared_zp: SharedZp,
     pub hud: Hud,
     pub title: Title,
     // ── 既有 typed face（8 个）逐个给家 ──
@@ -64,7 +63,10 @@ pub struct GameState {
 ///
 /// 地址与字段证据集中在 [`enemy`] 模块（`refs/m1disasm/SRC/constants_ram.asm`），
 /// 本处只 re-export，避免同一结构两处声明漂移。
-pub use enemy::{Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram};
+pub use enemy::{
+    Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram, Mellow,
+    MotherBrainState, SkreeProjectile,
+};
 use enemy::{ram_at, wram_at};
 
 /// `EnsExtra.status`——**复用既有类型**（`crate::enemy::state::EnemyStatus`），
@@ -106,35 +108,21 @@ pub struct FrameState {
     pub area: u8,
     pub pad: u8,
 }
+// `$00F0` ABStatus 只写不读（asm "Never used"），不是语义状态，不入字段；
+// 写入保留由 `frame/tick.rs` 的 `area_init` 边界承担（账本 class = write-only）。
 
-impl FrameState {
-    /// 本实体在 350 B 归属分母里拥有的字节：`$00F0` ABStatus（只写兼容位，§9 Q6）。
-    pub const SPANS: &'static [(u16, u16)] = &[(0x00F0, 1)];
+impl SamusState {
+    /// 装载边界（实体归属 `$0092`，批次 11）：从 NES 镜像读入 `metroid_on_samus`。
+    /// 放在 `entity` 模块内（本模块是 NES 字节布局唯一合法处；`samus/state.rs` 不得直索 `.ram`）。
+    pub fn load_metroid_on_samus(&mut self, img: &NesImage) {
+        self.set_metroid_on_samus(img.ram[0x0092]);
+    }
+
+    /// 投影边界（实体归属 `$0092`，批次 11）：把 `metroid_on_samus` 写回 NES 镜像。
+    pub fn write_metroid_on_samus(&self, dst: &mut NesImage) {
+        dst.ram[0x0092] = self.metroid_on_samus();
+    }
 }
-
-/// 跨例程/跨帧共享的 zero-page 具名字段（方案 §2.3 class B）。
-///
-/// 反例证据：`title/intro.rs:58/61` 置 `ptr00` → `:331` 读作 dst → `:358` 写回推进后 dst；
-/// `frame/nmi.rs:110` 写 `$00/$01=$07A1` 后调 `page_write`——**跨例程、跨帧共享可变变量**，
-/// 不能"参数贯穿、不进内存"。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SharedZp {
-    pub ptr00: u16,
-    pub ptr02: u16,
-    pub temp00: u8,
-}
-
-impl SharedZp {
-    /// 本实体在 350 B 归属分母里拥有的字节：Mellow/Title union `$00B0-$00CF`（32 B）、
-    /// 声音指针 `$00E0-$00E7`（8 B）、声音零页活跃 `$00EA-$00ED`（4 B），共 44 B（§9 Q2/Q3）。
-    pub const SPANS: &'static [(u16, u16)] = &[(0x00B0, 32), (0x00E0, 8), (0x00EA, 4)];
-}
-
-/// Samus 实体在 350 B 归属分母里拥有的字节：`$0092` MetroidOnSamus（§9）。
-///
-/// 注意：`SamusState::SPANS` 已是 typed face 声明面（`memmap/nesmap.rs:262`），
-/// 此处用独立常量名避免与既有面冲突。
-pub const SAMUS_ENTITY_SPANS: &[(u16, u16)] = &[(0x0092, 1)];
 
 /// HUD（**不拥有任何 RAM 字节**）。
 ///
@@ -143,110 +131,95 @@ pub const SAMUS_ENTITY_SPANS: &[(u16, u16)] = &[(0x0092, 1)];
 /// `crates/game-core/src/memmap/stack_page_face.rs` 裁定留 Undeclared（php/pha/jsr/rts 隐式写，
 /// Rust 侧不存在这个栈）。`crates/game-core/src/ui/hud.rs` 写的是 `$0200+x` OAM 影子、读的是
 /// `$0106/$0107/$010A/$010B`（其它实体的字节），HUD 自己不持有 RAM。
-impl Hud {
-    /// 无字节跨度（`$01D0-$01FF` 是栈，不归实体）。
-    pub const SPANS: &'static [(u16, u16)] = &[];
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hud;
 
 /// 标题/控制面状态机（真标题态；帧/迭代级状态归 `FrameState`）。
+///
+/// 归属（spec §10 / 账本 v4）：只持有 12 个语义活跃字段（`$00BC-$00BD/$00BF/$00C0-$00C4/`
+/// `$00C6-$00C8/$00D8`）；其中 9 B（`$00BC-$00BD/$00C0-$00C4/$00C6/$00C8`）与 Mellow 4 槽
+/// phase-shared。只写不读保留字节不入字段。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Title {
     pub title_cursor: u8,
     pub title_spin: u8,
     pub deferred_screen_on: u8,
     pub check_password_pending: u8,
+    /// `$00BC` `CrossMsl0to3SlowDelay`（与 Mellow 槽 1 的 attack_state 同址）。
+    pub cross_msl_0to3_slow_delay: u8,
+    /// `$00BD` `CrossMsl4to7SpawnDelay`（与 Mellow 槽 1 的 attack_timer 同址）。
+    pub cross_msl_4to7_spawn_delay: u8,
+    /// `$00BF` `SecondCrosshairSprites`。
+    pub second_crosshair_sprites: u8,
+    /// `$00C0` `FlashScreen`（与 Mellow 槽 2 的 status 同址）。
+    pub flash_screen: u8,
+    /// `$00C1` `PaletteDataIndex`（与 Mellow 槽 2 的 y 同址）。
+    pub palette_data_index: u8,
+    /// `$00C2` `ScreenFlashPaletteIndex`（与 Mellow 槽 2 的 x 同址）。
+    pub screen_flash_palette_index: u8,
+    /// `$00C3` `IntroStarOffset`（与 Mellow 槽 2 的 hi 同址）。
+    pub intro_star_offset: u8,
+    /// `$00C4` `FadeDataIndex`（与 Mellow 槽 2 的 attack_state 同址）。
+    pub fade_data_index: u8,
+    /// `$00C6` `CrossExplodeLengthIndex`（与 Mellow 槽 2 的 is_hit 同址）。
+    pub cross_explode_length_index: u8,
+    /// `$00C7` `IsUpdatingCrossExplode`。
+    pub is_updating_cross_explode: u8,
+    /// `$00C8` `SpriteLoadPending`（与 Mellow 槽 3 的 status 同址）。
+    pub sprite_load_pending: u8,
+    /// `$00D8` `IntroMusicRestart`。
+    pub intro_music_restart: u8,
 }
 
 impl Title {
-    /// 本实体在 350 B 归属分母里拥有的字节：`$00D0-$00DF` 共 16 B（只写 $D0-$D3/$D7、
-    /// 清环写入 $D4-$D6/$D9-$DF、$D8 IntroMusicRestart；§9 Q4）。
-    pub const SPANS: &'static [(u16, u16)] = &[(0x00D0, 16)];
+    /// 装载边界：只读 Title 的 12 个语义活跃字段；其余控制字段保持 `Default`。
+    pub fn from_nes(img: &NesImage) -> Self {
+        Self {
+            cross_msl_0to3_slow_delay: img.ram[ram_at(0x00BC)],
+            cross_msl_4to7_spawn_delay: img.ram[ram_at(0x00BD)],
+            second_crosshair_sprites: img.ram[ram_at(0x00BF)],
+            flash_screen: img.ram[ram_at(0x00C0)],
+            palette_data_index: img.ram[ram_at(0x00C1)],
+            screen_flash_palette_index: img.ram[ram_at(0x00C2)],
+            intro_star_offset: img.ram[ram_at(0x00C3)],
+            fade_data_index: img.ram[ram_at(0x00C4)],
+            cross_explode_length_index: img.ram[ram_at(0x00C6)],
+            is_updating_cross_explode: img.ram[ram_at(0x00C7)],
+            sprite_load_pending: img.ram[ram_at(0x00C8)],
+            intro_music_restart: img.ram[ram_at(0x00D8)],
+            ..Self::default()
+        }
+    }
+
+    /// 投影边界：只写这 12 个语义活跃字段（面外字节不动：含只写保留字节与排除字节）。
+    pub fn write_nes(&self, dst: &mut NesImage) {
+        dst.ram[ram_at(0x00BC)] = self.cross_msl_0to3_slow_delay;
+        dst.ram[ram_at(0x00BD)] = self.cross_msl_4to7_spawn_delay;
+        dst.ram[ram_at(0x00BF)] = self.second_crosshair_sprites;
+        dst.ram[ram_at(0x00C0)] = self.flash_screen;
+        dst.ram[ram_at(0x00C1)] = self.palette_data_index;
+        dst.ram[ram_at(0x00C2)] = self.screen_flash_palette_index;
+        dst.ram[ram_at(0x00C3)] = self.intro_star_offset;
+        dst.ram[ram_at(0x00C4)] = self.fade_data_index;
+        dst.ram[ram_at(0x00C6)] = self.cross_explode_length_index;
+        dst.ram[ram_at(0x00C7)] = self.is_updating_cross_explode;
+        dst.ram[ram_at(0x00C8)] = self.sprite_load_pending;
+        dst.ram[ram_at(0x00D8)] = self.intro_music_restart;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// 批次 10 判据：实体声明的字节跨度两两不相交，且合计 288 B
-    /// （`data/status/entity_ownership.json` 的 288 B 实体分母；另有 62 B 排除：48 B 栈 + 14 B 零访问）。
-    #[test]
-    fn entity_spans_are_disjoint_and_total_288() {
-        let all: Vec<(u16, u16)> = World::SPANS
-            .iter()
-            .chain(SAMUS_ENTITY_SPANS.iter())
-            .chain(Enemies::SPANS.iter())
-            .chain(SharedZp::SPANS.iter())
-            .chain(Title::SPANS.iter())
-            .chain(FrameState::SPANS.iter())
-            .chain(Hud::SPANS.iter())
-            .chain(RENDER_SPANS.iter())
-            .copied()
-            .collect();
-
-        // 两两不相交
-        for (i, a) in all.iter().enumerate() {
-            for b in all.iter().skip(i + 1) {
-                let (a0, a1) = (a.0, a.0 + a.1);
-                let (b0, b1) = (b.0, b.0 + b.1);
-                assert!(a1 <= b0 || b1 <= a0, "跨度重叠: {:04X}+{} vs {:04X}+{}", a.0, a.1, b.0, b.1);
-            }
-        }
-
-        let total: u16 = all.iter().map(|(_, n)| *n).sum();
-        assert_eq!(total, 288, "实体跨度合计应为 288 B（350 B 减 48 B 栈减 14 B 零访问）");
-        // 排除字节不得落入任何实体跨度：栈 $01D0-$01FF（48 B）与 gameplay 零访问 14 B
-        let excluded: [(u16, u16); 5] = [
-            (0x01D0, 48),
-            (0x00E8, 2),
-            (0x00EE, 2),
-            (0x00F1, 9),
-            (0x00FB, 1),
-        ];
-        for (s, n) in &all {
-            let (a0, a1) = (*s, *s + *n);
-            for (es, en) in excluded {
-                let (e0, e1) = (es, es + en);
-                assert!(
-                    a1 <= e0 || e1 <= a0,
-                    "实体跨度 {:04X}+{} 覆盖了排除字节 {:04X}+{}",
-                    s,
-                    n,
-                    es,
-                    en
-                );
-            }
-        }
-    }
-
-    /// 归属表分母：World 199 + Samus 1 + Enemies 25 + SharedZp 44 + Title 16 + Frame 1
-    /// + Render 2 = 288（spec §9.1）。
-    #[test]
-    fn entity_span_totals_match_ownership_table() {
-        let sum = |spans: &[(u16, u16)]| -> u16 { spans.iter().map(|(_, n)| *n).sum() };
-        assert_eq!(sum(World::SPANS), 199);
-        assert_eq!(sum(SAMUS_ENTITY_SPANS), 1);
-        assert_eq!(sum(Enemies::SPANS), 25);
-        assert_eq!(sum(SharedZp::SPANS), 44);
-        assert_eq!(sum(Title::SPANS), 16);
-        assert_eq!(sum(FrameState::SPANS), 1);
-        assert_eq!(sum(Hud::SPANS), 0, "Hud 不拥有 RAM：$01D0-$01FF 是 6502 硬件栈（ephemeral）");
-        assert_eq!(sum(RENDER_SPANS), 2);
-    }
-
-    /// World 装载/投影最小闭环：from_nes 读入的 199 B 经 write_nes 写回后逐字节相等，
-    /// 面外哨兵不被覆盖。
+    /// World 199 B + 房间缓冲 2 KB 装载/投影最小闭环：from_nes 读入的字节经 write_nes
+    /// 写回后逐字节相等，面外哨兵不被覆盖。
     #[test]
     fn world_roundtrip_is_byte_exact_and_touches_only_owned_faces() {
         let mut img = NesImage::default();
-        // 哨兵：对象池尾部前后各 1 B
         img.ram[ram_at(0x0317) - 1] = 0xAA;
         img.ram[ram_at(0x0317) + 185] = 0xBB;
-        // 哨兵：房间缓冲后 1 B（wram[0] 在房间缓冲内，不能用）
         img.wram[0x800] = 0xDD;
-        // 写入可识别模式
         for i in 0..185u16 {
             img.ram[ram_at(0x0317 + i)] = (i as u8).wrapping_mul(3).wrapping_add(7);
         }
@@ -260,10 +233,8 @@ mod tests {
         img.ram[ram_at(0x0052)] = 0x40;
         img.ram[ram_at(0x00FC)] = 0x50;
         img.ram[ram_at(0x00FD)] = 0x60;
-        // v3.4: $0091 DoorPaletteChangeDir / $00FA MirrorCntrl
         img.ram[ram_at(0x0091)] = 0x71;
         img.ram[ram_at(0x00FA)] = 0x72;
-        // B2: room_ram 5 B
         img.ram[ram_at(0x0033)] = 0x01;
         img.ram[ram_at(0x0037)] = 0x34;
         img.ram[ram_at(0x0038)] = 0x12;
@@ -272,15 +243,12 @@ mod tests {
 
         let w = World::from_nes(&img);
         let mut dst = NesImage::default();
-        // 零访问排除字节与栈的哨兵：World 不得写它们
         dst.ram[ram_at(0x00FB)] = 0x9A;
         dst.ram[ram_at(0x01D0)] = 0x9B;
         w.write_nes(&mut dst);
 
-        // B1: 投影方向——dst 的 owned 区域与 img 逐字节相等
         assert_eq!(dst.ram[ram_at(0x0317)..ram_at(0x0317) + 185], img.ram[ram_at(0x0317)..ram_at(0x0317) + 185], "write_nes 对象池尾部投影不一致");
         assert_eq!(dst.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], "write_nes 房间缓冲投影不一致");
-        // 7 个标量 + room_ram 5 B 逐字段比较
         assert_eq!(dst.ram[ram_at(0x0049)], 0x42, "write_nes scroll_dir 投影不一致");
         assert_eq!(dst.ram[ram_at(0x004F)], 0x10, "write_nes map_pos_y 投影不一致");
         assert_eq!(dst.ram[ram_at(0x0050)], 0x20, "write_nes map_pos_x 投影不一致");
@@ -294,11 +262,80 @@ mod tests {
         assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0037)], dst.ram[ram_at(0x0038)]]), 0x1234, "write_nes work_ptr 投影不一致");
         assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0039)], dst.ram[ram_at(0x003A)]]), 0x5678, "write_nes room_ptr 投影不一致");
 
-        // 面外哨兵不被覆盖
         assert_eq!(dst.ram[ram_at(0x00FB)], 0x9A, "write_nes 写入了零访问排除字节 $00FB");
         assert_eq!(dst.ram[ram_at(0x01D0)], 0x9B, "write_nes 写入了 6502 栈 $01D0");
         assert_eq!(dst.ram[ram_at(0x0317) - 1], 0, "哨兵前字节未被写");
         assert_eq!(dst.ram[ram_at(0x0317) + 185], 0, "哨兵后字节未被写");
         assert_eq!(dst.wram[0x800], 0, "WRAM哨兵后字节未被写");
+    }
+
+    /// Title 12 个语义活跃字节（`$00BC-$00BD/$00BF/$00C0-$00C4/$00C6-$00C8/$00D8`）
+    /// 装载/投影往返；只写保留字节（$B7/$CF/$D0-$D7/$D9-$DF/$F0）与排除字节哨兵不被写。
+    #[test]
+    fn title_roundtrip_is_byte_exact_and_touches_only_owned_bytes() {
+        const OWNED: [u16; 12] = [
+            0x00BC, 0x00BD, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C6, 0x00C7,
+            0x00C8, 0x00D8,
+        ];
+        let mut src = NesImage::default();
+        for (i, a) in OWNED.iter().enumerate() {
+            src.ram[ram_at(*a)] = 0x40 + i as u8;
+        }
+        let t = Title::from_nes(&src);
+        let mut dst = NesImage::default();
+        // 只写保留字节与排除字节的哨兵
+        for a in [0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D7, 0x00D9, 0x00DF, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB] {
+            dst.ram[ram_at(a)] = 0xA5;
+        }
+        dst.ram[ram_at(0x01D0)] = 0x5A;
+        t.write_nes(&mut dst);
+        for (i, a) in OWNED.iter().enumerate() {
+            assert_eq!(dst.ram[ram_at(*a)], 0x40 + i as u8, "Title $00{a:02X} 往返不一致");
+        }
+        for a in [0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D7, 0x00D9, 0x00DF, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB] {
+            assert_eq!(dst.ram[ram_at(a)], 0xA5, "Title 写了非归属字节 $00{a:02X}");
+        }
+        assert_eq!(dst.ram[ram_at(0x01D0)], 0x5A, "Title 写了 6502 栈 $01D0");
+    }
+
+    /// Render 2 个语义字节（`$00FE`/`$00FF` 下一 vblank 提交值）装载/投影往返，面外哨兵不动。
+    #[test]
+    fn render_staged_registers_roundtrip_is_byte_exact_and_touches_only_owned_bytes() {
+        let mut src = NesImage::default();
+        src.ram[ram_at(0x00FE)] = 0x1E;
+        src.ram[ram_at(0x00FF)] = 0x88;
+        let mut r = RenderState::default();
+        r.load_staged_registers(&src);
+        assert_eq!(r.staged_mask, 0x1E);
+        assert_eq!(r.staged_ctrl, 0x88);
+        let mut dst = NesImage::default();
+        dst.ram[ram_at(0x00FD)] = 0xAA;
+        dst.ram[ram_at(0x00F1)] = 0xBB;
+        dst.ram[ram_at(0x01D0)] = 0xCC;
+        r.write_staged_registers(&mut dst);
+        assert_eq!(dst.ram[ram_at(0x00FE)], 0x1E);
+        assert_eq!(dst.ram[ram_at(0x00FF)], 0x88);
+        assert_eq!(dst.ram[ram_at(0x00FD)], 0xAA);
+        assert_eq!(dst.ram[ram_at(0x00F1)], 0xBB);
+        assert_eq!(dst.ram[ram_at(0x01D0)], 0xCC);
+    }
+
+    /// Samus 1 B（`$0092` MetroidOnSamus）装载/投影往返，邻字节哨兵不动。
+    #[test]
+    fn samus_metroid_on_samus_roundtrip_is_byte_exact_and_touches_only_owned_bytes() {
+        let mut src = NesImage::default();
+        src.ram[ram_at(0x0092)] = 0x5A;
+        let mut s = SamusState::default();
+        s.load_metroid_on_samus(&src);
+        assert_eq!(s.metroid_on_samus(), 0x5A);
+        let mut dst = NesImage::default();
+        dst.ram[ram_at(0x0091)] = 0xAA;
+        dst.ram[ram_at(0x0093)] = 0xBB;
+        dst.ram[ram_at(0x01D0)] = 0xCC;
+        s.write_metroid_on_samus(&mut dst);
+        assert_eq!(dst.ram[ram_at(0x0092)], 0x5A);
+        assert_eq!(dst.ram[ram_at(0x0091)], 0xAA);
+        assert_eq!(dst.ram[ram_at(0x0093)], 0xBB);
+        assert_eq!(dst.ram[ram_at(0x01D0)], 0xCC);
     }
 }

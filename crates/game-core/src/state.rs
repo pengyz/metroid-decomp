@@ -270,6 +270,12 @@ pub struct RenderState {
     /// `lda PPUMASK_ZP / sta PPUMASK`（prg7_engine.asm:517）落点；`ScreenOff`/
     /// `ScreenNmiOff` 只改影子 $FE，真寄存器等 NMI 里 WritePPUCtrl 才落）。
     pub ppumask: u8,
+    /// 下一 vblank 提交的 PPUMASK 值（NES 零页影子 `$00FE`；`constants_ram.asm:797`、
+    /// `ram_map.rs:10`）。`ScreenOff`/`ScreenNmiOff` 只改这里，真寄存器在 NMI 里落。
+    pub staged_mask: u8,
+    /// 下一 vblank 提交的 PPUCTRL 值（NES 零页影子 `$00FF`；`constants_ram.asm:798`、
+    /// `ram_map.rs:14`）。
+    pub staged_ctrl: u8,
 }
 
 impl Default for RenderState {
@@ -282,6 +288,20 @@ impl Default for RenderState {
                ppumask: 0x1E,
                palette: [0x0F; 32], ppuctrl: 0,
                // 默认竖镜排布（横滚房 `$2000/$2400` 对）——与既有 47 房 Brinstar 行为一致。
-               mirror: false }
+               mirror: false, staged_mask: 0, staged_ctrl: 0 }
+    }
+}
+
+impl RenderState {
+    /// 装载边界：从镜像读入下一 vblank 提交的 mask/ctrl（`$00FE`/`$00FF`）。
+    pub fn load_staged_registers(&mut self, img: &crate::memmap::storage::NesImage) {
+        self.staged_mask = img.ram[0x00FE];
+        self.staged_ctrl = img.ram[0x00FF];
+    }
+
+    /// 投影边界：把下一 vblank 提交的 mask/ctrl 写回镜像（`$00FE`/`$00FF`，面外不动）。
+    pub fn write_staged_registers(&self, dst: &mut crate::memmap::storage::NesImage) {
+        dst.ram[0x00FE] = self.staged_mask;
+        dst.ram[0x00FF] = self.staged_ctrl;
     }
 }

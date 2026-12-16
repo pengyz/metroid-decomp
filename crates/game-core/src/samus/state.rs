@@ -225,6 +225,9 @@ pub struct SamusState {
     /// 否则会静默丢像素（复核 2026-11-19 P2-2）。
     /// 兑现点 = 迭代门队列排空那一拍（`Engine::end_of_tick_gate`）。
     pub deferred_horz_px: i16,
+    /// `MetroidOnSamus`（`$0092`，`constants_ram.asm:695`）——Metroid 完全吸附 Samus 时置非零；
+    /// 影响蓝色调色、禁止射击、每帧扣血；`DestroyEnemies` 清 0（spec §9：归 `samus`）。
+    metroid_on_samus: u8,
 }
 
 impl Default for SamusState {
@@ -247,11 +250,22 @@ impl Default for SamusState {
             vitals: crate::memmap::samus_vitals_face::SamusVitals::default(),
             load_consumed_frame: false,
             deferred_horz_px: 0,
+            metroid_on_samus: 0,
         }
     }
 }
 
 impl SamusState {
+    /// `MetroidOnSamus`（`$0092`）读面——值与 asm 同形（0/非 0，不做 bool 化）。
+    pub fn metroid_on_samus(&self) -> u8 {
+        self.metroid_on_samus
+    }
+
+    /// `MetroidOnSamus`（`$0092`）写面。
+    pub fn set_metroid_on_samus(&mut self, v: u8) {
+        self.metroid_on_samus = v;
+    }
+
     /// 枚举面（未定义值 → `None`，调用方 fail-loud）。
     pub fn status(&self) -> Option<SamusStatus> {
         match self.status {
