@@ -97,17 +97,10 @@ impl Manager {
                 img.ram[a as usize & 0x7FF] = v;
             }
         }
-        // OAM 整页（`$0200-$02FF`）typed 域投影（64 槽 × 4 B）。
-        img.ram[0x200..0x300].copy_from_slice(self.oam.page());
-        // 敌槽 typed 域（`EnsExtra` 前 7 字节）：`$6AF4` 在 WRAM 面 ⇒ 投影到 `wram`。
-        for (slot, st) in self.enemies.iter().enumerate() {
-            for off in 0..=crate::enemy::state::ensx::TYPED_MAX {
-                if let Some(v) = st.get_byte(off) {
-                    let a = 0x6AF4u16 + slot as u16 * 16 + off;
-                    img.wram[(a - 0x6000) as usize & 0x1FFF] = v;
-                }
-            }
-        }
+        // OAM 整页（`$0200-$02FF`）typed 域投影：用 NesMapped 投影（地址常量在该层）。
+        crate::memmap::nesmap::NesMapped::project(&self.oam, &mut img);
+        // 敌槽 typed 域（`EnsExtra` 前 7 字节）：投影实现与地址表在 `entity/projection.rs`。
+        crate::entity::snapshot_typed_enemy_slots(&self.enemies, &mut img);
         img
     }
 }

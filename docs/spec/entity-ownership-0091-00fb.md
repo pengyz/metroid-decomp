@@ -5,7 +5,7 @@
 > 约束：本文初稿只新建本文件；后续 v2 更正、§9 裁定与 §10 口径由 lead 同仓维护（已提交）。
 > 目标实体集合：`crates/game-core/src/entity/mod.rs:42-61` 的 `GameState` 字段
 > `samus / enemies / world / render / oam / apu_log / frame / hud / title`
-> 与 8 个既有 typed face（`entity/mod.rs:54-61`：SamusProjectileFace / SoundInitFlags / HealthChange /
+> 与 8 个既有 typed face（`entity/mod.rs:53-60`：SamusProjectileFace / SoundInitFlags / HealthChange /
 > ObjectGlobals / ScrollBlocks / TileBlastFace / RoomSpriteTablesFace / StackPageFace；不含 `PickupQuotaFace`）。
 
 ## 0. 结论摘要
@@ -651,7 +651,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 | `Samus` | 保持 `metroid_on_samus`（`$0092`） | `entity/projection.rs` 内 `impl SamusState` 的 `load_metroid_on_samus` / `write_metroid_on_samus` |
 | `RenderState` | 保持 `ppumask`/`ppuctrl`；`$00FE/$00FF` 影子改名 `staged_mask`/`staged_ctrl`（语义 = 下一 vblank 提交值） | `RenderState::load_staged_registers` / `write_staged_registers`（实现于 `entity/projection.rs`） |
 | `FrameState` | **删除 `ab_status`**（$00F0 只写不读、不是语义状态；写入仍由 `frame/tick.rs` 的 `area_init` 边界写保留） | 无 |
-| `SharedZp`/`MellowOrTitleZp`/`SoundZp`/`Mellow` 视图 | **删除** | — |
+| `SharedZp`/`MellowOrTitleZp`/`SoundZp`/旧 `Mellow` 视图 | **删除**（`Mellow` 类型保留，作为 `Enemies.mellows: [Mellow; 4]` 的元素） | — |
 | `::SPANS` 常量 | **删除**（归属分母由 `entity_ownership.py --check` 机械对账） | — |
 
 `$0099`/`$009A` 同址多义：一个字节只有一份真实存储，语义访问器分别暴露、不合并命名；

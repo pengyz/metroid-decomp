@@ -236,6 +236,24 @@ impl Enemies {
     }
 }
 
+/// `Manager::snapshot_nes` 的敌槽 typed 面投影（`SlotState` 前 7 字节 → EnsExtra 槽前 7 字节）。
+///
+/// 地址表仍只在本模块：`EnsExtra` 基址 `$6AF4` + 16 B 步长；调用方（`state.rs`）
+/// 不出现 `$6AF4` 字面量。
+pub(crate) fn snapshot_typed_enemy_slots(
+    slots: &[crate::enemy::state::SlotState; crate::enemy::state::SLOT_COUNT as usize],
+    img: &mut NesImage,
+) {
+    for (slot, st) in slots.iter().enumerate() {
+        for off in 0..=crate::enemy::state::ensx::TYPED_MAX {
+            if let Some(v) = st.get_byte(off) {
+                let a = WRAM_ENS_BASE + slot as u16 * EN_SLOT_LEN + off;
+                img.wram[wram_at(a)] = v;
+            }
+        }
+    }
+}
+
 // ─────────────────────────────── 其它域（World / Title / Samus / Render） ───────────────────────────────
 
 /// 对象池尾部 RAM 基址（`$0317` = `Object0310` 的 `data07` 偏移）。
