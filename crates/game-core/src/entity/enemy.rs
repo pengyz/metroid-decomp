@@ -33,6 +33,7 @@ pub const EN_SLOT_COUNT: usize = 12;
 /// 爆散槽数（`EnExplosions` 4 = 4）。
 pub const EXPLOSION_SLOT_COUNT: usize = 4;
 
+use crate::enemy::prep::ror16;
 use crate::enemy::state::EnemyStatus;
 
 // ─────────────────────────────── 字段偏移 ───────────────────────────────
@@ -459,6 +460,136 @@ impl Enemy {
             self.wram.hi = hi;
         }
         ok
+    }
+
+    /// `EnemyIfMoveFailedVertical_Bounce($81FC)` / `_Horizontal_Bounce($81C7)` 的实体逻辑。
+    /// `l968b` = `L968B[type]`（区域属性表），`l977b` = `L977B[type]`（朝向/加速类表）。
+    pub fn bounce_vertical(&mut self, l968b: u8, l977b: u8) {
+        self.bounce_axis(true, l968b, l977b);
+    }
+
+    /// 水平轴反弹（`EnemyIfMoveFailedHorizontal_Bounce`）。
+    pub fn bounce_horizontal(&mut self, l968b: u8, l977b: u8) {
+        self.bounce_axis(false, l968b, l977b);
+    }
+
+    fn bounce_axis(&mut self, vertical: bool, l968b: u8, l977b: u8) {
+        // 1. `LoadBit5ofTableAt968B` 置 ⇒ 该类型不反弹。
+        if l968b & 0x20 != 0 {
+            return;
+        }
+        // 2. 翻该轴朝向。
+        self.ram.data05 ^= if vertical { 0x04 } else { 0x01 };
+        // 3. `@flipSpeedAndAccel`：accel 取负（ENS_F_ACCEL_Y/X 两轴 → 对应 typed 访问器）。
+        if vertical {
+            self.wram.accel_y = self.wram.accel_y.wrapping_neg();
+        } else {
+            self.wram.accel_x = self.wram.accel_x.wrapping_neg();
+        }
+        // 4. `@flipSpeed` 再查一次 bit5（asm 原样，不是笔误）。
+        if l968b & 0x20 != 0 {
+            return;
+        }
+        // 5. 加速类先翻子像素；串类只翻速度。
+        let uses_accel = l977b & 0x40 != 0;
+        if vertical {
+            if uses_accel {
+                self.ram.data06 = self.ram.data06.wrapping_neg(); // $0406 == speedSubPixelY
+            }
+            self.ram.speed_y = self.ram.speed_y.wrapping_neg();
+        } else {
+            if uses_accel {
+                self.ram.speed_subpixel_x = self.ram.speed_subpixel_x.wrapping_neg();
+            }
+            self.ram.speed_x = self.ram.speed_x.wrapping_neg();
+        }
+    }
+
+    /// `EnemyIfMoveFailedUp $80B8` / `_Down $80FB` 的实体逻辑。
+    ///
+    /// 注意 asm 的不对称（`$8110` 注释自问「不该与 Up 对称吗」）：`data1F=$40` 时
+    /// **Up 是「减半且向上」、Down 是「触发休止后 fallthrough 到 movementStrings」**，
+    /// 后者不清 speedY。这里按 ROM 保真（D4）。
+    pub fn move_failed_vertical(&mut self, up: bool, l977b: u8, l968b: u8) {
+        if self.ram.data05 & 0x80 != 0 {
+            self.bounce_vertical(l968b, l977b);
+            return;
+        }
+        if l977b & 0x40 == 0 {
+            // movement-string 类：bit1 置才翻竖直朝向。
+            if l977b & 0x02 != 0 {
+                self.ram.data05 ^= 0x04;
+            }
+            return;
+        }
+        let d1f = self.wram.data1f;
+        if d1f == 0 {
+            self.bounce_vertical(l968b, l977b);
+            return;
+        }
+        if d1f & 0x80 == 0 {
+            if up {
+                let (hi, lo) = ror16(self.ram.speed_y, self.ram.data06, true);
+                self.ram.speed_y = hi;
+                self.ram.data06 = lo;
+            } else {
+                self.trigger_resting_clear_accel_y();
+                if l977b & 0x02 != 0 {
+                    self.ram.data05 ^= 0x04;
+                }
+            }
+            return;
+        }
+        if up {
+            self.trigger_resting_clear_accel_y();
+            self.ram.speed_y = 0;
+            self.ram.data06 = 0;
+        } else {
+            let (hi, lo) = ror16(self.ram.speed_y, self.ram.data06, false);
+            self.ram.speed_y = hi;
+            self.ram.data06 = lo;
+        }
+    }
+
+    /// `EnemyIfMoveFailedRight $8134` / `_Left $816E` 的实体逻辑。
+    ///
+    /// 两侧都是**先查 `L977B` bit6**（加速/串类）：串类翻 `data05` bit0（`L977B` bit0 置才翻）；
+    /// 加速类再看 `data05` bit7（竖直朝向）与 `data1F`。
+    pub fn move_failed_horizontal(&mut self, right: bool, l977b: u8, l968b: u8) {
+        if l977b & 0x40 == 0 {
+            if l977b & 0x01 != 0 {
+                self.ram.data05 ^= 0x01;
+            }
+            return;
+        }
+        if self.ram.data05 & 0x80 == 0 {
+            self.bounce_horizontal(l968b, l977b);
+            return;
+        }
+        let d1f = self.wram.data1f;
+        if d1f == 0 {
+            self.bounce_horizontal(l968b, l977b);
+            return;
+        }
+        if d1f & 0x80 == 0 {
+            if right {
+                self.trigger_resting_clear_accel_x();
+            } else {
+                let (hi, lo) = ror16(self.ram.speed_x, self.ram.speed_subpixel_x, true);
+                self.ram.speed_x = hi;
+                self.ram.speed_subpixel_x = lo;
+            }
+            return;
+        }
+        if right {
+            let (hi, lo) = ror16(self.ram.speed_x, self.ram.speed_subpixel_x, false);
+            self.ram.speed_x = hi;
+            self.ram.speed_subpixel_x = lo;
+        } else {
+            self.trigger_resting_clear_accel_x();
+            self.ram.speed_x = 0;
+            self.ram.speed_subpixel_x = 0;
+        }
     }
 }
 
@@ -994,6 +1125,165 @@ mod tests {
         assert!(!e.apply_speed_to_position(0x10, 0, 0x02));
         assert_eq!((e.ram.y, e.ram.x, e.wram.hi), (0xE8, 0x10, 0));
         assert_eq!(e.speed_to_position_parts(0x10, 0, 0x02), (false, 0x08, 0x10, 0));
+    }
+
+    #[test]
+    fn bounce_vertical_flips_facing_accel_subpixel_and_speed() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.wram.accel_y = 0xFC; // -4
+        e.ram.data06 = 0x10;
+        e.ram.speed_y = 0x20;
+        e.bounce_vertical(0x00, 0x40);
+        assert_eq!(e.ram.data05, 0x04);
+        assert_eq!(e.wram.accel_y, 0x04);
+        assert_eq!(e.ram.data06, 0xF0);
+        assert_eq!(e.ram.speed_y, 0xE0);
+    }
+
+    #[test]
+    fn bounce_horizontal_string_class_skips_subpixel_and_bit5_blocks_bounce() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.wram.accel_x = 0xFC;
+        e.ram.speed_subpixel_x = 0x10;
+        e.ram.speed_x = 0x20;
+        e.bounce_horizontal(0x00, 0x00);
+        assert_eq!(e.ram.data05, 0x01);
+        assert_eq!(e.wram.accel_x, 0x04);
+        assert_eq!(e.ram.speed_subpixel_x, 0x10);
+        assert_eq!(e.ram.speed_x, 0xE0);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.wram.accel_y = 0xFC;
+        e.ram.speed_y = 0x20;
+        e.bounce_vertical(0x20, 0x40);
+        assert_eq!(e.ram.data05, 0x00);
+        assert_eq!(e.wram.accel_y, 0xFC);
+        assert_eq!(e.ram.speed_y, 0x20);
+    }
+
+    #[test]
+    fn move_failed_vertical_string_class_and_bounce_path() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.move_failed_vertical(true, 0x00, 0x00);
+        assert_eq!(e.ram.data05, 0x00);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x01;
+        e.move_failed_vertical(true, 0x02, 0x00);
+        assert_eq!(e.ram.data05, 0x05);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x80;
+        e.wram.accel_y = 0xFC;
+        e.ram.speed_y = 0x20;
+        e.move_failed_vertical(true, 0x00, 0x00);
+        assert_eq!(e.ram.data05, 0x84);
+        assert_eq!(e.wram.accel_y, 0x04);
+        assert_eq!(e.ram.speed_y, 0xE0);
+        assert_eq!(e.ram.data06, 0x00); // string class：子像素不翻
+    }
+
+    #[test]
+    fn move_failed_vertical_accel_branches_halve_or_rest() {
+        let mut e = Enemy::default();
+        e.wram.data1f = 0x40;
+        e.ram.speed_y = 0x10;
+        e.ram.data06 = 0x40;
+        e.move_failed_vertical(true, 0x40, 0x00);
+        assert_eq!(e.ram.speed_y, 0x88);
+        assert_eq!(e.ram.data06, 0x20);
+
+        let mut e = Enemy::default();
+        e.wram.data1f = 0x40;
+        e.ram.data05 = 0x00;
+        e.wram.accel_y = 0xFC;
+        e.move_failed_vertical(false, 0x42, 0x00);
+        assert_eq!(e.ram.data05, 0x24);
+        assert_eq!(e.wram.accel_y, 0x00);
+
+        let mut e = Enemy::default();
+        e.wram.data1f = 0x80;
+        e.ram.speed_y = 0x30;
+        e.ram.data06 = 0x80;
+        e.wram.accel_y = 0x05;
+        e.move_failed_vertical(true, 0x40, 0x00);
+        assert_eq!(e.ram.data05, 0x20);
+        assert_eq!(e.wram.accel_y, 0x00);
+        assert_eq!(e.ram.speed_y, 0x00);
+        assert_eq!(e.ram.data06, 0x00);
+
+        let mut e = Enemy::default();
+        e.wram.data1f = 0x80;
+        e.ram.speed_y = 0x10;
+        e.ram.data06 = 0x40;
+        e.move_failed_vertical(false, 0x40, 0x00);
+        assert_eq!(e.ram.speed_y, 0x08);
+        assert_eq!(e.ram.data06, 0x20);
+        assert_eq!(e.ram.data05, 0x00);
+    }
+
+    #[test]
+    fn move_failed_horizontal_string_and_bounce_paths() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.move_failed_horizontal(true, 0x01, 0x00);
+        assert_eq!(e.ram.data05, 0x01);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x00;
+        e.wram.accel_x = 0xFC;
+        e.ram.speed_subpixel_x = 0x10;
+        e.ram.speed_x = 0x20;
+        e.move_failed_horizontal(true, 0x40, 0x00);
+        assert_eq!(e.ram.data05, 0x01);
+        assert_eq!(e.wram.accel_x, 0x04);
+        assert_eq!(e.ram.speed_subpixel_x, 0xF0);
+        assert_eq!(e.ram.speed_x, 0xE0);
+    }
+
+    #[test]
+    fn move_failed_horizontal_accel_branches_rest_or_halve() {
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x80;
+        e.wram.data1f = 0x40;
+        e.wram.accel_x = 0xFC;
+        e.move_failed_horizontal(true, 0x40, 0x00);
+        assert_eq!(e.ram.data05, 0xA0);
+        assert_eq!(e.wram.accel_x, 0x00);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x80;
+        e.wram.data1f = 0x40;
+        e.ram.speed_x = 0x10;
+        e.ram.speed_subpixel_x = 0x40;
+        e.move_failed_horizontal(false, 0x40, 0x00);
+        assert_eq!(e.ram.speed_x, 0x88);
+        assert_eq!(e.ram.speed_subpixel_x, 0x20);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x80;
+        e.wram.data1f = 0x80;
+        e.ram.speed_x = 0x10;
+        e.ram.speed_subpixel_x = 0x40;
+        e.move_failed_horizontal(true, 0x40, 0x00);
+        assert_eq!(e.ram.speed_x, 0x08);
+        assert_eq!(e.ram.speed_subpixel_x, 0x20);
+
+        let mut e = Enemy::default();
+        e.ram.data05 = 0x80;
+        e.wram.data1f = 0x80;
+        e.wram.accel_x = 0xFC;
+        e.ram.speed_x = 0x10;
+        e.ram.speed_subpixel_x = 0x40;
+        e.move_failed_horizontal(false, 0x40, 0x00);
+        assert_eq!(e.ram.data05, 0xA0);
+        assert_eq!(e.wram.accel_x, 0x00);
+        assert_eq!(e.ram.speed_x, 0x00);
+        assert_eq!(e.ram.speed_subpixel_x, 0x00);
     }
 
     #[test]

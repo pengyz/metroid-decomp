@@ -99,148 +99,39 @@ fn switch_enemy_name_table(hi: u8) -> u8 {
 }
 
 /// `EnemyIfMoveFailedVertical_Bounce($81FC)` / `_Horizontal_Bounce($81C7)`。
+///
+/// 逻辑在 `entity::Enemy::bounce_vertical/horizontal`；这里只做槽号与两张区域表
+/// （`L968B`/`L977B`）的取数，作为控制流/上下文的边界。
 fn enemy_if_move_failed_bounce(mem: &mut crate::frame::Manager, x: u8, vertical: bool) {
-    // 1. `LoadBit5ofTableAt968B` 置 ⇒ 该类型不反弹。
-    if l968b_of(mem, x) & 0x20 != 0 {
-        return;
-    }
-    // 2. 翻该轴朝向。
-    xor_en_data05(mem, x, if vertical { 0x04 } else { 0x01 });
-    // 3. `@flipSpeedAndAccel`：accel 取负（ENS_F_ACCEL_Y/X 两轴 → 对应 typed 访问器）。
+    let slot = slot_of(x) as usize;
+    let l968b = l968b_of(mem, x);
+    let l977b = l977b_raw(mem, x);
     if vertical {
-        let a = mem.enemy(slot_of(x)).accel_y();
-        mem.enemy(slot_of(x)).set_accel_y(twos(a as u8) as i8);
+        mem.enemies.slots[slot].bounce_vertical(l968b, l977b);
     } else {
-        let a = mem.enemy(slot_of(x)).accel_x();
-        mem.enemy(slot_of(x)).set_accel_x(twos(a as u8) as i8);
-    }
-    // 4. `@flipSpeed` 再查一次 bit5（asm 原样，不是笔误）。
-    if l968b_of(mem, x) & 0x20 != 0 {
-        return;
-    }
-    // 5. 加速类先翻子像素；串类只翻速度。
-    let uses_accel = l977b_raw(mem, x) & 0x40 != 0;
-    if vertical {
-        if uses_accel {
-            let sp = mem.enemy(slot_of(x)).speed_subpixel_y();
-            mem.enemy(slot_of(x)).set_speed_subpixel_y(twos(sp));
-        }
-        let s = mem.enemy(slot_of(x)).speed_y();
-        mem.enemy(slot_of(x)).set_speed_y(twos(s as u8) as i8);
-    } else {
-        if uses_accel {
-            let sp = mem.enemy(slot_of(x)).speed_subpixel_x();
-            mem.enemy(slot_of(x)).set_speed_subpixel_x(twos(sp));
-        }
-        let s = mem.enemy(slot_of(x)).speed_x();
-        mem.enemy(slot_of(x)).set_speed_x(twos(s as u8) as i8);
+        mem.enemies.slots[slot].bounce_horizontal(l968b, l977b);
     }
 }
 
 /// 竖直失败（`EnemyIfMoveFailedUp $80B8` / `_Down $80FB`）。
 ///
-/// 注意 asm 的不对称（`$8110` 注释自问「不该与 Up 对称吗」）：`data1F=$40` 时
-/// **Up 是「减半且向上」、Down 是「触发休止后 fallthrough 到 movementStrings」**，
-/// 后者不清 speedY。这里按 ROM 保真（D4）。
+/// 逻辑在 `entity::Enemy::move_failed_vertical`；`l977b`（`L977B[type]`）与
+/// `l968b`（`L968B[type]`）由这里按实体类型/区域取数后显式传入。
 fn enemy_if_move_failed_vertical(mem: &mut crate::frame::Manager, x: u8, up: bool) {
-    if mem.enemy(slot_of(x)).data05() & 0x80 != 0 {
-        enemy_if_move_failed_bounce(mem, x, true);
-        return;
-    }
-    let raw = l977b_raw(mem, x);
-    if raw & 0x40 == 0 {
-        // movement-string 类：bit1 置才翻竖直朝向。
-        if raw & 0x02 != 0 {
-            xor_en_data05(mem, x, 0x04);
-        }
-        return;
-    }
-    let d1f = mem.enemy(slot_of(x)).data1f();
-    if d1f == 0 {
-        enemy_if_move_failed_bounce(mem, x, true);
-        return;
-    }
-    if d1f & 0x80 == 0 {
-        if up {
-            let (hi, lo) = ror16(
-                mem.enemy(slot_of(x)).speed_y() as u8,
-                mem.enemy(slot_of(x)).speed_subpixel_y(),
-                true,
-            );
-            mem.enemy(slot_of(x)).set_speed_y(hi as i8);
-            mem.enemy(slot_of(x)).set_speed_subpixel_y(lo);
-        } else {
-            enemy_trigger_resting_clear_accel_y(mem, x);
-            let raw2 = l977b_raw(mem, x);
-            if raw2 & 0x02 != 0 {
-                xor_en_data05(mem, x, 0x04);
-            }
-        }
-        return;
-    }
-    if up {
-        enemy_trigger_resting_clear_accel_y(mem, x);
-        mem.enemy(slot_of(x)).set_speed_y(0);
-        mem.enemy(slot_of(x)).set_speed_subpixel_y(0);
-    } else {
-        let (hi, lo) = ror16(
-            mem.enemy(slot_of(x)).speed_y() as u8,
-            mem.enemy(slot_of(x)).speed_subpixel_y(),
-            false,
-        );
-        mem.enemy(slot_of(x)).set_speed_y(hi as i8);
-        mem.enemy(slot_of(x)).set_speed_subpixel_y(lo);
-    }
+    let slot = slot_of(x) as usize;
+    let l977b = l977b_raw(mem, x);
+    let l968b = l968b_of(mem, x);
+    mem.enemies.slots[slot].move_failed_vertical(up, l977b, l968b);
 }
 
 /// 水平失败（`EnemyIfMoveFailedRight $8134` / `_Left $816E`）。
 ///
-/// 两侧都是**先查 `L977B` bit6**（加速/串类）：串类翻 `data05` bit0（`L977B` bit0 置才翻）；
-/// 加速类再看 `data05` bit7（竖直朝向）与 `data1F`。
+/// 逻辑在 `entity::Enemy::move_failed_horizontal`；`l977b`/`l968b` 同竖直侧由这里取数。
 fn enemy_if_move_failed_horizontal(mem: &mut crate::frame::Manager, x: u8, right: bool) {
-    let raw = l977b_raw(mem, x);
-    if raw & 0x40 == 0 {
-        if raw & 0x01 != 0 {
-            xor_en_data05(mem, x, 0x01);
-        }
-        return;
-    }
-    if mem.enemy(slot_of(x)).data05() & 0x80 == 0 {
-        enemy_if_move_failed_bounce(mem, x, false);
-        return;
-    }
-    let d1f = mem.enemy(slot_of(x)).data1f();
-    if d1f == 0 {
-        enemy_if_move_failed_bounce(mem, x, false);
-        return;
-    }
-    if d1f & 0x80 == 0 {
-        if right {
-            enemy_trigger_resting_clear_accel_x(mem, x);
-        } else {
-            let (hi, lo) = ror16(
-                mem.enemy(slot_of(x)).speed_x() as u8,
-                mem.enemy(slot_of(x)).speed_subpixel_x(),
-                true,
-            );
-            mem.enemy(slot_of(x)).set_speed_x(hi as i8);
-            mem.enemy(slot_of(x)).set_speed_subpixel_x(lo);
-        }
-        return;
-    }
-    if right {
-        let (hi, lo) = ror16(
-            mem.enemy(slot_of(x)).speed_x() as u8,
-            mem.enemy(slot_of(x)).speed_subpixel_x(),
-            false,
-        );
-        mem.enemy(slot_of(x)).set_speed_x(hi as i8);
-        mem.enemy(slot_of(x)).set_speed_subpixel_x(lo);
-    } else {
-        enemy_trigger_resting_clear_accel_x(mem, x);
-        mem.enemy(slot_of(x)).set_speed_x(0);
-        mem.enemy(slot_of(x)).set_speed_subpixel_x(0);
-    }
+    let slot = slot_of(x) as usize;
+    let l977b = l977b_raw(mem, x);
+    let l968b = l968b_of(mem, x);
+    mem.enemies.slots[slot].move_failed_horizontal(right, l977b, l968b);
 }
 
 /// 取本帧 Δ（`EnemyGetDeltaY` + `EnemyGetDeltaX` 共用一次串步进——`$8318` 明确

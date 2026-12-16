@@ -707,3 +707,18 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 - 读数：`cargo test -p game-core --lib` 1343 passed；`cargo test --workspace` 1547 passed（baseline 1538→1547）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
 
 未做（后续）：`enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`/`enemy_if_move_failed_*`/`enemy_move_one_pixel_*`/`enemy_check_move_*` 仍用 `Enemy<'a>` 视图与 `&mut Manager`（需先把碰撞/数据表上下文改为显式参数）。
+
+### 10.6 批次 1 阶段 B 第 3 步：移动失败/反弹处理器迁入 `entity::Enemy`（2026-12-16）
+
+`enemy_if_move_failed_bounce` / `enemy_if_move_failed_vertical` / `enemy_if_move_failed_horizontal` 的判定与字段改写逻辑迁入 `entity::Enemy` 方法；`motion.rs` 保留 `(mem, x, ...)` 签名作为薄委托，仅负责槽号与两张区域表（`L968B[type]`=`l968b_of`、`L977B[type]`=`l977b_raw`）的取数，并把它们与 `up`/`right` 作为显式参数传入。
+
+| 实体方法（`crates/game-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
+|---|---|---|
+| `Enemy::move_failed_vertical(up, l977b, l968b)` | `EnemyIfMoveFailedUp $80B8` / `_Down $80FB` | `enemy_if_move_failed_vertical` 委托 |
+| `Enemy::move_failed_horizontal(right, l977b, l968b)` | `EnemyIfMoveFailedRight $8134` / `_Left $816E` | `enemy_if_move_failed_horizontal` 委托 |
+| `Enemy::bounce_vertical(l968b, l977b)` / `bounce_horizontal(l968b, l977b)` | `EnemyIfMoveFailedVertical_Bounce $81FC` / `_Horizontal_Bounce $81C7` | `enemy_if_move_failed_bounce` 委托 |
+
+- 语义与旧实现逐位一致：`l968b & 0x20` 不反弹（该判定在翻朝向/翻 accel 之后**再查一次**，asm 原样保留）；`data05` bit7（`0x80`）走 bounce 分支；`l977b & 0x40 == 0` 为 movement-string 类（仅 `bit1` 翻 `0x04` / `bit0` 翻 `0x01`）；加速类按 `data1F` 的 `0x80` 分支做 `ror16` 减半（`carry_in` 区分方向）或触发休止（`data05 |= 0x20` 且清对应 accel），`data1F == 0` 也走 bounce；bounce 翻 `data05` 对应位、`accel` 取负、加速类翻子像素（`$0406`=`speedSubPixelY` / `speedSubPixelX`）再翻速度。
+- `enemy/motion.rs` 的 `enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`/`enemy_move_one_pixel_*`/`enemy_check_move_*` 仍依赖 `Enemy<'a>` 视图与 `&mut Manager`（碰撞/数据表上下文待后续步骤显式化）。
+- 测试：`entity::enemy::tests` 新增 6 测（竖直/水平 bounce 正负路径与 `l968b` bit5 阻断、串类翻向位、加速类 `data1F` `0x40`/`0x80` 的 rest 与减半、bounce 分支）；`enemy::motion` 既有 27 测全部保持通过。
+- 读数：`cargo test -p game-core --lib` 1349 passed；`cargo test --workspace` 1553 passed（baseline 1547→1553）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS（258 B 语义/30 段 + 排除 92 B）。

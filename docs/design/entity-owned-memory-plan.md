@@ -541,3 +541,5 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 未做：敌域逻辑方法迁进实体（`enemy/motion.rs` 等视图方法仍持 `&mut Manager` 读地址）；批次 2 world。
 
 批次 1 阶段 B（第 2 步，2026-12-16）：`enemy/motion.rs` 的叶子单槽例程（`EnemyTriggerResting*`、`EnemyGetDeltaY/X_UsingAcceleration`、`ApplySpeedToPosition*`）逻辑迁入 `entity::Enemy` 方法，旧 `(mem, x)` 函数改为薄委托；`entity::enemy` 新增 8 个实体级单测。字段/方法表见 `docs/spec/entity-ownership-0091-00fb.md` §10.5。
+
+批次 1 阶段 B（第 3 步，2026-12-16）：`enemy_if_move_failed_vertical/horizontal` 与 `enemy_if_move_failed_bounce` 的判定与字段改写逻辑迁入 `entity::Enemy::{move_failed_vertical, move_failed_horizontal, bounce_vertical, bounce_horizontal}`；`enemy/motion.rs` 仅做 `(mem, x)` 签名委托与 `L968B`/`L977B` 区域表取数，作为显式参数传入。`entity::enemy` 新增 6 个实体级单测；`cargo test --workspace` 1553 passed。字段/方法表见 `docs/spec/entity-ownership-0091-00fb.md` §10.6。
