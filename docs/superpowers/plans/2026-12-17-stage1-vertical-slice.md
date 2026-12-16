@@ -283,7 +283,7 @@ impl Player {
   - 碰撞：半宽 4、半高 15（位置为中心，脚底 y+15）；**8px 对齐门**：垂直向下查撞点 `(y+ry)&7==0`、向上 `(y-ry-8)&7==0`、水平右 `(x+rx)&7==0`、水平左 `(x-rx)&7==0`（未对齐该像素不做碰撞查询，`physics.rs:62-68/1728/1686`）；查撞点落入 32×30 网格 `passable`（阻挡 tile<160）；逐像素移动、受阻贴住边界/落地清垂直速度与 `accel_y=0`；仅静态网格、无滚动/敌人/伤害。
   - 玩家只在 `Player::new_ready()` 后 tick；`Sim` 负责在就绪后 440 tick 开场控制锁内屏蔽输入（f362..f801）。
 - 测试：
-  - 合成 32×30 房间（地板 row 24 以下为空/可走、地板 row 24 固实/不可走）：`new_ready()` 位置 (128,176) 稳定站立（`physics_active=false` 时连续 10 tick 无输入 y 不变；激活后站立其上也不下落）；另测 8px 对齐门（`(y+ry)&7 != 0` 的像素不做碰撞查询；对齐像素遇阻挡才停下）；
+  - 合成 32×30 房间（地板 row 24 以下为空/可走、地板 row 24 固实/不可走）：`new_ready()` 位置 (128,176) 稳定站立（`physics_active=false` 时连续 10 tick 无输入 y 不变；激活后先下落 1px 到 y=177 后稳定不穿地，与 s1-shoot f953 y=177 一致）；另测 8px 对齐门（`(y+ry)&7 != 0` 的像素不做碰撞查询；对齐像素遇阻挡才停下）；
   - 向右按住且已激活时的轨迹与 oracle `s1-walk` 一致：第 3 tick 首像素位移（f805=129,177）、f810=134,177；连续输入到 850 时 x=191（无滚动接口，x 随输入前进）；
   - 左/右减速、转向：反向输入后速度反转、无输入回 Standing；
   - 跳跃：Standing+Jump 沿 → 事件 tick 900 y=176、下一 tick 901 y=172、920 y=147、960 y=177；变高跳（按住 vs 中途未按住）高度差（条件含 `jump_displacement>=32` 且**本 tick 未按住**）；跑跳不产生 `Jumped`；落地回 Standing/Running；`jump_displacement` 落地不清零；
@@ -331,7 +331,7 @@ impl Sim {
 ```
 - tick 语义（与 oracle case-001 对齐）：
   - 每 tick（按 oracle 精确对齐，状态在 tick 末尾供契约投影）：
-    ① 若 `pending_mode_switch`（上 tick `StartMenu` START 沿）→ `mode=Game`、发 `GameEvent::GameModeChanged{Game}`、`player=None`、`entering_remaining=10`，本 tick **跳过 ②–⑤**（不递减）；
+    ① 若 `pending_mode_switch`（上 tick `StartMenu` START 沿）→ `mode=Game`、发 `GameEvent::GameModeChanged{Game}`、`player=None`、`entering_remaining=10`，本 tick **跳过 ②–③（不递减），仍执行 ④**；
     ② 否则若 `mode==Title` → `flow.tick(held,&prev_held)`；返回 `StartGame` → 置 `pending_mode_switch=true`；
     ③ 若 `mode==Game`：
        a. `if entering_remaining > 0` → `entering_remaining -= 1`（tick 352..361 共递减 10 次，到现在 `entering_remaining=0`，**本 tick 不创建玩家**）；
