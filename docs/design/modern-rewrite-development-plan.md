@@ -1,0 +1,156 @@
+# 现代化等价重写开发规划（阶段 0–4）
+
+> 状态：待用户评审（2026-12-16）。
+> 上位：[现代化等价重写宪章](modern-rewrite-charter.md)（价值定义、表现层等价口径、阶段顺序与架构目标）。
+> 阶段 0 子规格：[表现层契约测试台规格](../spec/presentation-contract.md)。
+> 粒度：本规划到「阶段 → 切片 → 工作包」级；每个工作包开工前按其上位规格细化实施步骤与验收，不在此重复文件级任务拆解。
+
+## 1. 现状基线（2026-12-16）
+
+| 项 | 现状 |
+|---|---|
+| 产品实现 | 旧 `game-core` 约 67,334 行，`memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 非测试调用 3,309 处 / 67 文件（测试面另计 442 处，共 3,751 处 / 70 文件） |
+| 测试 | workspace 1,553 个测试；契约测试台尚不存在 |
+| crate | `game-core`、`game-data`、`game-oracle`、`game-platform`、`game-tools`、`game-leaf`、`game-domain`、`game-present-nes`、`game-shell/game-shell-pc`、`pack-tool` |
+| 门禁 | `gates/cli.py status`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（含旧字节面门禁与 10 s 预算告警） |
+| 对拍素材 | any% 可用：`movies/eien86-6725M.inputlog`（28,690 帧）；100% `movies/lordtom-metroid-100p.fm2` 整片回放缺口未补；`movies/metroid-anyp-3666.inputlog` 旧截断不可用 |
+| 旧架构路线 | `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` 停止推进，旧核心冻结于 `f922c960`；在途批次不开新工，代码与测试账在阶段 0 退役账本中登记 |
+
+## 2. 阶段总览
+
+```mermaid
+flowchart TB
+  S0["阶段 0 · 表现层契约测试台（先做）<br/>旧实现为被测侧"]
+  S1["阶段 1 · 等价重写内核第一竖切<br/>新架构内核：开机/标题/开始 → 第一房间 移动/跳跃/射击"]
+  S2["阶段 2 · 等价覆盖 S1–S6<br/>新内核逐切片等价替代旧核心"]
+  G2{{"阶段 2 出口 = 「先用测试手段对齐表现层」达成<br/>T2 全绿 + T1 any% 到结局 + 用户看录屏无异常"}}
+  S3["阶段 3 · 玩家可感知的现代化改造"]
+  S4["阶段 4 · 旧架构退役与门禁切换"]
+  S0 --> S1 --> S2 --> G2 --> S3 --> S4
+```
+
+硬顺序（宪章 §4）：阶段 0 先立契约与基线；阶段 1–2 用新架构完成等价重写、对齐表现层；阶段 3 才做现代化改造；阶段 4 清旧架构。
+
+每个工作包完成判据（横切，全部阶段适用）：按对应规格完成实现与测试 → 门禁 check 无新增失败/无静默跳过 → 独立对抗复核（verifier 角色，不得为实施方）verdict=pass → 提交。切片/阶段出口另做出口复核。
+
+## 3. 阶段 0：表现层契约测试台
+
+子规格：`docs/spec/presentation-contract.md`（工作包按该规格 §8 交付物拆分）。
+
+| 工作包 | 内容 | 出口判据 |
+|---|---|---|
+| WP0.1 契约清单 v1 | `data/contract/observation_map.json`（字段/事件目录与 oracle 映射，逐条 verified 证据锚）、`scenarios.json`（按 §5.2 类别覆盖或登记缺口）、`tolerances.json`（默认空，有则逐条理由+证据） | `run.py check` PASS；清单经独立复核 |
+| WP0.2 观测流与比较器核心 | `tools/contract/{schema,compare,report}.py`：schema v1 校验、事件轴/检查点比较、`lag_window` 容差、四类结果、首分歧分类、退出码 0/1/2；`selftest` 合成用例 | `run.py selftest` PASS；合成用例覆盖 schema/比较/容差/not_covered/error |
+| WP0.3 oracle 适配器 | `tools/contract/oracle_adapter.py`：包装现有 FCEUX 采集（`scenario_run.py`+`fceux_capture.py` / `fceux_oracle.py`），ROM sha 校验、原始采集留 `analysis/contract/<id>/raw/`、连续 3 次流 sha 一致 | 至少一个基线场景端到端可复现；采集失败退出码 2 |
+| WP0.4 实现侧观测导出 | `game-shell-pc` 显式启动参数 `--contract-observe <scenario-id>` / `--contract-out <path>`（+ `--contract-build <label>`），边界适配层产出同 schema；缺省行为不变；无 env 开关 | 至少一个基线场景连续 3 次流 sha 一致；缺省路径回归（旧测试与门禁）通过 |
+| WP0.5 基线报告与覆盖缺口 | `docs/findings/presentation-contract-baseline.md`：逐场景状态、首分歧分类、not_covered/缺口（含 100% fm2 整片回放缺口）、复现命令、构建/oracle 版本；如实反映现状，不把缺口写成通过 | 报告落库并经复核 |
+| WP0.6 旧架构退役账本 | `docs/design/legacy-retirement-ledger.md`：S1–S6 切片↔旧模块/函数映射、退役单元（可独立删除 vs 阶段 4 整体退役）、1,553 个既有测试的去向分类（语义迁移 / 随旧核心删除）、旧核心冻结 `f922c960` 与共享依赖兼容约定 | 账本落库并经复核 |
+| WP0.7 阶段 0 出口复核 | 独立 verifier 对 WP0.1–WP0.6 交付物与规格 §8.2 八条验收判据逐条复核 | verdict=pass；记录阶段出口证据 |
+
+阶段 0 退出后才允许开工阶段 1；契约测试台暂不注册阻断门禁。
+
+## 4. 阶段 1：等价重写内核第一竖切
+
+目标：以最小竖切证明「新架构内核 + 契约测试台」闭环：开机/标题/开始 → 第一房间玩家移动/跳跃/射击，中性场景 → 保真呈现后端。旧核心保持冻结，不被删除。
+
+| 工作包 | 内容 | 出口判据 |
+|---|---|---|
+| WP1.1 新内核骨架与边界门禁 | 新建 `game-sim`、`game-present`（名称/划分在阶段 1 规格中定稿）及领域模型起点；同批更新 `dependency-direction` 门禁（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`、`_cargo_manifest_edges` 子表解析），新增 `gates/architecture_boundary.py` 并登记（扫描面/禁用词/地址区间/白名单按宪章 §3.4）；新 crate 公开接口不含字节数组/地址 | 门禁 check 通过；新 crate 零命中与白名单记录；独立复核 |
+| WP1.2 开机/标题/开始流程竖切 | 语义模式流、事件（`game_mode_changed` 等）、中性场景、保真呈现后端 | 对应契约场景 T2 全绿；独立复核 |
+| WP1.3 第一房间玩家动作竖切 | 移动/跳跃/射击的语义实现（亚像素与物理规则按已取证 spec），碰撞/动作寄存器等价语义，事件（`player_jumped`/`player_shot` 等） | 对应契约场景 T2 全绿；独立复核 |
+| WP1.4 保真呈现后端接入 | 中性场景 → 保真光栅化输出；检查点截图诊断与既有 L4 smoke 口径 | 画面检查点与 L4 smoke 不回退；独立复核 |
+| WP1.5 竖切收口 | 阶段 1 场景集 T2 全绿；`architecture-boundary` 与 `dependency-direction` 通过；更新退役账本与规划进度 | 独立 verifier 出口复核 pass |
+
+第一竖切以测试台路径/显式启动参数运行，不改变用户默认路径；阶段 2 出口再切换默认路径。
+
+## 5. 阶段 2：等价覆盖（切片 S1–S6）
+
+每个切片：补规格与证据 → 新内核实现全部语义 → 扩展契约场景（T2）→ T1 可走到该切片 → 更新退役账本并删除已可独立退役的旧实现 → 工作包复核 + 切片出口复核。切片内部按工作包细分（阶段 2 计划另行展开），不得跨切片免费搭车。
+
+| 切片 | 范围 | 出口判据 |
+|---|---|---|
+| S1 玩家与武器 | 玩家全部动作/物理/受击/能量/死亡与重生；beam/导弹/炸弹等武器与投射物；输入意图到模拟 | S1 全部契约场景 T2 全绿；旧玩家/武器实现从新路径退役 |
+| S2 世界与呈现 | 房间、滚屏、相机、HUD、门、电梯、区域切换与转场 | S2 全部契约场景 T2 全绿；旧世界/呈现路径退役 |
+| S3 敌人与投射物 | 敌人行为/AI/生成器/敌弹/碰撞；已登记敌人全量 | S3 全部契约场景 T2 全绿 |
+| S4 道具与进度 | 掉落、拾取、能力道具、进度与门禁条件 | S4 全部契约场景 T2 全绿 |
+| S5 流程完备 | Boss、结局、密码、死亡/重生流程、模式切换全路径 | S5 全部契约场景 T2 全绿 |
+| S6 音频 | 声音事件层（音乐/音效触发语义）+ 保真音频后端（APU 语义） | 音频事件级 T2 全绿；人听确认；`BUG-090` 按新验收重估 |
+
+阶段 2 出口（硬门）：
+
+1. 全部已登记契约场景（T2）全绿，无 `not_covered` 隐藏项；覆盖缺口逐条登记并有处置；
+2. T1：`movies/eien86-6725M.inputlog` 整片经新内核走到结局，事件计数与 oracle 一致；用户看完整录屏确认无异常；
+3. 100% 素材的 fm2 整片回放缺口：补齐并通过 T1，或在该出口经用户确认登记为已知缺口；
+4. `game-shell-pc` 默认路径切换到新内核；旧核心不再参与默认运行；
+5. 独立对抗复核 pass（阶段 2 出口复核）；
+6. `docs/design/legacy-retirement-ledger.md` 更新：已删除的可独立退役单元、留给阶段 4 的整体退役单元（共享 memmap/storage/ram_map/raw 路由/NMI 帧组织/调度层）。
+
+共享且无法在切片内独立删除的旧结构，按宪章 §4 留到阶段 4 一次删除。
+
+## 6. 阶段 3：玩家可感知的现代化改造
+
+前置：阶段 2 出口达成。现代路径以显式配置档/启动参数启用（沿用 stage-b-roadmap 双轨铁律：保真档与默认关闭路径下，契约测试与基线读数不变）。
+
+| 工作包 | 内容 | 出口判据 |
+|---|---|---|
+| WP3.1 现代呈现后端 | 分辨率/宽屏/现代渲染；中性场景后端可替换 | 保真档契约全绿；现代档自身测试/验收通过 |
+| WP3.2 现代音频后端 | 现代音源后端与音频事件消费 | 保真档事件级契约全绿、人听通过；现代档验收 |
+| WP3.3 输入意图与重绑定 | 输入意图层与可重绑定输入（平台层不泄漏） | 保真档输入语义不变；新功能测试 |
+| WP3.4 存档/回放/地图 | B1 存档、B2 地图等体验基础设施 | 新功能验收；保真档不受影响 |
+| WP3.5 新机制与新内容 | B3 新动作、B5 更多敌人与 AI、B6 地形与能力锁、B7 Boss 战优化、B8 零点式 Boss 体验（按用户优先级排序） | 逐项验收与复核；现代档独立开关 |
+| WP3.6 配置与档位治理 | 保真档/现代档的显式配置与兼容约定；默认值由用户拍板 | 配置行为测试；文档与用户确认 |
+
+阶段 3 出口：现代化改造项逐项通过并独立复核；保真档契约持续全绿（回归）；门禁通过。
+
+## 7. 阶段 4：旧架构退役与门禁切换
+
+| 工作包 | 内容 | 出口判据 |
+|---|---|---|
+| WP4.1 旧核心整体退役 | 按退役账本删除旧 `game-core`、`memmap`、`ram_map`、`raw` 路由、NMI 帧组织、调度层及已判定随删的测试；保留保真后端与 oracle/契约适配器 | 新路径构建与全部契约通过；无悬空引用 |
+| WP4.2 门禁切换 | 退役字节面门禁（nes-map、no-raw-addr、raw-surface、entity_ownership 对账、semantic-purity 等）并注册替代门禁：`architecture-boundary`、表现层契约门禁（阶段 2 全绿后单独提交注册）、领域测试；门禁改动单独 commit 写明基线影响 | 新门禁集 check 通过；独立复核；用户确认 |
+| WP4.3 文档与知识定稿 | 更新 `AGENTS.md`（D2 阶段顺序与旧计划归档）、`README.md`、`docs/north-star.md`、`docs/design/modern-architecture-foundation.md` 关系与知识库；旧计划标历史 | 文档链接 check 通过；独立复核 |
+| WP4.4 终验 | `gates/cli.py all`、契约 T1/T2 复跑、L4 smoke、独立复核 | 全量证据记录 |
+
+## 8. 横切纪律
+
+1. **先证据后实现**：每工作包先引用 spec/finding/汇编/ROM 证据（A/B 级）或已有契约；无证据不实现（AGENTS.md §3、§4）。
+2. **独立对抗复核**：实施者不得自行判 pass；verifier 以证伪立场复核工作包与切片/阶段出口。
+3. **门禁不可弱化**：不调阈值、不加白名单掩盖失败；门禁改动单独 commit 并写明基线影响。
+4. **无逻辑层 env 钩子**：观测/调试走显式启动参数（AGENTS.md §3 第 8 条）。
+5. **契约测试不锁实现**：语义字段/事件 + 输入脚本；映射与地址只在 oracle 适配器与工具层；产品测试用实现无关断言（memory-layout 断言只作为旧核心诊断）。
+6. **切片退役**：每切片登记并删除可独立退役的旧实现；共享结构留阶段 4 一次删。
+7. **产出归宿是仓库**：规格、证据、报告、账本、进度写入文档并提交；聊天结论不作依据。
+8. **小步提交**：一个 commit 一个逻辑变更；提交信息含证据与影响（AGENTS.md §9）。
+
+## 9. 风险与缓解
+
+| 风险 | 缓解 |
+|---|---|
+| 契约场景覆盖不足，新内核事后发现行为分歧 | 每切片扩充场景；T1 整片走到结局；用户看录屏；覆盖缺口显式登记 |
+| 两套实现并存期漂移（旧核心冻结） | 旧核心冻结不新增功能；退役账本追踪；切片内删除已可独立退役部分 |
+| 阶段 0 测试台本身锁住旧实现 | 映射/地址只在 oracle 适配器；schema 只声明语义；合成用例验证不依赖实现内部结构 |
+| 音频/画面口径松紧失衡 | 沿用既有裁定：画面检查点/像素对比诊断，验收看录像；音频事件级+人听，APU diff 诊断；不判波形 |
+| 现代化破坏保真档 | 双轨：现代路径显式配置；保真档契约持续全绿作为回归门 |
+| 60Hz 性能与新内核规模 | 阶段 1/2 立固定步长与性能观测；工作包复核包含性能读数 |
+| 100% 素材整片回放缺口 | 阶段 0 登记；阶段 2 出口前补齐或经用户确认登记为缺口 |
+| 架构过度设计 | 新 crate/抽象须由实际后端可替换/测试可观测需求驱动；工作包复核检查 |
+| 范围蔓延 | 阶段顺序与每阶段范围由本文固定；变更走用户确认并更新本文 |
+
+## 10. 与既有文档的关系
+
+| 文档 | 关系 |
+|---|---|
+| [modern-rewrite-charter.md](modern-rewrite-charter.md) | 上位宪章；本规划展开其 §4 阶段路线 |
+| [presentation-contract.md](../spec/presentation-contract.md) | 阶段 0 子规格；本规划阶段 0 工作包的口径来源 |
+| `legacy-retirement-ledger.md`（阶段 0 交付物） | 旧架构退役账本，阶段 0 建立并随切片更新 |
+| [stage-b-roadmap.md](stage-b-roadmap.md) | 阶段 3 现代化需求 B1–B8 的功能 backlog 来源 |
+| [verification-model.md](verification-model.md)、[acceptance-paradigm.md](../spec/acceptance-paradigm.md) | T1/T2/T3 与既有验收口径 |
+| `docs/north-star.md` | Stage A/B 口径；按宪章 §2 与本文阶段顺序落实 |
+| `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` | 已冻结的历史路线，不再推进新批次 |
+| [modern-architecture-foundation.md](modern-architecture-foundation.md) | 分层方向沿用，保真投影仅属 oracle/测试边界 |
+
+## 11. 下一步（文档流程）
+
+1. 用户评审本规划与阶段 0 子规格（`docs/spec/presentation-contract.md`）；
+2. 评审通过后，以 writing-plans 流程展开阶段 0 实施计划（WP0.1–WP0.7 的任务拆解、依赖与验收）；
+3. 按阶段 0 实施计划执行，每工作包独立复核。
