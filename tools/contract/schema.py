@@ -287,10 +287,12 @@ def _effective_frame_range(
             frames = parse_scenario(path).get("frames")
         except Exception as e:  # noqa: BLE001 - 解析失败一律记清单错误
             return 1, 0, [f"场景 {sid} 输入 DSL 解析失败: {e}"]
-        if not isinstance(frames, int) or frames <= 0:
+        if not isinstance(frames, int) or isinstance(frames, bool) or frames <= 0:
             return 1, 0, [f"场景 {sid} 输入 DSL 缺正整数 frames"]
         if start is not None or end is not None:
-            if start != 1 or end != frames:
+            if not _is_int(start) or not _is_int(end):
+                errs.append(f"场景 {sid} scenario_case 的 start_frame/end_frame 必须是 int")
+            elif start != 1 or end != frames:
                 errs.append(f"场景 {sid} scenario_case 的 start_frame/end_frame 必须为 1/{frames}，或省略")
         return 1, frames, errs
     if not (isinstance(start, int) and not isinstance(start, bool)):
@@ -470,7 +472,10 @@ def _nonempty_str(value: object) -> bool:
 
 
 def read_stream(path: Path) -> tuple[dict, list[dict]]:
-    text = Path(path).read_text(encoding="utf-8")
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise StreamError(f"读取观测流失败: {e}") from e
     lines = text.splitlines()
     if not lines:
         raise StreamError("观测流为空")
@@ -561,10 +566,19 @@ def validate_stream(
                     errs.append("header.input.sha256 与输入文件实际 SHA-256 不符")
         else:
             errs.append("header.input.file 必须是非空字符串")
-        if inp.get("start_frame") != start or inp.get("end_frame") != end:
+        inp_start, inp_end = inp.get("start_frame"), inp.get("end_frame")
+        if not (_is_int(inp_start) and _is_int(inp_end)):
+            errs.append("header.input.start_frame/end_frame 必须是 int")
+        elif inp_start != start or inp_end != end:
             errs.append(f"header.input 帧范围应为 {start}..{end}")
-    if header.get("frames") != len(frames):
-        errs.append(f"header.frames={header.get('frames')!r} 与帧记录数 {len(frames)} 不符")
+    if not isinstance(frames, list):
+        errs.append("frames 必须是列表")
+        return errs
+    hdr_frames = header.get("frames")
+    if not _is_int(hdr_frames):
+        errs.append("header.frames 必须是 int")
+    elif hdr_frames != len(frames):
+        errs.append(f"header.frames={hdr_frames!r} 与帧记录数 {len(frames)} 不符")
     if len(frames) != expected:
         errs.append(f"帧记录数 {len(frames)} 与有效帧数 {expected} 不符")
     if header.get("mapping_version") != obs.get("mapping_version"):
@@ -586,9 +600,6 @@ def validate_stream(
                     errs.append("movie_slice 的 alignment.pre_roll_frames 必须为 0")
     elif isinstance(scenario.get("oracle_alignment"), dict) and scenario["oracle_alignment"].get("pre_roll_frames", 0) != 0:
         errs.append("场景登记了非零 oracle_alignment，header 缺 alignment")
-    if not isinstance(frames, list):
-        errs.append("frames 必须是列表")
-        return errs
     for idx, fr in enumerate(frames, start=1):
         if not isinstance(fr, dict):
             errs.append(f"帧记录 {idx} 必须是 JSON 对象")

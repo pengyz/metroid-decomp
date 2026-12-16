@@ -431,3 +431,60 @@ def test_compare_cli_exit_codes_0_1_2(tmp_path):
     assert run_compare(o, i) == 1
     i.write_text("not json\n", encoding="utf-8")
     assert run_compare(o, i) == 2
+
+
+def test_window_data_mismatch_fails_even_within_shift():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    tol = tol_doc(2)
+    h = mk_header(obs, sc, 10)
+    o = [
+        {"kind": "frame", "frame": f, "state": {"flow.mode": "title"},
+         "events": ([{"type": "game_mode_changed", "data": {"mode": "game"}}] if f == 5 else [])}
+        for f in range(1, 11)
+    ]
+    i = [
+        {"kind": "frame", "frame": f, "state": {"flow.mode": "title"},
+         "events": ([{"type": "game_mode_changed", "data": {"mode": "title"}}] if f == 6 else [])}
+        for f in range(1, 11)
+    ]
+    out = compare.compare_streams(h, o, h, i, sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["category"] == "event_mismatch"
+
+
+def test_window_first_failure_frame_uses_failing_pair():
+    ok, reason, frame = compare._match_event_pairs_detail(
+        [(4, {"mode": "game"}), (8, {"mode": "game"})],
+        [(4, {"mode": "game"}), (10, {"mode": "game"})],
+        1,
+    )
+    assert not ok and reason == "phase_tolerance_exceeded" and frame == 8
+
+
+
+def test_earliest_divergence_selected_across_types_and_frames():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = base_scenario()
+    tol = tol_doc(2)
+    h = mk_header(obs, sc, 10)
+
+    def fr(event_frame, state_at_5):
+        return [
+            {
+                "kind": "frame",
+                "frame": f,
+                "state": {"flow.mode": "game" if (f == 5 and state_at_5) else "title"},
+                "events": (
+                    [{"type": "game_mode_changed", "data": {"mode": "game"}}]
+                    if f == event_frame
+                    else []
+                ),
+            }
+            for f in range(1, 11)
+        ]
+
+    out = compare.compare_streams(h, fr(2, False), h, fr(3, True), sc, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 2
+    assert out.first_divergence["category"] == "event_mismatch"

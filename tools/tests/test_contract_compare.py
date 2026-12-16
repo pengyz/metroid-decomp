@@ -189,3 +189,62 @@ def test_report_contains_required_fields():
     assert rep["status"] == "pass"
     assert s["id"] in report.summary_text(rep)
     json.dumps(rep, ensure_ascii=False)
+
+
+def test_first_divergence_frame_is_first_mismatching_event_not_list_head():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario()
+    h = header(s, mapping_version=obs["mapping_version"])
+    o = frames_for(
+        2,
+        {"flow.mode": "title"},
+        {
+            1: [{"type": "game_mode_changed", "data": {"mode": "title"}}],
+            2: [{"type": "game_mode_changed", "data": {"mode": "title"}}],
+        },
+    )
+    i = frames_for(
+        2,
+        {"flow.mode": "title"},
+        {
+            1: [{"type": "game_mode_changed", "data": {"mode": "title"}}],
+            2: [{"type": "game_mode_changed", "data": {"mode": "game"}}],
+        },
+    )
+    out = compare.compare_streams(h, o, h, i, s, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 2
+
+
+def test_first_divergence_frame_for_extra_event_uses_extra_frame():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario()
+    h = header(s, mapping_version=obs["mapping_version"])
+    ev = [{"type": "game_mode_changed", "data": {"mode": "title"}}]
+    o = frames_for(2, {"flow.mode": "title"}, {1: ev})
+    i = frames_for(2, {"flow.mode": "title"}, {1: ev, 2: ev})
+    out = compare.compare_streams(h, o, h, i, s, obs, tol)
+    assert out.result == "diverge"
+    assert out.first_divergence["frame"] == 2
+    assert out.first_divergence["category"] == "event_mismatch"
+
+
+def test_event_order_reversal_reason_is_exact():
+    ok, reason = compare._match_event_pairs(
+        [(1, {"mode": "a"}), (2, {"mode": "b"})],
+        [(2, {"mode": "a"}), (1, {"mode": "b"})],
+        3,
+    )
+    assert not ok
+    assert reason == "order_reversed"
+
+
+def test_error_report_contains_errors_field():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario()
+    h = header(s, mapping_version=obs["mapping_version"])
+    f = frames_for(2, {"flow.mode": "title"})
+    out = compare.compare_streams(dict(h, profile="bogus"), f, h, f, s, obs, tol)
+    assert out.result == "error" and out.errors
+    rep = report.build_report(s["id"], out, oracle_header=h, impl_header=h, commands=[])
+    assert rep["status"] == "error" and rep["errors"]

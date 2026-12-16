@@ -41,32 +41,63 @@ def _data_equal(a: object, b: object) -> bool:
     return schema.canonical_json(a) == schema.canonical_json(b)
 
 
-def _match_event_pairs(
+def _match_event_pairs_detail(
     oracle_pairs: list[tuple[int, dict]],
     impl_pairs: list[tuple[int, dict]],
     max_shift: int,
-) -> tuple[bool, str | None]:
-    """按出现次序一对一匹配两侧同类事件（规格 §5.3）。
+) -> tuple[bool, str | None, int | None]:
+    """按出现次序一对一匹配两侧同类事件（规格 §5.3），并返回首个失败帧。
 
-    返回 (ok, reason)：长度不等 → event_mismatch；帧差超限 →
-    phase_tolerance_exceeded；相对次序反转 → order_reversed；data 不等 →
-    event_mismatch。
+    长度不等 → event_mismatch；帧差超限 → phase_tolerance_exceeded；
+    相对次序反转 → order_reversed；data 不等 → event_mismatch。
     """
     if len(oracle_pairs) != len(impl_pairs):
-        return False, "event_mismatch"
+        idx = min(len(oracle_pairs), len(impl_pairs))
+        extra = oracle_pairs[idx] if idx < len(oracle_pairs) else impl_pairs[idx]
+        return False, "event_mismatch", int(extra[0])
     for (of, _), (imf, _) in zip(oracle_pairs, impl_pairs):
         if abs(int(of) - int(imf)) > int(max_shift):
-            return False, "phase_tolerance_exceeded"
+            return False, "phase_tolerance_exceeded", min(int(of), int(imf))
     for k in range(len(oracle_pairs)):
         for kp in range(k + 1, len(oracle_pairs)):
             so = int(oracle_pairs[k][0]) - int(oracle_pairs[kp][0])
             si = int(impl_pairs[k][0]) - int(impl_pairs[kp][0])
             if so * si < 0:
-                return False, "order_reversed"
-    for (_, od), (_, idd) in zip(oracle_pairs, impl_pairs):
+                frames = (
+                    int(oracle_pairs[k][0]),
+                    int(oracle_pairs[kp][0]),
+                    int(impl_pairs[k][0]),
+                    int(impl_pairs[kp][0]),
+                )
+                return False, "order_reversed", min(frames)
+    for (of, od), (imf, idd) in zip(oracle_pairs, impl_pairs):
         if not _data_equal(od, idd):
-            return False, "event_mismatch"
-    return True, None
+            return False, "event_mismatch", min(int(of), int(imf))
+    return True, None, None
+
+
+def _match_event_pairs(
+    oracle_pairs: list[tuple[int, dict]],
+    impl_pairs: list[tuple[int, dict]],
+    max_shift: int,
+) -> tuple[bool, str | None]:
+    """兼容包装：只返回 (ok, reason)。"""
+    ok, reason, _ = _match_event_pairs_detail(oracle_pairs, impl_pairs, max_shift)
+    return ok, reason
+
+
+def _strict_event_failure_frame(
+    oracle_pairs: list[tuple[int, dict]], impl_pairs: list[tuple[int, dict]]
+) -> int:
+    """严格事件比对中首个不一致事件的帧号（两侧都无则 0）。"""
+    for idx in range(max(len(oracle_pairs), len(impl_pairs))):
+        if idx >= len(oracle_pairs) or idx >= len(impl_pairs):
+            extra = impl_pairs[idx] if idx < len(impl_pairs) else oracle_pairs[idx]
+            return int(extra[0])
+        (of, od), (imf, idd) = oracle_pairs[idx], impl_pairs[idx]
+        if int(of) != int(imf) or not _data_equal(od, idd):
+            return min(int(of), int(imf))
+    return 0
 
 
 def _normalized_alignment(header: dict) -> dict:
@@ -300,7 +331,7 @@ def compare_streams(
         )
         if not strict_ok:
             event_ok = False
-            first_frame = strict_o[0][0] if strict_o else (strict_i[0][0] if strict_i else 0)
+            first_frame = _strict_event_failure_frame(strict_o, strict_i)
             divergences.append(
                 {
                     "frame": first_frame,
@@ -323,7 +354,9 @@ def compare_streams(
                 for f, d in i_pairs
                 if seg["from_frame"] <= f <= seg["to_frame"]
             ]
-            ok, reason = _match_event_pairs(w_o, w_i, w.get("max_shift_frames", 0))
+            ok, reason, fail_frame = _match_event_pairs_detail(
+                w_o, w_i, w.get("max_shift_frames", 0)
+            )
             if not ok:
                 event_ok = False
                 category = (
@@ -331,10 +364,8 @@ def compare_streams(
                     if reason == "phase_tolerance_exceeded"
                     else "event_mismatch"
                 )
-                first_frame = (
-                    w_o[0][0]
-                    if w_o
-                    else (w_i[0][0] if w_i else seg["from_frame"])
+                first_frame = fail_frame if fail_frame is not None else (
+                    w_o[0][0] if w_o else (w_i[0][0] if w_i else seg["from_frame"])
                 )
                 divergences.append(
                     {

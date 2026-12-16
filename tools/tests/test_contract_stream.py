@@ -166,3 +166,30 @@ def test_stream_sha256_is_deterministic_and_canonical():
     fs3 = frames()
     fs3[0]["state"]["flow.mode"] = "game"
     assert schema.stream_sha256(h, fs3) != s1
+
+
+def test_read_stream_wraps_io_and_encoding_errors(tmp_path):
+    with pytest.raises(schema.StreamError):
+        schema.read_stream(tmp_path / "missing.jsonl")
+    bad = tmp_path / "bad_utf8.jsonl"
+    bad.write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(schema.StreamError):
+        schema.read_stream(bad)
+
+
+def test_validate_stream_rejects_bool_or_float_frame_fields():
+    obs, _, _ = schema.load_manifests(ROOT / "data/contract")
+    sc = scenario(1)
+    fs = frames(1)
+    good = header(obs, sc)
+    assert schema.validate_stream(good, fs, sc, obs) == []
+    for bad in (True, 1.0):
+        assert schema.validate_stream(dict(good, frames=bad), fs, sc, obs)
+        assert schema.validate_stream(
+            dict(good, input=dict(good["input"], start_frame=bad)), fs, sc, obs
+        )
+        assert schema.validate_stream(
+            dict(good, input=dict(good["input"], end_frame=bad)), fs, sc, obs
+        )
+    # 非 list 的 frames 不崩溃，返回结构化错误
+    assert schema.validate_stream(good, None, sc, obs)
