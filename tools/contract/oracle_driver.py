@@ -194,7 +194,7 @@ def build_capture_lua(
         value = int(str(fx["value"]), 16)
         lines.append(f"fx[#fx+1]={{f={frame},a=0x{addr:x},v={value}}}")
     lines.append(
-        f"local out=io.open({json.dumps(out_jsonl_win_path)},\"w\")"
+        f"local out=io.open({json.dumps(out_jsonl_win_path)},\"a\")"
     )
     has2 = bool(inputs.joy2)
     body = [
@@ -242,7 +242,12 @@ def run_fceux_lua(
         raise RuntimeError(f"ROM 不存在: {rom}")
     if hashlib.sha256(rom.read_bytes()).hexdigest() != ROM_SHA256:
         raise RuntimeError("ROM SHA-256 不符")
-    exe = fceux_capture._find_fceux(str(fceux_exe) if fceux_exe else None)
+    try:
+        exe = fceux_capture._find_fceux(str(fceux_exe) if fceux_exe else None)
+    except SystemExit as exc:
+        # fceux_capture._find_fceux 以 SystemExit 报缺工具；这里转 RuntimeError，
+        # 让 capture-oracle / run 按「采集失败 → 退 2 / error 报告」处理。
+        raise RuntimeError(str(exc)) from None
     if hashlib.sha256(exe.read_bytes()).hexdigest() != fceux_capture.FCEUX_SHA:
         raise RuntimeError("FCEUX SHA-256 不符")
     if not shutil.which("xvfb-run") or not shutil.which("wine"):

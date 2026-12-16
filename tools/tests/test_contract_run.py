@@ -128,3 +128,28 @@ def test_run_scenario_passes_normalized_case_manifest(monkeypatch, tmp_path):
     rc, rep = R.run_scenario(sc, obs, tol, runs=1, out_root=tmp_path,
                              scenarios_path=manifest)
     assert "manifest" in seen and rc == 0 and rep["result"] == "match"
+
+
+def test_run_reports_error_when_capture_raises_systemexit(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
+    mv = obs["mapping_version"]
+    sc = {"id": "t-sysexit", "tier": "T2", "profile": "fidelity",
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
+          "observe_fields": ["flow.mode"], "observe_events": [],
+          "checkpoints": [2], "tolerance_ids": []}
+
+    def fake_oracle(scenario, obs_, out_dir):
+        raise SystemExit("找不到 FCEUX 2.2.3（用 --fceux 指定）")
+
+    def fake_impl(scenario, obs_, out_dir, **kw):
+        p = Path(out_dir) / "impl.jsonl"
+        _write_stream(p, scenario, mv)
+        return p
+
+    monkeypatch.setattr(R, "capture_oracle_for", fake_oracle)
+    monkeypatch.setattr(R, "capture_impl_for", fake_impl)
+    rc, rep = R.run_scenario(sc, obs, tol, runs=1, out_root=tmp_path)
+    assert rc == 2 and rep["result"] == "error"
+    assert any("FCEUX" in e for e in rep.get("errors", []))
+    assert (tmp_path / "t-sysexit" / "report.json").is_file()

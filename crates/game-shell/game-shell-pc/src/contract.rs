@@ -8,7 +8,14 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+use game_core::enemy::state::EnemyStatus;
+use game_core::samus::state::SamusStatus;
 use game_core::state::Manager;
+
+/// 标题相位：密码输入/校验失败/结局（`title/bridge.rs:200-233`、`ending` 入口）。
+const TITLE_ROUTINE_PASSWORD_ENTRY: u8 = 0x19;
+const TITLE_ROUTINE_PASSWORD_FAILED: u8 = 0x18;
+const TITLE_ROUTINE_ENDING: u8 = 0x1D;
 
 /// 默认场景清单（相对当前工作目录 = 仓库根）。
 pub const DEFAULT_SCENARIOS_PATH: &str = "data/contract/scenarios.json";
@@ -524,6 +531,8 @@ struct Snapshot {
     enemy_status: [u8; 6],
     enemy_type: [u8; 6],
     item_total: u16,
+    /// `NumberOfUniqueItems` 原始字节计数（事件触发按原始字节增长，见 oracle_adapter）。
+    item_raw: u8,
     sfx_used: [u8; 3],
 }
 
@@ -557,7 +566,8 @@ fn snapshot(mem: &mut Manager) -> Snapshot {
         enemy_status[slot as usize] = e.status_raw();
         enemy_type[slot as usize] = e.enemy_type();
     }
-    let item_total = (mem.unique_item_count() / 2) as u16;
+    let item_raw = mem.unique_item_count();
+    let item_total = (item_raw / 2) as u16;
     let sfx_used = [
         mem.sfx_channel_used(0),
         mem.sfx_channel_used(1),
@@ -578,6 +588,7 @@ fn snapshot(mem: &mut Manager) -> Snapshot {
         enemy_status,
         enemy_type,
         item_total,
+        item_raw,
         sfx_used,
     }
 }
@@ -599,7 +610,9 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
         }
         match eid {
             "ending_reached" => {
-                let holds = |s: &Snapshot| s.title_routine == 0x1D && s.at_ending;
+                let holds = |s: &Snapshot| {
+                    s.title_routine == TITLE_ROUTINE_ENDING && s.at_ending
+                };
                 if holds(cur) && !prev.is_some_and(holds) {
                     out.push(event_json(eid, &format!("{{\"ending_kind\":{}}}", cur.ending_kind)));
                 }
@@ -632,7 +645,12 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     let before = p.status;
                     let after = cur.status;
-                    let in_jump = |s: u8| s == 2 || s == 6;
+                    let in_jump = |s: u8| {
+                        matches!(
+                            SamusStatus::from_u8(s),
+                            Some(SamusStatus::Jump | SamusStatus::JumpUp)
+                        )
+                    };
                     if !in_jump(before) && in_jump(after) {
                         out.push(event_json(eid, &format!("{{\"player_status\":{after}}}")));
                     }
@@ -649,7 +667,12 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     let before = p.status;
                     let after = cur.status;
-                    let is_dead = |s: u8| s == 7 || s == 8;
+                    let is_dead = |s: u8| {
+                        matches!(
+                            SamusStatus::from_u8(s),
+                            Some(SamusStatus::Dead | SamusStatus::Dead2)
+                        )
+                    };
                     if !is_dead(before) && is_dead(after) {
                         out.push(event_json(eid, "{}"));
                     }
@@ -657,8 +680,11 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
             }
             "enemy_killed" => {
                 if let Some(p) = prev {
+                    let explode = EnemyStatus::Explode;
                     for slot in 0..6 {
-                        if p.enemy_status[slot] != 3 && cur.enemy_status[slot] == 3 {
+                        if EnemyStatus::from_byte(p.enemy_status[slot]) != explode
+                            && EnemyStatus::from_byte(cur.enemy_status[slot]) == explode
+                        {
                             out.push(event_json(
                                 eid,
                                 &format!("{{\"enemy_type\":{}}}", cur.enemy_type[slot]),
@@ -669,7 +695,7 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
             }
             "item_collected" => {
                 if let Some(p) = prev {
-                    if cur.item_total > p.item_total {
+                    if cur.item_raw > p.item_raw {
                         out.push(event_json(eid, &format!("{{\"total\":{}}}", cur.item_total)));
                     }
                 }
@@ -690,8 +716,8 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     let before = p.title_routine;
                     let after = cur.title_routine;
-                    if before == 0x19 && after != 0x19 {
-                        if after == 0x18 {
+                    if before == TITLE_ROUTINE_PASSWORD_ENTRY && after != before {
+                        if after == TITLE_ROUTINE_PASSWORD_FAILED {
                             out.push(event_json(eid, "{\"accepted\":false}"));
                         } else if cur.mode == "game" {
                             out.push(event_json(eid, "{\"accepted\":true}"));
@@ -942,5 +968,107 @@ mod tests {
         assert!(load_scenario(&path, "bad").is_err());
         assert!(load_scenario(&path, "missing").is_err());
         let _ = std::fs::remove_file(&path);
+    }
+
+    fn base_snapshot() -> Snapshot {
+        Snapshot {
+            mode: "game",
+            title_routine: 0x01,
+            ending_kind: 0,
+            at_ending: false,
+            health: 0,
+            x: 0,
+            y: 0,
+            status: SamusStatus::Stand.to_byte(),
+            area: 0,
+            room: 0,
+            projectiles: [0; 3],
+            enemy_status: [0; 6],
+            enemy_type: [0; 6],
+            item_total: 0,
+            item_raw: 0,
+            sfx_used: [0; 3],
+        }
+    }
+
+    fn event_types(events: &[String]) -> Vec<String> {
+        events
+            .iter()
+            .map(|e| {
+                parse_json(e)
+                    .unwrap()
+                    .get("type")
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn room_entered_requires_game_mode_and_prev() {
+        let spec = spec_case();
+        let mut prev = base_snapshot();
+        let mut cur = base_snapshot();
+        cur.room = 9;
+        // 同样 room 变化：标题模式下不产生 room_entered
+        prev.mode = "title";
+        cur.mode = "title";
+        assert!(event_types(&detect_events(&spec, Some(&prev), &cur)).is_empty());
+        prev.mode = "game";
+        cur.mode = "game";
+        assert_eq!(
+            event_types(&detect_events(&spec, Some(&prev), &cur)),
+            vec!["room_entered"]
+        );
+        // 首帧（无 prev）不触发 room_entered
+        assert!(event_types(&detect_events(&spec, None, &cur)).is_empty());
+    }
+
+    #[test]
+    fn enemy_killed_covers_last_slot_and_reports_type() {
+        let spec = spec_case();
+        let prev = base_snapshot();
+        let mut cur = base_snapshot();
+        cur.enemy_status[5] = EnemyStatus::Explode.to_byte();
+        cur.enemy_type[5] = 0x42;
+        let events = detect_events(&spec, Some(&prev), &cur);
+        assert_eq!(event_types(&events), vec!["enemy_killed"]);
+        let data = parse_json(&events[0]).unwrap().get("data").unwrap().clone();
+        assert_eq!(data.get("enemy_type").and_then(|v| v.as_i64()), Some(0x42));
+    }
+
+    #[test]
+    fn ending_reached_fires_on_first_frame_and_jump_uses_status_enum() {
+        let spec = spec_case();
+        let mut cur = base_snapshot();
+        cur.title_routine = TITLE_ROUTINE_ENDING;
+        cur.at_ending = true;
+        assert!(event_types(&detect_events(&spec, None, &cur)).contains(&"ending_reached".into()));
+        let prev = base_snapshot();
+        let mut cur = base_snapshot();
+        cur.status = SamusStatus::JumpUp.to_byte();
+        assert_eq!(
+            event_types(&detect_events(&spec, Some(&prev), &cur)),
+            vec!["player_jumped"]
+        );
+        let mut cur = base_snapshot();
+        cur.status = SamusStatus::Dead.to_byte();
+        assert!(event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into()));
+    }
+
+    #[test]
+    fn item_collected_uses_raw_byte_increase() {
+        let spec = spec_case();
+        let mut prev = base_snapshot();
+        let mut cur = base_snapshot();
+        prev.item_raw = 2;
+        cur.item_raw = 3;
+        cur.item_total = 1;
+        assert_eq!(
+            event_types(&detect_events(&spec, Some(&prev), &cur)),
+            vec!["item_collected"]
+        );
     }
 }

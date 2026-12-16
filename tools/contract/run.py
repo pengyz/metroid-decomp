@@ -216,7 +216,7 @@ def cmd_capture_oracle(args: argparse.Namespace) -> int:
         stream_path = oracle_driver.capture_oracle(
             args.scenario, data_dir=data_dir, out_dir=out_dir
         )
-    except Exception as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
         print(f"oracle 采集失败: {e}", file=sys.stderr)
         return 2
     target = out_dir or ROOT / "analysis" / "contract" / args.scenario
@@ -389,7 +389,7 @@ def run_scenario(
                         "input_sha256": {f"{side}_stream": entry["sha256"]},
                     }
                 )
-        except Exception as e:  # noqa: BLE001 - 采集失败统一进 error 报告
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - 采集失败统一进 error 报告
             errors.append(f"{side} 采集失败: {e}")
 
     for side in ("oracle", "impl"):
@@ -481,7 +481,7 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
         if path != out_path:
             out_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
         frames = max(0, sum(1 for _ in out_path.open(encoding="utf-8")) - 1)
-    except Exception as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
         print(f"impl 采集失败: {e}", file=sys.stderr)
         return 2
     print(f"impl 观测流: {out_path}（{frames} 帧）")

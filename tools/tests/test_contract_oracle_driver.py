@@ -82,3 +82,23 @@ def test_read_raw_jsonl_roundtrip(tmp_path):
     assert len(raws) == 1 and raws[0].frame == 1
     assert raws[0].read_u8(0x10) == 0x10 and raws[0].read_u8(0x030D) == 0x20
     assert raws[0].wram == {}
+
+
+def test_run_fceux_lua_converts_missing_fceux_systemexit_to_runtime_error(monkeypatch, tmp_path):
+    import fceux_capture
+
+    rom = tmp_path / "rom" / "Metroid (USA).nes"
+    rom.parent.mkdir(parents=True)
+    rom.write_bytes(b"fake-rom")
+    monkeypatch.setattr(D, "ROM_SHA256", hashlib.sha256(b"fake-rom").hexdigest())
+
+    def raise_systemexit(_override):
+        raise SystemExit("找不到 FCEUX 2.2.3（用 --fceux 指定）")
+
+    monkeypatch.setattr(fceux_capture, "_find_fceux", raise_systemexit)
+    try:
+        D.run_fceux_lua("local x = 1", repo_root=tmp_path)
+    except RuntimeError as exc:
+        assert "FCEUX" in str(exc)
+    else:
+        raise AssertionError("缺 FCEUX 应转 RuntimeError")
