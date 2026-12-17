@@ -24,7 +24,7 @@
 6. **武器**：
    - 光束：普通（长束 gear `LONG_BEAM=0x04`：`CheckBulletStat` 跳过 DieDelay 递减（子弹不因寿命消失），并置 `has_beam_sfx|=0x80`（音频语义位，S6 消费））、波束（`WAVE_BEAM=0x40` 且非导弹模式→status 2）、冰束（`ICE_BEAM=0x80` 且非导弹模式→status 3、`has_beam_sfx|=1`）；判定顺序与互斥按 §4.5。
    - 导弹：`MissileToggle` 模式；`SearchOpenSamusProjectileslot` 只在 `missile_mode==false` 或找到的空槽为槽 0 时返回“可开火”；因此导弹模式下槽 0 被占（首空槽为槽 1/2）时整次开火退出（**不落普通/波/冰弹、不消耗**；见 §4.5 的 R-WM 与【2026-12-17 更正】）；仅首空槽为槽 0 时发导弹；`MissileCount` 递减、归零退出模式、`SelectSamusPalette` 语义（颜色呈现属 S6/呈现层，仅保留状态切换）；`DieDelay=0xFF`。
-   - 炸弹：`gear BOMBS=0x01` + FIRE 沿 + `speedY==0` + `onElevator==0` + 空槽（D/E/F 顺序）→放置；倒计时（仅奇数帧减少 `DieDelay` 0x18→0）→爆炸 5 相位炸瓦；可炸瓦 Brinstar `[0x80,0x98)` / 其他非 Tourian 区域 `[0x70,0x98)`（`0x98–0x9F` 不炸）；`BombExplode` 槽保持到动画 `FrameNone` 后下一 tick 清槽（S1 固定模型 22 tick，见 §4.5）。
+   - 炸弹：`gear BOMBS=0x01` + FIRE 沿 + `speedY==0` + `onElevator==0` + 空槽（D/E/F 顺序）→放置；倒计时（仅奇数帧减少 `DieDelay` 0x18→0）→爆炸 5 相位炸瓦；可炸瓦 Brinstar `[0x80,0x98)` / 其他非 Tourian 区域 `[0x70,0x98)`（`0x98–0x9F` 不炸；S1 起始房仅实现 Brinstar 阈值，其他区阈值/门 0x4E 归 S2）；`BombExplode` 槽保持到动画 `FrameNone` 后下一 tick 清槽（S1 固定模型 22 tick，见 §4.5）。
    - 投射物：3 槽语义等价 `Projectile` 值对象（不暴露机器布局）；状态：`Empty/NormalBeam/WaveBeam/IceBeam/Exploding/BombPlaced/BombCountdown/BombExplode/Missile`；出屏清槽、撞瓦爆炸、撞敌引爆、波/冰穿瓦规则按 ROM（`DIVERGENCES 0xD522` 校正，见 §4.5 与 §7）。
    - 瓦片破坏结果是 S1 模拟输出（`Sim::destroyed_tiles()` 语义集合/列表，纯函数测试）；不改变 `RoomLayout` 持久化/呈现（S2）。
 7. **新生命初始化**：`Player::reset_to_new_life()` 语义（位置 (128,176)、health=300、`facing=Right`、速度/弹槽/能力/受击状态清零、输入锁与阶段 1 `new_ready` 一致），供 S5 调用。

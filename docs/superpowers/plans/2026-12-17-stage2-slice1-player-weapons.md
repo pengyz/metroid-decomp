@@ -230,7 +230,7 @@ impl WeaponSystem {
 - [x] Step 2: 写失败测试（开火/槽/模式/炸瓦/炸弹/ROM 纠正，逐用例）；确认失败。
 - [x] Step 3: 实现 `projectile.rs`/`weapons.rs` 与 `PlayerTick` 意图/`Sim` 接入（帧序：解码→`update_projectiles`→`Player::tick` 意图→`fire`/`place_bomb`→`check_missile_toggle`；同 tick 新弹不移动）。
 - [x] Step 4: `cargo test -p game-sim`/`--workspace`；`gates/cli.py check`；关键分支变异自检。
-- [ ] Step 5: 提交草稿分支 `wp2-task4-weapons`（`feat(sim): 武器/投射物/炸弹与模式切换语义`），派独立复核 `v-wp23-weapons`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task4-weapons`（`feat(sim): 武器/投射物/炸弹与模式切换语义`），派独立复核 `v-wp23-weapons`；pass 后合入 master 并记账（`7cd749ca`/`f69a0bb2`，首轮 fail B1/B2 → `a702ba23`/`34106a71`，第二轮 pass，findings §4.1–4.2）。
 
 ### Task 5: `Sim` 组合与 tick 顺序、访问器、`provisions` 语义 setter 与 `tests/s1` 回归
 
