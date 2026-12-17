@@ -275,7 +275,7 @@ impl WeaponSystem {
 - [x] Step 2: 写失败测试（provisions 解析/投影/事件/回归）；确认失败。
 - [x] Step 3: 实现 `contract.rs`/`modern.rs` 修改；`cargo test -p game-shell-pc`；`cargo build --release -p game-shell-pc`。
 - [x] Step 4: 本地小场景/临时 scenarios 人工核对 provisions 生效（oracle vs impl 同帧）与 legacy 拒绝（run.py 退 2）；`gates/cli.py check`；`pytest tools/tests/test_contract_*.py`。
-- [ ] Step 5: 提交草稿分支 `wp2-task6-shell`，派独立复核 `v-wp24-shell`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task6-shell`，派独立复核 `v-wp24-shell`；pass 后合入 master 并记账。
 
 ### Task 7: `s2-s1-*` 场景 oracle 实测、T2 全绿与回归
 
