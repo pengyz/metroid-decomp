@@ -1,6 +1,6 @@
 # 阶段 2 切片 S1 规格：玩家与武器（动作/物理/受击/能量/死亡 → 光束/导弹/炸弹/投射物）
 
-> 状态：已按独立复核 `v-spec2-s1` 两轮阻断项（B1–B8 及第二轮残留 B3/B7/B8、非阻断）修订（2026-12-17）；待重审 `v-spec2-s1`。
+> 状态：已按独立复核 `v-spec2-s1` 三轮阻断项（B1–B8、第二轮残留 B3/B7/B8、第三轮 B7 相位残留及非阻断）修订（2026-12-17）；待重审 `v-spec2-s1`。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md) §3–§4、[现代化等价重写开发规划（阶段 0–4）](../design/modern-rewrite-development-plan.md) §5 切片 S1。
 > 前序：[阶段 1 规格](modern-kernel-foundation.md)、[表现层契约测试台规格](presentation-contract.md)、[旧核心退役账本](../design/legacy-retirement-ledger.md) §3/§9。
 > 规范性行为来源（旧核心冻结只读 + ROM 取证；本规格只固化范围、边界、契约扩展与偏离/纠正项，未列出的逐帧细节以这些取证与旧核心函数为规范来源，实施时逐函数对照并写等价测试）：
@@ -42,7 +42,7 @@
 
 1. §6 契约扩展（字段/事件/`provisions`/场景/工具）实现，`pytest tools/tests/test_contract_*.py` 全绿；`run.py check` 通过且 `mapping_version` 已按新清单重算。
 2. 新增 `s2-s1-*` T2 场景在 `--kernel modern` 下 `run.py run <id> --kernel modern --runs 3` 全 `match`（无 not_covered/diverge/error）；既有 s1-* 4 场景与阶段 0 场景在按新 `mapping_version` 重采 oracle 后回归结果不变（`status`/`first_divergence`/`not_covered`/观察值不变；流 sha 因 header `mapping_version` 变化须记录新值并在 findings 说明）；legacy 11 场景语义结果不变（`player_shot` 计数不变）。
-3. 门禁：`cargo test --workspace` 全绿并更新 `rust_test_count` 基线（只升不降，带说明）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（无新增 FAIL；SKIP/TOLERATED 为既有项并如实披露）；`architecture-boundary` strict=0、legacy 基线不增；`dependency-direction` 0 违例；`gates/cli.py l4` 不回退（如实记录）；`gates/cli.py all` 的既存失败如实披露不扩增。
+3. 门禁：`cargo test --workspace` 全绿并更新 `rust_test_count` 基线（只升不降，带说明）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（PASS=26 为阶段 1 收口后基线；阶段 0 历史读数 PASS=25，勿混；无新增 FAIL；SKIP/TOLERATED 为既有项并如实披露）；`architecture-boundary` strict=0、legacy 基线不增；`dependency-direction` 0 违例；`gates/cli.py l4` 不回退（如实记录）；`gates/cli.py all` 的既存失败如实披露不扩增。
 4. 每个 WP 独立 verifier `verdict=pass` 记录入 `docs/findings/stage2-slice1-player-weapons.md`；切片出口另派 `v-stage2-s1-exit` 按本 §1.3 与 §8 逐条复核。
 5. 旧核心 `crates/game-core` 不改；`docs/design/legacy-retirement-ledger.md` 按实测更新 S1 项；新内核公共 API 不破坏旧核心 1553 测试与 legacy 路径。
 6. T1 any%（`t1-any-6725m` 整片 28,690 帧）与 S1 可达子集：如实记录 oracle 输入路径与第一分歧，不伪造通关；S1 未到结局的缺口登记在 findings/规格。
@@ -163,7 +163,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 ### 4.5 武器与开火（R-WB/R-WM）
 
-- 开火触发：`(changed|retrig)&shoot`（B 沿或连发），且动作/物理激活允许；每次触发一次 `FireSamusProjectile` 等价流程；找不到空槽→无动作（不产生事件、不消耗）。方向：`held.up` →向上（`fire_upwards`）否则向前（`fire_forwards`）；空中按 `DOWN+B` 不会向下（同旧 ROM/`shooting-aim-bugs`）；方向与 `facing`/`prev_held` 语义按旧 handler。开火/放置判定由 `Player::tick` 在**入口**（本 tick 任何位移之前）捕获 `origin = self.position`（旧 handler 的开火/放炸弹均在 `set_samus_data` 位移之前，取当时 `Samus.x/y`；`origin` 即该位置），返回 `FireRequest { direction, origin }` / `Option<PlaceBombRequest { origin }>` 意图；`Sim` 在玩家 tick 后交给 `WeaponSystem`（`Player` 不持有 `WeaponSystem`，见 §4.6）。新弹/炸弹的初始位置用 `request.origin` 加旧偏移表，不用 tick 结束后的 `player.position`。
+- 开火触发：`(changed|retrig)&shoot`（B 沿或连发），且动作/物理激活允许；每次触发一次 `FireSamusProjectile` 等价流程；找不到空槽→无动作（不产生事件、不消耗）。方向：`held.up` →向上（`fire_upwards`）否则向前（`fire_forwards`）；空中按 `DOWN+B` 不会向下（同旧 ROM/`shooting-aim-bugs`）。开火/放置判定由 `Player::tick` 在**旧 handler 相位**（本 tick 任何 `set_samus_data` 位移之前）求值：捕获 `origin = self.position`（位移前位置）、`facing`（**开火判定发生时的朝向**：旧 `samus_run` 地面径在转向写 `SAMUS_DIR` 之前开火，同 tick 后续转向不得改变该请求；其它动作按其 handler 顺序在各自转向后/无转向时取当时 facing），并求值炸弹放置门（`abilities` 含 BOMBS、**物理前** `speed_y == 0`、`!on_elevator`）；返回 `FireRequest { direction, facing, origin }` / 门真时 `Option<PlaceBombRequest { origin }>` 意图；`Sim` 在玩家 tick 后只把请求交给 `WeaponSystem`（`Player` 不持有 `WeaponSystem`，见 §4.6）。新弹/炸弹的初始位置用 `request.origin` 加旧偏移表，速度/偏移方向用 `request.facing`，不用 tick 结束后的 `player.position`/`player.facing`；`WeaponSystem::place_bomb` 不重查 post-tick `speed_y`/`on_elevator`（门已由请求存在性固化）。
 - **普通/波/冰**（`fire_forwards`/`upwards`）：
   - 空槽按 0,1,2 顺序找 `Empty`；找到后初始化：`status=NormalBeam`（旧 1）、`radius=2`、`DieDelay=0x0C`；
   - 波束：若 `abilities` 含 `WAVE_BEAM` 且 `!missile_mode` → `status=WaveBeam`（旧 2）、`WaveDir`（向前按 dir，向上=2）、`InstrTimer=0`、SFX 语义位；
@@ -187,8 +187,8 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 `Sim::tick(input: &InputFrame)` 在 Game 状态下按旧 `WorldUpdate` 等价顺序：
 1) 输入解码：`InputDecoder::decode(input.held)` 生成 `InputIntent`（Title 期也维护解码器状态与旧 `prev_held` 语义；物理激活门按 §3.3）；
 2) 投射物更新：`WeaponSystem::update_projectiles(&layout)` 更新既有投射物（旧 `UpdateSamusProjectiles` 槽 0→1→2；本 tick 新生成的不移动，直到下一 tick）；
-3) 玩家更新：`Player::tick(intent: &InputIntent, layout: &Layout) -> PlayerTick`（动作/物理/受击/无敌/死亡/重生；在 tick 入口先捕获 `origin = self.position`；返回本 tick 事件与 `fire: Option<FireRequest{direction, origin}>` / `place_bomb: Option<PlaceBombRequest{origin}>` 意图；不直接修改 `WeaponSystem`）；
-4) 武器处理：若 `PlayerTick` 含开火请求：`WeaponSystem::fire(request, &mut player, &mut events)`（以 `request.direction` 与 `request.origin`（位移前位置）生成/更新弹槽、波/冰/导弹/长束规则、消耗 missiles、导弹模式归零退出等；按旧 `FireSamusProjectile`）；若含放置请求：`WeaponSystem::place_bomb(request, &mut player, &mut events)`（以 `request.origin`（位移前位置）+ `y+4` 放炸弹；`abilities` BOMBS、`speed_y==0`、`!on_elevator`、空槽顺序检查、写 `BombPlaced`）；新弹本 tick 不再移动；
+3) 玩家更新：`Player::tick(intent: &InputIntent, layout: &RoomLayout) -> PlayerTick`（动作/物理/受击/无敌/死亡/重生；旧 handler 相位（位移前）捕获 `origin = self.position` 与开火时 `facing`、并求值炸弹放置门（BOMBS、物理前 `speed_y==0`、`!on_elevator`）；返回本 tick 事件与 `fire: Option<FireRequest{direction, facing, origin}>` / 门真时 `place_bomb: Option<PlaceBombRequest{origin}>` 意图；不直接修改 `WeaponSystem`）；
+4) 武器处理：若 `PlayerTick` 含开火请求：`WeaponSystem::fire(request, &mut player, &mut events)`（以 `request.direction`、`request.facing`（开火时朝向，不读 post-tick `player.facing`）与 `request.origin`（位移前位置）生成/更新弹槽、波/冰/导弹/长束规则、消耗 missiles、导弹模式归零退出等；按旧 `FireSamusProjectile`）；若含放置请求：`WeaponSystem::place_bomb(request, &mut player, &mut events)`（以 `request.origin`（位移前位置）+ `y+4` 放炸弹；资格已由请求存在性固化——不重查 post-tick `speed_y`/`on_elevator`/abilities，只做空槽顺序检查与状态写入、写 `BombPlaced`）；新弹本 tick 不再移动；
 5) `CheckMissileToggle`：tick 尾 `WeaponSystem::check_missile_toggle(intent, &mut player)`（`SELECT` 沿/retrig 且 `missiles>0` → `missile_mode ^= true`；下一 tick 生效；无其它副作用）；
 6) 事件汇总：本 tick 事件按产生收集，再按固定 `_EVENT_ORDER`（见 §5.2；阶段 1 `mode/ending/...` 保持）输出；每类同帧多槽事件至多一次（`player_shot`/`player_beam_fired`/`player_missile_fired`/`player_bomb_placed`）；
 7) `ModernObserver::observe(&Sim, &[GameEvent], sched_frame)` 在 `Sim::tick` 之后**只读**投影（只读状态，不应用 `provisions`）；`provisions` 由 `run_scripted_modern` 在本地帧 `F` 的 `tick` 之前调用 `apply_provisions(&mut sim, &provisions, frame)` 应用（见 §5.3；`run_scripted_modern(script, frames, provisions, observer)`）；
@@ -258,7 +258,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 ## 6. 契约工具改动清单
 
-- `tools/contract/schema.py`：`EVENT_CATEGORIES` 玩家动作增 `player_beam_fired`（其余 4 新事件类别已存在：`player_missile_fired`/`player_bomb_placed` 在玩家动作、`player_damaged` 在战斗）；`EVENT_IDS` 仅新增 `player_beam_fired` 1 项（其余 3 新事件在既有类别中）；`player_shot` 保留旧义；`validate_scenarios` 增 `provisions` 校验（§5.3；movie_slice 非空拒绝）；`validate_observation_map` 校验新字段/事件（`since:"s2"`, status verified, evidence）；`validate_stream`/`compare` 仍校验 `mapping_version == obs["mapping_version"]`，故 observation_map 扩展后**所有旧 oracle 流须按新 mapping_version 重采**（见 §1.3 #2）。
+- `tools/contract/schema.py`：`EVENT_CATEGORIES` 玩家动作增 `player_beam_fired`（其余 3 新事件类别已存在：`player_missile_fired`/`player_bomb_placed` 在玩家动作、`player_damaged` 在战斗）；`EVENT_IDS` 仅新增 `player_beam_fired` 1 项（其余 3 新事件在既有类别中）；`player_shot` 保留旧义；`validate_scenarios` 增 `provisions` 校验（§5.3；movie_slice 非空拒绝）；`validate_observation_map` 校验新字段/事件（`since:"s2"`, status verified, evidence）；`validate_stream`/`compare` 仍校验 `mapping_version == obs["mapping_version"]`，故 observation_map 扩展后**所有旧 oracle 流须按新 mapping_version 重采**（见 §1.3 #2）。
 - `tools/contract/oracle_adapter.py`：`_EVENT_ORDER` 新 15 项顺序（§5.2）；`detect_player_shot` 保持 0→非0；新增 `detect_player_beam_fired`(0→{1,2,3})、`detect_player_missile_fired`(0→11)、`detect_player_bomb_placed`(0→{5,8})、`detect_player_damaged`(health u16le 比上一帧严格下降→`{"health": current}`)；同帧多槽只一次；`DETECTOR_ADDRESSES` 补 `0x004D/0x0070/0x6878/0x6879/0x687A/0x010E`（弹槽 D0/E0/F0 已有）；`eval_field` 注册 5 个 derived getter：`player.action`（0..9 名；0x14..0x18/0xFF/bit7→standing；其他→other）、`player.facing`（0→right/1→left/其他→other）、`player.projectile_0/1/2`（status≤11 名；其他→other）；`capture_addresses` 仍跳过 derived；`detect_player_damaged` 的 prev 取上一帧 `player.health`（首帧缺→不触发）。
 - `tools/contract/oracle_driver.py`：`prepare_capture_inputs` 合并 `provisions` 为 fixtures：帧 `P+F`、地址映射（gear/missiles/max_missiles/missile_mode→u8，health→BCD 两字节写 `$0106/$0107`），追加在场景 fixtures 之后（同帧同址后写覆盖）；测试静态/帧值校验；场景含 provisions 但无 pre_roll 时仍 `P+F`（F≥1）。
 - `tools/contract/inputs.py`/`run.py`：`run --kernel legacy`/`capture-impl --kernel legacy` 遇含非空 `provisions` 场景 → 统一错误信息并退 2（`run.py` 前置检查；`normalize_scenario_for_impl` 保留 provisions；`--kernel modern` 照常）；`run.py check`/`list` 的清单校验覆盖 provisions。
@@ -291,7 +291,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 1. 规格/计划经 `v-spec2-s1` 独立复核 PASS（首轮 fail 的 B1–B8 + 非阻断已修订并重审 pass），计划勾选与文档一致；
 2. 契约扩展（§5）：`run.py check` 通过（新清单/mapping_version），`pytest tools/tests/test_contract_*.py` 全绿；旧 16 场景回归不变；
-3. 玩家动作/物理/输入/受击/无敌/死亡/重生：`cargo test --workspace` 全绿（含新增单测与变异自检记录），`rust_test_count` 基线只升不降；
+3. 玩家动作/物理/输入/受击/无敌/死亡/重生：`cargo test --workspace` 全绿（含新增单测与变异自检记录），`rust_test_count` 基线只升不降；开火/放炸弹相位：Run 转向同 tick 开火使用开火时（转向前）`request.facing`/`origin`，滚球落地/离地帧 B 键放置门按物理前 `speed_y`/`on_elevator` 判定（门假不产生请求；`WeaponSystem` 不重查 post-tick 值）；
 4. 武器/投射物/炸弹：单测+新 T2 `s2-s1-*` 场景 `run --kernel modern --runs 3` 全 match；`DIVERGENCES 0xD522` 与炸弹 gear 位按 ROM 纠正并登记旧核心差异；
 5. 旧核心不改；legacy 默认路径与既有 4 个 `s1-*`/阶段 0 场景不变；`architecture-boundary` strict=0、legacy 基线不增；`dependency-direction` 0；
 6. `gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1（或明确披露的既有项）；`l4`/`all` 读数如实记录；每 WP 独立 verifier pass 记录入 findings；切片出口 `v-stage2-s1-exit` pass；

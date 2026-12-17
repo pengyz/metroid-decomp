@@ -68,7 +68,7 @@
 
 **Files (Task 1):**
 - Modify: `crates/game-domain/src/player.rs`（`PlayerAction` 3→10 态（+7 变体）、`DamageSource` 三源（`EnemyBody`/`EnemyProjectile`/`SkreeProjectile`）等；domain 不写 raw 字节值，0..9→枚举、0x14..0x18/0xFF/bit7→Standing 的边界映射在 shell/oracle_adapter）
-- Create: `crates/game-domain/src/input.rs`（`InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }`；Task 3 的 `InputDecoder` 只依赖/产出它）
+- Modify: `crates/game-domain/src/input.rs`（该文件阶段 1 已存在，含 `Buttons`/`InputFrame`；保留既有类型，新增 `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }`；Task 3 的 `InputDecoder` 只依赖/产出它）
 - Create: `crates/game-domain/src/projectile.rs`（`ProjectileState`）
 - Modify: `crates/game-domain/src/event.rs`（`GameEvent` 增 `PlayerBeamFired`/`PlayerMissileFired`/`PlayerBombPlaced`/`PlayerDamaged{health: Health}`/`PlayerDied`；`PlayerShot` 保持旧变体）
 - Modify: `crates/game-domain/src/ability.rs`（`AbilitySet` 语义位保持；gear↔abilities 映射只在边界 `game-shell-pc/src/modern.rs`/`contract.rs` 实现：`abilities_from_gear`/`gear_from_abilities`；`game-sim` 只接收 `AbilitySet`，strict 目录不写 hex 字面量）
@@ -178,16 +178,16 @@ impl InputDecoder {
 //     delay = delay.wrapping_sub(1); if delay==0 { retrig = new; delay = 8 } }；old = new。
 // 即旧 (old & !shoot_bit ^ new) & new 的语义方式（不写位字面量）。
 ```
-- `Player` 新语义接口/字段：`action: PlayerAction`、`facing: Facing`、`position: Position`、`health: Health`（语义 0..=999；BCD↔语义转换在边界 `game-shell-pc` 用十进制算术）、`abilities: AbilitySet`、`missiles: u8`、`max_missiles: u8`、`missile_mode: bool`、`invulnerable_frames: u8`、`knockback_dir: Option<Facing>`、`knockback_flicker: bool`、`death_frame_counter`、`low_health_beep: bool`、`physics_active`；`Player::tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick`（**入口、任何位移前**先捕获 `origin = self.position`，供本 tick `FireRequest`/`PlaceBombRequest`；旧 handler 的开火/放炸弹在 `set_samus_data` 之前）；`Player::apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent>`（伤害源由测试/S3 调用；死亡/受击事件产生）；`reset_to_new_life` 初值 `Facing::Right`/health 语义 300。
+- `Player` 新语义接口/字段：`action: PlayerAction`、`facing: Facing`、`position: Position`、`health: Health`（语义 0..=999；BCD↔语义转换在边界 `game-shell-pc` 用十进制算术）、`abilities: AbilitySet`、`missiles: u8`、`max_missiles: u8`、`missile_mode: bool`、`invulnerable_frames: u8`、`knockback_dir: Option<Facing>`、`knockback_flicker: bool`、`death_frame_counter`、`low_health_beep: bool`、`physics_active`；`Player::tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick`（**旧 handler 相位、任何 `set_samus_data` 位移之前**捕获 `origin = self.position` 与开火时 `facing`，并求值炸弹放置门（abilities 含 BOMBS、物理前 `speed_y==0`、`!on_elevator` 才返回 `Some(PlaceBombRequest)`），供本 tick `FireRequest`/`PlaceBombRequest`；Run 地面径开火先于转向），`Player::apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent>`（伤害源由测试/S3 调用；死亡/受击事件产生）；`reset_to_new_life` 初值 `Facing::Right`/health 语义 300。
 ```rust
 pub struct PlayerTick { pub events: Vec<PlayerEvent>, pub fire: Option<FireRequest>, pub place_bomb: Option<PlaceBombRequest> }
 pub enum FireDirection { Forwards, Upwards }
-pub struct FireRequest { pub direction: FireDirection, pub origin: Position }
-pub struct PlaceBombRequest { pub origin: Position }
+pub struct FireRequest { pub direction: FireDirection, pub facing: Facing, pub origin: Position }
+pub struct PlaceBombRequest { pub origin: Position }  // 仅物理前放置门为真时由 Player::tick 产出
 ```
 - `PlayerEvent` 扩展：`Jumped`、`Shot`（任一投射物生成，兼容旧 `player_shot` 事件语义）、`BeamFired`、`MissileFired`、`BombPlaced`、`Damaged{health: Health}`、`Died`；`GameEvent` 投影映射在 Task 6。
 - 动作规则按规格 R-PA/R-PH/R-DM/R-DT 实现（含 `settle_to_stand`/Standing 无操控输入 UP→AimingUp(4)、`object_check_move_up` 滚球起身、变高跳 32、8px 碰撞门、撞顶半速反转、受击 `apply_damage` u16 BCD/`DamageSource`/无敌推速 3→2→1→0（pre-dec delay>>4、`delay<3` 且 `accel_x==0` 才写 speed_x、`$72/$77/$73` 与偶帧闪烁）、Varia 半伤、判死 `(r0&0xF0)==0 && r1==0 || borrow2`、Dead 25→Exploding 40→`GameOverRequest`）。
-- 关键测试（新增/更新）：输入解码（新按下/保持连发 32/8 节奏、shoot 位掩码与其它键变化、无新按下 retrig 自持、changed 含 shoot 语义）；Standing→Running→转向→刹车→Standing；Stand+AimingUp/起跳/滚球（无 MORPH 不滚、滚球移动/碰撞盒/8px 起身成功率/失败保持滚球）；跑跳不触发 `player_jumped`、变高跳 32 截断；空中 UP 切 JumpingAimingUp；`apply_damage` 语义（amount u16/Varia 半伤/BCD 扣/判死 quirk/**三源** `DamageSource` 方向/闪烁规则：EnemyBody 同列仍有方向且 flicker=true、EnemyProjectile 反相且 flicker=true、Skree 同列 None 且 flicker=false；无敌 50 推速 3→2→1→0 逐帧、延迟递减与 `delay<3 && accel_x!=0` skip、偶帧闪烁、死后不受伤不控、Dead 25/Exploding 40/`GameOverRequest`、`reset_to_new_life` 初值 Right/300/0）；`Player::tick` 确定性；**`FireRequest`/`PlaceBombRequest.origin`=tick 入口位置（位移前）** 测试。
+- 关键测试（新增/更新）：输入解码（新按下/保持连发 32/8 节奏、shoot 位掩码与其它键变化、无新按下 retrig 自持、changed 含 shoot 语义）；Standing→Running→转向→刹车→Standing；Stand+AimingUp/起跳/滚球（无 MORPH 不滚、滚球移动/碰撞盒/8px 起身成功率/失败保持滚球）；跑跳不触发 `player_jumped`、变高跳 32 截断；空中 UP 切 JumpingAimingUp；`apply_damage` 语义（amount u16/Varia 半伤/BCD 扣/判死 quirk/**三源** `DamageSource` 方向/闪烁规则：EnemyBody 同列仍有方向且 flicker=true、EnemyProjectile 反相且 flicker=true、Skree 同列 None 且 flicker=false；无敌 50 推速 3→2→1→0 逐帧、延迟递减与 `delay<3 && accel_x!=0` skip、偶帧闪烁、死后不受伤不控、Dead 25/Exploding 40/`GameOverRequest`、`reset_to_new_life` 初值 Right/300/0）；`Player::tick` 确定性；**`FireRequest`/`PlaceBombRequest.origin`=handler 相位位置（位移前）** 测试；**Run 转向同 tick 开火用转向前面向 `request.facing`（检索/偏移均不读 post-tick facing）**；**滚球落地/离地帧 B 键放置门按物理前 `speed_y`/`on_elevator` 判定（门假无请求、门真 `place_bomb` 不重查 post-tick 值）** 测试。
 
 **Steps (Task 3):**
 - [ ] Step 1: `python3 gates/cli.py status`；读旧 `handler.rs`/`physics.rs`/`health_change.rs`/`death.rs` 与规格 §4；列行为对照表（可写进 findings）。
@@ -220,10 +220,10 @@ impl WeaponSystem {
     pub fn check_missile_toggle(&mut self, intent: &InputIntent, player: &mut Player);
 }
 ```
-- 帧序（§4.6）：`Sim` 先 `update_projectiles` → `Player::tick`（入口捕获 `origin`=位移前 `Position`）返回 `PlayerTick{events, fire, place_bomb}` → `WeaponSystem::fire(request{direction,origin}, ...)`/`place_bomb(request{origin}, ...)`（新弹/炸弹坐标=`request.origin`+旧偏移；不是 tick 后 `player.position`）→ `check_missile_toggle`；本 tick 新生成的弹不在本 tick `update_projectiles`（下一 tick 才移动）；`fire`/`place_bomb` 产生的 `PlayerEvent::{Shot, BeamFired, MissileFired, BombPlaced}` 与 `PlayerTick.events` 合并后交 `Sim` 排序。
-- 规则：规格 §4.5/R-WM/R-WBOMB（含 ROM 纠正 `07:D210/D275/D609/D52C/D5C1/D150/DB17/D65E/D670/D691`；普通/波/冰/导弹弹槽状态与撞瓦/爆炸（旧 `DIVERGENCES 0xD522` 按 ROM：波/冰/普通弹撞固实瓦按 carry/Move 语义，不整类爆破）；导弹仅空槽为 0 且 `missile_mode`；`missiles` 递减/归零退出模式；`abilities` 判 WAVE/ICE/LONG/BOMBS（gears 映射只在 shell 边界）；`fire` 触发 `(changed|retrig)&shoot`、`place_bomb` 条件 `speed_y==0 && on_elevator==0`、只能空槽、DieDelay 0x18、奇数帧递减、5 相位炸瓦 `$80-$9F`/`$70-$9F`、`destroyed_tiles` 去重顺序；`check_missile_toggle`=SELECT 沿/retrig 且 `missiles>0`→`missile_mode^=1` 帧尾、无其它副作用）。
+- 帧序（§4.6）：`Sim` 先 `update_projectiles` → `Player::tick`（旧 handler 相位、位移前捕获 `origin`、开火时 `facing`、求值放置门）返回 `PlayerTick{events, fire, place_bomb}` → `WeaponSystem::fire(request{direction,facing,origin}, ...)`/`place_bomb(request{origin}, ...)`（新弹/炸弹坐标=`request.origin`+旧偏移；方向/偏移用 `request.facing`；不是 tick 后 `player.position`/`player.facing`；`place_bomb` 不重查 post-tick `speed_y`/`on_elevator`，门已固化在请求存在性中）→ `check_missile_toggle`；本 tick 新生成的弹不在本 tick `update_projectiles`（下一 tick 才移动）；`fire`/`place_bomb` 产生的 `PlayerEvent::{Shot, BeamFired, MissileFired, BombPlaced}` 与 `PlayerTick.events` 合并后交 `Sim` 排序。
+- 规则：规格 §4.5/R-WM/R-WBOMB（含 ROM 纠正 `07:D210/D275/D609/D52C/D5C1/D150/DB17/D65E/D670/D691`；普通/波/冰/导弹弹槽状态与撞瓦/爆炸（旧 `DIVERGENCES 0xD522` 按 ROM：波/冰/普通弹撞固实瓦按 carry/Move 语义，不整类爆破）；导弹仅空槽为 0 且 `missile_mode`；`missiles` 递减/归零退出模式；`abilities` 判 WAVE/ICE/LONG/BOMBS（gears 映射只在 shell 边界）；`fire` 触发 `(changed|retrig)&shoot`；`place_bomb` 条件（abilities BOMBS、物理前 `speed_y==0 && on_elevator==0`）由 `Player::tick` 判定并固化于请求存在性（`WeaponSystem::place_bomb` 不再重查 post-tick 值）、只能空槽、DieDelay 0x18、奇数帧递减、5 相位炸瓦 `$80-$9F`/`$70-$9F`、`destroyed_tiles` 去重顺序；`check_missile_toggle`=SELECT 沿/retrig 且 `missiles>0`→`missile_mode^=1` 帧尾、无其它副作用）。
 - 语义常量在 `game-sim` 用十进制/具名常量（不写 0x 地址/位字面量）；旧 RAM 地址与 gear 映射只在 `game-shell-pc` 边界（既有 pattern）。
-- 测试：开火槽优先级（槽 0/1/2 顺序；`missile_mode` 下槽 0 发导弹、槽 1/2 发普通/波/冰；WAVE/ICE 依 `abilities` 且 `!missile_mode`，先 WAVE 后 ICE 且 ICE 覆盖；LONG_BEAM 跳过寿命衰减与 `has_beam_sfx`、`has_beam_sfx` 仅音频语义）；波轨迹 12 项/撞敌/出屏/撞瓦（`D522` 正例：撞固实瓦后波束按 ROM 继续移动不爆；普通弹撞实瓦爆炸；可炸瓦 `destroyed_tiles` 与弹状态按 ROM）；冰弹冻结标志；`SELECT` 切换需 `missiles>0`（0 不切；切模式后计数递减归零退回 0；帧尾生效下一 tick）；炸弹放置（abilities 无 BOMBS 不放（如 gear=0 或仅 HIGH_JUMP=0x02）；非地面/上升不放；空槽 0/1/2 顺序；奇数帧倒计时；爆炸 5 相位与 `destroyed_tiles`）；出屏清槽；槽满不生成事件不消耗；**同 tick 新生成弹不移动**；确定性。
+- 测试：开火槽优先级（槽 0/1/2 顺序；`missile_mode` 下槽 0 发导弹、槽 1/2 发普通/波/冰；WAVE/ICE 依 `abilities` 且 `!missile_mode`，先 WAVE 后 ICE 且 ICE 覆盖；LONG_BEAM 跳过寿命衰减与 `has_beam_sfx`、`has_beam_sfx` 仅音频语义）；波轨迹 12 项/撞敌/出屏/撞瓦（`D522` 正例：撞固实瓦后波束按 ROM 继续移动不爆；普通弹撞实瓦爆炸；可炸瓦 `destroyed_tiles` 与弹状态按 ROM）；冰弹冻结标志；`SELECT` 切换需 `missiles>0`（0 不切；切模式后计数递减归零退回 0；帧尾生效下一 tick）；炸弹放置（abilities 无 BOMBS 不放（如 gear=0 或仅 HIGH_JUMP=0x02）；物理前非地面/上升不放（含滚球落地/离地帧）；空槽 0/1/2 顺序；奇数帧倒计时；爆炸 5 相位与 `destroyed_tiles`）；出屏清槽；槽满不生成事件不消耗；**同 tick 新生成弹不移动**；确定性。
 
 **Steps (Task 4):**
 - [ ] Step 1: `python3 gates/cli.py status`；读 `weapon/{projectile,bomb}.rs`、`samus/handler.rs` 开火段与 `prg7_engine.asm` 相关段并写取证对照到 findings。
@@ -235,7 +235,7 @@ impl WeaponSystem {
 ### Task 5: `Sim` 组合与 tick 顺序、访问器、`provisions` 语义 setter 与 `tests/s1` 回归
 
 **Files (Task 5):**
-- Modify: `crates/game-sim/src/sim.rs`（`Sim` 组合：`InputDecoder`、`WeaponSystem`、新 `Player`；Game tick 顺序按 §4.6：①解码 `InputDecoder::decode(input.held)`（Title 期也维护 decoder）②`WeaponSystem::update_projectiles(&layout)` ③`Player::tick(intent,&layout)` 得 `PlayerTick`（含 fire/place_bomb 意图/事件）④`fire`/`place_bomb` ⑤`check_missile_toggle` ⑥事件排序；Title/flow 分支保持阶段 1 语义与 `prev_held` 语义；`Sim::tick(&mut self, input: &InputFrame) -> Vec<GameEvent>` 外部签名保持；访问器 `player()`/`projectiles()`/`abilities()`/`destroyed_tiles()`/`outcome()`）
+- Modify: `crates/game-sim/src/sim.rs`（`Sim` 组合：`InputDecoder`、`WeaponSystem`、新 `Player`；Game tick 顺序按 §4.6：①解码 `InputDecoder::decode(input.held)`（Title 期也维护 decoder）②`WeaponSystem::update_projectiles(&layout)` ③`Player::tick(intent,&layout)` 得 `PlayerTick`（含 fire/place_bomb 意图/事件）④`fire`/`place_bomb`（使用请求内 `facing`/`origin`/已固化门结果，不读 post-tick 值）⑤`check_missile_toggle` ⑥事件排序；Title/flow 分支保持阶段 1 语义与 `prev_held` 语义；`Sim::tick(&mut self, input: &InputFrame) -> Vec<GameEvent>` 外部签名保持；访问器 `player()`/`projectiles()`/`abilities()`/`destroyed_tiles()`/`outcome()`）
 - Modify: `crates/game-sim/src/lib.rs`
 - Test: `crates/game-sim/src/sim.rs` 新测试（阶段 1 全部测试保持通过；`s1` 语义回归；tick 顺序：同帧爆炸/生成/切换的次序；事件排序）
 
