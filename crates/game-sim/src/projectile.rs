@@ -33,6 +33,10 @@ pub const MISSILE_DIE_DELAY: u8 = 255;
 pub const BOMB_DIE_DELAY: u8 = 24;
 /// 炸弹爆炸相位个数（中心、上、下、左、右）。
 pub const BOMB_EXPLODE_PHASES: u8 = 5;
+/// 炸弹爆炸槽持有的 tick 数（`BombExplode` 动画：`ObjAnim_BombExplode` 8 帧 × `DrawBomb` 的
+/// 3 帧延迟；ROM 07:D691 在动画到 `FrameNone`（T0+21）后，下一 tick T0+22 顶部检查清槽；
+/// 首帧在倒计时归零帧由 `BombCountdown` 的 `DrawBomb` 绘制）。
+pub const BOMB_EXPLODE_TICKS: u8 = 22;
 /// `Exploding` 状态停留 tick 数（进入爆炸后两 tick 清槽）。
 pub const EXPLODING_TICKS: u8 = 2;
 /// 波束轨迹步数（每表 12 项，每项 1 帧）。

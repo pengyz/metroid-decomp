@@ -391,6 +391,46 @@ mod tests {
     }
 
     #[test]
+    fn new_projectile_does_not_move_on_the_firing_tick_and_moves_on_the_next() {
+        let mut sim = require_sim();
+        for tick in 1..=949u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        // tick 950 按下 B：本 tick 先 update_projectiles（槽空无运动），再 Player::tick 产生
+        // fire 请求并落槽——新弹同 tick 不移动（§4.6 帧序）。
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            events,
+            vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]
+        );
+        assert_eq!(
+            sim.projectiles()[0].state,
+            ProjectileState::NormalBeam,
+            "新弹应在 tick 950 生成"
+        );
+        assert_eq!(
+            sim.projectiles()[0].position,
+            Position { x: 136, y: 170 },
+            "新弹生成 tick 不移动（起点=origin+偏移 (8,-6)）"
+        );
+
+        // tick 951：无输入；先 update_projectiles 使既有弹前进 +4。
+        assert!(tick_with(&mut sim, Buttons::none()).is_empty());
+        assert_eq!(
+            sim.projectiles()[0].position,
+            Position { x: 140, y: 170 },
+            "下一 tick 才按速度移动"
+        );
+        assert_eq!(sim.projectiles()[0].state, ProjectileState::NormalBeam);
+    }
+
+    #[test]
     fn missile_toggle_takes_effect_on_next_tick_and_blocks_non_slot_zero_fire() {
         let mut sim = require_sim();
         for tick in 1..=809u32 {

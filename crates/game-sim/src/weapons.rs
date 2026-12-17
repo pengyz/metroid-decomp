@@ -12,8 +12,8 @@ use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, Ro
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
 use crate::projectile::{
     is_blast_tile, is_on_screen, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
-    BOMB_EXPLODE_PHASES, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, WALKABLE_TILE_MIN,
-    WAVE_SLOT_ONE_START_STEP,
+    BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS,
+    WALKABLE_TILE_MIN, WAVE_SLOT_ONE_START_STEP,
 };
 
 /// 冰束音效语义位（旧 `HasBeamSFX` bit0）。
@@ -330,13 +330,16 @@ impl WeaponSystem {
     }
 
     fn update_bomb_explode(&mut self, projectile: &mut Projectile, layout: &RoomLayout) {
-        // 旧 07:D691：每帧 DieDelay += 1 作为爆炸相位（1..5）；5 相位完成后下一帧清槽。
-        if projectile.die_delay >= BOMB_EXPLODE_PHASES {
-            projectile.clear();
-            return;
+        // 旧 07:D691：每帧 `inc DieDelay`；DieDelay 1..5 对应 5 个爆炸相位（中心/上/下/左/右）。
+        // `BombExplode` 动画（`ObjAnim_BombExplode` 8 帧、`DrawBomb` 每 3 帧换帧）到 `FrameNone`
+        // 后下一 tick（T0+22）顶部 `animFrame == FrameNone` 清槽（`BOMB_EXPLODE_TICKS`）。
+        projectile.die_delay = projectile.die_delay.wrapping_add(1);
+        if projectile.die_delay <= BOMB_EXPLODE_PHASES {
+            self.blast_bomb_phase(projectile, layout);
         }
-        projectile.die_delay += 1;
-        self.blast_bomb_phase(projectile, layout);
+        if projectile.die_delay >= BOMB_EXPLODE_TICKS {
+            projectile.clear();
+        }
     }
 
     fn blast_bomb_phase(&mut self, projectile: &Projectile, layout: &RoomLayout) {
@@ -1145,7 +1148,8 @@ mod tests {
         }
         assert_eq!(weapons.projectiles[0].state, ProjectileState::BombExplode);
         assert!(weapons.destroyed_tiles.is_empty(), "切换帧不炸");
-        // 之后 5 个 update → 5 个相位依次炸；第 6 个 update 清槽。
+        // 之后 5 个 update → 5 个相位依次炸；动画时长内（到第 21 tick）槽保持 BombExplode，
+        // 第 22 个 update 顶部（动画到 FrameNone 后的下一 tick）清槽（ROM 07:D691）。
         for phase in 1..=5u8 {
             weapons.update_projectiles(&layout);
             assert_eq!(weapons.projectiles[0].die_delay, phase);
@@ -1159,6 +1163,17 @@ mod tests {
             weapons.destroyed_tiles,
             vec![(12, 23), (12, 21), (12, 25), (10, 23), (14, 23)]
         );
+        // tick 6..=21：槽仍为 BombExplode，不再产生炸瓦。
+        for tick in 6..=21u8 {
+            weapons.update_projectiles(&layout);
+            assert_eq!(
+                weapons.projectiles[0].state,
+                ProjectileState::BombExplode,
+                "tick {tick} 动画未完，槽应保持 BombExplode"
+            );
+            assert_eq!(weapons.projectiles[0].die_delay, tick);
+        }
+        // tick 22：清槽（T0+22）。
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
         assert_eq!(
@@ -1248,5 +1263,70 @@ mod tests {
         }
         assert_eq!(weapons.projectiles[0].state, ProjectileState::WaveBeam);
         assert!(!weapons.destroyed_tiles.is_empty());
+    }
+    #[test]
+    fn wave_ice_and_missile_enemy_hits_enter_exploding_and_still_move_this_tick() {
+        // 命中标记（mark_enemy_hit）在 update 开头转 Exploding；旧 UpdateWave/UpdateBullet
+        // 随后仍执行本 tick 移动，撞敌不阻止移动/不阻止后续撞瓦检查（07:D4EB / 07:D52C）。
+        let layout = all_tiles_room(255);
+
+        // Wave：起点 (140,170)，step0 (dx=3,dy=-7) → 命中当 tick 仍移至 (143,163)。
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::WaveBeam);
+        weapons.mark_enemy_hit(0);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        assert_eq!(
+            weapons.projectiles[0].position,
+            Position { x: 143, y: 163 },
+            "Wave 命中当 tick 仍按轨迹移动"
+        );
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+
+        // Ice：起点 (136,170)，命中当 tick 仍 +4 → (140,170)。
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty().with(AbilitySet::ICE_BEAM);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::IceBeam);
+        assert_eq!(weapons.projectiles[0].position, Position { x: 136, y: 170 });
+        weapons.mark_enemy_hit(0);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        assert_eq!(weapons.projectiles[0].position, Position { x: 140, y: 170 });
+
+        // Missile：起点 (136,170)，命中当 tick 仍 +4 → (140,170)。
+        let (mut weapons, mut player) = empty_weapons();
+        player.missile_mode = true;
+        player.missiles = 1;
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Missile);
+        weapons.mark_enemy_hit(0);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        assert_eq!(weapons.projectiles[0].position, Position { x: 140, y: 170 });
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
     }
 }
