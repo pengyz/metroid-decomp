@@ -155,7 +155,7 @@ pub enum GameEvent {
 - [x] Step 2: 写失败测试（检测器转移/顺序/derived 字段名称/provisions 校验/注入帧/legacy 拒绝/回归）；确认旧实现失败点。
 - [x] Step 3: 更新 `observation_map.json` 新字段/事件（附仓库相对 evidence）；实现 schema/oracle_adapter/oracle_driver/run.py/inputs.py；`tools/contract/run.py check` 重算 `mapping_version`。
 - [x] Step 4: 跑 `pytest tools/tests/test_contract_*.py -q`、`run.py selftest`、`run.py check`；确保旧场景结果不变（旧 16 场景 check + compare 自测）。
-- [ ] Step 5: 提交草稿分支 `wp2-task2-contract`（`feat(contract): 阶段 2 S1 契约字段/事件/provisions 扩展（since s2）`），派独立复核 `v-wp21-contract`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task2-contract`（`feat(contract): 阶段 2 S1 契约字段/事件/provisions 扩展（since s2）`），派独立复核 `v-wp21-contract`；pass 后合入 master 并记账。
 
 ### Task 3: 输入意图解码（`InputDecoder`）与玩家状态机 8 具象态、物理扩展
 
