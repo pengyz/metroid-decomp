@@ -1,6 +1,6 @@
 # 现代化等价重写开发规划（阶段 0–4）
 
-> 状态：待用户评审（2026-12-16）。
+> 状态：阶段 0、阶段 1 已完成并退出（2026-12-17；阶段 1 读数见 §4.1 与 `docs/findings/stage1-vertical-slice.md`）；阶段 2 起待按切片展开子计划。
 > 上位：[现代化等价重写宪章](modern-rewrite-charter.md)（价值定义、表现层等价口径、阶段顺序与架构目标）。
 > 阶段 0 子规格：[表现层契约测试台规格](../spec/presentation-contract.md)。
 > 粒度：本规划到「阶段 → 切片 → 工作包」级；每个工作包开工前按其上位规格细化实施步骤与验收，不在此重复文件级任务拆解。
@@ -60,6 +60,20 @@ flowchart TB
 | WP1.3 第一房间玩家动作竖切 | 移动/跳跃/射击的语义实现（亚像素与物理规则按已取证 spec），碰撞/动作寄存器等价语义，事件（`player_jumped`/`player_shot` 等） | 对应契约场景 T2 全绿；独立复核 |
 | WP1.4 保真呈现后端接入 | 中性场景 → 保真光栅化输出；检查点截图诊断与既有 L4 smoke 口径 | 画面检查点与 L4 smoke 不回退；独立复核 |
 | WP1.5 竖切收口 | 阶段 1 场景集 T2 全绿；`architecture-boundary` 与 `dependency-direction` 通过；更新退役账本与规划进度 | 独立 verifier 出口复核 pass |
+
+### 4.1 阶段 1 实施进度（2026-12-17）
+
+| 工作包 | 状态 | 任务 / 提交 | 独立复核 verdict |
+|---|---|---|---|
+| WP1.1 新内核骨架与边界门禁 | 完成 | Task 1 `574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、Task 2 `607c3d05`（领域/呈现值对象与 `game-sim` 骨架） | `v-wp1-gate` pass、`v-wp11` pass |
+| WP1.2 开机/标题/开始流程竖切 | 完成 | Task 4 `e83f1e7c`（TitleFlow）、Task 7 `6a6ecc25`（`--kernel modern` 接入）、Task 8 `1a1a57a7`（s1 契约 T2 全绿） | `v-wp12-flow2` pass（首轮 fail 修复后复审）、`v-wp12-modern` pass、`v-wp12-s1` pass |
+| WP1.3 第一房间玩家动作竖切 | 完成 | Task 3 `731cebc2`（RoomLayout 内容加载）、Task 5 `31c368c2`（Player 物理/事件）、Task 6 `1a8ef01b`（Sim 组合）、Task 8 `1a1a57a7` | `v-wp13-content` pass（首轮 fail 修复后复审）、`v-wp13-player` pass（首轮 fail 修复后复审）、`v-wp12-sim` pass、`v-wp12-s1` pass |
+| WP1.4 保真呈现后端接入 | 完成 | Task 9 `117507a9`（`NesRenderer`/present、checkpoints 截图诊断）、收口 `2b73e6b2` | `v-wp14` pass |
+| WP1.5 竖切收口 | 完成（出口复核见 findings） | Task 10（退役账本/规划/规格/finding 更新与出口门禁读数） | `v-stage1-exit` 见 `docs/findings/stage1-vertical-slice.md` 末节 |
+
+- 出口读数：4 个 `s1-*` 场景 `run.py run <id> --kernel modern --runs 3` 全 `pass (match)`；`cargo test --workspace` 1622 passed/1 ignored；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`gates/cli.py l4` PASS 172 格（match 21 / diff 151 / blocked 0）；`gates/cli.py all` 退出码 1（唯一失败为既有 selftest `T1⑥` sidecar；既有 TOLERATED `trace-diff`/`l3-samus-move3` 保留）；architecture-boundary strict=0/legacy=2058/baseline=684/allowlist=0、dependency-direction violations=0。
+- 缺省 `--kernel legacy` 不回归：11 个既有 T2 场景以 `--build 0bc53ecb` 复跑 status/首分歧及 oracle/impl 流 sha256 与阶段 0 基线报告逐项一致。
+- 详细证据、截图 sha 与复核记录见 `docs/findings/stage1-vertical-slice.md`；未替代范围见 `docs/design/legacy-retirement-ledger.md` §9.2。阶段 1 未切换默认路径（缺省仍 `--kernel legacy`）。
 
 第一竖切以测试台路径/显式启动参数运行，不改变用户默认路径；阶段 2 出口再切换默认路径。
 

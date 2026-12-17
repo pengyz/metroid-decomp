@@ -69,3 +69,26 @@
 - `BUG-090` 及旧 `docs/bug-ledger.md` 中“Stage A 保真保留、Stage B 修复”的条目需在 S1–S6 切片实现时逐条登记到新内核与退役账本。
 - `game-present-nes`/`game-data` 公共 API 兼容层的具体边界在阶段 1 竖切时确认。
 - 测试分类是“按类型归纳”，逐条迁移映射在阶段 1–2 每切片收口时补全到本表。
+
+## 9. 阶段 1 竖切替代登记（2026-12-17）
+
+阶段 1（WP1.1–WP1.5，规格 `docs/spec/modern-kernel-foundation.md`）只完成第一竖切（测试台显式路径 `--kernel modern`）；旧核心仍为缺省路径与冻结参考实现，切片级“全部退役”条件未满足，旧模块**不删除**。
+
+### 9.1 已在新内核具备等价子集（`--kernel modern`）
+
+| 切片 | 旧实现（代表） | 新内核位置 | 已替代范围 / 限制 |
+|---|---|---|---|
+| S5（标题子集） | `crates/game-core/src/title/` 开机→标题相位/StartTransition/StartMenu 状态机与 START 门控 | `crates/game-sim/src/flow.rs`（`TitleFlow`）、`game-shell-pc/src/modern.rs` | 仅标题相位时间线（7/7/3/2/207/2/wait）与开始确认；不含标题图形、密码、Continue、结局、死亡重生、电梯转场 |
+| S1（玩家动作子集） | `crates/game-core/src/samus/{handler,physics,integrators}.rs` 的移动/跳跃/射击与静态碰撞 | `crates/game-sim/src/player.rs`（`Player`） | 仅第一房间（`content.rs` 起始房 9）Standing/Running/Jumping、水平加减速、跳跃/变高跳、竖直重力、tile 静态碰撞、`player_jumped`/`player_shot`；不含滚动/相机/房间切换、受伤/死亡/重生、弹体飞行/命中、武器种类、敌人、道具、音频 |
+| S2（房间内容子集） | `crates/game-core/src/world/room_draw.rs` 读取起始房 tile/属性 | `crates/game-sim/src/content.rs`（`RoomLayout`，只读 `game-data`） | 仅起始房 9 布局、基底 palette 与属性组；不含房间切换/加载器全量 |
+| S2（呈现子集） | `crates/game-core/src/present_nes/` 经 `RenderView`/VRAM/OAM 的渲染 | `crates/game-present/src`（`Scene`/`Renderer`）、`crates/game-present-nes/src/present.rs`（`NesRenderer`）、`game-shell-pc/src/modern.rs::build_scene` | 背景 32×30 tile + 4 组调色板、8×16 占位精灵、flip/priority；仅检查点截图诊断；不含 HUD、滚动、OAM/VRAM 真实结构、旧渲染状态 |
+
+### 9.2 明确未替代（留待后续切片）
+
+滚动/相机/房间切换/门/电梯/区域转场；敌人 AI/生成器/敌弹/碰撞/爆炸；玩家受伤/死亡/重生/无敌；道具掉落/拾取/能量与能力；全部武器/弹体飞行与命中；密码/Continue/存档/结局/Boss；音频（声音事件与 APU 后端）；HUD/标题完整图形与过场；T1 整片通关（oracle any% 路径未到结局，见 `docs/findings/presentation-contract-baseline.md` §3）。旧核心（`f922c960` 冻结）继续作为参考实现与交叉对照，默认路径仍为 `--kernel legacy`。
+
+### 9.3 测试与门禁
+
+- 旧核心回归网保持：阶段 1 结束时 `cargo test --workspace` = 1622 passed / 1 ignored（阶段 0 为 1564；新增旧核心测试为 0，新增测试均在阶段 1 新 crate/shell 契约）。
+- `gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1（architecture-boundary strict=0、legacy=2058、baseline=684、allowlist=0；dependency-direction violations=0）；`gates/cli.py l4` PASS 172 格（match 21 / diff 151 / blocked 0）。
+- 各 WP 独立复核 verdict=pass；阶段 1 出口复核与读数见 `docs/findings/stage1-vertical-slice.md` 末节。

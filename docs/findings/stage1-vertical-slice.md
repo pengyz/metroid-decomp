@@ -109,3 +109,48 @@
 - 独立复核（Step 5，`v-wp14`，独立 worktree `/tmp/v-wp14` @ `117507a9`；只读，2026-12-17）：**VERDICT: pass，无阻断**。独立重跑：`cargo test --workspace` 1622 passed/1 ignored；`cargo test -p game-present-nes --lib` 11 passed；`pytest tools/tests/test_contract_*.py` 99 passed；`run.py selftest` 98 passed/1 deselected；`run.py check` PASS；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture strict=0/legacy=2058/baseline=684/allowlist=0、no-env-hooks PASS）；`gates/cli.py l4` PASS 172 格（match 21 / diff 151 / blocked 0）；`gates/cli.py all` SUMMARY 同上但退出码 1（既有 SELFTEST 失败，见上）。独立复算 4 场景 20 张截图：全 184320 B，sha 与本节表格逐项一致；同输入两次标题帧字节一致；不传 `--contract-shots`/legacy 产生 0 个 `.rgb`；标题帧 4 色/游戏帧 7 色，f350→f362 差异 bbox (128,177)-(135,191)、f800→f810 bbox (128,177)-(141,192)、f900→f901 y=173-191（84 px）、f901→f920 y=148-187（110 px）、f950→f960 40 px 差异、无全黑/全同色；独立解码 `palette_stream(1,0)` 为 `3f 00 20` + 32 B（`0f 22 12 1c 0f 22 12 1c 0f 27 11 07 … 0f 15 21 38`）与截图颜色吻合；gfx 条目 0/3/4/5/6/22/25 dest 为 0x0/0x1000/0x1200/0x1800/0xc00/0x1fc0/0xfc0。变异：瓦片位序/flip/priority/checkpoint 恒真被单测捕获；调色板改 `(0,0)` 或移除 `SAMUS` 装载单测与契约均不捕获（仍 pass，仅截图 sha 变为 `c69e56ae…`/`88cd0e28…`/`0e1ccbda…`）；关闭 main 拒绝块无测试捕获。
 - `v-wp14` 非阻断项（已记录，复核通过后未改代码，留待后续）：1) 与真实资产绑定的渲染路径无回归保护（`asset_backed_renderer_*` 只断长度/确定性；`present.rs` 注释 `2KB CHR 模式表` 实为 8KB、`形表` 错字）；2) `--contract-shots` 缺值/空串时静默忽略（缺值 rc0 不写；空串 rc0 写 cwd 游离文件；`main.rs:120`）；3) checkpoint 解析缺非数组/负/浮点/>u32/重复用例，main 拒绝块无测试；4) `build_scene` 调色板失败 `unwrap_or` 静默回退黑色（`modern.rs:250-255`）；5) findings 两处表述已据此更正；6) `main.rs:261` 新增长行未 rustfmt（`cargo fmt --check -p game-shell-pc` 报该行）；7) `RoomLayout.palette` 暂无消费者。
 - 计划勾选：Task 9 Steps 1–6 全部完成（Step 5/6 于复核 pass 后记账）。
+
+---
+
+## 阶段 1 收口与出口验收（Task 10 / WP1.5，2026-12-17）
+
+### 各工作包独立复核 verdict
+
+| 工作包 | 任务 / 提交 | 独立 verifier | verdict | 记录位置 |
+|---|---|---|---|---|
+| WP1.1 新内核骨架与边界门禁 | Task 1 `574148e7`；Task 2 `607c3d05` | `v-wp1-gate`、`v-wp11` | pass（无阻断） | 本文件 WP1.1 节 |
+| WP1.2 开机/标题/开始流程 | Task 4 `e83f1e7c`；Task 7 `6a6ecc25` | `v-wp12-flow2`、`v-wp12-modern` | pass（`v-wp12-flow2` 首轮 fail、修复复审 pass；无阻断） | 本文件 Task 4/Task 7 节 |
+| WP1.3 第一房间玩家动作 | Task 3 `731cebc2`；Task 5 `31c368c2`；Task 6 `1a8ef01b` | `v-wp13-content`、`v-wp13-player`、`v-wp12-sim` | pass（`content`/`player` 首轮 fail、修复复审 pass；无阻断） | 本文件 Task 3/Task 5/Task 6 节 |
+| WP1.2/WP1.3 契约收口 | Task 8 `1a1a57a7` | `v-wp12-s1` | pass（无阻断） | 本文件 Task 8 节 |
+| WP1.4 保真呈现后端 | Task 9 `117507a9`；收口 `2b73e6b2` | `v-wp14` | pass（无阻断；8 项非阻断已记录） | 本文件 Task 9 节 |
+| WP1.5 阶段 1 出口 | Task 10（本文件/账本/规划/规格更新） | `v-stage1-exit` | 待复核（Task 10 Step 4） | — |
+
+### 出口验收读数（2026-12-17；HEAD `2b73e6b2` + Task 10 文档改动）
+
+- `cargo test --workspace` → **1622 passed / 0 failed / 1 ignored**（基线 `rust_test_count=1622`）。
+- `python3 -m pytest tools/tests/test_contract_*.py -q` → **99 passed**；`python3 tools/contract/run.py selftest` → **98 passed, 1 deselected**；`python3 tools/contract/run.py check` → 通过（9 字段 / 11 事件 / 16 场景 / 0 容差，`mapping_version=4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394`）。
+- 4 个 `s1-*` 场景 `python3 tools/contract/run.py run <id> --kernel modern --runs 3` 全部 `pass (match)`、`first_divergence=None`、`not_covered=[]`；每侧 3 次运行唯一流 sha256：
+
+| 场景 | oracle 流 sha256 | impl 流 sha256 |
+|---|---|---|
+| s1-title-start（400 帧） | `1d68ea71ad9be865475d9943462051d98427a1be1492d0b375048563c93b47dc` | `51b9bfda98c859c56855170b5bfd5081f76ad2a1ad45971c930c34bdac437530` |
+| s1-walk（900 帧） | `416a5e8e771de621252dd177d9dfd6f1629d14d3d5d4e4e07277b345e3a2dabb` | `cbfbc2d81349c88128c7fec3cee6a1faa8b65f0720eea80ad81db47674116232` |
+| s1-jump（960 帧） | `6c9f4659de41fcca822c29620565c5fd740995902e18a8ddfb67bf6c444d4016` | `86b64b3f91b1815743c720a4341ad0ada51f7c3794ec8bb733e441a3d5c3dd94` |
+| s1-shoot（960 帧） | `526f88c98cd33a45347ae9f38e22f686b8c50a4984146ff3d40a1563be1dd2bf` | `50053ae3a695d990705cc2c54fe69de246074f220f0cb5c3174eb7f976dbd1d7` |
+
+- `python3 gates/cli.py check` → **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（无静默 SKIP；`architecture-boundary` strict=0/legacy=2058/baseline=684/allowlist=0；`dependency-direction` violations=0；`rust-tests` 1622=基线 1622；`no-env-hooks` PASS；`l4`/`visual-diff` 为慢层显式 SKIP）。
+- `python3 gates/cli.py l4` → **PASS**：172 格（match 21 / diff 151 / blocked 0），与阶段 0 相同、无回退。
+- `python3 gates/cli.py all` → SUMMARY 同上，**退出码 1**；唯一失败为既有 SELFTEST `T1⑥ 真仓库现态`（14 个 sidecar 中 `0xCB96` 等 addr 不在触达清单；既有项，本次未改 `analysis/`）；TOLERATED 为既有 `trace-diff`/`l3-samus-move3` 缓存 0 字节。如实记录，不掩盖。
+- 缺省 legacy 回归：对 11 个既有 T2 场景以 `run.py run <id> --kernel legacy --runs 1 --skip-oracle --build 0bc53ecb` 复跑，`status`/首分歧/`not_covered` 与 `docs/findings/presentation-contract-baseline.md` §2 逐项一致，且 oracle/impl 流 sha256 与该报告 §2.1 表逐字相同；`t1-any-6725m` legacy `--runs 1 --skip-oracle` 实测 `diverge`（首分歧 `game_mode_changed@18`；阶段 0 未跑 T1 impl，非回归）。
+- 截图诊断：见 Task 9 节（20 张 184320 B，sha 已由 `v-wp14` 独立复算一致）。
+- 门禁/基线：`rust_test_count` 基线 1622；architecture legacy 快照 2058 命中 / 基线 684 / 白名单 0；无新白名单或阈值放宽。
+
+### 非阻断与遗留（如实登记）
+
+- 阶段 1 未替代范围见 `docs/design/legacy-retirement-ledger.md` §9.2（滚动/相机/房间切换/门/电梯、敌人/伤害/死亡/道具、音频、密码/Continue/结局、弹体飞行、HUD/标题完整图形、T1 整片通关）；默认路径仍为 `--kernel legacy`。
+- T1 any%：阶段 0 遗留的 oracle 输入路径可运行但未达结局（`ending_reached=0`），未纳入阶段 1 验收，登记缺口。
+- `v-wp14` 非阻断 8 项（Task 9 节）：资产绑定渲染路径测试盲区（删 `SAMUS` 装载/调色板 bank 写错时单测与契约均不捕获）、`--contract-shots` 缺值/空串时静默忽略、`checkpoints` 解析与 main 拒绝路径测试不足、`build_scene` 调色板失败静默回退、`RoomLayout.palette` 暂无消费者、`main.rs:261` 新增长行未 rustfmt、注释细节。复核通过后未改代码，留待后续处理。
+- `v-wp12-modern` 非阻断（Task 7 节）：`main.rs` 在 modern 分支前无条件 `pack::init_from_env()`/`CoreDriver::new()`（modern 不 tick 旧 driver，无行为分叉，属顺序债务）；compare 不校验 header emitter；`buttons_from_pad`/`prev_held` 单测盲点由契约对比兜底。
+- 既有环境项：`gates/cli.py all` 的 SELFTEST `T1⑥` 失败与 TOLERATED `trace-diff` 均为阶段 1 前既有；`cargo fmt --check` 全仓受既有旧代码阻断（只格式化新 crate/新代码，记录于 Task 8/9 节）。
+- 阶段 1 出口独立复核：**待 `v-stage1-exit`（Task 10 Step 4）**。
+

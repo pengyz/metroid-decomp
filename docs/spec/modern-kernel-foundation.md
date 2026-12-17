@@ -1,6 +1,6 @@
 # 阶段 1 规格：现代内核第一竖切（开机/标题/开始 → 第一房间移动/跳跃/射击 → 中性场景/保真呈现）
 
-> 状态：待评审（2026-12-17）。
+> 状态：通过（2026-12-17；阶段 1 实现与验收锚见 §10 与 `docs/findings/stage1-vertical-slice.md`）。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md) §3（目标架构与结构硬规则）、§4（阶段 1）。
 > 配套：[现代化等价重写开发规划（阶段 0–4）](../design/modern-rewrite-development-plan.md) §4 阶段 1；
 > 表现层契约：[表现层契约测试台规格](presentation-contract.md)。
@@ -218,3 +218,10 @@ pub struct Frame { pub width: u32, pub height: u32, pub rgb: Vec<u8> }
 - 房间/内容：`docs/spec/room-data-format.md`、`docs/spec/room-structures.md`、`crates/game-data/src/lib.rs`、`crates/game-core/src/world/room_draw.rs`；
 - 呈现：`crates/game-present-nes/src/render.rs`、`crates/game-core/src/present_nes/render.rs`、`docs/design/modern-architecture-foundation.md`；
 - 宪章与计划：`docs/design/modern-rewrite-charter.md` §3–§4、`docs/design/modern-rewrite-development-plan.md` §4。
+
+## 10. 实现与复核锚（2026-12-17）
+
+- 实现提交：`574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、`607c3d05`（领域/呈现值对象与 `game-sim` 骨架）、`731cebc2`（起始房内容加载）、`e83f1e7c`（TitleFlow）、`31c368c2`（Player 物理/事件）、`1a8ef01b`（Sim 组合）、`6a6ecc25`（`--kernel modern` 接入与 s1 场景）、`1a1a57a7`（4 场景 T2 全绿）、`117507a9`（`NesRenderer` 与检查点截图诊断）、`2b73e6b2`（Task 9 复核记录）。
+- §8 出口 1–6 项读数：4 个 `s1-*` 场景 `run --kernel modern --runs 3` 全 `pass (match)`；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1、`gates/cli.py l4` PASS 172 格（match 21/diff 151/blocked 0）、architecture-boundary strict=0/legacy=2058/baseline=684/allowlist=0、dependency-direction violations=0；`cargo test --workspace` 1622 passed/1 ignored；缺省 legacy 的 11 个既有 T2 场景 status/首分歧与流 sha256 与阶段 0 基线一致；截图 sha256 见 findings Task 9 节。
+- 各 WP 与出口独立 verifier verdict 记录见 `docs/findings/stage1-vertical-slice.md`。
+- 未实现范围（滚动/相机/房间切换/敌人/伤害/死亡/道具/音频/密码/Continue/结局/弹体飞行/T1 整片通关）不属于阶段 1 验收，不据此判通过；缺省路径仍为 `--kernel legacy`。
