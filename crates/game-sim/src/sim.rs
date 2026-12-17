@@ -1,0 +1,369 @@
+//! 阶段 1 组合内核：标题 → 开始 → 第一房间（WP1.2/WP1.3 Task 6）。
+//!
+//! 语义来源：`docs/spec/modern-kernel-foundation.md` §4.1–§4.5 与 oracle
+//! `boot-title-start` / `case-001` 时间线（f310/f350 START、f351 模式切换、
+//! f362 玩家就绪、f802 起响应输入）。时间线完全由 [`TitleFlow`] 与
+//! [`Player`] 组合表达，本模块只负责按 oracle 对齐的 tick 顺序调度。
+//!
+//! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
+
+use game_domain::{Buttons, GameEvent, InputFrame, Mode, RoomLayout};
+
+use crate::content::load_start_room_layout;
+use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
+use crate::player::{Player, PlayerEvent};
+
+/// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
+const GAME_ENTERING_TICKS: u32 = 10;
+/// 玩家就绪后的开场控制锁 tick 数（f362..=f801，共 440 tick）。
+const INTRO_LOCK_TICKS: u32 = 440;
+
+/// 阶段 1 组合模拟内核。
+#[derive(Debug, Clone)]
+pub struct Sim {
+    mode: Mode,
+    flow: TitleFlow,
+    player: Option<Player>,
+    layout: RoomLayout,
+    pending_mode_switch: bool,
+    entering_remaining: u32,
+    intro_lock_remaining: u32,
+    prev_held: Buttons,
+    tick_count: u32,
+}
+
+impl Sim {
+    /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
+    pub fn new() -> Option<Self> {
+        let layout = load_start_room_layout()?;
+        Some(Self {
+            mode: Mode::Title,
+            flow: TitleFlow::new(),
+            player: None,
+            layout,
+            pending_mode_switch: false,
+            entering_remaining: 0,
+            intro_lock_remaining: 0,
+            prev_held: Buttons::none(),
+            tick_count: 0,
+        })
+    }
+
+    /// 当前顶层模式。
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// 玩家当前语义状态；尚未就绪/尚未创建时为 `None`。
+    pub fn player(&self) -> Option<&Player> {
+        self.player.as_ref()
+    }
+
+    /// 当前房间语义格（只读）。
+    pub fn room_layout(&self) -> &RoomLayout {
+        &self.layout
+    }
+
+    /// 标题/开始流程当前相位。
+    pub fn title_phase(&self) -> TitlePhase {
+        self.flow.phase()
+    }
+
+    /// 已推进的 tick 数（从 0 开始，每次 [`Sim::tick`] 加 1）。
+    pub fn tick_count(&self) -> u32 {
+        self.tick_count
+    }
+
+    /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.5 固定）。
+    pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
+        let held = input.held;
+        let mut events = Vec::new();
+
+        if self.pending_mode_switch {
+            // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
+            //    仍执行 ④。事件发在切换 tick（f351）。
+            self.pending_mode_switch = false;
+            self.mode = Mode::Game;
+            self.player = None;
+            self.entering_remaining = GAME_ENTERING_TICKS;
+            push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Game });
+        } else if self.mode == Mode::Title {
+            // ② 标题/开始状态机；确认意图在下一 tick 由 ① 执行。
+            if self.flow.tick(&held, &self.prev_held) == FlowOutcome::StartGame {
+                self.pending_mode_switch = true;
+            }
+        } else if self.mode == Mode::Game {
+            // ③ 进入房间过渡（f352..=f361 递减 10 次），随后在 f362 建玩家并启动
+            //    开场控制锁（f362..=f801），f802 起才 tick 玩家。
+            if self.entering_remaining > 0 {
+                self.entering_remaining -= 1;
+            } else if self.player.is_none() {
+                self.player = Some(Player::new_ready());
+                self.intro_lock_remaining = INTRO_LOCK_TICKS;
+            }
+            if self.player.is_some() && self.intro_lock_remaining > 0 {
+                self.intro_lock_remaining -= 1;
+            } else if let Some(player) = self.player.as_mut() {
+                let player_events = player.tick(&held, &self.prev_held, &self.layout);
+                for event in player_events {
+                    let mapped = match event {
+                        PlayerEvent::Jumped => GameEvent::PlayerJumped,
+                        PlayerEvent::Shot => GameEvent::PlayerShot,
+                    };
+                    push_event(&mut events, mapped);
+                }
+            }
+        }
+
+        // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
+        self.prev_held = held;
+        self.tick_count += 1;
+        events
+    }
+}
+
+/// 同一 tick 内事件的固定顺序：模式切换 → 跳跃 → 射击。
+fn event_rank(event: &GameEvent) -> u8 {
+    match event {
+        GameEvent::GameModeChanged { .. } => 0,
+        GameEvent::PlayerJumped => 1,
+        GameEvent::PlayerShot => 2,
+    }
+}
+
+/// 按固定顺序插入事件（同类型保持产生顺序）。
+fn push_event(events: &mut Vec<GameEvent>, event: GameEvent) {
+    let rank = event_rank(&event);
+    let position = events
+        .iter()
+        .position(|existing| event_rank(existing) > rank)
+        .unwrap_or(events.len());
+    events.insert(position, event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_domain::{PlayerAction, Position};
+
+    fn require_sim() -> Sim {
+        Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
+    }
+
+    fn case_001_held(tick: u32) -> Buttons {
+        if tick == 310 || tick == 350 {
+            Buttons { start: true, ..Buttons::none() }
+        } else {
+            Buttons::none()
+        }
+    }
+
+    fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
+        sim.tick(&InputFrame { held })
+    }
+
+    #[test]
+    fn new_starts_in_title_power_on_with_start_room_layout() {
+        let sim = require_sim();
+        assert_eq!(sim.mode(), Mode::Title);
+        assert_eq!(sim.title_phase(), TitlePhase::PowerOn);
+        assert_eq!(sim.tick_count(), 0);
+        assert!(sim.player().is_none());
+        assert_eq!(sim.room_layout().columns, 32);
+        assert_eq!(sim.room_layout().rows, 30);
+        assert_eq!(sim.room_layout().cells.len(), 32 * 30);
+    }
+
+    #[test]
+    fn case_001_title_to_game_matches_oracle_timeline() {
+        let mut sim = require_sim();
+        let mut events_at: Vec<(u32, Vec<GameEvent>)> = Vec::new();
+        for tick in 1..=400u32 {
+            let events = tick_with(&mut sim, case_001_held(tick));
+            if !events.is_empty() {
+                events_at.push((tick, events.clone()));
+            }
+            match tick {
+                100 => {
+                    assert_eq!(sim.mode(), Mode::Title);
+                    assert_eq!(sim.title_phase(), TitlePhase::IntroFade);
+                    assert!(sim.player().is_none());
+                }
+                300 => {
+                    assert_eq!(sim.mode(), Mode::Title);
+                    assert_eq!(sim.title_phase(), TitlePhase::TitleReady);
+                    assert!(sim.player().is_none());
+                }
+                350 => {
+                    assert_eq!(sim.mode(), Mode::Title);
+                    assert_eq!(sim.title_phase(), TitlePhase::StartMenu);
+                    assert!(sim.player().is_none());
+                    assert!(events.is_empty(), "StartGame 意图在下一 tick 才切换模式");
+                }
+                351 => {
+                    assert_eq!(sim.mode(), Mode::Game);
+                    assert!(sim.player().is_none());
+                }
+                361 => {
+                    assert_eq!(sim.mode(), Mode::Game);
+                    assert!(sim.player().is_none(), "tick 361 结束时玩家仍未创建");
+                }
+                362 => {
+                    let player = sim.player().expect("tick 362 玩家就绪");
+                    assert_eq!(player.action, PlayerAction::Standing);
+                    assert_eq!(player.health.energy, 300);
+                    assert_eq!(player.position, Position { x: 128, y: 176 });
+                    assert_eq!(sim.title_phase(), TitlePhase::StartMenu);
+                }
+                400 => {
+                    let player = sim.player().expect("玩家保持存在");
+                    assert_eq!(player.position, Position { x: 128, y: 176 });
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(events_at.len(), 1, "唯一事件应在 tick 351 发出: {events_at:?}");
+        assert_eq!(events_at[0].0, 351);
+        assert_eq!(
+            events_at[0].1,
+            vec![GameEvent::GameModeChanged { mode: Mode::Game }]
+        );
+        assert_eq!(sim.tick_count(), 400);
+    }
+
+    #[test]
+    fn title_ready_waits_without_start_or_timeout() {
+        let mut sim = require_sim();
+        for tick in 1..=400u32 {
+            let events = tick_with(&mut sim, Buttons::none());
+            assert!(events.is_empty(), "tick {tick} 不应产生事件");
+            if tick >= 227 {
+                assert_eq!(sim.title_phase(), TitlePhase::TitleReady, "tick {tick}");
+                assert_eq!(sim.mode(), Mode::Title);
+                assert!(sim.player().is_none());
+            }
+        }
+        assert_eq!(sim.title_phase(), TitlePhase::TitleReady);
+        assert_eq!(sim.tick_count(), 400);
+    }
+
+    #[test]
+    fn intro_lock_ignores_input_until_tick_802_then_walks_like_s1() {
+        let mut sim = require_sim();
+        let mut snapshots = Vec::new();
+        for tick in 1..=900u32 {
+            let mut held = case_001_held(tick);
+            if (800..=810).contains(&tick) {
+                held.right = true;
+            }
+            let events = tick_with(&mut sim, held);
+            if tick == 351 {
+                assert_eq!(events, vec![GameEvent::GameModeChanged { mode: Mode::Game }]);
+            } else {
+                assert!(events.is_empty(), "tick {tick} 不应产生事件: {events:?}");
+            }
+            if matches!(tick, 362 | 400 | 801 | 804 | 805 | 810 | 900) {
+                let player = sim.player().expect("玩家已就绪");
+                snapshots.push((
+                    tick,
+                    (player.position.x, player.position.y, player.action),
+                ));
+            }
+        }
+        assert_eq!(snapshots[0], (362, (128, 176, PlayerAction::Standing)));
+        assert_eq!(snapshots[1], (400, (128, 176, PlayerAction::Standing)));
+        assert_eq!(snapshots[2], (801, (128, 176, PlayerAction::Standing)));
+        assert_eq!(snapshots[3], (804, (128, 176, PlayerAction::Running)));
+        assert_eq!(snapshots[4], (805, (129, 177, PlayerAction::Running)));
+        assert_eq!(snapshots[5], (810, (134, 177, PlayerAction::Running)));
+        assert_eq!(snapshots[6], (900, (134, 177, PlayerAction::Standing)));
+    }
+
+    #[test]
+    fn jump_and_shoot_events_fire_at_tick_900_and_950() {
+        let mut sim = require_sim();
+        let mut events_at: Vec<(u32, Vec<GameEvent>)> = Vec::new();
+        for tick in 1..=960u32 {
+            let mut held = case_001_held(tick);
+            if tick == 900 {
+                held.jump = true;
+            }
+            if tick == 950 {
+                held.shoot = true;
+            }
+            let events = tick_with(&mut sim, held);
+            if !events.is_empty() {
+                events_at.push((tick, events));
+            }
+            if tick == 900 {
+                let player = sim.player().expect("玩家已就绪");
+                assert_eq!(player.position.y, 176, "事件 tick 尚无垂直位移");
+            }
+            if tick == 960 {
+                let player = sim.player().expect("玩家已就绪");
+                assert_eq!(player.position.y, 177);
+            }
+        }
+        assert_eq!(
+            events_at,
+            vec![
+                (351, vec![GameEvent::GameModeChanged { mode: Mode::Game }]),
+                (900, vec![GameEvent::PlayerJumped]),
+                (950, vec![GameEvent::PlayerShot]),
+            ]
+        );
+        assert_eq!(sim.tick_count(), 960);
+    }
+
+    #[test]
+    fn event_order_is_fixed_for_events_in_the_same_tick() {
+        let mut events = Vec::new();
+        push_event(&mut events, GameEvent::PlayerShot);
+        push_event(&mut events, GameEvent::PlayerJumped);
+        push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Game });
+        assert_eq!(
+            events,
+            vec![
+                GameEvent::GameModeChanged { mode: Mode::Game },
+                GameEvent::PlayerJumped,
+                GameEvent::PlayerShot,
+            ]
+        );
+    }
+
+    #[test]
+    fn deterministic_replay_produces_identical_events_and_state() {
+        fn run() -> (Vec<(u32, Vec<GameEvent>)>, Vec<(Mode, TitlePhase, Option<(Position, u16)>)>) {
+            let mut sim = Sim::new().expect("起始房间内容应可加载");
+            let mut events = Vec::new();
+            let mut states = Vec::new();
+            for tick in 1..=960u32 {
+                let mut held = case_001_held(tick);
+                if (800..=820).contains(&tick) {
+                    held.right = true;
+                }
+                if tick == 900 {
+                    held.jump = true;
+                }
+                if tick == 950 {
+                    held.shoot = true;
+                }
+                let produced = tick_with(&mut sim, held);
+                if !produced.is_empty() {
+                    events.push((tick, produced));
+                }
+                states.push((
+                    sim.mode(),
+                    sim.title_phase(),
+                    sim.player().map(|p| (p.position, p.health.energy)),
+                ));
+            }
+            (events, states)
+        }
+
+        let first = run();
+        let second = run();
+        assert_eq!(first, second);
+        assert_eq!(first.0.len(), 3);
+    }
+}
