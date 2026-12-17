@@ -67,13 +67,26 @@ const ANIM_ROLL: u8 = 22;
 
 /// Q8.8 有符号速度的字节对（高字节整数部、低字节小数部）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Fixed {
+pub struct Fixed {
     int: u8,
     frac: u8,
 }
 
 impl Fixed {
-    const ZERO: Self = Self { int: 0, frac: 0 };
+    pub const ZERO: Self = Self { int: 0, frac: 0 };
+
+    /// 以整数像素构造 Q8.8 速度（小数部为 0）。
+    pub fn from_int(int: i8) -> Self {
+        Self {
+            int: int as u8,
+            frac: 0,
+        }
+    }
+
+    /// 有符号整数部（像素/tick 的整数部分）。
+    pub fn int_part(&self) -> i32 {
+        i32::from(self.int as i8)
+    }
 
     fn clear(&mut self) {
         self.int = 0;

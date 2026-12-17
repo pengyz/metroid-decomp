@@ -1,0 +1,174 @@
+//! 玩家投射物语义槽（阶段 2 S1 Task 4）。
+//!
+//! 语义来源：`refs/m1disasm/SRC/prg7_engine.asm` 的 `UpdateBullet` / `UpdateWaveBullet` /
+//! `UpdateIceBullet` / `Bomb*`（状态、生命周期与碰撞规则）；不保存旧 RAM 地址或硬件字段。
+//! 旧 `game-core` 只作参考，行为冲突以 ROM 为准（用户 m18418 / D3）。
+
+use game_domain::{Facing, Position, ProjectileState, RoomLayout};
+
+use crate::player::Fixed;
+
+/// 投射物槽数（旧 3 槽，按 0→1→2 顺序查找与更新）。
+pub const PROJECTILE_SLOTS: usize = 3;
+
+/// 可通行瓦片下界（`tile >= 0xA0` 在市售 ROM 中视为空气/可通行）。
+pub const WALKABLE_TILE_MIN: u16 = 160;
+
+/// Brinstar 可炸瓦下界（`CheckBlastTile`: InArea==0x10 → tile >= 0x80）。
+pub const BRINSTAR_BLAST_MIN: u16 = 128;
+
+/// 可炸瓦上界（不含；`IsBlastTile`: tile >= 0x98 不可炸）。
+pub const BRINSTAR_BLAST_LIMIT: u16 = 152;
+
+/// 可见屏幕尺寸（S1 固定房间，无滚动）。
+pub const SCREEN_WIDTH: i32 = 256;
+/// 可见屏幕高度（S1 固定房间，无滚动）。
+pub const SCREEN_HEIGHT: i32 = 240;
+
+/// 普通弹/波/冰弹初始寿命（`SamusProjectileDieDelay = 0x0C`）。
+pub const BEAM_DIE_DELAY: u8 = 12;
+/// 导弹初始寿命（`SamusProjectileDieDelay = 0xFF`）。
+pub const MISSILE_DIE_DELAY: u8 = 255;
+/// 炸弹引信初始寿命（`BombInit`: `DieDelay = 0x18`）。
+pub const BOMB_DIE_DELAY: u8 = 24;
+/// 炸弹爆炸相位个数（中心、上、下、左、右）。
+pub const BOMB_EXPLODE_PHASES: u8 = 5;
+/// `Exploding` 状态停留 tick 数（进入爆炸后两 tick 清槽）。
+pub const EXPLODING_TICKS: u8 = 2;
+/// 波束轨迹步数（每表 12 项，每项 1 帧）。
+pub const WAVE_TRAJECTORY_STEPS: u8 = 12;
+/// 槽 1 的波束初始轨迹偏移（ROM `Adiv32` 进位 → 指令字节偏移 0x0C = 第 6 项）。
+pub const WAVE_SLOT_ONE_START_STEP: u8 = 6;
+
+/// 屏幕坐标是否在固定可见区域内。
+pub(crate) fn is_on_screen(position: Position) -> bool {
+    (0..SCREEN_WIDTH).contains(&position.x) && (0..SCREEN_HEIGHT).contains(&position.y)
+}
+
+/// 语义格坐标（像素 / 8，向下取整；负坐标返回 None）。
+pub(crate) fn tile_coords(position: Position) -> Option<(u16, u16)> {
+    if position.x < 0 || position.y < 0 {
+        return None;
+    }
+    Some(((position.x / 8) as u16, (position.y / 8) as u16))
+}
+
+/// 取该位置所在格 tile；越界返回 None。
+pub(crate) fn tile_at(position: Position, layout: &RoomLayout) -> Option<u16> {
+    let (column, row) = tile_coords(position)?;
+    layout.cell(column, row).map(|cell| cell.tile.tile)
+}
+
+/// 是否为 Brinstar 可炸瓦（`CheckBlastTile` 且 `IsBlastTile` 放行：0x80..0x97）。
+pub(crate) fn is_blast_tile(tile: u16) -> bool {
+    (BRINSTAR_BLAST_MIN..BRINSTAR_BLAST_LIMIT).contains(&tile)
+}
+
+/// 单个投射物槽的语义状态。
+///
+/// 字段只表达游戏语义（位置/速度/方向/阶段/寿命），不含旧 RAM 字段布局。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Projectile {
+    /// 当前语义状态（空槽/普通/波/冰/爆炸/炸弹三阶段/导弹）。
+    pub state: ProjectileState,
+    /// 语义位置（像素）。
+    pub position: Position,
+    /// 水平速度（Q8.8 语义）。
+    pub velocity_x: Fixed,
+    /// 垂直速度（Q8.8 语义）。
+    pub velocity_y: Fixed,
+    /// 发射时的朝向（决定前进/波束水平方向）。
+    pub facing: Facing,
+    /// 是否向上发射（波束取垂直轨迹表；`FireDirection::Upwards`）。
+    pub upward: bool,
+    /// 剩余寿命（`SamusProjectileDieDelay` 语义；长束跳过递减）。
+    pub die_delay: u8,
+    /// 波束轨迹表步进（0..12；槽 1 初始为 6）。
+    pub wave_step: u8,
+    /// `Exploding` 状态剩余 tick 数。
+    pub exploding_ticks: u8,
+    /// 冰弹冻结标志语义（旧 `ObjectCntrl = 0x81`；S3 消费）。
+    pub freezes_enemies: bool,
+    /// 已由外部标记命中敌人，下一个更新 tick 转入 `Exploding`（仍执行本 tick 碰撞/移动）。
+    pub pending_enemy_hit: bool,
+}
+
+impl Default for Projectile {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl Projectile {
+    /// 空槽。
+    pub fn empty() -> Self {
+        Self {
+            state: ProjectileState::Empty,
+            position: Position { x: 0, y: 0 },
+            velocity_x: Fixed::ZERO,
+            velocity_y: Fixed::ZERO,
+            facing: Facing::Right,
+            upward: false,
+            die_delay: 0,
+            wave_step: 0,
+            exploding_ticks: 0,
+            freezes_enemies: false,
+            pending_enemy_hit: false,
+        }
+    }
+
+    /// 槽是否被占用（任一非空状态）。
+    pub fn is_active(&self) -> bool {
+        !self.state.is_empty()
+    }
+
+    /// 进入 `Exploding`（已处于 `Exploding` 时不重置计时）。
+    pub(crate) fn enter_exploding(&mut self) {
+        if self.state != ProjectileState::Exploding {
+            self.state = ProjectileState::Exploding;
+            self.exploding_ticks = EXPLODING_TICKS;
+            self.pending_enemy_hit = false;
+        }
+    }
+
+    /// 清空槽（状态与语义字段复位）。
+    pub(crate) fn clear(&mut self) {
+        *self = Self::empty();
+    }
+
+    /// 推进爆炸状态：停留 2 tick 后清槽。
+    pub(crate) fn update_exploding(&mut self) {
+        if self.state != ProjectileState::Exploding {
+            return;
+        }
+        if self.exploding_ticks > 1 {
+            self.exploding_ticks -= 1;
+        } else {
+            self.clear();
+        }
+    }
+
+    /// 按旧 `WeaponWaveDir`（右=0/左=1/上=2）设置本 tick 的波束速度并前进一步。
+    ///
+    /// `SignMagSpeed` 前 xSpd 后 ySpd：水平表 x 恒为 3、y 为
+    /// `-7,-5,-1,1,5,7,7,5,1,-1,-5,-7`；垂直表 y 恒为 -3、x 为
+    /// `7,5,1,-1,-5,-7,-7,-5,-1,1,5,7`。朝左时仅水平分量的 x 速度取反（ROM 07:D580）。
+    pub(crate) fn apply_wave_step(&mut self, step: u8) {
+        const HORIZONTAL_Y: [i32; 12] = [-7, -5, -1, 1, 5, 7, 7, 5, 1, -1, -5, -7];
+        const VERTICAL_X: [i32; 12] = [7, 5, 1, -1, -5, -7, -7, -5, -1, 1, 5, 7];
+        let index = usize::from(step % WAVE_TRAJECTORY_STEPS);
+        let (dx, dy) = if self.upward {
+            (VERTICAL_X[index], -3)
+        } else {
+            let magnitude = 3;
+            let signed = if self.facing == Facing::Left {
+                -magnitude
+            } else {
+                magnitude
+            };
+            (signed, HORIZONTAL_Y[index])
+        };
+        self.velocity_x = Fixed::from_int(dx as i8);
+        self.velocity_y = Fixed::from_int(dy as i8);
+    }
+}

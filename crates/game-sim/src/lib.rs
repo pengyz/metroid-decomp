@@ -6,4 +6,6 @@ pub mod content;
 pub mod flow;
 pub mod input;
 pub mod player;
+pub mod projectile;
 pub mod sim;
+pub mod weapons;

@@ -7,25 +7,34 @@
 //!
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
-use game_domain::{Buttons, GameEvent, InputFrame, Mode, RoomLayout};
+use game_domain::{AbilitySet, Buttons, GameEvent, InputFrame, Mode, RoomLayout};
 
 use crate::content::load_start_room_layout;
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
+use crate::projectile::Projectile;
+use crate::weapons::WeaponSystem;
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
 const GAME_ENTERING_TICKS: u32 = 10;
 /// 玩家就绪后的开场控制锁 tick 数（f362..=f801，共 440 tick）。
 const INTRO_LOCK_TICKS: u32 = 440;
 
-/// 阶段 1 组合模拟内核。
+/// 流程级结局请求（阶段 2 S1：死亡动画结束后请求 GameOver；S5 消费）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    GameOverRequest,
+}
+
+/// 阶段 1/2 组合模拟内核。
 #[derive(Debug, Clone)]
 pub struct Sim {
     mode: Mode,
     flow: TitleFlow,
     player: Option<Player>,
     layout: RoomLayout,
+    weapons: WeaponSystem,
     pending_mode_switch: bool,
     entering_remaining: u32,
     intro_lock_remaining: u32,
@@ -43,6 +52,7 @@ impl Sim {
             flow: TitleFlow::new(),
             player: None,
             layout,
+            weapons: WeaponSystem::new(),
             pending_mode_switch: false,
             entering_remaining: 0,
             intro_lock_remaining: 0,
@@ -67,6 +77,29 @@ impl Sim {
         &self.layout
     }
 
+    /// 当前 3 个投射物槽（只读）。
+    pub fn projectiles(&self) -> &[Projectile; 3] {
+        &self.weapons.projectiles
+    }
+
+    /// 玩家能力集合；玩家尚未创建时为 `None`。
+    pub fn abilities(&self) -> Option<AbilitySet> {
+        self.player.as_ref().map(|player| player.abilities)
+    }
+
+    /// 已被武器摧毁的可炸瓦片（语义格坐标，按发现顺序、去重）。
+    pub fn destroyed_tiles(&self) -> &[(u8, u8)] {
+        &self.weapons.destroyed_tiles
+    }
+
+    /// 流程级结局请求（S1：死亡动画结束后的 `GameOverRequest`）。
+    pub fn outcome(&self) -> Option<Outcome> {
+        self.player
+            .as_ref()
+            .filter(|player| player.game_over_requested())
+            .map(|_| Outcome::GameOverRequest)
+    }
+
     /// 标题/开始流程当前相位。
     pub fn title_phase(&self) -> TitlePhase {
         self.flow.phase()
@@ -81,8 +114,13 @@ impl Sim {
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
-        // 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
+        // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
+        // ② 投射物更新先于玩家 tick：本 tick 新生成的弹不会在本 tick 移动。
+        if let Some(player) = self.player.as_ref() {
+            self.weapons.sync_from_player(player);
+        }
+        self.weapons.update_projectiles(&self.layout);
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -109,8 +147,20 @@ impl Sim {
             if self.player.is_some() && self.intro_lock_remaining > 0 {
                 self.intro_lock_remaining -= 1;
             } else if let Some(player) = self.player.as_mut() {
+                // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
                 let player_tick = player.tick(&intent, &self.layout);
-                for event in player_tick.events {
+                let mut player_events = player_tick.events;
+                // ④ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
+                if let Some(request) = player_tick.fire {
+                    self.weapons.fire(request, player, &mut player_events);
+                }
+                if let Some(request) = player_tick.place_bomb {
+                    self.weapons.place_bomb(request, player, &mut player_events);
+                }
+                // ⑤ 帧尾 SELECT 导弹模式切换（下一 tick 生效）。
+                self.weapons.check_missile_toggle(&intent, player);
+                // ⑥ 事件映射并按固定顺序插入。
+                for event in player_events {
                     let mapped = match event {
                         PlayerEvent::Jumped => GameEvent::PlayerJumped,
                         PlayerEvent::Shot => GameEvent::PlayerShot,
@@ -121,11 +171,6 @@ impl Sim {
                         PlayerEvent::Died => GameEvent::PlayerDied,
                     };
                     push_event(&mut events, mapped);
-                }
-                // Task 3 临时桥：武器系统尚未接入（Task 4 建立，Task 5 接线），
-                // 先把开火请求映射回阶段 1 的 `player_shot` 事件以保持 s1-* 契约。
-                if player_tick.fire.is_some() {
-                    push_event(&mut events, GameEvent::PlayerShot);
                 }
             }
         }
@@ -164,7 +209,7 @@ fn push_event(events: &mut Vec<GameEvent>, event: GameEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{PlayerAction, Position};
+    use game_domain::{DamageSource, PlayerAction, Position, ProjectileState};
 
     fn require_sim() -> Sim {
         Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
@@ -336,10 +381,109 @@ mod tests {
             vec![
                 (351, vec![GameEvent::GameModeChanged { mode: Mode::Game }]),
                 (900, vec![GameEvent::PlayerJumped]),
-                (950, vec![GameEvent::PlayerShot]),
+                (
+                    950,
+                    vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired,],
+                ),
             ]
         );
         assert_eq!(sim.tick_count(), 960);
+    }
+
+    #[test]
+    fn missile_toggle_takes_effect_on_next_tick_and_blocks_non_slot_zero_fire() {
+        let mut sim = require_sim();
+        for tick in 1..=809u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.player.as_mut().expect("玩家就绪").missiles = 2;
+        sim.player.as_mut().expect("玩家就绪").max_missiles = 2;
+
+        // tick 810：SELECT+B 同 tick。开火使用旧模式（非导弹），SELECT 只在帧尾翻转模式。
+        let held = Buttons {
+            select: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let events = tick_with(&mut sim, held);
+        assert_eq!(sim.projectiles()[0].state, ProjectileState::NormalBeam);
+        assert!(sim.player().expect("玩家").missile_mode);
+        assert_eq!(
+            events,
+            vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]
+        );
+
+        // tick 811：松开；普通弹继续飞行。
+        assert!(tick_with(&mut sim, Buttons::none()).is_empty());
+        assert_eq!(sim.projectiles()[0].state, ProjectileState::NormalBeam);
+
+        // tick 812：导弹模式已生效，但槽 0 被占、首空槽为槽 1 → ROM 07:D1F7 整次开火退出。
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(
+            events.is_empty(),
+            "导弹模式下槽 0 被占不应发射任何弹: {events:?}"
+        );
+        assert_eq!(sim.projectiles()[1].state, ProjectileState::Empty);
+
+        // 清空槽 0 后重按：下一 tick 首空槽为槽 0 → 导弹（消耗 1 发，模式保持）。
+        assert!(tick_with(&mut sim, Buttons::none()).is_empty());
+        sim.weapons.projectiles[0] = Projectile::empty();
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(sim.projectiles()[0].state, ProjectileState::Missile);
+        assert_eq!(sim.player().expect("玩家").missiles, 1);
+        assert!(sim.player().expect("玩家").missile_mode);
+        assert_eq!(
+            events,
+            vec![GameEvent::PlayerShot, GameEvent::PlayerMissileFired]
+        );
+    }
+
+    #[test]
+    fn death_timeline_exposes_game_over_outcome_after_explosion_frames() {
+        let mut sim = require_sim();
+        for tick in 1..=802u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        let player = sim.player.as_mut().expect("玩家就绪");
+        let events = player.apply_damage(
+            768,
+            DamageSource::SkreeProjectile {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert!(events.contains(&PlayerEvent::Died));
+        assert_eq!(player.action, PlayerAction::Dead);
+        assert_eq!(sim.outcome(), None);
+
+        // Dead 持续 25 tick（第 25 tick 切 Exploding）。
+        for _ in 0..24 {
+            tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.outcome(), None);
+        }
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.player().expect("玩家").action, PlayerAction::Exploding);
+        assert_eq!(sim.outcome(), None);
+
+        // Exploding 持续 40 tick 后请求 GameOverRequest。
+        for _ in 0..39 {
+            tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.outcome(), None);
+        }
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.outcome(), Some(Outcome::GameOverRequest));
     }
 
     #[test]
