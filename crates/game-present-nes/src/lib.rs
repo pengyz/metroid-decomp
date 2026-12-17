@@ -8,6 +8,7 @@ pub mod render;
 pub mod oam_impl;
 pub mod oam_shadow;
 pub mod ppu;
+pub mod present;
 pub mod vram;
 
 pub use gfx::gfx_id;

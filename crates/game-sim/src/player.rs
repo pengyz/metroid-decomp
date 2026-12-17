@@ -671,6 +671,7 @@ mod tests {
             columns,
             rows,
             cells,
+            palette: 0,
         }
     }
 
@@ -694,6 +695,7 @@ mod tests {
             columns,
             rows,
             cells,
+            palette: 0,
         }
     }
 
@@ -717,6 +719,7 @@ mod tests {
             columns,
             rows,
             cells,
+            palette: 0,
         }
     }
 
@@ -740,6 +743,7 @@ mod tests {
             columns,
             rows,
             cells,
+            palette: 0,
         }
     }
 

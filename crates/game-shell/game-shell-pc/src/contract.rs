@@ -318,6 +318,8 @@ pub struct ScenarioSpec {
     pub build: String,
     pub observe_fields: Vec<String>,
     pub observe_events: Vec<String>,
+    /// 检查点帧（场景帧号，1-based）；契约截图诊断用。
+    pub checkpoints: Vec<u32>,
 }
 
 fn required_str<'a>(obj: &'a JsonValue, key: &str, ctx: &str) -> Result<&'a str, String> {
@@ -406,6 +408,22 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
     if kind == "movie_slice" && pre_roll_frames != 0 {
         return Err(format!("{ctx} 是 movie_slice，oracle_alignment.pre_roll_frames 必须为 0"));
     }
+    let checkpoints = match sc.get("checkpoints") {
+        None => Vec::new(),
+        Some(arr) => {
+            let Some(items) = arr.as_array() else {
+                return Err(format!("{ctx} 的 checkpoints 必须是数组"));
+            };
+            let mut out = Vec::with_capacity(items.len());
+            for (i, item) in items.iter().enumerate() {
+                match item {
+                    JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => out.push(*n as u32),
+                    _ => return Err(format!("{ctx} 的 checkpoints[{i}] 必须是非负整数")),
+                }
+            }
+            out
+        }
+    };
     let build = sc
         .get("build")
         .and_then(|v| v.as_str())
@@ -422,6 +440,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
         build,
         observe_fields,
         observe_events,
+        checkpoints,
     })
 }
 
@@ -831,6 +850,7 @@ mod tests {
             build: "b".into(),
             observe_fields: vec!["flow.mode".into()],
             observe_events: vec![],
+            checkpoints: vec![],
         }
     }
 
@@ -846,6 +866,7 @@ mod tests {
             build: "b".into(),
             observe_fields: vec!["flow.mode".into(), "world.area".into(), "player.health".into()],
             observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
+            checkpoints: vec![2, 4],
         }
     }
 
@@ -955,9 +976,11 @@ mod tests {
         let path: PathBuf = dir.join(format!("contract_scenarios_test_{}.json", std::process::id()));
         let body = r#"{"scenarios":[
             {"id":"ok","input":{"kind":"movie_slice","file":"f","start_frame":2,"end_frame":4},
-             "observe_fields":["flow.mode"],"observe_events":["room_entered"]},
+             "observe_fields":["flow.mode"],"observe_events":["room_entered"],"checkpoints":[2,4]},
             {"id":"bad","input":{"kind":"movie_slice","file":"f","start_frame":1,"end_frame":1},
-             "observe_fields":["flow.unknown"],"observe_events":[]}
+             "observe_fields":["flow.unknown"],"observe_events":[]},
+            {"id":"badckpt","input":{"kind":"movie_slice","file":"f","start_frame":1,"end_frame":1},
+             "observe_fields":["flow.mode"],"observe_events":[],"checkpoints":[true]}
         ]}"#;
         std::fs::write(&path, body).unwrap();
         let spec = load_scenario(&path, "ok").unwrap();
@@ -965,7 +988,9 @@ mod tests {
         assert_eq!(spec.pre_roll_frames, 0);
         assert_eq!(spec.build, "unknown");
         assert_eq!(spec.start_frame, 2);
+        assert_eq!(spec.checkpoints, vec![2, 4]);
         assert!(load_scenario(&path, "bad").is_err());
+        assert!(load_scenario(&path, "badckpt").is_err());
         assert!(load_scenario(&path, "missing").is_err());
         let _ = std::fs::remove_file(&path);
     }

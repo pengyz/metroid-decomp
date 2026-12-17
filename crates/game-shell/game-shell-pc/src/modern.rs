@@ -8,7 +8,9 @@
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use game_present::{Rgb, Scene, Sprite, TileGrid, TileRef};
 
 use game_domain::event::GameEvent;
 use game_domain::input::{Buttons, InputFrame};
@@ -66,6 +68,7 @@ fn supported_event(event: &str) -> bool {
 pub struct ModernObserver {
     spec: ScenarioSpec,
     out: BufWriter<File>,
+    shots_dir: Option<PathBuf>,
 }
 
 impl ModernObserver {
@@ -77,6 +80,7 @@ impl ModernObserver {
         build: &str,
         input_sha256: &str,
         out_path: &Path,
+        shots_dir: Option<&Path>,
     ) -> io::Result<Self> {
         for f in &spec.observe_fields {
             if !supported_field(f) {
@@ -103,7 +107,14 @@ impl ModernObserver {
         let header = header_line(&spec, mapping_version, build, input_sha256);
         out.write_all(header.as_bytes())?;
         out.write_all(b"\n")?;
-        Ok(Self { spec, out })
+        if let Some(dir) = shots_dir {
+            std::fs::create_dir_all(dir)?;
+        }
+        Ok(Self {
+            spec,
+            out,
+            shots_dir: shots_dir.map(Path::to_path_buf),
+        })
     }
 
     /// 记录一帧：调度帧经 `local_frame` 映射（范围外跳过）；state 只写声明字段并按键排序，
@@ -120,7 +131,23 @@ impl ModernObserver {
             events.join(","),
             frame,
             state
-        )
+        )?;
+        if let Some(dir) = &self.shots_dir {
+            if self.spec.checkpoints.contains(&frame) {
+                use game_present::Renderer;
+                let renderer = game_present_nes::present::NesRenderer::new().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "截图渲染器初始化失败（game-data 资产未就绪）",
+                    )
+                })?;
+                let scene = build_scene(sim);
+                let shot = renderer.render(&scene);
+                let path = dir.join(format!("{}-f{}.rgb", self.spec.id, frame));
+                std::fs::write(&path, &shot.rgb)?;
+            }
+        }
+        Ok(())
     }
 
     /// 收尾（flush）。
@@ -205,6 +232,48 @@ pub fn run_scripted_modern(
     Ok(frames)
 }
 
+/// 语义场景：`Sim` 的静态房间格→背景网格；有玩家时加一个占位精灵。
+pub fn build_scene(sim: &Sim) -> Scene {
+    let layout = sim.room_layout();
+    let mut cells = Vec::with_capacity(layout.cells.len());
+    for cell in &layout.cells {
+        cells.push(TileRef {
+            tile: cell.tile.tile,
+            palette: cell.tile.palette,
+        });
+    }
+    let background = TileGrid {
+        columns: layout.columns,
+        rows: layout.rows,
+        cells,
+    };
+    let (palette_background, palette_sprite, backdrop) =
+        game_present_nes::present::brinstar_room_palette().unwrap_or((
+            [[Rgb::default(); 4]; 4],
+            [[Rgb::default(); 4]; 4],
+            Rgb::default(),
+        ));
+    let mut sprites = Vec::new();
+    if let Some(player) = sim.player() {
+        sprites.push(Sprite {
+            x: player.position.x,
+            y: player.position.y,
+            tile: 0,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: false,
+        });
+    }
+    Scene {
+        background,
+        sprites,
+        palette_background,
+        palette_sprite,
+        backdrop,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +296,7 @@ mod tests {
                 "player.position_y".to_string(),
             ],
             observe_events: vec!["game_mode_changed".to_string()],
+            checkpoints: vec![362, 400],
         }
     }
 
@@ -275,6 +345,7 @@ mod tests {
             "test",
             "0000000000000000000000000000000000000000000000000000000000000000",
             &out,
+            None,
         )
         .unwrap();
         let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
@@ -315,5 +386,107 @@ mod tests {
             vec![GameEvent::GameModeChanged { mode: Mode::Game }]
         );
         let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn build_scene_uses_room_grid_and_player_sprite() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let title = build_scene(&sim);
+        assert_eq!(title.background.columns, 32);
+        assert_eq!(title.background.rows, 30);
+        assert_eq!(title.background.cells.len(), 960);
+        assert!(title.sprites.is_empty());
+        let mut player = None;
+        for frame in 1..=400u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame { held });
+            if frame == 362 {
+                player = Some(build_scene(&sim));
+            }
+        }
+        let scene = player.expect("f362 后应有玩家");
+        assert_eq!(scene.sprites.len(), 1);
+        assert_eq!((scene.sprites[0].x, scene.sprites[0].y), (128, 176));
+        assert_eq!(
+            scene.palette_background,
+            build_scene(&sim).palette_background
+        );
+    }
+
+    #[test]
+    fn observer_writes_checkpoint_shots_only_when_requested() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let dir: PathBuf = std::env::temp_dir().join(format!(
+            "modern-shots-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let shots = dir.join("shots");
+        let out = dir.join("impl.jsonl");
+        std::fs::create_dir_all(&dir).unwrap();
+        let spec = spec_for_s1_title();
+        let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let sha = "0".repeat(64);
+        let mut obs =
+            ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, Some(&shots))
+                .unwrap();
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=400u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let events = sim.tick(&InputFrame { held });
+            obs.observe(&sim, &events, frame).unwrap();
+        }
+        obs.finish().unwrap();
+        let first = std::fs::read(shots.join("s1-title-start-f362.rgb")).unwrap();
+        assert_eq!(first.len(), 256 * 240 * 3);
+        assert!(shots.join("s1-title-start-f400.rgb").exists());
+        assert!(!shots.join("s1-title-start-f100.rgb").exists());
+        // 确定性：再跑一次同帧截图字节一致。
+        let out2 = dir.join("impl2.jsonl");
+        let shots2 = dir.join("shots2");
+        let mut obs =
+            ModernObserver::create(spec, mapping, "test", &sha, &out2, Some(&shots2)).unwrap();
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=400u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let events = sim.tick(&InputFrame { held });
+            obs.observe(&sim, &events, frame).unwrap();
+        }
+        obs.finish().unwrap();
+        assert_eq!(
+            first,
+            std::fs::read(shots2.join("s1-title-start-f362.rgb")).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

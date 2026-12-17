@@ -57,6 +57,7 @@ fn main() {
     let mut contract_mapping_version: Option<String> = None;
     let mut contract_build: Option<String> = None;
     let mut contract_scenarios: Option<String> = None;
+    let mut contract_shots: Option<String> = None;
     // 阶段 1：内核路径选择（缺省 legacy = 既有旧核心行为，完全不改）。
     let mut kernel = String::from("legacy");
     // 显式记录 legacy 专用落盘参数是否出现（modern 路径显式拒绝，不静默忽略）。
@@ -116,6 +117,7 @@ fn main() {
             "--contract-mapping-version" => contract_mapping_version = args.next(),
             "--contract-build" => contract_build = args.next(),
             "--contract-scenarios" => contract_scenarios = args.next(),
+            "--contract-shots" => contract_shots = args.next(),
             "--kernel" => {
                 let v = args.next().unwrap_or_default();
                 match v.as_str() {
@@ -173,6 +175,9 @@ fn main() {
                 );
                 println!(
                     "  --kernel legacy|modern           # 内核路径（缺省 legacy；modern=阶段 1 新内核，需 --headless）"
+                );
+                println!(
+                    "  --contract-shots DIR             # 契约检查点截图（仅 --kernel modern + --contract-observe + --contract-out）"
                 );
                 return;
             }
@@ -236,9 +241,10 @@ fn main() {
         && (contract_out.is_some()
             || contract_mapping_version.is_some()
             || contract_build.is_some()
-            || contract_scenarios.is_some())
+            || contract_scenarios.is_some()
+            || contract_shots.is_some())
     {
-        eprintln!("--contract-out/--contract-mapping-version/--contract-build/--contract-scenarios 需要 --contract-observe");
+        eprintln!("--contract-out/--contract-mapping-version/--contract-build/--contract-scenarios/--contract-shots 需要 --contract-observe");
         std::process::exit(2);
     }
     if contract_observe.is_some() && !headless {
@@ -247,6 +253,12 @@ fn main() {
     }
     if kernel == "modern" && !headless {
         eprintln!("--kernel modern 需要 --headless");
+        std::process::exit(2);
+    }
+    if contract_shots.is_some()
+        && (kernel != "modern" || contract_observe.is_none() || contract_out.is_none())
+    {
+        eprintln!("--contract-shots 需要 --kernel modern 且同时提供 --contract-observe 与 --contract-out");
         std::process::exit(2);
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
@@ -471,6 +483,7 @@ fn main() {
                         &build,
                         &input_sha,
                         std::path::Path::new(out),
+                        contract_shots.as_deref().map(std::path::Path::new),
                     ) {
                         Ok(o) => Some(o),
                         Err(e) => {

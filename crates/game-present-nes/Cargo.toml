@@ -7,3 +7,6 @@ edition = "2021"
 
 [dependencies.game-data]
 path = "../game-data"
+
+[dependencies.game-present]
+path = "../game-present"

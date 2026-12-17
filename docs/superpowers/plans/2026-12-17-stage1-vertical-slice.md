@@ -417,9 +417,12 @@ impl Sim {
 ### Task 9: 中性场景 → 保真呈现后端（WP1.4）
 
 **Files (Task 9):**
-- Create: `crates/game-present-nes/src/present.rs`（`NesRenderer` 实现 `game_present::Renderer`）
+- Create: `crates/game-present-nes/src/present.rs`（`NesRenderer` 实现 `game_present::Renderer`；`brinstar_room_palette()` 调色板解码）
 - Modify: `crates/game-present-nes/src/lib.rs`（导出模块；`Cargo.toml` 增 `game-present` 依赖）
-- Modify: `crates/game-shell/game-shell-pc/src/{modern.rs,main.rs,lib.rs}`（Scene 构建 + `--contract-shots` 输出）
+- Modify: `crates/game-present/src/lib.rs`（`pub use game_domain::TileRef` 供后端测试/调用）
+- Modify: `crates/game-domain/src/room.rs`、`crates/game-sim/src/content.rs`（`RoomLayout` 增 `palette` 字段承载 `base_attr & 3`）
+- Modify: `crates/game-shell/game-shell-pc/src/{modern.rs,main.rs,contract.rs}`（`ScenarioSpec.checkpoints` 解析、`build_scene`、`--contract-shots` 输出）
+- Modify: `crates/game-sim/src/player.rs`（测试字面量补 `palette`）
 - Modify: `docs/findings/stage1-vertical-slice.md`（截图 sha256 诊断）
 
 **Interfaces (Task 9):**
@@ -432,14 +435,14 @@ impl Sim {
   }
   ```
   - 从 `Scene.background` 32×30 的 `TileRef{tile,palette}`、`Scene.palette_background`/`palette_sprite`/`backdrop`、`Scene.sprites`（x/y/tile/palette/flip/priority）生成 256×240 RGB 帧；瓦片图形取 `game-data::assets` 的图形数据（`gfx_info`/`gfx_block`/`gfx_data`，CHR tile id 对应）；可复用 `game-present-nes::render` 的光栅化算法（`render_frame_bg`/`render_frame`/`bg_lookup`/`nt_offset_with`/`NES_PALETTE`），但不得依赖 `game-core` 或写旧核心 RAM；精灵渲染至少支持无翻转的水平/垂直翻转与优先级（阶段 1 玩家精灵可用简单两 tile 占位或真实 Samus 图块；视觉诊断只需确定性输出，不要求与 oracle 像素相等）。
-- shell 侧 `build_scene(sim: &Sim) -> Scene`：背景由 `sim.room_layout()` 的 `RoomLayout` 转 `TileGrid`（每格 `TileRef`，palette 组按内容）；`palette_background`/`palette_sprite` 由 `game-data::assets::palette_stream(0, room_palette)` + `game-data::render::render_data::NES_PALETTE` 解析（4 组 × 4 色）；标题阶段可输出空白/语义场景（规格 §6.1：不要求逐像素复刻标题动画）；`sprites` 至少一个玩家占位（位置来自 `Player.position`，tile 取 Samus 图形首 tile 或占位；不得引入 OAM 结构，只产出语义 `Sprite`）。
+- shell 侧 `build_scene(sim: &Sim) -> Scene`：背景由 `sim.room_layout()` 的 `RoomLayout` 转 `TileGrid`（每格 `TileRef`，palette 组按内容）；`palette_background`/`palette_sprite` 由 `game-data::assets::palette_stream(1, 0)`（Brinstar 区域 bank1 首项；bank0 为标题 19 项、bank1–5 为区域 28 项，`assets.rs::PALETTE_ENTRIES`）+ `game-data::parse_vram_struct` 解码 32 B（`$3F00-$3F1F` 背景 16 B + 精灵 16 B）再经 `game-data::render::render_data::NES_PALETTE` 解析（4 组 × 4 色）；标题阶段可输出空白/语义场景（规格 §6.1：不要求逐像素复刻标题动画）；`sprites` 至少一个玩家占位（位置来自 `Player.position`，tile 取 Samus 图形首 tile 或占位；不得引入 OAM 结构，只产出语义 `Sprite`）。
 - `--contract-shots <DIR>`：契约模式下 checkpoints 帧写 `<id>-f<frame>.rgb`（256×240×3 raw bytes）；不传则不写；目录不入库；finding 记录每个文件 sha256 与尺寸。
 
 **Steps (Task 9):**
-- [ ] Step 1: 写 `game-present-nes` 的 `#[cfg(test)]`：小场景（单色背景+一个 tile）渲染为 256×240 RGB、长度正确、确定性（两次渲染相同）；调色板索引到颜色映射正确（用 `NES_PALETTE` 公开表断言某像素值）；非零 sprite 区域按位置绘制/翻转可选；不依赖旧 `game-core`。
-- [ ] Step 2: 实现 `present.rs`/`NesRenderer`（只读 game-data 图形数据；构造固定为 `NesRenderer::new() -> Option<Self>`，资产未就绪返回 None、shell 报错退 2；不用 env）。
-- [ ] Step 3: shell 侧 `build_scene` + `--contract-shots`（仅 `--kernel modern` + `--contract-observe` + `--contract-out`）；对 s1 场景跑 `run.py run s1-title-start --kernel modern --contract-shots <DIR>` 生成检查点截图（可 `--runs 1`）；记录 4 场景检查点帧的 sha256 与文件 byte 数到 `docs/findings/stage1-vertical-slice.md`；同输入两次截图 sha256 相同。
-- [ ] Step 4: 跑 `python3 gates/cli.py l4`（记录与阶段 0 相同 PASS 读数；不回退）；`gates/cli.py check`；`cargo test --workspace`；`run.py check`/`pytest`；`python3 gates/cli.py all` 如实记录既存失败项。
+- [x] Step 1: 写 `game-present-nes` 的 `#[cfg(test)]`：小场景（单色背景+一个 tile）渲染为 256×240 RGB、长度正确、确定性（两次渲染相同）；调色板索引到颜色映射正确（用 `NES_PALETTE` 公开表断言某像素值）；非零 sprite 区域按位置绘制/翻转可选；不依赖旧 `game-core`。
+- [x] Step 2: 实现 `present.rs`/`NesRenderer`（只读 game-data 图形数据；构造固定为 `NesRenderer::new() -> Option<Self>`，资产未就绪返回 None、shell 报错退 2；不用 env）。
+- [x] Step 3: shell 侧 `build_scene` + `--contract-shots`（仅 `--kernel modern` + `--contract-observe` + `--contract-out`）；对 s1 场景跑 `run.py run s1-title-start --kernel modern --contract-shots <DIR>` 生成检查点截图（可 `--runs 1`）；记录 4 场景检查点帧的 sha256 与文件 byte 数到 `docs/findings/stage1-vertical-slice.md`；同输入两次截图 sha256 相同。
+- [x] Step 4: 跑 `python3 gates/cli.py l4`（记录与阶段 0 相同 PASS 读数；不回退）；`gates/cli.py check`；`cargo test --workspace`；`run.py check`/`pytest`；`python3 gates/cli.py all` 如实记录既存失败项。
 - [ ] Step 5: 派 `v-wp14` 独立复核 WP1.4（Scene 纯度、无旧核心依赖/无 NES 结构进 game-sim、`--kernel legacy`/无参数不写文件、截图 sha 可复算、L4 不回退）；verdict=pass 才继续。
 - [ ] Step 6: 提交 `feat(present): 阶段 1 中性场景保真光栅化与检查点截图诊断`。
 

@@ -20,6 +20,8 @@ pub struct RoomLayout {
     pub columns: u16,
     pub rows: u16,
     pub cells: Vec<RoomCell>,
+    /// 房间基底调色板组（`base_attr`，低 2 位用于背景属性组）。
+    pub palette: u8,
 }
 
 impl RoomLayout {
@@ -62,6 +64,7 @@ mod tests {
             columns,
             rows,
             cells,
+            palette: 0,
         }
     }
 

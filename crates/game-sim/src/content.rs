@@ -163,6 +163,7 @@ pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
         columns: TILE_COLUMNS,
         rows: TILE_ROWS,
         cells,
+        palette: room_palette,
     })
 }
 

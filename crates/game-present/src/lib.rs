@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use game_domain::TileRef;
+pub use game_domain::TileRef;
 
 /// 8 位 RGB 颜色。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
