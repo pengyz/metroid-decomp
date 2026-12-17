@@ -194,7 +194,7 @@ pub struct PlaceBombRequest { pub origin: Position }  // 仅物理前放置门�
 - [x] Step 2: 写失败测试（`input.rs` 语义位/连发节拍；`player.rs` 动作/物理/`apply_damage`/无敌推速/死亡时间线/`reset` 初值）；`cargo test -p game-sim` 确认失败点。
 - [x] Step 3: 实现 `InputDecoder`；改造 `Player` 状态与 `tick`，逐条实现动作/物理/受击/无敌/死亡/重生；保持阶段 1 数值测试与 s1-* 行为语义（在 `Sim` 适配后仍 pass）。
 - [x] Step 4: `cargo test -p game-sim`；`cargo test --workspace`；`gates/cli.py check` 无新增 FAIL；关键常量/分支做变异自检（记录于 findings）。
-- [ ] Step 5: 提交草稿分支 `wp2-task3-player`（`feat(sim): 玩家动作 10 态/输入意图/受击死亡语义`），派独立复核 `v-wp22-player`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task3-player`（`feat(sim): 玩家动作 10 态/输入意图/受击死亡语义`），派独立复核 `v-wp22-player`；pass 后合入 master 并记账（`v-wp22-player` 第三轮 pass，`5805a560`/`e9f9ef19`，findings §3.1–3.3）。
 
 ### Task 4: 武器/投射物/炸弹（3 槽状态机、开火、`SELECT` 模式、炸瓦）
 
