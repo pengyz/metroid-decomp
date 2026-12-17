@@ -17,7 +17,7 @@
 - 复核与提交顺序：实现+测试 → 门禁 → 提交草稿分支 → 独立 verifier 复核（凭分支 commit 与工作树 diff）→ **verdict=pass 后**合入 master/记账并删分支；Task 内不得先合入 master 再等复核。复核查出的阻断项修复后重派，直到 pass。
 - 每个任务动手前 `python3 gates/cli.py status`；每个提交前 `python3 gates/cli.py check` 无新增 FAIL/SKIP 静默；收尾跑 `python3 gates/cli.py all` 与 `l4` 并如实记录既存失败（SELFTEST T1⑥ 等）。
 - 架构边界（宪章 §3.4）：`crates/game-domain/src`/`crates/game-sim/src`/`crates/game-present/src` 零禁用 NES 标识符（含 `pulse`/`ppu`/`vram`/`bank`/`memmap`/`apu` 等子串）与 0x 地址区间字面量；`architecture-boundary` strict=0、legacy 基线 684 条/2058 次不增；`dependency-direction` 0 违例；`game-sim` 不依赖 `game-core`/`game-platform`/`game-present`；`game-present` 只依赖 `game-domain`；`game-domain` 零依赖。
-- 旧核心冻结：不修改 `crates/game-core`（包括 `bomb.rs:40` 的 gear 0x02 错误与 `DIVERGENCES 0xD522` 旧行为，只登记旧核心差异，S1 新实现按 ROM 纠正）。`game-data`/`game-present-nes` 既有公共 API 兼容。`mapping_version` 变化后 `validate_stream` 拒绝旧 header：Task 7 重采 16 个既有 oracle 流并记录新流 sha（语义/事件计数/结论不变），更新 `docs/findings/presentation-contract-baseline.md` 相应表。
+- 旧核心冻结：不修改 `crates/game-core`（包括 `bomb.rs:40` 的 gear 0x02 错误与 `DIVERGENCES 0xD522` 旧行为，只登记旧核心差异，S1 新实现按 ROM 纠正）。`game-data`/`game-present-nes` 既有公共 API 兼容。`mapping_version` 变化后 `validate_stream` 拒绝旧 header：Task 7 重采 16 个既有场景的 oracle 流并记录新流 sha（语义/事件计数/结论不变），更新 `docs/findings/presentation-contract-baseline.md` 相应表。
 - 领域纯净：新内核不以 NES 字节面为模型——`Player`/`Projectile`/`InputIntent` 是语义值对象；旧 RAM 地址只允许出现在 `game-shell-pc`（契约投影/边界适配）与 `tools/contract`（oracle 映射）；`game-sim` 内常量用十进制或具名语义值（如 `SHOOT_MASK_RAW` 由边界函数给出，不写 `0x40`）。
 - 契约 v1 向后兼容：新字段/事件标 `since: "s2"`；`schema_version` 保持 `presentation-contract-v1`；旧场景不声明新字段/事件时输出流与比较结果不变；`validate_stream` 忽略额外字段/未声明事件原则不变；`mapping_version` 在 `observation_map.json` 修改后重算并经 `run.py check`。
 - 测试台显式参数：`--kernel modern` 才启用新路径；缺省 `legacy` 行为不变；`provisions` 仅 `--kernel modern`（legacy 遇含 `provisions` 场景显式报错退 2，不静默）；禁止 `std::env::var*` 行为开关（`no-env-hooks`）；`--contract-shots` 行为不变。
@@ -67,17 +67,20 @@
 ### Task 1: 领域语义扩展（PlayerAction/投射物/伤害/输入意图/BCD 能量/AbilitySet 映射）
 
 **Files (Task 1):**
-- Modify: `crates/game-domain/src/player.rs`（`PlayerAction` 3→10 态（+7 变体）、`DamageSource` 等；domain 不写 raw 字节值，0..9→枚举、0x14..0x18/0xFF/bit7→Standing 的边界映射在 shell/oracle_adapter）
+- Modify: `crates/game-domain/src/player.rs`（`PlayerAction` 3→10 态（+7 变体）、`DamageSource` 三源（`EnemyBody`/`EnemyProjectile`/`SkreeProjectile`）等；domain 不写 raw 字节值，0..9→枚举、0x14..0x18/0xFF/bit7→Standing 的边界映射在 shell/oracle_adapter）
+- Create: `crates/game-domain/src/input.rs`（`InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }`；Task 3 的 `InputDecoder` 只依赖/产出它）
 - Create: `crates/game-domain/src/projectile.rs`（`ProjectileState`）
 - Modify: `crates/game-domain/src/event.rs`（`GameEvent` 增 `PlayerBeamFired`/`PlayerMissileFired`/`PlayerBombPlaced`/`PlayerDamaged{health: Health}`/`PlayerDied`；`PlayerShot` 保持旧变体）
 - Modify: `crates/game-domain/src/ability.rs`（`AbilitySet` 语义位保持；gear↔abilities 映射只在边界 `game-shell-pc/src/modern.rs`/`contract.rs` 实现：`abilities_from_gear`/`gear_from_abilities`；`game-sim` 只接收 `AbilitySet`，strict 目录不写 hex 字面量）
-- Modify: `crates/game-domain/src/lib.rs` 导出新类型（`PlayerAction`/`ProjectileState`/`DamageSource`/`InputIntent`/`Health`）
+- Modify: `crates/game-domain/src/lib.rs` 导出新类型（`PlayerAction`/`ProjectileState`/`DamageSource`/`InputIntent`/`Health`；含 `pub mod input;`）
 - Test: `crates/game-domain/src/player.rs`/`projectile.rs` 单测
 
 **Interfaces (Task 1):**
 ```rust
+// crates/game-domain/src/input.rs
+pub struct InputIntent { pub held: Buttons, pub changed: Buttons, pub retrig: Buttons }
 // crates/game-domain/src/player.rs
-pub enum DamageSource { EnemyContact { same_column: bool, from_left: bool }, EnemyProjectile { from_left: bool } }
+pub enum DamageSource { EnemyBody { same_column: bool, from_left: bool }, EnemyProjectile { from_left: bool }, SkreeProjectile { same_column: bool, from_left: bool } }
 pub enum PlayerAction {
     Standing, Running, Jumping, Rolling, AimingUp, EnteringDoor,
     JumpingAimingUp, Dead, Exploding, Elevator,
@@ -126,7 +129,7 @@ pub enum GameEvent {
 
 **Files (Task 2):**
 - Modify: `data/contract/observation_map.json`（新增 §5.1 的 10 字段 + §5.2 的 4 新事件 `player_beam_fired`/`player_missile_fired`/`player_bomb_placed`/`player_damaged`；`player_shot` 保持旧义；`since:"s2"`, `status:"verified"`, evidence 完整仓库相对路径；重算 `mapping_version`）
-- Modify: `tools/contract/schema.py`（`EVENT_CATEGORIES` 玩家动作增 `player_beam_fired`；`EVENT_IDS` 由类别派生得 4 新事件 id；`validate_scenarios` 增 `provisions` 校验（含 movie_slice 非空拒绝）；`validate_observation_map` 支持新 derived 字段 evidence；`validate_tolerances` 不回归）
+- Modify: `tools/contract/schema.py`（`EVENT_CATEGORIES` 玩家动作增 `player_beam_fired`，`EVENT_IDS` 仅新增该 1 个 id（`player_missile_fired`/`player_bomb_placed`/`player_damaged` 已在既有类别中）；`validate_scenarios` 增 `provisions` 校验（含 movie_slice 非空拒绝）；`validate_observation_map` 支持新 derived 字段 evidence；`validate_tolerances` 不回归）
 - Modify: `tools/contract/oracle_adapter.py`（`DETECTOR_ADDRESSES` 增 `0x004D/0x0070/0x6878/0x6879/0x687A/0x010E`；`eval_field` 注册 5 个 derived getter：`player.action`（0..9 名；0x14..0x18/0xFF/bit7→standing；其他→other）、`player.facing`（0→right/1→left/其他→other）、`player.projectile_0/1/2`（status≤11 名、其他→other）；`detect_player_shot` **保持 0→非 0 旧义**（不收紧）；新增 `detect_player_beam_fired`（0→{1,2,3}）、`detect_player_missile_fired`（0→11）、`detect_player_bomb_placed`（0→{5,8}）、`detect_player_damaged`（health u16le 严格下降→`{"health": current}`，prev 取上一帧 state/首帧不触发）；`_EVENT_ORDER` 新 15 项顺序；同帧多槽→每类一次事件；`capture_addresses` 保持跳过 derived）
 - Modify: `tools/contract/oracle_driver.py`（`prepare_capture_inputs` 合并 `scenario.get("provisions",[])` 为 fixtures：帧 `P+F`、地址映射、health 语义→BCD 两字节 `$0106/$0107`；追加在场景 fixtures 之后同帧同址后写覆盖；movie_slice 非空 provisions 已在 schema 拒绝）
 - Modify: `tools/contract/run.py`/`inputs.py`（`run --kernel legacy` 遇到含 `provisions` 的场景 → 显式错误退 2（打印场景 id 与原因）；`modern` 照常通过 `--contract-scenarios` 传场景；`normalize_scenario_for_impl` 保留 `provisions`）
@@ -157,8 +160,7 @@ pub enum GameEvent {
 ### Task 3: 输入意图解码（`InputDecoder`）与玩家状态机 8 具象态、物理扩展
 
 **Files (Task 3):**
-- Create: `crates/game-sim/src/input.rs`（`InputDecoder`，等价旧 `ReadJoyPads`；`InputIntent` 值对象在 `crates/game-domain/src/input.rs`（Task 1）；旧 Pad 位序→语义 `Buttons` 映射在 `game-shell-pc` 边界；`InputDecoder` 只对语义 `Buttons` 做 change/retrig）
-- Modify: `crates/game-domain/src/input.rs`（若 Task 1 未建：`InputIntent { held, changed, retrig: Buttons }`）
+- Create: `crates/game-sim/src/input.rs`（`InputDecoder`，等价旧 `ReadJoyPads`；`InputIntent` 值对象由 Task 1 建于 `crates/game-domain/src/input.rs`；旧 Pad 位序→语义 `Buttons` 映射在 `game-shell-pc` 边界；`InputDecoder` 只对语义 `Buttons` 做 change/retrig）
 - Modify: `crates/game-sim/src/player.rs`（动作状态机 10 态（Door/Elevator 仅枚举）；物理/碰撞；开火/炸弹意图；受击/无敌/击退/死亡/重生）
 - Modify: `crates/game-sim/src/lib.rs`（`pub mod input;`、导出）
 - Test: `crates/game-sim/src/input.rs` 与 `player.rs` 单测（新增；原 15 player 测试保持通过或按语义更新并说明）
@@ -176,15 +178,16 @@ impl InputDecoder {
 //     delay = delay.wrapping_sub(1); if delay==0 { retrig = new; delay = 8 } }；old = new。
 // 即旧 (old & !shoot_bit ^ new) & new 的语义方式（不写位字面量）。
 ```
-- `Player` 新语义接口/字段：`action: PlayerAction`、`facing: Facing`、`position: Position`、`health: Health`（语义 0..=999；BCD↔语义转换在边界 `game-shell-pc` 用十进制算术）、`abilities: AbilitySet`、`missiles: u8`、`max_missiles: u8`、`missile_mode: bool`、`invulnerable_frames: u8`、`knockback_dir: Option<Facing>`、`knockback_bombed: bool`、`death_frame_counter`、`low_health_beep: bool`、`physics_active`；`Player::tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick`；`Player::apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent>`（伤害源由测试/S3 调用；死亡/受击事件产生）；`reset_to_new_life` 初值 `Facing::Right`/health 语义 300。
+- `Player` 新语义接口/字段：`action: PlayerAction`、`facing: Facing`、`position: Position`、`health: Health`（语义 0..=999；BCD↔语义转换在边界 `game-shell-pc` 用十进制算术）、`abilities: AbilitySet`、`missiles: u8`、`max_missiles: u8`、`missile_mode: bool`、`invulnerable_frames: u8`、`knockback_dir: Option<Facing>`、`knockback_flicker: bool`、`death_frame_counter`、`low_health_beep: bool`、`physics_active`；`Player::tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick`（**入口、任何位移前**先捕获 `origin = self.position`，供本 tick `FireRequest`/`PlaceBombRequest`；旧 handler 的开火/放炸弹在 `set_samus_data` 之前）；`Player::apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent>`（伤害源由测试/S3 调用；死亡/受击事件产生）；`reset_to_new_life` 初值 `Facing::Right`/health 语义 300。
 ```rust
-pub struct PlayerTick { pub events: Vec<PlayerEvent>, pub fire: Option<FireRequest>, pub place_bomb: bool }
+pub struct PlayerTick { pub events: Vec<PlayerEvent>, pub fire: Option<FireRequest>, pub place_bomb: Option<PlaceBombRequest> }
 pub enum FireDirection { Forwards, Upwards }
-pub struct FireRequest { pub direction: FireDirection }
+pub struct FireRequest { pub direction: FireDirection, pub origin: Position }
+pub struct PlaceBombRequest { pub origin: Position }
 ```
 - `PlayerEvent` 扩展：`Jumped`、`Shot`（任一投射物生成，兼容旧 `player_shot` 事件语义）、`BeamFired`、`MissileFired`、`BombPlaced`、`Damaged{health: Health}`、`Died`；`GameEvent` 投影映射在 Task 6。
 - 动作规则按规格 R-PA/R-PH/R-DM/R-DT 实现（含 `settle_to_stand`/Standing 无操控输入 UP→AimingUp(4)、`object_check_move_up` 滚球起身、变高跳 32、8px 碰撞门、撞顶半速反转、受击 `apply_damage` u16 BCD/`DamageSource`/无敌推速 3→2→1→0（pre-dec delay>>4、`delay<3` 且 `accel_x==0` 才写 speed_x、`$72/$77/$73` 与偶帧闪烁）、Varia 半伤、判死 `(r0&0xF0)==0 && r1==0 || borrow2`、Dead 25→Exploding 40→`GameOverRequest`）。
-- 关键测试（新增/更新）：输入解码（新按下/保持连发 32/8 节奏、shoot 位掩码与其它键变化、无新按下 retrig 自持、changed 含 shoot 语义）；Standing→Running→转向→刹车→Standing；Stand+AimingUp/起跳/滚球（无 MORPH 不滚、滚球移动/碰撞盒/8px 起身成功率/失败保持滚球）；跑跳不触发 `player_jumped`、变高跳 32 截断；空中 UP 切 JumpingAimingUp；`apply_damage` 语义（amount u16/Varia 半伤/BCD 扣/判死 quirk/`$72/$77/$73`、无敌 50 推速 3→2→1→0 逐帧、延迟递减与 `delay<3 && accel_x!=0` skip、偶帧闪烁、死后不受伤不控、Dead 25/Exploding 40/`GameOverRequest`、`reset_to_new_life` 初值 Right/300/0）；`Player::tick` 确定性。
+- 关键测试（新增/更新）：输入解码（新按下/保持连发 32/8 节奏、shoot 位掩码与其它键变化、无新按下 retrig 自持、changed 含 shoot 语义）；Standing→Running→转向→刹车→Standing；Stand+AimingUp/起跳/滚球（无 MORPH 不滚、滚球移动/碰撞盒/8px 起身成功率/失败保持滚球）；跑跳不触发 `player_jumped`、变高跳 32 截断；空中 UP 切 JumpingAimingUp；`apply_damage` 语义（amount u16/Varia 半伤/BCD 扣/判死 quirk/**三源** `DamageSource` 方向/闪烁规则：EnemyBody 同列仍有方向且 flicker=true、EnemyProjectile 反相且 flicker=true、Skree 同列 None 且 flicker=false；无敌 50 推速 3→2→1→0 逐帧、延迟递减与 `delay<3 && accel_x!=0` skip、偶帧闪烁、死后不受伤不控、Dead 25/Exploding 40/`GameOverRequest`、`reset_to_new_life` 初值 Right/300/0）；`Player::tick` 确定性；**`FireRequest`/`PlaceBombRequest.origin`=tick 入口位置（位移前）** 测试。
 
 **Steps (Task 3):**
 - [ ] Step 1: `python3 gates/cli.py status`；读旧 `handler.rs`/`physics.rs`/`health_change.rs`/`death.rs` 与规格 §4；列行为对照表（可写进 findings）。
@@ -213,14 +216,14 @@ impl WeaponSystem {
     pub fn new() -> Self;
     pub fn update_projectiles(&mut self, layout: &RoomLayout);
     pub fn fire(&mut self, request: FireRequest, player: &mut Player, events: &mut Vec<PlayerEvent>);
-    pub fn place_bomb(&mut self, player: &mut Player, events: &mut Vec<PlayerEvent>);
+    pub fn place_bomb(&mut self, request: PlaceBombRequest, player: &mut Player, events: &mut Vec<PlayerEvent>);
     pub fn check_missile_toggle(&mut self, intent: &InputIntent, player: &mut Player);
 }
 ```
-- 帧序（§4.6）：`Sim` 先 `update_projectiles` → `Player::tick` 返回 `PlayerTick{events, fire, place_bomb}` → `fire`/`place_bomb` → `check_missile_toggle`；本 tick 新生成的弹不在本 tick `update_projectiles`（下一 tick 才移动）；`fire`/`place_bomb` 产生的 `PlayerEvent::{Shot, BeamFired, MissileFired, BombPlaced}` 与 `PlayerTick.events` 合并后交 `Sim` 排序。
+- 帧序（§4.6）：`Sim` 先 `update_projectiles` → `Player::tick`（入口捕获 `origin`=位移前 `Position`）返回 `PlayerTick{events, fire, place_bomb}` → `WeaponSystem::fire(request{direction,origin}, ...)`/`place_bomb(request{origin}, ...)`（新弹/炸弹坐标=`request.origin`+旧偏移；不是 tick 后 `player.position`）→ `check_missile_toggle`；本 tick 新生成的弹不在本 tick `update_projectiles`（下一 tick 才移动）；`fire`/`place_bomb` 产生的 `PlayerEvent::{Shot, BeamFired, MissileFired, BombPlaced}` 与 `PlayerTick.events` 合并后交 `Sim` 排序。
 - 规则：规格 §4.5/R-WM/R-WBOMB（含 ROM 纠正 `07:D210/D275/D609/D52C/D5C1/D150/DB17/D65E/D670/D691`；普通/波/冰/导弹弹槽状态与撞瓦/爆炸（旧 `DIVERGENCES 0xD522` 按 ROM：波/冰/普通弹撞固实瓦按 carry/Move 语义，不整类爆破）；导弹仅空槽为 0 且 `missile_mode`；`missiles` 递减/归零退出模式；`abilities` 判 WAVE/ICE/LONG/BOMBS（gears 映射只在 shell 边界）；`fire` 触发 `(changed|retrig)&shoot`、`place_bomb` 条件 `speed_y==0 && on_elevator==0`、只能空槽、DieDelay 0x18、奇数帧递减、5 相位炸瓦 `$80-$9F`/`$70-$9F`、`destroyed_tiles` 去重顺序；`check_missile_toggle`=SELECT 沿/retrig 且 `missiles>0`→`missile_mode^=1` 帧尾、无其它副作用）。
 - 语义常量在 `game-sim` 用十进制/具名常量（不写 0x 地址/位字面量）；旧 RAM 地址与 gear 映射只在 `game-shell-pc` 边界（既有 pattern）。
-- 测试：开火槽优先级（槽 0/1/2 顺序；`missile_mode` 下槽 0 发导弹、槽 1/2 发普通/波/冰；WAVE/ICE 依 `abilities` 且 `!missile_mode`，先 WAVE 后 ICE 且 ICE 覆盖；LONG_BEAM 跳过寿命衰减与 `has_beam_sfx`、`has_beam_sfx` 仅音频语义）；波轨迹 12 项/撞敌/出屏/撞瓦（`D522` 正例：撞固实瓦后波束按 ROM 继续移动不爆；普通弹撞实瓦爆炸；可炸瓦 `destroyed_tiles` 与弹状态按 ROM）；冰弹冻结标志；`SELECT` 切换需 `missiles>0`（0 不切；切模式后计数递减归零退回 0；帧尾生效下一 tick）；炸弹放置（abilities 无 BOMBS 不放、gear bit 0x02 不符不放；非地面/上升不放；空槽 0/1/2 顺序；奇数帧倒计时；爆炸 5 相位与 `destroyed_tiles`）；出屏清槽；槽满不生成事件不消耗；**同 tick 新生成弹不移动**；确定性。
+- 测试：开火槽优先级（槽 0/1/2 顺序；`missile_mode` 下槽 0 发导弹、槽 1/2 发普通/波/冰；WAVE/ICE 依 `abilities` 且 `!missile_mode`，先 WAVE 后 ICE 且 ICE 覆盖；LONG_BEAM 跳过寿命衰减与 `has_beam_sfx`、`has_beam_sfx` 仅音频语义）；波轨迹 12 项/撞敌/出屏/撞瓦（`D522` 正例：撞固实瓦后波束按 ROM 继续移动不爆；普通弹撞实瓦爆炸；可炸瓦 `destroyed_tiles` 与弹状态按 ROM）；冰弹冻结标志；`SELECT` 切换需 `missiles>0`（0 不切；切模式后计数递减归零退回 0；帧尾生效下一 tick）；炸弹放置（abilities 无 BOMBS 不放（如 gear=0 或仅 HIGH_JUMP=0x02）；非地面/上升不放；空槽 0/1/2 顺序；奇数帧倒计时；爆炸 5 相位与 `destroyed_tiles`）；出屏清槽；槽满不生成事件不消耗；**同 tick 新生成弹不移动**；确定性。
 
 **Steps (Task 4):**
 - [ ] Step 1: `python3 gates/cli.py status`；读 `weapon/{projectile,bomb}.rs`、`samus/handler.rs` 开火段与 `prg7_engine.asm` 相关段并写取证对照到 findings。
@@ -283,9 +286,9 @@ impl WeaponSystem {
 - Optional Modify: `tools/contract/inputs.py`/`run.py` tests if scenario DSL needs (likely not).
 
 **Interfaces (Task 7):**
-- 场景设计（帧数/输入/检查点在实测中钉死；provisions 仅在 frame≥362（实际建议 ≥802）且仅 scenario_case）：`s2-s1-actions`（Stand→Run→刹车→转向→跑跳→变高跳/落地；fields flow.mode, player.action, player.facing（仅方向输入后检查点）, player.position_x/y；events game_mode_changed, player_jumped, player_shot）；`s2-s1-aim`（UP 按进入 AimingUp、A 跳 JumpingAimingUp、空中 UP+B 上射、DOWN+B 横射、落地；fields 加 player.projectile_0；events player_shot/player_beam_fired）；`s2-s1-beam`（provisions gear 置 WAVE/ICE/LONG；B 沿/长按连发；fields player.action, player.gear, player.projectile_0/1/2；events player_beam_fired, player_shot）；`s2-s1-missile`（provisions max_missiles/missiles 等；SELECT 切模式、开火、槽 0/槽 1 差异、count 递减/归零退出；fields player.missile_mode, player.missiles, player.max_missiles, player.projectile_0/1/2；events player_missile_fired, player_shot）；`s2-s1-bombs`（provisions gear BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时、爆炸；fields player.action, player.gear, player.projectile_0/1/2；events player_bomb_placed, player_shot）；`s2-s1-guard`（START 在 Game 无效、无操控输入时不激活物理、SELECT 在 missiles==0 不切 mode；fields player.action, player.position_x/y, player.missile_mode, player.missiles）。
+- 场景设计（帧数/输入/检查点在实测中钉死；provisions 仅在 frame≥362（实际建议 ≥802）且仅 scenario_case）：`s2-s1-actions`（Stand→Run→刹车→转向→跑跳→变高跳/落地；fields flow.mode, player.action, player.facing（仅方向输入后检查点）, player.position_x/y；events game_mode_changed, player_jumped, player_shot）；`s2-s1-aim`（UP 按进入 AimingUp、A 跳 JumpingAimingUp、空中 UP+B 上射、DOWN+B 横射、落地；fields 加 player.projectile_0；events player_shot/player_beam_fired）；`s2-s1-beam`（provisions gear 置 WAVE/ICE/LONG（同场景）；B 沿/长按连发；fields player.action, player.gear, player.projectile_0/1/2；events player_beam_fired, player_shot）；`s2-s1-missile`（provisions max_missiles/missiles 等；SELECT 切模式、开火、槽 0/槽 1 差异、count 递减/归零退出；fields player.missile_mode, player.missiles, player.max_missiles, player.projectile_0/1/2；events player_missile_fired, player_shot）；`s2-s1-bombs`（provisions gear BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时、爆炸；fields player.action, player.gear, player.projectile_0/1/2；events player_bomb_placed, player_shot）；`s2-s1-guard`（START 在 Game 无效、无操控输入时不激活物理、SELECT 在 missiles==0 不切 mode；fields player.action, player.position_x/y, player.missile_mode, player.missiles）。
 - 记录每场景 `run --kernel modern --runs 3` 的 `status/result/first_divergence/not_covered/runs sha`，写入 findings；所有新场景须 `match`（无 not_covered）；新字段/事件至少各一处非空洞覆盖（damaged/died 在 S1 无合法伤害源，单测覆盖并登记缺口）。
-- oracle 实测流程：`python3 tools/contract/run.py capture-oracle <id> --out /tmp/s2-<id>`（先小范围试跑确定帧/相位；无滚动触发）；若发现语义与规格不符：先按 A/B 证据更新规格/计划并提交（注明更正），不得改比较器/阈值。**`mapping_version` 变更后旧 `analysis/contract/*` 不匹配**：本任务同批按新清单重采阶段 0 的 18 个既有场景（含 4 个 s1-* 与 `t1-any-6725m`；T1 `player_shot` 计数仍为 42），更新 `docs/findings/presentation-contract-baseline.md` 与 `stage1-vertical-slice.md` 的流 sha 表并说明仅 header mapping_version 变化/结果结论不变。
+- oracle 实测流程：`python3 tools/contract/run.py capture-oracle <id> --out /tmp/s2-<id>`（先小范围试跑确定帧/相位；无滚动触发）；若发现语义与规格不符：先按 A/B 证据更新规格/计划并提交（注明更正），不得改比较器/阈值。**`mapping_version` 变更后旧 `analysis/contract/*` 不匹配**：本任务同批按新清单重采既有 16 个场景的 oracle（11 legacy + 4 个 s1-* + `t1-any-6725m`；T1 `player_shot` 计数仍为 42），更新 `docs/findings/presentation-contract-baseline.md` 与 `stage1-vertical-slice.md` 的流 sha 表并说明仅 header mapping_version 变化/结果结论不变。
 - 回归：重采后 `run.py run s1-* --kernel modern --runs 3`（4 场 match）、既有阶段 0 T2 场景 compare（重采后语义结果不变）、legacy 11 场景基线（`--kernel legacy --runs 1 --skip-oracle --build ...`）读数一致；`pytest tools/tests/test_contract_*.py`、`run.py selftest`、`run.py check`。
 
 **Steps (Task 7):**
@@ -293,7 +296,7 @@ impl WeaponSystem {
 - [ ] Step 2: 为每个新场景写 DSL/temp 清单；先用 oracle 采集小样本确认帧/检查点（每场景独立采集；不伪造）。
 - [ ] Step 3: 写入最终 `data/contract/scenarios.json` 与 `cases/s2-s1-*.txt`；跑 `run.py check` + `pytest tools/tests/test_contract_*.py`。
 - [ ] Step 4: `run.py run <id> --kernel modern --runs 3` 全绿（6 场景 match）；修 impl 实现/投影直到 match（禁改比较器/容差）；记录 sha 入 findings。
-- [ ] Step 5: 重采旧 18 个场景 oracle（mapping_version 更新）并更新 baseline finding 流 sha 表；回归 s1-* + legacy + `pytest` + `gates/cli.py check`/`l4`/`all` 读数记录（既有失败披露）；`cargo test --workspace`，基线更新。
+- [ ] Step 5: 重采旧 16 个场景 oracle（mapping_version 更新）并更新 baseline finding 流 sha 表；回归 s1-* + legacy + `pytest` + `gates/cli.py check`/`l4`/`all` 读数记录（既有失败披露）；`cargo test --workspace`，基线更新。
 - [ ] Step 6: 提交草稿分支 `wp2-task7-scenarios`，派独立复核 `v-wp24-scenarios`（独立复算流 sha/检查点/场景非空洞/回归）；pass 后合入 master 并记账。
 
 ### Task 8: S1 收口、文档与切片出口独立复核
