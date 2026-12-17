@@ -899,7 +899,10 @@ mod tests {
         let f = events_json(&filtered, &raw);
         assert_eq!(f.len(), 2, "{f:?}");
         assert!(f.iter().any(|l| l.contains("\"player_shot\"")), "{f:?}");
-        assert!(f.iter().any(|l| l.contains("\"game_mode_changed\"")), "{f:?}");
+        assert!(
+            f.iter().any(|l| l.contains("\"game_mode_changed\"")),
+            "{f:?}"
+        );
         let _ = std::fs::remove_file(&out);
     }
 
@@ -1047,15 +1050,14 @@ mod tests {
                 value: 0,
             },
         ];
-        let mut spec = spec_for_s2_probe(
-            &["player.missiles", "player.missile_mode"],
-            &[],
-            p.clone(),
-        );
+        let mut spec =
+            spec_for_s2_probe(&["player.missiles", "player.missile_mode"], &[], p.clone());
         spec.end_frame = 810;
         spec.frames = 810;
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-prov-same-frame-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!(
+            "modern-prov-same-frame-{}.jsonl",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&out);
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
@@ -1064,9 +1066,21 @@ mod tests {
         run_scripted_modern(&script, 810, &p, Some(obs)).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[802].contains("\"player.missiles\":1"), "{}", lines[802]);
-        assert!(lines[802].contains("\"player.missile_mode\":true"), "{}", lines[802]);
-        assert!(lines[803].contains("\"player.missile_mode\":true"), "{}", lines[803]);
+        assert!(
+            lines[802].contains("\"player.missiles\":1"),
+            "{}",
+            lines[802]
+        );
+        assert!(
+            lines[802].contains("\"player.missile_mode\":true"),
+            "{}",
+            lines[802]
+        );
+        assert!(
+            lines[803].contains("\"player.missile_mode\":true"),
+            "{}",
+            lines[803]
+        );
         let _ = std::fs::remove_file(&out);
     }
 
@@ -1097,9 +1111,21 @@ mod tests {
         run_scripted_modern(&script, 810, &vec![], Some(obs)).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[805].contains("\"player.projectile_0\":\"normal_beam\""), "{}", lines[805]);
-        assert!(lines[805].contains("\"player.projectile_1\":\"normal_beam\""), "{}", lines[805]);
-        assert!(lines[805].contains("\"player.projectile_2\":\"empty\""), "{}", lines[805]);
+        assert!(
+            lines[805].contains("\"player.projectile_0\":\"normal_beam\""),
+            "{}",
+            lines[805]
+        );
+        assert!(
+            lines[805].contains("\"player.projectile_1\":\"normal_beam\""),
+            "{}",
+            lines[805]
+        );
+        assert!(
+            lines[805].contains("\"player.projectile_2\":\"empty\""),
+            "{}",
+            lines[805]
+        );
         let _ = std::fs::remove_file(&out);
     }
 }

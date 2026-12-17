@@ -345,9 +345,7 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                 let _ = it.next();
                 let _ = it.next();
             }
-            Some(other) => {
-                return Err(format!("第 {} 行：未识别的调度指令 {other:?}", i + 1))
-            }
+            Some(other) => return Err(format!("第 {} 行：未识别的调度指令 {other:?}", i + 1)),
             None => {}
         }
     }
@@ -493,19 +491,26 @@ fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
         )
 }
 
-
 /// 【#370】shell 侧只读面：`Manager`（写块内）与 `DebugView`（外部读）共用同一组 helper。
 trait Readable {
     fn ram(&self, addr: u16) -> u8;
     fn wram(&self, addr: u16) -> u8;
 }
 impl Readable for game_core::frame::Manager {
-    fn ram(&self, addr: u16) -> u8 { self.read_ram(addr) }
-    fn wram(&self, addr: u16) -> u8 { self.read_wram(addr) }
+    fn ram(&self, addr: u16) -> u8 {
+        self.read_ram(addr)
+    }
+    fn wram(&self, addr: u16) -> u8 {
+        self.read_wram(addr)
+    }
 }
 impl Readable for game_core::frame::DebugView<'_> {
-    fn ram(&self, addr: u16) -> u8 { self.read_ram(addr) }
-    fn wram(&self, addr: u16) -> u8 { self.read_wram(addr) }
+    fn ram(&self, addr: u16) -> u8 {
+        self.read_ram(addr)
+    }
+    fn wram(&self, addr: u16) -> u8 {
+        self.read_wram(addr)
+    }
 }
 
 /// 四门槽 status（$B0/$A0/$90/$80——按槽序 8..11）拼成 `a/b/c/d`。
@@ -735,7 +740,10 @@ pub fn run_scripted_observed(
         {
             pad.bits |= 0x10; // START：推进开场/标题，直到进 GameEngine
         }
-        let scroll_x_before = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_before = driver
+            .engine
+            .debug_view()
+            .read_ram(game_core::ram_map::SCROLL_X);
         if frame <= nudge_right_until && !nudge_done {
             pad.bits |= 0x01; // RIGHT：触发 scroll_right → check_update_name_table 的真实装载径
         }
@@ -758,10 +766,17 @@ pub fn run_scripted_observed(
             // 不会走装载径。预设自带 START；普通 --start-room 由调用方脚本保证已进游戏。
             if start_applied.is_none()
                 && frame >= s.frame
-                && driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE) == 3
+                && driver
+                    .engine
+                    .debug_view()
+                    .read_ram(game_core::ram_map::MAIN_ROUTINE)
+                    == 3
             {
                 start_applied = Some(frame);
-                let cur_area = driver.engine.debug_view().read_ram(game_core::ram_map::IN_AREA);
+                let cur_area = driver
+                    .engine
+                    .debug_view()
+                    .read_ram(game_core::ram_map::IN_AREA);
                 let mem = &mut driver.engine.mem;
                 // 区号必须先写：载房用哪张区表由 InArea 低 4 位决定（room_load::area_idx），
                 // 同一帧写进去，引擎在下一拍的载房判据里才会用新区的房间表。
@@ -827,10 +842,7 @@ pub fn run_scripted_observed(
                     // nudge 装载路径下，载房任务机会把 RoomNumber 走到 $F0..$FF（尾游标），
                     // 不能再用「房号==目标」判就位；改用「任务机空闲 + 已观测到载房窗开过」
                     // ——窗开过就证明引擎确实按目标房号执行了装载（MapPos 预置在右邻同房的格）。
-                    let room_ok = s
-                        .room
-                        .map(|r| room_num == r)
-                        .unwrap_or(true)
+                    let room_ok = s.room.map(|r| room_num == r).unwrap_or(true)
                         || (nudge_loaded && phase == 0);
                     // nudge 路径要等「载房窗确实开过又关上」才允许落位/恢复地图格：
                     // 窗还没开就恢复 MapPos，会让下一帧的 RIGHT 从 4/2 推到 5/2，载成邻房。
@@ -958,7 +970,10 @@ pub fn run_scripted_observed(
         // `setup_room`，载房窗可能同拍开完，壳层每帧采样看不到 `phase!=0`——只认 phase
         // 会让 `nudge_started` 永远为 false（复核阻断 A 的根因）。滚动发生即证明
         // `check_update_name_table` 跑过且 `is_load` 为真（启动帧写入的房号 <$F0）。
-        let scroll_x_after = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_after = driver
+            .engine
+            .debug_view()
+            .read_ram(game_core::ram_map::SCROLL_X);
         let scrolled = scroll_x_before == 0 && scroll_x_after != 0;
         if !nudge_done
             && nudge_right_until > 0

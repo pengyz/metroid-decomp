@@ -149,8 +149,8 @@ impl PcAudio {
             "aplay",
             &[
                 // 【#249】显式 80ms buffer/20ms period（默认 aplay 缓冲≈0.59s）。
-                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000",
-                "-F20000", "-",
+                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000", "-F20000",
+                "-",
             ],
         )
     }
@@ -395,7 +395,6 @@ impl GameDriver for CoreDriver {
     }
 }
 
-
 #[cfg(test)]
 mod audio_tests {
     use super::*;
@@ -455,7 +454,6 @@ mod audio_tests {
         // 降级只丢出声，PCM 缓冲不受影响。
         assert!(a.take_pcm().iter().any(|&v| v != 0));
     }
-
 
     /// 【#283】播放器卡住（不读 stdin）时，帧节拍不得被同步写阻塞：
     /// 有界通道满则丢音频帧，200 帧必须远快于「管道塞满后 write_all 永久阻塞」。

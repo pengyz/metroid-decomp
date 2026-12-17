@@ -168,7 +168,7 @@ fn main() {
                     "  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）"
                 );
                 println!("  --trace-frames                 # 逐帧耗时 p50/p95/p99/最大 + 超预算帧数（#283 诊断）");
-            println!("  --present-dirty                # 窗口 present 仅在帧内容变化时转换/提交（#536，默认关）");
+                println!("  --present-dirty                # 窗口 present 仅在帧内容变化时转换/提交（#536，默认关）");
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 println!(
                     "  --contract-observe ID --contract-out FILE --contract-mapping-version HEX [--contract-build LABEL] [--contract-scenarios FILE]  # 阶段 0 契约观测导出（需 --headless 与 --script/--tas-sched）"
@@ -202,9 +202,9 @@ fn main() {
 
     let mut driver = game_shell_pc::CoreDriver::new();
     if room_draw_mode_rom {
-        driver.engine.set_room_draw_mode(
-            game_core::world::RoomDrawMode::ObjectBudget(1),
-        );
+        driver
+            .engine
+            .set_room_draw_mode(game_core::world::RoomDrawMode::ObjectBudget(1));
     }
     if let Some(path) = &lag_oracle_path {
         match load_lag_oracle_sidecar(path) {
@@ -258,7 +258,9 @@ fn main() {
     if contract_shots.is_some()
         && (kernel != "modern" || contract_observe.is_none() || contract_out.is_none())
     {
-        eprintln!("--contract-shots 需要 --kernel modern 且同时提供 --contract-observe 与 --contract-out");
+        eprintln!(
+            "--contract-shots 需要 --kernel modern 且同时提供 --contract-observe 与 --contract-out"
+        );
         std::process::exit(2);
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
@@ -476,7 +478,9 @@ fn main() {
                             std::process::exit(2);
                         }
                     };
-                    let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
+                    let build = contract_build
+                        .clone()
+                        .unwrap_or_else(|| "unknown".to_string());
                     let provisions = spec.provisions.clone();
                     match game_shell_pc::modern::ModernObserver::create(
                         spec,
@@ -543,16 +547,17 @@ fn main() {
                         std::process::exit(2);
                     }
                 };
-                let input_sha = match game_shell_pc::contract::file_sha256(
-                    std::path::Path::new(&spec.file),
-                ) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        eprintln!("[contract] 输入文件哈希失败：{e}");
-                        std::process::exit(2);
-                    }
-                };
-                let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
+                let input_sha =
+                    match game_shell_pc::contract::file_sha256(std::path::Path::new(&spec.file)) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            eprintln!("[contract] 输入文件哈希失败：{e}");
+                            std::process::exit(2);
+                        }
+                    };
+                let build = contract_build
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_string());
                 match game_shell_pc::contract::ContractObserver::create(
                     spec,
                     mapping_version,
@@ -687,7 +692,10 @@ fn main() {
     let n = match input_trace.as_deref() {
         None if trace_frames => {
             use game_platform::runtime::GameDriver as _;
-            use game_platform::{AudioSink as _, FrameClock as _, InputSource as _, PlatformShell as _, VideoSink as _};
+            use game_platform::{
+                AudioSink as _, FrameClock as _, InputSource as _, PlatformShell as _,
+                VideoSink as _,
+            };
             use std::time::Instant;
             let mut scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
             let mut times: Vec<u128> = Vec::new();
@@ -769,7 +777,10 @@ fn main() {
                 n += 1;
                 let joy = driver.engine.debug_view().joy1();
                 let status = driver.engine.debug_view().read_ram(0x0300);
-                let routine = driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE);
+                let routine = driver
+                    .engine
+                    .debug_view()
+                    .read_ram(game_core::ram_map::MAIN_ROUTINE);
                 let room = driver.engine.debug_view().read_ram(0x0079);
                 writeln!(out, "{n},{joy:02X},{status:02X},{routine:02X},{room:02X}").ok();
                 // 逐帧落盘：窗口实跑时的观测必须是实时的（否则 BufWriter 每 8KB
@@ -822,14 +833,16 @@ fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static st
     const APLAY: (&str, &[&str]) = (
         "aplay",
         &[
-            "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1",
-            "-B80000", "-F20000", "-",
+            "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000", "-F20000", "-",
         ],
     );
     const PAPLAY: (&str, &[&str]) = (
         "paplay",
         &[
-            "--raw", "--rate=44100", "--channels=1", "--format=s16le",
+            "--raw",
+            "--rate=44100",
+            "--channels=1",
+            "--format=s16le",
             "--latency-msec=50",
         ],
     );
@@ -844,7 +857,7 @@ fn start_live_playback(audio: &mut game_shell_pc::PcAudio) -> Option<&'static st
             "-",
         ],
     );
-    let order: [( &str, &[&str]); 3] = if pulse_socket_present() {
+    let order: [(&str, &[&str]); 3] = if pulse_socket_present() {
         [PAPLAY, APLAY, PWCAT]
     } else {
         [APLAY, PAPLAY, PWCAT]

@@ -152,13 +152,18 @@ struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn new(text: &'a str) -> Self {
-        Self { bytes: text.as_bytes(), pos: 0 }
+        Self {
+            bytes: text.as_bytes(),
+            pos: 0,
+        }
     }
     fn err<T>(&self, msg: &str) -> Result<T, String> {
         Err(format!("JSON 解析错误（字节偏移 {}）：{msg}", self.pos))
     }
     fn skip_ws(&mut self) {
-        while self.pos < self.bytes.len() && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r') {
+        while self.pos < self.bytes.len()
+            && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r')
+        {
             self.pos += 1;
         }
     }
@@ -239,7 +244,17 @@ impl<'a> Parser<'a> {
                 c => {
                     // UTF-8 多字节序列原样拼接。
                     let start = self.pos - 1;
-                    let width = if c < 0x80 { 1 } else if c >> 5 == 0b110 { 2 } else if c >> 4 == 0b1110 { 3 } else if c >> 3 == 0b11110 { 4 } else { return self.err("非法 UTF-8 字节"); };
+                    let width = if c < 0x80 {
+                        1
+                    } else if c >> 5 == 0b110 {
+                        2
+                    } else if c >> 4 == 0b1110 {
+                        3
+                    } else if c >> 3 == 0b11110 {
+                        4
+                    } else {
+                        return self.err("非法 UTF-8 字节");
+                    };
                     if start + width > self.bytes.len() {
                         return self.err("UTF-8 序列被截断");
                     }
@@ -340,7 +355,10 @@ pub fn parse_json(text: &str) -> Result<JsonValue, String> {
     let v = p.parse_value()?;
     p.skip_ws();
     if p.pos != p.bytes.len() {
-        return Err(format!("JSON 解析错误：末尾有多余内容（字节偏移 {}）", p.pos));
+        return Err(format!(
+            "JSON 解析错误：末尾有多余内容（字节偏移 {}）",
+            p.pos
+        ));
     }
     Ok(v)
 }
@@ -405,7 +423,12 @@ fn string_list(obj: &JsonValue, key: &str, ctx: &str) -> Result<Vec<String>, Str
     Ok(out)
 }
 
-fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Result<Vec<Provision>, String> {
+fn parse_provisions(
+    sc: &JsonValue,
+    ctx: &str,
+    end_frame: u32,
+    kind: &str,
+) -> Result<Vec<Provision>, String> {
     let Some(arr) = sc.get("provisions") else {
         return Ok(Vec::new());
     };
@@ -522,12 +545,18 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
             None => 0,
             Some(v) => match v {
                 JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => *n as u32,
-                _ => return Err(format!("{ctx} 的 oracle_alignment.pre_roll_frames 必须是非负整数")),
+                _ => {
+                    return Err(format!(
+                        "{ctx} 的 oracle_alignment.pre_roll_frames 必须是非负整数"
+                    ))
+                }
             },
         },
     };
     if kind == "movie_slice" && pre_roll_frames != 0 {
-        return Err(format!("{ctx} 是 movie_slice，oracle_alignment.pre_roll_frames 必须为 0"));
+        return Err(format!(
+            "{ctx} 是 movie_slice，oracle_alignment.pre_roll_frames 必须为 0"
+        ));
     }
     let checkpoints = match sc.get("checkpoints") {
         None => Vec::new(),
@@ -590,8 +619,8 @@ pub fn local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32> {
 
 /// 输入文件（相对当前工作目录）的 SHA-256。
 pub fn file_sha256(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path)
-        .map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
     Ok(crate::sha256::sha256_hex(&bytes))
 }
 
@@ -752,17 +781,21 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
         }
         match eid {
             "ending_reached" => {
-                let holds = |s: &Snapshot| {
-                    s.title_routine == TITLE_ROUTINE_ENDING && s.at_ending
-                };
+                let holds = |s: &Snapshot| s.title_routine == TITLE_ROUTINE_ENDING && s.at_ending;
                 if holds(cur) && !prev.is_some_and(holds) {
-                    out.push(event_json(eid, &format!("{{\"ending_kind\":{}}}", cur.ending_kind)));
+                    out.push(event_json(
+                        eid,
+                        &format!("{{\"ending_kind\":{}}}", cur.ending_kind),
+                    ));
                 }
             }
             "game_mode_changed" => {
                 if let Some(p) = prev {
                     if p.mode != cur.mode {
-                        out.push(event_json(eid, &format!("{{\"mode\":{}}}", json_string(cur.mode))));
+                        out.push(event_json(
+                            eid,
+                            &format!("{{\"mode\":{}}}", json_string(cur.mode)),
+                        ));
                     }
                 }
             }
@@ -838,7 +871,10 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
             "item_collected" => {
                 if let Some(p) = prev {
                     if cur.item_raw > p.item_raw {
-                        out.push(event_json(eid, &format!("{{\"total\":{}}}", cur.item_total)));
+                        out.push(event_json(
+                            eid,
+                            &format!("{{\"total\":{}}}", cur.item_total),
+                        ));
                     }
                 }
             }
@@ -846,10 +882,7 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     for channel in 0..3 {
                         if p.sfx_used[channel] == 0 && cur.sfx_used[channel] != 0 {
-                            out.push(event_json(
-                                eid,
-                                &format!("{{\"channel\":{}}}", channel + 1),
-                            ));
+                            out.push(event_json(eid, &format!("{{\"channel\":{}}}", channel + 1)));
                         }
                     }
                 }
@@ -881,7 +914,11 @@ fn state_json(spec: &ScenarioSpec, cur: &Snapshot) -> String {
             "flow.title_routine" => cur.title_routine.to_string(),
             "flow.ending_kind" => cur.ending_kind.to_string(),
             "flow.at_ending" => {
-                if cur.at_ending { "true".to_string() } else { "false".to_string() }
+                if cur.at_ending {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                }
             }
             "player.health" => cur.health.to_string(),
             "player.position_x" => cur.x.to_string(),
@@ -946,11 +983,19 @@ impl ContractObserver {
         }
         let file = File::create(out_path)?;
         let mut out = BufWriter::new(file);
-        let build = if build.is_empty() { "unknown".to_string() } else { build };
+        let build = if build.is_empty() {
+            "unknown".to_string()
+        } else {
+            build
+        };
         let header = header_line(&scenario, &mapping_version, &build, &input_sha256);
         out.write_all(header.as_bytes())?;
         out.write_all(b"\n")?;
-        Ok(Self { scenario, out, prev: None })
+        Ok(Self {
+            scenario,
+            out,
+            prev: None,
+        })
     }
 
     /// 观测调度帧 `sched_frame` 的帧末状态；不在本地帧范围内时跳过（不输出、不更新 prev）。
@@ -1010,7 +1055,11 @@ mod tests {
             frames: 4,
             pre_roll_frames: 0,
             build: "b".into(),
-            observe_fields: vec!["flow.mode".into(), "world.area".into(), "player.health".into()],
+            observe_fields: vec![
+                "flow.mode".into(),
+                "world.area".into(),
+                "player.health".into(),
+            ],
             observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
             checkpoints: vec![2, 4],
             provisions: vec![],
@@ -1100,8 +1149,9 @@ mod tests {
         let mut mem = Manager::default();
         let mv = "0".repeat(64);
         let sha = "1".repeat(64);
-        let mut obs = ContractObserver::create(spec.clone(), mv.clone(), "bld".into(), sha.clone(), &out)
-            .unwrap();
+        let mut obs =
+            ContractObserver::create(spec.clone(), mv.clone(), "bld".into(), sha.clone(), &out)
+                .unwrap();
         obs.observe(&mut mem, 1).unwrap(); // 前缀：跳过
         obs.observe(&mut mem, 2).unwrap();
         obs.observe(&mut mem, 3).unwrap();
@@ -1124,7 +1174,10 @@ mod tests {
     #[test]
     fn load_scenario_parses_manifest_and_rejects_unknown_field() {
         let dir = std::env::temp_dir();
-        let path: PathBuf = dir.join(format!("contract_scenarios_test_{}.json", std::process::id()));
+        let path: PathBuf = dir.join(format!(
+            "contract_scenarios_test_{}.json",
+            std::process::id()
+        ));
         let body = r#"{"scenarios":[
             {"id":"ok","input":{"kind":"movie_slice","file":"f","start_frame":2,"end_frame":4},
              "observe_fields":["flow.mode"],"observe_events":["room_entered"],"checkpoints":[2,4]},
@@ -1210,11 +1263,30 @@ mod tests {
         std::fs::write(&path, body).unwrap();
         let spec = load_scenario(&path, "ok").unwrap();
         assert_eq!(spec.provisions.len(), 5);
-        assert_eq!(spec.provisions[0], Provision { frame: 3, name: "gear".into(), value: 255 });
+        assert_eq!(
+            spec.provisions[0],
+            Provision {
+                frame: 3,
+                name: "gear".into(),
+                value: 255
+            }
+        );
         assert_eq!(spec.provisions[4].name, "missiles");
         for id in [
-            "movieprov", "f0", "fend", "boolv", "range", "unknown", "unknownkey", "gearout",
-            "missilesout", "maxout", "modeout", "notobj", "dup", "notarr",
+            "movieprov",
+            "f0",
+            "fend",
+            "boolv",
+            "range",
+            "unknown",
+            "unknownkey",
+            "gearout",
+            "missilesout",
+            "maxout",
+            "modeout",
+            "notobj",
+            "dup",
+            "notarr",
         ] {
             let err = load_scenario(&path, id).unwrap_err();
             assert!(err.contains("provisions"), "{id}: {err}");
@@ -1232,46 +1304,32 @@ mod tests {
         let mut spec = spec_case();
         spec.observe_fields = vec!["player.gear".into()];
         spec.observe_events = vec![];
-        let e = ContractObserver::create(
-            spec,
-            "0".repeat(64),
-            "b".into(),
-            "1".repeat(64),
-            &out,
-        )
-        .err()
-        .unwrap();
+        let e = ContractObserver::create(spec, "0".repeat(64), "b".into(), "1".repeat(64), &out)
+            .err()
+            .unwrap();
         assert!(e.to_string().contains("观察字段"), "{e}");
         assert!(e.to_string().contains("--kernel modern"), "{e}");
         // 事件用例：只声明一个阶段 2 新事件。
         let mut spec = spec_case();
         spec.observe_fields = vec!["flow.mode".into()];
         spec.observe_events = vec!["player_beam_fired".into()];
-        let e = ContractObserver::create(
-            spec,
-            "0".repeat(64),
-            "b".into(),
-            "1".repeat(64),
-            &out,
-        )
-        .err()
-        .unwrap();
+        let e = ContractObserver::create(spec, "0".repeat(64), "b".into(), "1".repeat(64), &out)
+            .err()
+            .unwrap();
         assert!(e.to_string().contains("观察事件"), "{e}");
         assert!(e.to_string().contains("--kernel modern"), "{e}");
         // provisions 用例：字段/事件均为 legacy 支持项。
         let mut spec = spec_case();
         spec.observe_fields = vec!["flow.mode".into()];
         spec.observe_events = vec![];
-        spec.provisions = vec![Provision { frame: 2, name: "gear".into(), value: 3 }];
-        let e = ContractObserver::create(
-            spec,
-            "0".repeat(64),
-            "b".into(),
-            "1".repeat(64),
-            &out,
-        )
-        .err()
-        .unwrap();
+        spec.provisions = vec![Provision {
+            frame: 2,
+            name: "gear".into(),
+            value: 3,
+        }];
+        let e = ContractObserver::create(spec, "0".repeat(64), "b".into(), "1".repeat(64), &out)
+            .err()
+            .unwrap();
         assert!(e.to_string().contains("provisions"), "{e}");
         assert!(e.to_string().contains("--kernel modern"), "{e}");
         let _ = std::fs::remove_file(&out);
@@ -1362,7 +1420,9 @@ mod tests {
         );
         let mut cur = base_snapshot();
         cur.status = SamusStatus::Dead.to_byte();
-        assert!(event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into()));
+        assert!(
+            event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into())
+        );
     }
 
     #[test]
