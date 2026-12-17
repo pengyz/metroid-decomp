@@ -1,0 +1,10 @@
+# 阶段 2 S1 s2-s1-beam：provisions 置 WAVE/ICE/LONG 齿轮；三连发（Wave/Ice/Normal）与 B 长按连发
+name s2-s1-beam
+frames 940
+snapshot none
+press 310 start
+press 350 start
+press 802 b
+press 812 b
+press 817 b
+hold 870-910 b

@@ -384,7 +384,16 @@ impl Player {
                         self.set_run_pose();
                         self.action = PlayerAction::Running;
                     }
-                    PlayerAction::Rolling => self.set_roll_pose(),
+                    PlayerAction::Rolling => {
+                        // 旧 `SamusStand` 尾 `JumpEngine` → `SetSamusRoll`（`07:D0B5`）：
+                        // 必须物理后 `SamusAccelY == 0` 才保留滚球；否则 `status=0`（Standing）。
+                        if self.can_enter_roll() {
+                            self.set_roll_pose();
+                        } else {
+                            self.action = PlayerAction::Standing;
+                            self.anim_reset = ANIM_STAND;
+                        }
+                    }
                     PlayerAction::AimingUp => self.set_aiming_pose(),
                     _ => {
                         self.action = PlayerAction::Standing;
@@ -618,7 +627,15 @@ impl Player {
                 self.set_run_pose();
                 self.action = PlayerAction::Running;
             }
-            PlayerAction::Rolling => self.set_roll_pose(),
+            PlayerAction::Rolling => {
+                // `SamusPntUp` 尾同样经 `SetSamusRoll`：物理后 `accel_y == 0` 才保留滚球。
+                if self.can_enter_roll() {
+                    self.set_roll_pose();
+                } else {
+                    self.action = PlayerAction::Standing;
+                    self.anim_reset = ANIM_STAND;
+                }
+            }
             PlayerAction::JumpingAimingUp => {
                 self.apply_jump_velocity();
                 self.anim_reset = ANIM_JUMP_POINT_UP;
@@ -2117,11 +2134,13 @@ mod tests {
         );
         assert_ne!(air.action, PlayerAction::Rolling);
 
-        // 有 MORPH 且在地面：DOWN → Rolling。
+        // 有 MORPH 且在地面：按 DOWN 当帧先走物理（旧 `SamusStand` → `SetSamusData` →
+        // 尾 `SetSamusRoll` 需物理后 `accel_y==0`）；new_ready 在 y=176 起跳首帧会进入下落，
+        // 落地（y=177）后的下一帧才真正 Rolling。
         let mut roll = Player::new_ready();
         roll.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
         let mut dec = InputDecoder::new();
-        let _ = decoder_tick(
+        let first = decoder_tick(
             &mut roll,
             &layout,
             &mut dec,
@@ -2130,7 +2149,23 @@ mod tests {
                 ..Buttons::none()
             },
         );
-        assert_eq!(roll.action, PlayerAction::Rolling);
+        assert_eq!(roll.action, PlayerAction::Standing);
+        assert!(first.place_bomb.is_none());
+        let mut guard = 0;
+        while roll.action != PlayerAction::Rolling {
+            let _ = decoder_tick(
+                &mut roll,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+            guard += 1;
+            assert!(guard <= 10, "落地后应进入 Rolling");
+        }
+        assert_eq!(roll.position.y, 177);
         assert_eq!(roll.anim_reset, ANIM_ROLL);
         // 滚球中左右移动：面向 Right（DOWN 首 tick 后 facing 默认 Right，但按 left/right 变化）。
         for _ in 0..10 {
@@ -2245,7 +2280,22 @@ mod tests {
         let tick = decoder_tick(&mut p, &layout, &mut dec, down_shoot);
         assert!(tick.fire.is_some());
         assert_eq!(tick.place_bomb, None);
-        assert_eq!(p.action, PlayerAction::Rolling);
+        // 物理后 SetSamusRoll 门：首帧从 y=176 下落，暂为 Standing；落地后的下一帧滚球。
+        assert_eq!(p.action, PlayerAction::Standing);
+        let mut guard = 0;
+        while p.action != PlayerAction::Rolling {
+            let _ = decoder_tick(
+                &mut p,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+            guard += 1;
+            assert!(guard <= 10, "落地后应进入 Rolling");
+        }
 
         // 稳定到滚球地面（radiusY=8 → y=184）。
         for _ in 0..40 {

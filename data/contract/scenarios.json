@@ -444,6 +444,275 @@
     },
     {
       "checkpoints": [
+        362,
+        805,
+        812,
+        825,
+        850,
+        858,
+        866,
+        875,
+        888,
+        900,
+        920,
+        930,
+        960
+      ],
+      "id": "s2-s1-actions",
+      "input": {
+        "end_frame": 960,
+        "file": "cases/s2-s1-actions.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：动作 10 态/朝向/跳跃事件；无滚动；全程避开起始房两只 Zoomer 接触（health 保持 300→契约 768；全部输入在 960 前，f980 后敌人才落到地面）。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.position_x",
+        "player.position_y",
+        "player.health"
+      ],
+      "profile": "fidelity",
+      "purpose": "站立→变高跳→跑→射击→转向→跑跳→落地→射击（避开滚动与敌人接触）",
+      "tier": "T2",
+      "title": "阶段 2 S1 动作基础（站立/跑/转向/跳/跑跳/变高跳）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        805,
+        812,
+        817,
+        828,
+        880,
+        892,
+        900
+      ],
+      "id": "s2-s1-aim",
+      "input": {
+        "end_frame": 940,
+        "file": "cases/s2-s1-aim.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：向上瞄准/空中瞄准跳跃与射击方向；projectile_0 投影。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot",
+        "player_beam_fired"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0"
+      ],
+      "profile": "fidelity",
+      "purpose": "UP 进入 AimingUp、A 跳 JumpingAimingUp、空中 UP+B 上射、DOWN+B 横射与落地",
+      "tier": "T2",
+      "title": "阶段 2 S1 向上瞄准与空中射击（AimingUp/JumpingAimingUp）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        805,
+        811,
+        813,
+        818,
+        830,
+        905
+      ],
+      "id": "s2-s1-beam",
+      "input": {
+        "end_frame": 940,
+        "file": "cases/s2-s1-beam.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：gear 由 provisions 写入（f800=WAVE+LONG、f810=ICE+LONG、f815=LONG）；长按 B 重触发。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot",
+        "player_beam_fired"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.gear",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "gear",
+          "value": 68
+        },
+        {
+          "frame": 810,
+          "name": "gear",
+          "value": 132
+        },
+        {
+          "frame": 815,
+          "name": "gear",
+          "value": 4
+        }
+      ],
+      "purpose": "provisions 置 WAVE/ICE/LONG；三连发覆盖 Wave/Ice/Normal 槽位与 B 长按连发",
+      "tier": "T2",
+      "title": "阶段 2 S1 三种光束与长束（Wave/Ice/Normal/Long）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        803,
+        806,
+        810,
+        812,
+        860,
+        865,
+        885,
+        890
+      ],
+      "id": "s2-s1-bombs",
+      "input": {
+        "end_frame": 900,
+        "file": "cases/s2-s1-bombs.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：provisions f800 gear=BOMBS+MORPH（0x11）；滚球放炸弹；爆炸状态投影。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot",
+        "player_bomb_placed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.gear",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "gear",
+          "value": 17
+        }
+      ],
+      "purpose": "provisions 置 BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时与爆炸清槽",
+      "tier": "T2",
+      "title": "阶段 2 S1 滚球炸弹（BOMBS+MORPH）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        400,
+        701,
+        711,
+        900
+      ],
+      "id": "s2-s1-guard",
+      "input": {
+        "end_frame": 900,
+        "file": "cases/s2-s1-guard.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：Game 内 START/SELECT（missiles=0）不得触发动作/激活/切模式。",
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.position_x",
+        "player.position_y",
+        "player.missile_mode",
+        "player.missiles"
+      ],
+      "profile": "fidelity",
+      "purpose": "Game 中 START 无效、无操控不激活物理（y 保持 176）、missiles==0 时 SELECT 不切模式",
+      "tier": "T2",
+      "title": "阶段 2 S1 守卫（START 无效/未激活/无导弹 SELECT 无效）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        803,
+        806,
+        811,
+        851,
+        861
+      ],
+      "id": "s2-s1-missile",
+      "input": {
+        "end_frame": 920,
+        "file": "cases/s2-s1-missile.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S1 契约场景（Task 7）：provisions f800 missiles=2/max_missiles=2；导弹仅槽 0；ROM 07:D1F7。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot",
+        "player_missile_fired"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.missile_mode",
+        "player.missiles",
+        "player.max_missiles",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "missiles",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "max_missiles",
+          "value": 2
+        }
+      ],
+      "purpose": "provisions 置 missiles/max_missiles；SELECT 切模式、槽 0 发射、槽 0 占位时槽 1/2 不发、count 归零退出与 SELECT 无效",
+      "tier": "T2",
+      "title": "阶段 2 S1 导弹模式与槽 0 规则",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
         1300
       ],
       "id": "shoot-aim-down",

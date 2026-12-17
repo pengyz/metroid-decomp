@@ -12,7 +12,7 @@ use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, Ro
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
 use crate::projectile::{
     is_blast_tile, is_on_screen, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
-    BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS,
+    BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, SCREEN_HEIGHT,
     WALKABLE_TILE_MIN, WAVE_SLOT_ONE_START_STEP,
 };
 
@@ -401,16 +401,19 @@ impl WeaponSystem {
     }
 }
 
-/// 新位置叠加速度整数部（像素/tick）；越出可见屏幕返回 false（S1 无滚动）。
+/// 新位置叠加速度整数部（像素/tick）。
+///
+/// ROM `ApplySpeedToPosition`（`07:FD8F`）：横向滚动房间（S1 固定房间）中 X 越过 256 或
+/// `<0` 不是失败，而是切换名表页继续飞行；对象本 tick 仍存活，绘制得到 `onScreen=0`，
+/// `UpdateBullet_DeleteIfOffScreen`（`07:D5FC`）在**下一 tick 顶部**清槽。Y 越出 `0..240`
+/// 在本房间才直接失败（调用方清槽）。
 fn move_projectile(projectile: &mut Projectile) -> bool {
-    let next = Position {
-        x: projectile.position.x + projectile.velocity_x.int_part(),
-        y: projectile.position.y + projectile.velocity_y.int_part(),
-    };
-    if !is_on_screen(next) {
+    let next_y = projectile.position.y + projectile.velocity_y.int_part();
+    if !(0..SCREEN_HEIGHT).contains(&next_y) {
         return false;
     }
-    projectile.position = next;
+    projectile.position.x += projectile.velocity_x.int_part();
+    projectile.position.y = next_y;
     true
 }
 
@@ -427,7 +430,7 @@ fn offset_tile(column: u16, row: u16, delta_column: i32, delta_row: i32) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::player::{Player, PlayerEvent};
+    use crate::player::{Fixed, Player, PlayerEvent};
     use game_domain::{Buttons, InputIntent, ProjectileState};
     use std::collections::BTreeMap;
 
@@ -785,6 +788,45 @@ mod tests {
             );
         }
         // 第 12 帧：移动后寿命归零 ⇒ 清槽。
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn straight_beam_survives_horizontal_offscreen_one_tick_and_clears_next() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty().with(AbilitySet::LONG_BEAM);
+        player.position = Position { x: 244, y: 176 };
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        let layout = room_with_blasts(&[]);
+        assert_eq!(weapons.projectiles[0].position.x, 252);
+        // 本 tick 可见并移动出右边界（x=256）；ROM 07:FD8F 横向滚动房不判越界失败。
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam);
+        assert_eq!(weapons.projectiles[0].position.x, 256);
+        // 下一 tick 顶部 DeleteIfOffScreen 才清槽（ROM 07:D5FC 读 been-on-screen）。
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn straight_beam_is_cleared_same_tick_when_vertical_bounds_fail() {
+        let (mut weapons, mut player) = empty_weapons();
+        let mut events = Vec::new();
+        let layout = room_with_blasts(&[]);
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        // 构造贴顶向上速度：Y 越出 0..240 在 ApplySpeedToPosition 直接失败，调用方清槽。
+        weapons.projectiles[0].position = Position { x: 128, y: 2 };
+        weapons.projectiles[0].velocity_y = Fixed::from_int(-4);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
     }

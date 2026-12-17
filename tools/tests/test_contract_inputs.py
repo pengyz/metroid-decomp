@@ -97,12 +97,16 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
     del obs
     ids = {s["id"] for s in manifests["scenarios"]}
     assert {"s1-title-start", "s1-walk", "s1-jump", "s1-shoot"} <= ids
+    assert {
+        "s2-s1-actions", "s2-s1-aim", "s2-s1-beam",
+        "s2-s1-missile", "s2-s1-bombs", "s2-s1-guard",
+    } <= ids
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "check"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert res.returncode == 0, res.stderr
-    assert "16 场景" in res.stdout
+    assert "22 场景" in res.stdout
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "list"],
         cwd=ROOT, capture_output=True, text=True,

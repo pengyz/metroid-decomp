@@ -1,0 +1,8 @@
+# 阶段 2 S1 s2-s1-bombs：gear BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时、爆炸
+name s2-s1-bombs
+frames 900
+snapshot none
+press 310 start
+press 350 start
+hold 802-815 down
+press 810 b

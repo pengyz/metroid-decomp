@@ -1,0 +1,11 @@
+# 阶段 2 S1 s2-s1-aim：向上瞄准（AimingUp）/ JumpingAimingUp / 空中上射 / DOWN+B 横射
+name s2-s1-aim
+frames 940
+snapshot none
+press 310 start
+press 350 start
+hold 802-825 up
+press 812 a
+press 816 b
+hold 890-895 down
+press 891 b

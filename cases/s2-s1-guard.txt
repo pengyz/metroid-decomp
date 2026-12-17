@@ -1,0 +1,8 @@
+# 阶段 2 S1 s2-s1-guard：Game 中 START 无效、无操控不激活物理、missiles==0 时 SELECT 不切模式
+name s2-s1-guard
+frames 900
+snapshot none
+press 310 start
+press 350 start
+press 700 start
+press 710 select

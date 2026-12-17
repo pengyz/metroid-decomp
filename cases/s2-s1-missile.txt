@@ -1,0 +1,11 @@
+# 阶段 2 S1 s2-s1-missile：SELECT 切导弹模式、槽 0 发射、槽 0 占位时槽 1/2 不发、count 归零退出
+name s2-s1-missile
+frames 920
+snapshot none
+press 310 start
+press 350 start
+press 802 select
+press 805 b
+press 810 b
+press 850 b
+press 860 select

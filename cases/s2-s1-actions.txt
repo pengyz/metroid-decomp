@@ -1,0 +1,15 @@
+# 阶段 2 S1 s2-s1-actions：站立/移动/转向/跑跳/变高跳（WP1.2，S1 Task 7）
+# 起始房 Room 9 有两只 Zoomer（槽 4/5，f980 后落到地面并靠近 x=120/168）；
+# 所有输入在 960 前完成，全程不与敌人接触（health 保持 300→契约 768）。
+name s2-s1-actions
+frames 960
+snapshot none
+press 310 start
+press 350 start
+hold 802-812 a
+hold 850-854 right
+press 858 b
+hold 862-866 left
+hold 882-890 right
+press 888 a
+press 940 b
