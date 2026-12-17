@@ -1,11 +1,18 @@
-//! 玩家移动 / 跳跃 / 射击语义与静态碰撞（阶段 1 竖切，WP1.3 Task 5）。
+//! 玩家动作 / 物理 / 受击死亡语义（阶段 2 S1 / WP2.1 Task 3）。
 //!
-//! 语义来源：`docs/spec/modern-kernel-foundation.md` §4.3–§4.4、
-//! `docs/spec/samus-movement.md`，与旧核心证明级积分器
-//! `crates/game-core/src/samus/integrators.rs` / 物理 / 动作处理链。
-//! 本模块不出现任何机器内存概念：坐标是世界坐标像素，速度是 Q8.8 小数值。
+//! 语义来源：`docs/spec/stage2-slice1-player-weapons.md` §4.1–§4.6、
+//! `docs/spec/modern-kernel-foundation.md` §4.3–§4.4，以及旧核心动作处理链
+//! `crates/game-core/src/samus/{handler,physics,health_change,death}.rs`
+//! （旧核心冻结，只作对照，本模块不依赖旧核心）。
+//!
+//! 本模块不出现任何机器内存概念：坐标是世界坐标像素，速度是 Q8.8 小数值，
+//! 能力是 `AbilitySet` 语义位集；开火/放炸弹以请求（`FireRequest` /
+//! `PlaceBombRequest`）返回，由 `Sim` 交给武器系统。
 
-use game_domain::{Buttons, Facing, Health, PlayerAction, Position, RoomLayout};
+use game_domain::{
+    AbilitySet, Buttons, DamageSource, Facing, Health, InputIntent, PlayerAction, Position,
+    RoomLayout,
+};
 
 /// 水平加速度（Q8.8/256 单位）。
 pub const RUN_ACCEL: i8 = 48;
@@ -13,14 +20,18 @@ pub const RUN_ACCEL: i8 = 48;
 pub const MAX_SPEED_GROUND: u8 = 24;
 /// 空中最大速度源（限幅 = 16 × 18 / 256 = 1.125 px/tick）。
 pub const MAX_SPEED_AIR: u8 = 18;
-/// 竖直加速度（重力，Q8.8/256 单位）。
+/// 竖直加速度（普通跳跃/重力，Q8.8/256 单位）。
 pub const GRAVITY: i8 = 24;
+/// 高跳能力下的起跳竖直加速度（旧 `gear & 0x02` 时写 0x12）。
+pub const HIGH_JUMP_GRAVITY: i8 = 18;
 /// `vert_accelerate` 起落时的下落加速度。
 pub const FALL_ACCEL: i8 = 26;
 /// 玩家半宽（像素）。
 pub const HALF_WIDTH: u8 = 4;
 /// 玩家半高（像素）。
 pub const HALF_HEIGHT: u8 = 15;
+/// 滚球态半高（旧 OAM/帧数据 `$0301`：球态实况 radiusY=8；站立 15）。
+pub const ROLL_HALF_HEIGHT: u8 = 8;
 /// 起跳竖直初速整数部（-4，即 -1024/256 px/tick）。
 pub const JUMP_INITIAL_INT: i8 = -4;
 /// 变高跳截止阈值（向上逐像素位移达到该值后才允许截断）。
@@ -32,12 +43,27 @@ pub const START_Y: i32 = 176;
 /// 起始能量（语义单位，不是机器字节）。
 pub const START_ENERGY: u16 = 300;
 
+/// 无敌 i 帧起始值（旧 `$0070=0x32`）。
+pub const HIT_INVULNERABLE_FRAMES: u8 = 50;
+/// 受击后竖直速度整数部写入值（旧 `$0308=0xFD`，即 -3）。
+pub const HIT_KNOCKBACK_VELOCITY_Y: i8 = -3;
+/// 受击后竖直加速度写入值（旧 `$0314=0x38`，即 56）。
+pub const HIT_KNOCKBACK_ACCEL_Y: i8 = 56;
+/// 死亡（Dead）持续帧数（旧 `ObjectCounter` 0→0x19）。
+pub const DEATH_DEAD_FRAMES: u8 = 25;
+/// 爆炸（Exploding）持续帧数（旧 `animDelay=0x28`）。
+pub const DEATH_EXPLODING_FRAMES: u8 = 40;
+/// 低血蜂鸣语义阈值（旧 `CheckHealthBeep`：high==0 或 high==1&&low<0x70 → <150? 见语义）。
+const LOW_HEALTH_BEEP_THRESHOLD: u16 = 170;
+
 const ANIM_STAND: u8 = 7;
 const ANIM_RUN: u8 = 0;
 const ANIM_RUN_POINT_UP: u8 = 55;
 const ANIM_JUMP: u8 = 12;
 const ANIM_SALTO: u8 = 32;
 const ANIM_JUMP_POINT_UP: u8 = 53;
+const ANIM_POINT_UP: u8 = 39;
+const ANIM_ROLL: u8 = 22;
 
 /// Q8.8 有符号速度的字节对（高字节整数部、低字节小数部）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,10 +101,52 @@ impl Fixed {
 /// 玩家在单个 tick 产生的事件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayerEvent {
-    /// Standing 起跳沿（`player_jumped`）；跑跳不产生。
+    /// Standing 起跳沿（`player_jumped`）；跑跳/上指跳不产生。
     Jumped,
     /// 发射键按下沿（`player_shot`）；每 tick 至多一次。
+    /// Phase 2 S1 起由武器系统在拿到 `FireRequest` 后生成；玩家本身不推此事件。
     Shot,
+    /// 新光束投射物生成（`player_beam_fired`）；武器系统使用。
+    BeamFired,
+    /// 新导弹生成（`player_missile_fired`）；武器系统使用。
+    MissileFired,
+    /// 炸弹落槽（`player_bomb_placed`）；武器系统使用。
+    BombPlaced,
+    /// 受击、扣血后（`player_damaged`）。
+    Damaged { health: Health },
+    /// 判死进入 Dead（`player_died`）。
+    Died,
+}
+
+/// 开火方向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FireDirection {
+    /// 面向方向水平发射。
+    Forwards,
+    /// 向上发射。
+    Upwards,
+}
+
+/// 旧 handler 相位（位移前）捕获的开火意图；由 `Sim` 交给武器系统。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FireRequest {
+    pub direction: FireDirection,
+    pub facing: Facing,
+    pub origin: Position,
+}
+
+/// 旧 handler 相位（位移前）捕获的放炸弹意图。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaceBombRequest {
+    pub origin: Position,
+}
+
+/// 单个 tick 的玩家输出。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PlayerTick {
+    pub events: Vec<PlayerEvent>,
+    pub fire: Option<FireRequest>,
+    pub place_bomb: Option<PlaceBombRequest>,
 }
 
 /// 玩家语义状态。
@@ -88,6 +156,19 @@ pub struct Player {
     pub facing: Facing,
     pub position: Position,
     pub health: Health,
+    pub abilities: AbilitySet,
+    pub missiles: u8,
+    pub max_missiles: u8,
+    pub missile_mode: bool,
+    pub invulnerable_frames: u8,
+    pub knockback_dir: Option<Facing>,
+    pub knockback_flicker: bool,
+    pub death_frame_counter: u8,
+    pub low_health_beep: bool,
+    pub on_elevator: bool,
+    /// 旧 `$0301` 半径语义：站立/常规 15、滚球 8；起身探测临时 +8（16）仅本 tick 生效。
+    radius_y: u8,
+    physics_active: bool,
     velocity_x: Fixed,
     velocity_y: Fixed,
     accel_x: i8,
@@ -98,11 +179,11 @@ pub struct Player {
     max_speed_source: u8,
     anim_reset: u8,
     on_ground: bool,
-    physics_active: bool,
+    death_complete: bool,
 }
 
 impl Player {
-    /// 就绪初态（原版 Begin）：(128,176)、energy 300、Standing；物理尚未激活。
+    /// 就绪初态（原版 Begin）：(128,176)、energy 300、Standing、Right；物理尚未激活。
     pub fn new_ready() -> Self {
         Self {
             action: PlayerAction::Standing,
@@ -114,6 +195,18 @@ impl Player {
             health: Health {
                 energy: START_ENERGY,
             },
+            abilities: AbilitySet::empty(),
+            missiles: 0,
+            max_missiles: 0,
+            missile_mode: false,
+            invulnerable_frames: 0,
+            knockback_dir: None,
+            knockback_flicker: false,
+            death_frame_counter: 0,
+            low_health_beep: false,
+            on_elevator: false,
+            radius_y: HALF_HEIGHT,
+            physics_active: false,
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             accel_x: 0,
@@ -124,7 +217,7 @@ impl Player {
             max_speed_source: MAX_SPEED_GROUND,
             anim_reset: ANIM_STAND,
             on_ground: false,
-            physics_active: false,
+            death_complete: false,
         }
     }
 
@@ -133,108 +226,158 @@ impl Player {
         self.physics_active
     }
 
-    /// 推进一个 tick，返回该 tick 产生的事件。
-    pub fn tick(
-        &mut self,
-        held: &Buttons,
-        prev_held: &Buttons,
-        layout: &RoomLayout,
-    ) -> Vec<PlayerEvent> {
-        let mut events = Vec::new();
+    /// 死亡链（Exploding 满 40 帧）是否已完成、可向上层给出结束请求。
+    pub fn game_over_requested(&self) -> bool {
+        self.death_complete
+    }
+
+    /// 重置为新生命初态（`reset_to_new_life` 语义：`SamusInit`+`SamusIntro`→`sa_Begin`）。
+    pub fn reset_to_new_life(&mut self) {
+        *self = Self::new_ready();
+    }
+
+    /// 推进一个 tick，返回该 tick 的事件与开火/放炸弹请求。
+    pub fn tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick {
+        let mut out = PlayerTick::default();
+        if self.action.is_dead_like() {
+            self.tick_death();
+            return out;
+        }
+        let held = &intent.held;
         if !self.physics_active {
             if !has_control_input(held) {
-                return events;
+                return out;
             }
             self.physics_active = true;
         }
-        let change = change_buttons(held, prev_held);
         match self.action {
-            PlayerAction::Standing => self.tick_standing(held, &change, layout, &mut events),
-            PlayerAction::Running => self.tick_running(held, &change, layout, &mut events),
-            PlayerAction::Jumping => self.tick_jumping(held, &change, layout, &mut events),
-            _ => {}
+            PlayerAction::Standing => self.tick_standing(intent, layout, &mut out),
+            PlayerAction::Running => self.tick_running(intent, layout, &mut out),
+            PlayerAction::Jumping | PlayerAction::JumpingAimingUp => {
+                self.tick_jumping(intent, layout, &mut out)
+            }
+            PlayerAction::Rolling => self.tick_rolling(intent, layout, &mut out),
+            PlayerAction::AimingUp => self.tick_aiming_up(intent, layout, &mut out),
+            PlayerAction::EnteringDoor
+            | PlayerAction::Elevator
+            | PlayerAction::Dead
+            | PlayerAction::Exploding => {}
         }
-        events
+        out
     }
 
-    fn tick_standing(
-        &mut self,
-        held: &Buttons,
-        change: &Buttons,
-        layout: &RoomLayout,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    // ---- 动作处理（旧 handler 纯语义重建） ----
+
+    fn tick_standing(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+        let held = &intent.held;
+        let change = &intent.changed;
         if has_control_input(held) {
             self.set_stand_pose();
             self.update_facing(held);
             let moving = held.left || held.right;
-            if moving {
-                self.action = PlayerAction::Running;
-            }
+            // 旧 SamusStand 掩码：left/right/down 优先，UP 仅在无方向/下时生效。
+            let target = if moving {
+                PlayerAction::Running
+            } else if held.down && self.can_enter_roll() {
+                PlayerAction::Rolling
+            } else if held.up && !held.down {
+                PlayerAction::AimingUp
+            } else {
+                PlayerAction::Standing
+            };
             let jump = change.jump;
+            if fire_triggered(intent) {
+                let direction = if held.up {
+                    FireDirection::Upwards
+                } else {
+                    FireDirection::Forwards
+                };
+                out.fire = Some(FireRequest {
+                    direction,
+                    facing: self.facing,
+                    origin: self.position,
+                });
+            }
             if jump {
                 self.action = PlayerAction::Jumping;
+            } else {
+                self.action = target;
             }
-            // 物理在 JumpEngine 末尾 set_samus_jump 之前执行：起跳事件 tick 无垂直位移。
-            self.step_physics(layout);
+            // 物理在旧 handler 末尾 set_samus_jump 之前执行：起跳事件 tick 无垂直位移。
+            self.step_physics(held, layout);
             if jump {
-                events.push(PlayerEvent::Jumped);
+                out.events.push(PlayerEvent::Jumped);
                 self.apply_jump_velocity();
-            }
-            if change.shoot {
-                events.push(PlayerEvent::Shot);
-            }
-            if !jump && moving {
-                self.set_run_pose();
+                self.action = PlayerAction::Jumping;
+            } else {
+                match target {
+                    PlayerAction::Running => {
+                        self.set_run_pose();
+                        self.action = PlayerAction::Running;
+                    }
+                    PlayerAction::Rolling => self.set_roll_pose(),
+                    PlayerAction::AimingUp => self.set_aiming_pose(),
+                    _ => {
+                        self.action = PlayerAction::Standing;
+                        self.anim_reset = ANIM_STAND;
+                    }
+                }
             }
         } else {
-            self.step_physics(layout);
+            self.step_physics(held, layout);
         }
     }
 
-    fn tick_running(
-        &mut self,
-        held: &Buttons,
-        change: &Buttons,
-        layout: &RoomLayout,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    fn tick_running(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
         if self.accel_y != 0 {
-            self.tick_running_air(held, change, layout, events);
+            self.tick_running_air(intent, layout, out);
         } else {
-            self.tick_running_ground(held, change, layout, events);
+            self.tick_running_ground(intent, layout, out);
         }
     }
 
     fn tick_running_ground(
         &mut self,
-        held: &Buttons,
-        change: &Buttons,
+        intent: &InputIntent,
         layout: &RoomLayout,
-        events: &mut Vec<PlayerEvent>,
+        out: &mut PlayerTick,
     ) {
+        let held = &intent.held;
+        let change = &intent.changed;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
         };
         let wanted_anim = if held.up { ANIM_RUN_POINT_UP } else { ANIM_RUN };
         if wanted_anim != self.anim_reset {
+            // 旧 `SamusRun_SetAnim`：动画切换时本 tick 仅走物理（3 帧延迟语义）。
             self.anim_reset = wanted_anim;
-            self.step_physics(layout);
+            self.step_physics(held, layout);
             return;
         }
         if change.jump {
+            // 跑跳：无 `player_jumped` 事件，动作保持 Running。
             self.apply_jump_velocity();
             self.max_speed_source = MAX_SPEED_AIR;
-            self.step_physics(layout);
+            self.action = PlayerAction::Running;
+            self.step_physics(held, layout);
             return;
         }
-        if change.shoot {
-            events.push(PlayerEvent::Shot);
+        if fire_triggered(intent) {
+            let direction = if held.up {
+                FireDirection::Upwards
+            } else {
+                FireDirection::Forwards
+            };
+            out.fire = Some(FireRequest {
+                direction,
+                facing: self.facing,
+                origin: self.position,
+            });
         }
         if !(held.left || held.right) {
-            self.set_stand_pose();
-            self.step_physics(layout);
+            self.settle_to_stand(held);
+            self.step_physics(held, layout);
             return;
         }
         let new_facing = if held.right {
@@ -246,16 +389,16 @@ impl Player {
             self.facing = new_facing;
             self.set_run_pose();
         }
-        self.step_physics(layout);
+        self.step_physics(held, layout);
     }
 
     fn tick_running_air(
         &mut self,
-        held: &Buttons,
-        change: &Buttons,
+        intent: &InputIntent,
         layout: &RoomLayout,
-        events: &mut Vec<PlayerEvent>,
+        out: &mut PlayerTick,
     ) {
+        let held = &intent.held;
         // 空中径动画：下落/上升/变高跳截止，再 run→jump 动画切换（仅空中径）。
         if !self.velocity_y.is_negative() {
             if self.jump_displacement < 24 {
@@ -293,25 +436,32 @@ impl Player {
                 self.anim_reset = ANIM_JUMP;
             }
             self.accel_x = -RUN_ACCEL;
-        } else {
-            if self.anim_reset == ANIM_JUMP && self.accel_y != 0 && self.accel_y >= 0 {
-                self.accel_x = 0;
-                self.velocity_x.clear();
-            }
+        } else if self.anim_reset == ANIM_JUMP && self.accel_y != 0 && self.accel_y >= 0 {
+            self.accel_x = 0;
+            self.velocity_x.clear();
         }
-        if change.shoot {
-            events.push(PlayerEvent::Shot);
+        if fire_triggered(intent) {
+            // 空中开火按动画位判定（`anim_reset_index==0x35`→向上），不读 held.up。
+            let direction = if self.anim_reset == ANIM_JUMP_POINT_UP {
+                FireDirection::Upwards
+            } else {
+                FireDirection::Forwards
+            };
+            out.fire = Some(FireRequest {
+                direction,
+                facing: self.facing,
+                origin: self.position,
+            });
         }
-        self.step_physics(layout);
+        self.step_physics(held, layout);
     }
 
-    fn tick_jumping(
-        &mut self,
-        held: &Buttons,
-        change: &Buttons,
-        layout: &RoomLayout,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    fn tick_jumping(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+        let held = &intent.held;
+        if self.action == PlayerAction::Jumping && held.up {
+            self.action = PlayerAction::JumpingAimingUp;
+            self.anim_reset = ANIM_JUMP_POINT_UP;
+        }
         if self.velocity_y.is_negative()
             && self.jump_displacement >= VARIABLE_JUMP_THRESHOLD
             && !held.jump
@@ -332,20 +482,252 @@ impl Player {
         } else {
             self.velocity_x.set_int(0);
         }
-        if held.up {
-            self.anim_reset = ANIM_JUMP_POINT_UP;
+        if self.anim_reset == ANIM_JUMP_POINT_UP && self.action == PlayerAction::JumpingAimingUp {
+            // 0x35 保持到落地（松 UP 不改变）。
         }
-        if change.shoot {
-            events.push(PlayerEvent::Shot);
+        if fire_triggered(intent) {
+            let direction = if self.anim_reset == ANIM_JUMP_POINT_UP {
+                FireDirection::Upwards
+            } else {
+                FireDirection::Forwards
+            };
+            out.fire = Some(FireRequest {
+                direction,
+                facing: self.facing,
+                origin: self.position,
+            });
         }
-        // 落地判据：落地清重力后本 tick 回站立（或回跑动由下一 tick 地面径处理）。
+        // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
         if self.accel_y == 0 {
-            self.set_stand_pose();
+            self.settle_to_stand(held);
         }
-        self.step_physics(layout);
+        self.step_physics(held, layout);
     }
 
-    fn step_physics(&mut self, layout: &RoomLayout) {
+    fn tick_aiming_up(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+        let held = &intent.held;
+        let change = &intent.changed;
+        let mut target = if held.up {
+            PlayerAction::AimingUp
+        } else {
+            PlayerAction::Standing
+        };
+        // 旧 SamusPntUp：方向掩码 left/right/down（right 优先）。
+        if held.right {
+            self.facing = Facing::Right;
+            target = PlayerAction::Running;
+        } else if held.left {
+            self.facing = Facing::Left;
+            target = PlayerAction::Running;
+        } else if held.down {
+            target = if self.can_enter_roll() {
+                PlayerAction::Rolling
+            } else {
+                PlayerAction::Standing
+            };
+        }
+        let jump = change.jump;
+        if fire_triggered(intent) {
+            let direction = if held.up {
+                FireDirection::Upwards
+            } else {
+                FireDirection::Forwards
+            };
+            out.fire = Some(FireRequest {
+                direction,
+                facing: self.facing,
+                origin: self.position,
+            });
+        }
+        if jump {
+            target = PlayerAction::JumpingAimingUp;
+        }
+        self.action = target;
+        self.step_physics(held, layout);
+        match target {
+            PlayerAction::Running => {
+                self.set_run_pose();
+                self.action = PlayerAction::Running;
+            }
+            PlayerAction::Rolling => self.set_roll_pose(),
+            PlayerAction::JumpingAimingUp => {
+                self.apply_jump_velocity();
+                self.anim_reset = ANIM_JUMP_POINT_UP;
+                self.action = PlayerAction::JumpingAimingUp;
+            }
+            PlayerAction::AimingUp => self.set_aiming_pose(),
+            _ => {
+                if !held.up {
+                    // 旧 SamusPntUp：UP 松开 → status=0；物理后在 JumpEngine 尾
+                    // 走 SetSamusStand（清水平速度、站立动画）。
+                    self.settle_to_stand(held);
+                } else {
+                    // UP 仍按但无法进入滚球（无 MORPH/空中）：旧 set_samus_roll 失败仅写 status=0。
+                    self.action = PlayerAction::Standing;
+                    self.anim_reset = ANIM_STAND;
+                }
+            }
+        }
+    }
+
+    fn tick_rolling(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+        let held = &intent.held;
+        let change = &intent.changed;
+        // 起身：仅 `(changed.up || changed.jump) && !held.down` 时尝试（旧 `SamusRoll`：
+        // 先 `radiusY += 8`（8→16）并保留到本 tick 物理链，帧末球/站帧重写回 8/15）。
+        if (change.up || change.jump) && !held.down {
+            self.radius_y = self.radius_y.wrapping_add(8);
+            if self.check_move_up(layout) {
+                self.position.y -= 11;
+                self.settle_to_stand(held);
+                self.clear_vertical();
+                self.step_physics(held, layout);
+                self.radius_y = HALF_HEIGHT;
+                return;
+            }
+        }
+        // 转向：仅 changed.right / changed.left（right 优先）。
+        if change.right {
+            self.facing = Facing::Right;
+        } else if change.left {
+            self.facing = Facing::Left;
+        }
+        self.accel_x = match self.facing {
+            Facing::Right => RUN_ACCEL,
+            Facing::Left => -RUN_ACCEL,
+        };
+        if !(held.left || held.right) {
+            self.accel_x = 0;
+            self.velocity_x.clear();
+        }
+        // 炸弹放置门只在 Rolling 路径求值（请求在物理前捕获）。
+        if fire_triggered(intent)
+            && self.abilities.has(AbilitySet::BOMBS)
+            && self.velocity_y.int_byte() == 0
+            && !self.on_elevator
+        {
+            out.place_bomb = Some(PlaceBombRequest {
+                origin: self.position,
+            });
+        }
+        self.step_physics(held, layout);
+        self.action = PlayerAction::Rolling;
+        self.radius_y = ROLL_HALF_HEIGHT;
+        self.anim_reset = ANIM_ROLL;
+    }
+
+    fn tick_death(&mut self) {
+        match self.action {
+            PlayerAction::Dead => {
+                self.death_frame_counter = self.death_frame_counter.saturating_add(1);
+                if self.death_frame_counter >= DEATH_DEAD_FRAMES {
+                    self.action = PlayerAction::Exploding;
+                    self.death_frame_counter = 0;
+                }
+            }
+            PlayerAction::Exploding => {
+                if self.death_frame_counter < DEATH_EXPLODING_FRAMES {
+                    self.death_frame_counter += 1;
+                }
+                if self.death_frame_counter >= DEATH_EXPLODING_FRAMES {
+                    self.death_complete = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 受击入口：BCD 扣血、无敌/击退/闪烁字段、判死（`R-DM`/`R-DT`）。
+    pub fn apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent> {
+        let mut events = Vec::new();
+        if self.action.is_dead_like() || self.invulnerable_frames > 0 || amount_bcd == 0 {
+            return events;
+        }
+        let old_energy = self.health.energy;
+        let old_bcd = energy_to_bcd(old_energy);
+        let (h0, h1) = (old_bcd as u8, (old_bcd >> 8) as u8);
+        let mut lo = amount_bcd as u8;
+        let mut hi = (amount_bcd >> 8) as u8;
+        if self.abilities.has(AbilitySet::VARIA_SUIT) {
+            // 旧 subtract_health 半伤：字节移位；低字节若高字节奇数则 0x4F+lo+1。
+            let carry = hi & 1 != 0;
+            lo >>= 1;
+            hi >>= 1;
+            if carry {
+                lo = 79u8.wrapping_add(lo).wrapping_add(1);
+            }
+        }
+        let (r0, borrow0) = bcd_sub(h0, lo);
+        let (r1, borrow1) = bcd_sub(h1, hi.wrapping_add(u8::from(borrow0)));
+        let zero_health = (r0 & 240) == 0 && r1 == 0;
+        let dead = zero_health || borrow1;
+
+        // 受击字段（旧 CheckHealthStatus；致死时仍写入 quirk 值但物理不生效）。
+        self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
+        self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
+        self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+        match source {
+            DamageSource::EnemyBody {
+                same_column: _,
+                from_left,
+            } => {
+                self.knockback_dir = Some(if from_left {
+                    Facing::Right
+                } else {
+                    Facing::Left
+                });
+                self.knockback_flicker = true;
+            }
+            DamageSource::EnemyProjectile { from_left } => {
+                self.knockback_dir = Some(if from_left {
+                    Facing::Left
+                } else {
+                    Facing::Right
+                });
+                self.knockback_flicker = true;
+            }
+            DamageSource::SkreeProjectile {
+                same_column,
+                from_left,
+            } => {
+                self.knockback_dir = if same_column {
+                    None
+                } else {
+                    Some(if from_left {
+                        Facing::Right
+                    } else {
+                        Facing::Left
+                    })
+                };
+                self.knockback_flicker = false;
+            }
+        }
+        if dead {
+            self.health.energy = 0;
+            self.action = PlayerAction::Dead;
+            self.death_frame_counter = 0;
+            self.death_complete = false;
+            if old_energy > 0 {
+                events.push(PlayerEvent::Damaged {
+                    health: Health { energy: 0 },
+                });
+            }
+            events.push(PlayerEvent::Died);
+        } else {
+            let result_bcd = u16::from_le_bytes([r0, r1]);
+            self.health.energy = bcd_to_energy(result_bcd);
+            self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+            events.push(PlayerEvent::Damaged {
+                health: self.health,
+            });
+        }
+        events
+    }
+
+    // ---- 物理 ----
+
+    fn step_physics(&mut self, held: &Buttons, layout: &RoomLayout) {
+        self.tick_invulnerability();
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
             self.max_speed_source = MAX_SPEED_GROUND;
@@ -353,6 +735,7 @@ impl Player {
                 self.accel_y = FALL_ACCEL;
             }
         }
+        let ry = self.radius_y;
         let dy = int_y(
             &mut self.velocity_y,
             &mut self.subpixel_y,
@@ -363,12 +746,12 @@ impl Player {
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
-                if y_now.wrapping_add(HALF_HEIGHT) & 7 == 0 && !self.check_move_down(layout) {
+                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(layout) {
                     self.clear_vertical();
                     self.accel_y = 0;
                     break;
                 }
-            } else if y_now.wrapping_sub(HALF_HEIGHT) & 7 == 0 && !self.check_move_up(layout) {
+            } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(layout) {
                 let si = self.velocity_y.int_byte();
                 let sf = self.velocity_y.frac_byte();
                 let carry = si & 1;
@@ -403,7 +786,11 @@ impl Player {
                     if self.accel_y != 0 {
                         break;
                     }
-                    self.set_stand_pose();
+                    if self.action == PlayerAction::Rolling {
+                        self.clear_horizontal();
+                        break;
+                    }
+                    self.settle_to_stand(held);
                     break;
                 }
             }
@@ -411,11 +798,45 @@ impl Player {
         self.on_ground = self.accel_y == 0 && !self.check_move_down(layout);
     }
 
+    /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
+    fn tick_invulnerability(&mut self) {
+        let delay = self.invulnerable_frames;
+        if delay != 0 {
+            self.invulnerable_frames = delay - 1;
+            if let Some(dir) = self.knockback_dir {
+                let a = delay >> 4;
+                let skip = a < 3 && self.accel_x != 0;
+                if !skip {
+                    if a < 3 {
+                        self.velocity_x.clear();
+                    }
+                    self.velocity_x.set_int(if dir == Facing::Left {
+                        -(a as i8)
+                    } else {
+                        a as i8
+                    });
+                }
+            }
+            if self.invulnerable_frames == 0 {
+                self.knockback_dir = None;
+                self.knockback_flicker = false;
+            }
+        } else {
+            self.knockback_dir = None;
+            self.knockback_flicker = false;
+        }
+        self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+    }
+
     fn apply_jump_velocity(&mut self) {
         self.anim_reset = ANIM_JUMP;
         self.jump_displacement = 0;
         self.velocity_y.set_int(JUMP_INITIAL_INT);
-        self.accel_y = GRAVITY;
+        self.accel_y = if self.abilities.has(AbilitySet::HIGH_JUMP) {
+            HIGH_JUMP_GRAVITY
+        } else {
+            GRAVITY
+        };
     }
 
     fn clear_vertical(&mut self) {
@@ -433,12 +854,37 @@ impl Player {
         self.anim_reset = ANIM_STAND;
     }
 
+    fn settle_to_stand(&mut self, held: &Buttons) {
+        self.clear_horizontal();
+        if held.up {
+            self.set_aiming_pose();
+        } else {
+            self.action = PlayerAction::Standing;
+            self.anim_reset = ANIM_STAND;
+        }
+    }
+
+    fn set_aiming_pose(&mut self) {
+        self.action = PlayerAction::AimingUp;
+        self.anim_reset = ANIM_POINT_UP;
+    }
+
     fn set_run_pose(&mut self) {
         self.anim_reset = if self.anim_reset == ANIM_STAND {
             ANIM_RUN
         } else {
             ANIM_RUN_POINT_UP
         };
+        self.accel_x = match self.facing {
+            Facing::Right => RUN_ACCEL,
+            Facing::Left => -RUN_ACCEL,
+        };
+    }
+
+    fn set_roll_pose(&mut self) {
+        self.action = PlayerAction::Rolling;
+        self.radius_y = ROLL_HALF_HEIGHT;
+        self.anim_reset = ANIM_ROLL;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
@@ -453,6 +899,10 @@ impl Player {
         }
     }
 
+    fn can_enter_roll(&self) -> bool {
+        self.abilities.has(AbilitySet::MORPH_BALL) && self.accel_y == 0
+    }
+
     // ---- 静态碰撞（语义等价于旧核心 object_check_move_* 链，无名表页/房间切换） ----
 
     fn point_passable(&self, check_y: u8, check_x: u8, layout: &RoomLayout) -> bool {
@@ -464,11 +914,12 @@ impl Player {
     fn check_move_down(&self, layout: &RoomLayout) -> bool {
         let y = (self.position.y & 255) as u8;
         let x = (self.position.x & 255) as u8;
-        let mut check_y = y.wrapping_add(HALF_HEIGHT);
+        let ry = self.radius_y;
+        let mut check_y = y.wrapping_add(ry);
         if check_y & 7 != 0 {
             return true;
         }
-        if y >= 0u8.wrapping_sub(HALF_HEIGHT) || check_y >= 240 {
+        if y >= 0u8.wrapping_sub(ry) || check_y >= 240 {
             check_y = check_y.wrapping_add(16);
         }
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
@@ -484,8 +935,9 @@ impl Player {
     fn check_move_up(&self, layout: &RoomLayout) -> bool {
         let y = (self.position.y & 255) as u8;
         let x = (self.position.x & 255) as u8;
-        let check_y = y.wrapping_sub(HALF_HEIGHT).wrapping_sub(8);
-        let dist_up = HALF_HEIGHT.wrapping_add(8);
+        let radius = self.radius_y;
+        let check_y = y.wrapping_sub(radius).wrapping_sub(8);
+        let dist_up = radius.wrapping_add(8);
         let mut check_y_adj = check_y;
         if y < dist_up {
             check_y_adj = check_y.wrapping_sub(16);
@@ -506,7 +958,7 @@ impl Player {
     fn check_move_horizontal(&self, x: u8, dist: u8, layout: &RoomLayout) -> bool {
         let y = (self.position.y & 255) as u8;
         let check_x = x.wrapping_sub(dist);
-        let (top, n) = horizontal_span_rows(y, HALF_HEIGHT);
+        let (top, n) = horizontal_span_rows(y, self.radius_y);
         for i in 0..n {
             let row = top.wrapping_add((i as u8).wrapping_mul(8));
             if !self.point_passable(row, check_x, layout) {
@@ -539,21 +991,51 @@ impl Player {
     }
 }
 
+/// 输入是否含任一控制输入（START/SELECT 不算；阶段 1 物理激活语义）。
 fn has_control_input(held: &Buttons) -> bool {
     held.left || held.right || held.up || held.down || held.jump || held.shoot
 }
 
-fn change_buttons(held: &Buttons, prev: &Buttons) -> Buttons {
-    Buttons {
-        left: held.left && !prev.left,
-        right: held.right && !prev.right,
-        up: held.up && !prev.up,
-        down: held.down && !prev.down,
-        jump: held.jump && !prev.jump,
-        shoot: held.shoot && !prev.shoot,
-        start: held.start && !prev.start,
-        select: held.select && !prev.select,
-    }
+/// 开火触发：`(changed | retrig) & shoot`。
+fn fire_triggered(intent: &InputIntent) -> bool {
+    intent.changed.shoot || intent.retrig.shoot
+}
+
+/// 语义能量 0..=999 ↔ BCD u16（300→768）。
+fn energy_to_bcd(energy: u16) -> u16 {
+    let ones = energy % 10;
+    let tens = (energy / 10) % 10;
+    let hundreds = (energy / 100) % 10;
+    let thousands = (energy / 1000) % 10;
+    (thousands << 12) | (hundreds << 8) | (tens << 4) | ones
+}
+
+/// BCD u16 → 语义能量。
+fn bcd_to_energy(bcd: u16) -> u16 {
+    let thousands = (bcd >> 12) & 15;
+    let hundreds = (bcd >> 8) & 15;
+    let tens = (bcd >> 4) & 15;
+    let ones = bcd & 15;
+    thousands * 1000 + hundreds * 100 + tens * 10 + ones
+}
+
+/// 字节 BCD 减法：低半字节向高半字节借位，返回（结果字节, 借出到下一字节）。
+fn bcd_sub(a: u8, b: u8) -> (u8, bool) {
+    let a_lo = a & 15;
+    let b_lo = b & 15;
+    let (d_lo, borrow_lo) = if a_lo >= b_lo {
+        (a_lo - b_lo, 0)
+    } else {
+        (a_lo + 10 - b_lo, 1)
+    };
+    let a_hi = (a >> 4) & 15;
+    let b_hi = ((b >> 4) & 15) + borrow_lo;
+    let (d_hi, borrow_hi) = if a_hi >= b_hi {
+        (a_hi - b_hi, false)
+    } else {
+        (a_hi + 10 - b_hi, true)
+    };
+    (((d_hi & 15) << 4) | (d_lo & 15), borrow_hi)
 }
 
 /// 垂直积分（与旧 `int_y` 同语义的 Q8.8 实现）。
@@ -650,7 +1132,8 @@ fn horizontal_span_rows(y: u8, ry: u8) -> (u8, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{RoomCell, RoomLayout, TileRef};
+    use crate::input::InputDecoder;
+    use game_domain::{InputIntent, RoomCell, TileRef};
 
     fn floor_room() -> RoomLayout {
         let columns = 32u16;
@@ -755,6 +1238,26 @@ mod tests {
         }
     }
 
+    /// 阶段 1 单测的历史「边沿」输入意图（等价旧 `change_buttons` 语义；含 B 沿）。
+    fn edge_intent(held: Buttons, prev: &mut Buttons) -> InputIntent {
+        let changed = Buttons {
+            left: held.left && !prev.left,
+            right: held.right && !prev.right,
+            up: held.up && !prev.up,
+            down: held.down && !prev.down,
+            jump: held.jump && !prev.jump,
+            shoot: held.shoot && !prev.shoot,
+            start: held.start && !prev.start,
+            select: held.select && !prev.select,
+        };
+        *prev = held;
+        InputIntent {
+            held,
+            changed,
+            retrig: Buttons::none(),
+        }
+    }
+
     fn run_frames(
         player: &mut Player,
         layout: &RoomLayout,
@@ -766,14 +1269,16 @@ mod tests {
         let mut produced = Vec::new();
         for frame in from..=to {
             let held = input(frame);
-            let events = player.tick(&held, &prev, layout);
-            if !events.is_empty() {
-                produced.push((frame, events));
+            let intent = edge_intent(held, &mut prev);
+            let tick = player.tick(&intent, layout);
+            if !tick.events.is_empty() {
+                produced.push((frame, tick.events));
             }
-            prev = held;
         }
         produced
     }
+
+    // ---- 阶段 1 回归测试（接口适配：tick 返回 PlayerTick；开火改断言请求） ----
 
     #[test]
     fn new_ready_is_still_until_control_input_activates_physics() {
@@ -791,10 +1296,17 @@ mod tests {
             shoot: true,
             ..Buttons::none()
         };
+        let mut prev = Buttons::none();
+        let tick = player.tick(&edge_intent(hold, &mut prev), &layout);
         assert_eq!(
-            player.tick(&hold, &Buttons::none(), &layout),
-            vec![PlayerEvent::Shot]
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Right,
+                origin: Position { x: 128, y: 176 },
+            })
         );
+        assert!(tick.events.is_empty());
         assert!(player.is_ready());
         assert_eq!(player.position, Position { x: 128, y: 176 });
         let produced = run_frames(&mut player, &layout, 372, 385, |_| Buttons::none());
@@ -843,15 +1355,16 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = player.tick(&held, &prev, &layout);
+            let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+            assert_eq!(tick.fire, None);
             assert!(
-                events.is_empty(),
-                "unexpected events at frame {frame}: {events:?}"
+                tick.events.is_empty(),
+                "unexpected events at frame {frame}: {:?}",
+                tick.events
             );
             if matches!(frame, 800 | 805 | 810 | 900) {
                 snapshots.insert(frame, (player.position.x, player.position.y));
             }
-            prev = held;
         }
         assert_eq!(snapshots[&800], (128, 176));
         assert_eq!(snapshots[&805], (129, 177));
@@ -867,8 +1380,7 @@ mod tests {
         let mut prev = Buttons::none();
         for frame in 802..=850 {
             let held = right_only();
-            long.tick(&held, &prev, &layout);
-            prev = held;
+            long.tick(&edge_intent(held, &mut prev), &layout);
             if frame == 850 {
                 assert_eq!(long.position, Position { x: 194, y: 177 });
             }
@@ -891,14 +1403,13 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = player.tick(&held, &prev, &layout);
-            if !events.is_empty() {
-                events_at.insert(frame, events);
+            let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+            if !tick.events.is_empty() {
+                events_at.insert(frame, tick.events);
             }
             if matches!(frame, 900 | 901 | 920 | 960) {
                 snapshots.insert(frame, (player.position.x, player.position.y));
             }
-            prev = held;
         }
         assert_eq!(events_at.get(&900), Some(&vec![PlayerEvent::Jumped]));
         assert_eq!(events_at.len(), 1);
@@ -925,10 +1436,8 @@ mod tests {
             let mut released = Buttons::none();
             // 松键发生在上升且位移达到 32 之后的若干 tick。
             released.jump = (900..=910).contains(&frame);
-            held_player.tick(&held, &held_prev, &layout);
-            released_player.tick(&released, &released_prev, &layout);
-            held_prev = held;
-            released_prev = released;
+            held_player.tick(&edge_intent(held, &mut held_prev), &layout);
+            released_player.tick(&edge_intent(released, &mut released_prev), &layout);
             held_min = held_min.min(held_player.position.y);
             released_min = released_min.min(released_player.position.y);
         }
@@ -958,15 +1467,12 @@ mod tests {
         assert_eq!(player.position.y, 145);
         assert_eq!(player.jump_displacement, 32);
         // f910 松开 jump：位移恰为 32（>= 阈值）时本 tick 截断上升速度，最高点停在 145。
-        let produced = player.tick(
-            &Buttons::none(),
-            &Buttons {
-                jump: true,
-                ..Buttons::none()
-            },
-            &layout,
-        );
-        assert!(produced.is_empty());
+        let mut prev = Buttons {
+            jump: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert!(tick.events.is_empty());
         assert_eq!(player.position.y, 145);
         let _ = run_frames(&mut player, &layout, 911, 1000, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
@@ -986,11 +1492,10 @@ mod tests {
             if frame == 880 {
                 held.jump = true;
             }
-            let events = player.tick(&held, &prev, &layout);
-            if events.iter().any(|e| matches!(e, PlayerEvent::Jumped)) {
+            let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+            if tick.events.iter().any(|e| matches!(e, PlayerEvent::Jumped)) {
                 jumped = true;
             }
-            prev = held;
             if frame == 900 {
                 assert!(!jumped, "running jump must not emit Jumped");
             }
@@ -1017,10 +1522,9 @@ mod tests {
             jump: true,
             ..Buttons::none()
         };
-        assert_eq!(
-            player.tick(&held, &Buttons::none(), &layout),
-            vec![PlayerEvent::Jumped]
-        );
+        let mut prev = Buttons::none();
+        let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+        assert_eq!(tick.events, vec![PlayerEvent::Jumped]);
         assert_eq!(player.jump_displacement, 0);
         let _ = run_frames(&mut player, &layout, 901, 970, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
@@ -1031,32 +1535,66 @@ mod tests {
     }
 
     #[test]
-    fn shoot_events_only_on_press_and_gravity_settles() {
+    fn shoot_request_only_on_press_and_gravity_settles() {
         let layout = floor_room();
         let mut player = Player::new_ready();
-        let _ = run_frames(&mut player, &layout, 362, 949, |_| Buttons::none());
+        // 先以 edge 意图保持安静到 949（模拟阶段 1 的静止玩家，尚未激活物理）。
+        let mut prev = Buttons::none();
+        for _ in 0..1 {
+            let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        }
         let held = Buttons {
             shoot: true,
             ..Buttons::none()
         };
-        let events = player.tick(&held, &Buttons::none(), &layout);
-        assert_eq!(events, vec![PlayerEvent::Shot]);
+        let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Right,
+                origin: Position { x: 128, y: 176 },
+            })
+        );
+        assert!(tick.events.is_empty());
         assert_eq!(player.position, Position { x: 128, y: 176 });
-        // 按住不重复发射
-        let mut events_at = std::collections::BTreeMap::new();
-        let mut prev = held;
+        // 按住不重复发射（无 retrig 的 edge 驱动下）。
         for frame in 951..=960 {
-            let events = player.tick(&held, &prev, &layout);
-            if !events.is_empty() {
-                events_at.insert(frame, events);
-            }
-            prev = held;
-            if frame == 953 {
-                assert_eq!(player.position, Position { x: 128, y: 177 });
-            }
+            let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+            assert_eq!(tick.fire, None, "frame {frame}");
+            assert!(tick.events.is_empty());
         }
-        assert!(events_at.is_empty());
         assert_eq!(player.position, Position { x: 128, y: 177 });
+    }
+
+    #[test]
+    fn holding_shoot_retriggers_fire_request_after_32_then_every_8() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        let held = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        // 按下 tick：changed.shoot=True → 请求。
+        let first = player.tick(&decoder.decode(held), &layout);
+        assert!(first.fire.is_some());
+        // 稳定按住：31 个无变化 tick 不请求；第 32 个无变化 tick retrig → 请求。
+        for frame in 1..=31 {
+            let tick = player.tick(&decoder.decode(held), &layout);
+            assert_eq!(tick.fire, None, "frame {frame}");
+        }
+        let retrig = player.tick(&decoder.decode(held), &layout);
+        assert!(retrig.fire.is_some(), "32 帧后首次 retrig 请求");
+        // 此后周期 8：7 帧静默、第 8 帧请求（共 3 轮）。
+        for period in 1..=3 {
+            for frame in 1..=7 {
+                let tick = player.tick(&decoder.decode(held), &layout);
+                assert_eq!(tick.fire, None, "period {period} frame {frame}");
+            }
+            let tick = player.tick(&decoder.decode(held), &layout);
+            assert!(tick.fire.is_some(), "period {period} 第 8 帧请求");
+        }
     }
 
     #[test]
@@ -1122,8 +1660,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            player.tick(&held, &prev, &layout);
-            prev = held;
+            player.tick(&edge_intent(held, &mut prev), &layout);
             min_y = min_y.min(player.position.y);
         }
         assert!(
@@ -1143,10 +1680,9 @@ mod tests {
             shoot: true,
             ..Buttons::none()
         };
-        assert_eq!(
-            player.tick(&held, &Buttons::none(), &layout),
-            vec![PlayerEvent::Shot]
-        );
+        let mut prev = Buttons::none();
+        let tick = player.tick(&edge_intent(held, &mut prev), &layout);
+        assert!(tick.fire.is_some());
         assert_eq!(player.position.y, 176);
         let _ = run_frames(&mut player, &layout, 1, 15, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
@@ -1180,8 +1716,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let _ = player.tick(&held, &prev, &layout);
-            prev = held;
+            let _ = player.tick(&edge_intent(held, &mut prev), &layout);
             min_y = min_y.min(player.position.y);
         }
         assert_eq!(min_y, 175);
@@ -1199,10 +1734,893 @@ mod tests {
         // 左：仅 col14 固实。x=128 时 x-4=124 未对齐，走到 x=124（对齐）才查 col14 受阻停下。
         let left_layout = room_with_passable(|row, col| row < 24 && col != 14);
         let mut player = Player::new_ready();
-        let _ = run_frames(&mut player, &left_layout, 802, 810, |_| Buttons {
+        let _ = run_frames(&mut player, &layout_for_left(), 802, 810, |_| Buttons {
             left: true,
             ..Buttons::none()
         });
         assert_eq!(player.position, Position { x: 124, y: 177 });
+        let _ = left_layout;
+    }
+
+    fn layout_for_left() -> RoomLayout {
+        room_with_passable(|row, col| row < 24 && col != 14)
+    }
+
+    // ---- 阶段 2 S1 Task 3 新语义测试 ----
+
+    fn decoder_tick(
+        player: &mut Player,
+        layout: &RoomLayout,
+        decoder: &mut InputDecoder,
+        held: Buttons,
+    ) -> PlayerTick {
+        let intent = decoder.decode(held);
+        player.tick(&intent, layout)
+    }
+
+    #[test]
+    fn standing_running_fire_uses_pre_turn_facing_and_pre_physics_origin() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        // 第一 tick：right+shoot 同按（old 空）→ Standing 先更新 facing 再捕获开火。
+        let first = decoder_tick(
+            &mut player,
+            &layout,
+            &mut decoder,
+            Buttons {
+                left: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            first.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Left,
+                origin: Position { x: 128, y: 176 },
+            })
+        );
+        assert_eq!(player.facing, Facing::Left);
+        assert_eq!(player.action, PlayerAction::Running);
+
+        // 重新以右跑并落地稳定。
+        let mut p2 = Player::new_ready();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(&mut p2, &layout, &mut dec, right_only());
+        for _ in 0..30 {
+            let _ = decoder_tick(&mut p2, &layout, &mut dec, right_only());
+        }
+        assert_eq!(p2.action, PlayerAction::Running);
+        assert_eq!(p2.facing, Facing::Right);
+        assert!(p2.position.x > 128);
+        // 同 tick 新按 left + B：先以旧朝向 Right 求开火，再转向 Left。
+        let before = p2.position;
+        let left_shoot = Buttons {
+            left: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = decoder_tick(&mut p2, &layout, &mut dec, left_shoot);
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Right,
+                origin: before,
+            })
+        );
+        assert_eq!(p2.facing, Facing::Left);
+        // Run 地面开火请求用转向前的朝向，而物理仍按转向后朝向/速度执行。
+        assert_eq!(tick.events, Vec::<PlayerEvent>::new());
+    }
+
+    #[test]
+    fn ground_fire_respects_up_held_but_air_fire_uses_animation_state() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        // Standing + UP + B：向上开火（地面按 held.up）。
+        let tick = decoder_tick(
+            &mut player,
+            &layout,
+            &mut decoder,
+            Buttons {
+                up: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Upwards,
+                facing: Facing::Right,
+                origin: Position { x: 128, y: 176 },
+            })
+        );
+        assert_eq!(player.action, PlayerAction::AimingUp);
+
+        // 空中 Running：低空下落（disp<24→ANIM_JUMP）即使按住 UP，B 仍向前（不读 held.up）。
+        let mut air = Player::new_ready();
+        air.physics_active = true;
+        air.action = PlayerAction::Running;
+        air.accel_y = GRAVITY;
+        air.velocity_y.set_int(2);
+        air.jump_displacement = 10;
+        air.anim_reset = ANIM_JUMP;
+        let mut dec = InputDecoder::new();
+        let before = air.position;
+        let tick = decoder_tick(
+            &mut air,
+            &layout,
+            &mut dec,
+            Buttons {
+                up: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Right,
+                origin: before,
+            })
+        );
+
+        // 空中 Running 保持 0x35（下落 disp>=24）→ B 向上。
+        let mut air35 = Player::new_ready();
+        air35.physics_active = true;
+        air35.action = PlayerAction::Running;
+        air35.accel_y = GRAVITY;
+        air35.velocity_y.set_int(1);
+        air35.jump_displacement = 24;
+        air35.anim_reset = ANIM_JUMP_POINT_UP;
+        let mut dec = InputDecoder::new();
+        let tick = decoder_tick(
+            &mut air35,
+            &layout,
+            &mut dec,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
+    }
+
+    #[test]
+    fn aiming_up_to_jumping_aiming_up_keeps_up_fire_after_release_and_settles() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut dec = InputDecoder::new();
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        // 按 UP 进入 AimingUp 并落地。
+        for _ in 0..20 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, up);
+        }
+        assert_eq!(player.action, PlayerAction::AimingUp);
+        assert_eq!(player.position.y, 177);
+
+        // AimingUp 按 B：向上（ground held.up）。
+        let tick = decoder_tick(
+            &mut player,
+            &layout,
+            &mut dec,
+            Buttons {
+                up: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Upwards,
+                facing: Facing::Right,
+                origin: Position { x: 128, y: 177 },
+            })
+        );
+
+        // 按住 UP+跳：JumpingAimingUp（无 Jumped 事件），anim 0x35。
+        let tick = decoder_tick(
+            &mut player,
+            &layout,
+            &mut dec,
+            Buttons {
+                up: true,
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(!tick.events.contains(&PlayerEvent::Jumped));
+        assert_eq!(player.action, PlayerAction::JumpingAimingUp);
+        assert_eq!(player.anim_reset, ANIM_JUMP_POINT_UP);
+
+        // 空中松开 UP（仍按跳）：保持 0x35；再按 B 仍向上（不读 held.up）。
+        for _ in 0..3 {
+            let _ = decoder_tick(
+                &mut player,
+                &layout,
+                &mut dec,
+                Buttons {
+                    jump: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        assert_eq!(player.action, PlayerAction::JumpingAimingUp);
+        assert_eq!(player.anim_reset, ANIM_JUMP_POINT_UP);
+        let before = player.position;
+        let tick = decoder_tick(
+            &mut player,
+            &layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Upwards,
+                facing: Facing::Right,
+                origin: before,
+            })
+        );
+
+        // 松手落地：UP 不按 → Standing。
+        for _ in 0..300 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, Buttons::none());
+        }
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.position.y, 177);
+    }
+
+    #[test]
+    fn aiming_up_release_keeps_physics_then_settles_to_standing() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        for _ in 0..20 {
+            let _ = player.tick(&decoder.decode(up), &layout);
+        }
+        assert_eq!(player.action, PlayerAction::AimingUp);
+        assert_eq!(player.position.y, 177);
+        player.velocity_x.set_int(2); // 本 tick 物理先按旧速度走
+        let tick = player.tick(&decoder.decode(Buttons::none()), &layout);
+        assert!(tick.events.is_empty());
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.anim_reset, ANIM_STAND);
+        assert_eq!(player.velocity_x.int_byte(), 0);
+        assert_eq!(player.accel_x, 0);
+    }
+
+    #[test]
+    fn rolling_requires_morph_ball_and_ground_and_can_get_up() {
+        let layout = floor_room();
+        // 无 MORPH：DOWN 不进入滚球。
+        let mut no_morph = Player::new_ready();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut no_morph,
+            &layout,
+            &mut dec,
+            Buttons {
+                down: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(no_morph.action, PlayerAction::Standing);
+
+        // 空中（accel_y!=0）：即使有 MORPH 也不进入滚球。
+        let mut air = Player::new_ready();
+        air.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        air.physics_active = true;
+        air.accel_y = GRAVITY;
+        air.velocity_y.set_int(-1);
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut air,
+            &layout,
+            &mut dec,
+            Buttons {
+                down: true,
+                ..Buttons::none()
+            },
+        );
+        assert_ne!(air.action, PlayerAction::Rolling);
+
+        // 有 MORPH 且在地面：DOWN → Rolling。
+        let mut roll = Player::new_ready();
+        roll.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut roll,
+            &layout,
+            &mut dec,
+            Buttons {
+                down: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(roll.action, PlayerAction::Rolling);
+        assert_eq!(roll.anim_reset, ANIM_ROLL);
+        // 滚球中左右移动：面向 Right（DOWN 首 tick 后 facing 默认 Right，但按 left/right 变化）。
+        for _ in 0..10 {
+            let _ = decoder_tick(
+                &mut roll,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        // 滚球半高 radiusY=8：地面停驻在 y=184（站立半高 15 时为 177）。
+        for _ in 0..40 {
+            let _ = decoder_tick(
+                &mut roll,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        let rolled_x = roll.position.x;
+        assert!(rolled_x > 128);
+        assert_eq!(roll.position.y, 184, "球态 radiusY=8 → 地面中心 y=184");
+        assert_eq!(roll.radius_y, ROLL_HALF_HEIGHT);
+        assert_eq!(roll.action, PlayerAction::Rolling);
+
+        // 起身：松开 DOWN 按 JUMP（changed.jump && !held.down）→ 抬升 11px 并回 Standing。
+        let before = roll.position;
+        let tick = decoder_tick(
+            &mut roll,
+            &layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(roll.action, PlayerAction::Standing);
+        assert_eq!(roll.position.y, before.y - 11);
+        assert!(tick.events.is_empty());
+
+        // 起身探测受阻：y=184、临时半径 16（8+8）⇒ 测试点 y-16-8=160（row20）
+        // 对齐且固实 → 不起身（保持滚球，本 tick 末半径写回 8）。
+        let blocked_layout = room_with_passable(|row, _| row != 20);
+        let mut blocked = Player::new_ready();
+        blocked.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        blocked.physics_active = true;
+        blocked.action = PlayerAction::Rolling;
+        blocked.radius_y = ROLL_HALF_HEIGHT;
+        blocked.position = Position { x: 128, y: 184 };
+        blocked.vel_y_zero_for_test();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut blocked,
+            &blocked_layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(blocked.action, PlayerAction::Rolling);
+        assert_eq!(blocked.radius_y, ROLL_HALF_HEIGHT);
+
+        // 8px 对齐门：临时半径 16 时撞点 y-24=151 非对齐 ⇒ 不取瓦（即便 row18 固实也起身）。
+        let unaligned_layout = room_with_passable(|row, _| row != 18);
+        let mut unaligned = Player::new_ready();
+        unaligned.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        unaligned.physics_active = true;
+        unaligned.action = PlayerAction::Rolling;
+        unaligned.radius_y = ROLL_HALF_HEIGHT;
+        unaligned.position = Position { x: 128, y: 175 };
+        unaligned.vel_y_zero_for_test();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut unaligned,
+            &unaligned_layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(unaligned.action, PlayerAction::Standing);
+        assert_eq!(unaligned.position.y, 164);
+        assert_eq!(unaligned.radius_y, HALF_HEIGHT);
+    }
+
+    #[test]
+    fn bomb_placement_gate_only_on_rolling_path() {
+        let layout = floor_room();
+        let base = AbilitySet::empty()
+            .with(AbilitySet::MORPH_BALL)
+            .with(AbilitySet::BOMBS);
+
+        // Standing+DOWN+B 同 tick：照常开火、进入滚球，但不放置炸弹（无 place_bomb）。
+        let mut p = Player::new_ready();
+        p.abilities = base;
+        let mut dec = InputDecoder::new();
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = decoder_tick(&mut p, &layout, &mut dec, down_shoot);
+        assert!(tick.fire.is_some());
+        assert_eq!(tick.place_bomb, None);
+        assert_eq!(p.action, PlayerAction::Rolling);
+
+        // 稳定到滚球地面（radiusY=8 → y=184）。
+        for _ in 0..40 {
+            let _ = decoder_tick(
+                &mut p,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        assert_eq!(p.position.y, 184);
+        // Rolling 中按下 B：无论 abilities 与否，place_bomb 由 Rolling 路径门决定。
+        let before = p.position;
+        let tick = decoder_tick(&mut p, &layout, &mut dec, down_shoot);
+        assert_eq!(tick.place_bomb, Some(PlaceBombRequest { origin: before }));
+        assert_eq!(tick.fire, None, "滚球中不开光束");
+
+        // 无 BOMBS：不发放置请求也不开火。
+        let mut no_bombs = Player::new_ready();
+        no_bombs.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(&mut no_bombs, &layout, &mut dec, down_shoot);
+        for _ in 0..40 {
+            let _ = decoder_tick(
+                &mut no_bombs,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        let tick = decoder_tick(&mut no_bombs, &layout, &mut dec, down_shoot);
+        assert_eq!(tick.place_bomb, None);
+        assert_eq!(tick.fire, None);
+
+        // on_elevator=true 门：无放置请求。
+        let mut elev = Player::new_ready();
+        elev.abilities = base;
+        elev.on_elevator = true;
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(&mut elev, &layout, &mut dec, down_shoot);
+        for _ in 0..40 {
+            let _ = decoder_tick(
+                &mut elev,
+                &layout,
+                &mut dec,
+                Buttons {
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        let tick = decoder_tick(&mut elev, &layout, &mut dec, down_shoot);
+        assert_eq!(tick.place_bomb, None);
+
+        // 物理前 speed_y 整数部非 0：无放置请求。
+        let mut moving = Player::new_ready();
+        moving.abilities = base;
+        moving.physics_active = true;
+        moving.action = PlayerAction::Rolling;
+        moving.radius_y = ROLL_HALF_HEIGHT;
+        moving.position = Position { x: 128, y: 184 };
+        moving.velocity_y.set_int(1);
+        let mut dec = InputDecoder::new();
+        let tick = decoder_tick(
+            &mut moving,
+            &layout,
+            &mut dec,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(tick.place_bomb, None);
+    }
+
+    #[test]
+    fn damage_sources_bcd_varia_and_events() {
+        // 普通受击：300 - 0x80 = 220。
+        let mut p = Player::new_ready();
+        let events = p.apply_damage(
+            128,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert_eq!(
+            events,
+            vec![PlayerEvent::Damaged {
+                health: Health { energy: 220 }
+            }]
+        );
+        assert_eq!(p.health.energy, 220);
+        assert_eq!(p.invulnerable_frames, 50);
+        assert_eq!(p.knockback_dir, Some(Facing::Right));
+        assert!(p.knockback_flicker);
+        assert_eq!(p.velocity_y.int_byte(), HIT_KNOCKBACK_VELOCITY_Y as u8);
+        assert_eq!(p.accel_y, HIT_KNOCKBACK_ACCEL_Y);
+        assert!(!p.low_health_beep);
+        // 无敌期间忽略。
+        assert!(p
+            .apply_damage(16, DamageSource::EnemyProjectile { from_left: true })
+            .is_empty());
+        assert_eq!(p.health.energy, 220);
+
+        // VARIA 半伤：300 - 0x40 = 260；768 半伤 = 0x0150 → 150。
+        let mut varia = Player::new_ready();
+        varia.abilities = AbilitySet::empty().with(AbilitySet::VARIA_SUIT);
+        let _ = varia.apply_damage(
+            128,
+            DamageSource::EnemyBody {
+                same_column: true,
+                from_left: false,
+            },
+        );
+        assert_eq!(varia.health.energy, 260);
+        assert_eq!(varia.knockback_dir, Some(Facing::Left));
+
+        let mut varia_odd = Player::new_ready();
+        varia_odd.abilities = AbilitySet::empty().with(AbilitySet::VARIA_SUIT);
+        let _ = varia_odd.apply_damage(
+            768,
+            DamageSource::EnemyBody {
+                same_column: true,
+                from_left: true,
+            },
+        );
+        assert_eq!(varia_odd.health.energy, 150);
+
+        // 三源方向/闪烁。
+        let source_cases = [
+            (
+                DamageSource::EnemyBody {
+                    same_column: true,
+                    from_left: true,
+                },
+                Some(Facing::Right),
+                true,
+            ),
+            (
+                DamageSource::EnemyBody {
+                    same_column: false,
+                    from_left: false,
+                },
+                Some(Facing::Left),
+                true,
+            ),
+            (
+                DamageSource::EnemyProjectile { from_left: true },
+                Some(Facing::Left),
+                true,
+            ),
+            (
+                DamageSource::EnemyProjectile { from_left: false },
+                Some(Facing::Right),
+                true,
+            ),
+            (
+                DamageSource::SkreeProjectile {
+                    same_column: true,
+                    from_left: true,
+                },
+                None,
+                false,
+            ),
+            (
+                DamageSource::SkreeProjectile {
+                    same_column: false,
+                    from_left: true,
+                },
+                Some(Facing::Right),
+                false,
+            ),
+            (
+                DamageSource::SkreeProjectile {
+                    same_column: false,
+                    from_left: false,
+                },
+                Some(Facing::Left),
+                false,
+            ),
+        ];
+        for (source, dir, flicker) in source_cases {
+            let mut target = Player::new_ready();
+            let _ = target.apply_damage(16, source);
+            assert_eq!(target.knockback_dir, dir, "source {source:?}");
+            assert_eq!(target.knockback_flicker, flicker, "source {source:?}");
+        }
+
+        // 死亡 quirk：<0x10 结果也判死（20 - 11 → 9 无借位仍死）。
+        let mut quirk = Player::new_ready();
+        quirk.health.energy = 20;
+        let events = quirk.apply_damage(
+            17,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert_eq!(quirk.health.energy, 0);
+        assert_eq!(quirk.action, PlayerAction::Dead);
+        assert_eq!(
+            events,
+            vec![
+                PlayerEvent::Damaged {
+                    health: Health { energy: 0 }
+                },
+                PlayerEvent::Died
+            ]
+        );
+
+        // 借位死亡：50 - 0x80 → 借位，死。
+        let mut borrow = Player::new_ready();
+        borrow.health.energy = 50;
+        let events = borrow.apply_damage(128, DamageSource::EnemyProjectile { from_left: true });
+        assert_eq!(borrow.health.energy, 0);
+        assert_eq!(borrow.action, PlayerAction::Dead);
+        assert_eq!(events.last(), Some(&PlayerEvent::Died));
+        // 死后伤害忽略。
+        assert!(borrow
+            .apply_damage(16, DamageSource::EnemyProjectile { from_left: true })
+            .is_empty());
+
+        // 0 伤害不产生受击反应。
+        let mut zero = Player::new_ready();
+        assert!(zero
+            .apply_damage(
+                0,
+                DamageSource::EnemyBody {
+                    same_column: false,
+                    from_left: true
+                }
+            )
+            .is_empty());
+        assert_eq!(zero.invulnerable_frames, 0);
+    }
+
+    #[test]
+    fn invulnerability_decrements_and_pushes_velocity_on_old_schedule() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        // 激活并稳定落地（accel_x=0）。
+        let _ = run_frames(&mut player, &layout, 362, 362, |_| Buttons {
+            shoot: true,
+            ..Buttons::none()
+        });
+        let _ = run_frames(&mut player, &layout, 363, 390, |_| Buttons::none());
+        assert_eq!(player.position.y, 177);
+        assert_eq!(player.accel_x, 0);
+
+        let _ = player.apply_damage(
+            16,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert_eq!(player.invulnerable_frames, 50);
+        // 直接驱动无敌衰减语义，避免 `int_x` 的 MAX_SPEED_GROUND 限幅掩盖调度。
+        let mut pushed = Vec::new();
+        for _ in 0..50 {
+            player.tick_invulnerability();
+            pushed.push(player.velocity_x.int_byte());
+        }
+        assert_eq!(player.invulnerable_frames, 0);
+        assert_eq!(player.knockback_dir, None);
+        assert!(!player.knockback_flicker);
+        // 延迟值 50..1 对应 a=delay>>4：3×3、2×16、1×16、0×15。
+        let mut expected = Vec::new();
+        expected.extend(std::iter::repeat_n(3u8, 3));
+        expected.extend(std::iter::repeat_n(2u8, 16));
+        expected.extend(std::iter::repeat_n(1u8, 16));
+        expected.extend(std::iter::repeat_n(0u8, 15));
+        assert_eq!(pushed, expected);
+
+        // a<3 且 accel_x!=0 → 跳过推速写入。
+        let mut accel = Player::new_ready();
+        accel.physics_active = true;
+        accel.invulnerable_frames = 40;
+        accel.knockback_dir = Some(Facing::Right);
+        accel.accel_x = RUN_ACCEL;
+        accel.velocity_x.set_int(7);
+        accel.tick_invulnerability();
+        assert_eq!(accel.velocity_x.int_byte(), 7, "a=2<3 且 accel_x!=0 跳过");
+        assert_eq!(accel.invulnerable_frames, 39);
+
+        // a<3 且 accel_x==0 → 清速度后写入推速 a。
+        let mut clear = Player::new_ready();
+        clear.physics_active = true;
+        clear.invulnerable_frames = 40;
+        clear.knockback_dir = Some(Facing::Right);
+        clear.accel_x = 0;
+        clear.velocity_x = Fixed { int: 7, frac: 0 };
+        clear.tick_invulnerability();
+        assert_eq!(clear.velocity_x.int_byte(), 2);
+        assert_eq!(clear.velocity_x.frac_byte(), 0);
+
+        // 左向推速取负。
+        let mut left = Player::new_ready();
+        left.physics_active = true;
+        left.invulnerable_frames = 50;
+        left.knockback_dir = Some(Facing::Left);
+        left.tick_invulnerability();
+        assert_eq!(left.velocity_x.int_byte() as i8, -3);
+    }
+
+    #[test]
+    fn death_timeline_explodes_then_requests_game_over_and_resets() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        let events = player.apply_damage(
+            768,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1], PlayerEvent::Died);
+        assert_eq!(player.action, PlayerAction::Dead);
+        assert_eq!(player.death_frame_counter, 0);
+        assert!(!player.game_over_requested());
+
+        let mut prev = Buttons::none();
+        let held_right = right_only();
+        // Dead 持续 25 tick：前 24 tick 仍 Dead，第 25 tick 切 Exploding。
+        for i in 1..=24 {
+            let tick = player.tick(&edge_intent(held_right, &mut prev), &layout);
+            assert!(tick.events.is_empty());
+            assert_eq!(player.action, PlayerAction::Dead, "dead tick {i}");
+            assert_eq!(player.death_frame_counter, i as u8);
+        }
+        // 输入不生效：位置不变。
+        assert_eq!(player.position, Position { x: 128, y: 176 });
+        let tick = player.tick(&edge_intent(held_right, &mut prev), &layout);
+        assert!(tick.events.is_empty());
+        assert_eq!(player.action, PlayerAction::Exploding);
+        assert_eq!(player.death_frame_counter, 0);
+        assert!(player
+            .apply_damage(16, DamageSource::EnemyProjectile { from_left: true })
+            .is_empty());
+
+        // Exploding 持续 40 tick：前 39 tick 未完成，第 40 tick 完成请求。
+        for i in 1..=39 {
+            let tick = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+            assert!(tick.events.is_empty());
+            assert_eq!(player.action, PlayerAction::Exploding);
+            assert_eq!(player.death_frame_counter, i as u8);
+            assert!(!player.game_over_requested(), "explode tick {i}");
+        }
+        let tick = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert!(tick.events.is_empty());
+        assert_eq!(player.action, PlayerAction::Exploding);
+        assert_eq!(player.death_frame_counter, 40);
+        assert!(player.game_over_requested());
+        // 完成后再 tick 不溢出、不重复请求/事件。
+        let tick = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert!(tick.events.is_empty());
+        assert_eq!(player.death_frame_counter, 40);
+        assert!(player.game_over_requested());
+
+        // 重置：新生命初值。
+        player.abilities = AbilitySet::empty()
+            .with(AbilitySet::MORPH_BALL)
+            .with(AbilitySet::BOMBS);
+        player.missiles = 3;
+        player.max_missiles = 5;
+        player.missile_mode = true;
+        player.facing = Facing::Left;
+        player.on_elevator = true;
+        player.reset_to_new_life();
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.facing, Facing::Right);
+        assert_eq!(player.position, Position { x: 128, y: 176 });
+        assert_eq!(player.health, Health { energy: 300 });
+        assert_eq!(player.abilities, AbilitySet::empty());
+        assert_eq!((player.missiles, player.max_missiles), (0, 0));
+        assert!(!player.missile_mode);
+        assert_eq!(player.invulnerable_frames, 0);
+        assert_eq!(player.knockback_dir, None);
+        assert!(!player.knockback_flicker);
+        assert_eq!(player.death_frame_counter, 0);
+        assert!(!player.low_health_beep);
+        assert!(!player.is_ready());
+        assert!(!player.on_elevator);
+        assert!(!player.game_over_requested());
+        assert_eq!(player.velocity_x.int_byte(), 0);
+        assert_eq!(player.velocity_y.int_byte(), 0);
+    }
+
+    #[test]
+    fn high_jump_uses_lower_gravity_and_rises_higher() {
+        let layout = floor_room();
+        let run_jump = |with_high_jump: bool| -> (i8, i32, i32) {
+            let mut player = Player::new_ready();
+            if with_high_jump {
+                player.abilities = AbilitySet::empty().with(AbilitySet::HIGH_JUMP);
+            }
+            let mut prev = Buttons::none();
+            // 激活并落稳。
+            let _ = player.tick(
+                &edge_intent(
+                    Buttons {
+                        shoot: true,
+                        ..Buttons::none()
+                    },
+                    &mut prev,
+                ),
+                &layout,
+            );
+            for _ in 0..5 {
+                let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+            }
+            assert_eq!(player.position.y, 177);
+            let jump = Buttons {
+                jump: true,
+                ..Buttons::none()
+            };
+            let _ = player.tick(&edge_intent(jump, &mut prev), &layout);
+            let accel_after_jump = player.accel_y;
+            let mut min_y = player.position.y;
+            for _ in 0..200 {
+                let _ = player.tick(&edge_intent(jump, &mut prev), &layout);
+                min_y = min_y.min(player.position.y);
+            }
+            (accel_after_jump, min_y, player.position.y)
+        };
+        let (normal_accel, normal_min, normal_end) = run_jump(false);
+        let (high_accel, high_min, high_end) = run_jump(true);
+        assert_eq!(normal_accel, GRAVITY);
+        assert_eq!(high_accel, HIGH_JUMP_GRAVITY);
+        assert!(
+            high_min < normal_min,
+            "high jump should rise higher: {high_min} vs {normal_min}"
+        );
+        assert_eq!(normal_end, 177);
+        assert_eq!(high_end, 177);
+    }
+
+    impl Player {
+        fn vel_y_zero_for_test(&mut self) {
+            self.velocity_y.clear();
+        }
     }
 }

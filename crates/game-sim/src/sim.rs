@@ -11,6 +11,7 @@ use game_domain::{Buttons, GameEvent, InputFrame, Mode, RoomLayout};
 
 use crate::content::load_start_room_layout;
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
+use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
@@ -28,6 +29,7 @@ pub struct Sim {
     pending_mode_switch: bool,
     entering_remaining: u32,
     intro_lock_remaining: u32,
+    decoder: InputDecoder,
     prev_held: Buttons,
     tick_count: u32,
 }
@@ -44,6 +46,7 @@ impl Sim {
             pending_mode_switch: false,
             entering_remaining: 0,
             intro_lock_remaining: 0,
+            decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
             tick_count: 0,
         })
@@ -74,10 +77,12 @@ impl Sim {
         self.tick_count
     }
 
-    /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.5 固定）。
+    /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
+        // 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
+        let intent = self.decoder.decode(held);
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -104,13 +109,23 @@ impl Sim {
             if self.player.is_some() && self.intro_lock_remaining > 0 {
                 self.intro_lock_remaining -= 1;
             } else if let Some(player) = self.player.as_mut() {
-                let player_events = player.tick(&held, &self.prev_held, &self.layout);
-                for event in player_events {
+                let player_tick = player.tick(&intent, &self.layout);
+                for event in player_tick.events {
                     let mapped = match event {
                         PlayerEvent::Jumped => GameEvent::PlayerJumped,
                         PlayerEvent::Shot => GameEvent::PlayerShot,
+                        PlayerEvent::BeamFired => GameEvent::PlayerBeamFired,
+                        PlayerEvent::MissileFired => GameEvent::PlayerMissileFired,
+                        PlayerEvent::BombPlaced => GameEvent::PlayerBombPlaced,
+                        PlayerEvent::Damaged { health } => GameEvent::PlayerDamaged { health },
+                        PlayerEvent::Died => GameEvent::PlayerDied,
                     };
                     push_event(&mut events, mapped);
+                }
+                // Task 3 临时桥：武器系统尚未接入（Task 4 建立，Task 5 接线），
+                // 先把开火请求映射回阶段 1 的 `player_shot` 事件以保持 s1-* 契约。
+                if player_tick.fire.is_some() {
+                    push_event(&mut events, GameEvent::PlayerShot);
                 }
             }
         }
