@@ -399,18 +399,18 @@ impl Sim {
 ### Task 8: 契约 T2 全绿（s1-* `--kernel modern --runs 3`）与 WP1.2/WP1.3 收口
 
 **Files (Task 8):**
-- Modify: `crates/game-sim/src/{flow,player,sim}.rs`（按 contract 差异修正实现）
+- Modify: `crates/game-sim/src/{flow,player,sim}.rs`（按 contract 差异修正实现）；实际仅按 Step 5 对新代码 rustfmt：`crates/game-sim/src/{content,flow,player,sim}.rs`、`crates/game-domain/src/{input,room}.rs`、`crates/game-present/src/lib.rs`、`crates/game-shell/game-shell-pc/src/modern.rs`（工具链自动格式化，无行为变化）
 - Modify: `docs/spec/modern-kernel-foundation.md`（仅当 oracle/旧实现证伪规格数值时，先提交带证据更正）
 - Create: `docs/findings/stage1-vertical-slice.md`（阶段 1 读数、场景结果、复核记录）
 
 **Steps (Task 8):**
-- [ ] Step 1: 重采 oracle：`for id in s1-title-start s1-walk s1-jump s1-shoot; do python3 tools/contract/run.py capture-oracle "$id"; done`（产物 `analysis/contract/<id>/oracle.jsonl`，不入库）；用 `schema.validate_stream` 校验。
-- [ ] Step 2: `python3 tools/contract/run.py run s1-title-start --kernel modern --runs 3`；解析 report 的首分歧（若 diverge），按证据定位在 `flow.rs`/`sim.rs`（不应改比较器或场景来掩盖）；逐场景修到 `status=pass/result=match`；再逐个跑 `s1-walk`、`s1-jump`、`s1-shoot` 同样 3 次。
-- [ ] Step 3: 复跑 `run.py run <id> --kernel legacy --runs 1` 核对旧内核读数不变；`python3 tools/contract/run.py check`；`run.py selftest`；`pytest tools/tests/test_contract_*.py -q`。
-- [ ] Step 4: 更新 `docs/findings/stage1-vertical-slice.md`：4 场景 `run --kernel modern --runs 3` 结果、首分歧修正记录（如果有）、每场景流的 sha256、oracle/impl 帧数；勾选本计划 Task 1–8 进度（WP1.2/WP1.3）。
-- [ ] Step 5: `cargo test --workspace`（若测试数变化，`baseline update --metric rust_test_count --value N --reason "..."` 并在提交写理由）；`gates/cli.py check`（无新增失败/静默跳过）；`cargo fmt --check`（仅新 crate/新代码，旧代码不格式化）。
-- [ ] Step 6: 派 `v-wp12`/`v-wp13` 独立复核 WP1.2（开机/标题/开始）与 WP1.3（第一房间移动/跳跃/射击 + T2 全绿）：verdict=pass 才视 WP 完成；复核记录入库 finding。
-- [ ] Step 7: 提交（`feat(sim): 阶段 1 竖切 T2 全绿（s1-* 四场景 match）` + 文档）。
+- [x] Step 1: 重采 oracle：`for id in s1-title-start s1-walk s1-jump s1-shoot; do python3 tools/contract/run.py capture-oracle "$id"; done`（产物 `analysis/contract/<id>/oracle.jsonl`，不入库）；用 `schema.validate_stream` 校验。
+- [x] Step 2: `python3 tools/contract/run.py run s1-title-start --kernel modern --runs 3`；解析 report 的首分歧（若 diverge），按证据定位在 `flow.rs`/`sim.rs`（不应改比较器或场景来掩盖）；逐场景修到 `status=pass/result=match`；再逐个跑 `s1-walk`、`s1-jump`、`s1-shoot` 同样 3 次。
+- [x] Step 3: 复跑 `run.py run <id> --kernel legacy --runs 1` 核对旧内核读数不变；`python3 tools/contract/run.py check`；`run.py selftest`；`pytest tools/tests/test_contract_*.py -q`。
+- [x] Step 4: 更新 `docs/findings/stage1-vertical-slice.md`：4 场景 `run --kernel modern --runs 3` 结果、首分歧修正记录（如果有）、每场景流的 sha256、oracle/impl 帧数；勾选本计划 Task 1–8 进度（WP1.2/WP1.3）。
+- [x] Step 5: `cargo test --workspace`（若测试数变化，`baseline update --metric rust_test_count --value N --reason "..."` 并在提交写理由）；`gates/cli.py check`（无新增失败/静默跳过）；`cargo fmt --check`（仅新 crate/新代码，旧代码不格式化）。
+- [x] Step 6: 派 `v-wp12`/`v-wp13` 独立复核 WP1.2（开机/标题/开始）与 WP1.3（第一房间移动/跳跃/射击 + T2 全绿）：verdict=pass 才视 WP 完成；复核记录入库 finding。
+- [x] Step 7: 提交（`feat(sim): 阶段 1 竖切 T2 全绿（s1-* 四场景 match）` + 文档）。
 
 ---
 

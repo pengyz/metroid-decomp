@@ -59,10 +59,7 @@ fn supported_field(field: &str) -> bool {
 }
 
 fn supported_event(event: &str) -> bool {
-    matches!(
-        event,
-        "game_mode_changed" | "player_jumped" | "player_shot"
-    )
+    matches!(event, "game_mode_changed" | "player_jumped" | "player_shot")
 }
 
 /// 现代内核契约观测器（语义投影，规范 JSONL）。
@@ -111,12 +108,7 @@ impl ModernObserver {
 
     /// 记录一帧：调度帧经 `local_frame` 映射（范围外跳过）；state 只写声明字段并按键排序，
     /// 事件按 `Sim` 产生顺序过滤声明项。
-    pub fn observe(
-        &mut self,
-        sim: &Sim,
-        events: &[GameEvent],
-        sched_frame: u32,
-    ) -> io::Result<()> {
+    pub fn observe(&mut self, sim: &Sim, events: &[GameEvent], sched_frame: u32) -> io::Result<()> {
         let Some(frame) = local_frame(&self.spec, sched_frame) else {
             return Ok(());
         };
@@ -202,9 +194,8 @@ pub fn run_scripted_modern(
         let held = buttons_from_pad(pad);
         let events = sim.tick(&InputFrame { held });
         if let Some(obs) = observer.as_mut() {
-            let sched_frame = u32::try_from(frame).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围")
-            })?;
+            let sched_frame = u32::try_from(frame)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
             obs.observe(&sim, &events, sched_frame)?;
         }
     }
@@ -309,8 +300,12 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 401);
         assert!(lines[0].contains("\"kind\":\"header\""));
-        assert!(lines[0].contains("\"emitter\":{\"build\":\"test\",\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}"));
-        assert!(lines[100].contains("\"state\":{\"flow.mode\":\"title\",\"player.position_x\":0,\"player.position_y\":0}"));
+        assert!(lines[0].contains(
+            "\"emitter\":{\"build\":\"test\",\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}"
+        ));
+        assert!(lines[100].contains(
+            "\"state\":{\"flow.mode\":\"title\",\"player.position_x\":0,\"player.position_y\":0}"
+        ));
         assert!(lines[350].contains("\"frame\":350,"));
         assert_eq!(lines[351].contains("\"type\":\"game_mode_changed\""), true);
         assert!(lines[351].contains("\"mode\":\"game\""));

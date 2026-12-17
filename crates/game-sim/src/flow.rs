@@ -153,7 +153,10 @@ mod tests {
     use super::*;
 
     fn start_input(pressed: bool) -> Buttons {
-        Buttons { start: pressed, ..Buttons::none() }
+        Buttons {
+            start: pressed,
+            ..Buttons::none()
+        }
     }
 
     fn expected_phase(tick: u32) -> TitlePhase {
@@ -226,7 +229,10 @@ mod tests {
         let mut flow = TitleFlow::new();
         let held = start_input(true);
         // tick 1 无输入
-        assert_eq!(flow.tick(&Buttons::none(), &Buttons::none()), FlowOutcome::None);
+        assert_eq!(
+            flow.tick(&Buttons::none(), &Buttons::none()),
+            FlowOutcome::None
+        );
         assert_eq!(flow.phase(), TitlePhase::PowerOn);
         // tick 2 START 沿：PowerOn 不响应（不进入 StartTransition）
         assert_eq!(flow.tick(&held, &Buttons::none()), FlowOutcome::None);

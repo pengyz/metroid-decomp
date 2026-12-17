@@ -49,7 +49,11 @@ mod tests {
 
     #[test]
     fn input_frame_wraps_held_buttons() {
-        let held = Buttons { right: true, jump: true, ..Buttons::none() };
+        let held = Buttons {
+            right: true,
+            jump: true,
+            ..Buttons::none()
+        };
         let frame = InputFrame { held };
         assert!(frame.held.right && frame.held.jump);
         assert!(!frame.held.left);

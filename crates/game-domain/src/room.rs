@@ -50,12 +50,19 @@ mod tests {
             for column in 0..columns {
                 let open = passable.contains(&(column, row));
                 cells.push(RoomCell {
-                    tile: TileRef { tile: if open { 200 } else { 5 }, palette: 0 },
+                    tile: TileRef {
+                        tile: if open { 200 } else { 5 },
+                        palette: 0,
+                    },
                     passable: open,
                 });
             }
         }
-        RoomLayout { columns, rows, cells }
+        RoomLayout {
+            columns,
+            rows,
+            cells,
+        }
     }
 
     #[test]

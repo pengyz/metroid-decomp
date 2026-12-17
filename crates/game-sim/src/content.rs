@@ -62,8 +62,8 @@ fn overlay_structure(
             let tiles = metatiles
                 .get(base..base + 4)
                 .map(|slice| {
-                    let (def, _) = game_data::parse_metatile(slice)
-                        .expect("slice len checked above");
+                    let (def, _) =
+                        game_data::parse_metatile(slice).expect("slice len checked above");
                     [def.lr, def.ll, def.ur, def.ul]
                 })
                 .unwrap_or([0; 4]);
@@ -144,8 +144,7 @@ pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
     if !game_data::assets::ensure_ready() {
         return None;
     }
-    let stream = *game_data::assets::room_streams(area)?
-        .get(usize::from(room))?;
+    let stream = *game_data::assets::room_streams(area)?.get(usize::from(room))?;
     let (room_def, _) = game_data::parse_room(stream)?;
     let room_palette = room_def.base_attr;
     let structures = game_data::assets::structures(area)?;
@@ -199,10 +198,7 @@ mod tests {
         // 玩家在像素 (128,176)；脚下一格 tile (16,24) 是地板（阻挡），周围 (16,20) 可走。
         let floor = layout.cell(16, 24).expect("地板格存在");
         assert!(!floor.passable, "脚底下一格 (128,192) 应为阻挡瓦");
-        assert!(
-            layout.is_passable(16, 20),
-            "玩家周围空位 (128,160) 应可走"
-        );
+        assert!(layout.is_passable(16, 20), "玩家周围空位 (128,160) 应可走");
         // 起始房地板行 = 24。
         assert!(!layout.is_passable(16, 24));
     }
@@ -320,8 +316,16 @@ mod tests {
         let d1 = [1u8, 1u8, 255u8];
         let metatiles = [10u8, 11, 12, 13, 20, 21, 22, 23];
         let objects = [
-            game_data::RoomObject { pos: 0u8, struct_idx: 0, attr: 0u8 },
-            game_data::RoomObject { pos: 0u8, struct_idx: 1, attr: 1u8 },
+            game_data::RoomObject {
+                pos: 0u8,
+                struct_idx: 0,
+                attr: 0u8,
+            },
+            game_data::RoomObject {
+                pos: 0u8,
+                struct_idx: 1,
+                attr: 1u8,
+            },
         ];
         apply_objects(&mut cells, &objects, &[&d0[..], &d1[..]], &metatiles, 1u8);
         assert_eq!(cells[0].tile.tile, 20);
@@ -335,7 +339,11 @@ mod tests {
         let mut cells = empty_cells(3u8);
         let d = [1u8, 0u8, 255u8];
         let metatiles = [10u8, 11, 12, 13];
-        let objects = [game_data::RoomObject { pos: 0u8, struct_idx: 0, attr: 53u8 }];
+        let objects = [game_data::RoomObject {
+            pos: 0u8,
+            struct_idx: 0,
+            attr: 53u8,
+        }];
         apply_objects(&mut cells, &objects, &[&d[..]], &metatiles, 3u8);
         assert_eq!(cells[0].tile.palette, 1u8);
         assert_eq!(cells[1].tile.palette, 1u8);
@@ -350,8 +358,16 @@ mod tests {
         let d = [1u8, 0u8, 255u8];
         let metatiles = [10u8, 11, 12, 13];
         let objects = [
-            game_data::RoomObject { pos: 0u8, struct_idx: 5, attr: 0u8 },
-            game_data::RoomObject { pos: 16u8, struct_idx: 0, attr: 0u8 },
+            game_data::RoomObject {
+                pos: 0u8,
+                struct_idx: 5,
+                attr: 0u8,
+            },
+            game_data::RoomObject {
+                pos: 16u8,
+                struct_idx: 0,
+                attr: 0u8,
+            },
         ];
         apply_objects(&mut cells, &objects, &[&d[..]], &metatiles, 1u8);
         // 越界对象不改任何格；其后的合法对象仍按原版继续处理。
@@ -384,7 +400,12 @@ mod tests {
         let layout = load_start_room_layout().expect("起始房应能加载");
         // 旧核心 `r25_attr_probe::room9_attrib_table` 的实测输出
         // （select_room_ram; $0068=3; init_tables; draw_room(9)）的 64 字节属性表。
-        let attr: [u8; 64] = [85, 85, 85, 85, 85, 85, 85, 85, 253, 255, 255, 255, 253, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 51, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];
+        let attr: [u8; 64] = [
+            85, 85, 85, 85, 85, 85, 85, 85, 253, 255, 255, 255, 253, 255, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 51, 0, 0, 0, 255,
+            255, 255, 255, 255, 255, 255, 255, 255, 255,
+        ];
         for r in 0..30u16 {
             for c in 0..32u16 {
                 let byte = attr[usize::from((r / 4) * 8 + c / 4)];

@@ -64,9 +64,24 @@ mod tests {
             background: TileGrid {
                 columns: 2,
                 rows: 1,
-                cells: vec![TileRef { tile: 1, palette: 0 }, TileRef { tile: 2, palette: 1 }],
+                cells: vec![
+                    TileRef {
+                        tile: 1,
+                        palette: 0,
+                    },
+                    TileRef {
+                        tile: 2,
+                        palette: 1,
+                    },
+                ],
             },
-            sprites: vec![Sprite { x: 12, y: 20, tile: 7, palette: 2, ..Sprite::default() }],
+            sprites: vec![Sprite {
+                x: 12,
+                y: 20,
+                tile: 7,
+                palette: 2,
+                ..Sprite::default()
+            }],
             palette_background: [[Rgb { r: 1, g: 2, b: 3 }; 4]; 4],
             palette_sprite: [[Rgb { r: 4, g: 5, b: 6 }; 4]; 4],
             backdrop: Rgb { r: 0, g: 0, b: 0 },
@@ -78,7 +93,11 @@ mod tests {
     impl Renderer for StubRenderer {
         fn render(&self, scene: &Scene) -> Frame {
             let pixel = scene.backdrop;
-            Frame { width: 2, height: 1, rgb: vec![pixel.r, pixel.g, pixel.b, pixel.r, pixel.g, pixel.b] }
+            Frame {
+                width: 2,
+                height: 1,
+                rgb: vec![pixel.r, pixel.g, pixel.b, pixel.r, pixel.g, pixel.b],
+            }
         }
     }
 

@@ -152,7 +152,10 @@ mod tests {
 
     fn case_001_held(tick: u32) -> Buttons {
         if tick == 310 || tick == 350 {
-            Buttons { start: true, ..Buttons::none() }
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            }
         } else {
             Buttons::none()
         }
@@ -222,7 +225,11 @@ mod tests {
                 _ => {}
             }
         }
-        assert_eq!(events_at.len(), 1, "唯一事件应在 tick 351 发出: {events_at:?}");
+        assert_eq!(
+            events_at.len(),
+            1,
+            "唯一事件应在 tick 351 发出: {events_at:?}"
+        );
         assert_eq!(events_at[0].0, 351);
         assert_eq!(
             events_at[0].1,
@@ -258,16 +265,16 @@ mod tests {
             }
             let events = tick_with(&mut sim, held);
             if tick == 351 {
-                assert_eq!(events, vec![GameEvent::GameModeChanged { mode: Mode::Game }]);
+                assert_eq!(
+                    events,
+                    vec![GameEvent::GameModeChanged { mode: Mode::Game }]
+                );
             } else {
                 assert!(events.is_empty(), "tick {tick} 不应产生事件: {events:?}");
             }
             if matches!(tick, 362 | 400 | 801 | 804 | 805 | 810 | 900) {
                 let player = sim.player().expect("玩家已就绪");
-                snapshots.push((
-                    tick,
-                    (player.position.x, player.position.y, player.action),
-                ));
+                snapshots.push((tick, (player.position.x, player.position.y, player.action)));
             }
         }
         assert_eq!(snapshots[0], (362, (128, 176, PlayerAction::Standing)));
@@ -333,7 +340,10 @@ mod tests {
 
     #[test]
     fn deterministic_replay_produces_identical_events_and_state() {
-        fn run() -> (Vec<(u32, Vec<GameEvent>)>, Vec<(Mode, TitlePhase, Option<(Position, u16)>)>) {
+        fn run() -> (
+            Vec<(u32, Vec<GameEvent>)>,
+            Vec<(Mode, TitlePhase, Option<(Position, u16)>)>,
+        ) {
             let mut sim = Sim::new().expect("起始房间内容应可加载");
             let mut events = Vec::new();
             let mut states = Vec::new();

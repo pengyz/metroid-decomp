@@ -107,8 +107,13 @@ impl Player {
         Self {
             action: PlayerAction::Standing,
             facing: Facing::Right,
-            position: Position { x: START_X, y: START_Y },
-            health: Health { energy: START_ENERGY },
+            position: Position {
+                x: START_X,
+                y: START_Y,
+            },
+            health: Health {
+                energy: START_ENERGY,
+            },
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             accel_x: 0,
@@ -231,7 +236,11 @@ impl Player {
             self.step_physics(layout);
             return;
         }
-        let new_facing = if held.right { Facing::Right } else { Facing::Left };
+        let new_facing = if held.right {
+            Facing::Right
+        } else {
+            Facing::Left
+        };
         if new_facing != self.facing {
             self.facing = new_facing;
             self.set_run_pose();
@@ -343,7 +352,11 @@ impl Player {
                 self.accel_y = FALL_ACCEL;
             }
         }
-        let dy = int_y(&mut self.velocity_y, &mut self.subpixel_y, self.accel_y as u8) as i8;
+        let dy = int_y(
+            &mut self.velocity_y,
+            &mut self.subpixel_y,
+            self.accel_y as u8,
+        ) as i8;
         let steps = dy.unsigned_abs();
         let going_down = dy >= 0;
         for _ in 0..steps {
@@ -371,7 +384,12 @@ impl Player {
             }
         }
         let max_src = self.max_speed_source;
-        let dx = int_x(&mut self.velocity_x, &mut self.subpixel_x, self.accel_x as u8, max_src) as i8;
+        let dx = int_x(
+            &mut self.velocity_x,
+            &mut self.subpixel_x,
+            self.accel_x as u8,
+            max_src,
+        ) as i8;
         if dx != 0 {
             let right = dx >= 1;
             for _ in 0..dx.unsigned_abs() {
@@ -550,9 +568,7 @@ fn int_y(velocity: &mut Fixed, subpixel: &mut u8, accel: u8) -> u8 {
         }
     } else {
         let c_cmp = u8::from(velocity.frac == 0);
-        let a = 0u8
-            .wrapping_sub(velocity.int)
-            .wrapping_sub(1 - c_cmp);
+        let a = 0u8.wrapping_sub(velocity.int).wrapping_sub(1 - c_cmp);
         if a >= 6 {
             velocity.int = 250;
             velocity.frac = 0;
@@ -581,9 +597,7 @@ fn int_x(velocity: &mut Fixed, subpixel: &mut u8, accel: u8, max_src: u8) -> u8 
     } else {
         let neg_lo = 0u8.wrapping_sub(velocity.frac);
         let borrow = u8::from(velocity.frac == 0);
-        let neg_hi = 0u8
-            .wrapping_sub(velocity.int)
-            .wrapping_sub(1 - borrow);
+        let neg_hi = 0u8.wrapping_sub(velocity.int).wrapping_sub(1 - borrow);
         let new_lo = 0u8.wrapping_sub(lim_lo);
         let b2 = u8::from(lim_lo == 0);
         lim0 = new_lo;
@@ -645,12 +659,19 @@ mod tests {
             for _ in 0..columns {
                 let passable = row < 24;
                 cells.push(RoomCell {
-                    tile: TileRef { tile: if passable { 255 } else { 92 }, palette: 0 },
+                    tile: TileRef {
+                        tile: if passable { 255 } else { 92 },
+                        palette: 0,
+                    },
                     passable,
                 });
             }
         }
-        RoomLayout { columns, rows, cells }
+        RoomLayout {
+            columns,
+            rows,
+            cells,
+        }
     }
 
     fn wall_room(wall_column: u16) -> RoomLayout {
@@ -661,12 +682,19 @@ mod tests {
             for column in 0..columns {
                 let passable = row < 24 && column < wall_column;
                 cells.push(RoomCell {
-                    tile: TileRef { tile: if passable { 255 } else { 92 }, palette: 0 },
+                    tile: TileRef {
+                        tile: if passable { 255 } else { 92 },
+                        palette: 0,
+                    },
                     passable,
                 });
             }
         }
-        RoomLayout { columns, rows, cells }
+        RoomLayout {
+            columns,
+            rows,
+            cells,
+        }
     }
 
     fn room_with_passable(mut passable: impl FnMut(u16, u16) -> bool) -> RoomLayout {
@@ -677,12 +705,19 @@ mod tests {
             for column in 0..columns {
                 let passable = passable(row, column);
                 cells.push(RoomCell {
-                    tile: TileRef { tile: if passable { 255 } else { 92 }, palette: 0 },
+                    tile: TileRef {
+                        tile: if passable { 255 } else { 92 },
+                        palette: 0,
+                    },
                     passable,
                 });
             }
         }
-        RoomLayout { columns, rows, cells }
+        RoomLayout {
+            columns,
+            rows,
+            cells,
+        }
     }
 
     fn ceiling_room() -> RoomLayout {
@@ -693,16 +728,26 @@ mod tests {
             for _ in 0..columns {
                 let passable = row < 18 || (19..24).contains(&row);
                 cells.push(RoomCell {
-                    tile: TileRef { tile: if passable { 255 } else { 92 }, palette: 0 },
+                    tile: TileRef {
+                        tile: if passable { 255 } else { 92 },
+                        palette: 0,
+                    },
                     passable,
                 });
             }
         }
-        RoomLayout { columns, rows, cells }
+        RoomLayout {
+            columns,
+            rows,
+            cells,
+        }
     }
 
     fn right_only() -> Buttons {
-        Buttons { right: true, ..Buttons::none() }
+        Buttons {
+            right: true,
+            ..Buttons::none()
+        }
     }
 
     fn run_frames(
@@ -737,8 +782,14 @@ mod tests {
         assert!(produced.is_empty());
         assert_eq!(player.position, Position { x: 128, y: 176 });
         // 首个操控输入（射击）激活物理；事件帧 y 仍 176，随后落到 y=177 并稳定。
-        let hold = Buttons { shoot: true, ..Buttons::none() };
-        assert_eq!(player.tick(&hold, &Buttons::none(), &layout), vec![PlayerEvent::Shot]);
+        let hold = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        assert_eq!(
+            player.tick(&hold, &Buttons::none(), &layout),
+            vec![PlayerEvent::Shot]
+        );
         assert!(player.is_ready());
         assert_eq!(player.position, Position { x: 128, y: 176 });
         let produced = run_frames(&mut player, &layout, 372, 385, |_| Buttons::none());
@@ -753,9 +804,15 @@ mod tests {
         let mut player = Player::new_ready();
         let _ = run_frames(&mut player, &layout, 362, 380, |frame| {
             if (362..=365).contains(&frame) {
-                Buttons { start: true, ..Buttons::none() }
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
             } else if (370..=373).contains(&frame) {
-                Buttons { select: true, ..Buttons::none() }
+                Buttons {
+                    select: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             }
@@ -776,9 +833,16 @@ mod tests {
         let mut snapshots = std::collections::BTreeMap::new();
         let mut prev = Buttons::none();
         for frame in 362..=900 {
-            let held = if (802..=810).contains(&frame) { right_only() } else { Buttons::none() };
+            let held = if (802..=810).contains(&frame) {
+                right_only()
+            } else {
+                Buttons::none()
+            };
             let events = player.tick(&held, &prev, &layout);
-            assert!(events.is_empty(), "unexpected events at frame {frame}: {events:?}");
+            assert!(
+                events.is_empty(),
+                "unexpected events at frame {frame}: {events:?}"
+            );
             if matches!(frame, 800 | 805 | 810 | 900) {
                 snapshots.insert(frame, (player.position.x, player.position.y));
             }
@@ -815,7 +879,10 @@ mod tests {
         let mut prev = Buttons::none();
         for frame in 362..=960 {
             let held = if frame == 900 {
-                Buttons { jump: true, ..Buttons::none() }
+                Buttons {
+                    jump: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
@@ -860,7 +927,10 @@ mod tests {
             held_min = held_min.min(held_player.position.y);
             released_min = released_min.min(released_player.position.y);
         }
-        assert!(held_min < released_min, "held jump should rise higher: {held_min} vs {released_min}");
+        assert!(
+            held_min < released_min,
+            "held jump should rise higher: {held_min} vs {released_min}"
+        );
         assert!(released_player.jump_displacement != 0);
         assert!(held_player.position.y == 177 && released_player.position.y == 177);
     }
@@ -870,20 +940,25 @@ mod tests {
         let layout = floor_room();
         let mut player = Player::new_ready();
         // 先以射击激活物理并落到 y=177，避免激活 tick 的残留小数部跳过阈值 32。
-        let _ = run_frames(&mut player, &layout, 362, 362, |_| {
-            Buttons { shoot: true, ..Buttons::none() }
+        let _ = run_frames(&mut player, &layout, 362, 362, |_| Buttons {
+            shoot: true,
+            ..Buttons::none()
         });
         let _ = run_frames(&mut player, &layout, 363, 899, |_| Buttons::none());
         assert_eq!(player.position, Position { x: 128, y: 177 });
-        let _ = run_frames(&mut player, &layout, 900, 909, |_| {
-            Buttons { jump: true, ..Buttons::none() }
+        let _ = run_frames(&mut player, &layout, 900, 909, |_| Buttons {
+            jump: true,
+            ..Buttons::none()
         });
         assert_eq!(player.position.y, 145);
         assert_eq!(player.jump_displacement, 32);
         // f910 松开 jump：位移恰为 32（>= 阈值）时本 tick 截断上升速度，最高点停在 145。
         let produced = player.tick(
             &Buttons::none(),
-            &Buttons { jump: true, ..Buttons::none() },
+            &Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
             &layout,
         );
         assert!(produced.is_empty());
@@ -933,8 +1008,14 @@ mod tests {
         let layout = floor_room();
         let mut player = Player::new_ready();
         let _ = run_frames(&mut player, &layout, 362, 899, |_| Buttons::none());
-        let held = Buttons { jump: true, ..Buttons::none() };
-        assert_eq!(player.tick(&held, &Buttons::none(), &layout), vec![PlayerEvent::Jumped]);
+        let held = Buttons {
+            jump: true,
+            ..Buttons::none()
+        };
+        assert_eq!(
+            player.tick(&held, &Buttons::none(), &layout),
+            vec![PlayerEvent::Jumped]
+        );
         assert_eq!(player.jump_displacement, 0);
         let _ = run_frames(&mut player, &layout, 901, 970, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
@@ -949,7 +1030,10 @@ mod tests {
         let layout = floor_room();
         let mut player = Player::new_ready();
         let _ = run_frames(&mut player, &layout, 362, 949, |_| Buttons::none());
-        let held = Buttons { shoot: true, ..Buttons::none() };
+        let held = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
         let events = player.tick(&held, &Buttons::none(), &layout);
         assert_eq!(events, vec![PlayerEvent::Shot]);
         assert_eq!(player.position, Position { x: 128, y: 176 });
@@ -996,8 +1080,9 @@ mod tests {
         let _ = run_frames(&mut player, &layout, 800, 830, |_| right_only());
         let peak = player.position.x;
         assert!(peak > 128);
-        let _ = run_frames(&mut player, &layout, 831, 880, |_| {
-            Buttons { left: true, ..Buttons::none() }
+        let _ = run_frames(&mut player, &layout, 831, 880, |_| Buttons {
+            left: true,
+            ..Buttons::none()
         });
         assert_eq!(player.facing, Facing::Left);
         assert!(player.position.x < peak);
@@ -1012,7 +1097,10 @@ mod tests {
         // 先以一次射击激活物理并落地，再在 900 起跳测天花板。
         let _ = run_frames(&mut player, &layout, 362, 400, |frame| {
             if frame == 362 {
-                Buttons { shoot: true, ..Buttons::none() }
+                Buttons {
+                    shoot: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             }
@@ -1022,7 +1110,10 @@ mod tests {
         let mut min_y = i32::MAX;
         for frame in 401..=1000 {
             let held = if frame == 900 {
-                Buttons { jump: true, ..Buttons::none() }
+                Buttons {
+                    jump: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
@@ -1030,7 +1121,10 @@ mod tests {
             prev = held;
             min_y = min_y.min(player.position.y);
         }
-        assert!(min_y >= 167, "ceiling should block upward movement, min y {min_y}");
+        assert!(
+            min_y >= 167,
+            "ceiling should block upward movement, min y {min_y}"
+        );
         assert_eq!(player.position.y, 177, "lands back on floor");
     }
 
@@ -1040,8 +1134,14 @@ mod tests {
         // 到 y=177 时 y+15=192 对齐 row24 才受阻停住。若误查 row23 会永远停在 176。
         let layout = room_with_passable(|row, _| row < 23);
         let mut player = Player::new_ready();
-        let held = Buttons { shoot: true, ..Buttons::none() };
-        assert_eq!(player.tick(&held, &Buttons::none(), &layout), vec![PlayerEvent::Shot]);
+        let held = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        assert_eq!(
+            player.tick(&held, &Buttons::none(), &layout),
+            vec![PlayerEvent::Shot]
+        );
         assert_eq!(player.position.y, 176);
         let _ = run_frames(&mut player, &layout, 1, 15, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
@@ -1055,7 +1155,10 @@ mod tests {
         let mut player = Player::new_ready();
         let _ = run_frames(&mut player, &layout, 362, 400, |frame| {
             if frame == 362 {
-                Buttons { shoot: true, ..Buttons::none() }
+                Buttons {
+                    shoot: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             }
@@ -1065,7 +1168,10 @@ mod tests {
         let mut min_y = player.position.y;
         for frame in 401..=500 {
             let held = if frame == 450 {
-                Buttons { jump: true, ..Buttons::none() }
+                Buttons {
+                    jump: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
@@ -1088,8 +1194,9 @@ mod tests {
         // 左：仅 col14 固实。x=128 时 x-4=124 未对齐，走到 x=124（对齐）才查 col14 受阻停下。
         let left_layout = room_with_passable(|row, col| row < 24 && col != 14);
         let mut player = Player::new_ready();
-        let _ = run_frames(&mut player, &left_layout, 802, 810, |_| {
-            Buttons { left: true, ..Buttons::none() }
+        let _ = run_frames(&mut player, &left_layout, 802, 810, |_| Buttons {
+            left: true,
+            ..Buttons::none()
         });
         assert_eq!(player.position, Position { x: 124, y: 177 });
     }
