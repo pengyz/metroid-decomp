@@ -1,6 +1,6 @@
 # 现代化等价重写开发规划（阶段 0–4）
 
-> 状态：阶段 0、阶段 1 已完成并退出（2026-12-17；阶段 1 读数见 §4.1 与 `docs/findings/stage1-vertical-slice.md`）；阶段 2 **切片 S1（玩家与武器）已完成**（2026-12-18；读数和复核见 §5.1 与 `docs/findings/stage2-slice1-player-weapons.md`），S2–S6 待按切片展开子规格与实施计划。
+> 状态：阶段 0、阶段 1 已完成并退出（2026-12-17；阶段 1 读数见 §4.1 与 `docs/findings/stage1-vertical-slice.md`）；阶段 2 **切片 S1（玩家与武器）已完成并通过出口独立复核**（2026-12-18，`v-stage2-s1-exit` verdict=pass；读数和复核见 §5.1 与 `docs/findings/stage2-slice1-player-weapons.md`），S2–S6 待按切片展开子规格与实施计划。
 > 上位：[现代化等价重写宪章](modern-rewrite-charter.md)（价值定义、表现层等价口径、阶段顺序与架构目标）。
 > 阶段 0 子规格：[表现层契约测试台规格](../spec/presentation-contract.md)。
 > 粒度：本规划到「阶段 → 切片 → 工作包」级；每个工作包开工前按其上位规格细化实施步骤与验收，不在此重复文件级任务拆解。
@@ -107,7 +107,7 @@ flowchart TB
 
 | 切片 | 状态 | 规格 / 计划 | 复核 verdict / 提交 | 备注 |
 |---|---|---|---|---|
-| S1 玩家与武器 | **完成**（T2 全绿；出口复核见 findings） | 规格 `docs/spec/stage2-slice1-player-weapons.md`（`v-spec2-s1` pass）；计划 `docs/superpowers/plans/2026-12-17-stage2-slice1-player-weapons.md` | Task 1–7 全部独立 verifier pass 并合并 master；收口 `eed93172`（Task 8 出口复核 `v-stage2-s1-exit` 见 `docs/findings/stage2-slice1-player-weapons.md` §8/§9） | 6 个新 `s2-s1-*` 与 4 个 `s1-*` 场景 `run --kernel modern --runs 3` 全 pass/match；旧 16 场景重采 body 不变；T1 any% 重采 `player_shot=42` 不变；legacy 11 场景基线不变；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`all` RC=1 唯一既有 SELFTEST T1⑥；`check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`cargo test --workspace --locked` 1697 passed/1 ignored |
+| S1 玩家与武器 | **完成并通过出口复核**（T2 全绿；`v-stage2-s1-exit` pass） | 规格 `docs/spec/stage2-slice1-player-weapons.md`（`v-spec2-s1` pass）；计划 `docs/superpowers/plans/2026-12-17-stage2-slice1-player-weapons.md` | Task 1–7 全部独立 verifier pass 并合并 master；收口草稿 `8bd67c8b` + 收口提交；Task 8 出口复核 `v-stage2-s1-exit` **pass**（见 `docs/findings/stage2-slice1-player-weapons.md` §8/§9） | 6 个新 `s2-s1-*` 与 4 个 `s1-*` 场景 `run --kernel modern --runs 3` 全 pass/match；旧 16 场景重采 body 不变；T1 any% 重采 `player_shot=42` 不变；legacy 11 场景基线不变；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`all` RC=1 唯一既有 SELFTEST T1⑥；`check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`cargo test --workspace --locked` 1697 passed/1 ignored |
 
 - S1 范围限规格 §1.1：玩家动作/物理/受击/无敌/死亡与重生初始化、beam/导弹/炸弹与 3 槽投射物、输入意图；**未包括**敌人实现/伤害触发源（S3）、门/电梯/滚动（S2）、道具与进度（S4）、密码/Boss/结局流程（S5）、音频（S6），且在 S1 契约场景中躲避/规避起始房敌人接触（spec §5.4 与更正）；T1 any% 目前只验证重采语义/事件计数不变，未声称整片走到结局（阶段 2 整体出口硬门仍待 S2–S6 达成）。旧玩家/武器实现现仅冻结作交叉参考与 legacy 缺省路径回归网（`docs/design/legacy-retirement-ledger.md` §4/§10），阶段 4 统一删除。
 - 阶段 2 出口未达成：仍需 S2–S6 全部切片、T2 全绿、T1 any% 到结局 + 用户看录屏、100% 整片回放缺口处置、默认路径切换、阶段 2 出口独立复核。

@@ -316,6 +316,6 @@ impl WeaponSystem {
 **Steps (Task 8):**
 - [x] Step 1: `python3 gates/cli.py status`；采集出口读数（每项命令与输出存档 to findings）。（2026-12-18：findings §8.2：workspace 1697、pytest 118、selftest 117/1、check 19/15/22/0、6 新+s1 4 runs3 全 match、old16 body 同、T1 `player_shot=42`、legacy 11 同基线、l4 PASS 172、all RC=1 既有 T1⑥、check 26/0/3/1）
 - [x] Step 2: 更新 findings/ledger/dev-plan/spec 状态/计划勾选（不把未实现写成完成；T1 any% 与未覆盖缺口如实）。（2026-12-18：findings §8、ledger §4/§8/§10、dev-plan 状态/§5.1、spec 状态行；见分支 `wp2-task8-exit`）
-- [ ] Step 3: 派 `v-stage2-s1-exit` 独立复核；非阻断项记录；阻断项修复→重验→重派；verdict=pass 后补齐复核记录。
-- [ ] Step 4: 提交 `docs(stage2): 阶段 2 切片 S1 收口与出口记录（v-stage2-s1-exit verdict=pass）` 并勾选 Task 8；master 干净。
-- [ ] Step 5: 向用户汇报 S1 完成读数、证据、非阻断/遗留与下一步（S2）。
+- [x] Step 3: 派 `v-stage2-s1-exit` 独立复核；非阻断项记录；阻断项修复→重验→重派；verdict=pass 后补齐复核记录。（2026-12-18：隔离 worktree `/tmp/v-stage2-s1-exit` @`8bd67c8b` 复核：`VERDICT: pass`，无阻断；独立读数 1697/118/117-1/19-15-22-0/10 场景 match/旧 16 body 同/T1 `player_shot=42` 无 ending_reached/legacy 11 基线/l4 PASS 172/all RC=1 既有 T1⑥/check 26-0-3-1；6/6 变异 CAUGHT；N1–N5 文档修正并入收口提交，记录见 findings §9）
+- [x] Step 4: 提交 `docs(stage2): 阶段 2 切片 S1 收口与出口记录（v-stage2-s1-exit verdict=pass）` 并勾选 Task 8；master 干净。（2026-12-18：收口提交含 N1–N5 修正与 findings §9；ff-only 合入 master 并删分支 `wp2-task8-exit`）
+- [x] Step 5: 向用户汇报 S1 完成读数、证据、非阻断/遗留与下一步（S2）。（2026-12-18：汇报 S1 出口 pass 与读数/遗留；下一步按规划进入 S2 子规格与计划）

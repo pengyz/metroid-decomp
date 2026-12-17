@@ -65,7 +65,9 @@
 
 ## 8. 未决与风险
 
-- 整片 T1 any%（`eien86-6725M`）当前路径在阶段 0 只实测到“oracle 输入路径可运行但未到结局”（见 `docs/findings/presentation-contract-phase.md` §5），阶段 2 出口需解决或按用户裁定登记。> 【2026-12-18 更新】S1 收口时重采旧 16 场景 oracle 并核 `t1-any-6725m` 28,690 帧事件计数不变（`player_shot=42` 等，见 `docs/findings/stage2-slice1-player-weapons.md` §7/§8）；**整片仍未到结局**（`ending_reached` 不在计数内），阶段 2 整体出口硬门仍待 S2–S6 达成，本条目未关闭。
+- 整片 T1 any%（`eien86-6725M`）当前路径在阶段 0 只实测到“oracle 输入路径可运行但未到结局”（见 `docs/findings/presentation-contract-phase.md` §5），阶段 2 出口需解决或按用户裁定登记。
+
+  > 【2026-12-18 更新】S1 收口时重采旧 16 场景 oracle 并核 `t1-any-6725m` 28,690 帧事件计数不变（`player_shot=42` 等，见 `docs/findings/stage2-slice1-player-weapons.md` §7/§8）；**整片仍未到结局**（`ending_reached` 不在计数内），阶段 2 整体出口硬门仍待 S2–S6 达成，本条目未关闭。
 - `BUG-090` 及旧 `docs/bug-ledger.md` 中“Stage A 保真保留、Stage B 修复”的条目需在 S1–S6 切片实现时逐条登记到新内核与退役账本。
 - `game-present-nes`/`game-data` 公共 API 兼容层的具体边界在阶段 1 竖切时确认。
 - 测试分类是“按类型归纳”，逐条迁移映射在阶段 1–2 每切片收口时补全到本表。
@@ -103,4 +105,6 @@
 | T2/旧场景证据 | `s2-s1-{actions,aim,beam,missile,bombs,guard}` 6 新场景 + `s1-*` 4 场景 `run --kernel modern --runs 3` 全部 pass/match 且每侧 sha 唯一；旧 16 场景（11 legacy + 4 s1 + T1 any%）按新 `mapping_version=13ae7d54…63db6` 重采 oracle，body 逐字节不变、T1 事件计数 `player_shot=42` 不变；legacy 11 场景 `--build 0bc53ecb` 首分歧/未覆盖结果与阶段 0 基线逐项一致 |
 | 旧实现处置 | `crates/game-core/src/samus/*` 与 `weapon/*`（含 `memmap/samus_projectile_face.rs`）**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因缺省路径尚未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**（见 §4 表 S1 两行）。实际删除/门禁切换留在阶段 4（§7） |
 | 未替代范围（仍待后续切片） | 敌人 AI/生成器/敌方弹体与接触/受击伤害来源（S3，S1 仅在 `apply_damage`/单测建模来自敌源语义）；房间切换/滚动/相机/HUD/门/电梯/转场（S2）；道具掉落/拾取/能力道具/进度（S4）；密码/Continue/Boss/结局/死亡重生全流程（S5）；音频事件/APU 后端（S6）；T1 any% 整片到结局（阶段 2 出口，见 §8） |
+
+切片出口独立复核 `v-stage2-s1-exit` 对 `8bd67c8b` 收口草稿与收口提交 **VERDICT: pass**（无阻断；N1–N5 文档修正已并入收口提交）；复核记录见 `docs/findings/stage2-slice1-player-weapons.md` §9。阶段 2 整体出口与默认路径切换仍待 S2–S6。
 | 复核与读数 | 规格 `v-spec2-s1` pass；Task 1–7 逐个独立 verifier pass（Task 3/4/6/7 首轮 fail 修复后复审 pass，详见 findings）；Task 8 出口复核 `v-stage2-s1-exit` 见 findings §8/§9。`cargo test --workspace --locked` 1697 passed/1 ignored；`pytest tools/tests/test_contract_*.py` 118 passed；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`gates/cli.py all` RC=1 唯一既有 SELFTEST T1⑥（`0xCB96/0xCBAC`，非本次引入） |
