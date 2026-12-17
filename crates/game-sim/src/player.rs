@@ -166,7 +166,8 @@ pub struct Player {
     pub death_frame_counter: u8,
     pub low_health_beep: bool,
     pub on_elevator: bool,
-    /// 旧 `$0301` 半径语义：站立/常规 15、滚球 8；起身探测临时 +8（16）仅本 tick 生效。
+    /// 旧 `$0301` 半径语义：站立/常规 15、滚球 8；入滚帧末仍写站立帧 15，T+1 物理
+    /// 仍用 15、帧末写球帧 8，T+2 起物理用 8；起身探测临时 +8（16）仅本 tick 生效。
     radius_y: u8,
     physics_active: bool,
     velocity_x: Fixed,
@@ -275,7 +276,9 @@ impl Player {
             self.set_stand_pose();
             self.update_facing(held);
             let moving = held.left || held.right;
-            // 旧 SamusStand 掩码：left/right/down 优先，UP 仅在无方向/下时生效。
+            // 旧 `SamusStand`：首部 `set_samus_stand_no_footstep` 在 `held.up` 时即置
+            // status=4（AimingUp，即使无 `changed.up` 边沿）；`held&(DOWN|LEFT|RIGHT)`
+            // 非 0 时掩码覆盖（DOWN 且不能滚 → 尾派发失败回 Standing）。
             let target = if moving {
                 PlayerAction::Running
             } else if held.down && self.can_enter_roll() {
@@ -611,9 +614,12 @@ impl Player {
             });
         }
         self.step_physics(held, layout);
-        self.action = PlayerAction::Rolling;
+        // 动作/动画已在进入滚球时置好（`set_roll_pose`）；物理撞墙时由
+        // `step_physics` 的 Rolling 分支清横向保持 Rolling，此处不覆盖 action，
+        // 否则会掩盖 Rolling/非 Rolling 的 `check_stop_horz_mvmt` 差异。
+        // 旧核心按帧数据在 ObjDrawFrame 写回半径：入球首帧（T）写站立帧 15，
+        // T+1 的 SamusRoll 物理仍用 15、帧末才写球帧 8，T+2 起物理用 8。
         self.radius_y = ROLL_HALF_HEIGHT;
-        self.anim_reset = ANIM_ROLL;
     }
 
     fn tick_death(&mut self) {
@@ -881,9 +887,10 @@ impl Player {
         };
     }
 
+    /// 进入滚球帧末（旧 `SetSamusRoll`）：只改动作/动画/加速；不立即改 `radius_y`
+    /// （帧末半径仍由站立帧写回 15；`tick_rolling` 首帧末才写 8）。
     fn set_roll_pose(&mut self) {
         self.action = PlayerAction::Rolling;
-        self.radius_y = ROLL_HALF_HEIGHT;
         self.anim_reset = ANIM_ROLL;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
@@ -2616,6 +2623,156 @@ mod tests {
         );
         assert_eq!(normal_end, 177);
         assert_eq!(high_end, 177);
+    }
+
+    fn plain_intent(held: Buttons, changed: Buttons) -> InputIntent {
+        InputIntent {
+            held,
+            changed,
+            retrig: Buttons::none(),
+        }
+    }
+
+    #[test]
+    fn standing_held_up_without_edge_enters_aiming_up_like_old_core() {
+        // A 级实测（旧核心 `handler.rs:1309`→`set_samus_stand_no_footstep` held.UP→
+        // status=4；尾 `st<5` 分派 `SetSamusPntUp`→status=4）：Standing 下按住 UP
+        // 即使 `changed.up` 无边沿也进入 AimingUp（探针结果 status=4/anim=0x27）。
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.y = 177;
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&plain_intent(up, Buttons::none()), &layout);
+        assert!(tick.fire.is_none());
+        assert_eq!(player.action, PlayerAction::AimingUp);
+        assert_eq!(player.anim_reset, ANIM_POINT_UP);
+
+        // DOWN 掩码优先且不能滚（无 MORPH）→ 尾派发失败回 Standing，不是 AimingUp。
+        let mut no_morph = Player::new_ready();
+        no_morph.physics_active = true;
+        no_morph.position.y = 177;
+        let down_up = Buttons {
+            up: true,
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = no_morph.tick(&plain_intent(down_up, down_up), &layout);
+        assert_eq!(no_morph.action, PlayerAction::Standing);
+        assert_eq!(no_morph.anim_reset, ANIM_STAND);
+    }
+
+    #[test]
+    fn rolling_radius_follows_old_frame_data_lag() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        player.physics_active = true;
+        player.position.y = 177;
+        let mut dec = InputDecoder::new();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = decoder_tick(&mut player, &layout, &mut dec, down);
+        assert_eq!(player.action, PlayerAction::Rolling);
+        assert_eq!(player.radius_y, HALF_HEIGHT);
+        let _ = decoder_tick(&mut player, &layout, &mut dec, down);
+        assert_eq!(player.position.y, 177);
+        assert_eq!(player.accel_y, 0);
+        assert!(player.on_ground);
+        assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+        for _ in 0..40 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, down);
+        }
+        assert_eq!(player.position.y, 184);
+        assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+        assert_eq!(player.action, PlayerAction::Rolling);
+    }
+
+    #[test]
+    fn invulnerability_and_knockback_run_through_tick_before_physics() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.y = 177;
+        player.invulnerable_frames = 50;
+        player.knockback_dir = Some(Facing::Right);
+        player.knockback_flicker = true;
+        let none = plain_intent(Buttons::none(), Buttons::none());
+        let _ = player.tick(&none, &layout);
+        assert_eq!(player.invulnerable_frames, 49);
+        assert_eq!(player.position.x, 129);
+        assert!(player.velocity_x.int_byte() > 0);
+        for _ in 0..49 {
+            let _ = player.tick(&none, &layout);
+        }
+        assert_eq!(player.invulnerable_frames, 0);
+        assert_eq!(player.knockback_dir, None);
+        assert!(!player.knockback_flicker);
+    }
+
+    #[test]
+    fn rolling_into_horizontal_wall_stays_rolling_and_clears_speed() {
+        let layout = wall_room(20);
+        let mut player = Player::new_ready();
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        player.physics_active = true;
+        player.position.y = 177;
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut player,
+            &layout,
+            &mut dec,
+            Buttons {
+                down: true,
+                ..Buttons::none()
+            },
+        );
+        let right_down = Buttons {
+            down: true,
+            right: true,
+            ..Buttons::none()
+        };
+        for _ in 0..120 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, right_down);
+        }
+        assert_eq!(player.action, PlayerAction::Rolling);
+        let stopped_x = player.position.x;
+        assert!(
+            stopped_x <= 160,
+            "wall at x=160, player stops at {stopped_x}"
+        );
+        assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+        for _ in 0..20 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, right_down);
+        }
+        assert_eq!(player.action, PlayerAction::Rolling);
+        assert_eq!(player.position.x, stopped_x);
+        assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+    }
+
+    #[test]
+    fn low_health_beep_threshold_updates_through_tick() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.y = 177;
+        let none = plain_intent(Buttons::none(), Buttons::none());
+        for (energy, expected) in [
+            (170u16, false),
+            (169, true),
+            (160, true),
+            (150, true),
+            (1, true),
+        ] {
+            player.health = Health { energy };
+            let _ = player.tick(&none, &layout);
+            assert_eq!(player.low_health_beep, expected, "energy={energy}");
+        }
     }
 
     impl Player {
