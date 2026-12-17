@@ -128,3 +128,18 @@
 - 规格/计划/记录一致性：spec §1.2/§4.5 可炸区间 `[0x80,0x98)`/`[0x70,0x98)`、`0x98–0x9F` 不炸、BombExplode T0+22 清槽、BombPlaced 即写 die_delay 观察简化注记；plan Task 4 规则/测试同步；findings §4.1 落地（修正首轮计数 weapons 27+Sim 2；历史读数 95/1683 保留，新读数 97/1685 在 §4.1 与 baseline history 留痕）。
 - 非阻断（复核建议，登记）：①其他非 Tourian 区域 `[0x70,0x98)` 与门 0x4E 为 ROM 规则描述、S1 起始房仅实现 Brinstar `[128,152)`（findings 边界③、spec 注记）；②`SearchOpen` 导弹阻断时清 `isHit` quirk、Sim 级炸弹 `Shot+BombPlaced` 事件顺序测试留 S3/S5/S6；③`WeaponSystem.frame_count` 奇偶相对旧 `$002D FrameCount` 的初始相位待 Task 7 `s2-s1-bombs` oracle 实采钉住；④中心点 tile 碰撞、`mark_enemy_hit` 仅 S3 接口；⑤`Exploding` 2 tick 为 S1 动画模型简化。
 - 收口：更新 `docs/spec/stage2-slice1-player-weapons.md` 该处补充“S1 起始房仅实现 Brinstar 阈值，其他区/门归 S2”注记；勾选计划 Task 4 Step 5；`wp2-task4-weapons` ff-only 合入 master（`18de1d10..34106a71`）并删除分支；提交 `docs(stage2): 记录 S1 Task 4 第二轮复核 pass 与收口`；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1。Task 4 完成，下一 Task 5（`Sim` 回归/provisions setter/访问器）。
+
+## 5. Task 5：`Sim` 组合/访问器与 `provisions` 语义 setter
+
+- 范围：`Sim` 组合框架已在 Task 4 接入 `InputDecoder`/`WeaponSystem`/完整帧序/新事件排序与访问器（见 §4）；本任务补齐 `provisions` 边界所需的语义 setter 与 `Sim` 可变访问，并回归阶段 1 `s1-*` 语义与测试。
+- 实现（工作树，提交见 §5.1）：
+  - `crates/game-sim/src/player.rs`：
+    · `set_energy(energy: u16)`：写 `Health { energy: energy.min(999) }`（语义 0..=999 边界夹取）并同步 `low_health_beep = energy < LOW_HEALTH_BEEP_THRESHOLD(170)`；不触碰 `physics_active`。
+    · `set_abilities(AbilitySet)`、`set_missiles(u8)`、`set_max_missiles(u8)`、`set_missile_mode(bool)`。
+    · `gear_from_abilities(&self) -> u8`：唯一 gear 位映射（十进制具名/查表，无 hex 地址）：BOMBS=1、HIGH_JUMP=2、LONG_BEAM=4、SCREW_ATTACK=8、MORPH_BALL=16、VARIA_SUIT=32、WAVE_BEAM=64、ICE_BEAM=128；`MISSILES` 无 gear 位（由 `missiles`/`max_missiles` 表达），不置位。证据：`docs/findings/samusgear-gate-map.md`、旧 `crates/game-core/src/frame/memory.rs` gear 位注释、spec §3.1 映射表（`ram_map.rs:214`）。
+  - `crates/game-sim/src/sim.rs`：新增 `player_mut(&mut self) -> Option<&mut Player>`（仅边界 provisions 写入用，tick 不借此绕行；Task 6 `apply_provisions` 使用）；既有访问器 `player()/projectiles()/abilities()/destroyed_tiles()/outcome()` 与外部 `tick(&InputFrame)` 签名保持不变；`prev_held` 保留给 `TitleFlow::tick`（阶段 1 语义）。
+  - 测试新增 2 测：`player::tests::provisions_setters_update_semantic_state_and_gear_mapping`（energy 999/169/1500 夹取与低血阈值；每项能力→gear 位；全部+MISSILES→255；导弹字段 setter；`reset_to_new_life` 归零）；`sim::tests::accessors_and_provisions_setters_reflect_semantic_state`（Title 期 `player()/abilities()` None、弹槽 Empty、destroyed/outcome 空；f362 后 setter 写入经访问器可见，gear=64|128，导弹字段与 outcome/弹槽不变）。
+- 验证读数：`cargo test -p game-sim` **99 passed / 0 failed**（+2）；`cargo test --workspace` **1687 passed / 0 failed / 1 ignored**（基线 `rust_test_count 1685→1687`，reason 留痕）；`cargo fmt -p game-sim` 通过；`cargo build --release -p game-shell-pc` 通过（3 warnings 既有）；`gates/cli.py check` **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（architecture-boundary strict=0、baseline-integrity 一致）；`pytest tools/tests/test_contract_*.py` 沿 Task 4 为 118 passed（本任务未改契约工具）。
+- 变异自检（备份/sed/还原；全捕获）：M1 WAVE gear 64→32、M2 ICE gear 128→64、M3 MISSILES 错映射 gear 位、M4 `set_energy` 去 clamp、M5 `set_energy` 不更新 `low_health_beep`——均 CAUGHT。
+- 阶段 1 `s1-*` 语义回归：`sim.rs` 既有 10 测（case_001 时间线、标题 START、intro lock、walk/jump/shoot、弹帧序、导弹模式、死亡 outcome、事件排序/去重、确定性）全通过，无回归。
+- 非阻断/遗留：Task 6 需用 `player_mut` + `gear_from_abilities` 实现 `apply_provisions`/契约投影；`abilities_from_gear` 计划在壳层边界实现（Task 6）并在契约测试中钉住 8 位往返；`prev_held` 清理随 TitleFlow 签名决策（S5 若要改 Flow 语义再议）。

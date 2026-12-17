@@ -246,10 +246,10 @@ impl WeaponSystem {
 - 测试：阶段 1 4 场景所需的 Sim 测试保持；新增：帧序（`update_projectiles` 先于玩家→同 tick 新生成弹不移动、下一 tick 移动；SELECT 帧尾切换、下一 tick 生效；新事件排序/去重；`apply_damage` 单测与死亡 `GameOverRequest`）；`s1-*` 语义回归仍符合（Sim 单测照搬 s1-walk 数值）。
 
 **Steps (Task 5):**
-- [ ] Step 1: `python3 gates/cli.py status`；确认 `Sim` 现有测试基线。
-- [ ] Step 2: 写失败测试（新顺序/事件排序/访问器/阶段 1 回归）。
-- [ ] Step 3: 改造 `Sim` 接入 `InputDecoder`/`WeaponSystem`/新动作（按 §4.6 帧序）；保持 `GameModeChanged` 等 title 行为与阶段 1 `s1-*` 一致（`InputFrame` 仍传 `held`）。
-- [ ] Step 4: `cargo test -p game-sim`/`--workspace`（`cargo build --release -p game-shell-pc` 需通过，因 shell 使用 `Sim` 旧接口 `tick(&InputFrame)` 保持不变）；`gates/cli.py check`。
+- [x] Step 1: `python3 gates/cli.py status`；确认 `Sim` 现有测试基线。
+- [x] Step 2: 写失败测试（新顺序/事件排序/访问器/阶段 1 回归）。（Task 4 已覆盖帧序/排序，本任务补 setter/访问器测试）
+- [x] Step 3: 改造 `Sim` 接入 `InputDecoder`/`WeaponSystem`/新动作（按 §4.6 帧序）；保持 `GameModeChanged` 等 title 行为与阶段 1 `s1-*` 一致（`InputFrame` 仍传 `held`）。（Task 4 接帧序/访问器；本任务补 `player_mut`/setter/gear 映射）
+- [x] Step 4: `cargo test -p game-sim`/`--workspace`（`cargo build --release -p game-shell-pc` 需通过，因 shell 使用 `Sim` 旧接口 `tick(&InputFrame)` 保持不变）；`gates/cli.py check`。
 - [ ] Step 5: 提交草稿分支 `wp2-task5-sim`，派独立复核 `v-wp24-sim`；pass 后合入 master 并记账。
 
 ### Task 6: shell 契约投影/`provisions` 接线与新字段/事件输出
