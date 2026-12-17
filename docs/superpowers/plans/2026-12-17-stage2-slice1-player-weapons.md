@@ -297,7 +297,7 @@ impl WeaponSystem {
 - [x] Step 3: 写入最终 `data/contract/scenarios.json` 与 `cases/s2-s1-*.txt`；跑 `run.py check` + `pytest tools/tests/test_contract_*.py`。
 - [x] Step 4: `run.py run <id> --kernel modern --runs 3` 全绿（6 场景 match）；修 impl 实现/投影直到 match（禁改比较器/容差）；记录 sha 入 findings。
 - [x] Step 5: 重采旧 16 个场景 oracle（mapping_version 更新）并更新 baseline finding 流 sha 表；回归 s1-* + legacy + `pytest` + `gates/cli.py check`/`l4`/`all` 读数记录（既有失败披露）；`cargo test --workspace`，基线更新。
-- [ ] Step 6: 提交草稿分支 `wp2-task7-scenarios`，派独立复核 `v-wp24-scenarios`（独立复算流 sha/检查点/场景非空洞/回归）；pass 后合入 master 并记账。
+- [x] Step 6: 提交草稿分支 `wp2-task7-scenarios`，派独立复核 `v-wp24-scenarios`（独立复算流 sha/检查点/场景非空洞/回归）；pass 后合入 master 并记账。（2026-12-18：首轮 `v-wp24-scenarios` 对 `36e183bf` fail B1 → 修复 `b61ba1f0` + 文档 `1416882b` → 第二轮 **VERDICT: pass**；见 findings §7.1/§7.2）
 
 ### Task 8: S1 收口、文档与切片出口独立复核
 
