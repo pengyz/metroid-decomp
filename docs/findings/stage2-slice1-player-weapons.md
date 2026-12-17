@@ -188,3 +188,58 @@
 - 非阻断观察：负例仅断言错误串含 `provisions`，未钉场景 id/字段名/索引细节（当前回归均捕获，登记非阻断）；style 复核应以对应 rustfmt 逐字节复现而非只看 `git diff -w`。
 - 范围：`f6654047..ff4139c2` 仅 11 个预期文件（6 shell 源文件其中 lib/script/sha256 仅 style、3 基线、findings、spec）；未改旧核心/比较器/阈值/gates/tools。
 - 收口：计划 Task 6 Step 5 勾选；`wp2-task6-shell` ff-only 合入 master 并删分支；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1。Task 6 完成，下一 Task 7（`s2-s1-*` 场景 oracle 实测、T2 全绿、旧 16 场景按新 mapping_version 重采）。
+
+## 7. Task 7：`s2-s1-*` 场景 oracle 实测、T2 全绿与旧 16 重采（阶段 2 S1）
+
+- 分支 `wp2-task7-scenarios`（父 `a7a91541`）。范围：`data/contract/scenarios.json` 新增 6 场景（22 场景总）、`cases/s2-s1-{actions,aim,beam,missile,bombs,guard}.txt`、`tools/tests/test_contract_inputs.py`（22 场景断言）、`crates/game-sim/src/{player,weapons}.rs` 修复/测试、`docs/spec/stage2-slice1-player-weapons.md` 更正、`docs/superpowers/plans/2026-12-17-stage2-slice1-player-weapons.md` Steps、`data/status/baselines/*`（`rust_test_count 1694→1696`）。未改旧核心/比较器/阈值/gates/tools 比较逻辑。
+- 场景设计（均在 `mapping_version=13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6` 下）：
+  - `s2-s1-actions`（960 帧；检查点 362/805/812/825/850/858/866/875/888/900/920/930/960；字段 flow.mode/player.action/facing/position_x/y/health；事件 game_mode_changed/player_jumped/player_shot）：`press 310 start`、`press 350 start`、`hold 802-812 a`（变高跳）、`hold 850-854 right`、`press 858 b`、`hold 862-866 left`、`hold 882-890 right`+`press 888 a`（跑跳）、`press 940 b`。实测检查点：362 Standing (128,176)、805 Jumping y=164、812 y=142、825 y=150、850 Running (128,177)、858 Standing (129,177) 并列 `player_shot`、866 Running facing=left、888 Running facing=right y=173、900 y=146、920 y=173、930/960 Standing (134,177)；health 全程 768（=300 BCD），证明未接触敌人。
+  - `s2-s1-aim`（940 帧；检查点 362/805/812/817/828/880/892/900；字段 flow.mode/player.action/facing/position_x/y/projectile_0；事件 game_mode_changed/player_shot/player_beam_fired）：f805 AimingUp (128,177)、f812 JumpingAimingUp、f817 JumpingAimingUp y=158 且 projectile_0=normal_beam（空中 UP+B 上射）、f828 y=147、f880 Standing (128,177)、f892/900 Standing 且 projectile_0=normal_beam（DOWN+B 横射）。
+  - `s2-s1-beam`（940 帧；检查点 362/805/811/813/818/830/905；字段 flow.mode/player.action/gear/projectile_0/1/2；事件同 aim；provisions：f800 gear=68(WAVE+LONG)、f810 gear=132(ICE+LONG)、f815 gear=4(LONG)）：实测 f805 gear=68 projectile_0=wave_beam、f811 gear 已 132（f813 三槽 wave/ice/empty）、f818 gear=4 三槽 wave/ice/normal（长按 B 连发）、f830 三槽仍 wave/ice/normal、f905 三槽 normal/empty/empty（旧弹在 f830 后到期；不空洞）。
+  - `s2-s1-missile`（920 帧；检查点 362/803/806/811/851/861；字段 flow.mode/missile_mode/missiles/max_missiles/projectile_0/1/2；事件 game_mode_changed/player_shot/player_missile_fired；provisions f800 missiles=2/max_missiles=2）：f803 missile_mode=true、f806 missile_mode=true/missiles=1/projectile_0=missile、f811 槽 0 仍占时再按 B 不发（槽 1/2 empty）、f851 missiles=0 后 missile_mode=false、槽 0 missile 仍飞（寿命 255 长于场景），f861 同态。
+  - `s2-s1-bombs`（900 帧；检查点 362/803/806/810/812/860/865/885/890；字段 flow.mode/player.action/gear/projectile_0/1/2；事件 game_mode_changed/player_shot/player_bomb_placed；provisions f800 gear=17(BOMBS+MORPH)）：f806 仍 Standing（按住 DOWN 首帧物理后再判 `can_enter_roll()` 不成立，下一帧才滚）、f810 Rolling 且 projectile_0=bomb_placed、f812 bomb_countdown、f860/f865 bomb_explode、f885/f890 empty（清槽）。
+  - `s2-s1-guard`（900 帧；检查点 362/400/701/711/900；字段 flow.mode/player.action/position_x/y/missile_mode/missiles；事件 game_mode_changed）：Game 内 START 无效、无操控无物理激活（y 保持 176）、missiles=0 时 SELECT 不切 missile_mode（全程 false/0）。
+- 语义更正（A 级证据，已写入 `docs/spec/stage2-slice1-player-weapons.md`，地点见对应 `【2026-12-18 更正】`）：
+  1. **滚球进入在物理后**：`SamusStand`（`refs/m1disasm/SRC/prg7_engine.asm:CC36`）先 `SetSamusData` 物理，尾 `JumpEngine`→`SetSamusRoll`（`:D0B5`）要求 `SamusGear&gr_MARUMARI(0x10)` 且 `SamusAccelY==0`，否则 status=0；`new_ready` y=176 首帧按住 DOWN 时物理使 `accel_y!=0`，落地下一帧才 Rolling（oracle f802–806 Standing y176→177、f807 Rolling）。实现 `player.rs` `tick_standing`/`tick_aiming_up` 的 Rolling 目标改物理后复查 `can_enter_roll()`，失败回 Standing。
+  2. **水平越界存活 1 tick**：ROM `ApplySpeedToPosition`（`07:FD8F`）在横向滚动房 X 越 `[0,256)` 不失败，`UpdateBullet_DeleteIfOffScreen`（`07:D5FC`）下一 tick 顶部按 `onScreen` 清槽；只有 Y 越 `0..240` 同 tick 失败。旧实现把 X 越界当失败，导致 `s2-s1-beam` f900 起 oracle 仍有 `projectile_0=normal_beam`、impl 已清（f905 才一致）→ 改 `weapons.rs::move_projectile` 只检 Y；新增两测 `straight_beam_survives_horizontal_offscreen_one_tick_and_clears_next`、`straight_beam_is_cleared_same_tick_when_vertical_bounds_fail`（老测 `long_beam_skips_lifetime_decrement` 等保持）。
+  3. **起始房有两只 Zoomer**：Room 9 敌槽 4/5（`$0440/$0441/$0445/$044A`、`$0450…`），首版 actions 在 f990 起被击中（oracle `$030A isHit=0x38`、health 300→220/f1045→140），并非“无敌人”；S1 不实现敌人/接触伤害，因此所有 S1 场景避开接触，`s2-s1-actions` 输入收束在 960 帧内（f980 前结束/完成输入），f990 后敌人才接近;`player.health` 常驻观测并保持 768。spec §5.4 加更正、场景 notes 说明。另：独立 oracle 探针确认敌槽位置（`$0440` 槽4/$0450 槽5；敌 AI 在 f990 后才下落到玩家高度），findings 记录为 S2/S3 实现范围。
+- 实现/测试读数：`cargo test -p game-sim` **101 passed**（含上述两测）；`cargo test --workspace --locked` **1696 passed / 0 failed / 1 ignored**；baseline `rust_test_count 1694→1696`（history `reason` 落痕）；`cargo fmt -p game-sim --check` 通过（仅改 player/weapons 两文件，已格式化）；`pytest tools/tests/test_contract_*.py -q` **118 passed**；`run.py selftest` **117 passed/1 deselected**；`run.py check` **通过**（19 字段/15 事件/22 场景/0 容差；mapping_version 如上）。
+- 6 场景 `run.py run <id> --kernel modern --runs 3 --out-root /tmp/t7-runs3` 全部 **status=pass/result=match/first_divergence=None/not_covered=[]**，每侧 3 次流 sha 唯一：
+
+| 场景 | 帧 | oracle 流 sha256 | impl 流 sha256 |
+|---|---|---|---|
+| s2-s1-actions | 960 | `9c07ce4dc03b0ecd8da77d5563aa455e89dbe6a192b8896d7aa83832d23ce024` | `370ead80a32ece1df26f8251c93578f95ea49c5739a9fc7054406e0d659aaebc` |
+| s2-s1-aim | 940 | `317996b94dae33e7f8a9997efaca4f2e7572a6a7830690715840978ebb5cda58` | `ec0794fe95509f0b3f9735560a1c9e6cbabf8296abb314e0f7f9458ebd9704bd` |
+| s2-s1-beam | 940 | `199b181b7bfbc8c629d329b2efdeea1106613d6cb753ea7192cdc796c3846a67` | `80109958b020037b337b4e14e905cbb92fc2b626fc15f43e98c6622fe8bcbb9a` |
+| s2-s1-missile | 920 | `2529b5675dc84c6032b77157cb0bc38fc2c8a24a438dba9c4ab5e13fe66a6aba` | `273cb944714bcd1a1f4e7f670c1b2765b38b2384e508a8f484ec1849d925652e` |
+| s2-s1-bombs | 900 | `a943bc2e453b1452c312e9294c79448b42a536b8e34f9479e46a42acf6e76710` | `07b4c0bd950aec5703cae69077208dc8667afd2fdd6ff9fdf44652ccacaed987` |
+| s2-s1-guard | 900 | `678751bf46d19d7bb32e8b0f4e7ad7b8b5c625e7191a1fa371acbacdaea97147` | `7e14f4b62b18e96c2499c88828b6215e3333c306bd844023c40cef12646bcd6c` |
+
+- **旧 16 oracle 重采**（`capture-oracle`，raw→jsonl；原文件备份 `/tmp/old-oracle/<id>.jsonl`）：16/16 完成，**body（从第 2 行起全部 frame JSON）逐字节与旧流相同**，唯一差异为 header `mapping_version`（`4435802f…e809e394`→`13ae7d54…63db6`）。T1 `t1-any-6725m` 28,690 帧重采事件计数不变：`game_mode_changed 5 / area_changed 1 / room_entered 47 / player_shot 42 / sfx_triggered 238 / player_died 2 / player_jumped 1`（`player_shot=42` 保持）。
+- 旧 16 oracle 新流 sha（旧→新）：
+
+| 场景 | 旧 mapping 流 sha（历史） | 新 mapping（13ae7d54）oracle 流 sha |
+|---|---|---|
+| boot-title-start | `e9bbdac0e3a53969728d72cc51daae1034e9b27e0dc5df16b28fe640dcd021b8` | `996a9218246093cda6c737e1d9a946e0fca8269775518daec6c3b888480960c9` |
+| door-transition | `976f776a3781177dc99b298fc47f868eee6c449e6cfaeb3ce742579a99870b8f` | `a664ef89d1d7ecb8dc2fafa4754cb8d960eea4a926c68db29c54e238481bd643` |
+| elev-norf-room-load | `1f83e9002c9750947e18313c0f67d9e8891f4943bd30aeb7168187a037ca65a6` | `617cc86fb2c3f784bf5721d3697949ad1accebf0021bebe3462b232fc993c80e` |
+| elev-norfair-transition | `e73d023aa8863378f727ca2d6e4eec21d3fb7cb8a141d1358fa3ab5959b5785a` | `982b911ab6e954e95085cf9d54ec8c6253baea9daf8e8a24d1a71d639269c729` |
+| input-conflict | `520d3de0ad8a02c9ca19eb0888cb51dfca30fe113ffb0ceb6748f04d9f2895af` | `64b06ec171bb3388b9b2a0b9a3003852c11ee2e390361ebaec17968b7e75d94a` |
+| jumpledge | `5f56fb41049621a80ca9b507215c1914a6e4d59625dcc78a8b99991091bcde61` | `ab9666467fe2f17022b829be4a0d39938562ea6d1eabd19ba17b94baa1142ad7` |
+| killenemy | `976c3bd603879a9d0c83238733a8abd482d5eb4a042fe1c993d7d5880ae0a382` | `f5088b471cddf7f1448090e4f445a079b7c7710b41c00b169393fa1f8c0695ea` |
+| leftwalk | `034567c247edd4e9a478b710425ac01ef97ff7da7ccd0692bec49028b6c16b6c` | `4ad6bf64b9a1e428f6e8b92a0eb9cdb407d9a9ba4a7bfb8e9107a0ef3ad7b28c` |
+| password-justin | `a88a0542d7badd9ced166125fd3635c9e73d275a62a051bcbb95a6e034c359b1` | `2d2cf109bc2858b0f060efb6a66ea30a491a59e555cc677f6de986bc5ae6c6ed` |
+| shoot-aim-down | `3fd171b760ca32831d97738abaf8be93dd668a729456fcb235812a2bf78ac887` | `1c0c9aa46da6d071e4c2cee9b7b2bbafa75dc2d57b48721aff039e040d25cc9b` |
+| shootprobe | `6903089c98f469724647663352bf9674794898009e32c7d0e3f5c27580833293` | `7f6ae221bf18df3f6e474bba2b3100e7c3cfc5f05acd9c45ab85b1bbe26b41a7` |
+| s1-title-start | `1d68ea71ad9be865475d9943462051d98427a1be1492d0b375048563c93b47dc` | `24194bb4eca7d2361d2714052115e8f40d45ff1a17d00c0ca1b30930667054d8` |
+| s1-walk | `416a5e8e771de621252dd177d9dfd6f1629d14d3d5d4e4e07277b345e3a2dabb` | `248d474d8bde60afc8f81d4a88216c37f53e20a36d913bbfec30b00f14994277` |
+| s1-jump | `6c9f4659de41fcca822c29620565c5fd740995902e18a8ddfb67bf6c444d4016` | `fba05e31ee76c254727156ff3c25d6bbbb6d26552ee4a48bc003f54392780672` |
+| s1-shoot | `526f88c98cd33a45347ae9f38e22f686b8c50a4984146ff3d40a1563be1dd2bf` | `c9989dc298c6f33f784787b99d68f5ef16a202bfe51d1a438bb1bd19a33f7ddb` |
+| t1-any-6725m | `f071806a56ea3666ed33fa09e6fd212d5fb6aa57c13e91ceb78003c376ea8403` | `3fb20c55cf49e1d8af906770f6df56426ea8870d6c87a916b4b4c33db84775f6` |
+
+- **回归**：
+  - `s1-*` 重采后 `run.py run <id> --kernel modern --runs 3` 4/4 **pass/match**（`first_divergence=None`、`not_covered=[]`、每侧 3 次唯一 sha）：title oracle/impl `24194bb4…/3f4d9910…`、walk `248d474d…/af040a66…`、jump `fba05e31…/6942ca4e…`、shoot `c9989dc2…/db0ce969…`（新 impl sha 因 header mapping_version 变；语义结果不变，详见 §7 上表及 `docs/findings/stage1-vertical-slice.md` 更正）。
+  - legacy 11 场景 `--kernel legacy --runs 1 --skip-oracle --build 0bc53ecb`（新建 `/tmp/t7-legacy`，复用新 oracle）：结果与阶段 0 基线表逐项一致——10 场景 `fail(diverge)` 首分歧帧：boot-title-start 351(event room_entered)、door-transition 600(state flow.mode)、elev-norf-room-load 351、elev-norfair-transition 351、input-conflict 18、jumpledge 351、leftwalk 351、password-justin 1192、shoot-aim-down 351、shootprobe 351；killenemy `fail(not_covered)` 1；未覆盖项/语义不变，无回归（新 impl 流 sha 记录于 /tmp/t7-legacy/<id>/report.json，仅 header mapping_version 变）。
+  - `gates/cli.py l4`：**PASS**，172 格（match 21/diff 151/blocked 0；FCEUX-wine 判定腿；旧 Mesen ratchet 未改）。
+  - `gates/cli.py all`：**RC=1**，唯一既有 SELFTEST T1⑥ 失败（`SELFTEST: 172/173`：14 案 sidecar 新记账 addr `0xCB96` 不在触达清单 + `0xCBAC` 计数陈旧）；`gates/cli.py check` 在 all 前/单独复跑为 `PASS=26 FAIL=0 SKIP=3 TOLERATED=1`（无静默跳过）；无本次改动引入的新 FAIL。
+- 模型边界/缺口（不伪造）：S1 不实现敌人/伤害/死亡场景（`player_damaged`/`player_died` 仅单测覆盖，S1 场景不声明 `player_damaged`，health provisions 不与 `player_damaged` 组合；见 §6.1 与 spec §5.3）；`s2-s1-actions` 输入限 960 帧以避开起始房敌人；爆炸 2-tick/炸瓦仅记录在 `destroyed_tiles`（无视觉）；波/炸弹相位以 oracle 逐帧匹配为准。待独立复核 `v-wp24-scenarios`（分支提交后派；复核场景非空洞/检查点实测/旧 16 body 同/回归/门禁），pass 后合入 master 并记账；剩余 Task 8（S1 收口/出口复核 `v-stage2-s1-exit`）。

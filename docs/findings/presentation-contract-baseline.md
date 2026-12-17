@@ -66,6 +66,22 @@ python3 gates/cli.py check
 
 （以上 sha 为 `report.json` 的 runs 值；完整值以各场景 report.json 为准。）
 
+> 【2026-12-18 更新（阶段 2 S1 Task 7 重采/回归，A 级读数）】`mapping_version` 更新为 `13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6`。11 个 legacy 场景 oracle 已按新清单重采（body 自第 2 行逐字节相同，仅 header `mapping_version` 变；上表为旧 mapping 历史值保留），legacy impl 以 `--kernel legacy --runs 1 --skip-oracle --build 0bc53ecb` 重跑；结果表（diverge/not_covered/首分歧）与 §2.1 结论完全一致、无回归。新流 sha：
+
+| 场景 | oracle 流 sha256（13ae7d54） | legacy impl 流 sha256（13ae7d54） |
+|---|---|---|
+| boot-title-start | `996a9218246093cda6c737e1d9a946e0fca8269775518daec6c3b888480960c9` | `b15aa8bc93d3dd4d30300388888a2e2be2cb338e14857244e11458db94844101` |
+| password-justin | `2d2cf109bc2858b0f060efb6a66ea30a491a59e555cc677f6de986bc5ae6c6ed` | `e1952e9be6e24aed627c606c93b029b9dccc62ecd8c77fc208cd6006113fdc45` |
+| leftwalk | `4ad6bf64b9a1e428f6e8b92a0eb9cdb407d9a9ba4a7bfb8e9107a0ef3ad7b28c` | `96ed3135568e80efeb9bbd9c34dd8c096f02678089c73f77e02c12e79a7da7bf` |
+| jumpledge | `ab9666467fe2f17022b829be4a0d39938562ea6d1eabd19ba17b94baa1142ad7` | `0cebb614dd52462bb4ddf13613238665d7ae255f505f0e3f14faa19621115f1f` |
+| shootprobe | `7f6ae221bf18df3f6e474bba2b3100e7c3cfc5f05acd9c45ab85b1bbe26b41a7` | `a13a6aa68659ec6393f07e3212e7378e2af98b4919eb98c2c31fd87746ebbaf1` |
+| shoot-aim-down | `1c0c9aa46da6d071e4c2cee9b7b2bbafa75dc2d57b48721aff039e040d25cc9b` | `49b5570ab8b79c7b021821ed76897d1ee653c9eaa7e0e7f0434db9c112882062` |
+| door-transition | `a664ef89d1d7ecb8dc2fafa4754cb8d960eea4a926c68db29c54e238481bd643` | `4cb70275e274c9f3f300a26d4cd7a100bb1d33ec3f9b0c28d587edbad6d43e04` |
+| killenemy | `f5088b471cddf7f1448090e4f445a079b7c7710b41c00b169393fa1f8c0695ea` | `fb2820f2a134c35dda09dbcc307186e2be25363db2e670999573ae7865d59994` |
+| elev-norf-room-load | `617cc86fb2c3f784bf5721d3697949ad1accebf0021bebe3462b232fc993c80e` | `28e072cd8e1c63485ba301f66dc3a366e274e94795c3ca20a0461958e3573581` |
+| elev-norfair-transition | `982b911ab6e954e95085cf9d54ec8c6253baea9daf8e8a24d1a71d639269c729` | `3488c010d09553fd1409c9d281710ee001751898bd7eaa0d0218459f6822bc4b` |
+| input-conflict | `64b06ec171bb3388b9b2a0b9a3003852c11ee2e390361ebaec17968b7e75d94a` | `a910eb9b96a8a6a2d8ad2d6bfb86aff9b1626be5e127fef2084ee079697b93a1` |
+
 ### 2.2 首分歧的期望/实际（摘要）
 
 - **boot-title-start / leftwalk / jumpledge / shootprobe / shoot-aim-down / elev 两案**：`room_entered` 两侧序列长度/帧号/room 值不同。oracle 侧先出现启动瞬态 `room 9`（358）与 `room 255`（360），impl 侧 `room_entered` 首事件为 351（room 255）；此后房间序列普遍相差 1 帧与 room 值差 1（如 boot-title-start：oracle 925 帧 room 20、926 帧 241、928 帧 242；impl 925 帧 room 20、927 帧 240、928 帧 241）。属于阶段 0 如实记录的行为分歧，比较器未放宽。

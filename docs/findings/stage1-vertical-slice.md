@@ -82,6 +82,15 @@
 | s1-jump | 960 / 960 | `6c9f4659de41fcca822c29620565c5fd740995902e18a8ddfb67bf6c444d4016` | `86b64b3f91b1815743c720a4341ad0ada51f7c3794ec8bb733e441a3d5c3dd94` |
 | s1-shoot | 960 / 960 | `526f88c98cd33a45347ae9f38e22f686b8c50a4984146ff3d40a1563be1dd2bf` | `50053ae3a695d990705cc2c54fe69de246074f220f0cb5c3174eb7f976dbd1d7` |
 
+> 【2026-12-18 更新（阶段 2 S1 Task 7）】`mapping_version` 更新为 `13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6` 后，四个 s1 场景 oracle 已重采且 body 逐字节不变（仅 header 变），跑 `run.py run <id> --kernel modern --runs 3` 均 `pass (match)`（每侧 3 次唯一 sha）；上表为旧 mapping 历史值保留，新流 sha：
+
+| id | 新 oracle 流 sha256 | 新 modern impl 流 sha256（mapping_version 变） |
+|---|---|---|
+| s1-title-start | `24194bb4eca7d2361d2714052115e8f40d45ff1a17d00c0ca1b30930667054d8` | `3f4d9910b0ab5bd635f5f57e1aa3c4f2439cbe8038afb299b8e8d827ffcad137` |
+| s1-walk | `248d474d8bde60afc8f81d4a88216c37f53e20a36d913bbfec30b00f14994277` | `af040a6624bd2d03dd2b3f056e3bc0234035ba6e9b7f7ff778c6dd3240db4783` |
+| s1-jump | `fba05e31ee76c254727156ff3c25d6bbbb6d26552ee4a48bc003f54392780672` | `6942ca4e6bf07b6f9fdd728cce206717f5190b17faf67a93f9ab05b79949298d` |
+| s1-shoot | `c9989dc298c6f33f784787b99d68f5ef16a202bfe51d1a438bb1bd19a33f7ddb` | `db0ce96965bc73c4a6183a68e27aebc57ccca1619d1511ebb9737ff5acf5adbd` |
+
 - 检查点值核对（非空洞）：`s1-title-start` f100/300/350 title (0,0)、f362/400 game (128,176)；`s1-walk` f362/400 health=768 (128,176)、f805=(129,177)、f810/f900=(134,177)；`s1-jump` f900 事件 `player_jumped{player_status:2}` 且 pos=(128,176)、f901 y=172、f920 y=147、f960=(128,177)；`s1-shoot` f950 事件 `player_shot{}`、f950 y=176、f953/f960 y=177；四场景 f351 均 `game_mode_changed{mode:game}`；无 `world.room`/`room_entered` 观测。Step 2 无首分歧需修正（未改比较器/场景/旧路径）。
 - Step 3 旧内核回归（`--kernel legacy --runs 1 --out-root /tmp/s1-legacy`）：`s1-title-start`、`s1-jump`、`s1-shoot` 为 `pass (match)`；`s1-walk` 为 `fail (diverge) state_mismatch player.position_x f810 expected 134 actual 137`。独立证据：`348fcb8b`（Task 7 前）二进制在同场景同 sched 下输出的 impl JSONL 与当前 `--kernel legacy` 输出文件 sha256 完全相同（`110f4916ded8683db1e6351f6f2ad6e96dedac8d26056bf425c5a6f3134fe03b`），且 Task 7 diff 只新增 `--kernel` 解析/现代分支、不改 legacy tick 语义 → legacy s1-walk 偏差为旧核心既有读数，非 Task 7/8 引入；modern 与 oracle 对齐（134）。旧核心冻结，不修，结论登记为既有偏差。
 - Step 5：`cargo test --workspace` 1616 passed / 1 ignored（基线 1616 不变）；`pytest tools/tests/test_contract_*.py` 99 passed；`run.py selftest` 98 passed / 1 deselected；`run.py check` 通过（9 字段/11 事件/16 场景/0 容差）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`cargo fmt --check -p game-domain -p game-sim -p game-present` 通过、新文件 `modern.rs` rustfmt 通过（本步仅做新 crate/新代码格式化：`game-domain/{input,room}.rs`、`game-present/src/lib.rs`、`game-sim/src/{content,flow,player,sim}.rs`、`modern.rs`，不改旧代码；旧 `game-core` 等既有 fmt 差异不处理）。
@@ -137,6 +146,8 @@
 | s1-walk（900 帧） | `416a5e8e771de621252dd177d9dfd6f1629d14d3d5d4e4e07277b345e3a2dabb` | `cbfbc2d81349c88128c7fec3cee6a1faa8b65f0720eea80ad81db47674116232` |
 | s1-jump（960 帧） | `6c9f4659de41fcca822c29620565c5fd740995902e18a8ddfb67bf6c444d4016` | `86b64b3f91b1815743c720a4341ad0ada51f7c3794ec8bb733e441a3d5c3dd94` |
 | s1-shoot（960 帧） | `526f88c98cd33a45347ae9f38e22f686b8c50a4984146ff3d40a1563be1dd2bf` | `50053ae3a695d990705cc2c54fe69de246074f220f0cb5c3174eb7f976dbd1d7` |
+
+> 【2026-12-18 更新】上表为旧 `mapping_version=4435802f…` 历史流 sha；阶段 2 S1 Task 7 新 `mapping_version=13ae7d54…` 的重采 oracle / modern impl 流 sha 与回归读数见本文件「WP1.2/WP1.3 收口（Task 8 契约 T2 全绿）」表下的更新注记（body 逐字节不变，仅 header 变，结果仍全 match）。
 
 - `python3 gates/cli.py check` → **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（无静默 SKIP；`architecture-boundary` strict=0/legacy=2058/baseline=684/allowlist=0；`dependency-direction` violations=0；`rust-tests` 1622=基线 1622；`no-env-hooks` PASS；`l4`/`visual-diff` 为慢层显式 SKIP）。
 - `python3 gates/cli.py l4` → **PASS**：172 格（match 21 / diff 151 / blocked 0），与阶段 0 相同、无回退。

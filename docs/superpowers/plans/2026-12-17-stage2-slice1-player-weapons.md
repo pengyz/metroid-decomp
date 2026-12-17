@@ -292,11 +292,11 @@ impl WeaponSystem {
 - 回归：重采后 `run.py run s1-* --kernel modern --runs 3`（4 场 match）、既有阶段 0 T2 场景 compare（重采后语义结果不变）、legacy 11 场景基线（`--kernel legacy --runs 1 --skip-oracle --build ...`）读数一致；`pytest tools/tests/test_contract_*.py`、`run.py selftest`、`run.py check`。
 
 **Steps (Task 7):**
-- [ ] Step 1: `python3 gates/cli.py status`；`git status`/基线确认。
-- [ ] Step 2: 为每个新场景写 DSL/temp 清单；先用 oracle 采集小样本确认帧/检查点（每场景独立采集；不伪造）。
-- [ ] Step 3: 写入最终 `data/contract/scenarios.json` 与 `cases/s2-s1-*.txt`；跑 `run.py check` + `pytest tools/tests/test_contract_*.py`。
-- [ ] Step 4: `run.py run <id> --kernel modern --runs 3` 全绿（6 场景 match）；修 impl 实现/投影直到 match（禁改比较器/容差）；记录 sha 入 findings。
-- [ ] Step 5: 重采旧 16 个场景 oracle（mapping_version 更新）并更新 baseline finding 流 sha 表；回归 s1-* + legacy + `pytest` + `gates/cli.py check`/`l4`/`all` 读数记录（既有失败披露）；`cargo test --workspace`，基线更新。
+- [x] Step 1: `python3 gates/cli.py status`；`git status`/基线确认。
+- [x] Step 2: 为每个新场景写 DSL/temp 清单；先用 oracle 采集小样本确认帧/检查点（每场景独立采集；不伪造）。
+- [x] Step 3: 写入最终 `data/contract/scenarios.json` 与 `cases/s2-s1-*.txt`；跑 `run.py check` + `pytest tools/tests/test_contract_*.py`。
+- [x] Step 4: `run.py run <id> --kernel modern --runs 3` 全绿（6 场景 match）；修 impl 实现/投影直到 match（禁改比较器/容差）；记录 sha 入 findings。
+- [x] Step 5: 重采旧 16 个场景 oracle（mapping_version 更新）并更新 baseline finding 流 sha 表；回归 s1-* + legacy + `pytest` + `gates/cli.py check`/`l4`/`all` 读数记录（既有失败披露）；`cargo test --workspace`，基线更新。
 - [ ] Step 6: 提交草稿分支 `wp2-task7-scenarios`，派独立复核 `v-wp24-scenarios`（独立复算流 sha/检查点/场景非空洞/回归）；pass 后合入 master 并记账。
 
 ### Task 8: S1 收口、文档与切片出口独立复核
