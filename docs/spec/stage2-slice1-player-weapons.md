@@ -18,7 +18,7 @@
 范围内：
 1. **输入意图**：held/change/retrig 每 tick 解码；`SELECT` 在 Game 中切换导弹模式（条件见 §4.5 的 R-WM 与 §4.6 的 R-ORDER）；`START` 在 Game 中不响应；物理激活语义承接阶段 1（首个非 START/SELECT 操控输入）。
 2. **玩家动作**：10 态 `PlayerAction` 的进入/退出/逐帧顺序：Standing/Running/Jumping/Rolling/AimingUp/JumpingAimingUp/Dead/Exploding；EnteringDoor(5)/Elevator(9) 仅保留枚举格，S1 不产生（S2）。
-3. **物理**：Q8.8 积分器、水平/垂直加速度与限幅、重力、变高跳、逐像素位移、8px 对齐碰撞门、`tile>=0xA0` 阻挡、撞顶半速反转（不清 AccelY）、落地清 AccelY、水平碰撞停速；滚球/上指/空指的物理分支；`apply_damage` 击退注入。
+3. **物理**：Q8.8 积分器、水平/垂直加速度与限幅、重力、变高跳、逐像素位移、8px 对齐碰撞门、`tile>=0xA0` 阻挡、撞顶半速反转（不清 AccelY）、落地清 AccelY、水平碰撞停速（非滚球：旧 `CheckStopHorzMvmt` 调 `SetSamusStand` 清横向；滚球：仅终止环、保留已积分速度/加速度，直至无左右输入才清，见 `handler.rs:1506-1557`）；滚球/上指/空指的物理分支；`apply_damage` 击退注入。
 4. **受击/能量/无敌**：`apply_damage(amount_bcd: u16, source: DamageSource)` 语义入口（`DamageSource::{EnemyBody{same_column: bool, from_left: bool}, EnemyProjectile{from_left: bool}, SkreeProjectile{same_column: bool, from_left: bool}}`；伤害源调用方属 S2/S3，S1 提供入口+单测）；BCD 扣血规则；Varia 半伤（gear bit `VARIA=0x20`）；受击 i 帧 50 帧（`$0070←50`）逐帧递减、击退初速（`speed_y=-3`、`accel_y=56`）、推速按 pre-dec 无敌帧 `a=delay>>4` 得 3→2→1→0（`delay<3` 时仅 `accel_x==0` 才写 `speed_x=0/±a`）、闪烁 quirk（旧 `$0077←$0073`；`EnemyBody`/`EnemyProjectile` 置 `$73=0xFF`（bit7→flicker=true），`SkreeProjectile` 置 `$73=same_column?0:1`（bit7=0→flicker=false）；`flicker` 且偶 `FrameCount`）；低血蜂鸣条件；`HealthChange` 区值表（BCD u16：Brinstar 0x0080 / Norfair 0x0100 / Kraid 0x0200 / Tourian 0x0300 / Ridley 0x0240）作为常量供伤害源使用。
 5. **死亡/爆炸**：`health→0` 判死（旧 `SubtractHealth` 的 BCD 判据：`zero_health = (r0 & 0xF0) == 0 && r1 == 0`（低字节高半字节为 0 且高字节为 0，故 BCD 值 <0x10 也算死 quirk），或高字节借位 `borrow2`）；`Dead(7)` 25 帧（旧 `ObjectCounter` 0..0x19）→`Exploding(8)` 40 帧→`SetTimer(4,4)` 语义回调（`GameOverRequest`，流程属 S5）；死亡期间不受伤、不响应操控输入。
 6. **武器**：
