@@ -18,3 +18,14 @@
 | v-spec2-s1-r4（增量） | f8dcd22c | **pass** | 无阻断；非阻断观察（§8.2 #3 验收句可后续补；plan 简写；文档重复行无回归） | — |
 
 核对读数：`f8dcd22c` 工作树干净；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；规格 317 行、计划 318 行；计划未勾选 checkbox（实施中逐 Task 勾选）。
+
+## 1. Task 1：领域类型（`PlayerAction` 10 态 / `ProjectileState` / 新事件 / `InputIntent`）
+
+- 提交：`922a9405 feat(domain): 阶段 2 S1 领域类型——动作 10 态/投射物状态/新事件（Task 1）`（父 `b928a5b0`，分支 `wp2-task1-domain`；12 files +374/-10）。
+- 改动：`crates/game-domain/src/{player,event,input,projectile,lib}.rs`（`PlayerAction` 10 态+契约名+`ALL`/`from_contract_name`/`is_dead_like`/`is_controllable`；`ProjectileState` 9 态+`is_beam`/`is_bomb`/`is_empty`；`DamageSource` 三源；`InputIntent{held,changed,retrig}`；`GameEvent` 新变体 `PlayerBeamFired/PlayerMissileFired/PlayerBombPlaced/PlayerDamaged{health}/PlayerDied`）、`crates/game-sim/src/{player,sim}.rs`（枚举兼容匹配与新事件相对次序）、`crates/game-shell/game-shell-pc/src/modern.rs`（新事件投影/BCD `health_raw`）、基线 `rust_test_count 1622→1630`、计划 Task 1 Steps 1–4 勾选。
+- 复核：`v-wp21-domain`（隔离 worktree `/tmp/v-wp21-domain` @ `922a9405`，只读、证伪立场）**VERDICT: pass**（无阻断）。
+  - 独立读数：`cargo test -p game-domain` 28 passed（+8）；`cargo test --workspace` 1630 passed/0 failed/1 ignored（既有 doctest）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（补只读软链后；architecture strict=0/legacy=2058/baseline=684/allowlist=0、no-env-hooks PASS、dependency-direction 0、rust_test_count 1630 基线一致、baseline_history `1622→1630` 与 SHA256SUMS 一致）。
+  - 逐项核对：`PlayerAction` 10 态顺序/契约名/`from_contract_name`/分类与 spec §3.1 一致；`ProjectileState` 9 态与 §3.2 一致；`DamageSource`/`InputIntent`/`GameEvent` 与 §3/§5.2 一致；`modern.rs` 投影 `player_damaged` 用 `health_raw(300)=768`；`game-sim` 兼容匹配语义等价；strict 目录 0 命中；无超范围/调试残留。
+  - 变异抽验：契约名/不可控分支/`is_dead_like`/`from_contract_name("other")`/`ProjectileState` 名称/`is_bomb`/`ALL` 长度 7 项均被捕获。存活（非阻断）：`from_contract_name` 大小写不敏感变异无负例；`modern.rs` 新事件投影分支当前不可达（Task 6 覆盖）；`sim.rs` 新事件 rank 分支当前不可达（新事件产生时补顺序单测）。
+  - 非阻断建议：`player.rs` 注释「S1 实现 0..8」改为 0/1/2/3/4/6/7/8（5/9 仅枚举格）；`game-sim/src/player.rs:155` 的 `_ => {}` 可显式列出 7 态或注释；`ability.rs` 无改动是计划允许的 no-op；复核后补本记录并勾 Step 5。
+- 计划 Step 5 已勾选；复核通过后 `--ff-only` 合入 master 并删除 `wp2-task1-domain`。

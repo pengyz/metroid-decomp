@@ -123,7 +123,7 @@ pub enum GameEvent {
 - [x] Step 2: 写失败测试（`PlayerAction::ALL`/往返、`ProjectileState::contract_name`/分类、`is_dead_like`/`is_controllable` 和事件构造）；先跑确认失败。
 - [x] Step 3: 实现上述枚举与接口；保持 `PlayerAction` 前 3 变体顺序/现有调用兼容；`PlayerAction` 增 7 变体（3→10）。
 - [x] Step 4: `cargo test -p game-domain`；`gates/cli.py check` 无新增 FAIL；`cargo build --workspace`。
-- [ ] Step 5: 提交草稿分支 `wp2-task1-domain`（`feat(domain): 阶段 2 S1 领域类型——动作 10 态/投射物状态/新事件`），派独立复核 `v-wp21-domain`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task1-domain`（`feat(domain): 阶段 2 S1 领域类型——动作 10 态/投射物状态/新事件`），派独立复核 `v-wp21-domain`；pass 后合入 master 并记账。
 
 ### Task 2: 契约扩展——字段/事件/`provisions`/oracle 检测器与工具校验
 
