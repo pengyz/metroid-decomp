@@ -72,6 +72,11 @@ impl Sim {
         self.player.as_ref()
     }
 
+    /// 玩家当前语义状态（可变；仅供壳层 `provisions` 边界写入，仿真 tick 不借此绕行）。
+    pub fn player_mut(&mut self) -> Option<&mut Player> {
+        self.player.as_mut()
+    }
+
     /// 当前房间语义格（只读）。
     pub fn room_layout(&self) -> &RoomLayout {
         &self.layout
@@ -579,5 +584,58 @@ mod tests {
         let second = run();
         assert_eq!(first, second);
         assert_eq!(first.0.len(), 3);
+    }
+
+    #[test]
+    fn accessors_and_provisions_setters_reflect_semantic_state() {
+        let mut sim = require_sim();
+        assert!(sim.player().is_none());
+        assert!(sim.abilities().is_none());
+        assert!(sim.destroyed_tiles().is_empty());
+        assert_eq!(sim.outcome(), None);
+        assert!(sim
+            .projectiles()
+            .iter()
+            .all(|projectile| projectile.state == ProjectileState::Empty));
+
+        for tick in 1..=362u32 {
+            let _ = tick_with(&mut sim, case_001_held(tick));
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.abilities(), Some(AbilitySet::empty()));
+
+        let player = sim.player_mut().expect("f362 玩家应已创建");
+        player.set_energy(999);
+        player.set_abilities(
+            AbilitySet::empty()
+                .with(AbilitySet::MISSILES)
+                .with(AbilitySet::WAVE_BEAM)
+                .with(AbilitySet::ICE_BEAM),
+        );
+        player.set_missiles(2);
+        player.set_max_missiles(4);
+        player.set_missile_mode(true);
+
+        let player = sim.player().expect("玩家应仍在场");
+        assert_eq!(player.health.energy, 999);
+        assert!(!player.low_health_beep);
+        assert_eq!(
+            sim.abilities(),
+            Some(
+                AbilitySet::empty()
+                    .with(AbilitySet::MISSILES)
+                    .with(AbilitySet::WAVE_BEAM)
+                    .with(AbilitySet::ICE_BEAM)
+            )
+        );
+        assert_eq!(player.gear_from_abilities(), 64 | 128);
+        assert_eq!(player.missiles, 2);
+        assert_eq!(player.max_missiles, 4);
+        assert!(player.missile_mode);
+        assert_eq!(sim.outcome(), None);
+        assert!(sim
+            .projectiles()
+            .iter()
+            .all(|projectile| projectile.state == ProjectileState::Empty));
     }
 }

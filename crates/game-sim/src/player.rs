@@ -250,6 +250,59 @@ impl Player {
         *self = Self::new_ready();
     }
 
+    /// 设置语义能量（契约 `provisions.health` 边界写入；0..=999，越界夹取）。
+    pub fn set_energy(&mut self, energy: u16) {
+        self.health = Health {
+            energy: energy.min(999),
+        };
+        self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+    }
+
+    /// 设置能力集合（契约 `provisions.gear` 由边界按 ROM gear 位映射后写入）。
+    pub fn set_abilities(&mut self, abilities: AbilitySet) {
+        self.abilities = abilities;
+    }
+
+    /// 由语义能力集合导出旧 `$6878` gear 原始字节（契约投影/`provisions` 边界的唯一映射）。
+    ///
+    /// 位序（ROM gear）：BOMBS=1、HIGH_JUMP=2、LONG_BEAM=4、SCREW_ATTACK=8、
+    /// MORPH_BALL=16、VARIA_SUIT=32、WAVE_BEAM=64、ICE_BEAM=128；
+    /// `MISSILES` 无 gear 位，不映射（由 `missiles`/`max_missiles` 表达）。
+    pub fn gear_from_abilities(&self) -> u8 {
+        let mut gear = 0u8;
+        let mapping = [
+            (AbilitySet::BOMBS, 1u8),
+            (AbilitySet::HIGH_JUMP, 2),
+            (AbilitySet::LONG_BEAM, 4),
+            (AbilitySet::SCREW_ATTACK, 8),
+            (AbilitySet::MORPH_BALL, 16),
+            (AbilitySet::VARIA_SUIT, 32),
+            (AbilitySet::WAVE_BEAM, 64),
+            (AbilitySet::ICE_BEAM, 128),
+        ];
+        for (ability, bit) in mapping {
+            if self.abilities.has(ability) {
+                gear |= bit;
+            }
+        }
+        gear
+    }
+
+    /// 设置导弹数量（契约 `provisions.missiles` 边界写入）。
+    pub fn set_missiles(&mut self, missiles: u8) {
+        self.missiles = missiles;
+    }
+
+    /// 设置最大导弹数量（契约 `provisions.max_missiles` 边界写入）。
+    pub fn set_max_missiles(&mut self, max_missiles: u8) {
+        self.max_missiles = max_missiles;
+    }
+
+    /// 设置导弹模式（契约 `provisions.missile_mode` 边界写入）。
+    pub fn set_missile_mode(&mut self, missile_mode: bool) {
+        self.missile_mode = missile_mode;
+    }
+
     /// 推进一个 tick，返回该 tick 的事件与开火/放炸弹请求。
     pub fn tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick {
         let mut out = PlayerTick::default();
@@ -2794,6 +2847,59 @@ mod tests {
             let _ = player.tick(&none, &layout);
             assert_eq!(player.low_health_beep, expected, "energy={energy}");
         }
+    }
+
+    #[test]
+    fn provisions_setters_update_semantic_state_and_gear_mapping() {
+        let mut player = Player::new_ready();
+        assert_eq!(player.gear_from_abilities(), 0);
+        assert_eq!(player.health.energy, 300);
+
+        player.set_energy(999);
+        assert_eq!(player.health.energy, 999);
+        assert!(!player.low_health_beep);
+        player.set_energy(169);
+        assert_eq!(player.health.energy, 169);
+        assert!(player.low_health_beep);
+        player.set_energy(1500);
+        assert_eq!(player.health.energy, 999);
+        assert!(!player.low_health_beep);
+
+        let bits = [
+            (AbilitySet::BOMBS, 1u8),
+            (AbilitySet::HIGH_JUMP, 2),
+            (AbilitySet::LONG_BEAM, 4),
+            (AbilitySet::SCREW_ATTACK, 8),
+            (AbilitySet::MORPH_BALL, 16),
+            (AbilitySet::VARIA_SUIT, 32),
+            (AbilitySet::WAVE_BEAM, 64),
+            (AbilitySet::ICE_BEAM, 128),
+        ];
+        for (ability, gear_bit) in bits {
+            let mut p = Player::new_ready();
+            p.set_abilities(AbilitySet::empty().with(ability));
+            assert_eq!(p.gear_from_abilities(), gear_bit, "ability={ability:?}");
+        }
+        let mut all = Player::new_ready();
+        let mut set = AbilitySet::empty();
+        for (ability, _) in bits {
+            set = set.with(ability);
+        }
+        // MISSILES 无 gear 位，不应影响 gear 投影。
+        all.set_abilities(set.with(AbilitySet::MISSILES));
+        assert_eq!(all.gear_from_abilities(), 255);
+
+        all.set_missiles(3);
+        all.set_max_missiles(6);
+        all.set_missile_mode(true);
+        assert_eq!(all.missiles, 3);
+        assert_eq!(all.max_missiles, 6);
+        assert!(all.missile_mode);
+        all.reset_to_new_life();
+        assert_eq!(all.missiles, 0);
+        assert_eq!(all.max_missiles, 0);
+        assert!(!all.missile_mode);
+        assert_eq!(all.abilities, AbilitySet::empty());
     }
 
     impl Player {
