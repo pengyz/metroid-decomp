@@ -2743,7 +2743,10 @@ mod tests {
         }
         assert_eq!(player.action, PlayerAction::Rolling);
         let stopped_x = player.position.x;
-        assert_eq!(stopped_x, 156, "wall at col20 stops rolling center at x=156");
+        assert_eq!(
+            stopped_x, 156,
+            "wall at col20 stops rolling center at x=156"
+        );
         assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
         // 旧 `CheckStopHorzMvmt` 对 Rolling 仅终止环，不清速度/加速度。
         assert_eq!(player.velocity_x.int, 1);
