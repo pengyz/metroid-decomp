@@ -352,8 +352,8 @@ impl Sim {
 - [x] Step 1: 写上述测试。
 - [x] Step 2: 实现 `sim.rs`（注意就绪 tick 与 oracle 的 351/362 对齐；`GameEntering` 10 tick 的定义见上）。
 - [x] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`。
-- [ ] Step 4: 派 `v-wp12-sim` 独立复核 Task 6（Sim tick 顺序/就绪锁/事件顺序与测试真实性）；verdict=pass 才继续。
-- [ ] Step 5: 提交 `feat(sim): Sim 组合（标题→开始→第一房间）与事件顺序`。
+- [x] Step 4: 派 `v-wp12-sim` 独立复核 Task 6（Sim tick 顺序/就绪锁/事件顺序与测试真实性）；verdict=pass 才继续。
+- [x] Step 5: 提交 `feat(sim): Sim 组合（标题→开始→第一房间）与事件顺序`。
 
 ---
 
