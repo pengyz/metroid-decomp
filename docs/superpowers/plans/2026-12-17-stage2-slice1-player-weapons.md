@@ -271,10 +271,10 @@ impl WeaponSystem {
 - 测试：内存 Sim/最小场景构造（直接构造 `Sim`/`ScenarioSpec` 断言 observe 输出 JSON 帧）；`s1-*` 场景输出不变回归。
 
 **Steps (Task 6):**
-- [ ] Step 1: `python3 gates/cli.py status`；读 `contract.rs`（`load_scenario` free fn）、`modern.rs` 现有投影/测试、`main.rs` modern 参数解析；确认无新 CLI 需求。
-- [ ] Step 2: 写失败测试（provisions 解析/投影/事件/回归）；确认失败。
-- [ ] Step 3: 实现 `contract.rs`/`modern.rs` 修改；`cargo test -p game-shell-pc`；`cargo build --release -p game-shell-pc`。
-- [ ] Step 4: 本地小场景/临时 scenarios 人工核对 provisions 生效（oracle vs impl 同帧）与 legacy 拒绝（run.py 退 2）；`gates/cli.py check`；`pytest tools/tests/test_contract_*.py`。
+- [x] Step 1: `python3 gates/cli.py status`；读 `contract.rs`（`load_scenario` free fn）、`modern.rs` 现有投影/测试、`main.rs` modern 参数解析；确认无新 CLI 需求。
+- [x] Step 2: 写失败测试（provisions 解析/投影/事件/回归）；确认失败。
+- [x] Step 3: 实现 `contract.rs`/`modern.rs` 修改；`cargo test -p game-shell-pc`；`cargo build --release -p game-shell-pc`。
+- [x] Step 4: 本地小场景/临时 scenarios 人工核对 provisions 生效（oracle vs impl 同帧）与 legacy 拒绝（run.py 退 2）；`gates/cli.py check`；`pytest tools/tests/test_contract_*.py`。
 - [ ] Step 5: 提交草稿分支 `wp2-task6-shell`，派独立复核 `v-wp24-shell`；pass 后合入 master 并记账。
 
 ### Task 7: `s2-s1-*` 场景 oracle 实测、T2 全绿与回归
@@ -286,7 +286,7 @@ impl WeaponSystem {
 - Optional Modify: `tools/contract/inputs.py`/`run.py` tests if scenario DSL needs (likely not).
 
 **Interfaces (Task 7):**
-- 场景设计（帧数/输入/检查点在实测中钉死；provisions 仅在 frame≥362（实际建议 ≥802）且仅 scenario_case）：`s2-s1-actions`（Stand→Run→刹车→转向→跑跳→变高跳/落地；fields flow.mode, player.action, player.facing（仅方向输入后检查点）, player.position_x/y；events game_mode_changed, player_jumped, player_shot）；`s2-s1-aim`（UP 按进入 AimingUp、A 跳 JumpingAimingUp、空中 UP+B 上射、DOWN+B 横射、落地；fields 加 player.projectile_0；events player_shot/player_beam_fired）；`s2-s1-beam`（provisions gear 置 WAVE/ICE/LONG（同场景）；B 沿/长按连发；fields player.action, player.gear, player.projectile_0/1/2；events player_beam_fired, player_shot）；`s2-s1-missile`（provisions max_missiles/missiles 等；SELECT 切模式、开火、槽 0/槽 1 差异、count 递减/归零退出；fields player.missile_mode, player.missiles, player.max_missiles, player.projectile_0/1/2；events player_missile_fired, player_shot）；`s2-s1-bombs`（provisions gear BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时、爆炸；fields player.action, player.gear, player.projectile_0/1/2；events player_bomb_placed, player_shot）；`s2-s1-guard`（START 在 Game 无效、无操控输入时不激活物理、SELECT 在 missiles==0 不切 mode；fields player.action, player.position_x/y, player.missile_mode, player.missiles）。
+- 场景设计（帧数/输入/检查点在实测中钉死；provisions 仅在 frame≥363（玩家在帧 362 的 tick 内创建且 provisions 在 tick 前应用；实际建议 ≥802）且仅 scenario_case；S1 场景不声明 `player_damaged`，也不与 `health` provisions 组合——oracle 检测器仅按 raw health 严格下降派生，会在 pre-player 瞬态/health provision 上产生虚假事件，见 spec §5.3 发现与 findings §6.1）：`s2-s1-actions`（Stand→Run→刹车→转向→跑跳→变高跳/落地；fields flow.mode, player.action, player.facing（仅方向输入后检查点）, player.position_x/y；events game_mode_changed, player_jumped, player_shot）；`s2-s1-aim`（UP 按进入 AimingUp、A 跳 JumpingAimingUp、空中 UP+B 上射、DOWN+B 横射、落地；fields 加 player.projectile_0；events player_shot/player_beam_fired）；`s2-s1-beam`（provisions gear 置 WAVE/ICE/LONG（同场景）；B 沿/长按连发；fields player.action, player.gear, player.projectile_0/1/2；events player_beam_fired, player_shot）；`s2-s1-missile`（provisions max_missiles/missiles 等；SELECT 切模式、开火、槽 0/槽 1 差异、count 递减/归零退出；fields player.missile_mode, player.missiles, player.max_missiles, player.projectile_0/1/2；events player_missile_fired, player_shot）；`s2-s1-bombs`（provisions gear BOMBS+MORPH；DOWN 滚球、B 放炸弹、倒计时、爆炸；fields player.action, player.gear, player.projectile_0/1/2；events player_bomb_placed, player_shot）；`s2-s1-guard`（START 在 Game 无效、无操控输入时不激活物理、SELECT 在 missiles==0 不切 mode；fields player.action, player.position_x/y, player.missile_mode, player.missiles）。
 - 记录每场景 `run --kernel modern --runs 3` 的 `status/result/first_divergence/not_covered/runs sha`，写入 findings；所有新场景须 `match`（无 not_covered）；新字段/事件至少各一处非空洞覆盖（damaged/died 在 S1 无合法伤害源，单测覆盖并登记缺口）。
 - oracle 实测流程：`python3 tools/contract/run.py capture-oracle <id> --out /tmp/s2-<id>`（先小范围试跑确定帧/相位；无滚动触发）；若发现语义与规格不符：先按 A/B 证据更新规格/计划并提交（注明更正），不得改比较器/阈值。**`mapping_version` 变更后旧 `analysis/contract/*` 不匹配**：本任务同批按新清单重采既有 16 个场景的 oracle（11 legacy + 4 个 s1-* + `t1-any-6725m`；T1 `player_shot` 计数仍为 42），更新 `docs/findings/presentation-contract-baseline.md` 与 `stage1-vertical-slice.md` 的流 sha 表并说明仅 header mapping_version 变化/结果结论不变。
 - 回归：重采后 `run.py run s1-* --kernel modern --runs 3`（4 场 match）、既有阶段 0 T2 场景 compare（重采后语义结果不变）、legacy 11 场景基线（`--kernel legacy --runs 1 --skip-oracle --build ...`）读数一致；`pytest tools/tests/test_contract_*.py`、`run.py selftest`、`run.py check`。
