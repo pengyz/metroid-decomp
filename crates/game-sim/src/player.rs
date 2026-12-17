@@ -345,11 +345,14 @@ impl Player {
             // 旧 `SamusStand`：首部 `set_samus_stand_no_footstep` 在 `held.up` 时即置
             // status=4（AimingUp，即使无 `changed.up` 边沿）；`held&(DOWN|LEFT|RIGHT)`
             // 非 0 时掩码覆盖（DOWN 且不能滚 → 尾派发失败回 Standing）。
+            // ROM 07:CC36 `SamusStand`：DOWN 无条件把目标 status 置 3（Rolling），
+            // 是否保留由物理后尾 `SetSamusRoll`（07:D0B5）按 `MORPH && accel_y==0`
+            // 判定；目标选择阶段不得预判 `can_enter_roll()`，否则落地帧会晚 1 帧。
             let target = if moving {
                 PlayerAction::Running
-            } else if held.down && self.can_enter_roll() {
+            } else if held.down {
                 PlayerAction::Rolling
-            } else if held.up && !held.down {
+            } else if held.up {
                 PlayerAction::AimingUp
             } else {
                 PlayerAction::Standing
@@ -598,11 +601,9 @@ impl Player {
             self.facing = Facing::Left;
             target = PlayerAction::Running;
         } else if held.down {
-            target = if self.can_enter_roll() {
-                PlayerAction::Rolling
-            } else {
-                PlayerAction::Standing
-            };
+            // 同 `SamusStand`：`SamusPntUp`（07:D198）尾经 `SetSamusRoll` 07:D0B5；
+            // 先无条件置目标 Rolling，物理后由后置门 `can_enter_roll()` 决定。
+            target = PlayerAction::Rolling;
         }
         let jump = change.jump;
         if fire_triggered(intent) {
@@ -2151,20 +2152,19 @@ mod tests {
         );
         assert_eq!(roll.action, PlayerAction::Standing);
         assert!(first.place_bomb.is_none());
-        let mut guard = 0;
-        while roll.action != PlayerAction::Rolling {
-            let _ = decoder_tick(
-                &mut roll,
-                &layout,
-                &mut dec,
-                Buttons {
-                    down: true,
-                    ..Buttons::none()
-                },
-            );
-            guard += 1;
-            assert!(guard <= 10, "落地后应进入 Rolling");
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        // 前 4 tick（f803–f806）仍在起落/首帧未落地，目标 Rolling 经物理后门退回 Standing。
+        for _ in 0..4 {
+            let _ = decoder_tick(&mut roll, &layout, &mut dec, down);
+            assert_eq!(roll.action, PlayerAction::Standing);
         }
+        // 第 5 tick（f807）物理在本 tick 落到 y=177 并清 accel_y：后置门当帧即 Rolling
+        // （ROM 07:CC36→SetSamusRoll 07:D0B5；oracle f806 standing / f807 rolling）。
+        let _ = decoder_tick(&mut roll, &layout, &mut dec, down);
+        assert_eq!(roll.action, PlayerAction::Rolling);
         assert_eq!(roll.position.y, 177);
         assert_eq!(roll.anim_reset, ANIM_ROLL);
         // 滚球中左右移动：面向 Right（DOWN 首 tick 后 facing 默认 Right，但按 left/right 变化）。
@@ -2280,22 +2280,18 @@ mod tests {
         let tick = decoder_tick(&mut p, &layout, &mut dec, down_shoot);
         assert!(tick.fire.is_some());
         assert_eq!(tick.place_bomb, None);
-        // 物理后 SetSamusRoll 门：首帧从 y=176 下落，暂为 Standing；落地后的下一帧滚球。
+        // 物理后 SetSamusRoll 门：首帧从 y=176 下落，暂为 Standing；落地帧（第 5 tick）当帧滚球。
         assert_eq!(p.action, PlayerAction::Standing);
-        let mut guard = 0;
-        while p.action != PlayerAction::Rolling {
-            let _ = decoder_tick(
-                &mut p,
-                &layout,
-                &mut dec,
-                Buttons {
-                    down: true,
-                    ..Buttons::none()
-                },
-            );
-            guard += 1;
-            assert!(guard <= 10, "落地后应进入 Rolling");
+        let down_held = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        for _ in 0..4 {
+            let _ = decoder_tick(&mut p, &layout, &mut dec, down_held);
+            assert_eq!(p.action, PlayerAction::Standing);
         }
+        let _ = decoder_tick(&mut p, &layout, &mut dec, down_held);
+        assert_eq!(p.action, PlayerAction::Rolling);
 
         // 稳定到滚球地面（radiusY=8 → y=184）。
         for _ in 0..40 {
@@ -2778,6 +2774,41 @@ mod tests {
             ..Buttons::none()
         };
         let _ = no_morph.tick(&plain_intent(down_up, down_up), &layout);
+        assert_eq!(no_morph.action, PlayerAction::Standing);
+        assert_eq!(no_morph.anim_reset, ANIM_STAND);
+    }
+
+    #[test]
+    fn aiming_up_down_uses_post_physics_roll_gate_without_one_frame_gap() {
+        let layout = floor_room();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let mut dec = InputDecoder::new();
+        // `SamusPntUp` 与 `SamusStand` 同构：tick 开始时 accel_y!=0 但物理本 tick
+        // 落地清 0 时，后置 `can_enter_roll()` 必须当帧转 Rolling（不得预筛为 Standing）。
+        let mut landing = Player::new_ready();
+        landing.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        landing.action = PlayerAction::AimingUp;
+        landing.physics_active = true;
+        landing.position.y = 177;
+        landing.accel_y = FALL_ACCEL;
+        landing.velocity_y.set_int(1);
+        let intent = dec.decode(down);
+        let _ = landing.tick(&intent, &layout);
+        assert_eq!(landing.accel_y, 0, "tick 内物理落地清 accel_y");
+        assert_eq!(landing.action, PlayerAction::Rolling);
+
+        // 无 MORPH：DOWN 目标为 Rolling，但物理后后置门不成立必须回 Standing
+        //（防删 `tick_aiming_up` 后置门却仍 pass 的盲区）。
+        let mut no_morph = Player::new_ready();
+        no_morph.action = PlayerAction::AimingUp;
+        no_morph.physics_active = true;
+        no_morph.position.y = 177;
+        let mut dec2 = InputDecoder::new();
+        let intent2 = dec2.decode(down);
+        let _ = no_morph.tick(&intent2, &layout);
         assert_eq!(no_morph.action, PlayerAction::Standing);
         assert_eq!(no_morph.anim_reset, ANIM_STAND);
     }
