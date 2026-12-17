@@ -462,8 +462,8 @@ impl Sim {
   - 明确未替代项（滚动/敌人/伤害/音频/密码/Continue/结局/弹体飞行）留待后续切片。
 - [x] Step 2: 运行出口门禁并记录读数：`python3 gates/cli.py check`（全部 PASS/FAIL/SKIP 显式）；`python3 gates/cli.py l4`；`python3 gates/cli.py all`（如实记录既存失败，不掩盖）；`cargo test --workspace`；`python3 tools/contract/run.py check`、`selftest`、`pytest tools/tests/test_contract_*.py`；4 个 s1 场景 `run --kernel modern --runs 3` 均 match；`--kernel legacy` 既有 12 场景读数不变。
 - [x] Step 3: 写 finding 的入口验收节 + 各 WP 复核 verdict 记录（各 WP verifier 身份/范围/结论），更新 spec 状态行（未提交，供复核）。
-- [ ] Step 4: 派 `v-stage1-exit` 独立 verifier（证伪立场）按规格 §8 出口 6 条逐条复核（4 s1 T2 全绿、两门禁 PASS/新 crate 零命中/基线不增、旧核心/门禁/L4 smoke 不回退、截图诊断 sha、WP 复核记录真实、退役账本/规划更新）；要求 verdict=pass，且核对其结论与仓库证据一致。
-- [ ] Step 5: 若出口复核 fail → 修并重派；pass 后提交 `docs(stage1): 阶段 1 竖切收口与出口记录`，并向用户汇报阶段 1 完成读数与遗留项（不得把未实现的阶段 1 非范围项写为完成）。
+- [x] Step 4: 派 `v-stage1-exit` 独立 verifier（证伪立场）按规格 §8 出口 6 条逐条复核（4 s1 T2 全绿、两门禁 PASS/新 crate 零命中/基线不增、旧核心/门禁/L4 smoke 不回退、截图诊断 sha、WP 复核记录真实、退役账本/规划更新）；要求 verdict=pass，且核对其结论与仓库证据一致。
+- [x] Step 5: 若出口复核 fail → 修并重派；pass 后提交 `docs(stage1): 阶段 1 竖切收口与出口记录`，并向用户汇报阶段 1 完成读数与遗留项（不得把未实现的阶段 1 非范围项写为完成）。
 
 ---
 

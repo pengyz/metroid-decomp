@@ -85,7 +85,7 @@
 - 检查点值核对（非空洞）：`s1-title-start` f100/300/350 title (0,0)、f362/400 game (128,176)；`s1-walk` f362/400 health=768 (128,176)、f805=(129,177)、f810/f900=(134,177)；`s1-jump` f900 事件 `player_jumped{player_status:2}` 且 pos=(128,176)、f901 y=172、f920 y=147、f960=(128,177)；`s1-shoot` f950 事件 `player_shot{}`、f950 y=176、f953/f960 y=177；四场景 f351 均 `game_mode_changed{mode:game}`；无 `world.room`/`room_entered` 观测。Step 2 无首分歧需修正（未改比较器/场景/旧路径）。
 - Step 3 旧内核回归（`--kernel legacy --runs 1 --out-root /tmp/s1-legacy`）：`s1-title-start`、`s1-jump`、`s1-shoot` 为 `pass (match)`；`s1-walk` 为 `fail (diverge) state_mismatch player.position_x f810 expected 134 actual 137`。独立证据：`348fcb8b`（Task 7 前）二进制在同场景同 sched 下输出的 impl JSONL 与当前 `--kernel legacy` 输出文件 sha256 完全相同（`110f4916ded8683db1e6351f6f2ad6e96dedac8d26056bf425c5a6f3134fe03b`），且 Task 7 diff 只新增 `--kernel` 解析/现代分支、不改 legacy tick 语义 → legacy s1-walk 偏差为旧核心既有读数，非 Task 7/8 引入；modern 与 oracle 对齐（134）。旧核心冻结，不修，结论登记为既有偏差。
 - Step 5：`cargo test --workspace` 1616 passed / 1 ignored（基线 1616 不变）；`pytest tools/tests/test_contract_*.py` 99 passed；`run.py selftest` 98 passed / 1 deselected；`run.py check` 通过（9 字段/11 事件/16 场景/0 容差）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`cargo fmt --check -p game-domain -p game-sim -p game-present` 通过、新文件 `modern.rs` rustfmt 通过（本步仅做新 crate/新代码格式化：`game-domain/{input,room}.rs`、`game-present/src/lib.rs`、`game-sim/src/{content,flow,player,sim}.rs`、`modern.rs`，不改旧代码；旧 `game-core` 等既有 fmt 差异不处理）。
-- 独立复核（Step 6，`v-wp12-s1`，独立 worktree `/tmp/v-wp12-s1` @ `25e7b07e` + `/tmp/task8-working.patch`；只读，2016-12-17）：**VERDICT: pass，无阻断**。独立重采 oracle 四场景（`validate_stream` 0 错、帧数 400/900/960/960、oracle shas 与 findings 一致）；独立跑 `run.py run <id> --kernel modern --runs 3` 四场景全 `pass/match`、`first_divergence=None`、每侧 3 跑唯一 sha 与 findings impl shas 一致；独立打印检查点值与事件非空洞；legacy 回归 title/jump/shoot match、walk f810 x=137（以 `348fcb8b` 二进制复现 `110f4916…`，与当前 legacy 一致，Task 7 diff 不改 legacy tick）；workspace 1616 passed/1 ignored、pytest 99、selftest 98/1、run.py check、gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、architecture strict=0；确认 8 个 `.rs` 改动均为纯 rustfmt、无比较器/场景/oracle/阈值/测试删除；错误路径（非法 kernel/非 headless/legacy-only 参数/缺 sched/未知字段事件/`--contract-shots`）均 rc=2 显式报错；变异抽验（mode_name Game→title、health_raw 非 BCD、A/B 位交换、锁 440→439、删 prev_held 更新）均被单测+契约/契约层至少一层捕获。非阻断：Task 8 Files 列表可补全实际格式化的新 crate 文件；`--contract-shots` 未实现但 run.py 透传时 rc=2 显式报错（Task 9 范围，验收命令暂勿用）；modern 单测缺资产静默早退；compare 不校验 header emitter；`buttons_from_pad`/`prev_held` 单测盲点由契约对比兜底；main.rs 先无条件 init pack/CoreDriver；Task 5/6 遗留记录债。WP1.2（开机/标题/开始）与 WP1.3（第一房间移动/跳跃/射击 + T2 全绿）**均可判完成**（复核记录随 Task 8 提交入库；完成闭环需 Step 7 提交）。
+- 独立复核（Step 6，`v-wp12-s1`，独立 worktree `/tmp/v-wp12-s1` @ `25e7b07e` + `/tmp/task8-working.patch`；只读，2026-12-17）：**VERDICT: pass，无阻断**。独立重采 oracle 四场景（`validate_stream` 0 错、帧数 400/900/960/960、oracle shas 与 findings 一致）；独立跑 `run.py run <id> --kernel modern --runs 3` 四场景全 `pass/match`、`first_divergence=None`、每侧 3 跑唯一 sha 与 findings impl shas 一致；独立打印检查点值与事件非空洞；legacy 回归 title/jump/shoot match、walk f810 x=137（以 `348fcb8b` 二进制复现 `110f4916…`，与当前 legacy 一致，Task 7 diff 不改 legacy tick）；workspace 1616 passed/1 ignored、pytest 99、selftest 98/1、run.py check、gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、architecture strict=0；确认 8 个 `.rs` 改动均为纯 rustfmt、无比较器/场景/oracle/阈值/测试删除；错误路径（非法 kernel/非 headless/legacy-only 参数/缺 sched/未知字段事件/`--contract-shots`）均 rc=2 显式报错；变异抽验（mode_name Game→title、health_raw 非 BCD、A/B 位交换、锁 440→439、删 prev_held 更新）均被单测+契约/契约层至少一层捕获。非阻断：Task 8 Files 列表可补全实际格式化的新 crate 文件；`--contract-shots` 未实现但 run.py 透传时 rc=2 显式报错（Task 9 范围，验收命令暂勿用）；modern 单测缺资产静默早退；compare 不校验 header emitter；`buttons_from_pad`/`prev_held` 单测盲点由契约对比兜底；main.rs 先无条件 init pack/CoreDriver；Task 5/6 遗留记录债。WP1.2（开机/标题/开始）与 WP1.3（第一房间移动/跳跃/射击 + T2 全绿）**均可判完成**（复核记录随 Task 8 提交入库；完成闭环需 Step 7 提交）。
 
 ### Task 9（WP1.4 中性场景 → 保真呈现后端；`117507a9`，父 `1a1a57a7`，`wp1-task9-draft`）
 
@@ -123,7 +123,7 @@
 | WP1.3 第一房间玩家动作 | Task 3 `731cebc2`；Task 5 `31c368c2`；Task 6 `1a8ef01b` | `v-wp13-content`、`v-wp13-player`、`v-wp12-sim` | pass（`content`/`player` 首轮 fail、修复复审 pass；无阻断） | 本文件 Task 3/Task 5/Task 6 节 |
 | WP1.2/WP1.3 契约收口 | Task 8 `1a1a57a7` | `v-wp12-s1` | pass（无阻断） | 本文件 Task 8 节 |
 | WP1.4 保真呈现后端 | Task 9 `117507a9`；收口 `2b73e6b2` | `v-wp14` | pass（无阻断；8 项非阻断已记录） | 本文件 Task 9 节 |
-| WP1.5 阶段 1 出口 | Task 10（本文件/账本/规划/规格更新） | `v-stage1-exit` | 待复核（Task 10 Step 4） | — |
+| WP1.5 阶段 1 出口 | Task 10（本文件/账本/规划/规格更新） | `v-stage1-exit` | pass（无阻断；非阻断建议已登记） | 本文件「出口独立复核」节 |
 
 ### 出口验收读数（2026-12-17；HEAD `2b73e6b2` + Task 10 文档改动）
 
@@ -140,7 +140,7 @@
 
 - `python3 gates/cli.py check` → **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（无静默 SKIP；`architecture-boundary` strict=0/legacy=2058/baseline=684/allowlist=0；`dependency-direction` violations=0；`rust-tests` 1622=基线 1622；`no-env-hooks` PASS；`l4`/`visual-diff` 为慢层显式 SKIP）。
 - `python3 gates/cli.py l4` → **PASS**：172 格（match 21 / diff 151 / blocked 0），与阶段 0 相同、无回退。
-- `python3 gates/cli.py all` → SUMMARY 同上，**退出码 1**；唯一失败为既有 SELFTEST `T1⑥ 真仓库现态`（14 个 sidecar 中 `0xCB96` 等 addr 不在触达清单；既有项，本次未改 `analysis/`）；TOLERATED 为既有 `trace-diff`/`l3-samus-move3` 缓存 0 字节。如实记录，不掩盖。
+- `python3 gates/cli.py all` → SUMMARY 同上，**退出码 1**；唯一失败为既有 SELFTEST `T1⑥ 真仓库现态`（14 个 sidecar 中 `0xCB96` 不在触达清单、`0xCBAC` 条目陈旧；既有项，本次未改 `analysis/`）；TOLERATED 为既有 `trace-diff`/`l3-samus-move3` 缓存 0 字节。如实记录，不掩盖。
 - 缺省 legacy 回归：对 11 个既有 T2 场景以 `run.py run <id> --kernel legacy --runs 1 --skip-oracle --build 0bc53ecb` 复跑，`status`/首分歧/`not_covered` 与 `docs/findings/presentation-contract-baseline.md` §2 逐项一致，且 oracle/impl 流 sha256 与该报告 §2.1 表逐字相同；`t1-any-6725m` legacy `--runs 1 --skip-oracle` 实测 `diverge`（首分歧 `game_mode_changed@18`；阶段 0 未跑 T1 impl，非回归）。
 - 截图诊断：见 Task 9 节（20 张 184320 B，sha 已由 `v-wp14` 独立复算一致）。
 - 门禁/基线：`rust_test_count` 基线 1622；architecture legacy 快照 2058 命中 / 基线 684 / 白名单 0；无新白名单或阈值放宽。
@@ -152,5 +152,25 @@
 - `v-wp14` 非阻断 8 项（Task 9 节）：资产绑定渲染路径测试盲区（删 `SAMUS` 装载/调色板 bank 写错时单测与契约均不捕获）、`--contract-shots` 缺值/空串时静默忽略、`checkpoints` 解析与 main 拒绝路径测试不足、`build_scene` 调色板失败静默回退、`RoomLayout.palette` 暂无消费者、`main.rs:261` 新增长行未 rustfmt、注释细节。复核通过后未改代码，留待后续处理。
 - `v-wp12-modern` 非阻断（Task 7 节）：`main.rs` 在 modern 分支前无条件 `pack::init_from_env()`/`CoreDriver::new()`（modern 不 tick 旧 driver，无行为分叉，属顺序债务）；compare 不校验 header emitter；`buttons_from_pad`/`prev_held` 单测盲点由契约对比兜底。
 - 既有环境项：`gates/cli.py all` 的 SELFTEST `T1⑥` 失败与 TOLERATED `trace-diff` 均为阶段 1 前既有；`cargo fmt --check` 全仓受既有旧代码阻断（只格式化新 crate/新代码，记录于 Task 8/9 节）。
-- 阶段 1 出口独立复核：**待 `v-stage1-exit`（Task 10 Step 4）**。
+- 阶段 1 出口独立复核：**已通过**（`v-stage1-exit`，见下节）。
+
+### 出口独立复核（`v-stage1-exit`，Task 10 Step 4，2026-12-17）
+
+- 对象：提交 `9c0eb2e2`（父 `2b73e6b2`），独立 worktree `/tmp/v-stage1-exit`（只读；忽略路径链入 `rom/`、`assets/`、`movies/`）。复核期间只读访问主仓库，未修改被跟踪文件。
+- **VERDICT: pass，无阻断**。逐条独立核验（不复述文档）：
+  - 提交完整性：10 个实现/复核提交（574148e7、607c3d05、731cebc2、e83f1e7c、31c368c2、1a8ef01b、6a6ecc25、1a1a57a7、117507a9、2b73e6b2）均为 9c0eb2e2 祖先；`git show --stat 9c0eb2e2` 仅 5 个文档（+94/-5）；草稿对象存在；文档任务序号、退役账本 §9.1–§9.3、规格 §10、规划 §4.1 与提交/代码一致；Task 10 Steps 1–3 已勾、4–5 未勾，findings 中未提前写成已通过。
+  - 测试/契约：`cargo test --workspace` **1622 passed / 0 failed / 1 ignored**；`pytest tools/tests/test_contract_*.py` **99 passed**；`run.py selftest` **98 passed / 1 deselected**；`run.py check` RC=0（9 字段 / 11 事件 / 16 场景 / 0 容差；mapping_version=`4435802f…e394`）。
+  - s1 四场景：独立重采 oracle 后运行 `run.py run <id> --kernel modern --runs 3`（默认 build，约 3m0.7s）全 `pass (match)`、`first_divergence=None`、`not_covered=[]`，每侧 3 次唯一流 sha 与对外表格逐字一致（oracle/impl：title `1d68ea71…`/`51b9bfda…`；walk `416a5e8e…`/`cbfbc2d8…`；jump `6c9f4659…`/`86b64b3f…`；shoot `526f88c9…`/`50053ae3…`）；实读双侧流核验检查点：title f100/300/350 title (0,0)、f351 `game_mode_changed{mode:game}`、f362/400 (128,176)；walk f805 (129,177)、f810/f900 (134,177)；jump f900 `player_jumped{player_status:2}` y=176、f901 (128,172)、f920 (128,147)、f960 (128,177)；shoot f950 `player_shot{}` y=176、f953/f960 (128,177)。
+  - 截图诊断：20 张 `.rgb` 均 184320 B，sha 独立复算与 Task 9 表一致；title 重跑 5 张逐字节相同；独立像素差异（非空洞）：title f100/f350 0 px，f350→f362 55 px，walk f800→f810 107 px，jump f920→f960 108 px，shoot f950→f960 40 px；标题帧 4 色、游戏帧 7 色。
+  - 门禁：`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`rust-tests` 1622=基线；`architecture-boundary` strict=0/legacy=2058/baseline=684/allowlist=0；`dependency-direction` violations=0；`no-env-hooks` PASS；`l4` PASS 172 格（match 21 / diff 151 / blocked 0，与阶段 0 相同）；`all` RC=1，唯一失败既有 SELFTEST `T1⑥`（14 条 `0xCB96` + `0xCBAC` 条目陈旧；主树 `shots_rust/matrix.json` 早于阶段 1，阶段 1 未改门禁判定逻辑/game-core ⇒ 非本次引入）；TOLERATED `trace-diff`/`l3-samus-move3` 既有。全仓 `cargo fmt --check` 既有旧文件阻断已披露；新 crate 与 present.rs/modern.rs 检查通过。
+  - legacy 缺省：新采/复用 oracle 复跑 11 个既有 T2 场景（`--kernel legacy --runs 1 --build 0bc53ecb`，约 4m49.6s），status/首分歧/not_covered 与 22 条流 sha 与阶段 0 基线报告逐项一致；`t1-any-6725m` legacy `diverge` 首分歧 `event_mismatch game_mode_changed@18`（oracle 5 事件帧 `[5998,9072,14156,17549,25571]` vs impl `[18,4432,…]`），阶段 0 未跑 T1 impl，非回归；legacy 路径代码未变。
+  - 过程真实性：各 WP verdict 与首轮 fail→修复→复审记录、提交正文一致；未实现范围（滚动/房间切换/敌人/音频/密码/Continue/结局/T1 等）在规格 §10、账本 §9.2、规划 §4.1、findings 中明确声明；反例抽查（给 s1-title-start 增加 checkpoint=1 后运行 → `diverge state_mismatch player.position_x@1 expected 255 actual 0`）证明比较器/检查点非恒绿。
+- 非阻断建议（登记，不阻断出口；后续处理）：
+  1) 已在本节改正的笔误：原 line 88「2016-12-17」→「2026-12-17」；
+  2) verifier 命名历史差异：计划 Task 4 Step 4 写 `v-wp12-flow`，findings/规划用 `v-wp12-flow2`（建议后续统一命名）；
+  3) T1⑥ 既有失败描述已补 `0xCBAC` 陈旧条目；
+  4) 流程建议：规格/规划状态行「已完成」与 Task 10 的 Step 4–5 勾选/verdict 记录宜在同一次收口提交后一起生效，避免出现「待复核」与「已完成」并存的状态窗口；
+  5) `main.rs` 文档行号 `:261` 与实际新增长行（~258/262）略有偏差；modern 分支前仍无条件构造旧 `CoreDriver`/资产包（不 tick，属顺序债务，已披露）；
+  6) `s1-walk` f351 `player.health` oracle=65535 vs impl=0 的非 checkpoint 差异已由 `v-wp12-sim` 记录，建议后续切片保持记录。
+- 未执行项（非阻断，原因如 verifier 报告）：`gates/cli.py visual`/`check --full`（非阶段 1 出口要求）；生产代码变异测试（只读约束，替代以反例+单测审阅+像素差异实测）；T1 oracle 未重采（使用主树既有 oracle.jsonl 并核对 input sha/事件计数；`--skip-oracle`）。
 
