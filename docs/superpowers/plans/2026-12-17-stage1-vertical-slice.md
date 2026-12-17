@@ -297,8 +297,8 @@ impl Player {
 - [x] Step 1: 写上述失败测试（合成房间 + probe 轨迹常量）。
 - [x] Step 2: 实现 `player.rs`（Q8.8 定点/积分器语义、碰撞、事件沿）。
 - [x] Step 3: `cargo test -p game-sim`；`python3 gates/cli.py check`；`cargo test --workspace`（基线更新如需）。
-- [ ] Step 4: 派 `v-wp13-player` 独立复核 Task 5（物理/碰撞/测试真实性，优先查 oracle 序列与 8px 门）；verdict=pass 才继续。
-- [ ] Step 5: 提交 `feat(sim): 第一房间玩家移动/跳跃/射击语义与静态碰撞`。
+- [x] Step 4: 派 `v-wp13-player` 独立复核 Task 5（物理/碰撞/测试真实性，优先查 oracle 序列与 8px 门）；verdict=pass 才继续。
+- [x] Step 5: 提交 `feat(sim): 第一房间玩家移动/跳跃/射击语义与静态碰撞`。
 
 ---
 

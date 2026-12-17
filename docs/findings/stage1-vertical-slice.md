@@ -38,3 +38,15 @@
 - 读数：`cargo test -p game-sim` 20 passed（flow 7 + content 13）；`cargo test --workspace` 1590 passed（+7 测试，基线 1583→1590）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture-boundary strict_hits=0 legacy_hits=2058；dependency-direction crates=12 edges=17 path_edges=12 violations=0；rust_test_count 1590/1590；trace-diff 既有 TOLERATED `l3-samus-move3`）。
 - 复核要点：相位常量 7/7/3/2/207 与 oracle f1..7…f312..350 对齐；下一 tick 前进/同 tick shortcut/StartTransition 2 tick/StartMenu 仅确认一次/PowerOn 忽略 START 均核对；7 项变异（INTRO_FADE 207→206、shortcut 延后、PowerOn shortcut、StartMenu 无 START、去沿判定、去 started latch、START_TRANSITION 2→1）全被测试捕获。
 - 计划 Task 4 Steps 1–5 勾选（Step 4/5 在 verdict=pass 后记账）。
+
+## WP1.3（Task 5 玩家移动 / 跳跃 / 射击语义与静态碰撞）
+
+### Task 5 `31c368c2`（父 `b038434b`，`wp1-task5-draft`）
+
+- 独立 verifier `v-wp13-player` 复核：
+  - 首轮（`1810bcc8`）**VERDICT: fail**（4 个测试缺口：变高跳 `>=32` 阈值未钉住——既有测试因激活 tick 残留小数部跳过 32 且只比 `held_min < released_min`；未对齐像素不查撞测试使用 row23 可走房间无法区分是否查询；START/SELECT 不激活物理无测试；跑跳落地回 Running 无断言，测试名实不符）。非阻断：提交消息 tests 计数应为 player 11（workspace 1601 与 +11 对 allocations 一致）、Evidence 指向不存在的 `analysis/contract/s1-*` 帧读数（实际 A 级证据为 `analysis/contract/boot-title-start/oracle.jsonl` 108 帧平移与 `crates/game-core/src/samus/physics.rs:1748`）。
+  - 修复（`31c368c2`，仅测试与基线变更，生产代码哈希不变）：补 `variable_jump_cuts_exactly_at_32_pixels_of_rise`（shoot@362 激活落地 → jump 900..=909 → f909 y=145 且 `jump_displacement==32` → f910 松开本 tick 不位移）、`start_and_select_do_not_activate_physics`、`unaligned_rise_pixel_does_not_query_collision`（row18 固实）、`unaligned_horizontal_pixels_do_not_query_collision`（col16/col14 固实），并把 `unaligned_fall_pixel_does_not_query_collision` 改为 row23/24 固实（y 落 177）、`running_jump_does_not_emit_jumped_and_lands_back_to_running` 改为 right 持续按住并在落地 tick f914 断言 `(y, action)==(177, Running)`；提交消息更正为 player 15 tests / workspace 1605，并改写 Evidence 指针。
+  - 复审（`31c368c2`）**VERDICT: pass（无阻断）**：7 组变异全部命中（两处 `>=VARIABLE_JUMP_THRESHOLD`→`>`；向下循环+内部两门、向上循环+内部两门、左/右门分别拆；`has_control_input` 加 start/select；跑跳落地后强制 Standing 变红）。向上门是循环与 `check_move_up` 两道等价模 8 保护，任一层保留均满足“未对齐不查询”，属冗余保护非语义漏洞。
+- 读数：`cargo test -p game-sim` 35 passed（player 15）；`cargo test --workspace` 1605 passed / 1 ignored；基线 `rust_test_count` 1601→1605（+4；无回退，既有 crate 全部保持通过）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture-boundary strict_hits=0 legacy_hits=2058 baseline=684 allowlist=0；dependency-direction crates=12 edges=17 path_edges=12 violations=0；trace-diff 既有 TOLERATED `l3-samus-move3`）；`analysis/contract/boot-title-start/oracle.jsonl` f913 x=129、f918 x=134、f925 x=143、f927 x=145、f958 x=191、f960 x=194 经 108 帧平移对应 s1-walk f805/f810/f817/f819/f850/f852，与 `physics.rs:1748` `defer_if_load_consumed` 一致。
+- 计划勾选：Task 5 Steps 1–5 已勾选（Step 4/5 在 verdict=pass 后记账）。
+- 非阻断记录：`shoot` 松开后再次按下的重按沿缺测试；`player.rs:39 ANIM_SALTO=32` 与旧核心 `0x20 JumpFire`/旧 `Salto=0x0E` 有语义偏差且空中转向/动画门与旧 `handler.rs:152-174` 不完全一致（当前 `anim_reset` 私有未渲染，接入动画/渲染前修正或登记）；s1-walk 194 证据来自 boot-title-start oracle 108 帧平移而非直接 s1-walk 采集（Task 7 建正式 s1 场景后补直接采集闭合）；`gates/cli.py check` 12.8s 提示 `rust-tests`/`trace-diff` 未列入 `SLOW_GATES`。
