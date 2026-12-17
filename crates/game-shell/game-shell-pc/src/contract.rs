@@ -24,7 +24,26 @@ pub const SCHEMA_VERSION: &str = "presentation-contract-v1";
 /// 观测 profile（保真期固定）。
 pub const PROFILE: &str = "fidelity";
 /// 事件产生顺序固定：与 `tools/contract/oracle_adapter.py::_EVENT_ORDER` 逐项相同。
-pub(crate) const EVENT_ORDER: [&str; 11] = [
+pub(crate) const EVENT_ORDER: [&str; 15] = [
+    "ending_reached",
+    "game_mode_changed",
+    "area_changed",
+    "room_entered",
+    "player_jumped",
+    "player_shot",
+    "player_beam_fired",
+    "player_missile_fired",
+    "player_bomb_placed",
+    "player_damaged",
+    "player_died",
+    "enemy_killed",
+    "item_collected",
+    "sfx_triggered",
+    "password_submitted",
+];
+
+/// 阶段 0/1 legacy 内核支持的 11 个事件（新 4 个为 `--kernel modern` 扩展）。
+const LEGACY_EVENT_ORDER: [&str; 11] = [
     "ending_reached",
     "game_mode_changed",
     "area_changed",
@@ -38,8 +57,31 @@ pub(crate) const EVENT_ORDER: [&str; 11] = [
     "password_submitted",
 ];
 
-/// 本实现支持的观察字段（与 `data/contract/observation_map.json` v1 的 9 个字段一致）。
-const OBSERVED_FIELDS: [&str; 9] = [
+/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个）。
+const OBSERVED_FIELDS: [&str; 19] = [
+    "flow.mode",
+    "flow.title_routine",
+    "flow.ending_kind",
+    "flow.at_ending",
+    "player.health",
+    "player.position_x",
+    "player.position_y",
+    "player.action",
+    "player.facing",
+    "player.gear",
+    "player.missiles",
+    "player.max_missiles",
+    "player.missile_mode",
+    "player.invulnerable",
+    "player.projectile_0",
+    "player.projectile_1",
+    "player.projectile_2",
+    "world.area",
+    "world.room",
+];
+
+/// legacy 内核（`ContractObserver`）支持的观察字段（不含阶段 2 S1 扩展）。
+const LEGACY_OBSERVED_FIELDS: [&str; 9] = [
     "flow.mode",
     "flow.title_routine",
     "flow.ending_kind",
@@ -305,6 +347,14 @@ pub fn parse_json(text: &str) -> Result<JsonValue, String> {
 
 // ---- 场景规格与观测 ----
 
+/// 场景 `provisions` 条目：在本地帧 `frame` 的 `tick` 之前写入语义状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provision {
+    pub frame: u32,
+    pub name: String,
+    pub value: i64,
+}
+
 /// Rust 侧读取的场景规格（`scenario_case` 帧范围须由规范化的场景清单显式给出）。
 #[derive(Debug, Clone)]
 pub struct ScenarioSpec {
@@ -320,6 +370,8 @@ pub struct ScenarioSpec {
     pub observe_events: Vec<String>,
     /// 检查点帧（场景帧号，1-based）；契约截图诊断用。
     pub checkpoints: Vec<u32>,
+    /// 场景 `provisions`（本地帧 tick 前写入的语义状态；仅 `--kernel modern` 消费）。
+    pub provisions: Vec<Provision>,
 }
 
 fn required_str<'a>(obj: &'a JsonValue, key: &str, ctx: &str) -> Result<&'a str, String> {
@@ -349,6 +401,68 @@ fn string_list(obj: &JsonValue, key: &str, ctx: &str) -> Result<Vec<String>, Str
             .as_str()
             .ok_or_else(|| format!("{ctx} 的 {key}[{i}] 必须是字符串"))?;
         out.push(s.to_string());
+    }
+    Ok(out)
+}
+
+fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Result<Vec<Provision>, String> {
+    let Some(arr) = sc.get("provisions") else {
+        return Ok(Vec::new());
+    };
+    let Some(items) = arr.as_array() else {
+        return Err(format!("{ctx} 的 provisions 必须是数组"));
+    };
+    if kind == "movie_slice" && !items.is_empty() {
+        return Err(format!("{ctx} 是 movie_slice，provisions 必须为空或省略"));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    let mut seen: Vec<(u32, String)> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let Some(_) = item.as_object() else {
+            return Err(format!("{ctx} 的 provisions[{i}] 必须是对象"));
+        };
+        let frame_value = item
+            .get("frame")
+            .ok_or_else(|| format!("{ctx} 的 provisions[{i}] 缺整数字段 frame"))?;
+        let frame = match frame_value {
+            JsonValue::Num(n) if *n >= 1 && *n <= end_frame as i64 => *n as u32,
+            _ => {
+                return Err(format!(
+                    "{ctx} 的 provisions[{i}].frame 必须是 1..={end_frame} 的整数"
+                ))
+            }
+        };
+        let name = item
+            .get("name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("{ctx} 的 provisions[{i}].name 必须是字符串"))?
+            .to_string();
+        let value = match item.get("value") {
+            Some(JsonValue::Num(n)) => *n,
+            _ => return Err(format!("{ctx} 的 provisions[{i}].value 必须是整数")),
+        };
+        let ok = match name.as_str() {
+            "gear" | "missiles" | "max_missiles" => (0..=255).contains(&value),
+            "health" => (0..=999).contains(&value),
+            "missile_mode" => (0..=1).contains(&value),
+            _ => {
+                return Err(format!(
+                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode）"
+                ))
+            }
+        };
+        if !ok {
+            return Err(format!(
+                "{ctx} 的 provisions[{i}].value={value} 超出 {name} 的合法范围"
+            ));
+        }
+        if seen.iter().any(|(f, n)| *f == frame && *n == name) {
+            return Err(format!(
+                "{ctx} 的 provisions 重复条目（frame={frame}, name={name}）"
+            ));
+        }
+        seen.push((frame, name.clone()));
+        out.push(Provision { frame, name, value });
     }
     Ok(out)
 }
@@ -424,6 +538,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
             out
         }
     };
+    let provisions = parse_provisions(sc, &ctx, end_frame, kind)?;
     let build = sc
         .get("build")
         .and_then(|v| v.as_str())
@@ -441,6 +556,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
         observe_fields,
         observe_events,
         checkpoints,
+        provisions,
     })
 }
 
@@ -794,6 +910,28 @@ impl ContractObserver {
         input_sha256: String,
         out_path: &Path,
     ) -> io::Result<Self> {
+        for f in &scenario.observe_fields {
+            if !LEGACY_OBSERVED_FIELDS.contains(&f.as_str()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("legacy 内核不支持观察字段 {f:?}（阶段 2 S1 扩展需 --kernel modern）"),
+                ));
+            }
+        }
+        for e in &scenario.observe_events {
+            if !LEGACY_EVENT_ORDER.contains(&e.as_str()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("legacy 内核不支持观察事件 {e:?}（阶段 2 S1 扩展需 --kernel modern）"),
+                ));
+            }
+        }
+        if !scenario.provisions.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "legacy 内核不支持 provisions（需 --kernel modern）",
+            ));
+        }
         if let Some(parent) = out_path.parent() {
             if !parent.as_os_str().is_empty() {
                 std::fs::create_dir_all(parent)?;
@@ -851,6 +989,7 @@ mod tests {
             observe_fields: vec!["flow.mode".into()],
             observe_events: vec![],
             checkpoints: vec![],
+            provisions: vec![],
         }
     }
 
@@ -867,6 +1006,7 @@ mod tests {
             observe_fields: vec!["flow.mode".into(), "world.area".into(), "player.health".into()],
             observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
             checkpoints: vec![2, 4],
+            provisions: vec![],
         }
     }
 
@@ -900,6 +1040,10 @@ mod tests {
                 "room_entered",
                 "player_jumped",
                 "player_shot",
+                "player_beam_fired",
+                "player_missile_fired",
+                "player_bomb_placed",
+                "player_damaged",
                 "player_died",
                 "enemy_killed",
                 "item_collected",
@@ -993,6 +1137,99 @@ mod tests {
         assert!(load_scenario(&path, "badckpt").is_err());
         assert!(load_scenario(&path, "missing").is_err());
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn load_scenario_parses_and_validates_provisions() {
+        let path: PathBuf = std::env::temp_dir().join(format!(
+            "contract_scenarios_prov_{}.json",
+            std::process::id()
+        ));
+        let body = r#"{"scenarios":[
+            {"id":"ok","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":10},
+             "observe_fields":["player.gear","player.projectile_0","player.action"],
+             "observe_events":["player_beam_fired","player_damaged"],
+             "provisions":[
+               {"frame":3,"name":"gear","value":255},
+               {"frame":3,"name":"health","value":300},
+               {"frame":10,"name":"missile_mode","value":1},
+               {"frame":10,"name":"max_missiles","value":255},
+               {"frame":10,"name":"missiles","value":0}
+             ]},
+            {"id":"movieprov","input":{"kind":"movie_slice","file":"f","start_frame":1,"end_frame":2},
+             "observe_fields":["player.gear"],
+             "provisions":[{"frame":1,"name":"gear","value":1}]},
+            {"id":"f0","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[{"frame":0,"name":"gear","value":1}]},
+            {"id":"fend","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[{"frame":5,"name":"gear","value":1}]},
+            {"id":"boolv","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"gear","value":true}]},
+            {"id":"range","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"health","value":1000}]},
+            {"id":"unknown","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"lives","value":1}]},
+            {"id":"dup","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":[
+               {"frame":1,"name":"gear","value":1},{"frame":1,"name":"gear","value":2}]},
+            {"id":"notarr","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"provisions":{"frame":1}}
+        ]}"#;
+        std::fs::write(&path, body).unwrap();
+        let spec = load_scenario(&path, "ok").unwrap();
+        assert_eq!(spec.provisions.len(), 5);
+        assert_eq!(spec.provisions[0], Provision { frame: 3, name: "gear".into(), value: 255 });
+        assert_eq!(spec.provisions[4].name, "missiles");
+        assert!(load_scenario(&path, "movieprov").is_err());
+        assert!(load_scenario(&path, "f0").is_err());
+        assert!(load_scenario(&path, "fend").is_err());
+        assert!(load_scenario(&path, "boolv").is_err());
+        assert!(load_scenario(&path, "range").is_err());
+        assert!(load_scenario(&path, "unknown").is_err());
+        assert!(load_scenario(&path, "dup").is_err());
+        assert!(load_scenario(&path, "notarr").is_err());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn legacy_observer_rejects_s2_fields_events_and_provisions() {
+        let out = std::env::temp_dir().join(format!(
+            "contract_legacy_reject_{}.jsonl",
+            std::process::id()
+        ));
+        let mut spec = spec_case();
+        spec.observe_fields = vec!["player.gear".into()];
+        let e = ContractObserver::create(
+            spec,
+            "0".repeat(64),
+            "b".into(),
+            "1".repeat(64),
+            &out,
+        )
+        .err()
+        .unwrap();
+        assert!(e.to_string().contains("--kernel modern"), "{e}");
+        let mut spec = spec_case();
+        spec.observe_events = vec!["player_beam_fired".into()];
+        assert!(ContractObserver::create(
+            spec,
+            "0".repeat(64),
+            "b".into(),
+            "1".repeat(64),
+            &out,
+        )
+        .is_err());
+        let mut spec = spec_case();
+        spec.provisions = vec![Provision { frame: 2, name: "gear".into(), value: 3 }];
+        assert!(ContractObserver::create(
+            spec,
+            "0".repeat(64),
+            "b".into(),
+            "1".repeat(64),
+            &out,
+        )
+        .is_err());
+        let _ = std::fs::remove_file(&out);
     }
 
     fn base_snapshot() -> Snapshot {

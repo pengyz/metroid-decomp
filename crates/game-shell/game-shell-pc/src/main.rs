@@ -427,8 +427,8 @@ fn main() {
                 );
                 std::process::exit(2);
             }
-            let observer = match contract_observe.as_deref() {
-                None => None,
+            let (observer, provisions) = match contract_observe.as_deref() {
+                None => (None, Vec::new()),
                 Some(id) => {
                     if script_path.is_none() && tas_sched_path.is_none() {
                         eprintln!("--contract-observe 需要 --script 或 --tas-sched 输入调度");
@@ -477,6 +477,7 @@ fn main() {
                         }
                     };
                     let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
+                    let provisions = spec.provisions.clone();
                     match game_shell_pc::modern::ModernObserver::create(
                         spec,
                         &mapping_version,
@@ -485,7 +486,7 @@ fn main() {
                         std::path::Path::new(out),
                         contract_shots.as_deref().map(std::path::Path::new),
                     ) {
-                        Ok(o) => Some(o),
+                        Ok(o) => (Some(o), provisions),
                         Err(e) => {
                             eprintln!("[contract] 创建观测输出失败：{e}");
                             std::process::exit(2);
@@ -493,7 +494,7 @@ fn main() {
                     }
                 }
             };
-            match game_shell_pc::modern::run_scripted_modern(&script, n, observer) {
+            match game_shell_pc::modern::run_scripted_modern(&script, n, &provisions, observer) {
                 Ok(frames) => {
                     println!("game-shell-pc headless (modern): {frames} 帧");
                 }
