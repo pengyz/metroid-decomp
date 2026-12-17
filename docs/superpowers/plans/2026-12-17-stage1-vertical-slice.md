@@ -391,8 +391,8 @@ impl Sim {
 - [x] Step 2: 实现 `modern.rs` 与 `main.rs`/`lib.rs` 接线；`--kernel` 参数解析与 `--kernel legacy` 缺省测试（现有契约测试保持）；实现契约观测适配（用 `contract::ScenarioSpec`/JSON 发射；或复用 contract 的 emitter 辅助）。
 - [x] Step 3: 写 4 个 `cases/s1-*.txt`，改 `data/contract/scenarios.json`；跑 `python3 tools/contract/run.py check`、`python3 -m pytest tools/tests/test_contract_*.py -q`（全绿）、`cargo build --release -p game-shell-pc`、`python3 gates/cli.py check`。
 - [x] Step 4: 手工/CLI 采集验证：`for id in s1-title-start s1-walk s1-jump s1-shoot; do python3 tools/contract/run.py capture-oracle "$id"; done`（oracle 侧）与 `for id in ...; do python3 tools/contract/run.py capture-impl "$id" --kernel modern; done`，检查 impl 流结构经 `schema.validate_stream` 合法；确认无 `world.room`/`room_entered` 观测；`run.py run s1-title-start --kernel modern --runs 1` 记录首读数（可能 diverge，留 Task 8 对齐）。
-- [ ] Step 5: 派 `v-wp12` 复核 WP1.2（标题/开始语义+契约场景）可行性（可先复核到 Task 7 的标题部分，待 Task 8 T2 全绿后复核 WP1.2 出口）；verdict=pass 才继续。
-- [ ] Step 6: 提交 `feat(shell): --kernel modern 新内核路径与契约 s1-* 场景`（含 Evidence/Confidence）。
+- [x] Step 5: 派 `v-wp12` 复核 WP1.2（标题/开始语义+契约场景）可行性（可先复核到 Task 7 的标题部分，待 Task 8 T2 全绿后复核 WP1.2 出口）；verdict=pass 才继续。（`v-wp12-modern` 已复核 Task 7 接入，verdict=pass；WP1.2/WP1.3 出口在 Task 8 复核）
+- [x] Step 6: 提交 `feat(shell): --kernel modern 新内核路径与契约 s1-* 场景`（含 Evidence/Confidence）。
 
 ---
 
