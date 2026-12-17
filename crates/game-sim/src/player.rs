@@ -793,7 +793,8 @@ impl Player {
                         break;
                     }
                     if self.action == PlayerAction::Rolling {
-                        self.clear_horizontal();
+                        // 旧 `CheckStopHorzMvmt`：`status==Roll` 直接返回终止环（不清
+                        // 速度/加速度）；滚球只在无左右输入时清横向速度（旧 `SamusRoll`）。
                         break;
                     }
                     self.settle_to_stand(held);
@@ -2716,7 +2717,7 @@ mod tests {
     }
 
     #[test]
-    fn rolling_into_horizontal_wall_stays_rolling_and_clears_speed() {
+    fn rolling_into_horizontal_wall_keeps_rolling_and_preserves_momentum() {
         let layout = wall_room(20);
         let mut player = Player::new_ready();
         player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
@@ -2742,17 +2743,21 @@ mod tests {
         }
         assert_eq!(player.action, PlayerAction::Rolling);
         let stopped_x = player.position.x;
-        assert!(
-            stopped_x <= 160,
-            "wall at x=160, player stops at {stopped_x}"
-        );
+        assert_eq!(stopped_x, 156, "wall at col20 stops rolling center at x=156");
         assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+        // 旧 `CheckStopHorzMvmt` 对 Rolling 仅终止环，不清速度/加速度。
+        assert_eq!(player.velocity_x.int, 1);
+        assert_eq!(player.velocity_x.frac, 128);
+        assert_eq!(player.accel_x, RUN_ACCEL);
         for _ in 0..20 {
             let _ = decoder_tick(&mut player, &layout, &mut dec, right_down);
         }
         assert_eq!(player.action, PlayerAction::Rolling);
         assert_eq!(player.position.x, stopped_x);
         assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
+        assert_eq!(player.velocity_x.int, 1);
+        assert_eq!(player.velocity_x.frac, 128);
+        assert_eq!(player.accel_x, RUN_ACCEL);
     }
 
     #[test]
