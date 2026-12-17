@@ -190,6 +190,14 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
             ),
             GameEvent::PlayerJumped => ("player_jumped", "{\"player_status\":2}".to_string()),
             GameEvent::PlayerShot => ("player_shot", "{}".to_string()),
+            GameEvent::PlayerBeamFired => ("player_beam_fired", "{}".to_string()),
+            GameEvent::PlayerMissileFired => ("player_missile_fired", "{}".to_string()),
+            GameEvent::PlayerBombPlaced => ("player_bomb_placed", "{}".to_string()),
+            GameEvent::PlayerDamaged { health } => (
+                "player_damaged",
+                format!("{{\"health\":{}}}", health_raw(health.energy)),
+            ),
+            GameEvent::PlayerDied => ("player_died", "{}".to_string()),
         };
         if !spec.observe_events.iter().any(|e| e == id) {
             continue;

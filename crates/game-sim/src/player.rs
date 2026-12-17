@@ -152,6 +152,7 @@ impl Player {
             PlayerAction::Standing => self.tick_standing(held, &change, layout, &mut events),
             PlayerAction::Running => self.tick_running(held, &change, layout, &mut events),
             PlayerAction::Jumping => self.tick_jumping(held, &change, layout, &mut events),
+            _ => {}
         }
         events
     }

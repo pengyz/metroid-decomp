@@ -1,6 +1,7 @@
 //! 领域事件（只描述阶段 1 需要观测的语义事实）。
 
 use crate::mode::Mode;
+use crate::player::Health;
 
 /// 模拟产生的事件（顺序即产生顺序）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,4 +9,53 @@ pub enum GameEvent {
     GameModeChanged { mode: Mode },
     PlayerJumped,
     PlayerShot,
+    PlayerBeamFired,
+    PlayerMissileFired,
+    PlayerBombPlaced,
+    PlayerDamaged { health: Health },
+    PlayerDied,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_player_events_construct_and_match() {
+        let events = [
+            GameEvent::GameModeChanged { mode: Mode::Game },
+            GameEvent::PlayerJumped,
+            GameEvent::PlayerShot,
+            GameEvent::PlayerBeamFired,
+            GameEvent::PlayerMissileFired,
+            GameEvent::PlayerBombPlaced,
+            GameEvent::PlayerDamaged {
+                health: Health { energy: 280 },
+            },
+            GameEvent::PlayerDied,
+        ];
+        assert_eq!(events.len(), 8);
+        assert_eq!(events[0], GameEvent::GameModeChanged { mode: Mode::Game });
+        assert_eq!(events[1], GameEvent::PlayerJumped);
+        assert_eq!(events[2], GameEvent::PlayerShot);
+        assert_eq!(events[3], GameEvent::PlayerBeamFired);
+        assert_eq!(events[4], GameEvent::PlayerMissileFired);
+        assert_eq!(events[5], GameEvent::PlayerBombPlaced);
+        assert_eq!(
+            events[6],
+            GameEvent::PlayerDamaged {
+                health: Health { energy: 280 }
+            }
+        );
+        assert_eq!(events[7], GameEvent::PlayerDied);
+        assert_ne!(GameEvent::PlayerBeamFired, GameEvent::PlayerMissileFired);
+        assert_ne!(
+            GameEvent::PlayerDamaged {
+                health: Health { energy: 280 }
+            },
+            GameEvent::PlayerDamaged {
+                health: Health { energy: 300 }
+            }
+        );
+    }
 }

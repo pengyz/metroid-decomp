@@ -35,6 +35,18 @@ pub struct InputFrame {
     pub held: Buttons,
 }
 
+/// 一帧解码后的输入意图（旧 `ReadJoyPads` 等价语义的语义值，不含机器位/延时计数）。
+///
+/// - `held`：本 tick 按住；
+/// - `changed`：本 tick 新按下沿（旧 `Joy1Change` 语义，含旧 B 位屏蔽规则）；
+/// - `retrig`：连发触发（无新按下时按 0x20/0x08 节奏产生，旧 `Joy1Retrig` 语义）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InputIntent {
+    pub held: Buttons,
+    pub changed: Buttons,
+    pub retrig: Buttons,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,6 +57,36 @@ mod tests {
         assert!(!b.left && !b.right && !b.up && !b.down);
         assert!(!b.jump && !b.shoot && !b.start && !b.select);
         assert_eq!(b, Buttons::default());
+    }
+
+    #[test]
+    fn input_intent_holds_three_button_sets() {
+        let held = Buttons {
+            right: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let changed = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        let retrig = Buttons::none();
+        let intent = InputIntent {
+            held,
+            changed,
+            retrig,
+        };
+        assert!(intent.held.right && intent.held.shoot);
+        assert!(intent.changed.shoot && !intent.changed.right);
+        assert_eq!(intent.retrig, Buttons::none());
+        assert_eq!(
+            InputIntent::default(),
+            InputIntent {
+                held: Buttons::none(),
+                changed: Buttons::none(),
+                retrig: Buttons::none()
+            }
+        );
     }
 
     #[test]

@@ -128,6 +128,11 @@ fn event_rank(event: &GameEvent) -> u8 {
         GameEvent::GameModeChanged { .. } => 0,
         GameEvent::PlayerJumped => 1,
         GameEvent::PlayerShot => 2,
+        GameEvent::PlayerBeamFired => 3,
+        GameEvent::PlayerMissileFired => 4,
+        GameEvent::PlayerBombPlaced => 5,
+        GameEvent::PlayerDamaged { .. } => 6,
+        GameEvent::PlayerDied => 7,
     }
 }
 
