@@ -190,10 +190,10 @@ pub struct PlaceBombRequest { pub origin: Position }  // 仅物理前放置门�
 - 关键测试（新增/更新）：输入解码（新按下/保持连发 32/8 节奏、shoot 位掩码与其它键变化、无新按下 retrig 自持、changed 含 shoot 语义）；Standing→Running→转向→刹车→Standing；Stand+AimingUp/起跳/滚球（无 MORPH 不滚、滚球移动/碰撞盒/8px 起身成功率/失败保持滚球）；跑跳不触发 `player_jumped`、变高跳 32 截断；空中 UP 切 JumpingAimingUp；`apply_damage` 语义（amount u16/Varia 半伤/BCD 扣/判死 quirk/**三源** `DamageSource` 方向/闪烁规则：EnemyBody 同列仍有方向且 flicker=true、EnemyProjectile 反相且 flicker=true、Skree 同列 None 且 flicker=false；无敌 50 推速 3→2→1→0 逐帧、延迟递减与 `delay<3 && accel_x!=0` skip、偶帧闪烁、死后不受伤不控、Dead 25/Exploding 40/`GameOverRequest`、`reset_to_new_life` 初值 Right/300/0）；`Player::tick` 确定性；**`FireRequest`/`PlaceBombRequest.origin`=handler 相位位置（位移前）** 测试；**Run 转向同 tick 开火用转向前面向 `request.facing`（检索/偏移均不读 post-tick facing）**；**滚球落地/离地帧 B 键放置门按物理前 `speed_y`/`on_elevator` 判定（门假无请求、门真 `place_bomb` 不重查 post-tick 值）** 测试；**空中开火按 `anim_reset_index==0x35`**（JumpingAimingUp 松开 UP 后 B 仍向上直到落地；Running 低空 UP+ B 横射）；**炸弹门仅 Rolling 路径**（Standing+DOWN+B 同 tick 照常产生 `FireRequest`、有/无 MORPH 分别进滚球/留 Standing，且不产 `PlaceBombRequest`；`on_elevator=true` 门假）测试；**Running 空中 0x35 持续**（跑跳按住 UP 至 `disp>=0x20` 后松 UP，下落 `disp>=0x18` 时 B 仍向上，`disp<0x18` 转 Jump 后才横射）测试。
 
 **Steps (Task 3):**
-- [ ] Step 1: `python3 gates/cli.py status`；读旧 `handler.rs`/`physics.rs`/`health_change.rs`/`death.rs` 与规格 §4；列行为对照表（可写进 findings）。
-- [ ] Step 2: 写失败测试（`input.rs` 语义位/连发节拍；`player.rs` 动作/物理/`apply_damage`/无敌推速/死亡时间线/`reset` 初值）；`cargo test -p game-sim` 确认失败点。
-- [ ] Step 3: 实现 `InputDecoder`；改造 `Player` 状态与 `tick`，逐条实现动作/物理/受击/无敌/死亡/重生；保持阶段 1 数值测试与 s1-* 行为语义（在 `Sim` 适配后仍 pass）。
-- [ ] Step 4: `cargo test -p game-sim`；`cargo test --workspace`；`gates/cli.py check` 无新增 FAIL；关键常量/分支做变异自检（记录于 findings）。
+- [x] Step 1: `python3 gates/cli.py status`；读旧 `handler.rs`/`physics.rs`/`health_change.rs`/`death.rs` 与规格 §4；列行为对照表（可写进 findings）。
+- [x] Step 2: 写失败测试（`input.rs` 语义位/连发节拍；`player.rs` 动作/物理/`apply_damage`/无敌推速/死亡时间线/`reset` 初值）；`cargo test -p game-sim` 确认失败点。
+- [x] Step 3: 实现 `InputDecoder`；改造 `Player` 状态与 `tick`，逐条实现动作/物理/受击/无敌/死亡/重生；保持阶段 1 数值测试与 s1-* 行为语义（在 `Sim` 适配后仍 pass）。
+- [x] Step 4: `cargo test -p game-sim`；`cargo test --workspace`；`gates/cli.py check` 无新增 FAIL；关键常量/分支做变异自检（记录于 findings）。
 - [ ] Step 5: 提交草稿分支 `wp2-task3-player`（`feat(sim): 玩家动作 10 态/输入意图/受击死亡语义`），派独立复核 `v-wp22-player`；pass 后合入 master 并记账。
 
 ### Task 4: 武器/投射物/炸弹（3 槽状态机、开火、`SELECT` 模式、炸瓦）
