@@ -13,18 +13,20 @@ from . import schema
 SCHEMA_VERSION = schema.SCHEMA_VERSION
 
 # 契约观察字段/事件所需的唯一地址表（与 data/contract/observation_map.json 的 evidence 对应）。
-# 0x001D GameMode、0x001F TitleRoutine、0x005A RoomNumber、0x0074 InArea、
-# 0x0106-0x0107 Health、0x0300 SamusStatus、0x030D y、0x030E x、
+# 0x001D GameMode、0x001F TitleRoutine、0x004D SamusDir、0x005A RoomNumber、
+# 0x0070 SamusInvincibleDelay、0x0074 InArea、0x0106-0x0107 Health、
+# 0x010E MissileToggle、0x0300 SamusStatus、0x030D y、0x030E x、
 # 0x0653-0x0655 音效通道 used-by-sfx、0x03D0/0x03E0/0x03F0 弹槽状态、
-# 0x6872 EndingType、0x6883 AtEnding、0x6886 NumberOfUniqueItems、
+# 0x6872 EndingType、0x6878 SamusGear、0x6879 MissileCount、0x687A MaxMissiles、
+# 0x6883 AtEnding、0x6886 NumberOfUniqueItems、
 # 0x6AF4+slot*16 {status:+0, enemy_type:+0x0E}（6 个敌人槽）。
 DETECTOR_ADDRESSES: tuple[int, ...] = (
-    0x001D, 0x001F, 0x005A, 0x0074,
-    0x0106, 0x0107,
+    0x001D, 0x001F, 0x004D, 0x005A, 0x0070, 0x0074,
+    0x0106, 0x0107, 0x010E,
     0x0300, 0x030D, 0x030E,
     0x0653, 0x0654, 0x0655,
     0x03D0, 0x03E0, 0x03F0,
-    0x6872, 0x6883, 0x6886,
+    0x6872, 0x6878, 0x6879, 0x687A, 0x6883, 0x6886,
     *[0x6AF4 + slot * 16 + off for slot in range(6) for off in (0, 0x0E)],
 )
 
@@ -98,6 +100,66 @@ def _ending_kind(raw: RawFrame) -> int:
     return _careful(0x6872, raw)
 
 
+_ACTION_NAMES = (
+    "standing",
+    "running",
+    "jumping",
+    "rolling",
+    "aiming_up",
+    "entering_door",
+    "jumping_aiming_up",
+    "dead",
+    "exploding",
+    "elevator",
+)
+
+_PROJECTILE_NAMES = {
+    0: "empty",
+    1: "normal_beam",
+    2: "wave_beam",
+    3: "ice_beam",
+    4: "exploding",
+    5: "bomb_placed",
+    8: "bomb_placed",
+    6: "bomb_countdown",
+    9: "bomb_countdown",
+    7: "bomb_explode",
+    10: "bomb_explode",
+    11: "missile",
+}
+
+_PROJECTILE_ADDRS = {
+    "player.projectile_0": 0x03D0,
+    "player.projectile_1": 0x03E0,
+    "player.projectile_2": 0x03F0,
+}
+
+
+def _player_action(raw: RawFrame) -> str:
+    value = _careful(0x0300, raw)
+    if value & 0x80:
+        return "standing"
+    if 0x14 <= value <= 0x18:
+        return "standing"
+    if value < len(_ACTION_NAMES):
+        return _ACTION_NAMES[value]
+    return "other"
+
+
+def _player_facing(raw: RawFrame) -> str:
+    value = _careful(0x004D, raw)
+    if value == 0:
+        return "right"
+    if value == 1:
+        return "left"
+    return "other"
+
+
+def _player_projectile(addr: int, raw: RawFrame) -> str:
+    value = _careful(addr, raw)
+    return _PROJECTILE_NAMES.get(value, "other")
+
+
 def eval_field(spec: dict, raw: RawFrame) -> object:
     """按字段映射的 oracle 规则求值；缺字节抛 KeyError（不写默认值）。"""
     oracle = spec.get("oracle") or {}
@@ -108,6 +170,13 @@ def eval_field(spec: dict, raw: RawFrame) -> object:
             return _mode(raw)
         if fid == "world.area":
             return _area(raw)
+        if fid == "player.action":
+            return _player_action(raw)
+        if fid == "player.facing":
+            return _player_facing(raw)
+        addr = _PROJECTILE_ADDRS.get(fid)
+        if addr is not None:
+            return _player_projectile(addr, raw)
         raise KeyError(f"未注册的 derived 字段: {fid}")
     if rule not in _RAW_RULES:
         raise KeyError(f"未注册的 oracle 规则: {rule!r}")
@@ -174,12 +243,46 @@ def detect_player_jumped(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
     return []
 
 
+_SLOT_ADDRS = (0x03D0, 0x03E0, 0x03F0)
+
+
 def detect_player_shot(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
     if prev is None:
         return []
-    for addr in (0x03D0, 0x03E0, 0x03F0):
+    for addr in _SLOT_ADDRS:
         if _careful(addr, prev) == 0 and _careful(addr, cur) != 0:
             return [{}]
+    return []
+
+
+def _detect_slot_transition(prev: RawFrame | None, cur: RawFrame, targets: tuple[int, ...]) -> list[dict]:
+    if prev is None:
+        return []
+    for addr in _SLOT_ADDRS:
+        if _careful(addr, prev) == 0 and _careful(addr, cur) in targets:
+            return [{}]
+    return []
+
+
+def detect_player_beam_fired(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
+    return _detect_slot_transition(prev, cur, (1, 2, 3))
+
+
+def detect_player_missile_fired(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
+    return _detect_slot_transition(prev, cur, (11,))
+
+
+def detect_player_bomb_placed(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
+    return _detect_slot_transition(prev, cur, (5, 8))
+
+
+def detect_player_damaged(prev: RawFrame | None, cur: RawFrame) -> list[dict]:
+    if prev is None:
+        return []
+    before = _u16(0x0106, prev)
+    after = _u16(0x0106, cur)
+    if after < before:
+        return [{"health": after}]
     return []
 
 
@@ -250,6 +353,10 @@ _EVENT_ORDER = (
     "room_entered",
     "player_jumped",
     "player_shot",
+    "player_beam_fired",
+    "player_missile_fired",
+    "player_bomb_placed",
+    "player_damaged",
     "player_died",
     "enemy_killed",
     "item_collected",
@@ -263,6 +370,10 @@ _DETECTORS = {
     "detect_area_changed": detect_area_changed,
     "detect_player_jumped": detect_player_jumped,
     "detect_player_shot": detect_player_shot,
+    "detect_player_beam_fired": detect_player_beam_fired,
+    "detect_player_missile_fired": detect_player_missile_fired,
+    "detect_player_bomb_placed": detect_player_bomb_placed,
+    "detect_player_damaged": detect_player_damaged,
     "detect_player_died": detect_player_died,
     "detect_enemy_killed": detect_enemy_killed,
     "detect_item_collected": detect_item_collected,

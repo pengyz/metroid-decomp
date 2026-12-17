@@ -151,10 +151,10 @@ pub enum GameEvent {
 - 测试要点：derived getter/字段值边界（action 0x14/0x18/0xFF/0x80/其他；facing；projectile 0..11）；shot 旧义（0→11 也触发 shot）+ beam_fired/missile_fired/bomb_placed/damaged 转移命中与不命中（非 0→其他不算；同帧多槽只一事件）；`_EVENT_ORDER` 15 项稳定；`provisions` 校验正/负例（frame 0/end+1、bool、越界、重复、movie_slice 非空）；fixtures 注入帧 `P+F`（含 pre_roll 非 0/后写覆盖）；legacy 遇 provisions 报错（CLI rc=2 文字）；旧 16 场景 check/compare/selftest 回归（语义不变；旧 oracle 流 `mapping_version` 不匹配由 Task 7 重采）；`mapping_version` 已重算并 `run.py check` rc0。
 
 **Steps (Task 2):**
-- [ ] Step 1: `python3 gates/cli.py status`；`python3 tools/contract/run.py check` 记录基线（mapping_version 旧值）。
-- [ ] Step 2: 写失败测试（检测器转移/顺序/derived 字段名称/provisions 校验/注入帧/legacy 拒绝/回归）；确认旧实现失败点。
-- [ ] Step 3: 更新 `observation_map.json` 新字段/事件（附仓库相对 evidence）；实现 schema/oracle_adapter/oracle_driver/run.py/inputs.py；`tools/contract/run.py check` 重算 `mapping_version`。
-- [ ] Step 4: 跑 `pytest tools/tests/test_contract_*.py -q`、`run.py selftest`、`run.py check`；确保旧场景结果不变（旧 16 场景 check + compare 自测）。
+- [x] Step 1: `python3 gates/cli.py status`；`python3 tools/contract/run.py check` 记录基线（mapping_version 旧值）。
+- [x] Step 2: 写失败测试（检测器转移/顺序/derived 字段名称/provisions 校验/注入帧/legacy 拒绝/回归）；确认旧实现失败点。
+- [x] Step 3: 更新 `observation_map.json` 新字段/事件（附仓库相对 evidence）；实现 schema/oracle_adapter/oracle_driver/run.py/inputs.py；`tools/contract/run.py check` 重算 `mapping_version`。
+- [x] Step 4: 跑 `pytest tools/tests/test_contract_*.py -q`、`run.py selftest`、`run.py check`；确保旧场景结果不变（旧 16 场景 check + compare 自测）。
 - [ ] Step 5: 提交草稿分支 `wp2-task2-contract`（`feat(contract): 阶段 2 S1 契约字段/事件/provisions 扩展（since s2）`），派独立复核 `v-wp21-contract`；pass 后合入 master 并记账。
 
 ### Task 3: 输入意图解码（`InputDecoder`）与玩家状态机 8 具象态、物理扩展

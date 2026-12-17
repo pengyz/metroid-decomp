@@ -110,3 +110,31 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
     assert res.returncode == 0
     for sid in ("s1-title-start", "s1-walk", "s1-jump", "s1-shoot"):
         assert sid in res.stdout
+
+
+def test_check_kernel_provisions_rejects_legacy_only():
+    sc = _scenario("boot-title-start")
+    with_prov = {**sc, "provisions": [{"frame": 10, "name": "gear", "value": 1}]}
+    try:
+        inputs.check_kernel_provisions(with_prov, "legacy")
+    except ValueError as exc:
+        msg = str(exc)
+        assert "boot-title-start" in msg and "provisions" in msg and "modern" in msg
+    else:
+        raise AssertionError("legacy 应拒绝含 provisions 的场景")
+    inputs.check_kernel_provisions(with_prov, "modern")
+    inputs.check_kernel_provisions(sc, "legacy")
+
+
+def test_normalize_scenario_keeps_provisions(tmp_path):
+    sc = _scenario("boot-title-start")
+    prov = [{"frame": 5, "name": "health", "value": 300}]
+    sc = {**sc, "provisions": prov}
+    path = inputs.normalize_scenario_for_impl(
+        sc, repo_root=ROOT,
+        scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
+        out_dir=tmp_path,
+    )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    got = next(s for s in data["scenarios"] if s["id"] == "boot-title-start")
+    assert got["provisions"] == prov

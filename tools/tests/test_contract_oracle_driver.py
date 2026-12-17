@@ -140,3 +140,57 @@ def test_run_fceux_lua_converts_missing_fceux_systemexit_to_runtime_error(monkey
         assert "FCEUX" in str(exc)
     else:
         raise AssertionError("缺 FCEUX 应转 RuntimeError")
+
+
+def test_provisions_are_shifted_by_pre_roll_and_mapped_to_fixtures():
+    sc = dict(_scenario("boot-title-start"))
+    sc["oracle_alignment"] = {"pre_roll_frames": 2, "evidence": "test"}
+    sc["provisions"] = [
+        {"frame": 10, "name": "gear", "value": 165},
+        {"frame": 11, "name": "missiles", "value": 5},
+        {"frame": 12, "name": "max_missiles", "value": 10},
+        {"frame": 13, "name": "health", "value": 300},
+        {"frame": 14, "name": "missile_mode", "value": 1},
+    ]
+    inp = D.prepare_capture_inputs(sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    got = [(f["frame"], int(str(f["addr"]), 16), int(str(f["value"]), 16)) for f in inp.fixtures]
+    assert got == [
+        (12, 0x6878, 0xA5),
+        (13, 0x6879, 0x05),
+        (14, 0x687A, 0x0A),
+        (15, 0x0106, 0x00),
+        (15, 0x0107, 0x03),
+        (16, 0x010E, 0x01),
+    ]
+    assert all(f.get("source") == "provision" for f in inp.fixtures)
+
+
+def test_provision_is_appended_after_dsl_fixture_on_same_frame(tmp_path):
+    case = tmp_path / "cases" / "test.txt"
+    case.parent.mkdir(parents=True)
+    case.write_text(
+        "name ptest\nframes 30\nsnapshot none\nfixture 5 6878 AA evolving\nendFrame 30\n",
+        encoding="utf-8",
+    )
+    sc = {
+        "id": "p-order",
+        "input": {"kind": "scenario_case", "file": "cases/test.txt",
+                  "start_frame": 1, "end_frame": 30},
+        "oracle_alignment": {"pre_roll_frames": 2, "evidence": "test"},
+        "provisions": [{"frame": 5, "name": "gear", "value": 0x55}],
+    }
+    inp = D.prepare_capture_inputs(sc, repo_root=tmp_path)
+    gear = [f for f in inp.fixtures if int(str(f["addr"]), 16) == 0x6878]
+    assert [(f["frame"], int(str(f["value"]), 16)) for f in gear] == [(7, 0xAA), (7, 0x55)]
+    assert gear[0].get("source") != "provision" and gear[1]["source"] == "provision"
+
+
+def test_movie_slice_rejects_provisions():
+    sc = dict(_scenario("t1-any-6725m"))
+    sc["provisions"] = [{"frame": 10, "name": "gear", "value": 1}]
+    try:
+        D.prepare_capture_inputs(sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract")
+    except ValueError as exc:
+        assert "provisions" in str(exc)
+    else:
+        raise AssertionError("movie_slice 含非空 provisions 应报错")

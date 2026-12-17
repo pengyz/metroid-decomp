@@ -313,3 +313,148 @@ def test_capture_addresses_excludes_whole_password_range():
     obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
     addrs = A.capture_addresses(obs)
     assert not any(0x6988 <= a <= 0x6999 for a in addrs)
+
+
+def _obs():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    return obs
+
+
+def test_derived_player_action_facing_and_projectile_fields():
+    def ev(fid, ram):
+        return A.eval_field({"id": fid, "oracle": {"rule": "derived"}}, raw(ram=ram))
+
+    names = ("standing", "running", "jumping", "rolling", "aiming_up",
+             "entering_door", "jumping_aiming_up", "dead", "exploding", "elevator")
+    for value, name in enumerate(names):
+        assert ev("player.action", {0x0300: value}) == name
+    for value in (0x14, 0x15, 0x18, 0xFF, 0x80, 0x9A):
+        assert ev("player.action", {0x0300: value}) == "standing"
+    for value in (0x0A, 0x13, 0x19, 0x7F):
+        assert ev("player.action", {0x0300: value}) == "other"
+
+    assert ev("player.facing", {0x004D: 0}) == "right"
+    assert ev("player.facing", {0x004D: 1}) == "left"
+    assert ev("player.facing", {0x004D: 2}) == "other"
+    assert ev("player.facing", {0x004D: 0xFF}) == "other"
+
+    mapping = {0: "empty", 1: "normal_beam", 2: "wave_beam", 3: "ice_beam",
+               4: "exploding", 5: "bomb_placed", 8: "bomb_placed",
+               6: "bomb_countdown", 9: "bomb_countdown",
+               7: "bomb_explode", 10: "bomb_explode", 11: "missile",
+               12: "other", 0xFF: "other"}
+    for addr, fid in ((0x03D0, "player.projectile_0"),
+                      (0x03E0, "player.projectile_1"),
+                      (0x03F0, "player.projectile_2")):
+        for value, name in mapping.items():
+            assert ev(fid, {addr: value}) == name
+
+
+def test_event_order_has_fifteen_fixed_entries():
+    assert A._EVENT_ORDER == (
+        "ending_reached", "game_mode_changed", "area_changed", "room_entered",
+        "player_jumped", "player_shot", "player_beam_fired",
+        "player_missile_fired", "player_bomb_placed", "player_damaged",
+        "player_died", "enemy_killed", "item_collected", "sfx_triggered",
+        "password_submitted",
+    )
+
+
+def test_detect_player_beam_missile_bomb_transitions():
+    obs = _obs()
+    for eid in ("player_beam_fired", "player_missile_fired", "player_bomb_placed"):
+        def call(prev_ram, cur_ram):
+            raws = [raw(1, ram=prev_ram), raw(2, ram=cur_ram)]
+            return [e for f in A.detect_events(obs, raws, {"observe_events": [eid], "observe_fields": []})
+                    for e in f["events"]]
+        # 首帧无 prev 不触发
+        assert A.detect_events(obs, [raw(1, ram={0x3D0: 1})],
+                               {"observe_events": [eid], "observe_fields": []}) == []
+
+    def call(eid, a0, a1, b0=0, b1=0, c0=0, c1=0):
+        prev_ram = {0x03D0: a0, 0x03E0: b0, 0x03F0: c0}
+        cur_ram = {0x03D0: a1, 0x03E0: b1, 0x03F0: c1}
+        out = A.detect_events(obs, [raw(1, ram=prev_ram), raw(2, ram=cur_ram)],
+                              {"observe_events": [eid], "observe_fields": []})
+        return [e for f in out for e in f["events"]]
+
+    for t in (1, 2, 3):
+        assert call("player_beam_fired", 0, t) == [{"type": "player_beam_fired", "data": {}}]
+    for t in (4, 5, 6, 7, 8, 9, 10, 11):
+        assert call("player_beam_fired", 0, t) == []
+    assert call("player_beam_fired", 1, 2) == []
+    assert call("player_beam_fired", 2, 0) == []
+
+    assert call("player_missile_fired", 0, 11) == [{"type": "player_missile_fired", "data": {}}]
+    for t in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+        assert call("player_missile_fired", 0, t) == []
+    assert call("player_missile_fired", 11, 0) == []
+
+    for t in (5, 8):
+        assert call("player_bomb_placed", 0, t) == [{"type": "player_bomb_placed", "data": {}}]
+    for t in (1, 2, 3, 4, 6, 7, 9, 10, 11):
+        assert call("player_bomb_placed", 0, t) == []
+    assert call("player_bomb_placed", 5, 6) == []
+
+    # 同帧多槽满足同条件 → 该事件类只一次
+    assert call("player_beam_fired", 0, 1, 0, 2, 0, 3) == [
+        {"type": "player_beam_fired", "data": {}}
+    ]
+    assert call("player_missile_fired", 0, 11, 0, 11, 0, 11) == [
+        {"type": "player_missile_fired", "data": {}}
+    ]
+    assert call("player_bomb_placed", 0, 8, 0, 5, 0, 8) == [
+        {"type": "player_bomb_placed", "data": {}}
+    ]
+
+
+def test_player_shot_keeps_old_any_nonzero_semantics():
+    obs = _obs()
+    for target in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+        raws = [raw(1, ram={0x03D0: 0, 0x03E0: 0, 0x03F0: 0}),
+                raw(2, ram={0x03D0: target, 0x03E0: 0, 0x03F0: 0})]
+        out = A.detect_events(obs, raws, {"observe_events": ["player_shot"], "observe_fields": []})
+        assert [e for f in out for e in f["events"]] == [{"type": "player_shot", "data": {}}]
+    # 非零→其它非零不算新生成
+    raws = [raw(1, ram={0x03D0: 1, 0x03E0: 0, 0x03F0: 0}),
+            raw(2, ram={0x03D0: 2, 0x03E0: 0, 0x03F0: 0})]
+    assert A.detect_events(obs, raws, {"observe_events": ["player_shot"], "observe_fields": []}) == []
+
+
+def test_detect_player_damaged_strict_health_drop_with_raw_bcd_data():
+    obs = _obs()
+    def call(before, after):
+        raws = [raw(1, ram={0x0106: before & 0xFF, 0x0107: before >> 8}),
+                raw(2, ram={0x0106: after & 0xFF, 0x0107: after >> 8})]
+        return A.detect_events(obs, raws, {"observe_events": ["player_damaged"], "observe_fields": []})
+
+    out = call(0x0300, 0x0299)
+    assert out == [{"frame": 2, "events": [{"type": "player_damaged", "data": {"health": 0x0299}}]}]
+    assert call(0x0300, 0x0300) == []
+    assert call(0x0299, 0x0300) == []
+    assert A.detect_events(obs, [raw(1, ram={0x0106: 0, 0x0107: 3})],
+                           {"observe_events": ["player_damaged"], "observe_fields": []}) == []
+
+
+def test_new_player_events_follow_fixed_order_in_same_frame():
+    obs = _obs()
+    prev = raw(1, ram={0x0300: 0, 0x03D0: 0, 0x03E0: 0, 0x03F0: 0,
+                       0x0106: 0x00, 0x0107: 0x03})
+    cur = raw(2, ram={0x0300: 7, 0x03D0: 2, 0x03E0: 11, 0x03F0: 8,
+                      0x0106: 0x99, 0x0107: 0x02})
+    events = ["player_shot", "player_beam_fired", "player_missile_fired",
+              "player_bomb_placed", "player_damaged", "player_died"]
+    out = A.detect_events(obs, [prev, cur], {"observe_events": list(reversed(events)),
+                                             "observe_fields": []})
+    assert [e["type"] for e in out[0]["events"]] == [
+        "player_shot", "player_beam_fired", "player_missile_fired",
+        "player_bomb_placed", "player_damaged", "player_died",
+    ]
+    assert out[0]["events"][4]["data"] == {"health": 0x0299}
+
+
+def test_capture_addresses_include_s2_field_addresses():
+    addrs = A.capture_addresses(_obs())
+    for addr in (0x004D, 0x0070, 0x010E, 0x6878, 0x6879, 0x687A):
+        assert addr in addrs
+    assert 0x6988 not in addrs and 0x6999 not in addrs

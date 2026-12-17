@@ -26,7 +26,10 @@ FIELD_RULES = ("ram_u8", "ram_i8", "ram_u16le", "ram_bool", "ram_bits", "derived
 EVENT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "流程": ("game_mode_changed", "ending_reached"),
     "世界": ("room_entered", "area_changed", "door_opened", "elevator_used"),
-    "玩家动作": ("player_jumped", "player_shot", "player_missile_fired", "player_bomb_placed"),
+    "玩家动作": (
+        "player_jumped", "player_shot", "player_beam_fired",
+        "player_missile_fired", "player_bomb_placed",
+    ),
     "战斗": ("enemy_hit", "enemy_killed", "player_damaged", "player_died", "player_respawned"),
     "道具": ("item_spawned", "item_collected"),
     "音频": ("music_started", "sfx_triggered"),
@@ -35,6 +38,14 @@ EVENT_CATEGORIES: dict[str, tuple[str, ...]] = {
 EVENT_IDS = tuple(eid for ids in EVENT_CATEGORIES.values() for eid in ids)
 
 T1_REQUIRED_EVENTS = ("ending_reached", "area_changed", "item_collected", "enemy_killed", "room_entered")
+
+PROVISION_NAMES: dict[str, tuple[int, int]] = {
+    "gear": (0, 255),
+    "missiles": (0, 255),
+    "max_missiles": (0, 255),
+    "health": (0, 999),
+    "missile_mode": (0, 1),
+}
 
 _KEBAB_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -424,6 +435,44 @@ def validate_scenarios(
                 extra = set(alignment) - {"pre_roll_frames", "evidence"}
                 if extra:
                     errs.append(f"场景 {sid} oracle_alignment 有未知键: {sorted(extra)}")
+
+        kind = sc.get("input", {}).get("kind") if isinstance(sc.get("input"), dict) else None
+        provisions = sc.get("provisions")
+        if provisions is not None:
+            if not isinstance(provisions, list):
+                errs.append(f"场景 {sid} 的 provisions 必须是列表")
+            else:
+                if kind != "scenario_case" and provisions:
+                    errs.append(
+                        f"场景 {sid} 是 {kind} 输入，不得含非空 provisions"
+                    )
+                seen_provisions: set[tuple[int, str]] = set()
+                for pi, prov in enumerate(provisions):
+                    label = f"场景 {sid} provisions[{pi}]"
+                    if not isinstance(prov, dict):
+                        errs.append(f"{label} 必须是对象")
+                        continue
+                    extra = set(prov) - {"frame", "name", "value"}
+                    if extra:
+                        errs.append(f"{label} 有未知键: {sorted(extra)}")
+                    pframe = prov.get("frame")
+                    if not _is_int(pframe) or not (1 <= pframe <= end):
+                        errs.append(f"{label}.frame 必须是 int 且 1..={end}: {pframe!r}")
+                    name = prov.get("name")
+                    if name not in PROVISION_NAMES:
+                        errs.append(f"{label}.name 非法: {name!r}（允许 {sorted(PROVISION_NAMES)}）")
+                    value = prov.get("value")
+                    if not _is_int(value):
+                        errs.append(f"{label}.value 必须是 int: {value!r}")
+                    elif isinstance(name, str) and name in PROVISION_NAMES:
+                        lo, hi = PROVISION_NAMES[name]
+                        if not (lo <= value <= hi):
+                            errs.append(f"{label}.value 越界（{name} 需 {lo}..={hi}）: {value!r}")
+                    if isinstance(name, str) and _is_int(pframe):
+                        key = (pframe, name)
+                        if key in seen_provisions:
+                            errs.append(f"{label} 重复的 (frame,name)=({pframe},{name!r})")
+                        seen_provisions.add(key)
 
         if tier == "T1":
             missing = [e for e in T1_REQUIRED_EVENTS if e not in obs_events]

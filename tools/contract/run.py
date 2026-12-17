@@ -252,6 +252,7 @@ def capture_impl_for(
     contract_shots: str | None = None,
 ) -> Path:
     """可替换的实现侧采集接口：调度输入 → game-shell-pc 契约观测流。"""
+    inputs.check_kernel_provisions(scenario, kernel)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     kind = (scenario.get("input") or {}).get("kind")
@@ -517,6 +518,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         targets = [scenario]
     out_root = _resolve_path(args.out_root, ROOT / "analysis" / "contract")
     bin_path = _resolve_path(args.bin, ROOT / "target" / "release" / "game-shell-pc")
+    for scenario in targets:
+        try:
+            inputs.check_kernel_provisions(scenario, getattr(args, "kernel", "legacy"))
+        except ValueError as e:
+            print(f"运行失败: {e}", file=sys.stderr)
+            return 2
     worst = 0
     for scenario in targets:
         rc, rep = run_scenario(

@@ -157,6 +157,66 @@
         "detector": "detect_password_submitted"
       },
       "status": "verified"
+    },
+    {
+      "data": {},
+      "evidence": [
+        "docs/spec/weapon-proj-slot.md",
+        "docs/spec/samus-ram-face.md:71-77"
+      ],
+      "id": "player_beam_fired",
+      "meaning": "光束生成（普通/波/冰，任一槽 0→{1,2,3}）",
+      "oracle": {
+        "detector": "detect_player_beam_fired"
+      },
+      "since": "s2",
+      "status": "verified"
+    },
+    {
+      "data": {},
+      "evidence": [
+        "docs/spec/weapon-proj-slot.md",
+        "refs/m1disasm/SRC/constants_ram.asm:840",
+        "refs/m1disasm/SRC/constants_ram.asm:1232"
+      ],
+      "id": "player_missile_fired",
+      "meaning": "导弹生成（任一槽 0→11）",
+      "oracle": {
+        "detector": "detect_player_missile_fired"
+      },
+      "since": "s2",
+      "status": "verified"
+    },
+    {
+      "data": {},
+      "evidence": [
+        "docs/spec/weapon-proj-slot.md",
+        "refs/m1disasm/SRC/prg7_engine.asm:3685"
+      ],
+      "id": "player_bomb_placed",
+      "meaning": "炸弹放置（任一槽 0→{5,8}）",
+      "oracle": {
+        "detector": "detect_player_bomb_placed"
+      },
+      "since": "s2",
+      "status": "verified"
+    },
+    {
+      "data": {
+        "health": "int"
+      },
+      "evidence": [
+        "crates/game-core/src/weapon/projectile.rs:766-834",
+        "crates/game-core/src/samus/health_change.rs:123",
+        "refs/m1disasm/SRC/constants_ram.asm:828-829"
+      ],
+      "id": "player_damaged",
+      "meaning": "玩家受击（player.health 原始 u16le 严格下降）",
+      "oracle": {
+        "detector": "detect_player_damaged"
+      },
+      "since": "s2",
+      "status": "verified"
     }
   ],
   "fields": [
@@ -290,8 +350,163 @@
       "since": "v1",
       "status": "verified",
       "type": "int"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:258",
+        "docs/spec/samus-ram-face.md:56-58",
+        "crates/game-core/src/samus/state.rs:48-62"
+      ],
+      "id": "player.action",
+      "meaning": "玩家动作态（$0300；0..9 按序号，0x14..0x18/0xFF/bit7→standing，其他→other）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:268",
+        "refs/m1disasm/SRC/constants_ram.asm:562",
+        "docs/spec/samus-ram-face.md:44"
+      ],
+      "id": "player.facing",
+      "meaning": "玩家朝向（$004D：0→right，1→left，其他→other）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:185",
+        "refs/m1disasm/SRC/constants_ram.asm:621",
+        "docs/spec/player-damage-chain.md"
+      ],
+      "id": "player.invulnerable",
+      "meaning": "受击无敌计时非零（$0070 SamusInvincibleDelay）",
+      "oracle": {
+        "addr": "0x0070",
+        "rule": "ram_bool"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "bool"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:130",
+        "refs/m1disasm/SRC/constants_ram.asm:1231",
+        "docs/spec/items-equipment.md"
+      ],
+      "id": "player.gear",
+      "meaning": "装备位原始字节（$6878 SamusGear）",
+      "oracle": {
+        "addr": "0x6878",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:140",
+        "refs/m1disasm/SRC/constants_ram.asm:1232",
+        "docs/spec/items-equipment.md"
+      ],
+      "id": "player.missiles",
+      "meaning": "当前导弹数原始字节（$6879 MissileCount）",
+      "oracle": {
+        "addr": "0x6879",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:143",
+        "refs/m1disasm/SRC/constants_ram.asm:1233",
+        "docs/spec/items-equipment.md"
+      ],
+      "id": "player.max_missiles",
+      "meaning": "导弹上限原始字节（$687A MaxMissiles）",
+      "oracle": {
+        "addr": "0x687A",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "crates/game-core/src/ram_map.rs:142",
+        "refs/m1disasm/SRC/constants_ram.asm:840",
+        "docs/spec/weapon-proj-slot.md"
+      ],
+      "id": "player.missile_mode",
+      "meaning": "导弹模式（$010E MissileToggle 非零）",
+      "oracle": {
+        "addr": "0x010E",
+        "rule": "ram_bool"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "bool"
+    },
+    {
+      "evidence": [
+        "docs/spec/samus-ram-face.md:71-77",
+        "docs/spec/weapon-proj-slot.md:35",
+        "refs/m1disasm/SRC/constants_ram.asm:877-878"
+      ],
+      "id": "player.projectile_0",
+      "meaning": "弹槽 0 状态（$03D0：empty/normal_beam/wave_beam/ice_beam/exploding/bomb_placed/bomb_countdown/bomb_explode/missile/other）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/samus-ram-face.md:71-77",
+        "docs/spec/weapon-proj-slot.md:35",
+        "refs/m1disasm/SRC/constants_ram.asm:877-878"
+      ],
+      "id": "player.projectile_1",
+      "meaning": "弹槽 1 状态（$03E0，语义同 projectile_0）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/samus-ram-face.md:71-77",
+        "docs/spec/weapon-proj-slot.md:35",
+        "refs/m1disasm/SRC/constants_ram.asm:877-878"
+      ],
+      "id": "player.projectile_2",
+      "meaning": "弹槽 2 状态（$03F0，语义同 projectile_0）",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
     }
   ],
-  "mapping_version": "4435802f751d542220d9876af78afad1a6c639dcc5443d2bfb5cd111e809e394",
+  "mapping_version": "13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6",
   "schema_version": "observation-map-v1"
 }

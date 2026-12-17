@@ -40,6 +40,63 @@ class CaptureInputs:
         return raw - self.base_raw
 
 
+_PROVISION_ADDRS = {
+    "gear": (0x6878,),
+    "missiles": (0x6879,),
+    "max_missiles": (0x687A,),
+    "missile_mode": (0x010E,),
+}
+
+
+def health_to_bcd_bytes(energy: int) -> tuple[int, int]:
+    """语义能量 0..=999 → BCD 小端 (lo, hi)；例 300 → (0x00, 0x03)。"""
+    if isinstance(energy, bool) or not isinstance(energy, int) or not (0 <= energy <= 999):
+        raise ValueError(f"health 语义值必须 0..=999: {energy!r}")
+    hundreds, rest = divmod(energy, 100)
+    tens, ones = divmod(rest, 10)
+    word = (hundreds << 8) | (tens << 4) | ones
+    return word & 0xFF, (word >> 8) & 0xFF
+
+
+def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
+    """场景 provisions → 夹具写列表（追加在场景 DSL fixtures 之后，同帧后写覆盖）。"""
+    provisions = scenario.get("provisions")
+    if not provisions:
+        return []
+    if not isinstance(provisions, list):
+        raise ValueError(f"场景 {scenario.get('id')} 的 provisions 必须是列表")
+    out: list[dict] = []
+    for prov in provisions:
+        if not isinstance(prov, dict):
+            raise ValueError(f"场景 {scenario.get('id')} 的 provision 必须是对象")
+        name = prov.get("name")
+        value = prov.get("value")
+        frame = prov.get("frame")
+        if isinstance(frame, bool) or not isinstance(frame, int):
+            raise ValueError(f"场景 {scenario.get('id')} provision.frame 必须是 int")
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"场景 {scenario.get('id')} provision.value 必须是 int")
+        raw_frame = frame + pre_roll
+        if name == "health":
+            lo, hi = health_to_bcd_bytes(value)
+            writes = ((0x0106, lo), (0x0107, hi))
+        elif name in _PROVISION_ADDRS:
+            if not (0 <= value <= 255):
+                raise ValueError(f"场景 {scenario.get('id')} provision.value 越界: {value!r}")
+            writes = ((_PROVISION_ADDRS[name][0], value),)
+        else:
+            raise ValueError(f"场景 {scenario.get('id')} 未知 provision: {name!r}")
+        for addr, byte in writes:
+            out.append({
+                "frame": raw_frame,
+                "addr": f"0x{addr:04x}",
+                "value": f"0x{byte:02x}",
+                "persistence": "invariant",
+                "source": "provision",
+            })
+    return out
+
+
 def _pre_roll(scenario: dict) -> int:
     align = scenario.get("oracle_alignment")
     if not isinstance(align, dict):
@@ -103,6 +160,7 @@ def prepare_capture_inputs(
             if raw_frame < 0 or raw_frame > frames:
                 raise ValueError(f"fixture 帧越界: {raw_frame}")
             fixtures.append({**fx, "frame": frame})
+        fixtures = fixtures + provision_fixtures(scenario, pre_roll=pre_roll)
         return CaptureInputs(
             joy={int(f) + pre_roll: int(b) for f, b in joy.items()},
             joy2={int(f) + pre_roll: int(b) for f, b in joy2.items()},
@@ -115,6 +173,8 @@ def prepare_capture_inputs(
     if kind == "movie_slice":
         if pre_roll != 0:
             raise ValueError("movie_slice 的 oracle_alignment.pre_roll_frames 必须为 0")
+        if scenario.get("provisions"):
+            raise ValueError("movie_slice 不得含非空 provisions")
         from movie_ref import movie_sched
 
         converted: Path | None = None

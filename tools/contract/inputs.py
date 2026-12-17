@@ -131,6 +131,16 @@ def write_movie_sched(
     return sched, original_sha, end, conversions
 
 
+def check_kernel_provisions(scenario: dict, kernel: str) -> None:
+    """legacy 内核不支持 provisions；modern 由 --contract-scenarios 透传场景。"""
+    provisions = scenario.get("provisions")
+    if kernel != "modern" and isinstance(provisions, list) and provisions:
+        raise ValueError(
+            f"场景 {scenario.get('id')} 含 provisions，--kernel legacy 不支持，"
+            "需使用 --kernel modern"
+        )
+
+
 def normalize_scenario_for_impl(
     scenario: dict, *, repo_root: Path, scenarios_path: Path, out_dir: Path
 ) -> Path:
