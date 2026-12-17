@@ -50,3 +50,63 @@ def test_normalize_scenario_fills_omitted_case_frames(tmp_path):
     data = json.loads(path.read_text(encoding="utf-8"))
     got = next(s for s in data["scenarios"] if s["id"] == "boot-title-start")
     assert got["input"]["start_frame"] == 1 and got["input"]["end_frame"] == 1610
+
+
+def test_s1_scenarios_generate_expected_joy_windows(tmp_path):
+    import scenario_run
+    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
+    by_id = {s["id"]: s for s in manifests["scenarios"]}
+    expected = {
+        "s1-title-start": 400,
+        "s1-walk": 900,
+        "s1-jump": 960,
+        "s1-shoot": 960,
+    }
+    for sid, frames in expected.items():
+        sc = by_id[sid]
+        assert (ROOT / sc["input"]["file"]).is_file()
+        sched, _pokes, got_frames = inputs.write_case_sched(
+            sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract", out_dir=tmp_path / sid
+        )
+        assert got_frames == frames
+        text = sched.read_text(encoding="utf-8")
+        assert f"frames {frames}" in text and "fixture " not in text
+        # .sched joy 展开应与 scenario_run 单一展开器一致（位形→joy 行）。
+        plan = scenario_run.parse_scenario(ROOT / sc["input"]["file"])
+        joy, _joy2 = scenario_run.expand_pads(plan)
+        for frame in (310, 311, 350, 351):
+            assert joy.get(frame) == 0x10, (sid, frame, joy.get(frame))
+            assert f"joy {frame} 10" in text, (sid, frame)
+        if sid == "s1-walk":
+            for frame in range(800, 811):
+                assert joy.get(frame) == 0x01
+                assert f"joy {frame} 01" in text
+        elif sid == "s1-jump":
+            for frame in (900, 901):
+                assert joy.get(frame) == 0x80
+                assert f"joy {frame} 80" in text
+        elif sid == "s1-shoot":
+            for frame in (950, 951):
+                assert joy.get(frame) == 0x40
+                assert f"joy {frame} 40" in text
+
+
+def test_run_check_accepts_s1_scenarios_and_lists_them():
+    import subprocess
+    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
+    del obs
+    ids = {s["id"] for s in manifests["scenarios"]}
+    assert {"s1-title-start", "s1-walk", "s1-jump", "s1-shoot"} <= ids
+    res = subprocess.run(
+        [sys.executable, "tools/contract/run.py", "check"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "16 场景" in res.stdout
+    res = subprocess.run(
+        [sys.executable, "tools/contract/run.py", "list"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert res.returncode == 0
+    for sid in ("s1-title-start", "s1-walk", "s1-jump", "s1-shoot"):
+        assert sid in res.stdout

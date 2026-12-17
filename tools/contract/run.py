@@ -248,6 +248,8 @@ def capture_impl_for(
     build: str,
     data_dir: Path,
     scenarios_path: Path,
+    kernel: str = "legacy",
+    contract_shots: str | None = None,
 ) -> Path:
     """可替换的实现侧采集接口：调度输入 → game-shell-pc 契约观测流。"""
     out_dir = Path(out_dir)
@@ -270,7 +272,11 @@ def capture_impl_for(
         "--headless",
         "--tas-sched",
         str(sched),
+        "--kernel",
+        kernel,
     ]
+    if contract_shots:
+        argv += ["--contract-shots", contract_shots]
     for poke in pokes:
         argv += ["--poke", poke]
     argv += [
@@ -319,6 +325,8 @@ def run_scenario(
     build: str = "unknown",
     data_dir: Path | None = None,
     scenarios_path: Path | None = None,
+    kernel: str = "legacy",
+    contract_shots: str | None = None,
 ) -> tuple[int, dict]:
     """重复采集两侧流、校验确定性并比较，写 report.json，返回 (退出码, 报告)。"""
     data_dir = Path(data_dir) if data_dir is not None else schema.DEFAULT_DATA_DIR
@@ -357,6 +365,8 @@ def run_scenario(
                 build=build,
                 data_dir=data_dir,
                 scenarios_path=norm_path,
+                kernel=kernel,
+                contract_shots=contract_shots,
             ),
         ),
     ):
@@ -476,6 +486,8 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             build=args.build,
             data_dir=data_dir,
             scenarios_path=norm_path,
+            kernel=getattr(args, "kernel", "legacy"),
+            contract_shots=getattr(args, "contract_shots", None),
         )
         if path != out_path:
             out_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -519,6 +531,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             build=args.build,
             data_dir=data_dir,
             scenarios_path=scenarios_path,
+            kernel=getattr(args, "kernel", "legacy"),
+            contract_shots=getattr(args, "contract_shots", None),
         )
         print(report.summary_text(rep))
         worst = max(worst, rc)
@@ -570,6 +584,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ci.add_argument("--scenarios", default=None)
     p_ci.add_argument("--bin", default=None)
     p_ci.add_argument("--build", default="unknown")
+    p_ci.add_argument("--kernel", choices=("legacy", "modern"), default="legacy")
+    p_ci.add_argument("--contract-shots", default=None)
     p_ci.set_defaults(func=cmd_capture_impl)
     p_run = sub.add_parser("run")
     p_run.add_argument("scenario")
@@ -581,6 +597,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--skip-impl", action="store_true")
     p_run.add_argument("--bin", default=None)
     p_run.add_argument("--build", default="unknown")
+    p_run.add_argument("--kernel", choices=("legacy", "modern"), default="legacy")
+    p_run.add_argument("--contract-shots", default=None)
     p_run.set_defaults(func=cmd_run)
     args = parser.parse_args(argv)
     return args.func(args)

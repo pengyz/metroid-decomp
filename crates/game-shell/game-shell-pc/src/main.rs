@@ -57,6 +57,10 @@ fn main() {
     let mut contract_mapping_version: Option<String> = None;
     let mut contract_build: Option<String> = None;
     let mut contract_scenarios: Option<String> = None;
+    // 阶段 1：内核路径选择（缺省 legacy = 既有旧核心行为，完全不改）。
+    let mut kernel = String::from("legacy");
+    // 显式记录 legacy 专用落盘参数是否出现（modern 路径显式拒绝，不静默忽略）。
+    let mut legacy_arg: Option<&'static str> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -68,7 +72,10 @@ fn main() {
             "--tas-sched" => tas_sched_path = args.next(),
             "--state-out" => state_out = args.next(),
             "--shot-dir" => shot_dir = args.next(),
-            "--wram-out" => wram_out = args.next(),
+            "--wram-out" => {
+                legacy_arg = Some("--wram-out");
+                wram_out = args.next();
+            }
             "--poke" => poke_specs.push(args.next().unwrap_or_default()),
             "--start-room" => start_room_spec = args.next(),
             "--room-draw-mode" => {
@@ -109,6 +116,16 @@ fn main() {
             "--contract-mapping-version" => contract_mapping_version = args.next(),
             "--contract-build" => contract_build = args.next(),
             "--contract-scenarios" => contract_scenarios = args.next(),
+            "--kernel" => {
+                let v = args.next().unwrap_or_default();
+                match v.as_str() {
+                    "legacy" | "modern" => kernel = v,
+                    other => {
+                        eprintln!("--kernel 只接受 legacy|modern（收到 {other:?}）");
+                        std::process::exit(2);
+                    }
+                }
+            }
             "--start-pos-frame" => {
                 start_pos_frame =
                     Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -153,6 +170,9 @@ fn main() {
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 println!(
                     "  --contract-observe ID --contract-out FILE --contract-mapping-version HEX [--contract-build LABEL] [--contract-scenarios FILE]  # 阶段 0 契约观测导出（需 --headless 与 --script/--tas-sched）"
+                );
+                println!(
+                    "  --kernel legacy|modern           # 内核路径（缺省 legacy；modern=阶段 1 新内核，需 --headless）"
                 );
                 return;
             }
@@ -223,6 +243,10 @@ fn main() {
     }
     if contract_observe.is_some() && !headless {
         eprintln!("--contract-observe 需要 --headless");
+        std::process::exit(2);
+    }
+    if kernel == "modern" && !headless {
+        eprintln!("--kernel modern 需要 --headless");
         std::process::exit(2);
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
@@ -374,6 +398,99 @@ fn main() {
         let n = frames.unwrap_or(600);
         let state_out = state_out.as_deref().map(std::path::Path::new);
         let shot_dir = shot_dir.as_deref().map(std::path::Path::new);
+        if kernel == "modern" {
+            let legacy_only = !pokes.is_empty()
+                || start.is_some()
+                || state_out.is_some()
+                || shot_dir.is_some()
+                || !shot_frames.is_empty()
+                || legacy_arg.is_some()
+                || audio_out_path.is_some()
+                || audio_log_path.is_some()
+                || lag_oracle_path.is_some()
+                || room_draw_mode_rom;
+            if legacy_only {
+                eprintln!(
+                    "--kernel modern 不支持 legacy 专用参数（--poke/--start-*/--state-out/--shot-*/--wram-out/--audio-*/--lag-oracle/--room-draw-mode）"
+                );
+                std::process::exit(2);
+            }
+            let observer = match contract_observe.as_deref() {
+                None => None,
+                Some(id) => {
+                    if script_path.is_none() && tas_sched_path.is_none() {
+                        eprintln!("--contract-observe 需要 --script 或 --tas-sched 输入调度");
+                        std::process::exit(2);
+                    }
+                    let out = match contract_out.as_deref() {
+                        Some(p) => p,
+                        None => {
+                            eprintln!("--contract-observe 需要 --contract-out PATH");
+                            std::process::exit(2);
+                        }
+                    };
+                    let mapping_version = match contract_mapping_version.as_deref() {
+                        Some(v) if game_shell_pc::contract::is_hex64(v) => v.to_string(),
+                        Some(v) => {
+                            eprintln!(
+                                "--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）"
+                            );
+                            std::process::exit(2);
+                        }
+                        None => {
+                            eprintln!("--contract-observe 需要 --contract-mapping-version 64hex");
+                            std::process::exit(2);
+                        }
+                    };
+                    let scenarios = contract_scenarios
+                        .as_deref()
+                        .unwrap_or(game_shell_pc::contract::DEFAULT_SCENARIOS_PATH);
+                    let spec = match game_shell_pc::contract::load_scenario(
+                        std::path::Path::new(scenarios),
+                        id,
+                    ) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            eprintln!("[contract] 场景加载失败：{e}");
+                            std::process::exit(2);
+                        }
+                    };
+                    let input_sha = match game_shell_pc::contract::file_sha256(
+                        std::path::Path::new(&spec.file),
+                    ) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            eprintln!("[contract] 输入文件哈希失败：{e}");
+                            std::process::exit(2);
+                        }
+                    };
+                    let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
+                    match game_shell_pc::modern::ModernObserver::create(
+                        spec,
+                        &mapping_version,
+                        &build,
+                        &input_sha,
+                        std::path::Path::new(out),
+                    ) {
+                        Ok(o) => Some(o),
+                        Err(e) => {
+                            eprintln!("[contract] 创建观测输出失败：{e}");
+                            std::process::exit(2);
+                        }
+                    }
+                }
+            };
+            match game_shell_pc::modern::run_scripted_modern(&script, n, observer) {
+                Ok(frames) => {
+                    println!("game-shell-pc headless (modern): {frames} 帧");
+                }
+                Err(e) => {
+                    eprintln!("[modern] 运行/落盘失败：{e}");
+                    std::process::exit(2);
+                }
+            }
+            return;
+        }
         let contract_observer = match contract_observe.as_deref() {
             None => None,
             Some(id) => {

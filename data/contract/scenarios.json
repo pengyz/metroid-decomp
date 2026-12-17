@@ -38,180 +38,6 @@
     },
     {
       "checkpoints": [
-        2600
-      ],
-      "id": "password-justin",
-      "input": {
-        "end_frame": 2600,
-        "file": "cases/case-password-justin.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "密码输入流程（Justin Bailey 密码）。WP0.3 实测：pre_roll P=0/4/16 下 game_mode_changed 均为 oracle 1196 / impl 1192（4 帧差不是可解释预热相位），登记缺口、不登记非零 alignment（仍列入 T2 基线，结果如实 diverge）。",
-      "observe_events": [
-        "game_mode_changed",
-        "password_submitted",
-        "room_entered"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "密码输入与提交流程",
-      "tier": "T2",
-      "title": "密码流程",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
-        1270
-      ],
-      "id": "leftwalk",
-      "input": {
-        "end_frame": 1270,
-        "file": "cases/case-leftwalk-probe.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "移动探针场景。",
-      "observe_events": [
-        "player_jumped",
-        "player_shot",
-        "game_mode_changed",
-        "room_entered"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "左右移动与滚动探针",
-      "tier": "T2",
-      "title": "移动探针",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
-        1460
-      ],
-      "id": "jumpledge",
-      "input": {
-        "end_frame": 1460,
-        "file": "cases/case-jumpledge-probe.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "跳跃探针场景。",
-      "observe_events": [
-        "player_jumped",
-        "player_shot",
-        "game_mode_changed",
-        "room_entered"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "跳跃与边缘探针",
-      "tier": "T2",
-      "title": "跳跃探针",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
-        1360
-      ],
-      "id": "shootprobe",
-      "input": {
-        "end_frame": 1360,
-        "file": "cases/case-shootprobe-probe.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "射击探针场景。",
-      "observe_events": [
-        "player_jumped",
-        "player_shot",
-        "game_mode_changed",
-        "room_entered"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "射击探针场景",
-      "tier": "T2",
-      "title": "射击探针",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
-        1300
-      ],
-      "id": "shoot-aim-down",
-      "input": {
-        "end_frame": 1300,
-        "file": "tools/scenarios/shoot-aim-down.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "tools/scenarios 下的探针场景。",
-      "observe_events": [
-        "player_jumped",
-        "player_shot",
-        "game_mode_changed",
-        "room_entered"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "向下瞄准射击探针",
-      "tier": "T2",
-      "title": "瞄准下射击",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
         600
       ],
       "id": "door-transition",
@@ -241,40 +67,6 @@
       "purpose": "门与房间切换",
       "tier": "T2",
       "title": "门过渡",
-      "tolerance_ids": []
-    },
-    {
-      "checkpoints": [
-        1560
-      ],
-      "id": "killenemy",
-      "input": {
-        "end_frame": 1560,
-        "file": "cases/case-killenemy-probe.txt",
-        "kind": "scenario_case",
-        "start_frame": 1
-      },
-      "media": {},
-      "notes": "击杀探针场景。",
-      "observe_events": [
-        "enemy_killed",
-        "player_shot",
-        "game_mode_changed"
-      ],
-      "observe_fields": [
-        "flow.mode",
-        "flow.title_routine",
-        "flow.at_ending",
-        "player.health",
-        "player.position_x",
-        "player.position_y",
-        "world.area",
-        "world.room"
-      ],
-      "profile": "fidelity",
-      "purpose": "击杀敌人探针",
-      "tier": "T2",
-      "title": "击杀探针",
       "tolerance_ids": []
     },
     {
@@ -382,6 +174,342 @@
       "purpose": "机制性输入/冲突边界场景",
       "tier": "T2",
       "title": "输入冲突",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1460
+      ],
+      "id": "jumpledge",
+      "input": {
+        "end_frame": 1460,
+        "file": "cases/case-jumpledge-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "跳跃探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "跳跃与边缘探针",
+      "tier": "T2",
+      "title": "跳跃探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1560
+      ],
+      "id": "killenemy",
+      "input": {
+        "end_frame": 1560,
+        "file": "cases/case-killenemy-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "击杀探针场景。",
+      "observe_events": [
+        "enemy_killed",
+        "player_shot",
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "击杀敌人探针",
+      "tier": "T2",
+      "title": "击杀探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1270
+      ],
+      "id": "leftwalk",
+      "input": {
+        "end_frame": 1270,
+        "file": "cases/case-leftwalk-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "移动探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "左右移动与滚动探针",
+      "tier": "T2",
+      "title": "移动探针",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        2600
+      ],
+      "id": "password-justin",
+      "input": {
+        "end_frame": 2600,
+        "file": "cases/case-password-justin.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "密码输入流程（Justin Bailey 密码）。WP0.3 实测：pre_roll P=0/4/16 下 game_mode_changed 均为 oracle 1196 / impl 1192（4 帧差不是可解释预热相位），登记缺口、不登记非零 alignment（仍列入 T2 基线，结果如实 diverge）。",
+      "observe_events": [
+        "game_mode_changed",
+        "password_submitted",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "密码输入与提交流程",
+      "tier": "T2",
+      "title": "密码流程",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        400,
+        900,
+        901,
+        920,
+        960
+      ],
+      "id": "s1-jump",
+      "input": {
+        "end_frame": 960,
+        "file": "cases/s1-jump.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 1 竖切 s1 场景；f900 player_jumped、f901 y=172、f920 y=147、f960 y=177；基准见 docs/spec/modern-kernel-foundation.md §7.1。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.position_x",
+        "player.position_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "进入第一房间后的原地跳跃与落地（WP1.3）",
+      "tier": "T2",
+      "title": "阶段 1 第一房间原地跳跃",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        400,
+        950,
+        960
+      ],
+      "id": "s1-shoot",
+      "input": {
+        "end_frame": 960,
+        "file": "cases/s1-shoot.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 1 竖切 s1 场景；f950 player_shot、f953 y=177、f960 y=177；基准见 docs/spec/modern-kernel-foundation.md §7.1。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.position_x",
+        "player.position_y",
+        "player.health"
+      ],
+      "profile": "fidelity",
+      "purpose": "进入第一房间后的原地射击（WP1.3）",
+      "tier": "T2",
+      "title": "阶段 1 第一房间原地射击",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        100,
+        300,
+        350,
+        362,
+        400
+      ],
+      "id": "s1-title-start",
+      "input": {
+        "end_frame": 400,
+        "file": "cases/s1-title-start.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 1 竖切 s1 场景；oracle 基准见 docs/spec/modern-kernel-foundation.md §7.1（f351 切 game、f362 就绪 128,176）。",
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.position_x",
+        "player.position_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "开机、标题、开始进入第一房间（WP1.2）",
+      "tier": "T2",
+      "title": "阶段 1 标题/开始竖切",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        362,
+        400,
+        800,
+        810,
+        900
+      ],
+      "id": "s1-walk",
+      "input": {
+        "end_frame": 900,
+        "file": "cases/s1-walk.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 1 竖切 s1 场景；hold 800-810 right 使 x 最大 134（不触横滚阈值 143）；基准见 docs/spec/modern-kernel-foundation.md §7.1。",
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "进入第一房间后的地面向右移动（WP1.3）",
+      "tier": "T2",
+      "title": "阶段 1 第一房间向右移动",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1300
+      ],
+      "id": "shoot-aim-down",
+      "input": {
+        "end_frame": 1300,
+        "file": "tools/scenarios/shoot-aim-down.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "tools/scenarios 下的探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "向下瞄准射击探针",
+      "tier": "T2",
+      "title": "瞄准下射击",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1360
+      ],
+      "id": "shootprobe",
+      "input": {
+        "end_frame": 1360,
+        "file": "cases/case-shootprobe-probe.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "射击探针场景。",
+      "observe_events": [
+        "player_jumped",
+        "player_shot",
+        "game_mode_changed",
+        "room_entered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "射击探针场景",
+      "tier": "T2",
+      "title": "射击探针",
       "tolerance_ids": []
     },
     {

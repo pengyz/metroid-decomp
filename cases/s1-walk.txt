@@ -1,0 +1,9 @@
+# 阶段 1 竖切 s1-walk：开始后第一房间向右移动（WP1.3）
+# hold 800-810 right：窗口设计使 x 最大 134（不触横滚阈值 143）；f805=(129,177)、
+# f810=(134,177)、f900=(134,177)。
+name s1-walk
+frames 900
+snapshot none
+press 310 start
+press 350 start
+hold 800-810 right

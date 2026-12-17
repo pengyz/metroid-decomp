@@ -1,0 +1,8 @@
+# 阶段 1 竖切 s1-title-start：开机/标题/开始（WP1.2）
+# 语义基准见 docs/spec/modern-kernel-foundation.md §7.1：f351 game_mode_changed、
+# f362 就绪（128,176）；f362..801 开场锁，f802 起响应操作。
+name s1-title-start
+frames 400
+snapshot none
+press 310 start
+press 350 start

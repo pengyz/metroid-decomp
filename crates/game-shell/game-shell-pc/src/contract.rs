@@ -460,7 +460,7 @@ pub fn is_hex64(s: &str) -> bool {
 
 // ---- 规范序列化 ----
 
-fn json_string(s: &str) -> String {
+pub(crate) fn json_string(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for ch in s.chars() {
@@ -481,7 +481,7 @@ fn json_string(s: &str) -> String {
 }
 
 /// 规范 header 行（键按字典序，无多余空白；字段与 `oracle_adapter.build_stream` 对齐）。
-fn header_line(
+pub(crate) fn header_line(
     spec: &ScenarioSpec,
     mapping_version: &str,
     build: &str,

@@ -1,0 +1,8 @@
+# 阶段 1 竖切 s1-shoot：开始后原地射击（WP1.3）
+# f950 player_shot、f950=(128,176)、f953=(128,177)、f960=(128,177)。
+name s1-shoot
+frames 960
+snapshot none
+press 310 start
+press 350 start
+press 950 b

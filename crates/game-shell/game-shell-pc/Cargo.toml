@@ -15,4 +15,9 @@ path = "src/main.rs"
 [dependencies]
 game-platform = { path = "../../game-platform" }
 game-core = { path = "../../game-core" }
+game-domain = { path = "../../game-domain" }
+game-sim = { path = "../../game-sim" }
+game-present = { path = "../../game-present" }
+game-present-nes = { path = "../../game-present-nes" }
+game-data = { path = "../../game-data" }
 minifb = "0.27"

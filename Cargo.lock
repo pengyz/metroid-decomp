@@ -221,7 +221,12 @@ name = "game-shell-pc"
 version = "0.1.0"
 dependencies = [
  "game-core",
+ "game-data",
+ "game-domain",
  "game-platform",
+ "game-present",
+ "game-present-nes",
+ "game-sim",
  "minifb",
 ]
 

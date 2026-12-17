@@ -387,10 +387,10 @@ impl Sim {
   - 输入文件（DSL，name/frames/snapshot none）：`s1-title-start.txt`：press 310 start、press 350 start；`s1-walk.txt`：同上 + hold 800-810 right（窗口设计使 x 最大 134，不触横滚阈值 143）；`s1-jump.txt`：同上 + press 900 a；`s1-shoot.txt`：同上 + press 950 b。oracle 期望读数以规格 §7.1 为准（`s1-walk` f805=129,177、f810=134,177、f900=134,177；`s1-jump` 事件 900/y901=172/y920=147/y960=177；`s1-shoot` 事件 950/y953=177/y960=177）；若 oracle 实测与规格不符，先按证据更正规格再落代码（不猜）。
 
 **Steps (Task 7):**
-- [ ] Step 1: 写测试 `tools/tests/test_contract_inputs.py` 增：`s1-*` 场景输入生成的 sched 含预期 `joy` 行（press/hold 正确）、`run.py check` 接受 4 场景、manifest 场景列表覆盖新 id；`test_contract_run.py` 增 `capture_impl_for(..., kernel="modern")` 的 argv 断言（含 `--kernel modern`）与 `run` 透传测试。
-- [ ] Step 2: 实现 `modern.rs` 与 `main.rs`/`lib.rs` 接线；`--kernel` 参数解析与 `--kernel legacy` 缺省测试（现有契约测试保持）；实现契约观测适配（用 `contract::ScenarioSpec`/JSON 发射；或复用 contract 的 emitter 辅助）。
-- [ ] Step 3: 写 4 个 `cases/s1-*.txt`，改 `data/contract/scenarios.json`；跑 `python3 tools/contract/run.py check`、`python3 -m pytest tools/tests/test_contract_*.py -q`（全绿）、`cargo build --release -p game-shell-pc`、`python3 gates/cli.py check`。
-- [ ] Step 4: 手工/CLI 采集验证：`for id in s1-title-start s1-walk s1-jump s1-shoot; do python3 tools/contract/run.py capture-oracle "$id"; done`（oracle 侧）与 `for id in ...; do python3 tools/contract/run.py capture-impl "$id" --kernel modern; done`，检查 impl 流结构经 `schema.validate_stream` 合法；确认无 `world.room`/`room_entered` 观测；`run.py run s1-title-start --kernel modern --runs 1` 记录首读数（可能 diverge，留 Task 8 对齐）。
+- [x] Step 1: 写测试 `tools/tests/test_contract_inputs.py` 增：`s1-*` 场景输入生成的 sched 含预期 `joy` 行（press/hold 正确）、`run.py check` 接受 4 场景、manifest 场景列表覆盖新 id；`test_contract_run.py` 增 `capture_impl_for(..., kernel="modern")` 的 argv 断言（含 `--kernel modern`）与 `run` 透传测试。
+- [x] Step 2: 实现 `modern.rs` 与 `main.rs`/`lib.rs` 接线；`--kernel` 参数解析与 `--kernel legacy` 缺省测试（现有契约测试保持）；实现契约观测适配（用 `contract::ScenarioSpec`/JSON 发射；或复用 contract 的 emitter 辅助）。
+- [x] Step 3: 写 4 个 `cases/s1-*.txt`，改 `data/contract/scenarios.json`；跑 `python3 tools/contract/run.py check`、`python3 -m pytest tools/tests/test_contract_*.py -q`（全绿）、`cargo build --release -p game-shell-pc`、`python3 gates/cli.py check`。
+- [x] Step 4: 手工/CLI 采集验证：`for id in s1-title-start s1-walk s1-jump s1-shoot; do python3 tools/contract/run.py capture-oracle "$id"; done`（oracle 侧）与 `for id in ...; do python3 tools/contract/run.py capture-impl "$id" --kernel modern; done`，检查 impl 流结构经 `schema.validate_stream` 合法；确认无 `world.room`/`room_entered` 观测；`run.py run s1-title-start --kernel modern --runs 1` 记录首读数（可能 diverge，留 Task 8 对齐）。
 - [ ] Step 5: 派 `v-wp12` 复核 WP1.2（标题/开始语义+契约场景）可行性（可先复核到 Task 7 的标题部分，待 Task 8 T2 全绿后复核 WP1.2 出口）；verdict=pass 才继续。
 - [ ] Step 6: 提交 `feat(shell): --kernel modern 新内核路径与契约 s1-* 场景`（含 Evidence/Confidence）。
 

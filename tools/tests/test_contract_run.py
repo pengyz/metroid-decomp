@@ -153,3 +153,98 @@ def test_run_reports_error_when_capture_raises_systemexit(monkeypatch, tmp_path)
     assert rc == 2 and rep["result"] == "error"
     assert any("FCEUX" in e for e in rep.get("errors", []))
     assert (tmp_path / "t-sysexit" / "report.json").is_file()
+
+
+def test_capture_impl_for_passes_kernel_and_contract_shots(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
+    sc = next(s for s in manifests["scenarios"] if s["id"] == "s1-walk")
+    seen = {}
+
+    class _Completed:
+        returncode = 0
+        stderr = ""
+
+    def fake_run(argv, cwd=None, capture_output=False, text=False, **kw):
+        del cwd, capture_output, text, kw
+        seen["argv"] = list(argv)
+        out_path = Path(argv[argv.index("--contract-out") + 1])
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text('{"kind":"header"}\n', encoding="utf-8")
+        return _Completed()
+
+    monkeypatch.setattr(R.subprocess, "run", fake_run)
+    shots = str(tmp_path / "shots")
+    path = R.capture_impl_for(
+        sc, obs, tmp_path / "out",
+        bin_path=ROOT / "target" / "release" / "game-shell-pc",
+        build="test", data_dir=ROOT / "data" / "contract",
+        scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
+        kernel="modern", contract_shots=shots,
+    )
+    argv = seen["argv"]
+    assert path.is_file()
+    assert argv[argv.index("--kernel") + 1] == "modern"
+    assert argv[argv.index("--contract-shots") + 1] == shots
+    assert "--contract-observe" in argv and "s1-walk" in argv
+
+
+def test_capture_impl_for_defaults_to_legacy_without_shots(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
+    sc = next(s for s in manifests["scenarios"] if s["id"] == "s1-title-start")
+    seen = {}
+
+    class _Completed:
+        returncode = 0
+        stderr = ""
+
+    def fake_run(argv, cwd=None, capture_output=False, text=False, **kw):
+        del cwd, capture_output, text, kw
+        seen["argv"] = list(argv)
+        out_path = Path(argv[argv.index("--contract-out") + 1])
+        out_path.write_text('{"kind":"header"}\n', encoding="utf-8")
+        return _Completed()
+
+    monkeypatch.setattr(R.subprocess, "run", fake_run)
+    R.capture_impl_for(
+        sc, obs, tmp_path / "out",
+        bin_path=tmp_path / "game-shell-pc",
+        build="test", data_dir=ROOT / "data" / "contract",
+        scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
+    )
+    argv = seen["argv"]
+    assert argv[argv.index("--kernel") + 1] == "legacy"
+    assert "--contract-shots" not in argv
+
+
+def test_run_scenario_forwards_kernel_and_contract_shots(monkeypatch, tmp_path):
+    from contract import run as R, schema
+    obs, _, tol = schema.load_manifests(ROOT / "data" / "contract")
+    mv = obs["mapping_version"]
+    sc = {"id": "t-kernel", "tier": "T2", "profile": "fidelity",
+          "input": {"kind": "movie_slice", "file": "movies/eien86-6725M.inputlog", "start_frame": 1, "end_frame": 2},
+          "observe_fields": ["flow.mode"], "observe_events": [],
+          "checkpoints": [2], "tolerance_ids": []}
+    seen = {}
+
+    def fake_oracle(scenario, obs_, out_dir):
+        p = Path(out_dir) / "oracle.jsonl"
+        _write_stream(p, scenario, mv, kind="oracle")
+        return p
+
+    def fake_impl(scenario, obs_, out_dir, **kw):
+        seen["kernel"] = kw.get("kernel")
+        seen["contract_shots"] = kw.get("contract_shots")
+        p = Path(out_dir) / "impl.jsonl"
+        _write_stream(p, scenario, mv)
+        return p
+
+    monkeypatch.setattr(R, "capture_oracle_for", fake_oracle)
+    monkeypatch.setattr(R, "capture_impl_for", fake_impl)
+    rc, rep = R.run_scenario(
+        sc, obs, tol, runs=1, out_root=tmp_path,
+        kernel="modern", contract_shots=str(tmp_path / "shots"),
+    )
+    assert rc == 0 and rep["result"] == "match"
+    assert seen == {"kernel": "modern", "contract_shots": str(tmp_path / "shots")}
