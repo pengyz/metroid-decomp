@@ -817,6 +817,11 @@ mod tests {
         obs.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines[300].contains("\"player.action\":\"standing\""),
+            "{}",
+            lines[300]
+        );
         let f362 = lines[362];
         for frag in [
             "\"player.action\":\"standing\"",
@@ -888,6 +893,13 @@ mod tests {
             "{:?}",
             evs
         );
+        // observe_events 过滤：未声明的事件不得写出。
+        let mut filtered = spec.clone();
+        filtered.observe_events = vec!["player_shot".into(), "game_mode_changed".into()];
+        let f = events_json(&filtered, &raw);
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert!(f.iter().any(|l| l.contains("\"player_shot\"")), "{f:?}");
+        assert!(f.iter().any(|l| l.contains("\"game_mode_changed\"")), "{f:?}");
         let _ = std::fs::remove_file(&out);
     }
 
@@ -1013,5 +1025,81 @@ mod tests {
         }];
         let err = run_scripted_modern(&script, 120, &bad, None).unwrap_err();
         assert!(err.to_string().contains("player 尚未创建"), "{err}");
+    }
+
+    #[test]
+    fn provisions_apply_before_tick_and_only_on_exact_frame() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        // f802 是 intro lock 结束、玩家开始 tick 的首帧。
+        // 若 provisions 在 tick 之后应用，f802 的 SELECT 因 missiles=0 不会切换模式；
+        // 若 provisions 每帧重复应用（<=），f803 会把切换后的模式重新压回 false。
+        let p = vec![
+            Provision {
+                frame: 802,
+                name: "missiles".into(),
+                value: 1,
+            },
+            Provision {
+                frame: 802,
+                name: "missile_mode".into(),
+                value: 0,
+            },
+        ];
+        let mut spec = spec_for_s2_probe(
+            &["player.missiles", "player.missile_mode"],
+            &[],
+            p.clone(),
+        );
+        spec.end_frame = 810;
+        spec.frames = 810;
+        let out: PathBuf =
+            std::env::temp_dir().join(format!("modern-prov-same-frame-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let sha = "0".repeat(64);
+        let obs = ModernObserver::create(spec, mapping, "test", &sha, &out, None).unwrap();
+        let script = Script::parse("310-310 START\n350-350 START\n802-802 SELECT").unwrap();
+        run_scripted_modern(&script, 810, &p, Some(obs)).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[802].contains("\"player.missiles\":1"), "{}", lines[802]);
+        assert!(lines[802].contains("\"player.missile_mode\":true"), "{}", lines[802]);
+        assert!(lines[803].contains("\"player.missile_mode\":true"), "{}", lines[803]);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn projectile_slots_project_to_matching_contract_fields() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        // f802 发第一发（槽 0），f805 发第二发（槽 1，槽 0 仍在屏内）；槽 2 为空。
+        let mut spec = spec_for_s2_probe(
+            &[
+                "player.projectile_0",
+                "player.projectile_1",
+                "player.projectile_2",
+            ],
+            &[],
+            vec![],
+        );
+        spec.end_frame = 810;
+        spec.frames = 810;
+        let out: PathBuf =
+            std::env::temp_dir().join(format!("modern-projectiles-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let sha = "0".repeat(64);
+        let obs = ModernObserver::create(spec, mapping, "test", &sha, &out, None).unwrap();
+        let script = Script::parse("310-310 START\n350-350 START\n802-802 B\n805-805 B").unwrap();
+        run_scripted_modern(&script, 810, &vec![], Some(obs)).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[805].contains("\"player.projectile_0\":\"normal_beam\""), "{}", lines[805]);
+        assert!(lines[805].contains("\"player.projectile_1\":\"normal_beam\""), "{}", lines[805]);
+        assert!(lines[805].contains("\"player.projectile_2\":\"empty\""), "{}", lines[805]);
+        let _ = std::fs::remove_file(&out);
     }
 }

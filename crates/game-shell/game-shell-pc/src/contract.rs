@@ -418,9 +418,16 @@ fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Re
     let mut out = Vec::with_capacity(items.len());
     let mut seen: Vec<(u32, String)> = Vec::new();
     for (i, item) in items.iter().enumerate() {
-        let Some(_) = item.as_object() else {
+        let Some(fields) = item.as_object() else {
             return Err(format!("{ctx} 的 provisions[{i}] 必须是对象"));
         };
+        for (key, _) in fields {
+            if !matches!(key.as_str(), "frame" | "name" | "value") {
+                return Err(format!(
+                    "{ctx} 的 provisions[{i}] 含未知字段 {key:?}（只允许 frame/name/value）"
+                ));
+            }
+        }
         let frame_value = item
             .get("frame")
             .ok_or_else(|| format!("{ctx} 的 provisions[{i}] 缺整数字段 frame"))?;
@@ -1157,37 +1164,61 @@ mod tests {
                {"frame":10,"name":"missiles","value":0}
              ]},
             {"id":"movieprov","input":{"kind":"movie_slice","file":"f","start_frame":1,"end_frame":2},
-             "observe_fields":["player.gear"],
+             "observe_fields":["player.gear"],"observe_events":[],
              "provisions":[{"frame":1,"name":"gear","value":1}]},
             {"id":"f0","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[{"frame":0,"name":"gear","value":1}]},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":0,"name":"gear","value":1}]},
             {"id":"fend","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[{"frame":5,"name":"gear","value":1}]},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":5,"name":"gear","value":1}]},
             {"id":"boolv","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"gear","value":true}]},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"gear","value":true}]},
             {"id":"range","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"health","value":1000}]},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"health","value":1000}]},
             {"id":"unknown","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[{"frame":1,"name":"lives","value":1}]},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"lives","value":1}]},
+            {"id":"unknownkey","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"gear","value":1,"extra":1}]},
+            {"id":"gearout","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"gear","value":256}]},
+            {"id":"missilesout","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"missiles","value":256}]},
+            {"id":"maxout","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"max_missiles","value":256}]},
+            {"id":"modeout","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[{"frame":1,"name":"missile_mode","value":2}]},
+            {"id":"notobj","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[1]},
             {"id":"dup","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":[
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":[
                {"frame":1,"name":"gear","value":1},{"frame":1,"name":"gear","value":2}]},
             {"id":"notarr","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":4},
-             "observe_fields":["player.gear"],"provisions":{"frame":1}}
+             "observe_fields":["player.gear"],"observe_events":[],
+             "provisions":{"frame":1}}
         ]}"#;
         std::fs::write(&path, body).unwrap();
         let spec = load_scenario(&path, "ok").unwrap();
         assert_eq!(spec.provisions.len(), 5);
         assert_eq!(spec.provisions[0], Provision { frame: 3, name: "gear".into(), value: 255 });
         assert_eq!(spec.provisions[4].name, "missiles");
-        assert!(load_scenario(&path, "movieprov").is_err());
-        assert!(load_scenario(&path, "f0").is_err());
-        assert!(load_scenario(&path, "fend").is_err());
-        assert!(load_scenario(&path, "boolv").is_err());
-        assert!(load_scenario(&path, "range").is_err());
-        assert!(load_scenario(&path, "unknown").is_err());
-        assert!(load_scenario(&path, "dup").is_err());
-        assert!(load_scenario(&path, "notarr").is_err());
+        for id in [
+            "movieprov", "f0", "fend", "boolv", "range", "unknown", "unknownkey", "gearout",
+            "missilesout", "maxout", "modeout", "notobj", "dup", "notarr",
+        ] {
+            let err = load_scenario(&path, id).unwrap_err();
+            assert!(err.contains("provisions"), "{id}: {err}");
+        }
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1197,8 +1228,10 @@ mod tests {
             "contract_legacy_reject_{}.jsonl",
             std::process::id()
         ));
+        // 字段用例：必须清空新事件，否则会先被事件校验拦截。
         let mut spec = spec_case();
         spec.observe_fields = vec!["player.gear".into()];
+        spec.observe_events = vec![];
         let e = ContractObserver::create(
             spec,
             "0".repeat(64),
@@ -1208,27 +1241,39 @@ mod tests {
         )
         .err()
         .unwrap();
+        assert!(e.to_string().contains("观察字段"), "{e}");
         assert!(e.to_string().contains("--kernel modern"), "{e}");
+        // 事件用例：只声明一个阶段 2 新事件。
         let mut spec = spec_case();
+        spec.observe_fields = vec!["flow.mode".into()];
         spec.observe_events = vec!["player_beam_fired".into()];
-        assert!(ContractObserver::create(
+        let e = ContractObserver::create(
             spec,
             "0".repeat(64),
             "b".into(),
             "1".repeat(64),
             &out,
         )
-        .is_err());
+        .err()
+        .unwrap();
+        assert!(e.to_string().contains("观察事件"), "{e}");
+        assert!(e.to_string().contains("--kernel modern"), "{e}");
+        // provisions 用例：字段/事件均为 legacy 支持项。
         let mut spec = spec_case();
+        spec.observe_fields = vec!["flow.mode".into()];
+        spec.observe_events = vec![];
         spec.provisions = vec![Provision { frame: 2, name: "gear".into(), value: 3 }];
-        assert!(ContractObserver::create(
+        let e = ContractObserver::create(
             spec,
             "0".repeat(64),
             "b".into(),
             "1".repeat(64),
             &out,
         )
-        .is_err());
+        .err()
+        .unwrap();
+        assert!(e.to_string().contains("provisions"), "{e}");
+        assert!(e.to_string().contains("--kernel modern"), "{e}");
         let _ = std::fs::remove_file(&out);
     }
 
