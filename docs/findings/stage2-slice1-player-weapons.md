@@ -132,14 +132,25 @@
 ## 5. Task 5：`Sim` 组合/访问器与 `provisions` 语义 setter
 
 - 范围：`Sim` 组合框架已在 Task 4 接入 `InputDecoder`/`WeaponSystem`/完整帧序/新事件排序与访问器（见 §4）；本任务补齐 `provisions` 边界所需的语义 setter 与 `Sim` 可变访问，并回归阶段 1 `s1-*` 语义与测试。
-- 实现（工作树，提交见 §5.1）：
+- 实现（工作树；提交见 §5.1 之前的提交 `a6ecd3cd`/`b578fe2e`，复核记录见 §5.1）：
   - `crates/game-sim/src/player.rs`：
     · `set_energy(energy: u16)`：写 `Health { energy: energy.min(999) }`（语义 0..=999 边界夹取）并同步 `low_health_beep = energy < LOW_HEALTH_BEEP_THRESHOLD(170)`；不触碰 `physics_active`。
     · `set_abilities(AbilitySet)`、`set_missiles(u8)`、`set_max_missiles(u8)`、`set_missile_mode(bool)`。
-    · `gear_from_abilities(&self) -> u8`：唯一 gear 位映射（十进制具名/查表，无 hex 地址）：BOMBS=1、HIGH_JUMP=2、LONG_BEAM=4、SCREW_ATTACK=8、MORPH_BALL=16、VARIA_SUIT=32、WAVE_BEAM=64、ICE_BEAM=128；`MISSILES` 无 gear 位（由 `missiles`/`max_missiles` 表达），不置位。证据：`docs/findings/samusgear-gate-map.md`、旧 `crates/game-core/src/frame/memory.rs` gear 位注释、spec §3.1 映射表（`ram_map.rs:214`）。
+    · `gear_from_abilities(&self) -> u8`：唯一 gear 位映射（十进制具名/查表，无 hex 地址）：BOMBS=1、HIGH_JUMP=2、LONG_BEAM=4、SCREW_ATTACK=8、MORPH_BALL=16、VARIA_SUIT=32、WAVE_BEAM=64、ICE_BEAM=128；`MISSILES` 无 gear 位（由 `missiles`/`max_missiles` 表达），不置位。证据：`docs/findings/samusgear-gate-map.md`、`crates/game-core/src/ram_map.rs:211-221`（gear 位定义）、spec §3.1 映射表。
   - `crates/game-sim/src/sim.rs`：新增 `player_mut(&mut self) -> Option<&mut Player>`（仅边界 provisions 写入用，tick 不借此绕行；Task 6 `apply_provisions` 使用）；既有访问器 `player()/projectiles()/abilities()/destroyed_tiles()/outcome()` 与外部 `tick(&InputFrame)` 签名保持不变；`prev_held` 保留给 `TitleFlow::tick`（阶段 1 语义）。
   - 测试新增 2 测：`player::tests::provisions_setters_update_semantic_state_and_gear_mapping`（energy 999/169/1500 夹取与低血阈值；每项能力→gear 位；全部+MISSILES→255；导弹字段 setter；`reset_to_new_life` 归零）；`sim::tests::accessors_and_provisions_setters_reflect_semantic_state`（Title 期 `player()/abilities()` None、弹槽 Empty、destroyed/outcome 空；f362 后 setter 写入经访问器可见，gear=64|128，导弹字段与 outcome/弹槽不变）。
-- 验证读数：`cargo test -p game-sim` **99 passed / 0 failed**（+2）；`cargo test --workspace` **1687 passed / 0 failed / 1 ignored**（基线 `rust_test_count 1685→1687`，reason 留痕）；`cargo fmt -p game-sim` 通过；`cargo build --release -p game-shell-pc` 通过（3 warnings 既有）；`gates/cli.py check` **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（architecture-boundary strict=0、baseline-integrity 一致）；`pytest tools/tests/test_contract_*.py` 沿 Task 4 为 118 passed（本任务未改契约工具）。
+- 验证读数：`cargo test -p game-sim` **99 passed / 0 failed**（+2）；`cargo test --workspace` **1687 passed / 0 failed / 1 ignored**（基线 `rust_test_count 1685→1687`，reason 留痕）；`cargo fmt -p game-sim` 通过；`cargo build --release -p game-shell-pc` 通过（4 warnings 既有，shell 未改）；`gates/cli.py check` **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（architecture-boundary strict=0、baseline-integrity 一致）；`pytest tools/tests/test_contract_*.py` 沿 Task 4 为 118 passed（本任务未改契约工具）。
 - 变异自检（备份/sed/还原；全捕获）：M1 WAVE gear 64→32、M2 ICE gear 128→64、M3 MISSILES 错映射 gear 位、M4 `set_energy` 去 clamp、M5 `set_energy` 不更新 `low_health_beep`——均 CAUGHT。
 - 阶段 1 `s1-*` 语义回归：`sim.rs` 既有 10 测（case_001 时间线、标题 START、intro lock、walk/jump/shoot、弹帧序、导弹模式、死亡 outcome、事件排序/去重、确定性）全通过，无回归。
 - 非阻断/遗留：Task 6 需用 `player_mut` + `gear_from_abilities` 实现 `apply_provisions`/契约投影；`abilities_from_gear` 计划在壳层边界实现（Task 6）并在契约测试中钉住 8 位往返；`prev_held` 清理随 TitleFlow 签名决策（S5 若要改 Flow 语义再议）。
+
+### 5.1 独立复核（v-wp24-sim，pass）与非阻断处理（2026-12-17）
+
+- 复核对象 `b578fe2e`（父 `a6ecd3cd`、`aa36ec7d`；分支 `wp2-task5-sim`）；隔离 worktree `/tmp/v-wp24-sim`；只读/证伪立场，变异在隔离目录执行并还原。**VERDICT: pass，无功能性阻断**。
+- 独立读数：`git diff aa36ec7d..b578fe2e --stat` 7 files +187/−7（仅 player.rs/sim.rs、3 baseline、findings、plan；未改 game-core/比较器/阈值/gates/tools）；`cargo test -p game-sim --locked` **99 passed/0 failed**（player 32、sim 11、weapons 28、content 13、flow 7、input 8）；`cargo test --workspace --locked` **1687 passed/0 failed/1 ignored**；`cargo fmt -p game-sim --check` 通过；`cargo build --release -p game-shell-pc --locked` 通过（4 warnings 既有）；`gates/cli.py check` **PASS=26 FAIL=0 SKIP=3 TOLERATED=1**（strict=0/legacy=2058/baseline=684/allowlist=0、dependency-direction=0、baseline-integrity 一致）；`sha256sum -c SHA256SUMS` 4 项成功；`pytest tools/tests/test_contract_*.py` 118 passed；`run.py check` 19 字段/15 事件/16 场景通过；strict diff 无 `0x` 字面量；baseline_history 1685→1687 留痕。
+- 语义核对：`set_energy` 夹取 0..=999 + 低血阈值同步（旧 `CheckHealthBeep` 换算语义 `<170`）；gear 位映射与 `ram_map.rs:211-221`/spec §3.1 一致；`MISSILES` 不映射；`Sim::player_mut` Title 期 None、f362 后可用，tick 开头先 `sync_from_player` 再 `update_projectiles`，tick 前 setter 写入在下一 tick 生效；既有访问器/`tick(&InputFrame)` 未变；阶段 1 10 测全过（另 `run s1-walk --skip-oracle` 因 mapping_version 变化报旧 oracle 不匹配，为已声明 Task 7 重采范围，非回归）。
+- 独立变异：M1 WAVE→32、M2 ICE→64、M3a MISSILES 错映射 bit1、M4 `set_energy` 去 clamp、M5 不更新 `low_health_beep` 均 CAUGHT。**首轮 M3b/M3c（MISSILES→WAVE/ICE）与 M6（`<`→`<=` 170 边界）MISSED** → 本提交补两断言：`MISSILES` 单独→`gear_from_abilities()==0`；`set_energy(170)` 后 `low_health_beep==false`。
+- 非阻断项处理：
+  1) 文档口径冲突（spec §3.1「gear 映射位于壳层边界唯一」 vs 计划 Task 5 Interfaces 的 `Player::gear_from_abilities()`）：按计划 Task 5 保留实现，采纳 verifier 方案①，补 `【2026-12-17 口径澄清】`：`Player::gear_from_abilities()`（语义→gear，strict 内唯一映射、十进制/查表）与 `abilities_from_gear()`/BCD（壳层 gear→语义边界）方向拆分，同步计划 Task 1/4 表述；不改旧核心，不触门禁。
+  2) findings 笔误修正：证据指针改为 `ram_map.rs:211-221`（旧 memory.rs 无 gear 位注释）、`§5.1` 引用落地、build warnings 3→4。
+- 修正后复验：`cargo test -p game-sim` **99 passed**（断言增强不加测数）、workspace 1687、fmt 通过、`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`wp2-task5-sim` ff-only 合入 master，删分支；计划 Task 5 Step 5 勾选。Task 5 完成，下一 Task 6（shell 契约投影/`provisions` 接线）。

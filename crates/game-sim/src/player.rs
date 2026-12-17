@@ -2858,6 +2858,9 @@ mod tests {
         player.set_energy(999);
         assert_eq!(player.health.energy, 999);
         assert!(!player.low_health_beep);
+        player.set_energy(170);
+        assert_eq!(player.health.energy, 170);
+        assert!(!player.low_health_beep);
         player.set_energy(169);
         assert_eq!(player.health.energy, 169);
         assert!(player.low_health_beep);
@@ -2886,6 +2889,9 @@ mod tests {
             set = set.with(ability);
         }
         // MISSILES 无 gear 位，不应影响 gear 投影。
+        let mut missiles_only = Player::new_ready();
+        missiles_only.set_abilities(AbilitySet::empty().with(AbilitySet::MISSILES));
+        assert_eq!(missiles_only.gear_from_abilities(), 0);
         all.set_abilities(set.with(AbilitySet::MISSILES));
         assert_eq!(all.gear_from_abilities(), 255);
 

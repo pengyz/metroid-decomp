@@ -71,7 +71,7 @@
 - Modify: `crates/game-domain/src/input.rs`（该文件阶段 1 已存在，含 `Buttons`/`InputFrame`；保留既有类型，新增 `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }`；Task 3 的 `InputDecoder` 只依赖/产出它）
 - Create: `crates/game-domain/src/projectile.rs`（`ProjectileState`）
 - Modify: `crates/game-domain/src/event.rs`（`GameEvent` 增 `PlayerBeamFired`/`PlayerMissileFired`/`PlayerBombPlaced`/`PlayerDamaged{health: Health}`/`PlayerDied`；`PlayerShot` 保持旧变体）
-- Modify: `crates/game-domain/src/ability.rs`（`AbilitySet` 语义位保持；gear↔abilities 映射只在边界 `game-shell-pc/src/modern.rs`/`contract.rs` 实现：`abilities_from_gear`/`gear_from_abilities`；`game-sim` 只接收 `AbilitySet`，strict 目录不写 hex 字面量）
+- Modify: `crates/game-domain/src/ability.rs`（`AbilitySet` 语义位保持；gear↔abilities 映射方向拆分见规格 §3.1【2026-12-17 口径澄清】：`abilities_from_gear` 在壳层边界；`Player::gear_from_abilities` 投影函数在 `game-sim` 以十进制/查表实现；strict 目录不写 hex 地址）
 - Modify: `crates/game-domain/src/lib.rs` 导出新类型（`PlayerAction`/`ProjectileState`/`DamageSource`/`InputIntent`/`Health`；含 `pub mod input;`）
 - Test: `crates/game-domain/src/player.rs`/`projectile.rs` 单测
 
@@ -222,7 +222,7 @@ impl WeaponSystem {
 ```
 - 帧序（§4.6）：`Sim` 先 `update_projectiles` → `Player::tick`（旧 handler 相位、位移前捕获 `origin`、开火时 `facing`、求值放置门）返回 `PlayerTick{events, fire, place_bomb}`（炸弹门仅 Rolling 路径求值）→ `WeaponSystem::fire(request{direction,facing,origin}, ...)`/`place_bomb(request{origin}, ...)`（新弹/炸弹坐标=`request.origin`+旧偏移；方向/偏移用 `request.facing`；不是 tick 后 `player.position`/`player.facing`；`place_bomb` 不重查 post-tick `speed_y`/`on_elevator`，门已固化在请求存在性中）→ `check_missile_toggle`；本 tick 新生成的弹不在本 tick `update_projectiles`（下一 tick 才移动）；`fire`/`place_bomb` 产生的 `PlayerEvent::{Shot, BeamFired, MissileFired, BombPlaced}` 与 `PlayerTick.events` 合并后交 `Sim` 排序。
 - 规则：规格 §4.5/R-WM/R-WBOMB（含 ROM 纠正 `07:D210/D275/D609/D52C/D5C1/D150/DB17/D65E/D670/D691`；普通/波/冰/导弹弹槽状态与撞瓦/爆炸（旧 `DIVERGENCES 0xD522` 按 ROM：波/冰/普通弹撞固实瓦按 carry/Move 语义，不整类爆破）；导弹仅首空槽为 0 且 `missile_mode`（导弹模式下首空槽为 1/2 时整次开火退出，按 ROM `07:D1F7` 更正 spec §4.5）；`missiles` 递减/归零退出模式；`abilities` 判 WAVE/ICE/LONG/BOMBS（gears 映射只在 shell 边界）；`fire` 触发 `(changed|retrig)&shoot`；方向地面/非空中按 `held.up`，空中按 `anim_reset_index==0x35`（`samus_jump_check_fire`）；`place_bomb` 条件（仅 Rolling 路径、abilities BOMBS、物理前 `speed_y==0 && on_elevator==0`）由 `Player::tick` 判定并固化于请求存在性（`WeaponSystem::place_bomb` 不再重查 post-tick 值）、只能空槽、DieDelay 0x18、奇数帧递减、5 相位炸瓦（可炸瓦 Brinstar `[0x80,0x98)` / 其他 `[0x70,0x98)`，`0x98–0x9F` 不炸）、`BombExplode` 槽按 ROM 动画到 `FrameNone` 后下一 tick 清槽（S1 固定模型 `BOMB_EXPLODE_TICKS=22`：T0+1..T0+21 保持、T0+22 清槽）、`destroyed_tiles` 去重顺序；`check_missile_toggle`=SELECT 沿/retrig 且 `missiles>0`→`missile_mode^=1` 帧尾、无其它副作用）。
-- 语义常量在 `game-sim` 用十进制/具名常量（不写 0x 地址/位字面量）；旧 RAM 地址与 gear 映射只在 `game-shell-pc` 边界（既有 pattern）。
+- 语义常量在 `game-sim` 用十进制/具名常量（不写 0x 地址/位字面量）；旧 RAM 地址在 `game-shell-pc` 边界；gear 映射按规格 §3.1【2026-12-17 口径澄清】：`gear_from_abilities` 在 `game-sim`（语义→gear 投影），`abilities_from_gear` 在壳层边界。
 - 测试：开火槽优先级（槽 0/1/2 顺序；`missile_mode` 下首空槽为槽 0 发导弹、首空槽为槽 1/2 时整次不发射，按 ROM `07:D1F7` 更正；WAVE/ICE 依 `abilities` 且 `!missile_mode`，先 WAVE 后 ICE 且 ICE 覆盖；LONG_BEAM 跳过寿命衰减与 `has_beam_sfx`、`has_beam_sfx` 仅音频语义）；空中开火方向（anim 0x35：JumpingAimingUp 松 UP 后 B 仍向上；Running 低空 UP+B 横射；Running 跑跳 UP 写 0x35 后松 UP，下落 `disp>=0x18` B 仍向上、`<0x18` 才横射）；波轨迹 12 项/撞敌/出屏/撞瓦（`D522` 正例：撞固实瓦后波束按 ROM 继续移动不爆；普通弹撞实瓦爆炸；可炸瓦 `destroyed_tiles` 与弹状态按 ROM）；冰弹冻结标志；`SELECT` 切换需 `missiles>0`（0 不切；切模式后计数递减归零退回 0；帧尾生效下一 tick）；炸弹放置（仅 Rolling 路径；Standing+DOWN+B 同 tick 照常开火、有 MORPH 则转滚但不产请求（旧 `check_bomb_launch` 只在 `samus_roll` 调用）；abilities 无 BOMBS 不放（如 gear=0 或仅 HIGH_JUMP=0x02）；物理前非地面/上升不放（含滚球落地/离地帧）；`on_elevator=true` 不放；空槽 0/1/2 顺序；奇数帧倒计时；爆炸 5 相位与 `destroyed_tiles`；槽保持到 T0+21、T0+22 清槽）；出屏清槽；槽满不生成事件不消耗；**同 tick 新生成弹不移动**；确定性。
 
 **Steps (Task 4):**
@@ -250,7 +250,7 @@ impl WeaponSystem {
 - [x] Step 2: 写失败测试（新顺序/事件排序/访问器/阶段 1 回归）。（Task 4 已覆盖帧序/排序，本任务补 setter/访问器测试）
 - [x] Step 3: 改造 `Sim` 接入 `InputDecoder`/`WeaponSystem`/新动作（按 §4.6 帧序）；保持 `GameModeChanged` 等 title 行为与阶段 1 `s1-*` 一致（`InputFrame` 仍传 `held`）。（Task 4 接帧序/访问器；本任务补 `player_mut`/setter/gear 映射）
 - [x] Step 4: `cargo test -p game-sim`/`--workspace`（`cargo build --release -p game-shell-pc` 需通过，因 shell 使用 `Sim` 旧接口 `tick(&InputFrame)` 保持不变）；`gates/cli.py check`。
-- [ ] Step 5: 提交草稿分支 `wp2-task5-sim`，派独立复核 `v-wp24-sim`；pass 后合入 master 并记账。
+- [x] Step 5: 提交草稿分支 `wp2-task5-sim`，派独立复核 `v-wp24-sim`；pass 后合入 master 并记账（`a6ecd3cd`/`b578fe2e`；`v-wp24-sim` VERDICT pass，非阻断项已处理，findings §5.1）。
 
 ### Task 6: shell 契约投影/`provisions` 接线与新字段/事件输出
 
