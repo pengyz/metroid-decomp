@@ -443,8 +443,8 @@ impl Sim {
 - [x] Step 2: 实现 `present.rs`/`NesRenderer`（只读 game-data 图形数据；构造固定为 `NesRenderer::new() -> Option<Self>`，资产未就绪返回 None、shell 报错退 2；不用 env）。
 - [x] Step 3: shell 侧 `build_scene` + `--contract-shots`（仅 `--kernel modern` + `--contract-observe` + `--contract-out`）；对 s1 场景跑 `run.py run s1-title-start --kernel modern --contract-shots <DIR>` 生成检查点截图（可 `--runs 1`）；记录 4 场景检查点帧的 sha256 与文件 byte 数到 `docs/findings/stage1-vertical-slice.md`；同输入两次截图 sha256 相同。
 - [x] Step 4: 跑 `python3 gates/cli.py l4`（记录与阶段 0 相同 PASS 读数；不回退）；`gates/cli.py check`；`cargo test --workspace`；`run.py check`/`pytest`；`python3 gates/cli.py all` 如实记录既存失败项。
-- [ ] Step 5: 派 `v-wp14` 独立复核 WP1.4（Scene 纯度、无旧核心依赖/无 NES 结构进 game-sim、`--kernel legacy`/无参数不写文件、截图 sha 可复算、L4 不回退）；verdict=pass 才继续。
-- [ ] Step 6: 提交 `feat(present): 阶段 1 中性场景保真光栅化与检查点截图诊断`。
+- [x] Step 5: 派 `v-wp14` 独立复核 WP1.4（Scene 纯度、无旧核心依赖/无 NES 结构进 game-sim、`--kernel legacy`/无参数不写文件、截图 sha 可复算、L4 不回退）；verdict=pass 才继续。
+- [x] Step 6: 提交 `feat(present): 阶段 1 中性场景保真光栅化与检查点截图诊断`。
 
 ---
 
