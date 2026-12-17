@@ -268,3 +268,50 @@
 - 非阻断项（复核建议，本轮记录）：①`tick_aiming_up` 后置门已由新测覆盖（原 M4 逃脱）；②`move_projectile` 的 X 越界存活/Y 越界失败规则未按 `ScrollDir` 参数化，仅适用横向滚动房，纵向房（S2 前）需参数化并登记；③其余 5 场景未观察 `player.health`，避敌论证是输入结束 ≤960 早于敌槽 f990 后的行动（actions 延长 1100 帧探针 health 全程 768），文档措辞已按此精确；④f351 过渡帧 `player.facing/health/missile_mode` 等 oracle/impl 差异（f352 收敛，checkpoints 自 362 起），已在契约边界备注，不属 S1 任务范围；⑤`gates/cli.py all` RC=1 既有的 SELFTEST T1⑥（`0xCB96/0xCBAC` 陈旧）。
 - 修复后读数：`cargo test -p game-sim --lib` **102 passed/0 failed**；`cargo test --workspace --locked` **1697 passed/0 failed/1 ignored**（基线 1696→1697，history 留痕）；`cargo fmt -p game-sim --check` 通过；`pytest tools/tests/test_contract_*.py` 118 passed；`run.py check` 通过（19/15/22/0，`mapping_version=13ae7d54…63db6`）；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`s1-*` 4 场景 `run --kernel modern --runs 3` 4/4 pass/match 且 sha 与上表一致（title `24194bb4…/3f4d9910…`、walk `248d474d…/af040a66…`、jump `fba05e31…/6942ca4e…`、shoot `c9989dc2…/db0ce969…`）；legacy 未改（本轮 diff 无 legacy 文件），此前后读数保持。
 - 修复/文档提交后重派 `v-wp24-scenarios` 复审；pass 记录由下一节补充。
+
+## 8. S1 收口与切片出口读数（Task 8，2026-12-18）
+
+> 状态：收口文档与出口读数提交于分支 `wp2-task8-exit`（父 `eed93172`）；切片出口独立复核 `v-stage2-s1-exit` 与最终 verdict 见 §9。
+
+### 8.1 工作包与独立复核 verdict 汇总
+
+| 任务 / 工作包 | 实现提交 | 独立 verifier | 结论（轮次） |
+|---|---|---|---|
+| 规格/计划 | `f8dcd22c` | `v-spec2-s1` | 首轮 fail（B1–B8）→r2 fail（B3/B7/B8）→r3 fail（B7 残留）→r4 pass（附建议）→增量 fail→最终 **pass** |
+| Task 1 领域类型 | `922a9405` | `v-wp21-domain` | **pass**（记录 `fa20e62d`） |
+| Task 2 契约扩展 | `6b9fa202` | `v-wp21-contract` | **pass**（记录 `46d5912d`） |
+| Task 3 玩家动作/输入/受击死亡 | `053a5f93` | `v-wp22-player` | 首轮 fail（滚球半径帧时序等）→`d7ca80b3` 修复+复审 fail（R-PA-1 Standing UP 语义/B5 滚球撞墙保留速度）→`74cd63f4` 修复→最终 **pass**；`e9f9ef19` fmt、`18de1d10` 收口 |
+| Task 4 武器/投射物/炸弹 | `7cd749ca` | `v-wp23-weapons` | 首轮 fail B1（`BombExplode` 清槽应 T0+22）/B2（Sim 帧序/命中缺测）→`a702ba23` 修复 + `34106a71` docs →复审 **pass**；`aa36ec7d` 收口 |
+| Task 5 Sim 接入/setter | `a6ecd3cd` | `v-wp24-sim` | **pass**（非阻断补 `49d9bfdd`；记录 `b578fe2e`） |
+| Task 6 shell 契约投影/provisions | `f6654047` | `v-wp24-shell` | 首轮 fail B1/B2/B3（键集合校验/负例测试被前置拦截/legacy 用例提前命中）→`69ae8677` 修复 →复审 **pass**；`72fce87a` fmt、`ff4139c2` docs、`a7a91541` 收口 |
+| Task 7 场景与 oracle 重采 | `1c341cc4` | `v-wp24-scenarios` | 首轮 fail B1（滚球进入晚一帧，f807 Standing vs Rolling）→`b61ba1f0` 修复 + `1416882b` docs →复审 **pass**；`eed93172` 收口 |
+| Task 8 S1 收口与出口复核 | 本分支 | `v-stage2-s1-exit` | 待复核 → 记录见 §9 |
+
+### 8.2 出口读数（Task 8 Step 1；`git HEAD=eed93172` 上采集）
+
+| 检查项 | 命令 | 结果 |
+|---|---|---|
+| 只读预检 | `python3 gates/cli.py status` | OK；`PASS=26 FAIL=0 SKIP=3 TOLERATED=1`；基线全部 OK（`rust_test_count 1697=1697`） |
+| Rust 全量 | `cargo test --workspace --locked`（门禁 `rust-tests`） | rc=0；**1697 passed / 0 failed / 1 ignored**；基线 1697 一致 |
+| 契约工具单测 | `python3 -m pytest tools/tests/test_contract_*.py -q` | **118 passed** |
+| 工具自检 | `python3 tools/contract/run.py selftest` | **117 passed, 1 deselected** |
+| 契约清单 | `python3 tools/contract/run.py check` | 通过：19 字段 / 15 事件 / 22 场景 / 0 容差；`mapping_version=13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6` |
+| 6 个新 S1 场景 | `python3 tools/contract/run.py run <id> --kernel modern --runs 3 --out-root /tmp/t8-exit-runs3` | 6/6 **pass (match)**，`first_divergence=None`、`not_covered=[]`、每侧 3 次 sha 唯一：actions `9c07ce4d…`/`370ead80…`、aim `317996b9…`/`ec0794fe…`、beam `199b181b…`/`80109958…`、missile `2529b567…`/`273cb944…`、bombs `a943bc2e…`/`f617fb51…`、guard `678751bf…`/`7e14f4b6…`（全值见 §7） |
+| 4 个 s1-* 重采回归 | 同上 `--out-root /tmp/t8-exit-runs3` | 4/4 **pass (match)** 且 3 次 sha 唯一：title-start `24194bb4…`/`3f4d9910…`、walk `248d474d…`/`af040a66…`、jump `fba05e31…`/`6942ca4e…`、shoot `c9989dc2…`/`db0ce969…` |
+| 旧 16 场景重采语义 | 新 oracle（`analysis/contract/<id>/oracle.jsonl`）vs `/tmp/old-oracle/<id>.jsonl` 第 2 行起 body | **16/16 逐字节相同**（仅 header `mapping_version` 由 `4435802f…e394` 变 `13ae7d54…63db6`） |
+| T1 any% 重采计数 | 解析 `analysis/contract/t1-any-6725m/oracle.jsonl` 28,690 帧 | 事件计数：`game_mode_changed 5`、`area_changed 1`、`room_entered 47`、`player_shot 42`、`sfx_triggered 238`、`player_died 2`、`player_jumped 1`（`player_shot=42` 与阶段 0/1 基线一致）；**无 `ending_reached`，未走到结局** |
+| legacy 11 回归 | `python3 tools/contract/run.py run <id> --kernel legacy --runs 1 --skip-oracle --build 0bc53ecb --out-root /tmp/t8-exit-legacy`（复用新 oracle） | 与阶段 0 基线逐项一致：`boot-title-start` 351(`room_entered`)、`door-transition` 600(`flow.mode`)、`elev-norf-room-load` 351、`elev-norfair-transition` 351、`input-conflict` 18、`jumpledge` 351、`leftwalk` 351、`password-justin` 1192(`game_mode_changed`)、`shoot-aim-down` 351、`shootprobe` 351 均 fail(diverge) 首分歧同基线；`killenemy` fail(not_covered) 1 项 |
+| L4 对拍 | `python3 gates/cli.py l4` | **PASS**，172 格（match 21 / diff 151 / blocked 0；FCEUX-wine 判定腿，旧 Mesen ratchet 未改） |
+| 全量里程碑 | `python3 gates/cli.py all` | **RC=1**，唯一失败为既有 SELFTEST `172/173` T1⑥（14 案 sidecar 新记账 addr `0xCB96` 不在触达清单 + `0xCBAC` 计数陈旧）；其内含 `check` `PASS=26 FAIL=0 SKIP=3 TOLERATED=1`、`l4` PASS；无本次引入的新 FAIL |
+| 门禁细项 | `gates/cli.py check` | `PASS=26/FAIL=0/SKIP=3/TOLERATED=1`（SKIP：`visual-diff`/`l4`/`proof-checks` 显式打印；TOLERATED：`trace-diff` 既有 0 字节 oracle 缓存 `l3-samus-move3`）；`architecture-boundary`: strict=0 / legacy=2058 / baseline=684 / allowlist=0；`dependency-direction`: violations=0；`no-env-hooks` PASS；`rust-tests`: 1697 基线 1697 |
+
+读数日志（临时，可复现命令）：`/tmp/t8-exit-basic.log`、`/tmp/t8-exit-runs3.log`、`/tmp/t8-exit-l4-all.log`、`/tmp/t8-exit-all-full.log`、`/tmp/t8-exit-legacy.log`。上述命令在 `eed93172`（仅文档提交）上执行；代码与 Task 7 复审通过对象 `1416882b` 相同（`git diff 1416882b..eed93172 -- crates tools gates data` 为空）。
+
+### 8.3 已知缺口 / 非阻断 / 未替代范围（如实登记）
+
+- **未完成/留待后续**：S1 契约场景 T2 全绿（6 新 + 4 s1）与旧 16 场景语义不变成立；**阶段 2 整体出口未达成**——T1 any% 整片仍未到结局（`ending_reached` 缺；S1 只证明重采 oracle 的 body/计数不变与 S1 范围场景 match），S2–S6 尚未开始，默认路径仍 `--kernel legacy`，100% 整片回放缺口、旧核心/共享基础设施删除、阶段 4 门禁切换均未做。
+- **S1 范围边界**：不实现敌人 AI/敌弹/接触伤害源/道具/门电梯滚动/密码结局/音频；`s2-s1-actions` 等 6 个新场景刻意避开起始房敌人接触（`spec §5.4` 证据更正：起始房有 2 只 Zoomer，槽 4/5；S1 不建模敌人故 `player.health` 需保持 768，见 §7）。`player_damaged` 检测器只在单测/模拟层验证（场景不声明）。
+- **实现简化（已文档化）**：`Exploding` 固定 2 tick 清槽（无动画帧）；`BombExplode` 5 相位炸瓦 + `T0+22` 清槽（无视觉帧/帧动画）；炸瓦仅记录 `destroyed_tiles` 去重序列（不写图块/不触发门）；`frame_count` 奇偶驱动炸弹倒计时（起始奇偶由 oracle 场景钉住）；`mark_enemy_hit` 接口预留给 S3；波/弹越界按横向固定 256×240 屏（`move_projectile` 未按 `ScrollDir` 参数化，纵向房 S2 前须参数化，N4）；`tick_aiming_up + MORPH + DOWN` 仅单测覆盖（无端到端场景，N5）；检查点列表无元测试（N3）。
+- **已知非阻断/基线状态**：`gates/cli.py all` 既有 SELFTEST T1⑥ 失败（`0xCB96/0xCBAC`，14 案 sidecar 陈旧；非本次改动引入，见 §7/§8.2）；`trace-diff` 既有 0 字节 `l3-samus-move3` 缓存 TOLERATED；`check` 的 `proof-checks` 因变更面仅文档而显式 SKIP；`f1–351` 过渡帧部分字段 oracle/impl 差异（f352 收敛，checkpoints 自 362 起；既有 S1 契约边界）；generator/audio 等不在 S1。
+- **旧核心**：`crates/game-core` 未改动（冻结 `f922c960` 的只读参考与 legacy 缺省路径），旧 `samus/weapon` 模块不删，仅登记为阶段 4 退役单元（ledger §4/§10）；新内核 `game-sim` 已独立实现 S1 语义，不依赖旧核心。
+- **待办/后续**：`v-stage2-s1-exit` 独立复核；S2 切片（世界与呈现）规格/计划开工；`game-core` 测试数仍包含旧核心 1553+ 回归网；阶段 2 计划/进度与 T1 整片是后续出口工作。

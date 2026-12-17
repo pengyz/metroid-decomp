@@ -314,8 +314,8 @@ impl WeaponSystem {
 - 门禁/架构：`architecture-boundary` strict=0/legacy 2058/基线 684/allowlist=0；`dependency-direction` 0 违例；`no-env-hooks` PASS；`rust_test_count` 基线更新（只升）。
 
 **Steps (Task 8):**
-- [ ] Step 1: `python3 gates/cli.py status`；采集出口读数（每项命令与输出存档 to findings）。
-- [ ] Step 2: 更新 findings/ledger/dev-plan/spec 状态/计划勾选（不把未实现写成完成；T1 any% 与未覆盖缺口如实）。
+- [x] Step 1: `python3 gates/cli.py status`；采集出口读数（每项命令与输出存档 to findings）。（2026-12-18：findings §8.2：workspace 1697、pytest 118、selftest 117/1、check 19/15/22/0、6 新+s1 4 runs3 全 match、old16 body 同、T1 `player_shot=42`、legacy 11 同基线、l4 PASS 172、all RC=1 既有 T1⑥、check 26/0/3/1）
+- [x] Step 2: 更新 findings/ledger/dev-plan/spec 状态/计划勾选（不把未实现写成完成；T1 any% 与未覆盖缺口如实）。（2026-12-18：findings §8、ledger §4/§8/§10、dev-plan 状态/§5.1、spec 状态行；见分支 `wp2-task8-exit`）
 - [ ] Step 3: 派 `v-stage2-s1-exit` 独立复核；非阻断项记录；阻断项修复→重验→重派；verdict=pass 后补齐复核记录。
 - [ ] Step 4: 提交 `docs(stage2): 阶段 2 切片 S1 收口与出口记录（v-stage2-s1-exit verdict=pass）` 并勾选 Task 8；master 干净。
 - [ ] Step 5: 向用户汇报 S1 完成读数、证据、非阻断/遗留与下一步（S2）。

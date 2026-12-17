@@ -1,6 +1,6 @@
 # 阶段 2 切片 S1 规格：玩家与武器（动作/物理/受击/能量/死亡 → 光束/导弹/炸弹/投射物）
 
-> 状态：通过独立复核 `v-spec2-s1`（2026-12-17；首轮 B1–B8、二轮 B3/B7/B8 残留、三轮 B7 相位残留、四轮 c3fe794d 阻断 1/2 均修订；对 `f8dcd22c` 增量复核 **VERDICT pass**）。
+> 状态：**S1 实施完成（Tasks 1–7 全部合并；2026-12-18）**；实施与任务复核记录见 `docs/findings/stage2-slice1-player-weapons.md` §1–§7（各任务独立 verifier pass；Task 7 首轮 fail B1 修复后复审 pass）。切片出口复核 `v-stage2-s1-exit` 由 Task 8 派发（记录见 findings §8/§9）。本规格本身已通过 `v-spec2-s1`（2026-12-17；首轮 B1–B8、二轮 B3/B7/B8 残留、三轮 B7 相位残留、四轮 c3fe794d 阻断 1/2 均修订；对 `f8dcd22c` 增量复核 **VERDICT pass**）。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md) §3–§4、[现代化等价重写开发规划（阶段 0–4）](../design/modern-rewrite-development-plan.md) §5 切片 S1。
 > 前序：[阶段 1 规格](modern-kernel-foundation.md)、[表现层契约测试台规格](presentation-contract.md)、[旧核心退役账本](../design/legacy-retirement-ledger.md) §3/§9。
 > 规范性行为来源（旧核心冻结只读 + ROM 取证；本规格只固化范围、边界、契约扩展与偏离/纠正项，未列出的逐帧细节以这些取证与旧核心函数为规范来源，实施时逐函数对照并写等价测试）：
