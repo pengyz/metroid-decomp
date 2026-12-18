@@ -1,6 +1,6 @@
 # 阶段 2 切片 S2 规格：世界与呈现（room / scroll / door / elevator / HUD）
 
-> 状态：**S2 实施完成（Tasks 1–7 全部合并 master）；Task 8 出口独立复核进行中**（草稿提交核对中，pass 后更新）；规格本身已通过独立规格复核（`v-spec2-s2`，2026-12-18，verdict=pass；B1–B8 已闭合，N1–N8 文档/实施建议已并入本规格与计划），并含【2026-12-18 更正（用户裁决，Task7）】（`world.scroll_y` 覆盖缺口登记）。作为 S2 实施行为口径。
+> 状态：**S2 实施完成（Tasks 1–8 合并 master）并通过切片出口独立复核**（`v-stage2-s2-exit`，2026-12-19，verdict=pass；无阻断；复核记录见 `docs/findings/stage2-slice2-world-presentation.md` §9）；规格本身已通过独立规格复核（`v-spec2-s2`，2026-12-18，verdict=pass；B1–B8 已闭合，N1–N8 文档/实施建议已并入本规格与计划），并含【2026-12-18 更正（用户裁决，Task7）】（`world.scroll_y` 覆盖缺口登记）。作为 S2 实施行为口径。阶段 2 整体出口未达成（S3–S6、T1 到结局等仍待后续）。
 > 上位：[开发规划](../design/modern-rewrite-development-plan.md) §5 切片 S2；[现代重制宪章](../design/modern-rewrite-charter.md)。
 > 前序：[阶段 2 切片 S1 规格](stage2-slice1-player-weapons.md)（玩家/武器/输入/第一房间）。
 > 规范性来源：本文件 §4，加上 §9 列出的既有规格/取证/旧核心文件与 ROM 反汇编证据；未列出的细节以旧核心冻结实现 + `refs/m1disasm` ROM 行为为准，二者冲突时 ROM 为最终真相。旧核心只是参照物，不是正确性背书（用户 m18418）。
