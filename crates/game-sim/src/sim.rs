@@ -130,6 +130,19 @@ impl Sim {
         &self.world
     }
 
+    /// 当前 HUD 语义状态：以 `world.hud` 为基，玩家存在时同步其能量/导弹语义。
+    ///
+    /// S2 尚无能量罐/逃生计时事件源，`energy_tanks` 与 `escape_timer` 保持世界侧输入值。
+    pub fn hud(&self) -> game_domain::Hud {
+        let mut hud = self.world.hud;
+        if let Some(player) = self.player.as_ref() {
+            hud.health = player.health.energy;
+            hud.missiles = player.missiles;
+            hud.max_missiles = player.max_missiles;
+        }
+        hud
+    }
+
     /// 当前视野横向像素偏移（`world.scroll_x` 投影源）。
     pub fn scroll_x(&self) -> u8 {
         self.world.viewport.scroll_x
@@ -342,6 +355,12 @@ impl Sim {
                 // ⑦ 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
+        }
+        // HUD 呈现投影：把玩家能量/导弹语义同步到世界 HUD（不改变游戏逻辑）。
+        if let Some(player) = self.player.as_ref() {
+            self.world.hud.health = player.health.energy;
+            self.world.hud.missiles = player.missiles;
+            self.world.hud.max_missiles = player.max_missiles;
         }
         if let Some(area) = pending_elevator_area {
             self.switch_area(area);

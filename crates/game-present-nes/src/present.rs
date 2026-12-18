@@ -18,6 +18,100 @@ const CHR_SIZE: usize = 0x2000;
 const BG_PATTERN_BASE: usize = 0x1000;
 const SPRITE_PATTERN_BASE: usize = 0x0000;
 
+/// `Sprite.tile` 的高位标记：带此位的是 8×8 小精灵（HUD），其余按既有 8×16 精灵渲染。
+pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
+
+/// 精灵帧流位件位移解码（翻转位按 16 像素镜像）；供语义呈现适配层复用。
+pub use crate::oam_impl::place_disp as sprite_placement_delta;
+
+/// Brinstar 区域初始 GFX 集合（含 HUD 字体与玩家图案）。
+const BRINSTAR_GFX: &[u8] = &[
+    crate::gfx_id::SAMUS,
+    crate::gfx_id::BRIN_BG1,
+    crate::gfx_id::CREBG1,
+    crate::gfx_id::CREBG2,
+    crate::gfx_id::BRINSTAR_SPRITES,
+    crate::gfx_id::SOLID_0FC0,
+    crate::gfx_id::SOLID_1FC0,
+    crate::gfx_id::FONT_HUD,
+];
+/// Norfair 区域初始 GFX 集合。
+const NORFAIR_GFX: &[u8] = &[
+    crate::gfx_id::SAMUS,
+    crate::gfx_id::CREBG1,
+    crate::gfx_id::CREBG2,
+    crate::gfx_id::NORF_BG1,
+    crate::gfx_id::NORF_BG2,
+    crate::gfx_id::NORFAIR_SPRITES,
+    crate::gfx_id::SOLID_0FC0,
+    crate::gfx_id::SOLID_1FC0,
+    crate::gfx_id::FONT_HUD,
+];
+/// Kraid 区域初始 GFX 集合。
+const KRAID_GFX: &[u8] = &[
+    crate::gfx_id::SAMUS,
+    crate::gfx_id::CREBG1,
+    crate::gfx_id::CREBG2,
+    crate::gfx_id::BOSS_BG,
+    crate::gfx_id::KRAI_BG2,
+    crate::gfx_id::KRAI_BG3,
+    crate::gfx_id::KRAID_SPRITES,
+    crate::gfx_id::SOLID_0FC0,
+    crate::gfx_id::SOLID_1FC0,
+    crate::gfx_id::FONT_HUD,
+];
+/// Tourian 区域初始 GFX 集合。
+const TOURIAN_GFX: &[u8] = &[
+    crate::gfx_id::SAMUS,
+    crate::gfx_id::CREBG2,
+    crate::gfx_id::BOSS_BG,
+    crate::gfx_id::TOUR_BG,
+    crate::gfx_id::ZEBETITE,
+    crate::gfx_id::TOURIAN_FONT,
+    crate::gfx_id::TOURIAN_SPRITES,
+    crate::gfx_id::FONT_TOURIAN,
+    crate::gfx_id::EXCLAMATION,
+    crate::gfx_id::SOLID_0FC0,
+    crate::gfx_id::SOLID_1FC0,
+    crate::gfx_id::FONT_HUD,
+];
+/// Ridley 区域初始 GFX 集合。
+const RIDLEY_GFX: &[u8] = &[
+    crate::gfx_id::SAMUS,
+    crate::gfx_id::CREBG1,
+    crate::gfx_id::CREBG2,
+    crate::gfx_id::BOSS_BG,
+    crate::gfx_id::RIDL_BG,
+    crate::gfx_id::RIDLEY_SPRITES,
+    crate::gfx_id::SOLID_0FC0,
+    crate::gfx_id::SOLID_1FC0,
+    crate::gfx_id::FONT_HUD,
+];
+
+/// 区域号 → 区域调色板流所在存储块（语义化 `AREA_TO_ROM_BANK`）。
+fn palette_bank(area: u8) -> Option<usize> {
+    match area {
+        0 => Some(1),
+        1 => Some(2),
+        2 => Some(4),
+        3 => Some(3),
+        4 => Some(5),
+        _ => None,
+    }
+}
+
+/// 区域号 → 该区域所需 GFX 描述符集合。
+fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
+    match area {
+        0 => Some(BRINSTAR_GFX),
+        1 => Some(NORFAIR_GFX),
+        2 => Some(KRAID_GFX),
+        3 => Some(TOURIAN_GFX),
+        4 => Some(RIDLEY_GFX),
+        _ => None,
+    }
+}
+
 /// NES 呈现后端：持有只读装载的 CHR 模式表。
 pub struct NesRenderer {
     chr: Vec<u8>,
@@ -25,7 +119,7 @@ pub struct NesRenderer {
 
 impl NesRenderer {
     /// 装载形表（`gfx_info`/`gfx_block`，Brinstar 六块：BG1/CREBG1/CREBG2/
-    /// BRINSTAR_SPRITES/SOLID_0FC0/SOLID_1FC0）。资产未就绪或表损坏返回 `None`。
+    /// BRINSTAR_SPRITES/SOLID_0FC0/SOLID_1FC0 + HUD 字体）。资产未就绪或表损坏返回 `None`。
     pub fn new() -> Option<Self> {
         if !assets::ensure_ready() {
             return None;
@@ -40,6 +134,7 @@ impl NesRenderer {
             crate::gfx_id::BRINSTAR_SPRITES,
             crate::gfx_id::SOLID_0FC0,
             crate::gfx_id::SOLID_1FC0,
+            crate::gfx_id::FONT_HUD,
         ] {
             let entry = entries.get(usize::from(id))?;
             let block = assets::gfx_block(usize::from(id))?;
@@ -55,6 +150,53 @@ impl NesRenderer {
         Some(Self { chr })
     }
 
+    /// 按区域装载该区域的初始 GFX 集合（Brinstar/Norfair/Kraid/Tourian/Ridley）。
+    ///
+    /// 区域号越界、资产未就绪或表损坏返回 `None`。
+    pub fn for_area(area: u8) -> Option<Self> {
+        let ids = gfx_ids_for_area(area)?;
+        Self::with_gfx_ids(ids)
+    }
+
+    /// 按显式 GFX 描述符 id 集合装载图案表。资产未就绪或表损坏返回 `None`。
+    pub fn with_gfx_ids(ids: &[u8]) -> Option<Self> {
+        if !assets::ensure_ready() {
+            return None;
+        }
+        let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
+        let mut chr = vec![0u8; CHR_SIZE];
+        for &id in ids {
+            let entry = entries.get(usize::from(id))?;
+            let block = assets::gfx_block(usize::from(id))?;
+            let dest = usize::from(entry.dest);
+            if dest >= CHR_SIZE {
+                continue;
+            }
+            let n = usize::from(entry.size)
+                .min(block.len())
+                .min(CHR_SIZE - dest);
+            chr[dest..dest + n].copy_from_slice(&block[..n]);
+        }
+        Some(Self { chr })
+    }
+
+    /// 渲染场景并把 `small_sprites` 作为 8×8 精灵叠加（HUD 等小图案）。
+    ///
+    /// 背景与大精灵（8×16）保持与 [`Renderer::render`] 相同的语义，小精灵按传入顺序
+    /// 画在最上层；`priority=false` 仍会被不透明背景遮挡。
+    #[must_use]
+    pub fn render_with_small_sprites(&self, scene: &Scene, small_sprites: &[Sprite]) -> Frame {
+        self.render_layers(scene, small_sprites)
+    }
+
+    /// 渲染场景并按视口原点偏移裁切：背景与大精灵整体左/上平移
+    /// `offset_x`/`offset_y` 像素；HUD 8×8 小精灵（`SMALL_SPRITE_FLAG`）固定在屏幕
+    /// 坐标，不随世界滚动。
+    #[must_use]
+    pub fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
+        self.render_layers_with_offset(scene, &[], offset_x, offset_y)
+    }
+
     fn pattern_pixel(&self, base: usize, tile: u16, px: usize, py: usize) -> u8 {
         let off = base + usize::from(tile & 0xFF) * 16;
         let lo = self.chr.get(off + py).copied().unwrap_or(0);
@@ -64,11 +206,10 @@ impl NesRenderer {
     }
 }
 
-/// 起始房间（Brinstar room 9）的区域调色板：读取 Brinstar 区域调色板流首项
-/// （旧房间加载的 Palette00 对应项），解码 `$3F00-$3F1F` 的 32 字节为
-/// 4 组背景色 + 4 组精灵色（每组 4 色，取 `NES_PALETTE` 低 6 位索引）与底色。
-pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    let data = assets::palette_stream(1, 0)?;
+/// 从区域调色板流解码第 `index` 项（`Palette00` 等）为 4 组背景色 + 4 组精灵色
+/// 与底色；解码 `$3F00-$3F1F` 的 32 字节，取 `NES_PALETTE` 低 6 位索引。
+fn palette_from_stream(bank: usize, index: usize) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
+    let data = assets::palette_stream(bank, index)?;
     let (records, _) = game_data::parse_vram_struct(data)?;
     let mut bytes = [0u8; 32];
     for rec in records {
@@ -123,6 +264,29 @@ pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
     Some((bg, sp, backdrop))
 }
 
+/// 区域当前房间调色板：`palette_request` 为区域调色板请求值（0 表示初始
+/// `Palette00`；非 0 按旧 1 基索引取第 `request-1` 项，例如 `Palette05` 为 6）。
+///
+/// 区域号越界、请求越界或资产缺失返回 `None`。
+pub fn room_palette_for_area(
+    area: u8,
+    palette_request: u8,
+) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
+    let bank = palette_bank(area)?;
+    let index = if palette_request == 0 {
+        0
+    } else {
+        usize::from(palette_request - 1)
+    };
+    palette_from_stream(bank, index)
+}
+
+/// 起始房间（Brinstar room 9）的区域调色板：读取 Brinstar 区域调色板流首项
+/// （旧房间加载的 Palette00 对应项）。
+pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
+    palette_from_stream(1, 0)
+}
+
 fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
     let i = (y * WIDTH as usize + x) * 3;
     frame[i] = color[0];
@@ -132,6 +296,22 @@ fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
 
 impl Renderer for NesRenderer {
     fn render(&self, scene: &Scene) -> Frame {
+        self.render_layers(scene, &[])
+    }
+}
+
+impl NesRenderer {
+    fn render_layers(&self, scene: &Scene, small_sprites: &[Sprite]) -> Frame {
+        self.render_layers_with_offset(scene, small_sprites, 0, 0)
+    }
+
+    fn render_layers_with_offset(
+        &self,
+        scene: &Scene,
+        small_sprites: &[Sprite],
+        offset_x: i32,
+        offset_y: i32,
+    ) -> Frame {
         let mut rgb = vec![0u8; (WIDTH * HEIGHT * 3) as usize];
         // 1) 底色铺满（背景/精灵透明像素透出 backdrop）。
         for chunk in rgb.chunks_exact_mut(3) {
@@ -144,26 +324,33 @@ impl Renderer for NesRenderer {
         let grid = &scene.background;
         let cols = usize::from(grid.columns);
         let rows = usize::from(grid.rows);
-        for ty in 0..HEIGHT as usize / 8 {
-            for tx in 0..WIDTH as usize / 8 {
-                if tx >= cols || ty >= rows {
-                    continue;
-                }
+        for ty in 0..rows {
+            for tx in 0..cols {
                 let Some(cell) = grid.cells.get(ty * cols + tx) else {
                     continue;
                 };
                 let group = usize::from(cell.palette & 3);
-                for py in 0..8 {
-                    for px in 0..8 {
-                        let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px, py);
+                for py in 0..8i32 {
+                    for px in 0..8i32 {
+                        let pix = self.pattern_pixel(
+                            BG_PATTERN_BASE,
+                            cell.tile,
+                            px as usize,
+                            py as usize,
+                        );
                         if pix == 0 {
                             continue; // 背景色 0 = 透明面，透出 backdrop
                         }
-                        let x = tx * 8 + px;
-                        let y = ty * 8 + py;
-                        bg_opaque[y * WIDTH as usize + x] = true;
+                        let x = tx as i32 * 8 + px - offset_x;
+                        let y = ty as i32 * 8 + py - offset_y;
+                        if x < 0 || y < 0 || x >= WIDTH as i32 || y >= HEIGHT as i32 {
+                            continue;
+                        }
+                        let xi = x as usize;
+                        let yi = y as usize;
+                        bg_opaque[yi * WIDTH as usize + xi] = true;
                         let c = scene.palette_background[group][usize::from(pix)];
-                        put_pixel(&mut rgb, x, y, [c.r, c.g, c.b]);
+                        put_pixel(&mut rgb, xi, yi, [c.r, c.g, c.b]);
                     }
                 }
             }
@@ -171,7 +358,19 @@ impl Renderer for NesRenderer {
         // 3) 精灵（8×16 双瓦片；水平/垂直翻转；priority=true 画在背景之上，
         //    priority=false 仅画在背景透明像素上）。
         for sprite in &scene.sprites {
-            draw_sprite(self, &mut rgb, &bg_opaque, scene, sprite);
+            if sprite.tile & SMALL_SPRITE_FLAG != 0 {
+                let mut small = *sprite;
+                small.tile &= !SMALL_SPRITE_FLAG;
+                draw_sprite_small(self, &mut rgb, &bg_opaque, scene, &small);
+            } else {
+                draw_sprite(
+                    self, &mut rgb, &bg_opaque, scene, sprite, offset_x, offset_y,
+                );
+            }
+        }
+        // 4) 可选 8×8 小精灵叠加（HUD：生命/导弹/逃生/能量罐等）。
+        for sprite in small_sprites {
+            draw_sprite_small(self, &mut rgb, &bg_opaque, scene, sprite);
         }
         Frame {
             width: WIDTH,
@@ -187,6 +386,8 @@ fn draw_sprite(
     bg_opaque: &[bool],
     scene: &Scene,
     sprite: &Sprite,
+    offset_x: i32,
+    offset_y: i32,
 ) {
     let group = usize::from(sprite.palette & 3);
     for sy in 0..16i32 {
@@ -196,6 +397,39 @@ fn draw_sprite(
             let tile = sprite.tile.wrapping_add((fy / 8) as u16);
             let row = (fy % 8) as usize;
             let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, row);
+            if pix == 0 {
+                continue;
+            }
+            let x = sprite.x - offset_x + sx;
+            let y = sprite.y - offset_y + sy;
+            if x < 0 || y < 0 || x >= WIDTH as i32 || y >= HEIGHT as i32 {
+                continue;
+            }
+            let xi = x as usize;
+            let yi = y as usize;
+            if !sprite.priority && bg_opaque[yi * WIDTH as usize + xi] {
+                continue;
+            }
+            let c = scene.palette_sprite[group][usize::from(pix)];
+            put_pixel(rgb, xi, yi, [c.r, c.g, c.b]);
+        }
+    }
+}
+
+fn draw_sprite_small(
+    renderer: &NesRenderer,
+    rgb: &mut [u8],
+    bg_opaque: &[bool],
+    scene: &Scene,
+    sprite: &Sprite,
+) {
+    let group = usize::from(sprite.palette & 3);
+    for sy in 0..8i32 {
+        for sx in 0..8i32 {
+            let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
+            let fy = if sprite.flip_vertical { 7 - sy } else { sy };
+            let pix =
+                renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
             if pix == 0 {
                 continue;
             }
@@ -393,5 +627,91 @@ mod tests {
         let b = r.render(&scene);
         assert_eq!(a, b);
         assert_eq!(a.rgb.len(), 256 * 240 * 3);
+    }
+    #[test]
+    fn area_gfx_and_palette_are_area_specific() {
+        if !assets::ensure_ready() {
+            return;
+        }
+        let brinstar = NesRenderer::for_area(0).expect("Brinstar GFX");
+        let norfair = NesRenderer::for_area(1).expect("Norfair GFX");
+        assert_ne!(
+            brinstar.chr, norfair.chr,
+            "不同区域的动态 GFX 集合应形成不同图案表"
+        );
+        assert!(NesRenderer::for_area(5).is_none());
+        let p0 = room_palette_for_area(0, 0).expect("Brinstar Palette00");
+        assert_eq!(p0, brinstar_room_palette().expect("Brinstar palette"));
+        let p1 = room_palette_for_area(1, 0).expect("Norfair Palette00");
+        assert_ne!(p0, p1, "不同区域初始调色板应由区域调色板流解码");
+        assert!(room_palette_for_area(9, 0).is_none());
+    }
+
+    #[test]
+    fn small_sprite_flag_renders_8x8_instead_of_8x16() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        scene.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1 | SMALL_SPRITE_FLAG,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+        });
+        let frame = renderer.render(&scene);
+        // tile 1 像素 (7,0)=色 1 可见；若按 8×16 绘制，下半 tile 2 的 (0,7) 会在 (0,15) 露出。
+        assert_eq!(pixel(&frame, 7, 0), NES_PALETTE[0x20]);
+        assert_eq!(pixel(&frame, 0, 15), NES_PALETTE[0x0F]);
+    }
+
+    #[test]
+    fn render_scrolled_moves_background_and_large_sprites_but_not_hud() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        let mut cells = vec![
+            TileRef {
+                tile: 0xFF,
+                palette: 0,
+            };
+            33 * 30
+        ];
+        cells[1] = TileRef {
+            tile: 0,
+            palette: 0,
+        }; // 第二列（屏幕 x=8）
+        scene.background = TileGrid {
+            columns: 33,
+            rows: 30,
+            cells,
+        };
+        scene.sprites.push(Sprite {
+            x: 8,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+        });
+        scene.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1 | SMALL_SPRITE_FLAG,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+        });
+        let frame = renderer.render_scrolled(&scene, 2, 0);
+        // 第二列像素(0,0)=色1 左移2px → x=6；大精灵像素(7,0)左移2px → x=13。
+        assert_eq!(pixel(&frame, 6, 0), NES_PALETTE[0x16]);
+        assert_eq!(pixel(&frame, 13, 0), NES_PALETTE[0x20]);
+        // HUD 8×8 小精灵不随世界滚动，仍在 x=7。
+        assert_eq!(pixel(&frame, 7, 0), NES_PALETTE[0x20]);
     }
 }

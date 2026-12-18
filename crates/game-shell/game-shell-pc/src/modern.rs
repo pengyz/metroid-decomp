@@ -200,14 +200,17 @@ impl ModernObserver {
         if let Some(dir) = &self.shots_dir {
             if self.spec.checkpoints.contains(&frame) {
                 use game_present::Renderer;
-                let renderer = game_present_nes::present::NesRenderer::new().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "截图渲染器初始化失败（game-data 资产未就绪）",
-                    )
-                })?;
-                let scene = build_scene(sim);
-                let shot = renderer.render(&scene);
+                let area = sim.world().area.raw();
+                let renderer = game_present_nes::present::NesRenderer::for_area(area)
+                    .or_else(game_present_nes::present::NesRenderer::new)
+                    .ok_or_else(|| {
+                        io::Error::new(
+                            io::ErrorKind::NotFound,
+                            "截图渲染器初始化失败（game-data 资产未就绪）",
+                        )
+                    })?;
+                let (scene, offset_x, offset_y) = build_scene_scrolled(sim);
+                let shot = renderer.render_scrolled(&scene, offset_x, offset_y);
                 let path = dir.join(format!("{}-f{}.rgb", self.spec.id, frame));
                 std::fs::write(&path, &shot.rgb)?;
             }
@@ -425,46 +428,199 @@ pub fn run_scripted_modern(
     Ok(frames)
 }
 
-/// 语义场景：`Sim` 的静态房间格→背景网格；有玩家时加一个占位精灵。
-pub fn build_scene(sim: &Sim) -> Scene {
-    let layout = sim.room_layout();
-    let mut cells = Vec::with_capacity(layout.cells.len());
-    for cell in &layout.cells {
-        cells.push(TileRef {
-            tile: cell.tile.tile,
-            palette: cell.tile.palette,
-        });
+/// 精灵数据笔块基址（`game_data::assets::sprite_data` 的首地址；帧/位件指针均为绝对地址）。
+const SPRITE_DATA_BASE: u16 = 34162;
+
+fn sprite_blob(addr: u16) -> u8 {
+    let off = usize::from(addr.wrapping_sub(SPRITE_DATA_BASE));
+    game_data::assets::sprite_data()
+        .get(off)
+        .copied()
+        .unwrap_or(255)
+}
+
+fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
+    let lo = *data.get(off)?;
+    let hi = *data.get(off + 1)?;
+    Some(u16::from(lo) | (u16::from(hi) << 8))
+}
+
+/// 按旧对象精灵帧流（`ObjDrawFrame`）解码当前动画首帧的 Samus 精灵元组。
+fn samus_frame_sprites(
+    player: &game_sim::player::Player,
+    screen_x: i32,
+    screen_y: i32,
+) -> Vec<Sprite> {
+    let data = game_data::assets::sprite_data();
+    let anim_reset = usize::from(player.animation_reset_index());
+    let Some(frame_id) = data.get(anim_reset).copied() else {
+        return Vec::new();
+    };
+    if frame_id >= 252 {
+        return Vec::new();
+    }
+    let Some(fptr) = read_u16_le(
+        data,
+        usize::from(game_data::assets::OBJ_FRAME_PTR_TABLE) + usize::from(frame_id) * 2,
+    ) else {
+        return Vec::new();
+    };
+    let ctrl = sprite_blob(fptr);
+    let mut attr = ((ctrl >> 4) & 3) | (ctrl & 192) | 32;
+    let mut frame_i: u16 = 3;
+    let mut place_i: u16 = 0;
+    let Some(place_ptr) = read_u16_le(
+        data,
+        usize::from(game_data::assets::OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
+    ) else {
+        return Vec::new();
+    };
+    let mut x = screen_x;
+    let mut y = screen_y;
+    let mut out = Vec::new();
+    loop {
+        let b = sprite_blob(fptr.wrapping_add(frame_i));
+        if b < 252 {
+            let dy = game_present_nes::present::sprite_placement_delta(
+                sprite_blob(place_ptr.wrapping_add(place_i)),
+                ctrl,
+                true,
+            );
+            let dx = game_present_nes::present::sprite_placement_delta(
+                sprite_blob(place_ptr.wrapping_add(place_i + 1)),
+                ctrl,
+                false,
+            );
+            out.push(Sprite {
+                x: x + i32::from(dx),
+                y: y + i32::from(dy),
+                tile: u16::from(b),
+                palette: attr & 3,
+                flip_horizontal: attr & 64 != 0,
+                flip_vertical: attr & 128 != 0,
+                priority: attr & 32 == 0,
+            });
+            place_i += 2;
+            frame_i += 1;
+        } else if b == 252 {
+            y += i32::from(sprite_blob(fptr.wrapping_add(frame_i + 1)) as i8);
+            x += i32::from(sprite_blob(fptr.wrapping_add(frame_i + 2)) as i8);
+            frame_i += 3;
+        } else if b == 253 {
+            attr = sprite_blob(fptr.wrapping_add(frame_i + 1));
+            frame_i += 2;
+        } else if b == 254 {
+            place_i += 2;
+            frame_i += 1;
+        } else {
+            break;
+        }
+        if frame_i > 64 {
+            break;
+        }
+    }
+    out
+}
+
+/// 语义场景核心：按滚动视口采样名表页（`scroll.display_page` + 行/列进位切页）。
+/// `smooth=true` 时输出比屏幕多出的尾列/行，并返回视口细偏移（0..7），由
+/// `NesRenderer::render_scrolled` 平移背景与大精灵；HUD 8×8 小精灵固定屏幕坐标。
+fn build_scene_parts(sim: &Sim, smooth: bool) -> (Scene, i32, i32) {
+    let scroll_x = i32::from(sim.scroll_x());
+    let scroll_y = i32::from(sim.scroll_y());
+    let (fine_x, fine_y) = if smooth {
+        (scroll_x.rem_euclid(8), scroll_y.rem_euclid(8))
+    } else {
+        (0, 0)
+    };
+    let base_x = scroll_x - fine_x;
+    let base_y = scroll_y - fine_y;
+    let columns = if fine_x == 0 { 32 } else { 33 };
+    let rows = if fine_y == 0 { 30 } else { 31 };
+    let room = sim.room_state();
+    let display_page = sim.world().scroll.display_page & 1;
+    let mut cells = Vec::with_capacity(columns * rows);
+    for ty in 0..rows {
+        for tx in 0..columns {
+            let wx_full = base_x + i32::try_from(tx * 8).unwrap_or(0);
+            let wy_full = base_y + i32::try_from(ty * 8).unwrap_or(0);
+            let carry_x = ((wx_full / 256) & 1) as u8;
+            let carry_y = ((wy_full / 240) & 1) as u8;
+            let page = (display_page ^ carry_x ^ carry_y) & 1;
+            let layout = if page == (room.active_page & 1) {
+                &room.layout
+            } else {
+                room.other_layout.as_ref().unwrap_or(&room.layout)
+            };
+            let col = usize::try_from((wx_full.rem_euclid(256)) / 8).unwrap_or(0);
+            let row = usize::try_from((wy_full.rem_euclid(240)) / 8).unwrap_or(0);
+            let tile = layout
+                .cells
+                .get(row * usize::from(layout.columns) + col)
+                .map(|cell| TileRef {
+                    tile: cell.tile.tile,
+                    palette: cell.tile.palette,
+                })
+                .unwrap_or(TileRef {
+                    tile: 0,
+                    palette: 0,
+                });
+            cells.push(tile);
+        }
     }
     let background = TileGrid {
-        columns: layout.columns,
-        rows: layout.rows,
+        columns: u16::try_from(columns).unwrap_or(32),
+        rows: u16::try_from(rows).unwrap_or(30),
         cells,
     };
+    let area = sim.world().area.raw();
+    let palette_request = sim.elevator_system().palette_pending;
     let (palette_background, palette_sprite, backdrop) =
-        game_present_nes::present::brinstar_room_palette().unwrap_or((
+        game_present_nes::present::room_palette_for_area(area, palette_request).unwrap_or((
             [[Rgb::default(); 4]; 4],
             [[Rgb::default(); 4]; 4],
             Rgb::default(),
         ));
     let mut sprites = Vec::new();
     if let Some(player) = sim.player() {
-        sprites.push(Sprite {
-            x: player.position.x,
-            y: player.position.y,
-            tile: 0,
-            palette: 0,
-            flip_horizontal: false,
-            flip_vertical: false,
-            priority: false,
-        });
+        sprites.extend(samus_frame_sprites(
+            player,
+            player.position.x - base_x,
+            player.position.y - base_y,
+        ));
+        for hud in game_sim::hud::project_hud(&sim.hud()).sprites {
+            sprites.push(Sprite {
+                x: hud.x,
+                y: hud.y,
+                tile: hud.tile | game_present_nes::present::SMALL_SPRITE_FLAG,
+                palette: hud.palette,
+                flip_horizontal: hud.flip_horizontal,
+                flip_vertical: hud.flip_vertical,
+                priority: hud.priority,
+            });
+        }
     }
-    Scene {
-        background,
-        sprites,
-        palette_background,
-        palette_sprite,
-        backdrop,
-    }
+    (
+        Scene {
+            background,
+            sprites,
+            palette_background,
+            palette_sprite,
+            backdrop,
+        },
+        fine_x,
+        fine_y,
+    )
+}
+
+/// 语义场景：当前房间/视口（32×30 语义格）+ 当前区域调色板 + 玩家帧流精灵 + HUD 语义精灵。
+pub fn build_scene(sim: &Sim) -> Scene {
+    build_scene_parts(sim, false).0
+}
+
+/// 检查点截图用场景：含视口细偏移的尾列/行，返回渲染器需平移的细偏移。
+fn build_scene_scrolled(sim: &Sim) -> (Scene, i32, i32) {
+    build_scene_parts(sim, true)
 }
 
 #[cfg(test)]
@@ -630,8 +786,20 @@ mod tests {
             }
         }
         let scene = player.expect("f362 后应有玩家");
-        assert_eq!(scene.sprites.len(), 1);
-        assert_eq!((scene.sprites[0].x, scene.sprites[0].y), (128, 176));
+        assert!(scene.sprites.len() > 1);
+        let hud_count = scene
+            .sprites
+            .iter()
+            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG != 0)
+            .count();
+        assert_eq!(hud_count, 10, "DisplayBar 基础 10 个 8×8 HUD 精灵应可见");
+        assert!(
+            scene
+                .sprites
+                .iter()
+                .any(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0),
+            "玩家应由真实 Samus 帧流精灵绘制，而非占位/纯 HUD"
+        );
         assert_eq!(
             scene.palette_background,
             build_scene(&sim).palette_background
@@ -1127,5 +1295,40 @@ mod tests {
             lines[805]
         );
         let _ = std::fs::remove_file(&out);
+    }
+    #[test]
+    fn build_scene_uses_hud_projection_and_scrolled_view() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        for frame in 1..=400u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame { held });
+        }
+        let (scene, fine_x, fine_y) = build_scene_scrolled(&sim);
+        assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));
+        assert_eq!(scene.background.rows, 30 + u16::from(fine_y != 0));
+        let hud = game_sim::hud::project_hud(&sim.hud());
+        let hud_sprites: Vec<_> = scene
+            .sprites
+            .iter()
+            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG != 0)
+            .collect();
+        assert_eq!(hud_sprites.len(), hud.sprites.len());
+        for (scene_sprite, expected) in hud_sprites.iter().zip(hud.sprites.iter()) {
+            assert_eq!(
+                scene_sprite.tile & !game_present_nes::present::SMALL_SPRITE_FLAG,
+                expected.tile
+            );
+            assert_eq!((scene_sprite.x, scene_sprite.y), (expected.x, expected.y));
+        }
     }
 }

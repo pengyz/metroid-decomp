@@ -271,6 +271,12 @@ impl Player {
     }
 
     /// 当前碰撞半高（旧 `Samus.radiusY` 语义投影；滚球/起身帧时序由物理维护）。
+    /// 当前动画表的复位序号（旧 `animResetIndex`；呈现层据此读取精灵帧表）。
+    #[must_use]
+    pub fn animation_reset_index(&self) -> u8 {
+        self.anim_reset
+    }
+
     pub fn collision_half_height(&self) -> u8 {
         self.radius_y
     }

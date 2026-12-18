@@ -6,6 +6,7 @@ pub mod content;
 pub mod door;
 pub mod elevator;
 pub mod flow;
+pub mod hud;
 pub mod input;
 pub mod player;
 pub mod projectile;
