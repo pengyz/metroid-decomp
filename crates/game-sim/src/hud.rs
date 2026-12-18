@@ -6,8 +6,8 @@
 //! - 生命两位数字覆盖槽 0/1（百位、十位）；
 //! - 导弹非零时槽 2..4 显示三位十进制；无导弹能力时擦除槽 5/6 图标；
 //! - 逃生计时启用时槽 2..4 显示千/百/十位，槽 5/6 为 `TI`/`ME` 标签；
-//! - 能量罐从显示条之后追加，自右向左每罐递减 10 像素，满罐用满罐图案，
-//!   其余用空罐图案。
+//! - 能量罐从显示条之后追加，自右向左每罐递减 10 像素；满罐数按旧 HUD
+//!   的 `$0107>>4` 语义（每 1000 点能量满一罐）由 `health/1000` 得出，其余用空罐图案。
 
 use game_domain::Hud;
 
@@ -82,7 +82,8 @@ pub fn project_hud(hud: &Hud) -> HudDisplay {
 /// 用显式给出的显示条描述表投影 HUD（便于纯语义单测）。
 #[must_use]
 pub fn project_hud_with_table(hud: &Hud, table: &[u8]) -> HudDisplay {
-    let mut sprites: Vec<HudSprite> = Vec::with_capacity(DISPLAY_BAR_SPRITES + usize::from(hud.energy_tanks));
+    let mut sprites: Vec<HudSprite> =
+        Vec::with_capacity(DISPLAY_BAR_SPRITES + usize::from(hud.energy_tanks));
     for slot in 0..DISPLAY_BAR_SPRITES {
         let base = slot * 4;
         let raw_y = table.get(base).copied().unwrap_or(0);
@@ -124,7 +125,8 @@ pub fn project_hud_with_table(hud: &Hud, table: &[u8]) -> HudDisplay {
     }
 
     // ③ 能量罐：从显示条之后追加，自右（第一个/最右）向左排列。
-    let full_tanks = (hud.health / 100).min(u16::from(hud.energy_tanks)) as u8;
+    // 旧 `DisplayBar` 取 `$0107 >> 4`（四千位/满罐计数），energy 每 1000 点满一罐。
+    let full_tanks = (hud.health / 1000).min(u16::from(hud.energy_tanks)) as u8;
     for index in 0..hud.energy_tanks {
         sprites.push(HudSprite {
             x: ENERGY_TANK_FIRST_X - i32::from(index) * ENERGY_TANK_STEP_X,
@@ -226,30 +228,46 @@ mod tests {
         assert_eq!(display.sprites[3].tile, 160 + 2);
         assert_eq!(display.sprites[4].tile, 160 + 3);
         // TI/ME 标签属性 +1（旧属性字节 0→1，调色板变 1）且使用对应图案。
-        assert_eq!(display.sprites[5].tile, ESCAPE_LABEL_TI_TILE);
+        // ROM 字面值：TI tile $58=88、ME tile $59=89。
+        assert_eq!(display.sprites[5].tile, 88);
         assert_eq!(display.sprites[5].palette, 1);
-        assert_eq!(display.sprites[6].tile, ESCAPE_LABEL_ME_TILE);
+        assert_eq!(display.sprites[6].tile, 89);
         assert_eq!(display.sprites[6].palette, 1);
     }
 
     #[test]
     fn energy_tanks_append_right_to_left_with_full_then_empty_tiles() {
         let mut hud = base_hud();
-        hud.health = 250;
+        hud.health = 2500;
         hud.energy_tanks = 3;
         let display = project_hud_with_table(&hud, &DISPLAY_TABLE);
         assert_eq!(display.sprites.len(), 13);
         assert_eq!(display.used_sprite_slots, 13);
-        // 满罐数 = 250/100 = 2，因此前两罐（最右）满、第三罐空。
+        // 满罐数 = 2500/1000 = 2（旧 `$0107>>4`），因此前两罐（最右）满、第三罐空。
         let tanks = &display.sprites[10..13];
         let expected_x = [64, 54, 44];
-        let expected_tile = [ENERGY_TANK_FULL_TILE, ENERGY_TANK_FULL_TILE, ENERGY_TANK_EMPTY_TILE];
+        // 旧 HUD 字面值：满罐 0x6F=111、空罐 0x6E=110。
+        let expected_tile = [111, 111, 110];
         for (index, tank) in tanks.iter().enumerate() {
             assert_eq!(tank.x, expected_x[index]);
-            assert_eq!(tank.y, ENERGY_TANK_Y);
+            // OAM y=0x17，可见顶行 0x18=24。
+            assert_eq!(tank.y, 24);
             assert_eq!(tank.tile, expected_tile[index]);
             assert_eq!(tank.palette, 1);
         }
+    }
+
+    #[test]
+    fn energy_tank_full_count_uses_thousands_digit() {
+        let mut hud = base_hud();
+        hud.health = 250;
+        hud.energy_tanks = 3;
+        let display = project_hud_with_table(&hud, &DISPLAY_TABLE);
+        let tanks = &display.sprites[10..13];
+        assert_eq!(
+            [tanks[0].tile, tanks[1].tile, tanks[2].tile],
+            [110, 110, 110]
+        );
     }
 
     #[test]

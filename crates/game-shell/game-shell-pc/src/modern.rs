@@ -134,6 +134,7 @@ pub struct ModernObserver {
     spec: ScenarioSpec,
     out: BufWriter<File>,
     shots_dir: Option<PathBuf>,
+    palette: Option<game_present_nes::present::RoomPalette>,
 }
 
 impl ModernObserver {
@@ -179,6 +180,7 @@ impl ModernObserver {
             spec,
             out,
             shots_dir: shots_dir.map(Path::to_path_buf),
+            palette: None,
         })
     }
 
@@ -209,7 +211,8 @@ impl ModernObserver {
                             "截图渲染器初始化失败（game-data 资产未就绪）",
                         )
                     })?;
-                let (scene, offset_x, offset_y) = build_scene_scrolled(sim);
+                let (scene, offset_x, offset_y) =
+                    build_scene_scrolled_with_palette(sim, &mut self.palette);
                 let shot = renderer.render_scrolled(&scene, offset_x, offset_y);
                 let path = dir.join(format!("{}-f{}.rgb", self.spec.id, frame));
                 std::fs::write(&path, &shot.rgb)?;
@@ -445,23 +448,16 @@ fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
     Some(u16::from(lo) | (u16::from(hi) << 8))
 }
 
-/// 按旧对象精灵帧流（`ObjDrawFrame`）解码当前动画首帧的 Samus 精灵元组。
-fn samus_frame_sprites(
-    player: &game_sim::player::Player,
-    screen_x: i32,
-    screen_y: i32,
-) -> Vec<Sprite> {
+/// 按旧对象精灵帧流（`ObjDrawFrame`）解码指定动画首帧的精灵元组。
+/// `screen_x`/`screen_y` 为旧周 `u8` 屏幕坐标，`$FC` 偏移按旧语义做字节回绕。
+fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
     let data = game_data::assets::sprite_data();
-    let anim_reset = usize::from(player.animation_reset_index());
-    let Some(frame_id) = data.get(anim_reset).copied() else {
-        return Vec::new();
-    };
     if frame_id >= 252 {
         return Vec::new();
     }
     let Some(fptr) = read_u16_le(
         data,
-        usize::from(game_data::assets::OBJ_FRAME_PTR_TABLE) + usize::from(frame_id) * 2,
+        usize::from(game_data::assets::OBJ_FRAME_PTR_TABLE) + frame_id * 2,
     ) else {
         return Vec::new();
     };
@@ -475,8 +471,8 @@ fn samus_frame_sprites(
     ) else {
         return Vec::new();
     };
-    let mut x = screen_x;
-    let mut y = screen_y;
+    let mut sx = screen_x;
+    let mut sy = screen_y;
     let mut out = Vec::new();
     loop {
         let b = sprite_blob(fptr.wrapping_add(frame_i));
@@ -492,8 +488,8 @@ fn samus_frame_sprites(
                 false,
             );
             out.push(Sprite {
-                x: x + i32::from(dx),
-                y: y + i32::from(dy),
+                x: i32::from(sx.wrapping_add(dx as u8)),
+                y: i32::from(sy.wrapping_add(dy as u8)),
                 tile: u16::from(b),
                 palette: attr & 3,
                 flip_horizontal: attr & 64 != 0,
@@ -503,8 +499,9 @@ fn samus_frame_sprites(
             place_i += 2;
             frame_i += 1;
         } else if b == 252 {
-            y += i32::from(sprite_blob(fptr.wrapping_add(frame_i + 1)) as i8);
-            x += i32::from(sprite_blob(fptr.wrapping_add(frame_i + 2)) as i8);
+            // OffsetObjectPosition：旧 `clc adc` 无符号字节回绕。
+            sy = sy.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 1)));
+            sx = sx.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 2)));
             frame_i += 3;
         } else if b == 253 {
             attr = sprite_blob(fptr.wrapping_add(frame_i + 1));
@@ -522,12 +519,157 @@ fn samus_frame_sprites(
     out
 }
 
+/// 旧 Samus 屏幕坐标：位置低字节与 ScrollX 做 `u8` 回绕减法；横向滚动房
+/// 不减 ScrollY（与旧 `ObjDrawFrame` 的横/竖轴分支一致）。
+fn samus_screen_coords(
+    position_x: i32,
+    position_y: i32,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+) -> (u8, u8) {
+    let sx = (position_x as u8).wrapping_sub(scroll_x);
+    let py = position_y as u8;
+    let sy = if horizontal {
+        py
+    } else {
+        py.wrapping_sub(scroll_y)
+    };
+    (sx, sy)
+}
+
+fn samus_frame_sprites(
+    player: &game_sim::player::Player,
+    screen_x: u8,
+    screen_y: u8,
+) -> Vec<Sprite> {
+    let data = game_data::assets::sprite_data();
+    let anim_reset = usize::from(player.animation_reset_index());
+    let Some(frame_id) = data.get(anim_reset).copied() else {
+        return Vec::new();
+    };
+    frame_sprites(usize::from(frame_id), screen_x, screen_y)
+}
+
+/// 对象屏幕坐标：按门/电梯所在名表页（`page`）与当前显示页关系换算成
+/// 屏幕坐标（横滚用 256、竖滚用 240 为页距），返回有符号坐标供可见性过滤。
+fn object_screen_coords(
+    local_x: u8,
+    local_y: u8,
+    page: u8,
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+) -> (i32, i32) {
+    let rel = (page ^ display_page) & 1;
+    if horizontal {
+        let x = i32::from(local_x) - i32::from(scroll_x) + i32::from(rel) * 256;
+        (x, i32::from(local_y))
+    } else {
+        let y = i32::from(local_y) - i32::from(scroll_y) + i32::from(rel) * 240;
+        (i32::from(local_x), y)
+    }
+}
+
+fn on_screen(screen_x: i32, screen_y: i32) -> bool {
+    (-64..272).contains(&screen_x) && (-64..256).contains(&screen_y)
+}
+
+/// 门精灵：旧 `DrawDoor` 在门对象位置按 `animIndex` 查 `ObjectAnimIndexTbl`
+/// 得到帧号；门位于左/右边界 x=16/240、y=104，按门所在页投影。
+fn door_sprites(
+    sim: &Sim,
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let data = game_data::assets::sprite_data();
+    let mut out = Vec::new();
+    for door in sim.door_system().pages().iter().flatten() {
+        if door.phase == 0 {
+            continue;
+        }
+        let local_x: u8 = if matches!(door.side, game_domain::DoorSide::Left) {
+            16
+        } else {
+            240
+        };
+        let (sx, sy) = object_screen_coords(
+            local_x,
+            104,
+            door.page,
+            display_page,
+            scroll_x,
+            scroll_y,
+            horizontal,
+        );
+        if !on_screen(sx, sy) {
+            continue;
+        }
+        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
+            continue;
+        };
+        for mut sprite in frame_sprites(usize::from(frame_id), sx as u8, sy as u8) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+/// 电梯精灵：旧 `Elevator` 对象固定 `animFrame=$23`（电梯图案帧），位置为
+/// 电梯槽中心坐标、按当前页/滚动方向投影。
+fn elevator_sprites(
+    sim: &Sim,
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let Some(elevator) = sim.elevator_system().elevator.as_ref() else {
+        return Vec::new();
+    };
+    let (sx, sy) = object_screen_coords(
+        elevator.position_x,
+        elevator.position_y,
+        elevator.page,
+        display_page,
+        scroll_x,
+        scroll_y,
+        horizontal,
+    );
+    if !on_screen(sx, sy) {
+        return Vec::new();
+    }
+    frame_sprites(usize::from(elevator.anim_frame), sx as u8, sy as u8)
+        .into_iter()
+        .map(|mut sprite| {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            sprite
+        })
+        .collect()
+}
+
 /// 语义场景核心：按滚动视口采样名表页（`scroll.display_page` + 行/列进位切页）。
 /// `smooth=true` 时输出比屏幕多出的尾列/行，并返回视口细偏移（0..7），由
 /// `NesRenderer::render_scrolled` 平移背景与大精灵；HUD 8×8 小精灵固定屏幕坐标。
-fn build_scene_parts(sim: &Sim, smooth: bool) -> (Scene, i32, i32) {
-    let scroll_x = i32::from(sim.scroll_x());
-    let scroll_y = i32::from(sim.scroll_y());
+fn build_scene_parts(
+    sim: &Sim,
+    smooth: bool,
+    palette: &mut Option<game_present_nes::present::RoomPalette>,
+) -> (Scene, i32, i32) {
+    let scroll_x_u8 = sim.scroll_x();
+    let scroll_y_u8 = sim.scroll_y();
+    let scroll_x = i32::from(scroll_x_u8);
+    let scroll_y = i32::from(scroll_y_u8);
     let (fine_x, fine_y) = if smooth {
         (scroll_x.rem_euclid(8), scroll_y.rem_euclid(8))
     } else {
@@ -574,19 +716,61 @@ fn build_scene_parts(sim: &Sim, smooth: bool) -> (Scene, i32, i32) {
         cells,
     };
     let area = sim.world().area.raw();
-    let palette_request = sim.elevator_system().palette_pending;
-    let (palette_background, palette_sprite, backdrop) =
+    // 房间显示调色板同步请求（旧 `PaletteDataPending` 的 `PaletteToggle`/Palette00
+    // 写入），不是帧末被 `SelectSamusPalette` 覆写的精灵调色板选择值 `palette_pending`。
+    let palette_request = sim.elevator_system().palette_request;
+    if palette.is_none() {
+        *palette = game_present_nes::present::RoomPalette::for_area(area);
+    }
+    let palette_applied = palette
+        .as_mut()
+        .map(|state| state.apply_request(area, palette_request))
+        .unwrap_or(false);
+    let (palette_background, palette_sprite, backdrop) = if palette_applied {
+        palette
+            .as_ref()
+            .map(game_present_nes::present::RoomPalette::colors)
+            .unwrap_or_default()
+    } else {
         game_present_nes::present::room_palette_for_area(area, palette_request).unwrap_or((
             [[Rgb::default(); 4]; 4],
             [[Rgb::default(); 4]; 4],
             Rgb::default(),
-        ));
+        ))
+    };
     let mut sprites = Vec::new();
+    let horizontal = sim.scroll_direction().code() & 2 != 0;
+    let display_page = sim.world().scroll.display_page & 1;
     if let Some(player) = sim.player() {
-        sprites.extend(samus_frame_sprites(
-            player,
-            player.position.x - base_x,
-            player.position.y - base_y,
+        let (sx, sy) = samus_screen_coords(
+            player.position.x,
+            player.position.y,
+            scroll_x_u8,
+            scroll_y_u8,
+            horizontal,
+        );
+        for mut sprite in samus_frame_sprites(player, sx, sy) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            sprites.push(sprite);
+        }
+        sprites.extend(door_sprites(
+            sim,
+            display_page,
+            scroll_x_u8,
+            scroll_y_u8,
+            horizontal,
+            fine_x,
+            fine_y,
+        ));
+        sprites.extend(elevator_sprites(
+            sim,
+            display_page,
+            scroll_x_u8,
+            scroll_y_u8,
+            horizontal,
+            fine_x,
+            fine_y,
         ));
         for hud in game_sim::hud::project_hud(&sim.hud()).sprites {
             sprites.push(Sprite {
@@ -613,14 +797,23 @@ fn build_scene_parts(sim: &Sim, smooth: bool) -> (Scene, i32, i32) {
     )
 }
 
-/// 语义场景：当前房间/视口（32×30 语义格）+ 当前区域调色板 + 玩家帧流精灵 + HUD 语义精灵。
+/// 语义场景：当前房间/视口（32×30 语义格）+ 当前区域调色板 + 玩家/门/电梯帧流精灵 + HUD 语义精灵。
 pub fn build_scene(sim: &Sim) -> Scene {
-    build_scene_parts(sim, false).0
+    let mut palette = None;
+    build_scene_parts(sim, false, &mut palette).0
 }
 
 /// 检查点截图用场景：含视口细偏移的尾列/行，返回渲染器需平移的细偏移。
 fn build_scene_scrolled(sim: &Sim) -> (Scene, i32, i32) {
-    build_scene_parts(sim, true)
+    let mut palette = None;
+    build_scene_parts(sim, true, &mut palette)
+}
+
+fn build_scene_scrolled_with_palette(
+    sim: &Sim,
+    palette: &mut Option<game_present_nes::present::RoomPalette>,
+) -> (Scene, i32, i32) {
+    build_scene_parts(sim, true, palette)
 }
 
 #[cfg(test)]
@@ -803,6 +996,130 @@ mod tests {
         assert_eq!(
             scene.palette_background,
             build_scene(&sim).palette_background
+        );
+    }
+
+    #[test]
+    fn scene_projects_door_sprites_at_fixed_door_positions() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        // 标题期按 Start 进入游戏（与既有 S1 场景一致），随后持续向右走，
+        // 直到进入带可见门的房间：此时场景必须投影真实门关闭帧精灵。
+        let mut door_tiles = 0usize;
+        let mut frames = 0u32;
+        for frame in 1..=2000u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else if frame > 400 {
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held });
+            frames = frame;
+            if frame > 400 {
+                let scene = build_scene(&sim);
+                door_tiles = scene
+                    .sprites
+                    .iter()
+                    .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0)
+                    .filter(|s| matches!(s.tile, 15 | 31 | 47))
+                    .count();
+                if door_tiles >= 6 {
+                    break;
+                }
+            }
+        }
+        // 旧 DoorClosed 帧（ObjFrame_DoorClosed）六个 8×16 精灵图案为
+        // $0F/$1F/$2F 及其垂直翻转重复；场景应出现这些真实门精灵。
+        assert!(
+            door_tiles >= 6,
+            "第 {frames} 帧仍未投影到门关闭帧 6 个精灵，实际 {door_tiles}"
+        );
+    }
+
+    #[test]
+    fn samus_screen_coordinates_wrap_low_byte_and_page_scroll() {
+        // 旧 NES 位置为 u8：x=399 低字节=143；scroll_x=0 时屏幕 x=143。
+        assert_eq!(samus_screen_coords(399, 176, 0, 0, true), (143, 176));
+        let (sx, _) = samus_screen_coords(399, 176, 0, 0, true);
+        // 横向滚动房不减 ScrollY；竖向滚动房按 u8 回绕减 ScrollY。
+        assert_eq!(samus_screen_coords(128, 176, 0, 100, true), (128, 176));
+        assert_eq!(
+            samus_screen_coords(128, 50, 0, 100, false),
+            (128, 50u8.wrapping_sub(100))
+        );
+        // 对象页投影：下一页门（页 1，局部 x=16）在 scroll_x=200 时屏幕 x=72。
+        assert_eq!(object_screen_coords(16, 104, 1, 0, 200, 0, true), (72, 104));
+        // 当前页门在 scroll_x=200 后落到屏幕外（负 x）。
+        assert_eq!(
+            object_screen_coords(16, 104, 0, 0, 200, 0, true),
+            (-184, 104)
+        );
+    }
+
+    #[test]
+    fn frame_decoder_projects_elevator_sprite_stream() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        // 旧 Elevator.animFrame = $23（35）对应 ObjFrame_Elevator 帧。
+        let sprites = frame_sprites(35, 128, 131);
+        assert!(!sprites.is_empty());
+        assert!(
+            sprites
+                .iter()
+                .all(|s| s.x >= 0 && s.x < 256 && s.y >= 0 && s.y < 256),
+            "电梯帧精灵应落在 u8 屏幕坐标域"
+        );
+        assert!(
+            sprites
+                .iter()
+                .any(|s| s.tile == 4 || s.tile == 16 || s.tile == 40 || s.tile == 56),
+            "应解码出 ObjFrame_Elevator 的图案"
+        );
+    }
+
+    #[test]
+    fn scene_palette_tracks_room_request_over_persistent_state() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut palette = None;
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=362u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held });
+        }
+        let (scene, _, _) = build_scene_parts(&sim, false, &mut palette);
+        let state = palette.as_ref().expect("调色板持久状态已初始化");
+        assert_eq!(
+            state.bytes(),
+            &game_present_nes::present::RoomPalette::for_area(0)
+                .unwrap()
+                .bytes()[..]
+        );
+        let request = sim.elevator_system().palette_request;
+        assert_eq!(
+            scene.palette_background,
+            game_present_nes::present::room_palette_for_area(0, request)
+                .unwrap()
+                .0
         );
     }
 

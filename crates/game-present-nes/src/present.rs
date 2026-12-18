@@ -206,12 +206,25 @@ impl NesRenderer {
     }
 }
 
-/// 从区域调色板流解码第 `index` 项（`Palette00` 等）为 4 组背景色 + 4 组精灵色
-/// 与底色；解码 `$3F00-$3F1F` 的 32 字节，取 `NES_PALETTE` 低 6 位索引。
-fn palette_from_stream(bank: usize, index: usize) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    let data = assets::palette_stream(bank, index)?;
-    let (records, _) = game_data::parse_vram_struct(data)?;
-    let mut bytes = [0u8; 32];
+/// 区域调色板持久状态：旧 NMI 以 `$3F00-$3F1F` 的 32 字节硬件状态累积
+/// `Palette00`-`Palette05` 等部分写入流。先从 `Palette00` 初始化，再按请求值
+/// 把对应 `PaletteNN` 流叠加到同一份 32 字节上，避免部分写入流（如只写
+/// `$3F12` 2 字节的 `Palette01`、写 `$3F00` 16B + `$3F14` 12B 的 `Palette05`）
+/// 被当作完整调色板从 0 解码导致背景色崩溃。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomPalette {
+    bank: usize,
+    bytes: [u8; 32],
+}
+
+/// 把区域调色板流 `(bank, index)` 的 `$3F00-$3F1F` 写入记录叠加到 32 字节状态。
+fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usize) -> bool {
+    let Some(data) = assets::palette_stream(bank, index) else {
+        return false;
+    };
+    let Some((records, _)) = game_data::parse_vram_struct(data) else {
+        return false;
+    };
     for rec in records {
         match rec {
             game_data::VramRecord::Data { ppu_addr, data } => {
@@ -244,6 +257,10 @@ fn palette_from_stream(bank: usize, index: usize) -> Option<([[Rgb; 4]; 4], [[Rg
             }
         }
     }
+    true
+}
+
+fn colors_from_palette_bytes(bytes: &[u8; 32]) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
     let color = |raw: u8| {
         let c = game_data::render::render_data::NES_PALETTE[usize::from(raw & 0x3F)];
         Rgb {
@@ -261,30 +278,74 @@ fn palette_from_stream(bank: usize, index: usize) -> Option<([[Rgb; 4]; 4], [[Rg
         }
     }
     let backdrop = bg[0][0];
-    Some((bg, sp, backdrop))
+    (bg, sp, backdrop)
+}
+
+impl RoomPalette {
+    /// 以区域 `Palette00` 初始化 32 字节持久调色板状态。
+    #[must_use]
+    pub fn for_area(area: u8) -> Option<Self> {
+        let bank = palette_bank(area)?;
+        let mut bytes = [0u8; 32];
+        if !apply_palette_stream(&mut bytes, bank, 0) {
+            return None;
+        }
+        Some(Self { bank, bytes })
+    }
+
+    /// 按区域当前调色板请求（0 表示初始 `Palette00`；非 0 按旧 1 基索引取
+    /// 第 `request-1` 项）把流叠加到持久状态。区域变化时先重载该区 `Palette00`。
+    pub fn apply_request(&mut self, area: u8, palette_request: u8) -> bool {
+        let Some(bank) = palette_bank(area) else {
+            return false;
+        };
+        if bank != self.bank {
+            let Some(reloaded) = Self::for_area(area) else {
+                return false;
+            };
+            *self = reloaded;
+        }
+        let index = if palette_request == 0 {
+            0
+        } else {
+            usize::from(palette_request - 1)
+        };
+        apply_palette_stream(&mut self.bytes, self.bank, index)
+    }
+
+    /// 持久 32 字节的只读视图（`$3F00-$3F1F` 原始颜色索引）。
+    #[must_use]
+    pub fn bytes(&self) -> &[u8; 32] {
+        &self.bytes
+    }
+
+    /// 解码为 4 组背景色、4 组精灵色与底色。
+    #[must_use]
+    pub fn colors(&self) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
+        colors_from_palette_bytes(&self.bytes)
+    }
 }
 
 /// 区域当前房间调色板：`palette_request` 为区域调色板请求值（0 表示初始
 /// `Palette00`；非 0 按旧 1 基索引取第 `request-1` 项，例如 `Palette05` 为 6）。
+/// 先加载该区 `Palette00` 再把请求流叠加到同一 32 字节状态。
 ///
 /// 区域号越界、请求越界或资产缺失返回 `None`。
 pub fn room_palette_for_area(
     area: u8,
     palette_request: u8,
 ) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    let bank = palette_bank(area)?;
-    let index = if palette_request == 0 {
-        0
-    } else {
-        usize::from(palette_request - 1)
-    };
-    palette_from_stream(bank, index)
+    let mut palette = RoomPalette::for_area(area)?;
+    if !palette.apply_request(area, palette_request) {
+        return None;
+    }
+    Some(palette.colors())
 }
 
 /// 起始房间（Brinstar room 9）的区域调色板：读取 Brinstar 区域调色板流首项
 /// （旧房间加载的 Palette00 对应项）。
 pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    palette_from_stream(1, 0)
+    RoomPalette::for_area(0).map(|palette| palette.colors())
 }
 
 fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
@@ -645,6 +706,27 @@ mod tests {
         let p1 = room_palette_for_area(1, 0).expect("Norfair Palette00");
         assert_ne!(p0, p1, "不同区域初始调色板应由区域调色板流解码");
         assert!(room_palette_for_area(9, 0).is_none());
+    }
+
+    #[test]
+    fn partial_palette_requests_overlay_palette00_without_zeroing_background() {
+        if !assets::ensure_ready() {
+            return;
+        }
+        let base = RoomPalette::for_area(0).expect("Brinstar Palette00");
+        // Palette01 只写 $3F12 两字节（精灵组 2 的颜色）：背景 16 字节与其余
+        // 精灵调色板必须保持 Palette00 状态。
+        let mut overlay = base.clone();
+        assert!(overlay.apply_request(0, 2));
+        assert_eq!(&overlay.bytes()[..18], &base.bytes()[..18]);
+        assert_eq!(&overlay.bytes()[20..], &base.bytes()[20..]);
+        let colors = room_palette_for_area(0, 2).expect("Palette01 overlay");
+        assert_eq!(colors.0, base.colors().0);
+        assert_eq!(colors.2, base.colors().2);
+        // Palette05 写 $3F00 16B + $3F14 12B：精灵组 0（$3F10-$3F13）保留 Palette00。
+        let mut overlay5 = base.clone();
+        assert!(overlay5.apply_request(0, 6));
+        assert_eq!(&overlay5.bytes()[16..20], &base.bytes()[16..20]);
     }
 
     #[test]
