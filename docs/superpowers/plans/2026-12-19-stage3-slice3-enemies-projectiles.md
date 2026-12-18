@@ -53,7 +53,7 @@
 **Task 1 接口:**
 - `pub enum EnemyStatus { NoEnemy, Resting, Active, Explode, Frozen, Pickup, Hurt }`，`from_code(u8)->Option<Self>`/`code(self)->u8`。
 - `GameEvent::EnemyKilled { enemy_type: u8 }`（`GameEvent` 测试从 8 更新为 9）。
-- `pub enum EnemyAi { SidehopperFloor, SidehopperCeiling, Waver, RipperI, RipperII, Skree, Crawler, Rio, PipeBug, Squeept, Swooper00, Swooper01, Multiviola, Dragon, Polyp, Metroid, Rinka, TourianSpecial, Kraid, KraidLint, KraidNail, Ridley, RidleyFireball, Remove, Rts95Cb, NullPointer }`；`pub fn enemy_ai(area: u8, enemy_type: u8) -> EnemyAi`（`enemy_type` 取低 6 位）。
+- `pub enum EnemyAi { SidehopperFloor, SidehopperCeiling, Waver, RipperI, RipperII, Skree, Crawler, Rio, PipeBug, Squeept, Swooper00, Swooper01, Multiviola, Dragon, Polyp, Metroid, Rinka, TourianSpecial, Kraid, KraidLint, KraidNail, Ridley, RidleyFireball, Remove, Rts95Cb, NullPointer }`；`pub fn enemy_ai(area: u8, enemy_type: u8) -> Result<EnemyAi, EnemyAiError>`（`area & 0x0F` 按 `InArea` 区序 0=Br/1=No/2=Kr/3=To/4=Ri；`enemy_type` 取低 6 位；低位≥16 或区号>4 返回 `EnemyAiError`，不 panic；`EnemyAiError { InvalidArea(u8), InvalidType(u8) }`）。
 - 表值锚：Brinstar [SidehopperFloor,SidehopperCeiling,Waver,RipperI,Skree,Crawler,Rio,PipeBug,Kraid,KraidLint,KraidNail,NullPointer×5]；Norfair [Swooper00,Swooper01,RipperII,Remove,Remove,Remove,Crawler,PipeBug,Remove,Remove,Remove,Squeept,Multiviola,Dragon,Polyp,Remove]；Tourian [Metroid,Metroid,TourianSpecial,Remove,Rinka,Remove,Remove,Remove,Remove,Remove,Remove,Remove,Remove,Remove,Remove,Remove]；Kraid [SidehopperFloor,SidehopperCeiling,Rts95Cb,RipperI,Skree,Crawler,Rts95Cb,PipeBug,Kraid,KraidLint,KraidNail,Rts95Cb×5]；Ridley [Swooper00,Swooper01,SidehopperFloor,SidehopperCeiling,Remove,Remove,Crawler,PipeBug,Remove,Ridley,RidleyFireball,Remove,Multiviola,Remove,Polyp,Remove]。
 
 **Task 1 步骤:**
@@ -70,7 +70,7 @@
 - `EnemySlot` 保存规格 §3.1 全部语义字段（含 `movement_instruction` 与 `chunky_explosion_timer`/`speed_subpixel_y` 的 union 显式字段）；`EnemyProjectileSlot` 6 槽语义字段；`EnemyExplosionSlot` 4、`SkreeProjectileSlot` 4、`MellowSlot` 4+MellowHandler、`PipeBugHoleSlot` 4。
 - `RngState { n1: u8, n2: u8 }`（初值 0x11/0xFF，`step()` +0x19/+0x5F）；`EnemyPool::new/clear_for_room/load_room_enemies/spawn_pipe_bug_hole/update_frame`.
 - `EnemyFrameContext<'a> { area, room, player, frame_count, rng, scroll_dir, scroll_x/y, ... }`；`EnemyPool::update_frame` 按槽 5→0 执行：status 0 不查可见；1/2 查可见并双返回；bit6 公式 `((slot_id ^ frame_count)&1)<<6` 保留 bit7/低6；PreAI 快照；七态分派；公共三入口/Decide（Resting→noMove、Explode→noMoveNoAnim、其余→full）。
-- `EnemyAi` 未实现/越界返回 `EnemyRunError`（不 panic/不静默）；Boss/S5 边界 `Unsupported`；`NullPointer` fail-loud。
+- `enemy_ai` 的 `EnemyAiError`（非法区号/etype）与 `EnemyAi` 未实现分支统一映射为 `EnemyRunError`（不 panic/不静默）；Boss/S5 边界 `Unsupported`；`NullPointer` fail-loud。
 - `ai.rs` 仅实现 Remove/Rts95Cb 边界；其余返回 `Err(AiMissing)`，由 Task3/5 填充。
 
 **Task 2 步骤:**
@@ -136,7 +136,7 @@
 **Interfaces / 相位:**
 - Sim 新增 `enemies: EnemyPool`、`rng: RngState`；`Sim::tick` 正常路径按 §4.1：① UpdateAllEnemies → ② weapons.update_projectiles → ③ player tick → ⑤ elevators（S2 既有）→ ⑦ explosions → ⑧ mellows → ⑨ enemy projectiles → ⑩ skree projectiles（内含碰撞）→ ⑪/⑫ 门进入/doors（既有 S2 顺序）→ ⑬ tile blasts（既有 destroy 应用）→ ⑭ `resolve_collisions` → ⑮ HUD 语义（既有）→ ⑯ pipe_bug_holes → ⑰ missile toggle（既有）→ ⑱/⑲ S4/S5 no-op 边界 → 事件/scroll/load 收尾。S2 载房窗冻结/输入锁/滚动交错语义不变；窗口冻结期间不推进敌人/RNG。
 - 进房（`finish_room_load`/房间切换同相位）调用 `enemy_pool.clear_for_room()` 与 `load_room_enemies(room, area, ...)`/`load_pipe_bug_holes`；`$0400` 本体残留保留。
-- RNG 每帧按原版相位步进一次；与敌人 AI/掉落共享同一 `RngState`；测试锁定初值与掉落实测帧（f1231 RandomNumber1&7=6）。
+- RNG 每帧按原版相位步进一次；与敌人 AI/掉落共享同一 `RngState`；测试锁定初值，候选探针帧（f1231 RandomNumber1&7=6）待 Task 9 oracle 复测后回引证据。
 - `Sim` 访问器供 contract：`enemy_slots`/`enemy_projectile_slots`/`enemy_explosions`/`enemy_skree_projectiles`/`enemy_mellows`/`enemy_pipe_bug_holes`；`Sim::tick` 产生 `GameEvent::EnemyKilled`/现有 `PlayerDamaged` 等。
 
 **Task 7 步骤:**
@@ -176,7 +176,7 @@
 - **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、PipeBugHole（Task 4 单测覆盖，T2 缺口：当前 4 条 S3 T2 路线均未经过 kind7 房间对象，后继寻找可达房间或 T1 场景）、Ridley/Norfair/Tourian 其他 AI 家族、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。`Wave/Missile→Explode/enemy_killed`（可达路线缺 Wave/Missile，regular beam 走 SkipChunky 不经 Explode）：T2 缺口 + Task 4/6 的 Explode 路径与 `GameEvent::EnemyKilled` 单测/契约测试覆盖，不得写成已由 T2 覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
 
 **Task 9 步骤:**
-- [ ] 先创建四个 case 与 scenarios 条目，用 `tools/contract/run.py` 抓 oracle 与 modern（3 runs）；核对精确检查点/事件/字段；任何与上列实测值不符时以 oracle 重测并更新 finding、不静默改阈值。
+- [ ] 先创建四个 case 与 scenarios 条目，用 `tools/contract/run.py` 抓 oracle 与 modern（3 runs）；核对精确检查点/事件/字段；任何与上列候选探针值不符时以 oracle 重测并更新 finding、不静默改阈值。
 - [ ] 跑现有 S1/S2 13 T2、旧 22 房间 body（`run.py` 复采/比对脚本）、`python3 gates/cli.py l4`、`gates/cli.py check`；记录命令与日志路径。
 - [ ] 写 findings（场景矩阵、输入、检查点、字段覆盖、实测值、缺口、旧 core 差异、证据指针）；`v-stage3-task9` pass；提交并合并 master。
 
