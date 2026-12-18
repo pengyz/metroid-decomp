@@ -74,7 +74,7 @@
 - `ai.rs` 仅实现 Remove/Rts95Cb 边界；其余返回 `Err(AiMissing)`，由 Task3/5 填充。
 
 **Task 2 步骤:**
-- [ ] 先写失败测试：room24 4 条 type1、room19 2 条、room9 起始 Crawler 记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
+- [ ] 先写失败测试：room24 3 条 type1（槽 0/2/3，槽 0 tough）、room19 2 条、room9 起始 2 条 Crawler（槽4/5）记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
 - [ ] 实现 `state.rs` 与 `spawn.rs`（`IsSlotTaken`: status!=0 && data05.bit1!=0 跳过；`b2` 坐标 `(hi|8)`/`(lo<<4|C)`；`data05` 低 7 位保留、bit7 从 facing 表旋入；tough `(health<<1)`；miniboss 门禁 `KraidStatueStatus==0` 才载入且置 `KraidRidleyPresent`；`health/data0D/delay` 初值表）。
 - [ ] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
 - [ ] `cargo test -p game-sim`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
@@ -95,9 +95,9 @@
 **Files:** `enemies/projectile.rs`、`skree.rs`、`mellow.rs`、`explosions.rs`、`pipe_bug_holes.rs`；`enemies/mod.rs`/`state.rs` 接口补充。
 
 **Task 4 接口:**
-- `EnemyPool::spawn_en_projectile(shooter_slot: u8, expected_status: u8, movement_id: u8, anim_table_index: u8) -> bool`（按 §4.8 检查 data05.bit4/expected_status/bit7 jumpDsplcmnt；槽 0..5 首个空；radius2、data05|=2、speedX ±2、Resting/Active、统一位置设定；bit6 吐弹动画）。
+- `EnemyPool::spawn_en_projectile(shooter_slot: u8, expected_status: u8, movement_id: u8, anim_table_index: u8) -> bool`（按 §4.8 检查 data05.bit4/expected_status/bit7 jumpDsplcmnt；敌弹数组相对槽 0..5/绝对 En 槽 6..11 首个空；radius2、data05|=2、speedX ±2、Resting/Active、统一位置设定；bit6 吐弹动画）。
 - `spawn_skree_burst(x,y,...)`（4 槽，固定速度表 `[00,FB,FB,FE,FB,02,00,05]`；Task3 Skree 调用）。
-- `update_enemy_projectiles`（6 槽 Resting/Active/Frozen/Pickup/ExitSub；移动串/data0A；越界删除）、`update_skree_projectiles`（4 槽；内含 Samus 碰撞：无敌/螺丝门、`HealthChange=$50` 5 点、击退）、`update_mellows`（handler+4 槽 Resting/Active/Explode、AttackSamus/CheckIfSamusInRange/FlapAround 与 RNG）、`update_enemy_explosions`（4 槽 delay/quantity/速度 apply/RemoveEnemy）、`update_pipe_bug_holes`（4 槽重生、$FF 清槽 delay=1、dist 门、type/health/radius/朝向初始化）。
+- `update_enemy_projectiles`（6 槽 Resting/Active/Frozen/Pickup/ExitSub；移动串/data0A；越界删除）、`update_skree_projectiles`（4 槽；内含 Samus 碰撞：无敌/螺丝门、`HealthChange=$50` 5 点、击退）、`update_mellows`（handler 槽 `$04F0`+4 槽 Resting/Active/Explode、AttackSamus/CheckIfSamusInRange/FlapAround 与 RNG）、`update_enemy_explosions`（4 个 8 字节子槽 `$04C0-$04DF` delay/quantity/速度 apply/RemoveEnemy）、`update_pipe_bug_holes`（4 槽重生；目标槽 `type==$FF` 时递减 delay，`type!=$FF` 时清槽 `type=$FF, delay=1`、RemoveEnemy；dist 门、type/health/radius/朝向初始化）。
 - `Mellow`/`Skree` 与 Samus 的碰撞/伤害使用 `player.apply_damage(amount_bcd, DamageSource)`，按范围伤害表取 BCD；不读旧 core。
 
 **Task 4 步骤:**
@@ -170,7 +170,7 @@
 **场景（已实测路线，Task 9 以 oracle 复核后固定）：**
 - `s3-enemy-activate-kill`：frames 1260；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1232 b`；检查点 900/1200/1203/1213/1233/1260；预期 room19 slot1 type5：health 2→1(f1203 Hurt)→2正常(f1213)→0/NoEnemy(f1233)；无 `enemy_killed`（regular beam SkipChunky），不触发 Pickup。
 - `s3-enemy-death-drop`：frames 1300；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1230 b`；检查点 900/1200/1203/1213/1231/1300；预期 f1231 slot1 status=5 Pickup、animFrame=129、type=0；player health 768 不变（不得触碰 Pickup 槽）；如 oracle 显示奖励/接触，则改路线或登记为不可用，不留假覆盖。
-- `s3-enemy-touch-damage`：沿用 `s2-s2-door` 输入至 frames 1740；检查点 1600/1728/1740；预期 f1728 player.health 768→544（room24 Crawler 接触），无 Pickup 触碰。
+- `s3-enemy-touch-damage`：沿用 `s2-s2-door` 输入逐帧实测接触伤害（room24 只有 3 个 Crawler：槽0/2/3，槽0 tough）；Task 9 必须先在 FCEUX oracle 上确定第一次接触的准确帧与 health 检查点后定稿，不得沿用未登记的 `f1728 768→544` 探针值；确保路线不触碰 Pickup。
 - `s3-skree-mellow`：frames 1100；`press 310 start; press 350 start; hold 802-999 right`；检查点 1000/1006/1040/1080/1086/1090；预期 room20 Skree 落下（hp 768→544）、f1080 `enemy.skree_projectiles` 4 槽 dieDelay=9（位置 196/157,191/160,191/164,196/167）、f1086 hp 544→368、f1089 dieDelay=0；覆盖 Skree/爆炸槽，不覆盖 Mellow。
 - 所有场景 observe fields 至少含六个 S3 字段 + `player.health/position_x/position_y/action` + `world.area/world.room`（有事件的路线上加 `player_damaged`）；无 provisions/fixtures；`--kernel modern --runs 3` 3 次 sha 唯一；旧 22 body/13 既有 T2 不回归。
 - **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、Ridley/Norfair/Tourian 其他 AI 家族、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
