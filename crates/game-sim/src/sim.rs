@@ -9,11 +9,12 @@
 
 use game_domain::{AbilitySet, Buttons, GameEvent, InputFrame, Mode, RoomLayout};
 
-use crate::content::load_start_room_layout;
+use crate::content::{START_AREA, START_ROOM};
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
+use crate::room::RoomState;
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
 
@@ -34,7 +35,7 @@ pub struct Sim {
     mode: Mode,
     flow: TitleFlow,
     player: Option<Player>,
-    layout: RoomLayout,
+    room: RoomState,
     world: WorldState,
     weapons: WeaponSystem,
     pending_mode_switch: bool,
@@ -48,13 +49,20 @@ pub struct Sim {
 impl Sim {
     /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
     pub fn new() -> Option<Self> {
-        let layout = load_start_room_layout()?;
+        let world = WorldState::new();
+        let room = RoomState::load(
+            START_AREA,
+            START_ROOM,
+            world.viewport.map_x,
+            world.viewport.map_y,
+            world.viewport.direction,
+        )?;
         Some(Self {
             mode: Mode::Title,
             flow: TitleFlow::new(),
             player: None,
-            layout,
-            world: WorldState::new(),
+            room,
+            world,
             weapons: WeaponSystem::new(),
             pending_mode_switch: false,
             entering_remaining: 0,
@@ -82,11 +90,21 @@ impl Sim {
 
     /// 当前房间语义格（只读）。
     pub fn room_layout(&self) -> &RoomLayout {
-        &self.layout
+        &self.room.layout
+    }
+
+    /// 当前房间内容状态（只读；S2 Task 2 起由 `Sim` 持有）。
+    pub fn room_state(&self) -> &RoomState {
+        &self.room
     }
 
     /// 世界语义状态（只读；S2 Task 1 起由 `Sim` 持有，S1 行为不变）。
     pub fn world(&self) -> &WorldState {
+        &self.world
+    }
+
+    /// `world()` 的带状态名别名（计划接口名，保持兼容）。
+    pub fn world_state(&self) -> &WorldState {
         &self.world
     }
 
@@ -133,7 +151,12 @@ impl Sim {
         if let Some(player) = self.player.as_ref() {
             self.weapons.sync_from_player(player);
         }
-        self.weapons.update_projectiles(&self.layout);
+        self.weapons.update_projectiles(&self.room.layout);
+        // 本 tick 新破坏的可炸瓦写回当前房间格（后续碰撞/呈现读同一负载）。
+        let destroyed = self.weapons.destroyed_tiles.clone();
+        for (column, row) in destroyed {
+            self.room.destroy_tile(column, row);
+        }
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -161,7 +184,7 @@ impl Sim {
                 self.intro_lock_remaining -= 1;
             } else if let Some(player) = self.player.as_mut() {
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
-                let player_tick = player.tick(&intent, &self.layout);
+                let player_tick = player.tick(&intent, &self.room.layout);
                 let mut player_events = player_tick.events;
                 // ④ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
                 if let Some(request) = player_tick.fire {
@@ -261,8 +284,16 @@ mod tests {
         let area = game_domain::AreaId::from_raw(0);
         assert_eq!(sim.world().area, area);
         assert_eq!(sim.world().room, Some(game_domain::RoomKey::new(area, 9)));
-        assert_eq!(sim.world().viewport, game_domain::Viewport::default());
+        let header = game_data::assets::area_header(0);
+        assert_eq!(sim.world().viewport.map_x, header.map_x);
+        assert_eq!(sim.world().viewport.map_y, header.map_y);
+        assert_eq!(
+            sim.world().viewport.direction,
+            game_domain::ScrollDirection::Left
+        );
         assert_eq!(sim.world().door, None);
+        assert_eq!(sim.world_state(), sim.world());
+        assert_eq!(sim.room_state().key(), game_domain::RoomKey::new(area, 9));
         assert_eq!(sim.world().hud, game_domain::Hud::default());
         assert_eq!(sim.mode(), Mode::Title);
         assert!(sim.player().is_none());

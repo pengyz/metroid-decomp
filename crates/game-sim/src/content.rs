@@ -15,7 +15,7 @@ pub const TILE_COLUMNS: u16 = 32;
 pub const TILE_ROWS: u16 = 30;
 
 /// 原版房间绘制前的内容填充瓦：`InitTables` 把 tile 区填成 `255u8`（空白/可通行）。
-const FILL_TILE: u8 = 255u8;
+pub(crate) const FILL_TILE: u8 = 255u8;
 /// 阻挡阈值：tile id `< 160u8`（160）为阻挡，其余可走。
 const BLOCK_TILE_LIMIT: u8 = 160u8;
 

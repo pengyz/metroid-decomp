@@ -7,6 +7,7 @@ pub mod flow;
 pub mod input;
 pub mod player;
 pub mod projectile;
+pub mod room;
 pub mod sim;
 pub mod weapons;
 pub mod world;

@@ -44,6 +44,17 @@ pub fn parse_room(data: &[u8]) -> Option<(RoomDef, usize)> {
             i += 1;
             break;
         }
+        if b == ROOM_END {
+            // 无对象段的房间：结构对象后直接 $FF 结束（原版按 $FF 直终）。
+            return Some((
+                RoomDef {
+                    base_attr,
+                    objects,
+                    tail: vec![ROOM_END],
+                },
+                i + 1,
+            ));
+        }
         if b == 0xFE {
             // 空占位三字节（m1disasm 注释：$FE=占位符，整段跳过）
             i += 3;
@@ -465,6 +476,20 @@ mod tests {
         assert_eq!(r.objects[3], RoomObject { pos: 0x5F, struct_idx: 0x03, attr: 0x02 });
         // 敌/门段（C 级语义）：Blue door ×2 + $FF 终，原样保留
         assert_eq!(r.tail, vec![0x02, 0xA1, 0x02, 0xB1, 0xFF]);
+    }
+
+    #[test]
+    fn room_without_fd_terminates_directly_at_ff() {
+        let data: &[u8] = &[2, 7, 2, 2, 255];
+        let (r, n) = parse_room(data).unwrap();
+        assert_eq!(n, data.len());
+        assert_eq!(r.base_attr, 2);
+        assert_eq!(r.objects.len(), 1);
+        assert_eq!(
+            r.objects[0],
+            RoomObject { pos: 7, struct_idx: 2, attr: 2 }
+        );
+        assert_eq!(r.tail, vec![255]);
     }
 
     // fixture 抄自 structures.asm Structure00 首两行（01:AC84）

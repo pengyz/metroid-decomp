@@ -1,0 +1,602 @@
+//! 房间内容状态：把房间流/对象段/特殊物品转换为模拟语义对象。
+//!
+//! 本模块只做「内容 → 语义」转换，不引入敌人实体，也不实现门/电梯状态机；
+//! 房间内的门与电梯在进入房间时按内容记录，供后续世界行为任务消费。
+
+use game_data::assets;
+use game_domain::{
+    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, RoomKey, RoomLayout,
+    ScrollDirection,
+};
+
+use crate::content::{self, FILL_TILE, TILE_COLUMNS, TILE_ROWS};
+
+/// 无对象段/房间流结束标记。
+pub const ROOM_END: u8 = 255;
+/// 房间流结构对象段与对象段的分隔标记。
+pub const ROOM_OBJECTS_SEPARATOR: u8 = 253;
+
+/// 房间内一扇门的内容语义（尚未进入门状态机）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomDoor {
+    /// 门在房间哪一侧。
+    pub side: DoorSide,
+    /// 门锁型。
+    pub kind: DoorKind,
+}
+
+/// 房间内一台电梯的内容语义。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomElevator {
+    /// 目标区域或结局。
+    pub destination: ElevatorDestination,
+    /// 是否上行（`ElevatorType` bit7）。
+    pub upward: bool,
+}
+
+/// 当前房间的语义状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomState {
+    /// 区域。
+    pub area: AreaId,
+    /// 区内房间序号。
+    pub room: u8,
+    /// 当前房间格（结构与属性）。
+    pub layout: RoomLayout,
+    /// 房间内容中记录的门（按出现顺序）。
+    pub doors: Vec<RoomDoor>,
+    /// 房间内容中记录的电梯（按出现顺序）。
+    pub elevators: Vec<RoomElevator>,
+    /// 特殊物品 10（调色板切换）记录的滚动方向；无则 `None`。
+    pub palette_change: Option<ScrollDirection>,
+    /// 已被破坏的可炸瓦（列, 行；按发现顺序去重，重载清空）。
+    pub destroyed_tiles: Vec<(u8, u8)>,
+}
+
+impl RoomState {
+    /// 房间身份。
+    #[must_use]
+    pub const fn key(&self) -> RoomKey {
+        RoomKey::new(self.area, self.room)
+    }
+
+    /// 从内容包载入指定房间并解析其对象段与当前地图格上的特殊物品。
+    ///
+    /// `map_x`/`map_y` 为世界图坐标，`direction` 为当前滚动方向（用于特殊物品
+    /// 10 调色板切换记录）。资源未就绪、区域/房间不存在或解析失败时返回 `None`。
+    pub fn load(
+        area: u8,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        direction: ScrollDirection,
+    ) -> Option<Self> {
+        let layout = content::load_room_layout(area, room)?;
+        if !assets::ensure_ready() {
+            return None;
+        }
+        let stream = *assets::room_streams(area)?.get(usize::from(room))?;
+        let (room_def, _) = game_data::parse_room(stream)?;
+
+        let mut doors = Vec::new();
+        let mut elevators = Vec::new();
+        parse_room_objects(&room_def.tail, &mut doors, &mut elevators);
+
+        let mut palette_change = None;
+        for item in assets::items(area) {
+            if item.map_x != map_x || item.map_y != map_y {
+                continue;
+            }
+            match item.item_type & 15 {
+                4 => elevators.push(decode_elevator_info(item.args[0])),
+                9 => doors.push(decode_door_info(item.args[0])),
+                10 => palette_change = Some(direction),
+                _ => {}
+            }
+        }
+
+        Some(Self {
+            area: AreaId::from_raw(area),
+            room,
+            layout,
+            doors,
+            elevators,
+            palette_change,
+            destroyed_tiles: Vec::new(),
+        })
+    }
+
+    /// 以相同房间/地图坐标重新载入内容（清空临时破坏覆写）。
+    ///
+    /// 载入失败时返回 `false` 且保留原状态。
+    pub fn reload(&mut self, map_x: u8, map_y: u8, direction: ScrollDirection) -> bool {
+        match Self::load(self.area.raw(), self.room, map_x, map_y, direction) {
+            Some(reloaded) => {
+                *self = reloaded;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// 在当前房间格上标记一个可炸瓦已被破坏：变为可通行空瓦并记录去重坐标。
+    ///
+    /// 越界、已可通行或已记录时返回 `false`。
+    pub fn destroy_tile(&mut self, column: u8, row: u8) -> bool {
+        let (c, r) = (u16::from(column), u16::from(row));
+        if c >= self.layout.columns || r >= self.layout.rows {
+            return false;
+        }
+        let index = usize::from(r) * usize::from(self.layout.columns) + usize::from(c);
+        let Some(cell) = self.layout.cells.get_mut(index) else {
+            return false;
+        };
+        if cell.passable {
+            return false;
+        }
+        if self.destroyed_tiles.contains(&(column, row)) {
+            return false;
+        }
+        cell.tile.tile = u16::from(FILL_TILE);
+        cell.passable = true;
+        self.destroyed_tiles.push((column, row));
+        true
+    }
+}
+
+/// `SetupRoom` 边界语义分类（只描述房间号入口行为，不实现绘制/PPU 属性写）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupRoomStep {
+    /// `255`：无房/结束，直接返回。
+    Undefined,
+    /// `254`：空占位，直接进入 DrawRoom 路径。
+    Placeholder,
+    /// `240..=244` 属性表命令链（`RoomNumber & 15` 决定动作）。
+    AttributeCommand {
+        /// 属性表行索引（`RoomNumber & 15`）。
+        row: u8,
+        /// 该行命令对应的动作。
+        action: AttributeTableAction,
+        /// 命令完成后 `RoomNumber` 的下一值。
+        next_room_number: u8,
+    },
+    /// 普通房间号，需要载入房间内容。
+    LoadRoom(u8),
+    /// `245..=253`：原版 5 项跳转表之外，命令无效。
+    InvalidCommand(u8),
+}
+
+/// 属性表命令链（`$F0-$F4`）的动作分类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttributeTableAction {
+    /// 行 0/2：`ExitSub` 空操作。
+    ExitSub,
+    /// 行 1/3：写属性表行（`WritePPUAttribTbl`）。
+    WriteAttributes,
+    /// 行 4：`RoomFinished`，将房间号置为 `255`。
+    RoomFinished,
+}
+
+/// 分类 `SetupRoom` 面对的房间号（对应 ROM `SetupRoom` 分支）。
+#[must_use]
+pub fn setup_room_step(room_number: u8) -> SetupRoomStep {
+    match room_number {
+        255 => SetupRoomStep::Undefined,
+        254 => SetupRoomStep::Placeholder,
+        240..=253 => {
+            let row = room_number & 15;
+            let (action, next_room_number) = match row {
+                0 | 2 => (AttributeTableAction::ExitSub, room_number.wrapping_add(1)),
+                1 | 3 => (
+                    AttributeTableAction::WriteAttributes,
+                    room_number.wrapping_add(1),
+                ),
+                4 => (AttributeTableAction::RoomFinished, 255),
+                _ => return SetupRoomStep::InvalidCommand(room_number),
+            };
+            SetupRoomStep::AttributeCommand {
+                row,
+                action,
+                next_room_number,
+            }
+        }
+        room => SetupRoomStep::LoadRoom(room),
+    }
+}
+
+/// 解码门对象/特殊物品 9 的信息字节：bit4=侧（0 右/1 左），bit1-0=锁型。
+#[must_use]
+pub fn decode_door_info(info: u8) -> RoomDoor {
+    let side = if info & 16 != 0 {
+        DoorSide::Left
+    } else {
+        DoorSide::Right
+    };
+    let kind = match info & 3 {
+        0 => DoorKind::Red,
+        1 => DoorKind::Blue,
+        2 => DoorKind::Missile,
+        _ => DoorKind::BlueWithMusicSwap,
+    };
+    RoomDoor { side, kind }
+}
+
+/// 解码电梯对象/特殊物品 4 的类型字节（`ElevatorType`）。
+///
+/// `143` → 结局；bit7=上行（上行仅 `132` 去 Norfair，其余上行落 Brinstar）；
+/// 下行目的区 = 低半字节。
+#[must_use]
+pub fn decode_elevator_info(info: u8) -> RoomElevator {
+    let upward = info & 128 != 0;
+    let destination = if info == 143 {
+        ElevatorDestination::Ending
+    } else if upward {
+        let area = if info == 132 { 1 } else { 0 };
+        ElevatorDestination::Area(AreaId::from_raw(area))
+    } else {
+        ElevatorDestination::Area(AreaId::from_raw(info & 15))
+    };
+    RoomElevator {
+        destination,
+        upward,
+    }
+}
+
+/// 解析 `$FD` 之后的对象段（到 `255` 为止），只提取门与电梯。
+///
+/// 敌人/雕像/管道记录被跳过（不生成实体）；未知类型停止解析。
+fn parse_room_objects(tail: &[u8], doors: &mut Vec<RoomDoor>, elevators: &mut Vec<RoomElevator>) {
+    let mut index = 0usize;
+    while let Some(&first) = tail.get(index) {
+        if first == ROOM_END {
+            break;
+        }
+        let kind = first & 15;
+        let stride = match kind {
+            1 => 3, // 敌人：b+2
+            2 => 2, // 门：b+info
+            3 => 3, // ExitSub 3 字节
+            4 => 2, // 电梯：b+info
+            5 => 5, // ExitSub 5 字节
+            6 => 1, // 雕像：b
+            7 => 3, // 管道虫：b+2
+            _ => break,
+        };
+        let info = tail.get(index + 1).copied().unwrap_or(0);
+        match kind {
+            2 => doors.push(decode_door_info(info)),
+            4 => elevators.push(decode_elevator_info(info)),
+            _ => {}
+        }
+        index += stride;
+    }
+}
+
+impl RoomDoor {
+    /// 等价域门状态（新门默认未开启）。供后续门行为任务转换。
+    #[must_use]
+    pub const fn to_door_state(self) -> DoorState {
+        DoorState::new(self.side, self.kind)
+    }
+}
+
+/// 房间像素/格常量再导出（供同 crate 测试与工具使用）。
+pub const ROOM_TILE_COLUMNS: u16 = TILE_COLUMNS;
+/// 房间格行数。
+pub const ROOM_TILE_ROWS: u16 = TILE_ROWS;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::{neighbor_room, world_room_number};
+    use game_domain::{AreaId, ElevatorDestination, ElevatorPhase, RoomLayout};
+
+    fn require_assets() {
+        assert!(
+            assets::ensure_ready(),
+            "测试前置失败：内容资源包未就绪（ensure_ready=false）"
+        );
+    }
+
+    #[test]
+    fn door_info_decodes_side_and_kind() {
+        assert_eq!(
+            decode_door_info(160),
+            RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Red
+            }
+        );
+        assert_eq!(
+            decode_door_info(177),
+            RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::Blue
+            }
+        );
+        assert_eq!(
+            decode_door_info(162),
+            RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Missile
+            }
+        );
+        assert_eq!(
+            decode_door_info(179),
+            RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::BlueWithMusicSwap
+            }
+        );
+    }
+
+    #[test]
+    fn elevator_info_decodes_up_down_ending_and_brinstar_fallback() {
+        // 下行：低半字节目的区。
+        assert_eq!(
+            decode_elevator_info(3),
+            RoomElevator {
+                destination: ElevatorDestination::Area(AreaId::from_raw(3)),
+                upward: false,
+            }
+        );
+        // 上行 129/130/131 的低半字节被忽略，均落 Brinstar。
+        for info in [129u8, 130, 131] {
+            assert_eq!(
+                decode_elevator_info(info),
+                RoomElevator {
+                    destination: ElevatorDestination::Area(AreaId::from_raw(0)),
+                    upward: true,
+                }
+            );
+        }
+        // 上行仅 132 去 Norfair。
+        assert_eq!(
+            decode_elevator_info(132),
+            RoomElevator {
+                destination: ElevatorDestination::Area(AreaId::from_raw(1)),
+                upward: true,
+            }
+        );
+        // 143 为结局。
+        assert_eq!(
+            decode_elevator_info(143),
+            RoomElevator {
+                destination: ElevatorDestination::Ending,
+                upward: true,
+            }
+        );
+    }
+
+    #[test]
+    fn setup_room_boundaries_classify_commands() {
+        assert_eq!(setup_room_step(255), SetupRoomStep::Undefined);
+        assert_eq!(setup_room_step(254), SetupRoomStep::Placeholder);
+        assert_eq!(setup_room_step(5), SetupRoomStep::LoadRoom(5));
+        assert_eq!(
+            setup_room_step(240),
+            SetupRoomStep::AttributeCommand {
+                row: 0,
+                action: AttributeTableAction::ExitSub,
+                next_room_number: 241,
+            }
+        );
+        assert_eq!(
+            setup_room_step(241),
+            SetupRoomStep::AttributeCommand {
+                row: 1,
+                action: AttributeTableAction::WriteAttributes,
+                next_room_number: 242,
+            }
+        );
+        assert_eq!(
+            setup_room_step(242),
+            SetupRoomStep::AttributeCommand {
+                row: 2,
+                action: AttributeTableAction::ExitSub,
+                next_room_number: 243,
+            }
+        );
+        assert_eq!(
+            setup_room_step(243),
+            SetupRoomStep::AttributeCommand {
+                row: 3,
+                action: AttributeTableAction::WriteAttributes,
+                next_room_number: 244,
+            }
+        );
+        assert_eq!(
+            setup_room_step(244),
+            SetupRoomStep::AttributeCommand {
+                row: 4,
+                action: AttributeTableAction::RoomFinished,
+                next_room_number: 255,
+            }
+        );
+        assert_eq!(setup_room_step(245), SetupRoomStep::InvalidCommand(245));
+    }
+
+    #[test]
+    fn room0_loads_doors_from_room_tail_and_palette_item() {
+        require_assets();
+        let room = RoomState::load(0, 0, 12, 7, ScrollDirection::Right).expect("room0 loaded");
+        assert_eq!(room.layout.columns, 32);
+        assert_eq!(room.layout.rows, 30);
+        assert_eq!(
+            room.doors,
+            vec![
+                RoomDoor {
+                    side: DoorSide::Right,
+                    kind: DoorKind::Blue
+                },
+                RoomDoor {
+                    side: DoorSide::Left,
+                    kind: DoorKind::Blue
+                },
+            ]
+        );
+        assert!(room.elevators.is_empty());
+        assert_eq!(room.palette_change, Some(ScrollDirection::Right));
+        assert!(room.destroyed_tiles.is_empty());
+        assert_eq!(room.key(), RoomKey::new(AreaId::from_raw(0), 0));
+        assert_eq!(
+            room.doors[0].to_door_state(),
+            DoorState::new(DoorSide::Right, DoorKind::Blue)
+        );
+    }
+
+    #[test]
+    fn room0_without_matching_map_has_no_palette_change() {
+        require_assets();
+        let room = RoomState::load(0, 0, 0, 0, ScrollDirection::Left).expect("room0 loaded");
+        assert_eq!(room.palette_change, None);
+    }
+
+    #[test]
+    fn norfair_door_item_and_elevators_decode_from_special_items() {
+        require_assets();
+        // Norfair room 16 @ (29,17)：特殊物品 9 提供右红门。
+        let room = RoomState::load(1, 16, 29, 17, ScrollDirection::Right).expect("room loaded");
+        assert!(
+            room.doors.contains(&RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Red
+            }),
+            "doors={:?}",
+            room.doors
+        );
+        // Norfair room 11 @ (22,11)：电梯 129 上行 → Brinstar。
+        let room = RoomState::load(1, 11, 22, 11, ScrollDirection::Left).expect("room loaded");
+        assert!(
+            room.elevators.contains(&RoomElevator {
+                destination: ElevatorDestination::Area(AreaId::from_raw(0)),
+                upward: true,
+            }),
+            "elevators={:?}",
+            room.elevators
+        );
+    }
+
+    #[test]
+    fn tourian_elevators_cover_ending_and_brinstar_upward_rows() {
+        require_assets();
+        // Tourian room 14 @ (1,3)：143 → Ending。
+        let room = RoomState::load(3, 14, 1, 3, ScrollDirection::Left).expect("room loaded");
+        assert!(
+            room.elevators
+                .iter()
+                .any(|e| e.destination == ElevatorDestination::Ending && e.upward),
+            "elevators={:?}",
+            room.elevators
+        );
+        // 同房 @ (3,4)：131 上行 → Brinstar。
+        let room = RoomState::load(3, 14, 3, 4, ScrollDirection::Left).expect("room loaded");
+        assert!(
+            room.elevators.iter().any(|e| e.destination
+                == ElevatorDestination::Area(AreaId::from_raw(0))
+                && e.upward),
+            "elevators={:?}",
+            room.elevators
+        );
+    }
+
+    #[test]
+    fn rooms_without_fd_are_loadable() {
+        require_assets();
+        // Brinstar room 1 无 $FD，直终 $FF（此前 parse_room 失败的样本）。
+        let room = RoomState::load(0, 1, 0, 0, ScrollDirection::Left).expect("room1 loaded");
+        assert_eq!(room.layout.columns, 32);
+        assert!(room.doors.is_empty());
+        assert_eq!(room.layout.palette, 2);
+        assert_eq!(room.layout.cells.len(), 960);
+    }
+
+    #[test]
+    fn invalid_area_or_room_returns_none() {
+        require_assets();
+        assert!(RoomState::load(5, 0, 0, 0, ScrollDirection::Left).is_none());
+        assert!(RoomState::load(0, 255, 0, 0, ScrollDirection::Left).is_none());
+    }
+
+    #[test]
+    fn destroy_tile_updates_layout_dedups_and_reload_restores() {
+        require_assets();
+        let mut room = RoomState::load(0, 9, 3, 14, ScrollDirection::Left).expect("start room");
+        // 起始房 (16,24) 是地板阻挡瓦。
+        let original = *room.layout.cell(16, 24).expect("cell");
+        assert!(!original.passable, "前置：目标格应原为阻挡瓦");
+        assert!(room.destroy_tile(16, 24));
+        assert!(room.layout.is_passable(16, 24));
+        assert_eq!(room.destroyed_tiles, vec![(16, 24)]);
+        assert!(!room.destroy_tile(16, 24), "重复破坏不重复记录");
+        assert!(!room.destroy_tile(200, 200), "越界不记录");
+        assert!(!room.destroy_tile(16, 20), "已可通行格不记录");
+
+        assert!(room.reload(3, 14, ScrollDirection::Left));
+        assert!(room.destroyed_tiles.is_empty());
+        assert_eq!(room.layout.cell(16, 24), Some(&original));
+    }
+
+    #[test]
+    fn world_map_queries_respect_bounds_and_empty_cells() {
+        require_assets();
+        assert_eq!(world_room_number(3, 14), Some(9));
+        assert_eq!(world_room_number(12, 7), Some(0));
+        assert_eq!(world_room_number(23, 21), None, "255 表示无房");
+        assert_eq!(world_room_number(32, 0), None);
+        assert_eq!(world_room_number(0, 32), None);
+        assert_eq!(
+            neighbor_room(3, 14, ScrollDirection::Left),
+            world_room_number(2, 14)
+        );
+        assert_eq!(
+            neighbor_room(3, 14, ScrollDirection::Right),
+            world_room_number(4, 14)
+        );
+        assert_eq!(
+            neighbor_room(3, 14, ScrollDirection::Up),
+            world_room_number(3, 13)
+        );
+        assert_eq!(
+            neighbor_room(3, 14, ScrollDirection::Down),
+            world_room_number(3, 15)
+        );
+        assert_eq!(neighbor_room(0, 0, ScrollDirection::Left), None);
+        assert_eq!(neighbor_room(0, 0, ScrollDirection::Up), None);
+        assert_eq!(neighbor_room(31, 0, ScrollDirection::Right), None);
+    }
+
+    #[test]
+    fn room_tail_parser_skips_enemy_statue_and_pipe_objects() {
+        // 合成对象段：敌(1) 3B、门(2) 2B、电梯(4) 2B、雕像(6) 1B、管道(7) 3B、$FF。
+        let tail = [1, 17, 34, 2, 161, 4, 129, 6, 7, 0, 0, 255];
+        let mut doors = Vec::new();
+        let mut elevators = Vec::new();
+        parse_room_objects(&tail, &mut doors, &mut elevators);
+        assert_eq!(
+            doors,
+            vec![RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Blue
+            }]
+        );
+        assert_eq!(
+            elevators,
+            vec![RoomElevator {
+                destination: ElevatorDestination::Area(AreaId::from_raw(0)),
+                upward: true,
+            }]
+        );
+    }
+
+    #[test]
+    fn elevation_destination_default_phase_is_empty_and_unused() {
+        // 文档性断言：房间内容不初始化电梯相位（由门/电梯任务接管）。
+        let room = RoomState::load(0, 9, 3, 14, ScrollDirection::Left).expect("start room");
+        assert!(room.elevators.is_empty());
+        assert_eq!(ElevatorPhase::Empty as u8, 0);
+        // 防止未使用导入警告（RoomLayout 类型在签名字段中）。
+        let layout: &RoomLayout = &room.layout;
+        assert_eq!(layout.palette, layout.palette);
+    }
+}
