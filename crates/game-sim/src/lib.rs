@@ -5,6 +5,7 @@
 pub mod content;
 pub mod door;
 pub mod elevator;
+pub mod enemies;
 pub mod flow;
 pub mod hud;
 pub mod input;

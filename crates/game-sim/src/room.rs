@@ -34,6 +34,30 @@ pub struct RoomElevator {
     pub upward: bool,
 }
 
+/// 房间对象段中的一条敌人记录（type 1，3 字节）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomEnemyRecord {
+    /// 目标槽号（b0 高 4 位，0..=5）。
+    pub slot: u8,
+    /// 敌型（b1 低 6 位）。
+    pub enemy_type: u8,
+    /// 特殊属性覆盖值（b1 高 2 位：bit7 tough / bit6 miniboss 门禁）。
+    pub special_attributes: u8,
+    pub y: u8,
+    pub x: u8,
+}
+
+/// 房间对象段中的一条管道虫重生点记录（type 7，3 字节）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomPipeBugHoleRecord {
+    /// 目标敌槽的字节偏移（b0 高 4 位，原值 0..=80）。
+    pub enemy_slot: u8,
+    /// 待生成敌型（b1）。
+    pub enemy_type: u8,
+    pub y: u8,
+    pub x: u8,
+}
+
 /// 当前房间的语义状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomState {
@@ -49,6 +73,10 @@ pub struct RoomState {
     pub elevators: Vec<RoomElevator>,
     /// 与 `elevators` 平行的原始类型字节（`ElevatorType`：上行位/结局/低半字节区）。
     pub elevator_types: Vec<u8>,
+    /// 房间对象段记录的非 Boss 敌人（按出现顺序）。
+    pub enemies: Vec<RoomEnemyRecord>,
+    /// 房间对象段记录的管道虫重生点（按出现顺序）。
+    pub pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 特殊物品 10（调色板切换）记录的滚动方向；无则 `None`。
     pub palette_change: Option<ScrollDirection>,
     /// 已被破坏的可炸瓦（列, 行；按发现顺序去重，重载清空）。
@@ -58,6 +86,10 @@ pub struct RoomState {
     pub other_layout: Option<RoomLayout>,
     /// 另一显示页的门集合（与 `other_layout` 成对存储，页切换时随布局交换）。
     pub other_doors: Vec<RoomDoor>,
+    /// 另一显示页的敌人记录（与 `other_layout` 成对存储）。
+    pub other_enemies: Vec<RoomEnemyRecord>,
+    /// 另一显示页的管道虫记录（与 `other_layout` 成对存储）。
+    pub other_pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 另一显示页的电梯集合（与 `other_layout` 成对存储）。
     pub other_elevators: Vec<RoomElevator>,
     /// 与 `other_elevators` 平行的原始类型字节。
@@ -98,11 +130,15 @@ impl RoomState {
         let mut doors = Vec::new();
         let mut elevators = Vec::new();
         let mut elevator_types = Vec::new();
+        let mut enemies = Vec::new();
+        let mut pipe_bug_holes = Vec::new();
         parse_room_objects(
             &room_def.tail,
             &mut doors,
             &mut elevators,
             &mut elevator_types,
+            &mut enemies,
+            &mut pipe_bug_holes,
         );
 
         let mut palette_change = None;
@@ -128,10 +164,14 @@ impl RoomState {
             doors,
             elevators,
             elevator_types,
+            enemies,
+            pipe_bug_holes,
             palette_change,
             destroyed_tiles: Vec::new(),
             other_layout: None,
             other_doors: Vec::new(),
+            other_enemies: Vec::new(),
+            other_pipe_bug_holes: Vec::new(),
             other_elevators: Vec::new(),
             other_elevator_types: Vec::new(),
             other_palette_change: None,
@@ -158,6 +198,8 @@ impl RoomState {
         self.room = room;
         self.other_layout = Some(next.layout);
         self.other_doors = next.doors;
+        self.other_enemies = next.enemies;
+        self.other_pipe_bug_holes = next.pipe_bug_holes;
         self.other_elevators = next.elevators;
         self.other_elevator_types = next.elevator_types;
         self.other_palette_change = next.palette_change;
@@ -180,6 +222,11 @@ impl RoomState {
         self.other_layout = Some(previous);
         let doors = std::mem::replace(&mut self.doors, self.other_doors.clone());
         self.other_doors = doors;
+        let enemies = std::mem::replace(&mut self.enemies, self.other_enemies.clone());
+        self.other_enemies = enemies;
+        let pipe_bug_holes =
+            std::mem::replace(&mut self.pipe_bug_holes, self.other_pipe_bug_holes.clone());
+        self.other_pipe_bug_holes = pipe_bug_holes;
         let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
         self.other_elevators = elevators;
         let elevator_types =
@@ -338,14 +385,16 @@ pub fn decode_elevator_info(info: u8) -> RoomElevator {
     }
 }
 
-/// 解析 `$FD` 之后的对象段（到 `255` 为止），只提取门与电梯。
+/// 解析 `$FD` 之后的对象段（到 `255` 为止），提取门/电梯/敌人/管道虫记录。
 ///
-/// 敌人/雕像/管道记录被跳过（不生成实体）；未知类型停止解析。
+/// 雕像与 ExitSub 记录按原版长度跳过；未知类型停止解析。
 fn parse_room_objects(
     tail: &[u8],
     doors: &mut Vec<RoomDoor>,
     elevators: &mut Vec<RoomElevator>,
     elevator_types: &mut Vec<u8>,
+    enemies: &mut Vec<RoomEnemyRecord>,
+    pipe_bug_holes: &mut Vec<RoomPipeBugHoleRecord>,
 ) {
     let mut index = 0usize;
     while let Some(&first) = tail.get(index) {
@@ -364,12 +413,26 @@ fn parse_room_objects(
             _ => break,
         };
         let info = tail.get(index + 1).copied().unwrap_or(0);
+        let third = tail.get(index + 2).copied().unwrap_or(0);
         match kind {
+            1 => enemies.push(RoomEnemyRecord {
+                slot: first >> 4,
+                enemy_type: info & 63,
+                special_attributes: info & 192,
+                y: (third & 240) | 8,
+                x: (third << 4) | 12,
+            }),
             2 => doors.push(decode_door_info(info)),
             4 => {
                 elevator_types.push(info);
                 elevators.push(decode_elevator_info(info));
             }
+            7 => pipe_bug_holes.push(RoomPipeBugHoleRecord {
+                enemy_slot: first & 240,
+                enemy_type: info,
+                y: (third & 240) | 8,
+                x: third << 4,
+            }),
             _ => {}
         }
         index += stride;
@@ -672,7 +735,14 @@ mod tests {
         let tail = [1, 17, 34, 2, 161, 4, 129, 6, 7, 0, 0, 255];
         let mut doors = Vec::new();
         let mut elevators = Vec::new();
-        parse_room_objects(&tail, &mut doors, &mut elevators, &mut Vec::new());
+        parse_room_objects(
+            &tail,
+            &mut doors,
+            &mut elevators,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         assert_eq!(
             doors,
             vec![RoomDoor {

@@ -64,7 +64,7 @@
 
 ### Task 2: 房间对象解析、敌人池与公共七态框架
 
-**Files:** `game-sim/src/room.rs`（新增 `RoomEnemyRecord`/`RoomPipeBugHoleRecord` 与 type1/type7 解析，type1 3 字节、type7 4 字节）、`sim/room` 的 room-load 入口（仅准备 hook，不接 Sim 相位仍需本 Task 自测）、`enemies/state.rs`、`spawn.rs`、`common.rs`、`visibility.rs`、`movement.rs`、`animation.rs`、`ai.rs`、`enemies/mod.rs`、`game-sim/src/lib.rs`。
+**Files:** `game-sim/src/room.rs`（新增 `RoomEnemyRecord`/`RoomPipeBugHoleRecord` 与 type1/type7 解析，type1 3 字节、type7 3 字节）、`sim/room` 的 room-load 入口（仅准备 hook，不接 Sim 相位仍需本 Task 自测）、`enemies/state.rs`、`spawn.rs`、`common.rs`、`visibility.rs`、`movement.rs`、`animation.rs`、`ai.rs`、`enemies/mod.rs`、`game-sim/src/lib.rs`。
 
 **Task 2 接口:**
 - `EnemySlot` 保存规格 §3.1 全部语义字段（含 `movement_instruction` 与 `chunky_explosion_timer`/`speed_subpixel_y` 的 union 显式字段）；`EnemyProjectileSlot` 6 槽语义字段；`EnemyExplosionSlot` 4、`SkreeProjectileSlot` 4、`MellowSlot` 4+MellowHandler、`PipeBugHoleSlot` 4。
