@@ -54,6 +54,12 @@ pub struct RoomState {
     /// 另一显示页的房间格（滚屏切入邻房但玩家尚未越过页边界时）。
     /// `layout` 始终是玩家当前所在页；“已加载的目标房间”由 `room` 字段表示。
     pub other_layout: Option<RoomLayout>,
+    /// 另一显示页的门集合（与 `other_layout` 成对存储，页切换时随布局交换）。
+    pub other_doors: Vec<RoomDoor>,
+    /// 另一显示页的电梯集合（与 `other_layout` 成对存储）。
+    pub other_elevators: Vec<RoomElevator>,
+    /// 另一显示页的调色板切换记录（与 `other_layout` 成对存储）。
+    pub other_palette_change: Option<ScrollDirection>,
     /// 当前 `layout` 对应的显示页（0/1，由玩家绝对像素 x 的 256 边界奇偶决定）。
     pub active_page: u8,
 }
@@ -109,6 +115,9 @@ impl RoomState {
             palette_change,
             destroyed_tiles: Vec::new(),
             other_layout: None,
+            other_doors: Vec::new(),
+            other_elevators: Vec::new(),
+            other_palette_change: None,
             active_page: 0,
         })
     }
@@ -130,6 +139,9 @@ impl RoomState {
         };
         self.room = room;
         self.other_layout = Some(next.layout);
+        self.other_doors = next.doors;
+        self.other_elevators = next.elevators;
+        self.other_palette_change = next.palette_change;
         true
     }
 
@@ -146,6 +158,12 @@ impl RoomState {
         };
         let previous = std::mem::replace(&mut self.layout, other);
         self.other_layout = Some(previous);
+        let doors = std::mem::replace(&mut self.doors, self.other_doors.clone());
+        self.other_doors = doors;
+        let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
+        self.other_elevators = elevators;
+        let palette = std::mem::replace(&mut self.palette_change, self.other_palette_change);
+        self.other_palette_change = palette;
         self.active_page = page;
         true
     }
