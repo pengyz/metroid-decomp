@@ -86,9 +86,9 @@
 **Interfaces / 规则:** 实现 `SidehopperFloor/Ceiling`（含 Dessgeega 区域变体）、`Waver`、`RipperI`、`RipperII`、`Skree`（近距激活/坠落/落地 delay $3A/爆体 4 弹调用 `spawn_skree_burst`）、`Crawler`（ShouldCrawlerMove 6/8 帧、朝向 data0A&3、岩浆/边界折返）、`Rio`（accelY=-128、对齐停重力、Resting/Explode 动画）、`PipeBug`（加速上升/水平速度表/越界自删）、`Squeept`（速度表、accelY=$40、跳落动画、y≥E8 回 Resting）。每个分支以 asm/旧 spec 行号锚定；禁止依赖旧 core。
 
 **Task 3 步骤:**
-- [ ] 为每个家族写失败测试（激活/移动/动画/边界/延迟数值来自 asm 表；Skree 爆体槽位置与速度；Crawler 折返；PipeBug 边界删除；Squeept 速度表）。
-- [ ] 实现分支并接入 `ai.rs` dispatch；Runner 遇到未实现分支返回 `Err`；`TourianSpecial` 等 Task5 家族暂 `AiMissing`。
-- [ ] `cargo test -p game-sim`、门禁、独立 `v-stage3-task3` 复核；提交并合并 master。
+- [x] 为每个家族写失败测试（激活/移动/动画/边界/延迟数值来自 asm 表；Skree 爆体槽位置与速度；Crawler 折返；PipeBug 边界删除；Squeept 速度表）。
+- [x] 实现分支并接入 `ai.rs` dispatch；Runner 遇到未实现分支返回 `Err`；`TourianSpecial` 等 Task5 家族暂 `AiMissing`。
+- [x] `cargo test -p game-sim`、门禁、独立 `v-stage3-task3` 复核；提交并合并 master。
 
 ### Task 4: 辅助池（EnProjectile/Skree/Mellow/爆炸/PipeBugHole）
 
