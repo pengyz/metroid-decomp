@@ -6,7 +6,13 @@
 pub mod ai;
 pub mod animation;
 pub mod common;
+pub mod explosions;
+pub mod geometry;
+pub mod mellow;
 pub mod movement;
+pub mod pipe_bug_holes;
+pub mod projectile;
+pub mod skree;
 pub mod spawn;
 pub mod state;
 pub mod visibility;
@@ -117,6 +123,32 @@ impl EnemyPool {
                 hi: 0,
             }; PIPE_BUG_HOLE_SLOT_COUNT],
         }
+    }
+
+    /// 生成一枚敌弹（`SpawnEnProjectile 07:F870`）。
+    pub fn spawn_en_projectile(
+        &mut self,
+        shooter_slot: u8,
+        expected_status: u8,
+        movement_id: u8,
+        anim_table_index: u8,
+        anim_index_pair: [u8; 2],
+        ctx: &EnemyFrameContext<'_>,
+    ) -> bool {
+        projectile::spawn_en_projectile(
+            self,
+            shooter_slot,
+            expected_status,
+            movement_id,
+            anim_table_index,
+            anim_index_pair,
+            ctx,
+        )
+    }
+
+    /// Skree 爆裂时向 4 个弹槽写入固定延迟与位置。
+    pub fn spawn_skree_burst(&mut self, x: u8, y: u8, hi: u8) {
+        skree::spawn_skree_burst(&mut self.skree_projectiles, x, y, hi);
     }
 
     /// 执行一帧敌人槽循环（槽 5→0，保留原版可见性/30FPS/空槽语义）。

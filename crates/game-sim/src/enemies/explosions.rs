@@ -1,0 +1,174 @@
+//! 敌人爆炸子槽（4 个 8 字节槽）的更新语义（`UpdateEnemyExplosion 07:FAB4`）。
+
+use super::animation::advance_explosion_animation;
+use super::movement::apply_speed_to_position_parts;
+use super::state::{EnemyExplosionSlot, EnemyRunError, EnemySlot, ENEMY_EXPLOSION_SLOT_COUNT};
+use super::{EnemyFrameContext, EnemyPool};
+
+const EXPLOSION_MOVEMENT_TABLE: [u8; 8] = [0, 0, 12, 28, 16, 240, 240, 8];
+
+fn update_one(
+    area: u8,
+    slot: &mut EnemyExplosionSlot,
+    ctx: &EnemyFrameContext<'_>,
+    slot_id: u8,
+) -> Result<(), EnemyRunError> {
+    slot.delay = slot.delay.wrapping_sub(1);
+    if slot.delay == 0 {
+        slot.delay = 12;
+        slot.quantity = slot.quantity.wrapping_sub(1);
+        if slot.quantity == 0 || slot.quantity & 128 != 0 {
+            slot.status = 0;
+        }
+    }
+    if slot.delay == 9 {
+        let index = usize::from(slot.quantity.wrapping_mul(2));
+        let speed_y = EXPLOSION_MOVEMENT_TABLE.get(index).copied().unwrap_or(0);
+        let speed_x = EXPLOSION_MOVEMENT_TABLE
+            .get(index + 1)
+            .copied()
+            .unwrap_or(0);
+        let temp = EnemySlot {
+            y: slot.y,
+            x: slot.x,
+            hi: slot.hi,
+            speed_y: speed_y as i8,
+            speed_x: speed_x as i8,
+            ..EnemySlot::default()
+        };
+        let (ok, new_y, new_x, new_hi) =
+            apply_speed_to_position_parts(&temp, speed_y as i8, speed_x as i8, ctx);
+        if !ok {
+            slot.status = 0;
+        } else {
+            slot.y = new_y;
+            slot.x = new_x;
+            slot.hi = new_hi & 1;
+        }
+    }
+    let _ = advance_explosion_animation(area, slot, 3, slot_id)?;
+    Ok(())
+}
+
+/// `UpdateAllEnemyExplosions 07:FA9D`：4 个子槽依次更新（status==0 跳过）。
+pub fn update_enemy_explosions(
+    pool: &mut EnemyPool,
+    ctx: &EnemyFrameContext<'_>,
+) -> Result<(), EnemyRunError> {
+    for slot_id in 0..ENEMY_EXPLOSION_SLOT_COUNT {
+        if pool.explosions[slot_id].status == 0 {
+            continue;
+        }
+        update_one(ctx.area, &mut pool.explosions[slot_id], ctx, slot_id as u8)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enemies::state::RngState;
+    use game_data::assets;
+    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+
+    fn grid() -> RoomLayout {
+        RoomLayout {
+            columns: 64,
+            rows: 64,
+            cells: vec![
+                RoomCell {
+                    tile: TileRef {
+                        tile: 0,
+                        palette: 0
+                    },
+                    passable: true,
+                };
+                64 * 64
+            ],
+            palette: 0,
+        }
+    }
+
+    fn context<'a>(grid: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
+        EnemyFrameContext {
+            area: 0,
+            room: 0,
+            player_x: 0,
+            player_y: 0,
+            player_hi: 0,
+            frame_count: 0,
+            scroll_direction: ScrollDirection::Right,
+            scroll_x: 0,
+            scroll_y: 0,
+            name_table_control: 0,
+            layout: grid,
+            rng,
+            kraid_statue_status: 0,
+            kraid_ridley_present: false,
+        }
+    }
+
+    #[test]
+    fn delay_zero_reloads_and_decrements_quantity() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.explosions[0].status = 1;
+        pool.explosions[0].delay = 1;
+        pool.explosions[0].quantity = 2;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].delay, 12);
+        assert_eq!(pool.explosions[0].quantity, 1);
+        assert_eq!(pool.explosions[0].status, 1);
+    }
+
+    #[test]
+    fn quantity_zero_removes_but_animation_still_advances() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.explosions[0].status = 1;
+        pool.explosions[0].delay = 1;
+        pool.explosions[0].quantity = 1;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].status, 0);
+        assert_eq!(pool.explosions[0].delay, 12);
+        assert_eq!(pool.explosions[0].anim_delay, 3);
+    }
+
+    #[test]
+    fn delay_nine_applies_movement_by_quantity() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.explosions[0].status = 1;
+        pool.explosions[0].delay = 10;
+        pool.explosions[0].quantity = 1;
+        pool.explosions[0].x = 100;
+        pool.explosions[0].y = 50;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].delay, 9);
+        assert_eq!(pool.explosions[0].x, 128);
+        assert_eq!(pool.explosions[0].y, 62);
+        assert_eq!(pool.explosions[0].status, 1);
+    }
+
+    #[test]
+    fn status_zero_slots_are_ignored() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.explosions[3].status = 0;
+        pool.explosions[3].delay = 1;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[3].delay, 1);
+    }
+}

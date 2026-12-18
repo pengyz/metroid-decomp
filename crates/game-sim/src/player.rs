@@ -61,7 +61,7 @@ const ANIM_STAND: u8 = 7;
 const ANIM_RUN: u8 = 0;
 const ANIM_RUN_POINT_UP: u8 = 55;
 const ANIM_JUMP: u8 = 12;
-const ANIM_SALTO: u8 = 32;
+const ANIM_SALTO: u8 = 14;
 const ANIM_JUMP_POINT_UP: u8 = 53;
 const ANIM_POINT_UP: u8 = 39;
 const ANIM_ROLL: u8 = 22;
@@ -304,6 +304,27 @@ impl Player {
 
     pub fn collision_half_height(&self) -> u8 {
         self.radius_y
+    }
+
+    /// `IsScrewAttackActive`（07:CD9C）的语义投影：仅 `Running`（旧 `sa_Run`）成立；
+    /// 须持有 Screw Attack，处于 Salto 动画，或处于普通跳跃动画且 y 速度向上。
+    #[must_use]
+    pub fn screw_attack_active(&self) -> bool {
+        if self.action != PlayerAction::Running || !self.abilities.has(AbilitySet::SCREW_ATTACK) {
+            return false;
+        }
+        if self.anim_reset == ANIM_SALTO {
+            return true;
+        }
+        if self.anim_reset != ANIM_JUMP {
+            return false;
+        }
+        self.velocity_y.is_negative()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_anim_reset_for_test(&mut self, value: u8) {
+        self.anim_reset = value;
     }
 
     /// 电梯启动（旧 `elev_idle` 触发）：进入 `Elevator` 动作并清除运动量。

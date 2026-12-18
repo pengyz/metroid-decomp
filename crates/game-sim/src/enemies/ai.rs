@@ -192,14 +192,7 @@ fn skree(
             let y = slot.y;
             let x = slot.x;
             let hi = slot.hi;
-            for projectile in skree_projectiles.iter_mut() {
-                *projectile = SkreeProjectileSlot {
-                    die_delay: 10,
-                    y,
-                    x,
-                    hi,
-                };
-            }
+            super::skree::spawn_skree_burst(skree_projectiles, x, y, hi);
         }
     } else if instruction >= 15 {
         slot.jump_displacement = 58;

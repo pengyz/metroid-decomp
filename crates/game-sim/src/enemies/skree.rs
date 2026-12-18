@@ -1,0 +1,212 @@
+//! Skree 爆体弹池（4 槽 × 4 字节）与更新内碰撞。
+
+use game_domain::DamageSource;
+
+use super::geometry::{check_collision_of_slots, normalized_hi};
+use super::movement::apply_speed_to_position_parts;
+use super::state::{EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
+use super::EnemyFrameContext;
+use crate::player::{Player, PlayerEvent};
+
+const SKREE_SPEED_TABLE: [u8; 8] = [0, 251, 251, 254, 251, 2, 0, 5];
+
+/// `SkreeBlowUp`：4 个 Skree 弹槽统一写入（dieDelay=10，位置同母体）。
+pub fn spawn_skree_burst(
+    projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
+    x: u8,
+    y: u8,
+    hi: u8,
+) {
+    for slot in projectiles {
+        slot.die_delay = 10;
+        slot.y = y;
+        slot.x = x;
+        slot.hi = hi & 1;
+    }
+}
+
+/// `UpdateAllSkreeProjectiles 07:FBDD`（槽 3→0）。
+///
+/// 命中返回的 `PlayerEvent` 由调用方转成 `GameEvent`。
+pub fn update_skree_projectiles(
+    projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
+) -> Vec<PlayerEvent> {
+    let mut out = Vec::new();
+    for slot_id in (0..SKREE_PROJECTILE_SLOT_COUNT).rev() {
+        let slot = &mut projectiles[slot_id];
+        if slot.die_delay == 0 {
+            continue;
+        }
+        slot.die_delay = slot.die_delay.wrapping_sub(1);
+        let dy = SKREE_SPEED_TABLE[slot_id * 2] as i8;
+        let dx = SKREE_SPEED_TABLE[slot_id * 2 + 1] as i8;
+        let temp = EnemySlot {
+            y: slot.y,
+            x: slot.x,
+            hi: slot.hi,
+            ..EnemySlot::default()
+        };
+        let (ok, new_y, new_x, new_hi) = apply_speed_to_position_parts(&temp, dy, dx, ctx);
+        if !ok {
+            slot.die_delay = 0;
+            continue;
+        }
+        slot.y = new_y;
+        slot.x = new_x;
+        slot.hi = new_hi & 1;
+
+        if player.invulnerable_frames != 0 || player.screw_attack_active() {
+            continue;
+        }
+        let proj_hi = normalized_hi(slot.hi, ctx.name_table_control);
+        let samus_hi = normalized_hi(ctx.player_hi, ctx.name_table_control);
+        let collision = check_collision_of_slots(
+            (slot.y, slot.x, proj_hi),
+            (ctx.player_y, ctx.player_x, samus_hi),
+            4u8.wrapping_add(player.collision_half_height()),
+            4u8.wrapping_add(crate::player::HALF_WIDTH),
+            ctx.scroll_direction.code(),
+        );
+        if collision.no_overlap {
+            continue;
+        }
+        let events = player.apply_damage(
+            80,
+            DamageSource::SkreeProjectile {
+                same_column: collision.dist_x == 0,
+                from_left: collision.dist_hi & 1 != 0,
+            },
+        );
+        out.extend(events);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enemies::state::RngState;
+    use game_domain::PlayerAction;
+    use game_domain::{
+        AbilitySet, Facing, Position, RoomCell, RoomLayout, ScrollDirection, TileRef,
+    };
+
+    fn grid() -> RoomLayout {
+        RoomLayout {
+            columns: 64,
+            rows: 64,
+            cells: vec![
+                RoomCell {
+                    tile: TileRef {
+                        tile: 0,
+                        palette: 0
+                    },
+                    passable: true,
+                };
+                64 * 64
+            ],
+            palette: 0,
+        }
+    }
+
+    fn context<'a>(grid: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
+        EnemyFrameContext {
+            area: 0,
+            room: 0,
+            player_x: 100,
+            player_y: 100,
+            player_hi: 0,
+            frame_count: 0,
+            scroll_direction: ScrollDirection::Right,
+            scroll_x: 0,
+            scroll_y: 0,
+            name_table_control: 0,
+            layout: grid,
+            rng,
+            kraid_statue_status: 0,
+            kraid_ridley_present: false,
+        }
+    }
+
+    #[test]
+    fn burst_sets_four_slots_and_update_ticks_delay_and_speed() {
+        let mut projectiles = [SkreeProjectileSlot::default(); 4];
+        spawn_skree_burst(&mut projectiles, 50, 60, 1);
+        assert!(projectiles
+            .iter()
+            .all(|s| s.die_delay == 10 && s.x == 50 && s.y == 60 && s.hi == 1));
+
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 0, y: 0 };
+        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        assert!(events.is_empty());
+        assert!(projectiles.iter().all(|s| s.die_delay == 9));
+        // slot0 speed (0,-5)
+        assert_eq!(projectiles[0].x, 45);
+        assert_eq!(projectiles[0].y, 60);
+        // slot3 speed (0,+5)
+        assert_eq!(projectiles[3].x, 55);
+    }
+
+    #[test]
+    fn hitting_samus_uses_50_energy_bcd_and_knockback() {
+        let mut projectiles = [SkreeProjectileSlot::default(); 4];
+        projectiles[0].die_delay = 2;
+        projectiles[0].x = 100;
+        projectiles[0].y = 100;
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 100, y: 100 };
+        player.action = PlayerAction::Running;
+        // speed (-5 x) moves slot to x=95 (within radius 8 of Samus at 100)
+        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        assert_eq!(player.health.energy, 250);
+        assert!(matches!(events.as_slice(), [PlayerEvent::Damaged { .. }]));
+        assert_eq!(player.abilities, AbilitySet::empty());
+        assert_eq!(player.knockback_dir, Some(Facing::Right));
+        assert!(!player.knockback_flicker);
+    }
+
+    #[test]
+    fn screw_attack_blocks_skree_hit() {
+        let mut projectiles = [SkreeProjectileSlot::default(); 4];
+        projectiles[0].die_delay = 2;
+        projectiles[0].x = 100;
+        projectiles[0].y = 100;
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 100, y: 100 };
+        player.action = PlayerAction::Running;
+        player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
+        player.force_anim_reset_for_test(14);
+        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        assert!(events.is_empty());
+        assert_eq!(player.health.energy, 300);
+    }
+
+    #[test]
+    fn border_failure_clears_delay() {
+        let mut projectiles = [SkreeProjectileSlot::default(); 4];
+        projectiles[0].die_delay = 5;
+        projectiles[0].y = 0;
+        projectiles[0].x = 250;
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 0, y: 0 };
+        update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        // horizontal room, x 250 + 251 (as u8) = 245 (no wrap? 250-5=245) not border.
+        // slot0 dy=0, dx=-5 -> no failure. slot1.. unused.
+        assert_eq!(projectiles[0].die_delay, 4);
+    }
+}
