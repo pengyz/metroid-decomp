@@ -83,6 +83,8 @@ impl EnemyPool {
                 continue;
             }
             let special = record.special_attributes & 192;
+            // GetEnemyType 先写 specialAttribs，再做 miniboss 存活门禁。
+            slot.special_attributes = special;
             if special & 64 != 0 {
                 if ctx.kraid_statue_status != 0 {
                     continue;
@@ -90,7 +92,6 @@ impl EnemyPool {
                 ctx.kraid_ridley_present = true;
             }
             let enemy_type = record.enemy_type & 63;
-            slot.special_attributes = special;
             slot.enemy_type = enemy_type;
             slot.y = record.y;
             slot.x = record.x;
@@ -158,6 +159,7 @@ pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
 mod tests {
     use super::*;
     use crate::enemies::visibility::is_object_visible;
+    use crate::room::RoomEnemyRecord;
     use game_domain::{RoomCell, RoomLayout, ScrollDirection};
 
     fn test_layout() -> RoomLayout {
@@ -245,6 +247,30 @@ mod tests {
         assert_eq!(pool.enemies[2].status, 1);
         assert_eq!(pool.enemies[1].status, 0, "无槽1记录");
         assert_eq!(pool.enemies[4].status, 0, "未占用的槽保持空");
+    }
+
+    #[test]
+    fn miniboss_special_is_written_before_statue_gate_skip() {
+        let _ = game_data::assets::ensure_ready();
+        let layout = test_layout();
+        let mut rng = super::super::RngState::new();
+        let mut room = RoomState::load(0, 24, 6, 14, ScrollDirection::Right).expect("room24");
+        room.enemies.push(RoomEnemyRecord {
+            slot: 1,
+            enemy_type: 8,
+            special_attributes: 64,
+            y: 80,
+            x: 60,
+        });
+        let mut c = ctx(&layout, &mut rng);
+        c.kraid_statue_status = 1; // statue still alive -> skip after writing special
+        let mut pool = EnemyPool::new();
+        let before = pool.enemies[1].special_attributes;
+        pool.load_room_enemies(&room, &mut c).unwrap();
+        assert_eq!(pool.enemies[1].special_attributes, 64);
+        assert_ne!(before, 64);
+        assert_eq!(pool.enemies[1].status, 0, "miniboss skipped");
+        assert!(!c.kraid_ridley_present);
     }
 
     #[test]

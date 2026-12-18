@@ -8,7 +8,7 @@ use super::state::{EnemyExplosionSlot, EnemyRunError, EnemySlot};
 #[must_use]
 pub fn facing_from_data05(data05: u8) -> u8 {
     if data05 & 128 != 0 {
-        (data05 >> 3) & 1
+        (data05 >> 2) & 1
     } else {
         data05 & 1
     }
@@ -53,10 +53,10 @@ pub fn init_active_anim_index(area: u8, slot: &mut EnemySlot, no_init_offset: bo
     true
 }
 
-/// `UpdateEnData1F`：`(L977B[type] << 3) & 192`。
+/// `UpdateEnData1F`：`L977B[type] << 4 & 192`（`LoadTableAt977B` 已左移一位）。
 pub fn update_data1f(area: u8, slot: &mut EnemySlot) {
     let facing = assets::enemy_facing(area)[usize::from(slot.enemy_type & 63)];
-    slot.data1f = facing.wrapping_shl(3) & 192;
+    slot.data1f = facing.wrapping_shl(4) & 192;
 }
 
 /// 走表推进敌人动画；`frame_delay` 为写入新帧后的延迟计数。
@@ -76,6 +76,7 @@ pub fn advance_enemy_animation(
             return Ok(false);
         }
     }
+    slot.anim_delay = frame_delay;
     let table = assets::enemy_anim_table(area);
     for _ in 0..16 {
         let index = usize::from(slot.anim_index);
@@ -85,7 +86,6 @@ pub fn advance_enemy_animation(
             continue;
         }
         slot.anim_frame = value;
-        slot.anim_delay = frame_delay;
         slot.anim_index = slot.anim_index.wrapping_add(1);
         return Ok(true);
     }
@@ -109,6 +109,7 @@ pub fn advance_explosion_animation(
             return Ok(false);
         }
     }
+    slot.anim_delay = frame_delay;
     let table = assets::enemy_anim_table(area);
     for _ in 0..16 {
         let index = usize::from(slot.anim_index);
@@ -118,7 +119,6 @@ pub fn advance_explosion_animation(
             continue;
         }
         slot.anim_frame = value;
-        slot.anim_delay = frame_delay;
         slot.anim_index = slot.anim_index.wrapping_add(1);
         return Ok(true);
     }
@@ -137,10 +137,22 @@ mod tests {
     fn facing_bit_uses_bit2_when_vertical() {
         assert_eq!(facing_from_data05(0b0000_0001), 1);
         assert_eq!(facing_from_data05(0b0000_0000), 0);
-        assert_eq!(facing_from_data05(0b1000_1000), 1);
-        assert_eq!(facing_from_data05(0b1000_0100), 0);
+        assert_eq!(facing_from_data05(0b1000_0100), 1);
+        assert_eq!(facing_from_data05(0b1000_1000), 0);
         assert_eq!(type_times_two_plus_facing(5, 0), 10);
-        assert_eq!(type_times_two_plus_facing(5, 128 | 8), 11);
+        assert_eq!(type_times_two_plus_facing(5, 128 | 4), 11);
+    }
+
+    #[test]
+    fn update_data1f_uses_raw_table_shift_four() {
+        let _ = assets::ensure_ready();
+        let mut slot = EnemySlot::default();
+        slot.enemy_type = 0;
+        update_data1f(0, &mut slot);
+        assert_eq!(slot.data1f, 64, "type0 raw 100 -> 64");
+        slot.enemy_type = 6;
+        update_data1f(0, &mut slot);
+        assert_eq!(slot.data1f, 192, "type6 raw 76 -> 192");
     }
 
     #[test]

@@ -3,11 +3,12 @@
 
 use game_data::assets;
 
-use super::ai::run_ai;
+use super::ai::{run_ai, AiOutcome};
 use super::animation::{
     advance_enemy_animation, init_active_anim_index, init_resting_anim_index, update_data1f,
 };
 use super::state::{EnemyRunError, EnemySlot};
+use super::visibility::is_object_visible;
 use super::{EnemyFrameContext, EnemyPool};
 
 /// 公共尾件入口（`UpdateEnemyCommon_Decide` 三分支）。
@@ -17,9 +18,23 @@ pub enum CommonTail {
     NoMoveNoAnim,
 }
 
-fn no_move_no_anim(slot: &mut EnemySlot) {
+fn no_move_no_anim(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
+    // UpdateEnemyCommon 只在 status != 0 时调用 DrawEnemy；DrawEnemy 对空帧 247
+    // 只清 object control，不触碰 data05 bit1；其它帧用 IsObjectVisible 覆盖 bit1。
     if slot.status != 0 {
-        slot.data05 |= 2;
+        if slot.anim_frame != 247 {
+            let visible = is_object_visible(
+                slot.x,
+                slot.y,
+                slot.radius_x,
+                slot.hi,
+                ctx.name_table_control,
+                ctx.scroll_direction,
+                ctx.scroll_x,
+                ctx.scroll_y,
+            );
+            slot.data05 = (slot.data05 & !2) | if visible { 2 } else { 0 };
+        }
     }
     slot.is_hit = 0;
     slot.weapon_action = 0;
@@ -31,21 +46,24 @@ fn finish_tail(
     ctx: &EnemyFrameContext<'_>,
     slot_id: u8,
     tail: CommonTail,
+    active_delay: u8,
+    resting_delay: u8,
 ) -> Result<(), EnemyRunError> {
     match tail {
         CommonTail::NoMoveNoAnim => {
-            no_move_no_anim(slot);
+            no_move_no_anim(slot, ctx);
             Ok(())
         }
         CommonTail::NoMove => {
-            advance_enemy_animation(area, slot, 0, slot_id)?;
-            no_move_no_anim(slot);
+            advance_enemy_animation(area, slot, resting_delay, slot_id)?;
+            no_move_no_anim(slot, ctx);
             Ok(())
         }
         CommonTail::Full => {
-            advance_enemy_animation(area, slot, 0, slot_id)?;
-            super::movement::enemy_move(area, slot, ctx)?;
-            no_move_no_anim(slot);
+            advance_enemy_animation(area, slot, active_delay, slot_id)?;
+            if super::movement::enemy_move(area, slot, ctx)? {
+                no_move_no_anim(slot, ctx);
+            }
             Ok(())
         }
     }
@@ -57,6 +75,28 @@ fn decide_tail(pre_ai_status: u8) -> CommonTail {
         3 => CommonTail::NoMoveNoAnim,
         _ => CommonTail::Full,
     }
+}
+
+fn finish_ai_tail(
+    area: u8,
+    slot: &mut EnemySlot,
+    ctx: &EnemyFrameContext<'_>,
+    slot_id: usize,
+    pre_ai_status: u8,
+    outcome: AiOutcome,
+) -> Result<(), EnemyRunError> {
+    if !outcome.enters_decide {
+        return Ok(());
+    }
+    finish_tail(
+        area,
+        slot,
+        ctx,
+        slot_id as u8,
+        decide_tail(pre_ai_status),
+        outcome.active_anim_delay,
+        outcome.resting_anim_delay,
+    )
 }
 
 fn force_speed_x_axis(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, attribs: u8, area: u8) {
@@ -76,7 +116,7 @@ fn force_speed_x_axis(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, attribs
     }
     let table = assets::enemy_facing(area)[usize::from(slot.enemy_type & 15)];
     let mut c_in = 1u8;
-    if table & 128 != 0 {
+    if table & 64 != 0 {
         let s = slot.speed_subpixel_x;
         slot.speed_subpixel_x = s.wrapping_neg();
         c_in = u8::from(s == 0);
@@ -102,7 +142,12 @@ pub fn force_speed(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) 
         force_speed_x_axis(slot, ctx, attribs, area);
     }
     slot.data05 &= !4;
-    let en_under = slot.y > ctx.player_y;
+    let vertical_scroll = ctx.scroll_direction.code() < 2;
+    let en_under = if vertical_scroll && (slot.hi ^ ctx.player_hi) & 1 != 0 {
+        (slot.hi ^ ctx.name_table_control) & 1 != 0
+    } else {
+        slot.y >= ctx.player_y
+    };
     if en_under {
         slot.data05 |= 4;
     }
@@ -110,7 +155,7 @@ pub fn force_speed(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) 
     if face_up != (slot.speed_y < 0) && attribs & 32 == 0 {
         let table = assets::enemy_facing(area)[t];
         let mut c_in = 1u8;
-        if table & 128 != 0 {
+        if table & 64 != 0 {
             let s = slot.union06;
             slot.union06 = s.wrapping_neg();
             c_in = u8::from(s == 0);
@@ -185,16 +230,40 @@ fn try_becoming_active(
         slot.speed_y = at(40) as i8;
         slot.speed_x = at(60) as i8;
         let no_flip = assets::enemy_force_attribs(area)[t] & 32 != 0;
-        if slot.data05 & 128 == 0 {
-            if slot.data05 & 1 != 0 && !no_flip {
+        let facing_table = assets::enemy_facing(area)[t];
+        let flip = if slot.data05 & 128 == 0 {
+            slot.data05 & 1 != 0
+        } else {
+            slot.data05 & 4 != 0
+        };
+        if flip {
+            // flipSpeedAndAccel：加速度无条件取负；只有 L968B bit5==0 时才继续
+            // flipSpeed（速度/子像素取负，且子像素仅当 L977B raw bit6 置时翻转）。
+            if slot.data05 & 128 == 0 {
                 slot.accel_x = slot.accel_x.wrapping_neg();
-                slot.speed_x = slot.speed_x.wrapping_neg();
-                slot.speed_subpixel_x = slot.speed_subpixel_x.wrapping_neg();
+                if !no_flip {
+                    if facing_table & 64 != 0 {
+                        let s = slot.speed_subpixel_x;
+                        slot.speed_subpixel_x = s.wrapping_neg();
+                    }
+                    let carry_in = u8::from(facing_table & 64 == 0 || slot.speed_subpixel_x == 0);
+                    slot.speed_x = (slot.speed_x as u8)
+                        .wrapping_neg()
+                        .wrapping_sub(1 - carry_in) as i8;
+                }
+            } else {
+                slot.accel_y = slot.accel_y.wrapping_neg();
+                if !no_flip {
+                    if facing_table & 64 != 0 {
+                        let s = slot.union06;
+                        slot.union06 = s.wrapping_neg();
+                    }
+                    let carry_in = u8::from(facing_table & 64 == 0 || slot.union06 == 0);
+                    slot.speed_y = (slot.speed_y as u8)
+                        .wrapping_neg()
+                        .wrapping_sub(1 - carry_in) as i8;
+                }
             }
-        } else if slot.data05 & 4 != 0 && !no_flip {
-            slot.accel_y = slot.accel_y.wrapping_neg();
-            slot.speed_y = slot.speed_y.wrapping_neg();
-            slot.union06 = slot.union06.wrapping_neg();
         }
     }
     slot.data05 &= !32;
@@ -210,8 +279,8 @@ fn remove_if_in_lava(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
     }
 }
 
-fn run_ai_checked(area: u8, slot: &mut EnemySlot) -> Result<(), EnemyRunError> {
-    run_ai(area, slot.enemy_type, slot).map(|_| ())
+fn run_ai_checked(area: u8, slot: &mut EnemySlot) -> Result<AiOutcome, EnemyRunError> {
+    run_ai(area, slot.enemy_type, slot)
 }
 
 /// 执行单个槽的一个帧（七态分派 + 公共尾件），`pre_ai_status` 是分派前快照。
@@ -238,8 +307,8 @@ pub fn update_slot(
                     try_becoming_active(area, slot, ctx)?;
                 }
             }
-            run_ai_checked(area, slot)?;
-            finish_tail(area, slot, ctx, slot_id as u8, decide_tail(pre_ai_status))
+            let outcome = run_ai_checked(area, slot)?;
+            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         2 => {
             if slot.data05 & 64 == 0 {
@@ -253,16 +322,16 @@ pub fn update_slot(
                     remove_if_in_lava(slot, ctx);
                 }
             }
-            run_ai_checked(area, slot)?;
-            finish_tail(area, slot, ctx, slot_id as u8, decide_tail(pre_ai_status))
+            let outcome = run_ai_checked(area, slot)?;
+            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         3 => {
-            run_ai_checked(area, slot)?;
-            finish_tail(area, slot, ctx, slot_id as u8, CommonTail::NoMoveNoAnim)
+            let outcome = run_ai_checked(area, slot)?;
+            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         4 => {
             if slot.status == 3 {
-                finish_tail(area, slot, ctx, slot_id as u8, CommonTail::Full)
+                finish_tail(area, slot, ctx, slot_id as u8, CommonTail::Full, 0, 0)
             } else {
                 if ctx.frame_count & 7 == 0 {
                     let next = slot.data0d.wrapping_sub(1);
@@ -274,7 +343,15 @@ pub fn update_slot(
                         slot.data0d = assets::enemy_force_speed_delay(area)[t];
                     }
                 }
-                finish_tail(area, slot, ctx, slot_id as u8, CommonTail::NoMoveNoAnim)
+                finish_tail(
+                    area,
+                    slot,
+                    ctx,
+                    slot_id as u8,
+                    CommonTail::NoMoveNoAnim,
+                    0,
+                    0,
+                )
             }
         }
         5 => {
@@ -285,7 +362,15 @@ pub fn update_slot(
                     slot.status = 0;
                 }
             }
-            finish_tail(area, slot, ctx, slot_id as u8, CommonTail::NoMoveNoAnim)
+            finish_tail(
+                area,
+                slot,
+                ctx,
+                slot_id as u8,
+                CommonTail::NoMoveNoAnim,
+                0,
+                0,
+            )
         }
         6 => {
             let next = slot.special_attributes.wrapping_sub(1);
@@ -295,7 +380,15 @@ pub fn update_slot(
                 slot.special_attributes = prev & 192;
                 slot.status = prev & 63;
             }
-            finish_tail(area, slot, ctx, slot_id as u8, CommonTail::NoMoveNoAnim)
+            finish_tail(
+                area,
+                slot,
+                ctx,
+                slot_id as u8,
+                CommonTail::NoMoveNoAnim,
+                0,
+                0,
+            )
         }
         _ => {
             slot.status = 0;
@@ -385,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn resting_bit6_blocks_preblock_but_still_ai_tail() {
+    fn resting_bit6_blocks_preblock_but_rts_still_has_no_tail() {
         let layout = layout();
         let mut rng = RngState::new();
         let mut c = context(&layout, &mut rng);
@@ -393,7 +486,9 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 1;
         pool.enemies[0].enemy_type = 2; // Kraid type2 = Rts95Cb
-        pool.enemies[0].data05 = 64 | 2; // visible latch + bit6
+        pool.enemies[0].data05 = 64; // no visible latch
+        pool.enemies[0].is_hit = 9;
+        pool.enemies[0].weapon_action = 7;
         pool.enemies[0].delay = 9;
         pool.enemies[0].union06 = 7;
         pool.enemies[0].reset_anim_index = 0;
@@ -401,6 +496,61 @@ mod tests {
         pool.update_frame(&mut c).unwrap();
         assert_eq!(pool.enemies[0].delay, 9, "bit6 set skips Resting preblock");
         assert_eq!(pool.enemies[0].union06, 7);
+        assert_eq!(
+            pool.enemies[0].data05 & 2,
+            0,
+            "Rts does not enter Decide/DrawEnemy"
+        );
+        assert_eq!(pool.enemies[0].is_hit, 9, "Rts does not run common tail");
+        assert_eq!(pool.enemies[0].weapon_action, 7);
+    }
+
+    #[test]
+    fn no_move_no_anim_visibility_latch_and_empty_frame() {
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.scroll_x = 100;
+        let mut slot = EnemySlot::default();
+        slot.status = 2;
+        slot.x = 20;
+        slot.y = 20;
+        slot.radius_x = 4;
+        slot.data05 = 2; // currently "visible", but offscreen must clear
+        slot.is_hit = 3;
+        super::no_move_no_anim(&mut slot, &c);
+        assert_eq!(slot.data05 & 2, 0, "offscreen clears bit1");
+        assert_eq!(slot.is_hit, 0);
+        slot.data05 = 2;
+        slot.anim_frame = 247;
+        slot.is_hit = 3;
+        super::no_move_no_anim(&mut slot, &c);
+        assert_eq!(slot.data05 & 2, 2, "247 keeps bit1 untouched");
+        assert_eq!(slot.is_hit, 0);
+    }
+
+    #[test]
+    fn finish_tail_uses_active_and_resting_animation_delays() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let c = context(&layout, &mut rng);
+        let active = assets::enemy_active_anim(0);
+        let ty = (0..16u8)
+            .find(|t| active[usize::from(*t) * 2] != 255)
+            .expect("valid active anim");
+        let mut slot = EnemySlot::default();
+        slot.enemy_type = ty;
+        slot.anim_index = 0;
+        slot.anim_delay = 0;
+        super::finish_tail(0, &mut slot, &c, 0, CommonTail::NoMove, 7, 3).unwrap();
+        assert_eq!(slot.anim_delay, 3, "NoMove uses resting delay");
+        // Active Full tail: reset with a valid active frame and delay 0
+        slot.anim_index = assets::enemy_active_anim(0)[usize::from(ty) * 2] as u8;
+        slot.anim_delay = 0;
+        slot.status = 2;
+        super::finish_tail(0, &mut slot, &c, 0, CommonTail::Full, 7, 3).unwrap();
+        assert_eq!(slot.anim_delay, 7, "Full uses active delay");
     }
 
     #[test]
@@ -417,13 +567,127 @@ mod tests {
     }
 
     #[test]
+    fn force_speed_y_vertical_room_different_nametable_uses_hi_xor_control() {
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 0;
+        c.scroll_direction = ScrollDirection::Up;
+        c.name_table_control = 1;
+        let mut slot = EnemySlot::default();
+        slot.status = 1;
+        slot.enemy_type = 0;
+        slot.hi = 0;
+        slot.data0d = 1;
+        slot.speed_y = 0;
+        force_speed(0, &mut slot, &c);
+        // vertical room, different nametable (player_hi=0): (hi ^ control)&1 = 1 -> under
+        assert_eq!(slot.data05 & 4, 4);
+        slot.data05 &= !4;
+        slot.data0d = 1;
+        slot.hi = 1;
+        force_speed(0, &mut slot, &c);
+        assert_eq!(slot.data05 & 4, 0);
+    }
+
+    #[test]
+    fn try_becoming_active_negates_accel_even_when_l968b_bit5_blocks_speed_flip() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let windows = assets::en_accel_speed_window(0);
+        let _ = windows;
+        let mut chosen = None;
+        'outer: for area in 0..5u8 {
+            let attrs = assets::enemy_force_attribs(area);
+            let facing = assets::enemy_facing(area);
+            let choices = assets::enemy_movement_choices(area);
+            let offsets = assets::enemy_movement_choice_offset(area);
+            let window = assets::en_accel_speed_window(area);
+            for enemy_type in 0..16u8 {
+                let t = usize::from(enemy_type);
+                if attrs[t] & 32 == 0 || facing[t] & 64 == 0 {
+                    continue;
+                }
+                let base = usize::from(offsets[t]);
+                let mask = choices[base];
+                let mut mi = None;
+                for pick in 0..=mask {
+                    let idx = choices
+                        .get(base + 1 + usize::from(pick))
+                        .copied()
+                        .unwrap_or(0);
+                    let ax = window.get(20 + usize::from(idx)).copied().unwrap_or(0);
+                    let sx = window.get(60 + usize::from(idx)).copied().unwrap_or(0);
+                    if ax != 0 {
+                        mi = Some((idx, ax, sx));
+                        break;
+                    }
+                }
+                if let Some((idx, ax, sx)) = mi {
+                    chosen = Some((area, enemy_type, base, mask, idx, ax, sx));
+                    break 'outer;
+                }
+            }
+        }
+        let (area, enemy_type, base, mask, _idx, ax, sx) =
+            chosen.expect("attrs bit5 + facing bit6 + nonzero accel/speed combo");
+        let layout_cell = layout;
+        let mut rng = RngState::new();
+        // pick a frame_count/n1 pair that selects the found movement index? Use mask=0 if single.
+        let mut c = context(&layout_cell, &mut rng);
+        c.area = area;
+        c.frame_count = 0;
+        // Ensure the chosen index is selected by the choice table: re-check chosen mi.
+        let choices = assets::enemy_movement_choices(area);
+        let compile_ok = (0..=mask).any(|pick| {
+            choices
+                .get(base + 1 + usize::from(pick))
+                .copied()
+                .unwrap_or(0)
+                == _idx
+        });
+        assert!(compile_ok);
+        // Find n1 whose pick yields _idx
+        let pick_needed = (0..=mask)
+            .find(|p| {
+                choices
+                    .get(base + 1 + usize::from(*p))
+                    .copied()
+                    .unwrap_or(0)
+                    == _idx
+            })
+            .unwrap();
+        rng.n1 = pick_needed;
+        let c2 = context(&layout_cell, &mut rng);
+        let mut c = c2;
+        c.area = area;
+        c.frame_count = 0;
+        let mut slot = EnemySlot::default();
+        slot.status = 1;
+        slot.enemy_type = enemy_type;
+        slot.data05 = 8 | 1;
+        slot.delay = 1;
+        try_becoming_active(area, &mut slot, &c).unwrap();
+        assert_eq!(slot.status, 2);
+        assert_eq!(
+            slot.accel_x,
+            (ax as i8).wrapping_neg(),
+            "accel flips regardless of L968B bit5"
+        );
+        assert_eq!(
+            slot.speed_x, sx as i8,
+            "speed stays when L968B bit5 blocks flip"
+        );
+    }
+
+    #[test]
     fn force_speed_respects_bit_and_sets_facing() {
         let layout = layout();
         let mut rng = RngState::new();
         let mut c = context(&layout, &mut rng);
         c.player_x = 10;
         let mut slot = EnemySlot::default();
-        slot.status = 2;
+        slot.status = 1;
         slot.enemy_type = 0;
         slot.x = 50;
         slot.data0d = 1;
@@ -431,23 +695,79 @@ mod tests {
         slot.data05 = 128; // vertical? force_speed bit7 set means horizontal? table bit7 = axis; choose x axis via attribs?
                            // Use type 0: attribs may not enable bit7 x-axis; just ensure y-axis facing bit2 is set.
         force_speed(2, &mut slot, &c);
-        assert_eq!(slot.data05 & 4, 0, "y==player_y -> not under");
+        assert_eq!(slot.data05 & 4, 4, "y==player_y is under (carry set)");
         assert_eq!(slot.data0d, assets::enemy_force_speed_delay(2)[0]);
     }
 
     #[test]
     fn distance_threshold_zero_does_not_clear() {
+        let _ = assets::ensure_ready();
         let layout = layout();
         let mut rng = RngState::new();
         let mut c = context(&layout, &mut rng);
-        let mut slot = EnemySlot::default();
-        slot.enemy_type = 5;
-        slot.data05 = 2;
-        slot.x = 200;
-        c.player_x = 0;
-        distance_threshold(2, &mut slot, &c);
-        // Type 5 on Kraid likely threshold non-zero; only assert bits 3/4 still mask behavior
-        assert_eq!(slot.data05 & 24, 24 ^ 24 | slot.data05 & 24);
+        let mut found = false;
+        for area in 0..5u8 {
+            for enemy_type in 0..16u8 {
+                if assets::enemy_distance_threshold(area)[usize::from(enemy_type)] != 0 {
+                    continue;
+                }
+                found = true;
+                let mut slot = EnemySlot::default();
+                slot.enemy_type = enemy_type;
+                slot.data05 = 2;
+                slot.x = 200;
+                c.area = area;
+                c.player_x = 0;
+                distance_threshold(area, &mut slot, &c);
+                assert_eq!(slot.data05 & 24, 24, "threshold 0 leaves bits 3/4 set");
+            }
+        }
+        assert!(found, "at least one enemy type has threshold 0");
+    }
+
+    #[test]
+    fn distance_threshold_clears_low_bit_or_high_bit_by_threshold_bit7() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        let mut found = 0u8;
+        let mut tested = 0usize;
+        for area in 0..5u8 {
+            for enemy_type in 0..16u8 {
+                let thr = assets::enemy_distance_threshold(area)[usize::from(enemy_type)];
+                if thr == 0 || (thr & 127) == 0 || (thr & 127) > 15 {
+                    continue;
+                }
+                let bit = if thr & 128 != 0 { 8u8 } else { 16u8 };
+                if found & bit != 0 {
+                    continue;
+                }
+                found |= bit;
+                tested += 1;
+                let mut slot = EnemySlot::default();
+                slot.enemy_type = enemy_type;
+                slot.data05 = 2;
+                slot.x = 255;
+                slot.hi = 0;
+                c.area = area;
+                c.player_x = 0;
+                c.player_hi = 0;
+                distance_threshold(area, &mut slot, &c);
+                assert_eq!(slot.data05 & bit, 0, "far enemy clears masked bit");
+                slot.data05 = 2;
+                slot.x = 0;
+                distance_threshold(area, &mut slot, &c);
+                assert_eq!(slot.data05 & bit, bit, "near enemy keeps bit");
+                if found == 12 {
+                    break;
+                }
+            }
+            if found == 12 {
+                break;
+            }
+        }
+        assert!(tested > 0, "expected at least one non-zero threshold type");
     }
 
     #[test]

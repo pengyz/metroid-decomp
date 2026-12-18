@@ -255,8 +255,10 @@ mod tests {
         let mut rng = RngState::new();
         let mut ctx = context(&grid, &mut rng);
         let mut pool = EnemyPool::new();
-        pool.enemies[0].status = 2;
-        pool.enemies[0].enemy_type = 2; // Kraid type 2: Rts95Cb
+        pool.enemies[0].status = 4;
+        pool.enemies[0].prev_status = 2;
+        pool.enemies[0].data0d = 200;
+        pool.enemies[0].enemy_type = 2;
         pool.enemies[0].x = 10;
         pool.enemies[0].y = 10;
         pool.enemies[0].radius_x = 4;
