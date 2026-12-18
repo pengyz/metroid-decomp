@@ -20,7 +20,7 @@ use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::room::RoomState;
-use crate::scroll::{ScrollRuntime, ScrollState};
+use crate::scroll::ScrollState;
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
 
@@ -355,42 +355,34 @@ impl Sim {
         events
     }
 
-    /// 电梯换区：登记新区域、按区头重置视口/滚动、载入目标区当前房间并清空旧对象。
+    /// 电梯换区：只登记新区域数据并重载同序号房间；滚动、地图坐标、房间号保持行程状态。
     ///
-    /// 语义对齐旧 `elev_D8BF`（`InArea`/`CopyAreaPointers`/`DestroyEnemies`）与区域
-    /// 载入链 `more_init` 的可观察部分；音频/演出/结局流程留给 S5。
+    /// 语义对齐旧 `elev_D8BF`（`InArea`/`CopyAreaPointers`/`DestroyEnemies` 的可观察部分）：
+    /// 不执行 `more_init` 的视口/地图重置，也不清 Samus 武器系统；音频/演出/结局留给 S5。
     fn switch_area(&mut self, area: game_domain::AreaId) {
         let raw = area.raw();
-        let header = game_data::assets::area_header(raw);
+        // 旧 `ElevatorD8BF`/`CopyAreaPointers` 只换区域数据指针，不改滚动、地图位置与房间号；
+        // 保持行程中的 scroll/map/room 上下文，仅按目标区域重载当前房间内容。
+        let room_no = self.room.room;
+        let viewport = self.world.viewport;
         self.world.area = area;
-        self.world.viewport = game_domain::Viewport {
-            scroll_x: 0,
-            scroll_y: 0,
-            map_x: header.map_x,
-            map_y: header.map_y,
-            direction: game_domain::ScrollDirection::Left,
-        };
-        self.world.scroll = ScrollRuntime::new(game_domain::ScrollDirection::Left);
-        if let Some(room_no) = crate::world::world_room_number(header.map_x, header.map_y) {
-            if let Some(room) = RoomState::load(
-                raw,
-                room_no,
-                header.map_x,
-                header.map_y,
-                game_domain::ScrollDirection::Left,
-            ) {
-                self.room = room;
-                self.world.room = Some(game_domain::RoomKey::new(area, room_no));
-                self.doors = DoorSystem::new(
-                    &self.room.doors,
-                    self.room.active_page(),
-                    header.map_x,
-                    header.map_y,
-                );
-            }
+        if let Some(room) = RoomState::load(
+            raw,
+            room_no,
+            viewport.map_x,
+            viewport.map_y,
+            viewport.direction,
+        ) {
+            self.room = room;
+            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+            self.doors = DoorSystem::new(
+                &self.room.doors,
+                self.room.active_page(),
+                viewport.map_x,
+                viewport.map_y,
+            );
         }
-        self.weapons = WeaponSystem::new();
-        self.applied_weapon_destroyed = 0;
+        // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
     }
 
@@ -519,21 +511,59 @@ mod tests {
             tick_with(&mut sim, case_001_held(tick));
         }
         assert_eq!(sim.world().area, AreaId::from_raw(0));
+        let before_viewport = sim.world().viewport;
+        let before_room = sim.room_state().room;
+        sim.world.viewport.direction = game_domain::ScrollDirection::Down;
+        let preserved_viewport = sim.world().viewport;
         let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
         runtime.phase = ElevatorPhase::Transition;
         sim.elevators.elevator = Some(runtime);
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.world().area, AreaId::from_raw(2));
-        let header = game_data::assets::area_header(2);
-        assert_eq!(sim.world().viewport.map_x, header.map_x);
-        assert_eq!(sim.world().viewport.map_y, header.map_y);
-        assert_eq!(sim.world().viewport.scroll_x, 0);
-        assert_eq!(sim.world().viewport.scroll_y, 0);
+        assert_eq!(
+            sim.world().viewport,
+            preserved_viewport,
+            "换区不得重置行程中的视口/滚动方向"
+        );
+        assert_eq!(sim.world().viewport.scroll_x, before_viewport.scroll_x);
+        assert_eq!(sim.world().viewport.scroll_y, before_viewport.scroll_y);
         assert_eq!(sim.room_state().area, AreaId::from_raw(2));
+        assert_eq!(
+            sim.room_state().room,
+            before_room,
+            "换区按当前房间号重载目标区内容"
+        );
         assert_eq!(sim.room_state().key().area, AreaId::from_raw(2));
         assert_eq!(sim.elevator_phase(), ElevatorPhase::FadeIn);
         assert_eq!(sim.world().elevator.phase, ElevatorPhase::FadeIn);
         assert_eq!(sim.world().room, Some(sim.room_state().key()));
+
+        // 到站后沿用保留的 Down 方向继续竖滚，不能被重置成 Left。
+        sim.player_mut().unwrap().action = PlayerAction::Elevator;
+        sim.world.viewport.scroll_y = 53;
+        let mut stop = crate::elevator::ElevatorRuntime::new(2, 0);
+        stop.phase = ElevatorPhase::Stop;
+        stop.position_y = 131;
+        sim.elevators.elevator = Some(stop);
+        let mut runtime_scroll = sim.world.scroll.clone();
+        runtime_scroll.temp_direction = game_domain::ScrollDirection::Down;
+        sim.world.scroll = runtime_scroll;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.elevator_phase(), ElevatorPhase::Stop);
+        assert_eq!(
+            sim.world().viewport.direction,
+            game_domain::ScrollDirection::Down
+        );
+        assert_eq!(sim.world().viewport.scroll_y, 54, "换区后到站竖滚继续生效");
+
+        sim.world.viewport.scroll_y = 0;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.elevator_phase(), ElevatorPhase::Idle);
+        assert_eq!(sim.elevators.elevator.as_ref().unwrap().elevator_type, 130);
+        assert_eq!(
+            sim.world().viewport.direction,
+            game_domain::ScrollDirection::Down
+        );
     }
 
     #[test]

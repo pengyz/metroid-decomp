@@ -6,7 +6,7 @@
 //! `0x8F` 只登记明确结局请求，由 S5 消费。
 
 use game_domain::{
-    AreaId, Buttons, ElevatorDestination, ElevatorPhase, InputIntent, ScrollDirection,
+    AbilitySet, AreaId, Buttons, ElevatorDestination, ElevatorPhase, InputIntent, ScrollDirection,
 };
 
 use crate::player::{Player, HALF_WIDTH};
@@ -139,7 +139,11 @@ pub struct ElevatorSystem {
     pub elevator: Option<ElevatorRuntime>,
     /// 区域调色板切换位。
     pub palette_toggle: u8,
-    /// 待处理的调色板值（`PaletteDataPending`）。
+    /// 换区帧内 SelectSamusPalette 之前的调色板请求（旧 `PaletteDataPending` 的帧内写入；
+    /// 由显示同步在帧末消费，不保留为帧末可观测值）。
+    pub palette_request: u8,
+    /// 帧末可观测的 `PaletteDataPending`：显示同步消费请求后，由 `SelectSamusPalette`
+    /// 覆写为 `2 + ((missile_mode << 1) | varia_suit)`。
     pub palette_pending: u8,
     /// 屏幕开关语义影子（淡入时为真）。
     pub screen_enabled: bool,
@@ -166,6 +170,7 @@ impl ElevatorSystem {
         Self {
             elevator,
             palette_toggle,
+            palette_request: 0,
             palette_pending: 0,
             screen_enabled: true,
             display_sync_pending: 0,
@@ -307,12 +312,15 @@ impl ElevatorSystem {
                     }
                 };
                 self.palette_toggle ^= 7;
-                self.palette_pending = if new_area >= SPECIAL_AREA_THRESHOLD {
+                // 旧 `ElevatorD8BF` 先写 PaletteDataPending 供本帧 NMI 消费，随后同帧
+                // `SelectSamusPalette` 按装备覆写；公开字段保留帧末可观测值。
+                self.palette_request = if new_area >= SPECIAL_AREA_THRESHOLD {
                     1
                 } else {
                     self.palette_toggle
                 };
                 self.display_sync_pending = 1;
+                self.palette_pending = selected_palette_pending(player);
                 self.screen_enabled = true;
                 if let ElevatorDestination::Area(area) = destination {
                     self.pending_area = Some(area);
@@ -364,6 +372,15 @@ pub fn is_player_on_top(elevator: &ElevatorRuntime, player: &Player, scroll_y: u
         return false;
     }
     player_x.abs_diff(elevator.position_x) <= ELEVATOR_HALF_WIDTH + HALF_WIDTH
+}
+
+/// 旧 `SelectSamusPalette` 的帧末 `PaletteDataPending` 公式：
+/// `2 + ((missile_mode << 1) | varia_suit)`（no-suit 族偏移在 S2 范围外）。
+#[must_use]
+pub fn selected_palette_pending(player: &Player) -> u8 {
+    let varia = u8::from(player.abilities.has(AbilitySet::VARIA_SUIT));
+    let missile = u8::from(player.missile_mode);
+    2u8.wrapping_add((missile << 1) | varia)
 }
 
 fn move_elevator_one(elevator: &mut ElevatorRuntime) {
@@ -462,6 +479,7 @@ mod tests {
         ElevatorSystem {
             elevator: Some(ElevatorRuntime::new(elevator_type, 0)),
             palette_toggle: 0,
+            palette_request: 0,
             palette_pending: 0,
             screen_enabled: true,
             display_sync_pending: 0,
@@ -663,7 +681,14 @@ mod tests {
         system.update(&mut player, &mut scroll, &IdleOrNone::intent());
         let e = system.elevator.as_ref().unwrap();
         assert_eq!(system.palette_toggle, 7);
-        assert_eq!(system.palette_pending, 7, "Norfair(1)<2 用 PaletteToggle");
+        assert_eq!(
+            system.palette_request, 7,
+            "Norfair(1)<2 的 Select 前请求用 PaletteToggle"
+        );
+        assert_eq!(
+            system.palette_pending, 2,
+            "帧末经 SelectSamusPalette 覆写（无装备=2）"
+        );
         assert_eq!(system.display_sync_pending, 1);
         assert!(system.screen_enabled);
         assert_eq!(system.pending_area, Some(AreaId::from_raw(1)));
@@ -700,13 +725,38 @@ mod tests {
     }
 
     #[test]
+    fn frame_end_palette_pending_applies_select_formula_with_gear() {
+        let mut system = test_system(2);
+        system.elevator.as_mut().unwrap().phase = ElevatorPhase::Transition;
+        let mut player = Player::new_ready();
+        player.abilities = player.abilities.with(AbilitySet::VARIA_SUIT);
+        player.missile_mode = true;
+        let mut scroll = scroll_at(5, 7, ScrollDirection::Down);
+        system.update(&mut player, &mut scroll, &IdleOrNone::intent());
+        assert_eq!(system.palette_request, 1);
+        assert_eq!(system.palette_pending, 5);
+        assert_eq!(system.palette_pending, selected_palette_pending(&player));
+
+        let mut plain = test_system(2);
+        plain.elevator.as_mut().unwrap().phase = ElevatorPhase::Transition;
+        let mut plain_player = Player::new_ready();
+        let mut plain_scroll = scroll_at(5, 7, ScrollDirection::Down);
+        plain.update(&mut plain_player, &mut plain_scroll, &IdleOrNone::intent());
+        assert_eq!(plain.palette_pending, 2);
+    }
+
+    #[test]
     fn transition_uses_fixed_palette_for_special_areas_and_ending_sets_request() {
         let mut system = test_system(2);
         system.elevator.as_mut().unwrap().phase = ElevatorPhase::Transition;
         let mut player = Player::new_ready();
         let mut scroll = scroll_at(5, 7, ScrollDirection::Down);
         system.update(&mut player, &mut scroll, &IdleOrNone::intent());
-        assert_eq!(system.palette_pending, 1, "Kraid(2) 调色板固定 1");
+        assert_eq!(system.palette_request, 1, "Kraid(2) Select 前请求固定 1");
+        assert_eq!(
+            system.palette_pending, 2,
+            "帧末经 SelectSamusPalette 覆写（无装备=2）"
+        );
         assert_eq!(system.pending_area, Some(AreaId::from_raw(2)));
         assert_eq!(system.phase(), ElevatorPhase::FadeIn);
 
