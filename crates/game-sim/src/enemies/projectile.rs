@@ -552,6 +552,14 @@ mod tests {
         assert_eq!(pool.enemy_projectiles[0].speed_y, sign_mag_y(packed));
         assert_eq!(pool.enemy_projectiles[0].speed_x, sign_mag_x(packed));
         assert_eq!(pool.enemy_projectiles[0].movement_index, 0);
+        assert_eq!(
+            (pool.enemy_projectiles[0].y, pool.enemy_projectiles[0].x),
+            (
+                100u8.wrapping_add(sign_mag_y(packed) as u8),
+                100u8.wrapping_add(sign_mag_x(packed) as u8)
+            ),
+            "非零速度必须在同帧经 ApplySpeedToPosition 落到坐标"
+        );
 
         // delay 到达 duration → index 前进到下一条指令，delay 归零后重读。
         pool.enemy_projectiles[0].delay = duration;

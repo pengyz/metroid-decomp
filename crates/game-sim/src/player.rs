@@ -15,6 +15,7 @@ use game_domain::{
 };
 
 use crate::scroll::ScrollState;
+use game_data::assets;
 /// 水平加速度（Q8.8/256 单位）。
 pub const RUN_ACCEL: i8 = 48;
 /// 地面最大速度源（限幅 = 16 × 24 / 256 = 1.5 px/tick）。
@@ -203,7 +204,6 @@ pub struct Player {
     anim_reset: u8,
     anim_index: u8,
     anim_delay: u8,
-    anim_reset_seen: u8,
     on_ground: bool,
     death_complete: bool,
 }
@@ -248,7 +248,6 @@ impl Player {
             anim_reset: ANIM_STAND,
             anim_index: ANIM_STAND,
             anim_delay: 0,
-            anim_reset_seen: ANIM_STAND,
             on_ground: false,
             death_complete: false,
         }
@@ -326,41 +325,42 @@ impl Player {
     }
 
     #[cfg(test)]
-    pub(crate) fn force_anim_reset_for_test(&mut self, value: u8) {
-        self.anim_reset = value;
-        self.anim_reset_seen = value;
-        self.anim_index = value;
-        self.anim_delay = 0;
-    }
-
-    #[cfg(test)]
     pub(crate) fn force_anim_state_for_test(&mut self, reset: u8, index: u8) {
         self.anim_reset = reset;
-        self.anim_reset_seen = reset;
         self.anim_index = index;
         self.anim_delay = 0;
     }
 
-    /// 动画序列推进（`UpdateObjAnim` 的 index/delay 语义；帧表由呈现层消费，
-    /// 逻辑层只维护 `animResetIndex < animIndex` 的判定所需状态）。
-    fn advance_animation_sequence(&mut self) {
-        if self.anim_reset_seen != self.anim_reset {
-            self.anim_reset_seen = self.anim_reset;
-            self.anim_index = self.anim_reset;
-            self.anim_delay = 0;
-        }
+    /// `UpdateObjAnim 07:DC8F`：delay 非零时递减并在非零时返回；归零（或本来为零）
+    /// 时写入本次 handler 的帧延迟 A，取 `ObjectAnimIndexTbl[animIndex]`；遇到 0xFF
+    /// 则回到 `animResetIndex` 重取（等价于旧 `SetSamusAnim` 只改 reset，旧动画
+    /// 排空到尾帧才切换；`SetSamusNextAnim` 直接同时写 index/reset）。
+    fn advance_animation_sequence(&mut self, frame_delay: u8) {
         if self.anim_delay != 0 {
             self.anim_delay -= 1;
             if self.anim_delay != 0 {
                 return;
             }
         }
-        self.anim_index = self.anim_index.wrapping_add(1);
-        self.anim_delay = if self.action == PlayerAction::Running {
-            3
-        } else {
-            4
-        };
+        self.anim_delay = frame_delay;
+        let table = assets::obj_anim_index_tbl();
+        let mut index = self.anim_index;
+        loop {
+            let Some(&frame) = table.get(usize::from(index)) else {
+                return;
+            };
+            if frame != 255 {
+                self.anim_index = index.wrapping_add(1);
+                return;
+            }
+            index = self.anim_reset;
+        }
+    }
+
+    fn set_jump_animation(&mut self, reset: u8) {
+        self.anim_reset = reset;
+        self.anim_index = reset.wrapping_sub(1);
+        self.anim_delay = 4;
     }
 
     /// 电梯启动（旧 `elev_idle` 触发）：进入 `Elevator` 动作并清除运动量。
@@ -505,7 +505,6 @@ impl Player {
             | PlayerAction::Dead
             | PlayerAction::Exploding => {}
         }
-        self.advance_animation_sequence();
         out
     }
 
@@ -546,6 +545,9 @@ impl Player {
                     origin: self.layout_position(),
                 });
             }
+            // 旧 `SamusStand` 在状态分派（SetSamusRun/Jump/Roll）前调用
+            // `SetSamusData(4)` → UpdateObjAnim(4)。
+            self.advance_animation_sequence(4);
             if jump {
                 self.action = PlayerAction::Jumping;
             } else {
@@ -581,6 +583,7 @@ impl Player {
                 }
             }
         } else {
+            self.advance_animation_sequence(4);
             self.step_physics(held, layout);
         }
     }
@@ -610,14 +613,18 @@ impl Player {
             // 旧 `SamusRun_SetAnim`：动画切换时本 tick 仅走物理（3 帧延迟语义）。
             self.anim_reset = wanted_anim;
             self.step_physics(held, layout);
+            self.advance_animation_sequence(3);
             return;
         }
         if change.jump {
             // 跑跳：无 `player_jumped` 事件，动作保持 Running。
+            // 旧 `SetSamusJump` 后跳 `SetSamusData_3FrameAnimDelay`：UpdateObjAnim(3)
+            // 将 delay=4 递减为 3 且本 tick 不切帧。
             self.apply_jump_velocity();
             self.max_speed_source = MAX_SPEED_AIR;
             self.action = PlayerAction::Running;
             self.step_physics(held, layout);
+            self.advance_animation_sequence(3);
             return;
         }
         if fire_triggered(intent) {
@@ -635,6 +642,7 @@ impl Player {
         if !(held.left || held.right) {
             self.settle_to_stand(held);
             self.step_physics(held, layout);
+            self.advance_animation_sequence(3);
             return;
         }
         let new_facing = if held.right {
@@ -647,6 +655,7 @@ impl Player {
             self.set_run_pose();
         }
         self.step_physics(held, layout);
+        self.advance_animation_sequence(3);
     }
 
     fn tick_running_air(
@@ -711,6 +720,7 @@ impl Player {
             });
         }
         self.step_physics(held, layout);
+        self.advance_animation_sequence(2);
     }
 
     fn tick_jumping(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
@@ -759,6 +769,7 @@ impl Player {
             self.settle_to_stand(held);
         }
         self.step_physics(held, layout);
+        self.advance_animation_sequence(3);
     }
 
     fn tick_aiming_up(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
@@ -797,6 +808,8 @@ impl Player {
         if jump {
             target = PlayerAction::JumpingAimingUp;
         }
+        // 旧 `SamusPntUp`：先 `SetSamusData(4)`，再分派 SetSamusStand/Run/Roll/Jump。
+        self.advance_animation_sequence(4);
         self.action = target;
         self.step_physics(held, layout);
         match target {
@@ -815,7 +828,8 @@ impl Player {
             }
             PlayerAction::JumpingAimingUp => {
                 self.apply_jump_velocity();
-                self.anim_reset = ANIM_JUMP_POINT_UP;
+                // 旧 SetSamusJumpPntUp：reset=JumpPntUp, index=reset-1, delay=4。
+                self.set_jump_animation(ANIM_JUMP_POINT_UP);
                 self.action = PlayerAction::JumpingAimingUp;
             }
             PlayerAction::AimingUp => self.set_aiming_pose(),
@@ -843,9 +857,12 @@ impl Player {
             if self.check_move_up(layout) {
                 self.position.y -= 11;
                 self.settle_to_stand(held);
+                // 旧 SamusRoll 起身：SetSamusStand → dec animIndex (BUG) → anim delay 4。
+                self.anim_index = self.anim_index.wrapping_sub(1);
                 self.clear_vertical();
                 self.step_physics(held, layout);
                 self.radius_y = HALF_HEIGHT;
+                self.advance_animation_sequence(4);
                 return;
             }
         }
@@ -880,6 +897,7 @@ impl Player {
         // 旧核心按帧数据在 ObjDrawFrame 写回半径：入球首帧（T）写站立帧 15，
         // T+1 的 SamusRoll 物理仍用 15、帧末才写球帧 8，T+2 起物理用 8。
         self.radius_y = ROLL_HALF_HEIGHT;
+        self.advance_animation_sequence(2);
     }
 
     fn tick_death(&mut self) {
@@ -1096,7 +1114,7 @@ impl Player {
     }
 
     fn apply_jump_velocity(&mut self) {
-        self.anim_reset = ANIM_JUMP;
+        self.set_jump_animation(ANIM_JUMP);
         self.jump_displacement = 0;
         self.velocity_y.set_int(JUMP_INITIAL_INT);
         self.accel_y = if self.abilities.has(AbilitySet::HIGH_JUMP) {
@@ -1119,10 +1137,12 @@ impl Player {
         self.clear_horizontal();
         self.action = PlayerAction::Standing;
         self.anim_reset = ANIM_STAND;
+        self.anim_delay = 0;
     }
 
     fn settle_to_stand(&mut self, held: &Buttons) {
         self.clear_horizontal();
+        self.anim_delay = 0;
         if held.up {
             self.set_aiming_pose();
         } else {
@@ -3203,6 +3223,52 @@ mod tests {
         assert!(player.screw_attack_active());
         player.force_anim_state_for_test(ANIM_JUMP, ANIM_JUMP + 1);
         assert!(!player.screw_attack_active(), "中性跳跃且未上升");
+    }
+
+    #[test]
+    fn running_jump_screw_attack_waits_for_animation_frame_progression() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
+        let mut prev = Buttons::none();
+        for _ in 0..8 {
+            let held = Buttons {
+                right: true,
+                ..Buttons::none()
+            };
+            player.tick(&edge_intent(held, &mut prev), &layout);
+        }
+        assert_eq!(player.action, PlayerAction::Running);
+
+        let jump_held = Buttons {
+            right: true,
+            jump: true,
+            ..Buttons::none()
+        };
+        player.tick(&edge_intent(jump_held, &mut prev), &layout);
+        assert_eq!(player.action, PlayerAction::Running);
+        assert_eq!(player.anim_reset, ANIM_JUMP);
+        assert_eq!(player.anim_index, ANIM_JUMP - 1);
+        assert_eq!(player.anim_delay, 3);
+        assert!(
+            !player.screw_attack_active(),
+            "起跳首帧仍处于 Jump-1 过渡，不应激活螺旋攻击"
+        );
+
+        // 空中第一 tick 只把 delay 3→2，仍不切帧。
+        player.tick(&edge_intent(jump_held, &mut prev), &layout);
+        assert!(
+            !player.screw_attack_active(),
+            "空中延迟未耗尽前不应激活螺旋攻击"
+        );
+
+        let mut air_ticks = 1;
+        while !player.screw_attack_active() {
+            player.tick(&edge_intent(jump_held, &mut prev), &layout);
+            air_ticks += 1;
+            assert!(air_ticks <= 12, "上升期间螺旋攻击应随帧推进激活");
+        }
+        assert!(air_ticks >= 2, "动画延迟耗尽并越过 0xFF reset 之前不得激活");
     }
 
     impl Player {
