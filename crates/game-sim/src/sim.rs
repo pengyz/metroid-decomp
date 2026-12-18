@@ -489,6 +489,30 @@ mod tests {
     }
 
     #[test]
+    fn elevator_ride_action_ignores_movement_and_fire_inputs() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        let player = sim.player_mut().expect("f801 后玩家应已就绪");
+        player.begin_elevator_ride();
+        let before = player.position;
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                right: true,
+                jump: true,
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(events.is_empty(), "Elevator 动作期间不应产生玩家/射击事件");
+        let player = sim.player().expect("玩家仍在");
+        assert_eq!(player.action, PlayerAction::Elevator);
+        assert_eq!(player.position, before);
+    }
+
+    #[test]
     fn elevator_transition_switches_area_and_reloads_room() {
         let mut sim = require_sim();
         for tick in 1..=801u32 {
