@@ -136,7 +136,7 @@
 - [x] Step 1：建分支、读旧 HUD/呈现/图形规格/S1 `build_scene` 占位；写失败测试：HUD 各分支（health 两位、导弹/无导弹擦除、能量罐满/空 tile 与 X 递减、逃生计时分支、无世界状态时不崩）、场景背景/视口/调色板/精灵/HUD 元素断言、`NesRenderer` 动态 GFX/调色板渲染新测试与旧 API 兼容测试。
 - [x] Step 2：实现 HUD 语义、真实 `build_scene`、`game-present-nes` 动态呈现；不把 NES/OAM 写入 strict domain；保证 strict 无 NES 标识符/hex、`game-sim` 无平台 IO；S1 场景语义/截图无回归；更新必要图形数据装载（只经 `game-data` 数据层，不改 ROM）。
 - [x] Step 3：跑 `cargo test --workspace --locked`/`gates/cli.py check`/相关截图 smoke（记录）；提交 `feat(present): 阶段 2 S2 Task 6 HUD 语义与真实房间/滚动/调色板呈现`。
-- [ ] Step 4：派 `v-wp210-hud-present` 独立复核（HUD 语义与旧 `/ROM` 一致性、场景真实性/排除固定调色板占位、S1 截图无回归、strict 边界、公共 API 兼容、截图证据）；变异抽验；pass 后合并 master 删分支。
+- [x] Step 4：派 `v-wp210-hud-present` 独立复核（HUD 语义与旧 `/ROM` 一致性、场景真实性/排除固定调色板占位、S1 截图无回归、strict 边界、公共 API 兼容、截图证据）；变异抽验；pass 后合并 master 删分支。
 
 ### Task 7：契约扩展、旧 22 oracle 重采与 3 个 S2 场景 T2（WP-S2.7）
 
