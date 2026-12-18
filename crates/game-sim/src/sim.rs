@@ -623,6 +623,7 @@ fn event_rank(event: &GameEvent) -> u8 {
         GameEvent::PlayerBombPlaced => 5,
         GameEvent::PlayerDamaged { .. } => 6,
         GameEvent::PlayerDied => 7,
+        GameEvent::EnemyKilled { .. } => 8,
     }
 }
 

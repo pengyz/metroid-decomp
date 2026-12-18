@@ -17,6 +17,7 @@
 pub mod ability;
 pub mod door;
 pub mod elevator;
+pub mod enemy;
 pub mod event;
 pub mod hud;
 pub mod ids;
@@ -32,6 +33,7 @@ pub mod world;
 pub use ability::AbilitySet;
 pub use door::{DoorKind, DoorSide, DoorState};
 pub use elevator::{ElevatorDestination, ElevatorPhase, ElevatorState};
+pub use enemy::EnemyStatus;
 pub use event::GameEvent;
 pub use hud::Hud;
 pub use ids::{AreaId, EntityId, RoomKey};

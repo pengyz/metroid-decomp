@@ -14,6 +14,7 @@ pub enum GameEvent {
     PlayerBombPlaced,
     PlayerDamaged { health: Health },
     PlayerDied,
+    EnemyKilled { enemy_type: u8 },
 }
 
 #[cfg(test)]
@@ -33,8 +34,9 @@ mod tests {
                 health: Health { energy: 280 },
             },
             GameEvent::PlayerDied,
+            GameEvent::EnemyKilled { enemy_type: 5 },
         ];
-        assert_eq!(events.len(), 8);
+        assert_eq!(events.len(), 9);
         assert_eq!(events[0], GameEvent::GameModeChanged { mode: Mode::Game });
         assert_eq!(events[1], GameEvent::PlayerJumped);
         assert_eq!(events[2], GameEvent::PlayerShot);
@@ -48,7 +50,12 @@ mod tests {
             }
         );
         assert_eq!(events[7], GameEvent::PlayerDied);
+        assert_eq!(events[8], GameEvent::EnemyKilled { enemy_type: 5 });
         assert_ne!(GameEvent::PlayerBeamFired, GameEvent::PlayerMissileFired);
+        assert_ne!(
+            GameEvent::EnemyKilled { enemy_type: 5 },
+            GameEvent::EnemyKilled { enemy_type: 6 }
+        );
         assert_ne!(
             GameEvent::PlayerDamaged {
                 health: Health { energy: 280 }

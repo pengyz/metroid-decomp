@@ -341,6 +341,10 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
                 format!("{{\"health\":{}}}", health_raw(health.energy)),
             ),
             GameEvent::PlayerDied => ("player_died", "{}".to_string()),
+            GameEvent::EnemyKilled { enemy_type } => (
+                "enemy_killed",
+                format!("{{\"enemy_type\":{}}}", enemy_type),
+            ),
         };
         if !spec.observe_events.iter().any(|e| e == id) {
             continue;
