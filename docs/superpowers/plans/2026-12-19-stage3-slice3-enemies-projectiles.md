@@ -77,7 +77,7 @@
 - [x] 先写失败测试：room24 3 条 type1（槽 0/2/3，槽 0 tough）、room19 2 条、room9 起始 2 条 Crawler（槽4/5）记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
 - [x] 实现 `state.rs` 与 `spawn.rs`（`IsSlotTaken`: status!=0 && data05.bit1!=0 跳过；`b2` 坐标 `(hi|8)`/`(lo<<4|C)`；`data05` 低 7 位保留、bit7 从 facing 表旋入；tough `(health<<1)`；miniboss 门禁 `KraidStatueStatus==0` 才载入且置 `KraidRidleyPresent`；`health/data0D/delay` 初值表）。
 - [x] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
-- [ ] `cargo test -p game-sim`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
+- [x] `cargo test -p game-sim`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
 
 ### Task 3: 普通 AI 家族 A
 
