@@ -118,9 +118,9 @@
 - `ElevatorState`/`ElevatorPhase` 十态（0 Empty/ExitSub、1 Idle、2 ScrollXToCenter、3 Move、4 ScrollY、5 FadeOut、6 Transition、7 FadeIn、8 Move、9 Stop 内换向）、`ElevatorDestination` 解析（`ElevatorType`/特殊物品/房间 type 4）、电梯与 Player 的 `Elevator` 动作/`SamusElevator` 双轴滚动、换区世界重置（`InArea`/区域图指针/调色板切换/地图/房间/销毁旧对象语义；S2 不实现音频/结局演出）、结局 `0x8F` 产生明确请求（`Outcome` 或世界状态，S5 消费；不伪造结局）、电梯滚动/位置与现行旧核心（#550 后）一致（修前 2px 仅历史）、相位/调色板/NMI 影子语义；S2 不新增 elevator 契约字段/场景（G-S2-1）。
 
 **Steps (Task 5):**
-- [ ] Step 1：建分支、读旧电梯/规格/findings/ROM；写失败测试：十态 0–9 迁移（含 6 Transition 与 9 Stop 内 `status←1` 且 `type^=$80` 换向）、Idle 触发条件、ScrollX/ScrollY/淡入淡出相位（ROM/现行旧核心）、换区（area/room/map/palette 语义）、玩家居中/双轴滚动/边界、`0x8F` 请求/结局请求语义、电梯/换区过渡期间输入被禁（`Elevator` 动作）、与现行旧核心（#550 后）一致（历史 2px 仅记录）；不建契约场景（G-S2-1，不把缺口写成已覆盖）。
-- [ ] Step 2：实现电梯语义并与 Task2/3/4（房间切换/滚动/相机）联动；不实现音频/结局/敌人；保持 S1 与其它 World 行为无回归；精确帧/字段测试。
-- [ ] Step 3：测试/`gates/cli.py check`/strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 5 电梯十态、区域切换与转场`。
+- [x] Step 1：建分支、读旧电梯/规格/findings/ROM；写失败测试：十态 0–9 迁移（含 6 Transition 与 9 Stop 内 `status←1` 且 `type^=$80` 换向）、Idle 触发条件、ScrollX/ScrollY/淡入淡出相位（ROM/现行旧核心）、换区（area/room/map/palette 语义）、玩家居中/双轴滚动/边界、`0x8F` 请求/结局请求语义、电梯/换区过渡期间输入被禁（`Elevator` 动作）、与现行旧核心（#550 后）一致（历史 2px 仅记录）；不建契约场景（G-S2-1，不把缺口写成已覆盖）。
+- [x] Step 2：实现电梯语义并与 Task2/3/4（房间切换/滚动/相机）联动；不实现音频/结局/敌人；保持 S1 与其它 World 行为无回归；精确帧/字段测试。
+- [x] Step 3：测试/`gates/cli.py check`/strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 5 电梯十态、区域切换与转场`。
 - [ ] Step 4：派 `v-wp29-elevator` 独立复核（类型编码/十态/相位/换区/滚动/玩家动作/调色板/NMI/现行旧核心一致性与历史 2px 记录/S1 零回归；单测覆盖范围明确、不声称有契约场景 G-S2-1），变异抽验（相位/换区/类型）；pass 后合并 master 删分支。
 
 ### Task 6：HUD 语义与真实呈现（WP-S2.6）
