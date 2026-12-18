@@ -151,7 +151,7 @@ pub enum SetupRoomStep {
     Undefined,
     /// `254`：空占位，直接进入 DrawRoom 路径。
     Placeholder,
-    /// `240..=244` 属性表命令链（`RoomNumber & 15` 决定动作）。
+    /// `240..=253` 属性表命令链入口（`240..=244` 为原版 5 项跳转表，`245..=253` 无效；`RoomNumber & 15` 决定动作）。
     AttributeCommand {
         /// 属性表行索引（`RoomNumber & 15`）。
         row: u8,
@@ -289,7 +289,7 @@ pub const ROOM_TILE_ROWS: u16 = TILE_ROWS;
 mod tests {
     use super::*;
     use crate::world::{neighbor_room, world_room_number};
-    use game_domain::{AreaId, ElevatorDestination, ElevatorPhase, RoomLayout};
+    use game_domain::{AreaId, ElevatorDestination};
 
     fn require_assets() {
         assert!(
@@ -553,17 +553,13 @@ mod tests {
             neighbor_room(3, 14, ScrollDirection::Right),
             world_room_number(4, 14)
         );
-        assert_eq!(
-            neighbor_room(3, 14, ScrollDirection::Up),
-            world_room_number(3, 13)
-        );
-        assert_eq!(
-            neighbor_room(3, 14, ScrollDirection::Down),
-            world_room_number(3, 15)
-        );
+        // 上下方向必须用 Up/Down 取值不同的坐标锁死（(3,3) 上=44、下=14）。
+        assert_eq!(neighbor_room(3, 3, ScrollDirection::Up), Some(44));
+        assert_eq!(neighbor_room(3, 3, ScrollDirection::Down), Some(14));
         assert_eq!(neighbor_room(0, 0, ScrollDirection::Left), None);
         assert_eq!(neighbor_room(0, 0, ScrollDirection::Up), None);
         assert_eq!(neighbor_room(31, 0, ScrollDirection::Right), None);
+        assert_eq!(neighbor_room(0, 31, ScrollDirection::Down), None);
     }
 
     #[test]
@@ -590,13 +586,23 @@ mod tests {
     }
 
     #[test]
-    fn elevation_destination_default_phase_is_empty_and_unused() {
-        // 文档性断言：房间内容不初始化电梯相位（由门/电梯任务接管）。
-        let room = RoomState::load(0, 9, 3, 14, ScrollDirection::Left).expect("start room");
-        assert!(room.elevators.is_empty());
-        assert_eq!(ElevatorPhase::Empty as u8, 0);
-        // 防止未使用导入警告（RoomLayout 类型在签名字段中）。
-        let layout: &RoomLayout = &room.layout;
-        assert_eq!(layout.palette, layout.palette);
+    fn all_shipped_room_streams_parse_with_expected_terminators() {
+        require_assets();
+        let mut total = 0usize;
+        let mut without_fd = 0usize;
+        for area in 0..5u8 {
+            let streams = assets::room_streams(area).expect("area room streams");
+            for stream in streams {
+                let (room, consumed) = game_data::parse_room(stream).expect("room stream parsed");
+                assert_eq!(consumed, stream.len(), "area {area} room {total}");
+                assert_eq!(room.tail.last(), Some(&game_data::ROOM_END));
+                if room.tail == [game_data::ROOM_END] {
+                    without_fd += 1;
+                }
+                total += 1;
+            }
+        }
+        assert_eq!(total, 193);
+        assert_eq!(without_fd, 27);
     }
 }

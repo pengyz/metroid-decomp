@@ -300,6 +300,22 @@ mod tests {
     }
 
     #[test]
+    fn tick_writes_weapon_destroyed_tiles_back_to_room_layout() {
+        let mut sim = require_sim();
+        let before = *sim.room_layout().cell(16, 24).expect("起始房 (16,24) 格");
+        assert!(!before.passable, "前置：目标格应为阻挡瓦");
+        // 直接向武器系统注入已破坏瓦坐标，验证 tick 写回当前房间格。
+        sim.weapons.destroyed_tiles.push((16, 24));
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim.room_state().layout.is_passable(16, 24));
+        assert_eq!(
+            sim.room_state().layout.cell(16, 24).expect("格").tile.tile,
+            u16::from(crate::content::FILL_TILE)
+        );
+        assert_eq!(sim.room_state().destroyed_tiles, vec![(16, 24)]);
+    }
+
+    #[test]
     fn case_001_title_to_game_matches_oracle_timeline() {
         let mut sim = require_sim();
         let mut events_at: Vec<(u32, Vec<GameEvent>)> = Vec::new();
