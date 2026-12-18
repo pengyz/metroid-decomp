@@ -3,7 +3,7 @@
 
 use game_data::assets;
 
-use super::ai::{run_ai, AiOutcome};
+use super::ai::{run_ai, AiOutcome, AiTail};
 use super::animation::{
     advance_enemy_animation, init_active_anim_index, init_resting_anim_index, update_data1f,
 };
@@ -85,15 +85,19 @@ fn finish_ai_tail(
     pre_ai_status: u8,
     outcome: AiOutcome,
 ) -> Result<(), EnemyRunError> {
-    if !outcome.enters_decide {
-        return Ok(());
-    }
+    let tail = match outcome.tail {
+        AiTail::Skip => return Ok(()),
+        AiTail::Decide => decide_tail(pre_ai_status),
+        AiTail::NoMove => CommonTail::NoMove,
+        AiTail::NoMoveNoAnim => CommonTail::NoMoveNoAnim,
+        AiTail::Full => CommonTail::Full,
+    };
     finish_tail(
         area,
         slot,
         ctx,
         slot_id as u8,
-        decide_tail(pre_ai_status),
+        tail,
         outcome.active_anim_delay,
         outcome.resting_anim_delay,
     )
@@ -279,10 +283,6 @@ fn remove_if_in_lava(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
     }
 }
 
-fn run_ai_checked(area: u8, slot: &mut EnemySlot) -> Result<AiOutcome, EnemyRunError> {
-    run_ai(area, slot.enemy_type, slot)
-}
-
 /// 执行单个槽的一个帧（七态分派 + 公共尾件），`pre_ai_status` 是分派前快照。
 pub fn update_slot(
     pool: &mut EnemyPool,
@@ -291,7 +291,12 @@ pub fn update_slot(
     pre_ai_status: u8,
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
-    let slot = &mut pool.enemies[slot_id];
+    let EnemyPool {
+        enemies,
+        skree_projectiles,
+        ..
+    } = pool;
+    let slot = &mut enemies[slot_id];
     match pre_ai_status {
         0 => Ok(()),
         1 => {
@@ -307,7 +312,7 @@ pub fn update_slot(
                     try_becoming_active(area, slot, ctx)?;
                 }
             }
-            let outcome = run_ai_checked(area, slot)?;
+            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         2 => {
@@ -322,11 +327,11 @@ pub fn update_slot(
                     remove_if_in_lava(slot, ctx);
                 }
             }
-            let outcome = run_ai_checked(area, slot)?;
+            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         3 => {
-            let outcome = run_ai_checked(area, slot)?;
+            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         4 => {

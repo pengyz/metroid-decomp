@@ -9,6 +9,22 @@ use game_data::assets;
 use super::state::{EnemyRunError, EnemySlot};
 use super::{visibility::is_object_visible, EnemyFrameContext};
 
+/// 单像素移动结果；`Wrapped` 对应原版 `$00=1`（屏幕边界回绕失败），
+/// `Blocked` 对应 `$00=0`（瓦片阻挡）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnePixelOutcome {
+    Moved,
+    Blocked,
+    Wrapped,
+}
+
+impl OnePixelOutcome {
+    #[must_use]
+    pub fn is_moved(self) -> bool {
+        matches!(self, Self::Moved)
+    }
+}
+
 fn first_bg_point_x(pos_x: u8, dist_x: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
     let col = pos_x.wrapping_sub(dist_x);
     let negative = dist_x & 128 != 0;
@@ -307,7 +323,7 @@ fn move_failed_horizontal(
     }
 }
 
-fn delta_y_from_acceleration(slot: &mut EnemySlot) -> i8 {
+pub fn delta_y_from_acceleration(slot: &mut EnemySlot) -> i8 {
     let accel = slot.accel_y;
     let mut sub = slot.union06;
     let mut sp = slot.speed_y;
@@ -334,7 +350,7 @@ fn delta_y_from_acceleration(slot: &mut EnemySlot) -> i8 {
     sp.wrapping_add(i8::from(carry))
 }
 
-fn delta_x_from_acceleration(slot: &mut EnemySlot) -> i8 {
+pub fn delta_x_from_acceleration(slot: &mut EnemySlot) -> i8 {
     let accel = slot.accel_x;
     let mut sub = slot.speed_subpixel_x;
     let t = u16::from(sub).wrapping_add(accel as i8 as i16 as u16);
@@ -485,86 +501,90 @@ fn decode_y_string(
     (0, false)
 }
 
-fn enemy_move_one_pixel_up(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+pub fn enemy_move_one_pixel_up(
+    slot: &mut EnemySlot,
+    ctx: &EnemyFrameContext<'_>,
+) -> OnePixelOutcome {
     let y = slot.y;
     if y.wrapping_sub(slot.radius_y) & 7 == 0 && !enemy_check_move_up(slot, ctx) {
-        return false;
+        return OnePixelOutcome::Blocked;
     }
-    let mut next_y = y;
     if y == 0 {
-        let mut wrapped = 240u8;
         if ctx.scroll_direction.code() < 2 {
             if ctx.scroll_y == 0 {
-                return false;
+                return OnePixelOutcome::Wrapped;
             }
             if other_name_table_index(slot.hi, ctx.name_table_control) == 0 {
-                return false;
+                return OnePixelOutcome::Wrapped;
             }
             slot.hi ^= 1;
         }
-        wrapped = wrapped.wrapping_sub(1);
-        next_y = wrapped;
+        slot.y = 239;
     } else {
-        next_y = y.wrapping_sub(1);
+        slot.y = y.wrapping_sub(1);
     }
-    slot.y = next_y;
-    if next_y == slot.radius_y {
+    if slot.y == slot.radius_y {
         let ok = ctx.scroll_y != 0 && other_name_table_index(slot.hi, ctx.name_table_control) != 0;
         if !ok {
             slot.y = y;
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
     }
     if slot.data05 & 128 == 0 {
         slot.jump_displacement = slot.jump_displacement.wrapping_add(1);
     }
-    true
+    OnePixelOutcome::Moved
 }
 
-fn enemy_move_one_pixel_down(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+pub fn enemy_move_one_pixel_down(
+    slot: &mut EnemySlot,
+    ctx: &EnemyFrameContext<'_>,
+) -> OnePixelOutcome {
     let y = slot.y;
     if y.wrapping_add(slot.radius_y) & 7 == 0 && !enemy_check_move_down(slot, ctx) {
-        return false;
+        return OnePixelOutcome::Blocked;
     }
-    let next_y = if y == 239 {
+    if y == 239 {
         if ctx.scroll_direction.code() < 2 {
             if ctx.scroll_y == 0 {
-                return false;
+                return OnePixelOutcome::Wrapped;
             }
             if other_name_table_index(slot.hi, ctx.name_table_control) != 0 {
-                return false;
+                return OnePixelOutcome::Wrapped;
             }
             slot.hi ^= 1;
         }
-        255u8.wrapping_add(1)
+        slot.y = 0;
     } else {
-        y.wrapping_add(1)
-    };
-    slot.y = next_y;
-    if next_y.wrapping_add(slot.radius_y) == 239 {
+        slot.y = y.wrapping_add(1);
+    }
+    if slot.y.wrapping_add(slot.radius_y) == 239 {
         let ok = ctx.scroll_y != 0 && other_name_table_index(slot.hi, ctx.name_table_control) == 0;
         if !ok {
             slot.y = y;
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
     }
     if slot.data05 & 128 == 0 {
         slot.jump_displacement = slot.jump_displacement.wrapping_sub(1);
     }
-    true
+    OnePixelOutcome::Moved
 }
 
-fn enemy_move_one_pixel_left(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+pub fn enemy_move_one_pixel_left(
+    slot: &mut EnemySlot,
+    ctx: &EnemyFrameContext<'_>,
+) -> OnePixelOutcome {
     let x = slot.x;
     if x.wrapping_sub(slot.radius_x) & 7 == 0 && !enemy_check_move_left(slot, ctx) {
-        return false;
+        return OnePixelOutcome::Blocked;
     }
     if x == 0 && ctx.scroll_direction.code() >= 2 {
         if ctx.scroll_x == 0 {
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
         if other_name_table_index(slot.hi, ctx.name_table_control) == 0 {
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
         slot.hi ^= 1;
     }
@@ -574,26 +594,29 @@ fn enemy_move_one_pixel_left(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) 
         let ok = ctx.scroll_x != 0 && other_name_table_index(slot.hi, ctx.name_table_control) != 0;
         if !ok {
             slot.x = x;
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
     }
     if slot.data05 & 128 != 0 {
         slot.jump_displacement = slot.jump_displacement.wrapping_add(1);
     }
-    true
+    OnePixelOutcome::Moved
 }
 
-fn enemy_move_one_pixel_right(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+pub fn enemy_move_one_pixel_right(
+    slot: &mut EnemySlot,
+    ctx: &EnemyFrameContext<'_>,
+) -> OnePixelOutcome {
     let x = slot.x;
     if x.wrapping_add(slot.radius_x) & 7 == 0 && !enemy_check_move_right(slot, ctx) {
-        return false;
+        return OnePixelOutcome::Blocked;
     }
     let next_x = x.wrapping_add(1);
     slot.x = next_x;
     if next_x == 0 && ctx.scroll_direction.code() >= 2 {
         if ctx.scroll_x == 0 || other_name_table_index(slot.hi, ctx.name_table_control) != 0 {
             slot.x = x;
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
         slot.hi ^= 1;
     }
@@ -601,13 +624,13 @@ fn enemy_move_one_pixel_right(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>)
         let ok = ctx.scroll_x != 0 && other_name_table_index(slot.hi, ctx.name_table_control) == 0;
         if !ok {
             slot.x = x;
-            return false;
+            return OnePixelOutcome::Wrapped;
         }
     }
     if slot.data05 & 128 != 0 {
         slot.jump_displacement = slot.jump_displacement.wrapping_sub(1);
     }
-    true
+    OnePixelOutcome::Moved
 }
 
 fn apply_axis(
@@ -621,13 +644,13 @@ fn apply_axis(
     let force_attributes = enemy_force_attributes(area, slot);
     let qty = delta.unsigned_abs();
     for _ in 0..qty {
-        let ok = match (vertical, delta < 0) {
+        let outcome = match (vertical, delta < 0) {
             (true, true) => enemy_move_one_pixel_up(slot, ctx),
             (true, false) => enemy_move_one_pixel_down(slot, ctx),
             (false, true) => enemy_move_one_pixel_left(slot, ctx),
             (false, false) => enemy_move_one_pixel_right(slot, ctx),
         };
-        if !ok {
+        if !outcome.is_moved() {
             if vertical {
                 move_failed_vertical(slot, delta < 0, facing_bits, force_attributes);
             } else {
@@ -636,6 +659,73 @@ fn apply_axis(
             break;
         }
     }
+}
+
+/// `ApplySpeedToPosition 07:FD8F` 的拆分版本：只计算 `(ok, ny, nx, hi)`，不写回槽。
+#[must_use]
+pub fn apply_speed_to_position_parts(
+    slot: &EnemySlot,
+    dy: i8,
+    dx: i8,
+    ctx: &EnemyFrameContext<'_>,
+) -> (bool, u8, u8, u8) {
+    let horizontal = ctx.scroll_direction.code() & 2 != 0;
+    let mut hi = slot.hi;
+    let mut ny = slot.y;
+    let mut nx = slot.x;
+    if dy != 0 {
+        let (v, carry) = slot.y.overflowing_add(dy as u8);
+        ny = v;
+        if dy > 0 {
+            if carry || ny >= 240 {
+                ny = ny.wrapping_add(16);
+                if horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        } else if !carry {
+            ny = ny.wrapping_sub(16);
+            if horizontal {
+                return (false, ny, nx, hi);
+            }
+            hi = hi.wrapping_add(1);
+        }
+    }
+    if dx != 0 {
+        let (v, carry) = slot.x.overflowing_add(dx as u8);
+        nx = v;
+        if dx > 0 {
+            if carry {
+                if !horizontal {
+                    return (false, ny, nx, hi);
+                }
+                hi = hi.wrapping_add(1);
+            }
+        } else if !carry {
+            if !horizontal {
+                return (false, ny, nx, hi);
+            }
+            hi = hi.wrapping_add(1);
+        }
+    }
+    (true, ny, nx, hi)
+}
+
+/// `ApplySpeedToPosition 07:FD8F`：成功时一次性写回坐标与名表，失败不写回。
+pub fn apply_speed_to_position(
+    slot: &mut EnemySlot,
+    dy: i8,
+    dx: i8,
+    ctx: &EnemyFrameContext<'_>,
+) -> bool {
+    let (ok, ny, nx, hi) = apply_speed_to_position_parts(slot, dy, dx, ctx);
+    if ok {
+        slot.y = ny;
+        slot.x = nx;
+        slot.hi = hi;
+    }
+    ok
 }
 
 /// 公共移动 `EnemyMove 07:F8058` 的语义实现。
@@ -870,7 +960,10 @@ mod tests {
         slot.y = 0;
         slot.hi = 0;
         slot.data05 = 0;
-        assert!(enemy_move_one_pixel_up(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_up(&mut slot, &c),
+            OnePixelOutcome::Moved
+        );
         assert_eq!(slot.y, 239);
         assert_eq!(slot.hi, 1);
         assert_eq!(slot.jump_displacement, 1);
@@ -885,7 +978,10 @@ mod tests {
         slot.y = 239;
         slot.hi = 1;
         slot.data05 = 128;
-        assert!(enemy_move_one_pixel_down(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_down(&mut slot, &c),
+            OnePixelOutcome::Moved
+        );
         assert_eq!(slot.y, 0);
         assert_eq!(slot.hi, 1);
         assert_eq!(slot.jump_displacement, 0);
@@ -902,7 +998,10 @@ mod tests {
         slot.x = 9;
         slot.radius_x = 8;
         slot.hi = 1;
-        assert!(!enemy_move_one_pixel_left(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_left(&mut slot, &c),
+            OnePixelOutcome::Wrapped
+        );
         assert_eq!(slot.x, 9);
     }
 
@@ -917,7 +1016,10 @@ mod tests {
         slot.x = 0;
         slot.radius_x = 0;
         slot.hi = 0;
-        assert!(enemy_move_one_pixel_left(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_left(&mut slot, &c),
+            OnePixelOutcome::Moved
+        );
         assert_eq!(slot.x, 255);
         assert_eq!(slot.hi, 1);
     }
@@ -932,7 +1034,10 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 255;
         slot.hi = 0;
-        assert!(!enemy_move_one_pixel_right(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_right(&mut slot, &c),
+            OnePixelOutcome::Wrapped
+        );
         assert_eq!(slot.x, 255);
         assert_eq!(slot.hi, 0);
     }
@@ -1055,13 +1160,19 @@ mod tests {
         slot.x = 250;
         slot.radius_x = 4;
         slot.hi = 0; // other = (0 ^ 0) & 1 = 0
-        assert!(enemy_move_one_pixel_right(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_right(&mut slot, &c),
+            OnePixelOutcome::Moved
+        );
         assert_eq!(slot.x, 251);
         let mut slot = EnemySlot::default();
         slot.x = 250;
         slot.radius_x = 4;
         slot.hi = 1; // other = 1 -> fail and restore
-        assert!(!enemy_move_one_pixel_right(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_right(&mut slot, &c),
+            OnePixelOutcome::Wrapped
+        );
         assert_eq!(slot.x, 250);
     }
 
@@ -1075,7 +1186,10 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.y = 9;
         slot.radius_y = 8;
-        assert!(!enemy_move_one_pixel_up(&mut slot, &c));
+        assert_eq!(
+            enemy_move_one_pixel_up(&mut slot, &c),
+            OnePixelOutcome::Wrapped
+        );
         assert_eq!(slot.y, 9);
     }
 
