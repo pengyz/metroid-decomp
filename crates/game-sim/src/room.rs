@@ -51,6 +51,11 @@ pub struct RoomState {
     pub palette_change: Option<ScrollDirection>,
     /// 已被破坏的可炸瓦（列, 行；按发现顺序去重，重载清空）。
     pub destroyed_tiles: Vec<(u8, u8)>,
+    /// 另一显示页的房间格（滚屏切入邻房但玩家尚未越过页边界时）。
+    /// `layout` 始终是玩家当前所在页；“已加载的目标房间”由 `room` 字段表示。
+    pub other_layout: Option<RoomLayout>,
+    /// 当前 `layout` 对应的显示页（0/1，由玩家绝对像素 x 的 256 边界奇偶决定）。
+    pub active_page: u8,
 }
 
 impl RoomState {
@@ -103,7 +108,52 @@ impl RoomState {
             elevators,
             palette_change,
             destroyed_tiles: Vec::new(),
+            other_layout: None,
+            active_page: 0,
         })
+    }
+
+    /// 在当前房间的另一显示页装载邻房内容（滚屏边界成功时由 `Sim` 调用）。
+    ///
+    /// `layout`（当前页）保持不变；`room` 标识更新为目标房号，目标房格存入
+    /// `other_layout` 等待玩家越过显示页边界后由 [`Self::activate_page`] 切换。
+    /// 解析失败时返回 `false` 且不改动任何字段。
+    pub fn load_neighbor(
+        &mut self,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        direction: ScrollDirection,
+    ) -> bool {
+        let Some(next) = Self::load(self.area.raw(), room, map_x, map_y, direction) else {
+            return false;
+        };
+        self.room = room;
+        self.other_layout = Some(next.layout);
+        true
+    }
+
+    /// 玩家显示页变化时切换当前活动房间格（两页互换）。
+    ///
+    /// 返回 `true` 表示发生了页切换；若目标页尚无已加载内容则返回 `false` 并保持不变。
+    pub fn activate_page(&mut self, page: u8) -> bool {
+        let page = page & 1;
+        if page == self.active_page {
+            return false;
+        }
+        let Some(other) = self.other_layout.take() else {
+            return false;
+        };
+        let previous = std::mem::replace(&mut self.layout, other);
+        self.other_layout = Some(previous);
+        self.active_page = page;
+        true
+    }
+
+    /// 当前活动显示页。
+    #[must_use]
+    pub const fn active_page(&self) -> u8 {
+        self.active_page
     }
 
     /// 以相同房间/地图坐标重新载入内容（清空临时破坏覆写）。
@@ -604,5 +654,45 @@ mod tests {
         }
         assert_eq!(total, 193);
         assert_eq!(without_fd, 27);
+    }
+
+    #[test]
+    fn load_neighbor_keeps_active_layout_until_page_switch() {
+        require_assets();
+        let header = assets::area_header(0);
+        let start = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
+            .expect("起始房应能加载");
+        let right_room =
+            world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
+        let expected_next = RoomState::load(
+            0,
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            ScrollDirection::Right,
+        )
+        .expect("右邻房应能加载");
+        let start_layout = start.layout.clone();
+        let mut state = start;
+        assert!(state.load_neighbor(
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            ScrollDirection::Right
+        ));
+        assert_eq!(
+            state.key(),
+            game_domain::RoomKey::new(AreaId::from_raw(0), right_room)
+        );
+        assert_eq!(state.layout, start_layout, "页切换前活动碰撞仍用当前页");
+        assert_eq!(state.other_layout.as_ref(), Some(&expected_next.layout));
+        assert_eq!(state.active_page(), 0);
+        assert!(!state.activate_page(0), "同页不切换");
+        assert!(state.activate_page(1), "玩家越过页边界后切到邻房页");
+        assert_eq!(state.layout, expected_next.layout);
+        assert_eq!(state.other_layout.as_ref(), Some(&start_layout));
+        assert_eq!(state.active_page(), 1);
+        assert!(state.activate_page(0), "可切回上一页");
+        assert_eq!(state.layout, start_layout);
     }
 }

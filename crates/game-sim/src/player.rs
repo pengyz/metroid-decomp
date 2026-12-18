@@ -14,6 +14,7 @@ use game_domain::{
     RoomLayout,
 };
 
+use crate::scroll::ScrollState;
 /// 水平加速度（Q8.8/256 单位）。
 pub const RUN_ACCEL: i8 = 48;
 /// 地面最大速度源（限幅 = 16 × 24 / 256 = 1.5 px/tick）。
@@ -183,6 +184,8 @@ pub struct Player {
     /// 仍用 15、帧末写球帧 8，T+2 起物理用 8；起身探测临时 +8（16）仅本 tick 生效。
     radius_y: u8,
     physics_active: bool,
+    /// 玩家所在页的滚屏/相机状态（由 `Sim` 每 tick 同步；独立单测默认为起始状态）。
+    scroll: ScrollState,
     velocity_x: Fixed,
     velocity_y: Fixed,
     accel_x: i8,
@@ -221,6 +224,7 @@ impl Player {
             on_elevator: false,
             radius_y: HALF_HEIGHT,
             physics_active: false,
+            scroll: ScrollState::default(),
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             accel_x: 0,
@@ -246,6 +250,16 @@ impl Player {
     }
 
     /// 重置为新生命初态（`reset_to_new_life` 语义：`SamusInit`+`SamusIntro`→`sa_Begin`）。
+    /// 设置滚屏状态（`Sim` 在每 tick 进入玩家物理前同步波口/相机运行态）。
+    pub fn set_scroll_state(&mut self, scroll: ScrollState) {
+        self.scroll = scroll;
+    }
+
+    /// 当前滚屏状态（只读）。
+    pub fn scroll_state(&self) -> &ScrollState {
+        &self.scroll
+    }
+
     pub fn reset_to_new_life(&mut self) {
         *self = Self::new_ready();
     }
@@ -1067,6 +1081,8 @@ impl Player {
         {
             return false;
         }
+        // 旧 `MoveSamusRight`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
+        self.scroll.on_right_pixel(self.position.x);
         self.position.x += 1;
         true
     }
@@ -1078,6 +1094,8 @@ impl Player {
         {
             return false;
         }
+        // 旧 `MoveSamusLeft`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
+        self.scroll.on_left_pixel(self.position.x);
         self.position.x -= 1;
         true
     }

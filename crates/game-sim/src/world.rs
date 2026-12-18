@@ -8,6 +8,7 @@ use game_domain::{
 };
 
 use crate::content::{START_AREA, START_ROOM};
+use crate::scroll::ScrollRuntime;
 
 /// 世界图列数（1 列 = 一张房间名表所在柱）。
 pub const WORLD_MAP_COLUMNS: u8 = 32;
@@ -83,6 +84,8 @@ pub struct WorldState {
     pub elevator: ElevatorState,
     /// HUD 语义状态。
     pub hud: Hud,
+    /// 滚屏运行态（除 `viewport` 外的相机运行态；Task 3 起由 `Sim` 维护）。
+    pub scroll: ScrollRuntime,
 }
 
 impl WorldState {
@@ -97,6 +100,7 @@ impl WorldState {
             door: None,
             elevator: ElevatorState::new(ElevatorDestination::Area(area)),
             hud: Hud::default(),
+            scroll: ScrollRuntime::new(ScrollDirection::Left),
         }
     }
 }

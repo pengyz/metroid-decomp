@@ -15,6 +15,7 @@ use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::room::RoomState;
+use crate::scroll::ScrollState;
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
 
@@ -108,6 +109,31 @@ impl Sim {
         &self.world
     }
 
+    /// 当前视野横向像素偏移（`world.scroll_x` 投影源）。
+    pub fn scroll_x(&self) -> u8 {
+        self.world.viewport.scroll_x
+    }
+
+    /// 当前视野纵向像素偏移（`world.scroll_y` 投影源）。
+    pub fn scroll_y(&self) -> u8 {
+        self.world.viewport.scroll_y
+    }
+
+    /// 当前世界图横向坐标（`world.map_x` 投影源）。
+    pub fn map_x(&self) -> u8 {
+        self.world.viewport.map_x
+    }
+
+    /// 当前世界图纵向坐标（`world.map_y` 投影源）。
+    pub fn map_y(&self) -> u8 {
+        self.world.viewport.map_y
+    }
+
+    /// 当前滚动方向（`world.scroll_direction` 投影源）。
+    pub fn scroll_direction(&self) -> game_domain::ScrollDirection {
+        self.world.viewport.direction
+    }
+
     /// 当前 3 个投射物槽（只读）。
     pub fn projectiles(&self) -> &[Projectile; 3] {
         &self.weapons.projectiles
@@ -145,6 +171,7 @@ impl Sim {
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
+        let mut scroll_after_tick: Option<ScrollState> = None;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
         // ② 投射物更新先于玩家 tick：本 tick 新生成的弹不会在本 tick 移动。
@@ -184,6 +211,11 @@ impl Sim {
                 self.intro_lock_remaining -= 1;
             } else if let Some(player) = self.player.as_mut() {
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
+                // 滚屏/相机状态在本 tick 物理前同步（独立 Player 单测使用默认状态）。
+                player.set_scroll_state(ScrollState::from_parts(
+                    self.world.viewport,
+                    self.world.scroll.clone(),
+                ));
                 let player_tick = player.tick(&intent, &self.room.layout);
                 let mut player_events = player_tick.events;
                 // ④ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
@@ -208,13 +240,39 @@ impl Sim {
                     };
                     push_event(&mut events, mapped);
                 }
+                // ⑦ 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
+                scroll_after_tick = Some(player.scroll_state().clone());
             }
+        }
+        if let Some(scroll) = scroll_after_tick {
+            self.apply_scroll_after_tick(scroll);
         }
 
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
         self.prev_held = held;
         self.tick_count += 1;
         events
+    }
+
+    /// 回写玩家物理内的滚屏结果：视口/运行态、邻房加载、玩家显示页切换。
+    fn apply_scroll_after_tick(&mut self, scroll: ScrollState) {
+        self.world.viewport = scroll.viewport;
+        self.world.scroll = scroll.runtime;
+        if let Some(room) = self.world.scroll.pending_room.take() {
+            let area = self.world.area;
+            let viewport = self.world.viewport;
+            if self
+                .room
+                .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction)
+            {
+                self.world.room = Some(game_domain::RoomKey::new(area, room));
+            }
+        }
+        if let Some(player) = self.player.as_ref() {
+            // 玩家绝对像素 x 的 256 边界奇偶决定所在显示页（旧 hi 页语义投影）。
+            let page = ((player.position.x >> 8) & 1) as u8;
+            self.room.activate_page(page);
+        }
     }
 }
 
@@ -245,7 +303,7 @@ fn push_event(events: &mut Vec<GameEvent>, event: GameEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{DamageSource, PlayerAction, Position, ProjectileState};
+    use game_domain::{AreaId, DamageSource, PlayerAction, Position, ProjectileState};
 
     fn require_sim() -> Sim {
         Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
@@ -705,5 +763,74 @@ mod tests {
             .projectiles()
             .iter()
             .all(|projectile| projectile.state == ProjectileState::Empty));
+    }
+
+    #[test]
+    fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
+        let mut sim = require_sim();
+        // 开场：f310/f350 START → f351 Game → f362 player → f802 控制解锁。
+        for tick in 1..=801u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = tick_with(&mut sim, held);
+        }
+        let header = game_data::assets::area_header(0);
+        let start_map = (sim.map_x(), sim.map_y());
+        assert_eq!(start_map, (header.map_x, header.map_y));
+        let start_layout = sim.room_layout().clone();
+        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
+            .expect("起始房右邻房必须存在");
+        let expected_next = RoomState::load(
+            0,
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            game_domain::ScrollDirection::Right,
+        )
+        .expect("右邻房应能加载");
+
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
+        let mut reached_scroll = false;
+        let mut reached_swap = false;
+        for _ in 0..800u32 {
+            let _ = tick_with(&mut sim, right);
+            let player = sim.player().expect("玩家应存在");
+            if sim.scroll_x() > 0 && !reached_scroll {
+                reached_scroll = true;
+                assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
+                assert_eq!(sim.map_x(), header.map_x + 1);
+                assert_eq!(
+                    sim.world().room,
+                    Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
+                );
+                assert_eq!(
+                    sim.room_layout(),
+                    &start_layout,
+                    "页边界前玩家仍在旧房页碰撞"
+                );
+                assert_eq!(sim.room_state().layout, start_layout);
+            }
+            if player.position.x >= 256 && !reached_swap {
+                reached_swap = true;
+                // 玩家绝对 x 越过 256 后进入邻房显示页，活动碰撞/房间格切到邻房。
+                assert_eq!(sim.room_state().active_page(), 1);
+                assert_eq!(sim.room_layout(), &expected_next.layout);
+                assert!(sim.scroll_x() > 0);
+            }
+            if reached_scroll && reached_swap {
+                break;
+            }
+        }
+        assert!(reached_scroll, "右行应触发滚屏并加载右邻房");
+        assert!(reached_swap, "继续右行越过 256 像素后应切换显示页");
     }
 }

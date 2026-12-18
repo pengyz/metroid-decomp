@@ -8,6 +8,7 @@ pub mod input;
 pub mod player;
 pub mod projectile;
 pub mod room;
+pub mod scroll;
 pub mod sim;
 pub mod weapons;
 pub mod world;
