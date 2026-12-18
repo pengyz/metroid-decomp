@@ -91,7 +91,7 @@
 - [x] Step 1：建分支、读旧 `camera/scroll`/`update`/规格；写失败测试：相机不变量、右/左横向滚与名表列流、世界图邻格切房与 0xFF 回退、竖向滚动/`ScrollDoor` 路径（受控触发相机/视口边界；门状态机与 `L8B6D` 完整门路径测试归 Task4，本 Task 只测相机/视口对竖向滚的响应与边界）、S1 初始房/前 960 帧无回归；对照现行旧核心/ROM（不写修前缺陷基线）。
 - [x] Step 2：实现滚屏/相机/世界切换；更新 `Sim` 世界状态与 Player/WeaponSystem 坐标/碰撞集成（若需要范围拦截/场景切换语义按旧核心）；不实现敌人/音频/道具；测试精确 tick/字段。
 - [x] Step 3：跑测试/`gates/cli.py check`、strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 3 滚屏、相机与世界图房间切换`；必要时更新 finding/plan。
-- [ ] Step 4：派 `v-wp27-scroll` 独立复核（旧核心/ROM 证据、列流/名表/邻格切换/不变量、s1 回归、边界）；pass 后合并 master 删分支再 Task4。
+- [x] Step 4：派 `v-wp27-scroll` 独立复核（旧核心/ROM 证据、列流/名表/邻格切换/不变量、s1 回归、边界）；pass 后合并 master 删分支再 Task4。
 
 ### Task 4：门系统与门滚屏过渡（WP-S2.4）
 
