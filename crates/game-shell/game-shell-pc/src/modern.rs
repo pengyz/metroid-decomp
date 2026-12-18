@@ -451,6 +451,29 @@ fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
 /// 按旧对象精灵帧流（`ObjDrawFrame`）解码指定动画首帧的精灵元组。
 /// `screen_x`/`screen_y` 为旧周 `u8` 屏幕坐标，`$FC` 偏移按旧语义做字节回绕。
 fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    frame_sprites_with_override(frame_id, screen_x, screen_y, None)
+}
+
+/// 旧 `DrawDoor` 的 `ObjectCntrl` 覆盖形：类型调色板（红 0/蓝 1/导弹 2）|
+/// MSB 标记 | 优先级（BG 后）| 槽位镜像位（`(slot&0x10)^0x10`：槽 0/32 镜像）。
+fn door_object_control(door: &game_sim::door::DoorRuntime) -> u8 {
+    let palette = match door.kind {
+        game_domain::DoorKind::Red => 0,
+        game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
+        game_domain::DoorKind::Missile => 2,
+    };
+    let mirror = ((door.slot & 16) ^ 16) & 16;
+    palette | 128 | 32 | mirror
+}
+
+/// 按旧 `ObjDrawFrame` 解码帧流，`obj_cntrl` 为 `Some` 且 MSB=1 时应用
+/// `ObjectCntrl` 属性覆盖（`attr=(ctrl&0xC0)|(obj_cntrl&0x7F)`、bit4 追加水平镜像）。
+fn frame_sprites_with_override(
+    frame_id: usize,
+    screen_x: u8,
+    screen_y: u8,
+    obj_cntrl: Option<u8>,
+) -> Vec<Sprite> {
     let data = game_data::assets::sprite_data();
     if frame_id >= 252 {
         return Vec::new();
@@ -462,7 +485,16 @@ fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
         return Vec::new();
     };
     let ctrl = sprite_blob(fptr);
-    let mut attr = ((ctrl >> 4) & 3) | (ctrl & 192) | 32;
+    let mut attr = if let Some(obj) = obj_cntrl.filter(|o| o & 128 != 0) {
+        (ctrl & 192) | (obj & 127)
+    } else {
+        ((ctrl >> 4) & 3) | (ctrl & 192) | 32
+    };
+    let mirror = if obj_cntrl.is_some_and(|o| o & 16 != 0) {
+        64u8
+    } else {
+        0
+    };
     let mut frame_i: u16 = 3;
     let mut place_i: u16 = 0;
     let Some(place_ptr) = read_u16_le(
@@ -487,14 +519,15 @@ fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
                 ctrl,
                 false,
             );
+            let final_attr = attr ^ mirror;
             out.push(Sprite {
                 x: i32::from(sx.wrapping_add(dx as u8)),
                 y: i32::from(sy.wrapping_add(dy as u8)),
                 tile: u16::from(b),
-                palette: attr & 3,
-                flip_horizontal: attr & 64 != 0,
-                flip_vertical: attr & 128 != 0,
-                priority: attr & 32 == 0,
+                palette: final_attr & 3,
+                flip_horizontal: final_attr & 64 != 0,
+                flip_vertical: final_attr & 128 != 0,
+                priority: final_attr & 32 == 0,
             });
             place_i += 2;
             frame_i += 1;
@@ -504,7 +537,8 @@ fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
             sx = sx.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 2)));
             frame_i += 3;
         } else if b == 253 {
-            attr = sprite_blob(fptr.wrapping_add(frame_i + 1));
+            let raw = sprite_blob(fptr.wrapping_add(frame_i + 1));
+            attr = game_present_nes::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
             frame_i += 2;
         } else if b == 254 {
             place_i += 2;
@@ -613,13 +647,21 @@ fn door_sprites(
         let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
             continue;
         };
-        for mut sprite in frame_sprites(usize::from(frame_id), sx as u8, sy as u8) {
+        let obj_cntrl = Some(door_object_control(door));
+        for mut sprite in
+            frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl)
+        {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
         }
     }
     out
+}
+
+/// 旧 `DrawElevator` 隔帧判定：`FrameCount` 为奇数才显示。
+fn elevator_visible_on_frame(frame_count: u32) -> bool {
+    frame_count & 1 == 1
 }
 
 /// 电梯精灵：旧 `Elevator` 对象固定 `animFrame=$23`（电梯图案帧），位置为
@@ -636,6 +678,11 @@ fn elevator_sprites(
     let Some(elevator) = sim.elevator_system().elevator.as_ref() else {
         return Vec::new();
     };
+    // 旧 `DrawElevator`（$D806）：`lda FrameCount / lsr / bcc RTS`——隔帧显示
+    // （FrameCount bit0=1 才画）。
+    if !elevator_visible_on_frame(sim.tick_count()) {
+        return Vec::new();
+    }
     let (sx, sy) = object_screen_coords(
         elevator.position_x,
         elevator.position_y,
@@ -1044,6 +1091,84 @@ mod tests {
             door_tiles >= 6,
             "第 {frames} 帧仍未投影到门关闭帧 6 个精灵，实际 {door_tiles}"
         );
+
+        // 门外观属性：按旧 DrawDoor ObjectCntrl 覆盖类型调色板与槽位镜像。
+        let scene = build_scene(&sim);
+        let visible_doors: Vec<_> = sim
+            .door_system()
+            .pages()
+            .iter()
+            .flatten()
+            .filter(|door| door.phase != 0)
+            .filter(|door| {
+                let local_x = if matches!(door.side, game_domain::DoorSide::Left) {
+                    16
+                } else {
+                    240
+                };
+                let horizontal = sim.scroll_direction().code() & 2 != 0;
+                let display_page = sim.world().scroll.display_page & 1;
+                let (sx, sy) = object_screen_coords(
+                    local_x,
+                    104,
+                    door.page,
+                    display_page,
+                    sim.scroll_x(),
+                    sim.scroll_y(),
+                    horizontal,
+                );
+                on_screen(sx, sy)
+            })
+            .collect();
+        assert!(!visible_doors.is_empty());
+        let expected: std::collections::BTreeSet<(u8, bool)> = visible_doors
+            .iter()
+            .map(|door| {
+                let palette = match door.kind {
+                    game_domain::DoorKind::Red => 0,
+                    game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
+                    game_domain::DoorKind::Missile => 2,
+                };
+                (palette, ((door.slot & 16) ^ 16) & 16 != 0)
+            })
+            .collect();
+        let observed: std::collections::BTreeSet<(u8, bool)> = scene
+            .sprites
+            .iter()
+            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0)
+            .filter(|s| matches!(s.tile, 15 | 31 | 47))
+            .map(|s| (s.palette, s.flip_horizontal))
+            .collect();
+        assert!(!observed.is_empty());
+        assert!(
+            observed.is_subset(&expected),
+            "门精灵 palette/flip 应为 {expected:?}，实际 {observed:?}"
+        );
+    }
+
+    #[test]
+    fn door_object_control_applies_palette_and_mirror() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let plain = frame_sprites(48, 100, 100);
+        assert!(!plain.is_empty());
+        for (obj_cntrl, palette) in [(129, 1), (128, 0), (130, 2)] {
+            // MSB 覆盖 + 优先级（BG 后），无镜像位。
+            let sprites = frame_sprites_with_override(48, 100, 100, Some(obj_cntrl | 32));
+            assert!(!sprites.is_empty());
+            assert!(
+                sprites.iter().all(|s| s.palette == palette && !s.priority),
+                "ObjectCntrl={obj_cntrl:#x} 应全部使用类型调色板与 BG 后优先级"
+            );
+        }
+        // ObjectCntrl bit4 追加水平镜像（attr ^= 0x40）。
+        let base = frame_sprites_with_override(48, 100, 100, Some(129 | 32));
+        let mirrored = frame_sprites_with_override(48, 100, 100, Some(129 | 32 | 16));
+        assert_eq!(base.len(), mirrored.len());
+        for (b, m) in base.iter().zip(&mirrored) {
+            assert_eq!(m.flip_horizontal, !b.flip_horizontal);
+        }
     }
 
     #[test]
@@ -1121,6 +1246,93 @@ mod tests {
                 .unwrap()
                 .0
         );
+    }
+
+    #[test]
+    fn scene_palette_uses_request_not_pending_and_persists() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=362u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held });
+        }
+        sim.elevator_system_mut().palette_request = 6;
+        sim.elevator_system_mut().palette_pending = 2;
+        let mut expected = game_present_nes::present::RoomPalette::for_area(0).unwrap();
+        assert!(expected.apply_request(0, 6));
+        let mut pending_only = game_present_nes::present::RoomPalette::for_area(0).unwrap();
+        assert!(pending_only.apply_request(0, 2));
+        assert_ne!(
+            expected, pending_only,
+            "测试须区分 request 与 pending 调色板"
+        );
+
+        let mut palette = None;
+        let (scene1, _, _) = build_scene_parts(&sim, false, &mut palette);
+        assert_eq!(palette.as_ref(), Some(&expected));
+        assert_eq!(scene1.palette_background, expected.colors().0);
+        assert_eq!(scene1.palette_sprite, expected.colors().1);
+        assert_eq!(scene1.backdrop, expected.colors().2);
+
+        let (scene2, _, _) = build_scene_parts(&sim, false, &mut palette);
+        assert_eq!(palette.as_ref(), Some(&expected));
+        assert_eq!(scene2.palette_background, scene1.palette_background);
+        assert_eq!(scene2.palette_sprite, scene1.palette_sprite);
+    }
+
+    #[test]
+    fn elevator_sprites_respect_page_visibility_and_frame_parity() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=363u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held });
+        }
+        assert_eq!(sim.tick_count() & 1, 1);
+        sim.elevator_system_mut().elevator = Some(game_sim::elevator::ElevatorRuntime::new(132, 0));
+        assert!(
+            !elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty(),
+            "奇帧当前页电梯应可见"
+        );
+        // 偶帧旧 DrawElevator 不画。
+        sim.tick(&InputFrame {
+            held: Buttons::none(),
+        });
+        assert_eq!(sim.tick_count() & 1, 0);
+        assert!(elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty());
+        // 再走一帧回到奇帧；页 1 电梯在 scroll_x=0 时 x=128+256=384 不可见，
+        // scroll_x=200 时 x=184 可见。
+        sim.tick(&InputFrame {
+            held: Buttons::none(),
+        });
+        assert_eq!(sim.tick_count() & 1, 1);
+        if let Some(elevator) = sim.elevator_system_mut().elevator.as_mut() {
+            elevator.page = 1;
+        } else {
+            panic!("注入电梯丢失");
+        }
+        assert!(elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty());
+        let visited = elevator_sprites(&sim, 0, 200, 0, true, 0, 0);
+        assert!(!visited.is_empty(), "页 1 电梯在 scroll_x=200 应可见");
+        assert!(visited.iter().all(|s| s.x >= 0 && s.x < 256));
     }
 
     #[test]

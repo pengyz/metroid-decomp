@@ -21,6 +21,8 @@ const SPRITE_PATTERN_BASE: usize = 0x0000;
 /// `Sprite.tile` 的高位标记：带此位的是 8×8 小精灵（HUD），其余按既有 8×16 精灵渲染。
 pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
 
+/// 旧 `GetSpriteCntrlData`/`GetNewControlByte`：`ObjectCntrl` 的 MSB 覆盖形。
+pub use crate::oam_impl::new_ctrl_byte;
 /// 精灵帧流位件位移解码（翻转位按 16 像素镜像）；供语义呈现适配层复用。
 pub use crate::oam_impl::place_disp as sprite_placement_delta;
 

@@ -178,6 +178,11 @@ impl Sim {
         &self.elevators
     }
 
+    /// 电梯系统可变访问（呈现/测试构造语义状态；生产逻辑仍走 `tick`）。
+    pub fn elevator_system_mut(&mut self) -> &mut ElevatorSystem {
+        &mut self.elevators
+    }
+
     /// 当前电梯阶段。
     pub fn elevator_phase(&self) -> ElevatorPhase {
         self.elevators.phase()
