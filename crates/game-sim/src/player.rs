@@ -270,6 +270,43 @@ impl Player {
         self.jump_displacement = 0;
     }
 
+    /// 当前碰撞半高（旧 `Samus.radiusY` 语义投影；滚球/起身帧时序由物理维护）。
+    pub fn collision_half_height(&self) -> u8 {
+        self.radius_y
+    }
+
+    /// 电梯启动（旧 `elev_idle` 触发）：进入 `Elevator` 动作并清除运动量。
+    pub fn begin_elevator_ride(&mut self) {
+        self.action = PlayerAction::Elevator;
+        self.stop_vertical_movement();
+        self.velocity_x = Fixed::ZERO;
+        self.accel_x = 0;
+        self.subpixel_x = 0;
+        self.subpixel_y = 0;
+        self.on_elevator = true;
+        self.physics_active = true;
+    }
+
+    /// 电梯到站（旧 `elev_stop` 的 `set_samus_stand`）：恢复可操控站立姿态，
+    /// 清水平/纵向运动量并按按住 UP 选上指姿态（`AimingUp` 或 `Standing`）。
+    pub fn finish_elevator_ride(&mut self, held: &Buttons) {
+        self.stop_vertical_movement();
+        self.velocity_x = Fixed::ZERO;
+        self.accel_x = 0;
+        self.subpixel_x = 0;
+        self.subpixel_y = 0;
+        self.jump_displacement = 0;
+        self.on_ground = true;
+        self.physics_active = true;
+        if held.up {
+            self.action = PlayerAction::AimingUp;
+            self.anim_reset = ANIM_POINT_UP;
+        } else {
+            self.action = PlayerAction::Standing;
+            self.anim_reset = ANIM_STAND;
+        }
+    }
+
     /// 碰撞点可通行瓦的门通道语义采样：仅可通行瓦（tile>=160）写入
     /// door_data：160→1、161→2、其余→0；固实瓦不写。
     fn capture_door_data(&mut self, layout: &RoomLayout) {

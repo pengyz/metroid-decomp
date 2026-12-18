@@ -47,6 +47,8 @@ pub struct RoomState {
     pub doors: Vec<RoomDoor>,
     /// 房间内容中记录的电梯（按出现顺序）。
     pub elevators: Vec<RoomElevator>,
+    /// 与 `elevators` 平行的原始类型字节（`ElevatorType`：上行位/结局/低半字节区）。
+    pub elevator_types: Vec<u8>,
     /// 特殊物品 10（调色板切换）记录的滚动方向；无则 `None`。
     pub palette_change: Option<ScrollDirection>,
     /// 已被破坏的可炸瓦（列, 行；按发现顺序去重，重载清空）。
@@ -58,6 +60,8 @@ pub struct RoomState {
     pub other_doors: Vec<RoomDoor>,
     /// 另一显示页的电梯集合（与 `other_layout` 成对存储）。
     pub other_elevators: Vec<RoomElevator>,
+    /// 与 `other_elevators` 平行的原始类型字节。
+    pub other_elevator_types: Vec<u8>,
     /// 另一显示页的调色板切换记录（与 `other_layout` 成对存储）。
     pub other_palette_change: Option<ScrollDirection>,
     /// 另一显示页被破坏的可炸瓦（与 `other_layout` 成对存储；换房不继承旧页破坏）。
@@ -93,7 +97,13 @@ impl RoomState {
 
         let mut doors = Vec::new();
         let mut elevators = Vec::new();
-        parse_room_objects(&room_def.tail, &mut doors, &mut elevators);
+        let mut elevator_types = Vec::new();
+        parse_room_objects(
+            &room_def.tail,
+            &mut doors,
+            &mut elevators,
+            &mut elevator_types,
+        );
 
         let mut palette_change = None;
         for item in assets::items(area) {
@@ -101,7 +111,10 @@ impl RoomState {
                 continue;
             }
             match item.item_type & 15 {
-                4 => elevators.push(decode_elevator_info(item.args[0])),
+                4 => {
+                    elevator_types.push(item.args[0]);
+                    elevators.push(decode_elevator_info(item.args[0]));
+                }
                 9 => doors.push(decode_door_info(item.args[0])),
                 10 => palette_change = Some(direction),
                 _ => {}
@@ -114,11 +127,13 @@ impl RoomState {
             layout,
             doors,
             elevators,
+            elevator_types,
             palette_change,
             destroyed_tiles: Vec::new(),
             other_layout: None,
             other_doors: Vec::new(),
             other_elevators: Vec::new(),
+            other_elevator_types: Vec::new(),
             other_palette_change: None,
             other_destroyed_tiles: Vec::new(),
             active_page: 0,
@@ -144,6 +159,7 @@ impl RoomState {
         self.other_layout = Some(next.layout);
         self.other_doors = next.doors;
         self.other_elevators = next.elevators;
+        self.other_elevator_types = next.elevator_types;
         self.other_palette_change = next.palette_change;
         self.other_destroyed_tiles = next.destroyed_tiles;
         true
@@ -166,6 +182,9 @@ impl RoomState {
         self.other_doors = doors;
         let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
         self.other_elevators = elevators;
+        let elevator_types =
+            std::mem::replace(&mut self.elevator_types, self.other_elevator_types.clone());
+        self.other_elevator_types = elevator_types;
         let palette = std::mem::replace(&mut self.palette_change, self.other_palette_change);
         self.other_palette_change = palette;
         let destroyed = std::mem::replace(
@@ -322,7 +341,12 @@ pub fn decode_elevator_info(info: u8) -> RoomElevator {
 /// 解析 `$FD` 之后的对象段（到 `255` 为止），只提取门与电梯。
 ///
 /// 敌人/雕像/管道记录被跳过（不生成实体）；未知类型停止解析。
-fn parse_room_objects(tail: &[u8], doors: &mut Vec<RoomDoor>, elevators: &mut Vec<RoomElevator>) {
+fn parse_room_objects(
+    tail: &[u8],
+    doors: &mut Vec<RoomDoor>,
+    elevators: &mut Vec<RoomElevator>,
+    elevator_types: &mut Vec<u8>,
+) {
     let mut index = 0usize;
     while let Some(&first) = tail.get(index) {
         if first == ROOM_END {
@@ -342,7 +366,10 @@ fn parse_room_objects(tail: &[u8], doors: &mut Vec<RoomDoor>, elevators: &mut Ve
         let info = tail.get(index + 1).copied().unwrap_or(0);
         match kind {
             2 => doors.push(decode_door_info(info)),
-            4 => elevators.push(decode_elevator_info(info)),
+            4 => {
+                elevator_types.push(info);
+                elevators.push(decode_elevator_info(info));
+            }
             _ => {}
         }
         index += stride;
@@ -645,7 +672,7 @@ mod tests {
         let tail = [1, 17, 34, 2, 161, 4, 129, 6, 7, 0, 0, 255];
         let mut doors = Vec::new();
         let mut elevators = Vec::new();
-        parse_room_objects(&tail, &mut doors, &mut elevators);
+        parse_room_objects(&tail, &mut doors, &mut elevators, &mut Vec::new());
         assert_eq!(
             doors,
             vec![RoomDoor {

@@ -7,16 +7,20 @@
 //!
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
-use game_domain::{AbilitySet, Buttons, GameEvent, InputFrame, Mode, PlayerAction, RoomLayout};
+use game_domain::{
+    AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, Mode,
+    PlayerAction, RoomLayout,
+};
 
 use crate::content::{START_AREA, START_ROOM};
 use crate::door::DoorSystem;
+use crate::elevator::ElevatorSystem;
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::room::RoomState;
-use crate::scroll::ScrollState;
+use crate::scroll::{ScrollRuntime, ScrollState};
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
 
@@ -29,6 +33,7 @@ const INTRO_LOCK_TICKS: u32 = 440;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     GameOverRequest,
+    EndingRequest,
 }
 
 /// 阶段 1/2 组合模拟内核。
@@ -40,6 +45,7 @@ pub struct Sim {
     room: RoomState,
     world: WorldState,
     doors: DoorSystem,
+    elevators: ElevatorSystem,
     weapons: WeaponSystem,
     /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
     applied_weapon_destroyed: usize,
@@ -54,7 +60,7 @@ pub struct Sim {
 impl Sim {
     /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
     pub fn new() -> Option<Self> {
-        let world = WorldState::new();
+        let mut world = WorldState::new();
         let room = RoomState::load(
             START_AREA,
             START_ROOM,
@@ -68,6 +74,8 @@ impl Sim {
             world.viewport.map_x,
             world.viewport.map_y,
         );
+        let elevators = ElevatorSystem::new(&room, world.scroll.display_page);
+        elevators.sync_world(&mut world);
         Some(Self {
             mode: Mode::Title,
             flow: TitleFlow::new(),
@@ -75,6 +83,7 @@ impl Sim {
             room,
             world,
             doors,
+            elevators,
             weapons: WeaponSystem::new(),
             applied_weapon_destroyed: 0,
             pending_mode_switch: false,
@@ -151,6 +160,26 @@ impl Sim {
         &self.doors
     }
 
+    /// 电梯系统（只读；S2 Task 5 起由 `Sim` 持有）。
+    pub fn elevator_system(&self) -> &ElevatorSystem {
+        &self.elevators
+    }
+
+    /// 当前电梯阶段。
+    pub fn elevator_phase(&self) -> ElevatorPhase {
+        self.elevators.phase()
+    }
+
+    /// 当前电梯目的地；无电梯时为 `None`。
+    pub fn elevator_destination(&self) -> Option<ElevatorDestination> {
+        self.elevators.destination()
+    }
+
+    /// 结局梯是否已登记结局请求（S5 消费；S2 只登记）。
+    pub fn ending_requested(&self) -> bool {
+        self.elevators.ending_requested
+    }
+
     /// 旧 `DoorEntryStatus` 语义投影（门过渡内部状态）。
     pub fn door_entry_status(&self) -> u8 {
         self.doors.entry_status()
@@ -178,6 +207,9 @@ impl Sim {
 
     /// 流程级结局请求（S1：死亡动画结束后的 `GameOverRequest`）。
     pub fn outcome(&self) -> Option<Outcome> {
+        if self.elevators.ending_requested {
+            return Some(Outcome::EndingRequest);
+        }
         self.player
             .as_ref()
             .filter(|player| player.game_over_requested())
@@ -199,6 +231,7 @@ impl Sim {
         let held = input.held;
         let mut events = Vec::new();
         let mut scroll_after_tick: Option<ScrollState> = None;
+        let mut pending_elevator_area: Option<game_domain::AreaId> = None;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
         // ② 投射物更新先于玩家 tick：本 tick 新生成的弹不会在本 tick 移动。
@@ -285,6 +318,14 @@ impl Sim {
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
+                // 电梯十态：本 tick 玩家物理之后推进（旧 UpdateElevator 在玩家/门链后）。
+                let mut elevator_scroll = player.scroll_state().clone();
+                self.elevators.update(player, &mut elevator_scroll, &intent);
+                player.set_scroll_state(elevator_scroll);
+                self.elevators.sync_world(&mut self.world);
+                if let Some(area) = self.elevators.take_pending_area() {
+                    pending_elevator_area = Some(area);
+                }
                 // ⑥ 事件映射并按固定顺序插入。
                 for event in player_events {
                     let mapped = match event {
@@ -302,7 +343,9 @@ impl Sim {
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
         }
-        if let Some(scroll) = scroll_after_tick {
+        if let Some(area) = pending_elevator_area {
+            self.switch_area(area);
+        } else if let Some(scroll) = scroll_after_tick {
             self.apply_scroll_after_tick(scroll);
         }
 
@@ -310,6 +353,45 @@ impl Sim {
         self.prev_held = held;
         self.tick_count += 1;
         events
+    }
+
+    /// 电梯换区：登记新区域、按区头重置视口/滚动、载入目标区当前房间并清空旧对象。
+    ///
+    /// 语义对齐旧 `elev_D8BF`（`InArea`/`CopyAreaPointers`/`DestroyEnemies`）与区域
+    /// 载入链 `more_init` 的可观察部分；音频/演出/结局流程留给 S5。
+    fn switch_area(&mut self, area: game_domain::AreaId) {
+        let raw = area.raw();
+        let header = game_data::assets::area_header(raw);
+        self.world.area = area;
+        self.world.viewport = game_domain::Viewport {
+            scroll_x: 0,
+            scroll_y: 0,
+            map_x: header.map_x,
+            map_y: header.map_y,
+            direction: game_domain::ScrollDirection::Left,
+        };
+        self.world.scroll = ScrollRuntime::new(game_domain::ScrollDirection::Left);
+        if let Some(room_no) = crate::world::world_room_number(header.map_x, header.map_y) {
+            if let Some(room) = RoomState::load(
+                raw,
+                room_no,
+                header.map_x,
+                header.map_y,
+                game_domain::ScrollDirection::Left,
+            ) {
+                self.room = room;
+                self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+                self.doors = DoorSystem::new(
+                    &self.room.doors,
+                    self.room.active_page(),
+                    header.map_x,
+                    header.map_y,
+                );
+            }
+        }
+        self.weapons = WeaponSystem::new();
+        self.applied_weapon_destroyed = 0;
+        self.elevators.sync_world(&mut self.world);
     }
 
     /// 回写玩家物理内的滚屏结果：视口/运行态、邻房加载、玩家显示页切换。
@@ -332,6 +414,7 @@ impl Sim {
                     viewport.map_x,
                     viewport.map_y,
                 );
+                self.reload_elevator_if_idle();
             }
         }
         if let Some(player) = self.player.as_ref() {
@@ -339,7 +422,20 @@ impl Sim {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
+                self.reload_elevator_if_idle();
             }
+        }
+    }
+
+    /// 普通房间切换（门/滚屏换房）后按新房间内容重建电梯槽；电梯主动运行时不打断。
+    fn reload_elevator_if_idle(&mut self) {
+        if matches!(
+            self.elevators.phase(),
+            ElevatorPhase::Empty | ElevatorPhase::Idle
+        ) {
+            self.elevators
+                .reload_for_room(&self.room, self.world.scroll.display_page);
+            self.elevators.sync_world(&mut self.world);
         }
     }
 }
@@ -390,6 +486,46 @@ mod tests {
 
     fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
         sim.tick(&InputFrame { held })
+    }
+
+    #[test]
+    fn elevator_transition_switches_area_and_reloads_room() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        assert_eq!(sim.world().area, AreaId::from_raw(0));
+        let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
+        runtime.phase = ElevatorPhase::Transition;
+        sim.elevators.elevator = Some(runtime);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.world().area, AreaId::from_raw(2));
+        let header = game_data::assets::area_header(2);
+        assert_eq!(sim.world().viewport.map_x, header.map_x);
+        assert_eq!(sim.world().viewport.map_y, header.map_y);
+        assert_eq!(sim.world().viewport.scroll_x, 0);
+        assert_eq!(sim.world().viewport.scroll_y, 0);
+        assert_eq!(sim.room_state().area, AreaId::from_raw(2));
+        assert_eq!(sim.room_state().key().area, AreaId::from_raw(2));
+        assert_eq!(sim.elevator_phase(), ElevatorPhase::FadeIn);
+        assert_eq!(sim.world().elevator.phase, ElevatorPhase::FadeIn);
+        assert_eq!(sim.world().room, Some(sim.room_state().key()));
+    }
+
+    #[test]
+    fn elevator_ending_transition_exposes_ending_outcome_without_switching_area() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        let mut runtime = crate::elevator::ElevatorRuntime::new(143, 0);
+        runtime.phase = ElevatorPhase::Transition;
+        sim.elevators.elevator = Some(runtime);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim.ending_requested());
+        assert_eq!(sim.outcome(), Some(Outcome::EndingRequest));
+        assert_eq!(sim.world().area, AreaId::from_raw(0));
+        assert_eq!(sim.elevator_phase(), ElevatorPhase::Transition);
     }
 
     #[test]
