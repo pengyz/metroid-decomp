@@ -187,7 +187,7 @@ mod tests {
         player.position = Position { x: 100, y: 100 };
         player.action = PlayerAction::Running;
         player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
-        player.force_anim_reset_for_test(14);
+        player.force_anim_state_for_test(14, 15);
         let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
         assert!(events.is_empty());
         assert_eq!(player.health.energy, 300);
@@ -196,17 +196,18 @@ mod tests {
     #[test]
     fn border_failure_clears_delay() {
         let mut projectiles = [SkreeProjectileSlot::default(); 4];
-        projectiles[0].die_delay = 5;
-        projectiles[0].y = 0;
-        projectiles[0].x = 250;
+        // slot1：横滚房 y 下穿（1 + (-5) 借位）→ ApplySpeedToPosition 失败，
+        // dieDelay 清 0，且失败轴 y 不写回。
+        projectiles[1].die_delay = 5;
+        projectiles[1].y = 1;
+        projectiles[1].x = 200;
         let grid = grid();
         let mut rng = RngState::new();
         let ctx = context(&grid, &mut rng);
         let mut player = Player::new_ready();
         player.position = Position { x: 0, y: 0 };
         update_skree_projectiles(&mut projectiles, &ctx, &mut player);
-        // horizontal room, x 250 + 251 (as u8) = 245 (no wrap? 250-5=245) not border.
-        // slot0 dy=0, dx=-5 -> no failure. slot1.. unused.
-        assert_eq!(projectiles[0].die_delay, 4);
+        assert_eq!(projectiles[1].die_delay, 0);
+        assert_eq!(projectiles[1].y, 1);
     }
 }

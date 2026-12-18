@@ -38,12 +38,12 @@ fn update_one(
         };
         let (ok, new_y, new_x, new_hi) =
             apply_speed_to_position_parts(&temp, speed_y as i8, speed_x as i8, ctx);
+        // asm 在失败清 status 后仍落入 LoadEnemyPositionFromTemp：写回 Temp。
+        slot.y = new_y;
+        slot.x = new_x;
+        slot.hi = new_hi & 1;
         if !ok {
             slot.status = 0;
-        } else {
-            slot.y = new_y;
-            slot.x = new_x;
-            slot.hi = new_hi & 1;
         }
     }
     let _ = advance_explosion_animation(area, slot, 3, slot_id)?;
@@ -157,6 +157,40 @@ mod tests {
         assert_eq!(pool.explosions[0].x, 128);
         assert_eq!(pool.explosions[0].y, 62);
         assert_eq!(pool.explosions[0].status, 1);
+    }
+
+    #[test]
+    fn apply_failure_still_writes_temp_after_removal() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        // 竖滚房（Up）：Y 成功写入 Temp，X 越界失败 → RemoveEnemy 后仍写回 Temp。
+        let ctx = EnemyFrameContext {
+            area: 0,
+            room: 0,
+            player_x: 0,
+            player_y: 0,
+            player_hi: 0,
+            frame_count: 0,
+            scroll_direction: ScrollDirection::Up,
+            scroll_x: 0,
+            scroll_y: 0,
+            name_table_control: 0,
+            layout: &grid,
+            rng: &mut rng,
+            kraid_statue_status: 0,
+            kraid_ridley_present: false,
+        };
+        let mut pool = EnemyPool::new();
+        pool.explosions[0].status = 1;
+        pool.explosions[0].delay = 10;
+        pool.explosions[0].quantity = 1;
+        pool.explosions[0].x = 250;
+        pool.explosions[0].y = 10;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].status, 0);
+        assert_eq!(pool.explosions[0].y, 22, "Y 轴已成功写入 Temp");
+        assert_eq!(pool.explosions[0].x, 250, "失败 X 轴不写回");
     }
 
     #[test]

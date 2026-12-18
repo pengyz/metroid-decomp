@@ -83,6 +83,7 @@ pub fn spawn_en_projectile(
 
     if expected_status & 64 != 0 {
         pool.enemies[shooter_idx].anim_index = anim_index_pair[usize::from(facing)];
+        pool.enemies[shooter_idx].anim_delay = 0;
     }
     true
 }
@@ -120,13 +121,15 @@ fn enemy_bg_collide_or_apply_speed(slot: &mut EnemySlot, ctx: &EnemyFrameContext
     }
     let (ok, new_y, new_x, new_hi) =
         apply_speed_to_position_parts(slot, slot.speed_y as i8, slot.speed_x as i8, ctx);
+    // 即使施速失败而 RemoveEnemy，asm 仍会 LoadEnemyPositionFromTemp 写回 Temp
+    // 中成功轴/已调整的坐标。
+    slot.y = new_y;
+    slot.x = new_x;
+    slot.hi = new_hi & 1;
     if !ok {
         remove_enemy(slot);
         return false;
     }
-    slot.y = new_y;
-    slot.x = new_x;
-    slot.hi = new_hi & 1;
     true
 }
 
@@ -231,7 +234,7 @@ fn update_active(
         if slot.status == 0 {
             return Ok(());
         }
-        let splatter = assets::en_projectile_splatter_anim_byte(area, d0a >> 1);
+        let splatter = assets::en_projectile_splatter_anim_byte(area, u8::from(d0a >> 1 != 0));
         slot.anim_delay = 0;
         slot.reset_anim_index = splatter;
         slot.anim_index = splatter;
@@ -454,6 +457,7 @@ mod tests {
         pool.enemies[0].y = 100;
         pool.enemies[0].x = 80;
         pool.enemies[0].hi = 1;
+        pool.enemies[0].anim_delay = 5;
         assert!(spawn_en_projectile(
             &mut pool,
             0,
@@ -471,6 +475,10 @@ mod tests {
         assert_eq!(p.anim_delay, 0);
         assert_eq!(p.movement_index, 0);
         assert_eq!(pool.enemies[0].anim_index, 77);
+        assert_eq!(
+            pool.enemies[0].anim_delay, 0,
+            "SetEnAnimIndex 清射手 animDelay"
+        );
     }
 
     #[test]
@@ -521,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn active_parses_movement_string_and_frozen_times_out() {
+    fn active_movement_string_updates_delay_speed_and_restarts() {
         let _ = assets::ensure_ready();
         let mut rng = RngState::new();
         let layout = grid(true);
@@ -533,10 +541,149 @@ mod tests {
         pool.enemy_projectiles[0].x = 100;
         pool.enemy_projectiles[0].y = 100;
         let window = assets::en_projectile_move_str(4);
-        pool.enemy_projectiles[0].delay = window[0];
-        // 让 delay 命中首指令时，走“下一条指令”分支；否则至少验证 delay/speed 写回。
+        let ptrs = assets::en_projectile_movement_ptrs(4);
+        let base = assets::en_projectile_move_str_base(4);
+        let offset = usize::from(u16::from_le_bytes([ptrs[0], ptrs[1]]).wrapping_sub(base));
+        let duration = window[offset];
+        let packed = window[offset + 1];
+        pool.enemy_projectiles[0].delay = 0;
         update_enemy_projectiles(&mut pool, &context).unwrap();
+        assert_eq!(pool.enemy_projectiles[0].delay, 1);
+        assert_eq!(pool.enemy_projectiles[0].speed_y, sign_mag_y(packed));
+        assert_eq!(pool.enemy_projectiles[0].speed_x, sign_mag_x(packed));
+        assert_eq!(pool.enemy_projectiles[0].movement_index, 0);
 
+        // delay 到达 duration → index 前进到下一条指令，delay 归零后重读。
+        pool.enemy_projectiles[0].delay = duration;
+        update_enemy_projectiles(&mut pool, &context).unwrap();
+        let next = window[offset + 2];
+        assert_eq!(pool.enemy_projectiles[0].movement_index, 2);
+        if next == 255 {
+            assert_eq!(pool.enemy_projectiles[0].delay, 0);
+        } else {
+            assert_eq!(pool.enemy_projectiles[0].delay, 1);
+        }
+
+        // 0xFF 重启：从串内 0xFF 处回到 index 0 并同帧读取首指令。
+        let ff = (0..=255usize).find(|&i| window.get(offset + i).copied() == Some(255));
+        if let Some(ff_index) = ff {
+            pool.enemy_projectiles[0].movement_index = ff_index as u8;
+            pool.enemy_projectiles[0].delay = 0;
+            update_enemy_projectiles(&mut pool, &context).unwrap();
+            assert_eq!(pool.enemy_projectiles[0].movement_index, 0);
+            assert_eq!(pool.enemy_projectiles[0].delay, 1);
+            assert_eq!(pool.enemy_projectiles[0].speed_y, sign_mag_y(packed));
+        }
+    }
+
+    #[test]
+    fn active_splatter_uses_zero_or_one_direction_for_high_data0a() {
+        let _ = assets::ensure_ready();
+        let mut rng = RngState::new();
+        let solid = grid(false);
+        let context = ctx(&solid, &mut rng, 4);
+        for d0a in [4u8, 6u8] {
+            let mut pool = EnemyPool::new();
+            pool.enemy_projectiles[0].status = 2;
+            pool.enemy_projectiles[0].data05 = 2;
+            pool.enemy_projectiles[0].data0a = d0a;
+            pool.enemy_projectiles[0].x = 100;
+            pool.enemy_projectiles[0].y = 100;
+            let window = assets::en_projectile_move_str(4);
+            let ptrs = assets::en_projectile_movement_ptrs(4);
+            let base = assets::en_projectile_move_str_base(4);
+            let ptr_index = usize::from(d0a & 254);
+            let offset = usize::from(
+                u16::from_le_bytes([ptrs[ptr_index], ptrs[ptr_index + 1]]).wrapping_sub(base),
+            );
+            let i = (0..=254usize)
+                .find(|&i| {
+                    window.get(offset + i).is_some_and(|&op| op != 255)
+                        && window.get(offset + i + 1).is_some()
+                })
+                .expect("movement string has pair");
+            pool.enemy_projectiles[0].movement_index = i as u8;
+            pool.enemy_projectiles[0].delay = 0;
+            update_enemy_projectiles(&mut pool, &context).unwrap();
+            assert_eq!(
+                pool.enemy_projectiles[0].reset_anim_index,
+                assets::en_projectile_splatter_anim_byte(4, 1),
+                "data0a={d0a} 的 splatter 只能索引 1"
+            );
+        }
+    }
+
+    #[test]
+    fn bg_wrap_failure_writes_back_temp_and_removes() {
+        let _ = assets::ensure_ready();
+        let mut rng = RngState::new();
+        let passable = grid(true);
+        let context = EnemyFrameContext {
+            area: 0,
+            room: 0,
+            player_x: 100,
+            player_y: 100,
+            player_hi: 0,
+            frame_count: 0,
+            scroll_direction: ScrollDirection::Up,
+            scroll_x: 0,
+            scroll_y: 0,
+            name_table_control: 0,
+            layout: &passable,
+            rng: &mut rng,
+            kraid_statue_status: 0,
+            kraid_ridley_present: false,
+        };
+        let mut pool = EnemyPool::new();
+        pool.enemy_projectiles[0].status = 1;
+        pool.enemy_projectiles[0].data05 = 2;
+        pool.enemy_projectiles[0].y = 10;
+        pool.enemy_projectiles[0].x = 254;
+        pool.enemy_projectiles[0].hi = 0;
+        pool.enemy_projectiles[0].speed_y = 1;
+        pool.enemy_projectiles[0].speed_x = 5;
+        update_enemy_projectiles(&mut pool, &context).unwrap();
+        assert_eq!(pool.enemy_projectiles[0].status, 0);
+        assert_eq!(pool.enemy_projectiles[0].y, 11, "成功 Y 轴写回 Temp");
+        assert_eq!(pool.enemy_projectiles[0].x, 254, "失败 X 轴保留原值");
+    }
+
+    #[test]
+    fn spawn_horizontal_y_failure_keeps_original_y() {
+        let _ = assets::ensure_ready();
+        let mut rng = RngState::new();
+        let layout = grid(true);
+        let context = ctx(&layout, &mut rng, 0);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0].status = 2;
+        pool.enemies[0].data05 = 16;
+        pool.enemies[0].y = 1;
+        pool.enemies[0].x = 80;
+        // 找 offset_y 为负的 anim_table_index。
+        let offsets = assets::en_projectile_pos_offset_y(0);
+        let anim = offsets
+            .iter()
+            .position(|&v| (v as i8) < 0)
+            .expect("至少一个负 offset_y");
+        assert!(spawn_en_projectile(
+            &mut pool,
+            0,
+            2,
+            0,
+            anim as u8,
+            [0, 0],
+            &context
+        ));
+        assert_eq!(pool.enemy_projectiles[0].y, 1, "横滚房 Y 失败轴保留原 y");
+    }
+
+    #[test]
+    fn active_parses_movement_string_and_frozen_times_out() {
+        let _ = assets::ensure_ready();
+        let mut rng = RngState::new();
+        let layout = grid(true);
+        let context = ctx(&layout, &mut rng, 4);
+        let mut pool = EnemyPool::new();
         pool.enemy_projectiles[1].status = 4;
         pool.enemy_projectiles[1].data05 = 2;
         pool.enemy_projectiles[1].anim_frame = 1;

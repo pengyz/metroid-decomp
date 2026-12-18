@@ -201,6 +201,9 @@ pub struct Player {
     jump_displacement: u8,
     max_speed_source: u8,
     anim_reset: u8,
+    anim_index: u8,
+    anim_delay: u8,
+    anim_reset_seen: u8,
     on_ground: bool,
     death_complete: bool,
 }
@@ -243,6 +246,9 @@ impl Player {
             jump_displacement: 0,
             max_speed_source: MAX_SPEED_GROUND,
             anim_reset: ANIM_STAND,
+            anim_index: ANIM_STAND,
+            anim_delay: 0,
+            anim_reset_seen: ANIM_STAND,
             on_ground: false,
             death_complete: false,
         }
@@ -307,24 +313,54 @@ impl Player {
     }
 
     /// `IsScrewAttackActive`（07:CD9C）的语义投影：仅 `Running`（旧 `sa_Run`）成立；
-    /// 须持有 Screw Attack，处于 Salto 动画，或处于普通跳跃动画且 y 速度向上。
+    /// 须持有 Screw Attack，处于 Salto 动画，或处于普通跳跃动画且 y 速度向上；
+    /// 且最后 `cmp Samus.animIndex` 要求 `animResetIndex < animIndex`（帧序列已推进）。
     #[must_use]
     pub fn screw_attack_active(&self) -> bool {
         if self.action != PlayerAction::Running || !self.abilities.has(AbilitySet::SCREW_ATTACK) {
             return false;
         }
-        if self.anim_reset == ANIM_SALTO {
-            return true;
-        }
-        if self.anim_reset != ANIM_JUMP {
-            return false;
-        }
-        self.velocity_y.is_negative()
+        let in_screw_anim = self.anim_reset == ANIM_SALTO
+            || (self.anim_reset == ANIM_JUMP && self.velocity_y.is_negative());
+        in_screw_anim && self.anim_reset < self.anim_index
     }
 
     #[cfg(test)]
     pub(crate) fn force_anim_reset_for_test(&mut self, value: u8) {
         self.anim_reset = value;
+        self.anim_reset_seen = value;
+        self.anim_index = value;
+        self.anim_delay = 0;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_anim_state_for_test(&mut self, reset: u8, index: u8) {
+        self.anim_reset = reset;
+        self.anim_reset_seen = reset;
+        self.anim_index = index;
+        self.anim_delay = 0;
+    }
+
+    /// 动画序列推进（`UpdateObjAnim` 的 index/delay 语义；帧表由呈现层消费，
+    /// 逻辑层只维护 `animResetIndex < animIndex` 的判定所需状态）。
+    fn advance_animation_sequence(&mut self) {
+        if self.anim_reset_seen != self.anim_reset {
+            self.anim_reset_seen = self.anim_reset;
+            self.anim_index = self.anim_reset;
+            self.anim_delay = 0;
+        }
+        if self.anim_delay != 0 {
+            self.anim_delay -= 1;
+            if self.anim_delay != 0 {
+                return;
+            }
+        }
+        self.anim_index = self.anim_index.wrapping_add(1);
+        self.anim_delay = if self.action == PlayerAction::Running {
+            3
+        } else {
+            4
+        };
     }
 
     /// 电梯启动（旧 `elev_idle` 触发）：进入 `Elevator` 动作并清除运动量。
@@ -469,6 +505,7 @@ impl Player {
             | PlayerAction::Dead
             | PlayerAction::Exploding => {}
         }
+        self.advance_animation_sequence();
         out
     }
 
@@ -3150,6 +3187,22 @@ mod tests {
         assert_eq!(all.max_missiles, 0);
         assert!(!all.missile_mode);
         assert_eq!(all.abilities, AbilitySet::empty());
+    }
+
+    #[test]
+    fn screw_attack_requires_animation_index_past_reset() {
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Running;
+        player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
+        player.force_anim_state_for_test(ANIM_SALTO, ANIM_SALTO);
+        assert!(
+            !player.screw_attack_active(),
+            "animIndex 尚未越过 reset 不激活"
+        );
+        player.force_anim_state_for_test(ANIM_SALTO, ANIM_SALTO + 1);
+        assert!(player.screw_attack_active());
+        player.force_anim_state_for_test(ANIM_JUMP, ANIM_JUMP + 1);
+        assert!(!player.screw_attack_active(), "中性跳跃且未上升");
     }
 
     impl Player {

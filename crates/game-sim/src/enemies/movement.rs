@@ -675,38 +675,50 @@ pub fn apply_speed_to_position_parts(
     let mut nx = slot.x;
     if dy != 0 {
         let (v, carry) = slot.y.overflowing_add(dy as u8);
-        ny = v;
         if dy > 0 {
-            if carry || ny >= 240 {
-                ny = ny.wrapping_add(16);
+            if carry || v >= 240 {
+                let adjusted = v.wrapping_add(16);
                 if horizontal {
+                    // 失败轴不写回 Temp：保留原 y 与 hi。
                     return (false, ny, nx, hi);
                 }
+                ny = adjusted;
                 hi = hi.wrapping_add(1);
+            } else {
+                ny = v;
             }
         } else if !carry {
-            ny = ny.wrapping_sub(16);
+            let adjusted = v.wrapping_sub(16);
             if horizontal {
                 return (false, ny, nx, hi);
             }
+            ny = adjusted;
             hi = hi.wrapping_add(1);
+        } else {
+            ny = v;
         }
     }
     if dx != 0 {
         let (v, carry) = slot.x.overflowing_add(dx as u8);
-        nx = v;
         if dx > 0 {
             if carry {
                 if !horizontal {
+                    // 失败轴不写回 Temp：保留原 x，但保留成功 Y 轴的 ny/hi。
                     return (false, ny, nx, hi);
                 }
+                nx = v;
                 hi = hi.wrapping_add(1);
+            } else {
+                nx = v;
             }
         } else if !carry {
             if !horizontal {
                 return (false, ny, nx, hi);
             }
+            nx = v;
             hi = hi.wrapping_add(1);
+        } else {
+            nx = v;
         }
     }
     (true, ny, nx, hi)

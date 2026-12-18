@@ -82,6 +82,10 @@ pub fn update_pipe_bug_holes(
 ) -> Result<(), EnemyRunError> {
     for hole_id in (1..PIPE_BUG_HOLE_SLOT_COUNT).rev() {
         let hole = pool.pipe_bug_holes[hole_id];
+        if hole.status == 255 {
+            // asm 先查 status==FF 空槽再读 enemySlot。
+            continue;
+        }
         let offset = usize::from(hole.enemy_slot);
         let target_id = offset / 16;
         if offset % 16 != 0 || target_id >= pool.enemies.len() {
@@ -180,6 +184,17 @@ mod tests {
         update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
         assert_eq!(pool.enemies[2].is_hit, 7);
         assert_eq!(pool.enemies[2].status, 2);
+    }
+
+    #[test]
+    fn empty_hole_with_invalid_enemy_slot_is_skipped() {
+        let grid = grid();
+        let mut rng = RngState::new();
+        let mut ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.pipe_bug_holes[2].status = 255;
+        pool.pipe_bug_holes[2].enemy_slot = 240;
+        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
     }
 
     #[test]
