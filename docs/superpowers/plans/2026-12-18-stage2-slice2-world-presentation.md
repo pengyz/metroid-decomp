@@ -103,9 +103,9 @@
 - `DoorState` 语义（门记录槽/侧/锁型/开启/滚动）、`DoorKind` 锁规则：S2 实现 Blue/BlueWithMusic 与竖向蓝门（Blue/BlueWithMusic 不查道具直接开；BlueWithMusic 换音乐仅保留语义）；Red/Missile 与 `pu_MISSILEDOOR`/道具历史由 S4 承接（G-S2-2），S2 只解析类型、不实现解锁/历史/动画，不得实现敌人/道具结算；`SamusEnterDoor`/`ScrollDoor`/`SamusDoor`/`MoveOutDoor` 语义方法与 `DoorEntryStatus`/`DoorScrollStatus`/`SamusDoorData`/`DoorDelay` 等状态机字段（内部语义名，契约投影还原 oracle 值）；`L8B6D` 竖直居中门分支（现行旧核心 `update.rs:237-250` 已修，按 ROM+现行旧核心）；`Player` 的 `EnteringDoor` 动作过渡与恢复；`WeaponSystem` 投射物撞门时通知门系统（同帧/后续帧顺序以旧核心+ROM 为准；S1 起始房无门命中测试须保持绿）；`Sim` 门/滚动/世界图切换联动；`0x4E` 门瓦处理替换 S1 临时固实语义，其他门砖/属性按旧核心/ROM。
 
 **Steps (Task 4):**
-- [ ] Step 1：建分支、读旧门/`update`/规格/findings；先写负例/边界测试（蓝门/蓝+换音乐/竖向蓝门；红/导弹门类型解析但不解锁（S4）；`SamusEnterDoor` 各分支、竖滚居中门 L8B6D、`DoOneDoorScroll`/`ToggleScroll`/`MirrorCntrl` 状态、出门 `MoveOutDoor`、门删除/重扫、S1 0x4E 占位回归、门过渡/滚动期间输入被禁（与 `EnteringDoor` 动作对齐），再写正例；核对现行旧核心（含已修 L8B6D）与 ROM 一致（历史 findings 不作待修缺陷；记录 finding 而非改旧核心）。
-- [ ] Step 2：实现门语义/门瓦/与 Player/Weapons/World/Scroll 集成；不实现敌人/雕像/Boss/音频；保持 S1 行为与初始房无回归；精确帧/字段单测。
-- [ ] Step 3：测试/`gates/cli.py check`/strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 4 门系统、锁与门滚屏/换房过渡`。
+- [x] Step 1：建分支、读旧门/`update`/规格/findings；先写负例/边界测试（蓝门/蓝+换音乐/竖向蓝门；红/导弹门类型解析但不解锁（S4）；`SamusEnterDoor` 各分支、竖滚居中门 L8B6D、`DoOneDoorScroll`/`ToggleScroll`/`MirrorCntrl` 状态、出门 `MoveOutDoor`、门删除/重扫、S1 0x4E 占位回归、门过渡/滚动期间输入被禁（与 `EnteringDoor` 动作对齐），再写正例；核对现行旧核心（含已修 L8B6D）与 ROM 一致（历史 findings 不作待修缺陷；记录 finding 而非改旧核心）。
+- [x] Step 2：实现门语义/门瓦/与 Player/Weapons/World/Scroll 集成；不实现敌人/雕像/Boss/音频；保持 S1 行为与初始房无回归；精确帧/字段单测。
+- [x] Step 3：测试/`gates/cli.py check`/strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 4 门系统、锁与门滚屏/换房过渡`。
 - [ ] Step 4：派 `v-wp28-door` 独立复核（门记录/槽/蓝门锁/开门/进门/滚动/竖滚居中/出门/门瓦/S1 投射物接入、现行旧核心对照证据、S1 零回归、红/导弹门缺口未冒充），变异抽验门分支/竖滚门；pass 后合并 master 删分支。
 
 ### Task 5：电梯与区域切换/转场（WP-S2.5）
