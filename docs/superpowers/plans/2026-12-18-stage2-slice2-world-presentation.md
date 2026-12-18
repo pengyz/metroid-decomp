@@ -106,7 +106,7 @@
 - [x] Step 1：建分支、读旧门/`update`/规格/findings；先写负例/边界测试（蓝门/蓝+换音乐/竖向蓝门；红/导弹门类型解析但不解锁（S4）；`SamusEnterDoor` 各分支、竖滚居中门 L8B6D、`DoOneDoorScroll`/`ToggleScroll`/`MirrorCntrl` 状态、出门 `MoveOutDoor`、门删除/重扫、S1 0x4E 占位回归、门过渡/滚动期间输入被禁（与 `EnteringDoor` 动作对齐），再写正例；核对现行旧核心（含已修 L8B6D）与 ROM 一致（历史 findings 不作待修缺陷；记录 finding 而非改旧核心）。
 - [x] Step 2：实现门语义/门瓦/与 Player/Weapons/World/Scroll 集成；不实现敌人/雕像/Boss/音频；保持 S1 行为与初始房无回归；精确帧/字段单测。
 - [x] Step 3：测试/`gates/cli.py check`/strict 扫描；提交 `feat(sim): 阶段 2 S2 Task 4 门系统、锁与门滚屏/换房过渡`。
-- [ ] Step 4：派 `v-wp28-door` 独立复核（门记录/槽/蓝门锁/开门/进门/滚动/竖滚居中/出门/门瓦/S1 投射物接入、现行旧核心对照证据、S1 零回归、红/导弹门缺口未冒充），变异抽验门分支/竖滚门；pass 后合并 master 删分支。
+- [x] Step 4：派 `v-wp28-door` 独立复核（门记录/槽/蓝门锁/开门/进门/滚动/竖滚居中/出门/门瓦/S1 投射物接入、现行旧核心对照证据、S1 零回归、红/导弹门缺口未冒充），变异抽验门分支/竖滚门；pass 后合并 master 删分支。
 
 ### Task 5：电梯与区域切换/转场（WP-S2.5）
 
