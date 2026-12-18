@@ -80,16 +80,27 @@ mod tests {
 
     #[test]
     fn all_ten_phases_are_distinct_and_ordered() {
+        assert_eq!(
+            ElevatorPhase::ALL,
+            [
+                ElevatorPhase::Empty,
+                ElevatorPhase::Idle,
+                ElevatorPhase::ScrollXToCenter,
+                ElevatorPhase::DepartureMove,
+                ElevatorPhase::ScrollY,
+                ElevatorPhase::FadeOut,
+                ElevatorPhase::Transition,
+                ElevatorPhase::FadeIn,
+                ElevatorPhase::ArrivalMove,
+                ElevatorPhase::Stop,
+            ]
+        );
         assert_eq!(ElevatorPhase::ALL.len(), 10);
         for (index, phase) in ElevatorPhase::ALL.iter().enumerate() {
-            assert_eq!(*phase, ElevatorPhase::ALL[index]);
             for other in &ElevatorPhase::ALL[index + 1..] {
                 assert_ne!(phase, other);
             }
         }
-        assert_eq!(ElevatorPhase::ALL[0], ElevatorPhase::Empty);
-        assert_eq!(ElevatorPhase::ALL[6], ElevatorPhase::Transition);
-        assert_eq!(ElevatorPhase::ALL[9], ElevatorPhase::Stop);
     }
 
     #[test]

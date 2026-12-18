@@ -12,7 +12,8 @@ use crate::content::{START_AREA, START_ROOM};
 pub struct WorldState {
     /// 当前区域。
     pub area: AreaId,
-    /// 当前房间身份；尚未载入时为 `None`。
+    /// 当前房间身份；`Sim::new` 已预载起始房内容，故开局即报告起始房
+    /// （`None` 仅表示尚未建立世界状态）。
     pub room: Option<RoomKey>,
     /// 当前视口。
     pub viewport: Viewport,
