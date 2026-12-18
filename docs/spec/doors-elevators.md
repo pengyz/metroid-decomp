@@ -101,7 +101,11 @@ SamusDoorData ← (旧 SamusDoorData×16) | 旧 Samus.status
 
 ### 2.2 滚屏（`ScrollDoor ; 07:E1F1` = `prg7_engine.asm:7006`）
 
-`DoorScrollStatus`（`$57`，`constants_ram.asm:573-578`）决定每次滚 1 像素的方向：
+> 【2026-12-18 更正】本节原写 `DoorScrollStatus`（`$57`）决定方向有误：`ScrollDoor`（`prg7_engine.asm:7006`）按 `DoorEntryStatus`（`$56`，`constants_ram.asm:571`）的 1 右/2 左/3 下/4 上分派滚动方向；`DoorScrollStatus`（`$57`，`constants_ram.asm:576`）是门滚动状态标志，不决定方向（原句保留于下以便溯源）。
+
+~~`DoorScrollStatus`（`$57`，`constants_ram.asm:573-578`）决定每次滚 1 像素的方向：~~
+
+`DoorEntryStatus`（`$56`）决定每次滚 1 像素的方向：
 
 | 值 | 进入方式 | 动作 |
 |---|---|---|
@@ -150,7 +154,7 @@ jsr MoveOutDoor ; 07:D3F7
 
 | 字段 | 写点 | 值 |
 |---|---|---|
-| `MapPosX $6D` / `MapPosY $6E` | `ScrollLeft :7962/7966`、`ScrollRight :7976/7993/7997` | ±1 或回滚 |
+| `MapPosX $50` / `MapPosY $4F`（【2026-12-18 更正】原写 `$6D/$6E` 有误；`constants_ram.asm:564-565`） | `ScrollLeft :7962/7966`、`ScrollRight :7976/7993/7997` | ±1 或回滚 |
 | `RoomNumber $5A` | `GetRoomNum ; 07:E720`（返回在 `$5A`） | `WorldMap` 查表；`$FF`=无房 |
 | 名表选择（PPUCTRL 位） | `ToggleNameTable` | 0↔3 |
 | `ScrollX $FD` / `ScrollY $FC` | 滚动例程 | 每帧 ±1 |

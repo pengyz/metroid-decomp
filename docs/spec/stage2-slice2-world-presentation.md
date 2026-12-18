@@ -1,6 +1,6 @@
 # 阶段 2 切片 S2 规格：世界与呈现（room / scroll / door / elevator / HUD）
 
-> 状态：**草稿**（待独立规格复核 `v-spec2-s2`；通过后作为 S2 实施唯一行为口径并同步状态）。
+> 状态：**通过独立规格复核**（`v-spec2-s2`，2026-12-18，verdict=pass；B1–B8 已闭合，N1–N8 文档/实施建议已并入本规格与计划）；作为 S2 实施唯一行为口径。
 > 上位：[开发规划](../design/modern-rewrite-development-plan.md) §5 切片 S2；[现代重制宪章](../design/modern-rewrite-charter.md)。
 > 前序：[阶段 2 切片 S1 规格](stage2-slice1-player-weapons.md)（玩家/武器/输入/第一房间）。
 > 规范性来源：本文件 §4，加上 §9 列出的既有规格/取证/旧核心文件与 ROM 反汇编证据；未列出的细节以旧核心冻结实现 + `refs/m1disasm` ROM 行为为准，二者冲突时 ROM 为最终真相。旧核心只是参照物，不是正确性背书（用户 m18418）。
@@ -75,10 +75,10 @@
 
 - **R-ROOM-1（房间身份与名称）**：一个房间 = 一张 32×30 格名表；房间流 `palette → 结构流（3B 记录）→ [$FD] → 对象记录（2–3B）→ $FF` 没有宽高/滚动范围/对象数字段。`$FD` 可选，`$FE` 空占位，`$FF` 结束；`$F0-$F4` 为“房号作命令”逐行属性表写入。载入链遵循 `SetupRoom`（`RoomNumber` 先写目标，处理 `$FE`/`≥$F0`/正常房间：删屏外对象→扫特殊物品→RoomPtr→RoomPalette→选 RoomRAM→InitTables→DrawRoom 结构与对象段）；`RoomNumber` 的中间值/延迟写入属加载实现状态，**不作为 S2 契约的逐帧比较对象**：契约只比较载入完成/稳定检查点与端点 room/area，中间值可记录但不判 diff（`door-transition` 曾观察到 `09→FF→17→F1→F2→F4→FF` 即此链，非门过渡；`movie-6725m-residual-episodes.md` 已裁定中间值帧级无意义）。证据：`room-data-format.md`、`world/room_load.rs`、`refs/m1disasm/SRC/prg7_engine.asm:8674`（`inc RoomNumber` 中间写阶段）、S1 findings 引用。
 - **R-ROOM-2（世界图与邻接切换）**：世界图是 32×32 的 room 号表，`0xFF` 表示无房/不可进入；切换时由 `MapPosX/MapPosY` ±1 查询邻格（越界/无房回退，不得进入）；`GetRoomNum` 写 `RoomNumber`（`$5A`）并作为 `room_entered`/`world.room` 观察来源。大房间由多张名表经 WorldMap 邻接与门/滚动拼接，不存在“滚动范围”字段；房间宽高由当前视图 + 邻格规则决定。证据：`world/camera/mod.rs`、`room-data-format.md`、`constants_ram.asm:564-565`。`room_entered` 检测器按 `$5A` 每次变化触发（含加载中间值），S2 新场景不声明该事件（见 §5.2）。
-- **R-ROOM-3（结构流/属性与碰撞）**：结构解码/属性表/元图块 2×2 几何按既有 `room-structures.md`/`game-data` 解析保留；新内核制作 32×30 语义 `RoomLayout` 时必须保持格坐标、属性调色板规则与可通行判定与旧核心/ROM 一致（起始房 S1 已对齐；其它房必须验证）。不把 ROM 数据/表实现细节写进 strict 领域模型（数据解析在 `game-data`，领域只接收语义结果）。
+- **R-ROOM-3（结构流/属性与碰撞）**：结构解码/属性表/元图块 2×2 几何按既有 `room-structures.md`/`game-data` 解析保留；新内核制作 32×30 语义 `RoomLayout` 时必须保持格坐标、属性调色板规则与可通行判定与旧核心/ROM 一致（起始房 S1 已对齐；其它房必须验证）。**验收边界**：结构/属性格/调色板不新增 S2 契约字段，由单测 + `--contract-shots` 像素 smoke 验证；T2 字段断言仅覆盖 §5.1 观察字段。不把 ROM 数据/表实现细节写进 strict 领域模型（数据解析在 `game-data`，领域只接收语义结果）。
 - **R-ROOM-4（特殊物品记录）**：对 `game-data` 已解析的特殊物品表，消费 type 9（门）、type 4（电梯）、type `$A`（调色板切换）用于 S2 世界对象/转场；其余 type 记录仅解析保留（待 S3–S5）。门/电梯记录的坐标/方向/类型必须按规格与旧 `world/room_load.rs`/`door.rs`/`elevator.rs` 语义放置，重复/边界/槽位耗尽行为按旧核心/ROM（不擅自新增规则）。
-- **R-ROOM-5（可破坏瓦持久性与重载）**：S1 的 `destroyed_tiles` 只记录在 `WeaponSystem` 且不写回房间；S2 必须把可破坏/门/属性写回整合到当前房间负载，并在重载房间/换房时按旧核心行为重建（重置/保留条件按旧 `SetupRoom`/`TileBlast` 与场景验证）；投影/碰撞读取当前房间格状态。不得以“旧 S1 什么都不销毁”作为 S2 契约。
-- **R-ROOM-6（载房与切房的帧让出）**：`DrawRoom`/切换的跨 tick NMI 边界与 `drawroom-yield.md` 契约、`room-load-cycles.md` 的 work cycles 分项决定游戏可见的黑暗窗/冻结帧/继续点；S2 新内核必须按 specs/ROM 的 tick 边界产生相同可见状态（以 T2 场景检查点与 oracle 字段为准）。若某段未实现不得假设为 0 成本；任何简化记 finding 并标为非保证（不能作为通过依据）。
+- **R-ROOM-5（可破坏瓦持久性与重载）**：S1 的 `destroyed_tiles` 只记录在 `WeaponSystem` 且不写回房间；S2 必须把可破坏/门/属性写回整合到当前房间负载，并在重载房间/换房时按旧核心行为重建（重置/保留条件按旧 `SetupRoom`/`TileBlast` 与场景验证）；投影/碰撞读取当前房间格状态。**验收边界**：可破坏覆写/持久性不在 S2 契约新字段内，由单测（含换房重载）+ `--contract-shots` 像素 smoke 与 finding 记录验证，T2 字段断言仅覆盖 §5.1 观察字段。不得以“旧 S1 什么都不销毁”作为 S2 契约。
+- **R-ROOM-6（载房与切房的帧让出）**：`DrawRoom`/切换的跨 tick NMI 边界与 `drawroom-yield.md` 契约、`room-load-cycles.md` 的 work cycles 分项决定游戏可见的黑暗窗/冻结帧/继续点；S2 新内核必须按 specs/ROM 的 tick 边界产生相同可见状态。**验收边界**：S2 契约新字段不含黑窗时序/结构/属性/调色板/可破坏覆写，T2 检查点只断言 §5.1 观察字段（并避开黑窗中间帧）；上述可见状态由单测（时序/边界/落格）+ `--contract-shots` 像素 smoke 与 finding 记录验证（见 §5.4/§8），不得把“T2 字段一致”表述为已逐帧验证黑窗。若某段未实现不得假设为 0 成本；任何简化记 finding 并标为非保证（不能作为通过依据）。
 
 ### 4.2 滚屏与相机
 
@@ -91,7 +91,7 @@
 
 - **R-DOOR-1（门记录与槽位）**：房间流门对象 2B：高半字节槽号 + 低半字节类型码 2；第二字节 bit4 侧（0 右/1 左）、bit1–0 门型、bit7/bit5 固定（不读）；门位与槽/名表/封门瓦按既有 `doors-elevators.md`、`world/door.rs` 与 ROM 初始化（含 `DoorSlots`、左右门封砖 `$02/$01`、名表 `hi` 规则）。特殊物品 type 9 门同样纳入世界门。
 - **R-DOOR-2（锁类型与投射物开门）**：S2 门范围 = 蓝门、蓝+换音乐门、竖向蓝门与门砖/门对象；蓝门（含蓝+换音乐）不查道具直接开，蓝+换音乐仅保留“需换音乐”语义（音频 S6）。红门/十发导弹门及其 `pu_MISSILEDOOR`/道具历史解锁属于 S4（见 G-S2-2），S2 解析其类型但不保证解锁/动画/历史写入。`door_opened` 事件未在 S2 注册（行为由字段/检查点观察），门对象状态与渲染须按现行旧核心+ROM；S2 需接入 S1 `WeaponSystem` 的投射物撞门瓦/门对象路径（S1 把 `0x4E` 当普通固实），命中蓝门的处理按旧 `SamusProjectileHitDoorOrStatue` + ROM；S1 原有场景不受影响。
-- **R-DOOR-3（进门）**：`SamusEnterDoor` 在 `DoorEntryStatus==0` 且 `SamusDoorData!=0` 时：`DoorDelay=18`、`DoorEntryStatus|=0x80`、`Samus.status=sa_Door(0x0C)`、`SamusDoorData=(old<<4)|old.status`（`$A0→1`、`$A1→2` 的出门/滚动语义）。S2 `Player` 在进入门过渡时产生/消费 `EnteringDoor` 动作与状态；对玩家动作/禁输入/位置的影响按旧核心/ROM。
+- **R-DOOR-3（进门）**：`SamusEnterDoor` 在 `DoorEntryStatus==0` 且 `SamusDoorData!=0` 时：`DoorDelay=18`、`DoorEntryStatus|=0x80`、`Samus.status=sa_Door(0x0C)`、`SamusDoorData=(old<<4)|old.status`（`$A0→1`、`$A1→2` 的出门/滚动语义）。S2 `Player` 在进入门过渡时产生/消费 `EnteringDoor` 动作与状态；对玩家动作/禁输入/位置的影响按旧核心/ROM。**验收边界**：`DoorDelay`/`SamusDoorData` 不在 S2 7 个新观察字段内（新增字段需按 §5 重审），其 0x18/0x20 值由单测与 `$56/$57/$58` 观察字段的时序间接验证；T2 直接断言限 §5.1 字段。
 - **R-DOOR-4（滚动换房）**：`ScrollDoor` 按 `DoorEntryStatus` 1 右/2 左/3 下/4 上驱动滚动；横向到 `ScrollX==0` 调 `DoOneDoorScroll`（`DoorDelay=0x20`、`SamusDoorData` 进位/`DoorScrollStatus<3` 决定 `ToggleScroll`、写 `MirrorCntrl`、`DoorEntryStatus=5`）；竖向门若房已居中（`ScrollY==0`）走 `L8B6D` 分支（`SetDoorEntryInfo(X=4)`→`VerticalRoomCentered` 清门挡、按 `Samus.x.bit7` 选 X=1/2、`ToggleScroll`（`ScrollDir^=3`、`MirrorCntrl^=8`）、写 `DoorEntryStatus=X`，最终 `X|0x80`），现行旧核心已实现（`world/update.rs:237-250`）并作为参照；切房在滚动边界按世界图邻格写 `MapPosX/Y`、切名表、`SetupRoom`，`RoomNumber` 与名表更新时序按现行旧核心/ROM（中间值不作契约比较）；`MapPos` 写与门挡同步。
 - **R-DOOR-5（出门）**：`SamusDoor` 在 `DoorEntryStatus>=5` 且 `DoorDelay` 到 0 时清 0x80/删屏外敌与门/恢复 `Samus.status=SamusDoorData&0x0F`/清 `SamusDoorData,DoorEntryStatus`→`MoveOutDoor` 推 1px 到边界（左右/上下按旧核心；越界 `ToggleSamusHi` 语义），门瓦重封/开启状态沿用旧核心/ROM。S2 需让 S1 的 `Player` 动作状态在出门后回到正常 Stand/Run 等并保留物理连续性（沿旧 `sa_Door` 返回语义）。
 - **R-DOOR-6（与敌人/门的删除边界）**：S2 不实现敌人；但门过渡中的“屏外对象删除”需要世界里对象槽/门槽的状态语义一致（只处理本切片拥有的门/电梯对象，敌人对象无实体时按不存在处理并在 T2 中避免）。门删除/重扫规则遵循旧 `world/door.rs`（`doors_remove_if_offscreen` 等），不得新造简化。
@@ -153,11 +153,11 @@
 
 ### 5.4 新增契约场景（`s2-s2-*`，scenario_case，T2；共 3 个）
 
-| 场景 | 内容/目的 | 观察字段（至少） | 必须覆盖 |
+| 场景 | 内容/目的 | 观察字段（至少） | 必须覆盖（T2 字段断言仅限“观察字段”；结构/属性/调色板/可破坏/黑窗时序等非字段状态由单测+`--contract-shots` smoke 验证） |
 |---|---|---|---|
 | `s2-s2-scroll` | 横向滚动/列流/名表切换/世界图邻格房间切换/相机不变量（按键输入 case；不含敌人交互） | world.area/room/scroll_x/scroll_y/scroll_direction/map_x/map_y + player.position_x/y/action | 滚动列流、map_x/y 变化、房间切换与载入完成、`ScrollDir` 变化；检查点只取稳定状态；`observe_events: []` |
-| `s2-s2-room-load` | 由真实门或滚动输入路径触发的房间载入（非起始房）：结构/属性/调色板/可破坏覆写/黑窗后稳定；**不得复刻旧 `door-transition`（无门/无滚动）加载链用例** | world.area/room/scroll_x/scroll_y/scroll_direction/map_x/map_y + player.position_x/y/action | 载入完成窗口后的房间/属性/结构/可破坏状态与世界图邻接；不比较 `RoomNumber` 中间值、不声明 `room_entered`；检查点避开黑窗中间帧 |
-| `s2-s2-door` | **真实蓝门/竖向蓝门**过渡：进蓝门→`SamusEnterDoor`→开门/滚动→切房→出门（横向与/或竖向蓝门；不含红/导弹门） | world.door_entry_status/door_scroll_status/scroll_x/scroll_y/scroll_direction/map_x/map_y/area/room + player.action/position/health | 门入口 bit7/`DoorDelay`/`DoorScrollStatus`/门滚屏/切房/`MoveOutDoor`/`EnteringDoor` 动作全链；不得使用旧 `door-transition` 替代；不声明 `observe_events` |
+| `s2-s2-room-load` | 由真实门或滚动输入路径触发的房间载入（非起始房）：结构/属性/调色板/可破坏覆写/黑窗后稳定；**不得复刻旧 `door-transition`（无门/无滚动）加载链用例** | world.area/room/scroll_x/scroll_y/scroll_direction/map_x/map_y + player.position_x/y/action | T2 断言：载入完成窗口后的 room/area/scroll/map/player 字段与世界图邻接；不比较 `RoomNumber` 中间值、不声明 `room_entered`；检查点避开黑窗中间帧。结构与属性/调色板/可破坏/黑窗时序由单测+`--contract-shots` smoke 验证（非 T2 字段） |
+| `s2-s2-door` | **真实蓝门/竖向蓝门**过渡：进蓝门→`SamusEnterDoor`→开门/滚动→切房→出门（横向与/或竖向蓝门；不含红/导弹门） | world.door_entry_status/door_scroll_status/scroll_x/scroll_y/scroll_direction/map_x/map_y/area/room + player.action/position/health | T2 断言：门入口 bit7/`DoorScrollStatus`/门滚屏/切房/`MoveOutDoor`/`EnteringDoor` 动作全链（`DoorDelay`/`SamusDoorData` 由 `$56/$57/$58` 时序单测+字段间接验证）；不得使用旧 `door-transition` 替代；不声明 `observe_events` |
 
 - 场景命名/格式沿用 `scenarios.json` schema；新增输入 case 放 `data/contract/cases/s2-s2-*.txt`（或 `cases/` 现有位置，依仓库约定），经 `run.py check`/DSL 校验；每个新场景至少 1 个检查点且 `observe_fields` 非空；`observe_events` 可为空列表（见 §5.2）；T2 运行 `--kernel modern --runs 3` 必须 match 且 3 次 sha 唯一。
 - 新增字段覆盖要求：7 个新字段合计被 3 个新场景覆盖（至少每字段出现在 ≥1 个 `observe_fields` 且检查点值非恒缺省）；`world.door_entry_status`/`world.door_scroll_status` 由 door 场景覆盖；`scroll_x/y`、`scroll_direction` 由 scroll/room-load/door 按实测窗口覆盖；`map_x/y` 由 scroll/room-load/door 按实测窗口覆盖。
@@ -195,7 +195,7 @@
 
 1. **语义单测**：`cargo test -p game-domain -p game-sim` 覆盖新世界/滚动/相机/门/电梯/HUD 规则与边界、确定性；每个规则至少 1 个正例 + 1 个边界/反例；严格目录边界/架构/无 hex/无 env hook 门禁通过。
 2. **契约**：`pytest tools/tests/test_contract_*.py` 通过；`gates/cli.py check` 通过且 PASS/SKIP/TOLERATED 显式打印（预期 PASS=26/FAIL=0/SKIP=3/TOLERATED=1，读数以本次运行为准）；`run.py check` 验证 26 字段/15 事件/3 个新增场景（总场景 25）和 mapping_version。
-3. **新场景 T2**：3 个 `s2-s2-*` 场景 `run --kernel modern --runs 3` 全 `match`、`first_divergence=None`、`not_covered=[]`、每侧 3 次流 sha 唯一；7 个新字段每字段有非平凡覆盖（写入 findings 表）；3 个新场景 `observe_events: []`、不比较 room 加载中间值。电梯不新增 T2 场景（G-S2-1），由 Task5 单测覆盖。
+3. **新场景 T2**：3 个 `s2-s2-*` 场景 `run --kernel modern --runs 3` 全 `match`、`first_divergence=None`、`not_covered=[]`、每侧 3 次流 sha 唯一；7 个新字段每字段有非平凡覆盖（写入 findings 表）；3 个新场景 `observe_events: []`、不比较 room 加载中间值。T2 只断言 §5.1 观察字段；房间结构/属性/调色板/可破坏覆写/黑窗时序、门 `DoorDelay`/`SamusDoorData`、HUD 显示由单测 + `--contract-shots` 像素 smoke 验证（finding 记录，不得声称 T2 已逐帧验证）。电梯不新增 T2 场景（G-S2-1），由 Task5 单测覆盖。
 4. **重采/回归**：现有 22 场景（11 legacy + 4 `s1-*` + 6 `s2-s1-*` + 1 T1）新 mapping oracle body 逐字节同旧；S1 10 个 modern T2 场景不回归；legacy 11 与阶段 0 基线一致；T1 any% 28,690 帧 oracle 重采 body 同/事件计数同（不伪造结局、不要求到结局）；S1 场景/截图无回归。
 5. **门禁/边界**：`cargo test --workspace --locked` 全绿（基线只升）；`gates/cli.py l4` 记录 PASS；`gates/cli.py all` 记录结果与唯一既有失败；旧核心、`refs/`、`rom/`、比较器、阈值、白名单无改动；`game-data`/`game-present-nes` 公共 API 兼容（旧核心测试通过）；strict 目录 NES 词/hex 扫描=0。
 6. **呈现 smoke**：`--contract-shots` 在 S2 场景检查点输出画面记录（路径/帧/摘要入 findings），单元测试断言场景元素（房间格/调色板/视口/HUD/门/电梯/精灵）；`s1-*` 图标/画面无回归。
