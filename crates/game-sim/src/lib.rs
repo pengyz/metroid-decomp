@@ -9,3 +9,4 @@ pub mod player;
 pub mod projectile;
 pub mod sim;
 pub mod weapons;
+pub mod world;

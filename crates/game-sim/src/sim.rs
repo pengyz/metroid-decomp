@@ -15,6 +15,7 @@ use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::weapons::WeaponSystem;
+use crate::world::WorldState;
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
 const GAME_ENTERING_TICKS: u32 = 10;
@@ -34,6 +35,7 @@ pub struct Sim {
     flow: TitleFlow,
     player: Option<Player>,
     layout: RoomLayout,
+    world: WorldState,
     weapons: WeaponSystem,
     pending_mode_switch: bool,
     entering_remaining: u32,
@@ -52,6 +54,7 @@ impl Sim {
             flow: TitleFlow::new(),
             player: None,
             layout,
+            world: WorldState::new(),
             weapons: WeaponSystem::new(),
             pending_mode_switch: false,
             entering_remaining: 0,
@@ -80,6 +83,11 @@ impl Sim {
     /// 当前房间语义格（只读）。
     pub fn room_layout(&self) -> &RoomLayout {
         &self.layout
+    }
+
+    /// 世界语义状态（只读；S2 Task 1 起由 `Sim` 持有，S1 行为不变）。
+    pub fn world(&self) -> &WorldState {
+        &self.world
     }
 
     /// 当前 3 个投射物槽（只读）。
@@ -245,6 +253,19 @@ mod tests {
         assert_eq!(sim.room_layout().columns, 32);
         assert_eq!(sim.room_layout().rows, 30);
         assert_eq!(sim.room_layout().cells.len(), 32 * 30);
+    }
+
+    #[test]
+    fn world_state_starts_at_start_room_and_does_not_change_s1_start_state() {
+        let sim = require_sim();
+        let area = game_domain::AreaId::from_raw(0);
+        assert_eq!(sim.world().area, area);
+        assert_eq!(sim.world().room, Some(game_domain::RoomKey::new(area, 9)));
+        assert_eq!(sim.world().viewport, game_domain::Viewport::default());
+        assert_eq!(sim.world().door, None);
+        assert_eq!(sim.world().hud, game_domain::Hud::default());
+        assert_eq!(sim.mode(), Mode::Title);
+        assert!(sim.player().is_none());
     }
 
     #[test]

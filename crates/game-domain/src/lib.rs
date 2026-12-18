@@ -15,7 +15,10 @@
 #![forbid(unsafe_code)]
 
 pub mod ability;
+pub mod door;
+pub mod elevator;
 pub mod event;
+pub mod hud;
 pub mod ids;
 pub mod input;
 pub mod mode;
@@ -23,10 +26,14 @@ pub mod player;
 pub mod progress;
 pub mod projectile;
 pub mod room;
+pub mod scroll;
 pub mod world;
 
 pub use ability::AbilitySet;
+pub use door::{DoorKind, DoorSide, DoorState};
+pub use elevator::{ElevatorDestination, ElevatorPhase, ElevatorState};
 pub use event::GameEvent;
+pub use hud::Hud;
 pub use ids::{AreaId, EntityId, RoomKey};
 pub use input::{Buttons, InputFrame, InputIntent};
 pub use mode::Mode;
@@ -34,4 +41,5 @@ pub use player::{DamageSource, Facing, Health, PlayerAction, Position};
 pub use progress::Progress;
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
+pub use scroll::{ScrollDirection, Viewport};
 pub use world::{MapCell, WorldExtent};
