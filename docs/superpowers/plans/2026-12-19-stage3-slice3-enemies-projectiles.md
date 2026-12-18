@@ -101,8 +101,8 @@
 - `Mellow`/`Skree` 与 Samus 的碰撞/伤害使用 `player.apply_damage(amount_bcd, DamageSource)`，按范围伤害表取 BCD；不读旧 core。
 
 **Task 4 步骤:**
-- [ ] 失败测试覆盖：SpawnEnProjectile 所有门与槽满/位置；EnProjectile 移动与删除；Skree 速度/延迟/命中/螺丝门；Mellow 状态与上下反弹/80 帧回 Resting；爆炸槽 quantity/delay/速度/移除；PipeBugHole 延迟/重生/强变体/$FF 空槽。
-- [ ] 实现并接回 EnemyPool；`cargo test -p game-sim`、门禁、`v-stage3-task4` pass；提交并合并 master。
+- [x] 失败测试覆盖：SpawnEnProjectile 所有门与槽满/位置；EnProjectile 移动与删除；Skree 速度/延迟/命中/螺丝门；Mellow 状态与上下反弹/80 帧回 Resting；爆炸槽 quantity/delay/速度/移除；PipeBugHole 延迟/重生/强变体/$FF 空槽。
+- [x] 实现并接回 EnemyPool；`cargo test -p game-sim`、门禁、`v-stage3-task4` pass；提交并合并 master。
 
 ### Task 5: 普通 AI 家族 B（含 Tourian 特例）
 
