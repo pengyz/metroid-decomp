@@ -333,30 +333,29 @@ fn squeept(
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
     pre_ai_status: u8,
-) -> AiOutcome {
+) -> Result<AiOutcome, EnemyRunError> {
     if pre_ai_status == 1 {
         if slot.status == 3 {
-            return AiOutcome::no_move(2);
+            return Ok(AiOutcome::no_move(2));
         }
         if slot.status == 2 {
             let index = usize::from(slot.movement_index);
-            let speed = assets::squeept_speed_y(area)
+            let speed = *assets::squeept_speed_y(area)
                 .get(index)
-                .copied()
-                .unwrap_or(0) as i8;
+                .ok_or(EnemyRunError::AiMissing(EnemyAi::Squeept))? as i8;
             slot.speed_y = speed;
             slot.accel_y = 64;
             slot.union06 = 0;
         }
     }
     if slot.status == 3 {
-        return AiOutcome::no_move(2);
+        return Ok(AiOutcome::no_move(2));
     }
     if pre_ai_status == 1 {
-        return AiOutcome::no_move(2);
+        return Ok(AiOutcome::no_move(2));
     }
     if pre_ai_status == 3 {
-        return AiOutcome::no_move_no_anim();
+        return Ok(AiOutcome::no_move_no_anim());
     }
     let dy = delta_y_from_acceleration(slot);
     slot.reset_anim_index = if dy < 0 { 29 } else { 32 };
@@ -368,7 +367,7 @@ fn squeept(
     slot.y = ny;
     slot.x = nx;
     slot.hi = hi;
-    AiOutcome::no_move(2)
+    Ok(AiOutcome::no_move(2))
 }
 
 /// 按 `area` 与槽 `enemy_type` 分派一次 AI。未实现分支返回 `AiMissing`。
@@ -389,7 +388,7 @@ pub fn run_ai(
             if slot.status != 3 {
                 init_active_anim_index(area, slot, true);
             }
-            sidehopper_like(area, slot, false)
+            Ok(AiOutcome::decide(6, 8))
         }
         EnemyAi::RipperII => {
             if slot.status != 3 {
@@ -401,7 +400,7 @@ pub fn run_ai(
         EnemyAi::Crawler => crawler(area, slot, ctx, slot_id, pre_ai_status),
         EnemyAi::Rio => Ok(rio(slot, ctx, pre_ai_status)),
         EnemyAi::PipeBug => Ok(pipe_bug(area, slot, ctx)),
-        EnemyAi::Squeept => Ok(squeept(area, slot, ctx, pre_ai_status)),
+        EnemyAi::Squeept => squeept(area, slot, ctx, pre_ai_status),
         EnemyAi::Remove => {
             slot.status = 0;
             Ok(AiOutcome::skip())
@@ -679,5 +678,101 @@ mod tests {
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.y, 232);
         assert_eq!(slot.data05 & 32, 32);
+    }
+    #[test]
+    fn ripper_i_does_not_flip_animation_on_residual_jump_displacement() {
+        let _ = assets::ensure_ready();
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let ctx = context(&layer, &mut rng);
+        let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        let mut slot = EnemySlot::default();
+        slot.status = 2;
+        slot.enemy_type = 3;
+        slot.data05 = 1;
+        slot.jump_displacement = 9;
+        let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::decide(6, 8));
+        let expected = assets::enemy_active_anim(0)[(3 * 2) + 1];
+        assert_eq!(slot.reset_anim_index, expected);
+        assert_eq!(slot.anim_index, expected);
+        assert_eq!(slot.anim_delay, 0);
+        assert_ne!(slot.reset_anim_index, 9);
+    }
+
+    #[test]
+    fn squeept_jumping_and_falling_animation_reset() {
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let mut ctx = context(&layer, &mut rng);
+        ctx.area = 1;
+        let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        let mut slot = EnemySlot::default();
+        slot.status = 2;
+        slot.enemy_type = 11;
+        slot.y = 100;
+        slot.speed_y = -1;
+        slot.accel_y = 1;
+        slot.union06 = 127;
+        let outcome = run_ai(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move(2));
+        assert_eq!(slot.reset_anim_index, 29);
+        slot.status = 2;
+        slot.y = 100;
+        slot.speed_y = 0;
+        slot.accel_y = 64;
+        slot.union06 = 0;
+        let outcome = run_ai(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move(2));
+        assert_eq!(slot.reset_anim_index, 32);
+    }
+
+    #[test]
+    fn pre_ai_status_drives_early_tail_even_when_status_differs() {
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let ctx = context(&layer, &mut rng);
+        let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        let mut slot = EnemySlot::default();
+        slot.enemy_type = 4;
+        slot.status = 2;
+        let outcome = run_ai(0, &mut slot, &ctx, 0, 1, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move(8));
+        let outcome = run_ai(0, &mut slot, &ctx, 0, 3, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move_no_anim());
+        let mut slot2 = EnemySlot::default();
+        slot2.enemy_type = 6;
+        slot2.status = 2;
+        let outcome = run_ai(0, &mut slot2, &ctx, 0, 3, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move_no_anim());
+    }
+
+    #[test]
+    fn skree_landing_delay_and_crawler_lava_turn() {
+        let _ = assets::ensure_ready();
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let ctx = context(&layer, &mut rng);
+        let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        let mut slot = EnemySlot::default();
+        slot.enemy_type = 4;
+        slot.status = 2;
+        slot.union06 = 15;
+        let outcome = run_ai(0, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::full(2));
+        assert_eq!(slot.jump_displacement, 58);
+        let mut ctx2 = context(&layer, &mut rng);
+        ctx2.frame_count = 2;
+        let mut crawler = EnemySlot::default();
+        crawler.enemy_type = 5;
+        crawler.status = 2;
+        crawler.y = 228;
+        crawler.x = 100;
+        crawler.data0a = 1;
+        crawler.data05 = 0;
+        let outcome = run_ai(0, &mut crawler, &ctx2, 0, 2, &mut skree).unwrap();
+        assert_eq!(outcome, AiOutcome::no_move(3));
+        assert_eq!(crawler.data05 & 1, 1);
+        assert_eq!(crawler.data0a, 0);
     }
 }
