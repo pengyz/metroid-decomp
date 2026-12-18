@@ -60,6 +60,8 @@ pub struct RoomState {
     pub other_elevators: Vec<RoomElevator>,
     /// 另一显示页的调色板切换记录（与 `other_layout` 成对存储）。
     pub other_palette_change: Option<ScrollDirection>,
+    /// 另一显示页被破坏的可炸瓦（与 `other_layout` 成对存储；换房不继承旧页破坏）。
+    pub other_destroyed_tiles: Vec<(u8, u8)>,
     /// 当前 `layout` 对应的显示页（0/1，由玩家绝对像素 x 的 256 边界奇偶决定）。
     pub active_page: u8,
 }
@@ -118,6 +120,7 @@ impl RoomState {
             other_doors: Vec::new(),
             other_elevators: Vec::new(),
             other_palette_change: None,
+            other_destroyed_tiles: Vec::new(),
             active_page: 0,
         })
     }
@@ -142,6 +145,7 @@ impl RoomState {
         self.other_doors = next.doors;
         self.other_elevators = next.elevators;
         self.other_palette_change = next.palette_change;
+        self.other_destroyed_tiles = next.destroyed_tiles;
         true
     }
 
@@ -164,6 +168,11 @@ impl RoomState {
         self.other_elevators = elevators;
         let palette = std::mem::replace(&mut self.palette_change, self.other_palette_change);
         self.other_palette_change = palette;
+        let destroyed = std::mem::replace(
+            &mut self.destroyed_tiles,
+            self.other_destroyed_tiles.clone(),
+        );
+        self.other_destroyed_tiles = destroyed;
         self.active_page = page;
         true
     }
@@ -712,5 +721,128 @@ mod tests {
         assert_eq!(state.active_page(), 1);
         assert!(state.activate_page(0), "可切回上一页");
         assert_eq!(state.layout, start_layout);
+    }
+    #[test]
+    fn activate_page_swaps_metadata_pairs_with_layout() {
+        require_assets();
+        let header = assets::area_header(0);
+        let mut state = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
+            .expect("起始房应能加载");
+        let current_layout = state.layout.clone();
+        state.doors = vec![RoomDoor {
+            side: DoorSide::Right,
+            kind: DoorKind::Blue,
+        }];
+        state.elevators = vec![RoomElevator {
+            destination: ElevatorDestination::Area(AreaId::from_raw(0)),
+            upward: true,
+        }];
+        state.palette_change = Some(ScrollDirection::Left);
+        state.destroyed_tiles = vec![(1, 2)];
+        state.other_layout = Some(current_layout.clone());
+        state.other_doors = vec![RoomDoor {
+            side: DoorSide::Left,
+            kind: DoorKind::Red,
+        }];
+        state.other_elevators = vec![RoomElevator {
+            destination: ElevatorDestination::Ending,
+            upward: false,
+        }];
+        state.other_palette_change = Some(ScrollDirection::Up);
+        state.other_destroyed_tiles = vec![(3, 4)];
+
+        assert!(state.activate_page(1));
+        assert_eq!(
+            state.doors,
+            vec![RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::Red
+            }]
+        );
+        assert_eq!(
+            state.elevators,
+            vec![RoomElevator {
+                destination: ElevatorDestination::Ending,
+                upward: false
+            }]
+        );
+        assert_eq!(state.palette_change, Some(ScrollDirection::Up));
+        assert_eq!(state.destroyed_tiles, vec![(3, 4)]);
+        assert_eq!(
+            state.other_doors,
+            vec![RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Blue
+            }]
+        );
+        assert_eq!(
+            state.other_elevators,
+            vec![RoomElevator {
+                destination: ElevatorDestination::Area(AreaId::from_raw(0)),
+                upward: true
+            }]
+        );
+        assert_eq!(state.other_palette_change, Some(ScrollDirection::Left));
+        assert_eq!(state.other_destroyed_tiles, vec![(1, 2)]);
+        assert_eq!(state.other_layout.as_ref(), Some(&current_layout));
+
+        assert!(state.activate_page(0));
+        assert_eq!(state.palette_change, Some(ScrollDirection::Left));
+        assert_eq!(state.destroyed_tiles, vec![(1, 2)]);
+        assert_eq!(state.other_palette_change, Some(ScrollDirection::Up));
+        assert_eq!(state.other_destroyed_tiles, vec![(3, 4)]);
+    }
+
+    #[test]
+    fn destroyed_tiles_are_page_scoped_and_old_page_preserved_on_swap_back() {
+        require_assets();
+        let header = assets::area_header(0);
+        let mut state = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
+            .expect("起始房应能加载");
+        let old_coord = (1..31u8)
+            .flat_map(|column| (1..29u8).map(move |row| (column, row)))
+            .find(|&(column, row)| !state.layout.is_passable(u16::from(column), u16::from(row)))
+            .expect("起始房应有实心格");
+        assert!(state.destroy_tile(old_coord.0, old_coord.1));
+        let old_layout_destroyed = state.layout.clone();
+        let right_room =
+            world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
+        let neighbor = RoomState::load(
+            0,
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            ScrollDirection::Right,
+        )
+        .expect("右邻房应能加载");
+        let neighbor_coord = (1..31u8)
+            .flat_map(|column| (1..29u8).map(move |row| (column, row)))
+            .find(|&(column, row)| {
+                !neighbor
+                    .layout
+                    .is_passable(u16::from(column), u16::from(row))
+            })
+            .expect("邻房应有实心格");
+        assert!(state.load_neighbor(
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            ScrollDirection::Right
+        ));
+        assert_eq!(state.destroyed_tiles, vec![old_coord]);
+        assert!(state.activate_page(1));
+        assert_eq!(state.layout, neighbor.layout);
+        assert!(state.destroyed_tiles.is_empty(), "新页不继承旧房破坏记录");
+        assert!(!state
+            .layout
+            .is_passable(u16::from(neighbor_coord.0), u16::from(neighbor_coord.1)));
+        assert!(state.destroy_tile(neighbor_coord.0, neighbor_coord.1));
+        assert_eq!(state.destroyed_tiles, vec![neighbor_coord]);
+        assert!(state.activate_page(0));
+        assert_eq!(state.layout, old_layout_destroyed);
+        assert_eq!(state.destroyed_tiles, vec![old_coord]);
+        assert!(state
+            .layout
+            .is_passable(u16::from(old_coord.0), u16::from(old_coord.1)));
     }
 }

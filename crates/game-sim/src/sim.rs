@@ -39,6 +39,8 @@ pub struct Sim {
     room: RoomState,
     world: WorldState,
     weapons: WeaponSystem,
+    /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
+    applied_weapon_destroyed: usize,
     pending_mode_switch: bool,
     entering_remaining: u32,
     intro_lock_remaining: u32,
@@ -65,6 +67,7 @@ impl Sim {
             room,
             world,
             weapons: WeaponSystem::new(),
+            applied_weapon_destroyed: 0,
             pending_mode_switch: false,
             entering_remaining: 0,
             intro_lock_remaining: 0,
@@ -180,8 +183,13 @@ impl Sim {
         }
         self.weapons.update_projectiles(&self.room.layout);
         // 本 tick 新破坏的可炸瓦写回当前房间格（后续碰撞/呈现读同一负载）。
-        let destroyed = self.weapons.destroyed_tiles.clone();
-        for (column, row) in destroyed {
+        // 只应用本 tick 新增的记录：武器记录跨房间累计，不能把旧房坐标重放进新房页。
+        let applied = self
+            .applied_weapon_destroyed
+            .min(self.weapons.destroyed_tiles.len());
+        let new_destroyed = self.weapons.destroyed_tiles[applied..].to_vec();
+        self.applied_weapon_destroyed = self.weapons.destroyed_tiles.len();
+        for (column, row) in new_destroyed {
             self.room.destroy_tile(column, row);
         }
 
@@ -832,5 +840,79 @@ mod tests {
         }
         assert!(reached_scroll, "右行应触发滚屏并加载右邻房");
         assert!(reached_swap, "继续右行越过 256 像素后应切换显示页");
+    }
+    #[test]
+    fn neighbor_page_does_not_inherit_old_room_destroyed_tile_and_can_be_destroyed() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = tick_with(&mut sim, held);
+        }
+        let header = game_data::assets::area_header(0);
+        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
+            .expect("起始房右邻房必须存在");
+        let neighbor = RoomState::load(
+            0,
+            right_room,
+            header.map_x + 1,
+            header.map_y,
+            game_domain::ScrollDirection::Right,
+        )
+        .expect("右邻房应能加载");
+        let start_layout = sim.room_layout().clone();
+        let coord = (1..31u8)
+            .flat_map(|column| (1..29u8).map(move |row| (column, row)))
+            .find(|&(column, row)| {
+                !start_layout.is_passable(u16::from(column), u16::from(row))
+                    && !neighbor
+                        .layout
+                        .is_passable(u16::from(column), u16::from(row))
+            })
+            .expect("起始房与右邻房应有共同实心格");
+        sim.weapons.destroyed_tiles.push(coord);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim
+            .room_layout()
+            .is_passable(u16::from(coord.0), u16::from(coord.1)));
+        assert_eq!(sim.room_state().destroyed_tiles, vec![coord]);
+
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
+        let mut reached_swap = false;
+        for _ in 0..800u32 {
+            let _ = tick_with(&mut sim, right);
+            if sim.room_state().active_page() == 1 {
+                reached_swap = true;
+                break;
+            }
+        }
+        assert!(reached_swap, "右行越过页边界后应切到邻房页");
+        // 多推一个 tick：旧实现每 tick 全量重放 weapons.destroyed_tiles，会把旧房
+        // 坐标重放进新房页；新实现只应用本 tick 新增记录，邻房必须保持完好。
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(
+            sim.room_state().destroyed_tiles.is_empty(),
+            "邻房页不得继承旧房破坏记录"
+        );
+        assert!(
+            !sim.room_layout()
+                .is_passable(u16::from(coord.0), u16::from(coord.1)),
+            "邻房同坐标实心格应保持完好"
+        );
+        sim.weapons.destroyed_tiles.push(coord);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim
+            .room_layout()
+            .is_passable(u16::from(coord.0), u16::from(coord.1)));
+        assert_eq!(sim.room_state().destroyed_tiles, vec![coord]);
     }
 }

@@ -563,4 +563,66 @@ mod tests {
         left2.on_left_pixel(112);
         assert_eq!(left2.viewport.scroll_x, 255, "ScrX=112 应左滚 1px");
     }
+    #[test]
+    fn row_stream_thresholds_and_direction_gate_depend_on_down_up() {
+        let (map_x, map_y) = find_vertical_pair();
+
+        let mut down = ScrollState::new(Viewport {
+            scroll_x: 0,
+            scroll_y: 7,
+            map_x,
+            map_y,
+            direction: ScrollDirection::Down,
+        });
+        assert!(down.scroll_down());
+        assert_eq!(down.viewport.scroll_y, 8);
+        assert_eq!(down.runtime.rows_streamed, 1, "向下行流阈值为 ScrollY&7==0");
+
+        let mut up = ScrollState::new(Viewport {
+            scroll_x: 0,
+            scroll_y: 8,
+            map_x,
+            map_y,
+            direction: ScrollDirection::Up,
+        });
+        assert!(up.scroll_up());
+        assert_eq!(up.viewport.scroll_y, 7);
+        assert_eq!(up.runtime.rows_streamed, 1, "向上行流阈值为 ScrollY&7==7");
+
+        let mut mismatched = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 0,
+                scroll_y: 7,
+                map_x,
+                map_y,
+                direction: ScrollDirection::Down,
+            },
+            ScrollRuntime::new(ScrollDirection::Up),
+        );
+        assert!(mismatched.scroll_down());
+        assert_eq!(mismatched.viewport.scroll_y, 8);
+        assert_eq!(
+            mismatched.runtime.rows_streamed, 0,
+            "滚流方向须等于 TempScrollDir"
+        );
+    }
+
+    #[test]
+    fn vertical_direction_flip_with_nonzero_scroll_adjusts_map_without_room_load() {
+        let (map_x, map_y) = find_vertical_pair();
+        let mut state = ScrollState::new(Viewport {
+            scroll_x: 0,
+            scroll_y: 5,
+            map_x,
+            map_y,
+            direction: ScrollDirection::Up,
+        });
+        assert!(state.scroll_down());
+        assert_eq!(state.viewport.direction, ScrollDirection::Down);
+        assert_eq!(state.viewport.map_y, map_y + 1);
+        assert_eq!(state.viewport.scroll_y, 6);
+        assert_eq!(state.take_pending_room(), None);
+        assert_eq!(state.runtime.temp_direction, ScrollDirection::Up);
+        assert_eq!(state.runtime.rows_streamed, 0);
+    }
 }
