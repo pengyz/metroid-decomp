@@ -75,7 +75,7 @@
 - [x] Step 1：建分支、读旧核心/规格，列出载入链的 tick 语义与 `RoomNumber` 中间值（room-load 场景已知 09→FF→17→F1→F2→F4→FF；仅作实现状态，不作契约逐帧断言）；写失败测试（任意房间载入、WorldMap 邻接/0xFF、属性表 `$F0-$F4`、可破坏瓦重载、特殊物品门/电梯/调色板、`Sim` 初始房逐帧与 S1 一致）。
 - [x] Step 2：实现 `game-sim` 房间/世界状态与 `Sim` 集成；不引入敌人实体；门/电梯仅数据语义（行为在 Task4/5）；`game-data` 改动若需保持旧核心编译/公共 API；S1 语义/测试零回归。
 - [x] Step 3：运行 `cargo test --workspace --locked`/`gates/cli.py check`；核对 strict 边界、基线；提交 `feat(sim): 阶段 2 S2 Task 2 任意房间载入、世界图与房间状态`。
-- [ ] Step 4：派 `v-wp26-room` 独立 verifier（只读核对旧核心/规格/ROM 证据、任意房间/属性/载入 tick 断言、S1 回归、边界）；pass 后 finding/勾计划/合并 master 删分支。
+- [x] Step 4：派 `v-wp26-room` 独立 verifier（只读核对旧核心/规格/ROM 证据、任意房间/属性/载入 tick 断言、S1 回归、边界）；pass 后 finding/勾计划/合并 master 删分支。
 
 ### Task 3：滚屏、相机与房间切换（WP-S2.3）
 
