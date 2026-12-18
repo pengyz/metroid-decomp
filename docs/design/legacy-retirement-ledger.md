@@ -32,8 +32,8 @@
 |---|---|---|---|---|
 | S1 | `crates/game-core/src/samus/{control,handler,physics,integrators,state,health_change,death}.rs` | `Samus` 状态机、`samus` 移动/碰撞/受击方法 | `crates/game-sim/src/{player.rs,sim.rs}`（新内核 S1） | 阶段 2 S1 完成（2026-12-18；T2 全绿 + 复核 pass，见 §10）；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
 | S1 | `crates/game-core/src/weapon/`、`crates/game-core/src/memmap/samus_projectile_face.rs` | 武器/弹体槽契约与更新 | `crates/game-sim/src/{weapons.rs,projectile.rs,sim.rs}`（新内核 S1） | 同上（阶段 4 删除；`game-core` 集成测试与 FCEUX 比较器保留） |
-| S2 | `crates/game-core/src/world/`（含 `camera/`、`object_globals.rs`、`room_*`）、`crates/game-core/src/ui/hud.rs` | 房间、滚动、相机、HUD、门、电梯、区域切换 | 阶段 1–2 新内核（世界模拟 + 呈现） | 世界切片 T2 全绿；`present_nes` 兼容层约定确认 |
-| S2 | `crates/game-core/src/render/`、`crates/game-core/src/present_nes/`、`crates/game-present-nes/` | 帧呈现、精灵/OAM/VRAM 投影 | 阶段 1 中立呈现层 + 保真后端替代；旧呈现留作交叉对照 | 新后端像素 smoke 通过；兼容层删除条件满足 |
+| S2 | `crates/game-core/src/world/`（含 `camera/`、`object_globals.rs`、`room_*`）、`crates/game-core/src/ui/hud.rs` | 房间、滚动、相机、HUD、门、电梯、区域切换 | `crates/game-sim/src/{content,scroll,door,elevator,room,hud,sim}.rs`（新内核 S2） | 阶段 2 S2 实施完成（2026-12-18；3 新场景+T2 全绿，见 §11 与 `docs/findings/stage2-slice2-world-presentation.md` §8；切片出口复核进行中）；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
+| S2 | `crates/game-core/src/render/`、`crates/game-core/src/present_nes/`、`crates/game-present-nes/` | 帧呈现、精灵/OAM/VRAM 投影 | 阶段 1 中立呈现层 + `game-present-nes` 动态区域 GFX/调色板/8×8 HUD/滚动呈现（`RoomPalette`、`NesRenderer::for_area/render_scrolled/render_with_small_sprites`） | 阶段 2 S2 实施完成（2026-12-18；真实房间/视口/调色板/玩家/门/电梯/HUD 精灵与截图 smoke，见 §11）；旧呈现冻结仅作交叉参考与 legacy 缺省路径，随阶段 4 删除 |
 | S3 | `crates/game-core/src/enemy/`（`motion`/`AI`/各敌种/生成器） | `enemy_move`、敌种 AI、生成/槽循环 | 阶段 2 新内核（敌人与投射物） | 敌人切片全量 T2 全绿；bug-ledger 未决项逐条处置 |
 | S3 | `crates/game-core/src/enemy/en_projectile.rs`、碰撞/爆炸相关 | 敌弹/爆炸/碰撞 | 阶段 2 新内核 | 同上 |
 | S4 | `crates/game-core/src/pickup/`（`powerup.rs`、`spawn.rs`）、`memmap/pickup_quota_face.rs` | 掉落/拾取/能量与能力道具 | 阶段 2 新内核（道具与进度） | 道具切片 T2 全绿 |
@@ -108,3 +108,15 @@
 
 切片出口独立复核 `v-stage2-s1-exit` 对 `8bd67c8b` 收口草稿与收口提交 **VERDICT: pass**（无阻断；N1–N5 文档修正已并入收口提交）；复核记录见 `docs/findings/stage2-slice1-player-weapons.md` §9。阶段 2 整体出口与默认路径切换仍待 S2–S6。
 | 复核与读数 | 规格 `v-spec2-s1` pass；Task 1–7 逐个独立 verifier pass（Task 3/4/6/7 首轮 fail 修复后复审 pass，详见 findings）；Task 8 出口复核 `v-stage2-s1-exit` 见 findings §8/§9。`cargo test --workspace --locked` 1697 passed/1 ignored；`pytest tools/tests/test_contract_*.py` 118 passed；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`gates/cli.py all` RC=1 唯一既有 SELFTEST T1⑥（`0xCB96/0xCBAC`，非本次引入） |
+
+## 11. 阶段 2 切片 S2（世界与呈现）替代登记（2026-12-18）
+
+阶段 2 S2 把房间内容/任意房间载入（含载房窗/延迟水平像素/ScrollBlock 门挡）、横向滚动/列流/页切换、门（蓝门/蓝门滚动过渡、门碰撞数据与门滚动载房窗交错）、电梯十态与换区（语义/单测，不建 T2 场景 G-S2-1）、HUD 语义投影与真实世界呈现（房间/视口/动态区域 GFX 与持久调色板/玩家帧流/门/电梯/HUD 8×8）迁入新内核（`--kernel modern` 测试台路径）。旧 `game-presence-nes`/`game-core` 旧世界与呈现实现保持冻结，仅作交叉参考和 legacy 缺省路径回归网。规格 `docs/spec/stage2-slice2-world-presentation.md`（含用户裁决的 `world.scroll_y` 覆盖缺口更正）、实施与复核记录 `docs/findings/stage2-slice2-world-presentation.md`（§1–§8，出口复核见 §9）。
+
+| 项 | 登记 |
+|---|---|
+| 新增替代（新内核位置） | `crates/game-domain/src/{hud.rs,room.rs,scroll.rs}` 等语义类型；`crates/game-sim/src/{content,player,scroll,sim,room,door,elevator,hud}.rs`（载房窗/延迟像素/ScrollBlock/门碰撞数据/门滚动载房窗交错/契约 RoomNumber 投影/`game-present-nes` 动态呈现）；`crates/game-present-nes/src/present.rs`（`RoomPalette` 持久状态、区域 GFX/调色板、`render_scrolled`、`render_with_small_sprites`） |
+| T2/旧场景证据 | `s2-s2-{scroll,room-load,door}` 3 新场景 + S1 10 场景 `run --kernel modern --runs 3` 全部 pass/match（13/13，每侧 3 次 sha 唯一）；旧 22 oracle 重采 body 逐字节同、仅 header mapping 变（22/22）；legacy 11 首分歧/未覆盖与阶段 0 基线一致（killenemy not_covered）；T1 any% 28,690 帧 oracle 事件计数与既有记录一致（`game_mode_changed=5/area_changed=1/room_entered=47/player_shot=42/sfx_triggered=238/player_died=2/player_jumped=1`，无 `ending_reached`；T1 legacy 既有首分歧 `game_mode_changed@18` 记录不作通过）；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1、`l4` PASS 172（match 21/diff 151/blocked 0）、`all` RC=1 唯一既有 SELFTEST T1⑥（`0xCB96` 账外 + `0xCBAC` 计数陈旧）；`cargo test --workspace --locked` 1800 passed/0 failed/1 ignored |
+| 旧实现处置 | `crates/game-core/src/world/**`、`ui/hud.rs` 与新呈现依赖的旧 `render/` 路径**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因缺省路径未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**（见 §4 表 S2 两行）。实际删除/门禁切换留在阶段 4（§7） |
+| 未替代范围 / 未关闭项 | 敌人 AI/生成器/敌弹/碰撞/爆炸（S3）；道具掉落/拾取/能力/Morph Ball/Bombs（S4，门场景避开敌人、无 provisions）；Boss/密码/Continue/结局/死亡重生完整流程与 T1 到结局（S5/阶段 2 出口，T1 未到结局已登记）；音频事件/APU 后端（S6）；电梯 T2 场景 G-S2-1 未建（十态/换区由单测覆盖）；红/导弹门 G-S2-2 不覆盖；`world.scroll_y` 覆盖缺口（用户 2026-12-18 裁决在规格 §5.4/§8.3 登记，由 scroll 单测覆盖）；`world.map_y` 恒 14 的 T2 区分边界登记；旧核心/旧呈现保留到阶段 4 |
+| 复核与读数 | 规格 `v-spec2-s2` pass；Task 1–7 逐个独立 verifier pass（Task 5/6 多轮 fail→修复→pass，Task 7 `v-wp211-contract-2` pass，详见 findings）；Task 8 出口复核 `v-stage2-s2-exit` 见 findings §8/§9/§10（进行中/收口后更新）；`cargo test --workspace --locked` 1800 passed/1 ignored；`pytest tools/tests/test_contract_*.py` 120 passed；`run.py check` 26字段/15事件/25场景/0容差/mapping `3ee8eec6…2e4829`；`run.py selftest` 119 passed/1 deselected；`gates/cli.py l4` PASS 172（match 21/diff 151/blocked 0）；`all` RC=1 唯一既有 SELFTEST T1⑥；S1/S2 modern T2 13/13 match、旧 22 oracle body 同 |

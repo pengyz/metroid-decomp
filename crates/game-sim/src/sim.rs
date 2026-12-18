@@ -1471,4 +1471,78 @@ mod tests {
         assert_eq!(player.action, PlayerAction::Standing);
         assert_eq!(sim.door_system().entry_status(), 0);
     }
+
+    #[test]
+    fn entering_door_ignores_movement_jump_and_shot_inputs() {
+        let mut sim = require_sim();
+        let mut entered = false;
+        for frame in 1..=1320u32 {
+            let mut held = door_route_held(frame);
+            if entered {
+                held.right = true;
+                held.jump = true;
+                held.shoot = true;
+                held.down = true;
+            }
+            let events = tick_with(&mut sim, held);
+            if frame == 1305 {
+                assert_eq!(
+                    sim.player().expect("玩家").action,
+                    PlayerAction::EnteringDoor
+                );
+                entered = true;
+            }
+            if entered {
+                assert!(
+                    events.is_empty(),
+                    "门过渡期间输入不应产生事件（frame {frame}: {events:?}）"
+                );
+                assert_eq!(
+                    sim.player().expect("玩家").action,
+                    PlayerAction::EnteringDoor,
+                    "门过渡期间动作不应被输入改变（frame {frame}）"
+                );
+            }
+        }
+        assert!(entered);
+    }
+
+    #[test]
+    fn room_load_window_ignores_inputs_until_settle() {
+        let mut sim = require_sim();
+        let mut frozen_at = None;
+        for tick in 1..=900u32 {
+            let mut held = case_001_held(tick);
+            if tick >= 802 {
+                held.right = true;
+            }
+            let _ = tick_with(&mut sim, held);
+            if sim.room_load_window_remaining() > 0 {
+                frozen_at = Some(tick);
+                break;
+            }
+        }
+        let frozen_at = frozen_at.expect("滚动跨房应打开载房窗");
+        let before = sim.player().expect("玩家").position;
+        assert!(sim.room_load_window_remaining() > 0);
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                right: true,
+                jump: true,
+                shoot: true,
+                down: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(
+            events.is_empty(),
+            "载房窗期间输入不应产生事件（frozen_at {frozen_at}）"
+        );
+        assert_eq!(
+            sim.player().expect("玩家").position,
+            before,
+            "载房窗期间玩家不应移动"
+        );
+    }
 }
