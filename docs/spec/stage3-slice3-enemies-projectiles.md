@@ -147,7 +147,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 `CollisionDetection 07:F034` 的实体对与门控保留原版语义（顺序按 asm：Mellow/玩家与玩家弹、门/玩家、6 敌人槽 5→0 与玩家弹/玩家、敌弹、炸弹；**Skree 不在其中**，见 §4.8）：
 
-- 敌人槽：status=0/Explode 不参评；Pickup 不参与玩家弹碰撞；玩家弹命中前只检查弹状态与武器类型（**没有** `SamusInvincibleDelay`/`IsSamusDead` 门；无敌/已死门只用于敌人×Samus 与敌弹×Samus 段）；命中**只写** `Enemy.weaponAction=projectile.status`、设置弹/敌 `isHit` 方向位（`distHi*8` 等）；**不在此相位调用 `EnemyReactToSamusProjectile`**。React 在下一帧 `UpdateEnemy` 的 Resting/Active 的 `Active_BranchB`（或 Frozen 开头）执行；碰撞只记录命中标志。
+- 敌人槽：status=0/Explode 不参评；Pickup 不参与玩家弹碰撞；6 槽玩家弹×敌人子段以及玩家弹×Mellow 子段没有 `SamusInvincibleDelay`/`IsSamusDead` 门（ground truth：`refs/m1disasm/SRC/prg7_engine.asm:10060-10220`）；Mellow×Samus（`:10076` `IsSamusDead`、`:10079` 读 `SamusInvincibleDelay`）、门×Samus（`:10125` `IsSamusDead`）、炸弹×Samus（`:10219` `IsSamusDead`）以及敌人×Samus、敌弹×Samus 子块仍按 asm 各自执行已死/无敌门，不得用本句排除。命中**只写** `Enemy.weaponAction=projectile.status`、设置弹/敌 `isHit` 方向位（`distHi*8` 等）；**不在此相位调用 `EnemyReactToSamusProjectile`**。React 在下一帧 `UpdateEnemy` 的 Resting/Active 的 `Active_BranchB`（或 Frozen 开头）执行；碰撞只记录命中标志。
 - 敌人接触 Samus：先 `SetEnemyTouchingSamusFlags` + screw attack 判定，再按 `status>=Frozen` 早退；因此 Frozen/Pickup/Hurt 被螺丝攻击时仍会置 `weaponAction=ScrewAttack`/`isHit` 后返回、不伤害 Samus；普通敌写 `SamusHurt010F` 并查 `L968B[type]&0x10` 门；即使不改变伤害，touching 标志仍要设置；螺丝攻击转为对敌命中并按 asm 标记。
 - 敌弹×Samus：先 `IsSamusDead` 门（已死跳过）；跳过 Pickup/无敌帧；写 `isHit` 方向位；**螺丝攻击激活时直接返回，不扣血、不写 `SamusHurt010F=$80`**；仅非螺丝路径写 `SamusHurt010F=$80`、设置 Samus isHit 标志并按 `AreaEnemyDamage`（Brinstar 128、Norfair 256、Tourian 768、Kraid 512、Ridley 576；具体 BCD/内部表示按现有 `player.apply_damage` 契约）扣血；不把敌弹伤害写成固定值。
 - 炸弹/门与玩家：`KnockSamusBackIfCollided`、垂直/斜向击退、`SamusKnockbackIsBomb` 与无敌帧/门碰撞的 bug 行为按 asm/既有 `player-damage-chain.md` 保留（Stage A 不修）。
@@ -207,13 +207,13 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 | id（建议） | 目的 | 必须观测 | 必须覆盖的行为 |
 |---|---|---|---|
-| `s3-enemy-activate-kill` | 进入有敌人的房间，观察生成/激活/移动，用 **Wave Beam 或 Missile** 击杀一只普通敌人 | `enemy.slots`, `player.health`, `player.position_*`, `player.shot` 相关事件/字段, `enemy_killed`（经 Explode 路径） | 槽生成、Resting→Active、可见性/ForceSpeed、两次命中→Hurt→Explode→死亡完成（观察 `enemy.slots` 状态转移到 Pickup/0） |
+| `s3-enemy-activate-kill` | 进入有敌人的房间，观察生成/激活/移动，用 S3 可达武器击杀一只普通敌人；可达路线只有 regular beam 时登记：“Wave/Missile→Explode/`enemy_killed` 为 T2 缺口，由 Task 4/6 单测与契约测试覆盖” | `enemy.slots`, `player.health`, `player.position_*`, `player.shot` 相关事件/字段；仅当路线经过 Explode 时要求 `enemy_killed` | 槽生成、Resting→Active、可见性/ForceSpeed、两次命中（regular beam 路径为 Hurt→SkipChunky 直接死亡/NoEnemy，经 Explode 时 Hurt→Explode→死亡完成），观察 `enemy.slots` 状态转移 |
 | `s3-enemy-touch-damage` | 让敌人接触 Samus（在无螺丝攻击状态受击） | `player.health`, `player.action`, `enemy.slots`, `player_damaged` | 接触方向位、AreaEnemyDamage、无敌帧/击退、Frozen/Pickup/Hurt 不伤人的门控（可按路线只覆盖其中一支并登记） |
 | `s3-enemy-death-drop` | 击杀后观察 Pickup 状态/倒计时/移除及 RNG 掉落差异 | `enemy.slots`（完整字段含 status/animFrame/data0D 等）, `world.room` | `EnemyCompleteDeath`、1/16 无掉落、导弹/能量配额、Tourian 特例中的可达分支；regular-beam `SkipChunky` 分支与 `enemy_killed` 缺失分别记录；S3 不触碰拾取奖励 |
 | `s3-enemy-projectile` | 让一个敌人发射 EnProjectile 并命中/掠过 Samus | `enemy.slots`, `enemy.projectile_slots`, `player.health`, `player_damaged` | Dragon/Polyp 的 spawning 条件、EnProjectile Movement、碰撞/伤害/删除 |
 | `s3-skree-mellow` | 触发 Skree 爆体 4 弹、Mellow 生成/攻击或 PipeBugHole 重生（路线可达者优先；不可达者登记缺口） | `enemy.skree_projectiles`/`enemy.mellows`/`enemy.pipe_bug_holes`/`enemy.explosions`、`player.health` | SkreeProjectiles 固定速度/伤害；Mellow Resting→Active→Resting/Explode；PipeBugHole 延迟重生；爆炸槽更新/移除 |
 
-已实测的候选路线（计划须复测后定稿）：起始房 9 只有 2 个 Crawler（type5，槽4/5；f360 Resting，f802/803 Active）；槽2 type4 Skree Resting 位于进入 room20 后的 f926（不是 room9 的内容）。`s2-s2-scroll` 到 room19 可观察 Crawler 沿墙移动，且在 f1202/f1232 可用 regular beam 击杀槽1 type5（health 2→1→0；f1233 NoEnemy，不走 Explode、无 `enemy_killed`）。`s2-s2-door` 到 room24 有 3 个 Crawler（type5，槽0/2/3；槽0 为 tough），没有槽1/第4只；room24 的接触伤害具体帧值需在 Task 9 以 oracle 重新实测后写入场景，不得沿用未登记的 768→544 探针值。旧 `case-killenemy-probe` 的 hold right 路线射击全 miss，不能直接复用；新场景路线必须在 oracle 上重新实测并记录。
+候选探针路线（以下数值为临时 FCEUX 探针观察，非仓库证据/非验收值；计划 Task 9 必须在 FCEUX oracle 上重新实测、记录命令与证据后定稿）：起始房 9 只有 2 个 Crawler（type5，槽4/5；f360 Resting，f802/803 Active）；槽2 type4 Skree Resting 位于进入 room20 后的 f926（不是 room9 的内容）。`s2-s2-scroll` 到 room19 可观察 Crawler 沿墙移动，且在 f1202/f1232 可用 regular beam 击杀槽1 type5（health 2→1→0；f1233 NoEnemy，不走 Explode、无 `enemy_killed`）。`s2-s2-door` 到 room24 有 3 个 Crawler（type5，槽0/2/3；槽0 为 tough），没有槽1/第4只；room24 的接触伤害具体帧值需在 Task 9 以 oracle 重新实测后写入场景，不得沿用未登记的 768→544 探针值。旧 `case-killenemy-probe` 的 hold right 路线射击全 miss，不能直接复用；新场景路线必须在 oracle 上重新实测并记录。
 
 **显式覆盖缺口（不得静默）：** 若现有 T1 路线在可接受长度内无法到达 Norfair/Kraid/Ridley/Tourian 的某些 AI 家族，则这些家族以 asm 锚定单元测试验证并在本表登记“T2 缺口 + 原因 + 后继 T1/场景”；S3 出口复核必须检查该清单。不得通过 provisions/传送/夹具伪造覆盖。
 

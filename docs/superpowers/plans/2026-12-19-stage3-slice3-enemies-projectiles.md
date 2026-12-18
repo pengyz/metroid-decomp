@@ -126,7 +126,7 @@
 - 明确不实现 `isHit&$24` 接触奖励；S3 T2 路线必须避免触碰 Pickup。
 
 **Task 6 步骤:**
-- [ ] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
+- [ ] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；Wave/Missile→Explode 路径与 `enemy_killed`（非3→3）事件映射（单测覆盖 T2 缺口）；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
 - [ ] 实现并在 `sim` 接入前用纯状态单测；`cargo test -p game-sim`；门禁；`v-stage3-task6` pass；提交并合并 master。
 
 ### Task 7: Sim 主循环相位、RNG 与房间加载接入
@@ -167,13 +167,13 @@
 
 **Files:** `cases/s3-enemy-activate-kill.txt`、`cases/s3-enemy-touch-damage.txt`、`cases/s3-enemy-death-drop.txt`、`cases/s3-skree-mellow.txt`；`data/contract/scenarios.json`；`docs/findings/stage3-slice3-enemies-projectiles.md`；oracle 证据目录（`analysis/contract/...` 按仓库约定，不提交原始大文件时保留复跑命令与摘录）。
 
-**场景（已实测路线，Task 9 以 oracle 复核后固定）：**
-- `s3-enemy-activate-kill`：frames 1260；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1232 b`；检查点 900/1200/1203/1213/1233/1260；预期 room19 slot1 type5：health 2→1(f1203 Hurt)→2正常(f1213)→0/NoEnemy(f1233)；无 `enemy_killed`（regular beam SkipChunky），不触发 Pickup。
-- `s3-enemy-death-drop`：frames 1300；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1230 b`；检查点 900/1200/1203/1213/1231/1300；预期 f1231 slot1 status=5 Pickup、animFrame=129、type=0；player health 768 不变（不得触碰 Pickup 槽）；如 oracle 显示奖励/接触，则改路线或登记为不可用，不留假覆盖。
+**场景（候选探针路线；以下帧/数值均为临时 FCEUX 探针观察，非仓库证据/非验收值，Task 9 必须在 FCEUX oracle 上重新实测并登记命令/证据后固定）：**
+- `s3-enemy-activate-kill`：候选 frames 1260；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1232 b`；候选检查点 900/1200/1203/1213/1233/1260；候选预期 room19 slot1 type5：health 2→1(f1203 Hurt)→2正常(f1213)→0/NoEnemy(f1233)；无 `enemy_killed`（regular beam SkipChunky），不触发 Pickup。Task 9 以 oracle 最终值替换。
+- `s3-enemy-death-drop`：候选 frames 1300；`press 310 start; press 350 start; hold 802-1199 right; press 1202 b; press 1230 b`；候选检查点 900/1200/1203/1213/1231/1300；候选预期 f1231 slot1 status=5 Pickup、animFrame=129、type=0；player health 768 不变（不得触碰 Pickup 槽）；如 oracle 显示奖励/接触，则改路线或登记为不可用，不留假覆盖。
 - `s3-enemy-touch-damage`：沿用 `s2-s2-door` 输入逐帧实测接触伤害（room24 只有 3 个 Crawler：槽0/2/3，槽0 tough）；Task 9 必须先在 FCEUX oracle 上确定第一次接触的准确帧与 health 检查点后定稿，不得沿用未登记的 `f1728 768→544` 探针值；确保路线不触碰 Pickup。
-- `s3-skree-mellow`：frames 1100；`press 310 start; press 350 start; hold 802-999 right`；检查点 1000/1006/1040/1080/1086/1090；预期 room20 Skree 落下（hp 768→544）、f1080 `enemy.skree_projectiles` 4 槽 dieDelay=9（位置 196/157,191/160,191/164,196/167）、f1086 hp 544→368、f1089 dieDelay=0；覆盖 Skree/爆炸槽，不覆盖 Mellow。
+- `s3-skree-mellow`：候选 frames 1100；`press 310 start; press 350 start; hold 802-999 right`；候选检查点 1000/1006/1040/1080/1086/1090；候选预期 room20 Skree 落下（hp 768→544）、f1080 `enemy.skree_projectiles` 4 槽 dieDelay=9（位置 196/157,191/160,191/164,196/167）、f1086 hp 544→368、f1089 dieDelay=0；覆盖 Skree/爆炸槽，不覆盖 Mellow。Task 9 以 oracle 最终值替换。
 - 所有场景 observe fields 至少含六个 S3 字段 + `player.health/position_x/position_y/action` + `world.area/world.room`（有事件的路线上加 `player_damaged`）；无 provisions/fixtures；`--kernel modern --runs 3` 3 次 sha 唯一；旧 22 body/13 既有 T2 不回归。
-- **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、Ridley/Norfair/Tourian 其他 AI 家族、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
+- **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、PipeBugHole（Task 4 单测覆盖，T2 缺口：当前 4 条 S3 T2 路线均未经过 kind7 房间对象，后继寻找可达房间或 T1 场景）、Ridley/Norfair/Tourian 其他 AI 家族、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。`Wave/Missile→Explode/enemy_killed`（可达路线缺 Wave/Missile，regular beam 走 SkipChunky 不经 Explode）：T2 缺口 + Task 4/6 的 Explode 路径与 `GameEvent::EnemyKilled` 单测/契约测试覆盖，不得写成已由 T2 覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
 
 **Task 9 步骤:**
 - [ ] 先创建四个 case 与 scenarios 条目，用 `tools/contract/run.py` 抓 oracle 与 modern（3 runs）；核对精确检查点/事件/字段；任何与上列实测值不符时以 oracle 重测并更新 finding、不静默改阈值。
@@ -194,5 +194,5 @@
 ## Self-Review
 
 - **Spec coverage:** 规格 §4.1–§4.8 → Task2/3/4/5/6/7；§5 六字段 → Task8；§6 场景/缺口 → Task9；§1 验收/§7 边界/§8 证据/§9 工作包 → Task10；§3.2 确定性 RNG → Task2/7。
-- **Placeholder scan:** 每个 Task 有 Files/Interfaces/Steps/验证/verifier；Task 9 具体帧值来自此前 FCEUX 实测，仍要求 oracle 复核，不写“TODO”。
+- **Placeholder scan:** 每个 Task 有 Files/Interfaces/Steps/验证/verifier；Task 9 帧值为候选探针（非仓库证据/非验收值），必须在 FCEUX oracle 复测后定稿并登记证据，不写“TODO”且不把未登记探针当验收值。
 - **Type consistency:** domain 只保留枚举/事件；game-data 零依赖 AI 路由；game-sim 持有状态与更新；契约编码双端一致在 Task8 冻结。
