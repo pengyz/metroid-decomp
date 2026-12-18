@@ -12,7 +12,7 @@ use game_domain::{
     PlayerAction, RoomLayout,
 };
 
-use crate::content::{START_AREA, START_ROOM};
+use crate::content::{room_load_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
 use crate::elevator::ElevatorSystem;
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
@@ -28,6 +28,18 @@ use crate::world::WorldState;
 const GAME_ENTERING_TICKS: u32 = 10;
 /// 玩家就绪后的开场控制锁 tick 数（f362..=f801，共 440 tick）。
 const INTRO_LOCK_TICKS: u32 = 440;
+/// 载房工作量模型使用的 RoomRAM 数据页基址（旧两页对已校准房间结果一致）。
+const ROOM_LOAD_DATA_BASE: u16 = 24576;
+
+/// 载房冻结窗（邻房请求触发后，按旧 `iter_bogged` 语义跨越的 tick）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RoomLoadWindow {
+    remaining_ticks: u8,
+    target_room: u8,
+    /// 门过渡滚屏触发载房：旧 core 的两次 ScrollDoor 调用被载房窗拆开，重活恢复拍执行挂起的第二次调用。
+    door_scroll_split: bool,
+    split_step: u8,
+}
 
 /// 流程级结局请求（阶段 2 S1：死亡动画结束后请求 GameOver；S5 消费）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +67,7 @@ pub struct Sim {
     decoder: InputDecoder,
     prev_held: Buttons,
     tick_count: u32,
+    room_load_window: Option<RoomLoadWindow>,
 }
 
 impl Sim {
@@ -92,6 +105,7 @@ impl Sim {
             decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
             tick_count: 0,
+            room_load_window: None,
         })
     }
 
@@ -234,6 +248,25 @@ impl Sim {
             .map(|_| Outcome::GameOverRequest)
     }
 
+    /// 契约 `world.room`（旧 RoomNumber $5A 语义）：标题为 0，游戏稳定态为 0xFF，
+    /// 载房窗内为请求目标房号。中间游标帧不参与 S2 契约比较。
+    pub fn contract_room_number(&self) -> u8 {
+        if self.mode == Mode::Title {
+            0
+        } else {
+            match self.room_load_window {
+                Some(window) => window.target_room,
+                None => 255,
+            }
+        }
+    }
+
+    /// 载房冻结窗剩余 tick（0 表示不在窗内；诊断/测试）。
+    pub fn room_load_window_remaining(&self) -> u8 {
+        self.room_load_window
+            .map_or(0, |window| window.remaining_ticks)
+    }
+
     /// 标题/开始流程当前相位。
     pub fn title_phase(&self) -> TitlePhase {
         self.flow.phase()
@@ -250,8 +283,86 @@ impl Sim {
         let mut events = Vec::new();
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
+        let mut door_scroll_load_triggered = false;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
+        // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家，
+        // 最后一拍完成邻房加载并兑现挂起的水平像素。
+        if self.mode == Mode::Game && self.room_load_window.is_some() {
+            if self
+                .room_load_window
+                .as_ref()
+                .is_some_and(|window| window.door_scroll_split)
+            {
+                // 门过渡滚屏触发的邻房载入：旧 core/ROM 的两次 ScrollDoor 调用被载房窗
+                // 拆开——触发拍只执行第一次调用，冻结一拍后恢复拍执行挂起的第二次调用，
+                // 再冻结一拍（共两个掉帧窗），之后恢复正常 GameEngine。
+                let step = self
+                    .room_load_window
+                    .as_ref()
+                    .expect("room_load_window checked above")
+                    .split_step;
+                match step {
+                    0 => {
+                        let window = self
+                            .room_load_window
+                            .as_mut()
+                            .expect("room_load_window checked above");
+                        window.split_step = 1;
+                    }
+                    1 => {
+                        let window = self
+                            .room_load_window
+                            .as_mut()
+                            .expect("room_load_window checked above");
+                        let target_room = window.target_room;
+                        window.split_step = 2;
+                        window.remaining_ticks = 1;
+                        self.finish_room_load(target_room);
+                        // 以世界滚动状态为基准（其 pending 房间已在本窗开始拍消费），
+                        // 避免沿用玩家缓存里残留的 pending 房间再次建窗。
+                        let mut scroll =
+                            ScrollState::from_parts(self.world.viewport, self.world.scroll.clone());
+                        if let Some(player) = self.player.as_ref() {
+                            let screen_x = (player.position.x & 255) as u8;
+                            self.doors.scroll_door(&mut scroll, screen_x);
+                        }
+                        if let Some(player) = self.player.as_mut() {
+                            player.set_scroll_state(scroll.clone());
+                        }
+                        self.apply_scroll_after_tick(scroll, false);
+                    }
+                    _ => {
+                        self.room_load_window = None;
+                    }
+                }
+                self.prev_held = held;
+                self.tick_count += 1;
+                return events;
+            }
+            let complete = {
+                let window = self
+                    .room_load_window
+                    .as_mut()
+                    .expect("room_load_window checked above");
+                if window.remaining_ticks > 1 {
+                    window.remaining_ticks -= 1;
+                    false
+                } else {
+                    true
+                }
+            };
+            if complete {
+                let window = self
+                    .room_load_window
+                    .take()
+                    .expect("room_load_window checked above");
+                self.finish_room_load(window.target_room);
+            }
+            self.prev_held = held;
+            self.tick_count += 1;
+            return events;
+        }
         // ② 投射物更新先于玩家 tick：本 tick 新生成的弹不会在本 tick 移动。
         if let Some(player) = self.player.as_ref() {
             self.weapons.sync_from_player(player);
@@ -304,10 +415,31 @@ impl Sim {
                     self.world.scroll.clone(),
                 ));
                 // 门过渡滚屏每帧两次（2px/帧），先于本帧玩家与门状态机。
+                // 门挡：当前房间左右门挡住跨房边界的像素滚屏（门过渡滚屏不受此挡）。
+                let mut scroll_blocks = 0u8;
+                if player.action != PlayerAction::EnteringDoor {
+                    for door in self.doors.doors() {
+                        match door.side {
+                            game_domain::DoorSide::Left => {
+                                scroll_blocks |= crate::scroll::SCROLL_BLOCK_LEFT;
+                            }
+                            game_domain::DoorSide::Right => {
+                                scroll_blocks |= crate::scroll::SCROLL_BLOCK_RIGHT;
+                            }
+                        }
+                    }
+                }
+                let mut scroll = player.scroll_state().clone();
+                scroll.set_scroll_blocks(scroll_blocks);
+                player.set_scroll_state(scroll);
                 let screen_x = (player.position.x & 255) as u8;
                 let mut scroll = player.scroll_state().clone();
                 self.doors.scroll_door(&mut scroll, screen_x);
-                self.doors.scroll_door(&mut scroll, screen_x);
+                if scroll.runtime.pending_room.is_some() {
+                    door_scroll_load_triggered = true;
+                } else {
+                    self.doors.scroll_door(&mut scroll, screen_x);
+                }
                 player.set_scroll_state(scroll);
                 let was_entering = player.action == PlayerAction::EnteringDoor;
                 let player_tick = player.tick(&intent, &self.room.layout);
@@ -370,7 +502,7 @@ impl Sim {
         if let Some(area) = pending_elevator_area {
             self.switch_area(area);
         } else if let Some(scroll) = scroll_after_tick {
-            self.apply_scroll_after_tick(scroll);
+            self.apply_scroll_after_tick(scroll, door_scroll_load_triggered);
         }
 
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
@@ -410,31 +542,55 @@ impl Sim {
         self.elevators.sync_world(&mut self.world);
     }
 
-    /// 回写玩家物理内的滚屏结果：视口/运行态、邻房加载、玩家显示页切换。
-    fn apply_scroll_after_tick(&mut self, scroll: ScrollState) {
+    /// 回写玩家物理内的滚屏结果：视口/运行态、邻房载房窗请求、玩家显示页切换。
+    fn apply_scroll_after_tick(&mut self, scroll: ScrollState, door_scroll_load_triggered: bool) {
         self.world.viewport = scroll.viewport;
         self.world.scroll = scroll.runtime;
         if let Some(room) = self.world.scroll.pending_room.take() {
-            let area = self.world.area;
-            let viewport = self.world.viewport;
-            if self
-                .room
-                .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction)
-            {
-                self.world.room = Some(game_domain::RoomKey::new(area, room));
-                let other_page = self.room.active_page() ^ 1;
-                let other_doors = self.room.other_doors.clone();
-                self.doors.load_other_page(
-                    other_page,
-                    &other_doors,
-                    viewport.map_x,
-                    viewport.map_y,
-                );
-                self.reload_elevator_if_idle();
+            let area = self.world.area.raw();
+            let ticks = room_load_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(1);
+            self.room_load_window = Some(RoomLoadWindow {
+                remaining_ticks: ticks,
+                target_room: room,
+                door_scroll_split: door_scroll_load_triggered,
+                split_step: 0,
+            });
+            if let Some(player) = self.player.as_mut() {
+                player.set_load_consumed_frame(true);
             }
+            // 新邻房在冻结窗末加载；本 tick 不切换房间页。
+            return;
         }
         if let Some(player) = self.player.as_ref() {
             // 玩家绝对像素 x 的 256 边界奇偶决定所在显示页（旧 hi 页语义投影）。
+            let page = ((player.position.x >> 8) & 1) as u8;
+            if self.room.activate_page(page) {
+                self.doors.activate_page(self.room.active_page());
+                self.reload_elevator_if_idle();
+            }
+        }
+    }
+
+    /// 载房窗完成：加载邻房内容、兑现挂起的水平像素并同步显示页/门/电梯。
+    fn finish_room_load(&mut self, room: u8) {
+        let area = self.world.area;
+        let viewport = self.world.viewport;
+        if self
+            .room
+            .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction)
+        {
+            self.world.room = Some(game_domain::RoomKey::new(area, room));
+            let other_page = self.room.active_page() ^ 1;
+            let other_doors = self.room.other_doors.clone();
+            self.doors
+                .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
+            self.reload_elevator_if_idle();
+        }
+        if let Some(player) = self.player.as_mut() {
+            player.apply_deferred_horz_px();
+            player.set_load_consumed_frame(false);
+        }
+        if let Some(player) = self.player.as_ref() {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
@@ -1090,15 +1246,8 @@ mod tests {
                 reached_scroll = true;
                 assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
                 assert_eq!(sim.map_x(), header.map_x + 1);
-                assert_eq!(
-                    sim.world().room,
-                    Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
-                );
-                assert_eq!(
-                    sim.room_layout(),
-                    &start_layout,
-                    "页边界前玩家仍在旧房页碰撞"
-                );
+                assert_eq!(sim.contract_room_number(), right_room);
+                assert_eq!(sim.room_layout(), &start_layout, "载房窗内旧房页仍承担碰撞");
                 assert_eq!(sim.room_state().layout, start_layout);
             }
             if player.position.x >= 256 && !reached_swap {
@@ -1106,6 +1255,10 @@ mod tests {
                 // 玩家绝对 x 越过 256 后进入邻房显示页，活动碰撞/房间格切到邻房。
                 assert_eq!(sim.room_state().active_page(), 1);
                 assert_eq!(sim.room_layout(), &expected_next.layout);
+                assert_eq!(
+                    sim.world().room,
+                    Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
+                );
                 assert!(sim.scroll_x() > 0);
             }
             if reached_scroll && reached_swap {
@@ -1222,6 +1375,9 @@ mod tests {
     #[test]
     fn applying_scroll_after_tick_loads_neighbor_page_and_advances_door_page() {
         let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
         let header = game_data::assets::area_header(0);
         let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
             .expect("起始房右邻房必须存在");
@@ -1235,7 +1391,14 @@ mod tests {
         let mut runtime = crate::scroll::ScrollRuntime::new(game_domain::ScrollDirection::Right);
         runtime.pending_room = Some(right_room);
         let scroll = ScrollState::from_parts(sim.world.viewport, runtime);
-        sim.apply_scroll_after_tick(scroll);
+        sim.apply_scroll_after_tick(scroll, false);
+        assert!(
+            sim.room_load_window_remaining() > 0,
+            "邻房请求触发载房冻结窗"
+        );
+        while sim.room_load_window_remaining() > 0 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
         assert!(
             sim.room_state().other_layout.is_some(),
             "邻房内容应载入另一显示页"
@@ -1246,5 +1409,66 @@ mod tests {
         );
         assert_eq!(sim.room_state().active_page(), 1);
         assert_eq!(sim.door_system().active_page(), 1);
+    }
+
+    fn door_route_held(frame: u32) -> Buttons {
+        let mut held = Buttons::none();
+        if matches!(frame, 310 | 311 | 350 | 351) {
+            held.start = true;
+        }
+        if (802..=1170).contains(&frame) {
+            held.right = true;
+        }
+        if (1172..=1215).contains(&frame) {
+            held.jump = true;
+        }
+        if (1204..=1215).contains(&frame) || (1230..=1500).contains(&frame) {
+            held.right = true;
+        }
+        if frame == 1280 {
+            held.shoot = true;
+        }
+        held
+    }
+
+    #[test]
+    fn door_scroll_room_load_window_interleaves_second_room_scroll_call() {
+        let mut sim = require_sim();
+        let mut observed = Vec::new();
+        let mut entry_at_1456 = (0u8, 0u8, 0u8);
+        for frame in 1..=1600u32 {
+            let _ = tick_with(&mut sim, door_route_held(frame));
+            if (1324..=1332).contains(&frame) {
+                observed.push((
+                    frame,
+                    sim.scroll_x(),
+                    sim.map_x(),
+                    sim.contract_room_number(),
+                ));
+            }
+            if frame == 1456 {
+                entry_at_1456 = (
+                    sim.door_system().entry_status(),
+                    sim.scroll_x(),
+                    sim.door_system().scroll_status(),
+                );
+            }
+        }
+        assert_eq!(
+            observed.iter().map(|(_, sx, _, _)| *sx).collect::<Vec<_>>(),
+            vec![1, 1, 2, 2, 4, 6, 8, 10, 12],
+            "门滚动首帧 +1、载房窗期间交替一拍后恢复 +2/帧"
+        );
+        assert!(observed.iter().all(|(_, _, map_x, _)| *map_x == 6));
+        assert_eq!(entry_at_1456, (5, 0, 1));
+        let player = sim.player().expect("玩家应仍在房间");
+        assert_eq!(sim.contract_room_number(), 255);
+        assert_eq!(sim.room_state().room, 24);
+        assert_eq!(
+            (player.position.x & 255, player.position.y & 255),
+            (53, 113)
+        );
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(sim.door_system().entry_status(), 0);
     }
 }

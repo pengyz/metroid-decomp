@@ -18,6 +18,10 @@ pub const SCROLL_LEFT_TRIGGER: u8 = 113;
 pub const SCROLL_RIGHT_TRIGGER: u8 = 143;
 /// 屏幕像素高度（旧 `SCRN_VY` 一屏高）。
 pub const SCREEN_HEIGHT: u8 = 240;
+/// 左侧有门时的像素滚动阻挡位（旧 `ScrollBlock` 左门位）。
+pub const SCROLL_BLOCK_LEFT: u8 = 1;
+/// 右侧有门时的像素滚动阻挡位（旧 `ScrollBlock` 右门位）。
+pub const SCROLL_BLOCK_RIGHT: u8 = 2;
 
 /// 滚屏运行态（除视口外的相机状态；语义化表示旧 `TempScrollDir`/名表页/流计数）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +36,9 @@ pub struct ScrollRuntime {
     pub rows_streamed: u32,
     /// 到边界已加载但尚未由 `Sim` 切到房间内容的新房号（每 tick 至多一个）。
     pub pending_room: Option<u8>,
+    /// 当前房间左右门造成的像素滚动阻挡位（旧名表门挡语义；仅阻挡行走滚屏，
+    /// 不阻挡门过渡滚屏）。
+    pub scroll_blocks: u8,
 }
 
 impl ScrollRuntime {
@@ -45,6 +52,7 @@ impl ScrollRuntime {
             columns_streamed: 0,
             rows_streamed: 0,
             pending_room: None,
+            scroll_blocks: 0,
         }
     }
 }
@@ -74,6 +82,23 @@ impl Default for ScrollState {
 }
 
 impl ScrollState {
+    /// 设置左右门像素滚动阻挡位。
+    pub fn set_scroll_blocks(&mut self, blocks: u8) {
+        self.runtime.scroll_blocks = blocks;
+    }
+
+    /// 左向像素滚动是否被门阻挡。
+    #[must_use]
+    pub fn left_blocked(&self) -> bool {
+        self.runtime.scroll_blocks & SCROLL_BLOCK_LEFT != 0
+    }
+
+    /// 右向像素滚动是否被门阻挡。
+    #[must_use]
+    pub fn right_blocked(&self) -> bool {
+        self.runtime.scroll_blocks & SCROLL_BLOCK_RIGHT != 0
+    }
+
     /// 以给定视口创建滚屏状态；初始 `temp_direction` 取视口方向。
     #[must_use]
     pub fn new(viewport: Viewport) -> Self {
@@ -133,6 +158,9 @@ impl ScrollState {
             }
         }
         if self.viewport.scroll_x == 0 {
+            if self.right_blocked() {
+                return false;
+            }
             let next_map_x = self.viewport.map_x.wrapping_add(1);
             let Some(room) = world_room_number(next_map_x, self.viewport.map_y) else {
                 return false;
@@ -163,6 +191,9 @@ impl ScrollState {
             }
         }
         if self.viewport.scroll_x == 0 {
+            if self.left_blocked() {
+                return false;
+            }
             let next_map_x = self.viewport.map_x.wrapping_sub(1);
             let Some(room) = world_room_number(next_map_x, self.viewport.map_y) else {
                 return false;
@@ -624,5 +655,34 @@ mod tests {
         assert_eq!(state.take_pending_room(), None);
         assert_eq!(state.runtime.temp_direction, ScrollDirection::Up);
         assert_eq!(state.runtime.rows_streamed, 0);
+    }
+
+    #[test]
+    fn scroll_block_gate_blocks_only_boundary_room_load() {
+        let (map_x, map_y) = find_horizontal_pair(false);
+        let mut state = state_at(map_x, map_y, ScrollDirection::Left);
+        state.set_scroll_blocks(SCROLL_BLOCK_RIGHT);
+        assert!(!state.scroll_right(), "右侧门挡应阻止边界滚屏/邻房请求");
+        assert_eq!(state.viewport.map_x, map_x);
+        assert_eq!(state.viewport.scroll_x, 0);
+        assert_eq!(state.take_pending_room(), None);
+        // 非边界滚动不受门挡影响（ScrollX!=0 时不查邻房/门挡）。
+        let mut scrolling = ScrollState::new(Viewport {
+            scroll_x: 5,
+            scroll_y: 0,
+            map_x,
+            map_y,
+            direction: ScrollDirection::Right,
+        });
+        scrolling.set_scroll_blocks(SCROLL_BLOCK_RIGHT);
+        assert!(scrolling.scroll_right());
+        assert_eq!(scrolling.viewport.scroll_x, 6);
+        assert_eq!(scrolling.take_pending_room(), None);
+        // 清除门挡后边界可正常请求邻房。
+        state.set_scroll_blocks(0);
+        assert!(state.scroll_right());
+        assert_eq!(state.viewport.scroll_x, 1);
+        assert_eq!(state.viewport.map_x, map_x + 1);
+        assert!(state.take_pending_room().is_some());
     }
 }

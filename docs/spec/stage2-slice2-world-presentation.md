@@ -161,6 +161,7 @@
 
 - 场景命名/格式沿用 `scenarios.json` schema；新增输入 case 放 `data/contract/cases/s2-s2-*.txt`（或 `cases/` 现有位置，依仓库约定），经 `run.py check`/DSL 校验；每个新场景至少 1 个检查点且 `observe_fields` 非空；`observe_events` 可为空列表（见 §5.2）；T2 运行 `--kernel modern --runs 3` 必须 match 且 3 次 sha 唯一。
 - 新增字段覆盖要求：7 个新字段合计被 3 个新场景覆盖（至少每字段出现在 ≥1 个 `observe_fields` 且检查点值非恒缺省）；`world.door_entry_status`/`world.door_scroll_status` 由 door 场景覆盖；`scroll_x/y`、`scroll_direction` 由 scroll/room-load/door 按实测窗口覆盖；`map_x/y` 由 scroll/room-load/door 按实测窗口覆盖。
+> 【2026-12-18 更正（用户裁决，Task7）】`world.scroll_y` 在本仓 S2 可达范围无法非平凡覆盖：三个 `s2-s2-*` 场景的检查点 `scroll_y` 恒为 0（与 oracle 一致）。依据：S2 可达链 room9→20→19→24（及左右邻房）无竖向邻房；近邻 room24 向下的 room6 被 room24 rows16-17 与 rows28-29 的两层可破坏瓦挡住，S2 无 Morph Ball/Bombs、无向下瞄准（`PlayerAction` 10 态无 AimingDown），无法通过；room4 的竖向邻接需跨 5 个房间且多敌人，不满足“无 provisions 注入、避开敌人接触（health=768）”的场景约束。因此本规格的 T2 非平凡覆盖要求改为其余 6 个新字段（`scroll_x`/`scroll_direction`/`map_x`/`map_y`/`door_entry_status`/`door_scroll_status`）；`world.scroll_y` 仍要求字段注册、oracle 映射、modern 投影与检查点恒等 0 验证，其上/下滚及非零 `scroll_y` 语义由 `crates/game-sim/src/scroll.rs` 单测覆盖，并在 findings 登记为显式覆盖缺口（不得宣称其已获 T2 非平凡覆盖）。
 - 现有 22 场景不改观察合同（除非为字段/场景所需且说明并重采）；`provisions`/movie_slice 限制不变；不新增 elevator 契约场景（G-S2-1）。
 
 ### 5.5 回归与重采清单
@@ -195,7 +196,7 @@
 
 1. **语义单测**：`cargo test -p game-domain -p game-sim` 覆盖新世界/滚动/相机/门/电梯/HUD 规则与边界、确定性；每个规则至少 1 个正例 + 1 个边界/反例；严格目录边界/架构/无 hex/无 env hook 门禁通过。
 2. **契约**：`pytest tools/tests/test_contract_*.py` 通过；`gates/cli.py check` 通过且 PASS/SKIP/TOLERATED 显式打印（预期 PASS=26/FAIL=0/SKIP=3/TOLERATED=1，读数以本次运行为准）；`run.py check` 验证 26 字段/15 事件/3 个新增场景（总场景 25）和 mapping_version。
-3. **新场景 T2**：3 个 `s2-s2-*` 场景 `run --kernel modern --runs 3` 全 `match`、`first_divergence=None`、`not_covered=[]`、每侧 3 次流 sha 唯一；7 个新字段每字段有非平凡覆盖（写入 findings 表）；3 个新场景 `observe_events: []`、不比较 room 加载中间值。T2 只断言 §5.1 观察字段；房间结构/属性/调色板/可破坏覆写/黑窗时序、门 `DoorDelay`/`SamusDoorData`、HUD 显示由单测 + `--contract-shots` 像素 smoke 验证（finding 记录，不得声称 T2 已逐帧验证）。电梯不新增 T2 场景（G-S2-1），由 Task5 单测覆盖。
+3. **新场景 T2**：3 个 `s2-s2-*` 场景 `run --kernel modern --runs 3` 全 `match`、`first_divergence=None`、`not_covered=[]`、每侧 3 次流 sha 唯一；6 个新字段有非平凡覆盖（`world.scroll_y` 按 §5.4 【2026-12-18 更正】仅验证投影恒等 0 并由单测覆盖，写入 findings 表）；3 个新场景 `observe_events: []`、不比较 room 加载中间值。T2 只断言 §5.1 观察字段；房间结构/属性/调色板/可破坏覆写/黑窗时序、门 `DoorDelay`/`SamusDoorData`、HUD 显示由单测 + `--contract-shots` 像素 smoke 验证（finding 记录，不得声称 T2 已逐帧验证）。电梯不新增 T2 场景（G-S2-1），由 Task5 单测覆盖。
 4. **重采/回归**：现有 22 场景（11 legacy + 4 `s1-*` + 6 `s2-s1-*` + 1 T1）新 mapping oracle body 逐字节同旧；S1 10 个 modern T2 场景不回归；legacy 11 与阶段 0 基线一致；T1 any% 28,690 帧 oracle 重采 body 同/事件计数同（不伪造结局、不要求到结局）；S1 场景/截图无回归。
 5. **门禁/边界**：`cargo test --workspace --locked` 全绿（基线只升）；`gates/cli.py l4` 记录 PASS；`gates/cli.py all` 记录结果与唯一既有失败；旧核心、`refs/`、`rom/`、比较器、阈值、白名单无改动；`game-data`/`game-present-nes` 公共 API 兼容（旧核心测试通过）；strict 目录 NES 词/hex 扫描=0。
 6. **呈现 smoke**：`--contract-shots` 在 S2 场景检查点输出画面记录（路径/帧/摘要入 findings），单元测试断言场景元素（房间格/调色板/视口/HUD/门/电梯/精灵）；`s1-*` 图标/画面无回归。

@@ -188,6 +188,10 @@ pub struct Player {
     physics_active: bool,
     /// 玩家所在页的滚屏/相机状态（由 `Sim` 每 tick 同步；独立单测默认为起始状态）。
     scroll: ScrollState,
+    /// 载房冻结窗期间，水平移动像素挂起（旧 `load_consumed_frame` 语义）。
+    load_consumed_frame: bool,
+    /// 冻结窗内挂起的水平像素总量（窗口末一次兑现；旧 `deferred_horz_px`）。
+    load_deferred_horz_px: i16,
     velocity_x: Fixed,
     velocity_y: Fixed,
     accel_x: i8,
@@ -228,6 +232,8 @@ impl Player {
             radius_y: HALF_HEIGHT,
             physics_active: false,
             scroll: ScrollState::default(),
+            load_consumed_frame: false,
+            load_deferred_horz_px: 0,
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             accel_x: 0,
@@ -261,6 +267,25 @@ impl Player {
     /// 当前滚屏状态（只读）。
     pub fn scroll_state(&self) -> &ScrollState {
         &self.scroll
+    }
+
+    /// 标记/清除载房冻结窗（旧 `load_consumed_frame` 语义投影）。
+    pub fn set_load_consumed_frame(&mut self, frozen: bool) {
+        self.load_consumed_frame = frozen;
+    }
+
+    /// 窗末兑现挂起的水平像素（旧 `apply_deferred_horz_px`），并清空累计。
+    pub fn apply_deferred_horz_px(&mut self) {
+        if self.load_deferred_horz_px != 0 {
+            self.position.x += i32::from(self.load_deferred_horz_px);
+            self.load_deferred_horz_px = 0;
+        }
+    }
+
+    /// 当前挂起的水平像素（只读诊断/测试）。
+    #[must_use]
+    pub fn deferred_horizontal_pixel(&self) -> i16 {
+        self.load_deferred_horz_px
     }
 
     /// 旧 `stop_vert_movement`：清除纵向速度与加速度（出门恢复动作时调用）。
@@ -314,23 +339,29 @@ impl Player {
     }
 
     /// 碰撞点可通行瓦的门通道语义采样：仅可通行瓦（tile>=160）写入
-    /// door_data：160→1、161→2、其余→0；固实瓦不写。
-    fn capture_door_data(&mut self, layout: &RoomLayout) {
-        let x = (self.position.x & 255) as u8;
+    /// 8px 对齐的水平碰撞检查；同时对每个查撞点写 door_data（旧 IsWalkableTile 语义）。
+    /// 通行瓦：160→1、161→2、其余→0；撞到固实瓦清 0 并返回 false。
+    fn check_move_horizontal_door(&mut self, x: u8, dist: u8, layout: &RoomLayout) -> bool {
         let y = (self.position.y & 255) as u8;
-        let column = u16::from(x >> 3);
-        let row = u16::from(y >> 3);
-        let Some(tile) = tile_at(layout, column, row) else {
-            return;
-        };
-        if tile < 160 {
-            return;
+        let check_x = x.wrapping_sub(dist);
+        let (top, n) = horizontal_span_rows(y, self.radius_y);
+        for i in 0..n {
+            let row = top.wrapping_add((i as u8).wrapping_mul(8));
+            let Some(tile) = tile_at(layout, u16::from(check_x >> 3), u16::from(row >> 3)) else {
+                self.door_data = 0;
+                return false;
+            };
+            if tile < 160 {
+                self.door_data = 0;
+                return false;
+            }
+            self.door_data = match tile {
+                160 => 1,
+                161 => 2,
+                _ => 0,
+            };
         }
-        self.door_data = match tile {
-            160 => 1,
-            161 => 2,
-            _ => 0,
-        };
+        true
     }
 
     pub fn reset_to_new_life(&mut self) {
@@ -454,7 +485,7 @@ impl Player {
                 out.fire = Some(FireRequest {
                     direction,
                     facing: self.facing,
-                    origin: self.position,
+                    origin: self.layout_position(),
                 });
             }
             if jump {
@@ -540,7 +571,7 @@ impl Player {
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
-                origin: self.position,
+                origin: self.layout_position(),
             });
         }
         if !(held.left || held.right) {
@@ -618,7 +649,7 @@ impl Player {
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
-                origin: self.position,
+                origin: self.layout_position(),
             });
         }
         self.step_physics(held, layout);
@@ -662,7 +693,7 @@ impl Player {
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
-                origin: self.position,
+                origin: self.layout_position(),
             });
         }
         // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
@@ -702,7 +733,7 @@ impl Player {
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
-                origin: self.position,
+                origin: self.layout_position(),
             });
         }
         if jump {
@@ -781,7 +812,7 @@ impl Player {
             && !self.on_elevator
         {
             out.place_bomb = Some(PlaceBombRequest {
-                origin: self.position,
+                origin: self.layout_position(),
             });
         }
         self.step_physics(held, layout);
@@ -1084,6 +1115,13 @@ impl Player {
 
     // ---- 静态碰撞（语义等价于旧核心 object_check_move_* 链，无名表页/房间切换） ----
 
+    fn layout_position(&self) -> Position {
+        Position {
+            x: self.position.x & 255,
+            y: self.position.y & 255,
+        }
+    }
+
     fn point_passable(&self, check_y: u8, check_x: u8, layout: &RoomLayout) -> bool {
         let row = u16::from(check_y >> 3);
         let col = u16::from(check_x >> 3);
@@ -1134,44 +1172,47 @@ impl Player {
         true
     }
 
-    fn check_move_horizontal(&self, x: u8, dist: u8, layout: &RoomLayout) -> bool {
-        let y = (self.position.y & 255) as u8;
-        let check_x = x.wrapping_sub(dist);
-        let (top, n) = horizontal_span_rows(y, self.radius_y);
-        for i in 0..n {
-            let row = top.wrapping_add((i as u8).wrapping_mul(8));
-            if !self.point_passable(row, check_x, layout) {
-                return false;
-            }
-        }
-        true
-    }
-
     fn try_move_right(&mut self, layout: &RoomLayout) -> bool {
         let x = (self.position.x & 255) as u8;
         if x.wrapping_add(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal(x, 0u8.wrapping_sub(HALF_WIDTH), layout)
+            && !self.check_move_horizontal_door(x, 0u8.wrapping_sub(HALF_WIDTH), layout)
         {
             return false;
         }
         // 旧 `MoveSamusRight`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
-        self.capture_door_data(layout);
-        self.scroll.on_right_pixel(self.position.x);
-        self.position.x += 1;
+        // 挂起像素仍按虚拟 x 推进 ScrX（旧 `SamusScrX` 每像素 +1，不随 x 写回延后）。
+        let virtual_x = self.position.x + i32::from(self.load_deferred_horz_px);
+        self.scroll.on_right_pixel(virtual_x);
+        if self.scroll.runtime.pending_room.is_some() {
+            self.load_consumed_frame = true;
+        }
+        if self.load_consumed_frame {
+            self.load_deferred_horz_px = self.load_deferred_horz_px.saturating_add(1);
+        } else {
+            self.position.x += 1;
+        }
         true
     }
 
     fn try_move_left(&mut self, layout: &RoomLayout) -> bool {
         let x = (self.position.x & 255) as u8;
         if x.wrapping_sub(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal(x, HALF_WIDTH.wrapping_add(8), layout)
+            && !self.check_move_horizontal_door(x, HALF_WIDTH.wrapping_add(8), layout)
         {
             return false;
         }
         // 旧 `MoveSamusLeft`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
-        self.capture_door_data(layout);
-        self.scroll.on_left_pixel(self.position.x);
-        self.position.x -= 1;
+        // 挂起像素仍按虚拟 x 推进 ScrX（旧 `SamusScrX` 每像素 +1，不随 x 写回延后）。
+        let virtual_x = self.position.x + i32::from(self.load_deferred_horz_px);
+        self.scroll.on_left_pixel(virtual_x);
+        if self.scroll.runtime.pending_room.is_some() {
+            self.load_consumed_frame = true;
+        }
+        if self.load_consumed_frame {
+            self.load_deferred_horz_px = self.load_deferred_horz_px.saturating_sub(1);
+        } else {
+            self.position.x -= 1;
+        }
         true
     }
 }

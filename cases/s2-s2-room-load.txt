@@ -1,0 +1,8 @@
+# 阶段 2 S2 s2-s2-room-load：真实向右滚动输入路径触发 room9→room20 载入（非起始房）
+# 检查点 850/900 均在 room20 载入完成后的稳定窗口，避开 RoomNumber 中间值与黑窗。
+name s2-s2-room-load
+frames 900
+snapshot none
+press 310 start
+press 350 start
+hold 802-900 right

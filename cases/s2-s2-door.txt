@@ -1,0 +1,12 @@
+# 阶段 2 S2 s2-s2-door：room19 右上 Blue 门真实全链（满跳上平台→B 射开蓝门→EnteringDoor→ScrollDoor→进入 room24→MoveOutDoor）
+# 全程无敌人接触（oracle health=768）；检查点避开 RoomNumber 中间值（1326-1328）与黑窗。
+name s2-s2-door
+frames 1600
+snapshot none
+press 310 start
+press 350 start
+hold 802-1170 right
+hold 1172-1215 a
+hold 1204-1215 right
+hold 1230-1500 right
+press 1280 b

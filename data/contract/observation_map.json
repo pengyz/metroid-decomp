@@ -353,6 +353,110 @@
     },
     {
       "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:818",
+        "docs/spec/stage2-slice2-world-presentation.md:130"
+      ],
+      "id": "world.scroll_x",
+      "meaning": "视野横向像素偏移 ScrollX ($FD)",
+      "oracle": {
+        "addr": "0x00FD",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:817",
+        "docs/spec/stage2-slice2-world-presentation.md:131"
+      ],
+      "id": "world.scroll_y",
+      "meaning": "视野纵向像素偏移 ScrollY ($FC)",
+      "oracle": {
+        "addr": "0x00FC",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:552",
+        "docs/spec/stage2-slice2-world-presentation.md:132"
+      ],
+      "id": "world.scroll_direction",
+      "meaning": "滚动方向 ScrollDir ($49)：0=up/1=down/2=left/3=right，其余 other",
+      "oracle": {
+        "rule": "derived"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:565",
+        "docs/spec/stage2-slice2-world-presentation.md:133"
+      ],
+      "id": "world.map_x",
+      "meaning": "世界图房间列号 MapPosX ($50)",
+      "oracle": {
+        "addr": "0x0050",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:564",
+        "docs/spec/stage2-slice2-world-presentation.md:134"
+      ],
+      "id": "world.map_y",
+      "meaning": "世界图房间行号 MapPosY ($4F)",
+      "oracle": {
+        "addr": "0x004F",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:571",
+        "docs/spec/stage2-slice2-world-presentation.md:135"
+      ],
+      "id": "world.door_entry_status",
+      "meaning": "门入口状态 DoorEntryStatus ($56) 原值",
+      "oracle": {
+        "addr": "0x0056",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:576",
+        "docs/spec/stage2-slice2-world-presentation.md:136"
+      ],
+      "id": "world.door_scroll_status",
+      "meaning": "门滚动状态 DoorScrollStatus ($57) 原值",
+      "oracle": {
+        "addr": "0x0057",
+        "rule": "ram_u8"
+      },
+      "since": "s2",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
         "crates/game-core/src/ram_map.rs:258",
         "docs/spec/samus-ram-face.md:56-58",
         "crates/game-core/src/samus/state.rs:48-62"
@@ -507,6 +611,6 @@
       "type": "str"
     }
   ],
-  "mapping_version": "13ae7d54c568a44201b6217d56cca9ab73206e1d89a4c4557aedc9d609d63db6",
+  "mapping_version": "3ee8eec6b771434ba05703ddcf72295d3d6ea6ac2e53aa1ced8d20a2556e4829",
   "schema_version": "observation-map-v1"
 }

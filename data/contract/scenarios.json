@@ -820,6 +820,120 @@
       "tier": "T1",
       "title": "T1 any% 整片通关",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        900,
+        1000,
+        1100,
+        1200
+      ],
+      "id": "s2-s2-scroll",
+      "input": {
+        "end_frame": 1200,
+        "file": "cases/s2-s2-scroll.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S2 契约场景（Task 7）：room9→room20→room19 真实滚动；检查点均为载入完成后的稳定状态，避开 f1203 起敌人接触。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.map_x",
+        "world.map_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "横向滚动/列流/名表切换/世界图邻格房间切换/相机不变量",
+      "tier": "T2",
+      "title": "阶段 2 S2 横向滚动与邻格房间载入",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        850,
+        900
+      ],
+      "id": "s2-s2-room-load",
+      "input": {
+        "end_frame": 900,
+        "file": "cases/s2-s2-room-load.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S2 契约场景（Task 7）：向右滚动触发 room9→room20 真实载入；检查点避开 RoomNumber 中间值与黑窗，不使用旧 door-transition 加载链。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.map_x",
+        "world.map_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "由真实滚动输入路径触发的邻房载入（非起始房）",
+      "tier": "T2",
+      "title": "阶段 2 S2 真实滚动路径房间载入",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1305,
+        1330,
+        1450,
+        1456,
+        1484,
+        1600
+      ],
+      "id": "s2-s2-door",
+      "input": {
+        "end_frame": 1600,
+        "file": "cases/s2-s2-door.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S2 契约场景（Task 7）：真实 Blue 门进门→EnteringDoor→ScrollDoor→进入 room24→MoveOutDoor；全程 health=768 无敌人接触；检查点避开 RoomNumber 中间值。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "player.facing",
+        "world.area",
+        "world.room",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.map_x",
+        "world.map_y",
+        "world.door_entry_status",
+        "world.door_scroll_status"
+      ],
+      "profile": "fidelity",
+      "purpose": "room19 右上 Blue 门进入/开门/滚动/切房/出门全链",
+      "tier": "T2",
+      "title": "阶段 2 S2 真实蓝门过渡",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"

@@ -57,8 +57,8 @@ const LEGACY_EVENT_ORDER: [&str; 11] = [
     "password_submitted",
 ];
 
-/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个）。
-const OBSERVED_FIELDS: [&str; 19] = [
+/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个）。
+const OBSERVED_FIELDS: [&str; 26] = [
     "flow.mode",
     "flow.title_routine",
     "flow.ending_kind",
@@ -78,6 +78,13 @@ const OBSERVED_FIELDS: [&str; 19] = [
     "player.projectile_2",
     "world.area",
     "world.room",
+    "world.scroll_x",
+    "world.scroll_y",
+    "world.scroll_direction",
+    "world.map_x",
+    "world.map_y",
+    "world.door_entry_status",
+    "world.door_scroll_status",
 ];
 
 /// legacy 内核（`ContractObserver`）支持的观察字段（不含阶段 2 S1 扩展）。
@@ -1303,6 +1310,14 @@ mod tests {
         // 字段用例：必须清空新事件，否则会先被事件校验拦截。
         let mut spec = spec_case();
         spec.observe_fields = vec!["player.gear".into()];
+        spec.observe_events = vec![];
+        let e = ContractObserver::create(spec, "0".repeat(64), "b".into(), "1".repeat(64), &out)
+            .err()
+            .unwrap();
+        assert!(e.to_string().contains("观察字段"), "{e}");
+        assert!(e.to_string().contains("--kernel modern"), "{e}");
+        let mut spec = spec_case();
+        spec.observe_fields = vec!["world.scroll_x".into()];
         spec.observe_events = vec![];
         let e = ContractObserver::create(spec, "0".repeat(64), "b".into(), "1".repeat(64), &out)
             .err()

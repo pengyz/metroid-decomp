@@ -21,7 +21,7 @@ SCHEMA_VERSION = schema.SCHEMA_VERSION
 # 0x6883 AtEnding、0x6886 NumberOfUniqueItems、
 # 0x6AF4+slot*16 {status:+0, enemy_type:+0x0E}（6 个敌人槽）。
 DETECTOR_ADDRESSES: tuple[int, ...] = (
-    0x001D, 0x001F, 0x004D, 0x005A, 0x0070, 0x0074,
+    0x001D, 0x001F, 0x0049, 0x004D, 0x005A, 0x0070, 0x0074,
     0x0106, 0x0107, 0x010E,
     0x0300, 0x030D, 0x030E,
     0x0653, 0x0654, 0x0655,
@@ -86,6 +86,16 @@ def _area(raw: RawFrame) -> int:
 
 def _room(raw: RawFrame) -> int:
     return _careful(0x005A, raw)
+
+
+_SCROLL_DIRECTION_NAMES = ("up", "down", "left", "right")
+
+
+def _scroll_direction(raw: RawFrame) -> str:
+    value = _careful(0x0049, raw)
+    if value < len(_SCROLL_DIRECTION_NAMES):
+        return _SCROLL_DIRECTION_NAMES[value]
+    return "other"
 
 
 def _title_routine(raw: RawFrame) -> int:
@@ -170,6 +180,8 @@ def eval_field(spec: dict, raw: RawFrame) -> object:
             return _mode(raw)
         if fid == "world.area":
             return _area(raw)
+        if fid == "world.scroll_direction":
+            return _scroll_direction(raw)
         if fid == "player.action":
             return _player_action(raw)
         if fid == "player.facing":

@@ -1,0 +1,9 @@
+# 阶段 2 S2 s2-s2-scroll：起始房向右行走触发横滚、列流与邻格房间载入（room9→room20→room19）
+# 检查点取 900/1000/1100/1200：滚动中/邻房载入完成后/room19 右界遇到的稳定窗口；
+# 结束时避开 f1203 起 room19 地面敌人的接触伤害（health 保持 768）。
+name s2-s2-scroll
+frames 1200
+snapshot none
+press 310 start
+press 350 start
+hold 802-1199 right

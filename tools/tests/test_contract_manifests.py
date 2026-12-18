@@ -223,6 +223,33 @@ def test_t1_reports_each_missing_required_event():
         assert any("T1 缺必备事件" in e and missing in e for e in errs), (missing, errs)
 
 
+def test_repo_s2_fields_and_scenarios_are_declared():
+    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
+    assert len(obs["fields"]) == 26
+    assert len(obs["events"]) == 15
+    by_id = {f["id"]: f for f in obs["fields"]}
+    for fid in ("world.scroll_x", "world.scroll_y", "world.scroll_direction",
+                "world.map_x", "world.map_y", "world.door_entry_status",
+                "world.door_scroll_status"):
+        field = by_id[fid]
+        assert field["since"] == "s2"
+        assert field["status"] == "verified"
+        assert field["evidence"]
+    assert obs["mapping_version"] == schema.mapping_version(obs)
+    scenarios = {s["id"]: s for s in manifests["scenarios"]}
+    assert len(scenarios) == 25
+    for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
+        sc = scenarios[sid]
+        assert sc["tier"] == "T2"
+        assert sc["observe_events"] == []
+        assert sc["input"]["kind"] == "scenario_case"
+        assert not sc.get("provisions") and not sc.get("fixtures")
+        assert sc["checkpoints"]
+    assert "world.door_entry_status" in scenarios["s2-s2-door"]["observe_fields"]
+    assert "world.door_scroll_status" in scenarios["s2-s2-door"]["observe_fields"]
+    assert "world.scroll_x" in scenarios["s2-s2-scroll"]["observe_fields"]
+
+
 def test_run_cli_check_and_list_exit_codes(tmp_path):
     def run(*args):
         return subprocess.run(

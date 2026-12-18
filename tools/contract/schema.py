@@ -166,6 +166,9 @@ def validate_observation_map(
                 for k in ("mask", "shift")
             ):
                 errs.append(f"字段 {fid} ram_bits 需要 int 参数 mask/shift")
+        since = field.get("since")
+        if not isinstance(since, str) or not since.strip():
+            errs.append(f"字段 {fid} 缺非空 since")
         if field.get("status") != "verified":
             errs.append(f"字段 {fid} 必须 status=verified")
         if not _evidence_ok(field.get("evidence")):

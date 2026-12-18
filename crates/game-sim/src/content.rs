@@ -139,6 +139,137 @@ fn apply_objects(
     }
 }
 
+/// 载房绘制周期模型的固定壳成本（旧 `SetupRoom` 壳中计入工作量的 1300 周期）。
+const LOAD_CYCLE_SHELL: u32 = 1300;
+/// 旧 `InitTables` 填表壳成本。
+const LOAD_CYCLE_INIT: u32 = 9262;
+/// 旧 `DrawObject` 每对象壳成本。
+const LOAD_CYCLE_OBJ: u32 = 180;
+/// 旧 `DrawObject` 每 y 单元成本。
+const LOAD_CYCLE_OBJ_ROW: u32 = 20;
+/// 旧 `DrawStructRow` 每行壳成本。
+const LOAD_CYCLE_ROW: u32 = 30;
+/// 旧 `DrawMetatile` 早退（同调色板）成本。
+const LOAD_CYCLE_META_FAST: u32 = 214;
+/// 旧 `DrawMetatile` 全径（异调色板）成本。
+const LOAD_CYCLE_META_FULL: u32 = 349;
+/// 旧 `LoadEnemy` 每敌人成本。
+const LOAD_CYCLE_ENEMY: u32 = 300;
+/// 旧核心帧周期基准。
+const FRAME_CYCLE_BASE: u32 = 29780;
+/// 旧核心载房基础周期。
+const LOAD_CYCLE_BASE: u32 = 28454;
+/// 旧 `metatile_out_of_bounds` 的页内阈值（指针进入属性区即停画）。
+const LOAD_ROW_ATTR_LIMIT: u16 = 160;
+/// 旧 `metatile_out_of_bounds` 的首个 RoomRAM 页（99..103 为属性保护区）。
+const LOAD_ROW_PAGE_LOW: u16 = 99;
+/// 旧 `metatile_out_of_bounds` 的末个 RoomRAM 页。
+const LOAD_ROW_PAGE_HIGH: u16 = 103;
+
+/// 旧 `metatile_out_of_bounds(ptr)`：目标在 RoomRAM 页内进入属性区，或越过 RoomRAMB。
+fn load_row_out_of_bounds(ptr: u16) -> bool {
+    let page = ptr >> 8;
+    let offset = ptr & 255;
+    if page < LOAD_ROW_PAGE_LOW {
+        return false;
+    }
+    if page == LOAD_ROW_PAGE_LOW || page == 103 {
+        return offset >= LOAD_ROW_ATTR_LIMIT;
+    }
+    page > LOAD_ROW_PAGE_HIGH
+}
+
+/// 旧 `DrawStruct` 的周期累加：结构数据逐行头/元 tile，按目标指针守卫停画。
+fn add_structure_work(work: &mut u32, data: &[u8], base_ptr: u16, same_palette: bool) {
+    let mut index = 0usize;
+    loop {
+        let Some(&head) = data.get(index) else { return };
+        if head == 255 {
+            return;
+        }
+        index += 1;
+        *work = work.saturating_add(LOAD_CYCLE_ROW);
+        let count = match head & 15 {
+            0 => 16usize,
+            n => usize::from(n),
+        };
+        let offset = u16::from(head >> 4) * 2;
+        let mut row_ptr = base_ptr.wrapping_add(offset);
+        for _ in 0..count {
+            if load_row_out_of_bounds(row_ptr) {
+                return;
+            }
+            if index >= data.len() {
+                return;
+            }
+            index += 1;
+            *work = work.saturating_add(if same_palette {
+                LOAD_CYCLE_META_FAST
+            } else {
+                LOAD_CYCLE_META_FULL
+            });
+            row_ptr = row_ptr.wrapping_add(2);
+        }
+    }
+}
+
+/// 按旧 `DrawRoom` 周期模型统计房间绘制总周期（`work_cycles`）。
+///
+/// `room_data_base` 为旧 RoomRAM 页基址（6000/6400 二选一），决定元 tile 边界守卫；
+/// `work` 与旧核心同源，用于推导载房冻结帧数（`(base + work) / frame`，至少 1 帧）。
+pub fn room_load_work_cycles(area: u8, room: u8, room_data_base: u16) -> Option<u32> {
+    if !game_data::assets::ensure_ready() {
+        return None;
+    }
+    let stream = *game_data::assets::room_streams(area)?.get(usize::from(room))?;
+    let (room_def, _) = game_data::parse_room(stream)?;
+    let structures = game_data::assets::structures(area)?;
+    let mut work = LOAD_CYCLE_SHELL.saturating_add(LOAD_CYCLE_INIT);
+    for object in &room_def.objects {
+        work = work
+            .saturating_add(LOAD_CYCLE_OBJ)
+            .saturating_add(LOAD_CYCLE_OBJ_ROW * u32::from(object.pos >> 4));
+        let Some(data) = structures.get(usize::from(object.struct_idx)) else {
+            continue;
+        };
+        let y = u16::from(object.pos >> 4);
+        let x = u16::from(object.pos & 15);
+        let base_ptr = room_data_base.wrapping_add(y * 64).wrapping_add(x * 2);
+        add_structure_work(&mut work, data, base_ptr, object.attr == room_def.base_attr);
+    }
+    let mut index = 0usize;
+    let mut guard = 0usize;
+    while let Some(&byte) = room_def.tail.get(index) {
+        guard += 1;
+        if guard > 256 {
+            break;
+        }
+        if byte == 255 {
+            break;
+        }
+        let kind = byte & 15;
+        match kind {
+            0 | 3 | 5 => index += usize::from(kind),
+            1 => {
+                work = work.saturating_add(LOAD_CYCLE_ENEMY);
+                index += 3;
+            }
+            2 | 4 => index += 2,
+            6 => index += 1,
+            7 => index += 3,
+            _ => break,
+        }
+    }
+    Some(work)
+}
+
+/// 载房冻结帧数（旧 `dropped = (LOAD_BASE_CYCLES + work) / FRAME_CYCLES`，下限 1）。
+pub fn room_load_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> Option<u8> {
+    let work = room_load_work_cycles(area, room, room_data_base)?;
+    let ticks = (LOAD_CYCLE_BASE.saturating_add(work)) / FRAME_CYCLE_BASE;
+    Some(ticks.max(1) as u8)
+}
+
 /// 加载指定区/房号的语义房间格；资源未就绪、索引不存在或解析失败返回 `None`。
 pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
     if !game_data::assets::ensure_ready() {
@@ -418,6 +549,28 @@ mod tests {
                     "palette mismatch at col {c}, row {r}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn room_load_work_cycles_match_old_calibration() {
+        require_assets();
+        for (area, room, base, want_work, want_ticks) in [
+            (0u8, 20u8, 24576u16, 31446u32, 2u8),
+            (0, 19, 24576, 36620, 2),
+            (0, 9, 24576, 43378, 2),
+            (0, 23, 24576, 46456, 2),
+            (0, 8, 24576, 71946, 3),
+            (1, 45, 24576, 30766, 1),
+        ] {
+            let got = room_load_work_cycles(area, room, base)
+                .unwrap_or_else(|| panic!("work for area {area} room {room}"));
+            assert_eq!(got, want_work, "work area {area} room {room}");
+            assert_eq!(
+                room_load_freeze_ticks(area, room, base),
+                Some(want_ticks),
+                "ticks area {area} room {room}"
+            );
         }
     }
 }

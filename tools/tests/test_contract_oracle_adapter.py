@@ -350,6 +350,16 @@ def test_derived_player_action_facing_and_projectile_fields():
             assert ev(fid, {addr: value}) == name
 
 
+def test_derived_world_scroll_direction():
+    def ev(ram):
+        return A.eval_field({"id": "world.scroll_direction", "oracle": {"rule": "derived"}},
+                            raw(ram=ram))
+    for value, name in enumerate(("up", "down", "left", "right")):
+        assert ev({0x0049: value}) == name
+    for value in (4, 5, 0x7F, 0xFF):
+        assert ev({0x0049: value}) == "other"
+
+
 def test_event_order_has_fifteen_fixed_entries():
     assert A._EVENT_ORDER == (
         "ending_reached", "game_mode_changed", "area_changed", "room_entered",
@@ -455,6 +465,7 @@ def test_new_player_events_follow_fixed_order_in_same_frame():
 
 def test_capture_addresses_include_s2_field_addresses():
     addrs = A.capture_addresses(_obs())
-    for addr in (0x004D, 0x0070, 0x010E, 0x6878, 0x6879, 0x687A):
+    for addr in (0x0049, 0x004D, 0x004F, 0x0050, 0x0056, 0x0057,
+                 0x0070, 0x00FC, 0x00FD, 0x010E, 0x6878, 0x6879, 0x687A):
         assert addr in addrs
     assert 0x6988 not in addrs and 0x6999 not in addrs

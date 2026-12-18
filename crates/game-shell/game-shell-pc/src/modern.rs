@@ -112,7 +112,26 @@ fn supported_field(field: &str) -> bool {
             | "player.projectile_0"
             | "player.projectile_1"
             | "player.projectile_2"
+            | "world.area"
+            | "world.room"
+            | "world.scroll_x"
+            | "world.scroll_y"
+            | "world.scroll_direction"
+            | "world.map_x"
+            | "world.map_y"
+            | "world.door_entry_status"
+            | "world.door_scroll_status"
     )
+}
+
+/// 语义滚动方向→契约字符串。
+pub fn scroll_direction_name(direction: game_domain::ScrollDirection) -> &'static str {
+    match direction {
+        game_domain::ScrollDirection::Up => "up",
+        game_domain::ScrollDirection::Down => "down",
+        game_domain::ScrollDirection::Left => "left",
+        game_domain::ScrollDirection::Right => "right",
+    }
 }
 
 fn supported_event(event: &str) -> bool {
@@ -246,8 +265,14 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
                 let raw = player.map(|p| health_raw(p.health.energy)).unwrap_or(0);
                 raw.to_string()
             }
-            "player.position_x" => player.map(|p| p.position.x).unwrap_or(0).to_string(),
-            "player.position_y" => player.map(|p| p.position.y).unwrap_or(0).to_string(),
+            "player.position_x" => player
+                .map(|p| (p.position.x & 255) as u8)
+                .unwrap_or(0)
+                .to_string(),
+            "player.position_y" => player
+                .map(|p| (p.position.y & 255) as u8)
+                .unwrap_or(0)
+                .to_string(),
             "player.action" => json_string(
                 player
                     .map(|p| p.action.contract_name())
@@ -270,6 +295,15 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "player.projectile_0" => projectile_value(0),
             "player.projectile_1" => projectile_value(1),
             "player.projectile_2" => projectile_value(2),
+            "world.area" => sim.world().area.raw().to_string(),
+            "world.room" => sim.contract_room_number().to_string(),
+            "world.scroll_x" => sim.scroll_x().to_string(),
+            "world.scroll_y" => sim.scroll_y().to_string(),
+            "world.scroll_direction" => json_string(scroll_direction_name(sim.scroll_direction())),
+            "world.map_x" => sim.map_x().to_string(),
+            "world.map_y" => sim.map_y().to_string(),
+            "world.door_entry_status" => sim.door_entry_status().to_string(),
+            "world.door_scroll_status" => sim.door_scroll_status().to_string(),
             _ => unreachable!("ModernObserver::create 已校验观察字段"),
         };
         pairs.push((field.clone(), value));
