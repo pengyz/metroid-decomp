@@ -215,6 +215,10 @@ mod tests {
         assert_eq!(room19.enemies.len(), 2);
         let room9 = RoomState::load(0, 9, 12, 7, ScrollDirection::Right).expect("room9");
         assert_eq!(room9.enemies.len(), 2);
+        assert!(
+            room9.enemies.iter().all(|r| r.enemy_type == 5),
+            "room9 has two Crawler (type5) records"
+        );
         let mut slots9: Vec<u8> = room9.enemies.iter().map(|r| r.slot).collect();
         slots9.sort_unstable();
         assert_eq!(slots9, vec![4, 5]);
@@ -237,6 +241,16 @@ mod tests {
         let slot0 = pool.enemies[0];
         assert_eq!(slot0.special_attributes, 128);
         assert_eq!(slot0.enemy_type, 5);
+        assert_eq!(
+            slot0.data05 & 127,
+            69,
+            "writes preserve low seven data05 bits"
+        );
+        assert_eq!(
+            slot0.data05 & 128,
+            assets::enemy_facing(0)[5] & 128,
+            "facing bit7 is rotated in from the facing table"
+        );
         assert_eq!(slot0.status, 1);
         assert_eq!(slot0.is_hit, 0);
         assert_eq!(slot0.movement_index, 9, "未写字段保留残留");

@@ -74,9 +74,9 @@
 - `ai.rs` 仅实现 Remove/Rts95Cb 边界；其余返回 `Err(AiMissing)`，由 Task3/5 填充。
 
 **Task 2 步骤:**
-- [ ] 先写失败测试：room24 3 条 type1（槽 0/2/3，槽 0 tough）、room19 2 条、room9 起始 2 条 Crawler（槽4/5）记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
-- [ ] 实现 `state.rs` 与 `spawn.rs`（`IsSlotTaken`: status!=0 && data05.bit1!=0 跳过；`b2` 坐标 `(hi|8)`/`(lo<<4|C)`；`data05` 低 7 位保留、bit7 从 facing 表旋入；tough `(health<<1)`；miniboss 门禁 `KraidStatueStatus==0` 才载入且置 `KraidRidleyPresent`；`health/data0D/delay` 初值表）。
-- [ ] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
+- [x] 先写失败测试：room24 3 条 type1（槽 0/2/3，槽 0 tough）、room19 2 条、room9 起始 2 条 Crawler（槽4/5）记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
+- [x] 实现 `state.rs` 与 `spawn.rs`（`IsSlotTaken`: status!=0 && data05.bit1!=0 跳过；`b2` 坐标 `(hi|8)`/`(lo<<4|C)`；`data05` 低 7 位保留、bit7 从 facing 表旋入；tough `(health<<1)`；miniboss 门禁 `KraidStatueStatus==0` 才载入且置 `KraidRidleyPresent`；`health/data0D/delay` 初值表）。
+- [x] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
 - [ ] `cargo test -p game-sim`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
 
 ### Task 3: 普通 AI 家族 A
@@ -127,7 +127,7 @@
 
 **Task 6 步骤:**
 - [ ] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；Wave/Missile→Explode 路径与 `enemy_killed`（非3→3）事件映射（单测覆盖 T2 缺口）；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
-- [ ] 实现并在 `sim` 接入前用纯状态单测；`cargo test -p game-sim`；门禁；`v-stage3-task6` pass；提交并合并 master。
+- [ ] 实现并在 `sim` 接入前用纯状态单测；Frozen 分支经 React 变为 Explode 时，按 asm 统一动画延迟来源（状态值为 3；当前 Task2 stub 不可达路径注释已标注）；`cargo test -p game-sim`；门禁；`v-stage3-task6` pass；提交并合并 master。
 
 ### Task 7: Sim 主循环相位、RNG 与房间加载接入
 

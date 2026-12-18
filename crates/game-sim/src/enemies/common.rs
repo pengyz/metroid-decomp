@@ -330,6 +330,9 @@ pub fn update_slot(
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         4 => {
+            // Task 6 note: once Frozen calls React, React may set status to Explode.
+            // Asm passes A = status (3) as the active animation delay in that path;
+            // unify that delay source when React is wired in Task 6.
             if slot.status == 3 {
                 finish_tail(area, slot, ctx, slot_id as u8, CommonTail::Full, 0, 0)
             } else {
@@ -503,6 +506,37 @@ mod tests {
         );
         assert_eq!(pool.enemies[0].is_hit, 9, "Rts does not run common tail");
         assert_eq!(pool.enemies[0].weapon_action, 7);
+    }
+
+    #[test]
+    fn active_norfair_remove_clears_status_without_common_tail() {
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 1;
+        c.frame_count = 1; // slot0 parity 1 => bit6 set, skipping Active preblock
+        let mut pool = EnemyPool::new();
+        pool.enemies[0].status = 2;
+        pool.enemies[0].enemy_type = 3; // Norfair type3 = RemoveEnemy
+        pool.enemies[0].x = 100;
+        pool.enemies[0].radius_x = 8;
+        pool.enemies[0].data05 = 64;
+        pool.enemies[0].is_hit = 9;
+        pool.enemies[0].weapon_action = 7;
+        pool.enemies[0].reset_anim_index = 0;
+        pool.enemies[0].anim_index = 0;
+        pool.update_frame(&mut c).unwrap();
+        assert_eq!(pool.enemies[0].status, 0, "RemoveEnemy clears status");
+        assert_eq!(
+            pool.enemies[0].is_hit, 9,
+            "RemoveEnemy does not run common tail"
+        );
+        assert_eq!(pool.enemies[0].weapon_action, 7);
+        assert_eq!(
+            pool.enemies[0].data05 & 2,
+            0,
+            "RemoveEnemy does not set visible latch"
+        );
     }
 
     #[test]
