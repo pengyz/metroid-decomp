@@ -57,10 +57,10 @@
 - `ScrollDirection`（Up/Down/Left/Right + 与旧 0..3 的边界转换函数，放适配/转换处避免 NES 命名）、`Viewport`（scroll_x/scroll_y/map_x/map_y/direction）、`DoorSide`/`DoorKind`/`DoorState` 基础类型、`ElevatorPhase` 10 态枚举/`ElevatorDestination`、`Hud` 语义结构；`Sim` 新增世界容器字段或子结构，保持既有 `Sim::new/tick/player()/projectiles()` 等 API 兼容（S1 调用点只增不改语义）。
 
 **Steps (Task 1):**
-- [ ] Step 1：`gates/cli.py status` 确认预检 OK；建分支 `wp2-task1-world-types`。读取 S1 `game-domain`/`game-sim` 现有 API 与 S2 规格 §3，写失败测试（新类型转换/默认值/边界值）。
-- [ ] Step 2：最小实现域名类型；`Sim` 持有世界状态占位（保持 S1 行为不变，所有 S1 测试绿）；确保 strict 域无 NES 标识符/hex 字面量。
-- [ ] Step 3：`cargo test -p game-domain -p game-sim`、`cargo test --workspace --locked`、`gates/cli.py check`；确认基线只升并写 reason（如需）。提交 `feat(domain): 阶段 2 S2 Task 1 世界/滚动/门/电梯/HUD 语义类型（WP refinement）`（或等价 scope）。
-- [ ] Step 4：派独立 verifier（对象、分支、父；重点类型语义/边界/无 NES 概念/S1 零回归）；pass 后写 finding/勾计划并合并 master、删分支。
+- [x] Step 1：`gates/cli.py status` 确认预检 OK；建分支 `wp2-task1-world-types`。读取 S1 `game-domain`/`game-sim` 现有 API 与 S2 规格 §3，写失败测试（新类型转换/默认值/边界值）。
+- [x] Step 2：最小实现域名类型；`Sim` 持有世界状态占位（保持 S1 行为不变，所有 S1 测试绿）；确保 strict 域无 NES 标识符/hex 字面量。
+- [x] Step 3：`cargo test -p game-domain -p game-sim`、`cargo test --workspace --locked`、`gates/cli.py check`；确认基线只升并写 reason（如需）。提交 `feat(domain): 阶段 2 S2 Task 1 世界/滚动/门/电梯/HUD 语义类型（WP refinement）`（或等价 scope）。
+- [x] Step 4：派独立 verifier（对象、分支、父；重点类型语义/边界/无 NES 概念/S1 零回归）；pass 后写 finding/勾计划并合并 master、删分支。
 
 ### Task 2：任意房间载入、世界图与房间内容（WP-S2.2）
 
