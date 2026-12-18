@@ -975,4 +975,62 @@ mod tests {
             .is_passable(u16::from(coord.0), u16::from(coord.1)));
         assert_eq!(sim.room_state().destroyed_tiles, vec![coord]);
     }
+
+    #[test]
+    fn door_scroll_advances_two_pixels_per_tick_in_sim() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        let header = game_data::assets::area_header(0);
+        sim.world.viewport.scroll_x = 240;
+        sim.world.viewport.map_x = header.map_x;
+        sim.world.viewport.map_y = header.map_y;
+        sim.world.viewport.direction = game_domain::ScrollDirection::Right;
+        let mut player = Player::new_ready();
+        player.position.x = 200;
+        player.door_data = 1;
+        sim.player = Some(player);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.door_entry_status(), 129);
+        for _ in 0..18 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.door_entry_status(), 1);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.scroll_x(),
+            242,
+            "门滚屏每 tick 两次 1px（2px/帧），缺少一次会被本断言捕获"
+        );
+    }
+
+    #[test]
+    fn applying_scroll_after_tick_loads_neighbor_page_and_advances_door_page() {
+        let mut sim = require_sim();
+        let header = game_data::assets::area_header(0);
+        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
+            .expect("起始房右邻房必须存在");
+        let mut player = Player::new_ready();
+        player.position.x = 300;
+        sim.player = Some(player);
+        sim.world.viewport.scroll_x = 44;
+        sim.world.viewport.map_x = header.map_x + 1;
+        sim.world.viewport.map_y = header.map_y;
+        sim.world.viewport.direction = game_domain::ScrollDirection::Right;
+        let mut runtime = crate::scroll::ScrollRuntime::new(game_domain::ScrollDirection::Right);
+        runtime.pending_room = Some(right_room);
+        let scroll = ScrollState::from_parts(sim.world.viewport, runtime);
+        sim.apply_scroll_after_tick(scroll);
+        assert!(
+            sim.room_state().other_layout.is_some(),
+            "邻房内容应载入另一显示页"
+        );
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
+        );
+        assert_eq!(sim.room_state().active_page(), 1);
+        assert_eq!(sim.door_system().active_page(), 1);
+    }
 }
