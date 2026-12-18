@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod content;
+pub mod door;
 pub mod flow;
 pub mod input;
 pub mod player;

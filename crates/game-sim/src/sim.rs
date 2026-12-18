@@ -7,9 +7,10 @@
 //!
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
-use game_domain::{AbilitySet, Buttons, GameEvent, InputFrame, Mode, RoomLayout};
+use game_domain::{AbilitySet, Buttons, GameEvent, InputFrame, Mode, PlayerAction, RoomLayout};
 
 use crate::content::{START_AREA, START_ROOM};
+use crate::door::DoorSystem;
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
@@ -38,6 +39,7 @@ pub struct Sim {
     player: Option<Player>,
     room: RoomState,
     world: WorldState,
+    doors: DoorSystem,
     weapons: WeaponSystem,
     /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
     applied_weapon_destroyed: usize,
@@ -60,12 +62,19 @@ impl Sim {
             world.viewport.map_y,
             world.viewport.direction,
         )?;
+        let doors = DoorSystem::new(
+            &room.doors,
+            room.active_page(),
+            world.viewport.map_x,
+            world.viewport.map_y,
+        );
         Some(Self {
             mode: Mode::Title,
             flow: TitleFlow::new(),
             player: None,
             room,
             world,
+            doors,
             weapons: WeaponSystem::new(),
             applied_weapon_destroyed: 0,
             pending_mode_switch: false,
@@ -137,6 +146,21 @@ impl Sim {
         self.world.viewport.direction
     }
 
+    /// 门系统（只读；S2 Task 4 起由 `Sim` 持有）。
+    pub fn door_system(&self) -> &DoorSystem {
+        &self.doors
+    }
+
+    /// 旧 `DoorEntryStatus` 语义投影（门过渡内部状态）。
+    pub fn door_entry_status(&self) -> u8 {
+        self.doors.entry_status()
+    }
+
+    /// 旧 `DoorScrollStatus` 语义投影。
+    pub fn door_scroll_status(&self) -> u8 {
+        self.doors.scroll_status()
+    }
+
     /// 当前 3 个投射物槽（只读）。
     pub fn projectiles(&self) -> &[Projectile; 3] {
         &self.weapons.projectiles
@@ -192,6 +216,10 @@ impl Sim {
         for (column, row) in new_destroyed {
             self.room.destroy_tile(column, row);
         }
+        let door_hits = self.weapons.door_hits.clone();
+        if !door_hits.is_empty() {
+            self.doors.apply_weapon_hits(&door_hits, &self.room.layout);
+        }
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -224,6 +252,13 @@ impl Sim {
                     self.world.viewport,
                     self.world.scroll.clone(),
                 ));
+                // 门过渡滚屏每帧两次（2px/帧），先于本帧玩家与门状态机。
+                let screen_x = (player.position.x & 255) as u8;
+                let mut scroll = player.scroll_state().clone();
+                self.doors.scroll_door(&mut scroll, screen_x);
+                self.doors.scroll_door(&mut scroll, screen_x);
+                player.set_scroll_state(scroll);
+                let was_entering = player.action == PlayerAction::EnteringDoor;
                 let player_tick = player.tick(&intent, &self.room.layout);
                 let mut player_events = player_tick.events;
                 // ④ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
@@ -235,6 +270,21 @@ impl Sim {
                 }
                 // ⑤ 帧尾 SELECT 导弹模式切换（下一 tick 生效）。
                 self.weapons.check_missile_toggle(&intent, player);
+                // 门内处理：进门期间推进延迟/位移；否则检测通道瓦触发进门（含居中续步）。
+                if was_entering {
+                    self.doors.samus_door_handler(player);
+                } else {
+                    let mut scroll = player.scroll_state().clone();
+                    if self.doors.samus_enter_door(player, &mut scroll) {
+                        player.set_scroll_state(scroll);
+                    }
+                }
+                // UpdateAllDoors：门槽状态机（七态）。
+                let screen_x = (player.position.x & 255) as u8;
+                let player_page = ((player.position.x >> 8) & 1) as u8;
+                let frame_count = self.tick_count;
+                self.doors
+                    .update_all(&mut self.room, screen_x, player_page, frame_count);
                 // ⑥ 事件映射并按固定顺序插入。
                 for event in player_events {
                     let mapped = match event {
@@ -274,12 +324,22 @@ impl Sim {
                 .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction)
             {
                 self.world.room = Some(game_domain::RoomKey::new(area, room));
+                let other_page = self.room.active_page() ^ 1;
+                let other_doors = self.room.other_doors.clone();
+                self.doors.load_other_page(
+                    other_page,
+                    &other_doors,
+                    viewport.map_x,
+                    viewport.map_y,
+                );
             }
         }
         if let Some(player) = self.player.as_ref() {
             // 玩家绝对像素 x 的 256 边界奇偶决定所在显示页（旧 hi 页语义投影）。
             let page = ((player.position.x >> 8) & 1) as u8;
-            self.room.activate_page(page);
+            if self.room.activate_page(page) {
+                self.doors.activate_page(self.room.active_page());
+            }
         }
     }
 }

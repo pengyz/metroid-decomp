@@ -180,6 +180,8 @@ pub struct Player {
     pub death_frame_counter: u8,
     pub low_health_beep: bool,
     pub on_elevator: bool,
+    /// 门通道瓦语义（旧 `SamusDoorData`：0=无、1=通道 A、2=通道 B）。
+    pub door_data: u8,
     /// 旧 `$0301` 半径语义：站立/常规 15、滚球 8；入滚帧末仍写站立帧 15，T+1 物理
     /// 仍用 15、帧末写球帧 8，T+2 起物理用 8；起身探测临时 +8（16）仅本 tick 生效。
     radius_y: u8,
@@ -222,6 +224,7 @@ impl Player {
             death_frame_counter: 0,
             low_health_beep: false,
             on_elevator: false,
+            door_data: 0,
             radius_y: HALF_HEIGHT,
             physics_active: false,
             scroll: ScrollState::default(),
@@ -258,6 +261,33 @@ impl Player {
     /// 当前滚屏状态（只读）。
     pub fn scroll_state(&self) -> &ScrollState {
         &self.scroll
+    }
+
+    /// 旧 `stop_vert_movement`：清除纵向速度与加速度（出门恢复动作时调用）。
+    pub fn stop_vertical_movement(&mut self) {
+        self.velocity_y = Fixed::ZERO;
+        self.accel_y = 0;
+        self.jump_displacement = 0;
+    }
+
+    /// 碰撞点可通行瓦的门通道语义采样：仅可通行瓦（tile>=160）写入
+    /// door_data：160→1、161→2、其余→0；固实瓦不写。
+    fn capture_door_data(&mut self, layout: &RoomLayout) {
+        let x = (self.position.x & 255) as u8;
+        let y = (self.position.y & 255) as u8;
+        let column = u16::from(x >> 3);
+        let row = u16::from(y >> 3);
+        let Some(tile) = tile_at(layout, column, row) else {
+            return;
+        };
+        if tile < 160 {
+            return;
+        }
+        self.door_data = match tile {
+            160 => 1,
+            161 => 2,
+            _ => 0,
+        };
     }
 
     pub fn reset_to_new_life(&mut self) {
@@ -1082,6 +1112,7 @@ impl Player {
             return false;
         }
         // 旧 `MoveSamusRight`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
+        self.capture_door_data(layout);
         self.scroll.on_right_pixel(self.position.x);
         self.position.x += 1;
         true
@@ -1095,10 +1126,19 @@ impl Player {
             return false;
         }
         // 旧 `MoveSamusLeft`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
+        self.capture_door_data(layout);
         self.scroll.on_left_pixel(self.position.x);
         self.position.x -= 1;
         true
     }
+}
+
+fn tile_at(layout: &RoomLayout, column: u16, row: u16) -> Option<u16> {
+    if column >= layout.columns || row >= layout.rows {
+        return None;
+    }
+    let index = usize::from(row) * usize::from(layout.columns) + usize::from(column);
+    layout.cells.get(index).map(|cell| cell.tile.tile)
 }
 
 /// 输入是否含任一控制输入（START/SELECT 不算；阶段 1 物理激活语义）。

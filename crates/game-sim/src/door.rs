@@ -1,0 +1,836 @@
+//! 门系统：四门槽运行时状态、七态门状态机与门滚屏/换房过渡。
+//!
+//! 语义来源：`docs/spec/stage2-slice2-world-presentation.md` §4.4（`R-DOOR-1..6`）
+//! 与旧核心 `crates/game-core/src/world/{room_draw,door,update}.rs`、
+//! `crates/game-core/src/samus/{physics,handler}.rs`；最终依据为
+//! `refs/m1disasm` 汇编。本模块不使用 NES 内存布局。
+//!
+//! S2 范围只实现蓝门、蓝门（换音乐）与竖向蓝门的完整状态机；红门与十发导弹门
+//! 仅解析类型并保持关闭（解锁/道具历史/持久开关下放 S4）。
+
+use game_domain::{DoorKind, DoorSide, Facing, PlayerAction, Position, RoomLayout};
+
+use crate::player::Player;
+use crate::room::{RoomDoor, RoomState};
+use crate::scroll::ScrollState;
+
+/// 四个门槽的槽位偏移（按 `((MapPosX+MapPosY)&1)<<1 | side` 索引）。
+const DOOR_SLOTS: [u8; 4] = [0, 48, 32, 16];
+/// 左/右门在房间中的横向像素位置（右门 240、左门 16）。
+const DOOR_XS: [u8; 2] = [240, 16];
+/// 门实瓦列的起点（槽位奇偶索引：右 232、左 16）。
+const DOOR_X_TABLE: [u8; 2] = [232, 16];
+/// 门实瓦的六行起始与数量（行 10..=15）。
+const DOOR_TILE_ROW_START: u16 = 80;
+const DOOR_TILE_ROW_COUNT: u16 = 6;
+/// 门实瓦与开门空气瓦。
+const DOOR_SOLID_TILE: u16 = 78;
+const DOOR_AIR_TILE: u16 = 255;
+/// 门开合动画重置/基线（仅语义帧计数，无视觉表）。
+const ANIM_CLOSED_RESET: u8 = 48;
+const ANIM_CLOSED_BASE: u8 = 46;
+const ANIM_OPEN_RESET: u8 = 44;
+const ANIM_OPEN_BASE: u8 = 41;
+/// 蓝门打开后重新关闭所需的偶数帧计数。
+const DOOR_REOPEN_TICKS: u8 = 80;
+/// 进门延迟。
+const DOOR_ENTRY_DELAY: u8 = 18;
+/// 门滚屏结束后的延迟。
+const DOOR_SCROLL_DELAY: u8 = 32;
+
+/// 门槽的七态（0 空、1 初始化、2 关闭、3 开启、4 让萨姆斯进入、5 滚屏、6 让萨姆斯出门）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorPhase {
+    Empty,
+    Init,
+    Closed,
+    Open,
+    LetSamusIn,
+    Scroll,
+    LetSamusOut,
+}
+
+impl DoorPhase {
+    /// 由状态码还原；超出 0..=6 返回 `None`。
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Empty),
+            1 => Some(Self::Init),
+            2 => Some(Self::Closed),
+            3 => Some(Self::Open),
+            4 => Some(Self::LetSamusIn),
+            5 => Some(Self::Scroll),
+            6 => Some(Self::LetSamusOut),
+            _ => None,
+        }
+    }
+
+    /// 投影为状态码（0..=6）。
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Empty => 0,
+            Self::Init => 1,
+            Self::Closed => 2,
+            Self::Open => 3,
+            Self::LetSamusIn => 4,
+            Self::Scroll => 5,
+            Self::LetSamusOut => 6,
+        }
+    }
+}
+
+/// 门槽运行时状态（按显示页存储，共两页）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoorRuntime {
+    /// 门侧（决定门位置与出门方向语义）。
+    pub side: DoorSide,
+    /// 门锁型。
+    pub kind: DoorKind,
+    /// 门槽位偏移（语义槽值；0/16/32/48）。
+    pub slot: u8,
+    /// 门所在显示页（0/1）。
+    pub page: u8,
+    /// 门状态码（0..=6，见 [`DoorPhase`]）。
+    pub phase: u8,
+    /// 门剩余耐久/重关计数。
+    pub hp: u8,
+    /// 本帧是否被命中；门更新后清零。
+    pub hit: bool,
+    /// 开合动画重置值（仅语义帧计数）。
+    pub anim_reset: u8,
+    /// 开合动画当前基值（仅语义帧计数）。
+    pub anim_base: u8,
+}
+
+impl DoorRuntime {
+    /// 门锁型是否属于 S2 实现的蓝门族。
+    #[must_use]
+    pub const fn is_blue_family(&self) -> bool {
+        matches!(self.kind, DoorKind::Blue | DoorKind::BlueWithMusicSwap)
+    }
+
+    /// 门型对应的初始耐久。
+    #[must_use]
+    const fn initial_hp(&self) -> u8 {
+        match self.kind {
+            DoorKind::Red => 5,
+            DoorKind::Blue => 1,
+            DoorKind::Missile => 10,
+            DoorKind::BlueWithMusicSwap => 1,
+        }
+    }
+
+    /// 语义化门侧索引（右 0 / 左 1）。
+    #[must_use]
+    const fn side_slot_index(&self) -> usize {
+        match self.side {
+            DoorSide::Right => 0,
+            DoorSide::Left => 1,
+        }
+    }
+}
+
+/// 门系统：两显示页的门槽表与门过渡全局状态。
+#[derive(Debug, Clone)]
+pub struct DoorSystem {
+    pages: [Vec<DoorRuntime>; 2],
+    active_page: u8,
+    entry_status: u8,
+    scroll_status: u8,
+    samus_door_data: u8,
+    door_delay: u8,
+    mirror_control: u8,
+    return_action: PlayerAction,
+    out_direction: i8,
+}
+
+impl DoorSystem {
+    /// 创建门系统：从当前房间内容构建活动页门槽，另一页为空。
+    #[must_use]
+    pub fn new(doors: &[RoomDoor], active_page: u8, map_x: u8, map_y: u8) -> Self {
+        let page = active_page & 1;
+        let mut pages: [Vec<DoorRuntime>; 2] = [Vec::new(), Vec::new()];
+        pages[usize::from(page)] = build_page(doors, page, map_x, map_y);
+        Self {
+            pages,
+            active_page: page,
+            entry_status: 0,
+            scroll_status: 0,
+            samus_door_data: 0,
+            door_delay: 0,
+            mirror_control: 0,
+            return_action: PlayerAction::Standing,
+            out_direction: 1,
+        }
+    }
+
+    /// 装载另一显示页（切房时新内容写入另一页）。
+    pub fn load_other_page(&mut self, page: u8, doors: &[RoomDoor], map_x: u8, map_y: u8) {
+        let page = page & 1;
+        self.pages[usize::from(page)] = build_page(doors, page, map_x, map_y);
+    }
+
+    /// 切换活动显示页（保留两页门状态）。
+    pub fn activate_page(&mut self, page: u8) {
+        self.active_page = page & 1;
+    }
+
+    /// 当前活动页的门槽集合。
+    #[must_use]
+    pub fn doors(&self) -> &[DoorRuntime] {
+        &self.pages[usize::from(self.active_page)]
+    }
+
+    /// 两页门槽（下标 0/1）。
+    #[must_use]
+    pub fn pages(&self) -> &[Vec<DoorRuntime>; 2] {
+        &self.pages
+    }
+
+    /// 活动页上指定门侧的门。
+    #[must_use]
+    pub fn door(&self, side: DoorSide) -> Option<&DoorRuntime> {
+        self.doors().iter().find(|door| door.side == side)
+    }
+
+    /// 门进入状态语义投影（旧 `DoorEntryStatus`）。
+    #[must_use]
+    pub const fn entry_status(&self) -> u8 {
+        self.entry_status
+    }
+
+    /// 门滚动方向码投影（旧 `DoorScrollStatus`）。
+    #[must_use]
+    pub const fn scroll_status(&self) -> u8 {
+        self.scroll_status
+    }
+
+    /// 进门方向数据投影（旧 `SamusDoorData`）。
+    #[must_use]
+    pub const fn samus_door_data(&self) -> u8 {
+        self.samus_door_data
+    }
+
+    /// 门延迟投影（旧 `DoorDelay`）。
+    #[must_use]
+    pub const fn door_delay(&self) -> u8 {
+        self.door_delay
+    }
+
+    /// 镜像控制语义投影（旧 `MirrorCntrl`）。
+    #[must_use]
+    pub const fn mirror_control(&self) -> u8 {
+        self.mirror_control
+    }
+
+    /// 本 tick 投射物撞门通知：命中活动页对应侧且为蓝门族时置命中标志。
+    pub fn apply_weapon_hits(&mut self, hits: &[Position], layout: &RoomLayout) {
+        let page = self.active_page;
+        for hit in hits {
+            let col = (hit.x >> 3) as u16;
+            let row = (hit.y >> 3) as u16;
+            let first_row = DOOR_TILE_ROW_START >> 3;
+            if row < first_row || row >= first_row + DOOR_TILE_ROW_COUNT {
+                continue;
+            }
+            for door in &mut self.pages[usize::from(page)] {
+                if door.phase == 0 || !door.is_blue_family() {
+                    continue;
+                }
+                let door_col = u16::from(DOOR_X_TABLE[door.side_slot_index()] >> 3);
+                if col == door_col && tile_at(layout, col, row).is_some_and(|t| t < 160) {
+                    door.hit = true;
+                }
+            }
+        }
+    }
+
+    /// 两显示页门槽逐一推进七态状态机。
+    pub fn update_all(
+        &mut self,
+        room: &mut RoomState,
+        player_screen_x: u8,
+        player_page: u8,
+        frame_count: u32,
+    ) {
+        for page in 0..2u8 {
+            let mut page_doors = std::mem::take(&mut self.pages[usize::from(page)]);
+            for index in 0..page_doors.len() {
+                let mut door = page_doors[index].clone();
+                let pair =
+                    self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
+                if let Some(pair_slot) = pair {
+                    for other in page_doors.iter_mut() {
+                        if other.slot == pair_slot {
+                            other.phase = 6;
+                            other.anim_reset = ANIM_OPEN_RESET;
+                            other.anim_base = ANIM_OPEN_BASE;
+                            other.hit = false;
+                        }
+                    }
+                }
+                page_doors[index] = door;
+            }
+            self.pages[usize::from(page)] = page_doors;
+        }
+    }
+
+    fn update_one(
+        &mut self,
+        door: &mut DoorRuntime,
+        room: &mut RoomState,
+        player_screen_x: u8,
+        player_page: u8,
+        frame_count: u32,
+    ) -> Option<u8> {
+        match door.phase {
+            0 => None,
+            1 => {
+                door.phase = 2;
+                door.hp = door.initial_hp();
+                door.anim_reset = ANIM_CLOSED_RESET;
+                door.anim_base = ANIM_CLOSED_RESET;
+                write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
+                door.hit = false;
+                None
+            }
+            2 => {
+                if !door.hit {
+                    return None;
+                }
+                door.hit = false;
+                if !door.is_blue_family() {
+                    // 红门/导弹门：S2 不解锁、不消耗命中。
+                    return None;
+                }
+                let remaining = door.hp.saturating_sub(1);
+                door.hp = remaining;
+                if remaining != 0 {
+                    return None;
+                }
+                door.phase = 3;
+                door.hp = DOOR_REOPEN_TICKS;
+                door.anim_reset = ANIM_OPEN_RESET;
+                door.anim_base = ANIM_OPEN_BASE;
+                None
+            }
+            3 => {
+                let door_x = DOOR_XS[door.side_slot_index()];
+                if self.entry_status != 0
+                    && door.page == (player_page & 1)
+                    && (player_screen_x ^ door_x) & 128 == 0
+                {
+                    door.phase = 4;
+                    door.hit = false;
+                    return None;
+                }
+                if door.anim_base < door.anim_reset {
+                    door.anim_base += 1;
+                    door.hit = false;
+                    return None;
+                }
+                if door.hp == DOOR_REOPEN_TICKS {
+                    write_door_tile(room, door.page, door.slot, DOOR_AIR_TILE);
+                    if !door.is_blue_family() {
+                        door.phase = 0;
+                        door.hit = false;
+                        return None;
+                    }
+                }
+                if frame_count % 2 == 0 && door.is_blue_family() {
+                    let remaining = door.hp.saturating_sub(1);
+                    door.hp = remaining;
+                    if remaining == 0 {
+                        close_door(door, room);
+                        return None;
+                    }
+                }
+                door.hit = false;
+                None
+            }
+            4 => {
+                if self.entry_status < 5 {
+                    write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
+                    door.anim_reset = ANIM_CLOSED_RESET;
+                    door.anim_base = ANIM_CLOSED_BASE;
+                    door.phase = 5;
+                    door.hit = false;
+                }
+                None
+            }
+            5 => {
+                if self.entry_status == 5 {
+                    door.phase = 2;
+                    door.hit = false;
+                    return Some(door.slot ^ 16);
+                }
+                None
+            }
+            6 => {
+                if self.entry_status == 0 {
+                    close_door(door, room);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// 每帧推进一步门滚屏（调用方每帧调用两次，等价旧 2px/帧）。
+    pub fn scroll_door(&mut self, scroll: &mut ScrollState, player_screen_x: u8) {
+        match self.entry_status {
+            1 => {
+                let _ = scroll.scroll_right();
+                if scroll.viewport.scroll_x == 0 {
+                    self.do_one_door_scroll(5, scroll);
+                }
+            }
+            2 => {
+                let _ = scroll.scroll_left();
+                if scroll.viewport.scroll_x == 0 {
+                    self.do_one_door_scroll(5, scroll);
+                }
+            }
+            3 => {
+                let _ = scroll.scroll_down();
+                self.vertical_room_centered(scroll, player_screen_x);
+            }
+            4 => {
+                let _ = scroll.scroll_up();
+                self.vertical_room_centered(scroll, player_screen_x);
+            }
+            _ => {}
+        }
+    }
+
+    fn vertical_room_centered(&mut self, scroll: &mut ScrollState, player_screen_x: u8) {
+        if scroll.viewport.scroll_y != 0 {
+            return;
+        }
+        let x = if player_screen_x & 128 != 0 { 1 } else { 2 };
+        self.toggle_scroll_and_finish(x, scroll);
+    }
+
+    fn do_one_door_scroll(&mut self, x: u8, scroll: &mut ScrollState) {
+        self.door_delay = DOOR_SCROLL_DELAY;
+        if self.samus_door_data & 224 != 0 {
+            self.mirror_control = 71;
+            self.entry_status = x;
+            return;
+        }
+        if self.scroll_status < 3 {
+            self.toggle_scroll_and_finish(x, scroll);
+            return;
+        }
+        self.mirror_control = 71;
+        self.entry_status = x;
+    }
+
+    fn toggle_scroll_and_finish(&mut self, x: u8, scroll: &mut ScrollState) {
+        let code = scroll.viewport.direction.code() ^ 3;
+        if let Some(direction) = game_domain::ScrollDirection::from_code(code) {
+            scroll.viewport.direction = direction;
+        }
+        self.mirror_control ^= 8;
+        self.entry_status = x;
+    }
+
+    /// 旧 `SamusEnterDoor`：玩家通过门通道瓦时进入门状态（含 L8B6D 居中续步）。
+    pub fn samus_enter_door(&mut self, player: &mut Player, scroll: &mut ScrollState) -> bool {
+        if self.entry_status != 0 || player.door_data == 0 {
+            return false;
+        }
+        let screen_x = (player.position.x & 255) as u8;
+        self.samus_door_data = (self.samus_door_data << 4) | player_action_code(player.action);
+        let horizontal = scroll.viewport.direction.code() & 2 != 0;
+        let mut x = if horizontal {
+            2 - (screen_x >> 7)
+        } else if scroll.viewport.scroll_y != 0
+            && (self.scroll_status ^ page_bit(player.position.x)) & 1 != 0
+        {
+            3
+        } else {
+            4
+        };
+        self.scroll_status = x;
+        self.entry_status = x | 128;
+        self.door_delay = DOOR_ENTRY_DELAY;
+        self.return_action = player.action;
+        self.out_direction = if matches!(player.facing, Facing::Left) {
+            -1
+        } else {
+            1
+        };
+        player.door_data = 0;
+        player.action = PlayerAction::EnteringDoor;
+        if self.entry_status & 128 != 0
+            && self.entry_status & 127 == 4
+            && scroll.viewport.scroll_y == 0
+        {
+            self.vertical_room_centered(scroll, screen_x);
+            x = if screen_x & 128 != 0 { 1 } else { 2 };
+            self.entry_status = x | 128;
+        }
+        true
+    }
+
+    /// 旧 `samus_door` handler：门内延迟、清 bit7、完成并恢复玩家动作。
+    pub fn samus_door_handler(&mut self, player: &mut Player) {
+        if self.entry_status < 5 {
+            return;
+        }
+        let delay = self.door_delay.saturating_sub(1);
+        self.door_delay = delay;
+        if delay != 0 {
+            self.move_out_door(player);
+            return;
+        }
+        if self.entry_status & 128 != 0 {
+            let rest = self.entry_status & 127;
+            self.entry_status = rest;
+            if rest != 0 {
+                self.move_out_door(player);
+                return;
+            }
+        }
+        self.move_out_door(player);
+        self.samus_door_data = 0;
+        self.entry_status = 0;
+        player.action = self.return_action;
+        player.stop_vertical_movement();
+    }
+
+    fn move_out_door(&mut self, player: &mut Player) {
+        player.position.x += i32::from(self.out_direction);
+    }
+}
+
+fn page_bit(position_x: i32) -> u8 {
+    ((position_x >> 8) & 1) as u8
+}
+
+fn close_door(door: &mut DoorRuntime, room: &mut RoomState) {
+    door.phase = 2;
+    door.hp = 1;
+    door.anim_reset = ANIM_CLOSED_RESET;
+    door.anim_base = ANIM_CLOSED_BASE;
+    write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
+    door.hit = false;
+}
+
+fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8) -> Vec<DoorRuntime> {
+    let parity = ((map_x.wrapping_add(map_y)) & 1) << 1;
+    let mut built = Vec::new();
+    for door in doors {
+        let side_index = if matches!(door.side, DoorSide::Left) {
+            1
+        } else {
+            0
+        };
+        let slot = DOOR_SLOTS[usize::from(parity | side_index)];
+        if built
+            .iter()
+            .any(|runtime: &DoorRuntime| runtime.slot == slot)
+        {
+            continue;
+        }
+        built.push(DoorRuntime {
+            side: door.side,
+            kind: door.kind,
+            slot,
+            page,
+            phase: 1,
+            hp: 0,
+            hit: false,
+            anim_reset: ANIM_CLOSED_RESET,
+            anim_base: ANIM_CLOSED_RESET,
+        });
+    }
+    built
+}
+
+fn tile_at(layout: &RoomLayout, column: u16, row: u16) -> Option<u16> {
+    if column >= layout.columns || row >= layout.rows {
+        return None;
+    }
+    let index = usize::from(row) * usize::from(layout.columns) + usize::from(column);
+    layout.cells.get(index).map(|cell| cell.tile.tile)
+}
+
+fn write_door_tile(room: &mut RoomState, page: u8, slot: u8, tile: u16) {
+    let column = u16::from(DOOR_X_TABLE[usize::from((slot >> 4) & 1)] >> 3);
+    let target = if page & 1 == room.active_page {
+        &mut room.layout
+    } else {
+        match room.other_layout.as_mut() {
+            Some(layout) => layout,
+            None => return,
+        }
+    };
+    for delta in 0..DOOR_TILE_ROW_COUNT {
+        let row = (DOOR_TILE_ROW_START >> 3) + delta;
+        if column >= target.columns || row >= target.rows {
+            continue;
+        }
+        let index = usize::from(row) * usize::from(target.columns) + usize::from(column);
+        if let Some(cell) = target.cells.get_mut(index) {
+            cell.tile.tile = tile;
+            cell.passable = tile >= 160;
+        }
+    }
+}
+
+fn player_action_code(action: PlayerAction) -> u8 {
+    match action {
+        PlayerAction::Standing => 0,
+        PlayerAction::Running => 1,
+        PlayerAction::Jumping => 2,
+        PlayerAction::Rolling => 3,
+        PlayerAction::AimingUp => 4,
+        PlayerAction::EnteringDoor => 5,
+        PlayerAction::JumpingAimingUp => 6,
+        PlayerAction::Elevator => 9,
+        PlayerAction::Dead => 10,
+        PlayerAction::Exploding => 11,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::{TILE_COLUMNS, TILE_ROWS};
+    use crate::scroll::ScrollRuntime;
+    use game_domain::{AreaId, RoomCell, ScrollDirection, TileRef, Viewport};
+
+    fn empty_room() -> RoomState {
+        let layout = RoomLayout {
+            columns: TILE_COLUMNS,
+            rows: TILE_ROWS,
+            cells: vec![
+                RoomCell {
+                    tile: TileRef {
+                        tile: 255,
+                        palette: 0,
+                    },
+                    passable: true,
+                };
+                usize::from(TILE_COLUMNS) * usize::from(TILE_ROWS)
+            ],
+            palette: 0,
+        };
+        RoomState {
+            area: AreaId::from_raw(0),
+            room: 0,
+            layout,
+            doors: Vec::new(),
+            elevators: Vec::new(),
+            palette_change: None,
+            destroyed_tiles: Vec::new(),
+            other_layout: None,
+            other_doors: Vec::new(),
+            other_elevators: Vec::new(),
+            other_palette_change: None,
+            other_destroyed_tiles: Vec::new(),
+            active_page: 0,
+        }
+    }
+
+    fn right_blue() -> RoomDoor {
+        RoomDoor {
+            side: DoorSide::Right,
+            kind: DoorKind::Blue,
+        }
+    }
+
+    #[test]
+    fn load_door_builds_slot_and_page_parity() {
+        let system = DoorSystem::new(&[right_blue()], 0, 13, 7);
+        let doors = system.doors();
+        assert_eq!(doors.len(), 1);
+        assert_eq!(doors[0].slot, 0);
+        assert_eq!(doors[0].page, 0);
+        assert_eq!(doors[0].side, DoorSide::Right);
+        let other = DoorSystem::new(&[right_blue()], 0, 12, 7);
+        assert_eq!(other.doors()[0].slot, 32);
+    }
+
+    #[test]
+    fn init_writes_solid_tiles_and_blue_hit_opens() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 12, 7);
+        system.update_all(&mut room, 128, 0, 0);
+        let door = system.doors()[0].clone();
+        assert_eq!(door.phase, 2);
+        assert_eq!(door.hp, 1);
+        for row in 10..16u16 {
+            assert_eq!(tile_at(&room.layout, 29, row), Some(78));
+        }
+        assert_eq!(tile_at(&room.layout, 28, 10), Some(255));
+        system.update_all(&mut room, 128, 0, 1);
+        assert_eq!(system.doors()[0].phase, 2);
+        system.pages[0][0].hit = true;
+        system.update_all(&mut room, 128, 0, 1);
+        assert_eq!(system.doors()[0].phase, 3);
+        assert_eq!(system.doors()[0].hp, 80);
+    }
+
+    #[test]
+    fn open_animation_then_air_and_reclose_on_even_frames() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::BlueWithMusicSwap,
+            }],
+            0,
+            12,
+            7,
+        );
+        system.update_all(&mut room, 128, 0, 0);
+        system.pages[0][0].hit = true;
+        system.update_all(&mut room, 128, 0, 1);
+        assert_eq!(system.doors()[0].phase, 3);
+        for frame in 2..5u32 {
+            system.update_all(&mut room, 128, 0, frame);
+            assert_eq!(system.doors()[0].phase, 3);
+        }
+        system.update_all(&mut room, 128, 0, 5);
+        assert_eq!(tile_at(&room.layout, 2, 10), Some(255));
+        for frame in 6..170u32 {
+            system.update_all(&mut room, 128, 0, frame);
+        }
+        assert_eq!(system.doors()[0].phase, 2);
+        assert_eq!(system.doors()[0].hp, 1);
+        for row in 10..16u16 {
+            assert_eq!(tile_at(&room.layout, 2, row), Some(78));
+        }
+    }
+
+    #[test]
+    fn red_and_missile_doors_stay_closed_on_hit() {
+        for kind in [DoorKind::Red, DoorKind::Missile] {
+            let mut room = empty_room();
+            let mut system = DoorSystem::new(
+                &[RoomDoor {
+                    side: DoorSide::Right,
+                    kind,
+                }],
+                0,
+                12,
+                7,
+            );
+            system.update_all(&mut room, 100, 0, 0);
+            system.pages[0][0].hit = true;
+            system.update_all(&mut room, 100, 0, 1);
+            assert_eq!(system.doors()[0].phase, 2);
+            assert_eq!(
+                system.doors()[0].hp,
+                if kind == DoorKind::Red { 5 } else { 10 }
+            );
+        }
+    }
+
+    #[test]
+    fn apply_weapon_hits_marks_matching_door_column() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 12, 7);
+        system.update_all(&mut room, 100, 0, 0);
+        system.apply_weapon_hits(&[Position { x: 232, y: 84 }], &room.layout);
+        assert!(system.doors()[0].hit);
+        system.pages[0][0].hit = false;
+        system.apply_weapon_hits(&[Position { x: 100, y: 84 }], &room.layout);
+        assert!(!system.doors()[0].hit);
+        system.apply_weapon_hits(&[Position { x: 232, y: 1000 }], &room.layout);
+        assert!(!system.doors()[0].hit);
+    }
+
+    #[test]
+    fn scroll_door_moves_right_until_entry_and_triggers_sequence() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 12, 7);
+        system.update_all(&mut room, 100, 0, 0);
+        let mut scroll = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 240,
+                scroll_y: 0,
+                map_x: 12,
+                map_y: 7,
+                direction: ScrollDirection::Right,
+            },
+            ScrollRuntime::new(ScrollDirection::Right),
+        );
+        let mut player = Player::new_ready();
+        player.door_data = 1;
+        assert!(system.samus_enter_door(&mut player, &mut scroll));
+        assert_eq!(system.entry_status(), 129);
+        assert_eq!(system.scroll_status(), 1);
+        assert_eq!(system.door_delay(), 18);
+        assert_eq!(player.action, PlayerAction::EnteringDoor);
+        for _ in 0..17 {
+            system.scroll_door(&mut scroll, 200);
+            assert_eq!(scroll.viewport.scroll_x, 240);
+            system.samus_door_handler(&mut player);
+        }
+        system.samus_door_handler(&mut player);
+        assert_eq!(system.entry_status(), 1);
+        for _ in 0..8 {
+            system.scroll_door(&mut scroll, 200);
+            system.scroll_door(&mut scroll, 200);
+            system.samus_door_handler(&mut player);
+        }
+        assert_eq!(scroll.viewport.scroll_x, 0);
+        assert_eq!(system.entry_status(), 5);
+        assert_eq!(system.door_delay(), 31);
+        for _ in 0..30 {
+            system.samus_door_handler(&mut player);
+        }
+        assert_eq!(player.action, PlayerAction::EnteringDoor);
+        system.samus_door_handler(&mut player);
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(system.entry_status(), 0);
+        assert_eq!(system.samus_door_data(), 0);
+    }
+
+    #[test]
+    fn vertical_room_centered_uses_half_and_toggles_direction() {
+        let mut system = DoorSystem::new(&[], 0, 12, 7);
+        system.entry_status = 4;
+        let mut scroll = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 0,
+                scroll_y: 0,
+                map_x: 12,
+                map_y: 7,
+                direction: ScrollDirection::Right,
+            },
+            ScrollRuntime::new(ScrollDirection::Right),
+        );
+        system.scroll_door(&mut scroll, 0);
+        assert_eq!(system.entry_status(), 2);
+        assert_eq!(scroll.viewport.direction, ScrollDirection::Up);
+        assert_eq!(system.mirror_control(), 8);
+    }
+
+    #[test]
+    fn entering_open_door_sequences_phase_four_five() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 240, 7);
+        system.update_all(&mut room, 100, 0, 0);
+        system.pages[0][0].hit = true;
+        system.update_all(&mut room, 100, 0, 1);
+        assert_eq!(system.doors()[0].phase, 3);
+        system.pages[0][0].anim_base = 44;
+        system.pages[0][0].hp = 80;
+        system.entry_status = 129;
+        system.update_all(&mut room, 200, 0, 2);
+        assert_eq!(system.doors()[0].phase, 4);
+        system.entry_status = 1;
+        system.update_all(&mut room, 200, 0, 3);
+        assert_eq!(system.doors()[0].phase, 5);
+        system.entry_status = 5;
+        system.update_all(&mut room, 200, 0, 4);
+        assert_eq!(system.doors()[0].phase, 2);
+    }
+}

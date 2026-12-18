@@ -30,6 +30,8 @@ pub struct WeaponSystem {
     pub has_beam_sfx: u8,
     /// 已炸毁的瓦片（按发现顺序追加、去重；语义格坐标 `(column, row)`）。
     pub destroyed_tiles: Vec<(u8, u8)>,
+    /// 本 tick 击中门瓦（0x4E）的投射物位置（供门系统消费；每 tick 清空）。
+    pub door_hits: Vec<Position>,
     /// 与 `Player.missile_mode` 同步的镜像字段（供只读检查）。
     pub missile_mode: bool,
     /// 长束能力镜像（旧 `CheckBulletStat` 读 `SamusGear & LONG_BEAM`；`fire`/`Sim` 同步）。
@@ -51,6 +53,7 @@ impl WeaponSystem {
             projectiles: [Projectile::empty(); PROJECTILE_SLOTS],
             has_beam_sfx: 0,
             destroyed_tiles: Vec::new(),
+            door_hits: Vec::new(),
             missile_mode: false,
             long_beam: false,
             frame_count: 0,
@@ -66,6 +69,7 @@ impl WeaponSystem {
     /// 推进一帧所有投射物（旧 `UpdateSamusProjectiles`：槽 0→1→2；本帧新弹不在这里移动）。
     pub fn update_projectiles(&mut self, layout: &RoomLayout) {
         self.frame_count = self.frame_count.wrapping_add(1);
+        self.door_hits.clear();
         for slot in 0..PROJECTILE_SLOTS {
             let mut projectile = self.projectiles[slot];
             self.update_one(&mut projectile, layout);
@@ -279,7 +283,10 @@ impl WeaponSystem {
         }
         // 固实瓦（tile < 0xA0）：08:D609 先判可炸瓦并触发布局破坏（若在可炸区间），
         // 随后 carry 清零 ⇒ CheckBulletStat 不移动并进入 Exploding；0x98..0x9F 同样
-        // 属固实碰撞（IsBlastTile 返回 clear），不炸瓦。
+        // 属固实碰撞（IsBlastTile 返回 clear），不炸瓦。门实瓦 0x4E 通知门系统。
+        if tile == 78 {
+            self.door_hits.push(projectile.position);
+        }
         if is_blast_tile(tile) {
             self.record_blast_at(projectile.position, layout);
         }
@@ -307,6 +314,9 @@ impl WeaponSystem {
         // 07:D580-D588：CollisionWithBG 对空气已 Move（carry set ⇒ 跳过第二次 Move）；
         // 对固实瓦只记可炸瓦/不移动（carry clear ⇒ 仍执行 UpdateBullet_Move，波束穿瓦
         // 继续前进，撞瓦不爆——D522 纠正）。两种路径净效果都是本 tick 移动一次。
+        if tile == 78 {
+            self.door_hits.push(projectile.position);
+        }
         if tile < WALKABLE_TILE_MIN && is_blast_tile(tile) {
             self.record_blast_at(projectile.position, layout);
         }
