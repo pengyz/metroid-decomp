@@ -27,6 +27,8 @@
 - 禁止猜测性数据表结论写进"已证实"（表的字段切分必须能用 hexdump/trace 复现）
 - 禁止删除/改写 `rom/` 与 `reference/seed/`（seed 是不可变投影基准）
 - 禁止把 Ghidra 伪代码当事实转述（它是帮助理解的投影，错误不在少数）
+- 禁止以旧 `game-core` 的实现作为命名/语义证据：它是不完备的线索实现（含已知 bug）；现代化
+  取证以 ROM 字节 + `refs/m1disasm` 汇编 + oracle/trace 为权威，旧核心差异写入 findings
 
 ## 产出模板
 

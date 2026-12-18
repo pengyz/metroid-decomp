@@ -12,6 +12,11 @@
 4. 确定性纪律：只用虚拟时钟（`Clock` trait）与 `GameRng`；禁止 `Instant::now()`/`rand::thread_rng()`；
    逻辑 tick 锁 60Hz（手感的根基）。
 5. 跑差分门禁并贴输出；差异先按 AGENTS.md §4 定位层，再改。
+6. **现代化实现原则（2026-12-18）**：`crates/game-*` 新内核以 ROM 字节 + `refs/m1disasm`
+   汇编 + oracle 执行为正确性权威；旧 `game-core` 只是线索与覆盖参照（不完备、含已知 bug），
+   不作为正确性依据。先读汇编/规格/findings 再实现；规格未覆盖处不得照抄旧核心实现，冲突时
+   按 ROM 实现并在 findings 登记旧核心差异。切片/里程碑收尾要配合独立差分对齐轮，逐项区分
+   「ROM 确认语义 / 旧核心已知 bug / 待补缺口」，不复制旧核心 bug。
 
 ## 架构红线（AGENTS.md §2）
 
