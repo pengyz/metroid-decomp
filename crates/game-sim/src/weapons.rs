@@ -21,6 +21,37 @@ pub const HAS_BEAM_SFX_ICE: u8 = 1;
 /// 长束音效语义位（旧 `HasBeamSFX` bit7）。
 pub const HAS_BEAM_SFX_LONG: u8 = 128;
 
+/// 击中门瓦的语义弹种。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorHitKind {
+    /// 普通/冰/波束（蓝门接受，红/十发拒绝）。
+    Beam,
+    /// 导弹直击（红/十发/蓝均接受）。
+    Missile,
+    /// 导弹爆炸帧（仅红色/十发且爆炸动画重置值为 0x91 时接受）。
+    BulletExplode,
+}
+
+/// 本 tick 一次门命中的语义记录。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorHit {
+    pub position: Position,
+    pub kind: DoorHitKind,
+    /// 旧 `animResetIndex`；`BulletExplode` 需为 0x91（145）。
+    pub anim_reset: u8,
+}
+
+impl DoorHit {
+    #[must_use]
+    pub const fn new(position: Position, kind: DoorHitKind, anim_reset: u8) -> Self {
+        Self {
+            position,
+            kind,
+            anim_reset,
+        }
+    }
+}
+
 /// 3 槽武器系统：投射物、音效语义位、炸瓦结果。
 #[derive(Debug, Clone)]
 pub struct WeaponSystem {
@@ -30,8 +61,8 @@ pub struct WeaponSystem {
     pub has_beam_sfx: u8,
     /// 已炸毁的瓦片（按发现顺序追加、去重；语义格坐标 `(column, row)`）。
     pub destroyed_tiles: Vec<(u8, u8)>,
-    /// 本 tick 击中门瓦（0x4E）的投射物位置（供门系统消费；每 tick 清空）。
-    pub door_hits: Vec<Position>,
+    /// 本 tick 击中门瓦（0x4E）的投射物语义记录（每 tick 清空）。
+    pub door_hits: Vec<DoorHit>,
     /// 与 `Player.missile_mode` 同步的镜像字段（供只读检查）。
     pub missile_mode: bool,
     /// 长束能力镜像（旧 `CheckBulletStat` 读 `SamusGear & LONG_BEAM`；`fire`/`Sim` 同步）。
@@ -285,7 +316,15 @@ impl WeaponSystem {
         // 随后 carry 清零 ⇒ CheckBulletStat 不移动并进入 Exploding；0x98..0x9F 同样
         // 属固实碰撞（IsBlastTile 返回 clear），不炸瓦。门实瓦 0x4E 通知门系统。
         if tile == 78 {
-            self.door_hits.push(projectile.position);
+            self.door_hits.push(DoorHit::new(
+                projectile.position,
+                if projectile.state == ProjectileState::Missile {
+                    DoorHitKind::Missile
+                } else {
+                    DoorHitKind::Beam
+                },
+                0,
+            ));
         }
         if is_blast_tile(tile) {
             self.record_blast_at(projectile.position, layout);
@@ -315,7 +354,7 @@ impl WeaponSystem {
         // 对固实瓦只记可炸瓦/不移动（carry clear ⇒ 仍执行 UpdateBullet_Move，波束穿瓦
         // 继续前进，撞瓦不爆——D522 纠正）。两种路径净效果都是本 tick 移动一次。
         if tile == 78 {
-            self.door_hits.push(projectile.position);
+            self.door_hits.push(DoorHit::new(projectile.position, DoorHitKind::Beam, 0));
         }
         if tile < WALKABLE_TILE_MIN && is_blast_tile(tile) {
             self.record_blast_at(projectile.position, layout);
@@ -1380,5 +1419,38 @@ mod tests {
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn door_hits_record_beam_and_missile_kinds() {
+        let layout = RoomLayout {
+            columns: 32,
+            rows: 30,
+            cells: (0..(32 * 30))
+                .map(|_| game_domain::RoomCell {
+                    tile: game_domain::TileRef {
+                        tile: 78,
+                        palette: 0,
+                    },
+                    passable: false,
+                })
+                .collect(),
+            palette: 0,
+        };
+        let mut weapons = WeaponSystem::new();
+        let mut beam = Projectile::empty();
+        beam.state = ProjectileState::NormalBeam;
+        beam.position = Position { x: 100, y: 96 };
+        weapons.projectiles[0] = beam;
+        let mut missile = Projectile::empty();
+        missile.state = ProjectileState::Missile;
+        missile.position = Position { x: 116, y: 96 };
+        weapons.projectiles[1] = missile;
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.door_hits.len(), 2);
+        assert_eq!(weapons.door_hits[0].kind, DoorHitKind::Beam);
+        assert_eq!(weapons.door_hits[1].kind, DoorHitKind::Missile);
+        weapons.update_projectiles(&layout);
+        assert!(weapons.door_hits.is_empty());
     }
 }

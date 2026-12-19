@@ -95,17 +95,18 @@ impl Sim {
             world.viewport.map_y,
             world.viewport.direction,
         )?;
-        let doors = DoorSystem::new(
+        let item_history = ItemHistory::new();
+        let doors = DoorSystem::new_with_history(
             &room.doors,
             room.active_page(),
             world.viewport.map_x,
             world.viewport.map_y,
+            &item_history,
         );
         let elevators = ElevatorSystem::new(&room, world.scroll.display_page);
         elevators.sync_world(&mut world);
         let mut enemies = EnemyPool::new();
         enemies.initialize_pickup_quota_at_game_start(START_AREA);
-        let item_history = ItemHistory::new();
         let mut power_ups = PickupSystem::new();
         let name_table = (world.scroll.display_page ^ world.viewport.direction.code()) & 1;
         power_ups.spawn_for_entry(
@@ -396,6 +397,7 @@ impl Sim {
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
+        let frame_item_history_before = self.item_history.len();
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
         let mut door_scroll_load_triggered = false;
@@ -685,6 +687,9 @@ impl Sim {
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
+                for item in self.doors.take_opened_history() {
+                    self.item_history.push(item);
+                }
                 // ⑬ TileBlasts：本 tick 新破坏的可炸瓦在玩家/门更新后、碰撞前写回世界。
                 for (column, row) in pending_tile_blasts.drain(..) {
                     self.room.destroy_tile(column, row);
@@ -768,7 +773,6 @@ impl Sim {
                 // ⑱ PowerUps：可见/触碰判定与拾取授予（旧 UpdateAllPowerUps 顺序）。
                 {
                     let scroll_state = player.scroll_state().clone();
-                    let history_before = self.item_history.len();
                     let _picked = self.power_ups.update(
                         &self.room,
                         scroll_state.viewport,
@@ -776,7 +780,7 @@ impl Sim {
                         player,
                         &mut self.item_history,
                     );
-                    if self.item_history.len() > history_before {
+                    if self.item_history.len() > frame_item_history_before {
                         push_event(
                             &mut events,
                             GameEvent::ItemCollected {
@@ -891,11 +895,12 @@ impl Sim {
             name_table,
             &self.item_history,
         );
-        self.doors = DoorSystem::new(
+        self.doors = DoorSystem::new_with_history(
             &self.room.doors,
             self.room.active_page(),
             viewport.map_x,
             viewport.map_y,
+            &self.item_history,
         );
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
@@ -1008,8 +1013,13 @@ impl Sim {
         );
         let other_page = self.room.active_page() ^ 1;
         let other_doors = self.room.other_doors.clone();
-        self.doors
-            .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
+        self.doors.load_other_page_with_history(
+            other_page,
+            &other_doors,
+            viewport.map_x,
+            viewport.map_y,
+            &self.item_history,
+        );
         let enemy_records = self.room.other_enemies.clone();
         let pipe_records = self.room.other_pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, false);
@@ -2246,6 +2256,59 @@ mod tests {
             before,
             "载房窗期间玩家不应移动"
         );
+    }
+
+    #[test]
+    fn task4_red_door_open_writes_history_and_emits_item_collected_once() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.enemies.clear_for_room();
+        sim.doors = DoorSystem::new_with_history(
+            &[RoomDoor {
+                side: game_domain::DoorSide::Right,
+                kind: game_domain::DoorKind::Red,
+            }],
+            0,
+            12,
+            7,
+            &sim.item_history,
+        );
+        sim.doors.update_all(&mut sim.room, 128, 0, 0);
+        let hit = crate::weapons::DoorHit::new(
+            Position { x: 232, y: 84 },
+            crate::weapons::DoorHitKind::Missile,
+            0,
+        );
+        for tick in 0..5u32 {
+            sim.doors.apply_weapon_hits(&[hit], &sim.room.layout);
+            sim.doors.update_all(&mut sim.room, 128, 0, tick + 1);
+        }
+        assert_eq!(sim.doors.doors()[0].phase, 3);
+        let mut guard = 0u32;
+        while sim.doors.doors()[0].anim_base < sim.doors.doors()[0].anim_reset {
+            sim.doors.update_all(&mut sim.room, 128, 0, 20 + guard);
+            guard += 1;
+            assert!(guard < 50);
+        }
+        let events = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.item_history().entries(),
+            &[game_domain::ItemId::new(ItemKind::MissileDoor, 12, 7)]
+        );
+        assert_eq!(sim.doors.doors()[0].phase, 0);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::ItemCollected { total: 1 }))
+                .count(),
+            1
+        );
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events
+            .iter()
+            .any(|event| matches!(event, GameEvent::ItemCollected { .. })));
     }
 
     #[test]

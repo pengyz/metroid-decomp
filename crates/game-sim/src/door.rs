@@ -8,11 +8,12 @@
 //! S2 范围只实现蓝门、蓝门（换音乐）与竖向蓝门的完整状态机；红门与十发导弹门
 //! 仅解析类型并保持关闭（解锁/道具历史/持久开关下放 S4）。
 
-use game_domain::{DoorKind, DoorSide, Facing, PlayerAction, Position, RoomLayout};
+use game_domain::{DoorKind, DoorSide, Facing, ItemHistory, ItemId, ItemKind, PlayerAction, Position, RoomLayout};
 
 use crate::player::Player;
 use crate::room::{RoomDoor, RoomState};
 use crate::scroll::ScrollState;
+use crate::weapons::{DoorHit, DoorHitKind};
 
 /// 四个门槽的槽位偏移（按 `((MapPosX+MapPosY)&1)<<1 | side` 索引）。
 const DOOR_SLOTS: [u8; 4] = [0, 48, 32, 16];
@@ -104,6 +105,10 @@ pub struct DoorRuntime {
     pub anim_base: u8,
     /// 动画帧延迟计数（旧 `UpdateObjAnim` 6 帧周期语义）。
     pub anim_delay: u8,
+    /// 门所在房间的地图坐标（历史坐标语义）。
+    pub map_x: u8,
+    /// 门所在房间的地图坐标（历史坐标语义）。
+    pub map_y: u8,
 }
 
 impl DoorRuntime {
@@ -146,15 +151,28 @@ pub struct DoorSystem {
     mirror_control: u8,
     return_action: PlayerAction,
     out_direction: i8,
+    opened_history: Vec<ItemId>,
 }
 
 impl DoorSystem {
     /// 创建门系统：从当前房间内容构建活动页门槽，另一页为空。
     #[must_use]
     pub fn new(doors: &[RoomDoor], active_page: u8, map_x: u8, map_y: u8) -> Self {
+        Self::new_with_history(doors, active_page, map_x, map_y, &ItemHistory::new())
+    }
+
+    /// 创建门系统，并按道具历史跳过已收集的红门/十发导弹门。
+    #[must_use]
+    pub fn new_with_history(
+        doors: &[RoomDoor],
+        active_page: u8,
+        map_x: u8,
+        map_y: u8,
+        history: &ItemHistory,
+    ) -> Self {
         let page = active_page & 1;
         let mut pages: [Vec<DoorRuntime>; 2] = [Vec::new(), Vec::new()];
-        pages[usize::from(page)] = build_page(doors, page, map_x, map_y);
+        pages[usize::from(page)] = build_page(doors, page, map_x, map_y, history);
         Self {
             pages,
             active_page: page,
@@ -165,13 +183,31 @@ impl DoorSystem {
             mirror_control: 0,
             return_action: PlayerAction::Standing,
             out_direction: 1,
+            opened_history: Vec::new(),
         }
     }
 
     /// 装载另一显示页（切房时新内容写入另一页）。
     pub fn load_other_page(&mut self, page: u8, doors: &[RoomDoor], map_x: u8, map_y: u8) {
+        self.load_other_page_with_history(page, doors, map_x, map_y, &ItemHistory::new());
+    }
+
+    /// 装载另一显示页，并按道具历史跳过已收集的红门/十发导弹门。
+    pub fn load_other_page_with_history(
+        &mut self,
+        page: u8,
+        doors: &[RoomDoor],
+        map_x: u8,
+        map_y: u8,
+        history: &ItemHistory,
+    ) {
         let page = page & 1;
-        self.pages[usize::from(page)] = build_page(doors, page, map_x, map_y);
+        self.pages[usize::from(page)] = build_page(doors, page, map_x, map_y, history);
+    }
+
+    /// 取出本帧开门写入的 MissileDoor 历史条目（由 Sim 合并进 ItemHistory）。
+    pub fn take_opened_history(&mut self) -> Vec<ItemId> {
+        std::mem::take(&mut self.opened_history)
     }
 
     /// 切换活动显示页（保留两页门状态）。
@@ -239,18 +275,18 @@ impl DoorSystem {
         self.mirror_control
     }
 
-    /// 本 tick 投射物撞门通知：命中活动页对应侧且为蓝门族时置命中标志。
-    pub fn apply_weapon_hits(&mut self, hits: &[Position], layout: &RoomLayout) {
+    /// 本 tick 投射物撞门通知：按门型过滤弹种并置命中标志。
+    pub fn apply_weapon_hits(&mut self, hits: &[DoorHit], layout: &RoomLayout) {
         let page = self.active_page;
         for hit in hits {
-            let col = (hit.x >> 3) as u16;
-            let row = (hit.y >> 3) as u16;
+            let col = (hit.position.x >> 3) as u16;
+            let row = (hit.position.y >> 3) as u16;
             let first_row = DOOR_TILE_ROW_START >> 3;
             if row < first_row || row >= first_row + DOOR_TILE_ROW_COUNT {
                 continue;
             }
             for door in &mut self.pages[usize::from(page)] {
-                if door.phase == 0 || !door.is_blue_family() {
+                if door.phase == 0 || !door_accepts_hit(door, hit) {
                     continue;
                 }
                 let door_col = u16::from(DOOR_X_TABLE[door.side_slot_index()] >> 3);
@@ -327,10 +363,6 @@ impl DoorSystem {
                     return None;
                 }
                 door.hit = false;
-                if !door.is_blue_family() {
-                    // 红门/导弹门：S2 不解锁、不消耗命中。
-                    return None;
-                }
                 let remaining = door.hp.saturating_sub(1);
                 door.hp = remaining;
                 if remaining != 0 {
@@ -361,6 +393,13 @@ impl DoorSystem {
                 if door.hp == DOOR_REOPEN_TICKS {
                     write_door_tile(room, door.page, door.slot, DOOR_AIR_TILE);
                     if !door.is_blue_family() {
+                        let history_x = if matches!(door.side, DoorSide::Left) {
+                            door.map_x.wrapping_sub(1)
+                        } else {
+                            door.map_x
+                        };
+                        self.opened_history
+                            .push(ItemId::new(ItemKind::MissileDoor, history_x, door.map_y));
                         door.phase = 0;
                         door.hit = false;
                         return None;
@@ -575,7 +614,21 @@ fn close_door(door: &mut DoorRuntime, room: &mut RoomState) {
     door.hit = false;
 }
 
-fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8) -> Vec<DoorRuntime> {
+fn door_accepts_hit(door: &DoorRuntime, hit: &DoorHit) -> bool {
+    if door.is_blue_family() {
+        return true;
+    }
+    matches!(hit.kind, DoorHitKind::Missile)
+        || (matches!(hit.kind, DoorHitKind::BulletExplode) && hit.anim_reset == 145)
+}
+
+fn build_page(
+    doors: &[RoomDoor],
+    page: u8,
+    map_x: u8,
+    map_y: u8,
+    history: &ItemHistory,
+) -> Vec<DoorRuntime> {
     let parity = ((map_x.wrapping_add(map_y)) & 1) << 1;
     let mut built = Vec::new();
     for door in doors {
@@ -591,6 +644,16 @@ fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8) -> Vec<DoorRun
         {
             continue;
         }
+        if !matches!(door.kind, DoorKind::Blue | DoorKind::BlueWithMusicSwap) {
+            let history_x = if matches!(door.side, DoorSide::Left) {
+                map_x.wrapping_sub(1)
+            } else {
+                map_x
+            };
+            if history.contains(&ItemId::new(ItemKind::MissileDoor, history_x, map_y)) {
+                continue;
+            }
+        }
         built.push(DoorRuntime {
             side: door.side,
             kind: door.kind,
@@ -602,6 +665,8 @@ fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8) -> Vec<DoorRun
             anim_reset: ANIM_CLOSED_RESET,
             anim_base: ANIM_CLOSED_RESET,
             anim_delay: 0,
+            map_x,
+            map_y,
         });
     }
     built
@@ -782,7 +847,49 @@ mod tests {
     }
 
     #[test]
-    fn red_and_missile_doors_stay_closed_on_hit() {
+    fn red_and_missile_doors_open_with_missile_shots_and_write_history_once() {
+        for (kind, shots) in [(DoorKind::Red, 5u8), (DoorKind::Missile, 10u8)] {
+            let mut room = empty_room();
+            let mut system = DoorSystem::new(
+                &[RoomDoor {
+                    side: DoorSide::Right,
+                    kind,
+                }],
+                0,
+                12,
+                7,
+            );
+            system.update_all(&mut room, 100, 0, 0);
+            assert_eq!(system.doors()[0].phase, 2);
+            assert_eq!(system.doors()[0].hp, shots);
+            let hit = DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Missile, 0);
+            for index in 0..shots {
+                system.apply_weapon_hits(&[hit], &room.layout);
+                system.update_all(&mut room, 100, 0, u32::from(index) + 1);
+                if index + 1 < shots {
+                    assert_eq!(system.doors()[0].phase, 2);
+                    assert_eq!(system.doors()[0].hp, shots - (index + 1));
+                }
+            }
+            assert_eq!(system.doors()[0].phase, 3);
+            assert_eq!(system.doors()[0].hp, DOOR_REOPEN_TICKS);
+            system.pages[0][0].anim_base = ANIM_OPEN_RESET;
+            system.update_all(&mut room, 100, 0, 100);
+            assert_eq!(system.doors()[0].phase, 0);
+            assert_eq!(
+                system.take_opened_history(),
+                vec![ItemId::new(ItemKind::MissileDoor, 12, 7)]
+            );
+            system.update_all(&mut room, 100, 0, 101);
+            assert!(system.take_opened_history().is_empty());
+            for row in 10..=15 {
+                assert_eq!(tile_at(&room.layout, 29, row), Some(255));
+            }
+        }
+    }
+
+    #[test]
+    fn red_and_missile_doors_reject_beam_and_unqualified_explosion() {
         for kind in [DoorKind::Red, DoorKind::Missile] {
             let mut room = empty_room();
             let mut system = DoorSystem::new(
@@ -795,27 +902,77 @@ mod tests {
                 7,
             );
             system.update_all(&mut room, 100, 0, 0);
-            system.pages[0][0].hit = true;
-            system.update_all(&mut room, 100, 0, 1);
-            assert_eq!(system.doors()[0].phase, 2);
-            assert_eq!(
-                system.doors()[0].hp,
-                if kind == DoorKind::Red { 5 } else { 10 }
+            system.apply_weapon_hits(
+                &[
+                    DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Beam, 0),
+                    DoorHit::new(
+                        Position { x: 232, y: 84 },
+                        DoorHitKind::BulletExplode,
+                        144,
+                    ),
+                ],
+                &room.layout,
             );
+            assert!(!system.doors()[0].hit);
+            system.apply_weapon_hits(
+                &[DoorHit::new(
+                    Position { x: 232, y: 84 },
+                    DoorHitKind::BulletExplode,
+                    145,
+                )],
+                &room.layout,
+            );
+            assert!(system.doors()[0].hit);
         }
     }
 
     #[test]
-    fn apply_weapon_hits_marks_matching_door_column() {
+    fn red_door_is_absent_when_history_already_contains_its_map_cell() {
+        let mut history = ItemHistory::new();
+        history.push(ItemId::new(ItemKind::MissileDoor, 12, 7));
+        history.push(ItemId::new(ItemKind::MissileDoor, 11, 7));
+        let system = DoorSystem::new_with_history(
+            &[
+                RoomDoor {
+                    side: DoorSide::Right,
+                    kind: DoorKind::Red,
+                },
+                RoomDoor {
+                    side: DoorSide::Left,
+                    kind: DoorKind::Missile,
+                },
+            ],
+            0,
+            12,
+            7,
+            &history,
+        );
+        assert!(system.pages()[0].is_empty());
+    }
+
+    #[test]
+    fn apply_weapon_hits_marks_matching_blue_door_column() {
         let mut room = empty_room();
         let mut system = DoorSystem::new(&[right_blue()], 0, 12, 7);
         system.update_all(&mut room, 100, 0, 0);
-        system.apply_weapon_hits(&[Position { x: 232, y: 84 }], &room.layout);
+        system.apply_weapon_hits(
+            &[DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Beam, 0)],
+            &room.layout,
+        );
         assert!(system.doors()[0].hit);
         system.pages[0][0].hit = false;
-        system.apply_weapon_hits(&[Position { x: 100, y: 84 }], &room.layout);
-        assert!(!system.doors()[0].hit);
-        system.apply_weapon_hits(&[Position { x: 232, y: 1000 }], &room.layout);
+        system.apply_weapon_hits(
+            &[DoorHit::new(Position { x: 100, y: 84 }, DoorHitKind::Beam, 0)],
+            &room.layout,
+        );
+        system.apply_weapon_hits(
+            &[DoorHit::new(
+                Position { x: 232, y: 1000 },
+                DoorHitKind::Beam,
+                0,
+            )],
+            &room.layout,
+        );
         assert!(!system.doors()[0].hit);
     }
 

@@ -115,9 +115,9 @@
 - 能力门禁回归：若门/武器改动触及武器行为，补回归测试；S2 蓝门场景（`s2-door-*`）与 25 旧 body 不回归。
 
 **Task 4 步骤:**
-- [ ] 分支 `wp4-task4-doors`；先写失败单测：红门 5 发导弹（射击/爆炸）开门；十发门 10；非导弹（普通/波/冰/长束/炸弹）命中不扣 HP 只弹开；爆炸帧非 0x91 不扣；蓝门 1 发既有行为不回归；门 hp 扣减/完全打开首帧写历史一次/开门后移除且不重关/碰撞面清除与通过性；蓝门 `$50`/80×2 重关延迟；红或十发门历史已含时载入不生成门对象（不重复写历史）；门坐标到 ItemId 的映射；S2 蓝门场景回归。
-- [ ] 实现；`cargo test --workspace`；`python3 gates/cli.py check`；运行既有 S2 门场景与 S1 场景。
-- [ ] 独立 `v-stage4-task4` 复核（门 HP/弹种/重关/历史/相位/蓝门回归）；pass 后提交 `feat(core): 阶段2 S4 Task4 红与十发门禁及弹种过滤`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task4-doors`；先写失败单测：红门 5 发导弹（射击/爆炸）开门；十发门 10；非导弹（普通/波/冰/长束/炸弹）命中不扣 HP 只弹开；爆炸帧非 0x91 不扣；蓝门 1 发既有行为不回归；门 hp 扣减/完全打开首帧写历史一次/开门后移除且不重关/碰撞面清除与通过性；蓝门 `$50`/80×2 重关延迟；红或十发门历史已含时载入不生成门对象（不重复写历史）；门坐标到 ItemId 的映射；S2 蓝门场景回归。
+- [x] 实现；`cargo test --workspace` 2002 passed/0 failed/1 ignored；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0（基线 1998→2002，确认无回退）；`s2-s2-door`、`s2-s1-beam`、`s2-s1-missile`（modern --runs 1）均 pass(match)；`tools/contract/run.py check` 32 字段/15 事件/29 场景；127 contract tests pass。
+- [x] 独立 `v-stage4-task4` 复核 verdict=pass（无阻断；非阻断：N1 BulletExplode 生产路径不触发/N2 门坐标未按滚动修正/N3 注释含 hex/N4 无端到端 Sim 开门测试/N5 SFX_Metal 未建模，登记后续处理）；实现提交，ff-only 合并 master，删分支。
 
 ### Task 5: 进度/雕像/桥与 Boss 重生门、小 Boss 结算
 
