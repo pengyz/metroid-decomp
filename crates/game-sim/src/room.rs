@@ -5,8 +5,8 @@
 
 use game_data::assets;
 use game_domain::{
-    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, RoomKey, RoomLayout,
-    ScrollDirection,
+    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, ItemKind, RoomKey, RoomLayout,
+    ScrollDirection, StatueKind,
 };
 
 use crate::content::{self, FILL_TILE, TILE_COLUMNS, TILE_ROWS};
@@ -47,6 +47,25 @@ pub struct RoomEnemyRecord {
     pub x: u8,
 }
 
+/// 房间当前地图格上的 PowerUp 特项（特殊物品低半字节 2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomPowerUpRecord {
+    /// 道具类型。
+    pub kind: ItemKind,
+    /// 特项表里的地图坐标（用于加载筛选与物品 ID）。
+    pub map_x: u8,
+    pub map_y: u8,
+    /// 道具中心横/纵像素坐标（由特项位置字节解码）。
+    pub x: u8,
+    pub y: u8,
+}
+
+/// 房间对象段中的雕像记录（type 6，1 字节）；出现即表示本房有 Kraid/Ridley 两座像。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomStatueRecord {
+    pub kind: StatueKind,
+}
+
 /// 房间对象段中的一条管道虫重生点记录（type 7，3 字节）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoomPipeBugHoleRecord {
@@ -77,6 +96,10 @@ pub struct RoomState {
     pub enemies: Vec<RoomEnemyRecord>,
     /// 房间对象段记录的管道虫重生点（按出现顺序）。
     pub pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
+    /// 当前地图格上的 PowerUp 特项记录（按特项表顺序）。
+    pub special_items: Vec<RoomPowerUpRecord>,
+    /// 房间对象段记录的雕像（存在时两座像各一条）。
+    pub statues: Vec<RoomStatueRecord>,
     /// 特殊物品 10（调色板切换）记录的滚动方向；无则 `None`。
     pub palette_change: Option<ScrollDirection>,
     /// 已被破坏的可炸瓦（列, 行；按发现顺序去重，重载清空）。
@@ -90,6 +113,10 @@ pub struct RoomState {
     pub other_enemies: Vec<RoomEnemyRecord>,
     /// 另一显示页的管道虫记录（与 `other_layout` 成对存储）。
     pub other_pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
+    /// 另一显示页的 PowerUp 特项记录。
+    pub other_special_items: Vec<RoomPowerUpRecord>,
+    /// 另一显示页的雕像记录。
+    pub other_statues: Vec<RoomStatueRecord>,
     /// 另一显示页的电梯集合（与 `other_layout` 成对存储）。
     pub other_elevators: Vec<RoomElevator>,
     /// 与 `other_elevators` 平行的原始类型字节。
@@ -132,6 +159,7 @@ impl RoomState {
         let mut elevator_types = Vec::new();
         let mut enemies = Vec::new();
         let mut pipe_bug_holes = Vec::new();
+        let mut statues = Vec::new();
         parse_room_objects(
             &room_def.tail,
             &mut doors,
@@ -139,14 +167,21 @@ impl RoomState {
             &mut elevator_types,
             &mut enemies,
             &mut pipe_bug_holes,
+            &mut statues,
         );
 
         let mut palette_change = None;
+        let mut special_items = Vec::new();
         for item in assets::items(area) {
             if item.map_x != map_x || item.map_y != map_y {
                 continue;
             }
             match item.item_type & 15 {
+                2 => {
+                    if let Some(record) = decode_power_up_item(item) {
+                        special_items.push(record);
+                    }
+                }
                 4 => {
                     elevator_types.push(item.args[0]);
                     elevators.push(decode_elevator_info(item.args[0]));
@@ -166,12 +201,16 @@ impl RoomState {
             elevator_types,
             enemies,
             pipe_bug_holes,
+            special_items,
+            statues,
             palette_change,
             destroyed_tiles: Vec::new(),
             other_layout: None,
             other_doors: Vec::new(),
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
+            other_special_items: Vec::new(),
+            other_statues: Vec::new(),
             other_elevators: Vec::new(),
             other_elevator_types: Vec::new(),
             other_palette_change: None,
@@ -200,6 +239,8 @@ impl RoomState {
         self.other_doors = next.doors;
         self.other_enemies = next.enemies;
         self.other_pipe_bug_holes = next.pipe_bug_holes;
+        self.other_special_items = next.special_items;
+        self.other_statues = next.statues;
         self.other_elevators = next.elevators;
         self.other_elevator_types = next.elevator_types;
         self.other_palette_change = next.palette_change;
@@ -227,6 +268,11 @@ impl RoomState {
         let pipe_bug_holes =
             std::mem::replace(&mut self.pipe_bug_holes, self.other_pipe_bug_holes.clone());
         self.other_pipe_bug_holes = pipe_bug_holes;
+        let special_items =
+            std::mem::replace(&mut self.special_items, self.other_special_items.clone());
+        self.other_special_items = special_items;
+        let statues = std::mem::replace(&mut self.statues, self.other_statues.clone());
+        self.other_statues = statues;
         let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
         self.other_elevators = elevators;
         let elevator_types =
@@ -247,6 +293,16 @@ impl RoomState {
     #[must_use]
     pub const fn active_page(&self) -> u8 {
         self.active_page
+    }
+
+    /// 指定显示页的房间格：活动页取当前布局，另一页取已装载邻房布局。
+    #[must_use]
+    pub fn layout_for_page(&self, page: u8) -> Option<&RoomLayout> {
+        if page & 1 == self.active_page {
+            Some(&self.layout)
+        } else {
+            self.other_layout.as_ref()
+        }
     }
 
     /// 以相同房间/地图坐标重新载入内容（清空临时破坏覆写）。
@@ -385,9 +441,25 @@ pub fn decode_elevator_info(info: u8) -> RoomElevator {
     }
 }
 
-/// 解析 `$FD` 之后的对象段（到 `255` 为止），提取门/电梯/敌人/管道虫记录。
+/// 解码特项表中低半字节为 2 的 PowerUp 条目；未知件类或非 PowerUp 返回 `None`。
+fn decode_power_up_item(item: &game_data::area::items::SpecialItem) -> Option<RoomPowerUpRecord> {
+    if item.item_type & 15 != 2 {
+        return None;
+    }
+    let kind = ItemKind::try_from_u8(item.args[0])?;
+    let pos = item.args[1];
+    Some(RoomPowerUpRecord {
+        kind,
+        map_x: item.map_x,
+        map_y: item.map_y,
+        y: (pos & 240) | 8,
+        x: ((pos << 4) & 240) | 8,
+    })
+}
+
+/// 解析 `$FD` 之后的对象段（到 `255` 为止），提取门/电梯/敌人/管道虫/雕像记录。
 ///
-/// 雕像与 ExitSub 记录按原版长度跳过；未知类型停止解析。
+/// ExitSub 记录按原版长度跳过；未知类型停止解析。
 fn parse_room_objects(
     tail: &[u8],
     doors: &mut Vec<RoomDoor>,
@@ -395,6 +467,7 @@ fn parse_room_objects(
     elevator_types: &mut Vec<u8>,
     enemies: &mut Vec<RoomEnemyRecord>,
     pipe_bug_holes: &mut Vec<RoomPipeBugHoleRecord>,
+    statues: &mut Vec<RoomStatueRecord>,
 ) {
     let mut index = 0usize;
     while let Some(&first) = tail.get(index) {
@@ -426,6 +499,16 @@ fn parse_room_objects(
             4 => {
                 elevator_types.push(info);
                 elevators.push(decode_elevator_info(info));
+            }
+            6 => {
+                if statues.is_empty() {
+                    statues.push(RoomStatueRecord {
+                        kind: StatueKind::Kraid,
+                    });
+                    statues.push(RoomStatueRecord {
+                        kind: StatueKind::Ridley,
+                    });
+                }
             }
             7 => pipe_bug_holes.push(RoomPipeBugHoleRecord {
                 enemy_slot: first & 240,
@@ -742,6 +825,7 @@ mod tests {
             &mut Vec::new(),
             &mut Vec::new(),
             &mut Vec::new(),
+            &mut Vec::new(),
         );
         assert_eq!(
             doors,
@@ -757,6 +841,62 @@ mod tests {
                 upward: true,
             }]
         );
+    }
+
+    #[test]
+    fn statue_object_activates_both_statues() {
+        let tail = [6, 255];
+        let mut statues = Vec::new();
+        parse_room_objects(
+            &tail,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut statues,
+        );
+        assert_eq!(
+            statues,
+            vec![
+                RoomStatueRecord {
+                    kind: StatueKind::Kraid
+                },
+                RoomStatueRecord {
+                    kind: StatueKind::Ridley
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn power_up_item_decodes_kind_and_position() {
+        let item = game_data::area::items::SpecialItem {
+            map_y: 4,
+            map_x: 3,
+            item_type: 18,
+            args: [6, 53, 0],
+        };
+        assert_eq!(
+            decode_power_up_item(&item),
+            Some(RoomPowerUpRecord {
+                kind: ItemKind::WaveBeam,
+                map_x: 3,
+                map_y: 4,
+                y: 56,
+                x: 88,
+            })
+        );
+        let not_power_up = game_data::area::items::SpecialItem {
+            item_type: 4,
+            ..item
+        };
+        assert_eq!(decode_power_up_item(&not_power_up), None);
+        let unknown = game_data::area::items::SpecialItem {
+            args: [11, 53, 0],
+            ..item
+        };
+        assert_eq!(decode_power_up_item(&unknown), None);
     }
 
     #[test]

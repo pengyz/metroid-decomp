@@ -8,8 +8,8 @@
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
 use game_domain::{
-    AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, Mode,
-    PlayerAction, RoomLayout,
+    AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
+    ItemKind, Mode, PlayerAction, PowerUpSlot, ProgressState, RoomLayout,
 };
 
 use crate::collision;
@@ -22,6 +22,7 @@ use crate::enemies::{
 };
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
+use crate::pickup::PickupSystem;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
@@ -65,6 +66,9 @@ pub struct Sim {
     elevators: ElevatorSystem,
     weapons: WeaponSystem,
     enemies: EnemyPool,
+    item_history: ItemHistory,
+    progress: ProgressState,
+    power_ups: PickupSystem,
     rng: RngState,
     kraid_statue_status: u8,
     kraid_ridley_present: bool,
@@ -101,6 +105,16 @@ impl Sim {
         elevators.sync_world(&mut world);
         let mut enemies = EnemyPool::new();
         enemies.initialize_pickup_quota_at_game_start(START_AREA);
+        let item_history = ItemHistory::new();
+        let mut power_ups = PickupSystem::new();
+        let name_table = (world.scroll.display_page ^ world.viewport.direction.code()) & 1;
+        power_ups.spawn_for_entry(
+            &room.special_items,
+            world.viewport.map_x,
+            world.viewport.map_y,
+            name_table,
+            &item_history,
+        );
         let mut rng = RngState::new();
         let kraid_ridley_present = {
             let mut ctx = EnemyFrameContext {
@@ -135,6 +149,9 @@ impl Sim {
             elevators,
             weapons: WeaponSystem::new(),
             enemies,
+            item_history,
+            progress: ProgressState::new(),
+            power_ups,
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present,
@@ -163,6 +180,26 @@ impl Sim {
     /// 玩家当前语义状态（可变；仅供壳层 `provisions` 边界写入，仿真 tick 不借此绕行）。
     pub fn player_mut(&mut self) -> Option<&mut Player> {
         self.player.as_mut()
+    }
+
+    /// 道具历史（只读）。
+    pub fn item_history(&self) -> &ItemHistory {
+        &self.item_history
+    }
+
+    /// 两个 PowerUp 槽（只读）。
+    pub fn power_up_slots(&self) -> &[PowerUpSlot; 2] {
+        self.power_ups.slots()
+    }
+
+    /// 拾取系统（只读）。
+    pub fn pickups(&self) -> &PickupSystem {
+        &self.power_ups
+    }
+
+    /// 进度语义（只读；S4 Task5 扩使用）。
+    pub fn progress(&self) -> &ProgressState {
+        &self.progress
     }
 
     /// 当前房间语义格（只读）。
@@ -728,7 +765,27 @@ impl Sim {
                 for event in player_events {
                     push_event(&mut events, map_player_event(event));
                 }
-                // ⑱/⑲ PowerUps/TourianItems 属 S4/S5：保留空操作边界。
+                // ⑱ PowerUps：可见/触碰判定与拾取授予（旧 UpdateAllPowerUps 顺序）。
+                {
+                    let scroll_state = player.scroll_state().clone();
+                    let history_before = self.item_history.len();
+                    let picked = self.power_ups.update(
+                        &self.room,
+                        scroll_state.viewport,
+                        scroll_state.runtime.display_page,
+                        player,
+                        &mut self.item_history,
+                    );
+                    if picked.is_some() && self.item_history.len() > history_before {
+                        push_event(
+                            &mut events,
+                            GameEvent::ItemCollected {
+                                total: self.item_history.len() as u32,
+                            },
+                        );
+                    }
+                }
+                // ⑲ TourianItems 属 S5：保留空操作边界。
                 // 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
@@ -825,6 +882,15 @@ impl Sim {
         };
         self.room = room;
         self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+        self.power_ups.clear_all();
+        let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+        self.power_ups.spawn_for_entry(
+            &self.room.special_items,
+            viewport.map_x,
+            viewport.map_y,
+            name_table,
+            &self.item_history,
+        );
         self.doors = DoorSystem::new(
             &self.room.doors,
             self.room.active_page(),
@@ -931,6 +997,15 @@ impl Sim {
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
+        let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+        let special_items = self.room.other_special_items.clone();
+        self.power_ups.spawn_for_entry(
+            &special_items,
+            viewport.map_x,
+            viewport.map_y,
+            name_table,
+            &self.item_history,
+        );
         let other_page = self.room.active_page() ^ 1;
         let other_doors = self.room.other_doors.clone();
         self.doors
@@ -2234,5 +2309,52 @@ mod tests {
             })
             .collect();
         assert_eq!(killed, vec![4, 5]);
+    }
+
+    #[test]
+    fn task3_power_up_pickup_emits_one_item_collected_and_clears_slot() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.room_load_window = None;
+        let row = (24u8 & 248) >> 3;
+        let column = 24u8 >> 3;
+        let cell = usize::from(row) * usize::from(sim.room.layout.columns)
+            + usize::from(column);
+        sim.room.layout.cells[cell].passable = true;
+        let mut player = Player::new_ready();
+        player.position = Position { x: 24, y: 24 };
+        sim.player = Some(player);
+        let name_table = (sim.world.scroll.display_page ^ sim.world.viewport.direction.code()) & 1;
+        sim.power_ups = PickupSystem::new();
+        let record = crate::room::RoomPowerUpRecord {
+            kind: ItemKind::Bombs,
+            map_x: sim.world.viewport.map_x,
+            map_y: sim.world.viewport.map_y,
+            x: 24,
+            y: 24,
+        };
+        sim.power_ups.spawn_for_entry(
+            &[record],
+            sim.world.viewport.map_x,
+            sim.world.viewport.map_y,
+            name_table,
+            &sim.item_history,
+        );
+        let events = tick_with(&mut sim, Buttons::none());
+        let totals: Vec<u32> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::ItemCollected { total } => Some(*total),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(totals, vec![1]);
+        assert_eq!(sim.item_history().len(), 1);
+        assert!(sim
+            .player()
+            .is_some_and(|player| player.abilities.has(AbilitySet::BOMBS)));
+        assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
     }
 }
