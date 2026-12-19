@@ -223,9 +223,9 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 
 | id | 输入来源 | 覆盖 | 观察 |
 |---|---|---|---|
-| `s4-item-pickup` | T1 any% movie slice（从开局到第一件可自然拾取的**非光束**道具——能力/导弹/能量罐；若首个拾取为光束，则无历史/`item_collected`，光束行为由单测覆盖；具体截点由 Task 8 取证后固化） | 房间特项扫描、槽生成、PowerUp 触碰/授予/清槽、非光束历史追加、`item_collected`、能力 gear 变化 | `flow.mode`、`player.gear`、`player.missiles`、`player.max_missiles`、`player.energy_tanks`、`item.power_up_slots`、`item.history`、`item_collected`、`world.area`/`room` |
-| `s4-red-door` | T1 any% movie slice（到第一次用导弹打开红/十发门并穿门，具体截点 Task 8 固化） | 导弹命中红门、HP/开门移除、写门历史一次、`item_collected`、穿门/房切换；非导弹/不重关在单测覆盖 | `player.missiles`、`item.history`、`item_collected`、`world.room`/`door_entry_status`、`flow.mode` 等 |
-| `s4-drop-pickup` | 优先定制短 route 或 T1 slice 中自然击杀掉落并被 Samus 触碰（不靠 provisions）；若 T2 窗口内无法自然触发，登记为已知缺口并给出游戏内单元/旧证据覆盖 | Pickup 接触奖励（导弹当前值 +2/+30 且上限不变，或能量）、移除、不重复 | `player.missiles`、`player.max_missiles`（应不变）、`player.health`、`enemy.slots`、`item.history`（无变化）等 |
+| `s4-item-pickup` | 自然 `scenario_case`（`cases/s4-item-pickup.txt`，源自 `case-morphball-probe` 的自然路线，截到 f2028；不改用 T1 any% movie slice——旧 T1 trace/inputlog 不一致已在 findings §2.1 记录；无 provisions/fixtures） | 房间特项扫描、槽生成、PowerUp 触碰/授予/清槽、非光束历史追加、`item_collected`、能力 gear 变化 | `flow.mode`、`player.gear`、`player.missiles`、`player.max_missiles`、`player.energy_tanks`、`item.power_up_slots`、`item.history`、`item_collected`、`world.area`/`room`；实际观察含 health/position/action/map/scroll 调试字段 |
+| `s4-red-door` | **T2 缺口（未伪造）**：无自然红/十发门输入路线；`cases/` 无自然病例，旧 T1 trace 无道具/门历史且 inputlog/provenance 不一致，movie 扫描亦无证据；不使用 provisions/fixtures。规则由 Task4 单元/集成测试覆盖，S5 配 T1/T2 全片补齐 | 导弹命中红门、HP/开门移除、写门历史一次、`item_collected`、穿门/房切换；非导弹/不重关在单测覆盖（S4 已验证单测/集成，非 T2） | 预期字段 `player.missiles`、`item.history`、`item_collected`、`world.room`/`door_entry_status`、`flow.mode` 等（缺口登记） |
+| `s4-drop-pickup` | 自然短路线 `cases/s4-drop-pickup.txt`（基于 `s3-enemy-death-drop`，1232..1236 跳跃射击击杀 Crawler，1300..1319 右移触碰；frames 1..1320，无 provisions/fixtures） | Pickup 接触奖励（此路线为 +$0050 小能量 +50 语义，槽移除、不重复、不发事件/不写历史；max_missiles 不变）；导弹/大能量奖励由 Task2 单测覆盖 | `player.health`（768→848，即 $0300→$0350）、`player.missiles`/`max_missiles`（保持 0 不变）、`enemy.slots`（slot1 移除）、`item.history`（空）、`item.power_up_slots` |
 
 - 能量罐/导弹罐/十发门/蓝门重关延迟/红门移除、Boss 结算/雕像/桥/重生门：S4 以 `game-sim` 单元/集成测试覆盖（规则密集、无自然 T2 路线或需要 S5 Boss）；**T2 满路径缺口登记为 S4 已知边界，由 S5 的 Boss/T1 场景补齐**（S5 需在 T2/T1 中覆盖 Boss 击杀→雕像→桥→Tourian 门链）。不得把单元测试覆盖写成 T2 通过。
 - 若 `s4-item-pickup`/`s4-red-door` 的 movie slice 在实现后出现时序/动画级已知偏差，按 S3 口径登记（`since`/描述/原因/是否阻断），以新验收范式（通关 TAS + 人工看录像）为最终判据，不追逐帧强一致；但功能性差异（道具未授予、历史/事件缺失、门未开/误扣血）必须修复，不得登记为了时序偏差。
@@ -234,7 +234,9 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 ### 6.2 验收缺口显式声明
 
 - Progress/statue/bridge 无 S4 T2 自然路径（Boss AI S5 未实现）：S4 提供单元/集成测试与契约字段不扩展的边界；S5 必须补 T2/T1 覆盖。
-- `s4-drop-pickup` 若无法在短 T2 窗口自然构造，登记为 T2 缺口，S4 仍以单元/集成测试验证奖励规则；S5/T1 全片可补证。
+- `s4-red-door` 登记为 T2 缺口（无自然输入路线；不伪造、不用 provisions/fixtures）；红/十发/蓝门规则由 Task4 单元/集成测试覆盖，S5 以 T1/T2 全片补齐。
+- 能量罐/导弹罐拾取、十发门、蓝门重关延迟、红/十发门移除、雕像/桥/Boss 结算与重生门的完整 T2 路径为 S4 已知 T2 缺口，由 Task1–6 单元/集成测试覆盖，S5 补 T2/T1；不得把单测写成 T2 pass。
+- 拾取后 `WaitTimer` 240 帧冻结归 S5 时序边界（s4-item-pickup 截到拾取帧 f2028 只验证事件/授予）；`s4-drop-pickup` 使用 f1237 击杀使 oracle/modern 掉落类型一致，不宣称已修 S3 RNG 相位偏差。
 - 上述缺口在 `docs/findings/stage4-slice4-items-progress.md` 与 legacy retirement ledger 中如实登记，不宣称 S4 已覆盖全部行为空间。
 
 ## 7. 旧核心差异与边界（不复制旧代码）
@@ -273,7 +275,7 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 1. **PowerUp 对象帧半径**：§4.3 的半径 3/3 需要从对象帧表/旧 core 测试/`ObjDrawFrame` 帧数据复核并在 Task 3 固化；若实际帧半径随 type/anim 变化，以帧表语义为准。
 2. **PowerUp 可见性/`SpritePagePos` 条件**：新内核无图像管线，需把旧 `ObjDrawFrame` 的可见性条件等价映射到 Scroll/屏幕位置语义，Task 3 需给出复现证据与单测；不能仅用「在屏」近似若旧条件不同。
 3. **`item.history` 契约格式/空值**：S4 规定小写十六进制字节串；Task 7 需与 oracle 读法一致并覆盖空串、重复历史、门历史、`item_collected` 同帧多次追加（oracle 只发一个 total）；Task 8 场景覆盖自然路线。
-4. **S4 T2 自然路线**：`s4-item-pickup`/`s4-red-door` 的 movie_slice 截点、`s4-drop-pickup` 的可达性需 Task 8 实测；不可达则登记缺口，不伪造通过。
+4. **S4 T2 自然路线（Task 8 实测结论）**：`s4-item-pickup` 用 `case-morphball-probe` 自然路线（f2028 首次非光束 Maru Mari 拾取，pass match）；`s4-drop-pickup` 用短自然路线（f1237 掉落、f1311 触碰，pass match）；`s4-red-door` 无自然输入（旧 T1 trace/movie 证据不成立），登记为 T2 缺口，不放伪造 case、不用 provisions/fixtures。进一步：跨页横向查撞修复见 findings §3（S1/S2 投影缺口），拾取后 240 帧 WaitTimer 冻结归 S5。
 5. **桥可见形态/连打 quirk**：沿用 `statue-bridge-chain.md` §8 C1/C2，未实测，S4 不宣称像素级桥已实证。
 6. **能量语义上限扩展对既有现代 shell/脚本预设的影响**：旧 `script.rs` 预设（如 missile-start）保留 raw 旧值以便旧内核对照；S4 新内核路径的 `health_raw` 改为四位 BCD，需 Task 1 检查所有调用点与既有契约场景（<1000 值不变）并更新相应测试；旧内核 legacy 轨不改。
 7. **进度契约字段**：S4 不新增 `progress.*` 字段，S5 与 Boss/T1 场景一并添加；若实施中发现需要提前观察，必须补 oracle 映射与场景，不能只加 modern 侧。

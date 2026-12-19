@@ -252,7 +252,7 @@ def test_repo_s2_fields_and_scenarios_are_declared():
             assert field["oracle"]["addr"] == addr
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
-    assert len(scenarios) == 29
+    assert len(scenarios) == 31
     for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
         sc = scenarios[sid]
         assert sc["tier"] == "T2"
@@ -281,6 +281,22 @@ def test_repo_s2_fields_and_scenarios_are_declared():
     assert scenarios["s3-skree-mellow"]["observe_events"] == ["player_damaged"]
     assert scenarios["s3-enemy-activate-kill"]["observe_events"] == []
     assert scenarios["s3-enemy-death-drop"]["observe_events"] == []
+    s4_fields = {
+        "flow.mode", "player.health", "player.position_x", "player.position_y",
+        "player.action", "player.gear", "player.energy_tanks",
+        "item.power_up_slots", "item.history", "world.area", "world.room",
+    }
+    for sid in ("s4-item-pickup", "s4-drop-pickup"):
+        sc = scenarios[sid]
+        assert sc["tier"] == "T2"
+        assert sc["input"]["kind"] == "scenario_case"
+        assert not sc.get("provisions") and not sc.get("fixtures")
+        assert sc["checkpoints"]
+        assert s4_fields <= set(sc["observe_fields"])
+    assert scenarios["s4-item-pickup"]["observe_events"] == ["item_collected"]
+    assert scenarios["s4-drop-pickup"]["observe_events"] == []
+    assert {"player.missiles", "player.max_missiles", "enemy.slots"} <= set(
+        scenarios["s4-drop-pickup"]["observe_fields"])
 
 
 def test_run_cli_check_and_list_exit_codes(tmp_path):

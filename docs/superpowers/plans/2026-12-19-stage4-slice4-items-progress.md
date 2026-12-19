@@ -184,9 +184,16 @@
 - 运行 T2（new-old 差分）及旧 29 场景回归，按新验收范式（通关 TAS+人看录像；非功能时序偏差登记、功能差异必修）；保存命令/结果/日志路径到 finding。
 
 **Task 8 步骤:**
-- [ ] 分支 `wp4-task8-scenarios`；先用 oracle 侧（legacy 路径）验证候选 slice 的 `item_collected`/history/gear/门事件在截点内出现；再写 cases/scenarios；执行 T2 差分并记录。
-- [ ] 若出现功能差异：回到对应 Task 层（不调阈/不改 detector）；时序/动画差异按 S3 验收范式登记（`docs/findings` 写明 since/描述/原因/是否阻断）。`run.py check` 通过；`gates check` 全绿。
-- [ ] 独立 `v-stage4-task8` 复核（场景真实性/无新增 provision/证据链/缺口显式）；pass 后提交 `test(contract): 阶段2 S4 Task8 T2场景与差分证据`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task8-scenarios`；先用 oracle 侧（legacy 路径）验证候选 slice 的 `item_collected`/history/gear/门事件在截点内出现；再写 cases/scenarios；执行 T2 差分并记录。
+- [x] 若出现功能差异：回到对应 Task 层（不调阈/不改 detector）；时序/动画差异按 S3 验收范式登记（`docs/findings` 写明 since/描述/原因/是否阻断）。`run.py check` 通过；`gates check` 全绿。
+- [x] 独立 `v-stage4-task8` 复核（场景真实性/无新增 provision/证据链/缺口显式）；pass 后提交 `test(contract): 阶段2 S4 Task8 T2场景与差分证据`，ff-only 合并 master，删分支。
+
+**Task 8 实测结果（2026-12-20）：**
+- `s4-item-pickup` 采用自然 `scenario_case`（源自 `case-morphball-probe`，截到 f2028；原 T1 movie slice 因旧 trace/inputlog 不一致不可用，`docs/findings/stage4-slice4-items-progress.md` §2.1 记录）：f2028 item_collected total=1、gear=16、history=`4e10`、槽清空、energy_tanks=0，**pass (match)** 3/3。
+- `s4-drop-pickup` 自然短路线（f1237 跳跃射击击杀 Crawler、f1311 触碰小能量）：health 768→848、槽移除、missiles/max 保持 0、history 空、无事件，**pass (match)** 3/3。
+- `s4-red-door` 无自然输入，登记为 T2 缺口（不放伪造 case、不用 provisions/fixtures）；规则由 Task4 单元/集成测试覆盖，S5 补 T2/T1。
+- 发现并修复 S1/S2 跨页横向查撞投影缺口（`crates/game-sim/src/player.rs` `RoomCollision`/`tick_with_other_layout`/`check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`）；拾取后 `WaitTimer` 240 帧冻结归 S5 时序边界（`findings` §3–§4）。
+- 验证：cargo test 2020 passed（基线 2019→2020）；gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1；pytest 128 passed；run.py check 35 字段/15 事件/31 场景；旧 29 oracle 重采 body 29/29 一致；旧 17 modern T2 回归 15 pass + S3 既有 2 时序偏差（f1231/f1400）无新增分歧；独立 `v-stage4-task8` verdict=pass（非阻断 N1–N5，跨页修复的 S1/S2 规格更正由 Task9 补）。
 
 ### Task 9: S4 findings、缺口与 legacy ledger/计划收口
 

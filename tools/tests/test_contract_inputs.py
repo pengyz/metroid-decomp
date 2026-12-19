@@ -102,12 +102,13 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
         "s2-s1-missile", "s2-s1-bombs", "s2-s1-guard",
     } <= ids
     assert {"s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"} <= ids
+    assert {"s4-item-pickup", "s4-drop-pickup"} <= ids
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "check"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert res.returncode == 0, res.stderr
-    assert "29 场景" in res.stdout
+    assert "31 场景" in res.stdout
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "list"],
         cwd=ROOT, capture_output=True, text=True,
@@ -116,7 +117,8 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
     for sid in ("s1-title-start", "s1-walk", "s1-jump", "s1-shoot",
                 "s2-s2-scroll", "s2-s2-room-load", "s2-s2-door",
                 "s3-enemy-activate-kill", "s3-enemy-death-drop",
-                "s3-enemy-touch-damage", "s3-skree-mellow"):
+                "s3-enemy-touch-damage", "s3-skree-mellow",
+                "s4-item-pickup", "s4-drop-pickup"):
         assert sid in res.stdout
 
 

@@ -11,7 +11,7 @@
 
 use game_domain::{
     AbilitySet, Buttons, DamageSource, Facing, Health, InputIntent, PlayerAction, Position,
-    RoomLayout,
+    RoomLayout, ScrollDirection,
 };
 
 use crate::scroll::ScrollState;
@@ -210,6 +210,16 @@ pub struct Player {
     death_complete: bool,
 }
 
+/// 玩家静态碰撞所需的两页房间布局。
+///
+/// 横向滚动时 8px 对齐查撞点可能环绕到 256 边界另一侧；旧核心在该情形翻转名表页
+/// （`Temp0B_PositionHi`），因此需要当前页与另一页布局（`RoomLayout` 语义投影）。
+#[derive(Clone, Copy)]
+struct RoomCollision<'a> {
+    layout: &'a RoomLayout,
+    other_layout: Option<&'a RoomLayout>,
+}
+
 impl Player {
     /// 就绪初态（原版 Begin）：(128,176)、energy 300、Standing、Right；物理尚未激活。
     pub fn new_ready() -> Self {
@@ -401,7 +411,24 @@ impl Player {
     /// 碰撞点可通行瓦的门通道语义采样：仅可通行瓦（tile>=160）写入
     /// 8px 对齐的水平碰撞检查；同时对每个查撞点写 door_data（旧 IsWalkableTile 语义）。
     /// 通行瓦：160→1、161→2、其余→0；撞到固实瓦清 0 并返回 false。
-    fn check_move_horizontal_door(&mut self, x: u8, dist: u8, layout: &RoomLayout) -> bool {
+    /// 横向滚动时查撞点环绕 256 边界会翻到另一名表页，因此传入 `wrapped`
+    /// 选择 `RoomCollision` 的另一页布局（与旧核心 `Temp0B_PositionHi` 一致）。
+    fn check_move_horizontal_door(
+        &mut self,
+        x: u8,
+        dist: u8,
+        wrapped: bool,
+        room: RoomCollision<'_>,
+    ) -> bool {
+        let horizontal = matches!(
+            self.scroll.viewport.direction,
+            ScrollDirection::Left | ScrollDirection::Right
+        );
+        let layout = if wrapped && horizontal {
+            room.other_layout.unwrap_or(room.layout)
+        } else {
+            room.layout
+        };
         let y = (self.position.y & 255) as u8;
         let check_x = x.wrapping_sub(dist);
         let (top, n) = horizontal_span_rows(y, self.radius_y);
@@ -532,6 +559,26 @@ impl Player {
 
     /// 推进一个 tick，返回该 tick 的事件与开火/放炸弹请求。
     pub fn tick(&mut self, intent: &InputIntent, layout: &RoomLayout) -> PlayerTick {
+        self.tick_with_room(
+            intent,
+            RoomCollision {
+                layout,
+                other_layout: None,
+            },
+        )
+    }
+
+    /// 带另一显示页布局的 tick（`Sim` 横向滚动房间碰撞使用）。
+    pub fn tick_with_other_layout(
+        &mut self,
+        intent: &InputIntent,
+        layout: &RoomLayout,
+        other_layout: Option<&RoomLayout>,
+    ) -> PlayerTick {
+        self.tick_with_room(intent, RoomCollision { layout, other_layout })
+    }
+
+    fn tick_with_room(&mut self, intent: &InputIntent, room: RoomCollision<'_>) -> PlayerTick {
         let mut out = PlayerTick::default();
         if self.action.is_dead_like() {
             self.tick_death();
@@ -545,13 +592,13 @@ impl Player {
             self.physics_active = true;
         }
         match self.action {
-            PlayerAction::Standing => self.tick_standing(intent, layout, &mut out),
-            PlayerAction::Running => self.tick_running(intent, layout, &mut out),
+            PlayerAction::Standing => self.tick_standing(intent, room, &mut out),
+            PlayerAction::Running => self.tick_running(intent, room, &mut out),
             PlayerAction::Jumping | PlayerAction::JumpingAimingUp => {
-                self.tick_jumping(intent, layout, &mut out)
+                self.tick_jumping(intent, room, &mut out)
             }
-            PlayerAction::Rolling => self.tick_rolling(intent, layout, &mut out),
-            PlayerAction::AimingUp => self.tick_aiming_up(intent, layout, &mut out),
+            PlayerAction::Rolling => self.tick_rolling(intent, room, &mut out),
+            PlayerAction::AimingUp => self.tick_aiming_up(intent, room, &mut out),
             PlayerAction::EnteringDoor
             | PlayerAction::Elevator
             | PlayerAction::Dead
@@ -562,7 +609,7 @@ impl Player {
 
     // ---- 动作处理（旧 handler 纯语义重建） ----
 
-    fn tick_standing(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+    fn tick_standing(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         let change = &intent.changed;
         if has_control_input(held) {
@@ -606,7 +653,7 @@ impl Player {
                 self.action = target;
             }
             // 物理在旧 handler 末尾 set_samus_jump 之前执行：起跳事件 tick 无垂直位移。
-            self.step_physics(held, layout);
+            self.step_physics(held, room);
             if jump {
                 out.events.push(PlayerEvent::Jumped);
                 self.apply_jump_velocity();
@@ -636,22 +683,22 @@ impl Player {
             }
         } else {
             self.advance_animation_sequence(4);
-            self.step_physics(held, layout);
+            self.step_physics(held, room);
         }
     }
 
-    fn tick_running(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+    fn tick_running(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         if self.accel_y != 0 {
-            self.tick_running_air(intent, layout, out);
+            self.tick_running_air(intent, room, out);
         } else {
-            self.tick_running_ground(intent, layout, out);
+            self.tick_running_ground(intent, room, out);
         }
     }
 
     fn tick_running_ground(
         &mut self,
         intent: &InputIntent,
-        layout: &RoomLayout,
+        room: RoomCollision<'_>,
         out: &mut PlayerTick,
     ) {
         let held = &intent.held;
@@ -664,7 +711,7 @@ impl Player {
         if wanted_anim != self.anim_reset {
             // 旧 `SamusRun_SetAnim`：动画切换时本 tick 仅走物理（3 帧延迟语义）。
             self.anim_reset = wanted_anim;
-            self.step_physics(held, layout);
+            self.step_physics(held, room);
             self.advance_animation_sequence(3);
             return;
         }
@@ -675,7 +722,7 @@ impl Player {
             self.apply_jump_velocity();
             self.max_speed_source = MAX_SPEED_AIR;
             self.action = PlayerAction::Running;
-            self.step_physics(held, layout);
+            self.step_physics(held, room);
             self.advance_animation_sequence(3);
             return;
         }
@@ -693,7 +740,7 @@ impl Player {
         }
         if !(held.left || held.right) {
             self.settle_to_stand(held);
-            self.step_physics(held, layout);
+            self.step_physics(held, room);
             self.advance_animation_sequence(3);
             return;
         }
@@ -706,14 +753,14 @@ impl Player {
             self.facing = new_facing;
             self.set_run_pose();
         }
-        self.step_physics(held, layout);
+        self.step_physics(held, room);
         self.advance_animation_sequence(3);
     }
 
     fn tick_running_air(
         &mut self,
         intent: &InputIntent,
-        layout: &RoomLayout,
+        room: RoomCollision<'_>,
         out: &mut PlayerTick,
     ) {
         let held = &intent.held;
@@ -771,11 +818,11 @@ impl Player {
                 origin: self.layout_position(),
             });
         }
-        self.step_physics(held, layout);
+        self.step_physics(held, room);
         self.advance_animation_sequence(2);
     }
 
-    fn tick_jumping(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+    fn tick_jumping(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         if self.action == PlayerAction::Jumping && held.up {
             self.action = PlayerAction::JumpingAimingUp;
@@ -820,11 +867,11 @@ impl Player {
         if self.accel_y == 0 {
             self.settle_to_stand(held);
         }
-        self.step_physics(held, layout);
+        self.step_physics(held, room);
         self.advance_animation_sequence(3);
     }
 
-    fn tick_aiming_up(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+    fn tick_aiming_up(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         let change = &intent.changed;
         let mut target = if held.up {
@@ -863,7 +910,7 @@ impl Player {
         // 旧 `SamusPntUp`：先 `SetSamusData(4)`，再分派 SetSamusStand/Run/Roll/Jump。
         self.advance_animation_sequence(4);
         self.action = target;
-        self.step_physics(held, layout);
+        self.step_physics(held, room);
         match target {
             PlayerAction::Running => {
                 self.set_run_pose();
@@ -899,20 +946,20 @@ impl Player {
         }
     }
 
-    fn tick_rolling(&mut self, intent: &InputIntent, layout: &RoomLayout, out: &mut PlayerTick) {
+    fn tick_rolling(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         let change = &intent.changed;
         // 起身：仅 `(changed.up || changed.jump) && !held.down` 时尝试（旧 `SamusRoll`：
         // 先 `radiusY += 8`（8→16）并保留到本 tick 物理链，帧末球/站帧重写回 8/15）。
         if (change.up || change.jump) && !held.down {
             self.radius_y = self.radius_y.wrapping_add(8);
-            if self.check_move_up(layout) {
+            if self.check_move_up(room.layout) {
                 self.position.y -= 11;
                 self.settle_to_stand(held);
                 // 旧 SamusRoll 起身：SetSamusStand → dec animIndex (BUG) → anim delay 4。
                 self.anim_index = self.anim_index.wrapping_sub(1);
                 self.clear_vertical();
-                self.step_physics(held, layout);
+                self.step_physics(held, room);
                 self.radius_y = HALF_HEIGHT;
                 self.advance_animation_sequence(4);
                 return;
@@ -942,7 +989,7 @@ impl Player {
                 origin: self.layout_position(),
             });
         }
-        self.step_physics(held, layout);
+        self.step_physics(held, room);
         // 动作/动画已在进入滚球时置好（`set_roll_pose`）；物理撞墙时由
         // `step_physics` 的 Rolling 分支清横向保持 Rolling，此处不覆盖 action，
         // 否则会掩盖 Rolling/非 Rolling 的 `check_stop_horz_mvmt` 差异。
@@ -1135,12 +1182,12 @@ impl Player {
 
     // ---- 物理 ----
 
-    fn step_physics(&mut self, held: &Buttons, layout: &RoomLayout) {
+    fn step_physics(&mut self, held: &Buttons, room: RoomCollision<'_>) {
         self.tick_invulnerability();
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
             self.max_speed_source = MAX_SPEED_GROUND;
-            if self.check_move_down(layout) {
+            if self.check_move_down(room.layout) {
                 self.accel_y = FALL_ACCEL;
             }
         }
@@ -1155,12 +1202,12 @@ impl Player {
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
-                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(layout) {
+                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room.layout) {
                     self.clear_vertical();
                     self.accel_y = 0;
                     break;
                 }
-            } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(layout) {
+            } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(room.layout) {
                 let si = self.velocity_y.int_byte();
                 let sf = self.velocity_y.frac_byte();
                 let carry = si & 1;
@@ -1187,9 +1234,9 @@ impl Player {
             let right = dx >= 1;
             for _ in 0..dx.unsigned_abs() {
                 let moved = if right {
-                    self.try_move_right(layout)
+                    self.try_move_right(room)
                 } else {
-                    self.try_move_left(layout)
+                    self.try_move_left(room)
                 };
                 if !moved {
                     if self.accel_y != 0 {
@@ -1205,7 +1252,7 @@ impl Player {
                 }
             }
         }
-        self.on_ground = self.accel_y == 0 && !self.check_move_down(layout);
+        self.on_ground = self.accel_y == 0 && !self.check_move_down(room.layout);
     }
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
@@ -1375,10 +1422,16 @@ impl Player {
         true
     }
 
-    fn try_move_right(&mut self, layout: &RoomLayout) -> bool {
+    fn try_move_right(&mut self, room: RoomCollision<'_>) -> bool {
         let x = (self.position.x & 255) as u8;
+        let wrapped = x.overflowing_add(HALF_WIDTH).1;
         if x.wrapping_add(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal_door(x, 0u8.wrapping_sub(HALF_WIDTH), layout)
+            && !self.check_move_horizontal_door(
+                x,
+                0u8.wrapping_sub(HALF_WIDTH),
+                wrapped,
+                room,
+            )
         {
             return false;
         }
@@ -1397,10 +1450,16 @@ impl Player {
         true
     }
 
-    fn try_move_left(&mut self, layout: &RoomLayout) -> bool {
+    fn try_move_left(&mut self, room: RoomCollision<'_>) -> bool {
         let x = (self.position.x & 255) as u8;
+        let wrapped = x.overflowing_sub(HALF_WIDTH.wrapping_add(8)).1;
         if x.wrapping_sub(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal_door(x, HALF_WIDTH.wrapping_add(8), layout)
+            && !self.check_move_horizontal_door(
+                x,
+                HALF_WIDTH.wrapping_add(8),
+                wrapped,
+                room,
+            )
         {
             return false;
         }
@@ -3534,6 +3593,33 @@ mod tests {
             assert!(air_ticks <= 12, "上升期间螺旋攻击应随帧推进激活");
         }
         assert!(air_ticks >= 2, "动画延迟耗尽并越过 0xFF reset 之前不得激活");
+    }
+
+    #[test]
+    fn horizontal_wrap_collision_checks_other_page_layout() {
+        let active = room_with_passable(|_, _| true);
+        let other = room_with_passable(|row, column| {
+            !((23..26).contains(&row) && column == 31)
+        });
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.x = 4;
+        player.position.y = 192;
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = ScrollDirection::Left;
+        scroll.viewport.scroll_x = 148;
+        player.set_scroll_state(scroll);
+        let mut prev = Buttons::none();
+        let held = Buttons {
+            left: true,
+            ..Buttons::none()
+        };
+        let intent = edge_intent(held, &mut prev);
+        player.tick_with_other_layout(&intent, &active, Some(&other));
+        assert_eq!(
+            player.position.x, 4,
+            "横向滚动环绕查撞必须读另一页布局并挡住左墙"
+        );
     }
 
     impl Player {

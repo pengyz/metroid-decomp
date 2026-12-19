@@ -1113,6 +1113,98 @@
       "tier": "T2",
       "title": "阶段 2 S3 Skree 下落与爆体弹",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1990,
+        2000,
+        2020,
+        2027,
+        2028
+      ],
+      "id": "s4-item-pickup",
+      "input": {
+        "end_frame": 2028,
+        "file": "cases/s4-item-pickup.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S4 Task8 契约场景：自然路线（无 provisions）进入球房跳入凹室拾取 Maru Mari（非光束道具），验证 item_collected、gear 置位、item.history 追加、PowerUp 槽清空与 energy_tanks=0。",
+      "observe_events": [
+        "item_collected"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "player.gear",
+        "player.energy_tanks",
+        "item.power_up_slots",
+        "item.history",
+        "world.area",
+        "world.room",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction"
+      ],
+      "profile": "fidelity",
+      "purpose": "自然拾取 Maru Mari：item_collected、ItemHistory/gear、PowerUp 槽清空",
+      "tier": "T2",
+      "title": "阶段 2 S4 自然拾取 Maru Mari（历史/能力槽）",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1230,
+        1240,
+        1280,
+        1300,
+        1310,
+        1311,
+        1312,
+        1320
+      ],
+      "id": "s4-drop-pickup",
+      "input": {
+        "end_frame": 1320,
+        "file": "cases/s4-drop-pickup.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S4 Task8 契约场景：自然击杀 room19 Crawler 掉落 Pickup 后向右移动触碰，验证 Pickup 奖励、槽移除、max_missiles 不变且不发 item_collected/不写历史。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "player.gear",
+        "player.missiles",
+        "player.max_missiles",
+        "player.energy_tanks",
+        "item.power_up_slots",
+        "item.history",
+        "world.area",
+        "world.room",
+        "enemy.slots",
+        "enemy.projectile_slots",
+        "enemy.explosions",
+        "enemy.skree_projectiles",
+        "enemy.mellows",
+        "enemy.pipe_bug_holes"
+      ],
+      "profile": "fidelity",
+      "purpose": "自然触碰 Pickup 掉落奖励：导弹/能量变化、槽移除、max 不变、无历史/事件",
+      "tier": "T2",
+      "title": "阶段 2 S4 自然触碰掉落 Pickup",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"

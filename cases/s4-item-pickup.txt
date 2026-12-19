@@ -1,0 +1,13 @@
+# 阶段 2 S4 s4-item-pickup：自然路线拾取 Maru Mari（无 provisions），验证 item_collected/能力/历史/PowerUp 槽
+name s4-item-pickup
+frames 2028
+snapshot none
+press 310 start
+press 350 start
+hold 910-1880 left
+hold 1590-1645 a
+hold 1700-1755 a
+hold 1880-1980 right
+hold 1960-1985 right
+hold 1962-2018 a
+endFrame 2028

@@ -666,7 +666,11 @@ impl Sim {
                 }
                 player.set_scroll_state(scroll);
                 let was_entering = player.action == PlayerAction::EnteringDoor;
-                let player_tick = player.tick(&intent, &self.room.layout);
+                let player_tick = player.tick_with_other_layout(
+                    &intent,
+                    &self.room.layout,
+                    self.room.other_layout.as_ref(),
+                );
                 let mut player_events = player_tick.events;
                 // ③ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
                 if let Some(request) = player_tick.fire {

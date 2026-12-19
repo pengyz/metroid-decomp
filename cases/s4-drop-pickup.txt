@@ -1,0 +1,12 @@
+# 阶段 2 S4 s4-drop-pickup：自然击杀 room19 Crawler 掉落 Pickup 后向右移动触碰（无 provisions）
+name s4-drop-pickup
+frames 1320
+snapshot none
+press 310 start
+press 350 start
+hold 802-1199 right
+press 1202 b
+press 1236 b
+hold 1232-1236 a
+hold 1300-1319 right
+endFrame 1320
