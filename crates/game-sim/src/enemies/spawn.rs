@@ -3,9 +3,8 @@
 use game_data::assets;
 
 use super::state::{
-    ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot,
-    PipeBugHoleSlot, SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
-    SKREE_PROJECTILE_SLOT_COUNT,
+    ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot,
+    SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::{EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::room::{RoomPipeBugHoleRecord, RoomState};
@@ -63,10 +62,6 @@ impl EnemyPool {
         self.mellow_handler = MellowHandlerSlot::default();
         self.metroid_latch = [0; super::ENEMY_SLOT_COUNT];
         self.metroid_on_samus = false;
-        self.pickup_missile_qty_max = 0;
-        self.pickup_missile_qty_cur = 0;
-        self.pickup_energy_qty_max = 0;
-        self.pickup_energy_qty_cur = 0;
         self.pending_enemy_killed.clear();
     }
 
@@ -79,9 +74,18 @@ impl EnemyPool {
         room: &RoomState,
         ctx: &mut EnemyFrameContext<'_>,
     ) -> Result<(), EnemyRunError> {
+        self.load_enemy_records(&room.enemies, ctx)
+    }
+
+    /// 按给定记录集加载敌人；供邻房切换使用（`other_enemies` 尚未激活成当前页）。
+    pub fn load_enemy_records(
+        &mut self,
+        records: &[crate::room::RoomEnemyRecord],
+        ctx: &mut EnemyFrameContext<'_>,
+    ) -> Result<(), EnemyRunError> {
         let area = ctx.area;
         let name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
-        for record in &room.enemies {
+        for record in records {
             let index = usize::from(record.slot);
             if index >= ENEMY_SLOT_COUNT {
                 return Err(EnemyRunError::RecordSlotOutOfRange(record.slot));
@@ -116,6 +120,21 @@ impl EnemyPool {
                 health = health.wrapping_shl(1);
             }
             slot.health = health;
+        }
+        Ok(())
+    }
+
+    /// 进房按记录集重建全部敌人池（房间切换/换区共用路径）。
+    pub fn load_room_records(
+        &mut self,
+        enemies: &[crate::room::RoomEnemyRecord],
+        pipe_bug_holes: &[RoomPipeBugHoleRecord],
+        ctx: &mut EnemyFrameContext<'_>,
+    ) -> Result<(), EnemyRunError> {
+        self.clear_for_room();
+        self.load_enemy_records(enemies, ctx)?;
+        for record in pipe_bug_holes {
+            self.spawn_pipe_bug_hole(record, ctx);
         }
         Ok(())
     }

@@ -12,14 +12,19 @@ use game_domain::{
     PlayerAction, RoomLayout,
 };
 
+use crate::collision;
 use crate::content::{room_load_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
 use crate::elevator::ElevatorSystem;
+use crate::enemies::{
+    self, EnemyExplosionSlot, EnemyFrameContext, EnemyPool, EnemySlot, MellowSlot, PipeBugHoleSlot,
+    RngState, SkreeProjectileSlot,
+};
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
-use crate::room::RoomState;
+use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
 use crate::scroll::ScrollState;
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
@@ -59,6 +64,10 @@ pub struct Sim {
     doors: DoorSystem,
     elevators: ElevatorSystem,
     weapons: WeaponSystem,
+    enemies: EnemyPool,
+    rng: RngState,
+    kraid_statue_status: u8,
+    kraid_ridley_present: bool,
     /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
     applied_weapon_destroyed: usize,
     pending_mode_switch: bool,
@@ -89,6 +98,30 @@ impl Sim {
         );
         let elevators = ElevatorSystem::new(&room, world.scroll.display_page);
         elevators.sync_world(&mut world);
+        let mut enemies = EnemyPool::new();
+        enemies.initialize_pickup_quota_at_game_start(START_AREA);
+        let mut rng = RngState::new();
+        let kraid_ridley_present = {
+            let mut ctx = EnemyFrameContext {
+                area: START_AREA,
+                room: START_ROOM,
+                player_x: 128,
+                player_y: 176,
+                player_name_table_page: 0,
+                frame_count: 0,
+                scroll_direction: world.viewport.direction,
+                scroll_x: world.viewport.scroll_x,
+                scroll_y: world.viewport.scroll_y,
+                name_table_control: world.scroll.display_page,
+                layout: &room.layout,
+                rng: &mut rng,
+                kraid_statue_status: 0,
+                kraid_ridley_present: false,
+                end_timer_high_byte: 255,
+            };
+            enemies.load_room_objects(&room, &mut ctx).ok()?;
+            ctx.kraid_ridley_present
+        };
         Some(Self {
             mode: Mode::Title,
             flow: TitleFlow::new(),
@@ -98,6 +131,10 @@ impl Sim {
             doors,
             elevators,
             weapons: WeaponSystem::new(),
+            enemies,
+            rng,
+            kraid_statue_status: 0,
+            kraid_ridley_present,
             applied_weapon_destroyed: 0,
             pending_mode_switch: false,
             entering_remaining: 0,
@@ -195,6 +232,43 @@ impl Sim {
     /// 电梯系统可变访问（呈现/测试构造语义状态；生产逻辑仍走 `tick`）。
     pub fn elevator_system_mut(&mut self) -> &mut ElevatorSystem {
         &mut self.elevators
+    }
+
+    /// 普通敌人六槽（只读，供契约投影）。
+    pub fn enemy_slots(&self) -> &[EnemySlot; enemies::ENEMY_SLOT_COUNT] {
+        &self.enemies.enemies
+    }
+
+    /// 敌弹六槽（只读）。
+    pub fn enemy_projectile_slots(&self) -> &[EnemySlot; enemies::ENEMY_PROJECTILE_SLOT_COUNT] {
+        &self.enemies.enemy_projectiles
+    }
+
+    /// 敌人爆炸四槽（只读）。
+    pub fn enemy_explosions(&self) -> &[EnemyExplosionSlot; enemies::ENEMY_EXPLOSION_SLOT_COUNT] {
+        &self.enemies.explosions
+    }
+
+    /// Skree 投射物四槽（只读）。
+    pub fn enemy_skree_projectiles(
+        &self,
+    ) -> &[SkreeProjectileSlot; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
+        &self.enemies.skree_projectiles
+    }
+
+    /// Mellow 四槽（只读）。
+    pub fn enemy_mellows(&self) -> &[MellowSlot; enemies::MELLOW_SLOT_COUNT] {
+        &self.enemies.mellows
+    }
+
+    /// PipeBugHole 四槽（只读）。
+    pub fn enemy_pipe_bug_holes(&self) -> &[PipeBugHoleSlot; enemies::PIPE_BUG_HOLE_SLOT_COUNT] {
+        &self.enemies.pipe_bug_holes
+    }
+
+    /// 敌人池（只读；诊断/测试）。
+    pub fn enemy_pool(&self) -> &EnemyPool {
+        &self.enemies
     }
 
     /// 当前电梯阶段。
@@ -363,6 +437,37 @@ impl Sim {
             self.tick_count += 1;
             return events;
         }
+        // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
+        //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
+        let enemy_phases_active = self.mode == Mode::Game
+            && self.entering_remaining == 0
+            && self.intro_lock_remaining == 0
+            && self.player.is_some();
+        let mut enemy_status_before = [0u8; enemies::ENEMY_SLOT_COUNT];
+        if enemy_phases_active {
+            for (index, slot) in self.enemies.enemies.iter().enumerate() {
+                enemy_status_before[index] = slot.status;
+            }
+            let health_before = self.player.as_ref().map(|player| player.health);
+            let dead_before = self
+                .player
+                .as_ref()
+                .is_some_and(|player| player.action.is_dead_like());
+            self.update_enemy_phase();
+            if let Some(player) = self.player.as_ref() {
+                if health_before != Some(player.health) {
+                    push_event(
+                        &mut events,
+                        GameEvent::PlayerDamaged {
+                            health: player.health,
+                        },
+                    );
+                }
+                if !dead_before && player.action.is_dead_like() {
+                    push_event(&mut events, GameEvent::PlayerDied);
+                }
+            }
+        }
         // ② 投射物更新先于玩家 tick：本 tick 新生成的弹不会在本 tick 移动。
         if let Some(player) = self.player.as_ref() {
             self.weapons.sync_from_player(player);
@@ -444,31 +549,14 @@ impl Sim {
                 let was_entering = player.action == PlayerAction::EnteringDoor;
                 let player_tick = player.tick(&intent, &self.room.layout);
                 let mut player_events = player_tick.events;
-                // ④ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
+                // ③ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
                 if let Some(request) = player_tick.fire {
                     self.weapons.fire(request, player, &mut player_events);
                 }
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
                 }
-                // ⑤ 帧尾 SELECT 导弹模式切换（下一 tick 生效）。
-                self.weapons.check_missile_toggle(&intent, player);
-                // 门内处理：进门期间推进延迟/位移；否则检测通道瓦触发进门（含居中续步）。
-                if was_entering {
-                    self.doors.samus_door_handler(player);
-                } else {
-                    let mut scroll = player.scroll_state().clone();
-                    if self.doors.samus_enter_door(player, &mut scroll) {
-                        player.set_scroll_state(scroll);
-                    }
-                }
-                // UpdateAllDoors：门槽状态机（七态）。
-                let screen_x = (player.position.x & 255) as u8;
-                let player_page = ((player.position.x >> 8) & 1) as u8;
-                let frame_count = self.tick_count;
-                self.doors
-                    .update_all(&mut self.room, screen_x, player_page, frame_count);
-                // 电梯十态：本 tick 玩家物理之后推进（旧 UpdateElevator 在玩家/门链后）。
+                // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
                 self.elevators.update(player, &mut elevator_scroll, &intent);
                 player.set_scroll_state(elevator_scroll);
@@ -476,22 +564,155 @@ impl Sim {
                 if let Some(area) = self.elevators.take_pending_area() {
                     pending_elevator_area = Some(area);
                 }
-                // ⑥ 事件映射并按固定顺序插入。
-                for event in player_events {
-                    let mapped = match event {
-                        PlayerEvent::Jumped => GameEvent::PlayerJumped,
-                        PlayerEvent::Shot => GameEvent::PlayerShot,
-                        PlayerEvent::BeamFired => GameEvent::PlayerBeamFired,
-                        PlayerEvent::MissileFired => GameEvent::PlayerMissileFired,
-                        PlayerEvent::BombPlaced => GameEvent::PlayerBombPlaced,
-                        PlayerEvent::Damaged { health } => GameEvent::PlayerDamaged { health },
-                        PlayerEvent::Died => GameEvent::PlayerDied,
+                // ⑦–⑩ 爆炸、Mellow、敌弹、Skree（Skree 碰撞在自己的更新相位内）。
+                {
+                    let scroll_state = player.scroll_state().clone();
+                    let ctx = EnemyFrameContext {
+                        area: self.world.area.raw(),
+                        room: self.room.room,
+                        player_x: player.position.x as u8,
+                        player_y: player.position.y as u8,
+                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        frame_count: self.tick_count as u8,
+                        scroll_direction: scroll_state.viewport.direction,
+                        scroll_x: scroll_state.viewport.scroll_x,
+                        scroll_y: scroll_state.viewport.scroll_y,
+                        name_table_control: scroll_state.runtime.display_page,
+                        layout: &self.room.layout,
+                        rng: &mut self.rng,
+                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_ridley_present: self.kraid_ridley_present,
+                        end_timer_high_byte: 255,
                     };
-                    push_event(&mut events, mapped);
+                    if let Err(error) =
+                        enemies::explosions::update_enemy_explosions(&mut self.enemies, &ctx)
+                    {
+                        panic!("阶段3爆炸槽相位失败: {error:?}");
+                    }
+                    if let Err(error) = enemies::mellow::update_mellows(&mut self.enemies, &ctx) {
+                        panic!("阶段3 Mellow 相位失败: {error:?}");
+                    }
+                    if let Err(error) =
+                        enemies::projectile::update_enemy_projectiles(&mut self.enemies, &ctx)
+                    {
+                        panic!("阶段3敌弹相位失败: {error:?}");
+                    }
+                    let skree_events = enemies::skree::update_skree_projectiles(
+                        &mut self.enemies.skree_projectiles,
+                        &ctx,
+                        player,
+                    );
+                    for event in skree_events {
+                        push_event(&mut events, map_player_event(event));
+                    }
                 }
-                // ⑦ 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
+                // ⑪ SamusEnterDoor：进门期间推进延迟/位移；否则检测通道瓦触发进门。
+                if was_entering {
+                    self.doors.samus_door_handler(player);
+                } else {
+                    let mut scroll = player.scroll_state().clone();
+                    if self.doors.samus_enter_door(player, &mut scroll) {
+                        player.set_scroll_state(scroll);
+                        self.enemies
+                            .initialize_pickup_quota_on_door_entry(self.rng.random_number_1);
+                    }
+                }
+                // ⑫ UpdateAllDoors：门槽状态机（七态）。
+                let screen_x = (player.position.x & 255) as u8;
+                let player_page = ((player.position.x >> 8) & 1) as u8;
+                let frame_count = self.tick_count;
+                self.doors
+                    .update_all(&mut self.room, screen_x, player_page, frame_count);
+                // ⑭ CollisionDetection（Mellow/门/敌槽/敌弹/炸弹统一结算）。
+                {
+                    let scroll_state = player.scroll_state().clone();
+                    let ctx = EnemyFrameContext {
+                        area: self.world.area.raw(),
+                        room: self.room.room,
+                        player_x: player.position.x as u8,
+                        player_y: player.position.y as u8,
+                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        frame_count: self.tick_count as u8,
+                        scroll_direction: scroll_state.viewport.direction,
+                        scroll_x: scroll_state.viewport.scroll_x,
+                        scroll_y: scroll_state.viewport.scroll_y,
+                        name_table_control: scroll_state.runtime.display_page,
+                        layout: &self.room.layout,
+                        rng: &mut self.rng,
+                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_ridley_present: self.kraid_ridley_present,
+                        end_timer_high_byte: 255,
+                    };
+                    let mut collision_events = Vec::new();
+                    if let Err(error) = collision::resolve_collisions(
+                        &ctx,
+                        &mut self.enemies,
+                        &mut self.weapons,
+                        &self.doors,
+                        player,
+                        &mut collision_events,
+                    ) {
+                        panic!("阶段3碰撞相位失败: {error:?}");
+                    }
+                    for event in collision_events {
+                        push_event(&mut events, event);
+                    }
+                }
+                // ⑮ HUD 语义同步（碰撞结算后）。
+                self.world.hud.health = player.health.energy;
+                self.world.hud.missiles = player.missiles;
+                self.world.hud.max_missiles = player.max_missiles;
+                // ⑯ PipeBugHole 重生器。
+                {
+                    let scroll_state = player.scroll_state().clone();
+                    let mut ctx = EnemyFrameContext {
+                        area: self.world.area.raw(),
+                        room: self.room.room,
+                        player_x: player.position.x as u8,
+                        player_y: player.position.y as u8,
+                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        frame_count: self.tick_count as u8,
+                        scroll_direction: scroll_state.viewport.direction,
+                        scroll_x: scroll_state.viewport.scroll_x,
+                        scroll_y: scroll_state.viewport.scroll_y,
+                        name_table_control: scroll_state.runtime.display_page,
+                        layout: &self.room.layout,
+                        rng: &mut self.rng,
+                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_ridley_present: self.kraid_ridley_present,
+                        end_timer_high_byte: 255,
+                    };
+                    if let Err(error) =
+                        enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx)
+                    {
+                        panic!("阶段3 PipeBugHole 相位失败: {error:?}");
+                    }
+                }
+                // ⑰ CheckMissileToggle：帧尾 SELECT 模式切换（下一 tick 生效）。
+                self.weapons.check_missile_toggle(&intent, player);
+                // 事件映射并按固定顺序插入。
+                for event in player_events {
+                    push_event(&mut events, map_player_event(event));
+                }
+                // ⑱/⑲ PowerUps/TourianItems 属 S4/S5：保留空操作边界。
+                // 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
+        }
+        // 敌杀事件按帧边界状态转换（旧契约 `detect_enemy_killed`：非 Explode→Explode）。
+        if enemy_phases_active {
+            for index in 0..enemies::ENEMY_SLOT_COUNT {
+                let slot = &self.enemies.enemies[index];
+                if enemy_status_before[index] != 3 && slot.status == 3 {
+                    push_event(
+                        &mut events,
+                        GameEvent::EnemyKilled {
+                            enemy_type: slot.enemy_type,
+                        },
+                    );
+                }
+            }
+            self.enemies.pending_enemy_killed.clear();
         }
         // HUD 呈现投影：把玩家能量/导弹语义同步到世界 HUD（不改变游戏逻辑）。
         if let Some(player) = self.player.as_ref() {
@@ -506,9 +727,39 @@ impl Sim {
         }
 
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
+        self.rng.step();
         self.prev_held = held;
         self.tick_count += 1;
         events
+    }
+
+    /// 相位 ①：推进六个敌人槽（含 React 与 AI）。
+    fn update_enemy_phase(&mut self) {
+        let Some(player) = self.player.as_mut() else {
+            return;
+        };
+        let scroll_state = player.scroll_state().clone();
+        let mut ctx = EnemyFrameContext {
+            area: self.world.area.raw(),
+            room: self.room.room,
+            player_x: player.position.x as u8,
+            player_y: player.position.y as u8,
+            player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+            frame_count: self.tick_count as u8,
+            scroll_direction: scroll_state.viewport.direction,
+            scroll_x: scroll_state.viewport.scroll_x,
+            scroll_y: scroll_state.viewport.scroll_y,
+            name_table_control: scroll_state.runtime.display_page,
+            layout: &self.room.layout,
+            rng: &mut self.rng,
+            kraid_statue_status: self.kraid_statue_status,
+            kraid_ridley_present: self.kraid_ridley_present,
+            end_timer_high_byte: 255,
+        };
+        if let Err(error) = self.enemies.update_frame(&mut ctx, player) {
+            panic!("阶段3敌人相位失败: {error:?}");
+        }
+        self.kraid_ridley_present = ctx.kraid_ridley_present;
     }
 
     /// 电梯换区：只登记新区域数据并重载同序号房间；滚动、地图坐标、房间号保持行程状态。
@@ -537,9 +788,57 @@ impl Sim {
                 viewport.map_x,
                 viewport.map_y,
             );
+            let enemy_records = self.room.enemies.clone();
+            let pipe_records = self.room.pipe_bug_holes.clone();
+            self.load_records_into_pool(&enemy_records, &pipe_records);
         }
         // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
+    }
+
+    /// 清空并装载给定房间的敌人/管道虫记录（房间切换与换区共用）。
+    fn load_records_into_pool(
+        &mut self,
+        records: &[RoomEnemyRecord],
+        pipes: &[RoomPipeBugHoleRecord],
+    ) {
+        let (player_x, player_y, player_page, scroll_state) =
+            if let Some(player) = self.player.as_ref() {
+                (
+                    player.position.x as u8,
+                    player.position.y as u8,
+                    ((player.position.x >> 8) & 1) as u8,
+                    player.scroll_state().clone(),
+                )
+            } else {
+                (
+                    128,
+                    176,
+                    0,
+                    ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+                )
+            };
+        let mut ctx = EnemyFrameContext {
+            area: self.world.area.raw(),
+            room: self.room.room,
+            player_x,
+            player_y,
+            player_name_table_page: player_page,
+            frame_count: self.tick_count as u8,
+            scroll_direction: scroll_state.viewport.direction,
+            scroll_x: scroll_state.viewport.scroll_x,
+            scroll_y: scroll_state.viewport.scroll_y,
+            name_table_control: scroll_state.runtime.display_page,
+            layout: &self.room.layout,
+            rng: &mut self.rng,
+            kraid_statue_status: self.kraid_statue_status,
+            kraid_ridley_present: self.kraid_ridley_present,
+            end_timer_high_byte: 255,
+        };
+        if let Err(error) = self.enemies.load_room_records(records, pipes, &mut ctx) {
+            panic!("阶段3房间敌人装载失败: {error:?}");
+        }
+        self.kraid_ridley_present = ctx.kraid_ridley_present;
     }
 
     /// 回写玩家物理内的滚屏结果：视口/运行态、邻房载房窗请求、玩家显示页切换。
@@ -584,6 +883,9 @@ impl Sim {
             let other_doors = self.room.other_doors.clone();
             self.doors
                 .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
+            let enemy_records = self.room.other_enemies.clone();
+            let pipe_records = self.room.other_pipe_bug_holes.clone();
+            self.load_records_into_pool(&enemy_records, &pipe_records);
             self.reload_elevator_if_idle();
         }
         if let Some(player) = self.player.as_mut() {
@@ -609,6 +911,19 @@ impl Sim {
                 .reload_for_room(&self.room, self.world.scroll.display_page);
             self.elevators.sync_world(&mut self.world);
         }
+    }
+}
+
+/// 把玩家事件映射为契约事件；未映射的事件不对外发布。
+fn map_player_event(event: PlayerEvent) -> GameEvent {
+    match event {
+        PlayerEvent::Jumped => GameEvent::PlayerJumped,
+        PlayerEvent::Shot => GameEvent::PlayerShot,
+        PlayerEvent::BeamFired => GameEvent::PlayerBeamFired,
+        PlayerEvent::MissileFired => GameEvent::PlayerMissileFired,
+        PlayerEvent::BombPlaced => GameEvent::PlayerBombPlaced,
+        PlayerEvent::Damaged { health } => GameEvent::PlayerDamaged { health },
+        PlayerEvent::Died => GameEvent::PlayerDied,
     }
 }
 
@@ -1506,6 +1821,175 @@ mod tests {
             }
         }
         assert!(entered);
+    }
+
+    #[test]
+    fn task7_initial_room_loads_crawlers_and_activates_after_intro_lock() {
+        let mut sim = require_sim();
+        let initial = sim.enemy_slots();
+        assert_eq!(initial[4].status, 1);
+        assert_eq!(initial[4].enemy_type, 5);
+        assert_eq!((initial[4].x, initial[4].y), (188, 40));
+        assert_eq!(initial[5].status, 1);
+        assert_eq!(initial[5].enemy_type, 5);
+        assert_eq!((initial[5].x, initial[5].y), (92, 40));
+        assert_eq!(initial.iter().filter(|slot| slot.status != 0).count(), 2);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 39);
+        assert_eq!(sim.enemy_pool().pickup_energy_qty_max, 39);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 0);
+        assert_eq!(sim.enemy_pool().pickup_energy_qty_cur, 0);
+
+        for tick in 1..=801u32 {
+            let _ = tick_with(&mut sim, case_001_held(tick));
+        }
+        assert_eq!(
+            sim.enemy_slots()[4].status,
+            1,
+            "开场控制锁/进入过渡期间敌人不应激活"
+        );
+        assert_eq!(sim.enemy_slots()[5].status, 1);
+        assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[5].x), (188, 92));
+
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.enemy_slots()[5].status, 2, "f802 槽5应转 Active");
+        assert_eq!((sim.enemy_slots()[5].x, sim.enemy_slots()[5].y), (92, 40));
+        assert_eq!(sim.enemy_slots()[4].status, 1, "f802 槽4仍 Resting");
+
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.enemy_slots()[4].status, 2, "f803 槽4应转 Active");
+        assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[4].y), (188, 40));
+        assert_eq!(sim.enemy_slots()[5].status, 2);
+        assert_eq!((sim.enemy_slots()[5].x, sim.enemy_slots()[5].y), (93, 40));
+    }
+
+    #[test]
+    fn task7_rng_steps_on_normal_ticks_and_not_in_room_load_window() {
+        let mut sim = require_sim();
+        let mut expected = RngState::new();
+        expected.step();
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.rng.random_number_1, expected.random_number_1);
+        assert_eq!(sim.rng.random_number_2, expected.random_number_2);
+
+        let mut frozen_at = None;
+        for tick in 1..=900u32 {
+            let mut held = case_001_held(tick);
+            if tick >= 802 {
+                held.right = true;
+            }
+            let _ = tick_with(&mut sim, held);
+            if sim.room_load_window_remaining() > 0 {
+                frozen_at = Some(tick);
+                break;
+            }
+        }
+        assert!(frozen_at.is_some(), "滚动跨房应打开载房窗");
+        let rng_before = sim.rng.clone();
+        let slots_before: Vec<_> = sim
+            .enemy_slots()
+            .iter()
+            .map(|slot| (slot.status, slot.x, slot.y))
+            .collect();
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                right: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(sim.rng.random_number_1, rng_before.random_number_1);
+        assert_eq!(sim.rng.random_number_2, rng_before.random_number_2);
+        let slots_after: Vec<_> = sim
+            .enemy_slots()
+            .iter()
+            .map(|slot| (slot.status, slot.x, slot.y))
+            .collect();
+        assert_eq!(slots_after, slots_before, "载房窗内敌人不得推进");
+    }
+
+    #[test]
+    fn task7_room_load_reloads_room_enemies_and_preserves_pickup_quota() {
+        let mut sim = require_sim();
+        sim.enemies.pickup_missile_qty_max = 18;
+        sim.enemies.pickup_missile_qty_cur = 3;
+        sim.enemies.pickup_energy_qty_max = 85;
+        sim.enemies.pickup_energy_qty_cur = 4;
+        let mut hit_window = false;
+        for tick in 1..=900u32 {
+            let mut held = case_001_held(tick);
+            if tick >= 802 {
+                held.right = true;
+            }
+            let _ = tick_with(&mut sim, held);
+            if sim.room_load_window_remaining() > 0 {
+                hit_window = true;
+                break;
+            }
+        }
+        assert!(hit_window, "应触发邻房载入窗");
+        while sim.room_load_window_remaining() > 0 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.room_state().room, 20);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 18);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 3);
+        assert_eq!(sim.enemy_pool().pickup_energy_qty_max, 85);
+        assert_eq!(sim.enemy_pool().pickup_energy_qty_cur, 4);
+        assert!(sim.enemy_pool().pending_enemy_killed.is_empty());
+    }
+
+    #[test]
+    fn task7_enemy_killed_event_uses_frame_boundary_status_transition() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            let _ = tick_with(&mut sim, case_001_held(tick));
+        }
+        // Missile 击杀：React 直接进入 Explode，帧边界产生 enemy_killed（旧 type）。
+        let slot = &mut sim.enemies.enemies[4];
+        slot.status = 2;
+        slot.delay = 0;
+        slot.is_hit = 32;
+        slot.weapon_action = 11;
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, GameEvent::EnemyKilled { enemy_type: 5 })));
+        assert_eq!(sim.enemy_slots()[4].status, 3);
+    }
+
+    #[test]
+    fn task7_regular_beam_direct_death_does_not_emit_enemy_killed() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            let _ = tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.rng.random_number_1 = 5;
+        let slot = &mut sim.enemies.enemies[4];
+        slot.status = 2;
+        slot.delay = 0;
+        slot.health = 1;
+        slot.special_attributes = 0;
+        slot.is_hit = 32;
+        slot.weapon_action = 1;
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events
+            .iter()
+            .any(|event| matches!(event, GameEvent::EnemyKilled { .. })));
+        assert_eq!(sim.enemy_slots()[4].status, 0);
+    }
+
+    #[test]
+    fn task7_pickup_quota_initialization_matches_asm_rules() {
+        let mut pool = EnemyPool::new();
+        pool.initialize_pickup_quota_on_door_entry(43);
+        assert_eq!(pool.pickup_missile_qty_max, 11);
+        assert_eq!(pool.pickup_missile_qty_cur, 0);
+        assert_eq!(pool.pickup_energy_qty_max, 86);
+        assert_eq!(pool.pickup_energy_qty_cur, 0);
+        let mut pool = EnemyPool::new();
+        pool.initialize_pickup_quota_at_game_start(1);
+        assert_eq!(pool.pickup_missile_qty_max, 47);
+        assert_eq!(pool.pickup_energy_qty_max, 47);
     }
 
     #[test]

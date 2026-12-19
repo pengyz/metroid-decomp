@@ -123,6 +123,26 @@ impl EnemyPool {
         }
     }
 
+    /// 门入场时按 `SamusEnterDoor` 语义重算本房掉落配额。
+    ///
+    /// `missile_max = r & 15`，`energy_max = (r & 15) * 2 + 64`，当前计数清零。
+    pub fn initialize_pickup_quota_on_door_entry(&mut self, random_number_1: u8) {
+        let low = random_number_1 & 15;
+        self.pickup_missile_qty_max = low;
+        self.pickup_missile_qty_cur = 0;
+        self.pickup_energy_qty_max = (low << 1) | 64;
+        self.pickup_energy_qty_cur = 0;
+    }
+
+    /// 游戏启动时（尚无门入场）的初始配额：Brinstar 为 39，其它区域 47。
+    pub fn initialize_pickup_quota_at_game_start(&mut self, area_raw: u8) {
+        let initial = if area_raw == 0 { 39 } else { 47 };
+        self.pickup_missile_qty_max = initial;
+        self.pickup_energy_qty_max = initial;
+        self.pickup_missile_qty_cur = 0;
+        self.pickup_energy_qty_cur = 0;
+    }
+
     /// 生成一枚敌弹（`SpawnEnProjectile 07:F870`）。
     pub fn spawn_en_projectile(
         &mut self,
