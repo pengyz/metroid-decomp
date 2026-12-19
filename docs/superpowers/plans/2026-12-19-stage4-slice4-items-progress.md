@@ -63,9 +63,9 @@
 - 旧 `items-equipment.md`、`stage2-slice1-player-weapons.md` 添加 `> 【2026-12-19 更正】`（说明 4 位 BCD 满血=999+1000×罐数、0 罐=999、6 罐=6999、S1 的 0..999 边界扩展）；`docs/spec/stage4-slice4-items-progress.md` §4.5 若核对改变则同步并保留更正说明。
 
 **Task 1 步骤:**
-- [ ] 从 master 创建 `wp4-task1-domain-player`；先写失败单测：ItemKind 0..=10 往返/非法值返回 None；ItemHistory 空/重复/追加 total；PowerUpSlot 空值/清槽只清 kind；ProgressState 初始/防重复 defeat/Kraid=1 Ridley=2/bit7/桥门（单测只测语义，不测房间）；Player 初值 count=0、6 罐满血 6999、5 罐 5999、0 罐满血 999、add_health_bcd 小能量 +0x50/大 +0x200/metroid +0x300 的 BCD 加法与高处夹取、跨字节进位丢弃、`set_energy(1500)` 不夹 999、`health_raw(6999)=0x6999`、`add_to_max_missiles` 当前+上限 +5/+75 封顶且不扣当前；`Player` 既有 <1000 行为不回归。
-- [ ] 实现 domain 类型与 Player/Sim/shell 修改；`cargo test --workspace`（更新 S1 `set_energy(1500)==999` 期望为 1500 等）；`python3 gates/cli.py check`；确认 legacy 轨与既有 29 场景的 modern 读数不变（旧场景 health <1000）。
-- [ ] 独立 verifier `v-stage4-task1` 复核（重点：能量 BCD 语义与旧 asm 等价、无 NES 标识符泄漏、旧预设/legacy 未动）；pass 后提交 `feat(domain,core): 阶段2 S4 Task1 道具历史进度类型与玩家能量扩展`，ff-only 合并 master，删分支。
+- [x] 从 master 创建 `wp4-task1-domain-player`；先写失败单测：ItemKind 0..=10 往返/非法值返回 None；ItemHistory 空/重复/追加 total；PowerUpSlot 空值/清槽只清 kind；ProgressState 初始/防重复 defeat/Kraid=1 Ridley=2/bit7/桥门（单测只测语义，不测房间）；Player 初值 count=0、6 罐满血 6999、5 罐 5999、0 罐满血 999、add_health_bcd 小能量 +0x50/大 +0x200/metroid +0x300 的 BCD 加法与高处夹取、跨字节进位丢弃、`set_energy(1500)` 不夹 999、`health_raw(6999)=0x6999`、`add_to_max_missiles` 当前+上限 +5/+75 封顶且不扣当前；`Player` 既有 <1000 行为不回归。
+- [x] 实现 domain 类型与 Player/Sim/shell 修改；`cargo test --workspace` 1983 passed/0 failed/1 ignored（更新 S1 `set_energy(1500)==999` 期望为 1500 等）；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（rust_test_count 基线 1969→1983）；`pytest tools/tests/test_contract_*.py` 127 passed；legacy 轨与既有 29 场景的 modern 读数未变（旧场景 health <1000）。
+- [x] 独立 verifier `v-stage4-task1` 复核：首轮 fail（B1 AddHealth 低字节进位进入高字节、N1 更正块位置），修正后复验 verdict=pass（无阻断；N2 计划原句保留更正块说明）；实现提交 `d335d806` + `61aabaf9`，ff-only 合并 master，删分支。
 
 ### Task 2: 掉落接触奖励（Pickup `isHit & $24`）
 
