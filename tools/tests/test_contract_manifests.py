@@ -11,7 +11,7 @@ from contract import schema  # noqa: E402
 def toy_map():
     fields = [
         {"id": "flow.mode", "type": "str", "meaning": "模式", "since": "v1",
-         "oracle": {"rule": "derived"}, "evidence": ["spec §7.4"], "status": "verified"},
+         "oracle": {"rule": "derived", "addresses": ["0x001D", "0x001F"]}, "evidence": ["spec §7.4"], "status": "verified"},
         {"id": "player.health", "type": "int", "meaning": "生命", "since": "v1",
          "oracle": {"rule": "ram_u16le", "addr": "0x0106"}, "evidence": ["refs/m1disasm/SRC/constants_ram.asm:806"], "status": "verified"},
     ]
@@ -225,7 +225,7 @@ def test_t1_reports_each_missing_required_event():
 
 def test_repo_s2_fields_and_scenarios_are_declared():
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
-    assert len(obs["fields"]) == 26
+    assert len(obs["fields"]) == 32
     assert len(obs["events"]) == 15
     by_id = {f["id"]: f for f in obs["fields"]}
     for fid in ("world.scroll_x", "world.scroll_y", "world.scroll_direction",

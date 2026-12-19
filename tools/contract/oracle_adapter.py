@@ -170,6 +170,60 @@ def _player_projectile(addr: int, raw: RawFrame) -> str:
     return _PROJECTILE_NAMES.get(value, "other")
 
 
+def _format_slot_rows(rows: list[list[int]]) -> str:
+    return "|".join(",".join(str(value) for value in row) for row in rows)
+
+
+def _enemy_slot_row(ram_base: int, extra_base: int, slot: int, raw: RawFrame) -> list[int]:
+    ram = lambda off: _careful(ram_base + slot * 16 + off, raw)
+    extra = lambda off: _careful(extra_base + slot * 16 + off, raw)
+    return [
+        extra(0), extra(14), ram(1), ram(0), extra(7), ram(11), ram(5), ram(10),
+        ram(8), ram(6), ram(9), ram(13), ram(12), ram(14), ram(15), ram(4),
+        extra(3), extra(6), extra(4), extra(5), extra(2), extra(1), ram(3), ram(2),
+        ram(7), extra(8), extra(9), extra(10), extra(11), extra(13), extra(15), extra(12),
+    ]
+
+
+def _enemy_slots(ram_base: int, extra_base: int, raw: RawFrame) -> str:
+    return _format_slot_rows([
+        _enemy_slot_row(ram_base, extra_base, slot, raw) for slot in range(6)
+    ])
+
+
+def _enemy_explosions(raw: RawFrame) -> str:
+    rows = []
+    for slot in range(4):
+        ram = lambda off: _careful(0x04C0 + slot * 8 + off, raw)
+        extra = lambda off: _careful(0x6BB4 + slot * 8 + off, raw)
+        rows.append([
+            extra(0), ram(0), ram(1), ram(5), ram(6), ram(7),
+            extra(1), extra(2), extra(3), extra(4), extra(5), extra(6), extra(7),
+        ])
+    return _format_slot_rows(rows)
+
+
+def _enemy_skree_projectiles(raw: RawFrame) -> str:
+    return _format_slot_rows([
+        [_careful(0x00A0 + slot * 4 + off, raw) for off in range(4)]
+        for slot in range(4)
+    ])
+
+
+def _enemy_mellows(raw: RawFrame) -> str:
+    return _format_slot_rows([
+        [_careful(0x00B0 + slot * 8 + off, raw) for off in range(7)]
+        for slot in range(4)
+    ])
+
+
+def _enemy_pipe_bug_holes(raw: RawFrame) -> str:
+    return _format_slot_rows([
+        [_careful(0x0728 + slot * 8 + off, raw) for off in range(5)]
+        for slot in range(4)
+    ])
+
+
 def eval_field(spec: dict, raw: RawFrame) -> object:
     """按字段映射的 oracle 规则求值；缺字节抛 KeyError（不写默认值）。"""
     oracle = spec.get("oracle") or {}
@@ -186,6 +240,18 @@ def eval_field(spec: dict, raw: RawFrame) -> object:
             return _player_action(raw)
         if fid == "player.facing":
             return _player_facing(raw)
+        if fid == "enemy.slots":
+            return _enemy_slots(0x0400, 0x6AF4, raw)
+        if fid == "enemy.projectile_slots":
+            return _enemy_slots(0x0460, 0x6B54, raw)
+        if fid == "enemy.explosions":
+            return _enemy_explosions(raw)
+        if fid == "enemy.skree_projectiles":
+            return _enemy_skree_projectiles(raw)
+        if fid == "enemy.mellows":
+            return _enemy_mellows(raw)
+        if fid == "enemy.pipe_bug_holes":
+            return _enemy_pipe_bug_holes(raw)
         addr = _PROJECTILE_ADDRS.get(fid)
         if addr is not None:
             return _player_projectile(addr, raw)
@@ -405,6 +471,9 @@ def capture_addresses(obs_map: dict) -> list[int]:
     for field_spec in obs_map.get("fields", []):
         oracle = field_spec.get("oracle") or {}
         if oracle.get("rule") == "derived":
+            for item in oracle.get("addresses") or []:
+                start, end = schema.parse_address_range(item)
+                addrs.update(range(start, end + 1))
             continue
         addr = schema.parse_addr(oracle.get("addr"))
         addrs.add(addr)

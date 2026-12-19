@@ -72,6 +72,24 @@ def parse_addr(value: object) -> int:
     return addr
 
 
+def parse_address_range(value: object) -> tuple[int, int]:
+    """地址范围：单点 "0xNNNN" 或闭区间 "0xNNNN-0xMMMM"（升序）。"""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"地址范围必须是非空字符串: {value!r}")
+    text = value.strip()
+    if "-" in text:
+        parts = text.split("-")
+        if len(parts) != 2:
+            raise ValueError(f"格式错误的地址范围: {value!r}")
+        start = parse_addr(parts[0].strip())
+        end = parse_addr(parts[1].strip())
+        if start > end:
+            raise ValueError(f"地址范围起止倒置: {value!r}")
+        return start, end
+    addr = parse_addr(text)
+    return addr, addr
+
+
 def mapping_version(obs_map: dict) -> str:
     body = {k: v for k, v in obs_map.items() if k != "mapping_version"}
     return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
@@ -151,7 +169,22 @@ def validate_observation_map(
         rule = oracle.get("rule") if isinstance(oracle, dict) else None
         if rule not in FIELD_RULES:
             errs.append(f"字段 {fid} oracle.rule 非法: {rule!r}")
-        elif rule != "derived":
+        elif rule == "derived":
+            addresses = oracle.get("addresses") if isinstance(oracle, dict) else None
+            if not isinstance(addresses, list) or not addresses:
+                errs.append(f"字段 {fid} derived 缺非空 oracle.addresses")
+            else:
+                prev_end = -1
+                for item in addresses:
+                    try:
+                        start, end = parse_address_range(item)
+                    except ValueError as e:
+                        errs.append(f"字段 {fid} oracle.addresses 非法: {e}")
+                        continue
+                    if start <= prev_end:
+                        errs.append(f"字段 {fid} oracle.addresses 必须按地址升序且不得重叠")
+                    prev_end = max(prev_end, end)
+        else:
             if not isinstance(oracle, dict) or "addr" not in oracle:
                 errs.append(f"字段 {fid} 规则 {rule} 缺 addr")
             else:

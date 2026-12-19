@@ -230,6 +230,10 @@
       "id": "flow.mode",
       "meaning": "模式：title/game/password/ending（由 GameMode/TitleRoutine/AtEnding 派生）",
       "oracle": {
+        "addresses": [
+          "0x001D",
+          "0x001F"
+        ],
         "rule": "derived"
       },
       "since": "v1",
@@ -331,6 +335,9 @@
       "id": "world.area",
       "meaning": "语义区域（InArea&0x0F→Brinstar/Norfair/Kraid/Tourian/Ridley）",
       "oracle": {
+        "addresses": [
+          "0x0074"
+        ],
         "rule": "derived"
       },
       "since": "v1",
@@ -389,6 +396,9 @@
       "id": "world.scroll_direction",
       "meaning": "滚动方向 ScrollDir ($49)：0=up/1=down/2=left/3=right，其余 other",
       "oracle": {
+        "addresses": [
+          "0x0049"
+        ],
         "rule": "derived"
       },
       "since": "s2",
@@ -464,6 +474,9 @@
       "id": "player.action",
       "meaning": "玩家动作态（$0300；0..9 按序号，0x14..0x18/0xFF/bit7→standing，其他→other）",
       "oracle": {
+        "addresses": [
+          "0x0300"
+        ],
         "rule": "derived"
       },
       "since": "s2",
@@ -479,6 +492,9 @@
       "id": "player.facing",
       "meaning": "玩家朝向（$004D：0→right，1→left，其他→other）",
       "oracle": {
+        "addresses": [
+          "0x004D"
+        ],
         "rule": "derived"
       },
       "since": "s2",
@@ -574,6 +590,9 @@
       "id": "player.projectile_0",
       "meaning": "弹槽 0 状态（$03D0：empty/normal_beam/wave_beam/ice_beam/exploding/bomb_placed/bomb_countdown/bomb_explode/missile/other）",
       "oracle": {
+        "addresses": [
+          "0x03D0"
+        ],
         "rule": "derived"
       },
       "since": "s2",
@@ -589,6 +608,9 @@
       "id": "player.projectile_1",
       "meaning": "弹槽 1 状态（$03E0，语义同 projectile_0）",
       "oracle": {
+        "addresses": [
+          "0x03E0"
+        ],
         "rule": "derived"
       },
       "since": "s2",
@@ -604,13 +626,124 @@
       "id": "player.projectile_2",
       "meaning": "弹槽 2 状态（$03F0，语义同 projectile_0）",
       "oracle": {
+        "addresses": [
+          "0x03F0"
+        ],
         "rule": "derived"
       },
       "since": "s2",
       "status": "verified",
       "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:193-197",
+        "refs/m1disasm/SRC/constants_ram.asm:963-978",
+        "refs/m1disasm/SRC/constants_ram.asm:1294-1298"
+      ],
+      "id": "enemy.slots",
+      "meaning": "敌人 6 槽完整语义投影（32 字段十进制字节，槽间 |，含空槽残留）",
+      "oracle": {
+        "addresses": [
+          "0x0400-0x045F",
+          "0x6AF4-0x6B53"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:193-197",
+        "refs/m1disasm/SRC/constants_ram.asm:963-978",
+        "refs/m1disasm/SRC/constants_ram.asm:1294-1298"
+      ],
+      "id": "enemy.projectile_slots",
+      "meaning": "敌弹 6 槽完整语义投影（与 enemy.slots 同 32 字段编码）",
+      "oracle": {
+        "addresses": [
+          "0x0460-0x04BF",
+          "0x6B54-0x6BB3"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:200-201",
+        "refs/m1disasm/SRC/constants_ram.asm:963-978",
+        "refs/m1disasm/SRC/constants_ram.asm:1294-1298"
+      ],
+      "id": "enemy.explosions",
+      "meaning": "敌人爆炸 4 槽投影（13 字段：status,y,x,data05,delay,quantity,radius_y,radius_x,anim_frame,anim_delay,reset_anim_index,anim_index,hi）",
+      "oracle": {
+        "addresses": [
+          "0x04C0-0x04DF",
+          "0x6BB4-0x6BD3"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:198-199",
+        "refs/m1disasm/SRC/constants_ram.asm:737-738"
+      ],
+      "id": "enemy.skree_projectiles",
+      "meaning": "Skree 弹 4 槽投影（die_delay,y,x,hi）",
+      "oracle": {
+        "addresses": [
+          "0x00A0-0x00AF"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:199-200",
+        "refs/m1disasm/SRC/constants_ram.asm:706-738"
+      ],
+      "id": "enemy.mellows",
+      "meaning": "Mellow 4 槽投影（status,y,x,hi,attack_state,attack_timer,is_hit）",
+      "oracle": {
+        "addresses": [
+          "0x00B0-0x00CF"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "docs/spec/stage3-slice3-enemies-projectiles.md:201-202",
+        "refs/m1disasm/SRC/constants_ram.asm:56-65"
+      ],
+      "id": "enemy.pipe_bug_holes",
+      "meaning": "PipeBugHole 4 槽投影（status,enemy_slot,y,x,hi；空槽 status=255）",
+      "oracle": {
+        "addresses": [
+          "0x0728-0x0747"
+        ],
+        "rule": "derived"
+      },
+      "since": "s3",
+      "status": "verified",
+      "type": "str"
     }
   ],
-  "mapping_version": "3ee8eec6b771434ba05703ddcf72295d3d6ea6ac2e53aa1ced8d20a2556e4829",
+  "mapping_version": "d31c9feac3801fa37ce0960edb1ca5fc86d48a83f84620c3fa2a642879785289",
   "schema_version": "observation-map-v1"
 }

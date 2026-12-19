@@ -187,6 +187,19 @@ flowchart LR
 - 观测字段 id 采用 `<域>.<名字>` 形式，域段取自固定集合 `player|flow|world|enemy|item|audio|system`；`run.py check` 据此机械校验 T1 的玩家/流程语义字段声明（见 §7.4）：`observe_fields` 除 `flow.mode` 外至少有一个 id 以 `player.` 或 `flow.` 开头，否则清单错误（退出码 2）。
 - 派生扩展无法可靠映射到 oracle 的项列作缺口，不得编造规则或默认值。
 
+### 4.4.1 派生多槽字段与采集地址（`since: "s3"`）
+
+- `oracle.rule: "derived"` 的字段可声明 `oracle.addresses`：非空字符串列表，每项为单点 `"0xNNNN"` 或闭区间 `"0xNNNN-0xMMMM"`（`NNNN<=MMMM`），必须按地址升序且段间不重叠；`schema.py` 机械校验，`oracle_adapter.capture_addresses` 将其展开为逐字节采集地址（既有的 8 个派生字段同样声明各自的精确地址，未声明的 derived 清单自检失败）。
+- 多槽派生字段编码冻结（`type: "str"`）：槽间用 `|` 连接；槽内按固定字段序输出十进制字节（0..255），逗号 `,` 分隔，不带前导零、`0x` 前缀或符号；**空槽输出其原始残留字节**，不做清零/省略。
+  - `enemy.slots`：6 槽，每槽 32 字段 `status,type,x,y,hi,health,data05,data0a,movement_index,union_06,delay,data0d,prev_status,weapon_action,special_attributes,is_hit,anim_frame,anim_index,anim_delay,reset_anim_index,radius_x,radius_y,speed_x,speed_y,speed_subpixel_x,subpixel_y,subpixel_x,accel_y,accel_x,jump_displacement,data1f,spare1c`。
+  - `enemy.projectile_slots`：6 槽，复用同一 32 字段顺序与编码。
+  - `enemy.explosions`：4 槽，每槽 13 字段 `status,y,x,data05,delay,quantity,radius_y,radius_x,anim_frame,anim_delay,reset_anim_index,anim_index,hi`。
+  - `enemy.skree_projectiles`：4 槽，每槽 `die_delay,y,x,hi`。
+  - `enemy.mellows`：4 槽，每槽 `status,y,x,hi,attack_state,attack_timer,is_hit`。
+  - `enemy.pipe_bug_holes`：4 槽，每槽 `status,enemy_slot,y,x,hi`（空槽 status=255）。
+- 采集地址段：`enemy.slots` `0x0400-0x045F` + `0x6AF4-0x6B53`；`enemy.projectile_slots` `0x0460-0x04BF` + `0x6B54-0x6BB3`；`enemy.explosions` `0x04C0-0x04DF` + `0x6BB4-0x6BD3`；`enemy.skree_projectiles` `0x00A0-0x00AF`；`enemy.mellows` `0x00B0-0x00CF`；`enemy.pipe_bug_holes` `0x0728-0x0747`。
+- 有符号 8 位语义字段（`speed_x/speed_y/accel_y/accel_x`）以补码字节 0..255 输出；`data05/data1f` 分别为行为位字段与接触响应字节的编码边界。Rust modern observer 与 Python oracle adapter 必须产出逐字符相同的字符串（双端共用固定字面量向量测试）。`enemy_killed` 继续保持既有检测语义（帧边界 status 非 3→3，`enemy_type` 取该帧 type），不因新增字段改变。
+
 ### 4.5 事件目录 v1（初始集）
 
 事件 id 与数据字段以 `observation_map.json` 的 `events` 条目为准；v1 必须覆盖以下类别，每类至少登记一条可用事件：

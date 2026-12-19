@@ -108,3 +108,57 @@ def test_movie_slice_rejects_nonempty_provisions():
         data_dir=DATA, repo_root=ROOT,
     )
     assert any("t1-any-6725m" in e and "provisions" in e and "movie_slice" in e for e in errs), errs
+
+
+def test_derived_fields_declare_sorted_address_ranges():
+    obs, _, _ = _load()
+    expected = {
+        "flow.mode": ["0x001D", "0x001F"],
+        "world.area": ["0x0074"],
+        "world.scroll_direction": ["0x0049"],
+        "player.action": ["0x0300"],
+        "player.facing": ["0x004D"],
+        "player.projectile_0": ["0x03D0"],
+        "player.projectile_1": ["0x03E0"],
+        "player.projectile_2": ["0x03F0"],
+        "enemy.slots": ["0x0400-0x045F", "0x6AF4-0x6B53"],
+        "enemy.projectile_slots": ["0x0460-0x04BF", "0x6B54-0x6BB3"],
+        "enemy.explosions": ["0x04C0-0x04DF", "0x6BB4-0x6BD3"],
+        "enemy.skree_projectiles": ["0x00A0-0x00AF"],
+        "enemy.mellows": ["0x00B0-0x00CF"],
+        "enemy.pipe_bug_holes": ["0x0728-0x0747"],
+    }
+    by_id = {f["id"]: f for f in obs["fields"]}
+    for fid, ranges in expected.items():
+        assert fid in by_id, fid
+        field = by_id[fid]
+        assert field["oracle"]["rule"] == "derived"
+        assert field["oracle"]["addresses"] == ranges
+        if fid.startswith("enemy."):
+            assert field["type"] == "str"
+
+
+def _rehash(obs):
+    obs["mapping_version"] = schema.mapping_version(obs)
+
+
+def test_validate_observation_map_rejects_bad_derived_addresses():
+    obs, _, _ = _load()
+    cases = [
+        ("missing", None),
+        ("empty", []),
+        ("reversed", ["0x045F-0x0400"]),
+        ("unsorted", ["0x6AF4-0x6B53", "0x0400-0x045F"]),
+        ("overlap", ["0x0400-0x0410", "0x0408-0x045F"]),
+        ("malformed", ["0x0400..0x045F"]),
+    ]
+    for name, addresses in cases:
+        base = copy.deepcopy(obs)
+        field = next(f for f in base["fields"] if f["id"] == "enemy.slots")
+        if addresses is None:
+            del field["oracle"]["addresses"]
+        else:
+            field["oracle"]["addresses"] = addresses
+        _rehash(base)
+        errs = schema.validate_observation_map(base)
+        assert any("addresses" in e for e in errs), (name, errs)

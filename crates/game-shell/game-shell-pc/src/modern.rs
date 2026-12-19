@@ -18,6 +18,9 @@ use game_domain::input::{Buttons, InputFrame};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
 use game_platform::PadState;
+use game_sim::enemies::{
+    EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot,
+};
 use game_sim::sim::Sim;
 
 use crate::contract::Provision;
@@ -95,6 +98,131 @@ pub fn facing_name(facing: Facing) -> &'static str {
     }
 }
 
+/// 语义槽行→契约十进制字节行（槽间 `|`、字段 `,`，无前导零/前缀）。
+fn encode_slot_rows(rows: &[Vec<u8>]) -> String {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|value| value.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+/// 敌人/敌弹 32 字段编码（与 `tools/contract/oracle_adapter.py` 同序）。
+pub fn encode_enemy_slot(slot: &EnemySlot) -> Vec<u8> {
+    vec![
+        slot.status,
+        slot.enemy_type,
+        slot.x,
+        slot.y,
+        slot.name_table_page,
+        slot.health,
+        slot.behavior.into_byte(),
+        slot.movement_pattern,
+        slot.movement_index,
+        slot.movement_instruction(),
+        slot.delay,
+        slot.state_timer,
+        slot.prev_status,
+        slot.weapon_action,
+        slot.special_attributes,
+        slot.is_hit,
+        slot.anim_frame,
+        slot.anim_index,
+        slot.anim_delay,
+        slot.reset_anim_index,
+        slot.radius_x,
+        slot.radius_y,
+        slot.speed_x as u8,
+        slot.speed_y as u8,
+        slot.speed_subpixel_x,
+        slot.subpixel_y,
+        slot.subpixel_x,
+        slot.accel_y as u8,
+        slot.accel_x as u8,
+        slot.jump_displacement,
+        slot.contact_response.into_byte(),
+        slot.reserved,
+    ]
+}
+
+pub fn encode_enemy_slots(slots: &[EnemySlot; 6]) -> String {
+    encode_slot_rows(&slots.iter().map(encode_enemy_slot).collect::<Vec<_>>())
+}
+
+pub fn encode_enemy_explosions(slots: &[EnemyExplosionSlot; 4]) -> String {
+    encode_slot_rows(
+        &slots
+            .iter()
+            .map(|slot| {
+                vec![
+                    slot.status,
+                    slot.y,
+                    slot.x,
+                    slot.sprite_control,
+                    slot.delay,
+                    slot.quantity,
+                    slot.radius_y,
+                    slot.radius_x,
+                    slot.anim_frame,
+                    slot.anim_delay,
+                    slot.reset_anim_index,
+                    slot.anim_index,
+                    slot.name_table_page,
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub fn encode_enemy_skree_projectiles(slots: &[SkreeProjectileSlot; 4]) -> String {
+    encode_slot_rows(
+        &slots
+            .iter()
+            .map(|slot| vec![slot.die_delay, slot.y, slot.x, slot.name_table_page])
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub fn encode_enemy_mellows(slots: &[MellowSlot; 4]) -> String {
+    encode_slot_rows(
+        &slots
+            .iter()
+            .map(|slot| {
+                vec![
+                    slot.status,
+                    slot.y,
+                    slot.x,
+                    slot.name_table_page,
+                    slot.attack_state,
+                    slot.attack_timer,
+                    slot.is_hit,
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub fn encode_enemy_pipe_bug_holes(slots: &[PipeBugHoleSlot; 4]) -> String {
+    encode_slot_rows(
+        &slots
+            .iter()
+            .map(|slot| {
+                vec![
+                    slot.status,
+                    slot.enemy_slot,
+                    slot.y,
+                    slot.x,
+                    slot.name_table_page,
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
 fn supported_field(field: &str) -> bool {
     matches!(
         field,
@@ -121,6 +249,12 @@ fn supported_field(field: &str) -> bool {
             | "world.map_y"
             | "world.door_entry_status"
             | "world.door_scroll_status"
+            | "enemy.slots"
+            | "enemy.projectile_slots"
+            | "enemy.explosions"
+            | "enemy.skree_projectiles"
+            | "enemy.mellows"
+            | "enemy.pipe_bug_holes"
     )
 }
 
@@ -145,6 +279,7 @@ fn supported_event(event: &str) -> bool {
             | "player_bomb_placed"
             | "player_damaged"
             | "player_died"
+            | "enemy_killed"
     )
 }
 
@@ -304,6 +439,18 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "world.map_y" => sim.map_y().to_string(),
             "world.door_entry_status" => sim.door_entry_status().to_string(),
             "world.door_scroll_status" => sim.door_scroll_status().to_string(),
+            "enemy.slots" => json_string(&encode_enemy_slots(sim.enemy_slots())),
+            "enemy.projectile_slots" => {
+                json_string(&encode_enemy_slots(sim.enemy_projectile_slots()))
+            }
+            "enemy.explosions" => json_string(&encode_enemy_explosions(sim.enemy_explosions())),
+            "enemy.skree_projectiles" => json_string(&encode_enemy_skree_projectiles(
+                sim.enemy_skree_projectiles(),
+            )),
+            "enemy.mellows" => json_string(&encode_enemy_mellows(sim.enemy_mellows())),
+            "enemy.pipe_bug_holes" => {
+                json_string(&encode_enemy_pipe_bug_holes(sim.enemy_pipe_bug_holes()))
+            }
             _ => unreachable!("ModernObserver::create 已校验观察字段"),
         };
         pairs.push((field.clone(), value));
@@ -341,10 +488,9 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
                 format!("{{\"health\":{}}}", health_raw(health.energy)),
             ),
             GameEvent::PlayerDied => ("player_died", "{}".to_string()),
-            GameEvent::EnemyKilled { enemy_type } => (
-                "enemy_killed",
-                format!("{{\"enemy_type\":{}}}", enemy_type),
-            ),
+            GameEvent::EnemyKilled { enemy_type } => {
+                ("enemy_killed", format!("{{\"enemy_type\":{}}}", enemy_type))
+            }
         };
         if !spec.observe_events.iter().any(|e| e == id) {
             continue;
@@ -1863,6 +2009,252 @@ mod tests {
         );
         let _ = std::fs::remove_file(&out);
     }
+    fn zero_enemy_slot() -> EnemySlot {
+        EnemySlot::default()
+    }
+
+    #[test]
+    fn s3_contract_encoding_vectors_match_python_contract() {
+        let mut slots = [zero_enemy_slot(); 6];
+        let mut filled = zero_enemy_slot();
+        filled.status = 2;
+        filled.enemy_type = 13;
+        filled.x = 7;
+        filled.y = 9;
+        filled.name_table_page = 1;
+        filled.health = 5;
+        filled.behavior = game_sim::enemies::EnemyBehavior::from_byte(182);
+        filled.movement_pattern = 5;
+        filled.movement_index = 3;
+        filled.set_movement_instruction(51);
+        filled.delay = 10;
+        filled.state_timer = 64;
+        filled.prev_status = 2;
+        filled.weapon_action = 11;
+        filled.special_attributes = 64;
+        filled.is_hit = 40;
+        filled.anim_frame = 7;
+        filled.anim_index = 34;
+        filled.anim_delay = 9;
+        filled.reset_anim_index = 17;
+        filled.radius_x = 12;
+        filled.radius_y = 8;
+        filled.speed_x = -2;
+        filled.speed_y = -1;
+        filled.speed_subpixel_x = 18;
+        filled.subpixel_y = 52;
+        filled.subpixel_x = 86;
+        filled.accel_y = -2;
+        filled.accel_x = -5;
+        filled.jump_displacement = 68;
+        filled.contact_response = game_sim::enemies::ContactResponse::from_byte(192);
+        filled.reserved = 90;
+        slots[1] = filled;
+        slots[2].x = 99;
+        slots[2].y = 77;
+        slots[2].speed_x = 37;
+        slots[2].health = 9;
+        let embedded = encode_enemy_slots(&slots);
+        let rows: Vec<&str> = embedded.split('|').collect();
+        let zero_row = "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[0], zero_row);
+        assert_eq!(rows[1], "2,13,7,9,1,5,182,5,3,51,10,64,2,11,64,40,7,34,9,17,12,8,254,255,18,52,86,254,251,68,192,90");
+        assert_eq!(
+            rows[2],
+            "0,0,99,77,0,9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,0,0,0,0,0,0,0,0,0"
+        );
+        assert_eq!(rows[3], zero_row);
+        assert_eq!(rows[4], zero_row);
+        assert_eq!(rows[5], zero_row);
+
+        let mut projectiles = [zero_enemy_slot(); 6];
+        let mut p = zero_enemy_slot();
+        p.status = 2;
+        p.enemy_type = 7;
+        p.x = 21;
+        p.y = 31;
+        p.name_table_page = 1;
+        p.health = 3;
+        p.behavior = game_sim::enemies::EnemyBehavior::from_byte(2);
+        p.movement_pattern = 4;
+        p.movement_index = 1;
+        p.set_movement_instruction(0);
+        p.delay = 2;
+        p.state_timer = 0;
+        p.prev_status = 0;
+        p.weapon_action = 0;
+        p.special_attributes = 0;
+        p.is_hit = 0;
+        p.anim_frame = 5;
+        p.anim_index = 6;
+        p.anim_delay = 1;
+        p.reset_anim_index = 0;
+        p.radius_x = 2;
+        p.radius_y = 2;
+        p.speed_x = 2;
+        p.speed_y = 0;
+        p.speed_subpixel_x = 0;
+        p.subpixel_y = 0;
+        p.subpixel_x = 0;
+        p.accel_y = 0;
+        p.accel_x = 0;
+        p.jump_displacement = 0;
+        p.contact_response = game_sim::enemies::ContactResponse::from_byte(0);
+        p.reserved = 0;
+        projectiles[0] = p;
+        let embedded = encode_enemy_slots(&projectiles);
+        let p_rows: Vec<&str> = embedded.split('|').collect();
+        assert_eq!(
+            p_rows[0],
+            "2,7,21,31,1,3,2,4,1,0,2,0,0,0,0,0,5,6,1,0,2,2,2,0,0,0,0,0,0,0,0,0"
+        );
+        assert!(p_rows[1..].iter().all(|row| *row == zero_row));
+
+        let mut explosions = [EnemyExplosionSlot::default(); 4];
+        explosions[0] = EnemyExplosionSlot {
+            status: 1,
+            y: 10,
+            x: 20,
+            sprite_control: 2,
+            delay: 12,
+            quantity: 3,
+            radius_y: 4,
+            radius_x: 6,
+            anim_frame: 8,
+            anim_delay: 9,
+            reset_anim_index: 11,
+            anim_index: 12,
+            name_table_page: 1,
+        };
+        assert_eq!(
+            encode_enemy_explosions(&explosions),
+            "1,10,20,2,12,3,4,6,8,9,11,12,1|0,0,0,0,0,0,0,0,0,0,0,0,0|0,0,0,0,0,0,0,0,0,0,0,0,0|0,0,0,0,0,0,0,0,0,0,0,0,0"
+        );
+
+        let mut skree = [SkreeProjectileSlot::default(); 4];
+        skree[2] = SkreeProjectileSlot {
+            die_delay: 5,
+            y: 6,
+            x: 7,
+            name_table_page: 1,
+        };
+        assert_eq!(
+            encode_enemy_skree_projectiles(&skree),
+            "0,0,0,0|0,0,0,0|5,6,7,1|0,0,0,0"
+        );
+
+        let mut mellows = [MellowSlot::default(); 4];
+        mellows[0] = MellowSlot {
+            status: 2,
+            y: 3,
+            x: 4,
+            name_table_page: 1,
+            attack_state: 2,
+            attack_timer: 80,
+            is_hit: 4,
+        };
+        assert_eq!(
+            encode_enemy_mellows(&mellows),
+            "2,3,4,1,2,80,4|0,0,0,0,0,0,0|0,0,0,0,0,0,0|0,0,0,0,0,0,0"
+        );
+
+        let mut holes = [PipeBugHoleSlot::default(); 4];
+        holes[3] = PipeBugHoleSlot {
+            status: 255,
+            enemy_slot: 16,
+            y: 5,
+            x: 6,
+            name_table_page: 1,
+        };
+        assert_eq!(
+            encode_enemy_pipe_bug_holes(&holes),
+            "0,0,0,0,0|0,0,0,0,0|0,0,0,0,0|255,16,5,6,1"
+        );
+    }
+
+    #[test]
+    fn modern_supports_s3_fields_and_enemy_killed_event() {
+        for field in [
+            "enemy.slots",
+            "enemy.projectile_slots",
+            "enemy.explosions",
+            "enemy.skree_projectiles",
+            "enemy.mellows",
+            "enemy.pipe_bug_holes",
+        ] {
+            assert!(supported_field(field), "{field}");
+        }
+        assert!(supported_event("enemy_killed"));
+        let spec = spec_for_s2_probe(&[], &["enemy_killed"], vec![]);
+        let data = events_json(&spec, &[GameEvent::EnemyKilled { enemy_type: 9 }]);
+        assert_eq!(data.len(), 1);
+        assert_eq!(
+            data[0],
+            "{\"data\":{\"enemy_type\":9},\"type\":\"enemy_killed\"}"
+        );
+    }
+
+    #[test]
+    fn modern_observer_accepts_s3_fields_and_rejects_unknown_fields() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let out: PathBuf =
+            std::env::temp_dir().join(format!("modern-enemy-s3-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let spec = spec_for_s2_probe(
+            &[
+                "enemy.slots",
+                "enemy.projectile_slots",
+                "enemy.explosions",
+                "enemy.skree_projectiles",
+                "enemy.mellows",
+                "enemy.pipe_bug_holes",
+            ],
+            &[],
+            vec![],
+        );
+        let obs = ModernObserver::create(
+            spec,
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "test",
+            &"0".repeat(64),
+            &out,
+            None,
+        )
+        .unwrap();
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let _ = sim.tick(&InputFrame {
+            held: Buttons::none(),
+        });
+        let mut obs = obs;
+        obs.observe(&sim, &[], 1).unwrap();
+        obs.finish().unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let line = text.lines().nth(1).unwrap();
+        for key in [
+            "enemy.slots",
+            "enemy.projectile_slots",
+            "enemy.explosions",
+            "enemy.skree_projectiles",
+            "enemy.mellows",
+            "enemy.pipe_bug_holes",
+        ] {
+            assert!(line.contains(&format!("\"{key}\":\"")), "{key}: {line}");
+        }
+        let _ = std::fs::remove_file(&out);
+        let bad = ModernObserver::create(
+            spec_for_s2_probe(&["enemy.nope"], &[], vec![]),
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "test",
+            &"0".repeat(64),
+            &out,
+            None,
+        );
+        assert!(bad.is_err());
+    }
+
     #[test]
     fn build_scene_uses_hud_projection_and_scrolled_view() {
         if !game_data::assets::ensure_ready() {

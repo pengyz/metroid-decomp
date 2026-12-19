@@ -195,6 +195,7 @@ def test_build_stream_missing_raw_frame_leaves_state_empty():
 
 def test_capture_addresses_covers_fields_and_detectors():
     obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    assert any(f["id"] == "enemy.slots" for f in obs["fields"])
     addrs = A.capture_addresses(obs)
     assert addrs == sorted(set(addrs))
     assert set(A.detector_addresses()) <= set(addrs)
@@ -311,6 +312,7 @@ def test_player_shot_multi_slots_same_frame_is_one_event():
 
 def test_capture_addresses_excludes_whole_password_range():
     obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    assert any(f["id"] == "enemy.slots" for f in obs["fields"])
     addrs = A.capture_addresses(obs)
     assert not any(0x6988 <= a <= 0x6999 for a in addrs)
 
@@ -469,3 +471,138 @@ def test_capture_addresses_include_s2_field_addresses():
                  0x0070, 0x00FC, 0x00FD, 0x010E, 0x6878, 0x6879, 0x687A):
         assert addr in addrs
     assert 0x6988 not in addrs and 0x6999 not in addrs
+
+
+def _zero_for_field(field, frame=1):
+    ram = {}
+    wram = {}
+    for item in field["oracle"].get("addresses", []):
+        if "-" in item:
+            lo, hi = item.split("-", 1)
+        else:
+            lo = hi = item
+        for addr in range(int(lo, 16), int(hi, 16) + 1):
+            (ram if addr < 0x2000 else wram)[addr] = 0
+    return raw(frame, ram=ram, wram=wram)
+
+
+def _s3_fields():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    return {f["id"]: f for f in obs["fields"] if f["id"].startswith("enemy.")}
+
+
+def _enemy_field(fid, frame=1):
+    field = _s3_fields()[fid]
+    base = _zero_for_field(field, frame)
+    return field, base.ram, base.wram
+
+
+def test_s3_derived_enemy_slots_decimal_vector():
+    field, ram, wram = _enemy_field("enemy.slots")
+    # slot 1 full field vector
+    for off, value in {
+        0: 9, 1: 7, 2: 255, 3: 254, 4: 40, 5: 182, 6: 51, 7: 18, 8: 3,
+        9: 10, 10: 5, 11: 5, 12: 2, 13: 64, 14: 11, 15: 64,
+    }.items():
+        ram[0x0400 + 16 + off] = value
+    for off, value in {
+        0: 2, 1: 8, 2: 12, 3: 7, 4: 9, 5: 17, 6: 34, 7: 1,
+        8: 52, 9: 86, 10: 254, 11: 251, 12: 90, 13: 68, 14: 13, 15: 192,
+    }.items():
+        wram[0x6AF4 + 16 + off] = value
+    # empty slot 2 retains En body residue
+    ram[0x0400 + 32 + 0] = 77
+    ram[0x0400 + 32 + 1] = 99
+    ram[0x0400 + 32 + 3] = 37
+    ram[0x0400 + 32 + 11] = 9
+    value = A.eval_field(field, raw(1, ram=ram, wram=wram))
+    rows = value.split("|")
+    assert len(rows) == 6
+    zero = ",".join(["0"] * 32)
+    assert rows[0] == zero
+    assert rows[1] == "2,13,7,9,1,5,182,5,3,51,10,64,2,11,64,40,7,34,9,17,12,8,254,255,18,52,86,254,251,68,192,90"
+    assert rows[2] == "0,0,99,77,0,9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,0,0,0,0,0,0,0,0,0"
+    assert rows[3:] == [zero, zero, zero]
+
+
+def test_s3_derived_enemy_projectile_slots_decimal_vector():
+    field, ram, wram = _enemy_field("enemy.projectile_slots")
+    for off, value in {0: 31, 1: 21, 2: 0, 3: 2, 5: 2, 6: 0, 8: 1, 9: 2, 10: 4, 11: 3, 12: 0, 13: 0, 14: 0, 15: 0, 4: 0, 7: 0}.items():
+        ram[0x0460 + off] = value
+    for off, value in {0: 2, 1: 2, 2: 2, 3: 5, 4: 1, 5: 0, 6: 6, 7: 1, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0, 13: 0, 14: 7, 15: 0}.items():
+        wram[0x6B54 + off] = value
+    value = A.eval_field(field, raw(1, ram=ram, wram=wram))
+    rows = value.split("|")
+    assert len(rows) == 6
+    assert rows[0] == "2,7,21,31,1,3,2,4,1,0,2,0,0,0,0,0,5,6,1,0,2,2,2,0,0,0,0,0,0,0,0,0"
+    assert rows[1:] == [",".join(["0"] * 32)] * 5
+
+
+def test_s3_derived_auxiliary_pools_decimal_vectors():
+    fields = _s3_fields()
+    zero13 = ",".join(["0"] * 13)
+    zero4 = ",".join(["0"] * 4)
+    zero7 = ",".join(["0"] * 7)
+    zero5 = ",".join(["0"] * 5)
+
+    f, ram, wram = _enemy_field("enemy.explosions")
+    for off, value in {0: 10, 1: 20, 5: 2, 6: 12, 7: 3}.items():
+        ram[0x04C0 + off] = value
+    for off, value in {0: 1, 1: 4, 2: 6, 3: 8, 4: 9, 5: 11, 6: 12, 7: 1}.items():
+        wram[0x6BB4 + off] = value
+    assert A.eval_field(f, raw(1, ram=ram, wram=wram)) == "|".join(
+        ["1,10,20,2,12,3,4,6,8,9,11,12,1"] + [zero13] * 3
+    )
+
+    f, ram, wram = _enemy_field("enemy.skree_projectiles")
+    for off, value in enumerate([5, 6, 7, 1]):
+        ram[0x00A0 + 2 * 4 + off] = value
+    assert A.eval_field(f, raw(1, ram=ram, wram=wram)) == "|".join(
+        [zero4, zero4, "5,6,7,1", zero4]
+    )
+
+    f, ram, wram = _enemy_field("enemy.mellows")
+    for off, value in enumerate([2, 3, 4, 1, 2, 80, 4]):
+        ram[0x00B0 + off] = value
+    assert A.eval_field(f, raw(1, ram=ram, wram=wram)) == "|".join(
+        ["2,3,4,1,2,80,4"] + [zero7] * 3
+    )
+
+    f, ram, wram = _enemy_field("enemy.pipe_bug_holes")
+    for off, value in enumerate([255, 16, 5, 6, 1]):
+        ram[0x0728 + 3 * 8 + off] = value
+    assert A.eval_field(f, raw(1, ram=ram, wram=wram)) == "|".join(
+        [zero5, zero5, zero5, "255,16,5,6,1"]
+    )
+    assert fields.keys() >= {
+        "enemy.slots", "enemy.projectile_slots", "enemy.explosions",
+        "enemy.skree_projectiles", "enemy.mellows", "enemy.pipe_bug_holes",
+    }
+
+
+def test_s3_derived_fields_fail_loud_on_missing_bytes():
+    for fid in (
+        "enemy.slots", "enemy.projectile_slots", "enemy.explosions",
+        "enemy.skree_projectiles", "enemy.mellows", "enemy.pipe_bug_holes",
+    ):
+        field = _s3_fields()[fid]
+        with pytest.raises(KeyError):
+            A.eval_field(field, raw(1))
+
+
+def test_capture_addresses_covers_s3_fields_and_excludes_out_of_range():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    assert any(f["id"] == "enemy.slots" for f in obs["fields"])
+    addrs = A.capture_addresses(obs)
+    for field in obs["fields"]:
+        if not field["id"].startswith("enemy."):
+            continue
+        for item in field["oracle"]["addresses"]:
+            if "-" in item:
+                lo, hi = item.split("-", 1)
+            else:
+                lo = hi = item
+            for addr in range(int(lo, 16), int(hi, 16) + 1):
+                assert addr in addrs, (field["id"], hex(addr))
+    for excluded in (0x04E0, 0x04FF, 0x6BD4, 0x6BE3, 0x6988):
+        assert excluded not in addrs, hex(excluded)

@@ -159,8 +159,8 @@
 - `enemy_killed` 语义保持“非3→3”；modern observer 从 Sim 事件映射；`observation_map` 不改变既有 detector 语义与旧场景事件序列。
 
 **Task 8 步骤:**
-- [ ] 先失败测试：schema 缺 addresses/字段错顺序/类型错误必须失败；Python 编码向量；Rust 编码向量与 Python 相等；`capture_addresses` 包含六组地址；modern 拒绝未知字段的既有测试更新为新字段支持。
-- [ ] 改 `observation_map` + adapter/schema + modern/shell；更新 `presentation-contract.md` 编码和字段含义；重采既有场景并验证旧 22 body 同、13 个 T2 读数不变。
+- [x] 先失败测试：schema 缺 addresses/字段错顺序/类型错误必须失败；Python 编码向量；Rust 编码向量与 Python 相等；`capture_addresses` 包含六组地址；modern 拒绝未知字段的既有测试更新为新字段支持。（新增 Python 测试 7 个、Rust 测试 3 个，先红后绿；`pytest tools/tests/test_contract_*.py` 127 passed，`cargo test --workspace` 1967 passed/1 ignored）
+- [x] 改 `observation_map` + adapter/schema + modern/shell；更新 `presentation-contract.md` 编码和字段含义；重采既有场景并验证旧 22 body 同、13 个 T2 读数不变。（6 个 derived 字段 + 既有 8 个 derived 字段补 `oracle.addresses`；`schema.parse_address_range` 与地址段升序/非重叠校验；`capture_addresses` 展开六组地址；mapping_version `3ee8eec6…`→`d31c9fea…`；25 个既有场景 oracle 重采后 body 逐字节同、仅 header 变；S1/S2 13 T2 `--kernel modern --runs 3` 13/13 pass(match)）
 - [ ] `python3 tools/contract/run.py check`；`python3 gates/cli.py check`；`v-stage3-task8` pass；提交并合并 master。
 
 ### Task 9: S3 T2 场景、实测证据与缺口登记
