@@ -8,7 +8,7 @@ use super::animation::{
     advance_enemy_animation, init_active_anim_index, init_resting_anim_index,
     update_contact_response,
 };
-use super::state::{EnemyBehavior, EnemyRunError, EnemySlot};
+use super::state::{EnemyRunError, EnemySlot};
 use super::visibility::is_object_visible;
 use super::{EnemyFrameContext, EnemyPool};
 use crate::player::Player;
@@ -20,51 +20,129 @@ pub enum CommonTail {
     NoMoveNoAnim,
 }
 
-fn no_move_no_anim(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
-    // UpdateEnemyCommon 只在 status != 0 时调用 DrawEnemy；DrawEnemy 对空帧 247
-    // 只清 object control，不触碰可见标志；其它帧用 IsObjectVisible 覆盖可见标志。
-    if slot.status != 0 {
-        if slot.anim_frame != 247 {
-            let visible = is_object_visible(
-                slot.x,
-                slot.y,
-                slot.radius_x,
-                slot.name_table_page,
-                ctx.name_table_control,
-                ctx.scroll_direction,
-                ctx.scroll_x,
-                ctx.scroll_y,
-            );
-            slot.behavior.visible = visible;
+const STATUS_EXPLODE: u8 = 3;
+const STATUS_FROZEN: u8 = 4;
+const STATUS_PICKUP: u8 = 5;
+const STATUS_HURT: u8 = 6;
+const WEAPON_ACTION_WAVE: u8 = 2;
+const WEAPON_ACTION_ICE: u8 = 3;
+const WEAPON_ACTION_MISSILE: u8 = 11;
+const WEAPON_ACTION_SCREW_ATTACK: u8 = 129;
+const FRAME_NONE: u8 = 247;
+const PICKUP_TYPE_TABLE: [u8; 8] = [128, 129, 137, 128, 129, 137, 129, 137];
+
+/// 当前区对应的 PRG bank（`BankTable 07:CA30` 减 1）。
+const AREA_ROM_WINDOWS: [usize; 5] = [1, 2, 4, 3, 5];
+
+pub(crate) fn area_rom_window(area: u8) -> usize {
+    AREA_ROM_WINDOWS.get(usize::from(area)).copied().unwrap_or(1)
+}
+
+fn enemy_type_is_metroid(area: u8, enemy_type: u8) -> bool {
+    // `LoadTableAt977B`：`lda L977B,y / asl`，因此 `and #$20` 测的是原始字节 bit4。
+    assets::enemy_facing(area)
+        .get(usize::from(enemy_type & 63))
+        .copied()
+        .unwrap_or(0)
+        & 16
+        != 0
+}
+
+/// `DrawEnemy` 在行为侧需要保留的状态语义：
+/// 空帧 `$F7` 不触碰半径与可见标志；`place==1` 递增 chunky 计时，到 25
+/// 触发 `EnemyCompleteDeath` 并跳过本帧半径/可见性更新。
+/// 返回 `true` 表示本帧触发了 `EnemyCompleteDeath`。
+fn draw_enemy_state(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+    if slot.anim_frame == FRAME_NONE {
+        return false;
+    }
+    let frame = slot.anim_frame;
+    let frame_index = usize::from(frame & 127) + if frame & 128 != 0 { 128 } else { 0 };
+    let Some((offset, length)) = assets::enemy_frame_off(area, frame_index) else {
+        return false;
+    };
+    let frames = assets::enemy_frames(area);
+    let offset = offset as usize;
+    let control = frames.get(offset).copied().unwrap_or(0);
+    if control & 15 == 1 {
+        let next = slot.chunky_explosion_timer().wrapping_add(1);
+        slot.set_chunky_explosion_timer(next);
+        if next == 25 {
+            return true;
         }
     }
-    slot.is_hit = 0;
+    if length > 2 {
+        if let (Some(&radius_y), Some(&radius_x)) =
+            (frames.get(offset + 1), frames.get(offset + 2))
+        {
+            slot.radius_y = radius_y;
+            slot.radius_x = radius_x;
+        }
+    }
+    slot.behavior.visible = is_object_visible(
+        slot.x,
+        slot.y,
+        slot.radius_x,
+        slot.name_table_page,
+        ctx.name_table_control,
+        ctx.scroll_direction,
+        ctx.scroll_x,
+        ctx.scroll_y,
+    );
+    false
+}
+
+fn no_move_no_anim(
+    pool: &mut EnemyPool,
+    slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
+    preserve_is_hit: bool,
+) -> Result<(), EnemyRunError> {
+    let area = ctx.area;
+    let completed = if pool.enemies[slot_id].status != 0 {
+        draw_enemy_state(area, &mut pool.enemies[slot_id], ctx)
+    } else {
+        false
+    };
+    if completed {
+        complete_enemy_death(pool, slot_id, ctx, player)?;
+    }
+    let slot = &mut pool.enemies[slot_id];
+    if !preserve_is_hit {
+        slot.is_hit = 0;
+    }
     slot.weapon_action = 0;
+    Ok(())
 }
 
 fn finish_tail(
-    area: u8,
-    slot: &mut EnemySlot,
+    pool: &mut EnemyPool,
+    slot_id: usize,
     ctx: &EnemyFrameContext<'_>,
-    slot_id: u8,
+    player: &mut Player,
     tail: CommonTail,
     active_delay: u8,
     resting_delay: u8,
 ) -> Result<(), EnemyRunError> {
+    let area = ctx.area;
     match tail {
-        CommonTail::NoMoveNoAnim => {
-            no_move_no_anim(slot, ctx);
-            Ok(())
-        }
+        CommonTail::NoMoveNoAnim => no_move_no_anim(pool, slot_id, ctx, player, false),
         CommonTail::NoMove => {
-            advance_enemy_animation(area, slot, resting_delay, slot_id)?;
-            no_move_no_anim(slot, ctx);
-            Ok(())
+            {
+                let slot = &mut pool.enemies[slot_id];
+                advance_enemy_animation(area, slot, resting_delay, slot_id as u8)?;
+            }
+            no_move_no_anim(pool, slot_id, ctx, player, false)
         }
         CommonTail::Full => {
-            advance_enemy_animation(area, slot, active_delay, slot_id)?;
-            if super::movement::enemy_move(area, slot, ctx)? {
-                no_move_no_anim(slot, ctx);
+            let moved = {
+                let slot = &mut pool.enemies[slot_id];
+                advance_enemy_animation(area, slot, active_delay, slot_id as u8)?;
+                super::movement::enemy_move(area, slot, ctx)?
+            };
+            if moved {
+                no_move_no_anim(pool, slot_id, ctx, player, false)?;
             }
             Ok(())
         }
@@ -80,10 +158,10 @@ fn decide_tail(pre_ai_status: u8) -> CommonTail {
 }
 
 fn finish_ai_tail(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
+    pool: &mut EnemyPool,
     slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
     pre_ai_status: u8,
     outcome: AiOutcome,
 ) -> Result<(), EnemyRunError> {
@@ -95,14 +173,297 @@ fn finish_ai_tail(
         AiTail::Full => CommonTail::Full,
     };
     finish_tail(
-        area,
-        slot,
+        pool,
+        slot_id,
         ctx,
-        slot_id as u8,
+        player,
         tail,
         outcome.active_anim_delay,
         outcome.resting_anim_delay,
     )
+}
+
+fn pickup_drop_allowed(
+    pool: &mut EnemyPool,
+    player_max_missiles: u8,
+    frame: u8,
+    l968b: u8,
+) -> bool {
+    if frame == 128 {
+        let max = pool.pickup_missile_qty_max;
+        let cur = pool.pickup_missile_qty_cur;
+        if max == cur || player_max_missiles == 0 {
+            return false;
+        }
+        pool.pickup_missile_qty_cur = cur.wrapping_add(1);
+        true
+    } else {
+        let max = pool.pickup_energy_qty_max;
+        let cur = pool.pickup_energy_qty_cur;
+        if max == cur {
+            return false;
+        }
+        pool.pickup_energy_qty_cur = cur.wrapping_add(1);
+        frame != 137 || (l968b & 1) != 0
+    }
+}
+
+fn reset_tourian_pickup_quota(pool: &mut EnemyPool) {
+    pool.pickup_missile_qty_max = 1;
+    pool.pickup_energy_qty_max = 1;
+    pool.pickup_missile_qty_cur = 0;
+    pool.pickup_energy_qty_cur = 0;
+}
+
+/// `EnemyCompleteDeath 07:DCF5`（含 `@SkipChunkyExplosion` 行为；chunky 计时由调用方决定是否跳过）。
+pub fn complete_enemy_death(
+    pool: &mut EnemyPool,
+    slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
+) -> Result<(), EnemyRunError> {
+    let area = ctx.area;
+    if area == 3 {
+        let enemy_type = pool.enemies[slot_id].enemy_type;
+        if enemy_type == 2 || enemy_type == 4 {
+            pool.enemies[slot_id].status = 0;
+            return Ok(());
+        }
+    }
+    let is_tourian = area == 3;
+    if pool.enemies[slot_id].prev_status & 64 != 0 {
+        let (sum, carry) = player.missiles.overflowing_add(75);
+        player.missiles = if carry { 255 } else { sum };
+        let (sum, carry) = player.max_missiles.overflowing_add(75);
+        player.max_missiles = if carry { 255 } else { sum };
+        if !is_tourian {
+            pool.enemies[slot_id].status = 0;
+            return Ok(());
+        }
+        reset_tourian_pickup_quota(pool);
+    }
+    let orig_type = pool.enemies[slot_id].enemy_type;
+    let l968b = assets::rom_table_968b(area_rom_window(area), orig_type);
+    let metroid = enemy_type_is_metroid(area, orig_type);
+    {
+        let slot = &mut pool.enemies[slot_id];
+        slot.enemy_type = if metroid { 32 } else { 0 };
+        slot.status = STATUS_PICKUP;
+        slot.state_timer = 96;
+    }
+    let r = ctx.rng.random_number_1;
+    if r < 16 && !is_tourian {
+        pool.enemies[slot_id].status = 0;
+        return Ok(());
+    }
+    if r < 16 {
+        reset_tourian_pickup_quota(pool);
+    }
+    let frame = PICKUP_TYPE_TABLE[usize::from(r & 7)];
+    pool.enemies[slot_id].anim_frame = frame;
+    if pickup_drop_allowed(pool, player.max_missiles, frame, l968b) {
+        return Ok(());
+    }
+    if !is_tourian {
+        pool.enemies[slot_id].status = 0;
+        return Ok(());
+    }
+    reset_tourian_pickup_quota(pool);
+    if !pickup_drop_allowed(pool, player.max_missiles, frame, l968b) {
+        // BUG-094：原版此处对“重试仍失败”无出口（无限循环）。Stage A 按旧 core/规格截断并登记
+        // docs/bug-ledger.md；不复刻挂死。
+        pool.enemies[slot_id].status = 0;
+    }
+    Ok(())
+}
+
+/// `ExplodeEnemy 07:F611`：进入 Explode、可能的 regular-beam 直接死亡、死亡动画与爆炸槽。
+/// `special_attributes_entry` 必须是命中入口保存高两位（扣到 0 时槽内字段已被 Hurt 分支改写）。
+pub fn explode_enemy(
+    pool: &mut EnemyPool,
+    slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
+    special_attributes_entry: u8,
+) -> Result<(), EnemyRunError> {
+    let area = ctx.area;
+    let old_status = pool.enemies[slot_id].status;
+    let old_enemy_type = pool.enemies[slot_id].enemy_type;
+    pool.enemies[slot_id].status = STATUS_EXPLODE;
+    if old_status != STATUS_EXPLODE {
+        pool.pending_enemy_killed
+            .push(game_domain::GameEvent::EnemyKilled {
+                enemy_type: old_enemy_type,
+            });
+    }
+    let regular_beam_skip =
+        special_attributes_entry & 64 == 0 && pool.enemies[slot_id].weapon_action < 2;
+    if regular_beam_skip {
+        complete_enemy_death(pool, slot_id, ctx, player)?;
+    }
+    {
+        let slot = &mut pool.enemies[slot_id];
+        let facing = slot.behavior.facing();
+        let death_index = (((slot.enemy_type & 31) << 1) | facing) & 31;
+        let anim = assets::enemy_death_anim(area)
+            .get(usize::from(death_index))
+            .copied()
+            .unwrap_or(0);
+        slot.reset_anim_index = anim;
+        slot.anim_index = anim;
+        slot.anim_delay = 0;
+        slot.set_chunky_explosion_timer(0);
+    }
+    if let Some(index) = pool.explosions.iter().position(|slot| slot.status == 0) {
+        let anim = assets::explosion_anim(area);
+        let quantity = if special_attributes_entry & 64 != 0 { 3 } else { 0 };
+        let (y, x, page) = {
+            let slot = &pool.enemies[slot_id];
+            (slot.y, slot.x, slot.name_table_page)
+        };
+        let slot = &mut pool.explosions[index];
+        slot.status = 1;
+        slot.reset_anim_index = anim;
+        slot.anim_index = anim;
+        slot.anim_delay = 0;
+        slot.delay = 10;
+        slot.quantity = quantity;
+        slot.y = y;
+        slot.x = x;
+        slot.name_table_page = page;
+    }
+    Ok(())
+}
+
+/// `EnemyReactToSamusProjectile 07:F4C9`（命中进入下一帧 Resting/Active/Frozen 状态时调用）。
+pub fn react_to_player_projectile(
+    pool: &mut EnemyPool,
+    slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    player: &mut Player,
+) -> Result<(), EnemyRunError> {
+    let area = ctx.area;
+    if pool.enemies[slot_id].is_hit & 32 == 0 {
+        return Ok(());
+    }
+    let enemy_type = pool.enemies[slot_id].enemy_type;
+    let status = pool.enemies[slot_id].status;
+    let weapon_action = pool.enemies[slot_id].weapon_action;
+    let special = pool.enemies[slot_id].special_attributes;
+    let metroid = enemy_type_is_metroid(area, enemy_type);
+    let miniboss = special & 64 != 0;
+    if weapon_action == WEAPON_ACTION_ICE && !miniboss && status != STATUS_FROZEN {
+        {
+            let slot = &mut pool.enemies[slot_id];
+            slot.prev_status = status;
+            slot.status = STATUS_FROZEN;
+            slot.state_timer = 64;
+        }
+        if metroid {
+            pool.enemies[slot_id].health = 5;
+            pool.metroid_latch[slot_id] = 0;
+            pool.metroid_on_samus = false;
+        }
+        return Ok(());
+    }
+    if pool.enemies[slot_id].health == 255 {
+        if !metroid {
+            let slot = &mut pool.enemies[slot_id];
+            slot.is_hit = 0;
+            slot.weapon_action = 0;
+        }
+        return Ok(());
+    }
+    if metroid && weapon_action != WEAPON_ACTION_MISSILE {
+        return Ok(());
+    }
+    {
+        let slot = &mut pool.enemies[slot_id];
+        let base = if slot.status == STATUS_FROZEN {
+            slot.prev_status
+        } else {
+            slot.status
+        };
+        slot.prev_status = base | slot.special_attributes;
+    }
+    if !miniboss
+        && !metroid
+        && (weapon_action == WEAPON_ACTION_MISSILE || weapon_action == WEAPON_ACTION_SCREW_ATTACK)
+    {
+        return explode_enemy(pool, slot_id, ctx, player, special);
+    }
+    let damage_count = {
+        let y_reg = if miniboss || metroid {
+            pool.enemies[slot_id].enemy_type
+        } else {
+            weapon_action
+        };
+        if y_reg == WEAPON_ACTION_WAVE {
+            2
+        } else if miniboss && weapon_action == WEAPON_ACTION_MISSILE {
+            4
+        } else {
+            1
+        }
+    };
+    {
+        let slot = &mut pool.enemies[slot_id];
+        slot.status = STATUS_HURT;
+        slot.special_attributes = if miniboss { 3 } else { 10 };
+        for _ in 0..damage_count {
+            slot.health = slot.health.wrapping_sub(1);
+            if slot.health == 0 {
+                break;
+            }
+        }
+    }
+    if pool.enemies[slot_id].health == 0 {
+        explode_enemy(pool, slot_id, ctx, player, special)
+    } else {
+        Ok(())
+    }
+}
+
+fn run_ai_for_slot(
+    pool: &mut EnemyPool,
+    slot_id: usize,
+    ctx: &EnemyFrameContext<'_>,
+    pre_ai_status: u8,
+    player: &mut Player,
+) -> Result<AiOutcome, EnemyRunError> {
+    let post_react_status = pool.enemies[slot_id].status;
+    let outcome = {
+        let EnemyPool {
+            enemies,
+            enemy_projectiles,
+            skree_projectiles,
+            metroid_latch,
+            metroid_on_samus,
+            ..
+        } = pool;
+        run_ai(
+            ctx.area,
+            &mut enemies[slot_id],
+            ctx,
+            slot_id,
+            pre_ai_status,
+            skree_projectiles,
+            enemy_projectiles,
+            metroid_latch,
+            metroid_on_samus,
+            player,
+        )
+    };
+    match outcome {
+        Ok(outcome) => Ok(outcome),
+        // CompleteDeath 会把 type 改写为 0/$20；$20 的 AI 表下标在旧核心中为 Null（no-op）。
+        Err(EnemyRunError::InvalidType(_))
+            if post_react_status == 0 || post_react_status == STATUS_PICKUP =>
+        {
+            Ok(AiOutcome::skip())
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn force_speed_x_axis(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, attribs: u8, area: u8) {
@@ -301,93 +662,59 @@ pub fn update_slot(
     player: &mut Player,
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
-    let EnemyPool {
-        enemies,
-        enemy_projectiles,
-        skree_projectiles,
-        metroid_latch,
-        metroid_on_samus,
-        ..
-    } = pool;
-    let slot = &mut enemies[slot_id];
     match pre_ai_status {
         0 => Ok(()),
         1 => {
-            if !slot.behavior.half_rate_skip {
-                slot.jump_displacement = 0;
-                slot.set_speed_subpixel_y(0);
-                slot.movement_pattern = 0;
-                force_speed(area, slot, ctx);
-                distance_threshold(area, slot, ctx);
-                init_resting_anim_index(area, slot);
-                update_contact_response(area, slot);
-                if slot.delay != 0 {
-                    try_becoming_active(area, slot, ctx)?;
-                }
-            }
-            let outcome = run_ai(
-                area,
-                slot,
-                ctx,
-                slot_id,
-                pre_ai_status,
-                skree_projectiles,
-                enemy_projectiles,
-                metroid_latch,
-                metroid_on_samus,
-                player,
-            )?;
-            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
-        }
-        2 => {
-            if !slot.behavior.half_rate_skip {
-                if slot.behavior.rest_requested {
-                    let t = usize::from(slot.enemy_type);
-                    slot.delay = assets::enemy_init_delay(area)[t];
-                    slot.status = slot.status.wrapping_sub(1);
-                } else {
+            {
+                let slot = &mut pool.enemies[slot_id];
+                if !slot.behavior.half_rate_skip {
+                    slot.jump_displacement = 0;
+                    slot.set_speed_subpixel_y(0);
+                    slot.movement_pattern = 0;
                     force_speed(area, slot, ctx);
                     distance_threshold(area, slot, ctx);
-                    remove_if_in_lava(slot, ctx);
+                    init_resting_anim_index(area, slot);
+                    update_contact_response(area, slot);
+                    if slot.delay != 0 {
+                        try_becoming_active(area, slot, ctx)?;
+                    }
                 }
             }
-            let outcome = run_ai(
-                area,
-                slot,
-                ctx,
-                slot_id,
-                pre_ai_status,
-                skree_projectiles,
-                enemy_projectiles,
-                metroid_latch,
-                metroid_on_samus,
-                player,
-            )?;
-            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
+            react_to_player_projectile(pool, slot_id, ctx, player)?;
+            let outcome = run_ai_for_slot(pool, slot_id, ctx, pre_ai_status, player)?;
+            finish_ai_tail(pool, slot_id, ctx, player, pre_ai_status, outcome)
+        }
+        2 => {
+            {
+                let slot = &mut pool.enemies[slot_id];
+                if !slot.behavior.half_rate_skip {
+                    if slot.behavior.rest_requested {
+                        let t = usize::from(slot.enemy_type);
+                        slot.delay = assets::enemy_init_delay(area)[t];
+                        slot.status = slot.status.wrapping_sub(1);
+                    } else {
+                        force_speed(area, slot, ctx);
+                        distance_threshold(area, slot, ctx);
+                        remove_if_in_lava(slot, ctx);
+                    }
+                }
+            }
+            react_to_player_projectile(pool, slot_id, ctx, player)?;
+            let outcome = run_ai_for_slot(pool, slot_id, ctx, pre_ai_status, player)?;
+            finish_ai_tail(pool, slot_id, ctx, player, pre_ai_status, outcome)
         }
         3 => {
-            let outcome = run_ai(
-                area,
-                slot,
-                ctx,
-                slot_id,
-                pre_ai_status,
-                skree_projectiles,
-                enemy_projectiles,
-                metroid_latch,
-                metroid_on_samus,
-                player,
-            )?;
-            finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
+            let outcome = run_ai_for_slot(pool, slot_id, ctx, pre_ai_status, player)?;
+            finish_ai_tail(pool, slot_id, ctx, player, pre_ai_status, outcome)
         }
         4 => {
-            // Task 6 note: once Frozen calls React, React may set status to Explode.
-            // Asm passes A = status (3) as the active animation delay in that path;
-            // unify that delay source when React is wired in Task 6.
-            if slot.status == 3 {
-                finish_tail(area, slot, ctx, slot_id as u8, CommonTail::Full, 0, 0)
+            react_to_player_projectile(pool, slot_id, ctx, player)?;
+            if pool.enemies[slot_id].status == STATUS_EXPLODE {
+                // asm `cmp #EnemyStatus_Explode` 的 A 随后被 UpdateEnemyAnim 用作 delay（3）。
+                finish_tail(pool, slot_id, ctx, player, CommonTail::Full, 3, 0)
             } else {
                 if ctx.frame_count & 7 == 0 {
+                    let slot = &mut pool.enemies[slot_id];
                     let next = slot.state_timer.wrapping_sub(1);
                     slot.state_timer = next;
                     if next == 0 {
@@ -397,55 +724,43 @@ pub fn update_slot(
                         slot.state_timer = assets::enemy_force_speed_delay(area)[t];
                     }
                 }
-                finish_tail(
-                    area,
-                    slot,
-                    ctx,
-                    slot_id as u8,
-                    CommonTail::NoMoveNoAnim,
-                    0,
-                    0,
-                )
+                finish_tail(pool, slot_id, ctx, player, CommonTail::NoMoveNoAnim, 0, 0)
             }
         }
         5 => {
             if ctx.frame_count & 3 == 0 {
+                let slot = &mut pool.enemies[slot_id];
                 let next = slot.state_timer.wrapping_sub(1);
                 slot.state_timer = next;
                 if next == 0 {
                     slot.status = 0;
                 }
             }
-            finish_tail(
-                area,
-                slot,
-                ctx,
-                slot_id as u8,
-                CommonTail::NoMoveNoAnim,
-                0,
-                0,
-            )
+            // S3 只倒计时/移除；不实现 $_24 接触奖励，且保留 is_hit。
+            no_move_no_anim(pool, slot_id, ctx, player, true)
         }
         6 => {
-            let next = slot.special_attributes.wrapping_sub(1);
-            slot.special_attributes = next;
-            if next == 0 {
-                let prev = slot.prev_status;
-                slot.special_attributes = prev & 192;
-                slot.status = prev & 63;
+            let mut metroid_refreeze = false;
+            {
+                let slot = &mut pool.enemies[slot_id];
+                let next = slot.special_attributes.wrapping_sub(1);
+                slot.special_attributes = next;
+                if next == 0 {
+                    let prev = slot.prev_status;
+                    slot.special_attributes = prev & 192;
+                    slot.status = prev & 63;
+                    metroid_refreeze = enemy_type_is_metroid(area, slot.enemy_type);
+                }
             }
-            finish_tail(
-                area,
-                slot,
-                ctx,
-                slot_id as u8,
-                CommonTail::NoMoveNoAnim,
-                0,
-                0,
-            )
+            if metroid_refreeze {
+                let status_now = pool.enemies[slot_id].status;
+                pool.enemies[slot_id].prev_status = status_now;
+                pool.enemies[slot_id].status = STATUS_FROZEN;
+            }
+            finish_tail(pool, slot_id, ctx, player, CommonTail::NoMoveNoAnim, 0, 0)
         }
         _ => {
-            slot.status = 0;
+            pool.enemies[slot_id].status = 0;
             Ok(())
         }
     }
@@ -454,7 +769,7 @@ pub fn update_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enemies::state::{EnemySlot, RngState};
+    use crate::enemies::state::{EnemyBehavior, EnemySlot, RngState};
     use crate::room::RoomState;
     use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
@@ -657,18 +972,21 @@ mod tests {
             ..EnemyBehavior::default()
         }; // currently "visible", but offscreen must clear
         slot.is_hit = 3;
-        super::no_move_no_anim(&mut slot, &c);
-        assert!(!slot.behavior.visible, "offscreen clears visibility");
-        assert_eq!(slot.is_hit, 0);
-        slot.behavior = EnemyBehavior {
+        let mut pool = EnemyPool::new();
+        pool.enemies[0] = slot;
+        let mut player = crate::player::Player::new_ready();
+        super::no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
+        assert!(!pool.enemies[0].behavior.visible, "offscreen clears visibility");
+        assert_eq!(pool.enemies[0].is_hit, 0);
+        pool.enemies[0].behavior = EnemyBehavior {
             visible: true,
             ..EnemyBehavior::default()
         };
-        slot.anim_frame = 247;
-        slot.is_hit = 3;
-        super::no_move_no_anim(&mut slot, &c);
-        assert!(slot.behavior.visible, "247 keeps visibility untouched");
-        assert_eq!(slot.is_hit, 0);
+        pool.enemies[0].anim_frame = 247;
+        pool.enemies[0].is_hit = 3;
+        super::no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
+        assert!(pool.enemies[0].behavior.visible, "247 keeps visibility untouched");
+        assert_eq!(pool.enemies[0].is_hit, 0);
     }
 
     #[test]
@@ -681,18 +999,19 @@ mod tests {
         let ty = (0..16u8)
             .find(|t| active[usize::from(*t) * 2] != 255)
             .expect("valid active anim");
-        let mut slot = EnemySlot::default();
-        slot.enemy_type = ty;
-        slot.anim_index = 0;
-        slot.anim_delay = 0;
-        super::finish_tail(0, &mut slot, &c, 0, CommonTail::NoMove, 7, 3).unwrap();
-        assert_eq!(slot.anim_delay, 3, "NoMove uses resting delay");
+        let mut pool = EnemyPool::new();
+        pool.enemies[0].enemy_type = ty;
+        pool.enemies[0].anim_index = 0;
+        pool.enemies[0].anim_delay = 0;
+        let mut player = crate::player::Player::new_ready();
+        super::finish_tail(&mut pool, 0, &c, &mut player, CommonTail::NoMove, 7, 3).unwrap();
+        assert_eq!(pool.enemies[0].anim_delay, 3, "NoMove uses resting delay");
         // Active Full tail: reset with a valid active frame and delay 0
-        slot.anim_index = assets::enemy_active_anim(0)[usize::from(ty) * 2] as u8;
-        slot.anim_delay = 0;
-        slot.status = 2;
-        super::finish_tail(0, &mut slot, &c, 0, CommonTail::Full, 7, 3).unwrap();
-        assert_eq!(slot.anim_delay, 7, "Full uses active delay");
+        pool.enemies[0].anim_index = assets::enemy_active_anim(0)[usize::from(ty) * 2] as u8;
+        pool.enemies[0].anim_delay = 0;
+        pool.enemies[0].status = 2;
+        super::finish_tail(&mut pool, 0, &c, &mut player, CommonTail::Full, 7, 3).unwrap();
+        assert_eq!(pool.enemies[0].anim_delay, 7, "Full uses active delay");
     }
 
     #[test]
@@ -956,5 +1275,387 @@ mod tests {
         assert_eq!(pool.enemies[4].status, 1);
         assert_eq!(pool.enemies[5].status, 1);
         assert_eq!(pool.enemies[0].status, 0);
+    }
+
+    fn non_metroid_type(area: u8) -> u8 {
+        let facing = assets::enemy_facing(area);
+        (0..64u8)
+            .find(|&t| {
+                facing[usize::from(t)] & 16 == 0 && !(area == 3 && (t == 2 || t == 4))
+            })
+            .expect("test area needs a non-metroid type")
+    }
+
+    fn task6_slot(pool: &mut EnemyPool, slot_id: usize, status: u8, enemy_type: u8, health: u8) {
+        let slot = &mut pool.enemies[slot_id];
+        slot.status = status;
+        slot.enemy_type = enemy_type;
+        slot.health = health;
+        slot.anim_frame = FRAME_NONE;
+        slot.reset_anim_index = 0;
+        slot.anim_index = 0;
+        slot.anim_delay = 0;
+        slot.prev_status = 0;
+        slot.special_attributes = 0;
+        slot.is_hit = 0;
+        slot.weapon_action = 0;
+        slot.x = 44;
+        slot.y = 33;
+        slot.name_table_page = 0;
+        slot.behavior = EnemyBehavior {
+            visible: false,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
+    }
+
+    #[test]
+    fn task6_ice_freezes_then_frozen_timer_restores_status() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 5);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = WEAPON_ACTION_ICE;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_FROZEN);
+        assert_eq!(pool.enemies[0].prev_status, 2);
+        assert_eq!(pool.enemies[0].state_timer, 64);
+        assert_eq!(pool.enemies[0].health, 5);
+        pool.enemies[0].is_hit = 0;
+        pool.enemies[0].weapon_action = 0;
+        let expected_delay = assets::enemy_force_speed_delay(2)[usize::from(ty & 15)];
+        for step in 0..64u8 {
+            c.frame_count = step.wrapping_mul(8);
+            update_slot(&mut pool, 0, &c, STATUS_FROZEN, &mut player).unwrap();
+        }
+        assert_eq!(pool.enemies[0].status, 2);
+        assert_eq!(pool.enemies[0].state_timer, expected_delay);
+    }
+
+    #[test]
+    fn task6_metroid_rejects_non_missile_and_ice_clears_latch() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 3;
+        let facing = assets::enemy_facing(3);
+        let ty = (0..64u8)
+            .find(|&t| facing[usize::from(t)] & 16 != 0)
+            .expect("tourian metroid type");
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 5);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, 2);
+        assert_eq!(pool.enemies[0].health, 5);
+        assert_eq!(pool.enemies[0].is_hit, 32);
+        pool.enemies[0].weapon_action = WEAPON_ACTION_ICE;
+        pool.metroid_latch[0] = 9;
+        pool.metroid_on_samus = true;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_FROZEN);
+        assert_eq!(pool.enemies[0].prev_status, 2);
+        assert_eq!(pool.enemies[0].health, 5);
+        assert_eq!(pool.metroid_latch[0], 0);
+        assert!(!pool.metroid_on_samus);
+    }
+
+    #[test]
+    fn task6_normal_beam_hurt_0a_restores_after_ten_ticks() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 3);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_HURT);
+        assert_eq!(pool.enemies[0].special_attributes, 10);
+        assert_eq!(pool.enemies[0].prev_status, 2);
+        assert_eq!(pool.enemies[0].health, 2);
+        for _ in 0..10 {
+            update_slot(&mut pool, 0, &c, STATUS_HURT, &mut player).unwrap();
+        }
+        assert_eq!(pool.enemies[0].status, 2);
+        assert_eq!(pool.enemies[0].special_attributes, 0);
+        assert_eq!(pool.enemies[0].health, 2);
+    }
+
+    #[test]
+    fn task6_wave_and_miniboss_missile_damage_counts() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 5);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = WEAPON_ACTION_WAVE;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].health, 3, "wave beam hurts 2");
+        assert_eq!(pool.enemies[0].special_attributes, 10);
+
+        task6_slot(&mut pool, 0, 2, ty, 10);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = WEAPON_ACTION_MISSILE;
+        pool.enemies[0].special_attributes = 64;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_HURT);
+        assert_eq!(pool.enemies[0].health, 6, "miniboss missile hurts 4");
+        assert_eq!(pool.enemies[0].special_attributes, 3);
+        assert_eq!(pool.enemies[0].prev_status, 2 | 64);
+    }
+
+    #[test]
+    fn task6_missile_explode_emits_enemy_killed_and_writes_explosion_slot() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 3);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = WEAPON_ACTION_MISSILE;
+        pool.enemies[0].behavior.facing_left = true;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
+        assert_eq!(
+            pool.pending_enemy_killed,
+            vec![game_domain::GameEvent::EnemyKilled { enemy_type: ty }]
+        );
+        let facing = pool.enemies[0].behavior.facing();
+        let expected = assets::enemy_death_anim(2)
+            [(((ty & 31) as usize) << 1 | usize::from(facing)) & 31];
+        assert_eq!(pool.enemies[0].anim_index, expected);
+        assert_eq!(pool.enemies[0].reset_anim_index, expected);
+        assert_eq!(pool.enemies[0].anim_delay, 0);
+        assert_eq!(pool.enemies[0].chunky_explosion_timer(), 0);
+        let explosion = pool.explosions[0];
+        assert_eq!(explosion.status, 1);
+        assert_eq!(explosion.delay, 10);
+        assert_eq!(explosion.quantity, 0);
+        assert_eq!(explosion.anim_index, assets::explosion_anim(2));
+        assert_eq!(explosion.y, 33);
+        assert_eq!(explosion.x, 44);
+    }
+
+    #[test]
+    fn task6_regular_beam_skip_chunky_still_writes_anim_and_pickup() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.enemies[0].weapon_action = 1;
+        pool.enemies[0].prev_status = 0;
+        pool.pickup_energy_qty_max = 10;
+        c.rng.random_number_1 = 17;
+        explode_enemy(&mut pool, 0, &c, &mut player, 0).unwrap();
+        // r&7=1 → 129 小能量；配额允许 → Pickup，type 被覆盖为 0。
+        assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
+        assert_eq!(pool.enemies[0].enemy_type, 0);
+        assert_eq!(pool.enemies[0].anim_frame, 129);
+        assert_eq!(pool.enemies[0].state_timer, 96);
+        assert_eq!(pool.pickup_energy_qty_cur, 1);
+        let facing = pool.enemies[0].behavior.facing();
+        let expected_death = assets::enemy_death_anim(2)[usize::from(facing) & 31];
+        assert_eq!(pool.enemies[0].anim_index, expected_death);
+        assert_eq!(pool.explosions[0].status, 1);
+        assert_eq!(
+            pool.pending_enemy_killed,
+            vec![game_domain::GameEvent::EnemyKilled { enemy_type: ty }]
+        );
+    }
+
+    #[test]
+    fn task6_complete_death_rng_and_quota_paths() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        // r < 16：非 Tourian 直接移除，不消耗配额。
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        c.rng.random_number_1 = 5;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, 0);
+        // 导弹配额成功路径。
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.pickup_missile_qty_max = 5;
+        pool.pickup_missile_qty_cur = 0;
+        player.max_missiles = 10;
+        c.rng.random_number_1 = 16;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
+        assert_eq!(pool.enemies[0].anim_frame, 128);
+        assert_eq!(pool.pickup_missile_qty_cur, 1);
+        // 大能量需要 L968B bit0=1；bit0=0 失败且 cur 已递增。
+        let rom_window = area_rom_window(2);
+        let bad = (0..64u8)
+            .find(|&t| {
+                let facing = assets::enemy_facing(2);
+                facing[usize::from(t)] & 16 == 0
+                    && assets::rom_table_968b(rom_window, t) & 1 == 0
+            })
+            .expect("area needs a non-metroid type without l968b bit0");
+        task6_slot(&mut pool, 0, 2, bad, 0);
+        pool.pickup_energy_qty_max = 5;
+        pool.pickup_energy_qty_cur = 0;
+        c.rng.random_number_1 = 18; // r&7=2 → 137 大能量
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, 0);
+        assert_eq!(pool.pickup_energy_qty_cur, 1);
+    }
+
+    #[test]
+    fn task6_miniboss_complete_death_adds_75_missiles_cap() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.enemies[0].prev_status = 64;
+        player.missiles = 200;
+        player.max_missiles = 200;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(player.missiles, 255);
+        assert_eq!(player.max_missiles, 255);
+        assert_eq!(pool.enemies[0].status, 0);
+    }
+
+    #[test]
+    fn task6_tourian_pickup_retry_is_bounded_when_max_missiles_zero() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 3;
+        let ty = non_metroid_type(3);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        player.max_missiles = 0;
+        pool.pickup_missile_qty_max = 0;
+        pool.pickup_missile_qty_cur = 0;
+        c.rng.random_number_1 = 16; // 导弹 128
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, 0);
+        assert_eq!(pool.pickup_missile_qty_max, 1);
+        assert_eq!(pool.pickup_missile_qty_cur, 0);
+    }
+
+    #[test]
+    fn task6_pickup_countdown_keeps_is_hit_without_reward() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.missiles = 5;
+        player.health.energy = 300;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].state_timer = 8;
+        pool.enemies[0].is_hit = 32;
+        for step in 0..8u8 {
+            c.frame_count = step * 4;
+            update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        }
+        assert_eq!(pool.enemies[0].status, 0);
+        assert_eq!(pool.enemies[0].is_hit, 32);
+        assert_eq!(player.missiles, 5);
+        assert_eq!(player.health.energy, 300);
+    }
+
+    #[test]
+    fn task6_frozen_react_to_explode_uses_full_tail_delay_three() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, STATUS_FROZEN, ty, 3);
+        pool.enemies[0].prev_status = 2;
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = WEAPON_ACTION_MISSILE;
+        update_slot(&mut pool, 0, &c, STATUS_FROZEN, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
+        assert_eq!(pool.enemies[0].anim_delay, 3);
+        assert_eq!(pool.pending_enemy_killed.len(), 1);
+    }
+
+    #[test]
+    fn task6_draw_enemy_chunky_25_completes_death() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let frames = assets::enemy_frames(2);
+        let frame = (0..=255u8)
+            .find(|&f| {
+                let index = usize::from(f & 127) + if f & 128 != 0 { 128 } else { 0 };
+                assets::enemy_frame_off(2, index)
+                    .and_then(|(off, len)| {
+                        (len > 0).then(|| frames.get(off as usize).copied().unwrap_or(0))
+                    })
+                    .map(|ctrl| ctrl & 15 == 1)
+                    .unwrap_or(false)
+            })
+            .expect("area needs a place==1 enemy frame");
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.enemies[0].anim_frame = frame;
+        pool.pickup_energy_qty_max = 10;
+        pool.pickup_energy_qty_cur = 0;
+        c.rng.random_number_1 = 17;
+        for expected in 1..=25u8 {
+            no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
+            assert_eq!(pool.enemies[0].chunky_explosion_timer(), expected);
+            if expected < 25 {
+                assert_eq!(pool.enemies[0].status, 2);
+            }
+        }
+        assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
+        assert_eq!(pool.enemies[0].anim_frame, 129);
+        assert_eq!(pool.enemies[0].state_timer, 96);
     }
 }

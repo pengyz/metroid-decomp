@@ -77,6 +77,16 @@ pub struct EnemyPool {
     pub metroid_latch: [u8; ENEMY_SLOT_COUNT],
     /// 原版 `MetroidOnSamus` 标志。
     pub metroid_on_samus: bool,
+    /// 本房导弹掉落配额上限（`MissilePickupQtyMax $93`）。
+    pub pickup_missile_qty_max: u8,
+    /// 本房导弹掉落配额当前值（`MissilePickupQtyCur $95`）。
+    pub pickup_missile_qty_cur: u8,
+    /// 本房能量掉落配额上限（`EnergyPickupQtyMax $94`）。
+    pub pickup_energy_qty_max: u8,
+    /// 本房能量掉落配额当前值（`EnergyPickupQtyCur $96`）。
+    pub pickup_energy_qty_cur: u8,
+    /// 待 `Task 7` 映射/排出的内部 `enemy_killed` 事件。
+    pub pending_enemy_killed: Vec<game_domain::GameEvent>,
 }
 
 impl Default for EnemyPool {
@@ -105,6 +115,11 @@ impl EnemyPool {
             }; PIPE_BUG_HOLE_SLOT_COUNT],
             metroid_latch: [0; ENEMY_SLOT_COUNT],
             metroid_on_samus: false,
+            pickup_missile_qty_max: 0,
+            pickup_missile_qty_cur: 0,
+            pickup_energy_qty_max: 0,
+            pickup_energy_qty_cur: 0,
+            pending_enemy_killed: Vec::new(),
         }
     }
 

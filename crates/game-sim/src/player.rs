@@ -1060,6 +1060,27 @@ impl Player {
         events
     }
 
+    /// `KnockSamusBackIfCollided 07:F311` 的无 HP 伤害击退（炸弹/门碰撞）。
+    ///
+    /// 旧链写 `SamusHurt=$E0` 与 `Samus.isHit` 方向位；这里直接复用 `CheckHealthStatus`
+    /// 的受击面语义：50 帧无敌、上抛初速、垂直加速度，以及当 `dist_x!=0` 时的
+    /// 水平击退方向。`SamusKnockbackIsBomb` 为 0（同列）时只做垂直击退。
+    pub fn apply_bomb_knockback(&mut self, horizontal: bool, from_left: bool) {
+        self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
+        self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
+        self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+        self.knockback_dir = if horizontal {
+            Some(if from_left {
+                Facing::Right
+            } else {
+                Facing::Left
+            })
+        } else {
+            None
+        };
+        self.knockback_flicker = false;
+    }
+
     // ---- 物理 ----
 
     fn step_physics(&mut self, held: &Buttons, layout: &RoomLayout) {

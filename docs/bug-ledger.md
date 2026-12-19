@@ -140,3 +140,20 @@
 - Stage A 保留理由（D4）：原版停顿本身存在，Rust 只是落帧模型不同；差异是时序/相位，不是新增行为；
   修复需显式 `LoadKind` 或房号特判（属 Stage B 设计），Stage A 以对拍报告引用本编号解释该窗差异。
 - 登记：2026-12-12 / #544（Human 定「已知偏差」）。
+
+## BUG-094：Tourian 房间掉落配额失败时原版 `LDD5B` 用同一随机数无界重试（Stage A 有界守卫保留）
+
+- 现象：`EnemyCompleteDeath` 的 `LDD5B` 在 `InArea == Tourian`（`$13`）时把
+  `MissilePickupQtyMax/Cur`、`EnergyPickupQtyMax/Cur` 复位为 `1/0`，并用同一
+  `RandomNumber1` 重新进入 `LDD30`（`prg7_engine.asm:5995-6016`）。若该随机值对应
+  的掉落类型仍无法通过配额/能力门（例如导弹落但 `MaxMissiles == 0`，或大能量落但
+  `L968B[type] & 1 == 0`），原版会再次走 `LDD5B`，形成无界循环。
+- 定性：原版 1986 ROM 的呼吸边界；非新内核引入。
+- 复现：Tourian 区（area=3）非 type2/4 敌人死亡，`rng.random_number_1 = 0x10`（导弹 0x80），
+  `player.max_missiles = 0`，见 `crates/game-sim/src/enemies/common.rs`
+  `task6_tourian_pickup_retry_is_bounded_when_max_missiles_zero`。
+- 影响：仅 Tourian 掉落配额已满/能力门拒收时的重试路径；正常房间与 S3 行为不受影响。
+- 处理：Stage A 保真登记（D4），新内核 `complete_enemy_death` 在同 RNG 重试一次后仍失败时
+  按 remove（`status = 0`）结束，避免真实循环；代码处引用 BUG-094。Stage B 若改为可玩性
+  修复，应改为确定性重采样或直接无掉落。
+- 登记：2026-12-19 / stage3 Task6

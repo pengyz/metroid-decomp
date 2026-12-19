@@ -3,7 +3,7 @@
 use game_data::assets;
 
 use super::state::{
-    ContactResponse, EnemyBehavior, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot,
+    ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot,
     PipeBugHoleSlot, SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
     SKREE_PROJECTILE_SLOT_COUNT,
 };
@@ -63,6 +63,11 @@ impl EnemyPool {
         self.mellow_handler = MellowHandlerSlot::default();
         self.metroid_latch = [0; super::ENEMY_SLOT_COUNT];
         self.metroid_on_samus = false;
+        self.pickup_missile_qty_max = 0;
+        self.pickup_missile_qty_cur = 0;
+        self.pickup_energy_qty_max = 0;
+        self.pickup_energy_qty_cur = 0;
+        self.pending_enemy_killed.clear();
     }
 
     /// 房间对象 type1 记录的敌人初始化（`LoadEnemy`）。
@@ -161,6 +166,7 @@ pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemies::state::EnemyBehavior;
     use crate::enemies::visibility::is_object_visible;
     use crate::room::RoomEnemyRecord;
     use game_domain::{RoomCell, RoomLayout, ScrollDirection};

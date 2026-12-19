@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod collision;
 pub mod content;
 pub mod door;
 pub mod elevator;
