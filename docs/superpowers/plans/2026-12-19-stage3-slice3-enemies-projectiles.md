@@ -135,14 +135,14 @@
 
 **Interfaces / 相位:**
 - Sim 新增 `enemies: EnemyPool`、`rng: RngState`；`Sim::tick` 正常路径按 §4.1：① UpdateAllEnemies → ② weapons.update_projectiles → ③ player tick → ⑤ elevators（S2 既有）→ ⑦ explosions → ⑧ mellows → ⑨ enemy projectiles → ⑩ skree projectiles（内含碰撞）→ ⑪/⑫ 门进入/doors（既有 S2 顺序）→ ⑬ tile blasts（既有 destroy 应用）→ ⑭ `resolve_collisions` → ⑮ HUD 语义（既有）→ ⑯ pipe_bug_holes → ⑰ missile toggle（既有）→ ⑱/⑲ S4/S5 no-op 边界 → 事件/scroll/load 收尾。S2 载房窗冻结/输入锁/滚动交错语义不变；窗口冻结期间不推进敌人/RNG。
-- 进房（`finish_room_load`/房间切换同相位）调用 `enemy_pool.clear_for_room()` 与 `load_room_enemies(room, area, ...)`/`load_pipe_bug_holes`；`$0400` 本体残留保留。
+- 进房（`finish_room_load`/房间切换同相位）调用 `enemy_pool.clear_for_room()` 与 `load_room_records(enemies, pipe_bug_holes, ...)`（按新加载记录重载；`load_room_enemies`/`load_pipe_bug_holes` 保留）；`$0400` 本体残留保留，Pickup 配额保留并在门入场/开局初始化。
 - RNG 每帧按原版相位步进一次；与敌人 AI/掉落共享同一 `RngState`；测试锁定初值，候选探针帧（f1231 RandomNumber1&7=6）待 Task 9 oracle 复测后回引证据。
 - `Sim` 访问器供 contract：`enemy_slots`/`enemy_projectile_slots`/`enemy_explosions`/`enemy_skree_projectiles`/`enemy_mellows`/`enemy_pipe_bug_holes`；`Sim::tick` 产生 `GameEvent::EnemyKilled`/现有 `PlayerDamaged` 等。
 
 **Task 7 步骤:**
-- [ ] 失败测试：初始房在正确 frame 生成 Crawler/Skree；room load 清槽且清 En 残留规则；相位单测（敌人在武器前更新、碰撞在门/玩家之后、Skree 内碰撞、冻结窗不推进）；RNG 帧序列；事件映射 `enemy_killed`。
-- [ ] 接入 Sim；保持 S2 13 T2/旧 22 body 的现有读数（在 Task9 场景前先跑已有 S1/S2 回归）。
-- [ ] `cargo test` 全 workspace；`python3 gates/cli.py check`；`v-stage3-task7` pass；提交并合并 master。
+- [x] 失败测试：初始房在正确 frame 生成 Crawler/Skree；room load 清槽且清 En 残留规则；相位单测（敌人在武器前更新、碰撞在门/玩家之后、Skree 内碰撞、冻结窗不推进）；RNG 帧序列；事件映射 `enemy_killed`。
+- [x] 接入 Sim；保持 S2 13 T2/旧 22 body 的现有读数（在 Task9 场景前先跑已有 S1/S2 回归）。
+- [x] `cargo test` 全 workspace；`python3 gates/cli.py check`；`v-stage3-task7` pass；提交并合并 master（658b7909 + verifier 修复 96cb9273/17b3abd7，`v-stage3-task7` 第三轮复核 pass）。
 
 ### Task 8: 契约六字段、采集地址、modern observer 与 mapping 重采
 
