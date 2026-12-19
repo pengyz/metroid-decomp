@@ -178,7 +178,7 @@
 **Task 9 步骤:**
 - [x] 先创建四个 case 与 scenarios 条目，用 `tools/contract/run.py` 抓 oracle 与 modern（3 runs）；核对精确检查点/事件/字段；任何与上列候选探针值不符时以 oracle 重测并更新 finding、不静默改阈值。（4 个 case/scenarios 已建，check 通过 32 字段/15 事件/29 场景；oracle 实测 f1231 Pickup、f1006/f1086 伤害、f1719/f1769 伤害，修正检查点：activate 1202/1203/1213/1232/1233、death 1203/1213/1230/1231/1240、touch 1718/1719/1768/1769、skree 1005/1086/1088/1089；报告 `analysis/contract/...`。）
 - [x] 跑现有 S1/S2 13 T2、旧 22 房间 body（`run.py` 复采/比对脚本）、`python3 gates/cli.py l4`、`gates/cli.py check`；记录命令与日志路径。（13 T2 `--kernel modern --runs 3 --skip-oracle` 全部 pass(match)，日志 `/tmp/task9-t2-13.log`；25/25 既有 oracle body 与 Task8 备份逐字节相同；`l4` PASS（FCEUX 判定腿 172 格可跑）；`gates check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`pytest tools/tests/test_contract_*.py` 127 passed；`cargo test --workspace` 1969 passed/0 failed/1 ignored。）
-- [x] 写 findings（场景矩阵、输入、检查点、字段覆盖、实测值、缺口、旧 core 差异、证据指针）；`v-stage3-task9` pass；提交并合并 master。（`docs/findings/stage3-slice3-enemies-projectiles.md` 已写：activate-kill/skree-mellow pass(match)；death-drop RNG 主循环等待相位与 touch 门装载窗 1 tick 偏移按新验收范式登记为已知时序偏差，不宣称 4/4 pass；`BUG-095` 已登记并回填 `sim.rs`；测试断言更新 29 场景并补 S3 manifest 检查。`v-stage3-task9` 与提交合并见 Task9 收口记录。）
+- [x] 写 findings（场景矩阵、输入、检查点、字段覆盖、实测值、缺口、旧 core 差异、证据指针）；`v-stage3-task9` pass；提交并合并 master。（`docs/findings/stage3-slice3-enemies-projectiles.md` 已写：activate-kill/skree-mellow pass(match)；death-drop RNG 主循环等待相位与 touch 门装载窗 1 tick 偏移按新验收范式登记为已知时序偏差，不宣称 4/4 pass；`BUG-095` 已登记并回填 `sim.rs`；测试断言更新 29 场景并补 S3 manifest 检查。独立只读复核 `v-stage3-task9` verdict=pass（抽检；复核代码/证据/门禁/4 个 modern 场景与 findings 一致，无阻断）；实施提交 `d8f4c227`，已 ff-only 合并 master `56d5997b..d8f4c227`。）
 
 ### Task 10: S3 出口复核与收口
 
