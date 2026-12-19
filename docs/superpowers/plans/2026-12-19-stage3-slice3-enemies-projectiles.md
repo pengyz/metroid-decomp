@@ -111,9 +111,9 @@
 **Interfaces / 规则:** `Swooper00/01`（类型切换/扑落/加速/动画）、`Multiviola`、`Dragon`（Resting y=$E8、每 32 帧 75% 条件调用 `spawn_en_projectile`）、`Polyp`（Norfair/Ridley 两变体、槽奇偶/FrameCount 节流）、`Metroid`（红/绿：EndTimer+1==FF 自删、MaxSpeed 2/4、health FF 无敌/冻结 health=5、吸附与每帧 latch 加 1/4 点、5 次炸弹命中脱附反向速度、冻结/导弹特殊规则）、`Rinka`（Active 且 PreAI=Resting 首帧定速/归一化/30fps/越界自删/anim beat8）、`TourianSpecial`（`lda #1;jmp noMove` 的 noMove 入口语义，不能写成 anim1）、Boss 类型 fail-loud、Mellow 已在 Task4。每个家族 asm 单测；Tourian `KraidLint/Nail`/RidleyFireball/Rinka spawner 只保留 S5 边界。
 
 **Task 5 步骤:**
-- [ ] 写失败测试（RNG 消费顺序、Tourian Metroid 冻结/炸弹脱附、Dragon/Polyp spawn、Swooper/Multiviola、Rinka 归一化、L9A27 noMove 路径）。
-- [ ] 实现并接入 dispatch；确认非 Boss 表项无 `AiMissing`（加枚举全表测试）；Boss 表项返回显式 S5 边界。
-- [ ] `cargo test -p game-sim`、门禁、`v-stage3-task5` pass；提交并合并 master。
+- [x] 写失败测试（RNG 消费顺序、Tourian Metroid 冻结/炸弹脱附、Dragon/Polyp spawn、Swooper/Multiviola、Rinka 归一化、L9A27 noMove 路径）。
+- [x] 实现并接入 dispatch；确认非 Boss 表项无 `AiMissing`（加枚举全表测试）；Boss 表项返回显式 S5 边界。
+- [x] `cargo test -p game-sim`、门禁、`v-stage3-task5` pass；提交并合并 master。
 
 ### Task 6: 碰撞、React、冻结/受伤、死亡完成与掉落槽
 
