@@ -185,6 +185,29 @@ fn finish_ai_tail(
     )
 }
 
+/// `UpdateEnemy_Pickup 07:F483` 接触奖励：`animFrame` 决定掉落类型，`enemy_type`
+/// 非零表示 Metroid 掉落（S3 掉落生成时写 0 或 32）。
+fn settle_pickup_reward(frame: u8, enemy_type: u8, player: &mut Player) {
+    if frame == 128 {
+        let add = if enemy_type != 0 { 30 } else { 2 };
+        let (sum, carry) = player.missiles.overflowing_add(add);
+        player.missiles = if carry || sum >= player.max_missiles {
+            player.max_missiles
+        } else {
+            sum
+        };
+        return;
+    }
+    let health_change = if enemy_type != 0 {
+        3u16 << 8
+    } else if frame == 129 {
+        80
+    } else {
+        2u16 << 8
+    };
+    player.add_health_bcd(health_change);
+}
+
 fn pickup_drop_allowed(
     pool: &mut EnemyPool,
     player_max_missiles: u8,
@@ -740,6 +763,16 @@ pub fn update_slot(
             }
         }
         5 => {
+            if pool.enemies[slot_id].is_hit & 36 != 0 {
+                // `UpdateEnemy_Pickup 07:F483`：碰触时先 RemoveEnemy 再按 animFrame/type 结算；
+                // 直接返回，不再走公共尾件（is_hit 留在已被移除的槽上）。
+                let slot = &mut pool.enemies[slot_id];
+                let frame = slot.anim_frame;
+                let enemy_type = slot.enemy_type;
+                slot.status = 0;
+                settle_pickup_reward(frame, enemy_type, player);
+                return Ok(());
+            }
             if ctx.frame_count & 3 == 0 {
                 let slot = &mut pool.enemies[slot_id];
                 let next = slot.state_timer.wrapping_sub(1);
@@ -748,8 +781,8 @@ pub fn update_slot(
                     slot.status = 0;
                 }
             }
-            // S3 只倒计时/移除；不实现 $_24 接触奖励，且保留 is_hit。
-            no_move_no_anim(pool, slot_id, ctx, player, true)
+            // 无接触：闪烁/绘制后公共尾件清 is_hit（`UpdateEnemyCommon@clearIsHitFlags`）。
+            no_move_no_anim(pool, slot_id, ctx, player, false)
         }
         6 => {
             let mut metroid_refreeze = false;
@@ -1660,7 +1693,7 @@ mod tests {
     }
 
     #[test]
-    fn task6_pickup_countdown_keeps_is_hit_without_reward() {
+    fn task6_pickup_countdown_clears_is_hit_without_reward() {
         let _ = assets::ensure_ready();
         let layout = layout();
         let mut rng = RngState::new();
@@ -1673,15 +1706,133 @@ mod tests {
         player.health.energy = 300;
         task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
         pool.enemies[0].state_timer = 8;
-        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].is_hit = 8;
         for step in 0..8u8 {
             c.frame_count = step * 4;
             update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
         }
         assert_eq!(pool.enemies[0].status, 0);
-        assert_eq!(pool.enemies[0].is_hit, 32);
+        assert_eq!(pool.enemies[0].is_hit, 0);
         assert_eq!(player.missiles, 5);
         assert_eq!(player.health.energy, 300);
+    }
+
+    #[test]
+    fn task2_pickup_missile_rewards_clamp_to_current_max() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.missiles = 5;
+        player.max_missiles = 6;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 128;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, 0);
+        assert_eq!(player.missiles, 6);
+        assert_eq!(player.max_missiles, 6);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.missiles = 40;
+        player.max_missiles = 50;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 128;
+        pool.enemies[0].is_hit = 4;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.missiles, 42);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.missiles = 40;
+        player.max_missiles = 50;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, 32, 0);
+        pool.enemies[0].anim_frame = 128;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.missiles, 50);
+        assert_eq!(player.max_missiles, 50);
+    }
+
+    #[test]
+    fn task2_pickup_energy_rewards_use_bcd_and_metroid_amount() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.health.energy = 300;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 129;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 350);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.health.energy = 100;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 137;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 300);
+
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.health.energy = 100;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, 32, 0);
+        pool.enemies[0].anim_frame = 137;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 400);
+
+        // 能量罐上限参与 AddHealth 夹取（2 罐满血 2999）。
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.set_energy_tank_count(2);
+        player.health.energy = 2800;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 137;
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 2999);
+    }
+
+    #[test]
+    fn task2_pickup_reward_is_consumed_once_and_not_reapplied() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        player.health.energy = 300;
+        task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+        pool.enemies[0].anim_frame = 129;
+        pool.enemies[0].is_hit = 0;
+        // 碰撞帧只置 is_hit；未接触时本帧不奖励（1 帧延迟）。
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 300);
+        assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
+        // 下一帧 is_hit 置位后才结算。
+        pool.enemies[0].is_hit = 32;
+        update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+        assert_eq!(player.health.energy, 350);
+        // 槽已移除，再跑一帧不再奖励。
+        update_slot(&mut pool, 0, &c, 0, &mut player).unwrap();
+        assert_eq!(player.health.energy, 350);
     }
 
     #[test]
