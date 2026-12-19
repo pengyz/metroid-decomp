@@ -309,9 +309,9 @@ pub enum EnemyRunError {
     InvalidArea(u8),
     /// etype 低位越界（>= 16）。
     InvalidType(u8),
-    /// 该 AI 家族尚未实现（Task 3/5 填充）。
+    /// 该敌人的行为尚未实现。
     AiMissing(EnemyAi),
-    /// Boss 家族属于 S5 范围，当前版本显式拒绝。
+    /// Boss 行为属于 S5 范围，当前版本显式拒绝。
     Unsupported(EnemyAi),
     /// 空指针 AI 路由（原版硬崩）必须 fail-loud。
     NullPointer { area: u8, enemy_type: u8 },

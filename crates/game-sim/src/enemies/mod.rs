@@ -6,16 +6,21 @@
 pub mod ai;
 pub mod animation;
 pub mod common;
+pub mod dragon;
 pub mod explosions;
-pub mod family_b;
 pub mod geometry;
 pub mod mellow;
+pub mod metroid;
 pub mod movement;
+pub mod multiviola;
 pub mod pipe_bug_holes;
+pub mod polyp;
 pub mod projectile;
+pub mod rinka;
 pub mod skree;
 pub mod spawn;
 pub mod state;
+pub mod swooper;
 pub mod visibility;
 
 use game_domain::ScrollDirection;

@@ -20,7 +20,7 @@
 **Review Focus:**
 - 相位顺序与“碰撞只写标志、下帧 React”的分离；空槽/可见性双返回/30FPS 门不改变 React/AI；`enemy_killed` 只表示进入 Explode。
 - 空槽残留编码（`$0400` En 本体不清零、Extra 清零）与六字段跨 Python/Rust 编码一致；derived 字段采集地址完整。
-- 所有 AI 家族证据指向 asm/规格；未覆盖的 T2 家族显式登记，不把单测覆盖写成 T2 已覆盖。
+- 所有敌人行为证据指向 asm/规格；未覆盖的 T2 行为显式登记，不把单测覆盖写成 T2 已覆盖。
 
 ## File Structure
 
@@ -79,9 +79,9 @@
 - [x] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
 - [x] `cargo test -p game-sim`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
 
-### Task 3: 普通 AI 家族 A
+### Task 3: 基础敌人行为（Sidehopper/Waver/Ripper/Skree/Crawler/Rio/PipeBug/Squeept）
 
-**Files:** `enemies/ai.rs`（或 `enemies/ai/family_a.rs` 子模块，保持 mod 结构）；测试同文件。
+**Files:** `enemies/ai.rs` 与 `enemies/{movement,animation,common}.rs`；测试随实现同文件。
 
 **Interfaces / 规则:** 实现 `SidehopperFloor/Ceiling`（含 Dessgeega 区域变体）、`Waver`、`RipperI`、`RipperII`、`Skree`（近距激活/坠落/落地 delay $3A/爆体 4 弹调用 `spawn_skree_burst`）、`Crawler`（ShouldCrawlerMove 6/8 帧、朝向 data0A&3、岩浆/边界折返）、`Rio`（accelY=-128、对齐停重力、Resting/Explode 动画）、`PipeBug`（加速上升/水平速度表/越界自删）、`Squeept`（速度表、accelY=$40、跳落动画、y≥E8 回 Resting）。每个分支以 asm/旧 spec 行号锚定；禁止依赖旧 core。
 
@@ -104,9 +104,9 @@
 - [x] 失败测试覆盖：SpawnEnProjectile 所有门与槽满/位置；EnProjectile 移动与删除；Skree 速度/延迟/命中/螺丝门；Mellow 状态与上下反弹/80 帧回 Resting；爆炸槽 quantity/delay/速度/移除；PipeBugHole 延迟/重生/强变体/$FF 空槽。
 - [x] 实现并接回 EnemyPool；`cargo test -p game-sim`、门禁、`v-stage3-task4` pass；提交并合并 master。
 
-### Task 5: 普通 AI 家族 B（含 Tourian 特例）
+### Task 5: 扩展敌人行为（Swooper/Geruta/Holtz、Multiviola、Dragon、Polyp、Metroid、Rinka、Tourian 特例）
 
-**Files:** `enemies/ai.rs`/`ai/family_b.rs`；`state.rs`（Metroid latch/EndTimer 等语义字段）；必要时 `game-data` 只读表访问器。
+**Files:** `enemies/ai.rs`、`enemies/{swooper,multiviola,dragon,polyp,metroid,rinka}.rs`；`state.rs`（Metroid latch/EndTimer 等语义字段）；必要时 `game-data` 只读表访问器。
 
 **Interfaces / 规则:** `Swooper00/01`（类型切换/扑落/加速/动画）、`Multiviola`、`Dragon`（Resting y=$E8、每 32 帧 75% 条件调用 `spawn_en_projectile`）、`Polyp`（Norfair/Ridley 两变体、槽奇偶/FrameCount 节流）、`Metroid`（红/绿：EndTimer+1==FF 自删、MaxSpeed 2/4、health FF 无敌/冻结 health=5、吸附与每帧 latch 加 1/4 点、5 次炸弹命中脱附反向速度、冻结/导弹特殊规则）、`Rinka`（Active 且 PreAI=Resting 首帧定速/归一化/30fps/越界自删/anim beat8）、`TourianSpecial`（`lda #1;jmp noMove` 的 noMove 入口语义，不能写成 anim1）、Boss 类型 fail-loud、Mellow 已在 Task4。每个家族 asm 单测；Tourian `KraidLint/Nail`/RidleyFireball/Rinka spawner 只保留 S5 边界。
 
@@ -173,7 +173,7 @@
 - `s3-enemy-touch-damage`：沿用 `s2-s2-door` 输入逐帧实测接触伤害（room24 只有 3 个 Crawler：槽0/2/3，槽0 tough）；Task 9 必须先在 FCEUX oracle 上确定第一次接触的准确帧与 health 检查点后定稿，不得沿用未登记的 `f1728 768→544` 探针值；确保路线不触碰 Pickup。
 - `s3-skree-mellow`：候选 frames 1100；`press 310 start; press 350 start; hold 802-999 right`；候选检查点 1000/1006/1040/1080/1086/1090；候选预期 room20 Skree 落下（hp 768→544）、f1080 `enemy.skree_projectiles` 4 槽 dieDelay=9（位置 196/157,191/160,191/164,196/167）、f1086 hp 544→368、f1089 dieDelay=0；覆盖 Skree/爆炸槽，不覆盖 Mellow。Task 9 以 oracle 最终值替换。
 - 所有场景 observe fields 至少含六个 S3 字段 + `player.health/position_x/position_y/action` + `world.area/world.room`（有事件的路线上加 `player_damaged`）；无 provisions/fixtures；`--kernel modern --runs 3` 3 次 sha 唯一；旧 22 body/13 既有 T2 不回归。
-- **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、PipeBugHole（Task 4 单测覆盖，T2 缺口：当前 4 条 S3 T2 路线均未经过 kind7 房间对象，后继寻找可达房间或 T1 场景）、Ridley/Norfair/Tourian 其他 AI 家族、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。`Wave/Missile→Explode/enemy_killed`（可达路线缺 Wave/Missile，regular beam 走 SkipChunky 不经 Explode）：T2 缺口 + Task 4/6 的 Explode 路径与 `GameEvent::EnemyKilled` 单测/契约测试覆盖，不得写成已由 T2 覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
+- **T2 缺口登记**：`s3-enemy-projectile`（EnProjectile：Dragon/Polyp 不在可达早期房间，T1 any% 只到 area 0/15；单测覆盖 EnProjectile 全链）、Mellow/Memu（未见可达房间）、PipeBugHole（Task 4 单测覆盖，T2 缺口：当前 4 条 S3 T2 路线均未经过 kind7 房间对象，后继寻找可达房间或 T1 场景）、Ridley/Norfair/Tourian 其他敌人行为、Rinka spawner/Boss 属 S5，逐条写 findings 缺口表；“单测覆盖、T2 缺口”不得写为已覆盖。`Wave/Missile→Explode/enemy_killed`（可达路线缺 Wave/Missile，regular beam 走 SkipChunky 不经 Explode）：T2 缺口 + Task 4/6 的 Explode 路径与 `GameEvent::EnemyKilled` 单测/契约测试覆盖，不得写成已由 T2 覆盖。Tourian 掉落重试 bug 记录 `docs/bug-ledger.md`（若尚未登记）。
 
 **Task 9 步骤:**
 - [ ] 先创建四个 case 与 scenarios 条目，用 `tools/contract/run.py` 抓 oracle 与 modern（3 runs）；核对精确检查点/事件/字段；任何与上列候选探针值不符时以 oracle 重测并更新 finding、不静默改阈值。

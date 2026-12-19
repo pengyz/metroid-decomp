@@ -1,11 +1,10 @@
 //! 敌人 AI 分派。Task 2 落地公共边界语义（Remove / Rts95Cb / Boss / NullPointer）；
-//! Task 3 接入 AI 家族 A，Task 5 接入 AI 家族 B。
+//! 各敌人行为模块由本模块统一分发。
 
 use game_data::assets;
 use game_data::enemy::{enemy_ai, EnemyAi};
 
 use super::animation::{init_active_anim_index, init_resting_anim_index};
-use super::family_b;
 use super::movement::{
     apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration,
     delta_y_from_acceleration, enemy_move_one_pixel_down, enemy_move_one_pixel_left,
@@ -15,6 +14,7 @@ use super::state::{
     EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::EnemyFrameContext;
+use super::{dragon, metroid, multiviola, polyp, rinka, swooper};
 use crate::player::Player;
 
 /// AI 执行完后进入哪条公共尾件。
@@ -407,12 +407,12 @@ pub fn run_ai(
         EnemyAi::Rio => Ok(rio(slot, ctx, pre_ai_status)),
         EnemyAi::PipeBug => Ok(pipe_bug(area, slot, ctx)),
         EnemyAi::Squeept => squeept(area, slot, ctx, pre_ai_status),
-        EnemyAi::Swooper00 => family_b::swooper_00(area, slot),
-        EnemyAi::Swooper01 => family_b::swooper_01(area, slot, ctx, pre_ai_status),
-        EnemyAi::Multiviola => family_b::multiviola(area, slot),
-        EnemyAi::Dragon => family_b::dragon(area, slot, ctx, enemy_projectiles),
-        EnemyAi::Polyp => family_b::polyp(area, slot, ctx, slot_id, enemy_projectiles),
-        EnemyAi::Metroid => family_b::metroid(
+        EnemyAi::Swooper00 => swooper::swooper_00(area, slot),
+        EnemyAi::Swooper01 => swooper::swooper_01(area, slot, ctx, pre_ai_status),
+        EnemyAi::Multiviola => multiviola::multiviola(area, slot),
+        EnemyAi::Dragon => dragon::dragon(area, slot, ctx, enemy_projectiles),
+        EnemyAi::Polyp => polyp::polyp(area, slot, ctx, slot_id, enemy_projectiles),
+        EnemyAi::Metroid => metroid::metroid(
             area,
             slot,
             ctx,
@@ -422,7 +422,7 @@ pub fn run_ai(
             metroid_on_samus,
             player,
         ),
-        EnemyAi::Rinka => family_b::rinka(slot, ctx, pre_ai_status),
+        EnemyAi::Rinka => rinka::rinka(slot, ctx, pre_ai_status),
         EnemyAi::TourianSpecial => Ok(AiOutcome::no_move(1)),
         EnemyAi::Remove => {
             slot.status = 0;
@@ -521,6 +521,21 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn tourian_special_returns_no_move_with_delay_one() {
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let mut ctx = context(&layer, &mut rng);
+        ctx.area = 3;
+        let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        let mut slot = EnemySlot::default();
+        slot.enemy_type = 2;
+        slot.status = 2;
+        let outcome = run_ai_test(3, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        assert_eq!(outcome.tail, AiTail::NoMove);
+        assert_eq!(outcome.resting_anim_delay, 1);
+    }
+
     fn all_non_boss_table_entries_are_implemented() {
         let layer = layout();
         let mut rng = super::super::RngState::new();

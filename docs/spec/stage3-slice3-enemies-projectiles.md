@@ -28,7 +28,7 @@
 
 1. `docs/spec` 本规格通过独立 verifier 复核；实施计划通过 `writing-plans` 自检后提交用户审阅。
 2. S3 工作包全部完成后：新增 S3 T2 场景在 `--kernel modern --runs 3` 下 3 次 sha 唯一且逐检查点与 oracle match；现有 S1/S2 T2（13 个）与旧 22 房间 oracle body（22/22）不回归；`gates/cli.py check` PASS（FAIL=0）。
-3. 至少覆盖：敌人生成/激活/移动、玩家弹命中/受伤态/死亡完成、掉落入 Pickup、敌人接触伤害、敌弹产出/命中、Mellow/Skree 池、PipeBugHole 与爆炸槽。各 AI 家族按 §4.7 规则表实现，并有 asm 锚定单元测试；未被 T2 场景覆盖的家族显式登记为“单测覆盖、T2 缺口”而不是隐含通过。
+3. 至少覆盖：敌人生成/激活/移动、玩家弹命中/受伤态/死亡完成、掉落入 Pickup、敌人接触伤害、敌弹产出/命中、Mellow/Skree 池、PipeBugHole 与爆炸槽。各敌人行为按 §4.7 规则表实现，并有 asm 锚定单元测试；未被 T2 场景覆盖的行为显式登记为“单测覆盖、T2 缺口”而不是隐含通过。
 4. 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有场景；S3 新场景无 provisions/fixtures（由真实输入路线驱动）。
 5. 既有 `enemy_killed` 契约事件语义保持为“帧边界 `EnExtra.status` 进入 Explode(3)”，**不等于死亡完成**；死亡完成由 `enemy.slots` 的 `status` 变为 Pickup(5)/NoEnemy(0) 与爆炸计时验证。S3 不要求 regular beam 直接死亡路径产生 `enemy_killed`。
 6. 独立出口复核（证伪立场 verifier）verdict=pass，并更新 `docs/design/legacy-retirement-ledger.md` 对应行（旧核心敌人逻辑状态不得在未实现时标成已退役）。
@@ -61,7 +61,7 @@
 
 - `crates/game-data/src/...`：从 ROM/资产包提供**只读数据表**：每区 AI 分配表（新增语义 API，不得在 strict 域内解析 asm）、参数表（health/animation/force/阈值/delay/move choice）、移动串/表、房间对象记录解析；不包含行为状态机。
 - `crates/game-domain/src/enemy.rs`：纯语义类型/错误，不依赖 `game-data` 的 RAM 细节。
-- `crates/game-sim/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各 AI 家族、敌弹/Mellow/Skree 更新；`crates/game-sim/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
+- `crates/game-sim/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各敌人行为、敌弹/Mellow/Skree 更新；`crates/game-sim/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
 - `crates/game-sim/src/collision.rs`：玩家弹、敌人、敌弹、玩家、门、瓦片的碰撞仲裁；不得在 weapons/enemies 各自重复判定同一对实体；
 - `crates/game-sim/src/sim.rs`：按 §4.1 的主循环相位编排；`weapons.rs` 通过明确 API 查询/标记被击中的敌人槽，不反向持有敌人领域状态；
 - `crates/game-shell/game-shell-pc/src/contract.rs` / `modern.rs`：把 S3 语义字段投影为契约新字段（§5）；旧 `game-core` 仅保留给 legacy oracle/差分，不接新内核。
@@ -160,10 +160,10 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 - `EnemyCompleteDeath 07:DCF5`：清 ObjectCntrl；Tourian type2 或 4 直接 RemoveEnemy；小 Boss（`prevStatus.bit6`）走 `LDD75` 分支（MaxMissiles+=75、音乐/雕像/kill delay、无掉落）；否则存 `L968B`/metroid flag（`L977B.bit5`）→ `EnExtra.type = L977B & $20`（覆盖原 enemy type）、status=Pickup、`data0D=$60`；`RandomNumber1<$10` 1/16 不掉落；否则 `PickupTypeTable[r&7]`→animFrame（missile 80/energy 81 等原值）；导弹掉落需 `MissilePickupQtyCur < MissilePickupQtyMax && MaxMissiles != 0` 并递增配额；能量掉落需 `EnergyPickupQtyCur < EnergyPickupQtyMax` 并递增配额，且大能量仅在 **`L968B.bit0 == 1`** 时允许成功（bit0=0 走失败 `LDD5B`）；配额失败→非 Tourian RemoveEnemy，Tourian 强制配额 1/cur 0 后重试（**同一 `RandomNumber1` 重用；当 `MaxMissiles==0` 且抽到导弹时可能无限循环——原版 bug 面，登记 `docs/bug-ledger.md` 并保真，不在 S3 修复**）。掉落槽状态/动画/计时与 S4 边界一致。
 - `UpdateEnemy_Pickup`：S3 仅实现 `data0D` 倒计时/槽移除及 `isHit` 位的保留；不实现、也不消费 `isHit & $24` 的接触奖励（加血/导弹）；S3 T2 必须避免 Samus 触碰 Pickup 槽（碰撞相位可能设置 isHit 位），否则会产生 S4 字段差异并判失败。
 
-### 4.7 R-AI-1：AI 分配与各敌人家族
+### 4.7 R-AI-1：AI 分配与各敌人行为
 
 - 每区 16 项 etype→AI 分配表必须由 ROM 表读取/生成（`game-data` 语义 API，不能依赖旧 core），不按“同名 type 跨区同义”硬编码；`ChooseEnemyAIRoutine` 的 `$0000`（Brinstar 0B–0F 原版崩）、`RTS_95CB` 空操作、`RemoveEnemy` 清槽三语义不可合并。Boss AI 表项（Kraid/Ridley/MotherBrain 及其部件）在 S3 明确走“未实现/边界”分支，`unported!` 式 fail-loud，不得静默 NoEnemy/Remove。
-- 所有**非 Boss** AI 家族（每区出现的版本）必须实现并与 asm 逐条对齐；至少包括：
+- 所有**非 Boss** 敌人行为（每区出现的版本）必须实现并与 asm 逐条对齐；至少包括：
   - SidehopperFloor、SidehopperCeiling、Dessgeega（Ridley）、Waver（右/左动画不同）、RipperI、RipperII；
   - Skree（悬顶→近距激活→坠落→落地延迟→爆体 4 弹）；Crawler/Zoomer（`ShouldCrawlerMove` 6/8 帧门、PreAI 早退、朝向表、岩浆折返 BUG 保真）；
   - Rio（accelY=-128、Samus 对齐停重力、Resting/Explode 动画出口）；
@@ -216,7 +216,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 候选探针路线（以下数值为临时 FCEUX 探针观察，非仓库证据/非验收值；计划 Task 9 必须在 FCEUX oracle 上重新实测、记录命令与证据后定稿）：起始房 9 只有 2 个 Crawler（type5，槽4/5；f360 Resting，f802/803 Active）；槽2 type4 Skree Resting 位于进入 room20 后的 f926（不是 room9 的内容）。`s2-s2-scroll` 到 room19 可观察 Crawler 沿墙移动，且在 f1202/f1232 可用 regular beam 击杀槽1 type5（health 2→1→0；f1233 NoEnemy，不走 Explode、无 `enemy_killed`）。`s2-s2-door` 到 room24 有 3 个 Crawler（type5，槽0/2/3；槽0 为 tough），没有槽1/第4只；room24 的接触伤害具体帧值需在 Task 9 以 oracle 重新实测后写入场景，不得沿用未登记的 768→544 探针值。旧 `case-killenemy-probe` 的 hold right 路线射击全 miss，不能直接复用；新场景路线必须在 oracle 上重新实测并记录。
 
-**显式覆盖缺口（不得静默）：** 若现有 T1 路线在可接受长度内无法到达 Norfair/Kraid/Ridley/Tourian 的某些 AI 家族，则这些家族以 asm 锚定单元测试验证并在本表登记“T2 缺口 + 原因 + 后继 T1/场景”；S3 出口复核必须检查该清单。不得通过 provisions/传送/夹具伪造覆盖。
+**显式覆盖缺口（不得静默）：** 若现有 T1 路线在可接受长度内无法到达 Norfair/Kraid/Ridley/Tourian 的某些敌人行为，则这些行为以 asm 锚定单元测试验证并在本表登记“T2 缺口 + 原因 + 后继 T1/场景”；S3 出口复核必须检查该清单。不得通过 provisions/传送/夹具伪造覆盖。
 
 ## 7. 旧核心差异与 S3 边界
 
@@ -236,8 +236,8 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 1. **Domain/data 骨架**：语义类型、ROM 敌人数据表读取（含每区 AI 路由 API）与房间对象解析（type1/type7/类型1/3）、6+6+4+4+4+4 槽模型、确定性 RNG 接口、S3 契约编码器/采集地址扩展、modern observer 字段/事件白名单。
 2. **公共框架**：七态、槽循环（空槽/可见性双返回/30FPS/PreAI）、可见性、激活/ForceSpeed/阈值、动画/移动/失败处理器、AI 分派与三语义入口；对应单测与框架 T2。
-3. **普通 AI 家族 A**（Brinstar/Kraid/Norfair 基础：Sidehopper/Dessgeega/Waver/Ripper/Crawler/Rio/PipeBug/PipeBugHole/Squeept 等；含重生器）。
-4. **普通 AI 家族 B**（Norfair/Ridley/Tourian 特例：Swooper/Geruta、Multiviola、Dragon、Polyp、Metroid、Rinka、Tourian L9A27、Mellow/Memu）。
+3. **基础敌人行为**（Sidehopper/Dessgeega/Waver/Ripper/Crawler/Rio/PipeBug/PipeBugHole/Squeept 等；含重生器）。
+4. **扩展敌人行为**（Swooper/Geruta/Holtz、Multiviola、Dragon、Polyp、Metroid、Rinka、Tourian L9A27、Mellow/Memu）。
 5. **敌弹/爆炸/Skree/Mellow 池与碰撞积分**：EnProjectile spawn/update、Skree projectile（更新内碰撞）、explosion slot 更新/移除、Mellow 更新、玩家弹×敌人（只写命中标志；下帧 React）、敌×Samus、敌弹×Samus（已死/螺丝门）、门/炸弹/无敌帧、死亡完成/掉落入 Pickup、S4 Pickup 奖励边界。
 6. **Sim 相位与事件/呈现边界接入**：按 R-TICK-1 接入，保持 S2 输入锁/载房窗，`ContractSnapshot` 投影全部新字段，`enemy_killed`（既有语义）与 `player_damaged` 对齐。
 7. **场景/契约/读数**：新增 S3 T2 场景（实测房间/输入/帧/检查点）、PipeBugHole/爆炸/Mellow/Skree 覆盖或缺口登记、旧 22/S1/S2 回归、`gates/cli.py check`、出口复核与退役账本更新。

@@ -480,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn spawn_active_sets_data0a_position_speed_and_shooter_anim() {
+    fn spawn_active_sets_movement_pattern_position_speed_and_shooter_anim() {
         let _ = assets::ensure_ready();
         let layout = grid(true);
         let mut rng = RngState::new();
@@ -631,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn active_splatter_uses_zero_or_one_direction_for_high_data0a() {
+    fn active_splatter_uses_zero_or_one_direction_for_high_movement_pattern() {
         let _ = assets::ensure_ready();
         let mut rng = RngState::new();
         let solid = grid(false);
