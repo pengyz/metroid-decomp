@@ -149,9 +149,9 @@
 - 检查所有 S1/S2/S3 既有测试与契约场景行为不变；载房/切房/标题重置时 `ProgressState`/history/energy_tank_count 初值正确（新游戏清空，S5 密码另行写）。
 
 **Task 6 步骤:**
-- [ ] 分支 `wp4-task6-sim-integration`；先写失败集成测试：跨房间保留 history/能力/能量罐/progress，换房清 PowerUp 槽并按新房间 ScanForItems；PowerUp 更新在正确帧相位；同帧多历史追加只产一个最终 total 的 ItemCollected；Boss/雕像相位不越过 S5 边界；RNG 步进计数/既有 S3 场景快照不变；门开→历史→跨房持久。
-- [ ] 实现/补齐；`cargo test --workspace`；`python3 gates/cli.py check`；回归既有 29 场景（modern 不支持新契约前先以单测/现有场景读数确认旧行为不变）。
-- [ ] 独立 `v-stage4-task6` 复核（相位/事件聚合/持久性/边界；是否引入全局状态）；pass 后提交 `feat(core): 阶段2 S4 Task6 Sim相位整合与事件聚合`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task6-sim-phases`（计划原记名 `wp4-task6-sim-integration`）；先写集成测试：跨房间保留 history/能力/能量罐/progress（`switch_area`）、新游戏进入时清空 progress/history/能量罐/小 Boss 延时、PowerUp 更新后同 tick 消费 PowerUpDelayFlag、RoomFadeIn 完成清 ItemRoomMusicStatus、同帧多历史追加只产一个最终 total 的 ItemCollected（`[2]` 断言）、RNG 步进 +25/+95 一次、门开→历史→跨区持久；换房清 PowerUp 槽并按新房 ScanForItems 由 `PickupSystem::spawn_for_entry` 单测（`spawn_for_entry_clears_target_page_and_skips_collected`）与 Sim 入口接入覆盖。
+- [x] 实现/补齐；`cargo test --workspace` 2018 passed/0 failed/1 ignored；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、rust_test_count 基线 2014→2018（理由留痕）；S2/S3 modern --skip-oracle 回归 `s2-s2-scroll`/`s2-s2-room-load`/`s2-s2-door`/`s3-enemy-activate-kill`/`s3-skree-mellow` 全 pass，既有 2 个 S3 时序偏差未涉及；未改契约 32 字段/15 事件/29 场景。
+- [x] 独立 `v-stage4-task6` 复核（相位/事件聚合/持久性/边界；是否引入全局状态）；verdict=pass、无阻断 B（N：新游戏重置块与 Sim::new 重复、测试偏弱项已补门历史持久与 RNG 步进断言、item_room_music 仅记录语义、consume 返回值留 S5 接 240 帧暂停）；提交 `feat(core): 阶段2 S4 Task6 Sim相位整合与事件聚合` 5128f4b9 + 断言补充 `test(core)` 提交，ff-only 合并 master，删分支。
 
 ### Task 7: 契约字段/事件、oracle 映射与工具验证
 
