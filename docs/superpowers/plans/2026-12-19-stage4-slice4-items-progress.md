@@ -134,9 +134,9 @@
 - 桥/雕像的**契约字段 S4 不加**；语义断言通过单测/集成（状态值、桥瓦面/可通行、已击败重生门）。
 
 **Task 5 步骤:**
-- [ ] 分支 `wp4-task5-progress`；先写失败单测：小 Boss 死亡写 Kraid=1/Ridley=2 + 延时旗 2/4 + 导弹 +75 不重复；已击败 Boss 房间逐条跳过且 present=false；普通敌人不误跳；LoadStatues 初始 Y（Kraid 0x50/raised vs 0x60；Ridley 0x30 vs 0x40）、hi、bridge 清；UpdateAllStatues 1→2→3（含无抬像 status=2 quirk）、StartRaising 条件/is_hit 清除/每帧只减1、Raise 15px 到 bit7、闪烁无碰撞/时序副作用；桥门条件（双 raised + door_entry_status==0 + 幂等一次）、8 块桥瓦/碰撞面生成位置与时序（按核对表）；命中登记选择与投射物消耗；S3 既有 enemy 场景不回归（Boss 仍 fail-loud）。
-- [ ] 实现；`cargo test --workspace`；`python3 gates/cli.py check`；运行 S3 全部 T2 与 S2 场景确认不回归；独立 `v-stage4-task5` 复核（重点：旧 statue asm 语义、S5 边界、相位/桥门、Boss 重生门无全局 mem 泄漏）。
-- [ ] pass 后提交 `feat(core): 阶段2 S4 Task5 雕像桥与Boss进度门`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task5-progress`；先写失败单测：小 Boss 死亡写 Kraid=1/Ridley=2 + 延时旗 2/4 + 导弹 +75 不重复；已击败 Boss 房间逐条跳过且 present=false；普通敌人不误跳；LoadStatues 初始 Y（Kraid 0x50/raised vs 0x60；Ridley 0x30 vs 0x40）、hi、bridge 清；UpdateAllStatues 1→2→3（含无抬像 status=2 quirk）、StartRaising 条件/is_hit 清除/每帧只减1、Raise 15px 到 bit7、闪烁无碰撞/时序副作用；桥门条件（双 raised + door_entry_status==0 + 幂等一次）、8 块桥瓦/碰撞面生成位置与时序（按核对表）；命中登记选择与投射物消耗；S3 既有 enemy 场景不回归（Boss 仍 fail-loud）。
+- [x] 实现；`cargo test --workspace` 2014 passed/0 failed/1 ignored；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0（基线 2002→2014，确认无回退）；S2 3 场景 pass(match)、S3 4 场景沿用 2 pass + 2 既有已知时序偏差（death-drop f1231/touch-damage f1400，无新增分歧）；独立 `v-stage4-task5` 复核（重点：旧 statue asm 语义、S5 边界、相位/桥门、Boss 重生门无全局 mem 泄漏）。
+- [x] pass 后提交 `feat(core): 阶段2 S4 Task5 雕像与桥进度接入`（`6afcfbb9`），ff-only 合并 master，删分支；后续 N1/N6/N2 修复随复核收口提交。
 
 ### Task 6: Sim 相位整合与房间载入/事件聚合
 
