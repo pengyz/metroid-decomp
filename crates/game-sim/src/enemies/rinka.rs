@@ -162,4 +162,24 @@ mod tests {
         assert_eq!(slot.subpixel_x, 160);
         assert_eq!(slot.x, 48);
     }
+
+    #[test]
+    fn rinka_facing_up_negates_speed_y_with_low_byte_borrow() {
+        let layer = layout();
+        let mut rng = RngState::new();
+        let mut ctx = context(3, &layer, &mut rng);
+        let mut slot = EnemySlot::default();
+        slot.status = STATUS_ACTIVE;
+        slot.x = 128;
+        slot.y = 146;
+        slot.behavior = EnemyBehavior {
+            facing_up: true,
+            ..EnemyBehavior::default()
+        };
+        let _ = rinka(&mut slot, &ctx, STATUS_RESTING).unwrap();
+        assert_eq!(slot.speed_y, -2);
+        assert_eq!(slot.speed_subpixel_y(), 64);
+        assert_eq!(slot.subpixel_y, 64);
+        assert_eq!(slot.y, 144);
+    }
 }

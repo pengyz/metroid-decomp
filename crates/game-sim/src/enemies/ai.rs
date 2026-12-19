@@ -521,7 +521,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn tourian_special_returns_no_move_with_delay_one() {
         let layer = layout();
         let mut rng = super::super::RngState::new();
@@ -536,12 +535,14 @@ mod tests {
         assert_eq!(outcome.resting_anim_delay, 1);
     }
 
+    #[test]
     fn all_non_boss_table_entries_are_implemented() {
         let layer = layout();
         let mut rng = super::super::RngState::new();
         let ctx = context(&layer, &mut rng);
         for area in 0..5u8 {
-            for enemy_type in 0..64u8 {
+            for enemy_type in 0..16u8 {
+                let ai = game_data::enemy::enemy_ai(area, enemy_type).unwrap();
                 let mut slot = EnemySlot::default();
                 slot.enemy_type = enemy_type;
                 slot.status = 2;
@@ -551,25 +552,19 @@ mod tests {
                 };
                 slot.health = 60;
                 let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
-                let mut projectiles =
-                    [EnemySlot::default(); super::super::ENEMY_PROJECTILE_SLOT_COUNT];
-                let mut latch = [0u8; super::super::ENEMY_SLOT_COUNT];
-                let mut on_samus = false;
-                let mut player = crate::player::Player::new_ready();
-                let result = run_ai(
-                    area,
-                    &mut slot,
-                    &ctx,
-                    0,
-                    2,
-                    &mut skree,
-                    &mut projectiles,
-                    &mut latch,
-                    &mut on_samus,
-                    &mut player,
-                );
-                if matches!(result, Err(EnemyRunError::AiMissing(_))) {
-                    panic!("area {area} type {enemy_type} is still AiMissing");
+                let result = run_ai_test(area, &mut slot, &ctx, 0, 2, &mut skree);
+                match ai {
+                    EnemyAi::NullPointer => assert_eq!(
+                        result.unwrap_err(),
+                        EnemyRunError::NullPointer { area, enemy_type }
+                    ),
+                    ai if is_boss(ai) => {
+                        assert_eq!(result.unwrap_err(), EnemyRunError::Unsupported(ai))
+                    }
+                    _ => assert!(
+                        result.is_ok(),
+                        "area {area} type {enemy_type} ai {ai:?} should be implemented"
+                    ),
                 }
             }
         }
@@ -613,11 +608,20 @@ mod tests {
                 enemy_type: 11
             }
         );
-        slot.enemy_type = 8;
-        assert_eq!(
-            call(2, &mut slot, &ctx, &mut skree).unwrap_err(),
-            EnemyRunError::Unsupported(EnemyAi::Kraid)
-        );
+        for (area, enemy_type, expected) in [
+            (2u8, 8u8, EnemyAi::Kraid),
+            (2, 9, EnemyAi::KraidLint),
+            (2, 10, EnemyAi::KraidNail),
+            (4, 9, EnemyAi::Ridley),
+            (4, 10, EnemyAi::RidleyFireball),
+        ] {
+            let mut slot = EnemySlot::default();
+            slot.enemy_type = enemy_type;
+            assert_eq!(
+                call(area, &mut slot, &ctx, &mut skree).unwrap_err(),
+                EnemyRunError::Unsupported(expected)
+            );
+        }
         slot.enemy_type = 48;
         assert_eq!(
             call(0, &mut slot, &ctx, &mut skree).unwrap_err(),
