@@ -2405,6 +2405,12 @@ mod tests {
         assert!(!events
             .iter()
             .any(|event| matches!(event, GameEvent::ItemCollected { .. })));
+        // Task6：门开写入的历史跨区域/跨房间持久。
+        sim.switch_area(AreaId::from_raw(1));
+        assert_eq!(
+            sim.item_history().entries(),
+            &[game_domain::ItemId::new(ItemKind::MissileDoor, 12, 7)]
+        );
     }
 
     #[test]
@@ -2696,6 +2702,24 @@ mod tests {
         assert!(!sim.progress().is_defeated(StatueKind::Kraid));
         assert_eq!(sim.mini_boss_kill_delay(), 0);
         assert!(sim.player().is_none());
+    }
+
+    #[test]
+    fn task6_normal_tick_steps_rng_once() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.room_load_window = None;
+        sim.player = Some(Player::new_ready());
+        let before = (sim.rng.random_number_1, sim.rng.random_number_2);
+
+        let _ = tick_with(&mut sim, Buttons::none());
+
+        assert_eq!(
+            (sim.rng.random_number_1, sim.rng.random_number_2),
+            (before.0.wrapping_add(25), before.1.wrapping_add(95))
+        );
     }
 
     #[test]
