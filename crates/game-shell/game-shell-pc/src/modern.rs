@@ -50,13 +50,14 @@ pub fn mode_name(mode: Mode) -> &'static str {
     }
 }
 
-/// 语义能量（十进制 0..=999）→契约 `player.health` 原始两字节小端值
-/// （BCD：高位字节=百位、低位字节=十位<<4|个位；energy 300 → 0x0300 = 768）。
+/// 语义能量（十进制 0..=9999）→契约 `player.health` 原始两字节小端值
+/// （四位 BCD：6999 → 0x6999；300 → 0x0300 = 768）。
 pub fn health_raw(energy: u16) -> u16 {
+    let thousands = (energy / 1000) % 10;
     let hundreds = (energy / 100) % 10;
     let tens = (energy / 10) % 10;
     let ones = energy % 10;
-    (hundreds << 8) | (tens << 4) | ones
+    (thousands << 12) | (hundreds << 8) | (tens << 4) | ones
 }
 
 /// 旧 `$6878` gear 位→语义能力（壳层 gear→语义边界；与 `Player::gear_from_abilities`
@@ -490,6 +491,9 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
             GameEvent::PlayerDied => ("player_died", "{}".to_string()),
             GameEvent::EnemyKilled { enemy_type } => {
                 ("enemy_killed", format!("{{\"enemy_type\":{}}}", enemy_type))
+            }
+            GameEvent::ItemCollected { total } => {
+                ("item_collected", format!("{{\"total\":{total}}}"))
             }
         };
         if !spec.observe_events.iter().any(|e| e == id) {
@@ -1117,6 +1121,9 @@ mod tests {
         assert_eq!(health_raw(99), 153);
         assert_eq!(health_raw(300), 768);
         assert_eq!(health_raw(256), 598);
+        assert_eq!(health_raw(1500), 0x1500);
+        assert_eq!(health_raw(6999), 27033);
+        assert_eq!(health_raw(9999), 39321);
     }
 
     #[test]

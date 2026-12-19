@@ -172,6 +172,8 @@ pub struct Player {
     pub position: Position,
     pub health: Health,
     pub abilities: AbilitySet,
+    /// 已获得能量罐数（0..=6），决定满血上限 999+1000×count。
+    pub energy_tank_count: u8,
     pub missiles: u8,
     pub max_missiles: u8,
     pub missile_mode: bool,
@@ -222,6 +224,7 @@ impl Player {
                 energy: START_ENERGY,
             },
             abilities: AbilitySet::empty(),
+            energy_tank_count: 0,
             missiles: 0,
             max_missiles: 0,
             missile_mode: false,
@@ -425,12 +428,57 @@ impl Player {
         *self = Self::new_ready();
     }
 
-    /// 设置语义能量（契约 `provisions.health` 边界写入；0..=999，越界夹取）。
+    /// 设置语义能量（契约 `provisions.health` 边界写入；0..=9999，越界夹取）。
     pub fn set_energy(&mut self, energy: u16) {
         self.health = Health {
-            energy: energy.min(999),
+            energy: energy.min(9999),
         };
         self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+    }
+
+    /// 已获得能量罐数（0..=6）。
+    #[must_use]
+    pub fn energy_tank_count(&self) -> u8 {
+        self.energy_tank_count
+    }
+
+    /// 设置能量罐数（越界夹到 0..=6）。
+    pub fn set_energy_tank_count(&mut self, count: u8) {
+        self.energy_tank_count = count.min(6);
+    }
+
+    /// 获得一个能量罐：罐数不足 6 时加一，并回满当前罐数对应的生命。
+    pub fn collect_energy_tank(&mut self) {
+        if self.energy_tank_count < 6 {
+            self.energy_tank_count += 1;
+        }
+        let full_health = 999 + 1000 * u16::from(self.energy_tank_count);
+        self.set_energy(full_health);
+    }
+
+    /// 按语义 BCD 增量回血，遵循原版逐字节 BCD 加与能量罐上限。
+    ///
+    /// `amount_bcd` 为 BCD 编码的增量（如小能量 0x0050、大能量 0x0200）；
+    /// 低/高字节各自做 BCD 加成并丢弃跨字节进位；超过满血上限时回落为
+    /// `(999 + 1000×tank_count)` 对应的满血值。
+    pub fn add_health_bcd(&mut self, amount_bcd: u16) {
+        let health_bcd = energy_to_bcd(self.health.energy);
+        let (low, _) = bcd_add((health_bcd & 255) as u8, (amount_bcd & 255) as u8);
+        let (high, _) = bcd_add((health_bcd >> 8) as u8, (amount_bcd >> 8) as u8);
+        let max_high = (self.energy_tank_count << 4) | 15;
+        let (high, low) = if max_high >= high {
+            (high, low)
+        } else {
+            (max_high & 249, 153)
+        };
+        let result = bcd_to_energy(u16::from(low) | (u16::from(high) << 8));
+        self.set_energy(result);
+    }
+
+    /// 增加当前导弹与上限（各饱和到 255；不扣当前弹）。
+    pub fn add_to_max_missiles(&mut self, amount: u8) {
+        self.missiles = self.missiles.saturating_add(amount);
+        self.max_missiles = self.max_missiles.saturating_add(amount);
     }
 
     /// 设置能力集合（契约 `provisions.gear` 由边界按 ROM gear 位映射后写入）。
@@ -1386,7 +1434,7 @@ fn fire_triggered(intent: &InputIntent) -> bool {
     intent.changed.shoot || intent.retrig.shoot
 }
 
-/// 语义能量 0..=999 ↔ BCD u16（300→768）。
+/// 语义能量 0..=9999 ↔ BCD u16（300→0x0300，6999→0x6999）。
 fn energy_to_bcd(energy: u16) -> u16 {
     let ones = energy % 10;
     let tens = (energy / 10) % 10;
@@ -1402,6 +1450,26 @@ fn bcd_to_energy(bcd: u16) -> u16 {
     let tens = (bcd >> 4) & 15;
     let ones = bcd & 15;
     thousands * 1000 + hundreds * 100 + tens * 10 + ones
+}
+
+/// 字节 BCD 加法：半字节十进制加，返回（结果字节, 向下一字节的进位）。
+fn bcd_add(a: u8, b: u8) -> (u8, bool) {
+    let a_lo = a & 15;
+    let b_lo = b & 15;
+    let (sum_lo, carry_lo) = if a_lo + b_lo >= 10 {
+        (a_lo + b_lo - 10, 1)
+    } else {
+        (a_lo + b_lo, 0)
+    };
+    let a_hi = (a >> 4) & 15;
+    let b_hi = (b >> 4) & 15;
+    let hi_sum = a_hi + b_hi + carry_lo;
+    let (sum_hi, carry_hi) = if hi_sum >= 10 {
+        (hi_sum - 10, true)
+    } else {
+        (hi_sum, false)
+    };
+    (((sum_hi & 15) << 4) | (sum_lo & 15), carry_hi)
 }
 
 /// 字节 BCD 减法：低半字节向高半字节借位，返回（结果字节, 借出到下一字节）。
@@ -3248,6 +3316,98 @@ mod tests {
     }
 
     #[test]
+    fn energy_tank_count_collects_up_to_six_and_refills() {
+        let mut player = Player::new_ready();
+        assert_eq!(player.energy_tank_count(), 0);
+        player.set_energy(300);
+
+        player.collect_energy_tank();
+        assert_eq!(player.energy_tank_count(), 1);
+        assert_eq!(player.health.energy, 1999);
+
+        for expected in 2u8..=6 {
+            player.collect_energy_tank();
+            assert_eq!(player.energy_tank_count(), expected);
+            assert_eq!(player.health.energy, 999 + 1000 * u16::from(expected));
+        }
+        player.collect_energy_tank();
+        assert_eq!(player.energy_tank_count(), 6);
+        assert_eq!(player.health.energy, 6999);
+    }
+
+    #[test]
+    fn energy_tank_count_setter_clamps_to_six() {
+        let mut player = Player::new_ready();
+        player.set_energy_tank_count(9);
+        assert_eq!(player.energy_tank_count(), 6);
+        player.set_energy_tank_count(3);
+        assert_eq!(player.energy_tank_count(), 3);
+    }
+
+    #[test]
+    fn add_health_bcd_matches_bytewise_decimal_semantics() {
+        let mut player = Player::new_ready();
+        player.set_energy(300);
+        player.set_energy_tank_count(0);
+
+        player.add_health_bcd(80);
+        assert_eq!(player.health.energy, 350);
+        player.add_health_bcd(512);
+        assert_eq!(player.health.energy, 550);
+        player.add_health_bcd(768);
+        assert_eq!(player.health.energy, 850);
+
+        // 0 罐满血 999；高字节比较超过上限时回落到 0x0999。
+        player.set_energy(990);
+        player.add_health_bcd(512);
+        assert_eq!(player.health.energy, 999);
+
+        // 跨字节进位丢弃：995 + 0x0050 的低字节 0x95+0x50 得 0x45（不进位到高字节）。
+        player.set_energy(995);
+        player.add_health_bcd(80);
+        assert_eq!(player.health.energy, 945);
+    }
+
+    #[test]
+    fn add_health_bcd_respects_tank_cap_and_updates_beep() {
+        let mut player = Player::new_ready();
+        player.set_energy_tank_count(5);
+        player.set_energy(5900);
+        player.add_health_bcd(512);
+        assert_eq!(player.health.energy, 5999);
+
+        player.set_energy_tank_count(6);
+        player.set_energy(6900);
+        player.add_health_bcd(512);
+        assert_eq!(player.health.energy, 6999);
+
+        // 低字节跨字节进位丢弃：0x0160 + 0x0050 → 0x0110（旧 AddHealth quirk）。
+        player.set_energy(160);
+        player.add_health_bcd(80);
+        assert_eq!(player.health.energy, 110);
+        assert!(player.low_health_beep);
+    }
+
+    #[test]
+    fn add_to_max_missiles_saturates_current_and_max() {
+        let mut player = Player::new_ready();
+        player.set_missiles(0);
+        player.set_max_missiles(0);
+        player.add_to_max_missiles(5);
+        assert_eq!((player.missiles, player.max_missiles), (5, 5));
+
+        player.set_missiles(250);
+        player.set_max_missiles(250);
+        player.add_to_max_missiles(75);
+        assert_eq!((player.missiles, player.max_missiles), (255, 255));
+
+        player.set_missiles(0);
+        player.set_max_missiles(10);
+        player.add_to_max_missiles(5);
+        assert_eq!((player.missiles, player.max_missiles), (5, 15));
+    }
+
+    #[test]
     fn provisions_setters_update_semantic_state_and_gear_mapping() {
         let mut player = Player::new_ready();
         assert_eq!(player.gear_from_abilities(), 0);
@@ -3263,8 +3423,10 @@ mod tests {
         assert_eq!(player.health.energy, 169);
         assert!(player.low_health_beep);
         player.set_energy(1500);
-        assert_eq!(player.health.energy, 999);
+        assert_eq!(player.health.energy, 1500);
         assert!(!player.low_health_beep);
+        player.set_energy(12_000);
+        assert_eq!(player.health.energy, 9999);
 
         let bits = [
             (AbilitySet::BOMBS, 1u8),

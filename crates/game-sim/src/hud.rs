@@ -101,8 +101,9 @@ pub fn project_hud_with_table(hud: &Hud, table: &[u8]) -> HudDisplay {
         });
     }
 
-    // ① 生命两位数字：百位数字、十位数字（能量单位按显示条 2 位口径）。
-    let energy = hud.health.min(999);
+    // ① 生命两位数字：旧 asm 取 `Health+1 & 0x0F` 与 `Health >> 4`，等价语义
+    //    `energy / 100 % 10` 与 `energy / 10 % 10`（300→"30"，6999→"99"）。
+    let energy = hud.health;
     set_digit(&mut sprites[0], (energy / 100 % 10) as u8);
     set_digit(&mut sprites[1], (energy / 10 % 10) as u8);
 
@@ -197,6 +198,10 @@ mod tests {
         let display = project_hud_with_table(&hud, &DISPLAY_TABLE);
         assert_eq!(display.sprites[0].tile, 160 + 0);
         assert_eq!(display.sprites[1].tile, 160 + 4);
+        hud.health = 6999;
+        let display = project_hud_with_table(&hud, &DISPLAY_TABLE);
+        assert_eq!(display.sprites[0].tile, 160 + 9);
+        assert_eq!(display.sprites[1].tile, 160 + 9);
     }
 
     #[test]

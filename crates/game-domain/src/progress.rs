@@ -7,6 +7,110 @@
 use crate::ability::AbilitySet;
 use crate::ids::{AreaId, RoomKey};
 
+/// 两座 Boss 雕像的语义身份。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatueKind {
+    Kraid,
+    Ridley,
+}
+
+/// Boss 进度与桥的语义状态。
+///
+/// 两个状态值表示 Boss 已击败/雕像已升起；`bridge_spawned` 属于当前房间的
+/// 易失状态（进入雕像房间时由房间装载清除）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProgressState {
+    kraid_status: u8,
+    ridley_status: u8,
+    bridge_spawned: bool,
+}
+
+impl ProgressState {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            kraid_status: 0,
+            ridley_status: 0,
+            bridge_spawned: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn kraid_status(&self) -> u8 {
+        self.kraid_status
+    }
+
+    #[must_use]
+    pub const fn ridley_status(&self) -> u8 {
+        self.ridley_status
+    }
+
+    #[must_use]
+    pub const fn status(&self, kind: StatueKind) -> u8 {
+        match kind {
+            StatueKind::Kraid => self.kraid_status,
+            StatueKind::Ridley => self.ridley_status,
+        }
+    }
+
+    #[must_use]
+    pub const fn bridge_spawned(&self) -> bool {
+        self.bridge_spawned
+    }
+
+    #[must_use]
+    pub const fn is_defeated(&self, kind: StatueKind) -> bool {
+        self.status(kind) != 0
+    }
+
+    #[must_use]
+    pub const fn is_raised(&self, kind: StatueKind) -> bool {
+        self.status(kind) & (1 << 7) != 0
+    }
+
+    /// 记录 Boss 已被击败。已非零时返回 `false` 且不改动。
+    pub fn record_boss_defeated(&mut self, kind: StatueKind) -> bool {
+        let slot = match kind {
+            StatueKind::Kraid => &mut self.kraid_status,
+            StatueKind::Ridley => &mut self.ridley_status,
+        };
+        if *slot != 0 {
+            return false;
+        }
+        *slot = match kind {
+            StatueKind::Kraid => 1,
+            StatueKind::Ridley => 2,
+        };
+        true
+    }
+
+    /// 将已击败 Boss 的雕像标记为已升起；重复调用返回 `false`。
+    pub fn mark_raised(&mut self, kind: StatueKind) -> bool {
+        let slot = match kind {
+            StatueKind::Kraid => &mut self.kraid_status,
+            StatueKind::Ridley => &mut self.ridley_status,
+        };
+        if *slot == 0 || *slot & (1 << 7) != 0 {
+            return false;
+        }
+        *slot |= 1 << 7;
+        true
+    }
+
+    pub fn clear_bridge(&mut self) {
+        self.bridge_spawned = false;
+    }
+
+    /// 请求生成桥；已在当前房间生成时返回 `false`。
+    pub fn spawn_bridge(&mut self) -> bool {
+        if self.bridge_spawned {
+            return false;
+        }
+        self.bridge_spawned = true;
+        true
+    }
+}
+
 /// 进度事实。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Progress {
@@ -65,7 +169,7 @@ impl Progress {
 
 #[cfg(test)]
 mod tests {
-    use super::Progress;
+    use super::{Progress, ProgressState, StatueKind};
     use crate::ability::AbilitySet;
     use crate::ids::{AreaId, RoomKey};
 
@@ -105,5 +209,56 @@ mod tests {
         p.energy_tanks = u8::MAX;
         p.add_energy_tank();
         assert_eq!(p.energy_tanks, u8::MAX);
+    }
+
+    #[test]
+    fn progress_state_starts_undefeated_without_bridge() {
+        let state = ProgressState::new();
+        assert_eq!(state.kraid_status(), 0);
+        assert_eq!(state.ridley_status(), 0);
+        assert!(!state.bridge_spawned());
+        assert!(!state.is_defeated(StatueKind::Kraid));
+        assert!(!state.is_raised(StatueKind::Ridley));
+    }
+
+    #[test]
+    fn boss_defeat_records_distinct_status_and_is_idempotent() {
+        let mut state = ProgressState::new();
+        assert!(state.record_boss_defeated(StatueKind::Kraid));
+        assert!(state.record_boss_defeated(StatueKind::Ridley));
+        assert_eq!(state.kraid_status(), 1);
+        assert_eq!(state.ridley_status(), 2);
+        assert!(state.is_defeated(StatueKind::Kraid));
+        assert!(state.is_defeated(StatueKind::Ridley));
+        assert!(!state.record_boss_defeated(StatueKind::Kraid));
+        assert!(!state.record_boss_defeated(StatueKind::Ridley));
+        assert_eq!(state.kraid_status(), 1);
+        assert_eq!(state.ridley_status(), 2);
+    }
+
+    #[test]
+    fn raising_requires_defeat_and_sets_bit_once() {
+        let mut state = ProgressState::new();
+        assert!(!state.mark_raised(StatueKind::Kraid));
+        state.record_boss_defeated(StatueKind::Kraid);
+        state.record_boss_defeated(StatueKind::Ridley);
+        assert!(state.mark_raised(StatueKind::Kraid));
+        assert!(state.mark_raised(StatueKind::Ridley));
+        assert_eq!(state.kraid_status(), 1 + 128);
+        assert_eq!(state.ridley_status(), 2 + 128);
+        assert!(state.is_raised(StatueKind::Kraid));
+        assert!(state.is_raised(StatueKind::Ridley));
+        assert!(!state.mark_raised(StatueKind::Kraid));
+    }
+
+    #[test]
+    fn bridge_spawns_once_per_room_and_clears_on_room_load() {
+        let mut state = ProgressState::new();
+        assert!(state.spawn_bridge());
+        assert!(state.bridge_spawned());
+        assert!(!state.spawn_bridge());
+        state.clear_bridge();
+        assert!(!state.bridge_spawned());
+        assert!(state.spawn_bridge());
     }
 }

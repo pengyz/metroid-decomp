@@ -29,7 +29,6 @@
 
 **Create**
 - `crates/game-domain/src/item.rs` — `ItemKind`、`ItemId`、`ItemHistory`、`PowerUpSlot`、`ItemReward`
-- `crates/game-domain/src/progress.rs` — `StatueKind`、`ProgressState`、`BossProgress` 语义辅助
 - `crates/game-sim/src/pickup.rs`（或 `pickup/` 模块：`powerup.rs`、`history.rs`、`progress.rs`）— PowerUp 槽/更新/触碰/授予与历史、进度状态机
 - `crates/game-sim/src/statues.rs` — 雕像/桥状态机（语义瓦片/瓦面与桥门）
 - `docs/findings/stage4-slice4-items-progress.md`
@@ -37,7 +36,7 @@
 - `cases/s4-item-pickup.txt`、`cases/s4-red-door.txt`、`cases/s4-drop-pickup.txt`（若路线不可达，记录缺口而不伪造）
 
 **Modify**
-- `crates/game-domain/src/{lib.rs,event.rs}`（新类型导出、`GameEvent::ItemCollected { total: u32 }`）
+- `crates/game-domain/src/{lib.rs,event.rs,progress.rs}`（新类型导出、`GameEvent::ItemCollected { total: u32 }`、在既有 `Progress` 文件扩展 `StatueKind`/`ProgressState`）
 - `crates/game-data/src/`（如需房间特项/雕像记录与已有 `assets::items` 的只读访问器；字典表访问只在 game-data）
 - `crates/game-sim/src/{lib.rs,player.rs,sim.rs,room.rs,door.rs,weapons.rs,enemies/common.rs,enemies/state.rs,enemies/projectile.rs}`
 - `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs,script.rs}`（新字段/事件/health_raw；脚本旧预设不改）
@@ -51,7 +50,7 @@
 
 ### Task 1: Domain 道具/历史/进度类型、Player 扩展与能量语义修正
 
-**Files:** 新建 `crates/game-domain/src/item.rs`、`progress.rs`；修改 `crates/game-domain/src/{lib.rs,event.rs}`、`game-sim/src/player.rs`、`game-sim/src/sim.rs`、`game-shell/game-shell-pc/src/{modern.rs,script.rs}`、`docs/spec/{items-equipment.md,stage2-slice1-player-weapons.md,stage4-slice4-items-progress.md}`；测试随实现。
+**Files:** 新建 `crates/game-domain/src/item.rs`，修改 `crates/game-domain/src/{lib.rs,event.rs,progress.rs}`、`game-sim/src/player.rs`、`game-sim/src/sim.rs`、`game-shell/game-shell-pc/src/{modern.rs,script.rs}`、`docs/spec/{items-equipment.md,stage2-slice1-player-weapons.md,stage4-slice4-items-progress.md}`；测试随实现。
 
 **Task 1 接口:**
 - `pub enum ItemKind { Bombs=0, HighJump=1, LongBeam=2, ScrewAttack=3, MorphBall=4, VariaSuit=5, WaveBeam=6, IceBeam=7, EnergyTank=8, MissileTank=9, MissileDoor=10 }`，`try_from_u8(u8) -> Option<Self>`、`as_u8(self)->u8`、`all()`（0..=10）。
