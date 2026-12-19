@@ -158,4 +158,15 @@ done
 - `docs/design/legacy-retirement-ledger.md` 已新增 §13 S4 替代登记（新增替代位置、T2/旧场景证据、旧实现处置、未替代范围、复核与读数）；`docs/design/modern-rewrite-development-plan.md` §5.1 已补 S3/S4 行并标明阶段 2 整体出口仍未达成（S5/S6/T1 到结局未做）。
 - `docs/spec/stage2-slice1-player-weapons.md` §1.1 与 `docs/spec/stage2-slice2-world-presentation.md` R-SCROLL-2 已加 `【2026-12-20 更正】`：横向查撞跨名表页（Task8 修复），引用 findings §3。
 - 已知缺口/偏差未掩盖：`s4-red-door` T2 缺口、WaitTimer 240 帧冻结（S5）、S3 RNG/门装载窗既有偏差、能量罐/导弹罐/十发门/雕像/桥/Boss 重生门无自然 T2 由单测/集成覆盖（S5 补）、`gates all` 唯一既有 T1⑥ 保留。
-- 计划 Task9 步骤与 `v-stage4-task9` 复核记录在验证通过后勾选；Task10 出口复核记录在后续收口补记。
+- 计划 Task9 步骤与 `v-stage4-task9` 复核记录在验证通过后勾选；Task10 出口复核记录见 §8。
+
+### 7.3 独立复核记录（`v-stage4-task9`）
+
+独立 verifier 以只读证伪立场复核 Task9 文档收口（findings §7、ledger §13、开发计划 §5.1 S3/S4 行、S1/S2 规格 2026-12-20 更正）：**verdict=pass，无阻断**。复核确认：工作树仅文档改动，无代码/门禁/阈值/旧核心/旧测试改动；读数与日志可复现；缺口（`s4-red-door` T2 缺口、WaitTimer 240 帧归 S5、S3 既有偏差、能量罐/导弹罐/雕像/桥/Boss 重生门无自然 T2 由单测/集成覆盖）如实登记未掩盖；旧 29 oracle 29/29 为 Task8 结论未冒充 Task9 重跑；验收范式声明符合 m41866。限制：只读抽检，未重跑全部测试/门禁，读数以 `/tmp/s4_task9_*` 日志与本文件 §7 为准。
+
+## 8. Task10 出口复核（2026-12-20）
+
+- **复核方式**：独立 verifier `v-stage4-exit`（只读证伪，实施方不得自判）在 Task10 收口草稿（分支 `wp4-task10-exit`，基于 master `86cde057`）上抽检 S4 全部 Task 的证据/实现/契约/场景/缺口，复跑/核对关键命令与日志，核对验收范式声明（m41866：不以逐帧强一致为验收，L4 smoke，硬件拟合冻结）与 T2 缺口登记；结论固化于本节。
+- **Verdict: pass（无阻断）。** 复核确认：仅文档收口改动，无代码/门禁/阈值/旧核心/旧测试改动；读数可复现且与 findings §7/计划/ledger 一致；`s4-item-pickup`/`s4-drop-pickup` 为真实自然输入 T2 pass(match)；`s4-red-door` 如实登记 T2 缺口（无 provisions/fixtures、未伪造）；S3 已知时序偏差保留未掩盖；阶段 2 整体出口未达成（S5/S6/T1 到结局、默认路径切换未做）。
+- **非阻断项**（已并入本收口）：§6.1 标题为「T2 场景与缺口登记」，覆盖两通过场景与 red-door 缺口；§7 旧核心行号引用以冻结版本 `f922c960` 为快照依据；出口复核结论与限制固化于本节 §8。
+- **限制**：复核为抽检，不重跑全部 2020 个 Rust 单测、2020 帧级全场景与 172 格 L4；相关读数以 Task9 日志/实际命令为准；不覆盖 S5 Boss AI、Tourian/结局、密码与 S6 音频等未实施范围。

@@ -1,6 +1,6 @@
 # 阶段 2 切片 S4 规格：掉落拾取、道具与进度
 
-> **状态：草案（待独立规格复核）。** 本文件只描述可观察行为与验收口径，不绑定实现代码。
+> **状态：S4 实施完成并通过切片出口独立复核（2026-12-20，`v-stage4-exit` verdict=pass，无阻断）。** 本文件描述可观察行为与验收口径，不绑定实现代码。
 > S4 是阶段 2 的第四个切片（S0 展示契约、S1 玩家与武器、S2 世界与展示、S3 敌人与投射物之后的道具/进度切片）。
 > 证据等级与复现命令沿用既有规格；**A/B 级结论才可进入行为规则**。既有权威规格与本文件重叠处，以既有规格的证据与细节为准，本文件补齐新内核跨切片的接入规则与接口。
 
@@ -41,6 +41,8 @@
 5. **不破坏旧证据**：ROM sha256、seed 投影、既有 29 个契约场景、既有单测基线均不变；不通过调阈值/加白名单掩盖差异。
 6. **独立出口复核**：切片完成后由 verifier 只读证伪复核 verdict=pass（抽检覆盖 S4 全部新增规则与契约字段/事件），非阻断文档项收口。
 
+**验收结果（2026-12-20）：** 独立规格/计划复核 `v-spec4-s4` pass；Task1–Task8 独立 verifier pass 并合并、Task9 文档收口 pass（`v-stage4-task9`）；Task10 出口复核 `v-stage4-exit` verdict=pass（无阻断，见 findings §8）。S4 新增 T2 `s4-item-pickup`、`s4-drop-pickup` 均 pass (match)；`s4-red-door` 为已登记 T2 缺口（无自然输入、未用 provisions/未伪造）。`cargo test --workspace --locked` 2020 passed/0 failed/1 ignored；`pytest tools/tests/test_contract_*.py` 128 passed；`run.py check` 35 字段/15 事件/31 场景/0 容差（mapping `c966da26…`）；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py l4` PASS 172 格（match 21/diff 151/blocked 0，smoke）；`gates/cli.py all` EXIT=1、SELFTEST 172/173，唯一失败为既有 T1⑥（非本切片）；旧 29 oracle body 一致、旧 17 modern T2 15 pass + 2 条 S3 既有位移偏差；拾取后 WaitTimer 240 帧冻结、Boss/桥 T2 满路径等缺口登记见 §6.2/§10。
+
 ## 2. 证据基线
 
 | 领域 | 权威规格/证据 | 本切片要用的要点 |
@@ -50,7 +52,7 @@
 | 门与能力门禁 | `docs/spec/items-equipment.md` §门、`docs/spec/doors-elevators.md`、`docs/spec/samus-movement.md`、`docs/spec/player-damage-chain.md` | 红门 hp=5、十发门 hp=10、蓝门 hp=1；弹种过滤、蓝门重关延迟 $50（80×2 帧）、红/十发门开启后移除不重关、可炸砖范围 |
 | 雕像/桥/进度 | `docs/spec/statue-bridge-chain.md`、`docs/spec/game-progress.md`、`docs/spec/boss-ai-tables.md`（边界） | `$687B/$687C` 写/读点、`$01/$02` 选择性写入、bit7 抬起、LDD75、LoadStatues、桥 8 块 TileBlast、已击败 Boss 跳过装载 |
 | 新内核现状 | `crates/game-sim/src/player.rs`、`sim.rs`、`room.rs`、`door.rs`、`weapons.rs`、`enemies/common.rs`；S3 规格 | 相位顺序、现有字段/API、S3 保留的 S4 边界（PowerUps/TourianItems/AreaRoutine/Statues） |
-| 契约/场景 | `data/contract/observation_map.json`、`data/contract/scenarios.json`、`tools/contract/`、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}` | 当前 32 字段/15 事件、provisions 规则、场景 schema、`item_collected` 检测器、字段字符串编码格式 |
+| 契约/场景 | `data/contract/observation_map.json`、`data/contract/scenarios.json`、`tools/contract/`、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}` | 当前 35 字段/15 事件/31 场景、provisions 规则、场景 schema、`item_collected` 检测器、字段字符串编码格式 |
 | 验收范式 | `docs/spec/acceptance-paradigm.md`（2026-12-16 更正）、用户裁定（m41866/m41834/m41862/m37473） | 通关 TAS + 人看录屏；逐帧拟合冻结；L4 smoke-only；对抗复核抽检；已知时序偏差登记不追逐 |
 
 **对既有规格的日期更正（A 级 asm 证据）**：`docs/spec/items-equipment.md:35` 的「6 罐=999、5 罐=899」与 `$0106/$0107` 字节换算不符。按 `Health+1 $0107=(EnergyTankCount<<4)|$09`、`Health $0106=$99` 逐字节读作四位 BCD：0 罐满血 999，n 罐满血 = 999 + 1000×n（6 罐=6999；5 罐=5999）。S1 语义能量 0..=999 是 4 位 BCD 的子集；S4 将语义容量扩展到 0..=9999，`health_raw` 边界改为四位 BCD 编码（300→0x0300、6999→0x6999）。详见 §4.5，代码与规格更正随 Task 1。
@@ -217,7 +219,7 @@
 
 ## 6. T2 场景与验收边界
 
-### 6.1 必须新增/扩展的场景
+### 6.1 T2 场景与缺口登记
 
 S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过逻辑；S2/S3 既有 provisions 规则不变）：
 
@@ -247,6 +249,7 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 - 新内核 S3 已存在 `EnemyCompleteDeath` 的 +75 导弹分支，但没有写雕像状态/延时旗；S4 扩展该分支（不得重复 +75）。S3 `EnemyCompleteDeath` 当前在 Tourian 小 Boss 分支的截断 BUG-094 行为保持，不在 S4 修。
 - 旧核心 `UpdateAllPowerUps` 的 type≥9 分支已按 asm 明确：type 9/10 均走导弹罐 +5（当前/上限）；PowerUp 槽正常不出现 10（MissileDoor 由门开历史产生），但实现不得把 10 误当普通能力/能量。
 - 旧核心无「状态对象」架构；新内核的 Progress/History/Player 扩展必须用显式参数传递，不引入全局 mem/静态可变状态。
+- 本节旧核心行号以冻结版本 `f922c960` 为快照依据；相关行为证据锚在 `docs/spec/statue-bridge-chain.md`、`docs/spec/items-equipment.md`、`docs/spec/drops-and-pickups.md` 与 §8 所列证据锚，跨版本引用时以对应文件/符号为准。
 
 ## 8. 证据锚（每条规则对应）
 
@@ -255,7 +258,7 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 - 门：`docs/spec/items-equipment.md` §门、`docs/spec/doors-elevators.md`、`crates/game-core/src/weapon/projectile.rs` 与 `world/` 门实现；门重关延迟/`$50`/`$C0` 清除在规格内。
 - 雕像/桥：`docs/spec/statue-bridge-chain.md`（A 级写/读点表、LDD75 22 字节复现命令、桥门 `07:DADA`、LoadStatues `07:EC2F`）；`docs/spec/game-progress.md`；旧 `crates/game-core/src/world/statue.rs` 头注。
 - 能量语义：`crates/game-core/src/samus/health_change.rs:116-140` AddHealth；`crates/game-core/src/pickup/spawn.rs:309-323` collect_energy_tank；`refs/m1disasm/SRC/prg7_engine.asm` `MissileEnergyTank 07:DBF7`/AddHealth `07:CEF9`；S1 `crates/game-sim/src/player.rs:1389-1416` 转换器；日期更正见 §2/§4.5。
-- 契约现状：`data/contract/observation_map.json` 32 字段/15 事件；`tools/contract/oracle_adapter.py` `detect_item_collected` 与 derived 分支；`crates/game-shell/game-shell-pc/src/contract.rs` `EVENT_ORDER`/`OBSERVED_FIELDS`；`modern.rs` `supported_event`/`events_json`/`state_json`。
+- 契约现状：`data/contract/observation_map.json` 35 字段/15 事件/31 场景；`tools/contract/oracle_adapter.py` `detect_item_collected` 与 derived 分支；`crates/game-shell/game-shell-pc/src/contract.rs` `EVENT_ORDER`/`OBSERVED_FIELDS`；`modern.rs` `supported_event`/`events_json`/`state_json`。
 - 新内核接入：`crates/game-sim/src/sim.rs` 相位（S4 空操作边界）、`room.rs` 特项/雕像解析缺口、`door.rs` 红/十米门边界的既有注释与测试、`enemies/common.rs::complete_enemy_death` 的 +75 分支。
 
 ## 9. 工作包（实施计划 Task 映射）
@@ -272,8 +275,8 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 
 ## 10. 待验证项与假设
 
-1. **PowerUp 对象帧半径**：§4.3 的半径 3/3 需要从对象帧表/旧 core 测试/`ObjDrawFrame` 帧数据复核并在 Task 3 固化；若实际帧半径随 type/anim 变化，以帧表语义为准。
-2. **PowerUp 可见性/`SpritePagePos` 条件**：新内核无图像管线，需把旧 `ObjDrawFrame` 的可见性条件等价映射到 Scroll/屏幕位置语义，Task 3 需给出复现证据与单测；不能仅用「在屏」近似若旧条件不同。
+1. **PowerUp 对象帧半径**：§4.3 的半径 3/3 已在 Task 3 核对并由 `crates/game-sim/src/pickup.rs` 的 `are_objects_touching`/`power_up_visible`（`RADIUS_X=3`）单测固化；旧 core `AreObjectsTouching` 屏距修正锚点见 §8，对象帧表语义沿用旧规格证据。
+2. **PowerUp 可见性/`SpritePagePos` 条件**：新内核无图像管线，Task 3 已将旧 `ObjDrawFrame` 可见性条件等价映射到 Scroll/屏幕位置语义（`power_up_visible`，含异页/上下边界单测）；非仅用「在屏」近似，见 `crates/game-sim/src/pickup.rs` 与 findings §7。
 3. **`item.history` 契约格式/空值**：S4 规定小写十六进制字节串；Task 7 需与 oracle 读法一致并覆盖空串、重复历史、门历史、`item_collected` 同帧多次追加（oracle 只发一个 total）；Task 8 场景覆盖自然路线。
 4. **S4 T2 自然路线（Task 8 实测结论）**：`s4-item-pickup` 用 `case-morphball-probe` 自然路线（f2028 首次非光束 Maru Mari 拾取，pass match）；`s4-drop-pickup` 用短自然路线（f1237 掉落、f1311 触碰，pass match）；`s4-red-door` 无自然输入（旧 T1 trace/movie 证据不成立），登记为 T2 缺口，不放伪造 case、不用 provisions/fixtures。进一步：跨页横向查撞修复见 findings §3（S1/S2 投影缺口），拾取后 240 帧 WaitTimer 冻结归 S5。
 5. **桥可见形态/连打 quirk**：沿用 `statue-bridge-chain.md` §8 C1/C2，未实测，S4 不宣称像素级桥已实证。

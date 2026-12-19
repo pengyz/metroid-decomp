@@ -209,17 +209,19 @@
 - [x] 分支 `wp4-task9-findings`；收集并写入读数；核对每个 S4 字段/事件/场景有证据；核对 legacy ledger 与开发计划状态一致。
 - [x] 独立 `v-stage4-task9` 复核文档事实性（读数与命令可复现、缺口未被掩盖、验收范式声明正确）；pass 后提交 `docs(stage2): 阶段2 S4 Task9 findings与缺口收口`，ff-only 合并 master，删分支。
 
-**Task 9 读数与复核（2026-12-20）：** 文档改动为 findings §7、ledger §13、开发计划 §5.1 S3/S4 行、S1/S2 规格 2026-12-20 跨页查撞更正；`cargo test --workspace --locked` 2020 passed/0 failed/1 ignored；pytest 128 passed；`run.py check` 35 字段/15 事件/31 场景/0 容差；`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`l4` PASS 172 格（match 21/diff 151/blocked 0）；`gates all` EXIT=1、SELFTEST 172/173、唯一失败既有 T1⑥（`0xCB96` 账外/`0xCBAC` 计数陈旧，非本切片）；S4 T2 2 pass + 1 缺口、旧17 modern 15 pass + 2 S3 既有偏差、旧29 oracle body 29/29 一致。独立 `v-stage4-task9` 首轮 fail（提前宣称 Task9/Task10 pass、悬空 §9 指针），修正后复验 **verdict=pass**（无阻断；非阻断为日志退出码证据/计划待勾选/旧29 oracle 为 Task8 结论/spec 顶部留 Task10 更新）。
+**Task 9 读数与复核（2026-12-20）：** 文档改动为 findings §7、ledger §13、开发计划 §5.1 S3/S4 行、S1/S2 规格 2026-12-20 跨页查撞更正；`cargo test --workspace --locked` 2020 passed/0 failed/1 ignored；pytest 128 passed；`run.py check` 35 字段/15 事件/31 场景/0 容差；`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`l4` PASS 172 格（match 21/diff 151/blocked 0）；`gates all` EXIT=1、SELFTEST 172/173、唯一失败既有 T1⑥（`0xCB96` 账外/`0xCBAC` 计数陈旧，非本切片）；S4 T2 2 pass + 1 缺口、旧17 modern 15 pass + 2 S3 既有偏差、旧29 oracle body 29/29 一致。独立 `v-stage4-task9` 复核 **verdict=pass**（无阻断；非阻断为日志退出码证据、旧29 oracle 为 Task8 结论、spec 顶部留 Task10 更新；记录见 findings §7.3）。
 
 ### Task 10: S4 出口复核与收口
 
 **Files:** `docs/findings/stage4-slice4-items-progress.md`（出口复核记录）、`docs/spec/stage4-slice4-items-progress.md`（状态改为实施完成、§1 验收结果）、`docs/superpowers/plans/2026-12-19-stage4-slice4-items-progress.md`（Task10 勾选/读数）、`docs/design/legacy-retirement-ledger.md`（S4 替代登记/复核记录）。
 
 **Task 10 步骤：**
-- [ ] 分支 `wp4-task10-exit`；独立出口 verifier `v-stage4-exit` 只读证伪复核（抽检 S4 全部 Task 的证据/实现/契约/场景/缺口；复跑关键命令确认读数；确认没有修改 game-core/gates/阈值/旧核心测试，旧 29 场景不回归；确认验收范式与 T2 缺口登记真实）。
-- [ ] 若 verdict≠pass 或有阻断：修复后重新复核，不进入收口；若仅非阻断文档项：在本 Task 记录并更正。
-- [ ] 在 findings 记录出口复核 verdict/限制/非阻断项；spec 状态更新为「S4 实施完成并通过切片出口独立复核（2026-12-19，v-stage4-exit verdict=pass）」与验收结果摘要；计划勾选；ledger 更新。
-- [ ] 全量 `python3 gates/cli.py all` 读数（记录既有 T1⑥ 等非本切片失败，不掩盖）；提交 `docs(stage2): 记录 S4 出口复核 pass 并收口`，ff-only 合并 master，删分支；向用户汇报并提示下一步 S5 规格/计划（不自动推进，按用户指令）。
+- [x] 分支 `wp4-task10-exit`；独立出口 verifier `v-stage4-exit` 只读证伪复核（抽检 S4 全部 Task 的证据/实现/契约/场景/缺口；复跑关键命令确认读数；确认没有修改 game-core/gates/阈值/旧核心测试，旧 29 场景不回归；确认验收范式与 T2 缺口登记真实）。
+- [x] 若 verdict≠pass 或有阻断：修复后重新复核，不进入收口；若仅非阻断文档项：在本 Task 记录并更正。
+- [x] 在 findings 记录出口复核 verdict/限制/非阻断项；spec 状态更新为「S4 实施完成并通过切片出口独立复核（2026-12-20，v-stage4-exit verdict=pass）」与验收结果摘要；计划勾选；ledger 更新。
+- [x] 全量 `python3 gates/cli.py all` 读数（记录既有 T1⑥ 等非本切片失败，不掩盖）；提交 `docs(stage2): 记录 S4 出口复核 pass 并收口`，ff-only 合并 master，删分支；向用户汇报并提示下一步 S5 规格/计划（不自动推进，按用户指令）。
+
+**Task 10 读数与出口复核（2026-12-20）：** `v-stage4-exit`（独立只读抽检/证伪）**verdict=pass，无阻断**；确认实施无代码/门禁/阈值/旧核心/旧测试改动，`run.py check` 重跑 35/15/31/0 一致，cargo/pytest/check/l4/all 读数与 findings §7/§8 一致（all EXIT=1 唯一既有 T1⑥ 不掩盖，Task9 日志 `/tmp/s4_task9_*` 沿用并记录）；非阻断文档项（§6.1 标题、§7 快照说明、出口记录固化/§10 措辞、§8 叙述）已并入本收口。spec 顶部状态与 §1 验收结果已更新，findings 增 §7.3/§8，ledger §13 与开发计划 §5.1 已更新；收口提交 `docs(stage2): 记录 S4 出口复核 pass 并收口`，ff-only 合并 master/push 并删除 `wp4-task10-exit`，工作树干净。
 
 ## Self-Review
 
