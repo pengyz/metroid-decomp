@@ -301,7 +301,6 @@ pub fn explode_enemy(
     special_attributes_entry: u8,
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
-    let old_status = pool.enemies[slot_id].status;
     pool.enemies[slot_id].status = STATUS_EXPLODE;
     let regular_beam_skip =
         special_attributes_entry & 64 == 0 && pool.enemies[slot_id].weapon_action < 2;

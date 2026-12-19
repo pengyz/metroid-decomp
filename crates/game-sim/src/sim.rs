@@ -473,6 +473,12 @@ impl Sim {
             self.weapons.sync_from_player(player);
         }
         self.weapons.update_projectiles(&self.room.layout);
+        // 相位②：旧 `UpdateBullet_CollisionWithBG` 在本帧投射物更新中当帧写完门槽
+        // `isHit`（prg7_engine.asm:4518/8240/8287）；相位⑫的 UpdateAllDoors 同帧消费它。
+        if !self.weapons.door_hits.is_empty() {
+            let door_hits = self.weapons.door_hits.clone();
+            self.doors.apply_weapon_hits(&door_hits, &self.room.layout);
+        }
         // 本 tick 新破坏的可炸瓦写回当前房间格（后续碰撞/呈现读同一负载）。
         // 只应用本 tick 新增的记录：武器记录跨房间累计，不能把旧房坐标重放进新房页。
         let applied = self
@@ -480,8 +486,7 @@ impl Sim {
             .min(self.weapons.destroyed_tiles.len());
         let mut pending_tile_blasts = self.weapons.destroyed_tiles[applied..].to_vec();
         self.applied_weapon_destroyed = self.weapons.destroyed_tiles.len();
-        let mut pending_door_hits = self.weapons.door_hits.clone();
-        let mut weapon_hits_applied = false;
+        let mut tile_blasts_applied = false;
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -620,15 +625,11 @@ impl Sim {
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
-                // ⑬ TileBlasts：本 tick 新破坏的可炸瓦与门命中在碰撞前写回世界。
+                // ⑬ TileBlasts：本 tick 新破坏的可炸瓦在玩家/门更新后、碰撞前写回世界。
                 for (column, row) in pending_tile_blasts.drain(..) {
                     self.room.destroy_tile(column, row);
                 }
-                if !pending_door_hits.is_empty() {
-                    self.doors
-                        .apply_weapon_hits(&pending_door_hits, &self.room.layout);
-                }
-                weapon_hits_applied = true;
+                tile_blasts_applied = true;
                 // ⑭ CollisionDetection（Mellow/门/敌槽/敌弹/炸弹统一结算）。
                 {
                     let scroll_state = player.scroll_state().clone();
@@ -705,14 +706,10 @@ impl Sim {
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
         }
-        if !weapon_hits_applied {
-            // 未进入玩家活动相位时仍在本 tick 末兑现武器命中记录（与既有 S2 行为一致）。
+        if !tile_blasts_applied {
+            // 未进入玩家活动相位时仍在本 tick 末兑现瓦片破坏记录（与既有 S2 行为一致）。
             for (column, row) in pending_tile_blasts.drain(..) {
                 self.room.destroy_tile(column, row);
-            }
-            if !pending_door_hits.is_empty() {
-                self.doors
-                    .apply_weapon_hits(&pending_door_hits, &self.room.layout);
             }
         }
         // 敌杀事件按帧边界状态转换（旧契约 `detect_enemy_killed`：非 Explode→Explode）。
@@ -971,6 +968,7 @@ fn push_event(events: &mut Vec<GameEvent>, event: GameEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::room::RoomDoor;
     use game_domain::{AreaId, DamageSource, PlayerAction, Position, ProjectileState};
 
     fn require_sim() -> Sim {
@@ -2095,6 +2093,10 @@ mod tests {
         pool.initialize_pickup_quota_at_game_start(1);
         assert_eq!(pool.pickup_missile_qty_max, 47);
         assert_eq!(pool.pickup_energy_qty_max, 47);
+        let mut pool = EnemyPool::new();
+        pool.initialize_pickup_quota_at_game_start(16);
+        assert_eq!(pool.pickup_missile_qty_max, 39);
+        assert_eq!(pool.pickup_energy_qty_max, 39);
     }
 
     #[test]
@@ -2135,4 +2137,68 @@ mod tests {
             "载房窗期间玩家不应移动"
         );
     }
+
+    #[test]
+    fn task7_door_hit_is_consumed_by_same_tick_door_update() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.enemies.clear_for_room();
+        sim.doors = DoorSystem::new(
+            &[RoomDoor {
+                side: game_domain::DoorSide::Right,
+                kind: game_domain::DoorKind::Blue,
+            }],
+            0,
+            12,
+            7,
+        );
+        sim.doors.update_all(&mut sim.room, 128, 0, 0);
+        assert_eq!(sim.doors.doors()[0].phase, 2);
+        assert_eq!(
+            sim.room.layout.cell(29, 10).map(|cell| cell.tile.tile),
+            Some(78)
+        );
+        let mut projectile = Projectile::empty();
+        projectile.state = ProjectileState::NormalBeam;
+        projectile.position = Position { x: 232, y: 84 };
+        sim.weapons.projectiles[0] = projectile;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.doors.doors()[0].phase,
+            3,
+            "门命中应在相位②写入门槽，并被同帧相位⑫ Doors 消费"
+        );
+        assert_eq!(sim.doors.doors()[0].hp, 80);
+    }
+
+    #[test]
+    fn task7_simultaneous_enemy_explodes_emit_events_in_slot_order() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.enemies.clear_for_room();
+        for (slot, enemy_type) in [(0usize, 4u8), (1usize, 5u8)] {
+            let enemy = &mut sim.enemies.enemies[slot];
+            enemy.status = 2;
+            enemy.enemy_type = enemy_type;
+            enemy.health = 1;
+            enemy.behavior.visible = true;
+            enemy.is_hit = 32;
+            enemy.weapon_action = 11;
+            enemy.anim_frame = 247;
+        }
+        let events = tick_with(&mut sim, Buttons::none());
+        let killed: Vec<u8> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::EnemyKilled { enemy_type } => Some(*enemy_type),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(killed, vec![4, 5]);
+    }
+
 }
