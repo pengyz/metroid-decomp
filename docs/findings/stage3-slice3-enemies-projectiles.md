@@ -91,7 +91,7 @@ done
 - `cargo test --workspace --locked`：1969 passed / 0 failed / 1 ignored（基线 `rust_test_count=1969`）。
 - `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0；TOLERATED 为既有 lama-samus-move3 trace-diff 登记）。
 - `python3 gates/cli.py l4`：PASS（FCEUX 判定腿 172 格：match 21 / diff 151 / blocked 0；按新验收范式为 smoke-only，不作像素验收）。
-- `python3 gates/cli.py all`：待本文件定稿前门禁运行结果补录（历史阶段唯一既有 SELFTEST T1⑥ 属账外已知项）。
+- `python3 gates/cli.py all`：EXIT=1，SELFTEST 172/173；唯一 FAIL 为既有 T1⑥（`0xCB96` 新记账 addr ×14 案账外 + `0xCBAC` 触达计数陈旧），与阶段 1/S2 登记一致、非本次引入（日志 `/tmp/task10-gates-all.log`）。
 - `python3 -m pytest tools/tests/test_contract_*.py -q`：127 passed。
 - `python3 tools/contract/run.py check`：32 字段、15 事件、29 场景、0 容差，mapping_version `d31c9fe…`。
 - 13 个既有 S1/S2 T2（`--kernel modern --runs 3 --skip-oracle`）全部 pass(match)；旧 25 场景 oracle body 与 Task8 备份逐字节一致；旧 22 房间 body 22/22 不回归。
