@@ -1032,12 +1032,6 @@ impl Sim {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
-                self.statues.load(
-                    &self.room.statues,
-                    &mut self.progress,
-                    self.world.scroll.display_page,
-                    self.world.viewport.direction,
-                );
                 self.reload_elevator_if_idle();
             }
         }
@@ -1053,6 +1047,13 @@ impl Sim {
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
+        let other_statues = self.room.other_statues.clone();
+        self.statues.load(
+            &other_statues,
+            &mut self.progress,
+            self.world.scroll.display_page,
+            viewport.direction,
+        );
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
         let special_items = self.room.other_special_items.clone();
         self.power_ups.spawn_for_entry(
@@ -1083,12 +1084,6 @@ impl Sim {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
-                self.statues.load(
-                    &self.room.statues,
-                    &mut self.progress,
-                    self.world.scroll.display_page,
-                    self.world.viewport.direction,
-                );
                 self.reload_elevator_if_idle();
             }
         }
@@ -2551,6 +2546,65 @@ mod tests {
         fresh.load_records_into_pool(&records, &[], true);
         assert_ne!(fresh.enemies.enemies[0].status, 0);
         assert!(fresh.kraid_ridley_present);
+    }
+    #[test]
+    fn task5_unmatched_beam_registers_statue_hit() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.player = Some(Player::new_ready());
+        sim.world.area = AreaId::from_raw(0);
+        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left)
+            .expect("Room2B");
+        sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
+        sim.doors = DoorSystem::new_with_history(
+            &sim.room.doors,
+            sim.room.active_page(),
+            sim.world.viewport.map_x,
+            sim.world.viewport.map_y,
+            &sim.item_history,
+        );
+        sim.progress
+            .record_boss_defeated(game_domain::StatueKind::Kraid);
+        sim.statues.load(
+            &sim.room.statues,
+            &mut sim.progress,
+            sim.world.scroll.display_page,
+            sim.world.viewport.direction,
+        );
+        let (col, row) = (20usize, 10usize);
+        let index = row * usize::from(sim.room.layout.columns) + col;
+        sim.room.layout.cells[index].tile.tile = 78;
+        sim.room.layout.cells[index].passable = false;
+        let mut projectile = Projectile::empty();
+        projectile.state = ProjectileState::NormalBeam;
+        projectile.position = Position {
+            x: (col as i32) * 8,
+            y: (row as i32) * 8,
+        };
+        sim.weapons.projectiles[0] = projectile;
+        let _ = tick_with(&mut sim, Buttons::none());
+        let kraid = sim
+            .statues()
+            .slot(game_domain::StatueKind::Kraid)
+            .expect("Kraid statue active");
+        assert_eq!(kraid.y, 95, "unmatched beam should consume as one statue hit");
+        assert_eq!(kraid.is_hit, 0, "StartRaising clears is_hit every exit");
+        // N6 回归：显示页切换不应重新 load 雕像（否则抬升中的 y/is_hit 丢）。
+        sim.player.as_mut().expect("player").position.x = 300;
+        let scroll = sim
+            .player
+            .as_ref()
+            .expect("player")
+            .scroll_state()
+            .clone();
+        sim.apply_scroll_after_tick(scroll, false);
+        let kraid = sim
+            .statues()
+            .slot(game_domain::StatueKind::Kraid)
+            .expect("Kraid statue active");
+        assert_eq!(kraid.y, 95, "page activation must not reload statues");
     }
 }
 

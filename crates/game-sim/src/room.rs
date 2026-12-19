@@ -1089,24 +1089,3 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod temp_bridge_dump {
-    use super::*;
-    #[test]
-    fn dump_room43() {
-        let _ = game_data::assets::ensure_ready();
-        let room = RoomState::load(0, 43, 0, 0, ScrollDirection::Left).expect("room43");
-        println!("cols={} rows={} statues={:?} doors={:?}", room.layout.columns, room.layout.rows, room.statues, room.doors);
-        for row in 14..19 {
-            let mut line = String::new();
-            for col in 6..30 {
-                let c = room.layout.cell(col, row).unwrap();
-                line.push(if c.passable { '.' } else { '#' });
-            }
-            println!("row {row:02}: {line}");
-        }
-        for col in 8..28 {
-            if let Some(c)=room.layout.cell(col,16) { println!("col {col}: tile={:?} passable={}", c.tile, c.passable); }
-        }
-    }
-}
