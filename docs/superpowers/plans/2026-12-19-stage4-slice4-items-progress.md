@@ -81,9 +81,9 @@
 - 奖励产生时同步更新 HUD 语义字段（`health`/`missiles`/`max_missiles` 已有 sync）；不发 `item_collected`；不扩契约事件；内部音效语义请求如需可记录但不入契约。
 
 **Task 2 步骤:**
-- [ ] 分支 `wp4-task2-drop-rewards`；先写失败单测：接触 Pickup（导弹 0x80）→ 槽移除且 `missiles` 当前值 +2 后钳到 `max_missiles`、`max_missiles` 不变（满弹/空弹/上限边界）；Metroid 掉落（`EnsExtra.type != 0`）→ 当前值 +30 后钳到 max；小/大/metroid 能量 BCD 加 0x50/0x200/0x300 且夹到满血；无接触（is_hit=0）倒计时每 4 帧、384 帧移除、无奖励；1 帧延迟：碰撞帧不奖励，下一帧 Pickup 更新才奖励；重复帧不重复奖励（槽已移除）；`is_hit=0x20`（炸弹 bit）也触发奖励；冻结/冻结态不造成伤害；能量罐 count 影响上限；掉落奖励不写历史、不发 ItemCollected。
-- [ ] 实现并接入 Sim；`cargo test --workspace`；`python3 gates/cli.py check`；跑既有 S3 场景确认不回归（S3 T2 不触碰 Pickup，奖励不应改变其读数）。
-- [ ] 独立 `v-stage4-task2` 复核（相位/移除顺序/奖励数值/不重复/BCD 上限）；pass 后提交 `feat(core): 阶段2 S4 Task2 掉落接触奖励结算`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task2-drop-rewards`；先写失败单测：接触 Pickup（导弹 0x80）→ 槽移除且 `missiles` 当前值 +2 后钳到 `max_missiles`、`max_missiles` 不变（满弹/空弹/上限边界）；Metroid 掉落（`EnsExtra.type != 0`）→ 当前值 +30 后钳到 max；小/大/metroid 能量 BCD 加 0x50/0x200/0x300 且夹到满血；无接触（is_hit=0）倒计时每 4 帧、384 帧移除、无奖励；1 帧延迟：碰撞帧不奖励，下一帧 Pickup 更新才奖励；重复帧不重复奖励（槽已移除）；`is_hit=0x20`（炸弹 bit）也触发奖励；冻结/冻结态不造成伤害；能量罐 count 影响上限；掉落奖励不写历史、不发 ItemCollected。
+- [x] 实现并接入 Sim；`cargo test --workspace` 1986 passed/0 failed/1 ignored；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（architecture-boundary strict_hits=0，rust_test_count 基线 1983→1986）；`run.py check` 32 字段/15 事件/29 场景；既有 4 个 S3 场景沿用 2 pass + 2 已知时序偏差（death-drop f1231、touch-damage f1400，无新增分歧）；未跑全量 T2。
+- [x] 独立 `v-stage4-task2` 复核 verdict=pass（无阻断；非阻断：个别补充边界测试/SFX 语义请求登记/未逐行对旧 core 等）；实现提交 `fa653466`，ff-only 合并 master，删分支。
 
 ### Task 3: 房间特项/雕像暴露、PowerUp 生成/更新/触碰/授予与历史
 
