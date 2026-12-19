@@ -100,9 +100,9 @@
 - Sim 相位：按旧顺序在 `UpdateAllPowerUps` 位置调用（S3 相位中注释的 PowerUps 位置/S4 相位表）；不改变 S3 敌人/RNG 步进。
 
 **Task 3 步骤:**
-- [ ] 分支 `wp4-task3-powerups`；先写失败单测：room 解析 type2/type6（选定有特项/雕像的房间）；生成位置/名表位/槽 0→1/槽满/历史已收跳过/`CheckForItem` 反向等价；PowerUp 更新埋实心块、可见性、半径（忽略 hi）、触碰授予矩阵（能力/互斥光束/能量罐满血/导弹罐 +5 当前与上限/type9 与 type10 均为导弹罐分支非能量/光束不追加历史不发事件/仅非光束产生 ItemCollected）；槽清空只清 kind（空槽投影值）、PowerUpDelayFlag/音乐请求语义；历史追加与 `ItemId` 坐标；`ItemCollected` 总数为条目数（不是字节）；同帧多拾取聚合只发一个最终 total。
-- [ ] 实现；`cargo test --workspace`；`python3 gates/cli.py check`；既有 S1/S2/S3 场景不回归（S3 敌人场景不碰 PowerUp 槽）。
-- [ ] 独立 `v-stage4-task3` 复核（重点：PowerUp 半径/可见性/埋砖/历史 ID 坐标/清槽/相位；未核对项是否按规格 §10 显式处理）；pass 后提交 `feat(core): 阶段2 S4 Task3 PowerUp生成授予与道具历史`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task3-powerups`；先写失败单测：room 解析 type2/type6（选定有特项/雕像的房间）；生成位置/名表位/槽 0→1/槽满/历史已收跳过/`CheckForItem` 反向等价；PowerUp 更新埋实心块、可见性、半径（忽略 hi）、触碰授予矩阵（能力/互斥光束/能量罐满血/导弹罐 +5 当前与上限/type9 与 type10 均为导弹罐分支非能量/光束不追加历史不发事件/仅非光束产生 ItemCollected）；槽清空只清 kind（空槽投影值）、PowerUpDelayFlag/音乐请求语义；历史追加与 `ItemId` 坐标；`ItemCollected` 总数为条目数（不是字节）；同帧多拾取聚合只发一个最终 total。
+- [x] 实现；`cargo test --workspace`；`python3 gates/cli.py check`；既有 S1/S2/S3 场景不回归（S3 敌人场景不碰 PowerUp 槽）。
+- [x] 独立 `v-stage4-task3` 复核（重点：PowerUp 半径/可见性/埋砖/历史 ID 坐标/清槽/相位；未核对项是否按规格 §10 显式处理）；pass 后提交 `feat(core): 阶段2 S4 Task3 PowerUp生成授予与道具历史`，ff-only 合并 master，删分支。
 
 ### Task 4: 门禁（红/十发/蓝门）与 WeaponSystem 弹种接口
 
