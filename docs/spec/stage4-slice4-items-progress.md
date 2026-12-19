@@ -279,3 +279,4 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 7. **进度契约字段**：S4 不新增 `progress.*` 字段，S5 与 Boss/T1 场景一并添加；若实施中发现需要提前观察，必须补 oracle 映射与场景，不能只加 modern 侧。
 8. **验收范式约束**：S4 不做逐帧强一致/硬件拟合；T2 只冻结窗口与已知偏差登记；L4 为 smoke；最终判据仍是通关 TAS + 人看录像（S5 全流程）。
 9. **显示单位说明**：S1 语义能量是显示值的 ×10（300=显示 30.0，6999=显示 699.9；`AddHealth` 低字节低 nibble 为小数位，死亡判定看 `Health&$F0`）；规格与测试断言均用 S1 语义单位，不把 6999 写成「6999 点」。S4 不把 `provisions.health` 上限扩到 >999。
+10. **S4 延时旗/音乐状态边界**：PowerUpDelayFlag 在 Sim 的 PowerUps 相位后按旧 GameEngine 清除（同 tick），其 240 帧 WaitTimer 暂停不纳入 S4（T2 如遇拾取停顿按已知时序偏差/冻结窗处理，S5 统一）；MiniBossKillDelayFlag 仅保留语义字段（Kraid=2/Ridley=4）供 S5 消费，不实现 240 帧暂停；ItemRoomMusicStatus 仅记录语义并在初始 RoomFadeIn 完成清 0，音频/房间过渡音乐切换留 S6。

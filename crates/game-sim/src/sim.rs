@@ -224,6 +224,12 @@ impl Sim {
         self.enemies.mini_boss_kill_delay
     }
 
+    /// 玩家能量罐数量（0..=6；玩家尚未创建时为 0）。
+    #[must_use]
+    pub fn energy_tank_count(&self) -> u8 {
+        self.player.as_ref().map_or(0, Player::energy_tank_count)
+    }
+
     /// 当前房间语义格（只读）。
     pub fn room_layout(&self) -> &RoomLayout {
         &self.room.layout
@@ -567,6 +573,29 @@ impl Sim {
             self.mode = Mode::Game;
             self.player = None;
             self.entering_remaining = GAME_ENTERING_TICKS;
+            // 新游戏从标题开始：清空上一局的道具历史/进度/拾取槽/小 Boss 延时语义。
+            // 密码写状态留 S5；这里只建立初始空状态并扫描起始房特项。
+            self.item_history = ItemHistory::new();
+            self.progress = ProgressState::new();
+            self.power_ups = PickupSystem::new();
+            self.statues.load(
+                &self.room.statues,
+                &mut self.progress,
+                self.world.scroll.display_page,
+                self.world.viewport.direction,
+            );
+            let name_table =
+                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+            self.power_ups.spawn_for_entry(
+                &self.room.special_items,
+                self.world.viewport.map_x,
+                self.world.viewport.map_y,
+                name_table,
+                &self.item_history,
+            );
+            self.enemies.mini_boss_kill_delay = 0;
+            self.enemies.pending_boss_defeats.clear();
+            self.enemies.boss_defeated = [false; 2];
             push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Game });
         } else if self.mode == Mode::Title {
             // ② 标题/开始状态机；确认意图在下一 tick 由 ① 执行。
@@ -588,6 +617,10 @@ impl Sim {
                     );
                 }
                 self.entering_remaining -= 1;
+                if self.entering_remaining == 0 {
+                    // 旧 RoomFadeIn 完成时清 ItemRoomMusicStatus；音频切换本身留 S6。
+                    self.power_ups.clear_item_room_music();
+                }
             } else if self.player.is_none() {
                 self.player = Some(Player::new_ready());
                 // BUG-095（原版 SamusInit 调用 SamusInitLoop 写入 PipeBugHoles 时误把
@@ -642,7 +675,7 @@ impl Sim {
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
                 }
-                // ④ AreaRoutine：物品/区域例程属 S4，S3 保留空操作边界。
+                // ④ AreaRoutine：S4 特项在房间载入时扫描（ScanForItems），此处保持旧区域例程空操作边界。
                 // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
                 self.elevators.update(player, &mut elevator_scroll, &intent);
@@ -812,6 +845,9 @@ impl Sim {
                         player,
                         &mut self.item_history,
                     );
+                    // 旧 GameEngine 在 UpdateWorld 之后消费 PowerUpDelayFlag；240 帧
+                    // WaitTimer 暂停不影响 S4 语义状态，登记为 S5 时序边界（规格 §10）。
+                    let _ = self.power_ups.consume_power_up_delay();
                     if self.item_history.len() > frame_item_history_before {
                         push_event(
                             &mut events,
@@ -2489,6 +2525,11 @@ mod tests {
                 && player.abilities.has(AbilitySet::MORPH_BALL)
         }));
         assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
+        assert_eq!(
+            sim.pickups().power_up_delay(),
+            0,
+            "Sim 应在 PowerUps 相位后消费 PowerUpDelayFlag"
+        );
     }
     #[test]
     fn task5_bridge_application_and_boss_respawn_gate() {
@@ -2605,6 +2646,70 @@ mod tests {
             .slot(game_domain::StatueKind::Kraid)
             .expect("Kraid statue active");
         assert_eq!(kraid.y, 95, "page activation must not reload statues");
+    }
+
+    #[test]
+    fn task6_energy_tank_history_and_progress_survive_area_switch() {
+        let mut sim = require_sim();
+        let mut player = Player::new_ready();
+        player.set_abilities(AbilitySet::BOMBS.union(AbilitySet::LONG_BEAM));
+        player.set_energy_tank_count(2);
+        sim.player = Some(player);
+        sim.item_history
+            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.progress.record_boss_defeated(StatueKind::Kraid);
+        sim.progress.mark_raised(StatueKind::Kraid);
+
+        sim.switch_area(AreaId::from_raw(1));
+
+        assert_eq!(sim.world().area, AreaId::from_raw(1));
+        assert_eq!(sim.energy_tank_count(), 2);
+        assert_eq!(sim.item_history().len(), 1);
+        assert!(sim
+            .player()
+            .is_some_and(|player| player.abilities.has(AbilitySet::BOMBS.union(AbilitySet::LONG_BEAM))));
+        assert!(sim.progress().is_raised(StatueKind::Kraid));
+    }
+
+    #[test]
+    fn task6_new_game_reset_clears_progress_history_tanks_and_delay() {
+        let mut sim = require_sim();
+        let mut player = Player::new_ready();
+        player.collect_energy_tank();
+        assert_eq!(player.energy_tank_count(), 1);
+        sim.player = Some(player);
+        assert_eq!(sim.energy_tank_count(), 1);
+        sim.item_history
+            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.progress.record_boss_defeated(StatueKind::Kraid);
+        sim.enemies.mini_boss_kill_delay = 2;
+
+        sim.pending_mode_switch = true;
+        let events = tick_with(&mut sim, Buttons::none());
+
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, GameEvent::GameModeChanged { .. })));
+        assert_eq!(sim.energy_tank_count(), 0);
+        assert_eq!(sim.item_history().len(), 0);
+        assert!(!sim.progress().is_defeated(StatueKind::Kraid));
+        assert_eq!(sim.mini_boss_kill_delay(), 0);
+        assert!(sim.player().is_none());
+    }
+
+    #[test]
+    fn task6_item_room_music_clears_when_entering_finishes() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 1;
+        sim.player = None;
+        sim.power_ups.set_item_room_music(1);
+
+        let _ = tick_with(&mut sim, Buttons::none());
+
+        assert_eq!(sim.entering_remaining, 0);
+        assert_eq!(sim.pickups().item_room_music(), 0);
     }
 }
 

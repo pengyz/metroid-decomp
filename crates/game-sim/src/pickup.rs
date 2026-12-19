@@ -50,6 +50,19 @@ impl PickupSystem {
         self.item_room_music = status;
     }
 
+    /// 旧 `GameEngine` 在 `UpdateWorld` 之后检测 `PowerUpDelayFlag`，非零即清 0。
+    /// 返回本 tick 是否消费到拾取延迟旗（240 帧暂停属 S5 时序边界，见规格 §10）。
+    pub fn consume_power_up_delay(&mut self) -> bool {
+        let triggered = self.power_up_delay != 0;
+        self.power_up_delay = 0;
+        triggered
+    }
+
+    /// `RoomFadeIn` 完成时清 `ItemRoomMusicStatus`（旧 `$0079=0`）。
+    pub fn clear_item_room_music(&mut self) {
+        self.item_room_music = 0;
+    }
+
     /// 清掉指定名表页上的 PowerUp（旧 `DeleteOffscreenRoomSprites` 的 PowerUp 步）。
     pub fn clear_for_page(&mut self, page: u8) {
         let page = page & 1;
