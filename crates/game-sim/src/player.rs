@@ -459,12 +459,16 @@ impl Player {
     /// 按语义 BCD 增量回血，遵循原版逐字节 BCD 加与能量罐上限。
     ///
     /// `amount_bcd` 为 BCD 编码的增量（如小能量 0x0050、大能量 0x0200）；
-    /// 低/高字节各自做 BCD 加成并丢弃跨字节进位；超过满血上限时回落为
-    /// `(999 + 1000×tank_count)` 对应的满血值。
+    /// 低字节 BCD 加的进位进入高字节低半字节，高字节的进位丢弃；超过满血上限时
+    /// 回落为 `(999 + 1000×tank_count)` 对应的满血值。
     pub fn add_health_bcd(&mut self, amount_bcd: u16) {
         let health_bcd = energy_to_bcd(self.health.energy);
-        let (low, _) = bcd_add((health_bcd & 255) as u8, (amount_bcd & 255) as u8);
-        let (high, _) = bcd_add((health_bcd >> 8) as u8, (amount_bcd >> 8) as u8);
+        let (low, carry) = bcd_add(
+            (health_bcd & 255) as u8,
+            (amount_bcd & 255) as u8,
+            false,
+        );
+        let (high, _) = bcd_add((health_bcd >> 8) as u8, (amount_bcd >> 8) as u8, carry);
         let max_high = (self.energy_tank_count << 4) | 15;
         let (high, low) = if max_high >= high {
             (high, low)
@@ -1452,14 +1456,15 @@ fn bcd_to_energy(bcd: u16) -> u16 {
     thousands * 1000 + hundreds * 100 + tens * 10 + ones
 }
 
-/// 字节 BCD 加法：半字节十进制加，返回（结果字节, 向下一字节的进位）。
-fn bcd_add(a: u8, b: u8) -> (u8, bool) {
+/// 字节 BCD 加法：半字节十进制加（低半字节带进位入），返回（结果字节, 向下一字节的进位）。
+fn bcd_add(a: u8, b: u8, carry_in: bool) -> (u8, bool) {
     let a_lo = a & 15;
     let b_lo = b & 15;
-    let (sum_lo, carry_lo) = if a_lo + b_lo >= 10 {
-        (a_lo + b_lo - 10, 1)
+    let low_sum = a_lo + b_lo + u8::from(carry_in);
+    let (sum_lo, carry_lo) = if low_sum >= 10 {
+        (low_sum - 10, 1)
     } else {
-        (a_lo + b_lo, 0)
+        (low_sum, 0)
     };
     let a_hi = (a >> 4) & 15;
     let b_hi = (b >> 4) & 15;
@@ -3362,10 +3367,11 @@ mod tests {
         player.add_health_bcd(512);
         assert_eq!(player.health.energy, 999);
 
-        // 跨字节进位丢弃：995 + 0x0050 的低字节 0x95+0x50 得 0x45（不进位到高字节）。
+        // 低字节 BCD 加得 0x45 并带进位，高字节 0x09 + 0x00 + 进位 = 0x10；
+        // 0 罐上限 0x0F 小于 0x10，按旧 AddHealth 回落到满血 999。
         player.set_energy(995);
         player.add_health_bcd(80);
-        assert_eq!(player.health.energy, 945);
+        assert_eq!(player.health.energy, 999);
     }
 
     #[test]
@@ -3381,11 +3387,11 @@ mod tests {
         player.add_health_bcd(512);
         assert_eq!(player.health.energy, 6999);
 
-        // 低字节跨字节进位丢弃：0x0160 + 0x0050 → 0x0110（旧 AddHealth quirk）。
+        // 低字节 0x60 + 0x50 进位进入高字节：0x0160 + 0x0050 → 0x0210（210）。
         player.set_energy(160);
         player.add_health_bcd(80);
-        assert_eq!(player.health.energy, 110);
-        assert!(player.low_health_beep);
+        assert_eq!(player.health.energy, 210);
+        assert!(!player.low_health_beep);
     }
 
     #[test]
