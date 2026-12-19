@@ -23,7 +23,7 @@ pub mod state;
 pub mod swooper;
 pub mod visibility;
 
-use game_domain::ScrollDirection;
+use game_domain::{ScrollDirection, StatueKind};
 
 use crate::player::Player;
 
@@ -89,6 +89,12 @@ pub struct EnemyPool {
     pub pickup_energy_qty_max: u8,
     /// 本房能量掉落配额当前值（`EnergyPickupQtyCur $96`）。
     pub pickup_energy_qty_cur: u8,
+    /// 本次敌相位中完成的小 Boss 击败事件（Kraid/Ridley），由 Sim 消费并写入进度。
+    pub pending_boss_defeats: Vec<StatueKind>,
+    /// 小 Boss 击杀延时语义值（旧 `MiniBossKillDelayFlag = InArea & $0F`；Kraid=2/Ridley=4）。
+    pub mini_boss_kill_delay: u8,
+    /// 进入本帧前已经击败的 Boss 快照（Kraid/Ridley），避免重复结算 +75/状态。
+    pub boss_defeated: [bool; 2],
 }
 
 impl Default for EnemyPool {
@@ -121,7 +127,15 @@ impl EnemyPool {
             pickup_missile_qty_cur: 0,
             pickup_energy_qty_max: 0,
             pickup_energy_qty_cur: 0,
+            pending_boss_defeats: Vec::new(),
+            mini_boss_kill_delay: 0,
+            boss_defeated: [false; 2],
         }
+    }
+
+    /// 取走本帧新增的小 Boss 击败记录（Sim 用来写入持久进度）。
+    pub fn take_pending_boss_defeats(&mut self) -> Vec<StatueKind> {
+        std::mem::take(&mut self.pending_boss_defeats)
     }
 
     /// 门入场时按 `SamusEnterDoor` 语义重算本房掉落配额。

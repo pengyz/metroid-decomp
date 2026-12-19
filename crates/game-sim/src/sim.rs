@@ -9,7 +9,7 @@
 
 use game_domain::{
     AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
-    ItemKind, Mode, PlayerAction, PowerUpSlot, ProgressState, RoomLayout,
+    ItemKind, Mode, PlayerAction, PowerUpSlot, ProgressState, RoomLayout, StatueKind,
 };
 
 use crate::collision;
@@ -26,6 +26,7 @@ use crate::pickup::PickupSystem;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
+use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
 use crate::weapons::WeaponSystem;
 use crate::world::WorldState;
@@ -69,8 +70,8 @@ pub struct Sim {
     item_history: ItemHistory,
     progress: ProgressState,
     power_ups: PickupSystem,
+    statues: StatueSystem,
     rng: RngState,
-    kraid_statue_status: u8,
     kraid_ridley_present: bool,
     /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
     applied_weapon_destroyed: usize,
@@ -96,6 +97,14 @@ impl Sim {
             world.viewport.direction,
         )?;
         let item_history = ItemHistory::new();
+        let mut progress = ProgressState::new();
+        let mut statues = StatueSystem::new();
+        statues.load(
+            &room.statues,
+            &mut progress,
+            world.scroll.display_page,
+            world.viewport.direction,
+        );
         let doors = DoorSystem::new_with_history(
             &room.doors,
             room.active_page(),
@@ -131,7 +140,7 @@ impl Sim {
                 name_table_control: world.scroll.display_page,
                 layout: &room.layout,
                 rng: &mut rng,
-                kraid_statue_status: 0,
+                kraid_statue_status: statue_status_for_area(&progress, START_AREA),
                 kraid_ridley_present: false,
                 end_timer_high_byte: 255,
                 active_layout_page: room.active_page(),
@@ -151,10 +160,10 @@ impl Sim {
             weapons: WeaponSystem::new(),
             enemies,
             item_history,
-            progress: ProgressState::new(),
+            progress,
             power_ups,
+            statues,
             rng,
-            kraid_statue_status: 0,
             kraid_ridley_present,
             applied_weapon_destroyed: 0,
             pending_mode_switch: false,
@@ -201,6 +210,18 @@ impl Sim {
     /// 进度语义（只读；S4 Task5 扩使用）。
     pub fn progress(&self) -> &ProgressState {
         &self.progress
+    }
+
+    /// 当前房间的雕像系统状态。
+    #[must_use]
+    pub fn statues(&self) -> &StatueSystem {
+        &self.statues
+    }
+
+    /// 小 Boss 击杀延时语义值（Kraid=2/Ridley=4；S5 消费）。
+    #[must_use]
+    pub fn mini_boss_kill_delay(&self) -> u8 {
+        self.enemies.mini_boss_kill_delay
     }
 
     /// 当前房间语义格（只读）。
@@ -523,7 +544,12 @@ impl Sim {
         // `isHit`（prg7_engine.asm:4518/8240/8287）；相位⑫的 UpdateAllDoors 同帧消费它。
         if !self.weapons.door_hits.is_empty() {
             let door_hits = self.weapons.door_hits.clone();
-            self.doors.apply_weapon_hits(&door_hits, &self.room.layout);
+            let unmatched = self.doors.apply_weapon_hits(&door_hits, &self.room.layout);
+            if self.statues.is_active() {
+                for position in unmatched {
+                    self.statues.register_hit((position.x >> 3) as u8);
+                }
+            }
         }
         // 本 tick 新破坏的可炸瓦写回当前房间格（后续碰撞/呈现读同一负载）。
         // 只应用本 tick 新增的记录：武器记录跨房间累计，不能把旧房坐标重放进新房页。
@@ -625,7 +651,13 @@ impl Sim {
                 if let Some(area) = self.elevators.take_pending_area() {
                     pending_elevator_area = Some(area);
                 }
-                // ⑥ UpdateAllStatues：Kraid/Ridley 雕像属 S5，S3 保留空操作边界。
+                // ⑥ UpdateAllStatues：雕像升起与桥生成（S4 Task5）。
+                let entry_status = self.doors.entry_status();
+                let bridge_before = self.progress.bridge_spawned();
+                self.statues.update_all(&mut self.progress, entry_status);
+                if !bridge_before && self.progress.bridge_spawned() {
+                    self.room.apply_bridge();
+                }
                 // ⑦–⑩ 爆炸、Mellow、敌弹、Skree（Skree 碰撞在自己的更新相位内）。
                 {
                     let scroll_state = player.scroll_state().clone();
@@ -642,7 +674,7 @@ impl Sim {
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
-                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
                         active_layout_page: self.room.active_page(),
@@ -711,7 +743,7 @@ impl Sim {
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
-                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
                         active_layout_page: self.room.active_page(),
@@ -752,7 +784,7 @@ impl Sim {
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
-                        kraid_statue_status: self.kraid_statue_status,
+                        kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
                         active_layout_page: self.room.active_page(),
@@ -838,6 +870,10 @@ impl Sim {
         let Some(player) = self.player.as_mut() else {
             return;
         };
+        self.enemies.boss_defeated = [
+            self.progress.is_defeated(StatueKind::Kraid),
+            self.progress.is_defeated(StatueKind::Ridley),
+        ];
         let scroll_state = player.scroll_state().clone();
         let mut ctx = EnemyFrameContext {
             area: self.world.area.raw(),
@@ -852,7 +888,7 @@ impl Sim {
             name_table_control: scroll_state.runtime.display_page,
             layout: &self.room.layout,
             rng: &mut self.rng,
-            kraid_statue_status: self.kraid_statue_status,
+            kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
             kraid_ridley_present: self.kraid_ridley_present,
             end_timer_high_byte: 255,
             active_layout_page: self.room.active_page(),
@@ -862,6 +898,9 @@ impl Sim {
             panic!("阶段3敌人相位失败: {error:?}");
         }
         self.kraid_ridley_present = ctx.kraid_ridley_present;
+        for kind in self.enemies.take_pending_boss_defeats() {
+            self.progress.record_boss_defeated(kind);
+        }
     }
 
     /// 电梯换区：只登记新区域数据并重载同序号房间；滚动、地图坐标、房间号保持行程状态。
@@ -886,6 +925,12 @@ impl Sim {
         };
         self.room = room;
         self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+        self.statues.load(
+            &self.room.statues,
+            &mut self.progress,
+            self.world.scroll.display_page,
+            viewport.direction,
+        );
         self.power_ups.clear_all();
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
         self.power_ups.spawn_for_entry(
@@ -945,7 +990,7 @@ impl Sim {
             name_table_control: scroll_state.runtime.display_page,
             layout: &self.room.layout,
             rng: &mut self.rng,
-            kraid_statue_status: self.kraid_statue_status,
+            kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
             kraid_ridley_present: self.kraid_ridley_present,
             end_timer_high_byte: 255,
             active_layout_page: self.room.active_page(),
@@ -987,6 +1032,12 @@ impl Sim {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
+                self.statues.load(
+                    &self.room.statues,
+                    &mut self.progress,
+                    self.world.scroll.display_page,
+                    self.world.viewport.direction,
+                );
                 self.reload_elevator_if_idle();
             }
         }
@@ -1032,6 +1083,12 @@ impl Sim {
             let page = ((player.position.x >> 8) & 1) as u8;
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
+                self.statues.load(
+                    &self.room.statues,
+                    &mut self.progress,
+                    self.world.scroll.display_page,
+                    self.world.viewport.direction,
+                );
                 self.reload_elevator_if_idle();
             }
         }
@@ -1047,6 +1104,14 @@ impl Sim {
                 .reload_for_room(&self.room, self.world.scroll.display_page);
             self.elevators.sync_world(&mut self.world);
         }
+    }
+}
+
+fn statue_status_for_area(progress: &ProgressState, area: u8) -> u8 {
+    match area & 15 {
+        2 => progress.kraid_status(),
+        4 => progress.ridley_status(),
+        _ => 0,
     }
 }
 
@@ -2430,4 +2495,62 @@ mod tests {
         }));
         assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
     }
+    #[test]
+    fn task5_bridge_application_and_boss_respawn_gate() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.player = Some(Player::new_ready());
+        sim.world.area = AreaId::from_raw(0);
+        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left)
+            .expect("Room2B");
+        sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
+        sim.doors = DoorSystem::new_with_history(
+            &sim.room.doors,
+            sim.room.active_page(),
+            sim.world.viewport.map_x,
+            sim.world.viewport.map_y,
+            &sim.item_history,
+        );
+        sim.progress
+            .record_boss_defeated(game_domain::StatueKind::Kraid);
+        sim.progress
+            .record_boss_defeated(game_domain::StatueKind::Ridley);
+        sim.progress.mark_raised(game_domain::StatueKind::Kraid);
+        sim.progress.mark_raised(game_domain::StatueKind::Ridley);
+        sim.statues.load(
+            &sim.room.statues,
+            &mut sim.progress,
+            sim.world.scroll.display_page,
+            sim.world.viewport.direction,
+        );
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim.progress().bridge_spawned());
+        assert_eq!(sim.statues().status(), 3);
+        assert!(!sim.room.layout.is_passable(10, 16));
+        assert!(!sim.room.layout.is_passable(25, 16));
+
+        let records = [RoomEnemyRecord {
+            slot: 0,
+            enemy_type: 2,
+            special_attributes: 64,
+            y: 24,
+            x: 24,
+        }];
+        let mut defeated = require_sim();
+        defeated.world.area = AreaId::from_raw(2);
+        defeated
+            .progress
+            .record_boss_defeated(game_domain::StatueKind::Kraid);
+        defeated.load_records_into_pool(&records, &[], true);
+        assert_eq!(defeated.enemies.enemies[0].status, 0);
+        assert!(!defeated.kraid_ridley_present);
+        let mut fresh = require_sim();
+        fresh.world.area = AreaId::from_raw(2);
+        fresh.load_records_into_pool(&records, &[], true);
+        assert_ne!(fresh.enemies.enemies[0].status, 0);
+        assert!(fresh.kraid_ridley_present);
+    }
 }
+

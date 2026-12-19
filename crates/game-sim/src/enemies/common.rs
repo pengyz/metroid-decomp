@@ -257,10 +257,33 @@ pub fn complete_enemy_death(
     }
     let is_tourian = area == 3;
     if pool.enemies[slot_id].prev_status & 64 != 0 {
-        let (sum, carry) = player.missiles.overflowing_add(75);
-        player.missiles = if carry { 255 } else { sum };
-        let (sum, carry) = player.max_missiles.overflowing_add(75);
-        player.max_missiles = if carry { 255 } else { sum };
+        let kind = match area & 15 {
+            2 => Some(game_domain::StatueKind::Kraid),
+            4 => Some(game_domain::StatueKind::Ridley),
+            _ => None,
+        };
+        let already = kind.is_some_and(|kind| {
+            let index = if kind == game_domain::StatueKind::Kraid {
+                0
+            } else {
+                1
+            };
+            pool.boss_defeated[index] || pool.pending_boss_defeats.contains(&kind)
+        });
+        if !already {
+            let (sum, carry) = player.missiles.overflowing_add(75);
+            player.missiles = if carry { 255 } else { sum };
+            let (sum, carry) = player.max_missiles.overflowing_add(75);
+            player.max_missiles = if carry { 255 } else { sum };
+        }
+        if !is_tourian {
+            if let Some(kind) = kind {
+                if !already {
+                    pool.pending_boss_defeats.push(kind);
+                }
+                pool.mini_boss_kill_delay = area & 15;
+            }
+        }
         if is_tourian {
             // 07:DD75 的 `bne LDD5B` 直接进入 Tourian 配额复位/重试路径，
             // 不经过 Pickup 状态/type/timer 覆盖（Tourian 无小Boss，此组合实际不可达）。
@@ -1594,6 +1617,53 @@ mod tests {
         assert_eq!(player.missiles, 255);
         assert_eq!(player.max_missiles, 255);
         assert_eq!(pool.enemies[0].status, 0);
+    }
+
+    #[test]
+    fn task5_miniboss_complete_death_queues_boss_progress_and_delay_once() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.enemies[0].prev_status = 64;
+        player.missiles = 0;
+        player.max_missiles = 10;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(player.missiles, 75);
+        assert_eq!(player.max_missiles, 85);
+        assert_eq!(pool.mini_boss_kill_delay, 2);
+        // 同一帧/未消费前再次完成不重复 +75 或重复记录。
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.enemies[0].prev_status = 64;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(player.missiles, 75);
+        assert_eq!(player.max_missiles, 85);
+        assert_eq!(
+            pool.take_pending_boss_defeats(),
+            vec![game_domain::StatueKind::Kraid]
+        );
+        // Ridley 区域写延迟 4，Tourian 不记录雕像击败。
+        c.area = 4;
+        let mut pool2 = EnemyPool::new();
+        task6_slot(&mut pool2, 0, 4, ty, 0);
+        pool2.enemies[0].prev_status = 64;
+        complete_enemy_death(&mut pool2, 0, &c, &mut player).unwrap();
+        assert_eq!(pool2.mini_boss_kill_delay, 4);
+        assert_eq!(
+            pool2.take_pending_boss_defeats(),
+            vec![game_domain::StatueKind::Ridley]
+        );
+        c.area = 3;
+        let mut pool3 = EnemyPool::new();
+        task6_slot(&mut pool3, 0, 3, ty, 0);
+        pool3.enemies[0].prev_status = 64;
+        complete_enemy_death(&mut pool3, 0, &c, &mut player).unwrap();
+        assert!(pool3.take_pending_boss_defeats().is_empty());
     }
 
     #[test]

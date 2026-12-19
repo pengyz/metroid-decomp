@@ -318,6 +318,11 @@ impl RoomState {
         }
     }
 
+    /// 应用 Kraid/Ridley 石桥：把 Room2B 的桥位格变为实心（S4 Task5 语义碰撞面）。
+    pub fn apply_bridge(&mut self) {
+        crate::statues::apply_bridge_to_room(self);
+    }
+
     /// 在当前房间格上标记一个可炸瓦已被破坏：变为可通行空瓦并记录去重坐标。
     ///
     /// 越界、已可通行或已记录时返回 `false`。
@@ -1081,5 +1086,27 @@ mod tests {
         assert!(state
             .layout
             .is_passable(u16::from(old_coord.0), u16::from(old_coord.1)));
+    }
+}
+
+#[cfg(test)]
+mod temp_bridge_dump {
+    use super::*;
+    #[test]
+    fn dump_room43() {
+        let _ = game_data::assets::ensure_ready();
+        let room = RoomState::load(0, 43, 0, 0, ScrollDirection::Left).expect("room43");
+        println!("cols={} rows={} statues={:?} doors={:?}", room.layout.columns, room.layout.rows, room.statues, room.doors);
+        for row in 14..19 {
+            let mut line = String::new();
+            for col in 6..30 {
+                let c = room.layout.cell(col, row).unwrap();
+                line.push(if c.passable { '.' } else { '#' });
+            }
+            println!("row {row:02}: {line}");
+        }
+        for col in 8..28 {
+            if let Some(c)=room.layout.cell(col,16) { println!("col {col}: tile={:?} passable={}", c.tile, c.passable); }
+        }
     }
 }

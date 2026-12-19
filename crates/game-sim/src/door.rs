@@ -276,25 +276,34 @@ impl DoorSystem {
     }
 
     /// 本 tick 投射物撞门通知：按门型过滤弹种并置命中标志。
-    pub fn apply_weapon_hits(&mut self, hits: &[DoorHit], layout: &RoomLayout) {
+    /// 把本帧投射物门格命中分发到门槽；返回未匹配任何门的命中（供雕像回退）。
+    pub fn apply_weapon_hits(&mut self, hits: &[DoorHit], layout: &RoomLayout) -> Vec<Position> {
         let page = self.active_page;
+        let mut unmatched = Vec::new();
         for hit in hits {
             let col = (hit.position.x >> 3) as u16;
             let row = (hit.position.y >> 3) as u16;
             let first_row = DOOR_TILE_ROW_START >> 3;
-            if row < first_row || row >= first_row + DOOR_TILE_ROW_COUNT {
-                continue;
+            let mut matched_door = false;
+            if row >= first_row && row < first_row + DOOR_TILE_ROW_COUNT {
+                for door in &mut self.pages[usize::from(page)] {
+                    if door.phase == 0 {
+                        continue;
+                    }
+                    let door_col = u16::from(DOOR_X_TABLE[door.side_slot_index()] >> 3);
+                    if col == door_col && tile_at(layout, col, row).is_some_and(|t| t < 160) {
+                        matched_door = true;
+                        if door_accepts_hit(door, hit) {
+                            door.hit = true;
+                        }
+                    }
+                }
             }
-            for door in &mut self.pages[usize::from(page)] {
-                if door.phase == 0 || !door_accepts_hit(door, hit) {
-                    continue;
-                }
-                let door_col = u16::from(DOOR_X_TABLE[door.side_slot_index()] >> 3);
-                if col == door_col && tile_at(layout, col, row).is_some_and(|t| t < 160) {
-                    door.hit = true;
-                }
+            if !matched_door {
+                unmatched.push(hit.position);
             }
         }
+        unmatched
     }
 
     /// 两显示页门槽逐一推进七态状态机。
