@@ -929,21 +929,24 @@ impl Player {
             return events;
         }
         let old_energy = self.health.energy;
-        let old_bcd = energy_to_bcd(old_energy);
-        let (h0, h1) = (old_bcd as u8, (old_bcd >> 8) as u8);
-        let mut lo = amount_bcd as u8;
-        let mut hi = (amount_bcd >> 8) as u8;
+        let old_energy_bcd = energy_to_bcd(old_energy);
+        let (old_low_byte, old_high_byte) = (old_energy_bcd as u8, (old_energy_bcd >> 8) as u8);
+        let mut amount_low_byte = amount_bcd as u8;
+        let mut amount_high_byte = (amount_bcd >> 8) as u8;
         if self.abilities.has(AbilitySet::VARIA_SUIT) {
-            let carry = hi & 1 != 0;
-            lo >>= 1;
-            hi >>= 1;
+            let carry = amount_high_byte & 1 != 0;
+            amount_low_byte >>= 1;
+            amount_high_byte >>= 1;
             if carry {
-                lo = 79u8.wrapping_add(lo).wrapping_add(1);
+                amount_low_byte = 79u8.wrapping_add(amount_low_byte).wrapping_add(1);
             }
         }
-        let (r0, borrow0) = bcd_sub(h0, lo);
-        let (r1, borrow1) = bcd_sub(h1, hi.wrapping_add(u8::from(borrow0)));
-        let zero_health = (r0 & 240) == 0 && r1 == 0;
+        let (result_low_byte, borrow0) = bcd_sub(old_low_byte, amount_low_byte);
+        let (result_high_byte, borrow1) = bcd_sub(
+            old_high_byte,
+            amount_high_byte.wrapping_add(u8::from(borrow0)),
+        );
+        let zero_health = (result_low_byte & 240) == 0 && result_high_byte == 0;
         let dead = zero_health || borrow1;
         if dead {
             self.health.energy = 0;
@@ -957,7 +960,7 @@ impl Player {
             }
             events.push(PlayerEvent::Died);
         } else {
-            let result_bcd = u16::from_le_bytes([r0, r1]);
+            let result_bcd = u16::from_le_bytes([result_low_byte, result_high_byte]);
             self.health.energy = bcd_to_energy(result_bcd);
             self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
             events.push(PlayerEvent::Damaged {
@@ -974,22 +977,25 @@ impl Player {
             return events;
         }
         let old_energy = self.health.energy;
-        let old_bcd = energy_to_bcd(old_energy);
-        let (h0, h1) = (old_bcd as u8, (old_bcd >> 8) as u8);
-        let mut lo = amount_bcd as u8;
-        let mut hi = (amount_bcd >> 8) as u8;
+        let old_energy_bcd = energy_to_bcd(old_energy);
+        let (old_low_byte, old_high_byte) = (old_energy_bcd as u8, (old_energy_bcd >> 8) as u8);
+        let mut amount_low_byte = amount_bcd as u8;
+        let mut amount_high_byte = (amount_bcd >> 8) as u8;
         if self.abilities.has(AbilitySet::VARIA_SUIT) {
-            // 旧 subtract_health 半伤：字节移位；低字节若高字节奇数则 0x4F+lo+1。
-            let carry = hi & 1 != 0;
-            lo >>= 1;
-            hi >>= 1;
+            // 旧 subtract_health 半伤：字节移位；低字节若高字节奇数则 0x4F+amount_low_byte+1。
+            let carry = amount_high_byte & 1 != 0;
+            amount_low_byte >>= 1;
+            amount_high_byte >>= 1;
             if carry {
-                lo = 79u8.wrapping_add(lo).wrapping_add(1);
+                amount_low_byte = 79u8.wrapping_add(amount_low_byte).wrapping_add(1);
             }
         }
-        let (r0, borrow0) = bcd_sub(h0, lo);
-        let (r1, borrow1) = bcd_sub(h1, hi.wrapping_add(u8::from(borrow0)));
-        let zero_health = (r0 & 240) == 0 && r1 == 0;
+        let (result_low_byte, borrow0) = bcd_sub(old_low_byte, amount_low_byte);
+        let (result_high_byte, borrow1) = bcd_sub(
+            old_high_byte,
+            amount_high_byte.wrapping_add(u8::from(borrow0)),
+        );
+        let zero_health = (result_low_byte & 240) == 0 && result_high_byte == 0;
         let dead = zero_health || borrow1;
 
         // 受击字段（旧 CheckHealthStatus；致死时仍写入 quirk 值但物理不生效）。
@@ -1044,7 +1050,7 @@ impl Player {
             }
             events.push(PlayerEvent::Died);
         } else {
-            let result_bcd = u16::from_le_bytes([r0, r1]);
+            let result_bcd = u16::from_le_bytes([result_low_byte, result_high_byte]);
             self.health.energy = bcd_to_energy(result_bcd);
             self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
             events.push(PlayerEvent::Damaged {

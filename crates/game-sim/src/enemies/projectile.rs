@@ -5,7 +5,7 @@ use game_data::assets;
 
 use super::animation::advance_enemy_animation;
 use super::movement::apply_speed_to_position_parts;
-use super::state::{EnemyProjectileSlot, EnemyRunError, EnemySlot};
+use super::state::{EnemyBehavior, EnemyRunError, EnemySlot};
 use super::{EnemyFrameContext, EnemyPool, ENEMY_PROJECTILE_SLOT_COUNT};
 
 const SPAWN_SPEED_X: [i8; 2] = [2, -2];
@@ -56,7 +56,7 @@ pub fn spawn_en_projectile_from_shooter(
         return false;
     }
     let shooter_state = *shooter;
-    if shooter_state.data05 & 16 == 0
+    if !shooter_state.behavior.target_in_range
         || expected_status & shooter_state.status == 0
         || (expected_status & 128 != 0 && shooter_state.jump_displacement != 0)
     {
@@ -66,7 +66,7 @@ pub fn spawn_en_projectile_from_shooter(
         return false;
     };
 
-    let facing = shooter_state.data05 & 1;
+    let facing = u8::from(shooter_state.behavior.facing_left);
     let rising = assets::en_projectile_rising_anim(ctx.area);
     let Some(&anim) = rising.get(usize::from((anim_table_index * 2 + facing) & 15)) else {
         return false;
@@ -79,7 +79,7 @@ pub fn spawn_en_projectile_from_shooter(
     projectile.is_hit = 0;
     projectile.radius_y = 2;
     projectile.radius_x = 2;
-    projectile.data05 |= 2;
+    projectile.behavior.visible = true;
     projectile.anim_delay = 0;
     projectile.reset_anim_index = anim;
     projectile.anim_index = anim;
@@ -87,7 +87,7 @@ pub fn spawn_en_projectile_from_shooter(
     projectile.speed_x = SPAWN_SPEED_X[usize::from(facing)];
     projectile.speed_y = 0;
     if anim_table_index >= 2 {
-        projectile.data0a = (movement_id.wrapping_mul(2).wrapping_add(facing)) & 7;
+        projectile.movement_pattern = (movement_id.wrapping_mul(2).wrapping_add(facing)) & 7;
         projectile.status = 2;
         projectile.delay = 0;
         projectile.anim_delay = 0;
@@ -96,11 +96,11 @@ pub fn spawn_en_projectile_from_shooter(
 
     // F8F8 是子程；返回后外层无条件执行 SetEnProjectilePosition：
     // 对射手坐标施加 offset；无论 ApplySpeedToPosition 成败都写回环绕后的结果。
-    let (_, new_y, new_x, new_hi) =
+    let (_, new_y, new_x, new_name_table_page) =
         apply_speed_to_position_parts(&shooter_state, offset_y as i8, offset_x as i8, ctx);
     projectile.y = new_y;
     projectile.x = new_x;
-    projectile.hi = new_hi & 1;
+    projectile.name_table_page = new_name_table_page & 1;
     enemy_projectiles[projectile_idx] = projectile;
 
     if expected_status & 64 != 0 {
@@ -141,13 +141,13 @@ fn enemy_bg_collide_or_apply_speed(slot: &mut EnemySlot, ctx: &EnemyFrameContext
             return false;
         }
     }
-    let (ok, new_y, new_x, new_hi) =
+    let (ok, new_y, new_x, new_name_table_page) =
         apply_speed_to_position_parts(slot, slot.speed_y as i8, slot.speed_x as i8, ctx);
     // 即使施速失败而 RemoveEnemy，asm 仍会 LoadEnemyPositionFromTemp 写回 Temp
     // 中成功轴/已调整的坐标。
     slot.y = new_y;
     slot.x = new_x;
-    slot.hi = new_hi & 1;
+    slot.name_table_page = new_name_table_page & 1;
     if !ok {
         remove_enemy(slot);
         return false;
@@ -211,12 +211,12 @@ fn update_active(
 ) -> Result<(), EnemyRunError> {
     enemy_become_pickup_if_hit(slot);
     let ptrs = assets::en_projectile_movement_ptrs(area);
-    let d0a = slot.data0a;
+    let pattern = slot.movement_pattern;
     let base = assets::en_projectile_move_str_base(area);
     let window = assets::en_projectile_move_str(area);
-    let ptr_index = usize::from(d0a & 254);
+    let ptr_index = usize::from(pattern & 254);
     let word = match (ptrs.get(ptr_index), ptrs.get(ptr_index + 1)) {
-        (Some(lo), Some(hi)) => u16::from_le_bytes([*lo, *hi]),
+        (Some(lo), Some(name_table_page)) => u16::from_le_bytes([*lo, *name_table_page]),
         _ => u16::from(base),
     };
     let offset = word.wrapping_sub(base) as usize;
@@ -241,13 +241,13 @@ fn update_active(
         let packed = string_byte(window, offset, index.wrapping_add(1)).unwrap_or(0);
         let dy = sign_mag_y(packed);
         let mut dx = sign_mag_x(packed);
-        if d0a & 1 != 0 {
+        if pattern & 1 != 0 {
             dx = dx.wrapping_neg();
         }
         slot.speed_y = dy;
         slot.speed_x = dx;
-        if d0a >> 1 == 0 && dy > 0 {
-            slot.reset_anim_index = assets::en_projectile_falling_anim_byte(area, d0a);
+        if pattern >> 1 == 0 && dy > 0 {
+            slot.reset_anim_index = assets::en_projectile_falling_anim_byte(area, pattern);
         }
         let applied = enemy_bg_collide_or_apply_speed(slot, ctx);
         if applied {
@@ -256,7 +256,7 @@ fn update_active(
         if slot.status == 0 {
             return Ok(());
         }
-        let splatter = assets::en_projectile_splatter_anim_byte(area, u8::from(d0a >> 1 != 0));
+        let splatter = assets::en_projectile_splatter_anim_byte(area, u8::from(pattern >> 1 != 0));
         slot.anim_delay = 0;
         slot.reset_anim_index = splatter;
         slot.anim_index = splatter;
@@ -294,7 +294,7 @@ fn update_enemy_projectile(
     ctx: &EnemyFrameContext<'_>,
     pi: usize,
 ) -> Result<(), EnemyRunError> {
-    if slot.data05 & 2 == 0 {
+    if !slot.behavior.visible {
         remove_enemy(slot);
     }
     let slot_id = (6 + pi) as u8;
@@ -355,7 +355,7 @@ mod tests {
             room: 0,
             player_x: 100,
             player_y: 100,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -365,7 +365,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -377,7 +377,10 @@ mod tests {
         let context = ctx(&layout, &mut rng, 0);
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 2;
-        pool.enemies[0].data05 = 1; // fails bit4 gate
+        pool.enemies[0].behavior = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        }; // fails bit4 gate
         assert!(!spawn_en_projectile(
             &mut pool,
             0,
@@ -387,7 +390,11 @@ mod tests {
             [1, 2],
             &context
         ));
-        pool.enemies[0].data05 = 16 | 1;
+        pool.enemies[0].behavior = EnemyBehavior {
+            target_in_range: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         assert!(!spawn_en_projectile(
             &mut pool,
             0,
@@ -439,11 +446,15 @@ mod tests {
         let context = ctx(&layout, &mut rng, 0);
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 2;
-        pool.enemies[0].data05 = 16 | 1;
+        pool.enemies[0].behavior = EnemyBehavior {
+            target_in_range: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[0].y = 100;
         pool.enemies[0].x = 80;
-        pool.enemies[0].hi = 1;
-        pool.enemies[0].data0a = 7;
+        pool.enemies[0].name_table_page = 1;
+        pool.enemies[0].movement_pattern = 7;
         pool.enemy_projectiles[0].anim_frame = 9;
         assert!(spawn_en_projectile(
             &mut pool,
@@ -456,12 +467,12 @@ mod tests {
         ));
         let p = pool.enemy_projectiles[0];
         assert_eq!(p.status, 1);
-        assert_eq!(p.data0a, 0);
+        assert_eq!(p.movement_pattern, 0);
         assert_eq!(p.speed_x, -2);
         assert_eq!(p.speed_y, 0);
         assert_eq!(p.radius_x, 2);
         assert_eq!(p.radius_y, 2);
-        assert_eq!(p.data05 & 2, 2);
+        assert!(p.behavior.visible);
         assert_eq!(p.anim_frame, 9, "生成动画索引不清 anim_frame");
         // 即使 anim<2 也已执行 SetEnProjectilePosition。
         assert_ne!((p.y, p.x), (100, 80));
@@ -476,10 +487,13 @@ mod tests {
         let context = ctx(&layout, &mut rng, 0);
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 2;
-        pool.enemies[0].data05 = 16;
+        pool.enemies[0].behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[0].y = 100;
         pool.enemies[0].x = 80;
-        pool.enemies[0].hi = 1;
+        pool.enemies[0].name_table_page = 1;
         pool.enemies[0].anim_delay = 5;
         assert!(spawn_en_projectile(
             &mut pool,
@@ -492,7 +506,7 @@ mod tests {
         ));
         let p = pool.enemy_projectiles[0];
         assert_eq!(p.status, 2);
-        assert_eq!(p.data0a, (1 * 2) & 7);
+        assert_eq!(p.movement_pattern, (1 * 2) & 7);
         assert_eq!(p.speed_x, 2);
         assert_eq!(p.delay, 0);
         assert_eq!(p.anim_delay, 0);
@@ -512,14 +526,17 @@ mod tests {
         let blocked = grid(false);
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[0].status = 1;
-        pool.enemy_projectiles[0].data05 = 0;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior::default();
         let context = ctx(&passable, &mut rng, 0);
         update_enemy_projectiles(&mut pool, &context).unwrap();
         assert_eq!(pool.enemy_projectiles[0].status, 0);
 
         pool.enemy_projectiles[0] = EnemySlot::default();
         pool.enemy_projectiles[0].status = 1;
-        pool.enemy_projectiles[0].data05 = 2;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemy_projectiles[0].x = 37;
         pool.enemy_projectiles[0].y = 65;
         pool.enemy_projectiles[0].speed_y = 3;
@@ -537,7 +554,10 @@ mod tests {
         // 可通行瓦但 ApplySpeedToPosition 失败（横滚房 y 下穿边界）：Remove，不提交位置。
         pool.enemy_projectiles[0] = EnemySlot::default();
         pool.enemy_projectiles[0].status = 1;
-        pool.enemy_projectiles[0].data05 = 2;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemy_projectiles[0].y = 1;
         pool.enemy_projectiles[0].x = 50;
         pool.enemy_projectiles[0].speed_y = -3;
@@ -559,8 +579,11 @@ mod tests {
         let context = ctx(&layout, &mut rng, 4);
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[0].status = 2;
-        pool.enemy_projectiles[0].data05 = 2;
-        pool.enemy_projectiles[0].data0a = 0;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
+        pool.enemy_projectiles[0].movement_pattern = 0;
         pool.enemy_projectiles[0].x = 100;
         pool.enemy_projectiles[0].y = 100;
         let window = assets::en_projectile_move_str(4);
@@ -613,17 +636,20 @@ mod tests {
         let mut rng = RngState::new();
         let solid = grid(false);
         let context = ctx(&solid, &mut rng, 4);
-        for d0a in [4u8, 6u8] {
+        for pattern in [4u8, 6u8] {
             let mut pool = EnemyPool::new();
             pool.enemy_projectiles[0].status = 2;
-            pool.enemy_projectiles[0].data05 = 2;
-            pool.enemy_projectiles[0].data0a = d0a;
+            pool.enemy_projectiles[0].behavior = EnemyBehavior {
+                visible: true,
+                ..EnemyBehavior::default()
+            };
+            pool.enemy_projectiles[0].movement_pattern = pattern;
             pool.enemy_projectiles[0].x = 100;
             pool.enemy_projectiles[0].y = 100;
             let window = assets::en_projectile_move_str(4);
             let ptrs = assets::en_projectile_movement_ptrs(4);
             let base = assets::en_projectile_move_str_base(4);
-            let ptr_index = usize::from(d0a & 254);
+            let ptr_index = usize::from(pattern & 254);
             let offset = usize::from(
                 u16::from_le_bytes([ptrs[ptr_index], ptrs[ptr_index + 1]]).wrapping_sub(base),
             );
@@ -639,7 +665,7 @@ mod tests {
             assert_eq!(
                 pool.enemy_projectiles[0].reset_anim_index,
                 assets::en_projectile_splatter_anim_byte(4, 1),
-                "data0a={d0a} 的 splatter 只能索引 1"
+                "movement_pattern={pattern} 的 splatter 只能索引 1"
             );
         }
     }
@@ -654,7 +680,7 @@ mod tests {
             room: 0,
             player_x: 100,
             player_y: 100,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Up,
             scroll_x: 0,
@@ -664,14 +690,17 @@ mod tests {
             rng: &mut rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         };
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[0].status = 1;
-        pool.enemy_projectiles[0].data05 = 2;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemy_projectiles[0].y = 10;
         pool.enemy_projectiles[0].x = 254;
-        pool.enemy_projectiles[0].hi = 0;
+        pool.enemy_projectiles[0].name_table_page = 0;
         pool.enemy_projectiles[0].speed_y = 1;
         pool.enemy_projectiles[0].speed_x = 5;
         update_enemy_projectiles(&mut pool, &context).unwrap();
@@ -688,7 +717,10 @@ mod tests {
         let context = ctx(&layout, &mut rng, 0);
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 2;
-        pool.enemies[0].data05 = 16;
+        pool.enemies[0].behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[0].y = 1;
         pool.enemies[0].x = 80;
         // 找 offset_y 为负的 anim_table_index。
@@ -717,7 +749,10 @@ mod tests {
         let context = ctx(&layout, &mut rng, 4);
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[1].status = 4;
-        pool.enemy_projectiles[1].data05 = 2;
+        pool.enemy_projectiles[1].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemy_projectiles[1].anim_frame = 1;
         pool.enemy_projectiles[1].delay = 1;
         update_enemy_projectiles(&mut pool, &context).unwrap();
@@ -732,7 +767,10 @@ mod tests {
         let context = ctx(&layout, &mut rng, 2);
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[0].status = 5;
-        pool.enemy_projectiles[0].data05 = 2;
+        pool.enemy_projectiles[0].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         update_enemy_projectiles(&mut pool, &context).unwrap();
         assert_eq!(pool.enemy_projectiles[0].status, 0);
         assert_eq!(

@@ -5,9 +5,10 @@ use game_data::assets;
 
 use super::ai::{run_ai, AiOutcome, AiTail};
 use super::animation::{
-    advance_enemy_animation, init_active_anim_index, init_resting_anim_index, update_data1f,
+    advance_enemy_animation, init_active_anim_index, init_resting_anim_index,
+    update_contact_response,
 };
-use super::state::{EnemyRunError, EnemySlot};
+use super::state::{EnemyBehavior, EnemyRunError, EnemySlot};
 use super::visibility::is_object_visible;
 use super::{EnemyFrameContext, EnemyPool};
 use crate::player::Player;
@@ -21,20 +22,20 @@ pub enum CommonTail {
 
 fn no_move_no_anim(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
     // UpdateEnemyCommon 只在 status != 0 时调用 DrawEnemy；DrawEnemy 对空帧 247
-    // 只清 object control，不触碰 data05 bit1；其它帧用 IsObjectVisible 覆盖 bit1。
+    // 只清 object control，不触碰可见标志；其它帧用 IsObjectVisible 覆盖可见标志。
     if slot.status != 0 {
         if slot.anim_frame != 247 {
             let visible = is_object_visible(
                 slot.x,
                 slot.y,
                 slot.radius_x,
-                slot.hi,
+                slot.name_table_page,
                 ctx.name_table_control,
                 ctx.scroll_direction,
                 ctx.scroll_x,
                 ctx.scroll_y,
             );
-            slot.data05 = (slot.data05 & !2) | if visible { 2 } else { 0 };
+            slot.behavior.visible = visible;
         }
     }
     slot.is_hit = 0;
@@ -105,14 +106,15 @@ fn finish_ai_tail(
 }
 
 fn force_speed_x_axis(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, attribs: u8, area: u8) {
-    slot.data05 &= !1;
-    let facing_left = if ctx.scroll_direction.code() & 2 != 0 && (slot.hi ^ ctx.player_hi) & 1 != 0
+    slot.behavior.facing_left = false;
+    let facing_left = if ctx.scroll_direction.code() & 2 != 0
+        && (slot.name_table_page ^ ctx.player_name_table_page) & 1 != 0
     {
-        (slot.hi ^ ctx.name_table_control) & 1
+        (slot.name_table_page ^ ctx.name_table_control) & 1
     } else {
         u8::from(slot.x >= ctx.player_x)
     };
-    slot.data05 = (slot.data05 & !1) | facing_left;
+    slot.behavior.facing_left = facing_left != 0;
     if (facing_left != 0) == (slot.speed_x < 0) {
         return;
     }
@@ -137,32 +139,33 @@ pub fn force_speed(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) 
     if slot.status == 2 && attribs & 2 == 0 {
         return;
     }
-    let d = slot.data0d;
+    let d = slot.state_timer;
     if d.wrapping_sub(1) != 0 {
-        slot.data0d = d.wrapping_sub(1);
+        slot.state_timer = d.wrapping_sub(1);
         return;
     }
-    slot.data0d = assets::enemy_force_speed_delay(area)[t];
+    slot.state_timer = assets::enemy_force_speed_delay(area)[t];
     if attribs & 128 != 0 {
         force_speed_x_axis(slot, ctx, attribs, area);
     }
-    slot.data05 &= !4;
+    slot.behavior.facing_up = false;
     let vertical_scroll = ctx.scroll_direction.code() < 2;
-    let en_under = if vertical_scroll && (slot.hi ^ ctx.player_hi) & 1 != 0 {
-        (slot.hi ^ ctx.name_table_control) & 1 != 0
-    } else {
-        slot.y >= ctx.player_y
-    };
+    let en_under =
+        if vertical_scroll && (slot.name_table_page ^ ctx.player_name_table_page) & 1 != 0 {
+            (slot.name_table_page ^ ctx.name_table_control) & 1 != 0
+        } else {
+            slot.y >= ctx.player_y
+        };
     if en_under {
-        slot.data05 |= 4;
+        slot.behavior.facing_up = true;
     }
-    let face_up = slot.data05 & 4 != 0;
+    let face_up = slot.behavior.facing_up;
     if face_up != (slot.speed_y < 0) && attribs & 32 == 0 {
         let table = assets::enemy_facing(area)[t];
         let mut c_in = 1u8;
         if table & 64 != 0 {
-            let s = slot.union06;
-            slot.union06 = s.wrapping_neg();
+            let s = slot.speed_subpixel_y();
+            slot.set_speed_subpixel_y(s.wrapping_neg());
             c_in = u8::from(s == 0);
         }
         let v = (slot.speed_y as u8).wrapping_neg().wrapping_sub(1 - c_in);
@@ -172,25 +175,26 @@ pub fn force_speed(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) 
 
 /// `UpdateEnemy_EnData05DistanceToSamusThreshold`（`07:F75B`）。
 pub fn distance_threshold(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
-    slot.data05 |= 24;
+    slot.behavior.activation_allowed = true;
+    slot.behavior.target_in_range = true;
     let t = usize::from(slot.enemy_type & 15);
     let thr = assets::enemy_distance_threshold(area)[t];
     if thr == 0 {
         return;
     }
-    if slot.data05 & 2 == 0 {
-        slot.data05 &= !24;
+    if !slot.behavior.visible {
+        slot.behavior.activation_allowed = false;
+        slot.behavior.target_in_range = false;
         return;
     }
-    let mask = if thr & 128 != 0 { !8u8 } else { !16u8 };
     let threshold = thr & 127;
-    let (sam_pos, en_pos) = if slot.data05 & 128 != 0 {
+    let (sam_pos, en_pos) = if slot.behavior.vertical_facing_axis {
         (ctx.player_y, slot.y)
     } else {
         (ctx.player_x, slot.x)
     };
-    let sam = (((ctx.player_hi & 1) << 7) | (sam_pos >> 1)) as u8;
-    let en = (((slot.hi & 1) << 7) | (en_pos >> 1)) as u8;
+    let sam = (((ctx.player_name_table_page & 1) << 7) | (sam_pos >> 1)) as u8;
+    let en = (((slot.name_table_page & 1) << 7) | (en_pos >> 1)) as u8;
     let diff = en.wrapping_sub(sam);
     let abs = if (diff as i8) < 0 {
         diff.wrapping_neg()
@@ -198,7 +202,11 @@ pub fn distance_threshold(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContex
         diff
     };
     if (abs >> 3) >= threshold {
-        slot.data05 &= mask;
+        if thr & 128 != 0 {
+            slot.behavior.activation_allowed = false;
+        } else {
+            slot.behavior.target_in_range = false;
+        }
     }
 }
 
@@ -212,7 +220,7 @@ fn try_becoming_active(
     if new_delay != 0 {
         return Ok(());
     }
-    if slot.data05 & 8 == 0 {
+    if !slot.behavior.activation_allowed {
         slot.delay = slot.delay.wrapping_add(1);
         return Ok(());
     }
@@ -222,13 +230,13 @@ fn try_becoming_active(
     let base = usize::from(assets::enemy_movement_choice_offset(area)[t]);
     let choices = assets::enemy_movement_choices(area);
     let mask = choices[base];
-    let pick = ((ctx.frame_count ^ ctx.rng.n1) & mask) as usize;
+    let pick = ((ctx.frame_count ^ ctx.rng.random_number_1) & mask) as usize;
     slot.movement_index = choices.get(base + 1 + pick).copied().unwrap_or(0);
     if assets::enemy_facing(area)[t] & 64 != 0 {
         let window = assets::en_accel_speed_window(area);
         let mi = usize::from(slot.movement_index);
         let at = |offset: usize| window.get(offset + mi).copied().unwrap_or(0);
-        slot.union06 = 0;
+        slot.set_speed_subpixel_y(0);
         slot.speed_subpixel_x = 0;
         slot.accel_y = at(0) as i8;
         slot.accel_x = at(20) as i8;
@@ -236,15 +244,15 @@ fn try_becoming_active(
         slot.speed_x = at(60) as i8;
         let no_flip = assets::enemy_force_attribs(area)[t] & 32 != 0;
         let facing_table = assets::enemy_facing(area)[t];
-        let flip = if slot.data05 & 128 == 0 {
-            slot.data05 & 1 != 0
+        let flip = if !slot.behavior.vertical_facing_axis {
+            slot.behavior.facing_left
         } else {
-            slot.data05 & 4 != 0
+            slot.behavior.facing_up
         };
         if flip {
             // flipSpeedAndAccel：加速度无条件取负；只有 L968B bit5==0 时才继续
             // flipSpeed（速度/子像素取负，且子像素仅当 L977B raw bit6 置时翻转）。
-            if slot.data05 & 128 == 0 {
+            if !slot.behavior.vertical_facing_axis {
                 slot.accel_x = slot.accel_x.wrapping_neg();
                 if !no_flip {
                     if facing_table & 64 != 0 {
@@ -260,10 +268,10 @@ fn try_becoming_active(
                 slot.accel_y = slot.accel_y.wrapping_neg();
                 if !no_flip {
                     if facing_table & 64 != 0 {
-                        let s = slot.union06;
-                        slot.union06 = s.wrapping_neg();
+                        let s = slot.speed_subpixel_y();
+                        slot.set_speed_subpixel_y(s.wrapping_neg());
                     }
-                    let carry_in = u8::from(facing_table & 64 == 0 || slot.union06 == 0);
+                    let carry_in = u8::from(facing_table & 64 == 0 || slot.speed_subpixel_y() == 0);
                     slot.speed_y = (slot.speed_y as u8)
                         .wrapping_neg()
                         .wrapping_sub(1 - carry_in) as i8;
@@ -271,7 +279,7 @@ fn try_becoming_active(
             }
         }
     }
-    slot.data05 &= !32;
+    slot.behavior.rest_requested = false;
     Ok(())
 }
 
@@ -305,14 +313,14 @@ pub fn update_slot(
     match pre_ai_status {
         0 => Ok(()),
         1 => {
-            if slot.data05 & 64 == 0 {
+            if !slot.behavior.half_rate_skip {
                 slot.jump_displacement = 0;
-                slot.union06 = 0;
-                slot.data0a = 0;
+                slot.set_speed_subpixel_y(0);
+                slot.movement_pattern = 0;
                 force_speed(area, slot, ctx);
                 distance_threshold(area, slot, ctx);
                 init_resting_anim_index(area, slot);
-                update_data1f(area, slot);
+                update_contact_response(area, slot);
                 if slot.delay != 0 {
                     try_becoming_active(area, slot, ctx)?;
                 }
@@ -332,8 +340,8 @@ pub fn update_slot(
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         2 => {
-            if slot.data05 & 64 == 0 {
-                if slot.data05 & 32 != 0 {
+            if !slot.behavior.half_rate_skip {
+                if slot.behavior.rest_requested {
                     let t = usize::from(slot.enemy_type);
                     slot.delay = assets::enemy_init_delay(area)[t];
                     slot.status = slot.status.wrapping_sub(1);
@@ -380,13 +388,13 @@ pub fn update_slot(
                 finish_tail(area, slot, ctx, slot_id as u8, CommonTail::Full, 0, 0)
             } else {
                 if ctx.frame_count & 7 == 0 {
-                    let next = slot.data0d.wrapping_sub(1);
-                    slot.data0d = next;
+                    let next = slot.state_timer.wrapping_sub(1);
+                    slot.state_timer = next;
                     if next == 0 {
                         let prev = slot.prev_status;
                         slot.status = prev & 63;
                         let t = usize::from(slot.enemy_type & 15);
-                        slot.data0d = assets::enemy_force_speed_delay(area)[t];
+                        slot.state_timer = assets::enemy_force_speed_delay(area)[t];
                     }
                 }
                 finish_tail(
@@ -402,8 +410,8 @@ pub fn update_slot(
         }
         5 => {
             if ctx.frame_count & 3 == 0 {
-                let next = slot.data0d.wrapping_sub(1);
-                slot.data0d = next;
+                let next = slot.state_timer.wrapping_sub(1);
+                slot.state_timer = next;
                 if next == 0 {
                     slot.status = 0;
                 }
@@ -474,7 +482,7 @@ mod tests {
             room: 0,
             player_x: 0,
             player_y: 0,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -484,7 +492,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -495,15 +503,57 @@ mod tests {
         let mut c = context(&layout, &mut rng);
         c.frame_count = 0;
         let mut pool = EnemyPool::new();
-        pool.enemies[0].data05 = 159;
-        pool.enemies[1].data05 = 128;
-        pool.enemies[5].data05 = 64;
+        pool.enemies[0].behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            target_in_range: true,
+            activation_allowed: true,
+            facing_up: true,
+            visible: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
+        pool.enemies[1].behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            ..EnemyBehavior::default()
+        };
+        pool.enemies[5].behavior = EnemyBehavior {
+            half_rate_skip: true,
+            ..EnemyBehavior::default()
+        };
         // 空槽 status=0 仍更新 bit6。
         pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
             .unwrap();
-        assert_eq!(pool.enemies[0].data05, 159 & !64, "slot0 parity 0");
-        assert_eq!(pool.enemies[1].data05, 128 | 64, "slot1 parity 1");
-        assert_eq!(pool.enemies[5].data05, 64, "slot5 parity (5^0)&1=1");
+        assert_eq!(
+            pool.enemies[0].behavior,
+            EnemyBehavior {
+                facing_left: true,
+                visible: true,
+                facing_up: true,
+                activation_allowed: true,
+                target_in_range: true,
+                rest_requested: false,
+                half_rate_skip: false,
+                vertical_facing_axis: true,
+            },
+            "slot0 parity 0"
+        );
+        assert_eq!(
+            pool.enemies[1].behavior,
+            EnemyBehavior {
+                half_rate_skip: true,
+                vertical_facing_axis: true,
+                ..EnemyBehavior::default()
+            },
+            "slot1 parity 1"
+        );
+        assert_eq!(
+            pool.enemies[5].behavior,
+            EnemyBehavior {
+                half_rate_skip: true,
+                ..EnemyBehavior::default()
+            },
+            "slot5 parity (5^0)&1=1"
+        );
     }
 
     #[test]
@@ -517,12 +567,12 @@ mod tests {
         pool.enemies[1].status = 1;
         pool.enemies[1].x = 50;
         pool.enemies[1].radius_x = 8;
-        pool.enemies[1].data05 = 0;
+        pool.enemies[1].behavior = EnemyBehavior::default();
         pool.enemies[1].enemy_type = 2;
         pool.enemies[1].delay = 5;
         pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
             .unwrap();
-        assert_eq!(pool.enemies[1].data05 & 64, 0, "不可见跳过 bit6");
+        assert!(!pool.enemies[1].behavior.half_rate_skip, "不可见跳过 bit6");
         assert_eq!(pool.enemies[1].delay, 5);
     }
 
@@ -535,20 +585,22 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.enemies[0].status = 1;
         pool.enemies[0].enemy_type = 2; // Kraid type2 = Rts95Cb
-        pool.enemies[0].data05 = 64; // no visible latch
+        pool.enemies[0].behavior = EnemyBehavior {
+            half_rate_skip: true,
+            ..EnemyBehavior::default()
+        }; // no visible latch
         pool.enemies[0].is_hit = 9;
         pool.enemies[0].weapon_action = 7;
         pool.enemies[0].delay = 9;
-        pool.enemies[0].union06 = 7;
+        pool.enemies[0].set_speed_subpixel_y(7);
         pool.enemies[0].reset_anim_index = 0;
         pool.enemies[0].anim_index = 0;
         pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
             .unwrap();
         assert_eq!(pool.enemies[0].delay, 9, "bit6 set skips Resting preblock");
-        assert_eq!(pool.enemies[0].union06, 7);
-        assert_eq!(
-            pool.enemies[0].data05 & 2,
-            0,
+        assert_eq!(pool.enemies[0].speed_subpixel_y(), 7);
+        assert!(
+            !pool.enemies[0].behavior.visible,
             "Rts does not enter Decide/DrawEnemy"
         );
         assert_eq!(pool.enemies[0].is_hit, 9, "Rts does not run common tail");
@@ -567,7 +619,10 @@ mod tests {
         pool.enemies[0].enemy_type = 3; // Norfair type3 = RemoveEnemy
         pool.enemies[0].x = 100;
         pool.enemies[0].radius_x = 8;
-        pool.enemies[0].data05 = 64;
+        pool.enemies[0].behavior = EnemyBehavior {
+            half_rate_skip: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[0].is_hit = 9;
         pool.enemies[0].weapon_action = 7;
         pool.enemies[0].reset_anim_index = 0;
@@ -580,9 +635,8 @@ mod tests {
             "RemoveEnemy does not run common tail"
         );
         assert_eq!(pool.enemies[0].weapon_action, 7);
-        assert_eq!(
-            pool.enemies[0].data05 & 2,
-            0,
+        assert!(
+            !pool.enemies[0].behavior.visible,
             "RemoveEnemy does not set visible latch"
         );
     }
@@ -598,16 +652,22 @@ mod tests {
         slot.x = 20;
         slot.y = 20;
         slot.radius_x = 4;
-        slot.data05 = 2; // currently "visible", but offscreen must clear
+        slot.behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        }; // currently "visible", but offscreen must clear
         slot.is_hit = 3;
         super::no_move_no_anim(&mut slot, &c);
-        assert_eq!(slot.data05 & 2, 0, "offscreen clears bit1");
+        assert!(!slot.behavior.visible, "offscreen clears visibility");
         assert_eq!(slot.is_hit, 0);
-        slot.data05 = 2;
+        slot.behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         slot.anim_frame = 247;
         slot.is_hit = 3;
         super::no_move_no_anim(&mut slot, &c);
-        assert_eq!(slot.data05 & 2, 2, "247 keeps bit1 untouched");
+        assert!(slot.behavior.visible, "247 keeps visibility untouched");
         assert_eq!(slot.is_hit, 0);
     }
 
@@ -642,7 +702,10 @@ mod tests {
         let mut c = context(&layout, &mut rng);
         let mut pool = EnemyPool::new();
         pool.enemies[3].status = 99;
-        pool.enemies[3].data05 = 2;
+        pool.enemies[3].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[3].enemy_type = 0;
         pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
             .unwrap();
@@ -660,17 +723,17 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = 1;
         slot.enemy_type = 0;
-        slot.hi = 0;
-        slot.data0d = 1;
+        slot.name_table_page = 0;
+        slot.state_timer = 1;
         slot.speed_y = 0;
         force_speed(0, &mut slot, &c);
-        // vertical room, different nametable (player_hi=0): (hi ^ control)&1 = 1 -> under
-        assert_eq!(slot.data05 & 4, 4);
-        slot.data05 &= !4;
-        slot.data0d = 1;
-        slot.hi = 1;
+        // vertical room, different nametable (player_name_table_page=0): (name_table_page ^ control)&1 = 1 -> under
+        assert!(slot.behavior.facing_up);
+        slot.behavior.facing_up = false;
+        slot.state_timer = 1;
+        slot.name_table_page = 1;
         force_speed(0, &mut slot, &c);
-        assert_eq!(slot.data05 & 4, 0);
+        assert!(!slot.behavior.facing_up);
     }
 
     #[test]
@@ -716,7 +779,7 @@ mod tests {
             chosen.expect("attrs bit5 + facing bit6 + nonzero accel/speed combo");
         let layout_cell = layout;
         let mut rng = RngState::new();
-        // pick a frame_count/n1 pair that selects the found movement index? Use mask=0 if single.
+        // pick a frame_count/random_number_1 pair that selects the found movement index? Use mask=0 if single.
         let mut c = context(&layout_cell, &mut rng);
         c.area = area;
         c.frame_count = 0;
@@ -730,7 +793,7 @@ mod tests {
                 == _idx
         });
         assert!(compile_ok);
-        // Find n1 whose pick yields _idx
+        // Find random_number_1 whose pick yields _idx
         let pick_needed = (0..=mask)
             .find(|p| {
                 choices
@@ -740,7 +803,7 @@ mod tests {
                     == _idx
             })
             .unwrap();
-        rng.n1 = pick_needed;
+        rng.random_number_1 = pick_needed;
         let c2 = context(&layout_cell, &mut rng);
         let mut c = c2;
         c.area = area;
@@ -748,7 +811,11 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = 1;
         slot.enemy_type = enemy_type;
-        slot.data05 = 8 | 1;
+        slot.behavior = EnemyBehavior {
+            activation_allowed: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.delay = 1;
         try_becoming_active(area, &mut slot, &c).unwrap();
         assert_eq!(slot.status, 2);
@@ -773,13 +840,16 @@ mod tests {
         slot.status = 1;
         slot.enemy_type = 0;
         slot.x = 50;
-        slot.data0d = 1;
+        slot.state_timer = 1;
         slot.speed_x = 0;
-        slot.data05 = 128; // vertical? force_speed bit7 set means horizontal? table bit7 = axis; choose x axis via attribs?
-                           // Use type 0: attribs may not enable bit7 x-axis; just ensure y-axis facing bit2 is set.
+        slot.behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            ..EnemyBehavior::default()
+        }; // vertical? force_speed bit7 set means horizontal? table bit7 = axis; choose x axis via attribs?
+           // Use type 0: attribs may not enable bit7 x-axis; just ensure y-axis facing bit2 is set.
         force_speed(2, &mut slot, &c);
-        assert_eq!(slot.data05 & 4, 4, "y==player_y is under (carry set)");
-        assert_eq!(slot.data0d, assets::enemy_force_speed_delay(2)[0]);
+        assert!(slot.behavior.facing_up, "y==player_y is under (carry set)");
+        assert_eq!(slot.state_timer, assets::enemy_force_speed_delay(2)[0]);
     }
 
     #[test]
@@ -797,12 +867,18 @@ mod tests {
                 found = true;
                 let mut slot = EnemySlot::default();
                 slot.enemy_type = enemy_type;
-                slot.data05 = 2;
+                slot.behavior = EnemyBehavior {
+                    visible: true,
+                    ..EnemyBehavior::default()
+                };
                 slot.x = 200;
                 c.area = area;
                 c.player_x = 0;
                 distance_threshold(area, &mut slot, &c);
-                assert_eq!(slot.data05 & 24, 24, "threshold 0 leaves bits 3/4 set");
+                assert!(
+                    slot.behavior.activation_allowed && slot.behavior.target_in_range,
+                    "threshold 0 leaves both range gates set"
+                );
             }
         }
         assert!(found, "at least one enemy type has threshold 0");
@@ -830,18 +906,31 @@ mod tests {
                 tested += 1;
                 let mut slot = EnemySlot::default();
                 slot.enemy_type = enemy_type;
-                slot.data05 = 2;
+                slot.behavior = EnemyBehavior {
+                    visible: true,
+                    ..EnemyBehavior::default()
+                };
                 slot.x = 255;
-                slot.hi = 0;
+                slot.name_table_page = 0;
                 c.area = area;
                 c.player_x = 0;
-                c.player_hi = 0;
+                c.player_name_table_page = 0;
                 distance_threshold(area, &mut slot, &c);
-                assert_eq!(slot.data05 & bit, 0, "far enemy clears masked bit");
-                slot.data05 = 2;
+                let gate = |behavior: EnemyBehavior| {
+                    if thr & 128 != 0 {
+                        behavior.activation_allowed
+                    } else {
+                        behavior.target_in_range
+                    }
+                };
+                assert!(!gate(slot.behavior), "far enemy clears masked range gate");
+                slot.behavior = EnemyBehavior {
+                    visible: true,
+                    ..EnemyBehavior::default()
+                };
                 slot.x = 0;
                 distance_threshold(area, &mut slot, &c);
-                assert_eq!(slot.data05 & bit, bit, "near enemy keeps bit");
+                assert!(gate(slot.behavior), "near enemy keeps masked range gate");
                 if found == 12 {
                     break;
                 }

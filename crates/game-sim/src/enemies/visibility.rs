@@ -7,14 +7,14 @@ use game_domain::ScrollDirection;
 
 /// `IsObjectVisible 07:DFDF`。
 ///
-/// 以槽坐标 `(x, y)`、`radius_x` 与 `hi` 比较当前卷轴；`scroll_direction`
+/// 以槽坐标 `(x, y)`、`radius_x` 与 `name_table_page` 比较当前卷轴；`scroll_direction`
 /// 的 `Left/Right` 走横滚分支，其余走竖滚分支。返回 `true` 表示可见。
 #[must_use]
 pub fn is_object_visible(
     x: u8,
     y: u8,
     radius_x: u8,
-    hi: u8,
+    name_table_page: u8,
     name_table_control: u8,
     scroll_direction: ScrollDirection,
     scroll_x: u8,
@@ -22,7 +22,7 @@ pub fn is_object_visible(
 ) -> bool {
     let screen_y = y.wrapping_sub(scroll_y);
     let screen_x = x.wrapping_sub(scroll_x);
-    let same_name_table = (hi ^ name_table_control) & 1 == 0;
+    let same_name_table = (name_table_page ^ name_table_control) & 1 == 0;
     if scroll_direction.code() & 2 != 0 {
         let carry = x >= scroll_x;
         if !same_name_table {

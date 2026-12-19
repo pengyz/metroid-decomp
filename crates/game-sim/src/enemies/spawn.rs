@@ -3,8 +3,9 @@
 use game_data::assets;
 
 use super::state::{
-    EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot,
-    SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
+    ContactResponse, EnemyBehavior, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot,
+    PipeBugHoleSlot, SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
+    SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::{EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::room::{RoomPipeBugHoleRecord, RoomState};
@@ -15,7 +16,7 @@ const STATUS_RESTING: u8 = 1;
 fn clear_enemy_extra(slot: &mut EnemySlot) {
     slot.status = 0;
     slot.enemy_type = 0;
-    slot.hi = 0;
+    slot.name_table_page = 0;
     slot.anim_frame = 0;
     slot.anim_index = 0;
     slot.anim_delay = 0;
@@ -26,9 +27,9 @@ fn clear_enemy_extra(slot: &mut EnemySlot) {
     slot.subpixel_x = 0;
     slot.accel_y = 0;
     slot.accel_x = 0;
-    slot.spare1c = 0;
+    slot.reserved = 0;
     slot.jump_displacement = 0;
-    slot.data1f = 0;
+    slot.contact_response = ContactResponse::default();
 }
 
 fn clear_explosion_extra(slot: &mut EnemyExplosionSlot) {
@@ -39,7 +40,7 @@ fn clear_explosion_extra(slot: &mut EnemyExplosionSlot) {
     slot.anim_delay = 0;
     slot.reset_anim_index = 0;
     slot.anim_index = 0;
-    slot.hi = 0;
+    slot.name_table_page = 0;
 }
 
 impl EnemyPool {
@@ -66,7 +67,7 @@ impl EnemyPool {
 
     /// 房间对象 type1 记录的敌人初始化（`LoadEnemy`）。
     ///
-    /// 槽占用规则为原版 `status!=0 && data05.bit1!=0`；miniboss 门禁读取
+    /// 槽占用规则为原版 `status!=0 && 可见标志!=0`；miniboss 门禁读取
     /// `ctx.kraid_statue_status`（非零则跳过整条，零则置 `kraid_ridley_present`）。
     pub fn load_room_enemies(
         &mut self,
@@ -74,14 +75,14 @@ impl EnemyPool {
         ctx: &mut EnemyFrameContext<'_>,
     ) -> Result<(), EnemyRunError> {
         let area = ctx.area;
-        let hi = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
+        let name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
         for record in &room.enemies {
             let index = usize::from(record.slot);
             if index >= ENEMY_SLOT_COUNT {
                 return Err(EnemyRunError::RecordSlotOutOfRange(record.slot));
             }
             let slot = &mut self.enemies[index];
-            if slot.status != 0 && slot.data05 & 2 != 0 {
+            if slot.status != 0 && slot.behavior.visible {
                 continue;
             }
             let special = record.special_attributes & 192;
@@ -99,12 +100,12 @@ impl EnemyPool {
             slot.x = record.x;
             slot.status = STATUS_RESTING;
             slot.is_hit = 0;
-            slot.hi = hi;
+            slot.name_table_page = name_table_page;
             let table_index = usize::from(enemy_type);
             let facing = assets::enemy_facing(area)[table_index];
-            slot.data05 = (slot.data05 & 127) | (facing & 128);
+            slot.behavior.vertical_facing_axis = facing & 128 != 0;
             slot.delay = assets::enemy_init_delay(area)[table_index];
-            slot.data0d = assets::enemy_force_speed_delay(area)[table_index];
+            slot.state_timer = assets::enemy_force_speed_delay(area)[table_index];
             let mut health = assets::enemy_health(area)[table_index];
             if special & 128 != 0 {
                 health = health.wrapping_shl(1);
@@ -126,7 +127,7 @@ impl EnemyPool {
                 slot.status = record.enemy_type;
                 slot.y = record.y;
                 slot.x = record.x;
-                slot.hi = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
+                slot.name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
                 return;
             }
         }
@@ -153,7 +154,7 @@ pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
         enemy_slot: 0,
         y: 0,
         x: 0,
-        hi: 0,
+        name_table_page: 0,
     }
 }
 
@@ -191,7 +192,7 @@ mod tests {
             room: 24,
             player_x: 0,
             player_y: 0,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -201,7 +202,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -237,7 +238,12 @@ mod tests {
         c.name_table_control = 1;
         c.scroll_direction = ScrollDirection::Right;
         let mut pool = EnemyPool::new();
-        pool.enemies[0].data05 = 69;
+        pool.enemies[0].behavior = EnemyBehavior {
+            half_rate_skip: true,
+            facing_up: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[0].movement_index = 9;
         pool.enemies[0].x = 77;
         pool.load_room_enemies(&room, &mut c).unwrap();
@@ -245,19 +251,23 @@ mod tests {
         assert_eq!(slot0.special_attributes, 128);
         assert_eq!(slot0.enemy_type, 5);
         assert_eq!(
-            slot0.data05 & 127,
-            69,
-            "writes preserve low seven data05 bits"
-        );
-        assert_eq!(
-            slot0.data05 & 128,
-            assets::enemy_facing(0)[5] & 128,
-            "facing bit7 is rotated in from the facing table"
+            slot0.behavior,
+            EnemyBehavior {
+                vertical_facing_axis: assets::enemy_facing(0)[5] & 128 != 0,
+                half_rate_skip: true,
+                facing_up: true,
+                facing_left: true,
+                ..EnemyBehavior::default()
+            },
+            "load preserves semantic flags and rotates vertical facing axis from facing table"
         );
         assert_eq!(slot0.status, 1);
         assert_eq!(slot0.is_hit, 0);
         assert_eq!(slot0.movement_index, 9, "未写字段保留残留");
-        assert_eq!(slot0.hi, 0, "hi=(1 ^ Right=3)&1=0");
+        assert_eq!(
+            slot0.name_table_page, 0,
+            "name_table_page=(1 ^ Right=3)&1=0"
+        );
         assert_eq!(slot0.y, (80u8 & 240) | 8);
         assert_eq!(slot0.x, room.enemies[1].x);
         assert_eq!(slot0.health, assets::enemy_health(0)[5].wrapping_shl(1));
@@ -297,7 +307,12 @@ mod tests {
         pool.enemies[2].x = 42;
         pool.enemies[2].y = 99;
         pool.enemies[2].health = 7;
-        pool.enemies[2].data05 = 21;
+        pool.enemies[2].behavior = EnemyBehavior {
+            target_in_range: true,
+            facing_up: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[2].enemy_type = 5;
         pool.enemies[2].radius_x = 8;
         pool.enemies[2].anim_frame = 3;
@@ -310,7 +325,15 @@ mod tests {
         assert_eq!(slot.x, 42, "En 本体残留保留");
         assert_eq!(slot.y, 99);
         assert_eq!(slot.health, 7);
-        assert_eq!(slot.data05, 21);
+        assert_eq!(
+            slot.behavior,
+            EnemyBehavior {
+                target_in_range: true,
+                facing_up: true,
+                facing_left: true,
+                ..EnemyBehavior::default()
+            }
+        );
     }
 
     #[test]

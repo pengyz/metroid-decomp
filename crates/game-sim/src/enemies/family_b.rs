@@ -7,7 +7,7 @@ use super::ai::AiOutcome;
 use super::animation::init_active_anim_index;
 use super::movement::apply_speed_to_position_parts;
 use super::projectile::spawn_en_projectile_from_shooter;
-use super::state::{EnemyRunError, EnemySlot, ENEMY_PROJECTILE_SLOT_COUNT};
+use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, ENEMY_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
 use crate::player::Player;
 
@@ -31,10 +31,14 @@ fn init_anim_index(slot: &mut EnemySlot, index: u8) {
 fn swooper_change_type(area: u8, slot: &mut EnemySlot, new_type: u8) {
     slot.enemy_type = new_type;
     let saved_health = slot.health;
-    slot.data05 &= 254;
+    // CommonJump_0E: the behavior flag byte is shifted left (original bit7 into carry),
+    // L977B[new_type] << 1 is loaded (carry = its bit7), then the byte is rotated right.
+    // Net effect: bit7 <- L977B bit7, bits6..0 unchanged.
+    let facing = assets::enemy_facing(area)[usize::from(new_type)];
+    slot.behavior.vertical_facing_axis = facing & 128 != 0;
     let index = usize::from(new_type);
     slot.delay = assets::enemy_init_delay(area)[index];
-    slot.data0d = assets::enemy_force_speed_delay(area)[index];
+    slot.state_timer = assets::enemy_force_speed_delay(area)[index];
     let mut health = assets::enemy_health(area)[index];
     if slot.special_attributes & 128 != 0 {
         health = health.wrapping_shl(1);
@@ -52,7 +56,7 @@ fn update_swooper_anim(area: u8, slot: &mut EnemySlot) {
 }
 
 pub(super) fn swooper_00(area: u8, slot: &mut EnemySlot) -> Result<AiOutcome, EnemyRunError> {
-    if slot.status == STATUS_RESTING && slot.data05 & 16 != 0 {
+    if slot.status == STATUS_RESTING && slot.behavior.target_in_range {
         swooper_change_type(area, slot, 1);
     }
     update_swooper_anim(area, slot);
@@ -76,7 +80,7 @@ pub(super) fn swooper_01(
         return Ok(AiOutcome::no_move(8));
     }
     slot.accel_y = -128;
-    if slot.speed_y >= 0 && slot.data05 & 16 != 0 {
+    if slot.speed_y >= 0 && slot.behavior.target_in_range {
         let dy = slot.y.wrapping_sub(ctx.player_y);
         let abs_dy = if dy & 128 != 0 { dy.wrapping_neg() } else { dy };
         if abs_dy < 16 {
@@ -119,7 +123,7 @@ pub(super) fn dragon(
     }
     let phase = ctx.frame_count & 31;
     if phase == 0 {
-        if ctx.rng.n1 & 3 == 0 {
+        if ctx.rng.random_number_1 & 3 == 0 {
             return Ok(AiOutcome::decide(1, 1));
         }
         let _ = spawn_en_projectile_from_shooter(
@@ -131,12 +135,12 @@ pub(super) fn dragon(
             [67, 71],
             ctx,
         );
-        let facing = usize::from(slot.data05 & 1);
+        let facing = usize::from(u8::from(slot.behavior.facing_left));
         init_anim_index(slot, [67, 71][facing]);
         return Ok(AiOutcome::decide(1, 1));
     }
     if phase >= 15 {
-        let facing = usize::from(slot.data05 & 1);
+        let facing = usize::from(u8::from(slot.behavior.facing_left));
         init_anim_index(slot, [69, 73][facing]);
     }
     Ok(AiOutcome::decide(1, 1))
@@ -151,7 +155,10 @@ pub(super) fn polyp(
 ) -> Result<AiOutcome, EnemyRunError> {
     slot.radius_x = 0;
     slot.radius_y = 0;
-    slot.data05 = 16;
+    slot.behavior = EnemyBehavior {
+        target_in_range: true,
+        ..EnemyBehavior::default()
+    };
     let sum = (slot_id as u16) + u16::from(ctx.frame_count);
     let carry = u8::from(sum > 255);
     let phase = if area == 1 {
@@ -163,9 +170,12 @@ pub(super) fn polyp(
     if phase != 0 {
         return Ok(AiOutcome::skip());
     }
-    slot.data05 >>= 1;
-    let rng = ctx.rng.n1;
-    slot.data05 = (slot.data05 << 1) | (rng & 1);
+    let rng = ctx.rng.random_number_1;
+    slot.behavior = EnemyBehavior {
+        target_in_range: true,
+        facing_left: rng & 1 != 0,
+        ..EnemyBehavior::default()
+    };
     let movement = (rng >> 1) & 3;
     if movement == 0 {
         return Ok(AiOutcome::skip());
@@ -201,7 +211,7 @@ fn metroid_accel(kind: u8, sign_bit: bool) -> i8 {
 }
 
 fn metroid_repel_speed(accel: i8) -> i8 {
-    METROID_REPEL_SPEED[((accel as u8 >> 6) & 1) as usize]
+    METROID_REPEL_SPEED[((accel as u8 >> 7) & 1) as usize]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -215,11 +225,10 @@ pub(super) fn metroid(
     metroid_on_samus: &mut bool,
     player: &mut Player,
 ) -> Result<AiOutcome, EnemyRunError> {
-    if ctx.end_timer_hi.wrapping_add(1) != 0 {
+    if ctx.end_timer_high_byte.wrapping_add(1) != 0 {
         slot.status = 0;
     }
-    let data05 = slot.data05;
-    if data05 & 64 != 0 || slot.status == STATUS_EXPLODE {
+    if slot.behavior.half_rate_skip || slot.status == STATUS_EXPLODE {
         return Ok(AiOutcome::decide(METROID_ANIM_BEAT, METROID_ANIM_BEAT));
     }
     let mut latch = metroid_latch[slot_id];
@@ -233,8 +242,8 @@ pub(super) fn metroid(
         slot.speed_x = speed_x;
         slot.speed_subpixel_x = sub_x;
 
-        slot.accel_x = metroid_accel(kind, data05 & 1 != 0);
-        slot.accel_y = metroid_accel(kind, data05 & 4 != 0);
+        slot.accel_x = metroid_accel(kind, slot.behavior.facing_left);
+        slot.accel_y = metroid_accel(kind, slot.behavior.facing_up);
         if slot.status == STATUS_FROZEN {
             if slot.health.wrapping_add(1) == 0 {
                 slot.health = 5;
@@ -247,27 +256,34 @@ pub(super) fn metroid(
         slot.status = STATUS_FROZEN;
     }
     if slot.is_hit & 32 != 0 {
+        // A hit only releases the latch when it is the 5th valid bomb hit
+        // (or when no latch was present in the first place). Non-bomb
+        // weapons and frames with FrameCount.bit1 set skip straight to the
+        // latch update path and must not clear latch/isHit/velocity.
+        let mut release = latch == 0;
         if latch != 0 {
             let weapon = slot.weapon_action;
             if (weapon == 7 || weapon == 10) && ctx.frame_count & 2 == 0 {
-                let updated = latch.wrapping_add(16);
-                metroid_latch[slot_id] = updated;
-                latch = updated;
+                latch = latch.wrapping_add(16);
+                metroid_latch[slot_id] = latch;
                 if latch & 112 == 80 {
                     slot.prev_status = STATUS_ACTIVE | slot.special_attributes;
                     slot.status = STATUS_HURT;
                     slot.special_attributes = 32;
-                    slot.data0d = 1;
+                    slot.state_timer = 1;
+                    release = true;
                 }
             }
         }
-        slot.is_hit = 0;
-        metroid_latch[slot_id] = 0;
-        latch = 0;
-        slot.set_speed_subpixel_y(0);
-        slot.speed_subpixel_x = 0;
-        slot.speed_y = metroid_repel_speed(slot.accel_y);
-        slot.speed_x = metroid_repel_speed(slot.accel_x);
+        if release {
+            slot.is_hit = 0;
+            metroid_latch[slot_id] = 0;
+            latch = 0;
+            slot.set_speed_subpixel_y(0);
+            slot.speed_subpixel_x = 0;
+            slot.speed_y = metroid_repel_speed(slot.accel_y);
+            slot.speed_x = metroid_repel_speed(slot.accel_x);
+        }
     }
     if latch == 0 && slot.is_hit & 4 != 0 {
         latch = (slot.speed_x as u8 & 128) | 1;
@@ -297,12 +313,12 @@ pub(super) fn metroid(
         let mut samus_position = EnemySlot::default();
         samus_position.y = ctx.player_y;
         samus_position.x = ctx.player_x;
-        samus_position.hi = ctx.player_hi;
-        let (_, new_y, new_x, new_hi) =
+        samus_position.name_table_page = ctx.player_name_table_page;
+        let (_, new_y, new_x, new_name_table_page) =
             apply_speed_to_position_parts(&samus_position, offset_y, offset_x as i8, ctx);
         slot.y = new_y;
         slot.x = new_x;
-        slot.hi = new_hi & 1;
+        slot.name_table_page = new_name_table_page & 1;
     }
     if slot.status == STATUS_EXPLODE {
         metroid_latch[slot_id] = 0;
@@ -312,7 +328,10 @@ pub(super) fn metroid(
         all_latch |= *latch_value;
     }
     let drain = all_latch & 12 == 12 && player.health.energy != 0;
-    if drain {
+    // SubtractHealth refuses damage while the escape timer runs
+    // (EndTimer+1 != 0xFF); the MotherBrainStatus guard is not modeled
+    // until S5 and is tracked as an explicit gap.
+    if drain && ctx.end_timer_high_byte == 255 {
         let _ = player.apply_direct_health_change_bcd(4);
     }
     *metroid_on_samus = drain;
@@ -330,13 +349,12 @@ pub(super) fn rinka(
         slot.accel_y = 0;
         slot.subpixel_y = 0;
         slot.subpixel_x = 0;
-        let data05 = slot.data05;
         let mut dist_x = ctx.player_x.wrapping_sub(slot.x);
-        if data05 & 1 != 0 {
+        if slot.behavior.facing_left {
             dist_x = 0u8.wrapping_sub(dist_x);
         }
         let mut dist_y = ctx.player_y.wrapping_sub(slot.y);
-        if data05 & 4 != 0 {
+        if slot.behavior.facing_up {
             dist_y = 0u8.wrapping_sub(dist_y);
         }
         while dist_y | dist_x >= 32 {
@@ -347,30 +365,41 @@ pub(super) fn rinka(
         let mut sub_y = dist_y << 4;
         let mut speed_x = (dist_x >> 4) as i8;
         let mut sub_x = dist_x << 4;
-        if data05 & 1 != 0 {
+        if slot.behavior.facing_left {
+            // 6502: lda #0 / sbc subpixel / sta / lda #0 / sbc speed.
+            // The low-byte borrow propagates into the speed byte.
+            let borrow = sub_x != 0;
             sub_x = 0u8.wrapping_sub(sub_x);
             speed_x = 0i8.wrapping_sub(speed_x);
+            if borrow {
+                speed_x = speed_x.wrapping_sub(1);
+            }
         }
-        if data05 & 4 != 0 {
+        if slot.behavior.facing_up {
+            let borrow = sub_y != 0;
             sub_y = 0u8.wrapping_sub(sub_y);
             speed_y = 0i8.wrapping_sub(speed_y);
+            if borrow {
+                speed_y = speed_y.wrapping_sub(1);
+            }
         }
         slot.speed_y = speed_y;
         slot.set_speed_subpixel_y(sub_y);
         slot.speed_x = speed_x;
         slot.speed_subpixel_x = sub_x;
     }
-    if slot.data05 & 64 == 0 {
+    if !slot.behavior.half_rate_skip {
         let (new_sub_y, carry_y) = slot.subpixel_y.overflowing_add(slot.speed_subpixel_y());
         slot.subpixel_y = new_sub_y;
         let delta_y = slot.speed_y.wrapping_add(carry_y as i8);
         let (new_sub_x, carry_x) = slot.subpixel_x.overflowing_add(slot.speed_subpixel_x);
         slot.subpixel_x = new_sub_x;
         let delta_x = slot.speed_x.wrapping_add(carry_x as i8);
-        let (ok, new_y, new_x, new_hi) = apply_speed_to_position_parts(slot, delta_y, delta_x, ctx);
+        let (ok, new_y, new_x, new_name_table_page) =
+            apply_speed_to_position_parts(slot, delta_y, delta_x, ctx);
         slot.y = new_y;
         slot.x = new_x;
-        slot.hi = new_hi & 1;
+        slot.name_table_page = new_name_table_page & 1;
         if !ok {
             slot.status = 0;
         }
@@ -405,7 +434,7 @@ mod tests {
             room: 0,
             player_x: 128,
             player_y: 176,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -415,7 +444,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -423,19 +452,34 @@ mod tests {
     fn swooper_00_changes_type_only_when_resting_and_tough_and_keeps_health() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(1, &layer, &mut rng);
+        let mut ctx = context(1, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_RESTING;
         slot.enemy_type = 0;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            target_in_range: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.health = 3;
         slot.special_attributes = 128;
         let outcome = swooper_00(1, &mut slot).unwrap();
         assert_eq!(slot.enemy_type, 1);
         assert_eq!(slot.health, 3);
         assert_eq!(slot.delay, assets::enemy_init_delay(1)[1]);
-        assert_eq!(slot.data0d, assets::enemy_force_speed_delay(1)[1]);
-        assert_eq!(slot.data05 & 1, 0);
+        assert_eq!(slot.state_timer, assets::enemy_force_speed_delay(1)[1]);
+        // Rotate flags left, load L977B[new_type] << 1 (carry = L977B bit7), rotate right:
+        // the vertical facing axis comes from the facing table (Norfair type 1 = 0x4C -> 0),
+        // the lower seven semantic flags are preserved.
+        assert_eq!(
+            slot.behavior,
+            EnemyBehavior {
+                target_in_range: true,
+                facing_left: true,
+                ..EnemyBehavior::default()
+            }
+        );
         assert_eq!(outcome.tail, AiOutcome::decide(3, 8).tail);
         assert_eq!(outcome.active_anim_delay, 3);
         assert_eq!(outcome.resting_anim_delay, 8);
@@ -446,10 +490,13 @@ mod tests {
     fn swooper_01_pre_ai_retreats_and_stops_gravity_near_player() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(4, &layer, &mut rng);
+        let mut ctx = context(4, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.speed_y = 0;
         slot.y = 100;
         let outcome = swooper_01(4, &mut slot, &ctx, STATUS_RESTING).unwrap();
@@ -457,7 +504,10 @@ mod tests {
         assert_eq!(outcome.resting_anim_delay, 8);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.speed_y = 0;
         slot.y = 170;
         let outcome = swooper_01(4, &mut slot, &ctx, STATUS_ACTIVE).unwrap();
@@ -467,7 +517,10 @@ mod tests {
         assert_eq!(outcome.active_anim_delay, 3);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.speed_y = 0;
         slot.y = 120;
         let _ = swooper_01(4, &mut slot, &ctx, STATUS_ACTIVE).unwrap();
@@ -479,7 +532,7 @@ mod tests {
     fn swooper_01_resting_reverts_to_type_zero_and_uses_no_move() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(1, &layer, &mut rng);
+        let mut ctx = context(1, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_RESTING;
         slot.enemy_type = 1;
@@ -496,7 +549,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
         slot.enemy_type = 4;
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         slot.reset_anim_index = 0;
         let outcome = multiviola(1, &mut slot).unwrap();
         let expected = assets::enemy_active_anim(1)[usize::from(slot.enemy_type) * 2];
@@ -513,13 +566,16 @@ mod tests {
         let mut ctx = context(1, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.set_movement_instruction(1);
         slot.jump_displacement = 0;
         slot.x = 100;
         slot.y = 100;
         let mut projectiles = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
-        ctx.rng.n1 = 0;
+        ctx.rng.random_number_1 = 0;
         let outcome = dragon(1, &mut slot, &ctx, &mut projectiles).unwrap();
         assert_eq!(projectiles[0].status, 0);
         assert_eq!(slot.reset_anim_index, 0);
@@ -527,10 +583,13 @@ mod tests {
         assert_eq!(outcome.active_anim_delay, 1);
         let mut rng2 = RngState::new();
         let mut ctx2 = context(1, &layer, &mut rng2);
-        ctx2.rng.n1 = 1;
+        ctx2.rng.random_number_1 = 1;
         let mut slot2 = EnemySlot::default();
         slot2.status = STATUS_ACTIVE;
-        slot2.data05 = 16;
+        slot2.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot2.set_movement_instruction(1);
         slot2.x = 100;
         slot2.y = 100;
@@ -548,7 +607,11 @@ mod tests {
         ctx.frame_count = 16;
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 17;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.set_movement_instruction(1);
         slot.jump_displacement = 0;
         let mut projectiles = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
@@ -575,30 +638,42 @@ mod tests {
         assert_eq!(outcome.tail, super::super::ai::AiTail::Skip);
         assert_eq!(slot.radius_x, 0);
         assert_eq!(slot.radius_y, 0);
-        assert_eq!(slot.data05, 16);
+        assert_eq!(
+            slot.behavior,
+            EnemyBehavior {
+                target_in_range: true,
+                ..EnemyBehavior::default()
+            }
+        );
         assert_eq!(projectiles[0].status, 0);
         let mut slot2 = EnemySlot::default();
         slot2.status = STATUS_ACTIVE;
         ctx.frame_count = 0;
-        ctx.rng.n1 = 5;
+        ctx.rng.random_number_1 = 5;
         let mut projectiles2 = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
         let outcome2 = polyp(1, &mut slot2, &ctx, 0, &mut projectiles2).unwrap();
         assert_eq!(outcome2.tail, super::super::ai::AiTail::Skip);
-        assert_eq!(slot2.data05, 17);
+        assert_eq!(
+            slot2.behavior,
+            EnemyBehavior {
+                target_in_range: true,
+                facing_left: true,
+                ..EnemyBehavior::default()
+            }
+        );
         assert_eq!(projectiles2[0].status, STATUS_ACTIVE);
-        assert_eq!(slot2.data05, 17);
     }
 
     #[test]
     fn rinka_normalizes_vector_and_applies_bidirectional_negation() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(3, &layer, &mut rng);
+        let mut ctx = context(3, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
         slot.x = 50;
         slot.y = 176;
-        slot.hi = 0;
+        slot.name_table_page = 0;
         slot.speed_y = 7;
         slot.speed_subpixel_x = 9;
         let outcome = rinka(&mut slot, &ctx, STATUS_RESTING).unwrap();
@@ -616,19 +691,22 @@ mod tests {
     fn rinka_facing_negates_speed_and_subpixel_twice() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(3, &layer, &mut rng);
+        let mut ctx = context(3, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
         slot.x = 50;
         slot.y = 176;
-        slot.data05 = 1;
+        slot.behavior = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.speed_y = 7;
         slot.speed_subpixel_x = 9;
         let _ = rinka(&mut slot, &ctx, STATUS_RESTING).unwrap();
-        assert_eq!(slot.speed_x, -1);
+        assert_eq!(slot.speed_x, -2);
         assert_eq!(slot.speed_subpixel_x, 160);
         assert_eq!(slot.subpixel_x, 160);
-        assert_eq!(slot.x, 49);
+        assert_eq!(slot.x, 48);
     }
 
     #[test]
@@ -636,10 +714,13 @@ mod tests {
         let layer = layout();
         let mut rng = RngState::new();
         let mut ctx = context(3, &layer, &mut rng);
-        ctx.end_timer_hi = 0;
+        ctx.end_timer_high_byte = 0;
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.health = 255;
         let mut latch = [0u8; 6];
         let mut on_samus = false;
@@ -662,10 +743,13 @@ mod tests {
     fn metroid_freezes_and_sets_health_rules() {
         let layer = layout();
         let mut rng = RngState::new();
-        let ctx = context(3, &layer, &mut rng);
+        let mut ctx = context(3, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.health = 255;
         let mut latch = [0u8; 6];
         let mut on_samus = false;
@@ -721,7 +805,10 @@ mod tests {
         ctx.frame_count = 0;
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.health = 255;
         slot.accel_y = 96;
         slot.accel_x = 48;
@@ -746,11 +833,140 @@ mod tests {
         assert_eq!(slot.status, STATUS_HURT);
         assert_eq!(slot.prev_status, STATUS_ACTIVE);
         assert_eq!(slot.special_attributes, 32);
-        assert_eq!(slot.data0d, 1);
+        assert_eq!(slot.state_timer, 1);
         assert_eq!(slot.is_hit, 0);
         assert_eq!(latch[0], 0);
-        assert_eq!(slot.speed_y, 8);
+        assert_eq!(slot.speed_y, -8);
         assert_eq!(slot.speed_x, -8);
+    }
+
+    #[test]
+    fn metroid_repel_speed_uses_accel_bit7() {
+        assert_eq!(metroid_repel_speed(96), -8);
+        assert_eq!(metroid_repel_speed(-48), 8);
+    }
+
+    #[test]
+    fn metroid_bomb_latch_needs_fifth_valid_hit() {
+        let layer = layout();
+        let mut rng = RngState::new();
+        let mut ctx = context(3, &layer, &mut rng);
+        ctx.frame_count = 0;
+        let mut slot = EnemySlot::default();
+        slot.status = STATUS_ACTIVE;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
+        slot.health = 255;
+        slot.is_hit = 32;
+        slot.weapon_action = 7;
+        let mut latch = [0u8; 6];
+        latch[0] = 1;
+        let mut on_samus = false;
+        let mut player = Player::new_ready();
+        for _ in 0..4 {
+            let _ = metroid(
+                3,
+                &mut slot,
+                &ctx,
+                0,
+                STATUS_ACTIVE,
+                &mut latch,
+                &mut on_samus,
+                &mut player,
+            )
+            .unwrap();
+            assert_eq!(slot.status, STATUS_ACTIVE);
+            assert_eq!(slot.is_hit, 32);
+            assert_ne!(latch[0], 0);
+        }
+        let _ = metroid(
+            3,
+            &mut slot,
+            &ctx,
+            0,
+            STATUS_ACTIVE,
+            &mut latch,
+            &mut on_samus,
+            &mut player,
+        )
+        .unwrap();
+        assert_eq!(slot.status, STATUS_HURT);
+        assert_eq!(slot.is_hit, 0);
+        assert_eq!(latch[0], 0);
+    }
+
+    #[test]
+    fn metroid_invalid_latch_hit_goes_to_update_latch() {
+        let layer = layout();
+        let mut rng = RngState::new();
+        let mut ctx = context(3, &layer, &mut rng);
+        ctx.frame_count = 0;
+        let mut latch = [0u8; 6];
+        latch[0] = 1;
+        let mut on_samus = false;
+        let mut player = Player::new_ready();
+        for (weapon, frame_count) in [(1u8, 0u8), (7, 2)] {
+            let mut slot = EnemySlot::default();
+            slot.status = STATUS_ACTIVE;
+            slot.behavior = EnemyBehavior {
+                target_in_range: true,
+                ..EnemyBehavior::default()
+            };
+            slot.health = 255;
+            slot.is_hit = 32;
+            slot.weapon_action = weapon;
+            latch[0] = 1;
+            ctx.frame_count = frame_count;
+            let _ = metroid(
+                3,
+                &mut slot,
+                &ctx,
+                0,
+                STATUS_ACTIVE,
+                &mut latch,
+                &mut on_samus,
+                &mut player,
+            )
+            .unwrap();
+            assert_eq!(slot.status, STATUS_ACTIVE);
+            assert_eq!(slot.is_hit, 32);
+            assert_ne!(latch[0], 0);
+            assert_eq!(latch[0], 2);
+        }
+    }
+
+    #[test]
+    fn metroid_drain_respects_end_timer_guard() {
+        let layer = layout();
+        let mut rng = RngState::new();
+        let mut ctx = context(3, &layer, &mut rng);
+        ctx.end_timer_high_byte = 0;
+        let mut slot = EnemySlot::default();
+        slot.status = STATUS_ACTIVE;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
+        slot.health = 255;
+        let mut latch = [12u8; 6];
+        let mut on_samus = false;
+        let mut player = Player::new_ready();
+        player.health.energy = 300;
+        let _ = metroid(
+            3,
+            &mut slot,
+            &ctx,
+            0,
+            STATUS_ACTIVE,
+            &mut latch,
+            &mut on_samus,
+            &mut player,
+        )
+        .unwrap();
+        assert_eq!(player.health.energy, 300);
+        assert!(on_samus);
     }
 
     #[test]
@@ -760,7 +976,10 @@ mod tests {
         let mut ctx = context(3, &layer, &mut rng);
         let mut slot = EnemySlot::default();
         slot.status = STATUS_ACTIVE;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         slot.health = 255;
         slot.speed_x = -5;
         slot.is_hit = 4;
@@ -808,7 +1027,7 @@ mod tests {
         let layer = layout();
         let mut rng = RngState::new();
         let mut ctx = context(3, &layer, &mut rng);
-        ctx.rng.n1 = 0;
+        ctx.rng.random_number_1 = 0;
         let mut latch = [0u8; 6];
         let mut on_samus = false;
         let mut player = Player::new_ready();

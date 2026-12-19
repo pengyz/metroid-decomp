@@ -2,7 +2,7 @@
 //!
 //! 字段顺序对应规格 §3.1 的语义布局：`EnemySlot` 合并原版 `En`/`EnExtra` 两个
 //! 16 字节面；`+6` 的三名（`chunkyExplosionTimer` / `movementInstrIndex` /
-//! `speedSubPixelY`）是同一字节的别名，由 `union06` 单字段保存，经方法按语义读写。
+//! `speedSubPixelY`）是同一字节的别名，由 `shared_work_byte` 单字段保存，经方法按语义读写。
 
 use game_data::enemy::EnemyAi;
 use game_domain::EnemyStatus;
@@ -20,6 +20,109 @@ pub const MELLOW_SLOT_COUNT: usize = 4;
 /// PipeBugHole 槽数量。
 pub const PIPE_BUG_HOLE_SLOT_COUNT: usize = 4;
 
+/// 原版敌人行为标志字节的语义化表示。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EnemyBehavior {
+    /// 水平朝向：true 表示朝左。
+    pub facing_left: bool,
+    /// 可见标志（绘制路径按可见性检查结果写回）。
+    pub visible: bool,
+    /// 垂直朝向：true 表示朝上。
+    pub facing_up: bool,
+    /// 距离阈值判定的激活门（Resting→Active 读取）。
+    pub activation_allowed: bool,
+    /// 距离阈值判定的近距门（敌弹生成、Swooper 等读取）。
+    pub target_in_range: bool,
+    /// 请求在本帧进入静息状态（TriggerResting）。
+    pub rest_requested: bool,
+    /// 30FPS 奇偶帧跳过相位。
+    pub half_rate_skip: bool,
+    /// 朝向轴：true 时朝向取 `facing_up`，否则取 `facing_left`。
+    pub vertical_facing_axis: bool,
+}
+
+impl EnemyBehavior {
+    /// 当前朝向位（0/1），按 `vertical_facing_axis` 选择垂直或水平位。
+    #[must_use]
+    pub const fn facing(&self) -> u8 {
+        if self.vertical_facing_axis {
+            self.facing_up as u8
+        } else {
+            self.facing_left as u8
+        }
+    }
+
+    /// 从原版行为标志字节拆出语义字段（ROM 装载/契约边界用）。
+    #[must_use]
+    pub const fn from_byte(byte: u8) -> Self {
+        Self {
+            facing_left: byte & 1 != 0,
+            visible: byte & 2 != 0,
+            facing_up: byte & 4 != 0,
+            activation_allowed: byte & 8 != 0,
+            target_in_range: byte & 16 != 0,
+            rest_requested: byte & 32 != 0,
+            half_rate_skip: byte & 64 != 0,
+            vertical_facing_axis: byte & 128 != 0,
+        }
+    }
+
+    /// 拼回原版行为标志字节（契约投影/测试边界用）。
+    #[must_use]
+    pub const fn into_byte(self) -> u8 {
+        (self.facing_left as u8)
+            | (self.visible as u8) << 1
+            | (self.facing_up as u8) << 2
+            | (self.activation_allowed as u8) << 3
+            | (self.target_in_range as u8) << 4
+            | (self.rest_requested as u8) << 5
+            | (self.half_rate_skip as u8) << 6
+            | (self.vertical_facing_axis as u8) << 7
+    }
+}
+
+/// 接触失败时的移动响应策略（由 `L977B` 的高两位推导）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ContactResponse(u8);
+
+impl ContactResponse {
+    /// 由朝向/参数表的 `L977B` 字节推导（`(byte << 4) & 0xC0`）。
+    #[must_use]
+    pub const fn from_facing_table_byte(byte: u8) -> Self {
+        Self(byte.wrapping_shl(4) & 192)
+    }
+
+    /// 反弹：两侧接触都反弹。
+    #[must_use]
+    pub const fn is_bounce(self) -> bool {
+        self.0 == 0
+    }
+
+    /// 在下/右接触时进入静息，上/左接触时半速。
+    #[must_use]
+    pub const fn rests_on_lower_or_right(self) -> bool {
+        self.0 != 0 && self.0 & 128 == 0
+    }
+
+    /// 在上/左接触时进入静息，下/右接触时半速。
+    #[must_use]
+    pub const fn rests_on_upper_or_left(self) -> bool {
+        self.0 & 128 != 0
+    }
+
+    /// 恢复原始字节（契约/测试边界用）。
+    #[must_use]
+    pub const fn into_byte(self) -> u8 {
+        self.0
+    }
+
+    /// 由原始字节构造（契约/测试边界用）。
+    #[must_use]
+    pub const fn from_byte(raw: u8) -> Self {
+        Self(raw)
+    }
+}
+
 /// 单个敌槽的完整语义状态（`En` + `EnExtra` 合并）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EnemySlot {
@@ -27,15 +130,15 @@ pub struct EnemySlot {
     pub enemy_type: u8,
     pub x: u8,
     pub y: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
     pub health: u8,
-    pub data05: u8,
-    pub data0a: u8,
+    pub behavior: EnemyBehavior,
+    pub movement_pattern: u8,
     pub movement_index: u8,
-    /// `En`+6 的三名别名字节：`chunkyExplosionTimer` / `movementInstrIndex` / `speedSubPixelY`。
-    pub union06: u8,
+    /// `En`+6 的共享工作字节：爆炸计时 / 移动串指令指针 / 加速子像素 Y（经语义访问器读写）。
+    pub(crate) shared_work_byte: u8,
     pub delay: u8,
-    pub data0d: u8,
+    pub state_timer: u8,
     pub prev_status: u8,
     pub weapon_action: u8,
     pub special_attributes: u8,
@@ -54,8 +157,8 @@ pub struct EnemySlot {
     pub accel_y: i8,
     pub accel_x: i8,
     pub jump_displacement: u8,
-    pub data1f: u8,
-    pub spare1c: u8,
+    pub contact_response: ContactResponse,
+    pub reserved: u8,
 }
 
 impl EnemySlot {
@@ -73,34 +176,34 @@ impl EnemySlot {
     /// `+6` 的串指令语义别名。
     #[must_use]
     pub const fn movement_instruction(&self) -> u8 {
-        self.union06
+        self.shared_work_byte
     }
 
     /// 写 `+6` 的串指令语义别名。
     pub fn set_movement_instruction(&mut self, value: u8) {
-        self.union06 = value;
+        self.shared_work_byte = value;
     }
 
     /// `+6` 的爆炸计时语义别名。
     #[must_use]
     pub const fn chunky_explosion_timer(&self) -> u8 {
-        self.union06
+        self.shared_work_byte
     }
 
     /// 写 `+6` 的爆炸计时语义别名。
     pub fn set_chunky_explosion_timer(&mut self, value: u8) {
-        self.union06 = value;
+        self.shared_work_byte = value;
     }
 
     /// `+6` 的加速纵向子像素语义别名。
     #[must_use]
     pub const fn speed_subpixel_y(&self) -> u8 {
-        self.union06
+        self.shared_work_byte
     }
 
     /// 写 `+6` 的加速纵向子像素语义别名。
     pub fn set_speed_subpixel_y(&mut self, value: u8) {
-        self.union06 = value;
+        self.shared_work_byte = value;
     }
 }
 
@@ -113,7 +216,7 @@ pub struct EnemyExplosionSlot {
     pub status: u8,
     pub y: u8,
     pub x: u8,
-    pub data05: u8,
+    pub sprite_control: u8,
     pub delay: u8,
     pub quantity: u8,
     pub radius_y: u8,
@@ -122,7 +225,7 @@ pub struct EnemyExplosionSlot {
     pub anim_delay: u8,
     pub reset_anim_index: u8,
     pub anim_index: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
 }
 
 /// Skree 爆体弹槽（4 × 4 字节）。
@@ -131,7 +234,7 @@ pub struct SkreeProjectileSlot {
     pub die_delay: u8,
     pub y: u8,
     pub x: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
 }
 
 /// Mellow 小敌槽（4 × 8 字节）。
@@ -140,7 +243,7 @@ pub struct MellowSlot {
     pub status: u8,
     pub y: u8,
     pub x: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
     pub attack_state: u8,
     pub attack_timer: u8,
     pub is_hit: u8,
@@ -154,7 +257,7 @@ pub struct MellowHandlerSlot {
     pub anim_delay: u8,
     pub reset_anim_index: u8,
     pub anim_index: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
 }
 
 /// 管道虫重生点槽（4 × 8 字节）。
@@ -166,14 +269,14 @@ pub struct PipeBugHoleSlot {
     pub enemy_slot: u8,
     pub y: u8,
     pub x: u8,
-    pub hi: u8,
+    pub name_table_page: u8,
 }
 
 /// 确定性随机数状态（原版 `$2E/$2F` 两个字节）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RngState {
-    pub n1: u8,
-    pub n2: u8,
+    pub random_number_1: u8,
+    pub random_number_2: u8,
 }
 
 impl Default for RngState {
@@ -186,13 +289,16 @@ impl RngState {
     /// 原版初始种子：`$11/$FF`。
     #[must_use]
     pub const fn new() -> Self {
-        Self { n1: 17, n2: 255 }
+        Self {
+            random_number_1: 17,
+            random_number_2: 255,
+        }
     }
 
-    /// 每帧步进：`n1 += 25`、`n2 += 95`（8 位回绕）。
+    /// 每帧步进：`random_number_1 += 25`、`random_number_2 += 95`（8 位回绕）。
     pub fn step(&mut self) {
-        self.n1 = self.n1.wrapping_add(25);
-        self.n2 = self.n2.wrapping_add(95);
+        self.random_number_1 = self.random_number_1.wrapping_add(25);
+        self.random_number_2 = self.random_number_2.wrapping_add(95);
     }
 }
 

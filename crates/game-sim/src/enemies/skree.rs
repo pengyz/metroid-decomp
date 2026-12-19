@@ -2,7 +2,7 @@
 
 use game_domain::DamageSource;
 
-use super::geometry::{check_collision_of_slots, normalized_hi};
+use super::geometry::{check_collision_of_slots, normalized_name_table_page};
 use super::movement::apply_speed_to_position_parts;
 use super::state::{EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
@@ -15,13 +15,13 @@ pub fn spawn_skree_burst(
     projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
     x: u8,
     y: u8,
-    hi: u8,
+    name_table_page: u8,
 ) {
     for slot in projectiles {
         slot.die_delay = 10;
         slot.y = y;
         slot.x = x;
-        slot.hi = hi & 1;
+        slot.name_table_page = name_table_page & 1;
     }
 }
 
@@ -45,23 +45,25 @@ pub fn update_skree_projectiles(
         let temp = EnemySlot {
             y: slot.y,
             x: slot.x,
-            hi: slot.hi,
+            name_table_page: slot.name_table_page,
             ..EnemySlot::default()
         };
-        let (ok, new_y, new_x, new_hi) = apply_speed_to_position_parts(&temp, dy, dx, ctx);
+        let (ok, new_y, new_x, new_name_table_page) =
+            apply_speed_to_position_parts(&temp, dy, dx, ctx);
         if !ok {
             slot.die_delay = 0;
             continue;
         }
         slot.y = new_y;
         slot.x = new_x;
-        slot.hi = new_hi & 1;
+        slot.name_table_page = new_name_table_page & 1;
 
         if player.invulnerable_frames != 0 || player.screw_attack_active() {
             continue;
         }
-        let proj_hi = normalized_hi(slot.hi, ctx.name_table_control);
-        let samus_hi = normalized_hi(ctx.player_hi, ctx.name_table_control);
+        let proj_hi = normalized_name_table_page(slot.name_table_page, ctx.name_table_control);
+        let samus_hi =
+            normalized_name_table_page(ctx.player_name_table_page, ctx.name_table_control);
         let collision = check_collision_of_slots(
             (slot.y, slot.x, proj_hi),
             (ctx.player_y, ctx.player_x, samus_hi),
@@ -117,7 +119,7 @@ mod tests {
             room: 0,
             player_x: 100,
             player_y: 100,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -127,7 +129,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -137,7 +139,7 @@ mod tests {
         spawn_skree_burst(&mut projectiles, 50, 60, 1);
         assert!(projectiles
             .iter()
-            .all(|s| s.die_delay == 10 && s.x == 50 && s.y == 60 && s.hi == 1));
+            .all(|s| s.die_delay == 10 && s.x == 50 && s.y == 60 && s.name_table_page == 1));
 
         let grid = grid();
         let mut rng = RngState::new();

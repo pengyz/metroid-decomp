@@ -18,11 +18,11 @@ pub struct SlotCollision {
 
 /// 把原始页位转换成 `CheckCollisionOfXSlotAndYSlot` 使用的相对页位。
 #[must_use]
-pub fn normalized_hi(raw_hi: u8, name_table_control: u8) -> u8 {
-    (raw_hi ^ name_table_control) & 1
+pub fn normalized_name_table_page(raw_name_table_page: u8, name_table_control: u8) -> u8 {
+    (raw_name_table_page ^ name_table_control) & 1
 }
 
-/// 两个槽的位置规范化存储为 `(y, x, hi)`（hi 已与当前名表控制异或）。
+/// 两个槽的位置规范化存储为 `(y, x, name_table_page)`（name_table_page 已与当前名表控制异或）。
 ///
 /// `radius_y_sum` / `radius_x_sum` 都是调用方已求和的半径（8 位回绕）。
 #[must_use]

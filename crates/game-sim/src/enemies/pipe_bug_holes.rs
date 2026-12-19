@@ -2,8 +2,10 @@
 
 use game_data::assets;
 
-use super::geometry::{check_collision_of_slots, normalized_hi};
-use super::state::{EnemyRunError, EnemySlot, PipeBugHoleSlot, PIPE_BUG_HOLE_SLOT_COUNT};
+use super::geometry::{check_collision_of_slots, normalized_name_table_page};
+use super::state::{
+    EnemyBehavior, EnemyRunError, EnemySlot, PipeBugHoleSlot, PIPE_BUG_HOLE_SLOT_COUNT,
+};
 use super::{EnemyFrameContext, EnemyPool};
 use crate::player::HALF_WIDTH;
 
@@ -16,7 +18,7 @@ fn update_pipe_bug_hole(
     if hole.status == 255 {
         return Ok(());
     }
-    if target.status != 0 && target.data05 & 2 != 0 {
+    if target.status != 0 && target.behavior.visible {
         return Ok(());
     }
     target.is_hit = 0;
@@ -44,12 +46,12 @@ fn update_pipe_bug_hole(
     target.enemy_type = enemy_type;
     target.y = hole.y;
     target.x = hole.x;
-    target.hi = hole.hi & 1;
+    target.name_table_page = hole.name_table_page & 1;
     target.radius_x = 24;
     target.radius_y = 12;
 
-    let proj_hi = normalized_hi(target.hi, ctx.name_table_control);
-    let samus_hi = normalized_hi(ctx.player_hi, ctx.name_table_control);
+    let proj_hi = normalized_name_table_page(target.name_table_page, ctx.name_table_control);
+    let samus_hi = normalized_name_table_page(ctx.player_name_table_page, ctx.name_table_control);
     let collision = check_collision_of_slots(
         (target.y, target.x, proj_hi),
         (ctx.player_y, ctx.player_x, samus_hi),
@@ -64,9 +66,13 @@ fn update_pipe_bug_hole(
     target.delay = 1;
     target.status = 1;
     let facing_bits = assets::enemy_facing(area)[usize::from(enemy_type)];
-    target.data05 = (facing_bits & 128) | (ctx.scroll_direction.code() & 1);
+    target.behavior = EnemyBehavior {
+        vertical_facing_axis: facing_bits & 128 != 0,
+        facing_left: ctx.scroll_direction.code() & 1 != 0,
+        ..EnemyBehavior::default()
+    };
     target.delay = assets::enemy_init_delay(area)[usize::from(enemy_type)];
-    target.data0d = assets::enemy_force_speed_delay(area)[usize::from(enemy_type)];
+    target.state_timer = assets::enemy_force_speed_delay(area)[usize::from(enemy_type)];
     let mut health = assets::enemy_health(area)[usize::from(enemy_type)];
     if special & 128 != 0 {
         health = health.wrapping_shl(1);
@@ -126,7 +132,7 @@ mod tests {
             room: 0,
             player_x: 200,
             player_y: 200,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -136,7 +142,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -146,7 +152,7 @@ mod tests {
             enemy_slot,
             y: 88,
             x: 100,
-            hi: 1,
+            name_table_page: 1,
         }
     }
 
@@ -180,7 +186,10 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.pipe_bug_holes[2] = hole(5, 16 * 2);
         pool.enemies[2].status = 2;
-        pool.enemies[2].data05 = 2;
+        pool.enemies[2].behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
         pool.enemies[2].is_hit = 7;
         update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
         assert_eq!(pool.enemies[2].is_hit, 7);
@@ -222,12 +231,13 @@ mod tests {
         assert_eq!(target.enemy_type, 5);
         assert_eq!(target.y, 88);
         assert_eq!(target.x, 100);
-        assert_eq!(target.hi, 1);
+        assert_eq!(target.name_table_page, 1);
         assert_eq!(target.radius_x, 24);
         assert_eq!(target.radius_y, 12);
-        assert_eq!(target.data05, 1);
+        assert!(target.behavior.facing_left);
+        assert!(!target.behavior.vertical_facing_axis);
         assert_eq!(target.delay, assets::enemy_init_delay(0)[5]);
-        assert_eq!(target.data0d, assets::enemy_force_speed_delay(0)[5]);
+        assert_eq!(target.state_timer, assets::enemy_force_speed_delay(0)[5]);
         assert_eq!(target.health, assets::enemy_health(0)[5]);
     }
 
@@ -239,7 +249,7 @@ mod tests {
         let mut ctx = context(&grid, &mut rng);
         ctx.player_x = 100;
         ctx.player_y = 88;
-        ctx.player_hi = 1;
+        ctx.player_name_table_page = 1;
         let mut pool = EnemyPool::new();
         pool.pipe_bug_holes[1] = hole(5, 0);
         pool.enemies[0].enemy_type = 255;

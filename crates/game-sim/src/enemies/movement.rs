@@ -6,8 +6,8 @@
 
 use game_data::assets;
 
-use super::state::{EnemyRunError, EnemySlot};
-use super::{visibility::is_object_visible, EnemyFrameContext};
+use super::state::{ContactResponse, EnemyBehavior, EnemyRunError, EnemySlot};
+use super::EnemyFrameContext;
 
 /// 单像素移动结果；`Wrapped` 对应原版 `$00=1`（屏幕边界回绕失败），
 /// `Blocked` 对应 `$00=0`（瓦片阻挡）。
@@ -25,19 +25,19 @@ impl OnePixelOutcome {
     }
 }
 
-fn first_bg_point_x(pos_x: u8, dist_x: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
+fn first_bg_point_x(pos_x: u8, dist_x: u8, name_table_page: u8, scroll_dir: u8) -> (u8, u8) {
     let col = pos_x.wrapping_sub(dist_x);
     let negative = dist_x & 128 != 0;
     let borrow = pos_x < dist_x;
     let adjust = if negative { !borrow } else { borrow };
     if adjust && scroll_dir & 2 != 0 {
-        (col, hi ^ 1)
+        (col, name_table_page ^ 1)
     } else {
-        (col, hi)
+        (col, name_table_page)
     }
 }
 
-fn first_bg_point_y(pos_y: u8, dist_y: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
+fn first_bg_point_y(pos_y: u8, dist_y: u8, name_table_page: u8, scroll_dir: u8) -> (u8, u8) {
     let row = pos_y.wrapping_sub(dist_y);
     let negative = dist_y & 128 != 0;
     let borrow = pos_y < dist_y;
@@ -52,30 +52,38 @@ fn first_bg_point_y(pos_y: u8, dist_y: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
         } else {
             row.wrapping_sub(16)
         };
-        let hi2 = if scroll_dir & 2 == 0 { hi ^ 1 } else { hi };
-        (row2, hi2)
+        let name_table_page_2 = if scroll_dir & 2 == 0 {
+            name_table_page ^ 1
+        } else {
+            name_table_page
+        };
+        (row2, name_table_page_2)
     } else {
-        (row, hi)
+        (row, name_table_page)
     }
 }
 
-fn next_point_y(row: u8, offset: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
+fn next_point_y(row: u8, offset: u8, name_table_page: u8, scroll_dir: u8) -> (u8, u8) {
     let (r, carry) = row.overflowing_add(offset);
     if carry || r >= 240 {
         let r2 = r.wrapping_add(16);
-        let hi2 = if scroll_dir & 2 == 0 { hi ^ 1 } else { hi };
-        (r2, hi2)
+        let name_table_page_2 = if scroll_dir & 2 == 0 {
+            name_table_page ^ 1
+        } else {
+            name_table_page
+        };
+        (r2, name_table_page_2)
     } else {
-        (r, hi)
+        (r, name_table_page)
     }
 }
 
-fn next_point_x(col: u8, offset: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
+fn next_point_x(col: u8, offset: u8, name_table_page: u8, scroll_dir: u8) -> (u8, u8) {
     let (c, carry) = col.overflowing_add(offset);
     if carry && scroll_dir & 2 != 0 {
-        (c, hi ^ 1)
+        (c, name_table_page ^ 1)
     } else {
-        (c, hi)
+        (c, name_table_page)
     }
 }
 
@@ -124,9 +132,9 @@ fn check_vertical(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>, dist_y: u8) -> 
         return true;
     }
     let sd = ctx.scroll_direction.code();
-    let (mut row, hi0) = first_bg_point_y(slot.y, dist_y, slot.hi, sd);
+    let (mut row, name_table_page_0) = first_bg_point_y(slot.y, dist_y, slot.name_table_page, sd);
     let (_left, n) = vertical_span_cols(slot.x, slot.radius_x);
-    let (mut col, mut hi_eff) = first_bg_point_x(slot.x, slot.radius_x, hi0, sd);
+    let (mut col, mut hi_eff) = first_bg_point_x(slot.x, slot.radius_x, name_table_page_0, sd);
     for i in 0..n {
         let _ = hi_eff;
         if !collision_point_ok(ctx, row, col) {
@@ -152,8 +160,8 @@ fn check_horizontal(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>, dist_x: u8) -
         return true;
     }
     let sd = ctx.scroll_direction.code();
-    let (col, hi0) = first_bg_point_x(slot.x, dist_x, slot.hi, sd);
-    let (mut row, mut hi_eff) = first_bg_point_y(slot.y, slot.radius_y, hi0, sd);
+    let (col, name_table_page_0) = first_bg_point_x(slot.x, dist_x, slot.name_table_page, sd);
+    let (mut row, mut hi_eff) = first_bg_point_y(slot.y, slot.radius_y, name_table_page_0, sd);
     let (_top, n) = horizontal_span_rows(slot.y, slot.radius_y);
     for i in 0..n {
         let _ = hi_eff;
@@ -186,36 +194,36 @@ fn enemy_check_move_right(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool
     check_horizontal(slot, ctx, 0u8.wrapping_sub(slot.radius_x))
 }
 
-fn other_name_table_index(hi: u8, ctrl: u8) -> u8 {
-    (hi ^ ctrl) & 1
+fn other_name_table_index(name_table_page: u8, ctrl: u8) -> u8 {
+    (name_table_page ^ ctrl) & 1
 }
 
-fn ror16(hi: u8, lo: u8, carry_in: bool) -> (u8, u8) {
-    let new_hi = (hi >> 1) | ((lo & 1) << 7);
-    let new_lo = (lo >> 1) | if carry_in { 128 } else { 0 };
-    (new_hi, new_lo)
+fn ror16(high_byte: u8, low_byte: u8, carry_in: bool) -> (u8, u8) {
+    let new_high_byte = (high_byte >> 1) | ((low_byte & 1) << 7);
+    let new_low_byte = (low_byte >> 1) | if carry_in { 128 } else { 0 };
+    (new_high_byte, new_low_byte)
 }
 
-fn neg16(hi: u8, lo: u8) -> (u8, u8) {
-    let new_lo = 0u8.wrapping_sub(lo);
-    let borrow = u8::from(lo != 0);
-    let new_hi = 0u8.wrapping_sub(hi).wrapping_sub(borrow);
-    (new_hi, new_lo)
+fn neg16(high_byte: u8, low_byte: u8) -> (u8, u8) {
+    let new_low_byte = 0u8.wrapping_sub(low_byte);
+    let borrow = u8::from(low_byte != 0);
+    let new_high_byte = 0u8.wrapping_sub(high_byte).wrapping_sub(borrow);
+    (new_high_byte, new_low_byte)
 }
 
 fn bounce_vertical(slot: &mut EnemySlot, facing_bits: u8, force_attributes: u8) {
     if force_attributes & 32 != 0 {
         return;
     }
-    slot.data05 ^= 4;
+    slot.behavior.facing_up = !slot.behavior.facing_up;
     slot.accel_y = slot.accel_y.wrapping_neg();
     if force_attributes & 32 != 0 {
         return;
     }
     if facing_bits & 64 != 0 {
-        let (hi, lo) = neg16(slot.speed_y as u8, slot.union06);
-        slot.speed_y = hi as i8;
-        slot.union06 = lo;
+        let (high_byte, low_byte) = neg16(slot.speed_y as u8, slot.speed_subpixel_y());
+        slot.speed_y = high_byte as i8;
+        slot.set_speed_subpixel_y(low_byte);
     } else {
         slot.speed_y = (slot.speed_y as u8).wrapping_neg() as i8;
     }
@@ -225,58 +233,58 @@ fn bounce_horizontal(slot: &mut EnemySlot, facing_bits: u8, force_attributes: u8
     if force_attributes & 32 != 0 {
         return;
     }
-    slot.data05 ^= 1;
+    slot.behavior.facing_left = !slot.behavior.facing_left;
     slot.accel_x = slot.accel_x.wrapping_neg();
     if force_attributes & 32 != 0 {
         return;
     }
     if facing_bits & 64 != 0 {
-        let (hi, lo) = neg16(slot.speed_x as u8, slot.speed_subpixel_x);
-        slot.speed_x = hi as i8;
-        slot.speed_subpixel_x = lo;
+        let (high_byte, low_byte) = neg16(slot.speed_x as u8, slot.speed_subpixel_x);
+        slot.speed_x = high_byte as i8;
+        slot.speed_subpixel_x = low_byte;
     } else {
         slot.speed_x = (slot.speed_x as u8).wrapping_neg() as i8;
     }
 }
 
 fn move_failed_vertical(slot: &mut EnemySlot, up: bool, facing_bits: u8, force_attributes: u8) {
-    if slot.data05 & 128 != 0 {
+    if slot.behavior.vertical_facing_axis {
         bounce_vertical(slot, facing_bits, force_attributes);
         return;
     }
     if facing_bits & 64 == 0 {
         if facing_bits & 2 != 0 {
-            slot.data05 ^= 4;
+            slot.behavior.facing_up = !slot.behavior.facing_up;
         }
         return;
     }
-    if slot.data1f == 0 {
+    if slot.contact_response.is_bounce() {
         bounce_vertical(slot, facing_bits, force_attributes);
         return;
     }
-    if slot.data1f & 128 == 0 {
+    if slot.contact_response.rests_on_lower_or_right() {
         if up {
-            let (hi, lo) = ror16(slot.speed_y as u8, slot.union06, true);
-            slot.speed_y = hi as i8;
-            slot.union06 = lo;
+            let (high_byte, low_byte) = ror16(slot.speed_y as u8, slot.speed_subpixel_y(), true);
+            slot.speed_y = high_byte as i8;
+            slot.set_speed_subpixel_y(low_byte);
         } else {
-            slot.data05 |= 32;
+            slot.behavior.rest_requested = true;
             slot.accel_y = 0;
             if facing_bits & 2 != 0 {
-                slot.data05 ^= 4;
+                slot.behavior.facing_up = !slot.behavior.facing_up;
             }
         }
         return;
     }
     if up {
-        slot.data05 |= 32;
+        slot.behavior.rest_requested = true;
         slot.accel_y = 0;
         slot.speed_y = 0;
-        slot.union06 = 0;
+        slot.set_speed_subpixel_y(0);
     } else {
-        let (hi, lo) = ror16(slot.speed_y as u8, slot.union06, false);
-        slot.speed_y = hi as i8;
-        slot.union06 = lo;
+        let (high_byte, low_byte) = ror16(slot.speed_y as u8, slot.speed_subpixel_y(), false);
+        slot.speed_y = high_byte as i8;
+        slot.set_speed_subpixel_y(low_byte);
     }
 }
 
@@ -288,35 +296,35 @@ fn move_failed_horizontal(
 ) {
     if facing_bits & 64 == 0 {
         if facing_bits & 1 != 0 {
-            slot.data05 ^= 1;
+            slot.behavior.facing_left = !slot.behavior.facing_left;
         }
         return;
     }
-    if slot.data05 & 128 == 0 {
+    if !slot.behavior.vertical_facing_axis {
         bounce_horizontal(slot, facing_bits, force_attributes);
         return;
     }
-    if slot.data1f == 0 {
+    if slot.contact_response.is_bounce() {
         bounce_horizontal(slot, facing_bits, force_attributes);
         return;
     }
-    if slot.data1f & 128 == 0 {
+    if slot.contact_response.rests_on_lower_or_right() {
         if right {
-            slot.data05 |= 32;
+            slot.behavior.rest_requested = true;
             slot.accel_x = 0;
         } else {
-            let (hi, lo) = ror16(slot.speed_x as u8, slot.speed_subpixel_x, true);
-            slot.speed_x = hi as i8;
-            slot.speed_subpixel_x = lo;
+            let (high_byte, low_byte) = ror16(slot.speed_x as u8, slot.speed_subpixel_x, true);
+            slot.speed_x = high_byte as i8;
+            slot.speed_subpixel_x = low_byte;
         }
         return;
     }
     if right {
-        let (hi, lo) = ror16(slot.speed_x as u8, slot.speed_subpixel_x, false);
-        slot.speed_x = hi as i8;
-        slot.speed_subpixel_x = lo;
+        let (high_byte, low_byte) = ror16(slot.speed_x as u8, slot.speed_subpixel_x, false);
+        slot.speed_x = high_byte as i8;
+        slot.speed_subpixel_x = low_byte;
     } else {
-        slot.data05 |= 32;
+        slot.behavior.rest_requested = true;
         slot.accel_x = 0;
         slot.speed_x = 0;
         slot.speed_subpixel_x = 0;
@@ -325,7 +333,7 @@ fn move_failed_horizontal(
 
 pub fn delta_y_from_acceleration(slot: &mut EnemySlot) -> i8 {
     let accel = slot.accel_y;
-    let mut sub = slot.union06;
+    let mut sub = slot.speed_subpixel_y();
     let mut sp = slot.speed_y;
     if accel >= 0 {
         let t = u16::from(sub) + u16::from(accel as u8);
@@ -345,7 +353,7 @@ pub fn delta_y_from_acceleration(slot: &mut EnemySlot) -> i8 {
     }
     let (nsub, carry) = slot.subpixel_y.overflowing_add(sub);
     slot.subpixel_y = nsub;
-    slot.union06 = sub;
+    slot.set_speed_subpixel_y(sub);
     slot.speed_y = sp;
     sp.wrapping_add(i8::from(carry))
 }
@@ -381,7 +389,7 @@ fn delta_x_packed(speed: u8) -> i8 {
 }
 
 fn movement_string(area: u8, slot: &EnemySlot) -> &'static [u8] {
-    let facing = super::animation::facing_from_data05(slot.data05);
+    let facing = slot.behavior.facing();
     let rolled = slot.movement_index.wrapping_shl(1) | facing;
     let idx = usize::from(rolled.wrapping_shl(1));
     let ptrs = assets::enemy_movement_ptrs(area);
@@ -439,16 +447,15 @@ fn decode_y_string(
         }
         match op {
             250 => {
-                slot.data05 |= 32;
+                slot.behavior.rest_requested = true;
                 slot.accel_y = 0;
                 return (0, false);
             }
             251 => return (0, true),
             252 => {
-                let d = slot.data1f;
-                let ok = if d & 128 != 0 {
+                let ok = if slot.contact_response.rests_on_upper_or_left() {
                     can_up
-                } else if d == 0 {
+                } else if slot.contact_response.is_bounce() {
                     true
                 } else {
                     can_down
@@ -457,7 +464,7 @@ fn decode_y_string(
                     ii = ii.wrapping_sub(2);
                 } else {
                     ii = ii.wrapping_add(1);
-                    slot.data1f = 0;
+                    slot.contact_response = ContactResponse::default();
                 }
                 slot.set_movement_instruction(ii);
                 continue;
@@ -471,10 +478,9 @@ fn decode_y_string(
             254 => {
                 ii = ii.wrapping_sub(2);
                 slot.set_movement_instruction(ii);
-                let d = slot.data1f;
-                let ok = if d & 128 != 0 {
+                let ok = if slot.contact_response.rests_on_upper_or_left() {
                     can_up
-                } else if d == 0 {
+                } else if slot.contact_response.is_bounce() {
                     false
                 } else {
                     can_down
@@ -483,9 +489,20 @@ fn decode_y_string(
                     continue;
                 }
                 if force_attributes & 32 != 0 {
-                    slot.data05 = ((slot.data05 ^ 5) | force_attributes) & 31;
+                    let previous = slot.behavior;
+                    slot.behavior = EnemyBehavior {
+                        facing_left: !previous.facing_left || force_attributes & 1 != 0,
+                        visible: previous.visible || force_attributes & 2 != 0,
+                        facing_up: !previous.facing_up || force_attributes & 4 != 0,
+                        activation_allowed: previous.activation_allowed
+                            || force_attributes & 8 != 0,
+                        target_in_range: previous.target_in_range || force_attributes & 16 != 0,
+                        rest_requested: false,
+                        half_rate_skip: false,
+                        vertical_facing_axis: false,
+                    };
                 }
-                slot.data05 |= 32;
+                slot.behavior.rest_requested = true;
                 slot.accel_y = 0;
                 return (0, false);
             }
@@ -514,23 +531,24 @@ pub fn enemy_move_one_pixel_up(
             if ctx.scroll_y == 0 {
                 return OnePixelOutcome::Wrapped;
             }
-            if other_name_table_index(slot.hi, ctx.name_table_control) == 0 {
+            if other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0 {
                 return OnePixelOutcome::Wrapped;
             }
-            slot.hi ^= 1;
+            slot.name_table_page ^= 1;
         }
         slot.y = 239;
     } else {
         slot.y = y.wrapping_sub(1);
     }
     if slot.y == slot.radius_y {
-        let ok = ctx.scroll_y != 0 && other_name_table_index(slot.hi, ctx.name_table_control) != 0;
+        let ok = ctx.scroll_y != 0
+            && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
         if !ok {
             slot.y = y;
             return OnePixelOutcome::Wrapped;
         }
     }
-    if slot.data05 & 128 == 0 {
+    if !slot.behavior.vertical_facing_axis {
         slot.jump_displacement = slot.jump_displacement.wrapping_add(1);
     }
     OnePixelOutcome::Moved
@@ -549,23 +567,24 @@ pub fn enemy_move_one_pixel_down(
             if ctx.scroll_y == 0 {
                 return OnePixelOutcome::Wrapped;
             }
-            if other_name_table_index(slot.hi, ctx.name_table_control) != 0 {
+            if other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0 {
                 return OnePixelOutcome::Wrapped;
             }
-            slot.hi ^= 1;
+            slot.name_table_page ^= 1;
         }
         slot.y = 0;
     } else {
         slot.y = y.wrapping_add(1);
     }
     if slot.y.wrapping_add(slot.radius_y) == 239 {
-        let ok = ctx.scroll_y != 0 && other_name_table_index(slot.hi, ctx.name_table_control) == 0;
+        let ok = ctx.scroll_y != 0
+            && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
         if !ok {
             slot.y = y;
             return OnePixelOutcome::Wrapped;
         }
     }
-    if slot.data05 & 128 == 0 {
+    if !slot.behavior.vertical_facing_axis {
         slot.jump_displacement = slot.jump_displacement.wrapping_sub(1);
     }
     OnePixelOutcome::Moved
@@ -583,21 +602,22 @@ pub fn enemy_move_one_pixel_left(
         if ctx.scroll_x == 0 {
             return OnePixelOutcome::Wrapped;
         }
-        if other_name_table_index(slot.hi, ctx.name_table_control) == 0 {
+        if other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0 {
             return OnePixelOutcome::Wrapped;
         }
-        slot.hi ^= 1;
+        slot.name_table_page ^= 1;
     }
     let next_x = x.wrapping_sub(1);
     slot.x = next_x;
     if next_x == slot.radius_x {
-        let ok = ctx.scroll_x != 0 && other_name_table_index(slot.hi, ctx.name_table_control) != 0;
+        let ok = ctx.scroll_x != 0
+            && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
         if !ok {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
         }
     }
-    if slot.data05 & 128 != 0 {
+    if slot.behavior.vertical_facing_axis {
         slot.jump_displacement = slot.jump_displacement.wrapping_add(1);
     }
     OnePixelOutcome::Moved
@@ -614,20 +634,23 @@ pub fn enemy_move_one_pixel_right(
     let next_x = x.wrapping_add(1);
     slot.x = next_x;
     if next_x == 0 && ctx.scroll_direction.code() >= 2 {
-        if ctx.scroll_x == 0 || other_name_table_index(slot.hi, ctx.name_table_control) != 0 {
+        if ctx.scroll_x == 0
+            || other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0
+        {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
         }
-        slot.hi ^= 1;
+        slot.name_table_page ^= 1;
     }
     if next_x.wrapping_add(slot.radius_x) == 255 {
-        let ok = ctx.scroll_x != 0 && other_name_table_index(slot.hi, ctx.name_table_control) == 0;
+        let ok = ctx.scroll_x != 0
+            && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
         if !ok {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
         }
     }
-    if slot.data05 & 128 != 0 {
+    if slot.behavior.vertical_facing_axis {
         slot.jump_displacement = slot.jump_displacement.wrapping_sub(1);
     }
     OnePixelOutcome::Moved
@@ -661,7 +684,7 @@ fn apply_axis(
     }
 }
 
-/// `ApplySpeedToPosition 07:FD8F` 的拆分版本：只计算 `(ok, ny, nx, hi)`，不写回槽。
+/// `ApplySpeedToPosition 07:FD8F` 的拆分版本：只计算 `(ok, ny, nx, name_table_page)`，不写回槽。
 #[must_use]
 pub fn apply_speed_to_position_parts(
     slot: &EnemySlot,
@@ -670,7 +693,7 @@ pub fn apply_speed_to_position_parts(
     ctx: &EnemyFrameContext<'_>,
 ) -> (bool, u8, u8, u8) {
     let horizontal = ctx.scroll_direction.code() & 2 != 0;
-    let mut hi = slot.hi;
+    let mut name_table_page = slot.name_table_page;
     let mut ny = slot.y;
     let mut nx = slot.x;
     if dy != 0 {
@@ -679,21 +702,21 @@ pub fn apply_speed_to_position_parts(
             if carry || v >= 240 {
                 let adjusted = v.wrapping_add(16);
                 if horizontal {
-                    // 失败轴不写回 Temp：保留原 y 与 hi。
-                    return (false, ny, nx, hi);
+                    // 失败轴不写回 Temp：保留原 y 与 name_table_page。
+                    return (false, ny, nx, name_table_page);
                 }
                 ny = adjusted;
-                hi = hi.wrapping_add(1);
+                name_table_page = name_table_page.wrapping_add(1);
             } else {
                 ny = v;
             }
         } else if !carry {
             let adjusted = v.wrapping_sub(16);
             if horizontal {
-                return (false, ny, nx, hi);
+                return (false, ny, nx, name_table_page);
             }
             ny = adjusted;
-            hi = hi.wrapping_add(1);
+            name_table_page = name_table_page.wrapping_add(1);
         } else {
             ny = v;
         }
@@ -703,25 +726,25 @@ pub fn apply_speed_to_position_parts(
         if dx > 0 {
             if carry {
                 if !horizontal {
-                    // 失败轴不写回 Temp：保留原 x，但保留成功 Y 轴的 ny/hi。
-                    return (false, ny, nx, hi);
+                    // 失败轴不写回 Temp：保留原 x，但保留成功 Y 轴的 ny/name_table_page。
+                    return (false, ny, nx, name_table_page);
                 }
                 nx = v;
-                hi = hi.wrapping_add(1);
+                name_table_page = name_table_page.wrapping_add(1);
             } else {
                 nx = v;
             }
         } else if !carry {
             if !horizontal {
-                return (false, ny, nx, hi);
+                return (false, ny, nx, name_table_page);
             }
             nx = v;
-            hi = hi.wrapping_add(1);
+            name_table_page = name_table_page.wrapping_add(1);
         } else {
             nx = v;
         }
     }
-    (true, ny, nx, hi)
+    (true, ny, nx, name_table_page)
 }
 
 /// `ApplySpeedToPosition 07:FD8F`：成功时一次性写回坐标与名表，失败不写回。
@@ -731,11 +754,11 @@ pub fn apply_speed_to_position(
     dx: i8,
     ctx: &EnemyFrameContext<'_>,
 ) -> bool {
-    let (ok, ny, nx, hi) = apply_speed_to_position_parts(slot, dy, dx, ctx);
+    let (ok, ny, nx, name_table_page) = apply_speed_to_position_parts(slot, dy, dx, ctx);
     if ok {
         slot.y = ny;
         slot.x = nx;
-        slot.hi = hi;
+        slot.name_table_page = name_table_page;
     }
     ok
 }
@@ -747,7 +770,7 @@ pub fn enemy_move(
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
 ) -> Result<bool, EnemyRunError> {
-    if slot.data05 & 64 != 0 || slot.status != 2 {
+    if slot.behavior.half_rate_skip || slot.status != 2 {
         return Ok(true);
     }
     let flags = enemy_facing_bits(area, slot);
@@ -755,7 +778,7 @@ pub fn enemy_move(
         let dy = delta_y_from_acceleration(slot);
         let dx = delta_x_from_acceleration(slot);
         (dy, dx)
-    } else if slot.data05 & 32 != 0 {
+    } else if slot.behavior.rest_requested {
         // EnemyGetDeltaY/X 在读取 movement pointer 之前先检查 bit5：置位时两轴
         // 位移均为 0，且不推进指令/延迟（触发 Resting 的帧即不再移动）。
         (0, 0)
@@ -813,7 +836,7 @@ mod tests {
             room: 9,
             player_x: 128,
             player_y: 176,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -823,7 +846,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -850,7 +873,10 @@ mod tests {
         slot.enemy_type = t;
         slot.y = 100;
         slot.speed_y = 4;
-        slot.data05 = 32; // bit5 置：只影响串路径，加速型仍移动
+        slot.behavior = EnemyBehavior {
+            rest_requested: true,
+            ..EnemyBehavior::default()
+        }; // bit5 置：只影响串路径，加速型仍移动
         enemy_move(area, &mut slot, &c).unwrap();
         assert_ne!(slot.y, 100, "bit5 must not block acceleration movement");
     }
@@ -877,10 +903,13 @@ mod tests {
         slot.status = 2;
         slot.enemy_type = t;
         slot.y = 100;
-        slot.data05 = 128;
+        slot.behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            ..EnemyBehavior::default()
+        };
         slot.accel_y = 1;
         slot.speed_y = 0;
-        slot.union06 = 255;
+        slot.set_speed_subpixel_y(255);
         slot.subpixel_y = 255;
         enemy_move(area, &mut slot, &c).unwrap();
         assert!(slot.y > 100);
@@ -908,7 +937,7 @@ mod tests {
         let bytes = [250u8];
         let out = decode_y_string(&mut slot, &bytes, true, true, 0);
         assert_eq!(out, (0, false));
-        assert_eq!(slot.data05 & 32, 32);
+        assert!(slot.behavior.rest_requested);
         assert_eq!(slot.accel_y, 0);
         assert_eq!(slot.delay, 5);
         assert_eq!(slot.movement_instruction(), 0);
@@ -938,16 +967,28 @@ mod tests {
     fn string_fe_failure_applies_force_attributes_mask_and_triggers_resting() {
         let mut slot = EnemySlot::default();
         slot.set_movement_instruction(2);
-        slot.data1f = 128;
-        slot.data05 = 8;
+        slot.contact_response = ContactResponse::from_byte(128);
+        slot.behavior = EnemyBehavior {
+            activation_allowed: true,
+            ..EnemyBehavior::default()
+        };
         slot.accel_y = 7;
         let bytes = [0u8, 0, 254];
         let (dy, skip) = decode_y_string(&mut slot, &bytes, false, false, 32);
         assert_eq!((dy, skip), (0, false));
         assert_eq!(slot.movement_instruction(), 0);
         assert_eq!(slot.accel_y, 0);
-        assert_eq!(slot.data05 & 32, 32);
-        assert_eq!(slot.data05 & 7, 5);
+        assert!(slot.contact_response.rests_on_upper_or_left());
+        assert_eq!(
+            slot.behavior,
+            EnemyBehavior {
+                facing_left: true,
+                facing_up: true,
+                activation_allowed: true,
+                rest_requested: true,
+                ..EnemyBehavior::default()
+            }
+        );
     }
 
     #[test]
@@ -971,14 +1012,14 @@ mod tests {
         c.name_table_control = 1;
         let mut slot = EnemySlot::default();
         slot.y = 0;
-        slot.hi = 0;
-        slot.data05 = 0;
+        slot.name_table_page = 0;
+        slot.behavior = EnemyBehavior::default();
         assert_eq!(
             enemy_move_one_pixel_up(&mut slot, &c),
             OnePixelOutcome::Moved
         );
         assert_eq!(slot.y, 239);
-        assert_eq!(slot.hi, 1);
+        assert_eq!(slot.name_table_page, 1);
         assert_eq!(slot.jump_displacement, 1);
     }
 
@@ -989,14 +1030,17 @@ mod tests {
         let c = ctx(&lay, &mut rng);
         let mut slot = EnemySlot::default();
         slot.y = 239;
-        slot.hi = 1;
-        slot.data05 = 128;
+        slot.name_table_page = 1;
+        slot.behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            ..EnemyBehavior::default()
+        };
         assert_eq!(
             enemy_move_one_pixel_down(&mut slot, &c),
             OnePixelOutcome::Moved
         );
         assert_eq!(slot.y, 0);
-        assert_eq!(slot.hi, 1);
+        assert_eq!(slot.name_table_page, 1);
         assert_eq!(slot.jump_displacement, 0);
     }
 
@@ -1010,7 +1054,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 9;
         slot.radius_x = 8;
-        slot.hi = 1;
+        slot.name_table_page = 1;
         assert_eq!(
             enemy_move_one_pixel_left(&mut slot, &c),
             OnePixelOutcome::Wrapped
@@ -1028,13 +1072,13 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 0;
         slot.radius_x = 0;
-        slot.hi = 0;
+        slot.name_table_page = 0;
         assert_eq!(
             enemy_move_one_pixel_left(&mut slot, &c),
             OnePixelOutcome::Moved
         );
         assert_eq!(slot.x, 255);
-        assert_eq!(slot.hi, 1);
+        assert_eq!(slot.name_table_page, 1);
     }
 
     #[test]
@@ -1046,33 +1090,33 @@ mod tests {
         c.name_table_control = 1;
         let mut slot = EnemySlot::default();
         slot.x = 255;
-        slot.hi = 0;
+        slot.name_table_page = 0;
         assert_eq!(
             enemy_move_one_pixel_right(&mut slot, &c),
             OnePixelOutcome::Wrapped
         );
         assert_eq!(slot.x, 255);
-        assert_eq!(slot.hi, 0);
+        assert_eq!(slot.name_table_page, 0);
     }
 
     #[test]
     fn failed_vertical_half_speed_uses_sec_ror_and_clears_accel_on_rest() {
         let mut slot = EnemySlot::default();
-        slot.data1f = 64;
-        slot.data05 = 0;
+        slot.contact_response = ContactResponse::from_byte(64);
+        slot.behavior = EnemyBehavior::default();
         slot.speed_y = 16;
-        slot.union06 = 64;
+        slot.set_speed_subpixel_y(64);
         move_failed_vertical(&mut slot, true, 64, 0);
         assert_eq!(slot.speed_y, 8);
-        assert_eq!(slot.union06, 160);
+        assert_eq!(slot.speed_subpixel_y(), 160);
 
         let mut slot = EnemySlot::default();
-        slot.data1f = 64;
+        slot.contact_response = ContactResponse::from_byte(64);
         slot.accel_y = 7;
         slot.speed_y = 7;
         move_failed_vertical(&mut slot, false, 66, 0);
-        assert_eq!(slot.data05 & 32, 32);
-        assert_eq!(slot.data05 & 4, 4);
+        assert!(slot.behavior.rest_requested);
+        assert!(slot.behavior.facing_up);
         assert_eq!(slot.accel_y, 0);
         assert_eq!(slot.speed_y, 7);
     }
@@ -1080,23 +1124,23 @@ mod tests {
     #[test]
     fn failed_vertical_string_flips_only_when_table_bit1_set() {
         let mut slot = EnemySlot::default();
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         move_failed_vertical(&mut slot, true, 2, 0);
-        assert_eq!(slot.data05 & 4, 4);
+        assert!(slot.behavior.facing_up);
     }
 
     #[test]
     fn bounce_negates_accel_and_16bit_speed_unless_force_attributes_bit5_blocks() {
         let mut slot = EnemySlot::default();
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         slot.accel_y = -4;
-        slot.union06 = 16;
+        slot.set_speed_subpixel_y(16);
         slot.speed_y = 32;
         bounce_vertical(&mut slot, 64, 0);
-        assert_eq!(slot.data05 & 4, 4);
+        assert!(slot.behavior.facing_up);
         assert_eq!(slot.accel_y, 4);
         assert_eq!(slot.speed_y as u8, 223);
-        assert_eq!(slot.union06, 240);
+        assert_eq!(slot.speed_subpixel_y(), 240);
 
         let mut slot = EnemySlot::default();
         slot.accel_y = -4;
@@ -1104,18 +1148,21 @@ mod tests {
         bounce_vertical(&mut slot, 64, 32);
         assert_eq!(slot.accel_y, -4);
         assert_eq!(slot.speed_y, 32);
-        assert_eq!(slot.data05, 0);
+        assert_eq!(slot.behavior, EnemyBehavior::default());
     }
 
     #[test]
     fn right_failure_vertical_face_rests_and_clears_accel_x_without_zeroing_speed() {
         let mut slot = EnemySlot::default();
-        slot.data05 = 128;
-        slot.data1f = 64;
+        slot.behavior = EnemyBehavior {
+            vertical_facing_axis: true,
+            ..EnemyBehavior::default()
+        };
+        slot.contact_response = ContactResponse::from_byte(64);
         slot.accel_x = 5;
         slot.speed_x = 10;
         move_failed_horizontal(&mut slot, true, 64, 0);
-        assert_eq!(slot.data05 & 32, 32);
+        assert!(slot.behavior.rest_requested);
         assert_eq!(slot.accel_x, 0);
         assert_eq!(slot.speed_x, 10);
     }
@@ -1151,13 +1198,20 @@ mod tests {
         slot.enemy_type = t;
         slot.y = 100;
         slot.x = 100;
-        slot.data05 = 32;
-        slot.union06 = 3;
+        slot.behavior = EnemyBehavior {
+            rest_requested: true,
+            ..EnemyBehavior::default()
+        };
+        slot.set_movement_instruction(3);
         slot.delay = 7;
         enemy_move(area, &mut slot, &c).unwrap();
         assert_eq!(slot.y, 100);
         assert_eq!(slot.x, 100);
-        assert_eq!(slot.union06, 3, "bit5 触发时不推进 movement instruction");
+        assert_eq!(
+            slot.movement_instruction(),
+            3,
+            "bit5 触发时不推进 movement instruction"
+        );
         assert_eq!(slot.delay, 7, "bit5 触发时不推进 delay");
     }
 
@@ -1172,7 +1226,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 250;
         slot.radius_x = 4;
-        slot.hi = 0; // other = (0 ^ 0) & 1 = 0
+        slot.name_table_page = 0; // other = (0 ^ 0) & 1 = 0
         assert_eq!(
             enemy_move_one_pixel_right(&mut slot, &c),
             OnePixelOutcome::Moved
@@ -1181,7 +1235,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 250;
         slot.radius_x = 4;
-        slot.hi = 1; // other = 1 -> fail and restore
+        slot.name_table_page = 1; // other = 1 -> fail and restore
         assert_eq!(
             enemy_move_one_pixel_right(&mut slot, &c),
             OnePixelOutcome::Wrapped

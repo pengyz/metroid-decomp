@@ -31,17 +31,17 @@ fn update_one(
         let temp = EnemySlot {
             y: slot.y,
             x: slot.x,
-            hi: slot.hi,
+            name_table_page: slot.name_table_page,
             speed_y: speed_y as i8,
             speed_x: speed_x as i8,
             ..EnemySlot::default()
         };
-        let (ok, new_y, new_x, new_hi) =
+        let (ok, new_y, new_x, new_name_table_page) =
             apply_speed_to_position_parts(&temp, speed_y as i8, speed_x as i8, ctx);
         // asm 在失败清 status 后仍落入 LoadEnemyPositionFromTemp：写回 Temp。
         slot.y = new_y;
         slot.x = new_x;
-        slot.hi = new_hi & 1;
+        slot.name_table_page = new_name_table_page & 1;
         if !ok {
             slot.status = 0;
         }
@@ -95,7 +95,7 @@ mod tests {
             room: 0,
             player_x: 0,
             player_y: 0,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -105,7 +105,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -171,7 +171,7 @@ mod tests {
             room: 0,
             player_x: 0,
             player_y: 0,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Up,
             scroll_x: 0,
@@ -181,7 +181,7 @@ mod tests {
             rng: &mut rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         };
         let mut pool = EnemyPool::new();
         pool.explosions[0].status = 1;

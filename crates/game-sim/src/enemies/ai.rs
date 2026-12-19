@@ -4,14 +4,16 @@
 use game_data::assets;
 use game_data::enemy::{enemy_ai, EnemyAi};
 
-use super::animation::{facing_from_data05, init_active_anim_index, init_resting_anim_index};
+use super::animation::{init_active_anim_index, init_resting_anim_index};
 use super::family_b;
 use super::movement::{
     apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration,
     delta_y_from_acceleration, enemy_move_one_pixel_down, enemy_move_one_pixel_left,
     enemy_move_one_pixel_right, enemy_move_one_pixel_up, OnePixelOutcome,
 };
-use super::state::{EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
+use super::state::{
+    EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT,
+};
 use super::EnemyFrameContext;
 use crate::player::Player;
 
@@ -108,8 +110,8 @@ fn hopping_anim(area: u8, ceiling: bool) -> u8 {
 
 fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim: u8, left_anim: u8) {
     let mut distance = slot.jump_displacement;
-    let negative = if slot.data1f != 0 {
-        slot.data1f & 128 != 0
+    let negative = if !slot.contact_response.is_bounce() {
+        slot.contact_response.rests_on_upper_or_left()
     } else {
         distance & 128 != 0
     };
@@ -123,7 +125,7 @@ fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim: u8, left_
     if distance >= 16 {
         return;
     }
-    let index = if facing_from_data05(slot.data05) != 0 {
+    let index = if slot.behavior.facing() != 0 {
         left_anim
     } else {
         right_anim
@@ -161,7 +163,7 @@ fn rio(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, pre_ai_status: u8) -> 
         _ => {}
     }
     slot.accel_y = -128;
-    if slot.speed_y >= 0 && slot.data05 & 16 != 0 {
+    if slot.speed_y >= 0 && slot.behavior.target_in_range {
         let distance = slot.y.wrapping_sub(ctx.player_y);
         let absolute = if distance & 128 != 0 {
             distance.wrapping_neg()
@@ -193,8 +195,8 @@ fn skree(
             slot.status = 0;
             let y = slot.y;
             let x = slot.x;
-            let hi = slot.hi;
-            super::skree::spawn_skree_burst(skree_projectiles, x, y, hi);
+            let name_table_page = slot.name_table_page;
+            super::skree::spawn_skree_burst(skree_projectiles, x, y, name_table_page);
         }
     } else if instruction >= 15 {
         slot.jump_displacement = 58;
@@ -218,8 +220,8 @@ fn crawler_move_index(
 fn crawler_reorient(area: u8, slot: &mut EnemySlot) -> Result<(), EnemyRunError> {
     let table =
         assets::crawler_anim_table(area).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
-    let orientation = slot.data0a & 3;
-    let direction = slot.data05 & 1;
+    let orientation = slot.movement_pattern & 3;
+    let direction = u8::from(slot.behavior.facing_left);
     let index = ((usize::from(orientation) * 2) + usize::from(direction)) & 7;
     let value = *table
         .get(index)
@@ -235,12 +237,12 @@ fn crawler_outside_corner(
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
 ) -> Result<(), EnemyRunError> {
-    let orientation = slot.data0a & 3;
+    let orientation = slot.movement_pattern & 3;
     let next_orientation = orientation.wrapping_add(1) & 3;
-    let direction = slot.data05 & 1;
+    let direction = u8::from(slot.behavior.facing_left);
     let index = ((usize::from(next_orientation) * 2) + usize::from(direction)) & 7;
     if crawler_move_index(index, slot, ctx).is_moved() {
-        slot.data0a = next_orientation;
+        slot.movement_pattern = next_orientation;
         crawler_reorient(area, slot)?;
     }
     Ok(())
@@ -274,12 +276,12 @@ fn crawler(
     if slot.status == 3 {
         return Ok(AiOutcome::no_move(3));
     }
-    let orientation = slot.data0a & 3;
-    let direction = slot.data05 & 1;
+    let orientation = slot.movement_pattern & 3;
+    let direction = u8::from(slot.behavior.facing_left);
     let lava_y = if area == 1 || area == 4 { 235 } else { 228 };
     if orientation == 1 && slot.y == lava_y {
-        slot.data05 ^= 1;
-        slot.data0a = 3;
+        slot.behavior.facing_left = !slot.behavior.facing_left;
+        slot.movement_pattern = 3;
         crawler_outside_corner(area, slot, ctx)?;
         return Ok(AiOutcome::no_move(3));
     }
@@ -287,9 +289,9 @@ fn crawler(
     let outcome = crawler_move_index(index, slot, ctx);
     if !outcome.is_moved() {
         if outcome == OnePixelOutcome::Wrapped {
-            slot.data05 ^= 1;
+            slot.behavior.facing_left = !slot.behavior.facing_left;
         } else {
-            slot.data0a = slot.data0a.wrapping_sub(1) & 3;
+            slot.movement_pattern = slot.movement_pattern.wrapping_sub(1) & 3;
             crawler_reorient(area, slot)?;
         }
     }
@@ -305,13 +307,17 @@ fn pipe_bug(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> AiOu
             }
         } else if slot.speed_y >= 0 {
             slot.speed_y = 0;
-            slot.union06 = 0;
+            slot.set_speed_subpixel_y(0);
             slot.accel_y = 0;
             let speed: i8 = if area == 0 { 4 } else { 8 };
-            slot.speed_x = if slot.data05 & 1 != 0 { -speed } else { speed };
+            slot.speed_x = if slot.behavior.facing_left {
+                -speed
+            } else {
+                speed
+            };
         }
     }
-    if slot.data05 & 64 != 0 || slot.status != 2 {
+    if slot.behavior.half_rate_skip || slot.status != 2 {
         return AiOutcome::no_move(3);
     }
     let dy = delta_y_from_acceleration(slot);
@@ -340,7 +346,7 @@ fn squeept(
                 .ok_or(EnemyRunError::AiMissing(EnemyAi::Squeept))? as i8;
             slot.speed_y = speed;
             slot.accel_y = 64;
-            slot.union06 = 0;
+            slot.set_speed_subpixel_y(0);
         }
     }
     if slot.status == 3 {
@@ -354,14 +360,14 @@ fn squeept(
     }
     let dy = delta_y_from_acceleration(slot);
     slot.reset_anim_index = if dy < 0 { 29 } else { 32 };
-    let (ok, mut ny, nx, hi) = apply_speed_to_position_parts(slot, dy, 0, ctx);
+    let (ok, mut ny, nx, name_table_page) = apply_speed_to_position_parts(slot, dy, 0, ctx);
     if !ok || 232 < ny {
         ny = 232;
-        slot.data05 |= 32;
+        slot.behavior.rest_requested = true;
     }
     slot.y = ny;
     slot.x = nx;
-    slot.hi = hi;
+    slot.name_table_page = name_table_page;
     Ok(AiOutcome::no_move(2))
 }
 
@@ -490,7 +496,7 @@ mod tests {
             room: 0,
             player_x: 128,
             player_y: 176,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -500,7 +506,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -524,7 +530,10 @@ mod tests {
                 let mut slot = EnemySlot::default();
                 slot.enemy_type = enemy_type;
                 slot.status = 2;
-                slot.data05 = 16;
+                slot.behavior = EnemyBehavior {
+                    target_in_range: true,
+                    ..EnemyBehavior::default()
+                };
                 slot.health = 60;
                 let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
                 let mut projectiles =
@@ -610,7 +619,10 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = 2;
         slot.enemy_type = 0;
-        slot.data05 = 1;
+        slot.behavior = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.jump_displacement = 8;
         slot.reset_anim_index = 0;
         let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
@@ -629,11 +641,14 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = 2;
         slot.enemy_type = 2;
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         slot.jump_displacement = 9;
         let _ = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(slot.reset_anim_index, 33);
-        slot.data05 = 1;
+        slot.behavior = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.jump_displacement = 9;
         let _ = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(slot.reset_anim_index, 30);
@@ -650,8 +665,8 @@ mod tests {
         slot.enemy_type = 4;
         slot.y = 100;
         slot.x = 120;
-        slot.hi = 1;
-        slot.union06 = 17;
+        slot.name_table_page = 1;
+        slot.set_movement_instruction(17);
         slot.jump_displacement = 1;
         let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::full(2));
@@ -661,7 +676,7 @@ mod tests {
             assert_eq!(projectile.die_delay, 10);
             assert_eq!(projectile.y, 100);
             assert_eq!(projectile.x, 120);
-            assert_eq!(projectile.hi, 1);
+            assert_eq!(projectile.name_table_page, 1);
         }
     }
 
@@ -676,7 +691,10 @@ mod tests {
         slot.enemy_type = 6;
         slot.y = 170;
         slot.speed_y = 0;
-        slot.data05 = 16;
+        slot.behavior = EnemyBehavior {
+            target_in_range: true,
+            ..EnemyBehavior::default()
+        };
         let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::full(3));
         assert_eq!(slot.accel_y, 0);
@@ -694,7 +712,7 @@ mod tests {
         slot.speed_x = 0;
         slot.accel_y = 127;
         slot.speed_y = 0;
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(3));
         assert_eq!(slot.speed_x, 4);
@@ -758,7 +776,7 @@ mod tests {
         let outcome = call(1, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.y, 232);
-        assert_eq!(slot.data05 & 32, 32);
+        assert!(slot.behavior.rest_requested);
     }
     #[test]
     fn ripper_i_does_not_flip_animation_on_residual_jump_displacement() {
@@ -770,7 +788,10 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.status = 2;
         slot.enemy_type = 3;
-        slot.data05 = 1;
+        slot.behavior = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
         slot.jump_displacement = 9;
         let outcome = call(0, &mut slot, &ctx, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::decide(6, 8));
@@ -794,7 +815,7 @@ mod tests {
         slot.y = 100;
         slot.speed_y = -1;
         slot.accel_y = 1;
-        slot.union06 = 127;
+        slot.set_speed_subpixel_y(127);
         let outcome = run_ai_test(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.reset_anim_index, 29);
@@ -802,7 +823,7 @@ mod tests {
         slot.y = 100;
         slot.speed_y = 0;
         slot.accel_y = 64;
-        slot.union06 = 0;
+        slot.set_speed_subpixel_y(0);
         let outcome = run_ai_test(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.reset_anim_index, 32);
@@ -838,7 +859,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.enemy_type = 4;
         slot.status = 2;
-        slot.union06 = 15;
+        slot.set_movement_instruction(15);
         let outcome = run_ai_test(0, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::full(2));
         assert_eq!(slot.jump_displacement, 58);
@@ -849,11 +870,11 @@ mod tests {
         crawler.status = 2;
         crawler.y = 228;
         crawler.x = 100;
-        crawler.data0a = 1;
-        crawler.data05 = 0;
+        crawler.movement_pattern = 1;
+        crawler.behavior = EnemyBehavior::default();
         let outcome = run_ai_test(0, &mut crawler, &ctx2, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(3));
-        assert_eq!(crawler.data05 & 1, 1);
-        assert_eq!(crawler.data0a, 0);
+        assert!(crawler.behavior.facing_left);
+        assert_eq!(crawler.movement_pattern, 0);
     }
 }

@@ -2,29 +2,19 @@
 
 use game_data::assets;
 
-use super::state::{EnemyExplosionSlot, EnemyRunError, EnemySlot};
+use super::state::{ContactResponse, EnemyBehavior, EnemyExplosionSlot, EnemyRunError, EnemySlot};
 
-/// 由 `data05` bit7 选朝向位：bit7=1 取 bit2，否则取 bit0（`07:F844`）。
+/// `type * 2 + facing` 的动画表索引（朝向轴选择由 `EnemyBehavior::facing` 提供）。
 #[must_use]
-pub fn facing_from_data05(data05: u8) -> u8 {
-    if data05 & 128 != 0 {
-        (data05 >> 2) & 1
-    } else {
-        data05 & 1
-    }
-}
-
-/// `type * 2 + facing` 的动画表索引。
-#[must_use]
-pub fn type_times_two_plus_facing(enemy_type: u8, data05: u8) -> u8 {
-    (enemy_type.wrapping_shl(1)) | facing_from_data05(data05)
+pub fn type_times_two_plus_facing(enemy_type: u8, behavior: &EnemyBehavior) -> u8 {
+    (enemy_type.wrapping_shl(1)) | behavior.facing()
 }
 
 /// 初始化休息动画（`InitRestingAnimIndex`）：reset 不同才重写三项。
 ///
 /// 返回 `true` 表示发生了改写。
 pub fn init_resting_anim_index(area: u8, slot: &mut EnemySlot) -> bool {
-    let index = usize::from(type_times_two_plus_facing(slot.enemy_type, slot.data05) & 31);
+    let index = usize::from(type_times_two_plus_facing(slot.enemy_type, &slot.behavior) & 31);
     let new_reset = assets::enemy_resting_anim(area)[index];
     if slot.reset_anim_index == new_reset {
         return false;
@@ -37,7 +27,7 @@ pub fn init_resting_anim_index(area: u8, slot: &mut EnemySlot) -> bool {
 
 /// 初始化活动动画（`InitActiveAnimIndex`）；`no_init_offset` 时不应用偏移。
 pub fn init_active_anim_index(area: u8, slot: &mut EnemySlot, no_init_offset: bool) -> bool {
-    let index = usize::from(type_times_two_plus_facing(slot.enemy_type, slot.data05) & 31);
+    let index = usize::from(type_times_two_plus_facing(slot.enemy_type, &slot.behavior) & 31);
     let new_reset = assets::enemy_active_anim(area)[index];
     if slot.reset_anim_index == new_reset {
         return false;
@@ -53,10 +43,10 @@ pub fn init_active_anim_index(area: u8, slot: &mut EnemySlot, no_init_offset: bo
     true
 }
 
-/// `UpdateEnData1F`：`L977B[type] << 4 & 192`（`LoadTableAt977B` 已左移一位）。
-pub fn update_data1f(area: u8, slot: &mut EnemySlot) {
+/// `UpdateEnData1F`：由参数表朝向字节推导接触响应（`L977B[type] << 4 & 192`）。
+pub fn update_contact_response(area: u8, slot: &mut EnemySlot) {
     let facing = assets::enemy_facing(area)[usize::from(slot.enemy_type & 63)];
-    slot.data1f = facing.wrapping_shl(4) & 192;
+    slot.contact_response = ContactResponse::from_facing_table_byte(facing);
 }
 
 /// 走表推进敌人动画；`frame_delay` 为写入新帧后的延迟计数。
@@ -135,24 +125,39 @@ mod tests {
 
     #[test]
     fn facing_bit_uses_bit2_when_vertical() {
-        assert_eq!(facing_from_data05(0b0000_0001), 1);
-        assert_eq!(facing_from_data05(0b0000_0000), 0);
-        assert_eq!(facing_from_data05(0b1000_0100), 1);
-        assert_eq!(facing_from_data05(0b1000_1000), 0);
-        assert_eq!(type_times_two_plus_facing(5, 0), 10);
-        assert_eq!(type_times_two_plus_facing(5, 128 | 4), 11);
+        let horizontal_left = EnemyBehavior {
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
+        let vertical_up = EnemyBehavior {
+            vertical_facing_axis: true,
+            facing_up: true,
+            ..EnemyBehavior::default()
+        };
+        let vertical_down = EnemyBehavior {
+            vertical_facing_axis: true,
+            facing_up: false,
+            facing_left: true,
+            ..EnemyBehavior::default()
+        };
+        assert_eq!(horizontal_left.facing(), 1);
+        assert_eq!(EnemyBehavior::default().facing(), 0);
+        assert_eq!(vertical_up.facing(), 1);
+        assert_eq!(vertical_down.facing(), 0);
+        assert_eq!(type_times_two_plus_facing(5, &EnemyBehavior::default()), 10);
+        assert_eq!(type_times_two_plus_facing(5, &vertical_up), 11);
     }
 
     #[test]
-    fn update_data1f_uses_raw_table_shift_four() {
+    fn update_contact_response_uses_facing_table_shift_four() {
         let _ = assets::ensure_ready();
         let mut slot = EnemySlot::default();
         slot.enemy_type = 0;
-        update_data1f(0, &mut slot);
-        assert_eq!(slot.data1f, 64, "type0 raw 100 -> 64");
+        update_contact_response(0, &mut slot);
+        assert_eq!(slot.contact_response, ContactResponse::from_byte(64));
         slot.enemy_type = 6;
-        update_data1f(0, &mut slot);
-        assert_eq!(slot.data1f, 192, "type6 raw 76 -> 192");
+        update_contact_response(0, &mut slot);
+        assert_eq!(slot.contact_response, ContactResponse::from_byte(192));
     }
 
     #[test]
@@ -193,7 +198,7 @@ mod tests {
             .expect("a type with distinct resting/active anim");
         let mut slot = EnemySlot::default();
         slot.enemy_type = enemy_type;
-        slot.data05 = 0;
+        slot.behavior = EnemyBehavior::default();
         assert!(init_resting_anim_index(0, &mut slot));
         let first_reset = slot.reset_anim_index;
         slot.anim_delay = 9;

@@ -76,18 +76,18 @@ fn attack_samus(
     let temp = EnemySlot {
         y: slot.y,
         x: slot.x,
-        hi: slot.hi,
+        name_table_page: slot.name_table_page,
         speed_y: speed_y as i8,
         speed_x: speed_x as i8,
         ..EnemySlot::default()
     };
-    let (ok, new_y, new_x, new_hi) =
+    let (ok, new_y, new_x, new_name_table_page) =
         apply_speed_to_position_parts(&temp, speed_y as i8, speed_x as i8, ctx);
     if ok {
         slot.y = new_y;
         slot.x = new_x;
-        slot.hi = new_hi & 1;
-        handler.hi = new_hi & 1;
+        slot.name_table_page = new_name_table_page & 1;
+        handler.name_table_page = new_name_table_page & 1;
     } else {
         slot.attack_state |= 2;
     }
@@ -117,16 +117,17 @@ fn flap_around(
     let temp = EnemySlot {
         y: slot.y,
         x: slot.x,
-        hi: slot.hi,
+        name_table_page: slot.name_table_page,
         speed_y,
         speed_x,
         ..EnemySlot::default()
     };
-    let (_, new_y, new_x, new_hi) = apply_speed_to_position_parts(&temp, speed_y, speed_x, ctx);
+    let (_, new_y, new_x, new_name_table_page) =
+        apply_speed_to_position_parts(&temp, speed_y, speed_x, ctx);
     slot.y = new_y;
     slot.x = new_x;
-    slot.hi = new_hi & 1;
-    handler.hi = new_hi & 1;
+    slot.name_table_page = new_name_table_page & 1;
+    handler.name_table_page = new_name_table_page & 1;
 }
 
 fn update_mellow(
@@ -171,7 +172,7 @@ pub fn update_mellows(
         return Ok(());
     }
     let _ = advance_handler_animation(ctx.area, &mut pool.mellow_handler, 3)?;
-    let mut random = ctx.rng.n1;
+    let mut random = ctx.rng.random_number_1;
     for slot_id in (0..MELLOW_SLOT_COUNT).rev() {
         let (mellows, handler) = (&mut pool.mellows, &mut pool.mellow_handler);
         update_mellow(
@@ -223,7 +224,7 @@ mod tests {
             room: 0,
             player_x,
             player_y,
-            player_hi: 0,
+            player_name_table_page: 0,
             frame_count: 0,
             scroll_direction: ScrollDirection::Right,
             scroll_x: 0,
@@ -233,7 +234,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
-            end_timer_hi: 255,
+            end_timer_high_byte: 255,
         }
     }
 
@@ -316,7 +317,7 @@ mod tests {
         let _ = assets::ensure_ready();
         let grid = grid();
         let mut rng = RngState::new();
-        rng.n1 = 0;
+        rng.random_number_1 = 0;
         let ctx = context(&grid, &mut rng, 200, 100);
         let mut pool = active_pool(0);
         pool.mellows[0].x = 100;
