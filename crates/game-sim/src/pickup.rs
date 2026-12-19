@@ -101,7 +101,7 @@ impl PickupSystem {
         }
     }
 
-    /// 更新两个 PowerUp 槽（旧 `UpdateAllPowerUps`）：顺序槽 0、1，命中后立即返回。
+    /// 更新两个 PowerUp 槽（旧 `UpdateAllPowerUps`）：顺序槽 0、1，可同帧多次拾取。
     ///
     /// 返回本帧授予的道具种类；被埋实心块、不可见或未触碰的槽跳过。
     pub fn update(
@@ -111,7 +111,8 @@ impl PickupSystem {
         display_page: u8,
         player: &mut Player,
         history: &mut ItemHistory,
-    ) -> Option<ItemKind> {
+    ) -> Vec<ItemKind> {
+        let mut picked = Vec::new();
         for index in 0..2 {
             let slot = self.slots[index];
             let Some(kind) = slot.kind else {
@@ -141,9 +142,9 @@ impl PickupSystem {
                 self.item_room_music = 1;
             }
             self.slots[index].clear();
-            return Some(kind);
+            picked.push(kind);
         }
-        None
+        picked
     }
 }
 
@@ -487,7 +488,7 @@ mod tests {
             &mut player,
             &mut history,
         );
-        assert_eq!(picked, Some(ItemKind::Bombs));
+        assert_eq!(picked, vec![ItemKind::Bombs]);
         assert!(player.abilities.has(AbilitySet::BOMBS));
         assert_eq!(history.entries(), &[ItemId::new(ItemKind::Bombs, 3, 4)]);
         assert_eq!(system.slots()[0].kind, None);
@@ -518,7 +519,7 @@ mod tests {
                 &mut player,
                 &mut history
             ),
-            Some(ItemKind::WaveBeam)
+            vec![ItemKind::WaveBeam]
         );
         assert!(player.abilities.has(AbilitySet::WAVE_BEAM));
         assert!(!player.abilities.has(AbilitySet::ICE_BEAM));
@@ -538,7 +539,7 @@ mod tests {
                 &mut player,
                 &mut history
             ),
-            Some(ItemKind::EnergyTank)
+            vec![ItemKind::EnergyTank]
         );
         assert_eq!(player.energy_tank_count(), 1);
         assert_eq!(player.health.energy, 1999);
@@ -561,7 +562,7 @@ mod tests {
                     &mut player,
                     &mut history
                 ),
-                Some(kind)
+                vec![kind]
             );
         }
         assert_eq!(player.missiles, 20);
@@ -591,7 +592,7 @@ mod tests {
                 &mut player,
                 &mut history
             ),
-            None
+            Vec::new()
         );
         assert_eq!(system.slots()[0].kind, Some(ItemKind::Bombs));
         room.layout.cells[7 * usize::from(TILE_COLUMNS) + 11].passable = true;
@@ -603,8 +604,46 @@ mod tests {
                 &mut player,
                 &mut history
             ),
-            None
+            Vec::new()
         );
         assert!(history.is_empty());
+    }
+
+    #[test]
+    fn update_collects_both_slots_in_one_frame() {
+        let room = test_room();
+        let viewport = Viewport {
+            direction: ScrollDirection::Left,
+            ..Viewport::default()
+        };
+        let mut system = PickupSystem::new();
+        let history = ItemHistory::new();
+        let records = [
+            RoomPowerUpRecord {
+                kind: ItemKind::Bombs,
+                map_x: 0,
+                map_y: 0,
+                y: 24,
+                x: 24,
+            },
+            RoomPowerUpRecord {
+                kind: ItemKind::MorphBall,
+                map_x: 0,
+                map_y: 0,
+                y: 24,
+                x: 24,
+            },
+        ];
+        system.spawn_for_entry(&records, 0, 0, 0, &history);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 24, y: 24 };
+        player.abilities = AbilitySet::empty();
+        let mut history = ItemHistory::new();
+        let picked = system.update(&room, viewport, 0, &mut player, &mut history);
+        assert_eq!(picked, vec![ItemKind::Bombs, ItemKind::MorphBall]);
+        assert_eq!(history.len(), 2);
+        assert!(player.abilities.has(AbilitySet::BOMBS));
+        assert!(player.abilities.has(AbilitySet::MORPH_BALL));
+        assert!(system.slots().iter().all(|slot| slot.kind.is_none()));
     }
 }

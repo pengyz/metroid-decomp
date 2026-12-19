@@ -769,14 +769,14 @@ impl Sim {
                 {
                     let scroll_state = player.scroll_state().clone();
                     let history_before = self.item_history.len();
-                    let picked = self.power_ups.update(
+                    let _picked = self.power_ups.update(
                         &self.room,
                         scroll_state.viewport,
                         scroll_state.runtime.display_page,
                         player,
                         &mut self.item_history,
                     );
-                    if picked.is_some() && self.item_history.len() > history_before {
+                    if self.item_history.len() > history_before {
                         push_event(
                             &mut events,
                             GameEvent::ItemCollected {
@@ -2328,15 +2328,24 @@ mod tests {
         sim.player = Some(player);
         let name_table = (sim.world.scroll.display_page ^ sim.world.viewport.direction.code()) & 1;
         sim.power_ups = PickupSystem::new();
-        let record = crate::room::RoomPowerUpRecord {
-            kind: ItemKind::Bombs,
-            map_x: sim.world.viewport.map_x,
-            map_y: sim.world.viewport.map_y,
-            x: 24,
-            y: 24,
-        };
+        let records = [
+            crate::room::RoomPowerUpRecord {
+                kind: ItemKind::Bombs,
+                map_x: sim.world.viewport.map_x,
+                map_y: sim.world.viewport.map_y,
+                x: 24,
+                y: 24,
+            },
+            crate::room::RoomPowerUpRecord {
+                kind: ItemKind::MorphBall,
+                map_x: sim.world.viewport.map_x,
+                map_y: sim.world.viewport.map_y,
+                x: 24,
+                y: 24,
+            },
+        ];
         sim.power_ups.spawn_for_entry(
-            &[record],
+            &records,
             sim.world.viewport.map_x,
             sim.world.viewport.map_y,
             name_table,
@@ -2350,11 +2359,12 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(totals, vec![1]);
-        assert_eq!(sim.item_history().len(), 1);
-        assert!(sim
-            .player()
-            .is_some_and(|player| player.abilities.has(AbilitySet::BOMBS)));
+        assert_eq!(totals, vec![2]);
+        assert_eq!(sim.item_history().len(), 2);
+        assert!(sim.player().is_some_and(|player| {
+            player.abilities.has(AbilitySet::BOMBS)
+                && player.abilities.has(AbilitySet::MORPH_BALL)
+        }));
         assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
     }
 }
