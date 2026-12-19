@@ -185,6 +185,12 @@ impl DoorSystem {
         &self.pages[usize::from(self.active_page)]
     }
 
+    /// 当前活动页门槽的可变访问（碰撞测试/门状态初始化用）。
+    #[must_use]
+    pub(crate) fn doors_mut(&mut self) -> &mut [DoorRuntime] {
+        &mut self.pages[usize::from(self.active_page)]
+    }
+
     /// 当前活动显示页（0/1）。
     #[must_use]
     pub const fn active_page(&self) -> u8 {

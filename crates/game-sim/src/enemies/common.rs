@@ -236,11 +236,25 @@ pub fn complete_enemy_death(
         player.missiles = if carry { 255 } else { sum };
         let (sum, carry) = player.max_missiles.overflowing_add(75);
         player.max_missiles = if carry { 255 } else { sum };
-        if !is_tourian {
-            pool.enemies[slot_id].status = 0;
+        if is_tourian {
+            // 07:DD75 的 `bne LDD5B` 直接进入 Tourian 配额复位/重试路径，
+            // 不经过 Pickup 状态/type/timer 覆盖（Tourian 无小Boss，此组合实际不可达）。
+            // 原版 Temp00（L968B 缓存）此时未刷新；按 0 处理大能量门，保持行为确定性。
+            reset_tourian_pickup_quota(pool);
+            let r = ctx.rng.random_number_1;
+            let frame = PICKUP_TYPE_TABLE[usize::from(r & 7)];
+            pool.enemies[slot_id].anim_frame = frame;
+            if pickup_drop_allowed(pool, player.max_missiles, frame, 0) {
+                return Ok(());
+            }
+            reset_tourian_pickup_quota(pool);
+            if !pickup_drop_allowed(pool, player.max_missiles, frame, 0) {
+                pool.enemies[slot_id].status = 0;
+            }
             return Ok(());
         }
-        reset_tourian_pickup_quota(pool);
+        pool.enemies[slot_id].status = 0;
+        return Ok(());
     }
     let orig_type = pool.enemies[slot_id].enemy_type;
     let l968b = assets::rom_table_968b(area_rom_window(area), orig_type);
@@ -1573,6 +1587,81 @@ mod tests {
         assert_eq!(pool.enemies[0].status, 0);
         assert_eq!(pool.pickup_missile_qty_max, 1);
         assert_eq!(pool.pickup_missile_qty_cur, 0);
+    }
+
+    #[test]
+    fn task6_tourian_pickup_retry_can_succeed_with_same_rng() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 3;
+        let ty = non_metroid_type(3);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 0);
+        pool.pickup_energy_qty_max = 0;
+        pool.pickup_energy_qty_cur = 0;
+        pool.pickup_missile_qty_max = 0;
+        pool.pickup_missile_qty_cur = 0;
+        c.rng.random_number_1 = 17; // r&7=1 → 129 小能量
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
+        assert_eq!(pool.enemies[0].anim_frame, 129);
+        assert_eq!(pool.pickup_energy_qty_max, 1);
+        assert_eq!(pool.pickup_energy_qty_cur, 1);
+        assert_eq!(pool.pickup_missile_qty_max, 1);
+        assert_eq!(pool.pickup_missile_qty_cur, 0);
+    }
+
+    #[test]
+    fn task6_tourian_miniboss_path_does_not_rewrite_pickup_fields() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 3;
+        let ty = non_metroid_type(3);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, STATUS_EXPLODE, ty, 0);
+        pool.enemies[0].prev_status = 64;
+        pool.enemies[0].state_timer = 7;
+        c.rng.random_number_1 = 17;
+        complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
+        assert_eq!(pool.enemies[0].enemy_type, ty);
+        assert_eq!(pool.enemies[0].state_timer, 7);
+        assert_eq!(pool.enemies[0].anim_frame, 129);
+        assert_eq!(player.max_missiles, 75);
+    }
+
+    #[test]
+    fn task6_frame_none_skips_draw_state_updates() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let c = context(&layout, &mut rng);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        let mut slot = EnemySlot::default();
+        slot.status = 2;
+        slot.anim_frame = FRAME_NONE;
+        slot.behavior = EnemyBehavior {
+            visible: true,
+            ..EnemyBehavior::default()
+        };
+        slot.radius_x = 5;
+        slot.radius_y = 6;
+        slot.is_hit = 32;
+        slot.weapon_action = 2;
+        pool.enemies[0] = slot;
+        no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
+        assert_eq!(pool.enemies[0].radius_x, 5);
+        assert_eq!(pool.enemies[0].radius_y, 6);
+        assert!(pool.enemies[0].behavior.visible);
+        assert_eq!(pool.enemies[0].is_hit, 0);
+        assert_eq!(pool.enemies[0].weapon_action, 0);
     }
 
     #[test]

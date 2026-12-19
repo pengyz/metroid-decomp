@@ -157,3 +157,7 @@
   按 remove（`status = 0`）结束，避免真实循环；代码处引用 BUG-094。Stage B 若改为可玩性
   修复，应改为确定性重采样或直接无掉落。
 - 登记：2026-12-19 / stage3 Task6
+- 附注（小Boss 路径不可达）：`LDD75` 的 `bne LDD5B` 跳过 `ReadTableAt968B` 与
+  Pickup/type/timer 覆盖，直接进入 Tourian 配额复位；原版此时 `Temp00`（L968B 缓存）
+  未刷新，大能量门读 stale 值。Tourian 区不存在小Boss，该组合不可达；新内核按
+  `Temp00 = 0` 做确定性处理，仅在 Tourian 小Boss 组合下记录此近似。

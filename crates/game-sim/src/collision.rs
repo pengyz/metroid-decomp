@@ -4,8 +4,9 @@
 //! React 由下一帧 `common::update_slot` 在 Resting/Active/Frozen 开头执行。
 
 use game_data::assets;
-use game_domain::{DamageSource, GameEvent, ProjectileState};
+use game_domain::{DamageSource, DoorSide, GameEvent, ProjectileState};
 
+use crate::door::DoorSystem;
 use crate::enemies::geometry::{check_collision_of_slots, normalized_name_table_page};
 use crate::enemies::{EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::player::{Player, PlayerEvent, HALF_WIDTH};
@@ -22,6 +23,8 @@ const WEAPON_ACTION_MISSILE: u8 = 11;
 const WEAPON_ACTION_SCREW_ATTACK: u8 = 129;
 /// 玩家弹的固定碰撞半径（`InitBullet 07:D2EB`：radiusY=radiusX=2）。
 const PLAYER_PROJECTILE_RADIUS: u8 = 2;
+const SAMUS_HIT_DAMAGE: u8 = 32;
+const SAMUS_HIT_DIRECTION: u8 = 8;
 
 /// 旧 `SamusProjectiles.0.status` 兼容码；`None` 表示不参与碰撞。
 fn projectile_weapon_action(state: ProjectileState) -> Option<u8> {
@@ -55,36 +58,33 @@ fn samus_slot(ctx: &EnemyFrameContext<'_>) -> (u8, u8, u8) {
     )
 }
 
-fn apply_enemy_body_damage(
-    ctx: &EnemyFrameContext<'_>,
-    player: &mut Player,
-    events: &mut Vec<GameEvent>,
-    dist_hi: u8,
-    dist_x: u8,
-) {
-    let player_events = player.apply_damage(
-        assets::area_header(ctx.area).enemy_damage,
-        DamageSource::EnemyBody {
-            same_column: dist_x == 0,
-            from_left: dist_hi & 1 != 0,
-        },
-    );
-    push_player_events(events, player_events);
+/// 一帧碰撞对 Samus 的待结算结果（旧 `Samus.isHit`/`SamusHurt010F`/`HealthChange` 的语义聚合）。
+#[derive(Default)]
+struct PendingSamusHit {
+    is_hit: u8,
+    health_change: u16,
+    /// 炸弹命中时记录 `SamusKnockbackIsBomb = (DistX != 0)`；其余命中不写。
+    bomb_knockback_horizontal: Option<bool>,
 }
 
-fn apply_enemy_projectile_damage(
-    ctx: &EnemyFrameContext<'_>,
-    player: &mut Player,
-    events: &mut Vec<GameEvent>,
-    dist_hi: u8,
-) {
-    let player_events = player.apply_damage(
-        assets::area_header(ctx.area).enemy_damage,
-        DamageSource::EnemyProjectile {
-            from_left: dist_hi & 1 != 0,
-        },
-    );
-    push_player_events(events, player_events);
+impl PendingSamusHit {
+    /// `SetSamusIsHitByEnemy`（`dist_hi << 3`）与 `SetHealthChangeToAreaEnemyDamage`。
+    fn add_damage(&mut self, hit_flags: u8, area_damage: u16) {
+        self.is_hit |= hit_flags;
+        self.health_change = area_damage;
+    }
+
+    /// `KnockSamusBackIfCollided`：写方向位并按 `ClearHealthChange` 清零待扣血。
+    fn add_bomb(&mut self, hit_flags: u8, horizontal: bool) {
+        self.is_hit |= hit_flags;
+        self.health_change = 0;
+        self.bomb_knockback_horizontal = Some(horizontal);
+    }
+
+    /// 门碰撞只有 `SetSamusIsHitFlagsY` 直接 OR 低 3 位（原版 bug：无 bit5，不扣血/不击退）。
+    fn add_door(&mut self, low_flags: u8) {
+        self.is_hit |= low_flags;
+    }
 }
 
 fn projectile_page(ctx: &EnemyFrameContext<'_>) -> u8 {
@@ -103,20 +103,31 @@ fn projectile_slot(projectile: &crate::projectile::Projectile, page: u8) -> (u8,
 /// 执行一帧碰撞检测。
 ///
 /// 顺序固定为：Mellow（槽 3→0，先与 Samus 再与 3 个玩家弹）→
-/// 6 个敌槽（5→0，先玩家弹再 Samus）→ 6 个敌弹槽（与 Samus）→
-/// 3 个玩家炸弹槽（仅 BombExplode，无 HP 的击退）。Skree 由
+/// 门（4 门槽高→低）→ 6 个敌槽（5→0，先玩家弹再 Samus）→
+/// 6 个敌弹槽（0→5 升序）→ 3 个玩家炸弹槽（2→0 递减，仅 BombExplode，无 HP 的击退）。
+/// 命中只写方向/命中标志并累积 `Samus.isHit` 与 `HealthChange`，末尾统一结算
+/// （旧 `SubtractHealth` / `CheckHealthStatus` 语义）；Skree 由
 /// `enemies::skree::update_skree_projectiles` 自行处理，不在此重复。
+///
+/// `wa_Unknown7`（旧 status 7）与 `wa_BombExplode`（旧 status 0x0A）在新
+/// `ProjectileState` 中合并为 `BombExplode`，两者在 React/伤害判定中语义相同。
 pub fn resolve_collisions(
     ctx: &EnemyFrameContext<'_>,
     pool: &mut EnemyPool,
     weapons: &mut WeaponSystem,
+    doors: &DoorSystem,
     player: &mut Player,
     events: &mut Vec<GameEvent>,
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
     let scroll_dir = ctx.scroll_direction.code();
     let samus = samus_slot(ctx);
+    let area_damage = assets::area_header(area).enemy_damage;
+    let frame_invincible = player.invulnerable_frames != 0;
+    let frame_dead = player.action.is_dead_like();
+    let screw_active = player.screw_attack_active();
     let player_radius_y = player.collision_half_height();
+    let mut pending = PendingSamusHit::default();
 
     // Mellow <-> Samus / player projectiles
     for mellow_id in (0..pool.mellows.len()).rev() {
@@ -131,7 +142,7 @@ pub fn resolve_collisions(
             normalized_name_table_page(mellow.name_table_page, ctx.name_table_control),
         );
 
-        if !player.action.is_dead_like() && player.invulnerable_frames == 0 {
+        if !frame_dead && !frame_invincible {
             let collision = check_collision_of_slots(
                 mellow_slot,
                 samus,
@@ -140,19 +151,12 @@ pub fn resolve_collisions(
                 scroll_dir,
             );
             if !collision.no_overlap {
-                if player.screw_attack_active() {
+                if screw_active {
                     let mellow = &mut pool.mellows[mellow_id];
-                    mellow.is_hit =
-                        ((mellow.is_hit & 248) | collision.dist_hi) ^ 3;
+                    mellow.is_hit = ((mellow.is_hit & 248) | collision.dist_hi) ^ 3;
                 } else {
                     // Mellow 接触走敌 `@hurtSamus`（A=$C0，bit7 置 => 总伤）。
-                    apply_enemy_body_damage(
-                        ctx,
-                        player,
-                        events,
-                        collision.dist_hi,
-                        collision.dist_x,
-                    );
+                    pending.add_damage(collision.dist_hi << 3, area_damage);
                 }
             }
         }
@@ -176,6 +180,42 @@ pub fn resolve_collisions(
             weapons.mark_enemy_hit(proj_id);
             let mellow = &mut pool.mellows[mellow_id];
             mellow.is_hit = ((mellow.is_hit & 248) | collision.dist_hi) ^ 3;
+        }
+    }
+
+    // Doors <-> Samus（旧门对象槽高→低；门 radiusY/radiusX 从未被门逻辑写入、
+    // 仅作为对象槽残留 RAM 参与 CheckCollision，故这里按 0 半径处理。原版
+    // `CollisionDetectionDoor_KnockSamusBackIfCollided` 只 OR 低 3 位到 Samus.isHit，
+    // 无 bit5、不扣血、不击退，也不检查无敌帧。）
+    let mut door_slots: Vec<(u8, &crate::door::DoorRuntime)> = doors
+        .pages()
+        .iter()
+        .flat_map(|page| page.iter())
+        .filter(|door| door.phase == 2)
+        .map(|door| (door.slot, door))
+        .collect();
+    door_slots.sort_by(|left, right| right.0.cmp(&left.0));
+    if !frame_dead {
+        for (_, door) in door_slots {
+            let door_x = match door.side {
+                DoorSide::Left => 16,
+                DoorSide::Right => 240,
+            };
+            let door_slot = (
+                104,
+                door_x,
+                normalized_name_table_page(door.page, ctx.name_table_control),
+            );
+            let collision = check_collision_of_slots(
+                door_slot,
+                samus,
+                player_radius_y,
+                HALF_WIDTH,
+                scroll_dir,
+            );
+            if !collision.no_overlap {
+                pending.add_door(collision.dist_hi);
+            }
         }
     }
 
@@ -219,7 +259,7 @@ pub fn resolve_collisions(
             }
         }
 
-        if player.invulnerable_frames != 0 || player.action.is_dead_like() {
+        if frame_invincible || frame_dead {
             continue;
         }
         let collision = check_collision_of_slots(
@@ -235,7 +275,7 @@ pub fn resolve_collisions(
         let enemy_dist_hi = collision.dist_hi ^ 3;
         pool.enemies[slot_id].is_hit |= enemy_dist_hi;
 
-        if player.screw_attack_active() {
+        if screw_active {
             let slot = &mut pool.enemies[slot_id];
             slot.weapon_action = WEAPON_ACTION_SCREW_ATTACK;
             slot.is_hit |= enemy_dist_hi << 3;
@@ -249,16 +289,16 @@ pub fn resolve_collisions(
         if enemy_type & 128 == 0 && l968b & 16 != 0 {
             continue;
         }
-        apply_enemy_body_damage(ctx, player, events, collision.dist_hi, collision.dist_x);
+        pending.add_damage(collision.dist_hi << 3, area_damage);
     }
 
-    // Enemy projectiles <-> Samus
-    for proj_id in (0..pool.enemy_projectiles.len()).rev() {
+    // Enemy projectiles <-> Samus（旧循环 0→5 升序）
+    for proj_id in 0..pool.enemy_projectiles.len() {
         let status = pool.enemy_projectiles[proj_id].status;
         if status == 0 || status == STATUS_PICKUP {
             continue;
         }
-        if player.invulnerable_frames != 0 || player.action.is_dead_like() {
+        if frame_invincible || frame_dead {
             continue;
         }
         let proj = &pool.enemy_projectiles[proj_id];
@@ -278,16 +318,22 @@ pub fn resolve_collisions(
             continue;
         }
         pool.enemy_projectiles[proj_id].is_hit |= collision.dist_hi;
-        if player.screw_attack_active() {
+        if screw_active {
             continue;
         }
-        apply_enemy_projectile_damage(ctx, player, events, collision.dist_hi);
+        pending.add_damage((collision.dist_hi ^ 3) << 3, area_damage);
     }
 
-    // Bomb explosions <-> Samus（无 HP 伤害，仅击退；`KnockSamusBackIfCollided`）
-    if !player.action.is_dead_like() {
-        for proj_id in 0..weapons.projectiles.len() {
+    // Bomb explosions <-> Samus（旧循环 2→0 递减；无 HP 伤害，仅击退）
+    if !frame_dead {
+        for proj_id in (0..weapons.projectiles.len()).rev() {
             let projectile = &weapons.projectiles[proj_id];
+            if projectile.state == ProjectileState::Exploding
+                || projectile.state == ProjectileState::BombPlaced
+                || projectile.state == ProjectileState::BombCountdown
+            {
+                continue;
+            }
             if projectile.state != ProjectileState::BombExplode {
                 continue;
             }
@@ -302,10 +348,24 @@ pub fn resolve_collisions(
             if collision.no_overlap {
                 continue;
             }
-            let from_left = collision.dist_hi & 1 != 0;
-            let horizontal = collision.dist_x != 0;
-            player.apply_bomb_knockback(horizontal, from_left);
+            pending.add_bomb(collision.dist_hi << 3, collision.dist_x != 0);
         }
+    }
+
+    // 旧 SubtractHealth + CheckHealthStatus：末尾统一结算（同帧多源只扣一次血；
+    // 炸弹命中清零待扣血并改走击退路径）。
+    if let Some(horizontal) = pending.bomb_knockback_horizontal {
+        let from_left = pending.is_hit & SAMUS_HIT_DIRECTION != 0;
+        player.apply_bomb_knockback(horizontal, from_left);
+    } else if pending.is_hit & SAMUS_HIT_DAMAGE != 0 && pending.health_change != 0 {
+        let player_events = player.apply_damage(
+            pending.health_change,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: pending.is_hit & SAMUS_HIT_DIRECTION != 0,
+            },
+        );
+        push_player_events(events, player_events);
     }
 
     Ok(())
@@ -314,10 +374,12 @@ pub fn resolve_collisions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemies::common::explode_enemy;
     use crate::enemies::state::{EnemyBehavior, EnemySlot, RngState};
+    use crate::room::RoomDoor;
     use game_domain::AbilitySet;
     use game_domain::{
-        PlayerAction, Position, RoomCell, RoomLayout, ScrollDirection, TileRef,
+        DoorKind, PlayerAction, Position, RoomCell, RoomLayout, ScrollDirection, TileRef,
     };
 
     fn layout() -> RoomLayout {
@@ -358,6 +420,10 @@ mod tests {
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
         }
+    }
+
+    fn doors() -> DoorSystem {
+        DoorSystem::new(&[], 0, 0, 0)
     }
 
     fn enemy(x: u8, y: u8, status: u8, enemy_type: u8) -> EnemySlot {
@@ -408,7 +474,7 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         // X=Enemy, Y=Samus, dx=-4 => dist_hi=5, dist_hi^3=6。
         assert_eq!(pool.enemies[0].is_hit, 6);
         assert_eq!(pool.enemies[0].weapon_action, 0);
@@ -436,7 +502,7 @@ mod tests {
         let mut player = screw_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         assert_eq!(pool.enemies[0].status, STATUS_FROZEN);
         assert_eq!(pool.enemies[0].weapon_action, WEAPON_ACTION_SCREW_ATTACK);
         assert_eq!(pool.enemies[0].is_hit, 6 | (6 << 3));
@@ -459,7 +525,7 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 20, y: 20 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         // X=Enemy, Y=Projectile: dx=-4 => dist_hi=5 => (5^3)<<3 = 48。
         assert_eq!(pool.enemies[1].weapon_action, WEAPON_ACTION_NORMAL_BEAM);
         assert_eq!(pool.enemies[1].is_hit, 48);
@@ -483,7 +549,7 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         // X=Samus, Y=Projectile: dx=128-132<0 => dist_hi=5。
         assert_eq!(pool.enemy_projectiles[0].is_hit, 5);
         assert_eq!(player.health.energy, 220);
@@ -511,7 +577,7 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         assert_eq!(player.health.energy, 220);
         assert_eq!(pool.mellows[2].is_hit, 0, "non-screw Mellow contact only hurts Samus");
         assert_eq!(pool.mellows[2].status, 2);
@@ -532,6 +598,7 @@ mod tests {
             &ctx2,
             &mut pool2,
             &mut weapons2,
+            &doors(),
             &mut player2,
             &mut events2,
         )
@@ -555,9 +622,189 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &mut player, &mut events).unwrap();
+        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
         assert_eq!(player.health.energy, 300);
         assert_eq!(player.invulnerable_frames, 50);
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn same_frame_multiple_enemy_projectiles_damage_once() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 128, 176);
+        let mut pool = EnemyPool::new();
+        for proj_id in 0..2 {
+            let mut proj = enemy(132, 176, 2, 0);
+            proj.radius_x = 2;
+            proj.radius_y = 2;
+            pool.enemy_projectiles[proj_id] = proj;
+        }
+        let mut weapons = WeaponSystem::new();
+        let mut player = Player::new_ready();
+        player.position = Position { x: 128, y: 176 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(player.health.energy, 220, "same-frame hits deduct one area damage");
+        assert_eq!(player.invulnerable_frames, 50);
+        assert_eq!(
+            events,
+            vec![GameEvent::PlayerDamaged {
+                health: game_domain::Health { energy: 220 }
+            }]
+        );
+        assert_eq!(pool.enemy_projectiles[0].is_hit, 5);
+        assert_eq!(pool.enemy_projectiles[1].is_hit, 5);
+    }
+
+    #[test]
+    fn bomb_after_enemy_contact_clears_damage_and_uses_bomb_knockback() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 128, 176);
+        let ty = damaging_enemy_type(0);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0] = enemy(124, 176, 2, ty);
+        let mut weapons = WeaponSystem::new();
+        weapons.projectiles[0].state = ProjectileState::BombExplode;
+        weapons.projectiles[0].position = Position { x: 128, y: 176 };
+        let mut player = Player::new_ready();
+        player.position = Position { x: 128, y: 176 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(player.health.energy, 300, "bomb collision clears HealthChange");
+        assert_eq!(player.invulnerable_frames, 50);
+        assert_eq!(player.knockback_dir, None, "same x => vertical knockback");
+        assert!(!player.knockback_flicker);
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn screw_attack_marks_enemy_projectile_without_damage() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 128, 176);
+        let mut pool = EnemyPool::new();
+        let mut proj = enemy(132, 176, 2, 0);
+        proj.radius_x = 2;
+        proj.radius_y = 2;
+        pool.enemy_projectiles[0] = proj;
+        let mut weapons = WeaponSystem::new();
+        let mut player = screw_player();
+        player.position = Position { x: 128, y: 176 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(pool.enemy_projectiles[0].is_hit, 5);
+        assert_eq!(player.health.energy, 300);
+        assert_eq!(player.invulnerable_frames, 0);
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn pickup_enemy_skips_player_projectile_collision() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 20, 20);
+        let ty = damaging_enemy_type(0);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0] = enemy(124, 176, STATUS_PICKUP, ty);
+        let mut weapons = WeaponSystem::new();
+        weapons.projectiles[0].state = ProjectileState::NormalBeam;
+        weapons.projectiles[0].position = Position { x: 128, y: 176 };
+        let mut player = Player::new_ready();
+        player.position = Position { x: 20, y: 20 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(pool.enemies[0].weapon_action, 0);
+        assert_eq!(pool.enemies[0].is_hit, 0);
+        assert!(!weapons.projectiles[0].pending_enemy_hit);
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn door_touch_keeps_hp_and_no_knockback() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 16, 104);
+        let mut doors = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::Blue,
+            }],
+            0,
+            0,
+            0,
+        );
+        doors.doors_mut()[0].phase = 2;
+        let mut pool = EnemyPool::new();
+        let mut weapons = WeaponSystem::new();
+        let mut player = Player::new_ready();
+        player.position = Position { x: 16, y: 104 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors,
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(player.health.energy, 300);
+        assert_eq!(player.invulnerable_frames, 0);
+        assert_eq!(player.knockback_dir, None);
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn explode_enemy_from_explode_does_not_emit_enemy_killed() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 20, 20);
+        let ty = damaging_enemy_type(0);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0] = enemy(124, 176, STATUS_EXPLODE, ty);
+        pool.enemies[0].weapon_action = 0;
+        let mut player = Player::new_ready();
+        explode_enemy(&mut pool, 0, &ctx, &mut player, 0).unwrap();
+        assert!(pool.pending_enemy_killed.is_empty());
     }
 }
