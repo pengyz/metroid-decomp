@@ -58,7 +58,7 @@ const LEGACY_EVENT_ORDER: [&str; 11] = [
 ];
 
 /// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个）。
-const OBSERVED_FIELDS: [&str; 32] = [
+const OBSERVED_FIELDS: [&str; 35] = [
     "flow.mode",
     "flow.title_routine",
     "flow.ending_kind",
@@ -69,6 +69,7 @@ const OBSERVED_FIELDS: [&str; 32] = [
     "player.action",
     "player.facing",
     "player.gear",
+    "player.energy_tanks",
     "player.missiles",
     "player.max_missiles",
     "player.missile_mode",
@@ -91,6 +92,8 @@ const OBSERVED_FIELDS: [&str; 32] = [
     "enemy.skree_projectiles",
     "enemy.mellows",
     "enemy.pipe_bug_holes",
+    "item.history",
+    "item.power_up_slots",
 ];
 
 /// legacy 内核（`ContractObserver`）支持的观察字段（不含阶段 2 S1 扩展）。

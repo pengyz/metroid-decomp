@@ -204,7 +204,7 @@
 | `item.power_up_slots` | `derived` str | 读 `$0748-$0757` 两槽各 4 字节 `[type,y,x,hi]`，按 `encode_slot_rows`：`t,y,x,hi\|t,y,x,hi`（type 空槽=`255`） | `Sim` 两槽同一语义（空=255）按相同格式 |
 | `item.history` | `derived` str | 读 `$6886` 字节数 N，取 `$6887..$6887+N` 原始字节，按小写十六进制拼接（每字节两位） | `Sim` 的 `ItemHistory` 按同一 ID 编码转换为字节后小写十六进制拼接（顺序一致） |
 
-- 字段 `evidence` 引用既有规格/旧常量；`observation_map.json` 的 `since` 写 `s4`；`status` 先 `pending` 待场景验证后改 `verified`；`derived` 的 `addresses` 必须升序不重叠：`item.power_up_slots` 用 `0x0748-0x0757`；`item.history` 用 `0x6886-0x6986`（含 `$6886` 计数与 `$6887-$6986` 的 256B 历史区；oracle 规则函数按计数截取；旧规格注释 `$68FC` 与 `ds $100`/下一条 `$6987` 矛盾，按 256B 区）。`item.power_up_slots` 的空槽值：初始/清槽按旧 `$FF`（255）投影；`item.history` 为空串时长度 0。
+- 字段 `evidence` 引用既有规格/旧常量；`observation_map.json` 的 `since` 写 `s4`；observation_map 校验要求 `status="verified"`（当前以既有规格/旧常量证据登记，T2 场景证据在 Task 8 回填 finding）；`derived` 的 `addresses` 必须升序不重叠：`item.power_up_slots` 用 `0x0748-0x0757`；`item.history` 用 `0x6886-0x6986`（含 `$6886` 计数与 `$6887-$6986` 的 256B 历史区；oracle 规则函数按计数截取；旧规格注释 `$68FC` 与 `ds $100`/下一条 `$6987` 矛盾，按 256B 区）。`item.power_up_slots` 的空槽值：初始/清槽按旧 `$FF`（255）投影；`item.history` 为空串时长度 0。
 - modern 字段支持列表、`ModernObserver::state_json`、`modern.rs` 的 `supported_field`/`apply_provisions` 同步；`contract.rs` 的 `OBSERVED_FIELDS` 更新为 35（32+3）并保持排序/测试同步；S1 `provisions` 行为不变（不能因新字段改变既有 29 场景）。
 - `item.history` 的现代 ID 编码遵循 `ItemId` 语义；若编译期/运行时不能表示某历史坐标，fail-loud 而非静默省略（Task 7 单测）。
 - **不新增** `progress.*` 契约字段（S5 与 Boss/T1 场景一起加，避免 S4 无可自然观测场景的字段）；`item_collected` 事件已存在于 15 事件表，modern 的 `supported_event`/`events_json` 在 S4 打开支持（数据 `{total:int}`，按历史条目总数增量检测；同帧多次追加按旧 detector 只发一个最终 total 事件，顺序遵循 EVENT_ORDER 的 `item_collected` 位置）。legacy 事件保持不动。

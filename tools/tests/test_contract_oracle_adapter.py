@@ -362,6 +362,28 @@ def test_derived_world_scroll_direction():
         assert ev({0x0049: value}) == "other"
 
 
+def test_derived_s4_power_up_slots_and_history():
+    fr = raw(
+        ram={
+            0x0748: 8, 0x0749: 24, 0x074A: 40, 0x074B: 1,
+            0x0750: 255, 0x0751: 0, 0x0752: 0, 0x0753: 0,
+        },
+        wram={
+            0x6886: 4,
+            0x6887: 0x65, 0x6888: 0x00, 0x6889: 0x51, 0x688A: 0x19,
+        },
+    )
+    slots_spec = {"id": "item.power_up_slots", "oracle": {"rule": "derived"}}
+    hist_spec = {"id": "item.history", "oracle": {"rule": "derived"}}
+    assert A.eval_field(slots_spec, fr) == "8,24,40,1|255,0,0,0"
+    assert A.eval_field(hist_spec, fr) == "65005119"
+    assert A.eval_field(hist_spec, raw(wram={0x6886: 0})) == ""
+    with pytest.raises(KeyError):
+        A.eval_field(hist_spec, raw(wram={0x6886: 3, 0x6887: 1, 0x6888: 2, 0x6889: 3}))
+    with pytest.raises(KeyError):
+        A.eval_field(hist_spec, raw(wram={0x6886: 4, 0x6887: 1, 0x6888: 2}))
+
+
 def test_event_order_has_fifteen_fixed_entries():
     assert A._EVENT_ORDER == (
         "ending_reached", "game_mode_changed", "area_changed", "room_entered",

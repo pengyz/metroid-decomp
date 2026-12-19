@@ -224,6 +224,24 @@ def _enemy_pipe_bug_holes(raw: RawFrame) -> str:
     ])
 
 
+def _power_up_slots(raw: RawFrame) -> str:
+    return _format_slot_rows([
+        [_careful(0x0748 + slot * 8 + off, raw) for off in range(4)]
+        for slot in range(2)
+    ])
+
+
+def _item_history(raw: RawFrame) -> str:
+    count = _careful(0x6886, raw)
+    if count > 256:
+        raise KeyError(f"raw frame {raw.frame} 道具历史字节计数越界: {count}")
+    if count % 2 != 0:
+        raise KeyError(f"raw frame {raw.frame} 道具历史字节计数为奇数: {count}")
+    return "".join(
+        f"{_careful(0x6887 + offset, raw):02x}" for offset in range(count)
+    )
+
+
 def eval_field(spec: dict, raw: RawFrame) -> object:
     """按字段映射的 oracle 规则求值；缺字节抛 KeyError（不写默认值）。"""
     oracle = spec.get("oracle") or {}
@@ -252,6 +270,10 @@ def eval_field(spec: dict, raw: RawFrame) -> object:
             return _enemy_mellows(raw)
         if fid == "enemy.pipe_bug_holes":
             return _enemy_pipe_bug_holes(raw)
+        if fid == "item.power_up_slots":
+            return _power_up_slots(raw)
+        if fid == "item.history":
+            return _item_history(raw)
         addr = _PROJECTILE_ADDRS.get(fid)
         if addr is not None:
             return _player_projectile(addr, raw)

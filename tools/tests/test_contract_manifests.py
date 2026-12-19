@@ -225,7 +225,7 @@ def test_t1_reports_each_missing_required_event():
 
 def test_repo_s2_fields_and_scenarios_are_declared():
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
-    assert len(obs["fields"]) == 32
+    assert len(obs["fields"]) == 35
     assert len(obs["events"]) == 15
     by_id = {f["id"]: f for f in obs["fields"]}
     for fid in ("world.scroll_x", "world.scroll_y", "world.scroll_direction",
@@ -235,6 +235,21 @@ def test_repo_s2_fields_and_scenarios_are_declared():
         assert field["since"] == "s2"
         assert field["status"] == "verified"
         assert field["evidence"]
+    s4_fields = {
+        "player.energy_tanks": ("ram_u8", "0x6877"),
+        "item.power_up_slots": ("derived", ["0x0748-0x0757"]),
+        "item.history": ("derived", ["0x6886-0x6986"]),
+    }
+    for fid, (rule, addr) in s4_fields.items():
+        field = by_id[fid]
+        assert field["since"] == "s4"
+        assert field["status"] == "verified"
+        assert field["evidence"]
+        assert field["oracle"]["rule"] == rule
+        if rule == "derived":
+            assert field["oracle"]["addresses"] == addr
+        else:
+            assert field["oracle"]["addr"] == addr
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
     assert len(scenarios) == 29

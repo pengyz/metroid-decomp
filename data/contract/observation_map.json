@@ -742,8 +742,57 @@
       "since": "s3",
       "status": "verified",
       "type": "str"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1230",
+        "docs/spec/stage4-slice4-items-progress.md:203"
+      ],
+      "id": "player.energy_tanks",
+      "meaning": "能量罐数量 EnergyTankCount ($6877，0..=6)",
+      "oracle": {
+        "addr": "0x6877",
+        "rule": "ram_u8"
+      },
+      "since": "s4",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1179-1180",
+        "docs/spec/stage4-slice4-items-progress.md:204"
+      ],
+      "id": "item.power_up_slots",
+      "meaning": "PowerUp 2 槽投影（type,y,x,hi；空槽 type=255）",
+      "oracle": {
+        "addresses": [
+          "0x0748-0x0757"
+        ],
+        "rule": "derived"
+      },
+      "since": "s4",
+      "status": "verified",
+      "type": "str"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1250-1254",
+        "docs/spec/stage4-slice4-items-progress.md:205"
+      ],
+      "id": "item.history",
+      "meaning": "唯一道具历史（$6886 字节计数，$6887 起 2 字节/件小写十六进制拼接）",
+      "oracle": {
+        "addresses": [
+          "0x6886-0x6986"
+        ],
+        "rule": "derived"
+      },
+      "since": "s4",
+      "status": "verified",
+      "type": "str"
     }
   ],
-  "mapping_version": "d31c9feac3801fa37ce0960edb1ca5fc86d48a83f84620c3fa2a642879785289",
+  "mapping_version": "c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c",
   "schema_version": "observation-map-v1"
 }

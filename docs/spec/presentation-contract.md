@@ -200,6 +200,13 @@ flowchart LR
 - 采集地址段：`enemy.slots` `0x0400-0x045F` + `0x6AF4-0x6B53`；`enemy.projectile_slots` `0x0460-0x04BF` + `0x6B54-0x6BB3`；`enemy.explosions` `0x04C0-0x04DF` + `0x6BB4-0x6BD3`；`enemy.skree_projectiles` `0x00A0-0x00AF`；`enemy.mellows` `0x00B0-0x00CF`；`enemy.pipe_bug_holes` `0x0728-0x0747`。
 - 有符号 8 位语义字段（`speed_x/speed_y/accel_y/accel_x`）以补码字节 0..255 输出；`data05/data1f` 分别为行为位字段与接触响应字节的编码边界。Rust modern observer 与 Python oracle adapter 必须产出逐字符相同的字符串（双端共用固定字面量向量测试）。`enemy_killed` 继续保持既有检测语义（帧边界 status 非 3→3，`enemy_type` 取该帧 type），不因新增字段改变。
 
+### 4.4.2 道具字段编码（`since: "s4"`）
+
+- `player.energy_tanks`（`type: "int"`, `ram_u8`, `$6877`）：能量罐原始计数（0..=6 对应语义值）；modern 取 `Sim::energy_tank_count()`（无玩家为 0）。
+- `item.power_up_slots`（`type: "str"`, `derived`, `0x0748-0x0757`）：两槽按槽 0/1 顺序各输出 4 字节 `type,y,x,hi`（地址 `+0..+3`），槽间 `|`、槽内 `,`；空槽 `type=255`，其余字节按实际残留输出（不清零）；modern 以 `PowerUpSlot { kind, y, x, name_table }` 同格式投影（空 kind→255）。
+- `item.history`（`type: "str"`, `derived`, `0x6886-0x6986`）：oracle 读 `$6886` 字节计数 N（须为偶数且不超过历史区 256 字节，否则 fail-loud），取 `$6887..$6887+N` 原始字节按每字节两位小写十六进制拼接、无分隔无前缀；N=0 为空串。modern 按 `ItemId` 的 `CreateItemID` 两字节编码（`b0=((map_x&7)<<5)|(map_y&0x1F)`、`b1=((kind<<2)&0xFC)|(map_x>>3)`）逐件输出，与 oracle 同格式。
+- `item_collected` 事件在 modern 侧支持（`events_json` 输出 `{"total": 条目数}`）；同帧多次历史追加只发一个最终 `total`（Task 6 聚合）。契约 `EVENT_ORDER`/`LEGACY_EVENT_ORDER` 名称不变。
+
 ### 4.5 事件目录 v1（初始集）
 
 事件 id 与数据字段以 `observation_map.json` 的 `events` 条目为准；v1 必须覆盖以下类别，每类至少登记一条可用事件：

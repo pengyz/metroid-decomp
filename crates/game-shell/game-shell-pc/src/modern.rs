@@ -15,6 +15,7 @@ use game_present::{Rgb, Scene, Sprite, TileGrid, TileRef};
 use game_domain::ability::AbilitySet;
 use game_domain::event::GameEvent;
 use game_domain::input::{Buttons, InputFrame};
+use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
 use game_platform::PadState;
@@ -224,6 +225,35 @@ pub fn encode_enemy_pipe_bug_holes(slots: &[PipeBugHoleSlot; 4]) -> String {
     )
 }
 
+/// 两个 PowerUp 槽（type,y,x,hi；空槽 type=255）编码。
+pub fn encode_power_up_slots(slots: &[PowerUpSlot; 2]) -> String {
+    encode_slot_rows(
+        &slots
+            .iter()
+            .map(|slot| {
+                vec![
+                    slot.kind.map_or(255, ItemKind::as_u8),
+                    slot.y,
+                    slot.x,
+                    slot.name_table,
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// 唯一道具历史→旧 CreateItemID 两字节/lowercase hex 编码。
+pub fn encode_item_history(history: &ItemHistory) -> String {
+    let mut out = String::new();
+    for id in history.entries() {
+        let kind = id.kind.as_u8();
+        let b0 = ((id.map_x & 7) << 5) | (id.map_y & 31);
+        let b1 = ((kind << 2) & 252) | (id.map_x >> 3);
+        out.push_str(&format!("{b0:02x}{b1:02x}"));
+    }
+    out
+}
+
 fn supported_field(field: &str) -> bool {
     matches!(
         field,
@@ -234,6 +264,7 @@ fn supported_field(field: &str) -> bool {
             | "player.action"
             | "player.facing"
             | "player.gear"
+            | "player.energy_tanks"
             | "player.missiles"
             | "player.max_missiles"
             | "player.missile_mode"
@@ -256,6 +287,8 @@ fn supported_field(field: &str) -> bool {
             | "enemy.skree_projectiles"
             | "enemy.mellows"
             | "enemy.pipe_bug_holes"
+            | "item.history"
+            | "item.power_up_slots"
     )
 }
 
@@ -281,6 +314,7 @@ fn supported_event(event: &str) -> bool {
             | "player_damaged"
             | "player_died"
             | "enemy_killed"
+            | "item_collected"
     )
 }
 
@@ -421,6 +455,7 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
                 .map(|p| p.gear_from_abilities())
                 .unwrap_or(0)
                 .to_string(),
+            "player.energy_tanks" => sim.energy_tank_count().to_string(),
             "player.missiles" => player.map(|p| p.missiles).unwrap_or(0).to_string(),
             "player.max_missiles" => player.map(|p| p.max_missiles).unwrap_or(0).to_string(),
             "player.missile_mode" => player.map(|p| p.missile_mode).unwrap_or(false).to_string(),
@@ -452,6 +487,8 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "enemy.pipe_bug_holes" => {
                 json_string(&encode_enemy_pipe_bug_holes(sim.enemy_pipe_bug_holes()))
             }
+            "item.history" => json_string(&encode_item_history(sim.item_history())),
+            "item.power_up_slots" => json_string(&encode_power_up_slots(sim.power_up_slots())),
             _ => unreachable!("ModernObserver::create 已校验观察字段"),
         };
         pairs.push((field.clone(), value));
@@ -2200,6 +2237,42 @@ mod tests {
             data[0],
             "{\"data\":{\"enemy_type\":9},\"type\":\"enemy_killed\"}"
         );
+    }
+
+    #[test]
+    fn modern_supports_s4_fields_and_item_collected_event() {
+        for field in ["player.energy_tanks", "item.power_up_slots", "item.history"] {
+            assert!(supported_field(field), "{field}");
+        }
+        assert!(supported_event("item_collected"));
+        let spec = spec_for_s2_probe(
+            &["player.energy_tanks", "item.power_up_slots", "item.history"],
+            &["item_collected"],
+            vec![],
+        );
+        let data = events_json(&spec, &[GameEvent::ItemCollected { total: 2 }]);
+        assert_eq!(data.len(), 1);
+        assert_eq!(
+            data[0],
+            "{\"data\":{\"total\":2},\"type\":\"item_collected\"}"
+        );
+
+        let slots = [
+            PowerUpSlot {
+                kind: Some(ItemKind::Bombs),
+                y: 24,
+                x: 40,
+                name_table: 1,
+            },
+            PowerUpSlot::empty(),
+        ];
+        assert_eq!(encode_power_up_slots(&slots), "0,24,40,1|255,0,0,0");
+
+        let mut history = ItemHistory::new();
+        assert_eq!(encode_item_history(&history), "");
+        history.push(game_domain::ItemId::new(ItemKind::Bombs, 3, 5));
+        history.push(game_domain::ItemId::new(ItemKind::WaveBeam, 10, 17));
+        assert_eq!(encode_item_history(&history), "65005119");
     }
 
     #[test]
