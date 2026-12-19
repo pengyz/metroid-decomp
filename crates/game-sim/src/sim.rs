@@ -478,15 +478,10 @@ impl Sim {
         let applied = self
             .applied_weapon_destroyed
             .min(self.weapons.destroyed_tiles.len());
-        let new_destroyed = self.weapons.destroyed_tiles[applied..].to_vec();
+        let mut pending_tile_blasts = self.weapons.destroyed_tiles[applied..].to_vec();
         self.applied_weapon_destroyed = self.weapons.destroyed_tiles.len();
-        for (column, row) in new_destroyed {
-            self.room.destroy_tile(column, row);
-        }
-        let door_hits = self.weapons.door_hits.clone();
-        if !door_hits.is_empty() {
-            self.doors.apply_weapon_hits(&door_hits, &self.room.layout);
-        }
+        let mut pending_door_hits = self.weapons.door_hits.clone();
+        let mut weapon_hits_applied = false;
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -556,6 +551,7 @@ impl Sim {
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
                 }
+                // ④ AreaRoutine：物品/区域例程属 S4，S3 保留空操作边界。
                 // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
                 self.elevators.update(player, &mut elevator_scroll, &intent);
@@ -564,6 +560,7 @@ impl Sim {
                 if let Some(area) = self.elevators.take_pending_area() {
                     pending_elevator_area = Some(area);
                 }
+                // ⑥ UpdateAllStatues：Kraid/Ridley 雕像属 S5，S3 保留空操作边界。
                 // ⑦–⑩ 爆炸、Mellow、敌弹、Skree（Skree 碰撞在自己的更新相位内）。
                 {
                     let scroll_state = player.scroll_state().clone();
@@ -623,6 +620,15 @@ impl Sim {
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
+                // ⑬ TileBlasts：本 tick 新破坏的可炸瓦与门命中在碰撞前写回世界。
+                for (column, row) in pending_tile_blasts.drain(..) {
+                    self.room.destroy_tile(column, row);
+                }
+                if !pending_door_hits.is_empty() {
+                    self.doors
+                        .apply_weapon_hits(&pending_door_hits, &self.room.layout);
+                }
+                weapon_hits_applied = true;
                 // ⑭ CollisionDetection（Mellow/门/敌槽/敌弹/炸弹统一结算）。
                 {
                     let scroll_state = player.scroll_state().clone();
@@ -699,6 +705,16 @@ impl Sim {
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
         }
+        if !weapon_hits_applied {
+            // 未进入玩家活动相位时仍在本 tick 末兑现武器命中记录（与既有 S2 行为一致）。
+            for (column, row) in pending_tile_blasts.drain(..) {
+                self.room.destroy_tile(column, row);
+            }
+            if !pending_door_hits.is_empty() {
+                self.doors
+                    .apply_weapon_hits(&pending_door_hits, &self.room.layout);
+            }
+        }
         // 敌杀事件按帧边界状态转换（旧契约 `detect_enemy_killed`：非 Explode→Explode）。
         if enemy_phases_active {
             for index in 0..enemies::ENEMY_SLOT_COUNT {
@@ -712,7 +728,6 @@ impl Sim {
                     );
                 }
             }
-            self.enemies.pending_enemy_killed.clear();
         }
         // HUD 呈现投影：把玩家能量/导弹语义同步到世界 HUD（不改变游戏逻辑）。
         if let Some(player) = self.player.as_ref() {
@@ -773,25 +788,26 @@ impl Sim {
         let room_no = self.room.room;
         let viewport = self.world.viewport;
         self.world.area = area;
-        if let Some(room) = RoomState::load(
+        let Some(room) = RoomState::load(
             raw,
             room_no,
             viewport.map_x,
             viewport.map_y,
             viewport.direction,
-        ) {
-            self.room = room;
-            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
-            self.doors = DoorSystem::new(
-                &self.room.doors,
-                self.room.active_page(),
-                viewport.map_x,
-                viewport.map_y,
-            );
-            let enemy_records = self.room.enemies.clone();
-            let pipe_records = self.room.pipe_bug_holes.clone();
-            self.load_records_into_pool(&enemy_records, &pipe_records);
-        }
+        ) else {
+            panic!("阶段3电梯换区失败: area={raw} room={room_no} 房间数据不可用");
+        };
+        self.room = room;
+        self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+        self.doors = DoorSystem::new(
+            &self.room.doors,
+            self.room.active_page(),
+            viewport.map_x,
+            viewport.map_y,
+        );
+        let enemy_records = self.room.enemies.clone();
+        let pipe_records = self.room.pipe_bug_holes.clone();
+        self.load_records_into_pool(&enemy_records, &pipe_records);
         // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
     }
@@ -874,20 +890,20 @@ impl Sim {
     fn finish_room_load(&mut self, room: u8) {
         let area = self.world.area;
         let viewport = self.world.viewport;
-        if self
-            .room
-            .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction)
-        {
-            self.world.room = Some(game_domain::RoomKey::new(area, room));
-            let other_page = self.room.active_page() ^ 1;
-            let other_doors = self.room.other_doors.clone();
-            self.doors
-                .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
-            let enemy_records = self.room.other_enemies.clone();
-            let pipe_records = self.room.other_pipe_bug_holes.clone();
-            self.load_records_into_pool(&enemy_records, &pipe_records);
-            self.reload_elevator_if_idle();
-        }
+        assert!(
+            self.room
+                .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction),
+            "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
+        );
+        self.world.room = Some(game_domain::RoomKey::new(area, room));
+        let other_page = self.room.active_page() ^ 1;
+        let other_doors = self.room.other_doors.clone();
+        self.doors
+            .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
+        let enemy_records = self.room.other_enemies.clone();
+        let pipe_records = self.room.other_pipe_bug_holes.clone();
+        self.load_records_into_pool(&enemy_records, &pipe_records);
+        self.reload_elevator_if_idle();
         if let Some(player) = self.player.as_mut() {
             player.apply_deferred_horz_px();
             player.set_load_consumed_frame(false);
@@ -1914,6 +1930,11 @@ mod tests {
         sim.enemies.pickup_missile_qty_cur = 3;
         sim.enemies.pickup_energy_qty_max = 85;
         sim.enemies.pickup_energy_qty_cur = 4;
+        // 空槽 1 写入非零 En 本体残留，验证 DestroyEnemies 只清 Extra。
+        sim.enemies.enemies[1].x = 99;
+        sim.enemies.enemies[1].y = 77;
+        sim.enemies.enemies[1].speed_x = 37;
+        sim.enemies.enemies[1].health = 9;
         let mut hit_window = false;
         for tick in 1..=900u32 {
             let mut held = case_001_held(tick);
@@ -1931,11 +1952,95 @@ mod tests {
             let _ = tick_with(&mut sim, Buttons::none());
         }
         assert_eq!(sim.room_state().room, 20);
+        // room20 记录：槽 2/4/5 为 type4 Skree（Resting），槽 0/1/3 空。
+        let slots = sim.enemy_slots();
+        assert_eq!(slots[2].status, 1);
+        assert_eq!(slots[2].enemy_type, 4);
+        assert_eq!(
+            (slots[2].x, slots[2].y, slots[2].name_table_page),
+            (140, 56, 1)
+        );
+        assert_eq!(sim.enemy_slots()[4].status, 1);
+        assert_eq!(sim.enemy_slots()[4].enemy_type, 4);
+        assert_eq!(
+            (
+                sim.enemy_slots()[4].x,
+                sim.enemy_slots()[4].y,
+                sim.enemy_slots()[4].name_table_page
+            ),
+            (236, 40, 1)
+        );
+        assert_eq!(sim.enemy_slots()[5].status, 1);
+        assert_eq!(sim.enemy_slots()[5].enemy_type, 4);
+        assert_eq!(
+            (
+                sim.enemy_slots()[5].x,
+                sim.enemy_slots()[5].y,
+                sim.enemy_slots()[5].name_table_page
+            ),
+            (76, 24, 1)
+        );
+        assert_eq!(sim.enemy_slots()[0].status, 0);
+        assert_eq!(sim.enemy_slots()[1].status, 0);
+        assert_eq!(sim.enemy_slots()[3].status, 0);
+        assert!(
+            sim.enemy_pipe_bug_holes()
+                .iter()
+                .all(|pipe| pipe.status == 255),
+            "room20 无 pipe 记录，槽应全为空"
+        );
+        assert_eq!(sim.enemy_slots()[1].x, 99, "En 本体残留保留");
+        assert_eq!(sim.enemy_slots()[1].y, 77);
+        assert_eq!(sim.enemy_slots()[1].speed_x, 37);
+        assert_eq!(sim.enemy_slots()[1].health, 9);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 18);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 3);
         assert_eq!(sim.enemy_pool().pickup_energy_qty_max, 85);
         assert_eq!(sim.enemy_pool().pickup_energy_qty_cur, 4);
-        assert!(sim.enemy_pool().pending_enemy_killed.is_empty());
+    }
+
+    #[test]
+    fn task7_switch_area_reloads_enemy_slots_and_keeps_body_residue() {
+        let mut sim = require_sim();
+        let mut hit_window = false;
+        for tick in 1..=900u32 {
+            let mut held = case_001_held(tick);
+            if tick >= 802 {
+                held.right = true;
+            }
+            let _ = tick_with(&mut sim, held);
+            if sim.room_load_window_remaining() > 0 {
+                hit_window = true;
+                break;
+            }
+        }
+        assert!(hit_window);
+        while sim.room_load_window_remaining() > 0 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.room_state().room, 20);
+        sim.enemies.enemies[1].x = 77;
+        sim.enemies.enemies[1].y = 88;
+        sim.enemies.enemies[1].speed_x = 37;
+        sim.enemies.pickup_missile_qty_max = 18;
+        sim.enemies.pickup_missile_qty_cur = 3;
+        sim.switch_area(game_domain::AreaId::from_raw(1));
+        assert_eq!(sim.room_state().room, 20);
+        // Norfair room20 记录：槽 3/5 为 type13；槽 2/4 被清为 Extra 空槽。
+        let slots = sim.enemy_slots();
+        assert_eq!(slots[3].status, 1);
+        assert_eq!(slots[3].enemy_type, 13);
+        assert_eq!((slots[3].x, slots[3].y), (108, 232));
+        assert_eq!(slots[5].status, 1);
+        assert_eq!(slots[5].enemy_type, 13);
+        assert_eq!((slots[5].x, slots[5].y), (188, 232));
+        assert_eq!(sim.enemy_slots()[2].status, 0);
+        assert_eq!(sim.enemy_slots()[4].status, 0);
+        assert_eq!(sim.enemy_slots()[1].x, 77, "En 本体残留保留");
+        assert_eq!(sim.enemy_slots()[1].y, 88);
+        assert_eq!(sim.enemy_slots()[1].speed_x, 37);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 18);
+        assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 3);
     }
 
     #[test]

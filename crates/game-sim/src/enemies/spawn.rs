@@ -62,7 +62,6 @@ impl EnemyPool {
         self.mellow_handler = MellowHandlerSlot::default();
         self.metroid_latch = [0; super::ENEMY_SLOT_COUNT];
         self.metroid_on_samus = false;
-        self.pending_enemy_killed.clear();
     }
 
     /// 房间对象 type1 记录的敌人初始化（`LoadEnemy`）。
@@ -359,6 +358,44 @@ mod tests {
                 ..EnemyBehavior::default()
             }
         );
+    }
+
+    #[test]
+    fn load_room_records_reloads_enemies_and_pipes_and_preserves_body_residue() {
+        let layout = test_layout();
+        let mut rng = super::super::RngState::new();
+        let mut c = ctx(&layout, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0].x = 55;
+        pool.enemies[0].y = 66;
+        pool.enemies[0].speed_x = 7;
+        pool.enemies[0].health = 3;
+        let enemies = [RoomEnemyRecord {
+            slot: 2,
+            enemy_type: 4,
+            special_attributes: 0,
+            y: 40,
+            x: 120,
+        }];
+        let pipes = [RoomPipeBugHoleRecord {
+            enemy_slot: 16,
+            enemy_type: 7,
+            y: 30,
+            x: 70,
+        }];
+        pool.load_room_records(&enemies, &pipes, &mut c)
+            .expect("load_room_records");
+        assert_eq!(pool.enemies[2].status, 1);
+        assert_eq!(pool.enemies[2].enemy_type, 4);
+        assert_eq!((pool.enemies[2].x, pool.enemies[2].y), (120, 40));
+        assert_eq!(pool.enemies[0].status, 0);
+        assert_eq!(pool.enemies[0].x, 55, "En 本体残留保留");
+        assert_eq!(pool.enemies[0].y, 66);
+        assert_eq!(pool.enemies[0].speed_x, 7);
+        assert_eq!(pool.enemies[0].health, 3);
+        assert_eq!(pool.pipe_bug_holes[3].status, 7);
+        assert_eq!(pool.pipe_bug_holes[3].enemy_slot, 16);
+        assert_eq!(pool.pipe_bug_holes[3].x, 70);
     }
 
     #[test]

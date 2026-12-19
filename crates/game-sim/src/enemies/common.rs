@@ -302,14 +302,7 @@ pub fn explode_enemy(
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
     let old_status = pool.enemies[slot_id].status;
-    let old_enemy_type = pool.enemies[slot_id].enemy_type;
     pool.enemies[slot_id].status = STATUS_EXPLODE;
-    if old_status != STATUS_EXPLODE {
-        pool.pending_enemy_killed
-            .push(game_domain::GameEvent::EnemyKilled {
-                enemy_type: old_enemy_type,
-            });
-    }
     let regular_beam_skip =
         special_attributes_entry & 64 == 0 && pool.enemies[slot_id].weapon_action < 2;
     if regular_beam_skip {
@@ -1453,10 +1446,6 @@ mod tests {
         pool.enemies[0].behavior.facing_left = true;
         react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
         assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
-        assert_eq!(
-            pool.pending_enemy_killed,
-            vec![game_domain::GameEvent::EnemyKilled { enemy_type: ty }]
-        );
         let facing = pool.enemies[0].behavior.facing();
         let expected = assets::enemy_death_anim(2)
             [(((ty & 31) as usize) << 1 | usize::from(facing)) & 31];
@@ -1499,10 +1488,6 @@ mod tests {
         let expected_death = assets::enemy_death_anim(2)[usize::from(facing) & 31];
         assert_eq!(pool.enemies[0].anim_index, expected_death);
         assert_eq!(pool.explosions[0].status, 1);
-        assert_eq!(
-            pool.pending_enemy_killed,
-            vec![game_domain::GameEvent::EnemyKilled { enemy_type: ty }]
-        );
     }
 
     #[test]
@@ -1706,7 +1691,6 @@ mod tests {
         update_slot(&mut pool, 0, &c, STATUS_FROZEN, &mut player).unwrap();
         assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
         assert_eq!(pool.enemies[0].anim_delay, 3);
-        assert_eq!(pool.pending_enemy_killed.len(), 1);
     }
 
     #[test]

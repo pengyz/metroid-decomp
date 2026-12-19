@@ -805,6 +805,5 @@ mod tests {
         pool.enemies[0].weapon_action = 0;
         let mut player = Player::new_ready();
         explode_enemy(&mut pool, 0, &ctx, &mut player, 0).unwrap();
-        assert!(pool.pending_enemy_killed.is_empty());
     }
 }

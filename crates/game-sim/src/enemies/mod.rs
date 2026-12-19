@@ -85,8 +85,6 @@ pub struct EnemyPool {
     pub pickup_energy_qty_max: u8,
     /// 本房能量掉落配额当前值（`EnergyPickupQtyCur $96`）。
     pub pickup_energy_qty_cur: u8,
-    /// 待 `Task 7` 映射/排出的内部 `enemy_killed` 事件。
-    pub pending_enemy_killed: Vec<game_domain::GameEvent>,
 }
 
 impl Default for EnemyPool {
@@ -119,7 +117,6 @@ impl EnemyPool {
             pickup_missile_qty_cur: 0,
             pickup_energy_qty_max: 0,
             pickup_energy_qty_cur: 0,
-            pending_enemy_killed: Vec::new(),
         }
     }
 
@@ -136,7 +133,8 @@ impl EnemyPool {
 
     /// 游戏启动时（尚无门入场）的初始配额：Brinstar 为 39，其它区域 47。
     pub fn initialize_pickup_quota_at_game_start(&mut self, area_raw: u8) {
-        let initial = if area_raw == 0 { 39 } else { 47 };
+        // 旧 `InArea & #$0F == 0` 选 Brinstar 的 39；其余区域 47。
+        let initial = if area_raw & 15 == 0 { 39 } else { 47 };
         self.pickup_missile_qty_max = initial;
         self.pickup_energy_qty_max = initial;
         self.pickup_missile_qty_cur = 0;
