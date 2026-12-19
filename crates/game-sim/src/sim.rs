@@ -76,6 +76,7 @@ pub struct Sim {
     decoder: InputDecoder,
     prev_held: Buttons,
     tick_count: u32,
+    enemy_frame_count: u8,
     room_load_window: Option<RoomLoadWindow>,
 }
 
@@ -118,6 +119,8 @@ impl Sim {
                 kraid_statue_status: 0,
                 kraid_ridley_present: false,
                 end_timer_high_byte: 255,
+                active_layout_page: room.active_page(),
+                other_layout: room.other_layout.as_ref(),
             };
             enemies.load_room_objects(&room, &mut ctx).ok()?;
             ctx.kraid_ridley_present
@@ -142,6 +145,7 @@ impl Sim {
             decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
             tick_count: 0,
+            enemy_frame_count: 0,
             room_load_window: None,
         })
     }
@@ -437,6 +441,9 @@ impl Sim {
             self.tick_count += 1;
             return events;
         }
+        // 原版主循环每完成一次迭代才 inc FrameCount；载房冻结窗对应 CPU 停在
+        // PPU/滚动重活中、主循环未迭代的帧，因此敌方时钟不推进（与 RNG 同相位）。
+        self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
         let enemy_phases_active = self.mode == Mode::Game
@@ -505,9 +512,23 @@ impl Sim {
             // ③ 进入房间过渡（f352..=f361 递减 10 次），随后在 f362 建玩家并启动
             //    开场控制锁（f362..=f801），f802 起才 tick 玩家。
             if self.entering_remaining > 0 {
+                if self.entering_remaining == GAME_ENTERING_TICKS {
+                    // f352 切到 Game 后 RAM 清零：契约 `player_damaged` 检测器把
+                    // 65535→0 记为一次受伤（角色尚未创建）。
+                    push_event(
+                        &mut events,
+                        GameEvent::PlayerDamaged {
+                            health: game_domain::Health { energy: 0 },
+                        },
+                    );
+                }
                 self.entering_remaining -= 1;
             } else if self.player.is_none() {
                 self.player = Some(Player::new_ready());
+                // BUG-095（原版 SamusInit 调用 SamusInitLoop 写入 PipeBugHoles 时误把
+                // PipeBugHoles.1.y 当作 PipeBugHoles.3.status 写 $FF；见
+                // prg7_engine.asm:1989）：Stage A 保真保留。
+                self.enemies.pipe_bug_holes[1].y = 255;
                 self.intro_lock_remaining = INTRO_LOCK_TICKS;
             }
             if self.player.is_some() && self.intro_lock_remaining > 0 {
@@ -575,7 +596,7 @@ impl Sim {
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
                         player_name_table_page: ((player.position.x >> 8) & 1) as u8,
-                        frame_count: self.tick_count as u8,
+                        frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
                         scroll_y: scroll_state.viewport.scroll_y,
@@ -585,6 +606,8 @@ impl Sim {
                         kraid_statue_status: self.kraid_statue_status,
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
+                        active_layout_page: self.room.active_page(),
+                        other_layout: self.room.other_layout.as_ref(),
                     };
                     if let Err(error) =
                         enemies::explosions::update_enemy_explosions(&mut self.enemies, &ctx)
@@ -639,7 +662,7 @@ impl Sim {
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
                         player_name_table_page: ((player.position.x >> 8) & 1) as u8,
-                        frame_count: self.tick_count as u8,
+                        frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
                         scroll_y: scroll_state.viewport.scroll_y,
@@ -649,6 +672,8 @@ impl Sim {
                         kraid_statue_status: self.kraid_statue_status,
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
+                        active_layout_page: self.room.active_page(),
+                        other_layout: self.room.other_layout.as_ref(),
                     };
                     let mut collision_events = Vec::new();
                     if let Err(error) = collision::resolve_collisions(
@@ -678,7 +703,7 @@ impl Sim {
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
                         player_name_table_page: ((player.position.x >> 8) & 1) as u8,
-                        frame_count: self.tick_count as u8,
+                        frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
                         scroll_y: scroll_state.viewport.scroll_y,
@@ -688,6 +713,8 @@ impl Sim {
                         kraid_statue_status: self.kraid_statue_status,
                         kraid_ridley_present: self.kraid_ridley_present,
                         end_timer_high_byte: 255,
+                        active_layout_page: self.room.active_page(),
+                        other_layout: self.room.other_layout.as_ref(),
                     };
                     if let Err(error) =
                         enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx)
@@ -757,7 +784,7 @@ impl Sim {
             player_x: player.position.x as u8,
             player_y: player.position.y as u8,
             player_name_table_page: ((player.position.x >> 8) & 1) as u8,
-            frame_count: self.tick_count as u8,
+            frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
             scroll_x: scroll_state.viewport.scroll_x,
             scroll_y: scroll_state.viewport.scroll_y,
@@ -767,6 +794,8 @@ impl Sim {
             kraid_statue_status: self.kraid_statue_status,
             kraid_ridley_present: self.kraid_ridley_present,
             end_timer_high_byte: 255,
+            active_layout_page: self.room.active_page(),
+            other_layout: self.room.other_layout.as_ref(),
         };
         if let Err(error) = self.enemies.update_frame(&mut ctx, player) {
             panic!("阶段3敌人相位失败: {error:?}");
@@ -804,16 +833,17 @@ impl Sim {
         );
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
-        self.load_records_into_pool(&enemy_records, &pipe_records);
+        self.load_records_into_pool(&enemy_records, &pipe_records, true);
         // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
     }
 
-    /// 清空并装载给定房间的敌人/管道虫记录（房间切换与换区共用）。
+    /// 装载给定房间的敌人/管道虫记录；换区（DestroyEnemies）清槽，滚屏换房保留旧槽。
     fn load_records_into_pool(
         &mut self,
         records: &[RoomEnemyRecord],
         pipes: &[RoomPipeBugHoleRecord],
+        clear_existing: bool,
     ) {
         let (player_x, player_y, player_page, scroll_state) =
             if let Some(player) = self.player.as_ref() {
@@ -837,7 +867,7 @@ impl Sim {
             player_x,
             player_y,
             player_name_table_page: player_page,
-            frame_count: self.tick_count as u8,
+            frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
             scroll_x: scroll_state.viewport.scroll_x,
             scroll_y: scroll_state.viewport.scroll_y,
@@ -847,8 +877,16 @@ impl Sim {
             kraid_statue_status: self.kraid_statue_status,
             kraid_ridley_present: self.kraid_ridley_present,
             end_timer_high_byte: 255,
+            active_layout_page: self.room.active_page(),
+            other_layout: self.room.other_layout.as_ref(),
         };
-        if let Err(error) = self.enemies.load_room_records(records, pipes, &mut ctx) {
+        let result = if clear_existing {
+            self.enemies.load_room_records(records, pipes, &mut ctx)
+        } else {
+            self.enemies
+                .load_room_records_preserving_existing(records, pipes, &mut ctx)
+        };
+        if let Err(error) = result {
             panic!("阶段3房间敌人装载失败: {error:?}");
         }
         self.kraid_ridley_present = ctx.kraid_ridley_present;
@@ -899,7 +937,7 @@ impl Sim {
             .load_other_page(other_page, &other_doors, viewport.map_x, viewport.map_y);
         let enemy_records = self.room.other_enemies.clone();
         let pipe_records = self.room.other_pipe_bug_holes.clone();
-        self.load_records_into_pool(&enemy_records, &pipe_records);
+        self.load_records_into_pool(&enemy_records, &pipe_records, false);
         self.reload_elevator_if_idle();
         if let Some(player) = self.player.as_mut() {
             player.apply_deferred_horz_px();
@@ -969,7 +1007,7 @@ fn push_event(events: &mut Vec<GameEvent>, event: GameEvent) {
 mod tests {
     use super::*;
     use crate::room::RoomDoor;
-    use game_domain::{AreaId, DamageSource, PlayerAction, Position, ProjectileState};
+    use game_domain::{AreaId, DamageSource, Health, PlayerAction, Position, ProjectileState};
 
     fn require_sim() -> Sim {
         Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
@@ -1190,14 +1228,17 @@ mod tests {
             }
         }
         assert_eq!(
-            events_at.len(),
-            1,
-            "唯一事件应在 tick 351 发出: {events_at:?}"
-        );
-        assert_eq!(events_at[0].0, 351);
-        assert_eq!(
-            events_at[0].1,
-            vec![GameEvent::GameModeChanged { mode: Mode::Game }]
+            events_at,
+            vec![
+                (351, vec![GameEvent::GameModeChanged { mode: Mode::Game }]),
+                (
+                    352,
+                    vec![GameEvent::PlayerDamaged {
+                        health: Health { energy: 0 }
+                    }]
+                ),
+            ],
+            "进入 Game 的首帧先发模式事件，次帧由玩家创建前状态发 health 0 事件"
         );
         assert_eq!(sim.tick_count(), 400);
     }
@@ -1232,6 +1273,13 @@ mod tests {
                 assert_eq!(
                     events,
                     vec![GameEvent::GameModeChanged { mode: Mode::Game }]
+                );
+            } else if tick == 352 {
+                assert_eq!(
+                    events,
+                    vec![GameEvent::PlayerDamaged {
+                        health: Health { energy: 0 }
+                    }]
                 );
             } else {
                 assert!(events.is_empty(), "tick {tick} 不应产生事件: {events:?}");
@@ -1279,6 +1327,12 @@ mod tests {
             events_at,
             vec![
                 (351, vec![GameEvent::GameModeChanged { mode: Mode::Game }]),
+                (
+                    352,
+                    vec![GameEvent::PlayerDamaged {
+                        health: Health { energy: 0 }
+                    }]
+                ),
                 (900, vec![GameEvent::PlayerJumped]),
                 (
                     950,
@@ -1477,7 +1531,7 @@ mod tests {
         let first = run();
         let second = run();
         assert_eq!(first, second);
-        assert_eq!(first.0.len(), 3);
+        assert_eq!(first.0.len(), 4);
     }
 
     #[test]
@@ -1865,15 +1919,16 @@ mod tests {
         assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[5].x), (188, 92));
 
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.enemy_slots()[5].status, 2, "f802 槽5应转 Active");
+        assert_eq!(sim.enemy_slots()[4].status, 2, "f802 槽4应转 Active");
+        assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[4].y), (188, 40));
+        assert_eq!(sim.enemy_slots()[5].status, 1, "f802 槽5仍 Resting");
         assert_eq!((sim.enemy_slots()[5].x, sim.enemy_slots()[5].y), (92, 40));
-        assert_eq!(sim.enemy_slots()[4].status, 1, "f802 槽4仍 Resting");
 
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.enemy_slots()[4].status, 2, "f803 槽4应转 Active");
-        assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[4].y), (188, 40));
+        assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[4].y), (189, 40));
         assert_eq!(sim.enemy_slots()[5].status, 2);
-        assert_eq!((sim.enemy_slots()[5].x, sim.enemy_slots()[5].y), (93, 40));
+        assert_eq!((sim.enemy_slots()[5].x, sim.enemy_slots()[5].y), (92, 40));
     }
 
     #[test]
@@ -1950,7 +2005,8 @@ mod tests {
             let _ = tick_with(&mut sim, Buttons::none());
         }
         assert_eq!(sim.room_state().room, 20);
-        // room20 记录：槽 2/4/5 为 type4 Skree（Resting），槽 0/1/3 空。
+        // 滚屏进房 LoadEnemy 只填空闲槽：room20 的记录槽 2 装入 Skree；
+        // 槽 4/5 被 room9 Crawler 占用且可见，保留旧敌；空槽 1 的 En 本体残留保留。
         let slots = sim.enemy_slots();
         assert_eq!(slots[2].status, 1);
         assert_eq!(slots[2].enemy_type, 4);
@@ -1958,39 +2014,17 @@ mod tests {
             (slots[2].x, slots[2].y, slots[2].name_table_page),
             (140, 56, 1)
         );
-        assert_eq!(sim.enemy_slots()[4].status, 1);
-        assert_eq!(sim.enemy_slots()[4].enemy_type, 4);
-        assert_eq!(
-            (
-                sim.enemy_slots()[4].x,
-                sim.enemy_slots()[4].y,
-                sim.enemy_slots()[4].name_table_page
-            ),
-            (236, 40, 1)
-        );
-        assert_eq!(sim.enemy_slots()[5].status, 1);
-        assert_eq!(sim.enemy_slots()[5].enemy_type, 4);
-        assert_eq!(
-            (
-                sim.enemy_slots()[5].x,
-                sim.enemy_slots()[5].y,
-                sim.enemy_slots()[5].name_table_page
-            ),
-            (76, 24, 1)
-        );
-        assert_eq!(sim.enemy_slots()[0].status, 0);
-        assert_eq!(sim.enemy_slots()[1].status, 0);
-        assert_eq!(sim.enemy_slots()[3].status, 0);
-        assert!(
-            sim.enemy_pipe_bug_holes()
-                .iter()
-                .all(|pipe| pipe.status == 255),
-            "room20 无 pipe 记录，槽应全为空"
-        );
-        assert_eq!(sim.enemy_slots()[1].x, 99, "En 本体残留保留");
-        assert_eq!(sim.enemy_slots()[1].y, 77);
-        assert_eq!(sim.enemy_slots()[1].speed_x, 37);
-        assert_eq!(sim.enemy_slots()[1].health, 9);
+        assert_eq!(slots[4].status, 2);
+        assert_eq!(slots[4].enemy_type, 5);
+        assert_eq!(slots[5].status, 2);
+        assert_eq!(slots[5].enemy_type, 5);
+        assert_eq!(slots[0].status, 0);
+        assert_eq!(slots[1].status, 0);
+        assert_eq!(slots[3].status, 0);
+        assert_eq!(slots[1].x, 99);
+        assert_eq!(slots[1].y, 77);
+        assert_eq!(slots[1].speed_x, 37);
+        assert_eq!(slots[1].health, 9);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 18);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 3);
         assert_eq!(sim.enemy_pool().pickup_energy_qty_max, 85);
@@ -2200,5 +2234,4 @@ mod tests {
             .collect();
         assert_eq!(killed, vec![4, 5]);
     }
-
 }

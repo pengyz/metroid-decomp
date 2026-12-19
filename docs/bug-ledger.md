@@ -161,3 +161,21 @@
   Pickup/type/timer 覆盖，直接进入 Tourian 配额复位；原版此时 `Temp00`（L968B 缓存）
   未刷新，大能量门读 stale 值。Tourian 区不存在小Boss，该组合不可达；新内核按
   `Temp00 = 0` 做确定性处理，仅在 Tourian 小Boss 组合下记录此近似。
+
+## BUG-095：原版 SamusInit 误写 PipeBugHoles.1.y 为 $FF（槽位初始化错位）
+
+- 现象：`SamusInit` 初始化 `PipeBugHoles` 四槽时，用 `ldx #$FF` 依次写
+  `PipeBugHoles.0.status`、`PipeBugHoles.1.status`、`PipeBugHoles.1.y`、
+  `PipeBugHoles.2.status`。代码自带注释（BUG! ... should be PipeBugHoles.2.status
+  and PipeBugHoles.3.status）表明第 3 个 `stx` 本应写 `PipeBugHoles.3.status`，
+  却写成了 `PipeBugHoles.1.y`。
+- 定性：原版 1986 ROM 的初始化笔误；非新内核引入。
+- 复现：`refs/m1disasm/SRC/prg7_engine.asm:1983-1991`（`ldx #$00; stx SamusInvincibleDelay;
+  dex; stx PipeBugHoles.0.status; stx PipeBugHoles.1.status; stx PipeBugHoles.1.y;
+  stx PipeBugHoles.2.status`）。
+- 影响：槽 1 的 y 被固定写成 $FF（255），CreatePipeBugHole/`PipeBugHoles` 碰撞后
+  以槽 1 为目标时读取 y=255；槽 3 的 status 保留 RAM 原值（新内核初始为 0）。
+- 处理：Stage A 保真登记（D4），新内核在玩家创建处（`crates/game-sim/src/sim.rs`）
+  设 `pipe_bug_holes[1].y = 255` 并保留槽 3 status=0 现状；代码处引用 BUG-095。
+  Stage B 若修复初始化笔误，应改为清 `.2.status`/`.3.status` 而让槽 1 y 保持 0。
+- 登记：2026-12-19 / stage3 Task9

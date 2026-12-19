@@ -206,13 +206,8 @@ pub fn resolve_collisions(
                 door_x,
                 normalized_name_table_page(door.page, ctx.name_table_control),
             );
-            let collision = check_collision_of_slots(
-                door_slot,
-                samus,
-                player_radius_y,
-                HALF_WIDTH,
-                scroll_dir,
-            );
+            let collision =
+                check_collision_of_slots(door_slot, samus, player_radius_y, HALF_WIDTH, scroll_dir);
             if !collision.no_overlap {
                 pending.add_door(collision.dist_hi);
             }
@@ -285,7 +280,8 @@ pub fn resolve_collisions(
             continue;
         }
         let enemy_type = pool.enemies[slot_id].enemy_type;
-        let l968b = assets::rom_table_968b(crate::enemies::common::area_rom_window(area), enemy_type);
+        let l968b =
+            assets::rom_table_968b(crate::enemies::common::area_rom_window(area), enemy_type);
         if enemy_type & 128 == 0 && l968b & 16 != 0 {
             continue;
         }
@@ -388,7 +384,10 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef { tile: 0, palette: 0 },
+                    tile: TileRef {
+                        tile: 0,
+                        palette: 0
+                    },
                     passable: true,
                 };
                 64 * 64
@@ -419,6 +418,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 
@@ -474,11 +475,22 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         // X=Enemy, Y=Samus, dx=-4 => dist_hi=5, dist_hi^3=6。
         assert_eq!(pool.enemies[0].is_hit, 6);
         assert_eq!(pool.enemies[0].weapon_action, 0);
-        assert_eq!(pool.enemies[0].status, 2, "collision must not React in place");
+        assert_eq!(
+            pool.enemies[0].status, 2,
+            "collision must not React in place"
+        );
         assert_eq!(player.health.energy, 220);
         assert_eq!(player.invulnerable_frames, 50);
         assert_eq!(
@@ -502,7 +514,15 @@ mod tests {
         let mut player = screw_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         assert_eq!(pool.enemies[0].status, STATUS_FROZEN);
         assert_eq!(pool.enemies[0].weapon_action, WEAPON_ACTION_SCREW_ATTACK);
         assert_eq!(pool.enemies[0].is_hit, 6 | (6 << 3));
@@ -525,7 +545,15 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 20, y: 20 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         // X=Enemy, Y=Projectile: dx=-4 => dist_hi=5 => (5^3)<<3 = 48。
         assert_eq!(pool.enemies[1].weapon_action, WEAPON_ACTION_NORMAL_BEAM);
         assert_eq!(pool.enemies[1].is_hit, 48);
@@ -549,7 +577,15 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         // X=Samus, Y=Projectile: dx=128-132<0 => dist_hi=5。
         assert_eq!(pool.enemy_projectiles[0].is_hit, 5);
         assert_eq!(player.health.energy, 220);
@@ -577,9 +613,20 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         assert_eq!(player.health.energy, 220);
-        assert_eq!(pool.mellows[2].is_hit, 0, "non-screw Mellow contact only hurts Samus");
+        assert_eq!(
+            pool.mellows[2].is_hit, 0,
+            "non-screw Mellow contact only hurts Samus"
+        );
         assert_eq!(pool.mellows[2].status, 2);
 
         // 第二帧：玩家远离 Samus，只验证 Mellow × 玩家弹。
@@ -622,7 +669,15 @@ mod tests {
         let mut player = Player::new_ready();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
-        resolve_collisions(&ctx, &mut pool, &mut weapons, &doors(), &mut player, &mut events).unwrap();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
         assert_eq!(player.health.energy, 300);
         assert_eq!(player.invulnerable_frames, 50);
         assert!(events.is_empty());
@@ -654,7 +709,10 @@ mod tests {
             &mut events,
         )
         .unwrap();
-        assert_eq!(player.health.energy, 220, "same-frame hits deduct one area damage");
+        assert_eq!(
+            player.health.energy, 220,
+            "same-frame hits deduct one area damage"
+        );
         assert_eq!(player.invulnerable_frames, 50);
         assert_eq!(
             events,
@@ -690,7 +748,10 @@ mod tests {
             &mut events,
         )
         .unwrap();
-        assert_eq!(player.health.energy, 300, "bomb collision clears HealthChange");
+        assert_eq!(
+            player.health.energy, 300,
+            "bomb collision clears HealthChange"
+        );
         assert_eq!(player.invulnerable_frames, 50);
         assert_eq!(player.knockback_dir, None, "same x => vertical knockback");
         assert!(!player.knockback_flicker);

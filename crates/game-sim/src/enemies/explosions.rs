@@ -3,9 +3,16 @@
 use super::animation::advance_explosion_animation;
 use super::movement::apply_speed_to_position_parts;
 use super::state::{EnemyExplosionSlot, EnemyRunError, EnemySlot, ENEMY_EXPLOSION_SLOT_COUNT};
+use super::visibility::is_object_visible;
 use super::{EnemyFrameContext, EnemyPool};
 
 const EXPLOSION_MOVEMENT_TABLE: [u8; 8] = [0, 0, 12, 28, 16, 240, 240, 8];
+/// `DrawEnemy` 写 `EnExplosion.data05` 的可见位（bit1）。
+const VISIBILITY_BIT: u8 = 2;
+/// `DrawEnemy` 先清 bit1、再按 IsObjectVisible 置位（`and #$FD`）。
+const VISIBILITY_CLEAR_MASK: u8 = !VISIBILITY_BIT;
+/// `_id_FrameNone`：空帧时 DrawEnemy 走 ClearObjectCntrl，不写可见位。
+const FRAME_NONE: u8 = 247;
 
 fn update_one(
     area: u8,
@@ -47,6 +54,20 @@ fn update_one(
         }
     }
     let _ = advance_explosion_animation(area, slot, 3, slot_id)?;
+    if slot.anim_frame != FRAME_NONE {
+        let visible = is_object_visible(
+            slot.x,
+            slot.y,
+            slot.radius_x,
+            slot.name_table_page,
+            ctx.name_table_control,
+            ctx.scroll_direction,
+            ctx.scroll_x,
+            ctx.scroll_y,
+        );
+        let visible_bit = if visible { VISIBILITY_BIT } else { 0 };
+        slot.sprite_control = (slot.sprite_control & VISIBILITY_CLEAR_MASK) | visible_bit;
+    }
     Ok(())
 }
 
@@ -106,6 +127,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 
@@ -182,6 +205,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         };
         let mut pool = EnemyPool::new();
         pool.explosions[0].status = 1;
@@ -206,5 +231,27 @@ mod tests {
         pool.explosions[3].delay = 1;
         update_enemy_explosions(&mut pool, &ctx).unwrap();
         assert_eq!(pool.explosions[3].delay, 1);
+    }
+
+    #[test]
+    fn visible_bit_tracks_is_object_visible_and_preserves_other_bits() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut pool = EnemyPool::new();
+        pool.explosions[0].status = 1;
+        pool.explosions[0].delay = 10;
+        pool.explosions[0].x = 100;
+        pool.explosions[0].y = 50;
+        pool.explosions[0].radius_x = 8;
+        pool.explosions[0].sprite_control = 64;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].sprite_control, 66);
+        pool.explosions[0].delay = 10;
+        pool.explosions[0].x = 0;
+        pool.explosions[0].sprite_control = 66;
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.explosions[0].sprite_control, 64);
     }
 }

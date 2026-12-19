@@ -1,0 +1,7 @@
+# 阶段 2 S3 s3-skree-mellow：room20 Skree 下落/爆体 4 弹与 Samus 受击（Mellow 不可达记为缺口）
+name s3-skree-mellow
+frames 1100
+snapshot none
+press 310 start
+press 350 start
+hold 802-999 right

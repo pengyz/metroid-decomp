@@ -507,6 +507,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 

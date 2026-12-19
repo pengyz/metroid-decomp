@@ -35,7 +35,10 @@ const PICKUP_TYPE_TABLE: [u8; 8] = [128, 129, 137, 128, 129, 137, 129, 137];
 const AREA_ROM_WINDOWS: [usize; 5] = [1, 2, 4, 3, 5];
 
 pub(crate) fn area_rom_window(area: u8) -> usize {
-    AREA_ROM_WINDOWS.get(usize::from(area)).copied().unwrap_or(1)
+    AREA_ROM_WINDOWS
+        .get(usize::from(area))
+        .copied()
+        .unwrap_or(1)
 }
 
 fn enemy_type_is_metroid(area: u8, enemy_type: u8) -> bool {
@@ -72,8 +75,7 @@ fn draw_enemy_state(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>)
         }
     }
     if length > 2 {
-        if let (Some(&radius_y), Some(&radius_x)) =
-            (frames.get(offset + 1), frames.get(offset + 2))
+        if let (Some(&radius_y), Some(&radius_x)) = (frames.get(offset + 1), frames.get(offset + 2))
         {
             slot.radius_y = radius_y;
             slot.radius_x = radius_x;
@@ -322,7 +324,11 @@ pub fn explode_enemy(
     }
     if let Some(index) = pool.explosions.iter().position(|slot| slot.status == 0) {
         let anim = assets::explosion_anim(area);
-        let quantity = if special_attributes_entry & 64 != 0 { 3 } else { 0 };
+        let quantity = if special_attributes_entry & 64 != 0 {
+            3
+        } else {
+            0
+        };
         let (y, x, page) = {
             let slot = &pool.enemies[slot_id];
             (slot.y, slot.x, slot.name_table_page)
@@ -814,6 +820,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 
@@ -982,7 +990,10 @@ mod tests {
         pool.enemies[0] = slot;
         let mut player = crate::player::Player::new_ready();
         super::no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
-        assert!(!pool.enemies[0].behavior.visible, "offscreen clears visibility");
+        assert!(
+            !pool.enemies[0].behavior.visible,
+            "offscreen clears visibility"
+        );
         assert_eq!(pool.enemies[0].is_hit, 0);
         pool.enemies[0].behavior = EnemyBehavior {
             visible: true,
@@ -991,7 +1002,10 @@ mod tests {
         pool.enemies[0].anim_frame = 247;
         pool.enemies[0].is_hit = 3;
         super::no_move_no_anim(&mut pool, 0, &c, &mut player, false).unwrap();
-        assert!(pool.enemies[0].behavior.visible, "247 keeps visibility untouched");
+        assert!(
+            pool.enemies[0].behavior.visible,
+            "247 keeps visibility untouched"
+        );
         assert_eq!(pool.enemies[0].is_hit, 0);
     }
 
@@ -1286,9 +1300,7 @@ mod tests {
     fn non_metroid_type(area: u8) -> u8 {
         let facing = assets::enemy_facing(area);
         (0..64u8)
-            .find(|&t| {
-                facing[usize::from(t)] & 16 == 0 && !(area == 3 && (t == 2 || t == 4))
-            })
+            .find(|&t| facing[usize::from(t)] & 16 == 0 && !(area == 3 && (t == 2 || t == 4)))
             .expect("test area needs a non-metroid type")
     }
 
@@ -1446,8 +1458,8 @@ mod tests {
         react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
         assert_eq!(pool.enemies[0].status, STATUS_EXPLODE);
         let facing = pool.enemies[0].behavior.facing();
-        let expected = assets::enemy_death_anim(2)
-            [(((ty & 31) as usize) << 1 | usize::from(facing)) & 31];
+        let expected =
+            assets::enemy_death_anim(2)[(((ty & 31) as usize) << 1 | usize::from(facing)) & 31];
         assert_eq!(pool.enemies[0].anim_index, expected);
         assert_eq!(pool.enemies[0].reset_anim_index, expected);
         assert_eq!(pool.enemies[0].anim_delay, 0);
@@ -1519,8 +1531,7 @@ mod tests {
         let bad = (0..64u8)
             .find(|&t| {
                 let facing = assets::enemy_facing(2);
-                facing[usize::from(t)] & 16 == 0
-                    && assets::rom_table_968b(rom_window, t) & 1 == 0
+                facing[usize::from(t)] & 16 == 0 && assets::rom_table_968b(rom_window, t) & 1 == 0
             })
             .expect("area needs a non-metroid type without l968b bit0");
         task6_slot(&mut pool, 0, 2, bad, 0);

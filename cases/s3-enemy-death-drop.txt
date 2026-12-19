@@ -1,0 +1,9 @@
+# 阶段 2 S3 s3-enemy-death-drop：room19 Crawler 击杀后进入 Pickup 状态/倒计时（不触碰 Pickup 槽）
+name s3-enemy-death-drop
+frames 1300
+snapshot none
+press 310 start
+press 350 start
+hold 802-1199 right
+press 1202 b
+press 1230 b

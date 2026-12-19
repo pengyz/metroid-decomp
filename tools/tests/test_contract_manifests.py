@@ -237,7 +237,7 @@ def test_repo_s2_fields_and_scenarios_are_declared():
         assert field["evidence"]
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
-    assert len(scenarios) == 25
+    assert len(scenarios) == 29
     for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
         sc = scenarios[sid]
         assert sc["tier"] == "T2"
@@ -248,6 +248,24 @@ def test_repo_s2_fields_and_scenarios_are_declared():
     assert "world.door_entry_status" in scenarios["s2-s2-door"]["observe_fields"]
     assert "world.door_scroll_status" in scenarios["s2-s2-door"]["observe_fields"]
     assert "world.scroll_x" in scenarios["s2-s2-scroll"]["observe_fields"]
+    s3_fields = {
+        "flow.mode", "player.health", "player.position_x", "player.position_y",
+        "player.action", "world.area", "world.room",
+        "enemy.slots", "enemy.projectile_slots", "enemy.explosions",
+        "enemy.skree_projectiles", "enemy.mellows", "enemy.pipe_bug_holes",
+    }
+    for sid in ("s3-enemy-activate-kill", "s3-enemy-death-drop",
+                "s3-enemy-touch-damage", "s3-skree-mellow"):
+        sc = scenarios[sid]
+        assert sc["tier"] == "T2"
+        assert sc["input"]["kind"] == "scenario_case"
+        assert not sc.get("provisions") and not sc.get("fixtures")
+        assert sc["checkpoints"]
+        assert s3_fields <= set(sc["observe_fields"])
+    assert scenarios["s3-enemy-touch-damage"]["observe_events"] == ["player_damaged"]
+    assert scenarios["s3-skree-mellow"]["observe_events"] == ["player_damaged"]
+    assert scenarios["s3-enemy-activate-kill"]["observe_events"] == []
+    assert scenarios["s3-enemy-death-drop"]["observe_events"] == []
 
 
 def test_run_cli_check_and_list_exit_codes(tmp_path):

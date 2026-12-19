@@ -1,0 +1,11 @@
+# 阶段 2 S3 s3-enemy-touch-damage：沿 s2-s2-door 路线进入 room24，继续向右接触 Crawler
+name s3-enemy-touch-damage
+frames 1900
+snapshot none
+press 310 start
+press 350 start
+hold 802-1170 right
+hold 1172-1215 a
+hold 1204-1215 right
+hold 1230-1890 right
+press 1280 b

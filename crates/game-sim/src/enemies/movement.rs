@@ -117,9 +117,13 @@ fn horizontal_span_rows(y: u8, ry: u8) -> (u8, u32) {
     (top, n)
 }
 
-fn collision_point_ok(ctx: &EnemyFrameContext<'_>, row: u8, col: u8) -> bool {
-    ctx.layout
-        .is_passable(u16::from(col >> 3), u16::from(row >> 3))
+fn collision_point_ok(ctx: &EnemyFrameContext<'_>, row: u8, col: u8, page: u8) -> bool {
+    let layout = if page & 1 == ctx.active_layout_page & 1 {
+        ctx.layout
+    } else {
+        ctx.other_layout.unwrap_or(ctx.layout)
+    };
+    layout.is_passable(u16::from(col >> 3), u16::from(row >> 3))
 }
 
 fn check_vertical(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>, dist_y: u8) -> bool {
@@ -136,8 +140,7 @@ fn check_vertical(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>, dist_y: u8) -> 
     let (_left, n) = vertical_span_cols(slot.x, slot.radius_x);
     let (mut col, mut hi_eff) = first_bg_point_x(slot.x, slot.radius_x, name_table_page_0, sd);
     for i in 0..n {
-        let _ = hi_eff;
-        if !collision_point_ok(ctx, row, col) {
+        if !collision_point_ok(ctx, row, col, hi_eff) {
             return false;
         }
         if i + 1 < n {
@@ -164,8 +167,7 @@ fn check_horizontal(slot: &EnemySlot, ctx: &EnemyFrameContext<'_>, dist_x: u8) -
     let (mut row, mut hi_eff) = first_bg_point_y(slot.y, slot.radius_y, name_table_page_0, sd);
     let (_top, n) = horizontal_span_rows(slot.y, slot.radius_y);
     for i in 0..n {
-        let _ = hi_eff;
-        if !collision_point_ok(ctx, row, col) {
+        if !collision_point_ok(ctx, row, col, hi_eff) {
             return false;
         }
         if i + 1 < n {
@@ -847,6 +849,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 
@@ -1280,5 +1284,27 @@ mod tests {
         slot.radius_y = 5;
         assert!(enemy_check_move_right(&slot, &c), "非块界时直接无碰撞");
         c.scroll_direction = ScrollDirection::Right;
+    }
+
+    #[test]
+    fn collision_selects_layout_by_slot_name_table_page() {
+        let active = layout();
+        let mut other = layout();
+        for cell in &mut other.cells {
+            cell.passable = false;
+        }
+        let mut rng = RngState::new();
+        let mut c = ctx(&active, &mut rng);
+        c.active_layout_page = 0;
+        c.other_layout = Some(&other);
+        let mut slot = EnemySlot::default();
+        slot.x = 200;
+        slot.y = 97;
+        slot.radius_x = 8;
+        slot.radius_y = 8;
+        slot.name_table_page = 1;
+        assert!(!enemy_check_move_left(&slot, &c), "异页探针读 other_layout");
+        slot.name_table_page = 0;
+        assert!(enemy_check_move_left(&slot, &c), "同页探针读 active layout");
     }
 }

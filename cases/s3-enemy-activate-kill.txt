@@ -1,0 +1,9 @@
+# 阶段 2 S3 s3-enemy-activate-kill：room19 Crawler 激活与 regular beam 击杀（SkipChunky，无 enemy_killed）
+name s3-enemy-activate-kill
+frames 1260
+snapshot none
+press 310 start
+press 350 start
+hold 802-1199 right
+press 1202 b
+press 1232 b

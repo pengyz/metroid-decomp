@@ -123,7 +123,7 @@ impl EnemyPool {
         Ok(())
     }
 
-    /// 进房按记录集重建全部敌人池（房间切换/换区共用路径）。
+    /// 进房按记录集重建全部敌人池（换区/游戏开始，对应 DestroyEnemies 路径）。
     pub fn load_room_records(
         &mut self,
         enemies: &[crate::room::RoomEnemyRecord],
@@ -131,6 +131,43 @@ impl EnemyPool {
         ctx: &mut EnemyFrameContext<'_>,
     ) -> Result<(), EnemyRunError> {
         self.clear_for_room();
+        self.load_enemy_records(enemies, ctx)?;
+        for record in pipe_bug_holes {
+            self.spawn_pipe_bug_hole(record, ctx);
+        }
+        Ok(())
+    }
+
+    /// `DeleteOffscreenRoomSprites`（`07:EC9B`）中敌人/派生池部分：
+    /// 即将进入视野的名表（`nt=(PPCTRL^ScrollDir)&1`）上不可见的旧对象清除。
+    /// 只清状态并保留槽内残留，对应原版 `status←0`/`$FF` 写入。
+    pub fn delete_offscreen_room_sprites(&mut self, target_name_table: u8) {
+        for slot in &mut self.enemies {
+            if (target_name_table ^ slot.name_table_page) & 1 == 0 && !slot.behavior.visible {
+                slot.status = 0;
+            }
+        }
+        for mellow in &mut self.mellows {
+            if (target_name_table ^ mellow.name_table_page) & 1 == 0 {
+                mellow.status = 0;
+            }
+        }
+        for hole in &mut self.pipe_bug_holes {
+            if (target_name_table ^ hole.name_table_page) & 1 == 0 {
+                hole.status = 255;
+            }
+        }
+    }
+
+    /// 滚屏进房只把记录装入空闲槽位；已占用（status!=0 且 visible）的敌人保留。
+    pub fn load_room_records_preserving_existing(
+        &mut self,
+        enemies: &[crate::room::RoomEnemyRecord],
+        pipe_bug_holes: &[RoomPipeBugHoleRecord],
+        ctx: &mut EnemyFrameContext<'_>,
+    ) -> Result<(), EnemyRunError> {
+        let target_name_table = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
+        self.delete_offscreen_room_sprites(target_name_table);
         self.load_enemy_records(enemies, ctx)?;
         for record in pipe_bug_holes {
             self.spawn_pipe_bug_hole(record, ctx);
@@ -227,6 +264,8 @@ mod tests {
             kraid_statue_status: 0,
             kraid_ridley_present: false,
             end_timer_high_byte: 255,
+            active_layout_page: 0,
+            other_layout: None,
         }
     }
 

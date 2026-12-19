@@ -934,6 +934,185 @@
       "tier": "T2",
       "title": "阶段 2 S2 真实蓝门过渡",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        900,
+        1200,
+        1202,
+        1203,
+        1213,
+        1232,
+        1233,
+        1260
+      ],
+      "id": "s3-enemy-activate-kill",
+      "input": {
+        "end_frame": 1260,
+        "file": "cases/s3-enemy-activate-kill.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S3 契约场景（Task 9）：room19 Crawler 槽生成、f802 起激活、两次 regular beam 击杀；regular-beam SkipChunky 死亡不经 Explode，不要求 enemy_killed。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "enemy.slots",
+        "enemy.projectile_slots",
+        "enemy.explosions",
+        "enemy.skree_projectiles",
+        "enemy.mellows",
+        "enemy.pipe_bug_holes"
+      ],
+      "profile": "fidelity",
+      "purpose": "room19 Crawler 槽生成/激活/移动与两次 regular beam 命中（Hurt→SkipChunky NoEnemy）",
+      "tier": "T2",
+      "title": "阶段 2 S3 Crawler 激活与 regular beam 击杀",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        900,
+        1200,
+        1203,
+        1213,
+        1230,
+        1231,
+        1240,
+        1300
+      ],
+      "id": "s3-enemy-death-drop",
+      "input": {
+        "end_frame": 1300,
+        "file": "cases/s3-enemy-death-drop.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S3 契约场景（Task 9）：room19 Crawler 击杀后进入 Pickup（status=5）并倒计时，S3 只观察状态/字段不触碰拾取奖励。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "enemy.slots",
+        "enemy.projectile_slots",
+        "enemy.explosions",
+        "enemy.skree_projectiles",
+        "enemy.mellows",
+        "enemy.pipe_bug_holes"
+      ],
+      "profile": "fidelity",
+      "purpose": "room19 Crawler 击杀后 CompleteDeath/Pickup 状态与倒计时（不触碰奖励）",
+      "tier": "T2",
+      "title": "阶段 2 S3 Crawler 击杀后 Pickup 掉落状态",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1200,
+        1300,
+        1400,
+        1500,
+        1600,
+        1700,
+        1718,
+        1719,
+        1750,
+        1768,
+        1769,
+        1800,
+        1900
+      ],
+      "id": "s3-enemy-touch-damage",
+      "input": {
+        "end_frame": 1900,
+        "file": "cases/s3-enemy-touch-damage.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S3 契约场景（Task 9）：沿 s2-s2-door 路线进入 room24 后继续向右，观察 Crawler 接触伤害与 player_damaged 事件；不触碰 Pickup。",
+      "observe_events": [
+        "player_damaged"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "enemy.slots",
+        "enemy.projectile_slots",
+        "enemy.explosions",
+        "enemy.skree_projectiles",
+        "enemy.mellows",
+        "enemy.pipe_bug_holes"
+      ],
+      "profile": "fidelity",
+      "purpose": "room24 Crawler 接触 Samus：AreaEnemyDamage、无敌帧/击退与方向位",
+      "tier": "T2",
+      "title": "阶段 2 S3 敌人接触 Samus 伤害",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1000,
+        1005,
+        1006,
+        1040,
+        1080,
+        1086,
+        1088,
+        1089,
+        1090,
+        1100
+      ],
+      "id": "s3-skree-mellow",
+      "input": {
+        "end_frame": 1100,
+        "file": "cases/s3-skree-mellow.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S3 契约场景（Task 9）：room20 Skree 下落/爆体 4 弹/命中 Samus；Mellow 不可达，记 T2 缺口。",
+      "observe_events": [
+        "player_damaged"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "world.area",
+        "world.room",
+        "enemy.slots",
+        "enemy.projectile_slots",
+        "enemy.explosions",
+        "enemy.skree_projectiles",
+        "enemy.mellows",
+        "enemy.pipe_bug_holes"
+      ],
+      "profile": "fidelity",
+      "purpose": "room20 Skree 激活下落、爆体 4 弹与 Samus 受击（Mellow 缺口登记）",
+      "tier": "T2",
+      "title": "阶段 2 S3 Skree 下落与爆体弹",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"
