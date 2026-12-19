@@ -120,14 +120,14 @@
 **Files:** `crates/game-sim/src/collision.rs`；`enemies/{common.rs,state.rs,ai.rs}` 增 React/死亡接口；`weapons.rs` 仅使用现有 `mark_enemy_hit` 接口；`player.rs` 不改变既有规则（复用 `apply_damage`）；`docs/bug-ledger.md` 增 Tourian 掉落重试 bug。
 
 **Task 6 接口:**
-- `pub fn resolve_collisions(..., &mut EnemyPool, &mut WeaponSystem, &mut Player, &mut Vec<GameEvent>, ...)`：Mellow 与玩家/玩家弹、门/玩家既有路径委托、6 敌槽 5→0 与玩家弹/敌接触、敌弹×玩家（已死跳过/螺丝直接返回不写 `$80`/非螺丝 AreaEnemyDamage）、炸弹/无敌帧；Skree 仍由 `update_skree_projectiles` 内处理，不在此重复。
-- `EnemyPool::react_to_player_projectiles(frame_count)` 在下一帧 Resting/Active/Frozen 开头执行（替换 Task2 stub）；`EnemyReactToSamusProjectile` 全部武器/冻结/伤害分支；`ExplodeEnemy`（含 regular-beam SkipChunky 后仍写 death anim/chunkyExplosionTimer/4 爆炸槽）；`EnemyCompleteDeath`（Tourian type2/4 直接移除、小 Boss LDD75、掉落入 Pickup、data0D=$60、RNG 1/16、配额、L968B bit0==1 大能量、Tourian 重试循环）；`UpdateEnemy_Pickup` 仅倒计时/移除/保留 isHit，不做接触奖励（S4）。
+- `pub fn resolve_collisions(ctx, &mut EnemyPool, &mut WeaponSystem, &DoorSystem, &mut Player, &mut Vec<GameEvent>)`：Mellow 与玩家/玩家弹、门/玩家（CollisionDetectionDoor 路径）、6 敌槽 5→0 与玩家弹/敌接触、敌弹×玩家（已死跳过/螺丝直接返回不写 `$80`/非螺丝 AreaEnemyDamage）、炸弹/无敌帧；Skree 仍由 `update_skree_projectiles` 内处理，不在此重复。命中按帧首快照累积、末尾一次结算（同帧多源伤害一次、炸弹取消待扣血并走击退）。
+- React 在 common::update_slot 的 Resting/Active/Frozen 开头内联执行（`common::react_to_player_projectile`）；`EnemyReactToSamusProjectile` 全部武器/冻结/伤害分支；`ExplodeEnemy`（含 regular-beam SkipChunky 后仍写 death anim/chunkyExplosionTimer/4 爆炸槽）；`EnemyCompleteDeath`（Tourian type2/4 直接移除、小 Boss LDD75、掉落入 Pickup、data0D=$60、RNG 1/16、配额、L968B bit0==1 大能量、Tourian 重试循环有界并在 BUG-094 登记）；`UpdateEnemy_Pickup` 仅倒计时/移除/保留 isHit，不做接触奖励（S4）。
 - `enemy_killed`: 在该帧 status 非 3→3（进入 Explode）时产生内部事件并映射 `GameEvent::EnemyKilled { enemy_type }`；不把 CompleteDeath 当该事件。
 - 明确不实现 `isHit&$24` 接触奖励；S3 T2 路线必须避免触碰 Pickup。
 
 **Task 6 步骤:**
-- [ ] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；Wave/Missile→Explode 路径与 `enemy_killed`（非3→3）事件映射（单测覆盖 T2 缺口）；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
-- [ ] 实现并在 `sim` 接入前用纯状态单测；Frozen 分支经 React 变为 Explode 时，按 asm 统一动画延迟来源（状态值为 3；当前 Task2 stub 不可达路径注释已标注）；`cargo test -p game-sim`；门禁；`v-stage3-task6` pass；提交并合并 master。
+- [x] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；Wave/Missile→Explode 路径与 `enemy_killed`（非3→3）事件映射（单测覆盖 T2 缺口）；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
+- [x] 实现并在 `sim` 接入前用纯状态单测；Frozen 分支经 React 变为 Explode 时，按 asm 统一动画延迟来源（状态值为 3；当前 Task2 stub 不可达路径注释已标注）；`cargo test -p game-sim`；门禁；`v-stage3-task6` pass；提交并合并 master（48340f9d + verifier 修复 48684616，`v-stage3-task6` 第二轮复核 pass）。
 
 ### Task 7: Sim 主循环相位、RNG 与房间加载接入
 
