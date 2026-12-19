@@ -166,9 +166,11 @@
 - `tools/contract/schema.py` 不需要新 provision 名；若有 schema 检查（字段名/类型/since）同步；`tools/tests/test_contract_*.py` 增新字段/事件/格式/越界用例。
 
 **Task 7 步骤:**
-- [ ] 分支 `wp4-task7-contract`；先写失败工具/Rust 测试：slug 解析与字段注册、derived 地址展开、`item.history` 空/非空/奇数字节/超长报错、slot 格式与空槽 255、`item_collected` modern 输出 total 与旧 detector 对照、同帧多个历史追加只一个事件；旧 29 场景 mapping/body 不变（除 header 版本变更）。
-- [ ] 实现；`python3 -m pytest tools/tests/test_contract_*.py -q`；`python3 tools/contract/run.py check`（或 gates 对应命令）；`cargo test --workspace`；`python3 gates/cli.py check`。
-- [ ] 独立 `v-stage4-task7` 复核（编码/地址边界/事件聚合/旧场景不回归）；pass 后提交 `feat(contract,platform): 阶段2 S4 Task7 契约字段与item_collected事件`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task7-contract`；先写失败工具/Rust 测试：slug 解析与字段注册、derived 地址展开、`item.history` 空/非空/奇数字节/超长报错、slot 格式与空槽 255、`item_collected` modern 输出 total 与旧 detector 对照、同帧多个历史追加只一个事件；旧 29 场景 mapping/body 不变（除 header 版本变更）。
+- [x] 实现；`python3 -m pytest tools/tests/test_contract_*.py -q`；`python3 tools/contract/run.py check`（或 gates 对应命令）；`cargo test --workspace`；`python3 gates/cli.py check`。
+- [x] 独立 `v-stage4-task7` 复核（编码/地址边界/事件聚合/旧场景不回归）；pass 后提交 `feat(contract,platform): 阶段2 S4 Task7 契约字段与item_collected事件`，ff-only 合并 master，删分支。
+
+**Task 7 读数与说明：** observation_map 32→35 字段（`player.energy_tanks`、`item.power_up_slots`、`item.history`，`since:"s4"`），mapping_version `c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c`；oracle `_power_up_slots`/`_item_history` 与 modern 双端编码一致（空槽 255；历史偶数计数、奇数字节/缺字节 fail-loud）；modern `supported_event` 新增 `item_collected`。pytest 128 passed；`run.py check` 35 字段/15 事件/29 场景；cargo test 2019（基线 2018→2019）；gates PASS=26；`v-stage4-task7` verdict=pass（无阻断）。旧 29 场景 manifests 未改字段声明/不改 body；capture/replay 读新 mapping_version。
 
 ### Task 8: S4 T2 场景与实测证据
 
