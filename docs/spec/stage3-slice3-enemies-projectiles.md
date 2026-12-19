@@ -175,6 +175,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
   - Metroid（Tourian red/green：EndTimer 自删、MaxSpeed red=2/green=4、health FF 无敌、吸附/伤害 1/4、5 次炸弹命中脱附与反向速度、冻结/导弹特殊规则）；
   - Rinka（Tourian：仅 Active 且 PreAI=Resting 首帧定速、向量归一化、30fps 门、越界自删、anim beat8）；
   - Tourian type2 的 `L9A27`: `lda #$01; jmp UpdateEnemyCommon_noMove`（`refs/m1disasm/SRC/prg3_tourian.asm:558-560`）；`noMove` 不读取 A，故等价于**恒走 noMove（无 Decide/PreAI 的专用 AI 入口）**，不能写成“anim1”或按注释推断 30 伤害；
+    > 【2026-12-19 更正（Task5）】`UpdateEnemyCommon@noMove`（`prg7_engine.asm:10835-10837`）先 `jsr UpdateEnemyAnim`，而 `UpdateEnemyAnim` 开头 `sta animDelay,x` 使用调用方 A（`prg7_engine.asm:6661-6682`）；故 `L9A27` 的 `lda #$01` 实为把动画节拍设为 1。`noMove` 只不读 A 作额外的尾件判定/不决定 tail，但会消费 A 作动画 delay；等价语义=`noMove(delay=1)`（无 Decide/PreAI）。
   - RemoveEnemy/Rts95CB/Null 的三语义及所有区的 `RemoveEnemy` 项。
 - Mellow/Memu（特殊物品类型 3 生成，4 槽 8 字节 + handler `$F0`）：Resting/Active/Explode 三态、触 Samus/玩家弹反应、水平距离<0x10 转 Active、`AttackSamus` 中 `attackState<2` 时 x 速度=±1、y 速度=+4（bit1 清）或 -3（bit1 置），`attackTimer` 到 `$50`(80) 才回 Resting，上下边界反弹（顶部 y<0x20 强制 y+2；底部 y>=0x80 强制 y-2；0x20<=y<0x80 不强制），独立绘制/命中；S3 计划必须包含它（旧核心未实现，不能隐含跳过）。
 - Kraid、Ridley、MotherBrain、Zebetite 的 Boss 状态机/攻击/生成与 Tourian Rinka spawner/EndTimer 的完整脚本留 S5；但 S3 的 `EnemyKind` 分派/数据结构必须预留且在这些类型出现时 fail-loud 报告“S5 未实现”，而不是把其 AI 当普通敌人运行。
@@ -244,6 +245,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 ## 10. 参考与待验证项（实施前必须消除）
 
 - `L9A27` 已按 asm 确认为 `lda #1; jmp noMove`（A 被 noMove 忽略），无 Decide/PreAI；不得再按注释推断伤害。
+  > 【2026-12-19 更正（Task5）】上句“A 被 noMove 忽略”不准确：`noMove` 经 `UpdateEnemyAnim`（`07:E094`）将 A 写入 `animDelay`，故 `L9A27` 等价=noMove(delay=1)、无 Decide/PreAI。
 - Rinka spawner、EndTimer、RidleyFireball、Kraid/Ridley/MotherBrain 具体入口需 S5 规格处理；S3 只能保留接口/边界，不能误报完成。
 - `Mellow/Memu`、`SkreeProjectile`、`PipeBugHole`、爆炸槽旧核心可能无完整等价实现，需以 `prg7_engine.asm` 为主证据补齐；池地址/字段偏移见 §8。
 - 场景路线可达性（Norfair/Tourian 长路线）与 S3 T2 输入文件在实施计划 Task 中实测后回填；不得把未实测的 frame/field 值写成“已验证”。

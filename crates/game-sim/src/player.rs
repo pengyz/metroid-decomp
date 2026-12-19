@@ -921,6 +921,52 @@ impl Player {
         }
     }
 
+    /// 直接按 BCD 扣血（`SubtractHealth` 的 Metroid 吸附伤害路径）：不检查无敌帧、不设置
+    /// 击退与无敌字段，但保留死亡判定、Varia 半伤与事件语义。
+    pub fn apply_direct_health_change_bcd(&mut self, amount_bcd: u16) -> Vec<PlayerEvent> {
+        let mut events = Vec::new();
+        if self.action.is_dead_like() || amount_bcd == 0 {
+            return events;
+        }
+        let old_energy = self.health.energy;
+        let old_bcd = energy_to_bcd(old_energy);
+        let (h0, h1) = (old_bcd as u8, (old_bcd >> 8) as u8);
+        let mut lo = amount_bcd as u8;
+        let mut hi = (amount_bcd >> 8) as u8;
+        if self.abilities.has(AbilitySet::VARIA_SUIT) {
+            let carry = hi & 1 != 0;
+            lo >>= 1;
+            hi >>= 1;
+            if carry {
+                lo = 79u8.wrapping_add(lo).wrapping_add(1);
+            }
+        }
+        let (r0, borrow0) = bcd_sub(h0, lo);
+        let (r1, borrow1) = bcd_sub(h1, hi.wrapping_add(u8::from(borrow0)));
+        let zero_health = (r0 & 240) == 0 && r1 == 0;
+        let dead = zero_health || borrow1;
+        if dead {
+            self.health.energy = 0;
+            self.action = PlayerAction::Dead;
+            self.death_frame_counter = 0;
+            self.death_complete = false;
+            if old_energy > 0 {
+                events.push(PlayerEvent::Damaged {
+                    health: Health { energy: 0 },
+                });
+            }
+            events.push(PlayerEvent::Died);
+        } else {
+            let result_bcd = u16::from_le_bytes([r0, r1]);
+            self.health.energy = bcd_to_energy(result_bcd);
+            self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+            events.push(PlayerEvent::Damaged {
+                health: self.health,
+            });
+        }
+        events
+    }
+
     /// 受击入口：BCD 扣血、无敌/击退/闪烁字段、判死（`R-DM`/`R-DT`）。
     pub fn apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
@@ -2591,6 +2637,30 @@ mod tests {
             },
         );
         assert_eq!(tick.place_bomb, None);
+    }
+
+    #[test]
+    fn direct_health_change_ignores_invulnerability_but_keeps_varia_and_death() {
+        let mut p = Player::new_ready();
+        p.invulnerable_frames = 50;
+        p.health.energy = 300;
+        let events = p.apply_direct_health_change_bcd(4);
+        assert_eq!(p.health.energy, 296);
+        assert_eq!(p.invulnerable_frames, 50);
+        assert_eq!(events, vec![PlayerEvent::Damaged { health: p.health }]);
+
+        let mut varia = Player::new_ready();
+        varia.abilities = AbilitySet::empty().with(AbilitySet::VARIA_SUIT);
+        varia.health.energy = 300;
+        let _ = varia.apply_direct_health_change_bcd(4);
+        assert_eq!(varia.health.energy, 298);
+
+        let mut dead = Player::new_ready();
+        dead.health.energy = 3;
+        let events = dead.apply_direct_health_change_bcd(4);
+        assert_eq!(dead.action, PlayerAction::Dead);
+        assert_eq!(dead.health.energy, 0);
+        assert!(events.contains(&PlayerEvent::Died));
     }
 
     #[test]

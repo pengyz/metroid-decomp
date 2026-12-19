@@ -5,6 +5,7 @@ use game_data::assets;
 use game_data::enemy::{enemy_ai, EnemyAi};
 
 use super::animation::{facing_from_data05, init_active_anim_index, init_resting_anim_index};
+use super::family_b;
 use super::movement::{
     apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration,
     delta_y_from_acceleration, enemy_move_one_pixel_down, enemy_move_one_pixel_left,
@@ -12,6 +13,7 @@ use super::movement::{
 };
 use super::state::{EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
+use crate::player::Player;
 
 /// AI 执行完后进入哪条公共尾件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,6 +366,7 @@ fn squeept(
 }
 
 /// 按 `area` 与槽 `enemy_type` 分派一次 AI。未实现分支返回 `AiMissing`。
+#[allow(clippy::too_many_arguments)]
 pub fn run_ai(
     area: u8,
     slot: &mut EnemySlot,
@@ -371,6 +374,10 @@ pub fn run_ai(
     slot_id: usize,
     pre_ai_status: u8,
     skree_projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
+    enemy_projectiles: &mut [EnemySlot; super::ENEMY_PROJECTILE_SLOT_COUNT],
+    metroid_latch: &mut [u8; super::ENEMY_SLOT_COUNT],
+    metroid_on_samus: &mut bool,
+    player: &mut Player,
 ) -> Result<AiOutcome, EnemyRunError> {
     let ai = enemy_ai(area, slot.enemy_type)?;
     match ai {
@@ -394,6 +401,23 @@ pub fn run_ai(
         EnemyAi::Rio => Ok(rio(slot, ctx, pre_ai_status)),
         EnemyAi::PipeBug => Ok(pipe_bug(area, slot, ctx)),
         EnemyAi::Squeept => squeept(area, slot, ctx, pre_ai_status),
+        EnemyAi::Swooper00 => family_b::swooper_00(area, slot),
+        EnemyAi::Swooper01 => family_b::swooper_01(area, slot, ctx, pre_ai_status),
+        EnemyAi::Multiviola => family_b::multiviola(area, slot),
+        EnemyAi::Dragon => family_b::dragon(area, slot, ctx, enemy_projectiles),
+        EnemyAi::Polyp => family_b::polyp(area, slot, ctx, slot_id, enemy_projectiles),
+        EnemyAi::Metroid => family_b::metroid(
+            area,
+            slot,
+            ctx,
+            slot_id,
+            pre_ai_status,
+            metroid_latch,
+            metroid_on_samus,
+            player,
+        ),
+        EnemyAi::Rinka => family_b::rinka(slot, ctx, pre_ai_status),
+        EnemyAi::TourianSpecial => Ok(AiOutcome::no_move(1)),
         EnemyAi::Remove => {
             slot.status = 0;
             Ok(AiOutcome::skip())
@@ -411,6 +435,32 @@ pub fn run_ai(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run_ai_test(
+        area: u8,
+        slot: &mut EnemySlot,
+        ctx: &EnemyFrameContext<'_>,
+        id: usize,
+        pre: u8,
+        skree: &mut [super::super::SkreeProjectileSlot; 4],
+    ) -> Result<AiOutcome, EnemyRunError> {
+        let mut projectiles = [EnemySlot::default(); super::super::ENEMY_PROJECTILE_SLOT_COUNT];
+        let mut latch = [0u8; super::super::ENEMY_SLOT_COUNT];
+        let mut on_samus = false;
+        let mut player = crate::player::Player::new_ready();
+        run_ai(
+            area,
+            slot,
+            ctx,
+            id,
+            pre,
+            skree,
+            &mut projectiles,
+            &mut latch,
+            &mut on_samus,
+            &mut player,
+        )
+    }
     use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn layout() -> RoomLayout {
@@ -450,6 +500,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 
@@ -460,7 +511,44 @@ mod tests {
         skree: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
     ) -> Result<AiOutcome, EnemyRunError> {
         let id = 0;
-        run_ai(area, slot, ctx, id, slot.status, skree)
+        run_ai_test(area, slot, ctx, id, slot.status, skree)
+    }
+
+    #[test]
+    fn all_non_boss_table_entries_are_implemented() {
+        let layer = layout();
+        let mut rng = super::super::RngState::new();
+        let ctx = context(&layer, &mut rng);
+        for area in 0..5u8 {
+            for enemy_type in 0..64u8 {
+                let mut slot = EnemySlot::default();
+                slot.enemy_type = enemy_type;
+                slot.status = 2;
+                slot.data05 = 16;
+                slot.health = 60;
+                let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+                let mut projectiles =
+                    [EnemySlot::default(); super::super::ENEMY_PROJECTILE_SLOT_COUNT];
+                let mut latch = [0u8; super::super::ENEMY_SLOT_COUNT];
+                let mut on_samus = false;
+                let mut player = crate::player::Player::new_ready();
+                let result = run_ai(
+                    area,
+                    &mut slot,
+                    &ctx,
+                    0,
+                    2,
+                    &mut skree,
+                    &mut projectiles,
+                    &mut latch,
+                    &mut on_samus,
+                    &mut player,
+                );
+                if matches!(result, Err(EnemyRunError::AiMissing(_))) {
+                    panic!("area {area} type {enemy_type} is still AiMissing");
+                }
+            }
+        }
     }
 
     #[test]
@@ -650,7 +738,7 @@ mod tests {
         let mut ctx2 = context(&layer, &mut rng);
         ctx2.frame_count = 2;
         slot.status = 1;
-        let outcome = run_ai(0, &mut slot, &ctx2, 0, 1, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut slot, &ctx2, 0, 1, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(8));
     }
 
@@ -707,7 +795,7 @@ mod tests {
         slot.speed_y = -1;
         slot.accel_y = 1;
         slot.union06 = 127;
-        let outcome = run_ai(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        let outcome = run_ai_test(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.reset_anim_index, 29);
         slot.status = 2;
@@ -715,7 +803,7 @@ mod tests {
         slot.speed_y = 0;
         slot.accel_y = 64;
         slot.union06 = 0;
-        let outcome = run_ai(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        let outcome = run_ai_test(1, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(2));
         assert_eq!(slot.reset_anim_index, 32);
     }
@@ -729,14 +817,14 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.enemy_type = 4;
         slot.status = 2;
-        let outcome = run_ai(0, &mut slot, &ctx, 0, 1, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut slot, &ctx, 0, 1, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(8));
-        let outcome = run_ai(0, &mut slot, &ctx, 0, 3, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut slot, &ctx, 0, 3, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move_no_anim());
         let mut slot2 = EnemySlot::default();
         slot2.enemy_type = 6;
         slot2.status = 2;
-        let outcome = run_ai(0, &mut slot2, &ctx, 0, 3, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut slot2, &ctx, 0, 3, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move_no_anim());
     }
 
@@ -751,7 +839,7 @@ mod tests {
         slot.enemy_type = 4;
         slot.status = 2;
         slot.union06 = 15;
-        let outcome = run_ai(0, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut slot, &ctx, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::full(2));
         assert_eq!(slot.jump_displacement, 58);
         let mut ctx2 = context(&layer, &mut rng);
@@ -763,7 +851,7 @@ mod tests {
         crawler.x = 100;
         crawler.data0a = 1;
         crawler.data05 = 0;
-        let outcome = run_ai(0, &mut crawler, &ctx2, 0, 2, &mut skree).unwrap();
+        let outcome = run_ai_test(0, &mut crawler, &ctx2, 0, 2, &mut skree).unwrap();
         assert_eq!(outcome, AiOutcome::no_move(3));
         assert_eq!(crawler.data05 & 1, 1);
         assert_eq!(crawler.data0a, 0);

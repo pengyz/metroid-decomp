@@ -26,25 +26,47 @@ pub fn spawn_en_projectile(
     ctx: &EnemyFrameContext<'_>,
 ) -> bool {
     let shooter_idx = usize::from(shooter_slot);
-    if shooter_idx >= pool.enemies.len() || anim_table_index >= 4 {
+    if shooter_idx >= pool.enemies.len() {
         return false;
     }
-    let shooter = pool.enemies[shooter_idx];
-    if shooter.data05 & 16 == 0
-        || expected_status & shooter.status == 0
-        || (expected_status & 128 != 0 && shooter.jump_displacement != 0)
+    spawn_en_projectile_from_shooter(
+        &mut pool.enemies[shooter_idx],
+        &mut pool.enemy_projectiles,
+        expected_status,
+        movement_id,
+        anim_table_index,
+        anim_index_pair,
+        ctx,
+    )
+}
+
+/// 与 [`spawn_en_projectile`] 相同的 `SpawnEnProjectile` 语义，但把射手槽与敌弹池
+/// 分开传入，供 AI 在已可变借用当前敌槽时调用。
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_en_projectile_from_shooter(
+    shooter: &mut EnemySlot,
+    enemy_projectiles: &mut [EnemySlot; ENEMY_PROJECTILE_SLOT_COUNT],
+    expected_status: u8,
+    movement_id: u8,
+    anim_table_index: u8,
+    anim_index_pair: [u8; 2],
+    ctx: &EnemyFrameContext<'_>,
+) -> bool {
+    if anim_table_index >= 4 {
+        return false;
+    }
+    let shooter_state = *shooter;
+    if shooter_state.data05 & 16 == 0
+        || expected_status & shooter_state.status == 0
+        || (expected_status & 128 != 0 && shooter_state.jump_displacement != 0)
     {
         return false;
     }
-    let Some(projectile_idx) = pool
-        .enemy_projectiles
-        .iter()
-        .position(|slot| slot.status == 0)
-    else {
+    let Some(projectile_idx) = enemy_projectiles.iter().position(|slot| slot.status == 0) else {
         return false;
     };
 
-    let facing = shooter.data05 & 1;
+    let facing = shooter_state.data05 & 1;
     let rising = assets::en_projectile_rising_anim(ctx.area);
     let Some(&anim) = rising.get(usize::from((anim_table_index * 2 + facing) & 15)) else {
         return false;
@@ -53,7 +75,7 @@ pub fn spawn_en_projectile(
     let offset_x = assets::en_projectile_pos_offset_x(ctx.area)
         [usize::from((anim_table_index * 2 + facing) & 15)];
 
-    let mut projectile = pool.enemy_projectiles[projectile_idx];
+    let mut projectile = enemy_projectiles[projectile_idx];
     projectile.is_hit = 0;
     projectile.radius_y = 2;
     projectile.radius_x = 2;
@@ -75,15 +97,15 @@ pub fn spawn_en_projectile(
     // F8F8 是子程；返回后外层无条件执行 SetEnProjectilePosition：
     // 对射手坐标施加 offset；无论 ApplySpeedToPosition 成败都写回环绕后的结果。
     let (_, new_y, new_x, new_hi) =
-        apply_speed_to_position_parts(&shooter, offset_y as i8, offset_x as i8, ctx);
+        apply_speed_to_position_parts(&shooter_state, offset_y as i8, offset_x as i8, ctx);
     projectile.y = new_y;
     projectile.x = new_x;
     projectile.hi = new_hi & 1;
-    pool.enemy_projectiles[projectile_idx] = projectile;
+    enemy_projectiles[projectile_idx] = projectile;
 
     if expected_status & 64 != 0 {
-        pool.enemies[shooter_idx].anim_index = anim_index_pair[usize::from(facing)];
-        pool.enemies[shooter_idx].anim_delay = 0;
+        shooter.anim_index = anim_index_pair[usize::from(facing)];
+        shooter.anim_delay = 0;
     }
     true
 }
@@ -343,6 +365,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 
@@ -641,6 +664,7 @@ mod tests {
             rng: &mut rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         };
         let mut pool = EnemyPool::new();
         pool.enemy_projectiles[0].status = 1;

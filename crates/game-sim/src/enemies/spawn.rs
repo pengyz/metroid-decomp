@@ -60,6 +60,8 @@ impl EnemyPool {
         self.skree_projectiles = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
         self.mellows = [MellowSlot::default(); MELLOW_SLOT_COUNT];
         self.mellow_handler = MellowHandlerSlot::default();
+        self.metroid_latch = [0; super::ENEMY_SLOT_COUNT];
+        self.metroid_on_samus = false;
     }
 
     /// 房间对象 type1 记录的敌人初始化（`LoadEnemy`）。
@@ -199,6 +201,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 

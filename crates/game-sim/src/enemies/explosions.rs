@@ -105,6 +105,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 
@@ -180,6 +181,7 @@ mod tests {
             rng: &mut rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         };
         let mut pool = EnemyPool::new();
         pool.explosions[0].status = 1;

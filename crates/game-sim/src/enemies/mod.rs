@@ -7,6 +7,7 @@ pub mod ai;
 pub mod animation;
 pub mod common;
 pub mod explosions;
+pub mod family_b;
 pub mod geometry;
 pub mod mellow;
 pub mod movement;
@@ -18,6 +19,8 @@ pub mod state;
 pub mod visibility;
 
 use game_domain::ScrollDirection;
+
+use crate::player::Player;
 
 pub use state::{
     EnemyExplosionSlot, EnemyProjectileSlot, EnemyRunError, EnemySlot, MellowHandlerSlot,
@@ -51,6 +54,8 @@ pub struct EnemyFrameContext<'a> {
     pub kraid_statue_status: u8,
     /// 是否曾载入过 Kraid/Ridley 小 Boss（供 Sim 读取）。
     pub kraid_ridley_present: bool,
+    /// 旧版 `EndTimer+1` 的高字节（正常为 `0xFF`；非 `0xFF` 表示逃逸计时进行中）。
+    pub end_timer_hi: u8,
 }
 
 /// 全部敌人语义池。
@@ -63,6 +68,10 @@ pub struct EnemyPool {
     pub mellows: [MellowSlot; MELLOW_SLOT_COUNT],
     pub mellow_handler: MellowHandlerSlot,
     pub pipe_bug_holes: [PipeBugHoleSlot; PIPE_BUG_HOLE_SLOT_COUNT],
+    /// Metroid 六槽吸附进度（`$77F8-$77FD` 的语义状态）。
+    pub metroid_latch: [u8; ENEMY_SLOT_COUNT],
+    /// 原版 `MetroidOnSamus` 标志。
+    pub metroid_on_samus: bool,
 }
 
 impl Default for EnemyPool {
@@ -122,6 +131,8 @@ impl EnemyPool {
                 x: 0,
                 hi: 0,
             }; PIPE_BUG_HOLE_SLOT_COUNT],
+            metroid_latch: [0; ENEMY_SLOT_COUNT],
+            metroid_on_samus: false,
         }
     }
 
@@ -152,7 +163,11 @@ impl EnemyPool {
     }
 
     /// 执行一帧敌人槽循环（槽 5→0，保留原版可见性/30FPS/空槽语义）。
-    pub fn update_frame(&mut self, ctx: &mut EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
+    pub fn update_frame(
+        &mut self,
+        ctx: &mut EnemyFrameContext<'_>,
+        player: &mut Player,
+    ) -> Result<(), EnemyRunError> {
         for slot_id in (0..ENEMY_SLOT_COUNT).rev() {
             let status = self.enemies[slot_id].status;
             if status == 1 || status == 2 {
@@ -179,7 +194,7 @@ impl EnemyPool {
             let d05 = self.enemies[slot_id].data05;
             self.enemies[slot_id].data05 = (d05 & !64) | (parity << 6);
             let pre_ai_status = self.enemies[slot_id].status;
-            common::update_slot(self, slot_id, ctx, pre_ai_status)?;
+            common::update_slot(self, slot_id, ctx, pre_ai_status, player)?;
         }
         Ok(())
     }
@@ -225,6 +240,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 
@@ -238,7 +254,8 @@ mod tests {
         pool.enemies[5].status = 9;
         pool.enemies[5].data05 = 1;
         ctx.frame_count = 0;
-        pool.update_frame(&mut ctx).unwrap();
+        pool.update_frame(&mut ctx, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].data05 & 64, 0);
         // slot5 先按公式更新 bit6（保留低 7 位中的 bit0），再经分派移除。
         assert_eq!(pool.enemies[5].status, 0);
@@ -257,7 +274,8 @@ mod tests {
         pool.enemies[2].is_hit = 7;
         ctx.frame_count = 0;
         ctx.scroll_x = 10;
-        pool.update_frame(&mut ctx).unwrap();
+        pool.update_frame(&mut ctx, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[2].data05, 0, "不可见不得更新 bit6/可见位");
         assert_eq!(pool.enemies[2].is_hit, 7, "不可见不得清 isHit");
     }
@@ -273,11 +291,13 @@ mod tests {
         pool.enemies[0].data05 = 2 | 8; // 可见 + 允许激活
         pool.enemies[0].delay = 3;
         // slot0 在偶帧 bit6=0，delay 递减。
-        pool.update_frame(&mut ctx).unwrap();
+        pool.update_frame(&mut ctx, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].delay, 2);
         // 在奇帧 bit6=1，Resting 前置块被跳过，delay 不变。
         ctx.frame_count = 1;
-        pool.update_frame(&mut ctx).unwrap();
+        pool.update_frame(&mut ctx, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].delay, 2);
     }
 
@@ -297,7 +317,8 @@ mod tests {
         pool.enemies[0].data05 = 0;
         pool.enemies[0].is_hit = 5;
         pool.enemies[0].weapon_action = 9;
-        pool.update_frame(&mut ctx).unwrap();
+        pool.update_frame(&mut ctx, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].data05 & 2, 2);
         assert_eq!(pool.enemies[0].is_hit, 0);
         assert_eq!(pool.enemies[0].weapon_action, 0);

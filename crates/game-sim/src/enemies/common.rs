@@ -10,6 +10,7 @@ use super::animation::{
 use super::state::{EnemyRunError, EnemySlot};
 use super::visibility::is_object_visible;
 use super::{EnemyFrameContext, EnemyPool};
+use crate::player::Player;
 
 /// 公共尾件入口（`UpdateEnemyCommon_Decide` 三分支）。
 pub enum CommonTail {
@@ -289,11 +290,15 @@ pub fn update_slot(
     slot_id: usize,
     ctx: &EnemyFrameContext<'_>,
     pre_ai_status: u8,
+    player: &mut Player,
 ) -> Result<(), EnemyRunError> {
     let area = ctx.area;
     let EnemyPool {
         enemies,
+        enemy_projectiles,
         skree_projectiles,
+        metroid_latch,
+        metroid_on_samus,
         ..
     } = pool;
     let slot = &mut enemies[slot_id];
@@ -312,7 +317,18 @@ pub fn update_slot(
                     try_becoming_active(area, slot, ctx)?;
                 }
             }
-            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
+            let outcome = run_ai(
+                area,
+                slot,
+                ctx,
+                slot_id,
+                pre_ai_status,
+                skree_projectiles,
+                enemy_projectiles,
+                metroid_latch,
+                metroid_on_samus,
+                player,
+            )?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         2 => {
@@ -327,11 +343,33 @@ pub fn update_slot(
                     remove_if_in_lava(slot, ctx);
                 }
             }
-            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
+            let outcome = run_ai(
+                area,
+                slot,
+                ctx,
+                slot_id,
+                pre_ai_status,
+                skree_projectiles,
+                enemy_projectiles,
+                metroid_latch,
+                metroid_on_samus,
+                player,
+            )?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         3 => {
-            let outcome = run_ai(area, slot, ctx, slot_id, pre_ai_status, skree_projectiles)?;
+            let outcome = run_ai(
+                area,
+                slot,
+                ctx,
+                slot_id,
+                pre_ai_status,
+                skree_projectiles,
+                enemy_projectiles,
+                metroid_latch,
+                metroid_on_samus,
+                player,
+            )?;
             finish_ai_tail(area, slot, ctx, slot_id, pre_ai_status, outcome)
         }
         4 => {
@@ -446,6 +484,7 @@ mod tests {
             rng,
             kraid_statue_status: 0,
             kraid_ridley_present: false,
+            end_timer_hi: 255,
         }
     }
 
@@ -460,7 +499,8 @@ mod tests {
         pool.enemies[1].data05 = 128;
         pool.enemies[5].data05 = 64;
         // 空槽 status=0 仍更新 bit6。
-        pool.update_frame(&mut c).unwrap();
+        pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].data05, 159 & !64, "slot0 parity 0");
         assert_eq!(pool.enemies[1].data05, 128 | 64, "slot1 parity 1");
         assert_eq!(pool.enemies[5].data05, 64, "slot5 parity (5^0)&1=1");
@@ -480,7 +520,8 @@ mod tests {
         pool.enemies[1].data05 = 0;
         pool.enemies[1].enemy_type = 2;
         pool.enemies[1].delay = 5;
-        pool.update_frame(&mut c).unwrap();
+        pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[1].data05 & 64, 0, "不可见跳过 bit6");
         assert_eq!(pool.enemies[1].delay, 5);
     }
@@ -501,7 +542,8 @@ mod tests {
         pool.enemies[0].union06 = 7;
         pool.enemies[0].reset_anim_index = 0;
         pool.enemies[0].anim_index = 0;
-        pool.update_frame(&mut c).unwrap();
+        pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].delay, 9, "bit6 set skips Resting preblock");
         assert_eq!(pool.enemies[0].union06, 7);
         assert_eq!(
@@ -530,7 +572,8 @@ mod tests {
         pool.enemies[0].weapon_action = 7;
         pool.enemies[0].reset_anim_index = 0;
         pool.enemies[0].anim_index = 0;
-        pool.update_frame(&mut c).unwrap();
+        pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[0].status, 0, "RemoveEnemy clears status");
         assert_eq!(
             pool.enemies[0].is_hit, 9,
@@ -601,7 +644,8 @@ mod tests {
         pool.enemies[3].status = 99;
         pool.enemies[3].data05 = 2;
         pool.enemies[3].enemy_type = 0;
-        pool.update_frame(&mut c).unwrap();
+        pool.update_frame(&mut c, &mut crate::player::Player::new_ready())
+            .unwrap();
         assert_eq!(pool.enemies[3].status, 0);
     }
 
