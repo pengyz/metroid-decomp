@@ -10,9 +10,9 @@ S3 实现（EnemyPool/AI 家族/敌弹/Skree/Mellow/爆炸/碰撞/React/死亡/P
 | 场景 | 路线/检查点 | 现代内核结果 | 结论 |
 |---|---|---|---|
 | `s3-enemy-activate-kill` | 开场锁后右行至 room19，regular beam 命中 Crawler 两次；检查点 `900,1200,1202,1203,1213,1232,1233,1260` | **pass (match)** | f1203 Hurt(health 1)、f1213 恢复 Active(health 1)、f1233 regular-beam SkipChunky 直接移除（status 0），无 `enemy_killed`；f1233 爆炸槽可见位匹配。 |
-| `s3-enemy-death-drop` | 同上但第二枪落在 f1230；检查点 `900,1200,1203,1213,1230,1231,1240,1300` | **fail (diverge)**，首分歧状态字段 `enemy.slots` f1231 | oracle：f1231 槽1 `status=Pickup(5), type=0, anim_frame=129, data0d=96`（f1240=93、f1300=78），玩家 health=768、无 `player_damaged`；实现：f1231 槽1 `status=0, anim_frame=55(旧值)`，其余字段/事件/health 一致。根因=RNG 相位（oracle 此时 `RandomNumber1=246`，低 3 位 6→`PickupTypeTable[6]=0x81=129`；实现相位多步进 30 次得到不同值，导弹配额门失败走 LDD5B 移除）。属验收范式下已挂账的时序/主循环等待拟合，不是 Pickup 逻辑/单测缺陷。 |
-| `s3-enemy-touch-damage` | 沿用 `s2-s2-door` 输入进入 room24 碰撞 Crawler；检查点 `1200,1300,1400,1500,1600,1700,1718,1719,1750,1768,1769,1800,1900` | **fail (diverge)**，首分歧状态字段 `enemy.slots` f1400 | 事件/health 在检查点一致：f352 `player_damaged{0}`（初始化）、f1719 `{544}`、f1769 `{320}`；无 Pickup/奖励。f1400 起 `enemy.slots` 值不同（槽0/2 位置/状态/`data05`），f1750 玩家 x 差 1、f1800 `player.action` standing vs running（f1900 一致）。分析：f1324 门装载窗冻结起始比实现早 1 tick，使 `enemy_frame_count` 奇偶翻转，进而改变 `data05` bit6 half-rate 与 1px gate 相位；属「载入窗逐帧冻结」已冻结投入的硬件时序偏差。 |
-| `s3-skree-mellow` | 开场后右行至 room20 Skree；检查点 `1000,1005,1006,1040,1080,1086,1088,1089,1090,1100` | **pass (match)** | f1006 首次接触伤（health 768→544）、f1080 槽2 Resting→Active/生成 4 发 Skree 弹 `die_delay=9`、f1086 弹命中（544→368）、f1088 `die_delay=1`、f1089/1090 `die_delay=0`；Mellow 池未触发（见缺口）。 |
+| `s3-enemy-death-drop` | 同上但第二枪落在 f1230；检查点 `900,1200,1203,1213,1230,1231,1240,1300` | **fail (diverge)**，首分歧状态字段 `enemy.slots` f1231 | oracle：f1231 槽1 `status=Pickup(5), type=0, anim_frame=129, data0d=96`（f1240=93、f1300=78），玩家 health=768、无 `player_damaged`；实现：f1231 槽1 `status=0, anim_frame=55(旧值)、anim_index=40(vs 39)、anim_delay=6(vs 0)、radius_x/radius_y=8(vs 4)`，其余字段/事件/health 一致。根因=RNG 相位（oracle 此时 `RandomNumber1=246`，低 3 位 6→`PickupTypeTable[6]=0x81=129`；实现相位多步进 30 次得到不同值，导弹配额门失败走 LDD5B 移除）。属验收范式下已挂账的时序/主循环等待拟合，不是 Pickup 逻辑/单测缺陷。 |
+| `s3-enemy-touch-damage` | 沿用 `s2-s2-door` 输入进入 room24 碰撞 Crawler；检查点 `1200,1300,1400,1500,1600,1700,1718,1719,1750,1768,1769,1800,1900` | **fail (diverge)**，首分歧状态字段 `enemy.slots` f1400 | 事件/health 在检查点一致：f352 `player_damaged{0}`（初始化）、f1719 `{544}`、f1769 `{320}`；无 Pickup/奖励。f1400 起 `enemy.slots` 值不同（槽0 位置/`data05`/anim_index、槽2 状态/anim_frame/anim_index/anim_reset/`data05`、槽3 anim_delay 等），f1750 玩家 x 差 1、f1800 `player.action` standing vs running（f1900 一致）。分析：f1324 门装载窗冻结起始比实现早 1 tick，使 `enemy_frame_count` 奇偶翻转，进而改变 `data05` bit6 half-rate 与 1px gate 相位；属「载入窗逐帧冻结」已冻结投入的硬件时序偏差。 |
+| `s3-skree-mellow` | 开场后右行至 room20 Skree；检查点 `1000,1005,1006,1040,1080,1086,1088,1089,1090,1100` | **pass (match)** | f1006 首次接触伤（health 768→544）、槽2 于 f818 Resting、f958 Active，f1080 爆体移除（2→0）并生成 4 发 Skree 弹 `die_delay=9`、f1086 弹命中（544→368）、f1088 `die_delay=1`、f1089/1090 `die_delay=0`；Mellow 池未触发（见缺口）。 |
 
 **验收口径**：按 `docs/spec/acceptance-paradigm.md`（用户 2026-12 裁定），逐帧强一致（含载入窗 hard 拟合、A 卡周期调度）不再作为验收标准；验收以可通关 TAS any% 6725M + 人看录屏无异常为准，L4 像素降为 smoke-only，sem 状态对拍为 Tier1 调试仪器。因此本文件把 death-drop / touch 的已知时序分歧显式登记为「已观测、已定位到冻结范围」的偏离，不用来宣称 4/4 pass，也不用修改阈值掩盖。
 
@@ -46,7 +46,7 @@ S3 实现（EnemyPool/AI 家族/敌弹/Skree/Mellow/爆炸/碰撞/React/死亡/P
 ## 旧路径回归证据
 
 - `cargo test --workspace`：**1969 passed / 0 failed / 1 ignored**（Task9 结束读数；Baseline `rust_test_count=1969`，commit 说明含「确认无回退」）。
-- `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust-tests 1969/1969；TOLERATED 1 为既有 trace-diff 登记）。
+- `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust-tests 1969/1969；TOLERATED 1 为既有 trace-diff 登记（`l3-samus-move3-oracle-determinism`））。
 - 13 个既有 S1/S2 T2（`s1-title-start/walk/jump/shoot`、`s2-s1-actions/aim/beam/bombs/guard/missile`、`s2-s2-scroll/room-load/door`）：`--kernel modern --runs 3 --skip-oracle` 全部 pass(match)（日志 `/tmp/task9-t2-13.log`）。
 - 旧 22 + 3 S2 oracle 流：重采后与 Task8 流 `/tmp/old-oracle-task8` 第 2 行起逐字节相同（25/25），仅 header `mapping_version` 一致为 `d31c9fea…`；`t1-any-6725m` oracle 事件计数不变（`game_mode_changed=5, area_changed=1, room_entered=47, player_shot=42, sfx_triggered=238, player_died=2, player_jumped=1`）。
 - 契约测试：`pytest tools/tests/test_contract_*.py -q` **127 passed**；`python3 tools/contract/run.py check` 32 字段、15 事件、29 场景、0 容差。
@@ -99,6 +99,8 @@ done
 - `crates/game-sim`/`crates/game-data` 等新内核 crate 不依赖 `game-core`（`grep` 核验）；新内核无 `std::env` 测试钩子（no-env-hooks PASS）；Boss 家族（Kraid/Ridley 及部件）路由返回 `EnemyRunError::Unsupported` fail-loud，非 Boss 表项全部有 AI 实现或显式 Null/Rts/Remove 语义；T2 缺口全部登记于本文件「已知偏差与缺口」。
 
 ### 出口限制
+
+- 独立出口复核 `v-stage3-exit`（只读证伪，抽检）verdict=**pass**，无阻断；非阻断文档更正（Skree 状态转移措辞、death-drop 字段差异补充、touch 差异补充、TOLERATED 条目名笔误、spec 状态/§1.2 口径）已并入收口提交。
 
 - 阶段 2 整体出口未达成：S4（掉落接触/拾取/进度）、S5（Boss/结局/密码/死亡重生/模式切换）、S6（音频）仍未完成，T1 any% 尚未走到结局；旧 `game-core` 敌人实现仅冻结、不作为新内核依赖，实际删除留待阶段 4 统一退役。
 - 已知时序偏差（death-drop RNG、touch 载房窗）按新验收范式的通关 TAS 调轴策略处置，不阻断 S3 出口，但已明确记录、不得宣称 T2 全绿。

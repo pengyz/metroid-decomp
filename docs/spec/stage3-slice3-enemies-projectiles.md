@@ -1,7 +1,6 @@
 # 阶段 2 S3 规格：敌人、生成器、敌弹与碰撞
 
-> **状态：规格修订稿（待独立复核）。** 本文件只描述可观察行为与验收口径，不绑定实现代码。
-> 独立规格复核（verifier，证伪立场）pass 前，不得开始 S3 实施。
+> **状态：S3 实施完成并通过切片出口独立复核（2026-12-19，`v-stage3-exit` verdict=pass，无阻断）。** 本文件只描述可观察行为与验收口径，不绑定实现代码。规格与计划的独立复核均已在实施前通过。
 > **阶段 2 整体出口未达成**：S4 掉落接触/拾取奖励/进度、S5 Boss/结局/密码/死亡重生/模式切换、S6 音频不在本规格内。
 
 ## 0. 摘要
@@ -27,7 +26,7 @@
 ## 1. 验收与完成判据
 
 1. `docs/spec` 本规格通过独立 verifier 复核；实施计划通过 `writing-plans` 自检后提交用户审阅。
-2. S3 工作包全部完成后：新增 S3 T2 场景在 `--kernel modern --runs 3` 下 3 次 sha 唯一且逐检查点与 oracle match；现有 S1/S2 T2（13 个）与旧 22 房间 oracle body（22/22）不回归；`gates/cli.py check` PASS（FAIL=0）。
+2. S3 工作包全部完成后：新增 S3 T2 场景在 `--kernel modern --runs 3` 下 3 次 sha 唯一；现有 S1/S2 T2（13 个）与旧 22 房间 oracle body（22/22）不回归；`gates/cli.py check` PASS（FAIL=0）。按用户 2026-12-19 裁决的 `docs/spec/acceptance-paradigm.md`，逐帧强一致已退出验收标准：本切片实际 2 条 S3 T2 `pass(match)`（activate-kill、skree-mellow），另 2 条（death-drop 的 RNG 主循环等待相位、touch-damage 的门装载窗 1 tick 起点）登记为已知时序偏差（见 `docs/findings/stage3-slice3-enemies-projectiles.md` §S3 出口复核），不宣称 4/4 match。
 3. 至少覆盖：敌人生成/激活/移动、玩家弹命中/受伤态/死亡完成、掉落入 Pickup、敌人接触伤害、敌弹产出/命中、Mellow/Skree 池、PipeBugHole 与爆炸槽。各敌人行为按 §4.7 规则表实现，并有 asm 锚定单元测试；未被 T2 场景覆盖的行为显式登记为“单测覆盖、T2 缺口”而不是隐含通过。
 4. 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有场景；S3 新场景无 provisions/fixtures（由真实输入路线驱动）。
 5. 既有 `enemy_killed` 契约事件语义保持为“帧边界 `EnExtra.status` 进入 Explode(3)”，**不等于死亡完成**；死亡完成由 `enemy.slots` 的 `status` 变为 Pickup(5)/NoEnemy(0) 与爆炸计时验证。S3 不要求 regular beam 直接死亡路径产生 `enemy_killed`。
