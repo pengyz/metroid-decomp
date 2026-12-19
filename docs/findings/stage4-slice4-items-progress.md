@@ -122,3 +122,40 @@ done
 - 跨页查撞：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`；新 `crates/game-sim/src/player.rs` `RoomCollision`/`check_move_horizontal_door` 与 `horizontal_wrap_collision_checks_other_page_layout`。
 - WaitTimer：`crates/game-core/src/frame/tick.rs:720-735,209`；`07:C494 WaitTimer`；S4 `docs/spec/stage4-slice4-items-progress.md` §10 已知时序边界。
 - 场景证据：`cases/s4-item-pickup.txt`、`cases/s4-drop-pickup.txt`、`data/contract/scenarios.json`；`docs/spec/stage4-slice4-items-progress.md` §5–§6。
+
+## 7. Task9 全切片读数与证据收口
+
+> Task9 在分支 `wp4-task9-findings`（基于 master `4c162d68`）采集并记录。以下读数均为当前代码树实跑，日志在 `/tmp`（本地产物不入库）。
+
+| 检查 | 命令 | 读数 | 日志 |
+|---|---|---|---|
+| Rust 全量 | `cargo test --workspace --locked` | **2020 passed / 0 failed / 1 ignored**；`rust_test_count` 基线 2020 不变 | `/tmp/s4_task9_cargo.log` |
+| 契约 Python | `pytest tools/tests/test_contract_*.py -q` | **128 passed** | `/tmp/s4_task9_pytest.log` |
+| 契约清单 | `python3 tools/contract/run.py check` | 35 字段 / 15 事件 / 31 场景 / 0 容差；`mapping_version=c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c` | `/tmp/s4_task9_runcheck.log` |
+| 总闸 | `python3 gates/cli.py check` | PASS=26 FAIL=0 SKIP=3 TOLERATED=1；SKIP 显式；`strict_hits=0`；ratchet `rust_test_count` 2020/2020 | `/tmp/s4_task9_check.log` |
+| L4 smoke | `python3 gates/cli.py l4` | PASS：172 格（match 21 / diff 151 / blocked 0）；判定腿 FCEUX-wine/gen4，无容差；旧 Mesen ratchet 基线未改 | `/tmp/s4_task9_l4.log` |
+| 全量门禁 | `python3 gates/cli.py all` | **EXIT=1**，`SELFTEST: 172/173`；唯一失败为既有 T1⑥（14 案 `0xCB96` 账外 + `0xCBAC` 计数陈旧），非本切片引入，未掩盖 | `/tmp/s4_task9_all.log`（退出码记录见 `/tmp/s4_task9_all.exit`） |
+
+退出码记录：`cargo test`=0、`pytest`=0、`run.py check`=0、`gates/cli.py check`=0、`gates/cli.py l4`=0、`gates/cli.py all`=1（唯一既有 T1⑥）。
+
+- S4 T2：`s4-item-pickup`、`s4-drop-pickup` 各 **pass (match)**（`run.py run ... --kernel modern --runs 3 --skip-oracle`，readings 见 §1/§5）；`s4-red-door` 登记为 T2 缺口（§2.1），不伪造、不使用 provisions/fixtures。
+- 旧场景回归：旧 29 oracle 重采 body 逐行 29/29 一致；旧 17 个 modern T2 为 **15 pass + 2 条 S3 既有已知时序偏差**（`s3-enemy-death-drop` f1231、`s3-enemy-touch-damage` f1400），13 个 S1/S2 T2 全 pass；12 个 legacy-only 场景不在 modern 回归范围（§5.1）。
+
+### 7.1 S4 新增字段 / 事件 / 场景证据清单
+
+| 契约项 | 规格 / 实现 | 可复现证据 |
+|---|---|---|
+| `player.energy_tanks` | `docs/spec/stage4-slice4-items-progress.md` §5；`observation_map.json` ram_u8 `0x6877`（since s4）；`modern.rs` `supported_field`/`state_json` | `data/contract/observation_map.json` + `run.py check` 35 字段；`cargo test` modern 支持测试；`s4-item-pickup`/`s4-drop-pickup` 观测 `player.energy_tanks` |
+| `item.power_up_slots` | 规格 §5；`oracle_adapter.py` `_power_up_slots` 派生编码两槽 `type,y,x,hi`（空槽 type=255）；`modern.rs` `encode_power_up_slots` | `pytest tools/tests/test_contract_*.py` 槽编码测试（`8,24,40,1|255,0,0,0`）；`s4-item-pickup` 清槽 `4,152,104,1|…`→`255,152,104,1|255,0,0,0` 状态一致 |
+| `item.history` | 规格 §5；`oracle_adapter.py` `_item_history`（计数 N 偶数字节 hex，奇数/越界/缺字节 fail-loud）；`modern.rs` `encode_item_history`（b0/b1 编码） | pytest 历史编码 `65005119`/空串与错误测试；`s4-item-pickup` 拾取后 `item.history="4e10"` 状态一致；契约 `run.py check` |
+| `item_collected` | 规格 §5；`contract.rs` EVENT_ORDER；`modern.rs` `supported_event`/`events_json`（`{"total":N}`）；oracle `detect_item_collected` 比较 `$6886` | Rust 测试 `modern_supports_s4_fields_and_item_collected_event`；`s4-item-pickup` f2028 事件 `{total:1}`；`s4-drop-pickup` 无事件（observe_events=[] 且 history 空） |
+| `s4-item-pickup` | 规格 §6；`cases/s4-item-pickup.txt`；`scenarios.json` T2/无 provisions；计划 Task8 | §1.1、§3 跨页查撞修复；f2028 oracle/modern state+event 一致（§5） |
+| `s4-drop-pickup` | 规格 §6；`cases/s4-drop-pickup.txt`；`scenarios.json` T2/无 provisions | §1.2；f1237 Pickup、f1311 health 768→848、slot1 清空、missiles/max 不变（§5） |
+| `s4-red-door` | 规格 §6 缺口；计划 Task8 | §2.1 无自然输入证据与不加 provisions 声明；门行为由 Task4 单测/集成 + `v-stage4-task4` pass 覆盖 |
+
+### 7.2 文档一致性与附加修复登记
+
+- `docs/design/legacy-retirement-ledger.md` 已新增 §13 S4 替代登记（新增替代位置、T2/旧场景证据、旧实现处置、未替代范围、复核与读数）；`docs/design/modern-rewrite-development-plan.md` §5.1 已补 S3/S4 行并标明阶段 2 整体出口仍未达成（S5/S6/T1 到结局未做）。
+- `docs/spec/stage2-slice1-player-weapons.md` §1.1 与 `docs/spec/stage2-slice2-world-presentation.md` R-SCROLL-2 已加 `【2026-12-20 更正】`：横向查撞跨名表页（Task8 修复），引用 findings §3。
+- 已知缺口/偏差未掩盖：`s4-red-door` T2 缺口、WaitTimer 240 帧冻结（S5）、S3 RNG/门装载窗既有偏差、能量罐/导弹罐/十发门/雕像/桥/Boss 重生门无自然 T2 由单测/集成覆盖（S5 补）、`gates all` 唯一既有 T1⑥ 保留。
+- 计划 Task9 步骤与 `v-stage4-task9` 复核记录在验证通过后勾选；Task10 出口复核记录在后续收口补记。

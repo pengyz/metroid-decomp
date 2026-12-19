@@ -206,8 +206,10 @@
 - 不修改代码逻辑（只文档与勾选）；`gates check` 仍全绿。
 
 **Task 9 步骤:**
-- [ ] 分支 `wp4-task9-findings`；收集并写入读数；核对每个 S4 字段/事件/场景有证据；核对 legacy ledger 与开发计划状态一致。
-- [ ] 独立 `v-stage4-task9` 复核文档事实性（读数与命令可复现、缺口未被掩盖、验收范式声明正确）；pass 后提交 `docs(stage2): 阶段2 S4 Task9 findings与缺口收口`，ff-only 合并 master，删分支。
+- [x] 分支 `wp4-task9-findings`；收集并写入读数；核对每个 S4 字段/事件/场景有证据；核对 legacy ledger 与开发计划状态一致。
+- [x] 独立 `v-stage4-task9` 复核文档事实性（读数与命令可复现、缺口未被掩盖、验收范式声明正确）；pass 后提交 `docs(stage2): 阶段2 S4 Task9 findings与缺口收口`，ff-only 合并 master，删分支。
+
+**Task 9 读数与复核（2026-12-20）：** 文档改动为 findings §7、ledger §13、开发计划 §5.1 S3/S4 行、S1/S2 规格 2026-12-20 跨页查撞更正；`cargo test --workspace --locked` 2020 passed/0 failed/1 ignored；pytest 128 passed；`run.py check` 35 字段/15 事件/31 场景/0 容差；`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；`l4` PASS 172 格（match 21/diff 151/blocked 0）；`gates all` EXIT=1、SELFTEST 172/173、唯一失败既有 T1⑥（`0xCB96` 账外/`0xCBAC` 计数陈旧，非本切片）；S4 T2 2 pass + 1 缺口、旧17 modern 15 pass + 2 S3 既有偏差、旧29 oracle body 29/29 一致。独立 `v-stage4-task9` 首轮 fail（提前宣称 Task9/Task10 pass、悬空 §9 指针），修正后复验 **verdict=pass**（无阻断；非阻断为日志退出码证据/计划待勾选/旧29 oracle 为 Task8 结论/spec 顶部留 Task10 更新）。
 
 ### Task 10: S4 出口复核与收口
 

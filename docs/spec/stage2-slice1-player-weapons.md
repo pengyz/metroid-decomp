@@ -29,6 +29,8 @@
    - 瓦片破坏结果是 S1 模拟输出（`Sim::destroyed_tiles()` 语义集合/列表，纯函数测试）；不改变 `RoomLayout` 持久化/呈现（S2）。
 7. **新生命初始化**：`Player::reset_to_new_life()` 语义（位置 (128,176)、health=300、`facing=Right`、速度/弹槽/能力/受击状态清零、输入锁与阶段 1 `new_ready` 一致），供 S5 调用。
 
+> 【2026-12-20 更正】玩家横向 8px 查撞在 `x` 环绕 256 且横向滚屏（`ScrollDir` 左/右）时须翻转名表页读取另一页的 `RoomLayout`（旧 `object_check_move_left/right` 语义，证据：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`）。S1 初版 `try_move_left/right` 只查当前页，导致 `s4-item-pickup` 自然路线在 f999 穿过左墙；Task8 已在 `crates/game-sim/src/player.rs` 补 `RoomCollision`、`tick_with_other_layout`、跨页 `check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`，`Sim` 传入 `other_layout`（证据：`docs/findings/stage4-slice4-items-progress.md` §3）。
+
 ### 1.2 不在范围（各归切片）
 
 - S2：滚动/相机/房间切换/门/电梯/加载；瓦片破坏的持久化/绘制；HUD；`world.room` 逻辑化。
