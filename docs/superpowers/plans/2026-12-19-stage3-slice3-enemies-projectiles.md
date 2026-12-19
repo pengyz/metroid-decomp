@@ -185,7 +185,7 @@
 **Files:** `docs/findings/stage3-slice3-enemies-projectiles.md`（§ 出口复核记录）、`docs/spec/stage3-slice3-enemies-projectiles.md` 状态行、`docs/design/{legacy-retirement-ledger.md,modern-rewrite-development-plan.md}`、计划勾选；必要时 `docs/spec/presentation-contract.md`。
 
 **Task 10 步骤:**
-- [ ] 汇总 S3 全部 Task 提交与读数：`cargo test` workspace、`python3 gates/cli.py check`、`python3 gates/cli.py l4`、`python3 gates/cli.py all`（如适用）、旧 22 body、S1/S2 13 T2、新 S3 T2 3 次 sha；核对无旧 core 依赖、无未实现非 Boss 分支、无未登记缺口。
+- [x] 汇总 S3 全部 Task 提交与读数：`cargo test` workspace、`python3 gates/cli.py check`、`python3 gates/cli.py l4`、`python3 gates/cli.py all`（如适用）、旧 22 body、S1/S2 13 T2、新 S3 T2 3 次 sha；核对无旧 core 依赖、无未实现非 Boss 分支、无未登记缺口。（草稿见 `docs/findings/stage3-slice3-enemies-projectiles.md` §S3 出口复核与 `docs/design/legacy-retirement-ledger.md` §12；读数：workspace 1969 passed/0 failed/1 ignored、13 T2 pass(match)、25/25 oracle body 同、pytest 127 passed、run.py check 32 字段/15 事件/29 场景、gates check PASS=26/TOLERATED=1、l4 PASS 172 格；S3 T2 如实记 2 pass + 2 已登记时序偏差；新内核无 game-core 依赖，Boss 路由 fail-loud `Unsupported`，非 Boss 全部有实现/显式语义。）
 - [ ] 独立出口 verifier `v-stage3-exit` 只读证伪复核；记录 verdict/findings/限制；pass 后更新规格状态、findings/设计账本/计划勾选，提交 `docs(stage2): 记录 S3 出口复核 pass 并收口`。
 - [ ] ff-only 合并 master；删除本切片分支/worktree；向用户汇报 S3 结果与剩余 S4–S6/T1 终局边界，不宣称阶段2整体出口达成。
 

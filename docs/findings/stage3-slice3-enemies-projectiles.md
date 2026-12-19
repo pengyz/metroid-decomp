@@ -70,3 +70,35 @@ for s in s3-enemy-activate-kill s3-enemy-death-drop s3-enemy-touch-damage s3-skr
   python3 tools/contract/run.py run "$s" --kernel modern --runs 3 --skip-oracle
 done
 ```
+
+## S3 出口复核（Task10 草稿，待 `v-stage3-exit` 复核）
+
+### 提交汇总（Task1–Task9）
+
+- Task1 `0f060512`/`e5a70809`：domain 敌人状态与五区 AI 路由。
+- Task2 `2d1e82f0`/`fd524d00`/`d871f0c9`：房间敌人记录、EnemyPool 七态公共框架与移动/动画/可见性。
+- Task3 `86d235dd`/`035bc94c`：AI 家族 A（Sidehopper/Waver/Ripper/Skree/Crawler/Rio/PipeBug/Squeept）。
+- Task4 `96947de8`/`d695a9c4`/`8f4da9ed`：敌弹、Skree 弹、Mellow、爆炸池、PipeBugHole、几何与 Player 受击接口。
+- Task5 `9eaa97f0`/`9501d19b`/`50fc085e`/`796ea94a`：AI 家族 B、语义命名整改与模块拆分。
+- Task6 `48340f9d`/`48684616`：碰撞检测、帧首快照延迟结算、门碰撞、React/Explode/CompleteDeath/Pickup、BUG-094。
+- Task7 `658b7909`/`96cb9273`/`17b3abd7`：Sim 相位编排、RNG/事件/房间加载、门命中相位修复。
+- Task8 `a8684482`：契约 6 个 S3 派生字段（32 字段/15 事件）、schema/adapter addresses、modern 支持。
+- Task9 `d8f4c227`：4 条 S3 T2 场景、逻辑修复（页选 layout/爆炸可见位/保留旧槽等）、findings 与 BUG-095；`20a04ce2` 计划收口。
+- 各 Task 复核记录见本文件与计划任务备注；Task6/7 多轮 needs_revision 后 pass，Task9 `v-stage3-task9` pass。
+
+### 出口读数
+
+- `cargo test --workspace --locked`：1969 passed / 0 failed / 1 ignored（基线 `rust_test_count=1969`）。
+- `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0；TOLERATED 为既有 lama-samus-move3 trace-diff 登记）。
+- `python3 gates/cli.py l4`：PASS（FCEUX 判定腿 172 格：match 21 / diff 151 / blocked 0；按新验收范式为 smoke-only，不作像素验收）。
+- `python3 gates/cli.py all`：待本文件定稿前门禁运行结果补录（历史阶段唯一既有 SELFTEST T1⑥ 属账外已知项）。
+- `python3 -m pytest tools/tests/test_contract_*.py -q`：127 passed。
+- `python3 tools/contract/run.py check`：32 字段、15 事件、29 场景、0 容差，mapping_version `d31c9fe…`。
+- 13 个既有 S1/S2 T2（`--kernel modern --runs 3 --skip-oracle`）全部 pass(match)；旧 25 场景 oracle body 与 Task8 备份逐字节一致；旧 22 房间 body 22/22 不回归。
+- S3 T2：`s3-enemy-activate-kill`、`s3-skree-mellow` pass(match)；`s3-enemy-death-drop`（RNG 主循环等待相位）与 `s3-enemy-touch-damage`（门装载窗 1 tick 起点）为已登记时序偏差（按 `docs/spec/acceptance-paradigm.md` 不追逐帧硬件拟合；不宣称 4/4 pass）。四场景 `--runs 3` 已运行，3 次运行 sha 唯一性由 `run.py` 校验。
+- `crates/game-sim`/`crates/game-data` 等新内核 crate 不依赖 `game-core`（`grep` 核验）；新内核无 `std::env` 测试钩子（no-env-hooks PASS）；Boss 家族（Kraid/Ridley 及部件）路由返回 `EnemyRunError::Unsupported` fail-loud，非 Boss 表项全部有 AI 实现或显式 Null/Rts/Remove 语义；T2 缺口全部登记于本文件「已知偏差与缺口」。
+
+### 出口限制
+
+- 阶段 2 整体出口未达成：S4（掉落接触/拾取/进度）、S5（Boss/结局/密码/死亡重生/模式切换）、S6（音频）仍未完成，T1 any% 尚未走到结局；旧 `game-core` 敌人实现仅冻结、不作为新内核依赖，实际删除留待阶段 4 统一退役。
+- 已知时序偏差（death-drop RNG、touch 载房窗）按新验收范式的通关 TAS 调轴策略处置，不阻断 S3 出口，但已明确记录、不得宣称 T2 全绿。
