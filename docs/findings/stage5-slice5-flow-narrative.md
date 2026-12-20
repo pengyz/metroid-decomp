@@ -152,3 +152,12 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 - 第一轮 `v-stage5-task9`（claude plan，只读）：**blocked**，1 项阻断=开发计划 §5.1 S4 行被截断、S5 行后出现孤立列；非阻断=Task9 第三复选框/ledger 提前勾选或写 pass、spec 状态措辞、findings 引用不存在的 `/tmp/s5_task9_cargo.log`、runs3 日志计数证据、§8 待办措辞、S5 命名一致性。
 - 修复：恢复 S4/S5 行完整 5 列（去重竖线并清理表头外空白行）；Task9 第三复选框改回未勾；ledger/dev plan/spec 移除提前 pass 宣称（Task9 复核后按结果更新）；findings 删除不存在日志引用、补 report.json 3 份 impl sha256 证据提示、§8 标待 Task10 补；统一 S5 名称为「流程与叙事（流程完备）」。
 - 第二轮 `v-stage5-task9b`（claude plan，只读）：**verdict=pass，无阻断**；确认 §5.1 S4/S5 五列表格完整、findings §7 证据/缺口未掩盖、读数与 `/tmp/s5_task8_*` 日志一致、不再提前宣称 Task9/Task10 pass 或阶段2出口达成；非阻断项（dev plan Task1–9 合并时态、111 行空行、Task9 日志引用）已并入本提交/后续 Task10 更新。复核未改文件。
+
+## 8. S5 出口复核（`v-stage5-exit`）
+
+- 复核时间：2026-12-21；角色：独立 verifier（claude plan，只读证伪，未改文件）；分支 `wp5-task10-exit`（基 master `b6c8eabe`）。
+- **Verdict：pass，无阻断项。**
+- 已独立核实：9 个 Task 提交（`bfafb627`→`b6c8eabe`）与文档一致；契约 `run.py check` 40 字段/15 事件/34 场景/0 容差、mapping `16185985…`；pytest 130 passed；gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、rust-tests 2112/2112、strict_hits=0；三 S5 场景 `report.json` 均 match、first_divergence=null、not_covered 空、3 份 impl sha256 一致、无 provisions/容差；缺口（password-justin `room_entered` 瞬态、Boss/Tourian/Ending 自然 T2、T1 不达结局与 `sfx_triggered` 缺口、死亡动画 48/73 vs 25/40 及时序差）如实登记，无未披露 fail/blocked；`gates/`、`tools/contract/`、`oracle/`、Cargo 文件在 `9705d00b..b6c8eabe` 无改动（门禁/阈值未弱化）；game-sim/game-domain 无 game-core 依赖，新 NES 地址仅在 oracle 侧 observation_map；s5-gameover 仅稳定检查点比较未逐帧拟合；Task10 前文档未提前宣称 pass，阶段 2 整体出口仍未达成。
+- 非阻断项：Task6 四项遗留（二次结局 `EndingReached.data`、AtEnding 清除时机、NAR Restart、Restart 切换拍公共段）；Task10 收口提交更新 Task1–9 已合并措辞；gates check 的 docs-links/rust-tests 超 10s 预算（性能提示）；naming-ledger confidence WARN（既有，本区间无新增）。
+- 复核范围限制：未重跑 l4（约 440s）与 all、oracle 采集与 3-run 场景；l4/all 与回归分类依据 Task8/Task9 日志与 findings 读数；未逐行重审全部 Rust 逻辑，Task1–9 实现正确性主要依据逐 Task 独立复核记录。
+- 结论：S5 切片按规格 §1 通过出口复核（T2 缺口/T1 阶段2出口缺口显式登记）；阶段 2 整体出口仍未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换）。

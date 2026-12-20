@@ -1,6 +1,6 @@
 # 阶段 2 S5 切片规格：流程与叙事（标题、密码、Boss、Tourian 与结局）
 
-状态：**实施完成（Tasks 1–8 已合并；Task9 复核 pass（findings §7.3），Task10 出口复核待收口，出口 verdict 见 findings §8）**
+状态：**完成并通过出口复核（Tasks 1–9 已合并 master；`v-stage5-exit` verdict=pass（2026-12-21，无阻断；见 findings §8）；阶段 2 整体出口未达成：S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换）**
 依据：[AGENTS.md](../../AGENTS.md)、[modern-rewrite-development-plan.md](../design/modern-rewrite-development-plan.md) §5、
 [acceptance-paradigm.md](acceptance-paradigm.md)、[stage4-slice4-items-progress.md](stage4-slice4-items-progress.md)。
 
@@ -54,6 +54,8 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 7. 全部旧证据锚可复现；新增/更正文档保留历史主张（日期更正块），不删旧结论。
 8. 独立出口复核 `v-stage5-exit`（只读证伪，抽检）verdict=pass 后，更新 spec 状态、findings 出口复核、
    legacy-retirement-ledger §14 与开发计划 §5.1 S5 行，提交收口并报告读数；不自动进入 S6。
+
+**验收结果（2026-12-21）：** 条款 1–7 已按 Task1–9 证据满足：规格/计划 `v-spec5-s5` pass；Task1–8 独立 verifier pass 并合并 master（Task9 复核 pass）；契约 40 字段/15 事件/34 场景/mapping `16185985…`、pytest 130 passed；S5 T2 `s5-title-flow`/`s5-password-flow`/`s5-gameover-password` pass(match，3 runs，无 provisions)，`password-justin` 的 `room_entered` 瞬态偏差按 legacy 口径登记；`gates check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1、`rust-tests` 2112/2112、strict_hits=0；`gates l4` PASS 172 格；`gates all` EXIT=1（SELFTEST 172/173，唯一既有 T1⑥，未新增失败）。T1 重采 28690 帧无 ending_reached、modern capture_fail 于 S6 `sfx_triggered`，已登记阶段 2 出口缺口（条款 4/5 显式缺口，不伪造）。独立出口复核 `v-stage5-exit` **verdict=pass 无阻断**（findings §8）。S6 音频不在本切片范围，接续另行规格/计划。
 
 ## 2. 证据基线
 

@@ -231,7 +231,9 @@ Task6 验证记录（2026-12-20）：`cargo test --workspace` 2108 passed/0 fail
 - 建分支 `wp5-task10-exit`；跑独立出口 verifier `v-stage5-exit`（只读证伪，抽检规格/计划/实现/读数/缺口/验收范式；记录 verdict 与限制；首轮 fail 则修正后复验）。
 
 **Task 10 步骤：**
-- [ ] 建分支 `wp5-task10-exit` 并整理当前文档/读数基线（不提前宣称 pass）；执行独立出口复核 `claude -p --permission-mode plan`，记录 verdict/范围/限制；如有阻断项按证据修正后复验至 pass。
-- [ ] 按 verifier pass 更新 spec 顶部状态/§1 验收结果/§6 缺口终态/§10 已核对项；findings 增加 S5 出口复核节（verdict/无阻断/非阻断/抽检范围限制）；ledger §14 与开发计划 S5 行更新（Task1–9 已合并 master；Task10 收口提交待合并→合并后状态准确）；计划 Task10 勾选与最终读数。
-- [ ] 复跑 `gates/cli.py check`（文档链接等）、`run.py check`/pytest（契约），记录验证命令/退出码；`gates all` 既有 T1⑥ 如实记录（若新失败必须定位）。
-- [ ] 提交 `docs(stage2): 记录 S5 出口复核 pass 并收口`（真实换行 Evidence/Confidence），ff-only 合并 master/push、删分支、确认工作树干净；goal 标记 complete 并向用户汇报 S5 完成、读数、缺口与下一步（不自动进入 S6）。
+- [x] 建分支 `wp5-task10-exit` 并整理当前文档/读数基线（不提前宣称 pass）；执行独立出口复核 `claude -p --permission-mode plan`，记录 verdict/范围/限制；如有阻断项按证据修正后复验至 pass。
+- [x] 按 verifier pass 更新 spec 顶部状态/§1 验收结果/§6 缺口终态/§10 已核对项；findings 增加 S5 出口复核节（verdict/无阻断/非阻断/抽检范围限制）；ledger §14 与开发计划 S5 行更新（Task1–9 已合并 master；Task10 收口提交待合并→合并后状态准确）；计划 Task10 勾选与最终读数。
+- [x] 复跑 `gates/cli.py check`（文档链接等）、`run.py check`/pytest（契约），记录验证命令/退出码；`gates all` 既有 T1⑥ 如实记录（若新失败必须定位）。
+- [x] 提交 `docs(stage2): 记录 S5 出口复核 pass 并收口`（真实换行 Evidence/Confidence），ff-only 合并 master/push、删分支、确认工作树干净；goal 标记 complete 并向用户汇报 S5 完成、读数、缺口与下一步（不自动进入 S6）。
+
+**Task 10 读数（2026-12-21）：** `v-stage5-exit`（独立 verifier，claude plan，只读）**verdict=pass，无阻断项**；复核提交链 `bfafb627`→`b6c8eabe`、契约 40/15/34、pytest 130、gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1（rust-tests 2112/2112、strict_hits=0）、三 S5 T2 report match/3-run sha 一致、缺口如实登记、门禁/阈值区间无改动、strict 无 NES 地址/无 game-core 依赖；范围限制（未重跑 l4/all/oracle/3-run，未逐行重审）已记录 findings §8。spec 顶部状态更新为完成并通过出口复核、§1 验收结果记录、findings §8 出口节、ledger §14 与开发计划 §5.1 S5 行收口。阶段 2 整体出口仍未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换）。按用户 m47232「持续推进直到所有计划完成」，S5 收口后继续 S6 音频（先补规格与计划）与后续开发计划。
