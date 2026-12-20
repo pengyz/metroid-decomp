@@ -31,6 +31,12 @@
 [重开] PrepareGameOver（title 面）
 ```
 
+> 【2026-12-20 更正】上图把 `MotherBrainStatus == $0A` 写成“结局径”不准确：`prg7_engine.asm:2064-2075` 在 `MBStatus==$0A` 时直接 `inc MainRoutine`（3→4 `PrepareGameOver`），只是**跳过 40 帧 `SetTimer` 等待**，仍进入标题轴 GameOver（`$1C→$19→$1A`）与密码流程；结局只经 `$8F` 电梯（`TitleRoutine=$1D EndGame`）触发。旧句保留供追溯，S5 Task3 以更正后的行为实现与测试。
+>
+> 【2026-12-20 更正】另两处旧表述须按 asm 读：
+> - 本节链图“`EndTimer ≠ 0` 或 `MotherBrainStatus ≠ 0` 走特殊径”不够精确：`SubtractHealth 07:CEA3` 的守卫是 `HealthChange==0`、已死、`EndTimer+1 != $FF`（逃逸计时运行）、`MotherBrainStatus >= 3`（`prg7_engine.asm:3211-3221`）。
+> - §5 的“`MainRoutine ← 9（PrepareGameOver）`”编号笔误：`PrepareGameOver=4`，`9` 是 WaitTimer（`prg7_engine.asm:349-358`）；`SetTimer($04,4)` 把 `NextRoutine=4` 并进入 `MainRoutine=9`，WaitTimer 到期才转 4。
+
 ## 2. 计时表（帧数＝NTSC 60Hz）
 
 | 段 | 帧数 | 依据 |
@@ -56,7 +62,7 @@
 1. **零页临时槽不物化**：ROM 把位置三字节写进 `Temp0B_PositionHi($0B)`/`Temp08_PositionY($08)`/`Temp09_PositionX($09)`；Rust 侧以 `ObjectPositionTemp` 值传递代替。写点与所有读点之间没有别的件写这三个槽，故行为等价；**零页字节面不出现这三个中间值**（若某天做 L2 全字节对比，这里是已知差异，不是缺陷）。
 2. **SFX 只置旗**：`SFXTriInitFlags |= $80` 是采样面；音效引擎发声在 B4-a（#53）面，本卡只保证旗位与 asm 一致。
 3. **`PrepareGameOver` 与标题画面**：属 title 面，本卡只保证引擎门在 `animDelay==0` 时发出 `SetTimer($04, 4)`，不验证标题画面内容。
-4. **`MotherBrainStatus == $0A` 的结局径**：Rust 侧在 `frame/tick.rs` 引擎尾件已存在（本条不新增证据），Tourian 结局的整体行为不在本卡验收。
+4. **`MotherBrainStatus == $0A` 的结局径**：Rust 侧在 `frame/tick.rs` 引擎尾件已存在（本条不新增证据），Tourian 结局的整体行为不在本卡验收。（**2026-12-20 更正**：此处“结局径”为误称；MBStatus==$0A 只跳过 40 帧等待并直接进入 `PrepareGameOver`/GameOver，结局仅由 `$8F` 电梯触发，详见 §1 更正与 `docs/spec/stage5-slice5-flow-narrative.md` R5.3。）
 
 ## 5. 与 `title/` 的接口边界
 
