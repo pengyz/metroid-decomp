@@ -18,6 +18,7 @@ pub mod projectile;
 pub mod room;
 pub mod scroll;
 pub mod sim;
+pub mod sound;
 pub mod statues;
 pub mod tourian;
 pub mod weapons;

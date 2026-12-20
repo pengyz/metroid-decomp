@@ -45,13 +45,14 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 **Files:** `crates/game-domain/src/sound.rs`（Create）、`crates/game-domain/src/lib.rs`（Modify）、
 `crates/game-data/src/assets.rs`（如需补只读访问器）、`crates/game-sim/src/sound/mod.rs`（Create）。
 
-- [ ] 写失败单测：`SfxId` 覆盖 31 条 SFX（含 GamePaused/TimeBombTick）、`MusicId` 12 个；`SfxChannel` 5 类
+- [x] 写失败单测：`SfxId` 覆盖 31 条 SFX（含 GamePaused/TimeBombTick）、`MusicId` 12 个；`SfxChannel` 5 类
   （`Lead1/Lead2/Wave/Percussion/Multi`）；`ToneWrite` 语义写流枚举与 `SoundFrame` 组合；`game-data` 访问器对 sfx_data/song_headers/song_header_offsets/
   `song_stream`/`volume_envelope`/`music_notes`/`note_length_at` 的锚值断言（如 SFXData 前 14 字节、
   Brinstar/Tourian 头、Offsets 表、包络 1 序列、音符表首项）。
-- [ ] 实现类型与访问封装；不出现 NES 地址字面量/禁用标识符子串；`sfx_record_by_id` 从 `sfx_data` 的 4B 记录区按序号
+- [x] 实现类型与访问封装；不出现 NES 地址字面量/禁用标识符子串；`sfx_record_by_id` 从 `sfx_data` 的 4B 记录区按序号
   取数（不把绝对地址传入 strict 目录）；`cargo test -p game-domain --lib`、`cargo test -p game-data --lib`。
-- [ ] 独立 verifier `v-stage6-task1` pass 后提交 `feat(domain): 阶段2 S6 Task1 声音语义类型与数据封装`。
+- [x] 独立 verifier `v-stage6-task1` pass 后提交 `feat(domain): 阶段2 S6 Task1 声音语义类型与数据封装`。
+  - 验证（2026-12-21）：`cargo test -p game-domain --lib` 67 passed、`cargo test -p game-data --lib sound_semantic_accessors_match_pack_anchors` 1 passed、`cargo test -p game-sim --lib` 458 passed、`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust-tests 基线 2117）；`v-stage6-task1` verdict=pass（非阻断：注释位置已修、补 `song_stream` 锚值断言；`ToneWrite::DirectLoad` 语义/测试归属留 Task2 澄清）。
 
 ### Task 2: `SoundEngine` 状态机与十 cycle 帧调度
 

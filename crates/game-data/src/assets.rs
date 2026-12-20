@@ -1578,6 +1578,13 @@ pub fn sfx_tables() -> &'static [u8] {
     pack::get(PackKey::SfxTables)
 }
 
+/// 按音效表序号取 4 字节记录（0=GamePaused，1..30 为 SFX 记录顺序）。
+/// 只暴露语义索引，不把绝对地址带进调用方。
+pub fn sfx_record_by_id(index: u8) -> Option<&'static [u8; 4]> {
+    let start = usize::from(index) * 4;
+    sfx_tables().get(start..start + 4)?.try_into().ok()
+}
+
 /// 窗内 4B 记录（`addr` 为 ROM 绝对址；越界返 `None`——调用点都是表内常量址）。
 pub fn sfx_record(addr: u16) -> Option<&'static [u8]> {
     let off = addr.checked_sub(SFX_TABLES_ADDR)? as usize;
@@ -1764,4 +1771,37 @@ mod tests_end_sprites {
         let first = u16::from_le_bytes([w[0], w[1]]);
         assert!(first >= 32, "首项偏移 {first:#06X} 应落在表体之后");
     }
+
+    #[test]
+    fn sound_semantic_accessors_match_pack_anchors() {
+        assert_eq!(sfx_data().len(), 16);
+        assert_eq!(
+            &sfx_data()[..14],
+            &[0, 16, 1, 24, 0, 1, 56, 1, 2, 64, 0, 9, 88, 128]
+        );
+        assert_eq!(sfx_tables().len(), 124);
+        assert_eq!(sfx_record_by_id(0), Some(&[128, 127, 128, 72]));
+        assert_eq!(sfx_record_by_id(1), Some(&[53, 127, 0, 176]));
+        assert_eq!(sfx_record_by_id(6), Some(&[193, 137, 2, 15]));
+        assert_eq!(sfx_record_by_id(27), Some(&[9, 127, 48, 72]));
+        assert_eq!(sfx_record_by_id(30), Some(&[127, 127, 48, 178]));
+        assert!(sfx_record_by_id(31).is_none());
+        assert_eq!(
+            &song_header_offsets()[..6],
+            &[65, 143, 52, 39, 26, 13]
+        );
+        let tourian = &song_headers()[13..26];
+        assert_eq!(tourian, &[11, 255, 3, 0, 0, 89, 190, 71, 190, 98, 190, 0, 0]);
+        let brinstar = &song_headers()[91..104];
+        assert_eq!(brinstar, &[11, 255, 0, 2, 3, 0, 176, 87, 176, 193, 176, 43, 177]);
+        assert_eq!(volume_envelope(1), &[2, 4, 5, 6, 7, 8, 7, 6, 5, 255]);
+        assert_eq!(&music_notes()[..2], &[7, 240]);
+        assert_eq!(&song_stream(7, 0).unwrap()[..6], &[194, 180, 46, 48, 255, 195]);
+        assert_eq!(&song_stream(1, 0).unwrap()[..6], &[224, 176, 84, 78, 72, 66]);
+        assert_eq!(note_length_at(0), 4);
+        assert_eq!(note_length_at(11), 6);
+        assert_eq!(note_length_at(34), 32);
+        assert_eq!(note_length_at(35), 0);
+    }
+
 }

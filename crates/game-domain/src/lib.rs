@@ -30,6 +30,7 @@ pub mod progress;
 pub mod projectile;
 pub mod room;
 pub mod scroll;
+pub mod sound;
 pub mod world;
 
 pub use ability::AbilitySet;
@@ -52,4 +53,5 @@ pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
 pub use scroll::{ScrollDirection, Viewport};
+pub use sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 pub use world::{MapCell, WorldExtent};
