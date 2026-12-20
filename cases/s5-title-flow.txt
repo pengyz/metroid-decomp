@@ -1,0 +1,6 @@
+# 阶段 2 S5 标题流程自然输入（Task8）：开机→标题→菜单→新游戏
+name s5-title-flow
+frames 400
+snapshot none
+press 310 start
+press 350 start

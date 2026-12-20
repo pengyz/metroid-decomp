@@ -336,7 +336,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 ## 5. 契约扩展
 
 现有字段/事件已冻结（`docs/spec/presentation-contract.md`、`data/contract/observation_map.json`）：
-S5 完成后 **40 字段、15 事件、31 场景**，mapping_version
+S5 Task8 实测后 **40 字段、15 事件、34 场景**（Task8 新增 `s5-title-flow`/`s5-password-flow`/`s5-gameover-password` 三个自然 T2 场景），mapping_version
 `16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d`（2026-12-20 Task7；
 S5 前 35 字段/mapping `c966da26…` 为历史基线）。
 S5 直接复用 `flow.mode`、`flow.title_routine`、`flow.ending_kind`、`flow.at_ending` 与
@@ -362,27 +362,42 @@ pytest、`run.py check` 中断言；mapping 冻结后不得无声改地址/规�
 
 ## 6. 场景与证据
 
-### 6.1 T2 场景（在 Task8 落盘并经实测确认）
+### 6.1 T2 场景（Task8 实测结果，2026-12-20/21）
 
-| 场景 id | 输入来源 | 观测重点 | 说明 |
+| 场景 id | 输入来源（无 provisions/fixtures） | 实测结果 | 说明 |
 |---|---|---|---|
-| `password-justin`（既有） | `cases/case-password-justin.txt`，JUSTIN BAILEY 自然输入 | flow/title_routine/area/room、game_mode_changed 等 | S5 目标 pass(match)；旧记录 oracle f1196 vs legacy impl f1192 的 4 帧差已知缺口，modern 以实现结果为准，不伪造 |
-| 新增 `s5-title-flow` | 复用 boot/title 自然输入（无 provisions/fixture），frames 按现有启动路径截取 | flow.mode/title_routine/ending_kind/at_ending、game_mode_changed | 验证启动 TitleRoutine 序列 255→0→…→22 与 f351 进 game；不改变既有 `boot-title-start`/`s1-title-start` |
-| 新增 `s5-password-flow`（或等价） | 复用/克隆 `case-password-justin` 的纯输入，无 fixture | flow.*、player.energy_tanks/gear/missiles/max_missiles、item.history/power_up_slots、world.area/room | 验证密码输入/校验/恢复后的语义投影与事件；如与既有 `password-justin` 重复则保留既有场景并仅在既有场景上扩展字段需先评估 legacy 影响 |
-| 候选 `s5-gameover-password` | 设计自然死亡→GameOver→密码显示/Continue 输入，需 oracle 证明确定性 | flow.title_routine/mode/at_ending、player 状态、密码显示后可继续 | 若无法自然可达或帧不稳定，按 §6.2 登记 T2 缺口，不伪造 |
-| Boss/Tourian/Ending 路径 | 若存在可复现的自然输入或可靠 T1 chunk 则建 T2；否则登记缺口 | enemy.slots、progress.world.*、end_timer、flow.ending_kind/ending_reached | Boss/Tourian 状态机以单测/集成测试覆盖；Ending 以集成/语义测试 + T1 尝试证明 |
+| `password-justin`（既有，legacy-only） | `cases/case-password-justin.txt`，JUSTIN BAILEY 自然输入 | **fail (diverge，已知 legacy 口径)** | 首分歧 `room_entered` f1196：旧 `$005A` 载房游标与 modern `world.room` 投影不同；核心恢复字段与 `game_mode_changed` f1196 一致（旧 4 帧差已对齐）。S5 语义由 `s5-password-flow` 覆盖；不修改旧 oracle/门禁 |
+| `s5-title-flow` | `cases/s5-title-flow.txt`，开机→标题→START（frames 400） | **pass (match，3 runs)** | checkpoints `[100,300,310,350,351,400]`；观察 flow 4 字段与 `game_mode_changed`（f310 START 进入 StartTransition、f351 Game），不改变 `boot-title-start`/`s1-title-start` |
+| `s5-password-flow` | `cases/s5-password-flow.txt`，克隆 `case-password-justin` 自然输入（frames 1400） | **pass (match，3 runs)** | checkpoints `[1207,1400]`；观察 flow/player/`item.history`/`item.power_up_slots`/`world.area`（避开标题期未初始化 health 与 `world.room` 瞬态） |
+| `s5-gameover-password` | `cases/s5-gameover-password.txt`，自然死亡→GameOver→密码显示→START（frames 4200） | **pass (match，3 runs)** | `player_died` f3255；稳定阶段检查点 `[3255,3400,3699]`，观察 `flow.mode/flow.title_routine/player.health`；不宣称逐帧死亡动画一致 |
+| Boss/Tourian/Ending 全流程 | 无稳定自然输入 | **T2 缺口** | 单测/集成覆盖：Task4 Boss AI/生成门/击杀、Task5 Tourian/MB/EndTimer/逃逸/电梯 Ending、Task6 EndGame/ChooseEnding/SamusAge/Restart；不伪造场景 |
 
-既有场景回归：全部既有 31 场景（旧 29 + 2 个 S4 T2；含 S3 两项已知时序偏差、`s4-red-door` T2 缺口）保持；新增
-`t1-any-6725m` 重采/对拍结果在 Task8 findings 中给出（不把旧 trace 当作 S5 证据）。所有 scenario_case
-不靠 provisions/fixture；movie_slice 如使用必须来源可复现/证据链清楚。
+既有场景回归：全 34 场景（Task7 后 31 + Task8 3）在 mapping 更新后重采 oracle 并跑 modern 对比。结果（详见
+`docs/findings/stage5-slice5-flow-narrative.md` §4）：20 pass(match；旧 S1 4 + S2 9 + S3 2 + S4 2 + S5 3)、
+2 既有 S3 已知时序偏差（`s3-enemy-death-drop` f1231、`s3-enemy-touch-damage` f1400）延续、11 个 legacy-only
+场景（7 个 `room_entered` 瞬态 + `door-transition` flow.mode + `killenemy` not_covered + 2 个 elevator
+legacy 参数 capture_fail）、1 个 T1（`t1-any-6725m` modern 不支持 S6 `sfx_triggered`，oracle 重采 28690 帧
+无 `ending_reached`）。所有 scenario_case 输入为自然输入；无 provisions/fixture。
 
 ### 6.2 显式缺口（不伪造）
 
 - `s4-red-door` 既有 T2 缺口延续（S4 findings 已登记）。
 - S3 两项已知时序偏差（`s3-enemy-death-drop` f1231、`s3-enemy-touch-damage` f1400）延续，不在 S5 悄悄宣称修复。
-- Boss/Tourian/Ending 全流程自然 T2 若在 Task8 无法以可复现输入到达，登记缺口并给出单测/集成覆盖清单；
-  T1 any% 到结局若因输入/时序/死亡分叉无法通过，登记阶段 2 出口缺口与首分歧帧（不得改门禁/阈值/伪造）。
-- 结局文本/职员表/调色板/像素冻结不作为 S5 T2；L4 smoke + 人看录屏是后续阶段出口要求。
+- **Boss/Tourian/Ending 全流程自然 T2 缺口**：无稳定自然输入（Boss 生成门→四 Boss→Tourian→MotherBrain→结局），
+  Task4/5/6 单测与集成测试覆盖（记录见 findings §2.3 与 Task4–6 verifier pass 记录），不伪造/不用 provisions。
+- **T1 any% 不达结局**：`t1-any-6725m` oracle 重采 28690 帧，事件 `game_mode_changed:5, area_changed:1,
+  room_entered:47, player_shot:42, sfx_triggered:238, player_died:2, player_jumped:1`，无 `ending_reached`/
+  `item_collected`/`enemy_killed`/`password_submitted`；末帧 game/health768/x4/ending_kind0；movie provenance
+  为 `metroid-anyp-3666.bk2` 28690 帧，并非到结局完整录像。modern capture 因 S6 `sfx_triggered` 未实现失败。
+  列为阶段 2 整体出口缺口（不修改门禁/阈值/旧 trace，不伪造 ending）；需 S6 音频与完整通关输入后续补齐。
+- **old `room_entered` 瞬态/legacy 场景**：`boot-title-start`/`input-conflict`/`jumpledge`/`leftwalk`/
+  `password-justin`/`shoot-aim-down`/`shootprobe` 首分歧为 `room_entered`（旧 `$005A` 载房游标 vs modern
+  `room_load_window.target_room`/255；中间游标帧不入 S2 契约比较）。属既有 legacy-only 口径，未改门禁；
+  `s5-*` 场景不观察该瞬态；如需改善须另立 S2 契约任务。
+- **死亡动画时序差**：oracle Dead 48 帧/Exploding 73 帧 vs modern Dead25/Exploding40，`game_mode_changed`
+  early16 帧（oracle f3378 vs modern f3362）；按 m41866 冻结逐帧拟合，`s5-gameover-password` 用稳定阶段检查点，
+  差异登记 findings §2.4。
+- **结局文本/职员表/调色板/像素冻结**不作 S5 T2；L4 smoke + 人看录屏是后续阶段出口要求。
 
 ## 7. 旧核心差异与边界
 
@@ -446,8 +461,14 @@ pytest、`run.py check` 中断言；mapping 冻结后不得无声改地址/规�
 8. `EndGame` 文本/VRAM/44 条职员表/调色板/精灵表内容与帧时间轴：S5 只做语义/流程和可读显示，
    像素/文本逐字节不做冻结验收；Task6/8 如实登记为表现层边界（L4 smoke + 人看录屏）。
 9. T1 any% `eien86-6725M.inputlog` 与旧 trace/provenance 不一致、旧捕获缺 item/ending 证据且存在死亡/
-   时序分歧：Task8 重新采集并记录实际状态/首分歧；无法到达结局时按 §6.2 登记阶段2出口缺口，不伪造。
+   时序分歧：Task8 已于 2026-12-21 重采 28690 帧并记录为不达结局（无 ending_reached、末帧 game），
+   按 §6.2 登记阶段2出口缺口，不伪造；modern 仍因 S6 `sfx_triggered` 未实现 capture_fail。
 10. S5 新契约 5 个 `world.*` 字段的 modern 编码/空值默认/场景采集：Task7 规范并测；若 oracle 字段类型/规则
     与假设不符，先回改规格再实施（不改阈值/门禁掩盖）。
 11. 结局阶段 `EndingType>=4` 设置 JustInBailey 与密码显示的耦合、以及 Restart 后 `InitializeGame` 状态
-    清零/装备保存语义：Task6 以 `ending-routine.md` 与 asm 核对并用单测锁定。
+    清零/装备保存语义：Task6 已以 `ending-routine.md` 与 asm 核对并用单测锁定（含 5 个密码位回填与
+    ScrewAttack 检查 MaruMari 的旧 asm bug；见 R5.6 与 Task6 verifier 三轮 pass）。
+12. Task8 实测更正（2026-12-21）：`password-justin` 受旧 `$005A` 载房游标投影影响仍 fail(diverge)；S5 语义改由
+    `s5-password-flow` T2 pass 覆盖。`s5-gameover-password` 死亡动画帧长与 modern 有 16 帧差（Dead48/
+    Exploding73 vs 25/40），按 m41866 仅以稳定阶段检查点验证。T1 modern 因 `sfx_triggered`（S6）未支持而
+    capture_fail；oracle 已重采且无 ending。详见 findings。

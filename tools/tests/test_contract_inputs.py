@@ -103,12 +103,13 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
     } <= ids
     assert {"s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"} <= ids
     assert {"s4-item-pickup", "s4-drop-pickup"} <= ids
+    assert {"s5-title-flow", "s5-password-flow", "s5-gameover-password"} <= ids
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "check"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert res.returncode == 0, res.stderr
-    assert "31 场景" in res.stdout
+    assert "34 场景" in res.stdout
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "list"],
         cwd=ROOT, capture_output=True, text=True,

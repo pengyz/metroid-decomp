@@ -263,7 +263,7 @@ def test_repo_s2_fields_and_scenarios_are_declared():
             assert field["oracle"]["addr"] == addr
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
-    assert len(scenarios) == 31
+    assert len(scenarios) == 34
     for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
         sc = scenarios[sid]
         assert sc["tier"] == "T2"
@@ -308,6 +308,19 @@ def test_repo_s2_fields_and_scenarios_are_declared():
     assert scenarios["s4-drop-pickup"]["observe_events"] == []
     assert {"player.missiles", "player.max_missiles", "enemy.slots"} <= set(
         scenarios["s4-drop-pickup"]["observe_fields"])
+    for sid in ("s5-title-flow", "s5-password-flow", "s5-gameover-password"):
+        sc = scenarios[sid]
+        assert sc["tier"] == "T2"
+        assert sc["input"]["kind"] == "scenario_case"
+        assert not sc.get("provisions") and not sc.get("fixtures")
+        assert sc["checkpoints"]
+    assert "flow.title_routine" in scenarios["s5-title-flow"]["observe_fields"]
+    assert "item.history" in scenarios["s5-password-flow"]["observe_fields"]
+    assert scenarios["s5-password-flow"]["observe_events"] == ["game_mode_changed"]
+    assert scenarios["s5-password-flow"]["checkpoints"] == [1207, 1400]
+    assert scenarios["s5-gameover-password"]["observe_events"] == ["player_died"]
+    assert {"flow.mode", "flow.title_routine", "player.health"} <= set(
+        scenarios["s5-gameover-password"]["observe_fields"])
 
 
 def test_run_cli_check_and_list_exit_codes(tmp_path):

@@ -1205,6 +1205,109 @@
       "tier": "T2",
       "title": "阶段 2 S4 自然触碰掉落 Pickup",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        3255,
+        3400,
+        3699
+      ],
+      "id": "s5-gameover-password",
+      "input": {
+        "end_frame": 4200,
+        "file": "cases/s5-gameover-password.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。m41866 冻结死亡动画逐帧拟合：旧死亡动作 Dead 48 帧/Exploding 73 帧 vs 新内核 Dead 25/Exploding 40，`game_mode_changed` 时序相差 16 帧（oracle f3378 vs modern f3362），本场景按稳定阶段检查点 3255/3400/3699 验证状态机（不伪称逐帧一致）；差异登记 findings。",
+      "observe_events": [
+        "player_died"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "player.health"
+      ],
+      "profile": "fidelity",
+      "purpose": "自然死亡、GameOver 与密码屏流程投影",
+      "tier": "T2",
+      "title": "阶段 2 S5 自然 GameOver 密码流程",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1207,
+        1400
+      ],
+      "id": "s5-password-flow",
+      "input": {
+        "end_frame": 1400,
+        "file": "cases/s5-password-flow.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S5 Task8 契约场景：克隆 case-password-justin 自然输入（无 provisions），验证密码校验/恢复后的 flow 与 player/item/world.area 语义投影；不观察旧 RoomNumber 加载任务态。",
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.ending_kind",
+        "flow.at_ending",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.gear",
+        "player.missiles",
+        "player.max_missiles",
+        "player.energy_tanks",
+        "item.history",
+        "item.power_up_slots",
+        "world.area"
+      ],
+      "profile": "fidelity",
+      "purpose": "自然密码校验与恢复后的 S5 语义字段投影",
+      "tier": "T2",
+      "title": "阶段 2 S5 自然密码流程",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        100,
+        300,
+        310,
+        350,
+        351,
+        400
+      ],
+      "id": "s5-title-flow",
+      "input": {
+        "end_frame": 400,
+        "file": "cases/s5-title-flow.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S5 Task8 契约场景：自然 boot/title 输入验证 TitleRoutine 启动序列、f351 进 game 与 flow 字段投影；不依赖 provisions。",
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.ending_kind",
+        "flow.at_ending",
+        "player.position_x",
+        "player.position_y"
+      ],
+      "profile": "fidelity",
+      "purpose": "自然标题/开始流程的 S5 流程字段投影",
+      "tier": "T2",
+      "title": "阶段 2 S5 自然标题流程",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"
