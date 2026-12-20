@@ -14,7 +14,7 @@ use super::state::{
     EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::EnemyFrameContext;
-use super::{dragon, metroid, multiviola, polyp, rinka, swooper};
+use super::{boss, dragon, metroid, multiviola, polyp, rinka, swooper, BossCounters};
 use crate::player::Player;
 
 /// AI 执行完后进入哪条公共尾件。
@@ -108,7 +108,7 @@ fn hopping_anim(area: u8, ceiling: bool) -> u8 {
     }
 }
 
-fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim: u8, left_anim: u8) {
+pub(crate) fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim: u8, left_anim: u8) {
     let mut distance = slot.jump_displacement;
     let negative = if !slot.contact_response.is_bounce() {
         slot.contact_response.rests_on_upper_or_left()
@@ -375,7 +375,7 @@ fn squeept(
 #[allow(clippy::too_many_arguments)]
 pub fn run_ai(
     area: u8,
-    slot: &mut EnemySlot,
+    enemies: &mut [EnemySlot; super::ENEMY_SLOT_COUNT],
     ctx: &EnemyFrameContext<'_>,
     slot_id: usize,
     pre_ai_status: u8,
@@ -384,8 +384,21 @@ pub fn run_ai(
     metroid_latch: &mut [u8; super::ENEMY_SLOT_COUNT],
     metroid_on_samus: &mut bool,
     player: &mut Player,
+    boss_counters: &mut BossCounters,
 ) -> Result<AiOutcome, EnemyRunError> {
-    let ai = enemy_ai(area, slot.enemy_type)?;
+    let ai = enemy_ai(area, enemies[slot_id].enemy_type)?;
+    if is_boss(ai) {
+        return boss::run_boss_ai(
+            area,
+            enemies,
+            slot_id,
+            ai,
+            ctx,
+            boss_counters,
+            pre_ai_status,
+        );
+    }
+    let slot = &mut enemies[slot_id];
     match ai {
         EnemyAi::SidehopperFloor => sidehopper_like(area, slot, false),
         EnemyAi::SidehopperCeiling => sidehopper_like(area, slot, true),
@@ -433,7 +446,6 @@ pub fn run_ai(
             area,
             enemy_type: slot.enemy_type,
         }),
-        ai if is_boss(ai) => Err(EnemyRunError::Unsupported(ai)),
         ai => Err(EnemyRunError::AiMissing(ai)),
     }
 }
@@ -454,9 +466,12 @@ mod tests {
         let mut latch = [0u8; super::super::ENEMY_SLOT_COUNT];
         let mut on_samus = false;
         let mut player = crate::player::Player::new_ready();
-        run_ai(
+        let mut enemies = [EnemySlot::default(); super::super::ENEMY_SLOT_COUNT];
+        enemies[id] = *slot;
+        let mut boss_counters = BossCounters::default();
+        let result = run_ai(
             area,
-            slot,
+            &mut enemies,
             ctx,
             id,
             pre,
@@ -465,7 +480,10 @@ mod tests {
             &mut latch,
             &mut on_samus,
             &mut player,
-        )
+            &mut boss_counters,
+        );
+        *slot = enemies[id];
+        result
     }
     use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
@@ -560,9 +578,6 @@ mod tests {
                         result.unwrap_err(),
                         EnemyRunError::NullPointer { area, enemy_type }
                     ),
-                    ai if is_boss(ai) => {
-                        assert_eq!(result.unwrap_err(), EnemyRunError::Unsupported(ai))
-                    }
                     _ => assert!(
                         result.is_ok(),
                         "area {area} type {enemy_type} ai {ai:?} should be implemented"
@@ -610,19 +625,17 @@ mod tests {
                 enemy_type: 11
             }
         );
-        for (area, enemy_type, expected) in [
-            (2u8, 8u8, EnemyAi::Kraid),
-            (2, 9, EnemyAi::KraidLint),
-            (2, 10, EnemyAi::KraidNail),
-            (4, 9, EnemyAi::Ridley),
-            (4, 10, EnemyAi::RidleyFireball),
+        for (area, enemy_type) in [
+            (2u8, 8u8),
+            (2, 9),
+            (2, 10),
+            (4, 9),
+            (4, 10),
         ] {
             let mut slot = EnemySlot::default();
             slot.enemy_type = enemy_type;
-            assert_eq!(
-                call(area, &mut slot, &ctx, &mut skree).unwrap_err(),
-                EnemyRunError::Unsupported(expected)
-            );
+            slot.status = 2;
+            assert!(call(area, &mut slot, &ctx, &mut skree).is_ok());
         }
         slot.enemy_type = 48;
         assert_eq!(

@@ -55,7 +55,7 @@ fn enemy_type_is_metroid(area: u8, enemy_type: u8) -> bool {
 /// 空帧 `$F7` 不触碰半径与可见标志；`place==1` 递增 chunky 计时，到 25
 /// 触发 `EnemyCompleteDeath` 并跳过本帧半径/可见性更新。
 /// 返回 `true` 表示本帧触发了 `EnemyCompleteDeath`。
-fn draw_enemy_state(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
+pub(crate) fn draw_enemy_state(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
     if slot.anim_frame == FRAME_NONE {
         return false;
     }
@@ -497,11 +497,12 @@ fn run_ai_for_slot(
             skree_projectiles,
             metroid_latch,
             metroid_on_samus,
+            boss_counters,
             ..
         } = pool;
         run_ai(
             ctx.area,
-            &mut enemies[slot_id],
+            enemies,
             ctx,
             slot_id,
             pre_ai_status,
@@ -510,6 +511,7 @@ fn run_ai_for_slot(
             metroid_latch,
             metroid_on_samus,
             player,
+            boss_counters,
         )
     };
     match outcome {

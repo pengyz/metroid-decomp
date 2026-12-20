@@ -390,6 +390,41 @@ fn delta_x_packed(speed: u8) -> i8 {
     v as i8
 }
 
+/// Kraid 手部弹体（Lint/Nail）的 `EnemyGetDeltaY/X` 语义。
+///
+/// 与 `enemy_move` 的指令推进相同，但只返回该帧的 `(dy, dx)`，不逐像素施移。
+pub(crate) fn movement_delta_for_slot(area: u8, slot: &mut EnemySlot) -> (i8, i8) {
+    if slot.behavior.rest_requested {
+        return (0, 0);
+    }
+    let bytes = movement_string(area, slot);
+    let mut ii = slot.movement_instruction();
+    let mut dly = slot.delay;
+    for _ in 0..16 {
+        let op = bytes.get(usize::from(ii)).copied().unwrap_or(255);
+        if op >= 240 {
+            if op == 255 {
+                ii = 0;
+                continue;
+            }
+            return (0, 0);
+        }
+        if op == dly {
+            dly = 0;
+            ii = ii.wrapping_add(2);
+            slot.delay = dly;
+            slot.set_movement_instruction(ii);
+            continue;
+        }
+        dly = dly.wrapping_add(1);
+        let packed = bytes.get(usize::from(ii) + 1).copied().unwrap_or(0);
+        slot.delay = dly;
+        slot.set_movement_instruction(ii);
+        return (delta_y_sign_mag(packed), delta_x_packed(packed));
+    }
+    (0, 0)
+}
+
 fn movement_string(area: u8, slot: &EnemySlot) -> &'static [u8] {
     let facing = slot.behavior.facing();
     let rolled = slot.movement_index.wrapping_shl(1) | facing;

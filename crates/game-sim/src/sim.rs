@@ -1321,6 +1321,7 @@ impl Sim {
         self.pending_prepare_game_over = false;
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
+        self.enemies.reset_boss_counters();
         self.prev_title_routine = self.flow.routine();
     }
 
@@ -1386,6 +1387,7 @@ impl Sim {
         }
         self.samus_age = restore.samus_age;
         self.just_in_bailey = restore.just_in_bailey;
+        self.enemies.reset_boss_counters();
     }
 
     /// 密码展示：由当前语义进度导出 `PasswordData`（CalculatePassword 语义）。

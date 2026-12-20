@@ -4,6 +4,7 @@
 //! 可独立测试的语义槽、确定性随机数、公共状态机、可见性、移动/动画与 AI 分派。
 
 pub mod ai;
+pub mod boss;
 pub mod animation;
 pub mod common;
 pub mod dragon;
@@ -67,6 +68,14 @@ pub struct EnemyFrameContext<'a> {
     pub end_timer_high_byte: u8,
 }
 
+/// Kraid/Ridley 手部弹体的发射节奏计数器（语义状态，随新游戏清空）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BossCounters {
+    pub kraid_lint: u8,
+    pub kraid_nail: u8,
+    pub ridley_fireball: u8,
+}
+
 /// 全部敌人语义池。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnemyPool {
@@ -95,6 +104,8 @@ pub struct EnemyPool {
     pub mini_boss_kill_delay: u8,
     /// 进入本帧前已经击败的 Boss 快照（Kraid/Ridley），避免重复结算 +75/状态。
     pub boss_defeated: [bool; 2],
+    /// Boss 手部弹体发射计数器。
+    pub boss_counters: BossCounters,
 }
 
 impl Default for EnemyPool {
@@ -130,7 +141,13 @@ impl EnemyPool {
             pending_boss_defeats: Vec::new(),
             mini_boss_kill_delay: 0,
             boss_defeated: [false; 2],
+            boss_counters: BossCounters::default(),
         }
+    }
+
+    /// 清空 Boss 发射计数器（新游戏/密码恢复）。
+    pub fn reset_boss_counters(&mut self) {
+        self.boss_counters = BossCounters::default();
     }
 
     /// 取走本帧新增的小 Boss 击败记录（Sim 用来写入持久进度）。
