@@ -1,0 +1,156 @@
+# 阶段 2 S6 音频（声音事件层 + 保真 APU 后端）实施计划
+
+**Goal:** 新内核 `--kernel modern` 拥有确定性的声音事件层（音乐/音效语义）与保真 APU 合成后端，
+modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听确认/文档收口并过独立出口复核。
+
+**Architecture:** `game-domain` 放纯声音语义类型（无 NES 地址/无 I/O）；`game-sim` 新增 `sound` 模块
+（`SoundEngine` 状态机与帧调度，模拟旧 SoundEngine 语义但不依赖 `game-core`），集成到 `Sim::tick` 末尾，
+每帧产出 `SoundFrame`（语义 APU 写流 + sfx_used）；`game-platform/src/apu.rs` 完善 2A03 帧序列器与合成；
+`game-shell-pc` 把 `SoundFrame` 写入 `AudioSink`/已有 `--audio-dump`，modern 观察器投影 `sfx_triggered`。
+
+**Tech Stack:** Rust workspace（无新第三方依赖）、`game-data` 音频资产、`game-platform::apu`、
+`game-shell-pc` 契约工具、FCEUX oracle 差分、pytest 契约清单。
+
+**Spec:** [stage6-slice6-audio.md](../../spec/stage6-slice6-audio.md) · **Acceptance:** [acceptance-paradigm.md](../../spec/acceptance-paradigm.md) · **基线 master:** `6ccb700b`
+
+## File Structure
+
+- `crates/game-domain/src/sound.rs`（或 `audio.rs`）— 语义 ID/请求/写流/帧输出类型；`game-domain/src/lib.rs` 注册。
+- `crates/game-sim/src/sound/{mod.rs,state.rs,music.rs,sfx.rs,engine.rs}` — `SoundEngine`、音乐/SFX 状态机、请求处理。
+- `crates/game-sim/src/sim.rs` — `sound` 字段、触发调用点、`SoundFrame` 访问器、reset/密码恢复/模式切换。
+- `crates/game-platform/src/apu.rs` — 帧序列器/五通道/混音/采样缺口修复与测试。
+- `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs,script.rs,lib.rs}` — `sfx_triggered` 观测、SoundFrame→AudioSink 路由、`--audio-dump`。
+- `data/contract/scenarios.json` + `cases/s6-*.txt` + `tools/contract/oracle_adapter.py` — S6 T2 场景与事件支持。
+- `docs/findings/stage6-slice6-audio.md` — 证据/缺口/人听/读数；`docs/design/legacy-retirement-ledger.md` §15；`docs/design/modern-rewrite-development-plan.md` §5.1 S6 行；计划/spec 收口。
+
+## 约束（每个 Task 适用）
+
+- 严格 TDD（先失败测试），每 Task 独立分支 `wp6-taskN-*`；完成后 `RUSTFLAGS="-C linker=clang" cargo test`、
+  `python3 gates/cli.py check`（PASS=26/FAIL=0/SKIP=3/TOLERATED=1、strict_hits=0、rust_test_count 基线只升并留痕），
+  独立 verifier（`claude -p --permission-mode plan`，只读证伪）pass 后提交（commit message 含 Evidence/Confidence）、
+  ff-only 合并 master、push、删分支，再开下一 Task。
+- `game-sim`/`game-domain` 禁止依赖 `game-core`/`game-platform`；strict 目录禁 NES 地址/标识字面量，
+  且禁止标识符含禁词子串（整词/子串匹配、大小写不敏感：`apu`/`pulse`/`triangle`/`noise`/`bank`/`nmi`/`duty_cycle`/`length_counter` 等，
+  普通词如 `impulse` 也会命中；十六进制值 ≤0x07FF 同样命中，代码与测试一律用十进制或命名常量）；代码用中性命名（`Lead1/Lead2/Wave/Percussion/Multi`、`ToneWrite`、`lead_*`/`wave_*`/`percussion_*`）。
+  不复制旧 `game-core` 代码/RAM 面；数据从 `game-data::assets` 语义访问器读取（Task1 必须新增按 SFX 序号访问器，
+  禁止 strict 代码调用带地址参数的 `sfx_record4`）。存量迁移目录（`game-platform/src`/`game-shell`/`game-data/src`）
+  的 architecture-boundary legacy 命中基线不得上涨；若无法避免必须停下另开基线 commit 并请用户确认，不得在功能里改基线/白名单。
+- 不改门禁/阈值/白名单、不改旧 oracle 或既有 31/34 场景预期；不改 `crates/game-core`；不把过程流水账写入 spec/findings。
+- 验证日志放 `/tmp/s6_task*.log` 并在计划读数引路径/退出码；不能伪造 pass/隐藏缺口。
+
+---
+
+### Task 1: 声音语义类型与数据访问封装（纯逻辑、TDD）
+
+**Files:** `crates/game-domain/src/sound.rs`（Create）、`crates/game-domain/src/lib.rs`（Modify）、
+`crates/game-data/src/assets.rs`（如需补只读访问器）、`crates/game-sim/src/sound/mod.rs`（Create）。
+
+- [ ] 写失败单测：`SfxId` 覆盖 31 条 SFX（含 GamePaused/TimeBombTick）、`MusicId` 12 个；`SfxChannel` 5 类
+  （`Lead1/Lead2/Wave/Percussion/Multi`）；`ToneWrite` 语义写流枚举与 `SoundFrame` 组合；`game-data` 访问器对 sfx_data/song_headers/song_header_offsets/
+  `song_stream`/`volume_envelope`/`music_notes`/`note_length_at` 的锚值断言（如 SFXData 前 14 字节、
+  Brinstar/Tourian 头、Offsets 表、包络 1 序列、音符表首项）。
+- [ ] 实现类型与访问封装；不出现 NES 地址字面量/禁用标识符子串；`sfx_record_by_id` 从 `sfx_data` 的 4B 记录区按序号
+  取数（不把绝对地址传入 strict 目录）；`cargo test -p game-domain --lib`、`cargo test -p game-data --lib`。
+- [ ] 独立 verifier `v-stage6-task1` pass 后提交 `feat(domain): 阶段2 S6 Task1 声音语义类型与数据封装`。
+
+### Task 2: `SoundEngine` 状态机与十 cycle 帧调度
+
+**Files:** `crates/game-sim/src/sound/{state.rs,music.rs,sfx.rs,engine.rs}`、`crates/game-sim/src/lib.rs`、
+`crates/game-sim/src/sound/mod.rs`、`crates/game-sim/Cargo.toml`（仅内部模块）。
+
+- [ ] 写失败单测（测试名也用 `lead_*`/`wave_*`/`percussion_*`/`frame_cycle_*` 中性命名）覆盖：请求旗 MSB 优先与同通道
+  高位优先扫描；十 cycle 顺序（`PercussionInit/Cont`、`MultiInit/Cont`、`Lead1Init/Cont`、`WaveInit/Cont`、
+  `MusicLoop/Init/Continue`）+ 第11段 `ContinueMusic` 与尾清 6 init 旗；静音位同帧压过全部；暂停首帧清声且18帧内每4帧
+  重放 GamePaused；SFX 优先音乐/占用与恢复（含通道号语义）；SFX 4B 写序（中性通道名 Lead1/Lead2/Wave/Percussion）；
+  音乐初始化/音符/包络/Wave linear/循环/曲终；SFX 帧计数归零与 repeat 计数；`SoundFrame` 写流确定性。
+- [ ] 实现 `SoundEngine`（纯逻辑，无 I/O/墙钟/`game-core`），数据经 `game-data`；逐类对照 `audio-engine.md` 语义
+  （旧 `game-core/src/sound/*` 只读参考，不复制 RAM 面）；补 `cargo test -p game-sim --lib sound::`。
+- [ ] 独立 `v-stage6-task2` pass → 提交 `feat(core): 阶段2 S6 Task2 SoundEngine 帧调度与音乐/SFX 状态机`。
+
+### Task 3: APU 后端帧序列器与五通道/混音缺口
+
+**Files:** `crates/game-platform/src/apu.rs`（Modify）、`crates/game-platform/src/lib.rs`（如需导出）、
+`docs/spec/apu-synth.md`（实施后日期更正，不改历史）。
+
+- [ ] 写失败单测（中性命名，避免新增 legacy 命中）：`$4017=$C0` 写立即 Q+H 并复位帧序列器；每帧 3Q+2H；5 步模式无帧内
+  +37281 事件；`$4015=$0F` 初值/通道使能；长度计数器每帧两 half 递减（halt/loop 不减）；包络/Wave linear 每帧三次 quarter；
+  Lead1/Lead2/Wave/Percussion 输出与混音/44.1k 采样；现有 Lead（pulse）测试不回归。**不增加 `architecture-boundary` 的
+  legacy 命中计数**（新标识符/十六进制字面量改用中性名/十进制/已有常量；若必然上涨则停止并请用户另批基线 commit）。
+- [ ] 实现按 [apu-synth.md](../../spec/apu-synth.md) §5.2 修复；`cargo test -p game-platform apu`。
+- [ ] 独立 `v-stage6-task3` pass → 提交 `fix(platform): 阶段2 S6 Task3 APU 帧序列器与合成缺口`。
+
+### Task 4: Sim 接入 SoundEngine 与 modern `sfx_triggered`
+
+**Files:** `crates/game-sim/src/sim.rs`、`crates/game-sim/src/sound/*`、
+`crates/game-shell/game-shell-pc/src/{main.rs,modern.rs,contract.rs,lib.rs,script.rs}`、
+`docs/spec/presentation-contract.md`（新增 §4.4.4 音效事件语义，并同步 §4.5 事件目录引用，不改历史）。
+
+- [ ] 先写失败测试：Sim 每帧末尾 tick 一次 SoundEngine、`sound_frame()`/`sfx_used()` 访问器、reset/密码恢复清声音；
+  modern observer 在 `sfx_used[0..3]` 0→非0 时输出 `sfx_triggered{channel}`（1..3，与 oracle 同条件/同 EVENT_ORDER）。
+- [ ] `Sim` 加 `sound: SoundEngine` 字段与 `sound_frame()`/`take_sound_frame()`/`sfx_used()`（`SQ1/SQ2/TRI` 三槽）；
+  tick 接入点与确定性测试；modern `supported_event("sfx_triggered")` + 观测器差分（0→非0 输出 channel 1..3，EVENT_ORDER 不变）；
+  平台壳把 `SoundFrame` 的 `ToneWrite` 映射为寄存器写并送 `AudioSink`；**修改 `main.rs` 的 modern `legacy_only` 守卫，
+  放开/接通 `--audio-dump` 与 `--audio-log` 到 `modern.rs::run_scripted_modern`**，并加 CLI 测试证明 `--kernel modern --audio-dump`
+  与 `--audio-log` 可用、`--audio-log` 写流与 `SoundFrame` 逐条一致。
+- [ ] `cargo test -p game-sim --lib`、`cargo test -p game-shell-pc`、`cargo build --release -p game-shell-pc`；
+  `python3 tools/contract/run.py check`；独立 `v-stage6-task4` pass → 提交 `feat(core,platform): 阶段2 S6 Task4 Sim 音频接线与 sfx_triggered`。
+
+### Task 5: 游戏玩法 SFX 触发点全量接入
+
+**Files:** `crates/game-sim/src/{player.rs,weapons.rs,enemies/*,pickup.rs,door.rs,elevator.rs,statues.rs,world.rs,sim.rs,tourian.rs}`（按实际需要）、
+`crates/game-sim/src/sound/*`、`docs/findings/stage6-slice6-audio.md`（触发映射表）。
+
+- [ ] 先写失败语义测试/期望表：玩家跳跃/行走/落地/射击/导弹/炸弹/受击/死亡；敌人/Boss 受击/击杀/弹幕；
+  拾取/门/电梯/雕像/EndTimer/Tourian/密码错误；对齐旧 `sound/hook.rs` 与规格 §R6.3 的触发条件（含重复触发守卫）。
+- [ ] 在各语义事件点调用 SoundEngine 请求（不直接写 APU、不引入游戏逻辑分支以外的副作用）；补确定性/边界测试。
+- [ ] 全 workspace 测试与 `gates/cli.py check`；独立 `v-stage6-task5` pass → 提交 `feat(core): 阶段2 S6 Task5 玩法 SFX 触发点`。
+
+### Task 6: 音乐与流程触发点接入（标题/暂停/区域/物品/结局）
+
+**Files:** `crates/game-sim/src/{flow.rs,ending.rs,sim.rs,pickup.rs,world.rs,tourian.rs,sound/*}`、`docs/findings/stage6-slice6-audio.md`。
+
+- [ ] 先写失败测试覆盖：启动/标题/暂停/GameOver/结局音乐切换；区域/电梯 BGM；物品房 BGM/PowerUp BGM（不伪造
+  `$0684` 请求语义）；WaitTimer240 后恢复区乐；结局/静音/暂停音效；跨区/密码恢复重开后的音乐状态。
+- [ ] 按 [bgm-switch-spec.md](../../spec/bgm-switch-spec.md) 与 [audio-engine.md](../../spec/audio-engine.md) §2.4/§4 接入请求；
+  补语义测试与不回归（S1–S5 既有行为）。
+- [ ] 全 workspace/gates；独立 `v-stage6-task6` pass → 提交 `feat(core): 阶段2 S6 Task6 音乐与流程触发点`。
+
+### Task 7: 契约场景、回归与 T1 音频事件证据
+
+**Files:** `data/contract/scenarios.json`、`cases/s6-*.txt`、`tools/contract/oracle_adapter.py`（如需验证事件）、
+`tools/tests/test_contract_manifests.py`、`tools/tests/test_contract_inputs.py`、`docs/findings/stage6-slice6-audio.md`、`docs/spec/stage6-slice6-audio.md`。
+
+- [ ] 设计自然输入（无 provisions）短场景 ≥2：`s6-sfx-flow` 显式 `observe_events:["sfx_triggered"]` 覆盖 SFX 重复/通道占用；
+  `s6-bgm-flow` 覆盖音乐切换流程（开场→区域/物品 BGM/暂停），但它只是流程/状态回归场景（契约不宣称观测音乐，不新增
+  `music_started`），音乐语义以 SoundEngine 单测/集成 + WAV 人听验证；先跑 FCEUX oracle 确认自然可达与稳定检查点，
+  再写 modern 对比；旧 34 场景回归（不改变既有 34 个场景预期），记录新增/既有偏差，不改阈值。
+- [ ] 启用 modern `sfx_triggered` 后重采 `t1-any-6725m` oracle/modern（oracle 已有 28690 帧旧/新采集按需重采）；
+  记录 `sfx_triggered` 事件计数/首分歧/因果关系，不宣称 T1 到结局（输入本身不到结局）；更新契约测试计数
+  **34→34+N（N=新增 S6 场景数）**，并同步 `test_contract_manifests.py`/`test_contract_inputs.py` 与文档。
+- [ ] `run.py check`、pytest、cargo workspace、gates check/l4/all 如实记录；独立 `v-stage6-task7` pass → 提交
+  `test(contract): 阶段2 S6 Task7 音频场景与回归证据`。
+
+### Task 8: 离线 WAV 人听确认与 BUG-090 重估
+
+**Files:** `docs/findings/stage6-slice6-audio.md`、`crates/game-shell/game-shell-pc/src/script.rs`（如有缺口）、
+`docs/bug-ledger.md`（如需日期更正/状态）。
+
+- [ ] 用 **`game-shell-pc --kernel modern --headless ... --audio-dump /tmp/s6_*.wav`** 生成至少 2 段 S6 场景 WAV，
+  并用 `--audio-log` 对照 `SoundFrame` 写流一致；记录命令/退出码/帧数/采样率/文件字节；人耳试听确认音效/音乐发声与卡顿情况；
+  记录客观事实+主观结论（不声称波形等价）。
+- [ ] 重估 `BUG-090`（按新验收）：保留/关闭/重新归类并给出依据与日期更正；不顺手改无关 bug。
+- [ ] 独立 `v-stage6-task8` pass → 提交 `docs(stage2): 阶段2 S6 Task8 离线出声与人听确认`。
+
+### Task 9: findings、ledger §15、开发计划与计划收口
+
+**Files:** `docs/findings/stage6-slice6-audio.md`、`docs/design/legacy-retirement-ledger.md`、`docs/design/modern-rewrite-development-plan.md`、计划、spec。
+
+- [ ] 补齐 findings §（证据索引/命令日志退出码/T2/T1/缺口/人听/BUG-090/遗留），ledger 新增 §15 S6 登记，开发计划 §5.1 新增 S6 行并如实写阶段2整体出口状态，spec 实现后状态/日期更正，计划勾选与读数。
+- [ ] 文档门禁 `gates check`/`run.py check`/`pytest`；独立 `v-stage6-task9` pass → 提交 `docs(stage2): 阶段2 S6 Task9 findings与缺口收口`。
+
+### Task 10: S6 出口复核与收口
+
+**Files:** 计划/spec/findings/ledger/dev plan。
+
+- [ ] 建 `wp6-task10-exit`，独立出口 verifier `v-stage6-exit`（claude plan 只读证伪，抽检实现/测试/契约/缺口/验收范式）。
+- [ ] 按 verdict 修正/复验至 pass；更新状态与出口记录；提交 `docs(stage2): 记录 S6 出口复核 pass 并收口`，ff-only 合并 push；记录阶段2整体出口仍待 T1 到结局+用户看录屏、100% 整片回放处置与默认路径切换。
