@@ -162,8 +162,10 @@
 - GameOver/Continue/Restart 后的状态重置/进入游戏路径与 Task2/3 共用 `InitializeGame` 语义；`Outcome::EndingRequest` 消费后不再重复触发；事件顺序按契约 EVENT_ORDER。
 
 **Task 6 步骤:**
-- [ ] 分支 `wp5-task6-ending`；先写失败单测：SamusAge 每256帧条件/不进 WaitTimer/标题/结局、$D0 进位、4 字节顺延；ChooseEnding 各阈值/JustInBailey/SamusAge+2 优先/SamusAge+3 漏查的 quirk；EndGame 段0..6 计时与推进（Timer3/颜色计数/ScrollY/Page/ScrollY>=0x88/淡出计数）；Restart 清密码与历史并进入 InitializeGame 路径；EndingReached 事件首次/不重复与 ending_kind；结局/GameOver 的分支区别；结局后 TitleRoutine/mode/AtEnding 投影；表现层只提供语义索引/可读输出（无像素断言）。
-- [ ] 实现并接入 Sim/flow；`cargo test --workspace`/gates check；独立 `v-stage5-task6` 复核（7段规则/计时/年龄/ChooseEnding quirk/事件/Restart/不冻结像素/无 NES 泄漏）；pass 后提交、ff-only 合并、删分支。
+- [x] 分支 `wp5-task6-ending`；先写失败单测：SamusAge 每256帧条件/不进 WaitTimer/标题/结局、$D0 进位、4 字节顺延；ChooseEnding 各阈值/JustInBailey/SamusAge+2 优先/SamusAge+3 漏查的 quirk；EndGame 段0..6 计时与推进（Timer3/颜色计数/ScrollY/Page/ScrollY>=0x88/淡出计数）；Restart 清密码与历史并进入 InitializeGame 路径；EndingReached 事件首次/不重复与 ending_kind；结局/GameOver 的分支区别；结局后 TitleRoutine/mode/AtEnding 投影；表现层只提供语义索引/可读输出（无像素断言）。
+- [x] 实现并接入 Sim/flow；`cargo test --workspace`/gates check；独立 `v-stage5-task6` 复核（7段规则/计时/年龄/ChooseEnding quirk/事件/Restart/不冻结像素/无 NES 泄漏）；pass 后提交、ff-only 合并、删分支。
+
+Task6 验证记录（2026-12-20）：`cargo test --workspace` 2108 passed/0 failed/1 ignored；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust_test_count 基线 2108）；`tools/contract/run.py check` 通过（35 字段/15 事件/31 场景 mapping c966da26）。首轮 `v-stage5-task6` blocked（B1 CalculatePassword/B2 事件与模式一拍延迟/B3 段1 EndMsgWrite 门槛/N1 段0重置/N2 EndingType 初值），已修复 B1–B3/N1–N2 并补测试（含 `task6_ending_color_eight_calculates_password_with_seed` 等）；第二轮 `v-stage5-task6b` blocked（Restart 缺 5 个 gear 回填密码位→道具历史），已按旧 asm 修复（含 ScrewAttack 检查 MaruMari 位的保真 BUG）并补测试；第三轮独立复核 **pass**（只读验证 cargo/gates/contract 与历史位）。非阻断遗留登记于 findings：二次结局 `EndingReached.data` 保留旧 EndingType、AtEnding 清除时机、NAR 下 Restart、Restart 切换拍公共段执行。
 
 ### Task 7: 契约字段/事件与 modern 支持
 

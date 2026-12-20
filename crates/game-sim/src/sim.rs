@@ -8,8 +8,8 @@
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
 use game_domain::{
-    AbilitySet, Buttons, DamageSource, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
-    ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, Position, PowerUpSlot,
+    AbilitySet, Buttons, DamageSource, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, InputIntent,
+    ItemHistory, ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, Position, PowerUpSlot,
     ProgressState, RoomLayout, StatueKind,
 };
 
@@ -17,6 +17,7 @@ use crate::collision;
 use crate::content::{room_load_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
 use crate::elevator::ElevatorSystem;
+use crate::ending::{EndingAction, EndingStage, EndingState, update_samus_age};
 use crate::enemies::{
     self, EnemyExplosionSlot, EnemyFrameContext, EnemyPool, EnemySlot, MellowSlot, PipeBugHoleSlot,
     RngState, SkreeProjectileSlot,
@@ -163,6 +164,10 @@ pub struct Sim {
     prev_title_routine: u8,
     /// `$8F` 结局电梯已登记（避免重复 AtEnding 递增）。
     ending_elevator_marked: bool,
+    /// 结局电梯触发后的 BankSwitch 拍：下一 tick 才切 `Mode::Ending` 并投影 GameModeChanged。
+    pending_ending_switch: bool,
+    /// EndGame 语义状态（进入结局后为 `Some`，Restart 后清空）。
+    ending: Option<EndingState>,
     /// 本帧 Tourian 玻璃命中请求（`$98` 导弹；几何 C-04 未反解，保留给 TileBlast 消费者）。
     last_tourian_glass_hits: Vec<Position>,
 }
@@ -273,6 +278,8 @@ impl Sim {
             pending_prepare_game_over: false,
             prev_title_routine: TitleFlow::new().routine(),
             ending_elevator_marked: false,
+            pending_ending_switch: false,
+            ending: None,
             last_tourian_glass_hits: Vec::new(),
         })
     }
@@ -525,6 +532,21 @@ impl Sim {
         self.tourian.at_ending
     }
 
+    /// 当前 `EndingType` 投影（未进入结局/重启后为 0）。
+    pub fn ending_kind(&self) -> u8 {
+        self.ending.as_ref().map_or(0, |ending| ending.ending_kind)
+    }
+
+    /// 当前 EndGame 阶段投影。
+    pub fn ending_stage(&self) -> Option<EndingStage> {
+        self.ending.as_ref().map(|ending| ending.stage)
+    }
+
+    /// EndGame 语义状态（只读；诊断/测试）。
+    pub fn ending_state(&self) -> Option<&EndingState> {
+        self.ending.as_ref()
+    }
+
     /// 本帧被导弹命中的 Tourian 玻璃位置（等待 TileBlast/几何消费者处理）。
     #[must_use]
     pub fn last_tourian_glass_hits(&self) -> &[Position] {
@@ -591,6 +613,19 @@ impl Sim {
             self.player = None;
             self.paused = false;
             push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Title });
+        }
+        // 结局电梯锁定后的 BankSwitch 拍：旧核心 `$8F` 电梯只设 TitleRoutine=$1D/AtEnding++，
+        // GameMode 仍在下一帧 CheckBankSwitch 才切到 ending。
+        if self.mode == Mode::Game && self.pending_ending_switch {
+            self.pending_ending_switch = false;
+            self.mode = Mode::Ending;
+            self.prev_title_routine = self.flow.routine();
+            push_event(
+                &mut events,
+                GameEvent::GameModeChanged {
+                    mode: Mode::Ending,
+                },
+            );
         }
         // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家，
         // 最后一拍完成邻房加载并兑现挂起的水平像素。
@@ -672,6 +707,15 @@ impl Sim {
         // 原版主循环每完成一次迭代才 inc FrameCount；载房冻结窗对应 CPU 停在
         // PPU/滚动重活中、主循环未迭代的帧，因此敌方时钟不推进（与 RNG 同相位）。
         self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
+        if self.mode == Mode::Ending && !self.pending_mode_switch {
+            // EndGame：世界/敌人/武器/碰撞全部停更；仅 EndGame 状态机推进，
+            // 并保留 FrameCount 递增、Timer3 语义与 RNG 步进。
+            self.tick_ending(&intent, &mut events);
+            self.rng.step();
+            self.prev_held = held;
+            self.tick_count += 1;
+            return events;
+        }
         if self.mode == Mode::Game {
             self.sync_player_story_invulnerability();
             if self.pending_prepare_game_over {
@@ -1035,11 +1079,16 @@ impl Sim {
                 player.set_scroll_state(elevator_scroll);
                 self.elevators.sync_world(&mut self.world);
                 if self.elevators.ending_requested && !self.ending_elevator_marked {
-                    // `$8F` 结局电梯成功：AtEnding++、RoomPtr=0、TitleRoutine=$1D；
-                    // 后续 EndGame 由 S5 Task6 消费，这里只登记一次结局语义。
+                    // `$8F` 结局电梯成功：AtEnding++、TitleRoutine=$1D，进入 EndGame。
                     self.tourian.mark_ending_elevator();
                     self.flow.begin_ending();
                     self.ending_elevator_marked = true;
+                    let ending = EndingState::new(self.just_in_bailey);
+                    let ending_kind = ending.ending_kind;
+                    self.ending = Some(ending);
+                    self.pending_ending_switch = true;
+                    self.prev_title_routine = self.flow.routine();
+                    push_event(&mut events, GameEvent::EndingReached { ending_kind });
                 }
                 if let Some(area) = self.elevators.take_pending_area() {
                     pending_elevator_area = Some(area);
@@ -1254,6 +1303,7 @@ impl Sim {
         }
         if game_engine_updated && self.mode == Mode::Game {
             self.game_engine_tail();
+            update_samus_age(&mut self.samus_age, self.tick_count as u8, true);
         }
 
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
@@ -1261,6 +1311,78 @@ impl Sim {
         self.prev_held = held;
         self.tick_count += 1;
         events
+    }
+
+    /// EndGame 每帧：只推进结局状态机；段 6 START 请求 Restart。
+    fn tick_ending(&mut self, intent: &InputIntent, _events: &mut Vec<GameEvent>) {
+        let (action, calculate_password) = {
+            let Some(ending) = self.ending.as_mut() else {
+                return;
+            };
+            let action = ending.advance(
+                self.tick_count as u8,
+                intent.held.start,
+                &self.samus_age,
+            );
+            self.just_in_bailey = ending.just_in_bailey;
+            (action, ending.take_calculate_password_request())
+        };
+        if calculate_password {
+            let data = self.progress_password_data();
+            let seed = self.next_password_seed();
+            let chars = PasswordCodec::encode_with_seed(&data, seed);
+            if let Some(ending) = self.ending.as_mut() {
+                ending.password_chars = Some(chars);
+            }
+        }
+        if action == EndingAction::Restart {
+            self.restart_after_ending();
+        }
+    }
+
+    /// Restart（段 6 START）：按旧 `InitializeGame` 清密码/历史/年龄/区域/罐/导弹，
+    /// 仅保留装备 gear 与 JustInBailey，然后经进入过渡路径回到 Game。
+    fn restart_after_ending(&mut self) {
+        let gear = self
+            .player
+            .as_ref()
+            .map(|player| player.gear_from_abilities())
+            .unwrap_or(0);
+        let just_in_bailey = self.just_in_bailey;
+        let mut data = PasswordData {
+            gear,
+            just_in_bailey,
+            ..PasswordData::default()
+        };
+        // 旧 `Restart` 在清空 UniqueItemHistory 后按 SamusGear 回填 5 个
+        // 密码位，再由 InitializeGame→LoadPasswordData 展开回历史：
+        // MaruMari(item0←MorphBall)、Bombs(item6)、Varia(item11)、
+        // HighJump(item24)、ScrewAttack(item26)。最后一项的检查在旧
+        // asm 中仍是 MaruMari 位（原版 bug，Stage A 保真保留）。
+        if gear & (1 << 4) != 0 {
+            data.unique_item_bits[0] |= 1 << 0;
+            data.unique_item_bits[3] |= 1 << 2;
+        }
+        if gear & (1 << 0) != 0 {
+            data.unique_item_bits[0] |= 1 << 6;
+        }
+        if gear & (1 << 5) != 0 {
+            data.unique_item_bits[1] |= 1 << 3;
+        }
+        if gear & (1 << 1) != 0 {
+            data.unique_item_bits[3] |= 1 << 0;
+        }
+        let restore = crate::password::restore_from_password(&data);
+        self.reset_new_game_world();
+        self.apply_password_world_restore(&restore);
+        self.just_in_bailey = just_in_bailey;
+        self.restored_player = Some(restore);
+        self.ending = None;
+        self.ending_elevator_marked = false;
+        self.flow.clear_password_state();
+        // Restart 段 6 调 InitializeGame/设 BankSwitchPending：下一 tick 才切回 Game
+        // （与结局入口延迟对称），复用 pending_mode_switch 的过渡与事件顺序。
+        self.pending_mode_switch = true;
     }
 
     /// 契约 `password_submitted` 的标题服务态边沿：离开 `$19`(25) 到 `$18`(24) 记拒绝；
@@ -1422,6 +1544,8 @@ impl Sim {
         self.enemies.reset_boss_counters();
         self.tourian.reset();
         self.ending_elevator_marked = false;
+        self.pending_ending_switch = false;
+        self.ending = None;
         self.reload_tourian_for_room();
         self.prev_title_routine = self.flow.routine();
     }
@@ -1491,6 +1615,8 @@ impl Sim {
         self.enemies.reset_boss_counters();
         self.tourian.reset();
         self.ending_elevator_marked = false;
+        self.pending_ending_switch = false;
+        self.ending = None;
         self.reload_tourian_for_room();
     }
 
@@ -1884,6 +2010,16 @@ mod tests {
         sim.tick(&InputFrame { held, player2: Buttons::none() })
     }
 
+    fn item_id_from_data(index: usize) -> game_domain::ItemId {
+        let word = game_data::assets::item_data_at(index).expect("ItemData 条目存在");
+        let low = (word & 255) as u8;
+        let high = (word >> 8) as u8;
+        let kind = ItemKind::try_from_u8(high >> 2).expect("ItemData kind 合法");
+        let map_x = ((low >> 5) & 7) | ((high & 3) << 3);
+        let map_y = low & 31;
+        game_domain::ItemId::new(kind, map_x, map_y)
+    }
+
     fn parse_case_buttons(source: &str, end_frame: u32) -> Vec<Buttons> {
         let mut schedule = vec![Buttons::none(); end_frame as usize + 1];
         let action = |name: &str| match name {
@@ -1965,7 +2101,9 @@ mod tests {
         // 11 个导弹罐（55）+ Kraid/Ridley 各 +75 → 205（当前导弹仍密码原值 FF）。
         assert_eq!(player.max_missiles, 205);
         assert_eq!(player.energy_tank_count, 5);
-        assert_eq!(sim.samus_age(), [255; 4]);
+        // Task6 起 SamusAge 在 GameEngine 且 frame_count%256==0 时递增：
+        // 密码恢复值 [255;4] 后经过 f1793/f2049/f2305/f2561 四次更新，低字节 255→3。
+        assert_eq!(sim.samus_age(), [3, 255, 255, 255]);
         assert!(sim.just_in_bailey());
         assert_eq!(sim.progress().kraid_status(), 129);
         assert_eq!(sim.progress().ridley_status(), 130);
@@ -2214,6 +2352,228 @@ mod tests {
         assert_eq!(sim.title_phase(), TitlePhase::Ending);
         assert_eq!(sim.world().area, AreaId::from_raw(0));
         assert_eq!(sim.elevator_phase(), ElevatorPhase::Transition);
+    }
+
+    fn boot_to_active_game(sim: &mut Sim) {
+        for tick in 1..=801u32 {
+            tick_with(sim, case_001_held(tick));
+        }
+    }
+
+    fn trigger_fake_ending_elevator(sim: &mut Sim) -> Vec<GameEvent> {
+        let mut runtime = crate::elevator::ElevatorRuntime::new(143, 0);
+        runtime.phase = ElevatorPhase::Transition;
+        sim.elevators.elevator = Some(runtime);
+        tick_with(sim, Buttons::none())
+    }
+
+    #[test]
+    fn task6_elevator_ending_enters_ending_mode_and_emits_once() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        let events = trigger_fake_ending_elevator(&mut sim);
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::GameModeChanged { mode: Mode::Ending }
+        )));
+        let reached: Vec<u8> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::EndingReached { ending_kind } => Some(*ending_kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reached, vec![0]);
+        assert_eq!(sim.mode(), Mode::Game, "触发帧仍是 game 轴");
+        assert_eq!(sim.at_ending(), 1);
+        assert_eq!(sim.title_routine(), 29);
+        assert_eq!(sim.title_phase(), TitlePhase::Ending);
+        assert_eq!(sim.ending_kind(), 0);
+        assert_eq!(sim.ending_stage(), Some(EndingStage::LoadEndGfx));
+        assert_eq!(sim.outcome(), Some(Outcome::EndingRequest));
+        // 下一 tick CheckBankSwitch 切 ending，段0 同帧执行。
+        let switch_events = tick_with(&mut sim, Buttons::none());
+        assert!(switch_events.iter().any(|event| matches!(
+            event,
+            GameEvent::GameModeChanged { mode: Mode::Ending }
+        )));
+        assert!(!switch_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::EndingReached { .. })));
+        assert_eq!(sim.mode(), Mode::Ending);
+        assert_eq!(sim.ending_stage(), Some(EndingStage::ShowEndSamus));
+        // 后续帧不再重复 EndingReached。
+        let mut later_events = Vec::new();
+        for _ in 0..20 {
+            later_events.extend(tick_with(&mut sim, Buttons::none()));
+        }
+        assert!(
+            !later_events
+                .iter()
+                .any(|event| matches!(event, GameEvent::EndingReached { .. })),
+            "EndingReached 只在首次进入结局时产生"
+        );
+        assert_eq!(sim.mode(), Mode::Ending);
+        assert_eq!(sim.ending_stage(), Some(EndingStage::ShowEndSamus));
+    }
+
+    #[test]
+    fn task6_ending_color_eight_calculates_password_with_seed() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        let _ = trigger_fake_ending_elevator(&mut sim);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.mode(), Mode::Ending);
+        sim.tick_count = 992; // 992 % 32 == 0
+        {
+            let ending = sim.ending.as_mut().expect("结局状态");
+            ending.stage = EndingStage::EndSamusFlash;
+            ending.color_counter = 7;
+            ending.timer3 = 100;
+        }
+        let rng_before = sim.rng.random_number_1;
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.is_empty());
+        let ending = sim.ending.as_ref().expect("结局状态");
+        assert_eq!(ending.color_counter, 8);
+        assert!(ending.password_chars.is_some(), "段2 ColorCnt==8 应计算密码");
+        assert_ne!(
+            sim.rng.random_number_1,
+            rng_before,
+            "CalculatePassword 应消耗一次随机数种子"
+        );
+        for _ in 0..32 {
+            tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.ending.as_ref().expect("结局状态").color_counter, 9);
+    }
+
+    #[test]
+    fn task6_samus_age_only_updates_in_active_game_engine() {
+        let mut sim = require_sim();
+        sim.samus_age = [9, 0, 0, 0];
+        sim.tick_count = 256;
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.samus_age(), [9, 0, 0, 0], "标题模式不递增年龄");
+
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        sim.samus_age = [0; 4];
+        sim.tick_count = 256;
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.samus_age(), [1, 0, 0, 0]);
+
+        sim.wait_timer = Some(WaitTimerState::new(24, MainStage::GameEngine));
+        sim.tick_count = 512;
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.samus_age(), [1, 0, 0, 0], "WaitTimer 冻结期间不递增年龄");
+        sim.wait_timer = None;
+
+        let events = trigger_fake_ending_elevator(&mut sim);
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, GameEvent::EndingReached { .. })));
+        sim.tick_count = 1024;
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.samus_age(), [1, 0, 0, 0], "结局模式不递增年龄");
+    }
+
+    #[test]
+    fn task6_restart_after_ending_clears_progress_but_keeps_gear_and_just_in_bailey() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        sim.just_in_bailey = true;
+        sim.samus_age = [9, 8, 7, 6];
+        sim.item_history
+            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.progress.record_boss_defeated(StatueKind::Kraid);
+        sim.player_mut()
+            .expect("玩家应存在")
+            .set_abilities(
+                AbilitySet::empty()
+                    .with(AbilitySet::BOMBS)
+                    .with(AbilitySet::HIGH_JUMP)
+                    .with(AbilitySet::MORPH_BALL)
+                    .with(AbilitySet::VARIA_SUIT),
+            );
+        sim.flow.set_display_password(PasswordChars([7u8; 24]));
+        let _ = trigger_fake_ending_elevator(&mut sim);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.ending_kind(), 4, "JIB 段 0 初始 EndingType=4");
+        sim.ending.as_mut().expect("结局状态").stage = EndingStage::Restart;
+
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::GameModeChanged { mode: Mode::Game }
+        )), "Restart 的 GameModeChanged 应延迟到下一 tick");
+        assert_eq!(sim.mode(), Mode::Ending);
+        assert_eq!(sim.ending_state(), None);
+        assert_eq!(sim.ending_kind(), 0);
+        let restart_events = tick_with(&mut sim, Buttons::none());
+        assert!(restart_events.iter().any(|event| matches!(
+            event,
+            GameEvent::GameModeChanged { mode: Mode::Game }
+        )));
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.ending_state(), None);
+        assert_eq!(sim.ending_kind(), 0);
+        assert_eq!(sim.at_ending(), 0);
+        assert_eq!(sim.samus_age(), [0; 4]);
+        for index in [0usize, 6, 11, 24, 26] {
+            assert!(
+                sim.item_history().contains(&item_id_from_data(index)),
+                "Restart 应按 gear 回填 item {index} 的历史"
+            );
+        }
+        assert_eq!(sim.item_history().len(), 5);
+        assert!(!sim.progress().is_defeated(StatueKind::Kraid));
+        assert!(sim.just_in_bailey());
+
+        for _ in 0..12 {
+            tick_with(&mut sim, Buttons::none());
+        }
+        let player = sim.player().expect("Restart 过渡后玩家应创建");
+        assert_eq!(
+            player.gear_from_abilities(),
+            1 | 2 | 16 | 32,
+            "Restart 保留装备 gear"
+        );
+        assert_eq!(player.health.energy, 300);
+        assert_eq!(player.missiles, 0);
+        assert_eq!(player.max_missiles, 0);
+        assert_eq!(player.energy_tank_count, 0);
+        assert!(sim.just_in_bailey());
+    }
+
+    #[test]
+    fn task6_restart_screw_attack_history_checks_morph_ball_gear_bug() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        sim.player_mut()
+            .expect("玩家应存在")
+            .set_abilities(AbilitySet::empty().with(AbilitySet::SCREW_ATTACK));
+        let _ = trigger_fake_ending_elevator(&mut sim);
+        let _ = tick_with(&mut sim, Buttons::none());
+        sim.ending.as_mut().expect("结局状态").stage = EndingStage::Restart;
+        tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+        );
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(
+            sim.item_history().is_empty(),
+            "仅有 ScrewAttack 时，旧 bug 检查 MorphBall 位不成立，不应写回 item26"
+        );
     }
 
     #[test]

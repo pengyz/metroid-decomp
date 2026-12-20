@@ -351,6 +351,15 @@ impl TitleFlow {
         self.started = true;
     }
 
+    /// Restart：清空密码输入/展示/待校验状态（密码字符不得带入新游戏）。
+    pub fn clear_password_state(&mut self) {
+        self.password = PasswordInputState::new();
+        self.display_chars = PasswordChars::zeroed();
+        self.pending_check = false;
+        self.password_request_sent = false;
+        self.continue_selected = false;
+    }
+
     /// 由 `Sim` 在结局流程时调用。
     pub fn begin_ending(&mut self) {
         self.phase = TitlePhase::Ending;
@@ -695,6 +704,23 @@ mod tests {
         let outcome = flow.tick_intent(&InputIntent { held: start, changed: Buttons::none(), retrig: Buttons::none() }, false);
         assert_eq!(outcome, FlowOutcome::RestoreGame(data));
         assert_eq!(PasswordCodec::validate(&flow.display_chars(), false), PasswordValidation::Valid(data));
+    }
+
+    #[test]
+    fn clear_password_state_erases_chars_and_display_data() {
+        let mut flow = TitleFlow::new();
+        flow.set_service_phase(TitlePhase::EnterPassword);
+        flow.password.chars = PasswordChars([7u8; 24]);
+        flow.set_display_password(PasswordChars([9u8; 24]));
+        flow.pending_check = true;
+        flow.password_request_sent = true;
+        flow.continue_selected = true;
+        flow.clear_password_state();
+        assert_eq!(flow.password.chars, PasswordChars::zeroed());
+        assert_eq!(flow.display_chars, PasswordChars::zeroed());
+        assert!(!flow.pending_check);
+        assert!(!flow.password_request_sent);
+        assert!(!flow.continue_selected);
     }
 
     #[test]

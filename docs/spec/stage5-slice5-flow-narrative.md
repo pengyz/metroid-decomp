@@ -307,7 +307,8 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 - 段0 初始化 `EndingType = JustInBailey ? 4 : 0`（`SpritePointerIndex` 相应）、清各种标志、Timer3=$60、
   调色板/音乐标记；段1 三门槛等；段2 颜色计数到 8 时调用 `ChooseEnding` + `CalculatePassword`，
   到 `$10` 进段3；段3/4/5 按表推进；段6 Restart START→清 PasswordByte00–11/UniqueItemHistory、
-  按旧 asm 处理后 `InitializeGame`。
+  按旧 asm 依 `SamusGear` 回填密码位（MaruMari/Bombs/Varia/HighJump，ScrewAttack 位沿用旧 asm
+  检查 MaruMari 的 BUG）后 `InitializeGame`；`LoadPasswordData` 由这些位展开回道具历史。
 - `ChooseEnding`：只看 `SamusAge+2`（非零→1）；否则 `AgeTable=[0x7A,0x16,0x0A,0x04]` 与 `SamusAge+1`
   比较得 1..5；`>=4` 置 `JustInBailey=1`；保留不查 `SamusAge+3` 的 BUG 并登记 bug-ledger。
 - `SamusAge` 语义 4 字节，低字节每 256 帧（FC==0、GameMode0、MainRoutine3 条件下）递增，到 `$D0` 清 0
@@ -315,6 +316,10 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 - Ending 模式下 `flow.mode="ending"`、TitleRoutine=$1D；`ending_reached` 在首次 `TitleRoutine==$1D &&
   AtEnding!=0` 时产生（data 为此刻 `EndingType` 当前值；ChooseEnding 可能随后改变，Task6 与 oracle 核对）；
   `flow.ending_kind` 投影 `EndingType`；`flow.at_ending` 投影 AtEnding 布尔；结局结束/重启后投影清零/回标题。
+- 电梯 `$8F` 触发帧保持 GameMode=game、TitleRoutine=$1D、AtEnding++，仅产生 `EndingReached`（此时
+  `EndingType` 仍是段 0 运行前的旧值，首次结局为 0；下一拍 CheckBankSwitch 才切 GameMode=ending 并在同帧执行段 0，
+  段 0 才写 `JustInBailey?4:0`）。Restart 段 6 同样延迟一拍回 Game（`GameModeChanged{game}` 在下一拍发出）。
+  Task6 已用 `pending_ending_switch`/`pending_mode_switch` 表达该一拍延迟并加单测锁定。
 - 死亡与结局的分界：MBStatus==$0A 时死亡**只跳过 40 帧等待、立即进入 `PrepareGameOver`（GameOver 路径）**，
   仍然显示 GAME OVER 与密码，不进入结局；结局只由 `$8F` 电梯触发（`TitleRoutine=$1D`）。
   `PrepareGameOver`/GameOver 的计时与 `$19` 显示流程见 R5.1–R5.3。
