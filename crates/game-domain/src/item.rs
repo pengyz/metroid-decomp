@@ -14,6 +14,12 @@ pub enum ItemKind {
     EnergyTank,
     MissileTank,
     MissileDoor,
+    MotherBrain,
+    Zebetite1,
+    Zebetite2,
+    Zebetite3,
+    Zebetite4,
+    Zebetite5,
 }
 
 impl ItemKind {
@@ -50,6 +56,12 @@ impl ItemKind {
             8 => Some(Self::EnergyTank),
             9 => Some(Self::MissileTank),
             10 => Some(Self::MissileDoor),
+            14 => Some(Self::MotherBrain),
+            15 => Some(Self::Zebetite1),
+            16 => Some(Self::Zebetite2),
+            17 => Some(Self::Zebetite3),
+            18 => Some(Self::Zebetite4),
+            19 => Some(Self::Zebetite5),
             _ => None,
         }
     }
@@ -69,6 +81,12 @@ impl ItemKind {
             Self::EnergyTank => 8,
             Self::MissileTank => 9,
             Self::MissileDoor => 10,
+            Self::MotherBrain => 14,
+            Self::Zebetite1 => 15,
+            Self::Zebetite2 => 16,
+            Self::Zebetite3 => 17,
+            Self::Zebetite4 => 18,
+            Self::Zebetite5 => 19,
         }
     }
 
@@ -183,6 +201,21 @@ mod tests {
         }
         assert_eq!(ItemKind::try_from_u8(11), None);
         assert_eq!(ItemKind::try_from_u8(255), None);
+    }
+
+    #[test]
+    fn special_item_kinds_round_trip() {
+        let special = [
+            ItemKind::MotherBrain,
+            ItemKind::Zebetite1,
+            ItemKind::Zebetite2,
+            ItemKind::Zebetite3,
+            ItemKind::Zebetite4,
+            ItemKind::Zebetite5,
+        ];
+        for kind in special {
+            assert_eq!(ItemKind::try_from_u8(kind.as_u8()), Some(kind));
+        }
     }
 
     #[test]

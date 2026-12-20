@@ -75,14 +75,16 @@
 - 保留既有 `TitlePhase` 8 相位及 boot 时序（7/7/3/2/207/2/…）与 `s1-title-start` f351 进 game；新增服务语义（可采用扩展枚举/附加 `StoryFlow` 状态机，保持旧相位行为可测）：
   `StartContinueScreen(0x15/0x1B)`, `ChooseStartContinue(0x16)`, `LoadPasswordScreen(0x17)`, `EnterPassword(0x18)`, `DisplayPassword(0x19)`, `WaitForStart(0x1A)`, `GameOver(0x1C)`, `Ending(0x1D)`；`TitleRoutine` 投影值与旧表一致（启动哨兵 255 保留）。
 - `PasswordInputState { chars: PasswordChars, cursor: u8 (0..24 槽), grid_row: u8, grid_col: u8, error_frames: u16 }`；`enter_password` 处理 START/A/B/D-pad 边沿（24 槽回绕、5×13 网格回绕）、`validate_input`：无效→`error_frames=120`（Timer3=$0C 等价）并保持 `$18`，有效→返回 `PasswordData` 进入恢复路径；`DisplayPassword` 计时到 0 调 `PasswordCodec::encode` 展示→`$1A`；`WaitForStart` START→`validate_input`（有效进游戏，无效回 `$18` + 错误计时）。
-- 恢复路径 `PasswordRestore`：把 `PasswordData` 应用到新游戏的 `Player`/`ItemHistory`/`ProgressState`/世界（装备位、能量罐计数≤6、导弹罐每个+5 封顶、当前导弹、满血/上限 0..=9999 四位 BCD、JustInBailey、InArea→按区起点/房间装载、SamusAge、雕像位，以及 MotherBrain 惩罚位按旧 asm 核对后的语义）；新游戏（START）走既有清空/初始状态路径并设 `JustInBailey=false/area=Brinstar/gear=0/...`；位置/进入过渡复用现有进入游戏流程。
+- 恢复路径 `PasswordRestore`：把 `PasswordData` 应用到新游戏的 `Player`/`ItemHistory`/`ProgressState`/世界（装备位、能量罐计数≤6、导弹罐每个+5 封顶、当前导弹、血量上限 0..=9999 四位 BCD（恢复不设满血，SamusInit 置初始 health=300，见 spec R5.2 2026-12-20 更正）、JustInBailey、InArea→按区起点/房间装载、SamusAge、雕像位，以及 MotherBrain 惩罚位按旧 asm 核对后的语义）；新游戏（START）走既有清空/初始状态路径并设 `JustInBailey=false/area=Brinstar/gear=0/...`；位置/进入过渡复用现有进入游戏流程。
 - `flow.mode` 投影：Title/密码/GameOver 屏→title，游戏期间→game，结局→ending（由 TitleRoutine==0x1D 判断）；游戏期 `TitleRoutine` 保留离开值（启动路径为 `$16`）；不新增 `Mode::Password` 对外值。
 - `TitleFlow`/`Sim` 在标题轴每帧推进服务态并输出 `game_mode_changed` 派生所需状态；`PasswordSubmitted` 事件在本 Task 可仅内部保留状态供 Task7 投影，按 oracle 规则（离开 `$19` 且目标 `$18`/GameMode=0）建语义检测函数，不凭空多事件。
 
 **Task 2 步骤:**
-- [ ] 分支 `wp5-task2-title-password`；先写失败测试：服务态投影（15/16/17/18/19/1A/1C/1D）与 `TitleRoutine` 值；START/SELECT 选择与 Continue 切换（边沿不重复）；EnterPassword 24 槽 A/B/dpad 回绕与网格、错误 120 帧保持/输入保留、有效校验进恢复；DisplayPassword 计时到 0 生成 24 字符+WaitForStart；WaitForStart START 有效进游戏/无效回 `$18`；PasswordRestore 正确设置装备/能量罐/导弹/满血四位 BCD/历史/区域/雕像/年龄；新游戏 START 清状态；NAR/Justin Bailey 路径；TitleFlow 启动时序回归（booting f1–7..f351 game）。
-- [ ] 实现并接入 `Sim`（含标题轴每帧 `flow.tick` 扩展、`pending_mode_switch`/进入过渡、密码恢复后的房间装载）；确保 strict 无 NES 地址/标识符；`cargo test --workspace` 全绿、`gates check`（基线只升）、既有 S1/S2/S4 标题/启动场景不回归。
-- [ ] 独立 `v-stage5-task2` 复核（服务态/输入边沿/恢复语义/TitleRoutine 投影/状态归属/既有行为）；pass 后提交、ff-only 合并 master、删分支。
+- [x] 分支 `wp5-task2-title-password`；先写失败测试：服务态投影（15/16/17/18/19/1A/1C/1D）与 `TitleRoutine` 值；START/SELECT 选择与 Continue 切换（边沿不重复）；EnterPassword 24 槽 A/B/dpad 回绕与网格、错误 120 帧保持/输入保留、有效校验进恢复；DisplayPassword 计时到 0 生成 24 字符+WaitForStart；WaitForStart START 有效进游戏/无效回 `$18`；PasswordRestore 正确设置装备/能量罐/导弹/血量初始化语义（非满血）/历史/区域/雕像/年龄；新游戏 START 清状态；NAR/Justin Bailey 路径；TitleFlow 启动时序回归（booting f1–7..f351 game）。（按 oracle 更正：密码恢复不设满血，SamusInit 初始 health=300；MaxMissiles 保留 carry quirk，见 spec §4.2 2026-12-20 更正）
+- [x] 实现并接入 `Sim`（含标题轴每帧 `flow.tick` 扩展、`pending_mode_switch`/进入过渡、密码恢复后的房间装载）；确保 strict 无 NES 地址/标识符；`cargo test --workspace` 全绿、`gates check`（基线只升）、既有 S1/S2/S4 标题/启动场景不回归。
+- [x] 独立 `v-stage5-task2` 复核（服务态/输入边沿/恢复语义/TitleRoutine 投影/状态归属/既有行为）；三轮只读复核 **verdict=pass 无阻断**（首轮 4 阻断→二轮 2 阻断→三轮 pass；非阻断建议/潜在偏差登记 Task3 注意），pass 后提交、ff-only 合并 master、删分支。
+
+**Task 2 读数（2026-12-20）：** `cargo test --workspace --locked` 2050 passed/0 failed/1 ignored（日志 `/tmp/s5_task2_cargo_fix3.log`）；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、基线 `rust_test_count` 2031→2050（含首轮复核修复 2048、二轮复核阻断修复 2050：`/tmp/s5_task2_check_fix3.log`、`/tmp/s5_task2_baseline2.log`）；新增 `crates/game-sim/src/password.rs` 与 `flow.rs`/`sim.rs`/`world.rs` 接线，自然输入 `cases/case-password-justin.txt` Sim 2600 帧实测：f503 TitleRoutine=23、f504=24、f1190 area=1、f1196 `game_mode_changed`、f2600 health=300/x=128/y=110/gear=7F/missiles=255/max=205/tanks=5/age=[255;4]/JIB/雕像 129,130 与 oracle 一致，且无 `password_submitted` 事件（合法密码直达）。配套 spec R5.2 更正（恢复不设满血、carry quirk、NAR 会话级不清新游戏、密码显示种子先步进再读低 4 位）；独立子agent `v-stage5-task2` 首轮 fail 4 阻断已修、二轮 fail 2 阻断（NAR 立即丢失、seed 少一次 RNG 步进）已修、三轮复核 **verdict=pass 无阻断**。
 
 ### Task 3: 死亡→GameOver→密码显示/重开与 WaitTimer 240 帧
 

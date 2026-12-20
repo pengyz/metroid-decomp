@@ -101,6 +101,16 @@ impl ProgressState {
         self.bridge_spawned = false;
     }
 
+    /// 用密码恢复的原始雕像状态替换当前进度，并清除易失的桥状态。
+    ///
+    /// 密码里的状态是持久事实（bit7=雕像已升起，bit0/bit1=Boss 已击败），
+    /// 不经过 Boss 击败流程；桥属于当前房间的易失状态，恢复时清空。
+    pub fn restore_statuses(&mut self, kraid_status: u8, ridley_status: u8) {
+        self.kraid_status = kraid_status;
+        self.ridley_status = ridley_status;
+        self.bridge_spawned = false;
+    }
+
     /// 请求生成桥；已在当前房间生成时返回 `false`。
     pub fn spawn_bridge(&mut self) -> bool {
         if self.bridge_spawned {

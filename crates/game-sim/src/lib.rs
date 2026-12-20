@@ -10,6 +10,7 @@ pub mod enemies;
 pub mod flow;
 pub mod hud;
 pub mod input;
+pub mod password;
 pub mod pickup;
 pub mod player;
 pub mod projectile;

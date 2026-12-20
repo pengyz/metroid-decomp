@@ -53,8 +53,14 @@ pub fn neighbor_room(map_x: u8, map_y: u8, direction: ScrollDirection) -> Option
 }
 
 fn start_viewport() -> Viewport {
+    start_viewport_for(START_AREA)
+}
+
+/// 指定区域的进入视口：地图起点坐标取区域头，方向默认向左、滚动 0。
+#[must_use]
+pub fn start_viewport_for(area: u8) -> Viewport {
     let (map_x, map_y) = if game_data::assets::ensure_ready() {
-        let header = game_data::assets::area_header(START_AREA);
+        let header = game_data::assets::area_header(area);
         (header.map_x, header.map_y)
     } else {
         (0, 0)

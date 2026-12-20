@@ -9,7 +9,8 @@
 
 use game_domain::{
     AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
-    ItemKind, Mode, PlayerAction, PowerUpSlot, ProgressState, RoomLayout, StatueKind,
+    ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, PowerUpSlot, ProgressState,
+    RoomLayout, StatueKind,
 };
 
 use crate::collision;
@@ -22,6 +23,7 @@ use crate::enemies::{
 };
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
+use crate::password::PasswordRestore;
 use crate::pickup::PickupSystem;
 use crate::player::{Player, PlayerEvent};
 use crate::projectile::Projectile;
@@ -46,6 +48,14 @@ struct RoomLoadWindow {
     /// 门过渡滚屏触发载房：旧 core 的两次 ScrollDoor 调用被载房窗拆开，重活恢复拍执行挂起的第二次调用。
     door_scroll_split: bool,
     split_step: u8,
+}
+
+/// 密码校验通过后、进入游戏前的待应用恢复状态。
+#[derive(Debug, Clone)]
+struct PendingPasswordRestore {
+    restore: PasswordRestore,
+    apply_delay: u32,
+    switch_delay: u32,
 }
 
 /// 流程级结局请求（阶段 2 S1：死亡动画结束后请求 GameOver；S5 消费）。
@@ -76,6 +86,16 @@ pub struct Sim {
     /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
     applied_weapon_destroyed: usize,
     pending_mode_switch: bool,
+    /// 密码恢复：等待应用世界状态并在延迟后切换 Game。
+    pending_password: Option<PendingPasswordRestore>,
+    /// 密码恢复后、待玩家对象创建时应用的玩家数据。
+    restored_player: Option<PasswordRestore>,
+    /// NAR 密码是否已激活（校验短路/恢复跳过数据）。
+    nar_active: bool,
+    /// 游戏年龄（密码可导出/恢复的 4 字节语义值）。
+    samus_age: [u8; 4],
+    /// JustInBailey 外观标记。
+    just_in_bailey: bool,
     entering_remaining: u32,
     intro_lock_remaining: u32,
     decoder: InputDecoder,
@@ -167,6 +187,11 @@ impl Sim {
             kraid_ridley_present,
             applied_weapon_destroyed: 0,
             pending_mode_switch: false,
+            pending_password: None,
+            restored_player: None,
+            nar_active: false,
+            samus_age: [0; 4],
+            just_in_bailey: false,
             entering_remaining: 0,
             intro_lock_remaining: 0,
             decoder: InputDecoder::new(),
@@ -415,6 +440,26 @@ impl Sim {
         self.flow.phase()
     }
 
+    /// 旧 `TitleRoutine` 语义投影（255=未进标题，0..=30=标题状态）。
+    pub fn title_routine(&self) -> u8 {
+        self.flow.routine()
+    }
+
+    /// NAR 特殊密码是否已激活。
+    pub fn nar_active(&self) -> bool {
+        self.nar_active
+    }
+
+    /// 游戏年龄（4 字节低字节在前；密码导出/恢复语义值）。
+    pub fn samus_age(&self) -> [u8; 4] {
+        self.samus_age
+    }
+
+    /// JustInBailey 外观标记。
+    pub fn just_in_bailey(&self) -> bool {
+        self.just_in_bailey
+    }
+
     /// 已推进的 tick 数（从 0 开始，每次 [`Sim::tick`] 加 1）。
     pub fn tick_count(&self) -> u32 {
         self.tick_count
@@ -574,33 +619,65 @@ impl Sim {
             self.player = None;
             self.entering_remaining = GAME_ENTERING_TICKS;
             // 新游戏从标题开始：清空上一局的道具历史/进度/拾取槽/小 Boss 延时语义。
-            // 密码写状态留 S5；这里只建立初始空状态并扫描起始房特项。
-            self.item_history = ItemHistory::new();
-            self.progress = ProgressState::new();
-            self.power_ups = PickupSystem::new();
-            self.statues.load(
-                &self.room.statues,
-                &mut self.progress,
-                self.world.scroll.display_page,
-                self.world.viewport.direction,
-            );
-            let name_table =
-                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
-            self.power_ups.spawn_for_entry(
-                &self.room.special_items,
-                self.world.viewport.map_x,
-                self.world.viewport.map_y,
-                name_table,
-                &self.item_history,
-            );
+            // 密码恢复路径已在 apply_password_world_restore 建立对应状态，不在此清空。
+            if self.restored_player.is_none() {
+                self.reset_new_game_world();
+            }
             self.enemies.mini_boss_kill_delay = 0;
             self.enemies.pending_boss_defeats.clear();
             self.enemies.boss_defeated = [false; 2];
             push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Game });
         } else if self.mode == Mode::Title {
             // ② 标题/开始状态机；确认意图在下一 tick 由 ① 执行。
-            if self.flow.tick(&held, &self.prev_held) == FlowOutcome::StartGame {
-                self.pending_mode_switch = true;
+            if self.pending_password.is_some() {
+                let mut apply_restore = None;
+                let mut switch_ready = false;
+                if let Some(pending) = self.pending_password.as_mut() {
+                    if pending.apply_delay > 0 {
+                        pending.apply_delay -= 1;
+                        if pending.apply_delay == 0 {
+                            apply_restore = Some(pending.restore.clone());
+                        }
+                    } else if pending.switch_delay > 0 {
+                        pending.switch_delay -= 1;
+                        if pending.switch_delay == 0 {
+                            switch_ready = true;
+                        }
+                    }
+                }
+                if let Some(restore) = apply_restore {
+                    self.apply_password_world_restore(&restore);
+                    self.restored_player = Some(restore);
+                }
+                if switch_ready {
+                    self.pending_password = None;
+                    self.pending_mode_switch = true;
+                }
+            } else {
+                let outcome = self.flow.tick_intent(&intent, self.nar_active);
+                match outcome {
+                    FlowOutcome::StartGame => self.pending_mode_switch = true,
+                    FlowOutcome::RestoreGame(data) => {
+                        self.pending_password = Some(PendingPasswordRestore {
+                            restore: crate::password::restore_from_password(&data),
+                            apply_delay: 1,
+                            // START 消费拍后第 2 tick 应用恢复（f1190），第 8 tick 切 Game（f1196）。
+                            switch_delay: 5,
+                        });
+                    }
+                    FlowOutcome::RestoreNarGame => {
+                        self.nar_active = true;
+                        self.pending_mode_switch = true;
+                    }
+                    FlowOutcome::PasswordRejected => {}
+                    FlowOutcome::RequestPassword => {
+                        let data = self.progress_password_data();
+                        let seed = self.next_password_seed();
+                        let chars = PasswordCodec::encode_with_seed(&data, seed);
+                        self.flow.provide_display_password(chars);
+                    }
+                    FlowOutcome::None => {}
+                }
             }
         } else if self.mode == Mode::Game {
             // ③ 进入房间过渡（f352..=f361 递减 10 次），随后在 f362 建玩家并启动
@@ -622,7 +699,26 @@ impl Sim {
                     self.power_ups.clear_item_room_music();
                 }
             } else if self.player.is_none() {
-                self.player = Some(Player::new_ready());
+                if let Some(restore) = self.restored_player.take() {
+                    let mut player = Player::new_ready();
+                    let area = self.world.area.raw();
+                    let y = if game_data::assets::ensure_ready() {
+                        game_data::assets::area_header(area).samus_y
+                    } else {
+                        176
+                    };
+                    player.position.x = 128;
+                    player.position.y = i32::from(y);
+                    player.set_abilities(restore.abilities);
+                    player.set_energy_tank_count(restore.energy_tanks);
+                    player.set_max_missiles(restore.max_missiles);
+                    player.set_missiles(restore.missiles);
+                    self.samus_age = restore.samus_age;
+                    self.just_in_bailey = restore.just_in_bailey;
+                    self.player = Some(player);
+                } else {
+                    self.player = Some(Player::new_ready());
+                }
                 // BUG-095（原版 SamusInit 调用 SamusInitLoop 写入 PipeBugHoles 时误把
                 // PipeBugHoles.1.y 当作 PipeBugHoles.3.status 写 $FF；见
                 // prg7_engine.asm:1989）：Stage A 保真保留。
@@ -947,6 +1043,182 @@ impl Sim {
     ///
     /// 语义对齐旧 `elev_D8BF`（`InArea`/`CopyAreaPointers`/`DestroyEnemies` 的可观察部分）：
     /// 不执行 `more_init` 的视口/地图重置，也不清 Samus 武器系统；音频/演出/结局留给 S5。
+    /// 标题 START 新游戏：重置区域/视口/房间/历史/进度/雕像/拾取/门/电梯与密码恢复态。
+    ///
+    /// NAR 密码激活是会话级状态（旧 `InitializeStats` 不清 `NARPASSWORD`，仅在
+    /// `InitializeAfterReset` 清），因此这里不重置 `nar_active`。
+    fn reset_new_game_world(&mut self) {
+        self.samus_age = [0; 4];
+        self.just_in_bailey = false;
+        let area_idx = START_AREA;
+        let area = game_domain::AreaId::from_raw(area_idx);
+        self.world.area = area;
+        let viewport = crate::world::start_viewport_for(area_idx);
+        self.world.viewport = viewport;
+        self.world.scroll = crate::scroll::ScrollRuntime::new(viewport.direction);
+        self.world.door = None;
+        let room_no = START_ROOM;
+        if let Some(room) = RoomState::load(
+            area_idx,
+            room_no,
+            viewport.map_x,
+            viewport.map_y,
+            viewport.direction,
+        ) {
+            self.room = room;
+            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+        } else {
+            self.world.room = None;
+        }
+        self.progress = ProgressState::new();
+        self.item_history = ItemHistory::new();
+        self.statues.load(
+            &self.room.statues,
+            &mut self.progress,
+            self.world.scroll.display_page,
+            viewport.direction,
+        );
+        self.power_ups = PickupSystem::new();
+        let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+        self.power_ups.spawn_for_entry(
+            &self.room.special_items,
+            viewport.map_x,
+            viewport.map_y,
+            name_table,
+            &self.item_history,
+        );
+        self.doors = DoorSystem::new_with_history(
+            &self.room.doors,
+            self.room.active_page(),
+            viewport.map_x,
+            viewport.map_y,
+            &self.item_history,
+        );
+        let enemy_records = self.room.enemies.clone();
+        let pipe_records = self.room.pipe_bug_holes.clone();
+        self.load_records_into_pool(&enemy_records, &pipe_records, true);
+        self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
+        self.elevators.sync_world(&mut self.world);
+        self.weapons = WeaponSystem::new();
+        self.applied_weapon_destroyed = 0;
+        self.room_load_window = None;
+    }
+
+    /// 密码恢复：把区域/房间/道具历史/进度/雕像项载入（玩家对象在进入过渡结束时创建）。
+    fn apply_password_world_restore(&mut self, restore: &PasswordRestore) {
+        let area_idx = restore.area_index();
+        let area = game_domain::AreaId::from_raw(area_idx);
+        self.world.area = area;
+        let viewport = crate::world::start_viewport_for(area_idx);
+        self.world.viewport = viewport;
+        self.world.scroll = crate::scroll::ScrollRuntime::new(viewport.direction);
+        self.world.door = None;
+        let room_no = if area_idx == START_AREA { START_ROOM } else { 2 };
+        if let Some(room) = RoomState::load(
+            area_idx,
+            room_no,
+            viewport.map_x,
+            viewport.map_y,
+            viewport.direction,
+        ) {
+            self.room = room;
+            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+            self.progress = restore.progress;
+            self.item_history = restore.item_history.clone();
+            self.statues.load(
+                &self.room.statues,
+                &mut self.progress,
+                self.world.scroll.display_page,
+                viewport.direction,
+            );
+            self.power_ups.clear_all();
+            let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+            self.power_ups.spawn_for_entry(
+                &self.room.special_items,
+                viewport.map_x,
+                viewport.map_y,
+                name_table,
+                &self.item_history,
+            );
+            self.doors = DoorSystem::new_with_history(
+                &self.room.doors,
+                self.room.active_page(),
+                viewport.map_x,
+                viewport.map_y,
+                &self.item_history,
+            );
+            let enemy_records = self.room.enemies.clone();
+            let pipe_records = self.room.pipe_bug_holes.clone();
+            self.load_records_into_pool(&enemy_records, &pipe_records, true);
+            self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
+            self.elevators.sync_world(&mut self.world);
+        } else {
+            self.progress = restore.progress;
+            self.item_history = restore.item_history.clone();
+            self.world.room = None;
+        }
+        self.samus_age = restore.samus_age;
+        self.just_in_bailey = restore.just_in_bailey;
+    }
+
+    /// 密码展示：由当前语义进度导出 `PasswordData`（CalculatePassword 语义）。
+    fn progress_password_data(&self) -> PasswordData {
+        let mut bits = [0u8; 8];
+        for index in 0..59usize {
+            let Some(word) = game_data::assets::item_data_at(index) else {
+                continue;
+            };
+            let low = (word & 255) as u8;
+            let high = (word >> 8) as u8;
+            let Some(kind) = ItemKind::try_from_u8(high >> 2) else {
+                continue;
+            };
+            let map_x = ((low >> 5) & 7) | ((high & 3) << 3);
+            let map_y = low & 31;
+            if self
+                .item_history
+                .contains(&game_domain::ItemId::new(kind, map_x, map_y))
+            {
+                bits[index / 8] |= 1 << (index % 8);
+            }
+        }
+        // 旧 `CalculatePassword`：MotherBrain（ItemData 第 58 项，PB7 bit2）已击败时
+        // 惩罚重置 Tourian/Zebetite/导弹门位：PasswordByte+7=0、PasswordByte+6 &= 3。
+        if self.item_history.contains(&game_domain::ItemId::new(
+            ItemKind::MotherBrain,
+            0,
+            0,
+        )) {
+            bits[7] = 0;
+            bits[6] &= 3;
+        }
+        let (gear, missiles) = self
+            .player
+            .as_ref()
+            .map_or((0, 0), |player| (player.gear_from_abilities(), player.missiles));
+        PasswordData {
+            unique_item_bits: bits,
+            area: self.world.area.raw() & 63,
+            gear,
+            missiles,
+            samus_age: self.samus_age,
+            just_in_bailey: self.just_in_bailey,
+            kraid_status: self.progress.kraid_status(),
+            ridley_status: self.progress.ridley_status(),
+        }
+    }
+
+    /// 密码展示种子：先 `RandomNumbers` 再取低 4 位，直到非 0（旧 asm `@loop_random`）。
+    fn next_password_seed(&mut self) -> u8 {
+        loop {
+            self.rng.step();
+            let seed = self.rng.random_number_1 & 15;
+            if seed != 0 {
+                return seed;
+            }
+        }
+    }
+
     fn switch_area(&mut self, area: game_domain::AreaId) {
         let raw = area.raw();
         // 旧 `ElevatorD8BF`/`CopyAreaPointers` 只换区域数据指针，不改滚动、地图位置与房间号；
@@ -1214,6 +1486,233 @@ mod tests {
 
     fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
         sim.tick(&InputFrame { held })
+    }
+
+    fn parse_case_buttons(source: &str, end_frame: u32) -> Vec<Buttons> {
+        let mut schedule = vec![Buttons::none(); end_frame as usize + 1];
+        let action = |name: &str| match name {
+            "start" => Some(Buttons { start: true, ..Buttons::none() }),
+            "select" => Some(Buttons { select: true, ..Buttons::none() }),
+            "a" => Some(Buttons { jump: true, ..Buttons::none() }),
+            "b" => Some(Buttons { shoot: true, ..Buttons::none() }),
+            "left" => Some(Buttons { left: true, ..Buttons::none() }),
+            "right" => Some(Buttons { right: true, ..Buttons::none() }),
+            "up" => Some(Buttons { up: true, ..Buttons::none() }),
+            "down" => Some(Buttons { down: true, ..Buttons::none() }),
+            _ => None,
+        };
+        for line in source.lines() {
+            let line = line.split('#').next().unwrap_or("").trim();
+            if line.is_empty() { continue; }
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts[0] == "press" && parts.len() == 3 {
+                if let (Ok(frame), Some(button)) = (parts[1].parse::<u32>(), action(parts[2])) {
+                    if (frame as usize) < schedule.len() { schedule[frame as usize] = button; }
+                }
+            } else if parts[0] == "press_every" && parts.len() == 4 {
+                let period: u32 = parts[1].parse().unwrap();
+                let mut range = parts[2].split('-');
+                let start: u32 = range.next().unwrap().parse().unwrap();
+                let end: u32 = range.next().unwrap().parse().unwrap();
+                if let Some(button) = action(parts[3]) {
+                    let mut frame = start;
+                    while frame <= end {
+                        if (frame as usize) < schedule.len() { schedule[frame as usize] = button; }
+                        frame += period;
+                    }
+                }
+            }
+        }
+        schedule
+    }
+
+    #[test]
+    fn password_justin_case_restores_norfair_at_oracle_frames() {
+        let source = include_str!("../../../cases/case-password-justin.txt");
+        let schedule = parse_case_buttons(source, 2600);
+        let mut sim = require_sim();
+        let mut game_event_frame = None;
+        let mut restore_area_seen = false;
+        for frame in 1..=2600u32 {
+            let events = sim.tick(&InputFrame { held: schedule[frame as usize] });
+            if frame == 503 {
+                assert_eq!(sim.title_routine(), 23, "f503 仍应处于密码屏装载");
+            }
+            if frame == 504 {
+                assert_eq!(sim.title_routine(), 24, "f504 应进入密码输入屏");
+            }
+            if frame == 1188 {
+                assert_eq!(sim.title_routine(), 24);
+            }
+            if frame == 1190 {
+                assert_eq!(sim.world().area.raw(), 1, "f1190 应已写入 Norfair 区域");
+                assert_eq!(sim.title_routine(), 24);
+                restore_area_seen = true;
+            }
+            if events.iter().any(|event| {
+                matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })
+            }) {
+                game_event_frame = Some(frame);
+            }
+        }
+        assert!(restore_area_seen);
+        assert_eq!(game_event_frame, Some(1196), "oracle f1196 进入游戏模式");
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.world().area.raw(), 1);
+        assert_eq!(sim.contract_room_number(), 255);
+        let player = sim.player().expect("f2600 玩家应已创建");
+        assert_eq!(player.health.energy, 300, "SamusInit 初始血量 30（语义 300）");
+        assert_eq!(player.position.x, 128);
+        assert_eq!(player.position.y, 110, "Norfair 起始 y=$8C? 契约投影 y=110");
+        assert_eq!(player.gear_from_abilities(), 127, "JUSTIN BAILEY gear=7F");
+        assert_eq!(player.missiles, 255);
+        // 11 个导弹罐（55）+ Kraid/Ridley 各 +75 → 205（当前导弹仍密码原值 FF）。
+        assert_eq!(player.max_missiles, 205);
+        assert_eq!(player.energy_tank_count, 5);
+        assert_eq!(sim.samus_age(), [255; 4]);
+        assert!(sim.just_in_bailey());
+        assert_eq!(sim.progress().kraid_status(), 129);
+        assert_eq!(sim.progress().ridley_status(), 130);
+        assert!(!sim.item_history().is_empty(), "JUSTIN BAILEY 历史位图应展开");
+        assert_eq!(sim.title_routine(), 24, "合法密码直达游戏后 TitleRoutine 保持 24");
+    }
+
+    #[test]
+    fn valid_password_restore_timing_matches_oracle_password_justin() {
+        let mut sim = require_sim();
+        sim.flow.set_service_phase(TitlePhase::EnterPassword);
+        assert_eq!(sim.title_routine(), 24);
+
+        let start = Buttons {
+            start: true,
+            ..Buttons::none()
+        };
+        // START 消费拍只登记校验（旧 asm 下一 tick 执行）。
+        assert!(tick_with(&mut sim, start).is_empty());
+        assert_eq!(sim.title_routine(), 24);
+        // 下一 tick 校验通过并挂起恢复，再下一 tick（START+2）应用世界状态。
+        assert!(tick_with(&mut sim, Buttons::none()).is_empty());
+        assert!(sim.pending_password.is_some());
+        assert!(tick_with(&mut sim, Buttons::none()).is_empty());
+        assert_eq!(sim.progress.kraid_status(), 0);
+        assert_eq!(sim.world.area.raw(), 0);
+        // START+8 才切 Game（f1196）；期间 TitleRoutine 保持 24。
+        let mut switch_tick = None;
+        for step in 4..=12 {
+            let events = tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.title_routine(), 24);
+            if events.iter().any(|event| {
+                matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })
+            }) {
+                switch_tick = Some(step);
+            }
+        }
+        // tick 1=START 消费，tick 9=START+8 切 Game（对应 oracle f1188→f1196）。
+        assert_eq!(switch_tick, Some(9));
+        assert_eq!(sim.mode(), Mode::Game);
+        // 进入过渡 10 tick 后在 START+19（f1207）建立玩家：health=300、位置 (128, area y)。
+        for _ in 0..11 {
+            tick_with(&mut sim, Buttons::none());
+        }
+        let player = sim.player().expect("密码恢复后应建立玩家");
+        assert_eq!(player.health.energy, 300);
+        assert_eq!(player.position.x, 128);
+        assert_eq!(player.position.y, 176);
+        assert_eq!(player.energy_tank_count, 0);
+    }
+
+    #[test]
+    fn task2_new_game_start_resets_password_state_and_world_area() {
+        let mut sim = require_sim();
+        sim.samus_age = [1, 2, 3, 4];
+        sim.just_in_bailey = true;
+        sim.nar_active = true;
+        sim.world.area = AreaId::from_raw(1);
+        sim.world.viewport = crate::world::start_viewport_for(1);
+        let direction = sim.world.viewport.direction;
+        sim.world.scroll = crate::scroll::ScrollRuntime::new(direction);
+        sim.item_history
+            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.progress.record_boss_defeated(StatueKind::Kraid);
+
+        sim.pending_mode_switch = true;
+        tick_with(&mut sim, Buttons::none());
+
+        assert_eq!(sim.world().area, AreaId::from_raw(0));
+        assert_eq!(sim.samus_age(), [0; 4]);
+        assert!(!sim.just_in_bailey());
+        // NAR 是会话级状态：旧 InitializeStats 不清 NARPASSWORD，只有 InitializeAfterReset 清。
+        assert!(sim.nar_active());
+        assert_eq!(sim.room.room, START_ROOM);
+        assert!(sim.item_history().is_empty());
+        assert!(!sim.progress().is_defeated(StatueKind::Kraid));
+        assert_eq!(sim.mode(), Mode::Game);
+    }
+
+    #[test]
+    fn task2_nar_password_session_flag_survives_mode_switch() {
+        let mut sim = require_sim();
+        sim.flow.set_service_phase(TitlePhase::EnterPassword);
+        let mut chars = [63u8; 24];
+        chars[..16].copy_from_slice(&[
+            23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0,
+        ]);
+        sim.flow.set_password_chars(PasswordChars(chars));
+        let start = Buttons {
+            start: true,
+            ..Buttons::none()
+        };
+        // START 消费拍登记校验；下一拍校验返回 RestoreNarGame 并置 NAR。
+        tick_with(&mut sim, start);
+        tick_with(&mut sim, Buttons::none());
+        assert!(sim.nar_active());
+        // 后续 pending_mode_switch → 进入过渡不应把 NAR 清掉。
+        for _ in 0..12 {
+            tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(sim.nar_active());
+    }
+
+    #[test]
+    fn task2_password_seed_steps_rng_before_reading_nibble() {
+        let mut sim = require_sim();
+        let mut expected = sim.rng;
+        loop {
+            expected.step();
+            if expected.random_number_1 & 15 != 0 {
+                break;
+            }
+        }
+        let seed = sim.next_password_seed();
+        assert_eq!(seed, expected.random_number_1 & 15);
+        assert_eq!(sim.rng, expected);
+    }
+
+    #[test]
+    fn task2_password_export_applies_motherbrain_penalty() {
+        let mut sim = require_sim();
+        for kind in [
+            ItemKind::Zebetite1,
+            ItemKind::Zebetite2,
+            ItemKind::Zebetite3,
+            ItemKind::Zebetite4,
+            ItemKind::Zebetite5,
+            ItemKind::MotherBrain,
+        ] {
+            sim.item_history
+                .push(game_domain::ItemId::new(kind, 0, 0));
+        }
+        sim.item_history
+            .push(game_domain::ItemId::new(ItemKind::MissileDoor, 3, 7));
+
+        let data = sim.progress_password_data();
+        assert_eq!(data.unique_item_bits[7], 0, "PB7 应被惩罚清零");
+        assert_eq!(
+            data.unique_item_bits[6] & 252,
+            0,
+            "PB6 高位（导弹门/Zebetite）应被惩罚清零"
+        );
     }
 
     #[test]

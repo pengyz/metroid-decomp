@@ -174,7 +174,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
   - 无效：设置错误计时 120 帧（`Timer3=$0C` 等价），保持 `TitleRoutine=$18`，不切换游戏模式；
   - 有效：`InitializeGame` 路径恢复 `PasswordData`：
     - 装备位/能量罐（history 中能量罐计数≤6）/导弹罐（每个 +5，封顶 255）/导弹当前值/血量上限
-      （0..=9999，满血 `$99` + 高字节 `(count<<4)|9`，沿用 S4 规则）；`JustInBailey`、`InArea`、`SamusAge`；
+      （0..=9999）；`JustInBailey`、`InArea`、`SamusAge`；
     - 雕像（Task1 已按 `prg0_title.asm:1786-1817` CalculatePassword 与 LoadPasswordData 证实）：
       PB15 bit7 = Kraid 雕像 up（status bit7）、bit6 = Kraid 已击败（status bit0）、
       bit5 = Ridley up（status bit7）、bit4 = Ridley 已击败（status bit1）；`PasswordCodec` 映射/逆映射与单测锁定；
@@ -182,11 +182,30 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
     - 道具历史：PB0..7 bitmask 通过 `ItemData` 唯一道具表映射回 `ItemHistory`（只追加已拥有项；
       保留 `UniqueItemSearch` 越界 quirk 的 Stage A 行为，登记 bug-ledger，除非证据证明不可达）；
     - 若 MotherBrain/相关 Tourian 已击败项存在：`PasswordByte+7=0`、`PasswordByte+6 &= 3`
-      （对应惩罚重置 Tourian/Zebetite/导弹门；语义字段按旧 asm 逐位确认）；
+      （对应惩罚重置 Tourian/Zebetite/导弹门；ItemData 53..58 = Zebetite1..5 + MotherBrain 由
+      `ItemKind` 语义枚举保留在 `ItemHistory`，导出密码时按 asm 位 `PB7 bit2` 判断并应用惩罚；
+      旧 bridge 的 `PB3 & $20` 判定与 asm 不符，不作为证据）；
     - 位置/区域：`area` 合法时切到该区起点（Brinstar y=0x64,x=0x78；其它 y=0x8C,x=0x78）；
-      房间载入、进度、道具槽/门按 S4 房间装载路径初始化。
+      房间载入、进度、道具槽/门按 S4 房间装载路径初始化。`area & 0x0F > 4` 时本实现回落
+      Brinstar（旧 core `BankTable[InArea&0x0F]` 越界读表外字节的 quirk 未复刻，登记为已知偏差，
+      合法密码域 0..4 与 oracle 一致）；旧 `UniqueItemSearch` 第 60 项越界哨兵 `0x3920` 不进入
+      语义 `ItemHistory`（新内核历史条目仅来自 ItemData 0..58 与地图拾取），该 OOB 行为不可达，
+      记录为证据结论（不复制旧地址常量）。
+
+> 【2026-12-20 更正】原稿误写“恢复即满血（`$99` + `(count<<4)|9`）”。旧 `InitializeGame` 不设置 `Health`；恢复期契约读取 health=0，
+> 后续 `SamusInit` 将 `Health` 置 `$0300`（语义 300），并非能量罐满血。`oracle password-justin` 实测 f1190（health=0、pos 120/140、area=1）
+> → f1207（health=768=0x0300、pos 128/110）可证。满血公式 `$99/(count<<4)|9` 只用于拾取能量罐（S4 R4.3），不用于密码恢复。
+> 另：`LoadTanksAndMissiles` 的 MaxMissiles 计算保真 6502 carry-in quirk（JUSTIN BAILEY 例：11 导弹罐+双 Boss 击败 → 205，而非 255；
+> 当前 MissileCount 仍按 PB10=255）。恢复后区域由 `area & 0x0F` 选择（area=1 为 Norfair，进入后契约房间号稳定投影 255，
+> 过渡期 oracle room_entered 事件待 Task8 校准）。
 - 显示：`DisplayPassword($19)` 在计时到 0 后执行 `CalculatePassword` 并从当前进度/年龄/雕像/区域/
   随机低 nibble 生成 18B → 24 字符展示，进入 `$1A WaitForSTART`；START→`CheckPassword`（有效回到游戏）。
+  种子循环 `@loop_random` 每次**先** `jsr RandomNumbers` 再取低 4 位，至少步进一次（不是读当前值后再补步进）；
+  旧 core `title/bridge.rs:368,400-412` 与 `prg0_title.asm:1833-1839` 一致。同一帧 `CalculatePassword` 的额外
+  RNG 步进与帧尾步进都保留，否则 PB16 与后续玩法 RNG 序列错位。
+- NAR 激活是会话级状态：旧 `InitializeAfterReset 00:8071` 是唯一清 `NARPASSWORD` 处；`InitializeStats`/
+  新游戏 START 不清。`nar_active=true` 后 NAR 输入会跳过数据校验/恢复，且新游戏初始化 `nar_active` 仍保持 true；
+  只有后续复位/重启流程按原版清除（Task6 接入时保留）。
 - 导出密码内容（`CalculatePassword`）：PB0..7 唯一道具位（ProcessUniqueItems）、PB8=InArea|JustInBailey<<7、
   PB9=装备、PB10=MissileCount、PB11-14=SamusAge、PB15=雕像位、PB16=随机低 nibble 非 0 循环、
   PB17=校验和+scramble；如 MotherBrain 已击败则应用上条惩罚；`NAR` 激活时显示/恢复分支按旧 asm

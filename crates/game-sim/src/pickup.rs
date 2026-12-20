@@ -271,6 +271,12 @@ fn grant_item(kind: ItemKind, player: &mut Player) {
         ItemKind::MissileTank | ItemKind::MissileDoor => {
             player.add_to_max_missiles(5);
         }
+        ItemKind::MotherBrain
+        | ItemKind::Zebetite1
+        | ItemKind::Zebetite2
+        | ItemKind::Zebetite3
+        | ItemKind::Zebetite4
+        | ItemKind::Zebetite5 => {}
     }
 }
 
