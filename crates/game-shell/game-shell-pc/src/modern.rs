@@ -254,10 +254,13 @@ pub fn encode_item_history(history: &ItemHistory) -> String {
     out
 }
 
-fn supported_field(field: &str) -> bool {
+pub(super) fn supported_field(field: &str) -> bool {
     matches!(
         field,
         "flow.mode"
+            | "flow.title_routine"
+            | "flow.ending_kind"
+            | "flow.at_ending"
             | "player.health"
             | "player.position_x"
             | "player.position_y"
@@ -281,6 +284,11 @@ fn supported_field(field: &str) -> bool {
             | "world.map_y"
             | "world.door_entry_status"
             | "world.door_scroll_status"
+            | "world.kraid_status"
+            | "world.ridley_status"
+            | "world.bridge_spawned"
+            | "world.mother_brain_status"
+            | "world.end_timer"
             | "enemy.slots"
             | "enemy.projectile_slots"
             | "enemy.explosions"
@@ -302,10 +310,14 @@ pub fn scroll_direction_name(direction: game_domain::ScrollDirection) -> &'stati
     }
 }
 
-fn supported_event(event: &str) -> bool {
+pub(super) fn supported_event(event: &str) -> bool {
     matches!(
         event,
-        "game_mode_changed"
+        "ending_reached"
+            | "game_mode_changed"
+            | "area_changed"
+            | "room_entered"
+            | "password_submitted"
             | "player_jumped"
             | "player_shot"
             | "player_beam_fired"
@@ -324,6 +336,8 @@ pub struct ModernObserver {
     out: BufWriter<File>,
     shots_dir: Option<PathBuf>,
     palette: Option<game_present_nes::present::RoomPalette>,
+    prev_area: Option<u8>,
+    prev_room: Option<u8>,
 }
 
 impl ModernObserver {
@@ -370,6 +384,8 @@ impl ModernObserver {
             out,
             shots_dir: shots_dir.map(Path::to_path_buf),
             palette: None,
+            prev_area: None,
+            prev_room: None,
         })
     }
 
@@ -380,14 +396,28 @@ impl ModernObserver {
             return Ok(());
         };
         let state = state_json(&self.spec, sim);
-        let events = events_json(&self.spec, events);
+        let area = sim.world().area.raw();
+        let room = sim.contract_room_number();
+        let mut pairs = event_pairs(&self.spec, events);
+        pairs.extend(derived_events(
+            &self.spec,
+            self.prev_area,
+            self.prev_room,
+            area,
+            room,
+            mode_name(sim.mode()),
+        ));
+        pairs.sort_by_key(|(rank, _)| *rank);
+        let event_lines: Vec<String> = pairs.into_iter().map(|(_, line)| line).collect();
         writeln!(
             self.out,
             "{{\"events\":[{}],\"frame\":{},\"kind\":\"frame\",\"state\":{}}}",
-            events.join(","),
+            event_lines.join(","),
             frame,
             state
         )?;
+        self.prev_area = Some(area);
+        self.prev_room = Some(room);
         if let Some(dir) = &self.shots_dir {
             if self.spec.checkpoints.contains(&frame) {
                 use game_present::Renderer;
@@ -431,6 +461,9 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
     for field in &spec.observe_fields {
         let value = match field.as_str() {
             "flow.mode" => json_string(mode_name(sim.mode())),
+            "flow.title_routine" => sim.title_routine().to_string(),
+            "flow.ending_kind" => sim.ending_kind().to_string(),
+            "flow.at_ending" => (sim.at_ending() != 0).to_string(),
             "player.health" => {
                 let raw = player.map(|p| health_raw(p.health.energy)).unwrap_or(0);
                 raw.to_string()
@@ -475,6 +508,11 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "world.map_y" => sim.map_y().to_string(),
             "world.door_entry_status" => sim.door_entry_status().to_string(),
             "world.door_scroll_status" => sim.door_scroll_status().to_string(),
+            "world.kraid_status" => sim.kraid_status().to_string(),
+            "world.ridley_status" => sim.ridley_status().to_string(),
+            "world.bridge_spawned" => sim.bridge_spawned().to_string(),
+            "world.mother_brain_status" => sim.mother_brain_status().to_string(),
+            "world.end_timer" => sim.end_timer().to_string(),
             "enemy.slots" => json_string(&encode_enemy_slots(sim.enemy_slots())),
             "enemy.projectile_slots" => {
                 json_string(&encode_enemy_slots(sim.enemy_projectile_slots()))
@@ -508,7 +546,7 @@ fn event_rank(id: &str) -> usize {
         .expect("modern 事件 id 必须在契约 EVENT_ORDER 中")
 }
 
-fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
+fn event_pairs(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     for ev in events {
         let (id, data) = match ev {
@@ -549,8 +587,47 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
             format!("{{\"data\":{},\"type\":{}}}", data, json_string(id)),
         ));
     }
+    out
+}
+
+fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
+    let mut out = event_pairs(spec, events);
     out.sort_by_key(|(rank, _)| *rank);
     out.into_iter().map(|(_, line)| line).collect()
+}
+
+/// legacy `detect_events` 的 area_changed/room_entered 语义（由上一观测帧的状态推导）。
+fn derived_events(
+    spec: &ScenarioSpec,
+    prev_area: Option<u8>,
+    prev_room: Option<u8>,
+    area: u8,
+    room: u8,
+    mode: &str,
+) -> Vec<(usize, String)> {
+    let declared = |eid: &str| spec.observe_events.iter().any(|e| e == eid);
+    let mut out = Vec::new();
+    if let Some(prev) = prev_area {
+        if prev != area && declared("area_changed") {
+            out.push((
+                event_rank("area_changed"),
+                format!(
+                    "{{\"data\":{{\"area\":{area}}},\"type\":\"area_changed\"}}"
+                ),
+            ));
+        }
+    }
+    if let Some(prev) = prev_room {
+        if prev != room && mode == "game" && declared("room_entered") {
+            out.push((
+                event_rank("room_entered"),
+                format!(
+                    "{{\"data\":{{\"area\":{area},\"room\":{room}}},\"type\":\"room_entered\"}}"
+                ),
+            ));
+        }
+    }
+    out
 }
 
 /// 在本地帧 `local_frame` 的 `tick` 之前应用该帧的 `provisions`（声明顺序；
@@ -2283,6 +2360,132 @@ mod tests {
         history.push(game_domain::ItemId::new(ItemKind::Bombs, 3, 5));
         history.push(game_domain::ItemId::new(ItemKind::WaveBeam, 10, 17));
         assert_eq!(encode_item_history(&history), "65005119");
+    }
+
+    #[test]
+    fn modern_supports_s5_fields_and_flow_events() {
+        for field in [
+            "flow.title_routine",
+            "flow.ending_kind",
+            "flow.at_ending",
+            "world.kraid_status",
+            "world.ridley_status",
+            "world.bridge_spawned",
+            "world.mother_brain_status",
+            "world.end_timer",
+        ] {
+            assert!(supported_field(field), "{field}");
+        }
+        for event in [
+            "ending_reached",
+            "password_submitted",
+            "area_changed",
+            "room_entered",
+        ] {
+            assert!(supported_event(event), "{event}");
+        }
+        assert!(!supported_event("unknown_event"));
+        let spec = spec_for_s2_probe(
+            &[],
+            &["ending_reached", "password_submitted"],
+            vec![],
+        );
+        let data = events_json(
+            &spec,
+            &[
+                GameEvent::PasswordSubmitted { accepted: false },
+                GameEvent::PasswordSubmitted { accepted: true },
+                GameEvent::EndingReached { ending_kind: 3 },
+            ],
+        );
+        assert_eq!(
+            data,
+            vec![
+                "{\"data\":{\"ending_kind\":3},\"type\":\"ending_reached\"}".to_string(),
+                "{\"data\":{\"accepted\":false},\"type\":\"password_submitted\"}".to_string(),
+                "{\"data\":{\"accepted\":true},\"type\":\"password_submitted\"}".to_string(),
+            ]
+        );
+        assert!(events_json(&spec, &[]).is_empty());
+        // 首次/不重复边界：首次观测帧带 ending_reached，下一帧无事件则保持空。
+        assert_eq!(
+            events_json(&spec, &[GameEvent::EndingReached { ending_kind: 0 }]),
+            vec!["{\"data\":{\"ending_kind\":0},\"type\":\"ending_reached\"}".to_string()]
+        );
+        assert!(events_json(&spec, &[]).is_empty());
+        let flow_spec = spec_for_s2_probe(&[], &["room_entered", "area_changed"], vec![]);
+        let derived = derived_events(&flow_spec, Some(0), Some(1), 1, 2, "game");
+        assert_eq!(
+            derived,
+            vec![
+                (
+                    event_rank("area_changed"),
+                    "{\"data\":{\"area\":1},\"type\":\"area_changed\"}".to_string(),
+                ),
+                (
+                    event_rank("room_entered"),
+                    "{\"data\":{\"area\":1,\"room\":2},\"type\":\"room_entered\"}".to_string(),
+                ),
+            ]
+        );
+        assert!(derived_events(&flow_spec, Some(1), Some(2), 1, 3, "title").is_empty());
+    }
+
+    #[test]
+    fn modern_observer_projects_s5_fields() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let out: PathBuf =
+            std::env::temp_dir().join(format!("modern-s5-fields-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let fields = [
+            "flow.title_routine",
+            "flow.ending_kind",
+            "flow.at_ending",
+            "world.kraid_status",
+            "world.ridley_status",
+            "world.bridge_spawned",
+            "world.mother_brain_status",
+            "world.end_timer",
+        ];
+        let spec = spec_for_s2_probe(&fields, &[], vec![]);
+        let mut obs = ModernObserver::create(
+            spec,
+            "16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d",
+            "test",
+            &"0".repeat(64),
+            &out,
+            None,
+        )
+        .expect("S5 字段应被接受");
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let _ = sim.tick(&InputFrame {
+            held: Buttons::none(),
+            player2: Buttons::none(),
+        });
+        obs.observe(&sim, &[], 1).unwrap();
+        obs.finish().unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let line = text.lines().nth(1).unwrap();
+        // 独立固定期望值（不由 Sim 访问器自证）。
+        let pairs = [
+            ("flow.title_routine", "255".to_string()),
+            ("flow.ending_kind", "0".to_string()),
+            ("flow.at_ending", "false".to_string()),
+            ("world.kraid_status", "0".to_string()),
+            ("world.ridley_status", "0".to_string()),
+            ("world.bridge_spawned", "false".to_string()),
+            ("world.mother_brain_status", "0".to_string()),
+            ("world.end_timer", "65280".to_string()),
+        ];
+        for (key, value) in pairs {
+            assert!(
+                line.contains(&format!("\"{key}\":{value}")),
+                "{key} 应投影为 {value}: {line}"
+            );
+        }
+        let _ = std::fs::remove_file(&out);
     }
 
     #[test]

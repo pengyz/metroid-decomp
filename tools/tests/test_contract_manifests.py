@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from contract import schema  # noqa: E402
+from contract import oracle_adapter, schema  # noqa: E402
 
 
 def toy_map():
@@ -225,9 +225,20 @@ def test_t1_reports_each_missing_required_event():
 
 def test_repo_s2_fields_and_scenarios_are_declared():
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
-    assert len(obs["fields"]) == 35
+    assert len(obs["fields"]) == 40
     assert len(obs["events"]) == 15
     by_id = {f["id"]: f for f in obs["fields"]}
+    for fid, typ, rule, addr in (
+        ("world.kraid_status", "int", "ram_u8", "0x687B"),
+        ("world.ridley_status", "int", "ram_u8", "0x687C"),
+        ("world.bridge_spawned", "bool", "ram_bool", "0x0054"),
+        ("world.mother_brain_status", "int", "ram_u8", "0x0098"),
+        ("world.end_timer", "int", "ram_u16le", "0x010A"),
+    ):
+        assert by_id[fid]["since"] == "s5"
+        assert by_id[fid]["type"] == typ
+        assert by_id[fid]["oracle"]["rule"] == rule
+        assert by_id[fid]["oracle"]["addr"] == addr
     for fid in ("world.scroll_x", "world.scroll_y", "world.scroll_direction",
                 "world.map_x", "world.map_y", "world.door_entry_status",
                 "world.door_scroll_status"):
@@ -341,3 +352,54 @@ def test_phase_evidence_and_movie_slice_alignment_rules():
             assert align.get("evidence")
         if s["input"]["kind"] == "movie_slice":
             assert not align or align.get("pre_roll_frames", 0) == 0
+
+
+def test_s5_oracle_codec_and_default_vectors():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    by_id = {f["id"]: f for f in obs["fields"]}
+    raw = oracle_adapter.RawFrame(
+        frame=1,
+        ram={0x0054: 0x80, 0x0098: 0x0A, 0x010A: 0x34, 0x010B: 0x12},
+        wram={0x687B: 0x80, 0x687C: 0x02},
+    )
+    assert oracle_adapter.eval_field(by_id["world.kraid_status"], raw) == 0x80
+    assert oracle_adapter.eval_field(by_id["world.ridley_status"], raw) == 0x02
+    assert oracle_adapter.eval_field(by_id["world.bridge_spawned"], raw) is True
+    assert oracle_adapter.eval_field(by_id["world.mother_brain_status"], raw) == 0x0A
+    assert oracle_adapter.eval_field(by_id["world.end_timer"], raw) == 0x1234
+    default = oracle_adapter.RawFrame(
+        frame=1,
+        ram={0x0054: 0, 0x0098: 0, 0x010A: 0x00, 0x010B: 0xFF},
+        wram={0x687B: 0, 0x687C: 0},
+    )
+    assert oracle_adapter.eval_field(by_id["world.bridge_spawned"], default) is False
+    assert oracle_adapter.eval_field(by_id["world.end_timer"], default) == 0xFF00
+    in_timer = oracle_adapter.RawFrame(frame=1, ram={0x010A: 0x99, 0x010B: 0x99})
+    assert oracle_adapter.eval_field(by_id["world.end_timer"], in_timer) == 0x9999
+
+
+def test_s5_fields_appended_without_changing_previous_manifest():
+    obs, _, _ = schema.load_manifests(ROOT / "data" / "contract")
+    field_ids = [f["id"] for f in obs["fields"]]
+    assert field_ids == [
+        "flow.mode", "flow.title_routine", "flow.ending_kind", "flow.at_ending",
+        "player.health", "player.position_x", "player.position_y",
+        "world.area", "world.room", "world.scroll_x", "world.scroll_y",
+        "world.scroll_direction", "world.map_x", "world.map_y",
+        "world.door_entry_status", "world.door_scroll_status",
+        "player.action", "player.facing", "player.invulnerable", "player.gear",
+        "player.missiles", "player.max_missiles", "player.missile_mode",
+        "player.projectile_0", "player.projectile_1", "player.projectile_2",
+        "enemy.slots", "enemy.projectile_slots", "enemy.explosions",
+        "enemy.skree_projectiles", "enemy.mellows", "enemy.pipe_bug_holes",
+        "player.energy_tanks", "item.power_up_slots", "item.history",
+        "world.kraid_status", "world.ridley_status", "world.bridge_spawned",
+        "world.mother_brain_status", "world.end_timer",
+    ]
+    assert [e["id"] for e in obs["events"]] == [
+        "game_mode_changed", "ending_reached", "room_entered", "area_changed",
+        "player_jumped", "player_shot", "player_died", "enemy_killed",
+        "item_collected", "sfx_triggered", "password_submitted",
+        "player_beam_fired", "player_missile_fired", "player_bomb_placed",
+        "player_damaged",
+    ]

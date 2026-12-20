@@ -207,6 +207,14 @@ flowchart LR
 - `item.history`（`type: "str"`, `derived`, `0x6886-0x6986`）：oracle 读 `$6886` 字节计数 N（须为偶数且不超过历史区 256 字节，否则 fail-loud），取 `$6887..$6887+N` 原始字节按每字节两位小写十六进制拼接、无分隔无前缀；N=0 为空串。modern 按 `ItemId` 的 `CreateItemID` 两字节编码（`b0=((map_x&7)<<5)|(map_y&0x1F)`、`b1=((kind<<2)&0xFC)|(map_x>>3)`）逐件输出，与 oracle 同格式。
 - `item_collected` 事件在 modern 侧支持（`events_json` 输出 `{"total": 条目数}`）；同帧多次历史追加只发一个最终 `total`（Task 6 聚合）。契约 `EVENT_ORDER`/`LEGACY_EVENT_ORDER` 名称不变。
 
+### 4.4.3 流程与世界进度字段（`since: "s5"`）
+
+- `world.kraid_status` / `world.ridley_status`（`int`, `ram_u8`）：Kraid/Ridley 雕像/击败状态原始字节，modern 取 `Sim::kraid_status()`/`Sim::ridley_status()`（`ProgressState` 投影）。
+- `world.bridge_spawned`（`bool`, `ram_bool`）：桥生成标记，modern 取 `Sim::bridge_spawned()`。
+- `world.mother_brain_status`（`int`, `ram_u8`）：MotherBrain 状态枚举原生值（0..10），modern 取 `Sim::mother_brain_status()`。
+- `world.end_timer`（`int`, `ram_u16le`）：EndTimer 两字节 BCD 原始值，modern 按 `low | high<<8` 输出（`Sim::end_timer()`）；未启动/默认值为高字节 `$FF`、低字节 `0` 的语义投影。
+- `flow.title_routine`（`int`）：TitleRoutine 当前值（含 255 未进标题）；`flow.ending_kind`（`int`）：当前 EndingType（未进入/重启后为 0）；`flow.at_ending`（`bool`）：结局场景标记（`AtEnding != 0`）。modern 分别取 `Sim::title_routine()`/`ending_kind()`/`at_ending() != 0`；`ending_reached{ending_kind}` 与 `password_submitted{accepted}` 事件在 modern 按 `EVENT_ORDER`（`ending_reached` 在前、`password_submitted` 在末）输出。现代观测器同时支持既有 `area_changed{area}`/`room_entered{area,room}` 事件：按上一观测帧的 area/room 差分推导（与 legacy `detect_events` 同条件：room 变化且当前 `flow.mode == game` 才发 `room_entered`），确保 `password-justin` 等场景可被 modern 观测；新的 `GameEvent` 仅承载 Sim 内部事件，差分类事件不进入 `GameEvent`。
+
 ### 4.5 事件目录 v1（初始集）
 
 事件 id 与数据字段以 `observation_map.json` 的 `events` 条目为准；v1 必须覆盖以下类别，每类至少登记一条可用事件：

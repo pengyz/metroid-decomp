@@ -593,6 +593,26 @@ impl Sim {
         self.end_timer_high_byte
     }
 
+    /// Kraid 雕像/击败状态投影。
+    pub fn kraid_status(&self) -> u8 {
+        self.progress.kraid_status()
+    }
+
+    /// Ridley 雕像/击败状态投影。
+    pub fn ridley_status(&self) -> u8 {
+        self.progress.ridley_status()
+    }
+
+    /// 桥生成标记投影。
+    pub fn bridge_spawned(&self) -> bool {
+        self.progress.bridge_spawned()
+    }
+
+    /// EndTimer 两字节 BCD 原始值（低字节在低 8 位）。
+    pub fn end_timer(&self) -> u16 {
+        u16::from_le_bytes([self.tourian.end_timer_low, self.tourian.end_timer_high])
+    }
+
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
@@ -4290,6 +4310,22 @@ mod tests {
         );
         assert_eq!(sim.tourian.mother_brain_qty_hits, 1);
         assert_eq!(sim.tourian.mother_brain_status, 2);
+    }
+
+    #[test]
+    fn task7_contract_accessors_project_progress_tourian_and_end_timer() {
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        sim.progress.restore_statuses(129, 66);
+        assert!(sim.progress.spawn_bridge());
+        sim.tourian.mother_brain_status = 10;
+        sim.tourian.end_timer_low = 52;
+        sim.tourian.end_timer_high = 18;
+        sim.sync_tourian_projection(true);
+        assert_eq!(sim.kraid_status(), 129);
+        assert_eq!(sim.ridley_status(), 66);
+        assert!(sim.bridge_spawned());
+        assert_eq!(sim.mother_brain_status(), 10);
+        assert_eq!(sim.end_timer(), 4660);
     }
 
     #[test]

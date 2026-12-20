@@ -336,9 +336,11 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 ## 5. 契约扩展
 
 现有字段/事件已冻结（`docs/spec/presentation-contract.md`、`data/contract/observation_map.json`）：
-35 字段、15 事件、31 场景、mapping_version `c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c`。
+S5 完成后 **40 字段、15 事件、31 场景**，mapping_version
+`16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d`（2026-12-20 Task7；
+S5 前 35 字段/mapping `c966da26…` 为历史基线）。
 S5 直接复用 `flow.mode`、`flow.title_routine`、`flow.ending_kind`、`flow.at_ending` 与
-`ending_reached`/`password_submitted`（已注册，modern 尚未支持）。
+`ending_reached`/`password_submitted`（Task7 已接入 modern 与 `contract.rs` 支持集合）。
 
 新增 5 个 `since: "s5"` 字段，全部落在已有 `world` 域（不新增 schema 域）：
 

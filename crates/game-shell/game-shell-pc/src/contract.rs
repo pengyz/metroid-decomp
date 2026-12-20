@@ -57,8 +57,8 @@ const LEGACY_EVENT_ORDER: [&str; 11] = [
     "password_submitted",
 ];
 
-/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个）。
-const OBSERVED_FIELDS: [&str; 35] = [
+/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个 + S5 5 个）。
+const OBSERVED_FIELDS: [&str; 40] = [
     "flow.mode",
     "flow.title_routine",
     "flow.ending_kind",
@@ -86,6 +86,11 @@ const OBSERVED_FIELDS: [&str; 35] = [
     "world.map_y",
     "world.door_entry_status",
     "world.door_scroll_status",
+    "world.kraid_status",
+    "world.ridley_status",
+    "world.bridge_spawned",
+    "world.mother_brain_status",
+    "world.end_timer",
     "enemy.slots",
     "enemy.projectile_slots",
     "enemy.explosions",
@@ -1447,6 +1452,27 @@ mod tests {
         assert!(
             event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into())
         );
+    }
+
+    #[test]
+    fn observed_fields_match_observation_map_and_modern_supported() {
+        let map = parse_json(include_str!(
+            "../../../../data/contract/observation_map.json"
+        ))
+        .unwrap();
+        let fields = map.get("fields").and_then(|v| v.as_array()).unwrap();
+        assert_eq!(fields.len(), OBSERVED_FIELDS.len());
+        for field in fields {
+            let id = field.get("id").and_then(|v| v.as_str()).unwrap();
+            assert!(
+                OBSERVED_FIELDS.contains(&id),
+                "manifest field {id} missing from OBSERVED_FIELDS"
+            );
+            assert!(
+                crate::modern::supported_field(id),
+                "manifest field {id} unsupported by modern kernel"
+            );
+        }
     }
 
     #[test]

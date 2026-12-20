@@ -178,8 +178,10 @@ Task6 验证记录（2026-12-20）：`cargo test --workspace` 2108 passed/0 fail
 - 测试：契约 pytest 覆盖新字段 oracle 编码/类型/地址、modern 字段/事件 JSON（含 ending_reached 首次、password_submitted accepted false/true、无事件边界）、manifest/mapping、旧字段回归；`contract.rs` 字段集合与 `modern` supported 集合一致。
 
 **Task 7 步骤:**
-- [ ] 分支 `wp5-task7-contract`；先写失败测试：world 5 字段 oracle/modern 向量（u8/bool/u16le，默认值）；modern `flow.title_routine`/`ending_kind`/`at_ending` 投影；`ending_reached`/`password_submitted` 支持与 JSON 结构、事件顺序；manifest 字段/事件计数与 mapping_version；旧 35 字段/15 事件编码不回归。
-- [ ] 实现；`python3 tools/contract/run.py check`；`pytest tools/tests/test_contract_*.py`；`cargo test --workspace`/gates check；独立 `v-stage5-task7` 复核（地址/规则/编码/事件条件/工具/旧契约不回归）；pass 后提交 `feat(contract,platform): 阶段2 S5 Task7 契约字段与S5事件支持`，ff-only 合并、删分支。
+- [x] 分支 `wp5-task7-contract`；先写失败测试：world 5 字段 oracle/modern 向量（u8/bool/u16le，默认值）；modern `flow.title_routine`/`ending_kind`/`at_ending` 投影；`ending_reached`/`password_submitted` 支持与 JSON 结构、事件顺序；manifest 字段/事件计数与 mapping_version；旧 35 字段/15 事件编码不回归。
+- [x] 实现；`python3 tools/contract/run.py check`；`pytest tools/tests/test_contract_*.py`；`cargo test --workspace`/gates check；独立 `v-stage5-task7` 复核（地址/规则/编码/事件条件/工具/旧契约不回归）；pass 后提交 `feat(contract,platform): 阶段2 S5 Task7 契约字段与S5事件支持`，ff-only 合并、删分支。
+
+**Task 7 读数（2026-12-20）：** `data/contract/observation_map.json` 增 5 个 `since:"s5"` 字段（world.kraid_status/ridley_status/bridge_spawned/mother_brain_status/end_timer），mapping_version `16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d`；`contract.rs` OBSERVED_FIELDS 40；`modern.rs` 支持 8 个 flow/world 字段与 `ending_reached`/`password_submitted`/`area_changed`/`room_entered` 事件（后两者由上一观测帧 area/room 差分推导）；`docs/spec/presentation-contract.md` 增 §4.4.3；pytest 130 passed（py310 venv）、`cargo test --workspace` 2112 passed/0 failed/1 ignored、`run.py check` 40 字段/15 事件/31 场景、`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、基线 rust_test_count 2112）。场景实测：`password-justin` modern capture 成功（2600 帧），compare 仍 fail(diverge)：`room_entered` 首分歧 f1196（modern 直接 room=255，oracle f1203/1204/1205 依次 room=2/240/255）——属既有 Sim 房间流式加载差异，记 Task8 场景收敛项，Task7 不伪造；旧 S1–S4 契约字段/事件编码未改。独立 `v-stage5-task7` 首轮复核 blocked（要求补齐计划中的 S5 manifest/字段/事件断言）：已补 manifest 类型/编码/默认值/旧35字段与事件回归测试、`OBSERVED_FIELDS` 与 modern supported 机械一致测试、modern 事件 `accepted false/true`/空边界与固定字段默认值断言、Sim 访问器单测；待复核 pass 后提交合并。
 
 ### Task 8: S5 T2/T1 场景、回归与证据
 

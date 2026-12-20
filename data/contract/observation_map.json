@@ -791,8 +791,83 @@
       "since": "s4",
       "status": "verified",
       "type": "str"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1234",
+        "docs/spec/stage5-slice5-flow-narrative.md:349"
+      ],
+      "id": "world.kraid_status",
+      "meaning": "Kraid 雕像/击败状态原始字节（$687B）",
+      "oracle": {
+        "addr": "0x687B",
+        "rule": "ram_u8"
+      },
+      "since": "s5",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:1235",
+        "docs/spec/stage5-slice5-flow-narrative.md:350"
+      ],
+      "id": "world.ridley_status",
+      "meaning": "Ridley 雕像/击败状态原始字节（$687C）",
+      "oracle": {
+        "addr": "0x687C",
+        "rule": "ram_u8"
+      },
+      "since": "s5",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:569",
+        "docs/spec/stage5-slice5-flow-narrative.md:351"
+      ],
+      "id": "world.bridge_spawned",
+      "meaning": "桥生成标记（$54，0=未生成，1=已生成）",
+      "oracle": {
+        "addr": "0x0054",
+        "rule": "ram_bool"
+      },
+      "since": "s5",
+      "status": "verified",
+      "type": "bool"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:708",
+        "docs/spec/stage5-slice5-flow-narrative.md:352"
+      ],
+      "id": "world.mother_brain_status",
+      "meaning": "MotherBrain 状态枚举原生值（$98，0..10）",
+      "oracle": {
+        "addr": "0x0098",
+        "rule": "ram_u8"
+      },
+      "since": "s5",
+      "status": "verified",
+      "type": "int"
+    },
+    {
+      "evidence": [
+        "refs/m1disasm/SRC/constants_ram.asm:834",
+        "docs/spec/stage5-slice5-flow-narrative.md:353"
+      ],
+      "id": "world.end_timer",
+      "meaning": "EndTimer 两字节 BCD 原始值（$010A 小端）",
+      "oracle": {
+        "addr": "0x010A",
+        "rule": "ram_u16le"
+      },
+      "since": "s5",
+      "status": "verified",
+      "type": "int"
     }
   ],
-  "mapping_version": "c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c",
+  "mapping_version": "16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d",
   "schema_version": "observation-map-v1"
 }
