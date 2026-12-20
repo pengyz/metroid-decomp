@@ -16,6 +16,8 @@ pub enum GameEvent {
     PlayerDied,
     EnemyKilled { enemy_type: u8 },
     ItemCollected { total: u32 },
+    EndingReached { ending_kind: u8 },
+    PasswordSubmitted { accepted: bool },
 }
 
 #[cfg(test)]
@@ -37,8 +39,10 @@ mod tests {
             GameEvent::PlayerDied,
             GameEvent::EnemyKilled { enemy_type: 5 },
             GameEvent::ItemCollected { total: 3 },
+            GameEvent::EndingReached { ending_kind: 2 },
+            GameEvent::PasswordSubmitted { accepted: true },
         ];
-        assert_eq!(events.len(), 10);
+        assert_eq!(events.len(), 12);
         assert_eq!(events[0], GameEvent::GameModeChanged { mode: Mode::Game });
         assert_eq!(events[1], GameEvent::PlayerJumped);
         assert_eq!(events[2], GameEvent::PlayerShot);
@@ -54,6 +58,8 @@ mod tests {
         assert_eq!(events[7], GameEvent::PlayerDied);
         assert_eq!(events[8], GameEvent::EnemyKilled { enemy_type: 5 });
         assert_eq!(events[9], GameEvent::ItemCollected { total: 3 });
+        assert_eq!(events[10], GameEvent::EndingReached { ending_kind: 2 });
+        assert_eq!(events[11], GameEvent::PasswordSubmitted { accepted: true });
         assert_ne!(GameEvent::PlayerBeamFired, GameEvent::PlayerMissileFired);
         assert_ne!(
             GameEvent::EnemyKilled { enemy_type: 5 },
@@ -66,6 +72,14 @@ mod tests {
             GameEvent::PlayerDamaged {
                 health: Health { energy: 300 }
             }
+        );
+        assert_ne!(
+            GameEvent::PasswordSubmitted { accepted: true },
+            GameEvent::PasswordSubmitted { accepted: false }
+        );
+        assert_ne!(
+            GameEvent::EndingReached { ending_kind: 1 },
+            GameEvent::EndingReached { ending_kind: 2 }
         );
     }
 }

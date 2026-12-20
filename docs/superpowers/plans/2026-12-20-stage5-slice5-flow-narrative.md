@@ -63,9 +63,9 @@
 - 不读物理内存、不依赖 platform/game-data；可选纯函数 `SamusAge`/`EndingRank` 若放 domain 需在 Task6 前仅定义语义，不在本 Task 引入 Sim 状态（避免跨任务耦合）。
 
 **Task 1 步骤:**
-- [ ] 分支 `wp5-task1-domain-password`；先写失败单测：字符表往返、consolidate 分组边界（24→18）、checksum 和溢出、scramble/unscramble 0/1/255/256 轮互逆与已知向量、NAR 校验、NAR 已激活行为、无效密码、Justin Bailey 密码预期解码字段（item bits/area/gear/missiles/age/just_in_bailey/雕像）、`PasswordChars` 输入边界；`GameEvent` 新变体构造/映射测试。
-- [ ] 实现 domain 类型与算法（证据注释指 m1disasm/旧 core 核对快照 `f922c960`）；确保 strict 目录无 NES 地址字面量。
-- [ ] `cargo test -p game-domain` 全绿；`cargo test --workspace` 全绿；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（基线 `rust_test_count` 只升不降）；独立 `v-stage5-task1` 复核（密码位域/旋转/字符表证据可复现、无猜测/无 strict 泄漏）；pass 后提交 `feat(domain): 阶段2 S5 Task1 密码语义模型与事件`，ff-only 合并 master，删分支。
+- [x] 分支 `wp5-task1-domain-password`；先写失败单测：字符表往返、consolidate 分组边界（24→18）、checksum 和溢出、scramble/unscramble 0/1/255/256 轮互逆与已知向量、NAR 校验、NAR 已激活行为、无效密码、Justin Bailey 密码预期解码字段（item bits/area/gear/missiles/age/just_in_bailey/雕像）、`PasswordChars` 输入边界；`GameEvent` 新变体构造/映射测试。
+- [x] 实现 domain 类型与算法（证据注释指 m1disasm/旧 core 核对快照 `f922c960`）；确保 strict 目录无 NES 地址字面量。
+- [x] `cargo test -p game-domain` 全绿（62 passed）；`cargo test --workspace` 全绿（2031 passed/0 failed/1 ignored）；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（rust_test_count 基线 2020→2031，历史留痕）；独立 `v-stage5-task1` 复核 **verdict=pass 无阻断**（算法/位域/事件/NAR/门禁抽检；非阻断建议已处理 API 注释与网格钳位测试）；pass 后提交 `feat(domain): 阶段2 S5 Task1 密码语义模型与事件`，ff-only 合并 master，删分支。
 
 ### Task 2: 标题/菜单/Continue/密码输入与恢复
 

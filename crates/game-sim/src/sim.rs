@@ -1166,16 +1166,18 @@ fn map_player_event(event: PlayerEvent) -> GameEvent {
 /// 同一 tick 内事件的固定顺序：模式切换 → 跳跃 → 射击。
 fn event_rank(event: &GameEvent) -> u8 {
     match event {
-        GameEvent::GameModeChanged { .. } => 0,
-        GameEvent::PlayerJumped => 1,
-        GameEvent::PlayerShot => 2,
-        GameEvent::PlayerBeamFired => 3,
-        GameEvent::PlayerMissileFired => 4,
-        GameEvent::PlayerBombPlaced => 5,
-        GameEvent::PlayerDamaged { .. } => 6,
-        GameEvent::PlayerDied => 7,
-        GameEvent::EnemyKilled { .. } => 8,
-        GameEvent::ItemCollected { .. } => 9,
+        GameEvent::EndingReached { .. } => 0,
+        GameEvent::GameModeChanged { .. } => 1,
+        GameEvent::PlayerJumped => 2,
+        GameEvent::PlayerShot => 3,
+        GameEvent::PlayerBeamFired => 4,
+        GameEvent::PlayerMissileFired => 5,
+        GameEvent::PlayerBombPlaced => 6,
+        GameEvent::PlayerDamaged { .. } => 7,
+        GameEvent::PlayerDied => 8,
+        GameEvent::EnemyKilled { .. } => 9,
+        GameEvent::ItemCollected { .. } => 10,
+        GameEvent::PasswordSubmitted { .. } => 11,
     }
 }
 

@@ -532,6 +532,14 @@ fn events_json(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<String> {
             GameEvent::ItemCollected { total } => {
                 ("item_collected", format!("{{\"total\":{total}}}"))
             }
+            GameEvent::EndingReached { ending_kind } => (
+                "ending_reached",
+                format!("{{\"ending_kind\":{ending_kind}}}"),
+            ),
+            GameEvent::PasswordSubmitted { accepted } => (
+                "password_submitted",
+                format!("{{\"accepted\":{accepted}}}"),
+            ),
         };
         if !spec.observe_events.iter().any(|e| e == id) {
             continue;

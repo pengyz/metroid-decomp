@@ -24,6 +24,7 @@ pub mod ids;
 pub mod input;
 pub mod item;
 pub mod mode;
+pub mod password;
 pub mod player;
 pub mod progress;
 pub mod projectile;
@@ -41,6 +42,11 @@ pub use ids::{AreaId, EntityId, RoomKey};
 pub use input::{Buttons, InputFrame, InputIntent};
 pub use item::{ItemHistory, ItemId, ItemKind, PowerUpSlot};
 pub use mode::Mode;
+pub use password::{
+    NAR_PASSWORD_TABLE, PASSWORD_AGE_BYTES, PASSWORD_BYTE_COUNT, PASSWORD_CHAR_COUNT,
+    PASSWORD_GRID, PASSWORD_GRID_COLS, PASSWORD_GRID_LEN, PASSWORD_GRID_ROWS, PASSWORD_ITEM_BYTES,
+    PasswordBytes, PasswordChars, PasswordCodec, PasswordData, PasswordValidation,
+};
 pub use player::{DamageSource, Facing, Health, PlayerAction, Position};
 pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;

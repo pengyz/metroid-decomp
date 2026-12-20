@@ -175,7 +175,9 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
   - 有效：`InitializeGame` 路径恢复 `PasswordData`：
     - 装备位/能量罐（history 中能量罐计数≤6）/导弹罐（每个 +5，封顶 255）/导弹当前值/血量上限
       （0..=9999，满血 `$99` + 高字节 `(count<<4)|9`，沿用 S4 规则）；`JustInBailey`、`InArea`、`SamusAge`；
-    - 雕像：PB15 bit7/6 = Kraid 已击败/已抬起、bit5/4 = Ridley（**待核对**：按旧 asm bit 顺序由 Task1 取证并写测试，未核对前不视为已证实）；
+    - 雕像（Task1 已按 `prg0_title.asm:1786-1817` CalculatePassword 与 LoadPasswordData 证实）：
+      PB15 bit7 = Kraid 雕像 up（status bit7）、bit6 = Kraid 已击败（status bit0）、
+      bit5 = Ridley up（status bit7）、bit4 = Ridley 已击败（status bit1）；`PasswordCodec` 映射/逆映射与单测锁定；
       钥匙/桥状态按密码语义等价初始化；
     - 道具历史：PB0..7 bitmask 通过 `ItemData` 唯一道具表映射回 `ItemHistory`（只追加已拥有项；
       保留 `UniqueItemSearch` 越界 quirk 的 Stage A 行为，登记 bug-ledger，除非证据证明不可达）；
