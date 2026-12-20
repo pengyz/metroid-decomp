@@ -60,6 +60,32 @@ pub struct RoomPowerUpRecord {
     pub y: u8,
 }
 
+/// 房间当前地图格上的 Tourian 特殊项（特殊物品低半字节 5..=8）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoomTourianItem {
+    Cannon {
+        instruction_list: u8,
+        y: u8,
+        x: u8,
+        map_x: u8,
+        map_y: u8,
+    },
+    MotherBrain {
+        map_x: u8,
+        map_y: u8,
+    },
+    Zebetite {
+        slot: u8,
+        map_x: u8,
+        map_y: u8,
+    },
+    RinkaSpawner {
+        spawner: u8,
+        map_x: u8,
+        map_y: u8,
+    },
+}
+
 /// 房间对象段中的雕像记录（type 6，1 字节）；出现即表示本房有 Kraid/Ridley 两座像。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoomStatueRecord {
@@ -98,6 +124,8 @@ pub struct RoomState {
     pub pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 当前地图格上的 PowerUp 特项记录（按特项表顺序）。
     pub special_items: Vec<RoomPowerUpRecord>,
+    /// 当前地图格上的 Tourian 特殊项（Cannon/MotherBrain/Zebetite/RinkaSpawner）。
+    pub tourian_items: Vec<RoomTourianItem>,
     /// 房间对象段记录的雕像（存在时两座像各一条）。
     pub statues: Vec<RoomStatueRecord>,
     /// 特殊物品 10（调色板切换）记录的滚动方向；无则 `None`。
@@ -115,6 +143,8 @@ pub struct RoomState {
     pub other_pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 另一显示页的 PowerUp 特项记录。
     pub other_special_items: Vec<RoomPowerUpRecord>,
+    /// 另一显示页的 Tourian 特殊项。
+    pub other_tourian_items: Vec<RoomTourianItem>,
     /// 另一显示页的雕像记录。
     pub other_statues: Vec<RoomStatueRecord>,
     /// 另一显示页的电梯集合（与 `other_layout` 成对存储）。
@@ -172,6 +202,7 @@ impl RoomState {
 
         let mut palette_change = None;
         let mut special_items = Vec::new();
+        let mut tourian_items = Vec::new();
         for item in assets::items(area) {
             if item.map_x != map_x || item.map_y != map_y {
                 continue;
@@ -186,6 +217,30 @@ impl RoomState {
                     elevator_types.push(item.args[0]);
                     elevators.push(decode_elevator_info(item.args[0]));
                 }
+                5 => {
+                    let byte = item.args[0];
+                    tourian_items.push(RoomTourianItem::Cannon {
+                        instruction_list: item.item_type >> 4,
+                        y: (byte & 240) | 7,
+                        x: ((byte << 4) & 255) | 7,
+                        map_x: item.map_x,
+                        map_y: item.map_y,
+                    });
+                }
+                6 => tourian_items.push(RoomTourianItem::MotherBrain {
+                    map_x: item.map_x,
+                    map_y: item.map_y,
+                }),
+                7 => tourian_items.push(RoomTourianItem::Zebetite {
+                    slot: (item.item_type & 240) >> 4,
+                    map_x: item.map_x,
+                    map_y: item.map_y,
+                }),
+                8 => tourian_items.push(RoomTourianItem::RinkaSpawner {
+                    spawner: item.item_type >> 4,
+                    map_x: item.map_x,
+                    map_y: item.map_y,
+                }),
                 9 => doors.push(decode_door_info(item.args[0])),
                 10 => palette_change = Some(direction),
                 _ => {}
@@ -202,6 +257,7 @@ impl RoomState {
             enemies,
             pipe_bug_holes,
             special_items,
+            tourian_items,
             statues,
             palette_change,
             destroyed_tiles: Vec::new(),
@@ -210,6 +266,7 @@ impl RoomState {
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
             other_special_items: Vec::new(),
+            other_tourian_items: Vec::new(),
             other_statues: Vec::new(),
             other_elevators: Vec::new(),
             other_elevator_types: Vec::new(),
@@ -240,6 +297,7 @@ impl RoomState {
         self.other_enemies = next.enemies;
         self.other_pipe_bug_holes = next.pipe_bug_holes;
         self.other_special_items = next.special_items;
+        self.other_tourian_items = next.tourian_items;
         self.other_statues = next.statues;
         self.other_elevators = next.elevators;
         self.other_elevator_types = next.elevator_types;
@@ -271,6 +329,9 @@ impl RoomState {
         let special_items =
             std::mem::replace(&mut self.special_items, self.other_special_items.clone());
         self.other_special_items = special_items;
+        let tourian_items =
+            std::mem::replace(&mut self.tourian_items, self.other_tourian_items.clone());
+        self.other_tourian_items = tourian_items;
         let statues = std::mem::replace(&mut self.statues, self.other_statues.clone());
         self.other_statues = statues;
         let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
@@ -753,6 +814,29 @@ mod tests {
             "elevators={:?}",
             room.elevators
         );
+    }
+
+    #[test]
+    fn tourian_special_items_decode_cannon_brain_zebetite_and_spawners() {
+        require_assets();
+        let room_number = world_room_number(2, 11).expect("MotherBrain 房号");
+        let room = RoomState::load(3, room_number, 2, 11, ScrollDirection::Left).expect("room loaded");
+        assert!(room
+            .tourian_items
+            .iter()
+            .any(|item| matches!(item, RoomTourianItem::MotherBrain { .. })));
+        assert!(room
+            .tourian_items
+            .iter()
+            .any(|item| matches!(item, RoomTourianItem::Zebetite { .. })));
+        assert!(room
+            .tourian_items
+            .iter()
+            .any(|item| matches!(item, RoomTourianItem::RinkaSpawner { .. })));
+        assert!(room
+            .tourian_items
+            .iter()
+            .any(|item| matches!(item, RoomTourianItem::Cannon { .. })));
     }
 
     #[test]

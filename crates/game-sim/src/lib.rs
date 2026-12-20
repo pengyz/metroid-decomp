@@ -18,5 +18,6 @@ pub mod room;
 pub mod scroll;
 pub mod sim;
 pub mod statues;
+pub mod tourian;
 pub mod weapons;
 pub mod world;

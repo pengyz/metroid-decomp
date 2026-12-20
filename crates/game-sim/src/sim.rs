@@ -8,9 +8,9 @@
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
 use game_domain::{
-    AbilitySet, Buttons, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
-    ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, PowerUpSlot, ProgressState,
-    RoomLayout, StatueKind,
+    AbilitySet, Buttons, DamageSource, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, ItemHistory,
+    ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, Position, PowerUpSlot,
+    ProgressState, RoomLayout, StatueKind,
 };
 
 use crate::collision;
@@ -30,7 +30,10 @@ use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
 use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
-use crate::weapons::WeaponSystem;
+use crate::weapons::{TourianWeaponHit, WeaponSystem};
+use crate::tourian::{
+    TourianContext, TourianSystem, END_TIMER_INACTIVE_HIGH, MOTHER_BRAIN_CONTACT_DAMAGE, TOURIAN_AREA,
+};
 use crate::world::WorldState;
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
@@ -115,6 +118,7 @@ pub struct Sim {
     elevators: ElevatorSystem,
     weapons: WeaponSystem,
     enemies: EnemyPool,
+    tourian: TourianSystem,
     item_history: ItemHistory,
     progress: ProgressState,
     power_ups: PickupSystem,
@@ -157,6 +161,10 @@ pub struct Sim {
     pending_prepare_game_over: bool,
     /// 上一 tick 的 TitleRoutine 投影（供 `password_submitted` 检测）。
     prev_title_routine: u8,
+    /// `$8F` 结局电梯已登记（避免重复 AtEnding 递增）。
+    ending_elevator_marked: bool,
+    /// 本帧 Tourian 玻璃命中请求（`$98` 导弹；几何 C-04 未反解，保留给 TileBlast 消费者）。
+    last_tourian_glass_hits: Vec<Position>,
 }
 
 impl Sim {
@@ -199,6 +207,8 @@ impl Sim {
             name_table,
             &item_history,
         );
+        let mut tourian = TourianSystem::new();
+        tourian.load_items(&room.tourian_items, &item_history, name_table);
         let mut rng = RngState::new();
         let kraid_ridley_present = {
             let mut ctx = EnemyFrameContext {
@@ -233,6 +243,7 @@ impl Sim {
             elevators,
             weapons: WeaponSystem::new(),
             enemies,
+            tourian,
             item_history,
             progress,
             power_ups,
@@ -261,6 +272,8 @@ impl Sim {
             pending_title_switch: false,
             pending_prepare_game_over: false,
             prev_title_routine: TitleFlow::new().routine(),
+            ending_elevator_marked: false,
+            last_tourian_glass_hits: Vec::new(),
         })
     }
 
@@ -507,6 +520,17 @@ impl Sim {
         self.flow.routine()
     }
 
+    /// 结局标记（旧 `AtEnding` 语义：`0` 未进入、`1` 已经结局电梯触发）。
+    pub fn at_ending(&self) -> u8 {
+        self.tourian.at_ending
+    }
+
+    /// 本帧被导弹命中的 Tourian 玻璃位置（等待 TileBlast/几何消费者处理）。
+    #[must_use]
+    pub fn last_tourian_glass_hits(&self) -> &[Position] {
+        &self.last_tourian_glass_hits
+    }
+
     /// NAR 特殊密码是否已激活。
     pub fn nar_active(&self) -> bool {
         self.nar_active
@@ -649,6 +673,7 @@ impl Sim {
         // PPU/滚动重活中、主循环未迭代的帧，因此敌方时钟不推进（与 RNG 同相位）。
         self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
         if self.mode == Mode::Game {
+            self.sync_player_story_invulnerability();
             if self.pending_prepare_game_over {
                 // PrepareGameOver 例程拍：只设置 TitleRoutine=$1C 与 BankSwitchPending，
                 // GameMode 仍为 game；下一拍 CheckBankSwitch 才切标题轴。
@@ -750,7 +775,9 @@ impl Sim {
         if let Some(player) = self.player.as_ref() {
             self.weapons.sync_from_player(player);
         }
-        self.weapons.update_projectiles(&self.room.layout);
+        self.weapons
+            .update_projectiles_for_area(&self.room.layout, self.world.area.raw());
+        self.apply_tourian_weapon_hits();
         // 相位②：旧 `UpdateBullet_CollisionWithBG` 在本帧投射物更新中当帧写完门槽
         // `isHit`（prg7_engine.asm:4518/8240/8287）；相位⑫的 UpdateAllDoors 同帧消费它。
         if !self.weapons.door_hits.is_empty() {
@@ -937,12 +964,83 @@ impl Sim {
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
                 }
-                // ④ AreaRoutine：S4 特项在房间载入时扫描（ScanForItems），此处保持旧区域例程空操作边界。
+                // ④ AreaRoutine：Tourian 区域每帧推进 Cannon/MotherBrain/EndTimer/Zebetite/Rinka；
+                // 同时处理 MotherBrain 接触伤害与逃逸无敌/剧情死亡。
+                if self.world.area.raw() & 15 == TOURIAN_AREA {
+                    let sx = player.position.x as u8;
+                    let sy = player.position.y as u8;
+                    let page = ((player.position.x >> 8) & 1) as u8;
+                    let mb_page = self.tourian.mother_brain_page;
+                    let viewport = player.scroll_state().viewport;
+                    let display_page = player.scroll_state().runtime.display_page;
+                    let touch = self
+                        .tourian
+                        .mother_brain_touch_damage(sx, sy, page, mb_page);
+                    if touch {
+                        let touch_events = player.apply_damage(
+                            MOTHER_BRAIN_CONTACT_DAMAGE,
+                            DamageSource::EnemyBody {
+                                same_column: false,
+                                from_left: false,
+                            },
+                        );
+                        for event in touch_events {
+                            push_event(&mut events, map_player_event(event));
+                        }
+                    }
+                    self.tourian.update_with_context(
+                        &mut self.enemies,
+                        &mut self.item_history,
+                        TourianContext {
+                            frame_count: self.tick_count,
+                            scroll_x: viewport.scroll_x,
+                            scroll_y: viewport.scroll_y,
+                            scroll_direction: viewport.direction.code(),
+                            display_page,
+                            check_cannon_online: true,
+                        },
+                    );
+                    if self.tourian.take_exit_door_spawn_request() {
+                        let door_page = self.tourian.mother_brain_page;
+                        let map_x = self.world.viewport.map_x;
+                        let map_y = self.world.viewport.map_y;
+                        let spawned = self
+                            .doors
+                            .spawn_dynamic_blue_door(&mut self.room, door_page, map_x, map_y);
+                        if self.tourian.finish_exit_door_spawn(spawned) {
+                            self.tourian.run_end_timer_tick_after_spawn(self.tick_count);
+                        }
+                    }
+                    self.mother_brain_status = self.tourian.mother_brain_status;
+                    self.end_timer_high_byte = self.tourian.end_timer_high;
+                    player.set_story_invulnerable(self.tourian.escape_invulnerable());
+                    if self.tourian.take_clear_enemies_request() {
+                        for slot in self.enemies.enemies.iter_mut().take(6) {
+                            slot.status = 0;
+                        }
+                        for slot in self.enemies.enemy_projectiles.iter_mut().take(6) {
+                            slot.status = 0;
+                        }
+                    }
+                    if self.tourian.take_death_complete() {
+                        let death_events = player.force_explosion_death();
+                        for event in death_events {
+                            push_event(&mut events, map_player_event(event));
+                        }
+                    }
+                }
                 // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
                 self.elevators.update(player, &mut elevator_scroll, &intent);
                 player.set_scroll_state(elevator_scroll);
                 self.elevators.sync_world(&mut self.world);
+                if self.elevators.ending_requested && !self.ending_elevator_marked {
+                    // `$8F` 结局电梯成功：AtEnding++、RoomPtr=0、TitleRoutine=$1D；
+                    // 后续 EndGame 由 S5 Task6 消费，这里只登记一次结局语义。
+                    self.tourian.mark_ending_elevator();
+                    self.flow.begin_ending();
+                    self.ending_elevator_marked = true;
+                }
                 if let Some(area) = self.elevators.take_pending_area() {
                     pending_elevator_area = Some(area);
                 }
@@ -1322,6 +1420,9 @@ impl Sim {
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
         self.enemies.reset_boss_counters();
+        self.tourian.reset();
+        self.ending_elevator_marked = false;
+        self.reload_tourian_for_room();
         self.prev_title_routine = self.flow.routine();
     }
 
@@ -1388,6 +1489,9 @@ impl Sim {
         self.samus_age = restore.samus_age;
         self.just_in_bailey = restore.just_in_bailey;
         self.enemies.reset_boss_counters();
+        self.tourian.reset();
+        self.ending_elevator_marked = false;
+        self.reload_tourian_for_room();
     }
 
     /// 密码展示：由当前语义进度导出 `PasswordData`（CalculatePassword 语义）。
@@ -1493,6 +1597,7 @@ impl Sim {
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
         // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
+        self.reload_tourian_for_room();
     }
 
     /// 装载给定房间的敌人/管道虫记录；换区（DestroyEnemies）清槽，滚屏换房保留旧槽。
@@ -1574,6 +1679,7 @@ impl Sim {
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
                 self.reload_elevator_if_idle();
+                self.reload_tourian_for_room();
             }
         }
     }
@@ -1628,6 +1734,7 @@ impl Sim {
                 self.reload_elevator_if_idle();
             }
         }
+        self.reload_tourian_for_room();
     }
 
     /// 普通房间切换（门/滚屏换房）后按新房间内容重建电梯槽；电梯主动运行时不打断。
@@ -1640,6 +1747,66 @@ impl Sim {
                 .reload_for_room(&self.room, self.world.scroll.display_page);
             self.elevators.sync_world(&mut self.world);
         }
+    }
+    /// 以当前房间特项与历史重建 Tourian 状态（房间/区域切换、重置、密码恢复时）。
+    fn reload_tourian_for_room(&mut self) {
+        let name_table = (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+        self.tourian
+            .load_items(&self.room.tourian_items, &self.item_history, name_table);
+        self.sync_tourian_projection(true);
+        self.sync_player_story_invulnerability();
+    }
+
+    /// 将 TourianSystem 的状态镜像到历史字段（测试/GoPassword 仍读镜像）。
+    fn sync_tourian_projection(&mut self, force: bool) {
+        if force || self.world.area.raw() & 15 == TOURIAN_AREA {
+            self.mother_brain_status = self.tourian.mother_brain_status;
+            self.end_timer_high_byte = self.tourian.end_timer_high;
+        }
+    }
+
+    /// 把逃逸无敌同步给玩家（旧 SubtractHealth 四守卫）。
+    fn sync_player_story_invulnerability(&mut self) {
+        let invulnerable = self.tourian.escape_invulnerable();
+        if let Some(player) = self.player.as_mut() {
+            player.set_story_invulnerable(invulnerable);
+        }
+    }
+
+    /// 消费武器本帧对 Tourian 玻璃/Zebetite/MotherBrain 的命中。
+    fn apply_tourian_weapon_hits(&mut self) {
+        self.last_tourian_glass_hits.clear();
+        if self.world.area.raw() & 15 != TOURIAN_AREA {
+            self.weapons.tourian_hits.clear();
+            return;
+        }
+        let hits = std::mem::take(&mut self.weapons.tourian_hits);
+        let page = (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+        let layout = &self.room.layout;
+        for hit in hits {
+            match hit {
+                TourianWeaponHit::Glass(position) => self.last_tourian_glass_hits.push(position),
+                TourianWeaponHit::Zebetite(position) => {
+                    let mut column = (position.x as u16) >> 3;
+                    let row = (position.y as u16) >> 3;
+                    if column & 1 == 1 {
+                        column = column.saturating_sub(1);
+                    }
+                    let tile = if column < layout.columns && row < layout.rows {
+                        layout
+                            .cells
+                            .get(usize::from(row) * usize::from(layout.columns) + usize::from(column))
+                            .map_or(0, |cell| cell.tile.tile)
+                    } else {
+                        0
+                    };
+                    self.tourian
+                        .register_zebetite_hit_at(position.x, position.y, page, tile);
+                }
+                TourianWeaponHit::MotherBrain(_) => self.tourian.register_mother_brain_hit(),
+            }
+        }
+        self.sync_tourian_projection(true);
     }
 }
 
@@ -2042,6 +2209,9 @@ mod tests {
         let _ = tick_with(&mut sim, Buttons::none());
         assert!(sim.ending_requested());
         assert_eq!(sim.outcome(), Some(Outcome::EndingRequest));
+        assert_eq!(sim.at_ending(), 1);
+        assert_eq!(sim.title_routine(), 29);
+        assert_eq!(sim.title_phase(), TitlePhase::Ending);
         assert_eq!(sim.world().area, AreaId::from_raw(0));
         assert_eq!(sim.elevator_phase(), ElevatorPhase::Transition);
     }
@@ -3699,6 +3869,69 @@ mod tests {
         sim.record_password_submission(&mut events);
         assert_eq!(events, vec![GameEvent::PasswordSubmitted { accepted: true }]);
     }
+    #[test]
+    fn task5_escape_invulnerability_blocks_player_damage() {
+        let mut sim = ready_game_sim();
+        sim.tourian.end_timer_high = 153;
+        sim.sync_player_story_invulnerability();
+        let health_before = sim.player().expect("玩家").health;
+        assert!(sim.player().expect("玩家").story_invulnerable);
+        let events = sim.player_mut().expect("玩家").apply_damage(
+            MOTHER_BRAIN_CONTACT_DAMAGE,
+            DamageSource::SkreeProjectile {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert!(events.is_empty());
+        assert_eq!(sim.player().expect("玩家").health, health_before);
+    }
+
+    #[test]
+    fn task5_reload_preserves_global_timer_and_reset_clears_it() {
+        let mut sim = ready_game_sim();
+        sim.tourian.end_timer_low = 18;
+        sim.tourian.end_timer_high = 52;
+        sim.reload_tourian_for_room();
+        assert_eq!(sim.tourian.end_timer_low, 18);
+        assert_eq!(sim.tourian.end_timer_high, 52);
+        sim.reset_new_game_world();
+        assert_eq!(sim.tourian.end_timer_low, 0);
+        assert_eq!(sim.tourian.end_timer_high, END_TIMER_INACTIVE_HIGH);
+    }
+
+    #[test]
+    fn task5_force_explosion_death_skips_dead_wait() {
+        let mut sim = ready_game_sim();
+        let player = sim.player_mut().expect("玩家");
+        let events = player.force_explosion_death();
+        assert_eq!(player.action, PlayerAction::Exploding);
+        assert_eq!(player.health.energy, 0);
+        assert!(events.contains(&PlayerEvent::Died));
+    }
+
+    #[test]
+    fn task5_sim_routes_tourian_weapon_hits_to_mother_brain() {
+        let mut sim = ready_game_sim();
+        sim.world.area = AreaId::from_raw(3);
+        sim.tourian.mother_brain_status = 1;
+        sim.tourian.mother_brain_qty_hits = 0;
+        sim.weapons
+            .tourian_hits
+            .push(TourianWeaponHit::MotherBrain(Position { x: 100, y: 128 }));
+        sim.apply_tourian_weapon_hits();
+        // 武器命中只置受击旗；Idle 状态（update）消费后才累计并进入 Hurt。
+        assert_eq!(sim.tourian.mother_brain_is_hit, 1);
+        assert_eq!(sim.tourian.mother_brain_qty_hits, 0);
+        sim.tourian.update_with_context(
+            &mut sim.enemies,
+            &mut sim.item_history,
+            TourianContext::default(),
+        );
+        assert_eq!(sim.tourian.mother_brain_qty_hits, 1);
+        assert_eq!(sim.tourian.mother_brain_status, 2);
+    }
+
     #[test]
     fn task3_start_and_joy2_combo_same_tick_enters_go_password() {
         let mut sim = ready_game_sim();

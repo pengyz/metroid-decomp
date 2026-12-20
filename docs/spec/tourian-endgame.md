@@ -485,6 +485,8 @@ DoOneSamusProjectile (07:D4CB)          ; 槽 $D0/$E0/$F0
 注意 `$5E`–`$71` 与可爆区 `$70`–`$97` 有重叠（`$70/$71`）：那两格**先**记 MB 命中、**再**走爆瓦判定，
 所以打在这两格上的导弹既算 MB 命中也会爆炸消失；`$5E`–`$6F` 不可爆，只算命中。
 
+> 【2026-12-20 更正】上表“光束”圆括内的双返回爆炸只适用于普通/冰直线弹（`UpdateBullet_CollisionWithBG` 的 `12` 与 `12(3)` 分支）。`UpdateWaveBullet (07:D52C)` 每步调 `UpdateBullet_CollisionWithBG` 后在 carry=0 时仍 `jsr UpdateBullet_Move`（`07:D580-D586`，“move bullet even if collided”）：波束撞实心瓦不破坏也不爆炸，只照常前进；门/特瓦的命中登记仍发生，只有命中敌人或出屏才引爆。证据：`docs/spec/items-equipment.md` 波束行、`items-equipment.md` 玩家武器段、`stage2-slice1-player-weapons.md` 2026-12-17 更正。
+
 ### 5.3 伤害与音效请求（A 级）
 
 | 事件 | 写入 | 效果 |

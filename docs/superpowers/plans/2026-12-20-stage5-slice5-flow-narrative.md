@@ -137,8 +137,17 @@
   - D4 quirk：Tourian NARPASSWORD 强制掉落（S4 BUG-094）保留；MB 死亡不设 ObjAnimDelay 的注释 quirk 保留；其余新见 quirk 登记 bug-ledger 不修。
 
 **Task 5 步骤:**
-- [ ] 分支 `wp5-task5-tourian`；先写失败单测/集成测试：room type5-8 特殊项解析（含不误把 type6 雕像/type2 PowerUp 当 Tourian 特项）；EndTimer BCD 递减/借位/停用/归零触发/32 帧警报；逃逸无敌四守卫（各条件边界）；MB 11 态/32 击/碰撞框与伤害（同名表条件）/FlashDelay（16/128）/TimeBomb/EndTimer/爆炸 120 帧→MB=$0A；Zebetite 5×8 击/64 帧自愈/外观档；Rinka 冻结/生成/自删；Cannon 只闪不射；玻璃 tile $98 仅导弹按 `tourian-endgame.md` §4.5 清约 3×2 区域（朝向/总高度与发数待 C-03 核对）、普通弹不破；AreaRoutine 顺序/相位无回归；`$8F` 电梯置 AtEnding/RoomPtr/TitleRoutine/切换请求；与 S3/S4 敌人相位、RNG 步进一致。
-- [ ] 实现并接入 Sim/武器/房间；`cargo test --workspace`/gates check；独立 `v-stage5-task5` 复核（表值/周期/边界/相位/quirk/无地址泄漏/S1–S4 不回归）；pass 后提交、ff-only 合并、删分支。
+- [x] 分支 `wp5-task5-tourian`；先写失败单测/集成测试：room type5-8 特殊项解析（含不误把 type6 雕像/type2 PowerUp 当 Tourian 特项）；EndTimer BCD 递减/借位/停用/归零触发/32 帧警报；逃逸无敌四守卫（各条件边界）；MB 11 态/32 击/碰撞框与伤害（同名表条件）/FlashDelay（16/128）/TimeBomb/EndTimer/爆炸 120 帧→MB=$0A；Zebetite 5×8 击/64 帧自愈/外观档；Rinka 冻结/生成/自删；Cannon 只闪不射；玻璃 tile $98 仅导弹按 `tourian-endgame.md` §4.5 清约 3×2 区域（朝向/总高度与发数待 C-03 核对）、普通弹不破；AreaRoutine 顺序/相位无回归；`$8F` 电梯置 AtEnding/RoomPtr/TitleRoutine/切换请求；与 S3/S4 敌人相位、RNG 步进一致。
+- [x] 实现并接入 Sim/武器/房间；`cargo test --workspace`/gates check；独立 `v-stage5-task5` 复核（表值/周期/边界/相位/quirk/无地址泄漏/S1–S4 不回归）；pass 后提交、ff-only 合并、删分支。
+
+**Task 5 读数（2026-12-20，含三轮 verifier 修复）：** `RUSTFLAGS="-C linker=clang" cargo test --workspace` → 2093 passed / 0 failed / 1 ignored；`cargo test -p game-sim --lib` → 442 passed（tourian 14、weapons 33、flow 11、password 6）；`RUSTFLAGS="-C linker=clang" python3 gates/cli.py check` → PASS=26 FAIL=0 SKIP=3 TOLERATED=1，`architecture-boundary strict_hits=0`、`rust_test_count` 基线 2089→2093 已留痕（原因：S5 Task5 修复补充边界回归测试），`git diff --check` 通过。`python3 tools/contract/run.py check` → 35 字段 / 15 事件 / 31 场景 / mapping c966da26 通过。场景回归：S1/S2 全部可跑场景、`s4-item-pickup`、`s4-drop-pickup` 等 pass(match)；既有 S3 2 项（f1231 RNG 相位、f1400 门装载窗）与 Task7 缺口（`flow.title_routine`）保持原状，非 Task5 回归。
+
+**Task 5 实现要点与证据：**
+- `room.rs` 新增 `RoomTourianItem`（Cannon/MotherBrain/Zebetite/RinkaSpawner，type5–8 语义解码；type2 PowerUp/type6 雕像保留），`tourian_items/other_tourian_items` 随 `load_neighbor`/`activate_page` 同步；`load_items` 只清当前房间对象，全局 EndTimer/MotherBrain/AtEnding 保留，Rinka spawner `position_index` 跨页保留。
+- 新建 `tourian.rs`：EndTimer BCD 9999（借位/每32帧警报/归零 120 帧 + MB=7 + Palette0A + `$FF` 停用）、MB 11 态（Idle 碰撞仅同页、x∈[72,119)、|y-128|<32；Samus 受击走 `Player::apply_damage`；32 击阈值；Hurt 16 / Killed 128 + 清 6 敌+6 弹槽；Disappear 166 帧 = 40+4×28+14；Message 负计数 + 8 段绘制成功才推进；SetTimeBomb 门生成成功才写 9999/同帧递减至 99.98；Exploded 120 帧→`force_explosion_death`）、Zebetite 5 座（槽 4→1 更新、槽 0 不更新 quirk；指针匹配、8 击、64 帧自愈、重绘失败回滚、history 记 `(kind,0,0)`）、Rinka spawner（槽 1→0 独立生成、槽 2→1→0、位置表 `(posIndex<<1)|generator`、上限 3、保留 AI 位只置 facing bit7、anim=247）、Cannon 16 槽（槽0不更新、40 帧指令、FC/FD/FE 弹型、240 回绕/横纵房失败轴保留/hi&1、逃逸只闪）、`escape_invulnerable` 四守卫。
+- `weapons.rs`：`TourianWeaponHit` 事件（Glass/Zebetite/MotherBrain，仅导弹）、门 `$4E` 优先、Tourian 实瓦双返回但 Wave 保留移动/存活、玻璃不写死坐标（位置请求由 Sim `last_tourian_glass_hits()` 保留，C-04 几何另立缺口）、非 Tourian 可炸瓦范围保持（Brinstar 128..152 / 其他 112..152）；旧武器 33 测试不回归。
+- `door.rs` 新增 `spawn_dynamic_blue_door`（MB 门 slot/Left/Blue/Open/hp1/anim44，写 air tile）；`player.rs` 新增 `force_explosion_death`/`story_invulnerable`；`sim.rs` AreaRoutine 接 `update_with_context`/门生成/同帧 EndTimer/清6+6/接触伤害走 `apply_damage`/`$8F` 结局只登记一次、reset/密码恢复 `tourian.reset()`、页切换 reload。D4 NAR 强掉/ObjAnimDelay 注释 quirk 保留；新见玻璃几何 C-04 缺口登记。
+- 对抗复核：独立子 agent `v-stage5-task5b` 三轮（首轮 blocked B1–B7 → 二轮 blocked 残 B6 ApplySpeed 轴写回/hi&1、B4 SetTimeBomb 同帧递减 → 修复后 **verdict=pass 无阻断**）。spec 更正：`docs/spec/tourian-endgame.md` 增加 2026-12-20 Wave 穿实瓦不爆炸说明。
 
 ### Task 6: EndGame 七段、ChooseEnding、SamusAge 与 Restart
 

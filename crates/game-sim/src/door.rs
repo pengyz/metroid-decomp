@@ -215,6 +215,47 @@ impl DoorSystem {
         self.active_page = page & 1;
     }
 
+    /// MotherBrain SetTimeBomb 成功后生成结局蓝门（旧 `SpawnDoor` 语义）。
+    ///
+    /// 门位于目标页左下/左行槽 `DOOR_SLOTS[parity|1]`，立即开启并写开门空气瓦；
+    /// 目标显示页未载入时返回 false（旧绘制/VRAM 槽失败的可观测等价）。
+    pub fn spawn_dynamic_blue_door(
+        &mut self,
+        room: &mut RoomState,
+        page: u8,
+        map_x: u8,
+        map_y: u8,
+    ) -> bool {
+        let page = page & 1;
+        let has_layout = if page == room.active_page() & 1 {
+            true
+        } else {
+            room.other_layout.is_some()
+        };
+        if !has_layout {
+            return false;
+        }
+        let parity = ((map_x.wrapping_add(map_y)) & 1) << 1;
+        let slot = DOOR_SLOTS[usize::from(parity | 1)];
+        self.pages[usize::from(page)].retain(|door| del_side_and_slot(door, slot));
+        self.pages[usize::from(page)].push(DoorRuntime {
+            side: DoorSide::Left,
+            kind: DoorKind::Blue,
+            slot,
+            page,
+            phase: DoorPhase::Open.code(),
+            hp: 1,
+            hit: false,
+            anim_reset: ANIM_OPEN_RESET,
+            anim_base: ANIM_OPEN_RESET,
+            anim_delay: 0,
+            map_x,
+            map_y,
+        });
+        write_door_tile(room, page, slot, DOOR_AIR_TILE);
+        true
+    }
+
     /// 当前活动页的门槽集合。
     #[must_use]
     pub fn doors(&self) -> &[DoorRuntime] {
@@ -631,6 +672,10 @@ fn door_accepts_hit(door: &DoorRuntime, hit: &DoorHit) -> bool {
         || (matches!(hit.kind, DoorHitKind::BulletExplode) && hit.anim_reset == 145)
 }
 
+fn del_side_and_slot(door: &DoorRuntime, slot: u8) -> bool {
+    matches!(door.side, DoorSide::Left) && door.slot == slot
+}
+
 fn build_page(
     doors: &[RoomDoor],
     page: u8,
@@ -768,6 +813,8 @@ mod tests {
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
             other_special_items: Vec::new(),
+            other_tourian_items: Vec::new(),
+            tourian_items: Vec::new(),
             other_statues: Vec::new(),
             other_elevators: Vec::new(),
             other_elevator_types: Vec::new(),
@@ -782,6 +829,28 @@ mod tests {
             side: DoorSide::Right,
             kind: DoorKind::Blue,
         }
+    }
+
+    #[test]
+    fn dynamic_blue_door_spawns_open_left_slot_and_air_tile() {
+        let mut room = empty_room();
+        let row = 10usize;
+        let col = 2usize;
+        let index = row * usize::from(TILE_COLUMNS) + col;
+        room.layout.cells[index].tile.tile = 78;
+        let mut doors = DoorSystem::new(&[], 0, 0, 0);
+        assert!(doors.spawn_dynamic_blue_door(&mut room, 0, 0, 0));
+        let door = doors
+            .pages
+            .iter()
+            .flatten()
+            .find(|door| matches!(door.side, DoorSide::Left) && door.slot == 48)
+            .expect("动态蓝门");
+        assert_eq!(door.kind, DoorKind::Blue);
+        assert_eq!(door.phase, DoorPhase::Open.code());
+        assert_eq!(door.hp, 1);
+        assert_eq!(door.anim_reset, ANIM_OPEN_RESET);
+        assert_eq!(room.layout.cells[index].tile.tile, DOOR_AIR_TILE);
     }
 
     #[test]

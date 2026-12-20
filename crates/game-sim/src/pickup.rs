@@ -331,6 +331,8 @@ mod tests {
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
             other_special_items: Vec::new(),
+            other_tourian_items: Vec::new(),
+            tourian_items: Vec::new(),
             other_statues: Vec::new(),
             other_elevators: Vec::new(),
             other_elevator_types: Vec::new(),

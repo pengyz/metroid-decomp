@@ -178,6 +178,8 @@ pub struct Player {
     pub max_missiles: u8,
     pub missile_mode: bool,
     pub invulnerable_frames: u8,
+    /// 剧情逃逸无敌（旧 `SubtractHealth` 的 EndTimer 运行/MB 已击破守卫）。
+    pub story_invulnerable: bool,
     pub knockback_dir: Option<Facing>,
     pub knockback_flicker: bool,
     pub death_frame_counter: u8,
@@ -239,6 +241,7 @@ impl Player {
             max_missiles: 0,
             missile_mode: false,
             invulnerable_frames: 0,
+            story_invulnerable: false,
             knockback_dir: None,
             knockback_flicker: false,
             death_frame_counter: 0,
@@ -274,6 +277,46 @@ impl Player {
     /// 死亡链（Exploding 满 40 帧）是否已完成、可向上层给出结束请求。
     pub fn game_over_requested(&self) -> bool {
         self.death_complete
+    }
+
+    /// 剧情强制死亡（旧 TimeBombExploded 直接写 `sa_Dead2`，绕过 SubtractHealth 无敌守卫）。
+    pub fn force_death(&mut self) -> Vec<PlayerEvent> {
+        let mut events = Vec::new();
+        if self.action.is_dead_like() {
+            return events;
+        }
+        let old_energy = self.health.energy;
+        self.health.energy = 0;
+        self.action = PlayerAction::Dead;
+        self.death_frame_counter = 0;
+        self.death_complete = false;
+        if old_energy > 0 {
+            events.push(PlayerEvent::Damaged {
+                health: Health { energy: 0 },
+            });
+        }
+        events.push(PlayerEvent::Died);
+        events
+    }
+
+    /// 剧情强制爆炸死亡（旧 TimeBomb 归零直接 `sa_Exploding`，不进 25 帧 Dead 等待）。
+    pub fn force_explosion_death(&mut self) -> Vec<PlayerEvent> {
+        let mut events = Vec::new();
+        if self.action.is_dead_like() {
+            return events;
+        }
+        let old_energy = self.health.energy;
+        self.health.energy = 0;
+        self.action = PlayerAction::Exploding;
+        self.death_frame_counter = 0;
+        self.death_complete = false;
+        if old_energy > 0 {
+            events.push(PlayerEvent::Damaged {
+                health: Health { energy: 0 },
+            });
+        }
+        events.push(PlayerEvent::Died);
+        events
     }
 
     /// 重置为新生命初态（`reset_to_new_life` 语义：`SamusInit`+`SamusIntro`→`sa_Begin`）。
@@ -453,6 +496,11 @@ impl Player {
 
     pub fn reset_to_new_life(&mut self) {
         *self = Self::new_ready();
+    }
+
+    /// 设置/清除剧情逃逸无敌（由 Sim 按 Tourian EndTimer/MB 状态同步）。
+    pub fn set_story_invulnerable(&mut self, invulnerable: bool) {
+        self.story_invulnerable = invulnerable;
     }
 
     /// 设置语义能量（契约 `provisions.health` 边界写入；0..=9999，越界夹取）。
@@ -1024,7 +1072,7 @@ impl Player {
     /// 击退与无敌字段，但保留死亡判定、Varia 半伤与事件语义。
     pub fn apply_direct_health_change_bcd(&mut self, amount_bcd: u16) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
-        if self.action.is_dead_like() || amount_bcd == 0 {
+        if self.action.is_dead_like() || self.story_invulnerable || amount_bcd == 0 {
             return events;
         }
         let old_energy = self.health.energy;
@@ -1072,7 +1120,11 @@ impl Player {
     /// 受击入口：BCD 扣血、无敌/击退/闪烁字段、判死（`R-DM`/`R-DT`）。
     pub fn apply_damage(&mut self, amount_bcd: u16, source: DamageSource) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
-        if self.action.is_dead_like() || self.invulnerable_frames > 0 || amount_bcd == 0 {
+        if self.action.is_dead_like()
+            || self.story_invulnerable
+            || self.invulnerable_frames > 0
+            || amount_bcd == 0
+        {
             return events;
         }
         let old_energy = self.health.energy;

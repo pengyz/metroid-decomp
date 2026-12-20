@@ -10,6 +10,18 @@
 use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout};
 
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
+const AREA_NUMBER_MASK: u8 = 15;
+const BRINSTAR_AREA: u8 = 0;
+const TOURIAN_AREA: u8 = 3;
+const BRINSTAR_BLAST_TILE_START: u16 = 128;
+const OTHER_BLAST_TILE_START: u16 = 112;
+const BLAST_TILE_END: u16 = 152;
+const GLASS_TILE: u16 = 152;
+const ZEBETITE_TILE_START: u16 = 144;
+const ZEBETITE_TILE_END: u16 = 151;
+const MOTHER_BRAIN_TILE_START: u16 = 94;
+const MOTHER_BRAIN_TILE_END: u16 = 113;
+
 use crate::projectile::{
     is_blast_tile, is_on_screen, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
     BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, SCREEN_HEIGHT,
@@ -52,6 +64,15 @@ impl DoorHit {
     }
 }
 
+
+/// Tourian 实瓦命中类别（`$98` 玻璃 / `$90-$97` Zebetite / `$5E-$71` MotherBrain）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TourianWeaponHit {
+    Glass(Position),
+    Zebetite(Position),
+    MotherBrain(Position),
+}
+
 /// 3 槽武器系统：投射物、音效语义位、炸瓦结果。
 #[derive(Debug, Clone)]
 pub struct WeaponSystem {
@@ -63,6 +84,8 @@ pub struct WeaponSystem {
     pub destroyed_tiles: Vec<(u8, u8)>,
     /// 本 tick 击中门瓦（0x4E）的投射物语义记录（每 tick 清空）。
     pub door_hits: Vec<DoorHit>,
+    /// 本 tick Tourian 特殊瓦/本体命中（每 tick 清空；由 Sim 交 TourianSystem 处理）。
+    pub tourian_hits: Vec<TourianWeaponHit>,
     /// 与 `Player.missile_mode` 同步的镜像字段（供只读检查）。
     pub missile_mode: bool,
     /// 长束能力镜像（旧 `CheckBulletStat` 读 `SamusGear & LONG_BEAM`；`fire`/`Sim` 同步）。
@@ -85,6 +108,7 @@ impl WeaponSystem {
             has_beam_sfx: 0,
             destroyed_tiles: Vec::new(),
             door_hits: Vec::new(),
+            tourian_hits: Vec::new(),
             missile_mode: false,
             long_beam: false,
             frame_count: 0,
@@ -97,13 +121,19 @@ impl WeaponSystem {
         self.missile_mode = player.missile_mode;
     }
 
-    /// 推进一帧所有投射物（旧 `UpdateSamusProjectiles`：槽 0→1→2；本帧新弹不在这里移动）。
+    /// 推进一帧所有投射物（默认 Brinstar 可炸瓦语义；旧调用兼容）。
     pub fn update_projectiles(&mut self, layout: &RoomLayout) {
+        self.update_projectiles_for_area(layout, 0);
+    }
+
+    /// 推进一帧所有投射物（按区域区分可炸瓦/Tourian 实瓦规则：区域 3 为 Tourian）。
+    pub fn update_projectiles_for_area(&mut self, layout: &RoomLayout, area: u8) {
         self.frame_count = self.frame_count.wrapping_add(1);
         self.door_hits.clear();
+        self.tourian_hits.clear();
         for slot in 0..PROJECTILE_SLOTS {
             let mut projectile = self.projectiles[slot];
-            self.update_one(&mut projectile, layout);
+            self.update_one(&mut projectile, layout, area);
             self.projectiles[slot] = projectile;
         }
     }
@@ -272,13 +302,13 @@ impl WeaponSystem {
 
     // ---- 内部更新 ----
 
-    fn update_one(&mut self, projectile: &mut Projectile, layout: &RoomLayout) {
+    fn update_one(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
         match projectile.state {
             ProjectileState::Empty => {}
             ProjectileState::NormalBeam | ProjectileState::IceBeam | ProjectileState::Missile => {
-                self.update_straight(projectile, layout);
+                self.update_straight(projectile, layout, area);
             }
-            ProjectileState::WaveBeam => self.update_wave(projectile, layout),
+            ProjectileState::WaveBeam => self.update_wave(projectile, layout, area),
             ProjectileState::Exploding => projectile.update_exploding(),
             ProjectileState::BombPlaced => {
                 // BombInit：引信 0x18、进入 BombCountdown。
@@ -286,11 +316,37 @@ impl WeaponSystem {
                 projectile.die_delay = BOMB_DIE_DELAY;
             }
             ProjectileState::BombCountdown => self.update_bomb_countdown(projectile),
-            ProjectileState::BombExplode => self.update_bomb_explode(projectile, layout),
+            ProjectileState::BombExplode => self.update_bomb_explode(projectile, layout, area),
         }
     }
 
-    fn update_straight(&mut self, projectile: &mut Projectile, layout: &RoomLayout) {
+    fn is_area_blast_tile(tile: u16, area: u8) -> bool {
+        if area & AREA_NUMBER_MASK == TOURIAN_AREA {
+            return false;
+        }
+        if area & AREA_NUMBER_MASK == BRINSTAR_AREA {
+            return (BRINSTAR_BLAST_TILE_START..BLAST_TILE_END).contains(&tile);
+        }
+        (OTHER_BLAST_TILE_START..BLAST_TILE_END).contains(&tile)
+    }
+
+    fn record_tourian_special_hit(&mut self, projectile: &Projectile, tile: u16, position: Position) {
+        // 旧 `CheckBlastTile` 的 Tourian 分支：仅 Missile 命中特殊瓦/本体时登记；
+        // 玻璃的 3×2 清瓦由 TileBlast（ptr.lo=$8C/ptr.hi=命中页+1/VRAMString01）实现，
+        // 几何锚点 C-04 尚未反解，这里只上报命中，不伪造固定瓦格破坏。
+        if projectile.state != ProjectileState::Missile {
+            return;
+        }
+        if tile == GLASS_TILE {
+            self.tourian_hits.push(TourianWeaponHit::Glass(position));
+        } else if (ZEBETITE_TILE_START..=ZEBETITE_TILE_END).contains(&tile) {
+            self.tourian_hits.push(TourianWeaponHit::Zebetite(position));
+        } else if (MOTHER_BRAIN_TILE_START..=MOTHER_BRAIN_TILE_END).contains(&tile) {
+            self.tourian_hits.push(TourianWeaponHit::MotherBrain(position));
+        }
+    }
+
+    fn update_straight(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
         if projectile.pending_enemy_hit {
             projectile.pending_enemy_hit = false;
             projectile.enter_exploding();
@@ -312,9 +368,10 @@ impl WeaponSystem {
             self.decrement_lifetime(projectile);
             return;
         }
-        // 固实瓦（tile < 0xA0）：08:D609 先判可炸瓦并触发布局破坏（若在可炸区间），
-        // 随后 carry 清零 ⇒ CheckBulletStat 不移动并进入 Exploding；0x98..0x9F 同样
-        // 属固实碰撞（IsBlastTile 返回 clear），不炸瓦。门实瓦 0x4E 通知门系统。
+        // 固实瓦（tile < 0xA0）：先判门瓦 `$4E`（Tourian 门同样必须先被通知），
+        // 然后 Tourian 走 `CheckBlastTile` 双返回（所有弹种都爆炸消失；导弹另登记
+        // 玻璃/Zebetite/MotherBrain，但玻璃不在此处伪造 3×2 瓦格破坏）；其余区域
+        // 按可炸瓦区域规则（Brinstar 0x80..0x97 / 其他 0x70..0x97）记录并爆炸。
         if tile == 78 {
             self.door_hits.push(DoorHit::new(
                 projectile.position,
@@ -326,13 +383,18 @@ impl WeaponSystem {
                 0,
             ));
         }
-        if is_blast_tile(tile) {
+        if area & AREA_NUMBER_MASK == TOURIAN_AREA {
+            self.record_tourian_special_hit(projectile, tile, projectile.position);
+            projectile.enter_exploding();
+            return;
+        }
+        if Self::is_area_blast_tile(tile, area) {
             self.record_blast_at(projectile.position, layout);
         }
         projectile.enter_exploding();
     }
 
-    fn update_wave(&mut self, projectile: &mut Projectile, layout: &RoomLayout) {
+    fn update_wave(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
         if projectile.pending_enemy_hit {
             projectile.pending_enemy_hit = false;
             projectile.enter_exploding();
@@ -345,6 +407,16 @@ impl WeaponSystem {
             projectile.clear();
             return;
         };
+        // 波束/导弹是可穿透波形：Tourian 实瓦不触发 `tourian_bullet_hit` 的
+        // straight 弹双返回，仍移动到下一格并留在槽内（旧 `UpdateWaveBullet` 以
+        // carry 区分两种路径的净效果均为移动一次）。门瓦先登记命中，导弹特瓦
+        // 命中登记（Wave 非导弹不会登记）后继续移动。
+        if tile == 78 {
+            self.door_hits.push(DoorHit::new(projectile.position, DoorHitKind::Beam, 0));
+        }
+        if area & AREA_NUMBER_MASK == TOURIAN_AREA && tile < WALKABLE_TILE_MIN {
+            self.record_tourian_special_hit(projectile, tile, projectile.position);
+        }
         // 取本帧速度（旧 InstrID 当前项）；随后前进一步。
         let step = projectile.wave_step;
         projectile.apply_wave_step(step);
@@ -353,10 +425,7 @@ impl WeaponSystem {
         // 07:D580-D588：CollisionWithBG 对空气已 Move（carry set ⇒ 跳过第二次 Move）；
         // 对固实瓦只记可炸瓦/不移动（carry clear ⇒ 仍执行 UpdateBullet_Move，波束穿瓦
         // 继续前进，撞瓦不爆——D522 纠正）。两种路径净效果都是本 tick 移动一次。
-        if tile == 78 {
-            self.door_hits.push(DoorHit::new(projectile.position, DoorHitKind::Beam, 0));
-        }
-        if tile < WALKABLE_TILE_MIN && is_blast_tile(tile) {
+        if tile < WALKABLE_TILE_MIN && Self::is_area_blast_tile(tile, area) {
             self.record_blast_at(projectile.position, layout);
         }
         if !move_projectile(projectile) {
@@ -378,20 +447,20 @@ impl WeaponSystem {
         }
     }
 
-    fn update_bomb_explode(&mut self, projectile: &mut Projectile, layout: &RoomLayout) {
+    fn update_bomb_explode(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
         // 旧 07:D691：每帧 `inc DieDelay`；DieDelay 1..5 对应 5 个爆炸相位（中心/上/下/左/右）。
         // `BombExplode` 动画（`ObjAnim_BombExplode` 8 帧、`DrawBomb` 每 3 帧换帧）到 `FrameNone`
         // 后下一 tick（T0+22）顶部 `animFrame == FrameNone` 清槽（`BOMB_EXPLODE_TICKS`）。
         projectile.die_delay = projectile.die_delay.wrapping_add(1);
         if projectile.die_delay <= BOMB_EXPLODE_PHASES {
-            self.blast_bomb_phase(projectile, layout);
+            self.blast_bomb_phase(projectile, layout, area);
         }
         if projectile.die_delay >= BOMB_EXPLODE_TICKS {
             projectile.clear();
         }
     }
 
-    fn blast_bomb_phase(&mut self, projectile: &Projectile, layout: &RoomLayout) {
+    fn blast_bomb_phase(&mut self, projectile: &Projectile, layout: &RoomLayout, area: u8) {
         let Some((column, row)) = tile_coords(projectile.position) else {
             return;
         };
@@ -410,7 +479,7 @@ impl WeaponSystem {
         let Some(cell) = layout.cell(target_column, target_row) else {
             return;
         };
-        if is_blast_tile(cell.tile.tile) {
+        if Self::is_area_blast_tile(cell.tile.tile, area) {
             self.record_destroyed(target_column, target_row);
         }
     }
@@ -1419,6 +1488,39 @@ mod tests {
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn tourian_wave_passes_solid_tiles_and_still_registers_door_hit() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
+        let mut events = Vec::new();
+        let room = all_tiles_room(78);
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        weapons.update_projectiles_for_area(&room, 3);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::WaveBeam);
+        assert!(!weapons.door_hits.is_empty());
+        assert!(weapons.destroyed_tiles.is_empty());
+        assert!(weapons.tourian_hits.is_empty());
+    }
+
+    #[test]
+    fn tourian_missile_glass_records_hit_without_inventing_tile_destruction() {
+        let layout = all_tiles_room(152);
+        let mut weapons = WeaponSystem::new();
+        let mut missile = Projectile::empty();
+        missile.state = ProjectileState::Missile;
+        missile.position = Position { x: 100, y: 96 };
+        weapons.projectiles[0] = missile;
+        weapons.update_projectiles_for_area(&layout, 3);
+        let hits = weapons.tourian_hits;
+        assert_eq!(hits.len(), 1);
+        assert!(matches!(hits[0], TourianWeaponHit::Glass(Position { x: 100, y: 96 })));
+        assert!(weapons.destroyed_tiles.is_empty());
     }
 
     #[test]
