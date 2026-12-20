@@ -1,6 +1,6 @@
 # 阶段 2 S5 切片规格：流程与叙事（标题、密码、Boss、Tourian 与结局）
 
-状态：**草案（待独立规格/计划复核）**
+状态：**实施完成（Tasks 1–8 已合并；Task9 复核 pass（findings §7.3），Task10 出口复核待收口，出口 verdict 见 findings §8）**
 依据：[AGENTS.md](../../AGENTS.md)、[modern-rewrite-development-plan.md](../design/modern-rewrite-development-plan.md) §5、
 [acceptance-paradigm.md](acceptance-paradigm.md)、[stage4-slice4-items-progress.md](stage4-slice4-items-progress.md)。
 

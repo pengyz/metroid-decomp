@@ -217,9 +217,11 @@ Task6 验证记录（2026-12-20）：`cargo test --workspace` 2108 passed/0 fail
 - ledger §14（S5 替代登记：新增/替代位置、T2/T1 证据、旧实现处置、未替代范围、复核读数）；开发计划 §5.1 S5 行状态（实施完成/待 Task10 或完成；阶段2整体出口未达成如实写）；spec 更新实现事实/日期更正（不改历史主张）。
 
 **Task 9 步骤：**
-- [ ] 分支 `wp5-task9-findings`；收集/核对 Task1–8 全部读数与实现事实（cargo/pytest/run.py check/gates check/l4/all，含退出码与日志路径），补齐 findings §4/§5/§6 的字段/事件/场景证据索引与缺口；不掩盖任何 fail/blocked/已知偏差。
-- [ ] 写 legacy-retirement-ledger §14 S5 登记与开发计划 §5.1 S5 行（实施完成、Task9/Task10 待收口、阶段2整体出口未达成原因），更新 spec 实现后状态/日期更正，计划 Task9 勾选与读数。
-- [ ] `python3 gates/cli.py check`（文档链接/严格域）与必要的 `run.py check`/pytest；独立 `v-stage5-task9` 复核文档事实性/一致性/缺口未掩盖/未提前宣称 Task10 pass；pass 后提交 `docs(stage2): 阶段2 S5 Task9 findings与缺口收口`（真实换行 Evidence/Confidence），ff-only 合并 master/push、删分支；随后建 Task10 分支。
+- [x] 分支 `wp5-task9-findings`；收集/核对 Task1–8 全部读数与实现事实（cargo/pytest/run.py check/gates check/l4/all，含退出码与日志路径），补齐 findings §4/§5/§6 的字段/事件/场景证据索引与缺口；不掩盖任何 fail/blocked/已知偏差。
+- [x] 写 legacy-retirement-ledger §14 S5 登记与开发计划 §5.1 S5 行（实施完成、Task9/Task10 待收口、阶段2整体出口未达成原因），更新 spec 实现后状态/日期更正，计划 Task9 勾选与读数。
+- [x] `python3 gates/cli.py check`（文档链接/严格域）与必要的 `run.py check`/pytest；独立 `v-stage5-task9` 复核文档事实性/一致性/缺口未掩盖/未提前宣称 Task10 pass；pass 后提交 `docs(stage2): 阶段2 S5 Task9 findings与缺口收口`（真实换行 Evidence/Confidence），ff-only 合并 master/push、删分支；随后建 Task10 分支。
+
+**Task 9 读数（2026-12-21）：** findings §7 补齐全切片验证表（cargo 2112/0/1、pytest 130、run.py check 40/15/34、gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、l4 PASS 172、all EXIT=1 唯一既有 T1⑥）、字段/事件/场景证据清单与缺口/非阻断遗留；ledger 新增 §14 S5（替代位置/T2与旧场景证据/旧实现处置/未替代项/复核读数）；开发计划 §5.1 新增 S5 行并更新状态（Task10 出口复核待收口，阶段2整体出口未达成）；spec 顶部状态改实施完成、Task10 待收口。Task9 文档门禁：`pytest tools/tests/test_contract_*.py -q` 130 passed、`run.py check` 40/15/34、`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1。独立 `v-stage5-task9` 两轮复核（首轮修表格结构后）**pass 无阻断**，见 findings §7.3；已提交合并。日志：`/tmp/s5_task9_{pytest,runcheck,check}.log`。
 
 ### Task 10: S5 出口复核与收口
 

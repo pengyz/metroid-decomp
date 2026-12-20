@@ -90,7 +90,7 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 | 检查 | 命令 | 读数 | 日志 |
 |---|---|---|---|
 | Rust 全量 | `RUSTFLAGS="-C linker=clang" cargo test --workspace --locked` | **2112 passed / 0 failed / 1 ignored** | `/tmp/s5_task8_cargo.log` |
-| 契约 Python | `/home/peng/.vtf_tox_venvs/py310/bin/pytest tools/tests/test_contract_*.py -q` | **130 passed** | `/tmp/s5_task8_pytest.log` |
+| 契约 Python | `/home/peng/.vtf_tox_venvs/py310/bin/pytest tools/tests/test_contract_*.py -q` | **130 passed** | `/tmp/s5_task8_pytest.log`、`/tmp/s5_task9_pytest.log` |
 | 契约清单 | `python3 tools/contract/run.py check` | 40 字段 / 15 事件 / 34 场景 / 0 容差；mapping `16185985…` | `/tmp/s5_task8_runcheck.log` |
 | 总闸 | `python3 gates/cli.py check` | PASS=26 FAIL=0 SKIP=3 TOLERATED=1；strict_hits=0；rust-tests 2112/2112 | `/tmp/s5_task8_check.log` |
 | L4 smoke | `PATH="/home/peng/.vtf_tox_venvs/py310/bin:$PATH" RUSTFLAGS="-C linker=clang" python3 gates/cli.py l4` | **PASS：172 格（match21 / diff151 / blocked0）**；FCEUX-wine/gen4 judge cells172 | `/tmp/s5_task8_l4.log` |
@@ -106,6 +106,49 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 - T1：`movies/eien86-6725M.inputlog` provenance、`tools/contract/run.py capture-oracle t1-any-6725m` 新 oracle、`analysis/contract/t1-any-6725m/oracle.jsonl` 事件/末帧。
 - 死亡动画：旧 `SetSamusExplode`/`SamusDead2`（`refs/m1disasm/SRC/prg7_engine.asm`）与新 `crates/game-sim/src/player.rs` 常量；`docs/spec/stage5-slice5-flow-narrative.md` R5.5 更正见 Task9。
 
-## 7. Task9 收口
+## 7. Task9 全切片读数与证据收口
 
-> 见 Task9 提交（待填）。
+> Task9 在分支 `wp5-task9-findings`（基于 master `0de63ead`）采集并记录。以下读数为当前代码树实跑，日志在 `/tmp`（本地产物不入库）。
+
+| 检查 | 命令 | 读数 | 日志 |
+|---|---|---|---|
+| Rust 全量 | `RUSTFLAGS="-C linker=clang" cargo test --workspace --locked` | **2112 passed / 0 failed / 1 ignored**；`rust_test_count` 基线 2112 不变 | `/tmp/s5_task8_cargo.log` |
+| 契约 Python | `/home/peng/.vtf_tox_venvs/py310/bin/pytest tools/tests/test_contract_*.py -q` | **130 passed** | `/tmp/s5_task8_pytest.log`、`/tmp/s5_task9_pytest.log` |
+| 契约清单 | `python3 tools/contract/run.py check` | 40 字段 / 15 事件 / 34 场景 / 0 容差；`mapping_version=16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d` | `/tmp/s5_task8_runcheck.log`、`/tmp/s5_task9_runcheck.log` |
+| 总闸 | `python3 gates/cli.py check` | PASS=26 FAIL=0 SKIP=3 TOLERATED=1；SKIP 显式；`strict_hits=0`；ratchet `rust_test_count` 2112/2112 | `/tmp/s5_task8_check.log`、`/tmp/s5_task9_check.log` |
+| L4 smoke | `PATH="/home/peng/.vtf_tox_venvs/py310/bin:$PATH" RUSTFLAGS="-C linker=clang" python3 gates/cli.py l4` | PASS：172 格（match 21 / diff 151 / blocked 0）；判定腿 FCEUX-wine/gen4，无容差 | `/tmp/s5_task8_l4.log` |
+| 全量门禁 | 同上 `python3 gates/cli.py all` | **EXIT=1**，`SELFTEST: 172/173`；唯一失败为既有 T1⑥（14 案 `0xCB96` 账外 + `0xCBAC` 计数陈旧），非本切片引入，未掩盖 | `/tmp/s5_task8_all.log`、`/tmp/s5_task8_all.exit` |
+
+退出码记录：cargo=0、pytest=0、run.py check=0、gates check=0、l4=0、all=1（唯一既有 T1⑥）。环境注：默认系统 `python3` 缺 `numpy`/`pytest`，L4/all/pytest 使用 py310 venv；Rust 需 `RUSTFLAGS="-C linker=clang"`（系统 cc 链接不可用）。
+
+- S5 T2：`s5-title-flow`、`s5-password-flow`、`s5-gameover-password` 各 **pass(match)**（`run.py run <id> --kernel modern --runs 3 --skip-oracle`，3-run 日志 `/tmp/s5_task8_runs3.log` 与各场景 `analysis/contract/<id>/report.json` 的 3 份 impl sha256）。无 provisions/fixtures。
+- 既有场景：全 34 场景 oracle 在 S5 mapping 后重采；modern 回归 **20 pass(match) + 2 既有 S3 偏差 + 11 legacy-only + T1 capture_fail**（分类与命令见 §4）。`password-justin` 仍 fail(diverge) 于 `room_entered` 瞬态（§2.1），不伪造、不改旧 oracle。
+- S5 缺口/偏差（均如实登记）：`password-justin`/7 场景 room 游标瞬态；`door-transition` flow.mode；`killenemy` not_covered；2 个 elevator legacy 参数；S3 两项既有偏差；Boss/Tourian/Ending 全流程自然 T2 缺口；T1 any% 不达结局且 modern 缺 S6 `sfx_triggered`；死亡动画 Dead48/Exploding73 vs modern Dead25/Exploding40（模式切换 early16 帧、routine26 early29 帧、START进场晚3帧）；S4 `s4-red-door` 缺口延续。
+
+### 7.1 S5 新增字段 / 事件 / 场景证据清单
+
+| 契约项 | 规格 / 实现 | 可复现证据 |
+|---|---|---|
+| `flow.title_routine` | 规格 R5.1/R5.6；`crates/game-sim/src/{flow.rs,sim.rs}`（TitleFlow routine 投影）；`modern.rs` `supported_field`/`state_json` | `cargo test` modern 字段测试；`s5-title-flow`/`s5-password-flow`/`s5-gameover-password` T2 检查点一致 |
+| `flow.ending_kind` / `flow.at_ending` | 规格 R5.6；`ending.rs`/`sim.rs`（EndingType 初始0、段0写 JIB?4:0；AtEnding 布尔） | `cargo test` ending/Sim 测试；`s5-title-flow`/`s5-password-flow` observe 字段一致 |
+| `world.kraid_status` / `world.ridley_status` / `world.bridge_spawned` | 规格 §5；`observation_map.json` ram_u8 0x687B/0x687C、ram_bool 0x0054（since s5）；`progress.rs` 投影 | `run.py check` 40 字段；`cargo test` Task7 accessor 测试 |
+| `world.mother_brain_status` / `world.end_timer` | 规格 §5；`tourian.rs`/`sim.rs`；`observation_map.json` ram_u8 0x0098、ram_u16le 0x010A（low|high<<8） | Task5/Task7 单测（`mother_brain_status`/`end_timer=0x1234` 等）；`run.py check` |
+| `ending_reached` / `password_submitted` | 规格 R5.6/R5.7；`event.rs`/`sim.rs`/`modern.rs`（EVENT_ORDER；ending 首、password 末） | pytest manifest/事件顺序与 accepted false/true 向量；Task6 Sim/结束事件测试；`run.py check` 15 事件 |
+| `area_changed` / `room_entered` | 规格 §5/§7；`modern.rs` 由上一观测帧 area/room 差分派生（room_entered 仅 game） | pytest modern 事件边界测试；`s5-*` 场景（不含 room 瞬态） |
+| `s5-title-flow` | 规格 §6.1；`cases/s5-title-flow.txt`；scenarios.json T2/无 provisions | 本文件 §1.1、§4；3-run pass(match) |
+| `s5-password-flow` | 规格 §6.1；`cases/s5-password-flow.txt`；scenarios.json T2/无 provisions | 本文件 §1.2、§4；3-run pass(match) |
+| `s5-gameover-password` | 规格 §6.1；`cases/s5-gameover-password.txt`；scenarios.json T2/无 provisions | 本文件 §1.3、§2.4、§4；3-run pass(match) |
+
+### 7.2 文档一致性与附加修复登记
+
+- `docs/design/legacy-retirement-ledger.md` 新增 §14 S5 替代登记（新增替代位置、T2/旧场景证据、旧实现处置、未替代范围、复核读数）；`docs/design/modern-rewrite-development-plan.md` §5.1 新增 S5 行并标明阶段 2 整体出口仍未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换）。
+- `docs/spec/stage5-slice5-flow-narrative.md` §5 更新为 40 字段/15 事件/34 场景新 mapping；§6 更新实测结果、T2 缺口与已知偏差；§10 补 Task8 实测更正（`password-justin` room 瞬态、死亡动画时序、T1 不达结局）。
+- S5 非阻断遗留（Task6）：二次结局 `EndingReached.data` 旧 EndingType、AtEnding 清除时机、NAR 下 Restart、Restart 切换拍公共武器段执行；均在 Task6 记录，未在本切片修复。
+- 已知缺口/偏差未掩盖：Boss/Tourian/Ending 全流程自然 T2 缺口、T1 any% 不达结局/`sfx_triggered` 跨切片缺口、7 场景 `room_entered` 瞬态、`door-transition`/`killenemy`/elevator legacy、S3 两项既有偏差、S4 `s4-red-door` 缺口延续、死亡动画时序差。
+- 计划 Task9 步骤与 `v-stage5-task9` 复核记录在验证通过后勾选；Task10 出口复核记录待 Task10 补入 §8。
+
+### 7.3 独立复核记录（`v-stage5-task9`）
+
+- 第一轮 `v-stage5-task9`（claude plan，只读）：**blocked**，1 项阻断=开发计划 §5.1 S4 行被截断、S5 行后出现孤立列；非阻断=Task9 第三复选框/ledger 提前勾选或写 pass、spec 状态措辞、findings 引用不存在的 `/tmp/s5_task9_cargo.log`、runs3 日志计数证据、§8 待办措辞、S5 命名一致性。
+- 修复：恢复 S4/S5 行完整 5 列（去重竖线并清理表头外空白行）；Task9 第三复选框改回未勾；ledger/dev plan/spec 移除提前 pass 宣称（Task9 复核后按结果更新）；findings 删除不存在日志引用、补 report.json 3 份 impl sha256 证据提示、§8 标待 Task10 补；统一 S5 名称为「流程与叙事（流程完备）」。
+- 第二轮 `v-stage5-task9b`（claude plan，只读）：**verdict=pass，无阻断**；确认 §5.1 S4/S5 五列表格完整、findings §7 证据/缺口未掩盖、读数与 `/tmp/s5_task8_*` 日志一致、不再提前宣称 Task9/Task10 pass 或阶段2出口达成；非阻断项（dev plan Task1–9 合并时态、111 行空行、Task9 日志引用）已并入本提交/后续 Task10 更新。复核未改文件。
