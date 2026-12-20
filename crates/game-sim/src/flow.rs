@@ -253,6 +253,10 @@ impl TitleFlow {
                         self.password_request_sent = true;
                         return FlowOutcome::RequestPassword;
                     }
+                } else if !self.password_request_sent {
+                    // GoPassword 不设 Timer3（`$19` 按残留值决定等待）：立即生成密码。
+                    self.password_request_sent = true;
+                    return FlowOutcome::RequestPassword;
                 }
                 return FlowOutcome::None;
             }
@@ -334,6 +338,16 @@ impl TitleFlow {
     pub fn begin_game_over(&mut self) {
         self.phase = TitlePhase::GameOver;
         self.ticks_left = 0;
+        self.started = true;
+    }
+
+    /// PauseMode 的 GoPassword 分支：`$19` 按残留 Timer3 决定等待/直接显示密码。
+    /// `timer3_frames` 是进入时 Timer3 每 10 帧一档的剩余帧数（Task3 自然路径为 0；
+    /// Task5 需把全局 Timer3 残留传入）。
+    pub fn begin_password_display(&mut self, timer3_frames: u32) {
+        self.phase = TitlePhase::PasswordDisplay;
+        self.ticks_left = timer3_frames;
+        self.password_request_sent = false;
         self.started = true;
     }
 
@@ -681,5 +695,16 @@ mod tests {
         let outcome = flow.tick_intent(&InputIntent { held: start, changed: Buttons::none(), retrig: Buttons::none() }, false);
         assert_eq!(outcome, FlowOutcome::RestoreGame(data));
         assert_eq!(PasswordCodec::validate(&flow.display_chars(), false), PasswordValidation::Valid(data));
+    }
+
+    #[test]
+    fn password_display_waits_residual_timer3_frames_before_request() {
+        let mut flow = TitleFlow::new();
+        flow.begin_password_display(3);
+        assert_eq!(flow.routine(), 25);
+        let none = InputIntent { held: Buttons::none(), changed: Buttons::none(), retrig: Buttons::none() };
+        assert_eq!(flow.tick_intent(&none, false), FlowOutcome::None);
+        assert_eq!(flow.tick_intent(&none, false), FlowOutcome::None);
+        assert_eq!(flow.tick_intent(&none, false), FlowOutcome::RequestPassword);
     }
 }

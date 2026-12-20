@@ -63,6 +63,12 @@ impl PickupSystem {
         self.item_room_music = 0;
     }
 
+    /// 测试辅助：直接设置拾取延迟旗（验证 GameEngine 尾部 WaitTimer 消费）。
+    #[cfg(test)]
+    pub(crate) fn force_power_up_delay(&mut self, value: u8) {
+        self.power_up_delay = value;
+    }
+
     /// 清掉指定名表页上的 PowerUp（旧 `DeleteOffscreenRoomSprites` 的 PowerUp 步）。
     pub fn clear_for_page(&mut self, page: u8) {
         let page = page & 1;

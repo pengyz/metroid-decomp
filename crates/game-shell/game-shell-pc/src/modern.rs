@@ -653,7 +653,7 @@ pub fn run_scripted_modern(
         let pad = script.pad_at(frame);
         let held = buttons_from_pad(pad);
         apply_provisions(&mut sim, provisions, sched_frame)?;
-        let events = sim.tick(&InputFrame { held });
+        let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
         if let Some(obs) = observer.as_mut() {
             obs.observe(&sim, &events, sched_frame)?;
         }
@@ -1207,7 +1207,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held });
+            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
             if frame == 351 {
                 events_at_351 = events.clone();
             }
@@ -1256,7 +1256,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let _ = sim.tick(&InputFrame { held });
+            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
             if frame == 362 {
                 player = Some(build_scene(&sim));
             }
@@ -1306,7 +1306,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held });
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
             frames = frame;
             if frame > 400 {
                 let scene = build_scene(&sim);
@@ -1465,7 +1465,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held });
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
         }
         let (scene, _, _) = build_scene_parts(&sim, false, &mut palette);
         let state = palette.as_ref().expect("调色板持久状态已初始化");
@@ -1499,7 +1499,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held });
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
         }
         sim.elevator_system_mut().palette_request = 6;
         sim.elevator_system_mut().palette_pending = 2;
@@ -1540,7 +1540,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held });
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
         }
         assert_eq!(sim.tick_count() & 1, 1);
         sim.elevator_system_mut().elevator = Some(game_sim::elevator::ElevatorRuntime::new(132, 0));
@@ -1551,6 +1551,7 @@ mod tests {
         // 偶帧旧 DrawElevator 不画。
         sim.tick(&InputFrame {
             held: Buttons::none(),
+            player2: Buttons::none(),
         });
         assert_eq!(sim.tick_count() & 1, 0);
         assert!(elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty());
@@ -1558,6 +1559,7 @@ mod tests {
         // scroll_x=200 时 x=184 可见。
         sim.tick(&InputFrame {
             held: Buttons::none(),
+            player2: Buttons::none(),
         });
         assert_eq!(sim.tick_count() & 1, 1);
         if let Some(elevator) = sim.elevator_system_mut().elevator.as_mut() {
@@ -1604,7 +1606,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held });
+            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
             obs.observe(&sim, &events, frame).unwrap();
         }
         obs.finish().unwrap();
@@ -1627,7 +1629,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held });
+            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
             obs.observe(&sim, &events, frame).unwrap();
         }
         obs.finish().unwrap();
@@ -1744,7 +1746,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held });
+            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
             obs.observe(&sim, &events, frame).unwrap();
         }
         obs.finish().unwrap();
@@ -1861,7 +1863,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held });
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
         }
         // f362 末玩家已经创建；f363 tick 前应用。
         let p = vec![
@@ -2315,6 +2317,7 @@ mod tests {
         let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
         let _ = sim.tick(&InputFrame {
             held: Buttons::none(),
+            player2: Buttons::none(),
         });
         let mut obs = obs;
         obs.observe(&sim, &[], 1).unwrap();
@@ -2358,7 +2361,7 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let _ = sim.tick(&InputFrame { held });
+            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
         }
         let (scene, fine_x, fine_y) = build_scene_scrolled(&sim);
         assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));

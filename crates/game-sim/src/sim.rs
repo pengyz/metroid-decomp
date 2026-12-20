@@ -65,6 +65,44 @@ pub enum Outcome {
     EndingRequest,
 }
 
+/// 主程序下一阶段（等待计时结束后进入）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainStage {
+    GameEngine,
+    PrepareGameOver,
+}
+
+/// WaitTimer 状态：`frames_remaining` 以 Timer3 单位计数（每 10 帧减 1）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitTimerState {
+    pub frames_remaining: u8,
+    pub next: MainStage,
+    timer3_delay: u8,
+}
+
+impl WaitTimerState {
+    pub fn new(frames_remaining: u8, next: MainStage) -> Self {
+        Self {
+            frames_remaining,
+            next,
+            timer3_delay: 10,
+        }
+    }
+
+    /// 推进 1 帧；返回本次是否完成等待（`Timer3` 归零）。
+    fn advance(&mut self) -> bool {
+        if self.timer3_delay > 1 {
+            self.timer3_delay -= 1;
+            return false;
+        }
+        self.timer3_delay = 10;
+        if self.frames_remaining > 0 {
+            self.frames_remaining -= 1;
+        }
+        self.frames_remaining == 0
+    }
+}
+
 /// 阶段 1/2 组合模拟内核。
 #[derive(Debug, Clone)]
 pub struct Sim {
@@ -103,6 +141,22 @@ pub struct Sim {
     tick_count: u32,
     enemy_frame_count: u8,
     room_load_window: Option<RoomLoadWindow>,
+    /// MotherBrainStatus 语义值（旧 `$0098`；S5 Task5 填充，Task3 仅消费 ==`$0A` 分支）。
+    mother_brain_status: u8,
+    /// EndTimer 高字节（旧 `$010B`；`$FF` 表示未启动/非逃逸，Task5 填充）。
+    end_timer_high_byte: u8,
+    /// WaitTimer（PowerUpDelay/MiniBossKillDelay/死亡等待）。
+    wait_timer: Option<WaitTimerState>,
+    /// PauseMode 冻结标志。
+    paused: bool,
+    /// PauseMode 触发 GoPassword 的第一拍；下一拍执行 GoPassword 切换。
+    pending_go_password: bool,
+    /// BankSwitch 拍：下一 tick 从 Game 切到标题轴（GoPassword 或 GameOver）。
+    pending_title_switch: bool,
+    /// MainRoutine=PrepareGameOver 已排队，下一 tick 执行（设置 GameOver 轴与待切换）。
+    pending_prepare_game_over: bool,
+    /// 上一 tick 的 TitleRoutine 投影（供 `password_submitted` 检测）。
+    prev_title_routine: u8,
 }
 
 impl Sim {
@@ -199,6 +253,14 @@ impl Sim {
             tick_count: 0,
             enemy_frame_count: 0,
             room_load_window: None,
+            mother_brain_status: 0,
+            end_timer_high_byte: 255,
+            wait_timer: None,
+            paused: false,
+            pending_go_password: false,
+            pending_title_switch: false,
+            pending_prepare_game_over: false,
+            prev_title_routine: TitleFlow::new().routine(),
         })
     }
 
@@ -465,6 +527,26 @@ impl Sim {
         self.tick_count
     }
 
+    /// 当前 WaitTimer（只读）。
+    pub fn wait_timer(&self) -> Option<WaitTimerState> {
+        self.wait_timer
+    }
+
+    /// PauseMode 是否激活。
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    /// MotherBrainStatus 语义值（Task5 填充）。
+    pub fn mother_brain_status(&self) -> u8 {
+        self.mother_brain_status
+    }
+
+    /// EndTimer 高字节（`$FF`=未启动）。
+    pub fn end_timer_high_byte(&self) -> u8 {
+        self.end_timer_high_byte
+    }
+
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
@@ -473,8 +555,19 @@ impl Sim {
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
         let mut door_scroll_load_triggered = false;
+        let mut game_engine_updated = false;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
+        // BankSwitch 帧：GoPassword/GameOver 排队后从 Game 切入标题轴。
+        // GoPassword 的 `$19` 投影已在 GoPassword 拍建立；GameOver 的 `$1C` 投影
+        // 已在 PrepareGameOver 拍建立，本拍标题轴执行相应例程。
+        if self.mode == Mode::Game && self.pending_title_switch {
+            self.pending_title_switch = false;
+            self.mode = Mode::Title;
+            self.player = None;
+            self.paused = false;
+            push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Title });
+        }
         // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家，
         // 最后一拍完成邻房加载并兑现挂起的水平像素。
         if self.mode == Mode::Game && self.room_load_window.is_some() {
@@ -555,6 +648,73 @@ impl Sim {
         // 原版主循环每完成一次迭代才 inc FrameCount；载房冻结窗对应 CPU 停在
         // PPU/滚动重活中、主循环未迭代的帧，因此敌方时钟不推进（与 RNG 同相位）。
         self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
+        if self.mode == Mode::Game {
+            if self.pending_prepare_game_over {
+                // PrepareGameOver 例程拍：只设置 TitleRoutine=$1C 与 BankSwitchPending，
+                // GameMode 仍为 game；下一拍 CheckBankSwitch 才切标题轴。
+                self.pending_prepare_game_over = false;
+                self.flow.begin_game_over();
+                self.pending_title_switch = true;
+                self.finish_frozen_tick(held);
+                return events;
+            }
+            if self.pending_go_password {
+                // GoPassword 例程拍：TitleRoutine=$19 + BankSwitchPending，切轴在下一拍。
+                self.pending_go_password = false;
+                self.flow.begin_password_display(0);
+                self.pending_title_switch = true;
+                self.finish_frozen_tick(held);
+                return events;
+            }
+            if let Some(mut timer) = self.wait_timer.take() {
+                let finished = timer.advance();
+                if finished {
+                    if timer.next == MainStage::PrepareGameOver {
+                        // WaitTimer 到期只写 MainRoutine=PrepareGameOver；下一拍执行 Setup。
+                        self.pending_prepare_game_over = true;
+                    }
+                } else {
+                    self.wait_timer = Some(timer);
+                }
+                self.finish_frozen_tick(held);
+                return events;
+            }
+            if self.paused {
+                if intent.changed.start {
+                    // PauseMode START 边沿恢复并同帧执行 GameEngine。
+                    self.paused = false;
+                } else if input.player2.jump
+                    && input.player2.up
+                    && self.end_timer_high_byte == 255
+                {
+                    self.paused = false;
+                    self.pending_go_password = true;
+                    self.finish_frozen_tick(held);
+                    return events;
+                } else {
+                    self.finish_frozen_tick(held);
+                    return events;
+                }
+            } else if intent.changed.start
+                && self.entering_remaining == 0
+                && self.intro_lock_remaining == 0
+                && self.player.is_some()
+            {
+                // GoMainRoutine 先 toggle GamePaused 再同帧派发 PauseMode：
+                // START 与 Joy2 A+UP 同拍且 EndTimer 未启动时直接进入 GoPassword。
+                if input.player2.jump
+                    && input.player2.up
+                    && self.end_timer_high_byte == 255
+                {
+                    self.paused = false;
+                    self.pending_go_password = true;
+                } else {
+                    self.paused = true;
+                }
+                self.finish_frozen_tick(held);
+                return events;
+            }
+        }
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
         let enemy_phases_active = self.mode == Mode::Game
@@ -679,6 +839,7 @@ impl Sim {
                     FlowOutcome::None => {}
                 }
             }
+            self.record_password_submission(&mut events);
         } else if self.mode == Mode::Game {
             // ③ 进入房间过渡（f352..=f361 递减 10 次），随后在 f362 建玩家并启动
             //    开场控制锁（f362..=f801），f802 起才 tick 玩家。
@@ -728,6 +889,7 @@ impl Sim {
             if self.player.is_some() && self.intro_lock_remaining > 0 {
                 self.intro_lock_remaining -= 1;
             } else if let Some(player) = self.player.as_mut() {
+                game_engine_updated = true;
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
                 // 滚屏/相机状态在本 tick 物理前同步（独立 Player 单测使用默认状态）。
                 player.set_scroll_state(ScrollState::from_parts(
@@ -809,7 +971,7 @@ impl Sim {
                         rng: &mut self.rng,
                         kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
-                        end_timer_high_byte: 255,
+                        end_timer_high_byte: self.end_timer_high_byte,
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
@@ -878,7 +1040,7 @@ impl Sim {
                         rng: &mut self.rng,
                         kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
-                        end_timer_high_byte: 255,
+                        end_timer_high_byte: self.end_timer_high_byte,
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
@@ -919,7 +1081,7 @@ impl Sim {
                         rng: &mut self.rng,
                         kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
                         kraid_ridley_present: self.kraid_ridley_present,
-                        end_timer_high_byte: 255,
+                        end_timer_high_byte: self.end_timer_high_byte,
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
@@ -945,9 +1107,8 @@ impl Sim {
                         player,
                         &mut self.item_history,
                     );
-                    // 旧 GameEngine 在 UpdateWorld 之后消费 PowerUpDelayFlag；240 帧
-                    // WaitTimer 暂停不影响 S4 语义状态，登记为 S5 时序边界（规格 §10）。
-                    let _ = self.power_ups.consume_power_up_delay();
+                    // PowerUpDelayFlag/MiniBossKillDelayFlag 在 GameEngine 尾部消费并进入
+                    // WaitTimer（Task3）；这里不即时清除。
                     if self.item_history.len() > frame_item_history_before {
                         push_event(
                             &mut events,
@@ -993,12 +1154,63 @@ impl Sim {
         } else if let Some(scroll) = scroll_after_tick {
             self.apply_scroll_after_tick(scroll, door_scroll_load_triggered);
         }
+        if game_engine_updated && self.mode == Mode::Game {
+            self.game_engine_tail();
+        }
 
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
         self.rng.step();
         self.prev_held = held;
         self.tick_count += 1;
         events
+    }
+
+    /// 契约 `password_submitted` 的标题服务态边沿：离开 `$19`(25) 到 `$18`(24) 记拒绝；
+    /// 离开 `$19` 且当前已切到 Game（GameMode=0）记接受；其它路径不产生事件。
+    fn record_password_submission(&mut self, events: &mut Vec<GameEvent>) {
+        let routine = self.flow.routine();
+        if self.prev_title_routine == 25 && routine != 25 {
+            if routine == 24 {
+                push_event(events, GameEvent::PasswordSubmitted { accepted: false });
+            } else if self.mode == Mode::Game {
+                push_event(events, GameEvent::PasswordSubmitted { accepted: true });
+            }
+        }
+        self.prev_title_routine = routine;
+    }
+
+    /// 冻结帧尾部：只推进 RNG / 输入历史 / 总 tick 数（FrameCount），不推进世界。
+    fn finish_frozen_tick(&mut self, held: Buttons) {
+        self.rng.step();
+        self.prev_held = held;
+        self.tick_count += 1;
+    }
+
+    /// GameEngine 尾相位：消费 PowerUpDelay/MiniBossKillDelay 旗与死亡链。
+    fn game_engine_tail(&mut self) {
+        let power_up_delay = self.power_ups.consume_power_up_delay();
+        let mini_boss_delay = self.enemies.mini_boss_kill_delay;
+        if mini_boss_delay != 0 {
+            self.enemies.mini_boss_kill_delay = 0;
+        }
+        let death_complete = self
+            .player
+            .as_ref()
+            .is_some_and(|player| player.game_over_requested());
+        if death_complete {
+            if self.mother_brain_status == 10 {
+                self.wait_timer = None;
+                self.pending_prepare_game_over = true;
+            } else {
+                // Timer3=$04（4 × 10 帧）等待后 PrepareGameOver。
+                self.wait_timer = Some(WaitTimerState::new(4, MainStage::PrepareGameOver));
+            }
+            return;
+        }
+        if (power_up_delay || mini_boss_delay != 0) && self.wait_timer.is_none() {
+            // Timer3=$18（24 × 10 = 240 帧）后回 GameEngine。
+            self.wait_timer = Some(WaitTimerState::new(24, MainStage::GameEngine));
+        }
     }
 
     /// 相位 ①：推进六个敌人槽（含 React 与 AI）。
@@ -1026,7 +1238,7 @@ impl Sim {
             rng: &mut self.rng,
             kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
             kraid_ridley_present: self.kraid_ridley_present,
-            end_timer_high_byte: 255,
+            end_timer_high_byte: self.end_timer_high_byte,
             active_layout_page: self.room.active_page(),
             other_layout: self.room.other_layout.as_ref(),
         };
@@ -1102,11 +1314,26 @@ impl Sim {
         self.weapons = WeaponSystem::new();
         self.applied_weapon_destroyed = 0;
         self.room_load_window = None;
+        self.wait_timer = None;
+        self.paused = false;
+        self.pending_go_password = false;
+        self.pending_title_switch = false;
+        self.pending_prepare_game_over = false;
+        self.mother_brain_status = 0;
+        self.end_timer_high_byte = 255;
+        self.prev_title_routine = self.flow.routine();
     }
 
     /// 密码恢复：把区域/房间/道具历史/进度/雕像项载入（玩家对象在进入过渡结束时创建）。
     fn apply_password_world_restore(&mut self, restore: &PasswordRestore) {
         let area_idx = restore.area_index();
+        self.wait_timer = None;
+        self.paused = false;
+        self.pending_go_password = false;
+        self.pending_title_switch = false;
+        self.pending_prepare_game_over = false;
+        self.mother_brain_status = 0;
+        self.end_timer_high_byte = 255;
         let area = game_domain::AreaId::from_raw(area_idx);
         self.world.area = area;
         let viewport = crate::world::start_viewport_for(area_idx);
@@ -1304,7 +1531,7 @@ impl Sim {
             rng: &mut self.rng,
             kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
             kraid_ridley_present: self.kraid_ridley_present,
-            end_timer_high_byte: 255,
+            end_timer_high_byte: self.end_timer_high_byte,
             active_layout_page: self.room.active_page(),
             other_layout: self.room.other_layout.as_ref(),
         };
@@ -1485,7 +1712,7 @@ mod tests {
     }
 
     fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
-        sim.tick(&InputFrame { held })
+        sim.tick(&InputFrame { held, player2: Buttons::none() })
     }
 
     fn parse_case_buttons(source: &str, end_frame: u32) -> Vec<Buttons> {
@@ -1534,7 +1761,7 @@ mod tests {
         let mut game_event_frame = None;
         let mut restore_area_seen = false;
         for frame in 1..=2600u32 {
-            let events = sim.tick(&InputFrame { held: schedule[frame as usize] });
+            let events = sim.tick(&InputFrame { held: schedule[frame as usize], player2: Buttons::none() });
             if frame == 503 {
                 assert_eq!(sim.title_routine(), 23, "f503 仍应处于密码屏装载");
             }
@@ -3240,5 +3467,252 @@ mod tests {
         assert_eq!(sim.entering_remaining, 0);
         assert_eq!(sim.pickups().item_room_music(), 0);
     }
-}
 
+    fn ready_game_sim() -> Sim {
+        let mut sim = require_sim();
+        for tick in 1..=802u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(sim.player().is_some());
+        sim
+    }
+
+    #[test]
+    fn task3_delay_flags_start_single_240_frame_wait_timer_and_freeze_world() {
+        let mut sim = ready_game_sim();
+        sim.enemies.mini_boss_kill_delay = 2;
+        sim.power_ups.force_power_up_delay(1);
+        let held_right = Buttons { right: true, ..Buttons::none() };
+        let _ = tick_with(&mut sim, Buttons::none());
+        let timer = sim.wait_timer().expect("延时旗应启动 WaitTimer");
+        assert_eq!(timer.frames_remaining, 24);
+        assert_eq!(timer.next, MainStage::GameEngine);
+        assert_eq!(sim.enemies.mini_boss_kill_delay, 0);
+        assert_eq!(sim.pickups().power_up_delay(), 0);
+
+        let x = sim.player().expect("玩家").position.x;
+        let rng_before = (sim.rng.random_number_1, sim.rng.random_number_2);
+        let tick_before = sim.tick_count();
+        let frame_before = sim.enemy_frame_count;
+        for _ in 0..239 {
+            let _ = tick_with(&mut sim, held_right);
+        }
+        assert_eq!(sim.player().expect("玩家").position.x, x, "等待期间世界冻结");
+        assert_eq!(sim.tick_count(), tick_before + 239);
+        assert_eq!(sim.enemy_frame_count, frame_before.wrapping_add(239));
+        assert_eq!(
+            (sim.rng.random_number_1, sim.rng.random_number_2),
+            (
+                rng_before.0.wrapping_add(239u8.wrapping_mul(25)),
+                rng_before.1.wrapping_add(239u8.wrapping_mul(95))
+            )
+        );
+        assert_eq!(sim.wait_timer().expect("尚未结束").frames_remaining, 1);
+        let _ = tick_with(&mut sim, held_right);
+        assert!(sim.wait_timer().is_none());
+        assert_eq!(sim.player().expect("玩家").position.x, x, "第240帧仍冻结");
+        let _ = tick_with(&mut sim, held_right);
+        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "第241帧恢复 GameEngine");
+        for _ in 0..8 {
+            let _ = tick_with(&mut sim, held_right);
+        }
+        assert!(sim.player().expect("玩家").position.x > x, "恢复后正常移动");
+    }
+
+    #[test]
+    fn task3_death_waits_40_frames_then_prepares_game_over_with_password_screen() {
+        let mut sim = ready_game_sim();
+        let player = sim.player.as_mut().expect("玩家");
+        let events = player.apply_damage(
+            768,
+            DamageSource::SkreeProjectile {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert!(events.contains(&PlayerEvent::Died));
+        for _ in 0..24 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.player().expect("玩家").action, PlayerAction::Exploding);
+        for _ in 0..39 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        let events = tick_with(&mut sim, Buttons::none());
+        assert_eq!(events.iter().filter(|e| matches!(e, GameEvent::PlayerDied)).count(), 0);
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.wait_timer().expect("死亡等待").frames_remaining, 4);
+        assert_eq!(sim.wait_timer().expect("死亡等待").next, MainStage::PrepareGameOver);
+        for _ in 0..39 {
+            let _ = tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.mode(), Mode::Game);
+        }
+        // WaitTimer 到期拍：只写 MainRoutine=PrepareGameOver，仍在 Game。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(sim.wait_timer().is_none());
+        assert!(sim.pending_prepare_game_over);
+        // PrepareGameOver 拍：TitleRoutine=$1C 可与 GameMode=game 共存一拍。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.title_routine(), 28);
+        // CheckBankSwitch 拍：切标题轴，标题轴执行 GameOver 例程 → $19(25)。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Title);
+        assert_eq!(sim.title_routine(), 25);
+        for _ in 0..160 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.title_routine(), 26, "160 帧后进入 WaitForStart");
+    }
+
+    #[test]
+    fn task3_mother_brain_status_0a_skips_40_frame_death_wait() {
+        let mut sim = ready_game_sim();
+        sim.mother_brain_status = 10;
+        let player = sim.player.as_mut().expect("玩家");
+        let _ = player.apply_damage(
+            768,
+            DamageSource::SkreeProjectile {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        for _ in 0..24 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        let _ = tick_with(&mut sim, Buttons::none());
+        for _ in 0..39 {
+            let _ = tick_with(&mut sim, Buttons::none());
+        }
+        // 死亡完成拍（D）：直接队列 PrepareGameOver，不启动 40 帧 WaitTimer。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(sim.wait_timer().is_none());
+        assert!(sim.pending_prepare_game_over);
+        // D+1 PrepareGameOver：routine=28，仍 GameMode=game。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(!events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.title_routine(), 28);
+        // D+2 CheckBankSwitch：切标题轴并执行 GameOver→$19。
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Title);
+        assert_eq!(sim.title_routine(), 25);
+    }
+
+    #[test]
+    fn task3_pause_freezes_world_and_resumes_same_tick_on_start_edge() {
+        let mut sim = ready_game_sim();
+        let start = Buttons { start: true, ..Buttons::none() };
+        let _ = tick_with(&mut sim, start);
+        assert!(sim.paused());
+        let x = sim.player().expect("玩家").position.x;
+        let rng_before = (sim.rng.random_number_1, sim.rng.random_number_2);
+        let tick_before = sim.tick_count();
+        let _ = tick_with(&mut sim, Buttons::none());
+        for _ in 0..4 {
+            let _ = tick_with(&mut sim, Buttons { right: true, ..Buttons::none() });
+        }
+        assert_eq!(sim.player().expect("玩家").position.x, x);
+        assert_eq!(sim.tick_count(), tick_before + 5);
+        assert_eq!(
+            sim.rng.random_number_1,
+            rng_before.0.wrapping_add(5 * 25)
+        );
+        let _ = tick_with(&mut sim, Buttons { start: true, right: true, ..Buttons::none() });
+        assert!(!sim.paused());
+        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "恢复同帧执行 GameEngine");
+        for _ in 0..8 {
+            let _ = tick_with(&mut sim, Buttons { right: true, ..Buttons::none() });
+        }
+        assert!(sim.player().expect("玩家").position.x > x);
+    }
+
+    #[test]
+    fn task3_pause_go_password_requires_second_controller_combo_and_ff_end_timer() {
+        let mut sim = ready_game_sim();
+        let _ = tick_with(&mut sim, Buttons { start: true, ..Buttons::none() });
+        assert!(sim.paused());
+        sim.end_timer_high_byte = 254;
+        let p2_combo = InputFrame {
+            held: Buttons::none(),
+            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+        };
+        let _ = sim.tick(&p2_combo);
+        assert!(sim.paused());
+        assert!(!sim.pending_go_password);
+        sim.end_timer_high_byte = 255;
+        let _ = sim.tick(&p2_combo);
+        assert!(!sim.paused());
+        assert!(sim.pending_go_password);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.title_routine(), 25, "GoPassword 拍 TitleRoutine=$19 与 GameMode=game 共存");
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.mode(), Mode::Title);
+        assert_eq!(sim.title_routine(), 26, "GoPassword 不设 Timer3，直接密码展示后 WaitForStart");
+    }
+
+    #[test]
+    fn task3_wait_timer_ignores_pause_and_go_password_inputs() {
+        let mut sim = ready_game_sim();
+        sim.enemies.mini_boss_kill_delay = 1;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(sim.wait_timer().is_some());
+        let _ = tick_with(&mut sim, Buttons { start: true, ..Buttons::none() });
+        assert!(!sim.paused());
+        assert!(sim.wait_timer().is_some());
+        let input = InputFrame {
+            held: Buttons { start: true, ..Buttons::none() },
+            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+        };
+        let _ = sim.tick(&input);
+        assert!(!sim.pending_go_password);
+        assert_eq!(sim.mode(), Mode::Game);
+    }
+    #[test]
+    fn task3_password_submitted_internal_event_follows_title_routine_rule() {
+        let mut sim = require_sim();
+        sim.prev_title_routine = 25;
+        sim.mode = Mode::Title;
+        sim.flow.set_service_phase(TitlePhase::EnterPassword);
+        let mut events = Vec::new();
+        sim.record_password_submission(&mut events);
+        assert_eq!(events, vec![GameEvent::PasswordSubmitted { accepted: false }]);
+
+        let mut sim = require_sim();
+        sim.prev_title_routine = 25;
+        sim.mode = Mode::Game;
+        sim.flow.set_service_phase(TitlePhase::WaitForStart);
+        let mut events = Vec::new();
+        sim.record_password_submission(&mut events);
+        assert_eq!(events, vec![GameEvent::PasswordSubmitted { accepted: true }]);
+    }
+    #[test]
+    fn task3_start_and_joy2_combo_same_tick_enters_go_password() {
+        let mut sim = ready_game_sim();
+        let input = InputFrame {
+            held: Buttons { start: true, ..Buttons::none() },
+            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+        };
+        let _ = sim.tick(&input);
+        assert!(!sim.paused());
+        assert!(sim.pending_go_password);
+        assert_eq!(sim.mode(), Mode::Game);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(sim.title_routine(), 25);
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
+        assert_eq!(sim.title_routine(), 26);
+    }
+}

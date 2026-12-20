@@ -93,7 +93,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
     grid_col: u8 (0..13), error_frames: u16 }`；
   - `PasswordValidation` 结果驱动 `PasswordError` 计时（120 帧）与恢复路径；
   - 语义输入：`TextInput` 的 START/A/B/D-pad 边沿（沿用既有 `Intent`/`prev_held` 解码，不读全局内存）。
-- **等待/死亡**：`WaitTimerState { timer: u8, next: MainStage }`（`MainStage` 语义枚举替代直接暴露 `$1E` 数值；
+- **等待/死亡**：`WaitTimerState { frames_remaining: u8, next: MainStage }`（内部以 `Timer3` 每 10 帧减 1 实现 240 帧；`MainStage` 语义枚举替代直接暴露 `$1E` 数值；
   对外可选投影）；`DeathFlowState` 消费 S1 的死亡动画/`Outcome`；不改 S1 Player 物理/击退/i-frame。
 - **Boss/Tourian/结局**（`game-sim` 语义模块）：
   - `enemies/kraid.rs`、`enemies/ridley.rs`（或 `enemies/boss.rs`）实现 Boss 行为与弹幕；`EnemyAi` 保留，
@@ -229,9 +229,24 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
   Kraid=2/Ridley=4）任一非零 → 清两个旗、`Timer3=24`、`NextRoutine=GameEngine`、进入 `WaitTimer`
   （24×10=240 帧），下一帧起冻结世界更新；240 帧后回到 `GameEngine` 并起音乐。冻结期间保留 FrameCount
   递增/Timer3 每 10 帧递减/RNG 步进/输入采样；Boss 击杀 +75 导弹（S4 已实现）在延时启动前已结算。
-  重复触发不叠加/不丢失；`NextRoutine=PrepareGameOver`（死亡 40 帧）或 `GoPassword` 时退出 WaitTimer
-  不播放游戏音乐，只有回到 `GameEngine` 才恢复音乐；S4 `pickup.rs::consume_power_up_delay` 的行为被
-  本状态机取代，但 `ItemCollected` 事件与拾取 UI 语义不变。
+  重复触发不叠加/不丢失；`NextRoutine=PrepareGameOver`（死亡 40 帧）走 WaitTimer，`GoPassword` 只在
+  `PauseMode` 接受（`WaitTimer`/死亡期间不接受），不播放游戏音乐，只有回到 `GameEngine` 才恢复音乐；S4
+  `pickup.rs::consume_power_up_delay` 的行为被本状态机取代，但 `ItemCollected` 事件与拾取 UI 语义不变。
+  Task3 实测锁定帧序：延时旗在 `GameEngine` 相位尾消费，`WaitTimer` 从**下一帧**起冻结恰好 240 帧
+  （239 帧后 `frames_remaining=1`），第 241 帧恢复 `GameEngine`；`PauseMode` 的 START 恢复边沿同帧执行
+  `GameEngine`；`PauseMode` 的 `Joy2 A+UP` 触发 GoPassword 后，经 GoPassword 拍与 BankSwitch 拍进入标题轴
+  密码显示（不经 160 帧 GameOver 展示）；`WaitTimer`/`PauseMode` 冻结期间 `GameModeChanged` 仅在切轴时发。
+  `PasswordSubmitted` 内部事件按离开 `$19` 的检测规则产生；GameOver 的 `$19 → $1A`（GameMode 仍为标题）与
+  合法密码直达 `InitializeGame`（`$1A`/`$18` 路径）均不伪造事件，Task7/8 以 oracle 检测器验证。
+  **GameOver/GoPassword 帧级投影（Task3 复核锁定）：** `WaitTimer` 到期（或 MB==$0A 死亡完成）只排队
+  `MainRoutine=PrepareGameOver`；下一 tick 执行 PrepareGameOver，只设 `TitleRoutine=$1C`(28) 与
+  `BankSwitchPending`，此时 `GameMode` 仍为 game（`flow.mode` 仍 game，`mode=game&title_routine=28` 存在一拍）；
+  再下一 tick CheckBankSwitch 切标题轴并执行 `GameOver` 例程→`TitleRoutine=$19`(25)，同时发
+  `GameModeChanged{title}`；`$19` 经 160 帧后→`$1A`(26)。GoPassword 例程拍设置 `TitleRoutine=$19`(25)
+  与 `BankSwitchPending`，此时仍为 game；下一 tick 切标题轴并由 DisplayPassword 执行（Task3 自然路径
+  Timer3 残留=0 直接显示→26；非零残留等待由 `TitleFlow::begin_password_display(delay)` 保留，Task5 接入
+  全局 Timer3）。`PauseMode` 的 START 与 Joy2 A+UP 同拍按住且 EndTimer 未启动时，该拍直接排队 GoPassword
+  （与旧 GoMainRoutine 先 toggle 再同帧派发 PauseMode 一致）。
 - `Outcome::GameOverRequest` 被 S5 消费并转入标题 GameOver；`Outcome::EndingRequest`（电梯 `$8F`）
   被 S5 消费并转入 Ending 模式/EndGame（见 R5.6/R5.7）；保留 S1 既有死亡测试语义或按规格更新并记录。
 - 暂停与游戏内进密码：仅 `GameMode=InGame` 时响应：`GameEngine` 收到 START 边沿→`PauseMode`（暂停游戏世界；

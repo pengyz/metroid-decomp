@@ -33,6 +33,8 @@ impl Buttons {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct InputFrame {
     pub held: Buttons,
+    /// 第二手柄当前按住集合（仅 PauseMode 的 A+UP 进密码屏语义使用）。
+    pub player2: Buttons,
 }
 
 /// 一帧解码后的输入意图（旧 `ReadJoyPads` 等价语义的语义值，不含机器位/延时计数）。
@@ -96,7 +98,10 @@ mod tests {
             jump: true,
             ..Buttons::none()
         };
-        let frame = InputFrame { held };
+        let frame = InputFrame {
+            held,
+            player2: Buttons::none(),
+        };
         assert!(frame.held.right && frame.held.jump);
         assert!(!frame.held.left);
     }
