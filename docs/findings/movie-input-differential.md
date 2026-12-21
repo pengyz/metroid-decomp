@@ -37,6 +37,8 @@
 - `data/status/movie_ledger.json`：录像登记（URL/sha256/帧数/`frames_synced`），**不含录像本体**。
 - `.gitignore` 加 `movies/`：录像与其派生的 `.inputlog` 不入库（TASVideos 许可：不得转发未改内容、须署名）。
 
+> 【2026-12-21 更正】用户决定把 100% TAS（Lord Tom，TASVideos 2305M）作为核心测试物料随仓库提交：`movies/lordtom-metroid-100p.fm2` + `.inputlog` + `.provenance.json` 走 `.gitignore` 白名单入库（署名与 tool-assisted 标注见 `movies/README.md`），其余影片与派生仍不入库。
+
 ## 3. P0 实测（第一部录像）
 
 来源 [TASVideos 3666M](https://tasvideos.org/3666M)「NES Metroid any%」by The8bitbeast（07:57.38，

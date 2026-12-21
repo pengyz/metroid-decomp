@@ -1,6 +1,6 @@
 {
   "schema": "movie-ledger-v1",
-  "note": "社区 TAS 录像的输入面登记。**不含任何 ROM/录像数据**——只记来源 URL、sha256、帧数与实测同步帧数；录像本体由 tools/movie_import.py 按需下载并 gitignore。",
+  "note": "社区 TAS 录像登记。**不含任何 ROM 数据**；核心测试物料 lordtom-metroid-100p.* （fm2 / inputlog / provenance，署名 Lord Tom，TASVideos 2305M）按用户 2026-12-21 决定随仓库提交（见 movies/README.md），其余录像/派生仍由 tools/movie_import.py 按需生成并 gitignore。",
   "movies": [
     {
       "id": "tasvideos-3666-anyp",
@@ -47,7 +47,12 @@
         "2P 段（f22449 起）仅单点抽查"
       ],
       "notes": "100% 全收集（Lord Tom，120540 帧）。f4018=12404px 是 PrepareGameOver 关屏那一帧：两侧 $FE 均 0x06（BG/OBJ 关）而像素为「emu 全黑 vs rust 仍显示上一屏」⇒ 采样相位面，非行为差。f4019–f4026 全 0px（GameOver 屏 'GAME OVER' 已正确绘制，靠 InitPasswordFontGfx 两件 CHR）。 usable_until=3889：f3890 起 Mesen2 腿出现 100%% 路线不应发生的死亡（连吃三下）→ GAME OVER → PASS WORD。已排除输入相位：(1) FrameCount 增量体检 3960 帧仅 25 个 lag、末个在 f1756，f1757-3960 零 lag；(2) 在 f1756 插入 1 帧使全程后移的对照跑，血量/状态逐帧与原版完全相同。作者核心为 FCEUX emuVersion 9816；本机 FCEUX 2.5.0 在该环境启动即 abort（buffer overflow detected），无法取参照轨迹 ⇒ 该段按覆盖率缺口处理，不再作为修复目标。",
-      "usable_until": 3889
+      "usable_until": 3889,
+      "tracked": [
+        "movies/lordtom-metroid-100p.fm2",
+        "movies/lordtom-metroid-100p.inputlog",
+        "movies/lordtom-metroid-100p.provenance.json"
+      ]
     }
   ]
 }

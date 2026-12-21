@@ -13,7 +13,7 @@
 | 测试 | workspace 1,553 个测试；契约测试台尚不存在 |
 | crate | `game-core`、`game-data`、`game-oracle`、`game-platform`、`game-tools`、`game-leaf`、`game-domain`、`game-present-nes`、`game-shell/game-shell-pc`、`pack-tool` |
 | 门禁 | `gates/cli.py status`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（含旧字节面门禁与 10 s 预算告警） |
-| 对拍素材 | any% 可用：`movies/eien86-6725M.inputlog`（28,690 帧）；100% `movies/lordtom-metroid-100p.fm2` 整片回放缺口未补；`movies/metroid-anyp-3666.inputlog` 旧截断不可用 |
+| 对拍素材 | any% 可用：`movies/eien86-6725M.inputlog`（28,690 帧）；100% `movies/lordtom-metroid-100p.fm2` 可回放（FCEUX 原生实测到结局；核心测试物料已入库，见 `movies/README.md`）；`movies/metroid-anyp-3666.inputlog` 旧截断不可用 |
 | 旧架构路线 | `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` 停止推进，旧核心冻结于 `f922c960`；在途批次不开新工，代码与测试账在阶段 0 退役账本中登记 |
 
 ## 2. 阶段总览
@@ -96,7 +96,7 @@ flowchart TB
 
 1. 全部已登记契约场景（T2）全绿，无 `not_covered` 隐藏项；覆盖缺口逐条登记并有处置；
 2. T1：`movies/eien86-6725M.inputlog` 整片经新内核按契约 T1 场景自动比较通过（两侧 `ending_reached`、声明事件逐类计数相等（含关卡/道具/击杀/换房）、`end_frame` 状态全等）；用户看完整录屏确认无异常（人工验收记录）；若规格 §5.2 的 any% oracle 输入路径两条均不可行并经用户裁定调整，按裁定后的判据记录，不得静默保留不可执行出口；
-3. 100% 素材的 fm2 整片回放：补齐项目自有 `movie_check`/`movie_sched` 自检并接入 T1 通过，或在该出口经用户确认登记为已知缺口（FCEUX 原生可播，缺口在项目自检）；
+3. 100% 素材的 fm2 整片回放：补齐项目自有 `movie_check`/`movie_sched` 自检并接入 T1 通过，或在该出口经用户确认登记为已知缺口（FCEUX 原生可播，缺口在项目自检）；【2026-12-21】`movie_sched` fm2 自检已通过（P1 零容差 120,540 帧），素材已入库；接入 T1 对拍仍待新内核走后进行；
 4. `game-shell-pc` 默认路径切换到新内核；旧核心不再参与默认运行；
 5. 独立对抗复核 pass（阶段 2 出口复核）；
 6. `docs/design/legacy-retirement-ledger.md` 更新：已删除的可独立退役单元、留给阶段 4 的整体退役单元（共享 memmap/storage/ram_map/raw 路由/NMI 帧组织/调度层）。
@@ -161,7 +161,7 @@ flowchart TB
 | 音频/画面口径松紧失衡 | 沿用既有裁定：画面检查点/像素对比诊断，验收看录像；音频事件级+人听，APU diff 诊断；不判波形 |
 | 现代化破坏保真档 | 双轨：现代路径显式配置；保真档契约持续全绿作为回归门 |
 | 60Hz 性能与新内核规模 | 阶段 1/2 立固定步长与性能观测；工作包复核包含性能读数 |
-| 100% 素材整片回放缺口 | 阶段 0 登记；阶段 2 出口前补齐或经用户确认登记为缺口 |
+| 100% 素材整片回放缺口 | 【2026-12-21 关闭】FCEUX 原生可播并实测到结局；`movie_sched` fm2 自检通过；素材入库（`movies/README.md`） |
 | 架构过度设计 | 新 crate/抽象须由实际后端可替换/测试可观测需求驱动；工作包复核检查 |
 | 范围蔓延 | 阶段顺序与每阶段范围由本文固定；变更走用户确认并更新本文 |
 

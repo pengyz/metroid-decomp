@@ -293,7 +293,7 @@ flowchart LR
 | T1 整片（any%） | `movies/eien86-6725M.inputlog`（28,690 帧） |
 
 - 电梯族 `case-elev-norf-room-load` / `case-elev-norfair-transition`：在 oracle 预热相位（§4.6）经实测可复现前不纳入 T2 基线，登记为缺口（WP0.3 任务）。
-- 100% 整片素材 `movies/lordtom-metroid-100p.fm2`：FCEUX 原生可回放，卡住的是项目自有 `movie_check`/`movie_sched` 自检整片通过（见 findings `tas-injection-phase.md`）；自检通过并接入 T1 前，在场景清单与基线报告登记为缺口，不得声明为 T1 场景。旧截断素材 `movies/metroid-anyp-3666.inputlog` 不使用。
+- 100% 整片素材 `movies/lordtom-metroid-100p.fm2`：> 【2026-12-21 更正】FCEUX 原生可回放并实测到结局（`docs/findings/tas-fceux-wine.md`）；`movie_sched` fm2 自检已通过（120,540 帧 P1 零容差）；素材作为核心测试物料入库（`movies/README.md`）。接入 T1 场景仍待新内核整片对拍时进行。旧截断素材 `movies/metroid-anyp-3666.inputlog` 不使用。
 - T1 整片 any%（`movies/eien86-6725M.inputlog`）：当前无同名 `.fm2`，不能走 `fceux_oracle.py -playmovie`；WP0.3 必须交付可行 oracle 输入路径（见 §6.1），若两条路径均不可行，须报 lead/用户裁定并把 T1 从阶段 2 硬出口调整，不得静默保留不可执行出口。
 
 ### 5.3 容差 manifest（`data/contract/tolerances.json`）

@@ -22,7 +22,9 @@
   RLDUTSBA 字符序 == bit0..bit7 == tools/scenario_run.py::BUTTON_BITS
   == crates/game-platform PadState（A=bit7 … Right=bit0）。
 
-产物（默认 stdin 路径派生，**不入库**——TASVideos 许可：不得转发未改内容/须署名）：
+产物（默认由 stdin 路径派生；除核心测试物料 `movies/lordtom-metroid-100p.*` 经用户
+2026-12-21 决定随仓库提交外，其余**不入库**——TASVideos 许可：须署名并标注 tool-assisted，
+见 movies/README.md）：
   <out>.inputlog   文本：`# key value` 元信息 + 每帧一行 `p1 p2 cmd`（hex）
   <out>.provenance.json  来源/校验和/帧数/首个 2P 输入帧（对拍报告引用它）
 

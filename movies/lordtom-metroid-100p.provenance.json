@@ -1,0 +1,19 @@
+{
+  "source": "movies/lordtom-metroid-100p.fm2",
+  "sha256": "471b441cb2368c95cd450f53b5d5d24d061c0ad43465d61bc410a76d4117f7eb",
+  "format": "fm2",
+  "core": "FCEUX 9816",
+  "board": "",
+  "rom_sha1": "",
+  "frames": 120540,
+  "frames_with_input": 106361,
+  "first_p1_frame": 8,
+  "first_p2_frame": 22449,
+  "reset_frames": [
+    0
+  ],
+  "reset_count": 1,
+  "pal": false,
+  "from_savestate": false,
+  "comment": "author  Lord Tom       "
+}

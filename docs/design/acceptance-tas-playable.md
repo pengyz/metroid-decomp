@@ -29,7 +29,7 @@
 | 素材 | 影片/作者 | 来源 | 帧数 | 结构 | 当前可用性（实测） |
 |---|---|---|---|---|---|
 | any% 3666 | 《NES Metroid any% (obsoleted)》/ The8bitbeast | https://tasvideos.org/3666M | 28,690 | bk2(NesHawk)，P1 起 f7，P2 起 f3265 | 输入表可用（见下），但文件名/来源记录错位 |
-| 100% 2305 | 《Metroid 100% (Lord Tom, 33:25.70)》 | https://tasvideos.org/2305M | 120,540 | fm2(FCEUX 9816)，P1 起 f8，P2 起 f22449，reset 1 次 | **今天无法整片回放**：自检工具不支持 fm2 |
+| 100% 2305 | 《Metroid 100% (Lord Tom, 33:25.70)》 | https://tasvideos.org/2305M | 120,540 | fm2(FCEUX 9816)，P1 起 f8，P2 起 f22449，reset 1 次 | **可整片回放**：FCEUX 原生 `-playmovie` 实测到结局（findings `tas-fceux-wine.md`）；`movie_sched` fm2 自检已通过（120,540 帧零容差）；核心测试物料已入库（`movies/lordtom-metroid-100p.*`，2026-12-21 用户决定） |
 | eien86 28,408 帧 | eien86/alyosha/the8bitbeast 合片 | 仓内 provenance 记源为 `/tmp/m6725/…bk2` | 28,408 | 仅 .inputlog，无 .bk2 | 文件内容实为 any% 3666 的输入（见下） |
 
 素材的机械身份（`python3 tools/movie_check.py movies/metroid-anyp-3666.bk2 movies/eien86-6725M.inputlog`）：
@@ -61,7 +61,7 @@ python3 tools/movie_ref/movie_sched.py --inputlog movies/lordtom-metroid-100p.in
 - **乙（推荐，覆盖素材）：100% 2305 全片**，需先补 fm2 自检（或加显式 `--skip-source-check` 并记录 sha），P2 段（f22,449 起）单独定 2P 口径。
 - **丙（不推荐）：eien86 28,408 帧合片**——仓内只有 `.inputlog`，无影片可自检，身份与品牌都存疑。
 
-许可与引用：TASVideos 影片页公开（3666M/2305M），仓内保留来源 URL 与 sha256（`data/status/movie_ledger.json`）；本文只作验收素材引用，不再分发影片本体。
+> 【2026-12-21 更新】经用户决定，100% fm2（Lord Tom，TASVideos 2305M）作为核心测试物料随仓库提交（`movies/lordtom-metroid-100p.fm2` + inputlog + provenance，署名与 tool-assisted 标注见 `movies/README.md`）；其余影片仍按需生成、不入库。许可证与署名要求：TASVideos 影片页公开（3666M/2305M），不得直链文件，转载须署名作者并显著标注 tool-assisted。
 
 ### §1.2 对拍粒度：比哪些面、按什么规则判等
 

@@ -95,7 +95,8 @@ flowchart LR
 - **oracle 基准**：FCEUX 为唯一判定 oracle（Mesen2 已按 #322 退役，只可作显式交叉校验）；oracle 基准选择写入契约 spec。
 - **场景集**：复用现有 `cases/` 与有效 `movies/*.inputlog` 并派生片段，覆盖：开机/标题/密码、第一房间移动跳跃射击、门/房间切换、电梯、战斗/敌人、道具/拾取、死亡/重生、Boss/结局；缺口登记为待补场景。
   - any% 整片只用 `movies/eien86-6725M.inputlog`（28,690 帧，零容差已验）；`movies/metroid-anyp-3666.inputlog` 为旧截断素材，不得使用。
-  - 100% 整片 `movies/lordtom-metroid-100p.fm2` 当前无法整片回放（fm2 自检缺口未补），列作基线缺口，补齐前不计入出口判据。
+  - > 【2026-12-21 更正】100% 整片 `movies/lordtom-metroid-100p.fm2`（Lord Tom，TASVideos 2305M）经 FCEUX 2.2.3 原生 `-playmovie` 实测可到结局（AtEnding f120784 / EndingType f121988 / IsCredits f122565，见 `docs/findings/tas-fceux-wine.md`）；项目 `movie_sched` 的 fm2 P1 零容差自检也已通过。影片（连同 inputlog/provenance）作为核心测试物料随仓库提交（`movies/README.md`）。该缺口关闭。
+- 旧表述：100% 整片 `movies/lordtom-metroid-100p.fm2` 当前无法整片回放（fm2 自检缺口未补），列作基线缺口，补齐前不计入出口判据。
 - **oracle 适配器**：FCEUX 采集 → 语义观测流；所有地址到语义的映射只存在于适配器与 `tools/`。
 - **实现适配器**：新实现通过显式启动参数导出同 schema 的语义流，不读地址、不用环境变量开关。
 - **比较器**：事件轴对齐、首分歧定位与分类、确定性校验（同一构建、同一机器、同一输入连续 3 次结果 sha 一致，记录构建 commit 与平台）。
