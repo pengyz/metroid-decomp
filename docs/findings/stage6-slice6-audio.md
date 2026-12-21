@@ -336,9 +336,16 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 
 - 契约 T2 覆盖：`s6-sfx-flow` 只覆盖两次独立 0→非0（间隔 80 帧），**未覆盖通道占用期间再次触发**（route gap）；`s6-bgm-flow` 只作流程回归，**契约不新增 `music_started`、不直接观测音乐切换**，音乐由引擎单测/WAV 人听验证。
 - 音乐/流程语义缺口（既有/未建模）：标题 `IntroMusicRestart` 循环、暂停恢复不自动 `StartMusic`、蓝门换音乐 quirk、物品房/秘密房间完整选曲边界等，均按 §5.2/Task6 findings 登记，不声称全路径音乐等价。
-- T1/阶段 2 整体出口：T1 未到结局（无 `ending_reached`）、100% 整片回放未处置、默认路径仍为 legacy（modern 仅 `--headless`）、用户看录屏与阶段 2 整体出口独立复核仍待；本切片只完成 S6 自身规格/计划/Task1–8 与 Task9 文档收口，不据此宣称阶段 2 完成。
+- T1/阶段 2 整体出口：T1 未到结局（无 `ending_reached`）、100% 整片回放未处置、默认路径仍为 legacy（modern 仅 `--headless`）、用户看录屏与阶段 2 整体出口独立复核仍待；本切片完成 S6 自身规格/计划/Task1–10（Task10 出口复核 pass，见 §8.5），不据此宣称阶段 2 完成。
 - 旧核心/噪声：`crates/game-core/src/sound/**`、`crates/game-data/src/sound/**` 冻结作 legacy 缺省路径与交叉参考，阶段 4 统一删除；既有 `password-justin`/S3 时序偏差等旧账未由 S6 修复。
 
 ### 8.4 Task9 独立复核记录（2026-12-21）
 
 `v-stage6-task9` 只读复核：首轮 blocked 两项（证据索引中 `tools/contract/observation_map.json` 不存在；Task9 要求“命令/日志/退出码”而 §8.2 缺各命令退出码、`gates all` 实际 EXIT=1 未记录），修复后 **verdict=pass**（无阻断）。复核重跑 `run.py check`=0、`gates check`=0（PASS=26 FAIL=0 SKIP=3 TOLERATED=1）、契约 pytest=28 passed、workspace=2200、两 T2 pass；路径更正与退出码记录与实测一致。非阻断：ledger `pytest=28 passed/0` 写法略异、`l4`/`all` 为 Task7 读数未重跑（Task8 diff 未改渲染/trace）。阶段 2 整体出口仍未达成。
+
+
+### 8.5 Task10 出口复核记录（2026-12-21）
+
+`v-stage6-exit` 独立只读出口复核（证伪抽检实现/测试/契约/缺口/验收范式）：**verdict=pass（无阻断）**。逐项核实 Task1–10 交付与证据、架构红线（game-sim 无 game-core 依赖、strict 0/legacy 1935 未涨、无逻辑层 env 钩子、无新增 `unported!/todo!`、门禁与契约未弱化）、文档数字与实测一致、无过度宣称阶段 2 整体出口；S6 出口通过，阶段 2 整体出口仍未达成。
+
+复核期间发现并已修复一项证据失效：`s6-sfx-flow` 的旧 oracle 流（header input sha `efbd18b1…`）采集于 case 补 route-gap 注释之前，与提交输入 `cases/s6-sfx-flow.txt`（sha `08909a06…`）不符，`run.py` 因 `oracle: header.input.sha256 与输入文件实际 SHA-256 不符` 拒绝复用；旧流与 impl 流的 4 条 `sfx_triggered` 语义相同，属证据哈希失效而非语义分歧。已用当前 case 重采 oracle（3 次流 sha 一致 `aaeb2cd1…`），重跑 `s6-sfx-flow` 与 `s6-bgm-flow` 均 pass/match（25/90 checks 全 match），并记录教训：场景输入文本变更须重采 oracle。非阻断缺口沿用 §8.3/§5.2 登记。

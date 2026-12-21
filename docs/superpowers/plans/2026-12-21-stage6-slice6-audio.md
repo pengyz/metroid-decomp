@@ -168,5 +168,7 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 
 **Files:** 计划/spec/findings/ledger/dev plan。
 
-- [ ] 建 `wp6-task10-exit`，独立出口 verifier `v-stage6-exit`（claude plan 只读证伪，抽检实现/测试/契约/缺口/验收范式）。
-- [ ] 按 verdict 修正/复验至 pass；更新状态与出口记录；提交 `docs(stage2): 记录 S6 出口复核 pass 并收口`，ff-only 合并 push；记录阶段2整体出口仍待 T1 到结局+用户看录屏、100% 整片回放处置与默认路径切换。
+- [x] 建 `wp6-task10-exit`，独立出口 verifier `v-stage6-exit`（claude plan 只读证伪，抽检实现/测试/契约/缺口/验收范式）。
+  - 验证（2026-12-21）：分支 `wp6-task10-exit` 基于 master `29c4476b`；`v-stage6-exit` 只读复核 verdict=pass（无阻断；Task1–10 逐项、架构红线、文档数字与缺口核查通过，findings §8.5）。复核发现 `s6-sfx-flow` 旧 oracle 流 header input sha 与提交 case 不符（17:19 补注释后未重采），已用当前 case 重采 oracle（3 流 sha 一致 `aaeb2cd1…`），重跑 `s6-sfx-flow`/`s6-bgm-flow` 均 pass/match（25/90 checks）；教训“输入文本变更须重采 oracle”记录于 findings §8.5。
+- [x] 按 verdict 修正/复验至 pass；更新状态与出口记录；提交 `docs(stage2): 记录 S6 出口复核 pass 并收口`，ff-only 合并 push；记录阶段2整体出口仍待 T1 到结局+用户看录屏、100% 整片回放处置与默认路径切换。
+  - 验证（2026-12-21）：已更新 findings §8.5/§8.3、ledger §15（S6 出口通过）、dev plan 顶部与 §5.1、spec 状态、计划勾选；另提交 APU 陈旧注释更正 `956cc399`；仅文档/注释改动。**阶段 2 整体出口仍未达成**：待 T1 any% 到结局 + 用户看录屏、100% 整片回放处置、默认路径从 legacy 切换并完成阶段 2 出口独立复核；`gates all` EXIT=1（既有 numpy 3 项 + T1⑥ sidecar 陈旧）如实挂账。
