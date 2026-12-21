@@ -263,7 +263,7 @@ def test_repo_s2_fields_and_scenarios_are_declared():
             assert field["oracle"]["addr"] == addr
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
-    assert len(scenarios) == 34
+    assert len(scenarios) == 36
     for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
         sc = scenarios[sid]
         assert sc["tier"] == "T2"
@@ -321,6 +321,17 @@ def test_repo_s2_fields_and_scenarios_are_declared():
     assert scenarios["s5-gameover-password"]["observe_events"] == ["player_died"]
     assert {"flow.mode", "flow.title_routine", "player.health"} <= set(
         scenarios["s5-gameover-password"]["observe_fields"])
+    s6_sfx = scenarios["s6-sfx-flow"]
+    s6_bgm = scenarios["s6-bgm-flow"]
+    for sc in (s6_sfx, s6_bgm):
+        assert sc["tier"] == "T2"
+        assert sc["input"]["kind"] == "scenario_case"
+        assert not sc.get("provisions") and not sc.get("fixtures")
+        assert sc["checkpoints"]
+    assert s6_sfx["observe_events"] == ["sfx_triggered"]
+    assert "player.health" in s6_sfx["observe_fields"]
+    assert s6_bgm["observe_events"] == []
+    assert {"flow.mode", "player.gear", "item.history"} <= set(s6_bgm["observe_fields"])
 
 
 def test_run_cli_check_and_list_exit_codes(tmp_path):

@@ -31,8 +31,8 @@
   路径直接请求 `SFX_SamusDie`（`3270-3276`）；`CheckHealthStatus` 死亡分支只调用
   `CheckHealthBeep`。低生命节拍 `CheckHealthBeep` 为 `hi==0 || (hi==1 && low<0x70)`
   （BCD 能量 < 170），每 16 帧请求 `SFX_Beep`，死亡路径同样调用。modern `sim.rs` 以
-  `player.health.energy < 170 && tick_count & 15 == 0` 触发 Beep，不排除死亡态；Skree 命中
-  非致死不映射 `SamusHit`（旧 `$73` 条件），致死映射 `SamusDie`。
+  `player.health.energy < 170 && tick_count & 15 == 0` 触发 Beep，不排除死亡态。
+  > 【2026-12-21 更正】旧 T2 oracle 证据（`analysis/contract/s6-sfx-flow/raw/oracle.raw.jsonl`：f1006 受伤、f1008 `$0653=1,$0654=2`；f1086 受伤、f1088 同样）表明 Skree 命中（非致死与致死）都会走 `CheckHealthStatus` 请求 `SamusHit`，且契约观测相对受伤帧晚 2 帧；T1 oracle 死亡记录（f8945 `player_died`→f8946 SamusDie→f8947 SamusHit；f17425→f17426→f17427）进一步证明致死时 `SamusDie` 在死亡帧、`SamusHit` 在 T+2 并存。modern 已改为所有 `Damaged`（含致死）统一延迟两帧提交 `SamusHit`，致死 `Died` 同帧提交 `SamusDie`（旧 NMI 下 `SamusDie` 可晚 1 帧，属既有 Task4 帧序模型）；先前的“Skree 非致死不播 SamusHit”“致死只播 SamusDie”记录都是错的。"
 - 旧射击音优先级：`samus_fire` 先置 Wave（SQ1 bit0）再置 Ice（SQ1 bit4），`scan_sound_flags`
   按 MSB 扫描，因此同时持有时先播 `IceBeam`，其次 `WaveBeam`，再 `LongRangeShot`/`ShortRangeShot`。
 - 旧 `SFX_Door` 在 `DoorSubRoutine8C76/8C7E`（开门/关门动画）和 `UpdateDoor_Scroll` 配对门
@@ -77,7 +77,7 @@
 | Beam 射击 | `prg7_engine.asm` Fire / `handler.rs` | `sim.rs` `PlayerEvent::BeamFired` → Ice/Wave/Long/Short | `task5_player_event_sfx_mapping_covers_beams_and_survival` |
 | Missile / Bomb launch | `prg7_engine.asm` Missile/Bomb 子程序 | `sim.rs` `PlayerEvent::MissileFired/BombPlaced` | `task5_player_event_sfx_mapping_covers_beams_and_survival` |
 | Bomb explode | `weapons.rs` 旧 `BombExplode` | `weapons.rs` `update_bomb_countdown` 转 BombExplode | 既有 bomb 测试 + `task5` bomb pending 断言（见 `weapons.rs` 测试） |
-| SamusHit / SamusDie / Beep | `CheckHealthStatus`、`SubtractHealth`、`CheckHealthBeep`、`UpdateSkreeProjectile` | `sim.rs` `Damaged/Died` 映射（Skree 非致死不播 SamusHit、致死 SamusDie）、低血 `<170` 每 16 帧网格 | `task5_player_event_sfx_mapping_covers_beams_and_survival`、`task5_low_health_beep_fires_on_sixteen_frame_grid`、`task5_skree_lethal_hit_plays_samus_die_sfx` |
+| SamusHit / SamusDie / Beep | `CheckHealthStatus`、`SubtractHealth`、`CheckHealthBeep`、`UpdateSkreeProjectile` | `sim.rs` 所有 `Damaged`（碰撞/玩家事件/MotherBrain/Skree 弹）统一延迟 2 帧推 `SamusHit`、致死 `Died` 同帧推 `SamusDie`、低血 `<170` 每 16 帧网格 | `task5_player_event_sfx_mapping_covers_beams_and_survival`、`task5_low_health_beep_fires_on_sixteen_frame_grid`、`task5_skree_lethal_hit_plays_samus_die_sfx`（含致死 T+2 SamusHit 断言）、`task7_skree_hit_plays_samus_hit_two_frames_after_damage` |
 | Pickup Energy/Missile | `UpdateEnemy_Pickup 07:F483` | `enemies/common.rs` status5 接触 `settle_pickup_reward` 后推 MissilePickup/EnergyPickup；静态 `PickupSystem` 不推 | `task5_enemy_drop_pickup_sfx_matches_anim_frame`、`task5_static_tank_pickup_does_not_play_drop_pickup_sfx` |
 | EnemyHit / BigEnemyHit / BossHit / MetroidHit / Metal（含 Missile/Screw 秒杀、Metroid 双音效） | `EnemyReactToSamusProjectile` | `enemies/common.rs::react_to_player_projectile`（hurt 音先于 `explode_enemy`，Metroid 先表音再 MetroidHit） | `task5_react_classifies_metal_boss_and_normal_hit_sfx`、`task5_miniboss_complete_death_queues_boss_progress_and_delay_once` |
 | OutOfPipe（type 7 激活） | 旧敌人激活 `07:F7xx` | `enemies/common.rs::try_becoming_active` + `update_slot` | `task5_enemy_type7_activation_queues_out_of_pipe` |
@@ -102,9 +102,8 @@
   流程触发点，不在 Task5 范围；Task5 仅接入玩法 SFX（含低血 Beep、密码错误 SFX）。
 - **`Damaged` 音效 `$73` 逐源条件（缺口）**：旧 `CheckHealthStatus` 仅在 `Samus.isHit & 0x20`
   且 `$73` 符号位为 1（默认 FF）时播放 `SamusHit`；现代 `DamageSource` 已有
-  `EnemyBody`/`EnemyProjectile`/`SkreeProjectile` 三源（`game-domain/src/player.rs:75`），
-  当前映射对所有非 Skree `Damaged` 播 `SamusHit`、Skree 非致死静默/致死 `SamusDie`；
-  未逐源验证 `$73` 值是否与旧伤害例程一致。记录为显式缺口，不冒充逐源等价。
+  `EnemyBody`/`EnemyProjectile`/`SkreeProjectile` 三源（`game-domain/src/player.rs:75`）。
+  > 【2026-12-21 更正】此前称 Skree 非致死静默是错误结论；oracle `s6-sfx-flow`/`t1-any-6725m` 已证实 Skree 非致死与致死都会触发 `SamusHit`（致死时 `SamusDie` T+0、`SamusHit` T+2）。现代映射对所有 `Damaged` 统一延迟 2 帧触发 `SamusHit`；未逐源证明 `$73` 在所有命中组合下等价，保留为机制缺口。
 - **`BulletExplode` 非 145 的 Samus 弹路径（线索/限制）**：旧逻辑覆盖 `BulletExplode`
   的 anim_reset==145 与非 145；modern 当前生产路径构造 `DoorHitKind::BulletExplode` 的情况
   有限（`weapons.rs` 主要构造 Missile/Beam），但 `DoorSystem::apply_weapon_hits` 已按
@@ -140,7 +139,8 @@
   2) Mellow status3 爆炸缺 `SFX_EnemyHit`（`prg7_engine.asm:12502-12506`）；
   3) 跑跳与 UP+JUMP 缺 `SamusJump`，且旧 ScrewAttack 仅在跑跳 status=sa_Run 时触发；
   4) 跑跳带方向落地 `@landingNoBall` 缺无条件 `SamusWalk`；
-  5) Skree 致死经 `SubtractHealth` 漏 `SamusDie`（非致命 Skree 旧 `$73` 条件不播 SamusHit）；
+  5) Skree 致死经 `SubtractHealth` 漏 `SamusDie`；
+  > 【2026-12-21 更正】“非致命 Skree 旧 `$73` 条件不播 SamusHit”已被 Task7 oracle 推翻；非致命 Skree 也播 `SamusHit`。
   另纠正 findings 的落地/击退符号/Door 映射/DamageSource 缺口/测试数 20→21 等。
   上述 5 行为已修复并补测试（`task5_opening_and_let_samus_in_queue_door_sfx`、
   `task5_mellow_explode_queues_enemy_hit_sfx`、`task5_running_jump_plays_screw_attack_but_standing_jump_does_not`、
@@ -156,8 +156,8 @@
   跑跳带方向落地 SamusWalk、Skree 致死 SamusDie）均已修复并补测；workspace 2190 passed、
   gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、rust_test_count 2190/2190）。
 - 已处理非阻断：配对门 phase5→6 pending 断言、Skree 致死测试文案、SFX_SamusWalk 标签更正。
-- 非阻断遗留：Skree 非致死静默独立测试、蓝门换音乐 quirk
-  （既有 S2）、同 tick SamusHit/SamusDie 帧序（既有 Task4 模型）、玩家岩浆跳跃 3 处缺口。
+- 非阻断遗留：蓝门换音乐 quirk（既有 S2）、同 tick SamusHit/SamusDie 帧序
+  （既有 Task4 模型）、玩家岩浆跳跃 3 处缺口；非致死 Skree 与 2 帧延迟已在 Task7 补测。
 
 ## 5. Task6 音乐与流程触发点（2026-12-21）
 
@@ -194,3 +194,65 @@
   2190→2199（`baseline update --reason` 留痕）。
 - `gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。
 - 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-sim --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。
+
+## 6. Task7 音频场景与 SamusHit 时序证据（2026-12-21）
+
+- 新增 T2 场景 `s6-sfx-flow`（自然输入 `cases/s6-sfx-flow.txt`，clone `s3-skree-mellow` 路线；
+  观察 `sfx_triggered`）与 `s6-bgm-flow`（自然输入 `cases/s6-bgm-flow.txt`，clone
+  `s4-item-pickup` 路线，帧数延至 2500 覆盖 WaitTimer 结束后的暂停/恢复：f2285 起按住 right，
+  f2330 暂停、f2390 恢复，checkpoint f2340=f2380 位置冻结、f2400 恢复移动证明暂停；流程回归，
+  不声明观测音乐）；契约场景总数 34→36。首版 f2060/f2080 的 start 落在 240 帧 WaitTimer 内
+  （旧 WaitTimer 不读手柄）被 `v-stage6-task7` 指出未实际触发暂停，已重采 oracle 修正。
+- `s6-sfx-flow` oracle（`analysis/contract/s6-sfx-flow/raw/oracle.raw.jsonl`）：f1006 血量
+  768→544、f1008 `$0653/$0654=1/2`；f1086 血量 544→368、f1088 同样出现通道占用。
+  modern 首跑仅 f1006 一条事件且早 2 帧：① `sim.rs` 原有映射在 Players/碰撞同帧立即提交
+  `SamusHit`，而旧 `CheckHealthStatus` 在下一游戏帧采样受击并设置请求，NMI SoundEngine
+  再消费，契约观测暗含 2 帧延迟；② `enemies/skree.rs` 的 `SkreeProjectile` 伤害路径只映射
+  致死 `SamusDie`，漏了非致死 `Damaged→SamusHit`。证据：旧 `prg7_engine.asm:3082-3099`
+  `CheckHealthStatus` 与 `12351-12427` `UpdateSkreeProjectile`（先 `KnockSamusBackIfCollided`
+  后 `SubtractHealth`）；oracle raw 帧号/used 字段为 A 级运行时证据。
+- 修复：`Sim` 新增 `pending_samus_hits: Vec<u32>`（按 `tick_count+2` 到期），集齐玩家事件 /
+  MotherBrain 接触 / Skree 弹 / 碰撞事件里的所有 `Damaged`（含致死）；到期在 `sound.tick` 前统一
+  `submit(SfxInit{SamusHit})`，`reset_sound` 清空队列；致死 `Died` 同帧提交 `SamusDie`，
+  不再抑制 T+2 的 `SamusHit`。`enemies/skree.rs` 命中路径经 Sim 入队。
+  `v-stage6-task7` 首次复核 blocked 发现“致死只播 SamusDie”被 T1 oracle 推翻（f8945→f8946→f8947、
+  f17425→f17426→f17427），已删去按同组 `Died` 抑制的逻辑并补断言。
+- 验证：`task7_skree_hit_plays_samus_hit_two_frames_after_damage` 与扩展的
+  `task5_skree_lethal_hit_plays_samus_die_sfx`（T+0 SamusDie、T+2 SamusHit）覆盖延迟/致死分支；
+  `python3 tools/contract/run.py run s6-sfx-flow --kernel modern --skip-oracle` → pass；
+  `s6-bgm-flow` → pass（已重采 2500 帧 oracle；f2340/f2380 位置 159 冻结、f2400 位置 172 恢复）。
+  Task7 剩余：独立 `v-stage6-task7` 复验与提交。
+
+### 6.1 T1 `t1-any-6725m` 重采计数与首分歧（2026-12-21，现代 `sfx_triggered` 启用后）
+
+- 命令：`python3 tools/contract/run.py run t1-any-6725m --kernel modern --skip-oracle`（oracle 为现有 28690 帧采集；
+  `report.json` 状态 fail(diverge)）。
+- 首个分歧：`game_mode_changed` frame 18；oracle 模式变化帧为 5998/9072/14156/17549/25571，modern 为
+  18/3153/5857/9730/14159/17535/25574——既有 T1 时序/流程分歧，不是本 Task 新场景回归。该输入本身未到结局：
+  两侧均未覆盖 `ending_reached`/`enemy_killed`/`item_collected`/`password_submitted`，oracle
+  `area_changed`=1 而 modern 未覆盖 `area_changed`；不得宣称 T1 音频等价或 T1 到结局。
+- 致死音频证据：T1 oracle 两次死亡均为 f8945/f17425 `player_died` → 下一帧 `sfx_triggered` ch3
+  （SamusDie）→ 再下一帧 ch1+ch2（SamusHit）；modern 原先只在死亡帧 ch3、缺后续 ch1+ch2，
+  修复后统一延迟队列；T1 modern 已重采，`sfx_triggered` 374（192/12/170）较修复前 368 增 6 条（三处死亡后各补 ch1+ch2 延迟事件），与致死 T+2 语义一致（该 T1 整体仍 fail(diverge)，逐帧等价未宣称）。
+- 事件计数（28690 帧）：oracle `game_mode_changed` 5、`room_entered` 47、`player_shot` 42、`player_jumped` 1、
+  `player_died` 2、`sfx_triggered` 238（channel1=57、channel2=8、channel3=173；首个 sfx f7138）；
+  modern `game_mode_changed` 7、`room_entered` 24、`player_shot` 216、`player_jumped` 10、`player_died` 3、
+  `sfx_triggered` 374（修复后重采；channel1=192、channel2=12、channel3=170；首个 sfx f570，最早差异 f570 oracle=0/modern=1）。
+  差异随 T1 既有流程/动作分歧发散，登记为 S6 T1 覆盖证据，不作帧级等价声称。
+- 场景契约：`run.py check` 通过 40 字段/15 事件/36 场景/0 容差（新增 `s6-sfx-flow`、`s6-bgm-flow`）。
+
+### 6.2 Task7 验证记录（2026-12-21）
+
+- 场景：`s6-sfx-flow`（modern pass，两次独立 0→非0；通道占用期间再次触发未覆盖，登记 route gap）、`s6-bgm-flow`（modern pass，2500 帧，WaitTimer 后真实暂停/恢复），自然输入无 provisions；
+  `run.py check` 40 字段/15 事件/36 场景/0 容差；`pytest tools/tests/test_contract_manifests.py
+  tools/tests/test_contract_inputs.py` 28 passed。
+- 全量测试：`cargo test --workspace --locked` **2200 passed / 0 failed / 1 ignored**；
+  `baseline update rust_test_count` 2199→2200；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1
+  （strict_hits=0、legacy 1935 未涨、rust_test_count 2200/2200）。
+- L4/all：`gates/cli.py l4` 退出 0（PASS：172 格 21 match/151 diff/0 blocked；判定腿 FCEUX-wine/gen4，
+  本机 judge 子步骤报 numpy 缺失，属既有环境缺口）；`gates/cli.py all` check PASS=26 FAIL=0，
+  selftest 169/173：3 项为 numpy 缺失（I1③/④/⑤），1 项 T1⑥ 为既有 sidecar 触达清单陈旧
+  （多案 `0xCB96` 未登记、`0xCBAC` 计数陈旧），非 Task7 修改引入，如实记录不掩盖。
+- 全量 `pytest tools/tests`：45 failed/487 passed（既有环境/历史用例失败，如 tools 包导入与
+  test_nes_map/test_tas；Task7 改动域内契约测试 28 passed），不以此宣称全套绿。
+- 独立复核：`v-stage6-task7` r1 verdict=blocked（① 致死仍须经 `CheckHealthStatus` 在 T+2 请求 `SamusHit`，T1 oracle f8945→8946→8947/f17425→17426→17427 证明；② `s6-bgm-flow` 原 press2060/2080 落在 WaitTimer 冻结期、未实际暂停）。均已修复：移除按 Died 抑制逻辑、扩展致死测试断言 T+0 SamusDie/T+2 SamusHit；`s6-bgm-flow` 延至 2500 帧并在 WaitTimer 后按键，重采 oracle 与 modern 均 pass（f2340=f2380 位置冻结/f2400 恢复）；T1 modern 修复后重采 sfx_triggered 374。`v-stage6-task7-r2` verdict=**pass**（无阻断；非阻断项——占用期再次触发未覆盖、T1 pre-fix 采集、Died 帧序措辞、笔误——均已登记/修正）。

@@ -176,6 +176,8 @@ pub struct Sim {
     sound: SoundEngine,
     /// 最近一帧声音输出。
     sound_frame: Option<SoundFrame>,
+    /// 待按旧 `CheckHealthStatus` 节拍（伤害后两帧）触发的 SamusHit（tick 到期值）。
+    pending_samus_hits: Vec<u32>,
 }
 
 /// 将玩家语义事件映射为 SFX（S6 Task5：触发映射集中于此，不写寄存器）。
@@ -332,6 +334,7 @@ impl Sim {
             last_tourian_glass_hits: Vec::new(),
             sound: SoundEngine::new(),
             sound_frame: None,
+            pending_samus_hits: Vec::new(),
         })
     }
 
@@ -765,6 +768,7 @@ impl Sim {
     fn reset_sound(&mut self) {
         self.sound = SoundEngine::new();
         self.sound_frame = None;
+        self.pending_samus_hits.clear();
     }
 
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
@@ -781,6 +785,7 @@ impl Sim {
         let mut events = Vec::new();
         let mut frame_sfx: Vec<SfxId> = Vec::new();
         let mut frame_silence = false;
+        let mut schedule_samus_hit = false;
         let frame_item_history_before = self.item_history.len();
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
@@ -1226,7 +1231,11 @@ impl Sim {
                 }
                 // S6 Task5：把玩家动作/武器语义事件映射为 SFX 请求（不改变玩法分支）。
                 for event in &player_events {
-                    frame_sfx.extend(player_event_sfx(*event, player.abilities));
+                    if matches!(event, PlayerEvent::Damaged { .. }) {
+                        schedule_samus_hit = true;
+                    } else {
+                        frame_sfx.extend(player_event_sfx(*event, player.abilities));
+                    }
                 }
                 if player.take_jump_sound() {
                     // 旧 SetSamusJump：仅 Running 状态（跑跳，status=1）先播 ScrewAttack；
@@ -1280,7 +1289,7 @@ impl Sim {
                         );
                         for event in touch_events {
                             match event {
-                                PlayerEvent::Damaged { .. } => frame_sfx.push(SfxId::SamusHit),
+                                PlayerEvent::Damaged { .. } => schedule_samus_hit = true,
                                 PlayerEvent::Died => frame_sfx.push(SfxId::SamusDie),
                                 _ => {}
                             }
@@ -1402,10 +1411,12 @@ impl Sim {
                         player,
                     );
                     for event in skree_events {
-                        // 旧 Skree 命中：非致命不播 SamusHit（CheckHealthStatus `$73` 条件），
-                        // 致死在 SubtractHealth 血量归零路径播 SamusDie。
-                        if matches!(event, PlayerEvent::Died) {
-                            frame_sfx.push(SfxId::SamusDie);
+                        // 命中（含致死）在死亡帧仍进入 CheckHealthStatus 延迟队列；
+                        // 致死在 SubtractHealth 本帧同时播放 SamusDie。
+                        match event {
+                            PlayerEvent::Damaged { .. } => schedule_samus_hit = true,
+                            PlayerEvent::Died => frame_sfx.push(SfxId::SamusDie),
+                            _ => {}
                         }
                         push_event(&mut events, map_player_event(event));
                     }
@@ -1471,7 +1482,7 @@ impl Sim {
                     }
                     for event in collision_events {
                         match event {
-                            GameEvent::PlayerDamaged { .. } => frame_sfx.push(SfxId::SamusHit),
+                            GameEvent::PlayerDamaged { .. } => schedule_samus_hit = true,
                             GameEvent::PlayerDied => frame_sfx.push(SfxId::SamusDie),
                             _ => {}
                         }
@@ -1588,6 +1599,24 @@ impl Sim {
         }
 
         // ④ 玩法音效请求在音效引擎 tick 前提交。
+        // 旧 CheckHealthStatus 在受击后帧检测，NMI 的 SoundEngine 再于其后消费；
+        // 契约观测到的 SamusHit 相对受伤帧晚 2 帧，因此把所有伤害路径统一延迟两帧。
+        if schedule_samus_hit {
+            self.pending_samus_hits.push(self.tick_count.wrapping_add(2));
+        }
+        let now = self.tick_count;
+        let mut due_samus_hits = 0usize;
+        self.pending_samus_hits.retain(|&tick| {
+            if tick <= now {
+                due_samus_hits += 1;
+                false
+            } else {
+                true
+            }
+        });
+        for _ in 0..due_samus_hits {
+            frame_sfx.push(SfxId::SamusHit);
+        }
         for id in frame_sfx {
             self.submit_sfx(id);
         }
@@ -5134,7 +5163,42 @@ mod tests {
         assert!(sim.player().expect("玩家").action.is_dead_like());
         let active = active_sfx_ids(&sim);
         assert!(active.contains(&SfxId::SamusDie));
-        assert!(!active.contains(&SfxId::SamusHit), "致死 Skree 只播 SamusDie，不播 SamusHit");
+        assert!(!active.contains(&SfxId::SamusHit), "死亡帧先播 SamusDie，SamusHit 延迟到 T+2");
+        tick_with(&mut sim, Buttons::none());
+        assert!(!active_sfx_ids(&sim).contains(&SfxId::SamusHit));
+        tick_with(&mut sim, Buttons::none());
+        assert!(
+            active_sfx_ids(&sim).contains(&SfxId::SamusHit),
+            "致死 Skree 仍在 T+2 经 CheckHealthStatus 请求 SamusHit"
+        );
+    }
+
+    #[test]
+    fn task7_skree_hit_plays_samus_hit_two_frames_after_damage() {
+        let mut sim = ready_game_sim();
+        {
+            let player = sim.player_mut().expect("玩家");
+            player.health.energy = 768;
+            player.invulnerable_frames = 0;
+        }
+        let px = sim.player().expect("玩家").position.x as u8;
+        let py = sim.player().expect("玩家").position.y as u8;
+        sim.enemies.skree_projectiles[0] = crate::enemies::state::SkreeProjectileSlot {
+            die_delay: 2,
+            y: py,
+            x: px.wrapping_add(5),
+            name_table_page: 0,
+        };
+        tick_with(&mut sim, Buttons::none());
+        assert!(sim.player().expect("玩家").health.energy < 768);
+        assert!(
+            !active_sfx_ids(&sim).contains(&SfxId::SamusHit),
+            "旧 CheckHealthStatus 在受伤后帧采样，现代与契约同样晚 2 帧"
+        );
+        tick_with(&mut sim, Buttons::none());
+        assert!(!active_sfx_ids(&sim).contains(&SfxId::SamusHit));
+        tick_with(&mut sim, Buttons::none());
+        assert!(active_sfx_ids(&sim).contains(&SfxId::SamusHit));
     }
 
     #[test]

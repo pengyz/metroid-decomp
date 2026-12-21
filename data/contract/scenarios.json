@@ -1308,6 +1308,79 @@
       "tier": "T2",
       "title": "阶段 2 S5 自然标题流程",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        1000,
+        1040,
+        1090,
+        1100
+      ],
+      "id": "s6-sfx-flow",
+      "input": {
+        "end_frame": 1100,
+        "file": "cases/s6-sfx-flow.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S6 Task7 契约场景：自然输入（clone s3-skree-mellow 路线，无 provisions）在 f1008/f1088 两次独立 0→非0，各同时占用 SFX 通道 1/2；只观察 sfx_triggered，验证两次触发与 2 帧延迟；两次间隔 80 帧，通道占用期间再次触发未覆盖（route gap）；不宣称观测音乐。",
+      "observe_events": [
+        "sfx_triggered"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "SFX 两次独立触发事件（sfx_triggered）",
+      "tier": "T2",
+      "title": "阶段 2 S6 SFX 触发事件回归",
+      "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        850,
+        1990,
+        2000,
+        2028,
+        2300,
+        2340,
+        2380,
+        2400,
+        2450,
+        2500
+      ],
+      "id": "s6-bgm-flow",
+      "input": {
+        "end_frame": 2500,
+        "file": "cases/s6-bgm-flow.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "阶段 2 S6 Task7 契约场景：自然路线（clone s4-item-pickup，无 provisions）覆盖标题/新游戏 Intro、区域与物品房音乐切换流程，WaitTimer 结束后（f2285 起按住 right，f2330 暂停、f2390 恢复）以位置冻结/恢复证明暂停；契约不观测 BGM（无 music_started 事件），仅作流程/状态回归。",
+      "observe_events": [],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "player.gear",
+        "item.history",
+        "world.area",
+        "world.room"
+      ],
+      "profile": "fidelity",
+      "purpose": "音乐切换与暂停/恢复流程/状态回归（不观测 BGM）",
+      "tier": "T2",
+      "title": "阶段 2 S6 音乐切换流程回归",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"

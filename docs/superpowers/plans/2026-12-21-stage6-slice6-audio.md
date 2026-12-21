@@ -131,15 +131,16 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 **Files:** `data/contract/scenarios.json`、`cases/s6-*.txt`、`tools/contract/oracle_adapter.py`（如需验证事件）、
 `tools/tests/test_contract_manifests.py`、`tools/tests/test_contract_inputs.py`、`docs/findings/stage6-slice6-audio.md`、`docs/spec/stage6-slice6-audio.md`。
 
-- [ ] 设计自然输入（无 provisions）短场景 ≥2：`s6-sfx-flow` 显式 `observe_events:["sfx_triggered"]` 覆盖 SFX 重复/通道占用；
-  `s6-bgm-flow` 覆盖音乐切换流程（开场→区域/物品 BGM/暂停），但它只是流程/状态回归场景（契约不宣称观测音乐，不新增
+- [x] 设计自然输入（无 provisions）短场景 ≥2：`s6-sfx-flow` 显式 `observe_events:["sfx_triggered"]` 覆盖两次独立 0→非0（间隔 80 帧；通道占用期间再次触发未覆盖，登记 route gap）；
+  `s6-bgm-flow` 覆盖音乐切换流程（开场→区域/物品 BGM，WaitTimer 结束后以位置冻结/恢复覆盖暂停/恢复），但它只是流程/状态回归场景（契约不宣称观测音乐，不新增
   `music_started`），音乐语义以 SoundEngine 单测/集成 + WAV 人听验证；先跑 FCEUX oracle 确认自然可达与稳定检查点，
   再写 modern 对比；旧 34 场景回归（不改变既有 34 个场景预期），记录新增/既有偏差，不改阈值。
-- [ ] 启用 modern `sfx_triggered` 后重采 `t1-any-6725m` oracle/modern（oracle 已有 28690 帧旧/新采集按需重采）；
+- [x] 启用 modern `sfx_triggered` 后重采 `t1-any-6725m` oracle/modern（oracle 已有 28690 帧旧/新采集按需重采）；
   记录 `sfx_triggered` 事件计数/首分歧/因果关系，不宣称 T1 到结局（输入本身不到结局）；更新契约测试计数
   **34→34+N（N=新增 S6 场景数）**，并同步 `test_contract_manifests.py`/`test_contract_inputs.py` 与文档。
-- [ ] `run.py check`、pytest、cargo workspace、gates check/l4/all 如实记录；独立 `v-stage6-task7` pass → 提交
+- [x] `run.py check`、pytest、cargo workspace、gates check/l4/all 如实记录；独立 `v-stage6-task7` pass → 提交
   `test(contract): 阶段2 S6 Task7 音频场景与回归证据`。
+  - 验证（2026-12-21）：新增 `cases/s6-sfx-flow.txt`、`cases/s6-bgm-flow.txt`（无 provisions fixture，clone 现有自然路线）与两 T2 scenario（总数 34→36）；`run.py run s6-sfx-flow --kernel modern --skip-oracle` pass、`s6-bgm-flow` pass（2500 帧，WaitTimer 结束后 f2330 暂停/f2390 恢复，f2340/f2380 位置 159 冻结、f2400 位置 172 恢复）；T1 重采记录 oracle 238 vs modern 374 sfx_triggered（修复后 modern 重采）、首分歧 game_mode_changed f18（既有 T1 分歧），见 findings §6；`run.py check` 40 字段/15 事件/36 场景/0 容差通过；`pytest tools/tests/test_contract_{manifests,inputs}.py` 28 passed（全量 tools/tests 有 45 个既有失败：numpy 缺失与旧 sidecar/环境项，非 Task7 引入）；`cargo test --workspace --locked` 2200 passed/0 failed/1 ignored；baseline 2199→2200；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy 1935 未涨）；`gates l4` PASS（judge 需 numpy 环境缺失，FCEUX 判定腿结构记录）；`gates all` selftest 169/173（3 项 numpy 缺失 + 既有 sidecar 触达清单 0xCB96 陈旧；check 26/0）；`v-stage6-task7` r1 blocked（两阻断：致死仍须 T+2 SamusHit、s6-bgm-flow 暂停触发原落在 WaitTimer 冻结期），均已修复重采；`v-stage6-task7-r2` verdict=**pass**（无阻断；非阻断均为如实登记/文案项，见 findings §6.2）。
 
 ### Task 8: 离线 WAV 人听确认与 BUG-090 重估
 

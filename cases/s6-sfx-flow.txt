@@ -1,0 +1,9 @@
+# 阶段 2 S6 Task7：自然输入触发 SFX 事件（clone s3-skree-mellow 路线，无 provisions）
+# 观察 sfx_triggered：f1008/f1088 两次独立 0→非0，各同时占用通道 1/2；两次间隔 80 帧，
+# 通道占用期间再次触发的路径未覆盖（登记为 route gap）。
+name s6-sfx-flow
+frames 1100
+snapshot none
+press 310 start
+press 350 start
+hold 802-999 right

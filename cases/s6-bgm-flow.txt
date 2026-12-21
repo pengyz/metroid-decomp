@@ -1,0 +1,16 @@
+# 阶段 2 S6 Task7：自然流程回归（开场→新游戏区乐/Intro→物品房→拾取→WaitTimer→暂停/恢复）
+# 输入克隆 s4-item-pickup（同一自然路线，无 provisions/fixtures）；契约不观测 BGM，只做流程/状态回归。
+name s6-bgm-flow
+frames 2500
+snapshot none
+press 310 start
+press 350 start
+hold 910-1880 left
+hold 1590-1645 a
+hold 1700-1755 a
+hold 1880-1980 right
+hold 1960-1985 right
+hold 1962-2018 a
+hold 2285-2450 right
+press 2330 start
+press 2390 start
