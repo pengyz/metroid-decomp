@@ -23,7 +23,7 @@ flowchart TB
   S0["阶段 0 · 表现层契约测试台（先做）<br/>旧实现为被测侧"]
   S1["阶段 1 · 等价重写内核第一竖切<br/>新架构内核：开机/标题/开始 → 第一房间 移动/跳跃/射击"]
   S2["阶段 2 · 等价覆盖 S1–S6<br/>新内核逐切片等价替代旧核心"]
-  G2{{"阶段 2 出口 = 「先用测试手段对齐表现层」达成<br/>T2 全绿 + T1 any% 到结局 + 用户看录屏无异常"}}
+  G2{{"阶段 2 出口 = 「先用测试手段对齐表现层」达成<br/>35 T2 全绿 + 100% TAS 到结局 + 用户看录屏无异常 + 默认 game-pc"}}
   S3["阶段 3 · 玩家可感知的现代化改造"]
   S4["阶段 4 · 旧架构退役与门禁切换"]
   S0 --> S1 --> S2 --> G2 --> S3 --> S4
@@ -92,14 +92,16 @@ flowchart TB
 | S5 流程完备 | Boss、结局、密码、死亡/重生流程、模式切换全路径 | S5 全部契约场景 T2 全绿 |
 | S6 音频 | 声音事件层（音乐/音效触发语义）+ 保真音频后端（APU 语义） | 音频事件级 T2 全绿；人听确认；`BUG-090` 按新验收重估 |
 
-阶段 2 出口（硬门）：
+阶段 2 出口（硬门；按用户 m52972/m53212/m53637 授权修订：出口通关基准改为 **100% TAS**，any% 6725M 保留为非通关 fixture）：
 
-1. 全部已登记契约场景（T2）全绿，无 `not_covered` 隐藏项；覆盖缺口逐条登记并有处置；
-2. T1：`movies/eien86-6725M.inputlog` 整片经新内核按契约 T1 场景自动比较通过（两侧 `ending_reached`、声明事件逐类计数相等（含关卡/道具/击杀/换房）、`end_frame` 状态全等）；用户看完整录屏确认无异常（人工验收记录）；若规格 §5.2 的 any% oracle 输入路径两条均不可行并经用户裁定调整，按裁定后的判据记录，不得静默保留不可执行出口；
-3. 100% 素材的 fm2 整片回放：补齐项目自有 `movie_check`/`movie_sched` 自检并接入 T1 通过，或在该出口经用户确认登记为已知缺口（FCEUX 原生可播，缺口在项目自检）；【2026-12-21】`movie_sched` fm2 自检已通过（P1 零容差 120,540 帧），素材已入库；接入 T1 对拍仍待新内核走后进行；
-4. `game-shell-pc` 默认路径切换到新内核；旧核心不再参与默认运行；
-5. 独立对抗复核 pass（阶段 2 出口复核）；
-6. `docs/design/legacy-retirement-ledger.md` 更新：已删除的可独立退役单元、留给阶段 4 的整体退役单元（共享 memmap/storage/ram_map/raw 路由/NMI 帧组织/调度层）。
+1. 35 个 T2 场景全部通过且无 `not_covered` 隐藏项；总场景清单 36 = 35 T2 + 1 T1（any% 非通关 fixture，不计出口）；覆盖缺口逐条登记并有处置；
+2. T1：**Lord Tom 100% TAS**（`movies/lordtom-metroid-100p.inputlog`，FCEUX 原生 -playmovie：AtEnding f120784 / EndingType 5 f121988 / IsCredits f122565 / rc=0 f122700；inputlog 120540 帧，之后补零输入到 f122700）经新内核到结局并与 FCEUX 原生 oracle 的事件计数/ending/end_frame 对照通过；用户看完整录屏确认无异常；输入必须保留 P1+P2（含 GoPassword 的 P2 A+UP）与 f1 soft reset 语义；任一未通过不得进入退役；
+3. 100% 素材 fm2 自检：`movie_check`/`movie_sched` 覆盖 P1+P2+cmd 且整片 120540 帧自检通过（【2026-12-21】P1 零容差自检已过，Task7 扩 P2+cmd）；素材入库见 `movies/README.md`；
+4. 产品默认入口切到 `game-pc`（`default-members` 指向 `crates/game-pc`；旧 `game-oracle` legacy 仍显式可选作回退面；阶段4删除旧核心）；旧核心不再参与默认运行；
+5. 独立对抗复核 pass（阶段 2 出口 `v-shell-exit`；在 Task7b 默认切换后、Task8 删除前完成）；
+6. `docs/design/legacy-retirement-ledger.md` 更新：S1–S6 旧实现对应项标为「仅交叉参考」；共享且无法在切片内独立删除的旧结构按宪章 §4 留给阶段 4。
+
+> 【2026-12-22 更正】原第2条以 any% `movies/eien86-6725M.inputlog` 为出口通关判据；实测 FCEUX 2.2.3 用该 inputlog 到 28690 帧也未到结局（gm0/tr26/area0，无 ending_reached），且现代侧既有 f18 `game_mode_changed` 分歧。经用户 m52972/m53212/m53637 授权，出口改为 100% Lord Tom TAS 到结局+用户看录屏，any% 仅作非通关 fixture；历史表述保留。
 
 共享且无法在切片内独立删除的旧结构，按宪章 §4 留到阶段 4 一次删除。
 
@@ -114,7 +116,7 @@ flowchart TB
 | S5 流程与叙事（流程完备） | **完成并通过出口复核**（Tasks 1–9 已合并 master；`v-stage5-exit` pass（2026-12-21，无阻断）；阶段 2 整体出口仍未达成） | 规格 `docs/spec/stage5-slice5-flow-narrative.md`（`v-spec5-s5` pass）；计划 `docs/superpowers/plans/2026-12-20-stage5-slice5-flow-narrative.md` | Tasks 1–9 独立 verifier pass 并合并 master（Task1 `bfafb627`、Task2 `3e8e58ef`、Task3 `d9a33044`、Task4 `362b4677`、Task5 `06a58aa8`、Task6 `13442e60`、Task7 `8fa1c978`、Task8 `0de63ead`、Task9 `b6c8eabe`）；Task9 findings/ledger §14/开发计划/计划收口（`v-stage5-task9` pass）；Task10 出口复核 `v-stage5-exit` **pass**（无阻断，findings §8） | 新增 3 个自然 T2：`s5-title-flow`/`s5-password-flow`/`s5-gameover-password` pass(match，3 runs，无 provisions)；契约 40 字段/15 事件/34 场景（mapping `16185985…`）；全34场景回归 20 pass、2 既有 S3 偏差、11 legacy-only、T1 capture_fail（S6 `sfx_triggered`）；`password-justin` 仍因 `room_entered` 瞬态 fail(diverge) 登记 legacy 偏差；Boss/Tourian/Ending 全流程自然 T2 登记缺口；`workspace` 2112/0/1；`pytest` 130；`gates check` 26/0/3/1；`l4` PASS 172；`all` EXIT=1 唯一既有 T1⑥；阶段 2 整体出口未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换） |
 | S6 音频（声音事件层 + APU 后端） | **完成并通过出口复核（Tasks 1–9 已合并 master；Task10 S6 出口复核 `v-stage6-exit` pass（2026-12-21，无阻断）；阶段 2 整体出口仍未达成）** | 规格 `docs/spec/stage6-slice6-audio.md`（`v-spec6-s6` pass）；计划 `docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md` | Tasks 1–8 独立 verifier pass 并合并 master（`fcb077ab`、`957ffd63`、`c8f2d182`、`11c0a173`、`c0915efc`、`8388b849`、`885e125c`、`ff463458`）；Task8 用户试听确认音效/音乐可听、无明显卡顿或爆音；Task9 `v-stage6-task9` pass（`29c4476b`）；Task10 `v-stage6-exit` pass（2026-12-21，无阻断，findings §8.5） | 新增自然 T2 `s6-sfx-flow`/`s6-bgm-flow` pass；契约 40 字段/15 事件/36 场景（mapping `16185985…`）；T1 modern `sfx_triggered` 374（oracle 238），既有 f18 `game_mode_changed` 分歧且未到结局；`workspace` 2200/0/1；`pytest` 契约 28；`gates check` 26/0/3/1；`l4` PASS 172；`all` 169/173 既有环境项；BUG-090 关闭（历史保留）；阶段 2 整体出口仍待 T1 到结局+用户看录屏、100% 整片回放、默认路径切换与出口复核 |
 - S1 范围限规格 §1.1：玩家动作/物理/受击/无敌/死亡与重生初始化、beam/导弹/炸弹与 3 槽投射物、输入意图；**未包括**敌人实现/伤害触发源（S3）、门/电梯/滚动（S2）、道具与进度（S4）、密码/Boss/结局流程（S5）、音频（S6），且在 S1 契约场景中躲避/规避起始房敌人接触（spec §5.4 与更正）；T1 any% 目前只验证重采语义/事件计数不变，未声称整片走到结局（阶段 2 整体出口硬门仍待 S2–S6 达成）。旧玩家/武器实现现仅冻结作交叉参考与 legacy 缺省路径回归网（`docs/design/legacy-retirement-ledger.md` §4/§10），阶段 4 统一删除。
-- 阶段 2 出口未达成：仍需 S2–S6 全部切片、T2 全绿、T1 any% 到结局 + 用户看录屏、100% 整片回放缺口处置、默认路径切换、阶段 2 出口独立复核。
+- 阶段 2 出口未达成：S2–S6 切片已完成，仍需 100% Lord Tom TAS 到结局 + 用户看录屏、100% fm2 P1+P2+cmd 自检、默认入口切 `game-pc`、阶段 2 出口 `v-shell-exit` 独立复核（any% 6725M 保留非通关 fixture，不再作出口判据）。
 
 ## 6. 阶段 3：玩家可感知的现代化改造
 

@@ -82,7 +82,7 @@ flowchart LR
 
 ### 2.3 判据层级
 
-- **T1 整片通关不变量**：TAS 录像（any% 等）能够走到结局，事件计数（关卡/道具/击杀/换房）一致；录屏由用户本人看一遍确认无异常。这是最高层验收判据。
+- **T1 整片通关不变量**：TAS 录像（阶段2出口=100% Lord Tom TAS；any% 6725M 实测不到结局、保留非通关 fixture）能够走到结局，事件计数（关卡/道具/击杀/换房）一致；录屏由用户本人看一遍确认无异常。这是最高层验收判据。
 - **T2 事件轴分段全等**：对已登记场景，事件序列与语义检查点全等；只允许**已登记、可复算、有界**的相位/lag 偏移（偏移规则沿用 `docs/design/verification-model.md` §3：有规则、可复算、有界、终点整页重新相等；单向漂移判失败），不得静默放宽。
 - **T3 帧轴逐帧对照**：用于定位首分歧与分类的调试仪器，不作硬判定（相位偏移与 lag 会让逐帧出现假分歧）。
 - **画面与声音**：画面验收以用户观看整片 TAS 录像无异常为准（`docs/spec/acceptance-paradigm.md`）；保真呈现后端在 T1/T2 检查点的截图像素对比属诊断证据，不是独立验收门；既有 L4 像素对拍继续作 smoke。声音按 `acceptance-paradigm.md`：保真音频后端实现完整 APU 语义（波形合成保留），验收为事件级触发时序对照 + 人听；APU 寄存器逐帧 diff 与旧 `*.apu.hex` 仅作调试记录（不判等）；不判 APU 输出波形（oracle 侧无波形采集路径）。`BUG-090`（旧 shell 音频 v1 桩、无音频输出）在新内核音频切片交付可出声的保真音频后端后按新验收重估，不继承为永久豁免。
@@ -128,21 +128,50 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  SHELL["game-shell-pc<br/>组装·窗口·帧节奏·存储"]
+  PC["game-pc（组合根）<br/>产品入口：窗口/无头/TAS/音频"]
+  CONTRACT["game-contract（组合根）<br/>契约测试台/manifest/观测/音频导出"]
+  ORACLE["game-oracle（组合根）<br/>legacy 宿主 · FCEUX 参考链（tools 为同仓脚本非 Cargo 依赖）"]
+  APP["game-app<br/>应用装配：SimSession/ModernDriver 投影/共享脚本"]
+  SHELL["game-shell-pc<br/>仅平台库：PCM/输入/窗口设备 API"]
   PLAT["game-platform<br/>平台 trait：时钟/输入/视频/音频/存储"]
-  SIM["game-sim（新）<br/>确定性模拟：状态+系统+规则"]
-  DOM["game-domain（已有）<br/>语义值对象"]
-  DATA["game-data<br/>类型化内容 schema（纯内存对象，零 I/O）"]
-  PRES["game-present（新）<br/>中立场景/音频事件 + 后端 trait"]
+  SIM["game-sim<br/>确定性模拟：状态+系统+规则"]
+  DOM["game-domain<br/>语义值对象 + hash"]
+  DATA["game-data<br/>类型化内容 schema（零 I/O）"]
+  PRES["game-present<br/>中立场景/音频事件 + 后端 trait"]
   NES["game-present-nes<br/>保真渲染后端"]
-  APU["game-audio-apu（新）<br/>保真 APU 合成后端"]
-  PACK["pack-tool<br/>ROM 提取器（NES 相关）"]
-  ORACLE["game-oracle + tools<br/>测试台 · oracle 适配器"]
+  APU["game-audio-apu<br/>保真 APU 合成后端"]
+  PACK["pack-tool<br/>ROM 提取/打包（仅 game-data）"]
+  PC --> APP
+  PC --> PLAT
+  PC --> DATA
+  PC --> SHELL
+  PC --> PRES
+  PC --> NES
+  PC --> APU
+  CONTRACT --> APP
+  CONTRACT --> PLAT
+  CONTRACT --> DOM
+  CONTRACT --> DATA
+  CONTRACT --> SHELL
+  CONTRACT --> SIM
+  CONTRACT --> PRES
+  CONTRACT --> NES
+  CONTRACT --> APU
+  ORACLE --> CONTRACT
+  ORACLE --> SHELL
+  ORACLE --> PLAT
+  ORACLE --> SIM
+  ORACLE --> DOM
+  ORACLE --> DATA
+  ORACLE --> PRES
+  ORACLE --> NES
+  ORACLE --> APU
+  APP --> PLAT
+  APP --> SIM
+  APP --> DOM
+  APP --> DATA
+  APP --> PRES
   SHELL --> PLAT
-  SHELL --> SIM
-  SHELL --> PRES
-  SHELL --> NES
-  SHELL --> APU
   SIM --> DOM
   SIM --> DATA
   PRES --> DOM
@@ -150,11 +179,8 @@ flowchart TB
   NES --> DATA
   APU --> PRES
   APU --> DATA
+  APU --> DOM
   PACK --> DATA
-  ORACLE -.-> SIM
-  ORACLE -.-> PRES
-  ORACLE -.-> NES
-  ORACLE -.-> APU
 ```
 
 | crate | 目标职责 | 目标依赖 | 边界与处置 |
@@ -163,18 +189,21 @@ flowchart TB
 | `game-sim`（新） | 确定性模拟、实体持有、事件产出 | `game-domain`、`game-data` | 零 NES 概念、零 I/O、不依赖平台/呈现/后端 |
 | `game-present`（新） | 中立场景与音频事件模型；`Renderer`/`AudioRenderer` trait | `game-domain` | 不引用任何具体后端类型；只读呈现 |
 | `game-present-nes`（已有，改造为后端） | 保真渲染后端（类 NES 光栅，输出现行 256×240 保真画面） | `game-present`、`game-data` | 允许 NES 渲染概念；不依赖模拟内核 |
-| `game-audio-apu`（新） | 保真音频后端（完整 APU 状态机与波形合成） | `game-present`、`game-data` | 允许 APU 语义；实现 `AudioRenderer`；只读打包后的内容/专属段，不解析 ROM |
+| `game-audio-apu`（新） | 保真音频后端（完整 APU 状态机与波形合成） | `game-present`、`game-data`、`game-domain` | 允许 APU 语义；实现 `AudioRenderer`；只读打包后的内容/专属段，不解析 ROM |
 | 未来现代后端 | 高分辨率/宽屏渲染、现代音频 | `game-present` | 与保真后端并列，可替换 |
 | `game-data`（已有，改造） | 类型化内容 schema、校验与内存对象（零 I/O） | 无 | 目标态零 NES 概念；NES 命名提取元数据迁入 `pack-tool`；文件读取/解包由 `game-shell-pc` 或 loader 完成后传入不可变内容对象；迁移期按基线只减不增 |
 | `game-platform`（已有） | 平台 trait：时钟/输入源/视频输出/音频输出/存储 | 无 | 不含游戏规则；目标态不含 APU 状态机（`apu.rs` 迁入 `game-audio-apu`） |
-| `pack-tool`（已有） | ROM 内容提取与打包 | `game-data`，以及可选的后端包（如 `game-present-nes`、`game-audio-apu`；按 Cargo 包名显式声明并由 `dependency-direction` 白名单登记） | 唯一常规允许 NES 解析的产品侧工具；写通用容器并调用后端提供的专属段编码/校验 |
-| `game-shell-pc`（已有） | 组装模拟、呈现、后端与平台；窗口与帧节奏 | `game-platform`、`game-sim`、`game-present`、选定后端、`game-data` | 外壳不含游戏规则；后端选择在此完成 |
-| `game-oracle` + `tools`（已有） | 表现层契约测试台、oracle 适配器 | 新内核与后端 | 不属于产品路径；允许 NES 语义映射与地址 |
+| `pack-tool`（已有） | ROM 内容提取与打包 | 仅 `game-data`（**不得依赖任何后端 crate**，dev/build 同样禁止；后端专属段 schema 由后端读取时校验） | 唯一常规允许 NES 解析的产品侧工具；写通用容器与通用 tagged 段；后端专属元数据以 schema id 标注，由读取方按自身模式校验，pack-tool 不调用后端代码 |
+| `game-shell-pc`（已有） | 平台实现：窗口/键盘/帧钟/音频输出/存储 | `game-platform` | 外壳不含游戏规则、不含应用装配与测试适配；后端选择与应用装配不由 shell 负责 |
+| `game-app`（新，2026-12-22 方案） | 应用装配：`SimSession`/`ModernDriver`、Sim→Scene 投影、音频流水线、输入脚本 | `game-platform`、`game-sim`、`game-present`、`game-data`、`game-domain` | 普通应用库；**不依赖任何具体后端（dev-dependencies 同样禁止）**；不得含 NES 地址/禁用标识符（strict 源码扫描）；不是测试适配器 |
+| `game-contract`（新，2026-12-22 方案，组合根） | 表现层契约清单（唯一 schema 实现）、现代观测器、无头采集 runner/二进制 | `game-app`、`game-platform`、`game-shell-pc`、`game-sim`、`game-domain`、`game-data`、`game-present`、`game-present-nes`、`game-audio-apu` | 测试台，不进产品路径；允许 NES 语义/地址；禁止依赖 game-oracle/game-core/game-leaf |
+| `game-pc`（新，2026-12-22 方案，组合根） | 产品入口：窗口/无头/TAS/音频导出，组合 app + 平台实现 + 后端 | `game-app`、`game-platform`、`game-shell-pc`、`game-data`、`game-present`、`game-present-nes`、`game-audio-apu` | 产品 bin；默认构建入口；不暴露 legacy 内核分派 |
+| `game-oracle`（已有，迁移期 legacy 宿主/测试台，组合根） | legacy 宿主、旧核心差分宿主、契约/音频测试适配 | `game-core`（退役前）、`game-leaf`（退役前）、`game-platform`、`game-shell-pc`、`game-contract`（共享 manifest）、`game-sim`、`game-domain`、`game-data`、`game-present`、`game-present-nes`、`game-audio-apu` | 不属于产品路径；允许 NES 语义映射与地址；Task 8 删除整个包，FCEUX harness/参考轨道永久保留 |
 | `game-tools`（已有） | 开发期工具 crate | 按需 | 开发工具边界，允许 NES 概念；不被产品 crate 依赖 |
 | `game-leaf`（已有） | 旧 `game-core` 的小型通用原语 | 无 | 有用原语按需迁入 `game-domain`/`game-sim` 内部模块，其余随旧核心在阶段 4 退役；新 crate 不依赖它 |
 | 旧 `game-core` / `memmap` / `ram_map` / `raw` | 过渡参考实现 | 旧依赖：`game-leaf`、`game-present-nes`、`game-data` | 冻结、不再扩展；这些旧依赖边在阶段 4 随旧核心删除；新 crate 不得依赖旧核心 |
 
-内容加载与后端资产数据流：`pack-tool` 从 ROM 生成版本化内容包——通用内容段由 `game-data` 的 schema 定义；保真后端所需的来源元数据（渲染资源的提取/上传来源、音频提取信息）由对应后端 crate 定义专属 section schema（`game-present-nes`、`game-audio-apu`），`pack-tool` 写通用容器并调用后端提供的专属段编码/校验函数，专属段由后端 crate 的模式校验并读取；`game-data` 只提供容器/校验与通用 schema，不认识 NES 概念。运行时后端只依赖 `game-present` + `game-data`，消费打包后的元数据/专属段，不在运行时解析 ROM。内容包经 loader（`game-shell-pc` 或专用 loader，负责 I/O）读取并校验，构建不可变内容对象后传给 `game-sim`。阶段 1 接线前把该数据流写入 `docs/spec/presentation-contract.md` 或内容 schema 文档。
+内容加载与后端资产数据流：`pack-tool` 只依赖 `game-data`，从 ROM 生成版本化内容包——通用内容段由 `game-data` 的 schema 定义，保真后端所需的来源元数据（渲染资源提取/上传信息、音频提取信息）以**通用 tagged section + schema id** 写入容器（`pack-tool` 不依赖/不调用任何后端 crate，dev/build 依赖同样禁止）。运行时后端（`game-present-nes`/`game-audio-apu`）依赖 `game-present`/`game-data`（音频另允许 `game-domain`），读取对应 tagged 段并按自身 schema 校验；`game-data` 只提供容器/校验与通用 schema，不认识 NES 概念。内容包经 loader（`game-shell-pc` 或专用 loader）读取并校验，构建不可变内容对象后传给 `game-sim`。
 
 ### 3.3 现代架构原则
 
@@ -209,16 +238,16 @@ impl Player {
 
 **扫描面与存量基线**：扫描分两档。
 
-- 新 crate 零命中硬检（引入门禁即生效）：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src` 以及未来新 crate。`game-domain` 当前 `crates/game-domain/src/world.rs` 的 `0xFFFF` 在门禁引入同批改为 `u16::MAX`，不靠白名单跳过。
-- 存量迁移目录（`crates/game-platform/src`、`crates/game-shell/*/src`、`crates/game-data/src`）：引入门禁时把逐条命中指纹（路径 + 命中的标识符或十六进制字面量 + 类别，不含行号）记入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；迁移期门禁要求不得出现基线外的新命中、基线内各类计数不得增加（只减不增）；删除的命中从基线移除，随各目录迁移完成清零并删除其条目后转为零命中硬检。已知待清零项：`game-platform/src/apu.rs` 的 APU 状态机在阶段 2 音频切片前移入 `game-audio-apu`；`game-shell-pc/src/script.rs` 的旧核心脚本桥与预设地址随 shell 切到新内核时删除。
+- 新 crate 零命中硬检（引入门禁即生效）：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src`、`crates/game-app/src` 以及未来新 crate；`game-contract`/`game-pc` 归组合根豁免但依赖矩阵仍机械检查；`game-sim`/`game-app`/`game-domain`/`game-present` 等 strict，`game-platform`/`game-data` 仍属存量迁移目录（走 legacy baseline、只减不增，迁移完成后再转零命中），不列入当前 strict 清单。`game-domain` 当前 `crates/game-domain/src/world.rs` 的 `0xFFFF` 在门禁引入同批改为 `u16::MAX`，不靠白名单跳过。
+- 存量迁移目录（`crates/game-platform/src`、`crates/game-shell/*/src`、`crates/game-data/src`）：引入门禁时把逐条命中指纹（路径 + 命中的标识符或十六进制字面量 + 类别，不含行号）记入 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）；迁移期门禁要求不得出现基线外的新命中、基线内各类计数不得增加（只减不增）；删除的命中从基线移除，随各目录迁移完成清零并删除其条目后转为零命中硬检。已知待清零项：`game-platform/src/apu.rs` 的 APU 状态机在 `shell-layering-reintegration` Task 4 删除（状态机已迁 `game-audio-apu`）；`game-shell-pc/src/script.rs` 旧核心脚本桥与预设地址在 Task 4 迁出/删除。
 
 源码测试模块同样在扫描面内（按代码标识符与数字字面量扫描，注释与字符串不参与）。
 
 - **禁用标识符**（大小写不敏感，按整个标识符或蛇形片段匹配）：`read_ram`、`write_ram`、`read_wram`、`write_wram`、`memmap`、`ram_map`、`oam`、`ppu`、`vram`、`wram`、`nmi`、`bank`、`zero_page`、`zeropage`、`NesImage`、`NesStorage`、`NesMapped`、`Manager`、`apu`、`pulse`、`triangle`、`noise`、`duty_cycle`、`length_counter`。
 - **禁用地址字面量**：十六进制数字字面量落在 NES 内存/设备映射区间即违规——`0x0000–0x07FF`（RAM/零页）、`0x2000–0x2007`（PPU 寄存器）、`0x4000–0x4017`（APU/IO 寄存器）、`0x6000–0xFFFF`（PRG/映射区）；十进制字面量与标准库常量（如 `u16::MAX`、`i16::MAX`）不按地址判定。例外只允许两类：①改写为标准/领域具名常量（如 `u16::MAX`，不得为绕检把地址藏进常量）；②确属非地址用途的领域常量，逐条登记在白名单（按路径、字面量、领域理由、复核提交），新增条目需单独 commit 并写明证据，存量计数只减不增。
 - **白名单**：`data/status/architecture_boundary_allowlist.json`（上述例外条目）；存量条目只减不增（删除即清）；新增条目仅对确属非地址用途的领域常量开放，走独立 commit 写明证据并复核，不计入「只减不增」的存量约束。
-- **豁免面**（不扫描）：`crates/pack-tool/**`、`crates/game-oracle/**`、`crates/game-tools/**`、`tools/**`、保真/现代后端 crate（`game-present-nes`、`game-audio-apu` 及未来后端）、遗留 `game-core/**` 与 `game-leaf/**`。
-- **依赖方向**：由现有阻断门 `dependency-direction` 唯一判定（`architecture-boundary` 不重复判定、不设两套规则）。阶段 1 新建 `game-sim`/`game-present` 的同一批 gate commit 必须更新 `gates/cli.py` 的 `DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`，并修复 `_cargo_manifest_edges` 读取 Cargo.toml 子表（当前解析器只认 `[dependencies]` 表头，漏读 `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]` 这类写法）；阶段 2 新建 `game-audio-apu` 同批登记。目标规则以 §3.2 表为准：新 crate 不得依赖 `game-core`/`game-leaf`/`pack-tool`/任何具体后端；`game-sim` 不得依赖 `game-platform`/`game-present`/后端；渲染/音频后端只依赖 `game-present` 与 `game-data`；`game-platform` 零依赖；同步删除 `DEP_FORBIDDEN` 中与 §3.2 冲突的 `game-present-nes → game-data` 禁止项。未登记 crate 保持阻断（`unknown_crates>0` FAIL）。
+- **豁免面**（不扫描）：`crates/pack-tool/**`、`crates/game-oracle/**`、`crates/game-tools/**`、`tools/**`、保真/现代后端 crate（`game-present-nes`、`game-audio-apu` 及未来后端）、组合根 `game-contract/**` 与 `game-pc/**`、遗留 `game-core/**` 与 `game-leaf/**`。`game-app` 属 strict，不豁免。
+- **依赖方向**：由现有阻断门 `dependency-direction` 唯一判定（`architecture-boundary` 不重复判定、不设两套规则）。阶段 1 新建 `game-sim`/`game-present` 的同一批 gate commit 必须更新 `gates/cli.py` 的 `DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`，并修复 `_cargo_manifest_edges`：由 `cargo metadata` 或同时解析 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]`/`[target.*.dependencies*]` 与 `[dependencies.<name>]` 子表（含 `package=` 别名；当前解析器漏读子表与 target 表）；negative fixture 覆盖 target 依赖、dev/build 依赖、别名绕过；阶段 2 新建 `game-audio-apu` 同批登记。目标规则以 §3.2 表与 `docs/design/shell-layering-reintegration.md` §2.4 的唯一矩阵为准：**组合根只有 `game-contract`/`game-pc`/`game-oracle`** 可依赖 `game-present-nes`/`game-audio-apu`；`game-app` 只依赖 `platform/sim/domain/data/present`（dev-dependencies 同样禁止后端）；`game-oracle` 是唯一可在退役前依赖 `game-core`/`game-leaf` 的 crate，并允许单向依赖 `game-contract`（禁止 `game-contract→game-oracle`）；其他非组合根 crate 不得依赖任何具体后端、`game-core`/`game-leaf`/`pack-tool`/`game-oracle`/`game-contract`/`game-pc`；`game-sim` 不得依赖 `game-platform`/`game-present`/后端；渲染/音频后端依赖 `game-present`/`game-data`（音频后端另允许 `game-domain`）；`game-platform` 零依赖；`game-shell-pc` 只允许 `game-platform`；同步删除 `DEP_FORBIDDEN` 中与 §3.2 冲突的 `game-present-nes → game-data` 禁止项。未登记 crate 保持阻断（`unknown_crates>0` FAIL）；负向门禁测试必须覆盖 dependencies/dev/build/target 依赖、`package=` 别名和组合根/非组合根正反例。`game-app` 源码仍按 strict 目录零命中（不得出现 NES 地址/禁用标识符）。
 - **不可机械判定的整体规则**（全局内存对象、实体自持、跨实体显式传参）在每片独立复核中逐项检查；可机械判定的部分包括：新 crate 的公开接口不得暴露字节数组或绝对地址，类型名不得出现上表禁用项。
 
 ### 3.5 与 `modern-architecture-foundation.md` 的衔接
@@ -255,7 +284,7 @@ impl Player {
 | 流程与叙事 | 标题、密码、Boss、结局、存档进度 | 流程规格、整片 TAS |
 | 音频 | 声音事件与完整 APU 语义、保真音频后端（能出声） | 声音规格、事件级触发时序对拍、人听 |
 
-每片完成判据：场景 T2 全绿 + 相关 T1 片段可通 + 退役账本登记（旧实现对应项标为仅交叉参考、不再扩展）+ 独立复核 pass；删除以依赖分析为准，不能独立删除的部分留给阶段 4。阶段 2 出口：新内核成为 `game-shell-pc` 默认路径；TAS any% 整片（`eien86-6725M`）走到结局、用户看录像确认；表现层契约场景集全覆盖（100% 整片按 fm2 自检缺口处理，见 §2.4）。此时「先用测试手段对齐表现层」达成，阶段 3 才进入现代化改造。
+每片完成判据：场景 T2 全绿 + 相关 T1 片段可通 + 退役账本登记（旧实现对应项标为仅交叉参考、不再扩展）+ 独立复核 pass；删除以依赖分析为准，不能独立删除的部分留给阶段 4。阶段 2 出口（按用户 m52972/m53212/m53637 授权修订，2026-12-22）：Lord Tom 100% TAS（`movies/lordtom-metroid-100p.fm2`/inputlog，FCEUX 原生可到结局）经新内核到结局并与 FCEUX 事件/结局读数对照通过；用户看录屏确认；35 个 T2 场景全绿/既有偏差登记（总清单 36=35 T2+1 T1）；100% fm2 自检含 P1+P2+cmd；产品默认入口切到 `game-pc`；独立出口复核 pass 与退役账本更新。any% `eien86-6725M` 仍不到结局，保留为已知非通关 fixture，不再作为阶段 2 出口判据。该出口修订已记录并已同步开发计划/计划/账本（2026-12-22）。
 
 ### 阶段 3 · 玩家可感知的现代化改造
 
