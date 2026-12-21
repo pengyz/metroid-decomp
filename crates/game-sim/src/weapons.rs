@@ -90,6 +90,8 @@ pub struct WeaponSystem {
     pub missile_mode: bool,
     /// 长束能力镜像（旧 `CheckBulletStat` 读 `SamusGear & LONG_BEAM`；`fire`/`Sim` 同步）。
     pub long_beam: bool,
+    /// 本帧待消费的玩法音效（语义 ID）。
+    pub pending_sfx: Vec<game_domain::sound::SfxId>,
     /// 武器更新的内部帧计数（旧 `FrameCount`；`update_projectiles` 开头递增，用于炸弹奇偶帧）。
     frame_count: u32,
 }
@@ -111,6 +113,7 @@ impl WeaponSystem {
             tourian_hits: Vec::new(),
             missile_mode: false,
             long_beam: false,
+            pending_sfx: Vec::new(),
             frame_count: 0,
         }
     }
@@ -126,11 +129,17 @@ impl WeaponSystem {
         self.update_projectiles_for_area(layout, 0);
     }
 
+    /// 取走本帧累积的玩法音效请求。
+    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+        std::mem::take(&mut self.pending_sfx)
+    }
+
     /// 推进一帧所有投射物（按区域区分可炸瓦/Tourian 实瓦规则：区域 3 为 Tourian）。
     pub fn update_projectiles_for_area(&mut self, layout: &RoomLayout, area: u8) {
         self.frame_count = self.frame_count.wrapping_add(1);
         self.door_hits.clear();
         self.tourian_hits.clear();
+        self.pending_sfx.clear();
         for slot in 0..PROJECTILE_SLOTS {
             let mut projectile = self.projectiles[slot];
             self.update_one(&mut projectile, layout, area);
@@ -443,6 +452,7 @@ impl WeaponSystem {
             }
             if projectile.die_delay == 0 {
                 projectile.state = ProjectileState::BombExplode;
+                self.pending_sfx.push(game_domain::sound::SfxId::BombExplode);
             }
         }
     }
@@ -1280,6 +1290,10 @@ mod tests {
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::BombExplode);
         assert_eq!(weapons.projectiles[0].die_delay, 0);
+        assert_eq!(
+            weapons.take_pending_sfx(),
+            vec![game_domain::sound::SfxId::BombExplode]
+        );
     }
 
     #[test]

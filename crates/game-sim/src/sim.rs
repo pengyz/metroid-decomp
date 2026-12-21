@@ -31,7 +31,8 @@ use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
 use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
-use crate::sound::{SoundEngine, SoundFrame, SoundRequest};
+use crate::sound::{SoundEngine, SoundFrame, SoundRequest, SfxId};
+use crate::sound::sfx::request_slot;
 use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::tourian::{
     TourianContext, TourianSystem, END_TIMER_INACTIVE_HIGH, MOTHER_BRAIN_CONTACT_DAMAGE, TOURIAN_AREA,
@@ -177,7 +178,38 @@ pub struct Sim {
     sound_frame: Option<SoundFrame>,
 }
 
+/// 将玩家语义事件映射为 SFX（S6 Task5：触发映射集中于此，不写寄存器）。
+fn player_event_sfx(event: PlayerEvent, abilities: AbilitySet) -> Vec<SfxId> {
+    let mut out = Vec::new();
+    match event {
+        // 跳跃音效由 `Player::take_jump_sound()` 提供（站立/跑跳/上指跳都触发；
+        // 旧 `SamusJump` 事件本身只覆盖站立跳，契约不变）。
+        PlayerEvent::Jumped => {}
+        PlayerEvent::BeamFired => {
+            // 旧 samus_fire：Wave 先置 SQ1 bit0，Ice 后置 bit4；scan_sound_flags 从 MSB
+            // 扫描，因此同时持有时先播 IceBeam，其次 Wave，再次 Long/Short。
+            let id = if abilities.has(AbilitySet::ICE_BEAM) {
+                SfxId::IceBeam
+            } else if abilities.has(AbilitySet::WAVE_BEAM) {
+                SfxId::WaveBeam
+            } else if abilities.has(AbilitySet::LONG_BEAM) {
+                SfxId::LongRangeShot
+            } else {
+                SfxId::ShortRangeShot
+            };
+            out.push(id);
+        }
+        PlayerEvent::MissileFired => out.push(SfxId::MissileLaunch),
+        PlayerEvent::BombPlaced => out.push(SfxId::BombLaunch1),
+        PlayerEvent::Damaged { .. } => out.push(SfxId::SamusHit),
+        PlayerEvent::Died => out.push(SfxId::SamusDie),
+        PlayerEvent::Shot => {}
+    }
+    out
+}
+
 impl Sim {
+
     /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
     pub fn new() -> Option<Self> {
         let mut world = WorldState::new();
@@ -643,6 +675,12 @@ impl Sim {
         self.sound.submit(request);
     }
 
+    /// 以语义 ID 提交一次 SFX 初始化请求。
+    fn submit_sfx(&mut self, id: SfxId) {
+        let (channel, _) = request_slot(id);
+        self.submit_sound(SoundRequest::SfxInit { channel, id });
+    }
+
     /// 清空声音引擎与最近一帧输出（新游戏/密码恢复/模式切换）。
     fn reset_sound(&mut self) {
         self.sound = SoundEngine::new();
@@ -652,6 +690,7 @@ impl Sim {
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let events = self.tick_world(input);
+        self.sound.beam_flags = self.weapons.has_beam_sfx;
         let frame = self.sound.tick(self.tick_count as u8);
         self.sound_frame = Some(frame);
         events
@@ -660,6 +699,8 @@ impl Sim {
     fn tick_world(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
+        let mut frame_sfx: Vec<SfxId> = Vec::new();
+        let mut frame_silence = false;
         let frame_item_history_before = self.item_history.len();
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
@@ -866,6 +907,7 @@ impl Sim {
                 .as_ref()
                 .is_some_and(|player| player.action.is_dead_like());
             self.update_enemy_phase();
+            frame_sfx.extend(self.enemies.take_pending_sfx());
             if let Some(player) = self.player.as_ref() {
                 if health_before != Some(player.health) {
                     push_event(
@@ -887,6 +929,7 @@ impl Sim {
         self.weapons
             .update_projectiles_for_area(&self.room.layout, self.world.area.raw());
         self.apply_tourian_weapon_hits();
+        frame_sfx.extend(self.weapons.take_pending_sfx());
         // 相位②：旧 `UpdateBullet_CollisionWithBG` 在本帧投射物更新中当帧写完门槽
         // `isHit`（prg7_engine.asm:4518/8240/8287）；相位⑫的 UpdateAllDoors 同帧消费它。
         if !self.weapons.door_hits.is_empty() {
@@ -965,7 +1008,9 @@ impl Sim {
                         self.nar_active = true;
                         self.pending_mode_switch = true;
                     }
-                    FlowOutcome::PasswordRejected => {}
+                    FlowOutcome::PasswordRejected => {
+                        frame_sfx.push(SfxId::IncorrectPasswordLead1);
+                    }
                     FlowOutcome::RequestPassword => {
                         let data = self.progress_password_data();
                         let seed = self.next_password_seed();
@@ -1060,6 +1105,7 @@ impl Sim {
                 }
                 player.set_scroll_state(scroll);
                 let was_entering = player.action == PlayerAction::EnteringDoor;
+                let action_before = player.action;
                 let player_tick = player.tick_with_other_layout(
                     &intent,
                     &self.room.layout,
@@ -1072,6 +1118,40 @@ impl Sim {
                 }
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
+                }
+                // S6 Task5：把玩家动作/武器语义事件映射为 SFX 请求（不改变玩法分支）。
+                for event in &player_events {
+                    frame_sfx.extend(player_event_sfx(*event, player.abilities));
+                }
+                if player.take_jump_sound() {
+                    // 旧 SetSamusJump：仅 Running 状态（跑跳，status=1）先播 ScrewAttack；
+                    // 站立跳 status=sa_Jump、UP+JUMP status=sa_PntJump 均跳过。
+                    if action_before == PlayerAction::Running
+                        && player.abilities.has(AbilitySet::SCREW_ATTACK)
+                    {
+                        frame_sfx.push(SfxId::ScrewAttack);
+                    }
+                    frame_sfx.push(SfxId::SamusJump);
+                }
+                // 旧 SetSamusRoll：进入滚动动作的边沿。
+                if action_before != PlayerAction::Rolling
+                    && player.action == PlayerAction::Rolling
+                {
+                    frame_sfx.push(SfxId::SamusBall);
+                }
+                // 旧 WalkSoundDelay 在 Player::tick_running_ground 按 SamusRun 帧序
+                // （动画切换 early-return 跳过、停步帧先递减、转身 SetSamusRun 重载9）触发。
+                if player.take_walk_sound() {
+                    frame_sfx.push(SfxId::SamusWalk);
+                }
+                // 旧 SetSamusStand：SamusAccelX==0 时（落地/起身等路径）播 SamusWalk。
+                if player.take_footstep() {
+                    frame_sfx.push(SfxId::SamusWalk);
+                }
+                // 旧 CheckHealthBeep：BCD 能量低位 (<0x70 且高位 0/1) 即 <170，
+                // 每 16 帧 Beep；死亡分支同样触发（无死亡排除）。
+                if player.health.energy < 170 && self.tick_count & 15 == 0 {
+                    frame_sfx.push(SfxId::Beep);
                 }
                 // ④ AreaRoutine：Tourian 区域每帧推进 Cannon/MotherBrain/EndTimer/Zebetite/Rinka；
                 // 同时处理 MotherBrain 接触伤害与逃逸无敌/剧情死亡。
@@ -1094,6 +1174,11 @@ impl Sim {
                             },
                         );
                         for event in touch_events {
+                            match event {
+                                PlayerEvent::Damaged { .. } => frame_sfx.push(SfxId::SamusHit),
+                                PlayerEvent::Died => frame_sfx.push(SfxId::SamusDie),
+                                _ => {}
+                            }
                             push_event(&mut events, map_player_event(event));
                         }
                     }
@@ -1109,6 +1194,10 @@ impl Sim {
                             check_cannon_online: true,
                         },
                     );
+                    frame_sfx.extend(self.tourian.take_pending_sfx());
+                    if self.tourian.take_pending_silence() {
+                        frame_silence = true;
+                    }
                     if self.tourian.take_exit_door_spawn_request() {
                         let door_page = self.tourian.mother_brain_page;
                         let map_x = self.world.viewport.map_x;
@@ -1162,6 +1251,7 @@ impl Sim {
                 let entry_status = self.doors.entry_status();
                 let bridge_before = self.progress.bridge_spawned();
                 self.statues.update_all(&mut self.progress, entry_status);
+                frame_sfx.extend(self.statues.take_pending_sfx());
                 if !bridge_before && self.progress.bridge_spawned() {
                     self.room.apply_bridge();
                 }
@@ -1195,6 +1285,7 @@ impl Sim {
                     if let Err(error) = enemies::mellow::update_mellows(&mut self.enemies, &ctx) {
                         panic!("阶段3 Mellow 相位失败: {error:?}");
                     }
+                    frame_sfx.extend(self.enemies.take_pending_sfx());
                     if let Err(error) =
                         enemies::projectile::update_enemy_projectiles(&mut self.enemies, &ctx)
                     {
@@ -1206,6 +1297,11 @@ impl Sim {
                         player,
                     );
                     for event in skree_events {
+                        // 旧 Skree 命中：非致命不播 SamusHit（CheckHealthStatus `$73` 条件），
+                        // 致死在 SubtractHealth 血量归零路径播 SamusDie。
+                        if matches!(event, PlayerEvent::Died) {
+                            frame_sfx.push(SfxId::SamusDie);
+                        }
                         push_event(&mut events, map_player_event(event));
                     }
                 }
@@ -1226,6 +1322,7 @@ impl Sim {
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
+                frame_sfx.extend(self.doors.take_pending_sfx());
                 for item in self.doors.take_opened_history() {
                     self.item_history.push(item);
                 }
@@ -1268,6 +1365,11 @@ impl Sim {
                         panic!("阶段3碰撞相位失败: {error:?}");
                     }
                     for event in collision_events {
+                        match event {
+                            GameEvent::PlayerDamaged { .. } => frame_sfx.push(SfxId::SamusHit),
+                            GameEvent::PlayerDied => frame_sfx.push(SfxId::SamusDie),
+                            _ => {}
+                        }
                         push_event(&mut events, event);
                     }
                 }
@@ -1312,13 +1414,16 @@ impl Sim {
                 // ⑱ PowerUps：可见/触碰判定与拾取授予（旧 UpdateAllPowerUps 顺序）。
                 {
                     let scroll_state = player.scroll_state().clone();
-                    let _picked = self.power_ups.update(
+                    let picked = self.power_ups.update(
                         &self.room,
                         scroll_state.viewport,
                         scroll_state.runtime.display_page,
                         player,
                         &mut self.item_history,
                     );
+                    // 旧静态 PowerUp 拾取不播 Energy/MissilePickup（那是敌人掉落
+                    // `UpdateEnemy_Pickup` 的音效）；Task6 才接 PowerUpMusic。
+                    let _ = picked;
                     // PowerUpDelayFlag/MiniBossKillDelayFlag 在 GameEngine 尾部消费并进入
                     // WaitTimer（Task3）；这里不即时清除。
                     if self.item_history.len() > frame_item_history_before {
@@ -1371,6 +1476,13 @@ impl Sim {
             update_samus_age(&mut self.samus_age, self.tick_count as u8, true);
         }
 
+        // ④ 玩法音效请求在音效引擎 tick 前提交。
+        for id in frame_sfx {
+            self.submit_sfx(id);
+        }
+        if frame_silence {
+            self.submit_sound(SoundRequest::Silence(true));
+        }
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
         self.rng.step();
         self.prev_held = held;
@@ -2075,6 +2187,14 @@ mod tests {
 
     fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
         sim.tick(&InputFrame { held, player2: Buttons::none() })
+    }
+
+    fn active_sfx_ids(sim: &Sim) -> Vec<SfxId> {
+        sim.sound
+            .slot_ids
+            .iter()
+            .flat_map(|slots| slots.iter().flatten().copied())
+            .collect()
     }
 
     fn item_id_from_data(index: usize) -> game_domain::ItemId {
@@ -4419,5 +4539,388 @@ mod tests {
         let events = tick_with(&mut sim, Buttons::none());
         assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
         assert_eq!(sim.title_routine(), 26);
+    }
+
+    #[test]
+    fn task5_player_event_sfx_mapping_covers_beams_and_survival() {
+        use crate::sound::SfxId;
+        let none = AbilitySet::empty();
+        assert!(player_event_sfx(PlayerEvent::Jumped, none).is_empty());
+        assert!(
+            player_event_sfx(PlayerEvent::Jumped, AbilitySet::SCREW_ATTACK).is_empty()
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::BeamFired, none),
+            vec![SfxId::ShortRangeShot]
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::BeamFired, AbilitySet::LONG_BEAM),
+            vec![SfxId::LongRangeShot]
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::BeamFired, AbilitySet::ICE_BEAM),
+            vec![SfxId::IceBeam]
+        );
+        assert_eq!(
+            player_event_sfx(
+                PlayerEvent::BeamFired,
+                AbilitySet::WAVE_BEAM.union(AbilitySet::ICE_BEAM)
+            ),
+            vec![SfxId::IceBeam]
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::MissileFired, none),
+            vec![SfxId::MissileLaunch]
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::BombPlaced, none),
+            vec![SfxId::BombLaunch1]
+        );
+        assert_eq!(
+            player_event_sfx(
+                PlayerEvent::Damaged {
+                    health: game_domain::player::Health { energy: 1 }
+                },
+                none
+            ),
+            vec![SfxId::SamusHit]
+        );
+        assert_eq!(
+            player_event_sfx(PlayerEvent::Died, none),
+            vec![SfxId::SamusDie]
+        );
+        assert!(player_event_sfx(PlayerEvent::Shot, none).is_empty());
+    }
+
+    #[test]
+    fn task5_player_jump_shoot_and_walk_route_semantic_sfx() {
+        let mut sim = ready_game_sim();
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(events.contains(&GameEvent::PlayerJumped));
+        assert!(active_sfx_ids(&sim).contains(&SfxId::SamusJump));
+
+        let mut sim = ready_game_sim();
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(events.iter().any(|event| matches!(event, GameEvent::PlayerBeamFired)));
+        assert!(active_sfx_ids(&sim).contains(&SfxId::ShortRangeShot));
+
+        let mut sim = ready_game_sim();
+        let mut walk_fired = false;
+        for _ in 0..32 {
+            tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+            if active_sfx_ids(&sim).contains(&SfxId::SamusWalk) {
+                walk_fired = true;
+                break;
+            }
+        }
+        assert!(walk_fired, "Running 应触发 SamusWalk 节拍");
+    }
+
+    #[test]
+    fn task5_running_turn_reloads_walk_delay_and_landing_plays_footstep() {
+        let mut sim = ready_game_sim();
+        for _ in 0..8 {
+            tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        assert_eq!(sim.player().expect("玩家").action, PlayerAction::Running);
+        tick_with(
+            &mut sim,
+            Buttons {
+                left: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(
+            sim.player().expect("玩家").walk_sound_delay(),
+            9,
+            "Running 中转身 SetSamusRun 应重载延迟 9"
+        );
+
+        let mut sim = ready_game_sim();
+        tick_with(
+            &mut sim,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        let mut landed = false;
+        let mut footstep = false;
+        for _ in 0..120 {
+            tick_with(&mut sim, Buttons::none());
+            if sim.player().expect("玩家").action == PlayerAction::Standing {
+                landed = true;
+                footstep = active_sfx_ids(&sim).contains(&SfxId::SamusWalk);
+                break;
+            }
+        }
+        assert!(landed);
+        assert!(footstep, "落地 SetSamusStand 应触发 SamusWalk 脚步音");
+    }
+
+    #[test]
+    fn task5_running_jump_plays_screw_attack_but_standing_jump_does_not() {
+        let mut sim = ready_game_sim();
+        sim.player_mut().expect("玩家").abilities = sim
+            .player()
+            .expect("玩家")
+            .abilities
+            .with(AbilitySet::SCREW_ATTACK);
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(events.contains(&GameEvent::PlayerJumped));
+        let active = active_sfx_ids(&sim);
+        assert!(active.contains(&SfxId::SamusJump));
+        assert!(
+            !active.contains(&SfxId::ScrewAttack),
+            "站立跳 status=sa_Jump 不满足旧 status==sa_Run 条件"
+        );
+
+        let mut sim = ready_game_sim();
+        sim.player_mut().expect("玩家").abilities = sim
+            .player()
+            .expect("玩家")
+            .abilities
+            .with(AbilitySet::SCREW_ATTACK);
+        for _ in 0..10 {
+            tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        assert_eq!(sim.player().expect("玩家").action, PlayerAction::Running);
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                right: true,
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        let active = active_sfx_ids(&sim);
+        assert!(active.contains(&SfxId::ScrewAttack));
+        assert!(active.contains(&SfxId::SamusJump));
+    }
+
+    #[test]
+    fn task5_up_jump_plays_jump_but_not_screw_attack() {
+        let mut sim = ready_game_sim();
+        sim.player_mut().expect("玩家").abilities = sim
+            .player()
+            .expect("玩家")
+            .abilities
+            .with(AbilitySet::SCREW_ATTACK);
+        tick_with(
+            &mut sim,
+            Buttons {
+                up: true,
+                ..Buttons::none()
+            },
+        );
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                up: true,
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        let active = active_sfx_ids(&sim);
+        assert!(active.contains(&SfxId::SamusJump));
+        assert!(!active.contains(&SfxId::ScrewAttack), "UP+JUMP status=sa_PntJump 跳过 ScrewAttack");
+    }
+
+    #[test]
+    fn task5_running_jump_landing_with_direction_plays_walk_footstep() {
+        let mut sim = ready_game_sim();
+        for _ in 0..10 {
+            tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+        }
+        tick_with(
+            &mut sim,
+            Buttons {
+                right: true,
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        let mut saw_air = false;
+        let mut landed_with_sound = false;
+        for _ in 0..240 {
+            let was_air = !sim.player().expect("玩家").vertical_accel_zero();
+            if was_air {
+                saw_air = true;
+            }
+            tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+            if saw_air && was_air && sim.player().expect("玩家").vertical_accel_zero() {
+                landed_with_sound = active_sfx_ids(&sim).contains(&SfxId::SamusWalk);
+                break;
+            }
+        }
+        assert!(landed_with_sound, "跑跳带方向落地应无条件播 SamusWalk");
+    }
+
+    #[test]
+    fn task5_skree_lethal_hit_plays_samus_die_sfx() {
+        let mut sim = ready_game_sim();
+        {
+            let player = sim.player_mut().expect("玩家");
+            player.health.energy = 40;
+            player.invulnerable_frames = 0;
+        }
+        let px = sim.player().expect("玩家").position.x as u8;
+        let py = sim.player().expect("玩家").position.y as u8;
+        // 槽 0 速度 (-5,0)，从 x+5 移动到 x 与玩家重叠。
+        sim.enemies.skree_projectiles[0] = crate::enemies::state::SkreeProjectileSlot {
+            die_delay: 2,
+            y: py,
+            x: px.wrapping_add(5),
+            name_table_page: 0,
+        };
+        tick_with(&mut sim, Buttons::none());
+        assert!(sim.player().expect("玩家").action.is_dead_like());
+        let active = active_sfx_ids(&sim);
+        assert!(active.contains(&SfxId::SamusDie));
+        assert!(!active.contains(&SfxId::SamusHit), "致死 Skree 只播 SamusDie，不播 SamusHit");
+    }
+
+    #[test]
+    fn task5_low_health_beep_fires_on_sixteen_frame_grid() {
+        // 旧 CheckHealthBeep：BCD 能量 < 170（0x0170）；169 触发，170 不触发。
+        let mut sim = ready_game_sim();
+        sim.player_mut().expect("玩家").health.energy = 169;
+        let mut beep = false;
+        for _ in 0..20 {
+            tick_with(&mut sim, Buttons::none());
+            if active_sfx_ids(&sim).contains(&SfxId::Beep) {
+                beep = true;
+                break;
+            }
+        }
+        assert!(beep, "169 能量应在 16 帧网格触发 Beep");
+
+        let mut sim = ready_game_sim();
+        sim.player_mut().expect("玩家").health.energy = 170;
+        let mut beep = false;
+        for _ in 0..20 {
+            tick_with(&mut sim, Buttons::none());
+            if active_sfx_ids(&sim).contains(&SfxId::Beep) {
+                beep = true;
+                break;
+            }
+        }
+        assert!(!beep, "170 能量不应触发 Beep");
+    }
+
+    #[test]
+    fn task5_static_tank_pickup_does_not_play_drop_pickup_sfx() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.room_load_window = None;
+        let row = (24u8 & 248) >> 3;
+        let column = 24u8 >> 3;
+        let cell = usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
+        sim.room.layout.cells[cell].passable = true;
+        let mut player = Player::new_ready();
+        player.position = Position { x: 24, y: 24 };
+        sim.player = Some(player);
+        let name_table = (sim.world.scroll.display_page ^ sim.world.viewport.direction.code()) & 1;
+        sim.power_ups = PickupSystem::new();
+        let records = [
+            crate::room::RoomPowerUpRecord {
+                kind: ItemKind::EnergyTank,
+                map_x: sim.world.viewport.map_x,
+                map_y: sim.world.viewport.map_y,
+                x: 24,
+                y: 24,
+            },
+            crate::room::RoomPowerUpRecord {
+                kind: ItemKind::MissileTank,
+                map_x: sim.world.viewport.map_x,
+                map_y: sim.world.viewport.map_y,
+                x: 24,
+                y: 24,
+            },
+        ];
+        sim.power_ups.spawn_for_entry(
+            &records,
+            sim.world.viewport.map_x,
+            sim.world.viewport.map_y,
+            name_table,
+            &sim.item_history,
+        );
+        let events = tick_with(&mut sim, Buttons::none());
+        assert!(events.iter().any(|event| matches!(event, GameEvent::ItemCollected { total: 2 })));
+        let active = active_sfx_ids(&sim);
+        assert!(!active.contains(&SfxId::EnergyPickup));
+        assert!(!active.contains(&SfxId::MissilePickup));
+    }
+
+    #[test]
+    fn task5_password_rejected_queues_incorrect_password_sfx() {
+        let mut sim = require_sim();
+        sim.mode = Mode::Title;
+        sim.flow.set_service_phase(TitlePhase::EnterPassword);
+        let mut chars = [0u8; 24];
+        chars[0] = 1;
+        sim.flow.set_password_chars(PasswordChars::new(chars));
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+        );
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert!(
+            active_sfx_ids(&sim).contains(&SfxId::IncorrectPasswordLead1),
+            "密码拒绝应提交 IncorrectPassword 请求"
+        );
     }
 }

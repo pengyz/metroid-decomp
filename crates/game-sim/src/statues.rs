@@ -38,6 +38,7 @@ pub struct StatueSystem {
     room_status: u8,
     hi: u8,
     slots: Vec<StatueSlot>,
+    pending_sfx: Vec<game_domain::sound::SfxId>,
 }
 
 impl StatueSystem {
@@ -107,6 +108,11 @@ impl StatueSystem {
                 });
             }
         }
+    }
+
+    /// 取走本帧累积的玩法音效请求。
+    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+        std::mem::take(&mut self.pending_sfx)
     }
 
     /// 玩家投射物命中雕像：`(tile_column >> 3) & 1` 选 Kraid/Ridley。
@@ -182,6 +188,8 @@ impl StatueSystem {
             && slot.raise_state == 1
             && slot.is_hit != 0
         {
+            self.pending_sfx
+                .push(game_domain::sound::SfxId::StatueRaise);
             slot.y = slot.y.wrapping_sub(1);
         }
         slot.is_hit = 0;
@@ -310,6 +318,11 @@ mod tests {
         assert_eq!(progress.kraid_status(), 129);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().y, 80);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().is_hit, 0);
+        assert!(
+            system
+                .take_pending_sfx()
+                .contains(&game_domain::sound::SfxId::StatueRaise)
+        );
     }
 
     #[test]

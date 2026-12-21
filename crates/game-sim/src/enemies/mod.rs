@@ -24,7 +24,7 @@ pub mod state;
 pub mod swooper;
 pub mod visibility;
 
-use game_domain::{ScrollDirection, StatueKind};
+use game_domain::{sound::SfxId, ScrollDirection, StatueKind};
 
 use crate::player::Player;
 
@@ -106,6 +106,8 @@ pub struct EnemyPool {
     pub boss_defeated: [bool; 2],
     /// Boss 手部弹体发射计数器。
     pub boss_counters: BossCounters,
+    /// 本帧待消费的玩法音效（语义 ID，不含硬件细节）。
+    pub pending_sfx: Vec<SfxId>,
 }
 
 impl Default for EnemyPool {
@@ -115,6 +117,11 @@ impl Default for EnemyPool {
 }
 
 impl EnemyPool {
+    /// 取走本帧累积的玩法音效请求。
+    pub fn take_pending_sfx(&mut self) -> Vec<SfxId> {
+        std::mem::take(&mut self.pending_sfx)
+    }
+
     /// 空池。
     #[must_use]
     pub fn new() -> Self {
@@ -142,6 +149,7 @@ impl EnemyPool {
             mini_boss_kill_delay: 0,
             boss_defeated: [false; 2],
             boss_counters: BossCounters::default(),
+            pending_sfx: Vec::new(),
         }
     }
 

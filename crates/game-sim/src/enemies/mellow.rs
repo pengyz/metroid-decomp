@@ -137,7 +137,7 @@ fn update_mellow(
     slot_id: u8,
     random: &mut u8,
     ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+) -> Result<bool, EnemyRunError> {
     match slot.status {
         0 => {}
         1 => {
@@ -151,11 +151,13 @@ fn update_mellow(
         }
         3 => {
             slot.status = 0;
+            let _ = area;
+            return Ok(true);
         }
         other => return Err(EnemyRunError::InvalidType(other)),
     }
     let _ = area;
-    Ok(())
+    Ok(false)
 }
 
 /// `UpdateAllMellows 07:FC65`：handler 决定本帧是否处理 4 个 Mellow 槽。
@@ -175,7 +177,7 @@ pub fn update_mellows(
     let mut random = ctx.rng.random_number_1;
     for slot_id in (0..MELLOW_SLOT_COUNT).rev() {
         let (mellows, handler) = (&mut pool.mellows, &mut pool.mellow_handler);
-        update_mellow(
+        let exploded = update_mellow(
             ctx.area,
             &mut mellows[slot_id],
             handler,
@@ -183,6 +185,9 @@ pub fn update_mellows(
             &mut random,
             ctx,
         )?;
+        if exploded {
+            pool.pending_sfx.push(game_domain::sound::SfxId::EnemyHit);
+        }
         mellows[slot_id].is_hit &= 248;
     }
     Ok(())
@@ -312,6 +317,19 @@ mod tests {
         pool.mellows[0].is_hit = 0;
         update_mellows(&mut pool, &ctx).unwrap();
         assert_eq!(pool.mellows[0].status, 0);
+    }
+
+    #[test]
+    fn task5_mellow_explode_queues_enemy_hit_sfx() {
+        let _ = assets::ensure_ready();
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng, 200, 100);
+        let mut pool = active_pool(0);
+        pool.mellows[0].status = 3;
+        update_mellows(&mut pool, &ctx).unwrap();
+        assert_eq!(pool.mellows[0].status, 0);
+        assert!(pool.take_pending_sfx().contains(&game_domain::sound::SfxId::EnemyHit));
     }
 
     #[test]

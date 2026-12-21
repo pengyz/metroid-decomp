@@ -2,6 +2,7 @@
 //! ForceSpeed、距离阈值、激活与公共三入口。
 
 use game_data::assets;
+use game_domain::sound::SfxId;
 
 use super::ai::{run_ai, AiOutcome, AiTail};
 use super::animation::{
@@ -425,6 +426,11 @@ pub fn react_to_player_projectile(
         return Ok(());
     }
     if pool.enemies[slot_id].health == 255 {
+        pool.pending_sfx.push(if metroid {
+            SfxId::MetroidHit
+        } else {
+            SfxId::Metal
+        });
         if !metroid {
             let slot = &mut pool.enemies[slot_id];
             slot.is_hit = 0;
@@ -432,7 +438,20 @@ pub fn react_to_player_projectile(
         }
         return Ok(());
     }
+    // 旧 `EnemyReactToSamusProjectile@notFreezingProjectile`：先播受击音效；
+    // Metroid 非导弹 / 非 Metroid 被导弹或螺旋秒杀都保留这次受击音。
+    let hurt_sfx = if miniboss {
+        SfxId::BossHitLead1
+    } else {
+        match assets::rom_table_968b(area_rom_window(area), enemy_type) & 12 {
+            0 | 4 => SfxId::EnemyHit,
+            8 => SfxId::BigEnemyHit,
+            _ => SfxId::MetroidHit,
+        }
+    };
+    pool.pending_sfx.push(hurt_sfx);
     if metroid && weapon_action != WEAPON_ACTION_MISSILE {
+        pool.pending_sfx.push(SfxId::MetroidHit);
         return Ok(());
     }
     {
@@ -498,6 +517,7 @@ fn run_ai_for_slot(
             metroid_latch,
             metroid_on_samus,
             boss_counters,
+            pending_sfx,
             ..
         } = pool;
         run_ai(
@@ -512,6 +532,7 @@ fn run_ai_for_slot(
             metroid_on_samus,
             player,
             boss_counters,
+            pending_sfx,
         )
     };
     match outcome {
@@ -635,15 +656,15 @@ fn try_becoming_active(
     area: u8,
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+) -> Result<bool, EnemyRunError> {
     let new_delay = slot.delay.wrapping_sub(1);
     slot.delay = new_delay;
     if new_delay != 0 {
-        return Ok(());
+        return Ok(false);
     }
     if !slot.behavior.activation_allowed {
         slot.delay = slot.delay.wrapping_add(1);
-        return Ok(());
+        return Ok(false);
     }
     slot.status = 2;
     init_active_anim_index(area, slot, false);
@@ -701,7 +722,7 @@ fn try_becoming_active(
         }
     }
     slot.behavior.rest_requested = false;
-    Ok(())
+    Ok(true)
 }
 
 fn remove_if_in_lava(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) {
@@ -725,6 +746,7 @@ pub fn update_slot(
     match pre_ai_status {
         0 => Ok(()),
         1 => {
+            let mut pipe_activated = false;
             {
                 let slot = &mut pool.enemies[slot_id];
                 if !slot.behavior.half_rate_skip {
@@ -736,9 +758,12 @@ pub fn update_slot(
                     init_resting_anim_index(area, slot);
                     update_contact_response(area, slot);
                     if slot.delay != 0 {
-                        try_becoming_active(area, slot, ctx)?;
+                        pipe_activated = try_becoming_active(area, slot, ctx)?;
                     }
                 }
+            }
+            if pipe_activated && pool.enemies[slot_id].enemy_type & 15 == 7 {
+                pool.pending_sfx.push(SfxId::OutOfPipe);
             }
             react_to_player_projectile(pool, slot_id, ctx, player)?;
             let outcome = run_ai_for_slot(pool, slot_id, ctx, pre_ai_status, player)?;
@@ -791,11 +816,18 @@ pub fn update_slot(
             if pool.enemies[slot_id].is_hit & 36 != 0 {
                 // `UpdateEnemy_Pickup 07:F483`：碰触时先 RemoveEnemy 再按 animFrame/type 结算；
                 // 直接返回，不再走公共尾件（is_hit 留在已被移除的槽上）。
-                let slot = &mut pool.enemies[slot_id];
-                let frame = slot.anim_frame;
-                let enemy_type = slot.enemy_type;
-                slot.status = 0;
+                let (frame, enemy_type) = {
+                    let slot = &mut pool.enemies[slot_id];
+                    slot.status = 0;
+                    (slot.anim_frame, slot.enemy_type)
+                };
                 settle_pickup_reward(frame, enemy_type, player);
+                // 旧 UpdateEnemy_Pickup：帧 128 播 MissilePickup，其他掉落播 EnergyPickup。
+                pool.pending_sfx.push(if frame == 128 {
+                    SfxId::MissilePickup
+                } else {
+                    SfxId::EnergyPickup
+                });
                 return Ok(());
             }
             if ctx.frame_count & 3 == 0 {
@@ -1963,5 +1995,107 @@ mod tests {
         assert_eq!(pool.enemies[0].status, STATUS_PICKUP);
         assert_eq!(pool.enemies[0].anim_frame, 129);
         assert_eq!(pool.enemies[0].state_timer, 96);
+    }
+
+    #[test]
+    fn task5_react_classifies_metal_boss_and_normal_hit_sfx() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        task6_slot(&mut pool, 0, 2, ty, 255);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.take_pending_sfx(), vec![SfxId::Metal]);
+
+        task6_slot(&mut pool, 0, 2, ty, 10);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        pool.enemies[0].special_attributes = 64;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert!(pool.take_pending_sfx().contains(&SfxId::BossHitLead1));
+
+        task6_slot(&mut pool, 0, 2, ty, 5);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        pool.enemies[0].special_attributes = 0;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        let expected = match assets::rom_table_968b(area_rom_window(2), ty) & 12 {
+            0 | 4 => SfxId::EnemyHit,
+            8 => SfxId::BigEnemyHit,
+            _ => SfxId::MetroidHit,
+        };
+        assert_eq!(pool.take_pending_sfx(), vec![expected]);
+
+        // Missile/Screw 秒杀前仍先播受击音效（旧 `@notFreezingProjectile`）。
+        for action in [WEAPON_ACTION_MISSILE, WEAPON_ACTION_SCREW_ATTACK] {
+            task6_slot(&mut pool, 0, 2, ty, 1);
+            pool.enemies[0].is_hit = 32;
+            pool.enemies[0].weapon_action = action;
+            pool.enemies[0].special_attributes = 0;
+            react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+            assert!(pool.take_pending_sfx().contains(&expected));
+        }
+
+        // 非冻结 Metroid 被非导弹命中：先按表播受击音，再播 MetroidHit。
+        let metroid_type = (0..64u8)
+            .find(|&t| assets::enemy_facing(2).get(usize::from(t & 63)).copied().unwrap_or(0) & 16 != 0)
+            .expect("area 2 needs a metroid type");
+        let metroid_hurt = match assets::rom_table_968b(area_rom_window(2), metroid_type) & 12 {
+            0 | 4 => SfxId::EnemyHit,
+            8 => SfxId::BigEnemyHit,
+            _ => SfxId::MetroidHit,
+        };
+        task6_slot(&mut pool, 0, 2, metroid_type, 5);
+        pool.enemies[0].is_hit = 32;
+        pool.enemies[0].weapon_action = 1;
+        pool.enemies[0].special_attributes = 0;
+        react_to_player_projectile(&mut pool, 0, &c, &mut player).unwrap();
+        assert_eq!(pool.take_pending_sfx(), vec![metroid_hurt, SfxId::MetroidHit]);
+    }
+
+    #[test]
+    fn task5_enemy_drop_pickup_sfx_matches_anim_frame() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 2;
+        let ty = non_metroid_type(2);
+        for (frame, expected) in [
+            (128u8, SfxId::MissilePickup),
+            (129u8, SfxId::EnergyPickup),
+        ] {
+            let mut pool = EnemyPool::new();
+            let mut player = Player::new_ready();
+            task6_slot(&mut pool, 0, STATUS_PICKUP, ty, 0);
+            pool.enemies[0].anim_frame = frame;
+            pool.enemies[0].is_hit = 32;
+            update_slot(&mut pool, 0, &c, STATUS_PICKUP, &mut player).unwrap();
+            assert_eq!(pool.take_pending_sfx(), vec![expected]);
+        }
+    }
+
+    #[test]
+    fn task5_enemy_type7_activation_queues_out_of_pipe() {
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let mut c = context(&layout, &mut rng);
+        c.area = 0;
+        let mut pool = EnemyPool::new();
+        let mut player = Player::new_ready();
+        pool.enemies[0].status = 1;
+        pool.enemies[0].enemy_type = 7;
+        pool.enemies[0].delay = 1;
+        pool.enemies[0].behavior.activation_allowed = true;
+        pool.enemies[0].behavior.target_in_range = true;
+        update_slot(&mut pool, 0, &c, 1, &mut player).unwrap();
+        assert_eq!(pool.take_pending_sfx(), vec![SfxId::OutOfPipe]);
     }
 }

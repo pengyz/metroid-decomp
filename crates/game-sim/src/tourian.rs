@@ -138,6 +138,10 @@ pub struct TourianSystem {
     clear_enemies_requested: bool,
     death_complete: bool,
     exit_door_spawn_requested: bool,
+    /// 本帧待消费的玩法音效请求。
+    pending_sfx: Vec<game_domain::sound::SfxId>,
+    /// 本帧待提交的 Silence 请求（noise 通道静音）。
+    pending_silence: bool,
     /// 测试可注入的绘制/门生成失败开关。
     pub draw_blocked: bool,
     pub door_spawn_blocked: bool,
@@ -236,6 +240,8 @@ impl TourianSystem {
             clear_enemies_requested: false,
             death_complete: false,
             exit_door_spawn_requested: false,
+            pending_sfx: Vec::new(),
+            pending_silence: false,
             draw_blocked: false,
             door_spawn_blocked: false,
         }
@@ -244,6 +250,16 @@ impl TourianSystem {
     /// 清空一次房间/剧情运行态（新游戏、密码恢复、换区）。
     pub fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    /// 取走本帧累积的玩法音效请求。
+    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+        std::mem::take(&mut self.pending_sfx)
+    }
+
+    /// 取走本帧的 Silence 请求。
+    pub fn take_pending_silence(&mut self) -> bool {
+        std::mem::take(&mut self.pending_silence)
     }
 
     /// 清除当前房间的 Tourian 特项（换页时旧页对象离开屏幕），保留全局 EndTimer/MB/结局状态。
@@ -508,6 +524,8 @@ impl TourianSystem {
             MOTHER_BRAIN_IDLE => {
                 if self.mother_brain_is_hit != 0 {
                     self.mother_brain_is_hit = 0;
+                    self.pending_sfx
+                        .push(game_domain::sound::SfxId::BossHitLead1);
                     self.mother_brain_qty_hits = self.mother_brain_qty_hits.wrapping_add(1);
                     if self.mother_brain_qty_hits < MOTHER_BRAIN_HIT_LIMIT {
                         self.mother_brain_status = MOTHER_BRAIN_HURT;
@@ -536,11 +554,14 @@ impl TourianSystem {
                         self.mother_brain_flash_delay = MOTHER_BRAIN_DISAPPEAR_STEP;
                         self.mother_brain_death_segment = 0;
                         self.clear_enemies_requested = true;
+                        self.pending_silence = true;
                     }
                 }
             }
             MOTHER_BRAIN_DISAPPEAR => {
                 self.mother_brain_is_hit = 0;
+                self.pending_sfx
+                    .push(game_domain::sound::SfxId::BombExplode);
                 if self.mother_brain_flash_delay > 0 {
                     self.mother_brain_flash_delay -= 1;
                     if self.mother_brain_flash_delay == 0 {
@@ -596,6 +617,8 @@ impl TourianSystem {
         }
         if frame_count & 31 == 0 {
             self.alarm_this_tick = true;
+            self.pending_sfx
+                .push(game_domain::sound::SfxId::OutOfPipe);
         }
         let (low_next, low_borrow) = bcd_sub(self.end_timer_low, 1);
         let (high_next, _) = bcd_sub(self.end_timer_high, u8::from(low_borrow));
@@ -608,6 +631,7 @@ impl TourianSystem {
             self.mother_brain_qty_hits = 0;
             self.mother_brain_status = MOTHER_BRAIN_EXPLODED;
             self.explosion_timer_frames = EXPLOSION_TIMER_FRAMES;
+            self.pending_silence = true;
         }
     }
 
@@ -1317,5 +1341,48 @@ mod tests {
         assert!(!t.mother_brain_touch_damage(100, 160, 1, 1));
         t.mother_brain_status = MOTHER_BRAIN_HURT;
         assert!(!t.mother_brain_touch_damage(100, 128, 1, 1));
+    }
+
+    #[test]
+    fn task5_end_timer_alarm_and_zero_queue_sfx() {
+        let mut t = TourianSystem::new();
+        t.end_timer_high = 2;
+        t.end_timer_low = 0;
+        t.update_end_timer(32);
+        assert!(t.alarm_this_tick);
+        assert_eq!(
+            t.take_pending_sfx(),
+            vec![game_domain::sound::SfxId::OutOfPipe]
+        );
+        assert!(!t.take_pending_silence());
+
+        let mut t = TourianSystem::new();
+        t.end_timer_high = 0;
+        t.end_timer_low = 1;
+        t.update_end_timer(1);
+        assert_eq!(t.mother_brain_status, MOTHER_BRAIN_EXPLODED);
+        assert!(t.take_pending_silence());
+    }
+
+    #[test]
+    fn task5_mother_brain_idle_hit_and_disappear_queue_sfx() {
+        let mut t = TourianSystem::new();
+        let mut history = ItemHistory::new();
+        t.mother_brain_status = MOTHER_BRAIN_IDLE;
+        t.mother_brain_is_hit = 1;
+        t.update_mother_brain(&mut history);
+        assert!(
+            t.take_pending_sfx()
+                .contains(&game_domain::sound::SfxId::BossHitLead1)
+        );
+
+        let mut t = TourianSystem::new();
+        t.mother_brain_status = MOTHER_BRAIN_DISAPPEAR;
+        t.mother_brain_flash_delay = 10;
+        t.update_mother_brain(&mut history);
+        assert!(
+            t.take_pending_sfx()
+                .contains(&game_domain::sound::SfxId::BombExplode)
+        );
     }
 }

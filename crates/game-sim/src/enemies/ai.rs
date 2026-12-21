@@ -385,6 +385,7 @@ pub fn run_ai(
     metroid_on_samus: &mut bool,
     player: &mut Player,
     boss_counters: &mut BossCounters,
+    pending_sfx: &mut Vec<game_domain::sound::SfxId>,
 ) -> Result<AiOutcome, EnemyRunError> {
     let ai = enemy_ai(area, enemies[slot_id].enemy_type)?;
     if is_boss(ai) {
@@ -423,7 +424,7 @@ pub fn run_ai(
         EnemyAi::Swooper00 => swooper::swooper_00(area, slot),
         EnemyAi::Swooper01 => swooper::swooper_01(area, slot, ctx, pre_ai_status),
         EnemyAi::Multiviola => multiviola::multiviola(area, slot),
-        EnemyAi::Dragon => dragon::dragon(area, slot, ctx, enemy_projectiles),
+        EnemyAi::Dragon => dragon::dragon(area, slot, ctx, enemy_projectiles, pending_sfx),
         EnemyAi::Polyp => polyp::polyp(area, slot, ctx, slot_id, enemy_projectiles),
         EnemyAi::Metroid => metroid::metroid(
             area,
@@ -481,6 +482,7 @@ mod tests {
             &mut on_samus,
             &mut player,
             &mut boss_counters,
+            &mut Vec::new(),
         );
         *slot = enemies[id];
         result

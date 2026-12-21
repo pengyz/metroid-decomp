@@ -152,6 +152,7 @@ pub struct DoorSystem {
     return_action: PlayerAction,
     out_direction: i8,
     opened_history: Vec<ItemId>,
+    pending_sfx: Vec<game_domain::sound::SfxId>,
 }
 
 impl DoorSystem {
@@ -184,6 +185,7 @@ impl DoorSystem {
             return_action: PlayerAction::Standing,
             out_direction: 1,
             opened_history: Vec::new(),
+            pending_sfx: Vec::new(),
         }
     }
 
@@ -326,6 +328,7 @@ impl DoorSystem {
             let row = (hit.position.y >> 3) as u16;
             let first_row = DOOR_TILE_ROW_START >> 3;
             let mut matched_door = false;
+            let mut door_sfx: Option<game_domain::sound::SfxId> = None;
             if row >= first_row && row < first_row + DOOR_TILE_ROW_COUNT {
                 for door in &mut self.pages[usize::from(page)] {
                     if door.phase == 0 {
@@ -337,14 +340,32 @@ impl DoorSystem {
                         if door_accepts_hit(door, hit) {
                             door.hit = true;
                         }
+                        if door_sfx.is_none() && !door.is_blue_family() {
+                            let missile_like = matches!(hit.kind, DoorHitKind::Missile)
+                                || (matches!(hit.kind, DoorHitKind::BulletExplode)
+                                    && hit.anim_reset == 145);
+                            door_sfx = Some(if missile_like {
+                                game_domain::sound::SfxId::SamusBall
+                            } else {
+                                game_domain::sound::SfxId::Metal
+                            });
+                        }
                     }
                 }
+            }
+            if let Some(id) = door_sfx {
+                self.pending_sfx.push(id);
             }
             if !matched_door {
                 unmatched.push(hit.position);
             }
         }
         unmatched
+    }
+
+    /// 取走本帧累积的玩法音效请求。
+    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+        std::mem::take(&mut self.pending_sfx)
     }
 
     /// 两显示页门槽逐一推进七态状态机。
@@ -362,6 +383,8 @@ impl DoorSystem {
                 let pair =
                     self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
                 if let Some(pair_slot) = pair {
+                    self.pending_sfx
+                        .push(game_domain::sound::SfxId::Door);
                     for other in page_doors.iter_mut() {
                         if other.slot == pair_slot {
                             other.phase = 6;
@@ -423,6 +446,9 @@ impl DoorSystem {
                 door.anim_reset = ANIM_OPEN_RESET;
                 door.anim_base = ANIM_OPEN_BASE;
                 door.anim_delay = 0;
+                // 旧 UpdateDoor_Closed HP0→status3：DoorSubRoutine8C7E 播 SFX_Door。
+                self.pending_sfx
+                    .push(game_domain::sound::SfxId::Door);
                 None
             }
             3 => {
@@ -460,6 +486,8 @@ impl DoorSystem {
                     door.hp = remaining;
                     if remaining == 0 {
                         close_door(door, room);
+                        self.pending_sfx
+                            .push(game_domain::sound::SfxId::Door);
                         return None;
                     }
                 }
@@ -473,6 +501,9 @@ impl DoorSystem {
                     door.anim_base = ANIM_CLOSED_BASE;
                     door.phase = 5;
                     door.hit = false;
+                    // 旧 UpdateDoor_LetSamusIn（phase4→5）经 DoorSubRoutine8C76 播 SFX_Door。
+                    self.pending_sfx
+                        .push(game_domain::sound::SfxId::Door);
                 }
                 None
             }
@@ -487,6 +518,8 @@ impl DoorSystem {
             6 => {
                 if self.entry_status == 0 {
                     close_door(door, room);
+                    self.pending_sfx
+                        .push(game_domain::sound::SfxId::Door);
                 }
                 None
             }
@@ -777,6 +810,7 @@ mod tests {
     use super::*;
     use crate::content::{TILE_COLUMNS, TILE_ROWS};
     use crate::scroll::ScrollRuntime;
+    use crate::sound::SfxId;
     use game_domain::{AreaId, RoomCell, ScrollDirection, TileRef, Viewport};
 
     fn empty_room() -> RoomState {
@@ -1055,6 +1089,72 @@ mod tests {
     }
 
     #[test]
+    fn task5_missile_door_hit_plays_missile_or_metal_sfx() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Missile,
+            }],
+            0,
+            12,
+            7,
+        );
+        system.update_all(&mut room, 100, 0, 0);
+        let _ = system.take_pending_sfx();
+
+        system.apply_weapon_hits(
+            &[DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Beam, 0)],
+            &room.layout,
+        );
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::Metal]);
+
+        system.apply_weapon_hits(
+            &[DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Missile, 0)],
+            &room.layout,
+        );
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::SamusBall]);
+
+        system.apply_weapon_hits(
+            &[DoorHit::new(
+                Position { x: 232, y: 84 },
+                DoorHitKind::BulletExplode,
+                145,
+            )],
+            &room.layout,
+        );
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::SamusBall]);
+
+        system.apply_weapon_hits(
+            &[DoorHit::new(
+                Position { x: 232, y: 84 },
+                DoorHitKind::BulletExplode,
+                144,
+            )],
+            &room.layout,
+        );
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::Metal]);
+
+        // 蓝门家族命中不播金属/球音效。
+        let mut blue = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Blue,
+            }],
+            0,
+            12,
+            7,
+        );
+        blue.update_all(&mut room, 100, 0, 0);
+        let _ = blue.take_pending_sfx();
+        blue.apply_weapon_hits(
+            &[DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Missile, 0)],
+            &room.layout,
+        );
+        assert!(blue.take_pending_sfx().is_empty());
+    }
+
+    #[test]
     fn scroll_door_moves_right_until_entry_and_triggers_sequence() {
         let mut room = empty_room();
         let mut system = DoorSystem::new(&[right_blue()], 0, 12, 7);
@@ -1201,6 +1301,7 @@ mod tests {
         system.update_all(&mut room, 100, 0, 1);
         assert_eq!(system.pages()[0][0].phase, 2);
         assert_eq!(system.pages()[1][0].phase, 6);
+        assert_eq!(system.take_pending_sfx(), vec![SfxId::Door], "配对门 phase5→6 播 Door");
         system.entry_status = 0;
         system.update_all(&mut room, 100, 0, 2);
         assert_eq!(system.pages()[1][0].phase, 2);
@@ -1298,5 +1399,36 @@ mod tests {
         system.doors_remove_if_offscreen();
         assert_eq!(system.pages()[1][0].phase, 0);
         assert_eq!(system.pages()[0][0].phase, 2);
+    }
+
+    #[test]
+    fn task5_opening_and_let_samus_in_queue_door_sfx() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 0, 0);
+        let mut door = system.pages[0][0].clone();
+        door.phase = 2;
+        door.hp = 1;
+        door.hit = true;
+        system.update_one(&mut door, &mut room, 0, 0, 0);
+        assert_eq!(door.phase, 3);
+        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
+
+        let mut door = system.pages[0][0].clone();
+        door.phase = 4;
+        door.hit = false;
+        system.entry_status = 0;
+        system.update_one(&mut door, &mut room, 0, 0, 0);
+        assert_eq!(door.phase, 5);
+        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
+    }
+
+    #[test]
+    fn task5_closing_pair_door_queues_door_sfx() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(&[right_blue()], 0, 0, 0);
+        let mut door = system.pages[0][0].clone();
+        door.phase = 6;
+        system.update_one(&mut door, &mut room, 0, 0, 0);
+        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
     }
 }

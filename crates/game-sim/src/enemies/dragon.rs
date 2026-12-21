@@ -21,6 +21,7 @@ pub(super) fn dragon(
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
     enemy_projectiles: &mut [EnemySlot; ENEMY_PROJECTILE_SLOT_COUNT],
+    pending_sfx: &mut Vec<game_domain::sound::SfxId>,
 ) -> Result<AiOutcome, EnemyRunError> {
     let status = slot.status;
     if status == STATUS_RESTING {
@@ -53,6 +54,7 @@ pub(super) fn dragon(
             [67, 71],
             ctx,
         );
+        pending_sfx.push(game_domain::sound::SfxId::SpitFlame);
         let facing = usize::from(u8::from(slot.behavior.facing_left));
         init_anim_index(slot, [67, 71][facing]);
         return Ok(AiOutcome::decide(1, 1));
@@ -123,12 +125,14 @@ mod tests {
         slot.x = 100;
         slot.y = 100;
         let mut projectiles = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
+        let mut pending = Vec::new();
         ctx.rng.random_number_1 = 0;
-        let outcome = dragon(1, &mut slot, &ctx, &mut projectiles).unwrap();
+        let outcome = dragon(1, &mut slot, &ctx, &mut projectiles, &mut pending).unwrap();
         assert_eq!(projectiles[0].status, 0);
         assert_eq!(slot.reset_anim_index, 0);
         assert_eq!(outcome.tail, super::super::ai::AiTail::Decide);
         assert_eq!(outcome.active_anim_delay, 1);
+        assert!(pending.is_empty());
         let mut rng2 = RngState::new();
         let mut ctx2 = context(1, &layer, &mut rng2);
         ctx2.rng.random_number_1 = 1;
@@ -142,8 +146,10 @@ mod tests {
         slot2.x = 100;
         slot2.y = 100;
         let mut projectiles2 = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
-        let _ = dragon(1, &mut slot2, &ctx2, &mut projectiles2).unwrap();
+        let mut pending2 = Vec::new();
+        let _ = dragon(1, &mut slot2, &ctx2, &mut projectiles2, &mut pending2).unwrap();
         assert_eq!(projectiles2[0].status, STATUS_ACTIVE);
+        assert_eq!(pending2, vec![game_domain::sound::SfxId::SpitFlame]);
         assert_eq!(slot2.reset_anim_index, 67);
     }
 
@@ -163,11 +169,11 @@ mod tests {
         slot.set_movement_instruction(1);
         slot.jump_displacement = 0;
         let mut projectiles = [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT];
-        let _ = dragon(1, &mut slot, &ctx, &mut projectiles).unwrap();
+        let _ = dragon(1, &mut slot, &ctx, &mut projectiles, &mut Vec::new()).unwrap();
         assert_eq!(slot.reset_anim_index, 73);
         let mut resting = EnemySlot::default();
         resting.status = STATUS_RESTING;
-        let _ = dragon(1, &mut resting, &ctx, &mut projectiles).unwrap();
+        let _ = dragon(1, &mut resting, &ctx, &mut projectiles, &mut Vec::new()).unwrap();
         assert_eq!(resting.y, 232);
     }
 }

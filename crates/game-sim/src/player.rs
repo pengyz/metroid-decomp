@@ -209,6 +209,14 @@ pub struct Player {
     anim_index: u8,
     anim_delay: u8,
     on_ground: bool,
+    /// 本帧 `SetSamusStand` 且水平加速度为 0 时的脚步音效请求（Sim 读取）。
+    footstep_requested: bool,
+    /// 旧 `WalkSoundDelay`：Running 地面帧递减，0→9 并请求 SamusWalk。
+    walk_sound_delay: u8,
+    /// 本帧 Running 地面走音效请求（`WalkSoundDelay` 触发）。
+    walk_sound_requested: bool,
+    /// 本帧跳跃音效请求（站立/跑跳/上指跳均触发；不受 `PlayerEvent::Jumped` 范围限制）。
+    jump_sound_requested: bool,
     death_complete: bool,
 }
 
@@ -223,6 +231,32 @@ struct RoomCollision<'a> {
 }
 
 impl Player {
+    /// 本帧是否请求了一次 `SetSamusStand` 脚步音（`SamusAccelX==0` 路径）。
+    pub fn take_footstep(&mut self) -> bool {
+        std::mem::take(&mut self.footstep_requested)
+    }
+
+    /// 本帧是否请求了一次 Running `WalkSoundDelay` 行走音。
+    pub fn take_walk_sound(&mut self) -> bool {
+        std::mem::take(&mut self.walk_sound_requested)
+    }
+
+    /// 取出本 tick 的跳跃音效请求（站立/跑跳/上指跳均触发；
+    /// `PlayerEvent::Jumped` 的契约范围保持不变）。
+    pub fn take_jump_sound(&mut self) -> bool {
+        std::mem::take(&mut self.jump_sound_requested)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn walk_sound_delay(&self) -> u8 {
+        self.walk_sound_delay
+    }
+
+    /// 旧地面分支判据 `SamusAccelY==0`（不等同于帧末 on_ground）。
+    pub fn vertical_accel_zero(&self) -> bool {
+        self.accel_y == 0
+    }
+
     /// 就绪初态（原版 Begin）：(128,176)、energy 300、Standing、Right；物理尚未激活。
     pub fn new_ready() -> Self {
         Self {
@@ -265,6 +299,10 @@ impl Player {
             anim_index: ANIM_STAND,
             anim_delay: 0,
             on_ground: false,
+            footstep_requested: false,
+            jump_sound_requested: false,
+            walk_sound_delay: 0,
+            walk_sound_requested: false,
             death_complete: false,
         }
     }
@@ -628,6 +666,9 @@ impl Player {
 
     fn tick_with_room(&mut self, intent: &InputIntent, room: RoomCollision<'_>) -> PlayerTick {
         let mut out = PlayerTick::default();
+        self.footstep_requested = false;
+        self.walk_sound_requested = false;
+        self.jump_sound_requested = false;
         if self.action.is_dead_like() {
             self.tick_death();
             return out;
@@ -703,6 +744,7 @@ impl Player {
             // 物理在旧 handler 末尾 set_samus_jump 之前执行：起跳事件 tick 无垂直位移。
             self.step_physics(held, room);
             if jump {
+                self.jump_sound_requested = true;
                 out.events.push(PlayerEvent::Jumped);
                 self.apply_jump_velocity();
                 self.action = PlayerAction::Jumping;
@@ -763,10 +805,18 @@ impl Player {
             self.advance_animation_sequence(3);
             return;
         }
+        // 旧 `SamusRun` 地面径：动画切换已早返回后，先 `walk_sound_tick`，
+        // 再处理跳跃/开火/停步/转身；停步帧本拍仍递减，转身帧在本拍递减后重载 9。
+        self.walk_sound_delay = self.walk_sound_delay.wrapping_sub(1);
+        if self.walk_sound_delay == 0 {
+            self.walk_sound_delay = 9;
+            self.walk_sound_requested = true;
+        }
         if change.jump {
             // 跑跳：无 `player_jumped` 事件，动作保持 Running。
             // 旧 `SetSamusJump` 后跳 `SetSamusData_3FrameAnimDelay`：UpdateObjAnim(3)
             // 将 delay=4 递减为 3 且本 tick 不切帧。
+            self.jump_sound_requested = true;
             self.apply_jump_velocity();
             self.max_speed_source = MAX_SPEED_AIR;
             self.action = PlayerAction::Running;
@@ -787,7 +837,8 @@ impl Player {
             });
         }
         if !(held.left || held.right) {
-            self.settle_to_stand(held);
+            // 旧 `SamusRun` → `SetSamusStand_NoFootstep`：停步不播脚步音（本拍 walk tick 已执行）。
+            self.settle_to_stand(held, false);
             self.step_physics(held, room);
             self.advance_animation_sequence(3);
             return;
@@ -913,7 +964,7 @@ impl Player {
         }
         // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
         if self.accel_y == 0 {
-            self.settle_to_stand(held);
+            self.settle_to_stand(held, true);
         }
         self.step_physics(held, room);
         self.advance_animation_sequence(3);
@@ -953,6 +1004,7 @@ impl Player {
             });
         }
         if jump {
+            self.jump_sound_requested = true;
             target = PlayerAction::JumpingAimingUp;
         }
         // 旧 `SamusPntUp`：先 `SetSamusData(4)`，再分派 SetSamusStand/Run/Roll/Jump。
@@ -984,7 +1036,7 @@ impl Player {
                 if !held.up {
                     // 旧 SamusPntUp：UP 松开 → status=0；物理后在 JumpEngine 尾
                     // 走 SetSamusStand（清水平速度、站立动画）。
-                    self.settle_to_stand(held);
+                    self.settle_to_stand(held, true);
                 } else {
                     // UP 仍按但无法进入滚球（无 MORPH/空中）：旧 set_samus_roll 失败仅写 status=0。
                     self.action = PlayerAction::Standing;
@@ -1003,7 +1055,7 @@ impl Player {
             self.radius_y = self.radius_y.wrapping_add(8);
             if self.check_move_up(room.layout) {
                 self.position.y -= 11;
-                self.settle_to_stand(held);
+                self.settle_to_stand(held, true);
                 // 旧 SamusRoll 起身：SetSamusStand → dec animIndex (BUG) → anim delay 4。
                 self.anim_index = self.anim_index.wrapping_sub(1);
                 self.clear_vertical();
@@ -1251,12 +1303,17 @@ impl Player {
         ) as i8;
         let steps = dy.unsigned_abs();
         let going_down = dy >= 0;
+        let mut landed_no_ball = false;
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
                 if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room.layout) {
                     self.clear_vertical();
                     self.accel_y = 0;
+                    // 旧 `SamusMoveVertically` @landingNoBall：非滚球落地无条件播 SamusWalk。
+                    if self.action != PlayerAction::Rolling {
+                        landed_no_ball = true;
+                    }
                     break;
                 }
             } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(room.layout) {
@@ -1274,6 +1331,9 @@ impl Player {
                 self.position.y -= 1;
                 self.jump_displacement = self.jump_displacement.wrapping_add(1);
             }
+        }
+        if landed_no_ball {
+            self.footstep_requested = true;
         }
         let max_src = self.max_speed_source;
         let dx = int_x(
@@ -1299,7 +1359,7 @@ impl Player {
                         // 速度/加速度）；滚球只在无左右输入时清横向速度（旧 `SamusRoll`）。
                         break;
                     }
-                    self.settle_to_stand(held);
+                    self.settle_to_stand(held, true);
                     break;
                 }
             }
@@ -1364,7 +1424,12 @@ impl Player {
         self.anim_delay = 0;
     }
 
-    fn settle_to_stand(&mut self, held: &Buttons) {
+    fn settle_to_stand(&mut self, held: &Buttons, play_footstep: bool) {
+        // 旧 `SetSamusStand`：SamusAccelX==0 时播一次 SamusWalk 脚步音；
+        // `SetSamusStand_NoFootstep` 路径（Running 停步）显式关掉。
+        if play_footstep && self.accel_x == 0 {
+            self.footstep_requested = true;
+        }
         self.clear_horizontal();
         self.anim_delay = 0;
         if held.up {
@@ -1381,6 +1446,8 @@ impl Player {
     }
 
     fn set_run_pose(&mut self) {
+        // 旧 `SetSamusRun`：每次进入 Running / Running 中转身均重载 WalkSoundDelay=9。
+        self.walk_sound_delay = 9;
         self.anim_reset = if self.anim_reset == ANIM_STAND {
             ANIM_RUN
         } else {

@@ -105,10 +105,13 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 **Files:** `crates/game-sim/src/{player.rs,weapons.rs,enemies/*,pickup.rs,door.rs,elevator.rs,statues.rs,world.rs,sim.rs,tourian.rs}`（按实际需要）、
 `crates/game-sim/src/sound/*`、`docs/findings/stage6-slice6-audio.md`（触发映射表）。
 
-- [ ] 先写失败语义测试/期望表：玩家跳跃/行走/落地/射击/导弹/炸弹/受击/死亡；敌人/Boss 受击/击杀/弹幕；
+- [x] 先写失败语义测试/期望表：玩家跳跃/行走/落地/射击/导弹/炸弹/受击/死亡；敌人/Boss 受击/击杀/弹幕；
   拾取/门/电梯/雕像/EndTimer/Tourian/密码错误；对齐旧 `sound/hook.rs` 与规格 §R6.3 的触发条件（含重复触发守卫）。
-- [ ] 在各语义事件点调用 SoundEngine 请求（不直接写 APU、不引入游戏逻辑分支以外的副作用）；补确定性/边界测试。
-- [ ] 全 workspace 测试与 `gates/cli.py check`；独立 `v-stage6-task5` pass → 提交 `feat(core): 阶段2 S6 Task5 玩法 SFX 触发点`。
+- [x] 在各语义事件点调用 SoundEngine 请求（不直接写 APU、不引入游戏逻辑分支以外的副作用）；补确定性/边界测试。
+  - 实现（2026-12-21）：`player.rs` walk delay/request 帧序；`sim.rs` 玩家事件/Beep<170/Ice优先/PasswordRejected/静态拾取静默；`enemies/common.rs` hurt 音前置、Metroid 双音效、敌人掉落 Pickup、type7 OutOfPipe；`door.rs` 蓝静默/非蓝门 SamusBall/Metal；`statues.rs`、`tourian.rs`、`weapons.rs`、`dragon.rs` pending SFX。触发映射与缺口见 `docs/findings/stage6-slice6-audio.md`。
+  - 验证（2026-12-21，修复第三轮 verifier 阻断后）：`cargo test -p game-sim --lib task5` 26 passed；`cargo test --workspace --locked` 2190 passed/0 failed/1 ignored；`baseline update rust_test_count` 2185→2190 留痕；独立 `v-stage6-task5`（第三轮）blocked：Door 开门/LetSamusIn、Mellow explode、跑跳/UP跳 SamusJump、跑跳带方向落地 SamusWalk、Skree 致死 SamusDie 已修复并补测。
+- [x] 全 workspace 测试与 `gates/cli.py check`；独立 `v-stage6-task5` pass → 提交 `feat(core): 阶段2 S6 Task5 玩法 SFX 触发点`。
+  - 复核（2026-12-21）：`v-stage6-task5-r4` verdict=pass（无阻断）；非阻断建议已处理：配对门 pending 断言、Skree 断言文案、SFX_SamusWalk 标签更正；其余列 findings 缺口。
 
 ### Task 6: 音乐与流程触发点接入（标题/暂停/区域/物品/结局）
 

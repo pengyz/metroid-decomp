@@ -1,0 +1,160 @@
+# S6 切片 6 音频考证与实现记录
+
+权威规格见 `docs/spec/stage6-slice6-audio.md`，实施计划见
+`docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md`。本文件记录实现期间的
+证据、触发映射、缺口与验证命令；结论标注“已证实 / 假设 / 缺口”。
+
+## 1. 已证实证据（旧 SoundEngine 语义）
+
+- 旧 `crates/game-core/src/sound/hook.rs` 是 SFX/音乐请求语义账本：运行时只写请求旗，
+  `SoundEngine` 每帧扫描请求，按 SFX 表 4 字节写入目标通道状态（证据级别 A：旧 core 可执行实现 +
+  `refs/m1disasm/SRC/prg7_engine.asm` 的 `SFX_*` 子程序）。
+- 旧 `SFX_SamusWalk`（`prg7_engine.asm` `CB96`；调用点 `SamusRun` `samL08`/`CD2B`）使用 `WalkSoundDelay`：进入
+  Running（`SetSamusRun`，含 Running 中转身）时置 9，Running 地面帧在动画切换 early-return
+  之后先递减，归零时重载 9 并请求 `SFX_SamusWalk`，随后才处理跳跃/射击/停步/转身；
+  `SamusMoveVertically` 向下撞地且非滚球时 `@landingNoBall` 无条件请求 `SFX_SamusWalk`
+  （`prg7_engine.asm:7260-7263`）；`SetSamusStand` 在 `SamusAccelX==0` 时另请求一次
+  `SFX_SamusWalk`（`3359-3364`），Running 停步走 `SetSamusStand_NoFootstep` 不播。
+  modern `player.rs` 的 `walk_sound_delay`/`walk_sound_requested` 对应 `tick_running_ground`，
+  `step_physics` 在向下的地面碰撞处无条件置 `footstep_requested`（非 Rolling），
+  `settle_to_stand` 保留 `SetSamusStand` 的 `accel_x==0` 判断。
+- 旧 `SetSamusJump` / `SetSamusJumpPntUp` 共用 `LCFC5`：无条件请求 `SFX_SamusJump`；
+  ScrewAttack 判定为 `ldx Samus.status; dex; bne`，仅 `samus.status==sa_Run(1)`（跑跳；
+  跑跳时 status 保持 1）先请求 `SFX_ScrewAttack`，站立跳（`SamusStand` 置 `sa_Jump=2`）
+  与 UP+JUMP（`SamusPntUp` 置 `sa_PntJump=6`）跳过。modern 由
+  `Player::take_jump_sound()` 标记三种跳跃并请求 `SamusJump`，仅跑跳且持有 ScrewAttack
+  时先请求 `ScrewAttack`；`PlayerEvent::Jumped` 契约范围（仅站立跳）不变。`SetSamusRun`
+  重置 walk delay 9、`SetSamusRoll` 对应 `SamusBall`。
+- 旧 `CheckHealthStatus`（`$CDFA`）：当 `Samus.isHit & 0x20 != 0` 时检查 `$73`（受击/击退
+  语义字节）：`$73==0` 跳过、`$73` 符号位为 0（正值）也跳过，只有符号位为 1（默认 `$FF`）
+  才请求 `SFX_SamusHit`（`prg7_engine.asm:3082-3099`）。死亡时 `SubtractHealth` 在血量归零
+  路径直接请求 `SFX_SamusDie`（`3270-3276`）；`CheckHealthStatus` 死亡分支只调用
+  `CheckHealthBeep`。低生命节拍 `CheckHealthBeep` 为 `hi==0 || (hi==1 && low<0x70)`
+  （BCD 能量 < 170），每 16 帧请求 `SFX_Beep`，死亡路径同样调用。modern `sim.rs` 以
+  `player.health.energy < 170 && tick_count & 15 == 0` 触发 Beep，不排除死亡态；Skree 命中
+  非致死不映射 `SamusHit`（旧 `$73` 条件），致死映射 `SamusDie`。
+- 旧射击音优先级：`samus_fire` 先置 Wave（SQ1 bit0）再置 Ice（SQ1 bit4），`scan_sound_flags`
+  按 MSB 扫描，因此同时持有时先播 `IceBeam`，其次 `WaveBeam`，再 `LongRangeShot`/`ShortRangeShot`。
+- 旧 `SFX_Door` 在 `DoorSubRoutine8C76/8C7E`（开门/关门动画）和 `UpdateDoor_Scroll` 配对门
+  进入 phase 6 时请求：`UpdateDoor_Closed` HP 归零→status3（`areas_common.asm:1480-1515`，
+  `8C7E`）、`UpdateDoor_LetSamusIn` phase4→5（`1605-1614`，`8C76`）、pair 门 phase6。
+  modern `door.rs` 在 phase2→3、phase4→5、phase6、pair phase6 与蓝门 HP 归零 close 推 `Door`。
+- 旧 `SFX_StatueRaise` 在 `StatueSystem::update_start_raising` 命中有效（未升起、raise_state=1、
+  is_hit!=0）时请求。
+- 旧 `SamusProjectileHitDoorOrStatue`：Samus 弹体命中非蓝门时，Missile 或 `BulletExplode`
+  （anim_reset=145）播 `SamusBall`，否则播 `Metal`；蓝门家族不播。modern 在
+  `DoorSystem::apply_weapon_hits` 对每个命中的非蓝门推一次对应 SFX（蓝门静默）。
+- 旧 `EnemyReactToSamusProjectile`（`enemies/common.rs` 的 `react_to_player_projectile`）：
+  - Ice 冻结静默；health==255 时非 Metroid → `Metal`，Metroid → `MetroidHit`；
+  - 非冻结 Metroid 且非 Missile 时先按表播受击音，再 `@ineffective` 播 `MetroidHit`
+    （同一命中可产生两个请求）；
+  - miniboss → `BossHitLead1`；
+  - 其余按 `rom_table_968b(area_window, enemy_type) & 0x0C`：0/4→`EnemyHit`，
+    8→`BigEnemyHit`，其他→`MetroidHit`；
+  - 受击音在 `ExplodeEnemy` 之前请求；普通敌人被 Missile/ScrewAttack 秒杀时仍先播受击音。
+- 旧敌人激活路径 `07:F7xx`：`EN.delay` 归零且 `data05&0x08 != 0` 激活，`enemy_type==7`
+  时请求 `SFX_OutOfPipe`；modern 在 `try_becoming_active` 激活成功且类型 7 时推 `OutOfPipe`。
+- 旧敌人掉落拾取 `UpdateEnemy_Pickup 07:F483`：接触（`is_hit & 36 != 0`）先移除槽，
+  `animFrame==128` → `MissilePickup`，其他 → `EnergyPickup`，并结算能量/导弹奖励；
+  静态物品房 `PickupSystem` 只请求 PowerUp 音乐（Task6），没有 Energy/MissilePickup 音效。
+- 旧 Tourian：EndTimer 每 32 帧 `OutOfPipe`（SQ1 bit3）、归零 `SilenceMusic`（noise bit）；
+  MotherBrain Idle 命中 `BossHit`（Multi bit1）、`KILLED→DISAPPEAR` 请求静音、
+  `MOTHER_BRAIN_DISAPPEAR` 每帧 `BombExplode`（noise）；modern 在
+  `tourian.rs` 对应状态转移推 `pending_sfx`/`pending_silence`。
+- 旧 Mellow 爆炸 `UpdateMellow_Explode`（`prg7_engine.asm:12502-12506`）：status3 清槽前请求
+  `SFX_EnemyHit`；modern `enemies/mellow.rs` 在 status3 转 0 时向 EnemyPool pending 推
+  `EnemyHit`，Sim 相位③ drain。
+- 旧 Dragon 发射弹体触发 `SpitFlame`（`enemies/ai.rs` → `enemies/dragon.rs`）。
+- 旧非有效密码路径请求 Multi 0x01 `IncorrectPassword`（`bridge.rs`）；modern
+  `FlowOutcome::PasswordRejected` 推 `SfxId::IncorrectPasswordLead1`（`request_slot` 路由 Multi 槽）。
+
+## 2. 旧调用点 → modern Sim 点 → 测试映射
+
+| 语义 | 旧调用点（线索/证据） | modern 触发点 | 测试 |
+|---|---|---|---|
+| Jump / ScrewAttack | `prg7_engine.asm` `SetSamusJump`/`SetSamusJumpPntUp`/`LCFC5` | `player.rs` `take_jump_sound`（站立/跑跳/UP跳都播 SamusJump；仅跑跳 status=sa_Run 且持 ScrewAttack 先播 ScrewAttack） | `task5_player_event_sfx_mapping_covers_beams_and_survival`、`task5_running_jump_plays_screw_attack_but_standing_jump_does_not`、`task5_up_jump_plays_jump_but_not_screw_attack` |
+| Walk / 转身 / 落地 / 停步 / SamusBall | `SetSamusRun`、`SetSamusStand`、`SetSamusStand_NoFootstep`、`SamusMoveVertically @landingNoBall` | `player.rs` `walk_sound_delay`、`tick_running_ground`、`step_physics` 落地无条件 `footstep_requested`、`settle_to_stand`；`sim.rs` drain | `task5_player_jump_shoot_and_walk_route_semantic_sfx`、`task5_running_turn_reloads_walk_delay_and_landing_plays_footstep`、`task5_running_jump_landing_with_direction_plays_walk_footstep` |
+| Beam 射击 | `prg7_engine.asm` Fire / `handler.rs` | `sim.rs` `PlayerEvent::BeamFired` → Ice/Wave/Long/Short | `task5_player_event_sfx_mapping_covers_beams_and_survival` |
+| Missile / Bomb launch | `prg7_engine.asm` Missile/Bomb 子程序 | `sim.rs` `PlayerEvent::MissileFired/BombPlaced` | `task5_player_event_sfx_mapping_covers_beams_and_survival` |
+| Bomb explode | `weapons.rs` 旧 `BombExplode` | `weapons.rs` `update_bomb_countdown` 转 BombExplode | 既有 bomb 测试 + `task5` bomb pending 断言（见 `weapons.rs` 测试） |
+| SamusHit / SamusDie / Beep | `CheckHealthStatus`、`SubtractHealth`、`CheckHealthBeep`、`UpdateSkreeProjectile` | `sim.rs` `Damaged/Died` 映射（Skree 非致死不播 SamusHit、致死 SamusDie）、低血 `<170` 每 16 帧网格 | `task5_player_event_sfx_mapping_covers_beams_and_survival`、`task5_low_health_beep_fires_on_sixteen_frame_grid`、`task5_skree_lethal_hit_plays_samus_die_sfx` |
+| Pickup Energy/Missile | `UpdateEnemy_Pickup 07:F483` | `enemies/common.rs` status5 接触 `settle_pickup_reward` 后推 MissilePickup/EnergyPickup；静态 `PickupSystem` 不推 | `task5_enemy_drop_pickup_sfx_matches_anim_frame`、`task5_static_tank_pickup_does_not_play_drop_pickup_sfx` |
+| EnemyHit / BigEnemyHit / BossHit / MetroidHit / Metal（含 Missile/Screw 秒杀、Metroid 双音效） | `EnemyReactToSamusProjectile` | `enemies/common.rs::react_to_player_projectile`（hurt 音先于 `explode_enemy`，Metroid 先表音再 MetroidHit） | `task5_react_classifies_metal_boss_and_normal_hit_sfx`、`task5_miniboss_complete_death_queues_boss_progress_and_delay_once` |
+| OutOfPipe（type 7 激活） | 旧敌人激活 `07:F7xx` | `enemies/common.rs::try_becoming_active` + `update_slot` | `task5_enemy_type7_activation_queues_out_of_pipe` |
+| SpitFlame | Dragon AI 旧弹体生成 | `enemies/ai.rs`/`dragon.rs` pending | `dragon_shoots_on_phase_zero_but_not_on_misfire` |
+| Door open/LetSamusIn/close/pair-open | `DoorSubRoutine8C76/8C7E`、`UpdateDoor_Closed`、`UpdateDoor_LetSamusIn`、`UpdateDoor_Scroll` | `door.rs` phase2→3、phase4→5、close、pair-open pending | `task5_opening_and_let_samus_in_queue_door_sfx`、`task5_closing_pair_door_queues_door_sfx` |
+| Mellow explode EnemyHit | `UpdateMellow_Explode 07:...` `prg7_engine.asm:12502-12506` | `enemies/mellow.rs` status3→0 pending → Sim 相位③ drain | `task5_mellow_explode_queues_enemy_hit_sfx` |
+| 非蓝门弹体命中 SamusBall/Metal（蓝门静默） | `SamusProjectileHitDoorOrStatue` | `door.rs` `apply_weapon_hits` | `task5_missile_door_hit_plays_missile_or_metal_sfx` |
+| StatueRaise | `Statue` 旧 raising | `statues.rs` `update_start_raising` pending | `hit_raises_kraid_after_16_pixels_and_sets_bit7` |
+| EndTimer alarm / zero Silence | `prg7_engine.asm` Tourian | `tourian.rs` `update_end_timer` pending_sfx/pending_silence | `task5_end_timer_alarm_and_zero_queue_sfx` |
+| MotherBrain hit / Silence / Disappear BombExplode | `prg3_tourian.asm` | `tourian.rs` MotherBrain 状态转移 | `task5_mother_brain_idle_hit_and_disappear_queue_sfx` |
+| 密码错误 IncorrectPassword | `bridge.rs` | `sim.rs` `FlowOutcome::PasswordRejected` | `task5_password_rejected_queues_incorrect_password_sfx` |
+
+所有触发都经 `SoundRequest::SfxInit`/`Silence` 提交（不写硬件寄存器）；`Sim::tick` 在
+`tick_world` 末尾 drain 各系统 pending 队列并 tick 一次 `SoundEngine`（Task4 接线），因此
+同 tick 进入 `SoundFrame`。
+
+## 3. 显式缺口 / 未覆盖登记
+
+- **电梯无专属 SFX（已证实）**：旧电梯/区域切换只触发区域音乐切换与 OutOfPipe 等流程，
+  Task6 处理区域 BGM/音乐；Task5 不伪造电梯 SFX。
+- **密码显示/GameOver/暂停/结局音乐/标题/物品房 BGM/PauseMusic**：属于 S6 Task6
+  流程触发点，不在 Task5 范围；Task5 仅接入玩法 SFX（含低血 Beep、密码错误 SFX）。
+- **`Damaged` 音效 `$73` 逐源条件（缺口）**：旧 `CheckHealthStatus` 仅在 `Samus.isHit & 0x20`
+  且 `$73` 符号位为 1（默认 FF）时播放 `SamusHit`；现代 `DamageSource` 已有
+  `EnemyBody`/`EnemyProjectile`/`SkreeProjectile` 三源（`game-domain/src/player.rs:75`），
+  当前映射对所有非 Skree `Damaged` 播 `SamusHit`、Skree 非致死静默/致死 `SamusDie`；
+  未逐源验证 `$73` 值是否与旧伤害例程一致。记录为显式缺口，不冒充逐源等价。
+- **`BulletExplode` 非 145 的 Samus 弹路径（线索/限制）**：旧逻辑覆盖 `BulletExplode`
+  的 anim_reset==145 与非 145；modern 当前生产路径构造 `DoorHitKind::BulletExplode` 的情况
+  有限（`weapons.rs` 主要构造 Missile/Beam），但 `DoorSystem::apply_weapon_hits` 已按
+  anim_reset==145 → SamusBall、否则 Metal 实现并用单元测试覆盖两种取值；若未来生产路径
+  新增其他 anim_reset 需复用该语义。
+- **部分旧 SFX 触发（Pause/Intro/PowerUp/音乐切换/多通道特殊路由等）**：由 Task6/后续 Task 逐项接入；
+  Task5 未接入的点不在本文件宣称覆盖。
+- **玩家岩浆跳跃（缺口）**：旧 `prg7_engine.asm:7145` 有岩浆中跳跃的 SFX 路径；现代尚无
+  玩家岩浆机制，Task5 未接入该音效，待对应玩法移植时补。
+- **Tourian/Statue/敌人/Door/Enemy 的 pending 单元测试**：部分测试只断言待发队列（pending），
+  未逐条穿透到 `SoundFrame`；Sim 集成由 `task5_*` 路由测试覆盖，后续按需补端到端断言。
+- **T2 自然场景覆盖**：Task5 的 Boss/Tourian 等事件依赖单测/集成测试；Task7 再新增
+  `s6-sfx-flow`/`s6-bgm-flow` 场景并登记不可自然到达路径缺口，不伪造 `pass`。
+
+## 4. 验证命令与结果（2026-12-21）
+
+- 首次独立 `v-stage6-task5`：verdict=blocked，3 个阻断（普通敌人 Missile/Screw 秒杀丢 hurt 音、
+  非蓝门弹体命中无 SamusBall/Metal、walk 转身重载与 SetSamusStand 脚步缺失）+ 核实非冻结
+  Metroid 非导弹的双音效顺序。均已修复并补测。
+- 第二次独立 `v-stage6-task5`：verdict=blocked，5 个阻断（Beep 阈值应为 BCD <170 且含死亡分支、
+  Pickup SFX 应来自敌人掉落而非静态 PickupSystem、Wave+Ice 同时持有应播 IceBeam、
+  Running walk 递减帧序/停步帧漏减、`PasswordRejected` 缺 IncorrectPassword）+
+  非阻断建议（蓝门静默/BulletExplode 非145、SpitFlame/StatueRaise 断言）。均已修复：
+  `player.rs` 将 walk delay/request 移入 Player 并保持旧帧序；`sim.rs` Beep <170、Ice 优先、
+  PasswordRejected 推 `IncorrectPasswordLead1`、移除静态 Pickup SFX；`enemies/common.rs`
+  敌人掉落接触推 Missile/EnergyPickup、hurt 音前置、Metroid 双音效、type7 OutOfPipe；
+  `door.rs` 覆盖蓝门静默与非145 BulletExplode→Metal；Dragon/Statue 断言 pending；
+- 修复后验证：`cargo test -p game-sim --lib task5` **26 passed**；`cargo test --workspace --locked`
+  **2190 passed / 0 failed / 1 ignored**（Game Paused 既有 ignored）；`rust_test_count` 基线
+  2185→2190 已 `baseline update --reason` 留痕。
+- 独立 `v-stage6-task5`（第三轮）：verdict=blocked（5 个行为阻断 + findings/验证记录纠正）：
+  1) Door 缺 phase2→3 开门与 phase4→5 LetSamusIn 的 `SFX_Door`（`areas_common.asm:1480-1515/1605-1614`）；
+  2) Mellow status3 爆炸缺 `SFX_EnemyHit`（`prg7_engine.asm:12502-12506`）；
+  3) 跑跳与 UP+JUMP 缺 `SamusJump`，且旧 ScrewAttack 仅在跑跳 status=sa_Run 时触发；
+  4) 跑跳带方向落地 `@landingNoBall` 缺无条件 `SamusWalk`；
+  5) Skree 致死经 `SubtractHealth` 漏 `SamusDie`（非致命 Skree 旧 `$73` 条件不播 SamusHit）；
+  另纠正 findings 的落地/击退符号/Door 映射/DamageSource 缺口/测试数 20→21 等。
+  上述 5 行为已修复并补测试（`task5_opening_and_let_samus_in_queue_door_sfx`、
+  `task5_mellow_explode_queues_enemy_hit_sfx`、`task5_running_jump_plays_screw_attack_but_standing_jump_does_not`、
+  `task5_up_jump_plays_jump_but_not_screw_attack`、`task5_running_jump_landing_with_direction_plays_walk_footstep`、
+  `task5_skree_lethal_hit_plays_samus_die_sfx`），`task5` 测试 **26 passed**。
+- 独立 `v-stage6-task5-r4`：verdict=**pass**（2026-12-21 只读证伪复核，详见 §4）。
+
+
+## 4. 独立复核（2026-12-21）
+
+- `v-stage6-task5-r4`（只读证伪复核）：**verdict: pass**，第三轮 5 项阻断
+  （Door 开门/LetSamusIn、Mellow explode EnemyHit、跑跳/UP跳 SamusJump+ScrewAttack 语义、
+  跑跳带方向落地 SamusWalk、Skree 致死 SamusDie）均已修复并补测；workspace 2190 passed、
+  gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、rust_test_count 2190/2190）。
+- 已处理非阻断：配对门 phase5→6 pending 断言、Skree 致死测试文案、SFX_SamusWalk 标签更正。
+- 非阻断遗留：Skree 非致死静默独立测试、蓝门换音乐 quirk
+  （既有 S2）、同 tick SamusHit/SamusDie 帧序（既有 Task4 模型）、玩家岩浆跳跃 3 处缺口。
