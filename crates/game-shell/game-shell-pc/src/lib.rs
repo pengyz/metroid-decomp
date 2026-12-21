@@ -8,7 +8,6 @@
 pub mod contract;
 pub mod modern;
 pub mod script;
-pub mod sha256;
 
 use std::cell::RefCell;
 use std::rc::Rc;

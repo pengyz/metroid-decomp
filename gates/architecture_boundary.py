@@ -29,6 +29,7 @@ STRICT_DIRS = (
     "crates/game-domain/src",
     "crates/game-sim/src",
     "crates/game-present/src",
+    "crates/game-app/src",
 )
 LEGACY_DIRS = (
     "crates/game-platform/src",

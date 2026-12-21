@@ -12,7 +12,10 @@ use crate::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 pub trait GameDriver {
     fn step(&mut self, joy1: u8, joy2: u8);
     fn video_frame(&self) -> &[u8];
-    fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>);
+    /// 旧寄存器流（迁移期兼容；现代驱动不实现，Task 4 壳迁移后移除）。
+    fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>) {
+        let _ = out;
+    }
     /// 现代 PCM 形态（Task 4 迁移后为主接口）：取本帧合成好的 PCM。
     fn drain_audio(&mut self, out: &mut Vec<i16>) {
         let _ = out;

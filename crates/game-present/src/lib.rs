@@ -3,7 +3,80 @@
 #![forbid(unsafe_code)]
 
 pub use game_domain::sound::ToneWrite;
-pub use game_domain::TileRef;
+pub use game_domain::{DoorKind, DoorSide, TileRef};
+
+/// 一页房间网格的中立投影输入（由应用装配层从仿真态采样）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PageGrid {
+    pub columns: u16,
+    pub rows: u16,
+    pub cells: Vec<TileRef>,
+}
+
+impl PageGrid {
+    pub fn cell(&self, column: u16, row: u16) -> Option<TileRef> {
+        if column >= self.columns || row >= self.rows {
+            return None;
+        }
+        self.cells
+            .get(usize::from(row) * usize::from(self.columns) + usize::from(column))
+            .copied()
+    }
+}
+
+/// 玩家精灵投影输入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayerView {
+    pub position_x: i32,
+    pub position_y: i32,
+    pub animation_reset_index: u8,
+}
+
+/// 门精灵投影输入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorView {
+    pub page: u8,
+    pub side: game_domain::DoorSide,
+    pub kind: game_domain::DoorKind,
+    pub slot: u8,
+    pub phase: u8,
+    pub anim_base: u8,
+}
+
+/// 电梯精灵投影输入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ElevatorView {
+    pub page: u8,
+    pub position_x: u8,
+    pub position_y: u8,
+    pub anim_frame: u8,
+}
+
+/// 一帧的语义场景输入：房间页、视口、玩家/门/电梯/HUD 语义数据。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SceneView {
+    pub area: u8,
+    pub palette_request: u8,
+    pub scroll_x: u8,
+    pub scroll_y: u8,
+    pub display_page: u8,
+    pub horizontal: bool,
+    pub smooth: bool,
+    pub active_page: u8,
+    pub layout: PageGrid,
+    pub other_layout: Option<PageGrid>,
+    pub player: Option<PlayerView>,
+    pub doors: Vec<DoorView>,
+    pub elevator: Option<ElevatorView>,
+    pub frame_count: u32,
+    pub hud_sprites: Vec<Sprite>,
+}
+
+/// 后端场景投影接口：应用装配层只产出中立 `SceneView`，具体后端负责调色板/精灵解码。
+pub trait SceneProjection {
+    /// 返回场景与视口细偏移（0..7）。
+    fn project(&mut self, view: &SceneView) -> (Scene, i32, i32);
+}
 
 /// 8 位 RGB 颜色。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

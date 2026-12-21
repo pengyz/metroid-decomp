@@ -2676,6 +2676,29 @@ mod tests {
         }
     }
     #[test]
+    fn game_app_view_matches_legacy_scene_builder() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        for frame in 1..=400u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons { start: true, ..Buttons::none() }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
+        }
+        let mut old_palette = None;
+        let (old_scene, old_fx, old_fy) = build_scene_scrolled_with_palette(&sim, &mut old_palette);
+        let mut projection = game_present_nes::NesSceneProjection::new();
+        let view = game_app::view::scene_view(&sim, true);
+        let (new_scene, new_fx, new_fy) = game_present::SceneProjection::project(&mut projection, &view);
+        assert_eq!((old_fx, old_fy), (new_fx, new_fy));
+        assert_eq!(old_scene, new_scene);
+    }
+
+    #[test]
     fn modern_supports_sfx_triggered_event() {
         assert!(supported_event("sfx_triggered"));
         let spec = spec_for_s2_probe(&[], &["sfx_triggered"], vec![]);

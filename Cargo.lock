@@ -168,6 +168,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-app"
+version = "0.1.0"
+dependencies = [
+ "game-data",
+ "game-domain",
+ "game-platform",
+ "game-present",
+ "game-sim",
+]
+
+[[package]]
 name = "game-audio-apu"
 version = "0.1.0"
 dependencies = [
@@ -229,6 +240,7 @@ dependencies = [
 name = "game-shell-pc"
 version = "0.1.0"
 dependencies = [
+ "game-app",
  "game-core",
  "game-data",
  "game-domain",

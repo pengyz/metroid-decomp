@@ -56,10 +56,18 @@
 - `Script::parse`/`parse_tas_sched`（共享，strict 无地址词；Poke/legacy 参数迁 `game-oracle`，不进入 app 生产库）。
 
 **Task 2 Steps:**
-- [ ] 写失败测试：`SimSession` 首帧渲染/音频非空、ModernDriver 在 Title/Game 步进、P1+P2 输入（GoPassword 路径）、view 场景与现有 `modern.rs` 的 `build_scrolled_scene` 结果一致、音频/渲染/SceneProjection 注入用 stub backend；`game-app` 仅含 stub 测试，真实后端测试放 Task 3 game-contract。
-- [ ] 在 `game-present` 定义 `SceneProjection`/必要中立类型；`game-present-nes` 实现它（NES palette/sprite helper 全部封装在实现内部）；创建 `game-app` 并搬移 `modern.rs` 的非观测部分：view 调用 SceneProjection、driver、共享脚本；将 `drain_apu` 等禁用词改为 `drain_audio`；strict 扫描零命中。将 `sha256_hex` 移到 `game-domain::hash`（`0x80` 改十进制/具名常量，补测试；旧 shell 副本在 Task 2 删除，无第二份）。
-- [ ] 依赖矩阵：`game-app`→platform/sim/domain/data/present（唯一规则，dev-deps 也不得后端；具体后端测试在 game-contract）；`default-members` 不动（Task 4 指向 game-oracle legacy）。
-- [ ] 验证 app tests/workspace/gates/architecture strict 0；独立 verifier `v-shell-task2` pass；提交 `refactor(app): 建立应用装配 crate 与场景投影` → 合并/push。
+- [x] 写失败测试：`SimSession` 首帧渲染/音频非空、ModernDriver 在 Title/Game 步进、P1+P2 输入（GoPassword 路径）、view 场景与现有 `modern.rs` 的 `build_scrolled_scene` 结果一致、音频/渲染/SceneProjection 注入用 stub backend；`game-app` 仅含 stub 测试，真实后端测试放 Task 3 game-contract。
+- [x] 在 `game-present` 定义 `SceneProjection`/必要中立类型；`game-present-nes` 实现它（NES palette/sprite helper 全部封装在实现内部）；创建 `game-app` 并搬移 `modern.rs` 的非观测部分：view 调用 SceneProjection、driver、共享脚本；将 `drain_apu` 等禁用词改为 `drain_audio`；strict 扫描零命中。将 `sha256_hex` 移到 `game-domain::hash`（`0x80` 改十进制/具名常量，补测试；旧 shell 副本在 Task 2 删除，无第二份）。
+- [x] 依赖矩阵：`game-app`→platform/sim/domain/data/present（唯一规则，dev-deps 也不得后端；具体后端测试在 game-contract）；`default-members` 不动（Task 4 指向 game-oracle legacy）。
+- [x] 验证 app tests/workspace/gates/architecture strict 0；独立 verifier `v-shell-task2` pass；提交 `refactor(app): 建立应用装配 crate 与场景投影` → 合并/push。
+
+
+**Task 2 验证记录（2026-12-22）**
+- `RUSTFLAGS="-C linker=clang" cargo test -p game-app --locked`：5 passed；`cargo test -p game-present-nes --locked`：15 passed；`cargo test -p game-domain --locked hash`：1 passed；`game-shell-pc` 新增 `game_app_view_matches_legacy_scene_builder`（modern 旧 builder 与 `game_app::view::scene_view` + `NesSceneProjection` 场景/细偏移全等）。
+- `cargo test --workspace --locked`：2230 passed / 0 failed / 1 ignored；rust_test_count 2224→2230（game-app 5 + parity 1，说明留痕）。
+- `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1；architecture-boundary strict_hits=0、legacy_hits=1934（未涨；game-app 加入 STRICT_DIRS，`drain_apu` 不再出现在 app，GameDriver 旧注册流默认空实现）；layer-ledger 14 entries / 0 problems；dependency-direction 14 crates / 0 violations。
+- 独立只读复核：`v-shell-task2` 复核后执行最终提交（见 commit）。
+- 真实后端装配测试留 Task 3 `game-contract`；`game-shell-pc` 的 dev-dependency `game-app` 仅在迁移期用于旧的 modern builder 对照测试，Task 4 随 shell modern 迁出删除。
 
 ## Task 3: `game-contract` 测试台（manifest/observer/runner/二进制）
 

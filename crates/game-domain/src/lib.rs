@@ -19,6 +19,7 @@ pub mod door;
 pub mod elevator;
 pub mod enemy;
 pub mod event;
+pub mod hash;
 pub mod hud;
 pub mod ids;
 pub mod input;

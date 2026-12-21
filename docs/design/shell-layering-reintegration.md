@@ -242,10 +242,10 @@ pub trait Renderer {
 }
 /// Sim→Scene 投影的中立接缝：由 game-present-nes 实现（palette/sprite 放置）
 /// game-app 持有 `Box<dyn SceneProjection>`，只调用此 trait，不出现 NES 硬件标识符。
+/// Task 2 实现为整场景投影（输入 `SceneView`，输出 `Scene` 与视口细偏移），
+/// NES 专属调色板/精灵解码全部封装在 game-present-nes::NesSceneProjection 内部。
 pub trait SceneProjection {
-    fn room_palette(&self, area: u8, request: u8) -> [u8; 12];
-    fn place_sprite(&self, input: SpritePlacement) -> PlacedSprite;
-    fn frame_sprites(&self, input: SpriteFrameInput, out: &mut Vec<Sprite>);
+    fn project(&mut self, view: &SceneView) -> (Scene, i32, i32);
 }
 pub trait AudioRenderer {
     /// 开机/复位后的音频输出使能（由后端实现，调用方不写寄存器数字）。

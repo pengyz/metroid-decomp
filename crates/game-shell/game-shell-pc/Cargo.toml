@@ -21,3 +21,6 @@ game-present = { path = "../../game-present" }
 game-present-nes = { path = "../../game-present-nes" }
 game-data = { path = "../../game-data" }
 minifb = "0.27"
+
+[dev-dependencies]
+game-app = { path = "../../game-app" }

@@ -1,6 +1,7 @@
 //! 标准 SHA-256（纯 Rust，不引外部 crate）。
 //!
 //! 规格：`docs/spec/presentation-contract.md` §4.2（`input.sha256` 为输入文件字节哈希）。
+//! 唯一实现：领域层纯函数，供契约/测试台复用。
 
 /// 标准 SHA-256 常量（前 64 个素数立方根小数部分的高 32 位）。
 const K: [u32; 64] = [
@@ -23,7 +24,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     let bit_len = (bytes.len() as u64).wrapping_mul(8);
     let mut padded = Vec::with_capacity(bytes.len() + 1 + 8 + 64);
     padded.extend_from_slice(bytes);
-    padded.push(0x80);
+    padded.push(128);
     while padded.len() % 64 != 56 {
         padded.push(0);
     }

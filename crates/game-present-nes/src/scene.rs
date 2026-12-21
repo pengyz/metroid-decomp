@@ -1,0 +1,380 @@
+//! NES 后端场景投影：把应用层中立 `SceneView` 转成 `Scene`。
+//!
+//! 调色板、对象精灵帧流与 NES 专属小精灵标记全部封装在本后端实现内；
+//! 应用层不依赖本 crate。
+
+use game_data::assets::{
+    sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
+};
+use game_present::{
+    DoorKind, DoorSide, DoorView, Scene, SceneProjection, SceneView, Sprite, TileGrid, TileRef,
+};
+
+use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
+
+/// 精灵数据笔块基址（帧/位件指针均为绝对地址）。
+const SPRITE_DATA_BASE: u16 = 34162;
+
+fn sprite_blob(addr: u16) -> u8 {
+    let off = usize::from(addr.wrapping_sub(SPRITE_DATA_BASE));
+    sprite_data().get(off).copied().unwrap_or(255)
+}
+
+fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
+    let lo = *data.get(off)?;
+    let hi = *data.get(off + 1)?;
+    Some(u16::from(lo) | (u16::from(hi) << 8))
+}
+
+fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    frame_sprites_with_override(frame_id, screen_x, screen_y, None)
+}
+
+fn door_object_control(door: &DoorView) -> u8 {
+    let palette = match door.kind {
+        DoorKind::Red => 0,
+        DoorKind::Blue | DoorKind::BlueWithMusicSwap => 1,
+        DoorKind::Missile => 2,
+    };
+    let mirror = ((door.slot & 16) ^ 16) & 16;
+    palette | 128 | 32 | mirror
+}
+
+fn frame_sprites_with_override(
+    frame_id: usize,
+    screen_x: u8,
+    screen_y: u8,
+    obj_cntrl: Option<u8>,
+) -> Vec<Sprite> {
+    let data = sprite_data();
+    if frame_id >= 252 {
+        return Vec::new();
+    }
+    let Some(fptr) = read_u16_le(data, usize::from(OBJ_FRAME_PTR_TABLE) + frame_id * 2) else {
+        return Vec::new();
+    };
+    let ctrl = sprite_blob(fptr);
+    let mut attr = if let Some(obj) = obj_cntrl.filter(|o| o & 128 != 0) {
+        (ctrl & 192) | (obj & 127)
+    } else {
+        ((ctrl >> 4) & 3) | (ctrl & 192) | 32
+    };
+    let mirror = if obj_cntrl.is_some_and(|o| o & 16 != 0) {
+        64u8
+    } else {
+        0
+    };
+    let mut frame_i: u16 = 3;
+    let mut place_i: u16 = 0;
+    let Some(place_ptr) = read_u16_le(
+        data,
+        usize::from(OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
+    ) else {
+        return Vec::new();
+    };
+    let mut sx = screen_x;
+    let mut sy = screen_y;
+    let mut out = Vec::new();
+    loop {
+        let b = sprite_blob(fptr.wrapping_add(frame_i));
+        if b < 252 {
+            let dy = crate::present::sprite_placement_delta(
+                sprite_blob(place_ptr.wrapping_add(place_i)),
+                ctrl,
+                true,
+            );
+            let dx = crate::present::sprite_placement_delta(
+                sprite_blob(place_ptr.wrapping_add(place_i + 1)),
+                ctrl,
+                false,
+            );
+            let final_attr = attr ^ mirror;
+            out.push(Sprite {
+                x: i32::from(sx.wrapping_add(dx as u8)),
+                y: i32::from(sy.wrapping_add(dy as u8)),
+                tile: u16::from(b),
+                palette: final_attr & 3,
+                flip_horizontal: final_attr & 64 != 0,
+                flip_vertical: final_attr & 128 != 0,
+                priority: final_attr & 32 == 0,
+            });
+            place_i += 2;
+            frame_i += 1;
+        } else if b == 252 {
+            sy = sy.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 1)));
+            sx = sx.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 2)));
+            frame_i += 3;
+        } else if b == 253 {
+            let raw = sprite_blob(fptr.wrapping_add(frame_i + 1));
+            attr = crate::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
+            frame_i += 2;
+        } else if b == 254 {
+            place_i += 2;
+            frame_i += 1;
+        } else {
+            break;
+        }
+        if frame_i > 64 {
+            break;
+        }
+    }
+    out
+}
+
+fn samus_screen_coords(
+    position_x: i32,
+    position_y: i32,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+) -> (u8, u8) {
+    let sx = (position_x as u8).wrapping_sub(scroll_x);
+    let py = position_y as u8;
+    let sy = if horizontal {
+        py
+    } else {
+        py.wrapping_sub(scroll_y)
+    };
+    (sx, sy)
+}
+
+fn samus_frame_sprites(animation_reset_index: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    let data = sprite_data();
+    let Some(frame_id) = data.get(usize::from(animation_reset_index)).copied() else {
+        return Vec::new();
+    };
+    frame_sprites(usize::from(frame_id), screen_x, screen_y)
+}
+
+fn object_screen_coords(
+    local_x: u8,
+    local_y: u8,
+    page: u8,
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+) -> (i32, i32) {
+    let rel = (page ^ display_page) & 1;
+    if horizontal {
+        let x = i32::from(local_x) - i32::from(scroll_x) + i32::from(rel) * 256;
+        (x, i32::from(local_y))
+    } else {
+        let y = i32::from(local_y) - i32::from(scroll_y) + i32::from(rel) * 240;
+        (i32::from(local_x), y)
+    }
+}
+
+fn on_screen(screen_x: i32, screen_y: i32) -> bool {
+    (-64..272).contains(&screen_x) && (-64..256).contains(&screen_y)
+}
+
+fn door_sprites(
+    doors: &[DoorView],
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let data = sprite_data();
+    let mut out = Vec::new();
+    for door in doors {
+        if door.phase == 0 {
+            continue;
+        }
+        let local_x: u8 = if matches!(door.side, DoorSide::Left) {
+            16
+        } else {
+            240
+        };
+        let (sx, sy) = object_screen_coords(
+            local_x,
+            104,
+            door.page,
+            display_page,
+            scroll_x,
+            scroll_y,
+            horizontal,
+        );
+        if !on_screen(sx, sy) {
+            continue;
+        }
+        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
+            continue;
+        };
+        let obj_cntrl = Some(door_object_control(door));
+        for mut sprite in
+            frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl)
+        {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+fn elevator_sprites(
+    elevator: Option<game_present::ElevatorView>,
+    display_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+    frame_count: u32,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let Some(elevator) = elevator else {
+        return Vec::new();
+    };
+    if frame_count & 1 != 1 {
+        return Vec::new();
+    }
+    let (sx, sy) = object_screen_coords(
+        elevator.position_x,
+        elevator.position_y,
+        elevator.page,
+        display_page,
+        scroll_x,
+        scroll_y,
+        horizontal,
+    );
+    if !on_screen(sx, sy) {
+        return Vec::new();
+    }
+    frame_sprites(usize::from(elevator.anim_frame), sx as u8, sy as u8)
+        .into_iter()
+        .map(|mut sprite| {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            sprite
+        })
+        .collect()
+}
+
+/// NES 后端投影：持有房间调色板状态。
+#[derive(Default)]
+pub struct NesSceneProjection {
+    palette: Option<RoomPalette>,
+}
+
+impl NesSceneProjection {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl SceneProjection for NesSceneProjection {
+    fn project(&mut self, view: &SceneView) -> (Scene, i32, i32) {
+        let scroll_x = i32::from(view.scroll_x);
+        let scroll_y = i32::from(view.scroll_y);
+        let (fine_x, fine_y) = if view.smooth {
+            (scroll_x.rem_euclid(8), scroll_y.rem_euclid(8))
+        } else {
+            (0, 0)
+        };
+        let base_x = scroll_x - fine_x;
+        let base_y = scroll_y - fine_y;
+        let columns = if fine_x == 0 { 32 } else { 33 };
+        let rows = if fine_y == 0 { 30 } else { 31 };
+        let display_page = view.display_page & 1;
+        let mut cells = Vec::with_capacity(columns * rows);
+        for ty in 0..rows {
+            for tx in 0..columns {
+                let wx_full = base_x + i32::try_from(tx * 8).unwrap_or(0);
+                let wy_full = base_y + i32::try_from(ty * 8).unwrap_or(0);
+                let carry_x = ((wx_full / 256) & 1) as u8;
+                let carry_y = ((wy_full / 240) & 1) as u8;
+                let page = (display_page ^ carry_x ^ carry_y) & 1;
+                let layout = if page == (view.active_page & 1) {
+                    &view.layout
+                } else {
+                    view.other_layout.as_ref().unwrap_or(&view.layout)
+                };
+                let col = u16::try_from(wx_full.rem_euclid(256) / 8).unwrap_or(0);
+                let row = u16::try_from(wy_full.rem_euclid(240) / 8).unwrap_or(0);
+                cells.push(layout.cell(col, row).unwrap_or(TileRef {
+                    tile: 0,
+                    palette: 0,
+                }));
+            }
+        }
+        let background = TileGrid {
+            columns: u16::try_from(columns).unwrap_or(32),
+            rows: u16::try_from(rows).unwrap_or(30),
+            cells,
+        };
+        if self.palette.is_none() {
+            self.palette = RoomPalette::for_area(view.area);
+        }
+        let palette_applied = self
+            .palette
+            .as_mut()
+            .map(|state| state.apply_request(view.area, view.palette_request))
+            .unwrap_or(false);
+        let (palette_background, palette_sprite, backdrop) = if palette_applied {
+            self.palette
+                .as_ref()
+                .map(RoomPalette::colors)
+                .unwrap_or_default()
+        } else {
+            crate::present::room_palette_for_area(view.area, view.palette_request).unwrap_or((
+                [[game_present::Rgb::default(); 4]; 4],
+                [[game_present::Rgb::default(); 4]; 4],
+                game_present::Rgb::default(),
+            ))
+        };
+        let mut sprites = Vec::new();
+        if let Some(player) = view.player {
+            let (sx, sy) = samus_screen_coords(
+                player.position_x,
+                player.position_y,
+                view.scroll_x,
+                view.scroll_y,
+                view.horizontal,
+            );
+            for mut sprite in samus_frame_sprites(player.animation_reset_index, sx, sy) {
+                sprite.x += fine_x;
+                sprite.y += fine_y;
+                sprites.push(sprite);
+            }
+            sprites.extend(door_sprites(
+                &view.doors,
+                display_page,
+                view.scroll_x,
+                view.scroll_y,
+                view.horizontal,
+                fine_x,
+                fine_y,
+            ));
+            sprites.extend(elevator_sprites(
+                view.elevator,
+                display_page,
+                view.scroll_x,
+                view.scroll_y,
+                view.horizontal,
+                view.frame_count,
+                fine_x,
+                fine_y,
+            ));
+            for hud in &view.hud_sprites {
+                let mut sprite = *hud;
+                sprite.tile |= SMALL_SPRITE_FLAG;
+                sprites.push(sprite);
+            }
+        }
+        (
+            Scene {
+                background,
+                sprites,
+                palette_background,
+                palette_sprite,
+                backdrop,
+            },
+            fine_x,
+            fine_y,
+        )
+    }
+}
