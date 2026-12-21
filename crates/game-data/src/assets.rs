@@ -1578,6 +1578,42 @@ pub fn sfx_tables() -> &'static [u8] {
     pack::get(PackKey::SfxTables)
 }
 
+/// Boss-hit volume envelope bytes (semantic table, no call-site address).
+pub fn boss_hit_envelope() -> &'static [u8] {
+    let off = 947usize;
+    &sound_region()[off..off + 36]
+}
+
+/// Flame-effect volume envelope bytes (semantic table).
+pub fn flame_envelope() -> &'static [u8] {
+    let off = 626usize;
+    &sound_region()[off..off + 20]
+}
+
+/// Missile-pickup tone sequence bytes (semantic table).
+pub fn missile_pickup_tones() -> &'static [u8] {
+    let off = 1056usize;
+    &sound_region()[off..off + 7]
+}
+
+/// Ice-beam alternate period bytes (semantic table).
+pub fn ice_beam_tones() -> &'static [u8] {
+    let off = 1263usize;
+    &sound_region()[off..off + 2]
+}
+
+/// Wave-beam alternate period bytes (semantic table).
+pub fn wave_beam_tones() -> &'static [u8] {
+    let off = 1310usize;
+    &sound_region()[off..off + 2]
+}
+
+/// Wave-beam volume steps (semantic table).
+pub fn wave_beam_volumes() -> &'static [u8] {
+    let off = 1312usize;
+    &sound_region()[off..off + 3]
+}
+
 /// 按音效表序号取 4 字节记录（0=GamePaused，1..30 为 SFX 记录顺序）。
 /// 只暴露语义索引，不把绝对地址带进调用方。
 pub fn sfx_record_by_id(index: u8) -> Option<&'static [u8; 4]> {

@@ -1,7 +1,12 @@
-//! 声音引擎在模拟内核中的接入点。
-//!
-//! S6 Task1 先重导出领域声音语义类型；帧调度/状态机在后续 Task 补入。
+//! Sound engine state machine and sound request scheduling.
 
+pub mod engine;
+pub mod music;
+pub mod sfx;
+pub mod state;
+
+pub use engine::{highest_bit, EngineOutput};
+pub use state::{MusicBlock, MusicState, SfxState, SoundEngine};
 pub use game_domain::sound::{
     MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite,
 };

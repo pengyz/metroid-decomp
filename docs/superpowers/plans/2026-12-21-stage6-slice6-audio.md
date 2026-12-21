@@ -57,16 +57,17 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 ### Task 2: `SoundEngine` 状态机与十 cycle 帧调度
 
 **Files:** `crates/game-sim/src/sound/{state.rs,music.rs,sfx.rs,engine.rs}`、`crates/game-sim/src/lib.rs`、
-`crates/game-sim/src/sound/mod.rs`、`crates/game-sim/Cargo.toml`（仅内部模块）。
+`crates/game-sim/src/sound/mod.rs`、`crates/game-sim/Cargo.toml`（仅内部模块）；实施中补 `crates/game-domain/src/sound.rs`（Wave/Percussion Aux 写口）、`crates/game-data/src/assets.rs`（音频语义表访问器）与 `data/status/baselines/*`（测试数基线）。
 
-- [ ] 写失败单测（测试名也用 `lead_*`/`wave_*`/`percussion_*`/`frame_cycle_*` 中性命名）覆盖：请求旗 MSB 优先与同通道
+- [x] 写失败单测（测试名也用 `lead_*`/`wave_*`/`percussion_*`/`frame_cycle_*` 中性命名）覆盖：请求旗 MSB 优先与同通道
   高位优先扫描；十 cycle 顺序（`PercussionInit/Cont`、`MultiInit/Cont`、`Lead1Init/Cont`、`WaveInit/Cont`、
   `MusicLoop/Init/Continue`）+ 第11段 `ContinueMusic` 与尾清 6 init 旗；静音位同帧压过全部；暂停首帧清声且18帧内每4帧
   重放 GamePaused；SFX 优先音乐/占用与恢复（含通道号语义）；SFX 4B 写序（中性通道名 Lead1/Lead2/Wave/Percussion）；
   音乐初始化/音符/包络/Wave linear/循环/曲终；SFX 帧计数归零与 repeat 计数；`SoundFrame` 写流确定性。
-- [ ] 实现 `SoundEngine`（纯逻辑，无 I/O/墙钟/`game-core`），数据经 `game-data`；逐类对照 `audio-engine.md` 语义
+- [x] 实现 `SoundEngine`（纯逻辑，无 I/O/墙钟/`game-core`），数据经 `game-data`；逐类对照 `audio-engine.md` 语义
   （旧 `game-core/src/sound/*` 只读参考，不复制 RAM 面）；补 `cargo test -p game-sim --lib sound::`。
-- [ ] 独立 `v-stage6-task2` pass → 提交 `feat(core): 阶段2 S6 Task2 SoundEngine 帧调度与音乐/SFX 状态机`。
+- [x] 独立 `v-stage6-task2` pass → 提交 `feat(core): 阶段2 S6 Task2 SoundEngine 帧调度与音乐/SFX 状态机`。
+  - 验证（2026-12-21）：`cargo test -p game-sim --lib sound::` 44 passed；`cargo test --workspace --locked` 2161 passed/0 failed/1 ignored；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，legacy 2058 未上涨，rust-tests 2161/2161）；`v-stage6-task2d` verdict=pass（b1/b2 首拍 guard 与占用测试闭合；非阻断：补 percussion SFX 结束后音乐恢复端到端断言、`ToneWrite` 含义已核对）。
 
 ### Task 3: APU 后端帧序列器与五通道/混音缺口
 
