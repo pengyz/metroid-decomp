@@ -3,7 +3,7 @@
 //! 用法：`apu_dump --schedule <file.sched> [--start N] [--frames N] --out out.wav`
 //!
 //! 语义：按调度表驱动 `FrameEngine`，每帧把**本帧新增**的 APU 寄存器写喂给
-//! `game_platform::apu::Apu`（与壳内 `PcAudio` 同一套合成路径），帧界推进一帧
+//! `game-audio-apu::Apu`（与 legacy `CoreDriver` 同一套合成路径），帧界推进一帧
 //! CPU 周期，最后落 16-bit mono WAV。因此这份 WAV 就是游戏运行时该有的声音。
 
 use std::collections::BTreeMap;
@@ -11,7 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use game_core::frame::FrameEngine;
-use game_platform::apu::{Apu, CPU_HZ, SAMPLE_RATE};
+use game_audio_apu::{Apu, CPU_HZ, SAMPLE_RATE};
 
 struct Plan {
     frames: u64,

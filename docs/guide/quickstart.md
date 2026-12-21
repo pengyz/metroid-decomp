@@ -13,7 +13,7 @@ python3 gates/cli.py status               # 只读预检；PASS/FAIL/SKIP/TOLERA
 ## 1. 构建（release）
 
 ```bash
-cargo build --release -p game-shell-pc
+cargo build --release -p game-oracle --bin game-shell-pc
 ```
 
 预期：rc=0，末行 `Finished \`release\` profile [optimized] target(s) …`（增量构建 0.2s；冷构建数分钟）。

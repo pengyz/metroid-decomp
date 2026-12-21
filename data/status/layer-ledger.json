@@ -38,8 +38,8 @@
     {
       "id": "game-shell-pc",
       "layer": "pc-shell",
-      "proof": "docs/design/architecture-refactor-plan.md",
-      "date": "2026-12-04",
+      "proof": "docs/design/shell-layering-reintegration.md",
+      "date": "2026-12-22",
       "admission": {
         "min_n": 3,
         "scenario_pool": "tools/scenarios",

@@ -3615,23 +3615,24 @@ DEP_KNOWN_PACKAGES = {
 # 保真后端 game-present-nes / game-audio-apu；game-app 等非组合根禁止（含 dev/build/target）。
 DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc", "game-oracle"}
 DEP_BACKEND_PACKAGES = {"game-present-nes", "game-audio-apu"}
-# 过渡期仅保留既有两条边（Task4/Task8 清零）；不按 crate 整体豁免，避免掩盖新增违规。
+# 过渡期仅保留既有边（Task4 已清 shell→present-nes；Task8 清 core→present-nes）。
+# 不按 crate 整体豁免，避免掩盖新增违规。
 DEP_LEGACY_BACKEND_EXIT = {
     ("game-core", "game-present-nes"),
-    ("game-shell-pc", "game-present-nes"),
 }
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
 # - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
 # - game-core 不得依赖 shell/platform/oracle；
 # - game-data 不得依赖 core/platform/shell/oracle；
 # - game-platform 不得依赖 core/shell/oracle；
-# - shell 不得直接依赖 oracle（当前允许依赖 platform/core，见 #364 G1）；
+# - shell 不得直接依赖 oracle（Task4 后仅允许 platform，见分层方案）；
 # - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
 DEP_FORBIDDEN = {
     "game-core": {"game-platform", "game-shell-pc", "game-oracle"},
     "game-data": {"game-core", "game-platform", "game-shell-pc", "game-oracle"},
     "game-platform": {"game-core", "game-shell-pc", "game-oracle"},
-    "game-shell-pc": {"game-oracle"},
+    # Task4 后 shell 是平台库：只依赖 game-platform + minifb，其他本仓 crate 全部禁止。
+    "game-shell-pc": {"game-core", "game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-domain", "game-sim", "game-present", "game-present-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
     "game-tools": {"game-oracle"},
     "pack-tool": {"game-oracle"},
     # 保真呈现后端按宪章 §3.2 依赖 game-present + game-data（不再禁止 game-data）。
@@ -3655,7 +3656,7 @@ DEP_FORBIDDEN = {
     # 产品组合根：允许后端，但不得依赖 legacy 核心/旧宿主/测试台/模拟/领域/工具。
     "game-pc": {"game-core", "game-leaf", "game-oracle", "game-contract", "game-sim", "game-domain", "game-tools", "pack-tool"},
     # legacy 宿主组合根：不得依赖应用装配层。
-    "game-oracle": {"game-app"},
+    "game-oracle": {"game-app", "game-tools", "pack-tool"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -3887,7 +3888,7 @@ def selftest_dependency_direction() -> int:
         write("game-core", CORE_CLEAN)
         write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
         write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
-                               'game-core = { path = "../game-core" }\n')
+                               'game-platform = { path = "../game-platform" }\n')
         write("game-oracle", '[package]\nname = "game-oracle"\n[dependencies]\n'
                              'game-core = { path = "../game-core" }\n')
         write("game-domain", '[package]\nname = "game-domain"\n[dependencies]\n')

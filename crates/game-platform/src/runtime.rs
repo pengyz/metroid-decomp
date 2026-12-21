@@ -1,47 +1,34 @@
 //! 泛型壳运行环（写给 trait 的可移植编排——零平台依赖）。
 //!
-//! 环序契约（TDD 钉死）：事件泵→输入→驱动 step→APU 流→音频面→视频呈现→帧钟。
+//! 环序契约（TDD 钉死）：事件泵→输入→驱动 step→PCM 音频→音频面→视频呈现→帧钟。
 
 use crate::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 
 /// 游戏驱动界面（壳对引擎的消费面——引擎适配器实现此 trait）。
 ///
 /// 契约：`step` 一帧（输入位形进→引擎 tick+渲染）；`video_frame` 出 256×240 RGB888；
-/// `drain_apu` 出本帧 APU 寄存器写流（$4000-$4017 面）；过渡期保留。
-/// `drain_audio` 出本帧 PCM（现代路径；默认空实现兼容旧驱动）。
+/// `drain_audio` 出本帧合成好的 PCM（44.1 kHz 单声道 i16）。
 pub trait GameDriver {
     fn step(&mut self, joy1: u8, joy2: u8);
     fn video_frame(&self) -> &[u8];
-    /// 旧寄存器流（迁移期兼容；现代驱动不实现，Task 4 壳迁移后移除）。
-    fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>) {
-        let _ = out;
-    }
-    /// 现代 PCM 形态（Task 4 迁移后为主接口）：取本帧合成好的 PCM。
-    fn drain_audio(&mut self, out: &mut Vec<i16>) {
-        let _ = out;
-    }
+    /// 取本帧合成好的 PCM。
+    fn drain_audio(&mut self, out: &mut Vec<i16>);
 }
 
 /// 一帧的壳侧编排（可测核心）。
 pub fn run_frame<D: GameDriver, S: PlatformShell>(
     driver: &mut D,
     shell: &mut S,
-    apu_scratch: &mut Vec<(u16, u8)>,
+    audio_scratch: &mut Vec<i16>,
 ) -> bool {
     if !shell.video().pump_events() {
         return false; // 用户请求退出
     }
     let (joy1, joy2) = shell.input().poll();
     driver.step(joy1.bits, joy2.bits);
-    apu_scratch.clear();
-    driver.drain_apu(apu_scratch);
-    {
-        let audio = shell.audio();
-        for &(a, v) in apu_scratch.iter() {
-            audio.write_reg(a, v);
-        }
-        audio.frame_boundary();
-    }
+    audio_scratch.clear();
+    driver.drain_audio(audio_scratch);
+    shell.audio().push_frame(audio_scratch);
     let frame = driver.video_frame();
     shell.video().present(frame);
     shell.clock().wait_next();
@@ -54,10 +41,10 @@ pub fn run_game<D: GameDriver, S: PlatformShell>(
     shell: &mut S,
     max_frames: Option<u64>,
 ) -> u64 {
-    let mut apu_scratch = Vec::with_capacity(64);
+    let mut audio_scratch = Vec::with_capacity(1024);
     let mut frames = 0u64;
     while max_frames.map_or(true, |m| frames < m) {
-        if !run_frame(driver, shell, &mut apu_scratch) {
+        if !run_frame(driver, shell, &mut audio_scratch) {
             break;
         }
         frames += 1;
@@ -87,15 +74,11 @@ mod tests {
     }
     #[derive(Default)]
     struct MockAudio {
-        regs: Vec<(u16, u8)>,
-        boundaries: u32,
+        frames: Vec<Vec<i16>>,
     }
     impl AudioSink for MockAudio {
-        fn write_reg(&mut self, addr: u16, value: u8) {
-            self.regs.push((addr, value));
-        }
-        fn frame_boundary(&mut self) {
-            self.boundaries += 1;
+        fn push_frame(&mut self, samples: &[i16]) {
+            self.frames.push(samples.to_vec());
         }
     }
     #[derive(Default)]
@@ -149,8 +132,8 @@ mod tests {
         fn video_frame(&self) -> &[u8] {
             &self.frame
         }
-        fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>) {
-            out.push((0x4000, self.steps.len() as u8));
+        fn drain_audio(&mut self, out: &mut Vec<i16>) {
+            out.push(self.steps.len() as i16);
         }
     }
 
@@ -167,8 +150,8 @@ mod tests {
         let mut scratch = Vec::new();
         assert!(run_frame(&mut d, &mut s, &mut scratch));
         assert_eq!(d.steps, vec![PadState::START], "输入进驱动");
-        assert_eq!(s.a.regs, vec![(0x4000, 1)], "APU 流进音频面");
-        assert_eq!(s.a.boundaries, 1, "帧界一次");
+        assert_eq!(s.a.frames, vec![vec![1]], "PCM 帧进音频面");
+        assert_eq!(s.a.frames.len(), 1, "音频每帧一次");
         assert_eq!(s.v.presented, vec![FRAME_RGB_LEN], "视频呈现一次");
         assert_eq!(s.c.ticks, 1, "帧钟一次");
     }
@@ -193,4 +176,49 @@ mod tests {
         };
         assert_eq!(run_game(&mut d2, &mut s2, Some(5)), 0, "事件泵即退");
     }
+    #[test]
+    fn run_frame_clears_reused_audio_scratch() {
+        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut s = MockShell {
+            v: MockVideo { presented: vec![], alive: true },
+            a: MockAudio::default(),
+            i: MockInput,
+            c: MockClock::default(),
+        };
+        let mut scratch = vec![999i16, -999];
+        assert!(run_frame(&mut d, &mut s, &mut scratch));
+        assert_eq!(scratch, vec![1], "旧音频样本必须在每帧开始时清空");
+    }
+
+    #[test]
+    fn run_frame_stops_before_step_when_pump_returns_false() {
+        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut s = MockShell {
+            v: MockVideo { presented: vec![], alive: false },
+            a: MockAudio::default(),
+            i: MockInput,
+            c: MockClock::default(),
+        };
+        let mut scratch = Vec::new();
+        assert!(!run_frame(&mut d, &mut s, &mut scratch));
+        assert!(d.steps.is_empty());
+        assert!(s.a.frames.is_empty());
+        assert!(s.v.presented.is_empty());
+        assert_eq!(s.c.ticks, 0);
+    }
+
+    #[test]
+    fn run_game_returns_zero_for_zero_frame_cap() {
+        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut s = MockShell {
+            v: MockVideo { presented: vec![], alive: true },
+            a: MockAudio::default(),
+            i: MockInput,
+            c: MockClock::default(),
+        };
+        assert_eq!(run_game(&mut d, &mut s, Some(0)), 0);
+        assert!(d.steps.is_empty());
+        assert!(s.a.frames.is_empty());
+    }
+
 }

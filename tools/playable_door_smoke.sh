@@ -127,7 +127,7 @@ if [ "$CHECK_AREA" = 1 ]; then
   cd "$HERE/.." || exit 2
   for A in 0 2; do
     CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}" \
-      cargo run -q -p game-shell-pc --bin game-shell-pc -- \
+      cargo run -q -p game-oracle --bin game-shell-pc -- \
         --headless --script "$T/in.txt" --frames 700 \
         --start-area "$A" --start-room 0x06 --start-map 0x1D,0x06 --start-frame 120 \
         --state-out "$T/a$A.csv" --wram-out "$T/a$A.wram" >"$T/a$A.log" 2>&1
@@ -156,7 +156,7 @@ if [ "$INVALID_ROOM" = 1 ]; then
   printf '9-9 START\n' > "$T/in.txt"
   cd "$HERE/.." || exit 2
   CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}" \
-    cargo run -q -p game-shell-pc --bin game-shell-pc -- \
+    cargo run -q -p game-oracle --bin game-shell-pc -- \
       --headless --script "$T/in.txt" --frames 200 \
       --start-room 0xF5 --start-frame 60 --state-out "$T/s.csv" \
       >"$T/out.log" 2>"$T/err.log"
@@ -233,7 +233,7 @@ printf '%s\n' "$INPUT" > "$SCRIPT"
 
 cd "$HERE/.." || exit 2
 CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}" \
-  cargo run -q -p game-shell-pc --bin game-shell-pc -- \
+  cargo run -q -p game-oracle --bin game-shell-pc -- \
     --headless --script "$SCRIPT" --frames "$FRAMES" $START_ARGS \
     --state-out "$CSV" --shot-frames "$SHOT_FRAMES" --shot-dir "$SHOTS" \
     >/dev/null 2>"$OUT_DIR/err.log"

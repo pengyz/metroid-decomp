@@ -365,7 +365,7 @@ def cmd_run_emu(args) -> int:
 
 def cmd_run_rust(args) -> int:
     if not RUST_BIN.exists():
-        print(f"[ERR] 二进制不存在：{RUST_BIN}（cargo build -p game-shell-pc）", file=sys.stderr)
+        print(f"[ERR] 二进制不存在：{RUST_BIN}（cargo build -p game-oracle --bin game-shell-pc）", file=sys.stderr)
         return 2
     script = Path(args.script)
     script.write_text(inputlog_to_script(INPUTLOG, FRAMES), encoding="utf-8")

@@ -2,7 +2,7 @@
 # #237 能力验收三组场景（PC 壳，--start-preset + --state-out）。
 # 用法：tools/scenarios/ability/run.sh <case>
 #   case: highjump-ball | missile-fire | missile-drop
-# 依赖：已建 `game-shell-pc`（cargo build -p game-shell-pc），无窗口环境。
+# 依赖：已建 `game-shell-pc`（cargo build -p game-oracle --bin game-shell-pc），无窗口环境。
 set -u
 cd "$(dirname "$0")/../../.."
 BIN=${GAME_SHELL_BIN:-target/debug/game-shell-pc}

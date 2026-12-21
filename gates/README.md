@@ -283,8 +283,8 @@ PY
 
 - `DEP_KNOWN_PACKAGES` 增 `game-audio-apu`、`game-app`、`game-contract`、`game-pc`；
 - 唯一组合根为 `game-contract`/`game-pc`/`game-oracle`，仅它们可依赖保真后端
-  `game-present-nes`/`game-audio-apu`；`game-core`/`game-shell-pc` 仅保留既有两条 `→game-present-nes`
-  过渡白名单边（Task4/8 清零；`game-leaf` 不豁免），新增后端边一律红线；
+  `game-present-nes`/`game-audio-apu`；Task4 后仅剩 `game-core→game-present-nes` 一条既有过渡白名单边
+  （Task8 清零；`game-leaf` 不豁免、`game-shell-pc` 已禁止全部非 platform 依赖），新增后端边一律红线；
 - `game-app` 禁止全部后端（含 dev/build/target/package 别名），
   `game-audio-apu` 仅依赖 `game-present`/`game-domain`/`game-data`；
 - `_cargo_manifest_edges` 增解析 `[target.*.dependencies]` /

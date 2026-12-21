@@ -58,10 +58,6 @@ fn main() {
     let mut contract_build: Option<String> = None;
     let mut contract_scenarios: Option<String> = None;
     let mut contract_shots: Option<String> = None;
-    // 阶段 1：内核路径选择（缺省 legacy = 既有旧核心行为，完全不改）。
-    let mut kernel = String::from("legacy");
-    // 显式记录 legacy 专用落盘参数是否出现（modern 路径显式拒绝，不静默忽略）。
-    let mut legacy_arg: Option<&'static str> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -73,10 +69,7 @@ fn main() {
             "--tas-sched" => tas_sched_path = args.next(),
             "--state-out" => state_out = args.next(),
             "--shot-dir" => shot_dir = args.next(),
-            "--wram-out" => {
-                legacy_arg = Some("--wram-out");
-                wram_out = args.next();
-            }
+            "--wram-out" => wram_out = args.next(),
             "--poke" => poke_specs.push(args.next().unwrap_or_default()),
             "--start-room" => start_room_spec = args.next(),
             "--room-draw-mode" => {
@@ -121,7 +114,7 @@ fn main() {
             "--kernel" => {
                 let v = args.next().unwrap_or_default();
                 match v.as_str() {
-                    "legacy" => kernel = v,
+                    "legacy" => {}
                     "modern" => {
                         eprintln!("modern 内核已迁至 game-contract 独立二进制（--kernel 仅支持 legacy）");
                         std::process::exit(2);
@@ -204,7 +197,7 @@ fn main() {
         std::process::exit(3);
     }
 
-    let mut driver = game_shell_pc::CoreDriver::new();
+    let mut driver = game_oracle::CoreDriver::new();
     if room_draw_mode_rom {
         driver
             .engine
@@ -267,7 +260,7 @@ fn main() {
         }
         let script = match (&script_path, &tas_sched_path) {
             (Some(p), _) => match std::fs::read_to_string(p) {
-                Ok(text) => match game_shell_pc::script::Script::parse(&text) {
+                Ok(text) => match game_oracle::script::Script::parse(&text) {
                     Ok(s) => s,
                     Err(e) => {
                         eprintln!("[script] {p} 解析失败：{e}");
@@ -280,7 +273,7 @@ fn main() {
                 }
             },
             (None, Some(p)) => match std::fs::read_to_string(p) {
-                Ok(text) => match game_shell_pc::script::parse_tas_sched(&text) {
+                Ok(text) => match game_oracle::script::parse_tas_sched(&text) {
                     Ok((s, n)) => {
                         if frames.is_none() && n > 0 {
                             frames = Some(n);
@@ -301,11 +294,11 @@ fn main() {
                     std::process::exit(2);
                 }
             },
-            (None, None) => game_shell_pc::script::Script::default(),
+            (None, None) => game_oracle::script::Script::default(),
         };
         let mut pokes = Vec::new();
         for spec in &poke_specs {
-            match game_shell_pc::script::parse_poke(spec) {
+            match game_oracle::script::parse_poke(spec) {
                 Ok(p) => pokes.push(p),
                 Err(e) => {
                     eprintln!("[poke] {spec:?} 解析失败：{e}");
@@ -316,7 +309,7 @@ fn main() {
         let parse_pair_opt = |spec: Option<&str>, flag: &str| -> Option<(u8, u8)> {
             match spec {
                 None => None,
-                Some(p) => match game_shell_pc::script::parse_pair(p) {
+                Some(p) => match game_oracle::script::parse_pair(p) {
                     Ok(v) => Some(v),
                     Err(e) => {
                         eprintln!("[start] {flag} {p:?} 解析失败：{e}");
@@ -328,7 +321,7 @@ fn main() {
         // 预设展开成同一套 StartRoom：预设给的字段优先，显式参数覆盖（便于在预设上调坐标）。
         let preset = match start_preset_spec.as_deref() {
             None => None,
-            Some(name) => match game_shell_pc::script::parse_preset(name) {
+            Some(name) => match game_oracle::script::parse_preset(name) {
                 Ok(p) => {
                     println!(
                         "[start] 预设 {}：房 {:#04X} MapPos {}/{} 坐标 {:#04X}/{:#04X} area={} fixtures={}",
@@ -352,7 +345,7 @@ fn main() {
         } else {
             let room = match start_room_spec.as_deref() {
                 None => preset.map(|p| p.room),
-                Some(spec) => match game_shell_pc::script::parse_room(spec) {
+                Some(spec) => match game_oracle::script::parse_room(spec) {
                     Ok(r) => Some(r),
                     Err(e) => {
                         eprintln!("[start] {e}");
@@ -364,7 +357,7 @@ fn main() {
                 .or_else(|| preset.map(|p| p.map));
             let pos = parse_pair_opt(start_pos_spec.as_deref(), "--start-pos")
                 .or_else(|| preset.and_then(|p| p.pos));
-            Some(game_shell_pc::script::StartRoom {
+            Some(game_oracle::script::StartRoom {
                 frame: start_frame,
                 room,
                 map,
@@ -423,7 +416,7 @@ fn main() {
                     }
                 };
                 let mapping_version = match contract_mapping_version.as_deref() {
-                    Some(v) if game_shell_pc::contract::is_hex64(v) => v.to_string(),
+                    Some(v) if game_oracle::contract::is_hex64(v) => v.to_string(),
                     Some(v) => {
                         eprintln!("--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）");
                         std::process::exit(2);
@@ -435,8 +428,8 @@ fn main() {
                 };
                 let scenarios = contract_scenarios
                     .as_deref()
-                    .unwrap_or(game_shell_pc::contract::DEFAULT_SCENARIOS_PATH);
-                let spec = match game_shell_pc::contract::load_scenario(
+                    .unwrap_or(game_oracle::contract::DEFAULT_SCENARIOS_PATH);
+                let spec = match game_oracle::contract::load_scenario(
                     std::path::Path::new(scenarios),
                     id,
                 ) {
@@ -447,7 +440,7 @@ fn main() {
                     }
                 };
                 let input_sha =
-                    match game_shell_pc::contract::file_sha256(std::path::Path::new(&spec.file)) {
+                    match game_oracle::contract::file_sha256(std::path::Path::new(&spec.file)) {
                         Ok(s) => s,
                         Err(e) => {
                             eprintln!("[contract] 输入文件哈希失败：{e}");
@@ -457,7 +450,7 @@ fn main() {
                 let build = contract_build
                     .clone()
                     .unwrap_or_else(|| "unknown".to_string());
-                match game_shell_pc::contract::ContractObserver::create(
+                match game_oracle::contract::ContractObserver::create(
                     spec,
                     mapping_version,
                     build,
@@ -476,10 +469,10 @@ fn main() {
         let result = match contract_observer.as_mut() {
             Some(obs) => {
                 let mut on_frame =
-                    |driver: &mut game_shell_pc::CoreDriver, frame: u32| -> std::io::Result<()> {
+                    |driver: &mut game_oracle::CoreDriver, frame: u32| -> std::io::Result<()> {
                         obs.observe(&mut driver.engine.mem, frame)
                     };
-                game_shell_pc::script::run_scripted_observed(
+                game_oracle::script::run_scripted_observed(
                     &mut driver,
                     &script,
                     n,
@@ -495,7 +488,7 @@ fn main() {
                     &mut on_frame,
                 )
             }
-            None => game_shell_pc::script::run_scripted(
+            None => game_oracle::script::run_scripted(
                 &mut driver,
                 &script,
                 n,
@@ -543,7 +536,7 @@ fn main() {
                     } else {
                         eprintln!(
                             "[start] 坐标没有被落成：落笔后 {} 帧内被出生点/物理覆盖或载房一直忙（检查 --start-room/--start-map 是否一致、坐标是否在碰撞体内）",
-                            game_shell_pc::script::POS_DEADLINE_FRAMES
+                            game_oracle::script::POS_DEADLINE_FRAMES
                         );
                         std::process::exit(8);
                     }
@@ -596,7 +589,7 @@ fn main() {
                 VideoSink as _,
             };
             use std::time::Instant;
-            let mut scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
+            let mut scratch: Vec<i16> = Vec::with_capacity(1024);
             let mut times: Vec<u128> = Vec::new();
             let mut n = 0u64;
             let mut steps: Vec<u128> = Vec::new();
@@ -621,15 +614,9 @@ fn main() {
                 driver.step(joy1.bits, joy2.bits);
                 steps.push(s0.elapsed().as_micros());
                 scratch.clear();
-                driver.drain_apu(&mut scratch);
+                driver.drain_audio(&mut scratch);
                 let a0 = Instant::now();
-                {
-                    let audio = shell.audio();
-                    for &(a, v) in scratch.iter() {
-                        audio.write_reg(a, v);
-                    }
-                    audio.frame_boundary();
-                }
+                shell.audio().push_frame(&scratch);
                 t_audio.push(a0.elapsed().as_micros());
                 let frame = driver.video_frame();
                 let p0 = Instant::now();
@@ -666,7 +653,7 @@ fn main() {
                 std::process::exit(2);
             });
             let mut out = std::io::BufWriter::new(f);
-            let mut scratch: Vec<(u16, u8)> = Vec::with_capacity(64);
+            let mut scratch: Vec<i16> = Vec::with_capacity(1024);
             let mut n = 0u64;
             writeln!(out, "frame,joy1,status,routine,room").ok();
             while frames.map_or(true, |m| n < m) {

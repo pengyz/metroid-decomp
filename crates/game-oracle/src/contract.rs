@@ -803,7 +803,7 @@ mod tests {
     #[test]
     fn observed_fields_match_observation_map_and_modern_supported() {
         let map = parse_json(include_str!(
-            "../../../../data/contract/observation_map.json"
+            "../../../data/contract/observation_map.json"
         ))
         .unwrap();
         let fields = map.get("fields").and_then(|v| v.as_array()).unwrap();

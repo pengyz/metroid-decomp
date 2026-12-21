@@ -18,7 +18,7 @@ BIN=${GAME_SHELL_BIN:-target/debug/game-shell-pc}
 mkdir -p "$OUT"
 
 if [ ! -x "$BIN" ]; then
-  echo "[audio-gate] 找不到可执行文件：$BIN（先 cargo build -p game-shell-pc）" >&2
+  echo "[audio-gate] 找不到可执行文件：$BIN（先 cargo build -p game-oracle --bin game-shell-pc）" >&2
   exit 2
 fi
 

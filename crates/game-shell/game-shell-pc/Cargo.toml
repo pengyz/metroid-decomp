@@ -8,20 +8,6 @@ description = "PC 平台壳（win/linux/mac——minifb 窗口/键盘/时钟；P
 name = "game_shell_pc"
 path = "src/lib.rs"
 
-[[bin]]
-name = "game-shell-pc"
-path = "src/main.rs"
-
 [dependencies]
 game-platform = { path = "../../game-platform" }
-game-core = { path = "../../game-core" }
-game-domain = { path = "../../game-domain" }
-game-sim = { path = "../../game-sim" }
-game-present = { path = "../../game-present" }
-game-present-nes = { path = "../../game-present-nes" }
-game-data = { path = "../../game-data" }
-game-contract = { path = "../../game-contract" }
 minifb = "0.27"
-
-[dev-dependencies]
-game-app = { path = "../../game-app" }

@@ -103,10 +103,16 @@
 - `game-contract`/`game-pc` 使用 PCM 平台壳（PcAudio）与 `game-audio-apu`。
 
 **Task 4 Steps:**
-- [ ] 先写失败测试：平台 trait PCM 顺序（MockAudio push_frame/无 write_reg）；shell 音频 push_frame→WAV/实时；legacy host CLI 兼容性测试（关键 smoke）。
-- [ ] 迁出 legacy 入口（CoreDriver/script/contract/main/apu_dump）到 `game-oracle`；shell 删除这些模块与依赖；更新 `tools/contract/run.py` legacy bin 路径/构建入口、scripts/playable_door_smoke.sh/door_entry_repro.sh 与测试为 `-p game-oracle --bin game-shell-pc`；`bin/apu_dump` 保留原 CLI 输出语义，归属 game-oracle（不迁 audio crate，Task8 删除）。
-- [ ] 更新依赖门禁/layer-ledger/architecture-boundary 基线（shell 降/清零；新 crate 登记；规则只允许组合根依赖后端）；`game-platform` 零依赖；**Task 4 删除 `game-platform/src/apu.rs`** 并更新侧依赖。
-- [ ] 验证：workspace、gates check（shell 依赖只剩 platform；负向依赖测试通过）、`run.py check`、T2 modern + legacy 回归、**音频门禁（audio_gate*.sh）仅 legacy 路径**（modern 留 Task 6，因其参数为 legacy-only）、CLI 测试；独立 verifier `v-shell-task4` pass；分逻辑小步提交（迁移/平台 trait/门禁）→ 合并/push。
+- [x] 先写失败测试：平台 trait PCM 顺序（MockAudio push_frame/无 write_reg）；shell 音频 push_frame→WAV/实时；legacy host CLI 兼容性测试（关键 smoke）。
+- [x] 迁出 legacy 入口（CoreDriver/script/contract/main/apu_dump）到 `game-oracle`；shell 删除这些模块与依赖；更新 `tools/contract/run.py` legacy bin 路径/构建入口、scripts/playable_door_smoke.sh/door_entry_repro.sh 与测试为 `-p game-oracle --bin game-shell-pc`；`bin/apu_dump` 保留原 CLI 输出语义，归属 game-oracle（不迁 audio crate，Task8 删除）。
+- [x] 更新依赖门禁/layer-ledger/architecture-boundary 基线（shell 降/清零；新 crate 登记；规则只允许组合根依赖后端）；`game-platform` 零依赖；**Task 4 删除 `game-platform/src/apu.rs`** 并更新侧依赖。
+- [x] 验证：workspace、gates check（shell 依赖只剩 platform；负向依赖测试通过）、`run.py check`、T2 modern + legacy 回归、**音频门禁（audio_gate*.sh）仅 legacy 路径**（modern 留 Task 6，因其参数为 legacy-only）、CLI 测试；独立 verifier `v-shell-task4` pass；分逻辑小步提交（迁移/平台 trait/门禁）→ 合并/push。
+
+**Task 4 验证记录（2026-12-22，独立复核前工作读数）**
+- 迁移落地：legacy `CoreDriver`（`game-audio-apu::Apu` 适配，寄存器日志→PCM 逐样本保持旧路径）、`script`/`contract`（manifest 唯一实现用 `game-contract`）/`main`/`apu_dump` 移入 `game-oracle`；`game-oracle` 的 bin 名保持 `game-shell-pc`（`default-run`），根 `default-members=["crates/game-oracle"]`；`game-shell-pc` 仅依赖 `game-platform`+`minifb`，`game-platform/src/apu.rs` 删除、trait 改 PCM（`AudioSink::push_frame`、`GameDriver::drain_audio`）；旧 CLI 参数/legacy `--kernel legacy` 保持，`--kernel modern` 报错指向 `game-contract`。
+- 测试：新增/迁移平台 PCM 3、shell 新增 4/删 2、core_driver 5、legacy CLI 集成 9（headless/script/音频 WAV/audio-log boot 写/legacy--kernel/poke/contract-observe/apu_dump）；`cargo test --workspace --locked` **2242 passed / 0 failed / 1 ignored**（与删除 `game-platform/src/apu.rs` 旧重复测试 19 后仍维持基线 2242 一致，原因：旧 apu 测试已在 Task1 迁入 `game-audio-apu`，Task4 补真实平台/宿主测试抵消，无基线下调）。
+- 门禁：`cargo test` 后 `gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；dependency-direction 0 violations/selftest 全套 PASS（正向/禁止/legacy 边/target-dev-build 别名/组合根/game-app 负向）；architecture-boundary strict_hits=0、legacy 1511（基线 684，存量，未涨）；layer-ledger 15 entries/0 problems；`run.py check` 40 字段/15 事件/36 场景/0 容差；pytest contract 36 passed；`s1-title-start --kernel legacy` pass、`s6-sfx-flow`/`s6-bgm-flow --kernel modern` pass；`tools/audio_gate.sh` 3/3 PASS（region_bgm、jump_sfx、item_bgm_return；legacy 路径）；默认 `cargo run -- --headless --frames 1` exit 0（default-members 指 oracle、default-run game-shell-pc）。
+- 独立只读复核：`v-shell-task4` **verdict=pass（无阻断）**；确认 legacy 宿主/CLI 逐 hunk 等价、shell 平台 PCM-only、CoreDriver 寄存器→Apu 逐样本一致、tools/gates/计划/文档无阻断；非阻断建议（测试分解数字、architecture 基线 stale 警告、gates 注释过期）已修。
 
 ## Task 5: `game-pc` 产品入口（modern-only）与窗口路径
 

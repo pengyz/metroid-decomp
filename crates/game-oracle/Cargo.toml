@@ -2,10 +2,24 @@
 name = "game-oracle"
 version = "0.1.0"
 edition = "2021"
+default-run = "game-shell-pc"
+
+[[bin]]
+name = "game-shell-pc"
+path = "src/bin/game-shell-pc.rs"
 
 [dependencies]
 game-core = { path = "../game-core" }
+game-leaf = { path = "../game-leaf" }
 game-data = { path = "../game-data" }
+game-platform = { path = "../game-platform" }
+game-shell-pc = { path = "../game-shell/game-shell-pc" }
+game-contract = { path = "../game-contract" }
+game-sim = { path = "../game-sim" }
+game-domain = { path = "../game-domain" }
+game-present = { path = "../game-present" }
+game-present-nes = { path = "../game-present-nes" }
+game-audio-apu = { path = "../game-audio-apu" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

@@ -225,8 +225,17 @@ version = "0.1.0"
 name = "game-oracle"
 version = "0.1.0"
 dependencies = [
+ "game-audio-apu",
+ "game-contract",
  "game-core",
  "game-data",
+ "game-domain",
+ "game-leaf",
+ "game-platform",
+ "game-present",
+ "game-present-nes",
+ "game-shell-pc",
+ "game-sim",
  "serde",
  "serde_json",
 ]
@@ -254,15 +263,7 @@ dependencies = [
 name = "game-shell-pc"
 version = "0.1.0"
 dependencies = [
- "game-app",
- "game-contract",
- "game-core",
- "game-data",
- "game-domain",
  "game-platform",
- "game-present",
- "game-present-nes",
- "game-sim",
  "minifb",
 ]
 

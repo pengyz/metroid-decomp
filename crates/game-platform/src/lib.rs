@@ -11,9 +11,8 @@
 //! - 帧节拍：`FrameClock::wait_next` 一次/帧（60Hz NTSC 定步）；
 //! - 视频：`VideoSink::present` 收 256×240 RGB888（game_core::render::render_frame 出口形）；
 //! - 输入：`InputSource::poll` 出 NES 手柄位形（$4016 串行位序）；
-//! - 音频：`AudioSink` 收 APU 寄存器写流（$4000-$4017）+帧界（壳侧合成）。
+//! - 音频：`AudioSink` 收合成后的 PCM 帧（壳侧只缓冲/播放，不含 APU 合成）。
 
-pub mod apu;
 pub mod runtime;
 pub use runtime::{run_frame, run_game, GameDriver};
 
@@ -58,16 +57,10 @@ pub trait VideoSink {
     }
 }
 
-/// 音频面：APU 寄存器写流（$4000-$4017）+ 帧界（壳侧合成/缓冲）。
+/// 音频面：接收一帧已合成的 PCM 采样（44.1 kHz 单声道 i16；合成在后端 crate）。
 pub trait AudioSink {
-    fn write_reg(&mut self, addr: u16, value: u8);
-    /// 帧界标（帧步进一次——合成器的节拍/缓冲面对齐点）。
-    fn frame_boundary(&mut self);
-    /// 现代 PCM 形态（Task 4 迁移后为主接口）：直接接收一帧采样。
-    /// 旧寄存器适配器可保留默认忽略实现，过渡期不破坏既有实现。
-    fn push_frame(&mut self, samples: &[i16]) {
-        let _ = samples;
-    }
+    /// 推入一帧 PCM（壳只做缓冲/实时设备输出，不含 APU 合成）。
+    fn push_frame(&mut self, samples: &[i16]);
 }
 
 /// 输入面：手柄位形轮询（每帧一次）。

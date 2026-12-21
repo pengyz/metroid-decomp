@@ -35,7 +35,7 @@ EOF
 
 cd "$(dirname "$0")/.." || exit 2
 CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}" \
-  cargo run -q -p game-shell-pc --bin game-shell-pc -- \
+  cargo run -q -p game-oracle --bin game-shell-pc -- \
     --headless --script "$SCRIPT" --frames "$FRAMES" \
     --poke "${POKE_FRAME}:0x58=2" --state-out "$CSV" \
     --shot-frames "$((POKE_FRAME - 1)),1520" --shot-dir "$SHOTS" >/dev/null 2>"$OUT_DIR/err.log"

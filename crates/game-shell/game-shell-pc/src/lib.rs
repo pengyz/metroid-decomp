@@ -1,21 +1,16 @@
 //! game-shell-pc —— PC 平台壳（win/linux/mac）。
 //!
-//! minifb 窗体（256×240 放大呈现+键盘）；帧钟=60Hz 粗步；音频=v1 桩（cpal 合成随件）。
-//! 结构裁定（r24）：平台实现=独立 crate（本件）；契约+泛型环=game-platform。
+//! minifb 窗体（256×240 放大呈现+键盘）；帧钟=60Hz 粗步；音频=PCM-only 平台输出
+//! （实机播放/WAV，不含保真合成；合成由调用方的音频后端负责）。
+//! 结构裁定（r24）：平台实现=独立 crate（本件）；平台 trait 漏斗=game-platform。
 //!
 //! 键位（NES 手柄形）：X/Z=A/B，Enter=Start，RShift=Select，方向键=方向，Esc=退出。
-
-pub mod contract;
-pub mod script;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use game_core::frame::FrameEngine;
-use game_platform::runtime::GameDriver;
 use game_platform::{
-    AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_RGB_LEN,
-    FRAME_W,
+    AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_W,
 };
 
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。
@@ -71,39 +66,11 @@ impl InputSource for PcInput {
     }
 }
 
-/// 声音语义写流 → 平台寄存器写（十进制地址避免给存量基线新增十六进制命中）。
-pub fn tone_write_register(write: game_domain::sound::ToneWrite) -> (u16, u8) {
-    use game_domain::sound::ToneWrite::*;
-    match write {
-        Lead1Control(value) => (16384, value),
-        Lead1Sweep(value) => (16385, value),
-        Lead1TimerLow(value) => (16386, value),
-        Lead1TimerHigh(value) => (16387, value),
-        Lead2Control(value) => (16388, value),
-        Lead2Sweep(value) => (16389, value),
-        Lead2TimerLow(value) => (16390, value),
-        Lead2TimerHigh(value) => (16391, value),
-        WaveLinear(value) => (16392, value),
-        WaveAux(value) => (16393, value),
-        WaveTimerLow(value) => (16394, value),
-        WaveTimerHigh(value) => (16395, value),
-        PercussionControl(value) => (16396, value),
-        PercussionAux(value) => (16397, value),
-        PercussionPeriod(value) => (16398, value),
-        PercussionLength(value) => (16399, value),
-        DirectLoad(value) => (16401, value),
-        EnableVoices(value) => (16405, value),
-        FrameCounter(value) => (16407, value),
-    }
-}
+/// 合成采样率（44.1 kHz 单声道 i16）。
+pub const SAMPLE_RATE: u32 = 44_100;
 
-/// PC 音频面：接 `game_platform::apu::Apu` 真合成（设备输出=cpl 随件；当前落 PCM 缓冲+WAV）。
-///
-/// 帧界协定：`frame_boundary` 走满一帧的 CPU 周期（`CPU_HZ/60`），
-/// 与引擎"每帧一次 NMI"的节拍对齐——这是 APU 时间轴的唯一驱动点。
+/// PC 音频面：只接已合成的 PCM 帧（缓冲/实时设备/WAV），不含 APU 合成。
 pub struct PcAudio {
-    pub regs_seen: u64,
-    apu: game_platform::apu::Apu,
     pcm: Vec<i16>,
     frames: u64,
     /// 实时播放管道（子进程 stdin）。`None` = 无设备/未启用/写失败后降级；
@@ -139,8 +106,6 @@ impl Drop for LiveSink {
 impl Default for PcAudio {
     fn default() -> Self {
         Self {
-            regs_seen: 0,
-            apu: game_platform::apu::Apu::new(),
             pcm: Vec::new(),
             frames: 0,
             live: None,
@@ -227,7 +192,7 @@ impl PcAudio {
         use std::io::Write;
         let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
         let data_len = (pcm.len() * 2) as u32;
-        let rate = game_platform::apu::SAMPLE_RATE;
+        let rate = SAMPLE_RATE;
         f.write_all(b"RIFF")?;
         f.write_all(&(36 + data_len).to_le_bytes())?;
         f.write_all(b"WAVEfmt ")?;
@@ -248,22 +213,12 @@ impl PcAudio {
 }
 
 impl AudioSink for PcAudio {
-    fn write_reg(&mut self, addr: u16, value: u8) {
-        self.regs_seen += 1;
-        self.apu.write_reg(addr, value);
-    }
-    fn frame_boundary(&mut self) {
-        // 一帧 = CPU_HZ/60 ≈ 29829 CPU 周期（NTSC 60.0988 Hz 的整数近似）。
-        const CYCLES_PER_FRAME: u32 = game_platform::apu::CPU_HZ / 60;
-        for _ in 0..CYCLES_PER_FRAME {
-            self.apu.clock_cpu();
-        }
-        let samples = self.apu.take_samples();
-        self.pcm.extend_from_slice(&samples);
+    fn push_frame(&mut self, samples: &[i16]) {
+        self.pcm.extend_from_slice(samples);
         if let Some(sink) = self.live.as_mut() {
             // 非阻塞投递：通道满（后端卡住）⇒ 丢这一帧音频，不阻塞游戏主环。
             // 通道断开（播放器退出）⇒ 永久降级为静默，不重试、不 panic。
-            match sink.tx.as_ref().map(|tx| tx.try_send(samples.clone())) {
+            match sink.tx.as_ref().map(|tx| tx.try_send(samples.to_vec())) {
                 Some(Ok(())) => {}
                 Some(Err(std::sync::mpsc::TrySendError::Full(_))) => {}
                 Some(Err(std::sync::mpsc::TrySendError::Disconnected(_))) | None => {
@@ -375,91 +330,28 @@ impl PlatformShell for PcShell {
     }
 }
 
-/// CoreDriver —— game-core 引擎的 GameDriver 适配（机械三委托；渲染径=render-dump 金面同源）。
-pub struct CoreDriver {
-    pub engine: FrameEngine,
-    rgb: Vec<u8>,
-}
-
-impl CoreDriver {
-    /// #204：显式启用编译进二进制的 lag oracle 表（默认关闭；只由命令行
-    /// `--lag-oracle <path>` 校验通过后调用，非 env 钩子）。
-    pub fn enable_lag_oracle(&mut self) {
-        self.engine.enable_lag_oracle();
-    }
-
-    pub fn new() -> Self {
-        Self {
-            engine: FrameEngine::new(),
-            rgb: vec![0u8; FRAME_RGB_LEN],
-        }
-    }
-}
-
-impl Default for CoreDriver {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl GameDriver for CoreDriver {
-    fn step(&mut self, joy1: u8, joy2: u8) {
-        self.engine.mem.joy1 = joy1;
-        self.engine.mem.joy2 = joy2;
-        self.engine.tick_frame();
-        self.engine.render_rgb_into(&mut self.rgb);
-    }
-
-    fn video_frame(&self) -> &[u8] {
-        &self.rgb
-    }
-
-    fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>) {
-        self.engine.drain_apu_log(out);
-    }
-}
-
 #[cfg(test)]
 mod audio_tests {
     use super::*;
 
-    /// 帧界推进一帧：PCM 长度≈SAMPLE_RATE/60（44.1k ⇒ 735 采样/帧）。
+    /// 推一帧 PCM 后累计采样与帧计数。
     #[test]
-    fn frame_boundary_yields_one_frame_of_pcm() {
+    fn push_frame_accumulates_pcm() {
         let mut a = PcAudio::default();
-        a.frame_boundary();
-        let pcm = a.take_pcm();
-        let expect = game_platform::apu::SAMPLE_RATE as usize / 60;
-        assert!(
-            (pcm.len() as i64 - expect as i64).abs() <= 2,
-            "每帧采样应 ≈{expect}，实得 {}",
-            pcm.len()
-        );
-        assert_eq!(a.frames(), 1);
+        a.push_frame(&[0, 100, -100]);
+        a.push_frame(&[5]);
+        assert_eq!(a.frames(), 2);
+        assert_eq!(a.take_pcm(), vec![0, 100, -100, 5]);
+        assert!(a.take_pcm().is_empty());
     }
 
-    /// 寄存器写入经壳进入合成器：使能 pulse + 设音量后，PCM 必须非全零。
-    #[test]
-    fn registers_reach_synthesizer_and_produce_audio() {
-        let mut a = PcAudio::default();
-        a.write_reg(0x4015, 0x01);
-        a.write_reg(0x4000, 0xBF); // duty 50%、恒定音量 15
-        a.write_reg(0x4002, 0x80);
-        a.write_reg(0x4003, 0x00);
-        for _ in 0..3 {
-            a.frame_boundary();
-        }
-        let pcm = a.take_pcm();
-        assert!(pcm.iter().any(|&v| v > 0), "pulse 使能后应有非零采样");
-    }
-
-    /// 实时播放：设备命令不存在时必须**降级**而不是 panic/报错。
+    /// 实时播放：设备命令不存在时必须降级而不是 panic/报错。
     #[test]
     fn live_playback_rejects_missing_program() {
         let mut a = PcAudio::default();
         assert!(!a.start_live_with("/nonexistent/audio-device", &[]));
         assert!(!a.live_active());
-        a.frame_boundary();
+        a.push_frame(&[0i16; 735]);
         assert!(a.frames() == 1, "无设备时帧节拍照常推进");
     }
 
@@ -469,25 +361,21 @@ mod audio_tests {
         let mut a = PcAudio::default();
         assert!(a.start_live_with("cat", &[]));
         assert!(a.live_active());
-        a.write_reg(0x4015, 0x01);
-        a.write_reg(0x4000, 0xBF);
-        a.write_reg(0x4002, 0x80);
-        a.write_reg(0x4003, 0x00);
-        a.frame_boundary();
+        a.push_frame(&[100i16; 64]);
         assert!(a.live_active(), "子进程存活时保持激活");
-        // 降级只丢出声，PCM 缓冲不受影响。
         assert!(a.take_pcm().iter().any(|&v| v != 0));
     }
 
-    /// 【#283】播放器卡住（不读 stdin）时，帧节拍不得被同步写阻塞：
+    /// 播放器卡住（不读 stdin）时，帧节拍不得被同步写阻塞：
     /// 有界通道满则丢音频帧，200 帧必须远快于「管道塞满后 write_all 永久阻塞」。
     #[test]
     fn stalled_backend_never_blocks_frame_boundary() {
         let mut a = PcAudio::default();
         assert!(a.start_live_with("sleep", &["60"]), "sleep 应能启动");
         let t0 = std::time::Instant::now();
+        let frame = [1i16; 735];
         for _ in 0..200 {
-            a.frame_boundary();
+            a.push_frame(&frame);
         }
         let dt = t0.elapsed();
         assert!(
@@ -496,6 +384,20 @@ mod audio_tests {
         );
         assert_eq!(a.frames(), 200);
     }
+
+    /// WAV 头声明 44.1kHz / mono / 16-bit（与现代音频输出契约一致）。
+    #[test]
+    fn wav_header_declares_44100_mono_16bit() {
+        let dir = std::env::temp_dir();
+        let path = dir.join("pcm_rate_test.wav");
+        PcAudio::write_wav(&path, &[1, -1]).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(u16::from_le_bytes(bytes[22..24].try_into().unwrap()), 1);
+        assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 44_100);
+        assert_eq!(u16::from_le_bytes(bytes[34..36].try_into().unwrap()), 16);
+        let _ = std::fs::remove_file(&path);
+    }
+
     /// WAV 头部字段正确且长度 == 44 + 2×采样数。
     #[test]
     fn wav_roundtrip_header() {
@@ -517,4 +419,26 @@ mod audio_tests {
         assert_eq!(bytes.len(), 44 + pcm.len() * 2);
         let _ = std::fs::remove_file(&path);
     }
+    /// 空 PCM 帧也推进帧计数（PCM-only 面没有寄存器写，但仍按 60Hz 节拍分帧）。
+    #[test]
+    fn push_empty_frame_still_counts() {
+        let mut a = PcAudio::default();
+        a.push_frame(&[]);
+        assert_eq!(a.frames(), 1);
+        assert!(a.take_pcm().is_empty());
+    }
+
+    /// 空 PCM 写 WAV：保留 44 字节头且 data chunk 长度为 0。
+    #[test]
+    fn wav_empty_pcm_has_zero_data_chunk() {
+        let dir = std::env::temp_dir();
+        let path = dir.join("pcm_empty_test.wav");
+        PcAudio::write_wav(&path, &[]).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), 44);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 0);
+        let _ = std::fs::remove_file(&path);
+    }
+
 }
