@@ -221,7 +221,7 @@
   `task5_skree_lethal_hit_plays_samus_die_sfx`（T+0 SamusDie、T+2 SamusHit）覆盖延迟/致死分支；
   `python3 tools/contract/run.py run s6-sfx-flow --kernel modern --skip-oracle` → pass；
   `s6-bgm-flow` → pass（已重采 2500 帧 oracle；f2340/f2380 位置 159 冻结、f2400 位置 172 恢复）。
-  Task7 剩余：独立 `v-stage6-task7` 复验与提交。
+  Task7 已完成：`v-stage6-task7-r2` verdict=pass，提交 `885e125c` 并合并 master。
 
 ### 6.1 T1 `t1-any-6725m` 重采计数与首分歧（2026-12-21，现代 `sfx_triggered` 启用后）
 
@@ -256,3 +256,51 @@
 - 全量 `pytest tools/tests`：45 failed/487 passed（既有环境/历史用例失败，如 tools 包导入与
   test_nes_map/test_tas；Task7 改动域内契约测试 28 passed），不以此宣称全套绿。
 - 独立复核：`v-stage6-task7` r1 verdict=blocked（① 致死仍须经 `CheckHealthStatus` 在 T+2 请求 `SamusHit`，T1 oracle f8945→8946→8947/f17425→17426→17427 证明；② `s6-bgm-flow` 原 press2060/2080 落在 WaitTimer 冻结期、未实际暂停）。均已修复：移除按 Died 抑制逻辑、扩展致死测试断言 T+0 SamusDie/T+2 SamusHit；`s6-bgm-flow` 延至 2500 帧并在 WaitTimer 后按键，重采 oracle 与 modern 均 pass（f2340=f2380 位置冻结/f2400 恢复）；T1 modern 修复后重采 sfx_triggered 374。`v-stage6-task7-r2` verdict=**pass**（无阻断；非阻断项——占用期再次触发未覆盖、T1 pre-fix 采集、Died 帧序措辞、笔误——均已登记/修正）。
+
+## 7. Task8 离线出声、客观读数与 BUG-090 重估（2026-12-21）
+
+### 7.1 复现命令与产物
+
+```bash
+# 与 s6 场景等价的最小输入（由 cases/s6-*.txt 的 press/hold 直接改写为 Script 行）
+# /tmp/s6_sfx_flow.script: 310 START; 350 START; 802-999 RIGHT; frames=1100
+# /tmp/s6_bgm_flow.script: 310/350 START; 910-1880 LEFT; 1590-1645 A; 1700-1755 A;
+#   1880-1980 RIGHT; 1960-1985 RIGHT; 1962-2018 A; 2285-2450 RIGHT; 2330 START; 2390 START; frames=2500
+RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
+./target/release/game-shell-pc --kernel modern --headless --script /tmp/s6_sfx_flow.script \
+  --frames 1100 --audio-dump /tmp/s6_sfx_flow.wav --audio-log /tmp/s6_sfx_flow.jsonl
+./target/release/game-shell-pc --kernel modern --headless --script /tmp/s6_bgm_flow.script \
+  --frames 2500 --audio-dump /tmp/s6_bgm_flow.wav --audio-log /tmp/s6_bgm_flow.jsonl
+```
+
+两次命令均退出码 0。WAV 为单声道 44100 Hz、16-bit PCM；audio-log 每帧一行，行数=帧数
+（1100/2500），首行均为 `{"frame":1,"writes":[["0x4017",192]]}`。日志由 `SoundFrame.writes`
+经 `tone_write_register` 逐条映射（`modern.rs` audio 路径），并与 `ModernObserver` 的 `sfx_triggered`
+同一帧观测并行；`modern_audio_export_writes_wav_and_log` 验证 400 帧日志与 WAV 生成。**本日志只含 SoundFrame 语义写流，不含 modern 平台开机 `$4011/$4015` 硬件初始化写**（该初始化在帧循环前直接送 PcAudio，为保持 `writes`/SoundFrame 逐条对应而不入日志；legacy 日志含 boot 写）。
+
+- **初次生成发现静音缺口**：修复前两 WAV 虽然日志有 3452/8121 条寄存器写，但 PCM 全部为 0
+  （整体/分段 RMS=0、peak=0、nonzero=0）。根因是旧 boot 在 `prg7_engine.asm:175-177` 只写一次
+  `$4011=0`、`$4015=$0F`，现代 APU 四通道默认禁用而 modern runner 未写开机使能；SoundEngine 语义
+  不产 `EnableVoices`。已在 `crates/game-shell/game-shell-pc/src/modern.rs` 帧循环前显式写
+  `$4011=0`、`$4015=$0F`（不进入 SoundFrame/audio-log，保持日志逐条对应写入），并把
+  `modern_audio_export_writes_wav_and_log` 扩展为 400 帧且断言 WAV 含 >1000 个非零样本（持续非静默，防全零回归）。
+- **修复后客观读数**（Python `wave`/RMS，同一产物）：
+
+| 产物 | 帧/退出 | WAV 字节 | 样本(44100Hz 单声道) | 非零样本 | 削波 | 分段 RMS（帧区间为左闭右开） |
+|---|---:|---:|---:|---:|---:|---|
+| `/tmp/s6_sfx_flow.wav` | 1100 / 0 | 1,617,014 | 808,485 (18.33s) | 733,425 | 0 | title[0,300)=2433.0；game[350,1000)=2034.0；hits[1000,1100)=1420.6 |
+| `/tmp/s6_bgm_flow.wav` | 2500 / 0 | 3,674,976 | 1,837,466 (41.67s) | 1,732,129 | 0 | title[0,300)=2433.0；intro[350,850)=2199.5；item[850,1990)=2261.0；pickup[1990,2269)=2598.9；move[2269,2330)=1123.6；paused[2330,2390)=921.1；resumed[2390,2500)=1314.2 |
+
+  采样数比 `frames*735` 少 15/34 样本（WAV 尾部取整），音频峰值未削波；s6-bgm 在 f2350-2389
+  出现约 0.64s 的低/零能量段与暂停窗口吻合，其余零段为 f0 开机与标题/区域切换短段。
+- **主观人听项（2026-12-21 用户确认）**：用户试听后确认“音效和音乐都能听到，没有明显卡顿或爆音”
+  （两段产物 `/tmp/s6_sfx_flow.wav`、`/tmp/s6_bgm_flow.wav`，或由上文命令重生成）。此前执行环境无法
+  播放音频的缺口已由用户主观确认闭合；客观读数与主观听感一致，不声称波形等价。
+
+### 7.2 BUG-090 重估
+
+- `docs/bug-ledger.md` BUG-090 原记录（2026-10-28）描述“PcAudio v1 桩、写流记数不合成、无设备输出”。
+  该根因在阶段1/2 音频链演进中已消除：legacy `PcAudio` 已可合成并可 `--audio-dump`；modern
+  `--audio-dump/--audio-log` 于 Task4 接通，本 Task8 又补齐现代开机 `$4015=$0F`，两场景 WAV 均
+  有非零 PCM。故 BUG-090 按新验收**关闭（已解决；2026-12-21 用户听感确认音效/音乐可听、无明显卡顿或爆音）**，保留历史原文与日期更正记录。
+- 遗留仍属阶段2整体出口/后续：默认路径仍为 legacy（modern 仅 `--headless`），T1 到结局与用户看录屏仍待；不在 Task8 冒充完成。

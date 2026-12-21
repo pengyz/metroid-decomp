@@ -147,11 +147,13 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 **Files:** `docs/findings/stage6-slice6-audio.md`、`crates/game-shell/game-shell-pc/src/script.rs`（如有缺口）、
 `docs/bug-ledger.md`（如需日期更正/状态）。
 
-- [ ] 用 **`game-shell-pc --kernel modern --headless ... --audio-dump /tmp/s6_*.wav`** 生成至少 2 段 S6 场景 WAV，
-  并用 `--audio-log` 对照 `SoundFrame` 写流一致；记录命令/退出码/帧数/采样率/文件字节；人耳试听确认音效/音乐发声与卡顿情况；
-  记录客观事实+主观结论（不声称波形等价）。
-- [ ] 重估 `BUG-090`（按新验收）：保留/关闭/重新归类并给出依据与日期更正；不顺手改无关 bug。
-- [ ] 独立 `v-stage6-task8` pass → 提交 `docs(stage2): 阶段2 S6 Task8 离线出声与人听确认`。
+- [x] 用 **`game-shell-pc --kernel modern --headless ... --audio-dump /tmp/s6_*.wav`** 生成至少 2 段 S6 场景 WAV，
+  并用 `--audio-log` 对照 `SoundFrame` 写流一致；记录命令/退出码/帧数/采样率/文件字节。
+  - 验证（2026-12-21）：modern boot 缺 `$4015=$0F` 导致初版 WAV 全零，已在 `modern.rs` 帧循环前补 `$4011=0/$4015=$0F` 并把测试扩为 400 帧持续非零样本断言；修复后生成 `s6_sfx_flow`（1100 帧/exit0/1,617,014B/808,485 samples）与 `s6_bgm_flow`（2500 帧/exit0/3,674,976B/1,837,466 samples），RMS 分段非零、无削波（见 findings §7.1）。
+- [x] **人耳试听确认音效/音乐发声与卡顿情况；记录客观事实+主观结论（不声称波形等价）**——2026-12-21 用户试听 `/tmp/s6_sfx_flow.wav`、`/tmp/s6_bgm_flow.wav` 后确认“音效和音乐都能听到，没有明显卡顿或爆音”；用户同意提交 Task8。
+- [x] 重估 `BUG-090`（按新验收）：关闭/重新归类为已修复（旧 PcAudio v1 桩描述已失效；modern 开机 `$4015` 补齐），保留历史并加日期更正（ledger BUG-090），不顺手改无关 bug。
+- [x] 独立 `v-stage6-task8` pass → 提交 `docs(stage2): 阶段2 S6 Task8 离线出声与人听确认`。
+  - 验证（2026-12-21）：`v-stage6-task8` 复核 verdict=pass（无阻断）；用户试听确认两段 WAV 音效/音乐可听、无明显卡顿或爆音；modern 开机 `$4015=$0F` 修复、WAV/log 证据与 finding §7/BUG-090 重估一致；workspace 2200 pass、gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1。
 
 ### Task 9: findings、ledger §15、开发计划与计划收口
 

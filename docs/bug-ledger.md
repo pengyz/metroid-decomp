@@ -80,6 +80,10 @@
   方案（cpal 合成随件）。
 - 影响：听觉面（非像素验收面）。
 - trace id：（apu_log（FrameMemory 内（.ppu.dump 同步面随件））。
+- 【2026-12-21 更新 / S6 Task8 重估】旧“PcAudio=v1 桩不合成”描述已不适用：legacy `PcAudio` 已合成并可
+  `--audio-log/--audio-dump` 落 WAV；modern `--kernel modern --headless --audio-dump/--audio-log` 已在
+  Task4 接通，本 Task8 补齐 modern 开机 `$4015=$0F/$4011=0`（旧 `prg7_engine.asm:175-177`），
+  两场景 WAV 实测非零 PCM/无削波，用户试听确认音效/音乐可听、无明显卡顿或爆音（见 `docs/findings/stage6-slice6-audio.md` §7.1）。**状态：关闭（已解决；2026-12-21 用户听感确认音效/音乐可听、无明显卡顿或爆音）**；保留历史记录。默认路径仍为 legacy（modern 仅 `--headless`），阶段2整体出口仍待 T1 到结局+用户看录屏与默认路径切换，不据此宣称阶段2完成。
 
 ## BUG-091：IsObjectVisible 竖滚径轴错配——radiusX 对比 ScreenY（原版怪癖，D4 保真）
 

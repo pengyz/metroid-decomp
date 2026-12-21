@@ -780,6 +780,12 @@ pub fn run_scripted_modern_with_audio(
         Some(path) => Some(BufWriter::new(File::create(path)?)),
         None => None,
     };
+    if let Some(audio) = audio.as_mut() {
+        // 旧 boot：prg7_engine.asm:175-177 只写一次 $4011=0、$4015=$0F；
+        // 现代 APU 默认四通道关闭，必须在帧循环前显式开机，否则写流有声但 PCM 全零。
+        audio.write_reg(16385, 0);
+        audio.write_reg(16405, 15);
+    }
     for frame in 1..=frames {
         let sched_frame = u32::try_from(frame)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
@@ -2719,7 +2725,7 @@ mod tests {
         let script = Script::parse("310-310 START\n350-350 START").unwrap();
         run_scripted_modern_with_audio(
             &script,
-            3,
+            400,
             &[],
             None,
             Some(&wav),
@@ -2728,9 +2734,18 @@ mod tests {
         .unwrap();
         let text = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3);
+        assert_eq!(lines.len(), 400);
         assert_eq!(lines[0], "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}");
-        assert!(std::fs::metadata(&wav).unwrap().len() > 44);
+        let wav_bytes = std::fs::read(&wav).unwrap();
+        assert!(wav_bytes.len() > 44);
+        let nonzero_samples = wav_bytes[44..]
+            .chunks_exact(2)
+            .filter(|pair| pair[0] != 0 || pair[1] != 0)
+            .count();
+        assert!(
+            nonzero_samples > 1000,
+            "开机 $4015=$0F 后 400 帧应产生持续非静默 PCM（实际非零样本 {nonzero_samples}）"
+        );
         let _ = std::fs::remove_file(&wav);
         let _ = std::fs::remove_file(&log);
     }
