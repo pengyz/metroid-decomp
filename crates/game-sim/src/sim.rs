@@ -176,6 +176,8 @@ pub struct Sim {
     sound: SoundEngine,
     /// 最近一帧声音输出。
     sound_frame: Option<SoundFrame>,
+    /// 最近一次 tick 的三路音效占用（`take_sound_frame` 后仍可供观测）。
+    last_sfx_used: [u8; 3],
     /// 待按旧 `CheckHealthStatus` 节拍（伤害后两帧）触发的 SamusHit（tick 到期值）。
     pending_samus_hits: Vec<u32>,
 }
@@ -334,6 +336,7 @@ impl Sim {
             last_tourian_glass_hits: Vec::new(),
             sound: SoundEngine::new(),
             sound_frame: None,
+            last_sfx_used: [0; 3],
             pending_samus_hits: Vec::new(),
         })
     }
@@ -679,10 +682,7 @@ impl Sim {
 
     /// 最近一帧三路音效占用（Lead1/Lead2/Wave）。
     pub fn sfx_used(&self) -> [u8; 3] {
-        self.sound_frame
-            .as_ref()
-            .map(|frame| frame.sfx_used)
-            .unwrap_or([0; 3])
+        self.last_sfx_used
     }
 
     /// 向声音引擎提交语义请求（Task4 接线；玩法/流程触发由 Task5/6 接入）。
@@ -768,6 +768,7 @@ impl Sim {
     fn reset_sound(&mut self) {
         self.sound = SoundEngine::new();
         self.sound_frame = None;
+        self.last_sfx_used = [0; 3];
         self.pending_samus_hits.clear();
     }
 
@@ -776,6 +777,7 @@ impl Sim {
         let events = self.tick_world(input);
         self.sound.beam_flags = self.weapons.has_beam_sfx;
         let frame = self.sound.tick(self.tick_count as u8);
+        self.last_sfx_used = frame.sfx_used;
         self.sound_frame = Some(frame);
         events
     }

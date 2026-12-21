@@ -1,46 +1,22 @@
-//! 阶段 1 新内核（`--kernel modern`）的壳层适配与契约观测（WP1.2/WP1.3）。
-//!
-//! 语义来源：`docs/spec/modern-kernel-foundation.md` §4、§7.2；本模块只消费
-//! `game-sim::Sim` 的语义状态与事件，不直接读旧 `game-core` 运行态，也不出现
-//! NES 地址/寄存器。输入位形（`PadState`）→ 领域 `Buttons` 的位映射与契约
-//! `BUTTON_BITS` 一致：right=bit0、left=bit1、down=bit2、up=bit3、start=bit4、
-//! select=bit5、shoot=bit6、jump=bit7。
+//! 现代内核契约观测：语义状态/事件投影为规范 JSONL。
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use game_present::{Rgb, Scene, Sprite, TileGrid, TileRef};
-
 use game_domain::ability::AbilitySet;
 use game_domain::event::GameEvent;
-use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
-use game_platform::{AudioSink, PadState};
 use game_sim::enemies::{
     EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot,
 };
 use game_sim::sim::Sim;
 
-use crate::contract::Provision;
-use crate::contract::{header_line, json_string, local_frame, ScenarioSpec, EVENT_ORDER};
-use crate::script::Script;
-
-/// 壳层位形→领域意图按键（与契约 `BUTTON_BITS` 同一位序）。
-pub fn buttons_from_pad(pad: PadState) -> Buttons {
-    Buttons {
-        right: pad.bits & PadState::RIGHT != 0,
-        left: pad.bits & PadState::LEFT != 0,
-        down: pad.bits & PadState::DOWN != 0,
-        up: pad.bits & PadState::UP != 0,
-        start: pad.bits & PadState::START != 0,
-        select: pad.bits & PadState::SELECT != 0,
-        shoot: pad.bits & PadState::B != 0,
-        jump: pad.bits & PadState::A != 0,
-    }
-}
+use crate::manifest::{
+    header_line, json_string, local_frame, Provision, ScenarioSpec, EVENT_ORDER,
+};
 
 /// 顶层模式→契约 `flow.mode` 字符串。
 pub fn mode_name(mode: Mode) -> &'static str {
@@ -254,7 +230,7 @@ pub fn encode_item_history(history: &ItemHistory) -> String {
     out
 }
 
-pub(super) fn supported_field(field: &str) -> bool {
+pub fn supported_field(field: &str) -> bool {
     matches!(
         field,
         "flow.mode"
@@ -310,7 +286,7 @@ pub fn scroll_direction_name(direction: game_domain::ScrollDirection) -> &'stati
     }
 }
 
-pub(super) fn supported_event(event: &str) -> bool {
+pub fn supported_event(event: &str) -> bool {
     matches!(
         event,
         "ending_reached"
@@ -336,7 +312,6 @@ pub struct ModernObserver {
     spec: ScenarioSpec,
     out: BufWriter<File>,
     shots_dir: Option<PathBuf>,
-    palette: Option<game_present_nes::present::RoomPalette>,
     prev_area: Option<u8>,
     prev_room: Option<u8>,
     prev_sfx_used: Option<[u8; 3]>,
@@ -357,7 +332,7 @@ impl ModernObserver {
             if !supported_field(f) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    format!("--kernel modern 不支持观察字段 {f:?}"),
+                    format!("game-contract 不支持观察字段 {f:?}（manifest 声明了未实现的观测点）"),
                 ));
             }
         }
@@ -365,7 +340,7 @@ impl ModernObserver {
             if !supported_event(e) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    format!("--kernel modern 不支持观察事件 {e:?}"),
+                    format!("game-contract 不支持观察事件 {e:?}（manifest 声明了未实现的观测点）"),
                 ));
             }
         }
@@ -385,7 +360,6 @@ impl ModernObserver {
             spec,
             out,
             shots_dir: shots_dir.map(Path::to_path_buf),
-            palette: None,
             prev_area: None,
             prev_room: None,
             prev_sfx_used: None,
@@ -394,7 +368,20 @@ impl ModernObserver {
 
     /// 记录一帧：调度帧经 `local_frame` 映射（范围外跳过）；state 只写声明字段并按键排序，
     /// 事件按 `Sim` 产生顺序过滤声明项。
-    pub fn observe(&mut self, sim: &Sim, events: &[GameEvent], sched_frame: u32) -> io::Result<()> {
+    pub fn needs_shot(&self, sched_frame: u32) -> bool {
+        self.shots_dir.is_some()
+            && local_frame(&self.spec, sched_frame)
+                .map(|frame| self.spec.checkpoints.contains(&frame))
+                .unwrap_or(false)
+    }
+
+    pub fn observe(
+        &mut self,
+        sim: &Sim,
+        events: &[GameEvent],
+        sched_frame: u32,
+        shot: Option<&[u8]>,
+    ) -> io::Result<()> {
         let Some(frame) = local_frame(&self.spec, sched_frame) else {
             return Ok(());
         };
@@ -426,21 +413,14 @@ impl ModernObserver {
         self.prev_sfx_used = Some(sfx_used);
         if let Some(dir) = &self.shots_dir {
             if self.spec.checkpoints.contains(&frame) {
-                use game_present::Renderer;
-                let area = sim.world().area.raw();
-                let renderer = game_present_nes::present::NesRenderer::for_area(area)
-                    .or_else(game_present_nes::present::NesRenderer::new)
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::NotFound,
-                            "截图渲染器初始化失败（game-data 资产未就绪）",
-                        )
-                    })?;
-                let (scene, offset_x, offset_y) =
-                    build_scene_scrolled_with_palette(sim, &mut self.palette);
-                let shot = renderer.render_scrolled(&scene, offset_x, offset_y);
+                let rgb = shot.ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "checkpoint 截图需要调用方提供渲染帧",
+                    )
+                })?;
                 let path = dir.join(format!("{}-f{}.rgb", self.spec.id, frame));
-                std::fs::write(&path, &shot.rgb)?;
+                std::fs::write(&path, rgb)?;
             }
         }
         Ok(())
@@ -744,529 +724,14 @@ pub fn apply_provisions(
     Ok(())
 }
 
-/// 用现有 `Script`（`--script`/`--tas-sched` 解析结果）驱动 `Sim`，逐帧回调观测器；
-/// `Sim::new()` 内容/资产未就绪时返回 Err（调用方退 2）。
-pub fn run_scripted_modern(
-    script: &Script,
-    frames: u64,
-    provisions: &[Provision],
-    observer: Option<ModernObserver>,
-) -> io::Result<u64> {
-    run_scripted_modern_with_audio(script, frames, provisions, observer, None, None)
-}
-
-/// 带离线音频导出的 modern 脚本运行：每帧把 `SoundFrame` 写流映射到平台寄存器，
-/// 走同一 `PcAudio` 合成路径，并按 legacy 同格式写 `--audio-log` 逐帧写流。
-pub fn run_scripted_modern_with_audio(
-    script: &Script,
-    frames: u64,
-    provisions: &[Provision],
-    mut observer: Option<ModernObserver>,
-    audio_out: Option<&Path>,
-    audio_log: Option<&Path>,
-) -> io::Result<u64> {
-    let mut sim = Sim::new().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "modern Sim 初始化失败（起始房间内容/资产包未就绪）",
-        )
-    })?;
-    let mut audio = if audio_out.is_some() || audio_log.is_some() {
-        Some(crate::PcAudio::default())
-    } else {
-        None
-    };
-    let mut audio_log_sink: Option<BufWriter<File>> = match audio_log {
-        Some(path) => Some(BufWriter::new(File::create(path)?)),
-        None => None,
-    };
-    if let Some(audio) = audio.as_mut() {
-        // 旧 boot：prg7_engine.asm:175-177 只写一次 $4011=0、$4015=$0F；
-        // 现代 APU 默认四通道关闭，必须在帧循环前显式开机，否则写流有声但 PCM 全零。
-        audio.write_reg(16385, 0);
-        audio.write_reg(16405, 15);
-    }
-    for frame in 1..=frames {
-        let sched_frame = u32::try_from(frame)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
-        let pad = script.pad_at(frame);
-        let held = buttons_from_pad(pad);
-        apply_provisions(&mut sim, provisions, sched_frame)?;
-        let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-        if let Some(obs) = observer.as_mut() {
-            obs.observe(&sim, &events, sched_frame)?;
-        }
-        let sound = sim.take_sound_frame().unwrap_or_default();
-        if let Some(audio) = audio.as_mut() {
-            let mut pairs = Vec::with_capacity(sound.writes.len());
-            for write in &sound.writes {
-                pairs.push(crate::tone_write_register(*write));
-            }
-            for (addr, value) in &pairs {
-                audio.write_reg(*addr, *value);
-            }
-            audio.frame_boundary();
-            if let Some(sink) = audio_log_sink.as_mut() {
-                let writes: Vec<String> = pairs
-                    .iter()
-                    .map(|(addr, value)| format!("[\"{addr:#06X}\",{value}]"))
-                    .collect();
-                writeln!(
-                    sink,
-                    "{{\"frame\":{frame},\"writes\":[{}]}}",
-                    writes.join(",")
-                )?;
-            }
-        }
-    }
-    if let Some(obs) = observer {
-        obs.finish()?;
-    }
-    if let Some(mut sink) = audio_log_sink {
-        sink.flush()?;
-    }
-    if let (Some(path), Some(mut audio)) = (audio_out, audio) {
-        let pcm = audio.take_pcm();
-        crate::PcAudio::write_wav(path, &pcm)?;
-    }
-    Ok(frames)
-}
-
-/// 精灵数据笔块基址（`game_data::assets::sprite_data` 的首地址；帧/位件指针均为绝对地址）。
-const SPRITE_DATA_BASE: u16 = 34162;
-
-fn sprite_blob(addr: u16) -> u8 {
-    let off = usize::from(addr.wrapping_sub(SPRITE_DATA_BASE));
-    game_data::assets::sprite_data()
-        .get(off)
-        .copied()
-        .unwrap_or(255)
-}
-
-fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
-    let lo = *data.get(off)?;
-    let hi = *data.get(off + 1)?;
-    Some(u16::from(lo) | (u16::from(hi) << 8))
-}
-
-/// 按旧对象精灵帧流（`ObjDrawFrame`）解码指定动画首帧的精灵元组。
-/// `screen_x`/`screen_y` 为旧周 `u8` 屏幕坐标，`$FC` 偏移按旧语义做字节回绕。
-fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
-    frame_sprites_with_override(frame_id, screen_x, screen_y, None)
-}
-
-/// 旧 `DrawDoor` 的 `ObjectCntrl` 覆盖形：类型调色板（红 0/蓝 1/导弹 2）|
-/// MSB 标记 | 优先级（BG 后）| 槽位镜像位（`(slot&0x10)^0x10`：槽 0/32 镜像）。
-fn door_object_control(door: &game_sim::door::DoorRuntime) -> u8 {
-    let palette = match door.kind {
-        game_domain::DoorKind::Red => 0,
-        game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
-        game_domain::DoorKind::Missile => 2,
-    };
-    let mirror = ((door.slot & 16) ^ 16) & 16;
-    palette | 128 | 32 | mirror
-}
-
-/// 按旧 `ObjDrawFrame` 解码帧流，`obj_cntrl` 为 `Some` 且 MSB=1 时应用
-/// `ObjectCntrl` 属性覆盖（`attr=(ctrl&0xC0)|(obj_cntrl&0x7F)`、bit4 追加水平镜像）。
-fn frame_sprites_with_override(
-    frame_id: usize,
-    screen_x: u8,
-    screen_y: u8,
-    obj_cntrl: Option<u8>,
-) -> Vec<Sprite> {
-    let data = game_data::assets::sprite_data();
-    if frame_id >= 252 {
-        return Vec::new();
-    }
-    let Some(fptr) = read_u16_le(
-        data,
-        usize::from(game_data::assets::OBJ_FRAME_PTR_TABLE) + frame_id * 2,
-    ) else {
-        return Vec::new();
-    };
-    let ctrl = sprite_blob(fptr);
-    let mut attr = if let Some(obj) = obj_cntrl.filter(|o| o & 128 != 0) {
-        (ctrl & 192) | (obj & 127)
-    } else {
-        ((ctrl >> 4) & 3) | (ctrl & 192) | 32
-    };
-    let mirror = if obj_cntrl.is_some_and(|o| o & 16 != 0) {
-        64u8
-    } else {
-        0
-    };
-    let mut frame_i: u16 = 3;
-    let mut place_i: u16 = 0;
-    let Some(place_ptr) = read_u16_le(
-        data,
-        usize::from(game_data::assets::OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
-    ) else {
-        return Vec::new();
-    };
-    let mut sx = screen_x;
-    let mut sy = screen_y;
-    let mut out = Vec::new();
-    loop {
-        let b = sprite_blob(fptr.wrapping_add(frame_i));
-        if b < 252 {
-            let dy = game_present_nes::present::sprite_placement_delta(
-                sprite_blob(place_ptr.wrapping_add(place_i)),
-                ctrl,
-                true,
-            );
-            let dx = game_present_nes::present::sprite_placement_delta(
-                sprite_blob(place_ptr.wrapping_add(place_i + 1)),
-                ctrl,
-                false,
-            );
-            let final_attr = attr ^ mirror;
-            out.push(Sprite {
-                x: i32::from(sx.wrapping_add(dx as u8)),
-                y: i32::from(sy.wrapping_add(dy as u8)),
-                tile: u16::from(b),
-                palette: final_attr & 3,
-                flip_horizontal: final_attr & 64 != 0,
-                flip_vertical: final_attr & 128 != 0,
-                priority: final_attr & 32 == 0,
-            });
-            place_i += 2;
-            frame_i += 1;
-        } else if b == 252 {
-            // OffsetObjectPosition：旧 `clc adc` 无符号字节回绕。
-            sy = sy.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 1)));
-            sx = sx.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 2)));
-            frame_i += 3;
-        } else if b == 253 {
-            let raw = sprite_blob(fptr.wrapping_add(frame_i + 1));
-            attr = game_present_nes::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
-            frame_i += 2;
-        } else if b == 254 {
-            place_i += 2;
-            frame_i += 1;
-        } else {
-            break;
-        }
-        if frame_i > 64 {
-            break;
-        }
-    }
-    out
-}
-
-/// 旧 Samus 屏幕坐标：位置低字节与 ScrollX 做 `u8` 回绕减法；横向滚动房
-/// 不减 ScrollY（与旧 `ObjDrawFrame` 的横/竖轴分支一致）。
-fn samus_screen_coords(
-    position_x: i32,
-    position_y: i32,
-    scroll_x: u8,
-    scroll_y: u8,
-    horizontal: bool,
-) -> (u8, u8) {
-    let sx = (position_x as u8).wrapping_sub(scroll_x);
-    let py = position_y as u8;
-    let sy = if horizontal {
-        py
-    } else {
-        py.wrapping_sub(scroll_y)
-    };
-    (sx, sy)
-}
-
-fn samus_frame_sprites(
-    player: &game_sim::player::Player,
-    screen_x: u8,
-    screen_y: u8,
-) -> Vec<Sprite> {
-    let data = game_data::assets::sprite_data();
-    let anim_reset = usize::from(player.animation_reset_index());
-    let Some(frame_id) = data.get(anim_reset).copied() else {
-        return Vec::new();
-    };
-    frame_sprites(usize::from(frame_id), screen_x, screen_y)
-}
-
-/// 对象屏幕坐标：按门/电梯所在名表页（`page`）与当前显示页关系换算成
-/// 屏幕坐标（横滚用 256、竖滚用 240 为页距），返回有符号坐标供可见性过滤。
-fn object_screen_coords(
-    local_x: u8,
-    local_y: u8,
-    page: u8,
-    display_page: u8,
-    scroll_x: u8,
-    scroll_y: u8,
-    horizontal: bool,
-) -> (i32, i32) {
-    let rel = (page ^ display_page) & 1;
-    if horizontal {
-        let x = i32::from(local_x) - i32::from(scroll_x) + i32::from(rel) * 256;
-        (x, i32::from(local_y))
-    } else {
-        let y = i32::from(local_y) - i32::from(scroll_y) + i32::from(rel) * 240;
-        (i32::from(local_x), y)
-    }
-}
-
-fn on_screen(screen_x: i32, screen_y: i32) -> bool {
-    (-64..272).contains(&screen_x) && (-64..256).contains(&screen_y)
-}
-
-/// 门精灵：旧 `DrawDoor` 在门对象位置按 `animIndex` 查 `ObjectAnimIndexTbl`
-/// 得到帧号；门位于左/右边界 x=16/240、y=104，按门所在页投影。
-fn door_sprites(
-    sim: &Sim,
-    display_page: u8,
-    scroll_x: u8,
-    scroll_y: u8,
-    horizontal: bool,
-    fine_x: i32,
-    fine_y: i32,
-) -> Vec<Sprite> {
-    let data = game_data::assets::sprite_data();
-    let mut out = Vec::new();
-    for door in sim.door_system().pages().iter().flatten() {
-        if door.phase == 0 {
-            continue;
-        }
-        let local_x: u8 = if matches!(door.side, game_domain::DoorSide::Left) {
-            16
-        } else {
-            240
-        };
-        let (sx, sy) = object_screen_coords(
-            local_x,
-            104,
-            door.page,
-            display_page,
-            scroll_x,
-            scroll_y,
-            horizontal,
-        );
-        if !on_screen(sx, sy) {
-            continue;
-        }
-        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
-            continue;
-        };
-        let obj_cntrl = Some(door_object_control(door));
-        for mut sprite in
-            frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl)
-        {
-            sprite.x += fine_x;
-            sprite.y += fine_y;
-            out.push(sprite);
-        }
-    }
-    out
-}
-
-/// 旧 `DrawElevator` 隔帧判定：`FrameCount` 为奇数才显示。
-fn elevator_visible_on_frame(frame_count: u32) -> bool {
-    frame_count & 1 == 1
-}
-
-/// 电梯精灵：旧 `Elevator` 对象固定 `animFrame=$23`（电梯图案帧），位置为
-/// 电梯槽中心坐标、按当前页/滚动方向投影。
-fn elevator_sprites(
-    sim: &Sim,
-    display_page: u8,
-    scroll_x: u8,
-    scroll_y: u8,
-    horizontal: bool,
-    fine_x: i32,
-    fine_y: i32,
-) -> Vec<Sprite> {
-    let Some(elevator) = sim.elevator_system().elevator.as_ref() else {
-        return Vec::new();
-    };
-    // 旧 `DrawElevator`（$D806）：`lda FrameCount / lsr / bcc RTS`——隔帧显示
-    // （FrameCount bit0=1 才画）。
-    if !elevator_visible_on_frame(sim.tick_count()) {
-        return Vec::new();
-    }
-    let (sx, sy) = object_screen_coords(
-        elevator.position_x,
-        elevator.position_y,
-        elevator.page,
-        display_page,
-        scroll_x,
-        scroll_y,
-        horizontal,
-    );
-    if !on_screen(sx, sy) {
-        return Vec::new();
-    }
-    frame_sprites(usize::from(elevator.anim_frame), sx as u8, sy as u8)
-        .into_iter()
-        .map(|mut sprite| {
-            sprite.x += fine_x;
-            sprite.y += fine_y;
-            sprite
-        })
-        .collect()
-}
-
-/// 语义场景核心：按滚动视口采样名表页（`scroll.display_page` + 行/列进位切页）。
-/// `smooth=true` 时输出比屏幕多出的尾列/行，并返回视口细偏移（0..7），由
-/// `NesRenderer::render_scrolled` 平移背景与大精灵；HUD 8×8 小精灵固定屏幕坐标。
-fn build_scene_parts(
-    sim: &Sim,
-    smooth: bool,
-    palette: &mut Option<game_present_nes::present::RoomPalette>,
-) -> (Scene, i32, i32) {
-    let scroll_x_u8 = sim.scroll_x();
-    let scroll_y_u8 = sim.scroll_y();
-    let scroll_x = i32::from(scroll_x_u8);
-    let scroll_y = i32::from(scroll_y_u8);
-    let (fine_x, fine_y) = if smooth {
-        (scroll_x.rem_euclid(8), scroll_y.rem_euclid(8))
-    } else {
-        (0, 0)
-    };
-    let base_x = scroll_x - fine_x;
-    let base_y = scroll_y - fine_y;
-    let columns = if fine_x == 0 { 32 } else { 33 };
-    let rows = if fine_y == 0 { 30 } else { 31 };
-    let room = sim.room_state();
-    let display_page = sim.world().scroll.display_page & 1;
-    let mut cells = Vec::with_capacity(columns * rows);
-    for ty in 0..rows {
-        for tx in 0..columns {
-            let wx_full = base_x + i32::try_from(tx * 8).unwrap_or(0);
-            let wy_full = base_y + i32::try_from(ty * 8).unwrap_or(0);
-            let carry_x = ((wx_full / 256) & 1) as u8;
-            let carry_y = ((wy_full / 240) & 1) as u8;
-            let page = (display_page ^ carry_x ^ carry_y) & 1;
-            let layout = if page == (room.active_page & 1) {
-                &room.layout
-            } else {
-                room.other_layout.as_ref().unwrap_or(&room.layout)
-            };
-            let col = usize::try_from((wx_full.rem_euclid(256)) / 8).unwrap_or(0);
-            let row = usize::try_from((wy_full.rem_euclid(240)) / 8).unwrap_or(0);
-            let tile = layout
-                .cells
-                .get(row * usize::from(layout.columns) + col)
-                .map(|cell| TileRef {
-                    tile: cell.tile.tile,
-                    palette: cell.tile.palette,
-                })
-                .unwrap_or(TileRef {
-                    tile: 0,
-                    palette: 0,
-                });
-            cells.push(tile);
-        }
-    }
-    let background = TileGrid {
-        columns: u16::try_from(columns).unwrap_or(32),
-        rows: u16::try_from(rows).unwrap_or(30),
-        cells,
-    };
-    let area = sim.world().area.raw();
-    // 房间显示调色板同步请求（旧 `PaletteDataPending` 的 `PaletteToggle`/Palette00
-    // 写入），不是帧末被 `SelectSamusPalette` 覆写的精灵调色板选择值 `palette_pending`。
-    let palette_request = sim.elevator_system().palette_request;
-    if palette.is_none() {
-        *palette = game_present_nes::present::RoomPalette::for_area(area);
-    }
-    let palette_applied = palette
-        .as_mut()
-        .map(|state| state.apply_request(area, palette_request))
-        .unwrap_or(false);
-    let (palette_background, palette_sprite, backdrop) = if palette_applied {
-        palette
-            .as_ref()
-            .map(game_present_nes::present::RoomPalette::colors)
-            .unwrap_or_default()
-    } else {
-        game_present_nes::present::room_palette_for_area(area, palette_request).unwrap_or((
-            [[Rgb::default(); 4]; 4],
-            [[Rgb::default(); 4]; 4],
-            Rgb::default(),
-        ))
-    };
-    let mut sprites = Vec::new();
-    let horizontal = sim.scroll_direction().code() & 2 != 0;
-    let display_page = sim.world().scroll.display_page & 1;
-    if let Some(player) = sim.player() {
-        let (sx, sy) = samus_screen_coords(
-            player.position.x,
-            player.position.y,
-            scroll_x_u8,
-            scroll_y_u8,
-            horizontal,
-        );
-        for mut sprite in samus_frame_sprites(player, sx, sy) {
-            sprite.x += fine_x;
-            sprite.y += fine_y;
-            sprites.push(sprite);
-        }
-        sprites.extend(door_sprites(
-            sim,
-            display_page,
-            scroll_x_u8,
-            scroll_y_u8,
-            horizontal,
-            fine_x,
-            fine_y,
-        ));
-        sprites.extend(elevator_sprites(
-            sim,
-            display_page,
-            scroll_x_u8,
-            scroll_y_u8,
-            horizontal,
-            fine_x,
-            fine_y,
-        ));
-        for hud in game_sim::hud::project_hud(&sim.hud()).sprites {
-            sprites.push(Sprite {
-                x: hud.x,
-                y: hud.y,
-                tile: hud.tile | game_present_nes::present::SMALL_SPRITE_FLAG,
-                palette: hud.palette,
-                flip_horizontal: hud.flip_horizontal,
-                flip_vertical: hud.flip_vertical,
-                priority: hud.priority,
-            });
-        }
-    }
-    (
-        Scene {
-            background,
-            sprites,
-            palette_background,
-            palette_sprite,
-            backdrop,
-        },
-        fine_x,
-        fine_y,
-    )
-}
-
-/// 语义场景：当前房间/视口（32×30 语义格）+ 当前区域调色板 + 玩家/门/电梯帧流精灵 + HUD 语义精灵。
-pub fn build_scene(sim: &Sim) -> Scene {
-    let mut palette = None;
-    build_scene_parts(sim, false, &mut palette).0
-}
-
-/// 检查点截图用场景：含视口细偏移的尾列/行，返回渲染器需平移的细偏移。
-fn build_scene_scrolled(sim: &Sim) -> (Scene, i32, i32) {
-    let mut palette = None;
-    build_scene_parts(sim, true, &mut palette)
-}
-
-fn build_scene_scrolled_with_palette(
-    sim: &Sim,
-    palette: &mut Option<game_present_nes::present::RoomPalette>,
-) -> (Scene, i32, i32) {
-    build_scene_parts(sim, true, palette)
-}
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+    use game_domain::input::{Buttons, InputFrame};
+    use game_app::script::Script;
+    use crate::runner::{run_scripted_modern, run_scripted_modern_with_audio};
     use game_domain::mode::Mode;
     use std::path::PathBuf;
 
@@ -1312,21 +777,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn buttons_from_pad_maps_all_bits() {
-        let mut p = PadState { bits: 0 };
-        p.bits = PadState::RIGHT
-            | PadState::LEFT
-            | PadState::DOWN
-            | PadState::UP
-            | PadState::START
-            | PadState::SELECT
-            | PadState::B
-            | PadState::A;
-        let b = buttons_from_pad(p);
-        assert!(b.right && b.left && b.down && b.up && b.start && b.select && b.shoot && b.jump);
-        assert_eq!(buttons_from_pad(PadState { bits: 0 }), Buttons::none());
-    }
 
     #[test]
     fn health_raw_encodes_bcd_contract_value() {
@@ -1379,7 +829,7 @@ mod tests {
             if frame == 351 {
                 events_at_351 = events.clone();
             }
-            observer.observe(&sim, &events, frame).unwrap();
+            observer.observe(&sim, &events, frame, None).unwrap();
         }
         observer.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
@@ -1403,343 +853,13 @@ mod tests {
         let _ = std::fs::remove_file(&out);
     }
 
-    #[test]
-    fn build_scene_uses_room_grid_and_player_sprite() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
-        let title = build_scene(&sim);
-        assert_eq!(title.background.columns, 32);
-        assert_eq!(title.background.rows, 30);
-        assert_eq!(title.background.cells.len(), 960);
-        assert!(title.sprites.is_empty());
-        let mut player = None;
-        for frame in 1..=400u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            if frame == 362 {
-                player = Some(build_scene(&sim));
-            }
-        }
-        let scene = player.expect("f362 后应有玩家");
-        assert!(scene.sprites.len() > 1);
-        let hud_count = scene
-            .sprites
-            .iter()
-            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG != 0)
-            .count();
-        assert_eq!(hud_count, 10, "DisplayBar 基础 10 个 8×8 HUD 精灵应可见");
-        assert!(
-            scene
-                .sprites
-                .iter()
-                .any(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0),
-            "玩家应由真实 Samus 帧流精灵绘制，而非占位/纯 HUD"
-        );
-        assert_eq!(
-            scene.palette_background,
-            build_scene(&sim).palette_background
-        );
-    }
 
-    #[test]
-    fn scene_projects_door_sprites_at_fixed_door_positions() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
-        // 标题期按 Start 进入游戏（与既有 S1 场景一致），随后持续向右走，
-        // 直到进入带可见门的房间：此时场景必须投影真实门关闭帧精灵。
-        let mut door_tiles = 0usize;
-        let mut frames = 0u32;
-        for frame in 1..=2000u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else if frame > 400 {
-                Buttons {
-                    right: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
-            frames = frame;
-            if frame > 400 {
-                let scene = build_scene(&sim);
-                door_tiles = scene
-                    .sprites
-                    .iter()
-                    .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0)
-                    .filter(|s| matches!(s.tile, 15 | 31 | 47))
-                    .count();
-                if door_tiles >= 6 {
-                    break;
-                }
-            }
-        }
-        // 旧 DoorClosed 帧（ObjFrame_DoorClosed）六个 8×16 精灵图案为
-        // $0F/$1F/$2F 及其垂直翻转重复；场景应出现这些真实门精灵。
-        assert!(
-            door_tiles >= 6,
-            "第 {frames} 帧仍未投影到门关闭帧 6 个精灵，实际 {door_tiles}"
-        );
 
-        // 门外观属性：按旧 DrawDoor ObjectCntrl 覆盖类型调色板与槽位镜像。
-        let scene = build_scene(&sim);
-        let visible_doors: Vec<_> = sim
-            .door_system()
-            .pages()
-            .iter()
-            .flatten()
-            .filter(|door| door.phase != 0)
-            .filter(|door| {
-                let local_x = if matches!(door.side, game_domain::DoorSide::Left) {
-                    16
-                } else {
-                    240
-                };
-                let horizontal = sim.scroll_direction().code() & 2 != 0;
-                let display_page = sim.world().scroll.display_page & 1;
-                let (sx, sy) = object_screen_coords(
-                    local_x,
-                    104,
-                    door.page,
-                    display_page,
-                    sim.scroll_x(),
-                    sim.scroll_y(),
-                    horizontal,
-                );
-                on_screen(sx, sy)
-            })
-            .collect();
-        assert!(!visible_doors.is_empty());
-        let expected: std::collections::BTreeSet<(u8, bool)> = visible_doors
-            .iter()
-            .map(|door| {
-                let palette = match door.kind {
-                    game_domain::DoorKind::Red => 0,
-                    game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
-                    game_domain::DoorKind::Missile => 2,
-                };
-                (palette, ((door.slot & 16) ^ 16) & 16 != 0)
-            })
-            .collect();
-        let observed: std::collections::BTreeSet<(u8, bool)> = scene
-            .sprites
-            .iter()
-            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG == 0)
-            .filter(|s| matches!(s.tile, 15 | 31 | 47))
-            .map(|s| (s.palette, s.flip_horizontal))
-            .collect();
-        assert!(!observed.is_empty());
-        assert!(
-            observed.is_subset(&expected),
-            "门精灵 palette/flip 应为 {expected:?}，实际 {observed:?}"
-        );
-    }
 
-    #[test]
-    fn door_object_control_applies_palette_and_mirror() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let plain = frame_sprites(48, 100, 100);
-        assert!(!plain.is_empty());
-        for (obj_cntrl, palette) in [(129, 1), (128, 0), (130, 2)] {
-            // MSB 覆盖 + 优先级（BG 后），无镜像位。
-            let sprites = frame_sprites_with_override(48, 100, 100, Some(obj_cntrl | 32));
-            assert!(!sprites.is_empty());
-            assert!(
-                sprites.iter().all(|s| s.palette == palette && !s.priority),
-                "ObjectCntrl={obj_cntrl:#x} 应全部使用类型调色板与 BG 后优先级"
-            );
-        }
-        // ObjectCntrl bit4 追加水平镜像（attr ^= 0x40）。
-        let base = frame_sprites_with_override(48, 100, 100, Some(129 | 32));
-        let mirrored = frame_sprites_with_override(48, 100, 100, Some(129 | 32 | 16));
-        assert_eq!(base.len(), mirrored.len());
-        for (b, m) in base.iter().zip(&mirrored) {
-            assert_eq!(m.flip_horizontal, !b.flip_horizontal);
-        }
-    }
 
-    #[test]
-    fn samus_screen_coordinates_wrap_low_byte_and_page_scroll() {
-        // 旧 NES 位置为 u8：x=399 低字节=143；scroll_x=0 时屏幕 x=143。
-        assert_eq!(samus_screen_coords(399, 176, 0, 0, true), (143, 176));
-        let (sx, _) = samus_screen_coords(399, 176, 0, 0, true);
-        // 横向滚动房不减 ScrollY；竖向滚动房按 u8 回绕减 ScrollY。
-        assert_eq!(samus_screen_coords(128, 176, 0, 100, true), (128, 176));
-        assert_eq!(
-            samus_screen_coords(128, 50, 0, 100, false),
-            (128, 50u8.wrapping_sub(100))
-        );
-        // 对象页投影：下一页门（页 1，局部 x=16）在 scroll_x=200 时屏幕 x=72。
-        assert_eq!(object_screen_coords(16, 104, 1, 0, 200, 0, true), (72, 104));
-        // 当前页门在 scroll_x=200 后落到屏幕外（负 x）。
-        assert_eq!(
-            object_screen_coords(16, 104, 0, 0, 200, 0, true),
-            (-184, 104)
-        );
-    }
 
-    #[test]
-    fn frame_decoder_projects_elevator_sprite_stream() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        // 旧 Elevator.animFrame = $23（35）对应 ObjFrame_Elevator 帧。
-        let sprites = frame_sprites(35, 128, 131);
-        assert!(!sprites.is_empty());
-        assert!(
-            sprites
-                .iter()
-                .all(|s| s.x >= 0 && s.x < 256 && s.y >= 0 && s.y < 256),
-            "电梯帧精灵应落在 u8 屏幕坐标域"
-        );
-        assert!(
-            sprites
-                .iter()
-                .any(|s| s.tile == 4 || s.tile == 16 || s.tile == 40 || s.tile == 56),
-            "应解码出 ObjFrame_Elevator 的图案"
-        );
-    }
 
-    #[test]
-    fn scene_palette_tracks_room_request_over_persistent_state() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut palette = None;
-        let mut sim = Sim::new().unwrap();
-        for frame in 1..=362u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
-        }
-        let (scene, _, _) = build_scene_parts(&sim, false, &mut palette);
-        let state = palette.as_ref().expect("调色板持久状态已初始化");
-        assert_eq!(
-            state.bytes(),
-            &game_present_nes::present::RoomPalette::for_area(0)
-                .unwrap()
-                .bytes()[..]
-        );
-        let request = sim.elevator_system().palette_request;
-        assert_eq!(
-            scene.palette_background,
-            game_present_nes::present::room_palette_for_area(0, request)
-                .unwrap()
-                .0
-        );
-    }
 
-    #[test]
-    fn scene_palette_uses_request_not_pending_and_persists() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().unwrap();
-        for frame in 1..=362u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
-        }
-        sim.elevator_system_mut().palette_request = 6;
-        sim.elevator_system_mut().palette_pending = 2;
-        let mut expected = game_present_nes::present::RoomPalette::for_area(0).unwrap();
-        assert!(expected.apply_request(0, 6));
-        let mut pending_only = game_present_nes::present::RoomPalette::for_area(0).unwrap();
-        assert!(pending_only.apply_request(0, 2));
-        assert_ne!(
-            expected, pending_only,
-            "测试须区分 request 与 pending 调色板"
-        );
-
-        let mut palette = None;
-        let (scene1, _, _) = build_scene_parts(&sim, false, &mut palette);
-        assert_eq!(palette.as_ref(), Some(&expected));
-        assert_eq!(scene1.palette_background, expected.colors().0);
-        assert_eq!(scene1.palette_sprite, expected.colors().1);
-        assert_eq!(scene1.backdrop, expected.colors().2);
-
-        let (scene2, _, _) = build_scene_parts(&sim, false, &mut palette);
-        assert_eq!(palette.as_ref(), Some(&expected));
-        assert_eq!(scene2.palette_background, scene1.palette_background);
-        assert_eq!(scene2.palette_sprite, scene1.palette_sprite);
-    }
-
-    #[test]
-    fn elevator_sprites_respect_page_visibility_and_frame_parity() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().unwrap();
-        for frame in 1..=363u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
-        }
-        assert_eq!(sim.tick_count() & 1, 1);
-        sim.elevator_system_mut().elevator = Some(game_sim::elevator::ElevatorRuntime::new(132, 0));
-        assert!(
-            !elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty(),
-            "奇帧当前页电梯应可见"
-        );
-        // 偶帧旧 DrawElevator 不画。
-        sim.tick(&InputFrame {
-            held: Buttons::none(),
-            player2: Buttons::none(),
-        });
-        assert_eq!(sim.tick_count() & 1, 0);
-        assert!(elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty());
-        // 再走一帧回到奇帧；页 1 电梯在 scroll_x=0 时 x=128+256=384 不可见，
-        // scroll_x=200 时 x=184 可见。
-        sim.tick(&InputFrame {
-            held: Buttons::none(),
-            player2: Buttons::none(),
-        });
-        assert_eq!(sim.tick_count() & 1, 1);
-        if let Some(elevator) = sim.elevator_system_mut().elevator.as_mut() {
-            elevator.page = 1;
-        } else {
-            panic!("注入电梯丢失");
-        }
-        assert!(elevator_sprites(&sim, 0, 0, 0, true, 0, 0).is_empty());
-        let visited = elevator_sprites(&sim, 0, 200, 0, true, 0, 0);
-        assert!(!visited.is_empty(), "页 1 电梯在 scroll_x=200 应可见");
-        assert!(visited.iter().all(|s| s.x >= 0 && s.x < 256));
-    }
 
     #[test]
     fn observer_writes_checkpoint_shots_only_when_requested() {
@@ -1775,7 +895,7 @@ mod tests {
                 Buttons::none()
             };
             let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame).unwrap();
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
         }
         obs.finish().unwrap();
         let first = std::fs::read(shots.join("s1-title-start-f362.rgb")).unwrap();
@@ -1798,7 +918,7 @@ mod tests {
                 Buttons::none()
             };
             let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame).unwrap();
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
         }
         obs.finish().unwrap();
         assert_eq!(
@@ -1915,7 +1035,7 @@ mod tests {
                 Buttons::none()
             };
             let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame).unwrap();
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
         }
         obs.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
@@ -2555,7 +1675,7 @@ mod tests {
             held: Buttons::none(),
             player2: Buttons::none(),
         });
-        obs.observe(&sim, &[], 1).unwrap();
+        obs.observe(&sim, &[], 1, None).unwrap();
         obs.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let line = text.lines().nth(1).unwrap();
@@ -2614,7 +1734,7 @@ mod tests {
             player2: Buttons::none(),
         });
         let mut obs = obs;
-        obs.observe(&sim, &[], 1).unwrap();
+        obs.observe(&sim, &[], 1, None).unwrap();
         obs.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let line = text.lines().nth(1).unwrap();
@@ -2640,63 +1760,6 @@ mod tests {
         assert!(bad.is_err());
     }
 
-    #[test]
-    fn build_scene_uses_hud_projection_and_scrolled_view() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
-        for frame in 1..=400u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
-        }
-        let (scene, fine_x, fine_y) = build_scene_scrolled(&sim);
-        assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));
-        assert_eq!(scene.background.rows, 30 + u16::from(fine_y != 0));
-        let hud = game_sim::hud::project_hud(&sim.hud());
-        let hud_sprites: Vec<_> = scene
-            .sprites
-            .iter()
-            .filter(|s| s.tile & game_present_nes::present::SMALL_SPRITE_FLAG != 0)
-            .collect();
-        assert_eq!(hud_sprites.len(), hud.sprites.len());
-        for (scene_sprite, expected) in hud_sprites.iter().zip(hud.sprites.iter()) {
-            assert_eq!(
-                scene_sprite.tile & !game_present_nes::present::SMALL_SPRITE_FLAG,
-                expected.tile
-            );
-            assert_eq!((scene_sprite.x, scene_sprite.y), (expected.x, expected.y));
-        }
-    }
-    #[test]
-    fn game_app_view_matches_legacy_scene_builder() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
-        for frame in 1..=400u32 {
-            let held = if frame == 310 || frame == 350 {
-                Buttons { start: true, ..Buttons::none() }
-            } else {
-                Buttons::none()
-            };
-            let _ = sim.tick(&InputFrame { held, player2: Buttons::none() });
-        }
-        let mut old_palette = None;
-        let (old_scene, old_fx, old_fy) = build_scene_scrolled_with_palette(&sim, &mut old_palette);
-        let mut projection = game_present_nes::NesSceneProjection::new();
-        let view = game_app::view::scene_view(&sim, true);
-        let (new_scene, new_fx, new_fy) = game_present::SceneProjection::project(&mut projection, &view);
-        assert_eq!((old_fx, old_fy), (new_fx, new_fy));
-        assert_eq!(old_scene, new_scene);
-    }
 
     #[test]
     fn modern_supports_sfx_triggered_event() {
@@ -2714,25 +1777,25 @@ mod tests {
     #[test]
     fn tone_write_mapping_covers_semantic_writes() {
         use game_domain::sound::ToneWrite as W;
-        assert_eq!(crate::tone_write_register(W::Lead1Control(5)), (16384, 5));
-        assert_eq!(crate::tone_write_register(W::Lead1Sweep(6)), (16385, 6));
-        assert_eq!(crate::tone_write_register(W::Lead1TimerLow(7)), (16386, 7));
-        assert_eq!(crate::tone_write_register(W::Lead1TimerHigh(8)), (16387, 8));
-        assert_eq!(crate::tone_write_register(W::Lead2Control(9)), (16388, 9));
-        assert_eq!(crate::tone_write_register(W::Lead2Sweep(10)), (16389, 10));
-        assert_eq!(crate::tone_write_register(W::Lead2TimerLow(11)), (16390, 11));
-        assert_eq!(crate::tone_write_register(W::Lead2TimerHigh(12)), (16391, 12));
-        assert_eq!(crate::tone_write_register(W::WaveLinear(13)), (16392, 13));
-        assert_eq!(crate::tone_write_register(W::WaveAux(14)), (16393, 14));
-        assert_eq!(crate::tone_write_register(W::WaveTimerLow(15)), (16394, 15));
-        assert_eq!(crate::tone_write_register(W::WaveTimerHigh(16)), (16395, 16));
-        assert_eq!(crate::tone_write_register(W::PercussionControl(17)), (16396, 17));
-        assert_eq!(crate::tone_write_register(W::PercussionAux(18)), (16397, 18));
-        assert_eq!(crate::tone_write_register(W::PercussionPeriod(19)), (16398, 19));
-        assert_eq!(crate::tone_write_register(W::PercussionLength(20)), (16399, 20));
-        assert_eq!(crate::tone_write_register(W::DirectLoad(21)), (16401, 21));
-        assert_eq!(crate::tone_write_register(W::EnableVoices(22)), (16405, 22));
-        assert_eq!(crate::tone_write_register(W::FrameCounter(192)), (16407, 192));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead1Control(5)), (16384, 5));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead1Sweep(6)), (16385, 6));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead1TimerLow(7)), (16386, 7));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead1TimerHigh(8)), (16387, 8));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead2Control(9)), (16388, 9));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead2Sweep(10)), (16389, 10));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead2TimerLow(11)), (16390, 11));
+        assert_eq!(game_audio_apu::tone_write_register(W::Lead2TimerHigh(12)), (16391, 12));
+        assert_eq!(game_audio_apu::tone_write_register(W::WaveLinear(13)), (16392, 13));
+        assert_eq!(game_audio_apu::tone_write_register(W::WaveAux(14)), (16393, 14));
+        assert_eq!(game_audio_apu::tone_write_register(W::WaveTimerLow(15)), (16394, 15));
+        assert_eq!(game_audio_apu::tone_write_register(W::WaveTimerHigh(16)), (16395, 16));
+        assert_eq!(game_audio_apu::tone_write_register(W::PercussionControl(17)), (16396, 17));
+        assert_eq!(game_audio_apu::tone_write_register(W::PercussionAux(18)), (16397, 18));
+        assert_eq!(game_audio_apu::tone_write_register(W::PercussionPeriod(19)), (16398, 19));
+        assert_eq!(game_audio_apu::tone_write_register(W::PercussionLength(20)), (16399, 20));
+        assert_eq!(game_audio_apu::tone_write_register(W::DirectLoad(21)), (16401, 21));
+        assert_eq!(game_audio_apu::tone_write_register(W::EnableVoices(22)), (16405, 22));
+        assert_eq!(game_audio_apu::tone_write_register(W::FrameCounter(192)), (16407, 192));
     }
 
     #[test]
@@ -2746,7 +1809,7 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
         let _ = std::fs::remove_file(&log);
         let script = Script::parse("310-310 START\n350-350 START").unwrap();
-        run_scripted_modern_with_audio(
+        crate::runner::run_scripted_modern_with_audio(
             &script,
             400,
             &[],
@@ -2771,6 +1834,187 @@ mod tests {
         );
         let _ = std::fs::remove_file(&wav);
         let _ = std::fs::remove_file(&log);
+    }
+
+    #[test]
+    fn manifest_event_order_has_fifteen_entries() {
+        let expected = [
+            "ending_reached",
+            "game_mode_changed",
+            "area_changed",
+            "room_entered",
+            "player_jumped",
+            "player_shot",
+            "player_beam_fired",
+            "player_missile_fired",
+            "player_bomb_placed",
+            "player_damaged",
+            "player_died",
+            "enemy_killed",
+            "item_collected",
+            "sfx_triggered",
+            "password_submitted",
+        ];
+        assert_eq!(crate::manifest::EVENT_ORDER, expected);
+        assert_eq!(crate::manifest::EVENT_ORDER.len(), 15);
+    }
+
+    #[test]
+    fn manifest_observed_fields_has_forty_unique_supported_ids() {
+        let fields = crate::manifest::OBSERVED_FIELDS;
+        assert_eq!(fields.len(), 40);
+        for (i, field) in fields.iter().enumerate() {
+            assert!(supported_field(field), "{field}");
+            assert!(!fields[..i].contains(field), "duplicate {field}");
+        }
+        assert!(!supported_field("player.unknown"));
+    }
+
+    #[test]
+    fn manifest_constants_match_contract_profile() {
+        assert_eq!(crate::manifest::SCHEMA_VERSION, "presentation-contract-v1");
+        assert_eq!(crate::manifest::PROFILE, "fidelity");
+        assert_eq!(crate::manifest::DEFAULT_SCENARIOS_PATH, "data/contract/scenarios.json");
+    }
+
+    #[test]
+    fn json_string_escapes_control_characters() {
+        let escaped = crate::manifest::json_string("a\"b\nc");
+        assert_eq!(escaped, "\"a\\\"b\\nc\"");
+    }
+
+    #[test]
+    fn header_line_keeps_compat_emitter_tool_name() {
+        let spec = spec_for_s1_title();
+        let line = crate::manifest::header_line(&spec, &"a".repeat(64), "bld", &"0".repeat(64));
+        assert!(line.contains("\"tool\":\"game-shell-pc\""));
+        assert!(line.contains("\"kind\":\"impl\""));
+        assert!(line.contains("\"schema_version\":\"presentation-contract-v1\""));
+        assert!(crate::manifest::parse_json(&line).is_ok());
+    }
+
+    #[test]
+    fn local_frame_maps_movie_and_scenario_case() {
+        let mut movie = spec_for_s1_title();
+        movie.kind = "movie_slice".to_string();
+        movie.start_frame = 2;
+        movie.end_frame = 4;
+        movie.pre_roll_frames = 1;
+        assert_eq!(crate::manifest::local_frame(&movie, 2), Some(1));
+        assert_eq!(crate::manifest::local_frame(&movie, 3), Some(2));
+        assert_eq!(crate::manifest::local_frame(&movie, 5), None);
+        assert_eq!(crate::manifest::local_frame(&movie, 1), None);
+    }
+
+    #[test]
+    fn apply_provisions_rejects_unknown_name() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=362u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons { start: true, ..Buttons::none() }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
+        }
+        let err = apply_provisions(
+            &mut sim,
+            &[Provision { frame: 363, name: "bogus".into(), value: 1 }],
+            363,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("未知 provision"));
+    }
+
+    #[test]
+    fn apply_provisions_rejects_out_of_range_values() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=362u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons { start: true, ..Buttons::none() }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
+        }
+        for (name, value) in [("gear", 256), ("missiles", 256), ("health", 1000)] {
+            let err = apply_provisions(
+                &mut sim,
+                &[Provision { frame: 363, name: name.into(), value }],
+                363,
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("越界"), "{name}: {err}");
+        }
+    }
+
+    #[test]
+    fn observer_protocol_helpers_accept_declared_fields_and_events() {
+        let spec = spec_for_s2_probe(&["flow.mode", "player.health"], &["player_shot"], vec![]);
+        assert!(supported_field("flow.mode"));
+        assert!(supported_event("sfx_triggered"));
+        assert!(!supported_event("music_started"));
+        let derived = derived_events(&spec, Some(0), Some(0), 0, 0, "game");
+        assert!(derived.is_empty());
+        assert_eq!(event_rank("player_shot"), 5);
+        let _ = spec;
+    }
+
+    #[test]
+    fn observer_create_writes_header_without_any_frame() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "game-contract-header-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("impl.jsonl");
+        let obs = ModernObserver::create(
+            spec_for_s1_title(),
+            &"0".repeat(64),
+            "test",
+            &"0".repeat(64),
+            &out,
+            None,
+        )
+        .unwrap();
+        obs.finish().unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 1);
+        let header = crate::manifest::parse_json(lines[0]).unwrap();
+        assert_eq!(header.get("kind").and_then(|v| v.as_str()), Some("header"));
+        assert_eq!(header.get("scenario").and_then(|v| v.as_str()), Some("s1-title-start"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn runner_one_frame_emits_frame_counter_and_audio_log_row() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "game-contract-runner-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("audio.jsonl");
+        let script = Script::default();
+        run_scripted_modern_with_audio(&script, 1, &[], None, None, Some(&log)).unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        assert_eq!(text.lines().next().unwrap(), "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
 }

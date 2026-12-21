@@ -121,9 +121,13 @@ fn main() {
             "--kernel" => {
                 let v = args.next().unwrap_or_default();
                 match v.as_str() {
-                    "legacy" | "modern" => kernel = v,
+                    "legacy" => kernel = v,
+                    "modern" => {
+                        eprintln!("modern 内核已迁至 game-contract 独立二进制（--kernel 仅支持 legacy）");
+                        std::process::exit(2);
+                    }
                     other => {
-                        eprintln!("--kernel 只接受 legacy|modern（收到 {other:?}）");
+                        eprintln!("--kernel 只接受 legacy（收到 {other:?}）");
                         std::process::exit(2);
                     }
                 }
@@ -174,10 +178,10 @@ fn main() {
                     "  --contract-observe ID --contract-out FILE --contract-mapping-version HEX [--contract-build LABEL] [--contract-scenarios FILE]  # 阶段 0 契约观测导出（需 --headless 与 --script/--tas-sched）"
                 );
                 println!(
-                    "  --kernel legacy|modern           # 内核路径（缺省 legacy；modern=阶段 1 新内核，需 --headless）"
+                    "  --kernel legacy                  # legacy 内核（缺省；modern 由 game-contract 独立提供）"
                 );
                 println!(
-                    "  --contract-shots DIR             # 契约检查点截图（仅 --kernel modern + --contract-observe + --contract-out）"
+                    "  --contract-shots DIR             # 已迁至 game-contract（legacy 路径不支持）"
                 );
                 return;
             }
@@ -251,16 +255,8 @@ fn main() {
         eprintln!("--contract-observe 需要 --headless");
         std::process::exit(2);
     }
-    if kernel == "modern" && !headless {
-        eprintln!("--kernel modern 需要 --headless");
-        std::process::exit(2);
-    }
-    if contract_shots.is_some()
-        && (kernel != "modern" || contract_observe.is_none() || contract_out.is_none())
-    {
-        eprintln!(
-            "--contract-shots 需要 --kernel modern 且同时提供 --contract-observe 与 --contract-out"
-        );
+    if contract_shots.is_some() {
+        eprintln!("--contract-shots 已迁至 game-contract（legacy 路径不支持）");
         std::process::exit(2);
     }
     // 无窗口验收径：脚本化按键 + 逐帧状态 CSV + 指定帧 PPM（#102 可玩构建回归命令）。
@@ -412,108 +408,6 @@ fn main() {
         let n = frames.unwrap_or(600);
         let state_out = state_out.as_deref().map(std::path::Path::new);
         let shot_dir = shot_dir.as_deref().map(std::path::Path::new);
-        if kernel == "modern" {
-            let legacy_only = !pokes.is_empty()
-                || start.is_some()
-                || state_out.is_some()
-                || shot_dir.is_some()
-                || !shot_frames.is_empty()
-                || legacy_arg.is_some()
-                || lag_oracle_path.is_some()
-                || room_draw_mode_rom;
-            if legacy_only {
-                eprintln!(
-                    "--kernel modern 不支持 legacy 专用参数（--poke/--start-*/--state-out/--shot-*/--wram-out/--lag-oracle/--room-draw-mode）"
-                );
-                std::process::exit(2);
-            }
-            let (observer, provisions) = match contract_observe.as_deref() {
-                None => (None, Vec::new()),
-                Some(id) => {
-                    if script_path.is_none() && tas_sched_path.is_none() {
-                        eprintln!("--contract-observe 需要 --script 或 --tas-sched 输入调度");
-                        std::process::exit(2);
-                    }
-                    let out = match contract_out.as_deref() {
-                        Some(p) => p,
-                        None => {
-                            eprintln!("--contract-observe 需要 --contract-out PATH");
-                            std::process::exit(2);
-                        }
-                    };
-                    let mapping_version = match contract_mapping_version.as_deref() {
-                        Some(v) if game_shell_pc::contract::is_hex64(v) => v.to_string(),
-                        Some(v) => {
-                            eprintln!(
-                                "--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）"
-                            );
-                            std::process::exit(2);
-                        }
-                        None => {
-                            eprintln!("--contract-observe 需要 --contract-mapping-version 64hex");
-                            std::process::exit(2);
-                        }
-                    };
-                    let scenarios = contract_scenarios
-                        .as_deref()
-                        .unwrap_or(game_shell_pc::contract::DEFAULT_SCENARIOS_PATH);
-                    let spec = match game_shell_pc::contract::load_scenario(
-                        std::path::Path::new(scenarios),
-                        id,
-                    ) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            eprintln!("[contract] 场景加载失败：{e}");
-                            std::process::exit(2);
-                        }
-                    };
-                    let input_sha = match game_shell_pc::contract::file_sha256(
-                        std::path::Path::new(&spec.file),
-                    ) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            eprintln!("[contract] 输入文件哈希失败：{e}");
-                            std::process::exit(2);
-                        }
-                    };
-                    let build = contract_build
-                        .clone()
-                        .unwrap_or_else(|| "unknown".to_string());
-                    let provisions = spec.provisions.clone();
-                    match game_shell_pc::modern::ModernObserver::create(
-                        spec,
-                        &mapping_version,
-                        &build,
-                        &input_sha,
-                        std::path::Path::new(out),
-                        contract_shots.as_deref().map(std::path::Path::new),
-                    ) {
-                        Ok(o) => (Some(o), provisions),
-                        Err(e) => {
-                            eprintln!("[contract] 创建观测输出失败：{e}");
-                            std::process::exit(2);
-                        }
-                    }
-                }
-            };
-            match game_shell_pc::modern::run_scripted_modern_with_audio(
-                &script,
-                n,
-                &provisions,
-                observer,
-                audio_out_path.as_deref(),
-                audio_log_path.as_deref(),
-            ) {
-                Ok(frames) => {
-                    println!("game-shell-pc headless (modern): {frames} 帧");
-                }
-                Err(e) => {
-                    eprintln!("[modern] 运行/落盘失败：{e}");
-                    std::process::exit(2);
-                }
-            }
-            return;
-        }
         let contract_observer = match contract_observe.as_deref() {
             None => None,
             Some(id) => {

@@ -187,6 +187,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-contract"
+version = "0.1.0"
+dependencies = [
+ "game-app",
+ "game-audio-apu",
+ "game-data",
+ "game-domain",
+ "game-platform",
+ "game-present",
+ "game-present-nes",
+ "game-sim",
+]
+
+[[package]]
 name = "game-core"
 version = "0.1.0"
 dependencies = [
@@ -241,6 +255,7 @@ name = "game-shell-pc"
 version = "0.1.0"
 dependencies = [
  "game-app",
+ "game-contract",
  "game-core",
  "game-data",
  "game-domain",

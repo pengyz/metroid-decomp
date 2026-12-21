@@ -2,7 +2,7 @@ use std::process::Command;
 
 #[test]
 fn modern_cli_accepts_audio_dump_and_log() {
-    let bin = env!("CARGO_BIN_EXE_game-shell-pc");
+    let bin = env!("CARGO_BIN_EXE_game-contract");
     let stem = format!("modern-cli-audio-{}", std::process::id());
     let wav = std::env::temp_dir().join(format!("{stem}.wav"));
     let log = std::env::temp_dir().join(format!("{stem}.jsonl"));
@@ -10,8 +10,6 @@ fn modern_cli_accepts_audio_dump_and_log() {
     let _ = std::fs::remove_file(&log);
     let output = Command::new(bin)
         .args([
-            "--kernel",
-            "modern",
             "--headless",
             "--frames",
             "3",
@@ -21,7 +19,7 @@ fn modern_cli_accepts_audio_dump_and_log() {
             log.to_str().unwrap(),
         ])
         .output()
-        .expect("启动 game-shell-pc 失败");
+        .expect("启动 game-contract 失败");
     assert!(
         output.status.success(),
         "modern CLI 音频参数失败: {}",

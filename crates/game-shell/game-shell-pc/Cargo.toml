@@ -20,6 +20,7 @@ game-sim = { path = "../../game-sim" }
 game-present = { path = "../../game-present" }
 game-present-nes = { path = "../../game-present-nes" }
 game-data = { path = "../../game-data" }
+game-contract = { path = "../../game-contract" }
 minifb = "0.27"
 
 [dev-dependencies]

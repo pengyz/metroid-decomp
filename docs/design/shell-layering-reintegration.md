@@ -102,6 +102,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   `game-audio-apu`→{present,domain,data}；
   `game-app`→{platform,sim,domain,data,present}（禁止 present-nes/audio-apu/core/leaf/oracle/tools/pack-tool；**不设后端 dev-dependency**，其集成测试移 game-contract）；
   `game-contract`→{app,platform,game-shell-pc,sim,domain,data,present,present-nes,game-audio-apu}（组合根；可直接用 PcmAudio/后端；不得依赖 game-oracle/game-core/game-leaf）；
+  迁移期 Task 3：`game-shell-pc` 暂依赖 `game-contract` 以复用共享 manifest（legacy 入口仍留在 shell）；此边属过渡依赖，Task 4 将 legacy 宿主迁入 `game-oracle` 后删除（门禁在 Task 4 收紧）；
   `game-pc`→{app,platform,game-shell-pc,data,present,present-nes,game-audio-apu}（组合根）；
   `game-shell-pc`→只允许 {game-platform}；
   `game-platform`→{}（零依赖）；

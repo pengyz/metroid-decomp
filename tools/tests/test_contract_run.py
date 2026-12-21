@@ -155,7 +155,7 @@ def test_run_reports_error_when_capture_raises_systemexit(monkeypatch, tmp_path)
     assert (tmp_path / "t-sysexit" / "report.json").is_file()
 
 
-def test_capture_impl_for_passes_kernel_and_contract_shots(monkeypatch, tmp_path):
+def test_capture_impl_for_modern_uses_contract_cli_and_contract_shots(monkeypatch, tmp_path):
     from contract import run as R, schema
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
     sc = next(s for s in manifests["scenarios"] if s["id"] == "s1-walk")
@@ -177,14 +177,16 @@ def test_capture_impl_for_passes_kernel_and_contract_shots(monkeypatch, tmp_path
     shots = str(tmp_path / "shots")
     path = R.capture_impl_for(
         sc, obs, tmp_path / "out",
-        bin_path=ROOT / "target" / "release" / "game-shell-pc",
+        bin_path=ROOT / "target" / "release" / "game-contract",
         build="test", data_dir=ROOT / "data" / "contract",
         scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
         kernel="modern", contract_shots=shots,
     )
     argv = seen["argv"]
     assert path.is_file()
-    assert argv[argv.index("--kernel") + 1] == "modern"
+    assert argv[0].endswith("game-contract")
+    assert "--kernel" not in argv
+    assert "--poke" not in argv
     assert argv[argv.index("--contract-shots") + 1] == shots
     assert "--contract-observe" in argv and "s1-walk" in argv
 

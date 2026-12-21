@@ -71,18 +71,26 @@
 
 ## Task 3: `game-contract` 测试台（manifest/observer/runner/二进制）
 
-**Files:** `crates/game-contract/Cargo.toml`、`src/lib.rs`、`src/manifest.rs`、`src/observer.rs`、`src/runner.rs`、`src/main.rs`、`tests/`（从 shell `contract.rs`/`modern.rs` tests/`tests/modern_audio_cli.rs` 迁移）、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（随后移出）、`Cargo.toml`、`gates/cli.py`、`layer-ledger.json`；`game-oracle` 将依赖本 crate 的 manifest（`game-oracle→game-contract` 单向允许）。
+**Files:** `crates/game-contract/Cargo.toml`、`src/lib.rs`、`src/manifest.rs`、`src/observer.rs`、`src/runner.rs`、`src/main.rs`、`tests/`（从 shell `contract.rs`/`modern.rs` tests/`tests/modern_audio_cli.rs` 迁移）、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（`modern.rs` 本 Task 移出；`contract.rs` 的 shared manifest 已抽去，legacy `ContractObserver` 留待 Task 4 随 legacy 入口迁 `game-oracle`）、`Cargo.toml`、`gates/cli.py`、`layer-ledger.json`；`game-oracle` 将依赖本 crate 的 manifest（`game-oracle→game-contract` 单向允许）。
 
 **Task 3 Interfaces:**
 - `game-contract` 二进制（modern-only headless 采集）：支持 `--tas-sched`、`--script`、`--contract-observe/out/mapping-version/build/scenarios/shots`、`--audio-dump/--audio-log`；**无 `--poke`/`--start-*`**，provisions 只来自 `ScenarioSpec` manifest（`--contract-scenarios`）; 不依赖 `game-core`；构造 `game-audio-apu` + `game-present-nes` 注入 `game-app`；`header_line` 的 emitter 字段保留兼容标识 `game-shell-pc`（不因二进制改名自动改，未来改名需单独契约修订）。
-- 库导出 manifest schema（`ScenarioSpec`/`Provision`/JSON/`OBSERVED_FIELDS`/`EVENT_ORDER`/`load_scenario`）、`ModernObserver`、`run_scripted_modern*`；legacy `ContractObserver` 迁 `game-oracle`。
+- 库导出 manifest schema（`ScenarioSpec`/`Provision`/JSON/`OBSERVED_FIELDS`/`EVENT_ORDER`/`load_scenario`）、`ModernObserver`、`run_scripted_modern*`；legacy `ContractObserver` 因 `shell→oracle` 禁止，留 shell `contract.rs` 过渡并在 Task 4 随 legacy 入口迁 `game-oracle`（其 manifest 已复用本 crate）。
 - 契约测试移动：shell contract 测试中现代/清单测试迁此；legacy 测试迁 oracle。
 
 **Task 3 Steps:**
-- [ ] 写/迁移失败测试：现有 s6 audio CLI 集成测试改调 `game-contract`；manifest/observer/derived events 测试；`--audio-log` 首行/逐帧与 SoundFrame 对应；`--contract-shots`/截图路径。
-- [ ] 实现 crate + 二进制；保留输出格式/字段（emitter 字段保留兼容标识 `game-shell-pc`，与旧契约文件一致；不得改 schema/字段）。manifest/schema 唯一实现供 `game-oracle` 复用，`game-contract` 不反向依赖 oracle。
-- [ ] 移出 shell modern 路径；shell 仅保留 legacy 过渡代码待 Task 4 迁出；更新 `tools/contract/run.py` 现代 kernel 调 `target/release/game-contract`（参数适配）；`tools/tests/test_contract_run.py` 更新（同时保留 legacy argv 测试待 Task 4）。
-- [ ] 验证：`cargo test -p game-contract`、workspace、`run.py check`、pytest、s6-sfx/s6-bgm modern 复跑；独立 verifier `v-shell-task3` pass；提交 `refactor(contract): 抽出契约测试台 crate` → 合并/push。
+- [x] 写/迁移失败测试：现有 s6 audio CLI 集成测试改调 `game-contract`；manifest/observer/derived events 测试；`--audio-log` 首行/逐帧与 SoundFrame 对应；`--contract-shots`/截图路径。
+- [x] 实现 crate + 二进制；保留输出格式/字段（emitter 字段保留兼容标识 `game-shell-pc`，与旧契约文件一致；不得改 schema/字段）。manifest/schema 唯一实现供 `game-oracle` 复用，`game-contract` 不反向依赖 oracle。
+- [x] 移出 shell modern 路径；shell 仅保留 legacy 过渡代码待 Task 4 迁出；更新 `tools/contract/run.py` 现代 kernel 调 `target/release/game-contract`（参数适配）；`tools/tests/test_contract_run.py` 更新（同时保留 legacy argv 测试待 Task 4）。
+- [x] 验证：`cargo test -p game-contract`、workspace、`run.py check`、pytest、s6-sfx/s6-bgm modern 复跑；独立 verifier `v-shell-task3` pass；提交 `refactor(contract): 抽出契约测试台 crate` → 合并/push。
+
+**Task 3 验证记录（2026-12-22）**
+- 新 crate `game-contract`（manifest 唯一实现 + `ModernObserver` + runner + modern-only 二进制）、`game-app::SimSession::render_with`、per-area checkpoint 截图渲染器（`NesRenderer::for_area(area).or_else(new)`）与 `last_sound_writes` 已落地；shell 删除 modern 路径并只保留 legacy 过渡代码（legacy `ContractObserver` 留待 Task 4 迁 `game-oracle`）；`tools/contract/run.py` modern kernel 改调 `target/release/game-contract`。
+- 迁移/补齐测试：present-nes `scene` 单测 5 个（door control/坐标回绕/帧解码/电梯/投影调色板持久化）；`game-contract/tests/scene_projection.rs` 6 个真实后端场景回归（含旧 legacy builder parity）；`game-contract` runner 区域截图回归 1 个；`game-contract` lib 30 passed + `modern_audio_cli` 1 passed + `scene_projection` 6 passed；全部 10 个旧 modern scene 测试语义恢复。
+- `cargo test --workspace --locked`：2242 passed / 0 failed / 1 ignored；rust_test_count 2230→2242（Task3 恢复 10 个旧 scene 测试语义 + 截图渲染器回归 1 + 投影调色板持久化 1，确认无回退）。
+- `gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1；architecture-boundary strict_hits=0；dependency-direction 0 violations；layer-ledger 15 entries/0 problems；`run.py check` 40 字段/15 事件/36 场景；pytest contract 36 passed；s6-sfx-flow/s6-bgm-flow/s5-title-flow/s2-s1-beam modern 复跑 pass；s1-title-start `--contract-shots` 产出 5 个 184320 字节截图；`t1-any-6725m` fail(diverge) 既有分歧，不宣称音频/通关等价。
+- 独立只读复核：`v-shell-task3` 首轮 blocked 2 项（scene 测试迁移、per-area 截图），修复后 `v-shell-task3-r2` **pass**（无阻断；非阻断建议已修：调色板内部状态断言、manifest 注释、计划勾选；复跑 `cargo test --workspace --locked` 2242 passed/0 failed/1 ignored、gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict=0、legacy=1925 未涨、dependency 0 violations、layer-ledger 15/0、run.py check 40/15/36、pytest contract 36 passed）。迁移期 shell 对 `game-contract` 的共享 manifest 依赖在 Task 4 删除。
+
 
 ## Task 4: legacy 宿主迁出 shell；平台壳 platform-only
 

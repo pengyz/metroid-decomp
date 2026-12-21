@@ -3,6 +3,7 @@
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::GameEvent;
 use game_platform::PadState;
+use game_domain::sound::ToneWrite;
 use game_present::{AudioRenderer, Renderer, SceneProjection};
 use game_sim::sim::Sim;
 
@@ -38,6 +39,7 @@ pub struct SimSession {
     audio: Box<dyn AudioRenderer>,
     pending_audio: Vec<i16>,
     last_frame: Vec<u8>,
+    last_sound_writes: Vec<ToneWrite>,
     smooth: bool,
 }
 
@@ -68,6 +70,7 @@ impl SimSession {
             audio,
             pending_audio: Vec::new(),
             last_frame: Vec::new(),
+            last_sound_writes: Vec::new(),
             smooth,
         }
     }
@@ -75,7 +78,9 @@ impl SimSession {
     /// 步进一帧（领域输入帧）；同帧声音帧写入并合成一帧 PCM。
     pub fn step(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let events = self.sim.tick(input);
+        self.last_sound_writes.clear();
         if let Some(frame) = self.sim.take_sound_frame() {
+            self.last_sound_writes = frame.writes.clone();
             for write in frame.writes {
                 self.audio.write_tone(write);
             }
@@ -98,9 +103,22 @@ impl SimSession {
         &self.last_frame
     }
 
+    /// 用指定渲染器投影并渲染当前帧（例如按房间区域重建截图渲染器）。
+    pub fn render_with(&mut self, renderer: &mut dyn Renderer) -> &[u8] {
+        let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
+        let frame = renderer.render_scrolled(&scene.0, scene.1, scene.2);
+        self.last_frame = frame.rgb;
+        &self.last_frame
+    }
+
     /// 最近一次渲染的 RGB 字节流（未渲染时为空）。
     pub fn video_frame(&self) -> &[u8] {
         &self.last_frame
+    }
+
+    /// 最近一帧 Sim 产生的 SoundFrame 写流（顺序与 SoundFrame 一致）。
+    pub fn last_sound_writes(&self) -> &[ToneWrite] {
+        &self.last_sound_writes
     }
 
     /// 取出上次调用之后生成的 PCM 采样。

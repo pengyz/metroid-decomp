@@ -1,0 +1,23 @@
+[package]
+name = "game-contract"
+version = "0.1.0"
+edition = "2021"
+description = "表现层契约测试台：manifest/观测器/modern-only headless 采集"
+
+[lib]
+name = "game_contract"
+path = "src/lib.rs"
+
+[[bin]]
+name = "game-contract"
+path = "src/main.rs"
+
+[dependencies]
+game-app = { path = "../game-app" }
+game-audio-apu = { path = "../game-audio-apu" }
+game-data = { path = "../game-data" }
+game-domain = { path = "../game-domain" }
+game-platform = { path = "../game-platform" }
+game-present = { path = "../game-present" }
+game-present-nes = { path = "../game-present-nes" }
+game-sim = { path = "../game-sim" }

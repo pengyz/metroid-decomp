@@ -251,7 +251,7 @@ def capture_impl_for(
     kernel: str = "legacy",
     contract_shots: str | None = None,
 ) -> Path:
-    """可替换的实现侧采集接口：调度输入 → game-shell-pc 契约观测流。"""
+    """可替换的实现侧采集接口：调度输入 → 实现侧契约观测流。"""
     inputs.check_kernel_provisions(scenario, kernel)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -268,18 +268,22 @@ def capture_impl_for(
     else:
         raise ValueError(f"未知输入类型: {kind!r}")
     out_path = out_dir / "impl.jsonl"
-    argv = [
-        str(bin_path),
-        "--headless",
-        "--tas-sched",
-        str(sched),
-        "--kernel",
-        kernel,
-    ]
+    if kernel == "modern":
+        argv = [str(bin_path), "--headless", "--tas-sched", str(sched)]
+    else:
+        argv = [
+            str(bin_path),
+            "--headless",
+            "--tas-sched",
+            str(sched),
+            "--kernel",
+            kernel,
+        ]
     if contract_shots:
         argv += ["--contract-shots", contract_shots]
-    for poke in pokes:
-        argv += ["--poke", poke]
+    if kernel != "modern":
+        for poke in pokes:
+            argv += ["--poke", poke]
     argv += [
         "--contract-observe",
         scenario["id"],
@@ -295,10 +299,10 @@ def capture_impl_for(
     res = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(
-            f"game-shell-pc 失败 rc={res.returncode}: {res.stderr[-500:]}"
+            f"{bin_path.name} 失败 rc={res.returncode}: {res.stderr[-500:]}"
         )
     if not out_path.is_file():
-        raise RuntimeError(f"game-shell-pc 未写出观测流: {out_path}")
+        raise RuntimeError(f"{bin_path.name} 未写出观测流: {out_path}")
     return out_path
 
 
@@ -342,7 +346,7 @@ def run_scenario(
     bin_path = (
         Path(bin_path)
         if bin_path is not None
-        else ROOT / "target" / "release" / "game-shell-pc"
+        else ROOT / "target" / "release" / ("game-contract" if kernel == "modern" else "game-shell-pc")
     )
     runs_entries: dict[str, list[dict]] = {"oracle": [], "impl": []}
     commands: list[dict] = []
@@ -478,7 +482,11 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             scenarios_path=scenarios_path,
             out_dir=out_dir,
         )
-        bin_path = _resolve_path(args.bin, ROOT / "target" / "release" / "game-shell-pc")
+        kernel = getattr(args, "kernel", "legacy")
+        bin_path = _resolve_path(
+            args.bin,
+            ROOT / "target" / "release" / ("game-contract" if kernel == "modern" else "game-shell-pc"),
+        )
         path = capture_impl_for(
             scenario,
             obs,
@@ -487,7 +495,7 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             build=args.build,
             data_dir=data_dir,
             scenarios_path=norm_path,
-            kernel=getattr(args, "kernel", "legacy"),
+            kernel=kernel,
             contract_shots=getattr(args, "contract_shots", None),
         )
         if path != out_path:
@@ -517,7 +525,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 2
         targets = [scenario]
     out_root = _resolve_path(args.out_root, ROOT / "analysis" / "contract")
-    bin_path = _resolve_path(args.bin, ROOT / "target" / "release" / "game-shell-pc")
+    kernel_default = getattr(args, "kernel", "legacy")
+    bin_path = _resolve_path(
+        args.bin,
+        ROOT / "target" / "release" / ("game-contract" if kernel_default == "modern" else "game-shell-pc"),
+    )
     for scenario in targets:
         try:
             inputs.check_kernel_provisions(scenario, getattr(args, "kernel", "legacy"))

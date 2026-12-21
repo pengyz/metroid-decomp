@@ -378,3 +378,108 @@ impl SceneProjection for NesSceneProjection {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_present::{DoorKind, DoorSide, DoorView, ElevatorView};
+
+    #[test]
+    fn door_object_control_applies_palette_and_mirror() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let plain = frame_sprites(48, 100, 100);
+        assert!(!plain.is_empty());
+        for (obj_cntrl, palette) in [(129, 1), (128, 0), (130, 2)] {
+            let sprites = frame_sprites_with_override(48, 100, 100, Some(obj_cntrl | 32));
+            assert!(!sprites.is_empty());
+            assert!(
+                sprites.iter().all(|s| s.palette == palette && !s.priority),
+                "ObjectCntrl={obj_cntrl:#x} 应全部使用类型调色板与 BG 后优先级"
+            );
+        }
+        let base = frame_sprites_with_override(48, 100, 100, Some(129 | 32));
+        let mirrored = frame_sprites_with_override(48, 100, 100, Some(129 | 32 | 16));
+        assert_eq!(base.len(), mirrored.len());
+        for (b, m) in base.iter().zip(&mirrored) {
+            assert_eq!(m.flip_horizontal, !b.flip_horizontal);
+        }
+        let door = DoorView {
+            page: 0,
+            side: DoorSide::Left,
+            kind: DoorKind::Missile,
+            slot: 16,
+            phase: 4,
+            anim_base: 0,
+        };
+        assert_eq!(door_object_control(&door), 2 | 128 | 32);
+    }
+
+    #[test]
+    fn samus_screen_coordinates_wrap_low_byte_and_page_scroll() {
+        assert_eq!(samus_screen_coords(399, 176, 0, 0, true), (143, 176));
+        assert_eq!(samus_screen_coords(128, 176, 0, 100, true), (128, 176));
+        assert_eq!(
+            samus_screen_coords(128, 50, 0, 100, false),
+            (128, 50u8.wrapping_sub(100))
+        );
+        assert_eq!(object_screen_coords(16, 104, 1, 0, 200, 0, true), (72, 104));
+        assert_eq!(object_screen_coords(16, 104, 0, 0, 200, 0, true), (-184, 104));
+    }
+
+    #[test]
+    fn frame_decoder_projects_elevator_sprite_stream() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let sprites = frame_sprites(35, 128, 131);
+        assert!(!sprites.is_empty());
+        assert!(sprites.iter().all(|s| s.x >= 0 && s.x < 256 && s.y >= 0 && s.y < 256));
+        assert!(sprites.iter().any(|s| s.tile == 4 || s.tile == 16 || s.tile == 40 || s.tile == 56));
+    }
+
+    #[test]
+    fn elevator_sprites_respect_page_visibility_and_frame_parity() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let elevator = Some(ElevatorView {
+            page: 0,
+            position_x: 128,
+            position_y: 131,
+            anim_frame: 35,
+        });
+        assert!(!elevator_sprites(elevator, 0, 0, 0, true, 1, 0, 0).is_empty());
+        assert!(elevator_sprites(elevator, 0, 0, 0, true, 0, 0, 0).is_empty());
+        let page1 = Some(ElevatorView { page: 1, ..elevator.unwrap() });
+        assert!(elevator_sprites(page1, 0, 0, 0, true, 1, 0, 0).is_empty());
+        let visited = elevator_sprites(page1, 0, 200, 0, true, 1, 0, 0);
+        assert!(!visited.is_empty());
+        assert!(visited.iter().all(|s| s.x >= 0 && s.x < 256));
+    }
+    #[test]
+    fn projection_palette_persists_and_tracks_request() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut projection = NesSceneProjection::new();
+        let mut view = SceneView {
+            area: 0,
+            palette_request: 0,
+            ..SceneView::default()
+        };
+        let _ = projection.project(&view);
+        let initial = RoomPalette::for_area(0).expect("palette");
+        assert_eq!(projection.palette.as_ref().unwrap().bytes(), initial.bytes());
+        view.palette_request = 6;
+        let _ = projection.project(&view);
+        let mut expected = RoomPalette::for_area(0).expect("palette");
+        assert!(expected.apply_request(0, 6));
+        assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
+        view.palette_request = 2;
+        let _ = projection.project(&view);
+        assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
+    }
+
+}
