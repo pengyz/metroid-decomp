@@ -626,21 +626,22 @@ impl DoorSystem {
     }
 
     /// 旧 `samus_door` handler：门内延迟、清 bit7、完成并恢复玩家动作。
-    pub fn samus_door_handler(&mut self, player: &mut Player) {
+    /// 返回本 tick 是否完成门过渡（完成拍需要 `SamusDoor` 的音乐分支）。
+    pub fn samus_door_handler(&mut self, player: &mut Player) -> bool {
         if self.entry_status < 5 {
-            return;
+            return false;
         }
         let delay = self.door_delay.saturating_sub(1);
         self.door_delay = delay;
         if delay != 0 {
             self.move_out_door(player);
-            return;
+            return false;
         }
         if self.entry_status & 128 != 0 {
             let rest = self.entry_status & 127;
             self.entry_status = rest;
             if rest != 0 {
-                return;
+                return false;
             }
         }
         self.doors_remove_if_offscreen();
@@ -649,6 +650,7 @@ impl DoorSystem {
         self.entry_status = 0;
         player.action = self.return_action;
         player.stop_vertical_movement();
+        true
     }
 
     /// 旧 `Doors_RemoveIfOffScreen`：交接完成时清掉非活动显示页的门槽（旧页门）。

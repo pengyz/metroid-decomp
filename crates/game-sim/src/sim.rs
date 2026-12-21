@@ -31,7 +31,7 @@ use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
 use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
-use crate::sound::{SoundEngine, SoundFrame, SoundRequest, SfxId};
+use crate::sound::{MusicId, SoundEngine, SoundFrame, SoundRequest, SfxId};
 use crate::sound::sfx::request_slot;
 use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::tourian::{
@@ -206,6 +206,18 @@ fn player_event_sfx(event: PlayerEvent, abilities: AbilitySet) -> Vec<SfxId> {
         PlayerEvent::Shot => {}
     }
     out
+}
+
+/// 旧 `AreaMusicFlag`（`$95CD`）到现代 `MusicId` 的语义映射（区乐）。
+fn area_music_id(flag: u8) -> MusicId {
+    match flag {
+        1 => MusicId::Brinstar,
+        8 => MusicId::Norfair,
+        16 => MusicId::Kraid,
+        64 => MusicId::Tourian,
+        128 => MusicId::Ridley,
+        _ => MusicId::Brinstar,
+    }
 }
 
 impl Sim {
@@ -681,6 +693,74 @@ impl Sim {
         self.submit_sound(SoundRequest::SfxInit { channel, id });
     }
 
+    /// 提交一次音乐初始化请求（S6 Task6，语义请求不写寄存器）。
+    fn submit_music(&mut self, id: MusicId) {
+        self.submit_sound(SoundRequest::MusicInit(id));
+    }
+
+    /// 旧 `StartMusic`（`$D92C`）：上行电梯过渡或待播物品房音乐时播 ItemRoom，
+    /// 否则播当前区域 BGM；ItemRoom 路径把状态置 `129`。
+    fn start_music(&mut self, elevator_upward: bool) {
+        let status = self.power_ups.item_room_music();
+        let id = if elevator_upward || (status != 0 && status & 128 == 0) {
+            self.power_ups.set_item_room_music(129);
+            MusicId::ItemRoom
+        } else {
+            let flag = if game_data::assets::ensure_ready() {
+                game_data::assets::area_header(self.world.area.raw()).music_flag
+            } else {
+                match self.world.area.raw() {
+                    0 => 1,
+                    1 => 8,
+                    2 => 16,
+                    3 => 64,
+                    4 => 128,
+                    _ => 1,
+                }
+            };
+            area_music_id(flag)
+        };
+        self.submit_music(id);
+    }
+
+    /// 旧 `GetRoomNum` 的 `ItemRoomMusicStatus` 更新：进入列表中的物品房置 1，
+    /// 非物品房若原值非 0 则置 `128`（待下一次 `StartMusic` 回区乐）。
+    fn update_item_room_music_for_room(&mut self, room_no: u8) {
+        // 旧 GetRoomNum 对 `$FF` 未用房号直接返回，不修改 ItemRoomMusicStatus。
+        if room_no == 255 {
+            return;
+        }
+        let in_item_room = if game_data::assets::ensure_ready() {
+            game_data::assets::area_header(self.world.area.raw())
+                .item_rooms
+                .contains(&room_no)
+        } else {
+            false
+        };
+        if in_item_room {
+            self.power_ups.set_item_room_music(1);
+        } else if self.power_ups.item_room_music() != 0 {
+            self.power_ups.set_item_room_music(128);
+        }
+    }
+
+    /// 旧 `SamusDoor` 完成后的音乐分支：待播物品曲/回区乐，以及 Kraid/Ridley
+    /// 在场时的 Tourian BGM 请求。
+    fn finish_door_music(&mut self) {
+        let status = self.power_ups.item_room_music();
+        if status != 0 {
+            self.start_music(false);
+            if status & 128 != 0 {
+                self.power_ups.set_item_room_music(0);
+            }
+        }
+        if self.kraid_ridley_present {
+            self.submit_music(MusicId::Tourian);
+            self.kraid_ridley_present = false;
+            self.power_ups.set_item_room_music(128);
+        }
+    }
+
     /// 清空声音引擎与最近一帧输出（新游戏/密码恢复/模式切换）。
     fn reset_sound(&mut self) {
         self.sound = SoundEngine::new();
@@ -705,6 +785,8 @@ impl Sim {
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
         let mut door_scroll_load_triggered = false;
+        let mut door_completed = false;
+        let mut power_up_picked = false;
         let mut game_engine_updated = false;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
@@ -725,6 +807,7 @@ impl Sim {
             self.pending_ending_switch = false;
             self.mode = Mode::Ending;
             self.reset_sound();
+            self.submit_music(MusicId::End);
             self.prev_title_routine = self.flow.routine();
             push_event(
                 &mut events,
@@ -836,6 +919,8 @@ impl Sim {
             if self.pending_go_password {
                 // GoPassword 例程拍：TitleRoutine=$19 + BankSwitchPending，切轴在下一拍。
                 self.pending_go_password = false;
+                // 旧 GoPassword 写 SilenceMusic。
+                self.submit_sound(SoundRequest::Silence(true));
                 self.flow.begin_password_display(0);
                 self.pending_title_switch = true;
                 self.finish_frozen_tick(held);
@@ -847,6 +932,9 @@ impl Sim {
                     if timer.next == MainStage::PrepareGameOver {
                         // WaitTimer 到期只写 MainRoutine=PrepareGameOver；下一拍执行 Setup。
                         self.pending_prepare_game_over = true;
+                    } else if timer.next == MainStage::GameEngine {
+                        // 旧 WaitTimer：NextRoutine!=4/6 才 StartMusic（恢复区/物品 BGM）。
+                        self.start_music(false);
                     }
                 } else {
                     self.wait_timer = Some(timer);
@@ -858,11 +946,13 @@ impl Sim {
                 if intent.changed.start {
                     // PauseMode START 边沿恢复并同帧执行 GameEngine。
                     self.paused = false;
+                    self.submit_sound(SoundRequest::Pause(false));
                 } else if input.player2.jump
                     && input.player2.up
                     && self.end_timer_high_byte == 255
                 {
                     self.paused = false;
+                    self.submit_sound(SoundRequest::Pause(false));
                     self.pending_go_password = true;
                     self.finish_frozen_tick(held);
                     return events;
@@ -885,6 +975,7 @@ impl Sim {
                     self.pending_go_password = true;
                 } else {
                     self.paused = true;
+                    self.submit_sound(SoundRequest::Pause(true));
                 }
                 self.finish_frozen_tick(held);
                 return events;
@@ -993,7 +1084,14 @@ impl Sim {
                     self.pending_mode_switch = true;
                 }
             } else {
+                let title_phase_before = self.flow.phase();
                 let outcome = self.flow.tick_intent(&intent, self.nar_active);
+                if title_phase_before != TitlePhase::IntroBackground
+                    && self.flow.phase() == TitlePhase::IntroBackground
+                {
+                    // 旧 `DrawIntroBackground`（TitleRoutine=1）首拍请求开场曲。
+                    self.submit_music(MusicId::Intro);
+                }
                 match outcome {
                     FlowOutcome::StartGame => self.pending_mode_switch = true,
                     FlowOutcome::RestoreGame(data) => {
@@ -1066,9 +1164,16 @@ impl Sim {
                 // prg7_engine.asm:1989）：Stage A 保真保留。
                 self.enemies.pipe_bug_holes[1].y = 255;
                 self.intro_lock_remaining = INTRO_LOCK_TICKS;
+                // 旧 `SamusInit` 写 SFXMultiInit |= 128：开场曲（MusicId::FadeIn）。
+                self.submit_music(MusicId::FadeIn);
             }
             if self.player.is_some() && self.intro_lock_remaining > 0 {
                 self.intro_lock_remaining -= 1;
+                if self.intro_lock_remaining == 0 {
+                    // 旧 `SamusIntro` Timer3==0：清 ItemRoomMusicStatus 并 StartMusic。
+                    self.power_ups.clear_item_room_music();
+                    self.start_music(false);
+                }
             } else if let Some(player) = self.player.as_mut() {
                 game_engine_updated = true;
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
@@ -1307,7 +1412,7 @@ impl Sim {
                 }
                 // ⑪ SamusEnterDoor：进门期间推进延迟/位移；否则检测通道瓦触发进门。
                 if was_entering {
-                    self.doors.samus_door_handler(player);
+                    door_completed = self.doors.samus_door_handler(player);
                 } else {
                     let mut scroll = player.scroll_state().clone();
                     if self.doors.samus_enter_door(player, &mut scroll) {
@@ -1422,8 +1527,8 @@ impl Sim {
                         &mut self.item_history,
                     );
                     // 旧静态 PowerUp 拾取不播 Energy/MissilePickup（那是敌人掉落
-                    // `UpdateEnemy_Pickup` 的音效）；Task6 才接 PowerUpMusic。
-                    let _ = picked;
+                    // `UpdateEnemy_Pickup` 的音效）；拾取成功请求 PowerUp BGM。
+                    power_up_picked = !picked.is_empty();
                     // PowerUpDelayFlag/MiniBossKillDelayFlag 在 GameEngine 尾部消费并进入
                     // WaitTimer（Task3）；这里不即时清除。
                     if self.item_history.len() > frame_item_history_before {
@@ -1439,6 +1544,12 @@ impl Sim {
                 // 玩家物理内的滚屏结果本 tick 尾部回写世界并处理邻房/显示页切换。
                 scroll_after_tick = Some(player.scroll_state().clone());
             }
+        }
+        if door_completed {
+            self.finish_door_music();
+        }
+        if power_up_picked {
+            self.submit_music(MusicId::PowerUp);
         }
         if !tile_blasts_applied {
             // 未进入玩家活动相位时仍在本 tick 末兑现瓦片破坏记录（与既有 S2 行为一致）。
@@ -1589,12 +1700,16 @@ impl Sim {
         let mini_boss_delay = self.enemies.mini_boss_kill_delay;
         if mini_boss_delay != 0 {
             self.enemies.mini_boss_kill_delay = 0;
+            // 旧 MiniBoss 击杀路径（$DD75）播放 PowerUp 音乐。
+            self.submit_music(MusicId::PowerUp);
         }
         let death_complete = self
             .player
             .as_ref()
             .is_some_and(|player| player.game_over_requested());
         if death_complete {
+            // 旧死亡链 Dead2/anim0 写 SilenceMusic。
+            self.submit_sound(SoundRequest::Silence(true));
             if self.mother_brain_status == 10 {
                 self.wait_timer = None;
                 self.pending_prepare_game_over = true;
@@ -1688,6 +1803,7 @@ impl Sim {
             viewport.direction,
         );
         self.power_ups = PickupSystem::new();
+        self.update_item_room_music_for_room(room_no);
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
         self.power_ups.spawn_for_entry(
             &self.room.special_items,
@@ -1764,6 +1880,10 @@ impl Sim {
                 viewport.direction,
             );
             self.power_ups.clear_all();
+            // 旧 InitializeGame 调 ClearRAM_33_DF（清 `$33-$DF`，含 `$79 ItemRoomMusicStatus`）
+            // 并按起始房号走 GetRoomNum；先显式清状态，避免沿用恢复前物品房曲状态。
+            self.power_ups.clear_item_room_music();
+            self.update_item_room_music_for_room(room_no);
             let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
             self.power_ups.spawn_for_entry(
                 &self.room.special_items,
@@ -1903,6 +2023,8 @@ impl Sim {
         // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
         self.elevators.sync_world(&mut self.world);
         self.reload_tourian_for_room();
+        let upward = self.elevators.elevator.as_ref().is_some_and(|e| e.is_upward());
+        self.start_music(upward);
     }
 
     /// 装载给定房间的敌人/管道虫记录；换区（DestroyEnemies）清槽，滚屏换房保留旧槽。
@@ -1999,6 +2121,7 @@ impl Sim {
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
+        self.update_item_room_music_for_room(room);
         let other_statues = self.room.other_statues.clone();
         self.statues.load(
             &other_statues,
@@ -4520,6 +4643,192 @@ mod tests {
         sim.reset_new_game_world();
         assert!(sim.sound_frame().is_none());
         assert_eq!(sim.sfx_used(), [0, 0, 0]);
+    }
+
+    fn music_started_on(sim: &mut Sim, held: Buttons) -> Option<MusicId> {
+        let _ = tick_with(sim, held);
+        sim.sound_frame().and_then(|frame| frame.music_started)
+    }
+
+    #[test]
+    fn task6_title_intro_background_requests_intro_music_once() {
+        let mut sim = require_sim();
+        let mut intro_frames = Vec::new();
+        for frame in 1..=20u32 {
+            if music_started_on(&mut sim, Buttons::none()) == Some(MusicId::Intro) {
+                intro_frames.push(frame);
+            }
+        }
+        assert_eq!(intro_frames, vec![15], "旧 IntroBackground 首拍请求 Intro 曲");
+    }
+
+    #[test]
+    fn task6_new_game_plays_fade_in_then_area_music_after_intro_lock() {
+        let mut sim = require_sim();
+        let mut fade_in_frame = None;
+        let mut brinstar_frame = None;
+        for frame in 1..=802u32 {
+            if let Some(started) = music_started_on(&mut sim, case_001_held(frame)) {
+                match started {
+                    MusicId::FadeIn => fade_in_frame = Some(frame),
+                    MusicId::Brinstar => brinstar_frame = Some(frame),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        assert_eq!(fade_in_frame, Some(362), "SamusInit 开场曲");
+        assert_eq!(brinstar_frame, Some(801), "SamusIntro 淡入完 StartMusic 区乐");
+    }
+
+    #[test]
+    fn task6_item_room_music_update_and_door_completion() {
+        let mut sim = ready_game_sim();
+        let item_room = game_data::assets::area_header(sim.world.area.raw())
+            .item_rooms
+            .into_iter()
+            .find(|room| *room != 255)
+            .expect("Brinstar 至少有一个物品房号");
+        sim.update_item_room_music_for_room(item_room);
+        assert_eq!(sim.pickups().item_room_music(), 1);
+        sim.update_item_room_music_for_room(0);
+        assert_eq!(sim.pickups().item_room_music(), 128, "非物品房置 128 待回区乐");
+
+        sim.finish_door_music();
+        assert_eq!(sim.power_ups.item_room_music(), 0, "StartMusic 后清 128");
+        assert_eq!(sim.sound.music_init_flags & 1, 1, "回区乐 Brinstar");
+
+        sim.power_ups.set_item_room_music(1);
+        sim.finish_door_music();
+        assert_eq!(sim.power_ups.item_room_music(), 129);
+        assert_eq!(sim.sound.music_init_flags & 32, 32, "ItemRoom 曲");
+
+        sim.sound.music_init_flags = 0;
+        sim.kraid_ridley_present = true;
+        sim.finish_door_music();
+        assert_eq!(sim.sound.music_init_flags & 64, 64, "Tourian 曲");
+        assert_eq!(sim.pickups().item_room_music(), 128);
+        assert!(!sim.kraid_ridley_present);
+    }
+
+    #[test]
+    fn task6_elevator_upward_forces_item_room_music_quirk() {
+        let mut sim = ready_game_sim();
+        sim.power_ups.set_item_room_music(0);
+        sim.start_music(true);
+        assert_eq!(sim.power_ups.item_room_music(), 129);
+        assert_eq!(sim.sound.music_init_flags & 32, 32, "上行电梯请求 ItemRoom");
+        sim.sound.music_init_flags = 0;
+        sim.start_music(false);
+        assert_eq!(sim.sound.music_init_flags & 1, 1, "129 状态回区乐");
+    }
+
+    #[test]
+    fn task6_power_up_music_and_wait_timer_restores_area_music() {
+        let mut sim = ready_game_sim();
+        sim.enemies.mini_boss_kill_delay = 2;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.sound_frame().and_then(|frame| frame.music_started),
+            Some(MusicId::PowerUp)
+        );
+        assert_eq!(sim.wait_timer().expect("PowerUp 延时").frames_remaining, 24);
+        let mut restored = false;
+        for _ in 0..241 {
+            let _ = tick_with(&mut sim, Buttons::none());
+            if sim.sound_frame().and_then(|frame| frame.music_started) == Some(MusicId::Brinstar) {
+                restored = true;
+            }
+        }
+        assert!(restored, "WaitTimer 240 结束恢复区乐");
+    }
+
+    #[test]
+    fn task6_death_and_pause_submit_silence_and_pause_music() {
+        let mut sim = ready_game_sim();
+        let start = Buttons { start: true, ..Buttons::none() };
+        let _ = tick_with(&mut sim, start);
+        assert!(sim.paused());
+        assert!(sim.sound.pause_active, "进入 PauseMode 提交 Pause(true)");
+        let _ = tick_with(&mut sim, Buttons::none());
+        let frame = sim.sound_frame().expect("声音输出");
+        assert!(!frame.writes.is_empty(), "暂停帧有平台写流");
+        let _ = tick_with(&mut sim, start);
+        assert!(!sim.paused());
+        assert!(!sim.sound.pause_active, "恢复提交 Pause(false)");
+
+        let mut dead = ready_game_sim();
+        let player = dead.player.as_mut().expect("玩家");
+        let _ = player.apply_damage(
+            768,
+            DamageSource::SkreeProjectile {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        for _ in 0..65 {
+            let _ = tick_with(&mut dead, Buttons::none());
+        }
+        let frame = dead.sound_frame().expect("声音输出");
+        assert!(
+            frame.writes.contains(&crate::sound::ToneWrite::Lead1Control(16))
+                || dead.sound.music_cont_flags == 0,
+            "Dead2 Silence 清空声音"
+        );
+    }
+
+    #[test]
+    fn task6_ending_requests_end_music() {
+        let mut sim = ready_game_sim();
+        sim.pending_ending_switch = true;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.mode(), Mode::Ending);
+        assert_eq!(
+            sim.sound_frame().and_then(|frame| frame.music_started),
+            Some(MusicId::End)
+        );
+    }
+
+    #[test]
+    fn task6_switch_area_requests_target_area_music() {
+        let mut sim = ready_game_sim();
+        sim.switch_area(AreaId::from_raw(2));
+        assert_eq!(sim.world.area.raw(), 2);
+        assert_eq!(sim.sound.music_init_flags & 16, 16, "Kraid 区乐 flag 16");
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.sound_frame().and_then(|frame| frame.music_started),
+            Some(MusicId::Kraid)
+        );
+    }
+
+    #[test]
+    fn task6_password_restore_clears_sound_and_restarts_area_music() {
+        let mut sim = ready_game_sim();
+        let restore = crate::password::restore_from_password(&PasswordData::default());
+        sim.power_ups.set_item_room_music(129);
+        sim.apply_password_world_restore(&restore);
+        assert!(sim.sound_frame().is_none(), "密码恢复重置声音引擎输出");
+        assert_eq!(sim.sound.music_init_flags, 0);
+        assert_eq!(sim.pickups().item_room_music(), 0);
+        sim.restored_player = Some(restore);
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.player = None;
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(
+            sim.sound_frame().and_then(|frame| frame.music_started),
+            Some(MusicId::FadeIn),
+            "恢复后 SamusInit 重播开场曲"
+        );
+        let mut area_music = None;
+        for _ in 0..441 {
+            let _ = tick_with(&mut sim, Buttons::none());
+            if let Some(started) = sim.sound_frame().and_then(|frame| frame.music_started) {
+                area_music = Some(started);
+            }
+        }
+        assert_eq!(area_music, Some(MusicId::Brinstar), "开场锁结束后恢复区乐");
     }
 
     #[test]

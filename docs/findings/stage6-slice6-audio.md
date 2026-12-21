@@ -158,3 +158,39 @@
 - 已处理非阻断：配对门 phase5→6 pending 断言、Skree 致死测试文案、SFX_SamusWalk 标签更正。
 - 非阻断遗留：Skree 非致死静默独立测试、蓝门换音乐 quirk
   （既有 S2）、同 tick SamusHit/SamusDie 帧序（既有 Task4 模型）、玩家岩浆跳跃 3 处缺口。
+
+## 5. Task6 音乐与流程触发点（2026-12-21）
+
+### 5.1 证据与映射
+
+| 旧语义 | 旧证据 | 现代接入点 | 测试 |
+|---|---|---|---|
+| 标题开场曲 Intro | `prg0_title.asm:182-186`（`DrawIntroBackground`，`:184` `lda #sfxMulti_IntroMusic`；旧 `title/mod.rs:1314`）：写 `SFX_MULTI_INIT=0x10`（`MusicId::Intro`） | `sim.rs` `TitlePhase::IntroBackground` 进入拍 `MusicInit(Intro)` | `task6_title_intro_background_requests_intro_music_once`（f15） |
+| 新游戏开场曲 FadeIn + 淡入完区乐/物品曲 | `SamusInit` 调 `IntroMusic`（`prg7_engine.asm:1971-1982`；`:2686` `lda #sfxMulti_Intro`，`constants.asm:172` `sfxMulti_Intro=%10000000`，现代 `MusicId::FadeIn`）；`SamusIntro` Timer3==0 清 `ItemRoomMusicStatus` + `StartMusic`（`prg7_engine.asm:2192-2201`） | 创建玩家提交 `MusicInit(FadeIn)`；`intro_lock_remaining` 归零 `clear_item_room_music`+`start_music(false)` | `task6_new_game_plays_fade_in_then_area_music_after_intro_lock`（f362/f801） |
+| `GetRoomNum` 物品房状态 | `prg7_engine.asm:8046-8100`：命中 `AreaItemRoomNumbers`→1；否则旧值非0→`0x80`；`$FF`（旧 WorldMap 未用单元）直接返回不改；门阻挡由滚动调用点拦截不改 | `sim.rs::update_item_room_music_for_room` 在 `finish_room_load`/起始房恢复调用；`room_no==255` 为防御性参数 guard，与旧 `$FF` 条件近似而非同一值域 | `task6_item_room_music_update_and_door_completion` |
+| `StartMusic` 四调用点 | `WaitTimer:1232`、`SamusIntro:2201`、`SamusDoor:4114`、`ElevatorD8BF:5034`（`prg7_engine.asm`） | `start_music(upward)` helper：电梯换区以 `is_upward()`（Transition 期间上行位未翻转，等价旧 status6 分支）或 status 非0且bit7未置→`0x81`+`ItemRoom`，否则区乐（Brinstar1/Norfair8/Kraid16/Tourian64/Ridley128） | 同上 + `task6_elevator_upward_forces_item_room_music_quirk` |
+| 门完成音乐/`KraidRidleyPresent` | `crates/game-core/src/samus/handler.rs:1720-1739`：status!=0→StartMusic，bit7清0；KraidRidleyPresent!=0→TourianMusic+清 present+status=`0x80` | `door.rs::samus_door_handler` 返回完成 bool；`sim.rs::finish_door_music` | `task6_item_room_music_update_and_door_completion` |
+| PowerUp BGM + WaitTimer240 恢复 | 旧 `PowerUpMusic` `$0684|=0x40`；`PowerUpDelayFlag`/`MiniBossKillDelayFlag`→WaitTimer：`NextRoutine!=4/6` 才 `StartMusic`（`prg7_engine.asm:1232`；旧 core `crates/game-core/src/frame/tick.rs:425-437`） | 拾取/miniboss delay 提交 `MusicInit(PowerUp)`；WaitTimer(next=GameEngine) 完成 `start_music(false)`；PrepareGameOver/GoPassword 不恢复 | `task6_power_up_music_and_wait_timer_restores_area_music` |
+| 暂停/恢复 Pause | `GoMainRoutine` 写 `PauseMusic`（无效位：`constants.asm:151` `sfxNoise_PauseMusic=0x02` 映射 `sound_engine.asm:151-160` 噪声 init index6=`RTS`）；暂停切换由 `MainRoutine=PauseMode` 驱动，`SoundEngine_GameIsPaused`（`sound_engine.asm:349-369`，MainRoutine==PauseMode 入口 `:394-396`）首帧清声、18 帧内每4帧 GamePaused；恢复不自动 StartMusic | `sim.rs` 进入暂停 `SoundRequest::Pause(true)`，恢复/转 GoPassword `Pause(false)` | `task6_death_and_pause_submit_silence_and_pause_music` |
+| 死亡/GoPassword 静音 | `GameEngine` Dead2/anim0→`SilenceMusic`；`GoPassword`→`SilenceMusic`；WaitTimer next=PrepareGameOver/GoPassword 不 StartMusic | `game_engine_tail` 死亡完成 `Silence(true)`；`pending_go_password` 拍 `Silence(true)` | `task6_death_and_pause_submit_silence_and_pause_music` + 既有 GameOver/password 测试 |
+| 结局 End BGM | `LoadEndGFX` 写 `lda #sfxMulti_EndMusic; sta SFXMultiInitFlags`（`prg0_title.asm:3759-3760`；`constants.asm:174` `sfxMulti_EndMusic=$20` bit5）→`MusicId::End`；旧 core `title/mod.rs:1035-1056` 写 `0x80` 是其错误投影（0x80 实为 `sfxMulti_Intro`，现代 `MusicId::FadeIn`），现代按 asm `0x20` | `pending_ending_switch` 切 `Mode::Ending` 后 `MusicInit(End)` | `task6_ending_requests_end_music` |
+| 跨区/密码恢复音乐状态 | 旧 `ElevatorD8BF` 换区后按 `Elevator.status==6` 上行 quirk 播 ItemRoom；密码恢复 `InitializeGame`（`prg0_title.asm:2704`）调 `ClearRAM_33_DF`（`prg7_engine.asm:493-504`，清 `$33-$DF` 含 `$79 ItemRoomMusicStatus`）+ `SilenceMusic`，之后 `SamusInit`/`StartMusic` 重开。备注：旧 WorldMap 起始房 Norfair2/Kraid2/Tourian14/Ridley2 与现代非 Brinstar 固定 room 2 的差异是既有 S5 问题；Tourian item_rooms 全 FF，本项 item_room_music 结果仍为0 | `switch_area` 尾 `start_music(elevator.is_upward())`；`apply_password_world_restore` `reset_sound` + 显式 `clear_item_room_music` 后按新起始房 GetRoomNum，随后创建玩家 FadeIn/区乐 | `task6_switch_area_requests_target_area_music`、`task6_password_restore_clears_sound_and_restarts_area_music`（预置 129 验证清为 0） |
+
+### 5.2 显式缺口/限制
+
+- **标题 `IntroMusicRestart` 循环**：旧标题在 `IntroMusicRestart` 计数（初值2，`prg0_title.asm:118-119`）归零时重播
+  Intro 曲（`PrepIntroRestart` `prg0_title.asm:588-601`），现代 `TitleFlow` 无循环/计数，只播一次 Intro；登记缺口，不伪造。
+- **暂停恢复后的 StartMusic**：按旧/规范恢复 Pause 不自动重启音乐（需外部 StartMusic）；`start_music(false)` 在非电梯调用点代表旧 `Elevator.status==6` 恒不成立的等价假设；现代暂停恢复只
+  解除 Pause，不额外伪造 StartMusic。
+- **`$0684` 旧 core 地址语义**：现代只用 `MusicInit(MusicId)` 语义请求，不写地址；`SoundFrame.music_started`
+  仅内部输出事实，契约不新增 `music_started` 事件。旧 core `title/mod.rs:1056` 把结局 End 误写为 `0x80`（Intro 位），现代按 asm `LoadEndGFX` 的 `$20` 映射。旧 `DrawIntroBackground` 用 `sta` 赋值而现代 `MusicInit` 为 OR 置位；标题拍无并发 multi 位，当前等价。
+- **蓝门换音乐 quirk**：沿用 S2/既有缺口（未建模），Task6 未新增。
+- **T1/自然场景音乐观测**：契约不观测 BGM；Task7 的 `s6-bgm-flow` 只作流程回归，不宣称观测音乐。
+
+### 5.3 验证结果（2026-12-21）
+
+- `cargo test -p game-sim --lib task6`：33 passed（含 Task6 9 项音乐/流程测 + 既有 task6 命名测试）。
+- `cargo test --workspace --locked`：**2199 passed / 0 failed / 1 ignored**；`rust_test_count` 基线
+  2190→2199（`baseline update --reason` 留痕）。
+- `gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。
+- 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-sim --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。

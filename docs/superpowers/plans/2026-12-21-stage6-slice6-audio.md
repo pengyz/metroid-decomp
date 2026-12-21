@@ -117,11 +117,14 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 
 **Files:** `crates/game-sim/src/{flow.rs,ending.rs,sim.rs,pickup.rs,world.rs,tourian.rs,sound/*}`、`docs/findings/stage6-slice6-audio.md`。
 
-- [ ] 先写失败测试覆盖：启动/标题/暂停/GameOver/结局音乐切换；区域/电梯 BGM；物品房 BGM/PowerUp BGM（不伪造
+- [x] 先写失败测试覆盖：启动/标题/暂停/GameOver/结局音乐切换；区域/电梯 BGM；物品房 BGM/PowerUp BGM（不伪造
   `$0684` 请求语义）；WaitTimer240 后恢复区乐；结局/静音/暂停音效；跨区/密码恢复重开后的音乐状态。
-- [ ] 按 [bgm-switch-spec.md](../../spec/bgm-switch-spec.md) 与 [audio-engine.md](../../spec/audio-engine.md) §2.4/§4 接入请求；
+- [x] 按 [bgm-switch-spec.md](../../spec/bgm-switch-spec.md) 与 [audio-engine.md](../../spec/audio-engine.md) §2.4/§4 接入请求；
   补语义测试与不回归（S1–S5 既有行为）。
-- [ ] 全 workspace/gates；独立 `v-stage6-task6` pass → 提交 `feat(core): 阶段2 S6 Task6 音乐与流程触发点`。
+  - 实现（2026-12-21）：`sim.rs` 增加 `area_music_id`/`start_music`/`update_item_room_music_for_room`/`finish_door_music` 及标题/开场/FadeIn/区乐/物品房/PowerUp/WaitTimer/暂停/死亡/GoPassword/结局/跨区/密码恢复触发；`door.rs::samus_door_handler` 返回完成 bool。触发映射与缺口见 `docs/findings/stage6-slice6-audio.md` §5。
+  - 验证（2026-12-21）：`cargo test -p game-sim --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；`baseline update rust_test_count` 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0）。独立复核：`v-stage6-task6` 第1轮 blocked、r2 blocked、r3 blocked（均仅 findings 旧证据/行号），修复后 `v-stage6-task6-r4` **pass（无阻断）**。
+- [x] 全 workspace/gates；独立 `v-stage6-task6` pass → 提交 `feat(core): 阶段2 S6 Task6 音乐与流程触发点`。
+  - 复核与验证（2026-12-21）：`v-stage6-task6-r4` verdict=pass（无阻断）；`cargo test -p game-sim --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；baseline rust_test_count 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口（IntroMusicRestart 标题循环）已记 findings §5.2。
 
 ### Task 7: 契约场景、回归与 T1 音频事件证据
 
