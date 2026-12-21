@@ -4,16 +4,15 @@
 //! （音乐四磁道 + SFX 全族），但壳侧 `AudioSink` 此前只是**计数**——整条链最后一环
 //! （寄存器 → 波形）缺失，游戏绝对静音。本模块补这一环。
 //!
-//! 覆盖范围（增量落地，当前=第 1 增量）：
-//! - frame counter（240 Hz 四步/五步序列、`$4017` mode 位）；
+//! 覆盖范围：
+//! - frame counter（240 Hz 四步/五步序列、`$4017` mode 位与写入复位延迟）；
 //! - length counter（`$4015` 使能 + 32 项查找表）；
-//! - 硬件包络（`$4000` bit4 选择恒定音量 / 包络衰减）；
-//! - sweep（`$4001`，含「目标周期 > $7FF 或当前周期 < 8 ⇒ 静音」的硬门）；
-//! - **pulse ×2**（duty 四档、周期定时器、长度/包络/sweep 联合静音）；
-//! - mixer（pulse 支路非线性公式）+ 44.1 kHz 重采样。
+//! - 硬件包络（`$4000` bit4 选择恒定音量 / 包络衰减）、sweep；
+//! - pulse ×2（duty 四档、周期定时器、长度/包络/sweep 联合静音）；
+//! - triangle（`$400B` bit7 线性计数与长度耦合）、noise（15 位 LFSR / 短模式）；
+//! - mixer（pulse + triangle + noise 非线性公式）+ 44.1 kHz 重采样。
 //!
-//! 尚未做（后续增量）：triangle（含 `$400B` bit7 与长度计数器的耦合坑）、
-//! noise（15 位 LFSR / 短模式）、DMC（本游戏不用）。
+//! 未实现：DMC（本游戏不用）。
 //!
 //! 证据锚：`refs/m1disasm/SRC/sound_engine.asm` 只负责**写寄存器**，波形语义以
 //! 2A03 硬件规格为准（本项目唯一非 ROM 证据源，属硬件文档级 A 证据）。
@@ -596,7 +595,7 @@ impl Apu {
         core::mem::take(&mut self.samples)
     }
 
-    /// pulse 支路混音（2A03 非线性公式；triangle/noise 尚未接入）。
+    /// 三路混音（2A03 非线性公式：pulse + triangle + noise）。
     fn mix(&mut self) -> i16 {
         let p = self.pulse1.output() as f32 + self.pulse2.output() as f32;
         let pulse_out = if p == 0.0 { 0.0 } else { 95.88 / (8128.0 / p + 100.0) };
