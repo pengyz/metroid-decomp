@@ -168,6 +168,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-audio-apu"
+version = "0.1.0"
+dependencies = [
+ "game-domain",
+ "game-present",
+]
+
+[[package]]
 name = "game-core"
 version = "0.1.0"
 dependencies = [

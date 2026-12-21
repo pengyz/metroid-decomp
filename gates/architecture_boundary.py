@@ -11,7 +11,7 @@
     0x4000-0x4017 / 0x6000-0xFFFF；`0x1_0002` 这类区间外值不命中，十进制不算）。
 - 白名单：`data/status/architecture_boundary_allowlist.json`（仅非地址领域常量；条目带
   reason/evidence；本阶段初始为空，新增须独立 commit + 复核）。
-- 豁免：pack-tool / game-oracle / game-tools / tools / 后端 crate（game-present-nes）/
+- 豁免：pack-tool / game-oracle / game-tools / tools / 后端 crate（game-present-nes、game-audio-apu）/
   game-core / game-leaf（本门不扫描这些目录）。依赖方向由 dependency-direction 唯一判定。
 - 基线：`data/status/architecture_boundary_legacy_baseline.json`，只在显式
   `python3 gates/architecture_boundary.py --write-baseline` 下生成。

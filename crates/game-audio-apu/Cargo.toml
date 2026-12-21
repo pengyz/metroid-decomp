@@ -1,0 +1,13 @@
+[package]
+name = "game-audio-apu"
+version = "0.1.0"
+edition = "2021"
+description = "保真音频后端：2A03 APU 状态机、帧序列器与混音（零平台依赖）"
+
+[lib]
+name = "game_audio_apu"
+path = "src/lib.rs"
+
+[dependencies]
+game-domain = { path = "../game-domain" }
+game-present = { path = "../game-present" }

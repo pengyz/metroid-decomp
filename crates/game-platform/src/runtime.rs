@@ -7,11 +7,16 @@ use crate::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 /// 游戏驱动界面（壳对引擎的消费面——引擎适配器实现此 trait）。
 ///
 /// 契约：`step` 一帧（输入位形进→引擎 tick+渲染）；`video_frame` 出 256×240 RGB888；
-/// `drain_apu` 出本帧 APU 寄存器写流（$4000-$4017 面）。
+/// `drain_apu` 出本帧 APU 寄存器写流（$4000-$4017 面）；过渡期保留。
+/// `drain_audio` 出本帧 PCM（现代路径；默认空实现兼容旧驱动）。
 pub trait GameDriver {
     fn step(&mut self, joy1: u8, joy2: u8);
     fn video_frame(&self) -> &[u8];
     fn drain_apu(&mut self, out: &mut Vec<(u16, u8)>);
+    /// 现代 PCM 形态（Task 4 迁移后为主接口）：取本帧合成好的 PCM。
+    fn drain_audio(&mut self, out: &mut Vec<i16>) {
+        let _ = out;
+    }
 }
 
 /// 一帧的壳侧编排（可测核心）。

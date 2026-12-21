@@ -279,6 +279,18 @@ PY
   `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]`）；
 - 依赖方向仍由本门唯一判定；NES 词汇/地址字面量扫描由 `architecture-boundary` 负责。
 
+阶段 2 分层重构（`shell-layering-reintegration` Task 1）：
+
+- `DEP_KNOWN_PACKAGES` 增 `game-audio-apu`、`game-app`、`game-contract`、`game-pc`；
+- 唯一组合根为 `game-contract`/`game-pc`/`game-oracle`，仅它们可依赖保真后端
+  `game-present-nes`/`game-audio-apu`；`game-core`/`game-shell-pc` 仅保留既有两条 `→game-present-nes`
+  过渡白名单边（Task4/8 清零；`game-leaf` 不豁免），新增后端边一律红线；
+- `game-app` 禁止全部后端（含 dev/build/target/package 别名），
+  `game-audio-apu` 仅依赖 `game-present`/`game-domain`/`game-data`；
+- `_cargo_manifest_edges` 增解析 `[target.*.dependencies]` /
+  `[target.*.dev-dependencies]` / `[target.*.build-dependencies]` 及子表与 `package=` 别名；
+- selftest 覆盖 target/dev/build/别名、legacy 新增后端边与组合根正反 fixture。
+
 ### architecture-boundary（阶段 1 WP1.1，阻断门）
 
 实现单源：`gates/architecture_boundary.py`（`gates/cli.py` 调用并注册进 `GATES`/`check`）。

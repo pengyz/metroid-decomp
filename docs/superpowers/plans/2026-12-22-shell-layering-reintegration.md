@@ -25,7 +25,7 @@
 
 ## Task 1: 保真 APU 后端独立（`game-audio-apu`）+ 呈现 trait
 
-**Files:** `crates/game-present/src/lib.rs`、`crates/game-audio-apu/Cargo.toml`、`crates/game-audio-apu/src/lib.rs`、`crates/game-platform/src/{lib.rs,runtime.rs,apu.rs}`（apu.rs 过渡保留给 legacy，Task 4 迁移后删除；lib/runtime 增 PCM trait 兼容层与测试）、`Cargo.toml`、`gates/cli.py`（含 `gates/tests/` 负向用例）、`data/status/layer-ledger.json`、`docs/design/modern-rewrite-charter.md`、`docs/design/shell-layering-reintegration.md`。
+**Files:** `crates/game-present/src/lib.rs`、`crates/game-audio-apu/Cargo.toml`、`crates/game-audio-apu/src/lib.rs`、`crates/game-platform/src/{lib.rs,runtime.rs,apu.rs}`（apu.rs 过渡保留给 legacy，Task 4 迁移后删除；lib/runtime 增 PCM trait 兼容层与测试）、`Cargo.toml`、`gates/cli.py`（含内联 selftest 负向/正例 fixture）、`data/status/layer-ledger.json`、`docs/design/modern-rewrite-charter.md`、`docs/design/shell-layering-reintegration.md`。
 
 **Task 1 Interfaces:**
 - `game_present::AudioRenderer { fn start(&mut self) {}; fn write_tone(&mut self, ToneWrite); fn render_frame(&mut self, out: &mut Vec<i16>); }`；保留 `Renderer` 并加 `render_scrolled(&self, &Scene, i32, i32) -> Frame`（默认调 render）。
@@ -33,11 +33,17 @@
 - `game-platform` 的 `AudioSink`/`GameDriver` 改为 PCM 形态（见 Task 4；Task 1 先加新 trait 方法/保留旧别名兼容，避免破坏现有 crate）。
 
 **Task 1 Steps:**
-- [ ] 写失败测试：new crate 的 `AudioRenderer`/帧序列器/混音/映射测试（复制 apu.rs 19 测试 + 映射/ boot 测试），`cargo test -p game-audio-apu` 先失败。
-- [ ] 实现 `game-audio-apu`（从 `game-platform` 迁移状态机与映射；`game-platform` 旧文件暂留供 legacy 到 Task 4 迁移后删除，标注迁移中）。`apu_dump` 不迁入本 crate（归 `game-oracle` legacy，Task 4 迁移、Task 8 随包删除；现代 Tier-1 由 `game-contract` 的 `--audio-dump/--audio-log` 在 Task 3 交付）。
-- [ ] 更新 `Cargo.toml` members、`gates/cli.py`（DEP_KNOWN/FORBIDDEN/豁免，**唯一矩阵见方案 §2.4**；实现“非组合根禁止依赖 present-nes/audio-apu（含 dev/build/target 依赖与 package= 别名）”通用过滤；`_cargo_manifest_edges` 补解析 `[target.*.dependencies]`/子表；加覆盖依赖表/dev-deps/target/别名的负向 fixture）、`layer-ledger.json`（game-audio-apu leaf；proof/admission 路径）、architecture-boundary 分类（game-audio-apu 后端豁免；game-app 后续 strict）。
-- [ ] 修订 `docs/design/modern-rewrite-charter.md` §3.2/§3.4 与方案：组合根只有 `game-contract`/`game-pc`/`game-oracle`，`game-app` 只依赖 platform/sim/domain/data/present（dev-deps 亦禁后端），其他 crate 规则同步。
-- [ ] 验证：`cargo test -p game-audio-apu`、`cargo test --workspace --locked`、`gates/cli.py check`（strict/legacy 不涨）；独立 verifier `v-shell-task1` pass；提交 `refactor(audio): 抽出保真音频后端 crate` → ff-only 合并/push。
+- [x] 写失败测试：new crate 的 `AudioRenderer`/帧序列器/混音/映射测试（复制 apu.rs 19 测试 + 映射/ boot 测试），`cargo test -p game-audio-apu` 先失败。
+- [x] 实现 `game-audio-apu`（从 `game-platform` 迁移状态机与映射；`game-platform` 旧文件暂留供 legacy 到 Task 4 迁移后删除，标注迁移中）。`apu_dump` 不迁入本 crate（归 `game-oracle` legacy，Task 4 迁移、Task 8 随包删除；现代 Tier-1 由 `game-contract` 的 `--audio-dump/--audio-log` 在 Task 3 交付）。
+- [x] 更新 `Cargo.toml` members、`gates/cli.py`（DEP_KNOWN/FORBIDDEN/豁免，**唯一矩阵见方案 §2.4**；实现“非组合根禁止依赖 present-nes/audio-apu（含 dev/build/target 依赖与 package= 别名）”通用过滤；`_cargo_manifest_edges` 补解析 `[target.*.dependencies]`/子表；加覆盖依赖表/dev-deps/target/别名的负向 fixture）、`layer-ledger.json`（game-audio-apu leaf；proof/admission 路径）、architecture-boundary 分类（game-audio-apu 后端豁免；game-app 后续 strict）。
+- [x] 修订 `docs/design/modern-rewrite-charter.md` §3.2/§3.4 与方案：组合根只有 `game-contract`/`game-pc`/`game-oracle`，`game-app` 只依赖 platform/sim/domain/data/present（dev-deps 亦禁后端），其他 crate 规则同步。
+- [x] 验证：`cargo test -p game-audio-apu`、`cargo test --workspace --locked`、`gates/cli.py check`（strict/legacy 不涨）；独立 verifier `v-shell-task1` pass；提交 `refactor(audio): 抽出保真音频后端 crate` → ff-only 合并/push。
+
+**Task 1 验证记录（2026-12-22）**
+- `RUSTFLAGS="-C linker=clang" cargo test -p game-audio-apu --locked`：22 passed；`cargo test --workspace --locked`：2224 passed / 0 failed / 1 ignored；rust_test_count 2200→2224（具说明留痕）。
+- `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1；architecture-boundary strict_hits=0、legacy_hits=1935（未涨）；dependency-direction 13 crates / 25 edges / 0 violations。
+- `python3 gates/cli.py report-only --gate dependency-direction --selftest`：PASS（11 项 fixture，含 target/dev/build/package 别名、legacy 新增后端边、组合根正反例；逐边过渡白名单仅 `game-core→game-present-nes`、`game-shell-pc→game-present-nes`）。
+- 独立只读复核：`v-shell-task1` 首轮 blocked（3 项门禁矩阵/selftest 阻断）→逐项修复→`v-shell-task1-r2` **pass**（无阻断）。
 
 ## Task 2: `game-app` 应用装配（SimSession/ModernDriver/Scene 投影/共享脚本）
 

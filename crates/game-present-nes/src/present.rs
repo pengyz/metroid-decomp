@@ -361,6 +361,10 @@ impl Renderer for NesRenderer {
     fn render(&self, scene: &Scene) -> Frame {
         self.render_layers(scene, &[])
     }
+
+    fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
+        self.render_layers_with_offset(scene, &[], offset_x, offset_y)
+    }
 }
 
 impl NesRenderer {

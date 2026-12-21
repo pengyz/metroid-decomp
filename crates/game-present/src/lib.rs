@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub use game_domain::sound::ToneWrite;
 pub use game_domain::TileRef;
 
 /// 8 位 RGB 颜色。
@@ -50,9 +51,25 @@ pub struct Frame {
     pub rgb: Vec<u8>,
 }
 
-/// 呈现后端接口：消费场景、产出帧；实现方由平台壳组装。
+/// 呈现后端接口：消费场景、产出帧；实现方由组合根组装。
 pub trait Renderer {
     fn render(&self, scene: &Scene) -> Frame;
+
+    /// 按视口原点偏移渲染；默认忽略偏移（不感知滚动的后端可复用 `render`）。
+    fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
+        let _ = (offset_x, offset_y);
+        self.render(scene)
+    }
+}
+
+/// 音频后端接口：语义写入（`ToneWrite`）→ 帧界合成 PCM；实现方由组合根组装。
+pub trait AudioRenderer {
+    /// 启动时序（后端可在此完成上电初始化）。
+    fn start(&mut self) {}
+    /// 消费一条语义音频写入。
+    fn write_tone(&mut self, write: ToneWrite);
+    /// 推进一个 NTSC 帧并追加 PCM 采样（44.1 kHz 单声道 i16）。
+    fn render_frame(&mut self, out: &mut Vec<i16>);
 }
 
 #[cfg(test)]
@@ -119,5 +136,42 @@ mod tests {
         assert_eq!(frame.height, 1);
         assert_eq!(frame.rgb.len(), 6);
         assert_eq!(frame.rgb[0..3], [0, 0, 0]);
+    }
+
+    #[test]
+    fn render_scrolled_defaults_to_render() {
+        let s = scene();
+        let a = StubRenderer.render_scrolled(&s, 12, -7);
+        let b = StubRenderer.render(&s);
+        assert_eq!(a, b);
+    }
+
+    struct StubAudio {
+        writes: Vec<ToneWrite>,
+        started: bool,
+    }
+
+    impl AudioRenderer for StubAudio {
+        fn start(&mut self) {
+            self.started = true;
+        }
+        fn write_tone(&mut self, write: ToneWrite) {
+            self.writes.push(write);
+        }
+        fn render_frame(&mut self, out: &mut Vec<i16>) {
+            out.push(1);
+        }
+    }
+
+    #[test]
+    fn audio_renderer_trait_is_implementable_without_backend_types() {
+        let mut audio = StubAudio { writes: Vec::new(), started: false };
+        audio.start();
+        audio.write_tone(ToneWrite::FrameCounter(192));
+        let mut pcm = Vec::new();
+        audio.render_frame(&mut pcm);
+        assert!(audio.started);
+        assert_eq!(audio.writes, vec![ToneWrite::FrameCounter(192)]);
+        assert_eq!(pcm, vec![1]);
     }
 }

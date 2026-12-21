@@ -3608,7 +3608,17 @@ DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-core", "game-data", "game-oracle", "game-platform",
     "game-shell-pc", "game-tools", "pack-tool", "game-leaf", "game-present-nes",
-    "game-domain", "game-sim", "game-present",
+    "game-domain", "game-sim", "game-present", "game-audio-apu",
+    "game-app", "game-contract", "game-pc",
+}
+# 唯一组合根（docs/design/shell-layering-reintegration.md §2/§2.4）：只有它们可依赖
+# 保真后端 game-present-nes / game-audio-apu；game-app 等非组合根禁止（含 dev/build/target）。
+DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc", "game-oracle"}
+DEP_BACKEND_PACKAGES = {"game-present-nes", "game-audio-apu"}
+# 过渡期仅保留既有两条边（Task4/Task8 清零）；不按 crate 整体豁免，避免掩盖新增违规。
+DEP_LEGACY_BACKEND_EXIT = {
+    ("game-core", "game-present-nes"),
+    ("game-shell-pc", "game-present-nes"),
 }
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
 # - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
@@ -3636,18 +3646,38 @@ DEP_FORBIDDEN = {
     "game-sim": {"game-core", "game-platform", "game-present", "game-present-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf"},
     # 中立呈现层只依赖 game-domain：不得依赖数据/模拟内核/后端/平台/旧核心。
     "game-present": {"game-core", "game-data", "game-platform", "game-sim", "game-present-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf"},
+    # 保真音频后端只依赖 present/domain/data；不得访问其它层。
+    "game-audio-apu": {"game-core", "game-leaf", "game-sim", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-present-nes", "game-app", "game-contract", "game-pc"},
+    # 应用装配：只依赖 platform/sim/domain/data/present；禁止任何后端（含 dev/build/target）。
+    "game-app": {"game-core", "game-leaf", "game-present-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
+    # 测试台组合根：允许后端，但不得依赖 legacy 核心/旧宿主/产品入口/工具。
+    "game-contract": {"game-core", "game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
+    # 产品组合根：允许后端，但不得依赖 legacy 核心/旧宿主/测试台/模拟/领域/工具。
+    "game-pc": {"game-core", "game-leaf", "game-oracle", "game-contract", "game-sim", "game-domain", "game-tools", "pack-tool"},
+    # legacy 宿主组合根：不得依赖应用装配层。
+    "game-oracle": {"game-app"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def _dep_section_base(section: str) -> tuple[str, str] | None:
+    """返回 (section_kind, subtable_dep_name|None)；支持 target.* 前缀。"""
+    m = re.search(r"(?:^|\.)(dependencies|dev-dependencies|build-dependencies)(?:\.(.+))?$", section)
+    if not m:
+        return None
+    prefix = section[:m.start()].strip(".")
+    if prefix and not prefix.startswith("target."):
+        return None
+    return m.group(1), (m.group(2).strip().strip('"') if m.group(2) else None)
 
 
 def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
     """极简 Cargo.toml 直依赖读取：返回 (package, [(dep, section, path?)])。
 
-    读 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` 的 key，以及
-    子表 `[dependencies.<name>]`/`[dev-dependencies.<name>]`/`[build-dependencies.<name>]`
-    （如 `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]`；
-    子表内 `package = "real"` 可覆盖依赖包名）。
-    `dep = { package = "real", path = ".." }` 取 `package` 名。不解析 target.* 表。
+    读 `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` 及 `target.*`
+    下的同类表与子表（如 `[target.'cfg(unix)'.dependencies]` /
+    `[target.x.dev-dependencies.foo]`）；子表内 `package = "real"` 可覆盖依赖包名；
+    inline `dep = { package = "real", path = ".." }` 也取 `package` 名。
     """
     pkg = ""
     deps: list[tuple[str, str, str]] = []
@@ -3660,14 +3690,10 @@ def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
         if line.startswith("[") and line.endswith("]"):
             section = line.strip("[]").strip()
             subtable_idx = None
-            for base in _DEP_SECTIONS:
-                prefix = base + "."
-                if section.startswith(prefix):
-                    dep_name = section[len(prefix):].strip().strip('"')
-                    if dep_name:
-                        deps.append((dep_name, base, path.parent.as_posix()))
-                        subtable_idx = len(deps) - 1
-                    break
+            parsed = _dep_section_base(section)
+            if parsed and parsed[1]:
+                deps.append((parsed[1], parsed[0], path.parent.as_posix()))
+                subtable_idx = len(deps) - 1
             continue
         if section == "package":
             m = re.match(r'^name\s*=\s*"([^"]+)"', line)
@@ -3680,7 +3706,8 @@ def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
                 old_dep, base, parent = deps[subtable_idx]
                 deps[subtable_idx] = (pm.group(1), base, parent)
             continue
-        if section not in _DEP_SECTIONS or "=" not in line:
+        parsed = _dep_section_base(section)
+        if not parsed or parsed[1] or "=" not in line:
             continue
         key, val = line.split("=", 1)
         key = key.strip().strip('"')
@@ -3688,9 +3715,8 @@ def _cargo_manifest_edges(path: Path) -> tuple[str, list[tuple[str, str, str]]]:
         pm = re.search(r'package\s*=\s*"([^"]+)"', val)
         if pm:
             dep = pm.group(1)
-        deps.append((dep, section, path.parent.as_posix()))
+        deps.append((dep, parsed[0], path.parent.as_posix()))
     return pkg, deps
-
 
 def evaluate_dependency_direction(root: Path = ROOT) -> dict:
     """report-only 判据（#367 §3.1 dependency-direction）：
@@ -3752,6 +3778,12 @@ def evaluate_dependency_direction(root: Path = ROOT) -> dict:
             if dep in DEP_FORBIDDEN.get(pkg, set()):
                 counts["violations"] += 1
                 problems.append(f"{pkg}: {section} 依赖 {dep}（禁止方向）")
+            if (dep in DEP_BACKEND_PACKAGES
+                    and pkg not in DEP_COMPOSITION_ROOTS
+                    and (pkg, dep) not in DEP_LEGACY_BACKEND_EXIT):
+                counts["violations"] += 1
+                problems.append(
+                    f"{pkg}: {section} 依赖后端 {dep}（仅组合根 game-contract/game-pc/game-oracle 可依赖）")
     if problems:
         report["state"] = "RED"
     elif warnings:
@@ -3839,7 +3871,7 @@ def format_dependency_direction(report: dict) -> str:
 
 
 def selftest_dependency_direction() -> int:
-    """自检：临时 crate 树正向 PASS，加入 game-core→game-platform 必须 RED。"""
+    """自检：正向树 PASS；明文禁止/后端矩阵/target-dev-build 别名/组合根正例逐项隔离断言。"""
     ok = True
     with tempfile.TemporaryDirectory(prefix="depdir-selftest-") as td:
         root = Path(td)
@@ -3848,34 +3880,122 @@ def selftest_dependency_direction() -> int:
             d = crates / name
             d.mkdir(parents=True, exist_ok=True)
             (d / "Cargo.toml").write_text(body, encoding="utf-8")
+        def remove(name: str) -> None:
+            (crates / name / "Cargo.toml").unlink(missing_ok=True)
+        CORE_CLEAN = '[package]\nname = "game-core"\n[dependencies]\ngame-data = { path = "../game-data" }\n'
         write("game-data", '[package]\nname = "game-data"\n[dependencies]\n')
-        write("game-core", '[package]\nname = "game-core"\n[dependencies]\ngame-data = { path = "../game-data" }\n')
+        write("game-core", CORE_CLEAN)
         write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
         write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
                                'game-core = { path = "../game-core" }\n')
         write("game-oracle", '[package]\nname = "game-oracle"\n[dependencies]\n'
                              'game-core = { path = "../game-core" }\n')
+        write("game-domain", '[package]\nname = "game-domain"\n[dependencies]\n')
+        write("game-sim", '[package]\nname = "game-sim"\n[dependencies]\n')
+        write("game-present", '[package]\nname = "game-present"\n[dependencies]\n'
+                               'game-domain = { path = "../game-domain" }\n')
+        write("game-present-nes", '[package]\nname = "game-present-nes"\n[dependencies]\n'
+                                   'game-present = { path = "../game-present" }\n')
+        write("game-audio-apu", '[package]\nname = "game-audio-apu"\n[dependencies]\n'
+                                 'game-present = { path = "../game-present" }\n'
+                                 'game-domain = { path = "../game-domain" }\n')
         good = evaluate_dependency_direction(root)
-        ok = ok and good["state"] == "PASS"
-        print(f"[{'PASS' if good['state']=='PASS' else 'FAIL'}] dependency-direction 正向 fixture：state={good['state']}")
+        ok = ok and good["state"] == "PASS" and good["counts"]["violations"] == 0
+        print(f"[{'PASS' if good['state']=='PASS' else 'FAIL'}] dependency-direction 正向 fixture：state={good['state']} violations={good['counts']['violations']}")
+
+        # 1) 明确禁止方向。
         write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
                            'game-data = { path = "../game-data" }\n'
                            'game-platform = { path = "../game-platform" }\n')
         red = evaluate_dependency_direction(root)
-        ok = ok and red["state"] == "RED" and red["counts"]["violations"] == 1
         v, _ = _dep_verdict(red)
-        ok = ok and v == FAIL
+        ok = ok and red["counts"]["violations"] == 1 and v == FAIL and any(
+            "game-core" in pr and "game-platform" in pr and "禁止方向" in pr for pr in red["problems"])
+        print(f"[{'PASS' if red['counts']['violations']==1 else 'FAIL'}] 禁止方向 fixture（game-core→game-platform）：violations={red['counts']['violations']}")
+        write("game-core", CORE_CLEAN)
+
+        # 1b) 既有过渡边白名单仍放行；legacy 新后端边必须拒绝（不放宽整 crate）。
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
+                           'game-data = { path = "../game-data" }\n'
+                           'game-present-nes = { path = "../game-present-nes" }\n')
+        allowed = evaluate_dependency_direction(root)
+        ok = ok and allowed["state"] == "PASS" and allowed["counts"]["violations"] == 0
+        print(f"[{'PASS' if allowed['state']=='PASS' else 'FAIL'}] legacy 既有白名单边（game-core→game-present-nes）：state={allowed['state']}")
+        write("game-core", CORE_CLEAN)
+        write("game-leaf", '[package]\nname = "game-leaf"\n[dependencies]\n'
+                           'game-audio-apu = { path = "../game-audio-apu" }\n')
+        leaf_red = evaluate_dependency_direction(root)
+        ok = ok and leaf_red["counts"]["violations"] == 1 and any(
+            "game-leaf" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in leaf_red["problems"])
+        print(f"[{'PASS' if leaf_red['counts']['violations']==1 else 'FAIL'}] legacy 新增后端边 fixture（game-leaf→game-audio-apu）：violations={leaf_red['counts']['violations']}")
+        remove("game-leaf")
+
+        # 2) 组合根允许集正反例。
+        write("game-contract", '[package]\nname = "game-contract"\n[dependencies]\n'
+                               'game-tools = { path = "../game-tools" }\n')
+        c_red = evaluate_dependency_direction(root)
+        ok = ok and c_red["counts"]["violations"] == 1 and any(
+            "game-contract" in pr and "game-tools" in pr and "禁止方向" in pr for pr in c_red["problems"])
+        print(f"[{'PASS' if c_red['counts']['violations']==1 else 'FAIL'}] game-contract→game-tools 禁止 fixture：violations={c_red['counts']['violations']}")
+        remove("game-contract")
+        write("game-pc", '[package]\nname = "game-pc"\n[dependencies]\n'
+                         'game-sim = { path = "../game-sim" }\n')
+        pc_red = evaluate_dependency_direction(root)
+        ok = ok and pc_red["counts"]["violations"] == 1 and any(
+            "game-pc" in pr and "game-sim" in pr and "禁止方向" in pr for pr in pc_red["problems"])
+        print(f"[{'PASS' if pc_red['counts']['violations']==1 else 'FAIL'}] game-pc→game-sim 禁止 fixture：violations={pc_red['counts']['violations']}")
+        remove("game-contract")
+        remove("game-pc")
+
+        # 3) 通用后端矩阵：非 game-app 的非组合根 + target/dev/package 别名 → 恰好 1 条。
+        write("game-sim", '[package]\nname = "game-sim"\n[dependencies]\n'
+                          '[target.\'cfg(unix)\'.dev-dependencies.alias]\n'
+                          'package = "game-audio-apu"\npath = "../game-audio-apu"\n')
+        red_backend = evaluate_dependency_direction(root)
+        ok = ok and red_backend["counts"]["violations"] == 1 and any(
+            "game-sim" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in red_backend["problems"])
+        print(f"[{'PASS' if red_backend['counts']['violations']==1 else 'FAIL'}] 非组合根 target/dev 别名后端 fixture：violations={red_backend['counts']['violations']}")
+        write("game-sim", '[package]\nname = "game-sim"\n[dependencies]\n')
+
+        # 4) build-dependencies 子表 + package 别名 → 恰好 1 条。
+        write("game-present", '[package]\nname = "game-present"\n[dependencies]\n'
+                               'game-domain = { path = "../game-domain" }\n'
+                               '[build-dependencies.alias]\npackage = "game-audio-apu"\npath = "../game-audio-apu"\n')
+        build_red = evaluate_dependency_direction(root)
+        ok = ok and build_red["counts"]["violations"] == 1 and any(
+            "game-present" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in build_red["problems"])
+        print(f"[{'PASS' if build_red['counts']['violations']==1 else 'FAIL'}] build-dependencies 别名后端 fixture：violations={build_red['counts']['violations']}")
+        write("game-present", '[package]\nname = "game-present"\n[dependencies]\n'
+                               'game-domain = { path = "../game-domain" }\n')
+
+        # 5) 组合根正例：game-contract / game-pc 可依赖后端。
+        write("game-contract", '[package]\nname = "game-contract"\n[dependencies]\n'
+                               'game-audio-apu = { path = "../game-audio-apu" }\n'
+                               'game-present-nes = { path = "../game-present-nes" }\n')
+        write("game-pc", '[package]\nname = "game-pc"\n[dependencies]\n'
+                         'game-audio-apu = { path = "../game-audio-apu" }\n'
+                         'game-present-nes = { path = "../game-present-nes" }\n')
+        good_roots = evaluate_dependency_direction(root)
+        ok = ok and good_roots["state"] == "PASS" and good_roots["counts"]["violations"] == 0
+        print(f"[{'PASS' if good_roots['state']=='PASS' else 'FAIL'}] 组合根正例（contract/pc→后端）：state={good_roots['state']}")
+        remove("game-contract")
+        remove("game-pc")
+
+        # 6) game-app 矩阵无后端（且通用规则仍兜底）。
+        write("game-app", '[package]\nname = "game-app"\n[dependencies]\n'
+                           'game-sim = { path = "../game-sim" }\n')
         write("new-probe", '[package]\nname = "new-probe"\n[dependencies]\n')
         unknown = evaluate_dependency_direction(root)
-        ok = ok and unknown["counts"]["unknown_crates"] == 1
         v2, line2 = _dep_verdict(unknown)
+        ok = ok and unknown["counts"]["unknown_crates"] == 1
         ok = ok and v2 == FAIL and "new-probe" in line2
         print(f"[{'PASS' if v2==FAIL else 'FAIL'}] 未登记 crate ⇒ FAIL：{line2[:120]}")
-        print(f"[{'PASS' if red['state']=='RED' else 'FAIL'}] dependency-direction 负向 fixture（game-core→game-platform）：state={red['state']} violations={red['counts']['violations']}")
+        remove("new-probe")
+        good2 = evaluate_dependency_direction(root)
+        ok = ok and good2["state"] == "PASS" and good2["counts"]["violations"] == 0
+        print(f"[{'PASS' if good2['state']=='PASS' else 'FAIL'}] game-app 无后端依赖 fixture：state={good2['state']}")
     print(f"dependency-direction selftest: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
-
-
 
 GATES: list[tuple[str, str, str, str, object]] = [
     # (name, readme_state, 所属命令, 一句话内容, runner)

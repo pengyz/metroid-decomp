@@ -133,6 +133,17 @@
         "scenario_pool": "tools/scenarios",
         "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
       }
+    },
+    {
+      "id": "game-audio-apu",
+      "layer": "leaf",
+      "proof": "docs/design/shell-layering-reintegration.md",
+      "date": "2026-12-22",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
     }
   ]
 }
