@@ -142,7 +142,7 @@
 - [x] 依据实测更新文档（新 crate 分工、PCM 音频、入口/参数、场景 36=35 T2+1 T1、阶段 2 出口改写为 100% TAS 到结局+用户看录屏+默认 `game-pc`，记录用户 m52972/m53212/m53637 授权；audio gate 扩到 modern provisions 双路径并记录读数）。
 - [x] 更新 gates 测试/依赖矩阵/层账本/架构扫描分类；跑 `cargo test --workspace --locked`、`run.py check`、pytest、`gates check`、`gates l4`/`all` 并记录真实读数。
 - [x] 独立 verifier `v-shell-task6-r5` **pass**（无阻断）。
-- [ ] 提交文档/工具更新（与代码分开小步提交）；合并/push。
+- [x] 提交文档/工具更新（与代码分开小步提交）：提交 `1bbe186e`，ff-only 合并 master/push。
 
 **Task 6 验证记录（2026-12-22，独立复核前工作读数）**
 - `tools/audio_gate.sh` 增 `--kernel legacy|modern`（默认 legacy 保留 3 条断言与读数）；modern 走 `game-contract`：region/item/provisions 三条音频断言 + jump 差分（两次 START 后 f850 A 对无 A 基线，f850-880 diff_rms=842.51、diff_nonzero=1.0、Lead1 寄存器写 0x4001/0x4002/0x4003）+ 1 条 manifest/provisions 断言（`s2-s1-bombs` f805 gear=17、f811 rolling、f810 `player_bomb_placed`）；legacy 三断言（rms 2433.2/1404.2/2422.6）与 modern 音频断言（rms 2402.3/2562.2/1840.5）+ 差分 + manifest 全部 PASS。`tools/parity.py audio --kernel modern` exit0（baseline absent 只输出观测）。
