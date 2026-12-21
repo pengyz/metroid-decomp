@@ -166,6 +166,8 @@ out       = pulse_out + tnd_out        // 约 0..1，单极性
 | DMC | 未实现 | 不需要；`$4011` 常量 0 |
 
 > 结论：`apu.rs` 的通道级波形/长度/包络/sweep 语义基本正确，**帧时钟模型必须重写**；否则音符长度与包络衰减速度会与 ROM 差 2–4 倍。
+>
+> 【2026-12-21 实施更新（S6 Task3）】§5.2 所列帧序列器缺口已修复：`apu.rs` 现在按 `$4017` 写驱动（bit7=1 立即 Q→H、4 周期复位延迟、4/5 步序列事件点、复位后归零）；本作每帧 `$4017=$C0` 的实际事件为立即 Q+H + Q@7457 + H@14913 + Q@22371（3Q+2H）。`cargo test -p game-platform --lib apu` 19 passed；workspace 2166 passed；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，legacy 基线未上涨）。历史 §5.2 表保留为修复前对照。
 
 ## §6 证据与复跑
 

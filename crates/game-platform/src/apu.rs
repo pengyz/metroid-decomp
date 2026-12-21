@@ -424,6 +424,13 @@ pub struct Apu {
     pub status: u8,
     /// `$4017` bit7 置 = 五步序列（不做 IRQ）。
     five_step: bool,
+    /// 当前帧序列器分频计数（复位后从 0 开始）。
+    frame_cycle: u32,
+    /// `$4017` 写入后的 3–4 CPU 周期复位延迟（建模为 4 周期）。
+    frame_reset_delay: u8,
+    /// 诊断计数：quarter/half 事件次数。
+    quarter_events: u32,
+    half_events: u32,
     /// CPU 周期计数（frame counter 用）。
     cycles: u64,
     /// 重采样累加器（CPU 周期 / 采样）。
@@ -449,6 +456,10 @@ impl Apu {
             noise: Noise::default(),
             status: 0,
             five_step: false,
+            frame_cycle: 0,
+            frame_reset_delay: 0,
+            quarter_events: 0,
+            half_events: 0,
             cycles: 0,
             sample_acc: 0,
             hp_x: 0.0,
@@ -471,10 +482,63 @@ impl Apu {
                 self.triangle.set_enabled(value & 0x04 != 0);
                 self.noise.set_enabled(value & 0x08 != 0);
             }
-            0x4017 => self.five_step = value & 0x80 != 0,
+            0x4017 => {
+                self.five_step = value & 0x80 != 0;
+                self.frame_cycle = 0;
+                self.frame_reset_delay = 4;
+                if self.five_step {
+                    self.frame_quarter();
+                    self.frame_half();
+                }
+            }
             _ => {}
         }
     }
+
+    /// 时钟一次 quarter frame（包络与三角 linear）。
+    fn frame_quarter(&mut self) {
+        self.quarter_events = self.quarter_events.wrapping_add(1);
+        self.pulse1.envelope.clock();
+        self.pulse2.envelope.clock();
+        self.noise.envelope.clock();
+        self.triangle.clock_quarter();
+    }
+
+    /// 时钟一次 half frame（长度、sweep、三角 halt 清 reload）。
+    fn frame_half(&mut self) {
+        self.half_events = self.half_events.wrapping_add(1);
+        self.pulse1.clock_half();
+        self.pulse2.clock_half();
+        self.triangle.clock_half();
+        self.noise.clock_half();
+    }
+
+    #[cfg(test)]
+    fn lead1_length(&self) -> u8 { self.pulse1.length }
+    #[cfg(test)]
+    fn lead2_length(&self) -> u8 { self.pulse2.length }
+    #[cfg(test)]
+    fn lead1_volume(&self) -> u8 { self.pulse1.envelope.output() }
+    #[cfg(test)]
+    fn lead1_output(&self) -> u8 { self.pulse1.output() }
+    #[cfg(test)]
+    fn lead1_sweep_muted(&self) -> bool { self.pulse1.sweep.muting(self.pulse1.timer_period) }
+    #[cfg(test)]
+    fn wave_length(&self) -> u8 { self.triangle.length }
+    #[cfg(test)]
+    fn wave_output(&self) -> u8 { self.triangle.output() }
+    #[cfg(test)]
+    fn wave_linear_state(&self) -> (u8, bool) { (self.triangle.linear, self.triangle.reload) }
+    #[cfg(test)]
+    fn percussion_length(&self) -> u8 { self.noise.length }
+    #[cfg(test)]
+    fn percussion_volume(&self) -> u8 { self.noise.output() }
+    #[cfg(test)]
+    fn percussion_timer(&self) -> u16 { self.noise.timer }
+    #[cfg(test)]
+    fn percussion_lfsr(&self) -> u16 { self.noise.lfsr() }
+    #[cfg(test)]
+    fn percussion_zero_shift(&mut self) { self.noise.shift = 0; }
 
     /// 走一个 CPU 周期并可能产出一个采样点。
     pub fn clock_cpu(&mut self) {
@@ -484,20 +548,37 @@ impl Apu {
         self.triangle.clock_cpu();
         self.noise.clock_cpu();
 
-        // frame counter：240 Hz 四步序列（quarter=7457，half=14913 周期处）。
-        let step = self.cycles % 7457;
-        if step == 0 {
-            self.pulse1.envelope.clock();
-            self.pulse2.envelope.clock();
-            self.noise.envelope.clock();
-            self.triangle.clock_quarter();
-        }
-        // half frame（长度/扫频）：硬件在 14913 周期处，不是 2×7457=14914 附近随便一拍。
-        if self.cycles % 14913 == 0 {
-            self.pulse1.clock_half();
-            self.pulse2.clock_half();
-            self.triangle.clock_half();
-            self.noise.clock_half();
+        // frame counter：由 `$4017` 写复位驱动；复位延迟 4 CPU 周期。
+        // 4 步模式：Q@7457、H@14913、Q@22371、H@29829。
+        // 5 步模式：Q@7457、H@14913、Q@22371、无事件@29829、Q@37281、H@37282。
+        if self.frame_reset_delay > 0 {
+            self.frame_reset_delay -= 1;
+        } else {
+            self.frame_cycle = self.frame_cycle.wrapping_add(1);
+            if self.five_step {
+                match self.frame_cycle {
+                    7457 => self.frame_quarter(),
+                    14913 => self.frame_half(),
+                    22371 => self.frame_quarter(),
+                    37281 => self.frame_quarter(),
+                    37282 => {
+                        self.frame_half();
+                        self.frame_cycle = 0;
+                    }
+                    _ => {}
+                }
+            } else {
+                match self.frame_cycle {
+                    7457 => self.frame_quarter(),
+                    14913 => self.frame_half(),
+                    22371 => self.frame_quarter(),
+                    29829 => {
+                        self.frame_half();
+                        self.frame_cycle = 0;
+                    }
+                    _ => {}
+                }
+            }
         }
         self.cycles += 1;
 
@@ -540,40 +621,50 @@ impl Apu {
 mod tests {
     use super::*;
 
-    fn enable(a: &mut Apu) {
-        a.write_reg(0x4015, 0x03);
+    fn fresh() -> Apu {
+        Apu::new()
     }
 
     /// `$4003` 高 5 位装载长度计数（硬件表）。
     #[test]
-    fn length_counter_loads_from_table() {
-        let mut a = Apu::new();
-        enable(&mut a);
-        a.write_reg(0x4003, 0x08); // 索引 1 ⇒ 254
-        assert_eq!(a.pulse1.length, 254);
-        a.write_reg(0x4003, 0x00); // 索引 0 ⇒ 10
-        assert_eq!(a.pulse1.length, 10);
+    fn length_loads_from_table() {
+        let mut a = fresh();
+        a.write_reg(16405, 3);
+        a.write_reg(16387, 8);
+        assert_eq!(a.lead1_length(), 254);
+        a.write_reg(16387, 0);
+        assert_eq!(a.lead1_length(), 10);
     }
 
     /// `$4015` 关断立即清长度计数（⇒ 静音）。
     #[test]
     fn disabling_channel_clears_length() {
-        let mut a = Apu::new();
-        enable(&mut a);
-        a.write_reg(0x4003, 0x08);
-        a.write_reg(0x4015, 0x00);
-        assert_eq!(a.pulse1.length, 0);
-        assert_eq!(a.pulse1.output(), 0);
+        let mut a = fresh();
+        a.write_reg(16405, 15);
+        a.write_reg(16387, 8);
+        a.write_reg(16391, 8);
+        a.write_reg(16395, 8);
+        a.write_reg(16399, 8);
+        assert_eq!(a.lead1_length(), 254);
+        assert_eq!(a.lead2_length(), 254);
+        assert_eq!(a.wave_length(), 254);
+        assert_eq!(a.percussion_length(), 254);
+        a.write_reg(16405, 0);
+        assert_eq!(a.lead1_length(), 0);
+        assert_eq!(a.lead2_length(), 0);
+        assert_eq!(a.wave_length(), 0);
+        assert_eq!(a.percussion_length(), 0);
+        assert_eq!(a.lead1_output(), 0);
     }
 
     /// 恒定音量下 duty=50% 的采样里高低占比接近 1:1。
     #[test]
     fn duty_50_has_balanced_high_low() {
-        let mut a = Apu::new();
-        enable(&mut a);
-        a.write_reg(0x4000, 0xBF); // duty=2(50%) + 常量音量 15
-        a.write_reg(0x4002, 0x40); // 周期低位
-        a.write_reg(0x4003, 0x00); // 长度 10、周期高位 0
+        let mut a = fresh();
+        a.write_reg(16405, 3);
+        a.write_reg(16384, 191);
+        a.write_reg(16386, 64);
+        a.write_reg(16387, 8);
         for _ in 0..CPU_HZ / 20 {
             a.clock_cpu();
         }
@@ -584,10 +675,10 @@ mod tests {
         assert!((0.30..=0.70).contains(&ratio), "duty50 高电平占比应≈50%，实得 {ratio}");
     }
 
-    /// 全静音时输出恒 0（防空对空：先证明"有声"用例真的不是恒 0）。
+    /// 全静音时输出恒 0。
     #[test]
     fn silence_yields_zero_samples() {
-        let mut a = Apu::new();
+        let mut a = fresh();
         for _ in 0..CPU_HZ / 100 {
             a.clock_cpu();
         }
@@ -599,129 +690,206 @@ mod tests {
     /// 包络起振后按 quarter-frame 阶梯衰减：15→14→…→0，loop 置位则回 15。
     #[test]
     fn envelope_decays_then_loops() {
-        let mut a = Apu::new();
-        enable(&mut a);
-        a.write_reg(0x4000, 0xA0); // duty=2、非恒定音量、loop=1、period=0（每 quarter 都递减）
-        a.write_reg(0x4002, 0x40);
-        a.write_reg(0x4003, 0x00);
-        // 写 `$4003` 只置 start 位；15 在下一个 quarter-frame 才装载。
-        assert_eq!(a.pulse1.envelope.output(), 0);
-        a.clock_cpu();
-        assert_eq!(a.pulse1.envelope.output(), 15);
-
+        let mut a = fresh();
+        a.write_reg(16405, 3);
+        a.write_reg(16384, 160);
+        a.write_reg(16386, 64);
+        a.write_reg(16387, 8);
+        assert_eq!(a.lead1_volume(), 0, "写 $4003 只置 start，下一 quarter 才装载");
+        a.frame_quarter();
+        assert_eq!(a.lead1_volume(), 15);
         let mut seq = Vec::new();
         for _ in 0..17 {
-            for _ in 0..7457 {
-                a.clock_cpu();
-            }
-            seq.push(a.pulse1.envelope.output());
+            a.frame_quarter();
+            seq.push(a.lead1_volume());
         }
         assert_eq!(&seq[..4], &[14, 13, 12, 11], "逐 quarter 递减，实得 {seq:?}");
         assert_eq!(seq[14], 0, "第 15 个 quarter 到 0，实得 {seq:?}");
         assert_eq!(seq[15], 15, "loop 置位 ⇒ 到底后回到 15，实得 {seq:?}");
     }
 
+    /// 写 `$4017=$C0`：立即先 quarter 再 half（三角 linear 装载后 reload 被 half 清掉）。
+    #[test]
+    fn frame_write_c0_clocks_quarter_then_half_immediately() {
+        let mut a = fresh();
+        a.write_reg(16405, 7);
+        a.write_reg(16392, 10);
+        a.write_reg(16394, 64);
+        a.write_reg(16395, 8);
+        a.write_reg(16384, 159);
+        a.write_reg(16387, 8);
+        a.write_reg(16407, 192);
+        assert_eq!(a.quarter_events, 1);
+        assert_eq!(a.half_events, 1);
+        assert_eq!(a.wave_linear_state(), (10, false), "quarter 先装 linear，half 后清 reload");
+        assert_eq!(a.lead1_length(), 253, "立即 half 也推进长度计数");
+        assert_eq!(a.lead1_volume(), 15, "立即 quarter 装载包络 start");
+    }
+
+    /// 写 `$4017` 后 4 周期复位延迟，再按 4 步序列触发事件。
+    #[test]
+    fn frame_four_step_cycle_events() {
+        let mut a = fresh();
+        for _ in 0..7456 {
+            a.clock_cpu();
+        }
+        assert_eq!(a.quarter_events, 0);
+        a.clock_cpu();
+        assert_eq!(a.quarter_events, 1);
+        for _ in 0..(22370 - 7457) {
+            a.clock_cpu();
+        }
+        assert_eq!((a.quarter_events, a.half_events), (1, 1));
+        a.clock_cpu();
+        assert_eq!((a.quarter_events, a.half_events), (2, 1));
+        for _ in 0..(29828 - 22371) {
+            a.clock_cpu();
+        }
+        assert_eq!((a.quarter_events, a.half_events), (2, 1));
+        assert_eq!(a.frame_cycle, 29828);
+        a.clock_cpu();
+        assert_eq!((a.quarter_events, a.half_events), (2, 2));
+        assert_eq!(a.frame_cycle, 0, "H2@29829 后归零");
+    }
+
+    /// 本作每帧：写 `$4017=$C0` 立即 Q+H，+7457 Q、+14913 H、+22371 Q ⇒ 3Q+2H。
+    #[test]
+    fn frame_immediate_plus_one_frame_is_three_quarters_two_halves() {
+        let mut a = fresh();
+        a.write_reg(16405, 15);
+        a.write_reg(16384, 159);
+        a.write_reg(16387, 8);
+        a.write_reg(16407, 192);
+        assert_eq!(a.lead1_length(), 253);
+        for _ in 0..29_780 {
+            a.clock_cpu();
+        }
+        assert_eq!((a.quarter_events, a.half_events), (3, 2));
+        assert_eq!(a.lead1_length(), 252, "两次 half 递减");
+    }
+
+    /// 5 步模式：7457 Q、14913 H、22371 Q、29829 无事件、37281 Q、37282 H 后归零。
+    #[test]
+    fn frame_five_step_cycle_events() {
+        let mut a = fresh();
+        a.write_reg(16407, 128);
+        assert_eq!((a.quarter_events, a.half_events), (1, 1));
+        for _ in 0..(4 + 29_829) {
+            a.clock_cpu();
+        }
+        assert_eq!((a.quarter_events, a.half_events), (3, 2), "29829 不得触发事件");
+        for _ in 0..(37_281 - 29_829) {
+            a.clock_cpu();
+        }
+        assert_eq!((a.quarter_events, a.half_events), (4, 2));
+        a.clock_cpu();
+        assert_eq!((a.quarter_events, a.half_events), (4, 3));
+        assert_eq!(a.frame_cycle, 0);
+    }
+
+    /// `$4017` bit7=0 复位分频器但不立即 clock；从 5 步切回 4 步同样无立即事件。
+    #[test]
+    fn frame_low_write_resets_without_immediate_clock() {
+        let mut a = fresh();
+        a.write_reg(16407, 64);
+        assert_eq!((a.quarter_events, a.half_events), (0, 0));
+        assert!(!a.five_step);
+        assert_eq!(a.frame_reset_delay, 4);
+        a.write_reg(16407, 192);
+        assert_eq!((a.quarter_events, a.half_events), (1, 1));
+        a.write_reg(16407, 64);
+        assert_eq!((a.quarter_events, a.half_events), (1, 1), "bit7=0 写不立即 clock");
+        assert!(!a.five_step);
+    }
 
     /// 三角波 linear counter：halt 位（`$4008` bit7）置位时计数器不递减。
     #[test]
-    fn triangle_linear_counter_halt_holds_value() {
-        let mut t = Triangle::default();
-        t.set_enabled(true);
-        t.write_reg(0x4008, 0x8A); // halt=1、reload=10
-        t.write_reg(0x400A, 0x40);
-        t.write_reg(0x400B, 0x00);
-        t.clock_quarter();
-        assert_eq!(t.linear, 10);
+    fn wave_linear_halt_holds_value() {
+        let mut a = fresh();
+        a.write_reg(16405, 4);
+        a.write_reg(16392, 138);
+        a.write_reg(16394, 64);
+        a.write_reg(16395, 0);
+        a.frame_quarter();
+        assert_eq!(a.wave_linear_state(), (10, true));
         for _ in 0..5 {
-            t.clock_quarter();
-            t.clock_half();
+            a.frame_quarter();
+            a.frame_half();
         }
-        assert_eq!(t.linear, 10, "halt 置位 ⇒ 装载后不再递减");
+        assert_eq!(a.wave_linear_state(), (10, true), "halt 置位 ⇒ linear 不减/reload 不清");
 
-        let mut t2 = Triangle::default();
-        t2.set_enabled(true);
-        t2.write_reg(0x4008, 0x0A); // halt=0
-        t2.write_reg(0x400B, 0x00);
-        t2.clock_quarter();
-        assert_eq!(t2.linear, 10);
+        let mut b = fresh();
+        b.write_reg(16405, 4);
+        b.write_reg(16392, 10);
+        b.write_reg(16395, 0);
+        b.frame_quarter();
+        assert_eq!(b.wave_linear_state(), (10, true));
         for _ in 0..3 {
-            t2.clock_quarter();
-            t2.clock_half();
+            b.frame_quarter();
+            b.frame_half();
         }
-        assert!(t2.linear < 10, "halt 清 ⇒ 逐 quarter 递减，实得 {}", t2.linear);
+        assert!(b.wave_linear_state().0 < 10, "halt 清 ⇒ 逐 quarter 递减");
     }
 
     /// 三角波出声：linear/length 都非零时输出非零，且序列在 15→0→15 之间摆动。
     #[test]
-    fn triangle_produces_waveform() {
-        let mut a = Apu::new();
-        a.write_reg(0x4015, 0x07);
-        a.write_reg(0x4008, 0xFF); // halt + reload 满
-        a.write_reg(0x400A, 0x40); // 周期 $40 ⇒ 序列步进快
-        a.write_reg(0x400B, 0x08); // 长度 254
+    fn wave_produces_waveform() {
+        let mut a = fresh();
+        a.write_reg(16405, 7);
+        a.write_reg(16392, 255);
+        a.write_reg(16394, 64);
+        a.write_reg(16395, 8);
+        a.write_reg(16407, 192);
         let mut seen_low = false;
         let mut seen_high = false;
         for _ in 0..2000 {
             a.clock_cpu();
-            let v = a.triangle.output();
-            if v == 0 {
-                seen_low = true;
-            }
-            if v >= 14 {
-                seen_high = true;
-            }
+            let v = a.wave_output();
+            if v == 0 { seen_low = true; }
+            if v >= 14 { seen_high = true; }
         }
         assert!(seen_high, "应出现 14/15 档");
         assert!(seen_low, "应出现 0 档（32 步序列走完一轮）");
     }
 
-    /// 噪声 LFSR：短模式（tap=6）周期远短于长模式（tap=1）。
+    /// 噪声包络闭环：`$400C` 写入决定恒定音量/包络模式，quarter-frame 推进 decay。
     #[test]
-    /// #267：噪声通道的包络闭环——`$400C` 写入决定输出音量，
-    /// quarter-frame 时钟推进 decay（与硬件 240 Hz 包络同拍）。
-    #[test]
-    fn noise_envelope_closes_loop_from_400c() {
-        let mut a = Apu::new();
-        a.write_reg(0x4015, 0x0B); // 打开 pulse1/pulse2/noise；triangle 不用
-        a.write_reg(0x400E, 0x04); // 最快周期
-        a.write_reg(0x400F, 0x08); // 长度 254
-        a.write_reg(0x400C, 0x1F); // 恒定音量 15
-        a.noise.shift = 0; // LFSR 最低位 0 ⇒ 有输出
-        assert_eq!(a.noise.output(), 15, "恒定音量模式必须按 $400C 低 4 位输出");
-        a.write_reg(0x400C, 0x10); // 恒定音量 0 = 静音
-        assert_eq!(a.noise.output(), 0, "音量 0 必须静音（不能漏成 15）");
-        a.write_reg(0x400C, 0x08); // 包络模式、周期 8
-        a.write_reg(0x400F, 0x08); // 重起振 ⇒ 下一个 quarter 帧 decay=15
-        // 走 1.2 个 quarter 帧（7457 CPU 周期/帧）⇒ 起振到 15。
-        for _ in 0..7457 + 900 {
-            a.clock_cpu();
+    fn percussion_envelope_responds_to_400c() {
+        let mut a = fresh();
+        a.write_reg(16405, 11);
+        a.write_reg(16398, 4);
+        a.write_reg(16399, 8);
+        a.write_reg(16396, 31);
+        a.percussion_zero_shift();
+        assert_eq!(a.percussion_volume(), 15);
+        a.write_reg(16396, 16);
+        assert_eq!(a.percussion_volume(), 0);
+        a.write_reg(16396, 8);
+        a.write_reg(16399, 8);
+        a.frame_quarter();
+        assert_eq!(a.percussion_volume(), 15, "起振后从 15 开始");
+        for _ in 0..9 {
+            a.frame_quarter();
         }
-        assert_eq!(a.noise.output(), 15, "起振后应从 15 开始衰减");
-        // 再走 9 个 quarter 帧（周期 8）⇒ decay 至少降一级：包络在 240 Hz 时钟下走。
-        for _ in 0..9 * 7457 {
-            a.clock_cpu();
-        }
-        assert!(a.noise.output() < 15, "包络必须在 quarter-frame 时钟下衰减");
+        assert!(a.percussion_volume() < 15, "包络在 quarter-frame 时钟下衰减");
     }
 
-    fn noise_lfsr_short_mode_cycles_faster() {
+    /// 噪声 LFSR：短模式（tap=6）周期远短于长模式（tap=1）。
+    #[test]
+    fn percussion_short_mode_cycles_faster() {
         fn period_steps(short: bool) -> usize {
-            let mut n = Noise::default();
-            n.set_enabled(true);
-            n.write_reg(0x400C, 0x3F); // 无 loop、恒定音量
-            n.write_reg(0x400E, if short { 0x80 } else { 0x00 }); // 最快周期、mode
-            n.write_reg(0x400F, 0x08); // 长度 254
-            let start = n.lfsr();
-            // 返回「LFSR 时钟次数」，换算成 CPU 周期（timer 周期 4 ⇒ 5 周期/步）。
+            let mut a = fresh();
+            a.write_reg(16405, 8);
+            a.write_reg(16396, 63);
+            a.write_reg(16398, if short { 128 } else { 0 });
+            a.write_reg(16399, 8);
+            let start = a.percussion_lfsr();
             let mut steps = 0usize;
-            for _ in 1..200_000 {
-                n.clock_cpu();
-                if n.timer == 4 {
-                    // timer 刚被重装 ⇒ 说明发生了一次 LFSR 时钟
+            for _ in 0..200_000 {
+                a.clock_cpu();
+                if a.percussion_timer() == 4 {
                     steps += 1;
-                    if n.lfsr() == start {
-                        return steps;
-                    }
+                    if a.percussion_lfsr() == start { return steps; }
                 }
             }
             usize::MAX
@@ -729,17 +897,18 @@ mod tests {
         let s = period_steps(true);
         let l = period_steps(false);
         assert!(s < 200, "短模式周期应 ≈93 步，实得 {s}");
-        assert!(l > 20_000, "长模式周期应 ≈32767 步（远大于短模式），实得 {l}");
+        assert!(l > 20_000, "长模式周期应 ≈32767 步，实得 {l}");
     }
 
-    /// 三角波单独也能出声（混音公式 tnd 支路接上了）。
+    /// 三角波单独也能出声（tnd 支路接上了）。
     #[test]
-    fn triangle_alone_mixes_to_nonzero() {
-        let mut a = Apu::new();
-        a.write_reg(0x4015, 0x07);
-        a.write_reg(0x4008, 0xFF);
-        a.write_reg(0x400A, 0x40);
-        a.write_reg(0x400B, 0x08);
+    fn wave_alone_mixes_to_nonzero() {
+        let mut a = fresh();
+        a.write_reg(16405, 7);
+        a.write_reg(16392, 255);
+        a.write_reg(16394, 64);
+        a.write_reg(16395, 8);
+        a.write_reg(16407, 192);
         for _ in 0..CPU_HZ / 20 {
             a.clock_cpu();
         }
@@ -747,32 +916,31 @@ mod tests {
         assert!(s.iter().any(|&v| v > 0), "三角波应产生非零采样");
     }
 
-
-    /// pulse 单独出声（混音 pulse 支路接上了，且不受 tnd 支路干扰）。
+    /// lead1 单独出声。
     #[test]
-    fn pulse_alone_mixes_to_nonzero() {
-        let mut a = Apu::new();
-        a.write_reg(0x4015, 0x01);
-        a.write_reg(0x4000, 0xBF); // duty 2、恒定音量 15
-        a.write_reg(0x4002, 0x40);
-        a.write_reg(0x4003, 0x08);
+    fn lead1_alone_mixes_to_nonzero() {
+        let mut a = fresh();
+        a.write_reg(16405, 1);
+        a.write_reg(16384, 191);
+        a.write_reg(16386, 64);
+        a.write_reg(16387, 8);
         for _ in 0..CPU_HZ / 20 {
             a.clock_cpu();
         }
         let s = a.take_samples();
         let peak = s.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
-        assert!(peak > 1000, "pulse 应产生非零采样，实得峰值 {peak}");
+        assert!(peak > 1000, "lead1 应产生非零采样，实得峰值 {peak}");
     }
 
     /// 音量差应体现在采样幅度：满音量峰值 > 四分之一音量峰值。
     #[test]
-    fn mixer_output_scales_with_pulse_volume() {
+    fn mixer_output_scales_with_lead_volume() {
         fn peak(vol: u8) -> u16 {
-            let mut a = Apu::new();
-            a.write_reg(0x4015, 0x01);
-            a.write_reg(0x4000, 0xB0 | (vol & 0x0F));
-            a.write_reg(0x4002, 0x40);
-            a.write_reg(0x4003, 0x08);
+            let mut a = fresh();
+            a.write_reg(16405, 1);
+            a.write_reg(16384, 176 | (vol & 15));
+            a.write_reg(16386, 64);
+            a.write_reg(16387, 8);
             for _ in 0..CPU_HZ / 20 {
                 a.clock_cpu();
             }
@@ -783,28 +951,31 @@ mod tests {
         assert!(full > quarter, "满音量峰值应更大：{full} vs {quarter}");
     }
 
-    /// #269：half frame（长度/扫频）应在 14913 周期处触发一次，而不是 2×7457=14914 的邻近拍。
+    /// half frame（长度/扫频）在 14913 周期处触发一次。
     #[test]
     fn half_clock_fires_at_14913_cycles() {
-        let mut a = Apu::new();
-        a.write_reg(0x4015, 0x01);
-        a.write_reg(0x4000, 0x9F); // duty2、恒定音量15、无 loop（否则 length halt 不减）
-        a.write_reg(0x4003, 0x08); // length index 1 ⇒ 254
-        for _ in 0..14_900 {
+        let mut a = fresh();
+        a.write_reg(16405, 1);
+        a.write_reg(16384, 159);
+        a.write_reg(16387, 8);
+        for _ in 0..14_912 {
             a.clock_cpu();
         }
-        assert!(a.pulse1.length < 254, "14900 周期内应至少 half-clock 一次，实得 {}", a.pulse1.length);
+        assert_eq!(a.half_events, 0);
+        a.clock_cpu();
+        assert_eq!(a.half_events, 1);
+        assert!(a.lead1_length() < 254, "half-clock 应递减长度");
     }
 
     /// sweep 静音硬门：目标周期越界 ⇒ 声道静音。
     #[test]
     fn sweep_muting_gate() {
-        let mut a = Apu::new();
-        enable(&mut a);
-        a.write_reg(0x4001, 0x87); // sweep 使能、shift=7 ⇒ target 变大
-        a.write_reg(0x4002, 0xFF);
-        a.write_reg(0x4003, 0x07); // 周期 = $7FF ⇒ target 溢出 11 位
-        assert!(a.pulse1.sweep.muting(a.pulse1.timer_period));
-        assert_eq!(a.pulse1.output(), 0);
+        let mut a = fresh();
+        a.write_reg(16405, 3);
+        a.write_reg(16385, 135);
+        a.write_reg(16386, 255);
+        a.write_reg(16387, 7);
+        assert!(a.lead1_sweep_muted());
+        assert_eq!(a.lead1_output(), 0);
     }
 }

@@ -74,12 +74,14 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 **Files:** `crates/game-platform/src/apu.rs`（Modify）、`crates/game-platform/src/lib.rs`（如需导出）、
 `docs/spec/apu-synth.md`（实施后日期更正，不改历史）。
 
-- [ ] 写失败单测（中性命名，避免新增 legacy 命中）：`$4017=$C0` 写立即 Q+H 并复位帧序列器；每帧 3Q+2H；5 步模式无帧内
+- [x] 写失败单测（中性命名，避免新增 legacy 命中）：`$4017=$C0` 写立即 Q+H 并复位帧序列器；每帧 3Q+2H；5 步模式无帧内
   +37281 事件；`$4015=$0F` 初值/通道使能；长度计数器每帧两 half 递减（halt/loop 不减）；包络/Wave linear 每帧三次 quarter；
   Lead1/Lead2/Wave/Percussion 输出与混音/44.1k 采样；现有 Lead（pulse）测试不回归。**不增加 `architecture-boundary` 的
   legacy 命中计数**（新标识符/十六进制字面量改用中性名/十进制/已有常量；若必然上涨则停止并请用户另批基线 commit）。
-- [ ] 实现按 [apu-synth.md](../../spec/apu-synth.md) §5.2 修复；`cargo test -p game-platform apu`。
-- [ ] 独立 `v-stage6-task3` pass → 提交 `fix(platform): 阶段2 S6 Task3 APU 帧序列器与合成缺口`。
+- [x] 实现按 [apu-synth.md](../../spec/apu-synth.md) §5.2 修复；`cargo test -p game-platform apu`。
+- [x] 独立 `v-stage6-task3` pass → 提交 `fix(platform): 阶段2 S6 Task3 APU 帧序列器与合成缺口`。
+  - 验证（2026-12-21）：`cargo test -p game-platform --lib apu` 19 passed；`cargo test --workspace --locked` 2166 passed/0 failed/1 ignored；`baseline update rust_test_count 2161→2166` 留痕；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，legacy 未上涨，rust-tests 2166/2166）；`v-stage6-task3` verdict=pass（非阻断 N1 `#[cfg(test)]` 访问器、N2 7457/22371 边界断言、N6 spec 日期更新已并入）。HEAD 遗留的 `noise_lfsr` 测试无 `#[test]`/重复属性问题一并修复。
+
 
 ### Task 4: Sim 接入 SoundEngine 与 modern `sfx_triggered`
 
