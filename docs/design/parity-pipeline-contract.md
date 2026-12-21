@@ -45,8 +45,10 @@ python3 tools/tas_replay_diff.py replay \
 ### 0.3 音频（#352 清单→#353 修复后）
 
 ```bash
-cargo build -q -p game-shell-pc
-OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh
+cargo build -q -p game-oracle --bin game-shell-pc
+cargo build -q -p game-contract
+OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh --kernel legacy
+OUT_DIR=/tmp/ag356-modern bash tools/audio_gate.sh --kernel modern
 ```
 
 | 断言 | 窗口 | 读数（本次） | rc |
@@ -67,7 +69,7 @@ OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh
 |---|---|---|---|---|---|
 | L4 | `shots_fceux/gen1/*.png`、`data/status/l4_ref_manifest.fceux_gen1.json`、Rust 侧当前构建截图 | `summary{cells,match,diff,blocked}`、`rows[].cells[]{status,diff_pixels,file,frame,window,uncompared_rows}` | `match >= baseline.match` 且 `blocked <= baseline.blocked` 且 `cells` 不变 | 新建 `data/status/parity_baseline.json` 的 `l4` 段（当前 22/0/172） | 1=低于基线或 cells 变化；2=输入缺失 |
 | TAS | `movies/*.inputlog`、`movies/*.fm2`、FCEUX 2.2.3、Rust `rust_screenshot` | `compare{first_divergence,compared,diverge_frames}`、`coverage{compared,rust_missing,frame_window}`、`deterministic` | `first_divergence.frame >= baseline.frame`（**不得更早**）；`deterministic==true`；`coverage.rust_missing` 集合 ⊆ 基线集合 | `data/status/parity_baseline.json` 的 `tas2400` 段（当前 f467 `$0405` 5B/1917/2362） | 1=首分歧更早或非确定；2=输入缺失 |
-| 音频 | `target/debug/game-shell-pc`、脚本/预设 | 当前**只有 stdout 文本 + 进程 rc**（无 JSON）；`audio_assert.py` 逐条输出 `[PASS]/[FAIL]` | 每条断言 PASS（阈值见脚本内联） | `data/status/parity_baseline.json` 的 `audio` 段（断言 id 集合 + 阈值；当前 3 条全 PASS） | 0=PASS、1=断言失败、2=环境/输入错误 |
+| 音频 | legacy：`target/debug/game-shell-pc`（game-oracle）+ 脚本/预设；modern：`target/debug/game-contract` + 脚本/manifest provisions | 输出 JSON（`--json-out`）与退出码；`audio_assert.py` 逐条输出 `[PASS]/[FAIL]` | 每条断言 PASS（legacy 3 条阈值见脚本内联；modern 5 组/JSON 6 条含 provisions 断言，阈值见 `tools/audio_gate.sh`） | `data/status/parity_baseline.json` 的 `audio` 段（当前 baseline 未建立；legacy 3 条全 PASS / modern 5 组/JSON 6 条全 PASS） | 0=PASS、1=断言失败、2=环境/输入错误 |
 
 ### 1.2 已知契约缺口（接入前必须钉死）
 
@@ -158,6 +160,6 @@ OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh
 python3 tools/l4_fceux_judge.py --out /tmp/l4_356.json
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
   --frames 2400 --out /tmp/r356 --allow-rust-missing --start 28
-cargo build -q -p game-shell-pc && OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh
+cargo build -q -p game-oracle --bin game-shell-pc && OUT_DIR=/tmp/ag356 bash tools/audio_gate.sh --kernel legacy
 python3 gates/cli.py check
 ```

@@ -4,7 +4,7 @@
 契约来源：`docs/design/parity-pipeline-contract.md`（#356）。
 
 用法：
-    python3 tools/parity.py audio --json-out /tmp/p-audio.json
+    python3 tools/parity.py audio [--kernel legacy|modern] --json-out /tmp/p-audio.json
     python3 tools/parity.py l4 --json-out /tmp/p-l4.json
     python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/p-tas.json
     python3 tools/parity.py all --json-out /tmp/p-all.json
@@ -152,11 +152,14 @@ def run_tas(args: argparse.Namespace, json_out: str | None) -> dict:
             "deterministic": deterministic, "detail": detail}
 
 
-def run_audio(json_out: str | None) -> dict:
+def run_audio(json_out: str | None, kernel: str = "legacy") -> dict:
     with tempfile.TemporaryDirectory(prefix="parity-audio-") as td:
         out = pathlib.Path(td) / "audio.json"
+        argv = ["bash", str(AUDIO_GATE), "--json-out", str(out)]
+        if kernel != "legacy":
+            argv += ["--kernel", kernel]
         proc = subprocess.run(
-            ["bash", str(AUDIO_GATE), "--json-out", str(out)],
+            argv,
             cwd=ROOT, capture_output=True, text=True, timeout=600,
         )
         if not out.exists():
@@ -194,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     p_tas.add_argument("--updates-json", default=None)
     p_tas.add_argument("--rust", default=None)
     p_tas.add_argument("--emu", default=None)
-    p_audio = sub.add_parser("audio", help="包 audio_gate.sh")
+    p_audio = sub.add_parser("audio", help="包 audio_gate.sh（legacy 3 条 / modern 5 组（JSON 6 条））")
+    p_audio.add_argument("--kernel", choices=["legacy", "modern"], default="legacy")
     p_audio.add_argument("--json-out")
     p_all = sub.add_parser("all", help="音频 → L4 → TAS 顺序跑（慢）")
     p_all.add_argument("--inputlog", default="movies/lordtom-metroid-100p.inputlog")
@@ -212,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         emit(payload, args.json_out)
         return payload["rc"]
     if args.cmd == "audio":
-        payload = run_audio(args.json_out)
+        payload = run_audio(args.json_out, args.kernel)
         emit(payload, args.json_out)
         return payload["rc"]
 

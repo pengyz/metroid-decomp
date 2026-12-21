@@ -2,6 +2,9 @@
 
 > 面向第一次接触本仓的人。只列命令、预期输出与退出码；每条都在本机 release 构建上实跑过一次。
 > 架构与目录说明不在这里，见 `README.md` / `docs/design/`。ROM 需自备（`rom/Metroid (USA).nes`，见 AGENTS §2）。
+> 2026-12-22 起有两个入口：现代产品入口 `game-pc`（新内核，当前主要开发路径）与
+> legacy 兼容入口 `game-oracle` 的 `game-shell-pc` bin（旧内核，显式回退；阶段 4 删除）。
+> 契约测试台的现代采集入口是 `game-contract`。
 
 ## 0. 前提
 
@@ -12,8 +15,22 @@ python3 gates/cli.py status               # 只读预检；PASS/FAIL/SKIP/TOLERA
 
 ## 1. 构建（release）
 
+现代产品入口（当前主路径）：
+
+```bash
+cargo build --release -p game-pc
+```
+
+legacy 兼容入口（旧内核回退/旧夹具）：
+
 ```bash
 cargo build --release -p game-oracle --bin game-shell-pc
+```
+
+modern 契约测试台（T2/T1 采集与 TAS 验证）：
+
+```bash
+cargo build --release -p game-contract
 ```
 
 预期：rc=0，末行 `Finished \`release\` profile [optimized] target(s) …`（增量构建 0.2s；冷构建数分钟）。
@@ -22,11 +39,29 @@ cargo build --release -p game-oracle --bin game-shell-pc
 
 ## 2. 运行（headless）
 
+现代产品入口（窗口用 `./target/release/game-pc --scale 1 --fps 60`）：
+
+```bash
+./target/release/game-pc --headless --frames 60
+```
+
+无脚本时默认 60 帧；`--script`/`--tas-sched` 为可选的显式输入来源。现代入口不接受 legacy 的 `--poke`/`--start-*`；需要的初始状态用 `game-contract` 的 manifest `provisions`。
+
+legacy 兼容入口（旧内核；逐帧 `$` 状态 CSV 输出）：
+
 ```bash
 ./target/release/game-shell-pc --headless --frames 60
 ```
 
 预期：rc=0；每帧一行 `$` 状态 CSV，末行 `game-shell-pc headless: 60 帧；…`。无输入时角色不动（正常）。
+
+现代契约采集示例（T2 场景，需先构建 `game-contract`）：
+
+```bash
+python3 tools/contract/run.py run s1-title-start --kernel modern --runs 1 --out-root /tmp/qk-contract
+```
+
+预期：pass（match；无 `--skip-oracle` 时自动采集 FCEUX oracle，需要 FCEUX/wine/xvfb）；产物在 `/tmp/qk-contract/s1-title-start/`。
 
 ## 3. 截帧
 
@@ -76,5 +111,21 @@ python3 tools/l4_fceux_judge.py --ref-dir shots_fceux/gen1 --out /tmp/qk-l4.json
 ## 附：最低验收
 
 ```bash
-python3 gates/cli.py check     # PASS25 / FAIL0 / SKIP3 / TOLERATED1
+python3 gates/cli.py check     # PASS26 / FAIL0 / SKIP3 / TOLERATED1
 ```
+
+
+## 音频门禁（legacy + modern）
+
+```bash
+# legacy 3 条（game-oracle 宿主）
+tools/audio_gate.sh --kernel legacy
+# modern 5 组（JSON 6 条；game-contract；含 s2-s1-bombs provisions/manifest 入口）
+tools/audio_gate.sh --kernel modern
+```
+
+预期：两条命令均 rc=0，末行 `[audio-gate] PASS（kernel=…）`；失败时 rc=1（断言不过）或 rc=2（二进制/输入/生成失败）。
+脚本默认调用 `target/debug/game-shell-pc`（legacy）/`target/debug/game-contract`（modern）；若只构建了 release，
+用 `GAME_SHELL_BIN=target/release/game-shell-pc GAME_CONTRACT_BIN=target/release/game-contract` 覆盖，或先
+`cargo build -p game-oracle --bin game-shell-pc -p game-contract`。modern jump 用合法起跳时机（两次 START 后 f850）
+并与无 A 基线做 WAV 差分 + Lead1 寄存器写断言，不是纯 RMS 阈值。

@@ -55,7 +55,7 @@
 
 ```bash
 cd /home/peng/workspace/wt-roll
-CARGO_TARGET_DIR=/home/peng/workspace/wt-roll-target cargo run -q -p game-shell-pc --bin game-shell-pc -- \
+CARGO_TARGET_DIR=/home/peng/workspace/wt-roll-target cargo run -q -p game-oracle --bin game-shell-pc -- \
   --headless --script <脚本> --frames N --state-out /tmp/x.csv --shot-frames a,b --shot-dir /tmp/shots
 ```
 

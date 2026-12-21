@@ -35,7 +35,7 @@ CSV 头部尾部追加 5 列（旧消费方按前置列索引解析不受影响�
 
 ## §3 场景入口与实测
 
-`tools/scenarios/ability/<case>/input.txt` 是输入帧表；`tools/scenarios/ability/run.sh <case>` 是驱动脚本（先 `cargo build -p game-shell-pc`）：
+`tools/scenarios/ability/<case>/input.txt` 是输入帧表；`tools/scenarios/ability/run.sh <case>` 是驱动脚本（先 `cargo build -p game-oracle --bin game-shell-pc`）：
 
 | case | 输入帧表 | 观测（`--state-out` 末列） | 实测（本树，2026-11-30） |
 |---|---|---|---|

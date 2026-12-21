@@ -40,7 +40,7 @@
 | 场景（scenario） | 一段逐帧确定的输入 + 声明要观测的字段/事件/检查点/容差，记录在 `data/contract/scenarios.json` |
 | 规范观测流 | 符合本规格 schema v1 的 JSONL 文件：1 条 header + 每帧 1 条 frame 记录 |
 | oracle 适配器 | 驱动 FCEUX 原版做输入回放 → 原始采集 → 按映射表转成规范观测流 |
-| 实现适配器 | 以显式启动参数让被测实现经 `game-shell-pc` 导出同 schema 的规范观测流 |
+| 实现适配器 | 现代内核经 `game-contract`（legacy 兼容内核经 `game-oracle` 的 `game-shell-pc` 宿主）以显式启动参数导出同 schema 的规范观测流；header 的 `emitter.tool` 兼容标识仍为 `game-shell-pc` |
 | 观测映射表 | `data/contract/observation_map.json`：观测字段/事件 ↔ oracle 取证来源（地址与解码规则）+ 证据锚 |
 | 检查点 | 场景声明做语义状态比较的本地帧号列表；事件序列时刻比较 |
 | 未覆盖（not_covered） | 流结构合法，但场景声明的观测字段在某一侧检查点未出现，或声明的某个事件类型在整个场景中至少一侧完全未出现（含两侧均零次）（缺映射、缺字段、未产出）；两侧均出现但计数/次序/数据不符（含容差窗口内）判 `diverge`；与 `error`（结构不合法/缺帧/格式错）区分，见 §7.1 |
@@ -52,7 +52,7 @@
 ```mermaid
 flowchart LR
   SC["data/contract/scenarios.json<br/>场景清单"] --> ORA["oracle 适配器<br/>tools/contract/oracle_adapter.py"]
-  SC --> IMP["实现适配器<br/>game-shell-pc 启动参数"]
+  SC --> IMP["实现适配器<br/>game-contract（modern）/ game-oracle 的 game-shell-pc（legacy）"]
   SC --> CMP["比较器<br/>tools/contract/compare.py"]
   MAP["data/contract/observation_map.json<br/>观测映射表"] --> ORA
   TOL["data/contract/tolerances.json<br/>容差 manifest"] --> CMP
@@ -79,7 +79,9 @@ flowchart LR
 | `data/contract/tolerances.json` | 容差 manifest | 是 |
 | `docs/findings/presentation-contract-baseline.md` | 阶段 0 基线报告：命令、构建信息、逐场景结果、首分歧分类、缺口清单 | 是 |
 | `analysis/contract/` | 原始采集、观测流、报告 JSON、截图等运行产物 | 否（可再生） |
-| `crates/game-shell/game-shell-pc` | 实现侧观测导出：显式启动参数，边界适配器，不改生产架构 | 是 |
+| `crates/game-contract` | 现代实现适配器（`game-contract` 二进制）：契约清单唯一实现、`--contract-observe/out/mapping-version/build/scenarios` 观测导出、截图/音频日志；无 legacy `--poke`/`--start-*`，provisions 来自 manifest | 是 |
+| `crates/game-oracle`（`game-shell-pc` bin） | legacy 实现适配器：旧核心差分宿主与旧 `--kernel legacy` 参数（迁移期回退，阶段 4 随包删除）；复用 `game-contract::manifest` | 是 |
+| `crates/game-shell/game-shell-pc` | 仅平台库（窗口/输入/帧钟/PCM 音频输出）；不承载观测/契约/旧核心 | 是 |
 
 ### 3.2 复用的现有工具
 
@@ -332,8 +334,8 @@ flowchart LR
 
 ### 6.2 实现适配器（启动参数导出）
 
-- `game-shell-pc` 新增三个显式启动参数：`--contract-observe <scenario-id>`、`--contract-out <path>`、`--contract-mapping-version <sha256>`，以及可选 `--contract-build <label>`（省略记 `unknown`，验收运行由 runner 传入 `git rev-parse HEAD`）。
-- `--contract-observe`、`--contract-out` 与 `--contract-mapping-version` 必须同时出现；`--contract-mapping-version` 由 `run.py` 按 §4.2 计算后传入，实现原样写入 header、不读取也不校验 `observation_map.json`；缺失、非 64 位十六进制由实现侧报错退出码 2，与仓库当前映射表版本不一致由 `run.py`/比较器校验判 `error`（退出码 2）。缺一、未知 scenario id、采集/导出/IO/参数错误均报错退出码 2；结构合法的流中缺少声明字段/事件由比较器按 §7.1 分类（字段缺失或事件整场景至少一侧完全未出现 → `not_covered`；两侧均有但计数/次序/数据不符 → `diverge`）（退出码 1）。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。
+- 现代实现适配器为 `game-contract` 二进制（legacy 兼容适配器为 `game-oracle` 构建出的 `game-shell-pc` bin，保留原参数至阶段 4）：`--contract-observe <scenario-id>`、`--contract-out <path>`、`--contract-mapping-version <sha256>`，以及可选 `--contract-build <label>`（省略记 `unknown`，验收运行由 runner 传入 `git rev-parse HEAD`）。header 的 `emitter.tool` 字段保留兼容标识 `game-shell-pc`（字段名/值不变，不随二进制重命名自动改）。
+- `--contract-observe`、`--contract-out` 与 `--contract-mapping-version` 必须同时出现；`--contract-mapping-version` 由 `run.py` 按 §4.2 计算后传入，实现原样写入 header、不读取也不校验 `observation_map.json`；缺失、非 64 位十六进制由实现侧报错退出码 2，与仓库当前映射表版本不一致由 `run.py`/比较器校验判 `error`（退出码 2）。缺一、未知 scenario id、采集/导出/IO/参数错误均报错退出码 2；结构合法的流中缺少声明字段/事件由比较器按 §7.1 分类（字段缺失或事件整场景至少一侧完全未出现 → `not_covered`；两侧均有但计数/次序/数据不符 → `diverge`）（退出码 1）。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。现代 `game-contract` 不提供 legacy `--poke`/`--start-*`/`--kernel`，初始状态只通过 `scenarios.json` 的 `provisions`（显式 manifest）表达。
 - 实现适配器必须支持所有场景类型的输入回放：`scenario_case` 经唯一 DSL 解析器展开；`movie_slice` 与 T1 any% 整片的输入由 `run.py` 统一转换：`.inputlog` 经 `tools/movie_ref/movie_sched.py --format sched` 转成 `.sched`（覆盖源帧 1..end_frame，含 1..start_frame-1 前缀）后传给 shell 的 `--tas-sched`；`.fm2` 输入先经 `tools/movie_import.py convert` 转 `.inputlog` 再转 `.sched`（转换链逐帧保真并在报告中记录每步 sha256、工具与产物 sha256）；shell 也可直接读取 `.inputlog`。实现侧从源帧 1 起回放，到源帧 `start_frame` 才把该帧记为本地帧 1 并开始写 `impl.jsonl`；不得要求人工无记录转换。
 - 实现按 `scenarios.json` 的场景输入逐帧回放（确定性固定 tick），在边界适配层把语义状态写成规范观测流：`state` 的字段 id 与 `events` 的事件 id/数据字段按映射表对照；阶段 0 被测实现是旧 `game-core` 时，读取旧实现状态的代码只放在 shell 的边界适配模块，不扩散进生产逻辑。
 - 输出：`analysis/contract/<scenario>/impl.jsonl`；header 的 `emitter.kind` 为 `"impl"`。阶段 1 起新内核以自身语义模型产出同一 schema，不依赖本规格中的地址。
@@ -418,7 +420,7 @@ flowchart TB
 - `data/contract/scenarios.json` v1（覆盖 §5.2 各类别或登记缺口）；
 - `data/contract/tolerances.json` v1（默认空；有容差时逐条有理由与证据）；
 - `tools/contract/`（`run.py`、`schema.py`、`oracle_adapter.py`、`compare.py`、`report.py` 与自测；如新增采集驱动 `oracle_driver.py` 或扩展既有采集工具，在报告中写明）；
-- `game-shell-pc` 的启动参数观测导出（边界适配层）；
+- `game-contract`（modern）/ `game-oracle` 的 `game-shell-pc`（legacy）的启动参数观测导出（边界适配层）；
 - `docs/findings/presentation-contract-baseline.md`（基线报告）；
 - `docs/design/legacy-retirement-ledger.md`（旧架构退役账本，按宪章 §4 阶段 0 建立：切片映射、退役单元、1553 个既有测试的去向分类、旧核心冻结于 `f922c960`、共享依赖兼容约定）。
 

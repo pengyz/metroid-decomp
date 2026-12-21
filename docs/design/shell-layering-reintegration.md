@@ -1,6 +1,7 @@
 # Shell 分层与集成方案
 
 > 状态：方案 v4（2026-12-22，用户 m52972/m53212/m53637 裁定；按 `v-shell-layering` 多轮独立对抗复核 blocked 修订）。
+> 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。
 > 上位：[modern-rewrite-charter.md](modern-rewrite-charter.md)（架构目标）、
 > [modern-rewrite-development-plan.md](modern-rewrite-development-plan.md)（阶段 0–4）。
 > 相关：[legacy-retirement-ledger.md](legacy-retirement-ledger.md)（旧核心退役）、

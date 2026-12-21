@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """音频可听断言门禁：把「声音有没有真的出来」变成机械 PASS/FAIL（#258）。
 
-输入：`game-shell-pc --audio-dump` 产出的 44.1k/16bit/mono WAV（帧率 60 ⇒ 735 样本/帧）。
+输入：`game-contract`（modern）或 `game-oracle` 的 `game-shell-pc`（legacy）`--audio-dump` 产出的 44.1k/16bit/mono WAV（帧率 60 ⇒ 735 样本/帧）。
 断言写法（可重复）：
     --assert "label@lo-hi:rms>=X:nonzero>=Y"
 含义：区间 [lo*735, hi*735) 内 RMS >= X 且非零采样比例 >= Y 才算通过。

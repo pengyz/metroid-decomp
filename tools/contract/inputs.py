@@ -1,7 +1,8 @@
 """契约测试台输入转换（实现规格：docs/spec/presentation-contract.md §4.6、§6.2）。
 
-职责：把 `data/contract/scenarios.json` 的场景输入转成 `game-shell-pc` 可读的
-`.sched` 与 `--poke` 参数。所有 DSL 解析/展开/序列化都复用既有唯一实现：
+职责：把 `data/contract/scenarios.json` 的场景输入转成 `.sched` 与 legacy `--poke` 参数
+（现代 `game-contract` 读取 `.sched` 并用 manifest provisions，不使用 `--poke`）。
+所有 DSL 解析/展开/序列化都复用既有唯一实现：
 `tools/scenario_run.py`、`tools/l4_diff_run.py`、`tools/movie_ref/movie_sched.py`。
 """
 from __future__ import annotations

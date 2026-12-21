@@ -73,7 +73,7 @@ python3 -m pytest tools/tests/test_door_chain_scenario.py -q
 ## 5. 改前必红（#154 修复回退）
 
 程序：把 `crates/game-core/src/world/update.rs::uw_samus_enter_door` 的续步条件临时改成
-`if false && …`（仅本地、不提交）→ `cargo build -p game-shell-pc` → `run-rust`。
+`if false && …`（仅本地、不提交）→ `cargo build -p game-oracle --bin game-shell-pc` → `run-rust`。
 
 红（修复回退）：
 

@@ -7,6 +7,8 @@
 # 必须走同一条可达链才有可比性（见 docs/findings/audio-gate.md §0）。
 #
 # 退出码：0=三区全过；1=至少一区 FAIL（打印区名与窗口）；2=输入错误。
+# 说明：本脚本仍走 legacy game-oracle 宿主的 --start-* 参数，仅作 legacy 三区回归；
+#       modern 音频路径与 provisions/manifest 探针见 tools/audio_gate.sh --kernel modern。
 set -u
 BIN=${1:-./target/debug/game-shell-pc}
 OUT=${2:-analysis/verify/260}

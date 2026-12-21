@@ -118,6 +118,10 @@ flowchart TB
 - S1 范围限规格 §1.1：玩家动作/物理/受击/无敌/死亡与重生初始化、beam/导弹/炸弹与 3 槽投射物、输入意图；**未包括**敌人实现/伤害触发源（S3）、门/电梯/滚动（S2）、道具与进度（S4）、密码/Boss/结局流程（S5）、音频（S6），且在 S1 契约场景中躲避/规避起始房敌人接触（spec §5.4 与更正）；T1 any% 目前只验证重采语义/事件计数不变，未声称整片走到结局（阶段 2 整体出口硬门仍待 S2–S6 达成）。旧玩家/武器实现现仅冻结作交叉参考与 legacy 缺省路径回归网（`docs/design/legacy-retirement-ledger.md` §4/§10），阶段 4 统一删除。
 - 阶段 2 出口未达成：S2–S6 切片已完成，仍需 100% Lord Tom TAS 到结局 + 用户看录屏、100% fm2 P1+P2+cmd 自检、默认入口切 `game-pc`、阶段 2 出口 `v-shell-exit` 独立复核（any% 6725M 保留非通关 fixture，不再作出口判据）。
 
+### 5.2 外壳分层与入口接线进度（2026-12-22）
+
+按 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 实施：Task1 `game-audio-apu`（`49be5314`）、Task2 `game-app`/场景投影/`game-domain::hash`（`10b1f2f8`）、Task3 `game-contract` 测试台（`abf550f6`）、Task4 legacy 宿主迁 `game-oracle`/shell PCM-only/删旧 APU（`6c06a8ab`）、Task5 `game-pc` modern 产品入口（`63b0902e`）已合并；Task6 工具/文档接线正在 `wp-shell-task6-tools` 收口（`tools/audio_gate.sh --kernel modern` 含 provisions/manifest 断言）。当前默认 `default-members` 仍为 `crates/game-oracle`（legacy 回退），Task7 100% Lord Tom TAS 对拍到结局+用户看录屏、Task7b 切 `default-members=crates/game-pc` 与 `v-shell-exit`、Task8 删除 `game-core`/`game-leaf`/`game-oracle` 均未完成；阶段 2 出口未达成，阶段 3/4 未开始。
+
 ## 6. 阶段 3：玩家可感知的现代化改造
 
 前置：阶段 2 出口达成。现代路径以显式配置档/启动参数启用（沿用 stage-b-roadmap 双轨铁律：保真档与默认关闭路径下，契约测试与基线读数不变）。

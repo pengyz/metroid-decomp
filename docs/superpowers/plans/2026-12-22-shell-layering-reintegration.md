@@ -111,7 +111,7 @@
 **Task 4 验证记录（2026-12-22，独立复核前工作读数）**
 - 迁移落地：legacy `CoreDriver`（`game-audio-apu::Apu` 适配，寄存器日志→PCM 逐样本保持旧路径）、`script`/`contract`（manifest 唯一实现用 `game-contract`）/`main`/`apu_dump` 移入 `game-oracle`；`game-oracle` 的 bin 名保持 `game-shell-pc`（`default-run`），根 `default-members=["crates/game-oracle"]`；`game-shell-pc` 仅依赖 `game-platform`+`minifb`，`game-platform/src/apu.rs` 删除、trait 改 PCM（`AudioSink::push_frame`、`GameDriver::drain_audio`）；旧 CLI 参数/legacy `--kernel legacy` 保持，`--kernel modern` 报错指向 `game-contract`。
 - 测试：新增/迁移平台 PCM 3、shell 新增 4/删 2、core_driver 5、legacy CLI 集成 9（headless/script/音频 WAV/audio-log boot 写/legacy--kernel/poke/contract-observe/apu_dump）；`cargo test --workspace --locked` **2242 passed / 0 failed / 1 ignored**（与删除 `game-platform/src/apu.rs` 旧重复测试 19 后仍维持基线 2242 一致，原因：旧 apu 测试已在 Task1 迁入 `game-audio-apu`，Task4 补真实平台/宿主测试抵消，无基线下调）。
-- 门禁：`cargo test` 后 `gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；dependency-direction 0 violations/selftest 全套 PASS（正向/禁止/legacy 边/target-dev-build 别名/组合根/game-app 负向）；architecture-boundary strict_hits=0、legacy 1511（基线 684，存量，未涨）；layer-ledger 15 entries/0 problems；`run.py check` 40 字段/15 事件/36 场景/0 容差；pytest contract 36 passed；`s1-title-start --kernel legacy` pass、`s6-sfx-flow`/`s6-bgm-flow --kernel modern` pass；`tools/audio_gate.sh` 3/3 PASS（region_bgm、jump_sfx、item_bgm_return；legacy 路径）；默认 `cargo run -- --headless --frames 1` exit 0（default-members 指 oracle、default-run game-shell-pc）。
+- 门禁：`cargo test` 后 `gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1；dependency-direction 0 violations/selftest 全套 PASS（正向/禁止/legacy 边/target-dev-build 别名/组合根/game-app 负向）；architecture-boundary strict_hits=0、legacy 1511（基线 684 为更正前读数；现行账本 §16 为 545，存量未涨）；layer-ledger 15 entries/0 problems；`run.py check` 40 字段/15 事件/36 场景/0 容差；pytest contract 36 passed；`s1-title-start --kernel legacy` pass、`s6-sfx-flow`/`s6-bgm-flow --kernel modern` pass；`tools/audio_gate.sh` 3/3 PASS（region_bgm、jump_sfx、item_bgm_return；legacy 路径）；默认 `cargo run -- --headless --frames 1` exit 0（default-members 指 oracle、default-run game-shell-pc）。
 - 独立只读复核：`v-shell-task4` **verdict=pass（无阻断）**；确认 legacy 宿主/CLI 逐 hunk 等价、shell 平台 PCM-only、CoreDriver 寄存器→Apu 逐样本一致、tools/gates/计划/文档无阻断；非阻断建议（测试分解数字、architecture 基线 stale 警告、gates 注释过期）已修。
 
 ## Task 5: `game-pc` 产品入口（modern-only）与窗口路径
@@ -124,7 +124,7 @@
 **Task 5 Steps:**
 - [x] 写失败测试：`game-pc --help`/headless 3 帧音频 WAV/log；P1+P2 输入进入密码/游戏；窗口 `--frames 2` 在 headless?（无显示时测试 headless 即可）；旧 shell legacy 行为不受影响。
 - [x] 实现 game-pc（不切 default-members）；CLI 集成测试迁/加。依赖：app/platform/game-shell-pc/present-nes/game-audio-apu（组合根；game-present 仅经依赖传入，不直接声明）；源码扫描豁免（含 Apu/NesRenderer）。
-- [ ] 更新 tools/脚本文档中产品入口（与 Task 6 工具/文档统一接线一并完成）。
+- [x] 更新 tools/脚本文档中产品入口（与 Task 6 工具/文档统一接线一并完成）。
 - [x] 验证 workspace/gates/人工 smoke（读数见验证记录）。
 - [x] 独立 verifier `v-shell-task5-r2` pass（首轮 blocked 项已修）；已按下项提交/合并/push 前更新本记录；提交 `feat(shell): 增加 modern 产品入口` → 合并/push。
 
@@ -138,10 +138,18 @@
 **Files:** `tools/contract/run.py`、`tools/tests/test_contract_run.py`、`tools/audio_gate*.sh`（扩展 modern provisions/manifest 入口，保留 legacy 读数）、`tools/audio_assert.py`、`tools/parity.py`、`tools/playable_door*`、`tools/scenarios/check_door_chain.py`、`tools/port_coverage.py`、`tools/tests/test_nes_map.py`、`gates/cli.py`、`docs/spec/presentation-contract.md`、`docs/design/modern-rewrite-development-plan.md`、`docs/design/legacy-retirement-ledger.md`、`docs/design/modern-rewrite-charter.md`、`docs/design/shell-layering-reintegration.md`。
 
 **Task 6 Steps:**
-- [ ] 盘点并更新所有 `game-shell-pc` 调用：modern 采集→`game-contract`；legacy 迁移→legacy bin 路径；确认 `run.py check`/pytest/所有 shell 脚本退出码记录。
-- [ ] 依据实测更新文档（新 crate 分工、PCM 音频、入口/参数、场景 36=35 T2+1 T1、阶段 2 出口改写为 100% TAS 到结局+用户看录屏+默认 `game-pc`，记录用户 m52972/m53212/m53637 授权；audio gate 扩到 modern provisions 双路径并记录读数）。
-- [ ] 更新 gates 测试/依赖矩阵/层账本/架构扫描分类；跑 `cargo test --workspace --locked`、`run.py check`、pytest、`gates check`、`gates l4`/`all` 并记录真实读数。
-- [ ] 独立 verifier `v-shell-task6` pass；提交文档/工具更新（与代码分开小步提交）；合并/push。
+- [x] 盘点并更新所有 `game-shell-pc` 调用：modern 采集→`game-contract`；legacy 迁移→legacy bin 路径；确认 `run.py check`/pytest/所有 shell 脚本退出码记录（历史文档/记录中的旧命令保留为历史证据，工具 docstring 同步现代入口）。
+- [x] 依据实测更新文档（新 crate 分工、PCM 音频、入口/参数、场景 36=35 T2+1 T1、阶段 2 出口改写为 100% TAS 到结局+用户看录屏+默认 `game-pc`，记录用户 m52972/m53212/m53637 授权；audio gate 扩到 modern provisions 双路径并记录读数）。
+- [x] 更新 gates 测试/依赖矩阵/层账本/架构扫描分类；跑 `cargo test --workspace --locked`、`run.py check`、pytest、`gates check`、`gates l4`/`all` 并记录真实读数。
+- [x] 独立 verifier `v-shell-task6-r5` **pass**（无阻断）。
+- [ ] 提交文档/工具更新（与代码分开小步提交）；合并/push。
+
+**Task 6 验证记录（2026-12-22，独立复核前工作读数）**
+- `tools/audio_gate.sh` 增 `--kernel legacy|modern`（默认 legacy 保留 3 条断言与读数）；modern 走 `game-contract`：region/item/provisions 三条音频断言 + jump 差分（两次 START 后 f850 A 对无 A 基线，f850-880 diff_rms=842.51、diff_nonzero=1.0、Lead1 寄存器写 0x4001/0x4002/0x4003）+ 1 条 manifest/provisions 断言（`s2-s1-bombs` f805 gear=17、f811 rolling、f810 `player_bomb_placed`）；legacy 三断言（rms 2433.2/1404.2/2422.6）与 modern 音频断言（rms 2402.3/2562.2/1840.5）+ 差分 + manifest 全部 PASS。`tools/parity.py audio --kernel modern` exit0（baseline absent 只输出观测）。
+- 文档更新：README 入口/状态（modern `game-pc`/contract `game-contract`/legacy oracle、PCM 音频、层分工、测试读数）；quickstart 六条命令与构建/headless/契约/音频双路径（gates PASS26）；`docs/spec/presentation-contract.md` 实现适配器与 emitter 兼容标识；`parity-pipeline-contract.md` audio 命令；`legacy-retirement-ledger.md` §16 外壳分层登记；开发计划 §5.2 进度；本计划 Task5 末项与 Task6 前三项勾选。
+- 验证读数：`RUSTFLAGS="-C linker=clang" cargo build -p game-oracle --bin game-shell-pc -p game-contract --locked` RC=0；`cargo test --workspace --locked` **2247 passed / 0 failed / 1 ignored**；`python3 tools/contract/run.py check` RC=0（40 字段/15 事件/36 场景/0 容差，mapping 16185985…）；py310 pytest `test_contract_{manifests,inputs,run}.py` **36 passed**；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1511 baseline 545、dependency 0、layer-ledger 16 entries/0、rust_test_count 2247/2247）；`gates l4` exit0 PASS 172 格（match21/diff151/blocked0；judge numpy 缺失提示保留）；`gates all` exit1 SELFTEST 169/173（3 项 numpy 缺失 + 既有 T1⑥ sidecar，非本次引入）；`tools/audio_gate.sh` legacy/modern 均 exit0。
+- 独立复核历史：`v-shell-task6` 首轮 blocked 3 项（旧产物/quickstart/ledger 读数）已修；`v-shell-task6-r2` blocked 2 项（modern jump 假 PASS 因 A@600 被开场锁吞掉且阈值低于 BGM；modern jump 二进制执行 `|| true` 吞失败）已修：jump 改双 START + A@850 与无 A 基线做差分/寄存器断言，二进制失败改 `if ! ...; then echo modern …; exit 2; fi`，清除所有 `|| true`。实测反证：无 A 假跳 rc=1、jump 二进制返回失败 rc=2（modern jump 生成失败）、正常 legacy/modern rc=0。待 `v-shell-task6-r5` 复核；r3/r4 fork 失败无结果，改独立 subagent r5。r5 **verdict=pass（无阻断）**：自己重跑 legacy/modern audio_gate（modern：diff_rms842.51/nz1.0、f850寄存器 0x4000=149/0x4001=140/0x4002=64/0x4003=185；legacy 与 modern jump 写序一致）、反证（替换 nojump rc1、旧 600-601 A rc1、二进制返回7 rc2）、workspace2247、gates PASS26、run.py 40/15/36、pytest36、audio legacy3；确认仅 docs/tools 暂存、crates/gates/data/status/Cargo 未改。非阻断已修：断言 id 改名 `jump_sfx_register_849_852` 并要求四个寄存器同时精确值、modern 计数改“5 组/JSON 6 条”、3 个设计文档旧 build 命令更新（ability-verify/door-chain-tas-impl/reachable-doors）。当前待提交/合并。
+- 范围/限制：未改任何 Rust 代码/门禁/依赖矩阵/层账本/基线；`tools/port_coverage.py`/`test_nes_map.py` 无 game-shell-pc 引用无需改动；历史 findings 中的旧命令保留为历史证据。Task6 待独立只读 verifier pass 后提交。
 
 ## Task 7: 100% TAS 对拍验证（验证门）
 
