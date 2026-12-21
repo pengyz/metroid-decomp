@@ -1,6 +1,7 @@
 # 阶段 2 S6 切片规格：音频（声音事件层与保真 APU 后端）
 
-状态：**草案（待独立规格/计划复核）**
+状态：**已实现（2026-12-21；Tasks 1–8 合并 master，Task9 文档收口完成（`v-stage6-task9` pass），Task10 `v-stage6-exit` 待复核）**。
+> 【2026-12-21 状态更正】规格/计划 `v-spec6-s6` pass（`7144da8b`）；Task1–8 已独立复核合并；Task8 用户试听确认两段 WAV 音效/音乐可听、无明显卡顿或爆音；阶段 2 整体出口仍未达成。原“草案（待独立规格/计划复核）”为 2026-12-21 规划期状态，保留历史。
 依据：[AGENTS.md](../../AGENTS.md)、[modern-rewrite-development-plan.md](../design/modern-rewrite-development-plan.md) §5、
 [acceptance-paradigm.md](acceptance-paradigm.md)、[audio-engine.md](audio-engine.md)、[apu-synth.md](apu-synth.md)、
 [bgm-switch-spec.md](bgm-switch-spec.md)、[stage5-slice5-flow-narrative.md](stage5-slice5-flow-narrative.md)。

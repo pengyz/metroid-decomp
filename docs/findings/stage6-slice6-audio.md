@@ -304,3 +304,41 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
   `--audio-dump/--audio-log` 于 Task4 接通，本 Task8 又补齐现代开机 `$4015=$0F`，两场景 WAV 均
   有非零 PCM。故 BUG-090 按新验收**关闭（已解决；2026-12-21 用户听感确认音效/音乐可听、无明显卡顿或爆音）**，保留历史原文与日期更正记录。
 - 遗留仍属阶段2整体出口/后续：默认路径仍为 legacy（modern 仅 `--headless`），T1 到结局与用户看录屏仍待；不在 Task8 冒充完成。
+
+## 8. Task9 收口证据索引与遗留（2026-12-21）
+
+### 8.1 证据索引（文件/提交）
+
+| 主题 | 指针 |
+|---|---|
+| 规格/计划 | `docs/spec/stage6-slice6-audio.md`（§1 验收/§6 缺口）；`docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md`（Tasks 1–10） |
+| 结论/证据 | 本文件 §1–§7；旧核心语义依据 `docs/spec/audio-engine.md`、`docs/spec/apu-synth.md`、`docs/spec/bgm-switch-spec.md`；门禁/基线 `data/status/baselines/*` |
+| 提交（master） | 规格/计划 `7144da8b`；Task1 `fcb077ab`；Task2 `957ffd63`；Task3 `c8f2d182`；Task4 `11c0a173`；Task5 `c0915efc`；Task6 `8388b849`；Task7 `885e125c`；Task8 `ff463458` |
+| 音频代码 | `crates/game-domain/src/sound.rs`；`crates/game-data/src/assets.rs` SFX/音乐语义访问器；`crates/game-sim/src/sound/{state,engine,music,sfx}.rs`；`crates/game-sim/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}` |
+| 契约/场景 | `tools/contract/{oracle_adapter.py,schema.py}`；`data/contract/{scenarios.json,observation_map.json}`；`cases/s6-sfx-flow.txt`、`cases/s6-bgm-flow.txt`；`tools/tests/test_contract_{manifests,inputs}.py`；`crates/game-shell/game-shell-pc/tests/modern_audio_cli.rs` |
+| 离线产物 | `/tmp/s6_sfx_flow.{wav,jsonl}`（1100 帧）、`/tmp/s6_bgm_flow.{wav,jsonl}`（2500 帧）；生成命令见 §7.1。SHA-256：sfx wav `b62b314fce3a6c037684726e367bd4ab978e158ea5e61ed07a8778bdadbc8ebb`、sfx log `ca93370ee52daddb97cb28ce2cd1f9654ad0ed661094d27b58b9dddae679e76c`、bgm wav `9ff6c27e0bf68dadf3a25f5c1a4d4f4bca91979e1550d798e5441b90b479ecd5`、bgm log `dbb0016d161b09c34435f9ac5f38a035a0dc0becc23e349aca83b3d904d65318`（重跑逐字节一致） |
+| 人听/BUG | 用户 2026-12-21 试听确认见 §7.1；`docs/bug-ledger.md` BUG-090（2026-12-21 关闭/重估，历史保留） |
+| 切片登记 | `docs/design/legacy-retirement-ledger.md` §15；`docs/design/modern-rewrite-development-plan.md` §5.1 S6 行 |
+
+### 8.2 命令/日志/退出码与读数
+
+- 退出码记录：cargo=0、契约 pytest=0、`run.py check`=0、`gates check`=0、`gates l4`=0（Task7 读数）、`gates all`=1（SELFTEST 169/173：既有 numpy 缺失 3 项 + T1⑥ sidecar 陈旧 1 项）、`run.py run t1-any-6725m --kernel modern --skip-oracle`=1（fail(diverge)，首分歧 game_mode_changed f18）。Task8 仅 shell/docs 改动不影响 Task7 的 l4/all 读数；阶段 2 整体出口仍未达成。
+- 契约检查：`python3 tools/contract/run.py check` → 退出码 0；40 字段、15 事件、36 场景、0 容差，mapping `16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d`。
+- 契约清单 pytest：`/home/peng/.vtf_tox_venvs/py310/bin/pytest tools/tests/test_contract_manifests.py tools/tests/test_contract_inputs.py -q` → **28 passed**（当前默认 `pytest`/`python3 -m pytest` 缺 `_pytest`，用既有 py310 venv）。
+- 全量测试：`RUSTFLAGS="-C linker=clang" cargo test --workspace --locked` → **2200 passed / 0 failed / 1 ignored**；`rust_test_count` 基线 2200。
+- 门禁：`python3 gates/cli.py check` → `PASS=26 FAIL=0 SKIP=3 TOLERATED=1`（strict_hits=0，legacy_hits=1935 未涨，`trace-diff` TOLERATED 为既有 samus-move3 缓存缺损项）。
+- 场景：`s6-sfx-flow` pass、`s6-bgm-flow` pass（均 modern、自然输入无 provisions/fixtures）；36 场景报告汇总 22 pass / 12 fail / 2 error（未变的后两类为既有场景/环境/已知偏差，T1 fail 为已知 diverge，不宣称全 36 场景全绿）。
+- L4/all（Task7 读数，Task8 仅 shell/docs 改动未改渲染/trace）：`gates/cli.py l4` exit0 PASS 172 格（21 match/151 diff/0 blocked）；`gates/cli.py all` check PASS=26/FAIL=0，selftest 169/173（既有 numpy 缺失 3 项 + sidecar 0xCB96 名单陈旧 1 项）。
+- T1：`run.py run t1-any-6725m --kernel modern --skip-oracle` fail(diverge)，首分歧 `game_mode_changed` f18；oracle sfx_triggered 238（57/8/173），modern 374（192/12/170）；28690 帧，两侧无 `ending_reached`/`enemy_killed`/`item_collected`/`password_submitted`，oracle `area_changed`=1、modern 未覆盖；既有时序/流程分歧，不作音频等价或到结局声明。
+- 人听：两段 WAV 非零/无削波/RMS 分段非零；2026-12-21 用户确认“音效和音乐都能听到，没有明显卡顿或爆音”；主观结论不扩展为逐波形等价。
+
+### 8.3 缺口与遗留（不伪装关闭）
+
+- 契约 T2 覆盖：`s6-sfx-flow` 只覆盖两次独立 0→非0（间隔 80 帧），**未覆盖通道占用期间再次触发**（route gap）；`s6-bgm-flow` 只作流程回归，**契约不新增 `music_started`、不直接观测音乐切换**，音乐由引擎单测/WAV 人听验证。
+- 音乐/流程语义缺口（既有/未建模）：标题 `IntroMusicRestart` 循环、暂停恢复不自动 `StartMusic`、蓝门换音乐 quirk、物品房/秘密房间完整选曲边界等，均按 §5.2/Task6 findings 登记，不声称全路径音乐等价。
+- T1/阶段 2 整体出口：T1 未到结局（无 `ending_reached`）、100% 整片回放未处置、默认路径仍为 legacy（modern 仅 `--headless`）、用户看录屏与阶段 2 整体出口独立复核仍待；本切片只完成 S6 自身规格/计划/Task1–8 与 Task9 文档收口，不据此宣称阶段 2 完成。
+- 旧核心/噪声：`crates/game-core/src/sound/**`、`crates/game-data/src/sound/**` 冻结作 legacy 缺省路径与交叉参考，阶段 4 统一删除；既有 `password-justin`/S3 时序偏差等旧账未由 S6 修复。
+
+### 8.4 Task9 独立复核记录（2026-12-21）
+
+`v-stage6-task9` 只读复核：首轮 blocked 两项（证据索引中 `tools/contract/observation_map.json` 不存在；Task9 要求“命令/日志/退出码”而 §8.2 缺各命令退出码、`gates all` 实际 EXIT=1 未记录），修复后 **verdict=pass**（无阻断）。复核重跑 `run.py check`=0、`gates check`=0（PASS=26 FAIL=0 SKIP=3 TOLERATED=1）、契约 pytest=28 passed、workspace=2200、两 T2 pass；路径更正与退出码记录与实测一致。非阻断：ledger `pytest=28 passed/0` 写法略异、`l4`/`all` 为 Task7 读数未重跑（Task8 diff 未改渲染/trace）。阶段 2 整体出口仍未达成。

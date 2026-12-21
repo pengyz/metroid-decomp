@@ -159,8 +159,10 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 
 **Files:** `docs/findings/stage6-slice6-audio.md`、`docs/design/legacy-retirement-ledger.md`、`docs/design/modern-rewrite-development-plan.md`、计划、spec。
 
-- [ ] 补齐 findings §（证据索引/命令日志退出码/T2/T1/缺口/人听/BUG-090/遗留），ledger 新增 §15 S6 登记，开发计划 §5.1 新增 S6 行并如实写阶段2整体出口状态，spec 实现后状态/日期更正，计划勾选与读数。
-- [ ] 文档门禁 `gates check`/`run.py check`/`pytest`；独立 `v-stage6-task9` pass → 提交 `docs(stage2): 阶段2 S6 Task9 findings与缺口收口`。
+- [x] 补齐 findings §（证据索引/命令日志退出码/T2/T1/缺口/人听/BUG-090/遗留），ledger 新增 §15 S6 登记，开发计划 §5.1 新增 S6 行并如实写阶段2整体出口状态，spec 实现后状态/日期更正，计划勾选与读数。
+  - 验证（2026-12-21）：findings §8、ledger §15、dev plan §5.1 S6 行、spec 状态更正与计划读数已落盘；`run.py check` 40/15/36/0，契约 pytest 28 passed（py310 venv），workspace 2200 pass，gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1；阶段2整体出口仍未达成。
+- [x] 文档门禁 `gates check`/`run.py check`/`pytest`；独立 `v-stage6-task9` pass → 提交 `docs(stage2): 阶段2 S6 Task9 findings与缺口收口`。
+  - 验证（2026-12-21）：`run.py check`=0（40/15/36/0）、`gates check`=0（PASS=26 FAIL=0 SKIP=3 TOLERATED=1）、契约 pytest=28 passed（py310 venv）；`v-stage6-task9` 复核 verdict=pass（首轮路径/退出码两阻断已修复，非阻断项保留记录）；findings §8/ledger §15/dev plan §5.1/spec 状态已收口，阶段2整体出口仍未达成。
 
 ### Task 10: S6 出口复核与收口
 
