@@ -1,0 +1,16 @@
+[package]
+name = "game-pc"
+version = "0.1.0"
+edition = "2021"
+description = "modern-only 产品入口：窗口/headless 运行现代内核"
+
+[[bin]]
+name = "game-pc"
+path = "src/main.rs"
+
+[dependencies]
+game-app = { path = "../game-app" }
+game-audio-apu = { path = "../game-audio-apu" }
+game-platform = { path = "../game-platform" }
+game-present-nes = { path = "../game-present-nes" }
+game-shell-pc = { path = "../game-shell/game-shell-pc" }

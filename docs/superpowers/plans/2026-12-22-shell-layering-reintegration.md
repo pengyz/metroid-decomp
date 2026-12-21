@@ -122,9 +122,16 @@
 - `game-pc` 组合根创建 `game-present-nes::NesRenderer`、`game-audio-apu::Apu`、`game-app::SimSession`/`ModernDriver`，用 `game-shell-pc::PcShell` 开窗/输入/帧钟/音频输出；`tools/contract/run.py` 默认入口栈最终切换（见 Task 6/验证后）。
 
 **Task 5 Steps:**
-- [ ] 写失败测试：`game-pc --help`/headless 3 帧音频 WAV/log；P1+P2 输入进入密码/游戏；窗口 `--frames 2` 在 headless?（无显示时测试 headless 即可）；旧 shell legacy 行为不受影响。
-- [ ] 实现 game-pc（不切 default-members）；更新 tools/脚本文档中产品入口；CLI 集成测试迁/加。依赖：app/platform/game-shell-pc/data/present/present-nes/game-audio-apu（组合根）；源码扫描豁免（含 Apu/NesRenderer）。
-- [ ] 验证 workspace/gates/人工 smoke；独立 verifier `v-shell-task5` pass；提交 `feat(shell): 增加 modern 产品入口` → 合并/push。
+- [x] 写失败测试：`game-pc --help`/headless 3 帧音频 WAV/log；P1+P2 输入进入密码/游戏；窗口 `--frames 2` 在 headless?（无显示时测试 headless 即可）；旧 shell legacy 行为不受影响。
+- [x] 实现 game-pc（不切 default-members）；CLI 集成测试迁/加。依赖：app/platform/game-shell-pc/present-nes/game-audio-apu（组合根；game-present 仅经依赖传入，不直接声明）；源码扫描豁免（含 Apu/NesRenderer）。
+- [ ] 更新 tools/脚本文档中产品入口（与 Task 6 工具/文档统一接线一并完成）。
+- [x] 验证 workspace/gates/人工 smoke（读数见验证记录）。
+- [x] 独立 verifier `v-shell-task5-r2` pass（首轮 blocked 项已修）；已按下项提交/合并/push 前更新本记录；提交 `feat(shell): 增加 modern 产品入口` → 合并/push。
+
+**Task 5 验证记录（2026-12-22，独立复核前工作读数）**
+- 新增 `crates/game-pc`（bin `game-pc`，组合根依赖 game-app/game-audio-apu/game-platform/game-present-nes/game-shell-pc；非组合根不得依赖的约束仍由 dependency-direction 守）；`main.rs` modern-only CLI：窗口 `--scale/--fps/--frames`（PcShell + 区域渲染器切换 + 实时 PCM 输出）、headless `--frames/--script/--tas-sched/--audio-dump/--audio-log`（默认 60 帧）；明确拒绝 `--poke/--start-*/--kernel/--state-out/--wram-out/--lag-oracle/--room-draw-mode/--trace/--input-trace/--shot-*/--contract-*` 等 legacy 参数；P1+P2 双手柄经 `Script::pads_at` 路由；音频日志逐帧与 `SoundFrame` 写流一致；`game-app::SimSession` 注入 `NesRenderer/NesSceneProjection/Apu`。
+- 测试：新增 `crates/game-pc/tests/cli.rs` 5 项（help/退出码、headless 400 帧 WAV 非静音+log 首帧有写、script P1+P2 路由、legacy/未知参数拒绝、缺值参数拒绝）；workspace **2247 passed / 0 failed / 1 ignored**（基线 2242→2246→2247，留痕）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict=0、legacy 未涨、dependency-direction 0 violations、layer-ledger 16 entries/0）；release 构建成功。
+- 人工 smoke：`game-pc --headless --frames 400 --script /tmp/v-shell5-p2.txt --audio-dump/--audio-log`（脚本：`310-311 START`、`350-351 START`）exit0，WAV 588,032B/293,994 samples/非零258,313，log 400 行首行 `{"frame":1,"writes":[["0x4017",192]]}`；`xvfb-run -a game-pc --frames 2` exit0（窗口/实时音频降级路径不崩溃）。未切 default-members（仍 game-oracle legacy）；独立只读复核 `v-shell-task5` 首轮 blocked（计划提前宣称通过，已回退勾选并拆分验证项，补强 CLI WAV 非静音/缺值拒绝断言，修复帮助/依赖/layer-ledger proof）；`v-shell-task5-r2` **verdict=pass（无阻断）**：确认 2247 pass、WAV/日志一致、依赖/层账本/门禁均过；剩余非阻塞提示（`--script --headless` 把后项当文件名、contract/runner 与 game-pc WAV/log 重复实现）留 Task6 后续处理。
 
 ## Task 6: 工具/门禁/文档接线（默认切换前）
 

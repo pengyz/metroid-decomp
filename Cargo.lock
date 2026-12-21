@@ -241,6 +241,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-pc"
+version = "0.1.0"
+dependencies = [
+ "game-app",
+ "game-audio-apu",
+ "game-platform",
+ "game-present-nes",
+ "game-shell-pc",
+]
+
+[[package]]
 name = "game-platform"
 version = "0.1.0"
 
