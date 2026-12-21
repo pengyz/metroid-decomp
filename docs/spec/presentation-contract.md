@@ -215,6 +215,11 @@ flowchart LR
 - `world.end_timer`（`int`, `ram_u16le`）：EndTimer 两字节 BCD 原始值，modern 按 `low | high<<8` 输出（`Sim::end_timer()`）；未启动/默认值为高字节 `$FF`、低字节 `0` 的语义投影。
 - `flow.title_routine`（`int`）：TitleRoutine 当前值（含 255 未进标题）；`flow.ending_kind`（`int`）：当前 EndingType（未进入/重启后为 0）；`flow.at_ending`（`bool`）：结局场景标记（`AtEnding != 0`）。modern 分别取 `Sim::title_routine()`/`ending_kind()`/`at_ending() != 0`；`ending_reached{ending_kind}` 与 `password_submitted{accepted}` 事件在 modern 按 `EVENT_ORDER`（`ending_reached` 在前、`password_submitted` 在末）输出。现代观测器同时支持既有 `area_changed{area}`/`room_entered{area,room}` 事件：按上一观测帧的 area/room 差分推导（与 legacy `detect_events` 同条件：room 变化且当前 `flow.mode == game` 才发 `room_entered`），确保 `password-justin` 等场景可被 modern 观测；新的 `GameEvent` 仅承载 Sim 内部事件，差分类事件不进入 `GameEvent`。
 
+### 4.4.4 音频事件（`since: "s6"`）
+
+- `sfx_triggered` 事件在 modern 侧支持：`sfx_used[0..3]` 按 `SQ1/SQ2/TRI` 顺序编码占用字节，输出 `{"channel":1..3}`；条件与 legacy detector 相同——上一观测帧该槽为 0 且当前帧非 0，按 `EVENT_ORDER` 排序；同帧多通道按 channel 升序稳定输出。未声明 `observe_events` 时不派生该事件；本切片不新增 `music_started` 契约事件。
+- Sim 每帧产生 `SoundFrame { writes: Vec<ToneWrite>, sfx_used: [u8;3], music_started: Option<MusicId> }`（语义写流，不含 NES 地址）；`--audio-dump`/`--audio-log` 将该写流逐条映射到平台寄存器写并调用 `AudioSink::frame_boundary()`；audio-log 为 legacy 相同 JSONL 格式（`frame` + `writes` 的 `[地址字符串, 值]` 列表），`writes` 与 `SoundFrame.writes` 逐条一一对应。音乐切换以达到语义单测/WAV 人听验证为准，不扩充观测量。
+
 ### 4.5 事件目录 v1（初始集）
 
 事件 id 与数据字段以 `observation_map.json` 的 `events` 条目为准；v1 必须覆盖以下类别，每类至少登记一条可用事件：
@@ -230,6 +235,7 @@ flowchart LR
 | 流程文本 | `password_submitted` | 密码提交（结果字段） |
 
 事件数据字段须为语义值（布尔/整数/枚举字符串），不得出现 NES 地址或实现内部槽位号。
+- `sfx_triggered` 的 modern 观测语义（触发条件、排序、逐帧写流）见 §4.4.4。
 - `area_changed` 的 data 为 `{"area":"int"}`（语义区域 id，如 Brinstar/Norfair/Kraid/Tourian 对应的语义取值），表示关卡/区域切换（区域语义值变化，含电梯跨区）；`game_mode_changed` 只表示模式切换（标题/游戏/密码/结局等），不得代替关卡切换事件。
 
 ### 4.6 帧号与已知边界

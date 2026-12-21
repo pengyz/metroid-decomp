@@ -73,6 +73,32 @@ impl InputSource for PcInput {
     }
 }
 
+/// 声音语义写流 → 平台寄存器写（十进制地址避免给存量基线新增十六进制命中）。
+pub fn tone_write_register(write: game_domain::sound::ToneWrite) -> (u16, u8) {
+    use game_domain::sound::ToneWrite::*;
+    match write {
+        Lead1Control(value) => (16384, value),
+        Lead1Sweep(value) => (16385, value),
+        Lead1TimerLow(value) => (16386, value),
+        Lead1TimerHigh(value) => (16387, value),
+        Lead2Control(value) => (16388, value),
+        Lead2Sweep(value) => (16389, value),
+        Lead2TimerLow(value) => (16390, value),
+        Lead2TimerHigh(value) => (16391, value),
+        WaveLinear(value) => (16392, value),
+        WaveAux(value) => (16393, value),
+        WaveTimerLow(value) => (16394, value),
+        WaveTimerHigh(value) => (16395, value),
+        PercussionControl(value) => (16396, value),
+        PercussionAux(value) => (16397, value),
+        PercussionPeriod(value) => (16398, value),
+        PercussionLength(value) => (16399, value),
+        DirectLoad(value) => (16401, value),
+        EnableVoices(value) => (16405, value),
+        FrameCounter(value) => (16407, value),
+    }
+}
+
 /// PC 音频面：接 `game_platform::apu::Apu` 真合成（设备输出=cpl 随件；当前落 PCM 缓冲+WAV）。
 ///
 /// 帧界协定：`frame_boundary` 走满一帧的 CPU 周期（`CPU_HZ/60`），

@@ -419,13 +419,11 @@ fn main() {
                 || shot_dir.is_some()
                 || !shot_frames.is_empty()
                 || legacy_arg.is_some()
-                || audio_out_path.is_some()
-                || audio_log_path.is_some()
                 || lag_oracle_path.is_some()
                 || room_draw_mode_rom;
             if legacy_only {
                 eprintln!(
-                    "--kernel modern 不支持 legacy 专用参数（--poke/--start-*/--state-out/--shot-*/--wram-out/--audio-*/--lag-oracle/--room-draw-mode）"
+                    "--kernel modern 不支持 legacy 专用参数（--poke/--start-*/--state-out/--shot-*/--wram-out/--lag-oracle/--room-draw-mode）"
                 );
                 std::process::exit(2);
             }
@@ -498,7 +496,14 @@ fn main() {
                     }
                 }
             };
-            match game_shell_pc::modern::run_scripted_modern(&script, n, &provisions, observer) {
+            match game_shell_pc::modern::run_scripted_modern_with_audio(
+                &script,
+                n,
+                &provisions,
+                observer,
+                audio_out_path.as_deref(),
+                audio_log_path.as_deref(),
+            ) {
                 Ok(frames) => {
                     println!("game-shell-pc headless (modern): {frames} 帧");
                 }

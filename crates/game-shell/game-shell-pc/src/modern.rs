@@ -18,7 +18,7 @@ use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
-use game_platform::PadState;
+use game_platform::{AudioSink, PadState};
 use game_sim::enemies::{
     EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot,
 };
@@ -327,6 +327,7 @@ pub(super) fn supported_event(event: &str) -> bool {
             | "player_died"
             | "enemy_killed"
             | "item_collected"
+            | "sfx_triggered"
     )
 }
 
@@ -338,6 +339,7 @@ pub struct ModernObserver {
     palette: Option<game_present_nes::present::RoomPalette>,
     prev_area: Option<u8>,
     prev_room: Option<u8>,
+    prev_sfx_used: Option<[u8; 3]>,
 }
 
 impl ModernObserver {
@@ -386,6 +388,7 @@ impl ModernObserver {
             palette: None,
             prev_area: None,
             prev_room: None,
+            prev_sfx_used: None,
         })
     }
 
@@ -407,6 +410,8 @@ impl ModernObserver {
             room,
             mode_name(sim.mode()),
         ));
+        let sfx_used = sim.sfx_used();
+        pairs.extend(derived_sfx_events(&self.spec, self.prev_sfx_used, sfx_used));
         pairs.sort_by_key(|(rank, _)| *rank);
         let event_lines: Vec<String> = pairs.into_iter().map(|(_, line)| line).collect();
         writeln!(
@@ -418,6 +423,7 @@ impl ModernObserver {
         )?;
         self.prev_area = Some(area);
         self.prev_room = Some(room);
+        self.prev_sfx_used = Some(sfx_used);
         if let Some(dir) = &self.shots_dir {
             if self.spec.checkpoints.contains(&frame) {
                 use game_present::Renderer;
@@ -630,6 +636,34 @@ fn derived_events(
     out
 }
 
+/// `sfx_used[0..3]` 的 0→非 0 差分（与 legacy 检测器同条件；channel 1..3）。
+fn derived_sfx_events(
+    spec: &ScenarioSpec,
+    prev: Option<[u8; 3]>,
+    cur: [u8; 3],
+) -> Vec<(usize, String)> {
+    let declared = spec.observe_events.iter().any(|e| e == "sfx_triggered");
+    if !declared {
+        return Vec::new();
+    }
+    let Some(prev) = prev else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for channel in 0..3 {
+        if prev[channel] == 0 && cur[channel] != 0 {
+            out.push((
+                event_rank("sfx_triggered"),
+                format!(
+                    "{{\"data\":{{\"channel\":{}}},\"type\":\"sfx_triggered\"}}",
+                    channel + 1
+                ),
+            ));
+        }
+    }
+    out
+}
+
 /// 在本地帧 `local_frame` 的 `tick` 之前应用该帧的 `provisions`（声明顺序；
 /// 同帧多条互不干扰；`player` 尚未创建时显式报错）。
 pub fn apply_provisions(
@@ -716,7 +750,20 @@ pub fn run_scripted_modern(
     script: &Script,
     frames: u64,
     provisions: &[Provision],
+    observer: Option<ModernObserver>,
+) -> io::Result<u64> {
+    run_scripted_modern_with_audio(script, frames, provisions, observer, None, None)
+}
+
+/// 带离线音频导出的 modern 脚本运行：每帧把 `SoundFrame` 写流映射到平台寄存器，
+/// 走同一 `PcAudio` 合成路径，并按 legacy 同格式写 `--audio-log` 逐帧写流。
+pub fn run_scripted_modern_with_audio(
+    script: &Script,
+    frames: u64,
+    provisions: &[Provision],
     mut observer: Option<ModernObserver>,
+    audio_out: Option<&Path>,
+    audio_log: Option<&Path>,
 ) -> io::Result<u64> {
     let mut sim = Sim::new().ok_or_else(|| {
         io::Error::new(
@@ -724,6 +771,15 @@ pub fn run_scripted_modern(
             "modern Sim 初始化失败（起始房间内容/资产包未就绪）",
         )
     })?;
+    let mut audio = if audio_out.is_some() || audio_log.is_some() {
+        Some(crate::PcAudio::default())
+    } else {
+        None
+    };
+    let mut audio_log_sink: Option<BufWriter<File>> = match audio_log {
+        Some(path) => Some(BufWriter::new(File::create(path)?)),
+        None => None,
+    };
     for frame in 1..=frames {
         let sched_frame = u32::try_from(frame)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
@@ -734,9 +790,38 @@ pub fn run_scripted_modern(
         if let Some(obs) = observer.as_mut() {
             obs.observe(&sim, &events, sched_frame)?;
         }
+        let sound = sim.take_sound_frame().unwrap_or_default();
+        if let Some(audio) = audio.as_mut() {
+            let mut pairs = Vec::with_capacity(sound.writes.len());
+            for write in &sound.writes {
+                pairs.push(crate::tone_write_register(*write));
+            }
+            for (addr, value) in &pairs {
+                audio.write_reg(*addr, *value);
+            }
+            audio.frame_boundary();
+            if let Some(sink) = audio_log_sink.as_mut() {
+                let writes: Vec<String> = pairs
+                    .iter()
+                    .map(|(addr, value)| format!("[\"{addr:#06X}\",{value}]"))
+                    .collect();
+                writeln!(
+                    sink,
+                    "{{\"frame\":{frame},\"writes\":[{}]}}",
+                    writes.join(",")
+                )?;
+            }
+        }
     }
     if let Some(obs) = observer {
         obs.finish()?;
+    }
+    if let Some(mut sink) = audio_log_sink {
+        sink.flush()?;
+    }
+    if let (Some(path), Some(mut audio)) = (audio_out, audio) {
+        let pcm = audio.take_pcm();
+        crate::PcAudio::write_wav(path, &pcm)?;
     }
     Ok(frames)
 }
@@ -2584,4 +2669,70 @@ mod tests {
             assert_eq!((scene_sprite.x, scene_sprite.y), (expected.x, expected.y));
         }
     }
+    #[test]
+    fn modern_supports_sfx_triggered_event() {
+        assert!(supported_event("sfx_triggered"));
+        let spec = spec_for_s2_probe(&[], &["sfx_triggered"], vec![]);
+        let derived = derived_sfx_events(&spec, Some([0, 0, 0]), [1, 0, 2]);
+        assert_eq!(derived.len(), 2);
+        assert!(derived[0].1.contains("\"channel\":1"), "{}", derived[0].1);
+        assert!(derived[1].1.contains("\"channel\":3"), "{}", derived[1].1);
+        assert!(derived_sfx_events(&spec, Some([1, 0, 0]), [1, 0, 0]).is_empty());
+        let hidden = spec_for_s2_probe(&[], &[], vec![]);
+        assert!(derived_sfx_events(&hidden, Some([0; 3]), [1, 0, 0]).is_empty());
+    }
+
+    #[test]
+    fn tone_write_mapping_covers_semantic_writes() {
+        use game_domain::sound::ToneWrite as W;
+        assert_eq!(crate::tone_write_register(W::Lead1Control(5)), (16384, 5));
+        assert_eq!(crate::tone_write_register(W::Lead1Sweep(6)), (16385, 6));
+        assert_eq!(crate::tone_write_register(W::Lead1TimerLow(7)), (16386, 7));
+        assert_eq!(crate::tone_write_register(W::Lead1TimerHigh(8)), (16387, 8));
+        assert_eq!(crate::tone_write_register(W::Lead2Control(9)), (16388, 9));
+        assert_eq!(crate::tone_write_register(W::Lead2Sweep(10)), (16389, 10));
+        assert_eq!(crate::tone_write_register(W::Lead2TimerLow(11)), (16390, 11));
+        assert_eq!(crate::tone_write_register(W::Lead2TimerHigh(12)), (16391, 12));
+        assert_eq!(crate::tone_write_register(W::WaveLinear(13)), (16392, 13));
+        assert_eq!(crate::tone_write_register(W::WaveAux(14)), (16393, 14));
+        assert_eq!(crate::tone_write_register(W::WaveTimerLow(15)), (16394, 15));
+        assert_eq!(crate::tone_write_register(W::WaveTimerHigh(16)), (16395, 16));
+        assert_eq!(crate::tone_write_register(W::PercussionControl(17)), (16396, 17));
+        assert_eq!(crate::tone_write_register(W::PercussionAux(18)), (16397, 18));
+        assert_eq!(crate::tone_write_register(W::PercussionPeriod(19)), (16398, 19));
+        assert_eq!(crate::tone_write_register(W::PercussionLength(20)), (16399, 20));
+        assert_eq!(crate::tone_write_register(W::DirectLoad(21)), (16401, 21));
+        assert_eq!(crate::tone_write_register(W::EnableVoices(22)), (16405, 22));
+        assert_eq!(crate::tone_write_register(W::FrameCounter(192)), (16407, 192));
+    }
+
+    #[test]
+    fn modern_audio_export_writes_wav_and_log() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let stem = format!("modern-audio-{}", std::process::id());
+        let wav = std::env::temp_dir().join(format!("{stem}.wav"));
+        let log = std::env::temp_dir().join(format!("{stem}.jsonl"));
+        let _ = std::fs::remove_file(&wav);
+        let _ = std::fs::remove_file(&log);
+        let script = Script::parse("310-310 START\n350-350 START").unwrap();
+        run_scripted_modern_with_audio(
+            &script,
+            3,
+            &[],
+            None,
+            Some(&wav),
+            Some(&log),
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}");
+        assert!(std::fs::metadata(&wav).unwrap().len() > 44);
+        let _ = std::fs::remove_file(&wav);
+        let _ = std::fs::remove_file(&log);
+    }
+
 }

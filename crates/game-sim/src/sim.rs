@@ -31,6 +31,7 @@ use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
 use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
+use crate::sound::{SoundEngine, SoundFrame, SoundRequest};
 use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::tourian::{
     TourianContext, TourianSystem, END_TIMER_INACTIVE_HIGH, MOTHER_BRAIN_CONTACT_DAMAGE, TOURIAN_AREA,
@@ -170,6 +171,10 @@ pub struct Sim {
     ending: Option<EndingState>,
     /// 本帧 Tourian 玻璃命中请求（`$98` 导弹；几何 C-04 未反解，保留给 TileBlast 消费者）。
     last_tourian_glass_hits: Vec<Position>,
+    /// 声音引擎（每 tick 末尾推进一次，输出语义写流）。
+    sound: SoundEngine,
+    /// 最近一帧声音输出。
+    sound_frame: Option<SoundFrame>,
 }
 
 impl Sim {
@@ -281,6 +286,8 @@ impl Sim {
             pending_ending_switch: false,
             ending: None,
             last_tourian_glass_hits: Vec::new(),
+            sound: SoundEngine::new(),
+            sound_frame: None,
         })
     }
 
@@ -613,8 +620,44 @@ impl Sim {
         u16::from_le_bytes([self.tourian.end_timer_low, self.tourian.end_timer_high])
     }
 
+    /// 最近一帧声音输出（尚未 tick 时为 `None`）。
+    pub fn sound_frame(&self) -> Option<&SoundFrame> {
+        self.sound_frame.as_ref()
+    }
+
+    /// 取走最近一帧声音输出。
+    pub fn take_sound_frame(&mut self) -> Option<SoundFrame> {
+        self.sound_frame.take()
+    }
+
+    /// 最近一帧三路音效占用（Lead1/Lead2/Wave）。
+    pub fn sfx_used(&self) -> [u8; 3] {
+        self.sound_frame
+            .as_ref()
+            .map(|frame| frame.sfx_used)
+            .unwrap_or([0; 3])
+    }
+
+    /// 向声音引擎提交语义请求（Task4 接线；玩法/流程触发由 Task5/6 接入）。
+    pub fn submit_sound(&mut self, request: SoundRequest) {
+        self.sound.submit(request);
+    }
+
+    /// 清空声音引擎与最近一帧输出（新游戏/密码恢复/模式切换）。
+    fn reset_sound(&mut self) {
+        self.sound = SoundEngine::new();
+        self.sound_frame = None;
+    }
+
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
+        let events = self.tick_world(input);
+        let frame = self.sound.tick(self.tick_count as u8);
+        self.sound_frame = Some(frame);
+        events
+    }
+
+    fn tick_world(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let held = input.held;
         let mut events = Vec::new();
         let frame_item_history_before = self.item_history.len();
@@ -632,6 +675,7 @@ impl Sim {
             self.mode = Mode::Title;
             self.player = None;
             self.paused = false;
+            self.reset_sound();
             push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Title });
         }
         // 结局电梯锁定后的 BankSwitch 拍：旧核心 `$8F` 电梯只设 TitleRoutine=$1D/AtEnding++，
@@ -639,6 +683,7 @@ impl Sim {
         if self.mode == Mode::Game && self.pending_ending_switch {
             self.pending_ending_switch = false;
             self.mode = Mode::Ending;
+            self.reset_sound();
             self.prev_title_routine = self.flow.routine();
             push_event(
                 &mut events,
@@ -1568,10 +1613,12 @@ impl Sim {
         self.ending = None;
         self.reload_tourian_for_room();
         self.prev_title_routine = self.flow.routine();
+        self.reset_sound();
     }
 
     /// 密码恢复：把区域/房间/道具历史/进度/雕像项载入（玩家对象在进入过渡结束时创建）。
     fn apply_password_world_restore(&mut self, restore: &PasswordRestore) {
+        self.reset_sound();
         let area_idx = restore.area_index();
         self.wait_timer = None;
         self.paused = false;
@@ -4326,6 +4373,33 @@ mod tests {
         assert!(sim.bridge_spawned());
         assert_eq!(sim.mother_brain_status(), 10);
         assert_eq!(sim.end_timer(), 4660);
+    }
+
+    #[test]
+    fn task4_sound_engine_ticks_each_frame_and_resets() {
+        let mut sim = require_sim();
+        let none = InputFrame {
+            held: Buttons::none(),
+            player2: Buttons::none(),
+        };
+        assert!(sim.sound_frame().is_none());
+        let _ = sim.tick(&none);
+        let first = sim.sound_frame().expect("每帧应有 SoundFrame").clone();
+        assert_eq!(
+            first.writes.first(),
+            Some(&game_domain::sound::ToneWrite::FrameCounter(192))
+        );
+        assert!(sim.take_sound_frame().is_some());
+        assert!(sim.sound_frame().is_none());
+        sim.submit_sound(game_domain::sound::SoundRequest::SfxInit {
+            channel: game_domain::sound::SfxChannel::Lead1,
+            id: game_domain::sound::SfxId::SamusJump,
+        });
+        let _ = sim.tick(&none);
+        assert_eq!(sim.sfx_used(), [1, 0, 0]);
+        sim.reset_new_game_world();
+        assert!(sim.sound_frame().is_none());
+        assert_eq!(sim.sfx_used(), [0, 0, 0]);
     }
 
     #[test]

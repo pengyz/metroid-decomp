@@ -89,15 +89,16 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 `crates/game-shell/game-shell-pc/src/{main.rs,modern.rs,contract.rs,lib.rs,script.rs}`、
 `docs/spec/presentation-contract.md`（新增 §4.4.4 音效事件语义，并同步 §4.5 事件目录引用，不改历史）。
 
-- [ ] 先写失败测试：Sim 每帧末尾 tick 一次 SoundEngine、`sound_frame()`/`sfx_used()` 访问器、reset/密码恢复清声音；
+- [x] 先写失败测试：Sim 每帧末尾 tick 一次 SoundEngine、`sound_frame()`/`sfx_used()` 访问器、reset/密码恢复清声音；
   modern observer 在 `sfx_used[0..3]` 0→非0 时输出 `sfx_triggered{channel}`（1..3，与 oracle 同条件/同 EVENT_ORDER）。
-- [ ] `Sim` 加 `sound: SoundEngine` 字段与 `sound_frame()`/`take_sound_frame()`/`sfx_used()`（`SQ1/SQ2/TRI` 三槽）；
+- [x] `Sim` 加 `sound: SoundEngine` 字段与 `sound_frame()`/`take_sound_frame()`/`sfx_used()`（`SQ1/SQ2/TRI` 三槽）；
   tick 接入点与确定性测试；modern `supported_event("sfx_triggered")` + 观测器差分（0→非0 输出 channel 1..3，EVENT_ORDER 不变）；
   平台壳把 `SoundFrame` 的 `ToneWrite` 映射为寄存器写并送 `AudioSink`；**修改 `main.rs` 的 modern `legacy_only` 守卫，
   放开/接通 `--audio-dump` 与 `--audio-log` 到 `modern.rs::run_scripted_modern`**，并加 CLI 测试证明 `--kernel modern --audio-dump`
   与 `--audio-log` 可用、`--audio-log` 写流与 `SoundFrame` 逐条一致。
-- [ ] `cargo test -p game-sim --lib`、`cargo test -p game-shell-pc`、`cargo build --release -p game-shell-pc`；
+- [x] `cargo test -p game-sim --lib`、`cargo test -p game-shell-pc`、`cargo build --release -p game-shell-pc`；
   `python3 tools/contract/run.py check`；独立 `v-stage6-task4` pass → 提交 `feat(core,platform): 阶段2 S6 Task4 Sim 音频接线与 sfx_triggered`。
+  - 验证（2026-12-21）：`cargo test --workspace --locked` 2171 passed/0 failed/1 ignored（`-p game-sim --lib` 503，game-shell-pc lib 60 + 集成测试 1）；`baseline update rust_test_count` 2166→2170→2171 留痕；`cargo build --release -p game-shell-pc` 成功；`tools/contract/run.py check` 40 字段/15 事件/34 场景/0 容差通过；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 baseline=684 未涨）；`v-stage6-task4` verdict=pass（非阻断：CLI 集成测试纳入提交、sound.tick 自增后 tick_count 参数留待 Task5/6 确认、reset_sound 重建引擎不发 silence 写流、modern 测试尾格式）。
 
 ### Task 5: 游戏玩法 SFX 触发点全量接入
 
