@@ -260,31 +260,29 @@ def test_expand_schedule_pads_two_player_from_inputlog(tmp_path):
     assert sr.expand_schedule(plan) == joy1
 
 
-def test_sched_text_joy2_lines_only_when_present():
-    """无 2P 的用例 .sched 字节不变（锚不漂移）；有 2P 才落 joy2 行。"""
+def test_sched_text_joy2_and_cmd_lines_only_when_present():
+    """无 2P/无命令的用例 .sched 字节不变（锚不漂移）；有才落行。"""
     base = l4.schedule_text("n", 5, {1: 0x41}, [(5, "cap")])
-    assert "joy2" not in base
+    assert "joy2" not in base and "cmd " not in base
     with2 = l4.schedule_text("n", 5, {1: 0x41}, [(5, "cap")], joy2={2: 0x88})
     assert "joy2 2 88" in with2
     assert with2.replace("joy2 2 88\n", "") == base
+    withcmd = l4.schedule_text("n", 5, {1: 0x41}, [(5, "cap")], commands={1: 1})
+    assert "cmd 1 01" in withcmd
+    assert withcmd.replace("cmd 1 01\n", "") == base
 
 
-def test_expand_schedule_consumes_movie_reset_frame(tmp_path):
-    """复位帧消费（#111）但**帧号不前移**（#301 更正）：inputlog 第 k 个数据行 = 第 k 帧。
-
-    FCEUX 播片 1 基帧号：复位行（cmd bit0/bit1）只做复位、不产生按键，但它占的是
-    **同号帧**；后续行不得整体 +1。A 级证据：FCEUX `$14[f]` == Rust `$14[f+1]`（旧
-    实现下 28..1200 0 mismatch）→ docs/findings/input-frame-align.md。
-    """
+def test_expand_commands_and_buttons_on_reset_frame(tmp_path):
+    """inputlog 第 k 行 = 第 k 帧：cmd 单独展开；含 cmd 帧的按键不被丢弃。"""
     log = tmp_path / "m.inputlog"
-    log.write_text("# frames 4\n00 00 01\n41 00 00\n42 00 00\n00 00 00\n",
+    log.write_text("# frames 4\n41 00 01\n00 00 00\n42 88 02\n00 00 00\n",
                    encoding="utf-8", newline="\n")
     plan = synth_plan(presses=[])
     plan["input_log"] = str(log)
     joy1, joy2 = sr.expand_pads(plan)
-    # 帧1 是复位帧（不产生按键）；原帧2/3 仍在帧2/3（不再 +1）
-    assert joy1 == {2: 0x41, 3: 0x42}, joy1
-    assert joy2 == {}, joy2
+    assert joy1 == {1: 0x41, 3: 0x42}, joy1
+    assert joy2 == {3: 0x88}, joy2
+    assert sr.expand_commands(plan) == {1: 1, 3: 2}
     # 无 cmd 的录像不受影响（锚不漂移）
     log2 = tmp_path / "m2.inputlog"
     log2.write_text("# frames 3\n41 00 00\n42 00 00\n00 00 00\n",
@@ -292,6 +290,7 @@ def test_expand_schedule_consumes_movie_reset_frame(tmp_path):
     plan2 = synth_plan(presses=[])
     plan2["input_log"] = str(log2)
     assert sr.expand_pads(plan2)[0] == {1: 0x41, 2: 0x42}
+    assert sr.expand_commands(plan2) == {}
 
 
 def test_expand_schedule_inputlog_line_k_is_frame_k(tmp_path):

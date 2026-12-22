@@ -41,8 +41,13 @@ use crate::world::WorldState;
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
 const GAME_ENTERING_TICKS: u32 = 10;
-/// 玩家就绪后的开场控制锁 tick 数（f362..=f801，共 440 tick）。
-const INTRO_LOCK_TICKS: u32 = 440;
+/// 开场控制锁的计时器节拍：原版 `Timer3` 每 10 帧减 1（初始 44 单位）。
+const INTRO_TIMER_PRESCALER: u32 = 10;
+/// 开场控制锁的固定尾数（`44 × 10 - 8`：Timer3 归零拍仍属 SamusIntro，
+/// 下一帧才进入 GameEngine；8 来自玩家就绪拍 `TimerDelay` 的基准相位）。
+const INTRO_LOCK_BASE_TICKS: u32 = 432;
+/// 玩家就绪帧到 `TimerDelay` 相位的偏移（就绪帧 + 6 对 10 取模）。
+const INTRO_READY_PHASE_OFFSET: u32 = 6;
 /// 载房工作量模型使用的 RoomRAM 数据页基址（旧两页对已校准房间结果一致）。
 const ROOM_LOAD_DATA_BASE: u16 = 24576;
 
@@ -78,31 +83,25 @@ pub enum MainStage {
     PrepareGameOver,
 }
 
-/// WaitTimer 状态：`frames_remaining` 以 Timer3 单位计数（每 10 帧减 1）。
+/// WaitTimer 状态：`frames_remaining` 以 Timer3 单位计数。
+///
+/// 旧版 `Timer3` 不是本状态机私有的 10 帧预分频，而由全局 `TimerDelay` 每
+/// 10 帧重载时统一递减（`UpdateTimer`）；因此 `advance` 接收本帧是否发生
+/// `Timer3` 递减，不保存局部相位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WaitTimerState {
     pub frames_remaining: u8,
     pub next: MainStage,
-    timer3_delay: u8,
 }
 
 impl WaitTimerState {
     pub fn new(frames_remaining: u8, next: MainStage) -> Self {
-        Self {
-            frames_remaining,
-            next,
-            timer3_delay: 10,
-        }
+        Self { frames_remaining, next }
     }
 
-    /// 推进 1 帧；返回本次是否完成等待（`Timer3` 归零）。
-    fn advance(&mut self) -> bool {
-        if self.timer3_delay > 1 {
-            self.timer3_delay -= 1;
-            return false;
-        }
-        self.timer3_delay = 10;
-        if self.frames_remaining > 0 {
+    /// 推进 1 帧；仅在全局 `Timer3` 递减帧扣减计时单位，返回是否完成。
+    fn advance(&mut self, timer3_decrement: bool) -> bool {
+        if timer3_decrement && self.frames_remaining > 0 {
             self.frames_remaining -= 1;
         }
         self.frames_remaining == 0
@@ -146,7 +145,15 @@ pub struct Sim {
     decoder: InputDecoder,
     prev_held: Buttons,
     tick_count: u32,
+    /// 全局 `TimerDelay($29)` 相位（0..=9）；旧 `UpdateTimer` 每帧递减，归零
+    /// 时重载 9 并同拍递减 `Timer3/2/1`。仅 Game 正常迭代推进（载房冻结窗跳过）。
+    timer_delay: u8,
     enemy_frame_count: u8,
+    /// 上电/软复位后的 boot 等待帧：旧主循环尚未开始迭代，FrameCount 保持 0xFF。
+    enemy_clock_boot_frames: u8,
+    /// 本 tick 旧主循环未完成一次迭代（boot 等待 / GameInit 等待 / 载房冻结窗），
+    /// 末尾不递增 FrameCount。
+    hold_enemy_frame_increment: bool,
     room_load_window: Option<RoomLoadWindow>,
     /// MotherBrainStatus 语义值（旧 `$0098`；S5 Task5 填充，Task3 仅消费 ==`$0A` 分支）。
     mother_brain_status: u8,
@@ -320,7 +327,12 @@ impl Sim {
             decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
             tick_count: 0,
-            enemy_frame_count: 0,
+            timer_delay: 0,
+            // 旧 RAM 上电/复位后 FrameCount 初值为 0xFF；boot 初始化完成后
+            // 主循环首次迭代末尾才 INC 为 0（FCEUX f1..f16 保持 0xFF，f17 起递增）。
+            enemy_frame_count: 255,
+            enemy_clock_boot_frames: 16,
+            hold_enemy_frame_increment: false,
             room_load_window: None,
             mother_brain_status: 0,
             end_timer_high_byte: 255,
@@ -630,6 +642,18 @@ impl Sim {
         self.tick_count
     }
 
+    /// 软复位：回到开机标题初始语义状态（清空会话态，不保留密码恢复进度）。
+    ///
+    /// 等价于旧 `InitializeAfterReset` 之后的新会话；输入回放的 cmd bit0 使用它。
+    pub fn reset_soft(&mut self) {
+        *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
+    }
+
+    /// 硬复位（上电）：完整重建开机初始语义状态。
+    pub fn reset_power_on(&mut self) {
+        *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
+    }
+
     /// 当前 WaitTimer（只读）。
     pub fn wait_timer(&self) -> Option<WaitTimerState> {
         self.wait_timer
@@ -772,9 +796,33 @@ impl Sim {
         self.pending_samus_hits.clear();
     }
 
+    /// 旧 `UpdateTimer` 的 `TimerDelay` 步进；返回本帧是否发生 `Timer3` 递减。
+    fn advance_timer_delay(&mut self) -> bool {
+        if self.timer_delay == 0 {
+            self.timer_delay = 9;
+            true
+        } else {
+            self.timer_delay -= 1;
+            false
+        }
+    }
+
+    /// 当前敌方帧计数（与旧主循环 FrameCount 同语义的只读投影）。
+    pub fn enemy_frame_count(&self) -> u8 {
+        self.enemy_frame_count
+    }
+
+    /// 当前确定性随机数状态（只读；用于契约/测试观测）。
+    pub fn random_state(&self) -> (u8, u8) {
+        (self.rng.random_number_1, self.rng.random_number_2)
+    }
+
     /// 推进一个 tick，返回本 tick 产生的事件（产生顺序由规格 §4.6 固定）。
     pub fn tick(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let events = self.tick_world(input);
+        if !self.hold_enemy_frame_increment {
+            self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
+        }
         self.sound.beam_flags = self.weapons.has_beam_sfx;
         let frame = self.sound.tick(self.tick_count as u8);
         self.last_sfx_used = frame.sfx_used;
@@ -797,6 +845,24 @@ impl Sim {
         let mut game_engine_updated = false;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
+        self.hold_enemy_frame_increment = false;
+        // 旧主循环顶部 `RandomNumbers`（07:C000）在迭代逻辑之前步进；未完成迭代
+        // （boot/GameInit 等待/载房冻结）三条路径均跳过。FrameCount 仍在迭代末尾递增。
+        let iteration_hold = self.enemy_clock_boot_frames > 0
+            || self.pending_mode_switch
+            || (self.mode == Mode::Game
+                && (self.room_load_window.is_some() || self.entering_remaining > 1));
+        if iteration_hold {
+            self.hold_enemy_frame_increment = true;
+        } else {
+            self.rng.step();
+        }
+        if self.enemy_clock_boot_frames > 0 {
+            // FCEUX 实测 f1..f16 主循环尚未开始迭代：FrameCount 始终为 0xFF，
+            // 直到 f17 首次迭代末尾 INC 为 0。
+            self.enemy_clock_boot_frames -= 1;
+            self.hold_enemy_frame_increment = true;
+        }
         // BankSwitch 帧：GoPassword/GameOver 排队后从 Game 切入标题轴。
         // GoPassword 的 `$19` 投影已在 GoPassword 拍建立；GameOver 的 `$1C` 投影
         // 已在 PrepareGameOver 拍建立，本拍标题轴执行相应例程。
@@ -826,6 +892,8 @@ impl Sim {
         // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家，
         // 最后一拍完成邻房加载并兑现挂起的水平像素。
         if self.mode == Mode::Game && self.room_load_window.is_some() {
+            // 载房冻结窗对应旧主循环让出（iter_bogged）的帧，FrameCount 不推进。
+            self.hold_enemy_frame_increment = true;
             if self
                 .room_load_window
                 .as_ref()
@@ -900,19 +968,20 @@ impl Sim {
             self.tick_count += 1;
             return events;
         }
-        // 原版主循环每完成一次迭代才 inc FrameCount；载房冻结窗对应 CPU 停在
-        // PPU/滚动重活中、主循环未迭代的帧，因此敌方时钟不推进（与 RNG 同相位）。
-        self.enemy_frame_count = self.enemy_frame_count.wrapping_add(1);
+        // 原版主循环每完成一次迭代才 inc FrameCount；他在本 tick 的世界/敌方逻辑
+        // 结束之后（07:C0C5），所以 AI 读到的仍是上一拍末的 FrameCount，递增统一放到
+        // `Sim::tick` 外壳里；boot/GameInit/载房冻结等未完成迭代的帧不递增。
         if self.mode == Mode::Ending && !self.pending_mode_switch {
             // EndGame：世界/敌人/武器/碰撞全部停更；仅 EndGame 状态机推进，
             // 并保留 FrameCount 递增、Timer3 语义与 RNG 步进。
             self.tick_ending(&intent, &mut events);
-            self.rng.step();
             self.prev_held = held;
             self.tick_count += 1;
             return events;
         }
+        let mut timer3_decrement = false;
         if self.mode == Mode::Game {
+            timer3_decrement = self.advance_timer_delay();
             self.sync_player_story_invulnerability();
             if self.pending_prepare_game_over {
                 // PrepareGameOver 例程拍：只设置 TitleRoutine=$1C 与 BankSwitchPending，
@@ -934,7 +1003,7 @@ impl Sim {
                 return events;
             }
             if let Some(mut timer) = self.wait_timer.take() {
-                let finished = timer.advance();
+                let finished = timer.advance(timer3_decrement);
                 if finished {
                     if timer.next == MainStage::PrepareGameOver {
                         // WaitTimer 到期只写 MainRoutine=PrepareGameOver；下一拍执行 Setup。
@@ -1055,6 +1124,8 @@ impl Sim {
             self.mode = Mode::Game;
             self.player = None;
             self.entering_remaining = GAME_ENTERING_TICKS;
+            // FCEUX f19 切入 Game 的这拍主循环尚未完成（GameInit 等待），FrameCount 不增。
+            self.hold_enemy_frame_increment = true;
             // 新游戏从标题开始：清空上一局的道具历史/进度/拾取槽/小 Boss 延时语义。
             // 密码恢复路径已在 apply_password_world_restore 建立对应状态，不在此清空。
             if self.restored_player.is_none() {
@@ -1130,6 +1201,10 @@ impl Sim {
             // ③ 进入房间过渡（f352..=f361 递减 10 次），随后在 f362 建玩家并启动
             //    开场控制锁（f362..=f801），f802 起才 tick 玩家。
             if self.entering_remaining > 0 {
+                if self.entering_remaining > 1 {
+                    // f20..f28：GameInit/RoomFadeIn 等待拍，旧主循环未完成一次迭代。
+                    self.hold_enemy_frame_increment = true;
+                }
                 if self.entering_remaining == GAME_ENTERING_TICKS {
                     // f352 切到 Game 后 RAM 清零：契约 `player_damaged` 检测器把
                     // 65535→0 记为一次受伤（角色尚未创建）。
@@ -1170,7 +1245,15 @@ impl Sim {
                 // PipeBugHoles.1.y 当作 PipeBugHoles.3.status 写 $FF；见
                 // prg7_engine.asm:1989）：Stage A 保真保留。
                 self.enemies.pipe_bug_holes[1].y = 255;
-                self.intro_lock_remaining = INTRO_LOCK_TICKS;
+                // 旧 `Timer3=44` 由全局 10 帧预分频 `TimerDelay` 驱动；相位取决于
+                // 玩家就绪帧。FCEUX 实测就绪帧 f 的 `TimerDelay` 恒满足
+                // `(f + 6) mod 10`（标准 START f362→8→440 tick 锁；100% TAS
+                // START f9/f18→f30→6→438 tick 锁）。就绪本拍已过 `UpdateTimer`，
+                // 锁从下一拍递减，故剩余 tick 数 = 432 + timer_delay。
+                let ready_frame = self.tick_count + 1;
+                let timer_delay = (ready_frame + INTRO_READY_PHASE_OFFSET) % INTRO_TIMER_PRESCALER;
+                self.timer_delay = timer_delay as u8;
+                self.intro_lock_remaining = INTRO_LOCK_BASE_TICKS + timer_delay;
                 // 旧 `SamusInit` 写 SFXMultiInit |= 128：开场曲（MusicId::FadeIn）。
                 self.submit_music(MusicId::FadeIn);
             }
@@ -1626,7 +1709,6 @@ impl Sim {
             self.submit_sound(SoundRequest::Silence(true));
         }
         // ④ 记录本 tick 按住集合供下一 tick 检测按下沿，并累计 tick。
-        self.rng.step();
         self.prev_held = held;
         self.tick_count += 1;
         events
@@ -1718,9 +1800,9 @@ impl Sim {
         self.prev_title_routine = routine;
     }
 
-    /// 冻结帧尾部：只推进 RNG / 输入历史 / 总 tick 数（FrameCount），不推进世界。
+    /// 冻结帧尾部：只推进输入历史 / 总 tick 数（FrameCount），不推进世界；
+    /// RNG 与 FrameCount 的“主循环迭代完成”递增统一放在 [`Sim::tick`] 外壳。
     fn finish_frozen_tick(&mut self, held: Buttons) {
-        self.rng.step();
         self.prev_held = held;
         self.tick_count += 1;
     }
@@ -1858,6 +1940,7 @@ impl Sim {
         self.weapons = WeaponSystem::new();
         self.applied_weapon_destroyed = 0;
         self.room_load_window = None;
+        self.timer_delay = 0;
         self.wait_timer = None;
         self.paused = false;
         self.pending_go_password = false;
@@ -1879,6 +1962,7 @@ impl Sim {
     fn apply_password_world_restore(&mut self, restore: &PasswordRestore) {
         self.reset_sound();
         let area_idx = restore.area_index();
+        self.timer_delay = 0;
         self.wait_timer = None;
         self.paused = false;
         self.pending_go_password = false;
@@ -3086,6 +3170,40 @@ mod tests {
     }
 
     #[test]
+    fn intro_lock_timer_phase_matches_early_start_route() {
+        // 100% TAS 路线：f9/f18 START、f420 起左；玩家 f30 就绪，TimerDelay 相位=6，
+        // 锁 438 tick（FCEUX f468 Running、f469 位移）。标准 f362 就绪相位=8 → 440 tick。
+        let mut sim = require_sim();
+        let mut created = None;
+        for tick in 1..=470u32 {
+            let mut held = Buttons::none();
+            if tick == 9 || tick == 18 {
+                held.start = true;
+            }
+            if tick >= 420 {
+                held.left = true;
+            }
+            let _ = tick_with(&mut sim, held);
+            if sim.player().is_some() && created.is_none() {
+                created = Some(tick);
+            }
+            if tick == 467 {
+                let player = sim.player().expect("玩家已就绪");
+                assert_eq!(player.position.x, 128);
+                assert!(player.action != PlayerAction::Running);
+            } else if tick == 468 {
+                let player = sim.player().expect("玩家已就绪");
+                assert_eq!(player.position.x, 128);
+                assert_eq!(player.action, PlayerAction::Running);
+            } else if tick == 469 {
+                let player = sim.player().expect("玩家已就绪");
+                assert_eq!(player.position.x, 127);
+            }
+        }
+        assert_eq!(created, Some(30));
+    }
+
+    #[test]
     fn jump_and_shoot_events_fire_at_tick_900_and_950() {
         let mut sim = require_sim();
         let mut events_at: Vec<(u32, Vec<GameEvent>)> = Vec::new();
@@ -3722,6 +3840,11 @@ mod tests {
     fn task7_rng_steps_on_normal_ticks_and_not_in_room_load_window() {
         let mut sim = require_sim();
         let mut expected = RngState::new();
+        for _ in 0..16 {
+            let _ = tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.rng.random_number_1, expected.random_number_1);
+            assert_eq!(sim.rng.random_number_2, expected.random_number_2);
+        }
         expected.step();
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.rng.random_number_1, expected.random_number_1);
@@ -3887,7 +4010,8 @@ mod tests {
         for tick in 1..=801u32 {
             let _ = tick_with(&mut sim, case_001_held(tick));
         }
-        sim.rng.random_number_1 = 5;
+        // RandomNumbers 在本 tick 开头步进（+25）；预置 236 使本 tick 使用 5。
+        sim.rng.random_number_1 = 236;
         let slot = &mut sim.enemies.enemies[4];
         slot.status = 2;
         slot.delay = 0;
@@ -4316,6 +4440,7 @@ mod tests {
         sim.entering_remaining = 0;
         sim.intro_lock_remaining = 0;
         sim.room_load_window = None;
+        sim.enemy_clock_boot_frames = 0;
         sim.player = Some(Player::new_ready());
         let before = (sim.rng.random_number_1, sim.rng.random_number_2);
 
@@ -4352,12 +4477,17 @@ mod tests {
     }
 
     #[test]
-    fn task3_delay_flags_start_single_240_frame_wait_timer_and_freeze_world() {
+    fn task3_delay_flags_start_wait_timer_and_freeze_world() {
         let mut sim = ready_game_sim();
+        // 旧 UpdateTimer：Timer3 在全局 TimerDelay 归零重载（0→9）的拍递减。
+        // 本测试直接设定起始相位为 7，使 WaitTimer 启动后 timer_delay==6，
+        // 与 FCEUX 100% TAS f685 拾取时的共享时基一致。
+        sim.timer_delay = 7;
         sim.enemies.mini_boss_kill_delay = 2;
         sim.power_ups.force_power_up_delay(1);
         let held_right = Buttons { right: true, ..Buttons::none() };
         let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.timer_delay, 6);
         let timer = sim.wait_timer().expect("延时旗应启动 WaitTimer");
         assert_eq!(timer.frames_remaining, 24);
         assert_eq!(timer.next, MainStage::GameEngine);
@@ -4368,25 +4498,27 @@ mod tests {
         let rng_before = (sim.rng.random_number_1, sim.rng.random_number_2);
         let tick_before = sim.tick_count();
         let frame_before = sim.enemy_frame_count;
-        for _ in 0..239 {
+        // 起始 timer_delay=6：第 7 拍才发生第一次 Timer3 递减（24→23）；
+        // 24 次递减中最后一次在第 7 + 23*10 = 237 拍，届时 WaitTimer 归零。
+        for _ in 0..236 {
             let _ = tick_with(&mut sim, held_right);
         }
         assert_eq!(sim.player().expect("玩家").position.x, x, "等待期间世界冻结");
-        assert_eq!(sim.tick_count(), tick_before + 239);
-        assert_eq!(sim.enemy_frame_count, frame_before.wrapping_add(239));
+        assert_eq!(sim.tick_count(), tick_before + 236);
+        assert_eq!(sim.enemy_frame_count, frame_before.wrapping_add(236));
         assert_eq!(
             (sim.rng.random_number_1, sim.rng.random_number_2),
             (
-                rng_before.0.wrapping_add(239u8.wrapping_mul(25)),
-                rng_before.1.wrapping_add(239u8.wrapping_mul(95))
+                rng_before.0.wrapping_add(236u8.wrapping_mul(25)),
+                rng_before.1.wrapping_add(236u8.wrapping_mul(95))
             )
         );
         assert_eq!(sim.wait_timer().expect("尚未结束").frames_remaining, 1);
         let _ = tick_with(&mut sim, held_right);
         assert!(sim.wait_timer().is_none());
-        assert_eq!(sim.player().expect("玩家").position.x, x, "第240帧仍冻结");
+        assert_eq!(sim.player().expect("玩家").position.x, x, "Timer3 归零该拍仍冻结");
         let _ = tick_with(&mut sim, held_right);
-        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "第241帧恢复 GameEngine");
+        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "下一拍恢复 GameEngine");
         for _ in 0..8 {
             let _ = tick_with(&mut sim, held_right);
         }
@@ -4418,9 +4550,13 @@ mod tests {
         assert_eq!(sim.mode(), Mode::Game);
         assert_eq!(sim.wait_timer().expect("死亡等待").frames_remaining, 4);
         assert_eq!(sim.wait_timer().expect("死亡等待").next, MainStage::PrepareGameOver);
-        for _ in 0..39 {
+        // Timer3 由全局 TimerDelay 相位驱动：首个递减发生在 $29 归零后的
+        // 重载拍（原 UpdateTimer 语义），之后每 10 帧一次。
+        let first_decrement = if sim.timer_delay == 0 { 1 } else { sim.timer_delay as usize + 1 };
+        for _ in 0..(first_decrement + 30 - 1) {
             let _ = tick_with(&mut sim, Buttons::none());
             assert_eq!(sim.mode(), Mode::Game);
+            assert!(sim.wait_timer().is_some());
         }
         // WaitTimer 到期拍：只写 MainRoutine=PrepareGameOver，仍在 Game。
         let events = tick_with(&mut sim, Buttons::none());
@@ -5298,4 +5434,37 @@ mod tests {
             "密码拒绝应提交 IncorrectPassword 请求"
         );
     }
+    #[test]
+    fn task7_reset_soft_and_power_on_restore_boot_state() {
+        let mut sim = require_sim();
+        let none = InputFrame { held: Buttons::none(), player2: Buttons::none() };
+        let _ = sim.tick(&none);
+        assert_eq!(sim.tick_count(), 1);
+        sim.nar_active = true;
+        sim.samus_age = [1, 2, 3, 4];
+        sim.mode = Mode::Game;
+        sim.progress.restore_statuses(129, 66);
+        sim.pending_samus_hits.push(99);
+        sim.submit_sound(SoundRequest::SfxInit {
+            channel: crate::sound::SfxChannel::Lead1,
+            id: SfxId::SamusJump,
+        });
+        sim.reset_soft();
+        assert_eq!(sim.tick_count(), 0);
+        assert_eq!(sim.mode(), Mode::Title);
+        assert!(!sim.nar_active);
+        assert_eq!(sim.samus_age, [0; 4]);
+        assert_eq!(sim.kraid_status(), 0);
+        assert_eq!(sim.ridley_status(), 0);
+        assert!(sim.pending_samus_hits.is_empty());
+        assert!(sim.sound_frame().is_none());
+        assert_eq!(sim.sfx_used(), [0, 0, 0]);
+        sim.mode = Mode::Game;
+        sim.nar_active = true;
+        sim.reset_power_on();
+        assert_eq!(sim.mode(), Mode::Title);
+        assert!(!sim.nar_active);
+        assert_eq!(sim.tick_count(), 0);
+    }
+
 }

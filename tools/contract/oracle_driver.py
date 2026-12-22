@@ -31,6 +31,7 @@ class CaptureInputs:
     base_raw: int
     frames: int
     pre_roll: int
+    commands: dict[int, int] | None = None
 
     @property
     def total_raw_frames(self) -> int:
@@ -153,6 +154,7 @@ def prepare_capture_inputs(
             if start != 1 or end != frames:
                 raise ValueError(f"scenario_case 帧范围必须为 1/{frames} 或省略")
         joy, joy2 = scenario_run.expand_pads(plan)
+        commands = scenario_run.expand_commands(plan)
         fixtures = []
         for fx in plan.get("fixtures") or []:
             frame = int(fx["frame"]) + pre_roll
@@ -168,6 +170,9 @@ def prepare_capture_inputs(
             base_raw=pre_roll,
             frames=frames,
             pre_roll=pre_roll,
+            commands={
+                int(f) + pre_roll: int(b) for f, b in commands.items()
+            },
         )
 
     if kind == "movie_slice":
@@ -189,8 +194,10 @@ def prepare_capture_inputs(
                 raise ValueError("movie_slice 必须显式给出 int start_frame/end_frame")
             plan = movie_sched.build_plan(inputlog, end, scenario["id"])
             joy, joy2 = scenario_run.expand_pads(plan)
+            commands = scenario_run.expand_commands(plan)
             joy = {f: b for f, b in joy.items() if 1 <= f <= end}
             joy2 = {f: b for f, b in joy2.items() if 1 <= f <= end}
+            commands = {f: b for f, b in commands.items() if 1 <= f <= end}
             return CaptureInputs(
                 joy=joy,
                 joy2=joy2,
@@ -198,6 +205,7 @@ def prepare_capture_inputs(
                 base_raw=start - 1,
                 frames=end - start + 1,
                 pre_roll=0,
+                commands=commands,
             )
         finally:
             if converted is not None:
@@ -228,6 +236,7 @@ def build_capture_lua(
         "local addrs={}",
         "local press={}",
         "local press2={}",
+        "local cmds={}",
         "local fx={}",
     ]
     for f in sorted(inputs.joy):
@@ -244,6 +253,17 @@ def build_capture_lua(
         if not bits:
             continue
         lines.append(f"press2[#press2+1]={{f={int(f)},b={_buttons_lua(bits)}}}")
+    for f, bits in sorted((inputs.commands or {}).items()):
+        if int(f) < 1 or int(f) > inputs.total_raw_frames:
+            continue
+        raw_bits = int(bits) & 0x03
+        if raw_bits & 0x02:
+            action = "hard"
+        elif raw_bits & 0x01:
+            action = "soft"
+        else:
+            continue
+        lines.append(f'cmds[#cmds+1]={{f={int(f)},a="{action}"}}')
     for a in addrs:
         lines.append(f"addrs[#addrs+1]=0x{a:04x}")
     for fx in sorted(inputs.fixtures, key=lambda e: int(e["frame"])):
@@ -259,6 +279,11 @@ def build_capture_lua(
     has2 = bool(inputs.joy2)
     body = [
         "for f=1,frames do",
+        "  for _,c in ipairs(cmds) do",
+        "    if c.f==f then",
+        "      if c.a==\"hard\" then emu.poweron() else emu.softreset() end",
+        "    end",
+        "  end",
         "  for _,e in ipairs(fx) do if e.f==f then memory.writebyte(e.a,e.v) end end",
         "  local s=nil",
         "  for _,p in ipairs(press) do if p.f==f then s=p.b end end",

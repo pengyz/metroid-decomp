@@ -151,3 +151,26 @@ def test_normalize_scenario_keeps_provisions(tmp_path):
     data = json.loads(path.read_text(encoding="utf-8"))
     got = next(s for s in data["scenarios"] if s["id"] == "boot-title-start")
     assert got["provisions"] == prov
+
+def test_movie_sched_zero_fills_frames_past_inputlog_end(tmp_path):
+    """TAS 全片：end_frame 超出 inputlog 帧数时，尾部帧不报错且输入为 0（补零）。
+
+    100% TAS `movies/lordtom-metroid-100p.inputlog` 只有 120540 帧，通关判定点
+    到 122700；`write_movie_sched` 不得因越界少写 frames，也不得把尾部帧填非零输入。
+    """
+    inp = ROOT / "movies" / "lordtom-metroid-100p.inputlog"
+    if not inp.is_file():
+        import pytest
+        pytest.skip("movies/lordtom-metroid-100p.inputlog 不在本地")
+    sc = {"id": "t1-100p", "input": {"kind": "movie_slice",
+                                     "file": "movies/lordtom-metroid-100p.inputlog",
+                                     "start_frame": 1, "end_frame": 122700}}
+    sched, sha, total, conv = inputs.write_movie_sched(
+        sc, repo_root=ROOT, data_dir=ROOT / "data" / "contract", out_dir=tmp_path)
+    text = sched.read_text(encoding="utf-8")
+    assert total == 122700 and "frames 122700" in text
+    frames = [int(l.split()[1]) for l in text.splitlines() if l.startswith("joy ")]
+    assert frames and max(frames) == 120540  # 尾部 120541..122700 无按键行（=0）
+    assert "joy 120541 " not in text and "joy 122700 " not in text
+    assert sha == hashlib.sha256(inp.read_bytes()).hexdigest()
+    assert conv == []

@@ -67,30 +67,28 @@ def validate_inputlog(inputlog: Path) -> None:
         print(f"[movie_sched] 跳过输入自检：源影片不存在（{movie}）")
         return
     sys.path.insert(0, str(ROOT / "tools"))
-    if movie.suffix.lower() == ".fm2":
-        import movie_import  # noqa: E402
-
-        try:
-            truth = [f[0] for f in movie_import.load_movie(movie)["frames"]]
-        except Exception as exc:  # noqa: BLE001
-            raise SystemExit(f"{movie}: fm2 解析失败（拒绝使用 inputlog）: {exc}") from exc
-        how = "fm2/P1 列"
-    else:
+    try:
         import movie_check  # noqa: E402
 
-        truth = movie_check.p1_truth(str(movie))
-        how = "bk2/Input Log.txt"
-    got = [
-        int(l.split()[0], 16)
-        for l in inputlog.read_text(encoding="utf-8", errors="replace").splitlines()
-        if l.strip() and not l.startswith("#")
-    ]
+        truth = movie_check.truth_columns(str(movie))
+    except Exception as exc:  # noqa: BLE001
+        raise SystemExit(f"{movie}: 解析失败（拒绝使用 inputlog）: {exc}") from exc
+    how = "bk2/fm2 Input Log P1+P2+cmd"
+    got: list[tuple[int, int, int]] = []
+    for raw in inputlog.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 3:
+            raise SystemExit(f"{inputlog}: inputlog 行应有 p1 p2 cmd 三列: {raw!r}")
+        got.append(tuple(int(x, 16) for x in parts))
     if len(truth) != len(got):
         raise SystemExit(f"{inputlog}: 行数 {len(got)} ≠ 影片 {len(truth)}（旧产物或截断）")
     bad = [i for i in range(len(truth)) if truth[i] != got[i]]
     if bad:
-        raise SystemExit(f"{inputlog}: {len(bad)}/{len(truth)} 帧与影片不符（首错 f={bad[0]}）")
-    print(f"[movie_sched] 输入自检 OK（{how}）：{len(truth)} 帧与影片零容差")
+        raise SystemExit(f"{inputlog}: {len(bad)}/{len(truth)} 帧与影片不符（首错 f={bad[0] + 1}）")
+    print(f"[movie_sched] 输入自检 OK（{how}）：{len(truth)} 帧零容差")
 
 
 def build_plan(inputlog: Path, frames: int, name: str) -> dict:
@@ -142,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     validate_inputlog(Path(args.inputlog))
     plan = build_plan(inputlog, args.frames, name)
     joy, joy2 = scenario_run.expand_pads(plan)  # 唯一展开源（1P 来自 p1、2P 只来自 p2）
+    commands = scenario_run.expand_commands(plan)
 
     over = max([args.frames] + list(joy) + list(joy2))
     if over > args.frames:
@@ -170,7 +169,9 @@ def main(argv: list[str] | None = None) -> int:
         lines += [f"capture {f} {tag}" for f, tag in caps]
         text = "\n".join(lines) + "\n"
     else:
-        text = l4_diff_run.schedule_text(name, args.frames, joy, caps, joy2=joy2)
+        text = l4_diff_run.schedule_text(
+            name, args.frames, joy, caps, joy2=joy2, commands=commands
+        )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8", newline="\n")

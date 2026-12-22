@@ -53,8 +53,10 @@ def write_case_sched(
     plan = scenario_run.parse_scenario(path)
     frames = int(plan["frames"])
     joy, joy2 = scenario_run.expand_pads(plan)
+    commands = scenario_run.expand_commands(plan)
     text = l4_diff_run.schedule_text(
-        scenario["id"], frames, joy, [], snapshot=None, fixtures=None, joy2=joy2
+        scenario["id"], frames, joy, [], snapshot=None, fixtures=None, joy2=joy2,
+        commands=commands,
     )
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -120,12 +122,15 @@ def write_movie_sched(
 
     plan = movie_sched.build_plan(inputlog, end, scenario["id"])
     joy, joy2 = scenario_run.expand_pads(plan)
+    commands = scenario_run.expand_commands(plan)
     joy = {f: b for f, b in joy.items() if 1 <= f <= end}
     joy2 = {f: b for f, b in joy2.items() if 1 <= f <= end}
+    commands = {f: b for f, b in commands.items() if 1 <= f <= end}
     import l4_diff_run
 
     text = l4_diff_run.schedule_text(
-        scenario["id"], end, joy, [], snapshot=None, fixtures=None, joy2=joy2
+        scenario["id"], end, joy, [], snapshot=None, fixtures=None, joy2=joy2,
+        commands=commands,
     )
     sched = out_dir / "movie.sched"
     sched.write_text(text, encoding="utf-8")

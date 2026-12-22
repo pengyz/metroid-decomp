@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-use game_app::script::{parse_tas_sched, Script};
+use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::SimSession;
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
@@ -185,6 +185,11 @@ fn run_headless(
         None => None,
     };
     for frame in 1..=n {
+        match script.reset_at(frame) {
+            Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
+            Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
+            None => {}
+        }
         let (p1, p2) = script.pads_at(frame);
         let _ = session.step_pad(p1.bits, p2.bits);
         if let Some(sink) = log_sink.as_mut() {
@@ -229,6 +234,13 @@ fn run_window(scale: usize, fps: u32, frames: Option<u64>, script_path: Option<S
             break;
         }
         step_count += 1;
+        if has_script {
+            match script.reset_at(step_count) {
+                Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
+                Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
+                None => {}
+            }
+        }
         let (j1, j2) = if has_script {
             let (p1, p2) = script.pads_at(step_count);
             (p1.bits, p2.bits)

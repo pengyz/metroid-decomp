@@ -185,7 +185,8 @@ def load_pil():
 
 def schedule_text(name: str, frames: int, joy: dict, caps: list,
                   snapshot: str | None = None, fixtures=None,
-                  joy2: dict | None = None) -> str:
+                  joy2: dict | None = None,
+                  commands: dict | None = None) -> str:
     """调度表文本（**唯一**序列化面）——.sched 落盘与调度 hash 同源同 bytes。
 
     snapshot=<prefix>（Task 4）：有快照才落行（非快照用例字节不变——锚不漂移）；
@@ -204,15 +205,19 @@ def schedule_text(name: str, frames: int, joy: dict, caps: list,
     # 2P 通道（2026-11-16）：只来自录像 p2 列；无 2P 的用例字节不变（锚不漂移）。
     for f in sorted(joy2 or {}):
         lines.append(f"joy2 {f} {joy2[f]:02X}")
+    # 录像命令帧（Task7）：只来自 inputlog cmd 列，无命令的用例字节不变（锚不漂移）。
+    for f in sorted(commands or {}):
+        lines.append(f"cmd {f} {commands[f]:02X}")
     for f, tag in caps:
         lines.append(f"capture {f} {tag}")
     return "\n".join(lines) + "\n"
 
 
 def write_schedule(name: str, frames: int, joy: dict, caps: list, path: Path,
-                   snapshot: str | None = None, fixtures=None, joy2: dict | None = None):
+                   snapshot: str | None = None, fixtures=None, joy2: dict | None = None,
+                   commands: dict | None = None):
     """展开结果落 .sched（Rust 侧消费）——joy/joy2=scenario_run.expand_schedule_pads 产物（同源）。"""
-    path.write_text(schedule_text(name, frames, joy, caps, snapshot, fixtures, joy2),
+    path.write_text(schedule_text(name, frames, joy, caps, snapshot, fixtures, joy2, commands),
                     encoding="utf-8", newline="\n")  # 禁 CRLF 翻译：sched hash 按 LF 计
 
 

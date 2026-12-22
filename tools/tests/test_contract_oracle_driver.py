@@ -194,3 +194,15 @@ def test_movie_slice_rejects_provisions():
         assert "provisions" in str(exc)
     else:
         raise AssertionError("movie_slice 含非空 provisions 应报错")
+
+
+def test_capture_lua_emits_reset_commands_before_joypad_and_frame():
+    inp = D.CaptureInputs(
+        joy={2: 0x41}, joy2={}, fixtures=[], base_raw=0, frames=3, pre_roll=0,
+        commands={1: 1, 3: 2},
+    )
+    lua = D.build_capture_lua(inp, [0x001D], "Z:\\tmp\\r.jsonl")
+    assert 'cmds[#cmds+1]={f=1,a="soft"}' in lua
+    assert 'cmds[#cmds+1]={f=3,a="hard"}' in lua
+    assert lua.index("emu.softreset()") < lua.index("joypad.set(1") < lua.index("emu.frameadvance()")
+    assert "if c.a==\"hard\" then emu.poweron() else emu.softreset() end" in lua

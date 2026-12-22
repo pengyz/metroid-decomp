@@ -18,6 +18,48 @@ pub struct KeyWindow {
 #[derive(Debug, Default, Clone)]
 pub struct Script {
     windows: Vec<KeyWindow>,
+    commands: Vec<(u64, u8)>,
+}
+
+/// 录像复位命令：bit0 软复位、bit1 硬复位（上电）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResetCommand {
+    Soft,
+    PowerOn,
+}
+
+/// `cmd` 位形掩码：bit0 软复位、bit1 硬复位（上电）。
+const CMD_MASK: u8 = 3;
+/// `cmd` 软复位位。
+const CMD_SOFT_RESET: u8 = 1;
+/// `cmd` 硬复位/上电位。
+const CMD_POWER_ON: u8 = 2;
+
+fn parse_command_fields(
+    frame_text: Option<&str>,
+    hex_text: Option<&str>,
+    line_no: usize,
+) -> Result<(u64, u8), String> {
+    let frame_text =
+        frame_text.ok_or_else(|| format!("第 {line_no} 行：cmd 缺帧号"))?;
+    let frame: u64 = frame_text
+        .parse()
+        .map_err(|_| format!("第 {line_no} 行：帧号不是整数 {frame_text:?}"))?;
+    if frame == 0 {
+        return Err(format!("第 {line_no} 行：帧号从 1 开始（1-based）"));
+    }
+    let hex_text = hex_text.ok_or_else(|| format!("第 {line_no} 行：cmd 缺命令位"))?;
+    let digits = hex_text
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    let bits = u8::from_str_radix(digits, 16)
+        .map_err(|_| format!("第 {line_no} 行：命令位不是 16 进制 {hex_text:?}"))?;
+    if bits & !CMD_MASK != 0 {
+        return Err(format!(
+            "第 {line_no} 行：cmd 只支持 bit0(软复位)/bit1(硬复位)，收到 {hex_text:?}"
+        ));
+    }
+    Ok((frame, bits))
 }
 
 /// 解析一行 `起始-结束 KEYS [KEYS2]`（第二手柄可选，默认 NONE）。
@@ -90,9 +132,11 @@ pub fn parse_keys(spec: &str) -> Result<PadState, String> {
 /// TAS 调度表（`.sched`）→ `Script` + frames。
 ///
 /// 支持 `name <n>`、`frames <n>`、`joy <frame> <hex>`、`joy1 <frame> <hex>`、
-/// `joy2 <frame> <hex>`（第二玩家）。解析失败带行号，不静默丢帧。
+/// `joy2 <frame> <hex>`（第二玩家）、`cmd <frame> <hex>`（bit0 软复位/bit1 硬复位）。
+/// 解析失败带行号，不静默丢帧。
 pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
     let mut windows = Vec::new();
+    let mut commands = Vec::new();
     let mut frames: u64 = 0;
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -145,25 +189,50 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                     pad2,
                 });
             }
+            Some("cmd") => {
+                let (frame, bits) = parse_command_fields(it.next(), it.next(), i + 1)?;
+                if let Some(rest) = it.next() {
+                    return Err(format!("第 {} 行：多余字段 {rest:?}", i + 1));
+                }
+                commands.push((frame, bits));
+            }
             Some(other) => return Err(format!("第 {} 行：未识别的调度指令 {other:?}", i + 1)),
             None => {}
         }
     }
     if frames == 0 {
-        frames = windows.iter().map(|w| w.start).max().unwrap_or(0);
+        frames = windows
+            .iter()
+            .map(|w| w.start)
+            .chain(commands.iter().map(|(f, _)| *f))
+            .max()
+            .unwrap_or(0);
     }
-    Ok((Script { windows }, frames))
+    Ok((Script { windows, commands }, frames))
 }
 
 impl Script {
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut windows = Vec::new();
+        let mut commands = Vec::new();
         for (i, line) in text.lines().enumerate() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("cmd") {
+                if rest.is_empty() || rest.chars().next().map_or(false, |c| c.is_whitespace()) {
+                    let mut it = rest.split_whitespace();
+                    let (frame, bits) = parse_command_fields(it.next(), it.next(), i + 1)?;
+                    if let Some(extra) = it.next() {
+                        return Err(format!("第 {} 行：多余字段 {extra:?}", i + 1));
+                    }
+                    commands.push((frame, bits));
+                    continue;
+                }
+            }
             if let Some(w) = parse_line(line).map_err(|e| format!("第 {} 行：{e}", i + 1))? {
                 windows.push(w);
             }
         }
-        Ok(Self { windows })
+        Ok(Self { windows, commands })
     }
 
     /// 取 P1 按键（多窗口按位或）。
@@ -193,5 +262,61 @@ impl Script {
 
     pub fn windows(&self) -> &[KeyWindow] {
         &self.windows
+    }
+
+    /// 取某一帧的原始命令位（多行按位或；0=无命令）。
+    pub fn command_at(&self, frame: u64) -> u8 {
+        self.commands
+            .iter()
+            .filter(|(f, _)| *f == frame)
+            .fold(0, |acc, (_, bits)| acc | *bits)
+    }
+
+    /// 取某一帧的复位语义（硬复位优先于软复位）。
+    pub fn reset_at(&self, frame: u64) -> Option<ResetCommand> {
+        let bits = self.command_at(frame);
+        if bits & CMD_POWER_ON != 0 {
+            Some(ResetCommand::PowerOn)
+        } else if bits & CMD_SOFT_RESET != 0 {
+            Some(ResetCommand::Soft)
+        } else {
+            None
+        }
+    }
+
+    pub fn commands(&self) -> &[(u64, u8)] {
+        &self.commands
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sched_retains_command_frames_and_buttons() {
+        let text = "name demo\nframes 3\njoy 1 80\njoy2 2 01\ncmd 1 01\ncmd 3 02\n";
+        let (script, frames) = parse_tas_sched(text).unwrap();
+        assert_eq!(frames, 3);
+        assert_eq!(script.pad_at(1).bits, PadState::A);
+        assert_eq!(script.pad2_at(2).bits, PadState::RIGHT);
+        assert_eq!(script.command_at(1), CMD_SOFT_RESET);
+        assert_eq!(script.reset_at(1), Some(ResetCommand::Soft));
+        assert_eq!(script.reset_at(3), Some(ResetCommand::PowerOn));
+        assert_eq!(script.reset_at(2), None);
+    }
+
+    #[test]
+    fn plain_script_accepts_cmd_line() {
+        let script = Script::parse("1-2 START\ncmd 5 01\n").unwrap();
+        assert_eq!(script.pad_at(2).bits, PadState::START);
+        assert_eq!(script.reset_at(5), Some(ResetCommand::Soft));
+    }
+
+    #[test]
+    fn invalid_command_lines_are_rejected() {
+        assert!(parse_tas_sched("frames 1\ncmd 1\n").is_err());
+        assert!(parse_tas_sched("frames 1\ncmd 1 04\n").is_err());
+        assert!(Script::parse("cmd 0 01\n").is_err());
     }
 }

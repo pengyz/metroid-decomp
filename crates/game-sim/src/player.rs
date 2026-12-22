@@ -208,6 +208,8 @@ pub struct Player {
     anim_reset: u8,
     anim_index: u8,
     anim_delay: u8,
+    /// 当前显示帧号（旧 `animFrame $0303`；由 `advance_animation_sequence` 写入）。
+    anim_frame: u8,
     on_ground: bool,
     /// 本帧 `SetSamusStand` 且水平加速度为 0 时的脚步音效请求（Sim 读取）。
     footstep_requested: bool,
@@ -298,6 +300,7 @@ impl Player {
             anim_reset: ANIM_STAND,
             anim_index: ANIM_STAND,
             anim_delay: 0,
+            anim_frame: assets::obj_anim_index_tbl()[usize::from(ANIM_STAND)],
             on_ground: false,
             footstep_requested: false,
             jump_sound_requested: false,
@@ -401,6 +404,12 @@ impl Player {
         self.anim_reset
     }
 
+    /// 当前动画帧号（旧 `animFrame $0303`；呈现层据此查 `OBJ_FRAME_PTR_TABLE`）。
+    #[must_use]
+    pub fn animation_frame(&self) -> u8 {
+        self.anim_frame
+    }
+
     pub fn collision_half_height(&self) -> u8 {
         self.radius_y
     }
@@ -444,6 +453,7 @@ impl Player {
                 return;
             };
             if frame != 255 {
+                self.anim_frame = frame;
                 self.anim_index = index.wrapping_add(1);
                 return;
             }
@@ -1053,7 +1063,7 @@ impl Player {
         // 先 `radiusY += 8`（8→16）并保留到本 tick 物理链，帧末球/站帧重写回 8/15）。
         if (change.up || change.jump) && !held.down {
             self.radius_y = self.radius_y.wrapping_add(8);
-            if self.check_move_up(room.layout) {
+            if self.check_move_up(room) {
                 self.position.y -= 11;
                 self.settle_to_stand(held, true);
                 // 旧 SamusRoll 起身：SetSamusStand → dec animIndex (BUG) → anim delay 4。
@@ -1291,7 +1301,7 @@ impl Player {
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
             self.max_speed_source = MAX_SPEED_GROUND;
-            if self.check_move_down(room.layout) {
+            if self.check_move_down(room) {
                 self.accel_y = FALL_ACCEL;
             }
         }
@@ -1307,7 +1317,7 @@ impl Player {
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
-                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room.layout) {
+                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room) {
                     self.clear_vertical();
                     self.accel_y = 0;
                     // 旧 `SamusMoveVertically` @landingNoBall：非滚球落地无条件播 SamusWalk。
@@ -1316,7 +1326,7 @@ impl Player {
                     }
                     break;
                 }
-            } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(room.layout) {
+            } else if y_now.wrapping_sub(ry) & 7 == 0 && !self.check_move_up(room) {
                 let si = self.velocity_y.int_byte();
                 let sf = self.velocity_y.frac_byte();
                 let carry = si & 1;
@@ -1364,7 +1374,7 @@ impl Player {
                 }
             }
         }
-        self.on_ground = self.accel_y == 0 && !self.check_move_down(room.layout);
+        self.on_ground = self.accel_y == 0 && !self.check_move_down(room);
     }
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
@@ -1497,7 +1507,19 @@ impl Player {
         layout.is_passable(col, row)
     }
 
-    fn check_move_down(&self, layout: &RoomLayout) -> bool {
+    fn vertical_collision_layout<'a>(
+        &self,
+        wrapped: bool,
+        room: RoomCollision<'a>,
+    ) -> &'a RoomLayout {
+        if wrapped {
+            room.other_layout.unwrap_or(room.layout)
+        } else {
+            room.layout
+        }
+    }
+
+    fn check_move_down(&self, room: RoomCollision<'_>) -> bool {
         let y = (self.position.y & 255) as u8;
         let x = (self.position.x & 255) as u8;
         let ry = self.radius_y;
@@ -1505,9 +1527,19 @@ impl Player {
         if check_y & 7 != 0 {
             return true;
         }
-        if y >= 0u8.wrapping_sub(ry) || check_y >= 240 {
+        let y_wrapped = y >= 0u8.wrapping_sub(ry) || check_y >= 240;
+        if y_wrapped {
             check_y = check_y.wrapping_add(16);
         }
+        // 旧 `ObjectCheckMoveVertical`：横滚房 x<rx 落到左邻名表页；
+        // 竖滚房 y 越界回卷落到下邻页。横滚房只改行号、不换页；竖滚房
+        // 左界只回绕列号、不换页。
+        let horizontal = matches!(
+            self.scroll.viewport.direction,
+            ScrollDirection::Left | ScrollDirection::Right
+        );
+        let wrapped = if horizontal { x < HALF_WIDTH } else { y_wrapped };
+        let layout = self.vertical_collision_layout(wrapped, room);
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
             let col = left.wrapping_add((i as u8).wrapping_mul(8));
@@ -1518,19 +1550,26 @@ impl Player {
         true
     }
 
-    fn check_move_up(&self, layout: &RoomLayout) -> bool {
+    fn check_move_up(&self, room: RoomCollision<'_>) -> bool {
         let y = (self.position.y & 255) as u8;
         let x = (self.position.x & 255) as u8;
         let radius = self.radius_y;
         let check_y = y.wrapping_sub(radius).wrapping_sub(8);
         let dist_up = radius.wrapping_add(8);
         let mut check_y_adj = check_y;
-        if y < dist_up {
+        let y_wrapped = y < dist_up;
+        if y_wrapped {
             check_y_adj = check_y.wrapping_sub(16);
         }
         if check_y & 7 != 0 {
             return true;
         }
+        let horizontal = matches!(
+            self.scroll.viewport.direction,
+            ScrollDirection::Left | ScrollDirection::Right
+        );
+        let wrapped = if horizontal { x < HALF_WIDTH } else { y_wrapped };
+        let layout = self.vertical_collision_layout(wrapped, room);
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
             let col = left.wrapping_add((i as u8).wrapping_mul(8));
@@ -3715,6 +3754,27 @@ mod tests {
     }
 
     #[test]
+    fn vertical_wrap_collision_checks_other_page_layout() {
+        // 横滚房左缘 x<8：向下查撞点落在左邻名表页（旧 ObjectCheckMoveVertical /
+        // CalculateFirstBGCollisionPoint x−rx 借位⇒hi 翻页）。本页可走、邻页下方固实
+        // 必须阻挡；缺失翻页会导致 100% TAS f567 起误落地/误坠落。
+        let active = room_with_passable(|_, _| true);
+        let other = room_with_passable(|row, column| !(row == 16 && column == 31));
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.x = 2;
+        player.position.y = 113;
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = ScrollDirection::Left;
+        scroll.viewport.scroll_x = 146;
+        player.set_scroll_state(scroll);
+        let mut prev = Buttons::none();
+        let intent = edge_intent(Buttons::none(), &mut prev);
+        player.tick_with_other_layout(&intent, &active, Some(&other));
+        assert_eq!(player.position.y, 113, "横向滚动左缘查撞必须读另一页布局");
+    }
+
+    #[test]
     fn horizontal_wrap_collision_checks_other_page_layout() {
         let active = room_with_passable(|_, _| true);
         let other = room_with_passable(|row, column| {
@@ -3746,4 +3806,20 @@ mod tests {
             self.velocity_y.clear();
         }
     }
+
+    #[test]
+    fn animation_frame_tracks_selected_animation_table_entry() {
+        let mut player = Player::new_ready();
+        let table = assets::obj_anim_index_tbl();
+        // reset=index=ANIM_SALTO（14）：advance 取表下一项（index 14→15→16）。
+        player.force_anim_state_for_test(ANIM_SALTO, ANIM_SALTO);
+        player.advance_animation_sequence(0);
+        assert_eq!(player.animation_frame(), table[usize::from(ANIM_SALTO)]);
+        player.advance_animation_sequence(0);
+        assert_eq!(
+            player.animation_frame(),
+            table[usize::from(ANIM_SALTO) + 1]
+        );
+    }
+
 }

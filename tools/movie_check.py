@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """inputlog 与影片输入表零容差对拍（防"旧解码产物"复发）。
 
-判据：`inputlog` 第 f 帧的 p1 必须逐位等于 bk2 `Input Log.txt` 第 f 行的
-P1 字段（列序取 `LogKey:`；行首 `Power/Reset` 命令组不计入 P1）。
+判据：`inputlog` 第 f 帧的 p1/p2/cmd 必须逐位等于影片第 f 行的
+P1/P2 与复位命令列（bk2 列序取 `LogKey:` 的 P1/P2/Power/Reset，fm2 走
+`movie_import` 的 commands|port0|port1 唯一解析）。
 
 用法：
-  python3 tools/movie_check.py movies/metroid-anyp-3666.bk2 movies/eien86-6725M.inputlog
+  python3 tools/movie_check.py movies/x.bk2|x.fm2 movies/x.inputlog
 退出码：0=全等；1=有偏差或行数不符；2=参数/文件错。
 """
 from __future__ import annotations
@@ -26,6 +27,17 @@ def open_bk2(path: str) -> zipfile.ZipFile:
     if nested:
         z = zipfile.ZipFile(io.BytesIO(z.read(nested[0])))
     return z
+
+
+
+def truth_columns(movie: str) -> list[tuple[int, int, int]]:
+    """影片逐帧 (p1, p2, cmd)；bk2/fm2 统一走 movie_import 的唯一解析。"""
+    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    import movie_import
+
+    return [(int(a), int(b), int(c)) for a, b, c in movie_import.load_movie(
+        __import__("pathlib").Path(movie)
+    )["frames"]]
 
 
 def p1_truth(bk2: str) -> list[int]:
@@ -55,19 +67,27 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     try:
-        truth = p1_truth(argv[1])
-        got = [int(l.split()[0], 16) for l in open(argv[2]) if l.strip() and not l.startswith("#")]
+        truth = truth_columns(argv[1])
+        got: list[tuple[int, int, int]] = []
+        for raw in open(argv[2], encoding="utf-8"):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) != 3:
+                raise ValueError(f"inputlog 行应有 p1 p2 cmd 三列: {raw!r}")
+            got.append(tuple(int(x, 16) for x in parts))
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: {exc}")
         return 2
     if len(truth) != len(got):
-        print(f"FAIL 行数：bk2={len(truth)} inputlog={len(got)}")
+        print(f"FAIL 行数：movie={len(truth)} inputlog={len(got)}")
         return 1
     bad = [(i, got[i], truth[i]) for i in range(len(truth)) if got[i] != truth[i]]
     if bad:
-        print(f"FAIL 不一致 {len(bad)}/{len(truth)} 帧；前 5：{[ (i, hex(a), hex(b)) for i,a,b in bad[:5] ]}")
+        print(f"FAIL 不一致 {len(bad)}/{len(truth)} 帧；前 5：{bad[:5]}")
         return 1
-    print(f"OK {len(truth)} 帧 P1 全部一致")
+    print(f"OK {len(truth)} 帧 P1+P2+cmd 全部一致")
     return 0
 
 

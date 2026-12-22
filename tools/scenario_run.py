@@ -638,16 +638,9 @@ def expand_pads(plan: dict) -> tuple[dict[int, int], dict[int, int]]:
             lp = ROOT / lp
         log_table = movie_import.read_inputlog(lp)
 
-    # 录像**复位帧被消费**（不作为按键输入），但**帧号不得整体后移**：inputlog 的第 k 个
-    # 数据行就是影片第 k 帧（FCEUX 播片 1 基帧号），复位行只是该帧的命令，不占额外帧。
-    # 【2026-12-02 #301 更正】旧实现把复位后的所有行 +1（line k→f=k+1），使 Rust `.sched`
-    # 相对 FCEUX 整体晚一帧：FCEUX `$14[f]` == Rust `$14[f+1]`（28..1200，0 mismatch；
-    # 同帧 15 mismatch，docs/findings/input-frame-align.md）。#111 的「消费复位帧」结论
-    # 仍成立（复位帧不产生按键），错的只是随后的整体移位。
-    if log_table:
-        consumed = [(p1, p2, cmd) for (p1, p2, cmd) in log_table.values() if cmd & 0x03]
-        if consumed:
-            log_table = {f: v for f, v in log_table.items() if not (v[2] & 0x03)}
+    # 录像第 k 个数据行就是影片第 k 帧（FCEUX 播片 1 基帧号）：**保留**含 cmd 的帧
+    # 作为正常按键输入（旧实现会丢弃该帧按键；Task7 起 cmd 由 `expand_commands` 单独
+    # 取出、runner 在对应帧执行软/硬复位后再推进该帧）。帧号不得整体移位。
 
     joy: dict[int, int] = {}
     for f in sorted(per_frame):
@@ -674,6 +667,24 @@ def expand_pads(plan: dict) -> tuple[dict[int, int], dict[int, int]]:
         if p2:
             joy2[f] = p2
     return joy, joy2
+
+
+def expand_commands(plan: dict) -> dict[int, int]:
+    """录像命令展开：返回 `{帧号: cmd&0x03}`（bit0 软复位、bit1 硬复位）。
+
+    只来自 `input_log` 的 cmd 列；手写 DSL 无命令帧。无命令返回空表。
+    """
+    log_path = plan.get("input_log")
+    if not log_path:
+        return {}
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import movie_import  # 单源：.inputlog 读写语义只在 movie_import
+
+    lp = Path(log_path)
+    if not lp.is_absolute():
+        lp = ROOT / lp
+    table = movie_import.read_inputlog(lp)
+    return {f: cmd & 0x03 for f, (_p1, _p2, cmd) in table.items() if cmd & 0x03}
 
 
 # ---------------------------------------------------------------- Lua 生成
