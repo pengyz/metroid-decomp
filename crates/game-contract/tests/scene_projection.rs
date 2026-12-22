@@ -90,6 +90,7 @@ fn frame_sprites_with_override(
     } else {
         0
     };
+    let flip_flags = ctrl ^ mirror;
     let mut frame_i: u16 = 3;
     let mut place_i: u16 = 0;
     let Some(place_ptr) = read_u16_le(
@@ -106,12 +107,12 @@ fn frame_sprites_with_override(
         if b < 252 {
             let dy = game_present_nes::present::sprite_placement_delta(
                 sprite_blob(place_ptr.wrapping_add(place_i)),
-                ctrl,
+                flip_flags,
                 true,
             );
             let dx = game_present_nes::present::sprite_placement_delta(
                 sprite_blob(place_ptr.wrapping_add(place_i + 1)),
-                ctrl,
+                flip_flags,
                 false,
             );
             let final_attr = attr ^ mirror;
@@ -172,12 +173,7 @@ fn samus_frame_sprites(
     screen_x: u8,
     screen_y: u8,
 ) -> Vec<Sprite> {
-    let data = game_data::assets::sprite_data();
-    let anim_reset = usize::from(player.animation_reset_index());
-    let Some(frame_id) = data.get(anim_reset).copied() else {
-        return Vec::new();
-    };
-    frame_sprites(usize::from(frame_id), screen_x, screen_y)
+    frame_sprites(usize::from(player.animation_frame()), screen_x, screen_y)
 }
 
 /// 对象屏幕坐标：按门/电梯所在名表页（`page`）与当前显示页关系换算成
@@ -655,7 +651,46 @@ fn game_app_view_matches_legacy_scene_builder() {
     let (old_scene, old_fx, old_fy) =
         legacy_scene::build_scene_scrolled_with_palette(&sim, &mut old_palette);
     let mut projection = NesSceneProjection::new();
-    let (new_scene, new_fx, new_fy) = project(&sim, &mut projection, true);
+    let view_full = scene_view(&sim, true);
+    let (new_scene, new_fx, new_fy) = projection.project(&view_full);
     assert_eq!((old_fx, old_fy), (new_fx, new_fy));
-    assert_eq!(old_scene, new_scene);
+    let mut view_without_enemies = view_full.clone();
+    view_without_enemies.enemies.clear();
+    let (without_enemy_scene, _, _) = projection.project(&view_without_enemies);
+    assert_eq!(old_scene, without_enemy_scene);
+    assert!(
+        new_scene.sprites.len() > without_enemy_scene.sprites.len(),
+        "the full projection must include enemy sprites that the old builder omitted"
+    );
+}
+
+#[test]
+fn projection_includes_sim_enemies_and_player_animation_frame() {
+    if !game_data::assets::ensure_ready() {
+        return;
+    }
+    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    for frame in 1..=400u32 {
+        let input = if frame == 310 || frame == 350 {
+            press(true)
+        } else {
+            press(false)
+        };
+        let _ = sim.tick(&input);
+    }
+    let view = scene_view(&sim, true);
+    assert_eq!(
+        view.player.expect("player").animation_frame,
+        sim.player().expect("sim player").animation_frame()
+    );
+    assert!(!view.enemies.is_empty(), "room should expose enemy slots to render");
+    let mut projection = NesSceneProjection::new();
+    let (full, _, _) = projection.project(&view);
+    let mut without = view.clone();
+    without.enemies.clear();
+    let (no_enemies, _, _) = projection.project(&without);
+    assert!(
+        full.sprites.len() > no_enemies.sprites.len(),
+        "projection must append enemy sprites"
+    );
 }

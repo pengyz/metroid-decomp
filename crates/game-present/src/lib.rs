@@ -30,6 +30,20 @@ pub struct PlayerView {
     pub position_x: i32,
     pub position_y: i32,
     pub animation_reset_index: u8,
+    /// 当前动画帧号（旧 `animFrame $0303`；渲染按帧表直接取帧）。
+    pub animation_frame: u8,
+}
+
+/// 敌人/敌弹精灵投影输入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EnemyView {
+    pub status: u8,
+    pub x: u8,
+    pub y: u8,
+    pub name_table_page: u8,
+    pub anim_frame: u8,
+    pub radius_x: u8,
+    pub special_attributes: u8,
 }
 
 /// 门精灵投影输入。
@@ -66,6 +80,7 @@ pub struct SceneView {
     pub layout: PageGrid,
     pub other_layout: Option<PageGrid>,
     pub player: Option<PlayerView>,
+    pub enemies: Vec<EnemyView>,
     pub doors: Vec<DoorView>,
     pub elevator: Option<ElevatorView>,
     pub frame_count: u32,

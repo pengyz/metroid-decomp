@@ -4,10 +4,12 @@
 //! 应用层不依赖本 crate。
 
 use game_data::assets::{
-    sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
+    enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data,
+    OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, Scene, SceneProjection, SceneView, Sprite, TileGrid, TileRef,
+    DoorKind, DoorSide, DoorView, EnemyView, Scene, SceneProjection, SceneView, Sprite, TileGrid,
+    TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -40,20 +42,18 @@ fn door_object_control(door: &DoorView) -> u8 {
     palette | 128 | 32 | mirror
 }
 
-fn frame_sprites_with_override(
-    frame_id: usize,
+fn decode_sprite_stream<F, G>(
+    frame_byte: F,
+    place_byte: G,
+    ctrl: u8,
+    obj_cntrl: Option<u8>,
     screen_x: u8,
     screen_y: u8,
-    obj_cntrl: Option<u8>,
-) -> Vec<Sprite> {
-    let data = sprite_data();
-    if frame_id >= 252 {
-        return Vec::new();
-    }
-    let Some(fptr) = read_u16_le(data, usize::from(OBJ_FRAME_PTR_TABLE) + frame_id * 2) else {
-        return Vec::new();
-    };
-    let ctrl = sprite_blob(fptr);
+) -> Vec<Sprite>
+where
+    F: Fn(u16) -> u8,
+    G: Fn(u16) -> u8,
+{
     let mut attr = if let Some(obj) = obj_cntrl.filter(|o| o & 128 != 0) {
         (ctrl & 192) | (obj & 127)
     } else {
@@ -64,28 +64,19 @@ fn frame_sprites_with_override(
     } else {
         0
     };
+    let flip_flags = ctrl ^ mirror;
     let mut frame_i: u16 = 3;
     let mut place_i: u16 = 0;
-    let Some(place_ptr) = read_u16_le(
-        data,
-        usize::from(OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
-    ) else {
-        return Vec::new();
-    };
     let mut sx = screen_x;
     let mut sy = screen_y;
     let mut out = Vec::new();
     loop {
-        let b = sprite_blob(fptr.wrapping_add(frame_i));
+        let b = frame_byte(frame_i);
         if b < 252 {
-            let dy = crate::present::sprite_placement_delta(
-                sprite_blob(place_ptr.wrapping_add(place_i)),
-                ctrl,
-                true,
-            );
+            let dy = crate::present::sprite_placement_delta(place_byte(place_i), flip_flags, true);
             let dx = crate::present::sprite_placement_delta(
-                sprite_blob(place_ptr.wrapping_add(place_i + 1)),
-                ctrl,
+                place_byte(place_i.wrapping_add(1)),
+                flip_flags,
                 false,
             );
             let final_attr = attr ^ mirror;
@@ -101,11 +92,11 @@ fn frame_sprites_with_override(
             place_i += 2;
             frame_i += 1;
         } else if b == 252 {
-            sy = sy.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 1)));
-            sx = sx.wrapping_add(sprite_blob(fptr.wrapping_add(frame_i + 2)));
+            sy = sy.wrapping_add(frame_byte(frame_i.wrapping_add(1)));
+            sx = sx.wrapping_add(frame_byte(frame_i.wrapping_add(2)));
             frame_i += 3;
         } else if b == 253 {
-            let raw = sprite_blob(fptr.wrapping_add(frame_i + 1));
+            let raw = frame_byte(frame_i.wrapping_add(1));
             attr = crate::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
             frame_i += 2;
         } else if b == 254 {
@@ -116,6 +107,147 @@ fn frame_sprites_with_override(
         }
         if frame_i > 64 {
             break;
+        }
+    }
+    out
+}
+
+fn frame_sprites_with_override(
+    frame_id: usize,
+    screen_x: u8,
+    screen_y: u8,
+    obj_cntrl: Option<u8>,
+) -> Vec<Sprite> {
+    let data = sprite_data();
+    if frame_id >= 252 {
+        return Vec::new();
+    }
+    let Some(fptr) = read_u16_le(data, usize::from(OBJ_FRAME_PTR_TABLE) + frame_id * 2) else {
+        return Vec::new();
+    };
+    let ctrl = sprite_blob(fptr);
+    let Some(place_ptr) = read_u16_le(
+        data,
+        usize::from(OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
+    ) else {
+        return Vec::new();
+    };
+    decode_sprite_stream(
+        |i| sprite_blob(fptr.wrapping_add(i)),
+        |i| sprite_blob(place_ptr.wrapping_add(i)),
+        ctrl,
+        obj_cntrl,
+        screen_x,
+        screen_y,
+    )
+}
+
+fn enemy_screen_y(y: u8, scroll_y: u8, horizontal: bool, hi: u8, ppuctrl: u8) -> u8 {
+    if horizontal {
+        return y;
+    }
+    let mut sy = y.wrapping_sub(scroll_y);
+    if (hi ^ ppuctrl) & 1 != 0 && y < scroll_y {
+        sy = sy.wrapping_sub(0x10);
+    }
+    sy
+}
+
+fn enemy_visible(enemy: &EnemyView, view: &SceneView) -> bool {
+    let screen_y = enemy.y.wrapping_sub(view.scroll_y);
+    let screen_x = enemy.x.wrapping_sub(view.scroll_x);
+    let same_nt = (enemy.name_table_page ^ view.display_page) & 1 == 0;
+    if view.horizontal {
+        let carry = enemy.x >= view.scroll_x;
+        if !same_nt {
+            if carry {
+                return false;
+            }
+            return u16::from(enemy.radius_x) + u16::from(screen_x) < 0x100;
+        }
+        if !carry {
+            return false;
+        }
+        return enemy.radius_x < screen_x;
+    }
+    let carry = enemy.y >= view.scroll_y;
+    if !same_nt {
+        if carry {
+            return false;
+        }
+        let sy2 = screen_y.wrapping_sub(16);
+        return enemy.radius_x.wrapping_add(sy2) < 0xF0;
+    }
+    if !carry {
+        return false;
+    }
+    enemy.radius_x < screen_y
+}
+
+fn enemy_object_control(enemy: &EnemyView, frame_count: u32) -> Option<u8> {
+    match enemy.status {
+        6 => Some(0x80 | 0x20),
+        5 => Some(0x80 | 0x20 | (((frame_count & 2) >> 1) as u8)),
+        _ if enemy.special_attributes & 0x80 != 0 => Some(0x80 | 0x03 | 0x20),
+        _ => None,
+    }
+}
+
+fn enemy_sprites(
+    enemies: &[EnemyView],
+    view: &SceneView,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let area = view.area;
+    let frames = enemy_frames(area);
+    let places = enemy_places(area);
+    let mut out = Vec::new();
+    for enemy in enemies {
+        if enemy.status == 0 || enemy.anim_frame == 0xFF || !enemy_visible(enemy, view) {
+            continue;
+        }
+        let table2 = enemy.anim_frame & 0x80 != 0;
+        let frame_idx = usize::from(enemy.anim_frame & 0x7F) + if table2 { 128 } else { 0 };
+        let Some((fo, fl)) = enemy_frame_off(area, frame_idx) else {
+            continue;
+        };
+        if fl == 0 {
+            continue;
+        }
+        let frame_byte = |i: u16| -> u8 {
+            frames
+                .get(fo as usize + usize::from(i))
+                .copied()
+                .unwrap_or(0xFF)
+        };
+        let ctrl = frame_byte(0);
+        let place_idx = usize::from(ctrl & 0x0F).min(127);
+        let Some((po, pl)) = enemy_place_off(area, place_idx) else {
+            continue;
+        };
+        let place_byte = |i: u16| -> u8 {
+            if usize::from(i) >= pl as usize {
+                0
+            } else {
+                places.get(po as usize + usize::from(i)).copied().unwrap_or(0)
+            }
+        };
+        let sy = enemy_screen_y(
+            enemy.y,
+            view.scroll_y,
+            view.horizontal,
+            enemy.name_table_page,
+            view.display_page,
+        );
+        let sx = enemy.x.wrapping_sub(view.scroll_x);
+        let obj_cntrl = enemy_object_control(enemy, view.frame_count);
+        for mut sprite in decode_sprite_stream(
+            frame_byte, place_byte, ctrl, obj_cntrl, sx, sy,
+        ) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
         }
     }
     out
@@ -138,12 +270,8 @@ fn samus_screen_coords(
     (sx, sy)
 }
 
-fn samus_frame_sprites(animation_reset_index: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
-    let data = sprite_data();
-    let Some(frame_id) = data.get(usize::from(animation_reset_index)).copied() else {
-        return Vec::new();
-    };
-    frame_sprites(usize::from(frame_id), screen_x, screen_y)
+fn samus_frame_sprites(animation_frame: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    frame_sprites(usize::from(animation_frame), screen_x, screen_y)
 }
 
 fn object_screen_coords(
@@ -335,11 +463,17 @@ impl SceneProjection for NesSceneProjection {
                 view.scroll_y,
                 view.horizontal,
             );
-            for mut sprite in samus_frame_sprites(player.animation_reset_index, sx, sy) {
+            for mut sprite in samus_frame_sprites(player.animation_frame, sx, sy) {
                 sprite.x += fine_x;
                 sprite.y += fine_y;
                 sprites.push(sprite);
             }
+            sprites.extend(enemy_sprites(
+                &view.enemies,
+                view,
+                fine_x,
+                fine_y,
+            ));
             sprites.extend(door_sprites(
                 &view.doors,
                 display_page,
@@ -482,4 +616,51 @@ mod tests {
         assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
     }
 
+
+    #[test]
+    fn samus_frame_sprites_use_current_frame_not_reset() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let stand = samus_frame_sprites(0x08, 100, 100);
+        let current = samus_frame_sprites(0x18, 100, 100);
+        assert!(!stand.is_empty());
+        assert!(!current.is_empty());
+        assert_ne!(stand, current);
+    }
+
+    #[test]
+    fn enemy_visibility_uses_page_and_radius() {
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 20,
+            scroll_y: 0,
+            display_page: 0,
+            ..SceneView::default()
+        };
+        let enemy = EnemyView {
+            status: 2,
+            x: 30,
+            y: 50,
+            name_table_page: 0,
+            anim_frame: 0,
+            radius_x: 5,
+            special_attributes: 0,
+        };
+        assert!(enemy_visible(&enemy, &view));
+        assert!(!enemy_visible(&EnemyView { radius_x: 20, ..enemy }, &view));
+        assert!(!enemy_visible(&EnemyView { x: 10, ..enemy }, &view));
+        assert!(enemy_visible(
+            &EnemyView {
+                name_table_page: 1,
+                x: 5,
+                ..enemy
+            },
+            &view
+        ));
+        assert_eq!(enemy_screen_y(10, 20, false, 1, 0), 10u8.wrapping_sub(20).wrapping_sub(16));
+        assert_eq!(enemy_screen_y(10, 20, false, 0, 0), 10u8.wrapping_sub(20));
+        assert_eq!(enemy_screen_y(10, 20, true, 1, 0), 10);
+    }
 }

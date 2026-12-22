@@ -2,7 +2,8 @@
 
 use game_domain::RoomLayout;
 use game_present::{
-    DoorView, ElevatorView, PageGrid, PlayerView, Scene, SceneProjection, SceneView, Sprite,
+    DoorView, ElevatorView, EnemyView, PageGrid, PlayerView, Scene, SceneProjection, SceneView,
+    Sprite,
 };
 use game_sim::sim::Sim;
 
@@ -53,7 +54,23 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         position_x: player.position.x,
         position_y: player.position.y,
         animation_reset_index: player.animation_reset_index(),
+        animation_frame: player.animation_frame(),
     });
+    let enemies: Vec<EnemyView> = sim
+        .enemy_slots()
+        .iter()
+        .chain(sim.enemy_projectile_slots().iter())
+        .filter(|slot| slot.status != 0 && slot.status < 7 && slot.anim_frame != u8::MAX)
+        .map(|slot| EnemyView {
+            status: slot.status,
+            x: slot.x,
+            y: slot.y,
+            name_table_page: slot.name_table_page,
+            anim_frame: slot.anim_frame,
+            radius_x: slot.radius_x,
+            special_attributes: slot.special_attributes,
+        })
+        .collect();
     let hud_sprites = if sim.player().is_some() {
         game_sim::hud::project_hud(&sim.hud())
             .sprites
@@ -83,6 +100,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         layout: page_grid(&room.layout),
         other_layout: room.other_layout.as_ref().map(page_grid),
         player,
+        enemies,
         doors,
         elevator,
         frame_count: sim.tick_count(),
