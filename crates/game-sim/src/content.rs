@@ -159,6 +159,13 @@ const LOAD_CYCLE_ENEMY: u32 = 300;
 const FRAME_CYCLE_BASE: u32 = 29780;
 /// 旧核心载房基础周期。
 const LOAD_CYCLE_BASE: u32 = 28454;
+/// 载入窗总长的相位偏移：`span = 2 + floor((work + LOAD_WINDOW_CYCLE_OFFSET) / FRAME_CYCLE_BASE)`。
+///
+/// 由 oracle 逐帧窗口实测反推：room 18/20/23 → span 3；room 6/19 → span 3；
+/// room 24/25/8/16 → span 4；room 30 → span 5。旧式 `dropped`（含 NMI 落点 10700）
+/// 把相位算进每一窗，实测仅在部分房间成立；这里 `span` 直接来自观测窗口长度，
+/// 只作为 TAS 回放对齐的加载相位建模，不是验收门。
+const LOAD_WINDOW_CYCLE_OFFSET: u32 = 10700;
 /// 旧 `metatile_out_of_bounds` 的页内阈值（指针进入属性区即停画）。
 const LOAD_ROW_ATTR_LIMIT: u16 = 160;
 /// 旧 `metatile_out_of_bounds` 的首个 RoomRAM 页（99..103 为属性保护区）。
@@ -268,6 +275,16 @@ pub fn room_load_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> Option
     let work = room_load_work_cycles(area, room, room_data_base)?;
     let ticks = (LOAD_CYCLE_BASE.saturating_add(work)) / FRAME_CYCLE_BASE;
     Some(ticks.max(1) as u8)
+}
+
+/// 载入窗预冻结拍数（触发拍之后、完成拍之前的纯冻结拍数；`span = pre + 3`）。
+///
+/// 载入窗总拍数 `span = 2 + floor((work + LOAD_WINDOW_CYCLE_OFFSET) / FRAME_CYCLE_BASE)`：
+/// 触发拍 + `pre_freeze` 拍冻结 + 完成拍（载房/第二次滚屏）+ 末冻拍 + 恢复。
+pub fn load_window_pre_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> Option<u8> {
+    let work = room_load_work_cycles(area, room, room_data_base)?;
+    let dropped = LOAD_WINDOW_CYCLE_OFFSET.saturating_add(work) / FRAME_CYCLE_BASE;
+    Some(dropped.saturating_sub(1) as u8)
 }
 
 /// 加载指定区/房号的语义房间格；资源未就绪、索引不存在或解析失败返回 `None`。
@@ -570,6 +587,31 @@ mod tests {
                 room_load_freeze_ticks(area, room, base),
                 Some(want_ticks),
                 "ticks area {area} room {room}"
+            );
+        }
+    }
+
+    #[test]
+    fn load_window_pre_freeze_matches_oracle_window_lengths() {
+        require_assets();
+        // oracle 逐帧窗口实测：trigger + pre_freeze + finish + post-freeze。
+        // room 18/20/23 → 3 拍窗口（pre_freeze 0）；room 24/25/8 → 4 拍（pre_freeze 1）；
+        // room 30 → 5 拍（pre_freeze 2）。
+        for (area, room, want_pre) in [
+            (0u8, 18u8, 0u8),
+            (0, 20, 0),
+            (0, 23, 0),
+            (0, 6, 0),
+            (0, 19, 0),
+            (0, 24, 1),
+            (0, 25, 1),
+            (0, 8, 1),
+            (0, 30, 2),
+        ] {
+            assert_eq!(
+                load_window_pre_freeze_ticks(area, room, 24576),
+                Some(want_pre),
+                "pre_freeze area {area} room {room}"
             );
         }
     }

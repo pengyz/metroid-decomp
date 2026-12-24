@@ -14,7 +14,7 @@ use game_domain::{
 };
 
 use crate::collision;
-use crate::content::{room_load_freeze_ticks, START_AREA, START_ROOM};
+use crate::content::{load_window_pre_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
 use crate::elevator::ElevatorSystem;
 use crate::ending::{EndingAction, EndingStage, EndingState, update_samus_age};
@@ -59,6 +59,8 @@ struct RoomLoadWindow {
     /// 门过渡滚屏触发载房：旧 core 的两次 ScrollDoor 调用被载房窗拆开，重活恢复拍执行挂起的第二次调用。
     door_scroll_split: bool,
     split_step: u8,
+    /// 触发拍之后、完成拍之前的纯冻结拍数（`span - 3`，由 oracle 窗口长度反推）。
+    split_pre_freeze: u8,
 }
 
 /// 密码校验通过后、进入游戏前的待应用恢复状态。
@@ -889,80 +891,57 @@ impl Sim {
                 },
             );
         }
-        // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家，
-        // 最后一拍完成邻房加载并兑现挂起的水平像素。
+        // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家。
+        // 统一窗口 = 触发拍（s）+ `pre_freeze` 拍冻结 + 完成拍（finish_room_load，
+        // 门过渡在完成拍再做第二次 ScrollDoor + 重建滚动）+ 末冻拍（清窗，不移动）。
         if self.mode == Mode::Game && self.room_load_window.is_some() {
             // 载房冻结窗对应旧主循环让出（iter_bogged）的帧，FrameCount 不推进。
             self.hold_enemy_frame_increment = true;
-            if self
+            let window = self
                 .room_load_window
                 .as_ref()
-                .is_some_and(|window| window.door_scroll_split)
-            {
-                // 门过渡滚屏触发的邻房载入：旧 core/ROM 的两次 ScrollDoor 调用被载房窗
-                // 拆开——触发拍只执行第一次调用，冻结一拍后恢复拍执行挂起的第二次调用，
-                // 再冻结一拍（共两个掉帧窗），之后恢复正常 GameEngine。
-                let step = self
-                    .room_load_window
-                    .as_ref()
-                    .expect("room_load_window checked above")
-                    .split_step;
-                match step {
-                    0 => {
-                        let window = self
-                            .room_load_window
-                            .as_mut()
-                            .expect("room_load_window checked above");
-                        window.split_step = 1;
-                    }
-                    1 => {
-                        let window = self
-                            .room_load_window
-                            .as_mut()
-                            .expect("room_load_window checked above");
-                        let target_room = window.target_room;
-                        window.split_step = 2;
-                        window.remaining_ticks = 1;
-                        self.finish_room_load(target_room);
-                        // 以世界滚动状态为基准（其 pending 房间已在本窗开始拍消费），
-                        // 避免沿用玩家缓存里残留的 pending 房间再次建窗。
-                        let mut scroll =
-                            ScrollState::from_parts(self.world.viewport, self.world.scroll.clone());
-                        if let Some(player) = self.player.as_ref() {
-                            let screen_x = (player.position.x & 255) as u8;
-                            self.doors.scroll_door(&mut scroll, screen_x);
-                        }
-                        if let Some(player) = self.player.as_mut() {
-                            player.set_scroll_state(scroll.clone());
-                        }
-                        self.apply_scroll_after_tick(scroll, false);
-                    }
-                    _ => {
-                        self.room_load_window = None;
-                    }
-                }
-                self.prev_held = held;
-                self.tick_count += 1;
-                return events;
-            }
-            let complete = {
+                .expect("room_load_window checked above");
+            let step = window.split_step;
+            let pre_freeze = window.split_pre_freeze;
+            let target_room = window.target_room;
+            let door_scroll_split = window.door_scroll_split;
+            if step < pre_freeze {
                 let window = self
                     .room_load_window
                     .as_mut()
                     .expect("room_load_window checked above");
-                if window.remaining_ticks > 1 {
-                    window.remaining_ticks -= 1;
-                    false
-                } else {
-                    true
+                window.split_step += 1;
+                window.remaining_ticks = window.remaining_ticks.saturating_sub(1);
+            } else if step == pre_freeze {
+                {
+                    let window = self
+                        .room_load_window
+                        .as_mut()
+                        .expect("room_load_window checked above");
+                    window.split_step += 1;
+                    window.remaining_ticks = window.remaining_ticks.saturating_sub(1);
                 }
-            };
-            if complete {
-                let window = self
-                    .room_load_window
-                    .take()
-                    .expect("room_load_window checked above");
-                self.finish_room_load(window.target_room);
+                self.finish_room_load(target_room);
+                if door_scroll_split {
+                    // 门过渡滚屏触发：旧 core/ROM 的两次 ScrollDoor 调用被载房窗拆开——
+                    // 触发拍只执行第一次调用，完成拍执行挂起的第二次调用，随后末冻拍后恢复。
+                    // 以世界滚动状态为基准（其 pending 房间已在本窗开始拍消费），
+                    // 避免沿用玩家缓存里残留的 pending 房间再次建窗。
+                    let mut scroll = ScrollState::from_parts(
+                        self.world.viewport,
+                        self.world.scroll.clone(),
+                    );
+                    if let Some(player) = self.player.as_ref() {
+                        let screen_x = (player.position.x & 255) as u8;
+                        self.doors.scroll_door(&mut scroll, screen_x);
+                    }
+                    if let Some(player) = self.player.as_mut() {
+                        player.set_scroll_state(scroll.clone());
+                    }
+                    self.apply_scroll_after_tick(scroll, false);
+                }
+            } else {
+                self.room_load_window = None;
             }
             self.prev_held = held;
             self.tick_count += 1;
@@ -2209,12 +2188,15 @@ impl Sim {
         self.world.scroll = scroll.runtime;
         if let Some(room) = self.world.scroll.pending_room.take() {
             let area = self.world.area.raw();
-            let ticks = room_load_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(1);
+            let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE)
+                .unwrap_or(0);
             self.room_load_window = Some(RoomLoadWindow {
-                remaining_ticks: ticks,
+                // 窗口内剩余拍数（完成拍 + 末冻拍 + 预冻结拍）；供测试/观测判断窗是否已 settle。
+                remaining_ticks: pre_freeze.saturating_add(2),
                 target_room: room,
                 door_scroll_split: door_scroll_load_triggered,
                 split_step: 0,
+                split_pre_freeze: pre_freeze,
             });
             if let Some(player) = self.player.as_mut() {
                 player.set_load_consumed_frame(true);
@@ -3872,27 +3854,40 @@ mod tests {
             }
         }
         assert!(frozen_at.is_some(), "滚动跨房应打开载房窗");
-        let rng_before = sim.rng.clone();
-        let slots_before: Vec<_> = sim
-            .enemy_slots()
-            .iter()
-            .map(|slot| (slot.status, slot.x, slot.y))
-            .collect();
-        let _ = tick_with(
-            &mut sim,
-            Buttons {
-                right: true,
-                ..Buttons::none()
-            },
-        );
-        assert_eq!(sim.rng.random_number_1, rng_before.random_number_1);
-        assert_eq!(sim.rng.random_number_2, rng_before.random_number_2);
-        let slots_after: Vec<_> = sim
-            .enemy_slots()
-            .iter()
-            .map(|slot| (slot.status, slot.x, slot.y))
-            .collect();
-        assert_eq!(slots_after, slots_before, "载房窗内敌人不得推进");
+        // 触发拍后的窗口内（预冻结 / 完成 / 末冻拍）：RNG 不步进。
+        // 完成拍会装载新房间敌人记录（合法变化）；末冻拍（remaining_before == 1）不得推进敌人。
+        while sim.room_load_window_remaining() > 0 {
+            let remaining_before = sim.room_load_window_remaining();
+            let rng_before = sim.rng.clone();
+            let slots_before: Vec<_> = sim
+                .enemy_slots()
+                .iter()
+                .map(|slot| (slot.status, slot.x, slot.y))
+                .collect();
+            let _ = tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
+            assert_eq!(
+                sim.rng.random_number_1, rng_before.random_number_1,
+                "载房窗内 RNG 不得步进"
+            );
+            assert_eq!(
+                sim.rng.random_number_2, rng_before.random_number_2,
+                "载房窗内 RNG 不得步进"
+            );
+            if remaining_before == 1 {
+                let slots_after: Vec<_> = sim
+                    .enemy_slots()
+                    .iter()
+                    .map(|slot| (slot.status, slot.x, slot.y))
+                    .collect();
+                assert_eq!(slots_after, slots_before, "载房窗末冻拍不得推进敌人");
+            }
+        }
     }
 
     #[test]
@@ -4069,27 +4064,40 @@ mod tests {
             }
         }
         let frozen_at = frozen_at.expect("滚动跨房应打开载房窗");
-        let before = sim.player().expect("玩家").position;
         assert!(sim.room_load_window_remaining() > 0);
-        let events = tick_with(
-            &mut sim,
-            Buttons {
-                right: true,
-                jump: true,
-                shoot: true,
-                down: true,
-                ..Buttons::none()
-            },
-        );
-        assert!(
-            events.is_empty(),
-            "载房窗期间输入不应产生事件（frozen_at {frozen_at}）"
-        );
-        assert_eq!(
-            sim.player().expect("玩家").position,
-            before,
-            "载房窗期间玩家不应移动"
-        );
+        // 统一载入窗：触发拍之后是 pre_freeze 拍冻结 + 完成拍（载房，只兑现触发拍挂起
+        // 的水平像素）+ 末冻拍（清窗、不移动）。窗口内任何输入都不得产生事件；
+        // 末冻拍玩家不得移动。此处 route 的首窗（room 20，pre_freeze=0）完成拍即兑现
+        // 挂起像素，故玩家位置变化只允许发生在完成拍。
+        let mut completed = false;
+        while sim.room_load_window_remaining() > 0 {
+            let remaining_before = sim.room_load_window_remaining();
+            let before_tick = sim.player().expect("玩家").position;
+            let events = tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    jump: true,
+                    shoot: true,
+                    down: true,
+                    ..Buttons::none()
+                },
+            );
+            assert!(
+                events.is_empty(),
+                "载房窗期间输入不应产生事件（frozen_at {frozen_at}）"
+            );
+            if remaining_before == 1 {
+                // 末冻拍：窗在此拍清除，玩家不得移动。
+                assert_eq!(
+                    sim.player().expect("玩家").position,
+                    before_tick,
+                    "载房窗末冻拍玩家不应移动（frozen_at {frozen_at}）"
+                );
+                completed = true;
+            }
+        }
+        assert!(completed, "载房窗应走到末冻拍（frozen_at {frozen_at}）");
     }
 
     #[test]
