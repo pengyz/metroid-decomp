@@ -21,6 +21,53 @@ if str(TOOLS_DIR) not in sys.path:
 from contract import schema  # noqa: E402
 
 
+LAG_TABLE_NAME = "lag_frames.json"
+
+
+def lag_table_path(repo_root: Path) -> Path:
+    """FCEUX 实测「原版慢帧（body lag）」表路径（仓库级数据资产）。"""
+    return Path(repo_root) / "data" / "contract" / LAG_TABLE_NAME
+
+
+def load_lag_entry(repo_root: Path, inputlog_sha256: str) -> dict | None:
+    """按 inputlog sha256 查 lag 帧表条目；无表/无条目返回 None（按无 lag 回放）。"""
+    path = lag_table_path(repo_root)
+    if not path.is_file():
+        return None
+    try:
+        table = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"lag 帧表非法 JSON: {path}: {e}") from e
+    entries = table.get("entries") if isinstance(table, dict) else None
+    for entry in entries or []:
+        if isinstance(entry, dict) and entry.get("inputlog_sha256") == inputlog_sha256:
+            return entry
+    return None
+
+
+def movie_lag_frames(inputlog: Path, repo_root: Path, end: int) -> list[int]:
+    """movie_slice 的 lag 帧（1..end 内，升序）。
+
+    来源=FCEUX 2.2.3 实测 body-lag 表（`tools/fceux_lag_frames.py` 生成，键=inputlog sha256）。
+    无条目=该录像未登记表，按无 lag 回放；
+    有条目但 `probe_frames < end` 时 fail-loud——不静默按无 lag 跑完整片（否则 T1 dense 会假绿）。
+    """
+    sha = hashlib.sha256(inputlog.read_bytes()).hexdigest()
+    entry = load_lag_entry(repo_root, sha)
+    if entry is None:
+        return []
+    frames = sorted(int(f) for f in (entry.get("lag_frames") or []))
+    probe_frames = entry.get("probe_frames")
+    if not isinstance(probe_frames, int) or isinstance(probe_frames, bool):
+        raise ValueError(f"lag 帧表条目缺 probe_frames: {entry.get('inputlog')!r}")
+    if probe_frames < end:
+        raise ValueError(
+            f"lag 帧表只覆盖到第 {probe_frames} 帧（场景 end_frame={end}）；"
+            "请用 tools/fceux_lag_frames.py 重新生成"
+        )
+    return [f for f in frames if 1 <= f <= end]
+
+
 def _input_file(scenario: dict, repo_root: Path) -> Path:
     inp = scenario.get("input") or {}
     path = repo_root / str(inp.get("file", ""))
@@ -126,11 +173,12 @@ def write_movie_sched(
     joy = {f: b for f, b in joy.items() if 1 <= f <= end}
     joy2 = {f: b for f, b in joy2.items() if 1 <= f <= end}
     commands = {f: b for f, b in commands.items() if 1 <= f <= end}
+    lags = movie_lag_frames(inputlog, repo_root, end)
     import l4_diff_run
 
     text = l4_diff_run.schedule_text(
         scenario["id"], end, joy, [], snapshot=None, fixtures=None, joy2=joy2,
-        commands=commands,
+        commands=commands, lags=lags,
     )
     sched = out_dir / "movie.sched"
     sched.write_text(text, encoding="utf-8")

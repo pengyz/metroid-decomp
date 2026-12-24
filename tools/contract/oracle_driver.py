@@ -276,6 +276,8 @@ def build_capture_lua(
     lines.append(
         f"local out=io.open({json.dumps(out_jsonl_win_path)},\"a\")"
     )
+    # 不节流：仿真帧由 CPU 周期决定，与墙钟无关；省掉逐帧等待，全片采集从 ~35min 降到 ~10min。
+    lines.append('emu.speedmode("maximum")')
     has2 = bool(inputs.joy2)
     body = [
         "for f=1,frames do",
@@ -405,6 +407,7 @@ def capture_oracle(
     out_dir: Path | None = None,
     fceux_exe: Path | None = None,
     raw_only: bool = False,
+    timeout_s: int = 900,
 ) -> Path:
     """采集一个场景的 oracle 原始内存并产出规范观测流，返回 oracle.jsonl 路径。"""
     obs, scenarios, _tolerances = schema.load_manifests(data_dir)
@@ -422,7 +425,7 @@ def capture_oracle(
     if raw_path.exists():
         raw_path.unlink()
     lua = build_capture_lua(inp, addresses, fceux_capture_win_path(raw_path))
-    run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe)
+    run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe, timeout_s=timeout_s)
     raws = read_raw_jsonl(raw_path)
     if raw_only:
         (target / "oracle.jsonl").unlink(missing_ok=True)

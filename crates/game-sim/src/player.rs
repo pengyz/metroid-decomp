@@ -32,6 +32,12 @@ pub const FALL_ACCEL: i8 = 26;
 pub const HALF_WIDTH: u8 = 4;
 /// 玩家半高（像素）。
 pub const HALF_HEIGHT: u8 = 15;
+/// 下滚触发阈值：屏幕 y（旧 `SamusScrY`）达到该值后尝试 `ScrollDown`（旧 `$84` = 132）。
+pub const SCROLL_DOWN_EDGE: u8 = 132;
+/// 上滚触发阈值：屏幕 y 低于该值后尝试 `ScrollUp`（旧 `$66` = 102）。
+pub const SCROLL_UP_EDGE: u8 = 102;
+/// 碰撞点 Y 环绕的模 256 修正量（旧 `$0F` = 15）：首点借位减、末点 `>=240` 时加。
+pub const WRAP_OFFSET: u8 = 15;
 /// 滚球态半高（旧 OAM/帧数据 `$0301`：球态实况 radiusY=8；站立 15）。
 pub const ROLL_HALF_HEIGHT: u8 = 8;
 /// 起跳竖直初速整数部（-4，即 -1024/256 px/tick）。
@@ -182,6 +188,11 @@ pub struct Player {
     pub story_invulnerable: bool,
     pub knockback_dir: Option<Facing>,
     pub knockback_flicker: bool,
+    /// 上一拍碰撞已扣血、待下一拍物理开头应用的受击（旧 `Samus.isHit & $20` +
+    /// `CheckHealthStatus 07:CDFA`）：击退初速/重力/50 帧无敌/无敌方向在下一拍的
+    /// `tick_invulnerability` 应用（原版 `SamusJump` 先做可变跳截断、随后
+    /// `SetSamusData` 里的 `CheckHealthStatus` 才写 speedY/accelY 并紧接移动）。
+    hit_pending: bool,
     pub death_frame_counter: u8,
     pub low_health_beep: bool,
     pub on_elevator: bool,
@@ -197,6 +208,9 @@ pub struct Player {
     load_consumed_frame: bool,
     /// 冻结窗内挂起的水平像素总量（窗口末一次兑现；旧 `deferred_horz_px`）。
     load_deferred_horz_px: i16,
+    /// 竖向滚屏 y 回绕（0↔239）累计奇偶：`Sim` 用 `((x>>8)&1) ^ 本标记` 定玩家所在
+    /// 显示页（旧 `ToggleSamusHi`：仅竖滚方向回绕时翻转页位；横滚房间 y 回绕不翻页）。
+    vertical_page_flip: bool,
     velocity_x: Fixed,
     velocity_y: Fixed,
     accel_x: i8,
@@ -230,6 +244,8 @@ pub struct Player {
 struct RoomCollision<'a> {
     layout: &'a RoomLayout,
     other_layout: Option<&'a RoomLayout>,
+    /// 当前激活页（0/1）；与玩家 `name_table_page()` 不同时，查撞基页取 `other_layout`。
+    active_page: u8,
 }
 
 impl Player {
@@ -280,6 +296,7 @@ impl Player {
             story_invulnerable: false,
             knockback_dir: None,
             knockback_flicker: false,
+            hit_pending: false,
             death_frame_counter: 0,
             low_health_beep: false,
             on_elevator: false,
@@ -289,6 +306,7 @@ impl Player {
             scroll: ScrollState::default(),
             load_consumed_frame: false,
             load_deferred_horz_px: 0,
+            vertical_page_flip: false,
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             accel_x: 0,
@@ -388,6 +406,18 @@ impl Player {
     #[must_use]
     pub fn deferred_horizontal_pixel(&self) -> i16 {
         self.load_deferred_horz_px
+    }
+
+    /// 竖向滚屏 y 回绕累计奇偶（旧 `ToggleSamusHi`：竖滚方向 y 0↔239 时翻转）。
+    #[must_use]
+    pub fn vertical_page_flip(&self) -> bool {
+        self.vertical_page_flip
+    }
+
+    /// 旧 `Samus.hi`：Samus 所在显示页（0/1）。横向 256 边界翻转（绝对 x 高位奇偶）
+    /// 异或竖滚 y 回绕累计奇偶（旧 `ToggleSamusHi`）。
+    pub fn name_table_page(&self) -> u8 {
+        (((self.position.x >> 8) & 1) as u8) ^ u8::from(self.vertical_page_flip)
     }
 
     /// 旧 `stop_vert_movement`：清除纵向速度与加速度（出门恢复动作时调用）。
@@ -502,8 +532,13 @@ impl Player {
     /// 碰撞点可通行瓦的门通道语义采样：仅可通行瓦（tile>=160）写入
     /// 8px 对齐的水平碰撞检查；同时对每个查撞点写 door_data（旧 IsWalkableTile 语义）。
     /// 通行瓦：160→1、161→2、其余→0；撞到固实瓦清 0 并返回 false。
-    /// 横向滚动时查撞点环绕 256 边界会翻到另一名表页，因此传入 `wrapped`
-    /// 选择 `RoomCollision` 的另一页布局（与旧核心 `Temp0B_PositionHi` 一致）。
+    ///
+    /// 逐点环绕（旧 `CalculateFirstBGCollisionPoint` / `CalculateNextBGCollisionPoint`）：
+    /// - 首点 Y = y - radius_y；借位（y < radius_y）时再 -0x0F（即 -16），竖滚房翻页；
+    /// - 逐点 Y += 8；Y >= 240 时 Y += 15（mod 256），竖滚房（ScrollDir&2==0）翻页；
+    ///   横滚房不翻页（同页 row 0/1）。
+    /// - 竖滚房未写行（row 30/31，FCEUX 填充 0xFF）恒可通行。
+    /// - 横滚房 x 边界穿越（`wrapped`）时基页取另一名表页（ToggleSamusHi）。
     fn check_move_horizontal_door(
         &mut self,
         x: u8,
@@ -515,19 +550,42 @@ impl Player {
             self.scroll.viewport.direction,
             ScrollDirection::Left | ScrollDirection::Right
         );
-        let layout = if wrapped && horizontal {
-            room.other_layout.unwrap_or(room.layout)
-        } else {
-            room.layout
-        };
+        let vertical = !horizontal;
+        // 基页 = 玩家当前名表页（`Samus.hi`）；与激活页不同（本 tick 竖滚/横滚已翻页，
+        // `apply_scroll_after_tick` 尚未同步）或横滚查撞点绕 x 边界时取另一页。
+        let name_page_flip = self.name_table_page() != room.active_page;
+        let base_flipped = name_page_flip ^ (wrapped && horizontal);
+        let other_layout = room.other_layout.unwrap_or(room.layout);
         let y = (self.position.y & 255) as u8;
+        let radius_y = self.radius_y;
         let check_x = x.wrapping_sub(dist);
-        let (top, n) = horizontal_span_rows(y, self.radius_y);
-        for i in 0..n {
-            let row = top.wrapping_add((i as u8).wrapping_mul(8));
-            let Some(tile) = tile_at(layout, u16::from(check_x >> 3), u16::from(row >> 3)) else {
+        // 首点 Y：y - radius_y；借位（y < radius_y）时再 -0x0F 并竖滚翻页。
+        let mut y_point = y.wrapping_sub(radius_y);
+        let mut flipped = false;
+        if y < radius_y {
+            y_point = y_point.wrapping_sub(WRAP_OFFSET);
+            if vertical {
+                flipped = true;
+            }
+        }
+        // 点数同 `GetNumBlocksToCheck`（以 y-radius_y 的余数计）。
+        let (_, n) = horizontal_span_rows(y, radius_y);
+        for _ in 0..n {
+            // 基页由 `base_flipped` 决定，逐点 Y 环绕翻页与之异或（不可只按 `flipped`
+            // 选择，否则基页已是另一页时回到本页会读错页：f3043 基页 = Samus.hi 1，
+            // 末点环绕后应读页 0 的 0x600D=01）。
+            let layout = if base_flipped ^ flipped {
+                other_layout
+            } else {
+                room.layout
+            };
+            let row = u16::from(y_point >> 3);
+            let Some(tile) = tile_at(layout, u16::from(check_x >> 3), row) else {
+                // 原版 RoomRAM 的行 30/31 不被 DrawRoom 写入，FCEUX 启动填充 0xFF
+                // （实测 $63C0-$63FF / $67C0-$67FF 两页恒为 0xFF）→ 可通行。
                 self.door_data = 0;
-                return false;
+                y_point = advance_horizontal_point(y_point, vertical, &mut flipped);
+                continue;
             };
             if tile < 160 {
                 self.door_data = 0;
@@ -538,6 +596,7 @@ impl Player {
                 161 => 2,
                 _ => 0,
             };
+            y_point = advance_horizontal_point(y_point, vertical, &mut flipped);
         }
         true
     }
@@ -660,6 +719,7 @@ impl Player {
             RoomCollision {
                 layout,
                 other_layout: None,
+                active_page: 0,
             },
         )
     }
@@ -670,8 +730,16 @@ impl Player {
         intent: &InputIntent,
         layout: &RoomLayout,
         other_layout: Option<&RoomLayout>,
+        active_page: u8,
     ) -> PlayerTick {
-        self.tick_with_room(intent, RoomCollision { layout, other_layout })
+        self.tick_with_room(
+            intent,
+            RoomCollision {
+                layout,
+                other_layout,
+                active_page,
+            },
+        )
     }
 
     fn tick_with_room(&mut self, intent: &InputIntent, room: RoomCollision<'_>) -> PlayerTick {
@@ -1185,6 +1253,7 @@ impl Player {
         if self.action.is_dead_like()
             || self.story_invulnerable
             || self.invulnerable_frames > 0
+            || self.hit_pending
             || amount_bcd == 0
         {
             return events;
@@ -1211,10 +1280,9 @@ impl Player {
         let zero_health = (result_low_byte & 240) == 0 && result_high_byte == 0;
         let dead = zero_health || borrow1;
 
-        // 受击字段（旧 CheckHealthStatus；致死时仍写入 quirk 值但物理不生效）。
-        self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
-        self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
-        self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+        // 受击字段（旧 CheckHealthStatus 07:CDFA）：扣血当拍只记 `Samus.isHit`；
+        // speedY=FD/accelY=38/无敌 50 帧/方向在下一拍物理开头应用（见 `hit_pending`）。
+        self.hit_pending = true;
         match source {
             DamageSource::EnemyBody {
                 same_column: _,
@@ -1279,9 +1347,9 @@ impl Player {
     /// 的受击面语义：50 帧无敌、上抛初速、垂直加速度，以及当 `dist_x!=0` 时的
     /// 水平击退方向。`SamusKnockbackIsBomb` 为 0（同列）时只做垂直击退。
     pub fn apply_bomb_knockback(&mut self, horizontal: bool, from_left: bool) {
-        self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
-        self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
-        self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+        // 旧 `KnockSamusBackIfCollided 07:F311` 只写 `SamusHurt`/`Samus.isHit`；
+        // 击退速度/无敌同样延迟到下一拍 `CheckHealthStatus`（`tick_invulnerability`）。
+        self.hit_pending = true;
         self.knockback_dir = if horizontal {
             Some(if from_left {
                 Facing::Right
@@ -1313,11 +1381,33 @@ impl Player {
         ) as i8;
         let steps = dy.unsigned_abs();
         let going_down = dy >= 0;
+        // 旧 `SamusMoveVertically`（07:E2A9）：`SamusScrY = (Samus.y - ScrollY) mod 256`
+        // 每 tick 开头只算一次，之后作为独立累积量随像素移动/滚屏成功与否更新。
+        let mut scr_y = ((self.position.y & 255) as u8).wrapping_sub(self.scroll.viewport.scroll_y);
         let mut landed_no_ball = false;
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
                 if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room) {
+                    // 旧 `SamusMoveVertically` @loop_down（07:E2E3）：滚球落地且
+                    // speedY 字节部 ≥ 2 时弹起——`lsr speedY`（carry=bit0）、
+                    // `beq @landingNoBounce`、`ror vsubY` 后对 16 位
+                    // (speedY, vsubY) 取负；accel_y 与 subY 保留，不置 landed、
+                    // 不播脚步，随后仍走横向移动。
+                    if self.action == PlayerAction::Rolling {
+                        let si = self.velocity_y.int_byte();
+                        let half = si >> 1;
+                        if half != 0 {
+                            let carry = si & 1;
+                            let sf = self.velocity_y.frac_byte();
+                            let frac_after = (sf >> 1) | (carry << 7);
+                            self.velocity_y.int = 0u8
+                                .wrapping_sub(half)
+                                .wrapping_sub(u8::from(frac_after != 0));
+                            self.velocity_y.frac = 0u8.wrapping_sub(frac_after);
+                            break;
+                        }
+                    }
                     self.clear_vertical();
                     self.accel_y = 0;
                     // 旧 `SamusMoveVertically` @landingNoBall：非滚球落地无条件播 SamusWalk。
@@ -1335,10 +1425,50 @@ impl Player {
                 break;
             }
             if going_down {
-                self.position.y += 1;
+                // 旧 `MoveSamusDown`（07:E4A3）：`SamusScrY >= $84` 时尝试 `ScrollDown`；
+                // 滚动成功（carry clear）则不加 scr_y，失败/未达阈值才 `inc SamusScrY`。
+                if scr_y >= SCROLL_DOWN_EDGE {
+                    if !self.scroll.scroll_down() {
+                        scr_y = scr_y.wrapping_add(1);
+                    }
+                } else {
+                    scr_y = scr_y.wrapping_add(1);
+                }
+                // 旧 `MoveSamusDown`：y==239 时（`ScrollDir&2==0`）`ToggleSamusHi` 并回绕到 0。
+                if self.position.y == 239 {
+                    self.position.y = 0;
+                    if matches!(
+                        self.scroll.viewport.direction,
+                        ScrollDirection::Up | ScrollDirection::Down
+                    ) {
+                        self.vertical_page_flip = !self.vertical_page_flip;
+                    }
+                } else {
+                    self.position.y += 1;
+                }
                 self.jump_displacement = self.jump_displacement.wrapping_sub(1);
             } else {
-                self.position.y -= 1;
+                // 旧 `MoveSamusUp`（07:E457）：`SamusScrY < $66` 时尝试 `ScrollUp`；
+                // 滚动成功（carry clear）则不减 scr_y，失败/未达阈值才 `dec SamusScrY`。
+                if scr_y < SCROLL_UP_EDGE {
+                    if !self.scroll.scroll_up() {
+                        scr_y = scr_y.wrapping_sub(1);
+                    }
+                } else {
+                    scr_y = scr_y.wrapping_sub(1);
+                }
+                // 旧 `MoveSamusUp`：y==0 时（`ScrollDir&2==0`）`ToggleSamusHi` 并回绕到 239。
+                if self.position.y == 0 {
+                    self.position.y = 239;
+                    if matches!(
+                        self.scroll.viewport.direction,
+                        ScrollDirection::Up | ScrollDirection::Down
+                    ) {
+                        self.vertical_page_flip = !self.vertical_page_flip;
+                    }
+                } else {
+                    self.position.y -= 1;
+                }
                 self.jump_displacement = self.jump_displacement.wrapping_add(1);
             }
         }
@@ -1379,6 +1509,14 @@ impl Player {
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
     fn tick_invulnerability(&mut self) {
+        // 旧 `CheckHealthStatus`：受击标记在 handler 末尾结算——写 50 帧无敌、
+        // 上抛初速 -3、受击重力 56，然后统一走下面的递减与水平击退（delay=49）。
+        if self.hit_pending {
+            self.hit_pending = false;
+            self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
+            self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
+            self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+        }
         let delay = self.invulnerable_frames;
         if delay != 0 {
             self.invulnerable_frames = delay - 1;
@@ -1538,7 +1676,8 @@ impl Player {
             self.scroll.viewport.direction,
             ScrollDirection::Left | ScrollDirection::Right
         );
-        let wrapped = if horizontal { x < HALF_WIDTH } else { y_wrapped };
+        let name_page_flip = self.name_table_page() != room.active_page;
+        let wrapped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
         let layout = self.vertical_collision_layout(wrapped, room);
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
@@ -1568,7 +1707,8 @@ impl Player {
             self.scroll.viewport.direction,
             ScrollDirection::Left | ScrollDirection::Right
         );
-        let wrapped = if horizontal { x < HALF_WIDTH } else { y_wrapped };
+        let name_page_flip = self.name_table_page() != room.active_page;
+        let wrapped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
         let layout = self.vertical_collision_layout(wrapped, room);
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
@@ -1596,8 +1736,9 @@ impl Player {
         // 旧 `MoveSamusRight`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
         // 挂起像素仍按虚拟 x 推进 ScrX（旧 `SamusScrX` 每像素 +1，不随 x 写回延后）。
         let virtual_x = self.position.x + i32::from(self.load_deferred_horz_px);
-        self.scroll.on_right_pixel(virtual_x);
-        if self.scroll.runtime.pending_room.is_some() {
+        // 只有横向滚屏自身新触发载入才把本像素的 x 推进挂起；竖滚已置 pending 时
+        // 横向像素仍按正常顺序 `inc Samus.x`（`SamusMoveHorizontally` 在竖移之后）。
+        if self.scroll.on_right_pixel(virtual_x) {
             self.load_consumed_frame = true;
         }
         if self.load_consumed_frame {
@@ -1624,8 +1765,7 @@ impl Player {
         // 旧 `MoveSamusLeft`：碰撞检查通过后、x 推进前按屏幕 x 触发滚屏。
         // 挂起像素仍按虚拟 x 推进 ScrX（旧 `SamusScrX` 每像素 +1，不随 x 写回延后）。
         let virtual_x = self.position.x + i32::from(self.load_deferred_horz_px);
-        self.scroll.on_left_pixel(virtual_x);
-        if self.scroll.runtime.pending_room.is_some() {
+        if self.scroll.on_left_pixel(virtual_x) {
             self.load_consumed_frame = true;
         }
         if self.load_consumed_frame {
@@ -1802,6 +1942,19 @@ fn horizontal_span_rows(y: u8, ry: u8) -> (u8, u32) {
         n += 1;
     }
     (top, n)
+}
+
+/// `CalculateNextBGCollisionPoint` 的 Y 步进：+8；>=240 时再 +15（模 256），
+/// 竖滚房翻页；返回新 Y 点（横滚房 `flipped` 不变）。
+fn advance_horizontal_point(mut y_point: u8, vertical: bool, flipped: &mut bool) -> u8 {
+    y_point = y_point.wrapping_add(8);
+    if y_point >= 240 {
+        y_point = y_point.wrapping_add(WRAP_OFFSET);
+        if vertical {
+            *flipped = !*flipped;
+        }
+    }
+    y_point
 }
 
 #[cfg(test)]
@@ -2998,12 +3151,17 @@ mod tests {
             }]
         );
         assert_eq!(p.health.energy, 220);
-        assert_eq!(p.invulnerable_frames, 50);
+        // 受击速度/无敌延迟到下一拍物理开头（旧 CheckHealthStatus）。
+        assert_eq!(p.invulnerable_frames, 0);
         assert_eq!(p.knockback_dir, Some(Facing::Right));
         assert!(p.knockback_flicker);
+        assert_eq!(p.velocity_y.int_byte(), 0);
+        assert_eq!(p.accel_y, 0);
+        assert!(!p.low_health_beep);
+        p.tick_invulnerability();
+        assert_eq!(p.invulnerable_frames, 49);
         assert_eq!(p.velocity_y.int_byte(), HIT_KNOCKBACK_VELOCITY_Y as u8);
         assert_eq!(p.accel_y, HIT_KNOCKBACK_ACCEL_Y);
-        assert!(!p.low_health_beep);
         // 无敌期间忽略。
         assert!(p
             .apply_damage(16, DamageSource::EnemyProjectile { from_left: true })
@@ -3162,7 +3320,8 @@ mod tests {
                 from_left: true,
             },
         );
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌延迟到下一拍物理开头（旧 CheckHealthStatus）：当拍仍 0。
+        assert_eq!(player.invulnerable_frames, 0);
         // 直接驱动无敌衰减语义，避免 `int_x` 的 MAX_SPEED_GROUND 限幅掩盖调度。
         let mut pushed = Vec::new();
         for _ in 0..50 {
@@ -3770,8 +3929,97 @@ mod tests {
         player.set_scroll_state(scroll);
         let mut prev = Buttons::none();
         let intent = edge_intent(Buttons::none(), &mut prev);
-        player.tick_with_other_layout(&intent, &active, Some(&other));
+        player.tick_with_other_layout(&intent, &active, Some(&other), 0);
         assert_eq!(player.position.y, 113, "横向滚动左缘查撞必须读另一页布局");
+    }
+
+    #[test]
+    fn horizontal_collision_wraps_points_across_y_240_onto_other_page_in_vertical_rooms() {
+        // 旧 CalculateFirstBGCollisionPoint / CalculateNextBGCollisionPoint：
+        // 首点 Y = y - radius_y，借位再 -0x0F；逐点 Y += 8，Y>=240 时 Y += 15 并
+        // 竖滚房翻页（横滚房不翻页）。f3043：y=237, ry=15, x=116 → 点 222/230/238/246(→5)，
+        // 末点在另一页 row 0；f3157：y=238 → 点 223/231/239/247(→6)/255(→14)，跨 row0/1。
+        // 本页行 27..29 可走、另一页 row 0 实心 → 必须阻挡。
+        let active = room_with_passable(|_, _| true);
+        let other = room_with_passable(|row, column| !(row == 0 && column == 12));
+        let mut player = Player::new_ready();
+        player.radius_y = 15;
+        player.position = Position { x: 93, y: 237 };
+        player.scroll.viewport.direction = ScrollDirection::Up;
+        let room = RoomCollision {
+            layout: &active,
+            other_layout: Some(&other),
+            active_page: 0,
+        };
+        // 左移查撞：dist=12 → check_x=81（列 10）；点 222/230/238 行 27..29 本页可走，
+        // 点 246→5 落另一页 row 0 列 10（可走）→ 通过。
+        let other_row0_col12_solid = room_with_passable(|row, column| !(row == 0 && column == 12));
+        let pass_room = RoomCollision {
+            layout: &active,
+            other_layout: Some(&other_row0_col12_solid),
+            active_page: 0,
+        };
+        assert!(
+            player.check_move_horizontal_door(93, 12, false, pass_room),
+            "竖滚房 Y 环绕落另一页 row 0 列 10 可走"
+        );
+    }
+
+    #[test]
+    fn horizontal_collision_y_wrap_blocks_on_other_page_row_zero_in_vertical_room() {
+        // f3043：y=237, ry=15, x=116 → check_x=104（列 13）；点 222/230/238 本页可走，
+        // 点 246 → Y'=5 落另一页 row 0 列 13 → 实心 → 必须阻挡。
+        let active = room_with_passable(|_, _| true);
+        let other = room_with_passable(|row, column| !(row == 0 && column == 13));
+        let mut player = Player::new_ready();
+        player.radius_y = 15;
+        player.position = Position { x: 116, y: 237 };
+        player.scroll.viewport.direction = ScrollDirection::Up;
+        let room = RoomCollision {
+            layout: &active,
+            other_layout: Some(&other),
+            active_page: 0,
+        };
+        assert!(
+            !player.check_move_horizontal_door(116, 12, false, room),
+            "Y 环绕点落另一页 row 0 实心列必须阻挡"
+        );
+        // 另一页 row 0 可走、row 1 实心：f3157 型（点 255→14 落 row 1）。
+        let other_row1 = room_with_passable(|row, column| !(row == 1 && column == 13));
+        let room_row1 = RoomCollision {
+            layout: &active,
+            other_layout: Some(&other_row1),
+            active_page: 0,
+        };
+        let mut player2 = Player::new_ready();
+        player2.radius_y = 15;
+        player2.position = Position { x: 116, y: 238 };
+        player2.scroll.viewport.direction = ScrollDirection::Up;
+        assert!(
+            !player2.check_move_horizontal_door(116, 12, false, room_row1),
+            "点 255→14 落另一页 row 1 实心列必须阻挡"
+        );
+    }
+
+    #[test]
+    fn horizontal_collision_y_wrap_does_not_flip_page_in_horizontal_rooms() {
+        // 横滚房 ScrollDir&2 != 0：Y 环绕不翻页，读本页 row 0/1（与竖滚房相反）。
+        let active = room_with_passable(|row, column| !(row == 0 && column == 13));
+        let other = room_with_passable(|_, _| true);
+        let mut player = Player::new_ready();
+        player.radius_y = 8;
+        player.position = Position { x: 116, y: 238 };
+        player.scroll.viewport.direction = ScrollDirection::Right;
+        let room = RoomCollision {
+            layout: &active,
+            other_layout: Some(&other),
+            active_page: 0,
+        };
+        // y=238, ry=8：top=230 → 点 230（row28）、238（row29）、246→5（row0 本页列 13 实心）→ 阻挡。
+        assert!(
+            !player.check_move_horizontal_door(116, 12, false, room),
+            "横滚房 Y 环绕读本页 row 0"
+        );
     }
 
     #[test]
@@ -3794,7 +4042,7 @@ mod tests {
             ..Buttons::none()
         };
         let intent = edge_intent(held, &mut prev);
-        player.tick_with_other_layout(&intent, &active, Some(&other));
+        player.tick_with_other_layout(&intent, &active, Some(&other), 0);
         assert_eq!(
             player.position.x, 4,
             "横向滚动环绕查撞必须读另一页布局并挡住左墙"
@@ -3820,6 +4068,150 @@ mod tests {
             player.animation_frame(),
             table[usize::from(ANIM_SALTO) + 1]
         );
+    }
+
+    /// 弹跳单测用房间：地面在 row 26（y=208），使 y=200 的滚球玩家上方
+    /// （row 24/25）为空、下方碰撞点（row 26）实心；x 落点可自由右移。
+    fn bounce_room() -> RoomLayout {
+        room_with_passable(|row, _| row < 26)
+    }
+
+    /// 给 `step_physics` 单测设置「屏幕 x 不再触发滚屏」的相机（同既有
+    /// 横向门测试：scroll_x=148 ⇒ 触发阈值 143 之前不滚屏）。
+    fn pin_camera(player: &mut Player, scroll_x: u8, direction: ScrollDirection) {
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.scroll_x = scroll_x;
+        scroll.viewport.direction = direction;
+        player.set_scroll_state(scroll);
+    }
+
+    #[test]
+    fn task7_rolling_landing_bounces_like_oracle_f983() {
+        // A 级实测（`/tmp/t7_extra_raw.jsonl`，100% TAS 逐帧）：
+        // f982 y=199 x=187 speedY=2 vsubY=190 subY=118 accY=26 jumpD=138
+        //      speedX=1 subX=176 secX=128 accX=48 max=24；
+        // f983 y=200 x=189 speedY=254 vsubY=148 subY=78 accY=26 jumpD=137。
+        // 旧 `SamusMoveVertically 07:E2E3`：滚球落地且 speedY≥2 时
+        // `lsr speedY; ror vsubY` 后对 16 位速度取负，保留 accel_y 与 subY。
+        let layout = bounce_room();
+        let mut player = Player::new_ready();
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        player.physics_active = true;
+        player.action = PlayerAction::Rolling;
+        player.radius_y = ROLL_HALF_HEIGHT;
+        player.position = Position { x: 187, y: 199 };
+        player.velocity_y = Fixed { int: 2, frac: 190 };
+        player.subpixel_y = 118;
+        player.accel_y = 26;
+        player.jump_displacement = 138;
+        player.velocity_x = Fixed { int: 1, frac: 128 };
+        player.subpixel_x = 176;
+        player.accel_x = 48;
+        player.max_speed_source = 24;
+        player.facing = Facing::Right;
+        pin_camera(&mut player, 148, ScrollDirection::Right);
+        let room = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+        };
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.action, PlayerAction::Rolling);
+        assert_eq!(player.position, Position { x: 189, y: 200 });
+        assert_eq!(player.velocity_y, Fixed { int: 254, frac: 148 });
+        assert_eq!(player.subpixel_y, 78);
+        assert_eq!(player.accel_y, 26);
+        assert_eq!(player.jump_displacement, 137);
+        assert_eq!(player.velocity_x, Fixed { int: 1, frac: 128 });
+        assert_eq!(player.subpixel_x, 48);
+        assert!(!player.take_footstep(), "滚球弹起不得触发落地脚步");
+    }
+
+    #[test]
+    fn task7_rolling_landing_with_small_speed_stays_down() {
+        // speedY 字节 < 2（`lsr; beq @landingNoBounce`）：不弹起，清竖直速度/加速度。
+        let layout = bounce_room();
+        let room = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+        };
+
+        // 字节部为 1：dy=1，落地停住。
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Rolling;
+        player.radius_y = ROLL_HALF_HEIGHT;
+        player.position = Position { x: 128, y: 200 };
+        player.velocity_y = Fixed { int: 1, frac: 0 };
+        player.subpixel_y = 0;
+        player.accel_y = 26;
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position, Position { x: 128, y: 200 });
+        assert_eq!(player.velocity_y, Fixed::ZERO);
+        assert_eq!(player.accel_y, 0);
+        assert_eq!(player.subpixel_y, 26);
+        assert!(!player.take_footstep());
+
+        // 字节部为 0、但速度进位使 dy=1（frac=200, subpixel=100, accel=26）：
+        // 仍走落地停住；subpixel 余数 70 原样保留。
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Rolling;
+        player.radius_y = ROLL_HALF_HEIGHT;
+        player.position = Position { x: 128, y: 200 };
+        player.velocity_y = Fixed { int: 0, frac: 200 };
+        player.subpixel_y = 100;
+        player.accel_y = 26;
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position, Position { x: 128, y: 200 });
+        assert_eq!(player.velocity_y, Fixed::ZERO);
+        assert_eq!(player.accel_y, 0);
+        assert_eq!(player.subpixel_y, 70);
+        assert!(!player.take_footstep());
+    }
+
+    #[test]
+    fn task7_non_rolling_landing_keeps_stop_and_footstep() {
+        // 非滚球落地分支不变：清竖直速度/加速度，并置 `landed_no_ball` 脚步请求。
+        let layout = bounce_room();
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Standing;
+        player.position = Position { x: 128, y: 193 };
+        player.velocity_y = Fixed { int: 2, frac: 0 };
+        player.subpixel_y = 0;
+        player.accel_y = 26;
+        let room = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+        };
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position, Position { x: 128, y: 193 });
+        assert_eq!(player.velocity_y, Fixed::ZERO);
+        assert_eq!(player.accel_y, 0);
+        assert!(player.take_footstep(), "非滚球落地仍须播落地脚步");
+    }
+
+    #[test]
+    fn task7_upward_blocked_still_halves_velocity_and_stays_in_place() {
+        // 向上被挡分支不变：`lsr speedY; ror vsubY` 半速反弹、y 不前进。
+        let layout = room_with_passable(|row, _| row < 22);
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Jumping;
+        player.radius_y = ROLL_HALF_HEIGHT;
+        player.position = Position { x: 128, y: 192 };
+        player.velocity_y = Fixed { int: 253, frac: 0 };
+        player.subpixel_y = 0;
+        player.accel_y = 24;
+        let room = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+        };
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position, Position { x: 128, y: 192 });
+        assert_eq!(player.velocity_y, Fixed { int: 254, frac: 140 });
+        assert_eq!(player.accel_y, 24);
+        assert!(!player.take_footstep());
     }
 
 }

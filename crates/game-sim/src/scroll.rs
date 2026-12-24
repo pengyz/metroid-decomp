@@ -123,21 +123,30 @@ impl ScrollState {
     ///
     /// 与旧 `move_samus_right` 顺序一致：滚动在真正的 `x += 1` 之前发生；滚动成功/失败
     /// 都不影响玩家本像素的前进（失败只体现为 `ScrollX` 不变，ScrX 派生值自然 +1）。
-    pub fn on_right_pixel(&mut self, position_x: i32) {
+    /// 返回 `true` 表示本次调用新触发了房间载入（`pending_room` 由无到有），
+    /// 即旧 `ScrollRight` 内 `SetupRoom` 跨帧让当前像素的 `inc Samus.x` 延后。
+    pub fn on_right_pixel(&mut self, position_x: i32) -> bool {
         let x = (position_x & 255) as u8;
         let scr_x = x.wrapping_sub(self.viewport.scroll_x);
         if scr_x >= SCROLL_RIGHT_TRIGGER {
+            let was_pending = self.runtime.pending_room.is_some();
             let _ = self.scroll_right();
+            return !was_pending && self.runtime.pending_room.is_some();
         }
+        false
     }
 
     /// 玩家横向像素通过碰撞后调用（左）：`ScrX < 113` 时滚 1px。
-    pub fn on_left_pixel(&mut self, position_x: i32) {
+    /// 返回 `true` 含义同 [`Self::on_right_pixel`]。
+    pub fn on_left_pixel(&mut self, position_x: i32) -> bool {
         let x = (position_x & 255) as u8;
         let scr_x = x.wrapping_sub(self.viewport.scroll_x);
         if scr_x < SCROLL_LEFT_TRIGGER {
+            let was_pending = self.runtime.pending_room.is_some();
             let _ = self.scroll_left();
+            return !was_pending && self.runtime.pending_room.is_some();
         }
+        false
     }
 
     /// 右滚 1px；返回是否成功（`true` 表示 ScrollX 前进 / 已进入新图格）。

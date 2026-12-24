@@ -71,15 +71,23 @@ pub fn run_scripted_modern_with_audio(
     for frame in 1..=frames {
         let sched_frame = u32::try_from(frame)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
-        match script.reset_at(frame) {
-            Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
-            Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
-            None => {}
-        }
-        let (pad1, pad2) = script.pads_at(frame);
-        apply_provisions(session.sim_mut(), provisions, sched_frame)?;
-        let events = session.step_pad(pad1.bits, pad2.bits);
-        let writes = session.last_sound_writes().to_vec();
+        let (events, writes) = if script.is_lag(frame) {
+            // 原版慢帧（FCEUX 实测主循环体跨帧）：该墙钟帧状态保持、输入丢弃、
+            // 仅合成一帧音频；下一帧起恢复步进。
+            session.lag_frame();
+            (Vec::new(), Vec::new())
+        } else {
+            match script.reset_at(frame) {
+                Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
+                Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
+                None => {}
+            }
+            let (pad1, pad2) = script.pads_at(frame);
+            apply_provisions(session.sim_mut(), provisions, sched_frame)?;
+            let events = session.step_pad(pad1.bits, pad2.bits);
+            let writes = session.last_sound_writes().to_vec();
+            (events, writes)
+        };
         let shot = match observer.as_ref() {
             Some(obs) if obs.needs_shot(sched_frame) => {
                 let area = session.sim().world().area.raw();

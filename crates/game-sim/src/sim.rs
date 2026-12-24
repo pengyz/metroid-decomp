@@ -1245,6 +1245,12 @@ impl Sim {
                 // PipeBugHoles.1.y 当作 PipeBugHoles.3.status 写 $FF；见
                 // prg7_engine.asm:1989）：Stage A 保真保留。
                 self.enemies.pipe_bug_holes[1].y = 255;
+                // 旧 `SamusInit`（07:C8D1）把 `EndTimer` 两字节都写 0xFF
+                // （prg7_engine.asm:1992-1993）：oracle f30 起 $010A/$010B=FF/FF
+                // （f1–f29 为 0/0 的 warm-up，不参与比较；在此处而非复位处写，
+                // 保持复位后未就绪区语义与既有单测不变）。
+                self.tourian.end_timer_low = END_TIMER_INACTIVE_HIGH;
+                self.tourian.end_timer_high = END_TIMER_INACTIVE_HIGH;
                 // 旧 `Timer3=44` 由全局 10 帧预分频 `TimerDelay` 驱动；相位取决于
                 // 玩家就绪帧。FCEUX 实测就绪帧 f 的 `TimerDelay` 恒满足
                 // `(f + 6) mod 10`（标准 START f362→8→440 tick 锁；100% TAS
@@ -1305,6 +1311,7 @@ impl Sim {
                     &intent,
                     &self.room.layout,
                     self.room.other_layout.as_ref(),
+                    self.room.active_page(),
                 );
                 let mut player_events = player_tick.events;
                 // ③ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
@@ -1357,7 +1364,7 @@ impl Sim {
                 if self.world.area.raw() & 15 == TOURIAN_AREA {
                     let sx = player.position.x as u8;
                     let sy = player.position.y as u8;
-                    let page = ((player.position.x >> 8) & 1) as u8;
+                    let page = player.name_table_page();
                     let mb_page = self.tourian.mother_brain_page;
                     let viewport = player.scroll_state().viewport;
                     let display_page = player.scroll_state().runtime.display_page;
@@ -1462,7 +1469,7 @@ impl Sim {
                         room: self.room.room,
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
-                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
@@ -1519,7 +1526,7 @@ impl Sim {
                 }
                 // ⑫ UpdateAllDoors：门槽状态机（七态）。
                 let screen_x = (player.position.x & 255) as u8;
-                let player_page = ((player.position.x >> 8) & 1) as u8;
+                let player_page = player.name_table_page();
                 let frame_count = self.tick_count;
                 self.doors
                     .update_all(&mut self.room, screen_x, player_page, frame_count);
@@ -1540,7 +1547,7 @@ impl Sim {
                         room: self.room.room,
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
-                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
@@ -1586,7 +1593,7 @@ impl Sim {
                         room: self.room.room,
                         player_x: player.position.x as u8,
                         player_y: player.position.y as u8,
-                        player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+                        player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
                         scroll_x: scroll_state.viewport.scroll_x,
@@ -1853,7 +1860,7 @@ impl Sim {
             room: self.room.room,
             player_x: player.position.x as u8,
             player_y: player.position.y as u8,
-            player_name_table_page: ((player.position.x >> 8) & 1) as u8,
+            player_name_table_page: player.name_table_page(),
             frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
             scroll_x: scroll_state.viewport.scroll_x,
@@ -2154,7 +2161,7 @@ impl Sim {
                 (
                     player.position.x as u8,
                     player.position.y as u8,
-                    ((player.position.x >> 8) & 1) as u8,
+                    player.name_table_page(),
                     player.scroll_state().clone(),
                 )
             } else {
@@ -2216,8 +2223,9 @@ impl Sim {
             return;
         }
         if let Some(player) = self.player.as_ref() {
-            // 玩家绝对像素 x 的 256 边界奇偶决定所在显示页（旧 hi 页语义投影）。
-            let page = ((player.position.x >> 8) & 1) as u8;
+            // 玩家所在显示页 = 横坐标 256 边界奇偶（旧 x 8 位回绕翻页 / 绝对 x 高位的
+            // 页语义投影）异或竖滚 y 回绕累计奇偶（旧 `ToggleSamusHi`）。
+            let page = player.name_table_page();
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
                 self.reload_elevator_if_idle();
@@ -2271,7 +2279,8 @@ impl Sim {
             player.set_load_consumed_frame(false);
         }
         if let Some(player) = self.player.as_ref() {
-            let page = ((player.position.x >> 8) & 1) as u8;
+            // 同 `apply_scroll_after_tick`：x 页奇偶异或竖滚 y 回绕累计奇偶。
+            let page = player.name_table_page();
             if self.room.activate_page(page) {
                 self.doors.activate_page(self.room.active_page());
                 self.reload_elevator_if_idle();
@@ -4735,6 +4744,31 @@ mod tests {
         sim.reset_new_game_world();
         assert_eq!(sim.tourian.end_timer_low, 0);
         assert_eq!(sim.tourian.end_timer_high, END_TIMER_INACTIVE_HIGH);
+    }
+
+    #[test]
+    fn task7_samus_init_initializes_end_timer_to_ffff_at_frame_30() {
+        // 原版 `SamusInit`（`07:C8D1`，`stx EndTimer; stx EndTimer+1`）在首房
+        // 创建玩家（f30）时写 $010A/$010B=FF。100% TAS 输入首帧软复位、
+        // f9/f18 START 进游戏（`movies/lordtom-metroid-100p.inputlog`）。
+        let mut sim = require_sim();
+        let mut observed = Vec::new();
+        for frame in 1..=30u32 {
+            let held = if frame == 9 || frame == 18 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            tick_with(&mut sim, held);
+            observed.push(sim.end_timer());
+        }
+        // f1–f29 属 warm-up（现代复位后为 65280，原版 0/0；不参与比较），
+        // 只断言 SamusInit 当帧 f30 起为 u16::MAX。
+        assert_eq!(observed[29], u16::MAX, "f30 SamusInit 后 end_timer 应为 u16::MAX");
+        assert_eq!(sim.end_timer(), u16::MAX);
     }
 
     #[test]

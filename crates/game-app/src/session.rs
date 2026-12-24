@@ -95,6 +95,13 @@ impl SimSession {
         self.step(&input)
     }
 
+    /// 原版慢帧（lag）回放：该墙钟帧不推进仿真、不消费输入（状态保持），
+    /// 但 APU 照常输出一帧 PCM（对应原版 NMI 在慢帧里仍跑声音引擎）。
+    pub fn lag_frame(&mut self) {
+        self.last_sound_writes.clear();
+        self.audio.render_frame(&mut self.pending_audio);
+    }
+
     /// 渲染当前帧（按滚动视口投影）并缓存 RGB 字节流。
     pub fn render(&mut self) -> &[u8] {
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);

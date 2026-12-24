@@ -214,7 +214,11 @@ def cmd_capture_oracle(args: argparse.Namespace) -> int:
         from contract import oracle_driver
 
         stream_path = oracle_driver.capture_oracle(
-            args.scenario, data_dir=data_dir, out_dir=out_dir, raw_only=args.raw_only
+            args.scenario,
+            data_dir=data_dir,
+            out_dir=out_dir,
+            raw_only=args.raw_only,
+            timeout_s=args.timeout_s,
         )
     except (Exception, SystemExit) as e:  # noqa: BLE001 - CLI 边界统一转退出码 2
         print(f"oracle 采集失败: {e}", file=sys.stderr)
@@ -595,6 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cap.add_argument("--data-dir", default=None)
     p_cap.add_argument("--out", default=None)
     p_cap.add_argument("--raw-only", action="store_true")
+    p_cap.add_argument("--timeout-s", type=int, default=900)
     p_cap.set_defaults(func=cmd_capture_oracle)
     p_ci = sub.add_parser("capture-impl")
     p_ci.add_argument("scenario")

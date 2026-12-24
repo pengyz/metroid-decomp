@@ -492,7 +492,8 @@ mod tests {
             "collision must not React in place"
         );
         assert_eq!(player.health.energy, 220);
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌/击退延迟到下一拍物理开头（旧 CheckHealthStatus）；本拍只记待应用。
+        assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
@@ -589,7 +590,8 @@ mod tests {
         // X=Samus, Y=Projectile: dx=128-132<0 => dist_hi=5。
         assert_eq!(pool.enemy_projectiles[0].is_hit, 5);
         assert_eq!(player.health.energy, 220);
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌/击退延迟到下一拍物理开头（旧 CheckHealthStatus）；本拍只记待应用。
+        assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
@@ -679,7 +681,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(player.health.energy, 300);
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌/击退延迟到下一拍物理开头（旧 CheckHealthStatus）；本拍只记待应用。
+        assert_eq!(player.invulnerable_frames, 0);
         assert!(events.is_empty());
     }
 
@@ -713,7 +716,8 @@ mod tests {
             player.health.energy, 220,
             "same-frame hits deduct one area damage"
         );
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌/击退延迟到下一拍物理开头（旧 CheckHealthStatus）；本拍只记待应用。
+        assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
@@ -752,7 +756,8 @@ mod tests {
             player.health.energy, 300,
             "bomb collision clears HealthChange"
         );
-        assert_eq!(player.invulnerable_frames, 50);
+        // 受击无敌/击退延迟到下一拍物理开头（旧 CheckHealthStatus）；本拍只记待应用。
+        assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(player.knockback_dir, None, "same x => vertical knockback");
         assert!(!player.knockback_flicker);
         assert!(events.is_empty());

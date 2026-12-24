@@ -200,10 +200,12 @@ fn other_name_table_index(name_table_page: u8, ctrl: u8) -> u8 {
     (name_table_page ^ ctrl) & 1
 }
 
+/// `sec/clc + ror hi + ror lo`：16 位右移一位，`carry_in` 补进 hi 的 bit7，
+/// hi 的 bit0 补进 lo 的 bit7（`EnemyIfMoveFailedUp/Down` 的 `$80D8`/`$810F`）。
 fn ror16(high_byte: u8, low_byte: u8, carry_in: bool) -> (u8, u8) {
-    let new_high_byte = (high_byte >> 1) | ((low_byte & 1) << 7);
-    let new_low_byte = (low_byte >> 1) | if carry_in { 128 } else { 0 };
-    (new_high_byte, new_low_byte)
+    let value = ((high_byte as u16) << 8) | u16::from(low_byte);
+    let rotated = (value >> 1) | if carry_in { 1u16 << 15 } else { 0 };
+    ((rotated >> 8) as u8, rotated as u8)
 }
 
 fn neg16(high_byte: u8, low_byte: u8) -> (u8, u8) {
@@ -1146,8 +1148,19 @@ mod tests {
         slot.speed_y = 16;
         slot.set_speed_subpixel_y(64);
         move_failed_vertical(&mut slot, true, 64, 0);
-        assert_eq!(slot.speed_y, 8);
-        assert_eq!(slot.speed_subpixel_y(), 160);
+        // `sec; ror speedY; ror speedSubPixelY`：0x1040 → 0x8820（carry 补进高字节 bit7，
+        // 高字节 bit0 补进低字节 bit7）。
+        assert_eq!(slot.speed_y, -120);
+        assert_eq!(slot.speed_subpixel_y(), 32);
+
+        // `clc; ror speedY; ror speedSubPixelY`：1.0 → 0.5 的高字节 0、低字节 0x80。
+        let mut slot = EnemySlot::default();
+        slot.contact_response = ContactResponse::from_byte(192);
+        slot.speed_y = 1;
+        slot.set_speed_subpixel_y(0);
+        move_failed_vertical(&mut slot, false, 64, 0);
+        assert_eq!(slot.speed_y, 0);
+        assert_eq!(slot.speed_subpixel_y(), 128);
 
         let mut slot = EnemySlot::default();
         slot.contact_response = ContactResponse::from_byte(64);

@@ -19,6 +19,9 @@ pub struct KeyWindow {
 pub struct Script {
     windows: Vec<KeyWindow>,
     commands: Vec<(u64, u8)>,
+    /// 原版慢帧（FCEUX 实测主循环体跨帧的 lag 帧）墙钟帧号：该帧回放不推进一 tick，
+    /// 状态保持（`Sim::tick` 不调用），输入丢弃——由 `.sched` 的 `lag <frame>` 行给出。
+    lags: Vec<u64>,
 }
 
 /// 录像复位命令：bit0 软复位、bit1 硬复位（上电）。
@@ -132,11 +135,13 @@ pub fn parse_keys(spec: &str) -> Result<PadState, String> {
 /// TAS 调度表（`.sched`）→ `Script` + frames。
 ///
 /// 支持 `name <n>`、`frames <n>`、`joy <frame> <hex>`、`joy1 <frame> <hex>`、
-/// `joy2 <frame> <hex>`（第二玩家）、`cmd <frame> <hex>`（bit0 软复位/bit1 硬复位）。
+/// `joy2 <frame> <hex>`（第二玩家）、`cmd <frame> <hex>`（bit0 软复位/bit1 硬复位）、
+/// `lag <frame>`（原版慢帧：回放该墙钟帧不推进 tick）。
 /// 解析失败带行号，不静默丢帧。
 pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
     let mut windows = Vec::new();
     let mut commands = Vec::new();
+    let mut lags = Vec::new();
     let mut frames: u64 = 0;
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -196,6 +201,21 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                 }
                 commands.push((frame, bits));
             }
+            Some("lag") => {
+                let f = it
+                    .next()
+                    .ok_or_else(|| format!("第 {} 行：lag 缺帧号", i + 1))?;
+                let frame: u64 = f
+                    .parse()
+                    .map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
+                if frame == 0 {
+                    return Err(format!("第 {} 行：帧号从 1 开始（1-based）", i + 1));
+                }
+                if let Some(rest) = it.next() {
+                    return Err(format!("第 {} 行：多余字段 {rest:?}", i + 1));
+                }
+                lags.push(frame);
+            }
             Some(other) => return Err(format!("第 {} 行：未识别的调度指令 {other:?}", i + 1)),
             None => {}
         }
@@ -208,7 +228,9 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
             .max()
             .unwrap_or(0);
     }
-    Ok((Script { windows, commands }, frames))
+    lags.sort_unstable();
+    lags.dedup();
+    Ok((Script { windows, commands, lags }, frames))
 }
 
 impl Script {
@@ -232,7 +254,11 @@ impl Script {
                 windows.push(w);
             }
         }
-        Ok(Self { windows, commands })
+        Ok(Self {
+            windows,
+            commands,
+            lags: Vec::new(),
+        })
     }
 
     /// 取 P1 按键（多窗口按位或）。
@@ -287,6 +313,16 @@ impl Script {
     pub fn commands(&self) -> &[(u64, u8)] {
         &self.commands
     }
+
+    /// 原版慢帧（lag）墙钟帧号（升序）。
+    pub fn lags(&self) -> &[u64] {
+        &self.lags
+    }
+
+    /// 该帧是否为原版慢帧（回放不推进 tick）。
+    pub fn is_lag(&self, frame: u64) -> bool {
+        self.lags.binary_search(&frame).is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +347,24 @@ mod tests {
         let script = Script::parse("1-2 START\ncmd 5 01\n").unwrap();
         assert_eq!(script.pad_at(2).bits, PadState::START);
         assert_eq!(script.reset_at(5), Some(ResetCommand::Soft));
+    }
+
+    #[test]
+    fn sched_parses_lag_frames() {
+        let text = "name demo\nframes 10\njoy 1858 01\nlag 1858\nlag 2135\nlag 2137\n";
+        let (script, frames) = parse_tas_sched(text).unwrap();
+        assert_eq!(frames, 10);
+        assert_eq!(script.lags(), &[1858, 2135, 2137]);
+        assert!(script.is_lag(1858));
+        assert!(script.is_lag(2137));
+        assert!(!script.is_lag(1859));
+        assert!(!script.is_lag(0));
+        // 普通脚本无 lag 行 = 空集
+        let plain = Script::parse("1-2 START\n").unwrap();
+        assert!(plain.lags().is_empty());
+        assert!(parse_tas_sched("frames 1\nlag\n").is_err());
+        assert!(parse_tas_sched("frames 1\nlag 0\n").is_err());
+        assert!(parse_tas_sched("frames 1\nlag 1 extra\n").is_err());
     }
 
     #[test]

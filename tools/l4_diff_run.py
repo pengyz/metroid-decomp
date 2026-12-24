@@ -186,7 +186,8 @@ def load_pil():
 def schedule_text(name: str, frames: int, joy: dict, caps: list,
                   snapshot: str | None = None, fixtures=None,
                   joy2: dict | None = None,
-                  commands: dict | None = None) -> str:
+                  commands: dict | None = None,
+                  lags=None) -> str:
     """调度表文本（**唯一**序列化面）——.sched 落盘与调度 hash 同源同 bytes。
 
     snapshot=<prefix>（Task 4）：有快照才落行（非快照用例字节不变——锚不漂移）；
@@ -208,6 +209,10 @@ def schedule_text(name: str, frames: int, joy: dict, caps: list,
     # 录像命令帧（Task7）：只来自 inputlog cmd 列，无命令的用例字节不变（锚不漂移）。
     for f in sorted(commands or {}):
         lines.append(f"cmd {f} {commands[f]:02X}")
+    # 原版慢帧（FCEUX 实测 body lag，Task7）：该墙钟帧回放不推进 tick、输入丢弃。
+    # 只来自 lag 帧表，无 lag 的用例字节不变（锚不漂移）。
+    for f in sorted(lags or []):
+        lines.append(f"lag {int(f)}")
     for f, tag in caps:
         lines.append(f"capture {f} {tag}")
     return "\n".join(lines) + "\n"
@@ -215,9 +220,9 @@ def schedule_text(name: str, frames: int, joy: dict, caps: list,
 
 def write_schedule(name: str, frames: int, joy: dict, caps: list, path: Path,
                    snapshot: str | None = None, fixtures=None, joy2: dict | None = None,
-                   commands: dict | None = None):
+                   commands: dict | None = None, lags=None):
     """展开结果落 .sched（Rust 侧消费）——joy/joy2=scenario_run.expand_schedule_pads 产物（同源）。"""
-    path.write_text(schedule_text(name, frames, joy, caps, snapshot, fixtures, joy2, commands),
+    path.write_text(schedule_text(name, frames, joy, caps, snapshot, fixtures, joy2, commands, lags),
                     encoding="utf-8", newline="\n")  # 禁 CRLF 翻译：sched hash 按 LF 计
 
 
