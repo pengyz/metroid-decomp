@@ -51,7 +51,7 @@
 | 100–226 | 3 | IntroFade | **f100→流5、f116→6、f132→7、f148→8、f164→9、f180→10、f196→11**；f212 无变化（流写回 base） | 5…11 | 见表 |
 | 227+ | 4 | TitleReady | 标题（流11）+星；`iso` 继续每 16 帧 | 11 | f226 起连续 16 帧 |
 
-- **f1–8 之前 boot 不参与严格比较**（PPU 上电态；FCEUX 灰白 f1–7、黑 f8–18；TAS softreset 路线 f1–3 为 255、f4–13 为 0）。
+- **f1–18 boot 不参与严格比较**（PPU 上电态；FCEUX 灰白 f1–7、黑 f8–18；TAS softreset 路线 f1–3 为 255、f4–13 为 0）。
 - **标题可见首帧 = f19**（f18 是 `pending` 写入拍，像素下一帧才变）。
 - **可见调色板变化帧**：`100, 116, 132, 148, 164, 180, 196`（7 次）；**f212 无可见变化**（`PalSelectTbl` 最后两项同值；f196 与 f211 截图同哈希）。
 - **星调色板实际可见表**（`StarPaletteSwitch` 每 16 帧写一次，但**每次调色板流写入（f100–212）把 `$3F19..1F` 重置回 base `0f 17 31 37 0f 32 22 12`**；`iso` 递增帧 16,17,35,51,…,307）：
@@ -137,7 +137,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 - `pub enum MenuSelection { Start, Continue }`；`pub struct MenuView { pub selection: MenuSelection, pub show_cursor: bool }`。
 - `pub struct IntroView { pub area: u8, pub scroll_x: u8, pub scroll_y: u8, pub layout: PageGrid, pub display_page: u8, pub horizontal: bool, pub smooth: bool, pub samus: Option<PlayerView>, pub samus_palette_stage: u8 /* 0=base, 1..4=P13..P16 */, pub tick_parity: bool }`。
 - `pub enum ScreenView { Game(SceneView), Title(TitleView), Menu(MenuView), Intro(IntroView), Entering }`。
-- `SceneProjection::project(&mut self, view: &ScreenView) -> (Scene, i32, i32)`（替换 `&SceneView` 签名；仓库内仅 2 个 impl —— `game-app/src/lib.rs:44` `StubProjection`、`game-present-nes/src/scene.rs:397` `NesSceneProjection`；另 `crates/game-contract/tests/scene_projection.rs:22` 的 project 辅助及 5 处调用（465/501/580/603/623/653/687）需同步；`game-app` 测试同步）。
+- `SceneProjection::project(&mut self, view: &ScreenView) -> (Scene, i32, i32)`（替换 `&SceneView` 签名；仓库内仅 2 个 impl —— `game-app/src/lib.rs:44` `StubProjection`、`game-present-nes/src/scene.rs:397` `NesSceneProjection`；另 `crates/game-contract/tests/scene_projection.rs:22` 的 project 辅助及 5 处调用（465/501/580/603/623/653/687）需同步；`game-app` 测试同步）。**另加只读 `fn palette_bytes(&self) -> Option<[u8;32]>`**（默认 `None`；`NesSceneProjection` 返回最近一次投影所用的 32 字节调色板——Game 来自 `RoomPalette.bytes()`、Title/Intro 来自 `title_palette/intro_palette`），供 `--index-face` 取 Game 帧调色板（不依赖首房间 P16==Palette01 的巧合）；`RoomPalette::bytes()` 已有。
 - `Renderer`：加 `fn select(&mut self, _kind: ScreenKind) {}`（默认 no-op；`NesRenderer` 实现 `select` 切 CHR 集；`StubRenderer` 无需改）。`render/render_scrolled` 不变。
 - 约束：本 crate 仍禁 NES 词与 hex 地址——只有纯类型/十进制边界常量。
 
@@ -146,7 +146,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 - `pub fn intro_lock_remaining(&self) -> u32`（已有字段，仅加访问器）。
 - `pub fn intro_lock_total(&self) -> u32`（进入锁定拍存 `INTRO_LOCK_BASE_TICKS + timer_delay` 快照；reset 清 0）。
 - `pub fn intro_lock_elapsed(&self) -> u32`（**0-based，ready 拍=0**，每拍 +1；或 `total-1-remaining` 的派生）——单测锚：TAS ready 拍 elapsed==0、f167 elapsed==137；标准 f501 elapsed==139。
-- `pub fn intro_timer_delay(&self) -> u8` 或 `pub fn intro_timer(&self) -> u8`（与 `t3` 同源派生，= `44 - min(44, (elapsed + 9 - delay)/10)`；delay = `(ready_tick + 6) % 10`）；**P3-1 必做**。
+- `pub fn intro_timer_delay(&self) -> u8` 或 `pub fn intro_timer(&self) -> u8`（与 `t3` 同源派生，= `44 - min(44, (elapsed + 9 - delay)/10)`；delay = `(ready_tick + 6) % 10`，**在 ready 拍快照**，避免后续 tick 重算）；**P3-1 必做**。
 - `pub fn menu_age(&self) -> u32`（进入 `StartMenu` 的 tick 数，0-based；`StartTransition` 期间为 0/未进入）与 `pub fn menu_confirmed(&self) -> bool`（该 tick 在 StartMenu 且 START 沿且选择 Start）——`flow.rs` 进 StartMenu 时 `ticks_left=0`，现有相位/`tick_count` 推不出 age，必须新增；reset 清 0。
 - 严格目录（`game-sim/src`）：不得出现 `vram/oam/ppu/nmi/bank/0x…` 等；`intro_timer`/`menu_age` 命名可用。
 - `cargo test -p game-sim`：不新增行为断言；只加访问器/派生测试（含 reset 后清零；`intro_timer` 双路线表）。
@@ -157,7 +157,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `Mode::Title` → `title_phase()`：`PowerOn/IntroInit/IntroBackground/IntroFadeDelay/IntroFade/TitleReady/StartTransition` → `Title`；`StartMenu` → `Menu`；其余（`LoadPasswordScreen/EnterPassword/PasswordDisplay/WaitForSTART/GameOver/Ending`）→ `Game`（按现状，范围外，见 §1.2）。
   - `Mode::Game`：`player.is_none()` → `Entering`；`intro_lock_elapsed() < intro_lock_total()` → `Intro`；否则 `Game`。
 - `pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView`：
-  - `Title`：`visible = title_phase() ∉ {PowerOn, IntroInit, IntroBackground, StartTransition}`（= tick ≥ 19 的标题期 / 菜单过渡黑）；`fade_step(tick)`；`star_override(tick)`（§4 表）；`TitleView`。
+  - `Title`：`visible = tick >= 19`（PowerOn/IntroInit/IntroBackground/f18 IntroFadeDelay 与 StartTransition 均黑；f19 起可见，含 f19 这一拍）；`fade_step(tick)`；`star_override(tick)`（§4 表）；`TitleView`。
   - `Menu`：`MenuView{ selection: continue_selected()?Continue:Start, show_cursor }`；`show_cursor = if menu_confirmed() { menu_age() >= 3 } else { menu_age() >= 2 }`（`MenuSelection::Continue` 时按 `age>=2`；确认态只对 Start 生效）。
   - `Intro`：起始房 background 字段（`scene_view` 的 layout/scroll/display_page 等，scroll 0）+ `samus = if t3 <= 30 && tick%2==1 { Some(front frame 8 at (128,176)) } else { None }`；`samus_palette_stage = stage(t3)`（`t3<=4→4, <=11→3, <=20→2, else 1`）；`tick_parity`。
   - `Entering`；`Game` → `SceneView`（现有 `scene_view`）。
@@ -178,7 +178,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - 星精灵：`x=OAM_x, y=OAM_y+1, tile=OAM_tile|SMALL_SPRITE_FLAG, palette=attr&3, priority=1`（240 绝对行）。
   - 开场投影：`Scene{background: 起始房 grid (offset 0,0), sprites: samus front or empty, palette: intro_palette(stage)}`；正面帧 `animation_frame=8`（`samus_frame_sprites(8, 128, 176)`）。
   - 复用：`apply_palette_stream` 当前私有 → 提供 `pub(crate) fn palette_bytes_from_stream(bank, index) -> Option<[u8;32]>` 或 `RoomPalette` 新方法；不改 `for_area/apply_request` 语义。
-- **索引面（MF9）**：`NesRenderer::index_frame(&self, scene: &Scene, palette_bytes: &[u8;32]) -> Vec<u8>`（256×240，每像素 NES 颜色索引 0..63；用 `chr` + 32B 调色板 + tile/sprite palette 号在光栅化时产出；与 RGB 渲染同源：单测用索引面 + `colors_from_palette_bytes` 重算 RGB 比对 `render` 输出）。不依赖 `cfg(test)`。
+- **索引面（MF9）**：`NesRenderer::index_frame(&self, scene: &Scene, palette_bytes: &[u8;32]) -> Vec<u8>`（256×240，每像素 NES 颜色索引 0..63；用 `chr` + 32B 调色板 + tile/sprite palette 号在光栅化时产出；与 RGB 渲染同源：单测用索引面 + `colors_from_palette_bytes` 重算 RGB 比对 `render` 输出）。不依赖 `cfg(test)`。`palette_bytes` 来源：Game 帧取 `SimSession::projection().palette_bytes()`（`RoomPalette.bytes()`）；Title/Intro 由 view 经 `title_palette/intro_palette` 推导——`game-pc --index-face` 统一经 `SimSession` 取（`SceneProjection` 传 boxed，需加 `palette_bytes()` 转发）。
 - `NesRenderer`：加 `gfx_ids: Vec<u8>` 字段（`present.rs:118` 现仅 `chr`）；`select(&mut self, kind)`：
   - `Title/Menu` → 标题集 `[0,21,20,23,24,25,22]`（SAMUS/TITLE/INTRO_SPRITES/FONT_COMPLETE/FONT_HUD/SOLID_0FC0/SOLID_1FC0）；`gfx_ids` 相同则跳过重建；
   - `Intro/Game` → 区域集（`area_renderer(area)` 的集：`gfx_ids_for_area(area)`）；`gfx_ids` 相同则跳过；回 Title 再重建；`new()`/`for_area()` 兼容（默认 Game）。
@@ -188,7 +188,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 ### 3.5 `game-pc` / `game-contract`（接线）
 
-- `game-pc::main.rs::run_window`：每 tick `renderer.select(screen_kind)`（内部幂等）→ `session.render_with(&mut renderer)`；`--scale/--fps/--tas-sched` 不变；reset 后 `screen_kind` 回 Title → `select(Title)`。`area_renderer(area)` 保留供 Game/Intro 使用（或 `select` 内统一）。
+- `game-pc::main.rs::run_window`：每 tick `renderer.select(screen_kind)`（内部幂等）→ `session.render_with(&mut renderer)`；`--scale/--fps/--tas-sched` 不变；reset 后 `screen_kind` 回 Title → `select(Title)`。`area_renderer(area)` 保留供 Game/Intro 使用（或 `select` 内统一）。`--index-face`：每 tick 后 `index_frame(&scene, &palette_bytes)` 落盘；`palette_bytes` 从 `session.projection().palette_bytes()`（或 `SimSession` 新访问器）取，Title/Intro 用 view 推导的字节。
 - 索引面输出：`game-pc` 增启动参数 `--index-face <out-dir>`（按启动参数解析，**不使用 env 钩子**；AGENTS 红线）：逐帧落盘 256×240 u8 索引面（或二进制序列）供 `tools/title_intro_diff.py`；headless 也支持。
 - `game-contract/src/runner.rs`：仅 `capture-impl`/headless，无像素输出；为一致性可每 tick `renderer.select(...)`（或无操作，视 `SimSession` 封装）；不改变契约输出（比较 t7-5000 impl 前后一致）。
 - `game-app/src/session.rs`：`render/render_with` 用 `screen_view`；暴露 `screen_kind()`（或 `game-pc` 调 `game_app::view::screen_kind(session.sim())`）。
