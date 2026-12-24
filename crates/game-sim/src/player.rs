@@ -1724,11 +1724,17 @@ impl Player {
             ScrollDirection::Left | ScrollDirection::Right
         );
         let name_page_flip = self.name_table_page() != room.active_page;
-        let wrapped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
-        let layout = self.vertical_collision_layout(wrapped, room);
+        // 旧 `CheckMoveVertical 07:E7BD` + `CalculateFirst/NextBGCollisionPoint`：
+        // 首个块若左界借位（横滚房 x<rx）换到下一页；随后每个 `X += 8` 进位
+        // 只在横滚房再换一页（`inc Temp0B_PositionHi`）——所以跨 256 边界的
+        // 两个块可能各在不同页（不可用一个 `wrapped` 统一取页）。
+        let base_flipped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
             let col = left.wrapping_add((i as u8).wrapping_mul(8));
+            let carry = u16::from(left) + (i as u16) * 8 >= 256;
+            let flipped = base_flipped ^ (horizontal && carry);
+            let layout = self.vertical_collision_layout(flipped, room);
             if !self.point_passable(check_y, col, layout) {
                 return false;
             }
@@ -1755,11 +1761,14 @@ impl Player {
             ScrollDirection::Left | ScrollDirection::Right
         );
         let name_page_flip = self.name_table_page() != room.active_page;
-        let wrapped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
-        let layout = self.vertical_collision_layout(wrapped, room);
+        // 同 `check_move_down`：逐块按借位/进位换页（`CheckMoveVertical` 的 X 环绕）。
+        let base_flipped = name_page_flip ^ (if horizontal { x < HALF_WIDTH } else { y_wrapped });
         let (left, n) = vertical_span_cols(x, HALF_WIDTH);
         for i in 0..n {
             let col = left.wrapping_add((i as u8).wrapping_mul(8));
+            let carry = u16::from(left) + (i as u16) * 8 >= 256;
+            let flipped = base_flipped ^ (horizontal && carry);
+            let layout = self.vertical_collision_layout(flipped, room);
             if !self.point_passable(check_y_adj, col, layout) {
                 return false;
             }
