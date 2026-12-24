@@ -597,8 +597,10 @@ impl DoorSystem {
         let mut x = if horizontal {
             2 - (screen_x >> 7)
         } else if scroll.viewport.scroll_y != 0
-            && (scroll.runtime.display_page ^ page_bit(player.position.x)) & 1 != 0
+            && (scroll.runtime.display_page ^ player.name_table_page()) & 1 != 0
         {
+            // 旧 `SamusEnterDoor`：`PPUCTRL_ZP eor Samus.hi`；`Samus.hi` 含竖滚 y 回绕
+            // 累计翻转（`name_table_page()`），不是裸的 x 高位奇偶。
             3
         } else {
             4
@@ -669,10 +671,6 @@ impl DoorSystem {
     fn move_out_door(&mut self, player: &mut Player) {
         player.position.x += i32::from(self.out_direction);
     }
-}
-
-fn page_bit(position_x: i32) -> u8 {
-    ((position_x >> 8) & 1) as u8
 }
 
 /// 旧 `UpdateObjAnim`：延迟计数非 0 时递减并返回；到 0 时重置周期并推进一帧基值。
@@ -1221,6 +1219,32 @@ mod tests {
         assert_eq!(system.entry_status(), 2);
         assert_eq!(scroll.viewport.direction, ScrollDirection::Up);
         assert_eq!(system.mirror_control(), 8);
+    }
+
+    #[test]
+    fn vertical_door_entry_uses_samus_hi_with_vertical_page_flip() {
+        // f3922 实测：竖滚房（Up、ScrollY=4≠0）进右门；display_page=1 且 Samus.hi=1
+        // （x 高位 0，但此前竖滚 y 回绕累计翻转=1）→ PPUCTRL^Samus.hi 相同 → X=4（向上
+        // 居中），不是 3（向下滚进下一竖房）。裸 x 高位奇偶会误判为 3。
+        let mut system = DoorSystem::new(&[], 0, 11, 7);
+        let mut scroll = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 0,
+                scroll_y: 4,
+                map_x: 11,
+                map_y: 7,
+                direction: ScrollDirection::Up,
+            },
+            ScrollRuntime::new(ScrollDirection::Up),
+        );
+        scroll.runtime.display_page = 1;
+        let mut player = Player::new_ready();
+        player.position.x = 238;
+        player.force_vertical_page_flip_for_test(true);
+        player.door_data = 1;
+        assert!(system.samus_enter_door(&mut player, &mut scroll));
+        assert_eq!(system.entry_status(), 132); // 0x80 | 4 = ScrollUp
+        assert_eq!(system.scroll_status(), 4);
     }
 
     #[test]

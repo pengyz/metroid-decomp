@@ -246,28 +246,30 @@ def _changed_addrs(
 
 
 def slow_iterations(rows: list[tuple[int, int, int]]) -> list[dict]:
-    """从逐帧计数提取慢迭代（入口帧 bc=1,c5=0 起，到下一个 c5=1 落点帧）。"""
-    bc5 = {f: (bc, c5) for f, bc, c5 in rows}
+    """从逐帧计数提取慢迭代（入口 bc 事件到下一个 c5 落点事件）。
+
+    按帧序把 `bc`（MainLoop 入口）与 `c5`（`inc FrameCount` 落点）做 FIFO 配对：
+    同一帧可以既「完成上一迭代（c5）」又「启动下一迭代（bc）」（FCEUX 实测
+    f4535：bc=1,c5=1，下一迭代完成于 f4536），因此不能只按单帧 `bc and not c5`
+    判定，否则会漏掉交叠的慢迭代（4535,4536）→ 漏记 body-lag 帧 4536。
+    """
+    pending: list[int] = []
     slow: list[dict] = []
-    i = 1
-    last = rows[-1][0]
-    while i <= last:
-        bc, c5 = bc5[i]
-        if bc and not c5:
-            g = i + 1
-            while g <= last and not bc5[g][1]:
-                g += 1
-            if g > last:
-                raise ValueError(
-                    f"probe 在帧 {last} 结束但慢迭代 {i} 未完成——probe 覆盖不足，请延长 --end"
+    for frame, bc, c5 in rows:
+        for _ in range(bc):
+            pending.append(frame)
+        for _ in range(c5):
+            if not pending:
+                raise ValueError(f"probe 帧 {frame} 的 c5 无对应 bc（计数错位）")
+            start = pending.pop(0)
+            if start != frame:
+                slow.append(
+                    {"start": start, "complete": frame, "frames": frame - start + 1}
                 )
-            slow.append({"start": i, "complete": g, "frames": g - i + 1})
-            i = g + 1
-            continue
-        if bc and c5:
-            i += 1
-            continue
-        i += 1
+    if pending:
+        raise ValueError(
+            f"probe 结束时仍有未完成的慢迭代（入口帧 {pending[:4]}）——probe 覆盖不足，请延长 --end"
+        )
     return slow
 
 

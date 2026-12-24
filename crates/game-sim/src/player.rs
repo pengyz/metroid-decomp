@@ -32,6 +32,9 @@ pub const FALL_ACCEL: i8 = 26;
 pub const HALF_WIDTH: u8 = 4;
 /// 玩家半高（像素）。
 pub const HALF_HEIGHT: u8 = 15;
+/// 屏幕高度（像素，旧 `SCRN_VY`）；竖直坐标环绕的模数（`ApplySpeedToPosition`、
+/// `MoveSamusUp/Down` 的 y 回绕都以它为模）。
+pub const SCREEN_HEIGHT: u8 = 240;
 /// 下滚触发阈值：屏幕 y（旧 `SamusScrY`）达到该值后尝试 `ScrollDown`（旧 `$84` = 132）。
 pub const SCROLL_DOWN_EDGE: u8 = 132;
 /// 上滚触发阈值：屏幕 y 低于该值后尝试 `ScrollUp`（旧 `$66` = 102）。
@@ -455,6 +458,11 @@ impl Player {
         let in_screw_anim = self.anim_reset == ANIM_SALTO
             || (self.anim_reset == ANIM_JUMP && self.velocity_y.is_negative());
         in_screw_anim && self.anim_reset < self.anim_index
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_vertical_page_flip_for_test(&mut self, flipped: bool) {
+        self.vertical_page_flip = flipped;
     }
 
     #[cfg(test)]
@@ -962,22 +970,26 @@ impl Player {
         if self.anim_reset == ANIM_RUN {
             self.anim_reset = ANIM_JUMP;
         }
-        // 空中水平移动控制（跑动空中加速）
-        if held.right {
-            if self.facing != Facing::Right {
-                self.facing = Facing::Right;
-                if self.anim_reset == ANIM_SALTO {
-                    self.anim_reset = ANIM_SALTO;
-                }
-                self.anim_reset = ANIM_JUMP;
-            }
-            self.accel_x = RUN_ACCEL;
+        // 空中水平移动控制（旧 `SamusRun_CheckHorzMovementMidair`）：
+        // 按方向键先设 accel（`SetSamusRunAccel`）；仍在 Salto 动画时只设 accel，
+        // 不改朝向/动画（`cmp #ObjAnim_SamusSalto; beq exit`）；否则写 `SamusDir`
+        // 并把动画切到 `ObjAnim_SamusJump`（`Table06+1,x`）。
+        let pressed = if held.right {
+            Some(Facing::Right)
         } else if held.left {
-            if self.facing != Facing::Left {
-                self.facing = Facing::Left;
+            Some(Facing::Left)
+        } else {
+            None
+        };
+        if let Some(facing) = pressed {
+            self.accel_x = match facing {
+                Facing::Right => RUN_ACCEL,
+                Facing::Left => -RUN_ACCEL,
+            };
+            if self.anim_reset != ANIM_SALTO {
+                self.facing = facing;
                 self.anim_reset = ANIM_JUMP;
             }
-            self.accel_x = -RUN_ACCEL;
         } else if self.anim_reset == ANIM_JUMP && self.accel_y != 0 && self.accel_y >= 0 {
             self.accel_x = 0;
             self.velocity_x.clear();
@@ -1132,7 +1144,9 @@ impl Player {
         if (change.up || change.jump) && !held.down {
             self.radius_y = self.radius_y.wrapping_add(8);
             if self.check_move_up(room) {
-                self.position.y -= 11;
+                // 旧 `SamusRoll` 起身：`-$0B` 经 `ApplySpeedToPosition 07:FD8F` 施加到 y
+                // （模 240 环绕；竖滚房越界翻页，横滚房越界整次位移失败）。
+                self.apply_speed_to_position_y(-11);
                 self.settle_to_stand(held, true);
                 // 旧 SamusRoll 起身：SetSamusStand → dec animIndex (BUG) → anim delay 4。
                 self.anim_index = self.anim_index.wrapping_sub(1);
@@ -1570,6 +1584,39 @@ impl Player {
         self.action = PlayerAction::Standing;
         self.anim_reset = ANIM_STAND;
         self.anim_delay = 0;
+    }
+
+    /// 旧 `ApplySpeedToPosition 07:FD8F` 的 y 分量（无边界惩罚检查之外的通用位移）：
+    /// y 结果按屏幕高度 240 取模环绕（`y + speed - 240` / `y + speed + 240`）；
+    /// 横滚方向（`ScrollDir&2 != 0`）越界视为移动失败：`Temp08_PositionY` 不被写回
+    /// → y 不动；竖滚方向越界则 `inc Temp0B_PositionHi`（翻页，对应
+    /// `vertical_page_flip`）。
+    fn apply_speed_to_position_y(&mut self, speed: i8) -> bool {
+        let vertical = matches!(
+            self.scroll.viewport.direction,
+            ScrollDirection::Up | ScrollDirection::Down
+        );
+        if speed == 0 {
+            return true;
+        }
+        let height = i32::from(SCREEN_HEIGHT);
+        let y = i32::from(self.position.y as u8);
+        let next = y + i32::from(speed);
+        if (0..height).contains(&next) {
+            self.position.y = next;
+            return true;
+        }
+        // 越界：原版按 240 取模后，横滚房直接判失败、竖滚房翻页。
+        if !vertical {
+            return false;
+        }
+        self.position.y = if next >= height {
+            next - height
+        } else {
+            next + height
+        };
+        self.vertical_page_flip = !self.vertical_page_flip;
+        true
     }
 
     fn settle_to_stand(&mut self, held: &Buttons, play_footstep: bool) {
@@ -2995,6 +3042,59 @@ mod tests {
         assert_eq!(unaligned.action, PlayerAction::Standing);
         assert_eq!(unaligned.position.y, 164);
         assert_eq!(unaligned.radius_y, HALF_HEIGHT);
+    }
+
+    #[test]
+    fn rolling_unroll_wraps_y_modulo_240_in_vertical_rooms_and_fails_in_horizontal_rooms() {
+        // 旧 `SamusRoll` 起身：`-$0B` 经 `ApplySpeedToPosition 07:FD8F`。
+        let layout = room_with_passable(|_, _| true);
+
+        // 竖滚房（ScrollDir=Up）：y=1 → 1-11 下溢，再 -0x10 → y=230，Temp0B_PositionHi
+        // 递增（翻页，vertical_page_flip 翻转）。oracle f3552：O y=230（I 旧实现 mod 256=246）。
+        let mut p = Player::new_ready();
+        p.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        p.physics_active = true;
+        p.action = PlayerAction::Rolling;
+        p.radius_y = ROLL_HALF_HEIGHT;
+        p.position = Position { x: 128, y: 1 };
+        p.scroll.viewport.direction = ScrollDirection::Up;
+        p.vel_y_zero_for_test();
+        let flip_before = p.vertical_page_flip();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut p,
+            &layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(p.action, PlayerAction::Standing);
+        assert_eq!(p.position.y, 230);
+        assert_ne!(p.vertical_page_flip(), flip_before);
+
+        // 横滚房（ScrollDir=Right）：越界视为移动失败（Temp08 不写回）→ y 不变、不翻页。
+        let mut q = Player::new_ready();
+        q.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        q.physics_active = true;
+        q.action = PlayerAction::Rolling;
+        q.radius_y = ROLL_HALF_HEIGHT;
+        q.position = Position { x: 128, y: 1 };
+        q.scroll.viewport.direction = ScrollDirection::Right;
+        q.vel_y_zero_for_test();
+        let mut dec = InputDecoder::new();
+        let _ = decoder_tick(
+            &mut q,
+            &layout,
+            &mut dec,
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+        assert_eq!(q.action, PlayerAction::Standing);
+        assert_eq!(q.position.y, 1);
     }
 
     #[test]
