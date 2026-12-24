@@ -116,7 +116,12 @@ m67024 被否决的四点，本方案分别修正：
 - 相位分类先行；架构门禁禁 HEAD 零存量新词（lag_frame/frame_ticks/LOAD_WINDOW_/load_window_span 等；page 系留 Stage B 清单）；DoD 前移；差分 SOP；`docs/findings/tas-validation.md`；PR 模板；阶段顺序。
 
 ### 6.6 进度
-- [x] P0 清理 + P1 逻辑收尾（工作树；见 6.1/6.2）
-- [ ] P2 验收与对拍（进行中）
+- [x] P0 清理 + P1 逻辑收尾（已提交：8ceeecdd/7dc91afe/da5473ff/a28488cf/1825983b/d31f0286/3204fcc9）
+- [ ] P2 验收与对拍（**已收敛**：差异分类见 `docs/findings/tas-validation.md`；应修 A1–A6、冻结 B1–B6、口径 C1–C3；逐帧 dense 降为 T3 定位器）
+  - [x] T2 重跑（18 pass/18 fail；f155c162 复验证明失败 pre-existing）
+  - [ ] A1 可炸瓦 2×2 元瓦破坏（f5693 根因已定位）
+  - [ ] A2/A3 敌人离屏门控/激活 + 切房清槽
+  - [ ] A4/A5 早死与手动试玩异常定位
+  - [ ] A6 复跑 T1 至结局 + 事件轴
 - [ ] P3 标题/开场/可玩性
 - [ ] P4 防复发门禁
