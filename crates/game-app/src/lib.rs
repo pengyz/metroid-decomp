@@ -22,7 +22,7 @@ mod tests {
     use game_domain::sound::ToneWrite;
     use game_platform::{GameDriver, PadState};
     use game_present::{
-        AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, SceneView, TileGrid,
+        AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid,
     };
 
     struct StubRenderer;
@@ -42,7 +42,7 @@ mod tests {
     }
 
     impl SceneProjection for StubProjection {
-        fn project(&mut self, _view: &SceneView) -> (Scene, i32, i32) {
+        fn project(&mut self, _view: &ScreenView) -> (Scene, i32, i32) {
             (
                 Scene {
                     background: TileGrid::default(),

@@ -6,7 +6,7 @@
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 
 use game_data::assets;
-use game_present::{Frame, Renderer, Rgb, Scene, Sprite};
+use game_present::{Frame, Renderer, Rgb, Scene, ScreenKind, Sprite};
 
 /// 输出帧宽（NES NTSC 可见宽）。
 pub const WIDTH: u32 = 256;
@@ -117,6 +117,8 @@ fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
 /// NES 呈现后端：持有只读装载的 CHR 模式表。
 pub struct NesRenderer {
     chr: Vec<u8>,
+    /// 当前已装载的 GFX 描述符集合（`select` 幂等判定用；测试合成渲染器为空）。
+    gfx_ids: Vec<u8>,
 }
 
 impl NesRenderer {
@@ -128,7 +130,7 @@ impl NesRenderer {
         }
         let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
         let mut chr = vec![0u8; CHR_SIZE];
-        for id in [
+        let ids = [
             crate::gfx_id::SAMUS,
             crate::gfx_id::BRIN_BG1,
             crate::gfx_id::CREBG1,
@@ -137,7 +139,8 @@ impl NesRenderer {
             crate::gfx_id::SOLID_0FC0,
             crate::gfx_id::SOLID_1FC0,
             crate::gfx_id::FONT_HUD,
-        ] {
+        ];
+        for &id in &ids {
             let entry = entries.get(usize::from(id))?;
             let block = assets::gfx_block(usize::from(id))?;
             let dest = usize::from(entry.dest);
@@ -149,7 +152,10 @@ impl NesRenderer {
                 .min(CHR_SIZE - dest);
             chr[dest..dest + n].copy_from_slice(&block[..n]);
         }
-        Some(Self { chr })
+        Some(Self {
+            chr,
+            gfx_ids: ids.to_vec(),
+        })
     }
 
     /// 按区域装载该区域的初始 GFX 集合（Brinstar/Norfair/Kraid/Tourian/Ridley）。
@@ -179,7 +185,21 @@ impl NesRenderer {
                 .min(CHR_SIZE - dest);
             chr[dest..dest + n].copy_from_slice(&block[..n]);
         }
-        Some(Self { chr })
+        Some(Self {
+            chr,
+            gfx_ids: ids.to_vec(),
+        })
+    }
+
+    /// 切换图案表集合（幂等：已装载同一集合时跳过）。
+    fn select_gfx_ids(&mut self, ids: &[u8]) {
+        if self.gfx_ids == ids {
+            return;
+        }
+        if let Some(other) = Self::with_gfx_ids(ids) {
+            self.chr = other.chr;
+            self.gfx_ids = other.gfx_ids;
+        }
     }
 
     /// 渲染场景并把 `small_sprites` 作为 8×8 精灵叠加（HUD 等小图案）。
@@ -220,7 +240,7 @@ pub struct RoomPalette {
 }
 
 /// 把区域调色板流 `(bank, index)` 的 `$3F00-$3F1F` 写入记录叠加到 32 字节状态。
-fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usize) -> bool {
+pub(crate) fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usize) -> bool {
     let Some(data) = assets::palette_stream(bank, index) else {
         return false;
     };
@@ -262,7 +282,7 @@ fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usize) -> bool
     true
 }
 
-fn colors_from_palette_bytes(bytes: &[u8; 32]) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
+pub(crate) fn colors_from_palette_bytes(bytes: &[u8; 32]) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
     let color = |raw: u8| {
         let c = game_data::render::render_data::NES_PALETTE[usize::from(raw & 0x3F)];
         Rgb {
@@ -358,6 +378,17 @@ fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
 }
 
 impl Renderer for NesRenderer {
+    fn select(&mut self, kind: ScreenKind, area: u8) {
+        let ids: &[u8] = match kind {
+            ScreenKind::Title | ScreenKind::Menu => &crate::title::TITLE_GFX_IDS,
+            _ => match gfx_ids_for_area(area) {
+                Some(ids) => ids,
+                None => return,
+            },
+        };
+        self.select_gfx_ids(ids);
+    }
+
     fn render(&self, scene: &Scene) -> Frame {
         self.render_layers(scene, &[])
     }
@@ -539,7 +570,10 @@ mod tests {
         chr[BG_PATTERN_BASE + 8] = 0x40; // 平面 1，px=1 → 色 2
         chr[1 * 16] = 0x01; // tile 1 精灵，px=7 行 0 → 色 1
         chr[2 * 16 + 7] = 0x80; // tile 2 行 7 px=0 → 色 1
-        NesRenderer { chr }
+        NesRenderer {
+            chr,
+            gfx_ids: Vec::new(),
+        }
     }
 
     fn empty_scene() -> Scene {

@@ -10,6 +10,7 @@ pub mod oam_shadow;
 pub mod ppu;
 pub mod present;
 pub mod scene;
+pub mod title;
 
 pub use scene::NesSceneProjection;
 pub mod vram;

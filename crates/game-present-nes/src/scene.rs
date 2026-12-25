@@ -8,8 +8,8 @@ use game_data::assets::{
     OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, EnemyView, Scene, SceneProjection, SceneView, Sprite, TileGrid,
-    TileRef,
+    DoorKind, DoorSide, DoorView, EnemyView, Scene, SceneProjection, SceneView, ScreenView, Sprite,
+    TileGrid, TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -270,7 +270,7 @@ fn samus_screen_coords(
     (sx, sy)
 }
 
-fn samus_frame_sprites(animation_frame: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+pub(crate) fn samus_frame_sprites(animation_frame: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
     frame_sprites(usize::from(animation_frame), screen_x, screen_y)
 }
 
@@ -382,20 +382,24 @@ fn elevator_sprites(
         .collect()
 }
 
-/// NES 后端投影：持有房间调色板状态。
-#[derive(Default)]
+/// NES 后端投影：持有房间调色板状态与标题/菜单素材缓存。
 pub struct NesSceneProjection {
     palette: Option<RoomPalette>,
+    title: Option<crate::title::TitleAssets>,
+    last_palette: Option<[u8; 32]>,
 }
 
 impl NesSceneProjection {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            palette: None,
+            title: None,
+            last_palette: None,
+        }
     }
-}
 
-impl SceneProjection for NesSceneProjection {
-    fn project(&mut self, view: &SceneView) -> (Scene, i32, i32) {
+    /// 把 `SceneView`（gameplay）投影为 `Scene` 与视口细偏移。
+    fn project_game(&mut self, view: &SceneView) -> (Scene, i32, i32) {
         let scroll_x = i32::from(view.scroll_x);
         let scroll_y = i32::from(view.scroll_y);
         let (fine_x, fine_y) = if view.smooth {
@@ -513,6 +517,59 @@ impl SceneProjection for NesSceneProjection {
     }
 }
 
+impl SceneProjection for NesSceneProjection {
+    fn project(&mut self, view: &ScreenView) -> (Scene, i32, i32) {
+        match view {
+            ScreenView::Game(view) => {
+                let result = self.project_game(view);
+                self.last_palette = self.palette.as_ref().map(|palette| *palette.bytes());
+                result
+            }
+            ScreenView::Title(title) => {
+                if self.title.is_none() {
+                    self.title = crate::title::TitleAssets::load();
+                }
+                let (scene, bytes) = crate::title::project_title(
+                    self.title.as_ref(),
+                    title.visible,
+                    title.fade_step,
+                    title.star_override,
+                );
+                self.last_palette = Some(bytes);
+                (scene, 0, 0)
+            }
+            ScreenView::Menu(menu) => {
+                if self.title.is_none() {
+                    self.title = crate::title::TitleAssets::load();
+                }
+                let (scene, bytes) =
+                    crate::title::project_menu(self.title.as_ref(), menu.selection, menu.show_cursor);
+                self.last_palette = Some(bytes);
+                (scene, 0, 0)
+            }
+            ScreenView::Intro(intro) => {
+                let (scene, bytes) = crate::title::project_intro(
+                    &intro.layout,
+                    intro.samus.as_ref(),
+                    intro.samus_palette_stage,
+                );
+                self.last_palette = Some(bytes);
+                (scene, 0, 0)
+            }
+            ScreenView::Entering(entering) => {
+                let (scene, bytes) =
+                    crate::title::project_entering(&entering.layout, entering.room_visible);
+                self.last_palette = Some(bytes);
+                (scene, 0, 0)
+            }
+        }
+    }
+
+    fn palette_bytes(&self) -> Option<[u8; 32]> {
+        self.last_palette
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,16 +660,16 @@ mod tests {
             palette_request: 0,
             ..SceneView::default()
         };
-        let _ = projection.project(&view);
+        let _ = projection.project(&ScreenView::Game(view.clone()));
         let initial = RoomPalette::for_area(0).expect("palette");
         assert_eq!(projection.palette.as_ref().unwrap().bytes(), initial.bytes());
         view.palette_request = 6;
-        let _ = projection.project(&view);
+        let _ = projection.project(&ScreenView::Game(view.clone()));
         let mut expected = RoomPalette::for_area(0).expect("palette");
         assert!(expected.apply_request(0, 6));
         assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
         view.palette_request = 2;
-        let _ = projection.project(&view);
+        let _ = projection.project(&ScreenView::Game(view.clone()));
         assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
     }
 

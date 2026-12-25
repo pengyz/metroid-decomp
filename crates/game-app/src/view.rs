@@ -2,9 +2,11 @@
 
 use game_domain::RoomLayout;
 use game_present::{
-    DoorView, ElevatorView, EnemyView, PageGrid, PlayerView, Scene, SceneProjection, SceneView,
-    Sprite,
+    DoorView, ElevatorView, EnemyView, EnteringView, IntroView, MenuSelection, MenuView, PageGrid,
+    PlayerView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView, Sprite, TitleView,
 };
+use game_domain::Mode;
+use game_sim::flow::TitlePhase;
 use game_sim::sim::Sim;
 
 /// 一页房间网格 → 中立 `PageGrid`。
@@ -108,11 +110,154 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     }
 }
 
+/// 正面站姿帧号（`ObjFrame_SamusFront`，`obj_anim_index_tbl()[4]=7`；与侧面站姿 8 区分）。
+const FRONT_STANDING_FRAME: u8 = 7;
+/// 开场可见 Samus 的起始 x 坐标（起始房出生点）。
+const START_X: i32 = 128;
+
+/// 标题第一可见帧号（像素帧；= tick + 1）。
+const TITLE_FIRST_VISIBLE_FRAME: u32 = 19;
+/// 标题淡入可见步进的首帧（7 步：100,116,132,148,164,180,196）。
+const TITLE_FADE_FRAMES: [u32; 7] = [100, 116, 132, 148, 164, 180, 196];
+
+/// 画面类别：由仿真模式/相位判定（纯函数）。
+pub fn screen_kind(sim: &Sim) -> ScreenKind {
+    match sim.mode() {
+        Mode::Title => match sim.title_phase() {
+            TitlePhase::StartMenu => ScreenKind::Menu,
+            TitlePhase::StartTransition
+            | TitlePhase::PowerOn
+            | TitlePhase::IntroInit
+            | TitlePhase::IntroBackground
+            | TitlePhase::IntroFadeDelay
+            | TitlePhase::IntroFade
+            | TitlePhase::TitleReady => ScreenKind::Title,
+            // 密码屏/GameOver/Ending 等：当前按 gameplay 投影（范围外，另立任务）。
+            _ => ScreenKind::Game,
+        },
+        Mode::Game => {
+            if sim.player().is_none() {
+                ScreenKind::Entering
+            } else if sim.intro_lock_total() > 0 && sim.intro_lock_elapsed() < sim.intro_lock_total() {
+                ScreenKind::Intro
+            } else {
+                ScreenKind::Game
+            }
+        }
+        // 结局/credits 渲染不在本阶段范围（另立任务）：按 gameplay 视图兜底。
+        Mode::Ending => ScreenKind::Game,
+    }
+}
+
+/// 星调色板条目（按 FCEUX 逐帧实测；`None` = 基础色）。
+fn star_override(frame: u32) -> Option<u8> {
+    match frame {
+        // 早期：35 起每 16 帧换档；99 单帧 @6
+        35..=98 => Some(((frame - 35) / 16 + 2) as u8),
+        99 => Some(6),
+        // 淡入写回调色板 base：每个写入帧（100,116,...,212）后到下一档前为 None
+        115 => Some(7),
+        131 => Some(0),
+        147 => Some(1),
+        163 => Some(2),
+        179 => Some(3),
+        195 => Some(4),
+        211 => Some(5),
+        100..=114 | 116..=130 | 132..=146 | 148..=162 | 164..=178 | 180..=194 | 196..=210
+        | 212..=226 => None,
+        // 227 起恢复 16 帧连续窗口：227–242 @6、243–258 @7、259–274 @0、…
+        227.. => Some((((frame - 227) / 16 + 6) % 8) as u8),
+        _ => None,
+    }
+}
+
+/// 标题淡入步进 0..=7。
+fn fade_step(frame: u32) -> u8 {
+    TITLE_FADE_FRAMES
+        .iter()
+        .filter(|start| frame >= **start)
+        .count() as u8
+}
+
+/// 开场 Samus 的淡入档位（0=不画；1..=4=Palette13..16）。
+fn samus_palette_stage(timer: u8) -> u8 {
+    if timer > 30 {
+        0
+    } else if timer <= 4 {
+        4
+    } else if timer <= 11 {
+        3
+    } else if timer <= 20 {
+        2
+    } else {
+        1
+    }
+}
+
+/// 构造一帧画面视图（`frame = tick + 1`：FCEUX 像素帧 f 显示的是 tick f-1 的结果）。
+pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
+    let frame = sim.tick_count() + 1;
+    match screen_kind(sim) {
+        ScreenKind::Title => {
+            let phase = sim.title_phase();
+            let visible = frame >= TITLE_FIRST_VISIBLE_FRAME && phase != TitlePhase::StartTransition;
+            ScreenView::Title(TitleView {
+                visible,
+                fade_step: if visible { fade_step(frame) } else { 0 },
+                star_override: if visible { star_override(frame) } else { None },
+            })
+        }
+        ScreenKind::Menu => {
+            let selection = if sim.continue_selected() {
+                MenuSelection::Continue
+            } else {
+                MenuSelection::Start
+            };
+            let age = sim.menu_age();
+            let show_cursor = match selection {
+                MenuSelection::Start if sim.menu_confirmed() => age >= 3,
+                _ => age >= 2,
+            };
+            ScreenView::Menu(MenuView { selection, show_cursor })
+        }
+        ScreenKind::Intro => {
+            let room = sim.room_state();
+            let timer = sim.intro_timer();
+            let stage = samus_palette_stage(timer);
+            let draw = stage > 0 && frame % 2 == 0;
+            let samus = if draw {
+                sim.player().map(|player| PlayerView {
+                    position_x: player.position.x,
+                    position_y: player.position.y,
+                    animation_reset_index: 0,
+                    animation_frame: FRONT_STANDING_FRAME,
+                })
+            } else {
+                None
+            };
+            ScreenView::Intro(IntroView {
+                area: sim.world().area.raw(),
+                layout: page_grid(&room.layout),
+                samus,
+                samus_palette_stage: stage,
+            })
+        }
+        ScreenKind::Entering => {
+            let room = sim.room_state();
+            ScreenView::Entering(EnteringView {
+                layout: page_grid(&room.layout),
+                room_visible: sim.entering_remaining() <= 1,
+            })
+        }
+        ScreenKind::Game => ScreenView::Game(scene_view(sim, smooth)),
+    }
+}
+
 /// 调用注入的投影后端，产出场景与视口细偏移。
 pub fn project_scene(
     sim: &Sim,
     projection: &mut dyn SceneProjection,
     smooth: bool,
 ) -> (Scene, i32, i32) {
-    projection.project(&scene_view(sim, smooth))
+    projection.project(&screen_view(sim, smooth))
 }

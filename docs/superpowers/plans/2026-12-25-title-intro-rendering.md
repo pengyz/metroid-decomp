@@ -10,7 +10,7 @@
 
 - 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-present-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
 - 主要代价：① `game-present` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
-- **不是**「把标题画出来就行」：开场期间必须抑制 HUD/敌/门/电梯/Samus 侧身，Samus 只在奇数 tick 且 `t3<31` 时以正面帧 **8** 按 4 档调色板淡入；标题调色板 7 次可见步进（f100/116/132/148/164/180/196），星调色板**被每次淡入流写回 base**、只在条目窗口内可见（见 §2.2）；`Game` 进入期（player 尚为 None）是**黑屏**（TAS f19–29、标准 f351–361）。
+- **不是**「把标题画出来就行」：开场期间必须抑制 HUD/敌/门/电梯/Samus 侧身，Samus 只在奇数 tick 且 `t3<31` 时以正面帧 **7**（`ObjAnim_SamusFront=4` → `obj_anim_index_tbl()[4]=7`）按 4 档调色板淡入；标题调色板 7 次可见步进（f100/116/132/148/164/180/196），星调色板**被每次淡入流写回 base**、只在条目窗口内可见（见 §2.2）；`Game` 进入窗（player 尚为 None；像素帧 = tick+1）＝ 黑屏（TAS f20–28 / 标准 f352–360）→ 半写房间 1 帧（f29 / f361，P3 近似为完整房间，登记冻结）→ 完整房间（f30 / f362）。
 - 已知偏离、不在 P3 修：**A10** —— sim `TitleFlow` 在 TAS 路线 START 生效早 5 tick（sim 27@f9、22@f11；FCEUX 27@f14–15、22@f16–18；进入 Game 的 tick 19 两边一致）。本方案把 **TAS 路线的标题/菜单逐帧对拍排除在严格判据外**（仅记录）；标准路线标题/菜单一致（FCEUX tr=27@310–311、22@312 == sim），严格对拍包含。
 
 ## 1. 范围
@@ -20,7 +20,7 @@
 1. 标题屏：`PowerOn/IntroInit/IntroBackground/IntroFadeDelay/IntroFade/TitleReady` 六相位内的画面（boot → 标题背景+星 → 7 步淡入 → TitleReady）。
 2. START/CONTINUE 菜单（`StartTransition` 2 tick 黑屏 → `StartMenu` 文字、游标、Palette0C、清星/清背景；游标规则见 §2.3）。
 3. 开场 SamusIntro：`mode == Game && elapsed < total`（含完成拍）期间（起始房间背景 + 奇数 tick 正面 Samus + 4 档调色板淡入；无 HUD/敌/门/电梯），以及解锁后首个 gameplay 帧的正确恢复（区域 CHR + Palette01 + 全元素）。
-4. 进入黑屏窗：`mode == Game && player.is_none()`（TAS f19–29、标准 f351–361）→ 黑屏，不画房间背景。
+4. 进入窗：`mode == Game && player.is_none()`（TAS tick 19–29 → f20–30；标准 tick 351–361 → f352–362）：`entering_remaining>1` 黑屏、`==1` 半写房间（P3 近似完整房间，登记冻结 1 帧）、`==0` 完整房间背景。
 5. 切换点：`game-app` 中立视图、`sim` 只读访问器、`game-present-nes` 解码/投影/索引面/CHR 集、`game-pc` 与 `game-contract --headless` 接线、`reset` 后可重现。
 6. FCEUX 逐帧对拍基线（调色板索引面 `p`）+ 工具 `tools/title_probe.py`/`tools/title_intro_diff.py` + findings。
 7. 文档口径更正（Task7 方案「标题/Intro 范围外」由本方案覆盖；复核结论中的纠正项）。
@@ -77,15 +77,15 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 - `StartTransition`(27) 2 tick 黑屏 → `StartMenu`(22)：`ClearAll`（屏关、清 NT 填 `0xFF`、**清全部 64 OAM**→星消失、Scroll=0、PPUCTRL 回 NT0）→ 写 `vram_start_continue`（`START`@`$218C` 行12列12、`CONTINUE`@`$21EC` 行15列12；黑底）→ `pending=Palette0C+1`（流 12）→ 开屏。
 - 游标：OAM0，`x=$50`，`y=$60`（START）/`$78`（CONTINUE），`tile=$6E`，`attr=$03`（精灵 pal3）；**规则（MF8）**：`show_cursor = if confirm_tick { age >= 3 } else { age >= 2 }`（`confirm_tick` = 该 tick 在 StartMenu 且 START 沿且 `continue_selected==Start`；CONTINUE 路径写游标不变）。机制是「跳过游标写入 + OAM 缓冲持久」（`ChooseStartContinue` START 且 `StartContinue==0` → `jmp InitializeStats` 跳过写入），**不是**「Finalize 清 `$100`」。
-  - 标准路线实测（press 310/350）：f310–311 黑；f312 文本（无游标）；f314 起游标；**f350 仍带游标**（age=38）；f351–361 黑（Game 进入窗）；f362 房（无 Samus）；f501 首 Samus；f801 完成拍；f802 gameplay。
-  - TAS 路线：f16–18 菜单（age 0,1,2）；f18=age 2 首写帧被跳过 → 无游标；f19 黑。但 TAS 标题/菜单不设严格判据（A10）。
+  - 标准路线实测（press 310/350；像素帧 f = tick+1；进入 StartMenu 的 tick 312 记 age=0）：f310 标题；f311–312 黑；**f313–314 文本无游标**（age 0,1）；**f315–351 文本+游标**（age≥2；f350 确认、f351 仍带游标）；**f352–360 黑**；f361 半写房间；f362 起房间（无 Samus）；f502 首 Samus；f801 完成拍不画；f802 正面 Samus 无 HUD；f803 首 HUD。→ `show_cursor = confirm ? age>=3 : age>=2`（confirm=START 沿且选 Start）。
+  - TAS 路线（A10，仅记录）：f16–18 菜单；f18 确认；f19 菜单文本无游标（FCEUX）/ sim 因 A10 提前确认而带游标（1 帧例外）；f20–28 黑、f29 半写、f30 房间。TAS 标题/菜单不设严格判据。
 - 菜单 age 由 sim 只读访问器提供（§3.2 `menu_age()`/`menu_confirmed()`）；`StartTransition`/boot 期间 `TitleView.visible=false`（黑屏）。
 
 ### 2.4 开场 SamusIntro + 进入黑屏窗
 
-- 进入黑屏窗：`mode == Game && player.is_none()`（TAS f19–29、标准 f351–361）→ **黑屏**（不画房间背景；sim 的 `GAME_ENTERING_TICKS=10`）。当前 `scene_view` 会画房间背景 → 必须新分支。
+- 进入窗：`mode == Game && player.is_none()`（TAS tick 19–29 / 标准 tick 351–361，对应像素帧 f20–30 / f352–362）→ 按 `entering_remaining` 分三子态：`>1` **黑屏**（f20–28 / f352–360，9 帧）；`==1` **半写房间**（f29 / f361，实测为房间整体下移 10 行，机制未明 → P3 近似为完整房间并登记冻结 1 帧）；`==0` **完整房间**（f30 / f362，与开场背景同图）。`scene_view` 对 `player=None` 会按 scroll 画房间 → 需新分支。
 - 开场判据（MF4）：`mode == Game && player.is_some() && elapsed < total`（**含完成拍**，`elapsed = total-1-remaining` 0-based；完成拍 remaining=1→0 但该拍仍是 SamusIntro：只画房间背景 + 奇数 tick 正面 Samus，无 HUD）。`f467`/`f801` 完成拍 → Intro；`f468`/`f802` → Game。
-- 开场渲染：起始房间（area 0 / room 9）+ 区域基础调色板（`palette_stream(1,0)`）；`Samus.status` 初值 `0x14`（`_id_Palette13+1`）；`Timer3` 从 44 起，每 10 tick 减 1（相位带 `TimerDelay`）；`t3 ≥ 31` **不画 Samus**；`t3==30/20/11/4` 时 `status+1` 且 `pending=旧 status` → 下一帧应用 `Palette13/14/15/16`（Brinstar 流 19..22，只改 `$3F11..13`=(04,09,07)/(05,09,17)/(06,0A,26)/(16,19,27)，**只写 `bytes[17..20]`**）；**仅奇数 tick 画 Samus**（正面帧 `animation_frame = 8`：`ANIM_STAND=7` 经 `obj_anim_index_tbl()[7]=8`；`x=128,y=176`）。完成拍 `Timer3=0` 仍按开场画（正面 Samus+房间）；下一 tick 才切 gameplay 全元素 + `Palette01`。
+- 开场渲染：起始房间（area 0 / room 9）+ 区域基础调色板（`palette_stream(1,0)`）；`Samus.status` 初值 `0x14`（`_id_Palette13+1`）；`Timer3` 从 44 起，每 10 tick 减 1（相位带 `TimerDelay`）；`t3 ≥ 31` **不画 Samus**；`t3==30/20/11/4` 时 `status+1` 且 `pending=旧 status` → 下一帧应用 `Palette13/14/15/16`（Brinstar 流 19..22，只改 `$3F11..13`=(04,09,07)/(05,09,17)/(06,0A,26)/(16,19,27)，**只写 `bytes[17..20]`**）；**仅奇数 tick 画 Samus**（正面帧 `animation_frame = 7`：`ObjAnim_SamusFront=4` 经 `obj_anim_index_tbl()[4]=7`；`x=128,y=176`；`obj_anim_index_tbl()[7]=8` 是 `ANIM_STAND` 侧面站姿，不是正面帧——MF11 误记，已更正）。完成拍 `Timer3=0` 仍按开场画（正面 Samus+房间）；下一 tick 才切 gameplay 全元素 + `Palette01`。
 - **t3 公式（MF2/MF3，双路线统一）**：`elapsed` 0-based（ready 拍=0；`elapsed = total - 1 - remaining` 或独立计数器）；`delay = (ready_tick + 6) % 10`（TAS ready=30→delay 6；标准 ready=362→delay 8）；`t3 = 44 - min(44, floor((elapsed + 9 - delay) / 10))`。
   - TAS（ready 30 / total 438 / delay 6）：`(elapsed+3)/10`；elapsed 6→t3 44、7→43；elapsed 137→30；237→20；327→11；397→4；437→0。
   - 标准（ready 362 / total 440 / delay 8）：`(elapsed+1)/10`；elapsed 138→31；139→30（f501）；239→20（f601）；329→11（f691）；399→4（f761）；439→0（f801）。
@@ -93,8 +93,8 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 | 路线 | ready | 锁 | game tick（黑屏） | 首 Samus 可见 | P13 可见 | P14 可见 | P15 可见 | P16 可见 | 完成拍（不画 Samus） | 首正面 Samus 无 HUD 帧 | 首 HUD 帧 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| TAS f9/f18 | 30 | 438 | 19（f19–29 黑→f30 房） | **168** | 168–266 | 268–356 | 358–426 | 428–466 | **467** | **468** | **469** |
-| 标准 310/350 | 362 | 440 | 351（f351–361 黑→f362 房） | **502** | 502–600 | 602–690 | 692–760 | 762–800 | **801** | **802** | **803** |
+| TAS f9/f18 | 30 | 438 | 19（f20–28 黑、f29 半写、f30 房） | **168** | 168–266 | 268–356 | 358–426 | 428–466 | **467** | **468** | **469** |
+| 标准 310/350 | 362 | 440 | 351（f352–360 黑、f361 半写、f362 房） | **502** | 502–600 | 602–690 | 692–760 | 762–800 | **801** | **802** | **803** |
 
 - **可见性口径（P3-0 实测，重要）**：开场 Samus **只在偶数像素帧可见**（FCEUX 像素帧 f = tick f−1 的输出；`SamusIntro` 以 `FrameCount` 奇偶决定绘制 = tick 奇才画 → 像素帧 f 偶）。`st/pdp` 写入拍（TAS 167/267/357/427/467、标准 501/601/691/761/801）本身不是像素帧；**完成拍（467/801）tick 为偶 → 不画 Samus**；下一 tick（468/802，GameEngine 首 tick）画正面 Samus 但尚无 HUD；再下一帧（469/803）才出现 HUD（`DisplayHUD` 在首个 GameEngine tick 执行）。
 - **帧↔tick 映射**：FCEUX 像素帧 f = tick f−1 的渲染输出（NMI flush 上一迭代缓冲）；modern `--index-face` 落盘帧号与严格窗在 P3-3/P3-4 按此校准（不在 app 层硬编码）。本表「可见帧」均为 **FCEUX 像素帧号**（= tick+1）；tick 号见表首「game tick」列与 §2.1/§2.3。
@@ -115,14 +115,14 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 | 标准首 Samus f497、P14/15/16=599/689/759 | **f501**；601/691/761（f497 来自旧 golden 的 5 帧偏移，被二轮实测推翻） |
 | `t3 = 44 - floor((elapsed+3)/10)` 通用、elapsed=total-remaining | 带 `delay`：`44 - min(44, floor((elapsed+9-delay)/10))`；elapsed 0-based = `total-1-remaining`（或独立计数器） |
 | `remaining > 0` 判 Intro | `elapsed < total`（含完成拍） |
-| 进入期（player=None）画房间背景 | **黑屏**（TAS 19–29 / 标准 351–361） |
+| 进入期（player=None）画房间背景 | **黑屏** f20–28 / f352–360；半写 1 帧 f29 / f361；完整房间 f30 / f362（进入窗 = tick 19–29 / 351–361，像素帧 = tick+1） |
 | 星：f19–33 @1、f100–225 仍叠加条目 | f19–34 base；f99 @6 单帧、f115+ 每 16 帧单帧条目、f100–226 被流重置为 base；f227 起连续 16 帧（§2.1 实测表；MF6 表整体早 1 帧） |
 | 首 Samus 可见 167/501、P14 267/601、P15 357/691、P16 427/761、f467/f801 画 Samus | **可见帧 = 偶数像素帧**：168/502、268/602、358/692、428/762；f467/f801 不画；f468/f802 正面 Samus 无 HUD；f469/f803 首 HUD（§2.4；像素帧 f = tick f−1） |
 | 星 f212 无变化 | **f212 淡入值不变，但星复位产生可见变化**（f212 在变化帧清单中；§2.1） |
 | 标题 `render_scrolled(scene, 0, 8)` | `(0, 0)`；比较 Rust 行 8..231 ↔ FCEUX 行 0..223；星 `tile|=0x0100`、`y=OAM+1` |
-| 确认帧不画游标 / Finalize 清 `$100` | `confirm ? age>=3 : age>=2`；机制=跳过写+OAM 持久；标准 f350 带游标、TAS f18 无 |
+| 确认帧不画游标 / Finalize 清 `$100` | `confirm ? age>=3 : age>=2`（age=0 于进入 StartMenu 的 tick）；机制=跳过写+OAM 持久；标准 f350/f351 带游标、TAS f18 无；标准 f313–314 无游标、f315 起有 |
 | 菜单无需新 sim 状态 | 需只读 `menu_age()`/`menu_confirmed()` |
-| 正面帧 7 | **8**（`obj_anim_index_tbl()[7]=8`；`player.rs:324`） |
+| 正面帧 8（MF11 误记） | **7**（`ObjAnim_SamusFront=4` → `obj_anim_index_tbl()[4]=7`；`obj_anim_index_tbl()[7]=8` 是 ANIM_STAND 侧面站姿） |
 | 标题首可见 f18/f20 | **f19** |
 | 菜单保留星/标题背景 | 清全部 OAM 与 NT，黑底两行文字 + 游标 |
 | 星上升/移动 | 星静态；`DecSpriteYCoord` 死代码 |
@@ -140,7 +140,8 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 - `pub struct TitleView { pub visible: bool, pub fade_step: u8, pub star_override: Option<u8> }`（`fade_step` 0..7 = 可见流 `{0,5,6,7,8,9,10,11}`；`star_override` = 星调色板条目 `0..7` 或 `None`=base；`visible=false` = boot/过渡黑屏）。
 - `pub enum MenuSelection { Start, Continue }`；`pub struct MenuView { pub selection: MenuSelection, pub show_cursor: bool }`。
 - `pub struct IntroView { pub area: u8, pub scroll_x: u8, pub scroll_y: u8, pub layout: PageGrid, pub display_page: u8, pub horizontal: bool, pub smooth: bool, pub samus: Option<PlayerView>, pub samus_palette_stage: u8 /* 0=base, 1..4=P13..P16 */, pub tick_parity: bool }`。
-- `pub enum ScreenView { Game(SceneView), Title(TitleView), Menu(MenuView), Intro(IntroView), Entering }`。
+- `pub struct EnteringView { pub layout: PageGrid, pub room_visible: bool }`（`room_visible = entering_remaining() <= 1`：false=黑；true=完整房间，半写帧近似同完整房间）。
+- `pub enum ScreenView { Game(SceneView), Title(TitleView), Menu(MenuView), Intro(IntroView), Entering(EnteringView) }`。
 - `SceneProjection::project(&mut self, view: &ScreenView) -> (Scene, i32, i32)`（替换 `&SceneView` 签名；仓库内仅 2 个 impl —— `game-app/src/lib.rs:44` `StubProjection`、`game-present-nes/src/scene.rs:397` `NesSceneProjection`；另 `crates/game-contract/tests/scene_projection.rs:22` 的 project 辅助及 5 处调用（465/501/580/603/623/653/687）需同步；`game-app` 测试同步）。**另加只读 `fn palette_bytes(&self) -> Option<[u8;32]>`**（默认 `None`；`NesSceneProjection` 返回最近一次投影所用的 32 字节调色板——Game 来自 `RoomPalette.bytes()`、Title/Intro 来自 `title_palette/intro_palette`），供 `--index-face` 取 Game 帧调色板（不依赖首房间 P16==Palette01 的巧合）；`RoomPalette::bytes()` 已有。
 - `Renderer`：加 `fn select(&mut self, _kind: ScreenKind) {}`（默认 no-op；`NesRenderer` 实现 `select` 切 CHR 集；`StubRenderer` 无需改）。`render/render_scrolled` 不变。
 - 约束：本 crate 仍禁 NES 词与 hex 地址——只有纯类型/十进制边界常量。
@@ -161,10 +162,10 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `Mode::Title` → `title_phase()`：`PowerOn/IntroInit/IntroBackground/IntroFadeDelay/IntroFade/TitleReady/StartTransition` → `Title`；`StartMenu` → `Menu`；其余（`LoadPasswordScreen/EnterPassword/PasswordDisplay/WaitForSTART/GameOver/Ending`）→ `Game`（按现状，范围外，见 §1.2）。
   - `Mode::Game`：`player.is_none()` → `Entering`；`intro_lock_elapsed() < intro_lock_total()` → `Intro`；否则 `Game`。
 - `pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView`：
-  - `Title`：`visible = tick >= 19`（PowerOn/IntroInit/IntroBackground/f18 IntroFadeDelay 与 StartTransition 均黑；f19 起可见，含 f19 这一拍）；`fade_step(tick)`；`star_override(tick)`（§4 表）；`TitleView`。
+  - `Title`：`visible = tick >= 18`（face = tick+1；PowerOn/IntroInit/IntroBackground/IntroFadeDelay 与 StartTransition 均黑；face 19 起可见）；`fade_step(tick)`；`star_override(tick)`（§4 表）；`TitleView`。
   - `Menu`：`MenuView{ selection: continue_selected()?Continue:Start, show_cursor }`；`show_cursor = if menu_confirmed() { menu_age() >= 3 } else { menu_age() >= 2 }`（`MenuSelection::Continue` 时按 `age>=2`；确认态只对 Start 生效）。
-  - `Intro`：起始房 background 字段（`scene_view` 的 layout/scroll/display_page 等，scroll 0）+ `samus = if t3 <= 30 && tick%2==1 { Some(front frame 8 at (128,176)) } else { None }`；`samus_palette_stage = stage(t3)`（`t3<=4→4, <=11→3, <=20→2, else 1`）；`tick_parity`。
-  - `Entering`；`Game` → `SceneView`（现有 `scene_view`）。
+  - `Intro`：起始房 background（`PageGrid`）+ `samus = if t3 <= 30 && tick%2==1 { Some(front frame 7 at (128,176)) } else { None }`（像素帧 face 偶）；`samus_palette_stage = stage(t3)`（`t3<=4→4, <=11→3, <=20→2, <=30→1, else 0`）；`tick_parity`。
+  - `Entering` → `EnteringView{layout, room_visible}`；`Game` → `SceneView`（现有 `scene_view`）。
 - 规则表（纯函数；十进制常量；无 NES 术语）：
   - `title_visible(tick) = tick >= 19`（按相位判定更好，见上）；
   - `fade_step(tick) = if tick<100 {0} else if tick<116 {1} else if tick<132 {2} else if tick<148 {3} else if tick<164 {4} else if tick<180 {5} else if tick<196 {6} else {7}`；
@@ -180,14 +181,14 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `intro_palette(stage) -> …`：`bytes = parse(palette_stream(1, 0))`；`stage 1..4` 写 `bytes[17..20] = (04,09,07)/(05,09,17)/(06,0A,26)/(16,19,27)`。
   - 菜单 `TileGrid`（32×30，`0xFF` 填充 + `vram_start_continue` 20B 写到 `$218C/$21EC`）；游标精灵（`x=0x50`, `y=0x60`/`0x78`, tile `0x6E`, palette 3, priority 1）。
   - 星精灵：`x=OAM_x, y=OAM_y+1, tile=OAM_tile|SMALL_SPRITE_FLAG, palette=attr&3, priority=1`（240 绝对行）。
-  - 开场投影：`Scene{background: 起始房 grid (offset 0,0), sprites: samus front or empty, palette: intro_palette(stage)}`；正面帧 `animation_frame=8`（`samus_frame_sprites(8, 128, 176)`）。
+  - 开场投影：`Scene{background: 起始房 grid (offset 0,0), sprites: samus front or empty, palette: intro_palette(stage)}`；正面帧 `animation_frame=7`（`samus_frame_sprites(7, 128, 176)`）。
   - 复用：`apply_palette_stream` 当前私有 → 提供 `pub(crate) fn palette_bytes_from_stream(bank, index) -> Option<[u8;32]>` 或 `RoomPalette` 新方法；不改 `for_area/apply_request` 语义。
 - **索引面（MF9）**：`NesRenderer::index_frame(&self, scene: &Scene, palette_bytes: &[u8;32]) -> Vec<u8>`（256×240，每像素 NES 颜色索引 0..63；用 `chr` + 32B 调色板 + tile/sprite palette 号在光栅化时产出；与 RGB 渲染同源：单测用索引面 + `colors_from_palette_bytes` 重算 RGB 比对 `render` 输出）。不依赖 `cfg(test)`。`palette_bytes` 来源：Game 帧取 `SimSession::projection().palette_bytes()`（`RoomPalette.bytes()`）；Title/Intro 由 view 经 `title_palette/intro_palette` 推导——`game-pc --index-face` 统一经 `SimSession` 取（`SceneProjection` 传 boxed，需加 `palette_bytes()` 转发）。
 - `NesRenderer`：加 `gfx_ids: Vec<u8>` 字段（`present.rs:118` 现仅 `chr`）；`select(&mut self, kind)`：
   - `Title/Menu` → 标题集 `[0,21,20,23,24,25,22]`（SAMUS/TITLE/INTRO_SPRITES/FONT_COMPLETE/FONT_HUD/SOLID_0FC0/SOLID_1FC0）；`gfx_ids` 相同则跳过重建；
   - `Intro/Game` → 区域集（`area_renderer(area)` 的集：`gfx_ids_for_area(area)`）；`gfx_ids` 相同则跳过；回 Title 再重建；`new()`/`for_area()` 兼容（默认 Game）。
   - 性能：仅 `gfx_ids` 变化时重建 CHR（避免每帧重载 23KB）；`game-pc` 每 tick 可调 `select`（廉价比较）。
-- `NesSceneProjection::project(&ScreenView)` 分派：Title/Menu → 新投影（offset (0,0)）；Intro → 开场投影（offset (0,0)；scroll 0）；Entering → 黑 `Scene`（全黑 backdrop/空 grid）；Game → 现有 `project_scene_view`（offset=fine scroll）。
+- `NesSceneProjection::project(&ScreenView)` 分派：Title/Menu → 新投影（offset (0,0)）；Intro → 开场投影（offset (0,0)；scroll 0）；Entering → `room_visible=false` 黑 `Scene`、`true` = 开场背景（`project_intro(layout,None,0)`）；Game → 现有 `project_scene_view`（offset=fine scroll）。
 - 单测（`game-present-nes`）：标题背景锚点（`TITLE` 集）；`title_palette` 各 fade_step 与 star_override；`intro_palette` 写 `bytes[17..20]`；菜单网格（`$218C`/`$21EC`、0xFF 填充）；游标 y；星列表 40 项（tile|0x0100、palette、priority、x、y=OAM+1）；`select` 后 CHR 大小；`index_frame` ↔ RGB 同源。
 
 ### 3.5 `game-pc` / `game-contract`（接线）
@@ -211,9 +212,9 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - modern：`cargo run -p game-pc -- --headless --tas-sched <sched> --index-face <out> --frames N`（或 `game-contract` 经同逻辑；`--index-face` 为启动参数）。
 - **场景与严格帧清单**（SF4/MF10）：
   - `title-none`：严格窗 **f19–f320**；帧清单含全部变化帧 `35, 51, 67, 83, 99, 100, 115, 116, 131, 132, 147, 148, 163, 164, 179, 180, 195, 196, 211, 212, 227, 243, 259, 275, 291, 307` 及窗口端点 `19, 34, 50, 66, 82, 98, 114, 130, 146, 162, 178, 194, 210, 226, 242, 258, 274, 290, 306, 320`（+ 逐帧全比对 19..320）。
-  - `title-start`（标准）：严格窗 **f310–f350**（310 标题终态；311–312 黑；313 菜单文本无游标；314–350 带游标；350 确认帧）；f351 起归 intro-std。
-  - `intro-tas`：严格窗 **f19–f470**（f20–29 黑；f30–166 背景无 Samus；**f168** 首 Samus P13；f268 P14；f358 P15；f428 P16；f467 完成拍不画；f468 正面 Samus 无 HUD；f469 首 HUD）。
-  - `intro-std`：严格窗 **f351–f810**（f351–361 黑；f362 背景；**f502** P13；f602 P14；f692 P15；f762 P16；f801 完成拍不画；f802 正面 Samus 无 HUD；f803 首 HUD）。
+  - `title-start`（标准）：严格窗 **f310–f350**（310 标题终态；311–312 黑；313–314 菜单文本无游标；315–350 带游标；350 确认帧带游标）；f351 起归 intro-std（f351 为带游标菜单最后一帧）。
+  - `intro-tas`：严格窗 **f19–f470**（f19 = 菜单无游标；f20–28 黑；f29 半写（近似，冻结候选）；f30–166 背景无 Samus；**f168** 首 Samus P13；f268 P14；f358 P15；f428 P16；f467 完成拍不画；f468 正面 Samus 无 HUD；f469 首 HUD）。
+  - `intro-std`：严格窗 **f351–f810**（f351 菜单+游标；f352–360 黑；f361 半写（近似，冻结候选）；f362 背景；**f502** P13；f602 P14；f692 P15；f762 P16；f801 完成拍不画；f802 正面 Samus 无 HUD；f803 首 HUD）。
   - 不严格：boot f1–f18（含 TAS f1–f18）；TAS 路线标题/菜单（A10，仅记录在 findings）。
 - **通过判据**：上述严格帧 `p` 面逐像素 100% 相同（星/调色板/tile/精灵位置/8×8/priority）；`tools/title_intro_diff.py` 报告首个差异帧+坐标/期望/实际，失败非零退出。
 - **不做**：L4 RGB 白名单调整；不把像素对拍当全流程验收门（P3 专项 smoke；T1 事件轴/结局级硬门另线）。
@@ -225,7 +226,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - 冻结 5 张表（二轮复核 §4 要求）：① 两路线 `(tick→t3/status/pending/grade/首Samus/完成/引擎)`（已给，探针复跑写入 findings）；② 标题 `(tick→fade 流, star override Option)`（§2.1）；③ 菜单 `(tick→文本/游标)`（标准 312/314/349/350；TAS 16/17/18）；④ 进入黑屏窗边界（TAS 19–29、标准 351–361）；⑤ 星/标题/菜单/开场参考 `p` 面与哈希（含 34,50,66,82,98,114,130,…,307）。
   - 产出 `docs/findings/title-intro-baseline.md`（表+探针命令+参考文件/哈希）；更新 §2「待核」项。
   - 验证：探针可复跑；与 `/tmp/fceux_titlenone`、`/tmp/audit_r2*` 的关键帧哈希一致。
-- **P3-1 `game-sim` 访问器 + `game-present` 中立视图 + `game-app` 视图时间线**
+- **P3-1 `game-sim` 访问器 + `game-present` 中立视图 + `game-app` 视图时间线 + `game-present-nes` 标题/菜单/开场解码与投影 + `NesRenderer::select`（已完成，提交见 git log `P3-1`）**
   - sim：`intro_lock_total/intro_lock_elapsed/intro_timer_delay`（或 `intro_timer`）、`menu_age/menu_confirmed`（§3.2）；reset 清零；单测。
   - `game-present`：`ScreenKind`（含 `Entering`）、`TitleView{fade_step,star_override}`、`MenuView`、`IntroView`、`ScreenView`；`SceneProjection`/`Renderer::select` 签名；同步 `StubProjection`、`game-contract/tests/scene_projection.rs` 及 5 处调用、`game-app` 测试。
   - `game-app::view::{screen_kind, screen_view}` + 时间线单测（§3.3）。

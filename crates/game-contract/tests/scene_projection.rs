@@ -1,10 +1,10 @@
 //! 真实后端场景投影回归：ge_game-app SceneView + NesSceneProjection，
 //! 并与迁移前的 legacy build_scene 构建器逐项等价校验。
 
-use game_app::view::scene_view;
+use game_app::view::{scene_view, screen_view};
 use game_domain::input::{Buttons, InputFrame};
 use game_present::{
-    Rgb, Scene, SceneProjection, Sprite, TileGrid, TileRef,
+    Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef,
 };
 use game_present_nes::{NesSceneProjection, present::SMALL_SPRITE_FLAG};
 use game_sim::sim::Sim;
@@ -20,8 +20,7 @@ fn press(start: bool) -> InputFrame {
 }
 
 fn project(sim: &Sim, projection: &mut NesSceneProjection, smooth: bool) -> (Scene, i32, i32) {
-    let view = scene_view(sim, smooth);
-    projection.project(&view)
+    projection.project(&screen_view(sim, smooth))
 }
 
 mod legacy_scene {
@@ -463,24 +462,42 @@ fn build_scene_uses_room_grid_and_player_sprite() {
     }
     let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
     let mut projection = NesSceneProjection::new();
-    let title = project(&sim, &mut projection, false).0;
-    assert_eq!(title.background.columns, 32);
-    assert_eq!(title.background.rows, 30);
-    assert_eq!(title.background.cells.len(), 960);
-    assert!(title.sprites.is_empty());
-    let mut player = None;
-    for frame in 1..=400u32 {
+    // tick 0..17 为 boot 黑屏；标题首可见帧 f19 ← tick 18。
+    let boot = project(&sim, &mut projection, false).0;
+    assert_eq!(boot.background.cells.len(), 0, "boot 帧应为黑屏");
+    let mut title = None;
+    let mut intro_samus = None;
+    let mut first_hud = None;
+    for frame in 1..=900u32 {
         let input = if frame == 310 || frame == 350 {
             press(true)
         } else {
             press(false)
         };
         let _ = sim.tick(&input);
-        if frame == 362 {
-            player = Some(project(&sim, &mut projection, false).0);
+        if frame == 18 {
+            title = Some(project(&sim, &mut projection, false).0);
+        }
+        // 像素帧 = tick+1：首 Samus 可见帧 f502 ← tick 501；首 HUD 帧 f803 ← tick 802。
+        if frame == 501 {
+            intro_samus = Some(project(&sim, &mut projection, false).0);
+        }
+        if frame == 802 {
+            first_hud = Some(project(&sim, &mut projection, false).0);
         }
     }
-    let scene = player.expect("f362 后应有玩家");
+    let title = title.expect("tick 18 应有标题画面");
+    assert_eq!(title.background.columns, 32);
+    assert_eq!(title.background.rows, 30);
+    assert_eq!(title.background.cells.len(), 960);
+    assert_eq!(title.sprites.len(), 40, "标题屏应投影 40 颗星 (8×8)");
+    let intro = intro_samus.expect("tick 501 应有开场 Samus");
+    assert!(intro.sprites.len() > 1, "开场正面 Samus 应投影出多个精灵");
+    assert!(
+        intro.sprites.iter().all(|s| s.tile & SMALL_SPRITE_FLAG == 0),
+        "开场不应有 HUD 小精灵"
+    );
+    let scene = first_hud.expect("tick 802 后应有 gameplay 画面");
     assert!(scene.sprites.len() > 1);
     let hud_count = scene
         .sprites
@@ -589,7 +606,8 @@ fn scene_palette_uses_request_not_pending_and_persists() {
         return;
     }
     let mut sim = Sim::new().unwrap();
-    for frame in 1..=362u32 {
+    // 到达 Game 阶段（标准路线：tick 802 起）后再验证 gameplay 调色板请求语义。
+    for frame in 1..=802u32 {
         let input = if frame == 310 || frame == 350 { press(true) } else { press(false) };
         sim.tick(&input);
     }
@@ -616,7 +634,8 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
         return;
     }
     let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
-    for frame in 1..=400u32 {
+    // 到达 Game 阶段（首 HUD 帧 f803 ← tick 802）后再验证 HUD/滚动投影。
+    for frame in 1..=803u32 {
         let input = if frame == 310 || frame == 350 { press(true) } else { press(false) };
         let _ = sim.tick(&input);
     }
@@ -652,11 +671,11 @@ fn game_app_view_matches_legacy_scene_builder() {
         legacy_scene::build_scene_scrolled_with_palette(&sim, &mut old_palette);
     let mut projection = NesSceneProjection::new();
     let view_full = scene_view(&sim, true);
-    let (new_scene, new_fx, new_fy) = projection.project(&view_full);
+    let (new_scene, new_fx, new_fy) = projection.project(&ScreenView::Game(view_full.clone()));
     assert_eq!((old_fx, old_fy), (new_fx, new_fy));
     let mut view_without_enemies = view_full.clone();
     view_without_enemies.enemies.clear();
-    let (without_enemy_scene, _, _) = projection.project(&view_without_enemies);
+    let (without_enemy_scene, _, _) = projection.project(&ScreenView::Game(view_without_enemies));
     assert_eq!(old_scene, without_enemy_scene);
     assert!(
         new_scene.sprites.len() > without_enemy_scene.sprites.len(),
@@ -685,10 +704,10 @@ fn projection_includes_sim_enemies_and_player_animation_frame() {
     );
     assert!(!view.enemies.is_empty(), "room should expose enemy slots to render");
     let mut projection = NesSceneProjection::new();
-    let (full, _, _) = projection.project(&view);
+    let (full, _, _) = projection.project(&ScreenView::Game(view.clone()));
     let mut without = view.clone();
     without.enemies.clear();
-    let (no_enemies, _, _) = projection.project(&without);
+    let (no_enemies, _, _) = projection.project(&ScreenView::Game(without));
     assert!(
         full.sprites.len() > no_enemies.sprites.len(),
         "projection must append enemy sprites"

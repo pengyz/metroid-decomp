@@ -66,6 +66,76 @@ pub struct ElevatorView {
     pub anim_frame: u8,
 }
 
+/// 画面类别（由应用层按仿真模式/相位判定）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScreenKind {
+    /// 标题屏（boot、标题背景+星、淡入、过渡黑屏）。
+    #[default]
+    Title,
+    /// START/CONTINUE 选择菜单。
+    Menu,
+    /// 开场（SamusIntro）：起始房间背景 + 可选正面 Samus。
+    Intro,
+    /// 进入游戏的黑屏窗（玩家尚未就绪）。
+    Entering,
+    /// 正常 gameplay 场景。
+    Game,
+}
+
+/// 标题屏视图（`visible=false` 时渲染黑屏）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TitleView {
+    pub visible: bool,
+    /// 淡入档位 0..=7（对应可见调色板档）。
+    pub fade_step: u8,
+    /// 星调色板条目（0..=7）；`None` = 基础色。
+    pub star_override: Option<u8>,
+}
+
+/// START/CONTINUE 菜单选择项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MenuSelection {
+    #[default]
+    Start,
+    Continue,
+}
+
+/// START/CONTINUE 菜单视图。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MenuView {
+    pub selection: MenuSelection,
+    /// 是否绘制选择游标。
+    pub show_cursor: bool,
+}
+
+/// 开场（SamusIntro）视图：起始房间背景 + 可选正面 Samus。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct IntroView {
+    pub area: u8,
+    pub layout: PageGrid,
+    pub samus: Option<PlayerView>,
+    /// 0 = 基础色；1..=4 = 开场淡入档（Palette13..16）。
+    pub samus_palette_stage: u8,
+}
+
+/// 进入窗视图：玩家尚未就绪期间；`room_visible=false` 为纯黑（`entering_remaining>1`），
+/// `true` 为房间背景（末拍 `entering_remaining<=1`）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EnteringView {
+    pub layout: PageGrid,
+    pub room_visible: bool,
+}
+
+/// 一帧画面视图（按画面类别分派）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScreenView {
+    Game(SceneView),
+    Title(TitleView),
+    Menu(MenuView),
+    Intro(IntroView),
+    Entering(EnteringView),
+}
+
 /// 一帧的语义场景输入：房间页、视口、玩家/门/电梯/HUD 语义数据。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SceneView {
@@ -87,10 +157,15 @@ pub struct SceneView {
     pub hud_sprites: Vec<Sprite>,
 }
 
-/// 后端场景投影接口：应用装配层只产出中立 `SceneView`，具体后端负责调色板/精灵解码。
+/// 后端场景投影接口：应用装配层只产出中立视图，具体后端负责调色板/精灵/素材解码。
 pub trait SceneProjection {
     /// 返回场景与视口细偏移（0..7）。
-    fn project(&mut self, view: &SceneView) -> (Scene, i32, i32);
+    fn project(&mut self, view: &ScreenView) -> (Scene, i32, i32);
+
+    /// 最近一次投影所用调色板字节（`$3F00-$3F1F` 共 32 字节）；后端可提供，默认 `None`。
+    fn palette_bytes(&self) -> Option<[u8; 32]> {
+        None
+    }
 }
 
 /// 8 位 RGB 颜色。
@@ -148,6 +223,9 @@ pub trait Renderer {
         let _ = (offset_x, offset_y);
         self.render(scene)
     }
+
+    /// 按画面类别/区域选择素材集（幂等；默认 no-op）。
+    fn select(&mut self, _kind: ScreenKind, _area: u8) {}
 }
 
 /// 音频后端接口：语义写入（`ToneWrite`）→ 帧界合成 PCM；实现方由组合根组装。

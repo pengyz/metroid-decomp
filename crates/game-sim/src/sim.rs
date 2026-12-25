@@ -144,6 +144,12 @@ pub struct Sim {
     just_in_bailey: bool,
     entering_remaining: u32,
     intro_lock_remaining: u32,
+    /// 开场锁总时长（ready 拍冻结；`432 + timer_delay`，TAS 438 / 标准 440）。
+    intro_lock_total: u32,
+    /// 开场锁已过 tick 数（ready 拍 = 0；完成拍 = total-1；进引擎后 = total）。
+    intro_lock_elapsed: u32,
+    /// 就绪拍快照的 `TimerDelay($29)`（0..=9；决定开场 Timer3 相位）。
+    intro_timer_delay: u8,
     decoder: InputDecoder,
     prev_held: Buttons,
     tick_count: u32,
@@ -326,6 +332,9 @@ impl Sim {
             just_in_bailey: false,
             entering_remaining: 0,
             intro_lock_remaining: 0,
+            intro_lock_total: 0,
+            intro_lock_elapsed: 0,
+            intro_timer_delay: 0,
             decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
             tick_count: 0,
@@ -591,6 +600,49 @@ impl Sim {
     /// 标题/开始流程当前相位。
     pub fn title_phase(&self) -> TitlePhase {
         self.flow.phase()
+    }
+
+    /// 进入游戏的剩余 tick（`GAME_ENTERING_TICKS` 起递减；玩家就绪后为 0）。
+    pub fn entering_remaining(&self) -> u32 {
+        self.entering_remaining
+    }
+
+    /// 开场锁总时长（ready 拍冻结；进引擎前 >0）。
+    pub fn intro_lock_total(&self) -> u32 {
+        self.intro_lock_total
+    }
+
+    /// 开场锁已过 tick 数（ready 拍 = 0；完成拍 = total-1；进引擎后 = total）。
+    pub fn intro_lock_elapsed(&self) -> u32 {
+        self.intro_lock_elapsed
+    }
+
+    /// 就绪拍快照的 `TimerDelay($29)`（0..=9）。
+    pub fn intro_timer_delay(&self) -> u8 {
+        self.intro_timer_delay
+    }
+
+    /// 开场 `Timer3` 语义值（`44 - min(44, (elapsed + 9 - delay) / 10)`；44..=0）。
+    pub fn intro_timer(&self) -> u8 {
+        let elapsed = self.intro_lock_elapsed;
+        let delay = u32::from(self.intro_timer_delay);
+        let decrement = (elapsed + 9 - delay) / INTRO_TIMER_PRESCALER;
+        (44 - decrement.min(44)) as u8
+    }
+
+    /// 开始菜单进入后的 tick 数（进入拍 = 0；非 StartMenu 时为 0）。
+    pub fn menu_age(&self) -> u32 {
+        self.flow.menu_age()
+    }
+
+    /// 开始菜单是否已确认（START 沿且选择 Start）。
+    pub fn menu_confirmed(&self) -> bool {
+        self.flow.menu_confirmed()
+    }
+
+    /// 开始菜单当前是否选中 CONTINUE（否则 START）。
+    pub fn continue_selected(&self) -> bool {
+        self.flow.continue_selected()
     }
 
     /// 旧 `TitleRoutine` 语义投影（255=未进标题，0..=30=标题状态）。
@@ -1239,11 +1291,18 @@ impl Sim {
                 let timer_delay = (ready_frame + INTRO_READY_PHASE_OFFSET) % INTRO_TIMER_PRESCALER;
                 self.timer_delay = timer_delay as u8;
                 self.intro_lock_remaining = INTRO_LOCK_BASE_TICKS + timer_delay;
+                self.intro_lock_total = self.intro_lock_remaining;
+                self.intro_lock_elapsed = 0;
+                self.intro_timer_delay = timer_delay as u8;
                 // 旧 `SamusInit` 写 SFXMultiInit |= 128：开场曲（MusicId::FadeIn）。
                 self.submit_music(MusicId::FadeIn);
             }
             if self.player.is_some() && self.intro_lock_remaining > 0 {
                 self.intro_lock_remaining -= 1;
+                self.intro_lock_elapsed = self
+                    .intro_lock_total
+                    .saturating_sub(1)
+                    .saturating_sub(self.intro_lock_remaining);
                 if self.intro_lock_remaining == 0 {
                     // 旧 `SamusIntro` Timer3==0：清 ItemRoomMusicStatus 并 StartMusic。
                     self.power_ups.clear_item_room_music();
@@ -1251,6 +1310,7 @@ impl Sim {
                 }
             } else if let Some(player) = self.player.as_mut() {
                 game_engine_updated = true;
+                self.intro_lock_elapsed = self.intro_lock_total;
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
                 // 滚屏/相机状态在本 tick 物理前同步（独立 Player 单测使用默认状态）。
                 player.set_scroll_state(ScrollState::from_parts(
@@ -1927,6 +1987,9 @@ impl Sim {
         self.applied_weapon_destroyed = 0;
         self.room_load_window = None;
         self.timer_delay = 0;
+        self.intro_lock_total = 0;
+        self.intro_lock_elapsed = 0;
+        self.intro_timer_delay = 0;
         self.wait_timer = None;
         self.paused = false;
         self.pending_go_password = false;
@@ -1949,6 +2012,9 @@ impl Sim {
         self.reset_sound();
         let area_idx = restore.area_index();
         self.timer_delay = 0;
+        self.intro_lock_total = 0;
+        self.intro_lock_elapsed = 0;
+        self.intro_timer_delay = 0;
         self.wait_timer = None;
         self.paused = false;
         self.pending_go_password = false;

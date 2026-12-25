@@ -113,6 +113,10 @@ pub struct TitleFlow {
     display_chars: PasswordChars,
     pending_check: bool,
     password_request_sent: bool,
+    /// 进入 `StartMenu` 后的 tick 数（进入拍 = 0）。
+    menu_age: u32,
+    /// 开始菜单是否已确认（START 沿且选择 Start）——确认拍置 true。
+    menu_confirmed: bool,
 }
 
 impl Default for TitleFlow {
@@ -133,6 +137,8 @@ impl TitleFlow {
             display_chars: PasswordChars::zeroed(),
             pending_check: false,
             password_request_sent: false,
+            menu_age: 0,
+            menu_confirmed: false,
         }
     }
 
@@ -149,6 +155,16 @@ impl TitleFlow {
     /// 开始菜单是否选中 CONTINUE。
     pub fn continue_selected(&self) -> bool {
         self.continue_selected
+    }
+
+    /// 进入 `StartMenu` 后的 tick 数（进入拍 = 0；用于投影游标何时可见）。
+    pub fn menu_age(&self) -> u32 {
+        self.menu_age
+    }
+
+    /// 开始菜单是否已确认（START 沿且选择 Start 的确认拍起为 true）。
+    pub fn menu_confirmed(&self) -> bool {
+        self.menu_confirmed
     }
 
     /// 密码输入状态（只读）。
@@ -184,6 +200,8 @@ impl TitleFlow {
     /// 推进一 tick（完整输入意图；`nar_active` 决定 NAR 特殊串是否仍短路校验）。
     pub fn tick_intent(&mut self, intent: &InputIntent, nar_active: bool) -> FlowOutcome {
         let start_edge = intent.changed.start;
+        // 本 tick 开始时就已在开始菜单（① 里由 StartTransition 进入的拍不计入 age）。
+        let was_start_menu = self.phase == TitlePhase::StartMenu;
 
         // 待执行密码校验（START 消费拍只登记，下一 tick 头执行——旧 asm 延拍）。
         if self.pending_check {
@@ -231,6 +249,8 @@ impl TitleFlow {
                     TitlePhase::StartTransition => {
                         self.phase = TitlePhase::StartMenu;
                         self.ticks_left = 0;
+                        self.menu_age = 0;
+                        self.menu_confirmed = false;
                     }
                     TitlePhase::LoadPasswordScreen => {
                         self.phase = TitlePhase::EnterPassword;
@@ -280,6 +300,9 @@ impl TitleFlow {
 
         // ③ 开始菜单：SELECT 切换 CONTINUE；START 确认新游戏或进入密码屏。
         if self.phase == TitlePhase::StartMenu {
+            if was_start_menu {
+                self.menu_age = self.menu_age.saturating_add(1);
+            }
             if start_edge && !self.started {
                 self.started = true;
                 if self.continue_selected {
@@ -287,6 +310,7 @@ impl TitleFlow {
                     self.ticks_left = LOAD_PASSWORD_TICKS;
                     return FlowOutcome::None;
                 }
+                self.menu_confirmed = true;
                 return FlowOutcome::StartGame;
             }
             if intent.changed.select {
@@ -339,6 +363,8 @@ impl TitleFlow {
         self.phase = TitlePhase::GameOver;
         self.ticks_left = 0;
         self.started = true;
+        self.menu_age = 0;
+        self.menu_confirmed = false;
     }
 
     /// PauseMode 的 GoPassword 分支：`$19` 按残留 Timer3 决定等待/直接显示密码。
@@ -358,6 +384,8 @@ impl TitleFlow {
         self.pending_check = false;
         self.password_request_sent = false;
         self.continue_selected = false;
+        self.menu_age = 0;
+        self.menu_confirmed = false;
     }
 
     /// 由 `Sim` 在结局流程时调用。
@@ -365,6 +393,8 @@ impl TitleFlow {
         self.phase = TitlePhase::Ending;
         self.ticks_left = 0;
         self.started = true;
+        self.menu_age = 0;
+        self.menu_confirmed = false;
     }
 
     /// 密码展示计时结束后由 `Sim` 提供要展示/等待校验的 24 字符密码。
@@ -389,6 +419,8 @@ impl TitleFlow {
     pub fn set_service_phase(&mut self, phase: TitlePhase) {
         self.phase = phase;
         self.ticks_left = 0;
+        self.menu_age = 0;
+        self.menu_confirmed = false;
     }
 
     /// 设置待展示/校验的密码字符（Task3/6 接线及测试用）。
