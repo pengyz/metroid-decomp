@@ -8,7 +8,7 @@
 
 ## 0. 结论
 
-> **状态（2026-12-25）：已实施完成**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3/4 `72bbbea8`、P3-5 见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。P3-5 独立 verifier 首轮 FAIL（仅文档/记录类 B1–B10），已修订，待复验。
+> **状态（2026-12-25）：已实施完成**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3/4 `72bbbea8`、P3-5 `1460f929` + 复验文本勘误见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。P3-5 独立 verifier 首轮 FAIL（仅文档/记录类 B1–B10）→ 修订；第二轮复验实现/测试/报告/门禁全 PASS，仅剩文档文本勘误（R1–R6）→ 已逐条修正，待终验。
 
 - 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-present-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
 - 主要代价：① `game-present` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
@@ -63,7 +63,7 @@
   - 227–242 @6；243–258 @7；259–274 @0；275–290 @1；291–306 @2；307–320 @3
   - 机制：所有淡入流 idx0..11 的 `bytes[0x18..0x20]` 均为 base；`title_palette(fade_step, star_override)` 以 `star_override: Option<u8>` 表达；P3-0 把完整表写进 findings 并以单测锚 `19/34/35/50/51/66/67/82/83/98/99/100/114/115/116/130/131/132/146/147/148/162/163/164/178/179/180/194/195/196/210/211/212/226/227/242/243/258/259/274/275/290/291/306/307`。
 - 标题每帧只显示 NT0（NT 行 1..28 落入 240 行 8..231 可见区；行 0/29 不进比较窗；地面行 23..28 可见）。
-- 无输入标题严格对拍窗口：**f19–f320**。
+- 无输入标题严格对拍窗口：**f19–f539**（f540+ METROID 闪烁特效范围外，见 §1.2/§2.6）。
 
 TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f18 START）：oracle `flow.title_routine` = 255@f1–3、0@f4–13、27@f14–15（黑）、22@f16–18（菜单）、f19 起 `mode=game`（`title_routine` 仍为 22，sim 一致）。**sim 的 `TitleFlow` 为 27@f9–10、22@f11–18** → 相位差 5 tick（A10，见 §1.2/§8）。TAS 路线标题/菜单不设严格判据；其开场（f19 起黑屏、f30 起背景）严格。
 
@@ -303,4 +303,16 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 | B10 | §0 需分类；title-none 321..546 未覆盖 | §0 结论与 §9 分三类（未实现 PPU 帧内时序冻结 / boot 相位 / 既有敌 AI 相位）；**`title-none` 扩采至 f539**（改 `tools/scenarios/title-none.txt`、`tools/title_probe.py` CASES 与 docstring；重采基线与 modern；对拍 **521/521 PASS**，覆盖 f321..539 星循环；f540+ 闪烁特效范围外并注明） |
 | 建议 | `show_cursor age>=3` 未覆盖；`star_override` 绝对帧表；`sprites.len()>1` 偏松；各 docstring 旧口径 | `view.rs` 补规则限制注释（`age>=3` 未触发、`star_override` 仅当前路线）；`scene_projection.rs` 收紧为 8 / 23 / 40 精确断言；`title_probe.py`/`title_intro_diff.py` docstring 按新口径更新；`title_intro_diff.py` 新增 `--accept-frames` 与 docstring 重写 |
 
-修订后待 `verifier-p3` 只读复验。
+修订后 `verifier-p3` 第二轮只读复验：**实现/测试/报告/基线/门禁全部独立复核 PASS**；VERDICT 仍 FAIL，仅因 §5 文本勘误（R1–R6，见下），已逐条修正，待终验。
+
+### 10.1 第二轮复验阻断项（R1–R6）修订
+
+| # | 意见 | 修订 |
+|---|---|---|
+| R1 | §5 槽 4 序列/表述与实测不符（FCEUX 810–815→199、停 816–817、818→200；modern 漏 810–811→195 段） | §5 按实测逐 tick 重写槽 4/槽 5 的移动/停顿序列（FCEUX 槽 4：803=189→807=193、停 808–809、移动 810–815→199、停 816–817、818→200、停 819+；modern：803=189、停 804–805、移动 806–811→195、停 812–813、移动 814–818→200、停 819+） |
+| R2 | 「动画 `ad`/`ai` 两侧同步」以偏概全（槽 5 亦错相） | §5 限定为槽 4 `ad`/`af` 同步；补槽 5 错相实测（FCEUX `ad5=8`@802/803 vs modern 3；`af5=89` FCEUX f811 / modern tick 806；`af5=94` FCEUX f819 / modern tick 817）→ 同归 A2 |
+| R3 | 「`intro-tas` 无 Skree」不实（f469–470 有 2 只静止 Skree 且一致） | §5 改为「窗内未进入 Skree 移动相位，f469–470 的静止 Skree 精灵与 FCEUX 一致」 |
+| R4 | 引用 `enemy.slots` 残差范围错 | §5 改 `f1570–2345 / f2803–122700`（对齐 `tas-validation.md` A2） |
+| R5 | 「两类差异」实列三项 | §4 改「差异归类见 §0（严格窗内两类例外 + 范围外一类）」 |
+| R6 | plan §2.1 line 66 仍 `f19–f320`；§0 未落 P3-5 提交号 | §2.1 改 `f19–f539`；§0 状态行落 `1460f929` + 复验说明 |
+| 建议 | `--accept-frames` 无 WARN；baseline 变化帧清单仅到 307；f809 首差坐标 | `title_intro_diff.py` 对未匹配差异的 `--accept-frames` 帧打 WARN；`title-intro-baseline.md` §3.1 补 f321..539 变化帧（323,339,…,531）；§5 列出 f805–810 各帧首差坐标/差异量；`title-none.txt` 注 scenario-lint WARN 为良性误报 |

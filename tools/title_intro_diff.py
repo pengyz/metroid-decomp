@@ -231,6 +231,14 @@ def main(argv: list[str] | None = None) -> int:
 
     accept_frames = parse_frames(args.accept_frames) if args.accept_frames else []
     results = compare(fceux, modern, frames, set(accept_frames))
+    if accept_frames:
+        matched = {r["frame"] for r in results if r["status"] == "accepted"}
+        frame_set = set(frames)
+        for f in accept_frames:
+            if f not in matched:
+                why = "不在本次帧窗内" if f not in frame_set else "无差异，无需例外"
+                print(f"[title_intro_diff] WARN --accept-frames {f} 未匹配任何差异帧（{why}）",
+                      file=sys.stderr)
     report = render_report(args.case, results, fceux[3], modern[3], accept_frames)
     if args.report:
         Path(args.report).write_text(report, encoding="utf-8")

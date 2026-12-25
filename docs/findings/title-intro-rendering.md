@@ -70,17 +70,20 @@ python3 tools/title_intro_diff.py --case intro-tas  --fceux /tmp/p3_base --moder
 
 - 现象：FCEUX 在进入黑屏窗最后一帧（TAS f29，标准 f361）显示一个「房间整体下移 10 行」的半写画面（`f29[10:224] == f30[0:214]` 逐像素全等；顶 10 行是房间头部内容，不匹配 f30 任何 10 行窗口）。FCEUX RAM 探针（`/tmp/scroll_probe.py`，f1–40）：`ScrollX=ScrollY=0` 全程、`ScrollDir=2`、`RoomNumber=9@f26–27`→255@f28+、`MainRoutine` 0@f19–22/1@f23–27/2@f28–29/8@f30；PPU 影子 `PPUMASK=6`@f20–27→`30`@f28、`PPUCTRL=0x10`@f20–22→`0x90`@f23+。
 - 判定：机制未明（非滚动寄存器），源码层属于「摊平模型」之前的 NES PPU 单帧半写瞬态（nametable 写 / CHR 交换 / 滚动复位之间的 1 帧）。**P3 不实现**：`Entering` 按 `entering_remaining` 分黑/房间两态（`room_visible = remaining <= 1`），f29/f361 按完整房间输出，登记为**冻结瞬态 1 帧/路线**。严格窗内其余帧不因此放宽。
-- 两类差异的归类见 §0 结论：f29/f361 = **未实现 PPU 帧内时序**（非渲染缺陷，冻结）；f19 = **boot 相位**（§6）；f805+ = **既有敌 AI 相位**（§5）。
+- 差异归类见 §0 结论（严格窗内两类例外 + 范围外一类）：f29/f361 = **未实现 PPU 帧内时序**（非渲染缺陷，冻结）；f19 = **boot 相位**（§6）；f805+ = **既有敌 AI 相位**（§5，范围外）。
 
 ## 5. `title-start` f805+：Skree 移动停顿相位差（既有敌人 AI 逻辑差，非 P3）
 
-- **首个差异帧 f805**（状态 tick 804）：Skree 槽 4（x≈188）FCEUX `x=190` vs modern `189`；前一状态 tick 803 两侧一致（189）。首差像素 (188,25)（fceux `0x0f` ↔ modern `0x3c`），差异 103–268 px，随 Skree 下落扩散。
-- **实测（FCEUX state@f vs modern state@tick，`/tmp/p3_verify/fc_start.txt`、`/tmp/p3_verify/probe_out.txt`）**：
+- **首个差异帧 f805**（状态 tick 804）：Skree 槽 4（x≈188）FCEUX `x=190` vs modern `189`；前一状态 tick 803 两侧一致（189）。首差像素与差异量：f805 (188,25) 103 px、f806 (188,25) 134 px、f807 (93,25) 248 px、f808 (93,25) 268 px、f809 (94,25) 237 px、f810 (95,25) 134 px；随 Skree 下落扩散。
+- **实测（FCEUX state@f vs modern state@tick，同帧号对齐；`/tmp/p3_verify/fc_start.txt`、`/tmp/p3_verify/probe_out.txt`、`/tmp/p3_verify/oam_start.jsonl`）**：
   - 激活同拍：槽 4 `st=2` @tick 802；槽 5 `st=2` @tick 803（两侧一致）。
-  - 步速相同（移动时 1 px/tick）；动画 `ad`/`ai` 两侧同步。
-  - 差异 = **Skree 移动指令串的停顿窗口相位错位**（周期约 8 tick，错约 4 tick）：槽 4 FCEUX 移动 803–807（x 189→193）、停 808–809、再 810–816（→200）、停 817+；modern 移动 803（→189）、停 804–805、再 806–809（→193）、停 812–813、再 814–818（→200）、停 819+。槽 5 同构（FCEUX 停 806–807；modern 停 810 附近）。
+  - 步速相同（移动时 1 px/tick）；槽 4 的动画字段 `ad`/`af` 两侧逐帧一致；**槽 5 的 `ad`/`af` 亦错相**（FCEUX `ad5=8` @f802/f803 vs modern `ad5=3`；`af5=89` FCEUX 起于 f811、modern 起于 tick 806；`af5=94` FCEUX 起于 f819、modern 起于 tick 817）→ 同属既有敌 AI 差异，一并留 A2。
+  - 差异 = **Skree 移动指令串的停顿窗口相位错位**（周期约 8 tick，错约 4 tick）：
+    - 槽 4 FCEUX x：803=189 → 807=193（移动）、**停 808–809**（193）、移动 810–815（194→199）、**停 816–817**（199）、818（→200）、**停 819+**；
+    - 槽 4 modern x：803=189（移动）、**停 804–805**（189）、移动 806–811（190→195）、**停 812–813**（195）、移动 814–818（196→200）、**停 819+**；
+    - 槽 5 同构错相：FCEUX 移动 804–805（92→94）、**停 806–807**、移动 808–813（→100）、**停 814–815**、移动 816–819（→104）、**停 820+**；modern 移动 804–805（92→94）、移动 806–809（→98）、**停 810–811**、移动 812–817（→104）、**停 818+**。
 - **排除的假设**：`enemy_frame_count`（modern tick 800=5、tick 810=15）与 FCEUX `FrameCount`（f801=2、f811=12）相位差 3，但 **Skree 移动不读 `frame_count`**（仅 `ai.rs:261` 动画相位、`boss.rs:144/257`、`common.rs:675/801/833`）→ 不是半速/`FrameCount` 奇偶问题，也不是激活时序问题。
-- **归属**：Skree 移动由 `crates/game-sim/src/enemies/{ai.rs,movement.rs}` 的移动指令串驱动（`skree()` L180–205：`pre_ai_status` 1→`no_move(8)`、3→`no_move_no_anim()`，其余按 `movement_instruction()`；`>=17` 递减 `jump_displacement`→0 时 `status=0` 并生成 4 弹；15/16 → `jump_displacement=58`）。停顿窗口的相位错位发生在既有敌人移动指令时序中，根因未定位；与 Task1 已登记的 `enemy.slots` f1570–2345 / f2803–3200 残差同族（`docs/findings/tas-validation.md` A2：离屏敌人门控/激活）。**不是**标题/开场渲染引入的差异（`title-none` 全 PASS；`intro-tas` 无 Skree）。
+- **归属**：Skree 移动由 `crates/game-sim/src/enemies/{ai.rs,movement.rs}` 的移动指令串驱动（`skree()` L180–205：`pre_ai_status` 1→`no_move(8)`、3→`no_move_no_anim()`，其余按 `movement_instruction()`；`>=17` 递减 `jump_displacement`→0 时 `status=0` 并生成 4 弹；15/16 → `jump_displacement=58`）。停顿窗口的相位错位发生在既有敌人移动指令时序中，根因未定位；与 Task1 已登记的 `enemy.slots` f1570–2345 / f2803–122700 残差同族（`docs/findings/tas-validation.md` A2：离屏敌人门控/激活）。**不是**标题/开场渲染引入的差异（`title-none` 全 PASS；`intro-tas` 窗内未进入 Skree 移动相位，f469–470 的静止 Skree 精灵与 FCEUX 一致）。
 - **未修复**，留给敌人 AI 对拍任务（A2）。严格窗因此取 `title-start` **310..804**（含标题/菜单/黑屏窗/进入/开场 P13–P16/首 HUD 全部帧）。
 
 ## 6. TAS 路线 f19 菜单游标（A10，仅记录）

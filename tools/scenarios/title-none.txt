@@ -1,6 +1,6 @@
 # title-none —— P3 标题屏无输入基线（FCEUX 逐帧调色板索引面 p）
 # 用途：启动→标题屏（boot 黑 → 标题背景+星 → 7 步淡入 → TitleReady 星循环）逐帧画面基线。
-# 输入：无按键。严格对拍窗口 f19..539（覆盖 f321..539 的星循环外推；f540 起为 METROID 闪烁特效，
+# 输入：无按键（长场景无 start press 的 scenario-lint WARN 为良性误报：本场景刻意无输入）。严格对拍窗口 f19..539（覆盖 f321..539 的星循环外推；f540 起为 METROID 闪烁特效，
 #   P3 范围外，未覆盖；boot f1..18 为 PPU 上电态，不参与严格比较）。
 name title-none
 frames 539
