@@ -172,7 +172,15 @@ fn samus_frame_sprites(
     screen_x: u8,
     screen_y: u8,
 ) -> Vec<Sprite> {
-    frame_sprites(usize::from(player.animation_frame()), screen_x, screen_y)
+    // 旧 `SetMirrorCntrlBit`（`ObjectCntrl` bit4=朝向）+ `ObjDrawFrame` 对
+    // 正面帧（帧 7）清镜像位。
+    let mirror = player.facing == game_domain::Facing::Left && player.animation_frame() != 7;
+    frame_sprites_with_override(
+        usize::from(player.animation_frame()),
+        screen_x,
+        screen_y,
+        if mirror { Some(0x10) } else { None },
+    )
 }
 
 /// 对象屏幕坐标：按门/电梯所在名表页（`page`）与当前显示页关系换算成

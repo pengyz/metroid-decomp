@@ -7,7 +7,7 @@ use game_domain::sound::ToneWrite;
 use game_present::{AudioRenderer, Renderer, SceneProjection};
 use game_sim::sim::Sim;
 
-use crate::view::project_scene;
+use crate::view::{project_scene, screen_kind};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
 pub fn buttons_from_pad_bits(bits: u8) -> Buttons {
@@ -104,6 +104,7 @@ impl SimSession {
 
     /// 渲染当前帧（按滚动视口投影）并缓存 RGB 字节流。
     pub fn render(&mut self) -> &[u8] {
+        self.select_screen_assets();
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
         let frame = self.renderer.render_scrolled(&scene.0, scene.1, scene.2);
         self.last_frame = frame.rgb;
@@ -112,10 +113,29 @@ impl SimSession {
 
     /// 用指定渲染器投影并渲染当前帧（例如按房间区域重建截图渲染器）。
     pub fn render_with(&mut self, renderer: &mut dyn Renderer) -> &[u8] {
+        let kind = screen_kind(&self.sim);
+        let area = self.sim.world().area.raw();
+        renderer.select(kind, area);
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
         let frame = renderer.render_scrolled(&scene.0, scene.1, scene.2);
         self.last_frame = frame.rgb;
         &self.last_frame
+    }
+
+    /// 渲染当前帧的调色板索引面（256×240，每像素 NES 调色板索引 0..=63；与
+    /// FCEUX 可见 224 行对应的区域是行 8..=231）。后端不支持索引面时返回 `None`。
+    pub fn render_index(&mut self) -> Option<Vec<u8>> {
+        self.select_screen_assets();
+        let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
+        let palette_bytes = self.projection.palette_bytes()?;
+        self.renderer
+            .render_index(&scene.0, scene.1, scene.2, &palette_bytes)
+    }
+
+    fn select_screen_assets(&mut self) {
+        let kind = screen_kind(&self.sim);
+        let area = self.sim.world().area.raw();
+        self.renderer.select(kind, area);
     }
 
     /// 最近一次渲染的 RGB 字节流（未渲染时为空）。

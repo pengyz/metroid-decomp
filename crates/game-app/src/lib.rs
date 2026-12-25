@@ -108,6 +108,16 @@ mod tests {
     }
 
     #[test]
+    fn render_index_is_none_when_backend_or_projection_lacks_palette() {
+        let (mut session, _started) = session();
+        let _ = session.step_pad(0, 0);
+        assert!(
+            session.render_index().is_none(),
+            "Stub 后端/投影无索引面与调色板 → None"
+        );
+    }
+
+    #[test]
     fn modern_driver_steps_and_exposes_pcm() {
         let (session, _started) = session();
         let mut driver = ModernDriver::new(session);

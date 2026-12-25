@@ -18,7 +18,9 @@ const CHR_SIZE: usize = 0x2000;
 const BG_PATTERN_BASE: usize = 0x1000;
 const SPRITE_PATTERN_BASE: usize = 0x0000;
 
-/// `Sprite.tile` 的高位标记：带此位的是 8×8 小精灵（HUD），其余按既有 8×16 精灵渲染。
+/// `Sprite.tile` 的高位标记：带此位的是**屏幕固定**（忽略世界滚动 offset）的 8×8 小精灵
+/// （HUD/标题星/菜单游标）；世界精灵（角色/敌人/门）不带此位，随 offset 平移。
+/// 两者都是 8×8 瓦（本作 `PPUCTRL` 恒 `OBJH_8`，无 8×16 精灵）。
 pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
 
 /// 旧 `GetSpriteCntrlData`/`GetNewControlByte`：`ObjectCntrl` 的 MSB 覆盖形。
@@ -377,6 +379,57 @@ fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
     frame[i + 2] = color[2];
 }
 
+/// 栅格化目标：同一套背景/精灵遍历分别写入 RGB 或调色板索引面。
+trait SurfacePainter {
+    fn backdrop(&mut self, x: usize, y: usize);
+    fn background(&mut self, x: usize, y: usize, group: usize, color: u8);
+    fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8);
+}
+
+/// RGB 写入器：使用 `Scene` 已解码的调色板色值。
+struct RgbPainter<'a> {
+    rgb: &'a mut [u8],
+    scene: &'a Scene,
+}
+
+impl SurfacePainter for RgbPainter<'_> {
+    fn backdrop(&mut self, x: usize, y: usize) {
+        let c = self.scene.backdrop;
+        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+    }
+
+    fn background(&mut self, x: usize, y: usize, group: usize, color: u8) {
+        let c = self.scene.palette_background[group][usize::from(color)];
+        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+    }
+
+    fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8) {
+        let c = self.scene.palette_sprite[group][usize::from(color)];
+        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+    }
+}
+
+/// 调色板索引写入器：按 `$3F00-$3F1F` 的 32 字节状态直接写 NES 颜色索引（0..=63）。
+struct IndexPainter<'a> {
+    out: &'a mut [u8],
+    palette: &'a [u8; 32],
+}
+
+impl SurfacePainter for IndexPainter<'_> {
+    fn backdrop(&mut self, x: usize, y: usize) {
+        self.out[y * WIDTH as usize + x] = self.palette[0] & 0x3F;
+    }
+
+    fn background(&mut self, x: usize, y: usize, group: usize, color: u8) {
+        self.out[y * WIDTH as usize + x] = self.palette[group * 4 + usize::from(color)] & 0x3F;
+    }
+
+    fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8) {
+        self.out[y * WIDTH as usize + x] =
+            self.palette[16 + group * 4 + usize::from(color)] & 0x3F;
+    }
+}
+
 impl Renderer for NesRenderer {
     fn select(&mut self, kind: ScreenKind, area: u8) {
         let ids: &[u8] = match kind {
@@ -396,11 +449,44 @@ impl Renderer for NesRenderer {
     fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
         self.render_layers_with_offset(scene, &[], offset_x, offset_y)
     }
+
+    /// 调色板索引面（256×240，每像素 NES 颜色索引 0..=63）：与 `render_scrolled`
+    /// 同源栅格化，只把颜色写入换成索引；用于与 FCEUX 索引面逐像素对拍。
+    fn render_index(
+        &self,
+        scene: &Scene,
+        offset_x: i32,
+        offset_y: i32,
+        palette_bytes: &[u8; 32],
+    ) -> Option<Vec<u8>> {
+        Some(self.index_frame(scene, offset_x, offset_y, palette_bytes))
+    }
 }
 
 impl NesRenderer {
     fn render_layers(&self, scene: &Scene, small_sprites: &[Sprite]) -> Frame {
         self.render_layers_with_offset(scene, small_sprites, 0, 0)
+    }
+
+    /// 渲染调色板索引面（256×240，u8 NES 颜色索引 0..=63）。`palette_bytes` 是当帧
+    /// `$3F00-$3F1F` 的 32 字节状态（`RoomPalette::bytes()` 或标题/开场调色板流）。
+    #[must_use]
+    pub fn index_frame(
+        &self,
+        scene: &Scene,
+        offset_x: i32,
+        offset_y: i32,
+        palette_bytes: &[u8; 32],
+    ) -> Vec<u8> {
+        let mut out = vec![0u8; (WIDTH * HEIGHT) as usize];
+        {
+            let mut painter = IndexPainter {
+                out: &mut out,
+                palette: palette_bytes,
+            };
+            self.rasterize(scene, &[], offset_x, offset_y, &mut painter);
+        }
+        out
     }
 
     fn render_layers_with_offset(
@@ -411,11 +497,34 @@ impl NesRenderer {
         offset_y: i32,
     ) -> Frame {
         let mut rgb = vec![0u8; (WIDTH * HEIGHT * 3) as usize];
+        {
+            let mut painter = RgbPainter {
+                rgb: &mut rgb,
+                scene,
+            };
+            self.rasterize(scene, small_sprites, offset_x, offset_y, &mut painter);
+        }
+        Frame {
+            width: WIDTH,
+            height: HEIGHT,
+            rgb,
+        }
+    }
+
+    /// 背景 + 精灵的统一栅格化（RGB 与索引面共用；只换 `SurfacePainter` 写入目标）。
+    fn rasterize(
+        &self,
+        scene: &Scene,
+        small_sprites: &[Sprite],
+        offset_x: i32,
+        offset_y: i32,
+        painter: &mut dyn SurfacePainter,
+    ) {
         // 1) 底色铺满（背景/精灵透明像素透出 backdrop）。
-        for chunk in rgb.chunks_exact_mut(3) {
-            chunk[0] = scene.backdrop.r;
-            chunk[1] = scene.backdrop.g;
-            chunk[2] = scene.backdrop.b;
+        for yi in 0..HEIGHT as usize {
+            for xi in 0..WIDTH as usize {
+                painter.backdrop(xi, yi);
+            }
         }
         // 2) 背景瓦片栅格（32×30 语义格；越界格不画、缺省格视作透明）。
         let mut bg_opaque = vec![false; (WIDTH * HEIGHT) as usize];
@@ -447,54 +556,80 @@ impl NesRenderer {
                         let xi = x as usize;
                         let yi = y as usize;
                         bg_opaque[yi * WIDTH as usize + xi] = true;
-                        let c = scene.palette_background[group][usize::from(pix)];
-                        put_pixel(&mut rgb, xi, yi, [c.r, c.g, c.b]);
+                        painter.background(xi, yi, group, pix);
                     }
                 }
             }
         }
-        // 3) 精灵（8×16 双瓦片；水平/垂直翻转；priority=true 画在背景之上，
+        // 3) 精灵（8×8 单瓦片；水平/垂直翻转；priority=true 画在背景之上，
         //    priority=false 仅画在背景透明像素上）。
+        //    先按 NES PPU 的「每扫描线最多 8 颗精灵」规则做 OAM 顺序筛选：
+        //    OAM 顺序 = `scene.sprites` 顺序，再是 `small_sprites`；逐扫描线取前 8 颗
+        //    （第 9 颗起被硬件丢弃——如 HUD 的 ".." 瓦在 Skree 与 HUD 同线时被丢弃）。
+        let mut all: Vec<(&Sprite, i32)> = Vec::with_capacity(scene.sprites.len() + small_sprites.len());
         for sprite in &scene.sprites {
+            let screen_y = if sprite.tile & SMALL_SPRITE_FLAG != 0 {
+                sprite.y
+            } else {
+                sprite.y - offset_y
+            };
+            all.push((sprite, screen_y));
+        }
+        for sprite in small_sprites {
+            all.push((sprite, sprite.y));
+        }
+        let mut allowed = vec![[false; 8]; all.len()];
+        for y in 0..HEIGHT as i32 {
+            let mut count = 0usize;
+            for (i, (_, screen_y)) in all.iter().enumerate() {
+                if y >= *screen_y && y < *screen_y + 8 {
+                    allowed[i][(y - *screen_y) as usize] = true;
+                    count += 1;
+                    if count == 8 {
+                        break;
+                    }
+                }
+            }
+        }
+        for (i, sprite) in scene.sprites.iter().enumerate() {
             if sprite.tile & SMALL_SPRITE_FLAG != 0 {
                 let mut small = *sprite;
                 small.tile &= !SMALL_SPRITE_FLAG;
-                draw_sprite_small(self, &mut rgb, &bg_opaque, scene, &small);
+                draw_sprite_small(self, painter, &bg_opaque, &small, &allowed[i]);
             } else {
-                draw_sprite(
-                    self, &mut rgb, &bg_opaque, scene, sprite, offset_x, offset_y,
-                );
+                draw_sprite(self, painter, &bg_opaque, sprite, offset_x, offset_y, &allowed[i]);
             }
         }
         // 4) 可选 8×8 小精灵叠加（HUD：生命/导弹/逃生/能量罐等）。
-        for sprite in small_sprites {
-            draw_sprite_small(self, &mut rgb, &bg_opaque, scene, sprite);
-        }
-        Frame {
-            width: WIDTH,
-            height: HEIGHT,
-            rgb,
+        for (j, sprite) in small_sprites.iter().enumerate() {
+            draw_sprite_small(self, painter, &bg_opaque, sprite, &allowed[scene.sprites.len() + j]);
         }
     }
 }
 
+/// 绘制一颗**世界坐标**精灵：NES 的精灵在 `PPUCTRL_OBJH_8`（0x90，本作恒 8×8）下
+/// 每条 OAM 记录只占 1 颗 8×8 瓦（`$FF` 写 0x90：`PPUCTRL_OBJH_8`，从未置 `OBJH_16`）。
+/// 精灵坐标随世界滚动 offset 平移；`priority=false` 仅画在背景透明像素上。
+#[allow(clippy::too_many_arguments)]
 fn draw_sprite(
     renderer: &NesRenderer,
-    rgb: &mut [u8],
+    painter: &mut dyn SurfacePainter,
     bg_opaque: &[bool],
-    scene: &Scene,
     sprite: &Sprite,
     offset_x: i32,
     offset_y: i32,
+    allowed: &[bool; 8],
 ) {
     let group = usize::from(sprite.palette & 3);
-    for sy in 0..16i32 {
+    for sy in 0..8i32 {
+        if !allowed[sy as usize] {
+            continue; // 该扫描线上精灵已在 8 颗之外（PPU 丢弃）。
+        }
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
-            let fy = if sprite.flip_vertical { 15 - sy } else { sy };
-            let tile = sprite.tile.wrapping_add((fy / 8) as u16);
-            let row = (fy % 8) as usize;
-            let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, row);
+            let fy = if sprite.flip_vertical { 7 - sy } else { sy };
+            let pix =
+                renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
             if pix == 0 {
                 continue;
             }
@@ -508,21 +643,23 @@ fn draw_sprite(
             if !sprite.priority && bg_opaque[yi * WIDTH as usize + xi] {
                 continue;
             }
-            let c = scene.palette_sprite[group][usize::from(pix)];
-            put_pixel(rgb, xi, yi, [c.r, c.g, c.b]);
+            painter.sprite(xi, yi, group, pix);
         }
     }
 }
 
 fn draw_sprite_small(
     renderer: &NesRenderer,
-    rgb: &mut [u8],
+    painter: &mut dyn SurfacePainter,
     bg_opaque: &[bool],
-    scene: &Scene,
     sprite: &Sprite,
+    allowed: &[bool; 8],
 ) {
     let group = usize::from(sprite.palette & 3);
     for sy in 0..8i32 {
+        if !allowed[sy as usize] {
+            continue; // 该扫描线上精灵已在 8 颗之外（PPU 丢弃）。
+        }
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
             let fy = if sprite.flip_vertical { 7 - sy } else { sy };
@@ -541,8 +678,7 @@ fn draw_sprite_small(
             if !sprite.priority && bg_opaque[yi * WIDTH as usize + xi] {
                 continue;
             }
-            let c = scene.palette_sprite[group][usize::from(pix)];
-            put_pixel(rgb, xi, yi, [c.r, c.g, c.b]);
+            painter.sprite(xi, yi, group, pix);
         }
     }
 }
@@ -563,7 +699,7 @@ mod tests {
     }
 
     /// 合成 CHR：tile 0 背景像素 (0,0)=色 1、像素 (1,0)=色 2；tile 1 精灵像素 (7,0)=色 1；
-    /// tile 2（8×16 精灵下半/垂直翻转后落在上半）行 7 像素 0=色 1。
+    /// tile 2 精灵行 7 像素 0=色 1（用于翻转/滚动用例）。
     fn synthetic_renderer() -> NesRenderer {
         let mut chr = vec![0u8; CHR_SIZE];
         chr[BG_PATTERN_BASE] = 0x80; // tile 0 平面 0，px=0 → 色 1
@@ -601,6 +737,69 @@ mod tests {
     fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
         let i = (y * WIDTH as usize + x) * 3;
         [frame.rgb[i], frame.rgb[i + 1], frame.rgb[i + 2]]
+    }
+
+    #[test]
+    fn index_frame_writes_nes_palette_indices_matching_rgb_render() {
+        // $3F00-$3F1F 状态：bg 组 0 用 0x00/0x16/0x2A，精灵组 2 颜色 1 用 0x30。
+        let mut pb = [0u8; 32];
+        pb[0] = 0x0F;
+        pb[1] = 0x16;
+        pb[2] = 0x2A;
+        pb[3] = 0x0F;
+        pb[16 + 8 + 1] = 0x30;
+        let r = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.backdrop = palette_of(NES_PALETTE[0x0F]);
+        for (group, g) in scene.palette_background.iter_mut().enumerate() {
+            for (color, slot) in g.iter_mut().enumerate() {
+                *slot = palette_of(NES_PALETTE[usize::from(pb[group * 4 + color]) & 0x3F]);
+            }
+        }
+        for (group, g) in scene.palette_sprite.iter_mut().enumerate() {
+            for (color, slot) in g.iter_mut().enumerate() {
+                *slot = palette_of(NES_PALETTE[usize::from(pb[16 + group * 4 + color]) & 0x3F]);
+            }
+        }
+        scene.background.cells[0] = TileRef {
+            tile: 0,
+            palette: 0,
+        };
+        scene.sprites = vec![
+            Sprite {
+                x: 4,
+                y: 6,
+                tile: 1,
+                palette: 2,
+                ..Sprite::default()
+            },
+            // 8×8 小精灵：tile 高位置 SMALL_SPRITE_FLAG，固定屏幕坐标、不受 offset 影响。
+            Sprite {
+                x: 20,
+                y: 6,
+                tile: 0x0101,
+                palette: 2,
+                priority: false,
+                ..Sprite::default()
+            },
+        ];
+        let rgb = r.render_scrolled(&scene, 0, 0);
+        let idx = r.index_frame(&scene, 0, 0, &pb);
+        assert_eq!(idx.len(), 256 * 240);
+        for (i, &ix) in idx.iter().enumerate() {
+            let got = &rgb.rgb[i * 3..i * 3 + 3];
+            assert_eq!(
+                got,
+                &NES_PALETTE[usize::from(ix) & 0x3F][..],
+                "像素 {i} 索引 {ix:#04x}"
+            );
+        }
+        // 背景像素 (0,0)=色 1 → 索引 0x16；精灵像素落点着色；透明处透出 backdrop 0x0F。
+        assert_eq!(idx[0], 0x16);
+        assert_eq!(idx[1], 0x2A);
+        assert_eq!(idx[2], 0x0F);
+        assert_eq!(idx[6 * 256 + 11], 0x30);
+        assert_eq!(idx[6 * 256 + 20 + 7], 0x30);
     }
 
     #[test]
@@ -651,11 +850,12 @@ mod tests {
         scene.sprites[0].flip_horizontal = true;
         let f = r.render(&scene);
         assert_eq!(pixel(&f, 10, 20), NES_PALETTE[0x20]);
-        // 垂直翻转：上半屏取 tile 2 行 7 的像素 (0) → 屏幕 (10,20)
+        // 垂直翻转：8×8 瓦像素 (7,0) → (7,7) → 屏幕 (17,27)
         scene.sprites[0].flip_horizontal = false;
         scene.sprites[0].flip_vertical = true;
         let f = r.render(&scene);
-        assert_eq!(pixel(&f, 10, 20), NES_PALETTE[0x20]);
+        assert_eq!(pixel(&f, 17, 27), NES_PALETTE[0x20]);
+        assert_eq!(pixel(&f, 17, 20), NES_PALETTE[0x0F]);
         // 越界精灵不 panic
         scene.sprites[0].x = -100;
         scene.sprites[0].y = -100;
@@ -770,10 +970,21 @@ mod tests {
     }
 
     #[test]
-    fn small_sprite_flag_renders_8x8_instead_of_8x16() {
+    fn small_sprite_flag_marks_screen_fixed_sprites() {
         let renderer = synthetic_renderer();
         let mut scene = empty_scene();
         scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        // 普通世界精灵：tile 2 像素 (0,7) 在 (0,4+7-4)=(0,7)（随 offset_y=4 上移）。
+        scene.sprites.push(Sprite {
+            x: 0,
+            y: 4,
+            tile: 2,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+        });
+        // 带 SMALL 标记：tile 1 像素 (7,0) 固定在屏幕 (7,0)，不随 offset 移动。
         scene.sprites.push(Sprite {
             x: 0,
             y: 0,
@@ -783,14 +994,42 @@ mod tests {
             flip_vertical: false,
             priority: true,
         });
-        let frame = renderer.render(&scene);
-        // tile 1 像素 (7,0)=色 1 可见；若按 8×16 绘制，下半 tile 2 的 (0,7) 会在 (0,15) 露出。
+        let frame = renderer.render_scrolled(&scene, 0, 4);
+        assert_eq!(pixel(&frame, 0, 7), NES_PALETTE[0x20]);
         assert_eq!(pixel(&frame, 7, 0), NES_PALETTE[0x20]);
-        assert_eq!(pixel(&frame, 0, 15), NES_PALETTE[0x0F]);
     }
 
     #[test]
-    fn render_scrolled_moves_background_and_large_sprites_but_not_hud() {
+    fn ninth_sprite_on_same_scanline_is_dropped_like_nes_ppu() {
+        // NES PPU 每扫描线最多显示 8 颗精灵（OAM 顺序前 8 颗）；第 9 颗起整颗丢弃。
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        for i in 0..9i32 {
+            scene.sprites.push(Sprite {
+                x: i * 8,
+                y: 0,
+                tile: 1, // 像素 (7,0)=色 1
+                palette: 0,
+                flip_horizontal: false,
+                flip_vertical: false,
+                priority: true,
+            });
+        }
+        let frame = renderer.render(&scene);
+        // 前 8 颗（x=0..56）的 (7,0) 像素可见；第 9 颗（x=64）的 (7,0) 被丢弃。
+        for i in 0..8i32 {
+            assert_eq!(pixel(&frame, (i * 8 + 7) as usize, 0), NES_PALETTE[0x20], "sprite {i} should draw");
+        }
+        assert_eq!(
+            pixel(&frame, 71, 0),
+            NES_PALETTE[0x0F],
+            "9th sprite on the scanline must be dropped"
+        );
+    }
+
+    #[test]
+    fn render_scrolled_moves_background_and_world_sprites_but_not_hud() {
         let renderer = synthetic_renderer();
         let mut scene = empty_scene();
         scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
@@ -830,7 +1069,7 @@ mod tests {
             priority: true,
         });
         let frame = renderer.render_scrolled(&scene, 2, 0);
-        // 第二列像素(0,0)=色1 左移2px → x=6；大精灵像素(7,0)左移2px → x=13。
+        // 第二列像素(0,0)=色1 左移2px → x=6；世界精灵像素(7,0)左移2px → x=13。
         assert_eq!(pixel(&frame, 6, 0), NES_PALETTE[0x16]);
         assert_eq!(pixel(&frame, 13, 0), NES_PALETTE[0x20]);
         // HUD 8×8 小精灵不随世界滚动，仍在 x=7。

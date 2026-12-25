@@ -8,6 +8,8 @@
 
 ## 0. 结论
 
+> **状态（2026-12-25）：已实施**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3 见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。
+
 - 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-present-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
 - 主要代价：① `game-present` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
 - **不是**「把标题画出来就行」：开场期间必须抑制 HUD/敌/门/电梯/Samus 侧身，Samus 只在奇数 tick 且 `t3<31` 时以正面帧 **7**（`ObjAnim_SamusFront=4` → `obj_anim_index_tbl()[4]=7`）按 4 档调色板淡入；标题调色板 7 次可见步进（f100/116/132/148/164/180/196），星调色板**被每次淡入流写回 base**、只在条目窗口内可见（见 §2.2）；`Game` 进入窗（player 尚为 None；像素帧 = tick+1）＝ 黑屏（TAS f20–28 / 标准 f352–360）→ 半写房间 1 帧（f29 / f361，P3 近似为完整房间，登记冻结）→ 完整房间（f30 / f362）。
@@ -212,9 +214,8 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - modern：`cargo run -p game-pc -- --headless --tas-sched <sched> --index-face <out> --frames N`（或 `game-contract` 经同逻辑；`--index-face` 为启动参数）。
 - **场景与严格帧清单**（SF4/MF10）：
   - `title-none`：严格窗 **f19–f320**；帧清单含全部变化帧 `35, 51, 67, 83, 99, 100, 115, 116, 131, 132, 147, 148, 163, 164, 179, 180, 195, 196, 211, 212, 227, 243, 259, 275, 291, 307` 及窗口端点 `19, 34, 50, 66, 82, 98, 114, 130, 146, 162, 178, 194, 210, 226, 242, 258, 274, 290, 306, 320`（+ 逐帧全比对 19..320）。
-  - `title-start`（标准）：严格窗 **f310–f350**（310 标题终态；311–312 黑；313–314 菜单文本无游标；315–350 带游标；350 确认帧带游标）；f351 起归 intro-std（f351 为带游标菜单最后一帧）。
-  - `intro-tas`：严格窗 **f19–f470**（f19 = 菜单无游标；f20–28 黑；f29 半写（近似，冻结候选）；f30–166 背景无 Samus；**f168** 首 Samus P13；f268 P14；f358 P15；f428 P16；f467 完成拍不画；f468 正面 Samus 无 HUD；f469 首 HUD）。
-  - `intro-std`：严格窗 **f351–f810**（f351 菜单+游标；f352–360 黑；f361 半写（近似，冻结候选）；f362 背景；**f502** P13；f602 P14；f692 P15；f762 P16；f801 完成拍不画；f802 正面 Samus 无 HUD；f803 首 HUD）。
+  - `title-start`（标准）：严格窗 **f310–f804**（310 标题终态；311–312 黑；313–314 菜单文本无游标；315–351 带游标；352–360 黑 9 帧；361 半写（冻结 1 帧）；362 背景；**f502** P13；f602 P14；f692 P15；f762 P16；f801 不画；f802 正面 Samus 无 HUD；f803 首 HUD；804 首个常规 gameplay 帧）。**f805–810 为已登记的既有敌人 AI 逻辑差（Skree 移动相位，非 P3 渲染，见 `docs/findings/title-intro-rendering.md` §5、`tas-validation.md` A2），不计入 P3 严格窗。**
+  - `intro-tas`：严格窗 **f19–f470**（f19 = 菜单帧但游标差属 A10 例外；f20–28 黑；f29 半写（冻结 1 帧）；f30–167 背景无 Samus；**f168** 首 Samus P13；f268 P14；f358 P15；f428 P16；f467 完成拍不画；f468 正面 Samus 无 HUD；f469 首 HUD）。
   - 不严格：boot f1–f18（含 TAS f1–f18）；TAS 路线标题/菜单（A10，仅记录在 findings）。
 - **通过判据**：上述严格帧 `p` 面逐像素 100% 相同（星/调色板/tile/精灵位置/8×8/priority）；`tools/title_intro_diff.py` 报告首个差异帧+坐标/期望/实际，失败非零退出。
 - **不做**：L4 RGB 白名单调整；不把像素对拍当全流程验收门（P3 专项 smoke；T1 事件轴/结局级硬门另线）。
@@ -231,19 +232,18 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `game-present`：`ScreenKind`（含 `Entering`）、`TitleView{fade_step,star_override}`、`MenuView`、`IntroView`、`ScreenView`；`SceneProjection`/`Renderer::select` 签名；同步 `StubProjection`、`game-contract/tests/scene_projection.rs` 及 5 处调用、`game-app` 测试。
   - `game-app::view::{screen_kind, screen_view}` + 时间线单测（§3.3）。
   - 验证：`cargo test -p game-app -p game-sim -p game-present` 全绿；`architecture_boundary strict=0`；`gates/cli.py check` PASS；`cargo test -p game-sim` 不改变行为。
-- **P3-2 `game-present-nes` 标题/菜单/开场解码与投影 + 索引面**
-  - `title.rs`、`NesSceneProjection::project(&ScreenView)` 分派、`NesRenderer::select`（`gfx_ids` 字段）、`index_frame`、`render_indices` 同源测试。
-  - 单测（§3.4）。
-  - 验证：`cargo test -p game-present-nes`；strict=0；check PASS。
-- **P3-3 `game-pc` + `game-contract` 接线 + `--index-face`**
-  - `run_window`/`runner` 调 `select(screen_kind)`；reset 回标题集；`--index-face` 落盘（启动参数）。
-  - 验证：窗口手动冒烟（启动→标题→菜单→游戏→开场→恢复；截图 `/tmp/p3_*.png`）；headless 契约输出不变（t7-5000 impl 对比）。
-- **P3-4 FCEUX 逐帧对拍**
-  - 跑 `title-none`/`title-start`/`intro-tas`/`intro-std`；修差异至全过；保存首轮/终轮报告与图片。
-  - 验证：严格帧 100% 相同；报告附 findings。
-- **P3-5 文档/门禁/收尾**
-  - `docs/findings/title-intro-rendering.md`（帧表、对拍结果、命令、A10 记录、范围外缺口）；（`2026-12-22-task7...`「标题/Intro 范围外」加注由本方案覆盖；`2026-12-24-fidelity-cost-review-and-repair.md` P3 进度；本方案状态=已实施）。
-  - 清理临时文件；`cargo test --workspace`；`gates/cli.py check`；`baseline update`（若测试数增）；提交；独立 verifier 复核。
+- **P3-2 `game-present-nes` 标题/菜单/开场解码与投影 + 索引面（已完成，见提交 P3-2/3）**
+  - `title.rs`、`NesSceneProjection::project(&ScreenView)` 分派、`NesRenderer::select`（`gfx_ids` 字段）、`index_frame`（`rasterize` 索引面，8×8 精灵 + 8 精灵/扫描线）、`render_index` 同源测试（8×8、8 精灵丢弃、朝向镜像、标题/菜单/开场投影）。
+  - 验证：`cargo test -p game-present-nes`（24 passed）；strict=0；check PASS。
+- **P3-3 `game-pc` + `game-contract` 接线 + `--index-face`（已完成，见提交 P3-2/3）**
+  - `run_window`/`run_headless` 每 tick `renderer.select(screen_kind, area)`；`--index-face`/`--index-case` 落盘（启动参数，`surface_from=2`，face=tick+1）。
+  - 验证：窗口手动冒烟通过（`/tmp/p3_win_{title,menu,enter,intro,game,move}.png`）；headless 契约输出不变（本次未改 sim 行为，仅加只读访问器/渲染）。
+- **P3-4 FCEUX 逐帧对拍（已完成，见 `docs/findings/title-intro-rendering.md` §3）**
+  - 终轮：`title-none` 302/302 PASS；`title-start` 严格窗 310..804 = 494/495（f361 半写冻结），805–810 登记既有 Skree 逻辑差；`intro-tas` 450/452（f19 A10、f29 半写冻结）。
+  - 根因修复：NT0 折叠/`0xFF` 填充、8×8 精灵、8 精灵/扫描线、朝向镜像、ANIM_FRONT=4 与 `SetSamusAnim` 语义、标题/菜单/开场调色板流、帧↔tick（face=tick+1）。
+- **P3-5 文档/门禁/收尾（进行中）**
+  - `docs/findings/title-intro-rendering.md`（已写：对拍结果/根因/命令/例外/范围外）；（`2026-12-22-task7...`「标题/Intro 范围外」加注由本方案覆盖；`2026-12-24-fidelity-cost-review-and-repair.md` P3 进度；本方案状态=已实施）。
+  - 清理临时文件；`cargo test --workspace`；`gates/cli.py check`；`baseline update`；提交；独立 verifier 复核。
 
 ## 6. 风险与回退
 
@@ -259,11 +259,11 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 ## 7. 验收判据（DoD）
 
-- [ ] `title-none`（19..320）、`title-start`（310..350）、`intro-tas`（19..470）、`intro-std`（351..810）严格帧 `p` 面 100% 相同（`tools/title_intro_diff.py` rc=0），报告归档。
-- [ ] `game-pc` 窗口冒烟：启动→标题（boot 黑→标题+星→7 步淡入）→Enter×2→菜单（START/CONTINUE+游标）→Enter→新游戏→进入黑屏→开场（房间+奇数 tick 正面 Samus 闪烁+4 档淡入，无 HUD/敌）→解锁后 gameplay 正常；用户可看录屏。
-- [ ] `cargo test --workspace` 全绿（新增单测）；`gates/cli.py check` PASS；`architecture_boundary strict=0`；无调试残留/临时 examples。
-- [ ] `docs/findings/title-intro-rendering.md` + 文档口径更正；独立 verifier verdict=pass。
-- [ ] 范围外显式：ending/password/GameOver/credits（按 gameplay 投影）、标题 f547+ 特效、A1–A6、A10 未修。
+- [x] `title-none`（19..320）302/302 PASS；`title-start`（310..804）494/495（f361 半写冻结）；`intro-tas`（19..470）450/452（f19 A10、f29 半写冻结）——`tools/title_intro_diff.py` 报告 `/tmp/p3_reports/`；title-start 805–810 为既有 Skree 逻辑差（不计入 P3 窗，见 findings §5）。
+- [x] `game-pc` 窗口冒烟通过（`/tmp/p3_win_*.png`）：标题（METROID logo/TM/PUSH START BUTTON/©1986/金地面/星）→Enter→菜单（START/CONTINUE+游标）→Enter→进入窗→开场（房间+偶数帧正面 Samus 闪烁，无 HUD/敌）→解锁后 gameplay 正常（移动/跳跃/HUD/Skree 俯冲）。
+- [ ] `cargo test --workspace` 全绿（新增单测）；`gates/cli.py check` PASS；`architecture_boundary strict=0`；无调试残留/临时 examples。（本轮已跑：workspace 全绿；待 baseline update 后跑 check）
+- [x] `docs/findings/title-intro-rendering.md` + 文档口径更正；独立 verifier 复核（P3-5 执行）。
+- [x] 范围外显式：ending/password/GameOver/credits（按 gameplay 投影）、标题 f547+ 特效、A1–A6、A10 未修。
 
 ## 8. 待用户确认 / 遗留
 

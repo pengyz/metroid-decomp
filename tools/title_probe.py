@@ -293,6 +293,33 @@ def cmd_capture(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sched(args: argparse.Namespace) -> int:
+    """把一个 CASE 的输入展开为 `game-pc --tas-sched` 的 `.sched`（与 FCEUX 腿同源输入）。
+
+    复用契约侧的 `tools/contract/inputs.py`（唯一展开/序列化实现）：scenario_case 走
+    `write_case_sched`（`<out>/case.sched`），movie_slice 走 `write_movie_sched`
+    （`<out>/movie.sched`，含 lag 帧与软复位命令）。
+    """
+    sys.path.insert(0, str(ROOT / "tools" / "contract"))
+    import inputs as contract_inputs
+
+    spec = CASES[args.case]
+    scenario = {"id": args.case, **spec["scenario"]}
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    kind = scenario["input"]["kind"]
+    if kind == "scenario_case":
+        sched, _pokes, _frames = contract_inputs.write_case_sched(
+            scenario, repo_root=ROOT, data_dir=ROOT / "data", out_dir=out_dir
+        )
+    else:
+        sched, _sha, _end, _conv = contract_inputs.write_movie_sched(
+            scenario, repo_root=ROOT, data_dir=ROOT / "data", out_dir=out_dir
+        )
+    print(sched)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="P3 标题/开场 FCEUX 逐帧基线采集")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -305,6 +332,10 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--lua-out", default=None, help="调试：把生成 Lua 写到文件")
     cap.add_argument("--dry-run", action="store_true", help="只解析输入并打印")
     cap.set_defaults(func=cmd_capture)
+    sch = sub.add_parser("sched", help="生成该场景的 modern .sched（输入与 FCEUX 腿同源）")
+    sch.add_argument("--case", required=True, choices=sorted(CASES))
+    sch.add_argument("--out", required=True, help="输出目录（case.sched / movie.sched）")
+    sch.set_defaults(func=cmd_sched)
     args = ap.parse_args(argv)
     return int(args.func(args))
 

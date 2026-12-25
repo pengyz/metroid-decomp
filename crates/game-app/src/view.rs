@@ -1,11 +1,10 @@
 //! 仿真态 → 中立展示输入：应用层只采样语义状态，不接触具体后端类型。
 
-use game_domain::RoomLayout;
+use game_domain::{Facing, Mode, RoomLayout};
 use game_present::{
     DoorView, ElevatorView, EnemyView, EnteringView, IntroView, MenuSelection, MenuView, PageGrid,
     PlayerView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView, Sprite, TitleView,
 };
-use game_domain::Mode;
 use game_sim::flow::TitlePhase;
 use game_sim::sim::Sim;
 
@@ -57,6 +56,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         position_y: player.position.y,
         animation_reset_index: player.animation_reset_index(),
         animation_frame: player.animation_frame(),
+        facing: player.facing,
     });
     let enemies: Vec<EnemyView> = sim
         .enemy_slots()
@@ -112,8 +112,6 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
 
 /// 正面站姿帧号（`ObjFrame_SamusFront`，`obj_anim_index_tbl()[4]=7`；与侧面站姿 8 区分）。
 const FRONT_STANDING_FRAME: u8 = 7;
-/// 开场可见 Samus 的起始 x 坐标（起始房出生点）。
-const START_X: i32 = 128;
 
 /// 标题第一可见帧号（像素帧；= tick + 1）。
 const TITLE_FIRST_VISIBLE_FRAME: u32 = 19;
@@ -231,6 +229,7 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                     position_y: player.position.y,
                     animation_reset_index: 0,
                     animation_frame: FRONT_STANDING_FRAME,
+                    facing: Facing::Right,
                 })
             } else {
                 None

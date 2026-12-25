@@ -2,6 +2,7 @@
 //!
 //! 用法：`game-pc [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
 //!       `game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
+//!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!
 //! 本入口不接受 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
 //! --lag-oracle/--room-draw-mode/--shot-* 等）；legacy 对拍用 game-oracle 的旧宿主，
@@ -26,8 +27,12 @@ const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 fn usage() -> &'static str {
     "用法: game-pc [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
      \x20     game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
+     \x20     game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
+     --index-face DIR 把每帧调色板索引面（256×224，NES 颜色索引 p 面）写入 DIR/<case>.p + <case>.meta.json\n\
+     （face 号 = 该帧处理后的 tick+1，即 FCEUX 像素帧编号；surface_from=2、surface_to=frames+1），\n\
+     供 tools/title_intro_diff.py 与 FCEUX 逐帧对拍；仅 --headless 支持。\n\
      不支持 legacy 参数（--poke/--start-*/--kernel 等）。\n\
      注：运行不需 ROM（资产包已编译导入）；rom/ 仅验证轨使用。"
 }
@@ -54,7 +59,20 @@ fn create_session() -> io::Result<SimSession> {
     .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "modern Sim 初始化失败（起始房间内容/资产包未就绪）"))
 }
 
-fn parse_args() -> (bool, usize, u32, Option<u64>, Option<String>, Option<String>, Option<String>, Option<String>) {
+struct CliArgs {
+    headless: bool,
+    scale: usize,
+    fps: u32,
+    frames: Option<u64>,
+    script_path: Option<String>,
+    tas_sched_path: Option<String>,
+    audio_dump: Option<String>,
+    audio_log: Option<String>,
+    index_face: Option<String>,
+    index_case: String,
+}
+
+fn parse_args() -> CliArgs {
     let mut headless = false;
     let mut scale = DEFAULT_SCALE;
     let mut fps = DEFAULT_FPS;
@@ -63,6 +81,8 @@ fn parse_args() -> (bool, usize, u32, Option<u64>, Option<String>, Option<String
     let mut tas_sched_path = None;
     let mut audio_dump = None;
     let mut audio_log = None;
+    let mut index_face = None;
+    let mut index_case = String::from("modern");
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -101,6 +121,21 @@ fn parse_args() -> (bool, usize, u32, Option<u64>, Option<String>, Option<String
             "--audio-log" => {
                 audio_log = Some(args.next().unwrap_or_else(|| fail("--audio-log 需要一个值")));
             }
+            "--index-face" => {
+                index_face = Some(args.next().unwrap_or_else(|| fail("--index-face 需要一个目录")));
+            }
+            "--index-case" => {
+                index_case = args.next().unwrap_or_else(|| fail("--index-case 需要一个名字"));
+                if index_case.is_empty()
+                    || !index_case
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    || index_case == "."
+                    || index_case == ".."
+                {
+                    fail("--index-case 只接受文件名安全字符（字母/数字/._-）");
+                }
+            }
             other => fail(format!(
                 "game-pc 未知/不支持的参数: {other}（legacy 参数请用 game-oracle --bin game-shell-pc；契约采集请用 game-contract）"
             )),
@@ -112,7 +147,24 @@ fn parse_args() -> (bool, usize, u32, Option<u64>, Option<String>, Option<String
     if (audio_dump.is_some() || audio_log.is_some()) && !headless {
         fail("--audio-dump/--audio-log 仅支持 --headless（窗口模式请用实时音频）");
     }
-    (headless, scale, fps, frames, script_path, tas_sched_path, audio_dump, audio_log)
+    if index_face.is_some() && !headless {
+        fail("--index-face 仅支持 --headless");
+    }
+    if index_face.is_none() && index_case != "modern" {
+        fail("--index-case 需要配合 --index-face 使用");
+    }
+    CliArgs {
+        headless,
+        scale,
+        fps,
+        frames,
+        script_path,
+        tas_sched_path,
+        audio_dump,
+        audio_log,
+        index_face,
+        index_case,
+    }
 }
 
 fn parse_script(script_path: &Option<String>, tas_path: &Option<String>, frames: &mut Option<u64>) -> io::Result<Script> {
@@ -173,6 +225,8 @@ fn run_headless(
     tas_path: Option<String>,
     audio_dump: Option<String>,
     audio_log: Option<String>,
+    index_face: Option<String>,
+    index_case: &str,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
@@ -184,6 +238,13 @@ fn run_headless(
         Some(p) => Some(BufWriter::new(File::create(p)?)),
         None => None,
     };
+    let mut index_dir: Option<std::path::PathBuf> = None;
+    let mut index_raw: Vec<u8> = Vec::new();
+    if let Some(p) = index_face.as_deref() {
+        let dir = Path::new(p).to_path_buf();
+        std::fs::create_dir_all(&dir)?;
+        index_dir = Some(dir);
+    }
     for frame in 1..=n {
         match script.reset_at(frame) {
             Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
@@ -204,12 +265,41 @@ fn run_headless(
             pcm.extend_from_slice(&samples);
         }
         samples.clear();
+        if index_dir.is_some() {
+            // 像素帧 face = 该帧处理后的 tick+1（FCEUX 在下一帧 NMI 才 flush 本帧
+            // 写入的调色板/OAM/VRAM 缓冲；见 findings/title-intro-baseline.md §6）。
+            let Some(index_px) = session.render_index() else {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "--index-face：当前渲染器不支持调色板索引面",
+                ));
+            };
+            let start = 8usize * 256;
+            let end = 231usize * 256 + 256;
+            if index_px.len() != 256 * 240 || end > index_px.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "--index-face：索引面尺寸不是 256×240",
+                ));
+            }
+            index_raw.extend_from_slice(&index_px[start..end]);
+        }
     }
     if let Some(mut sink) = log_sink {
         sink.flush()?;
     }
     if let Some(path) = audio_dump.as_deref() {
         write_wav(Path::new(path), &pcm)?;
+    }
+    if let Some(dir) = index_dir.as_deref() {
+        let from = 2u64;
+        let to = n + 1;
+        std::fs::write(dir.join(format!("{index_case}.p")), &index_raw)?;
+        let meta = format!(
+            "{{\n  \"schema\": \"modern-index-face-v1\",\n  \"case\": \"{index_case}\",\n  \"frames\": {n},\n  \"surface_from\": {from},\n  \"surface_to\": {to},\n  \"width\": 256,\n  \"height\": 224,\n  \"y_first\": 8\n}}\n"
+        );
+        std::fs::write(dir.join(format!("{index_case}.meta.json")), meta)?;
+        println!("game-pc index-face: {index_case} → {}（face {from}..={to}）", dir.display());
     }
     println!("game-pc headless (modern): {n} 帧；输入{:?}", script_path.or(tas_path));
     Ok(())
@@ -275,11 +365,25 @@ fn run_window(scale: usize, fps: u32, frames: Option<u64>, script_path: Option<S
 }
 
 fn main() {
-    let (headless, scale, fps, frames, script_path, tas_path, audio_dump, audio_log) = parse_args();
-    let r = if headless {
-        run_headless(frames, script_path, tas_path, audio_dump, audio_log)
+    let args = parse_args();
+    let r = if args.headless {
+        run_headless(
+            args.frames,
+            args.script_path,
+            args.tas_sched_path,
+            args.audio_dump,
+            args.audio_log,
+            args.index_face,
+            &args.index_case,
+        )
     } else {
-        run_window(scale, fps, frames, script_path, tas_path)
+        run_window(
+            args.scale,
+            args.fps,
+            args.frames,
+            args.script_path,
+            args.tas_sched_path,
+        )
     };
     if let Err(e) = r {
         eprintln!("game-pc: {e}");

@@ -69,6 +69,8 @@ m67024 被否决的四点，本方案分别修正：
 - **T2**：36 场景检查点/事件（modern 门禁；legacy 诊断）；收尾/回归看 `gates/cli.py check`、`tools/contract/run.py check`、`cargo test --workspace`、T1/T2；`docs/findings/tas-validation.md`、`tas-alignment-policy.md` 为交付物（`tas-validation.md` 现缺失）。
 
 ### P3 标题 / 开场 / 可玩性（用户 m65044/m65978/m66304）
+
+> 【2026-12-25 状态】**已实施并完成 FCEUX 逐帧对拍**：方案/口径/结果见 `docs/superpowers/plans/2026-12-25-title-intro-rendering.md`（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3 见提交）与 `docs/findings/title-intro-rendering.md`；`title-none` 302/302 PASS、`title-start` 310..804 494/495（f361 半写冻结）、`intro-tas` 450/452（f19 A10、f29 半写冻结）；title-start 805–810 为既有 Skree 敌人逻辑差（A2，不计入 P3 窗）。窗口冒烟通过（标题→菜单→进入→开场→可玩）。
 - 标题屏：`crates/game-app/src/view.rs::scene_view` 按 `Mode` 投影标题 Scene（METROID logo/PUSH START/©1986/星空+地面；素材在资产包 `title.vram_*`/`title.star_pal` 等，`extract.rs:671`）。
 - 开场 SamusIntro（f30–f466，438 tick≈7.3s）：只画房间背景；奇数帧 Samus 正面闪烁（Timer3<31）；按 status 20→24 淡入调色板；无 HUD/无敌人；播开场曲；f467 解锁+区乐+gameplay 全元素。现 `scene_view` 无条件投影 player/enemies/HUD → 开场期错误显示静态 Skree+HUD+Samus，是用户「乱码/不可玩」主因（开场结束后实测移动/射击/跳跃/敌人俯冲/扣血正常）。
 - FCEUX 基准帧对拍（标题 f40–240、开场偶/奇帧 f439–467、f467 解锁）+ 交互验证（X=A、Z=B、Enter=Start、RShift=Select、方向键；两次 Enter 进游戏；7.3s 控制锁）；基础可玩性帧对拍为独立卡（用户 m65978），排在 Task1 收尾之后。

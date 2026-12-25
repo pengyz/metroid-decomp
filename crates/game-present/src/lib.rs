@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub use game_domain::sound::ToneWrite;
-pub use game_domain::{DoorKind, DoorSide, TileRef};
+pub use game_domain::{DoorKind, DoorSide, Facing, TileRef};
 
 /// 一页房间网格的中立投影输入（由应用装配层从仿真态采样）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -32,6 +32,9 @@ pub struct PlayerView {
     pub animation_reset_index: u8,
     /// 当前动画帧号（旧 `animFrame $0303`；渲染按帧表直接取帧）。
     pub animation_frame: u8,
+    /// 朝向（旧 `SamusDir`：0=右、1=左）；渲染据此给 `ObjectCntrl` 置镜像位
+    /// bit4（旧 `SetMirrorCntrlBit`），正面帧由投影强制不镜像。
+    pub facing: Facing,
 }
 
 /// 敌人/敌弹精灵投影输入。
@@ -226,6 +229,19 @@ pub trait Renderer {
 
     /// 按画面类别/区域选择素材集（幂等；默认 no-op）。
     fn select(&mut self, _kind: ScreenKind, _area: u8) {}
+
+    /// 渲染调色板索引面（与 `render_scrolled` 同尺寸，每像素 NES 调色板索引 0..=63，
+    /// 行数与 `render` 一致）。`palette_bytes` 为当帧 `$3F00-$3F1F` 的 32 字节状态；
+    /// 后端不支持索引面时返回 `None`。用于与 FCEUX 索引面逐像素对拍（非生产路径）。
+    fn render_index(
+        &self,
+        _scene: &Scene,
+        _offset_x: i32,
+        _offset_y: i32,
+        _palette_bytes: &[u8; 32],
+    ) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 /// 音频后端接口：语义写入（`ToneWrite`）→ 帧界合成 PCM；实现方由组合根组装。

@@ -67,6 +67,9 @@ pub const DEATH_EXPLODING_FRAMES: u8 = 40;
 /// 低血蜂鸣语义阈值（旧 `CheckHealthBeep`：high==0 或 high==1&&low<0x70 → <150? 见语义）。
 const LOW_HEALTH_BEEP_THRESHOLD: u16 = 170;
 
+/// 正面站姿（`ObjAnim_SamusFront` = 4；表值 `obj_anim_index_tbl()[4]` = 7）。
+/// 开场/无输入站立时保持此动画；旧 `SamusStand` 无输入路径不改 `animResetIndex`。
+const ANIM_FRONT: u8 = 4;
 const ANIM_STAND: u8 = 7;
 const ANIM_RUN: u8 = 0;
 const ANIM_RUN_POINT_UP: u8 = 55;
@@ -318,10 +321,12 @@ impl Player {
             subpixel_y: 0,
             jump_displacement: 0,
             max_speed_source: MAX_SPEED_GROUND,
-            anim_reset: ANIM_STAND,
-            anim_index: ANIM_STAND,
+            // 旧 `SamusIntro`：开场显示正面站姿（`ObjAnim_SamusFront` = 4 →
+            // `animFrame` 7）；无输入站立时保持，直到首次有输入才转侧身站姿。
+            anim_reset: ANIM_FRONT,
+            anim_index: ANIM_FRONT,
             anim_delay: 0,
-            anim_frame: assets::obj_anim_index_tbl()[usize::from(ANIM_STAND)],
+            anim_frame: assets::obj_anim_index_tbl()[usize::from(ANIM_FRONT)],
             on_ground: false,
             footstep_requested: false,
             jump_sound_requested: false,
@@ -497,6 +502,14 @@ impl Player {
             }
             index = self.anim_reset;
         }
+    }
+
+    /// 旧 `SetSamusAnim`（07:CF6B）：重置点与当前索引同设、延迟清零，
+    /// 下一次 `UpdateObjAnim` 立即取新动画首帧（`animIndex` 起点 = `animResetIndex`）。
+    fn set_samus_anim(&mut self, reset: u8) {
+        self.anim_reset = reset;
+        self.anim_index = reset;
+        self.anim_delay = 0;
     }
 
     fn set_jump_animation(&mut self, reset: u8) {
@@ -885,8 +898,9 @@ impl Player {
         };
         let wanted_anim = if held.up { ANIM_RUN_POINT_UP } else { ANIM_RUN };
         if wanted_anim != self.anim_reset {
-            // 旧 `SamusRun_SetAnim`：动画切换时本 tick 仅走物理（3 帧延迟语义）。
-            self.anim_reset = wanted_anim;
+            // 旧 `SamusRun_SetAnim`：`jsr SetSamusAnim`（reset=index、delay=0）后
+            // 本 tick 仅走物理（3 帧延迟语义）。
+            self.set_samus_anim(wanted_anim);
             self.step_physics(held, room);
             self.advance_animation_sequence(3);
             return;
@@ -988,7 +1002,9 @@ impl Player {
             };
             if self.anim_reset != ANIM_SALTO {
                 self.facing = facing;
-                self.anim_reset = ANIM_JUMP;
+                // 旧 `SamusRun_CheckHorzMovementMidair`：`stx SamusDir; lda
+                // Table06+1,x; jmp SetSamusAnim`（reset=index=Jump、delay=0）。
+                self.set_samus_anim(ANIM_JUMP);
             }
         } else if self.anim_reset == ANIM_JUMP && self.accel_y != 0 && self.accel_y >= 0 {
             self.accel_x = 0;
@@ -1582,8 +1598,10 @@ impl Player {
     fn set_stand_pose(&mut self) {
         self.clear_horizontal();
         self.action = PlayerAction::Standing;
-        self.anim_reset = ANIM_STAND;
-        self.anim_delay = 0;
+        // 旧 `SetSamusStand_NoFootstep` → `SetSamusAnim(SamusStand)`：
+        // reset=index、delay=0（本 tick 的 `advance_animation_sequence(4)`
+        // 立即取 `table[7]=8` 侧身站姿）。
+        self.set_samus_anim(ANIM_STAND);
     }
 
     /// 旧 `ApplySpeedToPosition 07:FD8F` 的 y 分量（无边界惩罚检查之外的通用位移）：
@@ -1631,13 +1649,15 @@ impl Player {
             self.set_aiming_pose();
         } else {
             self.action = PlayerAction::Standing;
-            self.anim_reset = ANIM_STAND;
+            // 旧 `SetSamusStand_NoFootstep` → `SetSamusAnim(SamusStand)`。
+            self.set_samus_anim(ANIM_STAND);
         }
     }
 
     fn set_aiming_pose(&mut self) {
         self.action = PlayerAction::AimingUp;
-        self.anim_reset = ANIM_POINT_UP;
+        // 旧 `SetSamusPntUp` → `SetSamusAnim(SamusPntUp)`（reset=index、delay=0）。
+        self.set_samus_anim(ANIM_POINT_UP);
     }
 
     fn set_run_pose(&mut self) {
@@ -3976,7 +3996,13 @@ mod tests {
     }
 
     #[test]
-    fn running_jump_screw_attack_waits_for_animation_frame_progression() {
+    fn running_jump_with_direction_starts_jump_animation_immediately() {
+        // ASM：起跳拍 `SetSamusJump`（reset=Jump、index=Jump-1 过渡帧、delay=4→3）
+        // → 空中第一 tick 按住方向：`SamusRun_CheckHorzMovementMidair` 中
+        // `lda SamusAccelY; bmi`（重力值 0x18/0x12 为正，永不成立）不拦截 →
+        // `stx SamusDir; lda Table06+1,x; jmp SetSamusAnim`（reset=index=Jump、
+        // delay=0）→ `SetSamusData` 的 `UpdateObjAnim(2)` 取 `ObjectAnimIndexTbl[12]`=16
+        // 并 index+1（13）→ 上升中且 index > reset → `IsScrewAttackActive` 激活。
         let layout = floor_room();
         let mut player = Player::new_ready();
         player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
@@ -4002,23 +4028,18 @@ mod tests {
         assert_eq!(player.anim_delay, 3);
         assert!(
             !player.screw_attack_active(),
-            "起跳首帧仍处于 Jump-1 过渡，不应激活螺旋攻击"
+            "起跳拍仍处于 Jump-1 过渡且 index < reset，不应激活螺旋攻击"
         );
 
-        // 空中第一 tick 只把 delay 3→2，仍不切帧。
+        // 空中第一 tick：方向键 + 上升 → SetSamusAnim(Jump) 立即切到 Jump 帧。
         player.tick(&edge_intent(jump_held, &mut prev), &layout);
+        assert_eq!(player.anim_reset, ANIM_JUMP);
+        assert_eq!(player.anim_index, ANIM_JUMP + 1);
+        assert_eq!(player.anim_delay, 2);
         assert!(
-            !player.screw_attack_active(),
-            "空中延迟未耗尽前不应激活螺旋攻击"
+            player.screw_attack_active(),
+            "上升中 index(13) > reset(12) 应激活螺旋攻击（ASM IsScrewAttackActive）"
         );
-
-        let mut air_ticks = 1;
-        while !player.screw_attack_active() {
-            player.tick(&edge_intent(jump_held, &mut prev), &layout);
-            air_ticks += 1;
-            assert!(air_ticks <= 12, "上升期间螺旋攻击应随帧推进激活");
-        }
-        assert!(air_ticks >= 2, "动画延迟耗尽并越过 0xFF reset 之前不得激活");
     }
 
     #[test]

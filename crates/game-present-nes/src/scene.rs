@@ -8,8 +8,8 @@ use game_data::assets::{
     OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, EnemyView, Scene, SceneProjection, SceneView, ScreenView, Sprite,
-    TileGrid, TileRef,
+    DoorKind, DoorSide, DoorView, EnemyView, Facing, Scene, SceneProjection, SceneView, ScreenView,
+    Sprite, TileGrid, TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -270,8 +270,21 @@ fn samus_screen_coords(
     (sx, sy)
 }
 
-pub(crate) fn samus_frame_sprites(animation_frame: u8, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
-    frame_sprites(usize::from(animation_frame), screen_x, screen_y)
+/// 玩家精灵帧解码：朝左时按旧 `SetMirrorCntrlBit` 给 `ObjectCntrl` 置 bit4
+/// （镜像位 0x10）；旧 `ObjDrawFrame` 对正面帧（`animFrame == SamusFront` = 7）
+/// 强制清镜像位，故正面帧始终不镜像。
+pub(crate) fn samus_frame_sprites(
+    animation_frame: u8,
+    screen_x: u8,
+    screen_y: u8,
+    mirror: bool,
+) -> Vec<Sprite> {
+    let obj_cntrl = if mirror && animation_frame != 7 {
+        Some(0x10)
+    } else {
+        None
+    };
+    frame_sprites_with_override(usize::from(animation_frame), screen_x, screen_y, obj_cntrl)
 }
 
 fn object_screen_coords(
@@ -467,7 +480,12 @@ impl NesSceneProjection {
                 view.scroll_y,
                 view.horizontal,
             );
-            for mut sprite in samus_frame_sprites(player.animation_frame, sx, sy) {
+            for mut sprite in samus_frame_sprites(
+                player.animation_frame,
+                sx,
+                sy,
+                player.facing == Facing::Left,
+            ) {
                 sprite.x += fine_x;
                 sprite.y += fine_y;
                 sprites.push(sprite);
@@ -679,8 +697,8 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let stand = samus_frame_sprites(0x08, 100, 100);
-        let current = samus_frame_sprites(0x18, 100, 100);
+        let stand = samus_frame_sprites(0x08, 100, 100, false);
+        let current = samus_frame_sprites(0x18, 100, 100, false);
         assert!(!stand.is_empty());
         assert!(!current.is_empty());
         assert_ne!(stand, current);

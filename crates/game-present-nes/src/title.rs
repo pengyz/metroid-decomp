@@ -54,7 +54,9 @@ pub struct TitleAssets {
 impl TitleAssets {
     /// 从资产包解码；资产缺失或流损坏返回 `None`。
     pub fn load() -> Option<Self> {
-        let background = decode_nametable(vram_intro(), None)?;
+        // `DrawIntroBackground` 先 `ClearNameTables` 把名表填 0xFF 再叠 `vram_intro` 记录；
+        // 未被记录覆盖的格（行 0–3/6–7/15–16/18/20–22 等）保持 0xFF 空瓦。
+        let background = decode_nametable(vram_intro(), Some(BLANK_TILE))?;
         let menu = decode_nametable(vram_start_continue(), Some(BLANK_TILE))?;
         let stars = decode_stars()?;
         // 游标 OAM：x=$50、y=`title_start_cont`（$60/$78）+1、tile=$6E、attr=$03
@@ -85,7 +87,9 @@ impl TitleAssets {
 /// 把一份名表 VRAMStruct 叠加成 32×30 `TileGrid`（属性按 NES 象限规则解析）。
 ///
 /// `fill` 为 `Some(v)` 时先把 1024 字节填 v（`ClearNameTables` 的 0xFF 语义）；
-/// 记录地址按 `& 0x3FF` 折叠（NT1 镜像与 NT0 同布局）。
+/// 只应用 NT0（`$2000..$23FF`）的记录——`vram_intro` 里 `$2400..$27FF` 的
+/// 记录属于标题后的开场文字页（NT1，`ChangeIntroNameTable` 才切过去），
+/// 折叠到 NT0 会盖掉 METROID logo 行（fade 后可见）。
 fn decode_nametable(blob: &[u8], fill: Option<u8>) -> Option<TileGrid> {
     let mut image = [0u8; NAMETABLE_LEN];
     if let Some(v) = fill {
@@ -101,7 +105,7 @@ fn decode_nametable(blob: &[u8], fill: Option<u8>) -> Option<TileGrid> {
                 value,
             } => (ppu_addr, vec![value; usize::from(reps)]),
         };
-        if !(0x2000..0x2800).contains(&addr) {
+        if !(0x2000..0x2400).contains(&addr) {
             continue;
         }
         let mut pos = usize::from(addr & 0x3FF);
@@ -317,7 +321,8 @@ pub fn project_intro(
     if let Some(player) = samus {
         let sx = player.position_x as u8;
         let sy = player.position_y as u8;
-        sprites = samus_frame_sprites(player.animation_frame, sx, sy);
+        // 开场与 gameplay 一致：`PPUCTRL_OBJH_8`（全 8×8），帧数据每个瓦即一颗 8×8 精灵。
+        sprites = samus_frame_sprites(player.animation_frame, sx, sy, false);
     }
     (
         Scene {
