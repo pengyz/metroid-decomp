@@ -500,13 +500,21 @@ fn build_scene_uses_room_grid_and_player_sprite() {
     assert_eq!(title.background.cells.len(), 960);
     assert_eq!(title.sprites.len(), 40, "标题屏应投影 40 颗星 (8×8)");
     let intro = intro_samus.expect("tick 501 应有开场 Samus");
-    assert!(intro.sprites.len() > 1, "开场正面 Samus 应投影出多个精灵");
+    assert_eq!(
+        intro.sprites.len(),
+        8,
+        "开场正面 Samus（ObjFrame07）应恰好投影 8 颗 8×8 精灵"
+    );
     assert!(
         intro.sprites.iter().all(|s| s.tile & SMALL_SPRITE_FLAG == 0),
         "开场不应有 HUD 小精灵"
     );
     let scene = first_hud.expect("tick 802 后应有 gameplay 画面");
-    assert!(scene.sprites.len() > 1);
+    assert_eq!(
+        scene.sprites.len(),
+        23,
+        "tick 802 首批 gameplay 帧应恰好投影 23 颗精灵（HUD 10 + Samus + 敌人）"
+    );
     let hud_count = scene
         .sprites
         .iter()

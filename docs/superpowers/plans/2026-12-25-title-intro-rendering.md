@@ -1,14 +1,14 @@
 # P3：标题屏 + 开场（SamusIntro）渲染实现方案（对抗复核版 v2）
 
 - 日期：2026-12-25（v2：整合 p3-auditor 二轮复核 must-fix MF1–MF11 / should-fix SF1–SF11；v1 commit `df296dff`）
-- 状态：方案定稿（二轮复核 verdict = PASS-with-must-fix，本版已逐条修正；待用户确认后实施）
+- 状态：**已实施完成（P3-0…P3-5，2026-12-25）**；用户 m69734「全部接受，继续」批准开工；P3-5 按独立对抗复核 `verifier-p3` 首轮 FAIL 的 B1–B10 意见修订（见 §10 修订记录），待复验
 - 关联：`docs/superpowers/plans/2026-12-22-task7-tas-parity-and-pixel-evidence.md`（Task7）、`docs/superpowers/plans/2026-12-24-fidelity-cost-review-and-repair.md`（P3 条目）、`docs/spec/modern-kernel-foundation.md`（阶段 1 范围）、`docs/spec/acceptance-paradigm.md`（验收口径）
 - 用户指令：m68930「现在处理游戏开始画面缺 title、游戏完全无法玩的问题，用和 FCEUX 的逐帧对拍来做」；m69279「对抗复核给出实现方案」
 - 复核证据：一轮 `/tmp/p3-audit.md`、二轮 `/tmp/p3-audit-r2.md`（MF1–MF11/SF1–SF11 与探针复现命令见该文件 §F；探针 `/tmp/audit_r2/`、`/tmp/audit_r2m/`、`/tmp/audit_r2s/`）
 
 ## 0. 结论
 
-> **状态（2026-12-25）：已实施**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3 见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。
+> **状态（2026-12-25）：已实施完成**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3/4 `72bbbea8`、P3-5 见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。P3-5 独立 verifier 首轮 FAIL（仅文档/记录类 B1–B10），已修订，待复验。
 
 - 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-present-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
 - 主要代价：① `game-present` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
@@ -30,7 +30,7 @@
 ### 1.2 不做（显式范围外）
 
 - ending/password 屏/GameOver/credits 渲染：`LoadPasswordScreen/EnterPassword/PasswordDisplay/WaitForSTART/GameOver/Ending` 等相位**当前按 gameplay 投影（旧画面）**，不保证可见性，不作为回归判据；另立任务。
-- 标题 `TitleReady` 之后的 `FlashEffect`(5)/`METROIDSparkle`(6)/`CrossHair`(7–9) 等后续例程（FCEUX 约 f547+ 起；sim 未建模；**严格对拍窗口 ≤ f320**）。
+- 标题 `TitleReady` 之后的 `FlashEffect`(5)/`METROIDSparkle`(6)/`CrossHair`(7–9) 等后续例程（FCEUX **f540 起可见**（regs：`tr=5`@f538、`t3=8`、`pdi=1`@f539；f540 首闪帧）；sim 未建模；**严格对拍窗口 ≤ f539**）。
 - A1–A6 逻辑差；T1 全片通关（另线）；A10 的 sim 相位修复（只记录、另立任务）。
 - 不改门禁阈值/白名单；不在 strict 目录引入 NES 命名或 hex 地址。
 
@@ -210,14 +210,14 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 - **比较面**：FCEUX `emu.getscreenpixel(x, y, true)` 的**调色板索引 `p`**（0..63），256×224；modern 侧 `NesRenderer::index_frame` 得 256×240 → 取**行 8..231** 与 FCEUX 行 0..223 对齐（与 L4 同口径）。避开 RGB 调色板表差异。
 - 采集：
-  - FCEUX：`tools/title_probe.py`（新；FCEUX Lua：用 `oracle_driver` 模板支持 `cmd` softreset；`fceux_capture.py` 不处理 cmd，勿用）输出每帧 `p` 面（u8 256×224）与寄存器表（`title_routine/timer3/status/pending/iso`）；场景：`title-none`（无输入，320 帧）、`title-start`（标准 press 310/350，810 帧）、`intro-tas`（TAS f9/f18，470 帧）。
+  - FCEUX：`tools/title_probe.py`（新；FCEUX Lua：用 `oracle_driver` 模板支持 `cmd` softreset；`fceux_capture.py` 不处理 cmd，勿用）输出每帧 `p` 面（u8 256×224）与寄存器表（`title_routine/timer3/status/pending/iso`）；场景：`title-none`（无输入，**539 帧**，P3-5 扩采覆盖 f321..539 星循环）、`title-start`（标准 press 310/350，810 帧）、`intro-tas`（TAS f9/f18，470 帧）。
   - modern：`cargo run -p game-pc -- --headless --tas-sched <sched> --index-face <out> --frames N`（或 `game-contract` 经同逻辑；`--index-face` 为启动参数）。
 - **场景与严格帧清单**（SF4/MF10）：
-  - `title-none`：严格窗 **f19–f320**；帧清单含全部变化帧 `35, 51, 67, 83, 99, 100, 115, 116, 131, 132, 147, 148, 163, 164, 179, 180, 195, 196, 211, 212, 227, 243, 259, 275, 291, 307` 及窗口端点 `19, 34, 50, 66, 82, 98, 114, 130, 146, 162, 178, 194, 210, 226, 242, 258, 274, 290, 306, 320`（+ 逐帧全比对 19..320）。
+  - `title-none`：严格窗 **f19–f539**（f540+ 闪烁特效范围外）；帧清单含全部变化帧 `35, 51, 67, 83, 99, 100, 115, 116, 131, 132, 147, 148, 163, 164, 179, 180, 195, 196, 211, 212, 227, 243, 259, 275, 291, 307`、其后星循环变化帧 `323, 339, 355, 371, 387, 403, 419, 435, 451, 467, 483, 499, 515, 531` 及窗口端点 `19, 34, 50, 66, 82, 98, 114, 130, 146, 162, 178, 194, 210, 226, 242, 258, 274, 290, 306, 320, …, 539`（+ 逐帧全比对 19..539）。
   - `title-start`（标准）：严格窗 **f310–f804**（310 标题终态；311–312 黑；313–314 菜单文本无游标；315–351 带游标；352–360 黑 9 帧；361 半写（冻结 1 帧）；362 背景；**f502** P13；f602 P14；f692 P15；f762 P16；f801 不画；f802 正面 Samus 无 HUD；f803 首 HUD；804 首个常规 gameplay 帧）。**f805–810 为已登记的既有敌人 AI 逻辑差（Skree 移动相位，非 P3 渲染，见 `docs/findings/title-intro-rendering.md` §5、`tas-validation.md` A2），不计入 P3 严格窗。**
   - `intro-tas`：严格窗 **f19–f470**（f19 = 菜单帧但游标差属 A10 例外；f20–28 黑；f29 半写（冻结 1 帧）；f30–167 背景无 Samus；**f168** 首 Samus P13；f268 P14；f358 P15；f428 P16；f467 完成拍不画；f468 正面 Samus 无 HUD；f469 首 HUD）。
   - 不严格：boot f1–f18（含 TAS f1–f18）；TAS 路线标题/菜单（A10，仅记录在 findings）。
-- **通过判据**：上述严格帧 `p` 面逐像素 100% 相同（星/调色板/tile/精灵位置/8×8/priority）；`tools/title_intro_diff.py` 报告首个差异帧+坐标/期望/实际，失败非零退出。
+- **通过判据**：上述严格帧 `p` 面逐像素 100% 相同（星/调色板/tile/精灵位置/8×8/priority）；`tools/title_intro_diff.py` 报告首个差异帧+坐标/期望/实际，失败非零退出；已登记例外须显式 `--accept-frames` 才转 accepted（差异仍列出，不隐藏），否则严格 FAIL。
 - **不做**：L4 RGB 白名单调整；不把像素对拍当全流程验收门（P3 专项 smoke；T1 事件轴/结局级硬门另线）。
 
 ## 5. 实施步骤（每步独立 commit + 验证）
@@ -239,9 +239,9 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `run_window`/`run_headless` 每 tick `renderer.select(screen_kind, area)`；`--index-face`/`--index-case` 落盘（启动参数，`surface_from=2`，face=tick+1）。
   - 验证：窗口手动冒烟通过（`/tmp/p3_win_{title,menu,enter,intro,game,move}.png`）；headless 契约输出不变（本次未改 sim 行为，仅加只读访问器/渲染）。
 - **P3-4 FCEUX 逐帧对拍（已完成，见 `docs/findings/title-intro-rendering.md` §3）**
-  - 终轮：`title-none` 302/302 PASS；`title-start` 严格窗 310..804 = 494/495（f361 半写冻结），805–810 登记既有 Skree 逻辑差；`intro-tas` 450/452（f19 A10、f29 半写冻结）。
+  - 终轮（P3-5 重跑）：`title-none` **521/521 PASS**（19..539，覆盖星循环外推）；`title-start` 严格窗 310..804 = **494/495 一致 + f361 已登记例外**（1 帧），805–810 为既有 Skree 逻辑差（扩展 300..900 披露 92/601，范围外）；`intro-tas` **450/452 一致 + f19、f29 已登记例外**（2 帧）。报告见 `docs/findings/title-intro-rendering-reports/`。
   - 根因修复：NT0 折叠/`0xFF` 填充、8×8 精灵、8 精灵/扫描线、朝向镜像、ANIM_FRONT=4 与 `SetSamusAnim` 语义、标题/菜单/开场调色板流、帧↔tick（face=tick+1）。
-- **P3-5 文档/门禁/收尾（进行中）**
+- **P3-5 文档/门禁/收尾（已完成；按 verifier 首轮 FAIL 意见 B1–B10 修订）**
   - `docs/findings/title-intro-rendering.md`（已写：对拍结果/根因/命令/例外/范围外）；（`2026-12-22-task7...`「标题/Intro 范围外」加注由本方案覆盖；`2026-12-24-fidelity-cost-review-and-repair.md` P3 进度；本方案状态=已实施）。
   - 清理临时文件；`cargo test --workspace`；`gates/cli.py check`；`baseline update`；提交；独立 verifier 复核。
 
@@ -259,24 +259,48 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 ## 7. 验收判据（DoD）
 
-- [x] `title-none`（19..320）302/302 PASS；`title-start`（310..804）494/495（f361 半写冻结）；`intro-tas`（19..470）450/452（f19 A10、f29 半写冻结）——`tools/title_intro_diff.py` 报告 `/tmp/p3_reports/`；title-start 805–810 为既有 Skree 逻辑差（不计入 P3 窗，见 findings §5）。
+- [x] `title-none`（19..539）**521/521 PASS**；`title-start`（310..804）**494/495 一致 + f361 已登记例外**；`intro-tas`（19..470）**450/452 一致 + f19、f29 已登记例外**——`tools/title_intro_diff.py` 报告 `docs/findings/title-intro-rendering-reports/`；title-start 805..810 与扩展 300..900（92/601）为既有 Skree 逻辑差（不计入 P3 窗，见 findings §5）。
 - [x] `game-pc` 窗口冒烟通过（`/tmp/p3_win_*.png`）：标题（METROID logo/TM/PUSH START BUTTON/©1986/金地面/星）→Enter→菜单（START/CONTINUE+游标）→Enter→进入窗→开场（房间+偶数帧正面 Samus 闪烁，无 HUD/敌）→解锁后 gameplay 正常（移动/跳跃/HUD/Skree 俯冲）。
-- [ ] `cargo test --workspace` 全绿（新增单测）；`gates/cli.py check` PASS；`architecture_boundary strict=0`；无调试残留/临时 examples。（本轮已跑：workspace 全绿；待 baseline update 后跑 check）
-- [x] `docs/findings/title-intro-rendering.md` + 文档口径更正；独立 verifier 复核（P3-5 执行）。
+- [x] `cargo test --workspace` 全绿（新增单测）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（`rust_test_count` 2275 已 `baseline update`，reason 已按 verifier B7 修正）；`architecture_boundary strict=0`；无调试残留/临时 examples。
+- [x] `docs/findings/title-intro-rendering.md` + 文档口径更正；独立 verifier 复核（P3-5 首轮执行 → FAIL，仅文档/记录类 B1–B10；已按意见修订，见 §10，待复验）。
 - [x] 范围外显式：ending/password/GameOver/credits（按 gameplay 投影）、标题 f547+ 特效、A1–A6、A10 未修。
 
-## 8. 待用户确认 / 遗留
+## 8. 待用户确认 / 遗留（已结）
 
-1. A10（TAS 标题/菜单 5 tick 相位差）是否另立任务修 sim `TitleFlow`；本方案仅记录、排除严格判据。
-2. boot f1–f18（及 TAS f1–f18）用确定性渲染（黑/灰），不严格对拍；是否接受。
-3. 是否接受新增只读访问器（`intro_lock_total/elapsed/intro_timer_delay`、`menu_age/menu_confirmed`，不改 tick 行为）。
-4. 实施顺序：P3-0（基线冻结）→ P3-1..P3-5；P3-1 起需用户确认后开工。
+> 【2026-12-25 结】原 4 项待确认均获用户 m69734「全部接受，继续」确认（A10 只记录；boot f1–18 确定性黑屏不严格对拍；新增只读访问器；顺序 P3-0→P3-5）。
+
+遗留（范围外/另立任务）：
+1. A10（TAS 标题/菜单 boot 5 tick 相位差）只记录不修；如需 TAS 标题逐帧一致，另立任务修 `TitleFlow`。
+2. 标题 f540+ 闪烁特效（`FlashEffect` 等）未建模、未覆盖。
+3. `title-start` f805+ 既有 Skree 停顿相位差（A2 族，扩展 300..900 为 92/601）；`enemy_frame_count`/`FrameCount` 已排除为原因，根因在移动指令串时序，待敌人 AI 任务。
+4. f29/f361 半写房间帧机制未明（冻结瞬态 1 帧/路线）；如需逐帧 100%，需 PPU 写缓冲层建模。
+5. `star_override` 为绝对帧号表（仅当前路线成立）；`show_cursor` 的 `age>=3` 分支两条路线均未触发（待新路线补测）。
+6. `gates/cli.py visual` 为 P3 前既有的已知红（stale 产物 + 账外 87/144），留待 L4 旧账清理/重采。
 
 ## 9. 参考
-
 - ASM：`refs/m1disasm/SRC/prg0_title.asm`（TitleRoutinePtrTable、StartContinueScreen15/1B、ChooseStartContinue、METROIDFadeIn、LoadPalData、@PalSelectTbl、StarPaletteSwitch、IntroStarPalettePtrTable、PrepPPUPaletteString、DrawIntroBackground）、`prg7_engine.asm`（SamusIntro、SamusInit、CheckPaletteWrite、SelectSamusPalette、InitTitleGFX、SetSamusAnim/ObjFramePtrTable）、`areas_common.asm`。
 - 资产：`crates/game-data/src/assets.rs`；`assets/metroid.pack` 解包（`PalOffs=51/PalData=50/IntroStarPal=68`；`palette_stream(0,idx)` body=`3f 00 20`+32B+00；`intro_star_palettes` 80B；`obj_anim_index_tbl` key 221 → `[3,4,5,255,7,255,23,8,…]`）。
 - 工具：`tools/fceux_lag_frames.py`（FCEUX Lua 探针骨架与经验：避免尾部 `end` 前嵌 `function`、用 in-ram 计数器）、`tools/contract/oracle_driver.py`、`tools/l4_fceux_judge.py:40,82-84`。
 - 参考帧/探针：`/tmp/fceux_titlenone/`、`/tmp/fceux_title/`、`/tmp/fceux_boot/`、`/tmp/fceux_play2/`、`/tmp/fceux_intro/`、`/tmp/fceux_blink/`；`/tmp/title_probe.txt`；`/tmp/audit_r2/`、`/tmp/audit_r2m/`、`/tmp/audit_r2s/`；`/tmp/t7_full_o/oracle.jsonl`（TAS 路线 `flow.title_routine`）。
 - 复核：`/tmp/p3-audit.md`（一轮）、`/tmp/p3-audit-r2.md`（二轮 MF1–MF11/SF1–SF11 + §F 复现命令 + §3 对一轮的自我更正）。
 - 方案：`docs/superpowers/plans/2026-12-22-task7-tas-parity-and-pixel-evidence.md`、`2026-12-24-fidelity-cost-review-and-repair.md`。
+
+## 10. P3-5 修订记录（独立 verifier 首轮 FAIL → 修订）
+
+> 独立对抗复核 `verifier-p3`（只读、独立重采 FCEUX 基线并重跑 modern）结论：实现层成立（重采基线与 `/tmp/p3_base` sha256 全同；workspace 2275 passed / 0 failed；无回归、无硬编码、无逻辑层 env 钩子）；**VERDICT FAIL 全部落在文档/记录/流程（B1–B10）**。已按以下修订；报告 `/tmp/p3_verify/verdict.md`。
+
+| # | 意见 | 修订 |
+|---|---|---|
+| B1 | findings §5 归因错（激活/步速同拍；不是半速） | §5 重写：激活同拍（槽 4 @tick802、槽 5 @tick803）、步速同 1 px/tick、差异=移动指令串**停顿窗口相位错位**（周期 8、错约 4 tick）；`FrameCount` 相位差 3 已排除（Skree 移动不读 `frame_count`）；根因未定位、归 A2 |
+| B2 | 805+ 差异范围不止 6 帧 | §3/§5 披露扩展 `300..900`：**92/601 坏帧**（区间 `[361],[805..819],[821..843],[845..867],[869..875],[877..883],[885..900]`）；严格窗 310..804 合法（首个失败帧前）；报告 `title-start-extended-300-900.md` |
+| B3 | §6 A10 解释错 | §6 重写：boot 相位差 5 tick（sim tr=27@f9–10 vs FCEUX f14–15；sim 菜单 f12–19 vs FCEUX f17–19）；modern f19=`3afb0aea…`（菜单+游标，`menu_age=7`）vs FCEUX f19=`cdc02e70…`（确认拍无游标）；modern f12=`cdc02e70…` 证明菜单渲染一致 → 48 px 仅游标 |
+| B4 | boot f1–18 为确定性，非「非确定」 | findings §9 与 baseline §1 更正：两次采集逐字节同（f1–7 `0x00`、f8 混合、f9–18 `0x3F`，上电伪影非游戏输出；modern 黑 `0x0F`，不严格对拍） |
+| B5 | §2 命令/产物错 | §2 重写：`title_probe.py sched --out <dir>` 产物是 `<dir>/case.sched`（scenario）或 `<dir>/movie.sched`（TAS）；不带 `--accept-frames` 时 f361 与 f19/f29 判 FAIL（严格面 494/495、450/452），「通过」= 已登记例外被接受；全部报告按同窗重生成并入库 `docs/findings/title-intro-rendering-reports/` |
+| B6 | plan header/DoD/§8 过期 | header 状态=已实施完成；§0 更新提交号；§7 DoD 全部 `[x]` 并更新数字；§8 标「已结」 |
+| B7 | `baseline_history` reason 含占位残留、+3 归属错 | `baseline_history.jsonl` 末条 reason 修正（game-app 1 + game-present-nes 2；game-sim 为改名重写、scene_projection 为断言收紧）；`sync-anchors` 重同步 SHA256SUMS |
+| B8 | visual FAIL 未登记 | findings §9 登记为**已知红（P3 前既有）**：stale 产物 + 第一腿 99/100、渲染腿 45/100（账内容忍 3、账外 87/144）；`l4` PASS（gen4：172 格 match 21/diff 151）；P3 未触及那些路径 |
+| B9 | `title-start.txt` 注释 off-by-one | 注释全量更正（f310 标题、f311–312 黑、f313–314 无游标、f315–351 游标、f352–360 黑、f361 半写、f362–501 房间、f502 首 Samus、f803 首 Game/HUD、f805+ 范围外） |
+| B10 | §0 需分类；title-none 321..546 未覆盖 | §0 结论与 §9 分三类（未实现 PPU 帧内时序冻结 / boot 相位 / 既有敌 AI 相位）；**`title-none` 扩采至 f539**（改 `tools/scenarios/title-none.txt`、`tools/title_probe.py` CASES 与 docstring；重采基线与 modern；对拍 **521/521 PASS**，覆盖 f321..539 星循环；f540+ 闪烁特效范围外并注明） |
+| 建议 | `show_cursor age>=3` 未覆盖；`star_override` 绝对帧表；`sprites.len()>1` 偏松；各 docstring 旧口径 | `view.rs` 补规则限制注释（`age>=3` 未触发、`star_override` 仅当前路线）；`scene_projection.rs` 收紧为 8 / 23 / 40 精确断言；`title_probe.py`/`title_intro_diff.py` docstring 按新口径更新；`title_intro_diff.py` 新增 `--accept-frames` 与 docstring 重写 |
+
+修订后待 `verifier-p3` 只读复验。

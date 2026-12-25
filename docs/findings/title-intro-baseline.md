@@ -13,12 +13,12 @@
 ## 1. 采集口径
 
 - 三场景：
-  - `title-none`（`tools/scenarios/title-none.txt`）：无输入，320 帧；场景无 `snapshot`（模拟器直接开机，无 soft reset）。
+  - `title-none`（`tools/scenarios/title-none.txt`）：无输入；**539 帧**（2026-12-25 P3-5 由 320 扩采至 539，覆盖 f321..539 星循环；f540 起为 METROID 闪烁特效，范围外；场景无 `snapshot`，模拟器直接开机无 soft reset）。
   - `title-start`（`tools/scenarios/title-start.txt`）：标准（非 TAS）开新游戏路线：`press 310 start`、`press 350 start`；810 帧；无 soft reset。
   - `intro-tas`：TAS 输入切片 `movies/lordtom-metroid-100p.inputlog` 帧 1..470（含 f1 `cmd=01` soft reset；f9/f18 START）；470 帧。
 - 坐标：`emu.getscreenpixel(x, y, true)` 的 y 为 240 行 NES 屏幕坐标，**可见 224 行 = y 8..231**（与 256×224 PNG 的 shift=8 对齐；实测与 `title_none_f00040_f040.png` 逐行统计一致）。`p` 为 NES 调色板索引 0..63（黑 = 0x0F）。
 - 探针寄存器（`<case>.regs.txt`，12 列）：`tr`=$1F TitleRoutine、`tm`=$1E MainRoutine、`gm`=$1D GameMode、`t3`=$2C Timer3、`td`=$29 TimerDelay、`pdi`=$C1（PaletteDataIndex，写成 `pending+1`）、`pdp`=$1C（PaletteDataPending，0=无）、`iso`=$C3（IntroStarOffset）、`st`=$300（Samus.status）、`x`=$30E、`y`=$30D。
-- 确定性：`title-none`/`title-start` 走模拟器直接开机（非 soft reset），f1–18 的 PPU 上电/清屏态与 TAS 路线不同；**f1–18 不参与严格对拍**。本文件 FCEUX 帧号 = 探针采样帧号（`surface_from = 19` 起，除 `title-start` 从 310 起）。
+- 确定性：`title-none`/`title-start` 走模拟器直接开机（非 soft reset），f1–18 的 PPU 上电/清屏态与 TAS 路线不同；**f1–18 不参与严格对拍**。该段本身**确定性**（两次独立采集逐字节相同：f1–7 全 `0x00`、f8 混合、f9–18 全 `0x3F`；属上电伪影而非游戏输出；modern 在该段输出黑 `0x0F`，已在 `TitleView.visible=false` 分支覆盖，但不纳入严格比较）。本文件 FCEUX 帧号 = 探针采样帧号（`surface_from = 19` 起，除 `title-start` 从 310 起）。
 
 ## 2. 寄存器时间线
 
@@ -110,7 +110,8 @@
 
 ### 3.3 关键帧 `p` 面哈希（`surface_sha256`，每帧 64 hex；下表前缀）
 
-- 整文件：`title-none.p` sha256 = `62014f8cd6b5732f04869e45e742d7bf12dca6aaf0e022ede5674b04bfdc9854`；`regs.txt` sha256 = `1553a75877d4390198c612c1db5c75146a8657702c11fd4607fefc864b5d3786`。
+- 整文件：`title-none.p` sha256（19..320 旧窗）= `62014f8cd6b5732f04869e45e742d7bf12dca6aaf0e022ede5674b04bfdc9854`；`regs.txt` sha256 = `1553a75877d4390198c612c1db5c75146a8657702c11fd4607fefc864b5d3786`。
+  - > 【2026-12-25 更新】`title-none` 扩采至 539 帧（19..539 共 521 帧索引面）：旧窗 19..320 各帧哈希不变；**f321..539 星循环按本表外推全部正确**（`title-intro-rendering.md` §3 对拍 PASS 521/521）。**f540 起**为 METROID 闪烁特效（regs：`tr=5`@f538、`t3=8`、`pdi=1`@f539；f540 首闪帧），不在 P3 范围。
 - 帧→哈希前缀：
   - `19/20/34 = cab3ba639119d491`；`35/50 = 32c6333883575312`；`51/66 = 787b50ad45c0bd60`；`67/82 = a96c2120d2fb46b7`；`83/98 = 0667b49ce8479cb1`；`99 = dc5fbcea36bcd020`；`100/114 = 835b4559aaba29b2`；`115 = 03b8e1dadf3b5366`；`116/130 = 575b9918c699bdec`；`131 = c664e067438eefa3`；`132/146 = 35e2402a7ba9801b`；`147 = e825d7ecbc5246ec`；`148/162 = 06b62cfbbea902d0`；`163 = 082d397ae229df79`；`164/178 = 63961cbdb0e3e4e4`；`179 = cb5bd1d27b2467cf`；`180/194 = 3db98635c32a178d`；`195 = 43100a2c78ab7fd6`；`196/210 = 5eea5c466ea424a5`；`211 = 9ae9354354b01c9a`；`212/226 = 5eea5c466ea424a5`；`227/242 = c827ed2c4e75a9c6`；`243/258 = 404e92df644ece01`；`259/274 = 042d4b53ed85e32b`；`275/290 = e4555eef5e37c800`；`291/306 = 65530d5aab21d41c`；`307/320 = f2a5b21424f6b8a7`。
 

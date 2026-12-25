@@ -148,6 +148,11 @@ pub fn screen_kind(sim: &Sim) -> ScreenKind {
 }
 
 /// 星调色板条目（按 FCEUX 逐帧实测；`None` = 基础色）。
+///
+/// 注意（限制）：这是**绝对帧号表**，只对「标题自 tick 0 进入、无重入」的当前路线成立
+/// （标准路线实测 f19..539 全对，见 docs/findings/title-intro-rendering.md §3）。
+/// 若将来标题可重入或从其他相位进入，须改由 `IntroStarOffset`/`PaletteDataPending`
+/// 等仿真态推导（当前 Sim 未导出这两个字段，属范围外）。
 fn star_override(frame: u32) -> Option<u8> {
     match frame {
         // 早期：35 起每 16 帧换档；99 单帧 @6
@@ -212,6 +217,8 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                 MenuSelection::Start
             };
             let age = sim.menu_age();
+            // `age>=3`（确认拍后延迟）分支：标准路线 confirm 时 age=38，TAS 路线属 A10 不严格，
+            // 两条实测路线均未触发该分支；规则由方案审计给出（P13），待新路线补测。
             let show_cursor = match selection {
                 MenuSelection::Start if sim.menu_confirmed() => age >= 3,
                 _ => age >= 2,

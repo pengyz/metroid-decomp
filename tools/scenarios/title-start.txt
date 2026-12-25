@@ -1,9 +1,12 @@
 # title-start —— P3 标准路线标题→菜单→开场基线（FCEUX 逐帧调色板索引面 p）
-# 用途：标准开新游戏路线（press 310 START → 游标 START；press 350 START 确认）逐帧画面基线；
-#       覆盖标题（f310–311 黑）、菜单（f312 文本、f314 游标、f350 确认帧带游标）、
-#       进入黑屏（f351–361）、开场（f362 起房间、f501 首 Samus、f601/691/761 调色板档、f801 完成拍）、
-#       首引擎帧（f802）及之后 gameplay 帧（至 f810）。
-# 事件表：press 310 start → tr=27（f310–311 黑）、tr=22 f312 起；press 350 start → 确认。
+# 用途：标准开新游戏路线（press 310 START → 游标 START；press 350 START 确认）逐帧画面基线。
+# 帧表（FCEUX 像素帧 f = render(tick f−1)）：
+#   f310 标题终态；f311–312 黑；f313–314 菜单文本（无游标）；f315–351 菜单+游标（f350 确认帧、f351 仍带游标）；
+#   f352–360 黑（9 帧）；f361 半写房间（冻结 1 帧，见 docs/findings/title-intro-rendering.md §4）；f362–501 房间背景（无 Samus）；
+#   f502 首 Samus（P13，仅偶数帧可见）；f602 P14；f692 P15；f762 P16；
+#   f801 完成拍不画 Samus；f802 正面 Samus 无 HUD；f803 首 GameEngine 帧（首 HUD）；f804 首个常规 gameplay 帧。
+# P3 严格对拍窗 f310..804；f805 起为既有 Skree 移动相位差（A2 族，非 P3 渲染，见 findings §5），不属严格窗。
+# 事件表：press 310 start → tr=27（f311–312 黑）、tr=22 f313 起；press 350 start → 确认（f352 黑）。
 name title-start
 frames 810
 snapshot none

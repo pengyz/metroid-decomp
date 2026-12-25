@@ -13,11 +13,14 @@ FCEUX 与 modern 的 RGB 调色板表不同（docs/findings/tas-validation.md C3
 
 场景（与 docs/superpowers/plans/2026-12-25-title-intro-rendering.md §4 一致）
 ----------------------------------------------------------------------------
-  title-none   无输入；frames 320；严格对拍窗 f19..320
+  title-none   无输入；frames 539；严格对拍窗 f19..539（f540+ METROID 闪烁特效范围外）
   title-start  标准路线（press 310 START、press 350 START）；frames 810；
-               严格窗：标题/菜单 f310..350、进入黑屏 f351..361、开场 f362..810（含首引擎 f802）
+               严格窗 f310..804：f310 标题、f311–312 黑、f313–314 菜单文本无游标、f315–351 菜单+游标、
+               f352–360 黑、f361 半写（冻结例外）、f362–501 房间、f502 首 Samus（偶数帧）、f803 首 Game/HUD；
+               f805+ 为既有 Skree 移动相位差（范围外）
   intro-tas    TAS 路线（movies/lordtom-metroid-100p.inputlog，含 f1 cmd=01 软复位）；
-               frames 470；严格窗 f19..470（f19..29 黑、f30.. 背景、f167 首 Samus、f468 首引擎）
+               frames 470；严格窗 f19..470（f19 菜单残影/游标例外 A10、f29 半写冻结例外、f30.. 背景、
+               f168 首 Samus（偶数帧）、f469 首 Game/HUD）
 
 用法
 ----
@@ -71,10 +74,10 @@ CASES: dict[str, dict] = {
                 "kind": "scenario_case",
                 "file": "tools/scenarios/title-none.txt",
                 "start_frame": 1,
-                "end_frame": 320,
+                "end_frame": 539,
             },
         },
-        "surface": (19, 320),
+        "surface": (19, 539),
     },
     "title-start": {
         "scenario": {
