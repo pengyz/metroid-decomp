@@ -1,0 +1,11 @@
+# title-start —— P3 标准路线标题→菜单→开场基线（FCEUX 逐帧调色板索引面 p）
+# 用途：标准开新游戏路线（press 310 START → 游标 START；press 350 START 确认）逐帧画面基线；
+#       覆盖标题（f310–311 黑）、菜单（f312 文本、f314 游标、f350 确认帧带游标）、
+#       进入黑屏（f351–361）、开场（f362 起房间、f501 首 Samus、f601/691/761 调色板档、f801 完成拍）、
+#       首引擎帧（f802）及之后 gameplay 帧（至 f810）。
+# 事件表：press 310 start → tr=27（f310–311 黑）、tr=22 f312 起；press 350 start → 确认。
+name title-start
+frames 810
+snapshot none
+press 310 start
+press 350 start
