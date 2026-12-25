@@ -7,8 +7,12 @@
 //! `BombInit`/`BombCountdown`/`BombExplode` 07:D65E/D670/D691、`CheckBombLaunch` 07:D150、
 //! `CheckMissileToggle` 07:DB17）。旧 `game-core` 仅作参考（用户 m18418）。
 
-use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout};
+use game_data::assets;
+use game_domain::{
+    AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection,
+};
 
+use crate::enemies::visibility::is_object_visible;
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
 const AREA_NUMBER_MASK: u8 = 15;
 const BRINSTAR_AREA: u8 = 0;
@@ -23,7 +27,7 @@ const MOTHER_BRAIN_TILE_START: u16 = 94;
 const MOTHER_BRAIN_TILE_END: u16 = 113;
 
 use crate::projectile::{
-    is_blast_tile, is_on_screen, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
+    is_blast_tile, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
     BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, SCREEN_HEIGHT,
     WALKABLE_TILE_MIN, WAVE_SLOT_ONE_START_STEP,
 };
@@ -64,6 +68,61 @@ impl DoorHit {
     }
 }
 
+
+/// 投射物更新的房间/滚动上下文。
+///
+/// 对应旧 `UpdateBullet`/`UpdateBullet_Move`/`ObjDrawFrame` 用到的：
+/// - `RoomRAMA` 两页布局（`Objects.0.hi` 选页，`MakeRoomRAMPtr 07:E96A`）；
+/// - `ApplySpeedToPosition 07:FD8F` 的 `ScrollDir & 2`（横滚/竖滚）；
+/// - `IsObjectVisible 07:DFDF` 的 `ScrollX`/`ScrollY`/`PPUCTRL_ZP`。
+#[derive(Debug, Clone, Copy)]
+pub struct ProjectileContext<'a> {
+    /// 活动页布局（`RoomState::layout`）。
+    pub layout: &'a RoomLayout,
+    /// 另一页布局（用于跨名表页的弹体取瓦，`Objects.0.hi` 选页）。
+    pub other_layout: Option<&'a RoomLayout>,
+    /// 活动页（`RoomState::active_page`）。
+    pub active_page: u8,
+    /// 本 tick 绘制滚动 X（`ScrollX`）。
+    pub scroll_x: u8,
+    /// 本 tick 绘制滚动 Y（`ScrollY`）。
+    pub scroll_y: u8,
+    /// 显示页（`PPUCTRL_ZP` 位 0）。
+    pub display_page: u8,
+    /// 滚动方向（`ScrollDir`：横滚为 Left/Right，竖滚为 Up/Down）。
+    pub scroll_direction: ScrollDirection,
+}
+
+impl<'a> ProjectileContext<'a> {
+    /// 单页固定屏上下文（测试/旧调用兼容）。
+    #[must_use]
+    pub fn single_page(layout: &'a RoomLayout) -> Self {
+        Self {
+            layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            scroll_direction: ScrollDirection::Right,
+        }
+    }
+
+    /// 按 `Objects.0.hi` 取布局：与活动页同页则 `layout`，异页则 `other_layout`
+    /// （无另一页时退回 `layout`）。
+    fn layout_for(&self, page: u8) -> &RoomLayout {
+        if page & 1 == self.active_page & 1 {
+            self.layout
+        } else {
+            self.other_layout.unwrap_or(self.layout)
+        }
+    }
+
+    /// 旧 `ScrollDir & 2 != 0`：横向滚动房间。
+    fn horizontal(&self) -> bool {
+        self.scroll_direction.code() & 2 != 0
+    }
+}
 
 /// Tourian 实瓦命中类别（`$98` 玻璃 / `$90-$97` Zebetite / `$5E-$71` MotherBrain）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,7 +185,7 @@ impl WeaponSystem {
 
     /// 推进一帧所有投射物（默认 Brinstar 可炸瓦语义；旧调用兼容）。
     pub fn update_projectiles(&mut self, layout: &RoomLayout) {
-        self.update_projectiles_for_area(layout, 0);
+        self.update_projectiles_with_context(ProjectileContext::single_page(layout), 0);
     }
 
     /// 取走本帧累积的玩法音效请求。
@@ -136,13 +195,18 @@ impl WeaponSystem {
 
     /// 推进一帧所有投射物（按区域区分可炸瓦/Tourian 实瓦规则：区域 3 为 Tourian）。
     pub fn update_projectiles_for_area(&mut self, layout: &RoomLayout, area: u8) {
+        self.update_projectiles_with_context(ProjectileContext::single_page(layout), area);
+    }
+
+    /// 推进一帧所有投射物（带名表页/滚动上下文；`Sim` 每 tick 调用）。
+    pub fn update_projectiles_with_context(&mut self, context: ProjectileContext<'_>, area: u8) {
         self.frame_count = self.frame_count.wrapping_add(1);
         self.door_hits.clear();
         self.tourian_hits.clear();
         self.pending_sfx.clear();
         for slot in 0..PROJECTILE_SLOTS {
             let mut projectile = self.projectiles[slot];
-            self.update_one(&mut projectile, layout, area);
+            self.update_one(&mut projectile, &context, area);
             self.projectiles[slot] = projectile;
         }
     }
@@ -167,6 +231,13 @@ impl WeaponSystem {
         }
 
         let mut projectile = Projectile::empty();
+        // 新弹在生成 tick 不绘制：旧 `UpdateWorld 07:CB29` 先跑
+        // `UpdateSamusProjectiles 07:D4BF`（更新 + 画 OAM）再跑 `UpdateSamus 07:CC0D`
+        // （此处才 `FireSamusProjectile` 建槽）；新槽的 `animFrame` 要到下一 tick 的
+        // `UpdateObjAnim 07:DC8F` 才写入真实帧号。0xFF 让场景投影跳过本 tick 的弹精灵。
+        projectile.anim_frame = 255;
+        // 旧 `FireSamusProjectileForwards/Upwards` 初始化后都 `lda #$01; sta Objects.0.onScreen,y`。
+        projectile.on_screen = true;
         projectile.state = ProjectileState::NormalBeam;
         projectile.facing = request.facing;
         projectile.upward = matches!(request.direction, FireDirection::Upwards);
@@ -228,8 +299,16 @@ impl WeaponSystem {
                 (x, y)
             }
         };
+        // 页位（旧 `Objects.0.hi`）：Samus 页位 + 起点偏移的横向进位（`ApplySpeedToPosition`
+        // 的 X 进位：越 256/负借位都翻转 `Temp0B_PositionHi`）；低字节回绕进 `0..256`。
+        let raw_x = request.origin.x + offset_x;
+        let mut page = player.name_table_page();
+        if !(0..256).contains(&raw_x) {
+            page ^= 1;
+        }
+        projectile.name_table_page = page;
         projectile.position = Position {
-            x: request.origin.x + offset_x,
+            x: raw_x.rem_euclid(256),
             y: request.origin.y + offset_y,
         };
 
@@ -249,6 +328,18 @@ impl WeaponSystem {
             }
         }
 
+        // 旧 `InitBullet` + `SetBulletAnim`（07:D16B/07:D35E）：常规/冰弹=RegularBullet(27)、
+        // 波束=WaveBeam(125)、导弹=右/左/上（141/139/143）。
+        let anim = match projectile.state {
+            ProjectileState::WaveBeam => 125,
+            ProjectileState::Missile => match (projectile.upward, projectile.facing) {
+                (true, _) => 143,
+                (false, Facing::Right) => 141,
+                (false, Facing::Left) => 139,
+            },
+            _ => 27,
+        };
+        projectile.set_animation(anim);
         events.push(PlayerEvent::Shot);
         match projectile.state {
             ProjectileState::NormalBeam | ProjectileState::WaveBeam | ProjectileState::IceBeam => {
@@ -275,13 +366,21 @@ impl WeaponSystem {
             return;
         };
         let mut projectile = Projectile::empty();
+        // 同 `fire`：炸弹在 `UpdateSamus` 生成，本 tick 的 `UpdateSamusProjectiles`
+        // 已经跑完，故生成 tick 不画（旧 07:CB29 调用序）。
+        projectile.anim_frame = 255;
+        projectile.on_screen = true;
         projectile.state = ProjectileState::BombPlaced;
         projectile.position = Position {
             x: request.origin.x,
             y: request.origin.y + 4,
         };
+        // 炸弹页位 = Samus 页位（旧 `CheckBombLaunch` 抄 `hi`）。
+        projectile.name_table_page = player.name_table_page();
         projectile.facing = player.facing;
         projectile.die_delay = BOMB_DIE_DELAY;
+        // 旧 `BombInit`：`InitObjectXSlotAnimIndex(ObjAnim_BombTick=127)`。
+        projectile.set_animation(127);
         events.push(PlayerEvent::Shot);
         events.push(PlayerEvent::BombPlaced);
         self.projectiles[slot] = projectile;
@@ -311,13 +410,13 @@ impl WeaponSystem {
 
     // ---- 内部更新 ----
 
-    fn update_one(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
+    fn update_one(&mut self, projectile: &mut Projectile, context: &ProjectileContext<'_>, area: u8) {
         match projectile.state {
             ProjectileState::Empty => {}
             ProjectileState::NormalBeam | ProjectileState::IceBeam | ProjectileState::Missile => {
-                self.update_straight(projectile, layout, area);
+                self.update_straight(projectile, context, area);
             }
-            ProjectileState::WaveBeam => self.update_wave(projectile, layout, area),
+            ProjectileState::WaveBeam => self.update_wave(projectile, context, area),
             ProjectileState::Exploding => projectile.update_exploding(),
             ProjectileState::BombPlaced => {
                 // BombInit：引信 0x18、进入 BombCountdown。
@@ -325,7 +424,35 @@ impl WeaponSystem {
                 projectile.die_delay = BOMB_DIE_DELAY;
             }
             ProjectileState::BombCountdown => self.update_bomb_countdown(projectile),
-            ProjectileState::BombExplode => self.update_bomb_explode(projectile, layout, area),
+            ProjectileState::BombExplode => self.update_bomb_explode(
+                projectile,
+                context.layout_for(projectile.name_table_page),
+                area,
+            ),
+        }
+        // 旧 `DrawBullet` → `AnimDrawObject(1)`；`DrawBomb` → `AnimDrawObject(3)`。
+        match projectile.state {
+            ProjectileState::Empty => {}
+            ProjectileState::BombPlaced
+            | ProjectileState::BombCountdown
+            | ProjectileState::BombExplode => projectile.update_animation(3),
+            _ => projectile.update_animation(1),
+        }
+        if projectile.state != ProjectileState::Empty {
+            // 旧 `ObjDrawFrame 07:DE4A`：`animFrame == FrameNone` 走 `ClearObjectCntrl`，不更新
+            // `onScreen`；其余从帧流第 3 字节取 `radiusX` 后 `IsObjectVisible 07:DFDF`。
+            if let Some(radius_x) = assets::obj_frame_radius_x(projectile.anim_frame) {
+                projectile.on_screen = is_object_visible(
+                    (projectile.position.x & 255) as u8,
+                    (projectile.position.y & 255) as u8,
+                    radius_x,
+                    projectile.name_table_page,
+                    context.display_page,
+                    context.scroll_direction,
+                    context.scroll_x,
+                    context.scroll_y,
+                );
+            }
         }
     }
 
@@ -355,22 +482,25 @@ impl WeaponSystem {
         }
     }
 
-    fn update_straight(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
+    fn update_straight(&mut self, projectile: &mut Projectile, context: &ProjectileContext<'_>, area: u8) {
         if projectile.pending_enemy_hit {
             projectile.pending_enemy_hit = false;
             projectile.enter_exploding();
         }
-        if !is_on_screen(projectile.position) {
+        // 旧 `UpdateBullet_DeleteIfOffScreen 07:D5FC`：读上一 tick `ObjDrawFrame` 写入的
+        // `onScreen` 位，0 则清槽（跨名表页后若落到不可见窗口，下一 tick 清）。
+        if !projectile.on_screen {
             projectile.clear();
             return;
         }
+        let layout = context.layout_for(projectile.name_table_page);
         let Some(tile) = tile_at(projectile.position, layout) else {
             projectile.clear();
             return;
         };
         if tile >= WALKABLE_TILE_MIN {
             // 空气/可通行：CollisionWithBG 直接 Move；失败（越界）清槽。
-            if !move_projectile(projectile) {
+            if !move_projectile(projectile, context.horizontal()) {
                 projectile.clear();
                 return;
             }
@@ -403,15 +533,16 @@ impl WeaponSystem {
         projectile.enter_exploding();
     }
 
-    fn update_wave(&mut self, projectile: &mut Projectile, layout: &RoomLayout, area: u8) {
+    fn update_wave(&mut self, projectile: &mut Projectile, context: &ProjectileContext<'_>, area: u8) {
         if projectile.pending_enemy_hit {
             projectile.pending_enemy_hit = false;
             projectile.enter_exploding();
         }
-        if !is_on_screen(projectile.position) {
+        if !projectile.on_screen {
             projectile.clear();
             return;
         }
+        let layout = context.layout_for(projectile.name_table_page);
         let Some(tile) = tile_at(projectile.position, layout) else {
             projectile.clear();
             return;
@@ -437,7 +568,7 @@ impl WeaponSystem {
         if tile < WALKABLE_TILE_MIN && Self::is_area_blast_tile(tile, area) {
             self.record_blast_at(projectile.position, layout);
         }
-        if !move_projectile(projectile) {
+        if !move_projectile(projectile, context.horizontal()) {
             projectile.clear();
             return;
         }
@@ -452,6 +583,8 @@ impl WeaponSystem {
             }
             if projectile.die_delay == 0 {
                 projectile.state = ProjectileState::BombExplode;
+                // 旧 `BombCountdown`：`InitObjectXSlotAnimIndex(ObjAnim_BombExplode=130)`。
+                projectile.set_animation(130);
                 self.pending_sfx.push(game_domain::sound::SfxId::BombExplode);
             }
         }
@@ -490,7 +623,7 @@ impl WeaponSystem {
             return;
         };
         if Self::is_area_blast_tile(cell.tile.tile, area) {
-            self.record_destroyed(target_column, target_row);
+            self.record_blast_metatile(target_column, target_row);
         }
     }
 
@@ -502,8 +635,21 @@ impl WeaponSystem {
             return;
         };
         if is_blast_tile(cell.tile.tile) {
-            self.record_destroyed(column, row);
+            self.record_blast_metatile(column, row);
         }
+    }
+
+    /// 旧 `IsBlastTile 07:E9BE`：命中的房间 RAM 指针先 `and #$DE` 对齐到 2×2 大瓦
+    /// 左上角（清列 bit0、清行 bit0），随后 `TileBlasts`/`DrawTileBlast 07:FEDC` 按
+    /// `VRAMString` 整块写 2×2 大瓦（`prg1_brinstar.asm:961` 等）。因此一次破坏会
+    /// 记录整个 2×2 大瓦的四个房间瓦格，而非仅命中格。
+    fn record_blast_metatile(&mut self, column: u16, row: u16) {
+        let left = column & !1;
+        let top = row & !1;
+        self.record_destroyed(left, top);
+        self.record_destroyed(left | 1, top);
+        self.record_destroyed(left, top | 1);
+        self.record_destroyed(left | 1, top | 1);
     }
 
     fn record_destroyed(&mut self, column: u16, row: u16) {
@@ -531,17 +677,37 @@ impl WeaponSystem {
 
 /// 新位置叠加速度整数部（像素/tick）。
 ///
-/// ROM `ApplySpeedToPosition`（`07:FD8F`）：横向滚动房间（S1 固定房间）中 X 越过 256 或
-/// `<0` 不是失败，而是切换名表页继续飞行；对象本 tick 仍存活，绘制得到 `onScreen=0`，
-/// `UpdateBullet_DeleteIfOffScreen`（`07:D5FC`）在**下一 tick 顶部**清槽。Y 越出 `0..240`
-/// 在本房间才直接失败（调用方清槽）。
-fn move_projectile(projectile: &mut Projectile) -> bool {
+/// ROM `ApplySpeedToPosition 07:FD8F`：
+/// - 横向滚动房间（`ScrollDir & 2 != 0`）：X 越过 256 或 `<0` 不是失败，而是名表页
+///   `hi` 进/借位（`inc Temp0B_PositionHi`，即 `name_table_page ^= 1`）并回绕继续飞；
+///   Y 越出 `0..240` 失败（调用方清槽）。
+/// - 竖向滚动房间：X 越界失败；Y 越出 `0..240` 时 `hi` 进/借位并回绕（`adc/sbc #$0F`
+///   等价于 `mod 240`）。
+///
+/// 跨页后本 tick 仍存活：`ObjDrawFrame` 用新页/新滚动重算 `on_screen`，
+/// `UpdateBullet_DeleteIfOffScreen 07:D5FC` 在**下一 tick 顶部**按该位清槽。
+fn move_projectile(projectile: &mut Projectile, horizontal: bool) -> bool {
+    let next_x = projectile.position.x + projectile.velocity_x.int_part();
     let next_y = projectile.position.y + projectile.velocity_y.int_part();
-    if !(0..SCREEN_HEIGHT).contains(&next_y) {
+    if horizontal {
+        if !(0..SCREEN_HEIGHT).contains(&next_y) {
+            return false;
+        }
+        if !(0..crate::projectile::SCREEN_WIDTH).contains(&next_x) {
+            projectile.name_table_page ^= 1;
+        }
+        projectile.position.x = next_x.rem_euclid(crate::projectile::SCREEN_WIDTH);
+        projectile.position.y = next_y;
+        return true;
+    }
+    if !(0..crate::projectile::SCREEN_WIDTH).contains(&next_x) {
         return false;
     }
-    projectile.position.x += projectile.velocity_x.int_part();
-    projectile.position.y = next_y;
+    if !(0..SCREEN_HEIGHT).contains(&next_y) {
+        projectile.name_table_page ^= 1;
+    }
+    projectile.position.x = next_x;
+    projectile.position.y = next_y.rem_euclid(SCREEN_HEIGHT);
     true
 }
 
@@ -921,6 +1087,40 @@ mod tests {
     }
 
     #[test]
+    fn newly_spawned_projectile_is_not_drawn_until_next_tick_animation_update() {
+        // 旧 `UpdateWorld 07:CB29`：`UpdateSamusProjectiles 07:D4BF` 先跑（更新 + 画 OAM），
+        // `UpdateSamus 07:CC0D` 后跑（此处 `FireSamusProjectile 07:D1EE` 才建槽）；
+        // 新槽的 `animFrame` 在生成 tick 没写，下一 tick `UpdateObjAnim 07:DC8F` 才写。
+        // 场景投影因此必须跳过生成 tick 的弹精灵（anim_frame=0xFF 与敌方 0xFF 哨兵同义）。
+        let (mut weapons, mut player) = empty_weapons();
+        let mut events = Vec::new();
+        let layout = room_with_blasts(&[]);
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        assert_eq!(weapons.projectiles[0].anim_frame, 255);
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].anim_frame, 40);
+
+        // 炸弹同理：`place_bomb` 在 UpdateSamus 侧生成，生成 tick 不画。
+        let (mut weapons, mut player) = empty_weapons();
+        let mut events = Vec::new();
+        weapons.place_bomb(
+            PlaceBombRequest {
+                origin: Position { x: 100, y: 160 },
+            },
+            &mut player,
+            &mut events,
+        );
+        assert_eq!(weapons.projectiles[0].anim_frame, 255);
+        weapons.update_projectiles(&layout);
+        // ObjAnim_BombTick=127 → 资产表 frame 78，下一 tick 首帧动画。
+        assert_eq!(weapons.projectiles[0].anim_frame, 78);
+    }
+
+    #[test]
     fn straight_beam_survives_horizontal_offscreen_one_tick_and_clears_next() {
         let (mut weapons, mut player) = empty_weapons();
         player.abilities = AbilitySet::empty().with(AbilitySet::LONG_BEAM);
@@ -933,11 +1133,14 @@ mod tests {
         );
         let layout = room_with_blasts(&[]);
         assert_eq!(weapons.projectiles[0].position.x, 252);
-        // 本 tick 可见并移动出右边界（x=256）；ROM 07:FD8F 横向滚动房不判越界失败。
+        assert_eq!(weapons.projectiles[0].name_table_page, 0);
+        // 本 tick 可见并跨过右边界：ROM 07:FD8F 横向滚动房回绕低字节并翻转名表页。
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam);
-        assert_eq!(weapons.projectiles[0].position.x, 256);
-        // 下一 tick 顶部 DeleteIfOffScreen 才清槽（ROM 07:D5FC 读 been-on-screen）。
+        assert_eq!(weapons.projectiles[0].position.x, 0);
+        assert_eq!(weapons.projectiles[0].name_table_page, 1);
+        // 回绕后落在另一页（与 display_page 不同且 carry=1）→ onScreen=0；
+        // 下一 tick 顶部 DeleteIfOffScreen 才清槽（ROM 07:D5FC）。
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
     }
@@ -957,6 +1160,74 @@ mod tests {
         weapons.projectiles[0].velocity_y = Fixed::from_int(-4);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn horizontal_room_wraps_bullet_across_left_edge_and_flips_page() {
+        let layout = room_with_blasts(&[]);
+        let mut weapons = WeaponSystem::new();
+        let mut beam = Projectile::empty();
+        beam.state = ProjectileState::NormalBeam;
+        beam.position = Position { x: 0, y: 128 };
+        beam.velocity_x = Fixed::from_int(-4);
+        beam.die_delay = BEAM_DIE_DELAY;
+        beam.on_screen = true;
+        weapons.projectiles[0] = beam;
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam);
+        assert_eq!(weapons.projectiles[0].position.x, 252);
+        assert_eq!(weapons.projectiles[0].name_table_page, 1);
+    }
+
+    #[test]
+    fn horizontal_room_clears_bullet_when_y_goes_out_of_bounds() {
+        let layout = room_with_blasts(&[]);
+        let mut weapons = WeaponSystem::new();
+        let mut beam = Projectile::empty();
+        beam.state = ProjectileState::NormalBeam;
+        beam.position = Position { x: 128, y: 236 };
+        beam.velocity_y = Fixed::from_int(4);
+        beam.die_delay = BEAM_DIE_DELAY;
+        beam.on_screen = true;
+        weapons.projectiles[0] = beam;
+        weapons.update_projectiles(&layout);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn vertical_room_clears_bullet_on_x_escape_and_wraps_y_with_page_flip() {
+        let layout = room_with_blasts(&[]);
+        let context = ProjectileContext {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            scroll_direction: ScrollDirection::Down,
+        };
+        let mut weapons = WeaponSystem::new();
+        let mut horizontal = Projectile::empty();
+        horizontal.state = ProjectileState::NormalBeam;
+        horizontal.position = Position { x: 252, y: 128 };
+        horizontal.velocity_x = Fixed::from_int(4);
+        horizontal.die_delay = BEAM_DIE_DELAY;
+        horizontal.on_screen = true;
+        weapons.projectiles[0] = horizontal;
+        weapons.update_projectiles_with_context(context, 0);
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+
+        let mut falling = Projectile::empty();
+        falling.state = ProjectileState::NormalBeam;
+        falling.position = Position { x: 128, y: 236 };
+        falling.velocity_y = Fixed::from_int(4);
+        falling.die_delay = BEAM_DIE_DELAY;
+        falling.on_screen = true;
+        weapons.projectiles[1] = falling;
+        weapons.update_projectiles_with_context(context, 0);
+        assert_eq!(weapons.projectiles[1].state, ProjectileState::NormalBeam);
+        assert_eq!(weapons.projectiles[1].position.y, 0);
+        assert_eq!(weapons.projectiles[1].name_table_page, 1);
     }
 
     #[test]
@@ -1166,11 +1437,14 @@ mod tests {
             &mut player,
             &mut events,
         );
-        // 起点 (136,170) 格 (17,21) 可炸 → 记录并爆炸，不移动。
+        // 起点 (136,170) 格 (17,21) 可炸 → 对齐 2×2 大瓦并爆炸，不移动。
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         assert_eq!(weapons.projectiles[0].position, Position { x: 136, y: 170 });
-        assert_eq!(weapons.destroyed_tiles, vec![(17, 21)]);
+        assert_eq!(
+            weapons.destroyed_tiles,
+            vec![(16, 20), (17, 20), (16, 21), (17, 21)]
+        );
     }
 
     #[test]
@@ -1210,7 +1484,10 @@ mod tests {
         weapons.update_projectiles(&layout); // 136→140
         weapons.update_projectiles(&layout); // 140→144
         weapons.update_projectiles(&layout); // 检查点 col18 可炸 → 炸瓦 + Exploding 不移动
-        assert_eq!(weapons.destroyed_tiles, vec![(18, 21)]);
+        assert_eq!(
+            weapons.destroyed_tiles,
+            vec![(18, 20), (19, 20), (18, 21), (19, 21)]
+        );
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         assert_eq!(weapons.projectiles[0].position.x, 144);
     }
@@ -1329,13 +1606,34 @@ mod tests {
             assert_eq!(weapons.projectiles[0].die_delay, phase);
             assert_eq!(
                 weapons.destroyed_tiles.len(),
-                usize::from(phase),
+                usize::from(phase) * 4,
                 "phase {phase}"
             );
         }
         assert_eq!(
             weapons.destroyed_tiles,
-            vec![(12, 23), (12, 21), (12, 25), (10, 23), (14, 23)]
+            vec![
+                (12, 22),
+                (13, 22),
+                (12, 23),
+                (13, 23),
+                (12, 20),
+                (13, 20),
+                (12, 21),
+                (13, 21),
+                (12, 24),
+                (13, 24),
+                (12, 25),
+                (13, 25),
+                (10, 22),
+                (11, 22),
+                (10, 23),
+                (11, 23),
+                (14, 22),
+                (15, 22),
+                (14, 23),
+                (15, 23),
+            ]
         );
         // tick 6..=21：槽仍为 BombExplode，不再产生炸瓦。
         for tick in 6..=21u8 {
@@ -1352,7 +1650,28 @@ mod tests {
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
         assert_eq!(
             weapons.destroyed_tiles,
-            vec![(12, 23), (12, 21), (12, 25), (10, 23), (14, 23)]
+            vec![
+                (12, 22),
+                (13, 22),
+                (12, 23),
+                (13, 23),
+                (12, 20),
+                (13, 20),
+                (12, 21),
+                (13, 21),
+                (12, 24),
+                (13, 24),
+                (12, 25),
+                (13, 25),
+                (10, 22),
+                (11, 22),
+                (10, 23),
+                (11, 23),
+                (14, 22),
+                (15, 22),
+                (14, 23),
+                (15, 23),
+            ]
         );
     }
 
@@ -1380,7 +1699,23 @@ mod tests {
         for _ in 0..6 {
             weapons.update_projectiles(&layout);
         }
-        assert_eq!(weapons.destroyed_tiles, vec![(0, 0), (0, 2), (2, 0)]);
+        assert_eq!(
+            weapons.destroyed_tiles,
+            vec![
+                (0, 0),
+                (1, 0),
+                (0, 1),
+                (1, 1),
+                (0, 2),
+                (1, 2),
+                (0, 3),
+                (1, 3),
+                (2, 0),
+                (3, 0),
+                (2, 1),
+                (3, 1),
+            ]
+        );
     }
 
     #[test]
@@ -1405,7 +1740,10 @@ mod tests {
         bomb.position = Position { x: 136, y: 170 };
         weapons.projectiles[0] = bomb;
         weapons.update_projectiles(&all_tiles_room(151));
-        assert_eq!(weapons.destroyed_tiles, vec![(17, 21)]);
+        assert_eq!(
+            weapons.destroyed_tiles,
+            vec![(16, 20), (17, 20), (16, 21), (17, 21)]
+        );
     }
 
     #[test]
@@ -1529,6 +1867,7 @@ mod tests {
         let mut missile = Projectile::empty();
         missile.state = ProjectileState::Missile;
         missile.position = Position { x: 100, y: 96 };
+        missile.on_screen = true;
         weapons.projectiles[0] = missile;
         weapons.update_projectiles_for_area(&layout, 3);
         let hits = weapons.tourian_hits;
@@ -1557,10 +1896,12 @@ mod tests {
         let mut beam = Projectile::empty();
         beam.state = ProjectileState::NormalBeam;
         beam.position = Position { x: 100, y: 96 };
+        beam.on_screen = true;
         weapons.projectiles[0] = beam;
         let mut missile = Projectile::empty();
         missile.state = ProjectileState::Missile;
         missile.position = Position { x: 116, y: 96 };
+        missile.on_screen = true;
         weapons.projectiles[1] = missile;
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.door_hits.len(), 2);

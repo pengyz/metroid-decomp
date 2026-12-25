@@ -591,18 +591,44 @@ impl NesRenderer {
                 }
             }
         }
+        // NES OAM 优先级：编号更低的精灵在前，先占不透明像素的精灵胜出
+        // （低编号精灵即使 `priority=false` 被背景挡住，后面的精灵也不透出来）。
+        let mut sprite_claimed = vec![false; (WIDTH * HEIGHT) as usize];
         for (i, sprite) in scene.sprites.iter().enumerate() {
             if sprite.tile & SMALL_SPRITE_FLAG != 0 {
                 let mut small = *sprite;
                 small.tile &= !SMALL_SPRITE_FLAG;
-                draw_sprite_small(self, painter, &bg_opaque, &small, &allowed[i]);
+                draw_sprite_small(
+                    self,
+                    painter,
+                    &bg_opaque,
+                    &mut sprite_claimed,
+                    &small,
+                    &allowed[i],
+                );
             } else {
-                draw_sprite(self, painter, &bg_opaque, sprite, offset_x, offset_y, &allowed[i]);
+                draw_sprite(
+                    self,
+                    painter,
+                    &bg_opaque,
+                    &mut sprite_claimed,
+                    sprite,
+                    offset_x,
+                    offset_y,
+                    &allowed[i],
+                );
             }
         }
         // 4) 可选 8×8 小精灵叠加（HUD：生命/导弹/逃生/能量罐等）。
         for (j, sprite) in small_sprites.iter().enumerate() {
-            draw_sprite_small(self, painter, &bg_opaque, sprite, &allowed[scene.sprites.len() + j]);
+            draw_sprite_small(
+                self,
+                painter,
+                &bg_opaque,
+                &mut sprite_claimed,
+                sprite,
+                &allowed[scene.sprites.len() + j],
+            );
         }
     }
 }
@@ -615,6 +641,7 @@ fn draw_sprite(
     renderer: &NesRenderer,
     painter: &mut dyn SurfacePainter,
     bg_opaque: &[bool],
+    claimed: &mut [bool],
     sprite: &Sprite,
     offset_x: i32,
     offset_y: i32,
@@ -640,7 +667,12 @@ fn draw_sprite(
             }
             let xi = x as usize;
             let yi = y as usize;
-            if !sprite.priority && bg_opaque[yi * WIDTH as usize + xi] {
+            let idx = yi * WIDTH as usize + xi;
+            if claimed[idx] {
+                continue;
+            }
+            claimed[idx] = true;
+            if !sprite.priority && bg_opaque[idx] {
                 continue;
             }
             painter.sprite(xi, yi, group, pix);
@@ -652,6 +684,7 @@ fn draw_sprite_small(
     renderer: &NesRenderer,
     painter: &mut dyn SurfacePainter,
     bg_opaque: &[bool],
+    claimed: &mut [bool],
     sprite: &Sprite,
     allowed: &[bool; 8],
 ) {
@@ -675,7 +708,12 @@ fn draw_sprite_small(
             }
             let xi = x as usize;
             let yi = y as usize;
-            if !sprite.priority && bg_opaque[yi * WIDTH as usize + xi] {
+            let idx = yi * WIDTH as usize + xi;
+            if claimed[idx] {
+                continue;
+            }
+            claimed[idx] = true;
+            if !sprite.priority && bg_opaque[idx] {
                 continue;
             }
             painter.sprite(xi, yi, group, pix);
@@ -892,6 +930,42 @@ mod tests {
         scene.sprites[0].priority = true;
         let f = r.render(&scene);
         assert_eq!(pixel(&f, 0, 0), NES_PALETTE[0x20]);
+    }
+
+    #[test]
+    fn lower_oam_sprite_behind_background_still_blocks_later_sprite() {
+        let r = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        scene.palette_sprite[1][1] = palette_of(NES_PALETTE[0x21]);
+        scene.background.cells[0] = TileRef {
+            tile: 0,
+            palette: 0,
+        };
+        // tile 1 像素在 (7,0)；sprite.x=-7 → 屏幕像素 (0,0)，与背景不透明像素重合。
+        let lower = Sprite {
+            x: -7,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: false,
+        };
+        let upper = Sprite {
+            palette: 1,
+            priority: true,
+            ..lower
+        };
+        scene.sprites = vec![lower, upper];
+        // NES PPU：低 OAM 编号精灵先占像素；被背景挡住也不让后面的精灵透出。
+        let f = r.render(&scene);
+        assert_eq!(pixel(&f, 0, 0), NES_PALETTE[0x16]);
+        // 对照：只有高编号前景精灵时，它覆盖背景。
+        scene.sprites.remove(0);
+        let f = r.render(&scene);
+        assert_eq!(pixel(&f, 0, 0), NES_PALETTE[0x21]);
     }
 
     #[test]

@@ -432,13 +432,18 @@ impl DoorSystem {
                 None
             }
             2 => {
+                // 旧 UpdateDoor_Closed 未命中时仍走 DrawDoor → AnimDrawObject(A=#6)
+                // → UpdateObjAnim 07:DC8F：关闭动画基值须每 6 帧推进（46→47→48，
+                // 稳定显示 ObjFrame_DoorClosed）。仅当 HP 归零转 phase 3 时该拍不画。
                 if !door.hit {
+                    advance_door_animation(door);
                     return None;
                 }
                 door.hit = false;
                 let remaining = door.hp.saturating_sub(1);
                 door.hp = remaining;
                 if remaining != 0 {
+                    advance_door_animation(door);
                     return None;
                 }
                 door.phase = 3;
@@ -462,7 +467,7 @@ impl DoorSystem {
                     return None;
                 }
                 if door.anim_base < door.anim_reset {
-                    advance_open_animation(door);
+                    advance_door_animation(door);
                     door.hit = false;
                     return None;
                 }
@@ -674,7 +679,7 @@ impl DoorSystem {
 }
 
 /// 旧 `UpdateObjAnim`：延迟计数非 0 时递减并返回；到 0 时重置周期并推进一帧基值。
-fn advance_open_animation(door: &mut DoorRuntime) {
+fn advance_door_animation(door: &mut DoorRuntime) {
     if door.anim_delay != 0 {
         door.anim_delay -= 1;
         if door.anim_delay != 0 {
@@ -955,6 +960,46 @@ mod tests {
         assert_eq!(system.doors()[0].hp, 1);
         for row in 10..16u16 {
             assert_eq!(tile_at(&room.layout, 2, row), Some(78));
+        }
+    }
+
+    #[test]
+    fn closed_door_animation_advances_to_door_closed_frame() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Left,
+                kind: DoorKind::Blue,
+            }],
+            0,
+            12,
+            7,
+        );
+        system.update_all(&mut room, 128, 0, 0);
+        assert_eq!(system.pages[0][0].phase, 2);
+        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
+        // 刚载入的关闭门稳定停在 reset（data[48] = ObjFrame_DoorClosed 49）。
+        for frame in 1..=20u32 {
+            system.update_all(&mut room, 128, 0, frame);
+            assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
+        }
+        // close_door 语义：从 ANIM_CLOSED_BASE(46) 重播开合帧 → 关帧。
+        let mut door = system.pages[0][0].clone();
+        close_door(&mut door, &mut room);
+        system.pages[0][0] = door;
+        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE);
+        system.update_all(&mut room, 128, 0, 21);
+        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE + 1);
+        assert_eq!(system.pages[0][0].anim_delay, 6);
+        for frame in 22..=26u32 {
+            system.update_all(&mut room, 128, 0, frame);
+        }
+        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE + 1);
+        system.update_all(&mut room, 128, 0, 27);
+        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
+        for frame in 28..=60u32 {
+            system.update_all(&mut room, 128, 0, frame);
+            assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
         }
     }
 

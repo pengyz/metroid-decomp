@@ -8,8 +8,8 @@ use game_data::assets::{
     OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, EnemyView, Facing, Scene, SceneProjection, SceneView, ScreenView,
-    Sprite, TileGrid, TileRef,
+    DoorKind, DoorSide, DoorView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
+    ScreenView, Sprite, TileGrid, TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -26,6 +26,48 @@ fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
     let lo = *data.get(off)?;
     let hi = *data.get(off + 1)?;
     Some(u16::from(lo) | (u16::from(hi) << 8))
+}
+
+/// 旧 `ExplodeIndexTbl 07:E049`：爆炸动画 Y 位移组偏移（Top/Middle/Bottom）。
+const EXPLODE_INDEX_TABLE: [u8; 3] = [0, 24, 48];
+/// 旧 `ExplodePlacementTbl 07:E04C`：爆炸动画 Y 位移表
+/// （Top/Middle/Bottom 各 24 字节；索引 = 组偏移 + `ObjectCounter` − 1）。
+const EXPLODE_PLACEMENT_TABLE: [u8; 72] = [
+    0xFC, 0xF8, 0xF4, 0xF0, 0xEE, 0xEC, 0xEA, 0xE8, 0xE7, 0xE6, 0xE6, 0xE5, 0xE5, 0xE4, 0xE4, 0xE3,
+    0xE5, 0xE7, 0xE9, 0xEB, 0xEF, 0xF3, 0xF7, 0xFB, 0xFE, 0xFC, 0xFA, 0xF8, 0xF6, 0xF4, 0xF2, 0xF0,
+    0xEE, 0xED, 0xEB, 0xEA, 0xE9, 0xE8, 0xE7, 0xE6, 0xE6, 0xE6, 0xE6, 0xE6, 0xE8, 0xEA, 0xEC, 0xEE,
+    0xFE, 0xFC, 0xFA, 0xF8, 0xF7, 0xF6, 0xF5, 0xF4, 0xF3, 0xF2, 0xF1, 0xF1, 0xF0, 0xF0, 0xEF, 0xEF,
+    0xEF, 0xEF, 0xEF, 0xEF, 0xF0, 0xF0, 0xF1, 0xF2,
+];
+
+/// 旧 `ExplodeYDisplace 07:DF7B` / `ExplodeXDisplace 07:DFB8`：place 字节高半字节
+/// 为 0x8 时按 `ObjectCounter` 计算爆炸精灵的位移（含静态 place 偏移与镜像翻转：
+/// 翻转时 `NegativeDisplacement = -(v + 8)`，同 `place_disp`）。
+fn explode_displacement(
+    place: u8,
+    static_displacement: u8,
+    counter: u8,
+    flip_flags: u8,
+    is_y: bool,
+) -> i8 {
+    let value: i32 = if is_y {
+        let group = usize::from((place & 0x0E) >> 1).min(EXPLODE_INDEX_TABLE.len() - 1);
+        let index = usize::from(EXPLODE_INDEX_TABLE[group])
+            + usize::from(counter.saturating_sub(1));
+        i32::from(EXPLODE_PLACEMENT_TABLE[index.min(EXPLODE_PLACEMENT_TABLE.len() - 1)] as i8)
+            + i32::from(static_displacement as i8)
+    } else {
+        let magnitude = i32::from(counter) * 2;
+        let signed = if place & 1 != 0 { magnitude } else { -magnitude };
+        signed + i32::from(static_displacement as i8)
+    };
+    let flip_bit = if is_y { 0x80 } else { 0x40 };
+    let value = if flip_flags & flip_bit != 0 {
+        -(value + 8)
+    } else {
+        value
+    };
+    value as i8
 }
 
 fn frame_sprites(frame_id: usize, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
@@ -49,6 +91,7 @@ fn decode_sprite_stream<F, G>(
     obj_cntrl: Option<u8>,
     screen_x: u8,
     screen_y: u8,
+    explode_counter: Option<u8>,
 ) -> Vec<Sprite>
 where
     F: Fn(u16) -> u8,
@@ -59,6 +102,12 @@ where
     } else {
         ((ctrl >> 4) & 3) | (ctrl & 192) | 32
     };
+    // 旧 `ObjDrawFrame 07:DE4A` place7 特例：`(Temp05_Cntrl & 0x3F) | ExplodeRotationTbl[ObjectCounter & 3]`。
+    if let Some(counter) = explode_counter {
+        if ctrl & 0x0F == 7 {
+            attr = (attr & 0x3F) | crate::oam_impl::EXPLODE_ROTATION[(counter & 3) as usize];
+        }
+    }
     let mirror = if obj_cntrl.is_some_and(|o| o & 16 != 0) {
         64u8
     } else {
@@ -73,12 +122,39 @@ where
     loop {
         let b = frame_byte(frame_i);
         if b < 252 {
-            let dy = crate::present::sprite_placement_delta(place_byte(place_i), flip_flags, true);
-            let dx = crate::present::sprite_placement_delta(
-                place_byte(place_i.wrapping_add(1)),
-                flip_flags,
-                false,
-            );
+            let (dy, dx) = if let Some(counter) = explode_counter.filter(|_| {
+                place_byte(place_i) & 0xF0 == 0x80
+            }) {
+                (
+                    explode_displacement(
+                        place_byte(place_i),
+                        place_byte(place_i.wrapping_add(12)),
+                        counter,
+                        flip_flags,
+                        true,
+                    ),
+                    explode_displacement(
+                        place_byte(place_i.wrapping_add(1)),
+                        place_byte(place_i.wrapping_add(13)),
+                        counter,
+                        flip_flags,
+                        false,
+                    ),
+                )
+            } else {
+                (
+                    crate::present::sprite_placement_delta(
+                        place_byte(place_i),
+                        flip_flags,
+                        true,
+                    ),
+                    crate::present::sprite_placement_delta(
+                        place_byte(place_i.wrapping_add(1)),
+                        flip_flags,
+                        false,
+                    ),
+                )
+            };
             let final_attr = attr ^ mirror;
             out.push(Sprite {
                 x: i32::from(sx.wrapping_add(dx as u8)),
@@ -118,6 +194,16 @@ fn frame_sprites_with_override(
     screen_y: u8,
     obj_cntrl: Option<u8>,
 ) -> Vec<Sprite> {
+    frame_sprites_with_explode(frame_id, screen_x, screen_y, obj_cntrl, None)
+}
+
+fn frame_sprites_with_explode(
+    frame_id: usize,
+    screen_x: u8,
+    screen_y: u8,
+    obj_cntrl: Option<u8>,
+    explode_counter: Option<u8>,
+) -> Vec<Sprite> {
     let data = sprite_data();
     if frame_id >= 252 {
         return Vec::new();
@@ -139,6 +225,7 @@ fn frame_sprites_with_override(
         obj_cntrl,
         screen_x,
         screen_y,
+        explode_counter,
     )
 }
 
@@ -153,41 +240,80 @@ fn enemy_screen_y(y: u8, scroll_y: u8, horizontal: bool, hi: u8, ppuctrl: u8) ->
     sy
 }
 
-fn enemy_visible(enemy: &EnemyView, view: &SceneView) -> bool {
-    let screen_y = enemy.y.wrapping_sub(view.scroll_y);
-    let screen_x = enemy.x.wrapping_sub(view.scroll_x);
-    let same_nt = (enemy.name_table_page ^ view.display_page) & 1 == 0;
-    if view.horizontal {
-        let carry = enemy.x >= view.scroll_x;
+/// 旧 `IsObjectVisible 07:DFDF`：按给定滚动（`ScrollX/ScrollY` 与 `PPUCTRL_ZP` 显示页）
+/// 计算对象的屏幕坐标可见性；`radius_x` 取帧数据第 3 字节（`ObjDrawFrame` 写入
+/// `Objects.0.radiusX`）。异名表分支的边界判定保留旧 bug 语义
+/// （`radius_x + screen_y < 0xF0` 等）。
+fn visible_at(
+    x: u8,
+    y: u8,
+    radius_x: u8,
+    name_table_page: u8,
+    scroll_x: u8,
+    scroll_y: u8,
+    display_page: u8,
+    horizontal: bool,
+) -> bool {
+    let screen_y = y.wrapping_sub(scroll_y);
+    let screen_x = x.wrapping_sub(scroll_x);
+    let same_nt = (name_table_page ^ display_page) & 1 == 0;
+    if horizontal {
+        let carry = x >= scroll_x;
         if !same_nt {
             if carry {
                 return false;
             }
-            return u16::from(enemy.radius_x) + u16::from(screen_x) < 0x100;
+            return u16::from(radius_x) + u16::from(screen_x) < 0x100;
         }
         if !carry {
             return false;
         }
-        return enemy.radius_x < screen_x;
+        return radius_x < screen_x;
     }
-    let carry = enemy.y >= view.scroll_y;
+    let carry = y >= scroll_y;
     if !same_nt {
         if carry {
             return false;
         }
         let sy2 = screen_y.wrapping_sub(16);
-        return enemy.radius_x.wrapping_add(sy2) < 0xF0;
+        return radius_x.wrapping_add(sy2) < 0xF0;
     }
     if !carry {
         return false;
     }
-    enemy.radius_x < screen_y
+    radius_x < screen_y
 }
 
-fn enemy_object_control(enemy: &EnemyView, frame_count: u32) -> Option<u8> {
+/// 旧 `IsObjectVisible 07:DFDF`：敌人/投射物按**绘制滚动**（`draw_scroll_*`，即
+/// `UpdateWorld` 中 `UpdateAllEnemies`/`UpdateSamusProjectiles` 执行时的 `ScrollX/ScrollY`）
+/// 计算屏幕坐标与可见性。
+fn object_visible(x: u8, y: u8, radius_x: u8, name_table_page: u8, view: &SceneView) -> bool {
+    visible_at(
+        x,
+        y,
+        radius_x,
+        name_table_page,
+        view.draw_scroll_x,
+        view.draw_scroll_y,
+        view.draw_display_page,
+        view.horizontal,
+    )
+}
+
+fn enemy_visible(enemy: &EnemyView, view: &SceneView) -> bool {
+    object_visible(
+        enemy.x,
+        enemy.y,
+        enemy.radius_x,
+        enemy.name_table_page,
+        view,
+    )
+}
+
+fn enemy_object_control(enemy: &EnemyView, draw_frame_count: u8) -> Option<u8> {
     match enemy.status {
         6 => Some(0x80 | 0x20),
-        5 => Some(0x80 | 0x20 | (((frame_count & 2) >> 1) as u8)),
+        5 => Some(0x80 | 0x20 | ((draw_frame_count & 2) >> 1)),
         _ if enemy.special_attributes & 0x80 != 0 => Some(0x80 | 0x03 | 0x20),
         _ => None,
     }
@@ -235,16 +361,140 @@ fn enemy_sprites(
         };
         let sy = enemy_screen_y(
             enemy.y,
-            view.scroll_y,
+            view.draw_scroll_y,
             view.horizontal,
             enemy.name_table_page,
+            view.draw_display_page,
+        );
+        let sx = enemy.x.wrapping_sub(view.draw_scroll_x);
+        let obj_cntrl = enemy_object_control(enemy, view.draw_frame_count);
+        for mut sprite in decode_sprite_stream(
+            frame_byte, place_byte, ctrl, obj_cntrl, sx, sy, None,
+        ) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+/// 帧数据里的水平半径（旧 `ObjDrawFrame`: `radiusX = frame[2]`；用于 `IsObjectVisible`）。
+fn frame_radius_x(frame_id: usize) -> Option<u8> {
+    if frame_id >= 252 {
+        return None;
+    }
+    let data = sprite_data();
+    let fptr = read_u16_le(data, usize::from(OBJ_FRAME_PTR_TABLE) + frame_id * 2)?;
+    Some(sprite_blob(fptr.wrapping_add(2)))
+}
+
+/// 玩家投射物精灵（旧 `UpdateSamusProjectiles` → `DrawBullet`/`DrawBomb` →
+/// `AnimDrawObject`/`ObjDrawFrame`）。
+///
+/// 绘制发生在 `UpdateSamus` 的移动/滚屏之前 → 屏幕坐标用绘制滚动（`draw_scroll_*`）。
+/// `Objects.0.hi` 是跨页位（`projectile.name_table_page`）：横滚房 X 跨 0/256 回绕时
+/// 与显示页异页；竖滚房异页时 `IsObjectVisible 07:DFDF`/绘制 Y 会再减 0x10
+/// （见 `enemy_screen_y`）。
+fn projectile_sprites(
+    projectiles: &[game_present::ProjectileView],
+    view: &SceneView,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let mut out = Vec::new();
+    for projectile in projectiles {
+        let frame_id = usize::from(projectile.anim_frame);
+        // 旧 `ObjDrawFrame 07:DE4A` 只对精确的 `_id_FrameNone`（0xF7）跳过不画；
+        // 0xFF 是本实现「新槽尚未经 `UpdateObjAnim 07:DC8F` 写帧」的哨兵
+        // （NES 在该槽生成拍不把它写进 OAM）。
+        if frame_id == 0xF7 || frame_id == 0xFF {
+            continue;
+        }
+        let Some(radius_x) = frame_radius_x(frame_id) else {
+            continue;
+        };
+        let x = projectile.position_x as u8;
+        let y = projectile.position_y as u8;
+        if !object_visible(x, y, radius_x, projectile.name_table_page, view) {
+            continue;
+        }
+        let sx = x.wrapping_sub(view.draw_scroll_x);
+        let sy = enemy_screen_y(
+            y,
+            view.draw_scroll_y,
+            view.horizontal,
+            projectile.name_table_page,
+            view.draw_display_page,
+        );
+        for mut sprite in frame_sprites(frame_id, sx, sy) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+/// 地图上的 PowerUp 道具球精灵（旧 `UpdateAllPowerUps 07:DB37` → `UpdateOnePowerUp
+/// 07:DB42` → `ObjDrawFrame`）。
+///
+/// 绘制发生在 `UpdateWorld` 的 `UpdateSamus`（含移动/滚屏）与 `DisplayHUD` 之后
+/// → 屏幕坐标与可见性用**当前滚动**（`scroll_*`/`display_page`），不是 `draw_scroll_*`。
+/// 帧号 = `(type & 0x0F) | ObjFrame_BombItem(0x50)`；`ObjectCntrl = 0x80 |
+/// ((FrameCount >> 1) & 3)`（每两帧轮换调色板 0..3）；光束类道具把第二个精灵的调色板
+/// 固定为 0（Long/Wave）或 1（Ice）（旧 `SpriteRAM.1.attrib` 改写）。
+/// PowerUp 道具球调色板相位：`UpdateAllPowerUps` 在 `UpdateWorld` 内以 NES
+/// `FrameCount` bit1..2 取色，绘制发生在 `inc FrameCount` 之前，故用
+/// `view.draw_frame_count`。
+fn item_palette(draw_frame_count: u8) -> u8 {
+    (draw_frame_count >> 1) & 3
+}
+
+fn item_sprites(items: &[ItemView], view: &SceneView, fine_x: i32, fine_y: i32) -> Vec<Sprite> {
+    const OBJ_FRAME_BOMB_ITEM: u8 = 0x50;
+    let mut out = Vec::new();
+    for item in items {
+        let frame_id = usize::from(OBJ_FRAME_BOMB_ITEM | (item.kind & 0x0F));
+        let Some(radius_x) = frame_radius_x(frame_id) else {
+            continue;
+        };
+        if !visible_at(
+            item.x,
+            item.y,
+            radius_x,
+            item.name_table_page,
+            view.scroll_x,
+            view.scroll_y,
+            view.display_page,
+            view.horizontal,
+        ) {
+            continue;
+        }
+        let sx = item.x.wrapping_sub(view.scroll_x);
+        let sy = enemy_screen_y(
+            item.y,
+            view.scroll_y,
+            view.horizontal,
+            item.name_table_page,
             view.display_page,
         );
-        let sx = enemy.x.wrapping_sub(view.scroll_x);
-        let obj_cntrl = enemy_object_control(enemy, view.frame_count);
-        for mut sprite in decode_sprite_stream(
-            frame_byte, place_byte, ctrl, obj_cntrl, sx, sy,
-        ) {
+        let palette = item_palette(view.draw_frame_count);
+        let mut sprites = frame_sprites_with_override(frame_id, sx, sy, Some(0x80 | palette));
+        let beam_palette = match item.kind {
+            7 => Some(1u8),     // pu_ICEBEAM
+            2 | 6 => Some(0u8), // pu_LONGBEAM / pu_WAVEBEAM
+            _ => None,
+        };
+        if let Some(beam_palette) = beam_palette {
+            if let Some(second) = sprites.get_mut(1) {
+                second.palette = beam_palette;
+                second.flip_horizontal = false;
+                second.flip_vertical = false;
+                second.priority = true;
+            }
+        }
+        for mut sprite in sprites {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -278,13 +528,31 @@ pub(crate) fn samus_frame_sprites(
     screen_x: u8,
     screen_y: u8,
     mirror: bool,
+    explode_counter: Option<u8>,
 ) -> Vec<Sprite> {
+    // `_id_FrameNone`（0xF7）：旧 `ObjDrawFrame 07:DE4A` 走 `ClearObjectCntrl`，
+    // 受击闪烁（`CheckHealthStatus` 偶帧隐藏）与死亡等路径都用它表示不绘制。
+    if animation_frame == 0xF7 {
+        return Vec::new();
+    }
     let obj_cntrl = if mirror && animation_frame != 7 {
         Some(0x10)
     } else {
         None
     };
-    frame_sprites_with_override(usize::from(animation_frame), screen_x, screen_y, obj_cntrl)
+    // 爆炸动画帧 `ObjFrame_SamusExplode`（53）的 `place7` 特例需要 `ObjectCounter`
+    // 选择 `ExplodePlacementTbl` 位移与旋转位；其他帧保持普通 place 解码。
+    frame_sprites_with_explode(
+        usize::from(animation_frame),
+        screen_x,
+        screen_y,
+        obj_cntrl,
+        if animation_frame == 53 {
+            explode_counter
+        } else {
+            None
+        },
+    )
 }
 
 fn object_screen_coords(
@@ -330,6 +598,29 @@ fn door_sprites(
         } else {
             240
         };
+        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
+            continue;
+        };
+        // 旧 `DrawDoor` → `AnimDrawObject` → `ObjDrawFrame 07:DE4A`：先用帧数据
+        // 第 3 字节（`radiusX`）调 `IsObjectVisible 07:DFDF`，再写 OAM。门的
+        // `radiusX` 随帧变化（关帧 $08 / 开合帧 $04），且同一名表分支按
+        // `radius_x < screen_x` 判定；`UpdateAllDoors` 晚于 `UpdateSamus`，
+        // 故用当前 tick 的 `scroll_*`/`display_page`，不是 `draw_scroll_*`。
+        let Some(radius_x) = frame_radius_x(usize::from(frame_id)) else {
+            continue;
+        };
+        if !visible_at(
+            local_x,
+            104,
+            radius_x,
+            door.page,
+            scroll_x,
+            scroll_y,
+            display_page,
+            horizontal,
+        ) {
+            continue;
+        }
         let (sx, sy) = object_screen_coords(
             local_x,
             104,
@@ -339,12 +630,6 @@ fn door_sprites(
             scroll_y,
             horizontal,
         );
-        if !on_screen(sx, sy) {
-            continue;
-        }
-        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
-            continue;
-        };
         let obj_cntrl = Some(door_object_control(door));
         for mut sprite in
             frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl)
@@ -363,14 +648,14 @@ fn elevator_sprites(
     scroll_x: u8,
     scroll_y: u8,
     horizontal: bool,
-    frame_count: u32,
+    draw_frame_count: u8,
     fine_x: i32,
     fine_y: i32,
 ) -> Vec<Sprite> {
     let Some(elevator) = elevator else {
         return Vec::new();
     };
-    if frame_count & 1 != 1 {
+    if draw_frame_count & 1 != 1 {
         return Vec::new();
     }
     let (sx, sy) = object_screen_coords(
@@ -473,6 +758,25 @@ impl NesSceneProjection {
         };
         let mut sprites = Vec::new();
         if let Some(player) = view.player {
+            // OAM 写入顺序 = 旧 `UpdateWorld 07:CB29` 调用序（低编号在前、优先显示，
+            // 故 `present.rs` 的 claimed 掩码按 `scene.sprites` 顺序裁决覆盖）：
+            // UpdateAllEnemies 07:F345 → UpdateSamusProjectiles 07:D4BF → UpdateSamus 07:CC0D
+            // →（AreaRoutine/Statues/EnemyExplosions/Mellows：当前未投影）
+            // → UpdateElevator 07:D7B3 → UpdateAllEnProjectiles 07:F93B（Skree 未投影）
+            // → UpdateAllDoors → DisplayHUD 07:E0C1 → UpdateAllPowerUps 07:DB37。
+            // 普通敌人与敌弹各自由 `view.rs` 按槽 5→0 投影。
+            sprites.extend(enemy_sprites(
+                &view.enemies,
+                view,
+                fine_x,
+                fine_y,
+            ));
+            sprites.extend(projectile_sprites(
+                &view.projectiles,
+                view,
+                fine_x,
+                fine_y,
+            ));
             let (sx, sy) = samus_screen_coords(
                 player.position_x,
                 player.position_y,
@@ -480,18 +784,33 @@ impl NesSceneProjection {
                 view.scroll_y,
                 view.horizontal,
             );
-            for mut sprite in samus_frame_sprites(
-                player.animation_frame,
-                sx,
-                sy,
-                player.facing == Facing::Left,
-            ) {
-                sprite.x += fine_x;
-                sprite.y += fine_y;
-                sprites.push(sprite);
+            // 旧 `SamusDead2`（Exploding）每 tick 只 `dec animDelay`，不调用
+            // `ObjDrawFrame`，故该阶段不写入 Samus 精灵。
+            if !player.hidden {
+                for mut sprite in samus_frame_sprites(
+                    player.animation_frame,
+                    sx,
+                    sy,
+                    player.facing == Facing::Left,
+                    Some(player.explode_draw_counter),
+                ) {
+                    sprite.x += fine_x;
+                    sprite.y += fine_y;
+                    sprites.push(sprite);
+                }
             }
+            sprites.extend(elevator_sprites(
+                view.elevator,
+                display_page,
+                view.scroll_x,
+                view.scroll_y,
+                view.horizontal,
+                view.draw_frame_count,
+                fine_x,
+                fine_y,
+            ));
             sprites.extend(enemy_sprites(
-                &view.enemies,
+                &view.enemy_projectiles,
                 view,
                 fine_x,
                 fine_y,
@@ -505,21 +824,12 @@ impl NesSceneProjection {
                 fine_x,
                 fine_y,
             ));
-            sprites.extend(elevator_sprites(
-                view.elevator,
-                display_page,
-                view.scroll_x,
-                view.scroll_y,
-                view.horizontal,
-                view.frame_count,
-                fine_x,
-                fine_y,
-            ));
             for hud in &view.hud_sprites {
                 let mut sprite = *hud;
                 sprite.tile |= SMALL_SPRITE_FLAG;
                 sprites.push(sprite);
             }
+            sprites.extend(item_sprites(&view.items, view, fine_x, fine_y));
         }
         (
             Scene {
@@ -591,7 +901,7 @@ impl SceneProjection for NesSceneProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_present::{DoorKind, DoorSide, DoorView, ElevatorView};
+    use game_present::{DoorKind, DoorSide, DoorView, ElevatorView, PlayerView, ProjectileView};
 
     #[test]
     fn door_object_control_applies_palette_and_mirror() {
@@ -697,8 +1007,8 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let stand = samus_frame_sprites(0x08, 100, 100, false);
-        let current = samus_frame_sprites(0x18, 100, 100, false);
+        let stand = samus_frame_sprites(0x08, 100, 100, false, None);
+        let current = samus_frame_sprites(0x18, 100, 100, false, None);
         assert!(!stand.is_empty());
         assert!(!current.is_empty());
         assert_ne!(stand, current);
@@ -712,6 +1022,9 @@ mod tests {
             scroll_x: 20,
             scroll_y: 0,
             display_page: 0,
+            draw_scroll_x: 20,
+            draw_scroll_y: 0,
+            draw_display_page: 0,
             ..SceneView::default()
         };
         let enemy = EnemyView {
@@ -737,5 +1050,236 @@ mod tests {
         assert_eq!(enemy_screen_y(10, 20, false, 1, 0), 10u8.wrapping_sub(20).wrapping_sub(16));
         assert_eq!(enemy_screen_y(10, 20, false, 0, 0), 10u8.wrapping_sub(20));
         assert_eq!(enemy_screen_y(10, 20, true, 1, 0), 10);
+    }
+
+    #[test]
+    fn pickup_flash_and_item_palette_follow_draw_frame_count() {
+        let pickup = EnemyView {
+            status: 5,
+            x: 0,
+            y: 0,
+            name_table_page: 0,
+            anim_frame: 0,
+            radius_x: 0,
+            special_attributes: 0,
+        };
+        // 拾取闪（UpdateEnemy_Pickup 07:F4E2）取 FrameCount bit1。
+        assert_eq!(enemy_object_control(&pickup, 0), Some(0x80 | 0x20));
+        assert_eq!(enemy_object_control(&pickup, 1), Some(0x80 | 0x20));
+        assert_eq!(enemy_object_control(&pickup, 2), Some(0x80 | 0x20 | 1));
+        assert_eq!(enemy_object_control(&pickup, 3), Some(0x80 | 0x20 | 1));
+        assert_eq!(
+            enemy_object_control(&EnemyView { status: 6, ..pickup }, 2),
+            Some(0x80 | 0x20)
+        );
+        // 道具球调色板相位取 FrameCount bit1..2。
+        for (draw_fc, palette) in [(0u8, 0u8), (1, 0), (2, 1), (3, 1), (4, 2), (7, 3), (255, 3)] {
+            assert_eq!(item_palette(draw_fc), palette, "draw_frame_count={draw_fc}");
+        }
+    }
+
+    #[test]
+    fn projectile_sprites_skip_exact_frame_none_and_unset_sentinel() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            draw_scroll_x: 0,
+            draw_scroll_y: 0,
+            draw_display_page: 0,
+            ..SceneView::default()
+        };
+        let with_frame = |anim_frame: u8| {
+            vec![ProjectileView {
+                position_x: 100,
+                position_y: 120,
+                name_table_page: 0,
+                anim_frame,
+            }]
+        };
+        // `_id_FrameNone`(0xF7) 与「新槽尚未经 UpdateObjAnim 写帧」的 0xFF 哨兵都不画。
+        assert!(projectile_sprites(&with_frame(0xF7), &view, 0, 0).is_empty());
+        assert!(projectile_sprites(&with_frame(0xFF), &view, 0, 0).is_empty());
+        // 普通子弹帧仍绘制。
+        assert!(!projectile_sprites(&with_frame(40), &view, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn projectile_sprites_cross_page_vertical_room_subtracts_16_from_y() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        // 竖滚房、显示页 0、弹体在异名表页 1 且 y < draw_scroll_y：
+        // 旧 `IsObjectVisible 07:DFDF`/`ObjDrawFrame` 对异页对象把屏幕 Y 再减 0x10。
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            draw_scroll_x: 0,
+            draw_scroll_y: 100,
+            draw_display_page: 0,
+            ..SceneView::default()
+        };
+        let cross_page = projectile_sprites(
+            &[ProjectileView {
+                position_x: 100,
+                position_y: 90,
+                name_table_page: 1,
+                anim_frame: 40,
+            }],
+            &view,
+            0,
+            0,
+        );
+        assert!(!cross_page.is_empty());
+        let expected = frame_sprites(40, 100, 230);
+        assert_eq!(cross_page.len(), expected.len());
+        for (actual, want) in cross_page.iter().zip(expected.iter()) {
+            assert_eq!(actual.x, want.x);
+            assert_eq!(actual.y, want.y);
+        }
+    }
+
+    #[test]
+    fn project_game_emits_sprites_in_nes_oam_order_with_enemy_projectiles_after_samus() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let enemy = EnemyView {
+            status: 2,
+            x: 60,
+            y: 80,
+            name_table_page: 0,
+            anim_frame: 0,
+            radius_x: 0,
+            special_attributes: 0,
+        };
+        let enemy_projectile = EnemyView {
+            status: 2,
+            x: 140,
+            y: 90,
+            name_table_page: 0,
+            anim_frame: 0,
+            radius_x: 0,
+            special_attributes: 0,
+        };
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            player: Some(PlayerView {
+                position_x: 100,
+                position_y: 120,
+                animation_reset_index: 0,
+                animation_frame: 0x08,
+                facing: Facing::Right,
+                explode_draw_counter: 0,
+                hidden: false,
+            }),
+            enemies: vec![enemy],
+            projectiles: vec![ProjectileView {
+                position_x: 100,
+                position_y: 100,
+                name_table_page: 0,
+                anim_frame: 40,
+            }],
+            enemy_projectiles: vec![enemy_projectile],
+            ..SceneView::default()
+        };
+        let expected_enemies = enemy_sprites(&view.enemies, &view, 0, 0);
+        let expected_projectiles = projectile_sprites(&view.projectiles, &view, 0, 0);
+        let (sx, sy) = samus_screen_coords(100, 120, 0, 0, false);
+        let expected_samus = samus_frame_sprites(0x08, sx, sy, false, None);
+        let expected_enemy_projectiles =
+            enemy_sprites(&view.enemy_projectiles, &view, 0, 0);
+        assert!(!expected_enemies.is_empty(), "敌人测试帧需有效");
+        assert!(!expected_projectiles.is_empty());
+        assert!(!expected_samus.is_empty());
+        assert!(!expected_enemy_projectiles.is_empty(), "敌弹测试帧需有效");
+
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        let mut expected = Vec::new();
+        expected.extend(expected_enemies);
+        expected.extend(expected_projectiles);
+        expected.extend(expected_samus);
+        expected.extend(expected_enemy_projectiles);
+        // NES OAM 顺序：enemies → 玩家弹 → Samus → 电梯 → 敌弹 → 门 → HUD → items。
+        assert_eq!(scene.sprites, expected);
+    }
+    #[test]
+    fn samus_frame_none_hides_player_sprite() {
+        // 受击 i-frames 偶帧闪烁（`CheckHealthStatus` 写 `_id_FrameNone` 0xF7）不绘制。
+        assert!(samus_frame_sprites(0xF7, 100, 100, false, None).is_empty());
+        assert!(!samus_frame_sprites(7, 100, 100, false, None).is_empty());
+    }
+
+    #[test]
+    fn samus_explode_place7_uses_counter_displacement_and_rotation() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        // 旧 `ObjFrame_SamusExplode`（53）：ctrl=7（place7）、ry=0、rx=0、
+        // `$FC,$FC,$00`（y−4、x−4 偏移）、tile 0B/0C/1B/1C/2B/2C。
+        let sprites = samus_frame_sprites(53, 100, 100, false, Some(1));
+        assert_eq!(sprites.len(), 6);
+        let tiles: Vec<u16> = sprites.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0x0B, 0x0C, 0x1B, 0x1C, 0x2B, 0x2C]);
+        // `$FC,$FC,$00`：frame[4]=0xFC → sy−4（96），frame[5]=0 → sx 不变（100）；counter=1 时：
+        // Y = ExplodePlacementTbl[组偏移 + 0] + 静态 Y；
+        // X = ±(counter*2) + 静态 X（place 字节 LSB：ov 偶负奇正）。
+        let positions: Vec<(i32, i32)> = sprites.iter().map(|s| (s.x, s.y)).collect();
+        assert_eq!(
+            positions,
+            vec![(90, 80), (102, 80), (90, 90), (102, 90), (90, 98), (102, 98)]
+        );
+        // ObjectCounter=1 → ExplodeRotationTbl[1]=0x80（VFLIP）并进 attr 高 2 位；
+        // palette 仍为 0、priority=false（behind background）。
+        for sprite in &sprites {
+            assert_eq!(sprite.palette, 0);
+            assert!(!sprite.priority);
+            assert!(!sprite.flip_horizontal);
+            assert!(sprite.flip_vertical);
+        }
+        // 镜像（朝左）时 HFLIP 位置 0x40 进 attr 且 X 位移再取 −(v+8)：
+        // sp0 X 值 = −2 + (−8) = −10 → −(−10+8) = +2 → x = 102。
+        let mirrored = samus_frame_sprites(53, 100, 100, true, Some(1));
+        assert_eq!(mirrored[0].x, 102);
+        assert!(mirrored[0].flip_horizontal);
+        // counter 变化会改变 ExplodePlacementTbl 索引；无 explode 计数时退回普通 place 解码。
+        let counter_two = samus_frame_sprites(53, 100, 100, false, Some(2));
+        assert_ne!(sprites[0].y, counter_two[0].y);
+    }
+
+    #[test]
+    fn project_game_hides_samus_while_exploding_stage_has_no_draw() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let player = PlayerView {
+            position_x: 100,
+            position_y: 120,
+            animation_reset_index: 50,
+            animation_frame: 53,
+            facing: Facing::Right,
+            explode_draw_counter: 25,
+            hidden: true,
+        };
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            player: Some(player),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        // 旧 `SamusDead2` 不调用 `ObjDrawFrame`：无 Samus 精灵（无其他对象时 sprites 为空）。
+        assert!(scene.sprites.is_empty());
     }
 }

@@ -60,10 +60,18 @@ pub const HIT_INVULNERABLE_FRAMES: u8 = 50;
 pub const HIT_KNOCKBACK_VELOCITY_Y: i8 = -3;
 /// 受击后竖直加速度写入值（旧 `$0314=0x38`，即 56）。
 pub const HIT_KNOCKBACK_ACCEL_Y: i8 = 56;
-/// 死亡（Dead）持续帧数（旧 `ObjectCounter` 0→0x19）。
+/// 死亡（Dead）阶段可见爆炸帧计数上限（旧 `ObjectCounter` 0→0x19）。
+/// `ObjDrawFrame 07:DE4A` 的 Samus place7 特例只在可见爆炸帧递增，达到 25
+/// 时写 `status=sa_Dead2`、`animDelay=0x28` 并清 `ObjectCntrl`（该帧不画）。
 pub const DEATH_DEAD_FRAMES: u8 = 25;
-/// 爆炸（Exploding）持续帧数（旧 `animDelay=0x28`）。
+/// 爆炸（Exploding，旧 `sa_Dead2`）持续帧数（旧 `animDelay=0x28`，每帧 `dec`）。
 pub const DEATH_EXPLODING_FRAMES: u8 = 40;
+/// 旧 `ObjAnim_SamusExplode` 动画索引（`ObjectAnimIndexTbl` 索引 50 → 表 `[53, 0xFF]`）。
+const ANIM_SAMUS_EXPLODE: u8 = 50;
+/// 旧 `ObjFrame_SamusExplode` 帧号（`place=7`，6 个爆炸精灵，帧数据带 `$FC` 偏移）。
+const SAMUS_EXPLODE_FRAME: u8 = 53;
+/// 旧 `_id_FrameNone`：`animFrame` 取此值时 `ObjDrawFrame` 走 `ClearObjectCntrl`。
+const FRAME_NONE: u8 = 247;
 /// 低血蜂鸣语义阈值（旧 `CheckHealthBeep`：high==0 或 high==1&&low<0x70 → <150? 见语义）。
 const LOW_HEALTH_BEEP_THRESHOLD: u16 = 170;
 
@@ -78,6 +86,25 @@ const ANIM_SALTO: u8 = 14;
 const ANIM_JUMP_POINT_UP: u8 = 53;
 const ANIM_POINT_UP: u8 = 39;
 const ANIM_ROLL: u8 = 22;
+/// `ObjAnim_SamusRunJump`（`ObjectAnimIndexTbl` 索引 19 = `[SamusRun0, SamusSalto0]`）：
+/// `SetSamusRoll 07:D0B5` 进入滚球时把 `animIndex` 置此（不是 `ANIM_ROLL`），
+/// 于是无转向的滚球在 `UpdateObjAnim` 走到 `animResetIndex=22` 前先读 run/jump 帧表。
+const ANIM_RUN_JUMP: u8 = 19;
+/// 开火姿态动画索引（`ObjectAnimIndexTbl` 标签；旧 `FireSamusProjectile` /
+/// `SamusRun_Fire` / `SamusJump_CheckFire`）：
+/// - `ObjAnim_SamusStandFire`(9)：站立/上指火，`SetSamusNextAnim` 置 `animIndex`；
+/// - `ObjAnim_SamusRunFire`(34)：地面跑火，`SamusRun_Fire` 直接写 `animIndex`；
+/// - `ObjAnim_SamusJumpFire`(32)：空中火，`SetSamusAnim`（reset=index、delay=0）；
+/// - `ObjAnim_SamusPntUpFire`(38)：站立上指火；
+/// - `ObjAnim_SamusJumpPntUpFire`(52)：空中上指火。
+const ANIM_STAND_FIRE: u8 = 9;
+const ANIM_JUMP_FIRE: u8 = 32;
+const ANIM_RUN_FIRE: u8 = 34;
+/// `SamusRun_Fire 07:CDF6` 上指跑火表（按 `(animIndex-animResetIndex)&3` 取）：
+/// `RunPntUpFire3(63)/RunPntUpFire1(59)/RunPntUpFire2(61)/RunPntUpFire3(63)`。
+const ANIM_RUN_POINT_UP_FIRE_TABLE: [u8; 4] = [63, 59, 61, 63];
+const ANIM_POINT_UP_FIRE: u8 = 38;
+const ANIM_JUMP_POINT_UP_FIRE: u8 = 52;
 
 /// Q8.8 有符号速度的字节对（高字节整数部、低字节小数部）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -200,6 +227,14 @@ pub struct Player {
     /// `SetSamusData` 里的 `CheckHealthStatus` 才写 speedY/accelY 并紧接移动）。
     hit_pending: bool,
     pub death_frame_counter: u8,
+    /// 旧 `ObjectCounter`：Samus 爆炸动画 place7 的可见帧计数（1..24）。
+    /// 只在「可见的爆炸帧」（`anim_frame == SAMUS_EXPLODE_FRAME` 且未被
+    /// 受击闪烁隐藏）递增；达到 25 时 `apply_explode_draw` 切到 `Exploding`
+    /// （旧 `sa_Dead2`）并置 `animDelay=0x28`。
+    pub explode_draw_counter: u8,
+    /// 死期受击帧（旧 `CheckHealthStatus` 的受击分支里 `IsSamusDead` 命中，
+    /// 跳过 i-frame 递减与闪烁）：本 tick `apply_invincibility_blink` 被抑制。
+    suppress_invincibility_blink: bool,
     pub low_health_beep: bool,
     pub on_elevator: bool,
     /// 门通道瓦语义（旧 `SamusDoorData`：0=无、1=通道 A、2=通道 B）。
@@ -332,6 +367,8 @@ impl Player {
             jump_sound_requested: false,
             walk_sound_delay: 0,
             walk_sound_requested: false,
+            explode_draw_counter: 0,
+            suppress_invincibility_blink: false,
             death_complete: false,
         }
     }
@@ -354,9 +391,7 @@ impl Player {
         }
         let old_energy = self.health.energy;
         self.health.energy = 0;
-        self.action = PlayerAction::Dead;
-        self.death_frame_counter = 0;
-        self.death_complete = false;
+        self.begin_samus_explode_death();
         if old_energy > 0 {
             events.push(PlayerEvent::Damaged {
                 health: Health { energy: 0 },
@@ -364,6 +399,23 @@ impl Player {
         }
         events.push(PlayerEvent::Died);
         events
+    }
+
+    /// 旧 `SubtractHealth` 死亡分支 → `SetSamusExplode 07:CC8B`：
+    /// `jumpDisplcmnt=$50`、`animResetIndex=animIndex=50`（`ObjAnim_SamusExplode`，
+    /// 表 `[53, 0xFF]`）、`animDelay=0`、`ObjectCounter=0`；`animFrame` 保留死前值。
+    /// `status` 写 `sa_Dead`（`action=Dead`），随后由 `SamusDead → SetSamusData(1)`
+    /// 每 tick 推进动画并在可见爆炸帧递增 `ObjectCounter`。
+    fn begin_samus_explode_death(&mut self) {
+        self.action = PlayerAction::Dead;
+        self.death_frame_counter = 0;
+        self.death_complete = false;
+        self.anim_reset = ANIM_SAMUS_EXPLODE;
+        self.anim_index = ANIM_SAMUS_EXPLODE;
+        self.anim_delay = 0;
+        self.jump_displacement = 80;
+        self.explode_draw_counter = 0;
+        self.suppress_invincibility_blink = false;
     }
 
     /// 剧情强制爆炸死亡（旧 TimeBomb 归零直接 `sa_Exploding`，不进 25 帧 Dead 等待）。
@@ -446,6 +498,43 @@ impl Player {
     #[must_use]
     pub fn animation_frame(&self) -> u8 {
         self.anim_frame
+    }
+
+    /// 旧 `CheckHealthStatus 07:CDFA` 的受击闪烁：`SamusKnockbackIsBomb77`
+    /// 最高位置位（非炸弹/击退路径的受击）且 `FrameCount` 为偶数时，清
+    /// `animDelay` 并把 `animFrame` 置 `_id_FrameNone`（0xF7）——该拍
+    /// `ObjDrawFrame` 走 `ClearObjectCntrl`，Samus 精灵不绘制。
+    pub fn apply_invincibility_blink(&mut self, frame_count: u8) {
+        // 旧 `CheckHealthStatus 07:CDFA`：受击分支（`isHit & $20 != 0`）写完
+        // 无敌/击退后 `jsr IsSamusDead; bne @endIf_A; jmp CheckHealthBeep`——
+        // 死期受击帧跳过 `@endIf_A`（i-frame 递减与闪烁都不执行）；
+        // `SamusDead2` 每帧只 `dec animDelay`，不走 `SetSamusData`/`CheckHealthStatus`。
+        if self.suppress_invincibility_blink || self.action == PlayerAction::Exploding {
+            return;
+        }
+        if self.knockback_flicker && frame_count & 1 == 0 {
+            self.anim_delay = 0;
+            self.anim_frame = FRAME_NONE;
+        }
+    }
+
+    /// 旧 `ObjDrawFrame 07:DE4A` 的 Samus 爆炸 place7 特例（`IsSamus && place==7`）：
+    /// 可见的爆炸帧（`animFrame=53`，未由 `_id_FrameNone` 隐藏）使 `ObjectCounter`
+    /// 递增；达到 `0x19`（25）那帧写 `status=sa_Dead2`、`animDelay=0x28`，并
+    /// `pla pla; jmp ClearObjectCntrl`（该帧不画，转 `Exploding` 后不再写 OAM）。
+    pub fn apply_explode_draw(&mut self) {
+        if self.action != PlayerAction::Dead || self.anim_frame != SAMUS_EXPLODE_FRAME {
+            return;
+        }
+        if self.explode_draw_counter < DEATH_DEAD_FRAMES {
+            self.explode_draw_counter += 1;
+        }
+        if self.explode_draw_counter >= DEATH_DEAD_FRAMES {
+            self.action = PlayerAction::Exploding;
+            self.death_frame_counter = 0;
+            self.death_complete = false;
+            self.anim_delay = DEATH_EXPLODING_FRAMES;
+        }
     }
 
     pub fn collision_half_height(&self) -> u8 {
@@ -765,6 +854,7 @@ impl Player {
 
     fn tick_with_room(&mut self, intent: &InputIntent, room: RoomCollision<'_>) -> PlayerTick {
         let mut out = PlayerTick::default();
+        self.suppress_invincibility_blink = false;
         self.footstep_requested = false;
         self.walk_sound_requested = false;
         self.jump_sound_requested = false;
@@ -831,6 +921,15 @@ impl Player {
                     facing: self.facing,
                     origin: self.layout_position(),
                 });
+                // 旧 `FireSamusProjectile` / `FireSamusProjectileUpwards` 尾
+                // `SetSamusNextAnim(ObjAnim_SamusStandFire=9 / ObjAnim_SamusPntUpFire=38)`：
+                // `animIndex` 置开火帧动画、`animDelay=0`（随后 `SetSamusData(4)` 立即取帧）。
+                self.anim_index = if held.up {
+                    ANIM_POINT_UP_FIRE
+                } else {
+                    ANIM_STAND_FIRE
+                };
+                self.anim_delay = 0;
             }
             // 旧 `SamusStand` 在状态分派（SetSamusRun/Jump/Roll）前调用
             // `SetSamusData(4)` → UpdateObjAnim(4)。
@@ -935,6 +1034,20 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
+            // 旧 `SamusRun_Fire 07:CDD7`：非上指时 `FireSamusProjectileForwards`
+            // 先置 `animIndex=StandFire(9)`、`animDelay=0`，随后 `SamusRun_Fire` 直接写
+            // `animIndex=ObjAnim_SamusRunFire(34)`。上指时 `FireSamusProjectileUpwards`
+            // 对 `Samus.status==sa_Run(1)` 直接 `rts`（`prg7_engine.asm:3952-3961`），
+            // 不改动画；此处 `animIndex` 仍是进入开火前的相位。上指再按
+            // `(animIndex-animResetIndex)&3` 查 `RunPntUpFire3/1/2/3` 表（`07:CDF6`）。
+            if held.up {
+                let phase = self.anim_index.wrapping_sub(self.anim_reset) & 3;
+                self.anim_index = ANIM_RUN_POINT_UP_FIRE_TABLE[usize::from(phase)];
+                self.anim_delay = 0;
+            } else {
+                self.anim_index = ANIM_RUN_FIRE;
+                self.anim_delay = 0;
+            }
         }
         if !(held.left || held.right) {
             // 旧 `SamusRun` → `SetSamusStand_NoFootstep`：停步不播脚步音（本拍 walk tick 已执行）。
@@ -1022,6 +1135,15 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
+            // 旧 `SamusJump_CheckFire 07:D09C`：上指 → `FireSamusProjectileUpwards`
+            // （`SetSamusNextAnim(ObjAnim_SamusJumpPntUpFire=52)`）；否则
+            // `SetSamusAnim(ObjAnim_SamusJumpFire=32)`（reset=index=32、delay=0）。
+            if direction == FireDirection::Upwards {
+                self.anim_index = ANIM_JUMP_POINT_UP_FIRE;
+                self.anim_delay = 0;
+            } else {
+                self.set_samus_anim(ANIM_JUMP_FIRE);
+            }
         }
         self.step_physics(held, room);
         self.advance_animation_sequence(2);
@@ -1067,6 +1189,15 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
+            // 旧 `SamusJump` → `jsr SamusJump_CheckFire`（07:D09C）：
+            // 上指 → `SetSamusNextAnim(ObjAnim_SamusJumpPntUpFire=52)`；
+            // 否则 `SetSamusAnim(ObjAnim_SamusJumpFire=32)`（reset=index=32、delay=0）。
+            if direction == FireDirection::Upwards {
+                self.anim_index = ANIM_JUMP_POINT_UP_FIRE;
+                self.anim_delay = 0;
+            } else {
+                self.set_samus_anim(ANIM_JUMP_FIRE);
+            }
         }
         // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
         if self.accel_y == 0 {
@@ -1108,6 +1239,14 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
+            // 旧 `SamusPntUp` 火分支：上指 `SetSamusNextAnim(ObjAnim_SamusPntUpFire=38)`，
+            // 否则 `SetSamusNextAnim(ObjAnim_SamusStandFire=9)`（delay=0）。
+            self.anim_index = if held.up {
+                ANIM_POINT_UP_FIRE
+            } else {
+                ANIM_STAND_FIRE
+            };
+            self.anim_delay = 0;
         }
         if jump {
             self.jump_sound_requested = true;
@@ -1174,10 +1313,16 @@ impl Player {
             }
         }
         // 转向：仅 changed.right / changed.left（right 优先）。
-        if change.right {
-            self.facing = Facing::Right;
-        } else if change.left {
-            self.facing = Facing::Left;
+        // 旧 `SamusRoll 07:D0E1` `Lx032`：`Joy1Change` 最低变化位 < DOWN（即右/左）时
+        // `SetSamusAnim(ObjAnim_SamusRoll)`（reset=index=22、delay=0）→ 本 tick 立即
+        // 切球帧（否则要等 `animIndex=19` 的 run 帧表走完才回滚球帧，迟 3 帧）。
+        if change.right || change.left {
+            if change.right {
+                self.facing = Facing::Right;
+            } else {
+                self.facing = Facing::Left;
+            }
+            self.set_samus_anim(ANIM_ROLL);
         }
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
@@ -1210,13 +1355,16 @@ impl Player {
     fn tick_death(&mut self) {
         match self.action {
             PlayerAction::Dead => {
-                self.death_frame_counter = self.death_frame_counter.saturating_add(1);
-                if self.death_frame_counter >= DEATH_DEAD_FRAMES {
-                    self.action = PlayerAction::Exploding;
-                    self.death_frame_counter = 0;
-                }
+                // 旧 `SamusDead 07:D41A`：`lda #$01; jmp SetSamusData` →
+                // `UpdateObjAnim(1)`（`SamusExplode` 表 `[53, 0xFF]`，每帧写
+                // `animFrame=53`、`animDelay=1`）→ `CheckHealthStatus`（死期
+                // 仍递减 i-frame；受击帧跳过递减/闪烁）→ `ObjDrawFrame`
+                // （place7 计数在 `apply_explode_draw`）。
+                self.advance_animation_sequence(1);
+                self.tick_invulnerability();
             }
             PlayerAction::Exploding => {
+                // 旧 `SamusDead2 07:D41F`：每帧 `dec Samus.animDelay`。
                 if self.death_frame_counter < DEATH_EXPLODING_FRAMES {
                     self.death_frame_counter += 1;
                 }
@@ -1257,9 +1405,7 @@ impl Player {
         let dead = zero_health || borrow1;
         if dead {
             self.health.energy = 0;
-            self.action = PlayerAction::Dead;
-            self.death_frame_counter = 0;
-            self.death_complete = false;
+            self.begin_samus_explode_death();
             if old_energy > 0 {
                 events.push(PlayerEvent::Damaged {
                     health: Health { energy: 0 },
@@ -1351,9 +1497,7 @@ impl Player {
         }
         if dead {
             self.health.energy = 0;
-            self.action = PlayerAction::Dead;
-            self.death_frame_counter = 0;
-            self.death_complete = false;
+            self.begin_samus_explode_death();
             if old_energy > 0 {
                 events.push(PlayerEvent::Damaged {
                     health: Health { energy: 0 },
@@ -1546,6 +1690,13 @@ impl Player {
             self.velocity_y.set_int(HIT_KNOCKBACK_VELOCITY_Y);
             self.accel_y = HIT_KNOCKBACK_ACCEL_Y;
             self.invulnerable_frames = HIT_INVULNERABLE_FRAMES;
+            if self.action.is_dead_like() {
+                // 旧 CheckHealthStatus 受击分支末 `jsr IsSamusDead; bne @endIf_A;
+                // jmp CheckHealthBeep`：死期跳过 @endIf_A（递减与闪烁）直接清 isHit。
+                self.suppress_invincibility_blink = true;
+                self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
+                return;
+            }
         }
         let delay = self.invulnerable_frames;
         if delay != 0 {
@@ -1565,8 +1716,10 @@ impl Player {
                 }
             }
             if self.invulnerable_frames == 0 {
+                // 旧 `CheckHealthStatus 07:CDFA`：`$77`（`KnockbackIsBomb77`）在受击时写入后
+                // 不再清除；闪烁判定在本分支（递减到 0 的末拍）仍会执行，故这里只清击退
+                // 方向，不提前清闪烁标志——下一拍 `delay==0` 走 else 分支再清。
                 self.knockback_dir = None;
-                self.knockback_flicker = false;
             }
         } else {
             self.knockback_dir = None;
@@ -1661,8 +1814,15 @@ impl Player {
     }
 
     fn set_run_pose(&mut self) {
-        // 旧 `SetSamusRun`：每次进入 Running / Running 中转身均重载 WalkSoundDelay=9。
+        // 旧 `SetSamusRun 07:CC98`：每次进入 Running / Running 中转身均重载
+        // `WalkSoundDelay=9`；若此前 `animResetIndex` 既非 `SamusStand`(7) 也非
+        // `SamusPntUp`(39)（即从跑动/空中转入，含转身）→
+        // `SetSamusNextAnim(ObjAnim_SamusFront=4)`（正面转身帧，`animDelay=0`）。
         self.walk_sound_delay = 9;
+        if self.anim_reset != ANIM_STAND && self.anim_reset != ANIM_POINT_UP {
+            self.anim_index = ANIM_FRONT;
+            self.anim_delay = 0;
+        }
         self.anim_reset = if self.anim_reset == ANIM_STAND {
             ANIM_RUN
         } else {
@@ -1679,6 +1839,9 @@ impl Player {
     fn set_roll_pose(&mut self) {
         self.action = PlayerAction::Rolling;
         self.anim_reset = ANIM_ROLL;
+        // 旧 `SetSamusRoll 07:D0B5`：`animResetIndex=ObjAnim_SamusRoll(22)`，
+        // `animIndex=ObjAnim_SamusRunJump(19)`（`animDelay` 不动）。
+        self.anim_index = ANIM_RUN_JUMP;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
@@ -2721,6 +2884,120 @@ mod tests {
     }
 
     #[test]
+    fn running_ground_up_fire_uses_phase_table_and_keeps_anim_reset() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
+        for _ in 0..31 {
+            let _ = decoder_tick(&mut player, &layout, &mut decoder, right);
+        }
+        assert_eq!(player.action, PlayerAction::Running);
+        assert_eq!(player.accel_y, 0);
+        // 进入 RunPntUp：set_samus_anim(55) + advance(3) → 帧 64、index 56、delay 3
+        // （FCEUX `/tmp/p3_ram/p3.ram.txt` f1294）。
+        let up = Buttons {
+            right: true,
+            up: true,
+            ..Buttons::none()
+        };
+        let _ = decoder_tick(&mut player, &layout, &mut decoder, up);
+        assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP);
+        assert_eq!(player.anim_index, 56);
+        assert_eq!(player.anim_frame, 64);
+        assert_eq!(player.anim_delay, 3);
+
+        // 跑动上指开火：FireSamusProjectileUpwards 在 status=sa_Run(1) 时直接 rts，
+        // 不先写 StandFire(9)；相位取进入开火前的 animIndex(56)−animReset(55)=1
+        // → 表[1]=59(RunPntUpFire1) → UpdateObjAnim(3) 取帧 70、index 60。
+        // （FCEUX f1295：frame=70 delay=3 reset=55 index=60。）
+        let up_fire = Buttons {
+            right: true,
+            up: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = decoder_tick(&mut player, &layout, &mut decoder, up_fire);
+        assert_eq!(
+            tick.fire.map(|f| f.direction),
+            Some(FireDirection::Upwards)
+        );
+        assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP);
+        assert_eq!(player.anim_index, 60);
+        assert_eq!(player.anim_frame, 70);
+        assert_eq!(player.anim_delay, 3);
+    }
+
+    #[test]
+    fn running_ground_up_fire_phase_table_matches_cdf6() {
+        let layout = floor_room();
+        for (phase, expected_frame, expected_next_index) in
+            [(0u8, 72u8, 64u8), (1, 70, 60), (2, 71, 62), (3, 72, 64)]
+        {
+            let mut player = Player::new_ready();
+            player.action = PlayerAction::Running;
+            player.anim_reset = ANIM_RUN_POINT_UP;
+            player.anim_index = ANIM_RUN_POINT_UP + phase;
+            player.anim_delay = 0;
+            let mut prev = Buttons {
+                right: true,
+                up: true,
+                ..Buttons::none()
+            };
+            let intent = edge_intent(
+                Buttons {
+                    right: true,
+                    up: true,
+                    shoot: true,
+                    ..Buttons::none()
+                },
+                &mut prev,
+            );
+            let _tick = player.tick(&intent, &layout);
+            assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP, "phase {phase}");
+            assert_eq!(player.anim_frame, expected_frame, "phase {phase}");
+            assert_eq!(player.anim_index, expected_next_index, "phase {phase}");
+            assert_eq!(player.anim_delay, 3, "phase {phase}");
+        }
+    }
+
+    #[test]
+    fn running_ground_fire_without_up_uses_run_fire_animation() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        let mut decoder = InputDecoder::new();
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
+        for _ in 0..31 {
+            let _ = decoder_tick(&mut player, &layout, &mut decoder, right);
+        }
+        assert_eq!(player.action, PlayerAction::Running);
+        assert_eq!(player.accel_y, 0);
+        assert_eq!(player.anim_reset, ANIM_RUN);
+        let right_fire = Buttons {
+            right: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = decoder_tick(&mut player, &layout, &mut decoder, right_fire);
+        assert_eq!(
+            tick.fire.map(|f| f.direction),
+            Some(FireDirection::Forwards)
+        );
+        // 非上指：FireSamusProjectileForwards 先置 StandFire(9) 后 SamusRun_Fire 写 34，
+        // UpdateObjAnim(3) 取帧 12、index 35。
+        assert_eq!(player.anim_reset, ANIM_RUN);
+        assert_eq!(player.anim_index, 35);
+        assert_eq!(player.anim_frame, 12);
+        assert_eq!(player.anim_delay, 3);
+    }
+
+    #[test]
     fn ground_fire_respects_up_held_but_air_fire_uses_animation_state() {
         let layout = floor_room();
         let mut player = Player::new_ready();
@@ -3459,6 +3736,9 @@ mod tests {
         }
         assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(player.knockback_dir, None);
+        // 旧 CheckHealthStatus：末拍（1→0）仍执行闪烁判定，下一拍才停。
+        assert!(player.knockback_flicker);
+        player.tick_invulnerability();
         assert!(!player.knockback_flicker);
         // 延迟值 50..1 对应 a=delay>>4：3×3、2×16、1×16、0×15。
         let mut expected = Vec::new();
@@ -3499,6 +3779,65 @@ mod tests {
         assert_eq!(left.velocity_x.int_byte() as i8, -3);
     }
 
+
+    #[test]
+    fn dead_hit_tick_suppresses_blink_and_even_frames_hide_without_counting() {
+        let layout = floor_room();
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.apply_damage(
+            768,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        let mut prev = Buttons::none();
+        // 第一死期 tick：受击分支（hit_pending）走 `IsSamusDead` 跳过闪烁。
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+        assert_eq!(player.invulnerable_frames, HIT_INVULNERABLE_FRAMES);
+        // 即便 FC 为偶，被抑制的 tick 也不写 0xF7（例：NES f42075 animFrame=53）。
+        player.apply_invincibility_blink(0);
+        assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+        player.apply_explode_draw();
+        assert_eq!(player.explode_draw_counter, 1);
+
+        // 2026-12-26 下一 tick：非受击帧 CheckHealthStatus 递减并闪烁（FC 偶 → 0xF7），
+        // 隐藏帧不递增 ObjectCounter（探针 f42077：counter 保持 2、animFrame=247）。
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+        player.apply_invincibility_blink(0);
+        assert_eq!(player.animation_frame(), 247);
+        player.apply_explode_draw();
+        assert_eq!(player.explode_draw_counter, 1);
+
+        // 下一次 UpdateObjAnim(1) 重新写 frame 53（animDelay 被闪烁清零后取新帧）。
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+        player.apply_invincibility_blink(1);
+        player.apply_explode_draw();
+        assert_eq!(player.explode_draw_counter, 2);
+    }
+
+    #[test]
+    fn explode_draw_stays_clear_outside_visible_explosion_frame() {
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.apply_damage(
+            768,
+            DamageSource::EnemyBody {
+                same_column: false,
+                from_left: true,
+            },
+        );
+        assert_eq!(player.action, PlayerAction::Dead);
+        // 死亡当拍 animFrame 仍为死前帧（此处 7），不递增计数。
+        player.apply_explode_draw();
+        assert_eq!(player.explode_draw_counter, 0);
+        assert_eq!(player.action, PlayerAction::Dead);
+    }
+
     #[test]
     fn death_timeline_explodes_then_requests_game_over_and_resets() {
         let layout = floor_room();
@@ -3516,27 +3855,42 @@ mod tests {
         assert_eq!(player.action, PlayerAction::Dead);
         assert_eq!(player.death_frame_counter, 0);
         assert!(!player.game_over_requested());
+        // 旧 `SetSamusExplode 07:CC8B`：animReset=animIndex=50（SamusExplode），
+        // animDelay=0、ObjectCounter=0；animFrame 保留死前值（此处仍为正面站姿帧 7）。
+        assert_eq!(player.animation_reset_index(), ANIM_SAMUS_EXPLODE);
+        assert_eq!(player.explode_draw_counter, 0);
+        assert_eq!(player.animation_frame(), 7);
+        assert_eq!(player.jump_displacement, 80);
 
         let mut prev = Buttons::none();
         let held_right = right_only();
-        // Dead 持续 25 tick：前 24 tick 仍 Dead，第 25 tick 切 Exploding。
+        // Dead 阶段每 tick：`UpdateObjAnim(1)` 写 frame 53；place7 可见帧递增
+        // `ObjectCounter`；到第 25 个可见爆炸帧切 `Exploding`（旧 `sa_Dead2`）。
+        // 这里用奇数 FrameCount 调闪烁（不隐藏），模拟无闪烁的连续可见帧。
         for i in 1..=24 {
             let tick = player.tick(&edge_intent(held_right, &mut prev), &layout);
             assert!(tick.events.is_empty());
             assert_eq!(player.action, PlayerAction::Dead, "dead tick {i}");
-            assert_eq!(player.death_frame_counter, i as u8);
+            assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+            player.apply_invincibility_blink(1);
+            player.apply_explode_draw();
+            assert_eq!(player.explode_draw_counter, i as u8);
         }
         // 输入不生效：位置不变。
         assert_eq!(player.position, Position { x: 128, y: 176 });
         let tick = player.tick(&edge_intent(held_right, &mut prev), &layout);
         assert!(tick.events.is_empty());
+        player.apply_invincibility_blink(1);
+        player.apply_explode_draw();
         assert_eq!(player.action, PlayerAction::Exploding);
         assert_eq!(player.death_frame_counter, 0);
+        assert_eq!(player.animation_frame(), SAMUS_EXPLODE_FRAME);
+        assert_eq!(player.anim_delay, DEATH_EXPLODING_FRAMES);
         assert!(player
             .apply_damage(16, DamageSource::EnemyProjectile { from_left: true })
             .is_empty());
 
-        // Exploding 持续 40 tick：前 39 tick 未完成，第 40 tick 完成请求。
+        // Exploding（旧 SamusDead2）持续 40 tick：前 39 tick 未完成，第 40 tick 完成请求。
         for i in 1..=39 {
             let tick = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
             assert!(tick.events.is_empty());
@@ -3576,6 +3930,7 @@ mod tests {
         assert_eq!(player.knockback_dir, None);
         assert!(!player.knockback_flicker);
         assert_eq!(player.death_frame_counter, 0);
+        assert_eq!(player.explode_draw_counter, 0);
         assert!(!player.low_health_beep);
         assert!(!player.is_ready());
         assert!(!player.on_elevator);
@@ -3755,7 +4110,34 @@ mod tests {
         }
         assert_eq!(player.invulnerable_frames, 0);
         assert_eq!(player.knockback_dir, None);
+        // 旧 `CheckHealthStatus`：i-frame 1→0 的末拍仍执行闪烁判定（`$77` 不清）；
+        // 下一拍 `delay==0` 才不再闪烁。
+        assert!(player.knockback_flicker);
+        let _ = player.tick(&none, &layout);
         assert!(!player.knockback_flicker);
+    }
+
+    #[test]
+    fn last_invincibility_tick_still_hides_samus_on_even_frame_count() {
+        let mut player = Player::new_ready();
+        player.knockback_flicker = true;
+        player.invulnerable_frames = 1;
+        player.tick_invulnerability();
+        assert_eq!(player.invulnerable_frames, 0);
+        assert!(player.knockback_flicker);
+        player.anim_frame = 40;
+        player.anim_delay = 3;
+        player.apply_invincibility_blink(96);
+        assert_eq!(player.animation_frame(), 247);
+        assert_eq!(player.anim_delay, 0);
+        // 下一拍 delay 已为 0：清闪烁标志，不再隐藏。
+        player.tick_invulnerability();
+        assert!(!player.knockback_flicker);
+        player.anim_frame = 40;
+        player.anim_delay = 3;
+        player.apply_invincibility_blink(98);
+        assert_eq!(player.animation_frame(), 40);
+        assert_eq!(player.anim_delay, 3);
     }
 
     #[test]
@@ -4344,4 +4726,25 @@ mod tests {
         assert!(!player.take_footstep());
     }
 
+    #[test]
+    fn invincibility_blink_hides_samus_on_even_frame_count_only() {
+        let mut player = Player::new_ready();
+        player.knockback_flicker = true;
+        player.anim_delay = 5;
+        let frame_before = player.animation_frame();
+        // 奇数 FrameCount：不隐藏，动画状态不动。
+        player.apply_invincibility_blink(97);
+        assert_eq!(player.animation_frame(), frame_before);
+        assert_eq!(player.anim_delay, 5);
+        // 偶数 FrameCount：清 animDelay 并写 `_id_FrameNone`(0xF7)。
+        player.apply_invincibility_blink(96);
+        assert_eq!(player.animation_frame(), 247);
+        assert_eq!(player.anim_delay, 0);
+        // 无闪烁标志（炸弹/碰撞路径）时即使偶帧也不隐藏。
+        let mut bombed = Player::new_ready();
+        bombed.knockback_flicker = false;
+        let frame = bombed.animation_frame();
+        bombed.apply_invincibility_blink(96);
+        assert_eq!(bombed.animation_frame(), frame);
+    }
 }

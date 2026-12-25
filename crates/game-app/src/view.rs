@@ -1,12 +1,33 @@
 //! 仿真态 → 中立展示输入：应用层只采样语义状态，不接触具体后端类型。
 
-use game_domain::{Facing, Mode, RoomLayout};
+use game_domain::{Facing, Mode, PlayerAction, RoomLayout};
 use game_present::{
-    DoorView, ElevatorView, EnemyView, EnteringView, IntroView, MenuSelection, MenuView, PageGrid,
-    PlayerView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView, Sprite, TitleView,
+    DoorView, ElevatorView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
+    PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
+    Sprite, TitleView,
 };
+use game_sim::enemies::EnemySlot;
 use game_sim::flow::TitlePhase;
 use game_sim::sim::Sim;
+
+/// 敌人/敌弹六槽 → OAM 写入序（旧 `UpdateAllEnemies 07:F345` /
+/// `UpdateAllEnProjectiles 07:F93B` 都从槽 5 递减到槽 0：低 OAM 编号优先显示）。
+fn project_enemy_slots(slots: &[EnemySlot]) -> Vec<EnemyView> {
+    slots
+        .iter()
+        .rev()
+        .filter(|slot| slot.status != 0 && slot.status < 7 && slot.anim_frame != u8::MAX)
+        .map(|slot| EnemyView {
+            status: slot.status,
+            x: slot.x,
+            y: slot.y,
+            name_table_page: slot.name_table_page,
+            anim_frame: slot.anim_frame,
+            radius_x: slot.radius_x,
+            special_attributes: slot.special_attributes,
+        })
+        .collect()
+}
 
 /// 一页房间网格 → 中立 `PageGrid`。
 pub fn page_grid(layout: &RoomLayout) -> PageGrid {
@@ -57,20 +78,38 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         animation_reset_index: player.animation_reset_index(),
         animation_frame: player.animation_frame(),
         facing: player.facing,
+        explode_draw_counter: player.explode_draw_counter,
+        hidden: player.action == PlayerAction::Exploding,
     });
-    let enemies: Vec<EnemyView> = sim
-        .enemy_slots()
+    let projectiles: Vec<ProjectileView> = sim
+        .projectiles()
         .iter()
-        .chain(sim.enemy_projectile_slots().iter())
-        .filter(|slot| slot.status != 0 && slot.status < 7 && slot.anim_frame != u8::MAX)
-        .map(|slot| EnemyView {
-            status: slot.status,
-            x: slot.x,
-            y: slot.y,
-            name_table_page: slot.name_table_page,
-            anim_frame: slot.anim_frame,
-            radius_x: slot.radius_x,
-            special_attributes: slot.special_attributes,
+        .filter(|projectile| projectile.is_active())
+        .map(|projectile| ProjectileView {
+            position_x: projectile.position.x,
+            position_y: projectile.position.y,
+            name_table_page: projectile.name_table_page,
+            anim_frame: projectile.anim_frame,
+        })
+        .collect();
+    let enemies = project_enemy_slots(sim.enemy_slots());
+    let enemy_projectiles = project_enemy_slots(sim.enemy_projectile_slots());
+    // 地图上的 PowerUp 道具球（旧 `UpdateAllPowerUps 07:DB37`）：投影自最近一次
+    // `UpdateWorld` 写入 OAM 阴影的槽快照——先画 OAM 后判拾取，冻结期（WaitTimer/暂停/载房）
+    // 不重写 OAM 故球保留。快照由 `Sim` 记录当拍真正写入 OAM 的道具（已按当拍房间
+    // 可通行性过滤）；此处不得用当前房间布局重新过滤（载房冻结帧的 `room` 已切换，
+    // 重过滤会把旧 OAM 阴影按新房间裁剪）。
+    let items: Vec<ItemView> = sim
+        .drawn_items()
+        .iter()
+        .filter_map(|slot| {
+            let kind = slot.kind?;
+            Some(ItemView {
+                kind: kind.as_u8(),
+                x: slot.x,
+                y: slot.y,
+                name_table_page: slot.name_table & 1,
+            })
         })
         .collect();
     let hud_sprites = if sim.player().is_some() {
@@ -90,22 +129,31 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     } else {
         Vec::new()
     };
+    let draw_scroll = sim.draw_scroll();
     SceneView {
         area: sim.world().area.raw(),
         palette_request: sim.elevator_system().palette_request,
         scroll_x: sim.scroll_x(),
         scroll_y: sim.scroll_y(),
         display_page: sim.world().scroll.display_page,
+        draw_scroll_x: draw_scroll.scroll_x,
+        draw_scroll_y: draw_scroll.scroll_y,
+        draw_display_page: draw_scroll.display_page,
         horizontal: sim.scroll_direction().code() & 2 != 0,
         smooth,
         active_page: room.active_page,
         layout: page_grid(&room.layout),
         other_layout: room.other_layout.as_ref().map(page_grid),
         player,
+        projectiles,
         enemies,
+        enemy_projectiles,
+        items,
         doors,
         elevator,
         frame_count: sim.tick_count(),
+        // OAM 阴影绘制拍的 NES FrameCount（冻结期保持，供 item 调色板/闪烁消费）。
+        draw_frame_count: sim.drawn_frame_count(),
         hud_sprites,
     }
 }
@@ -237,6 +285,8 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                     animation_reset_index: 0,
                     animation_frame: FRONT_STANDING_FRAME,
                     facing: Facing::Right,
+                    explode_draw_counter: 0,
+                    hidden: false,
                 })
             } else {
                 None
@@ -266,4 +316,47 @@ pub fn project_scene(
     smooth: bool,
 ) -> (Scene, i32, i32) {
     projection.project(&screen_view(sim, smooth))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_domain::{Buttons, InputFrame};
+
+    #[test]
+    fn scene_view_reads_draw_frame_count_and_items_from_shadow_snapshot() {
+        let Some(mut sim) = Sim::new() else {
+            return;
+        };
+        // 标题阶段不跑 `UpdateWorld`：OAM 阴影快照保持初值（未写入过道具/FC=0xFF）。
+        for _ in 0..3 {
+            let _ = sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
+        }
+        let view = scene_view(&sim, true);
+        assert_eq!(view.frame_count, sim.tick_count());
+        assert_eq!(view.draw_frame_count, sim.drawn_frame_count());
+        assert_eq!(view.draw_frame_count, 255);
+        assert!(view.items.is_empty(), "未绘制过的 OAM 阴影不含道具");
+    }
+
+    #[test]
+    fn enemy_slots_project_in_low_index_order_five_to_zero() {
+        // 旧 `UpdateAllEnemies 07:F345` / `UpdateAllEnProjectiles 07:F93B` 都从槽 5 递减到
+        // 槽 0 写入 OAM：低编号精灵优先显示，故投影顺序必须 5→0（激活槽跳过）。
+        let mut slots = [EnemySlot::default(); 6];
+        for (index, slot) in slots.iter_mut().enumerate() {
+            slot.status = 2;
+            slot.anim_frame = 1;
+            slot.x = 10 + index as u8;
+        }
+        slots[3].status = 0;
+        let xs: Vec<u8> = project_enemy_slots(&slots)
+            .iter()
+            .map(|enemy| enemy.x)
+            .collect();
+        assert_eq!(xs, vec![15, 14, 12, 11, 10]);
+    }
 }

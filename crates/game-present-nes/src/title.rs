@@ -322,7 +322,7 @@ pub fn project_intro(
         let sx = player.position_x as u8;
         let sy = player.position_y as u8;
         // 开场与 gameplay 一致：`PPUCTRL_OBJH_8`（全 8×8），帧数据每个瓦即一颗 8×8 精灵。
-        sprites = samus_frame_sprites(player.animation_frame, sx, sy, false);
+        sprites = samus_frame_sprites(player.animation_frame, sx, sy, false, None);
     }
     (
         Scene {

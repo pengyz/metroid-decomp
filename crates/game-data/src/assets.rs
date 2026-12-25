@@ -1229,6 +1229,26 @@ pub fn obj_anim_index_tbl() -> &'static [u8] {
     pack::get(PackKey::ObjAnimIndexTbl)
 }
 
+/// 对象帧表块基址（`$8572`）：`ObjFramePtrTable` 的条目是指向该块内的绝对地址。
+const OBJ_FRAME_DATA_BASE: u16 = 34162;
+
+/// 对象帧数据第 3 字节（`radiusX`）：旧 `ObjDrawFrame 07:DE4A` 在调用
+/// `IsObjectVisible 07:DFDF` 前从帧流读 ctrl（byte0）、`radiusY`（byte1）与
+/// `radiusX`（byte2）。帧号 >= 252 是控制码（`_id_ObjPlace5`/`FrameNone` 等），
+/// 没有帧数据，返回 `None`。
+pub fn obj_frame_radius_x(frame_id: u8) -> Option<u8> {
+    let data = sprite_data();
+    if frame_id >= 252 {
+        return None;
+    }
+    let entry = OBJ_FRAME_PTR_TABLE + usize::from(frame_id) * 2;
+    let lo = *data.get(entry)?;
+    let hi = *data.get(entry + 1)?;
+    let ptr = u16::from(lo) | (u16::from(hi) << 8);
+    let offset = usize::from(ptr.wrapping_sub(OBJ_FRAME_DATA_BASE)).checked_add(2)?;
+    data.get(offset).copied()
+}
+
 /// `TileBlastAnim ; 07:FF86`（40 B = 10×4）——`UpdateTileBlast` 选 VRAM 串。
 pub fn tile_blast_anim() -> &'static [u8] {
     pack::get(PackKey::TileBlastAnim)
@@ -1779,6 +1799,17 @@ mod tests_rom_queries {
     fn nametable_hi_is_the_four_screen_bases() {
         boot();
         assert_eq!(nametable_hi(), &[0x20, 0x24, 0x28, 0x2C]);
+    }
+
+    /// 对象帧第 3 字节 `radiusX`：门关闭/开关帧的 ROM 值与控制码帧号。
+    #[test]
+    fn obj_frame_radius_x_reads_rom_frame_stream() {
+        boot();
+        assert_eq!(obj_frame_radius_x(40), Some(2)); // ObjFrame_RegularBullet
+        assert_eq!(obj_frame_radius_x(49), Some(8)); // ObjFrame_DoorClosed
+        assert_eq!(obj_frame_radius_x(51), Some(4)); // ObjFrame_DoorOpenClose
+        assert_eq!(obj_frame_radius_x(247), None); // _id_FrameNone
+        assert_eq!(obj_frame_radius_x(255), None);
     }
 }
 

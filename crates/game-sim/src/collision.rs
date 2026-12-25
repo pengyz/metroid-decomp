@@ -87,9 +87,13 @@ impl PendingSamusHit {
     }
 }
 
-fn projectile_page(ctx: &EnemyFrameContext<'_>) -> u8 {
-    // 玩家弹没有独立 hi 字段：与 Samus 同页（S1 的 Objects 页位）。
-    normalized_name_table_page(ctx.player_name_table_page, ctx.name_table_control)
+fn projectile_page(
+    projectile: &crate::projectile::Projectile,
+    ctx: &EnemyFrameContext<'_>,
+) -> u8 {
+    // 旧 `MakeRoomRAMPtr 07:E96A`/`CheckCollision` 用对象自己的 `hi` 选名表页；
+    // 玩家弹跨 256 边界回绕时 `name_table_page` 翻转，碰撞也随该页。
+    normalized_name_table_page(projectile.name_table_page, ctx.name_table_control)
 }
 
 fn projectile_slot(projectile: &crate::projectile::Projectile, page: u8) -> (u8, u8, u8) {
@@ -166,7 +170,7 @@ pub fn resolve_collisions(
             let Some(_) = projectile_weapon_action(projectile.state) else {
                 continue;
             };
-            let proj_slot = projectile_slot(projectile, projectile_page(ctx));
+            let proj_slot = projectile_slot(projectile, projectile_page(projectile, ctx));
             let collision = check_collision_of_slots(
                 mellow_slot,
                 proj_slot,
@@ -235,7 +239,7 @@ pub fn resolve_collisions(
                 let Some(weapon_action) = projectile_weapon_action(projectile.state) else {
                     continue;
                 };
-                let proj_slot = projectile_slot(projectile, projectile_page(ctx));
+                let proj_slot = projectile_slot(projectile, projectile_page(projectile, ctx));
                 let collision = check_collision_of_slots(
                     enemy_slot,
                     proj_slot,
@@ -333,7 +337,7 @@ pub fn resolve_collisions(
             if projectile.state != ProjectileState::BombExplode {
                 continue;
             }
-            let proj_slot = projectile_slot(projectile, projectile_page(ctx));
+            let proj_slot = projectile_slot(projectile, projectile_page(projectile, ctx));
             let collision = check_collision_of_slots(
                 proj_slot,
                 samus,

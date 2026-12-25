@@ -110,6 +110,22 @@ impl WaitTimerState {
     }
 }
 
+/// 敌人/玩家投射物绘制所用的滚动快照（见 `Sim::draw_scroll`）。
+///
+/// 旧 `UpdateWorld` 中 `UpdateAllEnemies`、`UpdateSamusProjectiles` 早于
+/// `UpdateSamus`（其内移动/滚屏）；敌人与玩家投射物按滚动更新前的
+/// `ScrollX/ScrollY` 计算屏幕坐标，而 NMI 用 tick 末新值写 PPU 滚动寄存器，
+/// 故滚动变化拍精灵相对背景偏移 1px。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DrawScroll {
+    /// 旧 `ScrollX`（`ScrollDoor` 之后、玩家 tick 之前）。
+    pub scroll_x: u8,
+    /// 旧 `ScrollY`。
+    pub scroll_y: u8,
+    /// 旧显示页（`PPUCTRL` 位 0 的选择）。
+    pub display_page: u8,
+}
+
 /// 阶段 1/2 组合模拟内核。
 #[derive(Debug, Clone)]
 pub struct Sim {
@@ -163,6 +179,18 @@ pub struct Sim {
     /// 末尾不递增 FrameCount。
     hold_enemy_frame_increment: bool,
     room_load_window: Option<RoomLoadWindow>,
+    /// 本 tick 敌人/玩家投射物绘制滚动（见 `DrawScroll` 说明）。
+    draw_scroll: DrawScroll,
+    /// 最近一次 `UpdateWorld` 绘制写入 OAM 阴影的道具槽快照。
+    ///
+    /// 旧 `UpdateAllPowerUps 07:DB37` 先把道具写进 OAM（`ObjDrawFrame`），**之后**
+    /// 才判 `AreObjectsTouching` 并清 `PowerUps.type`（`07:DB42` 起；`LDBE3`）；
+    /// `WaitTimer`/暂停/`PrepareGameOver`/载房窗等冻结拍不跑 `UpdateWorld`，NMI 仍每帧
+    /// DMA 旧 OAM 阴影，所以球（连同调色板属性相位）保留到下一次重写。`view.rs`
+    /// 的道具投影与 `draw_frame_count` 都消费此快照。
+    drawn_items: [PowerUpSlot; 2],
+    /// 上述绘制快照对应的 NES `FrameCount` 投影（旧 `$2D`；OAM attr 调色板/闪烁用）。
+    drawn_frame_count: u8,
     /// MotherBrainStatus 语义值（旧 `$0098`；S5 Task5 填充，Task3 仅消费 ==`$0A` 分支）。
     mother_brain_status: u8,
     /// EndTimer 高字节（旧 `$010B`；`$FF` 表示未启动/非逃逸，Task5 填充）。
@@ -306,6 +334,11 @@ impl Sim {
             enemies.load_room_objects(&room, &mut ctx).ok()?;
             ctx.kraid_ridley_present
         };
+        let draw_scroll = DrawScroll {
+            scroll_x: world.viewport.scroll_x,
+            scroll_y: world.viewport.scroll_y,
+            display_page: world.scroll.display_page,
+        };
         Some(Self {
             mode: Mode::Title,
             flow: TitleFlow::new(),
@@ -345,6 +378,9 @@ impl Sim {
             enemy_clock_boot_frames: 16,
             hold_enemy_frame_increment: false,
             room_load_window: None,
+            draw_scroll,
+            drawn_items: [PowerUpSlot::empty(); 2],
+            drawn_frame_count: 255,
             mother_brain_status: 0,
             end_timer_high_byte: 255,
             wait_timer: None,
@@ -473,6 +509,11 @@ impl Sim {
     /// 当前滚动方向（`world.scroll_direction` 投影源）。
     pub fn scroll_direction(&self) -> game_domain::ScrollDirection {
         self.world.viewport.direction
+    }
+
+    /// 本 tick 敌人/玩家投射物绘制滚动（见 `DrawScroll` 说明）。
+    pub fn draw_scroll(&self) -> DrawScroll {
+        self.draw_scroll
     }
 
     /// 门系统（只读；S2 Task 4 起由 `Sim` 持有）。
@@ -866,6 +907,16 @@ impl Sim {
         self.enemy_frame_count
     }
 
+    /// OAM 阴影里的道具槽（最近一次 `UpdateAllPowerUps` 绘制拍快照；冻结拍保持）。
+    pub fn drawn_items(&self) -> &[PowerUpSlot; 2] {
+        &self.drawn_items
+    }
+
+    /// OAM 阴影绘制拍使用的 NES `FrameCount`；`WaitTimer`/暂停等冻结拍保持。
+    pub fn drawn_frame_count(&self) -> u8 {
+        self.drawn_frame_count
+    }
+
     /// 当前确定性随机数状态（只读；用于契约/测试观测）。
     pub fn random_state(&self) -> (u8, u8) {
         (self.rng.random_number_1, self.rng.random_number_2)
@@ -900,6 +951,13 @@ impl Sim {
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
         self.hold_enemy_frame_increment = false;
+        // 默认绘制滚动 = tick 起始世界视口（无玩家分支/载房冻结窗）；有玩家时在
+        // `ScrollDoor` 之后、玩家 tick 之前覆盖（见 `draw_scroll` 字段说明）。
+        self.draw_scroll = DrawScroll {
+            scroll_x: self.world.viewport.scroll_x,
+            scroll_y: self.world.viewport.scroll_y,
+            display_page: self.world.scroll.display_page,
+        };
         // 旧主循环顶部 `RandomNumbers`（07:C000）在迭代逻辑之前步进；未完成迭代
         // （boot/GameInit 等待/载房冻结）三条路径均跳过。FrameCount 仍在迭代末尾递增。
         let iteration_hold = self.enemy_clock_boot_frames > 0
@@ -1088,6 +1146,16 @@ impl Sim {
                 return events;
             }
         }
+        // 旧 `GameEngine 07:C92B`：`jsr ScrollDoor` ×2 发生在 `UpdateWorld 07:CB29` 之前；
+        // 敌人/投射物本 tick 的 `IsObjectVisible` 与 `draw_scroll` 必须用 ScrollDoor 之后
+        // 的滚动/显示页。玩家阶段（③）不再重复滚门。
+        if self.mode == Mode::Game
+            && self.entering_remaining == 0
+            && self.intro_lock_remaining == 0
+            && self.player.is_some()
+        {
+            door_scroll_load_triggered = self.apply_scroll_door_before_world();
+        }
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
         let enemy_phases_active = self.mode == Mode::Game
@@ -1124,8 +1192,36 @@ impl Sim {
         if let Some(player) = self.player.as_ref() {
             self.weapons.sync_from_player(player);
         }
+        // `ScrollDoor` 已在阶段①之前写入玩家滚动状态（见上方）；这里用玩家滚动状态，
+        // 保证投射物 `IsObjectVisible` 看到的是旧 `UpdateWorld` 时点的滚动/显示页。
+        let (scroll_x, scroll_y, display_page, scroll_direction) = match self.player.as_ref() {
+            Some(player) => {
+                let state = player.scroll_state();
+                (
+                    state.viewport.scroll_x,
+                    state.viewport.scroll_y,
+                    state.runtime.display_page,
+                    state.viewport.direction,
+                )
+            }
+            None => (
+                self.world.viewport.scroll_x,
+                self.world.viewport.scroll_y,
+                self.world.scroll.display_page,
+                self.world.viewport.direction,
+            ),
+        };
+        let projectile_context = crate::weapons::ProjectileContext {
+            layout: &self.room.layout,
+            other_layout: self.room.other_layout.as_ref(),
+            active_page: self.room.active_page,
+            scroll_x,
+            scroll_y,
+            display_page,
+            scroll_direction,
+        };
         self.weapons
-            .update_projectiles_for_area(&self.room.layout, self.world.area.raw());
+            .update_projectiles_with_context(projectile_context, self.world.area.raw());
         self.apply_tourian_weapon_hits();
         frame_sfx.extend(self.weapons.take_pending_sfx());
         // 相位②：旧 `UpdateBullet_CollisionWithBG` 在本帧投射物更新中当帧写完门槽
@@ -1312,38 +1408,8 @@ impl Sim {
                 game_engine_updated = true;
                 self.intro_lock_elapsed = self.intro_lock_total;
                 // ③ 玩家动作/物理，产生本 tick 的武器意图与玩家事件。
-                // 滚屏/相机状态在本 tick 物理前同步（独立 Player 单测使用默认状态）。
-                player.set_scroll_state(ScrollState::from_parts(
-                    self.world.viewport,
-                    self.world.scroll.clone(),
-                ));
-                // 门过渡滚屏每帧两次（2px/帧），先于本帧玩家与门状态机。
-                // 门挡：当前房间左右门挡住跨房边界的像素滚屏（门过渡滚屏不受此挡）。
-                let mut scroll_blocks = 0u8;
-                if player.action != PlayerAction::EnteringDoor {
-                    for door in self.doors.doors() {
-                        match door.side {
-                            game_domain::DoorSide::Left => {
-                                scroll_blocks |= crate::scroll::SCROLL_BLOCK_LEFT;
-                            }
-                            game_domain::DoorSide::Right => {
-                                scroll_blocks |= crate::scroll::SCROLL_BLOCK_RIGHT;
-                            }
-                        }
-                    }
-                }
-                let mut scroll = player.scroll_state().clone();
-                scroll.set_scroll_blocks(scroll_blocks);
-                player.set_scroll_state(scroll);
-                let screen_x = (player.position.x & 255) as u8;
-                let mut scroll = player.scroll_state().clone();
-                self.doors.scroll_door(&mut scroll, screen_x);
-                if scroll.runtime.pending_room.is_some() {
-                    door_scroll_load_triggered = true;
-                } else {
-                    self.doors.scroll_door(&mut scroll, screen_x);
-                }
-                player.set_scroll_state(scroll);
+                // 门过渡滚屏与 `draw_scroll` 快照已在阶段①之前（旧 `GameEngine` 的
+                // `ScrollDoor`）完成；此处不再重复。
                 let was_entering = player.action == PlayerAction::EnteringDoor;
                 let action_before = player.action;
                 let player_tick = player.tick_with_other_layout(
@@ -1352,6 +1418,13 @@ impl Sim {
                     self.room.other_layout.as_ref(),
                     self.room.active_page(),
                 );
+                // 旧 `SetSamusData` 末尾 `CheckHealthStatus 07:CDFA`：受击 i-frames 的
+                // 偶帧闪烁在此刻把 `Samus.animFrame` 置 `_id_FrameNone`（0xF7），
+                // 本 tick 的 `ObjDrawFrame` 因而不写入 Samus 精灵。
+                player.apply_invincibility_blink(self.enemy_frame_count);
+                // 旧 `ObjDrawFrame 07:DE4A` 的 Samus 爆炸 place7 特例：可见爆炸帧
+                // （`animFrame=53`）递增 `ObjectCounter`，到 25 切 `sa_Dead2`。
+                player.apply_explode_draw();
                 let mut player_events = player_tick.events;
                 // ③ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
                 if let Some(request) = player_tick.fire {
@@ -1660,6 +1733,28 @@ impl Sim {
                 }
                 // ⑱ PowerUps：可见/触碰判定与拾取授予（旧 UpdateAllPowerUps 顺序）。
                 {
+                    // 旧 `UpdateAllPowerUps`：先把槽里的道具写进 OAM（先画），再判接触并
+                    // 清槽（后判），且当拍 `FrameCount` 尚未在迭代末尾 inc。这里记录绘制拍
+                    // 快照，冻结期（WaitTimer/暂停/载房窗）不重写，OAM 阴影语义得以保持。
+                    // 快照只含当拍真正写入 OAM 的道具：类型存在且所在块可通行（旧
+                    // `GetObjRoomRAMPtr` 读到属性 < $A0 时直接跳过不画）；投影层不得用
+                    // 之后的房间布局重新裁剪这份 OAM 阴影。
+                    let mut drawn = [PowerUpSlot::empty(); 2];
+                    for (index, slot) in self.power_ups.slots().iter().enumerate() {
+                        if slot.kind.is_none() {
+                            continue;
+                        }
+                        let Some(layout) = self.room.layout_for_page(slot.name_table) else {
+                            continue;
+                        };
+                        let column = u16::from(slot.x >> 3);
+                        let row = u16::from((slot.y & 248) >> 3);
+                        if layout.is_passable(column, row) {
+                            drawn[index] = *slot;
+                        }
+                    }
+                    self.drawn_items = drawn;
+                    self.drawn_frame_count = self.enemy_frame_count;
                     let scroll_state = player.scroll_state().clone();
                     let picked = self.power_ups.update(
                         &self.room,
@@ -1962,6 +2057,10 @@ impl Sim {
             viewport.direction,
         );
         self.power_ups = PickupSystem::new();
+        // 新一局尚未跑 `UpdateWorld`：旧 OAM 阴影快照作废（Title/Entering 不消费，
+        // 入局后首个 `UpdateWorld` 重写）。
+        self.drawn_items = [PowerUpSlot::empty(); 2];
+        self.drawn_frame_count = 255;
         self.update_item_room_music_for_room(room_no);
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
         self.power_ups.spawn_for_entry(
@@ -2083,6 +2182,9 @@ impl Sim {
         self.ending_elevator_marked = false;
         self.pending_ending_switch = false;
         self.ending = None;
+        // 密码恢复后同样等入局首个 `UpdateWorld` 才重写 OAM 阴影。
+        self.drawn_items = [PowerUpSlot::empty(); 2];
+        self.drawn_frame_count = 255;
         self.reload_tourian_for_room();
     }
 
@@ -2246,6 +2348,53 @@ impl Sim {
             panic!("阶段3房间敌人装载失败: {error:?}");
         }
         self.kraid_ridley_present = ctx.kraid_ridley_present;
+    }
+
+    /// 旧 `GameEngine 07:C92B` 的 `jsr ScrollDoor` ×2（在 `UpdateWorld 07:CB29` 之前）：
+    /// 把世界滚动同步到玩家、计算门挡/门过渡滚屏（2px/帧、pending 门只滚一次），
+    /// 并刷新本 tick 的 `draw_scroll` 快照。返回是否触发门滚屏载入
+    /// （`door_scroll_load_triggered`）。
+    fn apply_scroll_door_before_world(&mut self) -> bool {
+        let Some(player) = self.player.as_mut() else {
+            return false;
+        };
+        player.set_scroll_state(ScrollState::from_parts(
+            self.world.viewport,
+            self.world.scroll.clone(),
+        ));
+        // 门挡：当前房间左右门挡住跨房边界的像素滚屏（门过渡滚屏不受此挡）。
+        let mut scroll_blocks = 0u8;
+        if player.action != PlayerAction::EnteringDoor {
+            for door in self.doors.doors() {
+                match door.side {
+                    game_domain::DoorSide::Left => {
+                        scroll_blocks |= crate::scroll::SCROLL_BLOCK_LEFT;
+                    }
+                    game_domain::DoorSide::Right => {
+                        scroll_blocks |= crate::scroll::SCROLL_BLOCK_RIGHT;
+                    }
+                }
+            }
+        }
+        let mut scroll = player.scroll_state().clone();
+        scroll.set_scroll_blocks(scroll_blocks);
+        player.set_scroll_state(scroll);
+        let screen_x = (player.position.x & 255) as u8;
+        let mut scroll = player.scroll_state().clone();
+        self.doors.scroll_door(&mut scroll, screen_x);
+        let triggered = if scroll.runtime.pending_room.is_some() {
+            true
+        } else {
+            self.doors.scroll_door(&mut scroll, screen_x);
+            false
+        };
+        self.draw_scroll = DrawScroll {
+            scroll_x: scroll.viewport.scroll_x,
+            scroll_y: scroll.viewport.scroll_y,
+            display_page: scroll.runtime.display_page,
+        };
+        player.set_scroll_state(scroll);
+        triggered
     }
 
     /// 回写玩家物理内的滚屏结果：视口/运行态、邻房载房窗请求、玩家显示页切换。
@@ -4250,6 +4399,8 @@ mod tests {
         let mut projectile = Projectile::empty();
         projectile.state = ProjectileState::NormalBeam;
         projectile.position = Position { x: 232, y: 84 };
+        // 上一 tick 的 `ObjDrawFrame` 已把 onScreen 置 1（在屏内）。
+        projectile.on_screen = true;
         sim.weapons.projectiles[0] = projectile;
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(
@@ -4350,6 +4501,67 @@ mod tests {
         );
     }
     #[test]
+    fn drawn_items_persist_through_pickup_wait_timer_freeze() {
+        let mut sim = ready_game_sim();
+        // 放一个 MorphBall 在玩家脚下：本拍 `UpdateAllPowerUps 07:DB37` 先写 OAM 再判拾取清槽。
+        let row = (24u8 & 248) >> 3;
+        let column = 24u8 >> 3;
+        let cell =
+            usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
+        sim.room.layout.cells[cell].passable = true;
+        let mut player = Player::new_ready();
+        player.position = Position { x: 24, y: 24 };
+        sim.player = Some(player);
+        let name_table = (sim.world.scroll.display_page ^ sim.world.viewport.direction.code()) & 1;
+        sim.power_ups = PickupSystem::new();
+        let records = [crate::room::RoomPowerUpRecord {
+            kind: ItemKind::MorphBall,
+            map_x: sim.world.viewport.map_x,
+            map_y: sim.world.viewport.map_y,
+            x: 24,
+            y: 24,
+        }];
+        sim.power_ups.spawn_for_entry(
+            &records,
+            sim.world.viewport.map_x,
+            sim.world.viewport.map_y,
+            name_table,
+            &sim.item_history,
+        );
+        let draw_fc = sim.enemy_frame_count;
+        let _ = tick_with(&mut sim, Buttons::none());
+        // 拾取拍：槽已清、WaitTimer 已启动，但 OAM 阴影保留本拍绘制（球在拾取拍仍显示）。
+        assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
+        assert_eq!(sim.drawn_items()[0].kind, Some(ItemKind::MorphBall));
+        assert_eq!(sim.drawn_frame_count(), draw_fc);
+        assert!(sim.wait_timer().is_some(), "PowerUpDelayFlag 应进入 WaitTimer");
+        // 冻结拍：OAM 阴影槽与绘制拍 FC 保持，FrameCount 仍递增（旧主循环 inc 语义）。
+        // 即使当前房间布局在冻结期变为实心（如载房切图），快照也不得被重新裁剪。
+        sim.room.layout.cells[cell].passable = false;
+        let enemy_fc = sim.enemy_frame_count;
+        for _ in 0..20 {
+            let _ = tick_with(&mut sim, Buttons::none());
+            assert_eq!(sim.drawn_items()[0].kind, Some(ItemKind::MorphBall));
+            assert_eq!(sim.drawn_frame_count(), draw_fc);
+        }
+        assert_eq!(sim.enemy_frame_count, enemy_fc.wrapping_add(20));
+        // WaitTimer 结束拍仍冻结；下一拍 UpdateWorld 重写 OAM 才清球、FC 快照追上。
+        let mut guard = 0;
+        while sim.wait_timer().is_some() {
+            let _ = tick_with(&mut sim, Buttons::none());
+            guard += 1;
+            assert!(guard < 400, "WaitTimer 应在 24×10 拍内结束");
+            assert_eq!(sim.drawn_items()[0].kind, Some(ItemKind::MorphBall));
+        }
+        assert_eq!(sim.drawn_items()[0].kind, Some(ItemKind::MorphBall));
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.drawn_items()[0].kind, None);
+        assert_eq!(
+            sim.drawn_frame_count(),
+            sim.enemy_frame_count.wrapping_sub(1)
+        );
+    }
+    #[test]
     fn task5_bridge_application_and_boss_respawn_gate() {
         let mut sim = require_sim();
         sim.mode = Mode::Game;
@@ -4442,6 +4654,7 @@ mod tests {
             x: (col as i32) * 8,
             y: (row as i32) * 8,
         };
+        projectile.on_screen = true;
         sim.weapons.projectiles[0] = projectile;
         let _ = tick_with(&mut sim, Buttons::none());
         let kraid = sim

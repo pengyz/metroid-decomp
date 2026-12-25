@@ -35,6 +35,12 @@ pub struct PlayerView {
     /// 朝向（旧 `SamusDir`：0=右、1=左）；渲染据此给 `ObjectCntrl` 置镜像位
     /// bit4（旧 `SetMirrorCntrlBit`），正面帧由投影强制不镜像。
     pub facing: Facing,
+    /// 旧 `ObjectCounter`：Samus 爆炸动画 place7 的可见帧计数（1..24）。
+    /// 渲染用它取 `ExplodePlacementTbl` 位移与 `ExplodeRotationTbl` 旋转位。
+    pub explode_draw_counter: u8,
+    /// 旧 `SamusDead2`（`Exploding`）期间每 tick 只 `dec animDelay`、不调用
+    /// `ObjDrawFrame`，因此不写入 Samus 的 OAM 精灵。
+    pub hidden: bool,
 }
 
 /// 敌人/敌弹精灵投影输入。
@@ -47,6 +53,28 @@ pub struct EnemyView {
     pub anim_frame: u8,
     pub radius_x: u8,
     pub special_attributes: u8,
+}
+
+/// 玩家投射物精灵投影输入（旧 `Objects.0` 槽；`sim.projectiles()`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProjectileView {
+    pub position_x: i32,
+    pub position_y: i32,
+    /// 名表页（旧 `Objects.0.hi`；可见性判定用）。
+    pub name_table_page: u8,
+    /// 当前精灵帧号（旧 `animFrame`；渲染按 `ObjFramePtrTable` 取帧）。
+    pub anim_frame: u8,
+}
+
+/// 地图上的 PowerUp 道具球投影输入（旧 `PowerUps`/`UpdateAllPowerUps`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemView {
+    /// `pu_*` 类型码（旧 `PowerUps.0.type & 0x0F`）。
+    pub kind: u8,
+    pub x: u8,
+    pub y: u8,
+    /// 名表页（旧 `PowerUps.0.hi`；可见性判定用）。
+    pub name_table_page: u8,
 }
 
 /// 门精灵投影输入。
@@ -147,16 +175,35 @@ pub struct SceneView {
     pub scroll_x: u8,
     pub scroll_y: u8,
     pub display_page: u8,
+    /// 敌人/玩家投射物绘制所用的滚动（旧 `UpdateWorld` 里它们在 `UpdateSamus` 的
+    /// 移动/滚屏之前绘制，取滚动更新前的值；与 `scroll_x/scroll_y/display_page`
+    /// 之差即滚动变化拍精灵相对背景的 1px 偏移）。
+    pub draw_scroll_x: u8,
+    pub draw_scroll_y: u8,
+    pub draw_display_page: u8,
     pub horizontal: bool,
     pub smooth: bool,
     pub active_page: u8,
     pub layout: PageGrid,
     pub other_layout: Option<PageGrid>,
     pub player: Option<PlayerView>,
+    pub projectiles: Vec<ProjectileView>,
+    /// 普通敌人（旧 `UpdateAllEnemies 07:F345`，OAM 绘制序槽 5→0）。
     pub enemies: Vec<EnemyView>,
+    /// 敌方弹（旧 `UpdateAllEnProjectiles 07:F93B`，OAM 绘制序槽 5→0；在
+    /// `UpdateSamus`/`UpdateElevator` 之后、`UpdateAllDoors` 之前写入 OAM）。
+    pub enemy_projectiles: Vec<EnemyView>,
+    /// 地图上的 PowerUp 道具球（旧 `UpdateAllPowerUps`，OAM 序在 HUD 之后）；
+    /// 由 `Sim` 保留最近一次 `UpdateWorld` 真正写入 OAM 的绘制快照（冻结期不变）。
+    pub items: Vec<ItemView>,
     pub doors: Vec<DoorView>,
     pub elevator: Option<ElevatorView>,
     pub frame_count: u32,
+    /// 最近一次 `UpdateWorld` 绘制 OAM 时记录的 NES `FrameCount`（$2D）快照
+    /// （`inc FrameCount` 发生在迭代末尾，绘制用的是递增前的值；WaitTimer/暂停/
+    /// 载房冻结期不重写 OAM，此快照保持不变）。凡按 NES FrameCount 位做闪烁/
+    /// 调色板相位的绘制（道具球调色板、status 5 拾取闪、电梯 bit0）都必须用它。
+    pub draw_frame_count: u8,
     pub hud_sprites: Vec<Sprite>,
 }
 

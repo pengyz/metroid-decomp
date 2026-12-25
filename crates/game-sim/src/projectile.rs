@@ -4,6 +4,7 @@
 //! `UpdateIceBullet` / `Bomb*`（状态、生命周期与碰撞规则）；不保存旧 RAM 地址或硬件字段。
 //! 旧 `game-core` 只作参考，行为冲突以 ROM 为准（用户 m18418 / D3）。
 
+use game_data::assets;
 use game_domain::{Facing, Position, ProjectileState, RoomLayout};
 
 use crate::player::Fixed;
@@ -43,11 +44,6 @@ pub const EXPLODING_TICKS: u8 = 2;
 pub const WAVE_TRAJECTORY_STEPS: u8 = 12;
 /// 槽 1 的波束初始轨迹偏移（ROM `Adiv32` 进位 → 指令字节偏移 0x0C = 第 6 项）。
 pub const WAVE_SLOT_ONE_START_STEP: u8 = 6;
-
-/// 屏幕坐标是否在固定可见区域内。
-pub(crate) fn is_on_screen(position: Position) -> bool {
-    (0..SCREEN_WIDTH).contains(&position.x) && (0..SCREEN_HEIGHT).contains(&position.y)
-}
 
 /// 语义格坐标（像素 / 8，向下取整；负坐标返回 None）。
 pub(crate) fn tile_coords(position: Position) -> Option<(u16, u16)> {
@@ -95,6 +91,18 @@ pub struct Projectile {
     pub freezes_enemies: bool,
     /// 已由外部标记命中敌人，下一个更新 tick 转入 `Exploding`（仍执行本 tick 碰撞/移动）。
     pub pending_enemy_hit: bool,
+    /// 名表页（旧 `Objects.0.hi`）：发射时取玩家页位 + 偏移进位；横向越界回绕时翻转。
+    pub name_table_page: u8,
+    /// 旧 `Objects.0.onScreen`：上一 tick `ObjDrawFrame 07:DE4A` → `IsObjectVisible 07:DFDF`
+    /// 写入的可见性标志。下一 tick 顶部 `UpdateBullet_DeleteIfOffScreen 07:D5FC` 读它，
+    /// 为 0 则清槽。`FireSamusProjectile*` 建立新弹时显式置 1。
+    pub on_screen: bool,
+    /// 当前精灵帧号（旧 `animFrame`；渲染按 `ObjFramePtrTable` 取帧）。
+    pub anim_frame: u8,
+    /// 动画索引 / 复位索引 / 延迟（旧 `animIndex` / `animResetIndex` / `animDelay`）。
+    anim_index: u8,
+    anim_reset: u8,
+    anim_delay: u8,
 }
 
 impl Default for Projectile {
@@ -118,6 +126,47 @@ impl Projectile {
             exploding_ticks: 0,
             freezes_enemies: false,
             pending_enemy_hit: false,
+            name_table_page: 0,
+            on_screen: false,
+            anim_frame: 0,
+            anim_index: 0,
+            anim_reset: 0,
+            anim_delay: 0,
+        }
+    }
+
+    /// 设动画（旧 `InitObjectXSlotAnimIndex` / `SetBulletAnim`：reset=index、delay=0）。
+    pub(crate) fn set_animation(&mut self, reset: u8) {
+        self.anim_reset = reset;
+        self.anim_index = reset;
+        self.anim_delay = 0;
+    }
+
+    /// 推进一帧动画（旧 `UpdateObjAnim`：delay 非零先递减；归零或为 0 时按
+    /// `ObjectAnimIndexTbl[animIndex]` 取帧号，0xFF 回 `animResetIndex` 重取；`animIndex++`）。
+    pub(crate) fn update_animation(&mut self, frame_delay: u8) {
+        if self.anim_delay != 0 {
+            self.anim_delay -= 1;
+            if self.anim_delay != 0 {
+                return;
+            }
+        }
+        self.anim_delay = frame_delay;
+        let table = assets::obj_anim_index_tbl();
+        let mut index = self.anim_index;
+        loop {
+            let Some(&frame) = table.get(usize::from(index)) else {
+                return;
+            };
+            if frame != 255 {
+                self.anim_frame = frame;
+                self.anim_index = index.wrapping_add(1);
+                return;
+            }
+            index = self.anim_reset;
+            if index == self.anim_index {
+                return;
+            }
         }
     }
 
@@ -129,9 +178,17 @@ impl Projectile {
     /// 进入 `Exploding`（已处于 `Exploding` 时不重置计时）。
     pub(crate) fn enter_exploding(&mut self) {
         if self.state != ProjectileState::Exploding {
+            // 旧 `UpdateBullet_Explode`：`InitObjectXSlotAnimIndex(ObjAnim_BulletHit=29)`；
+            // 导弹用 `ObjAnim_MissileExplode=145`。
+            let anim = if self.state == ProjectileState::Missile {
+                145
+            } else {
+                29
+            };
             self.state = ProjectileState::Exploding;
             self.exploding_ticks = EXPLODING_TICKS;
             self.pending_enemy_hit = false;
+            self.set_animation(anim);
         }
     }
 
