@@ -181,7 +181,8 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   到 936 才 `entry=5`（`ScrollDir=Up`）。
 - modern 数据切换（`switch_area_placement` 只置 `world.area` + 清敌池，
   不建模 BankInit GFX 重载）：802 首个 GameEngine tick 起 pan（ScrollX 3），
-  932 `entry=5`（与已知差 1 的同区路径一致：现代比 NES 早 1 拍）。
+  932 `entry=5`。方向与已知差 1 的同区路径相反：同区路径现代滞后 1 拍（见已知差 1），
+  跨区夹具因原版 BankInit GFX 帧耗，FCEUX 晚 4–5 拍。
 - 逐帧状态对比：FCEUX `$0024` 在 f800 写入后被 `CheckBankSwitch_OK` 清 0；
   `$3B..$48`=area1 指针；`$92=0`、MetroidLatch 全 0；`$005A` 在 f800–809=21、
   f810=241/f811=243/…/f812=255（`SetupRoom` 属性链），modern `contract_room_number`

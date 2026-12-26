@@ -839,8 +839,9 @@ impl Sim {
     /// 状态/页/方向/实体落点与 pan 启动节奏（保留开场 `SamusIntro` 锁、不立即
     /// `finish_room_load`：开场锁结束后的首个 GameEngine tick 由 `ScrollDoor`
     /// 推进 ScrollX 2→3 并让出本拍，随后载入窗下一拍 `finish_room_load` 并补
-    /// 第二次 `ScrollDoor`，再一拍末冻拍）。现代首个世界 tick 仍比原版晚 1 拍，
-    /// 为 known-gap；原版 130 帧（含 `SetupRoom` 的 `$5A` F0..F4 链）的其余细节
+    /// 第二次 `ScrollDoor`，再一拍末冻拍）。同区路径现代首个世界 tick 仍比原版晚 1 拍，
+    /// 为 known-gap（跨区夹具方向相反、差 4–5 拍，见已知差 6）；原版 130 帧（含
+    /// `SetupRoom` 的 `$5A` F0..F4 链）的其余细节
     /// 见 `docs/findings/placement-provision-known-gaps.md`。
     ///
     /// `tools/movie_ref/room_sweep.py` 的放置夹具写四字节触发门滚屏过渡：

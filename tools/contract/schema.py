@@ -54,6 +54,8 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     # 写回横向方向，不决定 pan 起始方向——起始固定 Right=原版夹具 $0049=3）。
     # 目标区域（0..=4：Brinstar/Norfair/Kraid/Tourian/Ridley）。只在放置组内
     # 与 room 同帧给出（缺省 = 当前区），跨区放置 = 换区语义；须与 room 同帧。
+    # 仅用于跨区场景：显式 area == 当前区时 NES 夹具仍清敌/触发 BankInit，
+    # 现代仅跨区切换，不作场景语义（见 known-gap 6）。
     "area": (0, 4),
     "room": (0, 255),
     "map_x": (0, 31),

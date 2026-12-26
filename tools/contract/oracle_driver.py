@@ -84,8 +84,9 @@ def health_to_bcd_bytes(energy: int) -> tuple[int, int]:
 def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
     """场景 provisions → 夹具写列表（追加在场景 DSL fixtures 之后，同帧后写覆盖）。
 
-    分段验证放置组（room/map_x/map_y/player_x/player_y/direction）按需转成 FCEUX
-    的 WRAM 写：`room` 用 room sweep 验证过的 4 写（$005A 房号、$0049=3、$00FD=2、
+    分段验证放置组（area/room/map_x/map_y/player_x/player_y/direction）按需转成
+    FCEUX 的 WRAM 写（area 见 `SwitchBank 07:CA23`/`CheckBankSwitch 07:C4DE`/
+    `CopyAreaPointers 07:C8B0`/`DestroyEnemies 07:C8BB` 夹具）：`room` 用 room sweep 验证过的 4 写（$005A 房号、$0049=3、$00FD=2、
     $0056=1）触发门滚 pan，pan 完成后（原版 raw：从 ScrollX=2 到 entry=5 约 130 帧，含 SetupRoom $5A 链启动延迟；保守取 +140）再把 ScrollDir 写回
     横向方向（缺省 Left=2）；map_x/map_y 写 $0050/$004F 让 ScanForItems 用正确
     地图位；player_x/player_y 写 $030E/$030D 并清 $030C 页位。
