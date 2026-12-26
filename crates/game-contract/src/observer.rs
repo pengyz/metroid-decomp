@@ -778,6 +778,17 @@ pub fn apply_provisions(
         if PLACEMENT_NAMES.contains(&provision.name.as_str()) {
             continue;
         }
+        // 门过渡状态不依赖玩家：必须在 player 借用前处理。
+        if provision.name == "door_entry_status" {
+            if !(0..=5).contains(&provision.value) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision door_entry_status 越界: {}", provision.value),
+                ));
+            }
+            sim.set_door_entry_status(provision.value as u8);
+            continue;
+        }
         let Some(player) = sim.player_mut() else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -2025,6 +2036,35 @@ mod tests {
         assert_eq!(crate::manifest::local_frame(&movie, 3), Some(2));
         assert_eq!(crate::manifest::local_frame(&movie, 5), None);
         assert_eq!(crate::manifest::local_frame(&movie, 1), None);
+    }
+
+    #[test]
+    fn door_entry_status_provision_applies_without_player() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        assert!(sim.player().is_none(), "开场尚无玩家");
+        for value in 0..=5u8 {
+            let provisions = vec![Provision {
+                frame: 1,
+                name: "door_entry_status".into(),
+                value: i64::from(value),
+            }];
+            apply_provisions(&mut sim, &provisions, 1).unwrap();
+            assert_eq!(sim.door_entry_status(), value);
+        }
+        let err = apply_provisions(
+            &mut sim,
+            &[Provision {
+                frame: 1,
+                name: "door_entry_status".into(),
+                value: 6,
+            }],
+            1,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("越界"), "{err}");
     }
 
     #[test]

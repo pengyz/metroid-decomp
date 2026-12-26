@@ -206,3 +206,39 @@ def test_capture_lua_emits_reset_commands_before_joypad_and_frame():
     assert 'cmds[#cmds+1]={f=3,a="hard"}' in lua
     assert lua.index("emu.softreset()") < lua.index("joypad.set(1") < lua.index("emu.frameadvance()")
     assert "if c.a==\"hard\" then emu.poweron() else emu.softreset() end" in lua
+
+
+def test_provision_fixtures_door_entry_status_writes_0056():
+    sc = {
+        "id": "t",
+        "provisions": [{"frame": 5, "name": "door_entry_status", "value": 0}],
+    }
+    assert D.provision_fixtures(sc, pre_roll=2) == [
+        {
+            "frame": 7,
+            "addr": "0x0056",
+            "value": "0x00",
+            "persistence": "invariant",
+            "source": "provision",
+        }
+    ]
+    sc5 = {
+        "id": "t",
+        "provisions": [{"frame": 5, "name": "door_entry_status", "value": 5}],
+    }
+    assert D.provision_fixtures(sc5, pre_roll=0)[0]["value"] == "0x05"
+    bad_cases = [
+        [{"frame": 5, "name": "door_entry_status", "value": 6}],
+        [
+            {"frame": 5, "name": "room", "value": 21},
+            {"frame": 5, "name": "map_x", "value": 16},
+            {"frame": 5, "name": "map_y", "value": 11},
+            {"frame": 5, "name": "door_entry_status", "value": 0},
+        ],
+    ]
+    for bad in bad_cases:
+        try:
+            D.provision_fixtures({"id": "t", "provisions": bad}, pre_roll=0)
+            raise AssertionError(f"expected ValueError for {bad}")
+        except ValueError:
+            pass

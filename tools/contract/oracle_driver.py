@@ -46,6 +46,7 @@ _PROVISION_ADDRS = {
     "missiles": (0x6879,),
     "max_missiles": (0x687A,),
     "missile_mode": (0x010E,),
+    "door_entry_status": (0x0056,),
 }
 _PLACEMENT_PROVISION_NAMES = (
     "room",
@@ -115,6 +116,11 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
     for frame in sorted(groups):
         values = groups[frame]
         raw_frame = frame + pre_roll
+        if "room" in values and "door_entry_status" in values:
+            raise ValueError(
+                f"场景 {scenario.get('id')} 同帧（frame={frame}）provisions 不得同时含 "
+                "room 与 door_entry_status（room 组已写 $0056=1）"
+            )
         if "room" in values:
             room = values["room"]
             if not (0 <= room <= 255):
@@ -138,10 +144,17 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
                 emit(raw_frame, addr, value)
                 if name in ("player_x", "player_y"):
                     emit(raw_frame, 0x030C, 0x00)
-        for name in ("gear", "missiles", "max_missiles", "missile_mode"):
+        for name in (
+            "gear",
+            "missiles",
+            "max_missiles",
+            "missile_mode",
+            "door_entry_status",
+        ):
             if name in values:
                 value = values[name]
-                if not (0 <= value <= 255):
+                hi = 5 if name == "door_entry_status" else 255
+                if not (0 <= value <= hi):
                     raise ValueError(
                         f"场景 {scenario.get('id')} provision {name} 越界: {value!r}"
                     )

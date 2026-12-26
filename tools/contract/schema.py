@@ -45,6 +45,9 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     "max_missiles": (0, 255),
     "health": (0, 999),
     "missile_mode": (0, 1),
+    # 门过渡状态（原版 `$0056 DoorEntryStatus`）：pan 结束残留 5 需显式写回 0；
+    # 非放置组 provision，允许任意帧，但不得与 room 组同帧（room 组已写 $0056=1）。
+    "door_entry_status": (0, 5),
     # 分段验证放置组（room 触发，须同帧给 map_x/map_y；direction 仅用于 frame+140
     # 写回横向方向，不决定 pan 起始方向——起始固定 Right=原版夹具 $0049=3）。
     "room": (0, 255),
@@ -576,6 +579,11 @@ def validate_scenarios(
                     if isinstance(name, str) and _is_int(pframe):
                         provision_groups.setdefault(pframe, set()).add(name)
                 for pframe, names in sorted(provision_groups.items()):
+                    if "room" in names and "door_entry_status" in names:
+                        errs.append(
+                            f"场景 {sid} provisions(frame={pframe}) 同帧不得同时给出 room 与 "
+                            "door_entry_status（room 组已写 $0056=1，会静默覆盖）"
+                        )
                     placement_used = sorted(set(names) & set(PLACEMENT_PROVISIONS))
                     if not placement_used:
                         continue

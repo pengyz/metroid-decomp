@@ -262,3 +262,31 @@ def test_shot_range_and_frame_compare_use_local_frames_for_movie_slice():
     sc["frame_compare"] = {"from_frame": 1, "to_frame": 10, "shift": 0}
     sc["shot_range"] = [0, 10]
     assert any("shot_range" in e for e in _validate(sc))
+
+
+def test_door_entry_status_provision_accepted_with_range():
+    _, _, sc = _base_case()
+    for value in (0, 1, 5):
+        sc["provisions"] = [{"frame": 10, "name": "door_entry_status", "value": value}]
+        assert _validate(sc) == [], value
+    for value in (-1, 6):
+        sc["provisions"] = [{"frame": 10, "name": "door_entry_status", "value": value}]
+        assert any("door_entry_status" in e for e in _validate(sc)), value
+
+
+def test_door_entry_status_conflicts_with_room_same_frame():
+    _, _, sc = _base_case()
+    group = [
+        {"frame": 10, "name": "room", "value": 21},
+        {"frame": 10, "name": "map_x", "value": 16},
+        {"frame": 10, "name": "map_y", "value": 11},
+        {"frame": 10, "name": "door_entry_status", "value": 0},
+    ]
+    sc["provisions"] = group
+    errs = _validate(sc)
+    assert any("door_entry_status" in e and "room" in e for e in errs), errs
+    # 不同帧合法（pan 后显式清 entry）。
+    sc["provisions"] = group[:3] + [
+        {"frame": 151, "name": "door_entry_status", "value": 0}
+    ]
+    assert _validate(sc) == []

@@ -464,6 +464,8 @@ fn parse_provisions(
             "gear" | "missiles" | "max_missiles" => (0..=255).contains(&value),
             "health" => (0..=999).contains(&value),
             "missile_mode" => (0..=1).contains(&value),
+            // 门过渡状态（旧 $0056 DoorEntryStatus）：pan 结束残留 5，过门场景可显式写回 0。
+            "door_entry_status" => (0..=5).contains(&value),
             // 分段验证放置组：room 触发按键位常规路径装载目标房间（须与
             // map_x/map_y 同帧成组）；player_x/player_y/direction 可省略。
             "room" | "player_x" | "player_y" => (0..=255).contains(&value),
@@ -471,7 +473,7 @@ fn parse_provisions(
             "direction" => (0..=3).contains(&value),
             _ => {
                 return Err(format!(
-                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/room/map_x/map_y/player_x/player_y/direction）"
+                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/door_entry_status/room/map_x/map_y/player_x/player_y/direction）"
                 ))
             }
         };
@@ -518,6 +520,19 @@ fn parse_provisions(
                 pair[1] - pair[0],
                 pair[0],
                 pair[1]
+            ));
+        }
+    }
+    // 同帧 room 组本身写 $0056=1（见 oracle_driver.provision_fixtures），再给
+    // door_entry_status 会静默覆盖，必须拒绝。
+    for provision in out.iter().filter(|p| p.name == "room") {
+        if out
+            .iter()
+            .any(|q| q.frame == provision.frame && q.name == "door_entry_status")
+        {
+            return Err(format!(
+                "{ctx} 的 provisions 同帧（frame={}）不得同时含 room 与 door_entry_status",
+                provision.frame
             ));
         }
     }
@@ -753,3 +768,47 @@ pub fn header_line(
     )
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provisions(json: &str) -> Result<Vec<Provision>, String> {
+        let sc = parse_json(&format!(r#"{{"provisions":{json}}}"#)).expect("json");
+        parse_provisions(&sc, "测试场景", 100, "scenario_case")
+    }
+
+    #[test]
+    fn door_entry_status_provision_accepts_0_to_5_and_rejects_other() {
+        let ok = provisions(
+            r#"[{"frame":10,"name":"door_entry_status","value":0},{"frame":20,"name":"door_entry_status","value":5}]"#,
+        )
+        .unwrap();
+        assert_eq!(ok.len(), 2);
+        assert_eq!(ok[0].frame, 10);
+        assert_eq!(ok[0].value, 0);
+        assert_eq!(ok[1].value, 5);
+        for bad in ["-1", "6"] {
+            let err = provisions(&format!(
+                r#"[{{"frame":10,"name":"door_entry_status","value":{bad}}}]"#
+            ))
+            .unwrap_err();
+            assert!(err.contains("超出"), "{err}");
+        }
+    }
+
+    #[test]
+    fn door_entry_status_conflicts_with_room_group_same_frame() {
+        let err = provisions(
+            r#"[{"frame":10,"name":"room","value":21},{"frame":10,"name":"map_x","value":16},{"frame":10,"name":"map_y","value":11},{"frame":10,"name":"door_entry_status","value":0}]"#,
+        )
+        .unwrap_err();
+        assert!(err.contains("door_entry_status"), "{err}");
+        // 不同帧合法（pan 后显式清 entry）。
+        let ok = provisions(
+            r#"[{"frame":10,"name":"room","value":21},{"frame":10,"name":"map_x","value":16},{"frame":10,"name":"map_y","value":11},{"frame":60,"name":"door_entry_status","value":0}]"#,
+        )
+        .unwrap();
+        assert_eq!(ok.len(), 4);
+    }
+}

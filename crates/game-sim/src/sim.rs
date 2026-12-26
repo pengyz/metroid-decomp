@@ -907,6 +907,13 @@ impl Sim {
         true
     }
 
+    /// 夹具注入：写 `DoorEntryStatus`（旧 `$0056`）。放置 pan 结束会残留 5
+    /// （见 `docs/findings/placement-provision-known-gaps.md` 已知差 2），过门场景
+    /// 可显式写回 0 解除阻塞；也可在门过渡前写 1..4 触发门滚。
+    pub fn set_door_entry_status(&mut self, entry_status: u8) {
+        self.doors.set_entry_status(entry_status);
+    }
+
     /// 夹具注入：写 `ScrollDir`（旧 `$0049`；`EndOfRoom` 只写 `TempScrollDir`，
     /// 所以这里只改视口方向，`runtime.temp_direction` 保持原值——与注入的
     /// `$0049=3`/`+140` 写回同一语义）。
@@ -6437,6 +6444,15 @@ mod tests {
         assert_eq!(sim.mode(), Mode::Title);
         assert!(!sim.nar_active);
         assert_eq!(sim.tick_count(), 0);
+    }
+
+    #[test]
+    fn set_door_entry_status_writes_door_projection() {
+        let mut sim = require_sim();
+        for value in 0u8..=5 {
+            sim.set_door_entry_status(value);
+            assert_eq!(sim.door_entry_status(), value);
+        }
     }
 
 }
