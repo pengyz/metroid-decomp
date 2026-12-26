@@ -853,12 +853,18 @@ impl Sim {
     /// `GetNameTableAtScrollDir=(PPUCTRL_ZP^ScrollDir)&1` 页（注入时 = 1），
     /// 旧房布局留在页 0；回绕翻显示页后 `DoOneDoorScroll 07:E22C` 把 `ScrollDir`
     /// 翻成 Up 并置 `DoorEntryStatus=5` 结束 pan（夹具在 +140 帧再写回横向方向）。
-    /// pan 期间玩家仍是站立态（`sa_Stand 07:CC36` 无输入走 `ExitSub`，不跑物理），
-    /// 目标房实体在页 1，不参与玩家页 0 的碰撞。
+    /// pan 期间玩家仍是站立态（`sa_Stand 07:CC36` 无输入走 `ExitSub`，不跑物理）。
+    /// 原版过门时 `MoveOutDoor 07:D3F7` 在 `Samus.x` 回绕 255↔0 时调
+    /// `ToggleSamusHi 07:E249`，使 `Samus.hi` 与目标房所在页（
+    /// `GetNameTableAtScrollDir 07:EB85` = `(PPUCTRL_ZP ^ ScrollDir) & 1`，注入时
+    /// `PPUCTRL_ZP=0`、方向 Right ⇒ 页 1）对齐；这里同样把玩家页置到目标页
+    /// （保留 `display_page`；`name_table_page()` = x 页位 ^ `vertical_page_flip`），
+    /// 否则玩家与房间敌人/布局分处两页（Samus 不绘制、子弹/接触不命中，见
+    /// `docs/findings/placement-provision-known-gaps.md` 已知差 3）。
     ///
     /// 所以这里**不瞬时切房**：活动页保持当前房布局（`room_state().room` 不变，
-    /// 玩家页/碰撞瓦片不变），只预置视口 `scroll_x=2`、方向 Right、待载目标房与
-    /// `DoorEntryStatus=1`；目标房在门滚触发后的载入窗完成拍装进另一页
+    /// 碰撞瓦片仍是旧房页），只预置视口 `scroll_x=2`、方向 Right、待载目标房与
+    /// `DoorEntryStatus=1`；目标房在门滚触发后的载入窗完成拍装进目标页
     /// （`load_neighbor` → 实体/门/道具/特项/瓦片爆清目标页）；`finish_room_load`
     /// 同时置 `world.room`、切房间音乐与 `statues`。
     ///
@@ -912,14 +918,25 @@ impl Sim {
             map_y,
             direction: right,
         };
+        // 夹具不写 PPUCTRL：保留显示页（`(display_page ^ ScrollDir) & 1` 才与
+        // 原版 DrawRoom 的目标页一致）。
+        let display_page = self.world.scroll.display_page;
         self.world.scroll = crate::scroll::ScrollRuntime::new(right);
+        self.world.scroll.display_page = display_page;
         self.world.scroll.pending_room = Some(room);
         self.world.door = None;
         let viewport = self.world.viewport;
         let runtime = self.world.scroll.clone();
+        let target_page = (display_page ^ right.code()) & 1;
         {
             let player = self.player.as_mut().expect("player 已检查");
-            player.position = Position { x, y };
+            // 对齐 `Samus.hi`：name_table_page() = x 页位 ^ vertical_page_flip。
+            let page_bit = (player.name_table_page() ^ target_page) & 1;
+            let x_page = ((player.position.x >> 8) & 1) as u8 ^ page_bit;
+            player.position = Position {
+                x: x.rem_euclid(256) + i32::from(x_page) * 256,
+                y,
+            };
             player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
         }
         // `$0056=1`：`ScrollDoor 07:E1F1` 据此推进 pan（2px/帧 → 回绕结束）。
@@ -1861,7 +1878,12 @@ impl Sim {
                 // ⑥ UpdateAllStatues：雕像升起与桥生成（S4 Task5）。
                 let entry_status = self.doors.entry_status();
                 let bridge_before = self.progress.bridge_spawned();
-                self.statues.update_all(&mut self.progress, entry_status);
+                self.statues.update_all(
+                    &mut self.room,
+                    self.world.area.raw(),
+                    &mut self.progress,
+                    entry_status,
+                );
                 frame_sfx.extend(self.statues.take_pending_sfx());
                 if !bridge_before && self.progress.bridge_spawned() {
                     self.room.apply_bridge();
@@ -2033,9 +2055,12 @@ impl Sim {
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
-                    if let Err(error) =
-                        enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx)
-                    {
+                    let player_radius_y = player.collision_half_height();
+                    if let Err(error) = enemies::pipe_bug_holes::update_pipe_bug_holes(
+                        &mut self.enemies,
+                        &mut ctx,
+                        player_radius_y,
+                    ) {
                         panic!("阶段3 PipeBugHole 相位失败: {error:?}");
                     }
                 }
@@ -2881,6 +2906,7 @@ impl Sim {
         let player_x = player.position.x as u8;
         let player_y = player.position.y as u8;
         let player_name_table_page = player.name_table_page();
+        let player_radius_y = player.collision_half_height();
         let mut ctx = EnemyFrameContext {
             area: self.world.area.raw(),
             room: self.room.room,
@@ -2900,9 +2926,11 @@ impl Sim {
             active_layout_page: self.room.active_page(),
             other_layout: self.room.other_layout.as_ref(),
         };
-        if let Err(error) =
-            enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx)
-        {
+        if let Err(error) = enemies::pipe_bug_holes::update_pipe_bug_holes(
+            &mut self.enemies,
+            &mut ctx,
+            player_radius_y,
+        ) {
             panic!("阶段3 PipeBugHole 相位失败: {error:?}");
         }
     }
@@ -3523,17 +3551,36 @@ mod tests {
         assert_eq!(sim.world().scroll.pending_room, Some(20));
         assert_eq!(sim.door_entry_status(), 1);
         let player = sim.player().expect("玩家存在");
-        assert_eq!((player.position.x, player.position.y), (64, 128));
+        // 玩家页对齐目标房页 1（`ToggleSamusHi 07:E249` 语义）：x 低字节 64、高页位 1。
+        assert_eq!(player.position.x, 64 + 256);
+        assert_eq!(player.position.y, 128);
+        assert_eq!(player.name_table_page(), 1);
         assert_eq!(player.action, PlayerAction::Standing);
         // 下一拍 `ScrollDoor` 第一次调用把 scroll_x 2→3，随后让出本拍（载房窗）。
         tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.scroll_x(), 3);
         assert!(sim.room_state().other_layout.is_none());
         assert_eq!(sim.room_state().layout, old_layout);
-        // 完成拍：`finish_room_load` + 第二次 `ScrollDoor`（3→4），目标房进另一页。
+        // 完成拍：`finish_room_load` + 第二次 `ScrollDoor`（3→4），目标房进目标页
+        // 并成为活动页（玩家已在目标页 1，`target_page == page` → `activate_page(1)`）。
         tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.scroll_x(), 4);
-        assert!(sim.room_state().other_layout.is_some());
+        let target_layout = RoomState::load(
+            0,
+            20,
+            15,
+            11,
+            game_domain::ScrollDirection::Right,
+        )
+        .expect("room 20 存在")
+        .layout;
+        assert_eq!(sim.room_state().active_page(), 1);
+        assert_eq!(sim.room_state().layout, target_layout);
+        assert_eq!(
+            sim.room_state().other_layout.as_ref(),
+            Some(&old_layout),
+            "旧房布局留在页 0"
+        );
         assert_eq!(
             sim.world().room,
             Some(game_domain::RoomKey::new(
@@ -3541,7 +3588,6 @@ mod tests {
                 20
             ))
         );
-        assert_eq!(sim.room_state().layout, old_layout);
         // 末冻拍清窗，之后每个 tick 两次 ScrollRight（2px/帧）。
         tick_with(&mut sim, Buttons::none());
         tick_with(&mut sim, Buttons::none());
@@ -3554,7 +3600,7 @@ mod tests {
         assert_eq!(sim.world().scroll.display_page, 1);
         assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Up);
         assert_eq!(sim.door_entry_status(), 5);
-        assert_eq!(sim.room_state().layout, old_layout);
+        assert_eq!(sim.room_state().layout, target_layout);
         // 夹具 +140 帧写回横向方向（observer 侧约定）。
         sim.set_scroll_direction(game_domain::ScrollDirection::Left);
         assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Left);
@@ -3680,7 +3726,10 @@ mod tests {
             game_domain::ScrollDirection::Right,
         )
         .expect("area 1 room 21 存在");
-        assert_eq!(sim.room_state().other_layout.as_ref(), Some(&target.layout));
+        // 玩家页对齐目标页（1）→ 目标房成为活动布局，旧房留 other_layout。
+        assert_eq!(sim.room_state().active_page(), 1);
+        assert_eq!(sim.room_state().layout, target.layout);
+        assert_eq!(sim.room_state().other_layout.as_ref(), Some(&old_layout));
     }
 
     fn trigger_fake_ending_elevator(sim: &mut Sim) -> Vec<GameEvent> {

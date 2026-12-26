@@ -14,6 +14,7 @@ fn update_pipe_bug_hole(
     hole: &PipeBugHoleSlot,
     target: &mut EnemySlot,
     ctx: &mut EnemyFrameContext<'_>,
+    player_radius_y: u8,
 ) -> Result<(), EnemyRunError> {
     if hole.status == 255 {
         return Ok(());
@@ -55,7 +56,7 @@ fn update_pipe_bug_hole(
     let collision = check_collision_of_slots(
         (target.y, target.x, proj_hi),
         (ctx.player_y, ctx.player_x, samus_hi),
-        12u8.wrapping_add(12),
+        12u8.wrapping_add(player_radius_y),
         24u8.wrapping_add(HALF_WIDTH),
         ctx.scroll_direction.code(),
     );
@@ -85,6 +86,7 @@ fn update_pipe_bug_hole(
 pub fn update_pipe_bug_holes(
     pool: &mut EnemyPool,
     ctx: &mut EnemyFrameContext<'_>,
+    player_radius_y: u8,
 ) -> Result<(), EnemyRunError> {
     for hole_id in (1..PIPE_BUG_HOLE_SLOT_COUNT).rev() {
         let hole = pool.pipe_bug_holes[hole_id];
@@ -97,7 +99,7 @@ pub fn update_pipe_bug_holes(
         if offset % 16 != 0 || target_id >= pool.enemies.len() {
             return Err(EnemyRunError::RecordSlotOutOfRange(hole.enemy_slot));
         }
-        update_pipe_bug_hole(ctx.area, &hole, &mut pool.enemies[target_id], ctx)?;
+        update_pipe_bug_hole(ctx.area, &hole, &mut pool.enemies[target_id], ctx, player_radius_y)?;
     }
     Ok(())
 }
@@ -169,13 +171,13 @@ mod tests {
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 0;
         let snapshot = pool.enemies[0];
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0], snapshot);
 
         pool.pipe_bug_holes[0] = hole(5, 0);
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0].delay, 1, "槽 0 永不更新");
     }
 
@@ -193,7 +195,7 @@ mod tests {
             ..EnemyBehavior::default()
         };
         pool.enemies[2].is_hit = 7;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[2].is_hit, 7);
         assert_eq!(pool.enemies[2].status, 2);
     }
@@ -206,7 +208,7 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.pipe_bug_holes[2].status = 255;
         pool.pipe_bug_holes[2].enemy_slot = 240;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
     }
 
     #[test]
@@ -220,14 +222,14 @@ mod tests {
         pool.enemies[0].enemy_type = 3;
         pool.enemies[0].delay = 7;
         pool.enemies[0].is_hit = 9;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0].enemy_type, 255);
         assert_eq!(pool.enemies[0].delay, 1);
         assert_eq!(pool.enemies[0].status, 0);
         assert_eq!(pool.enemies[0].is_hit, 0);
 
         pool.enemies[0].delay = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         let target = pool.enemies[0];
         assert_eq!(target.status, 1);
         assert_eq!(target.enemy_type, 5);
@@ -256,7 +258,7 @@ mod tests {
         pool.pipe_bug_holes[1] = hole(5, 0);
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0].status, 0);
         assert_eq!(pool.enemies[0].enemy_type, 5);
         assert_eq!(pool.enemies[0].y, 88);
@@ -274,7 +276,7 @@ mod tests {
         pool.pipe_bug_holes[1] = hole(128 | 5, 0);
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         let target = pool.enemies[0];
         assert_eq!(target.special_attributes, 128);
         assert_eq!(target.health, assets::enemy_health(0)[5].wrapping_shl(1));
@@ -291,7 +293,7 @@ mod tests {
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 1;
         ctx.kraid_statue_status = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0].special_attributes, 64);
         assert_eq!(pool.enemies[0].enemy_type, 255, "Boss 存活时跳过该记录");
         assert_eq!(pool.enemies[0].status, 0);
@@ -302,7 +304,7 @@ mod tests {
         ctx.player_y = 200;
         pool.enemies[0].enemy_type = 255;
         pool.enemies[0].delay = 1;
-        update_pipe_bug_holes(&mut pool, &mut ctx).unwrap();
+        update_pipe_bug_holes(&mut pool, &mut ctx, crate::player::HALF_HEIGHT).unwrap();
         assert_eq!(pool.enemies[0].status, 1);
         assert!(ctx.kraid_ridley_present);
     }

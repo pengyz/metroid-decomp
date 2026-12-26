@@ -165,6 +165,29 @@ def test_provisions_are_shifted_by_pre_roll_and_mapped_to_fixtures():
     assert all(f.get("source") == "provision" for f in inp.fixtures)
 
 
+def test_provision_fixtures_placement_aligns_samus_page_to_room_page():
+    # 放置组把 Samus.hi 对齐目标房页 1（`ToggleSamusHi 07:E249` 语义），
+    # 否则玩家与房间敌人/实体分处两页（Samus 不绘制、子弹/接触不命中）。
+    sc = {
+        "id": "t",
+        "provisions": [
+            {"frame": 5, "name": "room", "value": 21},
+            {"frame": 5, "name": "map_x", "value": 16},
+            {"frame": 5, "name": "map_y", "value": 11},
+            {"frame": 5, "name": "player_x", "value": 64},
+            {"frame": 5, "name": "player_y", "value": 176},
+        ],
+    }
+    fx = D.provision_fixtures(sc, pre_roll=0)
+    page_writes = [e for e in fx if e["addr"] == "0x030c"]
+    assert len(page_writes) == 2
+    assert all(e["value"] == "0x01" for e in page_writes)
+    # 不带 room 的 player_x/player_y 仍写页 0（不触发滚屏）
+    bare = {"id": "t", "provisions": [{"frame": 5, "name": "player_x", "value": 64}]}
+    bare_fx = D.provision_fixtures(bare, pre_roll=0)
+    assert [e["value"] for e in bare_fx if e["addr"] == "0x030c"] == ["0x00"]
+
+
 def test_provision_is_appended_after_dsl_fixture_on_same_frame(tmp_path):
     case = tmp_path / "cases" / "test.txt"
     case.parent.mkdir(parents=True)

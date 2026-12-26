@@ -90,17 +90,27 @@ areas_common.asm:1317-1340` 要求 `entry=0`；modern `door.rs:604-608` 同义�
 之后普通门进不去，后续「过门」场景须显式写回 `$0056=0`（及/或 Samus 动作）；
 本条即该设计约束的出处。
 
-## 已知差 3：截图对照口径（Samus 可见性为原版行为）
+## 已知差 3：截图对照口径（Samus 可见性与页对齐）
 
-> 【2026-12-26 更正】此前把 FCEUX 截图 f1000/1070 未见 Samus 记为“视觉已知差
-> （原因待查）”，现证伪为**原版正确行为**：`ObjDrawFrame 07:DE4A → IsObjectVisible
-> 07:DFDF` 按 `Samus.hi` 与当前显示页（`PPUCTRL_ZP`）裁剪——夹具注入 pan 后显示页
-> 为 1 而 `Samus.hi=0`（`$030C` 夹具写 0，`ToggleNameTable` 不改 `hi`），原版
-> 不绘制 Samus。modern 已按同规则裁剪（`PlayerView.name_table_page` +
-> `crates/game-present-nes/src/scene.rs` 的 `visible_at`），与 FCEUX 一致。
+> 【2026-12-27 更正】此前把 FCEUX 截图 f1000/1070 未见 Samus 记为“原版正确行为”
+> 并让夹具写 `$030C=0`；现证伪为**夹具页位错误**：原版过门时 `MoveOutDoor
+> 07:D3F7` 在 `Samus.x` 回绕 255↔0 时调 `ToggleSamusHi 07:E249`，使 `Samus.hi`
+> 与目标房所在页对齐（目标房经 `GetNameTableAtScrollDir 07:EB85` =
+> `(PPUCTRL_ZP^ScrollDir)&1` 画入页 1：注入时 `PPUCTRL_ZP=0`、夹具写
+> `$0049=3`）。夹具写 `$030C=0` 会让放置后的玩家与房间敌人/实体分处两页（Samus
+> 不绘制、子弹/接触不命中），与真实过门语义不符。现改为：`oracle_driver.py`
+> 放置组写 `$030C=1`；modern `place_room` 保留 `display_page` 并同样把玩家页
+> 对齐目标页（`name_table_page()`=1），目标房成为活动页、旧房留 `other_layout`
+> （`ToggleSamusHi 07:E249` / `GetNameTableAtScrollDir 07:EB85` 证据）。21/43/
+> area1 三个场景在页对齐后重采双端 `frame_compare` 均 pass（960..1080）。
+>
+> 历史证据（保留）：`ObjDrawFrame 07:DE4A → IsObjectVisible 07:DFDF` 按
+> `Samus.hi` 与当前显示页（`PPUCTRL_ZP`）裁剪；modern 按同规则裁剪
+> （`PlayerView.name_table_page` + `crates/game-present-nes/src/scene.rs` 的
+> `visible_at`），两侧规则一致，只是夹具先前写错了页位。
 
 FCEUX `gui.savescreenshotas` 输出 256×224：实测 800 帧无 HUD/Samus，1000/1070
-有 HUD 与敌人、无 Samus（modern 现无 Samus，与原版一致）；modern
+有 HUD 与敌人（页对齐后 Samus 按显示页 1 绘制）；modern
 `--contract-shots` 输出 256×240 `.rgb`（原始 RGB）。两侧调色板/裁切不同，像素
 对比须经 `tools/contract/render_compare.py`（裁 top 8 行、`PALETTE_MAP` 按
 FCEUX 默认 `FCEUX.pal` 与 `NES_PALETTE` 逐索引配对共 54 个去重颜色、逐像素相等
@@ -148,7 +158,10 @@ pan 交错）。
 - 同一窗口 960–1080 的 **行为帧对拍**（`frame_compare`，17 个观测字段）全 match：
   `flow.mode`、`player.health/position_x/position_y/action/facing/projectile_0..2`、
   `world.area/scroll_x/scroll_y/scroll_direction/map_x/map_y/door_entry_status/door_scroll_status`。
-- **房间 43 对照（无敌人无洞）**：960–1080 共 121 帧逐像素一致（`place-room-43-slice`）；
+- **房间 43 对照**：页对齐前 960–1080 共 121 帧逐像素一致（`place-room-43-slice`）
+  是「Samus 页不匹配不绘制 + 无敌人」下的结果；2026-12-27 页对齐修复后重采双端
+  121 帧中 120 帧逐像素一致，仅 f1072 有 16 px 差（bbox [146,16,149,20]，敌弹/敌人
+  精灵 1 拍相位，与已知差 1 同源；`render_compare.py --images` 对照图可再生）。
   修复前的 615px/帧差异（bbox 约 [96,32,146,103]）不是 Samus，而是 modern 缺
   Kraid/Ridley 雕像投影；补齐 `UpdateAllStatues 07:D9D4 → UpdateStatue 07:DA1A`
   后消除。
@@ -196,3 +209,34 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   （FCEUX 807/936 vs modern 802/932）与 `$5A` 链等价差同源（InitBank GFX 帧耗），
   不改阈值、不用 `shift` 掩盖；真实电梯换区（含调色板/音乐/淡入）仍由 Task 5
   电梯房场景覆盖。
+
+
+## 已修行为差：PipeBugHole 生敌重叠判定半径（2026-12-27）
+
+- 原版 `UpdatePipeBugHole`（`prg7_engine.asm:07:FAFF` 段）判与 Samus 重叠用
+  `Objects.0.radiusY`：Standing 帧数据 `HALF_HEIGHT=15`（`crates/game-sim/src/player.rs:34`）、
+  滚球 `ROLL_HALF_HEIGHT=8`。modern 原先写死 `12u8.wrapping_add(12)`（12 是
+  Samus 旧半径常量之一）→ 与 Samus(64,176)/洞(80,200) 的 dy=24 判为不重叠，
+  f806 就生成 PipeBug，原版用半径 15（和 27）判为重叠而拒绝每帧 spawn
+  （1613-1012 期间 status0/type 7/255 交替，f1013 才 Resting、f1029 才下降）；
+  page 对齐后现代 f857 即活动、f967 下移接触 Samus 扣血（health 768→544），
+  暴露该差（`place-room-21-slice` 首分歧 f967 player.health）。
+- 已修：`crates/game-sim/src/enemies/pipe_bug_holes.rs` 两个函数加
+  `player_radius_y: u8` 参数，y 半径 `12u8.wrapping_add(player_radius_y)`；两处
+  调用（`sim.rs` 相位⑯ 与 `update_pipe_bug_holes_after_load`）传
+  `player.collision_half_height()`。测试 9 项通过。
+
+## 已修行为差：雕像背景实心瓦未写入 RoomRAM（2026-12-27）
+
+- 原版 `UpdateAllStatues 07:D9D4` → `UpdateStatueBGTiles 07:DAB0` →
+  `DrawTileBlast 07:FEDC` 在 `Statue.hi` 页写 `animFrame=$09` 的 2×3 实心空白瓦
+  （`LoTable 07:DAD2` = `$30/$AC/$F0/$6C`、`HiTable 07:DAD6` = `$61/$60/$60/$60`，
+  Brinstar 串 9 = `[0x32, 0x4E×6]`，tile 78 阻挡）；modern `statues.rs` 只画
+  精灵、不写 layout，room43 f960 起 hold right 时 FCEUX 被 Ridley 下降图挡在
+  (92,33)（3 拍 running + 1 拍 standing 周期），modern 认为可通行并右移/下落
+  （`place-room-43-slice` 首分歧 f963 player.action standing vs running）。
+- 已修：`crates/game-sim/src/statues.rs` 新增 `draw_bg_tiles`（按页写 2×3 格并更新
+  passable），`update_all(room, area, progress, entry_status)` 的 status1 写
+  下降图 0/1、status2 对已抬起像写 2/3，`update_raise` 升到位时先重画下降图再画
+  抬起图；`sim.rs` 相位⑥ 传入 `&mut self.room` 与 `world.area`。测试 +3 项
+  （lowered/raised/raise 完成写瓦），room43 960..1080 frame_compare 复测 pass。

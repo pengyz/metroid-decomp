@@ -89,7 +89,15 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
     `CopyAreaPointers 07:C8B0`/`DestroyEnemies 07:C8BB` 夹具）：`room` 用 room sweep 验证过的 4 写（$005A 房号、$0049=3、$00FD=2、
     $0056=1）触发门滚 pan，pan 完成后（原版 raw：从 ScrollX=2 到 entry=5 约 130 帧，含 SetupRoom $5A 链启动延迟；保守取 +140）再把 ScrollDir 写回
     横向方向（缺省 Left=2）；map_x/map_y 写 $0050/$004F 让 ScanForItems 用正确
-    地图位；player_x/player_y 写 $030E/$030D 并清 $030C 页位。
+    地图位；player_x/player_y 写 $030E/$030D 并写 $030C 页位。
+
+    放置组（含 room）写 `$030C=1`：原版过门时 `MoveOutDoor 07:D3F7` 在
+    `Samus.x` 回绕 255↔0 时调 `ToggleSamusHi 07:E249`，使 `Samus.hi` 与目标房
+    所在页对齐（目标房经 `GetNameTableAtScrollDir 07:EB85`
+    `=(PPUCTRL_ZP^ScrollDir)&1` 画入页 1：注入时 `PPUCTRL_ZP=0`、夹具写
+    `$0049=3`）。若写 0，玩家与房间敌人分处两页（Samus 不绘制、子弹/接触不
+    命中），见 `docs/findings/placement-provision-known-gaps.md` 已知差 3。
+    不带 room 的 player_x/player_y 仍写 `$030C=0`。
     """
     provisions = scenario.get("provisions")
     if not provisions:
@@ -179,7 +187,9 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
                     )
                 emit(raw_frame, addr, value)
                 if name in ("player_x", "player_y"):
-                    emit(raw_frame, 0x030C, 0x00)
+                    # 放置组把 Samus.hi 对齐目标房页 1（`ToggleSamusHi 07:E249` /
+                    # `GetNameTableAtScrollDir 07:EB85`，PPUCTRL_ZP=0、ScrollDir=3）。
+                    emit(raw_frame, 0x030C, 0x01 if "room" in values else 0x00)
         for name in (
             "gear",
             "missiles",
