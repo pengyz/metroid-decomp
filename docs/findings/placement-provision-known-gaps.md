@@ -54,12 +54,18 @@ f    0049 0056 005A 00FD
 - 原版时序：800/801 `ScrollX` 停在 2（800 SamusIntro，801 `sa_Begin`），802 才
   3，804 才 4，之后 +2/帧；`$5A` 走 `SetupRoom`/`AttribTableWrite` 链
   21→F1→F3→FF（804–806）。从 `ScrollX=2` 到 `entry=5` 共 **130 帧**（930）。
-  首次世界 tick 在 804（`SetupRoom` 完成拍）。
+  804 是 `SetupRoom` 完成拍（`$5A=241`）兼第二次 `ScrollDoor` 把 `ScrollX` 3→4；
+  **805 才是首个完整 +2 世界 tick**（`ScrollX` 4→6、`$5A=243`）。802–804 每个
+  GameEngine tick 其实都执行了 `UpdateWorld`（`ScrollDoor` 两步在前，随后照常更新
+  世界）；现代把 802（让出）、803（pre_freeze 冻结）、805（末冻拍）当冻结拍 → 少
+  一个完整世界 tick。
 - 修复后 modern：800/801 保留开场锁（不滚、不更新、不装怪）；802 首个 GameEngine
   tick 由 `ScrollDoor` 把 ScrollX 2→3 后让出；803 pre_freeze 冻结；804 载入窗完成
   `finish_room_load` 并补第二次 `ScrollDoor`（ScrollX 3→4）；805 末冻拍；806 起
   正常（+2px/帧）。`sim.rs` 单测 `place_room_starts_door_scroll_into_target_room`
-  钉住该节奏；场景对拍 800–949 一致（`enemy.slots` 含）。
+  钉住该节奏；`enemy.slots`/`enemy.mellows` 不在场景 `observe_fields` 中；早前用
+  独立探针（临时加观测字段）测得 800–949（含 `enemy.slots`）一致，该探针证据
+  可复现方式：临时把 `enemy.slots` 加入观测字段重跑即可（见报告 not covered）。
 - 仍存 1 拍相位：现代首个世界 tick 在 806、NES 在 804 ⇒ 现代世界状态恒滞后 NES
   1 拍（pan 结束 `entry=5` 现代 931 / NES 930），与 `BUG-093` 类载入窗后 1 拍相位
   同源。场景 950 的 `enemy.slots` 上表现为 3 槽差 1 拍（anim_frame 6 vs 7、y 100
@@ -123,10 +129,13 @@ placement 组的 `direction` 只用于 `frame+140` 写回横向方向（pan 起�
 - 121/121 帧有差异，但差异局限在**一个小敌人精灵**（bbox 约 16×15，y≈137–157，
   每帧 100–200 px）与偶发 **HUD 能量数字**（f964 bbox [48,21,71,35] 109 px：
   FCEUX `EN 368` vs modern `EN 367`）；背景/房间 tile/其他敌人/其余 HUD 一致。
-- 根因与已知差 1 同源：载入窗后 1 拍相位（现代世界 tick 晚 1 拍）→ 敌人动画帧、
-  位置与 HUD 血量逐拍更新差 1 拍。未改载入窗机长度/末冻拍语义，故登记
-  known-gap；渲染比较为**报告型**（默认退出 0，`--fail-on-diff` 才把差异当失败），
-  不设像素阈值/白名单。
+- 实测（2026-12-26 `place-room-21-slice` 960–1080，121 帧全量）：**121/121 帧有
+  差异**，每帧 diff 像素数 59–224；差异集中在 16×15 小敌人精灵（1 拍相位）与
+  HUD 能量数字的周期更新（16 帧从 y=21 起覆盖 HUD 区；f964 bbox [48,21,71,35]，
+  f1020 224 px、f1074 178 px 等）。根因与已知差 1 同源：载入窗后 1 拍相位（现代
+  世界 tick 晚 1 拍）→ 敌人动画帧、位置与 HUD 血量逐拍更新差 1 拍。未改载入窗机
+  长度/末冻拍语义，故登记 known-gap；渲染比较为**报告型**（默认退出 0，
+  `--fail-on-diff` 才把差异当失败），不设像素阈值/白名单。
 - 同一窗口 960–1080 的 **行为帧对拍**（`frame_compare`，17 个观测字段）全 match：
   `flow.mode`、`player.health/position_x/position_y/action/facing/projectile_0..2`、
   `world.area/scroll_x/scroll_y/scroll_direction/map_x/map_y/door_entry_status/door_scroll_status`。

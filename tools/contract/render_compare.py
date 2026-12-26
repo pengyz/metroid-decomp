@@ -119,7 +119,8 @@ def load_oracle_rgb(path: Path) -> np.ndarray:
             target = key
         out[index] = target
     if unknown:
-        # 未知颜色不是致命错：保留原色参与比较，并在调用侧报告。
+        # 未登记颜色直接报错：颜色映射不完整时不能把原始色当成可比较值，
+        # 否则会静默掩盖调色板映射缺口。
         top = sorted(unknown.items(), key=lambda kv: -kv[1])[:5]
         raise ValueError(f"{path.name}: 未登记的 FCEUX 调色板颜色（前 5）: {top}")
     return mapped
@@ -155,6 +156,10 @@ def compare_range(
     to_frame: int,
     images_dir: Path | None = None,
 ) -> dict:
+    if from_frame < 1 or to_frame < from_frame:
+        raise ValueError(
+            f"帧范围非法: {from_frame}..{to_frame}（须满足 1 <= from_frame <= to_frame）"
+        )
     frames: list[dict] = []
     identical = 0
     for frame in range(from_frame, to_frame + 1):

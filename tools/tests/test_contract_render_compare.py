@@ -61,3 +61,14 @@ def test_render_compare_rejects_unknown_oracle_color(tmp_path):
         raise AssertionError("expected ValueError")
     except ValueError as exc:
         assert "未登记" in str(exc)
+
+
+def test_render_compare_rejects_empty_or_reversed_range(tmp_path):
+    shots = tmp_path / "shots"
+    shots.mkdir()
+    for bad in ((2, 1), (0, 1), (1, 0)):
+        try:
+            render_compare.compare_range(shots, "demo", *bad)
+            raise AssertionError(f"expected ValueError for {bad}")
+        except ValueError as exc:
+            assert "帧范围非法" in str(exc)

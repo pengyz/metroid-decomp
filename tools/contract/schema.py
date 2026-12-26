@@ -463,6 +463,12 @@ def validate_scenarios(
         if (ids or tier == "T1") and end not in checkpoints:
             errs.append(f"场景 {sid} 使用容差或 T1 时 checkpoints 必须含 end_frame={end}")
 
+        # shot_range / frame_compare 的消费端（manifest.rs::wants_shot、
+        # observer.rs 按 local_frame 截图、compare.py 按本地帧列表索引）都用
+        # 本地帧 1..=frames（frames = end - start + 1），不是调度帧 start..=end。
+        # movie_slice 且 start_frame != 1 时两者不同，校验必须按本地帧。
+        frames_count = end - start + 1
+
         shot_range = sc.get("shot_range")
         if shot_range is not None:
             if (
@@ -473,9 +479,9 @@ def validate_scenarios(
                 errs.append(f"场景 {sid} shot_range 必须是 [from_frame,to_frame] 两个 int")
             else:
                 s0, s1 = shot_range
-                if not (start <= s0 <= s1 <= end):
+                if not (1 <= s0 <= s1 <= frames_count):
                     errs.append(
-                        f"场景 {sid} shot_range {s0}..{s1} 须满足 {start} <= from <= to <= {end}"
+                        f"场景 {sid} shot_range {s0}..{s1} 须满足 1 <= from <= to <= {frames_count}（本地帧）"
                     )
 
         frame_compare = sc.get("frame_compare")
@@ -491,17 +497,17 @@ def validate_scenarios(
                 fc_to = frame_compare.get("to_frame")
                 if not _is_int(fc_from) or not _is_int(fc_to):
                     errs.append(f"{label} 需要整数字段 from_frame/to_frame")
-                elif not (start <= fc_from <= fc_to <= end):
+                elif not (1 <= fc_from <= fc_to <= frames_count):
                     errs.append(
-                        f"{label} 区间 {fc_from}..{fc_to} 须满足 {start} <= from_frame <= to_frame <= {end}"
+                        f"{label} 区间 {fc_from}..{fc_to} 须满足 1 <= from_frame <= to_frame <= {frames_count}（本地帧）"
                     )
                 shift = frame_compare.get("shift", 0)
                 if not _is_int(shift):
                     errs.append(f"{label}.shift 必须是 int")
                 elif _is_int(fc_from) and _is_int(fc_to):
-                    if not (start <= fc_from + shift and fc_to + shift <= end):
+                    if not (1 <= fc_from + shift and fc_to + shift <= frames_count):
                         errs.append(
-                            f"{label} 区间加 shift={shift} 后超出帧范围 {start}..{end}"
+                            f"{label} 区间加 shift={shift} 后超出本地帧范围 1..{frames_count}"
                         )
 
         alignment = sc.get("oracle_alignment")

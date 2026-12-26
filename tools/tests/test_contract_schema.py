@@ -232,3 +232,33 @@ def test_frame_compare_rejects_bad_ranges():
     ):
         sc["frame_compare"] = bad
         assert any("frame_compare" in e for e in _validate(sc)), bad
+
+
+def test_shot_range_and_frame_compare_use_local_frames_for_movie_slice():
+    """movie_slice start_frame!=1 时 shot_range/frame_compare 是本地帧 1..=frames。"""
+    _, _, sc = _base_case()
+    sc["input"].update(
+        {
+            "kind": "movie_slice",
+            "file": "movies/eien86-6725M.inputlog",
+            "start_frame": 100,
+            "end_frame": 109,
+        }
+    )
+    # base case 的 checkpoints 可能不含新 end_frame；T2 无容差时不需要 end。
+    sc["checkpoints"] = [101]
+    sc["shot_range"] = [1, 10]
+    sc["frame_compare"] = {"from_frame": 1, "to_frame": 10, "shift": 0}
+    assert _validate(sc) == []
+    # 调度帧语义（100..109）必须被拒绝。
+    sc["shot_range"] = [100, 109]
+    assert any("shot_range" in e for e in _validate(sc))
+    sc["shot_range"] = [1, 10]
+    sc["frame_compare"] = {"from_frame": 100, "to_frame": 109}
+    assert any("frame_compare" in e for e in _validate(sc))
+    # shift 后超本地帧范围被拒绝。
+    sc["frame_compare"] = {"from_frame": 10, "to_frame": 10, "shift": 1}
+    assert any("frame_compare" in e for e in _validate(sc))
+    sc["frame_compare"] = {"from_frame": 1, "to_frame": 10, "shift": 0}
+    sc["shot_range"] = [0, 10]
+    assert any("shot_range" in e for e in _validate(sc))

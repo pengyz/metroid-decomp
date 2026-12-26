@@ -1399,7 +1399,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x15 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房、806 首个世界 tick；原版 804 载房+世界 tick、806 后 2px/帧），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room 与 room_entered（$5A 链 vs modern 窗口口径暂态差 + 开场载房 events 既有相位差）；FCEUX 256x224 vs modern 256x240 .rgb：原版 IsObjectVisible 按页裁剪（Samus.hi=0 而 pan 后显示页 1 时不画 Samus）为保真行为，摘要截图仅人看。",
+      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x15 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房并补第二次 ScrollDoor、805 末冻拍、806 起 +2px/帧；原版 804 SetupRoom 完成拍、805 首个完整 +2 世界 tick，且 802–804 每拍都执行 UpdateWorld），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room/room_entered/enemy.slots/mellows（$5A 链 vs modern 窗口口径暂态差、开场载房 events 既有相位差、1 拍相位差）；shot_range 960..1080 的截图对比用 tools/contract/render_compare.py（FCEUX 256x224、modern 256x240 .rgb 裁 top 8 行、54 色调色板映射；原版 IsObjectVisible 按页裁剪（Samus.hi=0 而 pan 后显示页 1 时不画 Samus）为保真行为）。",
       "observe_events": [
         "game_mode_changed",
         "player_jumped",
@@ -1487,7 +1487,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x2B 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房、806 首个世界 tick；原版 804 载房+世界 tick、806 后 2px/帧），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room 与 room_entered（$5A 链 vs modern 窗口口径暂态差 + 开场载房 events 既有相位差）；FCEUX 256x224 vs modern 256x240 .rgb：原版 IsObjectVisible 按页裁剪（Samus.hi=0 而 pan 后显示页 1 时不画 Samus）为保真行为，摘要截图仅人看。",
+      "notes": "分段验证：放置到无管道虫/无敌人的房间 43（Kraid/Ridley 雕像房），用于干净的渲染与动画基线。frame_compare 960..1080 逐帧比较 17 个观测字段，shot_range 960..1080 逐帧截图（render_compare.py）；原版 801 SamusIntro 末拍把 $0300 置 sa_Begin(0xFF)，IsSamusDead 07:CE84 跳过所有敌人/门/敌弹/炸弹接触 → 本场景曾暴露 modern Begin 态会受伤（已修）；雕像投影（帧 101/102、未抬起奇数 FrameCount 闪烁）已补，修复后 960–1080 共 121 帧逐像素一致。pan 后仍有 1 拍相位 known-gap（见 docs/findings/placement-provision-known-gaps.md 已知差 1）。",
       "observe_events": [
         "game_mode_changed",
         "player_jumped",
