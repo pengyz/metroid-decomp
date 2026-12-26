@@ -1444,7 +1444,7 @@ pub fn end_wave() -> &'static [u8] {
     crate::pack::get(crate::pack::PackKey::EndWave)
 }
 
-pub fn vram_string(area: u8, id: u8) -> Option<&'static [u8]> {
+pub fn background_tile_pattern(area: u8, id: u8) -> Option<&'static [u8]> {
     const K: [PackKey; 5] = [
         PackKey::AreaBrVramStrings,
         PackKey::AreaNoVramStrings,

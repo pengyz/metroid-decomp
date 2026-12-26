@@ -292,6 +292,11 @@ struct RoomCollision<'a> {
     other_layout: Option<&'a RoomLayout>,
     /// 当前激活页（0/1）；与玩家 `name_table_page()` 不同时，查撞基页取 `other_layout`。
     active_page: u8,
+    /// 本 tick 竖向移动新触发换房时使用的新房间布局（Up/Down 邻房）。
+    /// 旧 `MoveSamusUp/Down` 内 `ScrollUp/Down → CheckUpdateNameTable → SetupRoom →
+    /// DrawRoom (07:EAAA)` 同步重绘目标页，同一次迭代后续横向移动读取新房间瓦片。
+    scroll_up_layout: Option<&'a RoomLayout>,
+    scroll_down_layout: Option<&'a RoomLayout>,
 }
 
 impl Player {
@@ -478,6 +483,12 @@ impl Player {
     #[must_use]
     pub fn vertical_page_flip(&self) -> bool {
         self.vertical_page_flip
+    }
+
+    /// 旧 `Samus.radiusY`（碰撞盒半径；TileBlast 复活碰撞用）。
+    #[must_use]
+    pub fn radius_y(&self) -> u8 {
+        self.radius_y
     }
 
     /// 旧 `Samus.hi`：Samus 所在显示页（0/1）。横向 256 边界翻转（绝对 x 高位奇偶）
@@ -843,6 +854,8 @@ impl Player {
                 layout,
                 other_layout: None,
                 active_page: 0,
+                scroll_up_layout: None,
+                scroll_down_layout: None,
             },
         )
     }
@@ -861,8 +874,58 @@ impl Player {
                 layout,
                 other_layout,
                 active_page,
+                scroll_up_layout: None,
+                scroll_down_layout: None,
             },
         )
+    }
+
+    /// 带竖向滚动候选邻房布局的 tick：若本 tick 竖向移动新触发换房
+    /// （`pending_room` 由无到有），同 tick 后续碰撞改用对应邻房布局。
+    /// Sim 在玩家位于竖滚边界（`scroll_y==0` 且 y 达 `SCROLL_UP/DOWN_EDGE`）时预加载。
+    pub fn tick_with_other_layout_and_scroll(
+        &mut self,
+        intent: &InputIntent,
+        layout: &RoomLayout,
+        other_layout: Option<&RoomLayout>,
+        active_page: u8,
+        scroll_up_layout: Option<&RoomLayout>,
+        scroll_down_layout: Option<&RoomLayout>,
+    ) -> PlayerTick {
+        self.tick_with_room(
+            intent,
+            RoomCollision {
+                layout,
+                other_layout,
+                active_page,
+                scroll_up_layout,
+                scroll_down_layout,
+            },
+        )
+    }
+
+    /// 竖向滚动触发换房后，把本 tick 后续碰撞所用的房间布局切到邻房。
+    /// NES 目标页 = `GetNameTableAtScrollDir 07:EB85` = `(PPUCTRL_ZP ^ ScrollDir) & 1`；
+    /// 竖滚时该页等于活动页，`finish_room_load` 随后用 `install_loaded_neighbor`
+    /// 交换两页内容，等价于 `layout=new, other_layout=Some(old), active_page=target_page`。
+    fn room_after_vertical_scroll<'a>(
+        &self,
+        room: RoomCollision<'a>,
+        new_layout: &'a RoomLayout,
+    ) -> RoomCollision<'a> {
+        let target_page =
+            (self.scroll.runtime.display_page ^ self.scroll.viewport.direction.code()) & 1;
+        if target_page == room.active_page || target_page == self.name_table_page() {
+            RoomCollision {
+                layout: new_layout,
+                other_layout: Some(room.layout),
+                active_page: target_page,
+                scroll_up_layout: room.scroll_up_layout,
+                scroll_down_layout: room.scroll_down_layout,
+            }
+        } else {
+            room
+        }
     }
 
     fn tick_with_room(&mut self, intent: &InputIntent, room: RoomCollision<'_>) -> PlayerTick {
@@ -1553,8 +1616,9 @@ impl Player {
 
     // ---- 物理 ----
 
-    fn step_physics(&mut self, held: &Buttons, room: RoomCollision<'_>) {
+    fn step_physics(&mut self, held: &Buttons, mut room: RoomCollision<'_>) {
         self.tick_invulnerability();
+        let pending_before = self.scroll.runtime.pending_room;
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
             self.max_speed_source = MAX_SPEED_GROUND;
@@ -1619,6 +1683,12 @@ impl Player {
                 if scr_y >= SCROLL_DOWN_EDGE {
                     if !self.scroll.scroll_down() {
                         scr_y = scr_y.wrapping_add(1);
+                    } else if pending_before.is_none()
+                        && self.scroll.runtime.pending_room.is_some()
+                    {
+                        if let Some(layout) = room.scroll_down_layout {
+                            room = self.room_after_vertical_scroll(room, layout);
+                        }
                     }
                 } else {
                     scr_y = scr_y.wrapping_add(1);
@@ -1642,6 +1712,12 @@ impl Player {
                 if scr_y < SCROLL_UP_EDGE {
                     if !self.scroll.scroll_up() {
                         scr_y = scr_y.wrapping_sub(1);
+                    } else if pending_before.is_none()
+                        && self.scroll.runtime.pending_room.is_some()
+                    {
+                        if let Some(layout) = room.scroll_up_layout {
+                            room = self.room_after_vertical_scroll(room, layout);
+                        }
                     }
                 } else {
                     scr_y = scr_y.wrapping_sub(1);
@@ -4482,6 +4558,8 @@ mod tests {
             layout: &active,
             other_layout: Some(&other),
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         // 左移查撞：dist=12 → check_x=81（列 10）；点 222/230/238 行 27..29 本页可走，
         // 点 246→5 落另一页 row 0 列 10（可走）→ 通过。
@@ -4490,6 +4568,8 @@ mod tests {
             layout: &active,
             other_layout: Some(&other_row0_col12_solid),
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         assert!(
             player.check_move_horizontal_door(93, 12, false, pass_room),
@@ -4511,6 +4591,8 @@ mod tests {
             layout: &active,
             other_layout: Some(&other),
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         assert!(
             !player.check_move_horizontal_door(116, 12, false, room),
@@ -4522,6 +4604,8 @@ mod tests {
             layout: &active,
             other_layout: Some(&other_row1),
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         let mut player2 = Player::new_ready();
         player2.radius_y = 15;
@@ -4546,6 +4630,8 @@ mod tests {
             layout: &active,
             other_layout: Some(&other),
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         // y=238, ry=8：top=230 → 点 230（row28）、238（row29）、246→5（row0 本页列 13 实心）→ 阻挡。
         assert!(
@@ -4646,6 +4732,8 @@ mod tests {
             layout: &layout,
             other_layout: None,
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.action, PlayerAction::Rolling);
@@ -4667,6 +4755,8 @@ mod tests {
             layout: &layout,
             other_layout: None,
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
 
         // 字节部为 1：dy=1，落地停住。
@@ -4715,6 +4805,8 @@ mod tests {
             layout: &layout,
             other_layout: None,
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position, Position { x: 128, y: 193 });
@@ -4738,6 +4830,8 @@ mod tests {
             layout: &layout,
             other_layout: None,
             active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position, Position { x: 128, y: 192 });
@@ -4766,5 +4860,116 @@ mod tests {
         let frame = bombed.animation_frame();
         bombed.apply_invincibility_blink(96);
         assert_eq!(bombed.animation_frame(), frame);
+    }
+
+    #[test]
+    fn vertical_scroll_trigger_uses_neighbor_layout_for_same_tick_horizontal_collision() {
+        // 旧 `MoveSamusDown` → `ScrollDown 07:E519` → `CheckUpdateNameTable 07:E54A`
+        // → `SetupRoom 07:EA2B` → `DrawRoom 07:EAAA` 在竖向移动内同步完成，同迭代
+        // 后随横向移动读取新房间瓦片（A 级 f10005 room 8→6 丢 1px 根因）。
+        assert!(game_data::assets::ensure_ready(), "资产包未就绪");
+        let world = game_data::assets::world_map();
+        let cell = (0..31u8)
+            .flat_map(|y| (0..32u8).map(move |x| (x, y)))
+            .find(|&(x, y)| {
+                let i = usize::from(y) * 32 + usize::from(x);
+                world[i] != 255 && world[i + 32] != 255
+            })
+            .expect("世界图应有带下方邻房的格子");
+        let old_layout = room_with_passable(|_, _| false);
+        let new_layout = room_with_passable(|_, _| true);
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.action = PlayerAction::Running;
+        player.position = Position { x: 284, y: 223 };
+        player.velocity_x = Fixed { int: 1, frac: 0 };
+        player.subpixel_x = 0;
+        player.accel_x = 0;
+        player.velocity_y = Fixed { int: 1, frac: 0 };
+        player.subpixel_y = 0;
+        player.accel_y = 0;
+        player.scroll.viewport.map_x = cell.0;
+        player.scroll.viewport.map_y = cell.1;
+        player.scroll.viewport.scroll_y = 0;
+        player.scroll.viewport.direction = ScrollDirection::Down;
+        let room = RoomCollision {
+            layout: &old_layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: Some(&new_layout),
+        };
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position.y, 224, "竖移 1px");
+        assert!(player.scroll_state().runtime.pending_room.is_some());
+        assert_eq!(player.position.x, 285, "换房同 tick 横向移动用新房间布局");
+    }
+
+    #[test]
+    fn vertical_scroll_multi_pixel_speed_switches_collision_layout_within_tick() {
+        // 竖直速度 int=2 从 scr_y=131 起步，第 2 像素跨过 Down 阈值 $84（132）触发换房，
+        // 同 tick 后续横向移动必须立刻用新房间布局（审查 P0-2 回归）。
+        assert!(game_data::assets::ensure_ready(), "资产包未就绪");
+        let world = game_data::assets::world_map();
+        let cell = (0..31u8)
+            .flat_map(|y| (0..32u8).map(move |x| (x, y)))
+            .find(|&(x, y)| {
+                let i = usize::from(y) * 32 + usize::from(x);
+                world[i] != 255 && world[i + 32] != 255
+            })
+            .expect("世界图应有带下方邻房的格子");
+        let old_layout = room_with_passable(|_, _| false);
+        let new_layout = room_with_passable(|_, _| true);
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.action = PlayerAction::Running;
+        player.position = Position { x: 284, y: 131 };
+        player.velocity_x = Fixed { int: 1, frac: 0 };
+        player.subpixel_x = 0;
+        player.accel_x = 0;
+        player.velocity_y = Fixed { int: 2, frac: 0 };
+        player.subpixel_y = 0;
+        player.accel_y = 0;
+        player.scroll.viewport.map_x = cell.0;
+        player.scroll.viewport.map_y = cell.1;
+        player.scroll.viewport.scroll_y = 0;
+        player.scroll.viewport.direction = ScrollDirection::Down;
+        let room = RoomCollision {
+            layout: &old_layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: Some(&new_layout),
+        };
+        player.step_physics(&Buttons::none(), room);
+        assert_eq!(player.position.y, 133, "竖移 2px");
+        assert!(player.scroll_state().runtime.pending_room.is_some());
+        assert_eq!(player.position.x, 285, "跨阈值同 tick 横向移动用新房间布局");
+
+        // 对照：未提供邻房布局时仍按旧布局碰撞，横向像素被挡。
+        let mut blocked = Player::new_ready();
+        blocked.physics_active = true;
+        blocked.action = PlayerAction::Running;
+        blocked.position = Position { x: 284, y: 131 };
+        blocked.velocity_x = Fixed { int: 1, frac: 0 };
+        blocked.subpixel_x = 0;
+        blocked.accel_x = 0;
+        blocked.velocity_y = Fixed { int: 1, frac: 0 };
+        blocked.subpixel_y = 0;
+        blocked.accel_y = 0;
+        blocked.scroll.viewport.map_x = cell.0;
+        blocked.scroll.viewport.map_y = cell.1;
+        blocked.scroll.viewport.scroll_y = 0;
+        blocked.scroll.viewport.direction = ScrollDirection::Down;
+        let room = RoomCollision {
+            layout: &old_layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
+        };
+        blocked.step_physics(&Buttons::none(), room);
+        assert_eq!(blocked.position.y, 132);
+        assert_eq!(blocked.position.x, 284, "未传入邻房布局时保持旧行为");
     }
 }

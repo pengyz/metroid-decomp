@@ -1440,7 +1440,7 @@ fn extract_area_vram_strings(prg: &[u8]) -> Result<Vec<Section>, String> {
             let p = ptrs[i];
             if aliased {
                 // 表尾的别名项（原版把越界 id 指到字符串区之后，运行时读到别表）——
-                // 记成零长（相对偏移 = 串体长），`assets::vram_string` 返回空切片。
+                // 记成零长（相对偏移 = 串体长），`assets::background_tile_pattern` 返回空切片。
                 rels[i] = body.len() as u16;
                 continue;
             }

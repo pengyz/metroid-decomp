@@ -3,7 +3,9 @@
 use game_data::assets;
 
 use super::movement::apply_speed_to_position_parts;
-use super::state::{EnemyRunError, EnemySlot, MellowHandlerSlot, MellowSlot, MELLOW_SLOT_COUNT};
+use super::state::{
+    EnemyRunError, EnemySlot, MellowHandlerSlot, MellowSlot, RngState, MELLOW_SLOT_COUNT,
+};
 use super::{EnemyFrameContext, EnemyPool};
 
 const MELLOW_SPEED_TABLE: [u8; 5] = [2, 254, 1, 255, 2];
@@ -158,6 +160,49 @@ fn update_mellow(
     }
     let _ = area;
     Ok(false)
+}
+
+/// 特项 handler 3 `SpawnMellows 07:EE63`：按原版进位链在 4 个 Mellow 槽中生成，
+/// 并把 handler 动画索引/状态置为 `AreaMellowAnimIndex` / 1。
+///
+/// 槽遍历顺序 X=24,16,8,0（槽 3→0）：`MellowRandomNumber = RandomNumber1 +
+/// FrameCount`（入口进位 0）；槽 3 的 ADC 进位 = 该和的进位，槽 2/1/0 的进位 = 1
+/// （`sbc #8` 无借位）。每槽 `y=(X+random+carry)&0x7F`，`x=(y+RandomNumber2+进位)`，
+/// 末尾 `rol MellowRandomNumber`（进位 = x 加法的进位）。已占用槽（status!=0）
+/// 不写字段也不消耗随机数；`name_table_page` 即 `GetNameTableAtScrollDir` 的
+/// `(PPUCTRL_ZP ^ ScrollDir) & 1`。
+pub fn spawn_mellows(
+    pool: &mut EnemyPool,
+    area: u8,
+    frame_count: u8,
+    rng: &RngState,
+    name_table_page: u8,
+) {
+    let first = u16::from(rng.random_number_1) + u16::from(frame_count);
+    let mut random = first as u8;
+    let mut carry_in = u8::from(first > u16::from(u8::MAX));
+    for slot_id in (0..MELLOW_SLOT_COUNT).rev() {
+        let offset = (slot_id as u8) * 8;
+        if pool.mellows[slot_id].status == 0 {
+            let y_total = u16::from(offset) + u16::from(random) + u16::from(carry_in);
+            let carry = u8::from(y_total > u16::from(u8::MAX));
+            let y = (y_total as u8) & 127;
+            let x_total = u16::from(y) + u16::from(rng.random_number_2) + u16::from(carry);
+            let carry_x = u8::from(x_total > u16::from(u8::MAX));
+            let slot = &mut pool.mellows[slot_id];
+            slot.y = y;
+            slot.x = x_total as u8;
+            slot.name_table_page = name_table_page & 1;
+            slot.status = 1;
+            random = (random << 1) | carry_x;
+        }
+        // 循环 `txa; sec; sbc #8; tax; bpl`：下一槽 ADC 进位恒为 1（无借位）。
+        carry_in = 1;
+    }
+    let anim_index = assets::mellow_anim_index(area);
+    pool.mellow_handler.reset_anim_index = anim_index;
+    pool.mellow_handler.anim_index = anim_index;
+    pool.mellow_handler.status = 1;
 }
 
 /// `UpdateAllMellows 07:FC65`：handler 决定本帧是否处理 4 个 Mellow 槽。
@@ -352,5 +397,49 @@ mod tests {
         update_mellows(&mut pool, &ctx).unwrap();
         assert_eq!(pool.mellows[0].y, 198, "屏幕 y>=128 时强制 -2");
         assert_eq!(pool.mellows[0].x, 98);
+    }
+
+    #[test]
+    fn spawn_mellows_follows_nes_carry_chain_and_sets_handler() {
+        let _ = assets::ensure_ready();
+        let mut pool = EnemyPool::new();
+        let rng = RngState {
+            random_number_1: 200,
+            random_number_2: 100,
+        };
+        spawn_mellows(&mut pool, 0, 100, &rng, 1);
+        // R1+FC=300 → MellowRandomNumber=44、槽3进位=1；槽2/1/0 进位=1。
+        assert_eq!((pool.mellows[3].y, pool.mellows[3].x), (69, 169));
+        assert_eq!((pool.mellows[2].y, pool.mellows[2].x), (105, 205));
+        assert_eq!((pool.mellows[1].y, pool.mellows[1].x), (57, 157));
+        assert_eq!((pool.mellows[0].y, pool.mellows[0].x), (97, 197));
+        for slot in &pool.mellows {
+            assert_eq!(slot.status, 1);
+            assert_eq!(slot.name_table_page, 1);
+        }
+        assert_eq!(pool.mellow_handler.status, 1);
+        assert_eq!(
+            pool.mellow_handler.reset_anim_index,
+            assets::mellow_anim_index(0)
+        );
+        assert_eq!(pool.mellow_handler.anim_index, assets::mellow_anim_index(0));
+    }
+
+    #[test]
+    fn spawn_mellows_skips_occupied_slot_without_consuming_random() {
+        let _ = assets::ensure_ready();
+        let mut pool = EnemyPool::new();
+        pool.mellows[2].status = 5;
+        pool.mellows[2].x = 77;
+        let rng = RngState {
+            random_number_1: 200,
+            random_number_2: 100,
+        };
+        spawn_mellows(&mut pool, 0, 100, &rng, 0);
+        assert_eq!((pool.mellows[3].y, pool.mellows[3].x), (69, 169));
+        assert_eq!(pool.mellows[2].status, 5, "已占用槽不写");
+        assert_eq!(pool.mellows[2].x, 77);
+        assert_eq!((pool.mellows[1].y, pool.mellows[1].x), (97, 197));
+        assert_eq!((pool.mellows[0].y, pool.mellows[0].x), (49, 149));
     }
 }

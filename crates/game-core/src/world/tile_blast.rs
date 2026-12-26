@@ -38,7 +38,7 @@ const F_TYPE: u16 = 10;
 
 /// `TileBlastAnim ; 07:FF86`（10 项 × 4 B，`$FE` = 该段串尾）。
 ///
-/// 元素是 **VRAM 字符串 id**（`VRAMStringPtrTable` 下标），经 `assets::vram_string`
+/// 元素是 **VRAM 字符串 id**（`VRAMStringPtrTable` 下标），经 `assets::background_tile_pattern`
 /// 取到按区不同的图案。
 /// `TileBlastRespawnAnimIndexTable ; 07:FE79`（10 B，按 `type` 选复原动画项）。
 const RESPAWN_ANIM_INDEX: [u8; 10] = [6, 7, 8, 0, 1, 2, 3, 4, 9, 5];
@@ -180,7 +180,7 @@ pub(crate) fn draw_tile_blast_slot(mem: &mut Manager, slot: u8) -> bool {
     let room_ptr = mem.tb_ptr(slot);
     let anim_frame = mem.tb_anim_frame(slot);
     let area = crate::frame::cur_area(mem);
-    let src = match game_data::assets::vram_string(area, anim_frame) {
+    let src = match game_data::assets::background_tile_pattern(area, anim_frame) {
         Some(s) => s,
         None => return false, // 资产包缺该区串 ⇒ 画不出来（调用方按"重绘失败"处理）
     };

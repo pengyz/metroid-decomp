@@ -20,6 +20,7 @@ pub mod scroll;
 pub mod sim;
 pub mod sound;
 pub mod statues;
+pub mod tile_blast;
 pub mod tourian;
 pub mod weapons;
 pub mod world;

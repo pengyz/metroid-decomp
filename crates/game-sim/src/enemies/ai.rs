@@ -367,7 +367,8 @@ fn squeept(
     }
     slot.y = ny;
     slot.x = nx;
-    slot.name_table_page = name_table_page;
+    // `LoadEnemyPositionFromTemp 07:FA49`：`lda Temp0B_PositionHi; and #$01; sta EnsExtra.0.hi,x`。
+    slot.name_table_page = name_table_page & 1;
     Ok(AiOutcome::no_move(2))
 }
 

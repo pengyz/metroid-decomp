@@ -4,7 +4,8 @@ use game_data::assets;
 
 use super::state::{
     ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot,
-    SkreeProjectileSlot, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
+    SkreeProjectileSlot, ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
+    SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::{EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::room::{RoomPipeBugHoleRecord, RoomState};
@@ -58,6 +59,8 @@ impl EnemyPool {
             clear_explosion_extra(slot);
         }
         self.skree_projectiles = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
+        self.drawn_explosions = [false; ENEMY_EXPLOSION_SLOT_COUNT];
+        self.drawn_skree_projectiles = [false; SKREE_PROJECTILE_SLOT_COUNT];
         self.mellows = [MellowSlot::default(); MELLOW_SLOT_COUNT];
         self.mellow_handler = MellowHandlerSlot::default();
         self.metroid_latch = [0; super::ENEMY_SLOT_COUNT];
@@ -89,38 +92,92 @@ impl EnemyPool {
             if index >= ENEMY_SLOT_COUNT {
                 return Err(EnemyRunError::RecordSlotOutOfRange(record.slot));
             }
-            let slot = &mut self.enemies[index];
-            if slot.status != 0 && slot.behavior.visible {
-                continue;
-            }
-            let special = record.special_attributes & 192;
-            // GetEnemyType 先写 specialAttribs，再做 miniboss 存活门禁。
-            slot.special_attributes = special;
-            if special & 64 != 0 {
-                if ctx.kraid_statue_status != 0 {
-                    continue;
-                }
-                ctx.kraid_ridley_present = true;
-            }
-            let enemy_type = record.enemy_type & 63;
-            slot.enemy_type = enemy_type;
-            slot.y = record.y;
-            slot.x = record.x;
-            slot.status = STATUS_RESTING;
-            slot.is_hit = 0;
-            slot.name_table_page = name_table_page;
-            let table_index = usize::from(enemy_type);
-            let facing = assets::enemy_facing(area)[table_index];
-            slot.behavior.vertical_facing_axis = facing & 128 != 0;
-            slot.delay = assets::enemy_init_delay(area)[table_index];
-            slot.state_timer = assets::enemy_force_speed_delay(area)[table_index];
-            let mut health = assets::enemy_health(area)[table_index];
-            if special & 128 != 0 {
-                health = health.wrapping_shl(1);
-            }
-            slot.health = health;
+            self.init_enemy_slot(
+                index,
+                area,
+                record.special_attributes | record.enemy_type,
+                record.y,
+                record.x,
+                name_table_page,
+                ctx,
+            );
         }
         Ok(())
+    }
+
+    /// 房间特项 handler 1 `SpawnMapEnemy 07:EDF8`：把一条 Squeept 记录装入敌人槽。
+    ///
+    /// 特项记录 `[it_Type][args[0]][args[1]]` 被原版当作 `GetEnemyData 07:EB0C`
+    /// 的 squeept 记录直接读取：槽号 = `item_type` 高半字节，`args[0]` 为原始敌型
+    /// （高 2 位 special，低 6 位类型），`args[1]` 位置字节 `yyyyxxxx`。
+    pub fn spawn_map_enemy(
+        &mut self,
+        slot: u8,
+        enemy_type: u8,
+        position: u8,
+        ctx: &mut EnemyFrameContext<'_>,
+    ) -> Result<(), EnemyRunError> {
+        let index = usize::from(slot);
+        if index >= ENEMY_SLOT_COUNT {
+            return Err(EnemyRunError::RecordSlotOutOfRange(slot));
+        }
+        let name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
+        self.init_enemy_slot(
+            index,
+            ctx.area,
+            enemy_type,
+            (position & 240) | 8,
+            (position << 4) | 12,
+            name_table_page,
+            ctx,
+        );
+        Ok(())
+    }
+
+    /// `LoadEnemy` 核心：槽占用检查 + `GetEnemyType` + `LEB4D` + 初始朝向/延迟/生命。
+    ///
+    /// 普通房间敌录与 Squeept 特项共用（两者在原版走同一段 `GetEnemyData`）。
+    #[allow(clippy::too_many_arguments)]
+    fn init_enemy_slot(
+        &mut self,
+        index: usize,
+        area: u8,
+        enemy_raw_type: u8,
+        y: u8,
+        x: u8,
+        name_table_page: u8,
+        ctx: &mut EnemyFrameContext<'_>,
+    ) {
+        let slot = &mut self.enemies[index];
+        if slot.status != 0 && slot.behavior.visible {
+            return;
+        }
+        let special = enemy_raw_type & 192;
+        // GetEnemyType 先写 specialAttribs，再做 miniboss 存活门禁。
+        slot.special_attributes = special;
+        if special & 64 != 0 {
+            if ctx.kraid_statue_status != 0 {
+                return;
+            }
+            ctx.kraid_ridley_present = true;
+        }
+        let enemy_type = enemy_raw_type & 63;
+        slot.enemy_type = enemy_type;
+        slot.y = y;
+        slot.x = x;
+        slot.status = STATUS_RESTING;
+        slot.is_hit = 0;
+        slot.name_table_page = name_table_page;
+        let table_index = usize::from(enemy_type);
+        let facing = assets::enemy_facing(area)[table_index];
+        slot.behavior.vertical_facing_axis = facing & 128 != 0;
+        slot.delay = assets::enemy_init_delay(area)[table_index];
+        slot.state_timer = assets::enemy_force_speed_delay(area)[table_index];
+        let mut health = assets::enemy_health(area)[table_index];
+        if special & 128 != 0 {
+            health = health.wrapping_shl(1);
+        }
+        slot.health = health;
     }
 
     /// 进房按记录集重建全部敌人池（换区/游戏开始，对应 DestroyEnemies 路径）。
@@ -160,14 +217,16 @@ impl EnemyPool {
     }
 
     /// 滚屏进房只把记录装入空闲槽位；已占用（status!=0 且 visible）的敌人保留。
+    ///
+    /// `DeleteOffscreenRoomSprites`（`07:EC9B`）由调用方在特项生成（`ScanForItems
+    /// 07:ED98`）之前显式执行，以保持 `DeleteOffscreen → ScanForItems → LoadEnemy`
+    /// 的原版顺序：否则这里再删一次会把刚由特项生成的 mellow/Squeept 清掉。
     pub fn load_room_records_preserving_existing(
         &mut self,
         enemies: &[crate::room::RoomEnemyRecord],
         pipe_bug_holes: &[RoomPipeBugHoleRecord],
         ctx: &mut EnemyFrameContext<'_>,
     ) -> Result<(), EnemyRunError> {
-        let target_name_table = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
-        self.delete_offscreen_room_sprites(target_name_table);
         self.load_enemy_records(enemies, ctx)?;
         for record in pipe_bug_holes {
             self.spawn_pipe_bug_hole(record, ctx);
@@ -479,5 +538,24 @@ mod tests {
             3,
             0
         ));
+    }
+
+    #[test]
+    fn spawn_map_enemy_decodes_squeept_record_like_get_enemy_data() {
+        let _ = game_data::assets::ensure_ready();
+        let layout = test_layout();
+        let mut rng = super::super::RngState::new();
+        let mut c = ctx(&layout, &mut rng);
+        let mut pool = EnemyPool::new();
+        // Norfair room44 特项：slot4 raw=139(0x8B: tough+type11)、pos=233(0xE9: y=0xE8,x=0x9C)。
+        pool.spawn_map_enemy(4, 139, 233, &mut c)
+            .expect("spawn_map_enemy");
+        let slot = pool.enemies[4];
+        assert_eq!(slot.status, 1);
+        assert_eq!(slot.enemy_type, 11);
+        assert_eq!(slot.special_attributes, 128);
+        assert_eq!(slot.y, 232);
+        assert_eq!(slot.x, 156);
+        assert_eq!(slot.health, assets::enemy_health(0)[11].wrapping_shl(1));
     }
 }

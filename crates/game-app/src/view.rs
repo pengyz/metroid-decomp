@@ -2,11 +2,11 @@
 
 use game_domain::{Facing, Mode, PlayerAction, RoomLayout};
 use game_present::{
-    DoorView, ElevatorView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
-    PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
-    Sprite, TitleView,
+    DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
+    MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView,
+    ScreenKind, ScreenView, SkreeProjectileView, Sprite, TitleView,
 };
-use game_sim::enemies::EnemySlot;
+use game_sim::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_sim::flow::TitlePhase;
 use game_sim::sim::Sim;
 
@@ -25,6 +25,48 @@ fn project_enemy_slots(slots: &[EnemySlot]) -> Vec<EnemyView> {
             anim_frame: slot.anim_frame,
             radius_x: slot.radius_x,
             special_attributes: slot.special_attributes,
+        })
+        .collect()
+}
+
+/// 敌人爆炸子槽（旧 `UpdateAllEnemyExplosions 07:FA9D`，槽 0→3 顺序写 OAM）。
+///
+/// 以“本拍是否真的执行了 `DrawEnemy`”标志投影（旧 `UpdateEnemyExplosion 07:FAB4`
+/// 在 `RemoveEnemy` 后仍 `jmp AnimDrawEnemy`；status 清 0 当拍仍画最后有效帧）。
+fn project_explosion_slots(
+    slots: &[EnemyExplosionSlot; game_sim::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
+    drawn: &[bool; game_sim::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
+) -> Vec<EnemyExplosionView> {
+    slots
+        .iter()
+        .zip(drawn.iter())
+        .filter(|(slot, drawn)| **drawn && slot.anim_frame != u8::MAX && slot.anim_frame != 247)
+        .map(|(slot, _)| EnemyExplosionView {
+            x: slot.x,
+            y: slot.y,
+            name_table_page: slot.name_table_page,
+            anim_frame: slot.anim_frame,
+        })
+        .collect()
+}
+
+/// Skree 爆体弹（旧 `UpdateAllSkreeProjectiles 07:FBDD`，槽 3→0 顺序写 OAM）。
+///
+/// 同样按“本拍已写 OAM”标志投影：`dieDelay` 由 1 减到 0 的成功移动当拍
+/// 旧 `UpdateSkreeProjectile 07:FBEC` 仍 `jsr ObjDrawFrame`。
+fn project_skree_projectile_slots(
+    slots: &[SkreeProjectileSlot; game_sim::enemies::SKREE_PROJECTILE_SLOT_COUNT],
+    drawn: &[bool; game_sim::enemies::SKREE_PROJECTILE_SLOT_COUNT],
+) -> Vec<SkreeProjectileView> {
+    slots
+        .iter()
+        .rev()
+        .zip(drawn.iter().rev())
+        .filter(|(_, drawn)| **drawn)
+        .map(|(slot, _)| SkreeProjectileView {
+            x: slot.x,
+            y: slot.y,
+            name_table_page: slot.name_table_page,
         })
         .collect()
 }
@@ -94,6 +136,10 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         .collect();
     let enemies = project_enemy_slots(sim.enemy_slots());
     let enemy_projectiles = project_enemy_slots(sim.enemy_projectile_slots());
+    // 敌人爆炸子槽（旧 UpdateAllEnemyExplosions 07:FA9D，槽 0→3 顺序写 OAM）。
+    let enemy_explosions = project_explosion_slots(sim.enemy_explosions(), sim.drawn_enemy_explosions());
+    let skree_projectiles =
+        project_skree_projectile_slots(sim.enemy_skree_projectiles(), sim.drawn_enemy_skree_projectiles());
     // 地图上的 PowerUp 道具球（旧 `UpdateAllPowerUps 07:DB37`）：投影自最近一次
     // `UpdateWorld` 写入 OAM 阴影的槽快照——先画 OAM 后判拾取，冻结期（WaitTimer/暂停/载房）
     // 不重写 OAM 故球保留。快照由 `Sim` 记录当拍真正写入 OAM 的道具（已按当拍房间
@@ -148,6 +194,8 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         projectiles,
         enemies,
         enemy_projectiles,
+        enemy_explosions,
+        skree_projectiles,
         items,
         doors,
         elevator,
@@ -358,5 +406,36 @@ mod tests {
             .map(|enemy| enemy.x)
             .collect();
         assert_eq!(xs, vec![15, 14, 12, 11, 10]);
+    }
+
+    #[test]
+    fn explosion_removed_this_tick_is_still_projected_until_drawn_flag_clears() {
+        let mut slots = [EnemyExplosionSlot::default(); 4];
+        slots[0].status = 0;
+        slots[0].x = 10;
+        slots[0].y = 20;
+        slots[0].anim_frame = 1;
+        let mut drawn = [false; 4];
+        drawn[0] = true;
+        let projected = project_explosion_slots(&slots, &drawn);
+        assert_eq!(projected.len(), 1);
+        assert_eq!((projected[0].x, projected[0].y), (10, 20));
+        drawn[0] = false;
+        assert!(project_explosion_slots(&slots, &drawn).is_empty());
+    }
+
+    #[test]
+    fn skree_projectile_die_delay_zero_is_still_projected_on_its_last_drawn_tick() {
+        let mut slots = [SkreeProjectileSlot::default(); 4];
+        slots[1].die_delay = 0;
+        slots[1].x = 50;
+        slots[1].y = 60;
+        let mut drawn = [false; 4];
+        drawn[1] = true;
+        let projected = project_skree_projectile_slots(&slots, &drawn);
+        assert_eq!(projected.len(), 1);
+        assert_eq!((projected[0].x, projected[0].y), (50, 60));
+        drawn[1] = false;
+        assert!(project_skree_projectile_slots(&slots, &drawn).is_empty());
     }
 }

@@ -797,7 +797,8 @@ pub fn apply_speed_to_position(
     if ok {
         slot.y = ny;
         slot.x = nx;
-        slot.name_table_page = name_table_page;
+        // `LoadEnemyPositionFromTemp 07:FA49` 写回前 `and #$01`（Temp0B 的 inc 可到 2）。
+        slot.name_table_page = name_table_page & 1;
     }
     ok
 }
@@ -1354,5 +1355,20 @@ mod tests {
         assert!(!enemy_check_move_left(&slot, &c), "异页探针读 other_layout");
         slot.name_table_page = 0;
         assert!(enemy_check_move_left(&slot, &c), "同页探针读 active layout");
+    }
+
+    #[test]
+    fn apply_speed_to_position_masks_name_table_page_like_load_enemy_position_from_temp() {
+        let lay = layout();
+        let mut rng = RngState::new();
+        let c = ctx(&lay, &mut rng);
+        let mut slot = EnemySlot::default();
+        slot.x = 252;
+        slot.y = 100;
+        slot.name_table_page = 1;
+        // 横向房间右越界：Temp0B inc 1→2，NES 写回 `and #$01` → 0。
+        assert!(apply_speed_to_position(&mut slot, 0, 8, &c));
+        assert_eq!(slot.x, 4);
+        assert_eq!(slot.name_table_page, 0);
     }
 }

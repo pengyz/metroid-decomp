@@ -55,6 +55,26 @@ pub struct EnemyView {
     pub special_attributes: u8,
 }
 
+/// 敌人爆炸子槽精灵投影输入（旧 `EnExplosions` 4×8 字节槽）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EnemyExplosionView {
+    pub x: u8,
+    pub y: u8,
+    /// 名表页（旧 `EnExplosions.0.hi`；可见性判定用）。
+    pub name_table_page: u8,
+    /// 当前动画帧号（旧 `animFrame`；`0xF7`=FrameNone 不绘制，`0xFF`=未推进）。
+    pub anim_frame: u8,
+}
+
+/// Skree 爆体弹精灵投影输入（旧 `SkreeProjectiles` 4×4 字节槽）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SkreeProjectileView {
+    pub x: u8,
+    pub y: u8,
+    /// 名表页（旧 `SkreeProjectiles.0.hi`；可见性判定用）。
+    pub name_table_page: u8,
+}
+
 /// 玩家投射物精灵投影输入（旧 `Objects.0` 槽；`sim.projectiles()`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ProjectileView {
@@ -193,6 +213,12 @@ pub struct SceneView {
     /// 敌方弹（旧 `UpdateAllEnProjectiles 07:F93B`，OAM 绘制序槽 5→0；在
     /// `UpdateSamus`/`UpdateElevator` 之后、`UpdateAllDoors` 之前写入 OAM）。
     pub enemy_projectiles: Vec<EnemyView>,
+    /// 敌人爆炸子槽（旧 `UpdateAllEnemyExplosions 07:FA9D`，OAM 绘制序槽 0→3；
+    /// 在 `UpdateElevator` 之后、`UpdateAllEnProjectiles` 之前写入 OAM）。
+    pub enemy_explosions: Vec<EnemyExplosionView>,
+    /// Skree 爆体弹（旧 `UpdateAllSkreeProjectiles 07:FBDD`，OAM 绘制序槽 3→0；
+    /// 在 `UpdateAllEnProjectiles` 之后、`UpdateAllDoors` 之前写入 OAM）。
+    pub skree_projectiles: Vec<SkreeProjectileView>,
     /// 地图上的 PowerUp 道具球（旧 `UpdateAllPowerUps`，OAM 序在 HUD 之后）；
     /// 由 `Sim` 保留最近一次 `UpdateWorld` 真正写入 OAM 的绘制快照（冻结期不变）。
     pub items: Vec<ItemView>,

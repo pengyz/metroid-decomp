@@ -26,13 +26,14 @@ use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
 use crate::password::PasswordRestore;
 use crate::pickup::PickupSystem;
-use crate::player::{Player, PlayerEvent};
+use crate::player::{Player, PlayerEvent, SCROLL_DOWN_EDGE, SCROLL_UP_EDGE};
 use crate::projectile::Projectile;
-use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomState};
+use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomSpecialSpawn, RoomState};
 use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
 use crate::sound::{MusicId, SoundEngine, SoundFrame, SoundRequest, SfxId};
 use crate::sound::sfx::request_slot;
+use crate::tile_blast::TileBlastSystem;
 use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::tourian::{
     TourianContext, TourianSystem, END_TIMER_INACTIVE_HIGH, MOTHER_BRAIN_CONTACT_DAMAGE, TOURIAN_AREA,
@@ -61,6 +62,9 @@ struct RoomLoadWindow {
     split_step: u8,
     /// 触发拍之后、完成拍之前的纯冻结拍数（`span - 3`，由 oracle 窗口长度反推）。
     split_pre_freeze: u8,
+    /// 门滚屏触发时已在触发拍相位①前完成房间装填（NES SetupRoom 在 UpdateWorld 之前）；
+    /// 完成拍不再重复装填/补洞相位，仅保留窗口拍数与挂起的第二次 ScrollDoor。
+    room_loaded_early: bool,
 }
 
 /// 密码校验通过后、进入游戏前的待应用恢复状态。
@@ -145,8 +149,8 @@ pub struct Sim {
     statues: StatueSystem,
     rng: RngState,
     kraid_ridley_present: bool,
-    /// 已写回 `RoomState` 的 `WeaponSystem.destroyed_tiles` 前缀长度（按房/页作用域应用）。
-    applied_weapon_destroyed: usize,
+    /// 瓦片爆/复原子系统（13 槽，`UpdateAllTileBlasts 07:FE1B`；跨房保留）。
+    tile_blasts: TileBlastSystem,
     pending_mode_switch: bool,
     /// 密码恢复：等待应用世界状态并在延迟后切换 Game。
     pending_password: Option<PendingPasswordRestore>,
@@ -267,6 +271,43 @@ fn area_music_id(flag: u8) -> MusicId {
     }
 }
 
+/// 竖滚边界前预加载上/下邻房布局（左右布局在相位①/②已按房间加载）。
+///
+/// 旧 `MoveSamusUp/Down` 内 `ScrollUp/Down → CheckUpdateNameTable → SetupRoom
+/// 07:EA2B → DrawRoom 07:EAAA` 同步重绘目标页，同一 tick 后续横向移动就读取
+/// 新房间瓦片。本 tick 竖直速度整数部最大 6（向上 6/向下 5，`int_y` 限幅），
+/// 阈值可在同 tick 多像素循环内跨越，故提前 6 像素预加载邻房布局，让
+/// `step_physics` 在 `pending_room` 新置位后立刻切换碰撞布局。
+fn vertical_scroll_preload_layouts(
+    area: u8,
+    state: &crate::scroll::ScrollState,
+    scr_y: u8,
+) -> (Option<RoomLayout>, Option<RoomLayout>) {
+    const SCROLL_PRELOAD_MARGIN: u8 = 6;
+    let vertical = matches!(
+        state.viewport.direction,
+        game_domain::ScrollDirection::Up | game_domain::ScrollDirection::Down
+    );
+    if !(vertical && state.viewport.scroll_y == 0 && state.runtime.pending_room.is_none()) {
+        return (None, None);
+    }
+    let map_x = state.viewport.map_x;
+    let map_y = state.viewport.map_y;
+    let up = if scr_y < SCROLL_UP_EDGE.saturating_add(SCROLL_PRELOAD_MARGIN) {
+        crate::world::world_room_number(map_x, map_y.wrapping_sub(1))
+            .and_then(|room| crate::content::load_room_layout(area, room))
+    } else {
+        None
+    };
+    let down = if scr_y >= SCROLL_DOWN_EDGE.saturating_sub(SCROLL_PRELOAD_MARGIN) {
+        crate::world::world_room_number(map_x, map_y.wrapping_add(1))
+            .and_then(|room| crate::content::load_room_layout(area, room))
+    } else {
+        None
+    };
+    (up, down)
+}
+
 impl Sim {
 
     /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
@@ -311,6 +352,12 @@ impl Sim {
         let mut tourian = TourianSystem::new();
         tourian.load_items(&room.tourian_items, &item_history, name_table);
         let mut rng = RngState::new();
+        // `ScanForItems 07:ED98` 的 handler 3 `SpawnMellows` 先于房间敌录。
+        for spawn in &room.special_spawns {
+            if matches!(spawn, RoomSpecialSpawn::Mellows) {
+                enemies::mellow::spawn_mellows(&mut enemies, START_AREA, 0, &rng, name_table);
+            }
+        }
         let kraid_ridley_present = {
             let mut ctx = EnemyFrameContext {
                 area: START_AREA,
@@ -331,6 +378,18 @@ impl Sim {
                 active_layout_page: room.active_page(),
                 other_layout: room.other_layout.as_ref(),
             };
+            for spawn in &room.special_spawns {
+                if let RoomSpecialSpawn::MapEnemy {
+                    slot,
+                    enemy_type,
+                    position,
+                } = *spawn
+                {
+                    enemies
+                        .spawn_map_enemy(slot, enemy_type, position, &mut ctx)
+                        .ok()?;
+                }
+            }
             enemies.load_room_objects(&room, &mut ctx).ok()?;
             ctx.kraid_ridley_present
         };
@@ -356,7 +415,7 @@ impl Sim {
             statues,
             rng,
             kraid_ridley_present,
-            applied_weapon_destroyed: 0,
+            tile_blasts: TileBlastSystem::default(),
             pending_mode_switch: false,
             pending_password: None,
             restored_player: None,
@@ -544,6 +603,18 @@ impl Sim {
     /// 敌人爆炸四槽（只读）。
     pub fn enemy_explosions(&self) -> &[EnemyExplosionSlot; enemies::ENEMY_EXPLOSION_SLOT_COUNT] {
         &self.enemies.explosions
+    }
+
+    /// 本拍爆炸槽是否写入了 OAM（`DrawEnemy` 阴影；移除当拍仍为 true，冻结拍保留）。
+    pub fn drawn_enemy_explosions(&self) -> &[bool; enemies::ENEMY_EXPLOSION_SLOT_COUNT] {
+        &self.enemies.drawn_explosions
+    }
+
+    /// 本拍 Skree 弹槽是否写入了 OAM（`ObjDrawFrame` 阴影）。
+    pub fn drawn_enemy_skree_projectiles(
+        &self,
+    ) -> &[bool; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
+        &self.enemies.drawn_skree_projectiles
     }
 
     /// Skree 投射物四槽（只读）。
@@ -945,6 +1016,7 @@ impl Sim {
         let mut scroll_after_tick: Option<ScrollState> = None;
         let mut pending_elevator_area: Option<game_domain::AreaId> = None;
         let mut door_scroll_load_triggered = false;
+        let mut door_scroll_split_pending = false;
         let mut door_completed = false;
         let mut power_up_picked = false;
         let mut game_engine_updated = false;
@@ -1015,6 +1087,7 @@ impl Sim {
             let pre_freeze = window.split_pre_freeze;
             let target_room = window.target_room;
             let door_scroll_split = window.door_scroll_split;
+            let room_loaded_early = window.room_loaded_early;
             if step < pre_freeze {
                 let window = self
                     .room_load_window
@@ -1031,7 +1104,9 @@ impl Sim {
                     window.split_step += 1;
                     window.remaining_ticks = window.remaining_ticks.saturating_sub(1);
                 }
-                self.finish_room_load(target_room);
+                if !room_loaded_early {
+                    self.finish_room_load(target_room);
+                }
                 if door_scroll_split {
                     // 门过渡滚屏触发：旧 core/ROM 的两次 ScrollDoor 调用被载房窗拆开——
                     // 触发拍只执行第一次调用，完成拍执行挂起的第二次调用，随后末冻拍后恢复。
@@ -1054,7 +1129,9 @@ impl Sim {
                 // 相位 ⑯（PipeBugHole）在此拍也要执行一次（见 f6150 起整世界滞后 1 帧
                 // 的根因：洞口槽的卸载/重生周期与 NES 差 1 拍，导致 half_rate_skip
                 // 相位反转）。仅补该相位，不改窗口长度/末冻拍语义。
-                self.update_pipe_bug_holes_after_load();
+                if !room_loaded_early {
+                    self.update_pipe_bug_holes_after_load();
+                }
             } else {
                 self.room_load_window = None;
             }
@@ -1159,7 +1236,9 @@ impl Sim {
             && self.intro_lock_remaining == 0
             && self.player.is_some()
         {
-            door_scroll_load_triggered = self.apply_scroll_door_before_world();
+            let (triggered, split_pending) = self.apply_scroll_door_before_world();
+            door_scroll_load_triggered = triggered;
+            door_scroll_split_pending = split_pending;
         }
         // 旧 `ScrollDoor 07:E1F1`（在 `UpdateWorld` 之前）触发的滚屏：`ScrollLeft/Right`
         // → `CheckUpdateNameTable 07:E54A` → `SetupRoom 07:EA2B` 首次调用即
@@ -1172,6 +1251,12 @@ impl Sim {
                     (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
                 self.enemies.delete_offscreen_room_sprites(target_page);
             }
+            // NES `GameEngine 07:C92B` 的 `ScrollDoor`×2 在 `UpdateWorld 07:CB29` 之前，
+            // `ScrollLeft/Right` → `CheckUpdateNameTable 07:E54A` → `SetupRoom 07:EA2B`
+            // → `DrawRoom 07:EAAA` 的 `LoadEnemy 07:EB06` 先于同迭代 `UpdateAllEnemies 07:F345`。
+            // 因此触发拍相位①前就要完成房间装填；否则新敌人会继承触发拍
+            // `UpdateEnemy_UpdateEnData05Bit6 07:F3AA` 翻转后的槽残值（f8831 起 slot3/5 分叉）。
+            self.load_room_at_door_scroll_trigger(door_scroll_split_pending);
         }
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
@@ -1252,14 +1337,6 @@ impl Sim {
                 }
             }
         }
-        // 本 tick 新破坏的可炸瓦写回当前房间格（后续碰撞/呈现读同一负载）。
-        // 只应用本 tick 新增的记录：武器记录跨房间累计，不能把旧房坐标重放进新房页。
-        let applied = self
-            .applied_weapon_destroyed
-            .min(self.weapons.destroyed_tiles.len());
-        let mut pending_tile_blasts = self.weapons.destroyed_tiles[applied..].to_vec();
-        self.applied_weapon_destroyed = self.weapons.destroyed_tiles.len();
-        let mut tile_blasts_applied = false;
 
         if self.pending_mode_switch {
             // ① 上 tick StartMenu 确认：本 tick 切到 Game；跳过 ②–③ 的递减/建玩家，
@@ -1429,11 +1506,24 @@ impl Sim {
                 // `ScrollDoor`）完成；此处不再重复。
                 let was_entering = player.action == PlayerAction::EnteringDoor;
                 let action_before = player.action;
-                let player_tick = player.tick_with_other_layout(
+                // 旧 `MoveSamusUp/Down` 内 `ScrollUp/Down → CheckUpdateNameTable →
+                // SetupRoom 07:EA2B → DrawRoom 07:EAAA` 同步重绘目标页：竖滚新触发
+                // 换房的同一迭代，后续横向移动就读取新房间瓦片。现代随后才在窗口
+                // 完成拍 `finish_room_load`，故在竖滚边界预加载 Up/Down 邻房布局，
+                // 让 `step_physics` 在 `pending_room` 新置位后立刻切换碰撞布局。
+                let (scroll_up_layout, scroll_down_layout) = {
+                    let state = player.scroll_state();
+                    let scr_y =
+                        ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y);
+                    vertical_scroll_preload_layouts(self.world.area.raw(), state, scr_y)
+                };
+                let player_tick = player.tick_with_other_layout_and_scroll(
                     &intent,
                     &self.room.layout,
                     self.room.other_layout.as_ref(),
                     self.room.active_page(),
+                    scroll_up_layout.as_ref(),
+                    scroll_down_layout.as_ref(),
                 );
                 // 旧 `SetSamusData` 末尾 `CheckHealthStatus 07:CDFA`：受击 i-frames 的
                 // 偶帧闪烁在此刻把 `Samus.animFrame` 置 `_id_FrameNone`（0xF7），
@@ -1641,6 +1731,7 @@ impl Sim {
                     }
                     let skree_events = enemies::skree::update_skree_projectiles(
                         &mut self.enemies.skree_projectiles,
+                        &mut self.enemies.drawn_skree_projectiles,
                         &ctx,
                         player,
                     );
@@ -1676,11 +1767,31 @@ impl Sim {
                 for item in self.doors.take_opened_history() {
                     self.item_history.push(item);
                 }
-                // ⑬ TileBlasts：本 tick 新破坏的可炸瓦在玩家/门更新后、碰撞前写回世界。
-                for (column, row) in pending_tile_blasts.drain(..) {
-                    self.room.destroy_tile(column, row);
+                // ⑬ TileBlasts：先按 NES `IsBlastTile` 记录顺序占空槽（弹体相位②已记
+                // claim），再推进 13 槽状态机（`UpdateAllTileBlasts 07:FE1B`）。动画帧
+                // 经 `DrawTileBlast` 语义写对应页的房间格；命中 Samus 时伤害 0x50。
+                for claim in std::mem::take(&mut self.weapons.tile_blast_claims) {
+                    self.tile_blasts.claim(claim);
                 }
-                tile_blasts_applied = true;
+                let scroll_direction = player.scroll_state().viewport.direction;
+                let name_table_control = player.scroll_state().runtime.display_page;
+                let mut tile_blast_events = Vec::new();
+                self.tile_blasts.update_all(
+                    &mut self.room,
+                    player,
+                    self.enemy_frame_count,
+                    scroll_direction,
+                    name_table_control,
+                    &mut tile_blast_events,
+                );
+                for event in tile_blast_events {
+                    match event {
+                        PlayerEvent::Damaged { .. } => schedule_samus_hit = true,
+                        PlayerEvent::Died => frame_sfx.push(SfxId::SamusDie),
+                        _ => {}
+                    }
+                    push_event(&mut events, map_player_event(event));
+                }
                 // ⑭ CollisionDetection（Mellow/门/敌槽/敌弹/炸弹统一结算）。
                 {
                     let scroll_state = player.scroll_state().clone();
@@ -1818,12 +1929,6 @@ impl Sim {
         if power_up_picked {
             self.submit_music(MusicId::PowerUp);
         }
-        if !tile_blasts_applied {
-            // 未进入玩家活动相位时仍在本 tick 末兑现瓦片破坏记录（与既有 S2 行为一致）。
-            for (column, row) in pending_tile_blasts.drain(..) {
-                self.room.destroy_tile(column, row);
-            }
-        }
         // 敌杀事件按帧边界状态转换（旧契约 `detect_enemy_killed`：非 Explode→Explode）。
         if enemy_phases_active {
             for index in 0..enemies::ENEMY_SLOT_COUNT {
@@ -1847,7 +1952,7 @@ impl Sim {
         if let Some(area) = pending_elevator_area {
             self.switch_area(area);
         } else if let Some(scroll) = scroll_after_tick {
-            self.apply_scroll_after_tick(scroll, door_scroll_load_triggered);
+            self.apply_scroll_after_tick(scroll, door_scroll_split_pending);
         }
         if game_engine_updated && self.mode == Mode::Game {
             self.game_engine_tail();
@@ -2113,7 +2218,6 @@ impl Sim {
         self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
         self.elevators.sync_world(&mut self.world);
         self.weapons = WeaponSystem::new();
-        self.applied_weapon_destroyed = 0;
         self.room_load_window = None;
         self.timer_delay = 0;
         self.intro_lock_total = 0;
@@ -2326,6 +2430,80 @@ impl Sim {
         self.start_music(upward);
     }
 
+    /// 进房 `ScanForItems 07:ED98` 中立即写入敌人池的特项（handler 1 Squeept /
+    /// handler 3 Mellow），按特项表顺序执行。
+    fn spawn_enemy_specials(&mut self, spawns: &[RoomSpecialSpawn], name_table_page: u8) {
+        if spawns.is_empty() {
+            return;
+        }
+        let (player_x, player_y, player_page, scroll_state) =
+            if let Some(player) = self.player.as_ref() {
+                (
+                    player.position.x as u8,
+                    player.position.y as u8,
+                    player.name_table_page(),
+                    player.scroll_state().clone(),
+                )
+            } else {
+                (
+                    128,
+                    176,
+                    0,
+                    ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+                )
+            };
+        let area = self.world.area.raw();
+        let frame_count = self.enemy_frame_count;
+        let kraid_statue_status = statue_status_for_area(&self.progress, area);
+        let mut kraid_ridley_present = self.kraid_ridley_present;
+        for spawn in spawns {
+            match *spawn {
+                RoomSpecialSpawn::Mellows => {
+                    enemies::mellow::spawn_mellows(
+                        &mut self.enemies,
+                        area,
+                        frame_count,
+                        &self.rng,
+                        name_table_page,
+                    );
+                }
+                RoomSpecialSpawn::MapEnemy {
+                    slot,
+                    enemy_type,
+                    position,
+                } => {
+                    let mut ctx = EnemyFrameContext {
+                        area,
+                        room: self.room.room,
+                        player_x,
+                        player_y,
+                        player_name_table_page: player_page,
+                        frame_count,
+                        scroll_direction: scroll_state.viewport.direction,
+                        scroll_x: scroll_state.viewport.scroll_x,
+                        scroll_y: scroll_state.viewport.scroll_y,
+                        name_table_control: scroll_state.runtime.display_page,
+                        layout: &self.room.layout,
+                        rng: &mut self.rng,
+                        kraid_statue_status,
+                        kraid_ridley_present,
+                        end_timer_high_byte: self.end_timer_high_byte,
+                        active_layout_page: self.room.active_page(),
+                        other_layout: self.room.other_layout.as_ref(),
+                    };
+                    if let Err(error) =
+                        self.enemies
+                            .spawn_map_enemy(slot, enemy_type, position, &mut ctx)
+                    {
+                        panic!("阶段3房间特项敌人装载失败: {error:?}");
+                    }
+                    kraid_ridley_present = ctx.kraid_ridley_present;
+                }
+            }
+        }
+        self.kraid_ridley_present = kraid_ridley_present;
+    }
+
     /// 装载给定房间的敌人/管道虫记录；换区（DestroyEnemies）清槽，滚屏换房保留旧槽。
     fn load_records_into_pool(
         &mut self,
@@ -2380,13 +2558,46 @@ impl Sim {
         self.kraid_ridley_present = ctx.kraid_ridley_present;
     }
 
+    /// 门过渡滚屏触发载房：NES `GameEngine 07:C92B` 的 `ScrollDoor`×2 在 `UpdateWorld` 前，
+    /// `CheckUpdateNameTable 07:E54A → SetupRoom 07:EA2B → DrawRoom 07:EAAA`
+    /// 的房间敌人装填（`LoadEnemy 07:EB06`）先于同迭代 `UpdateAllEnemies 07:F345`。
+    /// 在触发拍相位①前完成装填，同时把窗口拍数/第二次 ScrollDoor 拆分语义保持不变。
+    fn load_room_at_door_scroll_trigger(&mut self, split_scroll_pending: bool) {
+        let Some(player) = self.player.as_ref() else {
+            return;
+        };
+        let scroll = player.scroll_state().clone();
+        self.world.viewport = scroll.viewport;
+        self.world.scroll = scroll.runtime.clone();
+        let Some(room) = self.world.scroll.pending_room.take() else {
+            return;
+        };
+        let area = self.world.area.raw();
+        let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+        self.room_load_window = Some(RoomLoadWindow {
+            remaining_ticks: pre_freeze.saturating_add(2),
+            target_room: room,
+            door_scroll_split: split_scroll_pending,
+            split_step: 0,
+            split_pre_freeze: pre_freeze,
+            room_loaded_early: true,
+        });
+        // 玩家缓存里的 pending 房间已被本拍消费，清掉以免 tick 末尾再次建窗。
+        if let Some(player) = self.player.as_mut() {
+            let mut state = player.scroll_state().clone();
+            state.runtime.pending_room = None;
+            player.set_scroll_state(state);
+        }
+        self.finish_room_load(room);
+    }
+
     /// 旧 `GameEngine 07:C92B` 的 `jsr ScrollDoor` ×2（在 `UpdateWorld 07:CB29` 之前）：
     /// 把世界滚动同步到玩家、计算门挡/门过渡滚屏（2px/帧、pending 门只滚一次），
     /// 并刷新本 tick 的 `draw_scroll` 快照。返回是否触发门滚屏载入
     /// （`door_scroll_load_triggered`）。
-    fn apply_scroll_door_before_world(&mut self) -> bool {
+    fn apply_scroll_door_before_world(&mut self) -> (bool, bool) {
         let Some(player) = self.player.as_mut() else {
-            return false;
+            return (false, false);
         };
         player.set_scroll_state(ScrollState::from_parts(
             self.world.viewport,
@@ -2411,20 +2622,31 @@ impl Sim {
         player.set_scroll_state(scroll);
         let screen_x = (player.position.x & 255) as u8;
         let mut scroll = player.scroll_state().clone();
+        // `GameEngine 07:C92B` 每迭代无条件调两次 `ScrollDoor`：第一次可能只把竖向门滚屏
+        // 切换到横向（`entry_status 3→1`），第二次才在 `ScrollX==0` 时触发邻房载入。
+        // 返回 `(room_load_triggered, split_scroll_pending)`：
+        // - 第一次调用触发 pending：本拍只滚一次，第二次 ScrollDoor 挂到载房完成拍执行
+        //   （`window.door_scroll_split`，对齐 NES 让出拍后补那一次调用，f1570 场景）；
+        // - 第二次调用才触发 pending：两次调用均已在本拍执行，不再挂起；
+        // - 两处都要触发提前清屏+相位①前房间装填（f8831 场景）。
+        let was_pending = scroll.runtime.pending_room.is_some();
         self.doors.scroll_door(&mut scroll, screen_x);
-        let triggered = if scroll.runtime.pending_room.is_some() {
-            true
-        } else {
+        let first_triggered = !was_pending && scroll.runtime.pending_room.is_some();
+        let mut triggered = first_triggered;
+        let mut split_pending = first_triggered;
+        if !triggered && scroll.runtime.pending_room.is_none() {
             self.doors.scroll_door(&mut scroll, screen_x);
-            false
-        };
+            let second_triggered = scroll.runtime.pending_room.is_some();
+            triggered = second_triggered;
+            split_pending = false;
+        }
         self.draw_scroll = DrawScroll {
             scroll_x: scroll.viewport.scroll_x,
             scroll_y: scroll.viewport.scroll_y,
             display_page: scroll.runtime.display_page,
         };
         player.set_scroll_state(scroll);
-        triggered
+        (triggered, split_pending)
     }
 
     /// 回写玩家物理内的滚屏结果：视口/运行态、邻房载房窗请求、玩家显示页切换。
@@ -2442,6 +2664,7 @@ impl Sim {
                 door_scroll_split: door_scroll_load_triggered,
                 split_step: 0,
                 split_pre_freeze: pre_freeze,
+                room_loaded_early: false,
             });
             if let Some(player) = self.player.as_mut() {
                 player.set_load_consumed_frame(true);
@@ -2521,6 +2744,18 @@ impl Sim {
             viewport.direction,
         );
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+        // NES `SetupRoom 07:EA2B` 顺序：`DeleteOffscreenRoomSprites 07:EC9B` →
+        // `ScanForItems 07:ED98`（特项 handler 1/3 生成敌人池）→ 房间对象段
+        // `EnemyLoop`。删除必须早于特项生成，否则会清掉刚生成的 mellow/Squeept；
+        // 该删除原先藏在 `load_room_records_preserving_existing` 内，现已移到这里。
+        let enemy_target_page = self.player.as_ref().map_or(name_table, |player| {
+            let state = player.scroll_state();
+            (state.runtime.display_page ^ state.viewport.direction.code()) & 1
+        });
+        self.enemies
+            .delete_offscreen_room_sprites(enemy_target_page);
+        let special_spawns = self.room.other_special_spawns.clone();
+        self.spawn_enemy_specials(&special_spawns, enemy_target_page);
         let special_items = self.room.other_special_items.clone();
         self.power_ups.spawn_for_entry(
             &special_items,
@@ -2529,10 +2764,15 @@ impl Sim {
             name_table,
             &self.item_history,
         );
-        let other_page = self.room.active_page() ^ 1;
+        // NES `GetNameTableAtScrollDir 07:EB85`：`(PPUCTRL_ZP ^ ScrollDir) & 1` 是
+        // `SelectRoomRAM 07:EA05`/`DrawRoom 07:EAAA` 写入的页，也是门数据的页。
+        // 竖滚（f10005 room 8→6）该页等于当前活动页，需用 `install_loaded_neighbor`
+        // 交换两页内容但保持 active_page，使新房间成为活动布局；
+        // 其余情况仅当玩家已翻到目标页时才切换（旧行为）。
+        let target_page = name_table;
         let other_doors = self.room.other_doors.clone();
         self.doors.load_other_page_with_history(
-            other_page,
+            target_page,
             &other_doors,
             viewport.map_x,
             viewport.map_y,
@@ -2549,7 +2789,15 @@ impl Sim {
         if let Some(player) = self.player.as_ref() {
             // 同 `apply_scroll_after_tick`：x 页奇偶异或竖滚 y 回绕累计奇偶。
             let page = player.name_table_page();
-            if self.room.activate_page(page) {
+            let installed = if target_page == self.room.active_page() {
+                self.room
+                    .install_loaded_neighbor(self.room.active_page())
+            } else if target_page == page {
+                self.room.activate_page(page)
+            } else {
+                false
+            };
+            if installed {
                 self.doors.activate_page(self.room.active_page());
                 self.reload_elevator_if_idle();
             }
@@ -3312,19 +3560,42 @@ mod tests {
     }
 
     #[test]
-    fn tick_writes_weapon_destroyed_tiles_back_to_room_layout() {
+    fn tick_claims_tile_blast_and_animates_to_passable_tile() {
         let mut sim = require_sim();
-        let before = *sim.room_layout().cell(16, 24).expect("起始房 (16,24) 格");
-        assert!(!before.passable, "前置：目标格应为阻挡瓦");
-        // 直接向武器系统注入已破坏瓦坐标，验证 tick 写回当前房间格。
-        sim.weapons.destroyed_tiles.push((16, 24));
+        sim.mode = Mode::Game;
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.player = Some(Player::new_ready());
+        sim.room_load_window = None;
+        let page = sim.room_state().active_page();
+        // 取起始房 (4,4)-(5,5) 作为 2x2 大瓦目标，强制置成 Brinstar 可炸瓦 128。
+        for (column, row) in [(4u16, 4u16), (5, 4), (4, 5), (5, 5)] {
+            let index = usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
+            sim.room.layout.cells[index].tile.tile = 128;
+            sim.room.layout.cells[index].passable = false;
+        }
+        sim.weapons.tile_blast_claims.push(
+            crate::tile_blast::TileBlastClaim::new(4, 4, page, 128, 0),
+        );
         let _ = tick_with(&mut sim, Buttons::none());
-        assert!(sim.room_state().layout.is_passable(16, 24));
+        assert_eq!(sim.tile_blasts.slots[0].routine, 2);
+        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 6);
+        assert_eq!(sim.tile_blasts.slots[0].delay, 80);
+        assert!(!sim.room_layout().is_passable(4, 4), "炸开首帧应仍为固实瓦");
+        let _ = tick_with(&mut sim, Buttons::none());
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 7);
+        let _ = tick_with(&mut sim, Buttons::none());
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 0);
         assert_eq!(
-            sim.room_state().layout.cell(16, 24).expect("格").tile.tile,
+            sim.room_layout().cell(4, 4).expect("格").tile.tile,
             u16::from(crate::content::FILL_TILE)
         );
-        assert_eq!(sim.room_state().destroyed_tiles, vec![(16, 24)]);
+        assert!(sim.room_layout().is_passable(4, 4), "空瓦帧应可通行");
+        let _ = tick_with(&mut sim, Buttons::none());
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.tile_blasts.slots[0].routine, 3);
     }
 
     #[test]
@@ -3834,81 +4105,6 @@ mod tests {
         assert!(reached_scroll, "右行应触发滚屏并加载右邻房");
         assert!(reached_swap, "继续右行越过 256 像素后应切换显示页");
     }
-    #[test]
-    fn neighbor_page_does_not_inherit_old_room_destroyed_tile_and_can_be_destroyed() {
-        let mut sim = require_sim();
-        for tick in 1..=801u32 {
-            let held = if tick == 310 || tick == 350 {
-                Buttons {
-                    start: true,
-                    ..Buttons::none()
-                }
-            } else {
-                Buttons::none()
-            };
-            let _ = tick_with(&mut sim, held);
-        }
-        let header = game_data::assets::area_header(0);
-        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
-            .expect("起始房右邻房必须存在");
-        let neighbor = RoomState::load(
-            0,
-            right_room,
-            header.map_x + 1,
-            header.map_y,
-            game_domain::ScrollDirection::Right,
-        )
-        .expect("右邻房应能加载");
-        let start_layout = sim.room_layout().clone();
-        let coord = (1..31u8)
-            .flat_map(|column| (1..29u8).map(move |row| (column, row)))
-            .find(|&(column, row)| {
-                !start_layout.is_passable(u16::from(column), u16::from(row))
-                    && !neighbor
-                        .layout
-                        .is_passable(u16::from(column), u16::from(row))
-            })
-            .expect("起始房与右邻房应有共同实心格");
-        sim.weapons.destroyed_tiles.push(coord);
-        let _ = tick_with(&mut sim, Buttons::none());
-        assert!(sim
-            .room_layout()
-            .is_passable(u16::from(coord.0), u16::from(coord.1)));
-        assert_eq!(sim.room_state().destroyed_tiles, vec![coord]);
-
-        let right = Buttons {
-            right: true,
-            ..Buttons::none()
-        };
-        let mut reached_swap = false;
-        for _ in 0..800u32 {
-            let _ = tick_with(&mut sim, right);
-            if sim.room_state().active_page() == 1 {
-                reached_swap = true;
-                break;
-            }
-        }
-        assert!(reached_swap, "右行越过页边界后应切到邻房页");
-        // 多推一个 tick：旧实现每 tick 全量重放 weapons.destroyed_tiles，会把旧房
-        // 坐标重放进新房页；新实现只应用本 tick 新增记录，邻房必须保持完好。
-        let _ = tick_with(&mut sim, Buttons::none());
-        assert!(
-            sim.room_state().destroyed_tiles.is_empty(),
-            "邻房页不得继承旧房破坏记录"
-        );
-        assert!(
-            !sim.room_layout()
-                .is_passable(u16::from(coord.0), u16::from(coord.1)),
-            "邻房同坐标实心格应保持完好"
-        );
-        sim.weapons.destroyed_tiles.push(coord);
-        let _ = tick_with(&mut sim, Buttons::none());
-        assert!(sim
-            .room_layout()
-            .is_passable(u16::from(coord.0), u16::from(coord.1)));
-        assert_eq!(sim.room_state().destroyed_tiles, vec![coord]);
-    }
-
     #[test]
     fn door_scroll_advances_two_pixels_per_tick_in_sim() {
         let mut sim = require_sim();
@@ -4841,6 +5037,45 @@ mod tests {
         assert_eq!(sim.mode(), Mode::Game);
         assert!(sim.player().is_some());
         sim
+    }
+
+    #[test]
+    fn vertical_scroll_preload_covers_multi_pixel_speed_window() {
+        let mut sim = ready_game_sim();
+        let world = game_data::assets::world_map();
+        let cell = (0..31u8)
+            .flat_map(|y| (0..32u8).map(move |x| (x, y)))
+            .find(|&(x, y)| {
+                let i = usize::from(y) * 32 + usize::from(x);
+                world[i] != 255 && world[i + 32] != 255
+            })
+            .expect("世界图应有带下方邻房的格子");
+        {
+            let player = sim.player.as_mut().expect("玩家");
+            let mut state = player.scroll_state().clone();
+            state.viewport.map_x = cell.0;
+            state.viewport.map_y = cell.1;
+            state.viewport.direction = game_domain::ScrollDirection::Down;
+            state.viewport.scroll_y = 0;
+            player.set_scroll_state(state);
+            player.position.y = 125; // scr_y=125，距 Down 阈值 132 还有 7 像素
+        }
+        let (_, down) = vertical_scroll_preload_layouts(
+            sim.world.area.raw(),
+            sim.player().unwrap().scroll_state(),
+            125,
+        );
+        assert!(down.is_none(), "超过 6 像素提前量不预加载");
+        {
+            let player = sim.player.as_mut().expect("玩家");
+            player.position.y = 126; // scr_y=126，速度 2 可在同 tick 内跨过 132
+        }
+        let (_, down) = vertical_scroll_preload_layouts(
+            sim.world.area.raw(),
+            sim.player().unwrap().scroll_state(),
+            126,
+        );
+        assert!(down.is_some(), "6 像素提前量内应预加载下邻房布局");
     }
 
     #[test]

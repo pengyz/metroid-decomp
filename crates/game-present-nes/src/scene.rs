@@ -8,8 +8,8 @@ use game_data::assets::{
     OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
-    ScreenView, Sprite, TileGrid, TileRef,
+    DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
+    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, TileGrid, TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -371,6 +371,138 @@ fn enemy_sprites(
         for mut sprite in decode_sprite_stream(
             frame_byte, place_byte, ctrl, obj_cntrl, sx, sy, None,
         ) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+/// 敌人爆炸子槽精灵（旧 `UpdateAllEnemyExplosions 07:FA9D` → `UpdateEnemyExplosion` →
+/// `AnimDrawEnemy`（`AnimDelay=3`）+ `DrawEnemy 07:DD8B`）。
+///
+/// 绘制发生在 `UpdateSamus` 之后 → 屏幕坐标/可见性用当前 `scroll_*`/`display_page`。
+/// 爆炸槽不更新 `radius_x` 字段，帧数据第 3 字节是当拍 `DrawEnemy` 写入的半径；
+/// `ObjectCntrl` 在 `UpdateEnemyExplosion` 里固定为 `0x80` → 属性覆写为
+/// palette 0、前景（NES 属性 bit5=0；本渲染器 `Sprite.priority=true`），翻转位取帧 ctrl。帧号为 `FrameNone(0xF7)` 时不画。
+fn enemy_explosion_sprites(
+    explosions: &[EnemyExplosionView],
+    view: &SceneView,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let area = view.area;
+    let frames = enemy_frames(area);
+    let places = enemy_places(area);
+    let mut out = Vec::new();
+    for explosion in explosions {
+        if explosion.anim_frame == 0xFF || explosion.anim_frame == 0xF7 {
+            continue;
+        }
+        let table2 = explosion.anim_frame & 0x80 != 0;
+        let frame_idx = usize::from(explosion.anim_frame & 0x7F) + if table2 { 128 } else { 0 };
+        let Some((fo, fl)) = enemy_frame_off(area, frame_idx) else {
+            continue;
+        };
+        if fl == 0 {
+            continue;
+        }
+        let frame_byte = |i: u16| -> u8 {
+            frames
+                .get(fo as usize + usize::from(i))
+                .copied()
+                .unwrap_or(0xFF)
+        };
+        let ctrl = frame_byte(0);
+        let radius_x = frame_byte(2);
+        if !visible_at(
+            explosion.x,
+            explosion.y,
+            radius_x,
+            explosion.name_table_page,
+            view.scroll_x,
+            view.scroll_y,
+            view.display_page,
+            view.horizontal,
+        ) {
+            continue;
+        }
+        let place_idx = usize::from(ctrl & 0x0F).min(127);
+        let Some((po, pl)) = enemy_place_off(area, place_idx) else {
+            continue;
+        };
+        let place_byte = |i: u16| -> u8 {
+            if usize::from(i) >= pl as usize {
+                0
+            } else {
+                places.get(po as usize + usize::from(i)).copied().unwrap_or(0)
+            }
+        };
+        let sy = enemy_screen_y(
+            explosion.y,
+            view.scroll_y,
+            view.horizontal,
+            explosion.name_table_page,
+            view.display_page,
+        );
+        let sx = explosion.x.wrapping_sub(view.scroll_x);
+        for mut sprite in decode_sprite_stream(
+            frame_byte,
+            place_byte,
+            ctrl,
+            Some(0x80),
+            sx,
+            sy,
+            None,
+        ) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
+/// Skree 爆体弹精灵（旧 `UpdateAllSkreeProjectiles 07:FBDD` → `UpdateSkreeProjectile` →
+/// `ObjDrawFrame 07:DE4A`，帧 `_id_ObjFrame_SkreeProjectile = 0x5A`）。
+///
+/// 单 8x8 精灵（帧 `ObjFrame_SkreeProjectile`：`ctrl=(3<<4)|place4`、radius 4/4、
+/// tile `$F2`）；`UpdateAllSkreeProjectiles` 在 `UpdateAllEnProjectiles` 之后、
+/// `UpdateAllDoors` 之前执行，屏幕坐标/可见性用当前 `scroll_*`/`display_page`。
+fn skree_projectile_sprites(
+    projectiles: &[SkreeProjectileView],
+    view: &SceneView,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    const OBJ_FRAME_SKREE_PROJECTILE: usize = 0x5A;
+    let Some(radius_x) = frame_radius_x(OBJ_FRAME_SKREE_PROJECTILE) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for projectile in projectiles {
+        if !visible_at(
+            projectile.x,
+            projectile.y,
+            radius_x,
+            projectile.name_table_page,
+            view.scroll_x,
+            view.scroll_y,
+            view.display_page,
+            view.horizontal,
+        ) {
+            continue;
+        }
+        let sx = projectile.x.wrapping_sub(view.scroll_x);
+        let sy = enemy_screen_y(
+            projectile.y,
+            view.scroll_y,
+            view.horizontal,
+            projectile.name_table_page,
+            view.display_page,
+        );
+        for mut sprite in frame_sprites(OBJ_FRAME_SKREE_PROJECTILE, sx, sy) {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -809,8 +941,20 @@ impl NesSceneProjection {
                 fine_x,
                 fine_y,
             ));
+            sprites.extend(enemy_explosion_sprites(
+                &view.enemy_explosions,
+                view,
+                fine_x,
+                fine_y,
+            ));
             sprites.extend(enemy_sprites(
                 &view.enemy_projectiles,
+                view,
+                fine_x,
+                fine_y,
+            ));
+            sprites.extend(skree_projectile_sprites(
+                &view.skree_projectiles,
                 view,
                 fine_x,
                 fine_y,
@@ -1282,4 +1426,57 @@ mod tests {
         // 旧 `SamusDead2` 不调用 `ObjDrawFrame`：无 Samus 精灵（无其他对象时 sprites 为空）。
         assert!(scene.sprites.is_empty());
     }
+    #[test]
+    fn enemy_explosion_sprites_use_frame_radius_and_palette_zero() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let anim_table = game_data::assets::enemy_anim_table(0);
+        let frame = anim_table[usize::from(game_data::assets::explosion_anim(0))];
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            ..SceneView::default()
+        };
+        let explosion = EnemyExplosionView {
+            x: 100,
+            y: 100,
+            name_table_page: 0,
+            anim_frame: frame,
+        };
+        let sprites = enemy_explosion_sprites(&[explosion], &view, 0, 0);
+        assert!(!sprites.is_empty());
+        assert!(sprites.iter().all(|sprite| sprite.palette == 0));
+        assert!(sprites.iter().all(|sprite| sprite.priority));
+        let hidden = EnemyExplosionView { anim_frame: 0xF7, ..explosion };
+        assert!(enemy_explosion_sprites(&[hidden], &view, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn skree_projectile_draws_single_sprite_with_frame_palette() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            ..SceneView::default()
+        };
+        let projectile = SkreeProjectileView {
+            x: 100,
+            y: 100,
+            name_table_page: 0,
+        };
+        let sprites = skree_projectile_sprites(&[projectile], &view, 0, 0);
+        assert_eq!(sprites.len(), 1);
+        assert_eq!(sprites[0].palette, 3);
+        assert_eq!(sprites[0].tile, 0xF2);
+    }
+
 }

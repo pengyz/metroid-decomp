@@ -321,6 +321,7 @@ mod tests {
             enemies: Vec::new(),
             pipe_bug_holes: Vec::new(),
             special_items: Vec::new(),
+            special_spawns: Vec::new(),
             statues: vec![RoomStatueRecord {
                 kind: StatueKind::Kraid,
             }],
@@ -331,6 +332,7 @@ mod tests {
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
             other_special_items: Vec::new(),
+            other_special_spawns: Vec::new(),
             other_tourian_items: Vec::new(),
             tourian_items: Vec::new(),
             other_statues: Vec::new(),

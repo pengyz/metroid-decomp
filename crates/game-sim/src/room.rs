@@ -47,6 +47,25 @@ pub struct RoomEnemyRecord {
     pub x: u8,
 }
 
+/// 房间特项（`ScanForItems 07:ED98`）中在本房间进房时立即写入敌人池的条目。
+///
+/// 只保留 handler 1（`SpawnMapEnemy 07:EDF8`）与 handler 3（`SpawnMellows 07:EE63`）；
+/// 其余 handler 仍走各自结构（PowerUp/Tourian/Door/Palette/Elevator）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoomSpecialSpawn {
+    /// handler 3 `SpawnMellows 07:EE63`。
+    Mellows,
+    /// handler 1 `SpawnMapEnemy 07:EDF8`（Squeept 记录；`slot` 为 `item_type` 高半字节）。
+    MapEnemy {
+        /// 目标槽号（`item_type & 0xF0` 右移 4 位）。
+        slot: u8,
+        /// 原始敌人类型字节（`args[0]`：高 2 位 special，低 6 位类型）。
+        enemy_type: u8,
+        /// 位置字节（`args[1]`：高半字节 y、低半字节 x）。
+        position: u8,
+    },
+}
+
 /// 房间当前地图格上的 PowerUp 特项（特殊物品低半字节 2）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoomPowerUpRecord {
@@ -124,6 +143,8 @@ pub struct RoomState {
     pub pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 当前地图格上的 PowerUp 特项记录（按特项表顺序）。
     pub special_items: Vec<RoomPowerUpRecord>,
+    /// 当前地图格上的敌人池特项记录（handler 1/3，按特项表顺序）。
+    pub special_spawns: Vec<RoomSpecialSpawn>,
     /// 当前地图格上的 Tourian 特殊项（Cannon/MotherBrain/Zebetite/RinkaSpawner）。
     pub tourian_items: Vec<RoomTourianItem>,
     /// 房间对象段记录的雕像（存在时两座像各一条）。
@@ -143,6 +164,8 @@ pub struct RoomState {
     pub other_pipe_bug_holes: Vec<RoomPipeBugHoleRecord>,
     /// 另一显示页的 PowerUp 特项记录。
     pub other_special_items: Vec<RoomPowerUpRecord>,
+    /// 另一显示页的敌人池特项记录（handler 1/3）。
+    pub other_special_spawns: Vec<RoomSpecialSpawn>,
     /// 另一显示页的 Tourian 特殊项。
     pub other_tourian_items: Vec<RoomTourianItem>,
     /// 另一显示页的雕像记录。
@@ -202,12 +225,19 @@ impl RoomState {
 
         let mut palette_change = None;
         let mut special_items = Vec::new();
+        let mut special_spawns = Vec::new();
         let mut tourian_items = Vec::new();
         for item in assets::items(area) {
             if item.map_x != map_x || item.map_y != map_y {
                 continue;
             }
             match item.item_type & 15 {
+                1 => special_spawns.push(RoomSpecialSpawn::MapEnemy {
+                    slot: (item.item_type & 240) >> 4,
+                    enemy_type: item.args[0],
+                    position: item.args[1],
+                }),
+                3 => special_spawns.push(RoomSpecialSpawn::Mellows),
                 2 => {
                     if let Some(record) = decode_power_up_item(item) {
                         special_items.push(record);
@@ -257,6 +287,7 @@ impl RoomState {
             enemies,
             pipe_bug_holes,
             special_items,
+            special_spawns,
             tourian_items,
             statues,
             palette_change,
@@ -266,6 +297,7 @@ impl RoomState {
             other_enemies: Vec::new(),
             other_pipe_bug_holes: Vec::new(),
             other_special_items: Vec::new(),
+            other_special_spawns: Vec::new(),
             other_tourian_items: Vec::new(),
             other_statues: Vec::new(),
             other_elevators: Vec::new(),
@@ -297,6 +329,7 @@ impl RoomState {
         self.other_enemies = next.enemies;
         self.other_pipe_bug_holes = next.pipe_bug_holes;
         self.other_special_items = next.special_items;
+        self.other_special_spawns = next.special_spawns;
         self.other_tourian_items = next.tourian_items;
         self.other_statues = next.statues;
         self.other_elevators = next.elevators;
@@ -314,6 +347,28 @@ impl RoomState {
         if page == self.active_page {
             return false;
         }
+        if !self.swap_page_contents() {
+            return false;
+        }
+        self.active_page = page;
+        true
+    }
+
+    /// 换房完成后把 `load_neighbor` 写入的另一页内容安装到指定显示页。
+    ///
+    /// `activate_page` 在目标页等于活动页时会空转，但竖滚换房（NES
+    /// `GetNameTableAtScrollDir 07:EB85` 的目标页 = 当前活动页）必须让新房间
+    /// 取代活动页布局：此时交换两页内容但保持 `active_page` 不变。
+    pub fn install_loaded_neighbor(&mut self, page: u8) -> bool {
+        let page = page & 1;
+        if page != self.active_page {
+            return self.activate_page(page);
+        }
+        self.swap_page_contents()
+    }
+
+    /// 交换活动页与另一页的全部内容；另一页尚未载入时返回 `false`。
+    fn swap_page_contents(&mut self) -> bool {
         let Some(other) = self.other_layout.take() else {
             return false;
         };
@@ -329,6 +384,9 @@ impl RoomState {
         let special_items =
             std::mem::replace(&mut self.special_items, self.other_special_items.clone());
         self.other_special_items = special_items;
+        let special_spawns =
+            std::mem::replace(&mut self.special_spawns, self.other_special_spawns.clone());
+        self.other_special_spawns = special_spawns;
         let tourian_items =
             std::mem::replace(&mut self.tourian_items, self.other_tourian_items.clone());
         self.other_tourian_items = tourian_items;
@@ -346,7 +404,6 @@ impl RoomState {
             self.other_destroyed_tiles.clone(),
         );
         self.other_destroyed_tiles = destroyed;
-        self.active_page = page;
         true
     }
 
@@ -363,6 +420,15 @@ impl RoomState {
             Some(&self.layout)
         } else {
             self.other_layout.as_ref()
+        }
+    }
+
+    /// 指定显示页的可变房间格（TileBlast 动画帧写入用）。
+    pub fn layout_for_page_mut(&mut self, page: u8) -> Option<&mut RoomLayout> {
+        if page & 1 == self.active_page {
+            Some(&mut self.layout)
+        } else {
+            self.other_layout.as_mut()
         }
     }
 
@@ -837,6 +903,31 @@ mod tests {
             .tourian_items
             .iter()
             .any(|item| matches!(item, RoomTourianItem::Cannon { .. })));
+    }
+
+    #[test]
+    fn special_spawns_decode_mellow_and_squeept_handlers_in_order() {
+        require_assets();
+        // Brinstar room 40 @ (21,9)：handler 3 SpawnMellows。
+        let mellow_room = RoomState::load(0, 40, 21, 9, ScrollDirection::Left).expect("room40");
+        assert_eq!(mellow_room.special_spawns, vec![RoomSpecialSpawn::Mellows]);
+        // Norfair room 44 @ (21,15)：两条 handler 1 Squeept 记录，按表顺序。
+        let squeept_room = RoomState::load(1, 44, 21, 15, ScrollDirection::Left).expect("room44");
+        assert_eq!(
+            squeept_room.special_spawns,
+            vec![
+                RoomSpecialSpawn::MapEnemy {
+                    slot: 4,
+                    enemy_type: 139,
+                    position: 233,
+                },
+                RoomSpecialSpawn::MapEnemy {
+                    slot: 5,
+                    enemy_type: 2,
+                    position: 155,
+                },
+            ]
+        );
     }
 
     #[test]

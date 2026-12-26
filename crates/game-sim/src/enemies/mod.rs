@@ -83,6 +83,11 @@ pub struct EnemyPool {
     pub enemy_projectiles: [EnemyProjectileSlot; ENEMY_PROJECTILE_SLOT_COUNT],
     pub explosions: [EnemyExplosionSlot; ENEMY_EXPLOSION_SLOT_COUNT],
     pub skree_projectiles: [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
+    /// 本拍爆炸槽是否真的执行了 `DrawEnemy`（等价 OAM 阴影：移除槽的当拍
+    /// NES 仍画最后有效帧，下一拍才停画；冻结拍不更新，保留上一拍 OAM）。
+    pub drawn_explosions: [bool; ENEMY_EXPLOSION_SLOT_COUNT],
+    /// 本拍 Skree 弹槽是否真的执行了 `ObjDrawFrame`。
+    pub drawn_skree_projectiles: [bool; SKREE_PROJECTILE_SLOT_COUNT],
     pub mellows: [MellowSlot; MELLOW_SLOT_COUNT],
     pub mellow_handler: MellowHandlerSlot,
     pub pipe_bug_holes: [PipeBugHoleSlot; PIPE_BUG_HOLE_SLOT_COUNT],
@@ -130,6 +135,8 @@ impl EnemyPool {
             enemy_projectiles: [EnemySlot::default(); ENEMY_PROJECTILE_SLOT_COUNT],
             explosions: [EnemyExplosionSlot::default(); ENEMY_EXPLOSION_SLOT_COUNT],
             skree_projectiles: [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT],
+            drawn_explosions: [false; ENEMY_EXPLOSION_SLOT_COUNT],
+            drawn_skree_projectiles: [false; SKREE_PROJECTILE_SLOT_COUNT],
             mellows: [MellowSlot::default(); MELLOW_SLOT_COUNT],
             mellow_handler: MellowHandlerSlot::default(),
             pipe_bug_holes: [PipeBugHoleSlot {

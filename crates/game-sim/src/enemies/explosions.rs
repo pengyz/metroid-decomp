@@ -1,5 +1,7 @@
 //! 敌人爆炸子槽（4 个 8 字节槽）的更新语义（`UpdateEnemyExplosion 07:FAB4`）。
 
+use game_data::assets;
+
 use super::animation::advance_explosion_animation;
 use super::movement::apply_speed_to_position_parts;
 use super::state::{EnemyExplosionSlot, EnemyRunError, EnemySlot, ENEMY_EXPLOSION_SLOT_COUNT};
@@ -55,6 +57,22 @@ fn update_one(
     }
     let _ = advance_explosion_animation(area, slot, 3, slot_id)?;
     if slot.anim_frame != FRAME_NONE {
+        // 旧 `DrawEnemy 07:DD8B`：读取帧流字节 1/2 写入 radiusY/radiusX，
+        // 再以该 radiusX 调 `IsObjectVisible 07:DFDF` 写 visible 位。
+        let frame = slot.anim_frame;
+        let frame_index = usize::from(frame & 127) + if frame & 128 != 0 { 128 } else { 0 };
+        if let Some((offset, length)) = assets::enemy_frame_off(area, frame_index) {
+            if length > 2 {
+                let frames = assets::enemy_frames(area);
+                let offset = offset as usize;
+                if let (Some(&radius_y), Some(&radius_x)) =
+                    (frames.get(offset + 1), frames.get(offset + 2))
+                {
+                    slot.radius_y = radius_y;
+                    slot.radius_x = radius_x;
+                }
+            }
+        }
         let visible = is_object_visible(
             slot.x,
             slot.y,
@@ -78,9 +96,15 @@ pub fn update_enemy_explosions(
 ) -> Result<(), EnemyRunError> {
     for slot_id in 0..ENEMY_EXPLOSION_SLOT_COUNT {
         if pool.explosions[slot_id].status == 0 {
+            // 旧 `UpdateAllEnemyExplosions` 跳过 status==0 槽，不绘制。
+            pool.drawn_explosions[slot_id] = false;
             continue;
         }
         update_one(ctx.area, &mut pool.explosions[slot_id], ctx, slot_id as u8)?;
+        // 旧 `UpdateEnemyExplosion 07:FAB4`：即便 `RemoveEnemy` 已把 status 清 0，
+        // 末尾仍 `jmp AnimDrawEnemy`；animFrame 非 `FrameNone` 即写 OAM。
+        pool.drawn_explosions[slot_id] =
+            pool.explosions[slot_id].anim_frame != FRAME_NONE;
     }
     Ok(())
 }
@@ -162,6 +186,10 @@ mod tests {
         assert_eq!(pool.explosions[0].status, 0);
         assert_eq!(pool.explosions[0].delay, 12);
         assert_eq!(pool.explosions[0].anim_delay, 3);
+        // 移除当拍旧 asm 仍 `jmp AnimDrawEnemy`，应标记为已绘制；下一拍槽被跳过。
+        assert!(pool.drawn_explosions[0]);
+        update_enemy_explosions(&mut pool, &ctx).unwrap();
+        assert!(!pool.drawn_explosions[0]);
     }
 
     #[test]

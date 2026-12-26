@@ -30,6 +30,7 @@ pub fn spawn_skree_burst(
 /// 命中返回的 `PlayerEvent` 由调用方转成 `GameEvent`。
 pub fn update_skree_projectiles(
     projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
+    drawn: &mut [bool; SKREE_PROJECTILE_SLOT_COUNT],
     ctx: &EnemyFrameContext<'_>,
     player: &mut Player,
 ) -> Vec<PlayerEvent> {
@@ -37,6 +38,7 @@ pub fn update_skree_projectiles(
     for slot_id in (0..SKREE_PROJECTILE_SLOT_COUNT).rev() {
         let slot = &mut projectiles[slot_id];
         if slot.die_delay == 0 {
+            drawn[slot_id] = false;
             continue;
         }
         slot.die_delay = slot.die_delay.wrapping_sub(1);
@@ -52,11 +54,15 @@ pub fn update_skree_projectiles(
             apply_speed_to_position_parts(&temp, dy, dx, ctx);
         if !ok {
             slot.die_delay = 0;
+            drawn[slot_id] = false;
             continue;
         }
         slot.y = new_y;
         slot.x = new_x;
         slot.name_table_page = new_name_table_page & 1;
+        // 旧 `UpdateSkreeProjectile 07:FBEC`：ApplySpeed 成功后无条件
+        // `animFrame=0x5A; jsr ObjDrawFrame`（dieDelay 由 1 减到 0 的当拍仍画）。
+        drawn[slot_id] = true;
 
         if player.invulnerable_frames != 0 || player.screw_attack_active() {
             continue;
@@ -148,7 +154,8 @@ mod tests {
         let ctx = context(&grid, &mut rng);
         let mut player = Player::new_ready();
         player.position = Position { x: 0, y: 0 };
-        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        let mut drawn = [false; SKREE_PROJECTILE_SLOT_COUNT];
+        let events = update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
         assert!(events.is_empty());
         assert!(projectiles.iter().all(|s| s.die_delay == 9));
         // slot0 speed (0,-5)
@@ -171,7 +178,8 @@ mod tests {
         player.position = Position { x: 100, y: 100 };
         player.action = PlayerAction::Running;
         // speed (-5 x) moves slot to x=95 (within radius 8 of Samus at 100)
-        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        let mut drawn = [false; SKREE_PROJECTILE_SLOT_COUNT];
+        let events = update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
         assert_eq!(player.health.energy, 250);
         assert!(matches!(events.as_slice(), [PlayerEvent::Damaged { .. }]));
         assert_eq!(player.abilities, AbilitySet::empty());
@@ -193,9 +201,30 @@ mod tests {
         player.action = PlayerAction::Running;
         player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
         player.force_anim_state_for_test(14, 15);
-        let events = update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        let mut drawn = [false; SKREE_PROJECTILE_SLOT_COUNT];
+        let events = update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
         assert!(events.is_empty());
         assert_eq!(player.health.energy, 300);
+    }
+
+    #[test]
+    fn last_die_delay_tick_still_draws_when_movement_succeeds() {
+        let mut projectiles = [SkreeProjectileSlot::default(); 4];
+        projectiles[0].die_delay = 1;
+        projectiles[0].x = 100;
+        projectiles[0].y = 100;
+        let grid = grid();
+        let mut rng = RngState::new();
+        let ctx = context(&grid, &mut rng);
+        let mut player = Player::new_ready();
+        player.position = Position { x: 0, y: 0 };
+        let mut drawn = [false; SKREE_PROJECTILE_SLOT_COUNT];
+        update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
+        assert_eq!(projectiles[0].die_delay, 0);
+        assert_eq!(projectiles[0].x, 95);
+        assert!(drawn[0], "dieDelay 1→0 成功移动当拍仍应绘制 OAM");
+        update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
+        assert!(!drawn[0]);
     }
 
     #[test]
@@ -211,7 +240,8 @@ mod tests {
         let ctx = context(&grid, &mut rng);
         let mut player = Player::new_ready();
         player.position = Position { x: 0, y: 0 };
-        update_skree_projectiles(&mut projectiles, &ctx, &mut player);
+        let mut drawn = [false; SKREE_PROJECTILE_SLOT_COUNT];
+        update_skree_projectiles(&mut projectiles, &mut drawn, &ctx, &mut player);
         assert_eq!(projectiles[1].die_delay, 0);
         assert_eq!(projectiles[1].y, 1);
     }

@@ -14,6 +14,7 @@ use game_domain::{
 
 use crate::enemies::visibility::is_object_visible;
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
+use crate::tile_blast::TileBlastClaim;
 const AREA_NUMBER_MASK: u8 = 15;
 const BRINSTAR_AREA: u8 = 0;
 const TOURIAN_AREA: u8 = 3;
@@ -141,6 +142,8 @@ pub struct WeaponSystem {
     pub has_beam_sfx: u8,
     /// 已炸毁的瓦片（按发现顺序追加、去重；语义格坐标 `(column, row)`）。
     pub destroyed_tiles: Vec<(u8, u8)>,
+    /// 本 tick 命中可炸瓦产生的 TileBlast 占槽请求（每 tick 清空，Sim 相位⑬消费）。
+    pub tile_blast_claims: Vec<TileBlastClaim>,
     /// 本 tick 击中门瓦（0x4E）的投射物语义记录（每 tick 清空）。
     pub door_hits: Vec<DoorHit>,
     /// 本 tick Tourian 特殊瓦/本体命中（每 tick 清空；由 Sim 交 TourianSystem 处理）。
@@ -168,6 +171,7 @@ impl WeaponSystem {
             projectiles: [Projectile::empty(); PROJECTILE_SLOTS],
             has_beam_sfx: 0,
             destroyed_tiles: Vec::new(),
+            tile_blast_claims: Vec::new(),
             door_hits: Vec::new(),
             tourian_hits: Vec::new(),
             missile_mode: false,
@@ -303,18 +307,21 @@ impl WeaponSystem {
                 (x, y)
             }
         };
-        // 页位（旧 `Objects.0.hi`）：Samus 页位 + 起点偏移的横向进位（`ApplySpeedToPosition`
-        // 的 X 进位：越 256/负借位都翻转 `Temp0B_PositionHi`）；低字节回绕进 `0..256`。
-        let raw_x = request.origin.x + offset_x;
-        let mut page = player.name_table_page();
-        if !(0..256).contains(&raw_x) {
-            page ^= 1;
-        }
+        // 旧 `PlaceBulletAtArmCannon 07:D306`：`StoreObjectPositionToTemp` → `ApplySpeedToPosition
+        // 07:FD8F` → `LoadObjectPositionFromTemp 07:D638`（hi 写回 `and #$01`）。
+        // `Temp02_ScrollDir = ScrollDir & #$02`：横向房（Left/Right，bit1=1）Y 越界失败、
+        // 竖向房（Up/Down，bit1=0）X 越界失败；失败轴保留原 Samus 坐标（y 轴失败连带跳过
+        // X 轴，x 轴失败保留已成功的 Y 更新）。`place_*` 忽略 carry 继续装弹。
+        let horizontal = player.scroll_state().viewport.direction.code() & 2 != 0;
+        let (y, x, page) = place_at_arm_cannon(
+            request.origin,
+            player.name_table_page(),
+            offset_x,
+            offset_y,
+            horizontal,
+        );
         projectile.name_table_page = page;
-        projectile.position = Position {
-            x: raw_x.rem_euclid(256),
-            y: request.origin.y + offset_y,
-        };
+        projectile.position = Position { x, y };
 
         match request.direction {
             FireDirection::Forwards => {
@@ -536,7 +543,7 @@ impl WeaponSystem {
             return;
         }
         if Self::is_area_blast_tile(tile, area) {
-            self.record_blast_at(projectile.position, layout);
+            self.record_blast_at(projectile.position, layout, projectile.name_table_page, area);
         }
         projectile.enter_exploding();
     }
@@ -574,7 +581,7 @@ impl WeaponSystem {
         // 对固实瓦只记可炸瓦/不移动（carry clear ⇒ 仍执行 UpdateBullet_Move，波束穿瓦
         // 继续前进，撞瓦不爆——D522 纠正）。两种路径净效果都是本 tick 移动一次。
         if tile < WALKABLE_TILE_MIN && Self::is_area_blast_tile(tile, area) {
-            self.record_blast_at(projectile.position, layout);
+            self.record_blast_at(projectile.position, layout, projectile.name_table_page, area);
         }
         if !move_projectile(projectile, context.horizontal()) {
             projectile.clear();
@@ -631,11 +638,17 @@ impl WeaponSystem {
             return;
         };
         if Self::is_area_blast_tile(cell.tile.tile, area) {
-            self.record_blast_metatile(target_column, target_row);
+            self.record_blast_metatile(
+                target_column,
+                target_row,
+                projectile.name_table_page,
+                cell.tile.tile as u8,
+                area,
+            );
         }
     }
 
-    fn record_blast_at(&mut self, position: Position, layout: &RoomLayout) {
+    fn record_blast_at(&mut self, position: Position, layout: &RoomLayout, page: u8, area: u8) {
         let Some((column, row)) = tile_coords(position) else {
             return;
         };
@@ -643,7 +656,7 @@ impl WeaponSystem {
             return;
         };
         if is_blast_tile(cell.tile.tile) {
-            self.record_blast_metatile(column, row);
+            self.record_blast_metatile(column, row, page, cell.tile.tile as u8, area);
         }
     }
 
@@ -651,13 +664,17 @@ impl WeaponSystem {
     /// 左上角（清列 bit0、清行 bit0），随后 `TileBlasts`/`DrawTileBlast 07:FEDC` 按
     /// `VRAMString` 整块写 2×2 大瓦（`prg1_brinstar.asm:961` 等）。因此一次破坏会
     /// 记录整个 2×2 大瓦的四个房间瓦格，而非仅命中格。
-    fn record_blast_metatile(&mut self, column: u16, row: u16) {
+    fn record_blast_metatile(&mut self, column: u16, row: u16, page: u8, tile: u8, area: u8) {
         let left = column & !1;
         let top = row & !1;
         self.record_destroyed(left, top);
         self.record_destroyed(left | 1, top);
         self.record_destroyed(left, top | 1);
         self.record_destroyed(left | 1, top | 1);
+        if let (Ok(column), Ok(row)) = (u8::try_from(left), u8::try_from(top)) {
+            self.tile_blast_claims
+                .push(TileBlastClaim::new(column, row, page, tile, area));
+        }
     }
 
     fn record_destroyed(&mut self, column: u16, row: u16) {
@@ -727,6 +744,73 @@ fn offset_tile(column: u16, row: u16, delta_column: i32, delta_row: i32) -> Opti
         return None;
     }
     Some((u16::try_from(column).ok()?, u16::try_from(row).ok()?))
+}
+
+/// 旧 `PlaceBulletAtArmCannon 07:D306`：Samus 位置（`StoreObjectPositionToTemp 07:E8BE`）
+/// 叠加上臂炮偏移（`ApplySpeedToPosition 07:FD8F`）后 `LoadObjectPositionFromTemp 07:D638`
+/// 写回（hi `and #$01`）。返回 `(y, x, name_table_page)`；失败轴的回退语义与敌人
+/// `apply_speed_to_position_parts` 相同：横向房（`ScrollDir & 2 != 0`）Y 越界失败并
+/// 跳过 X；竖向房 X 越界失败，已成功的 Y 与 hi 进位保留（`PlaceBulletAtArmCannon`
+/// 不检查 carry，仍照常装弹）。
+fn place_at_arm_cannon(
+    origin: Position,
+    origin_page: u8,
+    offset_x: i32,
+    offset_y: i32,
+    horizontal: bool,
+) -> (i32, i32, u8) {
+    let mut y = origin.y as u8;
+    let mut x = origin.x as u8;
+    let mut page = origin_page;
+    let dy = offset_y as i8;
+    if dy != 0 {
+        let (value, carry) = y.overflowing_add(dy as u8);
+        if dy > 0 {
+            if carry || value >= 240 {
+                let adjusted = value.wrapping_add(16);
+                if horizontal {
+                    return (i32::from(y), i32::from(x), page & 1);
+                }
+                y = adjusted;
+                page = page.wrapping_add(1);
+            } else {
+                y = value;
+            }
+        } else if !carry {
+            let adjusted = value.wrapping_sub(16);
+            if horizontal {
+                return (i32::from(y), i32::from(x), page & 1);
+            }
+            y = adjusted;
+            page = page.wrapping_add(1);
+        } else {
+            y = value;
+        }
+    }
+    let dx = offset_x as i8;
+    if dx != 0 {
+        let (value, carry) = x.overflowing_add(dx as u8);
+        if dx > 0 {
+            if carry {
+                if !horizontal {
+                    return (i32::from(y), i32::from(x), page & 1);
+                }
+                x = value;
+                page = page.wrapping_add(1);
+            } else {
+                x = value;
+            }
+        } else if !carry {
+            if !horizontal {
+                return (i32::from(y), i32::from(x), page & 1);
+            }
+            x = value;
+            page = page.wrapping_add(1);
+        } else {
+            x = value;
+        }
+    }
+    (i32::from(y), i32::from(x), page & 1)
 }
 
 #[cfg(test)]
@@ -961,6 +1045,83 @@ mod tests {
         );
         assert_eq!(weapons.projectiles[2].position, Position { x: 127, y: 160 });
         assert_eq!(weapons.projectiles[2].velocity_y.int_part(), -4);
+    }
+
+    #[test]
+    fn fire_upwards_in_vertical_room_wraps_y_and_increments_page() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.position = Position { x: 128, y: 8 };
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = game_domain::ScrollDirection::Up;
+        player.set_scroll_state(scroll);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Upwards),
+            &mut player,
+            &mut events,
+        );
+        // PlaceBulletAtArmCannon: y=8-16 越 0 → 竖滚房按 mod 240 回绕 + hi 进位；x+1。
+        let projectile = &weapons.projectiles[0];
+        assert_eq!(projectile.position, Position { x: 129, y: 232 });
+        assert_eq!(projectile.name_table_page, 1);
+    }
+
+    #[test]
+    fn fire_upwards_in_horizontal_room_keeps_origin_when_y_underflows() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.position = Position { x: 128, y: 8 };
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = game_domain::ScrollDirection::Right;
+        player.set_scroll_state(scroll);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Upwards),
+            &mut player,
+            &mut events,
+        );
+        // 横滚房 ApplySpeedToPosition 在 Y 轴越界失败并返回：X 偏移未应用（仍 128），
+        // 装弹忽略 carry，写回原 Samus 位置/页位（即不翻转 hi）。
+        let projectile = &weapons.projectiles[0];
+        assert_eq!(projectile.position, Position { x: 128, y: 8 });
+        assert_eq!(projectile.name_table_page, 0);
+    }
+
+    #[test]
+    fn fire_in_vertical_room_x_failure_keeps_updated_y_and_page() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.position = Position { x: 0, y: 100 };
+        player.facing = Facing::Left;
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = game_domain::ScrollDirection::Up;
+        player.set_scroll_state(scroll);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        // 竖滚房：y=100-6=94 成功；x=0-8 借位失败（回退 X，保留 Y 更新，页位不变）。
+        let projectile = &weapons.projectiles[0];
+        assert_eq!(projectile.position, Position { x: 0, y: 94 });
+        assert_eq!(projectile.name_table_page, 0);
+    }
+
+    #[test]
+    fn fire_in_horizontal_room_x_wrap_flips_page_like_apply_speed_to_position() {
+        let (mut weapons, mut player) = empty_weapons();
+        player.position = Position { x: 250, y: 100 };
+        let mut scroll = player.scroll_state().clone();
+        scroll.viewport.direction = game_domain::ScrollDirection::Right;
+        player.set_scroll_state(scroll);
+        let mut events = Vec::new();
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        let projectile = &weapons.projectiles[0];
+        assert_eq!(projectile.position, Position { x: 2, y: 94 });
+        assert_eq!(projectile.name_table_page, 1);
     }
 
     #[test]
