@@ -45,7 +45,8 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     "max_missiles": (0, 255),
     "health": (0, 999),
     "missile_mode": (0, 1),
-    # 分段验证放置组（room 触发，须同帧给 map_x/map_y）。
+    # 分段验证放置组（room 触发，须同帧给 map_x/map_y；direction 仅用于 frame+140
+    # 写回横向方向，不决定 pan 起始方向——起始固定 Right=原版夹具 $0049=3）。
     "room": (0, 255),
     "map_x": (0, 31),
     "map_y": (0, 31),
@@ -541,6 +542,17 @@ def validate_scenarios(
                             errs.append(
                                 f"场景 {sid} provisions(frame={pframe}) 的 room 组须同时给出 {need}"
                             )
+                # 放置组间隔 ≥141 帧：pan（约 130 帧）+ +140 方向写回窗口内
+                # 不允许第二组，避免写回与另一段 pan 交错。
+                room_frames = sorted(
+                    pframe for pframe, names in provision_groups.items() if "room" in names
+                )
+                for prev, cur in zip(room_frames, room_frames[1:]):
+                    if cur - prev < 141:
+                        errs.append(
+                            f"场景 {sid} room 放置组间隔 {cur - prev} 帧（frame={prev}→{cur}）< 141"
+                            "（pan+方向写回窗口内禁止第二组）"
+                        )
 
         if tier == "T1":
             missing = [e for e in T1_REQUIRED_EVENTS if e not in obs_events]

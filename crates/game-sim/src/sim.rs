@@ -820,7 +820,11 @@ impl Sim {
         *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
     }
 
-    /// 场景夹具（分段验证）：「把角色放到任意地图位置」——复刻原版夹具的注入语义。
+    /// 场景夹具（分段验证）：「把角色放到任意地图位置」——复刻原版夹具注入的
+    /// 状态/页/方向/实体落点；**pan 启动时序有已知差**（原版从 ScrollX=2 到
+    /// entry=5 约 130 帧，含 `SetupRoom` 的 `$5A` F0..F4 属性链 3–4 帧启动延迟；
+    /// 这里下一 tick 即 2px/帧、共 127 tick），见
+    /// `docs/findings/placement-provision-known-gaps.md`。
     ///
     /// `tools/movie_ref/room_sweep.py` 的放置夹具写四字节触发门滚屏过渡：
     /// `$005A=room`、`$0049=3`（`ScrollDir=Right`）、`$00FD=2`（`ScrollX`）、

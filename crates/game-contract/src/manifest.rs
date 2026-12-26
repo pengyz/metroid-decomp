@@ -495,6 +495,22 @@ fn parse_provisions(
             ));
         }
     }
+    let mut room_frames: Vec<u32> = out
+        .iter()
+        .filter(|p| p.name == "room")
+        .map(|p| p.frame)
+        .collect();
+    room_frames.sort_unstable();
+    for pair in room_frames.windows(2) {
+        if pair[1] - pair[0] < 141 {
+            return Err(format!(
+                "{ctx} 的 provisions room 放置组间隔 {} 帧（frame={}→{}）< 141（pan+方向写回窗口内禁止第二组）",
+                pair[1] - pair[0],
+                pair[0],
+                pair[1]
+            ));
+        }
+    }
     for provision in out.iter().filter(|p| p.name == "room") {
         for need in ["map_x", "map_y"] {
             if !out

@@ -162,3 +162,35 @@ def test_validate_observation_map_rejects_bad_derived_addresses():
         _rehash(base)
         errs = schema.validate_observation_map(base)
         assert any("addresses" in e for e in errs), (name, errs)
+
+
+def test_placement_group_requires_room_and_map():
+    cases = [
+        [{"frame": 10, "name": "map_x", "value": 16}],
+        [{"frame": 10, "name": "room", "value": 21}],
+        [
+            {"frame": 10, "name": "room", "value": 21},
+            {"frame": 10, "name": "map_x", "value": 16},
+        ],
+    ]
+    for provisions in cases:
+        errs = _provision_errs(provisions)
+        assert errs, f"应拒绝放置组: {provisions!r}"
+
+
+def test_placement_groups_must_be_spaced_beyond_pan_window():
+    def group(frame, room, map_x):
+        return [
+            {"frame": frame, "name": "room", "value": room},
+            {"frame": frame, "name": "map_x", "value": map_x},
+            {"frame": frame, "name": "map_y", "value": 11},
+        ]
+
+    def placement_errs(provisions):
+        _, _, sc = _base_case()
+        sc["provisions"] = provisions
+        return [e for e in _validate(sc) if "放置组" in e]
+
+    assert placement_errs(group(10, 21, 16) + group(151, 20, 15)) == []
+    errs = placement_errs(group(10, 21, 16) + group(150, 20, 15))
+    assert any("141" in e for e in errs), errs
