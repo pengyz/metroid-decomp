@@ -248,3 +248,73 @@ def test_error_report_contains_errors_field():
     assert out.result == "error" and out.errors
     rep = report.build_report(s["id"], out, oracle_header=h, impl_header=h, commands=[])
     assert rep["status"] == "error" and rep["errors"]
+
+
+def test_frame_compare_matches_whole_range():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario(observe_events=[])
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 4
+    s["frame_compare"] = {"from_frame": 1, "to_frame": 3}
+    h = header(s, mapping_version=obs["mapping_version"])
+    f = frames_for(4, {"flow.mode": "title"})
+    out = compare.compare_streams(h, f, h, f, s, obs, tol)
+    assert out.result == "match" and out.status == "pass"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["status"] == "match"
+    assert check["frames"] == 3 and check["run_count"] == 0
+
+
+def test_frame_compare_reports_runs_and_first_divergence():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario(observe_events=[])
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 4
+    s["frame_compare"] = {"from_frame": 1, "to_frame": 4}
+    h = header(s, mapping_version=obs["mapping_version"])
+    o = frames_for(4, {"flow.mode": "title"})
+    i = frames_for(4, {"flow.mode": "title"})
+    i[1]["state"]["flow.mode"] = "game"
+    i[2]["state"]["flow.mode"] = "game"
+    out = compare.compare_streams(h, o, h, i, s, obs, tol)
+    assert out.result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["status"] == "diverge" and check["run_count"] == 1
+    assert check["runs"] == [
+        {"from_frame": 2, "to_frame": 3, "fields": ["flow.mode"]}
+    ]
+    assert out.first_divergence["frame"] == 2
+    assert out.first_divergence["field"] == "flow.mode"
+    assert out.first_divergence["frame_compare"] is True
+
+
+def test_frame_compare_shift_absorbs_explicit_phase():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario(observe_events=[])
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 4
+    s["frame_compare"] = {"from_frame": 1, "to_frame": 3, "shift": 1}
+    h = header(s, mapping_version=obs["mapping_version"])
+    o = frames_for(4, {"flow.mode": "title"})
+    i = frames_for(4, {"flow.mode": "title"})
+    i[0]["state"]["flow.mode"] = "game"  # 帧 1 不参与比较（被 shift 跳过）
+    out = compare.compare_streams(h, o, h, i, s, obs, tol)
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert out.result == "match"
+    assert check["status"] == "match" and check["shift"] == 1
+
+
+def test_frame_compare_missing_field_is_not_covered():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario(observe_events=[])
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 4
+    s["frame_compare"] = {"from_frame": 1, "to_frame": 2}
+    h = header(s, mapping_version=obs["mapping_version"])
+    f = frames_for(4, {})
+    out = compare.compare_streams(h, f, h, f, s, obs, tol)
+    assert out.result == "not_covered"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["status"] == "not_covered"
+    missing = [n for n in out.not_covered if n.get("field") == "flow.mode"]
+    assert len(missing) == 1

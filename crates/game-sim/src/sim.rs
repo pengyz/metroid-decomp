@@ -864,6 +864,8 @@ impl Sim {
             || self.player.is_none()
             || self.world.room.is_none()
             || self.world.area != area_id
+            || self.room_load_window.is_some()
+            || self.world.scroll.pending_room.is_some()
         {
             return false;
         }
@@ -1360,7 +1362,12 @@ impl Sim {
         // 本迭代余下的 `UpdateWorld` 被让出（NES 804 拍载入敌人并补完本迭代）。
         // 门滚结果先回写世界，再按既有载房窗让出本拍；`door_scroll_split` 让完成拍
         // 补第二次 `ScrollDoor`（`$00FD` 3→4），与 NES 804 拍一致。
-        if !door_scroll_load_triggered {
+        if !door_scroll_load_triggered
+            && self.mode == Mode::Game
+            && self.entering_remaining == 0
+            && self.intro_lock_remaining == 0
+            && self.player.is_some()
+        {
             if let Some(room) = self
                 .player
                 .as_ref()
@@ -3523,6 +3530,52 @@ mod tests {
         assert!(!sim.place_room(0, 250, 0, 0, 0, 0));
         assert_eq!(sim.world().viewport.map_x, 15);
         assert_eq!(sim.world().room.unwrap().index, 20);
+    }
+
+    #[test]
+    fn place_room_waits_for_intro_lock_before_scrolling() {
+        let mut sim = require_sim();
+        for tick in 1..=799u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        assert!(sim.intro_lock_remaining > 0, "放置时开场锁尚未结束");
+        assert!(sim.place_room(0, 21, 16, 11, 64, 176));
+        // 原版 `SamusIntro` 未结束时不会进 `GameEngine` 的 `ScrollDoor`：
+        // 800/801 不滚、不建窗，锁继续递减。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 2);
+        assert!(sim.room_load_window.is_none());
+        assert!(sim.room_state().other_layout.is_none());
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 2);
+        assert!(sim.room_load_window.is_none());
+        assert_eq!(sim.intro_lock_remaining, 0);
+        // f802 首个 GameEngine tick：ScrollDoor 把 scroll_x 2→3 后让出本拍并建窗。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 3);
+        assert!(sim.room_load_window.is_some());
+        assert!(sim.room_state().other_layout.is_none());
+        // 载房窗期间再次放置被拒绝，旧窗与视口保持不变（P1-2）。
+        assert!(!sim.place_room(0, 20, 15, 11, 64, 128));
+        assert_eq!(sim.world().viewport.map_x, 16);
+        assert_eq!(sim.scroll_x(), 3);
+        assert_eq!(
+            sim.room_load_window.as_ref().map(|w| w.target_room),
+            Some(21)
+        );
+        // 803 pre_freeze=1 冻结；804 完成拍：finish_room_load + 第二次 ScrollDoor（3→4）。
+        tick_with(&mut sim, Buttons::none());
+        assert!(sim.room_state().other_layout.is_none());
+        tick_with(&mut sim, Buttons::none());
+        assert!(sim.room_state().other_layout.is_some());
+        assert_eq!(sim.scroll_x(), 4);
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(
+                game_domain::AreaId::from_raw(0),
+                21
+            ))
+        );
     }
 
     fn trigger_fake_ending_elevator(sim: &mut Sim) -> Vec<GameEvent> {

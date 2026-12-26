@@ -117,6 +117,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     let player = sim.player().map(|player| PlayerView {
         position_x: player.position.x,
         position_y: player.position.y,
+        name_table_page: player.name_table_page(),
         animation_reset_index: player.animation_reset_index(),
         animation_frame: player.animation_frame(),
         facing: player.facing,
@@ -330,6 +331,7 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                 sim.player().map(|player| PlayerView {
                     position_x: player.position.x,
                     position_y: player.position.y,
+                    name_table_page: 0,
                     animation_reset_index: 0,
                     animation_frame: FRONT_STANDING_FRAME,
                     facing: Facing::Right,

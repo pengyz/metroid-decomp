@@ -408,6 +408,7 @@ mod tests {
             observe_fields: vec!["flow.mode".into()],
             observe_events: vec![],
             checkpoints: vec![],
+            shot_range: None,
             provisions: vec![],
         }
     }
@@ -429,6 +430,7 @@ mod tests {
             ],
             observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
             checkpoints: vec![2, 4],
+            shot_range: None,
             provisions: vec![],
         }
     }

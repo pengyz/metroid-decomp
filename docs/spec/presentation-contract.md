@@ -271,11 +271,13 @@ flowchart LR
 | `observe_fields` | 观测字段 id 列表；可空 |
 | `observe_events` | 事件 id 列表；可空 |
 | `checkpoints` | 本地帧号列表（在该帧比较 `observe_fields`）；可空（仅比事件） |
+| `shot_range` | 可选 `[from_frame,to_frame]`（本地帧号闭区间）：逐帧落盘截图（FCEUX PNG + modern `.rgb`，与 `checkpoints` 取并集）；用于逐帧渲染对拍/人看 |
+| `frame_compare` | 可选 `{"from_frame":F,"to_frame":T,"shift":S}`（`shift` 缺省 0）：对 `F..=T` 每一帧比较 `observe_fields` 全字段（impl 侧取 `frame+shift`），报告增加 `kind:"frame_fields"` check；差异按连续帧合并 runs 并逐差异帧给 `state_mismatch` divergence。`shift` 仅用于显式登记已知相位差的场景，不默认放宽 |
 | `tolerance_ids` | 容差 manifest 条目 id 列表；可空（默认全等） |
 | `media` | 可选：`{"screenshot_frames":[...]}`，诊断用 |
 | `notes` | 输入素材来源、已知缺口说明 |
 
-约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`tolerance_ids` 条目必须存在且引用容差的场景 `checkpoints` 含 `end_frame`（见 §5.3）；`oracle_alignment` 仅 `scenario_case` 可登记、`pre_roll_frames` 非零须有证据、`movie_slice` 须缺省或 0；`input` 为 `scenario_case` 时 `start_frame/end_frame` 可省略（按 §4.6 解析器口径填入 header）；输入文件必须存在且哈希可计算。
+约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`shot_range` 须为恰两整数 `from_frame<=to_frame` 且落在 `start_frame..=end_frame`；`frame_compare` 的 `from_frame/to_frame` 为闭区间（`from_frame<=to_frame`、落在帧范围内），`shift` 为整数且区间加 shift 后仍在帧范围内；`tolerance_ids` 条目必须存在且引用容差的场景 `checkpoints` 含 `end_frame`（见 §5.3）；`oracle_alignment` 仅 `scenario_case` 可登记、`pre_roll_frames` 非零须有证据、`movie_slice` 须缺省或 0；`input` 为 `scenario_case` 时 `start_frame/end_frame` 可省略（按 §4.6 解析器口径填入 header）；输入文件必须存在且哈希可计算。
 
 ### 5.2 基线场景覆盖类别
 
@@ -376,6 +378,7 @@ flowchart TB
   - `match`（退出码 0）：所有声明字段/事件/检查点满足。
 - 总体判定：仅当所有声明比较均 `match` 且无 `not_covered` 时为 `pass`（退出码 0）；任一 `diverge` 或 `not_covered` 为 `fail`（退出码 1）；任一 `error` 为 `error`（退出码 2）。`compare` 单场景同此退出码。
 - 事件判定：声明的某一事件类型在整场景中至少一侧完全未出现 → `not_covered`；两侧在全场景均有出现，但计数/次序/数据不符或容差窗口内相位超限/窗口内缺失 → `diverge`。
+- 逐帧字段比较（`frame_compare`）：对 `from_frame..=to_frame` 每帧比较场景声明的 `observe_fields`（impl 取 `frame+shift`）；任一字段不等即该帧 `state_mismatch`（divergence 带 `frame_compare:true` 与 `impl_frame`），按连续差异帧合并为 `runs`（含 `from_frame/to_frame/fields`，`run_count`）；字段任一帧缺失记 `not_covered`；无差异记 `status:"match"`。检查项为 `{"kind":"frame_fields", ...}`。
 - 首分歧分类：`event_mismatch`、`state_mismatch`、`missing_field`、`missing_event`、`phase_tolerance_exceeded`、`missing_frame`、`header_mismatch`、`adapter_error`。
 
 ### 7.2 报告
@@ -390,7 +393,7 @@ flowchart TB
 | `checks` | 事件比较、检查点字段比较、容差应用记录（引用的容差 id 与窗口） |
 | `first_divergence` | 帧号、类别、期望/实际（事件或字段值） |
 | `not_covered` | 缺失侧、字段/事件、帧、原因 |
-| `media` | 检查点截图路径与像素差统计（诊断，不参与判定） |
+| `media` | 检查点/`shot_range` 截图路径（FCEUX PNG + modern `.rgb`）与像素差统计（诊断，不参与判定）；逐帧渲染对拍用 `tools/contract/render_compare.py`（裁切+调色板映射+逐像素 diff，报告型，`--fail-on-diff` 才失败） |
 | `commands` | 复现命令与输入哈希 |
 
 可读摘要写 stdout 并汇入基线报告。

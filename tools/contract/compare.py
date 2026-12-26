@@ -129,6 +129,97 @@ def _cross_header_mismatches(oracle_header: dict, impl_header: dict) -> list[str
     return mismatches
 
 
+def _frame_range_comparison(
+    oracle_frames: list[dict],
+    impl_frames: list[dict],
+    obs_fields: list[str],
+    frame_compare: dict[str, Any],
+    not_covered: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """逐帧字段比较（场景显式声明 `frame_compare`）。
+
+    对 `from_frame..=to_frame` 的每个本地帧，用同一 `observe_fields` 比较两侧
+    state（impl 侧取 `frame + shift`，shift 只用于显式登记的已知相位差）。
+    缺失字段按检查点口径记 not_covered（每字段每侧一次）。返回 (check, divergences)。
+    """
+    fc_from = int(frame_compare.get("from_frame", 0))
+    fc_to = int(frame_compare.get("to_frame", 0))
+    shift = int(frame_compare.get("shift", 0))
+    runs: list[dict[str, Any]] = []
+    divergences: list[dict[str, Any]] = []
+    missing: set[str] = set()
+    for frame in range(fc_from, fc_to + 1):
+        impl_frame = frame + shift
+        if not (1 <= frame <= len(oracle_frames) and 1 <= impl_frame <= len(impl_frames)):
+            continue
+        o_state = oracle_frames[frame - 1].get("state", {})
+        i_state = impl_frames[impl_frame - 1].get("state", {})
+        bad: list[str] = []
+        for fid in obs_fields:
+            in_o = fid in o_state
+            in_i = fid in i_state
+            if not in_o or not in_i:
+                if fid not in missing:
+                    missing.add(fid)
+                    if not any(
+                        n.get("field") == fid and n.get("reason") == "missing_field"
+                        for n in not_covered
+                    ):
+                        missing_sides = [
+                            side
+                            for side, present in (("oracle", in_o), ("impl", in_i))
+                            if not present
+                        ]
+                        side_label = missing_sides[0] if len(missing_sides) == 1 else "both"
+                        not_covered.append(
+                            {
+                                "side": side_label,
+                                "field": fid,
+                                "frame": frame,
+                                "reason": "missing_field",
+                            }
+                        )
+                continue
+            if not _value_equal(o_state[fid], i_state[fid]):
+                bad.append(fid)
+        if bad:
+            if runs and runs[-1]["to_frame"] == frame - 1:
+                runs[-1]["to_frame"] = frame
+                runs[-1]["fields"] = sorted(set(runs[-1]["fields"]) | set(bad))
+            else:
+                runs.append(
+                    {"from_frame": frame, "to_frame": frame, "fields": sorted(bad)}
+                )
+            divergences.append(
+                {
+                    "frame": frame,
+                    "category": "state_mismatch",
+                    "field": bad[0],
+                    "expected": o_state[bad[0]],
+                    "actual": i_state[bad[0]],
+                    "frame_compare": True,
+                    "impl_frame": impl_frame,
+                }
+            )
+    if runs:
+        status = "diverge"
+    elif missing:
+        status = "not_covered"
+    else:
+        status = "match"
+    check = {
+        "kind": "frame_fields",
+        "from_frame": fc_from,
+        "to_frame": fc_to,
+        "shift": shift,
+        "frames": fc_to - fc_from + 1,
+        "status": status,
+        "runs": runs[:20],
+        "run_count": len(runs),
+    }
+    return check, divergences
+
+
 def _collect_events(frames: list[dict], event_type: str) -> list[tuple[int, dict]]:
     pairs: list[tuple[int, dict]] = []
     for fr in frames:
@@ -283,6 +374,15 @@ def compare_streams(
                         "status": "diverge",
                     }
                 )
+
+    # 逐帧字段比较（场景显式开启 frame_compare；与检查点字段同口径）。
+    frame_compare = scenario.get("frame_compare")
+    if isinstance(frame_compare, dict):
+        check, fc_divergences = _frame_range_comparison(
+            oracle_frames, impl_frames, obs_fields, frame_compare, not_covered
+        )
+        checks.append(check)
+        divergences.extend(fc_divergences)
 
     # 事件比较（逐类型；容差窗口仅按 events 列出的类型生效）。
     tol_entries = tolerances.get("tolerances") if isinstance(tolerances, dict) else []

@@ -371,7 +371,7 @@ impl ModernObserver {
     pub fn needs_shot(&self, sched_frame: u32) -> bool {
         self.shots_dir.is_some()
             && local_frame(&self.spec, sched_frame)
-                .map(|frame| self.spec.checkpoints.contains(&frame))
+                .map(|frame| self.spec.wants_shot(frame))
                 .unwrap_or(false)
     }
 
@@ -412,7 +412,7 @@ impl ModernObserver {
         self.prev_room = Some(room);
         self.prev_sfx_used = Some(sfx_used);
         if let Some(dir) = &self.shots_dir {
-            if self.spec.checkpoints.contains(&frame) {
+            if self.spec.wants_shot(frame) {
                 let rgb = shot.ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
@@ -871,6 +871,7 @@ mod tests {
             ],
             observe_events: vec!["game_mode_changed".to_string()],
             checkpoints: vec![362, 400],
+            shot_range: None,
             provisions: vec![],
         }
     }
@@ -892,6 +893,7 @@ mod tests {
             observe_fields: fields.iter().map(|s| s.to_string()).collect(),
             observe_events: events.iter().map(|s| s.to_string()).collect(),
             checkpoints: vec![],
+            shot_range: None,
             provisions,
         }
     }

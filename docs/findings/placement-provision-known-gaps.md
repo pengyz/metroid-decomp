@@ -82,13 +82,20 @@ areas_common.asm:1317-1340` 要求 `entry=0`；modern `door.rs:604-608` 同义�
 之后普通门进不去，后续「过门」场景须显式写回 `$0056=0`（及/或 Samus 动作）；
 本条即该设计约束的出处。
 
-## 已知差 3：截图仅作人看（非像素门禁）
+## 已知差 3：截图对照口径（Samus 可见性为原版行为）
+
+> 【2026-12-26 更正】此前把 FCEUX 截图 f1000/1070 未见 Samus 记为“视觉已知差
+> （原因待查）”，现证伪为**原版正确行为**：`ObjDrawFrame 07:DE4A → IsObjectVisible
+> 07:DFDF` 按 `Samus.hi` 与当前显示页（`PPUCTRL_ZP`）裁剪——夹具注入 pan 后显示页
+> 为 1 而 `Samus.hi=0`（`$030C` 夹具写 0，`ToggleNameTable` 不改 `hi`），原版
+> 不绘制 Samus。modern 已按同规则裁剪（`PlayerView.name_table_page` +
+> `crates/game-present-nes/src/scene.rs` 的 `visible_at`），与 FCEUX 一致。
 
 FCEUX `gui.savescreenshotas` 输出 256×224：实测 800 帧无 HUD/Samus，1000/1070
-有 HUD 与敌人但未见 Samus（modern 侧有 HUD/Samus）——Samus 未显示为 FCEUX
-截图/显示时机差，登记为视觉已知差（原因待查）；modern `--contract-shots` 输出
-256×240 `.rgb`（原始 RGB）；两者调色板/裁切不同，不做像素 diff，仅供人目视核对
-布局/角色（Samus 显示差见上）/敌人/事件。对照图在
+有 HUD 与敌人、无 Samus（modern 现无 Samus，与原版一致）；modern
+`--contract-shots` 输出 256×240 `.rgb`（原始 RGB）。两侧调色板/裁切不同，像素
+对比须经 `tools/contract/render_compare.py`（裁 top 8 行、`PALETTE_MAP` 12 色
+映射、逐像素相等 diff）；对照图在
 `analysis/contract/place-room-21-slice/shots/compare/`（analysis 不入库，可再生）。
 
 ## 已知差 4：direction 语义与跨区
@@ -98,3 +105,19 @@ placement 组的 `direction` 只用于 `frame+140` 写回横向方向（pan 起�
 不写 `InArea`），跨 area 返回 false 且不改状态。schema/manifest 校验
 `direction` 0..3、`map_x/map_y` 0..31、放置组须有 `room` 且需 `map_x/map_y`，
 并要求放置组间隔 ≥141 帧（避免 +140 写回与另一段 pan 交错）。
+
+## 已知差 5：逐帧渲染对拍的 1 拍相位
+
+`tools/contract/render_compare.py` 对 `place-room-21-slice` 的 shot_range
+960–1080（121 帧）逐帧比对（FCEUX PNG 经裁切+调色板映射 vs modern RGB 裁 top 8）：
+
+- 121/121 帧有差异，但差异局限在**一个小敌人精灵**（bbox 约 16×15，y≈137–157，
+  每帧 100–200 px）与偶发 **HUD 能量数字**（f964 bbox [48,21,71,35] 109 px：
+  FCEUX `EN 368` vs modern `EN 367`）；背景/房间 tile/其他敌人/其余 HUD 一致。
+- 根因与已知差 1 同源：载入窗后 1 拍相位（现代世界 tick 晚 1 拍）→ 敌人动画帧、
+  位置与 HUD 血量逐拍更新差 1 拍。未改载入窗机长度/末冻拍语义，故登记
+  known-gap；渲染比较为**报告型**（默认退出 0，`--fail-on-diff` 才把差异当失败），
+  不设像素阈值/白名单。
+- 同一窗口 960–1080 的 **行为帧对拍**（`frame_compare`，17 个观测字段）全 match：
+  `flow.mode`、`player.health/position_x/position_y/action/facing/projectile_0..2`、
+  `world.area/scroll_x/scroll_y/scroll_direction/map_x/map_y/door_entry_status/door_scroll_status`。

@@ -463,6 +463,47 @@ def validate_scenarios(
         if (ids or tier == "T1") and end not in checkpoints:
             errs.append(f"场景 {sid} 使用容差或 T1 时 checkpoints 必须含 end_frame={end}")
 
+        shot_range = sc.get("shot_range")
+        if shot_range is not None:
+            if (
+                not isinstance(shot_range, list)
+                or len(shot_range) != 2
+                or not all(_is_int(x) for x in shot_range)
+            ):
+                errs.append(f"场景 {sid} shot_range 必须是 [from_frame,to_frame] 两个 int")
+            else:
+                s0, s1 = shot_range
+                if not (start <= s0 <= s1 <= end):
+                    errs.append(
+                        f"场景 {sid} shot_range {s0}..{s1} 须满足 {start} <= from <= to <= {end}"
+                    )
+
+        frame_compare = sc.get("frame_compare")
+        if frame_compare is not None:
+            label = f"场景 {sid} frame_compare"
+            if not isinstance(frame_compare, dict):
+                errs.append(f"{label} 必须是对象")
+            else:
+                extra = set(frame_compare) - {"from_frame", "to_frame", "shift"}
+                if extra:
+                    errs.append(f"{label} 有未知键: {sorted(extra)}")
+                fc_from = frame_compare.get("from_frame")
+                fc_to = frame_compare.get("to_frame")
+                if not _is_int(fc_from) or not _is_int(fc_to):
+                    errs.append(f"{label} 需要整数字段 from_frame/to_frame")
+                elif not (start <= fc_from <= fc_to <= end):
+                    errs.append(
+                        f"{label} 区间 {fc_from}..{fc_to} 须满足 {start} <= from_frame <= to_frame <= {end}"
+                    )
+                shift = frame_compare.get("shift", 0)
+                if not _is_int(shift):
+                    errs.append(f"{label}.shift 必须是 int")
+                elif _is_int(fc_from) and _is_int(fc_to):
+                    if not (start <= fc_from + shift and fc_to + shift <= end):
+                        errs.append(
+                            f"{label} 区间加 shift={shift} 后超出帧范围 {start}..{end}"
+                        )
+
         alignment = sc.get("oracle_alignment")
         if alignment is not None:
             kind = sc.get("input", {}).get("kind") if isinstance(sc.get("input"), dict) else None

@@ -476,6 +476,16 @@ def read_raw_jsonl(path: Path) -> list[oracle_adapter.RawFrame]:
     return raws
 
 
+
+def shot_frames(scenario: dict, frames: int) -> list[int]:
+    """截图本地帧集合：checkpoints ∪ shot_range（逐帧截图的闭区间）。"""
+    wanted = {int(cp) for cp in scenario.get("checkpoints") or []}
+    shot_range = scenario.get("shot_range")
+    if isinstance(shot_range, list) and len(shot_range) == 2:
+        s0, s1 = int(shot_range[0]), int(shot_range[1])
+        wanted.update(range(s0, s1 + 1))
+    return sorted(f for f in wanted if 1 <= f <= frames)
+
 def capture_oracle(
     scenario_id: str,
     *,
@@ -506,15 +516,13 @@ def capture_oracle(
     if shots_dir is not None:
         shots_dir = Path(shots_dir)
         shots_dir.mkdir(parents=True, exist_ok=True)
-        for cp in scenario.get("checkpoints") or []:
-            cp = int(cp)
-            if 1 <= cp <= inp.frames:
-                shots.append(
-                    (
-                        cp + inp.base_raw,
-                        fceux_capture_win_path(shots_dir / f"{scenario_id}-f{cp}.png"),
-                    )
+        for cp in shot_frames(scenario, inp.frames):
+            shots.append(
+                (
+                    cp + inp.base_raw,
+                    fceux_capture_win_path(shots_dir / f"{scenario_id}-f{cp}.png"),
                 )
+            )
     lua = build_capture_lua(
         inp, addresses, fceux_capture_win_path(raw_path), shots=shots
     )

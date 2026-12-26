@@ -194,3 +194,41 @@ def test_placement_groups_must_be_spaced_beyond_pan_window():
     assert placement_errs(group(10, 21, 16) + group(151, 20, 15)) == []
     errs = placement_errs(group(10, 21, 16) + group(150, 20, 15))
     assert any("141" in e for e in errs), errs
+
+
+def test_shot_range_and_frame_compare_valid_values_accepted():
+    _, _, sc = _base_case()
+    start, end = sc["input"]["start_frame"], sc["input"]["end_frame"]
+    sc["shot_range"] = [start, end]
+    sc["frame_compare"] = {"from_frame": start, "to_frame": end, "shift": 0}
+    assert _validate(sc) == []
+
+
+def test_shot_range_rejects_bad_ranges():
+    _, _, sc = _base_case()
+    start, end = sc["input"]["start_frame"], sc["input"]["end_frame"]
+    for bad in (
+        [end + 1, end],
+        [end, start - 1],
+        [start],
+        [start, end, end],
+        [True, end],
+        "9..12",
+    ):
+        sc["shot_range"] = bad
+        assert any("shot_range" in e for e in _validate(sc)), bad
+
+
+def test_frame_compare_rejects_bad_ranges():
+    _, _, sc = _base_case()
+    start, end = sc["input"]["start_frame"], sc["input"]["end_frame"]
+    for bad in (
+        {"from_frame": end + 1, "to_frame": end},
+        {"from_frame": start, "to_frame": start - 1},
+        {"from_frame": start, "to_frame": end, "shift": 1},
+        {"from_frame": start, "to_frame": end, "extra": 1},
+        {"from_frame": start},
+        "1..9",
+    ):
+        sc["frame_compare"] = bad
+        assert any("frame_compare" in e for e in _validate(sc)), bad

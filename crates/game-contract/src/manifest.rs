@@ -367,8 +367,18 @@ pub struct ScenarioSpec {
     pub observe_events: Vec<String>,
     /// 检查点帧（场景帧号，1-based）；契约截图诊断用。
     pub checkpoints: Vec<u32>,
+    /// 逐帧截图区间（本地帧闭区间，1-based）；`checkpoints ∪ shot_range` 为截图帧。
+    pub shot_range: Option<(u32, u32)>,
     /// 场景 `provisions`（本地帧 tick 前写入的语义状态；由 game-contract 现代运行器消费）。
     pub provisions: Vec<Provision>,
+}
+
+impl ScenarioSpec {
+    /// 该本地帧是否截图：`checkpoints ∪ shot_range`。
+    pub fn wants_shot(&self, frame: u32) -> bool {
+        self.checkpoints.contains(&frame)
+            || matches!(self.shot_range, Some((from, to)) if (from..=to).contains(&frame))
+    }
 }
 
 fn required_str<'a>(obj: &'a JsonValue, key: &str, ctx: &str) -> Result<&'a str, String> {
@@ -604,6 +614,34 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
             out
         }
     };
+    let shot_range = match sc.get("shot_range") {
+        None => None,
+        Some(arr) => {
+            let Some(items) = arr.as_array() else {
+                return Err(format!("{ctx} 的 shot_range 必须是 [from_frame,to_frame] 数组"));
+            };
+            if items.len() != 2 {
+                return Err(format!("{ctx} 的 shot_range 必须恰有两个整数元素"));
+            }
+            let mut bounds = [0u32; 2];
+            for (i, item) in items.iter().enumerate() {
+                match item {
+                    JsonValue::Num(n) if *n >= 1 && *n <= frames as i64 => {
+                        bounds[i] = *n as u32;
+                    }
+                    _ => {
+                        return Err(format!(
+                            "{ctx} 的 shot_range[{i}] 必须是 1..={frames} 的整数"
+                        ))
+                    }
+                }
+            }
+            if bounds[0] > bounds[1] {
+                return Err(format!("{ctx} 的 shot_range from_frame 必须 <= to_frame"));
+            }
+            Some((bounds[0], bounds[1]))
+        }
+    };
     let provisions = parse_provisions(sc, &ctx, end_frame, kind)?;
     let build = sc
         .get("build")
@@ -622,6 +660,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
         observe_fields,
         observe_events,
         checkpoints,
+        shot_range,
         provisions,
     })
 }

@@ -29,6 +29,9 @@ impl PageGrid {
 pub struct PlayerView {
     pub position_x: i32,
     pub position_y: i32,
+    /// 旧 `Samus.hi`（§0 对象跨页位）：`ObjDrawFrame 07:DE4A` → `IsObjectVisible 07:DFDF`
+    /// 据此与 `PPUCTRL_ZP` 显示页比较决定是否绘制（与页不同时按跨页可见性裁剪）。
+    pub name_table_page: u8,
     pub animation_reset_index: u8,
     /// 当前动画帧号（旧 `animFrame $0303`；渲染按帧表直接取帧）。
     pub animation_frame: u8,

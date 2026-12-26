@@ -917,8 +917,24 @@ impl NesSceneProjection {
                 view.horizontal,
             );
             // 旧 `SamusDead2`（Exploding）每 tick 只 `dec animDelay`，不调用
-            // `ObjDrawFrame`，故该阶段不写入 Samus 精灵。
-            if !player.hidden {
+            // `ObjDrawFrame`，故该阶段不写入 Samus 精灵。`ObjDrawFrame 07:DE4A`
+            // 在写 OAM 前调用 `IsObjectVisible 07:DFDF`：`Samus.hi`（玩家跨页位）
+            // 与当前显示页不同页时按跨页可见性裁剪（场景注入后 `Samus.hi=0` 而
+            // 门滚翻到页 1 即不绘制 Samus，见 docs/findings/placement-provision-known-gaps.md）。
+            let player_visible = !player.hidden
+                && frame_radius_x(usize::from(player.animation_frame)).is_some_and(|radius_x| {
+                    visible_at(
+                        player.position_x as u8,
+                        player.position_y as u8,
+                        radius_x,
+                        player.name_table_page,
+                        view.scroll_x,
+                        view.scroll_y,
+                        display_page,
+                        view.horizontal,
+                    )
+                });
+            if player_visible {
                 for mut sprite in samus_frame_sprites(
                     player.animation_frame,
                     sx,
@@ -1320,6 +1336,7 @@ mod tests {
             player: Some(PlayerView {
                 position_x: 100,
                 position_y: 120,
+                name_table_page: 0,
                 animation_reset_index: 0,
                 animation_frame: 0x08,
                 facing: Facing::Right,
@@ -1409,6 +1426,7 @@ mod tests {
         let player = PlayerView {
             position_x: 100,
             position_y: 120,
+            name_table_page: 0,
             animation_reset_index: 50,
             animation_frame: 53,
             facing: Facing::Right,
@@ -1425,6 +1443,49 @@ mod tests {
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         // 旧 `SamusDead2` 不调用 `ObjDrawFrame`：无 Samus 精灵（无其他对象时 sprites 为空）。
         assert!(scene.sprites.is_empty());
+    }
+
+    #[test]
+    fn project_game_hides_samus_when_player_page_differs_from_display_page() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let player = PlayerView {
+            position_x: 64,
+            position_y: 176,
+            name_table_page: 0,
+            animation_reset_index: 0,
+            animation_frame: 0x08,
+            facing: Facing::Right,
+            explode_draw_counter: 0,
+            hidden: false,
+        };
+        // 横向房、显示页 1、玩家页 0：`IsObjectVisible 07:DFDF` 跨页分支要求
+        // `x < scroll_x`（此处 64 < 2 不成立）→ 不绘制 Samus。
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 2,
+            scroll_y: 0,
+            display_page: 1,
+            player: Some(player),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        assert!(scene.sprites.is_empty());
+        // 同页（显示页 0）时 `radius_x < screen_x`（frame 8 的 radius_x < 64-2=62）→ 绘制。
+        let same_page = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 2,
+            scroll_y: 0,
+            display_page: 0,
+            player: Some(player),
+            ..SceneView::default()
+        };
+        let (scene, _, _) = projection.project(&ScreenView::Game(same_page));
+        assert!(!scene.sprites.is_empty());
     }
     #[test]
     fn enemy_explosion_sprites_use_frame_radius_and_palette_zero() {
