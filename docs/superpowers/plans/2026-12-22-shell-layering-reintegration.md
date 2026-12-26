@@ -2,6 +2,8 @@
 
 > 2026-12-22。依据 `docs/design/shell-layering-reintegration.md`（方案 v4）与用户 m53458/m53637 裁定。
 > 采用 `writing-plans` 格式；每个 Task 在独立分支/TDD/门禁/独立 verifier 后 ff-only 合并 push。
+>
+> 【2026-12-26 更正（用户 m11771 裁定 A）】本计划中所有「阶段 2 出口以 100% TAS 为准 / 100% TAS 新内核通关 / 100% TAS 复跑与录屏证据」的表述均改为：**引擎保真保留原版 bug（只登记），验收走无 bug 路线**；100% Lord Tom TAS 与 any% 片含 glitch，降级为内部状态对拍/机制验证输入，**不作验收输入基准**（清单见 `docs/bug-ledger.md`「验收禁用技巧索引」，裁定见 `docs/spec/acceptance-paradigm.md` 与 AGENTS §6）。下文 Task 7b/Task 8 的 100% TAS 验收步骤据此改为「无 bug 路线通关/分段验证 + 用户看录屏」。
 
 **Goal:** `game-shell-pc` 只负责平台特定逻辑（窗口/输入/帧钟/音频输出/存储）；应用装配、现代契约测试台、保真后端各自独立 crate；现代内核经新入口完成 100% TAS 对拍验证后，按阶段 4 WP4.1 退役旧 `game-core`/`game-leaf`。
 
@@ -10,13 +12,13 @@
 
 **Tech Stack:** Rust，`RUSTFLAGS="-C linker=clang"`（本机默认 cc 链接器不可用），gates/contract pytest 环境 `/home/peng/.vtf_tox_venvs/py310/bin/pytest`。
 
-**Spec:** `docs/design/shell-layering-reintegration.md`（v4）、`docs/design/modern-rewrite-charter.md` §3.2/§3.4（组合根唯一规则已修订）、`docs/design/modern-rewrite-development-plan.md` 阶段 4、`docs/spec/acceptance-paradigm.md`、`docs/spec/presentation-contract.md`；阶段 2 出口以 100% TAS 为准（用户 m52972/m53212/m53637 授权，见方案 §2.7）。
+**Spec:** `docs/design/shell-layering-reintegration.md`（v4）、`docs/design/modern-rewrite-charter.md` §3.2/§3.4（组合根唯一规则已修订）、`docs/design/modern-rewrite-development-plan.md` 阶段 4、`docs/spec/acceptance-paradigm.md`、`docs/spec/presentation-contract.md`；阶段 2 出口以 100% TAS 为准（用户 m52972/m53212/m53637 授权，见方案 §2.7）。【2026-12-26 更正：按用户 m11771 裁定 A，阶段 2 出口改为无 bug 路线通关/分段验证 + 用户看录屏；100% TAS 降级为内部对拍，不作验收基准。】
 
 **Global Constraints:**
 - 新 strict 目录零禁用标识符/零 hex 地址；`game-shell-pc` 依赖只剩 `game-platform`（+ minifb）；`game-sim`/`game-domain`/`game-present` 继续零命中；legacy 基线只减不增。
 - 不写 env 钩子；逻辑层测试不依赖具体实现；TDD（先失败测试）；独立 verifier（非实施方）pass 后才步骤完成/合并；门禁改动单独 commit。
-- 验证先于退役：100% TAS 新内核通关 + 事件/ending 与 FCEUX 原生 oracle 对照通过 + 35 T2/1 T1 场景回归 + 用户看录屏 + 全量门禁通过后才允许 WP4.1 删除旧核心；未通过则停在验证阶段。
-- 100% TAS 输入必须支持 P1+P2、soft reset 建模；`lordtom-metroid-100p.inputlog`（FCEUX 原生 -playmovie：AtEnding f120784、EndingType 5 f121988、IsCredits f122565、rc=0 f122700）；不得用 any% 6725M（实测不到结局）冒充。
+- 验证先于退役：新内核无 bug 路线通关/分段验证 + 事件/ending 与 FCEUX 原生 oracle 对照通过 + 35 T2/1 T1 场景回归 + 用户看录屏 + 全量门禁通过后才允许 WP4.1 删除旧核心；未通过则停在验证阶段。【2026-12-26 更正：原文为「100% TAS 新内核通关」；按用户 m11771 裁定 A 改为无 bug 路线，100% TAS 仅作内部对拍。】
+- 100% TAS 输入必须支持 P1+P2、soft reset 建模；`lordtom-metroid-100p.inputlog`（FCEUX 原生 -playmovie：AtEnding f120784、EndingType 5 f121988、IsCredits f122565、rc=0 f122700）；不得用 any% 6725M（实测不到结局）冒充。【2026-12-26 更正：100% TAS 与 any% 片均含 glitch（卡墙/卡门/Up+A 重置等），仅作内部状态对拍/机制验证输入，不作验收输入基准；验收输入须为无 bug 路线（候选：自录干净操作或分段场景，见 m11939 方案）。】
 - 文档数字与真实读取一致（场景 36=35 T2+1 T1；测试数/提交/复核记录按实测）；中文提交规范 `type(scope): subject` + Evidence/Confidence 如触及证据目录。
 
 **Review Focus:** 依赖方向/组合根例外是否机械覆盖；shell 是否真的 platform-only；legacy 入口可回退且最终删除；音频 PCM 化/ boot/日志兼容；100% TAS P2+reset；退役闭包完整；无“验证未通过仍退役”例外。
@@ -139,7 +141,7 @@
 
 **Task 6 Steps:**
 - [x] 盘点并更新所有 `game-shell-pc` 调用：modern 采集→`game-contract`；legacy 迁移→legacy bin 路径；确认 `run.py check`/pytest/所有 shell 脚本退出码记录（历史文档/记录中的旧命令保留为历史证据，工具 docstring 同步现代入口）。
-- [x] 依据实测更新文档（新 crate 分工、PCM 音频、入口/参数、场景 36=35 T2+1 T1、阶段 2 出口改写为 100% TAS 到结局+用户看录屏+默认 `game-pc`，记录用户 m52972/m53212/m53637 授权；audio gate 扩到 modern provisions 双路径并记录读数）。
+- [x] 依据实测更新文档（新 crate 分工、PCM 音频、入口/参数、场景 36=35 T2+1 T1、阶段 2 出口改写为 100% TAS 到结局+用户看录屏+默认 `game-pc`，记录用户 m52972/m53212/m53637 授权；audio gate 扩到 modern provisions 双路径并记录读数）。【2026-12-26 更正：阶段 2 出口判据按 m11771 改为无 bug 路线通关/分段验证+用户看录屏，100% TAS 仅内部对拍。】
 - [x] 更新 gates 测试/依赖矩阵/层账本/架构扫描分类；跑 `cargo test --workspace --locked`、`run.py check`、pytest、`gates check`、`gates l4`/`all` 并记录真实读数。
 - [x] 独立 verifier `v-shell-task6-r5` **pass**（无阻断）。
 - [x] 提交文档/工具更新（与代码分开小步提交）：提交 `1bbe186e`，ff-only 合并 master/push。
@@ -167,8 +169,8 @@
 **Files:** `Cargo.toml`（`default-members=["crates/game-pc"]`）、`docs/design/modern-rewrite-development-plan.md`、`docs/design/legacy-retirement-ledger.md`、`docs/design/modern-rewrite-charter.md`、`docs/findings/tas-validation.md`、`tools/contract/run.py`（modern 默认栈确认）。
 
 **Task 7b Steps:**
-- [ ] 仅在 Task7 100% TAS 对拍 pass 且用户看录屏确认后执行：把根 `Cargo.toml` 的 `default-members` 从 `crates/game-oracle` 切到 `crates/game-pc`，保持旧 oracle 仍在 workspace 作为回退面；验证 `cargo build` 默认产物为 `game-pc`、legacy oracle 显式命令仍可回退。
-- [ ] 运行全量验证：`cargo test --workspace --locked`、`run.py check`、pytest、`gates check`；确认 35 T2 与 100% TAS/用户录屏证据；启动独立只读 `v-shell-exit` 复核阶段2出口（新内核默认、T2/TAS/录屏、依赖边界、无旧核心路径被误调用），pass 后才进入 Task 8；未 pass 则停并回滚 default-members。
+- [ ] 仅在 Task7 100% TAS 对拍 pass 且用户看录屏确认后执行：把根 `Cargo.toml` 的 `default-members` 从 `crates/game-oracle` 切到 `crates/game-pc`，保持旧 oracle 仍在 workspace 作为回退面；验证 `cargo build` 默认产物为 `game-pc`、legacy oracle 显式命令仍可回退。【2026-12-26 更正：前置条件改为按 m11771 的无 bug 路线验收 pass（通关/分段验证+用户看录屏），100% TAS 对拍仅内部机制验证。】
+- [ ] 运行全量验证：`cargo test --workspace --locked`、`run.py check`、pytest、`gates check`；确认 35 T2 与无 bug 路线验收/用户录屏证据；启动独立只读 `v-shell-exit` 复核阶段2出口（新内核默认、T2/验收/录屏、依赖边界、无旧核心路径被误调用），pass 后才进入 Task 8；未 pass 则停并回滚 default-members。【2026-12-26 更正：原文「100% TAS/用户录屏证据」改为无 bug 路线验收证据。】
 - [ ] 更新阶段2出口状态/账本（不宣称阶段4完成）；提交 `refactor(shell): 切换默认入口到 game-pc 并复核阶段2出口` → ff-only 合并 push。Task8 仅负责删除旧核心/oracle 和阶段4收尾。
 
 ## Task 8: 阶段 4 WP4.1–4.4 退役旧实现（验证通过后）
@@ -178,8 +180,8 @@
 **Task 8 Steps:**
 - [ ] 冻结前机械闭包：`cargo tree -i game-core`/`-i game-leaf`、全仓 grep 依赖并记录清单；对照方案 §2.8 逐项“先改谁/再删谁”。
 - [ ] 删除旧核心/旧 leaf/整个 game-oracle 包/旧字节面门禁及其测试；`game-platform/src/apu.rs` 与旧 `sha256.rs` 副本已在 Task4/Task2 删除，`apu_dump` 已在 Task4 迁 oracle，本 Task 随整包删除；现代 Tier-1 音频仪器由 `game-contract` 的 `--audio-dump/--audio-log` 承担；按 WP4.2 注册 architecture-boundary、契约门禁、领域测试；门禁改动单独 commit；保留 FCEUX 2.2.3 harness/rom/movies 参考轨道。
-- [ ] 确认默认构建入口已是 Task7b 设置的 `game-pc`；`game-shell-pc` 仅平台库；文档/AGENTS 更新（阶段 2 出口按 100% TAS+用户看录屏；旧核心退役记录）。
-- [ ] 提交机械导出的删除闭包清单（全仓 grep 结果 + 逐文件处置），硬断言无 `game_core`/`game_leaf`/`game-oracle`/`game-shell-pc`(旧宿主) 残留；全量验证：`cargo metadata`/`cargo tree` 无 game-core/leaf；`cargo test --workspace --locked`；`run.py check`；pytest；`gates check`/`all` 合理项；100% TAS 复跑与新内核录屏证据；独立出口复核 `v-shell-exit` pass；`game-shell-pc` 源码/依赖只剩 game-platform+minifb，旧 legacy 入口删除。
+- [ ] 确认默认构建入口已是 Task7b 设置的 `game-pc`；`game-shell-pc` 仅平台库；文档/AGENTS 更新（阶段 2 出口按无 bug 路线验收+用户看录屏；100% TAS 仅内部对拍；旧核心退役记录）。【2026-12-26 更正：原文「阶段 2 出口按 100% TAS+用户看录屏」。】
+- [ ] 提交机械导出的删除闭包清单（全仓 grep 结果 + 逐文件处置），硬断言无 `game_core`/`game_leaf`/`game-oracle`/`game-shell-pc`(旧宿主) 残留；全量验证：`cargo metadata`/`cargo tree` 无 game-core/leaf；`cargo test --workspace --locked`；`run.py check`；pytest；`gates check`/`all` 合理项；无 bug 路线验收复跑与新内核录屏证据（100% TAS 仅内部对拍）；独立出口复核 `v-shell-exit` pass；`game-shell-pc` 源码/依赖只剩 game-platform+minifb，旧 legacy 入口删除。【2026-12-26 更正：原文「100% TAS 复跑与新内核录屏证据」改为无 bug 路线验收证据。】
 - [ ] 提交 `refactor(core): 退役旧 game-core 并切换门禁`（按需拆多个 commit）→ ff-only 合并 push；更新 goal 完成状态/总结。
 
 ## 验证命令索引
