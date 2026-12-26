@@ -6,6 +6,7 @@
 ## 新判据（按优先级）
 1. **能通关**：以 100% TAS 录像（Lord Tom `movies/lordtom-metroid-100p.inputlog`，FCEUX 原生可到结局；`any% 6725M` 实测 FCEUX 也未到结局，作为非通关 fixture 保留）为输入基准；rust 侧时序偏移处**手动调整 TAS 时间轴**适配，达成全流程通关（5 区、4 Boss、Mother Brain、结局），并由用户看完整录屏确认。
    > 【2026-12-22 更正】原以 any% 6725M 为通关输入基准；用户 m52972/m53212/m53637 授权改用 100% Lord Tom TAS 作为阶段2出口输入基准。
+   > 【2026-12-26 更正】该 100% TAS 作者自述使用 Up+A 重置、door glitch、morph-jump 穿单层墙、离屏 crawler 冻结、空中弹跳等（见 `docs/bug-ledger.md` BUG-092/112–115），且仓库内其余录像（any%）也含 glitch；用户 m11771 裁定「**引擎保真、验收走无 bug 路线、bug-ledger 要建全**」⇒ 本片及 any% 片 **降级为内部状态对拍/机制验证输入，不作验收输入基准**；验收通关必须使用不含 `docs/bug-ledger.md`「验收禁用技巧索引」所列 glitch 的路线（待产出/重录）。引擎侧 Stage A 仍按 D4 保真保留这些 quirk、只登记不修。
 2. **视觉无异常**：通关后录屏，**用户亲自看一遍**确认无异常。以人的观察替代逐像素 diff。
 
 ## 仪器降级表
