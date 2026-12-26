@@ -2406,6 +2406,7 @@ impl Sim {
         );
         self.power_ups.clear_all();
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
+        self.tile_blasts.delete_offscreen_room_sprites(name_table);
         self.power_ups.spawn_for_entry(
             &self.room.special_items,
             viewport.map_x,
@@ -2753,6 +2754,11 @@ impl Sim {
             (state.runtime.display_page ^ state.viewport.direction.code()) & 1
         });
         self.enemies
+            .delete_offscreen_room_sprites(enemy_target_page);
+        // `DeleteOffscreenRoomSprites 07:EC9B` 的 TileBlast 分支：即将被 SetupRoom
+        // 重绘页上的槽清空（`routine ← 0`），另一页槽保留。否则旧房间的爆/复活动画
+        // 会写到新房间的页上（f6342 Rio 被复活动画写入的瓦片挡下）。
+        self.tile_blasts
             .delete_offscreen_room_sprites(enemy_target_page);
         let special_spawns = self.room.other_special_spawns.clone();
         self.spawn_enemy_specials(&special_spawns, enemy_target_page);
@@ -3578,16 +3584,16 @@ mod tests {
             crate::tile_blast::TileBlastClaim::new(4, 4, page, 128, 0),
         );
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.tile_blasts.slots[0].routine, 2);
-        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 6);
-        assert_eq!(sim.tile_blasts.slots[0].delay, 80);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].routine, 2);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].anim_frame, 6);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].delay, 80);
         assert!(!sim.room_layout().is_passable(4, 4), "炸开首帧应仍为固实瓦");
         let _ = tick_with(&mut sim, Buttons::none());
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 7);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].anim_frame, 7);
         let _ = tick_with(&mut sim, Buttons::none());
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.tile_blasts.slots[0].anim_frame, 0);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].anim_frame, 0);
         assert_eq!(
             sim.room_layout().cell(4, 4).expect("格").tile.tile,
             u16::from(crate::content::FILL_TILE)
@@ -3595,7 +3601,7 @@ mod tests {
         assert!(sim.room_layout().is_passable(4, 4), "空瓦帧应可通行");
         let _ = tick_with(&mut sim, Buttons::none());
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.tile_blasts.slots[0].routine, 3);
+        assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].routine, 3);
     }
 
     #[test]

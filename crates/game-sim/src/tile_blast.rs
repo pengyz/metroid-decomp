@@ -83,9 +83,15 @@ pub struct TileBlastSystem {
 }
 
 impl TileBlastSystem {
-    /// 在首个空槽（routine==0）登记 claim；无空槽返回 `false`。
+    /// 从槽 12 向槽 0 找首个空槽（`routine==0`）登记 claim（`IsBlastTile 07:E9CC`）；
+    /// 无空槽返回 `false`。
     pub fn claim(&mut self, claim: TileBlastClaim) -> bool {
-        let Some(slot) = self.slots.iter_mut().find(|slot| slot.routine == 0) else {
+        let Some(slot) = self
+            .slots
+            .iter_mut()
+            .rev()
+            .find(|slot| slot.routine == 0)
+        else {
             return false;
         };
         *slot = TileBlastSlot {
@@ -106,7 +112,17 @@ impl TileBlastSystem {
         self.slots.iter().filter(|slot| slot.routine != 0).count()
     }
 
-    /// `UpdateAllTileBlasts 07:FE1B`：槽 0→12 升序更新；`UpdateTileBlastAnim`
+    /// `DeleteOffscreenRoomSprites 07:EC9B` 的 TileBlast 分支：即将被 `SetupRoom`
+    /// 重绘的名表页上的槽全部清空（`routine ← 0`），另一页槽保留。
+    pub fn delete_offscreen_room_sprites(&mut self, target_page: u8) {
+        for slot in &mut self.slots {
+            if (target_page ^ slot.page) & 1 == 0 {
+                slot.routine = 0;
+            }
+        }
+    }
+
+    /// `UpdateAllTileBlasts 07:FE1B`：槽 12→0 降序更新；`UpdateTileBlastAnim`
     /// 遇 `$FE` 的 `pla/pla/rts` 让余下槽本帧不更新。
     pub fn update_all(
         &mut self,
@@ -117,7 +133,7 @@ impl TileBlastSystem {
         name_table_control: u8,
         events: &mut Vec<PlayerEvent>,
     ) {
-        for index in 0..SLOT_COUNT {
+        for index in (0..SLOT_COUNT).rev() {
             if self.update_one(
                 index,
                 room,
@@ -354,27 +370,27 @@ mod tests {
         let mut player = Player::new_ready();
         // tick 1：Init 落入 Animating，绘制 VRAMString06；delay ← $50。
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].routine, 2);
-        assert_eq!(system.slots[0].anim_frame, 6);
-        assert_eq!(system.slots[0].delay, RESPAWN_DELAY);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 2);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_frame, 6);
+        assert_eq!(system.slots[SLOT_COUNT - 1].delay, RESPAWN_DELAY);
         assert!(!room.layout.is_passable(4, 4));
         // tick 2：animDelay 2→1。
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].anim_delay, 1);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_delay, 1);
         // tick 3：VRAMString07。
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].anim_frame, 7);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_frame, 7);
         assert!(!room.layout.is_passable(4, 4));
         run(&mut system, &mut room, &mut player, 0);
         // tick 5：VRAMString00（空瓦）→ 2×2 全部可通行。
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].anim_frame, 0);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_frame, 0);
         assert!(room.layout.is_passable(4, 4));
         assert!(room.layout.is_passable(5, 5));
         run(&mut system, &mut room, &mut player, 0);
         // tick 7：$FE → routine 3（等待复原）。
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].routine, 3);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 3);
     }
 
     #[test]
@@ -387,23 +403,23 @@ mod tests {
         for _ in 0..7 {
             run(&mut system, &mut room, &mut player, 0);
         }
-        assert_eq!(system.slots[0].routine, 3);
-        assert_eq!(system.slots[0].delay, RESPAWN_DELAY);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 3);
+        assert_eq!(system.slots[SLOT_COUNT - 1].delay, RESPAWN_DELAY);
         // FrameCount&3 != 0：不递减。
         for frame in 1..4u8 {
             run(&mut system, &mut room, &mut player, frame);
-            assert_eq!(system.slots[0].delay, RESPAWN_DELAY);
+            assert_eq!(system.slots[SLOT_COUNT - 1].delay, RESPAWN_DELAY);
         }
         // FrameCount&3 == 0：减一。
         run(&mut system, &mut room, &mut player, 4);
-        assert_eq!(system.slots[0].delay, RESPAWN_DELAY - 1);
+        assert_eq!(system.slots[SLOT_COUNT - 1].delay, RESPAWN_DELAY - 1);
         // 79 次递减后到 0 → routine 4，按 type 查偏移表取复原动画。
         for _ in 0..(RESPAWN_DELAY - 1) {
             run(&mut system, &mut room, &mut player, 0);
         }
-        assert_eq!(system.slots[0].delay, 0);
-        assert_eq!(system.slots[0].routine, 4);
-        assert_eq!(system.slots[0].anim_index, RESPAWN_ANIM_INDEX[4]);
+        assert_eq!(system.slots[SLOT_COUNT - 1].delay, 0);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 4);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_index, RESPAWN_ANIM_INDEX[4]);
     }
 
     #[test]
@@ -416,16 +432,16 @@ mod tests {
         for _ in 0..7 {
             run(&mut system, &mut room, &mut player, 0);
         }
-        assert_eq!(system.slots[0].routine, 3);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 3);
         for _ in 0..RESPAWN_DELAY {
             run(&mut system, &mut room, &mut player, 0);
         }
-        assert_eq!(system.slots[0].routine, 4);
-        assert_eq!(system.slots[0].anim_index, RESPAWN_ANIM_INDEX[4]);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 4);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_index, RESPAWN_ANIM_INDEX[4]);
         for _ in 0..7 {
             run(&mut system, &mut room, &mut player, 0);
         }
-        assert_eq!(system.slots[0].routine, 5);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 5);
         // 2×2 大瓦中心 = ((row+1)*8, (column+1)*8) = (40, 40)；把 Samus 放到该点，
         // 并把 x 高位对齐瓦片页（页 0 时 x=40，页 1 时 x=40+256）。
         player.position = game_domain::Position {
@@ -434,7 +450,7 @@ mod tests {
         };
         player.invulnerable_frames = 0;
         let events = run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].routine, 0);
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 0);
         assert!(!events.is_empty(), "命中应产生受击事件");
         assert_eq!(player.health.energy, 250, "300 - BCD 80 = 250");
     }
@@ -459,7 +475,7 @@ mod tests {
         assert!(system.claim(TileBlastClaim::new(4, 4, other, 128, 0)));
         let mut player = Player::new_ready();
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(system.slots[0].anim_frame, 6);
+        assert_eq!(system.slots[SLOT_COUNT - 1].anim_frame, 6);
         let active_tile = room.layout.cell(4, 4).expect("活动页格").tile.tile;
         let other_tile = room
             .other_layout
@@ -471,5 +487,28 @@ mod tests {
             .tile;
         assert_eq!(active_tile, 128, "活动页不得被改写");
         assert_ne!(other_tile, 128, "目标页应写入 VRAMString 帧");
+    }
+
+    #[test]
+    fn claims_use_highest_free_slots_like_is_blast_tile() {
+        let mut system = TileBlastSystem::default();
+        assert!(system.claim(TileBlastClaim::new(4, 4, 0, 128, 0)));
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 1);
+        assert_eq!(system.slots[0].routine, 0);
+        assert!(system.claim(TileBlastClaim::new(4, 4, 0, 128, 0)));
+        assert_eq!(system.slots[SLOT_COUNT - 2].routine, 1);
+    }
+
+    #[test]
+    fn delete_offscreen_room_sprites_clears_only_target_page() {
+        let mut system = TileBlastSystem::default();
+        assert!(system.claim(TileBlastClaim::new(4, 4, 0, 128, 0)));
+        assert!(system.claim(TileBlastClaim::new(4, 4, 1, 128, 0)));
+        assert!(system.claim(TileBlastClaim::new(6, 4, 0, 128, 0)));
+        assert_eq!(system.active_count(), 3);
+        system.delete_offscreen_room_sprites(0);
+        assert_eq!(system.active_count(), 1, "页 0 槽清空，页 1 槽保留");
+        assert_eq!(system.slots[SLOT_COUNT - 2].routine, 1);
+        assert_eq!(system.slots[SLOT_COUNT - 2].page, 1);
     }
 }
