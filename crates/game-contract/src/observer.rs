@@ -693,6 +693,18 @@ pub fn apply_provisions(
     if frame_provisions.is_empty() {
         return Ok(());
     }
+    // 防御性检查：manifest/schema 已在解析期拒绝同帧 room+door_entry_status；
+    // 这里再拒绝一次，避免直接调用方绕过解析器时被静默覆盖（room 组写 $0056=1）。
+    if frame_provisions.iter().any(|p| p.name == "room")
+        && frame_provisions
+            .iter()
+            .any(|p| p.name == "door_entry_status")
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "provision 同帧不得同时含 room 与 door_entry_status（room 组写 $0056=1）",
+        ));
+    }
     const PLACEMENT_NAMES: [&str; 6] = [
         "room", "map_x", "map_y", "player_x", "player_y", "direction",
     ];
@@ -2065,6 +2077,41 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("越界"), "{err}");
+        // local_frame 不匹配该 provision 帧时不得应用。
+        sim.set_door_entry_status(5);
+        let future = vec![Provision {
+            frame: 2,
+            name: "door_entry_status".into(),
+            value: 0,
+        }];
+        apply_provisions(&mut sim, &future, 1).unwrap();
+        assert_eq!(sim.door_entry_status(), 5);
+        // 同帧 room + door_entry_status 直调也被拒绝（不依赖 manifest 校验）。
+        let conflict = vec![
+            Provision {
+                frame: 1,
+                name: "room".into(),
+                value: 21,
+            },
+            Provision {
+                frame: 1,
+                name: "map_x".into(),
+                value: 16,
+            },
+            Provision {
+                frame: 1,
+                name: "map_y".into(),
+                value: 11,
+            },
+            Provision {
+                frame: 1,
+                name: "door_entry_status".into(),
+                value: 0,
+            },
+        ];
+        let err = apply_provisions(&mut sim, &conflict, 1).unwrap_err();
+        assert!(err.to_string().contains("room"), "{err}");
+        assert_eq!(sim.door_entry_status(), 5);
     }
 
     #[test]

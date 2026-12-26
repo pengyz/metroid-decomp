@@ -465,6 +465,7 @@ fn parse_provisions(
             "health" => (0..=999).contains(&value),
             "missile_mode" => (0..=1).contains(&value),
             // 门过渡状态（旧 $0056 DoorEntryStatus）：pan 结束残留 5，过门场景可显式写回 0。
+            // 只允许低值 0..=5；原版 bit7（$81..=$84）过门中段标记不在本 provision 范围。
             "door_entry_status" => (0..=5).contains(&value),
             // 分段验证放置组：room 触发按键位常规路径装载目标房间（须与
             // map_x/map_y 同帧成组）；player_x/player_y/direction 可省略。
