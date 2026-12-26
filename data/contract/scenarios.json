@@ -1381,6 +1381,75 @@
       "tier": "T2",
       "title": "阶段 2 S6 音乐切换流程回归",
       "tolerance_ids": []
+    },
+    {
+      "checkpoints": [
+        800,
+        950,
+        1000,
+        1020,
+        1040,
+        1070
+      ],
+      "id": "place-room-21-slice",
+      "input": {
+        "end_frame": 1250,
+        "file": "cases/place-room-21-slice.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）复刻原版夹具注入语义（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x15 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。不观测量测 world.room 与 room_entered：注入 pan 期间 NES $5A=0xFF 而 modern 窗口口径不同（暂态），且开场载房 events 存在既有相位差。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "world.area",
+        "player.action"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 21
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 16
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 64
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 176
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "purpose": "分段验证：技术放置到任意地图位置（FCEUX 夹具 + Rust place_room）同一输入脚本双端对拍，人工看画面",
+      "tier": "T2",
+      "title": "分段验证：放置 Samus 到 room 21 并移动/跳跃/射击",
+      "tolerance_ids": []
     }
   ],
   "schema_version": "scenarios-v1"

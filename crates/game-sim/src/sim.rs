@@ -820,6 +820,96 @@ impl Sim {
         *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
     }
 
+    /// 场景夹具（分段验证）：「把角色放到任意地图位置」——复刻原版夹具的注入语义。
+    ///
+    /// `tools/movie_ref/room_sweep.py` 的放置夹具写四字节触发门滚屏过渡：
+    /// `$005A=room`、`$0049=3`（`ScrollDir=Right`）、`$00FD=2`（`ScrollX`）、
+    /// `$0056=1`（`DoorEntryStatus`），再写地图格 `$004F/$0050` 与玩家坐标
+    /// `$030C=0/$030D/$030E`；之后完全由原版流程推进：
+    /// `ScrollDoor 07:E1F1` → `ScrollRight 07:E6D2` 每迭代 2px 推进 `ScrollX`，
+    /// 目标房经 `SelectRoomRAM 07:EA05`/`DrawRoom 07:EAAA` 画进
+    /// `GetNameTableAtScrollDir=(PPUCTRL_ZP^ScrollDir)&1` 页（注入时 = 1），
+    /// 旧房布局留在页 0；回绕翻显示页后 `DoOneDoorScroll 07:E22C` 把 `ScrollDir`
+    /// 翻成 Up 并置 `DoorEntryStatus=5` 结束 pan（夹具在 +140 帧再写回横向方向）。
+    /// pan 期间玩家仍是站立态（`sa_Stand 07:CC36` 无输入走 `ExitSub`，不跑物理），
+    /// 目标房实体在页 1，不参与玩家页 0 的碰撞。
+    ///
+    /// 所以这里**不瞬时切房**：活动页保持当前房布局（`room_state().room` 不变，
+    /// 玩家页/碰撞瓦片不变），目标房装进另一页（`load_neighbor` → 实体/门/道具/
+    /// 特项/瓦片爆清目标页），视口 `scroll_x=2`、方向 Right、`DoorEntryStatus=1`，
+    /// 由现行门滚屏路径推进（约 127 拍）；`finish_room_load` 同时置
+    /// `world.room`、切房间音乐与 `statues`。
+    ///
+    /// 仅限当前区域内的放置（夹具不写 `InArea`）；目标房数据缺失、当前不在
+    /// 游戏内（无活动房间/玩家）或 `area` 与当前区域不符时返回 `false`
+    /// 且不改状态。`progress`/`item_history`/玩家能力能量保持（可先用其它
+    /// provisions 设置）；速度保持（建议放在静止站立点）。
+    pub fn place_room(
+        &mut self,
+        area: u8,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        let area_id = game_domain::AreaId::from_raw(area);
+        if self.mode != Mode::Game
+            || self.player.is_none()
+            || self.world.room.is_none()
+            || self.world.area != area_id
+        {
+            return false;
+        }
+        // 夹具只写房号与滚屏字节，目标房数据须在（先验证再改状态）。
+        if RoomState::load(area, room, map_x, map_y, game_domain::ScrollDirection::Right).is_none()
+        {
+            return false;
+        }
+        let right = game_domain::ScrollDirection::Right;
+        self.paused = false;
+        self.pending_go_password = false;
+        self.pending_title_switch = false;
+        self.pending_prepare_game_over = false;
+        self.wait_timer = None;
+        self.room_load_window = None;
+        self.entering_remaining = 0;
+        self.intro_lock_remaining = 0;
+        // `$00FD=2`、`$0049=3`：门滚屏从 ScrollX=2、ScrollDir=Right 起。
+        self.world.viewport = game_domain::Viewport {
+            scroll_x: 2,
+            scroll_y: 0,
+            map_x,
+            map_y,
+            direction: right,
+        };
+        self.world.scroll = crate::scroll::ScrollRuntime::new(right);
+        self.world.door = None;
+        let viewport = self.world.viewport;
+        let runtime = self.world.scroll.clone();
+        {
+            let player = self.player.as_mut().expect("player 已检查");
+            player.position = Position { x, y };
+            player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
+        }
+        self.finish_room_load(room);
+        // `$0056=1`：`ScrollDoor 07:E1F1` 据此推进 pan（2px/帧 → 回绕结束）。
+        self.doors.set_entry_status(1);
+        true
+    }
+
+    /// 夹具注入：写 `ScrollDir`（旧 `$0049`；`EndOfRoom` 只写 `TempScrollDir`，
+    /// 所以这里只改视口方向，`runtime.temp_direction` 保持原值——与注入的
+    /// `$0049=3`/`+140` 写回同一语义）。
+    pub fn set_scroll_direction(&mut self, direction: game_domain::ScrollDirection) {
+        self.world.viewport.direction = direction;
+        if let Some(player) = self.player.as_mut() {
+            let mut state = player.scroll_state().clone();
+            state.viewport.direction = direction;
+            player.set_scroll_state(state);
+        }
+    }
+
     /// 当前 WaitTimer（只读）。
     pub fn wait_timer(&self) -> Option<WaitTimerState> {
         self.wait_timer
@@ -3324,6 +3414,61 @@ mod tests {
         for tick in 1..=801u32 {
             tick_with(sim, case_001_held(tick));
         }
+    }
+
+    #[test]
+    fn place_room_starts_door_scroll_into_target_room() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        let old_layout = sim.room_state().layout.clone();
+        assert!(sim.place_room(0, 20, 15, 11, 64, 128));
+        // 夹具注入语义：活动页仍是旧房布局，目标房装进另一页（= finish_room_load）。
+        assert_eq!(sim.room_state().layout, old_layout);
+        assert!(sim.room_state().other_layout.is_some());
+        assert_eq!(sim.room_state().active_page(), 0);
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(
+                game_domain::AreaId::from_raw(0),
+                20
+            ))
+        );
+        assert_eq!(sim.world().viewport.map_x, 15);
+        assert_eq!(sim.world().viewport.map_y, 11);
+        assert_eq!(sim.scroll_x(), 2);
+        assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
+        assert_eq!(sim.world().scroll.display_page, 0);
+        assert_eq!(sim.door_entry_status(), 1);
+        let player = sim.player().expect("玩家存在");
+        assert_eq!((player.position.x, player.position.y), (64, 128));
+        assert_eq!(player.action, PlayerAction::Standing);
+        // 门滚屏 pan：每 tick 两次 ScrollRight（2px/帧），玩家无输入不走物理。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 4);
+        assert_eq!(sim.room_state().layout, old_layout);
+        assert_eq!(
+            (
+                sim.player().expect("玩家存在").position.x,
+                sim.player().expect("玩家存在").position.y
+            ),
+            (64, 128)
+        );
+        // 回绕后 DoOneDoorScroll(5)：ScrollDir 翻成 Up、DoorEntry 置 5、显示页翻转。
+        for _ in 0..126 {
+            tick_with(&mut sim, Buttons::none());
+        }
+        assert_eq!(sim.scroll_x(), 0);
+        assert_eq!(sim.world().scroll.display_page, 1);
+        assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Up);
+        assert_eq!(sim.door_entry_status(), 5);
+        assert_eq!(sim.room_state().layout, old_layout);
+        // 夹具 +140 帧写回横向方向（observer 侧约定）。
+        sim.set_scroll_direction(game_domain::ScrollDirection::Left);
+        assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Left);
+        // 缺失房间数据：false 且不改状态。
+        assert!(!sim.place_room(0, 250, 0, 0, 0, 0));
+        assert_eq!(sim.world().viewport.map_x, 15);
+        assert_eq!(sim.world().room.unwrap().index, 20);
     }
 
     fn trigger_fake_ending_elevator(sim: &mut Sim) -> Vec<GameEvent> {

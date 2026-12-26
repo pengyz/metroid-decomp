@@ -646,27 +646,144 @@ fn derived_sfx_events(
 
 /// 在本地帧 `local_frame` 的 `tick` 之前应用该帧的 `provisions`（声明顺序；
 /// 同帧多条互不干扰；`player` 尚未创建时显式报错）。
+///
+/// 分段验证放置组：同帧的 `room`/`map_x`/`map_y`（必填）与 `player_x`/`player_y`/
+/// `direction`（可选）合成一次 [`Sim::place_room`]（复刻原版夹具注入：写四字节
+/// 触发门滚屏 pan，目标房装进另一页、旧房留活动页；详见 `Sim::place_room`）；
+/// 其余 provision 按原语义调用玩家 setter。
+///
+/// 放置组的 `direction` 与 `tools/contract/oracle_driver.py` 的夹具约定一致：
+/// pan 结束 `ToggleScroll` 把 `ScrollDir` 翻成 Up，夹具在 `frame+140` 写回横向
+/// 方向（组内 `direction`，缺省 Left=2）——这里在 `local_frame == frame+140`
+/// 时对 modern 做同一写回（`Sim::set_scroll_direction`）。
 pub fn apply_provisions(
     sim: &mut Sim,
     provisions: &[Provision],
     local_frame: u32,
 ) -> io::Result<()> {
-    let mut frame_provisions = provisions
+    // 夹具 +140 帧方向写回（即使该帧没有别的 provisions 也要执行）。
+    if let Some(place_frame) = local_frame.checked_sub(140) {
+        if provisions
+            .iter()
+            .any(|p| p.frame == place_frame && p.name == "room")
+        {
+            let direction = match provisions
+                .iter()
+                .find(|p| p.frame == place_frame && p.name == "direction")
+            {
+                None => game_domain::ScrollDirection::Left,
+                Some(p) => game_domain::ScrollDirection::from_code(p.value as u8).ok_or_else(
+                    || {
+                        io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            format!("provision direction 越界: {}", p.value),
+                        )
+                    },
+                )?,
+            };
+            sim.set_scroll_direction(direction);
+        }
+    }
+    let frame_provisions: Vec<&Provision> = provisions
         .iter()
         .filter(|p| p.frame == local_frame)
-        .peekable();
-    if frame_provisions.peek().is_none() {
+        .collect();
+    if frame_provisions.is_empty() {
         return Ok(());
     }
-    let Some(player) = sim.player_mut() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!(
-                "provisions 指定于本地帧 {local_frame}，但该帧 player 尚未创建（需在玩家就绪后应用）"
-            ),
-        ));
+    const PLACEMENT_NAMES: [&str; 6] = [
+        "room", "map_x", "map_y", "player_x", "player_y", "direction",
+    ];
+    let find = |name: &str| {
+        frame_provisions
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| p.value)
     };
-    for provision in frame_provisions {
+    if find("room").is_some() {
+        let room = find("room").expect("room 存在");
+        let map_x = find("map_x").ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("provision 放置组（本地帧 {local_frame}）缺 map_x"),
+            )
+        })?;
+        let map_y = find("map_y").ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("provision 放置组（本地帧 {local_frame}）缺 map_y"),
+            )
+        })?;
+        let direction = match find("direction") {
+            None => game_domain::ScrollDirection::Left,
+            Some(value) => game_domain::ScrollDirection::from_code(value as u8).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision direction 越界: {value}"),
+                )
+            })?,
+        };
+        let (current_x, current_y) = sim
+            .player()
+            .map(|p| (i64::from(p.position.x), i64::from(p.position.y)))
+            .unwrap_or((0, 0));
+        let mut x = current_x;
+        let mut y = current_y;
+        if let Some(value) = find("player_x") {
+            if !(0..=255).contains(&value) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision player_x 越界: {value}"),
+                ));
+            }
+            x = value;
+        }
+        if let Some(value) = find("player_y") {
+            if !(0..=255).contains(&value) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision player_y 越界: {value}"),
+                ));
+            }
+            y = value;
+        }
+        for (name, value, range) in [
+            ("room", room, 0..=255),
+            ("map_x", map_x, 0..=31),
+            ("map_y", map_y, 0..=31),
+        ] {
+            if !range.contains(&value) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision {name} 越界: {value}"),
+                ));
+            }
+        }
+        // 方向不进 place_room：夹具写 `$0049=3`（Right）起 pan，结束翻 Up，
+        // `direction` 只在 +140 帧写回（见函数文档与上方 restore 逻辑）。
+        let _ = direction;
+        let area = sim.world().area.raw();
+        if !sim.place_room(area, room as u8, map_x as u8, map_y as u8, x as i32, y as i32) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "provision room 目标房间数据不可用: area={area} room={room} map=({map_x},{map_y})"
+                ),
+            ));
+        }
+    }
+    for provision in &frame_provisions {
+        if PLACEMENT_NAMES.contains(&provision.name.as_str()) {
+            continue;
+        }
+        let Some(player) = sim.player_mut() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "provisions 指定于本地帧 {local_frame}，但该帧 player 尚未创建（需在玩家就绪后应用）"
+                ),
+            ));
+        };
         match provision.name.as_str() {
             "gear" => {
                 if !(0..=255).contains(&provision.value) {

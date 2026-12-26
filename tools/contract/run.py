@@ -235,12 +235,16 @@ def cmd_capture_oracle(args: argparse.Namespace) -> int:
 
 
 
-def capture_oracle_for(scenario: dict, obs: dict, out_dir: Path) -> Path:
+def capture_oracle_for(
+    scenario: dict, obs: dict, out_dir: Path, *, shots_dir: str | None = None
+) -> Path:
     """可替换的 oracle 采集接口（测试 monkeypatch 用）。"""
     del obs
     from contract import oracle_driver
 
-    return oracle_driver.capture_oracle(scenario["id"], out_dir=Path(out_dir))
+    return oracle_driver.capture_oracle(
+        scenario["id"], out_dir=Path(out_dir), shots_dir=shots_dir
+    )
 
 
 def capture_impl_for(
@@ -361,7 +365,9 @@ def run_scenario(
         (
             "oracle",
             skip_oracle,
-            lambda: capture_oracle_for(scenario, obs, run_out_dir),
+            lambda: capture_oracle_for(
+                scenario, obs, run_out_dir, shots_dir=contract_shots
+            ),
         ),
         (
             "impl",

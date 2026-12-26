@@ -47,6 +47,15 @@ _PROVISION_ADDRS = {
     "max_missiles": (0x687A,),
     "missile_mode": (0x010E,),
 }
+_PLACEMENT_PROVISION_NAMES = (
+    "room",
+    "map_x",
+    "map_y",
+    "player_x",
+    "player_y",
+    "direction",
+)
+_ALL_PROVISION_NAMES = set(_PROVISION_ADDRS) | {"health"} | set(_PLACEMENT_PROVISION_NAMES)
 
 
 def health_to_bcd_bytes(energy: int) -> tuple[int, int]:
@@ -60,13 +69,20 @@ def health_to_bcd_bytes(energy: int) -> tuple[int, int]:
 
 
 def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
-    """场景 provisions → 夹具写列表（追加在场景 DSL fixtures 之后，同帧后写覆盖）。"""
+    """场景 provisions → 夹具写列表（追加在场景 DSL fixtures 之后，同帧后写覆盖）。
+
+    分段验证放置组（room/map_x/map_y/player_x/player_y/direction）按需转成 FCEUX
+    的 WRAM 写：`room` 用 room sweep 验证过的 4 写（$005A 房号、$0049=3、$00FD=2、
+    $0056=1）触发门滚 pan，pan 完成后（约 133 帧，保守取 +140）再把 ScrollDir 写回
+    横向方向（缺省 Left=2）；map_x/map_y 写 $0050/$004F 让 ScanForItems 用正确
+    地图位；player_x/player_y 写 $030E/$030D 并清 $030C 页位。
+    """
     provisions = scenario.get("provisions")
     if not provisions:
         return []
     if not isinstance(provisions, list):
         raise ValueError(f"场景 {scenario.get('id')} 的 provisions 必须是列表")
-    out: list[dict] = []
+    groups: dict[int, dict[str, int]] = {}
     for prov in provisions:
         if not isinstance(prov, dict):
             raise ValueError(f"场景 {scenario.get('id')} 的 provision 必须是对象")
@@ -77,24 +93,71 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
             raise ValueError(f"场景 {scenario.get('id')} provision.frame 必须是 int")
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"场景 {scenario.get('id')} provision.value 必须是 int")
-        raw_frame = frame + pre_roll
-        if name == "health":
-            lo, hi = health_to_bcd_bytes(value)
-            writes = ((0x0106, lo), (0x0107, hi))
-        elif name in _PROVISION_ADDRS:
-            if not (0 <= value <= 255):
-                raise ValueError(f"场景 {scenario.get('id')} provision.value 越界: {value!r}")
-            writes = ((_PROVISION_ADDRS[name][0], value),)
-        else:
+        if name not in _ALL_PROVISION_NAMES:
             raise ValueError(f"场景 {scenario.get('id')} 未知 provision: {name!r}")
-        for addr, byte in writes:
-            out.append({
-                "frame": raw_frame,
-                "addr": f"0x{addr:04x}",
-                "value": f"0x{byte:02x}",
-                "persistence": "invariant",
-                "source": "provision",
-            })
+        if name in groups.get(frame, {}):
+            raise ValueError(
+                f"场景 {scenario.get('id')} 重复 provision (frame={frame}, name={name!r})"
+            )
+        groups.setdefault(frame, {})[name] = value
+
+    out: list[dict] = []
+
+    def emit(frame: int, addr: int, byte: int) -> None:
+        out.append({
+            "frame": frame,
+            "addr": f"0x{addr:04x}",
+            "value": f"0x{byte:02x}",
+            "persistence": "invariant",
+            "source": "provision",
+        })
+
+    for frame in sorted(groups):
+        values = groups[frame]
+        raw_frame = frame + pre_roll
+        if "room" in values:
+            room = values["room"]
+            if not (0 <= room <= 255):
+                raise ValueError(f"场景 {scenario.get('id')} provision room 越界: {room!r}")
+            emit(raw_frame, 0x005A, room)
+            emit(raw_frame, 0x0049, 0x03)
+            emit(raw_frame, 0x00FD, 0x02)
+            emit(raw_frame, 0x0056, 0x01)
+        for name, addr, hi in (
+            ("map_x", 0x0050, 31),
+            ("map_y", 0x004F, 31),
+            ("player_x", 0x030E, 255),
+            ("player_y", 0x030D, 255),
+        ):
+            if name in values:
+                value = values[name]
+                if not (0 <= value <= hi):
+                    raise ValueError(
+                        f"场景 {scenario.get('id')} provision {name} 越界: {value!r}"
+                    )
+                emit(raw_frame, addr, value)
+                if name in ("player_x", "player_y"):
+                    emit(raw_frame, 0x030C, 0x00)
+        for name in ("gear", "missiles", "max_missiles", "missile_mode"):
+            if name in values:
+                value = values[name]
+                if not (0 <= value <= 255):
+                    raise ValueError(
+                        f"场景 {scenario.get('id')} provision {name} 越界: {value!r}"
+                    )
+                emit(raw_frame, _PROVISION_ADDRS[name][0], value)
+        if "health" in values:
+            lo, hi = health_to_bcd_bytes(values["health"])
+            emit(raw_frame, 0x0106, lo)
+            emit(raw_frame, 0x0107, hi)
+        direction = values.get("direction")
+        if direction is not None and not (0 <= direction <= 3):
+            raise ValueError(f"场景 {scenario.get('id')} provision direction 越界: {direction!r}")
+        if "room" in values:
+            # 门滚 pan 完成后 ScrollDir 被 ToggleScroll 翻成 0(Up)，写回横向方向
+            # 供后续移动/碰撞按横向页处理（modern 侧默认 viewport.direction=Left）。
+            restore = 2 if direction is None else direction
+            emit(raw_frame + 140, 0x0049, restore)
     return out
 
 
@@ -227,9 +290,16 @@ def _buttons_lua(bits: int) -> str:
 
 
 def build_capture_lua(
-    inputs: CaptureInputs, addresses: list[int], out_jsonl_win_path: str
+    inputs: CaptureInputs,
+    addresses: list[int],
+    out_jsonl_win_path: str,
+    shots: list[tuple[int, str]] | None = None,
 ) -> str:
-    """生成稀疏采集 Lua：输入/夹具按原始帧，输出键按升序地址保证确定性。"""
+    """生成稀疏采集 Lua：输入/夹具按原始帧，输出键按升序地址保证确定性。
+
+    ``shots`` 为 `(原始帧, Win 路径)` 列表：该帧状态写出后调用
+    `gui.savescreenshotas`（FCEUX 2.2.3，`tools/fceux_capture.py` 同 API）。
+    """
     addrs = sorted(set(int(a) for a in addresses))
     lines = [
         f"local frames={inputs.total_raw_frames}",
@@ -238,7 +308,10 @@ def build_capture_lua(
         "local press2={}",
         "local cmds={}",
         "local fx={}",
+        "local caps={}",
     ]
+    for f, path in sorted(shots or []):
+        lines.append(f"caps[{int(f)}]={json.dumps(path)}")
     for f in sorted(inputs.joy):
         if int(f) < 1 or int(f) > inputs.total_raw_frames:
             continue
@@ -307,10 +380,14 @@ def build_capture_lua(
         f"    local head = string.format('\"f\":%d', f - {inputs.base_raw})",
         "    out:write(\"{\" .. head .. ',\"v\":{' .. table.concat(parts, \",\") .. '}}\\n')",
         "  end",
+        "  if caps[f] then gui.savescreenshotas(caps[f]) end",
         "end",
         "out:close()",
-        "os.exit(0)",
     ]
+    if shots:
+        # 实测坑（tools/fceux_capture.py 注释）：截图后立刻 os.exit 会丢图，须再推进数帧。
+        body += ["for i=1,3 do emu.frameadvance() end"]
+    body += ["os.exit(0)"]
     return "\n".join(lines + body) + "\n"
 
 
@@ -408,6 +485,7 @@ def capture_oracle(
     fceux_exe: Path | None = None,
     raw_only: bool = False,
     timeout_s: int = 900,
+    shots_dir: Path | None = None,
 ) -> Path:
     """采集一个场景的 oracle 原始内存并产出规范观测流，返回 oracle.jsonl 路径。"""
     obs, scenarios, _tolerances = schema.load_manifests(data_dir)
@@ -424,7 +502,22 @@ def capture_oracle(
     raw_path = raw_dir / "oracle.raw.jsonl"
     if raw_path.exists():
         raw_path.unlink()
-    lua = build_capture_lua(inp, addresses, fceux_capture_win_path(raw_path))
+    shots: list[tuple[int, str]] = []
+    if shots_dir is not None:
+        shots_dir = Path(shots_dir)
+        shots_dir.mkdir(parents=True, exist_ok=True)
+        for cp in scenario.get("checkpoints") or []:
+            cp = int(cp)
+            if 1 <= cp <= inp.frames:
+                shots.append(
+                    (
+                        cp + inp.base_raw,
+                        fceux_capture_win_path(shots_dir / f"{scenario_id}-f{cp}.png"),
+                    )
+                )
+    lua = build_capture_lua(
+        inp, addresses, fceux_capture_win_path(raw_path), shots=shots
+    )
     run_fceux_lua(lua, repo_root=repo_root, fceux_exe=fceux_exe, timeout_s=timeout_s)
     raws = read_raw_jsonl(raw_path)
     if raw_only:

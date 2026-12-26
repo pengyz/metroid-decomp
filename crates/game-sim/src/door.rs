@@ -294,6 +294,15 @@ impl DoorSystem {
         self.entry_status
     }
 
+    /// 夹具注入：直接写 `DoorEntryStatus`（旧 `$0056`）。
+    ///
+    /// `tools/movie_ref/room_sweep.py` 的放置夹具写 1；`ScrollDoor 07:E1F1`
+    /// 据此推进门滚屏 pan（`ScrollRight` 2px/帧），回绕后 `DoOneDoorScroll`
+    /// 置 5 结束。仿真 tick 不借此绕行；仅供场景放置注入。
+    pub fn set_entry_status(&mut self, entry_status: u8) {
+        self.entry_status = entry_status;
+    }
+
     /// 门滚动方向码投影（旧 `DoorScrollStatus`）。
     #[must_use]
     pub const fn scroll_status(&self) -> u8 {

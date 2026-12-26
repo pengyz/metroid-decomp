@@ -45,7 +45,17 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     "max_missiles": (0, 255),
     "health": (0, 999),
     "missile_mode": (0, 1),
+    # 分段验证放置组（room 触发，须同帧给 map_x/map_y）。
+    "room": (0, 255),
+    "map_x": (0, 31),
+    "map_y": (0, 31),
+    "player_x": (0, 255),
+    "player_y": (0, 255),
+    "direction": (0, 3),
 }
+
+# 放置组 provision 名（同帧须有 room；room 所在帧须有 map_x/map_y）。
+PLACEMENT_PROVISIONS = ("room", "map_x", "map_y", "player_x", "player_y", "direction")
 
 _KEBAB_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -509,6 +519,28 @@ def validate_scenarios(
                         if key in seen_provisions:
                             errs.append(f"{label} 重复的 (frame,name)=({pframe},{name!r})")
                         seen_provisions.add(key)
+                provision_groups: dict[int, set[str]] = {}
+                for prov in provisions:
+                    if not isinstance(prov, dict):
+                        continue
+                    pframe = prov.get("frame")
+                    name = prov.get("name")
+                    if isinstance(name, str) and _is_int(pframe):
+                        provision_groups.setdefault(pframe, set()).add(name)
+                for pframe, names in sorted(provision_groups.items()):
+                    placement_used = sorted(set(names) & set(PLACEMENT_PROVISIONS))
+                    if not placement_used:
+                        continue
+                    if "room" not in names:
+                        errs.append(
+                            f"场景 {sid} provisions(frame={pframe}) 的 {','.join(placement_used)} 须与 room 同帧成组"
+                        )
+                        continue
+                    for need in ("map_x", "map_y"):
+                        if need not in names:
+                            errs.append(
+                                f"场景 {sid} provisions(frame={pframe}) 的 room 组须同时给出 {need}"
+                            )
 
         if tier == "T1":
             missing = [e for e in T1_REQUIRED_EVENTS if e not in obs_events]

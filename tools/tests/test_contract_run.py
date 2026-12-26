@@ -56,7 +56,7 @@ def test_run_reports_determinism_failure_when_impl_stream_changes(monkeypatch, t
           "observe_fields": ["flow.mode"], "observe_events": [],
           "checkpoints": [2], "tolerance_ids": []}
 
-    def fake_oracle(scenario, obs_, out_dir):
+    def fake_oracle(scenario, obs_, out_dir, **kw):
         p = Path(out_dir) / "oracle.jsonl"
         _write_stream(p, scenario, mv, kind="oracle")
         return p
@@ -84,7 +84,7 @@ def test_run_accepts_three_equal_runs(monkeypatch, tmp_path):
           "observe_fields": ["flow.mode"], "observe_events": [],
           "checkpoints": [2], "tolerance_ids": []}
 
-    def fake_oracle(scenario, obs_, out_dir):
+    def fake_oracle(scenario, obs_, out_dir, **kw):
         p = Path(out_dir) / "oracle.jsonl"; _write_stream(p, scenario, mv, kind="oracle"); return p
 
     def fake_impl(scenario, obs_, out_dir, **kw):
@@ -118,7 +118,7 @@ def test_run_scenario_passes_normalized_case_manifest(monkeypatch, tmp_path):
         _write_case_stream(out, got, obs_["mapping_version"], kind="impl")
         return out
 
-    def fake_oracle(scenario, obs_, out_dir):
+    def fake_oracle(scenario, obs_, out_dir, **kw):
         out = Path(out_dir) / "oracle.jsonl"
         _write_case_stream(out, scenario, obs_["mapping_version"], kind="oracle")
         return out
@@ -139,7 +139,7 @@ def test_run_reports_error_when_capture_raises_systemexit(monkeypatch, tmp_path)
           "observe_fields": ["flow.mode"], "observe_events": [],
           "checkpoints": [2], "tolerance_ids": []}
 
-    def fake_oracle(scenario, obs_, out_dir):
+    def fake_oracle(scenario, obs_, out_dir, **kw):
         raise SystemExit("找不到 FCEUX 2.2.3（用 --fceux 指定）")
 
     def fake_impl(scenario, obs_, out_dir, **kw):
@@ -230,7 +230,7 @@ def test_run_scenario_forwards_kernel_and_contract_shots(monkeypatch, tmp_path):
           "checkpoints": [2], "tolerance_ids": []}
     seen = {}
 
-    def fake_oracle(scenario, obs_, out_dir):
+    def fake_oracle(scenario, obs_, out_dir, **kw):
         p = Path(out_dir) / "oracle.jsonl"
         _write_stream(p, scenario, mv, kind="oracle")
         return p

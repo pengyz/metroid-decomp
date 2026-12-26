@@ -454,9 +454,14 @@ fn parse_provisions(
             "gear" | "missiles" | "max_missiles" => (0..=255).contains(&value),
             "health" => (0..=999).contains(&value),
             "missile_mode" => (0..=1).contains(&value),
+            // 分段验证放置组：room 触发按键位常规路径装载目标房间（须与
+            // map_x/map_y 同帧成组）；player_x/player_y/direction 可省略。
+            "room" | "player_x" | "player_y" => (0..=255).contains(&value),
+            "map_x" | "map_y" => (0..=31).contains(&value),
+            "direction" => (0..=3).contains(&value),
             _ => {
                 return Err(format!(
-                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode）"
+                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/room/map_x/map_y/player_x/player_y/direction）"
                 ))
             }
         };
@@ -472,6 +477,36 @@ fn parse_provisions(
         }
         seen.push((frame, name.clone()));
         out.push(Provision { frame, name, value });
+    }
+    const PLACEMENT: [&str; 6] = [
+        "room", "map_x", "map_y", "player_x", "player_y", "direction",
+    ];
+    for provision in &out {
+        if !PLACEMENT.contains(&provision.name.as_str()) {
+            continue;
+        }
+        if !out
+            .iter()
+            .any(|q| q.frame == provision.frame && q.name == "room")
+        {
+            return Err(format!(
+                "{ctx} 的 provisions（frame={}, name={}）须与 room 同帧成组",
+                provision.frame, provision.name
+            ));
+        }
+    }
+    for provision in out.iter().filter(|p| p.name == "room") {
+        for need in ["map_x", "map_y"] {
+            if !out
+                .iter()
+                .any(|q| q.frame == provision.frame && q.name == need)
+            {
+                return Err(format!(
+                    "{ctx} 的 provisions（frame={}）的 room 组须同时给出 {need}",
+                    provision.frame
+                ));
+            }
+        }
     }
     Ok(out)
 }
