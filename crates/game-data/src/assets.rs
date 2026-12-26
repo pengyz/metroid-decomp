@@ -1232,11 +1232,11 @@ pub fn obj_anim_index_tbl() -> &'static [u8] {
 /// 对象帧表块基址（`$8572`）：`ObjFramePtrTable` 的条目是指向该块内的绝对地址。
 const OBJ_FRAME_DATA_BASE: u16 = 34162;
 
-/// 对象帧数据第 3 字节（`radiusX`）：旧 `ObjDrawFrame 07:DE4A` 在调用
+/// 对象帧数据第 2/3 字节（`radiusY`/`radiusX`）：旧 `ObjDrawFrame 07:DE4A` 在调用
 /// `IsObjectVisible 07:DFDF` 前从帧流读 ctrl（byte0）、`radiusY`（byte1）与
 /// `radiusX`（byte2）。帧号 >= 252 是控制码（`_id_ObjPlace5`/`FrameNone` 等），
 /// 没有帧数据，返回 `None`。
-pub fn obj_frame_radius_x(frame_id: u8) -> Option<u8> {
+pub fn obj_frame_radii(frame_id: u8) -> Option<(u8, u8)> {
     let data = sprite_data();
     if frame_id >= 252 {
         return None;
@@ -1245,8 +1245,20 @@ pub fn obj_frame_radius_x(frame_id: u8) -> Option<u8> {
     let lo = *data.get(entry)?;
     let hi = *data.get(entry + 1)?;
     let ptr = u16::from(lo) | (u16::from(hi) << 8);
-    let offset = usize::from(ptr.wrapping_sub(OBJ_FRAME_DATA_BASE)).checked_add(2)?;
-    data.get(offset).copied()
+    let offset = usize::from(ptr.wrapping_sub(OBJ_FRAME_DATA_BASE)).checked_add(1)?;
+    let radius_y = *data.get(offset)?;
+    let radius_x = *data.get(offset + 1)?;
+    Some((radius_y, radius_x))
+}
+
+/// 对象帧数据第 3 字节（`radiusX`）。
+pub fn obj_frame_radius_x(frame_id: u8) -> Option<u8> {
+    obj_frame_radii(frame_id).map(|(_, radius_x)| radius_x)
+}
+
+/// 对象帧数据第 2 字节（`radiusY`）。
+pub fn obj_frame_radius_y(frame_id: u8) -> Option<u8> {
+    obj_frame_radii(frame_id).map(|(radius_y, _)| radius_y)
 }
 
 /// `TileBlastAnim ; 07:FF86`（40 B = 10×4）——`UpdateTileBlast` 选 VRAM 串。
@@ -1810,6 +1822,8 @@ mod tests_rom_queries {
         assert_eq!(obj_frame_radius_x(51), Some(4)); // ObjFrame_DoorOpenClose
         assert_eq!(obj_frame_radius_x(247), None); // _id_FrameNone
         assert_eq!(obj_frame_radius_x(255), None);
+        // 导弹首帧（`ObjFrame_MissileLeft`）：ObjDrawFrame 写入 radiusY=4 / radiusX=8。
+        assert_eq!(obj_frame_radii(38), Some((4, 8)));
     }
 }
 

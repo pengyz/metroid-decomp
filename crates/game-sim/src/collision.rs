@@ -21,8 +21,6 @@ const WEAPON_ACTION_ICE_BEAM: u8 = 3;
 const WEAPON_ACTION_BOMB_EXPLODE: u8 = 10;
 const WEAPON_ACTION_MISSILE: u8 = 11;
 const WEAPON_ACTION_SCREW_ATTACK: u8 = 129;
-/// 玩家弹的固定碰撞半径（`InitBullet 07:D2EB`：radiusY=radiusX=2）。
-const PLAYER_PROJECTILE_RADIUS: u8 = 2;
 const SAMUS_HIT_DAMAGE: u8 = 32;
 const SAMUS_HIT_DIRECTION: u8 = 8;
 
@@ -174,8 +172,8 @@ pub fn resolve_collisions(
             let collision = check_collision_of_slots(
                 mellow_slot,
                 proj_slot,
-                PLAYER_PROJECTILE_RADIUS.wrapping_add(4),
-                PLAYER_PROJECTILE_RADIUS.wrapping_add(8),
+                projectile.radius_y.wrapping_add(4),
+                projectile.radius_x.wrapping_add(8),
                 scroll_dir,
             );
             if collision.no_overlap {
@@ -243,8 +241,8 @@ pub fn resolve_collisions(
                 let collision = check_collision_of_slots(
                     enemy_slot,
                     proj_slot,
-                    enemy_radius_y.wrapping_add(PLAYER_PROJECTILE_RADIUS),
-                    enemy_radius_x.wrapping_add(PLAYER_PROJECTILE_RADIUS),
+                    enemy_radius_y.wrapping_add(projectile.radius_y),
+                    enemy_radius_x.wrapping_add(projectile.radius_x),
                     scroll_dir,
                 );
                 if collision.no_overlap {
@@ -341,8 +339,8 @@ pub fn resolve_collisions(
             let collision = check_collision_of_slots(
                 proj_slot,
                 samus,
-                PLAYER_PROJECTILE_RADIUS.wrapping_add(player_radius_y),
-                PLAYER_PROJECTILE_RADIUS.wrapping_add(HALF_WIDTH),
+                projectile.radius_y.wrapping_add(player_radius_y),
+                projectile.radius_x.wrapping_add(HALF_WIDTH),
                 scroll_dir,
             );
             if collision.no_overlap {

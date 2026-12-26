@@ -9,6 +9,10 @@ use game_domain::{Facing, Position, ProjectileState, RoomLayout};
 
 use crate::player::Fixed;
 
+/// `_id_FrameNone`：`animFrame` 取此值时 `ObjDrawFrame` 走 `ClearObjectCntrl`，
+/// 爆炸态顶部据此清槽（与 `player.rs` 同名常量一致）。
+const FRAME_NONE: u8 = 247;
+
 /// 投射物槽数（旧 3 槽，按 0→1→2 顺序查找与更新）。
 pub const PROJECTILE_SLOTS: usize = 3;
 
@@ -38,8 +42,6 @@ pub const BOMB_EXPLODE_PHASES: u8 = 5;
 /// 3 帧延迟；ROM 07:D691 在动画到 `FrameNone`（T0+21）后，下一 tick T0+22 顶部检查清槽；
 /// 首帧在倒计时归零帧由 `BombCountdown` 的 `DrawBomb` 绘制）。
 pub const BOMB_EXPLODE_TICKS: u8 = 22;
-/// `Exploding` 状态停留 tick 数（进入爆炸后两 tick 清槽）。
-pub const EXPLODING_TICKS: u8 = 2;
 /// 波束轨迹步数（每表 12 项，每项 1 帧）。
 pub const WAVE_TRAJECTORY_STEPS: u8 = 12;
 /// 槽 1 的波束初始轨迹偏移（ROM `Adiv32` 进位 → 指令字节偏移 0x0C = 第 6 项）。
@@ -86,7 +88,6 @@ pub struct Projectile {
     /// 波束轨迹表步进（0..12；槽 1 初始为 6）。
     pub wave_step: u8,
     /// `Exploding` 状态剩余 tick 数。
-    pub exploding_ticks: u8,
     /// 冰弹冻结标志语义（旧 `ObjectCntrl = 0x81`；S3 消费）。
     pub freezes_enemies: bool,
     /// 已由外部标记命中敌人，下一个更新 tick 转入 `Exploding`（仍执行本 tick 碰撞/移动）。
@@ -97,6 +98,11 @@ pub struct Projectile {
     /// 写入的可见性标志。下一 tick 顶部 `UpdateBullet_DeleteIfOffScreen 07:D5FC` 读它，
     /// 为 0 则清槽。`FireSamusProjectile*` 建立新弹时显式置 1。
     pub on_screen: bool,
+    /// 碰撞半径（旧 `Objects.0.radiusY`/`radiusX`）：`InitBullet` 建槽时写 2，
+    /// 之后每 tick `ObjDrawFrame 07:DE4A` 从帧流 byte1/byte2 覆盖（如导弹首帧 4/8）。
+    /// 玩家弹碰撞半径和取这两个值，不是固定 2。
+    pub radius_y: u8,
+    pub radius_x: u8,
     /// 当前精灵帧号（旧 `animFrame`；渲染按 `ObjFramePtrTable` 取帧）。
     pub anim_frame: u8,
     /// 动画索引 / 复位索引 / 延迟（旧 `animIndex` / `animResetIndex` / `animDelay`）。
@@ -123,11 +129,12 @@ impl Projectile {
             upward: false,
             die_delay: 0,
             wave_step: 0,
-            exploding_ticks: 0,
             freezes_enemies: false,
             pending_enemy_hit: false,
             name_table_page: 0,
             on_screen: false,
+            radius_y: 0,
+            radius_x: 0,
             anim_frame: 0,
             anim_index: 0,
             anim_reset: 0,
@@ -186,7 +193,6 @@ impl Projectile {
                 29
             };
             self.state = ProjectileState::Exploding;
-            self.exploding_ticks = EXPLODING_TICKS;
             self.pending_enemy_hit = false;
             self.set_animation(anim);
         }
@@ -197,14 +203,15 @@ impl Projectile {
         *self = Self::empty();
     }
 
-    /// 推进爆炸状态：停留 2 tick 后清槽。
+    /// 推进爆炸状态（旧 `UpdateBulletExplode 07:D5C8`）：顶部检查 `animFrame`，
+    /// 等于 `_id_FrameNone` 时清槽，否则本 tick 继续绘制/推进动画。
+    /// 清槽时机由爆炸动画表决定（`ObjAnim_BulletHit` 2 拍、`ObjAnim_MissileExplode` 7 拍），
+    /// 不是固定 tick 数。
     pub(crate) fn update_exploding(&mut self) {
         if self.state != ProjectileState::Exploding {
             return;
         }
-        if self.exploding_ticks > 1 {
-            self.exploding_ticks -= 1;
-        } else {
+        if self.anim_frame == FRAME_NONE {
             self.clear();
         }
     }

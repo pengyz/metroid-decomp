@@ -238,6 +238,10 @@ impl WeaponSystem {
         projectile.anim_frame = 255;
         // 旧 `FireSamusProjectileForwards/Upwards` 初始化后都 `lda #$01; sta Objects.0.onScreen,y`。
         projectile.on_screen = true;
+        // 旧 `InitBullet 07:D2EB`：radiusY=radiusX=2（生成 tick 的碰撞用 2/2；下一 tick
+        // `ObjDrawFrame` 才按帧流改写，如导弹首帧 4/8）。
+        projectile.radius_y = 2;
+        projectile.radius_x = 2;
         projectile.state = ProjectileState::NormalBeam;
         projectile.facing = request.facing;
         projectile.upward = matches!(request.direction, FireDirection::Upwards);
@@ -370,6 +374,8 @@ impl WeaponSystem {
         // 已经跑完，故生成 tick 不画（旧 07:CB29 调用序）。
         projectile.anim_frame = 255;
         projectile.on_screen = true;
+        projectile.radius_y = 2;
+        projectile.radius_x = 2;
         projectile.state = ProjectileState::BombPlaced;
         projectile.position = Position {
             x: request.origin.x,
@@ -441,7 +447,9 @@ impl WeaponSystem {
         if projectile.state != ProjectileState::Empty {
             // 旧 `ObjDrawFrame 07:DE4A`：`animFrame == FrameNone` 走 `ClearObjectCntrl`，不更新
             // `onScreen`；其余从帧流第 3 字节取 `radiusX` 后 `IsObjectVisible 07:DFDF`。
-            if let Some(radius_x) = assets::obj_frame_radius_x(projectile.anim_frame) {
+            if let Some((radius_y, radius_x)) = assets::obj_frame_radii(projectile.anim_frame) {
+                projectile.radius_y = radius_y;
+                projectile.radius_x = radius_x;
                 projectile.on_screen = is_object_visible(
                     (projectile.position.x & 255) as u8,
                     (projectile.position.y & 255) as u8,
@@ -1836,8 +1844,12 @@ mod tests {
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         assert_eq!(weapons.projectiles[0].position, Position { x: 140, y: 170 });
-        weapons.update_projectiles(&layout);
-        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        // 导弹爆炸动画为 `ObjAnim_MissileExplode`（9 帧表：0x67×3, 0x68×2, 0x69,
+        // FrameNone, FrameEnd）→ 命中当 tick 进入后还显示 6 拍，到 FrameNone 的下一拍清槽。
+        for _ in 0..6 {
+            weapons.update_projectiles(&layout);
+            assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        }
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
     }
