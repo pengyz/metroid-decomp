@@ -240,3 +240,69 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   下降图 0/1、status2 对已抬起像写 2/3，`update_raise` 升到位时先重画下降图再画
   抬起图；`sim.rs` 相位⑥ 传入 `&mut self.room` 与 `world.area`。测试 +3 项
   （lowered/raised/raise 完成写瓦），room43 960..1080 frame_compare 复测 pass。
+
+## 已知差 7：放置后敌人槽位对拍差异（M2 暴露，Task 8 范围）
+
+> 2026-12-27，Task 3（`place-room-21-enemy-slice` 场景）与临时探针
+> `probe-r21-enemy`（`analysis/contract/probe-r21/data`，25 字段，21-slice 输入）
+> 证伪「enemy.slots 只是 1 拍相位」的旧假设：差异不是统一 1 拍相位，而是敌人
+> 出生初始化/AI/动画/洞尝试状态的多项真差异，登记 known-gap，不设 `shift`、不放宽阈值。
+
+- 场景 `place-room-21-enemy-slice`（v4，见 `cases/place-room-21-enemy-slice.txt`）
+  oracle3 vs impl7：窗口 950..1000 `frame_compare` fail(diverge)，唯一差异字段
+  `enemy.slots`（51/51 帧）；全范围 800..1250 的差异仅有：`enemy.slots`（f804 起
+  全帧，447 帧）、`enemy.explosions`（f921..949，29 帧）、`world.scroll_x`
+  （f805..931 pan 1 拍相位 + f1162 单帧）、`world.door_entry_status`/`world.scroll_direction`
+  （f931 1 帧）。玩家字段（health/position_x/y/action/facing/projectile_0..2）、
+  world.area/map/scroll_y、item.power_up_slots、enemy.projectile_slots 与全部事件
+  （game_mode_changed 1、player_damaged 3、player_shot 30）**全一致**。
+- 逐字段差异统计（`probe-r21-enemy` oracle3 vs impl5，800..1250；每项为「次数：首差帧
+  oracle/modern」）：
+  - slot4 Crawler：`anim_delay` 444 (804: 8/0)、`y` 430 (820: 41/40)、
+    `jump_displacement` 430 (820: 255/0)、`anim_frame` 412 (804: 88/0)、
+    `anim_index` 412 (804: 54/0)、`behavior` 354 (804: 26/0)、`x` 17 (805: 189/188)、
+    `reset_anim_index` 4 (804: 53/0)、`status/radius/delay` 2 (804: 2/1 等)。
+  - slot5 Crawler：`x` 280 (885: 157/156)、`anim_frame` 250 (881: 88/0)、
+    `anim_index` 250 (881: 54/0)、`anim_delay` 170 (881: 3/0)、`y` 86
+    (900: 137/136)、`jump_displacement` 86 (900: 255/0)、`reset_anim_index` 14
+    (881: 53/0)、`movement_pattern` 12 (900: 1/0)、`behavior` 6 (881: 24/0)。
+  - slot2 Rio：`anim_delay` 414 (833: 8/0)、`anim_index` 137 (833: 1/0)、
+    `anim_frame` 136 (844: 100/99)、`behavior` 4 (833: 64/0)、`radius_x/radius_y` 1
+    (833: 2/0)。
+  - slot1 PipeBug：`type` 209 (805: 7/255)、`delay` 209 (805: 0/1)、
+    `behavior` 2 (804: 64/0)、`status/health/state_timer` 1 (1013)、`x/y/page` 1
+    (805)、`anim_index/anim_delay` 1 (1014)。
+  - slot3 PipeBug：`status` 99 (805: 1/0)、`type` 99 (805: 7/255)、`delay` 99
+    (805: 8/1)、`behavior` 3 (804: 64/0)、`health/state_timer/special_attributes`
+    1 (805)、`anim_index/anim_delay` 1 (904)。
+- 根因分类（均属 Task 8 全敌人 AI / 载入窗 1 拍相位的范围，不是 placement 夹具
+  语义问题）：
+  1. 敌人出生初始化字段：Crawler/Rio 的 `anim_frame/anim_index/anim_delay/
+     behavior/movement_instruction/radius` 在放置载房的 `load_records_into_pool`
+     路径下未按原版初始化（modern 常为 0/1）；`crawler.rs` 的 resting 出口用
+     `update_enemy_anim(...,3)`，原版 area 0 该处为 8（`prg7_engine.asm:6661
+     UpdateEnemyAnim` / `:11284 InitEnRestingAnimIndex`），`Crawler` 激活时序也差
+     ~16 拍（oracle f804 已 active 2，modern f819 仍 resting 1）。
+  2. `PipeBugHole` 洞尝试生敌被拒绝时的 `type 7 / type 255` 残留语义（`003`-`004`
+     等）；本场景 21-slice 输入下 FCEUX f805-1012 status 0 且 type 7/255 交替，
+     modern 旧实现 f806 即 Resting（半径修复后已一致到 f1013 才 Resting，但槽残留
+     字段仍有差）。
+  3. 载入窗/pan 1 拍相位（已知差 1）放大到敌人槽与 `enemy.explosions`
+     （f921..949）、`world.scroll_x`（f805..931、f1162 单帧）。
+- 影响：M2 场景行为 `frame_compare` 报 fail(diverge)（仅 enemy.slots），玩家/事件
+  对拍一致；矩阵 M2/M11/P2 行如实保留该差，待 Task 8 收敛。`enemy.slots` 的完整
+  32 字段编码见 `crates/game-contract/src/observer.rs:90-120`。
+
+## 已修行为差：M2 击杀/接触（2026-12-27）
+
+- 场景 `place-room-21-enemy-slice`（v4）在页对齐+PipeBugHole 半径+雕像瓦修复后，
+  玩家字段与事件 800..1250 与 FCEUX 全一致：f921 Crawler 槽5 移除（regular beam
+  两次命中 f912/f920，is_hit=48）、f950 PipeBug 槽1 移除（f949 命中 is_hit=32）
+  与 f951 从洞 (80,200) 重生、f1161/f1239 `player_damaged`（health 544/320）。
+- regular-beam 击杀走 `EnemyCompleteDeath@SkipChunkyExplosion`（`prg7_engine.asm`
+  07:DCFC，status→5 Pickup 或直接移除），不会触发 `enemy_killed` 事件
+  （`oracle_adapter.py:399` 只认 status 3 Explode）——既有引擎/观察者语义，非 bug。
+- v3 尝试（placed (200,145) 连射 up+b）曾暴露 knockback 1-2 拍/1-2px 差（f978 起
+  position/projectile 差），原因是受击方/敌人在页 0 与页 1 交错时被命中路径不同；
+  v4 改放在同页 (200,145) 面向左连射后 player/projectile/health 全一致，无需
+  known-gap 吸收。

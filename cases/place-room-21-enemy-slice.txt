@@ -1,0 +1,15 @@
+# 分段验证 slice：provisions 放置 Samus 到 room 0x15(map 16,11) 上层地面 (200,145)，
+# 按 左 转身面向左，按住 B 连射：先击杀同页 Crawler 槽5(156,136)（hp2），
+# 再击杀横穿 y=130 的 PipeBug 槽1（hp1）→ status 5 Pickup；两级敌人均为 regular beam SkipChunky。
+name place-room-21-enemy-slice
+frames 1250
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+press 850 left
+hold 860-1120 b
+capture 900 after-kill-1
+capture 950 after-kill-2
+capture 1000 after-shots
+capture 1250 end

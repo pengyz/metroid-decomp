@@ -1399,7 +1399,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x15 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房并补第二次 ScrollDoor、805 末冻拍、806 起 +2px/帧；原版 804 SetupRoom 完成拍、805 首个完整 +2 世界 tick，且 802–804 每拍都执行 UpdateWorld），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room/room_entered/enemy.slots/mellows（$5A 链 vs modern 窗口口径暂态差、开场载房 events 既有相位差、1 拍相位差）；shot_range 960..1080 的截图对比用 tools/contract/render_compare.py（FCEUX 256x224、modern 256x240 .rgb 裁 top 8 行、54 色调色板映射；原版 IsObjectVisible 按页裁剪（Samus.hi=0 而 pan 后显示页 1 时不画 Samus）为保真行为）。",
+      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x15 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房并补第二次 ScrollDoor、805 末冻拍、806 起 +2px/帧；原版 804 SetupRoom 完成拍、805 首个完整 +2 世界 tick，且 802–804 每拍都执行 UpdateWorld），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room/room_entered/enemy.slots/mellows（$5A 链 vs modern 窗口口径暂态差、开场载房 events 既有相位差、1 拍相位差）；shot_range 960..1080 的截图对比用 tools/contract/render_compare.py（FCEUX 256x224、modern 256x240 .rgb 裁 top 8 行、54 色调色板映射；页对齐修复（fCEUX 夹具 $030C=1 与 modern place_room 均把 Samus 页对齐目标房页 = (PPUCTRL_ZP^ScrollDir)&1 = 1，同原版过门 ToggleSamusHi 语义；见 b9125fa7）后 Samus 在目标页正常绘制）。渲染已知差（render_compare.py）：shot_range 960..1080 共 121 帧全部有差（190/12083 px，约 1.6%），f960 bbox [178,140,191,157] 敌人 1-2px 相位、f967 起 HUD 能量数字 1 拍相位与 5x16 竖条，对照图 analysis/contract/render-crop21-960。",
       "observe_events": [
         "game_mode_changed",
         "player_jumped",
@@ -1580,7 +1580,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "分段验证：放置到无管道虫/无敌人的房间 43（Kraid/Ridley 雕像房），用于干净的渲染与动画基线。frame_compare 960..1080 逐帧比较 17 个观测字段，shot_range 960..1080 逐帧截图（render_compare.py）；原版 801 SamusIntro 末拍把 $0300 置 sa_Begin(0xFF)，IsSamusDead 07:CE84 跳过所有敌人/门/敌弹/炸弹接触 → 本场景曾暴露 modern Begin 态会受伤（已修）；雕像投影（帧 101/102、未抬起奇数 FrameCount 闪烁）已补，修复后 960–1080 共 121 帧逐像素一致。pan 后仍有 1 拍相位 known-gap（见 docs/findings/placement-provision-known-gaps.md 已知差 1）。",
+      "notes": "分段验证：放置到无管道虫/无敌人的房间 43（Kraid/Ridley 雕像房），用于干净的渲染与动画基线。frame_compare 960..1080 逐帧比较 17 个观测字段，shot_range 960..1080 逐帧截图（render_compare.py）；原版 801 SamusIntro 末拍把 $0300 置 sa_Begin(0xFF)，IsSamusDead 07:CE84 跳过所有敌人/门/敌弹/炸弹接触 → 本场景曾暴露 modern Begin 态会受伤（已修）；雕像投影（帧 101/102、未抬起奇数 FrameCount 闪烁）已补，页对齐+雕像实心瓦修复（b9125fa7，原版 UpdateStatueBGTiles 07:DAB0 写 RoomRAM 2x3 实心瓦 78）后 960–1080 共 121 帧中 120 帧逐像素一致，仅 f1072 16px bbox[146,16,149,20]（1 拍相位）；房间 43 无敌人无洞、Kraid/Ridley 雕像房。pan 后仍有 1 拍相位 known-gap（见 docs/findings/placement-provision-known-gaps.md 已知差 1）。",
       "observe_events": [
         "game_mode_changed",
         "player_jumped",
@@ -1650,6 +1650,98 @@
         "from_frame": 960,
         "to_frame": 1080
       }
+    },
+    {
+      "id": "place-room-21-enemy-slice",
+      "title": "分段验证：放置 Samus 到 room 21 连射击杀 Crawler/PipeBug 并接触受伤（M2）",
+      "purpose": "分段验证：覆盖矩阵 M2 敌人击杀/接触（放置后同页敌人可被 regular beam 击杀、可接触受伤）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-21-enemy-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1250
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 21
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 16
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 200
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 145
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        950,
+        1000,
+        1161,
+        1239
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1000
+      },
+      "shot_range": [
+        900,
+        1000
+      ],
+      "media": {},
+      "notes": "分段验证 M2（敌人击杀/接触）：provisions 放置 Samus 到 room 0x15（map 16,11）上层地面 (200,145)，press 850 left 面向左，hold 860-1120 b 连射（30 发）。FCEUX（oracle）实测时间线：Crawler 槽5（page1，(168,137)）hp2 被 regular beam 击 2 次（f912/f920）→ f921 status 0/type 0 移除；PipeBug 槽1（page1，横穿 y=130）hp1 被击 1 次（f949）→ f950 status 0 → f951 从洞 (80,200) 重生；随后 f1161 health 544、f1239 health 320（player_damaged 事件）。regular-beam SkipChunky 死亡不经 Explode，状态下无 enemy_killed 事件（事件口径同 s3-enemy-activate-kill 类场景）。观测：observe_fields 17 字段 + enemy.slots/enemy.explosions/enemy.projectile_slots/item.power_up_slots；observe_events = game_mode_changed/player_damaged/player_shot（f352 player_damaged health 0 为放置前 pre-start artifact，双端一致）。已知差（见 docs/findings/placement-provision-known-gaps.md 与 placement-coverage-matrix.md）：本窗口 950..1000 逐字段对拍仅 enemy.slots 全帧差（敌人 AI/动画 1-2px 级既有未收敛项，Task 8 范围）；窗口外另有 f804 起 enemy.slots 差、f805-931 pan scroll_x 1 拍相位、f921-949 enemy.explosions 差、f931 door_entry_status/scroll_direction 1 拍、f1162 scroll_x 单帧差；玩家字段（health/position/action/facing/projectile_0..2）、world 字段（除上述）、item.power_up_slots、enemy.projectile_slots 与全部事件在 800..1250 一致。不得用 shift 掩盖非统一拍相位差。shot_range 900..1000 截图（render_compare.py：FCEUX 256x224、modern 256x240 .rgb 裁 top 8 行、54 色调色板映射）供人看击杀/接触；渲染对比结果记在矩阵文档。"
     }
   ],
   "schema_version": "scenarios-v1"
