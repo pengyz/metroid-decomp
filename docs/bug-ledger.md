@@ -63,7 +63,7 @@
 - Stage 处置: **Stage A 保真不修**（D4）——代码侧注 `// BUG-002: 保留原行为`（porter
   移植 KraidLintCounter/fireball 计时路径时引用）。
 
-## BUG-089：L4 f1000/f1150 残差=渲染/采样时序类（非内容分歧）089
+## BUG-089：L4 f1000/f1150 残差=渲染/采样时序类（非内容分歧）
 
 - 现象：case-002 f1000/f1150 rust↔emu 截图差 11267/11256px（顶壁/柱纹区）。
 - 定性（终结判（2026-10-28））：Mesen2 PPU 真值逐瓦核=**CHR/名表/属性/调色板四面
@@ -74,7 +74,7 @@
   机器对拍（四面同已证内容一致）。
 - trace id：analysis/traces/case-002-door-blue-interaction_f01000_neighbor-room.ppu.hex。
 
-## BUG-090：全程无音乐/音效——shell 音频输出=v1 桩（架构缺口头（待用户裁））090
+## BUG-090：全程无音乐/音效——shell 音频输出=v1 桩（架构缺口头（待用户裁））
 
 - 现象：用户实测④全程无音乐/音效。
 - 定性（终结判（2026-10-28））：声音链全通至 **PcAudio v1 桩**——sound 域产出
@@ -91,7 +91,7 @@
   Task4 接通，本 Task8 补齐 modern 开机 `$4015=$0F/$4011=0`（旧 `prg7_engine.asm:175-177`），
   两场景 WAV 实测非零 PCM/无削波，用户试听确认音效/音乐可听、无明显卡顿或爆音（见 `docs/findings/stage6-slice6-audio.md` §7.1）。**状态：关闭（已解决；2026-12-21 用户听感确认音效/音乐可听、无明显卡顿或爆音）**；保留历史记录。默认路径仍为 legacy（modern 仅 `--headless`），阶段2整体出口仍待 T1 到结局+用户看录屏与默认路径切换，不据此宣称阶段2完成。
 
-## BUG-091：IsObjectVisible 竖滚径轴错配——radiusX 对比 ScreenY（原版怪癖，D4 保真）091
+## BUG-091：IsObjectVisible 竖滚径轴错配——radiusX 对比 ScreenY（原版怪癖，D4 保真）
 
 - 现象：竖滚房（ScrollDir&2==0 走 VertScrollCheck 07:DFF6）的敌可见性判把
   **radiusX（$09）**与 **ScreenY=y−ScrollY（$10）**做 `cmp`——敌可见 ⟺
@@ -108,7 +108,7 @@
   原版即如此）；Stage A 一致性对拍按原版语义。
 - trace id：analysis/traces/case-crawlprobe.frames.jsonl（敌槽 d5 bit1 时序面）。
 
-## BUG-092：2P 手柄 A+UP = 放弃当前进度回密码屏（无确认）092
+## BUG-092：2P 手柄 A+UP = 放弃当前进度回密码屏（无确认）
 
 - 现象: 游戏中（`MainRoutine=5 PauseMode`）按住 **2P** 手柄的 `A+UP`，游戏立刻放弃当前进度、
   切到密码输入屏（`MainRoutine 5→6 GoPassword`）。没有「确认/取消」对话框，也没有存档提示——
@@ -125,7 +125,7 @@
 - 验收禁用：lordtom 100% TAS 里 11 次 Up+A 重置（sched `joy2` 帧 22450/45740/64584/68935/77268/78025/91033/91789/97496/100475/105808）即此 quirk；无 bug 验收路线不得使用。
 - 登记: 2026-11-16 / lead（用户裁定 D4：保真保留，不修成对话框）
 
-## BUG-093：DrawRoom 跨帧停顿的落帧模型未还原——Rust 在门厅/竖井装载时少停 5–8 帧（已知偏差，D4 保留）093
+## BUG-093：DrawRoom 跨帧停顿的落帧模型未还原——Rust 在门厅/竖井装载时少停 5–8 帧（已知偏差，D4 保留）
 
 - 现象：门/竖井进入新房时，原版 ROM 的 `DrawRoom` 在 IRQ 内按预算逐帧绘制、期间主循环停顿
   （`$1A` 冻结 5–8 帧）；Rust 用 `fceux` 对拍显示该类装载的**停拍落帧**与 ROM 不同：整窗
@@ -152,7 +152,7 @@
   修复需显式 `LoadKind` 或房号特判（属 Stage B 设计），Stage A 以对拍报告引用本编号解释该窗差异。
 - 登记：2026-12-12 / #544（Human 定「已知偏差」）。
 
-## BUG-094：Tourian 房间掉落配额失败时原版 `LDD5B` 用同一随机数无界重试（Stage A 有界守卫保留）094
+## BUG-094：Tourian 房间掉落配额失败时原版 `LDD5B` 用同一随机数无界重试（Stage A 有界守卫保留）
 
 - 现象：`EnemyCompleteDeath` 的 `LDD5B` 在 `InArea == Tourian`（`$13`）时把
   `MissilePickupQtyMax/Cur`、`EnergyPickupQtyMax/Cur` 复位为 `1/0`，并用同一
@@ -173,7 +173,7 @@
   未刷新，大能量门读 stale 值。Tourian 区不存在小Boss，该组合不可达；新内核按
   `Temp00 = 0` 做确定性处理，仅在 Tourian 小Boss 组合下记录此近似。
 
-## BUG-095：原版 SamusInit 误写 PipeBugHoles.1.y 为 $FF（槽位初始化错位）095
+## BUG-095：原版 SamusInit 误写 PipeBugHoles.1.y 为 $FF（槽位初始化错位）
 
 - 现象：`SamusInit` 初始化 `PipeBugHoles` 四槽时，用 `ldx #$FF` 依次写
   `PipeBugHoles.0.status`、`PipeBugHoles.1.status`、`PipeBugHoles.1.y`、
@@ -191,7 +191,7 @@
   Stage B 若修复初始化笔误，应改为清 `.2.status`/`.3.status` 而让槽 1 y 保持 0。
 - 登记：2026-12-19 / stage3 Task9
 
-## BUG-096：NMI 覆盖 Temp00/Temp01 不恢复096
+## BUG-096：NMI 覆盖 Temp00/Temp01 不恢复
 
 - 现象: NMI 例行直接改写零页 `Temp00_Diff($00)`/`Temp01_DiffHi($01)`，被 NMI 打断的例程（如 `UpdateAttrib`）会丢掉正在用的临时值。
 - 复现: 读 `constants_ram.asm` 的 asm 自注（`:248-249`）。
@@ -200,7 +200,7 @@
 - 处理: Stage A 保真登记（D4）；Stage B 若要修，NMI 内保存/恢复 `$00/$01`。
 - 登记: 2026-12-26 / lead（bug-ledger 建全）
 
-## BUG-097：标题星光精灵图块 `$C5` 应为 `$C7`097
+## BUG-097：标题星光精灵图块 `$C5` 应为 `$C7`
 
 - 现象: Intro 星光 `IntroSprs.0.tileID` 在 `$C6`/`$C5` 之间交替（`eor #$C6~$C5`）；asm 注「应为 `$C6` 与 `$C7`」。
 - 复现: `prg0_title.asm:843-850`。
@@ -209,7 +209,7 @@
 - 处理: Stage A 保真登记（BUG-097，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-097 建全补录）
 
-## BUG-098：InitCrossMissile 表结束哨兵错与 PPUCTRL_ZP 比较098
+## BUG-098：InitCrossMissile 表结束哨兵错与 PPUCTRL_ZP 比较
 
 - 现象: 初始化十字光标精灵时 `lda InitCrossMissile0and4Tbl,x / cmp PPUCTRL_ZP / beq @endIf_A` 用来跳过 `$FF` 占位项；此处 `PPUCTRL_ZP=$90`，asm 注本应 `cmp #$FF`。结果 `$FF` 占位项不会被跳过（写入相应 IntroSprs 字段），等于 `$90` 的表项会被错误跳过。
 - 复现: `prg0_title.asm:972-1007`（表定义 `:1007-1030`）。
@@ -218,7 +218,7 @@
 - 处理: Stage A 保真登记（BUG-098，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-098 建全补录）
 
-## BUG-099：UniqueItemFound 搜索多查一项越界099
+## BUG-099：UniqueItemFound 搜索多查一项越界
 
 - 现象: 唯一道具查找循环末尾 `cpx #(ItemData@end-ItemData)/2+1.b`——多查 1 项，读过 `ItemData` 表尾 1 字节；若表外字节等于待查项值会误命中。
 - 复现: `prg0_title.asm:1582-1591`。
@@ -227,7 +227,7 @@
 - 处理: Stage A 保真（保留越界 quirk；见 `docs/spec/stage5-slice5-flow-narrative.md:185` 要求）。
 - 登记: 2026-12-26 / lead（BUG-099 建全补录）
 
-## BUG-100：Restart 回填密码把 Screw Attack 位检查写成 MaruMari100
+## BUG-100：Restart 回填密码把 Screw Attack 位检查写成 MaruMari
 
 - 现象: `Restart` 清空 `PasswordByte/UniqueItemHistory` 后按 `SamusGear` 回填位：写 Screw Attack 位时 `lda SamusGear / and #gr_MARUMARI / beq @endIf_ScrewAttack`——本应检查 Screw Attack（asm 注），却检查 MaruMari；因 MaruMari 必需，New Game Plus 下 Screw Attack 位恒写入（asm 注：导致新游戏+ 里拿不到 Screw Attack）。
 - 复现: `prg0_title.asm:3681-3695`。
@@ -236,7 +236,7 @@
 - 处理: Stage A 保真登记（新内核保留）；Stage B 改查 `gr_SCREWATTACK`。
 - 登记: 2026-12-26 / lead（BUG-100 建全补录）
 
-## BUG-101：站立态按 Select/Start 使火焰动画只播一帧101
+## BUG-101：站立态按 Select/Start 使火焰动画只播一帧
 
 - 现象: `SamusStand` 清掉 Select/Start 位后若还有按键，调 `SetSamusStand_NoFootstep`（asm 注：应改 `ClearSamusMovementX`）——把横向运动清零并播单帧动画，导致火焰动画只播一帧。
 - 复现: `prg7_engine.asm:2738-2746`。
@@ -245,7 +245,7 @@
 - 处理: Stage A 保真登记（BUG-101，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-101 建全补录）
 
-## BUG-102：球态脱球动画索引在按 Up 时错一帧102
+## BUG-102：球态脱球动画索引在按 Up 时错一帧
 
 - 现象: `SamusRoll` 脱球路径 `dec Samus.animIndex`；asm 注 "set unroll anim (BUG: this is only true if up not pressed)"——按 Up 触发脱球时 unroll 动画帧不对。
 - 复现: `prg7_engine.asm:3644-3646`。
@@ -254,7 +254,7 @@
 - 处理: Stage A 保真登记（BUG-102，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-102 建全补录）
 
-## BUG-103：Door_DeleteOffscreenEnemies 槽遍历偏移错（`#$60/#$20` 应为 `#$50/#$10`）与 PipeBugHole 槽 0 漏删103
+## BUG-103：Door_DeleteOffscreenEnemies 槽遍历偏移错（`#$60/#$20` 应为 `#$50/#$10`）与 PipeBugHole 槽 0 漏删
 
 - 现象: 门换装时清离屏敌人循环 `ldx #$60; sbc #$20; bpl` → 遍历偏移 `$60/$40/$20/$00`（访问槽 6=EnProjectiles.0 与槽 4/2/0，漏掉槽 1/3/5）；`@deleteEnemy` 读 `Ens.data05,x` 的 bit1，不可见时把 `EnsExtra.status,x` 清 0。同一例程随后 PipeBugHoles 循环 `ldx #$18; sbc #$08; bne` → 偏移 `$18/$10/$08`，**槽 0 不被访问**（`bne` 到 0 即退出），仅 `hi` 与当前名表相等才清 `status=$FF`。
 - 复现: `prg7_engine.asm:4233-4250`；legacy 已保真实现 `crates/game-core/src/world/door.rs:55-90`，测试 `crates/game-core/src/samus/handler.rs:2165`。
@@ -263,7 +263,7 @@
 - 处理: Stage A 保真；新内核 `game-sim` 当前未见同例程（fidelity 待补/核对）。
 - 登记: 2026-12-26 / lead（BUG-103 建全补录）
 
-## BUG-104：门碰撞只置低 3 位 `isHit`（不扣血/不击退）104
+## BUG-104：门碰撞只置低 3 位 `isHit`（不扣血/不击退）
 
 - 现象: `CollisionDetectionDoor_KnockSamusBackIfCollided` 落到 `SetSamusIsHitFlagsY`（应像 `KnockSamusBackIfCollided` 那样调 `SetSamusIsHitByEnemy`）；bit5 未置 ⇒ `CheckHealthStatus` 忽略该 isHit，门碰撞不造成伤害/击退。
 - 复现: `prg7_engine.asm:10483-10494`。
@@ -272,7 +272,7 @@
 - 处理: Stage A 保真登记（BUG-104，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-104 建全补录）
 
-## BUG-105：ChooseEnding 漏检 SamusAge+3105
+## BUG-105：ChooseEnding 漏检 SamusAge+3
 
 - 现象: `ChooseEnding` 判最差结局只查 `SamusAge+2` 是否非零，asm 注应同时查 `SamusAge+3`；高字节溢出到 +3 时不判最差档。
 - 复现: `prg7_engine.asm:2437-2446`。
@@ -281,7 +281,7 @@
 - 处理: Stage A 保真登记（BUG-105，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-105 建全补录）
 
-## BUG-106：IsObjectVisible 上下左右边界检查缺失 / 轴错106
+## BUG-106：IsObjectVisible 上下左右边界检查缺失 / 轴错
 
 - 现象: asm 自注：竖滚分支无顶边/底边检查、应使用 `Temp08_RadiusY`；异名表 `adc` 后缺 `bcc @visible`；横滚分支无左边/右边检查。竖滚分支拿 `radiusX` 对 `ScreenY` 已单列 BUG-091。
 - 复现: `prg7_engine.asm:6496-6605`（自注 `:6541/6542/6546/6558/6559/6582/6595`）。
@@ -290,7 +290,7 @@
 - 处理: Stage A 保真登记（新内核可见性见 `crates/game-sim/src/enemies/visibility.rs`；机理记录 `docs/findings/vertical-move-vanish.md`）。
 - 登记: 2026-12-26 / lead（BUG-106 建全补录）
 
-## BUG-107：Mother Brain 爆炸后未清 ObjAnimDelay107
+## BUG-107：Mother Brain 爆炸后未清 ObjAnimDelay
 
 - 现象: Mother Brain 爆炸计时结束 → `Samus.status=sa_Dead2`、`MotherBrainStatus=$0A`、`Palette00`；asm 注 "Bug? Doesn't set ObjAnimDelay to 0"。
 - 复现: `03:9FC0` / `:1488`（`docs/spec/tourian-endgame.md:429`）。
@@ -299,43 +299,42 @@
 - 处理: Stage A 保真登记（BUG-107，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-107 建全补录）
 
-## BUG-108：8 sprites/scanline 硬件裁剪（无排序/无抖动）108
+## BUG-108：8 sprites/scanline 硬件裁剪（无排序/无抖动）
 
 - 现象: PPU 每扫描线最多画 8 个精灵，超出由 PPU 丢弃；ROM `WriteSpriteRAM` 只顺序追加、不排序/不轮转 ⇒ 同线多精灵时闪烁/缺件。
-- 复现: `docs/spec/graphics-pipeline.md` §3.4（`:362-370`）；`hardware.asm:23`。
+- 复现: `docs/spec/graphics-pipeline.md` §3.4（`:362-370`）与 §3.3（`:355-359`，64 槽/页、OAM 顺序提交）。
 - 影响: 视觉画面（原版即如此；Rust 视觉腿必须复现同样裁剪）。
-- 证据: 同上（见 BUG-108 条目内指针）。
-- 处理: Stage A 保真（不修）。
+- 证据: `docs/spec/graphics-pipeline.md:362-370`（B/A 级：8 sprites/scanline 为 NES PPU 硬件限制；ROM 侧无排序/抖动为该节结论）。注意 `hardware.asm:23` 是 `PPUCTRL_OBJH_8`（8×8 精灵高度），不证明每线 8 精灵，勿引。
+- 处理: Stage A 保真（不修；PPU 硬件裁剪，非 ROM 代码 bug）。
 - 登记: 2026-12-26 / lead（BUG-108 建全补录）
 
-## BUG-109：门打开帧未调 DrawDoor（门精灵缺 1 帧）109
+## BUG-109：门打开帧未调 DrawDoor（门精灵缺 1 帧）
 
 - 现象: 门 HP 归零进入 opening：设 `status=3`、`DoorHitPoints=$50`、`animResetIndex` 后 `jmp DoorSubRoutine8C7E`，没有 `DrawDoor`；asm 注 "BUG! there is no call to DrawDoor, so the door isn't drawn on this frame"。
-- 复现: `areas_common.asm:1500-1513`。
+- 复现: `areas_common.asm:1500-1515`。
 - 影响: 开门瞬间一帧门精灵不刷新。
-- 证据: `refs/m1disasm/SRC/areas_common.asm:1500-1513`。
+- 证据: `refs/m1disasm/SRC/areas_common.asm:1500-1515`。
 - 处理: Stage A 保真登记（BUG-109，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-109 建全补录）
 
-## BUG-110：Kraid `@remove` 用旧 type 查表后再覆盖 type110
+## BUG-110：Kraid `@remove` 用旧 type 查表后再覆盖 type
 
 - 现象: Kraid 生成弹体时先 `jsr CommonJump_0E`（按旧 type 查 health/initDelay/forceSpeed 表）再在 `@resting` 用 `KraidProjectileType` 覆盖 type ⇒ 新槽 health/delay 取自旧 type（刚出生 type=0）。
-- 复现: `kraid.asm:143-170`（`docs/spec/boss-ai-tables.md:205-206`）。
+- 复现: `refs/m1disasm/SRC/enemies/kraid.asm:143-170`（`docs/spec/boss-ai-tables.md:205-206`）。
 - 影响: Kraid 弹体初始 health/delay。
-- 证据: 同上（见 BUG-110 条目内指针）。
+- 证据: `refs/m1disasm/SRC/enemies/kraid.asm:143-170` + `docs/spec/boss-ai-tables.md:205-206`。
 - 处理: Stage A 保真（现代按规格保留顺序）。
 - 登记: 2026-12-26 / lead（BUG-110 建全补录）
 
-## BUG-111：Brinstar bank1 Kraid X 保存 bug（不可达，仅登记）111
+## BUG-111：Brinstar bank1 Kraid X 保存 bug（不可达，仅登记）
 
-- 现象: `kraid.asm:180-202` `.if BANK != 1`——bank1 版本按下 X 时不保存，注释称 "incorrect assumption about X, leads to a crash"；Brinstar Kraid 房不可达。
-- 复现: `docs/spec/boss-ai-tables.md:207-209`、`kraid.asm:180-202`。
-- 影响: 不可达（仅登记）。
-- 证据: 同上（见 BUG-111 条目内指针）。
-- 处理: Stage A 不实现、仅登记。
+- 现象: `refs/m1disasm/SRC/enemies/kraid.asm:180-202` `.if BANK != 1`——bank1 版本按下 X 时不保存，注释称 "incorrect assumption about X, leads to a crash"；Brinstar Kraid 房不可达（B 级，spec 断言，待独立确认）。
+- 复现: `docs/spec/boss-ai-tables.md:207-209`、`refs/m1disasm/SRC/enemies/kraid.asm:180-202`。
+- 影响: 不可达（B 级，待独立确认）；仅登记。
+- 证据: `refs/m1disasm/SRC/enemies/kraid.asm:180-202` + `docs/spec/boss-ai-tables.md:207-209`。
 - 登记: 2026-12-26 / lead（BUG-111 建全补录）
 
-## BUG-112：卡门/穿屏 door glitch（100% TAS 使用；验收禁用）112
+## BUG-112：卡门/穿屏 door glitch（100% TAS 使用；验收禁用）
 
 - 现象: 门关闭时把 Samus 夹在门里/贴在门上，形成 offscreen 与异常滚动，作者用来抄近路（Norfair 两处 door-glitch；长 door glitch 中卡入右侧关闭门 f36391；offscreen 左边界绕回命中右侧门触发器等）。
 - 复现: TASVideos 2305S 作者说明；`movies/lordtom-metroid-100p.fm2`/`.inputlog` 对应帧（f36391 等）。
@@ -344,25 +343,25 @@
 - 处理: Stage A 保真（不修）；验收路线禁用；机制待 asm 考证。
 - 登记: 2026-12-26 / lead（BUG-112 建全补录）
 
-## BUG-113：morph-jump 穿单层墙/地板（100% TAS 使用；验收禁用）113
+## BUG-113：morph-jump 穿单层墙/地板（100% TAS 使用；验收禁用）
 
 - 现象: 球态跳可穿过单层厚墙/地板（作者："any single-thickness wall can be morph-jumped, used repeatedly"）；结尾 MotherBrain 房从天花板穿出到下方岩浆。
 - 复现: TASVideos 2305S；影片多处帧。
 - 影响: 验收禁用（BUG-113）。
-- 证据（B 级）: 同上。
-- 处理: Stage A 保真；验收路线禁用。
+- 证据（B 级）: TASVideos 2305S（https://tasvideos.org/2305S）；影片多处帧（机制待 asm 考证）。
+- 处理: Stage A 保真（不修）；验收路线禁用；机制待 asm 考证。
 - 登记: 2026-12-26 / lead（BUG-113 建全补录）
 
-## BUG-114：离屏未初始化 crawler 冻结 → 变成可射击的 diving creature（100% TAS 使用；验收禁用）114
+## BUG-114：离屏未初始化 crawler 冻结 → 变成可射击的 diving creature（100% TAS 使用；验收禁用）
 
 - 现象: 在敌人离屏且未初始化时冻结，会显示成更高、可射击的 diving 生物（作者多处使用，含 Brinstar 最后 E-Tank 高度辅助）。
 - 复现: TASVideos 2305S。
 - 影响: 验收禁用（BUG-114）。
-- 证据（B 级）: 同上。
-- 处理: Stage A 保真；验收路线禁用。
+- 证据（B 级）: TASVideos 2305S（https://tasvideos.org/2305S）；影片帧（机制待 asm 考证）。
+- 处理: Stage A 保真（不修）；验收路线禁用；机制待 asm 考证。
 - 登记: 2026-12-26 / lead（BUG-114 建全补录）
 
-## BUG-115：球态空中弹跳（f57745，100% TAS 使用；验收禁用）115
+## BUG-115：球态空中弹跳（f57745，100% TAS 使用；验收禁用）
 
 - 现象: 球态下落中在特定帧按 Up+Right，Samus 在空中弹一下（作者：未知原因）。
 - 复现: `movies/lordtom-metroid-100p.fm2` f57745。

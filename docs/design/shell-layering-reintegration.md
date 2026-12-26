@@ -2,6 +2,8 @@
 
 > 状态：方案 v4（2026-12-22，用户 m52972/m53212/m53637 裁定；按 `v-shell-layering` 多轮独立对抗复核 blocked 修订）。
 > 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。
+
+> 【2026-12-26 更正：用户 m11771 裁定 A】引擎按 D4 保真；Task7 的验收通关改走无 bug 路线，不得使用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch（卡门/穿墙/离屏冻结/空中弹跳/2P A+UP 重置等）；100% Lord Tom TAS 仅作内部对拍/机制验证输入，不作验收输入基准。
 > 上位：[modern-rewrite-charter.md](modern-rewrite-charter.md)（架构目标）、
 > [modern-rewrite-development-plan.md](modern-rewrite-development-plan.md)（阶段 0–4）。
 > 相关：[legacy-retirement-ledger.md](legacy-retirement-ledger.md)（旧核心退役）、
@@ -186,7 +188,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   any% `t1-any-6725m` 仍不到结局（f28690 无 ending_reached），保留为非通关 fixture。**阶段 2 出口文书修订已完成用户授权**：
   用户 m52972/m53212/m53637 已裁定将“any% 到结局+默认 game-shell-pc”替换为“100% TAS 到结局+
   用户看录屏+默认 game-pc”；宪章/开发计划/计划/账本已按此同步，Task 6 记录授权号与证据。
-- 验证通过判据（先于删除）：100% TAS 新内核通关 + ending/事件读数与 FCEUX 对照通过 + 用户看录屏
+- 验证通过判据（先于删除）：无 bug 路线新内核通关（2026-12-26 用户 m11771 裁定 A；100% TAS 仅内部对拍，不得用 BUG-092/112–115） + ending/事件读数与 FCEUX 对照通过 + 用户看录屏
   （用户已同意提交 Task8 音频，但录屏需另录/展示） + 35 T2 全部 pass/既有偏差登记 + 全量
   `cargo test --workspace --locked`、`run.py check`、`pytest`、`gates check` 通过；新 crate 依赖/边界
   门禁通过；不满足则停。
@@ -216,8 +218,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
 - 根 `default-members`：Task 4 指向 `crates/game-oracle`（包内 `default-run="game-shell-pc"`），Task 5 不切，Task 7b（验证通过后）切 `crates/game-pc`，Task 8 只删 oracle members。所有脚本调用从 `-p game-shell-pc` legacy 改为 `-p game-oracle --bin game-shell-pc`（Task 4 Files 含 `tools/playable_door_smoke.sh`、`tools/door_entry_repro.sh` 等）。
 - `game-platform/src/apu.rs` 的 `pub mod apu`、shell 的 `tone_write_register`/`PcAudio`/`apu_dump`
   按 §2.5/§2.6 迁移。
-- 本轮 `wp6` 已完成阶段 6 切片（S6 出口 pass），阶段 2 整体出口未达成；本方案完成后按新
-  100% TAS 证据更新阶段 2 出口判定。
+- 本轮 `wp6` 已完成阶段 6 切片（S6 出口 pass），阶段 2 整体出口未达成；本方案完成后按无 bug 路线通关证据更新阶段 2 出口判定（2026-12-26 更正；100% TAS 仅内部对拍）。
 
 ### 2.10 完备性检查表（v4 更新）
 

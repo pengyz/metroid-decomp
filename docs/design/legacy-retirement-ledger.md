@@ -182,3 +182,5 @@
 | 当前仍保留/未退役 | `crates/game-core/**`、`crates/game-leaf/**`、整个 `crates/game-oracle` 包（及其旧 CLI/参数/差分宿主）仍在；`game-shell-pc` 的 legacy 路径与旧核心默认回退保留至 Task8；`tools/` 历史 findings 中的旧 `game-shell-pc` 命令为历史证据不改写；首次运行默认入口仍 legacy（Task7b 后才切 `game-pc`）。 |
 
 阶段 2 出口仍未达成：仍需 Task7 100% Lord Tom TAS 到结局+用户看录屏、Task7b 默认切换与 `v-shell-exit` 独立复核，Task8 才可执行旧核心退役。
+
+> 【2026-12-26 更正：用户 m11771 裁定 A】Task7 验收通关改走无 bug 路线；100% Lord Tom TAS 仅作内部对拍/机制验证输入（不得用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch）。

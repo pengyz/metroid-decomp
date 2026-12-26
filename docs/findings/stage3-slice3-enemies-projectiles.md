@@ -14,7 +14,7 @@ S3 实现（EnemyPool/AI 家族/敌弹/Skree/Mellow/爆炸/碰撞/React/死亡/P
 | `s3-enemy-touch-damage` | 沿用 `s2-s2-door` 输入进入 room24 碰撞 Crawler；检查点 `1200,1300,1400,1500,1600,1700,1718,1719,1750,1768,1769,1800,1900` | **fail (diverge)**，首分歧状态字段 `enemy.slots` f1400 | 事件/health 在检查点一致：f352 `player_damaged{0}`（初始化）、f1719 `{544}`、f1769 `{320}`；无 Pickup/奖励。f1400 起 `enemy.slots` 值不同（槽0 位置/`data05`/anim_index、槽2 状态/anim_frame/anim_index/anim_reset/`data05`、槽3 anim_delay 等），f1750 玩家 x 差 1、f1800 `player.action` standing vs running（f1900 一致）。分析：f1324 门装载窗冻结起始比实现早 1 tick，使 `enemy_frame_count` 奇偶翻转，进而改变 `data05` bit6 half-rate 与 1px gate 相位；属「载入窗逐帧冻结」已冻结投入的硬件时序偏差。 |
 | `s3-skree-mellow` | 开场后右行至 room20 Skree；检查点 `1000,1005,1006,1040,1080,1086,1088,1089,1090,1100` | **pass (match)** | f1006 首次接触伤（health 768→544）、槽2 于 f818 Resting、f958 Active，f1080 爆体移除（2→0）并生成 4 发 Skree 弹 `die_delay=9`、f1086 弹命中（544→368）、f1088 `die_delay=1`、f1089/1090 `die_delay=0`；Mellow 池未触发（见缺口）。 |
 
-**验收口径**：按 `docs/spec/acceptance-paradigm.md`（用户 2026-12 裁定），逐帧强一致（含载入窗 hard 拟合、A 卡周期调度）不再作为验收标准；验收以可通关 TAS any% 6725M + 人看录屏无异常为准，L4 像素降为 smoke-only，sem 状态对拍为 Tier1 调试仪器。因此本文件把 death-drop / touch 的已知时序分歧显式登记为「已观测、已定位到冻结范围」的偏离，不用来宣称 4/4 pass，也不用修改阈值掩盖。
+**验收口径**：按 `docs/spec/acceptance-paradigm.md`（用户 2026-12 裁定），逐帧强一致（含载入窗 hard 拟合、A 卡周期调度）不再作为验收标准；验收以可通关无 bug 路线 + 人看录屏无异常为准（2026-12-26 更正：any% 6725M 与 100% TAS 均降级为内部对拍/机制验证输入，见用户 m11771 裁定与 `docs/bug-ledger.md`「验收禁用技巧索引」），L4 像素降为 smoke-only，sem 状态对拍为 Tier1 调试仪器。因此本文件把 death-drop / touch 的已知时序分歧显式登记为「已观测、已定位到冻结范围」的偏离，不用来宣称 4/4 pass，也不用修改阈值掩盖。
 
 ## 已修复的真实逻辑缺陷
 
