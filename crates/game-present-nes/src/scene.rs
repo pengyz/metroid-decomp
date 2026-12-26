@@ -9,7 +9,8 @@ use game_data::assets::{
 };
 use game_present::{
     DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
-    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, TileGrid, TileRef,
+    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid,
+    TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -812,6 +813,57 @@ fn elevator_sprites(
         .collect()
 }
 
+/// 雕像精灵（旧 `UpdateAllStatues 07:D9D4` → `UpdateStatue 07:DA1A` →
+/// `ObjDrawFrame 07:DE4A`；OAM 写入序在 `UpdateElevator` 之后、敌人爆炸之前）。
+///
+/// `UpdateStatue` 用 `StatueAnimFrameTable 07:DA3B` 选帧（Kraid=101/Ridley=102），
+/// 并按 `KraidStatueStatus`/`RidleyStatueStatus` 决定闪烁：状态 0 或 bit7 置位
+/// （已抬起）时总显示；否则只在奇数 `FrameCount` 帧显示（`lda FrameCount; lsr;
+/// bcc RTS_X127`）。绘制发生在 `UpdateSamus` 之后，屏幕坐标/可见性用当前滚动。
+fn statue_sprites(
+    statues: &[StatueView],
+    view: &SceneView,
+    fine_x: i32,
+    fine_y: i32,
+) -> Vec<Sprite> {
+    let display_page = view.display_page & 1;
+    let mut out = Vec::new();
+    for statue in statues {
+        if statue.status != 0 && statue.status & 0x80 == 0 && view.draw_frame_count & 1 == 0 {
+            continue;
+        }
+        let Some(radius_x) = frame_radius_x(usize::from(statue.frame_id)) else {
+            continue;
+        };
+        if !visible_at(
+            statue.x,
+            statue.y,
+            radius_x,
+            statue.name_table_page,
+            view.scroll_x,
+            view.scroll_y,
+            display_page,
+            view.horizontal,
+        ) {
+            continue;
+        }
+        let sy = enemy_screen_y(
+            statue.y,
+            view.scroll_y,
+            view.horizontal,
+            statue.name_table_page,
+            display_page,
+        );
+        let sx = statue.x.wrapping_sub(view.scroll_x);
+        for mut sprite in frame_sprites(usize::from(statue.frame_id), sx, sy) {
+            sprite.x += fine_x;
+            sprite.y += fine_y;
+            out.push(sprite);
+        }
+    }
+    out
+}
+
 /// NES 后端投影：持有房间调色板状态与标题/菜单素材缓存。
 pub struct NesSceneProjection {
     palette: Option<RoomPalette>,
@@ -893,9 +945,10 @@ impl NesSceneProjection {
             // OAM 写入顺序 = 旧 `UpdateWorld 07:CB29` 调用序（低编号在前、优先显示，
             // 故 `present.rs` 的 claimed 掩码按 `scene.sprites` 顺序裁决覆盖）：
             // UpdateAllEnemies 07:F345 → UpdateSamusProjectiles 07:D4BF → UpdateSamus 07:CC0D
-            // →（AreaRoutine/Statues/EnemyExplosions/Mellows：当前未投影）
-            // → UpdateElevator 07:D7B3 → UpdateAllEnProjectiles 07:F93B（Skree 未投影）
-            // → UpdateAllDoors → DisplayHUD 07:E0C1 → UpdateAllPowerUps 07:DB37。
+            // →（AreaRoutine/Mellows：当前未投影）→ UpdateElevator 07:D7B3
+            // → UpdateAllStatues 07:D9D4 → UpdateAllEnemyExplosions 07:FA9D
+            // → UpdateAllEnProjectiles 07:F93B（Skree 已投影）→ UpdateAllDoors
+            // → DisplayHUD 07:E0C1 → UpdateAllPowerUps 07:DB37。
             // 普通敌人与敌弹各自由 `view.rs` 按槽 5→0 投影。
             sprites.extend(enemy_sprites(
                 &view.enemies,
@@ -957,6 +1010,7 @@ impl NesSceneProjection {
                 fine_x,
                 fine_y,
             ));
+            sprites.extend(statue_sprites(&view.statues, view, fine_x, fine_y));
             sprites.extend(enemy_explosion_sprites(
                 &view.enemy_explosions,
                 view,
@@ -1486,6 +1540,69 @@ mod tests {
         };
         let (scene, _, _) = projection.project(&ScreenView::Game(same_page));
         assert!(!scene.sprites.is_empty());
+    }
+    #[test]
+    fn statue_sprites_follow_blink_parity_and_page_visibility() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let statue = StatueView {
+            x: 136,
+            y: 96,
+            name_table_page: 0,
+            status: 0,
+            frame_id: 101,
+        };
+        let base = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            draw_frame_count: 1,
+            // 场景对象绘制块按原版序挂在玩家存在时；用 hidden 玩家避免 Samus 精灵干扰断言
+            player: Some(PlayerView {
+                hidden: true,
+                ..PlayerView::default()
+            }),
+            statues: vec![statue],
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(base.clone()));
+        assert!(!scene.sprites.is_empty());
+        // 未抬起（status 非 0 且 bit7 未置位）时只在奇数 FrameCount 帧显示
+        let blinking = SceneView {
+            statues: vec![StatueView {
+                status: 1,
+                ..base.statues[0]
+            }],
+            draw_frame_count: 2,
+            ..base.clone()
+        };
+        let (scene, _, _) = projection.project(&ScreenView::Game(blinking));
+        assert!(scene.sprites.is_empty());
+        // 已抬起（bit7 置位）即使偶数帧也显示
+        let raised = SceneView {
+            statues: vec![StatueView {
+                status: 0x80,
+                ..base.statues[0]
+            }],
+            draw_frame_count: 2,
+            ..base.clone()
+        };
+        let (scene, _, _) = projection.project(&ScreenView::Game(raised));
+        assert!(!scene.sprites.is_empty());
+        // 名表页与显示页不同 → IsObjectVisible 跨页裁剪不绘制
+        let other_page = SceneView {
+            statues: vec![StatueView {
+                name_table_page: 1,
+                ..base.statues[0]
+            }],
+            ..base.clone()
+        };
+        let (scene, _, _) = projection.project(&ScreenView::Game(other_page));
+        assert!(scene.sprites.is_empty());
     }
     #[test]
     fn enemy_explosion_sprites_use_frame_radius_and_palette_zero() {

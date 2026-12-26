@@ -1,0 +1,14 @@
+# 分段验证 slice：provisions 放置 Samus 到 room 0x2B(map 4,2) 无敌人房间并做移动/跳跃/射击样本
+name place-room-43-slice
+frames 1250
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+hold 960-1000 right
+capture 1000 after-right
+press 1010 a
+capture 1020 jump-1
+capture 1040 jump-2
+press 1060 b
+capture 1070 shoot

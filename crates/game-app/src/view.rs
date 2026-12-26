@@ -1,10 +1,10 @@
 //! 仿真态 → 中立展示输入：应用层只采样语义状态，不接触具体后端类型。
 
-use game_domain::{Facing, Mode, PlayerAction, RoomLayout};
+use game_domain::{Facing, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_present::{
     DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
     MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView,
-    ScreenKind, ScreenView, SkreeProjectileView, Sprite, TitleView,
+    ScreenKind, ScreenView, SkreeProjectileView, Sprite, StatueView, TitleView,
 };
 use game_sim::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_sim::flow::TitlePhase;
@@ -159,6 +159,24 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
             })
         })
         .collect();
+    // 雕像（旧 `UpdateAllStatues 07:D9D4` → `UpdateStatue 07:DA1A`）：`Statue.hi`
+    // 由 `LoadStatues 07:EC2F` 的 `GetNameTableAtScrollDir` 决定；`UpdateStatue` 的
+    // 闪烁判定读 `KraidStatueStatus`/`RidleyStatueStatus`（= `progress.status(kind)`）。
+    let statues: Vec<StatueView> = sim
+        .statues()
+        .slots()
+        .iter()
+        .map(|slot| StatueView {
+            x: slot.x,
+            y: slot.y,
+            name_table_page: sim.statues().hi(),
+            status: sim.progress().status(slot.kind),
+            frame_id: match slot.kind {
+                StatueKind::Kraid => 101,
+                StatueKind::Ridley => 102,
+            },
+        })
+        .collect();
     let hud_sprites = if sim.player().is_some() {
         game_sim::hud::project_hud(&sim.hud())
             .sprites
@@ -200,6 +218,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         items,
         doors,
         elevator,
+        statues,
         frame_count: sim.tick_count(),
         // OAM 阴影绘制拍的 NES FrameCount（冻结期保持，供 item 调色板/闪烁消费）。
         draw_frame_count: sim.drawn_frame_count(),

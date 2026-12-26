@@ -126,7 +126,11 @@ pub fn resolve_collisions(
     let samus = samus_slot(ctx);
     let area_damage = assets::area_header(area).enemy_damage;
     let frame_invincible = player.invulnerable_frames != 0;
-    let frame_dead = player.action.is_dead_like();
+    // 旧 `IsSamusDead 07:CE84`：Z 置位 = `status` 为 `sa_Dead`/`sa_Dead2`/`sa_Begin(0xFF)`。
+    // 现代 `Begin` 初态由 `Player::physics_active == false` 表示（`new_ready`/`reset_to_new_life`）。
+    // 原版在该态跳过 mellow/门/敌人/敌弹/炸弹与 Samus 的接触检测（例如开场未操作前不会被
+    // 尚未离开的旧房残留敌人伤到）。
+    let frame_dead = player.action.is_dead_like() || !player.is_ready();
     let screw_active = player.screw_attack_active();
     let player_radius_y = player.collision_half_height();
     let mut pending = PendingSamusHit::default();
@@ -456,8 +460,15 @@ mod tests {
             .expect("area needs a damageable non-metroid enemy type")
     }
 
-    fn screw_player() -> Player {
+    /// 已激活物理的玩家（原版非 `sa_Begin` 态，接触检测参与）。
+    fn active_player() -> Player {
         let mut player = Player::new_ready();
+        player.force_physics_active_for_test();
+        player
+    }
+
+    fn screw_player() -> Player {
+        let mut player = active_player();
         player.action = PlayerAction::Running;
         player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
         player.force_anim_state_for_test(14, 15);
@@ -474,7 +485,7 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.enemies[0] = enemy(124, 176, 2, ty);
         let mut weapons = WeaponSystem::new();
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -502,6 +513,36 @@ mod tests {
                 health: game_domain::Health { energy: 220 }
             }]
         );
+    }
+
+    #[test]
+    fn begin_state_player_is_skipped_by_enemy_contact_like_is_samus_dead() {
+        // 旧 `IsSamusDead 07:CE84`：`status == sa_Begin(0xFF)` 时 Z 置位，敌人↔Samus
+        // 接触检测被跳过（现代 Begin 初态 = `physics_active == false`）。
+        let _ = assets::ensure_ready();
+        let layout = layout();
+        let mut rng = RngState::new();
+        let ctx = context(&layout, &mut rng, 128, 176);
+        let ty = damaging_enemy_type(0);
+        let mut pool = EnemyPool::new();
+        pool.enemies[0] = enemy(124, 176, 2, ty);
+        let mut weapons = WeaponSystem::new();
+        let mut player = Player::new_ready();
+        assert!(!player.is_ready());
+        player.position = Position { x: 128, y: 176 };
+        let mut events = Vec::new();
+        resolve_collisions(
+            &ctx,
+            &mut pool,
+            &mut weapons,
+            &doors(),
+            &mut player,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(pool.enemies[0].is_hit, 0);
+        assert_eq!(player.health.energy, 300);
+        assert!(events.is_empty());
     }
 
     #[test]
@@ -545,7 +586,7 @@ mod tests {
         let mut weapons = WeaponSystem::new();
         weapons.projectiles[0].state = ProjectileState::NormalBeam;
         weapons.projectiles[0].position = Position { x: 128, y: 176 };
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 20, y: 20 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -577,7 +618,7 @@ mod tests {
         proj.radius_y = 2;
         pool.enemy_projectiles[0] = proj;
         let mut weapons = WeaponSystem::new();
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -614,7 +655,7 @@ mod tests {
         pool.mellows[2].y = 176;
         pool.mellows[2].is_hit = 0;
         let mut weapons = WeaponSystem::new();
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -642,7 +683,7 @@ mod tests {
         let mut weapons2 = WeaponSystem::new();
         weapons2.projectiles[0].state = ProjectileState::WaveBeam;
         weapons2.projectiles[0].position = Position { x: 128, y: 176 };
-        let mut player2 = Player::new_ready();
+        let mut player2 = active_player();
         player2.position = Position { x: 20, y: 20 };
         let mut events2 = Vec::new();
         resolve_collisions(
@@ -670,7 +711,7 @@ mod tests {
         let mut weapons = WeaponSystem::new();
         weapons.projectiles[0].state = ProjectileState::BombExplode;
         weapons.projectiles[0].position = Position { x: 128, y: 176 };
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -702,7 +743,7 @@ mod tests {
             pool.enemy_projectiles[proj_id] = proj;
         }
         let mut weapons = WeaponSystem::new();
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -742,7 +783,7 @@ mod tests {
         let mut weapons = WeaponSystem::new();
         weapons.projectiles[0].state = ProjectileState::BombExplode;
         weapons.projectiles[0].position = Position { x: 128, y: 176 };
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 128, y: 176 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -807,7 +848,7 @@ mod tests {
         let mut weapons = WeaponSystem::new();
         weapons.projectiles[0].state = ProjectileState::NormalBeam;
         weapons.projectiles[0].position = Position { x: 128, y: 176 };
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 20, y: 20 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -843,7 +884,7 @@ mod tests {
         doors.doors_mut()[0].phase = 2;
         let mut pool = EnemyPool::new();
         let mut weapons = WeaponSystem::new();
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         player.position = Position { x: 16, y: 104 };
         let mut events = Vec::new();
         resolve_collisions(
@@ -871,7 +912,7 @@ mod tests {
         let mut pool = EnemyPool::new();
         pool.enemies[0] = enemy(124, 176, STATUS_EXPLODE, ty);
         pool.enemies[0].weapon_action = 0;
-        let mut player = Player::new_ready();
+        let mut player = active_player();
         explode_enemy(&mut pool, 0, &ctx, &mut player, 0).unwrap();
     }
 }

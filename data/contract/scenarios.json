@@ -1469,6 +1469,94 @@
         "from_frame": 960,
         "to_frame": 1080
       }
+    },
+    {
+      "checkpoints": [
+        800,
+        950,
+        1000,
+        1020,
+        1040,
+        1070
+      ],
+      "id": "place-room-43-slice",
+      "input": {
+        "end_frame": 1250,
+        "file": "cases/place-room-43-slice.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "分段验证最小竖切：provisions 放置组（room/map/player/direction）按原版夹具注入状态（写 $005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，目标房 room 0x2B 装进另一页，pan 结束 ScrollDir 翻 Up；direction 在 +140 帧写回）。帧对拍：frame_compare 960..1080 逐帧比较 observe_fields（全部 17 字段），shot_range 960..1080 逐帧截图供人看（对齐见 docs/findings/placement-provision-known-gaps.md）。已知差：pan 启动/载房后仍有 1 拍相位（modern 802 ScrollDoor 起 pan、804 载房、806 首个世界 tick；原版 804 载房+世界 tick、806 后 2px/帧），该相位差不由 shift 吸收（不默认放宽）；pan 后 entry=5 残留两端一致（过门场景须显式写 $0056=0）；不观测 world.room 与 room_entered（$5A 链 vs modern 窗口口径暂态差 + 开场载房 events 既有相位差）；FCEUX 256x224 vs modern 256x240 .rgb：原版 IsObjectVisible 按页裁剪（Samus.hi=0 而 pan 后显示页 1 时不画 Samus）为保真行为，摘要截图仅人看。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 43
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 4
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 92
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 33
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "purpose": "分段验证：放置到无管道虫/无敌人的房间，检查是否仍出现砖块里敌人类异常",
+      "tier": "T2",
+      "title": "分段验证：放置 Samus 到 room 43（无敌人）并移动/跳跃/射击",
+      "tolerance_ids": [],
+      "shot_range": [
+        960,
+        1080
+      ],
+      "frame_compare": {
+        "from_frame": 960,
+        "to_frame": 1080
+      }
     }
   ],
   "schema_version": "scenarios-v1"

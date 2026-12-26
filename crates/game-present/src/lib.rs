@@ -120,6 +120,21 @@ pub struct ElevatorView {
     pub anim_frame: u8,
 }
 
+/// 雕像精灵投影输入（旧 `UpdateAllStatues 07:D9D4` → `UpdateStatue 07:DA1A` →
+/// `ObjDrawFrame 07:DE4A`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StatueView {
+    pub x: u8,
+    pub y: u8,
+    /// 名表页（旧 `Statue.hi`，`LoadStatues 07:EC2F` 经 `GetNameTableAtScrollDir`）。
+    pub name_table_page: u8,
+    /// 旧 `KraidStatueStatus`/`RidleyStatueStatus`：0 或 bit7 置位时总显示，
+    /// 其余（闪烁态）只在奇数 `FrameCount` 帧显示。
+    pub status: u8,
+    /// 旧 `StatueAnimFrameTable 07:DA3B` 帧号（101=Kraid / 102=Ridley）。
+    pub frame_id: u8,
+}
+
 /// 画面类别（由应用层按仿真模式/相位判定）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScreenKind {
@@ -227,6 +242,8 @@ pub struct SceneView {
     pub items: Vec<ItemView>,
     pub doors: Vec<DoorView>,
     pub elevator: Option<ElevatorView>,
+    /// 雕像（旧 `UpdateAllStatues 07:D9D4`；OAM 序在电梯之后、敌人爆炸之前）。
+    pub statues: Vec<StatueView>,
     pub frame_count: u32,
     /// 最近一次 `UpdateWorld` 绘制 OAM 时记录的 NES `FrameCount`（$2D）快照
     /// （`inc FrameCount` 发生在迭代末尾，绘制用的是递增前的值；WaitTimer/暂停/

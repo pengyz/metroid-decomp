@@ -1,11 +1,13 @@
 # 分段验证放置 provision（room/map/player）——口径与已知差
 
 > 状态：2026-12-26。对应提交 `7d538f97 feat(contract): 分段验证放置机制` +
-> `64fa0011 docs(contract): 放置 provision 已知差登记与校验` + 场景
-> `place-room-21-slice`。本文件登记夹具放置语义的**已知差**，不是验收通过
+> `64fa0011 docs(contract): 放置 provision 已知差登记与校验` + `bd75a1bd`
+> （frame_compare/shot_range/render_compare）+ 场景
+> `place-room-21-slice` / `place-room-43-slice`。本文件登记夹具放置语义的**已知差**，不是验收通过
 > 证据；verifier-3 对 7d538f97 的 P1 意见由本文件口径收缩处理（对 64fa0011 判
 > pass-with-known-gap），2026-12-26 后续修复 pan 启动/载房时序后原“3–4 拍”差已
-> 收窄为 1 拍相位（见已知差 1）。
+> 收窄为 1 拍相位（见已知差 1）。`place-room-43-slice`（无敌人/无洞的房间 43）
+> 用于渲染逐帧对拍的干净基线：修雕像投影后 960–1080 共 121 帧逐像素一致（见已知差 5）。
 
 ## 机制（两端同一套）
 
@@ -94,9 +96,16 @@ areas_common.asm:1317-1340` 要求 `entry=0`；modern `door.rs:604-608` 同义�
 FCEUX `gui.savescreenshotas` 输出 256×224：实测 800 帧无 HUD/Samus，1000/1070
 有 HUD 与敌人、无 Samus（modern 现无 Samus，与原版一致）；modern
 `--contract-shots` 输出 256×240 `.rgb`（原始 RGB）。两侧调色板/裁切不同，像素
-对比须经 `tools/contract/render_compare.py`（裁 top 8 行、`PALETTE_MAP` 12 色
-映射、逐像素相等 diff）；对照图在
+对比须经 `tools/contract/render_compare.py`（裁 top 8 行、`PALETTE_MAP` 按
+FCEUX 默认 `FCEUX.pal` 与 `NES_PALETTE` 逐索引配对共 54 个去重颜色、逐像素相等
+diff）；对照图在
 `analysis/contract/place-room-21-slice/shots/compare/`（analysis 不入库，可再生）。
+
+房间 43（`place-room-43-slice`）的 615px 差异是**modern 缺雕像投影**（原版
+`UpdateAllStatues 07:D9D4 → UpdateStatue 07:DA1A → ObjDrawFrame`：Kraid/Ridley
+帧 101/102、`Statue.hi` 由 `GetNameTableAtScrollDir` 决定、未抬起时奇数
+`FrameCount` 才画）；已补 `StatueView` + `statue_sprites` 后该房 960–1080 逐帧
+121/121 像素一致。
 
 ## 已知差 4：direction 语义与跨区
 
@@ -121,3 +130,18 @@ placement 组的 `direction` 只用于 `frame+140` 写回横向方向（pan 起�
 - 同一窗口 960–1080 的 **行为帧对拍**（`frame_compare`，17 个观测字段）全 match：
   `flow.mode`、`player.health/position_x/position_y/action/facing/projectile_0..2`、
   `world.area/scroll_x/scroll_y/scroll_direction/map_x/map_y/door_entry_status/door_scroll_status`。
+- **房间 43 对照（无敌人无洞）**：960–1080 共 121 帧逐像素一致（`place-room-43-slice`）；
+  修复前的 615px/帧差异（bbox 约 [96,32,146,103]）不是 Samus，而是 modern 缺
+  Kraid/Ridley 雕像投影；补齐 `UpdateAllStatues 07:D9D4 → UpdateStatue 07:DA1A`
+  后消除。
+
+## 已修行为差：Begin 态敌人接触（IsSamusDead 语义）
+
+逐帧对拍 `place-room-43-slice` 时发现：夹具写 `$030E/$030D/$030C=0` 后 801
+`SamusIntro` 末拍把 `Samus.status` 置 `sa_Begin(0xFF)`；`$0300` 未再改时原版
+`IsSamusDead 07:CE84`（`lda Samus.status; cmp #sa_Dead/beq; cmp #sa_Dead2/beq;
+cmp #sa_Begin; rts`）返回 Z 置位 → 所有接触循环（`CollisionDetection`
+mellow/门/敌人/敌弹/炸弹）跳过，玩家不受伤。modern 原先没有 Begin 等价态，
+f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!player.is_ready()`
+（`physics_active=false`，等价 Begin）一并跳过并加 `collision.rs` 回归测试
+（`begin_state_player_is_skipped_by_enemy_contact_like_is_samus_dead`）。

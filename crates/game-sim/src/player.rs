@@ -584,6 +584,11 @@ impl Player {
     }
 
     #[cfg(test)]
+    pub(crate) fn force_physics_active_for_test(&mut self) {
+        self.physics_active = true;
+    }
+
+    #[cfg(test)]
     pub(crate) fn force_anim_state_for_test(&mut self, reset: u8, index: u8) {
         self.anim_reset = reset;
         self.anim_index = index;
