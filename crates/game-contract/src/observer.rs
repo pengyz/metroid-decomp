@@ -650,6 +650,8 @@ fn derived_sfx_events(
 /// 分段验证放置组：同帧的 `room`/`map_x`/`map_y`（必填）与 `player_x`/`player_y`/
 /// `direction`（可选）合成一次 [`Sim::place_room`]（复刻原版夹具注入：写四字节
 /// 触发门滚屏 pan，目标房装进另一页、旧房留活动页；详见 `Sim::place_room`）；
+/// pan 启动/载房的 1 拍相位与其余已知差见
+/// `docs/findings/placement-provision-known-gaps.md`。
 /// 其余 provision 按原语义调用玩家 setter。
 ///
 /// 放置组的 `direction` 与 `tools/contract/oracle_driver.py` 的夹具约定一致：

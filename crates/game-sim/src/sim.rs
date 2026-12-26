@@ -821,10 +821,12 @@ impl Sim {
     }
 
     /// 场景夹具（分段验证）：「把角色放到任意地图位置」——复刻原版夹具注入的
-    /// 状态/页/方向/实体落点；**pan 启动时序有已知差**（原版从 ScrollX=2 到
-    /// entry=5 约 130 帧，含 `SetupRoom` 的 `$5A` F0..F4 属性链 3–4 帧启动延迟；
-    /// 这里下一 tick 即 2px/帧、共 127 tick），见
-    /// `docs/findings/placement-provision-known-gaps.md`。
+    /// 状态/页/方向/实体落点与 pan 启动节奏（保留开场 `SamusIntro` 锁、不立即
+    /// `finish_room_load`：开场锁结束后的首个 GameEngine tick 由 `ScrollDoor`
+    /// 推进 ScrollX 2→3 并让出本拍，随后载入窗下一拍 `finish_room_load` 并补
+    /// 第二次 `ScrollDoor`，再一拍末冻拍）。现代首个世界 tick 仍比原版晚 1 拍，
+    /// 为 known-gap；原版 130 帧（含 `SetupRoom` 的 `$5A` F0..F4 链）的其余细节
+    /// 见 `docs/findings/placement-provision-known-gaps.md`。
     ///
     /// `tools/movie_ref/room_sweep.py` 的放置夹具写四字节触发门滚屏过渡：
     /// `$005A=room`、`$0049=3`（`ScrollDir=Right`）、`$00FD=2`（`ScrollX`）、
@@ -839,10 +841,10 @@ impl Sim {
     /// 目标房实体在页 1，不参与玩家页 0 的碰撞。
     ///
     /// 所以这里**不瞬时切房**：活动页保持当前房布局（`room_state().room` 不变，
-    /// 玩家页/碰撞瓦片不变），目标房装进另一页（`load_neighbor` → 实体/门/道具/
-    /// 特项/瓦片爆清目标页），视口 `scroll_x=2`、方向 Right、`DoorEntryStatus=1`，
-    /// 由现行门滚屏路径推进（约 127 拍）；`finish_room_load` 同时置
-    /// `world.room`、切房间音乐与 `statues`。
+    /// 玩家页/碰撞瓦片不变），只预置视口 `scroll_x=2`、方向 Right、待载目标房与
+    /// `DoorEntryStatus=1`；目标房在门滚触发后的载入窗完成拍装进另一页
+    /// （`load_neighbor` → 实体/门/道具/特项/瓦片爆清目标页）；`finish_room_load`
+    /// 同时置 `world.room`、切房间音乐与 `statues`。
     ///
     /// 仅限当前区域内的放置（夹具不写 `InArea`）；目标房数据缺失、当前不在
     /// 游戏内（无活动房间/玩家）或 `area` 与当前区域不符时返回 `false`
@@ -876,10 +878,11 @@ impl Sim {
         self.pending_title_switch = false;
         self.pending_prepare_game_over = false;
         self.wait_timer = None;
-        self.room_load_window = None;
         self.entering_remaining = 0;
-        self.intro_lock_remaining = 0;
-        // `$00FD=2`、`$0049=3`：门滚屏从 ScrollX=2、ScrollDir=Right 起。
+        // 夹具写 `$005A=room`：原版 `CheckUpdateNameTable → SetupRoom` 在首次
+        // `ScrollDoor → ScrollRight/Left` 调用里才载房（`07:E54A`），故这里只留下
+        // 待载房号，等该拍窗口完成拍 `finish_room_load`。`intro_lock_remaining`
+        // 保持原值：原版 `SamusIntro` 尚未结束时不会进 `GameEngine` 的 ScrollDoor。
         self.world.viewport = game_domain::Viewport {
             scroll_x: 2,
             scroll_y: 0,
@@ -888,6 +891,7 @@ impl Sim {
             direction: right,
         };
         self.world.scroll = crate::scroll::ScrollRuntime::new(right);
+        self.world.scroll.pending_room = Some(room);
         self.world.door = None;
         let viewport = self.world.viewport;
         let runtime = self.world.scroll.clone();
@@ -896,7 +900,6 @@ impl Sim {
             player.position = Position { x, y };
             player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
         }
-        self.finish_room_load(room);
         // `$0056=1`：`ScrollDoor 07:E1F1` 据此推进 pan（2px/帧 → 回绕结束）。
         self.doors.set_entry_status(1);
         true
@@ -1351,6 +1354,45 @@ impl Sim {
             // 因此触发拍相位①前就要完成房间装填；否则新敌人会继承触发拍
             // `UpdateEnemy_UpdateEnData05Bit6 07:F3AA` 翻转后的槽残值（f8831 起 slot3/5 分叉）。
             self.load_room_at_door_scroll_trigger(door_scroll_split_pending);
+        }
+        // 分段验证夹具放置（`$005A=room` 预置）：原版在 `GameEngine` 的 `ScrollDoor`
+        // 调用里经 `CheckUpdateNameTable 07:E54A → SetupRoom 07:EA2B` 同步载房，
+        // 本迭代余下的 `UpdateWorld` 被让出（NES 804 拍载入敌人并补完本迭代）。
+        // 门滚结果先回写世界，再按既有载房窗让出本拍；`door_scroll_split` 让完成拍
+        // 补第二次 `ScrollDoor`（`$00FD` 3→4），与 NES 804 拍一致。
+        if !door_scroll_load_triggered {
+            if let Some(room) = self
+                .player
+                .as_ref()
+                .and_then(|player| player.scroll_state().runtime.pending_room)
+            {
+                let mut scroll = self
+                    .player
+                    .as_ref()
+                    .expect("player 已检查")
+                    .scroll_state()
+                    .clone();
+                scroll.runtime.pending_room = None;
+                self.world.viewport = scroll.viewport;
+                self.world.scroll = scroll.runtime.clone();
+                if let Some(player) = self.player.as_mut() {
+                    player.set_scroll_state(scroll);
+                }
+                let area = self.world.area.raw();
+                let pre_freeze =
+                    load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+                self.room_load_window = Some(RoomLoadWindow {
+                    remaining_ticks: pre_freeze.saturating_add(2),
+                    target_room: room,
+                    door_scroll_split: true,
+                    split_step: 0,
+                    split_pre_freeze: pre_freeze,
+                    room_loaded_early: false,
+                });
+                self.hold_enemy_frame_increment = true;
+                self.finish_frozen_tick(held);
+                return events;
+            }
         }
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
@@ -3425,11 +3467,34 @@ mod tests {
         let mut sim = require_sim();
         boot_to_active_game(&mut sim);
         let old_layout = sim.room_state().layout.clone();
+        let old_room = sim.world().room;
+        assert!(old_room.is_some());
         assert!(sim.place_room(0, 20, 15, 11, 64, 128));
-        // 夹具注入语义：活动页仍是旧房布局，目标房装进另一页（= finish_room_load）。
+        // 夹具注入语义：活动页仍是旧房布局，目标房还没装（原版 `SetupRoom`
+        // 要在下一拍 `ScrollDoor` 的 `CheckUpdateNameTable` 里才跑）。
         assert_eq!(sim.room_state().layout, old_layout);
-        assert!(sim.room_state().other_layout.is_some());
+        assert!(sim.room_state().other_layout.is_none());
         assert_eq!(sim.room_state().active_page(), 0);
+        assert_eq!(sim.world().room, old_room);
+        assert_eq!(sim.world().viewport.map_x, 15);
+        assert_eq!(sim.world().viewport.map_y, 11);
+        assert_eq!(sim.scroll_x(), 2);
+        assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
+        assert_eq!(sim.world().scroll.display_page, 0);
+        assert_eq!(sim.world().scroll.pending_room, Some(20));
+        assert_eq!(sim.door_entry_status(), 1);
+        let player = sim.player().expect("玩家存在");
+        assert_eq!((player.position.x, player.position.y), (64, 128));
+        assert_eq!(player.action, PlayerAction::Standing);
+        // 下一拍 `ScrollDoor` 第一次调用把 scroll_x 2→3，随后让出本拍（载房窗）。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 3);
+        assert!(sim.room_state().other_layout.is_none());
+        assert_eq!(sim.room_state().layout, old_layout);
+        // 完成拍：`finish_room_load` + 第二次 `ScrollDoor`（3→4），目标房进另一页。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 4);
+        assert!(sim.room_state().other_layout.is_some());
         assert_eq!(
             sim.world().room,
             Some(game_domain::RoomKey::new(
@@ -3437,28 +3502,13 @@ mod tests {
                 20
             ))
         );
-        assert_eq!(sim.world().viewport.map_x, 15);
-        assert_eq!(sim.world().viewport.map_y, 11);
-        assert_eq!(sim.scroll_x(), 2);
-        assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
-        assert_eq!(sim.world().scroll.display_page, 0);
-        assert_eq!(sim.door_entry_status(), 1);
-        let player = sim.player().expect("玩家存在");
-        assert_eq!((player.position.x, player.position.y), (64, 128));
-        assert_eq!(player.action, PlayerAction::Standing);
-        // 门滚屏 pan：每 tick 两次 ScrollRight（2px/帧），玩家无输入不走物理。
-        tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.scroll_x(), 4);
         assert_eq!(sim.room_state().layout, old_layout);
-        assert_eq!(
-            (
-                sim.player().expect("玩家存在").position.x,
-                sim.player().expect("玩家存在").position.y
-            ),
-            (64, 128)
-        );
+        // 末冻拍清窗，之后每个 tick 两次 ScrollRight（2px/帧）。
+        tick_with(&mut sim, Buttons::none());
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 6);
         // 回绕后 DoOneDoorScroll(5)：ScrollDir 翻成 Up、DoorEntry 置 5、显示页翻转。
-        for _ in 0..126 {
+        for _ in 0..125 {
             tick_with(&mut sim, Buttons::none());
         }
         assert_eq!(sim.scroll_x(), 0);

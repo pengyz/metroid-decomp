@@ -1,8 +1,11 @@
 # 分段验证放置 provision（room/map/player）——口径与已知差
 
 > 状态：2026-12-26。对应提交 `7d538f97 feat(contract): 分段验证放置机制` +
-> 场景 `place-room-21-slice`。本文件登记夹具放置语义的**已知差**，不是验收通过
-> 证据；verifier-3 复核口径见本节末尾。
+> `64fa0011 docs(contract): 放置 provision 已知差登记与校验` + 场景
+> `place-room-21-slice`。本文件登记夹具放置语义的**已知差**，不是验收通过
+> 证据；verifier-3 对 7d538f97 的 P1 意见由本文件口径收缩处理（对 64fa0011 判
+> pass-with-known-gap），2026-12-26 后续修复 pan 启动/载房时序后原“3–4 拍”差已
+> 收窄为 1 拍相位（见已知差 1）。
 
 ## 机制（两端同一套）
 
@@ -16,13 +19,17 @@ modern `game-contract`。放置组 provision（`room`/`map_x`/`map_y`/可选
   `$0050/$004F` 与玩家坐标 `$030E/$030D`+`$030C=0`；`frame+140` 写回
   `direction`（缺省 2=Left）。
 - modern（`crates/game-contract/src/observer.rs:apply_provisions` →
-  `crates/game-sim/src/sim.rs:place_room`）：不等价瞬时切房——目标房经
-  `finish_room_load` 装进另一页（`GetNameTableAtScrollDir=(PPUCTRL_ZP^ScrollDir)&1`
-  = 1），旧房布局留活动页 0，`viewport.scroll_x=2`、方向 Right、
-  `DoorEntryStatus=1`，由现行门滚屏 pan 推进；`frame+140` 同规则
+  `crates/game-sim/src/sim.rs:place_room`）：保留开场 SamusIntro 锁、不立即
+  `finish_room_load`——只预置 `viewport.scroll_x=2`、方向 Right、
+  `DoorEntryStatus=1`、`pending_room=目标房` 与玩家坐标；开场锁结束（802）后的
+  首个 GameEngine tick 由门滚 `ScrollDoor` 把 ScrollX 推进到 3 并让出本拍（模拟原版
+  `CheckUpdateNameTable→SetupRoom` 占用）；随后载入窗（pre_freeze=1）下一拍完成
+  `finish_room_load`（目标房装进页 1，旧房布局留活动页 0；`GetNameTableAtScrollDir
+  =(PPUCTRL_ZP^ScrollDir)&1`=1）并补第二次 ScrollDoor；再一拍末冻拍；806 起与
+  NES 的 805 齐平（1 拍相位，见已知差 1）。`frame+140` 同规则
   `set_scroll_direction` 写回。
 
-## 已知差 1：pan 启动/载房时序（P1，未修，显式豁免）
+## 已知差 1：pan 启动/载房后 1 拍相位（原 3–4 拍已修，1 拍为 known-gap）
 
 `analysis/contract/place-room-21-slice/raw/oracle.raw.jsonl`（NES 真实 raw，
 本地帧 800 注入后）：
@@ -42,41 +49,47 @@ f    0049 0056 005A 00FD
 940    2    5   255    0     <- +140 写回横向方向（与 observer 对齐）
 ```
 
-- NES 注入后 `ScrollX` 并非立即 2px/帧：800/801 停在 2，802 才 3，804 才 4，
-  之后 +2/帧；`$5A` 走 `SetupRoom`/`AttribTableWrite` 链 21→F1→F3→FF（804–806）。
-  从 `ScrollX=2` 到 `entry=5` 共 **130 帧**（930）。
-- modern `place_room` 在 provision 帧立即 `finish_room_load`，下一 tick 起就
-  +2px/帧：从 `ScrollX=2` 到 `entry=5` 共 **127 tick**（`sim.rs` 单测
-  `place_room_starts_door_scroll_into_target_room` 钉住 1+126 tick）。
-  根因是 modern 未建模 `ScrollDoor→CheckUpdateNameTable→SetupRoom` 的原版
-  启动延迟与 `$5A`(F0..F4) 属性链（`RoomNumber` 语义），门滚/载房状态机只在
-  `pending_room` 窗口口径下工作。
-- 影响面：pan 期间若录制输入或观测 `scroll_x`/`door_entry_status`/`world.room`
-  会差 3–4 帧（`report.json` 的 6 个观测字段在 checkpoint 800/950/1000/1020/
-  1040/1070 全部 match，因为 checkpoint 只落在后态/不在 pan 启动相位）。
-  `world.room` 在 NES 注入时是 `$5A` 21→FF 链，modern 的 `contract_room_number`
-  只在窗口内暴露 target_room，故该字段与 `room_entered` 事件已从观测列表排除
-  （暂态口径差 + 开场载房 events 既有相位差 351 vs 358/360，均非本次引入）。
-- 结论（2026-12-26 用户 m11771 裁定 A 语境）：最小竖切明确限定为「放置后状态 +
-  pan 之后操作」的语义对拍；「复刻原版夹具注入语义」表述仅指状态/页/方向/实体
-  落点，不含 pan 启动的逐帧时序。若要 pan 逐帧一致，需在 `RoomState` 建模
-  `$5A` 链并让门滚 pan 的载房延后 3–4 帧（另开任务卡）。
+- 原版时序：800/801 `ScrollX` 停在 2（800 SamusIntro，801 `sa_Begin`），802 才
+  3，804 才 4，之后 +2/帧；`$5A` 走 `SetupRoom`/`AttribTableWrite` 链
+  21→F1→F3→FF（804–806）。从 `ScrollX=2` 到 `entry=5` 共 **130 帧**（930）。
+  首次世界 tick 在 804（`SetupRoom` 完成拍）。
+- 修复后 modern：800/801 保留开场锁（不滚、不更新、不装怪）；802 首个 GameEngine
+  tick 由 `ScrollDoor` 把 ScrollX 2→3 后让出；803 pre_freeze 冻结；804 载入窗完成
+  `finish_room_load` 并补第二次 `ScrollDoor`（ScrollX 3→4）；805 末冻拍；806 起
+  正常（+2px/帧）。`sim.rs` 单测 `place_room_starts_door_scroll_into_target_room`
+  钉住该节奏；场景对拍 800–949 一致（`enemy.slots` 含）。
+- 仍存 1 拍相位：现代首个世界 tick 在 806、NES 在 804 ⇒ 现代世界状态恒滞后 NES
+  1 拍（pan 结束 `entry=5` 现代 931 / NES 930），与 `BUG-093` 类载入窗后 1 拍相位
+  同源。场景 950 的 `enemy.slots` 上表现为 3 槽差 1 拍（anim_frame 6 vs 7、y 100
+  vs 99、x/anim_index 等）；玩家 6 个观测字段（flow.mode/health/position_x/y/
+  area/action）在 checkpoint 800/950/1000/1020/1040/1070 全部 match（站立无输入
+  时无物理，不体现 1 拍相位）。
+- 该 1 拍相位是现行载入窗机（触发拍 + pre_freeze 冻结 + 完成拍 + 末冻拍）的产物；
+  按用户 2026-12-26 红线不改载入窗机器长度/末冻拍语义，故登记为 known-gap。
+  `enemy.slots`/`enemy.mellows` 不列入场景 `observe_fields`（会观察到该 1 拍差），
+  `world.room` 与 `room_entered` 事件也已排除（NES `$5A` 21→F1/F3→FF 链 vs modern
+  `contract_room_number` 255 的暂态口径差；开场载房 events 351 vs 358/360 为既有
+  相位差）。
+- 结论（2026-12-26 用户 m11771 裁定 A 语境）：最小竖切验收口径 =「放置后状态（pan
+  后）+ pan 之后操作」的语义对拍；pan 启动的逐帧 `$5A` 链与 1 拍相位为 known-gap，
+  若要逐帧一致需另开任务卡建模 `$5A` 链并重新审议载入窗机。
 
 ## 已知差 2：pan 结束 `DoorEntryStatus` 残留 5
 
 两端一致：注入不改 Samus 动作态（`sa_Stand`），pan 结束 `DoOneDoorScroll` 置
 `entry=5` 后没有 `SamusDoor` handler 清它（NES `SamusEnterDoor
 areas_common.asm:1317-1340` 要求 `entry=0`；modern `door.rs:604-608` 同义）。
-之后普通门进不去，后续「过门」场景须显式写回 `$0056=0`（及/或 Samus 动作），
-已在 `cases/place-room-21-slice.txt` 之外的场景设计约束中注明。
+之后普通门进不去，后续「过门」场景须显式写回 `$0056=0`（及/或 Samus 动作）；
+本条即该设计约束的出处。
 
 ## 已知差 3：截图仅作人看（非像素门禁）
 
-FCEUX `gui.savescreenshotas` 输出 256×224（无 HUD/Samus 的 800 帧为整帧渲染
-时机差，1000/1070 有 HUD 与角色），modern `--contract-shots` 输出 256×240
-`.rgb`（原始 RGB）；两者调色板/裁切不同，不做像素 diff，仅供人目视核对
-布局/角色/敌人/事件。对照图在 `analysis/contract/place-room-21-slice/shots/
-compare/`（analysis 不入库，可再生）。
+FCEUX `gui.savescreenshotas` 输出 256×224：实测 800 帧无 HUD/Samus，1000/1070
+有 HUD 与敌人但未见 Samus（modern 侧有 HUD/Samus）——Samus 未显示为 FCEUX
+截图/显示时机差，登记为视觉已知差（原因待查）；modern `--contract-shots` 输出
+256×240 `.rgb`（原始 RGB）；两者调色板/裁切不同，不做像素 diff，仅供人目视核对
+布局/角色（Samus 显示差见上）/敌人/事件。对照图在
+`analysis/contract/place-room-21-slice/shots/compare/`（analysis 不入库，可再生）。
 
 ## 已知差 4：direction 语义与跨区
 

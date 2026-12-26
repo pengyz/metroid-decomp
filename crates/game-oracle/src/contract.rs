@@ -662,6 +662,39 @@ mod tests {
     }
 
     #[test]
+    fn load_scenario_rejects_overlapping_placement_groups() {
+        let path: PathBuf = std::env::temp_dir().join(format!(
+            "contract_scenarios_place_{}.json",
+            std::process::id()
+        ));
+        let body = r#"{"scenarios":[
+            {"id":"spaced","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":200},
+             "observe_fields":["world.room"],"observe_events":[],
+             "provisions":[
+               {"frame":1,"name":"room","value":21},
+               {"frame":1,"name":"map_x","value":16},
+               {"frame":1,"name":"map_y","value":11},
+               {"frame":142,"name":"room","value":20},
+               {"frame":142,"name":"map_x","value":15},
+               {"frame":142,"name":"map_y","value":11}]},
+            {"id":"overlap","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":200},
+             "observe_fields":["world.room"],"observe_events":[],
+             "provisions":[
+               {"frame":1,"name":"room","value":21},
+               {"frame":1,"name":"map_x","value":16},
+               {"frame":1,"name":"map_y","value":11},
+               {"frame":141,"name":"room","value":20},
+               {"frame":141,"name":"map_x","value":15},
+               {"frame":141,"name":"map_y","value":11}]}
+        ]}"#;
+        std::fs::write(&path, body).unwrap();
+        assert!(load_scenario(&path, "spaced").is_ok());
+        let err = load_scenario(&path, "overlap").unwrap_err();
+        assert!(err.contains("间隔"), "{err}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn legacy_observer_rejects_s2_fields_events_and_provisions() {
         let out = std::env::temp_dir().join(format!(
             "contract_legacy_reject_{}.jsonl",
