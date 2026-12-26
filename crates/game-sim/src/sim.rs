@@ -1552,6 +1552,9 @@ impl Sim {
                     let target_page =
                         (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
                     self.enemies.delete_offscreen_room_sprites(target_page);
+                    // `SetupRoom 07:EA2B` → `DeleteOffscreenRoomSprites 07:EC9B` 同拍也清
+                    // 目标名表的 TileBlast 槽（早于相位⑬ `UpdateAllTileBlasts`）。
+                    self.tile_blasts.delete_offscreen_room_sprites(target_page);
                 }
                 // S6 Task5：把玩家动作/武器语义事件映射为 SFX 请求（不改变玩法分支）。
                 for event in &player_events {
@@ -2218,6 +2221,7 @@ impl Sim {
         self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
         self.elevators.sync_world(&mut self.world);
         self.weapons = WeaponSystem::new();
+        self.tile_blasts = TileBlastSystem::default();
         self.room_load_window = None;
         self.timer_delay = 0;
         self.intro_lock_total = 0;
@@ -2255,6 +2259,7 @@ impl Sim {
         self.pending_prepare_game_over = false;
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
+        self.tile_blasts = TileBlastSystem::default();
         let area = game_domain::AreaId::from_raw(area_idx);
         self.world.area = area;
         let viewport = crate::world::start_viewport_for(area_idx);
@@ -2406,7 +2411,12 @@ impl Sim {
         );
         self.power_ups.clear_all();
         let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
-        self.tile_blasts.delete_offscreen_room_sprites(name_table);
+        // 换区时 `RoomState::load` 把新房间布局装在活动页（page0）；旧区域的瓦片爆槽
+        // 若仍挂在活动页，复活动画会写进新房间布局。按实际活动页清理（电梯路径 NES
+        // `ElevatorD8BF` 不直接调 `DeleteOffscreenRoomSprites`，这是立即换装的建模等价）。
+        let active_page = self.room.active_page();
+        self.tile_blasts
+            .delete_offscreen_room_sprites(active_page);
         self.power_ups.spawn_for_entry(
             &self.room.special_items,
             viewport.map_x,
@@ -4111,6 +4121,83 @@ mod tests {
         assert!(reached_scroll, "右行应触发滚屏并加载右邻房");
         assert!(reached_swap, "继续右行越过 256 像素后应切换显示页");
     }
+    #[test]
+    fn walking_scroll_trigger_clears_target_page_tile_blasts() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = tick_with(&mut sim, held);
+        }
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
+        let mut checked = false;
+        for _ in 0..800u32 {
+            // 两页各放一个等待复原的槽（routine 3，不写布局）。
+            for page in 0..2u8 {
+                sim.tile_blasts.slots[usize::from(page)] = crate::tile_blast::TileBlastSlot {
+                    routine: 3,
+                    page,
+                    delay: 80,
+                    ..crate::tile_blast::TileBlastSlot::default()
+                };
+            }
+            let _ = tick_with(&mut sim, right);
+            let scroll = sim.player().expect("玩家应存在").scroll_state();
+            if scroll.runtime.pending_room.is_some() {
+                let target_page =
+                    (scroll.runtime.display_page ^ scroll.viewport.direction.code()) & 1;
+                let other_page = target_page ^ 1;
+                assert_eq!(
+                    sim.tile_blasts.slots[usize::from(target_page)].routine, 0,
+                    "走动滚屏触发拍应清目标名表页的 TileBlast 槽"
+                );
+                assert_eq!(
+                    sim.tile_blasts.slots[usize::from(other_page)].routine, 3,
+                    "另一页槽应保留"
+                );
+                checked = true;
+                break;
+            }
+        }
+        assert!(checked, "右行应触发走动滚屏");
+    }
+
+    #[test]
+    fn area_switch_clears_tile_blasts_on_the_new_active_page() {
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        sim.world.viewport.direction = game_domain::ScrollDirection::Down;
+        let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
+        runtime.phase = ElevatorPhase::Transition;
+        sim.elevators.elevator = Some(runtime);
+        for page in 0..2u8 {
+            sim.tile_blasts.slots[usize::from(page)] = crate::tile_blast::TileBlastSlot {
+                routine: 3,
+                page,
+                delay: 80,
+                ..crate::tile_blast::TileBlastSlot::default()
+            };
+        }
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.room_state().active_page(), 0, "换区后新房间布局在 page0");
+        assert_eq!(
+            sim.tile_blasts.slots[0].routine, 0,
+            "换区应清掉新房间活动页上的旧瓦片爆槽"
+        );
+        assert_eq!(sim.tile_blasts.slots[1].routine, 3, "另一页槽应保留");
+    }
+
     #[test]
     fn door_scroll_advances_two_pixels_per_tick_in_sim() {
         let mut sim = require_sim();

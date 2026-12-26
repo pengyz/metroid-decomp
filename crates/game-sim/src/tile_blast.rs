@@ -356,6 +356,38 @@ mod tests {
     }
 
     #[test]
+    fn update_all_visits_slots_descending_and_stops_on_retreat_marker() {
+        let mut room = test_room();
+        let mut player = Player::new_ready();
+        let anim = assets::tile_blast_anim();
+        let retreat = anim
+            .iter()
+            .position(|&id| id == 254)
+            .expect("动画表应含 $FE 停环尾");
+        let mut system = TileBlastSystem::default();
+        // 槽 12 的动画指针正落在 $FE：本拍置 routine 3 并触发 $FE 早停。
+        system.slots[SLOT_COUNT - 1].routine = 2;
+        system.slots[SLOT_COUNT - 1].anim_index = retreat as u8;
+        // 槽 0 也处于 Init：若按升序或不停环，它会被更新。
+        system.slots[0].routine = 1;
+        run(&mut system, &mut room, &mut player, 0);
+        assert_eq!(
+            system.slots[SLOT_COUNT - 1].routine,
+            3,
+            "最高槽先更新并停环"
+        );
+        assert_eq!(
+            system.slots[0].routine, 1,
+            "低槽不应在 $FE 早停之后被更新"
+        );
+        // 对照：同样状态删去 $FE 槽后，槽 0 在同拍正常推进。
+        let mut system2 = TileBlastSystem::default();
+        system2.slots[0].routine = 1;
+        run(&mut system2, &mut room, &mut player, 0);
+        assert_eq!(system2.slots[0].routine, 2);
+    }
+
+    #[test]
     fn blast_animates_through_frames_to_empty_tile_then_waits() {
         let mut room = test_room();
         let page = room.active_page();
