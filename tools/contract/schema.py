@@ -52,6 +52,9 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     "door_entry_status": (0, 5),
     # 分段验证放置组（room 触发，须同帧给 map_x/map_y；direction 仅用于 frame+140
     # 写回横向方向，不决定 pan 起始方向——起始固定 Right=原版夹具 $0049=3）。
+    # 目标区域（0..=4：Brinstar/Norfair/Kraid/Tourian/Ridley）。只在放置组内
+    # 与 room 同帧给出（缺省 = 当前区），跨区放置 = 换区语义；须与 room 同帧。
+    "area": (0, 4),
     "room": (0, 255),
     "map_x": (0, 31),
     "map_y": (0, 31),
@@ -61,7 +64,7 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
 }
 
 # 放置组 provision 名（同帧须有 room；room 所在帧须有 map_x/map_y）。
-PLACEMENT_PROVISIONS = ("room", "map_x", "map_y", "player_x", "player_y", "direction")
+PLACEMENT_PROVISIONS = ("area", "room", "map_x", "map_y", "player_x", "player_y", "direction")
 
 _KEBAB_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 

@@ -820,6 +820,21 @@ impl Sim {
         *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
     }
 
+    /// 放置型换区（`area` provision / 原版 `DestroyEnemies 07:C8BB` 语义）。
+    ///
+    /// 只置 `world.area` 并按原版 `DestroyEnemies` 清空敌人池（含
+    /// `EnsExtra` 槽状态、`MetroidOnSamus` 与 MetroidLatch，见
+    /// `EnemyPool::clear_for_room`）；保持当前房布局、门、PowerUp、音乐、
+    /// 雕像门与行进上下文不变，目标房由随后 pan 的 `finish_room_load` 按
+    /// 新区域装载。**不复用 `switch_area`**：后者会立即载入目标区同号房、
+    /// 清 PowerUp、重建门、重载敌人并切音乐（`ElevatorD8BF` 路径的建模）。
+    pub fn switch_area_placement(&mut self, area: game_domain::AreaId) {
+        self.world.area = area;
+        // `DestroyEnemies 07:C8BB`（`refs/m1disasm/SRC/prg7_engine.asm:1948-1965`）：
+        // 清敌人槽与 `EnsExtra` 全槽、`MetroidOnSamus`，并清 MetroidLatch。
+        self.enemies.clear_for_room();
+    }
+
     /// 场景夹具（分段验证）：「把角色放到任意地图位置」——复刻原版夹具注入的
     /// 状态/页/方向/实体落点与 pan 启动节奏（保留开场 `SamusIntro` 锁、不立即
     /// `finish_room_load`：开场锁结束后的首个 GameEngine tick 由 `ScrollDoor`
@@ -846,10 +861,12 @@ impl Sim {
     /// （`load_neighbor` → 实体/门/道具/特项/瓦片爆清目标页）；`finish_room_load`
     /// 同时置 `world.room`、切房间音乐与 `statues`。
     ///
-    /// 仅限当前区域内的放置（夹具不写 `InArea`）；目标房数据缺失、当前不在
-    /// 游戏内（无活动房间/玩家）或 `area` 与当前区域不符时返回 `false`
-    /// 且不改状态。`progress`/`item_history`/玩家能力能量保持（可先用其它
-    /// provisions 设置）；速度保持（建议放在静止站立点）。
+    /// 允许跨区放置（`area` 与当前区不同时按 `DestroyEnemies 07:C8BB` 语义
+    /// 清敌池/`MetroidOnSamus`，见 [`Self::switch_area_placement`]，目标房由
+    /// pan 的 `finish_room_load` 从 `world.area` 装载）；目标房数据缺失或
+    /// 当前不在游戏内（无活动房间/玩家）时返回 `false` 且不改状态。
+    /// `progress`/`item_history`/玩家能力能量保持（可先用其它 provisions
+    /// 设置）；速度保持（建议放在静止站立点）。
     pub fn place_room(
         &mut self,
         area: u8,
@@ -863,7 +880,6 @@ impl Sim {
         if self.mode != Mode::Game
             || self.player.is_none()
             || self.world.room.is_none()
-            || self.world.area != area_id
             || self.room_load_window.is_some()
             || self.world.scroll.pending_room.is_some()
         {
@@ -873,6 +889,9 @@ impl Sim {
         if RoomState::load(area, room, map_x, map_y, game_domain::ScrollDirection::Right).is_none()
         {
             return false;
+        }
+        if self.world.area != area_id {
+            self.switch_area_placement(area_id);
         }
         let right = game_domain::ScrollDirection::Right;
         self.paused = false;
@@ -2891,8 +2910,13 @@ impl Sim {
         let area = self.world.area;
         let viewport = self.world.viewport;
         assert!(
-            self.room
-                .load_neighbor(room, viewport.map_x, viewport.map_y, viewport.direction),
+            self.room.load_neighbor_in_area(
+                area.raw(),
+                room,
+                viewport.map_x,
+                viewport.map_y,
+                viewport.direction,
+            ),
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
@@ -3583,6 +3607,79 @@ mod tests {
                 21
             ))
         );
+    }
+
+    #[test]
+    fn place_room_switches_area_without_reloading_same_number_room() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(
+                game_domain::AreaId::from_raw(0),
+                9
+            ))
+        );
+        let old_layout = sim.room_state().layout.clone();
+        let old_room = sim.world().room;
+        let old_doors = sim.room_state().doors.clone();
+        // 放标记：跨区放置只按 `DestroyEnemies 07:C8BB` 清敌人侧槽位。
+        sim.enemies.enemies[0].status = 1;
+        sim.enemies.enemy_projectiles[0].status = 1;
+        sim.enemies.metroid_latch = [1; 6];
+        sim.enemies.metroid_on_samus = true;
+        sim.kraid_ridley_present = true;
+
+        // 目标区缺该房：拒绝且不改状态（不得 panic）。
+        assert!(!sim.place_room(1, 250, 20, 11, 64, 176));
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
+        assert_eq!(sim.world().room, old_room);
+
+        // area 0 起始房 9 → area 1 room 21：不复用 switch_area，不尝试载入
+        // area 1 同号房 9（缺失会 panic）；旧房布局/门/房间号都保持到 pan 完成。
+        assert!(sim.place_room(1, 21, 20, 11, 64, 176));
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
+        assert_eq!(sim.room_state().layout, old_layout);
+        assert_eq!(sim.room_state().doors, old_doors);
+        assert_eq!(sim.world().room, old_room);
+        assert!(sim.room_state().other_layout.is_none());
+        assert_eq!(sim.enemies.enemies[0].status, 0);
+        assert_eq!(sim.enemies.enemy_projectiles[0].status, 0);
+        assert_eq!(sim.enemies.metroid_latch, [0; 6]);
+        assert!(!sim.enemies.metroid_on_samus);
+        assert!(sim.kraid_ridley_present, "DestroyEnemies 不清 KraidRidleyPresent");
+
+        // 载房窗完成后目标房按新区域（area 1）装入另一页（目标房数据可带
+        // pre_freeze 冻结拍，循环等待窗口完成拍）。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.scroll_x(), 3);
+        assert!(sim.room_state().other_layout.is_none());
+        for _ in 0..8 {
+            if sim.room_state().other_layout.is_some() {
+                break;
+            }
+            tick_with(&mut sim, Buttons::none());
+        }
+        assert!(sim.room_state().other_layout.is_some(), "载房窗应完成目标房装载");
+        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(
+                game_domain::AreaId::from_raw(1),
+                21
+            ))
+        );
+        let target = RoomState::load(
+            1,
+            21,
+            20,
+            11,
+            game_domain::ScrollDirection::Right,
+        )
+        .expect("area 1 room 21 存在");
+        assert_eq!(sim.room_state().other_layout.as_ref(), Some(&target.layout));
     }
 
     fn trigger_fake_ending_elevator(sim: &mut Sim) -> Vec<GameEvent> {

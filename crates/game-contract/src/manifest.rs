@@ -468,13 +468,15 @@ fn parse_provisions(
             // 只允许低值 0..=5；原版 bit7（$81..=$84）过门中段标记不在本 provision 范围。
             "door_entry_status" => (0..=5).contains(&value),
             // 分段验证放置组：room 触发按键位常规路径装载目标房间（须与
-            // map_x/map_y 同帧成组）；player_x/player_y/direction 可省略。
+            // map_x/map_y 同帧成组）；player_x/player_y/direction/area 可省略，
+            // area 缺省=当前区（0..=4：Brinstar/Norfair/Kraid/Tourian/Ridley）。
+            "area" => (0..=4).contains(&value),
             "room" | "player_x" | "player_y" => (0..=255).contains(&value),
             "map_x" | "map_y" => (0..=31).contains(&value),
             "direction" => (0..=3).contains(&value),
             _ => {
                 return Err(format!(
-                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/door_entry_status/room/map_x/map_y/player_x/player_y/direction）"
+                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/door_entry_status/area/room/map_x/map_y/player_x/player_y/direction）"
                 ))
             }
         };
@@ -491,8 +493,8 @@ fn parse_provisions(
         seen.push((frame, name.clone()));
         out.push(Provision { frame, name, value });
     }
-    const PLACEMENT: [&str; 6] = [
-        "room", "map_x", "map_y", "player_x", "player_y", "direction",
+    const PLACEMENT: [&str; 7] = [
+        "area", "room", "map_x", "map_y", "player_x", "player_y", "direction",
     ];
     for provision in &out {
         if !PLACEMENT.contains(&provision.name.as_str()) {
@@ -812,4 +814,46 @@ mod tests {
         .unwrap();
         assert_eq!(ok.len(), 4);
     }
+
+    #[test]
+    fn area_provision_accepts_0_to_4_and_rejects_other() {
+        for value in [0, 4] {
+            let ok = provisions(&format!(
+                r#"[{{"frame":10,"name":"area","value":{value}}},{{"frame":10,"name":"room","value":21}},{{"frame":10,"name":"map_x","value":20}},{{"frame":10,"name":"map_y","value":11}}]"#
+            ))
+            .unwrap();
+            assert_eq!(ok.len(), 4);
+            assert_eq!(ok[0].name, "area");
+            assert_eq!(ok[0].value, i64::from(value));
+        }
+        for bad in ["-1", "5"] {
+            let err = provisions(&format!(
+                r#"[{{"frame":10,"name":"area","value":{bad}}}]"#
+            ))
+            .unwrap_err();
+            assert!(err.contains("超出"), "{err}");
+        }
+    }
+
+    #[test]
+    fn area_provision_requires_room_group_same_frame() {
+        let err = provisions(
+            r#"[{"frame":10,"name":"area","value":1}]"#,
+        )
+        .unwrap_err();
+        assert!(err.contains("同帧成组"), "{err}");
+        // 与 room 同帧但缺 map_x/map_y 也拒绝。
+        let err = provisions(
+            r#"[{"frame":10,"name":"area","value":1},{"frame":10,"name":"room","value":21}]"#,
+        )
+        .unwrap_err();
+        assert!(err.contains("map_x"), "{err}");
+        // area 缺省（仅 room 组）仍合法：缺省=当前区。
+        let ok = provisions(
+            r#"[{"frame":10,"name":"room","value":21},{"frame":10,"name":"map_x","value":16},{"frame":10,"name":"map_y","value":11}]"#,
+        )
+        .unwrap();
+        assert_eq!(ok.len(), 3);
+    }
 }
+

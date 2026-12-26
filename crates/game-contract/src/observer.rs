@@ -647,9 +647,10 @@ fn derived_sfx_events(
 /// 在本地帧 `local_frame` 的 `tick` 之前应用该帧的 `provisions`（声明顺序；
 /// 同帧多条互不干扰；`player` 尚未创建时显式报错）。
 ///
-/// 分段验证放置组：同帧的 `room`/`map_x`/`map_y`（必填）与 `player_x`/`player_y`/
-/// `direction`（可选）合成一次 [`Sim::place_room`]（复刻原版夹具注入：写四字节
-/// 触发门滚屏 pan，目标房装进另一页、旧房留活动页；详见 `Sim::place_room`）；
+/// 分段验证放置组：同帧的 `room`/`map_x`/`map_y`（必填）与 `area`/`player_x`/
+/// `player_y`/`direction`（可选；`area` 缺省当前区）合成一次 [`Sim::place_room`]
+/// （复刻原版夹具注入：写四字节触发门滚屏 pan，目标房装进另一页、旧房留活动页；
+/// 跨区时先做 `switch_area_placement` 数据切换，详见 `Sim::place_room`）；
 /// pan 启动/载房的 1 拍相位与其余已知差见
 /// `docs/findings/placement-provision-known-gaps.md`。
 /// 其余 provision 按原语义调用玩家 setter。
@@ -705,8 +706,8 @@ pub fn apply_provisions(
             "provision 同帧不得同时含 room 与 door_entry_status（room 组写 $0056=1）",
         ));
     }
-    const PLACEMENT_NAMES: [&str; 6] = [
-        "room", "map_x", "map_y", "player_x", "player_y", "direction",
+    const PLACEMENT_NAMES: [&str; 7] = [
+        "area", "room", "map_x", "map_y", "player_x", "player_y", "direction",
     ];
     let find = |name: &str| {
         frame_provisions
@@ -776,8 +777,24 @@ pub fn apply_provisions(
         // 方向不进 place_room：夹具写 `$0049=3`（Right）起 pan，结束翻 Up，
         // `direction` 只在 +140 帧写回（见函数文档与上方 restore 逻辑）。
         let _ = direction;
-        let area = sim.world().area.raw();
-        if !sim.place_room(area, room as u8, map_x as u8, map_y as u8, x as i32, y as i32) {
+        let area = match find("area") {
+            None => sim.world().area.raw(),
+            Some(value) if (0..=4).contains(&value) => value as u8,
+            Some(value) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision area 越界: {value}"),
+                ))
+            }
+        };
+        if !sim.place_room(
+            area,
+            room as u8,
+            map_x as u8,
+            map_y as u8,
+            x as i32,
+            y as i32,
+        ) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
@@ -2112,6 +2129,64 @@ mod tests {
         let err = apply_provisions(&mut sim, &conflict, 1).unwrap_err();
         assert!(err.to_string().contains("room"), "{err}");
         assert_eq!(sim.door_entry_status(), 5);
+    }
+
+    #[test]
+    fn area_provision_places_room_in_other_area() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        for frame in 1..=801u32 {
+            let held = if frame == 310 || frame == 350 {
+                Buttons { start: true, ..Buttons::none() }
+            } else {
+                Buttons::none()
+            };
+            sim.tick(&InputFrame { held, player2: Buttons::none() });
+        }
+        let provisions = vec![
+            Provision { frame: 802, name: "area".into(), value: 1 },
+            Provision { frame: 802, name: "room".into(), value: 21 },
+            Provision { frame: 802, name: "map_x".into(), value: 20 },
+            Provision { frame: 802, name: "map_y".into(), value: 11 },
+            Provision { frame: 802, name: "player_x".into(), value: 64 },
+            Provision { frame: 802, name: "player_y".into(), value: 176 },
+        ];
+        apply_provisions(&mut sim, &provisions, 802).unwrap();
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
+        // pan 前不立即载入同号房/目标房：旧活动房仍 area 0。
+        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
+        assert!(sim.room_state().other_layout.is_none());
+        sim.tick(&InputFrame { held: Buttons::none(), player2: Buttons::none() });
+        assert_eq!(sim.scroll_x(), 3);
+        for _ in 0..8 {
+            if sim.room_state().other_layout.is_some() {
+                break;
+            }
+            sim.tick(&InputFrame { held: Buttons::none(), player2: Buttons::none() });
+        }
+        assert!(sim.room_state().other_layout.is_some());
+        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(
+            sim.world().room,
+            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(1), 21))
+        );
+        // 越界 area（放置组内）拒绝且不改状态。
+        let before = sim.world().area;
+        let err = apply_provisions(
+            &mut sim,
+            &[
+                Provision { frame: 803, name: "area".into(), value: 5 },
+                Provision { frame: 803, name: "room".into(), value: 21 },
+                Provision { frame: 803, name: "map_x".into(), value: 20 },
+                Provision { frame: 803, name: "map_y".into(), value: 11 },
+            ],
+            803,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("越界"), "{err}");
+        assert_eq!(sim.world().area, before);
     }
 
     #[test]

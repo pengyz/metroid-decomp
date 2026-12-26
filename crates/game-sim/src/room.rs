@@ -320,9 +320,26 @@ impl RoomState {
         map_y: u8,
         direction: ScrollDirection,
     ) -> bool {
-        let Some(next) = Self::load(self.area.raw(), room, map_x, map_y, direction) else {
+        self.load_neighbor_in_area(self.area.raw(), room, map_x, map_y, direction)
+    }
+
+    /// 跨区放置用：按指定区域装载邻房（`area` provision / 换区放置语义）。
+    ///
+    /// 与 [`Self::load_neighbor`] 相同，但目标区由 `area` 指定（原版
+    /// `SwitchBank 07:CA23`/`ElevatorD8BF` 先置 `InArea` 再 `SetupRoom`），
+    /// 成功后 `self.area` 更新为目标区。
+    pub fn load_neighbor_in_area(
+        &mut self,
+        area: u8,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        direction: ScrollDirection,
+    ) -> bool {
+        let Some(next) = Self::load(area, room, map_x, map_y, direction) else {
             return false;
         };
+        self.area = AreaId::from_raw(area);
         self.room = room;
         self.other_layout = Some(next.layout);
         self.other_doors = next.doors;

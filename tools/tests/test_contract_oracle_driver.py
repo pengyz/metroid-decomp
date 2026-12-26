@@ -242,3 +242,48 @@ def test_provision_fixtures_door_entry_status_writes_0056():
             raise AssertionError(f"expected ValueError for {bad}")
         except ValueError:
             pass
+
+def test_provision_fixtures_area_switch_writes_bank_and_pointers():
+    sc = {"id": "t", "provisions": [{"frame": 5, "name": "area", "value": 1}]}
+    fx = D.provision_fixtures(sc, pre_roll=2)
+    by_addr = {}
+    for e in fx:
+        by_addr.setdefault(e["addr"], []).append(e)
+    assert all(e["frame"] == 7 for e in fx)
+    assert by_addr["0x0074"][0]["value"] == "0x11"
+    assert by_addr["0x0024"][0]["value"] == "0x03"
+    pointers = "".join(
+        by_addr[f"0x{a:04x}"][0]["value"][2:] for a in range(0x3B, 0x49)
+    )
+    assert pointers == "1ba277a2ecae649c649d789dda9b"
+    assert by_addr["0x0097"][0]["value"] == "0x00"
+    assert by_addr["0x00de"][0]["value"] == "0x00"
+    assert by_addr["0x6af4"][0]["value"] == "0x00"
+    assert by_addr["0x6bf3"][0]["value"] == "0x00"
+    assert by_addr["0x0092"][0]["value"] == "0x00"
+    for a in range(0x77F8, 0x77FE):
+        assert by_addr[f"0x{a:04x}"][0]["value"] == "0x00"
+    assert len([e for e in fx if 0x0097 <= int(e["addr"], 16) <= 0x00DE]) == 0x48
+    assert len([e for e in fx if 0x6AF4 <= int(e["addr"], 16) <= 0x6BF3]) == 256
+    # 其余区域（area 2/3/4）的 BankSwitchPending 与指针取自 BankTable/ROM。
+    for area, bank_pending in ((2, "0x05"), (3, "0x04"), (4, "0x06")):
+        fxa = D.provision_fixtures(
+            {"id": "t", "provisions": [{"frame": 5, "name": "area", "value": area}]},
+            pre_roll=0,
+        )
+        d = {e["addr"]: e["value"] for e in fxa}
+        assert d["0x0074"] == f"0x{0x10 | area:02x}"
+        assert d["0x0024"] == bank_pending
+        assert d["0x003b"] == {
+            2: "0xd5", 3: "0xd1", 4: "0x7f"
+        }[area]
+    for bad in (-1, 5):
+        try:
+            D.provision_fixtures(
+                {"id": "t", "provisions": [{"frame": 5, "name": "area", "value": bad}]},
+                pre_roll=0,
+            )
+            raise AssertionError(f"expected ValueError for area={bad}")
+        except ValueError:
+            pass
+

@@ -1479,6 +1479,99 @@
         1040,
         1070
       ],
+      "id": "place-room-area1-slice",
+      "input": {
+        "end_frame": 1250,
+        "file": "cases/place-room-area1-slice.txt",
+        "kind": "scenario_case",
+        "start_frame": 1
+      },
+      "media": {},
+      "notes": "分段验证跨区放置：provisions 放置组含 area=1（Norfair），room 21 取 area 1 实际地图格 (20,11)（不复用 Brinstar 的 (16,11)），其余注入同 place-room-21-slice（$005A/$0049=3/$00FD=2/$0056=1 触发门滚屏 pan，direction 在 +140 帧写回）。area 夹具按 SwitchBank 07:CA23 / CheckBankSwitch 07:C4DE / CopyAreaPointers 07:C8B0 / DestroyEnemies 07:C8BB 拼装（$0074=0x11、$0024=BankTable[1]=3、$3B..$48=area1 AreaPointers 14 字节、清 $0097..$00DE/$6AF4..$6BF3/$92/$77F8..$77FD），不是完整电梯（不含调色板/音乐/淡入）。已知差（见 docs/findings/placement-provision-known-gaps.md 已知差 6）：FCEUX 写 $0024 触发 InitBank2 GFX 重载（ScreenNmiOff/LoadGFX/NMIOn）使 pan 启动比 modern 数据切换晚 4–5 拍（FCEUX ScrollX 首变 3 在 f807、entry=5 在 f936；modern f802/f932），940 起双端稳定态一致；frame_compare/shot_range 取 pan 后稳定窗口 960..1080，逐帧比较 17 个观测字段；不观测 world.room/room_entered/enemy.slots/mellows（$5A 链/1 拍相位/敌 AI 相位差）。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 1
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 21
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 20
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 64
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 176
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "purpose": "分段验证：技术放置到另一区域（area 1 Norfair）并双端对拍，跨区换区语义",
+      "tier": "T2",
+      "title": "分段验证：放置 Samus 到 area 1 room 21 并移动/跳跃/射击",
+      "tolerance_ids": [],
+      "shot_range": [
+        960,
+        1080
+      ],
+      "frame_compare": {
+        "from_frame": 960,
+        "to_frame": 1080
+      }
+    },
+    {
+      "checkpoints": [
+        800,
+        950,
+        1000,
+        1020,
+        1040,
+        1070
+      ],
       "id": "place-room-43-slice",
       "input": {
         "end_frame": 1250,

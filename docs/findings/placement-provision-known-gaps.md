@@ -115,11 +115,20 @@ diff）；对照图在
 
 ## 已知差 4：direction 语义与跨区
 
+> 【2026-12-27 更正】原「`place_room` 仅限当前区域（夹具不写 `InArea`），跨 area
+> 返回 false 且不改状态」已被 Task 2 取代：placement 组可带可选 `area`（0..=4，
+> 缺省当前区），`Sim::place_room` 跨区时先调 `Sim::switch_area_placement`
+> （仅置 `world.area` + 按 `DestroyEnemies 07:C8BB` 清敌池/`MetroidOnSamus`/
+> MetroidLatch，保持 room/layout/doors/power_ups/music/statues 不变），目标房由
+> pan 的 `finish_room_load` 按 `world.area` 装载；FCEUX 夹具同步写
+> `$0074=0x10|area`、`$0024=BankTable[area]`、`$3B..$48`=目标区 AreaPointers
+> 14 字节、清 `$0097..$00DE`/`$6AF4..$6BF3`/`$92`/`$77F8..$77FD`。详见已知差 6。
+
 placement 组的 `direction` 只用于 `frame+140` 写回横向方向（pan 起始固定 Right
-= 原版夹具 `$0049=3`），不决定 pan 起始方向；`place_room` 仅限当前区域（夹具
-不写 `InArea`），跨 area 返回 false 且不改状态。schema/manifest 校验
-`direction` 0..3、`map_x/map_y` 0..31、放置组须有 `room` 且需 `map_x/map_y`，
-并要求放置组间隔 ≥141 帧（避免 +140 写回与另一段 pan 交错）。
+= 原版夹具 `$0049=3`），不决定 pan 起始方向。schema/manifest 校验
+`direction` 0..3、`map_x/map_y` 0..31、`area` 0..4（缺省当前区）、放置组须有
+`room` 且需 `map_x/map_y`，并要求放置组间隔 ≥141 帧（避免 +140 写回与另一段
+pan 交错）。
 
 ## 已知差 5：逐帧渲染对拍的 1 拍相位
 
@@ -154,3 +163,35 @@ mellow/门/敌人/敌弹/炸弹）跳过，玩家不受伤。modern 原先没有
 f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!player.is_ready()`
 （`physics_active=false`，等价 Begin）一并跳过并加 `collision.rs` 回归测试
 （`begin_state_player_is_skipped_by_enemy_contact_like_is_samus_dead`）。
+
+## 已知差 6：跨区放置夹具的 BankInit GFX 帧耗（Task 2 硬门结论）
+
+> 2026-12-27，Task 2 硬门 probe（临时探针**不入库**：`analysis/contract/probe-area1/`，
+> FCEUX 原始 fixture 写 vs modern 临时 example 调 `switch_area_placement(area)` +
+> `place_room`，逐帧对比 790..1000）。
+
+- FCEUX 夹具路径：同一帧写 `$0074=0x11`、`$0024=0x03`（BankSwitchPending）、
+  `$3B..$48`=area1 AreaPointers 14 字节、清 DestroyEnemies 区（`$0097..$00DE`、
+  `$6AF4..$6BF3`、`$92`、`$77F8..$77FD`），并把 `room` 组夹具写进同一帧
+  （`$005A=21/$0049=3/$00FD=2/$0056=1`、`$0050=20/$004F=11`、`$030E=64/$030D=176`）。
+  下一 MainLoop 的 `CheckBankSwitch 07:C4DE` 看到 pending 触发
+  `GoBankInit 07:C510 → InitBank2 07:C583`（Norfair：`GameMode=0`、
+  `ScreenNmiOff`、`InitNorfairGFX`（`LoadGFX` 写 CHR，带 `WriteAndWait` 等待
+  帧）、`NMIOn`），因此 pan 启动被推迟：FCEUX `ScrollX` 806 仍为 2、807 才 3；
+  到 936 才 `entry=5`（`ScrollDir=Up`）。
+- modern 数据切换（`switch_area_placement` 只置 `world.area` + 清敌池，
+  不建模 BankInit GFX 重载）：802 首个 GameEngine tick 起 pan（ScrollX 3），
+  932 `entry=5`（与已知差 1 的同区路径一致：现代比 NES 早 1 拍）。
+- 逐帧状态对比：FCEUX `$0024` 在 f800 写入后被 `CheckBankSwitch_OK` 清 0；
+  `$3B..$48`=area1 指针；`$92=0`、MetroidLatch 全 0；`$005A` 在 f800–809=21、
+  f810=241/f811=243/…/f812=255（`SetupRoom` 属性链），modern `contract_room_number`
+  非窗内为 255（定义口径）；**f940 起**（`+140` 写回方向后）两端映射字段一致
+  （area=1、room=255、scroll=0/0、dir=2、map=(20,11)、entry=5、door_scroll=0、
+  standing、x=64、y=176、enemy 槽活动集合一致），仅 `enemy.slots` 的位置/计时器/
+  动画字段有相位差（世界 tick 相位差 + 敌 AI 相位，不列入场景 `observe_fields`）。
+- 结论：硬门按计划登记 known-gap（不退回「仅同区」）。新场景
+  `place-room-area1-slice` 与 `place-room-21-slice` 同用 `frame_compare`/
+  `shot_range` **960..1080** 稳定窗口；跨区夹具路径的 pan 启动/结束相位差
+  （FCEUX 807/936 vs modern 802/932）与 `$5A` 链等价差同源（InitBank GFX 帧耗），
+  不改阈值、不用 `shift` 掩盖；真实电梯换区（含调色板/音乐/淡入）仍由 Task 5
+  电梯房场景覆盖。

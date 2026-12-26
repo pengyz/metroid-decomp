@@ -290,3 +290,34 @@ def test_door_entry_status_conflicts_with_room_same_frame():
         {"frame": 151, "name": "door_entry_status", "value": 0}
     ]
     assert _validate(sc) == []
+
+def test_area_provision_range_and_room_group():
+    _, _, sc = _base_case()
+    for value in (0, 4):
+        sc["provisions"] = [
+            {"frame": 10, "name": "area", "value": value},
+            {"frame": 10, "name": "room", "value": 21},
+            {"frame": 10, "name": "map_x", "value": 20},
+            {"frame": 10, "name": "map_y", "value": 11},
+        ]
+        assert _validate(sc) == [], value
+    for value in (-1, 5):
+        sc["provisions"] = [
+            {"frame": 10, "name": "area", "value": value},
+            {"frame": 10, "name": "room", "value": 21},
+            {"frame": 10, "name": "map_x", "value": 20},
+            {"frame": 10, "name": "map_y", "value": 11},
+        ]
+        assert any("area" in e for e in _validate(sc)), value
+    # area 属放置组：不得脱离 room 同帧成组。
+    sc["provisions"] = [{"frame": 10, "name": "area", "value": 1}]
+    errs = _validate(sc)
+    assert any("area" in e and "room" in e for e in errs), errs
+    # 缺省 area（只有 room 组）仍合法 = 当前区。
+    sc["provisions"] = [
+        {"frame": 10, "name": "room", "value": 21},
+        {"frame": 10, "name": "map_x", "value": 16},
+        {"frame": 10, "name": "map_y", "value": 11},
+    ]
+    assert _validate(sc) == []
+

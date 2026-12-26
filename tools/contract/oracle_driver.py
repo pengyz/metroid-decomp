@@ -49,12 +49,24 @@ _PROVISION_ADDRS = {
     "door_entry_status": (0x0056,),
 }
 _PLACEMENT_PROVISION_NAMES = (
+    "area",
     "room",
     "map_x",
     "map_y",
     "player_x",
     "player_y",
     "direction",
+)
+# BankTable 07:CA30（prg7_engine.asm:2274-2279）：每值 = 物理 bank 号 + 1。
+# 下标 0..4 = Brinstar/Norfair/Kraid/Tourian/Ridley（area 值）。
+_BANK_SWITCH_PENDING = (2, 3, 5, 4, 6)
+# 各区 AreaPointers_ROM（$959A 起 14 字节，物理 bank 1..5；从 ROM 逐字节核验，A 级）。
+_AREA_POINTERS = (
+    bytes.fromhex("14 a3 72 a3 f0 ae e0 9d e0 9e 0e 9f 6a 9d"),  # area0 Brinstar
+    bytes.fromhex("1b a2 77 a2 ec ae 64 9c 64 9d 78 9d da 9b"),  # area1 Norfair
+    bytes.fromhex("d5 a1 1f a2 32 ac f7 9c f7 9d 25 9e 86 9c"),  # area2 Kraid
+    bytes.fromhex("d1 a7 fb a7 49 ae 2c a4 2c a5 40 a5 06 a4"),  # area3 Tourian
+    bytes.fromhex("7f a1 d3 a1 23 ab f0 9b f0 9c 04 9d 85 9b"),  # area4 Ridley
 )
 _ALL_PROVISION_NAMES = set(_PROVISION_ADDRS) | {"health"} | set(_PLACEMENT_PROVISION_NAMES)
 
@@ -129,6 +141,29 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
             emit(raw_frame, 0x0049, 0x03)
             emit(raw_frame, 0x00FD, 0x02)
             emit(raw_frame, 0x0056, 0x01)
+        if "area" in values:
+            area = values["area"]
+            if not (0 <= area <= 4):
+                raise ValueError(
+                    f"场景 {scenario.get('id')} provision area 越界: {area!r}"
+                )
+            # 换区夹具（按 SwitchBank 07:CA23 / CheckBankSwitch 07:C4DE /
+            # CopyAreaPointers 07:C8B0 / DestroyEnemies 07:C8BB 拼装，A 级）：
+            # InArea = 0x10|area；BankSwitchPending = BankTable[area]（下一
+            # MainLoop 触发 InitBankN GFX 重载）；AreaPointers_RAM $3B..$48；
+            # 清 $0097..$00DE、EnsExtra $6AF4..$6BF3、MetroidOnSamus $92、
+            # MetroidLatch $77F8..$77FD。注意该夹具不含电梯的调色板/音乐/淡入。
+            emit(raw_frame, 0x0074, 0x10 | area)
+            emit(raw_frame, 0x0024, _BANK_SWITCH_PENDING[area])
+            for offset, byte in enumerate(_AREA_POINTERS[area]):
+                emit(raw_frame, 0x003B + offset, byte)
+            for addr in range(0x0097, 0x00DF):
+                emit(raw_frame, addr, 0)
+            for addr in range(0x6AF4, 0x6BF4):
+                emit(raw_frame, addr, 0)
+            emit(raw_frame, 0x0092, 0)
+            for addr in range(0x77F8, 0x77FE):
+                emit(raw_frame, addr, 0)
         for name, addr, hi in (
             ("map_x", 0x0050, 31),
             ("map_y", 0x004F, 31),
