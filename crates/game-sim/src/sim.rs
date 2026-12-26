@@ -1050,6 +1050,11 @@ impl Sim {
                     }
                     self.apply_scroll_after_tick(scroll, false);
                 }
+                // 载房完成拍：旧迭代在同帧先完成让出的房间装填再走完世界逻辑，
+                // 相位 ⑯（PipeBugHole）在此拍也要执行一次（见 f6150 起整世界滞后 1 帧
+                // 的根因：洞口槽的卸载/重生周期与 NES 差 1 拍，导致 half_rate_skip
+                // 相位反转）。仅补该相位，不改窗口长度/末冻拍语义。
+                self.update_pipe_bug_holes_after_load();
             } else {
                 self.room_load_window = None;
             }
@@ -1155,6 +1160,18 @@ impl Sim {
             && self.player.is_some()
         {
             door_scroll_load_triggered = self.apply_scroll_door_before_world();
+        }
+        // 旧 `ScrollDoor 07:E1F1`（在 `UpdateWorld` 之前）触发的滚屏：`ScrollLeft/Right`
+        // → `CheckUpdateNameTable 07:E54A` → `SetupRoom 07:EA2B` 首次调用即
+        // `DeleteOffscreenRoomSprites 07:EC9B`（清目标名表旧对象/洞槽），早于本 tick
+        // 相位① 与相位⑯。这里在同一拍补做清屏，否则相位⑯ PipeBugHole 会在清屏前多 spawn 一次。
+        if door_scroll_load_triggered {
+            if let Some(player) = self.player.as_ref() {
+                let state = player.scroll_state();
+                let target_page =
+                    (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
+                self.enemies.delete_offscreen_room_sprites(target_page);
+            }
         }
         // ① UpdateAllEnemies：仅在 Game 正常可操作阶段（进入过渡与开场锁结束后）推进敌人。
         //    载房冻结窗在前文已提前 return，窗口内不推进敌人/RNG。
@@ -1432,6 +1449,19 @@ impl Sim {
                 }
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
+                }
+                // 旧 `UpdateSamus` 内 `MoveSamusLeft/Right` → `ScrollLeft/Right` →
+                // `CheckUpdateNameTable 07:E54A` → `SetupRoom 07:EA2B` 首拍即
+                // `DeleteOffscreenRoomSprites 07:EC9B`：玩家走动触发滚屏越界的同一拍、
+                // 相位③ 内清目标名表旧对象/洞槽（早于相位④-⑯）。未在此处清屏时，
+                // 相位⑯ PipeBugHole 会在清屏前对旧洞槽多 spawn 一次（f5564 残留）。
+                if !door_scroll_load_triggered
+                    && player.scroll_state().runtime.pending_room.is_some()
+                {
+                    let state = player.scroll_state();
+                    let target_page =
+                        (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
+                    self.enemies.delete_offscreen_room_sprites(target_page);
                 }
                 // S6 Task5：把玩家动作/武器语义事件映射为 SFX 请求（不改变玩法分支）。
                 for event in &player_events {
@@ -2432,6 +2462,47 @@ impl Sim {
     }
 
     /// 载房窗完成：加载邻房内容、兑现挂起的水平像素并同步显示页/门/电梯。
+    /// 载房完成拍同迭代补走 NES `UpdateWorld` 的 ⑯ PipeBugHole 相位。
+    ///
+    /// 旧迭代在让出的房间装填后仍在同一迭代里走完世界逻辑（含 `UpdateAllPipeBugHoles`）；
+    /// 窗口机器把完成拍之后的那一拍当作末冻拍让出，若此拍不补，洞口槽的「清槽→重生」
+    /// 会比参照世界早 2 拍落定，与整体滞后 1 拍的世界错开 1 拍，使敌人
+    /// `half_rate_skip`（`(slotIndex ^ FrameCount) & 1`）相位反转、Resting delay 提前
+    /// 递减。仅补该相位，不改窗口长度与末冻拍语义。
+    fn update_pipe_bug_holes_after_load(&mut self) {
+        let Some(player) = self.player.as_ref() else {
+            return;
+        };
+        let scroll_state = player.scroll_state().clone();
+        let player_x = player.position.x as u8;
+        let player_y = player.position.y as u8;
+        let player_name_table_page = player.name_table_page();
+        let mut ctx = EnemyFrameContext {
+            area: self.world.area.raw(),
+            room: self.room.room,
+            player_x,
+            player_y,
+            player_name_table_page,
+            frame_count: self.enemy_frame_count,
+            scroll_direction: scroll_state.viewport.direction,
+            scroll_x: scroll_state.viewport.scroll_x,
+            scroll_y: scroll_state.viewport.scroll_y,
+            name_table_control: scroll_state.runtime.display_page,
+            layout: &self.room.layout,
+            rng: &mut self.rng,
+            kraid_statue_status: statue_status_for_area(&self.progress, self.world.area.raw()),
+            kraid_ridley_present: self.kraid_ridley_present,
+            end_timer_high_byte: self.end_timer_high_byte,
+            active_layout_page: self.room.active_page(),
+            other_layout: self.room.other_layout.as_ref(),
+        };
+        if let Err(error) =
+            enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx)
+        {
+            panic!("阶段3 PipeBugHole 相位失败: {error:?}");
+        }
+    }
+
     fn finish_room_load(&mut self, room: u8) {
         let area = self.world.area;
         let viewport = self.world.viewport;
