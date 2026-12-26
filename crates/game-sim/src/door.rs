@@ -8,7 +8,7 @@
 //! S2 范围只实现蓝门、蓝门（换音乐）与竖向蓝门的完整状态机；红门与十发导弹门
 //! 仅解析类型并保持关闭（解锁/道具历史/持久开关下放 S4）。
 
-use game_domain::{DoorKind, DoorSide, Facing, ItemHistory, ItemId, ItemKind, PlayerAction, Position, RoomLayout};
+use game_domain::{DoorKind, DoorSide, ItemHistory, ItemId, ItemKind, PlayerAction, Position, RoomLayout};
 
 use crate::player::Player;
 use crate::room::{RoomDoor, RoomState};
@@ -614,11 +614,9 @@ impl DoorSystem {
         self.entry_status = x | 128;
         self.door_delay = DOOR_ENTRY_DELAY;
         self.return_action = player.action;
-        self.out_direction = if matches!(player.facing, Facing::Left) {
-            -1
-        } else {
-            1
-        };
+        // 旧 `SamusDoorDir` $4E 取自 `SamusMoveHorizontally` 的移动方向（右 0 / 左 1），
+        // 不是 `Samus.facing`：f9523 反向输入但横向位移仍向右时 NES 出门方向为右。
+        self.out_direction = player.door_direction;
         player.door_data = 0;
         player.action = PlayerAction::EnteringDoor;
         if self.entry_status & 128 != 0
@@ -656,7 +654,9 @@ impl DoorSystem {
         self.samus_door_data = 0;
         self.entry_status = 0;
         player.action = self.return_action;
-        player.stop_vertical_movement();
+        // `SamusDoor 07:D3E7` 只调 `StopVertMovement 07:D147`（清 speedY 与 speedSubPixelY），
+        // 保留 `SamusAccelY` / `SamusJumpDsplcmnt`：出门后若仍在空中必须继续走空中径。
+        player.stop_vertical_speed();
         true
     }
 
@@ -816,7 +816,7 @@ mod tests {
     use crate::content::{TILE_COLUMNS, TILE_ROWS};
     use crate::scroll::ScrollRuntime;
     use crate::sound::SfxId;
-    use game_domain::{AreaId, RoomCell, ScrollDirection, TileRef, Viewport};
+    use game_domain::{AreaId, Facing, RoomCell, ScrollDirection, TileRef, Viewport};
 
     fn empty_room() -> RoomState {
         let layout = RoomLayout {
@@ -1244,6 +1244,31 @@ mod tests {
         assert_eq!(player.action, PlayerAction::Standing);
         assert_eq!(system.entry_status(), 0);
         assert_eq!(system.samus_door_data(), 0);
+    }
+
+    #[test]
+    fn door_out_direction_uses_horizontal_movement_not_facing() {
+        // f9523：输入反向（facing Left）但横向位移仍向右进门；旧 `SamusDoorDir`
+        // 取移动方向（右 0），进门/出门 `MoveOutDoor` 应 +1，而不是 -1。
+        let mut system = DoorSystem::new(&[], 0, 12, 7);
+        let mut scroll = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 240,
+                scroll_y: 0,
+                map_x: 12,
+                map_y: 7,
+                direction: ScrollDirection::Right,
+            },
+            ScrollRuntime::new(ScrollDirection::Right),
+        );
+        let mut player = Player::new_ready();
+        player.door_data = 1;
+        player.facing = Facing::Left;
+        player.door_direction = 1;
+        let before_x = player.position.x;
+        assert!(system.samus_enter_door(&mut player, &mut scroll));
+        let _ = system.samus_door_handler(&mut player);
+        assert_eq!(player.position.x, before_x + 1);
     }
 
     #[test]

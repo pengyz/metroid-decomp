@@ -239,6 +239,11 @@ pub struct Player {
     pub on_elevator: bool,
     /// 门通道瓦语义（旧 `SamusDoorData`：0=无、1=通道 A、2=通道 B）。
     pub door_data: u8,
+    /// 旧 `SamusDoorDir` $4E：进门时水平移动方向（+1 右 / −1 左），与朝向无关。
+    /// 由 `step_physics` 按本 tick 的 dx 在 `door_data != 0` 时记录
+    /// （旧 `SamusMoveHorizontally 07:E315-07:E362`：移动循环结束后按方向写
+    /// `SamusDoorDir`，右 0 / 左 1）。
+    pub door_direction: i8,
     /// 旧 `$0301` 半径语义：站立/常规 15、滚球 8；入滚帧末仍写站立帧 15，T+1 物理
     /// 仍用 15、帧末写球帧 8，T+2 起物理用 8；起身探测临时 +8（16）仅本 tick 生效。
     radius_y: u8,
@@ -342,6 +347,7 @@ impl Player {
             low_health_beep: false,
             on_elevator: false,
             door_data: 0,
+            door_direction: 1,
             radius_y: HALF_HEIGHT,
             physics_active: false,
             scroll: ScrollState::default(),
@@ -485,6 +491,13 @@ impl Player {
         self.velocity_y = Fixed::ZERO;
         self.accel_y = 0;
         self.jump_displacement = 0;
+    }
+
+    /// 旧 `StopVertMovement 07:D147`：只清 `speedY` 与 `SamusSpeedSubPixelY`（即纵向速度的整数
+    /// 与子像素两部分），**不清 `SamusAccelY` 与 `SamusJumpDsplcmnt`**。门退出 `SamusDoor 07:D3E7`
+    /// 只用这个语义——出门后若仍在空中（`accel_y != 0`），下一拍进入空中径而非地面径。
+    pub fn stop_vertical_speed(&mut self) {
+        self.velocity_y = Fixed::ZERO;
     }
 
     /// 当前碰撞半高（旧 `Samus.radiusY` 语义投影；滚球/起身帧时序由物理维护）。
@@ -1082,7 +1095,9 @@ impl Player {
                 self.anim_reset = ANIM_JUMP;
             }
         } else if self.jump_displacement >= 24 {
-            if self.anim_reset != ANIM_SALTO {
+            // `SamusRun 07:CCDD-CCE5`：animResetIndex == ObjAnim_SamusJumpFire 时跳过写 Salto
+            // （空中开火那一拍之后仍保留 JumpFire，否则会提前转 Salto 并跳过空中转向）。
+            if self.anim_reset != ANIM_JUMP_FIRE {
                 self.anim_reset = ANIM_SALTO;
             }
             if self.jump_displacement >= VARIABLE_JUMP_THRESHOLD {
@@ -1677,6 +1692,11 @@ impl Player {
                     break;
                 }
             }
+        }
+        // 旧 `SamusMoveHorizontally`：移动循环结束后若 `SamusDoorData` 非 0，
+        // 以移动方向写 `SamusDoorDir`（右 0 / 左 1），与 `Samus.facing` 无关。
+        if dx != 0 && self.door_data != 0 {
+            self.door_direction = if dx > 0 { 1 } else { -1 };
         }
         self.on_ground = self.accel_y == 0 && !self.check_move_down(room);
     }
