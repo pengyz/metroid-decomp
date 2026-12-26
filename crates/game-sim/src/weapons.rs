@@ -424,6 +424,8 @@ impl WeaponSystem {
     // ---- 内部更新 ----
 
     fn update_one(&mut self, projectile: &mut Projectile, context: &ProjectileContext<'_>, area: u8) {
+        // `draw_after_clear` 只表达「上一拍清槽后补画的一帧」，本拍开始复位。
+        projectile.draw_after_clear = false;
         match projectile.state {
             ProjectileState::Empty => {}
             ProjectileState::NormalBeam | ProjectileState::IceBeam | ProjectileState::Missile => {
@@ -444,14 +446,15 @@ impl WeaponSystem {
             ),
         }
         // 旧 `DrawBullet` → `AnimDrawObject(1)`；`DrawBomb` → `AnimDrawObject(3)`。
-        match projectile.state {
-            ProjectileState::Empty => {}
-            ProjectileState::BombPlaced
-            | ProjectileState::BombCountdown
-            | ProjectileState::BombExplode => projectile.update_animation(3),
-            _ => projectile.update_animation(1),
-        }
-        if projectile.state != ProjectileState::Empty {
+        // 清槽后仍 `jmp DrawBullet`（`UpdateBulletExplode 07:D5C8`）→ 这一拍仍要推进动画并画一帧。
+        let drawn = projectile.state != ProjectileState::Empty || projectile.draw_after_clear;
+        if drawn {
+            match projectile.state {
+                ProjectileState::BombPlaced
+                | ProjectileState::BombCountdown
+                | ProjectileState::BombExplode => projectile.update_animation(3),
+                _ => projectile.update_animation(1),
+            }
             // 旧 `ObjDrawFrame 07:DE4A`：`animFrame == FrameNone` 走 `ClearObjectCntrl`，不更新
             // `onScreen`；其余从帧流第 3 字节取 `radiusX` 后 `IsObjectVisible 07:DFDF`。
             if let Some((radius_y, radius_x)) = assets::obj_frame_radii(projectile.anim_frame) {
@@ -1594,6 +1597,52 @@ mod tests {
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         weapons.update_projectiles(&layout); // 1→清槽
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+    }
+
+    #[test]
+    fn exploding_projectile_draws_one_frame_after_status_cleared() {
+        // 旧 `UpdateBulletExplode 07:D5C8`：`animFrame == FrameNone` 时把 `status` 清 0
+        // （`07:D5D7`），但随后仍 `jmp DrawBullet` → `AnimDrawObject(1)`（`07:D5EC`），
+        // 本 tick 动画回 reset 首帧并 `ObjDrawFrame` 写一帧 OAM。原版行为如此（quirk）。
+        let (mut weapons, mut player) = empty_weapons();
+        let mut events = Vec::new();
+        let columns = 32usize;
+        let rows = 30usize;
+        let cells = (0..rows)
+            .flat_map(|row| {
+                (0..columns).map(move |column| {
+                    let tile = if column == 18 && row >= 15 { 100 } else { 255 };
+                    game_domain::RoomCell {
+                        tile: game_domain::TileRef { tile, palette: 0 },
+                        passable: tile >= WALKABLE_TILE_MIN,
+                    }
+                })
+            })
+            .collect();
+        let layout = RoomLayout {
+            columns: 32,
+            rows: 30,
+            cells,
+            palette: 0,
+        };
+        weapons.fire(
+            fire_request(&player, FireDirection::Forwards),
+            &mut player,
+            &mut events,
+        );
+        weapons.update_projectiles(&layout); // 136→140
+        weapons.update_projectiles(&layout); // 140→144
+        weapons.update_projectiles(&layout); // 撞 col18 → Exploding（首帧）
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        let explode_frame = weapons.projectiles[0].anim_frame;
+        weapons.update_projectiles(&layout); // 取到 FrameNone，仍 Exploding
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
+        weapons.update_projectiles(&layout); // 清槽，但本拍仍补画 reset 首帧
+        assert_eq!(weapons.projectiles[0].state, ProjectileState::Empty);
+        assert!(weapons.projectiles[0].draw_after_clear);
+        assert_eq!(weapons.projectiles[0].anim_frame, explode_frame);
+        weapons.update_projectiles(&layout); // 下一拍复位，不再绘制
+        assert!(!weapons.projectiles[0].draw_after_clear);
     }
 
     #[test]

@@ -105,6 +105,12 @@ pub struct Projectile {
     pub radius_x: u8,
     /// 当前精灵帧号（旧 `animFrame`；渲染按 `ObjFramePtrTable` 取帧）。
     pub anim_frame: u8,
+    /// 本 tick 在清槽后仍写了一帧 OAM（旧 `UpdateBulletExplode 07:D5C8`：
+    /// `animFrame == FrameNone` 时把 `status` 清 0，但随后仍 `jmp DrawBullet` →
+    /// `AnimDrawObject(1)`，动画回 reset 首帧并 `ObjDrawFrame` 绘制一次）。
+    /// 只在这一拍为 true，下一拍 `update_one` 顶部复位；`state` 保持 `Empty`
+    /// （观测/语义仍是空槽），仅渲染投影需要这一帧。
+    pub draw_after_clear: bool,
     /// 动画索引 / 复位索引 / 延迟（旧 `animIndex` / `animResetIndex` / `animDelay`）。
     anim_index: u8,
     anim_reset: u8,
@@ -139,6 +145,7 @@ impl Projectile {
             anim_index: 0,
             anim_reset: 0,
             anim_delay: 0,
+            draw_after_clear: false,
         }
     }
 
@@ -207,12 +214,16 @@ impl Projectile {
     /// 等于 `_id_FrameNone` 时清槽，否则本 tick 继续绘制/推进动画。
     /// 清槽时机由爆炸动画表决定（`ObjAnim_BulletHit` 2 拍、`ObjAnim_MissileExplode` 7 拍），
     /// 不是固定 tick 数。
+    /// 注意 `07:D5D7` 清 `status` 后仍 `jmp DrawBullet` → `AnimDrawObject(1)`：本 tick
+    /// 动画回到 reset 首帧并再画一帧（`draw_after_clear`），`state` 保持 `Empty`。
     pub(crate) fn update_exploding(&mut self) {
         if self.state != ProjectileState::Exploding {
             return;
         }
         if self.anim_frame == FRAME_NONE {
-            self.clear();
+            self.state = ProjectileState::Empty;
+            self.pending_enemy_hit = false;
+            self.draw_after_clear = true;
         }
     }
 

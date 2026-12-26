@@ -1,0 +1,20 @@
+# 分段验证 M4 导弹：放置 room10(map 15,2) 无敌人区 (200,113)；missiles=10 max_missiles=10 missile_mode=1
+name place-room-10-missile-slice
+frames 1300
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+press 960 b
+press 1000 b
+press 1040 b
+capture 1050 after-three
+press 1080 select
+capture 1090 mode-normal
+press 1120 b
+capture 1130 normal-beam
+press 1160 select
+capture 1170 mode-missile
+press 1200 b
+capture 1210 missile-again

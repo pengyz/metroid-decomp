@@ -306,3 +306,60 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   position/projectile 差），原因是受击方/敌人在页 0 与页 1 交错时被命中路径不同；
   v4 改放在同页 (200,145) 面向左连射后 player/projectile/health 全一致，无需
   known-gap 吸收。
+
+## 已修行为差：M3–M5 暴露的三项（2026-12-27）
+
+- **变形球半径按动画帧末写回**（`crates/game-sim/src/player.rs`）：`tick_rolling`
+  不再无条件 `radius_y = ROLL_HALF_HEIGHT`；`tick_with_room` 末尾（含死亡分支）
+  调 `apply_anim_frame_radii`，按 `assets::obj_frame_radius_y(anim_frame)` 写
+  `radius_y`（`ObjDrawFrame 07:DE4A` 帧末写 radiusY/radiusX，FrameNone 帧不写）。
+  原版入球后 `SamusRoll 07:D0E1` 每 tick `SetSamusData(2)`，`SamusStand` 设
+  `animDelay=4` → f964 取 Run0(15)→f966 Salto0(15)→f968 取 Roll0(8) 帧末才变 8；
+  现代旧实现 1 拍即 8，早 7 帧下落（abilities 场景 f965 `player.position_y` 113/114）。
+- **Samus 调色板请求（`SelectSamusPalette 07:CB73`）更新点**
+  （`crates/game-sim/src/sim.rs`）：intro lock 完成（07:C9DE）、导弹最后一发
+  （07:D33E）、SELECT 导弹/光束切换（07:DB17）、道具拾取（07:DBE3）都同步
+  `elevators.palette_request = selected_palette_pending(player)`（公式
+  `2 + ((missile_mode<<1)|varia_suit)`，suitless 加 0x17）。此前只在换区/电梯更新，
+  missile 场景 FCEUX f801/f1080/f1160 palette_pending=4/2/4 而现代不变（Samus 精灵
+  调色板差，missile 渲染 222/301 帧有差）。
+- **爆炸清槽那拍补画 reset 首帧**（`crates/game-sim/src/projectile.rs` 新增
+  `draw_after_clear`、`crates/game-sim/src/weapons.rs`、`crates/game-app/src/view.rs`）：
+  `UpdateBulletExplode 07:D5C8` 在 `animFrame==FrameNone` 时清 status=0 但仍
+  `jmp DrawBullet`→`UpdateObjAnim` 重取 reset 首帧并画 1 帧 OAM。现代旧实现在
+  状态清掉那拍即不画（missile 场景 f974/f1014/f1054/f1129/f1214 5 帧门区爆炸
+  差 50px）。修后 missile 渲染 301/301、abilities 401/401 逐像素一致。
+- 测试：`crates/game-sim/src/player.rs` `rolling_radius_follows_old_frame_data_lag`
+  更新；`sim.rs` `samus_palette_request_follows_intro_and_missile_changes`；
+  `weapons.rs` `exploding_projectile_draws_one_frame_after_status_cleared`。
+
+## 已知差 8：FrameCount($2D) 与现代 `enemy_frame_count` 恒差 +2（M5 渲染暴露）
+
+- 2026-12-27，M5 场景 `place-room-27-pickup-slice` 渲染差异定位：f1000 的 Samus
+  区域色差其实是能量罐道具球叠在手臂上——FCEUX OAM attr 显示道具精灵
+  `attr&3 = (FrameCount>>1)&3`（`UpdateAllPowerUps 07:DB37`：`lda FrameCount;
+  lsr; and #$03; ora #$80; sta ObjectCntrl`），而 `prnsim item_palette` 用
+  `enemy_frame_count>>1&3`。FCEUX 道具 palette f1000=3（米黄）、f1002=0、f1004=1；
+  现代 f1000=0（橙）、f1002=1、f1004=2 → 现代快 2 帧。Samus 本体 OAM attr
+  `0x20/0x60` → palette 0，双端一致，非 Samus 调色板 bug。
+- 逐帧 `$2D` 对比（临时探针 `/tmp/probe-pal2/oracle4/raw/oracle.raw.jsonl` 53 字段；
+  现代临时 example 打印 `enemy_frame_count`/`drawn_frame_count`）：
+  - FCEUX：f1-14=255、f15=0、f16-18=0、f19=1、f20=2 → 首次 INC 在 **f15**；
+    f310-312 保持 35（START→Game 过渡不增 3 帧）；f800=1、f801=2、f802-803=2、
+    f804=3、f805=4、f806=5；f1000=199。
+  - 现代：f1-16=255、f17=0、f18=1、f19=2 → 首次 INC 在 **f17**（`sim.rs:1188`
+    `enemy_clock_boot_frames` 注释“f1..f16 未迭代”与探针矛盾）；f310-312 增
+    （36/37/38）；f802-805=6、f806=7；f1000=201。
+  - 增量不一致仅 8 帧：f15（NES 255→0）、f17/f18（现代 255→0→1）、f310/f311/f312
+    （NES 不增、现代增）、f804/f805（NES 增、现代不增）。→ f18 起现代 = 原版 +2
+    恒定（995 帧；`enemy_frame_count` f1000 现代 201 / NES 199）。
+  - 影响：所有以 FrameCount 驱动的原版行为（道具球调色板 `(FrameCount>>1)&3`、
+    雕像素 blink、敌人 `FrameCount` 派生的闪烁/计时）在现代快 2 帧（动画相位差）；
+    本 Task 4 三场景 `frame_compare`（'watch 字段未含 FC）与行为事件均 match，
+    仅 pickup 渲染差暴露。**修复需改动 boot 首次 INC 拍、START 过渡 hold 与载入窗
+    hold 相位（f802-805，计划红线：不改载入窗机长度/末冻拍语义）** → 登记，不在
+    Task 4 修；建议归 Task 5/8 或单列任务（需先补 FCEUX 在无任何输入下 boot/START
+    时序证据并改对应现代时钟初始化，评估全量场景影响）。
+- 渲染残余（pickup 151/151 帧差，f1000 438px bbox[28,6,163,209]）：除 2 帧道具
+  调色板相位外，还有 Rio/Crawler 敌翼动画（`enemy.slots` Task 8 known-gap 7）与
+  道具/敌精灵动画帧差；不属 placement provision 语义。

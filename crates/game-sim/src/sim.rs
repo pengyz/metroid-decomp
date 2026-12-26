@@ -16,7 +16,7 @@ use game_domain::{
 use crate::collision;
 use crate::content::{load_window_pre_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
-use crate::elevator::ElevatorSystem;
+use crate::elevator::{ElevatorSystem, selected_palette_pending};
 use crate::ending::{EndingAction, EndingStage, EndingState, update_samus_age};
 use crate::enemies::{
     self, EnemyExplosionSlot, EnemyFrameContext, EnemyPool, EnemySlot, MellowSlot, PipeBugHoleSlot,
@@ -1681,9 +1681,14 @@ impl Sim {
                     .saturating_sub(1)
                     .saturating_sub(self.intro_lock_remaining);
                 if self.intro_lock_remaining == 0 {
-                    // 旧 `SamusIntro` Timer3==0：清 ItemRoomMusicStatus 并 StartMusic。
+                    // 旧 `SamusIntro 07:C9D7` Timer3==0：清 ItemRoomMusicStatus、StartMusic，
+                    // 并 `jsr SelectSamusPalette`（07:C9DE）把开场淡入调色板切回按装备/导弹
+                    // 模式选定的 Samus 调色板（07:CB73）。
                     self.power_ups.clear_item_room_music();
                     self.start_music(false);
+                    if let Some(player) = self.player.as_ref() {
+                        self.elevators.palette_request = selected_palette_pending(player);
+                    }
                 }
             } else if let Some(player) = self.player.as_mut() {
                 game_engine_updated = true;
@@ -1722,7 +1727,13 @@ impl Sim {
                 let mut player_events = player_tick.events;
                 // ③ 处理本 tick 固定化的开火/炸弹放置请求（不重查 post-tick 状态）。
                 if let Some(request) = player_tick.fire {
+                    let missile_mode_before = player.missile_mode;
                     self.weapons.fire(request, player, &mut player_events);
+                    if missile_mode_before && !player.missile_mode {
+                        // 旧 `LaunchMissile`（07:D33E）：最后一发导弹 `dec MissileToggle`
+                        // 后 `jmp SelectSamusPalette` 刷新 Samus 调色板。
+                        self.elevators.palette_request = selected_palette_pending(player);
+                    }
                 }
                 if let Some(request) = player_tick.place_bomb {
                     self.weapons.place_bomb(request, player, &mut player_events);
@@ -2065,7 +2076,12 @@ impl Sim {
                     }
                 }
                 // ⑰ CheckMissileToggle：帧尾 SELECT 模式切换（下一 tick 生效）。
+                // 旧 07:DB17：翻转 `MissileToggle` 后 `jmp SelectSamusPalette`。
+                let missile_mode_before_toggle = player.missile_mode;
                 self.weapons.check_missile_toggle(&intent, player);
+                if player.missile_mode != missile_mode_before_toggle {
+                    self.elevators.palette_request = selected_palette_pending(player);
+                }
                 // 事件映射并按固定顺序插入。
                 for event in player_events {
                     push_event(&mut events, map_player_event(event));
@@ -2105,6 +2121,10 @@ impl Sim {
                     // 旧静态 PowerUp 拾取不播 Energy/MissilePickup（那是敌人掉落
                     // `UpdateEnemy_Pickup` 的音效）；拾取成功请求 PowerUp BGM。
                     power_up_picked = !picked.is_empty();
+                    if power_up_picked {
+                        // 旧 `UpdateAllPowerUps 07:DBE3` 拾取成功：`jmp SelectSamusPalette`。
+                        self.elevators.palette_request = selected_palette_pending(player);
+                    }
                     // PowerUpDelayFlag/MiniBossKillDelayFlag 在 GameEngine 尾部消费并进入
                     // WaitTimer（Task3）；这里不即时清除。
                     if self.item_history.len() > frame_item_history_before {
@@ -4316,6 +4336,48 @@ mod tests {
             events,
             vec![GameEvent::PlayerShot, GameEvent::PlayerMissileFired]
         );
+    }
+
+    #[test]
+    fn samus_palette_request_follows_intro_and_missile_changes() {
+        let mut sim = require_sim();
+        // 开场锁完成前不触发 SamusIntro 的 SelectSamusPalette。
+        for tick in 1..=800u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        assert_eq!(sim.elevator_system().palette_request, 0);
+
+        // f801 开场淡入完成：SamusIntro 07:C9DE `jsr SelectSamusPalette`
+        // （无装备、非导弹模式 → 2 = Palette01）。
+        tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.elevator_system().palette_request, 2);
+
+        // SELECT 切换导弹模式：CheckMissileToggle 07:DB17 尾 `jmp SelectSamusPalette`
+        // （导弹模式 → 4 = Palette03）。
+        let player = sim.player_mut().expect("玩家");
+        player.missiles = 1;
+        player.max_missiles = 1;
+        tick_with(
+            &mut sim,
+            Buttons {
+                select: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(sim.player().expect("玩家").missile_mode);
+        assert_eq!(sim.elevator_system().palette_request, 4);
+
+        // 最后一发导弹：LaunchMissile 07:D33E 清 MissileToggle 后刷新调色板回 2。
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                shoot: true,
+                ..Buttons::none()
+            },
+        );
+        assert!(!sim.player().expect("玩家").missile_mode);
+        assert_eq!(sim.elevator_system().palette_request, 2);
+        assert!(events.contains(&GameEvent::PlayerMissileFired));
     }
 
     #[test]

@@ -1,0 +1,10 @@
+# 分段验证 M5 拾取：room27(map 27,3) 能量罐 (120,136)；放置台沿 (113,129)，等待开场滚屏结束后右移拾取
+name place-room-27-pickup-slice
+frames 1300
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 1000 after-pan
+hold 1005-1100 right
+capture 1020 after-pickup

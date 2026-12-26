@@ -1,6 +1,6 @@
 # 分段验证覆盖矩阵（placement coverage matrix）
 
-> 状态：2026-12-27（Task 3 落盘：M1 已证、M2 已证但含 enemy known-gap）。
+> 状态：2026-12-27（Task 3 落盘：M1 已证、M2 已证但含 enemy known-gap；Task 4：M3/M4/M5 行为 match，M3/M4 渲染逐像素一致，M5 渲染差已定位为 FrameCount +2 已知差 8 + 敌人动画 known-gap 7）。
 > 计划：`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md`
 > 目标：每项机制至少一条场景，由同一输入脚本驱动 FCEUX（oracle）与 modern
 > `game-contract`；行为按 `frame_compare` 逐帧对拍、渲染按 `shot_range` +
@@ -24,9 +24,9 @@
 |---|---|---|---|---|---|---|
 | M1 | 技术放置 / 房间装载（room/map/player/direction，可选 area；夹具 pan + modern `place_room`） | `place-room-21-slice`、`place-room-43-slice`、`place-room-area1-slice` | 17 字段 `frame_compare` 960..1080 三场景 **match**（impl5 vs oracle3）；事件 game_mode_changed/player_jumped/player_shot match | 21-slice：121/121 帧有差（190/12083 px ≈1.6%，敌人 1-2px 与 HUD 能量数字 1 拍相位）；43-slice：120/121 一致（仅 f1072 16px bbox[146,16,149,20]）；21 对照图 `analysis/contract/render-crop21-960` | 已知差 1/3/4/5/6（3 的页对齐、PipeBugHole 半径、雕像实心瓦已修；6 为 area1 BankInit 4-5 拍） | `80fa9644`/`1ee2c446`（Task 2 area）；`b9125fa7`（页对齐+PipeBugHole 半径+雕像瓦）；`d36bcb06`（baseline 2339→2342） |
 | M2 | 敌人击杀 / 接触伤害（放置后同页敌人可被 regular beam 击杀、可接触受伤） | `place-room-21-enemy-slice` | 窗口 950..1000：**fail(diverge)**——仅 `enemy.slots` 全帧差（known-gap 7，Task 8 范围）；checkpoints 800/921/950/1000/1161/1239 中玩家字段与事件一致（f921 因 pan 相位先报 `world.scroll_x` 237 vs 235；f921 Crawler 槽5 移除、f950 PipeBug 槽1 移除、f1161/f1239 `player_damaged` health 544/320） | 900..1000 共 101 帧：50 帧一致、51 帧有差（900..931 全屏差 9k-11k px = pan 1 拍相位；932..1000 仅 19 帧差：HUD 能量数字 109px、PipeBug 16px、f951/f952 洞/重生 76/39px）；对照图 `analysis/contract/place-room-21-enemy-slice/render-cmp` | 已知差 7 + 已知差 1/5（pan 与 1 拍相位） | 见 Task 3 提交 |
-| M3 | 能力（gear：Bombs/High Jump/Long Beam/Screw/Morph/Varia/Wave/Ice） | 待做（Task 4） | — | — | — | — |
-| M4 | 导弹（missiles/max_missiles/missile_mode 发射/消耗/命中） | 待做（Task 4） | — | — | — | — |
-| M5 | 能力/导弹/能量罐拾取（item.power_up_slots/history、item_collected） | 待做（Task 4） | — | — | — | — |
+| M3 | 能力（gear：Bombs/High Jump/Long Beam/Screw/Morph/Varia/Wave/Ice） | `place-room-10-abilities-slice`（gear=23：Bombs+HighJump+LongBeam+Morph） | 18 字段 `frame_compare` 950..1350 **match**；事件 game_mode_changed/player_damaged/player_shot/player_bomb_placed/player_beam_fired/player_jumped 全一致（f975 炸弹、f1070/1082/1100/1102/1134/1142/1150 长束、f1100 高跳） | 401/401 逐像素一致（`analysis/contract/place-room-10-abilities-slice/render.json`） | — | 见 Task 4 提交 |
+| M4 | 导弹（missiles/max_missiles/missile_mode 发射/消耗/命中） | `place-room-10-missile-slice`（missiles=10 max_missiles=10 missile_mode=1） | 20 字段 `frame_compare` 950..1250 **match**；事件 game_mode_changed/player_shot/player_beam_fired/player_missile_fired/player_damaged 全一致（f960/1000/1040/1200 导弹消耗 10→9→8→7→6、f1080/f1160 SELECT 切模式、f1120 光束） | 301/301 逐像素一致（`analysis/contract/place-room-10-missile-slice/render.json`） | — | 见 Task 4 提交 |
+| M5 | 能力/导弹/能量罐拾取（item.power_up_slots/history、item_collected） | `place-room-27-pickup-slice`（room27 EnergyTank (120,136)，放置 (113,129) dir2） | 21 字段 `frame_compare` 1000..1150 **match**；事件 game_mode_changed/item_collected/player_damaged 一致（f1008 x=114 拾取：health 768→6553、energy_tanks 0→1、power_up_slots 清空、history 记原位置） | 151/151 帧有差（f1000 438px bbox[28,6,163,209]）：能量罐道具调色板快 2 帧（FrameCount +2 = 已知差 8）、Rio/Crawler 敌动画（已知差 7）、道具/敌精灵动画帧差；Samus 本体调色板一致 | 已知差 7、8 | 见 Task 4 提交 |
 | M6 | 过门（door_entry_status/door_scroll_status、换房） | 待做（Task 5） | — | — | — | — |
 | M7 | 电梯/换区（真实电梯房；停梯过门） | 仅 `place-room-area1-slice`（技术跨区放置，非电梯房）；真实电梯房待 Task 5 | — | — | 已知差 6 | `80fa9644`/`2725781a` |
 | M8 | Kraid Boss | 待做（Task 6） | — | — | — | — |
@@ -114,10 +114,38 @@
   modern --build dev --runs 1 --contract-shots
   analysis/contract/place-room-21-enemy-slice/shots`。
 
+## M3–M5 详情（Task 4，2026-12-27）
+
+- 场景/输入：
+  - `cases/place-room-10-abilities-slice.txt`（frames 1400）：provisions frame800
+    room=10 map(15,2) player(200,113) dir2 gear=23；`hold 960-1000 down`（进入变形球）、
+    `press 975 b`（放炸弹）、`hold 1005-1040 right`、`hold 1070-1150 b`（长束）、
+    `press 1100 a`（高跳）。
+  - `cases/place-room-10-missile-slice.txt`（frames 1300）：provisions room=10
+    map(15,2) player(200,113) dir2 missiles=10 max_missiles=10 missile_mode=1；
+    `press 960/1000/1040 b`（导弹）、`press 1080 select`（切光束）、`press 1120 b`
+    （光束）、`press 1160 select`（切回导弹）、`press 1200 b`。
+  - `cases/place-room-27-pickup-slice.txt`（frames 1300）：provisions frame800
+    room=27 map(27,3) player(113,129) dir2；`hold 1005-1100 right`。
+- 命令：`python3 tools/contract/run.py run <sid> --kernel modern --build dev --runs 1
+  --contract-shots analysis/contract/<sid>/shots`；`render_compare.py
+  analysis/contract/<sid>/shots <sid> --from-frame <a> --to-frame <b> --out
+  analysis/contract/<sid>/render.json --images analysis/contract/<sid>/render-cmp`。
+- 已修行为差（2026-12-27，见 `placement-provision-known-gaps.md` 同节）：
+  - 变形球半径按 `ObjDrawFrame 07:DE4A` 帧末写回（`player.rs` `apply_anim_frame_radii`），
+    修 abilities f965 `player.position_y` 113/114（早 7 帧下落）。
+  - Samus 调色板请求 `SelectSamusPalette 07:CB73` 更新点（intro 完成/SELECT/最后一发
+    导弹/拾取）补齐（`sim.rs`），修 missile Samus 调色板差（222→0 帧）。
+  - 爆炸清槽那拍补画 reset 首帧（`UpdateBulletExplode 07:D5C8` → `DrawBullet`；
+    `projectile.rs draw_after_clear`/`weapons.rs`/`view.rs`），修 missile 5 帧门区爆炸
+    差 50px。
+- 已知差 8（新增）：FrameCount($2D) 与现代 `enemy_frame_count` 恒差 +2（boot f15 vs
+  f17、START f310-312、载入窗 f802-805 相位），导致道具球调色板 `(FrameCount>>1)&3`
+  快 2 帧（M5 渲染差）；不属 placement 语义，登记待后续 Task（不改载入窗红线）。
+
 ## 待做队列（与计划 Task 4–12 对应）
 
-- Task 4：M3/M4/M5（能力/导弹/拾取场景，provisions gear/missiles/max_missiles/
-  missile_mode/health）。
+- Task 4：M3/M4/M5 已完成（见上节；渲染已知差归 7/8）。
 - Task 5：M6/M7（过门/电梯，真实电梯房）。
 - Task 6：M8/M9（Kraid Boss、标题/密码/Game Over 渲染）。
 - Task 7：M10 结局。

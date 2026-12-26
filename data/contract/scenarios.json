@@ -1742,6 +1742,305 @@
       ],
       "media": {},
       "notes": "分段验证 M2（敌人击杀/接触）：provisions 放置 Samus 到 room 0x15（map 16,11）上层地面 (200,145)，press 850 left 面向左，hold 860-1120 b 连射（30 发）。FCEUX（oracle）实测时间线：Crawler 槽5（page1，(168,137)）hp2 被 regular beam 击 2 次（f912/f920）→ f921 status 0/type 0 移除；PipeBug 槽1（page1，横穿 y=130）hp1 被击 1 次（f949）→ f950 status 0 → f951 从洞 (80,200) 重生；随后 f1161 health 544、f1239 health 320（player_damaged 事件）。regular-beam SkipChunky 死亡不经 Explode，状态下无 enemy_killed 事件（事件口径同 s3-enemy-activate-kill 类场景）。观测：observe_fields 17 字段 + enemy.slots/enemy.explosions/enemy.projectile_slots/item.power_up_slots；observe_events = game_mode_changed/player_damaged/player_shot（f352 player_damaged health 0 为放置前 pre-start artifact，双端一致）。已知差（见 docs/findings/placement-provision-known-gaps.md 与 placement-coverage-matrix.md）：本窗口 950..1000 逐字段对拍仅 enemy.slots 全帧差（敌人 AI/动画 1-2px 级既有未收敛项，Task 8 范围）；窗口外另有 f804 起 enemy.slots 差、f805-931 pan scroll_x 1 拍相位、f921-949 enemy.explosions 差、f931 door_entry_status/scroll_direction 1 拍、f1162 scroll_x 单帧差；玩家字段（health/position/action/facing/projectile_0..2）、world 字段（除上述）、item.power_up_slots、enemy.projectile_slots 与全部事件在 800..1250 一致。不得用 shift 掩盖非统一拍相位差。shot_range 900..1000 截图（render_compare.py：FCEUX 256x224、modern 256x240 .rgb 裁 top 8 行、54 色调色板映射）供人看击杀/接触；渲染对比结果记在矩阵文档。"
+    },
+    {
+      "id": "place-room-10-abilities-slice",
+      "title": "分段验证：放置到 room 10(map 15,2) 验证 Morph/Bomb/High Jump/Long Beam（M3）",
+      "purpose": "分段验证：覆盖矩阵 M3 能力（gear=BOMBS|HIGH_JUMP|LONG_BEAM|MORPH_BALL；morph/roll/bomb/high jump/long beam）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-10-abilities-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 15
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 200
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "gear",
+          "value": 23
+        }
+      ],
+      "checkpoints": [
+        800,
+        940,
+        990,
+        1090,
+        1120,
+        1160,
+        1210,
+        1300
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "player.gear"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot",
+        "player_bomb_placed",
+        "player_beam_fired",
+        "player_damaged"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1350
+      },
+      "shot_range": [
+        950,
+        1350
+      ],
+      "media": {},
+      "notes": "分段验证 M3 能力：provisions 放置 room 10（map 15,2）无敌人区 (200,113) direction 2，gear=23（BOMBS|HIGH_JUMP|LONG_BEAM|MORPH_BALL）。输入：hold 960-1000 down 入滚球（帧末按 ObjDrawFrame 动画帧写半径：Run0/Salto0=15 → Roll0=8，约 8 拍）、press 975 b 放炸弹（player_bomb_placed）、hold 1005-1040 right 滚动、press 1080 a 起身（unmorph）、hold 1070-1150 b 长束连发（player_beam_fired）、press 1100 a High Jump 起跳（player_jumped，y 113→81→113）。双端 frame_compare 950..1350 match；事件一致。"
+    },
+    {
+      "id": "place-room-10-missile-slice",
+      "title": "分段验证：放置到 room 10(map 15,2) 验证 导弹/切换/普通弹（M4）",
+      "purpose": "分段验证：覆盖矩阵 M4 导弹（missiles=10 max_missiles=10 missile_mode=1；B 发射/消耗、SELECT 切换、切回普通弹）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-10-missile-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1300
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 15
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 200
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "missiles",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "max_missiles",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "missile_mode",
+          "value": 1
+        }
+      ],
+      "checkpoints": [
+        800,
+        940,
+        990,
+        1090,
+        1160,
+        1210,
+        1300
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "player.missiles",
+        "player.max_missiles",
+        "player.missile_mode"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_shot",
+        "player_beam_fired",
+        "player_missile_fired",
+        "player_damaged"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1250
+      },
+      "shot_range": [
+        950,
+        1250
+      ],
+      "media": {},
+      "notes": "分段验证 M4 导弹：provisions 放置 room 10（map 15,2）无敌人区 (200,113) direction 2，missiles=10 max_missiles=10 missile_mode=1。输入 press 960/1000/1040 b 连发 3 枚（missiles 10→9→8→7）、press 1080 select 切普通弹（missile_mode False）、press 1120 b 普通弹（player_beam_fired）、press 1160 select 切回导弹（True）、press 1200 b 第 4 枚（missiles 7→6）。双端 frame_compare 950..1250 match；事件一致。"
+    },
+    {
+      "id": "place-room-27-pickup-slice",
+      "title": "分段验证：放置 Samus 到 room 27 拾取能量罐（M5）",
+      "purpose": "分段验证：覆盖矩阵 M5 道具拾取（room27 map(27,3) 能量罐 (120,136)：放置旁侧走过去拾取，验证 energy_tanks/health/item.history/power_up_slots）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-27-pickup-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1300
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 27
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 27
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 129
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        1000,
+        1020,
+        1100
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "player.energy_tanks",
+        "player.gear",
+        "item.power_up_slots",
+        "item.history"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "item_collected",
+        "player_damaged"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 1000,
+        "to_frame": 1150,
+        "shift": 0
+      },
+      "shot_range": [
+        1000,
+        1150
+      ],
+      "media": {},
+      "notes": "分段验证 M5 能量罐拾取：provisions 放置 room 27（map 27,3）能量罐旁 (113,129) direction 2（EnergyTank 槽 (120,136)）；pan 结束后 hold 1005-1100 right，f1008 x=114 触发拾取（UpdateAllPowerUps 07:DB37 / AreObjectsTouching：Samus 站立半径 15/4 + PowerUp 3/3 → dx<7、dy<18）。energy_tanks 0→1、health 768→6553、item.power_up_slots 清空（255,136,120,1）、item.history 记录初始位置、item_collected 事件。双端 frame_compare 1000..1150 match；事件一致。"
     }
   ],
   "schema_version": "scenarios-v1"

@@ -1,0 +1,19 @@
+# 分段验证 M3 能力：放置 room10(map 15,2) 无敌人区 (200,113)；gear BOMBS+HIGH_JUMP+LONG_BEAM+MORPH_BALL（0x17）
+name place-room-10-abilities-slice
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+hold 960-1000 down
+press 975 b
+capture 990 morphed-bomb
+hold 1005-1040 right
+capture 1050 after-roll
+hold 1070-1150 b
+press 1080 a
+capture 1090 unmorphed
+press 1100 a
+capture 1120 jumping
+capture 1160 after-shoot

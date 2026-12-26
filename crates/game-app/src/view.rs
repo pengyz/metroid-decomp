@@ -127,7 +127,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     let projectiles: Vec<ProjectileView> = sim
         .projectiles()
         .iter()
-        .filter(|projectile| projectile.is_active())
+        .filter(|projectile| projectile.is_active() || projectile.draw_after_clear)
         .map(|projectile| ProjectileView {
             position_x: projectile.position.x,
             position_y: projectile.position.y,

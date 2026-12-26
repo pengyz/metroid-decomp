@@ -941,6 +941,7 @@ impl Player {
         self.jump_sound_requested = false;
         if self.action.is_dead_like() {
             self.tick_death();
+            self.apply_anim_frame_radii();
             return out;
         }
         let held = &intent.held;
@@ -963,7 +964,17 @@ impl Player {
             | PlayerAction::Dead
             | PlayerAction::Exploding => {}
         }
+        self.apply_anim_frame_radii();
         out
+    }
+
+    /// `ObjDrawFrame 07:DE4A`：每帧末把当前动画帧数据第六字节 radiusY 写回
+    /// `Objects.0.radiusY`（帧号 >= 252 的控制码不写半径）。Samus 的弓身滚球
+    /// 序列 `Run0`(15)→`Salto0`(15)→`Roll0`(8) 约 8 帧后才把半径缩到 8。
+    fn apply_anim_frame_radii(&mut self) {
+        if let Some(radius_y) = assets::obj_frame_radius_y(self.anim_frame) {
+            self.radius_y = radius_y;
+        }
     }
 
     // ---- 动作处理（旧 handler 纯语义重建） ----
@@ -1390,7 +1401,6 @@ impl Player {
                 self.anim_index = self.anim_index.wrapping_sub(1);
                 self.clear_vertical();
                 self.step_physics(held, room);
-                self.radius_y = HALF_HEIGHT;
                 self.advance_animation_sequence(4);
                 return;
             }
@@ -1429,9 +1439,9 @@ impl Player {
         // 动作/动画已在进入滚球时置好（`set_roll_pose`）；物理撞墙时由
         // `step_physics` 的 Rolling 分支清横向保持 Rolling，此处不覆盖 action，
         // 否则会掩盖 Rolling/非 Rolling 的 `check_stop_horz_mvmt` 差异。
-        // 旧核心按帧数据在 ObjDrawFrame 写回半径：入球首帧（T）写站立帧 15，
-        // T+1 的 SamusRoll 物理仍用 15、帧末才写球帧 8，T+2 起物理用 8。
-        self.radius_y = ROLL_HALF_HEIGHT;
+        // 旧 `ObjDrawFrame 07:DE4A` 每帧末按当前动画帧数据写回 radiusY：
+        // 入球后 SamusRoll 的 Run0/Salto0 帧半径仍为 15，取到 Roll0 帧（约 8 帧后）
+        // 才变 8，物理下一 tick 起用 8 下落。帧末写回在 `tick_with_room` 末尾统一做。
         self.advance_animation_sequence(2);
     }
 
@@ -3412,6 +3422,8 @@ mod tests {
         blocked.physics_active = true;
         blocked.action = PlayerAction::Rolling;
         blocked.radius_y = ROLL_HALF_HEIGHT;
+        // 滚球态动画帧为 Roll*（radiusY=8）：帧末 `apply_anim_frame_radii` 会写回 8。
+        blocked.force_anim_state_for_test(ANIM_ROLL, ANIM_ROLL);
         blocked.position = Position { x: 128, y: 184 };
         blocked.vel_y_zero_for_test();
         let mut dec = InputDecoder::new();
@@ -4183,6 +4195,15 @@ mod tests {
         assert_eq!(player.position.y, 177);
         assert_eq!(player.accel_y, 0);
         assert!(player.on_ground);
+        // 入球后 SamusRoll 依次取 Run0(15)/Salto0(15) 帧，帧末取到 Roll0(8)
+        // 才缩半径：T=进入滚球首 tick，T+8 帧末半径变 8（与 NES SamusRoll 一致）。
+        assert_eq!(player.radius_y, HALF_HEIGHT);
+        let mut ticks = 0;
+        while player.radius_y != ROLL_HALF_HEIGHT && ticks < 20 {
+            let _ = decoder_tick(&mut player, &layout, &mut dec, down);
+            ticks += 1;
+        }
+        assert_eq!(ticks, 7, "T+2 后再 7 拍帧末取到 Roll0");
         assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
         for _ in 0..40 {
             let _ = decoder_tick(&mut player, &layout, &mut dec, down);
