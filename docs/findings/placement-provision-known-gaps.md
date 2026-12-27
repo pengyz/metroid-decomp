@@ -430,20 +430,28 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   + `missiles=40/max_missiles=40/missile_mode=1/health=300`；输入 `press 850 left`
   + `press_every 12 900-1700 b`。双端对拍（`analysis/contract/place-room-kraid-slice/
   {oracle.jsonl,impl.jsonl}`）：
-  - 首分歧 `world.scroll_x` f850 84 vs 92（pan 1 拍相位，已知差 1 家族）；
-    f961 起双端 scroll_x=0，但 oracle `world.map_x=27` vs modern 26（pan 跨列
-    NES `ScrollRight` 回绕 `inc MapPosX`+`GetRoomNum` 的翻列差；与已知差 1 同源，
-    后续修 pan 相位时一并核对）。
-  - f850 起 `enemy.slots` 全帧差：槽 1–5 空槽残留 `behavior=64` 的落点不同
-    （已知差 7 同类）；**f860 起 Kraid 槽0 自身差**：oracle `behavior/delay/
-    anim_delay` = 26/10/8 ↔ modern 90/13/4，随后 Lint/Nail 副槽（type9/10）状态
-    与轨道也差 → 现代 `crates/game-sim/src/enemies/boss.rs kraid_ai` 有实现，但
-    风险/行为计数节奏与原版不一致（Task 8 全敌人 AI / M11；不属 Task 6 范围）。
-  - f910 起 `player.projectile_0`、`player.health`（oracle 945 768→256，modern
-    940 已 256）、`player.missiles`、`player.position_*` 等为级联；`flow.mode`
-    死亡时序 oracle 1213 / modern 1167。
-  - 渲染（`render_compare` 850..950）：101/101 帧全差（全屏 bbox，8px 滚动相位
-    = 已知差 1）；场景登记 fail(diverge) 事实，不调阈值/不加宽/不用 shift。
+  - 跨区 pan：`world.scroll_x` 首差 f802（oracle 2 vs modern 3；oracle f807 起才滚，
+    modern f802 起），f850 差 84 vs 92（8px ≈4 tick）——属**已知差 6**（跨区 BankInit
+    GFX 使 NES pan 延迟 4–5 tick），与同提交 `place-room-area1-slice` 的 f850
+    84 vs 92 一致，不是已知差 1（同区 1 tick）。场景 `frame_compare` 窗口从 850
+    开始，故 report 的 `first_divergence` 记为 f850（窗口内首点）。
+  - `world.map_x` 首次差 f940（oracle 27 vs modern 26）；f961 起双端 scroll_x=0。
+  - `enemy.slots` 首差 f805（oracle 5 槽全空，modern 已加载槽0 Kraid）；
+    **f851 起 Kraid 槽0 自身差**：oracle `behavior/delay/anim_delay` = 0/16/0（待机）
+    vs modern 24/15/8（活跃循环）；f860 为 oracle 24/15/8 vs modern 90/13/4；oracle
+    至 f855 才进入 64/24 交替的活跃态。随后 Lint/Nail 副槽（type9/10）状态与轨道也差
+    → 现代 `crates/game-sim/src/enemies/boss.rs kraid_ai` 有实现，但风险/行为计数节奏
+    与原版不一致（Task 8 全敌人 AI / M11；不属 Task 6 范围）。
+  - 首差帧：`player.projectile_0` f902（oracle missile / modern exploding）、
+    `player.missiles` f912（39 vs 38）、`player.health` f918（768 vs 256；oracle
+    768→256 在 f945）、`player.position_x/y` f919、`player.action` f1042
+    （standing vs dead）、`flow.mode` f1167（game vs title）。
+  - 4 个事件检查全部 diverge：`game_mode_changed` oracle [351,1213] vs modern
+    [351,1167]；`player_damaged` oracle [352,945,1088] vs modern [352,918,1042]；
+    `player_shot` 与 `player_missile_fired` oracle [900,924,948,972,1045,1068]
+    vs modern [900,912,924,936,984,1008,1032]。差异为上述 pan/敌人/接触/死亡级联。
+  - 渲染（`render_compare` 850..950）：101/101 帧全差（全屏 bbox，8px 跨区滚动相位
+    = 已知差 6）；场景登记 fail(diverge) 事实，不调阈值/不加宽/不用 shift。
   - 复跑：`python3 tools/contract/run.py run place-room-kraid-slice --kernel modern
     --build dev --runs 1 --bin target/release/game-contract --contract-shots
     analysis/contract/place-room-kraid-slice/shots`。

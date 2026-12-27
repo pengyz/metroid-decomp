@@ -1229,7 +1229,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。【2026-12-27 更正】dead 动画 modern 已与 oracle 对齐为 48 帧（d6bc5b17：受击偶帧隐藏、ObjectCounter 仅可见帧递增），Exploding modern 40 vs oracle 73 仍未收敛；本场景按稳定阶段检查点 3255/3400/3699 验证状态机。行为现 fail：`player_died` modern 2403 vs oracle 3255（enemy.slots 自 f802 起 1–2px 相位级联，已证非 Task 1–5 引入；Task 8 范围）；渲染 3390..3420 31/31 差（GameOver 屏未实现）——用户 m22559 裁定：按超级银河战士式存档，死亡自动回最后存档点、不显示 GameOver，忽略。",
+      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。【2026-12-27 更正】dead 动画 modern 已与 oracle 对齐为 48 帧（d6bc5b17：受击偶帧隐藏、ObjectCounter 仅可见帧递增），Exploding modern 40 vs oracle 73 仍未收敛；本场景按稳定阶段检查点 3255/3400/3699 验证状态机。行为现 fail：`player_died` modern 2403 vs oracle 3255（enemy.slots 自 f802 起 1–2px 相位级联，已证非 Task 1–5 引入；Task 8 范围）；渲染 3390..3420 31/31 差（GameOver 屏未实现）——用户 m22559 裁定：按超级银河战士式存档，死亡自动回最后存档点、不显示 GameOver，忽略。 【2026-12-27 M9】GameOver 屏未实现（用户 m22559 裁定后续超级银河战士式存档：死亡回最后存档点、不显示 GameOver）：渲染 3390..3420 共 31/31 帧差；行为 fail 首分歧 player_died modern 2403 vs oracle 3255（本地用 377bf6e6 构建复现同样 2403，日志未入仓；根因 enemy.slots 1 帧相位级联为待证假设）。",
       "observe_events": [
         "player_died"
       ],
@@ -1261,7 +1261,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S5 Task8 契约场景：克隆 case-password-justin 自然输入（无 provisions），验证密码校验/恢复后的 flow 与 player/item/world.area 语义投影；不观察旧 RoomNumber 加载任务态。",
+      "notes": "阶段 2 S5 Task8 契约场景：克隆 case-password-justin 自然输入（无 provisions），验证密码校验/恢复后的 flow 与 player/item/world.area 语义投影；不观察旧 RoomNumber 加载任务态。 【2026-12-27 M9】密码屏未实现（用户 m22534 裁定密码存档将淘汰）：渲染 500..560 共 61/61 帧差（oracle 黑底 START/CONTINUE 菜单 vs modern 房间画面）；行为仅恢复态检查点 1207/1400 match，不代表密码屏已实现。",
       "observe_events": [
         "game_mode_changed"
       ],
@@ -1308,7 +1308,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S5 Task8 契约场景：自然 boot/title 输入验证 TitleRoutine 启动序列、f351 进 game 与 flow 字段投影；不依赖 provisions。",
+      "notes": "阶段 2 S5 Task8 契约场景：自然 boot/title 输入验证 TitleRoutine 启动序列、f351 进 game 与 flow 字段投影；不依赖 provisions。 【2026-12-27 M9】渲染 300..400：100/101 逐像素一致，仅 f360 13272px 差（oracle f361 与 impl f360 逐像素相等 → SamusIntro 开场 reveal 现代早 1 帧；根因未定位，不归 known-gap 5）。",
       "observe_events": [
         "game_mode_changed"
       ],
@@ -2268,7 +2268,7 @@
         950
       ],
       "media": {},
-      "notes": "M8 Kraid 放置场景：area2 room29 map(26,3)（Boss 房，槽0 Kraid type8 special=64 x92/y152，1 红门 Right）。provisions frame800 area=2/room=29/map_x=26/map_y=3/player_x=128/player_y=161/direction=2 + missiles=40/max_missiles=40/missile_mode=1/health=300；press 850 left 转身，press_every 12 900-1700 b 发射导弹。观测 21 字段（含 world.kraid_status、enemy.slots/explosions/projectile_slots、player.missiles/missile_mode/health）；events game_mode_changed/player_damaged/player_shot/player_missile_fired（本场景未发射光束，无 player_beam_fired；导弹击杀 Boss 未发生，无 enemy_killed）。已知差：f802 world.scroll_x（pan 1 拍相位，已知差 1）；f850 起 enemy.slots 差（空槽残留 behavior 64 与 Kraid/弹体 AI 时序，known-gap 7 同类→Task 8）；f910 起 player.* 受差异级联；world.room 不观测（known-gap 9）。详见 docs/findings/placement-coverage-matrix.md M8。"
+      "notes": "M8 Kraid 放置场景：area2 room29 map(26,3)（Boss 房，槽0 Kraid type8 special=64 x92/y152，1 红门 Right）。provisions frame800 area=2/room=29/map_x=26/map_y=3/player_x=128/player_y=161/direction=2 + missiles=40/max_missiles=40/missile_mode=1/health=300；press 850 left 转身，press_every 12 900-1700 b 发射导弹。观测 21 字段（含 world.kraid_status、enemy.slots/explosions/projectile_slots、player.missiles/missile_mode/health）；events game_mode_changed/player_damaged/player_shot/player_missile_fired（本场景未发射光束，无 player_beam_fired；导弹击杀 Boss 未发生，无 enemy_killed）。已知差：f802 world.scroll_x（oracle 2 vs modern 3；oracle f807 才起滚；跨区 pan 4–5 tick，known-gap 6；窗口 850..1200 内首分歧 f850 84 vs 92）；f805 起 enemy.slots 差（槽1–5 残留 + Kraid 槽0 f851 起差：oracle 0/16/0 vs modern 24/15/8，f860 oracle 24/15/8 vs modern 90/13/4；known-gap 7/11→Task 8）；player.* 首差 f902 projectile_0/f912 missiles/f918 health/f919 position/f1042 action；world.map_x f940 起 27 vs 26；4 事件帧列均 diverge。详见 docs/findings/placement-coverage-matrix.md M8。"
     }
   ],
   "schema_version": "scenarios-v1"
