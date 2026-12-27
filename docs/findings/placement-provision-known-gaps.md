@@ -513,7 +513,12 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   `bridge_spawned` 0→1 双端一致）。
 - 渲染（`render_compare.py analysis/contract/place-room-statue-slice/shots place-room-statue-slice
   --from-frame 960 --to-frame 1400 ...`）：441 帧 289 一致 / 152 差，**全部为 FrameCount 相位差**：
-  1. f960..1055 每帧 593px bbox[96,32,146,103]（两座闪烁雕像精灵）。oracle `o960==o962`、
+  1. f960..1055（96 帧）雕像差异，按帧分布：f960..989 每帧 593px bbox[96,32,146,103]
+     （两座闪烁雕像精灵）；f990 612px；f991..1005 597~696px（雕像升起动画）；
+     f1006..1039 246~275px bbox[96,32,111,71]（仅 Ridley 在闪，Kraid 已达 0x82）；
+     f1040 252px；f1041..1055 266~464px（雕像差异区）+ HUD「EN」标签精灵 x=24..46,y=26..33
+     7~98px（雕像精灵叠加触发 NES 8 sprites/scanline 溢出，HUD 随闪烁奇偶变化；f960..1040 无
+     HUD 差、f1056 后两像每帧都画 HUD 一致——次生效应，非第二个移植 bug）。oracle `o960==o962`、
      `o961!=o960`，modern 同；且 `o960==i961`、`o961==i960` → 现代渲染拍相对 oracle 提前 1 帧，
      非奇偶逻辑错（`crates/game-present-nes/src/scene.rs:744` 与 NES `UpdateStatue 07:DA1A`
      `lda FrameCount; lsr; bcc RTS` 等价）。
@@ -524,7 +529,7 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 - 根因（A 级，探针实测）：现代 `enemy_frame_count` 在放置场景逻辑拍 = NES `FrameCount`（逻辑值
   = 观测值−1）**+3（奇数）**——`/tmp/probe-statue`（临时把 `system.frame_count` 映射 `0x002D`：
   f960 NES 观测 158 / modern `enemy_frame_count`=161 / `drawn_frame_count`=160；f1056 NES 254 /
-  modern 1 / 0；f806 起稳定）。+3 = known-gap 8 的固有 +2（boot 首 INC、START 过渡帧）+
+  modern 1 / 0；f805 起稳定（f805 modern=6/NES=3，f806=7/4））。+3 = known-gap 8 的固有 +2（boot 首 INC、START 过渡帧）+
   placement pan 载入窗 1 帧（known-gap 1/6 同源）。后果：`draw_frame_count`（=enemy−1）奇偶与
   NES 逻辑 FrameCount 相反 → 雕像闪烁反相；`TileBlast` `WaitToRespawn` 用 `enemy_frame_count & 3`
   → 日常量相位提前 3 帧。
@@ -535,5 +540,5 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   `bridge_blasts_respawn_progressively_and_write_bridge_tiles`、`sim.rs:task5_bridge_application_and_boss_respawn_gate`）。
 - 证据：`analysis/contract/place-room-statue-slice/{oracle.jsonl,impl.jsonl,render.json,render-cmp/}`；
   `refs/m1disasm/SRC/prg7_engine.asm:5416-5462`（`UpdateAllStatues_Bridge 07:DADA`）、
-  `:5289-5306`（`UpdateStatue_Raise 07:DA3D`）、`:12830-13129`（TileBlast）、`:2499-2511`（UpdateWorld 相位顺序）；
+  `:5289-5322`（`UpdateStatue_Raise 07:DA3D`，raise 写指令在 5313-5319）、`:12830-13129`（TileBlast）、`:2499-2511`（UpdateWorld 相位顺序）；
   `refs/m1disasm/SRC/prg1_brinstar.asm:925-983`（VRAM 串 01/06/07）、`:207`（`inc FrameCount`）。

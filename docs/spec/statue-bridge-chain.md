@@ -6,7 +6,7 @@
 ## 0. 结论（先看这五条）
 
 1. **两个字节、四个 bit**：`KraidStatueStatus=$687B`（bit0=Kraid 已击败/闪像；bit7=雕像已抬起）、`RidleyStatueStatus=$687C`（bit1=Ridley 已击败/闪像；bit7=雕像已抬起）。中间值 `$01`/`$02` = 「Boss 死了、像在闪、可打」；终值 `$82` = 「像已抬起」。（A，§1/§2；【2026-12-27 更正】原写「终值 `$81`/`$82`」有误，两像终值恒 `$82`，见 §1 更正）
-2. **完整链**：打死 Boss → `LDD75`（`07:DD75`）写 `$01`/`$02` + `MiniBossKillDelayFlag` + 导弹上限 +75 → 像闪 → 玩家打像 → `isHit++` → `StartRaising` 先抬 1px → `Raise` 每帧 1px 到 16 界 → **`status ← raise|$80`** → **`UpdateAllStatues_Bridge`（`07:DADA`）双像 bit7 相与非 0 ⇒ 置 `$54=$80` 并造 8 块桥**（A，§4）
+2. **完整链**：打死 Boss → `LDD75`（`07:DD75`）写 `$01`/`$02` + `MiniBossKillDelayFlag` + 导弹上限 +75 → 像闪 → 玩家打像 → `isHit++` → `StartRaising` 先抬 1px → `Raise` 每帧 1px 到 16 界 → **`status ← raise|$80`** → **`UpdateAllStatues_Bridge`（`07:DADA`）双像 bit7 相与非 0 ⇒ 置 `$54=$82`（$82&$82）并造 8 块桥**（A，§4）
 3. **Rust 现状：雕像子系统本体已端口（`world/statue.rs` 六个函数逐行对表），但链上有两个真断点**：
    - `enemy/framework.rs:520 enemy_complete_death` **没有** `prevStatus bit6 → LDD75` 分支 ⇒ Boss 死后 `$687B/$687C` 永不亮、`MiniBossKillDelayFlag` 永不置、导弹上限永不 +75；
    - `world/room_draw.rs:823 load_enemy` **没有** `GetEnemyType` 的 `InArea&6 → 雕像状态 → 非 0 跳过` 段 ⇒ 已击败的 Boss 会在进房时被重新装载（并重设 `KraidRidleyPresent`）。
@@ -44,7 +44,7 @@ D0 D0         bne LDD5B
 `InArea` 的取值是 `$12`=Kraid hideout / `$14`=Ridley hideout（`constants_ram.asm:627-629`）。注意写的是 **`$01`/`$02`（数值）**，不是 `|$80`——所以这两个 bit 与 bit7 是相互独立的状态位。
 
 > 【2026-12-27 更正：终值恒 `$82`，非 `$81/$82`】`UpdateStatue_Raise 07:DA3D`
-> （`refs/m1disasm/SRC/prg7_engine.asm:5289-5306`）抬满（`Y&$0F==0`）时执行
+> （`refs/m1disasm/SRC/prg7_engine.asm:5289-5322`，raise 写指令在 5313-5319）抬满（`Y&$0F==0`）时执行
 > `lda raise_state`（`$0364/$0365`；`StartRaising` 已把 1 加到 2）→ `ora #$80` →
 > `sta raise_state,x` → `sta $681B,x`（`$687B/$687C`），随后 `inc raise_state`。
 > 即 `status ← raise_state | $80`，而每次抬满时 raise_state 都已是 2 ⇒ Kraid `1→$82`
@@ -168,6 +168,8 @@ grep -rn '\$687B\|\$687C\|KraidStatueStatus\|RidleyStatueStatus' refs/m1disasm/S
   > 07→06→01 每 2 帧一帧、具体为 `$9E/$9F → $9C/$9D → $80..$83`），块 `s` 覆盖
   > cols `10+2*s..11+2*s`、rows16–17；首块动画首帧 f1064 起该格即为实心 2×2，f1068
   > 完成首块；8 块 f1124 前全部完成、连续成桥（cols10..25，128px）；此前格为空可通行。
+  > 碰撞实心（「f1064 起即为实心 2×2」「此前为空可通行」）为 B 级推断：由 tile id 与
+  > `tile_passable(tile>=160)` 碰撞规则导出，FCEUX 只观测到画面、未做碰撞 trace。
   > 现代 `tile_blast.rs spawn_bridge` + `statues.rs` 经上述语义修复后逐帧行为一致，
   > 仅因 FrameCount 相位差（known-gap 8/1）动画相对 oracle 提前 3 帧（登记 known-gap）。
 - **C2**：`KraidStatueIsHit` 的 `inc` 没有上限；若玩家连打多帧，`StartRaising` 每帧也只 dec 1px（`Raise` 再接管），多打是否等价——按代码是「被清 0 前只算一次」，未实测。
