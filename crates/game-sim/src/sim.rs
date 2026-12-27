@@ -2564,58 +2564,13 @@ impl Sim {
     }
 
     fn switch_area(&mut self, area: game_domain::AreaId) {
-        let raw = area.raw();
-        // 旧 `ElevatorD8BF`/`CopyAreaPointers` 只换区域数据指针，不改滚动、地图位置与房间号；
-        // 保持行程中的 scroll/map/room 上下文，仅按目标区域重载当前房间内容。
-        let room_no = self.room.room;
-        let viewport = self.world.viewport;
-        // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清）
-        // ——电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop` 也不清）；
-        // 现代重建 DoorSystem 时须同步保留该语义投影。
-        let door_entry_status = self.doors.entry_status();
+        // `ElevatorD8BF 07:D8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980`）/
+        // `SwitchBank 07:CA23` / `InitBank3 07:C590`：只换区域指针（`CopyAreaPointers 07:C8B0`）、
+        // 清敌人槽与 Tourian 特项（`DestroyEnemies 07:C8BB`）、切换区乐（`StartMusic`）；
+        // 不调 `AreaInit 07:C801` / `MoreInit 07:C81D`，不载房、不改滚动、地图位置、
+        // 房间号与门状态——后续真实滚屏的 `GetRoomNum`/`SetupRoom` 才按新区域房间指针表载房。
         self.world.area = area;
-        let Some(room) = RoomState::load(raw, room_no, viewport.map_x, viewport.map_y, viewport.direction) else {
-            panic!("阶段3电梯换区失败: area={raw} room={room_no} 房间数据不可用");
-        };
-        self.room = room;
-        self.world.room = Some(game_domain::RoomKey::new(area, room_no));
-        self.statues.load(
-            &self.room.statues,
-            &mut self.progress,
-            self.world.scroll.display_page,
-            viewport.direction,
-        );
-        self.power_ups.clear_all();
-        let name_table = (self.world.scroll.display_page ^ viewport.direction.code()) & 1;
-        // 换区时 `RoomState::load` 把新房间布局装在活动页（page0）；旧区域的瓦片爆槽
-        // 若仍挂在活动页，复活动画会写进新房间布局。按实际活动页清理（电梯路径 NES
-        // `ElevatorD8BF` 不直接调 `DeleteOffscreenRoomSprites`，这是立即换装的建模等价）。
-        let active_page = self.room.active_page();
-        self.tile_blasts.delete_offscreen_room_sprites(active_page);
-        self.power_ups.spawn_for_entry(
-            &self.room.special_items,
-            viewport.map_x,
-            viewport.map_y,
-            name_table,
-            &self.item_history,
-        );
-        self.doors = DoorSystem::new_with_history(
-            &self.room.doors,
-            self.room.active_page(),
-            viewport.map_x,
-            viewport.map_y,
-            &self.item_history,
-        );
-        let initial_doors = self.room.doors.clone();
-        self.reset_scroll_blocks_for_doors(name_table, &initial_doors);
-        // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清），
-        // 电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop 07:D94E` 也不清）。
-        self.doors.set_entry_status(door_entry_status);
-        let enemy_records = self.room.enemies.clone();
-        let pipe_records = self.room.pipe_bug_holes.clone();
-        self.load_records_into_pool(&enemy_records, &pipe_records, true);
-        // `DestroyEnemies` 清的是敌人槽，不清 Samus 武器/投射物系统。
-        self.elevators.sync_world(&mut self.world);
+        self.enemies.clear_for_room();
         self.reload_tourian_for_room();
         let upward = self.elevators.elevator.as_ref().is_some_and(|e| e.is_upward());
         self.start_music(upward);
@@ -3462,7 +3417,7 @@ mod tests {
     }
 
     #[test]
-    fn elevator_transition_switches_area_and_reloads_room() {
+    fn elevator_transition_switches_area_without_reloading_room() {
         let mut sim = require_sim();
         for tick in 1..=801u32 {
             tick_with(&mut sim, case_001_held(tick));
@@ -3489,9 +3444,13 @@ mod tests {
         );
         assert_eq!(sim.world().viewport.scroll_x, before_viewport.scroll_x);
         assert_eq!(sim.world().viewport.scroll_y, before_viewport.scroll_y);
-        assert_eq!(sim.room_state().area, AreaId::from_raw(2));
-        assert_eq!(sim.room_state().room, before_room, "换区按当前房间号重载目标区内容");
-        assert_eq!(sim.room_state().key().area, AreaId::from_raw(2));
+        assert_eq!(
+            sim.room_state().area,
+            AreaId::from_raw(0),
+            "换区不重载房间：旧区域房数据保留（ElevatorD8BF 不调 AreaInit/MoreInit）"
+        );
+        assert_eq!(sim.room_state().room, before_room, "换区不重载房间");
+        assert_eq!(sim.room_state().key().area, AreaId::from_raw(0));
         assert_eq!(sim.elevator_phase(), ElevatorPhase::FadeIn);
         assert_eq!(sim.world().elevator.phase, ElevatorPhase::FadeIn);
         assert_eq!(sim.world().room, Some(sim.room_state().key()));
@@ -4579,7 +4538,7 @@ mod tests {
     }
 
     #[test]
-    fn area_switch_clears_tile_blasts_on_the_new_active_page() {
+    fn area_switch_keeps_room_and_tile_blasts() {
         let mut sim = require_sim();
         for tick in 1..=801u32 {
             tick_with(&mut sim, case_001_held(tick));
@@ -4597,10 +4556,11 @@ mod tests {
             };
         }
         let _ = tick_with(&mut sim, Buttons::none());
-        assert_eq!(sim.room_state().active_page(), 0, "换区后新房间布局在 page0");
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(2));
+        assert_eq!(sim.room_state().active_page(), 0, "换区不重载房间");
         assert_eq!(
-            sim.tile_blasts.slots[0].routine, 0,
-            "换区应清掉新房间活动页上的旧瓦片爆槽"
+            sim.tile_blasts.slots[0].routine, 3,
+            "换区不清旧房间瓦片爆槽（ElevatorD8BF 不调 DeleteOffscreenRoomSprites）"
         );
         assert_eq!(sim.tile_blasts.slots[1].routine, 3, "另一页槽应保留");
     }
@@ -4903,7 +4863,7 @@ mod tests {
     }
 
     #[test]
-    fn task7_switch_area_reloads_enemy_slots_and_keeps_body_residue() {
+    fn task7_switch_area_clears_enemy_slots_and_keeps_body_residue() {
         let mut sim = require_sim();
         let mut hit_window = false;
         for tick in 1..=900u32 {
@@ -4928,22 +4888,41 @@ mod tests {
         sim.enemies.pickup_missile_qty_max = 18;
         sim.enemies.pickup_missile_qty_cur = 3;
         sim.switch_area(game_domain::AreaId::from_raw(1));
-        assert_eq!(sim.room_state().room, 20);
-        // Norfair room20 记录：槽 3/5 为 type13；槽 2/4 被清为 Extra 空槽。
+        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(sim.room_state().room, 20, "换区不重载房间");
+        // `DestroyEnemies 07:C8BB` 清 Extra 槽（status/type 等）；En 本体残留保留。
         let slots = sim.enemy_slots();
-        assert_eq!(slots[3].status, 1);
-        assert_eq!(slots[3].enemy_type, 13);
-        assert_eq!((slots[3].x, slots[3].y), (108, 232));
-        assert_eq!(slots[5].status, 1);
-        assert_eq!(slots[5].enemy_type, 13);
-        assert_eq!((slots[5].x, slots[5].y), (188, 232));
-        assert_eq!(sim.enemy_slots()[2].status, 0);
-        assert_eq!(sim.enemy_slots()[4].status, 0);
+        for slot in slots {
+            assert_eq!(slot.status, 0, "换区清敌人 Extra 槽");
+            assert_eq!(slot.enemy_type, 0);
+        }
         assert_eq!(sim.enemy_slots()[1].x, 77, "En 本体残留保留");
         assert_eq!(sim.enemy_slots()[1].y, 88);
         assert_eq!(sim.enemy_slots()[1].speed_x, 37);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_max, 18);
         assert_eq!(sim.enemy_pool().pickup_missile_qty_cur, 3);
+    }
+
+    #[test]
+    fn elevator_area_switch_to_area_without_current_room_keeps_room_and_scroll() {
+        // `ElevatorD8BF 07:D8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980`）：换区只切
+        // 区域指针并清敌，不载房——Tourian（area 3）没有 Brinstar 当前房号，不得因按旧
+        // 房号重载而 panic；room/scroll/map 上下文保留，敌人 Extra 槽清空。
+        let mut sim = require_sim();
+        for tick in 1..=801u32 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        let room_before = sim.room_state().room;
+        let viewport_before = sim.world().viewport;
+        let blocks_before = sim.world().scroll.scroll_blocks;
+        sim.switch_area(AreaId::from_raw(3));
+        assert_eq!(sim.world().area, AreaId::from_raw(3));
+        assert_eq!(sim.room_state().room, room_before);
+        assert_eq!(sim.world().viewport, viewport_before);
+        assert_eq!(sim.world().scroll.scroll_blocks, blocks_before);
+        for slot in sim.enemy_slots() {
+            assert_eq!(slot.status, 0, "DestroyEnemies 清敌槽");
+        }
     }
 
     #[test]
