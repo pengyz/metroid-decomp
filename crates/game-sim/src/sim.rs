@@ -4262,7 +4262,8 @@ mod tests {
 
         // Dead 持续 49 tick 后切 Exploding：受击后的 i-frame 闪烁在偶数
         // FrameCount 隐藏 Samus（`CheckHealthStatus 07:CDFA` 置 animFrame=FrameNone），
-        // `ObjectCounter` 只在可见帧递增（25 个可见爆炸帧 → 49 tick）。
+        // `ObjectCounter` 只在可见帧递增（25 个可见爆炸帧 → 本场景 48/49 tick，随死期
+        // FrameCount 偶数帧隐藏的相位而定；本测试为 49 tick）。
         for _ in 0..48 {
             tick_with(&mut sim, Buttons::none());
             assert_eq!(sim.outcome(), None);
@@ -5510,7 +5511,8 @@ mod tests {
             },
         );
         assert!(events.contains(&PlayerEvent::Died));
-        // Dead 49 tick 后切 Exploding（受击 i-frame 偶帧闪烁，25 个可见爆炸帧）。
+        // Dead 49 tick 后切 Exploding（本场景；受击 i-frame 偶帧闪烁 → 25 个可见爆炸帧
+        // 需 48/49 tick，随死期 FrameCount 相位而定）。
         for _ in 0..48 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
@@ -5570,7 +5572,8 @@ mod tests {
                 from_left: true,
             },
         );
-        // Dead 49 tick 后切 Exploding（受击 i-frame 偶帧闪烁，25 个可见爆炸帧）。
+        // Dead 49 tick 后切 Exploding（本场景；受击 i-frame 偶帧闪烁 → 25 个可见爆炸帧
+        // 需 48/49 tick，随死期 FrameCount 相位而定）。
         for _ in 0..48 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
@@ -5992,7 +5995,7 @@ mod tests {
                 from_left: true,
             },
         );
-        // Dead 49 tick（受击 i-frame 偶帧闪烁）+ Exploding 40 tick 后请求 GameOver。
+        // Dead 49 tick（本场景；受击 i-frame 偶帧闪烁 → 48/49 tick 随死期相位）+ Exploding 40 tick 后请求 GameOver。
         for _ in 0..89 {
             let _ = tick_with(&mut dead, Buttons::none());
         }

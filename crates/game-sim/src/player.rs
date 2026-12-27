@@ -1547,8 +1547,8 @@ impl Player {
                 } else {
                     Some(if from_left { Facing::Right } else { Facing::Left })
                 };
-                // `UpdateSkreeProjectile 07:FC1C` 在 `CollisionDetection 07:F034` 之前
-                // 调用 `KnockSamusBackIfCollided`（写 0/1），随后 `CollisionDetection`
+                // `UpdateSkreeProjectile 07:FBEC`（内部在 07:FC4A/07:FC4B 调 `KnockSamusBackIfCollided`）
+                // 在 `CollisionDetection 07:F034` 之前写 0/1，随后 `CollisionDetection`
                 // 开头把 `SamusKnockbackIsBomb($73)` 重置为 `$FF`；下一帧
                 // `CheckHealthStatus 07:CDFA` 拷贝到 `$77`，bit7 置位 → 偶数帧隐藏 Samus
                 //（闪烁）。与敌人本体/弹在 `CollisionDetection` 内碰撞后就地写 0/1 不同。

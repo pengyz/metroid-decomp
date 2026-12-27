@@ -1,0 +1,18 @@
+# M8 Kraid 放置场景（Task 6）
+name place-room-kraid-slice
+frames 1800
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+press 850 left
+press_every 12 900-1700 b
+capture 900 f900
+capture 1000 f1000
+capture 1100 f1100
+capture 1200 f1200
+capture 1300 f1300
+capture 1400 f1400
+capture 1500 f1500
+capture 1600 f1600
+capture 1700 f1700

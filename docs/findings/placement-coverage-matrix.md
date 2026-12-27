@@ -1,6 +1,6 @@
 # 分段验证覆盖矩阵（placement coverage matrix）
 
-> 状态：2026-12-27（Task 3 落盘：M1 已证、M2 已证但含 enemy known-gap；Task 4：M3/M4/M5 行为 match，M3/M4 渲染逐像素一致，M5 渲染差已定位为 FrameCount +2 已知差 8 + 敌人动画 known-gap 7）。
+> 状态：2026-12-27（Task 6 落盘：M8 Kraid 场景已建、行为 fail 归因已知差 1/7/11（Kraid AI 时序→Task 8）；M9 标题屏 f360 1 帧相位、密码/Game Over 屏按用户 m22534/m22559 裁定忽略（后续存档系统）；M1–M7 见下）
 > 计划：`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md`
 > 目标：每项机制至少一条场景，由同一输入脚本驱动 FCEUX（oracle）与 modern
 > `game-contract`；行为按 `frame_compare` 逐帧对拍、渲染按 `shot_range` +
@@ -29,10 +29,10 @@
 | M5 | 能力/导弹/能量罐拾取（item.power_up_slots/history、item_collected） | `place-room-27-pickup-slice`（room27 EnergyTank (120,136)，放置 (113,129) dir2） | 21 字段 `frame_compare` 1000..1150 **match**；事件 game_mode_changed/item_collected/player_damaged 一致（f1008 x=114 拾取：health 768→6553、energy_tanks 0→1、power_up_slots 清空、history 记原位置） | 151/151 帧有差（f1000 438px bbox[28,6,163,209]）：能量罐道具调色板快 2 帧（FrameCount +2 = 已知差 8）、Rio/Crawler 敌动画（已知差 7）、道具/敌精灵动画帧差；Samus 本体调色板一致 | 已知差 7、8 | 见 Task 4 提交 |
 | M6 | 过门（door_entry_status/door_scroll_status、换房） | `s2-s2-door`（补 frame_compare/shot_range） | 15 字段 `frame_compare` 1300..1484：仅 `world.room` f1326–1328 差（oracle 241/241/243 vs modern 24/255/255，已知差 9）；其余 430 帧与 checkpoints 1305/1330/1450/1456/1484/1600 全 match | 1300..1484 共 185 帧：5 一致 / 180 差（f1300 206px bbox[176,24,216,150]、f1305 114px bbox[172,136,188,150] 等，门/滚动/敌人精灵相位，见分析） | 已知差 1/5/9 | 见 Task 5 提交 |
 | M7 | 电梯/换区（真实电梯房；停梯过门） | `place-room-elevator-slice`（area0 room11 map(22,11) → area1 Norfair；另有 `place-room-area1-slice` 技术跨区） | 14 字段 `frame_compare` 1550..2400 **match**（稳态）；事件仅 game_mode_changed；转场段 1031–1549 1 帧相位差登记 known-gap 10 | 1550..1650 101 帧 0 一致 / 101 差：每帧 234px bbox[112,119,143,126] 电梯平台奇偶帧反相（known-gap 10；行为稳态 match） | 已知差 6/10 | 见 Task 5 提交 |
-| M8 | Kraid Boss | 待做（Task 6） | — | — | — | — |
-| M9 | 标题 / 密码 / Game Over 屏渲染 | 待做（Task 6；既有行为对拍 s5-title-flow/s5-password-flow/s5-gameover-password） | — | — | — | — |
+| M8 | Kraid Boss | `place-room-kraid-slice`（area2 room29 map(26,3)，槽0 Kraid；provisions area=2/player(128,161)/missiles40/missile_mode1；press_every 12 900-1700 b） | 窗口 850..1200 **fail(diverge)**：首分歧 `world.scroll_x` f850 84 vs 92（pan 1 拍相位）；f850 起 `enemy.slots` 差（空槽残留 behavior + Kraid 槽0 behavior/delay/anim_delay 26/10/8 vs 90/13/4，Lint/Nail 副槽差）；f910 起 player.* 级联；`world.map_x` f961 起 27 vs 26 | 850..950 101/101 帧差（全屏 bbox，8px 滚动相位=已知差 1）；对照图 `analysis/contract/place-room-kraid-slice/render-cmp` | 已知差 1/7/11 + Kraid AI 时序（Task 8/M11） | 见 Task 6 提交 |
+| M9 | 标题 / 密码 / Game Over 屏渲染 | 既有行为对拍 `s5-title-flow`/`s5-password-flow`/`s5-gameover-password`（各加 shot_range） | title/password 行为 **match**；gameover `player_died` 2403 vs 3255（既有敌人 1 帧相位级联，已证非 Task 1–5 引入） | title 300..400：100/101 一致，仅 f360 13272px（SamusIntro 开场 reveal 现代早 1 帧，oracle f361==impl f360）；password 500..560 61/61 差、gameover 3390..3420 31/31 差（两屏未实现，用户 m22534/m22559 裁定忽略：后续存档系统淘汰密码屏、死亡回存档点不显示 GameOver） | title f360 = 已知差 5 同类（1 拍相位）；password/gameover 屏按裁定不实现 | 见 Task 6 提交 |
 | M10 | 结局（MOTHER BRAIN 及后续） | 待做（Task 7） | — | — | — | — |
-| M11 | 全敌人 AI（m15175） | 未收敛：`s3-enemy-*` 场景 checkpoints 的 `enemy.slots` 已 diverge；`probe-r21-enemy`（25 字段）统计见已知差 7 | — | — | 已知差 7 | — |
+| M11 | 全敌人 AI（m15175） | 未收敛：`s3-enemy-*` 场景 checkpoints 的 `enemy.slots` 已 diverge；`probe-r21-enemy`（25 字段）；`place-room-kraid-slice`（Kraid 槽0 行为时序） | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7、11 | — |
 | M12 | 连续 y 轴跳跃（m15175/m08623） | 待做（Task 9） | — | — | — | — |
 | M13 | 换房门行为（m15199） | 待做（Task 10） | — | — | — | — |
 | M14 | 红蓝门 / 雕像 / 最终路径（m15199） | 待做（Task 11；雕像瓦与投影已修，见 M1） | — | — | — | — |
@@ -154,3 +154,47 @@
 - Task 10：M13 换房门行为（用户 m15199）。
 - Task 11：M14 红蓝门/雕像/最终路径（用户 m15199）。
 - Task 12：M15 岩浆/地形伤害/重力服/高跳（用户 m15216）。
+
+## M8/M9 详情（Task 6，2026-12-27）
+
+- M8 场景 `place-room-kraid-slice`：`cases/place-room-kraid-slice.txt`（frames 1800；
+  press 310/350 start；capture 800；press 850 left；press_every 12 900-1700 b；
+  capture 900..1700）；provisions frame800 `area=2/room=29/map_x=26/map_y=3/
+  player_x=128/player_y=161/direction=2/missiles=40/max_missiles=40/
+  missile_mode=1/health=300`；observe_fields 21 项（17 基础 + missiles/max_missiles/
+  missile_mode/world.kraid_status/enemy.slots/enemy.explosions/enemy.projectile_slots，
+  去 world.room 以避开已知差 9）；observe_events = game_mode_changed/player_damaged/
+  player_shot/player_missile_fired（本输入未发射光束，无 player_beam_fired；
+  导弹击杀未发生 → 不要求 enemy_killed）；checkpoints 800/900/1000/1100/1200/
+  1300/1400/1500/1600/1700；frame_compare {850,1200,shift 0}；shot_range [850,950]。
+  - 房间取证：Boss Kraid 房 = area2 room29 map(26,3)，`RoomState::load` 得
+    enemies=[slot0 type8 special_attributes=64 x92/y152]，doors=[Right Red]，
+    地面 top row22（y=176→Samus 站立 y=161，x=128 可站）；`GetEnemyType 07:EB28`
+    的 bit6（KraidRidleyPresent）为 Boss 加载标记。
+  - 行为对拍：fail(diverge) 首分歧 `world.scroll_x` f850 84 vs 92（pan 1 拍相位，
+    已知差 1）；f850 起 `enemy.slots` 差（槽 1–5 残留 behavior=64 落点 + Kraid
+    槽0 behavior/delay/anim_delay = 26/10/8 vs 90/13/4、Lint/Nail 副槽状态轨道）；
+    f910 起 player.projectile_0/health/missiles/position 级联；`world.map_x` f961
+    起 oracle 27 / modern 26（pan 跨列翻列差，归已知差 1 家族）；flow.mode 死亡
+    时序 oracle 1213 / modern 1167。差异全归因已于 `placement-provision-known-gaps.md`
+    已知差 1/7/11 登记，不调阈值/不用 shift。
+  - 渲染：`render_compare.py analysis/contract/place-room-kraid-slice/shots
+    place-room-kraid-slice --from-frame 850 --to-frame 950 --out
+    analysis/contract/place-room-kraid-slice/render.json --images
+    analysis/contract/place-room-kraid-slice/render-cmp` → 101 帧全差，bbox 全屏
+    （8px 滚动相位）。
+  - 证据命令：`python3 tools/contract/run.py run place-room-kraid-slice --kernel
+    modern --build dev --runs 1 --bin target/release/game-contract --contract-shots
+    analysis/contract/place-room-kraid-slice/shots`（oracle 1800 帧 + modern 采集 +
+    compare）。
+- M9：`data/contract/scenarios.json` 给 `s5-title-flow`（shot_range [300,400]）、
+  `s5-password-flow`（[500,560]）、`s5-gameover-password`（[3390,3420]）加
+  shot_range。title/password 行为 pass；gameover 行为 fail（`player_died` modern
+  2403 vs oracle 3255），已用 Task 0 提交（`377bf6e6`）构建的 modern 复现同样
+  结果，证明非 Task 1–5 引入，根因 enemy.slots 自 f802 起 1–2px 相位差级联（Task 8）。
+  渲染：title 100/101 一致（仅 f360 13272px，oracle f361 与 impl f360 逐像素相等
+  → SamusIntro reveal 现代早 1 帧）；password 61/61 差（密码屏未实现）、gameover
+  31/31 差（GameOver 屏未实现）。用户裁定 m22534「password 可以先不做，后续增加
+  存档系统，密码存档会淘汰」、m22559「按照超级银河战士这类带存档的实现，死亡自动
+  回到最后存档点，不显示 GameOver，它也先忽略」→ 两屏不实现、不覆盖，记入
+  已知差/忽略口径。

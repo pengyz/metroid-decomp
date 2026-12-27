@@ -421,3 +421,29 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   `player.action` 6 帧（转场末 standing/elevator 切换拍）。证据：
   `analysis/contract/exp-task5/{elev-oracle,place-room-elevator-slice/impl2}.jsonl`
   与 `probe-elev` raw（`system.*` 字段）。
+
+## 已知差 11：Kraid Boss AI / 弹体行为时序（M8 暴露，Task 8 范围）
+
+- 2026-12-27，M8 场景 `place-room-kraid-slice`（area2 room29 map(26,3)，Boss 房；
+  槽0 Kraid type8 special_attributes=64 x92/y152，1 红门 Right）取证：provisions
+  frame800 `area=2/room=29/map_x=26/map_y=3/player_x=128/player_y=161/direction=2`
+  + `missiles=40/max_missiles=40/missile_mode=1/health=300`；输入 `press 850 left`
+  + `press_every 12 900-1700 b`。双端对拍（`analysis/contract/place-room-kraid-slice/
+  {oracle.jsonl,impl.jsonl}`）：
+  - 首分歧 `world.scroll_x` f850 84 vs 92（pan 1 拍相位，已知差 1 家族）；
+    f961 起双端 scroll_x=0，但 oracle `world.map_x=27` vs modern 26（pan 跨列
+    NES `ScrollRight` 回绕 `inc MapPosX`+`GetRoomNum` 的翻列差；与已知差 1 同源，
+    后续修 pan 相位时一并核对）。
+  - f850 起 `enemy.slots` 全帧差：槽 1–5 空槽残留 `behavior=64` 的落点不同
+    （已知差 7 同类）；**f860 起 Kraid 槽0 自身差**：oracle `behavior/delay/
+    anim_delay` = 26/10/8 ↔ modern 90/13/4，随后 Lint/Nail 副槽（type9/10）状态
+    与轨道也差 → 现代 `crates/game-sim/src/enemies/boss.rs kraid_ai` 有实现，但
+    风险/行为计数节奏与原版不一致（Task 8 全敌人 AI / M11；不属 Task 6 范围）。
+  - f910 起 `player.projectile_0`、`player.health`（oracle 945 768→256，modern
+    940 已 256）、`player.missiles`、`player.position_*` 等为级联；`flow.mode`
+    死亡时序 oracle 1213 / modern 1167。
+  - 渲染（`render_compare` 850..950）：101/101 帧全差（全屏 bbox，8px 滚动相位
+    = 已知差 1）；场景登记 fail(diverge) 事实，不调阈值/不加宽/不用 shift。
+  - 复跑：`python3 tools/contract/run.py run place-room-kraid-slice --kernel modern
+    --build dev --runs 1 --bin target/release/game-contract --contract-shots
+    analysis/contract/place-room-kraid-slice/shots`。

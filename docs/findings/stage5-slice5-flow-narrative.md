@@ -62,6 +62,8 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 
 ### 2.4 死亡动画时序差（`s5-gameover-password` 稳定检查点依据）
 
+> 【2026-12-27 更正】commit `d6bc5b17` 已修 Skree 受击闪烁口径：受击后 `CheckHealthStatus 07:CDFA` 偶帧隐藏 Samus，`ObjectCounter` 只在可见帧递增，Dead 实际 48 帧（49 tick 视死期 FrameCount 相位）——modern 的 Dead 25 已改为与 oracle 对齐（48 帧）；Exploding 仍为 modern 40 vs oracle 73（未收敛，保留已知差）。下文「modern Task3 使用 Dead 25/Exploding 40」为历史记录。
+
 - oracle `player.action` 实测：Dead f3255–3302（48 帧）、Exploding f3303–3376（73 帧）；modern Task3 使用 Dead 25/Exploding 40（spec R5.5）。`game_mode_changed` 为 oracle f3378 vs modern f3362（**早 16 帧**），modern 与 legacy 旧 oracle 也存在 3~4 帧差（既有）。
 - 差异来源不能全部归到动画帧长：动作总长 oracle 121 帧 vs modern 65 帧，差 56 帧，但模式切换仅早 16 帧；modern 后续路径（Exploding→WaitTimer/PrepareGameOver 等）相对吸收了部分差值，后续相位差仍然存在：`flow.title_routine` 变为 26 的帧 oracle f3551 vs modern f3522（**早 29 帧**）；START 后 game 进入帧 oracle f3605 vs modern f3608（晚 3 帧）。文档如实记录，不将这些帧差归为单一原因。
 - 按 m41866 验收范式（冻结硬件驱动拟合、不追求逐帧强一致），`s5-gameover-password` 仅以稳定阶段检查点 3255/3400/3699 比较 `flow.mode/title_routine/player.health` 与 `player_died` 事件，不声明逐帧等价；差异在 scenarios.json notes 与本文件登记。

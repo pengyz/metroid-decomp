@@ -263,7 +263,7 @@ def test_repo_s2_fields_and_scenarios_are_declared():
             assert field["oracle"]["addr"] == addr
     assert obs["mapping_version"] == schema.mapping_version(obs)
     scenarios = {s["id"]: s for s in manifests["scenarios"]}
-    assert len(scenarios) == 44
+    assert len(scenarios) == 45
     for sid in ("s2-s2-scroll", "s2-s2-room-load", "s2-s2-door"):
         sc = scenarios[sid]
         assert sc["tier"] == "T2"

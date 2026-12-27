@@ -1229,7 +1229,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。m41866 冻结死亡动画逐帧拟合：旧死亡动作 Dead 48 帧/Exploding 73 帧 vs 新内核 Dead 25/Exploding 40，`game_mode_changed` 时序相差 16 帧（oracle f3378 vs modern f3362），本场景按稳定阶段检查点 3255/3400/3699 验证状态机（不伪称逐帧一致）；差异登记 findings。",
+      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。【2026-12-27 更正】dead 动画 modern 已与 oracle 对齐为 48 帧（d6bc5b17：受击偶帧隐藏、ObjectCounter 仅可见帧递增），Exploding modern 40 vs oracle 73 仍未收敛；本场景按稳定阶段检查点 3255/3400/3699 验证状态机。行为现 fail：`player_died` modern 2403 vs oracle 3255（enemy.slots 自 f802 起 1–2px 相位级联，已证非 Task 1–5 引入；Task 8 范围）；渲染 3390..3420 31/31 差（GameOver 屏未实现）——用户 m22559 裁定：按超级银河战士式存档，死亡自动回最后存档点、不显示 GameOver，忽略。",
       "observe_events": [
         "player_died"
       ],
@@ -1242,7 +1242,11 @@
       "purpose": "自然死亡、GameOver 与密码屏流程投影",
       "tier": "T2",
       "title": "阶段 2 S5 自然 GameOver 密码流程",
-      "tolerance_ids": []
+      "tolerance_ids": [],
+      "shot_range": [
+        3390,
+        3420
+      ]
     },
     {
       "checkpoints": [
@@ -1281,7 +1285,11 @@
       "purpose": "自然密码校验与恢复后的 S5 语义字段投影",
       "tier": "T2",
       "title": "阶段 2 S5 自然密码流程",
-      "tolerance_ids": []
+      "tolerance_ids": [],
+      "shot_range": [
+        500,
+        560
+      ]
     },
     {
       "checkpoints": [
@@ -1316,7 +1324,11 @@
       "purpose": "自然标题/开始流程的 S5 流程字段投影",
       "tier": "T2",
       "title": "阶段 2 S5 自然标题流程",
-      "tolerance_ids": []
+      "tolerance_ids": [],
+      "shot_range": [
+        300,
+        400
+      ]
     },
     {
       "checkpoints": [
@@ -2134,6 +2146,129 @@
       "tolerance_ids": [],
       "media": {},
       "notes": "M7 真实电梯房（area0 room11 map(22,11) 下行→area1 Norfair）：placement 到梯顶 (128,109) dir2，电梯顶 y=113（ObjFrame_Elevator 半径 4/16，站顶=实体支撑），hold 1000-2100 down；f1009 触发（eSt 2→3，下一帧 player y=112 action=elevator）；到站 f1548 起 standing y=113；稳态 1550+ 14 字段逐帧一致。已知差 10：转场段 1031-1549 有 1 帧相位差（NES SetupRoom 同步装载/慢帧采样与现代载入窗时序），area 切换 oracle f1274 / modern f1275，转场期 scroll_y/position_y 差 1 帧；录入主清单用稳态窗 known-gap，不调阈值。"
+    },
+    {
+      "id": "place-room-kraid-slice",
+      "title": "分段验证：放置到 Kraid 房（area2 room29 map(26,3)）验证 Boss 行为（M8）",
+      "purpose": "M8 Kraid：放置到 Boss 房、导弹攻击，观测 world.kraid_status/enemy.slots/player.*",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-kraid-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1800
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 29
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 26
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 128
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 161
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "missiles",
+          "value": 40
+        },
+        {
+          "frame": 800,
+          "name": "max_missiles",
+          "value": 40
+        },
+        {
+          "frame": 800,
+          "name": "missile_mode",
+          "value": 1
+        },
+        {
+          "frame": 800,
+          "name": "health",
+          "value": 300
+        }
+      ],
+      "checkpoints": [
+        800,
+        900,
+        1000,
+        1100,
+        1200,
+        1300,
+        1400,
+        1500,
+        1600,
+        1700
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "player.missiles",
+        "player.max_missiles",
+        "player.missile_mode",
+        "world.area",
+        "world.kraid_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot",
+        "player_missile_fired"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 850,
+        "to_frame": 1200,
+        "shift": 0
+      },
+      "shot_range": [
+        850,
+        950
+      ],
+      "media": {},
+      "notes": "M8 Kraid 放置场景：area2 room29 map(26,3)（Boss 房，槽0 Kraid type8 special=64 x92/y152，1 红门 Right）。provisions frame800 area=2/room=29/map_x=26/map_y=3/player_x=128/player_y=161/direction=2 + missiles=40/max_missiles=40/missile_mode=1/health=300；press 850 left 转身，press_every 12 900-1700 b 发射导弹。观测 21 字段（含 world.kraid_status、enemy.slots/explosions/projectile_slots、player.missiles/missile_mode/health）；events game_mode_changed/player_damaged/player_shot/player_missile_fired（本场景未发射光束，无 player_beam_fired；导弹击杀 Boss 未发生，无 enemy_killed）。已知差：f802 world.scroll_x（pan 1 拍相位，已知差 1）；f850 起 enemy.slots 差（空槽残留 behavior 64 与 Kraid/弹体 AI 时序，known-gap 7 同类→Task 8）；f910 起 player.* 受差异级联；world.room 不观测（known-gap 9）。详见 docs/findings/placement-coverage-matrix.md M8。"
     }
   ],
   "schema_version": "scenarios-v1"
