@@ -6,3 +6,9 @@ members = ["crates/game-core", "crates/game-data", "crates/game-oracle",
     "crates/game-pc", "crates/game-shell/game-shell-pc", "crates/pack-tool"]
 # cargo run 直启 PC 游戏壳（用户入口——验证轨用 cargo run -p game-oracle --bin …）
 default-members = ["crates/game-oracle"]
+
+# 测试二进制开优化：gates rust-tests（每次 commit 跑 workspace 全测）实测热缓存
+# 20.5s → 3.8s（2345 个测试逐项通过；opt-level 只影响性能，debug-assertions 默认保持开启，
+# 计数仍 2345 不变——#[cfg(debug_assertions)] 测例保留）。
+[profile.test]
+opt-level = 2
