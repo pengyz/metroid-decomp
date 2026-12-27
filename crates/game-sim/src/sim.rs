@@ -2395,7 +2395,7 @@ impl Sim {
             &self.item_history,
         );
         let initial_doors = self.room.doors.clone();
-        self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
+        self.reset_scroll_blocks_for_doors(name_table, &initial_doors);
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
@@ -2481,7 +2481,7 @@ impl Sim {
                 &self.item_history,
             );
             let initial_doors = self.room.doors.clone();
-            self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
+            self.reset_scroll_blocks_for_doors(name_table, &initial_doors);
             let enemy_records = self.room.enemies.clone();
             let pipe_records = self.room.pipe_bug_holes.clone();
             self.load_records_into_pool(&enemy_records, &pipe_records, true);
@@ -2607,7 +2607,7 @@ impl Sim {
             &self.item_history,
         );
         let initial_doors = self.room.doors.clone();
-        self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
+        self.reset_scroll_blocks_for_doors(name_table, &initial_doors);
         // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清），
         // 电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop 07:D94E` 也不清）。
         self.doors.set_entry_status(door_entry_status);

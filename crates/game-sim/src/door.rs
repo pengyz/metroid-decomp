@@ -575,6 +575,9 @@ impl DoorSystem {
         if scroll.viewport.scroll_y != 0 {
             return;
         }
+        // NES `VerticalRoomCentered 07:E21B`（`refs/m1disasm/SRC/prg7_engine.asm:7036-7040`）：
+        // 竖滚居中完成后清空两个名表页的门挡字。
+        scroll.runtime.scroll_blocks = [0, 0];
         let x = if player_screen_x & 128 != 0 { 1 } else { 2 };
         self.toggle_scroll_and_finish(x, scroll);
     }
@@ -1361,6 +1364,25 @@ mod tests {
         assert!(system.samus_enter_door(&mut player, &mut scroll));
         let _ = system.samus_door_handler(&mut player);
         assert_eq!(player.position.x, before_x + 1);
+    }
+
+    #[test]
+    fn vertical_room_centered_clears_both_scroll_block_pages() {
+        let mut system = DoorSystem::new(&[], 0, 12, 7);
+        system.entry_status = 4;
+        let mut scroll = ScrollState::from_parts(
+            Viewport {
+                scroll_x: 0,
+                scroll_y: 0,
+                map_x: 12,
+                map_y: 7,
+                direction: ScrollDirection::Right,
+            },
+            ScrollRuntime::new(ScrollDirection::Right),
+        );
+        scroll.runtime.scroll_blocks = [crate::scroll::SCROLL_BLOCK_LEFT, crate::scroll::SCROLL_BLOCK_RIGHT];
+        system.scroll_door(&mut scroll, 0);
+        assert_eq!(scroll.runtime.scroll_blocks, [0, 0]);
     }
 
     #[test]

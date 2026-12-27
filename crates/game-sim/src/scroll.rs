@@ -97,7 +97,7 @@ impl ScrollState {
     }
 
     /// 当前显示页的门挡字（`GetRoomNum 07:E720` 的 `ScrollBlockOnNameTable3,y`，
-    /// `y = (PPUCTRL_ZP & 3 == 0) ? 1 : 0 = display_page ^ 1`）。
+    /// `y = (PPUCTRL_ZP ^ 1) & 1 = display_page ^ 1`）。
     #[must_use]
     fn active_scroll_blocks(&self) -> u8 {
         self.runtime.scroll_blocks[usize::from((self.runtime.display_page & 1) ^ 1)]
