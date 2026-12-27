@@ -1,0 +1,11 @@
+name place-room-10-lava-slice
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+hold 940-1200 left
+capture 1000 lava-1
+capture 1100 lava-2
+capture 1200 after

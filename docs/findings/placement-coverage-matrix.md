@@ -1,6 +1,6 @@
 # 分段验证覆盖矩阵（placement coverage matrix）
 
-> 状态：2026-12-27（Task 6 落盘：M8 Kraid 场景已建、行为 fail 归因已知差 6/7/11（跨区 pan 4–5 tick + 敌人 / Kraid AI 时序→Task 8）；M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略（后续存档系统）；M1–M7 见下）
+> 状态：2026-12-27（Task 12 落盘：M15 岩浆/Varia/高跳场景已建——高跳 pass(match)、岩浆与 Varia 行为 fail 归因 known-gap 1/6（pan 1 帧相位）与 known-gap 8（FrameCount +2 → 岩浆伤害相位）；Task 6 落盘：M8 Kraid 场景 fail 归因已知差 6/7/11、M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略；M1–M7 见下）
 > 计划：`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md`
 > 目标：每项机制至少一条场景，由同一输入脚本驱动 FCEUX（oracle）与 modern
 > `game-contract`；行为按 `frame_compare` 逐帧对拍、渲染按 `shot_range` +
@@ -36,7 +36,7 @@
 | M12 | 连续 y 轴跳跃（m15175/m08623） | 待做（Task 9） | — | — | — | — |
 | M13 | 换房门行为（m15199） | 待做（Task 10） | — | — | — | — |
 | M14 | 红蓝门 / 雕像 / 最终路径（m15199） | 待做（Task 11；雕像瓦与投影已修，见 M1） | — | — | — | — |
-| M15 | 岩浆 / 地形伤害 / 重力服 / 高跳（m15216） | 待做（Task 12；玩家侧岩浆未移植） | — | — | — | — |
+| M15 | 岩浆 / 地形伤害 / 重力服 / 高跳（m15216） | `place-room-10-lava-slice`（room10 map(15,2) player(128,180) dir2 下落穿 y>216 岩浆线、横滚）；`place-room-10-varia-slice`（同场景 + gear=32 Varia 半伤）；`place-room-10-highjump-slice`（player(200,113) 站地、gear=2 HIGH_JUMP、press 1000/1040 a 连跳） | lava/varia frame_compare 940..1250 **fail(diverge)** 首分歧 `world.scroll_x` f957 255 vs 254（pan 1 帧相位，已知差 1/6）；`player.health` 伤害相位 f970 起差 2 帧（FrameCount+2，已知差 8）；exploding 时长 73 vs 40（已知差 5 家族）；highjump 940..1150 **pass (match)** | lava/varia 940..1250 311 帧 17 一致 294 差（f957 起 9614px→22279/23212px，pan 相位+岩浆伤害+死亡动画）；highjump 940..1150 211/211 逐像素一致 | 已知差 1/6/8/5、exploding 时长 | 见 Task 12 提交 |
 | P1 | 21-slice 渲染 1 拍相位（121/121 帧有差） | `place-room-21-slice` | 行为 17 字段 match | 121/121 帧差（190/12083 px ≈1.6%） | 已知差 5 | `b9125fa7` |
 | P2 | 敌人动画/出生相位差（Crawler/Rio/PipeBug 等） | `probe-r21-enemy`、`s3-enemy-*` | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7 | — |
 
@@ -153,7 +153,7 @@
 - Task 9：M12 连续 y 轴跳跃 bug（用户 m15175/m08623）。
 - Task 10：M13 换房门行为（用户 m15199）。
 - Task 11：M14 红蓝门/雕像/最终路径（用户 m15199）。
-- Task 12：M15 岩浆/地形伤害/重力服/高跳（用户 m15216）。
+- Task 12：M15 岩浆/地形伤害/重力服/高跳（用户 m15216）——已完成场景落盘（见下「M15 详情」）。
 
 ## M8/M9 详情（Task 6，2026-12-27）
 
@@ -204,3 +204,16 @@
   用户裁定 m22534「password 可以先不做，后续增加存档系统，密码存档会淘汰」、
   m22559「按照超级银河战士这类带存档的实现，死亡自动回到最后存档点，不显示
   GameOver，它也先忽略」→ 两屏不实现、不覆盖，记入已知差/忽略口径。
+
+## M15 详情（Task 12，2026-12-27）
+
+- 场景（已写入 `data/contract/scenarios.json`，48 场景；43 字段）：
+  - `place-room-10-lava-slice`：`cases/place-room-10-lava-slice.txt`（frames 1400；press 310/350 start；capture 800/940；hold 940-1200 left；capture 1000/1100/1200）；provisions frame800 `room=10/map_x=15/map_y=2/player_x=128/player_y=180/direction=2`；observe_fields 20 项（17 基础 + gear/invulnerable + world.samus_in_lava/player.jump_displacement/player.velocity_y）；observe_events [game_mode_changed,player_damaged,player_died]；checkpoints 800/940/1000/1100/1200；frame_compare {940,1250,shift 0}；shot_range [940,1250]。
+  - `place-room-10-varia-slice`：同输入/provisions + `gear=32`（Varia）；observe_events [game_mode_changed,player_damaged]；其余同 lava。
+  - `place-room-10-highjump-slice`：`cases/place-room-10-highjump-slice.txt`（frames 1200；press 310/350 start；capture 800/940；press 1000 a；press 1040 a）；provisions `room=10/map_x=15/map_y=2/player_x=200/player_y=113/direction=2/gear=2`（HIGH_JUMP）；observe_events [game_mode_changed,player_jumped,player_damaged]；checkpoints 800/940/1000/1010/1040/1050/1100；frame_compare {940,1150,0}；shot_range [940,1150]。
+- 行为（`run.py run` 三步/采集见 `analysis/contract/place-room-10-*-slice/`）：
+  - lava：fail(diverge) 首分歧 `world.scroll_x` f957（255 vs 254，pan 1 帧相位）；差异统计：`player.facing` 524、`world.samus_in_lava` 524、`player.health` 435、`world.map_x/map_y/scroll_direction` 357、`world.area/door_entry_status/door_scroll_status` 351、`player.action` 180、`player.jump_displacement` 179、`player.position_x` 177；关键帧 f970 O health 768 / M 659 但 in_lava/jump_displacement 218/velocity_y 2 双端一致；f1140 双端 dead 0；f1200 双端 exploding；f1250 O exploding / M standing（Exploding 73 vs 40 已知差）。→ 伤害相位差归因 known-gap 8（FrameCount 现代=NES+2，`(FC>>1)&3==0` 相位错开）；不调阈值/不用 shift。
+  - varia：fail(diverge) 同首分歧 f957；差异统计 `player.health` 513、map_x/map_y/scroll_direction 357、facing/area/door_entry/scroll/in_lava 351、scroll_x 10、scroll_y 6、position_x 4；f970 768 双端、f1250 405 双端 successful；同归 known-gap 8。
+  - highjump：pass(match)（940..1150 全一致；f1000 跳起 y 159 峰、f1052 落回，与 oracle 帧帧一致）。
+- 渲染（`render_compare.py analysis/contract/<sid>/shots <sid> --from-frame .. --to-frame .. --out .../render.json --images .../render-cmp`）：lava/varia 940..1250 共 311 帧，17 一致 294 差（f957 起 9614px、f960 26905px，末帧 22279/23212px 全屏 bbox）——pan 1 帧相位 + 岩浆伤害相位 + 死亡动画时长差；highjump 940..1150 共 211 帧 211/211 逐像素一致。
+- 实现/字段：岩浆（`crates/game-sim/src/player.rs` `is_in_lava`/`lava_and_move_check`/位移减半/再跳） + 新观测字段（`world.samus_in_lava`←$0064、`player.jump_displacement`←$030F、`player.velocity_y`←$0308，四端同步，mapping_version `02dff616...`）已在 22804c6e/61aa541a 提交；高跳/重力服实现既有（HIGH_JUMP_GRAVITY=18 vs 24）。

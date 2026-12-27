@@ -1,0 +1,12 @@
+name place-room-10-highjump-slice
+frames 1200
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+press 1000 a
+capture 1010 jump-1
+press 1040 a
+capture 1050 jump-2
+capture 1100 after

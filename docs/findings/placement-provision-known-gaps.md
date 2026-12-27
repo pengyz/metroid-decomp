@@ -455,3 +455,10 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   - 复跑：`python3 tools/contract/run.py run place-room-kraid-slice --kernel modern
     --build dev --runs 1 --bin target/release/game-contract --contract-shots
     analysis/contract/place-room-kraid-slice/shots`。
+
+## 已知差 12：玩家岩浆伤害相位（M15 暴露，归因已知差 8）
+
+- 现象：`place-room-10-lava-slice` / `place-room-10-varia-slice` 双端行为 fail(diverge)，首分歧 `world.scroll_x` f957（oracle 255 vs modern 254，pan 1 帧相位，已知差 1/6）；`player.health` 在 f970 起与 oracle 差值 2 帧（oracle f970=768 / modern f970=659；f1130 O 32 / M 19）。
+- 根因：岩浆伤害 `LavaAndMoveCheck 07:E269` 的节奏条件 `(FrameCount>>1)&3==0`（无 Varia 每 8 帧两次、有 Varia 仅奇数 FrameCount 一次）依赖 `FrameCount($2D)`；现代 `enemy_frame_count` 恒为 NES+2（known-gap 8：boot f15/f17、START f310-312、载入窗 f802-805 相位）。故伤害拍整体错位 2 帧，累计值在若干帧上不同，但死亡帧（f1140）双端一致。
+- 证据：`analysis/contract/place-room-10-lava-slice/{oracle/oracle.jsonl,impl.jsonl,report.json}`；`docs/findings/placement-provision-known-gaps.md` 已知差 8；`refs/m1disasm/SRC/prg7_engine.asm:7116`。
+- 处置：按 m11771/红线不改载入窗机长度/末冻拍、不调阈值/不用 shift 掩盖 → 登记为 known-gap 12（归因 8）；待未来单独「FrameCount 对齐」任务处理（与 known-gap 8 同批）。
