@@ -249,6 +249,9 @@ pub fn supported_field(field: &str) -> bool {
             | "enemy.pipe_bug_holes"
             | "item.history"
             | "item.power_up_slots"
+            | "world.samus_in_lava"
+            | "player.jump_displacement"
+            | "player.velocity_y"
     )
 }
 
@@ -437,6 +440,8 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "player.max_missiles" => player.map(|p| p.max_missiles).unwrap_or(0).to_string(),
             "player.missile_mode" => player.map(|p| p.missile_mode).unwrap_or(false).to_string(),
             "player.invulnerable" => player.map(|p| p.invulnerable_frames > 0).unwrap_or(false).to_string(),
+            "player.jump_displacement" => player.map(|p| p.jump_displacement()).unwrap_or(0).to_string(),
+            "player.velocity_y" => player.map(|p| p.velocity_y_int()).unwrap_or(0).to_string(),
             "player.projectile_0" => projectile_value(0),
             "player.projectile_1" => projectile_value(1),
             "player.projectile_2" => projectile_value(2),
@@ -449,6 +454,7 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "world.map_y" => sim.map_y().to_string(),
             "world.door_entry_status" => sim.door_entry_status().to_string(),
             "world.door_scroll_status" => sim.door_scroll_status().to_string(),
+            "world.samus_in_lava" => player.map(|p| p.in_lava()).unwrap_or(false).to_string(),
             "world.kraid_status" => sim.kraid_status().to_string(),
             "world.ridley_status" => sim.ridley_status().to_string(),
             "world.bridge_spawned" => sim.bridge_spawned().to_string(),
@@ -1671,6 +1677,39 @@ mod tests {
     }
 
     #[test]
+    fn modern_observer_projects_task12_lava_fields() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-task12-fields-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let fields = ["world.samus_in_lava", "player.jump_displacement", "player.velocity_y"];
+        let spec = spec_for_s2_probe(&fields, &[], vec![]);
+        let mut obs = ModernObserver::create(
+            spec,
+            "02dff616102bccb162c1e35c7c46fd8f77899b5e49cf491d6879ecbfd8eaa006",
+            "test",
+            &"0".repeat(64),
+            &out,
+            None,
+        )
+        .expect("Task 12 字段应被接受");
+        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let _ = sim.tick(&InputFrame {
+            held: Buttons::none(),
+            player2: Buttons::none(),
+        });
+        obs.observe(&sim, &[], 1, None).unwrap();
+        obs.finish().unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let line = text.lines().nth(1).unwrap();
+        assert!(line.contains("\"world.samus_in_lava\":false"), "{line}");
+        assert!(line.contains("\"player.jump_displacement\":0"), "{line}");
+        assert!(line.contains("\"player.velocity_y\":0"), "{line}");
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
     fn modern_observer_accepts_s3_fields_and_rejects_unknown_fields() {
         if !game_data::assets::ensure_ready() {
             return;
@@ -1830,9 +1869,9 @@ mod tests {
     }
 
     #[test]
-    fn manifest_observed_fields_has_forty_unique_supported_ids() {
+    fn manifest_observed_fields_has_forty_three_unique_supported_ids() {
         let fields = crate::manifest::OBSERVED_FIELDS;
-        assert_eq!(fields.len(), 40);
+        assert_eq!(fields.len(), 43);
         for (i, field) in fields.iter().enumerate() {
             assert!(supported_field(field), "{field}");
             assert!(!fields[..i].contains(field), "duplicate {field}");

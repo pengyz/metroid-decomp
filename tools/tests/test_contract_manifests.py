@@ -225,7 +225,7 @@ def test_t1_reports_each_missing_required_event():
 
 def test_repo_s2_fields_and_scenarios_are_declared():
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
-    assert len(obs["fields"]) == 40
+    assert len(obs["fields"]) == 43
     assert len(obs["events"]) == 15
     by_id = {f["id"]: f for f in obs["fields"]}
     for fid, typ, rule, addr in (
@@ -419,6 +419,7 @@ def test_s5_fields_appended_without_changing_previous_manifest():
         "player.energy_tanks", "item.power_up_slots", "item.history",
         "world.kraid_status", "world.ridley_status", "world.bridge_spawned",
         "world.mother_brain_status", "world.end_timer",
+        "world.samus_in_lava", "player.jump_displacement", "player.velocity_y",
     ]
     assert [e["id"] for e in obs["events"]] == [
         "game_mode_changed", "ending_reached", "room_entered", "area_changed",

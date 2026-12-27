@@ -351,6 +351,16 @@ impl Player {
         self.in_lava
     }
 
+    /// 当前跳跃已上升像素计数（旧 `SamusJumpDsplcmnt $030F`；观测/测试用）。
+    pub fn jump_displacement(&self) -> u8 {
+        self.jump_displacement
+    }
+
+    /// 当前竖直速度整数部（旧 `Samus.speedY $0308`，MSB 置位=向上；观测/测试用）。
+    pub fn velocity_y_int(&self) -> i8 {
+        self.velocity_y.int_byte() as i8
+    }
+
     #[cfg(test)]
     pub(crate) fn walk_sound_delay(&self) -> u8 {
         self.walk_sound_delay

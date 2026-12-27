@@ -27,9 +27,9 @@ pub const EVENT_ORDER: [&str; 15] = [
     "password_submitted",
 ];
 
-// 契约支持的全部 40 个观察字段（阶段 0/1 9 + 阶段 2 S1 10 + S2 7 + S5 5）。
-/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个 + S5 5 个）。
-pub const OBSERVED_FIELDS: [&str; 40] = [
+// 契约支持的全部 43 个观察字段（阶段 0/1 9 + 阶段 2 S1 10 + S2 7 + S5 5 + Task 12 3）。
+/// 本实现支持的观察字段（阶段 0/1 9 个 + 阶段 2 S1 10 个 + 阶段 2 S2 7 个 + S5 5 个 + Task 12 3 个）。
+pub const OBSERVED_FIELDS: [&str; 43] = [
     "flow.mode",
     "flow.title_routine",
     "flow.ending_kind",
@@ -70,6 +70,9 @@ pub const OBSERVED_FIELDS: [&str; 40] = [
     "enemy.pipe_bug_holes",
     "item.history",
     "item.power_up_slots",
+    "world.samus_in_lava",
+    "player.jump_displacement",
+    "player.velocity_y",
 ];
 
 // ---- 最小 JSON 解析器（仅场景清单需要的子集；不支持浮点） ----
