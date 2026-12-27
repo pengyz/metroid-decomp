@@ -281,6 +281,14 @@ pub fn room_load_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> Option
 /// 载入窗总拍数 `span = 2 + floor((work + LOAD_WINDOW_CYCLE_OFFSET) / FRAME_CYCLE_BASE)`：
 /// 触发拍 + `pre_freeze` 拍冻结 + 完成拍（载房/第二次滚屏）+ 末冻拍 + 恢复。
 pub fn load_window_pre_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> Option<u8> {
+    // oracle 逐帧实测覆盖（周期模型偏差房间）：room 44 实测窗口 span 4
+    // （pre_freeze 1）。证据：FCEUX 滚屏换房探针 f1270 触发（room 44、x=112）、
+    // f1271 仍冻结（x=112）、f1272 DrawRoom 尾 `EndOfRoom 07:EAF4` 置 $F0 并兑现
+    // 挂起水平像素（x=111）⇒ 完成拍在触发后第 2 拍；周期模型算出 work=41939
+    // → dropped=1 少一拍。只作相位对齐建模（非验收门），与既有 oracle 校准表同源。
+    if area == 0 && room == 44 && room_data_base == 24576 {
+        return Some(1);
+    }
     let work = room_load_work_cycles(area, room, room_data_base)?;
     let dropped = LOAD_WINDOW_CYCLE_OFFSET.saturating_add(work) / FRAME_CYCLE_BASE;
     Some(dropped.saturating_sub(1) as u8)
@@ -599,6 +607,7 @@ mod tests {
             (0, 25, 1),
             (0, 8, 1),
             (0, 30, 2),
+            (0, 44, 1),
         ] {
             assert_eq!(
                 load_window_pre_freeze_ticks(area, room, 24576),

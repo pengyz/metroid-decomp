@@ -609,6 +609,12 @@ impl DoorSystem {
             return false;
         }
         let screen_x = (player.position.x & 255) as u8;
+        // 旧 `SamusEnterDoor 07:8B13`：进门即清「当前显示页」的门挡字节
+        // （`lda PPUCTRL_ZP / eor #$01 / and #$01 / tay / lsr / sta ScrollBlockOnNameTable3,y`
+        // —— `lsr` 后 A=0，即 `$6C + (display_page ^ 1) = 0`）。门挡按名表页 ^ 1 索引，
+        // 这一字节正是 `GetRoomNum` 在门滚屏 `ScrollX==0` 时读到的字节；不清则门滚屏
+        // 会被本房间侧门挡住（门滚屏起始 ScrollX==0 时尤其如此）。
+        scroll.runtime.scroll_blocks[usize::from((scroll.runtime.display_page & 1) ^ 1)] = 0;
         self.samus_door_data = (player.door_data << 4) | player_action_code(player.action);
         let horizontal = scroll.viewport.direction.code() & 2 != 0;
         let mut x = if horizontal {

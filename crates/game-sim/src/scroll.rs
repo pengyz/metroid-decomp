@@ -36,9 +36,12 @@ pub struct ScrollRuntime {
     pub rows_streamed: u32,
     /// 到边界已加载但尚未由 `Sim` 切到房间内容的新房号（每 tick 至多一个）。
     pub pending_room: Option<u8>,
-    /// 当前房间左右门造成的像素滚动阻挡位（旧名表门挡语义；仅阻挡行走滚屏，
-    /// 不阻挡门过渡滚屏）。
-    pub scroll_blocks: u8,
+    /// 名表门挡字（旧 `$6C ScrollBlockOnNameTable3` / `$6D ScrollBlockOnNameTable0`），
+    /// 按「名表页 ^ 1」索引：滚屏检查读 `scroll_blocks[(display_page & 1) ^ 1]`
+    /// （旧 `GetRoomNum 07:E720` 的 `y = (PPUCTRL_ZP & 3 == 0) ? 1 : 0`），门出生在页
+    /// `nt` 时置 `scroll_blocks[nt ^ 1]`（旧 `LoadDoor 07:EB8C`）。
+    /// bit0=左侧门、bit1=右侧门；仅阻挡行走滚屏，不阻挡门过渡滚屏。
+    pub scroll_blocks: [u8; 2],
 }
 
 impl ScrollRuntime {
@@ -52,7 +55,7 @@ impl ScrollRuntime {
             columns_streamed: 0,
             rows_streamed: 0,
             pending_room: None,
-            scroll_blocks: 0,
+            scroll_blocks: [0; 2],
         }
     }
 }
@@ -82,21 +85,34 @@ impl Default for ScrollState {
 }
 
 impl ScrollState {
-    /// 设置左右门像素滚动阻挡位。
-    pub fn set_scroll_blocks(&mut self, blocks: u8) {
+    /// 设置两页名表门挡字（`[0]=名表页 0 的阻挡、[1]=名表页 1 的阻挡`）。
+    pub fn set_scroll_blocks(&mut self, blocks: [u8; 2]) {
         self.runtime.scroll_blocks = blocks;
+    }
+
+    /// 取两页名表门挡字。
+    #[must_use]
+    pub fn scroll_blocks(&self) -> [u8; 2] {
+        self.runtime.scroll_blocks
+    }
+
+    /// 当前显示页的门挡字（`GetRoomNum 07:E720` 的 `ScrollBlockOnNameTable3,y`，
+    /// `y = (PPUCTRL_ZP & 3 == 0) ? 1 : 0 = display_page ^ 1`）。
+    #[must_use]
+    fn active_scroll_blocks(&self) -> u8 {
+        self.runtime.scroll_blocks[usize::from((self.runtime.display_page & 1) ^ 1)]
     }
 
     /// 左向像素滚动是否被门阻挡。
     #[must_use]
     pub fn left_blocked(&self) -> bool {
-        self.runtime.scroll_blocks & SCROLL_BLOCK_LEFT != 0
+        self.active_scroll_blocks() & SCROLL_BLOCK_LEFT != 0
     }
 
     /// 右向像素滚动是否被门阻挡。
     #[must_use]
     pub fn right_blocked(&self) -> bool {
-        self.runtime.scroll_blocks & SCROLL_BLOCK_RIGHT != 0
+        self.active_scroll_blocks() & SCROLL_BLOCK_RIGHT != 0
     }
 
     /// 以给定视口创建滚屏状态；初始 `temp_direction` 取视口方向。
@@ -658,7 +674,9 @@ mod tests {
     fn scroll_block_gate_blocks_only_boundary_room_load() {
         let (map_x, map_y) = find_horizontal_pair(false);
         let mut state = state_at(map_x, map_y, ScrollDirection::Left);
-        state.set_scroll_blocks(SCROLL_BLOCK_RIGHT);
+        // display_page=0 的检查读索引 `(0 ^ 1) = 1`（旧 `GetRoomNum` 的
+        // `y = (PPUCTRL_ZP & 3 == 0) ? 1 : 0`），门挡字放在索引 1。
+        state.set_scroll_blocks([0, SCROLL_BLOCK_RIGHT]);
         assert!(!state.scroll_right(), "右侧门挡应阻止边界滚屏/邻房请求");
         assert_eq!(state.viewport.map_x, map_x);
         assert_eq!(state.viewport.scroll_x, 0);
@@ -671,15 +689,30 @@ mod tests {
             map_y,
             direction: ScrollDirection::Right,
         });
-        scrolling.set_scroll_blocks(SCROLL_BLOCK_RIGHT);
+        scrolling.set_scroll_blocks([0, SCROLL_BLOCK_RIGHT]);
         assert!(scrolling.scroll_right());
         assert_eq!(scrolling.viewport.scroll_x, 6);
         assert_eq!(scrolling.take_pending_room(), None);
         // 清除门挡后边界可正常请求邻房。
-        state.set_scroll_blocks(0);
+        state.set_scroll_blocks([0, 0]);
         assert!(state.scroll_right());
         assert_eq!(state.viewport.scroll_x, 1);
         assert_eq!(state.viewport.map_x, map_x + 1);
         assert!(state.take_pending_room().is_some());
+    }
+
+    #[test]
+    fn scroll_block_gate_reads_the_current_display_page() {
+        let (map_x, map_y) = find_horizontal_pair(false);
+        // display_page=0 → 读索引 1：索引 0 的门挡不挡边界滚屏。
+        let mut state = state_at(map_x, map_y, ScrollDirection::Right);
+        state.runtime.display_page = 0;
+        state.set_scroll_blocks([SCROLL_BLOCK_RIGHT, 0]);
+        assert!(state.scroll_right(), "display_page=0 只读索引 1，索引 0 的门挡不挡");
+        // display_page=1 → 读索引 0：同一门挡字挡住边界滚屏。
+        let mut state = state_at(map_x, map_y, ScrollDirection::Right);
+        state.runtime.display_page = 1;
+        state.set_scroll_blocks([SCROLL_BLOCK_RIGHT, 0]);
+        assert!(!state.scroll_right(), "display_page=1 读索引 0，右门挡应阻止边界滚屏");
     }
 }

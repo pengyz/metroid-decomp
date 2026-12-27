@@ -410,6 +410,13 @@ pub fn is_player_on_top(elevator: &ElevatorRuntime, player: &Player, scroll_y: u
     if u16::from(dy) + 1 != u16::from(ELEVATOR_HALF_HEIGHT) + u16::from(player.collision_half_height()) {
         return false;
     }
+    // 旧 `CheckCollisionOfXSlotAndYSlot 07:F1FA`：X/Y 槽 hi 字节不等（`Temp0B ^ Temp0A`）
+    // → 距离高位非零 → 不碰撞（横滚房间比较 x 侧 hi、竖滚房间比较 y 侧 hi，均取两对象
+    // 的 `hi`，即 `GetXSlotPosition_Common 07:F17F` 的 `(obj.hi ^ PPUCTRL_ZP) & 1`）。
+    // sim 里玩家侧即 `Samus.hi`（`Player::name_table_page`），电梯侧即 `Elevator.page`。
+    if (elevator.page ^ player.name_table_page()) & 1 != 0 {
+        return false;
+    }
     player_x.abs_diff(elevator.position_x) <= ELEVATOR_HALF_WIDTH + HALF_WIDTH
 }
 

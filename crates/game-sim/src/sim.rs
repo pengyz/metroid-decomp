@@ -28,7 +28,7 @@ use crate::password::PasswordRestore;
 use crate::pickup::PickupSystem;
 use crate::player::{Player, PlayerEvent, SCROLL_DOWN_EDGE, SCROLL_UP_EDGE};
 use crate::projectile::Projectile;
-use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomSpecialSpawn, RoomState};
+use crate::room::{RoomDoor, RoomEnemyRecord, RoomPipeBugHoleRecord, RoomSpecialSpawn, RoomState};
 use crate::scroll::ScrollState;
 use crate::sound::sfx::request_slot;
 use crate::sound::{MusicId, SfxId, SoundEngine, SoundFrame, SoundRequest};
@@ -51,6 +51,18 @@ const INTRO_LOCK_BASE_TICKS: u32 = 432;
 const INTRO_READY_PHASE_OFFSET: u32 = 6;
 /// 载房工作量模型使用的 RoomRAM 数据页基址（旧两页对已校准房间结果一致）。
 const ROOM_LOAD_DATA_BASE: u16 = 24576;
+
+/// 旧 `DoorScrollBlocks`（右=2/左=1）：房间门的侧位按位或，供名表门挡字置位。
+fn door_scroll_block_bits(doors: &[RoomDoor]) -> u8 {
+    let mut bits = 0u8;
+    for door in doors {
+        bits |= match door.side {
+            game_domain::DoorSide::Left => crate::scroll::SCROLL_BLOCK_LEFT,
+            game_domain::DoorSide::Right => crate::scroll::SCROLL_BLOCK_RIGHT,
+        };
+    }
+    bits
+}
 
 /// 载房冻结窗（邻房请求触发后，按旧 `iter_bogged` 语义跨越的 tick）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,6 +347,8 @@ impl Sim {
             world.viewport.map_y,
             &item_history,
         );
+        // 旧 `MoreInit 07:C81D` 双清 + `LoadDoor 07:EB8C` 置位。
+        world.scroll.scroll_blocks[usize::from((room.active_page() & 1) ^ 1)] |= door_scroll_block_bits(&room.doors);
         // 旧 `SpawnElevatorRoutine 07:EC09`：`Elevator.hi = GetNameTableAtScrollDir()
         // = (PPUCTRL_ZP ^ ScrollDir) & 1`。
         let elevator_page = (world.scroll.display_page ^ world.viewport.direction.code()) & 1;
@@ -1663,9 +1677,19 @@ impl Sim {
                 // 移动前（`MoveSamusDown` 先碰撞后加一像素）测定 `SamusOnElevator`，
                 // `UpdateElevator 07:D7B3` 随后读取该标志：站顶判定用玩家物理前坐标，
                 // 故本 tick 落到顶面时下一 tick 才触发电梯。
+                // 旧 `VertAccelerate 07:E37A`：脚下未对齐 8px 或 `ObjectCheckMoveDown`
+                // 无碰撞（`check_move_down` 为真）时才调用 `SamusCollisionWithSolidEntities`
+                // 判定电梯顶/冻结敌；站在实心瓦上跳过，`SamusOnElevator` 保持 0。
                 let elevator_on_top_before_tick = self
                     .elevators
-                    .player_is_on_top(player, player.scroll_state().viewport.scroll_y);
+                    .player_is_on_top(player, player.scroll_state().viewport.scroll_y)
+                    && player.check_move_down_with_layouts(
+                        &self.room.layout,
+                        self.room.other_layout.as_ref(),
+                        self.room.active_page(),
+                        scroll_up_layout.as_ref(),
+                        scroll_down_layout.as_ref(),
+                    );
                 // 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段：把电梯实体面传入
                 // 玩家物理，站顶时挡住下移/不起落（落地后站梯顶不再下落滚屏）。
                 let elevator_solid = self.elevators.solid();
@@ -2370,6 +2394,8 @@ impl Sim {
             viewport.map_y,
             &self.item_history,
         );
+        let initial_doors = self.room.doors.clone();
+        self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
@@ -2454,6 +2480,8 @@ impl Sim {
                 viewport.map_y,
                 &self.item_history,
             );
+            let initial_doors = self.room.doors.clone();
+            self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
             let enemy_records = self.room.enemies.clone();
             let pipe_records = self.room.pipe_bug_holes.clone();
             self.load_records_into_pool(&enemy_records, &pipe_records, true);
@@ -2578,6 +2606,8 @@ impl Sim {
             viewport.map_y,
             &self.item_history,
         );
+        let initial_doors = self.room.doors.clone();
+        self.reset_scroll_blocks_for_doors(self.room.active_page(), &initial_doors);
         // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清），
         // 电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop 07:D94E` 也不清）。
         self.doors.set_entry_status(door_entry_status);
@@ -2750,23 +2780,10 @@ impl Sim {
             return (false, false);
         };
         player.set_scroll_state(ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()));
-        // 门挡：当前房间左右门挡住跨房边界的像素滚屏（门过渡滚屏不受此挡）。
-        let mut scroll_blocks = 0u8;
-        if player.action != PlayerAction::EnteringDoor {
-            for door in self.doors.doors() {
-                match door.side {
-                    game_domain::DoorSide::Left => {
-                        scroll_blocks |= crate::scroll::SCROLL_BLOCK_LEFT;
-                    }
-                    game_domain::DoorSide::Right => {
-                        scroll_blocks |= crate::scroll::SCROLL_BLOCK_RIGHT;
-                    }
-                }
-            }
-        }
-        let mut scroll = player.scroll_state().clone();
-        scroll.set_scroll_blocks(scroll_blocks);
-        player.set_scroll_state(scroll);
+        // 门挡字（`$6C/$6D`）是装载/门出生路径维护的状态量（`LoadDoor 07:EB8C` 置位、
+        // `DeleteOffscreenRoomSprites 07:EC9B` 掩码/清页），不在每拍按活动页门重算——
+        // 旧实现「本房间有侧门就整面挡死」与 NES 按名表页判定不符（room 43 左门
+        // 阻挡的是门所在名表页，不挡另一页的行走滚屏）。
         let screen_x = (player.position.x & 255) as u8;
         let mut scroll = player.scroll_state().clone();
         // `GameEngine 07:C92B` 每迭代无条件调两次 `ScrollDoor`：第一次可能只把竖向门滚屏
@@ -2872,6 +2889,42 @@ impl Sim {
         }
     }
 
+    /// 旧 `LoadDoor 07:EB8C`：门出生时把门侧位 OR 进门所在名表页的「另一页」门挡字
+    /// （`ScrollBlockOnNameTable3[1^NT] |= DoorScrollBlocks[side]`，右=2/左=1）。
+    fn add_door_scroll_blocks(&mut self, door_page: u8, doors: &[RoomDoor]) {
+        let index = usize::from((door_page & 1) ^ 1);
+        self.world.scroll.scroll_blocks[index] |= door_scroll_block_bits(doors);
+    }
+
+    /// 旧 `DeleteOffscreenRoomSprites 07:EC9B` ①⑤：房间装载前按 `ScrollDir` 掩码两页
+    /// 门挡字（`UpdateDoorData 07:ED51`：`blocks[y] &= (ScrollDir - 1) ^ 3`）并清目标名表
+    /// 页的门挡（`EraseScrollBlockOnNameTableAtScrollDir 07:ED5B`：`blocks[nt ^ 1] = 0`）。
+    fn mask_and_erase_scroll_blocks_for_room_load(&mut self, target_page: u8, direction: game_domain::ScrollDirection) {
+        let mask = (direction.code().wrapping_sub(1)) ^ 3;
+        self.world.scroll.scroll_blocks[0] &= mask;
+        self.world.scroll.scroll_blocks[1] &= mask;
+        self.world.scroll.scroll_blocks[usize::from((target_page & 1) ^ 1)] = 0;
+    }
+
+    /// 把世界滚屏运行态里的门挡字同步给玩家缓存（`apply_scroll_door_before_world` 每拍
+    /// 以世界为准回写，但装载拍同拍后续会读玩家缓存，需即时同步）。
+    fn sync_scroll_blocks_to_player(&mut self) {
+        let blocks = self.world.scroll.scroll_blocks;
+        if let Some(player) = self.player.as_mut() {
+            let mut state = player.scroll_state().clone();
+            state.runtime.scroll_blocks = blocks;
+            player.set_scroll_state(state);
+        }
+    }
+
+    /// 初始化/电梯换区/存档恢复等直接建 `DoorSystem` 的入口：`MoreInit 07:C81D` 双清后
+    /// 按新房间门重新置位（旧 `InitializeGame`/`MoreInit` + `LoadDoor`）。
+    fn reset_scroll_blocks_for_doors(&mut self, door_page: u8, doors: &[RoomDoor]) {
+        self.world.scroll.scroll_blocks = [0; 2];
+        self.add_door_scroll_blocks(door_page, doors);
+        self.sync_scroll_blocks_to_player();
+    }
+
     fn finish_room_load(&mut self, room: u8) {
         let area = self.world.area;
         let viewport = self.world.viewport;
@@ -2919,6 +2972,9 @@ impl Sim {
         // 交换两页内容但保持 active_page，使新房间成为活动布局；
         // 其余情况仅当玩家已翻到目标页时才切换（旧行为）。
         let target_page = name_table;
+        // 旧 `DeleteOffscreenRoomSprites 07:EC9B`（`SetupRoom 07:EA2B` 内，`DrawRoom` 之前）：
+        // 掩码两页门挡字并清目标名表页门挡。
+        self.mask_and_erase_scroll_blocks_for_room_load(target_page, viewport.direction);
         let other_doors = self.room.other_doors.clone();
         self.doors.load_other_page_with_history(
             target_page,
@@ -2927,6 +2983,9 @@ impl Sim {
             viewport.map_y,
             &self.item_history,
         );
+        // 旧 `LoadDoor 07:EB8C`：新房间门出生后按门侧置位（`blocks[nt ^ 1] |= side`）。
+        self.add_door_scroll_blocks(target_page, &other_doors);
+        self.sync_scroll_blocks_to_player();
         let enemy_records = self.room.other_enemies.clone();
         let pipe_records = self.room.other_pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, false);

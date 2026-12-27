@@ -2080,6 +2080,27 @@ impl Player {
     /// 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段的 `@isSamusOnTop`：
     /// 玩家与电梯顶面重叠 1 像素（`dy+1 == 电梯 radiusY + 玩家 radiusY`）且横向中心距
     /// 在半径和以内。乘梯中（`sa_Elevator`）`MoveSamusDown` 等跳过实体碰撞（07:E4B3）。
+    /// 旧 `ObjectCheckMoveDown 07:E7AD`：脚下瓦片是否可通行（未 8px 对齐时旧
+    /// `VertAccelerate 07:E37A` 也会调用 `SamusCollisionWithSolidEntities`）。
+    /// 旧引擎在脚下为实心瓦时跳过实体碰撞（不判定电梯顶/冻结敌）。
+    pub fn check_move_down_with_layouts(
+        &self,
+        layout: &RoomLayout,
+        other_layout: Option<&RoomLayout>,
+        active_page: u8,
+        scroll_up_layout: Option<&RoomLayout>,
+        scroll_down_layout: Option<&RoomLayout>,
+    ) -> bool {
+        self.check_move_down(RoomCollision {
+            layout,
+            other_layout,
+            active_page,
+            scroll_up_layout,
+            scroll_down_layout,
+            elevator: None,
+        })
+    }
+
     fn standing_on_elevator(&self, y_now: u8, room: RoomCollision<'_>) -> bool {
         if self.action == PlayerAction::Elevator {
             return false;
