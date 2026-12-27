@@ -363,3 +363,61 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 - 渲染残余（pickup 151/151 帧差，f1000 438px bbox[28,6,163,209]）：除 2 帧道具
   调色板相位外，还有 Rio/Crawler 敌翼动画（`enemy.slots` Task 8 known-gap 7）与
   道具/敌精灵动画帧差；不属 placement provision 语义。
+
+## 已知差 9：房间载入属性写阶段 `RoomNumber($005A)` 暂态值（M6 暴露）
+
+- 2026-12-27，M6 场景 `s2-s2-door` 加 `frame_compare 1300..1484` 后，唯一分歧是
+  `world.room` 三帧：f1326 oracle=241、f1327 oracle=241、f1328 oracle=243，而
+  modern f1326=24、f1327 起=255；其余 14 个观测字段（position/action/scroll/map/
+  door_entry_status/door_scroll_status/health/facing/flow.mode）与 checkpoints 全一致。
+- 根因（A 级 asm）：NES `RoomNumber`（`$005A`）在 `SetupRoom` 数据流与属性表命令链中
+  被复用作暂存：`DrawRoom 07:EAAA` 读 0xFE 占位写 `RoomNumber`（`prg7_engine.asm:8824`）、
+  `EndOfRoom` 写 `#0xF0` 后经 `AttribTableWrite 07:EA13`（:8673）`inc RoomNumber`
+  逐行走 row（0xF0→0xF1→…），`RoomFinished` 写 `#0xFF`（:8687）；
+  `SetupRoom 07:EA2B`（:8694）按 `RoomNumber` 分派。现代已在
+  `crates/game-sim/src/room.rs:530 setup_room_step` 建模该命令链与 `next_room_number`
+  （测试 `:760-810`），但 `world.room` 的观测投影保持“语义房间号”（24 → 255），
+  不暴露 NES 复用 `$005A` 的 0xF1/0xF3 中间字节。
+- 影响：`world.room` 在房间载入（换房/过门后 SetupRoom）的 2–3 帧暂态差；不改变
+  房间内容装载、行为/滚动/玩家字段。场景处理：`s2-s2-door` 的 `notes` 注明该
+  口径，`frame_compare` 窗口含此暂态（记录 diverge 来源=known-gap 9），
+  checkpoints 仍避开中间值；不改阈值、不加宽、不用 shift 掩盖。
+- 证据/复现：`analysis/contract/exp-task5/s2-s2-door/{oracle.jsonl,impl.jsonl}`
+  f1320-1340；复跑命令 `python3 tools/contract/run.py run s2-s2-door --kernel
+  modern --build dev --data-dir analysis/contract/exp-task5/data --bin
+  target/release/game-contract --runs 1`。
+
+## 已知差 10：电梯转场 1 帧相位与平台奇偶帧渲染（M7 暴露）
+
+- 2026-12-27，M7 场景 `place-room-elevator-slice`（area0 room11 map(22,11)
+  → area1 Norfair，真实电梯房）取证：放置到梯顶 (128,109)、hold 1000-2100 down。
+- 行为：FCEUX f1009 触发（电梯 `status` 1→2、`player.action=elevator`、
+  y=112；事件 `game_mode_changed` 等），现代同帧触发（`player_is_on_top`
+  用物理前坐标 + 电梯半径 `$04/$10` = 4/16，`common_sprite_data.asm:1070`；
+  `SamusCollisionWithSolidEntities 07:D976` 站顶实体支撑已移植到
+  `crates/game-sim/src/player.rs` `standing_on_elevator`）。**转场段
+  f1031–1549 仍有统一 1 帧相位差**：NES 在 f1031 滚动越界进入新屏（
+  `SetupRoom` 同步装载多帧、NMI 中途采样：oracle room 240..244 中间值、
+  f1031 只滚不增 y），现代载入窗（`RoomLoadWindow` 固定 pre_freeze+2 拍）
+  在 f1031 同拍完成滚动+位移，此后 y/scroll_y 恒差 1 帧（约 2px）；
+  `world.area` 切换 oracle f1274 / modern f1275（late by 1）。到站后
+  稳态 f1550–2600 14 个观测字段逐帧一致（y=113 standing、scroll_y=0、
+  map_y=13、x=128、area=1、door_entry_status=5）。场景登记采用稳态窗口
+  `frame_compare 1550..2400`、`shot_range 1550..1650`，not shift、不改
+  载入窗窗长。
+- 渲染：`render_compare` 1550..1650 共 101 帧 0 一致 / 101 差，每帧
+  234px `bbox=[112,119,143,126]` = 电梯平台精灵（缺/多）。逐帧非黑像素：
+  oracle 偶数帧 14、奇数帧 248；modern 偶数帧 248、奇数帧 14 → **平台
+  奇偶相位反相**。NES `ElevatorIdle` 末 `DrawElevator 07:D806`：
+  `lda FrameCount; lsr; bcc RTS_X098`（仅奇数 FrameCount 画电梯）。现代
+  `crates/game-present-nes/src/scene.rs elevator_sprites` 以
+  `view.draw_frame_count & 1 == 1` 判定；`draw_frame_count` 与 NES
+  `FrameCount` 在转场后奇偶反相（源于已知差 8 的 FrameCount 增量差异 +
+  本场景转场相位）。**不在本 Task 改 draw_frame_count 语义**（同时影响
+  道具球调色板 `(FrameCount>>1)&3`、雕像素 blink 等），登记 known-gap；
+  后续修正 FrameCount 时钟（已知差 8）时一并复验。
+- 行为已知差残余（转场段，不进 frame_compare 窗口）：f1031 y 132 vs 133
+  起 1 帧相位、area 切换 f1274 vs f1275、map_y/scroll_y 随之 1 帧差、
+  `player.action` 6 帧（转场末 standing/elevator 切换拍）。证据：
+  `analysis/contract/exp-task5/{elev-oracle,place-room-elevator-slice/impl2}.jsonl`
+  与 `probe-elev` raw（`system.*` 字段）。

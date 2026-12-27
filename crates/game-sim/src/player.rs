@@ -14,6 +14,7 @@ use game_domain::{
     RoomLayout, ScrollDirection,
 };
 
+use crate::elevator::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
 use crate::scroll::ScrollState;
 use game_data::assets;
 /// 水平加速度（Q8.8/256 单位）。
@@ -297,6 +298,9 @@ struct RoomCollision<'a> {
     /// DrawRoom (07:EAAA)` 同步重绘目标页，同一次迭代后续横向移动读取新房间瓦片。
     scroll_up_layout: Option<&'a RoomLayout>,
     scroll_down_layout: Option<&'a RoomLayout>,
+    /// 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段：电梯实体面几何。
+    /// `None` 表示本帧无电梯（旧 `Elevator.status == 0`）。
+    elevator: Option<ElevatorSolid>,
 }
 
 impl Player {
@@ -583,6 +587,11 @@ impl Player {
         self.vertical_page_flip = flipped;
     }
 
+    /// 旧 `ToggleSamusHi 07:E249`：Samus 纵坐标回绕时翻转第 9 位页位。
+    pub(crate) fn toggle_vertical_page_flip(&mut self) {
+        self.vertical_page_flip = !self.vertical_page_flip;
+    }
+
     #[cfg(test)]
     pub(crate) fn force_physics_active_for_test(&mut self) {
         self.physics_active = true;
@@ -861,6 +870,7 @@ impl Player {
                 active_page: 0,
                 scroll_up_layout: None,
                 scroll_down_layout: None,
+                elevator: None,
             },
         )
     }
@@ -881,6 +891,7 @@ impl Player {
                 active_page,
                 scroll_up_layout: None,
                 scroll_down_layout: None,
+                elevator: None,
             },
         )
     }
@@ -897,6 +908,29 @@ impl Player {
         scroll_up_layout: Option<&RoomLayout>,
         scroll_down_layout: Option<&RoomLayout>,
     ) -> PlayerTick {
+        self.tick_with_other_layout_scroll_and_elevator(
+            intent,
+            layout,
+            other_layout,
+            active_page,
+            scroll_up_layout,
+            scroll_down_layout,
+            None,
+        )
+    }
+
+    /// 同 `tick_with_other_layout_and_scroll`，并带本 tick 的电梯实体面
+    /// （旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段；`Sim` 使用）。
+    pub fn tick_with_other_layout_scroll_and_elevator(
+        &mut self,
+        intent: &InputIntent,
+        layout: &RoomLayout,
+        other_layout: Option<&RoomLayout>,
+        active_page: u8,
+        scroll_up_layout: Option<&RoomLayout>,
+        scroll_down_layout: Option<&RoomLayout>,
+        elevator: Option<ElevatorSolid>,
+    ) -> PlayerTick {
         self.tick_with_room(
             intent,
             RoomCollision {
@@ -905,6 +939,7 @@ impl Player {
                 active_page,
                 scroll_up_layout,
                 scroll_down_layout,
+                elevator,
             },
         )
     }
@@ -927,6 +962,7 @@ impl Player {
                 active_page: target_page,
                 scroll_up_layout: room.scroll_up_layout,
                 scroll_down_layout: room.scroll_down_layout,
+                elevator: room.elevator,
             }
         } else {
             room
@@ -1637,7 +1673,10 @@ impl Player {
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
             self.max_speed_source = MAX_SPEED_GROUND;
-            if self.check_move_down(room) {
+            let y_now = (self.position.y & 255) as u8;
+            // 旧 `VertAccelerate 07:E37A`（:7396）：`SamusCollisionWithSolidEntities` 判定
+            // 站在电梯顶（`SamusOnElevator`）时不起落（`@dontStartFalling`）。
+            if self.check_move_down(room) && !self.standing_on_elevator(y_now, room) {
                 self.accel_y = FALL_ACCEL;
             }
         }
@@ -1656,7 +1695,12 @@ impl Player {
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
             if going_down {
-                if y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room) {
+                // 旧 `MoveSamusDown 07:E4A3`（:7599）：瓦片对齐检查后，
+                // `SamusCollisionWithSolidEntities` 的站顶（`SamusOnElevator`）也挡住下移；
+                // `Samus.status == sa_Elevator` 时跳过该检查（乘梯中）。
+                if (y_now.wrapping_add(ry) & 7 == 0 && !self.check_move_down(room))
+                    || self.standing_on_elevator(y_now, room)
+                {
                     // 旧 `SamusMoveVertically` @loop_down（07:E2E3）：滚球落地且
                     // speedY 字节部 ≥ 2 时弹起——`lsr speedY`（carry=bit0）、
                     // `beq @landingNoBounce`、`ror vsubY` 后对 16 位
@@ -1789,7 +1833,9 @@ impl Player {
         if dx != 0 && self.door_data != 0 {
             self.door_direction = if dx > 0 { 1 } else { -1 };
         }
-        self.on_ground = self.accel_y == 0 && !self.check_move_down(room);
+        let y_now = (self.position.y & 255) as u8;
+        self.on_ground = self.accel_y == 0
+            && (!self.check_move_down(room) || self.standing_on_elevator(y_now, room));
     }
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
@@ -1996,6 +2042,25 @@ impl Player {
         } else {
             room.layout
         }
+    }
+
+    /// 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段的 `@isSamusOnTop`：
+    /// 玩家与电梯顶面重叠 1 像素（`dy+1 == 电梯 radiusY + 玩家 radiusY`）且横向中心距
+    /// 在半径和以内。乘梯中（`sa_Elevator`）`MoveSamusDown` 等跳过实体碰撞（07:E4B3）。
+    fn standing_on_elevator(&self, y_now: u8, room: RoomCollision<'_>) -> bool {
+        if self.action == PlayerAction::Elevator {
+            return false;
+        }
+        let Some(elevator) = room.elevator else {
+            return false;
+        };
+        let player_y = y_now.wrapping_sub(self.scroll.viewport.scroll_y);
+        let dy = elevator.position_y.wrapping_sub(player_y);
+        if u16::from(dy) + 1 != u16::from(ELEVATOR_HALF_HEIGHT) + u16::from(self.radius_y) {
+            return false;
+        }
+        let player_x = (self.position.x & 255) as u8;
+        player_x.abs_diff(elevator.position_x) <= ELEVATOR_HALF_WIDTH + HALF_WIDTH
     }
 
     fn check_move_down(&self, room: RoomCollision<'_>) -> bool {
@@ -2359,6 +2424,46 @@ mod tests {
             cells,
             palette: 0,
         }
+    }
+
+    #[test]
+    fn elevator_top_is_solid_for_fall_and_downward_move() {
+        // 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段 `@isSamusOnTop`：
+        // `dy+1 == 电梯radiusY(4) + Samus.radiusY(15)` → `SamusOnElevator` 非 0；
+        // `VertAccelerate 07:E37A` 不起落、`MoveSamusDown 07:E4A3` 不向下移动。
+        let layout = room_with_passable(|_, _| true);
+        let elevator = ElevatorSolid {
+            position_x: 128,
+            position_y: 131,
+        };
+        let supported = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
+            elevator: Some(elevator),
+        };
+        let unsupported = RoomCollision {
+            elevator: None,
+            ..supported
+        };
+
+        // 对照：无电梯时空房起落。
+        let mut falling = Player::new_ready();
+        falling.physics_active = true;
+        falling.position = Position { x: 128, y: 113 };
+        let _ = falling.tick_with_room(&InputIntent::default(), unsupported);
+        assert_eq!(falling.accel_y, FALL_ACCEL, "无电梯支撑时应起落");
+
+        // 站电梯顶：不起落、不下移、不下落。
+        let mut standing = Player::new_ready();
+        standing.physics_active = true;
+        standing.position = Position { x: 128, y: 113 };
+        let _ = standing.tick_with_room(&InputIntent::default(), supported);
+        assert_eq!(standing.accel_y, 0, "站电梯顶不得启动下落");
+        assert_eq!(standing.position.y, 113, "站电梯顶不得向下移动");
+        assert!(standing.on_ground);
     }
 
     fn room_with_passable(mut passable: impl FnMut(u16, u16) -> bool) -> RoomLayout {
@@ -4586,6 +4691,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         // 左移查撞：dist=12 → check_x=81（列 10）；点 222/230/238 行 27..29 本页可走，
         // 点 246→5 落另一页 row 0 列 10（可走）→ 通过。
@@ -4596,6 +4702,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         assert!(
             player.check_move_horizontal_door(93, 12, false, pass_room),
@@ -4619,6 +4726,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         assert!(
             !player.check_move_horizontal_door(116, 12, false, room),
@@ -4632,6 +4740,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         let mut player2 = Player::new_ready();
         player2.radius_y = 15;
@@ -4658,6 +4767,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         // y=238, ry=8：top=230 → 点 230（row28）、238（row29）、246→5（row0 本页列 13 实心）→ 阻挡。
         assert!(
@@ -4760,6 +4870,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.action, PlayerAction::Rolling);
@@ -4783,6 +4894,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
 
         // 字节部为 1：dy=1，落地停住。
@@ -4833,6 +4945,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position, Position { x: 128, y: 193 });
@@ -4858,6 +4971,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position, Position { x: 128, y: 192 });
@@ -4924,6 +5038,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: Some(&new_layout),
+            elevator: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position.y, 224, "竖移 1px");
@@ -4966,6 +5081,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: Some(&new_layout),
+            elevator: None,
         };
         player.step_physics(&Buttons::none(), room);
         assert_eq!(player.position.y, 133, "竖移 2px");
@@ -4993,6 +5109,7 @@ mod tests {
             active_page: 0,
             scroll_up_layout: None,
             scroll_down_layout: None,
+            elevator: None,
         };
         blocked.step_physics(&Buttons::none(), room);
         assert_eq!(blocked.position.y, 132);

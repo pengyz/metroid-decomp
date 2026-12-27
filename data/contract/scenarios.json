@@ -910,7 +910,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S2 契约场景（Task 7）：真实 Blue 门进门→EnteringDoor→ScrollDoor→进入 room24→MoveOutDoor；全程 health=768 无敌人接触；检查点避开 RoomNumber 中间值。",
+      "notes": "阶段 2 S2 契约场景（Task 7）：真实 Blue 门进门→EnteringDoor→ScrollDoor→进入 room24→MoveOutDoor；全程 health=768 无敌人接触；检查点避开 RoomNumber 中间值。 帧对拍与渲染（Task 5，M6）：frame_compare 1300..1484 逐帧比较 15 字段，除 world.room f1326-1328 暂态差（known-gap 9，NES SetupRoom 复用 $005A 属性命令链 0xF1/0xF3）外 430 帧全一致；shot_range 1300..1484 逐帧截图供 render_compare.py 对照（渲染已知差见 known-gaps 已知差 5/9）。",
       "observe_events": [],
       "observe_fields": [
         "flow.mode",
@@ -933,7 +933,16 @@
       "purpose": "room19 右上 Blue 门进入/开门/滚动/切房/出门全链",
       "tier": "T2",
       "title": "阶段 2 S2 真实蓝门过渡",
-      "tolerance_ids": []
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 1300,
+        "to_frame": 1484,
+        "shift": 0
+      },
+      "shot_range": [
+        1300,
+        1484
+      ]
     },
     {
       "checkpoints": [
@@ -2041,6 +2050,90 @@
       ],
       "media": {},
       "notes": "分段验证 M5 能量罐拾取：provisions 放置 room 27（map 27,3）能量罐旁 (113,129) direction 2（EnergyTank 槽 (120,136)）；pan 结束后 hold 1005-1100 right，f1008 x=114 触发拾取（UpdateAllPowerUps 07:DB37 / AreObjectsTouching：Samus 站立半径 15/4 + PowerUp 3/3 → dx<7、dy<18）。energy_tanks 0→1、health 768→6553、item.power_up_slots 清空（255,136,120,1）、item.history 记录初始位置、item_collected 事件。双端 frame_compare 1000..1150 match；事件一致。"
+    },
+    {
+      "id": "place-room-elevator-slice",
+      "title": "分段验证：真实电梯房乘梯下行到 Norfair",
+      "purpose": "M7 真实电梯房乘梯换区",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-elevator-slice.txt",
+        "start_frame": 1,
+        "end_frame": 2600
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 22
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 128
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 109
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.action",
+        "player.facing",
+        "world.area",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.map_x",
+        "world.map_y",
+        "world.door_entry_status",
+        "world.door_scroll_status"
+      ],
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "checkpoints": [
+        800,
+        1000,
+        1550,
+        1600,
+        1900,
+        2300
+      ],
+      "frame_compare": {
+        "from_frame": 1550,
+        "to_frame": 2400,
+        "shift": 0
+      },
+      "shot_range": [
+        1550,
+        1650
+      ],
+      "tolerance_ids": [],
+      "media": {},
+      "notes": "M7 真实电梯房（area0 room11 map(22,11) 下行→area1 Norfair）：placement 到梯顶 (128,109) dir2，电梯顶 y=113（ObjFrame_Elevator 半径 4/16，站顶=实体支撑），hold 1000-2100 down；f1009 触发（eSt 2→3，下一帧 player y=112 action=elevator）；到站 f1548 起 standing y=113；稳态 1550+ 14 字段逐帧一致。已知差 10：转场段 1031-1549 有 1 帧相位差（NES SetupRoom 同步装载/慢帧采样与现代载入窗时序），area 切换 oracle f1274 / modern f1275，转场期 scroll_y/position_y 差 1 帧；录入主清单用稳态窗 known-gap，不调阈值。"
     }
   ],
   "schema_version": "scenarios-v1"

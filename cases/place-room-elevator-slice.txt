@@ -1,0 +1,15 @@
+# 分段验证 M7：放置到 area0 room11(22,11) 电梯房，站电梯顶 hold down 乘梯下行到 area1
+name place-room-elevator-slice
+frames 2600
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+hold 1000-2100 down
+capture 1100 after-trigger
+capture 1300 riding-1
+capture 1500 riding-2
+capture 1700 riding-3
+capture 1900 riding-4
+capture 2100 ride-end
+capture 2300 on-ground

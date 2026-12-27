@@ -19,10 +19,11 @@ pub const ELEVATOR_START_X: u8 = 128;
 pub const ELEVATOR_START_Y: u8 = 131;
 /// 乘客居中后的玩家纵坐标（旧 `Samus.y=112`）。
 pub const PLAYER_CENTER_Y: i32 = 112;
-/// 电梯半高（碰撞站顶判定）。
-pub const ELEVATOR_HALF_HEIGHT: u8 = 8;
-/// 电梯半宽（碰撞站顶判定）。
-pub const ELEVATOR_HALF_WIDTH: u8 = 8;
+/// 电梯半高（碰撞站顶判定；`ObjFrame_Elevator` 帧数据半径字节 `$04`，见
+/// `refs/m1disasm/SRC/common_sprite_data.asm:1070`，不是渲染精灵高度的一半）。
+pub const ELEVATOR_HALF_HEIGHT: u8 = 4;
+/// 电梯半宽（碰撞站顶判定；`ObjFrame_Elevator` 帧数据半径字节 `$10`）。
+pub const ELEVATOR_HALF_WIDTH: u8 = 16;
 /// 下行滚动触发阈值（旧 `Samus.y-ScrollY >= $84`）。
 pub const SCROLL_DOWN_TRIGGER: u8 = 132;
 /// 上行滚动触发阈值（旧 `Samus.y-ScrollY < $64`）。
@@ -132,6 +133,16 @@ pub fn decode_destination(elevator_type: u8) -> ElevatorDestination {
     }
 }
 
+/// 电梯实体碰撞面（玩家物理视角）：旧 `SamusCollisionWithSolidEntities 07:D976`
+/// 电梯段用的最小几何投影（中心坐标；半径固定 `ObjFrame_Elevator` 半径字节 4/16）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ElevatorSolid {
+    /// 电梯中心 x。
+    pub position_x: u8,
+    /// 电梯中心 y。
+    pub position_y: u8,
+}
+
 /// 电梯系统（Sim 持有）：运行时状态、调色板/NMI 语义影子与待处理换区。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElevatorSystem {
@@ -199,6 +210,18 @@ impl ElevatorSystem {
         self.pending_area.take()
     }
 
+    /// 玩家物理用的电梯实体面；无电梯时 `None`（旧 `Elevator.status == 0` 直接退出）。
+    #[must_use]
+    pub fn solid(&self) -> Option<ElevatorSolid> {
+        self.elevator
+            .as_ref()
+            .filter(|elevator| elevator.phase != ElevatorPhase::Empty)
+            .map(|elevator| ElevatorSolid {
+                position_x: elevator.position_x,
+                position_y: elevator.position_y,
+            })
+    }
+
     /// 以当前运行时状态同步 `WorldState.elevator`（语义投影）。
     pub fn sync_world(&self, world: &mut crate::world::WorldState) {
         if let Some(elevator) = self.elevator.as_ref() {
@@ -221,18 +244,41 @@ impl ElevatorSystem {
             .map(|elevator_type| ElevatorRuntime::new(elevator_type, page));
     }
 
-    /// 推进一个 tick 的电梯行为。
+    /// 站顶判定（旧 `SamusOnElevator`）：调用方按玩家物理前坐标提供。
+    ///
+    /// 旧 `SamusCollisionWithSolidEntities 07:D976` 在 `UpdateSamus` 的逐像素移动前
+    /// 检测（`MoveSamusDown` 先碰撞、后加一像素），`UpdateElevator 07:D7B3` 在本 tick
+    /// 稍后读取 `SamusOnElevator`。因此本 tick 落到顶面时，下一 tick 才触发。
+    #[must_use]
+    pub fn player_is_on_top(&self, player: &Player, scroll_y: u8) -> bool {
+        self.elevator
+            .as_ref()
+            .is_some_and(|elevator| is_player_on_top(elevator, player, scroll_y))
+    }
+
+    /// 推进一个 tick 的电梯行为（站顶判定使用当前玩家坐标，供单测/独立状态机推进）。
     ///
     /// 调用序对齐旧核心：本 tick 玩家物理之后（`SamusElevator` 的逐像素位移在旧
     /// `UpdateSamus` 内、`Elevator` 状态机在旧 `UpdateElevator` 内）：
     /// 站顶判定 → 按十态推进 → 换区/结局只登记请求，房间/区域重载由 `Sim` 消费。
     pub fn update(&mut self, player: &mut Player, scroll: &mut ScrollState, intent: &InputIntent) {
+        let on_top = self.player_is_on_top(player, scroll.viewport.scroll_y);
+        self.update_with_on_top(player, scroll, intent, on_top);
+    }
+
+    /// 带显式站顶判定的推进（`Sim` 传入玩家物理前坐标算出的 `on_top`）。
+    pub fn update_with_on_top(
+        &mut self,
+        player: &mut Player,
+        scroll: &mut ScrollState,
+        intent: &InputIntent,
+        on_top: bool,
+    ) {
         self.frame_count = self.frame_count.wrapping_add(1);
         self.display_sync_pending = 0;
         let Some(elevator) = self.elevator.as_mut() else {
             return;
         };
-        let on_top = is_player_on_top(elevator, player, scroll.viewport.scroll_y);
         player.on_elevator = on_top && elevator.phase != ElevatorPhase::Empty;
 
         match elevator.phase {
@@ -250,7 +296,7 @@ impl ElevatorSystem {
                     return;
                 }
                 player.begin_elevator_ride();
-                player.position.x = i32::from(ELEVATOR_START_X);
+                set_elevator_player_x(player);
                 player.position.y = PLAYER_CENTER_Y;
                 elevator.anim_delay = 0;
                 elevator.anim_reset = 0;
@@ -269,7 +315,7 @@ impl ElevatorSystem {
                     elevator.phase = ElevatorPhase::DepartureMove;
                     return;
                 }
-                player.position.x = i32::from(ELEVATOR_START_X);
+                set_elevator_player_x(player);
                 let delta = elevator.position_x.wrapping_sub(scroll.viewport.scroll_x);
                 if delta & UPWARD_BIT != 0 {
                     let _ = scroll.scroll_right();
@@ -412,6 +458,15 @@ fn move_elevator_one(elevator: &mut ElevatorRuntime) {
 
 /// 旧 `SamusElevator`：电梯移动期间乘客同步逐像素位移，并在屏幕阈值越界时驱动摄像
 /// 机滚动（下行 `>=132` → scroll_down；上行 `<100` → scroll_up；先滚后移）。
+
+/// 旧 `ElevatorIdle 07:D7F0` / `ElevatorScrollXToCenter 07:D82E`：`Samus.x = $80`
+/// 只写低 8 位，`Samus.hi` 不变。本模型 `name_table_page = name_table_page()` 由
+/// x 第 9 位与 `vertical_page_flip` 合成，因此必须保留 x 的第 9 位。
+fn set_elevator_player_x(player: &mut Player) {
+    let page_bit = player.position.x & (1 << 8);
+    player.position.x = page_bit | i32::from(ELEVATOR_START_X);
+}
+
 fn move_player_with_elevator(player: &mut Player, scroll: &mut ScrollState, upward: bool) {
     let y = (player.position.y & 255) as u8;
     let screen_y = y.wrapping_sub(scroll.viewport.scroll_y);
@@ -421,6 +476,8 @@ fn move_player_with_elevator(player: &mut Player, scroll: &mut ScrollState, upwa
         }
         let mut y = y;
         if y == 0 {
+            // 旧 `SamusElevator 07:D468`：y==0 回绕 239 时 `ToggleSamusHi` 翻页。
+            player.toggle_vertical_page_flip();
             y = SCREEN_HEIGHT;
         }
         player.position.y = i32::from(y.wrapping_sub(1));
@@ -430,6 +487,8 @@ fn move_player_with_elevator(player: &mut Player, scroll: &mut ScrollState, upwa
         }
         let mut y = y.wrapping_add(1);
         if y == SCREEN_HEIGHT {
+            // 旧 `SamusElevator 07:D442`：y==239 回绕 0 时 `ToggleSamusHi` 翻页。
+            player.toggle_vertical_page_flip();
             y = 0;
         }
         player.position.y = i32::from(y);

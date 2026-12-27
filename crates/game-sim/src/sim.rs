@@ -336,7 +336,10 @@ impl Sim {
             world.viewport.map_y,
             &item_history,
         );
-        let elevators = ElevatorSystem::new(&room, world.scroll.display_page);
+        // 旧 `SpawnElevatorRoutine 07:EC09`：`Elevator.hi = GetNameTableAtScrollDir()
+        // = (PPUCTRL_ZP ^ ScrollDir) & 1`。
+        let elevator_page = (world.scroll.display_page ^ world.viewport.direction.code()) & 1;
+        let elevators = ElevatorSystem::new(&room, elevator_page);
         elevators.sync_world(&mut world);
         let mut enemies = EnemyPool::new();
         enemies.initialize_pickup_quota_at_game_start(START_AREA);
@@ -1709,13 +1712,24 @@ impl Sim {
                         ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y);
                     vertical_scroll_preload_layouts(self.world.area.raw(), state, scr_y)
                 };
-                let player_tick = player.tick_with_other_layout_and_scroll(
+                // 旧 `SamusCollisionWithSolidEntities 07:D976` 在 `UpdateSamus` 的逐像素
+                // 移动前（`MoveSamusDown` 先碰撞后加一像素）测定 `SamusOnElevator`，
+                // `UpdateElevator 07:D7B3` 随后读取该标志：站顶判定用玩家物理前坐标，
+                // 故本 tick 落到顶面时下一 tick 才触发电梯。
+                let elevator_on_top_before_tick = self
+                    .elevators
+                    .player_is_on_top(player, player.scroll_state().viewport.scroll_y);
+                // 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段：把电梯实体面传入
+                // 玩家物理，站顶时挡住下移/不起落（落地后站梯顶不再下落滚屏）。
+                let elevator_solid = self.elevators.solid();
+                let player_tick = player.tick_with_other_layout_scroll_and_elevator(
                     &intent,
                     &self.room.layout,
                     self.room.other_layout.as_ref(),
                     self.room.active_page(),
                     scroll_up_layout.as_ref(),
                     scroll_down_layout.as_ref(),
+                    elevator_solid,
                 );
                 // 旧 `SetSamusData` 末尾 `CheckHealthStatus 07:CDFA`：受击 i-frames 的
                 // 偶帧闪烁在此刻把 `Samus.animFrame` 置 `_id_FrameNone`（0xF7），
@@ -1868,7 +1882,12 @@ impl Sim {
                 }
                 // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
-                self.elevators.update(player, &mut elevator_scroll, &intent);
+                self.elevators.update_with_on_top(
+                    player,
+                    &mut elevator_scroll,
+                    &intent,
+                    elevator_on_top_before_tick,
+                );
                 player.set_scroll_state(elevator_scroll);
                 self.elevators.sync_world(&mut self.world);
                 if self.elevators.ending_requested && !self.ending_elevator_marked {
@@ -2433,7 +2452,9 @@ impl Sim {
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
-        self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
+        let elevator_page =
+            (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+        self.elevators = ElevatorSystem::new(&self.room, elevator_page);
         self.elevators.sync_world(&mut self.world);
         self.weapons = WeaponSystem::new();
         self.tile_blasts = TileBlastSystem::default();
@@ -2522,7 +2543,9 @@ impl Sim {
             let enemy_records = self.room.enemies.clone();
             let pipe_records = self.room.pipe_bug_holes.clone();
             self.load_records_into_pool(&enemy_records, &pipe_records, true);
-            self.elevators = ElevatorSystem::new(&self.room, self.world.scroll.display_page);
+            let elevator_page =
+                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+            self.elevators = ElevatorSystem::new(&self.room, elevator_page);
             self.elevators.sync_world(&mut self.world);
         } else {
             self.progress = restore.progress;
@@ -2606,6 +2629,10 @@ impl Sim {
         // 保持行程中的 scroll/map/room 上下文，仅按目标区域重载当前房间内容。
         let room_no = self.room.room;
         let viewport = self.world.viewport;
+        // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清）
+        // ——电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop` 也不清）；
+        // 现代重建 DoorSystem 时须同步保留该语义投影。
+        let door_entry_status = self.doors.entry_status();
         self.world.area = area;
         let Some(room) = RoomState::load(
             raw,
@@ -2646,6 +2673,9 @@ impl Sim {
             viewport.map_y,
             &self.item_history,
         );
+        // 旧 `ElevatorD8BF` 不写 `DoorEntryStatus($0056)`（`DestroyEnemies 07:C8BB` 不清），
+        // 电梯换区后上一段滚屏末尾留下的 5 保留到到站（`ElevatorStop 07:D94E` 也不清）。
+        self.doors.set_entry_status(door_entry_status);
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
@@ -3050,8 +3080,9 @@ impl Sim {
             self.elevators.phase(),
             ElevatorPhase::Empty | ElevatorPhase::Idle
         ) {
-            self.elevators
-                .reload_for_room(&self.room, self.world.scroll.display_page);
+            let elevator_page =
+                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+            self.elevators.reload_for_room(&self.room, elevator_page);
             self.elevators.sync_world(&mut self.world);
         }
     }
@@ -3476,8 +3507,17 @@ mod tests {
         let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
         runtime.phase = ElevatorPhase::Transition;
         sim.elevators.elevator = Some(runtime);
+        // 旧 `ElevatorD8BF`/`DestroyEnemies 07:C8BB` 不清 `DoorEntryStatus($0056)`，
+        // 换区前上一段滚屏留下的 5 到站仍为 5。
+        sim.set_door_entry_status(5);
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.world().area, AreaId::from_raw(2));
+        assert_eq!(
+            sim.door_entry_status(),
+            5,
+            "电梯换区不得清 DoorEntryStatus($0056)"
+        );
+        sim.set_door_entry_status(0);
         assert_eq!(
             sim.world().viewport,
             preserved_viewport,
