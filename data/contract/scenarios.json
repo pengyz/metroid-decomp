@@ -1668,6 +1668,113 @@
       "notes": "M8 Kraid 放置场景：area2 room29 map(26,3)（Boss 房，槽0 Kraid type8 special=64 x92/y152，1 红门 Right）。provisions frame800 area=2/room=29/map_x=26/map_y=3/player_x=128/player_y=161/direction=2 + missiles=40/max_missiles=40/missile_mode=1/health=300；press 850 left 转身，press_every 12 900-1700 b 发射导弹。观测 21 字段（含 world.kraid_status、enemy.slots/explosions/projectile_slots、player.missiles/missile_mode/health）；events game_mode_changed/player_damaged/player_shot/player_missile_fired（本场景未发射光束，无 player_beam_fired；导弹击杀 Boss 未发生，无 enemy_killed）。已知差：f802 world.scroll_x（oracle 2 vs modern 3；oracle f807 才起滚；跨区 pan 4–5 tick，known-gap 6；窗口 850..1200 内首分歧 f850 84 vs 92）；f805 起 enemy.slots 差（槽1–5 残留 + Kraid 槽0 f851 起差：oracle 0/16/0 vs modern 24/15/8，f860 oracle 24/15/8 vs modern 90/13/4；known-gap 7/11→Task 8）；player.* 首差 f902 projectile_0/f912 missiles/f918 health/f919 position/f1042 action；world.map_x f940 起 27 vs 26；4 事件帧列均 diverge。详见 docs/findings/placement-coverage-matrix.md M8。"
     },
     {
+      "id": "place-room-statue-slice",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-statue-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1500
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "kraid_status",
+          "value": 1
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 4
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 120
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 81
+        },
+        {
+          "frame": 800,
+          "name": "ridley_status",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 43
+        },
+        {
+          "frame": 1000,
+          "name": "door_entry_status",
+          "value": 0
+        }
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.kraid_status",
+        "world.ridley_status",
+        "world.bridge_spawned"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped",
+        "player_shot",
+        "player_damaged"
+      ],
+      "checkpoints": [
+        800,
+        1000,
+        1060,
+        1100,
+        1200
+      ],
+      "frame_compare": {
+        "from_frame": 960,
+        "to_frame": 1400,
+        "shift": 0
+      },
+      "shot_range": [
+        960,
+        1400
+      ],
+      "notes": "Task 11 雕像交互（M14）：room43 Kraid/Ridley 雕像 status=1/2（闪烁可抬）；单发束命中即 y-- 启动 StartRaising，随后每帧自抬 1px 共 16px（UpdateStatue_Raise 07:DA3D），抬满时 status←raise_state|$80，raise_state 此时为 2 ⇒ 两像终值恒 0x82（130，非 129/130）；两座 is_raised 且 door_entry_status==0 时 bridge_spawned=1，并按 UpdateAllStatues_Bridge 07:DADA 占 8 个 TileBlast 槽（routine=3、type=4、delay=y*2=16..2，页=Statue.hi，cols 10+2*s 行16..17），由 UpdateAllTileBlasts 07:FE1B 逐块复原写 0x80..0x83 桥面瓦（不再立即铺实心）。放置点 frame800 (120,81) 站 row12 平台顶（x=112 会被 col13-14 墙顶住）；朝右 beam y=75 命中 Kraid 瓦块 cols16-17 rows9-11；转向左、按住 a 起跳朝左开火命中 Ridley 瓦块 cols12-13 rows5-7；frame1000 写 door_entry_status=0（放置夹具 pan 后停在 5）。行为双端 compare 960..1400 match；渲染 441 帧 289 一致 152 差，均归因 FrameCount 相位（known-gap 14，同 known-gap 8/1/10 族：本场景 modern enemy_frame_count 观测 = NES+3，雕像闪烁相位差 1 帧、桥块复原动画相位差 3 帧；f1124 后 0 差）。",
+      "title": "分段验证：雕像交互（M14）",
+      "purpose": "分段验证：覆盖矩阵 M14 雕像交互——Kraid/Ridley 雕像状态 1/2 命中后升起 16px（终值 status=0x82=130），两座升起后生成桥（8 个 TileBlast 逐块复原）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "tolerance_ids": [],
+      "media": {}
+    },
+    {
       "checkpoints": [
         362,
         400,

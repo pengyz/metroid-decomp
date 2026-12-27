@@ -101,6 +101,29 @@ impl TileBlastSystem {
         true
     }
 
+    /// `UpdateAllStatues_Bridge 07:DADA`：雕像桥生成时占槽 0..=7（8 个 TileBlast）。
+    ///
+    /// NES 循环：`ldx #(8-1)*_sizeof_TileBlasts.0`（槽 7 起）、`ldy #$08` 递减到 1，
+    /// 每轮写 `routine=3`（等待复原）、`delay=y*2`（16..2）、`type=4`（通用可击砖
+    /// 复原动画）、`roomRAMPtr+1=(Statue.hi<<2)|$62`（页 0/1）、`roomRAMPtr=y*2+8`。
+    /// 故槽 s（0..=7）对应 y=s+1：`delay=2*(s+1)`、列 = `2*(s+1)+8 = 10+2*s`，
+    /// 行 16（`$62xx` 相对 RoomRAM 基址 `$6000` 偏移 `$200`）。
+    pub fn spawn_bridge(&mut self, page: u8, area: u8) {
+        for slot_index in 0..8usize {
+            let y = slot_index as u8 + 1;
+            self.slots[slot_index] = TileBlastSlot {
+                routine: 3,
+                delay: y.wrapping_mul(2),
+                kind: 4,
+                page: page & 1,
+                row: 16,
+                column: 10 + 2 * (slot_index as u8),
+                area,
+                ..TileBlastSlot::default()
+            };
+        }
+    }
+
     /// 在册槽数（测试/诊断用）。
     #[must_use]
     pub fn active_count(&self) -> usize {
@@ -499,6 +522,82 @@ mod tests {
         assert_eq!(system.slots[0].routine, 0);
         assert!(system.claim(TileBlastClaim::new(4, 4, 0, 128, 0)));
         assert_eq!(system.slots[SLOT_COUNT - 2].routine, 1);
+    }
+
+    #[test]
+    fn bridge_spawn_fills_eight_await_respawn_slots_like_nes() {
+        let mut system = TileBlastSystem::default();
+        system.spawn_bridge(1, 0);
+        for slot_index in 0..8usize {
+            let slot = system.slots[slot_index];
+            assert_eq!(slot.routine, 3, "槽 {slot_index} 应在等待复原");
+            assert_eq!(slot.delay, 2 * (slot_index as u8 + 1));
+            assert_eq!(slot.kind, 4);
+            assert_eq!(slot.area, 0);
+            assert_eq!(slot.page, 1);
+            assert_eq!(slot.row, 16);
+            assert_eq!(slot.column, 10 + 2 * (slot_index as u8));
+        }
+        for slot in &system.slots[8..] {
+            assert_eq!(slot.routine, 0, "槽 8..12 不得被桥占用");
+        }
+    }
+
+    #[test]
+    fn bridge_blasts_respawn_progressively_and_write_bridge_tiles() {
+        let mut room = RoomState::load(0, 43, 4, 2, ScrollDirection::Left).expect("Room 43 有雕像记录");
+        let mut player = Player::new_ready();
+        let mut system = TileBlastSystem::default();
+        let page = room.active_page();
+        system.spawn_bridge(page, 0);
+        assert!(room.layout.is_passable(10, 16));
+        // FrameCount&3 != 0：`UpdateTileBlast_WaitToRespawn` 不递减。
+        for _ in 0..4 {
+            run(&mut system, &mut room, &mut player, 1);
+        }
+        assert_eq!(system.slots[0].delay, 2);
+        assert!(room.layout.is_passable(10, 16));
+        // FrameCount&3 == 0：槽 0 delay 2→1→0，进入复原动画（type=4 → @1）。
+        run(&mut system, &mut room, &mut player, 0);
+        assert_eq!(system.slots[0].delay, 1);
+        run(&mut system, &mut room, &mut player, 0);
+        assert_eq!(system.slots[0].routine, 4);
+        assert_eq!(system.slots[0].anim_index, RESPAWN_ANIM_INDEX[4]);
+        // 复原动画：07（$9E/$9F）→ 06（$9C/$9D）→ 01（$80..$83）。
+        for _ in 0..40 {
+            run(&mut system, &mut room, &mut player, 0);
+            if !room.layout.is_passable(10, 16) {
+                break;
+            }
+        }
+        for _ in 0..40 {
+            run(&mut system, &mut room, &mut player, 0);
+            if system.slots[0].routine == 0 {
+                break;
+            }
+        }
+        assert_eq!(system.slots[0].routine, 0);
+        let cell = |column, row| {
+            room.layout
+                .cell(column, row)
+                .unwrap_or_else(|| panic!("({column},{row}) 越界"))
+                .tile
+                .tile
+        };
+        assert_eq!(cell(10, 16), 128);
+        assert_eq!(cell(11, 16), 129);
+        assert_eq!(cell(10, 17), 130);
+        assert_eq!(cell(11, 17), 131);
+        assert!(!room.layout.is_passable(10, 16));
+        // 跑满全部 8 块：列 10..=25 两行桥面都写为 $80..$83。
+        for tick in 0..400u32 {
+            run(&mut system, &mut room, &mut player, (tick % 4) as u8);
+        }
+        assert_eq!(system.active_count(), 0);
+        for column in 10..=25u16 {
+            assert!(!room.layout.is_passable(column, 16), "col {column}");
+            assert!(!room.layout.is_passable(column, 17), "col {column} row 17");
+        }
     }
 
     #[test]

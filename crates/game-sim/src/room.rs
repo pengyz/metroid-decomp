@@ -442,11 +442,6 @@ impl RoomState {
         }
     }
 
-    /// 应用 Kraid/Ridley 石桥：把 Room2B 的桥位格变为实心（S4 Task5 语义碰撞面）。
-    pub fn apply_bridge(&mut self) {
-        crate::statues::apply_bridge_to_room(self);
-    }
-
     /// 在当前房间格上标记一个可炸瓦已被破坏：变为可通行空瓦并记录去重坐标。
     ///
     /// 越界、已可通行或已记录时返回 `false`。

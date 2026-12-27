@@ -5,7 +5,10 @@
 //! `UpdateAllStatues 07:D9D4` / `UpdateStatueBGTiles 07:DAB0` 的状态拍把 2×3
 //! 实心空白瓦写进 `Statue.hi` 页的房间格（`DrawTileBlast 07:FEDC` 的 `$09`
 //! 图案：Brinstar 串 9 = 2×3 个 `$4E`），使雕像在原版与现代都挡人/挡弹。
-//! 石桥以 Room2B 的 16 格实心桥面（row 16, col 10..=25）作为可碰撞语义。
+//! 石桥不直接写房间格：`UpdateAllStatues_Bridge 07:DADA` 在桥生成帧占 8 个
+//! TileBlast 槽（routine 3/type 4，见 `tile_blast::TileBlastSystem::spawn_bridge`），
+//! 由后续 `UpdateAllTileBlasts 07:FE1B` 逐块复原写出 Room2B 桥面瓦片（row 16–17，
+//! col 10..=25）。
 
 use crate::room::{RoomState, RoomStatueRecord};
 use game_domain::{ProgressState, ScrollDirection, StatueKind};
@@ -18,9 +21,6 @@ const RIDLEY_RAISED_Y: u8 = 48;
 const RIDLEY_LOWERED_Y: u8 = 64;
 
 const RAISED_BIT: u8 = 1 << 7;
-const BRIDGE_ROW: u16 = 16;
-const BRIDGE_COLUMN_START: u16 = 10;
-const BRIDGE_COLUMN_END: u16 = 25;
 /// `UpdateStatueBGTiles 07:DAB0`：`TileBlasts.12.animFrame=$09`。
 const STATUE_BG_ANIM_FRAME: u8 = 9;
 /// 可通行阈值（与 `content::BLOCK_TILE_LIMIT` 同值：tile < 160 阻挡）。
@@ -245,7 +245,10 @@ impl StatueSystem {
         }
         slot.raise_state = 2 | RAISED_BIT;
         let kind = slot.kind;
-        progress.mark_raised(kind);
+        // `UpdateStatue_Raise 07:DA3D`：`lda raise_state; ora #$80; sta raise_state;
+        // sta KraidStatueStatus`，状态写的就是 raise_state（2|0x80 = 0x82），
+        // 与命中前的低 bit（1=Kraid/2=Ridley）无关。
+        progress.set_status(kind, slot.raise_state);
         slot.raise_state = slot.raise_state.wrapping_add(1);
         // `UpdateStatue_Raise 07:DA3D`：升到位时先重画下降图（useless）再画抬起图。
         let lowered = match kind {
@@ -289,23 +292,9 @@ fn initial_position(kind: StatueKind, raised: bool) -> (u8, u8) {
     }
 }
 
-/// 石桥应用到房间：Room2B 的 `BRIDGE_ROW`、`BRIDGE_COLUMN_START..=END` 变为实心。
-pub fn apply_bridge_to_room(room: &mut RoomState) {
-    let columns = room.layout.columns;
-    for column in BRIDGE_COLUMN_START..=BRIDGE_COLUMN_END {
-        if column >= columns {
-            break;
-        }
-        let index = usize::from(BRIDGE_ROW) * usize::from(columns) + usize::from(column);
-        if let Some(cell) = room.layout.cells.get_mut(index) {
-            cell.passable = false;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{apply_bridge_to_room, StatueSystem};
+    use super::StatueSystem;
     use crate::room::{RoomState, RoomStatueRecord};
     use game_domain::{ProgressState, ScrollDirection, StatueKind};
 
@@ -365,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn hit_raises_kraid_after_16_pixels_and_sets_bit7() {
+    fn hit_raises_kraid_after_16_pixels_and_sets_0x82() {
         let mut progress = ProgressState::new();
         progress.record_boss_defeated(StatueKind::Kraid);
         let mut room = room43();
@@ -379,7 +368,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(progress.kraid_status(), 129);
+        assert_eq!(progress.kraid_status(), 130);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().y, 80);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().is_hit, 0);
         assert!(system
@@ -428,19 +417,6 @@ mod tests {
         assert!(system.update_all(&mut room, 0, &mut progress, 0));
         assert!(progress.bridge_spawned());
         assert!(!system.update_all(&mut room, 0, &mut progress, 0));
-    }
-
-    #[test]
-    fn bridge_application_makes_room16_cols10_to_25_solid() {
-        let mut room = RoomState::load(0, 43, 0, 0, ScrollDirection::Left).expect("Room2B");
-        assert!(room.layout.is_passable(10, 16));
-        assert!(room.layout.is_passable(25, 16));
-        assert!(!room.layout.is_passable(9, 16));
-        apply_bridge_to_room(&mut room);
-        for column in 10..=25 {
-            assert!(!room.layout.is_passable(column, 16), "col {column}");
-        }
-        assert!(room.layout.is_passable(10, 15));
     }
 
     #[test]

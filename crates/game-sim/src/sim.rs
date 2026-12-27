@@ -1853,7 +1853,10 @@ impl Sim {
                     .update_all(&mut self.room, self.world.area.raw(), &mut self.progress, entry_status);
                 frame_sfx.extend(self.statues.take_pending_sfx());
                 if !bridge_before && self.progress.bridge_spawned() {
-                    self.room.apply_bridge();
+                    // 桥不立即铺实心：`UpdateAllStatues_Bridge 07:DADA` 只占槽 0..=7
+                    // 写入 8 个 routine=3 的 TileBlast（delay=y*2、type=4），由本拍
+                    // 相位⑬ `UpdateAllTileBlasts 07:FE1B` 起逐块复原写桥面。
+                    self.tile_blasts.spawn_bridge(self.statues.hi(), self.world.area.raw());
                 }
                 // ⑦–⑩ 爆炸、Mellow、敌弹、Skree（Skree 碰撞在自己的更新相位内）。
                 {
@@ -5255,8 +5258,21 @@ mod tests {
         let _ = tick_with(&mut sim, Buttons::none());
         assert!(sim.progress().bridge_spawned());
         assert_eq!(sim.statues().status(), 3);
-        assert!(!sim.room.layout.is_passable(10, 16));
-        assert!(!sim.room.layout.is_passable(25, 16));
+        // 桥不在生成拍立即铺实心：NES `UpdateAllStatues_Bridge 07:DADA` 只占 8 个
+        // routine=3 的 TileBlast 槽（routine 3/type 4/delay=y*2），之后逐块复原
+        // （`UpdateAllTileBlasts 07:FE1B`）写 row16..17 cols10..25。
+        assert!(sim.room.layout.is_passable(10, 16));
+        assert!(sim.room.layout.is_passable(25, 16));
+        let mut bridge_guard = 0;
+        while sim.room.layout.is_passable(25, 16) {
+            let _ = tick_with(&mut sim, Buttons::none());
+            bridge_guard += 1;
+            assert!(bridge_guard < 400, "桥应在 TileBlast 复原后铺满");
+        }
+        for column in 10..=25u16 {
+            assert!(!sim.room.layout.is_passable(column, 16), "col {column}");
+            assert!(!sim.room.layout.is_passable(column, 17), "col {column} row17");
+        }
 
         let records = [RoomEnemyRecord {
             slot: 0,

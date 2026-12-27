@@ -1,0 +1,23 @@
+# M14 雕像交互：room43（Kraid/Ridley 雕像房）。
+# 放置 frame800：map(4,2) player(120,81) direction=2，kraid_status=1 ridley_status=2
+#（闪烁可抬）。x=120 位于 col15（左侧 col13-14 实心墙上方阻挡，col16 Kraid 瓦块右侧空）。
+# 朝右开火 y=75 命中 Kraid 瓦块 cols16-17 rows9-11；转向左、按住 a 起跳在空中
+# 朝左开火（峰 y≈49，beam y≈43）命中 Ridley 瓦块 cols12-13 rows5-7。
+# frame1000 写 door_entry_status=0：放置夹具 pan 结束停在 entry=5（原版 SamusDoor
+# handler 在进门流程完成后才清零，本夹具无真实穿门），桥生成要求 entry==0
+#（UpdateAllStatues_Bridge 07:DADA lda DoorEntryStatus bne exit）。
+name place-room-statue-slice
+frames 1500
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+press 990 b
+capture 1020 after-kraid-shot
+press 1025 left
+hold 1032-1046 a
+press 1040 b
+capture 1060 mid-jump
+capture 1100 after
+capture 1200 after2
