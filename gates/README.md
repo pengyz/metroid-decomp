@@ -71,6 +71,7 @@
 | `knowledge-format` | 知识库 frontmatter/type/文件名前缀 | 启用 |
 | `docs-links` | 文档相对链接有效性 | 启用 |
 | `rust-tests` | `cargo test --workspace` + 测试数 ratchet | crates/ 创建后自动启用 |
+| `rust-fmt` | 全库 `cargo fmt --all -- --check`（rustfmt.toml max_width=120，pre-commit 强制格式） | 启用（2026-12-27） |
 | `trace-diff` | L3：帧级状态向量逐 tick 比对（oracle vs Rust） | 启用（oracle 腿；game-core 腿 S5 自动启用） |
 | `visual-diff` | L4：截图逐像素（白名单外） | S6 启用 |
 | `l4` | L4 自动对拍：run-all 矩阵（用例×采集点三态）+ 逐采集点 ratchet（match 集合只增/blocked 只减，非聚合率） | 启用（Task 6） |

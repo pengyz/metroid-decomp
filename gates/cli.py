@@ -819,6 +819,32 @@ def gate_rust_tests() -> tuple[str, str]:
     return PASS, f"cargo test --workspace 通过；测试数 {measured}（基线 {floor}）"
 
 
+def gate_rust_fmt() -> tuple[str, str]:
+    """全库 rustfmt 一致性：`cargo fmt --all -- --check`（2026-12-27 用户裁定，pre-commit 强制格式）。
+
+    配置源 = 仓库根 `rustfmt.toml`（max_width = 120）。只做纯格式检查，不改写文件。
+    """
+    if not (ROOT / "crates").is_dir() or not (ROOT / "Cargo.toml").is_file():
+        return SKIP, "crates/ 尚未创建（创建后自动启用）"
+    try:
+        proc = subprocess.run(
+            ["cargo", "fmt", "--all", "--", "--check"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=_child_env(),
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return FAIL, "cargo fmt --all -- --check 超时（>180s）"
+    if proc.returncode != 0:
+        tail = ((proc.stdout or "") + (proc.stderr or "")).strip().splitlines()[-8:]
+        return FAIL, "rustfmt 不一致（请先 cargo fmt --all）: " + " | ".join(tail)
+    return PASS, "cargo fmt --all -- --check 通过（rustfmt.toml max_width=120）"
+
+
 def _child_env() -> dict:
     """子进程固定 UTF-8 输出（Windows 适配：缺省 locale=GBK 时子进程中文/UTF-8 字节
     与父侧解码不匹配——轻则乱码，重则 reader 线程炸掉把 stdout 变 None 掩盖真因）。
@@ -4007,6 +4033,7 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("knowledge-format", "启用", "check", "知识库 frontmatter/type/文件名前缀", gate_knowledge_format),
     ("docs-links", "启用", "check", "文档相对链接有效性", gate_docs_links),
     ("rust-tests", "crates/ 创建后自动启用", "check", "cargo test --workspace + 测试数 ratchet", gate_rust_tests),
+    ("rust-fmt", "启用（2026-12-27）", "check", "全库 rustfmt 一致性（cargo fmt --all -- --check）", gate_rust_fmt),
     ("trace-diff", "启用（oracle 腿；game-core 腿 S5 自动启用）", "trace", "L3：帧级状态向量逐 tick 比对（oracle vs Rust）", gate_trace_diff),
     ("visual-diff", "S6 启用", "visual", "L4：截图逐像素（白名单外）", gate_visual_diff),
     ("l4", "启用（Task 6）", "l4",
