@@ -4115,11 +4115,14 @@ def run_all_gates(fast_only: bool = False) -> list[dict]:
     """跑门禁。fast_only=True 时慢层（SLOW_GATES）显式 SKIP——绝不静默缺席。
 
     慢层 SKIP 的 detail 必须写明「由哪条路径兜底」，否则 README 的「SKIP 显式打印」承诺失效。
+    门禁之间无共享可变状态（只读扫描/git 读/独立子进程），按注册顺序并行执行、
+    结果按注册顺序返回（输出顺序不变）。墙钟 = max(最慢门, 其余门)，不再求和。
     """
-    out: list[dict] = []
-    for entry in GATES:
+    results: list[dict | None] = [None] * len(GATES)
+    pending: list[tuple[int, tuple]] = []
+    for index, entry in enumerate(GATES):
         if fast_only and entry[0] in SLOW_GATES:
-            out.append({
+            results[index] = {
                 "name": entry[0],
                 "readme_state": entry[1],
                 "command": entry[2],
@@ -4130,10 +4133,17 @@ def run_all_gates(fast_only: bool = False) -> list[dict]:
                            f"显式命令才跑：`gates/cli.py {'l4' if entry[0] == 'l4' else 'visual'}` "
                            "/ `check --full` / 里程碑 `all` / CI"),
                 "seconds": 0.0,
-            })
+            }
             continue
-        out.append(run_gate(entry))
-    return out
+        pending.append((index, entry))
+    if pending:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(8, len(pending))) as pool:
+            futures = [(index, pool.submit(run_gate, entry)) for index, entry in pending]
+            for index, future in futures:
+                results[index] = future.result()
+    return [r for r in results if r is not None]
 
 
 def format_gate_lines(results: list[dict]) -> list[str]:
@@ -4290,6 +4300,7 @@ def cmd_check(args) -> int:
     其余 14 门合计 6.6s。把 440s 挂在每次 commit 上只会诱导 --no-verify 绕过。
     """
     full = bool(getattr(args, "full", False))
+    wall_started = time.monotonic()
     results = run_all_gates(fast_only=not full)
     baseline, integrity, rows, parse_error = baseline_section()
     parse_error = parse_error or (None if baseline else "baseline 解析失败，见上方 baseline-integrity 行")
@@ -4325,7 +4336,7 @@ def cmd_check(args) -> int:
         print(f"CHECK: PASS-WITH-DEFERRED（复检欠账 {open_debts}，显式：DEFERRED 绝不计 PASS、"
               f"欠账不静默消失；解锁判据=任一次全量 proof-checks PASS 自动销账）")
         return 0
-    total_s = sum(r.get("seconds", 0.0) for r in results)
+    total_s = time.monotonic() - wall_started
     note = ""
     if not full and total_s > FAST_TIER_BUDGET_S:
         note = (f"（超预算 {FAST_TIER_BUDGET_S:.0f}s——请检查新门是否属于慢层，"

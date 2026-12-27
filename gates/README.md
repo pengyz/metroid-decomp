@@ -38,6 +38,11 @@
 | 其余 10 门合计 | 0.60 | 0.1% |
 | **总计** | **451s** | |
 
+> 【2026-12-27 优化】`rust-tests` 用 `[profile.test] opt-level = 2`（Cargo.toml，热缓存 20.5s→4.0s，
+> debug-assertions 保持开启、测试数不变）；`run_all_gates` 改为按注册顺序并行执行
+> （墙钟≈最慢门，不再求和，输出顺序不变）；`check` 总耗时改按墙钟统计（8.1s，≤10s 预算）。
+> 新增 `rust-fmt` 门（`cargo fmt --all -- --check`，rustfmt.toml max_width=120）。
+
 裁定：**pre-commit 只跑快层（实测 6.5–8.2s，预算 `FAST_TIER_BUDGET_S=10s`）**，慢层
 `SLOW_GATES = ("l4", "visual-diff")` 显式 SKIP 并打印显式调用路径；**慢层不进任何 git hook**
 （commit 与 push 都不跑，只在 `gates/cli.py l4` / `check --full` / `all` / CI 里执行）。
