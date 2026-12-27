@@ -60,6 +60,13 @@ pub const HIT_INVULNERABLE_FRAMES: u8 = 50;
 pub const HIT_KNOCKBACK_VELOCITY_Y: i8 = -3;
 /// 受击后竖直加速度写入值（旧 `$0314=0x38`，即 56）。
 pub const HIT_KNOCKBACK_ACCEL_Y: i8 = 56;
+/// 岩浆判定阈值（旧 `IsSamusInLava 07:E25D`：`lda #$D8; cmp Samus.y` 的
+/// `$D8`）——横滚房且 Samus.y > 216 视为在岩浆（不论底部是否真有岩浆）。
+pub const LAVA_UPPER_Y_LIMIT: u8 = 216;
+/// 岩浆中每 tick 写入的无敌帧（旧 `LavaAndMoveCheck 07:E282` 的 `#$32`）。
+pub const LAVA_INVULNERABLE_FRAMES: u8 = 50;
+/// 岩浆每次伤害的 BCD 数值（旧 `LavaAndMoveCheck 07:E2A0` 的 `HealthChange=#7`）。
+pub const LAVA_DAMAGE_BCD: u16 = 7;
 /// 死亡（Dead）阶段可见爆炸帧计数上限（旧 `ObjectCounter` 0→0x19）。
 /// `ObjDrawFrame 07:DE4A` 的 Samus place7 特例只在可见爆炸帧递增，达到 25
 /// 时写 `status=sa_Dead2`、`animDelay=0x28` 并清 `ObjectCntrl`（该帧不画）。
@@ -237,6 +244,16 @@ pub struct Player {
     suppress_invincibility_blink: bool,
     pub low_health_beep: bool,
     pub on_elevator: bool,
+    /// 旧 `SamusInLava`：上一拍 `LavaAndMoveCheck 07:E269` 写的岩浆状态，
+    /// 影响垂直/水平位移减半（`SamusMoveVertically/Horizontally`）与岩浆中再跳。
+    pub in_lava: bool,
+    /// 本 tick 的 `FrameCount`（旧 `$2D`；`Sim` 在玩家 tick 前同步，独立单测默认 0）。
+    frame_count: u8,
+    /// 本 tick 岩浆 `FrameCount & 3 == 0` 的跳跃音效请求（`LavaAndMoveCheck 07:E28E`）。
+    lava_sound_requested: bool,
+    /// 本 tick 岩浆伤害产生的玩家事件（`LavaAndMoveCheck → SubtractHealth`），
+    /// 由 `tick_with_room` 末尾并入 `PlayerTick.events`。
+    lava_events: Vec<PlayerEvent>,
     /// 门通道瓦语义（旧 `SamusDoorData`：0=无、1=通道 A、2=通道 B）。
     pub door_data: u8,
     /// 旧 `SamusDoorDir` $4E：进门时水平移动方向（+1 右 / −1 左），与朝向无关。
@@ -319,6 +336,21 @@ impl Player {
         std::mem::take(&mut self.jump_sound_requested)
     }
 
+    /// 取出本 tick 岩浆跳跃音效请求（旧 `LavaAndMoveCheck 07:E28E` 的 `SFX_SamusJump`）。
+    pub fn take_lava_sound(&mut self) -> bool {
+        std::mem::take(&mut self.lava_sound_requested)
+    }
+
+    /// 同步本 tick 的 `FrameCount`（旧 `$2D`；由 `Sim` 在玩家 tick 前调用）。
+    pub fn set_frame_count(&mut self, frame_count: u8) {
+        self.frame_count = frame_count;
+    }
+
+    /// 旧 `SamusInLava` 只读访问（测试/观测用）。
+    pub fn in_lava(&self) -> bool {
+        self.in_lava
+    }
+
     #[cfg(test)]
     pub(crate) fn walk_sound_delay(&self) -> u8 {
         self.walk_sound_delay
@@ -349,6 +381,10 @@ impl Player {
             death_frame_counter: 0,
             low_health_beep: false,
             on_elevator: false,
+            in_lava: false,
+            frame_count: 0,
+            lava_sound_requested: false,
+            lava_events: Vec::new(),
             door_data: 0,
             door_direction: 1,
             radius_y: HALF_HEIGHT,
@@ -954,6 +990,7 @@ impl Player {
         self.footstep_requested = false;
         self.walk_sound_requested = false;
         self.jump_sound_requested = false;
+        self.lava_sound_requested = false;
         if self.action.is_dead_like() {
             self.tick_death();
             self.apply_anim_frame_radii();
@@ -974,6 +1011,7 @@ impl Player {
             PlayerAction::AimingUp => self.tick_aiming_up(intent, room, &mut out),
             PlayerAction::EnteringDoor | PlayerAction::Elevator | PlayerAction::Dead | PlayerAction::Exploding => {}
         }
+        out.events.extend(std::mem::take(&mut self.lava_events));
         self.apply_anim_frame_radii();
         out
     }
@@ -1183,6 +1221,16 @@ impl Player {
         if self.anim_reset == ANIM_RUN {
             self.anim_reset = ANIM_JUMP;
         }
+        // 旧 `SamusRun 07:CD0E-07:CD40`：岩浆中空中按跳跃可再跳（`SetSamusJump` +
+        // `SamusHorzSpeedMax=$12` + `SetSamusData(3)`；D4 保真保留原版 quirk）。
+        if self.in_lava && intent.changed.jump {
+            self.jump_sound_requested = true;
+            self.apply_jump_velocity();
+            self.max_speed_source = MAX_SPEED_AIR;
+            self.step_physics(held, room);
+            self.advance_animation_sequence(3);
+            return;
+        }
         // 空中水平移动控制（旧 `SamusRun_CheckHorzMovementMidair`）：
         // 按方向键先设 accel（`SetSamusRunAccel`）；仍在 Salto 动画时只设 accel，
         // 不改朝向/动画（`cmp #ObjAnim_SamusSalto; beq exit`）；否则写 `SamusDir`
@@ -1282,8 +1330,13 @@ impl Player {
                 self.set_samus_anim(ANIM_JUMP_FIRE);
             }
         }
-        // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
-        if self.accel_y == 0 {
+        // 旧 `SamusJump 07:D030-07:D03B`：在岩浆中按跳跃可再次起跳（`SetSamusJump`，
+        // D4 保真保留原版 quirk），并跳过本拍的落地回站立判定。
+        if self.in_lava && intent.changed.jump {
+            self.jump_sound_requested = true;
+            self.apply_jump_velocity();
+        } else if self.accel_y == 0 {
+            // 落地判据：上一 tick 的 accel_y 已归零 → 回站立/上指（落地后 q 状态不残留）。
             self.settle_to_stand(held, true);
         }
         self.step_physics(held, room);
@@ -1594,6 +1647,9 @@ impl Player {
 
     fn step_physics(&mut self, held: &Buttons, mut room: RoomCollision<'_>) {
         self.tick_invulnerability();
+        // 旧 `SetSamusData 07:CD6D`：`CheckHealthStatus` 后调 `LavaAndMoveCheck 07:E269`，
+        // 随后落入 `SamusMoveVertically 07:E2A9`（本函数后续部分）。
+        self.lava_and_move_check();
         let pending_before = self.scroll.runtime.pending_room;
         // 原版 vert_accelerate：accel_y==0 时先重置最大速度源，再按下方碰撞点决定是否起落。
         if self.accel_y == 0 {
@@ -1607,7 +1663,17 @@ impl Player {
         }
         let ry = self.radius_y;
         let dy = int_y(&mut self.velocity_y, &mut self.subpixel_y, self.accel_y as u8) as i8;
-        let steps = dy.unsigned_abs();
+        // 旧 `SamusMoveVertically 07:E2A9`：在岩浆中向上位移减半（`lsr`），
+        // 向下位移减为四分之一（`lsr; lsr`）；减为 0 则不移动直接进横向。
+        let steps = if self.in_lava {
+            if dy < 0 {
+                dy.unsigned_abs() >> 1
+            } else {
+                dy.unsigned_abs() >> 2
+            }
+        } else {
+            dy.unsigned_abs()
+        };
         let going_down = dy >= 0;
         // 旧 `SamusMoveVertically`（07:E2A9）：`SamusScrY = (Samus.y - ScrollY) mod 256`
         // 每 tick 开头只算一次，之后作为独立累积量随像素移动/滚屏成功与否更新。
@@ -1716,9 +1782,16 @@ impl Player {
         }
         let max_src = self.max_speed_source;
         let dx = int_x(&mut self.velocity_x, &mut self.subpixel_x, self.accel_x as u8, max_src) as i8;
-        if dx != 0 {
+        // 旧 `SamusMoveHorizontally 07:E31A`：岩浆中水平位移减半（`lsr`），
+        // 减为 0 直接退出（不写 `SamusDoorDir`）。
+        let dx_steps = if self.in_lava {
+            dx.unsigned_abs() >> 1
+        } else {
+            dx.unsigned_abs()
+        };
+        if dx_steps != 0 {
             let right = dx >= 1;
-            for _ in 0..dx.unsigned_abs() {
+            for _ in 0..dx_steps {
                 let moved = if right {
                     self.try_move_right(room)
                 } else {
@@ -1740,11 +1813,54 @@ impl Player {
         }
         // 旧 `SamusMoveHorizontally`：移动循环结束后若 `SamusDoorData` 非 0，
         // 以移动方向写 `SamusDoorDir`（右 0 / 左 1），与 `Samus.facing` 无关。
-        if dx != 0 && self.door_data != 0 {
+        if dx_steps != 0 && self.door_data != 0 {
             self.door_direction = if dx > 0 { 1 } else { -1 };
         }
         let y_now = (self.position.y & 255) as u8;
         self.on_ground = self.accel_y == 0 && (!self.check_move_down(room) || self.standing_on_elevator(y_now, room));
+    }
+
+    /// 旧 `LavaAndMoveCheck 07:E269`（由 `SetSamusData 07:CD6D` 在 `CheckHealthStatus`
+    /// 之后调用，返回后落入 `SamusMoveVertically 07:E2A9`）：
+    /// - `Samus.status == sa_Elevator(9)` 仍检查岩浆；`>= sa_Dead(7)`（Dead/Dead2/Begin）
+    ///   直接返回（`07:E274`）。
+    /// - `IsSamusInLava 07:E25D`：仅横滚房（`ScrollDir >= 2`）且 `Samus.y > $D8(216)`。
+    /// - 在岩浆：`SamusKnockbackDir=$FF`（不击退）、清 `HealthChange`、写
+    ///   `SamusInvincibleDelay=$32`、`FrameCount & 3 == 0` 播 `SFX_SamusJump`；
+    ///   伤害 `(FrameCount >> 1) & 3 == 0` 时 `HealthChange=$07` 并 `SubtractHealth`，
+    ///   有 Varia 时仅奇数 FrameCount 触发（`lsr` 进位）且由 `SubtractHealth` 半伤。
+    /// - 写回 `SamusInLava`（0/1）。
+    fn lava_and_move_check(&mut self) {
+        if self.action.is_dead_like() {
+            return;
+        }
+        let horizontal = matches!(
+            self.scroll.viewport.direction,
+            ScrollDirection::Left | ScrollDirection::Right
+        );
+        let in_lava = horizontal && (self.position.y & 255) as u8 > LAVA_UPPER_Y_LIMIT;
+        if in_lava {
+            // 旧 `LavaAndMoveCheck 07:E27B`：`sty SamusKnockbackDir`（Y=$FF → 无敌帧内不水平击退）。
+            self.knockback_dir = None;
+            // 旧 `07:E282`：`lda #$32; sta SamusInvincibleDelay`。
+            self.invulnerable_frames = LAVA_INVULNERABLE_FRAMES;
+            // 旧 `07:E286-07:E28C`：`FrameCount & 3 == 0` 播跳跃 SFX。
+            if self.frame_count & 3 == 0 {
+                self.lava_sound_requested = true;
+            }
+            // 旧 `07:E290-07:E29D`：`lda FrameCount; lsr; and #$03; bne skip`；
+            // 有 Varia 时 `bcc skip`（用 `lsr` 的进位，即仅奇数帧）。
+            if (self.frame_count >> 1) & 3 == 0 {
+                let varia = self.abilities.has(AbilitySet::VARIA_SUIT);
+                let odd_frame = self.frame_count & 1 != 0;
+                if !varia || odd_frame {
+                    let events = self.apply_direct_health_change_bcd(LAVA_DAMAGE_BCD);
+                    self.lava_events.extend(events);
+                }
+            }
+        }
+        // 旧 `ylE2A4`/`ylE2A7`：`ldy #$00; iny; sty SamusInLava`（0/1）。
+        self.in_lava = in_lava;
     }
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
@@ -4948,5 +5064,231 @@ mod tests {
         blocked.step_physics(&Buttons::none(), room);
         assert_eq!(blocked.position.y, 132);
         assert_eq!(blocked.position.x, 284, "未传入邻房布局时保持旧行为");
+    }
+
+    #[test]
+    fn lava_requires_horizontal_scroll_and_bottom_band() {
+        // 旧 `IsSamusInLava 07:E25D`：ScrollDir 0/1（竖滚房）直接返回不在岩浆；
+        // 横滚房且 `Samus.y > 0xD8` 才在岩浆里；`LavaAndMoveCheck 07:E269` 写
+        // `SamusInvincibleDelay=$32` 与 `SamusKnockbackDir=$FF`（不击退）。
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position = Position { x: 128, y: 217 };
+        player.scroll.viewport.direction = ScrollDirection::Left;
+        player.set_frame_count(2);
+        player.lava_and_move_check();
+        assert!(player.in_lava(), "横滚房 y>0xD8 触发岩浆");
+        assert_eq!(player.invulnerable_frames, LAVA_INVULNERABLE_FRAMES);
+        assert_eq!(player.knockback_dir, None, "岩浆不设置水平击退方向");
+
+        player.position.y = 216;
+        player.lava_and_move_check();
+        assert!(!player.in_lava(), "y==0xD8 不触发岩浆");
+
+        player.position.y = 220;
+        player.scroll.viewport.direction = ScrollDirection::Up;
+        player.lava_and_move_check();
+        assert!(!player.in_lava(), "竖滚房（上）不触发岩浆");
+        player.scroll.viewport.direction = ScrollDirection::Down;
+        player.lava_and_move_check();
+        assert!(!player.in_lava(), "竖滚房（下）不触发岩浆");
+
+        player.scroll.viewport.direction = ScrollDirection::Right;
+        player.lava_and_move_check();
+        assert!(player.in_lava(), "横滚房（右）同样触发岩浆");
+
+        let mut wrapped = Player::new_ready();
+        wrapped.physics_active = true;
+        wrapped.position = Position { x: 128, y: 256 + 220 };
+        wrapped.scroll.viewport.direction = ScrollDirection::Left;
+        wrapped.set_frame_count(2);
+        wrapped.lava_and_move_check();
+        assert!(wrapped.in_lava(), "y 高位按低 8 位判断");
+    }
+
+    #[test]
+    fn lava_damage_follows_frame_count_cadence_and_varia_halving() {
+        // 旧 `LavaAndMoveCheck 07:E290-E29D`：`(FrameCount>>1)&3==0` 才扣 7 BCD；
+        // 有 Varia 时 `lsr` 进位（仅奇数帧触发）并由 `SubtractHealth` 半伤（7→3）。
+        let damage_tick = |frame_count: u8, varia: bool| -> Player {
+            let mut player = Player::new_ready();
+            player.physics_active = true;
+            player.position = Position { x: 128, y: 220 };
+            player.scroll.viewport.direction = ScrollDirection::Left;
+            if varia {
+                player.abilities = AbilitySet::empty().with(AbilitySet::VARIA_SUIT);
+            }
+            player.set_frame_count(frame_count);
+            player.lava_and_move_check();
+            player
+        };
+
+        for frame_count in [0u8, 1, 8, 9] {
+            let player = damage_tick(frame_count, false);
+            assert_eq!(player.health, Health { energy: 293 }, "FC={frame_count} 无 Varia 扣 7");
+            assert_eq!(player.invulnerable_frames, LAVA_INVULNERABLE_FRAMES);
+            assert!(
+                matches!(player.lava_events.last(), Some(PlayerEvent::Damaged { .. })),
+                "岩浆伤害应产出 Damaged 事件"
+            );
+        }
+        assert_eq!(damage_tick(2, false).health, Health { energy: 300 }, "FC=2 不扣血");
+        assert!(damage_tick(0, false).lava_sound_requested, "FC 0 播跳跃 SFX");
+        assert!(!damage_tick(1, false).lava_sound_requested, "FC 1 不播跳跃 SFX");
+
+        for frame_count in [1u8, 9] {
+            let player = damage_tick(frame_count, true);
+            assert_eq!(player.health, Health { energy: 297 }, "FC={frame_count} Varia 扣 3");
+        }
+        assert_eq!(
+            damage_tick(0, true).health,
+            Health { energy: 300 },
+            "Varia 偶数帧不扣血"
+        );
+        assert_eq!(
+            damage_tick(8, true).health,
+            Health { energy: 300 },
+            "Varia 偶数帧不扣血"
+        );
+    }
+
+    #[test]
+    fn lava_halves_vertical_and_horizontal_displacement() {
+        let layout = room_with_passable(|_, _| true);
+        let room = || RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
+            elevator: None,
+        };
+
+        // 向下：非岩浆 5px；岩浆里 `>>2` 得 1px。
+        let mut dry_down = Player::new_ready();
+        dry_down.physics_active = true;
+        dry_down.position = Position { x: 128, y: 200 };
+        dry_down.scroll.viewport.direction = ScrollDirection::Left;
+        dry_down.velocity_y = Fixed { int: 5, frac: 0 };
+        dry_down.accel_y = 0;
+        dry_down.step_physics(&Buttons::none(), room());
+        assert!(!dry_down.in_lava());
+        assert_eq!(dry_down.position.y, 205, "非岩浆下落 5px");
+
+        let mut wet_down = Player::new_ready();
+        wet_down.physics_active = true;
+        wet_down.position = Position { x: 128, y: 220 };
+        wet_down.scroll.viewport.direction = ScrollDirection::Left;
+        wet_down.velocity_y = Fixed { int: 5, frac: 0 };
+        wet_down.accel_y = 0;
+        wet_down.step_physics(&Buttons::none(), room());
+        assert!(wet_down.in_lava());
+        assert_eq!(wet_down.position.y, 221, "岩浆下落 5>>2=1px");
+
+        // 向上：非岩浆 4px；岩浆里 `>>1` 得 2px。
+        let mut dry_up = Player::new_ready();
+        dry_up.physics_active = true;
+        dry_up.position = Position { x: 128, y: 200 };
+        dry_up.scroll.viewport.direction = ScrollDirection::Left;
+        dry_up.velocity_y = Fixed { int: 252, frac: 0 };
+        dry_up.accel_y = 0;
+        dry_up.step_physics(&Buttons::none(), room());
+        assert_eq!(dry_up.position.y, 196, "非岩浆上升 4px");
+
+        let mut wet_up = Player::new_ready();
+        wet_up.physics_active = true;
+        wet_up.position = Position { x: 128, y: 220 };
+        wet_up.scroll.viewport.direction = ScrollDirection::Left;
+        wet_up.velocity_y = Fixed { int: 252, frac: 0 };
+        wet_up.accel_y = 0;
+        wet_up.step_physics(&Buttons::none(), room());
+        assert!(wet_up.in_lava());
+        assert_eq!(wet_up.position.y, 218, "岩浆上升 4>>1=2px");
+
+        // 水平：非岩浆 2px；岩浆里 `>>1` 得 1px（`accel_y!=0` 保留 max_speed_source）。
+        let mut dry_x = Player::new_ready();
+        dry_x.physics_active = true;
+        dry_x.position = Position { x: 128, y: 200 };
+        dry_x.scroll.viewport.direction = ScrollDirection::Left;
+        dry_x.velocity_x = Fixed { int: 2, frac: 0 };
+        dry_x.accel_x = 0;
+        dry_x.accel_y = 1;
+        dry_x.max_speed_source = 64;
+        dry_x.step_physics(&Buttons::none(), room());
+        assert_eq!(dry_x.position.x, 130, "非岩浆水平 2px");
+
+        let mut wet_x = Player::new_ready();
+        wet_x.physics_active = true;
+        wet_x.position = Position { x: 128, y: 220 };
+        wet_x.scroll.viewport.direction = ScrollDirection::Left;
+        wet_x.in_lava = true;
+        wet_x.velocity_x = Fixed { int: 2, frac: 0 };
+        wet_x.accel_x = 0;
+        wet_x.accel_y = 1;
+        wet_x.max_speed_source = 64;
+        wet_x.step_physics(&Buttons::none(), room());
+        assert!(wet_x.in_lava());
+        assert_eq!(wet_x.position.x, 129, "岩浆水平 2>>1=1px");
+    }
+
+    #[test]
+    fn lava_rejump_quirk_restarts_jump_in_jumping_and_running() {
+        // 旧 `SamusJump 07:D030-07:D03B` / `SamusRun 07:CD0E-07:CD40`：岩浆中
+        // 按跳可再次起跳（`SetSamusJump`），且跳过本拍落地回站立判定（D4 保留 quirk）。
+        let layout = room_with_passable(|_, _| true);
+        let room = || RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
+            elevator: None,
+        };
+        let jump_changed = plain_intent(
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+            Buttons {
+                jump: true,
+                ..Buttons::none()
+            },
+        );
+
+        // Jumping 态：在岩浆里按跳 → 再次起跳（y 因位移减半只上升 2px）。
+        let mut jumping = Player::new_ready();
+        jumping.physics_active = true;
+        jumping.action = PlayerAction::Jumping;
+        jumping.position = Position { x: 128, y: 220 };
+        jumping.scroll.viewport.direction = ScrollDirection::Left;
+        jumping.in_lava = true;
+        let _ = jumping.tick_with_room(&jump_changed, room());
+        assert_eq!(jumping.action, PlayerAction::Jumping);
+        assert!(jumping.take_jump_sound(), "岩浆再跳应播跳跃 SFX");
+        assert_eq!(jumping.position.y, 218, "再跳上升 4>>1=2px");
+
+        // 对照：不在岩浆时 Jumping 态不触发再跳，accel_y==0 → 回站立。
+        let mut dry = Player::new_ready();
+        dry.physics_active = true;
+        dry.action = PlayerAction::Jumping;
+        dry.position = Position { x: 128, y: 200 };
+        dry.scroll.viewport.direction = ScrollDirection::Left;
+        dry.in_lava = false;
+        dry.accel_y = 0;
+        let _ = dry.tick_with_room(&jump_changed, room());
+        assert_eq!(dry.action, PlayerAction::Standing, "非岩浆按跳不触发再跳");
+
+        // Running 态（空中径）：岩浆里按跳 → 再跳并切 MAX_SPEED_AIR。
+        let mut running = Player::new_ready();
+        running.physics_active = true;
+        running.action = PlayerAction::Running;
+        running.position = Position { x: 128, y: 220 };
+        running.scroll.viewport.direction = ScrollDirection::Left;
+        running.in_lava = true;
+        running.accel_y = FALL_ACCEL;
+        let _ = running.tick_with_room(&jump_changed, room());
+        assert!(running.take_jump_sound(), "岩浆空中再跳应播跳跃 SFX");
+        assert_eq!(running.position.y, 218, "再跳上升 4>>1=2px");
+        assert_eq!(running.max_speed_source, MAX_SPEED_AIR);
     }
 }

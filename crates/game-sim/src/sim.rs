@@ -1664,6 +1664,9 @@ impl Sim {
                 // 旧 `SamusCollisionWithSolidEntities 07:D976` 电梯段：把电梯实体面传入
                 // 玩家物理，站顶时挡住下移/不起落（落地后站梯顶不再下落滚屏）。
                 let elevator_solid = self.elevators.solid();
+                // 旧 `$2D FrameCount`：岩浆 `LavaAndMoveCheck 07:E269` 按它决定伤害/SFX 节奏，
+                // 这里同步本 tick 的 FrameCount（与 `apply_invincibility_blink` 同源）。
+                player.set_frame_count(self.enemy_frame_count);
                 let player_tick = player.tick_with_other_layout_scroll_and_elevator(
                     &intent,
                     &self.room.layout,
@@ -1721,6 +1724,10 @@ impl Sim {
                     if action_before == PlayerAction::Running && player.abilities.has(AbilitySet::SCREW_ATTACK) {
                         frame_sfx.push(SfxId::ScrewAttack);
                     }
+                    frame_sfx.push(SfxId::SamusJump);
+                }
+                if player.take_lava_sound() {
+                    // 旧 `LavaAndMoveCheck 07:E28E`：`FrameCount & 3 == 0` 播 SFX_SamusJump。
                     frame_sfx.push(SfxId::SamusJump);
                 }
                 // 旧 SetSamusRoll：进入滚动动作的边沿。
