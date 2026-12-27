@@ -4260,8 +4260,10 @@ mod tests {
         assert_eq!(player.action, PlayerAction::Dead);
         assert_eq!(sim.outcome(), None);
 
-        // Dead 持续 25 tick（第 25 tick 切 Exploding）。
-        for _ in 0..24 {
+        // Dead 持续 49 tick 后切 Exploding：受击后的 i-frame 闪烁在偶数
+        // FrameCount 隐藏 Samus（`CheckHealthStatus 07:CDFA` 置 animFrame=FrameNone），
+        // `ObjectCounter` 只在可见帧递增（25 个可见爆炸帧 → 49 tick）。
+        for _ in 0..48 {
             tick_with(&mut sim, Buttons::none());
             assert_eq!(sim.outcome(), None);
         }
@@ -5508,7 +5510,8 @@ mod tests {
             },
         );
         assert!(events.contains(&PlayerEvent::Died));
-        for _ in 0..24 {
+        // Dead 49 tick 后切 Exploding（受击 i-frame 偶帧闪烁，25 个可见爆炸帧）。
+        for _ in 0..48 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
         let _ = tick_with(&mut sim, Buttons::none());
@@ -5567,10 +5570,12 @@ mod tests {
                 from_left: true,
             },
         );
-        for _ in 0..24 {
+        // Dead 49 tick 后切 Exploding（受击 i-frame 偶帧闪烁，25 个可见爆炸帧）。
+        for _ in 0..48 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
         let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.player().expect("玩家").action, PlayerAction::Exploding);
         for _ in 0..39 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
@@ -5987,7 +5992,8 @@ mod tests {
                 from_left: true,
             },
         );
-        for _ in 0..65 {
+        // Dead 49 tick（受击 i-frame 偶帧闪烁）+ Exploding 40 tick 后请求 GameOver。
+        for _ in 0..89 {
             let _ = tick_with(&mut dead, Buttons::none());
         }
         let frame = dead.sound_frame().expect("声音输出");

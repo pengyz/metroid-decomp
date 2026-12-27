@@ -1547,7 +1547,12 @@ impl Player {
                 } else {
                     Some(if from_left { Facing::Right } else { Facing::Left })
                 };
-                self.knockback_flicker = false;
+                // `UpdateSkreeProjectile 07:FC1C` 在 `CollisionDetection 07:F034` 之前
+                // 调用 `KnockSamusBackIfCollided`（写 0/1），随后 `CollisionDetection`
+                // 开头把 `SamusKnockbackIsBomb($73)` 重置为 `$FF`；下一帧
+                // `CheckHealthStatus 07:CDFA` 拷贝到 `$77`，bit7 置位 → 偶数帧隐藏 Samus
+                //（闪烁）。与敌人本体/弹在 `CollisionDetection` 内碰撞后就地写 0/1 不同。
+                self.knockback_flicker = true;
             }
         }
         if dead {
@@ -3702,7 +3707,7 @@ mod tests {
                     from_left: true,
                 },
                 None,
-                false,
+                true,
             ),
             (
                 DamageSource::SkreeProjectile {
@@ -3710,7 +3715,7 @@ mod tests {
                     from_left: true,
                 },
                 Some(Facing::Right),
-                false,
+                true,
             ),
             (
                 DamageSource::SkreeProjectile {
@@ -3718,7 +3723,7 @@ mod tests {
                     from_left: false,
                 },
                 Some(Facing::Left),
-                false,
+                true,
             ),
         ];
         for (source, dir, flicker) in source_cases {

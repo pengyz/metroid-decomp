@@ -177,7 +177,7 @@ mod tests {
         assert!(matches!(events.as_slice(), [PlayerEvent::Damaged { .. }]));
         assert_eq!(player.abilities, AbilitySet::empty());
         assert_eq!(player.knockback_dir, Some(Facing::Right));
-        assert!(!player.knockback_flicker);
+        assert!(player.knockback_flicker);
     }
 
     #[test]
