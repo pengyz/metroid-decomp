@@ -481,10 +481,11 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 
 `place-room-10-red-door-slice` 渲染逐帧对拍（verifier-task10 P1）暴露现代门开场动画与
 NES 不一致：f1087（HP 归零那拍）oracle 不画门而 modern 画；f1094–1101 现代提前一帧
-换帧/隐藏。根因（A 级）：`refs/m1disasm/SRC/areas_common.asm:1446-1452 UpdateDoor_Closed
-07:8BD5` HP 归零分支注释「BUG! there is no call to DrawDoor, so the door isn't drawn
-on this frame」；`UpdateDoor_Open 07:8C01` 首拍全开（hp==0x50）置 status=0 后
-`beq GotoDrawDoor`（07:8C4E）仍调 DrawDoor 一帧；`prg7_engine.asm:5837-5866
+换帧/隐藏。根因（A 级）：`refs/m1disasm/SRC/areas_common.asm:1480-1515 UpdateDoor_Closed
+（$8BD5，bank1 镜像 `01:8BD5`）` HP 归零分支 `:1501-1515` 注释「(BUG! there is no
+call to DrawDoor, so the door isn't drawn on this frame)」；`UpdateDoor_Open 07:8C01`
+（`areas_common.asm:1517`）首拍全开（hp==0x50）置 status=0 后 `beq GotoDrawDoor`
+（`areas_common.asm:1569`，`$8C55`）仍调 DrawDoor 一帧；`prg7_engine.asm:5837-5866
 UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animIndex` 查
 `ObjectAnimIndexTbl`（`common_sprite_data.asm:101-115`：41/42=DoorClosed(49)、
 43=DoorOpenClose(51)、44=FrameNone(0xF7)、45=FrameEnd；46/47=DoorOpenClose、
@@ -495,10 +496,10 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 已按 NES 语义改 `crates/game-sim/src/door.rs`：`DoorRuntime` 拆出
 `anim_reset`/`anim_index`/`anim_delay`/`anim_frame`/`drawn`；`draw_door` 置
 `drawn=true` 并调用 `update_obj_anim`（逐字节查表，0xFF 回 `anim_reset`）；
-`update_all` 每 tick 清 `drawn=false`；HP0 拍设 `anim_frame=FRAME_NONE(0xF7)` 且
-不设 drawn；status=0 当拍仍 `drawn=true`；`DoorView` 传 `anim_frame`/`drawn`，
-`crates/game-present-nes/src/scene.rs:646-660 door_sprites` 按 `drawn` 过滤。
-`sprite_data()` 的 `_id_FrameNone`（247）无 radius → 自动不绘制。
+`update_all` 每 tick 清 `drawn=false`；HP0 拍**不改** `anim_frame`（保持闭门帧 49）
+且不设 drawn；status=0 当拍仍 `drawn=true`；`DoorView` 传 `anim_frame`/`drawn`，
+`crates/game-present-nes/src/scene.rs door_sprites` 按 `drawn` 过滤并显式跳过
+`0xF7/0xFF`（`FrameNone` 的帧指针 $FD44 越界，仅靠首字节 255 解码空）。
 回归：`cargo test --workspace --locked` 全绿（game-sim 600）；红门渲染重采
 940..1300：f1087–1101 双端 0 差，229/361 一致、132 差为门滚/换屏 1 拍渲染相位
 （known-gap 5）。新增单测 `opening_door_follows_nes_anim_table_and_hp_zero_tick_is_not_drawn`。

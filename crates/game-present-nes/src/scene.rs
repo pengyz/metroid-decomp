@@ -655,7 +655,12 @@ fn door_sprites(
         let local_x: u8 = if matches!(door.side, DoorSide::Left) { 16 } else { 240 };
         // 旧 `ObjDrawFrame 07:DE4A`：`animFrame` 为 `FrameNone(0xF7)` 时走
         // `GotoClearObjectCntrl` 不绘制本帧；门动画由 UpdateObjAnim 先推进再画。
+        // 显式跳过 0xF7/0xFF（与 projectile_sprites 一致）：FrameNone 的帧指针是
+        // 越界值 0xFD44，靠首字节 255 解码空，不该依赖越界解码。
         let frame_id = door.anim_frame;
+        if frame_id == 0xF7 || frame_id == 0xFF {
+            continue;
+        }
         // 旧 `DrawDoor` → `AnimDrawObject` → `ObjDrawFrame 07:DE4A`：先用帧数据
         // 第 3 字节（`radiusX`）调 `IsObjectVisible 07:DFDF`，再写 OAM。门的
         // `radiusX` 随帧变化（关帧 $08 / 开合帧 $04），且同一名表分支按

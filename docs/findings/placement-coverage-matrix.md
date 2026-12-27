@@ -246,8 +246,9 @@
   place-room-10-red-door-slice --from-frame 940 --to-frame 1300 --out
   analysis/contract/place-room-10-red-door-slice/render.json --images
   analysis/contract/place-room-10-red-door-slice/render-cmp` → 361 帧 229 一致、132 差；
-  门开场动画已按 NES 修正（`UpdateDoor_Closed 07:8BEA` HP0 当拍不调 `DrawDoor`；
-  `UpdateDoor_Open 07:8C4C` status=0 当拍仍绘一帧；`UpdateObjAnim 07:DC8F` 表 41/42→
+  门开场动画已按 NES 修正（`UpdateDoor_Closed 01:8BD5`（`areas_common.asm:1480-1515`）
+  HP0 当拍不调 `DrawDoor`；`UpdateDoor_Open 01:8C01`（`areas_common.asm:1517`）
+  status=0 当拍仍绘一帧（`beq GotoDrawDoor` $8C55）；`UpdateObjAnim 07:DC8F` 表 41/42→
   DoorClosed 49、43→DoorOpenClose 51，每 6 拍推进），f1087–1101 双端逐像素一致；
   剩余首差 f1168（门滚/换屏全屏差 5953px 起，f1295–1296 24k px），f1297 198 / f1298 103 /
   f1299 0 / f1300 176 px（门滚 1 拍渲染相位，known-gap 5）。

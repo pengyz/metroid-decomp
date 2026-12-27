@@ -456,7 +456,8 @@ impl DoorSystem {
                 door.anim_reset = ANIM_OPEN_RESET;
                 door.anim_index = ANIM_OPEN_BASE;
                 door.anim_delay = 0;
-                door.anim_frame = FRAME_NONE;
+                // NES 07:8BD5 HP 归零分支只设 status/hp/reset/index/delay，不改 animFrame
+                // （保持闭门帧 49）；当拍不调 DrawDoor 由 update_all 清 drawn 体现。
                 door.hit = false;
                 self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 None
@@ -1053,14 +1054,16 @@ mod tests {
         assert_eq!(system.doors()[0].hp, 1);
         assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
         // HP 归零那拍：status=3、reset=44、animIndex=41、delay=0，且**不调 DrawDoor**
-        // （UpdateDoor_Closed 07:8BEA 注释 BUG），animFrame 不更新 → 本拍不画门。
+        // （areas_common.asm:1501-1515，UpdateDoor_Closed 01:8BD5 注释 BUG），
+        // animFrame 保持闭门帧 49（NES 不改）→ 本拍不画门。
         system.apply_weapon_hits(&[hit], &room.layout);
         system.update_all(&mut room, 100, 0, 5);
         assert_eq!(system.doors()[0].phase, 3);
         assert_eq!(system.doors()[0].anim_reset, ANIM_OPEN_RESET);
         assert_eq!(system.doors()[0].anim_index, ANIM_OPEN_BASE);
         assert_eq!(system.doors()[0].anim_delay, 0);
-        assert_eq!(system.doors()[0].anim_frame, FRAME_NONE);
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
+        assert!(!system.doors()[0].drawn, "HP 归零那拍不调 DrawDoor");
         // T+1：DrawDoor → UpdateObjAnim 装表[41]=DoorClosed(49)。
         system.update_all(&mut room, 100, 0, 6);
         assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
