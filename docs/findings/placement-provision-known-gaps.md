@@ -432,14 +432,14 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   {oracle.jsonl,impl.jsonl}`）：
   - 跨区 pan：`world.scroll_x` 首差 f802（oracle 2 vs modern 3；oracle f807 起才滚，
     modern f802 起），f850 差 84 vs 92（8px ≈4 tick）——属**已知差 6**（跨区 BankInit
-    GFX 使 NES pan 延迟 4–5 tick），与同提交 `place-room-area1-slice` 的 f850
+    GFX 使 NES pan 延迟 4–5 tick），与既有 `place-room-area1-slice` 场景的 f850
     84 vs 92 一致，不是已知差 1（同区 1 tick）。场景 `frame_compare` 窗口从 850
     开始，故 report 的 `first_divergence` 记为 f850（窗口内首点）。
   - `world.map_x` 首次差 f940（oracle 27 vs modern 26）；f961 起双端 scroll_x=0。
-  - `enemy.slots` 首差 f805（oracle 5 槽全空，modern 已加载槽0 Kraid）；
+  - `enemy.slots` 首差 f805（oracle 槽0 空，modern 槽0 已加载 Kraid；槽 4/5 双方同为残留）；
     **f851 起 Kraid 槽0 自身差**：oracle `behavior/delay/anim_delay` = 0/16/0（待机）
-    vs modern 24/15/8（活跃循环）；f860 为 oracle 24/15/8 vs modern 90/13/4；oracle
-    至 f855 才进入 64/24 交替的活跃态。随后 Lint/Nail 副槽（type9/10）状态与轨道也差
+    vs modern 24/15/8（活跃循环）；f860 为 oracle 24/15/8 vs modern 90/13/4；oracle f855 首次写 `behavior=64`，f856 回到 `24/15/8`，
+    f861 起 `90`/`26` 交替。随后 Lint/Nail 副槽（type9/10）状态与轨道也差
     → 现代 `crates/game-sim/src/enemies/boss.rs kraid_ai` 有实现，但风险/行为计数节奏
     与原版不一致（Task 8 全敌人 AI / M11；不属 Task 6 范围）。
   - 首差帧：`player.projectile_0` f902（oracle missile / modern exploding）、

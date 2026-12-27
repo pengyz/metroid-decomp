@@ -196,7 +196,7 @@
   shot_range。title 行为 pass；password 仅恢复态检查点（1207/1400）pass（密码屏
   未实现）；gameover 行为 fail（`player_died` modern 2403 vs oracle 3255），本地用
   Task 0 提交（`377bf6e6`）构建的 modern 复现同样 2403（该运行日志未入仓，属待证
-  假设）：非 Task 1–5 引入；根因「enemy.slots 自 f802 起 1–2px 相位级联」为假设
+  假设）；是否非 Task 1–5 引入亦待证；根因「enemy.slots 自 f802 起 1–2px 相位级联」为假设
   （gameover 场景 `observe_fields` 不含 enemy.slots），需补证据或由 Task 8 敌人
   对拍验证。渲染：title 100/101 一致（仅 f360 13272px，oracle f361 与 impl f360
   逐像素相等 → SamusIntro reveal 现代早 1 帧，根因未定位，不归已知差 5）；

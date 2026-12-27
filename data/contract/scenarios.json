@@ -1229,7 +1229,7 @@
         "start_frame": 1
       },
       "media": {},
-      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。【2026-12-27 更正】dead 动画 modern 已与 oracle 对齐为 48 帧（d6bc5b17：受击偶帧隐藏、ObjectCounter 仅可见帧递增），Exploding modern 40 vs oracle 73 仍未收敛；本场景按稳定阶段检查点 3255/3400/3699 验证状态机。行为现 fail：`player_died` modern 2403 vs oracle 3255（enemy.slots 自 f802 起 1–2px 相位级联，已证非 Task 1–5 引入；Task 8 范围）；渲染 3390..3420 31/31 差（GameOver 屏未实现）——用户 m22559 裁定：按超级银河战士式存档，死亡自动回最后存档点、不显示 GameOver，忽略。 【2026-12-27 M9】GameOver 屏未实现（用户 m22559 裁定后续超级银河战士式存档：死亡回最后存档点、不显示 GameOver）：渲染 3390..3420 共 31/31 帧差；行为 fail 首分歧 player_died modern 2403 vs oracle 3255（本地用 377bf6e6 构建复现同样 2403，日志未入仓；根因 enemy.slots 1 帧相位级联为待证假设）。",
+      "notes": "阶段 2 S5 Task8 自然死亡→GameOver→密码显示→START 校验/Continue 场景（无 provisions）。【2026-12-27 更正】dead 动画 modern 已与 oracle 对齐为 48 帧（d6bc5b17：受击偶帧隐藏、ObjectCounter 仅可见帧递增），Exploding modern 40 vs oracle 73 仍未收敛；本场景按稳定阶段检查点 3255/3400/3699 验证状态机。行为现 fail：`player_died` modern 2403 vs oracle 3255（根因及是否由 Task 1–5 引入均待证）；渲染 3390..3420 31/31 差（GameOver 屏未实现）——用户 m22559 裁定：按超级银河战士式存档，死亡自动回最后存档点、不显示 GameOver，忽略。 【2026-12-27 M9】GameOver 屏未实现（用户 m22559 裁定后续超级银河战士式存档：死亡回最后存档点、不显示 GameOver）：渲染 3390..3420 共 31/31 帧差；行为 fail 首分歧 player_died modern 2403 vs oracle 3255（本地用 377bf6e6 构建复现同样 2403，日志未入仓；根因 enemy.slots 1 帧相位级联为待证假设）。",
       "observe_events": [
         "player_died"
       ],
