@@ -64,11 +64,7 @@ mod tests {
         let recs = decode_struct(&raw).expect("合法结构");
         assert_eq!(recs.len(), 1);
         match &recs[0] {
-            VramRecord::Repeat {
-                ppu_addr,
-                reps,
-                value,
-            } => {
+            VramRecord::Repeat { ppu_addr, reps, value } => {
                 assert_eq!((*ppu_addr, *reps, *value), (0x23F0, 0x10, 0xFF));
             }
             other => panic!("应为 Repeat 记录，实得 {other:?}"),

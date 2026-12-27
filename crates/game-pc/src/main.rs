@@ -56,7 +56,12 @@ fn create_session() -> io::Result<SimSession> {
         Box::new(NesSceneProjection::new()),
         Box::new(Apu::new()),
     )
-    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "modern Sim 初始化失败（起始房间内容/资产包未就绪）"))
+    .ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "modern Sim 初始化失败（起始房间内容/资产包未就绪）",
+        )
+    })
 }
 
 struct CliArgs {
@@ -167,15 +172,23 @@ fn parse_args() -> CliArgs {
     }
 }
 
-fn parse_script(script_path: &Option<String>, tas_path: &Option<String>, frames: &mut Option<u64>) -> io::Result<Script> {
+fn parse_script(
+    script_path: &Option<String>,
+    tas_path: &Option<String>,
+    frames: &mut Option<u64>,
+) -> io::Result<Script> {
     match (script_path, tas_path) {
         (Some(p), _) => {
-            let text = std::fs::read_to_string(p).map_err(|e| io::Error::new(e.kind(), format!("[script] 读不到 {p}：{e}")))?;
-            Script::parse(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("[script] {p} 解析失败：{e}")))
+            let text = std::fs::read_to_string(p)
+                .map_err(|e| io::Error::new(e.kind(), format!("[script] 读不到 {p}：{e}")))?;
+            Script::parse(&text)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("[script] {p} 解析失败：{e}")))
         }
         (None, Some(p)) => {
-            let text = std::fs::read_to_string(p).map_err(|e| io::Error::new(e.kind(), format!("[tas-sched] 读不到 {p}：{e}")))?;
-            let (script, n) = parse_tas_sched(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("[tas-sched] {p} 解析失败：{e}")))?;
+            let text = std::fs::read_to_string(p)
+                .map_err(|e| io::Error::new(e.kind(), format!("[tas-sched] 读不到 {p}：{e}")))?;
+            let (script, n) = parse_tas_sched(&text)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("[tas-sched] {p} 解析失败：{e}")))?;
             if frames.is_none() && n > 0 {
                 *frames = Some(n);
             }
@@ -299,13 +312,22 @@ fn run_headless(
             "{{\n  \"schema\": \"modern-index-face-v1\",\n  \"case\": \"{index_case}\",\n  \"frames\": {n},\n  \"surface_from\": {from},\n  \"surface_to\": {to},\n  \"width\": 256,\n  \"height\": 224,\n  \"y_first\": 8\n}}\n"
         );
         std::fs::write(dir.join(format!("{index_case}.meta.json")), meta)?;
-        println!("game-pc index-face: {index_case} → {}（face {from}..={to}）", dir.display());
+        println!(
+            "game-pc index-face: {index_case} → {}（face {from}..={to}）",
+            dir.display()
+        );
     }
     println!("game-pc headless (modern): {n} 帧；输入{:?}", script_path.or(tas_path));
     Ok(())
 }
 
-fn run_window(scale: usize, fps: u32, frames: Option<u64>, script_path: Option<String>, tas_path: Option<String>) -> io::Result<()> {
+fn run_window(
+    scale: usize,
+    fps: u32,
+    frames: Option<u64>,
+    script_path: Option<String>,
+    tas_path: Option<String>,
+) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
     let has_script = script_path.is_some() || tas_path.is_some();
@@ -377,13 +399,7 @@ fn main() {
             &args.index_case,
         )
     } else {
-        run_window(
-            args.scale,
-            args.fps,
-            args.frames,
-            args.script_path,
-            args.tas_sched_path,
-        )
+        run_window(args.scale, args.fps, args.frames, args.script_path, args.tas_sched_path)
     };
     if let Err(e) = r {
         eprintln!("game-pc: {e}");

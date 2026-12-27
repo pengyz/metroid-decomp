@@ -9,9 +9,9 @@
 
 use super::clock::VirtualClock;
 use super::memory::{Manager, Registers};
+use super::rng::GameRng;
 use super::room_draw_yield::{RomDrawCost, RoomDrawPause, RoomDrawYieldPolicy};
 use crate::world::room_draw::DrawRoomCursor;
-use super::rng::GameRng;
 
 /// boot 相位（spin=跨帧 yield 构造物——契约 §8.1①；tick 序=NMI(尾写 1)→唤醒→帧工作→清 0→spin）。
 /// 【Step 1 后】PreSpin/AwaitNmi=**单 tick 内瞬态**（boot_pre 内联 tick1 首，NMI#1 即唤醒
@@ -92,7 +92,9 @@ impl FrameEngine {
             oracle_lag: false,
             lag_e_left: 0,
             oracle_drops: 0,
-            room_draw_yield: Box::new(RomDrawCost { pause: RoomDrawPause::Rom }),
+            room_draw_yield: Box::new(RomDrawCost {
+                pause: RoomDrawPause::Rom,
+            }),
             room_draw_pause: RoomDrawPause::Rom,
             draw_room_cursor: None,
         }
@@ -255,12 +257,8 @@ impl FrameEngine {
         } else {
             None
         };
-        let (lag_skip, lag_left) = super::lag_oracle_table::gate_step(
-            self.frame_index,
-            self.lag_e_left,
-            lag_hit,
-            lag_plan,
-        );
+        let (lag_skip, lag_left) =
+            super::lag_oracle_table::gate_step(self.frame_index, self.lag_e_left, lag_hit, lag_plan);
         self.oracle_lag = lag_skip;
         self.lag_e_left = lag_left;
         if self.pending_fc_inc {
@@ -346,7 +344,7 @@ impl FrameEngine {
                     // 还没执行 ⇒ 撤销本拍尾 inc，再数 2 拍忙等，第 3 拍（含 ScreenNmiOff
                     // 等 NMI）由主循环体执行并与 `inc FrameCount` 同拍。
                     self.mem.title_spin = 0x80 | 2;
-            self.title_entry_mode = true;
+                    self.title_entry_mode = true;
                     let fc = self.mem.frame_count().wrapping_sub(1);
                     self.mem.set_frame_count(fc);
                 }
@@ -441,9 +439,9 @@ impl FrameEngine {
             // `inc FrameCount` 在同一拍兑现（asm：WriteAndWait 自旋退出即回到 MainLoop
             // prg7:207 的 inc，属同一迭代尾）——不再等下一拍的排空分支，暗窗因此少 1 帧。
             // 【#47·按径区分】末门同拍+尾自增只对**密码进场径**（`MainRoutine==_id_MoreInit`，
-        // asm `InitializeGame 00:92D4` 置位）生效；载房/电梯径保持原语义（否则
-        // `case-elev-norfair-transition` 由 10/10 掉到 5/10，实测）。
-        if self.mem.iter_gates.is_empty() && self.mem.deferred_screen_on && self.title_entry_mode {
+            // asm `InitializeGame 00:92D4` 置位）生效；载房/电梯径保持原语义（否则
+            // `case-elev-norfair-transition` 由 10/10 掉到 5/10，实测）。
+            if self.mem.iter_gates.is_empty() && self.mem.deferred_screen_on && self.title_entry_mode {
                 self.settle_iteration();
                 // 末门同拍收口发生在 span 拍（该拍没跑 main_loop_iter、其尾部的
                 // `fc_inced_this_tick = false` 未执行）：不清位会把下一拍的 `inc FC` 也吞掉。
@@ -502,9 +500,7 @@ mod tests {
         // 跑到主循环稳态（无 span、门队列空）。
         let mut guard = 0;
         while guard < 60
-            && !(e.phase == BootPhase::MainLoop
-                && e.mem.iter_span_left == 0
-                && e.mem.iter_gates.is_empty())
+            && !(e.phase == BootPhase::MainLoop && e.mem.iter_span_left == 0 && e.mem.iter_gates.is_empty())
         {
             e.tick_frame();
             guard += 1;
@@ -538,7 +534,8 @@ mod tests {
     fn spin_exit_seam_mainloop_only_constant_one() {
         let mut e = FrameEngine::new();
         let mut samples: Vec<u8> = vec![];
-        for _ in 0..4 { // tick3=首主循环稳态采样（Step 1 后 tick1 即出首缝；避 01 段 SFX 写触发声缺口 B31B——另案）
+        for _ in 0..4 {
+            // tick3=首主循环稳态采样（Step 1 后 tick1 即出首缝；避 01 段 SFX 写触发声缺口 B31B——另案）
             e.tick_frame_with(|m| samples.push(m.read_ram(crate::ram_map::NMI_STATUS)));
         }
         assert!(!samples.is_empty(), "主循环 spin 出口应采样");
@@ -565,15 +562,27 @@ mod tests {
         let mut e = FrameEngine::new();
         let mut seam: Option<(u8, u8, u8, bool, u8)> = None;
         e.tick_frame_with(|m| {
-            seam = Some((m.read_ram(0x0355), m.read_ram(0x0200), m.read_ram(0x0001),
-                         m.intr_enabled, m.read_ram(crate::ram_map::NMI_STATUS)));
+            seam = Some((
+                m.read_ram(0x0355),
+                m.read_ram(0x0200),
+                m.read_ram(0x0001),
+                m.intr_enabled,
+                m.read_ram(crate::ram_map::NMI_STATUS),
+            ));
         });
         assert_eq!(e.clock.ticks(), 1); // 契约②：f=1 帧界锚
-        assert_eq!(e.phase, BootPhase::MainLoop, "tick1=完整 boot 帧（Step 1：首迭代同 tick）");
+        assert_eq!(
+            e.phase,
+            BootPhase::MainLoop,
+            "tick1=完整 boot 帧（Step 1：首迭代同 tick）"
+        );
         let (zeroed, oam, ptr_hi, nmi_on, intr_status) = seam.expect("tick1 必出缝行（boot 唤醒即穿 C0D3）");
         assert_eq!(zeroed, 0x00); // 清零环已跑（**零填充**——更正案）
         assert_eq!(oam, 0xF0); // C1A3 OAM 影子 F0 填充（帧 1 实测面）
-        assert_eq!(ptr_hi, 0x80, "ptr 高位缝位值（NMI/boot_post 中途转用——emu f1 行实测 0x80；旧值 2=旧锚 pre-NMI）");
+        assert_eq!(
+            ptr_hi, 0x80,
+            "ptr 高位缝位值（NMI/boot_post 中途转用——emu f1 行实测 0x80；旧值 2=旧锚 pre-NMI）"
+        );
         assert!(nmi_on); // C08A $2000=$90
         assert_eq!(intr_status, 1); // 缝位=post-NMI#1（\$1A=1 残留——emu f1 行实测同值）
     }
@@ -600,8 +609,11 @@ mod tests {
         }
         assert_eq!(samples, 0, "span tick 无采样缝（迭代跨帧无 spin 出口）");
         assert_eq!(e.mem.iter_span_left, 0);
-        assert_eq!(e.mem.frame_count(), fc0.wrapping_add(1),
-                   "FC 延至 span 尾收尾（一迭代恰一次 inc）");
+        assert_eq!(
+            e.mem.frame_count(),
+            fc0.wrapping_add(1),
+            "FC 延至 span 尾收尾（一迭代恰一次 inc）"
+        );
         assert_eq!(e.mem.intr_status(), 0, "排空 tick 尾=唤醒门");
         e.tick_frame_with(|_| samples += 1);
         assert_eq!(samples, 1, "span 后采样缝恢复（新迭代界）");
@@ -621,31 +633,47 @@ mod tests {
         ram[0x00FF] = 0x90; // NMI 开（bit7）——skip 首 NMI 语义的测试面
         ram[0x001A] = 0x01; // spin 出口相位 P 常量 1（$1A=NMIStatus）
         let wram = vec![0x5Au8; 0x2000]; // boot 清 WRAM 区标志值
-        let regs = Registers { a: 1, x: 2, y: 3, sp: 4, pc: 0xC0D3, p: 0x24 };
+        let regs = Registers {
+            a: 1,
+            x: 2,
+            y: 3,
+            sp: 4,
+            pc: 0xC0D3,
+            p: 0x24,
+        };
         let expect = Manager::restore_mss(&ram, &wram, regs).watch_snapshot();
 
         let mut e = FrameEngine::new();
         e.restore_mss(&ram, &wram, regs);
-        assert!(matches!(e.phase, BootPhase::MainLoop),
-                "restore 须直入 MainLoop（快照=游戏主循环中段——boot 重跑会抹装载态）");
+        assert!(
+            matches!(e.phase, BootPhase::MainLoop),
+            "restore 须直入 MainLoop（快照=游戏主循环中段——boot 重跑会抹装载态）"
+        );
 
         // 首缝==装载态（skip 首 NMI：若 nmi 先跑，缝位=后 NMI 态≠装载态）
         let mut first: Option<Vec<(String, String)>> = None;
         let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             e.tick_frame_with(|m| {
-                first = Some(m.watch_snapshot().into_iter()
-                    .map(|(k, v)| (k.to_string(), v)).collect());
+                first = Some(
+                    m.watch_snapshot()
+                        .into_iter()
+                        .map(|(k, v)| (k.to_string(), v))
+                        .collect(),
+                );
             });
         }));
         let first = first.expect("首 tick 必出采样缝（MainLoop 相位——boot 相位不采样即缺陷）");
-        let expect_named: Vec<(String, String)> = expect.into_iter()
-            .map(|(k, v)| (k.to_string(), v)).collect();
-        assert_eq!(first, expect_named,
-                   "首缝须=装载态逐字节（三面 zp/iram/wram）——加载成功≠对齐成功的首帧锚");
+        let expect_named: Vec<(String, String)> = expect.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        assert_eq!(
+            first, expect_named,
+            "首缝须=装载态逐字节（三面 zp/iram/wram）——加载成功≠对齐成功的首帧锚"
+        );
         // boot 重跑判别：boot_pre_spin 后 phase=AwaitNmi；帧工作 panic 时无法看尾相位
         if tick.is_ok() {
-            assert!(matches!(e.phase, BootPhase::MainLoop),
-                    "tick 尾 phase 仍须 MainLoop（boot 臂会把 phase 推去 AwaitNmi）");
+            assert!(
+                matches!(e.phase, BootPhase::MainLoop),
+                "tick 尾 phase 仍须 MainLoop（boot 臂会把 phase 推去 AwaitNmi）"
+            );
         }
     }
 }
@@ -658,7 +686,9 @@ mod tests_fc_per_tick {
     fn fc_increments_per_tick_not_delayed_by_span() {
         let mut e = FrameEngine::new();
         // 跑 30 tick（boot 后 FC 应 ≈ tick 数（每帧递增））
-        for _ in 0..30 { e.tick_frame(); }
+        for _ in 0..30 {
+            e.tick_frame();
+        }
         let fc = e.mem.frame_count();
         // 修复后：FC 每 tick 递增（跨度不延迟）——FC 应接近 30（boot 期少量偏移）
         assert!(fc >= 25, "FC 应每帧递增（asm 60Hz），实际 FC={}（延迟于 span）", fc);

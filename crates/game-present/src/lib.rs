@@ -356,16 +356,7 @@ mod tests {
             background: TileGrid {
                 columns: 2,
                 rows: 1,
-                cells: vec![
-                    TileRef {
-                        tile: 1,
-                        palette: 0,
-                    },
-                    TileRef {
-                        tile: 2,
-                        palette: 1,
-                    },
-                ],
+                cells: vec![TileRef { tile: 1, palette: 0 }, TileRef { tile: 2, palette: 1 }],
             },
             sprites: vec![Sprite {
                 x: 12,
@@ -440,7 +431,10 @@ mod tests {
 
     #[test]
     fn audio_renderer_trait_is_implementable_without_backend_types() {
-        let mut audio = StubAudio { writes: Vec::new(), started: false };
+        let mut audio = StubAudio {
+            writes: Vec::new(),
+            started: false,
+        };
         audio.start();
         audio.write_tone(ToneWrite::FrameCounter(192));
         let mut pcm = Vec::new();

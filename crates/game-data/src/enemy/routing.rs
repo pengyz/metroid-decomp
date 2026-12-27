@@ -266,11 +266,7 @@ mod tests {
         for area in 0..=4 {
             let expected = expected_table(area);
             for (enemy_type, ai) in expected.into_iter().enumerate() {
-                assert_eq!(
-                    enemy_ai(area, enemy_type as u8),
-                    Ok(ai),
-                    "{area}/{enemy_type}"
-                );
+                assert_eq!(enemy_ai(area, enemy_type as u8), Ok(ai), "{area}/{enemy_type}");
             }
         }
     }

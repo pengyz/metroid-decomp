@@ -7,20 +7,18 @@ use std::path::Path;
 use game_app::script::{ResetCommand, Script};
 use game_app::SimSession;
 use game_audio_apu::{tone_write_register, Apu, SAMPLE_RATE};
-use game_present_nes::{NesSceneProjection, present::NesRenderer};
+use game_present_nes::{present::NesRenderer, NesSceneProjection};
 
 use crate::manifest::Provision;
 use crate::observer::{apply_provisions, ModernObserver};
 
 fn screenshot_renderer(area: u8) -> io::Result<NesRenderer> {
-    NesRenderer::for_area(area)
-        .or_else(NesRenderer::new)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "game-contract 截图渲染器初始化失败（game-data 资产未就绪）",
-            )
-        })
+    NesRenderer::for_area(area).or_else(NesRenderer::new).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "game-contract 截图渲染器初始化失败（game-data 资产未就绪）",
+        )
+    })
 }
 
 fn create_session() -> io::Result<SimSession> {
@@ -69,8 +67,8 @@ pub fn run_scripted_modern_with_audio(
     };
     let mut pcm = Vec::new();
     for frame in 1..=frames {
-        let sched_frame = u32::try_from(frame)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
+        let sched_frame =
+            u32::try_from(frame).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "帧号超出 u32 范围"))?;
         let (events, writes) = if script.is_lag(frame) {
             // 原版慢帧（FCEUX 实测主循环体跨帧）：该墙钟帧状态保持、输入丢弃、
             // 仅合成一帧音频；下一帧起恢复步进。
@@ -105,11 +103,7 @@ pub fn run_scripted_modern_with_audio(
                 .iter()
                 .map(|(addr, value)| format!("[\"{addr:#06X}\",{value}]"))
                 .collect();
-            writeln!(
-                sink,
-                "{{\"frame\":{frame},\"writes\":[{}]}}",
-                items.join(",")
-            )?;
+            writeln!(sink, "{{\"frame\":{frame},\"writes\":[{}]}}", items.join(","))?;
         }
         let mut samples = Vec::new();
         session.take_audio(&mut samples);
@@ -150,7 +144,6 @@ fn write_wav(path: &Path, pcm: &[i16]) -> io::Result<()> {
     }
     f.flush()
 }
-
 
 #[cfg(test)]
 mod tests {

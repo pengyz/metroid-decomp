@@ -22,17 +22,13 @@ pub const PASSWORD_GRID_COLS: usize = 13;
 /// 网格单元数（5×13=65，末格为空白标记 255）。
 pub const PASSWORD_GRID_LEN: usize = PASSWORD_GRID_ROWS * PASSWORD_GRID_COLS;
 /// NAR 特殊串的 16 个字符索引（`NARPASSWORDTbl`，旧表 00:8E07；末尾补 0 到 16）。
-pub const NAR_PASSWORD_TABLE: [u8; 16] = [
-    23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0,
-];
+pub const NAR_PASSWORD_TABLE: [u8; 16] = [23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0];
 
 /// 5×13 字符选择网格（0..=63 为可选字符，末格 255 为空白）。
 pub const PASSWORD_GRID: [u8; PASSWORD_GRID_LEN] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-    13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
-    39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
-    52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+    60, 61, 62, 63, 255,
 ];
 
 /// 24 个密码字符索引（正常值 0..=63；255 表示网格空白格被写入的原始内容）。
@@ -251,11 +247,7 @@ fn rotate_left(bytes: &mut [u8; PASSWORD_BYTE_COUNT]) {
 fn rotate_right(bytes: &mut [u8; PASSWORD_BYTE_COUNT]) {
     let last_low = bytes[15] & 1;
     for i in (0..16usize).rev() {
-        let carry = if i > 0 {
-            (bytes[i - 1] & 1) << 7
-        } else {
-            last_low << 7
-        };
+        let carry = if i > 0 { (bytes[i - 1] & 1) << 7 } else { last_low << 7 };
         bytes[i] = (bytes[i] >> 1) | carry;
     }
 }
@@ -319,9 +311,7 @@ mod tests {
     #[test]
     fn scramble_unscramble_are_inverse_for_all_seed_edges() {
         for seed in [0u8, 1, 7, 15, 128, 255] {
-            let mut bytes = PasswordBytes([
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, seed, 200,
-            ]);
+            let mut bytes = PasswordBytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, seed, 200]);
             let original = bytes;
             PasswordCodec::scramble(&mut bytes);
             PasswordCodec::unscramble(&mut bytes);
@@ -334,7 +324,12 @@ mod tests {
         let data = sample_data();
         for seed in [0u8, 1, 6, 15, 231, 255] {
             let chars = PasswordCodec::encode_with_seed(&data, seed);
-            assert_eq!(PasswordCodec::validate(&chars, false), PasswordValidation::Valid(data), "seed {}", seed);
+            assert_eq!(
+                PasswordCodec::validate(&chars, false),
+                PasswordValidation::Valid(data),
+                "seed {}",
+                seed
+            );
         }
     }
 
@@ -392,15 +387,17 @@ mod tests {
         PasswordCodec::scramble(&mut encoded);
         let bad = PasswordCodec::characters(&encoded);
         assert_eq!(PasswordCodec::validate(&bad, false), PasswordValidation::Invalid);
-        assert_eq!(PasswordCodec::validate(&PasswordChars([255; 24]), false), PasswordValidation::Invalid);
+        assert_eq!(
+            PasswordCodec::validate(&PasswordChars([255; 24]), false),
+            PasswordValidation::Invalid
+        );
     }
 
     #[test]
     fn justin_bailey_reference_vector_decodes_expected_fields() {
         // 旧 core/ui/password.rs tests_real_rules::justin_bailey_anchor 铁证向量。
         let chars = PasswordChars([
-            19, 30, 28, 29, 18, 23, 11, 10, 18, 21, 14, 34, 63, 63, 63, 63, 63, 63, 63, 63,
-            63, 63, 63, 63,
+            19, 30, 28, 29, 18, 23, 11, 10, 18, 21, 14, 34, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
         ]);
         let validation = PasswordCodec::validate(&chars, false);
         let data = match validation {
@@ -420,8 +417,7 @@ mod tests {
     #[test]
     fn consolidate_and_characters_roundtrip_for_byte_vectors() {
         let chars = PasswordChars([
-            19, 30, 28, 29, 18, 23, 11, 10, 18, 21, 14, 34, 63, 63, 63, 63, 63, 63, 63, 63,
-            63, 63, 63, 63,
+            19, 30, 28, 29, 18, 23, 11, 10, 18, 21, 14, 34, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
         ]);
         let bytes = PasswordCodec::consolidate(&chars);
         let back = PasswordCodec::characters(&bytes);

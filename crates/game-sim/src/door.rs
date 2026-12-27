@@ -164,13 +164,7 @@ impl DoorSystem {
 
     /// 创建门系统，并按道具历史跳过已收集的红门/十发导弹门。
     #[must_use]
-    pub fn new_with_history(
-        doors: &[RoomDoor],
-        active_page: u8,
-        map_x: u8,
-        map_y: u8,
-        history: &ItemHistory,
-    ) -> Self {
+    pub fn new_with_history(doors: &[RoomDoor], active_page: u8, map_x: u8, map_y: u8, history: &ItemHistory) -> Self {
         let page = active_page & 1;
         let mut pages: [Vec<DoorRuntime>; 2] = [Vec::new(), Vec::new()];
         pages[usize::from(page)] = build_page(doors, page, map_x, map_y, history);
@@ -221,13 +215,7 @@ impl DoorSystem {
     ///
     /// 门位于目标页左下/左行槽 `DOOR_SLOTS[parity|1]`，立即开启并写开门空气瓦；
     /// 目标显示页未载入时返回 false（旧绘制/VRAM 槽失败的可观测等价）。
-    pub fn spawn_dynamic_blue_door(
-        &mut self,
-        room: &mut RoomState,
-        page: u8,
-        map_x: u8,
-        map_y: u8,
-    ) -> bool {
+    pub fn spawn_dynamic_blue_door(&mut self, room: &mut RoomState, page: u8, map_x: u8, map_y: u8) -> bool {
         let page = page & 1;
         let has_layout = if page == room.active_page() & 1 {
             true
@@ -351,8 +339,7 @@ impl DoorSystem {
                         }
                         if door_sfx.is_none() && !door.is_blue_family() {
                             let missile_like = matches!(hit.kind, DoorHitKind::Missile)
-                                || (matches!(hit.kind, DoorHitKind::BulletExplode)
-                                    && hit.anim_reset == 145);
+                                || (matches!(hit.kind, DoorHitKind::BulletExplode) && hit.anim_reset == 145);
                             door_sfx = Some(if missile_like {
                                 game_domain::sound::SfxId::SamusBall
                             } else {
@@ -378,22 +365,14 @@ impl DoorSystem {
     }
 
     /// 两显示页门槽逐一推进七态状态机。
-    pub fn update_all(
-        &mut self,
-        room: &mut RoomState,
-        player_screen_x: u8,
-        player_page: u8,
-        frame_count: u32,
-    ) {
+    pub fn update_all(&mut self, room: &mut RoomState, player_screen_x: u8, player_page: u8, frame_count: u32) {
         for page in 0..2u8 {
             let mut page_doors = std::mem::take(&mut self.pages[usize::from(page)]);
             for index in 0..page_doors.len() {
                 let mut door = page_doors[index].clone();
-                let pair =
-                    self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
+                let pair = self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
                 if let Some(pair_slot) = pair {
-                    self.pending_sfx
-                        .push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
                     for other in page_doors.iter_mut() {
                         if other.slot == pair_slot {
                             other.phase = 6;
@@ -461,16 +440,12 @@ impl DoorSystem {
                 door.anim_base = ANIM_OPEN_BASE;
                 door.anim_delay = 0;
                 // 旧 UpdateDoor_Closed HP0→status3：DoorSubRoutine8C7E 播 SFX_Door。
-                self.pending_sfx
-                    .push(game_domain::sound::SfxId::Door);
+                self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 None
             }
             3 => {
                 let door_x = DOOR_XS[door.side_slot_index()];
-                if self.entry_status != 0
-                    && door.page == (player_page & 1)
-                    && (player_screen_x ^ door_x) & 128 == 0
-                {
+                if self.entry_status != 0 && door.page == (player_page & 1) && (player_screen_x ^ door_x) & 128 == 0 {
                     door.phase = 4;
                     door.hit = false;
                     return None;
@@ -500,8 +475,7 @@ impl DoorSystem {
                     door.hp = remaining;
                     if remaining == 0 {
                         close_door(door, room);
-                        self.pending_sfx
-                            .push(game_domain::sound::SfxId::Door);
+                        self.pending_sfx.push(game_domain::sound::SfxId::Door);
                         return None;
                     }
                 }
@@ -516,8 +490,7 @@ impl DoorSystem {
                     door.phase = 5;
                     door.hit = false;
                     // 旧 UpdateDoor_LetSamusIn（phase4→5）经 DoorSubRoutine8C76 播 SFX_Door。
-                    self.pending_sfx
-                        .push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 }
                 None
             }
@@ -532,8 +505,7 @@ impl DoorSystem {
             6 => {
                 if self.entry_status == 0 {
                     close_door(door, room);
-                    self.pending_sfx
-                        .push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 }
                 None
             }
@@ -610,9 +582,7 @@ impl DoorSystem {
         let horizontal = scroll.viewport.direction.code() & 2 != 0;
         let mut x = if horizontal {
             2 - (screen_x >> 7)
-        } else if scroll.viewport.scroll_y != 0
-            && (scroll.runtime.display_page ^ player.name_table_page()) & 1 != 0
-        {
+        } else if scroll.viewport.scroll_y != 0 && (scroll.runtime.display_page ^ player.name_table_page()) & 1 != 0 {
             // 旧 `SamusEnterDoor`：`PPUCTRL_ZP eor Samus.hi`；`Samus.hi` 含竖滚 y 回绕
             // 累计翻转（`name_table_page()`），不是裸的 x 高位奇偶。
             3
@@ -628,10 +598,7 @@ impl DoorSystem {
         self.out_direction = player.door_direction;
         player.door_data = 0;
         player.action = PlayerAction::EnteringDoor;
-        if self.entry_status & 128 != 0
-            && self.entry_status & 127 == 4
-            && scroll.viewport.scroll_y == 0
-        {
+        if self.entry_status & 128 != 0 && self.entry_status & 127 == 4 && scroll.viewport.scroll_y == 0 {
             self.vertical_room_centered(scroll, screen_x);
             x = if screen_x & 128 != 0 { 1 } else { 2 };
             self.entry_status = x | 128;
@@ -723,26 +690,13 @@ fn del_side_and_slot(door: &DoorRuntime, slot: u8) -> bool {
     matches!(door.side, DoorSide::Left) && door.slot == slot
 }
 
-fn build_page(
-    doors: &[RoomDoor],
-    page: u8,
-    map_x: u8,
-    map_y: u8,
-    history: &ItemHistory,
-) -> Vec<DoorRuntime> {
+fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8, history: &ItemHistory) -> Vec<DoorRuntime> {
     let parity = ((map_x.wrapping_add(map_y)) & 1) << 1;
     let mut built = Vec::new();
     for door in doors {
-        let side_index = if matches!(door.side, DoorSide::Left) {
-            1
-        } else {
-            0
-        };
+        let side_index = if matches!(door.side, DoorSide::Left) { 1 } else { 0 };
         let slot = DOOR_SLOTS[usize::from(parity | side_index)];
-        if built
-            .iter()
-            .any(|runtime: &DoorRuntime| runtime.slot == slot)
-        {
+        if built.iter().any(|runtime: &DoorRuntime| runtime.slot == slot) {
             continue;
         }
         if !matches!(door.kind, DoorKind::Blue | DoorKind::BlueWithMusicSwap) {
@@ -833,10 +787,7 @@ mod tests {
             rows: TILE_ROWS,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 255,
-                        palette: 0,
-                    },
+                    tile: TileRef { tile: 255, palette: 0 },
                     passable: true,
                 };
                 usize::from(TILE_COLUMNS) * usize::from(TILE_ROWS)
@@ -1073,11 +1024,7 @@ mod tests {
             system.apply_weapon_hits(
                 &[
                     DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Beam, 0),
-                    DoorHit::new(
-                        Position { x: 232, y: 84 },
-                        DoorHitKind::BulletExplode,
-                        144,
-                    ),
+                    DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::BulletExplode, 144),
                 ],
                 &room.layout,
             );
@@ -1134,11 +1081,7 @@ mod tests {
             &room.layout,
         );
         system.apply_weapon_hits(
-            &[DoorHit::new(
-                Position { x: 232, y: 1000 },
-                DoorHitKind::Beam,
-                0,
-            )],
+            &[DoorHit::new(Position { x: 232, y: 1000 }, DoorHitKind::Beam, 0)],
             &room.layout,
         );
         assert!(!system.doors()[0].hit);
@@ -1367,11 +1310,7 @@ mod tests {
         let mut player = Player::new_ready();
         player.door_data = 2;
         assert!(system.samus_enter_door(&mut player, &mut scroll));
-        assert_eq!(
-            system.samus_door_data(),
-            32,
-            "SamusDoorData = (原低 nibble<<4)|动作码"
-        );
+        assert_eq!(system.samus_door_data(), 32, "SamusDoorData = (原低 nibble<<4)|动作码");
         assert_eq!(system.entry_status(), 129);
         for _ in 0..18 {
             system.samus_door_handler(&mut player);
@@ -1448,11 +1387,7 @@ mod tests {
             player.position.x = player_x;
             player.door_data = 1;
             assert!(system.samus_enter_door(&mut player, &mut scroll));
-            assert_eq!(
-                system.scroll_status(),
-                expected,
-                "display={display_page}, x={player_x}"
-            );
+            assert_eq!(system.scroll_status(), expected, "display={display_page}, x={player_x}");
             assert_eq!(system.entry_status(), expected | 128);
         }
         // 覆盖全部 4 种 (display_page, player_page_bit) 组合。

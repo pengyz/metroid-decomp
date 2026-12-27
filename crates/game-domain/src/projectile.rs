@@ -56,9 +56,7 @@ impl ProjectileState {
     pub const fn is_bomb(self) -> bool {
         matches!(
             self,
-            ProjectileState::BombPlaced
-                | ProjectileState::BombCountdown
-                | ProjectileState::BombExplode
+            ProjectileState::BombPlaced | ProjectileState::BombCountdown | ProjectileState::BombExplode
         )
     }
 
@@ -74,10 +72,7 @@ mod tests {
 
     #[test]
     fn projectile_state_names_match_spec_and_are_unique() {
-        let names: Vec<&str> = ProjectileState::ALL
-            .iter()
-            .map(|s| s.contract_name())
-            .collect();
+        let names: Vec<&str> = ProjectileState::ALL.iter().map(|s| s.contract_name()).collect();
         assert_eq!(
             names,
             vec![
@@ -104,12 +99,12 @@ mod tests {
     fn projectile_state_categories() {
         for st in ProjectileState::ALL {
             let (beam, bomb, empty) = match st {
-                ProjectileState::NormalBeam
-                | ProjectileState::WaveBeam
-                | ProjectileState::IceBeam => (true, false, false),
-                ProjectileState::BombPlaced
-                | ProjectileState::BombCountdown
-                | ProjectileState::BombExplode => (false, true, false),
+                ProjectileState::NormalBeam | ProjectileState::WaveBeam | ProjectileState::IceBeam => {
+                    (true, false, false)
+                }
+                ProjectileState::BombPlaced | ProjectileState::BombCountdown | ProjectileState::BombExplode => {
+                    (false, true, false)
+                }
                 ProjectileState::Empty => (false, false, true),
                 ProjectileState::Exploding | ProjectileState::Missile => (false, false, false),
             };

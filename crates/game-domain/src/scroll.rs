@@ -81,15 +81,9 @@ mod tests {
     #[test]
     fn direction_code_round_trips_for_all_directions() {
         for direction in ScrollDirection::ALL {
-            assert_eq!(
-                ScrollDirection::from_code(direction.code()),
-                Some(direction)
-            );
+            assert_eq!(ScrollDirection::from_code(direction.code()), Some(direction));
         }
-        assert_eq!(
-            ScrollDirection::ALL.map(ScrollDirection::code),
-            [0, 1, 2, 3]
-        );
+        assert_eq!(ScrollDirection::ALL.map(ScrollDirection::code), [0, 1, 2, 3]);
     }
 
     #[test]

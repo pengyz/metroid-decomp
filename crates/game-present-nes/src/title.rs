@@ -13,9 +13,7 @@
 //!
 //! 全部素材在构造时预解码一次；逐帧只做轻量选择。
 
-use game_data::assets::{
-    intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue,
-};
+use game_data::assets::{intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue};
 use game_present::{MenuSelection, PageGrid, Rgb, Scene, Sprite, TileGrid, TileRef};
 
 use crate::present::{apply_palette_stream, colors_from_palette_bytes, SMALL_SPRITE_FLAG};
@@ -99,11 +97,7 @@ fn decode_nametable(blob: &[u8], fill: Option<u8>) -> Option<TileGrid> {
     for record in records {
         let (addr, data): (u16, Vec<u8>) = match record {
             game_data::VramRecord::Data { ppu_addr, data } => (ppu_addr, data.to_vec()),
-            game_data::VramRecord::Repeat {
-                ppu_addr,
-                reps,
-                value,
-            } => (ppu_addr, vec![value; usize::from(reps)]),
+            game_data::VramRecord::Repeat { ppu_addr, reps, value } => (ppu_addr, vec![value; usize::from(reps)]),
         };
         if !(0x2000..0x2400).contains(&addr) {
             continue;
@@ -263,11 +257,7 @@ pub fn project_title(
 }
 
 /// 菜单场景（黑底两行文字 + 可选游标）。
-pub fn project_menu(
-    assets: Option<&TitleAssets>,
-    selection: MenuSelection,
-    show_cursor: bool,
-) -> (Scene, [u8; 32]) {
+pub fn project_menu(assets: Option<&TitleAssets>, selection: MenuSelection, show_cursor: bool) -> (Scene, [u8; 32]) {
     let Some(assets) = assets else {
         return (black_scene(), BLACK_PALETTE);
     };
@@ -303,11 +293,7 @@ pub fn project_entering(layout: &PageGrid, room_visible: bool) -> (Scene, [u8; 3
 }
 
 /// 开场场景：起始房间背景（`PageGrid` 直转）+ 可选正面 Samus + 淡入调色板。
-pub fn project_intro(
-    layout: &PageGrid,
-    samus: Option<&game_present::PlayerView>,
-    stage: u8,
-) -> (Scene, [u8; 32]) {
+pub fn project_intro(layout: &PageGrid, samus: Option<&game_present::PlayerView>, stage: u8) -> (Scene, [u8; 32]) {
     let Some(bytes) = intro_palette_bytes(stage) else {
         return (black_scene(), BLACK_PALETTE);
     };

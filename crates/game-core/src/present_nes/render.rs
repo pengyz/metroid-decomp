@@ -7,14 +7,13 @@
 //! ③镜像映射：NT2/NT3 垂直镜像→NT0/NT1 区（frame/render.rs 2KB 面覆盖 $2000-$27FF）。
 //! 【2026-10-18 收编】先版自建 RenderState=与 840ad00 重复（卡图澄清后收编——单一型）。
 
-
 use crate::state::RenderState;
 
-pub use game_present_nes::render::{
-    bg_lookup, bg_pix_grid, clear_name_table, clear_name_tables, nt_offset, nt_offset_with,
-    load_gfx, render_frame, render_frame_bg, FrameBuffer, RenderView,
-};
 use super::{enemy_sprite, gfx, ppu, vram};
+pub use game_present_nes::render::{
+    bg_lookup, bg_pix_grid, clear_name_table, clear_name_tables, load_gfx, nt_offset, nt_offset_with, render_frame,
+    render_frame_bg, FrameBuffer, RenderView,
+};
 
 /// 名表区映射（NT 号→frame/render.rs nametable vec 偏移——垂直镜像 NT2→0/NT3→1）。
 
@@ -73,7 +72,7 @@ mod tests {
         assert!(ev.iter().any(|e| *e == (0x0001, 1)));
         assert!(ev.iter().any(|e| *e == (0x0001, 2)));
         assert_eq!(ctrl, 0x91); // INCR_DOWN 清
-        // EndGame(0x1D)⇒NT2（镜像→NT0 区——再次清）
+                                // EndGame(0x1D)⇒NT2（镜像→NT0 区——再次清）
         let mut rs = RenderState::default();
         let (ev, _) = clear_name_tables(&mut rs, 1, 0x1D, 0);
         assert!(ev.iter().any(|e| *e == (0x0001, 3)));
@@ -100,7 +99,6 @@ mod tests {
 
 /// NES 64 色调色板（RGB 三元组烘焙——白名单面参照 spec §3）。
 pub use game_data::render::render_data::NES_PALETTE;
-
 
 /// 全帧渲染（BG+精灵——S6-10 视觉腿完整面）。
 /// oam=$0200-$02FF 影子（64×[y,tile,attr,x]）；sprite_palette=16B（$3F10-$3F1F 面，
@@ -180,7 +178,7 @@ mod sprite_tests {
         let (mut rs, mut bg, spr, mut oam) = setup();
         bg[1] = 0x30; // BG pix=1 ⇒ $30（白）——非背景色
         rs.nametable[0] = 2; // tile2 @ (0,0)
-        // 属性字节显式归组 0（CIRAM 初值 $FF=组 3——不设则取不到 bg[1]）
+                             // 属性字节显式归组 0（CIRAM 初值 $FF=组 3——不设则取不到 bg[1]）
         rs.nametable[0x3C0] = 0x00;
         rs.chr[32..40].copy_from_slice(&[0xFF; 8]); // tile2 全 1（BG 非背景）
         oam[0..4].copy_from_slice(&[0xFF, 1, 0x20, 0]); // Y=0xFF⇒顶=0（mod 环绕）attr=bit5
@@ -263,7 +261,7 @@ mod tests_ppumask_gate {
         let bg = [0x0Fu8; 16];
         let mut sp = [0x0Fu8; 16];
         sp[1] = 0x30; // 组 0 色 1（pix=1 用色）
-        // 精灵关
+                      // 精灵关
         rs.ppumask = 0x08;
         let fb = render_frame(&rs, &bg, &sp, &oam);
         assert_eq!([fb[0], fb[1], fb[2]], NES_PALETTE[0x0F], "bit4=0 时精灵不可见");
@@ -275,16 +273,36 @@ mod tests_ppumask_gate {
 }
 
 impl game_present_nes::render::RenderView for RenderState {
-    fn scroll_x(&self) -> u8 { self.scroll_x }
-    fn scroll_y(&self) -> u8 { self.scroll_y }
-    fn ppuctrl(&self) -> u8 { self.ppuctrl }
-    fn ppumask(&self) -> u8 { self.ppumask }
-    fn mirror(&self) -> bool { self.mirror }
-    fn nametable(&self) -> &[u8] { &self.nametable }
-    fn nametable_mut(&mut self) -> &mut [u8] { &mut self.nametable }
-    fn chr(&self) -> &[u8] { &self.chr }
-    fn chr_mut(&mut self) -> &mut [u8] { &mut self.chr }
-    fn clear_boot_state(&mut self) { game_present_nes::ppu::clear_boot_render_state(&mut self.nametable, &mut self.chr) }
+    fn scroll_x(&self) -> u8 {
+        self.scroll_x
+    }
+    fn scroll_y(&self) -> u8 {
+        self.scroll_y
+    }
+    fn ppuctrl(&self) -> u8 {
+        self.ppuctrl
+    }
+    fn ppumask(&self) -> u8 {
+        self.ppumask
+    }
+    fn mirror(&self) -> bool {
+        self.mirror
+    }
+    fn nametable(&self) -> &[u8] {
+        &self.nametable
+    }
+    fn nametable_mut(&mut self) -> &mut [u8] {
+        &mut self.nametable
+    }
+    fn chr(&self) -> &[u8] {
+        &self.chr
+    }
+    fn chr_mut(&mut self) -> &mut [u8] {
+        &mut self.chr
+    }
+    fn clear_boot_state(&mut self) {
+        game_present_nes::ppu::clear_boot_render_state(&mut self.nametable, &mut self.chr)
+    }
 }
 
 #[cfg(test)]
@@ -294,7 +312,10 @@ mod tests_batch2_frame_sha {
 
     fn fnv(bs: &[u8]) -> u64 {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
-        for b in bs { h ^= *b as u64; h = h.wrapping_mul(0x100_0000_01b3); }
+        for b in bs {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100_0000_01b3);
+        }
         h
     }
 
@@ -302,11 +323,23 @@ mod tests_batch2_frame_sha {
     fn render_frame_bg_frame_sha_is_stable() {
         let mut rs = RenderState::default();
         let mut x = 0x1234_5678u32;
-        for i in 0..0x800usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.nametable[i] = (x >> 24) as u8; }
-        for i in 0..0x2000usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.chr[i] = (x >> 24) as u8; }
-        rs.ppuctrl = 0x90; rs.ppumask = 0x1E; rs.scroll_x = 3; rs.scroll_y = 5; rs.mirror = true;
+        for i in 0..0x800usize {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            rs.nametable[i] = (x >> 24) as u8;
+        }
+        for i in 0..0x2000usize {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            rs.chr[i] = (x >> 24) as u8;
+        }
+        rs.ppuctrl = 0x90;
+        rs.ppumask = 0x1E;
+        rs.scroll_x = 3;
+        rs.scroll_y = 5;
+        rs.mirror = true;
         let mut pal = [0u8; 16];
-        for i in 0..16 { pal[i] = i as u8; }
+        for i in 0..16 {
+            pal[i] = i as u8;
+        }
         let fb = render_frame_bg(&rs, &pal);
         assert_eq!(fnv(&fb), 0xa3a0c073f0aebcc2, "#494 帧输出 sha 必须与迁移前相同");
     }
@@ -321,7 +354,7 @@ mod s69_tests {
     fn render_bg_deterministic() {
         let mut rs = RenderState::default();
         rs.nametable[0] = 1; // tile 1 @ (0,0)
-        rs.chr[16] = 0x80;   // tile 1 第 0 行 lo 位面（bit7=左像素）
+        rs.chr[16] = 0x80; // tile 1 第 0 行 lo 位面（bit7=左像素）
         let pal = [0x0F; 16];
         let a = render_frame_bg(&rs, &pal);
         let b = render_frame_bg(&rs, &pal);
@@ -365,17 +398,18 @@ mod tests_extract_frame {
         // 填充游戏写径（使用 fill_render_state）
         fill_render_state(&mut rs, 0);
         // 设置调色板
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
-        
+        let bg_palette = [
+            0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
+
         // 渲染帧
         let fb = render_frame_bg(&rs, &bg_palette);
-        
+
         // 保存渲染帧（PPM 格式）
         let mut ppm = format!("P6\n{} {}\n255\n", 256, 240);
         ppm.push_str(&String::from_utf8_lossy(&fb));
         std::fs::write("/tmp/render_frame.ppm", ppm).unwrap();
-        
+
         println!("渲染帧已保存到 /tmp/render_frame.ppm");
         assert_eq!(fb.len(), 256 * 240 * 3, "渲染帧大小正确");
     }
@@ -405,7 +439,11 @@ mod tests_render_frame_bg {
         let attr = nt[0x3C0 + ay * 8 + ax];
         let q = ((tile_y & 2) >> 0) | ((tile_x & 2) >> 1); // 象限位（r16 修：低位 x、高位 y）
         let group = (attr >> (q * 2)) & 0x03;
-        let pal = if pix == 0 { bg[0] } else { bg[(group as usize) * 4 + pix as usize] };
+        let pal = if pix == 0 {
+            bg[0]
+        } else {
+            bg[(group as usize) * 4 + pix as usize]
+        };
         NES_PALETTE[(pal & 0x3F) as usize]
     }
 
@@ -416,7 +454,7 @@ mod tests_render_frame_bg {
             for pal in 0u8..64u8 {
                 let mut rs = RenderState::default();
                 rs.nametable[0] = 1; // tile 1 @ (0,0)
-                // 双位面构造 pix（位7）
+                                     // 双位面构造 pix（位7）
                 rs.chr[16] = (pix_pat & 1) << 7;
                 rs.chr[24] = ((pix_pat >> 1) & 1) << 7;
                 let bg = [pal; 16];
@@ -434,8 +472,9 @@ mod tests_render_frame_bg {
             for group in 0u8..4 {
                 let mut rs = RenderState::default();
                 rs.nametable[0] = 1;
-                rs.chr[16] = 0x80; rs.chr[24] = 0x80; // pix=3
-                // 象限 q_sel 填 group（tile(0,0) 在象限 0；tile(2,0) 象限 1；(0,2) 象限 2；(2,2) 象限 3）
+                rs.chr[16] = 0x80;
+                rs.chr[24] = 0x80; // pix=3
+                                   // 象限 q_sel 填 group（tile(0,0) 在象限 0；tile(2,0) 象限 1；(0,2) 象限 2；(2,2) 象限 3）
                 let (tx, ty) = (if q_sel & 1 != 0 { 2 } else { 0 }, if q_sel & 2 != 0 { 2 } else { 0 });
                 rs.nametable[ty * 32 + tx] = 1;
                 let attr_i = 0x3C0 + (ty / 4) * 8 + (tx / 4);
@@ -466,40 +505,40 @@ mod tests_render_frame_bg {
     }
 }
 
-    // 从游戏数据填充 CHR
+// 从游戏数据填充 CHR
 
 #[cfg(test)]
-    /// 【r16 钉死】属性表象限位序=标准（低位=x、高位=y：q0 左上/q1 右上/q2 左下/q3 右下）。
-    /// 非对称 attr=0b11_10_01_00 四象限各映组 0/1/2/3——位序互换曾致 (0,2) 块错取组 3
-    /// （boot-title 文本行 58px 残差根因）。
-    #[test]
-    fn attr_quadrant_bit_order_standard() {
-        let mut rs = RenderState::default();
-        rs.nametable[0] = 1;     // tile(0,0) 左上
-        rs.nametable[2] = 1;     // tile(2,0) 右上
-        rs.nametable[2 * 32] = 1; // tile(0,2) 左下
-        rs.nametable[2 * 32 + 2] = 1; // tile(2,2) 右下
-        rs.nametable[0x3C0] = 0b11_10_01_00; // q0=0 q1=1 q2=2 q3=3
-        for i in 16..24usize {
-            rs.chr[i] = 0xFF; // tile1 低平面（pix=1）
-        }
-        let mut pal = [0u8; 16];
-        pal[1] = 0x01; // 组0色1
-        pal[5] = 0x02; // 组1色1
-        pal[9] = 0x03; // 组2色1
-        pal[13] = 0x04; // 组3色1
-        let fb = render_frame_bg(&rs, &pal);
-        let idx = |x: usize, y: usize| (y * 256 + x) * 3;
-        let expect = |x: usize, y: usize, pal_i: u8| {
-            let rgb = NES_PALETTE[(pal_i & 0x3F) as usize];
-            let o = idx(x, y);
-            assert_eq!([fb[o], fb[o + 1], fb[o + 2]], rgb, "像素({x},{y}) 组映射");
-        };
-        expect(0, 0, 0x01);   // 左上象限→组0
-        expect(16, 0, 0x02);  // 右上象限→组1
-        expect(0, 16, 0x03);  // 左下象限→组2（位序修复锚点）
-        expect(16, 16, 0x04); // 右下象限→组3
+/// 【r16 钉死】属性表象限位序=标准（低位=x、高位=y：q0 左上/q1 右上/q2 左下/q3 右下）。
+/// 非对称 attr=0b11_10_01_00 四象限各映组 0/1/2/3——位序互换曾致 (0,2) 块错取组 3
+/// （boot-title 文本行 58px 残差根因）。
+#[test]
+fn attr_quadrant_bit_order_standard() {
+    let mut rs = RenderState::default();
+    rs.nametable[0] = 1; // tile(0,0) 左上
+    rs.nametable[2] = 1; // tile(2,0) 右上
+    rs.nametable[2 * 32] = 1; // tile(0,2) 左下
+    rs.nametable[2 * 32 + 2] = 1; // tile(2,2) 右下
+    rs.nametable[0x3C0] = 0b11_10_01_00; // q0=0 q1=1 q2=2 q3=3
+    for i in 16..24usize {
+        rs.chr[i] = 0xFF; // tile1 低平面（pix=1）
     }
+    let mut pal = [0u8; 16];
+    pal[1] = 0x01; // 组0色1
+    pal[5] = 0x02; // 组1色1
+    pal[9] = 0x03; // 组2色1
+    pal[13] = 0x04; // 组3色1
+    let fb = render_frame_bg(&rs, &pal);
+    let idx = |x: usize, y: usize| (y * 256 + x) * 3;
+    let expect = |x: usize, y: usize, pal_i: u8| {
+        let rgb = NES_PALETTE[(pal_i & 0x3F) as usize];
+        let o = idx(x, y);
+        assert_eq!([fb[o], fb[o + 1], fb[o + 2]], rgb, "像素({x},{y}) 组映射");
+    };
+    expect(0, 0, 0x01); // 左上象限→组0
+    expect(16, 0, 0x02); // 右上象限→组1
+    expect(0, 16, 0x03); // 左下象限→组2（位序修复锚点）
+    expect(16, 16, 0x04); // 右下象限→组3
+}
 
 mod tests_title_screen {
     use super::*;
@@ -512,15 +551,16 @@ mod tests_title_screen {
         // 填充游戏写径（标题画面）
         fill_render_state(&mut rs, 0);
         // 设置调色板（标题画面）
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
-        
+        let bg_palette = [
+            0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
+
         // 渲染标题画面
         let fb = render_frame_bg(&rs, &bg_palette);
-        
+
         // 验证标题画面（行为等价）
         assert_eq!(fb.len(), 256 * 240 * 3, "标题画面大小正确");
-        
+
         // 验证标题画面非黑屏（行为等价）
         let non_zero = fb.iter().filter(|&&x| x != 0).count();
         assert!(non_zero > 0, "标题画面非黑屏");
@@ -533,7 +573,7 @@ mod tests_title_screen {
         fill_render_state(&mut rs, 0);
         let bg_palette = [0x0F; 16];
         let fb = render_frame_bg(&rs, &bg_palette);
-        
+
         // 边界：首像素
         assert_eq!(fb.len(), 256 * 240 * 3, "首像素边界");
     }
@@ -545,29 +585,60 @@ mod tests_title_screen {
         // 空态输入（异常路径）
         let bg_palette = [0x0F; 16];
         let fb = render_frame_bg(&rs, &bg_palette);
-        
+
         // 异常路径：空态⇒背景色帧
         assert_eq!(fb.len(), 256 * 240 * 3, "空态帧大小正确");
     }
 }
 
-
 #[cfg(test)]
 mod tests_batch3_frame_sha {
     use super::*;
     use crate::state::RenderState;
-    fn fnv(bs: &[u8]) -> u64 { let mut h = 0xcbf2_9ce4_8422_2325u64; for b in bs { h ^= *b as u64; h = h.wrapping_mul(0x100_0000_01b3); } h }
+    fn fnv(bs: &[u8]) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for b in bs {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100_0000_01b3);
+        }
+        h
+    }
     #[test]
     fn render_frame_full_sha_is_stable() {
         let mut rs = RenderState::default();
         let mut x = 0x0BADF00Du32;
-        for i in 0..0x800usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.nametable[i] = (x >> 24) as u8; }
-        for i in 0..0x2000usize { x = x.wrapping_mul(1664525).wrapping_add(1013904223); rs.chr[i] = (x >> 24) as u8; }
-        rs.ppuctrl = 0xB0; rs.ppumask = 0x1E; rs.scroll_x = 5; rs.scroll_y = 7; rs.mirror = false;
-        let mut bg = [0u8; 16]; for i in 0..16 { bg[i] = i as u8; }
-        let mut spr = [0u8; 16]; for i in 0..16 { spr[i] = (0x10 + i) as u8; }
+        for i in 0..0x800usize {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            rs.nametable[i] = (x >> 24) as u8;
+        }
+        for i in 0..0x2000usize {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            rs.chr[i] = (x >> 24) as u8;
+        }
+        rs.ppuctrl = 0xB0;
+        rs.ppumask = 0x1E;
+        rs.scroll_x = 5;
+        rs.scroll_y = 7;
+        rs.mirror = false;
+        let mut bg = [0u8; 16];
+        for i in 0..16 {
+            bg[i] = i as u8;
+        }
+        let mut spr = [0u8; 16];
+        for i in 0..16 {
+            spr[i] = (0x10 + i) as u8;
+        }
         let mut oam = vec![0u8; 256];
-        for s in 0..64usize { oam[s*4]=(s*3) as u8; oam[s*4+1]=(s*2+1) as u8; oam[s*4+2]=(s&3) as u8; oam[s*4+3]=(s*5) as u8; }
-        assert_eq!(fnv(&render_frame(&rs, &bg, &spr, &oam)), 0xb49b8ef0c815ed45, "#495 full-frame sha 必须与迁移前相同");
+        for s in 0..64usize {
+            oam[s * 4] = (s * 3) as u8;
+            oam[s * 4 + 1] = (s * 2 + 1) as u8;
+            oam[s * 4 + 2] = (s & 3) as u8;
+            oam[s * 4 + 3] = (s * 5) as u8;
+        }
+        assert_eq!(
+            fnv(&render_frame(&rs, &bg, &spr, &oam)),
+            0xb49b8ef0c815ed45,
+            "#495 full-frame sha 必须与迁移前相同"
+        );
     }
 }

@@ -26,7 +26,6 @@ pub fn nt_offset_with(nt_plus1: u8, mirror: bool) -> usize {
     }
 }
 
-
 /// 帧缓冲：256×240×RGB（与旧路径同型）。
 pub type FrameBuffer = Vec<u8>;
 
@@ -70,8 +69,12 @@ pub trait RenderView {
 
 /// ClearNameTable（$C175）：单名表填充环（名表+属性整块 $400B←fill）+
 /// RAM 面（$00←fill/$01←NT+1/$FF&=~$04——PPUCTRL INCR_DOWN 清）。
-pub fn clear_name_table<V: RenderView + ?Sized>(rs: &mut V, nt_plus1: u8, fill: u8, ppuctrl: u8)
-    -> (Vec<(u16, u8)>, u8) {
+pub fn clear_name_table<V: RenderView + ?Sized>(
+    rs: &mut V,
+    nt_plus1: u8,
+    fill: u8,
+    ppuctrl: u8,
+) -> (Vec<(u16, u8)>, u8) {
     let off = nt_offset_with(nt_plus1, rs.mirror());
     for b in rs.nametable_mut()[off..off + 0x400].iter_mut() {
         *b = fill;
@@ -82,8 +85,12 @@ pub fn clear_name_table<V: RenderView + ?Sized>(rs: &mut V, nt_plus1: u8, fill: 
 
 /// ClearNameTables（$C158）：NT0 恒清+模式分路（Play⇒NT1；EndGame(0x1D)⇒NT2 否则 NT1）。
 /// 返回 (RAM 写事件, 新 PPUCTRL)。
-pub fn clear_name_tables<V: RenderView + ?Sized>(rs: &mut V, game_mode: u8, title_routine: u8, ppuctrl: u8)
-    -> (Vec<(u16, u8)>, u8) {
+pub fn clear_name_tables<V: RenderView + ?Sized>(
+    rs: &mut V,
+    game_mode: u8,
+    title_routine: u8,
+    ppuctrl: u8,
+) -> (Vec<(u16, u8)>, u8) {
     let (mut events, ctrl) = clear_name_table(rs, 1, 0xFF, ppuctrl);
     let nt2 = game_mode != 0 && title_routine == 0x1D;
     let nt_plus1 = if nt2 { 3 } else { 2 };
@@ -178,14 +185,20 @@ pub fn render_frame_bg<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16]) ->
             };
             let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
             let o = (y * 256 + x) * 3;
-            fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
+            fb[o] = rgb[0];
+            fb[o + 1] = rgb[1];
+            fb[o + 2] = rgb[2];
         }
     }
     fb
 }
 
-pub fn render_frame<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16], sprite_palette: &[u8; 16],
-                    oam: &[u8]) -> FrameBuffer {
+pub fn render_frame<V: RenderView + ?Sized>(
+    rs: &V,
+    bg_palette: &[u8; 16],
+    sprite_palette: &[u8; 16],
+    oam: &[u8],
+) -> FrameBuffer {
     let mut fb = render_frame_bg(rs, bg_palette);
     // 【PPUMASK 门控】bit4=精灵可见（asm `PPUMASK_OBJ_ON`）；关时 BG 面即终稿。
     if rs.ppumask() & 0x10 == 0 {
@@ -217,8 +230,12 @@ pub fn render_frame<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16], sprit
                 }
                 let mut fx = x - sx;
                 let mut fy = (y + 256 - sy) % 256;
-                if attr & 0x40 != 0 { fx = 7 - fx; } // 水平翻转
-                if attr & 0x80 != 0 { fy = 7 - fy; } // 垂直翻转
+                if attr & 0x40 != 0 {
+                    fx = 7 - fx;
+                } // 水平翻转
+                if attr & 0x80 != 0 {
+                    fy = 7 - fy;
+                } // 垂直翻转
                 let lo = rs.chr().get(pat_base + tile * 16 + fy).copied().unwrap_or(0);
                 let hi = rs.chr().get(pat_base + tile * 16 + fy + 8).copied().unwrap_or(0);
                 let bit = 7 - fx;
@@ -233,7 +250,9 @@ pub fn render_frame<V: RenderView + ?Sized>(rs: &V, bg_palette: &[u8; 16], sprit
                 let group = (attr & 0x03) as usize;
                 let pal_index = sprite_palette[group * 4 + pix as usize];
                 let rgb = NES_PALETTE[(pal_index & 0x3F) as usize];
-                fb[o] = rgb[0]; fb[o + 1] = rgb[1]; fb[o + 2] = rgb[2];
+                fb[o] = rgb[0];
+                fb[o + 1] = rgb[1];
+                fb[o + 2] = rgb[2];
                 break; // OAM 序首非透明胜（低索引高优先）
             }
         }

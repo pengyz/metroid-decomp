@@ -81,17 +81,8 @@ impl LagPhase {
     /// `body_cycles` 是主循环体成本总量（`base_body + Σ world_work + 流送列`），由接线方按
     /// 现有 `enemy_frame_cost` 等作为初值算出；`queued_bytes` 是本帧 body 期间**新排入**的
     /// 待写字节数（不是队列总量——上一帧遗留的量已经通过 `self.pending_bytes` 参与本帧 NMI）。
-    pub fn decide(
-        &mut self,
-        cfg: &LagPhaseConfig,
-        body_cycles: u32,
-        queued_bytes: u16,
-    ) -> LagDecision {
-        let header = if self.pending_bytes > 0 {
-            cfg.pending_header
-        } else {
-            0
-        };
+    pub fn decide(&mut self, cfg: &LagPhaseConfig, body_cycles: u32, queued_bytes: u16) -> LagDecision {
+        let header = if self.pending_bytes > 0 { cfg.pending_header } else { 0 };
         let nmi_cycles = cfg
             .nmi_fixed
             .saturating_add(header)
@@ -172,7 +163,10 @@ mod tests {
         let cfg = flat_cfg(29780);
         let mut phase = LagPhase::new(&cfg);
         let d = phase.decide(&cfg, 29780, 0);
-        assert_eq!(d.dropped, 1, "total==FRAME_CYCLES 时 dropped=total/frame=1（规格 §3.2 整数商）");
+        assert_eq!(
+            d.dropped, 1,
+            "total==FRAME_CYCLES 时 dropped=total/frame=1（规格 §3.2 整数商）"
+        );
         assert_eq!(phase.phase_credit, 0, "整倍时余数为 0");
     }
 

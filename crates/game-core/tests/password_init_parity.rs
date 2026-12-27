@@ -8,14 +8,14 @@
 mod common;
 use common::password_init::VECTORS;
 
-use game_core::title::bridge::main_title_routine;
 use game_core::frame::Manager;
 use game_core::ram_map::{
-    BANK_SWITCH_PENDING, IN_AREA, KRAID_STATUE_STATUS, MAIN_ROUTINE, MAX_MISSILES,
-    MISSILE_COUNT, NAR_PASSWORD, NUMBER_OF_UNIQUE_ITEMS, PASSWORD_BYTE, PASSWORD_CHAR,
-    RIDLEY_STATUE_STATUS, SAMUS_AGE, SAMUS_X, SAMUS_Y, TITLE_ROUTINE, UNIQUE_ITEM_HISTORY,
+    BANK_SWITCH_PENDING, IN_AREA, KRAID_STATUE_STATUS, MAIN_ROUTINE, MAX_MISSILES, MISSILE_COUNT, NAR_PASSWORD,
+    NUMBER_OF_UNIQUE_ITEMS, PASSWORD_BYTE, PASSWORD_CHAR, RIDLEY_STATUE_STATUS, SAMUS_AGE, SAMUS_X, SAMUS_Y,
+    TITLE_ROUTINE, UNIQUE_ITEM_HISTORY,
 };
-use game_core::ram_map::{ENERGY_TANK_COUNT, JUST_IN_BAILEY, SAMUS_GEAR, JOY1_CHANGE};
+use game_core::ram_map::{ENERGY_TANK_COUNT, JOY1_CHANGE, JUST_IN_BAILEY, SAMUS_GEAR};
+use game_core::title::bridge::main_title_routine;
 
 /// 单组对拍：chars 写入 PasswordChar 面 → 0x1A+START 提交 → 出生态逐字段全等。
 fn run_one(chars: &[u8; 24]) -> Manager {

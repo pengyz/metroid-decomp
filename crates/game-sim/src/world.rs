@@ -3,9 +3,7 @@
 //! 现阶段只承载起始区域/房间与默认视口/门/电梯/HUD 语义；房间载入、滚屏、
 //! 门/电梯状态机在后续 Task 中逐步填充，S1 行为保持不变。
 
-use game_domain::{
-    AreaId, DoorState, ElevatorDestination, ElevatorState, Hud, RoomKey, ScrollDirection, Viewport,
-};
+use game_domain::{AreaId, DoorState, ElevatorDestination, ElevatorState, Hud, RoomKey, ScrollDirection, Viewport};
 
 use crate::content::{START_AREA, START_ROOM};
 use crate::scroll::ScrollRuntime;
@@ -125,10 +123,7 @@ mod tests {
 
     #[test]
     fn start_world_state_uses_start_room_and_area_start_viewport() {
-        assert!(
-            game_data::assets::ensure_ready(),
-            "测试前置失败：内容资源包未就绪"
-        );
+        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
         let world = WorldState::new();
         let area = AreaId::from_raw(START_AREA);
         assert_eq!(world.area, area);

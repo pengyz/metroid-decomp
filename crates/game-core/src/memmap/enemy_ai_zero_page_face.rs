@@ -42,16 +42,56 @@ pub const SYMBOLS: [(u16, &str, &str, &str); FACE_LEN] = [
     (0x007A, "SpareMem7A", "EndMsgWrite", "constants_ram.asm:643,676"),
     (0x007B, "SpareMem7B", "IsCredits", "constants_ram.asm:645,677"),
     (0x007C, "SpareMem7B+1", "SpriteByteCounter", "constants_ram.asm:645,678"),
-    (0x007D, "OnFrozenEnemy", "SpritePointerIndex", "constants_ram.asm:647,679"),
-    (0x007E, "KraidLintCounter", "SpriteAttribByte", "constants_ram.asm:649,680"),
+    (
+        0x007D,
+        "OnFrozenEnemy",
+        "SpritePointerIndex",
+        "constants_ram.asm:647,679",
+    ),
+    (
+        0x007E,
+        "KraidLintCounter",
+        "SpriteAttribByte",
+        "constants_ram.asm:649,680",
+    ),
     (0x007F, "KraidNailCounter", "ColorCntIndex", "constants_ram.asm:650,681"),
-    (0x0080, "RidleyFireballCounter", "CreditPageNumber", "constants_ram.asm:651,682"),
-    (0x0081, "EnemyMovementPtr", "HideShowEndMsg", "constants_ram.asm:653,683"),
-    (0x0082, "EnemyMovementPtr+1", "ClrChangeCounter", "constants_ram.asm:653,684"),
-    (0x0083, "SpawnEnProjectile_AnimIndex", "WaveSpritePointer", "constants_ram.asm:658,685"),
-    (0x0084, "SpawnEnProjectile_AnimIndex+1", "WaveSpriteCounter", "constants_ram.asm:658,686"),
+    (
+        0x0080,
+        "RidleyFireballCounter",
+        "CreditPageNumber",
+        "constants_ram.asm:651,682",
+    ),
+    (
+        0x0081,
+        "EnemyMovementPtr",
+        "HideShowEndMsg",
+        "constants_ram.asm:653,683",
+    ),
+    (
+        0x0082,
+        "EnemyMovementPtr+1",
+        "ClrChangeCounter",
+        "constants_ram.asm:653,684",
+    ),
+    (
+        0x0083,
+        "SpawnEnProjectile_AnimIndex",
+        "WaveSpritePointer",
+        "constants_ram.asm:658,685",
+    ),
+    (
+        0x0084,
+        "SpawnEnProjectile_AnimIndex+1",
+        "WaveSpriteCounter",
+        "constants_ram.asm:658,686",
+    ),
     (0x0085, "SpawnEnProjectile_AnimTableIndex", "", "constants_ram.asm:660"),
-    (0x0086, "EnemyFlipAfterDisplacementAnimIndex+1", "", "constants_ram.asm:661"),
+    (
+        0x0086,
+        "EnemyFlipAfterDisplacementAnimIndex+1",
+        "",
+        "constants_ram.asm:661",
+    ),
     (0x0087, "SpawnEnProjectile_ExpectedStatus", "", "constants_ram.asm:663"),
     (0x0088, "SpawnEnProjectile_EnData0A", "", "constants_ram.asm:665"),
     (0x0089, "SpareMem89", "", "constants_ram.asm:667"),
@@ -195,8 +235,7 @@ impl NesMapped for EnemyAiZeroPageFace {
     const DISCRIMINATOR: Option<u16> = None;
 
     /// 整段连续 23 B 登记为 `Owner`：段内每字节都有 asm 具名（含 `spare_*` 与 union 右值）。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
 
     fn project(&self, out: &mut NesImage) {
         let ram_len = out.ram.len();
@@ -248,10 +287,7 @@ mod tests {
     /// `refs/` 是 submodule，缺失时显式跳过（不静默通过：打印 SKIP 原因）。
     #[test]
     fn symbols_evidence_lines_name_their_symbol() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../refs/m1disasm/SRC/constants_ram.asm"
-        );
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../refs/m1disasm/SRC/constants_ram.asm");
         let asm = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
@@ -278,14 +314,18 @@ mod tests {
             assert!(
                 line(nums[0]).contains(&base(ai_name)),
                 "${addr:04X} 证据行 {} 不含敌 AI 名 {}：{:?}（行号可能偏移）",
-                nums[0], ai_name, line(nums[0])
+                nums[0],
+                ai_name,
+                line(nums[0])
             );
             if !end_name.is_empty() {
                 let n = *nums.get(1).unwrap_or(&nums[0]);
                 assert!(
                     line(n).contains(&base(end_name)),
                     "${addr:04X} 证据行 {} 不含结局面名 {}：{:?}（行号可能偏移）",
-                    n, end_name, line(n)
+                    n,
+                    end_name,
+                    line(n)
                 );
             }
         }
@@ -303,7 +343,10 @@ mod tests {
         // 两字节字段按小端拼装。
         assert_eq!(face.spare_7b, u16::from_le_bytes([bytes[1], bytes[2]]));
         assert_eq!(face.on_frozen_enemy, bytes[3]);
-        assert_eq!(face.spawn_en_projectile_anim_index, u16::from_le_bytes([bytes[9], bytes[10]]));
+        assert_eq!(
+            face.spawn_en_projectile_anim_index,
+            u16::from_le_bytes([bytes[9], bytes[10]])
+        );
     }
 
     /// `get_byte`/`set_byte` 与面域边界。

@@ -82,8 +82,7 @@ pub fn project_hud(hud: &Hud) -> HudDisplay {
 /// 用显式给出的显示条描述表投影 HUD（便于纯语义单测）。
 #[must_use]
 pub fn project_hud_with_table(hud: &Hud, table: &[u8]) -> HudDisplay {
-    let mut sprites: Vec<HudSprite> =
-        Vec::with_capacity(DISPLAY_BAR_SPRITES + usize::from(hud.energy_tanks));
+    let mut sprites: Vec<HudSprite> = Vec::with_capacity(DISPLAY_BAR_SPRITES + usize::from(hud.energy_tanks));
     for slot in 0..DISPLAY_BAR_SPRITES {
         let base = slot * 4;
         let raw_y = table.get(base).copied().unwrap_or(0);
@@ -160,8 +159,8 @@ mod tests {
 
     /// 显示条 40 字节描述表（旧 HUD 测试的同一份数据；与资产包内表值一致）。
     const DISPLAY_TABLE: [u8; 40] = [
-        33, 160, 1, 48, 33, 160, 1, 56, 43, 255, 1, 40, 43, 255, 1, 48, 43, 255, 1, 56, 43, 94, 0,
-        24, 43, 95, 0, 32, 33, 118, 1, 24, 33, 127, 1, 32, 33, 58, 0, 40,
+        33, 160, 1, 48, 33, 160, 1, 56, 43, 255, 1, 40, 43, 255, 1, 48, 43, 255, 1, 56, 43, 94, 0, 24, 43, 95, 0, 32,
+        33, 118, 1, 24, 33, 127, 1, 32, 33, 58, 0, 40,
     ];
 
     fn base_hud() -> Hud {
@@ -269,10 +268,7 @@ mod tests {
         hud.energy_tanks = 3;
         let display = project_hud_with_table(&hud, &DISPLAY_TABLE);
         let tanks = &display.sprites[10..13];
-        assert_eq!(
-            [tanks[0].tile, tanks[1].tile, tanks[2].tile],
-            [110, 110, 110]
-        );
+        assert_eq!([tanks[0].tile, tanks[1].tile, tanks[2].tile], [110, 110, 110]);
     }
 
     #[test]

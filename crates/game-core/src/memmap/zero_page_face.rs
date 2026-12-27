@@ -322,8 +322,7 @@ impl NesMapped for ZeroPageFace {
 
     /// 整段一次性认领为 `Owner`（与 `object_slot_face.rs` 的逐槽细分不同：
     /// 零页是同一张派遣表，不需要再切）。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(BASE, FACE_LEN), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(BASE, FACE_LEN), SpanKey::Owner)];
 
     fn project(&self, out: &mut NesImage) {
         self.encode(&mut out.ram[BASE as usize & 0x7FF..(BASE as usize & 0x7FF) + FACE_LEN as usize]);

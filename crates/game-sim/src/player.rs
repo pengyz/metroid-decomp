@@ -10,8 +10,7 @@
 //! `PlaceBombRequest`）返回，由 `Sim` 交给武器系统。
 
 use game_domain::{
-    AbilitySet, Buttons, DamageSource, Facing, Health, InputIntent, PlayerAction, Position,
-    RoomLayout, ScrollDirection,
+    AbilitySet, Buttons, DamageSource, Facing, Health, InputIntent, PlayerAction, Position, RoomLayout, ScrollDirection,
 };
 
 use crate::elevator::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
@@ -335,13 +334,8 @@ impl Player {
         Self {
             action: PlayerAction::Standing,
             facing: Facing::Right,
-            position: Position {
-                x: START_X,
-                y: START_Y,
-            },
-            health: Health {
-                energy: START_ENERGY,
-            },
+            position: Position { x: START_X, y: START_Y },
+            health: Health { energy: START_ENERGY },
             abilities: AbilitySet::empty(),
             energy_tank_count: 0,
             missiles: 0,
@@ -577,8 +571,8 @@ impl Player {
         if self.action != PlayerAction::Running || !self.abilities.has(AbilitySet::SCREW_ATTACK) {
             return false;
         }
-        let in_screw_anim = self.anim_reset == ANIM_SALTO
-            || (self.anim_reset == ANIM_JUMP && self.velocity_y.is_negative());
+        let in_screw_anim =
+            self.anim_reset == ANIM_SALTO || (self.anim_reset == ANIM_JUMP && self.velocity_y.is_negative());
         in_screw_anim && self.anim_reset < self.anim_index
     }
 
@@ -687,13 +681,7 @@ impl Player {
     ///   横滚房不翻页（同页 row 0/1）。
     /// - 竖滚房未写行（row 30/31，FCEUX 填充 0xFF）恒可通行。
     /// - 横滚房 x 边界穿越（`wrapped`）时基页取另一名表页（ToggleSamusHi）。
-    fn check_move_horizontal_door(
-        &mut self,
-        x: u8,
-        dist: u8,
-        wrapped: bool,
-        room: RoomCollision<'_>,
-    ) -> bool {
+    fn check_move_horizontal_door(&mut self, x: u8, dist: u8, wrapped: bool, room: RoomCollision<'_>) -> bool {
         let horizontal = matches!(
             self.scroll.viewport.direction,
             ScrollDirection::Left | ScrollDirection::Right
@@ -793,11 +781,7 @@ impl Player {
     /// 回落为 `(999 + 1000×tank_count)` 对应的满血值。
     pub fn add_health_bcd(&mut self, amount_bcd: u16) {
         let health_bcd = energy_to_bcd(self.health.energy);
-        let (low, carry) = bcd_add(
-            (health_bcd & 255) as u8,
-            (amount_bcd & 255) as u8,
-            false,
-        );
+        let (low, carry) = bcd_add((health_bcd & 255) as u8, (amount_bcd & 255) as u8, false);
         let (high, _) = bcd_add((health_bcd >> 8) as u8, (amount_bcd >> 8) as u8, carry);
         let max_high = (self.energy_tank_count << 4) | 15;
         let (high, low) = if max_high >= high {
@@ -948,13 +932,8 @@ impl Player {
     /// NES 目标页 = `GetNameTableAtScrollDir 07:EB85` = `(PPUCTRL_ZP ^ ScrollDir) & 1`；
     /// 竖滚时该页等于活动页，`finish_room_load` 随后用 `install_loaded_neighbor`
     /// 交换两页内容，等价于 `layout=new, other_layout=Some(old), active_page=target_page`。
-    fn room_after_vertical_scroll<'a>(
-        &self,
-        room: RoomCollision<'a>,
-        new_layout: &'a RoomLayout,
-    ) -> RoomCollision<'a> {
-        let target_page =
-            (self.scroll.runtime.display_page ^ self.scroll.viewport.direction.code()) & 1;
+    fn room_after_vertical_scroll<'a>(&self, room: RoomCollision<'a>, new_layout: &'a RoomLayout) -> RoomCollision<'a> {
+        let target_page = (self.scroll.runtime.display_page ^ self.scroll.viewport.direction.code()) & 1;
         if target_page == room.active_page || target_page == self.name_table_page() {
             RoomCollision {
                 layout: new_layout,
@@ -990,15 +969,10 @@ impl Player {
         match self.action {
             PlayerAction::Standing => self.tick_standing(intent, room, &mut out),
             PlayerAction::Running => self.tick_running(intent, room, &mut out),
-            PlayerAction::Jumping | PlayerAction::JumpingAimingUp => {
-                self.tick_jumping(intent, room, &mut out)
-            }
+            PlayerAction::Jumping | PlayerAction::JumpingAimingUp => self.tick_jumping(intent, room, &mut out),
             PlayerAction::Rolling => self.tick_rolling(intent, room, &mut out),
             PlayerAction::AimingUp => self.tick_aiming_up(intent, room, &mut out),
-            PlayerAction::EnteringDoor
-            | PlayerAction::Elevator
-            | PlayerAction::Dead
-            | PlayerAction::Exploding => {}
+            PlayerAction::EnteringDoor | PlayerAction::Elevator | PlayerAction::Dead | PlayerAction::Exploding => {}
         }
         self.apply_anim_frame_radii();
         out
@@ -1052,11 +1026,7 @@ impl Player {
                 // 旧 `FireSamusProjectile` / `FireSamusProjectileUpwards` 尾
                 // `SetSamusNextAnim(ObjAnim_SamusStandFire=9 / ObjAnim_SamusPntUpFire=38)`：
                 // `animIndex` 置开火帧动画、`animDelay=0`（随后 `SetSamusData(4)` 立即取帧）。
-                self.anim_index = if held.up {
-                    ANIM_POINT_UP_FIRE
-                } else {
-                    ANIM_STAND_FIRE
-                };
+                self.anim_index = if held.up { ANIM_POINT_UP_FIRE } else { ANIM_STAND_FIRE };
                 self.anim_delay = 0;
             }
             // 旧 `SamusStand` 在状态分派（SetSamusRun/Jump/Roll）前调用
@@ -1111,12 +1081,7 @@ impl Player {
         }
     }
 
-    fn tick_running_ground(
-        &mut self,
-        intent: &InputIntent,
-        room: RoomCollision<'_>,
-        out: &mut PlayerTick,
-    ) {
+    fn tick_running_ground(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         let change = &intent.changed;
         self.accel_x = match self.facing {
@@ -1184,11 +1149,7 @@ impl Player {
             self.advance_animation_sequence(3);
             return;
         }
-        let new_facing = if held.right {
-            Facing::Right
-        } else {
-            Facing::Left
-        };
+        let new_facing = if held.right { Facing::Right } else { Facing::Left };
         if new_facing != self.facing {
             self.facing = new_facing;
             self.set_run_pose();
@@ -1197,12 +1158,7 @@ impl Player {
         self.advance_animation_sequence(3);
     }
 
-    fn tick_running_air(
-        &mut self,
-        intent: &InputIntent,
-        room: RoomCollision<'_>,
-        out: &mut PlayerTick,
-    ) {
+    fn tick_running_air(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         // 空中径动画：下落/上升/变高跳截止，再 run→jump 动画切换（仅空中径）。
         if !self.velocity_y.is_negative() {
@@ -1285,10 +1241,7 @@ impl Player {
             self.action = PlayerAction::JumpingAimingUp;
             self.anim_reset = ANIM_JUMP_POINT_UP;
         }
-        if self.velocity_y.is_negative()
-            && self.jump_displacement >= VARIABLE_JUMP_THRESHOLD
-            && !held.jump
-        {
+        if self.velocity_y.is_negative() && self.jump_displacement >= VARIABLE_JUMP_THRESHOLD && !held.jump {
             self.clear_vertical();
         }
         // 空中水平控制：直接写速度整数部（不清小数部）。
@@ -1371,11 +1324,7 @@ impl Player {
             });
             // 旧 `SamusPntUp` 火分支：上指 `SetSamusNextAnim(ObjAnim_SamusPntUpFire=38)`，
             // 否则 `SetSamusNextAnim(ObjAnim_SamusStandFire=9)`（delay=0）。
-            self.anim_index = if held.up {
-                ANIM_POINT_UP_FIRE
-            } else {
-                ANIM_STAND_FIRE
-            };
+            self.anim_index = if held.up { ANIM_POINT_UP_FIRE } else { ANIM_STAND_FIRE };
             self.anim_delay = 0;
         }
         if jump {
@@ -1526,10 +1475,7 @@ impl Player {
             }
         }
         let (result_low_byte, borrow0) = bcd_sub(old_low_byte, amount_low_byte);
-        let (result_high_byte, borrow1) = bcd_sub(
-            old_high_byte,
-            amount_high_byte.wrapping_add(u8::from(borrow0)),
-        );
+        let (result_high_byte, borrow1) = bcd_sub(old_high_byte, amount_high_byte.wrapping_add(u8::from(borrow0)));
         let zero_health = (result_low_byte & 240) == 0 && result_high_byte == 0;
         let dead = zero_health || borrow1;
         if dead {
@@ -1545,9 +1491,7 @@ impl Player {
             let result_bcd = u16::from_le_bytes([result_low_byte, result_high_byte]);
             self.health.energy = bcd_to_energy(result_bcd);
             self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
-            events.push(PlayerEvent::Damaged {
-                health: self.health,
-            });
+            events.push(PlayerEvent::Damaged { health: self.health });
         }
         events
     }
@@ -1578,10 +1522,7 @@ impl Player {
             }
         }
         let (result_low_byte, borrow0) = bcd_sub(old_low_byte, amount_low_byte);
-        let (result_high_byte, borrow1) = bcd_sub(
-            old_high_byte,
-            amount_high_byte.wrapping_add(u8::from(borrow0)),
-        );
+        let (result_high_byte, borrow1) = bcd_sub(old_high_byte, amount_high_byte.wrapping_add(u8::from(borrow0)));
         let zero_health = (result_low_byte & 240) == 0 && result_high_byte == 0;
         let dead = zero_health || borrow1;
 
@@ -1593,33 +1534,18 @@ impl Player {
                 same_column: _,
                 from_left,
             } => {
-                self.knockback_dir = Some(if from_left {
-                    Facing::Right
-                } else {
-                    Facing::Left
-                });
+                self.knockback_dir = Some(if from_left { Facing::Right } else { Facing::Left });
                 self.knockback_flicker = true;
             }
             DamageSource::EnemyProjectile { from_left } => {
-                self.knockback_dir = Some(if from_left {
-                    Facing::Left
-                } else {
-                    Facing::Right
-                });
+                self.knockback_dir = Some(if from_left { Facing::Left } else { Facing::Right });
                 self.knockback_flicker = true;
             }
-            DamageSource::SkreeProjectile {
-                same_column,
-                from_left,
-            } => {
+            DamageSource::SkreeProjectile { same_column, from_left } => {
                 self.knockback_dir = if same_column {
                     None
                 } else {
-                    Some(if from_left {
-                        Facing::Right
-                    } else {
-                        Facing::Left
-                    })
+                    Some(if from_left { Facing::Right } else { Facing::Left })
                 };
                 self.knockback_flicker = false;
             }
@@ -1637,9 +1563,7 @@ impl Player {
             let result_bcd = u16::from_le_bytes([result_low_byte, result_high_byte]);
             self.health.energy = bcd_to_energy(result_bcd);
             self.low_health_beep = self.health.energy < LOW_HEALTH_BEEP_THRESHOLD;
-            events.push(PlayerEvent::Damaged {
-                health: self.health,
-            });
+            events.push(PlayerEvent::Damaged { health: self.health });
         }
         events
     }
@@ -1654,11 +1578,7 @@ impl Player {
         // 击退速度/无敌同样延迟到下一拍 `CheckHealthStatus`（`tick_invulnerability`）。
         self.hit_pending = true;
         self.knockback_dir = if horizontal {
-            Some(if from_left {
-                Facing::Right
-            } else {
-                Facing::Left
-            })
+            Some(if from_left { Facing::Right } else { Facing::Left })
         } else {
             None
         };
@@ -1681,11 +1601,7 @@ impl Player {
             }
         }
         let ry = self.radius_y;
-        let dy = int_y(
-            &mut self.velocity_y,
-            &mut self.subpixel_y,
-            self.accel_y as u8,
-        ) as i8;
+        let dy = int_y(&mut self.velocity_y, &mut self.subpixel_y, self.accel_y as u8) as i8;
         let steps = dy.unsigned_abs();
         let going_down = dy >= 0;
         // 旧 `SamusMoveVertically`（07:E2A9）：`SamusScrY = (Samus.y - ScrollY) mod 256`
@@ -1713,9 +1629,7 @@ impl Player {
                             let carry = si & 1;
                             let sf = self.velocity_y.frac_byte();
                             let frac_after = (sf >> 1) | (carry << 7);
-                            self.velocity_y.int = 0u8
-                                .wrapping_sub(half)
-                                .wrapping_sub(u8::from(frac_after != 0));
+                            self.velocity_y.int = 0u8.wrapping_sub(half).wrapping_sub(u8::from(frac_after != 0));
                             self.velocity_y.frac = 0u8.wrapping_sub(frac_after);
                             break;
                         }
@@ -1742,9 +1656,7 @@ impl Player {
                 if scr_y >= SCROLL_DOWN_EDGE {
                     if !self.scroll.scroll_down() {
                         scr_y = scr_y.wrapping_add(1);
-                    } else if pending_before.is_none()
-                        && self.scroll.runtime.pending_room.is_some()
-                    {
+                    } else if pending_before.is_none() && self.scroll.runtime.pending_room.is_some() {
                         if let Some(layout) = room.scroll_down_layout {
                             room = self.room_after_vertical_scroll(room, layout);
                         }
@@ -1771,9 +1683,7 @@ impl Player {
                 if scr_y < SCROLL_UP_EDGE {
                     if !self.scroll.scroll_up() {
                         scr_y = scr_y.wrapping_sub(1);
-                    } else if pending_before.is_none()
-                        && self.scroll.runtime.pending_room.is_some()
-                    {
+                    } else if pending_before.is_none() && self.scroll.runtime.pending_room.is_some() {
                         if let Some(layout) = room.scroll_up_layout {
                             room = self.room_after_vertical_scroll(room, layout);
                         }
@@ -1800,12 +1710,7 @@ impl Player {
             self.footstep_requested = true;
         }
         let max_src = self.max_speed_source;
-        let dx = int_x(
-            &mut self.velocity_x,
-            &mut self.subpixel_x,
-            self.accel_x as u8,
-            max_src,
-        ) as i8;
+        let dx = int_x(&mut self.velocity_x, &mut self.subpixel_x, self.accel_x as u8, max_src) as i8;
         if dx != 0 {
             let right = dx >= 1;
             for _ in 0..dx.unsigned_abs() {
@@ -1834,8 +1739,7 @@ impl Player {
             self.door_direction = if dx > 0 { 1 } else { -1 };
         }
         let y_now = (self.position.y & 255) as u8;
-        self.on_ground = self.accel_y == 0
-            && (!self.check_move_down(room) || self.standing_on_elevator(y_now, room));
+        self.on_ground = self.accel_y == 0 && (!self.check_move_down(room) || self.standing_on_elevator(y_now, room));
     }
 
     /// 旧 `CheckHealthStatus` 的无击退/无敌衰减部分（每 tick 物理链开头）。
@@ -1865,11 +1769,8 @@ impl Player {
                     if a < 3 {
                         self.velocity_x.clear();
                     }
-                    self.velocity_x.set_int(if dir == Facing::Left {
-                        -(a as i8)
-                    } else {
-                        a as i8
-                    });
+                    self.velocity_x
+                        .set_int(if dir == Facing::Left { -(a as i8) } else { a as i8 });
                 }
             }
             if self.invulnerable_frames == 0 {
@@ -1938,11 +1839,7 @@ impl Player {
         if !vertical {
             return false;
         }
-        self.position.y = if next >= height {
-            next - height
-        } else {
-            next + height
-        };
+        self.position.y = if next >= height { next - height } else { next + height };
         self.vertical_page_flip = !self.vertical_page_flip;
         true
     }
@@ -2032,11 +1929,7 @@ impl Player {
         layout.is_passable(col, row)
     }
 
-    fn vertical_collision_layout<'a>(
-        &self,
-        wrapped: bool,
-        room: RoomCollision<'a>,
-    ) -> &'a RoomLayout {
+    fn vertical_collision_layout<'a>(&self, wrapped: bool, room: RoomCollision<'a>) -> &'a RoomLayout {
         if wrapped {
             room.other_layout.unwrap_or(room.layout)
         } else {
@@ -2139,12 +2032,7 @@ impl Player {
         let x = (self.position.x & 255) as u8;
         let wrapped = x.overflowing_add(HALF_WIDTH).1;
         if x.wrapping_add(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal_door(
-                x,
-                0u8.wrapping_sub(HALF_WIDTH),
-                wrapped,
-                room,
-            )
+            && !self.check_move_horizontal_door(x, 0u8.wrapping_sub(HALF_WIDTH), wrapped, room)
         {
             return false;
         }
@@ -2168,12 +2056,7 @@ impl Player {
         let x = (self.position.x & 255) as u8;
         let wrapped = x.overflowing_sub(HALF_WIDTH.wrapping_add(8)).1;
         if x.wrapping_sub(HALF_WIDTH) & 7 == 0
-            && !self.check_move_horizontal_door(
-                x,
-                HALF_WIDTH.wrapping_add(8),
-                wrapped,
-                room,
-            )
+            && !self.check_move_horizontal_door(x, HALF_WIDTH.wrapping_add(8), wrapped, room)
         {
             return false;
         }
@@ -2233,11 +2116,7 @@ fn bcd_add(a: u8, b: u8, carry_in: bool) -> (u8, bool) {
     let a_lo = a & 15;
     let b_lo = b & 15;
     let low_sum = a_lo + b_lo + u8::from(carry_in);
-    let (sum_lo, carry_lo) = if low_sum >= 10 {
-        (low_sum - 10, 1)
-    } else {
-        (low_sum, 0)
-    };
+    let (sum_lo, carry_lo) = if low_sum >= 10 { (low_sum - 10, 1) } else { (low_sum, 0) };
     let a_hi = (a >> 4) & 15;
     let b_hi = (b >> 4) & 15;
     let hi_sum = a_hi + b_hi + carry_lo;
@@ -2299,10 +2178,7 @@ fn int_x(velocity: &mut Fixed, subpixel: &mut u8, accel: u8, max_src: u8) -> u8 
     let (f, c) = velocity.frac.overflowing_add(accel);
     velocity.frac = f;
     let sign_ext = if accel & 128 != 0 { 255u8 } else { 0u8 };
-    velocity.int = velocity
-        .int
-        .wrapping_add(sign_ext)
-        .wrapping_add(u8::from(c));
+    velocity.int = velocity.int.wrapping_add(sign_ext).wrapping_add(u8::from(c));
     let mut lim0 = lim_lo;
     let mut lim1 = lim_hi;
     let (speed_hi, speed_lo) = if velocity.int & 128 == 0 {
@@ -2784,10 +2660,7 @@ mod tests {
             }
             if frame == 914 {
                 // 有方向（按住右）跑跳落地：就在落地 tick 回 Running，而非等到下一 tick。
-                assert_eq!(
-                    (player.position.y, player.action),
-                    (177, PlayerAction::Running)
-                );
+                assert_eq!((player.position.y, player.action), (177, PlayerAction::Running));
             }
         }
         assert!(!jumped);
@@ -2811,10 +2684,7 @@ mod tests {
         assert_eq!(player.jump_displacement, 0);
         let _ = run_frames(&mut player, &layout, 901, 970, |_| Buttons::none());
         assert_eq!(player.position.y, 177);
-        assert_ne!(
-            player.jump_displacement, 0,
-            "landing does not clear jump_displacement"
-        );
+        assert_ne!(player.jump_displacement, 0, "landing does not clear jump_displacement");
     }
 
     #[test]
@@ -2946,10 +2816,7 @@ mod tests {
             player.tick(&edge_intent(held, &mut prev), &layout);
             min_y = min_y.min(player.position.y);
         }
-        assert!(
-            min_y >= 167,
-            "ceiling should block upward movement, min y {min_y}"
-        );
+        assert!(min_y >= 167, "ceiling should block upward movement, min y {min_y}");
         assert_eq!(player.position.y, 177, "lands back on floor");
     }
 
@@ -3031,12 +2898,7 @@ mod tests {
 
     // ---- 阶段 2 S1 Task 3 新语义测试 ----
 
-    fn decoder_tick(
-        player: &mut Player,
-        layout: &RoomLayout,
-        decoder: &mut InputDecoder,
-        held: Buttons,
-    ) -> PlayerTick {
+    fn decoder_tick(player: &mut Player, layout: &RoomLayout, decoder: &mut InputDecoder, held: Buttons) -> PlayerTick {
         let intent = decoder.decode(held);
         player.tick(&intent, layout)
     }
@@ -3137,10 +2999,7 @@ mod tests {
             ..Buttons::none()
         };
         let tick = decoder_tick(&mut player, &layout, &mut decoder, up_fire);
-        assert_eq!(
-            tick.fire.map(|f| f.direction),
-            Some(FireDirection::Upwards)
-        );
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
         assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP);
         assert_eq!(player.anim_index, 60);
         assert_eq!(player.anim_frame, 70);
@@ -3150,9 +3009,7 @@ mod tests {
     #[test]
     fn running_ground_up_fire_phase_table_matches_cdf6() {
         let layout = floor_room();
-        for (phase, expected_frame, expected_next_index) in
-            [(0u8, 72u8, 64u8), (1, 70, 60), (2, 71, 62), (3, 72, 64)]
-        {
+        for (phase, expected_frame, expected_next_index) in [(0u8, 72u8, 64u8), (1, 70, 60), (2, 71, 62), (3, 72, 64)] {
             let mut player = Player::new_ready();
             player.action = PlayerAction::Running;
             player.anim_reset = ANIM_RUN_POINT_UP;
@@ -3201,10 +3058,7 @@ mod tests {
             ..Buttons::none()
         };
         let tick = decoder_tick(&mut player, &layout, &mut decoder, right_fire);
-        assert_eq!(
-            tick.fire.map(|f| f.direction),
-            Some(FireDirection::Forwards)
-        );
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Forwards));
         // 非上指：FireSamusProjectileForwards 先置 StandFire(9) 后 SamusRun_Fire 写 34，
         // UpdateObjAnim(3) 取帧 12、index 35。
         assert_eq!(player.anim_reset, ANIM_RUN);
@@ -3624,9 +3478,7 @@ mod tests {
     #[test]
     fn bomb_placement_gate_only_on_rolling_path() {
         let layout = floor_room();
-        let base = AbilitySet::empty()
-            .with(AbilitySet::MORPH_BALL)
-            .with(AbilitySet::BOMBS);
+        let base = AbilitySet::empty().with(AbilitySet::MORPH_BALL).with(AbilitySet::BOMBS);
 
         // Standing+DOWN+B 同 tick：照常开火、进入滚球，但不放置炸弹（无 place_bomb）。
         let mut p = Player::new_ready();
@@ -3997,7 +3849,6 @@ mod tests {
         assert_eq!(left.velocity_x.int_byte() as i8, -3);
     }
 
-
     #[test]
     fn dead_hit_tick_suppresses_blink_and_even_frames_hide_without_counting() {
         let layout = floor_room();
@@ -4128,9 +3979,7 @@ mod tests {
         assert!(player.game_over_requested());
 
         // 重置：新生命初值。
-        player.abilities = AbilitySet::empty()
-            .with(AbilitySet::MORPH_BALL)
-            .with(AbilitySet::BOMBS);
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL).with(AbilitySet::BOMBS);
         player.missiles = 3;
         player.max_missiles = 5;
         player.missile_mode = true;
@@ -4394,10 +4243,7 @@ mod tests {
         }
         assert_eq!(player.action, PlayerAction::Rolling);
         let stopped_x = player.position.x;
-        assert_eq!(
-            stopped_x, 156,
-            "wall at col20 stops rolling center at x=156"
-        );
+        assert_eq!(stopped_x, 156, "wall at col20 stops rolling center at x=156");
         assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
         // 旧 `CheckStopHorzMvmt` 对 Rolling 仅终止环，不清速度/加速度。
         assert_eq!(player.velocity_x.int, 1);
@@ -4421,13 +4267,7 @@ mod tests {
         player.physics_active = true;
         player.position.y = 177;
         let none = plain_intent(Buttons::none(), Buttons::none());
-        for (energy, expected) in [
-            (170u16, false),
-            (169, true),
-            (160, true),
-            (150, true),
-            (1, true),
-        ] {
+        for (energy, expected) in [(170u16, false), (169, true), (160, true), (150, true), (1, true)] {
             player.health = Health { energy };
             let _ = player.tick(&none, &layout);
             assert_eq!(player.low_health_beep, expected, "energy={energy}");
@@ -4594,10 +4434,7 @@ mod tests {
         player.action = PlayerAction::Running;
         player.abilities = player.abilities.with(AbilitySet::SCREW_ATTACK);
         player.force_anim_state_for_test(ANIM_SALTO, ANIM_SALTO);
-        assert!(
-            !player.screw_attack_active(),
-            "animIndex 尚未越过 reset 不激活"
-        );
+        assert!(!player.screw_attack_active(), "animIndex 尚未越过 reset 不激活");
         player.force_anim_state_for_test(ANIM_SALTO, ANIM_SALTO + 1);
         assert!(player.screw_attack_active());
         player.force_anim_state_for_test(ANIM_JUMP, ANIM_JUMP + 1);
@@ -4779,9 +4616,7 @@ mod tests {
     #[test]
     fn horizontal_wrap_collision_checks_other_page_layout() {
         let active = room_with_passable(|_, _| true);
-        let other = room_with_passable(|row, column| {
-            !((23..26).contains(&row) && column == 31)
-        });
+        let other = room_with_passable(|row, column| !((23..26).contains(&row) && column == 31));
         let mut player = Player::new_ready();
         player.physics_active = true;
         player.position.x = 4;
@@ -4797,10 +4632,7 @@ mod tests {
         };
         let intent = edge_intent(held, &mut prev);
         player.tick_with_other_layout(&intent, &active, Some(&other), 0);
-        assert_eq!(
-            player.position.x, 4,
-            "横向滚动环绕查撞必须读另一页布局并挡住左墙"
-        );
+        assert_eq!(player.position.x, 4, "横向滚动环绕查撞必须读另一页布局并挡住左墙");
     }
 
     impl Player {
@@ -4818,10 +4650,7 @@ mod tests {
         player.advance_animation_sequence(0);
         assert_eq!(player.animation_frame(), table[usize::from(ANIM_SALTO)]);
         player.advance_animation_sequence(0);
-        assert_eq!(
-            player.animation_frame(),
-            table[usize::from(ANIM_SALTO) + 1]
-        );
+        assert_eq!(player.animation_frame(), table[usize::from(ANIM_SALTO) + 1]);
     }
 
     /// 弹跳单测用房间：地面在 row 26（y=208），使 y=200 的滚球玩家上方

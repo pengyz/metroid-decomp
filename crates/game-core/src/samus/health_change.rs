@@ -112,7 +112,6 @@ mod tests {
     }
 }
 
-
 /// `AddHealth ; 07:CEF9`（`refs/m1disasm/SRC/prg7_engine.asm:3282-3328`）。
 ///
 /// 语义（逐行对齐）：
@@ -129,11 +128,7 @@ pub fn add_health(mem: &mut crate::state::Manager) {
     let (hi, _) = bcd_add((h >> 8) as u8, (hc >> 8) as u8);
 
     let max_hi = (mem.read_wram(crate::ram_map::ENERGY_TANK_COUNT) << 4) | 0x0F;
-    let (hi, lo) = if max_hi >= hi {
-        (hi, lo)
-    } else {
-        (max_hi & 0xF9, 0x99)
-    };
+    let (hi, lo) = if max_hi >= hi { (hi, lo) } else { (max_hi & 0xF9, 0x99) };
 
     mem.samus().set_health(u16::from(lo) | (u16::from(hi) << 8));
     mem.set_health_change(0);

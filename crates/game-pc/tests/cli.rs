@@ -2,7 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-fn bin() -> &'static str { env!("CARGO_BIN_EXE_game-pc") }
+fn bin() -> &'static str {
+    env!("CARGO_BIN_EXE_game-pc")
+}
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("game_pc_{tag}_{}", std::process::id()));
@@ -33,16 +35,27 @@ fn headless_audio_writes_wav_and_log() {
     let script = dir.join("script.txt");
     fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
     let out = run(&[
-        "--headless", "--frames", "400", "--script", script.to_str().unwrap(),
-        "--audio-dump", wav.to_str().unwrap(),
-        "--audio-log", log.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "400",
+        "--script",
+        script.to_str().unwrap(),
+        "--audio-dump",
+        wav.to_str().unwrap(),
+        "--audio-log",
+        log.to_str().unwrap(),
     ]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     let bytes = fs::read(&wav).unwrap();
     assert!(bytes.len() > 44);
     assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 44_100);
     assert_eq!(u16::from_le_bytes(bytes[34..36].try_into().unwrap()), 16);
-    assert!(bytes[44..].chunks_exact(2).any(|c| i16::from_le_bytes([c[0], c[1]]) != 0), "WAV 不应全静音");
+    assert!(
+        bytes[44..]
+            .chunks_exact(2)
+            .any(|c| i16::from_le_bytes([c[0], c[1]]) != 0),
+        "WAV 不应全静音"
+    );
     let lines: Vec<String> = fs::read_to_string(&log).unwrap().lines().map(str::to_string).collect();
     assert_eq!(lines.len(), 400);
     assert!(lines[0].starts_with("{\"frame\":1,\"writes\":["));
@@ -55,16 +68,16 @@ fn headless_script_routes_p1_and_p2() {
     let dir = temp_dir("script");
     let script = dir.join("script.txt");
     fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
-    let out = run(&[
-        "--headless", "--frames", "400", "--script", script.to_str().unwrap(),
-    ]);
+    let out = run(&["--headless", "--frames", "400", "--script", script.to_str().unwrap()]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     // P2 列同样被路由（无 P2 按键时为 NONE，不报错）。
     fs::write(&script, "310-311 START A\n330-331 NONE A+UP\n").unwrap();
-    let out2 = run(&[
-        "--headless", "--frames", "400", "--script", script.to_str().unwrap(),
-    ]);
-    assert!(out2.status.success(), "stderr={}", String::from_utf8_lossy(&out2.stderr));
+    let out2 = run(&["--headless", "--frames", "400", "--script", script.to_str().unwrap()]);
+    assert!(
+        out2.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
     // game-app 层已有 `session_delivers_second_player_to_pause_password_path` 锁定 P2 路由；
     // 此处锁定 game-pc CLI 接受 P1+P2 脚本且不吞掉脚本参数。
     assert!(String::from_utf8_lossy(&out2.stdout).contains("script.txt"));
@@ -73,7 +86,12 @@ fn headless_script_routes_p1_and_p2() {
 
 #[test]
 fn legacy_and_unknown_args_are_rejected() {
-    for bad in [["--poke", "700:0x58=2"], ["--kernel", "legacy"], ["--start-room", "0x1E"], ["--contract-out", "/tmp/x"]] {
+    for bad in [
+        ["--poke", "700:0x58=2"],
+        ["--kernel", "legacy"],
+        ["--start-room", "0x1E"],
+        ["--contract-out", "/tmp/x"],
+    ] {
         let out = run(&bad);
         assert_eq!(out.status.code(), Some(2), "args={bad:?}");
         assert!(String::from_utf8_lossy(&out.stderr).contains("game-pc"));

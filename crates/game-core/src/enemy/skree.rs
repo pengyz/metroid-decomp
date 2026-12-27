@@ -33,8 +33,8 @@ pub(crate) fn skree_ai(mem: &mut crate::frame::Manager, x: u8) {
         mem.enemy(slot_of(x)).set_jump_dsplcmnt(nd);
         if nd == 0 {
             mem.enemy(slot_of(x)).set_status(EnemyStatus::NoEnemy); // status←NoEnemy（:33-35）
-            // 4 弹生成（skree.asm:36-54 逐字——SkreeProjectiles=$A0-$AF（4 槽×4B））：
-            // 每槽 dieDelay←$0A+y/x/hi←Skree 位（Y=12/8/4/0 递减环）
+                                                                    // 4 弹生成（skree.asm:36-54 逐字——SkreeProjectiles=$A0-$AF（4 槽×4B））：
+                                                                    // 每槽 dieDelay←$0A+y/x/hi←Skree 位（Y=12/8/4/0 递减环）
             let ey = mem.enemy(slot_of(x)).y();
             let ex = mem.enemy(slot_of(x)).pos_x();
             let ehi = mem.enemy(slot_of(x)).hi();

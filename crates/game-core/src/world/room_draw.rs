@@ -28,8 +28,7 @@ fn get_name_table_at_scroll_dir(ppuctrl: u8, scroll_dir: u8) -> u8 {
 fn find_item_in_history(y0: u8, v06: u8, v07: u8, item_lo: &[u8], item_hi: &[u8]) -> bool {
     let mut y = y0;
     while (y as i8) >= 0 {
-        if item_hi.get(y as usize).copied().unwrap_or(0) == v07
-            && item_lo.get(y as usize).copied().unwrap_or(0) == v06
+        if item_hi.get(y as usize).copied().unwrap_or(0) == v07 && item_lo.get(y as usize).copied().unwrap_or(0) == v06
         {
             return true;
         }
@@ -217,7 +216,11 @@ pub enum DrawRoomStep {
 pub fn draw_room_begin(mem: &mut crate::frame::Manager, room: u8) -> Option<DrawRoomCursor> {
     let area = mem.in_area_raw() & 0x0F;
     let stream = game_data::assets::room_streams(area).and_then(|ss| ss.get(room as usize))?;
-    let base = if (mem.ctrl_shadow() ^ mem.scroll_dir()) & 1 != 0 { 0x6400u16 } else { 0x6000u16 };
+    let base = if (mem.ctrl_shadow() ^ mem.scroll_dir()) & 1 != 0 {
+        0x6400u16
+    } else {
+        0x6000u16
+    };
     mem.room().set_room_ptr(base);
     let room_palette = stream.first().copied().unwrap_or(0);
     Some(DrawRoomCursor {
@@ -264,7 +267,9 @@ pub fn draw_room_step(mem: &mut crate::frame::Manager, cur: &mut DrawRoomCursor)
         return DrawRoomStep::Continue;
     }
     let i = cur.room_stream_index;
-    let Some(&b) = stream.get(i) else { return DrawRoomStep::Done };
+    let Some(&b) = stream.get(i) else {
+        return DrawRoomStep::Done;
+    };
     match b {
         0xFF => {
             end_of_room(mem);
@@ -324,7 +329,11 @@ pub fn draw_room(mem: &mut crate::frame::Manager, room: u8) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StagedDrawOutcome { Done, Enemies(bool), Paused }
+pub enum StagedDrawOutcome {
+    Done,
+    Enemies(bool),
+    Paused,
+}
 
 /// #500：跨拍 `DrawRoom`——每拍最多 `steps` 个对象边界；未完把游标存回 Manager。
 pub fn draw_room_staged(mem: &mut crate::frame::Manager, room: u8, steps: u32) -> StagedDrawOutcome {
@@ -349,21 +358,36 @@ pub fn draw_room_staged(mem: &mut crate::frame::Manager, room: u8, steps: u32) -
 fn mid_begin(area: u8, struct_idx: u8, work: u16, obj_palette: u8) -> Option<MidStruct> {
     let structures = game_data::assets::structures(area)?;
     structures.get(struct_idx as usize)?;
-    Some(MidStruct { struct_idx, idx: 0, work, row_ptr: 0, counter: 0, row_head: true, obj_palette })
+    Some(MidStruct {
+        struct_idx,
+        idx: 0,
+        work,
+        row_ptr: 0,
+        counter: 0,
+        row_head: true,
+        obj_palette,
+    })
 }
 
 /// #509 R3：处理**一个元 tile 边界**（`DrawMetatile` 完成 4-tile+UpdateAttrib 之后）。
 /// 返回 `true`=仍在中段；`false`=结构结束（含 0xFF/越界/流尽）。
 fn mid_step(mem: &mut crate::frame::Manager, area: u8, m: &mut MidStruct, room_palette: u8) -> bool {
-    let Some(data) = game_data::assets::structures(area).and_then(|ss| ss.get(m.struct_idx as usize)) else { return false };
+    let Some(data) = game_data::assets::structures(area).and_then(|ss| ss.get(m.struct_idx as usize)) else {
+        return false;
+    };
     if m.row_head {
-        let Some(head) = data.get(m.idx).copied() else { return false };
+        let Some(head) = data.get(m.idx).copied() else {
+            return false;
+        };
         if head == 0xFF {
             return false;
         }
         m.idx += 1;
         mem.work_cycles = mem.work_cycles.wrapping_add(LOAD_ROW_CYCLES);
-        let count = match head & 0x0F { 0 => 16u8, n => n };
+        let count = match head & 0x0F {
+            0 => 16u8,
+            n => n,
+        };
         let x_off = ((head >> 4) as u16) * 2;
         m.row_ptr = m.work + x_off;
         m.counter = count;
@@ -372,7 +396,9 @@ fn mid_step(mem: &mut crate::frame::Manager, area: u8, m: &mut MidStruct, room_p
     if metatile_out_of_bounds(m.row_ptr) {
         return false;
     }
-    let Some(mt) = data.get(m.idx).copied() else { return false };
+    let Some(mt) = data.get(m.idx).copied() else {
+        return false;
+    };
     m.idx += 1;
     mem.work_cycles = mem.work_cycles.wrapping_add(if m.obj_palette == room_palette {
         LOAD_MT_FAST
@@ -404,13 +430,7 @@ fn mid_step(mem: &mut crate::frame::Manager, area: u8, m: &mut MidStruct, room_p
 }
 
 /// DrawStruct（$EF8C）——结构行流（行头+元 tile 流至 $FF）。
-fn draw_struct(
-    mem: &mut crate::frame::Manager,
-    work: u16,
-    struct_idx: u8,
-    obj_palette: u8,
-    room_palette: u8,
-) {
+fn draw_struct(mem: &mut crate::frame::Manager, work: u16, struct_idx: u8, obj_palette: u8, room_palette: u8) {
     // 结构表按区分发（asm `DrawObject` `lda (AreaPointers_RAM.StructPtrTable),y` 经 $3D/$3E
     // 间接查当前区 StructPtrTable；0=Brinstar $A372/1=Norfair $A277，其余区 unported D7）。
     let area = mem.in_area_raw() & 0x0F;
@@ -450,13 +470,11 @@ fn draw_struct(
             let Some(&mt) = data.get(idx) else { return };
             idx += 1;
             // 【周期累加】UpdateAttrib 早退径（调色板同）/全径（asm EF9E 判入口）
-            mem.work_cycles = mem
-                .work_cycles
-                .wrapping_add(if obj_palette == room_palette {
-                    LOAD_MT_FAST
-                } else {
-                    LOAD_MT_FULL
-                });
+            mem.work_cycles = mem.work_cycles.wrapping_add(if obj_palette == room_palette {
+                LOAD_MT_FAST
+            } else {
+                LOAD_MT_FULL
+            });
             let mt_base = (mt as usize) * 4;
             // 元 tile 按区分发（asm DrawMetatile 经 $3F/$40 间接查当前区 MetatileDefs——
             // 0=Brinstar $AEF0/1=Norfair $AEEC，其余区 unported D7）。
@@ -520,25 +538,18 @@ fn load_door(mem: &mut crate::frame::Manager, info: u8) {
     const DOOR_XS: [u8; 2] = [0xF0, 0x10]; // $EBFC（右/左）
     const DOOR_SCROLL_BLOCKS: [u8; 2] = [0x02, 0x01]; // $EBFE（右/左）
     let side = (info >> 4) & 1; // Amul16 CF=bit4（audit 实录（双径互证））
-    let sum = mem
-        .read_ram(MAP_POS_X)
-        .wrapping_add(mem.read_ram(MAP_POS_Y));
+    let sum = mem.read_ram(MAP_POS_X).wrapping_add(mem.read_ram(MAP_POS_Y));
     let y_idx = (((sum & 1) << 1) | side) as usize;
     let x_off = DOOR_SLOTS[y_idx] as u16;
     let door_type = info & 3;
-    mem.object(((0x80 + x_off) / 16) as u8)
-        .set_door_type(door_type); // DoorType（data07）
+    mem.object(((0x80 + x_off) / 16) as u8).set_door_type(door_type); // DoorType（data07）
     let init = match door_type {
         1 | 3 => true, // 蓝/音乐蓝（@if_B 直入）
         _ => {
             // 红/导弹径：$09←$0A + LEE41 + CheckForItem（已收⇒跳 init）
             mem.write_ram(0x0009, 0x0A);
             let map_x = mem.read_ram(MAP_POS_X);
-            let item_x = if x_off >= 0x10 {
-                map_x.wrapping_sub(1)
-            } else {
-                map_x
-            };
+            let item_x = if x_off >= 0x10 { map_x.wrapping_sub(1) } else { map_x };
             let item_y = mem.read_ram(MAP_POS_Y); // LEE41（$06←MapPosY）
             let y0 = mem.read_wram(0x6886); // NumberOfUniqueItems（计数（含红门））
             let mut lo = [0u8; 0x100];
@@ -562,8 +573,7 @@ fn load_door(mem: &mut crate::frame::Manager, info: u8) {
     }
     let nt = get_name_table_at_scroll_dir(mem.read_ram(PPUCTRL_ZP), mem.read_ram(SCROLL_DIR));
     mem.object(((0x80 + x_off) / 16) as u8).set_hi(nt); // hi
-    mem.object(((0x80 + x_off) / 16) as u8)
-        .set_x(DOOR_XS[side as usize]); // x
+    mem.object(((0x80 + x_off) / 16) as u8).set_x(DOOR_XS[side as usize]); // x
     mem.object(((0x80 + x_off) / 16) as u8).set_y(0x68); // y（恒 $68）
     let block = DOOR_SCROLL_BLOCKS[side as usize];
     let other = (nt ^ 1) as u16;
@@ -589,8 +599,7 @@ fn write_door_bg_tiles(mem: &mut crate::frame::Manager, x_off: u8, tile: u8) {
     let nt = (mem.object(x_off / 16).hi() & 0x01) << 2;
     // 6 行纵写（行步 8 → 缓冲内 $20 步）：y=0x50,0x58,…,0x78
     for k in 0..6u8 {
-        mem.room()
-            .set_tile(0x50u8.wrapping_add(k * 8), x_pos, nt, tile);
+        mem.room().set_tile(0x50u8.wrapping_add(k * 8), x_pos, nt, tile);
     }
     let ptr = crate::world::room_ram::Room::addr(0x50, x_pos, nt);
     // 列索引 = (x_off>>3)&6 的字节偏移 ÷ 2（lo/hi 交织）⇒ 等价 (x_off>>4)&3
@@ -783,8 +792,7 @@ pub fn update_door(mem: &mut crate::frame::Manager, x_off: u8) {
         0 => {} // ExitSub（无门）
         1 => {
             // Init（$8B9D）：status++/anim（$30 双写+Delay0）/实瓦/HP←表→DrawDoor
-            mem.object((x / 16) as u8)
-                .set_status(status.wrapping_add(1));
+            mem.object((x / 16) as u8).set_status(status.wrapping_add(1));
             mem.write_ram(0x0305 + x, 0x30); // InitObjectXSlotAnimIndex（D2FA：Reset+Index）
             mem.write_ram(0x0306 + x, 0x30);
             mem.write_ram(0x0304 + x, 0);
@@ -888,10 +896,8 @@ pub fn update_door(mem: &mut crate::frame::Manager, x_off: u8) {
                 mem.write_ram(0x0091, 0); // DoorPaletteChangeDir 清
                 if mem.read_ram(0x0307 + x) == 3 {
                     // 音乐蓝：Amul16（CF=slot bit4）——右⇒Tourian/左⇒MotherBrain
-                    crate::frame::DIVERGENCES.with(|d| {
-                        d.borrow_mut()
-                            .push(if x_off & 0x10 == 0 { 0x8C9E } else { 0x8CC0 })
-                    });
+                    crate::frame::DIVERGENCES
+                        .with(|d| d.borrow_mut().push(if x_off & 0x10 == 0 { 0x8C9E } else { 0x8CC0 }));
                 }
             }
             draw_door(mem, x_off); // L8CC3
@@ -936,12 +942,7 @@ fn door_sub_8c61(mem: &mut crate::frame::Manager, x_off: u8) {
 
 /// EnemyLoop（$EAD4）——敌/门条目环（3B：slot&$F0|type/敌型/位%yyyyxxxx；$FF=EndOfRoom）。
 /// type：0/3/5=ExitSub（no-op——A=type（asm 形））；1=LoadEnemy；2/4/6/7=门/梯/像/虫（未端口）。
-fn enemy_loop(
-    mem: &mut crate::frame::Manager,
-    stream: &[u8],
-    start: usize,
-    room_palette: u8,
-) -> bool {
+fn enemy_loop(mem: &mut crate::frame::Manager, stream: &[u8], start: usize, room_palette: u8) -> bool {
     let mut i = start;
     let mut guard = 0usize;
     loop {
@@ -1032,10 +1033,7 @@ fn load_elevator(mem: &mut crate::frame::Manager, info: u8) {
     mem.write_ram(ELEVATOR + 0x0F, info); // ElevatorType
     mem.write_ram(ELEVATOR + 0x0D, 0x83); // y
     mem.write_ram(ELEVATOR + 0x0E, 0x80); // x
-    let hi = get_name_table_at_scroll_dir(
-        mem.ctrl_shadow(),
-        mem.scroll_dir(),
-    );
+    let hi = get_name_table_at_scroll_dir(mem.ctrl_shadow(), mem.scroll_dir());
     mem.write_ram(ELEVATOR + 0x0C, hi);
     // `_id_ObjFrame_Elevator.b` = **$23**：ObjFramePtrTable 内序数（`common_sprite_data.asm`
     // PtrTableEntry 块按序数命名自证：…ObjFrame21(=$21)/SamusStandFire($22)/**Elevator($23)**/
@@ -1085,14 +1083,14 @@ fn load_enemy(mem: &mut crate::frame::Manager, b0: u8, etype: u8, pos: u8) -> bo
     // GetEnemyType（$EB28）：specialAttribs←etype&$C0；type←etype&$3F（Boss 检=bit6——
     // Zoomer 型 bit6=0 不入（asm asl/bpl 形））
     mem.write_ram(en + 0x0F, etype & 0xC0); // specialAttribs(+0xF)（ROM 真值——旧 +0x11 越界）
-    // `GetEnemyType ; 07:EB28` 的小 Boss 门：`asl / bpl` 测 specialAttribs 的 bit6——
-    // 命中即 Kraid/Ridley。随后 `lda InArea / and #$06 / lsr / tay` 把区号折成
-    // 0..3（Kraid=2→1、Ridley=4→2），读 `KraidStatueStatus-1,y`（基址 $687A）；
-    // 非 0（死亡后的闪烁值 1/2，或抬像后的 $81/$82）⇒ `pla/pla` 把敌信息与返回地址
-    // 都弹出栈，**该敌记录整条不装载**；为 0（雕像在场但未击败）⇒
-    // `KraidRidleyPresent←1`（Tourian 音乐判据，$6987）。
-    // 忠实保留 asm 的 y=0 无区号护栏：此时 `$687A+y` 读的是 MaxMissiles（该形只在
-    // 区号 0/1 出现 bit6 敌时才有意义，原版数据不会走到）。
+                                            // `GetEnemyType ; 07:EB28` 的小 Boss 门：`asl / bpl` 测 specialAttribs 的 bit6——
+                                            // 命中即 Kraid/Ridley。随后 `lda InArea / and #$06 / lsr / tay` 把区号折成
+                                            // 0..3（Kraid=2→1、Ridley=4→2），读 `KraidStatueStatus-1,y`（基址 $687A）；
+                                            // 非 0（死亡后的闪烁值 1/2，或抬像后的 $81/$82）⇒ `pla/pla` 把敌信息与返回地址
+                                            // 都弹出栈，**该敌记录整条不装载**；为 0（雕像在场但未击败）⇒
+                                            // `KraidRidleyPresent←1`（Tourian 音乐判据，$6987）。
+                                            // 忠实保留 asm 的 y=0 无区号护栏：此时 `$687A+y` 读的是 MaxMissiles（该形只在
+                                            // 区号 0/1 出现 bit6 敌时才有意义，原版数据不会走到）。
     if etype & 0x40 != 0 {
         let y = (crate::frame::cur_area(mem) & 0x06) >> 1;
         if mem.read_wram(STATUE_STATUS_BASE_ADDR + y as u16) != 0 {
@@ -1156,10 +1154,7 @@ fn load_enemy(mem: &mut crate::frame::Manager, b0: u8, etype: u8, pos: u8) -> bo
 
 /// SelectRoomRAM（$EA05）：名表 0→$6000/名表 3→$6400（RoomRAMPtr 高字节）。
 pub fn select_room_ram(mem: &mut crate::frame::Manager) {
-    let hi = 0x60u8
-        | ((mem.ctrl_shadow() ^ mem.scroll_dir())
-            & 1)
-            << 2;
+    let hi = 0x60u8 | ((mem.ctrl_shadow() ^ mem.scroll_dir()) & 1) << 2;
     mem.room().set_room_ptr((hi as u16) << 8); // RoomRAMPtr lo=$00 / hi（址勘误 r28-1）
 }
 
@@ -1303,10 +1298,7 @@ mod tests {
     #[test]
     fn draw_start_room_writes_tiles() {
         let mut m = Manager::default();
-        assert!(
-            draw_room(&mut m, 9),
-            "房 9 全径通（对象环+敌门环+EndOfRoom）"
-        );
+        assert!(draw_room(&mut m, 9), "房 9 全径通（对象环+敌门环+EndOfRoom）");
         let tiles: Vec<u8> = (0..0x3C0u16).map(|i| m.read_wram(0x6000 + i)).collect();
         assert!(tiles.iter().any(|&t| t != 0), "RoomRAM 有 tile 落");
         assert_eq!(
@@ -1338,10 +1330,7 @@ mod tests {
         m.write_ram(en + 5, 0x5A); // bit1 置（可见）
         m.write_ram(en, 0x74);
         m.write_ram(en + 1, 0xC8);
-        assert!(
-            load_enemy(&mut m, 0x41, 0x05, 0x2B),
-            "条目消费（返回 true）"
-        );
+        assert!(load_enemy(&mut m, 0x41, 0x05, 0x2B), "条目消费（返回 true）");
         assert_eq!(m.read_ram(en), 0x74, "可见敌 y 保护（不被重载覆写）");
         assert_eq!(m.read_ram(en + 1), 0xC8, "可见敌 x 保护");
         // 不可见敌：status=2+bit1 清 ⇒ 回收（重载落位）
@@ -1466,16 +1455,8 @@ mod tests_load_elevator {
             assert_eq!(m.read_ram(ELEVATOR + 0x0F), 0x81, "ElevatorType←info 字节");
             assert_eq!(m.read_ram(ELEVATOR + 0x0D), 0x83, "y←$83");
             assert_eq!(m.read_ram(ELEVATOR + 0x0E), 0x80, "x←$80");
-            assert_eq!(
-                m.read_ram(ELEVATOR + 0x0C),
-                want_hi,
-                "hi←GetNameTableAtScrollDir"
-            );
-            assert_eq!(
-                m.read_ram(ELEVATOR + 0x03),
-                0x23,
-                "animFrame←_id_ObjFrame_Elevator"
-            );
+            assert_eq!(m.read_ram(ELEVATOR + 0x0C), want_hi, "hi←GetNameTableAtScrollDir");
+            assert_eq!(m.read_ram(ELEVATOR + 0x03), 0x23, "animFrame←_id_ObjFrame_Elevator");
         }
     }
 
@@ -1558,14 +1539,7 @@ mod tests_load_door {
             for k in 0..6u8 {
                 let row = (0x50u16 + k as u16 * 8) >> 3; // 0x50→行 10 … 0x78→行 15
                 let a = base + (row / 8) * 0x100 + (row % 8) * 0x20 + 2;
-                assert_eq!(
-                    m.read_wram(a),
-                    0x4E,
-                    "hi={} row={} addr={:#06X}",
-                    hi,
-                    row,
-                    a
-                );
+                assert_eq!(m.read_wram(a), 0x4E, "hi={} row={} addr={:#06X}", hi, row, a);
             }
             // 对页不得被写（防「同时写两页」的假通过）
             let cross = if base == 0x6000 { 0x6542u16 } else { 0x6142 };
@@ -1606,10 +1580,7 @@ mod tests_load_door {
             let mut m = mem_with(0, 0);
             load_door(&mut m, (side << 4) | 1); // 蓝门（免 item 检）
             let x_off = if side == 1 { 0x30u16 } else { 0x00 }; // 白格（mx+my=0）
-            let nt = get_name_table_at_scroll_dir(
-                m.ctrl_shadow(),
-                m.scroll_dir(),
-            );
+            let nt = get_name_table_at_scroll_dir(m.ctrl_shadow(), m.scroll_dir());
             assert_eq!(m.read_ram(0x038C + x_off), nt, "hi（名表）");
             assert_eq!(
                 m.read_ram(0x038E + x_off),
@@ -1657,6 +1628,7 @@ mod tests_update_door {
     /// 【穷举·Init】四型——status++/HP←表[5,1,10,1]/anim 双写（$30/$30）/Delay0/
     /// isHit 清/实瓦 6 瓦纵写/DoorRoomRAMPtr 落。
     #[test]
+    #[rustfmt::skip]
     fn exhaustive_init() {
         for dtype in 0u8..4 {
             let mut m = door_mem(1, dtype);
@@ -1710,6 +1682,7 @@ mod tests_update_door {
 
     /// 【穷举·Closed】isHit&4 判+HP 递减→0 开门（普通门）+重关延迟 $50+anim Open。
     #[test]
+    #[rustfmt::skip]
     fn closed_hit_to_open() {
         // 无击⇒HP 不动
         let mut m = door_mem(2, 0);
@@ -1790,22 +1763,10 @@ mod tests_update_door {
     #[test]
     fn make_room_ram_ptr_formula() {
         for &(y, x, nt, el, eh) in &[
-            (
-                0x50u8,
-                0xE8u8,
-                0u8,
-                ((0x50 & 0x38) << 2) | (0xE8 >> 3),
-                0x60u8 | 1,
-            ),
+            (0x50u8, 0xE8u8, 0u8, ((0x50 & 0x38) << 2) | (0xE8 >> 3), 0x60u8 | 1),
             (0x50, 0x10, 0, ((0x50 & 0x38) << 2) | (0x10 >> 3), 0x60 | 1),
             (0x00, 0x00, 4, 0x00, 0x60 | 4),
-            (
-                0xFF,
-                0xF8,
-                4,
-                ((0xFF & 0x38) << 2) | (0xF8 >> 3),
-                0x60 | 2 | 1 | 4,
-            ),
+            (0xFF, 0xF8, 4, ((0xFF & 0x38) << 2) | (0xF8 >> 3), 0x60 | 2 | 1 | 4),
         ] {
             let ptr = crate::world::room_ram::Room::addr(y, x, nt);
             let (lo, hi) = (ptr as u8, (ptr >> 8) as u8);
@@ -1836,6 +1797,7 @@ mod tests_door_bg_tiles {
     /// 【穷举·变体等价】Solid→Air→Solid 同门环（6 瓦逐钉翻转面+指针/DoorRoomRAMPtr
     /// 恒同（共径证明））+双侧门（slot&$10（右/左（DoorXTable $E8/$10）））。
     #[test]
+    #[rustfmt::skip]
     fn exhaustive_variant_equivalence() {
         for &x_off in &[0x80u8, 0x90] {
             let mut m = door_mem(1, 1);
@@ -1940,6 +1902,7 @@ mod tests_door_transition_chain {
     /// 【穷举·LetSamusIn】entry 0..4 全径（回封 $4E/闭动画 $30/$2E/status←5/dir 清
     /// +isHit 清（Draw））+entry 5..8（≥5⇒仅 Draw（status 不动））。
     #[test]
+    #[rustfmt::skip]
     fn let_samus_in_faces() {
         for entry in 0u8..9 {
             let mut m = chain_mem(4, 1, entry);
@@ -2085,25 +2048,15 @@ mod tests_stream_content_mapping {
         for (work, want, name) in POINTS {
             assert_eq!((LOAD_BASE_CYCLES + work) / FRAME_CYCLES, want, "{name}");
         }
-        assert_eq!(
-            LOAD_BASE_CYCLES / FRAME_CYCLES,
-            0,
-            "常规帧 0 掉帧（定上界）"
-        );
+        assert_eq!(LOAD_BASE_CYCLES / FRAME_CYCLES, 0, "常规帧 0 掉帧（定上界）");
 
         // 可行区间断言（多点夹逼的机械形式）：下界由 room20 定、上界由常规帧定。
         // 下界由 room20（work=31446 需 2 帧）定，上界由 room45（work=30766 需 1 帧）定
         // ——2026-11-22 起 room45 比「常规帧 work=0」更紧。
         let lo = 2 * FRAME_CYCLES - 31446; // = 28114
         let hi = 2 * FRAME_CYCLES - 30766; // = 28794
-        assert!(
-            LOAD_BASE_CYCLES >= lo,
-            "BASE 须 ≥ 下界 {lo}（否则 room20 掉帧数变 1）"
-        );
-        assert!(
-            LOAD_BASE_CYCLES < hi,
-            "BASE 须 < 上界 {hi}（否则 room45 掉 2 帧）"
-        );
+        assert!(LOAD_BASE_CYCLES >= lo, "BASE 须 ≥ 下界 {lo}（否则 room20 掉帧数变 1）");
+        assert!(LOAD_BASE_CYCLES < hi, "BASE 须 < 上界 {hi}（否则 room45 掉 2 帧）");
         // 常规帧仍须 0 掉帧（BASE < FRAME_CYCLES，被上面的上界蕴含）
         assert!(LOAD_BASE_CYCLES < FRAME_CYCLES);
     }
@@ -2113,10 +2066,7 @@ mod tests_stream_content_mapping {
         m.write_ram(crate::ram_map::SCROLL_DIR, 3);
         m.write_ram(crate::ram_map::PPUCTRL_ZP, 0);
         // ROOM_STREAMS[1]=[02 07 02 02 87 02 02 FF]——palette+对象环+0xFF 直终（被修径）
-        assert!(
-            super::draw_room(&mut m, 1),
-            "0xFF 直终房应走 EndOfRoom 返回"
-        );
+        assert!(super::draw_room(&mut m, 1), "0xFF 直终房应走 EndOfRoom 返回");
         assert_eq!(m.read_ram(0x005A), 0xF0, "RoomNumber←$F0（asm :8728-8730）");
         assert_eq!(
             m.read_ram(0x004A),
@@ -2176,6 +2126,7 @@ mod tests_delete_offscreen_room_sprites {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn enemy_in_target_nt_and_invisible_is_removed() {
         let mut m = mem_with_nt(0x00, 0x00); // nt = 0
         let slot = 0x50u16; // Ens 槽 5
@@ -2228,6 +2179,7 @@ mod tests_delete_offscreen_room_sprites {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn visible_enemy_survives_even_in_target_nt() {
         let mut m = mem_with_nt(0x00, 0x00);
         let slot = 0x40u16;
@@ -2241,6 +2193,7 @@ mod tests_delete_offscreen_room_sprites {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn enemy_in_other_nt_survives() {
         let mut m = mem_with_nt(0x00, 0x00); // nt = 0
         let slot = 0x30u16;
@@ -2269,6 +2222,7 @@ mod tests_delete_offscreen_room_sprites {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn scroll_block_mask_clears_direction_bit_and_erases_target_nt() {
         // scroll_dir=3 ⇒ x_dir=2 ⇒ 2^3=1 ⇒ 两掩码 &= ~1；nt=(0^3)&1=1 ⇒ $6C+(1^1)=$6C ← 0
         let mut m = mem_with_nt(0x00, 0x03);
@@ -2330,11 +2284,7 @@ mod tests_statue_gate_and_bridge {
         m.set_statue_status_word(0, 0x00);
         assert!(load_enemy(&mut m, 0x41, 0x48, 0x2B));
         assert_eq!(m.read_wram(ex), 0x01, "status←Resting（已装载）");
-        assert_eq!(
-            m.read_ram(KRAID_RIDLEY_PRESENT_ADDR),
-            0x01,
-            "小 Boss 在场 ⇒ $6987←1"
-        );
+        assert_eq!(m.read_ram(KRAID_RIDLEY_PRESENT_ADDR), 0x01, "小 Boss 在场 ⇒ $6987←1");
     }
 
     /// 桥的读侧（`UpdateAllStatues_Bridge ; 07:DADA`）：两像状态 **bit7 相与** 才置
@@ -2365,8 +2315,8 @@ mod tests_f1575_window {
     //!
     //! 基线是**实测 work=55308**（`docs/findings/room-sweep-fixture-phase.md:58`），
     //! 三块补偿是 #164 §2 的闭环算术：ROW 1932 + SHELL 1822 + C4 1824 = 5578。
-    use crate::frame::cycles::*;
     use super::{FRAME_CYCLES, LOAD_BASE_CYCLES};
+    use crate::frame::cycles::*;
 
     const ROOM18_MEASURED_WORK: u64 = 55308;
 
@@ -2426,14 +2376,27 @@ mod tests_room_draw_cursor {
             for _ in 0..4096 {
                 match draw_room_step(&mut b, &mut cur) {
                     DrawRoomStep::Continue => {}
-                    DrawRoomStep::Done => { terminal = Some(true); break; }
-                    DrawRoomStep::Enemies(ok) => { terminal = Some(ok); break; }
+                    DrawRoomStep::Done => {
+                        terminal = Some(true);
+                        break;
+                    }
+                    DrawRoomStep::Enemies(ok) => {
+                        terminal = Some(ok);
+                        break;
+                    }
                 }
             }
             let ok_b = terminal.expect("必须在 4096 步内结束");
             assert_eq!(ok_a, ok_b, "room {room} 终态返回值必须一致");
-            assert_eq!(room_ram_snapshot(&mut a), room_ram_snapshot(&mut b), "room {room} RoomRAM 必须逐字节一致");
-            assert_eq!(a.work_cycles, b.work_cycles, "room {room} work_cycles 必须一致（不得多计/漏计）");
+            assert_eq!(
+                room_ram_snapshot(&mut a),
+                room_ram_snapshot(&mut b),
+                "room {room} RoomRAM 必须逐字节一致"
+            );
+            assert_eq!(
+                a.work_cycles, b.work_cycles,
+                "room {room} work_cycles 必须一致（不得多计/漏计）"
+            );
             assert_eq!(a.room().number(), b.room().number(), "room {room} RoomNumber 必须一致");
         }
     }
@@ -2447,7 +2410,9 @@ mod tests_room_draw_cursor {
         let out = draw_room_staged(&mut slow, 5, 1);
         assert_eq!(out, StagedDrawOutcome::Paused, "ObjectBudget(1) 须在对象边界交出");
         assert!(slow.room_draw_cursor.is_some(), "暂停必须留下游标");
-        let Some(cur) = slow.room_draw_cursor else { unreachable!() };
+        let Some(cur) = slow.room_draw_cursor else {
+            unreachable!()
+        };
         // #509 R3：暂停点从对象边界改为结构行内 ⇒ 首次交出即 DrawRoomMid。
         assert_eq!(cur.resume.kind, super::ResumeKind::DrawRoomMid, "R3 后交出点=结构行内");
         assert!(cur.mid.is_some(), "R3 后首次交出必须带 mid 状态");
@@ -2467,7 +2432,11 @@ mod tests_room_draw_cursor {
         fast.room_draw_mode = RoomDrawMode::Off;
         let _ = draw_room(&mut fast, 5);
         assert!(fast.room_draw_cursor.is_none(), "Off 模式不得留游标");
-        assert_eq!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "两模式 RoomRAM 必须一致");
+        assert_eq!(
+            room_ram_snapshot(&mut slow),
+            room_ram_snapshot(&mut fast),
+            "两模式 RoomRAM 必须一致"
+        );
     }
 
     /// 游标字段可保存/恢复（跨 tick 接线的结构前提）。
@@ -2479,7 +2448,10 @@ mod tests_room_draw_cursor {
         let mut resumed = cur;
         let first = draw_room_step(&mut m2, &mut resumed);
         assert_eq!(cur.stage, super::DrawRoomStage::NextObject);
-        assert!(matches!(first, DrawRoomStep::Continue | DrawRoomStep::Done | DrawRoomStep::Enemies(_)));
+        assert!(matches!(
+            first,
+            DrawRoomStep::Continue | DrawRoomStep::Done | DrawRoomStep::Enemies(_)
+        ));
         assert!(resumed.room_stream_index >= cur.room_stream_index);
     }
 
@@ -2503,7 +2475,11 @@ mod tests_room_draw_cursor {
         let mut fast = Manager::default();
         fast.room_draw_mode = RoomDrawMode::Off;
         let _ = draw_room(&mut fast, room);
-        assert_ne!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "中段快照不得等于终值");
+        assert_ne!(
+            room_ram_snapshot(&mut slow),
+            room_ram_snapshot(&mut fast),
+            "中段快照不得等于终值"
+        );
         // 排空到 Done → 与一次性逐字节一致。
         let mut guard = 0u32;
         loop {
@@ -2515,7 +2491,11 @@ mod tests_room_draw_cursor {
             assert!(guard < 200_000, "元 tile 粒度排空也须有上界");
         }
         assert!(slow.room_draw_cursor.is_none());
-        assert_eq!(room_ram_snapshot(&mut slow), room_ram_snapshot(&mut fast), "R3 续跑终值须与 Off 一致");
+        assert_eq!(
+            room_ram_snapshot(&mut slow),
+            room_ram_snapshot(&mut fast),
+            "R3 续跑终值须与 Off 一致"
+        );
         assert_eq!(slow.work_cycles, fast.work_cycles, "周期累加须一致");
     }
 }

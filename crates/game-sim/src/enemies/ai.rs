@@ -6,13 +6,11 @@ use game_data::enemy::{enemy_ai, EnemyAi};
 
 use super::animation::{init_active_anim_index, init_resting_anim_index};
 use super::movement::{
-    apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration,
-    delta_y_from_acceleration, enemy_move_one_pixel_down, enemy_move_one_pixel_left,
-    enemy_move_one_pixel_right, enemy_move_one_pixel_up, OnePixelOutcome,
+    apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration, delta_y_from_acceleration,
+    enemy_move_one_pixel_down, enemy_move_one_pixel_left, enemy_move_one_pixel_right, enemy_move_one_pixel_up,
+    OnePixelOutcome,
 };
-use super::state::{
-    EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT,
-};
+use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
 use super::{boss, dragon, metroid, multiviola, polyp, rinka, swooper, BossCounters};
 use crate::player::Player;
@@ -91,11 +89,7 @@ impl AiOutcome {
 pub fn is_boss(ai: EnemyAi) -> bool {
     matches!(
         ai,
-        EnemyAi::Kraid
-            | EnemyAi::KraidLint
-            | EnemyAi::KraidNail
-            | EnemyAi::Ridley
-            | EnemyAi::RidleyFireball
+        EnemyAi::Kraid | EnemyAi::KraidLint | EnemyAi::KraidNail | EnemyAi::Ridley | EnemyAi::RidleyFireball
     )
 }
 
@@ -137,11 +131,7 @@ pub(crate) fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim
     }
 }
 
-fn sidehopper_like(
-    area: u8,
-    slot: &mut EnemySlot,
-    ceiling: bool,
-) -> Result<AiOutcome, EnemyRunError> {
+fn sidehopper_like(area: u8, slot: &mut EnemySlot, ceiling: bool) -> Result<AiOutcome, EnemyRunError> {
     let anim = hopping_anim(area, ceiling);
     if slot.status != 3 {
         flip_after_displacement(area, slot, anim, anim);
@@ -204,11 +194,7 @@ fn skree(
     AiOutcome::full(2)
 }
 
-fn crawler_move_index(
-    index: usize,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> OnePixelOutcome {
+fn crawler_move_index(index: usize, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
     match index {
         0 | 5 => enemy_move_one_pixel_right(slot, ctx),
         1 | 4 => enemy_move_one_pixel_left(slot, ctx),
@@ -218,25 +204,18 @@ fn crawler_move_index(
 }
 
 fn crawler_reorient(area: u8, slot: &mut EnemySlot) -> Result<(), EnemyRunError> {
-    let table =
-        assets::crawler_anim_table(area).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
+    let table = assets::crawler_anim_table(area).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
     let orientation = slot.movement_pattern & 3;
     let direction = u8::from(slot.behavior.facing_left);
     let index = ((usize::from(orientation) * 2) + usize::from(direction)) & 7;
-    let value = *table
-        .get(index)
-        .ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
+    let value = *table.get(index).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
     slot.reset_anim_index = value;
     slot.anim_index = value;
     slot.anim_delay = 0;
     Ok(())
 }
 
-fn crawler_outside_corner(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+fn crawler_outside_corner(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
     let orientation = slot.movement_pattern & 3;
     let next_orientation = orientation.wrapping_add(1) & 3;
     let direction = u8::from(slot.behavior.facing_left);
@@ -310,11 +289,7 @@ fn pipe_bug(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> AiOu
             slot.set_speed_subpixel_y(0);
             slot.accel_y = 0;
             let speed: i8 = if area == 0 { 4 } else { 8 };
-            slot.speed_x = if slot.behavior.facing_left {
-                -speed
-            } else {
-                speed
-            };
+            slot.speed_x = if slot.behavior.facing_left { -speed } else { speed };
         }
     }
     if slot.behavior.half_rate_skip || slot.status != 2 {
@@ -390,15 +365,7 @@ pub fn run_ai(
 ) -> Result<AiOutcome, EnemyRunError> {
     let ai = enemy_ai(area, enemies[slot_id].enemy_type)?;
     if is_boss(ai) {
-        return boss::run_boss_ai(
-            area,
-            enemies,
-            slot_id,
-            ai,
-            ctx,
-            boss_counters,
-            pre_ai_status,
-        );
+        return boss::run_boss_ai(area, enemies, slot_id, ai, ctx, boss_counters, pre_ai_status);
     }
     let slot = &mut enemies[slot_id];
     match ai {
@@ -496,10 +463,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 200,
-                        palette: 0,
-                    },
+                    tile: TileRef { tile: 200, palette: 0 },
                     passable: true,
                 };
                 64 * 64
@@ -508,10 +472,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        layout: &'a RoomLayout,
-        rng: &'a mut super::super::RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(layout: &'a RoomLayout, rng: &'a mut super::super::RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area: 0,
             room: 0,
@@ -577,10 +538,9 @@ mod tests {
                 let mut skree = [SkreeProjectileSlot::default(); SKREE_PROJECTILE_SLOT_COUNT];
                 let result = run_ai_test(area, &mut slot, &ctx, 0, 2, &mut skree);
                 match ai {
-                    EnemyAi::NullPointer => assert_eq!(
-                        result.unwrap_err(),
-                        EnemyRunError::NullPointer { area, enemy_type }
-                    ),
+                    EnemyAi::NullPointer => {
+                        assert_eq!(result.unwrap_err(), EnemyRunError::NullPointer { area, enemy_type })
+                    }
                     _ => assert!(
                         result.is_ok(),
                         "area {area} type {enemy_type} ai {ai:?} should be implemented"
@@ -628,13 +588,7 @@ mod tests {
                 enemy_type: 11
             }
         );
-        for (area, enemy_type) in [
-            (2u8, 8u8),
-            (2, 9),
-            (2, 10),
-            (4, 9),
-            (4, 10),
-        ] {
+        for (area, enemy_type) in [(2u8, 8u8), (2, 9), (2, 10), (4, 9), (4, 10)] {
             let mut slot = EnemySlot::default();
             slot.enemy_type = enemy_type;
             slot.status = 2;

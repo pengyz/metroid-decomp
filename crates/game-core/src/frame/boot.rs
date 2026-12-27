@@ -20,7 +20,6 @@ fn screen_off_wait(mem: &mut Manager) {
     Manager::world_screen_off_wait(mem, super::tick::screen_nmi_off);
 }
 
-
 /// MMC1 寄存器面（memmap 纪律：非 RAM 地址只活在此；bank07:$FFB0/$C01A 序引用）。
 pub mod io {
     /// MMC1 CHR0（bank07:C01C `8D 00 A0` STA $A000）。
@@ -76,7 +75,7 @@ pub fn boot_pre_spin(mem: &mut Manager) {
     mem.write_io(io::PPU_SCROLL, 0x00); // STY $2005 ×2（Y=0）
     mem.write_io(io::PPU_SCROLL, 0x00);
     mem.set_game_mode(0x01); // INY/STY $1D
-    // C158 单元（VRAM 清屏双遍——已端口）
+                             // C158 单元（VRAM 清屏双遍——已端口）
     clear_name_tables(mem);
     // C1A3 单元（OAM 影子清屏——已端口）
     erase_all_sprites(mem);
@@ -118,7 +117,11 @@ pub fn clear_name_tables(mem: &mut Manager) {
     mem.write_ram(0x0001, 0x01);
     mem.write_ram(0x0000, 0xFF);
     // 次遍：$1D/$1F 分派（C15B-C16B）→ 尾共段 $01∈{2,3}
-    let hi = if mem.game_mode() == 0 || mem.read_ram(0x001F) != 0x1D { 2 } else { 3 };
+    let hi = if mem.game_mode() == 0 || mem.read_ram(0x001F) != 0x1D {
+        2
+    } else {
+        3
+    };
     mem.write_ram(0x0001, hi);
     mem.write_ram(0x0000, 0xFF);
     // $FF 清 bit2（AND #$FB/STA $FF/STA $2000——PPU ctrl NMI 位清）
@@ -152,9 +155,7 @@ pub fn erase_all_sprites(mem: &mut Manager) {
     mem.write_ram(0x0001, 2);
     if mem.game_mode() != 0 {
         // $988A 双检：$1F>=$1D 或 $C8==0 或 $2D bit0=1 ⇒ 出口 $98AD（RTS）
-        let in_game_path = mem.read_ram(0x001F) < 0x1D
-            && mem.read_ram(0x00C8) != 0
-            && mem.read_ram(0x002D) & 1 == 0;
+        let in_game_path = mem.read_ram(0x001F) < 0x1D && mem.read_ram(0x00C8) != 0 && mem.read_ram(0x002D) & 1 == 0;
         if in_game_path {
             crate::unported!("bank00:988A");
         }
@@ -199,16 +200,15 @@ pub fn nmi_on(mem: &mut Manager) {
 /// IntroStarsData 烘焙（00:98C0——0xA0 B；ROM 提取自证：$73 $CC $22 $F2…与
 /// prg0_title `IntroStarsData: ; 00:98C0` 布局互证）。
 const INTRO_STARS_DATA: [u8; 0xA0] = [
-        0x73, 0xCC, 0x22, 0xF2, 0x48, 0xCD, 0x63, 0xEE, 0x2A, 0xCE, 0xA2, 0xDC, 0x36, 0xCF, 0xE2, 0xC6,
-        0x11, 0xCC, 0x23, 0xB7, 0x53, 0xCD, 0x63, 0xA0, 0xBB, 0xCE, 0xA2, 0x9A, 0x0F, 0xCF, 0xE2, 0x8B,
-        0x85, 0xCC, 0xE2, 0x70, 0x9D, 0xCD, 0xA3, 0x6B, 0xA0, 0xCE, 0x63, 0x58, 0x63, 0xCF, 0x23, 0x4F,
-        0x0A, 0xCC, 0x22, 0x39, 0x1F, 0xCD, 0x23, 0x2A, 0x7F, 0xCE, 0xA3, 0x1F, 0x56, 0xCF, 0xA2, 0x03,
-        0x4D, 0xCC, 0xE3, 0xAF, 0x3E, 0xCD, 0x63, 0x2B, 0x61, 0xCE, 0xE2, 0x4F, 0x29, 0xCF, 0x62, 0x6F,
-        0x8A, 0xCC, 0x23, 0x82, 0x98, 0xCD, 0xA3, 0x07, 0xAE, 0xCE, 0xE2, 0xCA, 0xB6, 0xCF, 0x63, 0xE3,
-        0x0F, 0xCC, 0x62, 0x18, 0x1F, 0xCD, 0x22, 0x38, 0x22, 0xCE, 0xA3, 0x5F, 0x53, 0xCF, 0xE2, 0x78,
-        0x48, 0xCC, 0xE3, 0x94, 0x37, 0xCD, 0xA3, 0xB3, 0x6F, 0xCE, 0xA3, 0xDC, 0x78, 0xCF, 0x22, 0xFE,
-        0x83, 0xCC, 0x62, 0x0B, 0x9F, 0xCD, 0x23, 0x26, 0xA0, 0xCE, 0x62, 0x39, 0xBD, 0xCF, 0xA2, 0x1C,
-        0x07, 0xCC, 0xE3, 0xA4, 0x87, 0xCD, 0x63, 0x5D, 0x5A, 0xCE, 0x62, 0x4F, 0x38, 0xCF, 0x23, 0x85,
+    0x73, 0xCC, 0x22, 0xF2, 0x48, 0xCD, 0x63, 0xEE, 0x2A, 0xCE, 0xA2, 0xDC, 0x36, 0xCF, 0xE2, 0xC6, 0x11, 0xCC, 0x23,
+    0xB7, 0x53, 0xCD, 0x63, 0xA0, 0xBB, 0xCE, 0xA2, 0x9A, 0x0F, 0xCF, 0xE2, 0x8B, 0x85, 0xCC, 0xE2, 0x70, 0x9D, 0xCD,
+    0xA3, 0x6B, 0xA0, 0xCE, 0x63, 0x58, 0x63, 0xCF, 0x23, 0x4F, 0x0A, 0xCC, 0x22, 0x39, 0x1F, 0xCD, 0x23, 0x2A, 0x7F,
+    0xCE, 0xA3, 0x1F, 0x56, 0xCF, 0xA2, 0x03, 0x4D, 0xCC, 0xE3, 0xAF, 0x3E, 0xCD, 0x63, 0x2B, 0x61, 0xCE, 0xE2, 0x4F,
+    0x29, 0xCF, 0x62, 0x6F, 0x8A, 0xCC, 0x23, 0x82, 0x98, 0xCD, 0xA3, 0x07, 0xAE, 0xCE, 0xE2, 0xCA, 0xB6, 0xCF, 0x63,
+    0xE3, 0x0F, 0xCC, 0x62, 0x18, 0x1F, 0xCD, 0x22, 0x38, 0x22, 0xCE, 0xA3, 0x5F, 0x53, 0xCF, 0xE2, 0x78, 0x48, 0xCC,
+    0xE3, 0x94, 0x37, 0xCD, 0xA3, 0xB3, 0x6F, 0xCE, 0xA3, 0xDC, 0x78, 0xCF, 0x22, 0xFE, 0x83, 0xCC, 0x62, 0x0B, 0x9F,
+    0xCD, 0x23, 0x26, 0xA0, 0xCE, 0x62, 0x39, 0xBD, 0xCF, 0xA2, 0x1C, 0x07, 0xCC, 0xE3, 0xA4, 0x87, 0xCD, 0x63, 0x5D,
+    0x5A, 0xCE, 0x62, 0x4F, 0x38, 0xCF, 0x23, 0x85,
 ];
 
 /// SetPPUMirror 共享尾（bank07:C4B6 族；**asm 共享段**：PrepVertMirror（C4B2）/
@@ -245,8 +245,11 @@ fn begin_bank_init(mem: &mut Manager, idx: u8) {
 
 fn finish_bank_init(mem: &mut Manager, idx: u8) {
     match idx {
-        1 => finish_bank1(mem), 2 => finish_bank2(mem), 3 => finish_bank3(mem),
-        4 => finish_bank4(mem), 5 => finish_bank5(mem),
+        1 => finish_bank1(mem),
+        2 => finish_bank2(mem),
+        3 => finish_bank3(mem),
+        4 => finish_bank4(mem),
+        5 => finish_bank5(mem),
         _ => crate::unported!("bank07:C510-resume"),
     }
 }
@@ -289,7 +292,10 @@ pub fn check_bank_switch(mem: &mut Manager) {
     mem.regs.a = v;
     mmc1_serial_write(mem, io::MMC1_PRG);
     mem.regs.a = mem.read_ram(0x0000); // C50D LDA $00（分派索引）
-    if (2..=5).contains(&idx) { begin_bank_init(mem, idx); return; }
+    if (2..=5).contains(&idx) {
+        begin_bank_init(mem, idx);
+        return;
+    }
     if idx == 1 {
         BootRegs::set_game_mode(mem, 0);
         screen_off_wait(mem);
@@ -299,8 +305,8 @@ pub fn check_bank_switch(mem: &mut Manager) {
     }
     // GoBankInit（C510）：BankInitTable（bank0:C51F `31 C5 52 C5 …`）分派。
     match idx {
-        0 => init_bank0_title(mem), // InitBank0（$C531——boot 链 pre 段）
-        1..=5 => unreachable!("handled by begin_bank_init"),    // InitBank5（$C5C3——Ridley）
+        0 => init_bank0_title(mem),                          // InitBank0（$C531——boot 链 pre 段）
+        1..=5 => unreachable!("handled by begin_bank_init"), // InitBank5（$C5C3——Ridley）
         // BankInitTable 余 3 项（$C51F+12/+14/+16）在 asm 里就是 `ExitSub`（rts）——
         // 即 idx 6/7/8 是**空槽**，不是未端口（见 prg7_engine.asm:1370-1372。
         6 | 7 | 8 => {}
@@ -315,7 +321,7 @@ pub fn check_bank_switch(mem: &mut Manager) {
 /// 形状对齐 InitBank1（同三段：GameMode / ScreenNmiOff 帧等待 / GFX 重活）——后者已由
 /// move-drift R2/R3 定谳（ScreenNmiOff=窗3 等待 1/3；GFX 装载=bogged×2）。
 fn finish_bank2(mem: &mut Manager) {
-        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     crate::render::gfx::init_norfair_gfx(mem);
     mem.iter_bogged(2);
@@ -333,7 +339,7 @@ fn finish_bank2(mem: &mut Manager) {
 /// Tourian 载 10 件而非 6/7 件，**该值未经对拍校准**（C 级假设；补 Tourian 进场案后
 /// 以 L4 归零即定谳，届时改注释与常数）。
 fn finish_bank3(mem: &mut Manager) {
-        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     // `ldy #$0D / lda MetroidData,y / sta MetroidRepelSpeed,y / dey / bpl`
     // ⇒ $77F0+i ← MetroidData[i]（i=0..13；倒序遍历只是循环形，落值同序）。
@@ -354,7 +360,7 @@ fn finish_bank3(mem: &mut Manager) {
 /// InitBank4（**asm 内容锚** `InitBank4: ; 07:C5B6`——prg7_engine.asm:1472-1478）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitKraidGFX`（8 件）→ `jmp NMIOn`。
 fn finish_bank4(mem: &mut Manager) {
-        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     crate::render::gfx::init_kraid_gfx(mem);
     mem.iter_bogged(2);
@@ -366,7 +372,7 @@ fn finish_bank4(mem: &mut Manager) {
 /// InitBank5（**asm 内容锚** `InitBank5: ; 07:C5C3`——prg7_engine.asm:1480-1486）：
 /// `lda #$00 / sta GameMode` → `jsr ScreenNmiOff` → `jsr InitRidleyGFX`（7 件）→ `jmp NMIOn`。
 fn finish_bank5(mem: &mut Manager) {
-        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     crate::render::gfx::init_ridley_gfx(mem);
     mem.iter_bogged(2);
@@ -381,7 +387,7 @@ fn finish_bank5(mem: &mut Manager) {
 /// 【move-drift R2/R3】ScreenNmiOff=帧等待（窗3 等待 1/3）；InitBrinstarGFX=重活
 /// bogged×2（C 级拆分——总 4=A 级三源互证）。
 fn finish_bank1(mem: &mut Manager) {
-        // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
+    // ScreenNmiOff（$C45D 全形：影子清位 + 真 $2001/$2000 写）——旧形只置 `NMI_STATUS=1`
     // 建模等待形、**漏了寄存器面** ⇒ 换区窗口本应为黑屏却仍亮（elevprobe2 f1206/1207 实证）。
     // InitBrinstarGFX（$C604）：BrinBG1/CREBG1/CREBG2/BrinstarSprites/Solid_0FC0/
     // Solid_1FC0（GFXInfo 项 3/4/5/6/25/22——bake_gfx 29 项自描述）
@@ -418,7 +424,7 @@ fn finish_bank1(mem: &mut Manager) {
 fn init_bank0_title(mem: &mut Manager) {
     mem.write_ram(0x0031, 0); // GamePaused=0
     mem.set_game_mode(1); // GameMode=1（title）
-    // ScreenNmiOff（asm :1165——pre 段；spin=跨帧 yield（§8.1））
+                          // ScreenNmiOff（asm :1165——pre 段；spin=跨帧 yield（§8.1））
     screen_nmi_off_pre(mem);
 }
 
@@ -786,14 +792,30 @@ const GAME_MODE_ADDR: u16 = 0x001D;
 pub(crate) struct BootRegs;
 
 impl BootRegs {
-    pub(crate) fn pt_ctrl(mem: &Manager) -> u8 { mem.read_ram(CTRL_SHADOW_ADDR) }
-    pub(crate) fn set_pt_ctrl(mem: &mut Manager, value: u8) { mem.write_ram(CTRL_SHADOW_ADDR, value); }
-    pub(crate) fn mmc1ctrl(mem: &Manager) -> u8 { mem.read_ram(MMC1CTRL_ADDR) }
-    pub(crate) fn set_mmc1ctrl(mem: &mut Manager, value: u8) { mem.write_ram(MMC1CTRL_ADDR, value); }
-    pub(crate) fn bank_switch_pending(mem: &Manager) -> u8 { mem.read_ram(BANK_SWITCH_PENDING_ADDR) }
-    pub(crate) fn set_bank_switch_pending(mem: &mut Manager, value: u8) { mem.write_ram(BANK_SWITCH_PENDING_ADDR, value); }
-    pub(crate) fn game_mode(mem: &Manager) -> u8 { mem.read_ram(GAME_MODE_ADDR) }
-    pub(crate) fn set_game_mode(mem: &mut Manager, value: u8) { mem.write_ram(GAME_MODE_ADDR, value); }
+    pub(crate) fn pt_ctrl(mem: &Manager) -> u8 {
+        mem.read_ram(CTRL_SHADOW_ADDR)
+    }
+    pub(crate) fn set_pt_ctrl(mem: &mut Manager, value: u8) {
+        mem.write_ram(CTRL_SHADOW_ADDR, value);
+    }
+    pub(crate) fn mmc1ctrl(mem: &Manager) -> u8 {
+        mem.read_ram(MMC1CTRL_ADDR)
+    }
+    pub(crate) fn set_mmc1ctrl(mem: &mut Manager, value: u8) {
+        mem.write_ram(MMC1CTRL_ADDR, value);
+    }
+    pub(crate) fn bank_switch_pending(mem: &Manager) -> u8 {
+        mem.read_ram(BANK_SWITCH_PENDING_ADDR)
+    }
+    pub(crate) fn set_bank_switch_pending(mem: &mut Manager, value: u8) {
+        mem.write_ram(BANK_SWITCH_PENDING_ADDR, value);
+    }
+    pub(crate) fn game_mode(mem: &Manager) -> u8 {
+        mem.read_ram(GAME_MODE_ADDR)
+    }
+    pub(crate) fn set_game_mode(mem: &mut Manager, value: u8) {
+        mem.write_ram(GAME_MODE_ADDR, value);
+    }
 }
 
 #[cfg(test)]

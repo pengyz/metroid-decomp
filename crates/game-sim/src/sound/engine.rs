@@ -38,9 +38,7 @@ fn tri_linear_control(control: u8, frames: u8) -> u8 {
 }
 
 fn record(id: SfxId) -> [u8; 4] {
-    assets::sfx_record_by_id(id.index())
-        .copied()
-        .unwrap_or([0, 0, 0, 0])
+    assets::sfx_record_by_id(id.index()).copied().unwrap_or([0, 0, 0, 0])
 }
 
 impl SoundEngine {
@@ -378,18 +376,8 @@ impl SoundEngine {
                 self.start_music(idx, writes);
             }
             2 => self.init_samus_hit(writes),
-            1 => self.init_multi(
-                SfxId::BossHitLead1,
-                SfxId::BossHitLead2,
-                4,
-                writes,
-            ),
-            0 => self.init_multi(
-                SfxId::IncorrectPasswordLead1,
-                SfxId::IncorrectPasswordLead2,
-                32,
-                writes,
-            ),
+            1 => self.init_multi(SfxId::BossHitLead1, SfxId::BossHitLead2, 4, writes),
+            0 => self.init_multi(SfxId::IncorrectPasswordLead1, SfxId::IncorrectPasswordLead2, 32, writes),
             _ => {}
         }
     }
@@ -496,10 +484,7 @@ impl SoundEngine {
             7 => {
                 if self.increment_frame(1) {
                     let idx = self.sfx[1].var0 as usize;
-                    let value = assets::missile_pickup_tones()
-                        .get(idx)
-                        .copied()
-                        .unwrap_or(0);
+                    let value = assets::missile_pickup_tones().get(idx).copied().unwrap_or(0);
                     if value == 0 {
                         self.end_lead1(writes);
                     } else {
@@ -544,10 +529,7 @@ impl SoundEngine {
                 let ended = self.increment_frame(1);
                 if ended {
                     let idx = self.sfx[1].var1 as usize;
-                    let volume = assets::wave_beam_volumes()
-                        .get(idx)
-                        .copied()
-                        .unwrap_or(0);
+                    let volume = assets::wave_beam_volumes().get(idx).copied().unwrap_or(0);
                     writes.push(ToneWrite::Lead1Control(volume));
                     self.sfx[1].var1 = self.sfx[1].var1.wrapping_add(1);
                     if volume == 0 {
@@ -577,10 +559,7 @@ impl SoundEngine {
     fn dec_period(&mut self, change_low: u8, change_high: u8) {
         let lo = self.wave_period_low.wrapping_sub(change_low);
         let borrow = if self.wave_period_low < change_low { 1 } else { 0 };
-        self.wave_period_high = self
-            .wave_period_high
-            .wrapping_sub(change_high)
-            .wrapping_sub(borrow);
+        self.wave_period_high = self.wave_period_high.wrapping_sub(change_high).wrapping_sub(borrow);
         self.wave_period_low = lo;
     }
 
@@ -683,9 +662,7 @@ impl SoundEngine {
                     self.inc_period();
                     let rng = self.random_number;
                     self.sfx[3].var0 = rng & 60;
-                    writes.push(ToneWrite::WaveTimerLow(
-                        (self.wave_period_low & 195) | (rng & 60),
-                    ));
+                    writes.push(ToneWrite::WaveTimerLow((self.wave_period_low & 195) | (rng & 60)));
                     writes.push(ToneWrite::WaveTimerHigh(self.wave_period_high | 64));
                 }
             }
@@ -748,10 +725,7 @@ impl SoundEngine {
                     let v1 = (v2 << 1) | 1;
                     (v1, v2)
                 } else {
-                    (
-                        self.sfx[1].var1.wrapping_add(2),
-                        self.sfx[1].var2.wrapping_add(2),
-                    )
+                    (self.sfx[1].var1.wrapping_add(2), self.sfx[1].var2.wrapping_add(2))
                 };
                 self.sfx[1].var1 = nv1;
                 self.sfx[1].var2 = nv2;
@@ -844,18 +818,8 @@ impl SoundEngine {
             return;
         }
         let children = music::streams_for(self.music.id.unwrap_or(MusicId::Brinstar));
-        self.music.used_by_sfx = [
-            self.sfx[1].used,
-            self.sfx[2].used,
-            self.sfx[3].used,
-            self.sfx[0].cont,
-        ];
-        let (w, ended) = music::update_all(
-            &mut self.music,
-            children,
-            assets::sfx_data(),
-            0,
-        );
+        self.music.used_by_sfx = [self.sfx[1].used, self.sfx[2].used, self.sfx[3].used, self.sfx[0].cont];
+        let (w, ended) = music::update_all(&mut self.music, children, assets::sfx_data(), 0);
         writes.extend(w);
         if ended {
             self.end_or_loop_music(writes);
@@ -873,19 +837,9 @@ impl SoundEngine {
         self.music_cont_flags = self.current_sound_flags;
         self.music_init_index = index;
         music::start(&mut self.music, id);
-        self.music.used_by_sfx = [
-            self.sfx[1].used,
-            self.sfx[2].used,
-            self.sfx[3].used,
-            self.sfx[0].cont,
-        ];
+        self.music.used_by_sfx = [self.sfx[1].used, self.sfx[2].used, self.sfx[3].used, self.sfx[0].cont];
         let children = music::streams_for(id);
-        let (w, ended) = music::update_all(
-            &mut self.music,
-            children,
-            assets::sfx_data(),
-            0,
-        );
+        let (w, ended) = music::update_all(&mut self.music, children, assets::sfx_data(), 0);
         writes.extend(w);
         if ended {
             self.end_or_loop_music(writes);
@@ -943,19 +897,30 @@ mod tests {
     #[test]
     fn request_flags_prefer_highest_bit_and_clear_after_frame() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Percussion, id: SfxId::SamusWalk });
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Percussion, id: SfxId::BombExplode });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Percussion,
+            id: SfxId::SamusWalk,
+        });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Percussion,
+            id: SfxId::BombExplode,
+        });
         assert_eq!(engine.percussion_init, bit_value(4) | bit_value(3));
         let out = engine.tick(0);
         // BombExplode wins the highest flag bit.
-        assert!(out.writes.contains(&ToneWrite::PercussionControl(record(SfxId::BombExplode)[0])));
+        assert!(out
+            .writes
+            .contains(&ToneWrite::PercussionControl(record(SfxId::BombExplode)[0])));
         assert_eq!(engine.percussion_init, 0);
     }
 
     #[test]
     fn silence_suppresses_everything_and_clears_requests() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Lead1, id: SfxId::WaveBeam });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::WaveBeam,
+        });
         engine.submit(SoundRequest::Silence(true));
         let out = engine.tick(0);
         assert_eq!(
@@ -1021,7 +986,10 @@ mod tests {
     #[test]
     fn lead1_sfx_init_has_four_writes_in_order() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Lead1, id: SfxId::MissilePickup });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::MissilePickup,
+        });
         let out = engine.tick(0);
         let rec = record(SfxId::MissilePickup);
         assert_eq!(
@@ -1038,7 +1006,10 @@ mod tests {
     #[test]
     fn wave_sfx_init_has_four_writes_in_order() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Wave, id: SfxId::Door });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Wave,
+            id: SfxId::Door,
+        });
         let out = engine.tick(0);
         let rec = record(SfxId::Door);
         assert_eq!(
@@ -1055,7 +1026,10 @@ mod tests {
     #[test]
     fn percussion_sfx_init_has_four_writes_in_order() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Percussion, id: SfxId::BombExplode });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Percussion,
+            id: SfxId::BombExplode,
+        });
         let out = engine.tick(0);
         let rec = record(SfxId::BombExplode);
         assert_eq!(
@@ -1072,11 +1046,17 @@ mod tests {
     #[test]
     fn sfx_used_reports_channel_types_not_one_based_ids() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Lead1, id: SfxId::EnemyHit });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::EnemyHit,
+        });
         let out = engine.tick(0);
         assert_eq!(out.sfx_used, [1, 0, 0]);
 
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Wave, id: SfxId::Door });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Wave,
+            id: SfxId::Door,
+        });
         let out = engine.tick(0);
         assert_eq!(out.sfx_used, [1, 0, 3]);
     }
@@ -1085,15 +1065,16 @@ mod tests {
     fn samus_hit_sets_both_lead_used_flags() {
         let mut engine = SoundEngine::new();
         engine.random_number = 85;
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Multi, id: SfxId::SamusHit });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Multi,
+            id: SfxId::SamusHit,
+        });
         let out = engine.tick(0);
         assert_eq!(out.sfx_used, [1, 2, 0]);
         let rec = record(SfxId::SamusHit);
         let n = rec.len();
         let has_sq1 = out.writes.windows(n + 1).any(|w| {
-            w[..n]
-                .iter()
-                .eq(tone_for_channel(SfxChannel::Lead1, &rec).iter())
+            w[..n].iter().eq(tone_for_channel(SfxChannel::Lead1, &rec).iter())
                 && w[n] == ToneWrite::Lead1TimerLow(85 & 15)
         });
         assert!(has_sq1);
@@ -1102,7 +1083,10 @@ mod tests {
     #[test]
     fn lead1_cont_counts_frames_and_silences_on_end() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Lead1, id: SfxId::ShortRangeShot });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::ShortRangeShot,
+        });
         let _ = engine.tick(0);
         let out = engine.tick(0);
         assert_eq!(out.sfx_used, [1, 0, 0]);
@@ -1116,9 +1100,14 @@ mod tests {
     #[test]
     fn percussion_cont_reends_and_fades() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Percussion, id: SfxId::MissileLaunch });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Percussion,
+            id: SfxId::MissileLaunch,
+        });
         let init = engine.tick(0);
-        assert!(init.writes.contains(&ToneWrite::PercussionControl(record(SfxId::MissileLaunch)[0])));
+        assert!(init
+            .writes
+            .contains(&ToneWrite::PercussionControl(record(SfxId::MissileLaunch)[0])));
         let out = engine.tick(0);
         assert!(out.writes.contains(&ToneWrite::PercussionPeriod(11)));
     }
@@ -1126,7 +1115,10 @@ mod tests {
     #[test]
     fn wave_sfx_init_sets_period_state() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Wave, id: SfxId::Beep });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Wave,
+            id: SfxId::Beep,
+        });
         let _ = engine.tick(0);
         assert_eq!(engine.wave_period_low, 0);
     }
@@ -1134,7 +1126,10 @@ mod tests {
     #[test]
     fn wave_cont_door_decays_period() {
         let mut engine = SoundEngine::new();
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Wave, id: SfxId::Door });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Wave,
+            id: SfxId::Door,
+        });
         let _ = engine.tick(0);
         let out = engine.tick(0);
         assert!(out.writes.contains(&ToneWrite::WaveTimerLow(33)));
@@ -1153,8 +1148,12 @@ mod tests {
         assert_eq!(engine.music.loops_on_end, headers[base + 1] != 0);
         assert_eq!(engine.music.tri_counter_control, headers[base + 2]);
         assert_eq!(engine.music.blocks[0].instr_delay, assets::note_length_at(15));
-        assert!(out.writes.contains(&ToneWrite::Lead1TimerLow(assets::music_notes()[47])));
-        assert!(out.writes.contains(&ToneWrite::Lead1TimerHigh(assets::music_notes()[46] | 8)));
+        assert!(out
+            .writes
+            .contains(&ToneWrite::Lead1TimerLow(assets::music_notes()[47])));
+        assert!(out
+            .writes
+            .contains(&ToneWrite::Lead1TimerHigh(assets::music_notes()[46] | 8)));
         assert_eq!(engine.music_cont_flags, 1);
     }
 
@@ -1182,7 +1181,10 @@ mod tests {
         let mut engine = SoundEngine::new();
         engine.submit(SoundRequest::MusicInit(MusicId::Brinstar));
         let _ = engine.tick(0);
-        engine.submit(SoundRequest::SfxInit { channel: SfxChannel::Wave, id: SfxId::SamusDie });
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Wave,
+            id: SfxId::SamusDie,
+        });
         let out = engine.tick(0);
         assert_eq!(engine.music_cont_flags, 0);
         assert!(out.writes.contains(&ToneWrite::Lead1Control(16)));
@@ -1213,8 +1215,12 @@ mod tests {
         engine.submit(SoundRequest::MusicInit(MusicId::Brinstar));
         let out = engine.tick(0);
         assert_eq!(engine.music.blocks[0].instr_delay, assets::note_length_at(15));
-        assert!(out.writes.contains(&ToneWrite::Lead1TimerLow(assets::music_notes()[47])));
-        assert!(out.writes.contains(&ToneWrite::Lead1TimerHigh(assets::music_notes()[46] | 8)));
+        assert!(out
+            .writes
+            .contains(&ToneWrite::Lead1TimerLow(assets::music_notes()[47])));
+        assert!(out
+            .writes
+            .contains(&ToneWrite::Lead1TimerHigh(assets::music_notes()[46] | 8)));
     }
 
     #[test]
@@ -1406,11 +1412,7 @@ mod tests {
         let mut ended = false;
         for _ in 0..200 {
             let out = engine.tick(0);
-            if out
-                .writes
-                .iter()
-                .any(|w| matches!(w, ToneWrite::PercussionPeriod(_)))
-            {
+            if out.writes.iter().any(|w| matches!(w, ToneWrite::PercussionPeriod(_))) {
                 saw_period = true;
             }
             if engine.sfx[0].cont == 0 {
@@ -1457,11 +1459,7 @@ mod tests {
         let mut ended = false;
         for _ in 0..100 {
             let out = engine.tick(0);
-            if out
-                .writes
-                .iter()
-                .any(|w| matches!(w, ToneWrite::Lead1TimerLow(_)))
-            {
+            if out.writes.iter().any(|w| matches!(w, ToneWrite::Lead1TimerLow(_))) {
                 saw_tone = true;
             }
             if engine.sfx[1].used == 0 {
@@ -1485,7 +1483,9 @@ mod tests {
         let init = engine.tick(0);
         assert_eq!(engine.sfx[1].length, 7);
         let first = engine.tick(0);
-        assert!(init.writes.contains(&ToneWrite::Lead1Control(record(SfxId::IceBeam)[0])));
+        assert!(init
+            .writes
+            .contains(&ToneWrite::Lead1Control(record(SfxId::IceBeam)[0])));
         assert!(first
             .writes
             .contains(&ToneWrite::Lead1TimerLow(assets::ice_beam_tones()[0])));
@@ -1517,9 +1517,11 @@ mod tests {
         let mut ended = false;
         for _ in 0..100 {
             let out = engine.tick(0);
-            if out.writes.iter().any(|w| {
-                matches!(w, ToneWrite::Lead1Control(v) if assets::wave_beam_volumes().contains(v))
-            }) {
+            if out
+                .writes
+                .iter()
+                .any(|w| matches!(w, ToneWrite::Lead1Control(v) if assets::wave_beam_volumes().contains(v)))
+            {
                 saw_volume = true;
             }
             if engine.sfx[1].used == 0 {
@@ -1531,5 +1533,4 @@ mod tests {
         assert!(saw_volume);
         assert!(ended);
     }
-
 }

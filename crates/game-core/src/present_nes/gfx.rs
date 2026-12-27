@@ -24,7 +24,14 @@ mod tests {
         init_title_gfx(&mut m);
         assert_eq!(m.read_ram(0x0000), 0); // 回切 CurrentBank=0
         assert_eq!(
-            [m.read_ram(1), m.read_ram(2), m.read_ram(3), m.read_ram(4), m.read_ram(5), m.read_ram(6)],
+            [
+                m.read_ram(1),
+                m.read_ram(2),
+                m.read_ram(3),
+                m.read_ram(4),
+                m.read_ram(5),
+                m.read_ram(6)
+            ],
             [0x80, 0x99, 0xC0, 0x1F, 0x00, 0x00] // entry22 src/dest/**size 消耗归零**（B 案修）
         );
         assert_eq!(m.read_ram(PPUCTRL_ZP) & 0x04, 0); // 增量位清
@@ -88,7 +95,11 @@ mod tests {
             let e = gfx_info(id);
             let dest = u16::from_le_bytes([e[3], e[4]]) as usize;
             let block = gfx_block(id);
-            assert_eq!(&m.render.chr[dest..dest + block.len()], block, "id{id} dest=${dest:04X} 载面");
+            assert_eq!(
+                &m.render.chr[dest..dest + block.len()],
+                block,
+                "id{id} dest=${dest:04X} 载面"
+            );
         }
     }
 }

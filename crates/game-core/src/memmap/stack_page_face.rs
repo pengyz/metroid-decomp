@@ -154,8 +154,7 @@ impl NesMapped for StackPageFace {
     /// `Page1ResidualFace` 的不透明 Owner span（见模块文档）；段 C（`$01D0-$01FF`，48 B
     /// 6502 栈）继续不声明——声明 `Ephemeral` 会破坏 `nes_map_check --write` 的
     /// 「Owner/View 增量 == Unmodeled/Undeclared 减量」等式。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
 
     fn project(&self, out: &mut NesImage) {
         let ram_len = out.ram.len();

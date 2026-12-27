@@ -52,12 +52,18 @@ impl AnimIdx {
 
     /// 前进一格（`inc animIndex` 的语义；区不变）。溢出不回绕到别区，只在本区内 `u8` 回绕。
     pub(crate) fn next(self) -> Self {
-        Self { area: self.area, off: self.off.wrapping_add(1) }
+        Self {
+            area: self.area,
+            off: self.off.wrapping_add(1),
+        }
     }
 
     /// 在**本区内**后退 `n` 格（`InitEnActiveAnimIndex` 的 InitOffset 递减）。
     pub(crate) fn back_within_area(self, n: u8) -> Self {
-        Self { area: self.area, off: self.off.wrapping_sub(n) }
+        Self {
+            area: self.area,
+            off: self.off.wrapping_sub(n),
+        }
     }
 }
 

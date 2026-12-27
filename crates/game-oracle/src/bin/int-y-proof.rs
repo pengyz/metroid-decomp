@@ -1,4 +1,4 @@
-﻿//! int-y-proof —— int_y 移植件的 **2^32 输入域穷举等价证明**（证明级证书）。
+//! int-y-proof —— int_y 移植件的 **2^32 输入域穷举等价证明**（证明级证书）。
 //!
 //! 证法：对 bank07:E3A5-E3E4（含内嵌 sub_D147）的**全部 4 字节输入空间**
 //! （speed_i:$308 × speed_f:$312 × accel:$314 × subpix:$310 = 2^32）逐点比对：
@@ -35,47 +35,96 @@ fn run_slice2(code: &[u8], d147: &[u8], s_i: u8, s_f: u8, acc: u8, p_y: u8) -> (
     let (mut a, mut x, mut y) = (0u8, 0u8, Y_INIT);
     let (mut mem_si, mut mem_sf, mut mem_acc, mut mem_py) = (s_i, s_f, acc, p_y);
     let mut out0 = 0u8;
-    let mut fl = Flags { c: false, n: false, z: false };
+    let mut fl = Flags {
+        c: false,
+        n: false,
+        z: false,
+    };
     let mut stack: Vec<(u8, usize)> = Vec::new(); // (bank_id, ret_pc)
     let mut cur: u8 = 0; // 0=main, 1=d147
     let mut pc = 0usize;
 
-    macro_rules! setnz { ($v:expr) => {{ fl.n = $v & 0x80 != 0; fl.z = $v == 0; }} }
-    macro_rules! adc { ($m:expr) => {{
-        let r = a as u16 + $m as u16 + fl.c as u16;
-        fl.c = r > 0xFF; a = r as u8; setnz!(a);
-    }} }
-    macro_rules! sbc { ($m:expr) => {{
-        let r = a as i32 - $m as i32 - (!fl.c) as i32;
-        fl.c = r >= 0; a = r as u8; setnz!(a);
-    }} }
-    macro_rules! cmp_ { ($r:expr, $m:expr) => {{
-        fl.c = $r >= $m; setnz!($r.wrapping_sub($m));
-    }} }
+    macro_rules! setnz {
+        ($v:expr) => {{
+            fl.n = $v & 0x80 != 0;
+            fl.z = $v == 0;
+        }};
+    }
+    macro_rules! adc {
+        ($m:expr) => {{
+            let r = a as u16 + $m as u16 + fl.c as u16;
+            fl.c = r > 0xFF;
+            a = r as u8;
+            setnz!(a);
+        }};
+    }
+    macro_rules! sbc {
+        ($m:expr) => {{
+            let r = a as i32 - $m as i32 - (!fl.c) as i32;
+            fl.c = r >= 0;
+            a = r as u8;
+            setnz!(a);
+        }};
+    }
+    macro_rules! cmp_ {
+        ($r:expr, $m:expr) => {{
+            fl.c = $r >= $m;
+            setnz!($r.wrapping_sub($m));
+        }};
+    }
 
     loop {
         let code = if cur == 0 { code } else { d147 };
         let op = code[pc];
         pc += 1;
         match op {
-            0xA9 => { a = code[pc]; pc += 1; setnz!(a); }
-            0xA2 => { x = code[pc]; pc += 1; setnz!(x); }
-            0xA0 => { y = code[pc]; pc += 1; setnz!(y); }
-            0xAA => { x = a; setnz!(x); }
-            0x18 => { fl.c = false; }
+            0xA9 => {
+                a = code[pc];
+                pc += 1;
+                setnz!(a);
+            }
+            0xA2 => {
+                x = code[pc];
+                pc += 1;
+                setnz!(x);
+            }
+            0xA0 => {
+                y = code[pc];
+                pc += 1;
+                setnz!(y);
+            }
+            0xAA => {
+                x = a;
+                setnz!(x);
+            }
+            0x18 => {
+                fl.c = false;
+            }
             0xAD | 0x6D | 0xCD | 0xED => {
                 let addr = code[pc] as usize | ((code[pc + 1] as usize) << 8);
                 pc += 2;
                 let m = match addr {
-                    0x308 => mem_si, 0x312 => mem_sf, 0x314 => mem_acc,
-                    0x310 => mem_py, 0x0000 => out0,
+                    0x308 => mem_si,
+                    0x312 => mem_sf,
+                    0x314 => mem_acc,
+                    0x310 => mem_py,
+                    0x0000 => out0,
                     _ => panic!("读未建地址 ${addr:04X}"),
                 };
                 match op {
-                    0xAD => { a = m; setnz!(a); }
-                    0x6D => { adc!(m); }
-                    0xCD => { cmp_!(a, m); }
-                    0xED => { sbc!(m); }
+                    0xAD => {
+                        a = m;
+                        setnz!(a);
+                    }
+                    0x6D => {
+                        adc!(m);
+                    }
+                    0xCD => {
+                        cmp_!(a, m);
+                    }
+                    0xED => {
+                        sbc!(m);
+                    }
                     _ => unreachable!(),
                 }
             }
@@ -83,11 +132,15 @@ fn run_slice2(code: &[u8], d147: &[u8], s_i: u8, s_f: u8, acc: u8, p_y: u8) -> (
                 let addr = code[pc] as usize | ((code[pc + 1] as usize) << 8);
                 pc += 2;
                 let v = match op {
-                    0x8D => a, 0x8C => y, _ => x,
+                    0x8D => a,
+                    0x8C => y,
+                    _ => x,
                 };
                 match addr {
-                    0x308 => mem_si = v, 0x312 => mem_sf = v,
-                    0x310 => mem_py = v, 0x0000 => out0 = v,
+                    0x308 => mem_si = v,
+                    0x312 => mem_sf = v,
+                    0x310 => mem_py = v,
+                    0x0000 => out0 = v,
                     _ => panic!("写未建地址 ${addr:04X}"),
                 }
             }
@@ -95,20 +148,55 @@ fn run_slice2(code: &[u8], d147: &[u8], s_i: u8, s_f: u8, acc: u8, p_y: u8) -> (
                 let addr = code[pc] as usize;
                 pc += 1;
                 let v = match op {
-                    0x85 => a, 0x84 => y, _ => x,
+                    0x85 => a,
+                    0x84 => y,
+                    _ => x,
                 };
                 match addr {
-                    0x308 => mem_si = v, 0x312 => mem_sf = v,
-                    0x310 => mem_py = v, 0x0000 => out0 = v,
+                    0x308 => mem_si = v,
+                    0x312 => mem_sf = v,
+                    0x310 => mem_py = v,
+                    0x0000 => out0 = v,
                     _ => panic!("写未建 zp 地址 ${addr:04X}"),
                 }
             }
-            0x69 => { let m = code[pc]; pc += 1; adc!(m); }
-            0xC9 => { let m = code[pc]; pc += 1; cmp_!(a, m); }
-            0x10 => { let d = code[pc] as i8; pc += 1; if !fl.n { pc = (pc as isize + d as isize) as usize; } }
-            0xD0 => { let d = code[pc] as i8; pc += 1; if !fl.z { pc = (pc as isize + d as isize) as usize; } }
-            0x90 => { let d = code[pc] as i8; pc += 1; if !fl.c { pc = (pc as isize + d as isize) as usize; } }
-            0x20 => { pc += 2; stack.push((cur, pc)); cur = 1; pc = 0; }
+            0x69 => {
+                let m = code[pc];
+                pc += 1;
+                adc!(m);
+            }
+            0xC9 => {
+                let m = code[pc];
+                pc += 1;
+                cmp_!(a, m);
+            }
+            0x10 => {
+                let d = code[pc] as i8;
+                pc += 1;
+                if !fl.n {
+                    pc = (pc as isize + d as isize) as usize;
+                }
+            }
+            0xD0 => {
+                let d = code[pc] as i8;
+                pc += 1;
+                if !fl.z {
+                    pc = (pc as isize + d as isize) as usize;
+                }
+            }
+            0x90 => {
+                let d = code[pc] as i8;
+                pc += 1;
+                if !fl.c {
+                    pc = (pc as isize + d as isize) as usize;
+                }
+            }
+            0x20 => {
+                pc += 2;
+                stack.push((cur, pc));
+                cur = 1;
+                pc = 0;
+            }
             0x60 => {
                 if let Some((b, r)) = stack.pop() {
                     cur = b;
@@ -129,8 +217,14 @@ fn main() -> ExitCode {
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--rom" => { rom_path = args.get(i + 1).cloned().unwrap_or_default(); i += 2; }
-            other => { eprintln!("未知参数: {other}"); return ExitCode::from(2); }
+            "--rom" => {
+                rom_path = args.get(i + 1).cloned().unwrap_or_default();
+                i += 2;
+            }
+            other => {
+                eprintln!("未知参数: {other}");
+                return ExitCode::from(2);
+            }
         }
     }
     if rom_path.is_empty() {
@@ -152,10 +246,7 @@ fn main() -> ExitCode {
             for acc in 0u32..=255 {
                 // subpix 全域 + 其余三维全枚举 = 2^32
                 for py in 0u32..=255 {
-                    let (a, b, c, d, rx, ry) = run_slice2(
-                        &code, &d147,
-                        si as u8, sf as u8, acc as u8, py as u8,
-                    );
+                    let (a, b, c, d, rx, ry) = run_slice2(&code, &d147, si as u8, sf as u8, acc as u8, py as u8);
                     let mut st = IntYState {
                         speed_i: si as u8,
                         speed_f: sf as u8,
@@ -166,8 +257,14 @@ fn main() -> ExitCode {
                     let (mut ex, mut ey) = (0u8, 0u8);
                     let _ = (&mut ex, &mut ey);
                     // 微解释器返回 (si, sf, py, out0)；x/y 由 run_ret 内部状态——改用扩展返回
-                    let got = (st.speed_i, st.speed_f, st.subpix, out.disp, out.reg_x,
-                               if out.reg_y == 0xFF { Y_INIT } else { out.reg_y });
+                    let got = (
+                        st.speed_i,
+                        st.speed_f,
+                        st.subpix,
+                        out.disp,
+                        out.reg_x,
+                        if out.reg_y == 0xFF { Y_INIT } else { out.reg_y },
+                    );
                     let want = (a, b, c, d, rx, ry);
                     if got != want {
                         eprintln!(
@@ -186,8 +283,6 @@ fn main() -> ExitCode {
     println!(
         "引理: Y 输出=分支常量（保持 init_y / D147 清零），分支谓词已被全域覆盖 ⇒ 对 init_y 全域成立（判别代表值 Y_INIT={Y_INIT:#04x}）"
     );
-    println!(
-        "声明域: 该切片读 {checked} 点×(X 恒为 5/0xFA 路径常量, Y 见引理) —— 全输出面（RAM 写集+a/x/y）穷尽"
-    );
+    println!("声明域: 该切片读 {checked} 点×(X 恒为 5/0xFA 路径常量, Y 见引理) —— 全输出面（RAM 写集+a/x/y）穷尽");
     ExitCode::from(0)
 }

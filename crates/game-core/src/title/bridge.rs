@@ -6,14 +6,14 @@
 //! unported 表址爆（`bank00:<表址>` per-entry 形）+ jumped 转接面（当前=爆——转接件随接）。
 
 use crate::frame::Manager;
+use crate::ram_map::{FRAME_COUNT, JOY1_CHANGE, PPUCTRL_ZP, TITLE_ROUTINE};
 use crate::title::state as title;
-use crate::ram_map::{
-    FRAME_COUNT, JOY1_CHANGE, PPUCTRL_ZP, TITLE_ROUTINE,
-};
 
 /// TitleRoutinePtrTable 烘焙（00:802A——31 项；JumpEngineRoutinePtr=$0C/$0D 面）。
 const TITLE_ROUTINE_PTR_TABLE: [u16; 31] = [
-0x8071, 0x80D0, 0x80F9, 0x812C, 0x8142, 0x8109, 0x814D, 0x8163, 0x8182, 0x81D1, 0x806E, 0x806E, 0x822E, 0x8243, 0x8263, 0x8283, 0x8068, 0x82A3, 0x82ED, 0x82F3, 0x82F3, 0x90BA, 0x90D7, 0x911A, 0x9147, 0x9359, 0x9394, 0x90BA, 0x939E, 0x9AA7, 0xC4AA,
+    0x8071, 0x80D0, 0x80F9, 0x812C, 0x8142, 0x8109, 0x814D, 0x8163, 0x8182, 0x81D1, 0x806E, 0x806E, 0x822E, 0x8243,
+    0x8263, 0x8283, 0x8068, 0x82A3, 0x82ED, 0x82F3, 0x82F3, 0x90BA, 0x90D7, 0x911A, 0x9147, 0x9359, 0x9394, 0x90BA,
+    0x939E, 0x9AA7, 0xC4AA,
 ];
 
 /// MainTitleRoutine 分发一步（asm 内容锚 `MainTitleRoutine: ; 00:8000`）。
@@ -98,26 +98,26 @@ pub fn main_title_routine(mem: &mut Manager) {
     // `cmp #$15/bcs`+`lda Joy1Change/and #$10/beq`→hit⇒TitleRoutine←$1B（**0x15/0x1B
     // 共体双入口**——$90BA）+四 spare 清（$D1/$BB/$B7/$B8）+$FF&=$FC（名表 0）。
     let cursor = mem.read_ram(crate::ram_map::TITLE_ROUTINE); // 当前相位（头检面）
-    let (head_hit, head_events, head_new) = crate::title::title_tick_head(
-        cursor,
-        mem.joy1_change(),
-        mem.ctrl_shadow(),
-    );
+    let (head_hit, head_events, head_new) = crate::title::title_tick_head(cursor, mem.joy1_change(), mem.ctrl_shadow());
     if head_hit {
         for (addr, val) in head_events {
             mem.write_ram(addr, val);
         }
         mem.set_title_routine(head_new); // 0x1B 落位
-        // 【r9 FC 冻结】命中帧=转换例程体同帧执行（不返回主循环）⇒冻
-        // （【复核 R3 更正】emu 行距实录：menu 冻结窗=f311-f313 三行 FC 持平，命中帧
-        // 所处行号的采样归因依采样沿惯例而定——以 fcprobe 逐帧 0 分歧为判据）
+                                         // 【r9 FC 冻结】命中帧=转换例程体同帧执行（不返回主循环）⇒冻
+                                         // （【复核 R3 更正】emu 行距实录：menu 冻结窗=f311-f313 三行 FC 持平，命中帧
+                                         // 所处行号的采样归因依采样沿惯例而定——以 fcprobe 逐帧 0 分歧为判据）
         mem.title_no_return = true;
         // 【Step 4b dive】asm 头检命中=菜单迭代内 **jmp 直入**转换例程体（同迭代继续
         // ——不完成不 inc）：同拍分派臂 cursor0（face 以新相位重建）；迭代收尾 inc 由
         // 臂末窗 0xFF 哨兵承担（emu f314 FC=50 单 inc 首现行实录——map-v2 §2）。
         mem.title_cursor = 0;
         phase = head_new;
-        face = crate::title::TitleFace { phase: head_new, cursor: 0, ..face };
+        face = crate::title::TitleFace {
+            phase: head_new,
+            cursor: 0,
+            ..face
+        };
     }
     let step = crate::title::dispatch_step(&face);
     // 【Step 2】0x00 臂重活跨帧（InitializeAfterReset+LoadStarSprites 数万周期——emu f2
@@ -134,8 +134,8 @@ pub fn main_title_routine(mem: &mut Manager) {
     }
     mem.title_cursor = step.next_cursor; // 跨帧游标存回（>0=spin 续点/0=完成复位）
     mem.title_cursor_phase = phase; // 续段归属相位（同相位续段判定——r14 复核 F4）
-    // shell 组合点执行（**全臂**——两层边界：title 域声明/本侧执行；
-    // S6-10 渲染腿接线：PrepareVram/ClearNameTables PPU 面随批兑现）。
+                                    // shell 组合点执行（**全臂**——两层边界：title 域声明/本侧执行；
+                                    // S6-10 渲染腿接线：PrepareVram/ClearNameTables PPU 面随批兑现）。
     for sc in &step.shell {
         exec_shell_call(mem, sc);
     }
@@ -165,12 +165,19 @@ pub fn main_title_routine(mem: &mut Manager) {
             // MaxMissiles/KraidStatueStatus/RidleyStatueStatus/SamusAge×4/AtEnding/
             // JustInBailey）+`BankSwitchPending($28)←2`（Brinstar 页切换）。
             for a in [
-                crate::ram_map::SAMUS_STAT00, crate::ram_map::ENERGY_TANK_COUNT,
-                crate::ram_map::SAMUS_GEAR, crate::ram_map::MISSILE_COUNT,
-                crate::ram_map::MAX_MISSILES, 0x687B, 0x687C,
-                crate::ram_map::SAMUS_AGE, crate::ram_map::SAMUS_AGE + 1,
-                crate::ram_map::SAMUS_AGE + 2, crate::ram_map::SAMUS_AGE + 3,
-                crate::ram_map::AT_ENDING, crate::ram_map::JUST_IN_BAILEY,
+                crate::ram_map::SAMUS_STAT00,
+                crate::ram_map::ENERGY_TANK_COUNT,
+                crate::ram_map::SAMUS_GEAR,
+                crate::ram_map::MISSILE_COUNT,
+                crate::ram_map::MAX_MISSILES,
+                0x687B,
+                0x687C,
+                crate::ram_map::SAMUS_AGE,
+                crate::ram_map::SAMUS_AGE + 1,
+                crate::ram_map::SAMUS_AGE + 2,
+                crate::ram_map::SAMUS_AGE + 3,
+                crate::ram_map::AT_ENDING,
+                crate::ram_map::JUST_IN_BAILEY,
             ] {
                 mem.write_ram(a, 0);
             }
@@ -247,12 +254,8 @@ fn exec_shell_call(mem: &mut Manager, sc: &crate::title::ShellCall) {
             let nar = mem.nar_password_flag();
             initialize_game(mem, &pw, nar);
         }
-        LoadEndSamusSprites { idx, count } => {
-            crate::title::ending_sprites::load_end_samus_sprites(mem, *idx, *count)
-        }
-        LoadWaveSprites { off, count } => {
-            crate::title::ending_sprites::load_wave_sprites(mem, *off, *count)
-        }
+        LoadEndSamusSprites { idx, count } => crate::title::ending_sprites::load_end_samus_sprites(mem, *idx, *count),
+        LoadWaveSprites { off, count } => crate::title::ending_sprites::load_wave_sprites(mem, *off, *count),
         // DisplayInputCharacters（00:940B，prg0_title.asm:2933-2949）：密码屏字符网格。
         DisplayInputCharacters => display_input_characters(mem),
         // spin 等待段（r23：计数面——main_title_routine 入口消费）
@@ -384,7 +387,7 @@ fn calculate_password(mem: &mut Manager) {
     pb[8] = if suitless { in_area | 0x80 } else { in_area };
     pb[9] = progress[2]; // SamusGear
     pb[10] = progress[3]; // MissileCount
-    // 6. 雕像状态 4 位
+                          // 6. 雕像状态 4 位
     let kraid = progress[4]; // KraidStatueStatus
     let ridley = progress[5]; // RidleyStatueStatus
     let mut statues = 0u8;
@@ -430,12 +433,7 @@ fn calculate_password(mem: &mut Manager) {
 /// ⇒ buffer[5..0] = PasswordChar[base..base-5] ⇒ **buffer[0..6] = PasswordChar[6k..6k+6]**
 /// （base=$05/$0B/$11/$17 = 每组末索引）。写面 = $2006 hi/lo + 6×$2007。
 fn password_to_screen(mem: &mut Manager) {
-    const ROWS: [(u16, u16); 4] = [
-        (0x21A9, 0x05),
-        (0x21B0, 0x0B),
-        (0x21E9, 0x11),
-        (0x21F0, 0x17),
-    ];
+    const ROWS: [(u16, u16); 4] = [(0x21A9, 0x05), (0x21B0, 0x0B), (0x21E9, 0x11), (0x21F0, 0x17)];
     mem.render.reset_addr_latch();
     for (addr, base) in ROWS {
         mem.write_io(0x2006, (addr >> 8) as u8);
@@ -453,20 +451,16 @@ fn password_to_screen(mem: &mut Manager) {
 /// 未接址 fail-loud（随件补）。
 fn prepare_vram(mem: &mut Manager, addr: u16) {
     match addr {
-        0x82F4 => crate::render::vram::page_write_from_blob(
-            mem, game_data::assets::vram_intro()),
+        0x82F4 => crate::render::vram::page_write_from_blob(mem, game_data::assets::vram_intro()),
         // L9984（prg0_title.asm:3534——StartContinueScreen :2333 装载件；r25 补）
-        0x9984 => crate::render::vram::page_write_from_blob(
-            mem, game_data::assets::vram_start_continue()),
+        0x9984 => crate::render::vram::page_write_from_blob(mem, game_data::assets::vram_start_continue()),
         // L99E3（prg0_title.asm:3560——LoadPasswordScreen :2399 `ldx #<L99E3.b / ldy #>L99E3.b
         // jsr PreparePPUProcess_`）："PASS WORD PLEASE" 行 $2088 + 属性表四段
         // （$23C0×$10 $00 / $23D0×$08 $55 / $23D8×$20 $FF / $23DA×$04 $F0）。卡 C 阻塞件。
-        0x99E3 => crate::render::vram::page_write_from_blob(
-            mem, game_data::assets::vram_password_please()),
+        0x99E3 => crate::render::vram::page_write_from_blob(mem, game_data::assets::vram_password_please()),
         // @VRAMStruct（prg0_title.asm:2874——GameOver :939E `ldx #<@VRAMStruct.b /
         // jsr PreparePPUProcess_`）："GAME OVER" 行 $218C。
-        0x93B9 => crate::render::vram::page_write_from_blob(
-            mem, game_data::assets::vram_game_over()),
+        0x93B9 => crate::render::vram::page_write_from_blob(mem, game_data::assets::vram_game_over()),
         // @VRAMStruct（prg0_title.asm:2882——DisplayPassword :9359 的
         // `ldx #<@VRAMStruct.b / ldy #>@VRAMStruct.b / jsr PreparePPUProcess_`）。
         // ROM 锚（A 级）：bank00:$937F-$9393 21 B =
@@ -480,8 +474,7 @@ fn prepare_vram(mem: &mut Manager, addr: u16) {
         // VRAMStruct_EndBackground ; 00:A052（EndGame 段0 `LoadEndGFX :9AD5` 的
         // `PreparePPUProcess`）：结局背景名表 17 条记录 + 终止符（360 B，入包段
         // `title.end_background`）。
-        0xA052 => crate::render::vram::page_write_from_blob(
-            mem, game_data::assets::end_background()),
+        0xA052 => crate::render::vram::page_write_from_blob(mem, game_data::assets::end_background()),
         other => crate::unported!(&format!("bank00:{other:04X}-PrepareVram")),
     }
 }
@@ -569,14 +562,15 @@ mod tests {
 
     /// JUSTIN BAILEY tile 序列（卡 A emu 腿实测锚——帧号表 0x18@f505/提交 START f1188）。
     const JB_CHARS: [u8; 24] = [
-        0x13, 0x1E, 0x1C, 0x1D, 0x12, 0x17, 0x0B, 0x0A, 0x12, 0x15, 0x0E, 0x22,
-        0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
+        0x13, 0x1E, 0x1C, 0x1D, 0x12, 0x17, 0x0B, 0x0A, 0x12, 0x15, 0x0E, 0x22, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
+        0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
     ];
 
     /// JB 密码 0x1A 提交→0x8C5E→InitializeGame suitless Norfair 出生态。
     /// 断言值=卡 A emu 实测锚（$6878=7F/$6879=FF/$69B3=01/$74=11）+asm 推导面
     /// （BankTable[1]=3（07:CA30）/RestartYPosTbl[1]=$8C/X=$78/MainRoutine←MoreInit）。
     #[test]
+    #[rustfmt::skip]
     fn justin_bailey_password_jump_spawns_suitless_norfair() {
         let mut m = Manager::default();
         for (i, &c) in JB_CHARS.iter().enumerate() {
@@ -623,6 +617,7 @@ mod tests {
 
     /// 非法密码提交→invalid 路：SFX 旗+Timer3=$0C+回 EnterPassword，不出生态。
     #[test]
+    #[rustfmt::skip]
     fn bad_password_jump_returns_to_enter() {
         let mut m = Manager::default();
         let bad = [0x01u8; 24];
@@ -641,7 +636,6 @@ mod tests {
         assert_eq!(m.read_ram(crate::ram_map::BANK_SWITCH_PENDING), 0);
     }
 
-
     /// 未武装臂表址爆（per-entry 形——**域外相位=契约违例面 fail-loud 样本**
     /// （0x18/0x1E 均已臂化；title 全清））。
     #[test]
@@ -650,7 +644,9 @@ mod tests {
         m.write_ram(TITLE_ROUTINE, 0xFF); // 域外相位（契约违例 fail-loud 样本）
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| main_title_routine(&mut m)));
         let err = r.unwrap_err();
-        let msg = err.downcast_ref::<String>().cloned()
+        let msg = err
+            .downcast_ref::<String>()
+            .cloned()
             .or_else(|| err.downcast_ref::<&'static str>().map(|s| (*s).to_string()))
             .unwrap_or_default();
         assert!(msg.contains("unported @ bank00:"), "表址爆失准: {msg}");
@@ -766,12 +762,20 @@ fn load_tanks_and_missiles(mem: &mut Manager, pw: &[u8; 18]) {
     mem.write_ram(crate::ram_map::MISSILE_COUNT, pw[10]);
     // 雕像态（Temp00/Temp02 组装后 sta——0 亦写）：
     let mut kraid = 0u8;
-    if pw[15] & 0x80 != 0 { kraid |= 0x80; } // 雕像 up
-    if pw[15] & 0x40 != 0 { kraid |= 0x01; } // Kraid 败
+    if pw[15] & 0x80 != 0 {
+        kraid |= 0x80;
+    } // 雕像 up
+    if pw[15] & 0x40 != 0 {
+        kraid |= 0x01;
+    } // Kraid 败
     mem.write_ram(crate::ram_map::KRAID_STATUE_STATUS, kraid);
     let mut ridley = 0u8;
-    if pw[15] & 0x20 != 0 { ridley |= 0x80; }
-    if pw[15] & 0x10 != 0 { ridley |= 0x02; }
+    if pw[15] & 0x20 != 0 {
+        ridley |= 0x80;
+    }
+    if pw[15] & 0x10 != 0 {
+        ridley |= 0x02;
+    }
     mem.write_ram(crate::ram_map::RIDLEY_STATUE_STATUS, ridley);
     // 坦克计数：遍历 UniqueItemHistory 高字节（y=0..$83 每 2B；`and #$FC` cmp $20/
     // $24——**全 $84 字节域扫描**（零填充域不命中））。ETank cap 6（`cmp #6/bcc`）。
@@ -838,7 +842,10 @@ mod tests_title_no_return {
     fn zerox17_freezes_first_two_cursor_segments_only() {
         assert!(title_no_return_for(0x17, 0));
         assert!(title_no_return_for(0x17, 1));
-        assert!(!title_no_return_for(0x17, 2), "cursor2 起恢复正常 inc（emu f505=238 实测锚）");
+        assert!(
+            !title_no_return_for(0x17, 2),
+            "cursor2 起恢复正常 inc（emu f505=238 实测锚）"
+        );
         assert!(!title_no_return_for(0x17, 3));
     }
     #[test]
@@ -852,4 +859,3 @@ mod tests_title_no_return {
         assert!(!title_no_return_for(0x18, 0), "0x18 EnterPassword 不冻结");
     }
 }
-

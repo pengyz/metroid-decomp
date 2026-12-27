@@ -34,16 +34,8 @@ pub fn check_collision_of_slots(
     scroll_dir: u8,
 ) -> SlotCollision {
     let vertical_room = scroll_dir & 2 == 0;
-    let (x_y, x_x, x_hi) = (
-        i32::from(x_slot.0),
-        i32::from(x_slot.1),
-        i32::from(x_slot.2),
-    );
-    let (y_y, y_x, y_hi) = (
-        i32::from(y_slot.0),
-        i32::from(y_slot.1),
-        i32::from(y_slot.2),
-    );
+    let (x_y, x_x, x_hi) = (i32::from(x_slot.0), i32::from(x_slot.1), i32::from(x_slot.2));
+    let (y_y, y_x, y_hi) = (i32::from(y_slot.0), i32::from(y_slot.1), i32::from(y_slot.2));
 
     let dy = if vertical_room {
         (x_hi * 240 + x_y) - (y_hi * 240 + y_y)

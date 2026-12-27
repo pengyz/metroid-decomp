@@ -53,7 +53,7 @@ pub(crate) fn waver_ai(mem: &mut crate::frame::Manager, x: u8) {
 #[cfg(test)]
 mod tests_waver {
     use super::*;
-    use crate::enemy::prep::{EN_F_DATA05, ENS_F_STATUS, ENS_F_TYPE};
+    use crate::enemy::prep::{ENS_F_STATUS, ENS_F_TYPE, EN_F_DATA05};
     use crate::enemy::tables::{en_addr, ens_addr};
     use crate::frame::Manager;
 

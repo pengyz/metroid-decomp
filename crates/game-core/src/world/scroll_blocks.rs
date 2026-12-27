@@ -25,8 +25,7 @@ use crate::memmap::nesmap::{NesMapped, NesSpan, SpanKey};
 use crate::state::Manager;
 
 /// 名表门挡字地址（`$6C` 名表 3 / `$6D` 名表 0）——相邻，故是一个 2 B `Owner` 段。
-pub const SCROLL_BLOCK_ADDRS: [u16; 2] =
-    [crate::ram_map::SCROLL_BLOCK_NT3, crate::ram_map::SCROLL_BLOCK_NT0];
+pub const SCROLL_BLOCK_ADDRS: [u16; 2] = [crate::ram_map::SCROLL_BLOCK_NT3, crate::ram_map::SCROLL_BLOCK_NT0];
 
 /// 名表门挡字 typed 真源（`$6C/$6D`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -82,10 +81,7 @@ impl NesMapped for ScrollBlocks {
 
     /// 一对**相邻**字节 ⇒ 一个 2 B `Owner`（asm 是两个全局变量，但地址连续、读径
     /// `$6C+y` 横跨两者，拆开会让同一个逻辑量跨域）。
-    const SPANS: &'static [(NesSpan, SpanKey)] = &[(
-        NesSpan::value(Self::ADDRS[0], 2),
-        SpanKey::Owner,
-    )];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(Self::ADDRS[0], 2), SpanKey::Owner)];
 
     fn project(&self, out: &mut crate::memmap::storage::NesImage) {
         out.ram[(Self::ADDRS[0] & 0x7FF) as usize] = self.nt3;
@@ -146,10 +142,7 @@ mod typed_tests {
         ram[crate::ram_map::SCROLL_BLOCK_NT3 as usize] = 0x02;
         ram[crate::ram_map::SCROLL_BLOCK_NT0 as usize] = 0x01;
         let m = Manager::restore_mss(&ram, &vec![0u8; 0x2000], Default::default());
-        assert_eq!(
-            (m.scroll_block_nt3(), m.scroll_block_nt0()),
-            (0x02, 0x01)
-        );
+        assert_eq!((m.scroll_block_nt3(), m.scroll_block_nt0()), (0x02, 0x01));
         assert_eq!(m.ram()[crate::ram_map::SCROLL_BLOCK_NT3 as usize], 0);
         assert_eq!(m.ram()[crate::ram_map::SCROLL_BLOCK_NT0 as usize], 0);
     }

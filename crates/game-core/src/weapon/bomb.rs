@@ -73,7 +73,7 @@ pub fn bomb_init(mem: &mut Manager) {
     {
         let mut o = mem.object(slot);
         o.set_anim_reset_index(OBJ_ANIM_BOMB_TICK); // InitObjectXSlotAnimIndex
-        o.set_anim_index(OBJ_ANIM_BOMB_TICK);       // SetObjectXSlotAnimIndex
+        o.set_anim_index(OBJ_ANIM_BOMB_TICK); // SetObjectXSlotAnimIndex
         o.set_anim_delay(0);
         let st = o.status().wrapping_add(1);
         o.set_status(st);
@@ -101,7 +101,11 @@ pub fn bomb_countdown(mem: &mut Manager) {
     {
         let mut o = mem.object(slot);
         let st = o.status();
-        let anim = if st == WA_BOMB_COUNT { OBJ_ANIM_BOMB_EXPLODE } else { OBJ_ANIM_SAMUS_RUN_PNT_UP };
+        let anim = if st == WA_BOMB_COUNT {
+            OBJ_ANIM_BOMB_EXPLODE
+        } else {
+            OBJ_ANIM_SAMUS_RUN_PNT_UP
+        };
         o.set_anim_reset_index(anim);
         o.set_anim_index(anim);
         o.set_anim_delay(0);

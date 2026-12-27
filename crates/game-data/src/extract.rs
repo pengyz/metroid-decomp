@@ -33,12 +33,21 @@ pub fn sections(rom: &[u8]) -> Result<Vec<Section>, String> {
     }
     let prg = &rom[16..];
     let mut out = Vec::new();
-    out.push(Section { key: PackKey::GfxInfo, data: extract_gfx_info(prg)? });
-    out.push(Section { key: PackKey::GfxData, data: extract_gfx_data(prg)? });
+    out.push(Section {
+        key: PackKey::GfxInfo,
+        data: extract_gfx_info(prg)?,
+    });
+    out.push(Section {
+        key: PackKey::GfxData,
+        data: extract_gfx_data(prg)?,
+    });
     out.extend(extract_enemy_sprites_all(prg)?);
     // 世界地图：`WorldMap: ; 00:A53E`（prg0_title.asm:5118）32×32=1024 B，bank0。
     // `CopyMap $A93E`（prg0_title.asm:5153）运行时把它拷到 WorldMapRAM `$7000-$73FF`。
-    out.push(Section { key: PackKey::WorldMap, data: bank_slice(prg, 0, WORLD_MAP_ADDR, WORLD_MAP_LEN)? });
+    out.push(Section {
+        key: PackKey::WorldMap,
+        data: bank_slice(prg, 0, WORLD_MAP_ADDR, WORLD_MAP_LEN)?,
+    });
     for spec in [&AREA_BR, &AREA_NO, &AREA_KR, &AREA_TO, &AREA_RI] {
         out.extend(extract_area(prg, spec)?);
     }
@@ -171,10 +180,20 @@ fn extract_en_proj_move_str(prg: &[u8]) -> Result<Vec<Section>, String> {
         if !ok {
             return Err(format!(
                 "{} 敌弹移动串采样锚不符：head={:02X}{:02X} mid@{m}={:02X}{:02X} tail={:02X}{:02X} != asm 锚 {:02X?}",
-                spec.rom, body[0], body[1], body[m], body[m + 1], body[spec.len - 2], body[spec.len - 1], w
+                spec.rom,
+                body[0],
+                body[1],
+                body[m],
+                body[m + 1],
+                body[spec.len - 2],
+                body[spec.len - 1],
+                w
             ));
         }
-        out.push(Section { key: spec.key, data: body.to_vec() });
+        out.push(Section {
+            key: spec.key,
+            data: body.to_vec(),
+        });
     }
     Ok(out)
 }
@@ -195,7 +214,10 @@ fn extract_squeept_speed_y(prg: &[u8]) -> Result<Vec<Section>, String> {
             body, WANT
         ));
     }
-    Ok(vec![Section { key: PackKey::AreaNoSqueeptSpeedY, data: body.to_vec() }])
+    Ok(vec![Section {
+        key: PackKey::AreaNoSqueeptSpeedY,
+        data: body.to_vec(),
+    }])
 }
 
 /// `GFXInfo`（`07:C6E0`，29 项 × 7 B）——原样字节。
@@ -317,11 +339,51 @@ pub struct EnemySpriteSpec {
 
 /// 五区（area 序 Br/No/Kr/To/Ri；bank 序 `BankTable 07:CA30 = 02 03 05 04 06` 减 1）。
 pub const ENEMY_SPRITES: [EnemySpriteSpec; 5] = [
-    EnemySpriteSpec { bank: 1, anim: 0x9D6A, anim_len: 118, fptr: 0x9DE0, fptr_entries: 151, place: 0x9F0E, place_cnt: 16 },
-    EnemySpriteSpec { bank: 2, anim: 0x9BDA, anim_len: 138, fptr: 0x9C64, fptr_entries: 138, place: 0x9D78, place_cnt: 14 },
-    EnemySpriteSpec { bank: 3, anim: 0xA406, anim_len: 38,  fptr: 0xA42C, fptr_entries: 138, place: 0xA540, place_cnt: 16 },
-    EnemySpriteSpec { bank: 4, anim: 0x9C86, anim_len: 113, fptr: 0x9CF7, fptr_entries: 151, place: 0x9E25, place_cnt: 16 },
-    EnemySpriteSpec { bank: 5, anim: 0x9B85, anim_len: 107, fptr: 0x9BF0, fptr_entries: 138, place: 0x9D04, place_cnt: 15 },
+    EnemySpriteSpec {
+        bank: 1,
+        anim: 0x9D6A,
+        anim_len: 118,
+        fptr: 0x9DE0,
+        fptr_entries: 151,
+        place: 0x9F0E,
+        place_cnt: 16,
+    },
+    EnemySpriteSpec {
+        bank: 2,
+        anim: 0x9BDA,
+        anim_len: 138,
+        fptr: 0x9C64,
+        fptr_entries: 138,
+        place: 0x9D78,
+        place_cnt: 14,
+    },
+    EnemySpriteSpec {
+        bank: 3,
+        anim: 0xA406,
+        anim_len: 38,
+        fptr: 0xA42C,
+        fptr_entries: 138,
+        place: 0xA540,
+        place_cnt: 16,
+    },
+    EnemySpriteSpec {
+        bank: 4,
+        anim: 0x9C86,
+        anim_len: 113,
+        fptr: 0x9CF7,
+        fptr_entries: 151,
+        place: 0x9E25,
+        place_cnt: 16,
+    },
+    EnemySpriteSpec {
+        bank: 5,
+        anim: 0x9B85,
+        anim_len: 107,
+        fptr: 0x9BF0,
+        fptr_entries: 138,
+        place: 0x9D04,
+        place_cnt: 15,
+    },
 ];
 
 /// 敌帧/位数据面：**每区一套**复合段（布局见 `pack::en_spr_sections`）。
@@ -505,7 +567,6 @@ pub fn write_pack(sections: &[Section], rom_crc32: u32, rom_size: u32) -> Vec<u8
     }
     out
 }
-
 
 // ---- 段元信息（JSON，打进包里，**只由 pack-tool 读写**）----------------------------
 //
@@ -763,24 +824,32 @@ fn seg_meta() -> Vec<SegMeta> {
 }
 
 /// 生成 meta JSON 文本（自带缩进，`pack-tool list` 原样打印即可读）。
-pub fn build_meta_json(sections: &[Section], rom_crc32: u32, rom_size: u32)
-    -> Result<Vec<u8>, String> {
+pub fn build_meta_json(sections: &[Section], rom_crc32: u32, rom_size: u32) -> Result<Vec<u8>, String> {
     let metas = seg_meta();
     let mut out = String::with_capacity(4096);
     out.push_str("{\n");
     out.push_str("  \"format\": \"metroid-asset-pack\",\n");
     out.push_str(&format!("  \"version\": {VERSION},\n"));
     out.push_str(&format!(
-        "  \"rom\": {{\"crc32\": \"{rom_crc32:08X}\", \"size\": {rom_size}}},\n"));
+        "  \"rom\": {{\"crc32\": \"{rom_crc32:08X}\", \"size\": {rom_size}}},\n"
+    ));
     out.push_str("  \"sections\": [\n");
     let mut first = true;
     for m in &metas {
-        let Some(sec) = sections.iter().find(|s| s.key == m.key) else { continue };
+        let Some(sec) = sections.iter().find(|s| s.key == m.key) else {
+            continue;
+        };
         if !first {
             out.push_str(",\n");
         }
         first = false;
-        let count = if m.count > 0 { m.count } else if m.elem > 1 { sec.data.len() / m.elem } else { sec.data.len() };
+        let count = if m.count > 0 {
+            m.count
+        } else if m.elem > 1 {
+            sec.data.len() / m.elem
+        } else {
+            sec.data.len()
+        };
         out.push_str(&format!(
             "    {{\"key\": {}, \"name\": \"{}\", \"kind\": \"{}\", \"elem\": {}, \"count\": {}, \"bytes\": {}, \"crc32\": \"{:08X}\", \"rom\": \"{}\", \"note\": \"{}\"}}",
             m.key.id(), m.key.name(), m.kind, m.elem, count, sec.data.len(),
@@ -799,7 +868,6 @@ pub fn build_meta_json(sections: &[Section], rom_crc32: u32, rom_size: u32)
     }
     Ok(out.into_bytes())
 }
-
 
 // ---- 区域房流（Brinstar bank1 / Norfair bank2）------------------------------------
 //
@@ -822,47 +890,106 @@ struct AreaSpec {
 
 /// Brinstar（bank1）。
 const AREA_BR: AreaSpec = AreaSpec {
-    bank: 1, room_ptrs: 0xA314, n_rooms: 47, struct_ptrs: 0xA372, n_structs: 50,
-    metatiles: 0xAEF0, n_metatiles: 260,
-    keys: [PackKey::BrRoomPtrs, PackKey::BrStructPtrs, PackKey::BrMetatiles,
-           PackKey::BrRoomStreams, PackKey::BrRoomOffs, PackKey::BrStructures, PackKey::BrStructOffs],
+    bank: 1,
+    room_ptrs: 0xA314,
+    n_rooms: 47,
+    struct_ptrs: 0xA372,
+    n_structs: 50,
+    metatiles: 0xAEF0,
+    n_metatiles: 260,
+    keys: [
+        PackKey::BrRoomPtrs,
+        PackKey::BrStructPtrs,
+        PackKey::BrMetatiles,
+        PackKey::BrRoomStreams,
+        PackKey::BrRoomOffs,
+        PackKey::BrStructures,
+        PackKey::BrStructOffs,
+    ],
 };
 
 /// Norfair（bank2）。
 const AREA_NO: AreaSpec = AreaSpec {
-    bank: 2, room_ptrs: 0xA21B, n_rooms: 46, struct_ptrs: 0xA277, n_structs: 49,
-    metatiles: 0xAEEC, n_metatiles: 248,
-    keys: [PackKey::NoRoomPtrs, PackKey::NoStructPtrs, PackKey::NoMetatiles,
-           PackKey::NoRoomStreams, PackKey::NoRoomOffs, PackKey::NoStructures, PackKey::NoStructOffs],
+    bank: 2,
+    room_ptrs: 0xA21B,
+    n_rooms: 46,
+    struct_ptrs: 0xA277,
+    n_structs: 49,
+    metatiles: 0xAEEC,
+    n_metatiles: 248,
+    keys: [
+        PackKey::NoRoomPtrs,
+        PackKey::NoStructPtrs,
+        PackKey::NoMetatiles,
+        PackKey::NoRoomStreams,
+        PackKey::NoRoomOffs,
+        PackKey::NoStructures,
+        PackKey::NoStructOffs,
+    ],
 };
-
 
 /// Kraid（bank4）——`AreaPointers_ROM` 四项（prg4_kraid.asm:93-99）：
 /// room $A1D5/37 项（→$A21F）、struct $A21F/39 项（→$A26D=SpecItmsTbl）、
 /// metatiles $AC32/164 B（asm 41 组 ×4）。
 const AREA_KR: AreaSpec = AreaSpec {
-    bank: 4, room_ptrs: 0xA1D5, n_rooms: 37, struct_ptrs: 0xA21F, n_structs: 39,
-    metatiles: 0xAC32, n_metatiles: 164,
-    keys: [PackKey::KrRoomPtrs, PackKey::KrStructPtrs, PackKey::KrMetatiles,
-           PackKey::KrRoomStreams, PackKey::KrRoomOffs, PackKey::KrStructures, PackKey::KrStructOffs],
+    bank: 4,
+    room_ptrs: 0xA1D5,
+    n_rooms: 37,
+    struct_ptrs: 0xA21F,
+    n_structs: 39,
+    metatiles: 0xAC32,
+    n_metatiles: 164,
+    keys: [
+        PackKey::KrRoomPtrs,
+        PackKey::KrStructPtrs,
+        PackKey::KrMetatiles,
+        PackKey::KrRoomStreams,
+        PackKey::KrRoomOffs,
+        PackKey::KrStructures,
+        PackKey::KrStructOffs,
+    ],
 };
 
 /// Tourian（bank3）——room $A7D1/21（→$A7FB）、struct $A7FB/32（→$A83B=SpecItmsTbl）、
 /// metatiles $AE49/216 B（asm 54 组 ×4）。
 const AREA_TO: AreaSpec = AreaSpec {
-    bank: 3, room_ptrs: 0xA7D1, n_rooms: 21, struct_ptrs: 0xA7FB, n_structs: 32,
-    metatiles: 0xAE49, n_metatiles: 216,
-    keys: [PackKey::ToRoomPtrs, PackKey::ToStructPtrs, PackKey::ToMetatiles,
-           PackKey::ToRoomStreams, PackKey::ToRoomOffs, PackKey::ToStructures, PackKey::ToStructOffs],
+    bank: 3,
+    room_ptrs: 0xA7D1,
+    n_rooms: 21,
+    struct_ptrs: 0xA7FB,
+    n_structs: 32,
+    metatiles: 0xAE49,
+    n_metatiles: 216,
+    keys: [
+        PackKey::ToRoomPtrs,
+        PackKey::ToStructPtrs,
+        PackKey::ToMetatiles,
+        PackKey::ToRoomStreams,
+        PackKey::ToRoomOffs,
+        PackKey::ToStructures,
+        PackKey::ToStructOffs,
+    ],
 };
 
 /// Ridley（bank5）——room $A17F/42（→$A1D3）、struct $A1D3/29（→$A20D=SpecItmsTbl）、
 /// metatiles $AB23/132 B（asm 33 组 ×4）。
 const AREA_RI: AreaSpec = AreaSpec {
-    bank: 5, room_ptrs: 0xA17F, n_rooms: 42, struct_ptrs: 0xA1D3, n_structs: 29,
-    metatiles: 0xAB23, n_metatiles: 132,
-    keys: [PackKey::RiRoomPtrs, PackKey::RiStructPtrs, PackKey::RiMetatiles,
-           PackKey::RiRoomStreams, PackKey::RiRoomOffs, PackKey::RiStructures, PackKey::RiStructOffs],
+    bank: 5,
+    room_ptrs: 0xA17F,
+    n_rooms: 42,
+    struct_ptrs: 0xA1D3,
+    n_structs: 29,
+    metatiles: 0xAB23,
+    n_metatiles: 132,
+    keys: [
+        PackKey::RiRoomPtrs,
+        PackKey::RiStructPtrs,
+        PackKey::RiMetatiles,
+        PackKey::RiRoomStreams,
+        PackKey::RiRoomOffs,
+        PackKey::RiStructures,
+        PackKey::RiStructOffs,
+    ],
 };
 
 /// 读到 `$FF`（含）为止；找不到终止符 ⇒ 硬错（宁可拒绝出包也不静默截断）。
@@ -876,9 +1003,7 @@ fn read_until_ff(prg: &[u8], start: usize) -> Result<Vec<u8>, String> {
 }
 
 /// 指针表 → 拼流 + `(off,len)` 索引段。
-fn extract_streams(
-    prg: &[u8], bank: u8, ptr_addr: u16, n: usize,
-) -> Result<(Vec<u8>, Vec<u8>), String> {
+fn extract_streams(prg: &[u8], bank: u8, ptr_addr: u16, n: usize) -> Result<(Vec<u8>, Vec<u8>), String> {
     let ptrs = bank_slice(prg, bank, ptr_addr, n * 2)?;
     let mut body = Vec::new();
     let mut offs = Vec::with_capacity(n * 8);
@@ -898,17 +1023,33 @@ fn extract_area(prg: &[u8], a: &AreaSpec) -> Result<Vec<Section>, String> {
     let (rooms, room_offs) = extract_streams(prg, a.bank, a.room_ptrs, a.n_rooms)?;
     let (structs, struct_offs) = extract_streams(prg, a.bank, a.struct_ptrs, a.n_structs)?;
     Ok(vec![
-        Section { key: k[0], data: bank_slice(prg, a.bank, a.room_ptrs, a.n_rooms * 2)? },
-        Section { key: k[1], data: bank_slice(prg, a.bank, a.struct_ptrs, a.n_structs * 2)? },
-        Section { key: k[2], data: bank_slice(prg, a.bank, a.metatiles, a.n_metatiles)? },
+        Section {
+            key: k[0],
+            data: bank_slice(prg, a.bank, a.room_ptrs, a.n_rooms * 2)?,
+        },
+        Section {
+            key: k[1],
+            data: bank_slice(prg, a.bank, a.struct_ptrs, a.n_structs * 2)?,
+        },
+        Section {
+            key: k[2],
+            data: bank_slice(prg, a.bank, a.metatiles, a.n_metatiles)?,
+        },
         Section { key: k[3], data: rooms },
-        Section { key: k[4], data: room_offs },
-        Section { key: k[5], data: structs },
-        Section { key: k[6], data: struct_offs },
+        Section {
+            key: k[4],
+            data: room_offs,
+        },
+        Section {
+            key: k[5],
+            data: structs,
+        },
+        Section {
+            key: k[6],
+            data: struct_offs,
+        },
     ])
 }
-
-
 
 /// 各区敌表（**地址五区同构**——`EnemyHealthTbl ; NN:962B` 等标签在 bank1-5 同址，
 /// 长度按 asm 标签间距/字节数机械给出，见 `docs/findings/enemy-table-extent.md`）：
@@ -921,49 +1062,93 @@ const ENEMY_TABLE_LAYOUT: [(u16, usize); 12] = [
     // （0..63）索引 health —— 原版读的是**连续 ROM**，越过 16 B 后读到的是紧随其后的
     // 敌人动画表。为复刻这一跨表连读，段按**窗口**取（64/64/64），与历史烘焙一致；
     // 语义长度写在 `docs/findings/enemy-table-extent.md`。
-    (0x962B, 64), // EnemyHealthTbl（语义 16；窗口 64 覆盖 type&$3F 连读）
-    (0x963B, 32), // EnemyRestingAnimIndex
-    (0x965B, 32), // EnemyActiveAnimIndex
-    (0x967B, 16), // EnemyActiveAnimIndexInitOffset
-    (0x968B, 16), // L968B（强制属性；bank4 该标签跨 32 B=并入 force-speed）
-    (0x969B, 64), // EnemyForceSpeedTowardsSamusDelayTbl（语义 16；窗口 64）
-    (0x96AB, 16), // EnemyDistanceToSamusThreshold
-    (0x96BB, 64), // EnemyInitDelayTbl（语义 32；窗口 64）
-    (0x977B, 64), // L977B 朝向表（窗口）
-    (0x96DB, 72), // EnemyMovementPtrs（18 索引 × R/L × 2 B = 36 项；idx36 起全 $0000）
+    (0x962B, 64),  // EnemyHealthTbl（语义 16；窗口 64 覆盖 type&$3F 连读）
+    (0x963B, 32),  // EnemyRestingAnimIndex
+    (0x965B, 32),  // EnemyActiveAnimIndex
+    (0x967B, 16),  // EnemyActiveAnimIndexInitOffset
+    (0x968B, 16),  // L968B（强制属性；bank4 该标签跨 32 B=并入 force-speed）
+    (0x969B, 64),  // EnemyForceSpeedTowardsSamusDelayTbl（语义 16；窗口 64）
+    (0x96AB, 16),  // EnemyDistanceToSamusThreshold
+    (0x96BB, 64),  // EnemyInitDelayTbl（语义 32；窗口 64）
+    (0x977B, 64),  // L977B 朝向表（窗口）
+    (0x96DB, 72),  // EnemyMovementPtrs（18 索引 × R/L × 2 B = 36 项；idx36 起全 $0000）
     (0x97EF, 512), // 移动指令串窗（**按区不同**：见 EN_MOV_STR_END / enemy_movement_choices_len）
-    (0x960B, 32), // EnemyDeathAnimIndex（**按区不同**：bank1/3 首字节 0x27/0x08）
-
+    (0x960B, 32),  // EnemyDeathAnimIndex（**按区不同**：bank1/3 首字节 0x27/0x08）
 ];
 
 /// 五区敌表段键（顺序与 [`ENEMY_TABLE_LAYOUT`] 一一对应）。
 fn enemy_keys(area: usize) -> [PackKey; 12] {
     match area {
-        0 => [PackKey::BrEnemyHealth, PackKey::BrEnemyRestingAnim, PackKey::BrEnemyActiveAnim,
-              PackKey::BrEnemyActiveAnimInitOffset, PackKey::BrEnemyForceAttribs,
-              PackKey::BrEnemyForceSpeedDelay, PackKey::BrEnemyDistanceThreshold,
-              PackKey::BrEnemyInitDelay, PackKey::BrEnemyFacing, PackKey::BrEnMovPtrs,
-              PackKey::BrEnMovStr, PackKey::BrEnemyDeathAnim],
-        1 => [PackKey::NoEnemyHealth, PackKey::NoEnemyRestingAnim, PackKey::NoEnemyActiveAnim,
-              PackKey::NoEnemyActiveAnimInitOffset, PackKey::NoEnemyForceAttribs,
-              PackKey::NoEnemyForceSpeedDelay, PackKey::NoEnemyDistanceThreshold,
-              PackKey::NoEnemyInitDelay, PackKey::NoEnemyFacing, PackKey::NoEnMovPtrs,
-              PackKey::NoEnMovStr, PackKey::NoEnemyDeathAnim],
-        2 => [PackKey::KrEnemyHealth, PackKey::KrEnemyRestingAnim, PackKey::KrEnemyActiveAnim,
-              PackKey::KrEnemyActiveAnimInitOffset, PackKey::KrEnemyForceAttribs,
-              PackKey::KrEnemyForceSpeedDelay, PackKey::KrEnemyDistanceThreshold,
-              PackKey::KrEnemyInitDelay, PackKey::KrEnemyFacing, PackKey::KrEnMovPtrs,
-              PackKey::KrEnMovStr, PackKey::KrEnemyDeathAnim],
-        3 => [PackKey::ToEnemyHealth, PackKey::ToEnemyRestingAnim, PackKey::ToEnemyActiveAnim,
-              PackKey::ToEnemyActiveAnimInitOffset, PackKey::ToEnemyForceAttribs,
-              PackKey::ToEnemyForceSpeedDelay, PackKey::ToEnemyDistanceThreshold,
-              PackKey::ToEnemyInitDelay, PackKey::ToEnemyFacing, PackKey::ToEnMovPtrs,
-              PackKey::ToEnMovStr, PackKey::ToEnemyDeathAnim],
-        _ => [PackKey::RiEnemyHealth, PackKey::RiEnemyRestingAnim, PackKey::RiEnemyActiveAnim,
-              PackKey::RiEnemyActiveAnimInitOffset, PackKey::RiEnemyForceAttribs,
-              PackKey::RiEnemyForceSpeedDelay, PackKey::RiEnemyDistanceThreshold,
-              PackKey::RiEnemyInitDelay, PackKey::RiEnemyFacing, PackKey::RiEnMovPtrs,
-              PackKey::RiEnMovStr, PackKey::RiEnemyDeathAnim],
+        0 => [
+            PackKey::BrEnemyHealth,
+            PackKey::BrEnemyRestingAnim,
+            PackKey::BrEnemyActiveAnim,
+            PackKey::BrEnemyActiveAnimInitOffset,
+            PackKey::BrEnemyForceAttribs,
+            PackKey::BrEnemyForceSpeedDelay,
+            PackKey::BrEnemyDistanceThreshold,
+            PackKey::BrEnemyInitDelay,
+            PackKey::BrEnemyFacing,
+            PackKey::BrEnMovPtrs,
+            PackKey::BrEnMovStr,
+            PackKey::BrEnemyDeathAnim,
+        ],
+        1 => [
+            PackKey::NoEnemyHealth,
+            PackKey::NoEnemyRestingAnim,
+            PackKey::NoEnemyActiveAnim,
+            PackKey::NoEnemyActiveAnimInitOffset,
+            PackKey::NoEnemyForceAttribs,
+            PackKey::NoEnemyForceSpeedDelay,
+            PackKey::NoEnemyDistanceThreshold,
+            PackKey::NoEnemyInitDelay,
+            PackKey::NoEnemyFacing,
+            PackKey::NoEnMovPtrs,
+            PackKey::NoEnMovStr,
+            PackKey::NoEnemyDeathAnim,
+        ],
+        2 => [
+            PackKey::KrEnemyHealth,
+            PackKey::KrEnemyRestingAnim,
+            PackKey::KrEnemyActiveAnim,
+            PackKey::KrEnemyActiveAnimInitOffset,
+            PackKey::KrEnemyForceAttribs,
+            PackKey::KrEnemyForceSpeedDelay,
+            PackKey::KrEnemyDistanceThreshold,
+            PackKey::KrEnemyInitDelay,
+            PackKey::KrEnemyFacing,
+            PackKey::KrEnMovPtrs,
+            PackKey::KrEnMovStr,
+            PackKey::KrEnemyDeathAnim,
+        ],
+        3 => [
+            PackKey::ToEnemyHealth,
+            PackKey::ToEnemyRestingAnim,
+            PackKey::ToEnemyActiveAnim,
+            PackKey::ToEnemyActiveAnimInitOffset,
+            PackKey::ToEnemyForceAttribs,
+            PackKey::ToEnemyForceSpeedDelay,
+            PackKey::ToEnemyDistanceThreshold,
+            PackKey::ToEnemyInitDelay,
+            PackKey::ToEnemyFacing,
+            PackKey::ToEnMovPtrs,
+            PackKey::ToEnMovStr,
+            PackKey::ToEnemyDeathAnim,
+        ],
+        _ => [
+            PackKey::RiEnemyHealth,
+            PackKey::RiEnemyRestingAnim,
+            PackKey::RiEnemyActiveAnim,
+            PackKey::RiEnemyActiveAnimInitOffset,
+            PackKey::RiEnemyForceAttribs,
+            PackKey::RiEnemyForceSpeedDelay,
+            PackKey::RiEnemyDistanceThreshold,
+            PackKey::RiEnemyInitDelay,
+            PackKey::RiEnemyFacing,
+            PackKey::RiEnMovPtrs,
+            PackKey::RiEnMovStr,
+            PackKey::RiEnemyDeathAnim,
+        ],
     }
 }
 
@@ -985,7 +1170,10 @@ fn extract_enemy_tables_all(prg: &[u8]) -> Result<Vec<Section>, String> {
             } else {
                 (*addr, *len)
             };
-            out.push(Section { key: keys[j], data: bank_slice(prg, bank, a, l)? });
+            out.push(Section {
+                key: keys[j],
+                data: bank_slice(prg, bank, a, l)?,
+            });
         }
     }
     Ok(out)
@@ -996,8 +1184,6 @@ fn extract_enemy_tables_all(prg: &[u8]) -> Result<Vec<Section>, String> {
 /// 本仓历史烘焙为 64 B（跨表连读）。搬家不改语义 ⇒ 仍按提交件的声明长度取，等长在
 /// `docs/findings/enemy-table-extent.md`（待建）另案收敛。
 
-
-
 /// `$968B` 属性表逐 bank（8×128B；源 `prg[w*0x4000 + 0x168B ..]`——
 /// 窗口 CPU `$8000+off` 映射，见 `rom_tables.rs` 模块注的 decode-sweep r3 定谳）。
 fn extract_rom_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
@@ -1005,20 +1191,30 @@ fn extract_rom_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     let mut vecs = Vec::with_capacity(8 * 2);
     for w in 0..8usize {
         let base = w * 0x4000;
-        let t = prg.get(base + 0x168B..base + 0x168B + 0x80)
+        let t = prg
+            .get(base + 0x168B..base + 0x168B + 0x80)
             .ok_or_else(|| format!("$968B 表越界（bank{w}）"))?;
         tbl.extend_from_slice(t);
-        let v = prg.get(base + 0x15CE..base + 0x15CE + 2)
+        let v = prg
+            .get(base + 0x15CE..base + 0x15CE + 2)
             .ok_or_else(|| format!("$95CE 向量越界（bank{w}）"))?;
         vecs.extend_from_slice(v);
     }
     Ok(vec![
-        Section { key: PackKey::RomTable968B, data: tbl },
-        Section { key: PackKey::RomVec95CE, data: vecs },
-        Section { key: PackKey::NametableHi, data: vec![0x20, 0x24, 0x28, 0x2C] },
+        Section {
+            key: PackKey::RomTable968B,
+            data: tbl,
+        },
+        Section {
+            key: PackKey::RomVec95CE,
+            data: vecs,
+        },
+        Section {
+            key: PackKey::NametableHi,
+            data: vec![0x20, 0x24, 0x28, 0x2C],
+        },
     ])
 }
-
 
 /// sound 域平铺偏移：`文件偏移 = addr - $8000`（模块注自证 `$B31B↔prg[0x331B]`）。
 const SOUND_FLAT_BASE: usize = 0x8000;
@@ -1036,13 +1232,24 @@ fn flat_slice(prg: &[u8], addr: u16, len: usize) -> Result<Vec<u8>, String> {
 /// 音乐四表（`MusicNotesTbl ; $BE77` 64 音符×2B / `NoteLengthsTbl ; $BEF7` 三组 11+12+12）。
 fn extract_music_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     Ok(vec![
-        Section { key: PackKey::MusicNotes, data: flat_slice(prg, 0xBE77, 128)? },
-        Section { key: PackKey::NoteLen4, data: flat_slice(prg, 0xBEF7, 11)? },
-        Section { key: PackKey::NoteLen6, data: flat_slice(prg, 0xBEF7 + 11, 12)? },
-        Section { key: PackKey::NoteLen7, data: flat_slice(prg, 0xBEF7 + 23, 12)? },
+        Section {
+            key: PackKey::MusicNotes,
+            data: flat_slice(prg, 0xBE77, 128)?,
+        },
+        Section {
+            key: PackKey::NoteLen4,
+            data: flat_slice(prg, 0xBEF7, 11)?,
+        },
+        Section {
+            key: PackKey::NoteLen6,
+            data: flat_slice(prg, 0xBEF7 + 11, 12)?,
+        },
+        Section {
+            key: PackKey::NoteLen7,
+            data: flat_slice(prg, 0xBEF7 + 23, 12)?,
+        },
     ])
 }
-
 
 /// 乐流/包络（`SongHeaderOffsetTable ; $BBFA` 12B → `SongHeaders ; $BD31` 12×13B →
 /// 头[5..13]=4 通道基址字 → 流=基址起至 `0x00`(SongEnd) 含尾；
@@ -1085,13 +1292,7 @@ fn read_until_any(prg: &[u8], addr: u16, terms: &[u8], cap: usize) -> Vec<u8> {
 }
 
 /// 与 `read_until_any` 同语义，但按**指定 bank** 取字节（#273：乐流住在曲头所在 bank）。
-fn read_until_in_bank(
-    prg: &[u8],
-    bank: u8,
-    addr: u16,
-    terms: &[u8],
-    cap: usize,
-) -> Result<Vec<u8>, String> {
+fn read_until_in_bank(prg: &[u8], bank: u8, addr: u16, terms: &[u8], cap: usize) -> Result<Vec<u8>, String> {
     let off = bank_source_offset(bank, addr)?;
     let tail = prg
         .get(off..)
@@ -1178,7 +1379,12 @@ const TITLE_TABLES: [(PackKey, u16, usize, &str); 17] = [
     (PackKey::CharselY, 0x92B6, 5, "CharselY $92B6"),
     (PackKey::CharselX, 0x92BB, 13, "CharselX $92BB"),
     (PackKey::SparkleTop, 0x89B3, 54, "TopSparkleDataTbl $89B3（27 条）"),
-    (PackKey::SparkleBottom, 0x89E9, 98, "BottomSparkleDataTbl $89E9（49 条含终止）"),
+    (
+        PackKey::SparkleBottom,
+        0x89E9,
+        98,
+        "BottomSparkleDataTbl $89E9（49 条含终止）",
+    ),
     (PackKey::SparkleInit, 0x87C4, 11, "InitSparkleDataTbl $87C4"),
     (PackKey::ScreenFlashPal, 0x8ABD, 10, "ScreenFlashPal $8ABD"),
     (PackKey::InitCross, 0x88BE, 64, "InitCrossTbl $88BE"),
@@ -1189,7 +1395,10 @@ const TITLE_TABLES: [(PackKey, u16, usize, &str); 17] = [
 fn extract_title_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     let mut out = Vec::with_capacity(TITLE_TABLES.len());
     for (key, addr, len, label) in TITLE_TABLES {
-        out.push(Section { key, data: bank_slice(prg, 0, addr, len).map_err(|e| format!("{label}: {e}"))? });
+        out.push(Section {
+            key,
+            data: bank_slice(prg, 0, addr, len).map_err(|e| format!("{label}: {e}"))?,
+        });
     }
     Ok(out)
 }
@@ -1229,7 +1438,10 @@ fn extract_intro_star_palettes(prg: &[u8]) -> Result<Vec<Section>, String> {
 fn extract_samus_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     let mut out = Vec::with_capacity(SAMUS_TABLES.len());
     for (key, addr, len, label) in SAMUS_TABLES {
-        out.push(Section { key, data: bank_slice(prg, 7, addr, len).map_err(|e| format!("{label}: {e}"))? });
+        out.push(Section {
+            key,
+            data: bank_slice(prg, 7, addr, len).map_err(|e| format!("{label}: {e}"))?,
+        });
     }
     Ok(out)
 }
@@ -1255,12 +1467,17 @@ fn extract_end_palettes(prg: &[u8]) -> Result<Section, String> {
         offs.push(p - END_PAL_BASE);
         loop {
             let hi = bank_slice(prg, 0, p, 1)?[0];
-            if hi == 0 { p += 1; break; }
+            if hi == 0 {
+                p += 1;
+                break;
+            }
             let ctrl = bank_slice(prg, 0, p + 2, 1)?[0];
             let n = if ctrl & 0x3F == 0 { 256u16 } else { (ctrl & 0x3F) as u16 };
             let step = 3 + if ctrl & 0x40 != 0 { 1 } else { n };
             p = p.checked_add(step).ok_or("结局调色板越界")?;
-            if p > END_PAL_END { return Err("结局调色板结构越界".into()); }
+            if p > END_PAL_END {
+                return Err("结局调色板结构越界".into());
+            }
         }
     }
     if offs.len() != END_PAL_COUNT {
@@ -1269,9 +1486,14 @@ fn extract_end_palettes(prg: &[u8]) -> Result<Section, String> {
     let total = (END_PAL_END - END_PAL_BASE) as usize;
     let body = bank_slice(prg, 0, END_PAL_BASE, total)?;
     let mut data = Vec::with_capacity(offs.len() * 2 + body.len());
-    for o in offs { data.extend_from_slice(&o.to_le_bytes()); }
+    for o in offs {
+        data.extend_from_slice(&o.to_le_bytes());
+    }
     data.extend_from_slice(&body);
-    Ok(Section { key: PackKey::EndPalettes, data })
+    Ok(Section {
+        key: PackKey::EndPalettes,
+        data,
+    })
 }
 
 /// 结局 Samus 六帧精灵：`EndSamusAddrTbl ; 00:9D5A` 六指针（`$9D66/$9D9C/$9DD2/$9E08/$9E3E/$9E74`）
@@ -1286,7 +1508,12 @@ fn extract_end_samus(prg: &[u8]) -> Result<Section, String> {
     for &f in END_SAMUS_FRAMES.iter() {
         data.extend_from_slice(&(f - END_SAMUS_FRAMES[0]).to_le_bytes());
     }
-    data.extend_from_slice(&bank_slice(prg, 0, END_SAMUS_FRAMES[0], (END_SAMUS_END - END_SAMUS_FRAMES[0]) as usize)?);
+    data.extend_from_slice(&bank_slice(
+        prg,
+        0,
+        END_SAMUS_FRAMES[0],
+        (END_SAMUS_END - END_SAMUS_FRAMES[0]) as usize,
+    )?);
     // 表本身必须是六条指针且与帧体一致（fail-loud）。
     for (i, &f) in END_SAMUS_FRAMES.iter().enumerate() {
         let raw = bank_slice(prg, 0, END_SAMUS_TBL + (i as u16) * 2, 2)?;
@@ -1295,7 +1522,10 @@ fn extract_end_samus(prg: &[u8]) -> Result<Section, String> {
             return Err(format!("EndSamusAddrTbl[{i}] = {ptr:04X} ≠ 期望 {f:04X}"));
         }
     }
-    Ok(Section { key: PackKey::EndSamus, data })
+    Ok(Section {
+        key: PackKey::EndSamus,
+        data,
+    })
 }
 
 /// 结局挥手手型四表：`$9D1A..$9D5A` = 64 B（每表 4 精灵 × 4 B）。
@@ -1303,7 +1533,10 @@ const END_WAVE_ADDR: u16 = 0x9D1A;
 const END_WAVE_LEN: usize = 0x40;
 
 fn extract_end_wave(prg: &[u8]) -> Result<Section, String> {
-    Ok(Section { key: PackKey::EndWave, data: bank_slice(prg, 0, END_WAVE_ADDR, END_WAVE_LEN)? })
+    Ok(Section {
+        key: PackKey::EndWave,
+        data: bank_slice(prg, 0, END_WAVE_ADDR, END_WAVE_LEN)?,
+    })
 }
 
 fn extract_end_credits(prg: &[u8]) -> Result<Section, String> {
@@ -1322,11 +1555,13 @@ fn extract_end_credits(prg: &[u8]) -> Result<Section, String> {
                 break;
             }
             let ctrl = bank_slice(prg, 0, p + 2, 1)?[0];
-            let n = if ctrl & 0x3F == 0 { 256usize } else { (ctrl & 0x3F) as usize };
+            let n = if ctrl & 0x3F == 0 {
+                256usize
+            } else {
+                (ctrl & 0x3F) as usize
+            };
             let step = 3 + if ctrl & 0x40 != 0 { 1 } else { n };
-            p = p
-                .checked_add(step as u16)
-                .ok_or_else(|| format!("职员表页 {i} 越界"))?;
+            p = p.checked_add(step as u16).ok_or_else(|| format!("职员表页 {i} 越界"))?;
             len += step;
             if len > 4096 {
                 return Err(format!("职员表页 {i} 未自界（>4096 B）"));
@@ -1349,7 +1584,10 @@ fn extract_end_credits(prg: &[u8]) -> Result<Section, String> {
         data.extend_from_slice(&o.to_le_bytes());
     }
     data.extend_from_slice(&blob);
-    Ok(Section { key: PackKey::EndCredits, data })
+    Ok(Section {
+        key: PackKey::EndCredits,
+        data,
+    })
 }
 
 fn extract_title_vram(prg: &[u8]) -> Result<Vec<Section>, String> {
@@ -1358,7 +1596,10 @@ fn extract_title_vram(prg: &[u8]) -> Result<Vec<Section>, String> {
         let data = bank_slice(prg, 0, addr, len)?;
         if data.last() != Some(&0x00) && data.last() != Some(&0xFF) {
             // VRAMStruct 以 hi==0 终止（含尾）；末字节非 0 说明长度切错（fail-loud）。
-            return Err(format!("{label} 末字节非终止：{:02X}", data.last().copied().unwrap_or(0)));
+            return Err(format!(
+                "{label} 末字节非终止：{:02X}",
+                data.last().copied().unwrap_or(0)
+            ));
         }
         out.push(Section { key, data });
     }
@@ -1393,8 +1634,7 @@ pub const BANK_TABLE_ADDR: u16 = 0xCA30;
 /// ⇒ 表驱动顺序写反在运行时段值与所有消费者**都看不出来**（r9 复核 P1-③）。
 /// 手抄的常量只能钉住「常量与注释一致」；从 ROM 读 `BankTable` 才钉住「与 ROM 同源」。
 pub fn area_banks(prg: &[u8]) -> Result<[u8; 5], String> {
-    let raw = bank_slice(prg, 7, BANK_TABLE_ADDR, 5)
-        .map_err(|e| format!("BankTable 07:CA30: {e}"))?;
+    let raw = bank_slice(prg, 7, BANK_TABLE_ADDR, 5).map_err(|e| format!("BankTable 07:CA30: {e}"))?;
     let mut out = [0u8; 5];
     for (i, b) in raw.iter().enumerate() {
         if *b == 0 {
@@ -1501,7 +1741,10 @@ fn extract_a_class_rom_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     ];
     let mut out = Vec::new();
     for (key, bank, addr, len, label) in specs {
-        out.push(Section { key, data: bank_slice(prg, bank, addr, len).map_err(|e| format!("{label}: {e}"))? });
+        out.push(Section {
+            key,
+            data: bank_slice(prg, bank, addr, len).map_err(|e| format!("{label}: {e}"))?,
+        });
     }
     Ok(out)
 }
@@ -1515,7 +1758,10 @@ fn extract_area_pal_toggle(prg: &[u8]) -> Result<Vec<Section>, String> {
             .map_err(|e| format!("AreaPaletteToggle area{area} bank{bank} $95DA: {e}"))?;
         body.push(b[0]);
     }
-    Ok(vec![Section { key: PackKey::AreaPalToggle, data: body }])
+    Ok(vec![Section {
+        key: PackKey::AreaPalToggle,
+        data: body,
+    }])
 }
 
 /// `CrawlerAnimIndexTable_{AREA}`（8 B，`Y = orientation*2 + direction` 索引）。
@@ -1580,7 +1826,10 @@ fn extract_area_headers(prg: &[u8]) -> Result<Vec<Section>, String> {
     for (area, bank) in banks.iter().enumerate() {
         let b = bank_slice(prg, *bank, AREA_HEADER_ADDR, AREA_HEADER_LEN)
             .map_err(|e| format!("区头 area{area} bank{bank} $95CD: {e}"))?;
-        out.push(Section { key: area_header_keys(area), data: b.to_vec() });
+        out.push(Section {
+            key: area_header_keys(area),
+            data: b.to_vec(),
+        });
     }
     Ok(out)
 }
@@ -1620,7 +1869,10 @@ fn extract_en_aux(prg: &[u8]) -> Result<Vec<Section>, String> {
         if body.len() != EN_AUX_LEN {
             return Err(format!("敌辅助表 area{area} 长度 {}≠{EN_AUX_LEN}", body.len()));
         }
-        out.push(Section { key: en_aux_keys(area), data: body });
+        out.push(Section {
+            key: en_aux_keys(area),
+            data: body,
+        });
     }
     Ok(out)
 }
@@ -1658,7 +1910,10 @@ fn extract_en_anim_idx(prg: &[u8]) -> Result<Vec<Section>, String> {
         if body.len() != EN_ANIM_IDX_LEN {
             return Err(format!("bank{bank}:$95DC 段长 {} != 12", body.len()));
         }
-        out.push(Section { key: en_anim_idx_keys(area), data: body.to_vec() });
+        out.push(Section {
+            key: en_anim_idx_keys(area),
+            data: body.to_vec(),
+        });
     }
     Ok(out)
 }
@@ -1702,7 +1957,10 @@ fn extract_en_mov_choices(prg: &[u8]) -> Result<Vec<Section>, String> {
         if end != want {
             return Err(format!("bank{bank}:$97D1 移动候选表推得表长 {end} != asm 标注 {want}"));
         }
-        out.push(Section { key: en_mov_choices_keys(area), data: body.to_vec() });
+        out.push(Section {
+            key: en_mov_choices_keys(area),
+            data: body.to_vec(),
+        });
     }
     Ok(out)
 }
@@ -1711,7 +1969,10 @@ fn extract_sfx_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
     let body = prg
         .get(SFX_TABLES_FLAT..SFX_TABLES_FLAT + SFX_TABLES_LEN)
         .ok_or("SFX 记录窗 $B20D..$B289 越界")?;
-    Ok(vec![Section { key: PackKey::SfxTables, data: body.to_vec() }])
+    Ok(vec![Section {
+        key: PackKey::SfxTables,
+        data: body.to_vec(),
+    }])
 }
 
 fn song_header_index(bank: u8, ho: usize) -> usize {
@@ -1722,8 +1983,7 @@ fn song_header_index(bank: u8, ho: usize) -> usize {
 fn song_header(prg: &[u8], song: usize) -> Result<&[u8], String> {
     let ho = *prg
         .get(SONG_HDR_OFF_TBL + song)
-        .ok_or_else(|| format!("SongHeaderOffsetTable 越界：{song}"))?
-        as usize;
+        .ok_or_else(|| format!("SongHeaderOffsetTable 越界：{song}"))? as usize;
     let idx = song_header_index(SONG_BANKS[song], ho);
     prg.get(idx..idx + 13)
         .ok_or_else(|| format!("SongHeaders 越界：song {song} bank{} off {ho}", SONG_BANKS[song]))
@@ -1734,7 +1994,10 @@ fn extract_song_headers(prg: &[u8]) -> Result<Vec<Section>, String> {
     for s in 0..N_SONGS {
         body.extend_from_slice(song_header(prg, s)?);
     }
-    Ok(vec![Section { key: PackKey::SongHdrs, data: body }])
+    Ok(vec![Section {
+        key: PackKey::SongHdrs,
+        data: body,
+    }])
 }
 
 fn extract_music_streams(prg: &[u8]) -> Result<Vec<Section>, String> {
@@ -1775,16 +2038,36 @@ fn extract_music_streams(prg: &[u8]) -> Result<Vec<Section>, String> {
         .ok_or("SFXData $B200 越界")?
         .to_vec();
     Ok(vec![
-        Section { key: PackKey::SongStreams, data: streams },
-        Section { key: PackKey::SongStreamOffs, data: offs },
-        Section { key: PackKey::StreamBases, data: bases },
-        Section { key: PackKey::EnvPtrs, data: env_ptr_raw },
-        Section { key: PackKey::EnvBody, data: env_body },
-        Section { key: PackKey::EnvOffs, data: env_offs },
-        Section { key: PackKey::SfxData, data: sfx },
+        Section {
+            key: PackKey::SongStreams,
+            data: streams,
+        },
+        Section {
+            key: PackKey::SongStreamOffs,
+            data: offs,
+        },
+        Section {
+            key: PackKey::StreamBases,
+            data: bases,
+        },
+        Section {
+            key: PackKey::EnvPtrs,
+            data: env_ptr_raw,
+        },
+        Section {
+            key: PackKey::EnvBody,
+            data: env_body,
+        },
+        Section {
+            key: PackKey::EnvOffs,
+            data: env_offs,
+        },
+        Section {
+            key: PackKey::SfxData,
+            data: sfx,
+        },
     ])
 }
-
 
 /// 调色板（`PalettePtrTable ; $9560` 各 bank 同址；**项数按 bank 异**——bank0 标题 19 项 /
 /// bank1-5 区域 28 项，`prg0_title.asm:3201` 与 `prg2_norfair.asm:53-80`）。
@@ -1844,12 +2127,20 @@ fn extract_palette_data(prg: &[u8]) -> Result<Vec<Section>, String> {
         }
     }
     Ok(vec![
-        Section { key: PackKey::PalPtrs, data: ptrs },
-        Section { key: PackKey::PalData, data: body },
-        Section { key: PackKey::PalOffs, data: offs },
+        Section {
+            key: PackKey::PalPtrs,
+            data: ptrs,
+        },
+        Section {
+            key: PackKey::PalData,
+            data: body,
+        },
+        Section {
+            key: PackKey::PalOffs,
+            data: offs,
+        },
     ])
 }
-
 
 /// 声引擎区（`sound_engine.asm` 的 `$B289` 起连续窗口）。
 ///
@@ -1858,19 +2149,24 @@ fn extract_palette_data(prg: &[u8]) -> Result<Vec<Section>, String> {
 /// （末项 `$BD08` 一带的三角/噪声参数表尾），由旧常量实测长度与 ROM 平铺切片逐字节相等定锚：
 /// `prg[0x3289..0x3D09]`（bank0 平铺，`addr - $8000`）。
 const SOUND_REGION_FLAT: usize = 0x3289; // bank0 $B289
-const SOUND_REGION_LEN: usize = 2688;    // 0xA80，$B289→$BD09
+const SOUND_REGION_LEN: usize = 2688; // 0xA80，$B289→$BD09
 
 fn extract_sound_region(prg: &[u8]) -> Result<Vec<Section>, String> {
     let off = SOUND_REGION_FLAT;
     if off + SOUND_REGION_LEN > prg.len() {
-        return Err(format!("声引擎区越界：需要 {} B，PRG {} B",
-                           off + SOUND_REGION_LEN, prg.len()));
+        return Err(format!(
+            "声引擎区越界：需要 {} B，PRG {} B",
+            off + SOUND_REGION_LEN,
+            prg.len()
+        ));
     }
     if (prg.len() - off) < SOUND_REGION_LEN {
         return Err("声引擎区越界".to_string());
     }
-    Ok(vec![Section { key: PackKey::SndRegion,
-                      data: prg[off..off + SOUND_REGION_LEN].to_vec() }])
+    Ok(vec![Section {
+        key: PackKey::SndRegion,
+        data: prg[off..off + SOUND_REGION_LEN].to_vec(),
+    }])
 }
 
 // ---- 区特殊物品表（SpecItmsTbl）----------------------------------------------------
@@ -1934,8 +2230,7 @@ fn extract_items(prg: &[u8]) -> Result<Vec<Section>, String> {
                 }
                 seen_x.push(x_off);
                 let map_x = *prg.get(x_off).ok_or_else(|| format!("{label}: 条目越界"))?;
-                let next_rel = *prg.get(x_off + 1)
-                    .ok_or_else(|| format!("{label}: 条目越界"))?;
+                let next_rel = *prg.get(x_off + 1).ok_or_else(|| format!("{label}: 条目越界"))?;
                 let mut p = x_off + 2;
                 loop {
                     let raw = *prg.get(p).ok_or_else(|| format!("{label}: 条目数据越界"))?;
@@ -1943,11 +2238,11 @@ fn extract_items(prg: &[u8]) -> Result<Vec<Section>, String> {
                         break;
                     }
                     let t = raw & 0x0F;
-                    let n = item_arg_len(t)
-                        .ok_or_else(|| format!("{label}: 未知 it_Type {t:#04X}（off {p:#06X}）"))?;
+                    let n = item_arg_len(t).ok_or_else(|| format!("{label}: 未知 it_Type {t:#04X}（off {p:#06X}）"))?;
                     let mut args = [0u8; 3];
                     for (k, slot) in args.iter_mut().enumerate().take(n) {
-                        *slot = *prg.get(p + 1 + k)
+                        *slot = *prg
+                            .get(p + 1 + k)
                             .ok_or_else(|| format!("{label}: 参数越界（off {p:#06X}）"))?;
                     }
                     recs.extend_from_slice(&[map_y, map_x, raw, args[0], args[1], args[2]]);
@@ -1979,11 +2274,11 @@ const SPRITE_BLOB_LEN: usize = 1457;
 
 fn extract_sprite_data(prg: &[u8]) -> Result<Vec<Section>, String> {
     let end = SPRITE_BLOB_FLAT + SPRITE_BLOB_LEN;
-    let data = prg
-        .get(SPRITE_BLOB_FLAT..end)
-        .ok_or("sprite 数据 blob 越界")?
-        .to_vec();
-    Ok(vec![Section { key: PackKey::SpriteData, data }])
+    let data = prg.get(SPRITE_BLOB_FLAT..end).ok_or("sprite 数据 blob 越界")?.to_vec();
+    Ok(vec![Section {
+        key: PackKey::SpriteData,
+        data,
+    }])
 }
 
 #[cfg(test)]
@@ -2039,7 +2334,11 @@ mod tests {
             }
             // A 级锚（#271/#272 复核）：Brinstar 执行 bank1 的曲头流指针。
             if s == 7 {
-                assert_eq!(&hdrs[7 * 13 + 5..7 * 13 + 13], &[0x00, 0xB0, 0x57, 0xB0, 0xC1, 0xB0, 0x2B, 0xB1], "Brinstar bank1 $BDB3");
+                assert_eq!(
+                    &hdrs[7 * 13 + 5..7 * 13 + 13],
+                    &[0x00, 0xB0, 0x57, 0xB0, 0xC1, 0xB0, 0x2B, 0xB1],
+                    "Brinstar bank1 $BDB3"
+                );
             }
             // 曲头[5..] 与 StreamBases 同源（逐曲 8 字节）。
             let h = &hdrs[s * 13..s * 13 + 13];
@@ -2051,8 +2350,14 @@ mod tests {
     #[test]
     fn write_then_parse_roundtrip() {
         let secs = vec![
-            Section { key: PackKey::GfxInfo, data: vec![1u8, 2, 3] },
-            Section { key: PackKey::GfxData, data: vec![9u8; 500] },
+            Section {
+                key: PackKey::GfxInfo,
+                data: vec![1u8, 2, 3],
+            },
+            Section {
+                key: PackKey::GfxData,
+                data: vec![9u8; 500],
+            },
         ];
         let bytes = write_pack(&secs, 0x1234_5678, 999);
         let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
@@ -2119,8 +2424,14 @@ mod tests {
     #[test]
     fn duplicate_section_keys_are_rejected() {
         let secs = vec![
-            Section { key: PackKey::Meta, data: b"{}".to_vec() },
-            Section { key: PackKey::Meta, data: b"{}".to_vec() },
+            Section {
+                key: PackKey::Meta,
+                data: b"{}".to_vec(),
+            },
+            Section {
+                key: PackKey::Meta,
+                data: b"{}".to_vec(),
+            },
         ];
         let bytes = write_pack(&secs, 1, 1);
         let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());

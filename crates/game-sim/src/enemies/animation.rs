@@ -36,8 +36,7 @@ pub fn init_active_anim_index(area: u8, slot: &mut EnemySlot, no_init_offset: bo
     slot.anim_index = new_reset;
     slot.anim_delay = 0;
     if !no_init_offset {
-        let offset =
-            assets::enemy_active_anim_init_offset(area)[usize::from(slot.enemy_type & 15)] & 127;
+        let offset = assets::enemy_active_anim_init_offset(area)[usize::from(slot.enemy_type & 15)] & 127;
         slot.anim_index = new_reset.wrapping_sub(offset);
     }
     true

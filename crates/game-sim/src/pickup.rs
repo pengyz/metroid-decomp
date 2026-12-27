@@ -291,9 +291,7 @@ mod tests {
     use super::*;
     use crate::content::{TILE_COLUMNS, TILE_ROWS};
     use crate::room::RoomStatueRecord;
-    use game_domain::{
-        AreaId, Position, RoomCell, RoomLayout, ScrollDirection, StatueKind, TileRef,
-    };
+    use game_domain::{AreaId, Position, RoomCell, RoomLayout, ScrollDirection, StatueKind, TileRef};
 
     fn test_room() -> RoomState {
         let layout = RoomLayout {
@@ -301,10 +299,7 @@ mod tests {
             rows: TILE_ROWS,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 255,
-                        palette: 0,
-                    },
+                    tile: TileRef { tile: 255, palette: 0 },
                     passable: true,
                 };
                 usize::from(TILE_COLUMNS) * usize::from(TILE_ROWS)
@@ -444,10 +439,7 @@ mod tests {
             x: 120,
             name_table: 0,
         };
-        let hidden = PowerUpSlot {
-            x: 101,
-            ..same
-        };
+        let hidden = PowerUpSlot { x: 101, ..same };
         let other = PowerUpSlot {
             name_table: 1,
             x: 50,
@@ -457,10 +449,7 @@ mod tests {
         assert!(power_up_visible(same, view, 0));
         assert!(!power_up_visible(hidden, view, 0));
         assert!(power_up_visible(other, view, 0));
-        let boundary = PowerUpSlot {
-            x: 97,
-            ..other
-        };
+        let boundary = PowerUpSlot { x: 97, ..other };
         assert!(!power_up_visible(boundary, view, 0));
     }
 

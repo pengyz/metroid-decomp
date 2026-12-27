@@ -209,11 +209,11 @@ fn phase_gate_open(mem: &Manager, x: u8) -> bool {
 #[cfg(test)]
 mod tests_polyp {
     use super::*;
-    use crate::enemy::en_projectile::{SLOT_COUNT, base_slot};
+    use crate::enemy::en_projectile::{base_slot, SLOT_COUNT};
     use crate::enemy::prep::ENS_F_TYPE;
     use crate::enemy::state::EnemyStatus;
     use crate::enemy::tables::ens_addr;
-    
+
     const X: u8 = 0x20; // slot 2 ⇒ `$00 = (0x20<<2)&$FF = $80`
     const SLOT: u8 = X / 16;
 
@@ -239,7 +239,9 @@ mod tests_polyp {
 
     /// 弹体池里"有弹"的槽号（`FindSlot` 从槽 6 起），无则 `None`。
     fn spawned_slot(m: &mut Manager) -> Option<u8> {
-        (0..SLOT_COUNT).map(|i| base_slot(i)).find(|&s| m.enemy(s).status_raw() != 0)
+        (0..SLOT_COUNT)
+            .map(|i| base_slot(i))
+            .find(|&s| m.enemy(s).status_raw() != 0)
     }
 
     /// **每帧无条件写的两句**：radius→0、`data05←$10`。相位门关着也照写
@@ -302,7 +304,11 @@ mod tests_polyp {
         let mut m = Manager::default();
         stage(&mut m, 0x3E, 0x02);
         polyp_ai(&mut m, X);
-        assert_eq!(spawned_slot(&mut m), None, "bank2：2+0x3E=0x40,+0x80=$C0 ⇒ &$47=$40 ⇒ 停火");
+        assert_eq!(
+            spawned_slot(&mut m),
+            None,
+            "bank2：2+0x3E=0x40,+0x80=$C0 ⇒ &$47=$40 ⇒ 停火"
+        );
 
         let mut m = Manager::default();
         stage(&mut m, 0x3E, 0x02);

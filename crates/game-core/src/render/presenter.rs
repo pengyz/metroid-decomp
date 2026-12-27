@@ -7,8 +7,8 @@
 //! 默认实现不持有逻辑状态，只把 `Snapshot` 当只读输入；渲染输入（`RenderState`、
 //! 调色板、sprite 字节流）由调用方显式传入，避免在端口层新增全局读点。
 
-use crate::render::{render_frame, FrameBuffer};
 use crate::render::snapshot::Snapshot;
+use crate::render::{render_frame, FrameBuffer};
 use crate::state::RenderState;
 
 /// VBlank/精灵状态语义位（本步恒 false：来源是 PPU 状态寄存器的两位，
@@ -33,7 +33,6 @@ pub trait Presenter {
     fn video_status(&self) -> VideoStatus;
 }
 
-
 /// 只吃 `Snapshot` 的默认实现（#386）：渲染输入全部来自快照的 `RenderInputs`，
 /// 不持有 `Manager`、不读 `mem.render`、不回读 OAM 影子。
 pub struct SnapshotPresenter {
@@ -44,7 +43,10 @@ pub struct SnapshotPresenter {
 
 impl Default for SnapshotPresenter {
     fn default() -> Self {
-        Self { out: FrameBuffer::new(), status: VideoStatus::default() }
+        Self {
+            out: FrameBuffer::new(),
+            status: VideoStatus::default(),
+        }
     }
 }
 
@@ -127,7 +129,11 @@ mod tests {
         let legacy = render_frame(&render, &bg, &fg, &sprites);
         let mut presenter = LegacyFramePresenter::new(&render, &bg, &fg, &sprites);
         let snap = Snapshot {
-            frame: FrameClock { frame_no: 7, vblank_seq: 7, lag_skipped: false },
+            frame: FrameClock {
+                frame_no: 7,
+                vblank_seq: 7,
+                lag_skipped: false,
+            },
             ..Snapshot::default()
         };
         let report = presenter.present(&snap);
@@ -145,8 +151,16 @@ mod tests {
         let sprites = [0u8; 256];
         let mut presenter = LegacyFramePresenter::new(&render, &bg, &fg, &sprites);
         let mut snap = Snapshot::default();
-        snap.enemies[2] = EnemyView { slot: 2, active: true, ..EnemyView::default() };
-        snap.enemies[5] = EnemyView { slot: 5, active: true, ..EnemyView::default() };
+        snap.enemies[2] = EnemyView {
+            slot: 2,
+            active: true,
+            ..EnemyView::default()
+        };
+        snap.enemies[5] = EnemyView {
+            slot: 5,
+            active: true,
+            ..EnemyView::default()
+        };
         let report = presenter.present(&snap);
         assert_eq!(report.drew_items, 2);
     }

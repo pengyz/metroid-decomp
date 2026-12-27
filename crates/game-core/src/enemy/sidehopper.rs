@@ -70,9 +70,7 @@ fn hopping_anim(area: u8, ceiling: bool) -> u8 {
 pub(crate) fn enemy_flip_after_displacement(mem: &mut crate::frame::Manager, x: u8) {
     let mut d = mem.enemy(state::slot_of(x)).jump_dsplcmnt();
     // typed 视图：符号判据（data1F bit7 优先、为零时回落 jump）收在 `Enemy` 句柄内
-    let negative = mem
-        .enemy(state::slot_of(x))
-        .flip_displacement_is_negative(d);
+    let negative = mem.enemy(state::slot_of(x)).flip_displacement_is_negative(d);
     if negative {
         d = (!d).wrapping_add(1); // TwosComplement（$C3D4）
     }
@@ -146,7 +144,7 @@ pub(crate) fn ripper_ii_ai(mem: &mut crate::frame::Manager, x: u8) {
 #[cfg(test)]
 mod tests_sidehopper {
     use super::*;
-    use crate::enemy::prep::{EN_F_DATA05, ENS_F_STATUS, ENS_F_TYPE};
+    use crate::enemy::prep::{ENS_F_STATUS, ENS_F_TYPE, EN_F_DATA05};
     use crate::enemy::tables::{en_addr, ens_addr};
     use crate::frame::Manager;
 

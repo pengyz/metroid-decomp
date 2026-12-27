@@ -2,9 +2,9 @@
 
 use game_domain::{Facing, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_present::{
-    DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
-    MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView,
-    ScreenKind, ScreenView, SkreeProjectileView, Sprite, StatueView, TitleView,
+    DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
+    PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
+    SkreeProjectileView, Sprite, StatueView, TitleView,
 };
 use game_sim::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_sim::flow::TitlePhase;
@@ -104,16 +104,12 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
             anim_base: door.anim_base,
         })
         .collect();
-    let elevator = sim
-        .elevator_system()
-        .elevator
-        .as_ref()
-        .map(|elevator| ElevatorView {
-            page: elevator.page,
-            position_x: elevator.position_x,
-            position_y: elevator.position_y,
-            anim_frame: elevator.anim_frame,
-        });
+    let elevator = sim.elevator_system().elevator.as_ref().map(|elevator| ElevatorView {
+        page: elevator.page,
+        position_x: elevator.position_x,
+        position_y: elevator.position_y,
+        anim_frame: elevator.anim_frame,
+    });
     let player = sim.player().map(|player| PlayerView {
         position_x: player.position.x,
         position_y: player.position.y,
@@ -282,8 +278,7 @@ fn star_override(frame: u32) -> Option<u8> {
         179 => Some(3),
         195 => Some(4),
         211 => Some(5),
-        100..=114 | 116..=130 | 132..=146 | 148..=162 | 164..=178 | 180..=194 | 196..=210
-        | 212..=226 => None,
+        100..=114 | 116..=130 | 132..=146 | 148..=162 | 164..=178 | 180..=194 | 196..=210 | 212..=226 => None,
         // 227 起恢复 16 帧连续窗口：227–242 @6、243–258 @7、259–274 @0、…
         227.. => Some((((frame - 227) / 16 + 6) % 8) as u8),
         _ => None,
@@ -292,10 +287,7 @@ fn star_override(frame: u32) -> Option<u8> {
 
 /// 标题淡入步进 0..=7。
 fn fade_step(frame: u32) -> u8 {
-    TITLE_FADE_FRAMES
-        .iter()
-        .filter(|start| frame >= **start)
-        .count() as u8
+    TITLE_FADE_FRAMES.iter().filter(|start| frame >= **start).count() as u8
 }
 
 /// 开场 Samus 的淡入档位（0=不画；1..=4=Palette13..16）。
@@ -379,11 +371,7 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
 }
 
 /// 调用注入的投影后端，产出场景与视口细偏移。
-pub fn project_scene(
-    sim: &Sim,
-    projection: &mut dyn SceneProjection,
-    smooth: bool,
-) -> (Scene, i32, i32) {
+pub fn project_scene(sim: &Sim, projection: &mut dyn SceneProjection, smooth: bool) -> (Scene, i32, i32) {
     projection.project(&screen_view(sim, smooth))
 }
 
@@ -422,10 +410,7 @@ mod tests {
             slot.x = 10 + index as u8;
         }
         slots[3].status = 0;
-        let xs: Vec<u8> = project_enemy_slots(&slots)
-            .iter()
-            .map(|enemy| enemy.x)
-            .collect();
+        let xs: Vec<u8> = project_enemy_slots(&slots).iter().map(|enemy| enemy.x).collect();
         assert_eq!(xs, vec![15, 14, 12, 11, 10]);
     }
 

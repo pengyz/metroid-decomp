@@ -191,7 +191,12 @@ impl Explosion<'_> {
             }
             crate::enemy::state::AnimStep::Advance { delay, frame, index } => {
                 let reset = self.extra_read(explx::RESET_ANIM);
-                self.write_anim(crate::enemy::state::Anim { frame, delay, reset, index });
+                self.write_anim(crate::enemy::state::Anim {
+                    frame,
+                    delay,
+                    reset,
+                    index,
+                });
                 true
             }
             crate::enemy::state::AnimStep::Broken { idx, reset, len } => {
@@ -250,7 +255,6 @@ mod tests_explosion_pool {
     }
 }
 
-
 #[cfg(test)]
 mod tests_pool_separation {
     use super::*;
@@ -265,7 +269,7 @@ mod tests_pool_separation {
             let mut m = Manager::default();
             m.explosion(slot).occupy();
             m.explosion(slot).set_anim(0x00); // resetAnim/animIndex 同写、delay 归零
-            // A=1 ⇒ 第一跳走表，animFrame 取表值、animIndex 自增
+                                              // A=1 ⇒ 第一跳走表，animFrame 取表值、animIndex 自增
             crate::enemy::anim_tick::update_explosion_anim(&mut m, slot, 1);
             let base = EXTRA_BASE + slot as u16 * EXTRA_STRIDE;
             assert_eq!(

@@ -15,9 +15,9 @@
 
 use crate::frame::Manager;
 use crate::ram_map::{
-    AT_ENDING, BANK_SWITCH_PENDING, IN_AREA, ITEM_ROOM_MUSIC_STATUS, JOY1_STATUS, MAIN_ROUTINE,
-    MAP_POS_Y, MIRROR_CNTRL, MUSIC_INIT, NMI_STATUS, PALETTE_PENDING, PPUCTRL_ZP, PPUMASK_ZP,
-    ROOM_PTR, SAMUS_ACCEL_Y, SAMUS_ON_ELEVATOR, SCROLL_DIR, SCROLL_X, SCROLL_Y, TITLE_ROUTINE,
+    AT_ENDING, BANK_SWITCH_PENDING, IN_AREA, ITEM_ROOM_MUSIC_STATUS, JOY1_STATUS, MAIN_ROUTINE, MAP_POS_Y,
+    MIRROR_CNTRL, MUSIC_INIT, NMI_STATUS, PALETTE_PENDING, PPUCTRL_ZP, PPUMASK_ZP, ROOM_PTR, SAMUS_ACCEL_Y,
+    SAMUS_ON_ELEVATOR, SCROLL_DIR, SCROLL_X, SCROLL_Y, TITLE_ROUTINE,
 };
 
 /// 电梯槽（`Objects` 槽 2 × 16 B）。
@@ -166,9 +166,7 @@ fn elev_scroll_x_to_center(mem: &mut Manager) {
         return;
     }
     mem.write_ram(SAMUS + S_X, 0x80);
-    let d = mem
-        .read_ram(ELEVATOR + F_X)
-        .wrapping_sub(mem.read_ram(SCROLL_X));
+    let d = mem.read_ram(ELEVATOR + F_X).wrapping_sub(mem.read_ram(SCROLL_X));
     if d & 0x80 != 0 {
         crate::world::camera::scroll::scroll_right(mem);
     } else {
@@ -292,8 +290,9 @@ fn elev_transition(mem: &mut Manager) {
     } else {
         etype & 0x0F
     };
-    crate::frame::tick::is_engine_running(mem, dest | 0x10); crate::frame::boot::check_bank_switch(mem); // #439 resume 拍，保电梯同迭代契约
-    // 调色板切换：PaletteToggle eor (Palette00+1)^(Palette05+1)
+    crate::frame::tick::is_engine_running(mem, dest | 0x10);
+    crate::frame::boot::check_bank_switch(mem); // #439 resume 拍，保电梯同迭代契约
+                                                // 调色板切换：PaletteToggle eor (Palette00+1)^(Palette05+1)
     let pt = mem.read_ram(PALETTE_TOGGLE) ^ PALETTE_TOGGLE_XOR;
     mem.write_ram(PALETTE_TOGGLE, pt);
     // 在 Tourian（InArea >= $12）恒用 Palette00+1，否则用 PaletteToggle。
@@ -305,16 +304,16 @@ fn elev_transition(mem: &mut Manager) {
     // 本模型无「迭代中途挂起/续跑」机制；该等待属于 init_bank2 已挂的同一 NMI 窗口
     // ⇒ **只写 NMI_STATUS、不压门**（#550：压门会让整迭代 6 帧、status 7 迟到 3 帧）。
     mem.write_ram(NMI_STATUS, 1); // WaitNMIPass_ (07:D8FA)：交出本拍、等一次 NMI
-    // 【帧会计】本段的等 NMI 与 `init_bank2` 的 `ScreenNmiOff`(1 帧) 落在同一迭代的
-    // 连续 NMI 窗口——FCEUX 实录该迭代共冻结 3 帧（f1206-f1208 均 status 6），与
-    // `init_bank2` 已挂的 3 门相等；电梯侧再加门会让 status 7 迟到 3 帧（#550）。
+                                  // 【帧会计】本段的等 NMI 与 `init_bank2` 的 `ScreenNmiOff`(1 帧) 落在同一迭代的
+                                  // 连续 NMI 窗口——FCEUX 实录该迭代共冻结 3 帧（f1206-f1208 均 status 6），与
+                                  // `init_bank2` 已挂的 3 门相等；电梯侧再加门会让 status 7 迟到 3 帧（#550）。
     crate::frame::nmi::check_palette_write(mem);
     crate::frame::tick::select_samus_palette(mem);
     crate::frame::tick::start_music(mem);
     // jsr ScreenOn（$C447）——影子 |= $1E，真 PPUMASK 由 NMI 落（延迟落影同族形）。
     mem.deferred_screen_on = true;
     mem.write_ram(NMI_STATUS, 1); // ScreenOn($C447) 体内 WaitNMIPass_($C43F)：交出本拍（$D906 是 CopyAreaPointers）
-    // 两处等待（$D8FA + ScreenOn 体内 $C43F）都并入 init_bank2 已挂的 3 门，电梯侧不另压门（#550 FCEUX 实录）。
+                                  // 两处等待（$D8FA + ScreenOn 体内 $C43F）都并入 init_bank2 已挂的 3 门，电梯侧不另压门（#550 FCEUX 实录）。
     crate::frame::tick::copy_area_pointers(mem);
     destroy_enemies(mem);
     // 淡入动画 + status+1（⇒ 7 Fade）+ Timer1←$40
@@ -438,9 +437,8 @@ pub fn samus_on_elevator_check(mem: &mut Manager) {
         return;
     }
     let c = crate::samus::physics::collide_object_slots(
-        mem,
-        ELEVATOR,  // X slot
-        SAMUS,     // Y slot
+        mem, ELEVATOR, // X slot
+        SAMUS,    // Y slot
     );
     if c.no_overlap {
         return;
@@ -580,7 +578,7 @@ mod tests {
         mem.write_ram(ELEV_STATUS, 2);
         mem.write_ram(SCROLL_X, 0x40);
         mem.write_ram(SCROLL_DIR, 0x03); // 已是右滚（2⇒3 才算右）
-        // asm `sbc ScrollX / bmi ⇒ ScrollRight`：电梯 x **小于** ScrollX 才右滚
+                                         // asm `sbc ScrollX / bmi ⇒ ScrollRight`：电梯 x **小于** ScrollX 才右滚
         mem.write_ram(ELEV_X, 0x20);
         update_elevator(&mut mem);
         assert_eq!(mem.read_ram(SCROLL_X), 0x41, "应 ScrollRight 一列");
@@ -701,10 +699,7 @@ mod tests {
         let bg: Vec<u8> = mem.render.palette[0..16].to_vec();
         assert_eq!(
             bg,
-            vec![
-                0x0F, 0x20, 0x10, 0x00, 0x0F, 0x28, 0x16, 0x04, 0x0F, 0x16, 0x11, 0x04, 0x0F, 0x35,
-                0x1B, 0x16
-            ],
+            vec![0x0F, 0x20, 0x10, 0x00, 0x0F, 0x28, 0x16, 0x04, 0x0F, 0x16, 0x11, 0x04, 0x0F, 0x35, 0x1B, 0x16],
             "WaitNMIPass_ 处须先兑现 pending=6（Norfair pal05），随后 SelectSamusPalette 才覆写"
         );
         // 顺序钉：pending 末值必须是 SelectSamusPalette 写的 2（gear=0/non-suit=0）；

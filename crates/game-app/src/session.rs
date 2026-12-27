@@ -1,9 +1,9 @@
 //! 应用装配核心：会话持仿真与注入的呈现/音频后端，统一驱动每帧与音频取流。
 
 use game_domain::input::{Buttons, InputFrame};
+use game_domain::sound::ToneWrite;
 use game_domain::GameEvent;
 use game_platform::PadState;
-use game_domain::sound::ToneWrite;
 use game_present::{AudioRenderer, Renderer, SceneProjection};
 use game_sim::sim::Sim;
 
@@ -128,8 +128,7 @@ impl SimSession {
         self.select_screen_assets();
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
         let palette_bytes = self.projection.palette_bytes()?;
-        self.renderer
-            .render_index(&scene.0, scene.1, scene.2, &palette_bytes)
+        self.renderer.render_index(&scene.0, scene.1, scene.2, &palette_bytes)
     }
 
     fn select_screen_assets(&mut self) {

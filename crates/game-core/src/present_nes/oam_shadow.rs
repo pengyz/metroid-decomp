@@ -12,8 +12,7 @@ impl NesMapped for OamShadow {
     const DISCRIMINATOR: Option<u16> = None;
 
     /// 一段 256 B `Owner`（`$0200-$02FF`）——asm 侧就是一整页 `SpriteRAM`。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(OAM_BASE, OAM_LEN as u16), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(OAM_BASE, OAM_LEN as u16), SpanKey::Owner)];
 
     fn project(&self, out: &mut crate::memmap::storage::NesImage) {
         let base = (OAM_BASE & 0x7FF) as usize;

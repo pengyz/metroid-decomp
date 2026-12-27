@@ -73,11 +73,7 @@ mod tests {
             ..Buttons::none()
         };
         let retrig = Buttons::none();
-        let intent = InputIntent {
-            held,
-            changed,
-            retrig,
-        };
+        let intent = InputIntent { held, changed, retrig };
         assert!(intent.held.right && intent.held.shoot);
         assert!(intent.changed.shoot && !intent.changed.right);
         assert_eq!(intent.retrig, Buttons::none());

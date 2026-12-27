@@ -6,7 +6,7 @@
 //! 0x00/01/7F/80/FF 极值）/原始随机 500/坏 checksum 45），逐字节对拍。
 
 mod common;
-use common::{VECTORS, N};
+use common::{N, VECTORS};
 
 use game_core::ui::password::check_password;
 

@@ -1,4 +1,4 @@
-﻿//! game-core::frame —— S5 帧引擎骨架（task-10；two-layer-architecture.md 形态）。
+//! game-core::frame —— S5 帧引擎骨架（task-10；two-layer-architecture.md 形态）。
 //!
 //! ① 60Hz tick / 虚拟时钟 / GameRng（确定性；AGENTS D1）；
 //! ② 全内存模型（RAM 2KB 含栈页 + WRAM 8KB + 寄存器面）；
@@ -17,33 +17,33 @@ thread_local! {
 }
 
 pub mod boot;
-pub mod room_pause;
 pub mod clock;
 pub mod cycles; // 6502 逐条周期计数底座（路线丙 ②）
 pub mod engine;
 pub mod fixture;
-pub mod lag_phase; // 相位 lag 状态机（#184；常数待 #183 回填）
 pub mod lag_oracle_table; // oracle lag 帧表（#201；生成文件，空表=未启用）
-pub mod tick;
+pub mod lag_phase; // 相位 lag 状态机（#184；常数待 #183 回填）
+pub mod memory;
+pub mod nmi;
+pub mod rng;
+pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
+pub mod room_draw_yield;
+pub mod room_pause;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_enemy_react_sfx;
-pub mod memory;
-pub mod nmi;
-pub mod rom_trace; // ROM 执行入口 trace（#233；显式开关）
-pub mod rng;
-pub mod room_draw_yield;
+pub mod tick;
 
-pub use clock::{VirtualClock, TARGET_FPS};
-pub use engine::{DebugView, FrameEngine};
 pub use crate::render::gfx::init_title_gfx;
-pub use tick::{main_loop_iter, samus_init};
 pub use crate::title::intro::star_palette_switch;
 pub use boot::io;
+pub use clock::{VirtualClock, TARGET_FPS};
+pub use engine::{DebugView, FrameEngine};
 pub use memory::{Manager, Registers};
 pub use nmi::nmi_handler;
 pub use rng::GameRng;
+pub use tick::{main_loop_iter, samus_init};
 
 /// 当前区序号（`InArea & $0F`：0=Br/1=No/2=Kr/3=To/4=Ri）。
 ///

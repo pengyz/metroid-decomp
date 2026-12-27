@@ -40,6 +40,10 @@ fn samus_init_brinstar_leaves_scrolldir_and_ldy_27() {
     m.write_ram(IN_AREA, 0x00);
     m.write_ram(SCROLL_DIR, 0x02);
     samus_init(&mut m);
-    assert_eq!(m.read_ram(SCROLL_DIR), 0x02, "Brinstar 不 lsr ScrollDir（beq Lx002 跳过）");
+    assert_eq!(
+        m.read_ram(SCROLL_DIR),
+        0x02,
+        "Brinstar 不 lsr ScrollDir（beq Lx002 跳过）"
+    );
     assert_eq!(m.read_ram(MIRROR_CNTRL), 0x27, "asm `ldy #$27`→sty MirrorCntrl($FA)");
 }

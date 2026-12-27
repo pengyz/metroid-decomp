@@ -21,9 +21,7 @@ mod tests {
     use game_domain::mode::Mode;
     use game_domain::sound::ToneWrite;
     use game_platform::{GameDriver, PadState};
-    use game_present::{
-        AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid,
-    };
+    use game_present::{AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid};
 
     struct StubRenderer;
 
@@ -134,8 +132,7 @@ mod tests {
         let (p1, p2) = script.pads_at(11);
         assert_eq!(p1.bits, PadState::RIGHT | PadState::A);
         assert_eq!(p2.bits, PadState::UP | PadState::B);
-        let (tas, frames) =
-            script::parse_tas_sched("frames 3\njoy 1 90\njoy2 2 c8\n").expect("TAS 调度可解析");
+        let (tas, frames) = script::parse_tas_sched("frames 3\njoy 1 90\njoy2 2 c8\n").expect("TAS 调度可解析");
         assert_eq!(frames, 3);
         assert_eq!(tas.pad_at(1).bits, 144);
         assert_eq!(tas.pad2_at(2).bits, 200);
@@ -166,8 +163,14 @@ mod tests {
     #[test]
     fn button_mapping_matches_platform_bits() {
         let buttons = buttons_from_pad_bits(
-            PadState::RIGHT | PadState::LEFT | PadState::DOWN | PadState::UP
-                | PadState::START | PadState::SELECT | PadState::B | PadState::A,
+            PadState::RIGHT
+                | PadState::LEFT
+                | PadState::DOWN
+                | PadState::UP
+                | PadState::START
+                | PadState::SELECT
+                | PadState::B
+                | PadState::A,
         );
         assert!(buttons.right && buttons.left && buttons.down && buttons.up);
         assert!(buttons.start && buttons.select && buttons.shoot && buttons.jump);

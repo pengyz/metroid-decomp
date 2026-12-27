@@ -11,7 +11,7 @@
 //!
 //! 记录用进程内原子计数，默认路径零分支（原子写不发散到游戏状态）；测试读回。
 
-use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 
 /// 装载类型：由调用点显式赋值，不从 `rn`/`room_load_phase` 推断。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,10 +286,12 @@ pub fn inject_room_pause(mem: &mut crate::frame::Manager, area: u8, room: u8) {
         return;
     }
     if mem.door_entry_status() != 0 || mem.door_scroll_status() != 0 {
-        static WARNED_DOOR: core::sync::atomic::AtomicBool =
-            core::sync::atomic::AtomicBool::new(false);
+        static WARNED_DOOR: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
         if !WARNED_DOOR.swap(true, core::sync::atomic::Ordering::Relaxed) {
-            eprintln!("[room-pause] WARN door-entry load: area={} room={:02X} ⇒ pause=0", area, room);
+            eprintln!(
+                "[room-pause] WARN door-entry load: area={} room={:02X} ⇒ pause=0",
+                area, room
+            );
         }
         return;
     }
@@ -300,8 +302,7 @@ pub fn inject_room_pause(mem: &mut crate::frame::Manager, area: u8, room: u8) {
             }
         }
         RoomPause::Uncovered => {
-            static WARNED: core::sync::atomic::AtomicBool =
-                core::sync::atomic::AtomicBool::new(false);
+            static WARNED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
             if !WARNED.swap(true, core::sync::atomic::Ordering::Relaxed) {
                 eprintln!(
                     "[room-pause] WARN uncovered room: area={} room={:02X} ⇒ pause=0（禁默认值）",

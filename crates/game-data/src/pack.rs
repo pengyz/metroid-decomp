@@ -355,9 +355,11 @@ pub fn en_spr_sections(blob: &[u8]) -> Option<[(usize, usize); 7]> {
     let poffs_len = place_cnt * 8;
     let mut off = EN_SPR_HDR;
     let mut out = [(0usize, 0usize); 7];
-    for (i, len) in [anim_len, fptr_len, pptr_len, frames_len, places_len, foffs_len, poffs_len]
-        .into_iter()
-        .enumerate()
+    for (i, len) in [
+        anim_len, fptr_len, pptr_len, frames_len, places_len, foffs_len, poffs_len,
+    ]
+    .into_iter()
+    .enumerate()
     {
         if off + len > blob.len() {
             return None;
@@ -834,7 +836,12 @@ pub enum PackError {
     /// ROM 身份不符（用户用了别的版本的 ROM 提取）。
     RomMismatch { expect_crc: u32, got_crc: u32 },
     /// 某个段的偏移/长度越界。
-    BadEntry { key: u16, off: u32, len: u32, payload: usize },
+    BadEntry {
+        key: u16,
+        off: u32,
+        len: u32,
+        payload: usize,
+    },
     /// 某段 crc32 不符（包被截断/被拼接）。
     BadCrc { key: u16, expect: u32, got: u32 },
     /// 重复段 id。
@@ -884,7 +891,10 @@ impl PackView {
     /// 解析包。`expect_rom_crc32` 非 `None` 时校验 ROM 身份。
     pub fn parse(bytes: &'static [u8], expect_rom_crc32: Option<u32>) -> Result<Self, PackError> {
         if bytes.len() < HEADER_LEN {
-            return Err(PackError::Truncated { need: HEADER_LEN, got: bytes.len() });
+            return Err(PackError::Truncated {
+                need: HEADER_LEN,
+                got: bytes.len(),
+            });
         }
         let magic = [bytes[0], bytes[1], bytes[2], bytes[3]];
         if magic != MAGIC {
@@ -892,20 +902,29 @@ impl PackView {
         }
         let version = u16::from_le_bytes([bytes[4], bytes[5]]);
         if version != VERSION {
-            return Err(PackError::BadVersion { expect: VERSION, got: version });
+            return Err(PackError::BadVersion {
+                expect: VERSION,
+                got: version,
+            });
         }
         let rom_crc32 = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
         let rom_size = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
         if let Some(expect) = expect_rom_crc32 {
             if expect != rom_crc32 {
-                return Err(PackError::RomMismatch { expect_crc: rom_crc32, got_crc: expect });
+                return Err(PackError::RomMismatch {
+                    expect_crc: rom_crc32,
+                    got_crc: expect,
+                });
             }
         }
         let section_count = u16::from_le_bytes([bytes[16], bytes[17]]) as usize;
         let payload_off = u32::from_le_bytes([bytes[28], bytes[29], bytes[30], bytes[31]]) as usize;
         let idx_end = HEADER_LEN + section_count * ENTRY_LEN;
         if bytes.len() < idx_end {
-            return Err(PackError::Truncated { need: idx_end, got: bytes.len() });
+            return Err(PackError::Truncated {
+                need: idx_end,
+                got: bytes.len(),
+            });
         }
         let mut entries = Vec::with_capacity(section_count);
         for i in 0..section_count {
@@ -913,20 +932,26 @@ impl PackView {
             let key = u16::from_le_bytes([bytes[base], bytes[base + 1]]);
             let off = u32::from_le_bytes([bytes[base + 4], bytes[base + 5], bytes[base + 6], bytes[base + 7]]);
             let len = u32::from_le_bytes([bytes[base + 8], bytes[base + 9], bytes[base + 10], bytes[base + 11]]);
-            let crc = u32::from_le_bytes([
-                bytes[base + 12],
-                bytes[base + 13],
-                bytes[base + 14],
-                bytes[base + 15],
-            ]);
-            let start = payload_off
-                .checked_add(off as usize)
-                .ok_or(PackError::BadEntry { key, off, len, payload: bytes.len() })?;
-            let end = start
-                .checked_add(len as usize)
-                .ok_or(PackError::BadEntry { key, off, len, payload: bytes.len() })?;
+            let crc = u32::from_le_bytes([bytes[base + 12], bytes[base + 13], bytes[base + 14], bytes[base + 15]]);
+            let start = payload_off.checked_add(off as usize).ok_or(PackError::BadEntry {
+                key,
+                off,
+                len,
+                payload: bytes.len(),
+            })?;
+            let end = start.checked_add(len as usize).ok_or(PackError::BadEntry {
+                key,
+                off,
+                len,
+                payload: bytes.len(),
+            })?;
             if end > bytes.len() {
-                return Err(PackError::BadEntry { key, off, len, payload: bytes.len() });
+                return Err(PackError::BadEntry {
+                    key,
+                    off,
+                    len,
+                    payload: bytes.len(),
+                });
             }
             let got = crc32(&bytes[start..end]);
             if got != crc {
@@ -937,7 +962,13 @@ impl PackView {
             }
             entries.push((key, off, len));
         }
-        Ok(PackView { bytes, payload_off, rom_crc32, rom_size, entries })
+        Ok(PackView {
+            bytes,
+            payload_off,
+            rom_crc32,
+            rom_size,
+            entries,
+        })
     }
 
     /// 取段（未命中 ⇒ `None`）。
@@ -1003,7 +1034,9 @@ pub fn init_from_env() -> Result<(), PackError> {
             return init_from_bytes(bytes);
         }
     }
-    Err(PackError::NotFound { path: cands.join(" | ") })
+    Err(PackError::NotFound {
+        path: cands.join(" | "),
+    })
 }
 
 /// 是否已就绪（**只查状态，不触发加载**）。

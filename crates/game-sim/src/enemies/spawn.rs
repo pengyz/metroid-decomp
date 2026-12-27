@@ -4,8 +4,7 @@ use game_data::assets;
 
 use super::state::{
     ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot,
-    SkreeProjectileSlot, ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
-    SKREE_PROJECTILE_SLOT_COUNT,
+    SkreeProjectileSlot, ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
 };
 use super::{EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::room::{RoomPipeBugHoleRecord, RoomState};
@@ -235,11 +234,7 @@ impl EnemyPool {
     }
 
     /// 房间对象 type7 记录的 PipeBugHole 初始化（`LoadPipeBugHole 07:EC57`）。
-    pub fn spawn_pipe_bug_hole(
-        &mut self,
-        record: &RoomPipeBugHoleRecord,
-        ctx: &EnemyFrameContext<'_>,
-    ) {
+    pub fn spawn_pipe_bug_hole(&mut self, record: &RoomPipeBugHoleRecord, ctx: &EnemyFrameContext<'_>) {
         for slot in self.pipe_bug_holes.iter_mut().rev() {
             if slot.status == PIPE_BUG_HOLE_EMPTY {
                 slot.enemy_slot = record.enemy_slot;
@@ -291,10 +286,7 @@ mod tests {
             rows: 15,
             cells: vec![
                 RoomCell {
-                    tile: game_domain::TileRef {
-                        tile: 0,
-                        palette: 0
-                    },
+                    tile: game_domain::TileRef { tile: 0, palette: 0 },
                     passable: true
                 };
                 16 * 15
@@ -303,10 +295,7 @@ mod tests {
         }
     }
 
-    fn ctx<'a>(
-        layout: &'a RoomLayout,
-        rng: &'a mut super::super::RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn ctx<'a>(layout: &'a RoomLayout, rng: &'a mut super::super::RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area: 0,
             room: 24,
@@ -386,10 +375,7 @@ mod tests {
         assert_eq!(slot0.status, 1);
         assert_eq!(slot0.is_hit, 0);
         assert_eq!(slot0.movement_index, 9, "未写字段保留残留");
-        assert_eq!(
-            slot0.name_table_page, 0,
-            "name_table_page=(1 ^ Right=3)&1=0"
-        );
+        assert_eq!(slot0.name_table_page, 0, "name_table_page=(1 ^ Right=3)&1=0");
         assert_eq!(slot0.y, (80u8 & 240) | 8);
         assert_eq!(slot0.x, room.enemies[1].x);
         assert_eq!(slot0.health, assets::enemy_health(0)[5].wrapping_shl(1));
@@ -518,26 +504,8 @@ mod tests {
     #[test]
     fn visibility_helper_direct() {
         use game_domain::ScrollDirection;
-        assert!(!is_object_visible(
-            5,
-            20,
-            8,
-            0,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
-        assert!(is_object_visible(
-            20,
-            20,
-            1,
-            0,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
+        assert!(!is_object_visible(5, 20, 8, 0, 0, ScrollDirection::Right, 3, 0));
+        assert!(is_object_visible(20, 20, 1, 0, 0, ScrollDirection::Right, 3, 0));
     }
 
     #[test]
@@ -548,8 +516,7 @@ mod tests {
         let mut c = ctx(&layout, &mut rng);
         let mut pool = EnemyPool::new();
         // Norfair room44 特项：slot4 raw=139(0x8B: tough+type11)、pos=233(0xE9: y=0xE8,x=0x9C)。
-        pool.spawn_map_enemy(4, 139, 233, &mut c)
-            .expect("spawn_map_enemy");
+        pool.spawn_map_enemy(4, 139, 233, &mut c).expect("spawn_map_enemy");
         let slot = pool.enemies[4];
         assert_eq!(slot.status, 1);
         assert_eq!(slot.enemy_type, 11);

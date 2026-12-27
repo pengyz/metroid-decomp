@@ -10,8 +10,7 @@ pub(crate) mod scroll;
 use crate::frame::Manager;
 use crate::memmap::nesmap::{NesSpan, SpanKey};
 use crate::ram_map::{
-    MAP_POS_X, MAP_POS_Y, SAMUS_SCR_X, SAMUS_SCR_Y, SCROLL_BLOCK_NT3, SCROLL_DIR, SCROLL_X,
-    SCROLL_Y,
+    MAP_POS_X, MAP_POS_Y, SAMUS_SCR_X, SAMUS_SCR_Y, SCROLL_BLOCK_NT3, SCROLL_DIR, SCROLL_X, SCROLL_Y,
 };
 
 /// `ScrollDir`：0=上、1=下、2=左、3=右（asm `@currentlyScrollingUp` 起的四态）。
@@ -133,34 +132,13 @@ impl<'a> crate::memmap::nesmap::NesMapped for Camera<'a> {
     const DISCRIMINATOR: Option<u16> = None;
 
     const SPANS: &'static [(NesSpan, SpanKey)] = &[
-        (
-            NesSpan::value(SCROLL_X, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(SCROLL_Y, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(SCROLL_DIR, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(MAP_POS_X, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(MAP_POS_Y, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(SAMUS_SCR_X, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
-        (
-            NesSpan::value(SAMUS_SCR_Y, 1),
-            SpanKey::Unmodeled(CAM_UNMODELED),
-        ),
+        (NesSpan::value(SCROLL_X, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(SCROLL_Y, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(SCROLL_DIR, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(MAP_POS_X, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(MAP_POS_Y, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(SAMUS_SCR_X, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
+        (NesSpan::value(SAMUS_SCR_Y, 1), SpanKey::Unmodeled(CAM_UNMODELED)),
     ];
 
     /// 0 个 `Owner` 段 ⇒ 无可投影的真相。

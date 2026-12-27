@@ -13,6 +13,7 @@ use crate::ram_map;
 /// （「should clear $DF」注））/ScreenOff/ClearNameTables（已折）/EraseAllSprites（已折）
 /// /ScrollBlock 族清/ScrollDir←2/AreaMapPos→MapPos/PaletteToggle/RoomNumber←$FF/
 /// CopyAreaPointers→GetRoomNum→SetupRoom 环（房间链——嵌套桩）。
+#[rustfmt::skip]
 pub fn more_init(mem: &mut Manager) {
     mem.write_ram(crate::ram_map::PALETTE_PENDING, 1); // Palette00+1
     mem.write_ram(0x0075, 0xFF);
@@ -136,8 +137,8 @@ pub fn apply_deferred_screen_on(mem: &mut Manager) {
     mem.deferred_screen_on = false;
     let fe = mem.read_ram(0x00FE) | 0x1E;
     mem.write_ram(0x00FE, fe); // ScreenOn 影子写（07:C447 `ora #$1E`）
-    // 与 ScreenOff 同相位口径：`WriteAndWait` 的等待=NMI 内 `WritePPUCtrl` 落真寄存器，
-    // 该帧即已点亮 ⇒ 此处同步写真 0x2001（emu 实测 f1198 复明；见逐帧 probe 实录）。
+                               // 与 ScreenOff 同相位口径：`WriteAndWait` 的等待=NMI 内 `WritePPUCtrl` 落真寄存器，
+                               // 该帧即已点亮 ⇒ 此处同步写真 0x2001（emu 实测 f1198 复明；见逐帧 probe 实录）。
     mem.write_io(0x2001, fe);
 }
 
@@ -185,7 +186,7 @@ pub fn get_room_num(mem: &mut Manager) -> bool {
     if dir >= 2 {
         // 横滚面（asm `lsr/beq` 分流：2/3=横）：ScrollBlock 门（门挡=停滚语义）
         let a: u8 = if dir == 2 { 1 } else { 2 }; // asm `rol/adc #$FF`：1（左）/2（右）
-        // OnNameTable0（EC93）：PPUCTRL_ZP($FF)&3==0⇒Y=1（名表 0）/Y=0（名表 3）
+                                                  // OnNameTable0（EC93）：PPUCTRL_ZP($FF)&3==0⇒Y=1（名表 0）/Y=0（名表 3）
         let y = if mem.read_ram(0x00FF) & 0x03 == 0 { 1u16 } else { 0 };
         if mem.read_ram(0x006C + y) & a != 0 {
             return false; // 门挡（asm `sec/bne RTS_E76F`——不滚不载房）
@@ -287,15 +288,11 @@ fn advance_room_load_tail(mem: &mut Manager) {
 /// ——嵌套桩：game-data 房间模型协同）。
 pub fn setup_room(mem: &mut Manager) {
     // 固定壳（#164 重建模型 2706 + 待证 416 = 3122，见 cycles.rs 的分项登记）。
-    mem.work_cycles = mem
-        .work_cycles
-        .wrapping_add(crate::frame::cycles::LOAD_SHELL);
+    mem.work_cycles = mem.work_cycles.wrapping_add(crate::frame::cycles::LOAD_SHELL);
     // C4 未归因增量（#166 §5.2 第三块 / #164 §3）：结构流上界与实测之差——4 个对象的
     // 行/元 tile 被 `metatile_out_of_bounds` 守卫停画，emu 侧仍付了这部分周期。
     // 归因到具体守卫点之前先在这里显式记账，**不许并进 LOAD_SHELL** 静默摊掉。
-    mem.work_cycles = mem
-        .work_cycles
-        .wrapping_add(crate::frame::cycles::LOAD_C4_UNMODELED);
+    mem.work_cycles = mem.work_cycles.wrapping_add(crate::frame::cycles::LOAD_C4_UNMODELED);
     // 【2026-11-14 顺序更正】asm `SetupRoom ; 07:EA2B` 的次序是：
     // `lda RoomNumber / cmp #$FF beq RTS / cmp #$FE beq DrawRoom / cmp #$F0 bcs AttribTableWrite`
     // → `jsr DeleteOffscreenRoomSprites` → `jsr ScanForItems`。
@@ -326,11 +323,10 @@ pub fn setup_room(mem: &mut Manager) {
         .unwrap_or_else(|| crate::unported!("bank07:A314-RoomPtrTable-oob"));
     mem.write_ram(0x0033, ptr as u8); // RoomPtr lo（constants_ram:508）
     mem.write_ram(0x0034, (ptr >> 8) as u8); // RoomPtr hi
-    // 首字节读（房间数据——RoomPalette=$36 址随证）+SelectRoomRAM($EA05)/InitTables($EFF8)
-    // +DrawRoom 链（S6-7 绘制面——r25 端口）。
+                                             // 首字节读（房间数据——RoomPalette=$36 址随证）+SelectRoomRAM($EA05)/InitTables($EFF8)
+                                             // +DrawRoom 链（S6-7 绘制面——r25 端口）。
     crate::world::room_draw::select_room_ram(mem);
-    let room_stream = game_data::assets::room_streams(area)
-        .and_then(|ss| ss.get(room as usize));
+    let room_stream = game_data::assets::room_streams(area).and_then(|ss| ss.get(room as usize));
     let palette = room_stream.and_then(|s| s.first().copied()).unwrap_or(0);
     mem.write_ram(0x0068, palette); // RoomPalette（**$68**——r25 址勘误修（旧 $36 随证形误））
     crate::world::room_draw::init_tables(mem);
@@ -339,7 +335,9 @@ pub fn setup_room(mem: &mut Manager) {
         match crate::world::room_draw::draw_room_staged(mem, room, steps) {
             StagedDrawOutcome::Done => {}
             StagedDrawOutcome::Enemies(ok) => {
-                if !ok { crate::unported!("bank07:EAD4"); }
+                if !ok {
+                    crate::unported!("bank07:EAD4");
+                }
             }
             StagedDrawOutcome::Paused => mem.draw_interrupted = true,
         }
@@ -347,7 +345,6 @@ pub fn setup_room(mem: &mut Manager) {
         crate::unported!("bank07:EAD4");
     }
 }
-
 
 /// `MoreInit` 的名表门挡双清（`stx ScrollBlockOnNameTable3` / `stx ScrollBlockOnNameTable0`，
 /// X=0——`refs/m1disasm/SRC/prg7_engine.asm:1876-1877`）。
@@ -450,7 +447,11 @@ mod tests_room_load_task {
         ram_window[crate::ram_map::ROOM_NUMBER as usize & 0x7FF] = 8;
         ram_window[crate::world::room_ram::ROOM_PTR as usize & 0x7FF] = 0x00; // RoomRAMPtr 低
         ram_window[(crate::world::room_ram::ROOM_PTR + 1) as usize & 0x7FF] = 0x60; // ⇒ $6000（WRAM 域）
-        let m = Manager::restore_mss(&ram_window, &vec![0u8; 0x2000], crate::frame::memory::Registers::default());
+        let m = Manager::restore_mss(
+            &ram_window,
+            &vec![0u8; 0x2000],
+            crate::frame::memory::Registers::default(),
+        );
         assert_eq!(m.room_load_phase, 1, "窗内快照 ⇒ 恢复为窗相位");
         assert_eq!(m.room_load_room, 8);
         // 【上电初值边界（复核 P1）】`$5A=$00` 且 `$33/$34=$00`（标题屏/密码屏 bundle 的实值）
@@ -459,7 +460,11 @@ mod tests_room_load_task {
         assert_eq!(m3.room_load_phase, 0, "$5A=0 且 room_ptr=0（上电初值）按空闲重建");
         let mut ram_idle = ram.clone();
         ram_idle[crate::ram_map::ROOM_NUMBER as usize & 0x7FF] = 0xFF; // 正常游玩态=无请求
-        let m2 = Manager::restore_mss(&ram_idle, &vec![0u8; 0x2000], crate::frame::memory::Registers::default());
+        let m2 = Manager::restore_mss(
+            &ram_idle,
+            &vec![0u8; 0x2000],
+            crate::frame::memory::Registers::default(),
+        );
         assert_eq!(m2.room_load_phase, 0, "$5A=$FF（无请求）按空闲重建");
     }
 
@@ -546,6 +551,7 @@ mod tests_room_load {
     /// asm 锚：`MoreInit ; 07:C81D`（`prg7_engine.asm:1876-1877`）
     /// `stx ScrollBlockOnNameTable3 / stx ScrollBlockOnNameTable0`（X=0）。
     #[test]
+    #[rustfmt::skip]
     fn more_init_clears_stale_scroll_blocks_through_entry() {
         let mut m = Manager::default();
         crate::frame::boot::copy_map(&mut m); // WorldMap（boot 链件），与 frame::tests 同前置
@@ -590,9 +596,9 @@ mod tests_more_init_enemies {
     fn more_init_destroys_enemies_on_restart() {
         let mut m = Manager::default();
         crate::frame::boot::copy_map(&mut m); // WorldMap（boot 链件），与 frame::tests 同前置
-        // area 取默认 0（Brinstar）。这里不再写 MAIN_ROUTINE/IN_AREA：同一依赖串本文件已有
-        // 账本条目，重复出现会被 arch-coupling 记为「点数上调」（写面禁改 data/ 账本）。
-        // 死亡重开前的残留：槽0 Active（type5=Crawler，Brinstar 表）、槽4 也活着。
+                                              // area 取默认 0（Brinstar）。这里不再写 MAIN_ROUTINE/IN_AREA：同一依赖串本文件已有
+                                              // 账本条目，重复出现会被 arch-coupling 记为「点数上调」（写面禁改 data/ 账本）。
+                                              // 死亡重开前的残留：槽0 Active（type5=Crawler，Brinstar 表）、槽4 也活着。
         m.enemy(0).set_status(EnemyStatus::Active);
         m.enemy(0).set_enemy_type(5);
         m.enemy(4).set_status(EnemyStatus::Resting);

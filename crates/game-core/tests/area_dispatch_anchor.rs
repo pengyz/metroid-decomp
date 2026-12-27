@@ -59,7 +59,7 @@ fn copy_area_pointers_unbaked_area_fails_loud() {
 fn room_graphics_dispatch_tables_match_rom_anchors() {
     // Brinstar（area0）：47 项房流，首项 $A441（RoomPtrTable $A314 lo/hi 对）。
     let b = game_data::assets::room_ptrs(0).expect("Brinstar 必烘焙");
-    
+
     assert_eq!(
         game_data::assets::room_ptr(0, 0),
         Some(0xA441),
@@ -68,7 +68,7 @@ fn room_graphics_dispatch_tables_match_rom_anchors() {
     assert_eq!(b.len(), 47 * 2, "47 项 ×2B");
     // Norfair（area1）：46 项房流，首项 $A3AB（$A21B lo/hi 对）。
     let n = game_data::assets::room_ptrs(1).expect("Norfair 必烘焙");
-    
+
     assert_eq!(
         game_data::assets::room_ptr(1, 0),
         Some(0xA3AB),
@@ -82,7 +82,11 @@ fn room_graphics_dispatch_tables_match_rom_anchors() {
     assert_eq!(game_data::assets::metatile_defs(0).unwrap().len(), 260);
     let mt = game_data::assets::metatile_defs(1).unwrap();
     assert_eq!(mt.len(), 248);
-    assert_eq!(&mt[0..4], &[0xF1, 0xF1, 0xF1, 0xF1], "Norfair MetatileDefs 首组（ROM $AEEC）");
+    assert_eq!(
+        &mt[0..4],
+        &[0xF1, 0xF1, 0xF1, 0xF1],
+        "Norfair MetatileDefs 首组（ROM $AEEC）"
+    );
     // 房流/结构：46/47 与 49/50 件。
     assert_eq!(game_data::assets::room_streams(1).unwrap().len(), 46);
     assert_eq!(game_data::assets::structures(1).unwrap().len(), 49);
@@ -110,13 +114,27 @@ fn last_three_areas_match_asm_anchors() {
     // (area, n_rooms, n_structs, metatile_bytes, room0_addr)——room0 取 asm
     // `Room00_{AREA}` 标签址（三区首四项已与指针表逐字节对齐）。结构体数据在 bank 内
     // 另有落点，故只断言落窗（$8000..$FFFF）。
-    let cases = [(2u8, 37usize, 39usize, 164usize, 0xA2B7u16),
-                 (3, 21, 32, 216, 0xA8AF),
-                 (4, 42, 29, 132, 0xA23F)];
+    let cases = [
+        (2u8, 37usize, 39usize, 164usize, 0xA2B7u16),
+        (3, 21, 32, 216, 0xA8AF),
+        (4, 42, 29, 132, 0xA23F),
+    ];
     for (area, nr, ns, mt, room0) in cases {
-        assert_eq!(game_data::assets::room_ptrs(area).unwrap().len(), nr * 2, "区{area} 房指针");
-        assert_eq!(game_data::assets::struct_ptrs(area).unwrap().len(), ns * 2, "区{area} 结构指针");
-        assert_eq!(game_data::assets::metatile_defs(area).unwrap().len(), mt, "区{area} 元tile");
+        assert_eq!(
+            game_data::assets::room_ptrs(area).unwrap().len(),
+            nr * 2,
+            "区{area} 房指针"
+        );
+        assert_eq!(
+            game_data::assets::struct_ptrs(area).unwrap().len(),
+            ns * 2,
+            "区{area} 结构指针"
+        );
+        assert_eq!(
+            game_data::assets::metatile_defs(area).unwrap().len(),
+            mt,
+            "区{area} 元tile"
+        );
         assert_eq!(game_data::assets::room_streams(area).unwrap().len(), nr);
         assert_eq!(game_data::assets::structures(area).unwrap().len(), ns);
         // 每段房流自界于 $FF（末字节即终止符）
@@ -128,7 +146,10 @@ fn last_three_areas_match_asm_anchors() {
         }
         assert_eq!(game_data::assets::room_ptr(area, 0), Some(room0), "区{area} Room00 址");
         let s0 = game_data::assets::struct_ptr(area, 0).expect("结构 0 指针");
-        assert!((0x8000..=0xFFFF).contains(&s0), "区{area} 结构 0 指针 {s0:#06X} 应落 bank 窗");
+        assert!(
+            (0x8000..=0xFFFF).contains(&s0),
+            "区{area} 结构 0 指针 {s0:#06X} 应落 bank 窗"
+        );
     }
 }
 

@@ -61,10 +61,16 @@ mod tests_multiviola {
         let y = crate::enemy::tables::enemy_type_times2_plus_facing(&mut m, X);
         let want = game_data::assets::enemy_active_anim(area)[y as usize & 0x1F];
         multiviola_ai(&mut m, X);
-        assert_eq!(m.enemy(X / 16).reset_anim_index(), want, "resetAnimIndex ← activeAnim[y]");
+        assert_eq!(
+            m.enemy(X / 16).reset_anim_index(),
+            want,
+            "resetAnimIndex ← activeAnim[y]"
+        );
         // animIndex 由 Decide 的动画 tick 推一格（delay=0 ⇒ 必进一格），reset 保持。
-        assert!(m.enemy(X / 16).anim_index() == want || m.enemy(X / 16).anim_index() == want + 1,
-            "animIndex 初始化为 want 后最多被 tick 推一格");
+        assert!(
+            m.enemy(X / 16).anim_index() == want || m.enemy(X / 16).anim_index() == want + 1,
+            "animIndex 初始化为 want 后最多被 tick 推一格"
+        );
         // （animDelay 已被 Decide 的 tick 按表项重写，不再断言 0。）
     }
 

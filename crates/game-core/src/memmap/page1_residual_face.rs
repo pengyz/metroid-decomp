@@ -182,11 +182,7 @@ mod tests {
         let mut covered = 0usize;
         for a in 0u16..0x0800 {
             let inside = Page1ResidualFace::contains(a);
-            assert_eq!(
-                inside,
-                face.get_byte(a).is_some(),
-                "contains 与 get_byte 必须同判"
-            );
+            assert_eq!(inside, face.get_byte(a).is_some(), "contains 与 get_byte 必须同判");
             if inside {
                 covered += 1;
                 assert!(face.set_byte(a, (a & 0xFF) as u8));
@@ -232,10 +228,7 @@ mod tests {
     fn neighbours_are_not_claimed() {
         // $0106-$010F 已有 Health/SamPage 归属，$01D0+ 是栈，$00FF 属页 0 尾段。
         for a in [0x00FFu16, 0x0106, 0x010F, 0x01D0, 0x01FF, 0x0200] {
-            assert!(
-                !Page1ResidualFace::contains(a),
-                "{a:#06X} 不得被本面认领"
-            );
+            assert!(!Page1ResidualFace::contains(a), "{a:#06X} 不得被本面认领");
         }
     }
 
@@ -253,10 +246,7 @@ mod tests {
             face.encode(&mut out);
             for a in 0u16..0x0800 {
                 if Page1ResidualFace::contains(a) {
-                    assert_eq!(
-                        out[a as usize], ram[a as usize],
-                        "面内 {a:#06X} 往返必须逐字节相等"
-                    );
+                    assert_eq!(out[a as usize], ram[a as usize], "面内 {a:#06X} 往返必须逐字节相等");
                 } else {
                     assert_eq!(out[a as usize], 0, "面外 {a:#06X} 不得被写");
                 }

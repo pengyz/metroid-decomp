@@ -52,11 +52,9 @@ pub fn int_y(st: &mut IntYState, accel: u8) -> IntYOut {
         }
     } else {
         reg_x = 0xFA; // E3C5 LDX #$FA（负路径必执行）
-        // E3BB-E3C3 负向：A = 0 - speed_f 的借位 - speed_i（SBC 语义）
+                      // E3BB-E3C3 负向：A = 0 - speed_f 的借位 - speed_i（SBC 语义）
         let c_cmp = u8::from(st.speed_f == 0);
-        let a = 0u8
-            .wrapping_sub(st.speed_i)
-            .wrapping_sub(1 - c_cmp);
+        let a = 0u8.wrapping_sub(st.speed_i).wrapping_sub(1 - c_cmp);
         // E3C3 CMP #6：C=1 ⇔ a >= 6（无符号）⇒ 钳位
         if a >= 6 {
             st.speed_i = 0xFA;
@@ -82,32 +80,69 @@ mod tests {
 
     #[test]
     fn int_y_plain_accumulation() {
-        let mut s = IntYState { speed_i: 1, speed_f: 0x80, subpix: 0x70 };
+        let mut s = IntYState {
+            speed_i: 1,
+            speed_f: 0x80,
+            subpix: 0x70,
+        };
         let out = int_y(&mut s, 0x10);
         // frac=0x90 无进位；int 不变；subpix=0x70+0x90=0x00 进位 → 位移=1+1=2
-        assert_eq!(s, IntYState { speed_i: 1, speed_f: 0x90, subpix: 0x00 });
+        assert_eq!(
+            s,
+            IntYState {
+                speed_i: 1,
+                speed_f: 0x90,
+                subpix: 0x00
+            }
+        );
         assert_eq!(out.disp, 2);
     }
 
     #[test]
     fn int_y_positive_clamp_resets_to_5() {
-        let mut s = IntYState { speed_i: 4, speed_f: 0xFF, subpix: 0 };
+        let mut s = IntYState {
+            speed_i: 4,
+            speed_f: 0xFF,
+            subpix: 0,
+        };
         let out = int_y(&mut s, 0x02);
         // frac=0x01 进位 → int=5 ⇒ >=5 钳位 → {5,0}；subpix=0+0 → 位移=5
-        assert_eq!(s, IntYState { speed_i: 5, speed_f: 0, subpix: 0 });
+        assert_eq!(
+            s,
+            IntYState {
+                speed_i: 5,
+                speed_f: 0,
+                subpix: 0
+            }
+        );
         assert_eq!(out.disp, 5);
     }
 
     #[test]
     fn int_y_negative_clamp_resets_to_minus6() {
-        let mut s = IntYState { speed_i: 0xFB, speed_f: 0x80, subpix: 0 };
+        let mut s = IntYState {
+            speed_i: 0xFB,
+            speed_f: 0x80,
+            subpix: 0,
+        };
         let out = int_y(&mut s, 0x00);
         // frac 不进位 int=0xFB(-5)；负向幅值 a = 0-0xFB-(1-0) = 0x04 < 6 ⇒ 不钳
         assert_eq!(s.speed_i, 0xFB);
-        let mut s2 = IntYState { speed_i: 0xFA, speed_f: 0, subpix: 0 };
+        let mut s2 = IntYState {
+            speed_i: 0xFA,
+            speed_f: 0,
+            subpix: 0,
+        };
         let out2 = int_y(&mut s2, 0x00);
         // a = 0-0xFA-(1-1) = 0x06 ≥ 6 ⇒ 钳位 {-6,0}；位移=-6
-        assert_eq!(s2, IntYState { speed_i: 0xFA, speed_f: 0, subpix: 0 });
+        assert_eq!(
+            s2,
+            IntYState {
+                speed_i: 0xFA,
+                speed_f: 0,
+                subpix: 0
+            }
+        );
         assert_eq!(out2.disp, 0xFA);
         let _ = out;
     }
@@ -214,18 +249,40 @@ mod tests_x {
 
     #[test]
     fn int_x_plain_accumulation() {
-        let mut s = IntXState { speed_i: 0, speed_f: 0x10, subpix: 0xF0 };
+        let mut s = IntXState {
+            speed_i: 0,
+            speed_f: 0x10,
+            subpix: 0xF0,
+        };
         let out = int_x(&mut s, 0x20, 0x10); // limit=0x0100
-        // frac=0x30 无进位；int=0+0+0=0；|0x0030|<0x0100 不钳；subpix=0xF0+0x30=0x20 进位
-        assert_eq!(s, IntXState { speed_i: 0, speed_f: 0x30, subpix: 0x20 });
+                                             // frac=0x30 无进位；int=0+0+0=0；|0x0030|<0x0100 不钳；subpix=0xF0+0x30=0x20 进位
+        assert_eq!(
+            s,
+            IntXState {
+                speed_i: 0,
+                speed_f: 0x30,
+                subpix: 0x20
+            }
+        );
         assert_eq!(out.disp, 1);
     }
 
     #[test]
     fn int_x_positive_clamp_to_limit() {
-        let mut s = IntXState { speed_i: 0x02, speed_f: 0x00, subpix: 0 };
+        let mut s = IntXState {
+            speed_i: 0x02,
+            speed_f: 0x00,
+            subpix: 0,
+        };
         let out = int_x(&mut s, 0x00, 0x10); // limit=0x0100，speed=0x0200 ≥ limit
-        assert_eq!(s, IntXState { speed_i: 0x01, speed_f: 0x00, subpix: 0 });
+        assert_eq!(
+            s,
+            IntXState {
+                speed_i: 0x01,
+                speed_f: 0x00,
+                subpix: 0
+            }
+        );
         assert_eq!(out.disp, 1);
         assert_eq!(out.reg_x, 0x00); // 钳位前 X=new frac=0
         assert_eq!(out.reg_y, 0x02); // 钳位前 Y=new int=2
@@ -233,20 +290,39 @@ mod tests_x {
 
     #[test]
     fn int_x_negative_clamp_to_neg_limit() {
-        let mut s = IntXState { speed_i: 0xFE, speed_f: 0x00, subpix: 0 };
+        let mut s = IntXState {
+            speed_i: 0xFE,
+            speed_f: 0x00,
+            subpix: 0,
+        };
         let out = int_x(&mut s, 0x00, 0x10);
         // int=0xFE(-2)；|0xFE00|=0x0200 ≥ 0x0100 ⇒ 钳位 -0x0100 → {0x00,0xFF}
-        assert_eq!(s, IntXState { speed_i: 0xFF, speed_f: 0x00, subpix: 0 });
+        assert_eq!(
+            s,
+            IntXState {
+                speed_i: 0xFF,
+                speed_f: 0x00,
+                subpix: 0
+            }
+        );
         assert_eq!(out.disp, 0xFF);
         assert_eq!(out.lim_hi_final, 0xFF); // limit 取负高字节
     }
 
     #[test]
     fn int_x_accel_sign_extension() {
-        let mut s = IntXState { speed_i: 0x05, speed_f: 0xFF, subpix: 0 };
+        let mut s = IntXState {
+            speed_i: 0x05,
+            speed_f: 0xFF,
+            subpix: 0,
+        };
         let out = int_x(&mut s, 0x01, 0xFF); // frac=0x00 进位；accel≥0 ⇒ int=5+1=6
         assert_eq!(s.speed_i, 6);
-        let mut s2 = IntXState { speed_i: 0x05, speed_f: 0x00, subpix: 0 };
+        let mut s2 = IntXState {
+            speed_i: 0x05,
+            speed_f: 0x00,
+            subpix: 0,
+        };
         int_x(&mut s2, 0x80, 0xFF); // frac=0x80 无进位；accel<0 ⇒ int=5+0xFF=4
         assert_eq!(s2.speed_i, 4);
         let _ = out;

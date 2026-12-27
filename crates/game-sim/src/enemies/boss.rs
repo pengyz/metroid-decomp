@@ -10,9 +10,7 @@ use game_data::enemy::EnemyAi;
 use super::ai::{flip_after_displacement, AiOutcome};
 use super::animation::advance_enemy_animation;
 use super::common::draw_enemy_state;
-use super::movement::{
-    apply_speed_to_position_parts, enemy_move, movement_delta_for_slot,
-};
+use super::movement::{apply_speed_to_position_parts, enemy_move, movement_delta_for_slot};
 use super::state::{EnemyRunError, EnemySlot, ENEMY_SLOT_COUNT};
 use super::BossCounters;
 use super::EnemyFrameContext;
@@ -34,10 +32,7 @@ fn common_jump_0e(area: u8, slot: &mut EnemySlot, lookup_type: u8) {
         .unwrap_or(0);
     slot.behavior.vertical_facing_axis = facing & 128 != 0;
     let table_index = usize::from(lookup_type);
-    slot.delay = assets::enemy_init_delay(area)
-        .get(table_index)
-        .copied()
-        .unwrap_or(0);
+    slot.delay = assets::enemy_init_delay(area).get(table_index).copied().unwrap_or(0);
     slot.state_timer = assets::enemy_force_speed_delay(area)
         .get(table_index)
         .copied()
@@ -179,14 +174,7 @@ fn kraid_ai(
             &[1, 2, 3],
             ctx,
         );
-        try_launch_kraid_projectile(
-            enemies,
-            &mut counters.kraid_nail,
-            NAIL_COUNTER_RESET,
-            0,
-            &[4, 5],
-            ctx,
-        );
+        try_launch_kraid_projectile(enemies, &mut counters.kraid_nail, NAIL_COUNTER_RESET, 0, &[4, 5], ctx);
     } else if status == 3 || status == 5 {
         for slot_id in 1..=5 {
             enemies[slot_id].status = 0;
@@ -195,11 +183,7 @@ fn kraid_ai(
     AiOutcome::decide(10, 8)
 }
 
-fn kraid_projectile_bg_collide_or_apply_speed(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> bool {
+fn kraid_projectile_bg_collide_or_apply_speed(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
     let norfair = area == 1;
     let status_bit0 = slot.status & 1 != 0;
     if !norfair || status_bit0 {
@@ -274,12 +258,7 @@ fn try_launch_ridley_fireball(
         }
         let ridley_behavior = enemies[0].behavior;
         let facing_left = ridley_behavior.facing_left;
-        let (ok, ny, nx, page) = apply_speed_to_position_parts(
-            &enemies[0],
-            -8,
-            if facing_left { -8 } else { 8 },
-            ctx,
-        );
+        let (ok, ny, nx, page) = apply_speed_to_position_parts(&enemies[0], -8, if facing_left { -8 } else { 8 }, ctx);
         if !ok {
             return;
         }
@@ -381,12 +360,8 @@ pub fn run_boss_ai(
     match ai {
         EnemyAi::Kraid => Ok(kraid_ai(area, enemies, counters, ctx)),
         EnemyAi::Ridley => Ok(ridley_ai(area, enemies, counters, ctx)),
-        EnemyAi::KraidLint | EnemyAi::KraidNail => {
-            Ok(kraid_lint_ai(area, enemies, slot_id, ctx))
-        }
-        EnemyAi::RidleyFireball => {
-            ridley_fireball_ai(area, enemies, slot_id, ctx, pre_ai_status)
-        }
+        EnemyAi::KraidLint | EnemyAi::KraidNail => Ok(kraid_lint_ai(area, enemies, slot_id, ctx)),
+        EnemyAi::RidleyFireball => ridley_fireball_ai(area, enemies, slot_id, ctx, pre_ai_status),
         _ => Err(EnemyRunError::AiMissing(ai)),
     }
 }
@@ -459,8 +434,7 @@ mod tests {
             kraid_lint: 6,
             ..BossCounters::default()
         };
-        let outcome = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2)
-            .expect("kraid ai");
+        let outcome = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2).expect("kraid ai");
         assert_eq!(outcome, AiOutcome::decide(10, 8));
         assert_eq!(counters.kraid_lint, 5);
         assert_eq!(enemies[1].status, 1);
@@ -481,8 +455,7 @@ mod tests {
             kraid_lint: 6,
             ..BossCounters::default()
         };
-        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2)
-            .expect("kraid ai");
+        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2).expect("kraid ai");
         assert_eq!(counters.kraid_lint, 6);
     }
 
@@ -500,8 +473,7 @@ mod tests {
             kraid_lint: 6,
             ..BossCounters::default()
         };
-        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2)
-            .expect("kraid ai");
+        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2).expect("kraid ai");
         assert_eq!(counters.kraid_lint, 6);
     }
 
@@ -516,8 +488,7 @@ mod tests {
             enemies[id] = slot(9, 2, 80, 80);
         }
         let mut counters = BossCounters::default();
-        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 3)
-            .expect("kraid ai");
+        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 3).expect("kraid ai");
         for id in 1..=5 {
             assert_eq!(enemies[id].status, 0);
         }
@@ -525,8 +496,7 @@ mod tests {
         for id in 1..=5 {
             enemies[id].status = 2;
         }
-        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 4)
-            .expect("kraid ai");
+        let _ = run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 4).expect("kraid ai");
         for id in 1..=5 {
             assert_eq!(enemies[id].status, 2);
         }
@@ -541,8 +511,7 @@ mod tests {
         enemies[1] = slot(9, 2, 100, 100);
         enemies[1].movement_index = 14;
         let mut counters = BossCounters::default();
-        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2)
-            .expect("lint ai");
+        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2).expect("lint ai");
         assert_eq!(enemies[1].status, 2);
         assert_eq!(enemies[1].x, 104);
 
@@ -551,8 +520,7 @@ mod tests {
         let mut enemies = [EnemySlot::default(); ENEMY_SLOT_COUNT];
         enemies[1] = slot(9, 2, 100, 100);
         enemies[1].movement_index = 14;
-        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2)
-            .expect("lint ai");
+        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2).expect("lint ai");
         assert_eq!(enemies[1].status, 3);
         assert_eq!(enemies[1].x, 100);
     }
@@ -567,13 +535,11 @@ mod tests {
         enemies[1] = slot(9, 2, 100, 100);
         enemies[1].movement_index = 14;
         enemies[1].behavior.half_rate_skip = true;
-        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2)
-            .expect("lint ai");
+        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2).expect("lint ai");
         assert_eq!(enemies[1].x, 100);
         assert_eq!(enemies[1].status, 2);
         enemies[1].behavior.visible = false;
-        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2)
-            .expect("lint ai");
+        let _ = run_boss_ai(2, &mut enemies, 1, EnemyAi::KraidLint, &ctx, &mut counters, 2).expect("lint ai");
         assert_eq!(enemies[1].status, 0);
     }
 
@@ -589,8 +555,7 @@ mod tests {
             ridley_fireball: 6,
             ..BossCounters::default()
         };
-        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2)
-            .expect("ridley ai");
+        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2).expect("ridley ai");
         assert_eq!(counters.ridley_fireball, 5);
         assert_eq!(enemies[5].status, 1);
         assert_eq!(enemies[5].enemy_type, 10);
@@ -600,8 +565,7 @@ mod tests {
         enemies[0].behavior.facing_left = true;
         enemies[5] = EnemySlot::default();
         counters.ridley_fireball = 6;
-        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2)
-            .expect("ridley ai");
+        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2).expect("ridley ai");
         assert_eq!(enemies[5].x, 92);
         assert_eq!(enemies[5].y, 92);
 
@@ -610,8 +574,7 @@ mod tests {
         }
         counters.ridley_fireball = 6;
         counters.kraid_lint = 0;
-        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2)
-            .expect("ridley ai");
+        let _ = run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2).expect("ridley ai");
         assert_eq!(counters.kraid_lint, 1);
         assert_eq!(counters.ridley_fireball, 5);
     }
@@ -626,24 +589,20 @@ mod tests {
         let mut counters = BossCounters::default();
         let mut enemies = [EnemySlot::default(); ENEMY_SLOT_COUNT];
         enemies[1] = slot(10, 2, 50, 132);
-        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3)
-            .expect("fireball ai");
+        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3).expect("fireball ai");
         assert_eq!(enemies[1].status, 0);
 
         enemies[1] = slot(10, 2, 50, 131);
-        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3)
-            .expect("fireball ai");
+        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3).expect("fireball ai");
         assert_eq!(enemies[1].status, 2);
 
         enemies[1] = slot(10, 2, 50, 99);
-        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3)
-            .expect("fireball ai");
+        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3).expect("fireball ai");
         assert_eq!(enemies[1].status, 2);
 
         enemies[1] = slot(10, 2, 50, 180);
         enemies[1].behavior.facing_left = true;
-        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3)
-            .expect("fireball ai");
+        let _ = run_boss_ai(4, &mut enemies, 1, EnemyAi::RidleyFireball, &ctx, &mut counters, 3).expect("fireball ai");
         assert_eq!(enemies[1].status, 2);
     }
 
@@ -659,8 +618,7 @@ mod tests {
             ridley_fireball: 6,
             ..BossCounters::default()
         };
-        run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2)
-            .expect("ridley ai");
+        run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2).expect("ridley ai");
         let expected = assets::enemy_facing(4)[10] & 128 != 0;
         assert_eq!(enemies[5].behavior.vertical_facing_axis, expected);
     }
@@ -674,11 +632,7 @@ mod tests {
         enemies[1] = slot(9, 2, 238, 252);
         enemies[1].speed_y = 8;
         enemies[1].speed_x = 8;
-        assert!(!kraid_projectile_bg_collide_or_apply_speed(
-            2,
-            &mut enemies[1],
-            &ctx
-        ));
+        assert!(!kraid_projectile_bg_collide_or_apply_speed(2, &mut enemies[1], &ctx));
         assert_eq!(enemies[1].y, 238);
         assert_eq!(enemies[1].x, 252);
         assert_eq!(enemies[1].name_table_page, 0);
@@ -693,8 +647,7 @@ mod tests {
         let mut enemies = [EnemySlot::default(); ENEMY_SLOT_COUNT];
         enemies[0] = slot(9, 2, 100, 100);
         let mut counters = BossCounters::default();
-        run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2)
-            .expect("ridley ai");
+        run_boss_ai(4, &mut enemies, 0, EnemyAi::Ridley, &ctx, &mut counters, 2).expect("ridley ai");
         assert_eq!(counters.ridley_fireball, 96);
     }
 
@@ -707,8 +660,6 @@ mod tests {
         let mut enemies = [EnemySlot::default(); ENEMY_SLOT_COUNT];
         enemies[0] = slot(8, 2, 100, 100);
         let mut counters = BossCounters::default();
-        assert!(
-            run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2).is_ok()
-        );
+        assert!(run_boss_ai(2, &mut enemies, 0, EnemyAi::Kraid, &ctx, &mut counters, 2).is_ok());
     }
 }

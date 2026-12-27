@@ -65,7 +65,7 @@ pub fn encode_rgb(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
     ihdr.extend_from_slice(&width.to_be_bytes());
     ihdr.extend_from_slice(&height.to_be_bytes());
     ihdr.extend_from_slice(&[8, 2, 0, 0, 0]); // 8 位/RGB/压缩 0/滤波 0/非隔行
-    // 组装
+                                              // 组装
     let mut out = Vec::new();
     out.extend_from_slice(&SIG);
     out.extend_from_slice(&chunk(b"IHDR", &ihdr));

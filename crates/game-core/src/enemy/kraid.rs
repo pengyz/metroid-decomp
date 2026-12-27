@@ -167,8 +167,7 @@ fn kraid_projectile_remove_and_resting(mem: &mut Manager, x: u8) {
     let d5 = mem.enemy(slot).data05();
     // `asl data05` 后 `ror`（`07:FB7B` 的 `ror Ens.0.data05,x`）⇒ 净效果：bit7 ← L977B 的
     // bit6，低 7 位不变。
-    mem.enemy(slot)
-        .set_data05((d5 & 0x7F) | (l977b.wrapping_shl(1) & 0x80));
+    mem.enemy(slot).set_data05((d5 & 0x7F) | (l977b.wrapping_shl(1) & 0x80));
     // `InitEnemyFacingDirectionAxisAndDelay` 尾件：`delay ← EnemyInitDelayTbl[type]`。
     let init_delay = game_data::assets::enemy_init_delay(area)
         .get(type_ as usize)
@@ -198,7 +197,7 @@ fn kraid_projectile_remove_and_resting(mem: &mut Manager, x: u8) {
 fn kraid_projectile_resting(mem: &mut Manager, x: u8) {
     let slot = slot_of(x);
     let idx = slot as usize; // 槽 1..5
-    // asm:151-153 `lda Ens.0.data05`（**无 x = 槽 0 = Kraid 本体**）/ `sta data05,x`
+                             // asm:151-153 `lda Ens.0.data05`（**无 x = 槽 0 = Kraid 本体**）/ `sta data05,x`
     let kraid_d5 = mem.enemy(0).data05();
     mem.enemy(slot).set_data05(kraid_d5);
     // asm:155 `lsr`：carry ← Kraid data05 bit0（朝向；0=右 1=左）。
@@ -216,9 +215,7 @@ fn kraid_projectile_resting(mem: &mut Manager, x: u8) {
         let k = mem.enemy(0);
         (k.y(), k.pos_x(), k.hi())
     };
-    let (ok, ny, nx, nhi) = crate::enemy::motion::apply_speed_to_position_raw(
-        mem, ky, kx, khi, off_y, off_x,
-    );
+    let (ok, ny, nx, nhi) = crate::enemy::motion::apply_speed_to_position_raw(mem, ky, kx, khi, off_y, off_x);
     // asm:189-190 `bcc Exit`：初始位置越界 ⇒ 不落 status/位置。
     if !ok {
         return;
@@ -307,13 +304,21 @@ const KRAID_MOV_STR_ADDRS: [(u8, u16, u16); 4] = [
 /// `SignMagSpeed` 打包字节的 Δy（高 nibble，bit7=符号）。
 fn sign_mag_dy(packed: u8) -> i8 {
     let mag = ((packed >> 4) & 0x07) as i8;
-    if packed & 0x80 != 0 { -mag } else { mag }
+    if packed & 0x80 != 0 {
+        -mag
+    } else {
+        mag
+    }
 }
 
 /// `SignMagSpeed` 打包字节的 Δx（低 nibble，bit3=符号）。
 fn sign_mag_dx(packed: u8) -> i8 {
     let mag = (packed & 0x07) as i8;
-    if packed & 0x08 != 0 { -mag } else { mag }
+    if packed & 0x08 != 0 {
+        -mag
+    } else {
+        mag
+    }
 }
 
 /// `EnemyGetDeltaY ; $8244` + `EnemyGetDeltaX ; $8318` 的成对语义（kraid.asm:65-79）。
@@ -401,8 +406,7 @@ fn bg_collide_or_apply_speed_slot(mem: &mut Manager, x: u8) -> bool {
         let e = mem.enemy(slot);
         (e.y(), e.pos_x(), e.hi(), e.speed_y(), e.speed_x())
     };
-    let (ok, ny, nx, nhi) =
-        crate::enemy::motion::apply_speed_to_position_raw(mem, y0, x0, hi0, dy, dx);
+    let (ok, ny, nx, nhi) = crate::enemy::motion::apply_speed_to_position_raw(mem, y0, x0, hi0, dy, dx);
     if !ok {
         // `@applySpeed` 失败 ⇒ `RemoveEnemy ; 07:FA18`。
         crate::enemy::en_projectile::remove_enemy(mem, slot);
@@ -533,8 +537,7 @@ mod tests_kraid {
                 let e = rolled * 2;
                 let ptr = u16::from_le_bytes([ptrs[e], ptrs[e + 1]]) as usize;
                 assert_eq!(
-                    ptr,
-                    want as usize,
+                    ptr, want as usize,
                     "movIdx {mov_idx:#04X} facing {facing}：包内指针 {ptr:#06X} 与 asm 标签 {want:#06X} 不一致"
                 );
                 assert!(ptr >= base as usize, "指针必须落在区基址之后");

@@ -127,7 +127,7 @@ pub(crate) fn squeept_ai(mem: &mut crate::frame::Manager, x: u8) {
 #[cfg(test)]
 mod tests_squeept {
     use super::*;
-    use crate::enemy::prep::{EN_F_DATA05, ENS_F_STATUS, ENS_F_TYPE};
+    use crate::enemy::prep::{ENS_F_STATUS, ENS_F_TYPE, EN_F_DATA05};
     use crate::enemy::tables::{en_addr, ens_addr};
     use crate::frame::Manager;
 
@@ -278,6 +278,10 @@ mod tests_squeept {
         m.enemy(X / 16).set_data06(0);
         crate::enemy::slot_cycle::update_all_enemies(&mut m);
         // 活动径标记：resetAnimIndex ← Falling 0x20（只有 Squeept 例程写这个字面量）。
-        assert_eq!(m.enemy(X / 16).reset_anim_index(), 0x20, "经 choose_enemy_ai 到 Squeept 径");
+        assert_eq!(
+            m.enemy(X / 16).reset_anim_index(),
+            0x20,
+            "经 choose_enemy_ai 到 Squeept 径"
+        );
     }
 }

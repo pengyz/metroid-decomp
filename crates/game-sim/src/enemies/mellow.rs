@@ -3,9 +3,7 @@
 use game_data::assets;
 
 use super::movement::apply_speed_to_position_parts;
-use super::state::{
-    EnemyRunError, EnemySlot, MellowHandlerSlot, MellowSlot, RngState, MELLOW_SLOT_COUNT,
-};
+use super::state::{EnemyRunError, EnemySlot, MellowHandlerSlot, MellowSlot, RngState, MELLOW_SLOT_COUNT};
 use super::{EnemyFrameContext, EnemyPool};
 
 const MELLOW_SPEED_TABLE: [u8; 5] = [2, 254, 1, 255, 2];
@@ -25,10 +23,7 @@ fn advance_handler_animation(
     handler.anim_delay = frame_delay;
     let table = assets::enemy_anim_table(area);
     for _ in 0..16 {
-        let value = table
-            .get(usize::from(handler.anim_index))
-            .copied()
-            .unwrap_or(255);
+        let value = table.get(usize::from(handler.anim_index)).copied().unwrap_or(255);
         if value == 255 {
             handler.anim_index = handler.reset_anim_index;
             continue;
@@ -64,11 +59,7 @@ fn check_if_samus_in_range(slot: &mut MellowSlot, ctx: &EnemyFrameContext<'_>) {
     slot.status = 2;
 }
 
-fn attack_samus(
-    slot: &mut MellowSlot,
-    handler: &mut MellowHandlerSlot,
-    ctx: &EnemyFrameContext<'_>,
-) {
+fn attack_samus(slot: &mut MellowSlot, handler: &mut MellowHandlerSlot, ctx: &EnemyFrameContext<'_>) {
     if slot.attack_state < 2 && slot.y >= ctx.player_y {
         slot.attack_state |= 2;
     }
@@ -124,8 +115,7 @@ fn flap_around(
         speed_x,
         ..EnemySlot::default()
     };
-    let (_, new_y, new_x, new_name_table_page) =
-        apply_speed_to_position_parts(&temp, speed_y, speed_x, ctx);
+    let (_, new_y, new_x, new_name_table_page) = apply_speed_to_position_parts(&temp, speed_y, speed_x, ctx);
     slot.y = new_y;
     slot.x = new_x;
     slot.name_table_page = new_name_table_page & 1;
@@ -171,13 +161,7 @@ fn update_mellow(
 /// 末尾 `rol MellowRandomNumber`（进位 = x 加法的进位）。已占用槽（status!=0）
 /// 不写字段也不消耗随机数；`name_table_page` 即 `GetNameTableAtScrollDir` 的
 /// `(PPUCTRL_ZP ^ ScrollDir) & 1`。
-pub fn spawn_mellows(
-    pool: &mut EnemyPool,
-    area: u8,
-    frame_count: u8,
-    rng: &RngState,
-    name_table_page: u8,
-) {
+pub fn spawn_mellows(pool: &mut EnemyPool, area: u8, frame_count: u8, rng: &RngState, name_table_page: u8) {
     let first = u16::from(rng.random_number_1) + u16::from(frame_count);
     let mut random = first as u8;
     let mut carry_in = u8::from(first > u16::from(u8::MAX));
@@ -206,10 +190,7 @@ pub fn spawn_mellows(
 }
 
 /// `UpdateAllMellows 07:FC65`：handler 决定本帧是否处理 4 个 Mellow 槽。
-pub fn update_mellows(
-    pool: &mut EnemyPool,
-    ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+pub fn update_mellows(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
     if pool.mellow_handler.status == 0 {
         return Ok(());
     }
@@ -251,10 +232,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 0,
-                        palette: 0
-                    },
+                    tile: TileRef { tile: 0, palette: 0 },
                     passable: true,
                 };
                 64 * 64
@@ -263,12 +241,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        grid: &'a RoomLayout,
-        rng: &'a mut RngState,
-        player_x: u8,
-        player_y: u8,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(grid: &'a RoomLayout, rng: &'a mut RngState, player_x: u8, player_y: u8) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area: 0,
             room: 0,
@@ -418,10 +391,7 @@ mod tests {
             assert_eq!(slot.name_table_page, 1);
         }
         assert_eq!(pool.mellow_handler.status, 1);
-        assert_eq!(
-            pool.mellow_handler.reset_anim_index,
-            assets::mellow_anim_index(0)
-        );
+        assert_eq!(pool.mellow_handler.reset_anim_index, assets::mellow_anim_index(0));
         assert_eq!(pool.mellow_handler.anim_index, assets::mellow_anim_index(0));
     }
 

@@ -16,8 +16,8 @@
 //! 地址面：PageIndex=$4B/IsSamus=$55（constants_ram 内容锚）；Samus.status=$0300
 //! （Object 结构首字段——constants_ram `.struct Object` 内容锚）。
 
-use crate::state::Manager; // G11 破环：类型层直取（原经 frame/）
 use crate::ram_map::SAMUS_STATUS;
+use crate::state::Manager; // G11 破环：类型层直取（原经 frame/）
 
 /// Samus 处理态（GoSamusHandler 表序自证——asm `.word` 10 项）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +133,6 @@ const OBJ_ANIM_SAMUS_JUMP_PNT_UP: u8 = 0x35;
 const OBJ_ANIM_SAMUS_PNT_UP: u8 = 0x27;
 const OBJ_ANIM_SAMUS_RUN_PNT_UP: u8 = 0x37;
 
-
 /// SetSamusRunAccel（**asm 内容锚** `: 07:CCB7`——r26）：SamusAccelX←RunAccelerationTbl[x]
 /// （右=$30/左=$D0——$CCC0）。
 /// `RunAccelerationTbl ; 07:CCC0`（`prg7_engine.asm:2851`）= `.byte $30 / $D0`，按 `SamusDir`
@@ -164,13 +163,13 @@ fn samus_run_check_horz_movement_midair(mem: &mut Manager) {
             return;
         }
         mem.set_samus_dir(x); // stx SamusDir
-        // 【卡 E D1（animi-divergence-collide-f800.md §11）】asm CF88 pressed 尾
-        // （prg7_engine.asm:3404-3409）：`stx SamusDir / lda Table06+1,x / jmp SetSamusAnim`
-        // ——Table06（:3566-3568）=**0x0C×3**（ObjAnim_SamusJump 三连）⇒ **SetSamusAnim
-        // 全形**（CF6B：reset←A/index←A/delay←0）**每下落帧**（emu probe_mem 写点实录
-        // cardi-f798probe.probe.jsonl caller=CD16 逐帧($0305←0C,$0306←0C,$0304←0)）。
-        // goal-轮77 曾误把 samL04 reset-only 形搬进本件（samL04 真身=samus_run 空中径
-        // :244-247 另折）——全形 delay←0 才使同帧 CD6D 走表 wrap 到 JUMP 稳态（卡 A 靶）。
+                              // 【卡 E D1（animi-divergence-collide-f800.md §11）】asm CF88 pressed 尾
+                              // （prg7_engine.asm:3404-3409）：`stx SamusDir / lda Table06+1,x / jmp SetSamusAnim`
+                              // ——Table06（:3566-3568）=**0x0C×3**（ObjAnim_SamusJump 三连）⇒ **SetSamusAnim
+                              // 全形**（CF6B：reset←A/index←A/delay←0）**每下落帧**（emu probe_mem 写点实录
+                              // cardi-f798probe.probe.jsonl caller=CD16 逐帧($0305←0C,$0306←0C,$0304←0)）。
+                              // goal-轮77 曾误把 samL04 reset-only 形搬进本件（samL04 真身=samus_run 空中径
+                              // :244-247 另折）——全形 delay←0 才使同帧 CD6D 走表 wrap 到 JUMP 稳态（卡 A 靶）。
         mem.samus().set_anim_reset_index(OBJ_ANIM_SAMUS_JUMP);
         mem.samus().set_anim_index(OBJ_ANIM_SAMUS_JUMP);
         mem.samus().set_anim_delay(0);
@@ -256,9 +255,7 @@ pub fn samus_run(mem: &mut Manager) {
             mem.samus().set_anim_reset_index(OBJ_ANIM_SAMUS_JUMP);
         }
         // samL05（CD0E）：熔岩跳判
-        if mem.in_lava() != 0
-            && mem.joy1_change() & 0x80 != 0
-        {
+        if mem.in_lava() != 0 && mem.joy1_change() & 0x80 != 0 {
             // LCD40（:3110（audit（D002 族）））：SetSamusJump+SamusHorzSpeedMax←$12
             // +SetSamusData_3FrameAnimDelay（熔岩跳（三件全在（2026-10-28 端口）））
             set_samus_jump(mem);
@@ -302,7 +299,7 @@ pub fn samus_run(mem: &mut Manager) {
     // 旧形=占位臂记账（不发射）⇒跑动开火死。正解=FireSamusProjectile（D1EE）+RunFire 动画。
     if (mem.joy1_change() | mem.joy1_retrig()) & 0x40 != 0 {
         fire_samus_projectile(mem); // D1EE（SamusRun_Fire :3055-3057 `jsr FireSamusProjectile`）
-        // RunFire 动画（:3058-3063）：¬UP⇒animIndex←RunFire(0x22（$8594-$8572）)
+                                    // RunFire 动画（:3058-3063）：¬UP⇒animIndex←RunFire(0x22（$8594-$8572）)
         if mem.joy1_status() & UP == 0 {
             mem.samus().set_anim_index(0x22);
         }
@@ -480,8 +477,10 @@ fn fire_samus_projectile_forwards(mem: &mut Manager) {
             break;
         }
     }
-    let Some(slot) = slot else { return; }; // 无空槽（bne @exit）
-    // Object 槽号换算（$D0→13 / $E0→14 / $F0→15），等价旧形 `0x0300 + slot` 基址。
+    let Some(slot) = slot else {
+        return;
+    }; // 无空槽（bne @exit）
+       // Object 槽号换算（$D0→13 / $E0→14 / $F0→15），等价旧形 `0x0300 + slot` 基址。
     let obj_slot = slot >> 4;
     // InitBullet（D2EB）：status+=1/radiusY=2/radiusX=2/anim=RegularBullet
     {
@@ -552,7 +551,9 @@ fn fire_samus_projectile_upwards(mem: &mut Manager) {
             break;
         }
     }
-    let Some(slot) = slot else { return; };
+    let Some(slot) = slot else {
+        return;
+    };
     let obj_slot = slot >> 4;
     {
         let mut o = mem.object(obj_slot);
@@ -608,8 +609,7 @@ fn fire_samus_projectile_upwards(mem: &mut Manager) {
     // 旧码统一写 0x09（StandFire）⇒ 每发上射都把姿态打回横向站立，#193 报障②「射一次回落横」根因。
     if mem.samus().status_raw() != 1 {
         let grounded = mem.samus().accel_y() == 0;
-        mem.samus()
-            .set_anim_index(if grounded { 0x26 } else { 0x34 });
+        mem.samus().set_anim_index(if grounded { 0x26 } else { 0x34 });
         mem.samus().set_anim_delay(0);
     }
 }
@@ -637,11 +637,14 @@ fn set_samus_jump_anim(mem: &mut Manager, anim: u8) {
     // ROM `07:CFF0: jsr sub_CBAC`（= `lda #$02; ldx #1; ora $0681; sta`）——起跳置
     // `SFXSQ1InitFlags` bit1；SFX 数据/处理器已端口（`sound/mod.rs samus_jump_sfx_init`）。
     mem.or_sfx_sq1_init(0x02); // SFX_SamusJump（sfxSQ1_SamusJump）
-    // 【goal-r10+CFC3 Lx017/18（audit §3）】重力常数：$18=普通/$12=高跳齿轮
-    // （低重力=高跳）——入口一次性。
+                               // 【goal-r10+CFC3 Lx017/18（audit §3）】重力常数：$18=普通/$12=高跳齿轮
+                               // （低重力=高跳）——入口一次性。
     let gear = mem.samus_gear();
-    mem.samus()
-        .set_accel_y(if gear & crate::ram_map::gear::HIGHJUMP != 0 { 0x12 } else { 0x18 });
+    mem.samus().set_accel_y(if gear & crate::ram_map::gear::HIGHJUMP != 0 {
+        0x12
+    } else {
+        0x18
+    });
 }
 
 /// `SetSamusExplode ; 07:CC8B`：**死亡爆炸起手**——`SamusJumpDsplcmnt←$50`（asm 自注
@@ -709,7 +712,11 @@ mod tests {
         set_samus_run(&mut m);
         assert_eq!(m.samus().anim_index(), OBJ_ANIM_SAMUS_FRONT, "animIndex←Front");
         assert_eq!(m.samus().anim_delay(), 0, "animDelay←0");
-        assert_eq!(m.samus().anim_reset_index(), OBJ_ANIM_SAMUS_RUN_PNT_UP, "reset←RunPntUp(0x37)");
+        assert_eq!(
+            m.samus().anim_reset_index(),
+            OBJ_ANIM_SAMUS_RUN_PNT_UP,
+            "reset←RunPntUp(0x37)"
+        );
         assert_eq!(m.samus().accel_x() as u8, RUN_ACCELERATION_TBL[1], "accel 取 dir=1");
     }
 
@@ -717,9 +724,16 @@ mod tests {
     #[test]
     fn samus_handler_dispatch_ten_states() {
         for (i, addr) in [
-            (0u8, "bank07:CC36"), (1, "bank07:CCC2"), (2, "bank07:D002"), (3, "bank07:D0E1"),
-            (4, "bank07:D198"), (5, "bank07:D3A8"), (6, "bank07:D002"), (7, "bank07:D41A"),
-            (8, "bank07:D41F"), (9, "bank07:D423"),
+            (0u8, "bank07:CC36"),
+            (1, "bank07:CCC2"),
+            (2, "bank07:D002"),
+            (3, "bank07:D0E1"),
+            (4, "bank07:D198"),
+            (5, "bank07:D3A8"),
+            (6, "bank07:D002"),
+            (7, "bank07:D41A"),
+            (8, "bank07:D41F"),
+            (9, "bank07:D423"),
         ] {
             assert_eq!(SamusHandler::from_index(i).unwrap().handler_addr(), addr);
         }
@@ -740,7 +754,11 @@ mod tests {
         fire_samus_projectile(&mut m);
         let base = 0x03D0u16; // Proj0 槽
         assert_eq!(m.read_ram(base + 0x0D), 100u8.wrapping_sub(6), "bullet.y=Samus.y−6");
-        assert_eq!(m.read_ram(base + 0x0E), 50 + 8, "bullet.x=Samus.x+8（右，常规光束 status=1→idx2）");
+        assert_eq!(
+            m.read_ram(base + 0x0E),
+            50 + 8,
+            "bullet.x=Samus.x+8（右，常规光束 status=1→idx2）"
+        );
         assert_eq!(m.read_ram(base + 0x0C), 1, "bullet.hi=Samus.hi");
         // 左射（dir=1）：offset=−8
         let mut m = Manager::default();
@@ -748,7 +766,11 @@ mod tests {
         m.write_ram(0x030E, 50); // Samus.x
         m.write_ram(SAMUS_DIR, 1); // 左
         fire_samus_projectile(&mut m);
-        assert_eq!(m.read_ram(base + 0x0E), 50u8.wrapping_add(0xF8), "bullet.x=Samus.x−8（左）");
+        assert_eq!(
+            m.read_ram(base + 0x0E),
+            50u8.wrapping_add(0xF8),
+            "bullet.x=Samus.x−8（左）"
+        );
     }
 
     /// BitScan 首位扫描（bit 号语义）。
@@ -770,10 +792,16 @@ mod tests {
     fn set_samus_jump_writes_jump_transition_index() {
         let mut m = Manager::default();
         set_samus_jump(&mut m);
-        assert_eq!(m.read_ram(ANIM_RESET_INDEX), OBJ_ANIM_SAMUS_JUMP,
-                   "animResetIndex←Jump(0x0C)");
-        assert_eq!(m.read_ram(ANIM_RESET_INDEX + 1), OBJ_ANIM_SAMUS_JUMP.wrapping_sub(1),
-                   "animIndex←Jump-1(0x0B=JumpTransition——CFC3 dey 语义)");
+        assert_eq!(
+            m.read_ram(ANIM_RESET_INDEX),
+            OBJ_ANIM_SAMUS_JUMP,
+            "animResetIndex←Jump(0x0C)"
+        );
+        assert_eq!(
+            m.read_ram(ANIM_RESET_INDEX + 1),
+            OBJ_ANIM_SAMUS_JUMP.wrapping_sub(1),
+            "animIndex←Jump-1(0x0B=JumpTransition——CFC3 dey 语义)"
+        );
         assert_eq!(m.read_ram(ANIM_RESET_INDEX.wrapping_sub(1)), 4, "animDelay←4");
     }
 
@@ -786,6 +814,7 @@ mod tests {
     /// 旧形（goal-轮77）错把 samL04 的 reset-only 形搬进本件⇒animDelay 相位阻 wrap
     /// （collide f798-802 滞后、f800 animIndex 08/0D 五步差）。
     #[test]
+    #[rustfmt::skip]
     fn midair_steering_full_sets_jump_anim() {
         let mut m = Manager::default();
         m.write_ram(crate::ram_map::SAMUS_ACCEL_Y, 0x1A); // 下落（bit7 清）
@@ -829,7 +858,11 @@ mod tests {
             m.write_ram(JOY1_STATUS, joy);
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| samus_stand(&mut m)));
             assert!(r.is_ok(), "stand 转移链应全通（r26）: {:?}", r.err()); // SetSamusData 已端口
-            assert_eq!(m.read_ram(SAMUS_STATUS), want, "ActionTable[{joy:#x}]（无球 Roll⇒回站）");
+            assert_eq!(
+                m.read_ram(SAMUS_STATUS),
+                want,
+                "ActionTable[{joy:#x}]（无球 Roll⇒回站）"
+            );
         }
         // 有变形球（gr_MARUMARI=%00010000）⇒DOWN 球化（status=3）
         let mut m = Manager::default();
@@ -898,7 +931,11 @@ mod tests {
         m.write_ram(JOY1_STATUS, 0); // JUMP 松开
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| samus_jump(&mut m)));
         assert!(r.is_ok(), "D015 链已端口（应全通）: {:?}", r.err());
-        assert_eq!(m.read_ram(crate::samus::physics::SAMUS_SPEED_Y_I), 0, "停升（speedY←0）");
+        assert_eq!(
+            m.read_ram(crate::samus::physics::SAMUS_SPEED_Y_I),
+            0,
+            "停升（speedY←0）"
+        );
     }
 
     /// SamusRoll 球形解除径（radiusY+=8 为**瞬态写**（ObjDrawFrame 帧面每帧覆写
@@ -947,9 +984,7 @@ mod tests {
     /// 不是 f1031 的复现（f1031 真因见 docs/findings/movie-6725m-f1031-unroll.md）。
     #[test]
     fn samus_roll_unrolls_when_check_point_not_block_aligned() {
-        use crate::ram_map::{
-            JOY1_CHANGE, JOY1_STATUS, SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_STATUS, SAMUS_Y,
-        };
+        use crate::ram_map::{JOY1_CHANGE, JOY1_STATUS, SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_STATUS, SAMUS_Y};
         let mut m = Manager::default();
         for a in 0x6000u16..0x6800 {
             m.write_wram(a, 0xFF);
@@ -976,9 +1011,7 @@ mod tests {
     /// `bcc Lx032` 回滚动保持 ⇒ 留在球里（这不是 bug，是 asm 真值）。
     #[test]
     fn samus_roll_stays_ball_when_aligned_and_ceiling_solid() {
-        use crate::ram_map::{
-            JOY1_CHANGE, JOY1_STATUS, SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_STATUS, SAMUS_Y,
-        };
+        use crate::ram_map::{JOY1_CHANGE, JOY1_STATUS, SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_STATUS, SAMUS_Y};
         let mut m = Manager::default();
         for a in 0x6000u16..0x6800 {
             m.write_wram(a, 0xFF);
@@ -1222,7 +1255,7 @@ fn action_table() -> &'static [u8] {
 /// （Y 写面）；**BUG 注保真**（fire 动画单帧——D4 保留）。
 pub fn set_samus_stand_no_footstep(mem: &mut Manager) {
     let y = 0u8; // 链内 Y 终值=0（CF4C `ldy #$00` 先行——字节自证）
-    // CF4C：speedX_i/speedX_f←0（`8c 09 03 8c 13 03`）
+                 // CF4C：speedX_i/speedX_f←0（`8c 09 03 8c 13 03`）
     mem.samus().set_speed_x(0);
     mem.samus().set_speed_sub_pixel_x(0);
     // CFB7：accelX←Y（`8c 15 03`）
@@ -1261,7 +1294,6 @@ pub fn set_samus_pnt_up(mem: &mut Manager) {
     mem.write_ram(ANIM_RESET_INDEX + 1, 0x27);
     mem.write_ram(ANIM_RESET_INDEX.wrapping_sub(1), 0);
 }
-
 
 /// BitScan（asm 内容锚 `BitScan: ; 07:E1E1`）：A 首个置位 bit 号（8=无置位）。
 pub fn bit_scan(mut a: u8) -> u8 {
@@ -1338,19 +1370,19 @@ pub fn samus_stand(mem: &mut Manager) {
     // delay）。旧形漏设 regs.a⇒update_obj_anim 的 `sta animDelay←A` 重置为垃圾⇒动画错乱/过快。
     mem.regs.a = 4;
     super::physics::set_samus_data(mem); // CD6D（A=4——LCC6E）
-    // 【实锤②修（2026-10-28）】asm LCC77+（JumpEngine 5 入口派发（status<sa_Door(5)）：
-    // 表=[ExitSub, SetSamusRun($CC98), **SetSamusJump($CFC3)**, SetSamusRoll($D0B5),
-    // SetSamusPntUp($CF77)]——JUMP⇒status2 后派发 SetSamusJump（入口件（speedY←$FC/
-    // JumpDisp/anim））——旧形漏派发⇒**静止跳无冲量**（用户实测②（移动跳经 LCD40 直调
-    // 故活））。门态（sa_Door+）⇒RTS（cmp bcs 形）。
+                                         // 【实锤②修（2026-10-28）】asm LCC77+（JumpEngine 5 入口派发（status<sa_Door(5)）：
+                                         // 表=[ExitSub, SetSamusRun($CC98), **SetSamusJump($CFC3)**, SetSamusRoll($D0B5),
+                                         // SetSamusPntUp($CF77)]——JUMP⇒status2 后派发 SetSamusJump（入口件（speedY←$FC/
+                                         // JumpDisp/anim））——旧形漏派发⇒**静止跳无冲量**（用户实测②（移动跳经 LCD40 直调
+                                         // 故活））。门态（sa_Door+）⇒RTS（cmp bcs 形）。
     let st = mem.samus().status_raw();
     if st < 5 {
         match st {
-            0 => {} // ExitSub（站立保持）
-            1 => set_samus_run(mem),               // CC98（本域件）
-            2 => set_samus_jump(mem),                 // CFC3（入口件（实锤②根因面））
-            3 => set_samus_roll(mem),                 // D0B5（变形球根件——gr_MARUMARI 持有判）
-            4 => set_samus_pnt_up(mem),               // CF77
+            0 => {}                     // ExitSub（站立保持）
+            1 => set_samus_run(mem),    // CC98（本域件）
+            2 => set_samus_jump(mem),   // CFC3（入口件（实锤②根因面））
+            3 => set_samus_roll(mem),   // D0B5（变形球根件——gr_MARUMARI 持有判）
+            4 => set_samus_pnt_up(mem), // CF77
             _ => {}
         }
     }
@@ -1421,8 +1453,7 @@ pub fn samus_jump_check_horz_movement(mem: &mut Manager) {
 /// bit6）⇒animReset==JumpPntUp(0x35)⇒Upwards/否则 Forwards+JumpFire 动画。
 pub fn samus_jump_check_fire(mem: &mut Manager) {
     use button::*;
-    let fire = mem.joy1_change()
-        | mem.read_ram(crate::title::state::JOY1_RETRIG);
+    let fire = mem.joy1_change() | mem.read_ram(crate::title::state::JOY1_RETRIG);
     if fire & B == 0 {
         return;
     }
@@ -1432,7 +1463,7 @@ pub fn samus_jump_check_fire(mem: &mut Manager) {
         // asm `@notAimingUp: jsr FireSamusProjectileForwards`（$D0AD）——**不经 UP 判**，
         // 所以空中按住 UP 也是横射（见 fire_samus_projectile 的 2026-11-23 修注）。
         fire_samus_projectile_forwards(mem); // exit 写 StandFire(0x09)
-        // SetSamusAnim(JumpFire)（audit §6（全形（Reset+Index 双写 0x20（$8592-$8572）））
+                                             // SetSamusAnim(JumpFire)（audit §6（全形（Reset+Index 双写 0x20（$8592-$8572）））
         mem.write_ram(ANIM_RESET_INDEX, 0x20);
         mem.write_ram(ANIM_RESET_INDEX + 1, 0x20);
         mem.write_ram(ANIM_RESET_INDEX.wrapping_sub(1), 0);
@@ -1451,13 +1482,13 @@ pub fn samus_jump_tail(mem: &mut Manager) {
         mem.samus().set_status_byte(6); // sa_PntJump
     }
     samus_jump_check_fire(mem); // D09C
-    // 岩浆跳（SamusInLava≠0 且 Joy1Change bit7）⇒SetSamusJump+3 帧延迟
-    //
-    // 【空中跳根修 2026-11-13】**旧形读 `0x0609`=MusicTriPeriodHigh（TRI 高字节周期，
-    // 音乐播放中恒非 0）而非 SamusInLava($0064)**（constants_ram.asm:574
-    // `SamusInLava db ;$64`；:993 `MusicTriPeriodHigh db ;$0609`）⇒ 只要在放音乐，
-    // 空中再按 A 就会重跑 SetSamusJump（speedY←$FC / JumpDsplcmnt←0）⇒ **无限跳**。
-    // asm `Lx020-Lx021` 的这条分支是**唯一**允许空中重跳的路径，且门槛是 SamusInLava。
+                                // 岩浆跳（SamusInLava≠0 且 Joy1Change bit7）⇒SetSamusJump+3 帧延迟
+                                //
+                                // 【空中跳根修 2026-11-13】**旧形读 `0x0609`=MusicTriPeriodHigh（TRI 高字节周期，
+                                // 音乐播放中恒非 0）而非 SamusInLava($0064)**（constants_ram.asm:574
+                                // `SamusInLava db ;$64`；:993 `MusicTriPeriodHigh db ;$0609`）⇒ 只要在放音乐，
+                                // 空中再按 A 就会重跑 SetSamusJump（speedY←$FC / JumpDsplcmnt←0）⇒ **无限跳**。
+                                // asm `Lx020-Lx021` 的这条分支是**唯一**允许空中重跳的路径，且门槛是 SamusInLava。
     if lava_jump_allowed(mem) {
         set_samus_jump(mem);
         mem.write_ram(ANIM_RESET_INDEX.wrapping_sub(1), 3); // SetSamusData_3FrameAnimDelay
@@ -1492,6 +1523,7 @@ pub fn samus_jump_tail(mem: &mut Manager) {
 /// ```
 /// 抽成纯函数是为了让「读对地址」可被单测钉死：旧实现读 `$0609`
 /// （`MusicTriPeriodHigh`，放音乐时恒非 0）⇒ 空中按 A 即重跳（无限跳）。
+#[rustfmt::skip]
 pub fn lava_jump_allowed(mem: &Manager) -> bool {
     mem.read_ram(crate::ram_map::SAMUS_IN_LAVA) != 0
         && mem.joy1_change() & 0x80 != 0 // BUTTON_A
@@ -1516,7 +1548,7 @@ pub fn samus_roll(mem: &mut Manager) {
             let y = mem.samus().y();
             mem.samus().set_y(y.wrapping_sub(0x0B));
             set_samus_stand_no_footstep(mem); // CF5D（CF55 无脚步件折叠）
-            // unroll anim（`dec Samus.animIndex`——asm :3643 BUG 注保真（up 未按时方真））
+                                              // unroll anim（`dec Samus.animIndex`——asm :3643 BUG 注保真（up 未按时方真））
             let ai = mem.read_ram(ANIM_RESET_INDEX + 1);
             mem.write_ram(ANIM_RESET_INDEX + 1, ai.wrapping_sub(1));
             super::physics::stop_vert_movement(mem); // D147
@@ -1538,8 +1570,8 @@ pub fn samus_roll(mem: &mut Manager) {
     // Lx033：SetSamusRunAccel（CCB7——球滚加速 30/D0）→LCF2E→CheckBombLaunch
     set_samus_run_accel(mem, mem.read_ram(crate::ram_map::SAMUS_DIR));
     solid_entity_response(mem); // LCF2E
-    // CheckBombLaunch（`prg7_engine.asm:3685 CheckBombLaunch: ; 07:D150`）——
-    // 滚球态按 B 埋弹（三槽 D/E/F 依次找空位）。
+                                // CheckBombLaunch（`prg7_engine.asm:3685 CheckBombLaunch: ; 07:D150`）——
+                                // 滚球态按 B 埋弹（三槽 D/E/F 依次找空位）。
     crate::weapon::bomb::check_bomb_launch(mem);
     if mem.read_ram(crate::ram_map::JOY1_STATUS) & (RIGHT | LEFT) == 0 {
         // 无右/左⇒StopHorzMovement（CFB7——停速）
@@ -1569,7 +1601,7 @@ fn set_samus_roll(mem: &mut Manager) {
     mem.write_ram(ANIM_RESET_INDEX + 1, OBJ_ANIM_SAMUS_RUN_JUMP); // $8585-$8572=0x13
     set_samus_run_accel(mem, dir); // CCB7
     mem.write_ram(0x0686, 1); // ScrewAttack0686（球化螺旋转旗面）
-    // SFX_SamusBall（`prg7_engine.asm:2668 SFX_SamusBall: ; 07:CBEF`——声包随件记账）
+                              // SFX_SamusBall（`prg7_engine.asm:2668 SFX_SamusBall: ; 07:CBEF`——声包随件记账）
     crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0CBEF));
 }
 
@@ -1610,21 +1642,21 @@ pub fn samus_pnt_up(mem: &mut Manager) {
     // 【goal-r16 修】asm SamusPntUp(D198) `lda #$04/jsr SetSamusData`——A=4。旧形漏设 regs.a。
     mem.regs.a = 4;
     super::physics::set_samus_data(mem); // CD6D（A=4）
-    // 【asm 尾件 `lda Samus.status / jsr JumpEngine`（`prg7_engine.asm:3786-3800`）】旧形缺整支：
-    // 上指跳（JUMP 本帧按下 ⇒ status←sa_PntJump=6）必须落到表项 `SetSamusJumpPntUp`，
-    // 否则动画停在 PntUp 的 `$27`、accelY 也不重置。
-    // 实测（100% 录像 f3536）：emu `animReset=35/animIndex=34/animDelay=4/accelY=18`，
-    // rust 仍 `27/–/1A` ⇒ Samus 精灵整只错帧。
-    // 表：0=SetSamusStand / 1=SetSamusRun / 3=SetSamusRoll / 6=SetSamusJumpPntUp，其余 ExitSub。
-    // 【范围限定】只实现表项 6（`SetSamusJumpPntUp`）——它是**本轮实测驱动**的那一条
-    // （100% 录像 f3536：emu `animReset=35/animIndex=34/accelY=18`）。其余表项
-    // （0 Stand / 1 Run / 3 Roll）在现架构下由各自径承担，改它们会移动已被 L4 冻结的行为
-    // （`jump_tail_faces` / `samus_pnt_up_release_and_direction` 当场红）⇒ 留待单独取证，
-    // 不在本条修复里顺带改。
-    // 【f571 修】表项全集按 asm 落实：0=SetSamusStand / 1=SetSamusRun / 3=SetSamusRoll /
-    // 6=SetSamusJumpPntUp，其余 ExitSub（`prg7_engine.asm:3786-3800` 十项）。
-    // 旧形只做表项 6，status=0 的站立复位被跳过 ⇒ `animResetIndex/animIndex` 停在 PntUp 的
-    // `$27/$28`、`animDelay` 不归零，站立精灵整只错（6725M 机制场景 f572 起恒定 145 px）。
+                                         // 【asm 尾件 `lda Samus.status / jsr JumpEngine`（`prg7_engine.asm:3786-3800`）】旧形缺整支：
+                                         // 上指跳（JUMP 本帧按下 ⇒ status←sa_PntJump=6）必须落到表项 `SetSamusJumpPntUp`，
+                                         // 否则动画停在 PntUp 的 `$27`、accelY 也不重置。
+                                         // 实测（100% 录像 f3536）：emu `animReset=35/animIndex=34/animDelay=4/accelY=18`，
+                                         // rust 仍 `27/–/1A` ⇒ Samus 精灵整只错帧。
+                                         // 表：0=SetSamusStand / 1=SetSamusRun / 3=SetSamusRoll / 6=SetSamusJumpPntUp，其余 ExitSub。
+                                         // 【范围限定】只实现表项 6（`SetSamusJumpPntUp`）——它是**本轮实测驱动**的那一条
+                                         // （100% 录像 f3536：emu `animReset=35/animIndex=34/accelY=18`）。其余表项
+                                         // （0 Stand / 1 Run / 3 Roll）在现架构下由各自径承担，改它们会移动已被 L4 冻结的行为
+                                         // （`jump_tail_faces` / `samus_pnt_up_release_and_direction` 当场红）⇒ 留待单独取证，
+                                         // 不在本条修复里顺带改。
+                                         // 【f571 修】表项全集按 asm 落实：0=SetSamusStand / 1=SetSamusRun / 3=SetSamusRoll /
+                                         // 6=SetSamusJumpPntUp，其余 ExitSub（`prg7_engine.asm:3786-3800` 十项）。
+                                         // 旧形只做表项 6，status=0 的站立复位被跳过 ⇒ `animResetIndex/animIndex` 停在 PntUp 的
+                                         // `$27/$28`、`animDelay` 不归零，站立精灵整只错（6725M 机制场景 f572 起恒定 145 px）。
     match mem.samus().status_raw() {
         0 => set_samus_stand(mem),
         1 => set_samus_run(mem),
@@ -1638,7 +1670,8 @@ pub fn samus_pnt_up(mem: &mut Manager) {
 /// 可观测=SetSamusData 效果（动画面）——桩。
 pub fn samus_dead(mem: &mut Manager) {
     mem.regs.a = 0x01;
-    mem.regs.a = 0x01; super::physics::set_samus_data(mem); // CD6D（A=1 参数面）
+    mem.regs.a = 0x01;
+    super::physics::set_samus_data(mem); // CD6D（A=1 参数面）
 }
 
 /// SamusDead2 处理件（字节自证 D41F `ce 05 03 60`——dec Samus.animDelay/rts）：
@@ -1665,8 +1698,6 @@ fn samus_door_tail(mem: &mut Manager) {
     crate::render::oam::obj_draw_frame(mem, 0); // DE4A
 }
 
-
-
 /// `GotoClearAllMetroidLatches ; 03:95AB`——**area bank 桩表**（实测各 bank $95AB 字节）：
 /// bank1/2/4/5 = `60 EA EA`（`rts`+NOP×2，空桩），bank3(Tourian) = `4C 15 A3`
 /// （`jmp ClearAllMetroidLatches`）。BankTable(07:CA30) 值为 bank+1 ⇒ 判据
@@ -1685,7 +1716,6 @@ pub(crate) fn goto_clear_all_metroid_latches(mem: &mut Manager) {
     }
     mem.write_ram(crate::ram_map::METROID_ON_SAMUS, 0x00);
 }
-
 
 /// SamusDoor 处理件（`07:D3A8` 区逐字节自证；ROM 字节已核）：
 /// `lda DoorEntryStatus / cmp #$05 / bcc Lx055`（<5 入门相：不动位、只走尾）→
@@ -1778,6 +1808,7 @@ mod tests_jump_chain {
     /// 【穷举·D055】RIGHT/LEFT 四组合（无/右/左/双）——X（speedX $309=1/0/-1(FF)）
     /// +转向（Dir 更新/anim 重启）。
     #[test]
+    #[rustfmt::skip]
     fn exhaustive_check_horz_movement() {
         for joy in 0u8..4u8 {
             let mut m = jmp_mem();
@@ -1938,8 +1969,11 @@ mod tests_stand_jump {
         m.set_joy1_change(0x80);
         samus_stand(&mut m);
         assert_eq!(m.samus().status_raw(), 2, "status→sa_Jump");
-        assert_eq!(m.read_ram(super::super::physics::SAMUS_SPEED_Y_I), 0xFC,
-            "speedY←$FC（SetSamusJump 入口件（派发生效实锤））");
+        assert_eq!(
+            m.read_ram(super::super::physics::SAMUS_SPEED_Y_I),
+            0xFC,
+            "speedY←$FC（SetSamusJump 入口件（派发生效实锤））"
+        );
     }
 }
 
@@ -2031,10 +2065,18 @@ mod tests_fire_probe {
         // 帧 0x28 记录（$890A（04 02 02 30 FF…））必须在烘培域内（sprite_data≥0x399）。
         let sd = game_data::assets::sprite_data();
         let off = 0x890Ausize.wrapping_sub(0x8572);
-        assert!(sd.len() > off + 4, "烘培覆盖帧 0x28 记录（{}B > {}）", sd.len(), off + 4);
-        assert_eq!(&sd[off..off + 5], &[0x04, 0x02, 0x02, 0x30, 0xFF], "记录体逐字节（ROM $890A）");
+        assert!(
+            sd.len() > off + 4,
+            "烘培覆盖帧 0x28 记录（{}B > {}）",
+            sd.len(),
+            off + 4
+        );
+        assert_eq!(
+            &sd[off..off + 5],
+            &[0x04, 0x02, 0x02, 0x30, 0xFF],
+            "记录体逐字节（ROM $890A）"
+        );
     }
-
 }
 
 // ===== H1 animIndex 起点 TDD 锚（r14 配套——转身 animDelay←0 漏写修）=====
@@ -2056,11 +2098,14 @@ mod tests_h1_turnaround_delay {
         m.write_ram(ANIM_RESET_INDEX + 1, 0x02); // animIndex (in Run walk)
         m.write_ram(ANIM_RESET_INDEX.wrapping_sub(1), 3); // animDelay=3
         m.write_ram(crate::ram_map::SAMUS_DIR, 0); // facing right
-        // 触发转身（dir 变为 left=1）
+                                                   // 触发转身（dir 变为 left=1）
         m.write_ram(crate::ram_map::JOY1_STATUS, 0x02); // LEFT pressed
         set_samus_run(&mut m);
-        assert_eq!(m.read_ram(ANIM_RESET_INDEX.wrapping_sub(1)), 0,
-            "转身过渡⇒animDelay←0（SetSamusNextAnim 语义——漏写=走表延迟根）");
+        assert_eq!(
+            m.read_ram(ANIM_RESET_INDEX.wrapping_sub(1)),
+            0,
+            "转身过渡⇒animDelay←0（SetSamusNextAnim 语义——漏写=走表延迟根）"
+        );
     }
 
     /// 非转身（Stand→Run 起步）⇒animResetIndex 直写 Run（无 Front 过渡——无 delay 重置需求）。
@@ -2074,8 +2119,11 @@ mod tests_h1_turnaround_delay {
         set_samus_run(&mut m);
         // Stand→Run：animResetIndex←Run(0)，无 Front 过渡（走表继续递减）
         assert_eq!(m.read_ram(ANIM_RESET_INDEX), 0x00, "Stand→Run⇒animResetIndex←Run");
-        assert_eq!(m.read_ram(ANIM_RESET_INDEX.wrapping_sub(1)), 3,
-            "Stand→Run⇒animDelay 不重置（非转身过渡）");
+        assert_eq!(
+            m.read_ram(ANIM_RESET_INDEX.wrapping_sub(1)),
+            3,
+            "Stand→Run⇒animDelay 不重置（非转身过渡）"
+        );
     }
 }
 
@@ -2386,14 +2434,12 @@ mod tests_walk_sound_delay {
         m.write_ram(WALK_SOUND_DELAY, 0x01);
         walk_sound_tick(&mut m);
         crate::frame::nmi::sound_engine(&mut m);
-        let apu = |addr: u16| {
-            m.apu_log
-                .iter()
-                .rev()
-                .find(|(a, _)| *a == addr)
-                .map(|(_, v)| *v)
-        };
-        assert_eq!(apu(0x400C), Some(0x16), "归零帧须让下一帧 NMI 播 walk（NOISE_VOL=0x16）");
+        let apu = |addr: u16| m.apu_log.iter().rev().find(|(a, _)| *a == addr).map(|(_, v)| *v);
+        assert_eq!(
+            apu(0x400C),
+            Some(0x16),
+            "归零帧须让下一帧 NMI 播 walk（NOISE_VOL=0x16）"
+        );
     }
 
     /// 非归零帧只递减、不请求 SFX（asm 只在归零分支 `jsr $CB96`）。
@@ -2483,13 +2529,7 @@ mod tests_walk_sound_delay {
         m.write_ram(WALK_SOUND_DELAY, 0x01);
         walk_sound_tick(&mut m); // 归零帧：置 $0680 bit3
         crate::frame::nmi::sound_engine(&mut m); // 下一帧 NMI 的 SoundEngine
-        let apu = |addr: u16| {
-            m.apu_log
-                .iter()
-                .rev()
-                .find(|(a, _)| *a == addr)
-                .map(|(_, v)| *v)
-        };
+        let apu = |addr: u16| m.apu_log.iter().rev().find(|(a, _)| *a == addr).map(|(_, v)| *v);
         assert_eq!(apu(0x400C), Some(0x16), "NOISE_VOL：C=1 恒定音量、音量 6");
         assert_eq!(apu(0x400D), Some(0x7F), "NOISE 未用寄存器，写入但不发声");
         assert_eq!(apu(0x400E), Some(0x0B), "NOISE 周期索引 11（模式位 0）");
@@ -2518,8 +2558,7 @@ mod tests_shoot_aim {
     use super::*;
     use crate::memmap::samus_projectile_face::{SamusProjectileFace, BASE as PROJ_BASE, FACE_LEN, SLOTS};
     use crate::ram_map::{
-        JOY1_CHANGE, JOY1_STATUS, SAMUS_ACCEL_Y, SAMUS_DIR, SAMUS_HI, SAMUS_STATUS, SAMUS_X,
-        SAMUS_Y,
+        JOY1_CHANGE, JOY1_STATUS, SAMUS_ACCEL_Y, SAMUS_DIR, SAMUS_HI, SAMUS_STATUS, SAMUS_X, SAMUS_Y,
     };
 
     /// 以 typed 弹槽面（`$03D0-$03FF`，48 B）解码三槽；槽内字段见 `SamusProjectileFace::FIELDS`。
@@ -2546,8 +2585,7 @@ mod tests_shoot_aim {
     #[test]
     fn point_up_repeated_fire_keeps_point_up_and_fires_upwards() {
         let mut m = Manager::default();
-        m.samus()
-            .set_status(crate::samus::state::SamusStatus::PointUp);
+        m.samus().set_status(crate::samus::state::SamusStatus::PointUp);
         m.write_ram(SAMUS_DIR, 0);
         m.write_ram(SAMUS_Y, 0xB0);
         m.write_ram(SAMUS_X, 0x80);
@@ -2557,16 +2595,15 @@ mod tests_shoot_aim {
         m.write_ram(crate::title::state::JOY1_RETRIG, super::button::B);
         for i in 0..SLOTS {
             samus_pnt_up(&mut m);
-            assert_eq!(
-                m.samus().status_raw(),
-                4,
-                "第 {i} 次射击后仍须 sa_PntUp（不回落横向）"
-            );
+            assert_eq!(m.samus().status_raw(), 4, "第 {i} 次射击后仍须 sa_PntUp（不回落横向）");
             let f = projectiles(&m).slots[i];
             assert_eq!(f[0], 1, "第 {i} 发子弹入槽（status=1）");
             let ai = m.samus().anim_index();
             if i == 0 {
-                assert!(ai == 0x26 || ai == 0x27, "上射 @exit 须切 PntUpFire 动画（asm 07:D2E3 表值 $26；帧可推进到 $27），实测 {ai:#04X}");
+                assert!(
+                    ai == 0x26 || ai == 0x27,
+                    "上射 @exit 须切 PntUpFire 动画（asm 07:D2E3 表值 $26；帧可推进到 $27），实测 {ai:#04X}"
+                );
             }
             assert!(
                 !matches!(ai, 0x08..=0x0A),
@@ -2581,17 +2618,13 @@ mod tests_shoot_aim {
     fn air_down_plus_b_fires_forwards_not_downwards() {
         // ROM 07:D09C 只有 Upwards/Forwards 两径：空中按住 DOWN + B 也是横射（非下射）。
         let mut m = Manager::default();
-        m.samus()
-            .set_status(crate::samus::state::SamusStatus::Jump);
+        m.samus().set_status(crate::samus::state::SamusStatus::Jump);
         m.samus().set_anim_reset_index(0x0C); // ObjAnim_SamusJump（非 0x35）
         m.write_ram(SAMUS_DIR, 0);
         m.write_ram(SAMUS_Y, 0xB0);
         m.write_ram(SAMUS_X, 0x80);
         m.write_ram(SAMUS_HI, 0);
-        m.write_ram(
-            JOY1_STATUS,
-            super::button::DOWN | super::button::B,
-        );
+        m.write_ram(JOY1_STATUS, super::button::DOWN | super::button::B);
         m.write_ram(JOY1_CHANGE, super::button::B);
         m.write_ram(crate::title::state::JOY1_RETRIG, super::button::B);
         samus_jump_check_fire(&mut m);
@@ -2609,8 +2642,11 @@ mod tests_shoot_aim {
         let mut m = Manager::default();
         m.write_ram(SFX_SQ1_INIT, 0);
         set_samus_jump(&mut m);
-        assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x02, 0x02,
-                   "起跳须置 SFX_SQ1_INIT(0x0681) bit1（SFX_SamusJump）");
+        assert_eq!(
+            m.read_ram(SFX_SQ1_INIT) & 0x02,
+            0x02,
+            "起跳须置 SFX_SQ1_INIT(0x0681) bit1（SFX_SamusJump）"
+        );
     }
 
     /// #239 红测试②：普通 power beam 开火置 `$0681` bit4（ROM `07:D260-D266`：
@@ -2623,8 +2659,11 @@ mod tests_shoot_aim {
         let mut m = Manager::default();
         m.write_ram(SFX_SQ1_INIT, 0);
         fire_samus_projectile(&mut m);
-        assert_eq!(m.read_ram(SFX_SQ1_INIT) & 0x10, 0x10,
-                   "普通束开火须置 SFX_SQ1_INIT bit4（SFX_BulletFire）");
+        assert_eq!(
+            m.read_ram(SFX_SQ1_INIT) & 0x10,
+            0x10,
+            "普通束开火须置 SFX_SQ1_INIT bit4（SFX_BulletFire）"
+        );
         // 本测试只锁普通束位（0x10）；波/冰束位见下方两个专属用例。
     }
 

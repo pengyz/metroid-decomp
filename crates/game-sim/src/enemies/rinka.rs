@@ -65,8 +65,7 @@ pub(super) fn rinka(
         let (new_sub_x, carry_x) = slot.subpixel_x.overflowing_add(slot.speed_subpixel_x);
         slot.subpixel_x = new_sub_x;
         let delta_x = slot.speed_x.wrapping_add(carry_x as i8);
-        let (ok, new_y, new_x, new_name_table_page) =
-            apply_speed_to_position_parts(slot, delta_y, delta_x, ctx);
+        let (ok, new_y, new_x, new_name_table_page) = apply_speed_to_position_parts(slot, delta_y, delta_x, ctx);
         slot.y = new_y;
         slot.x = new_x;
         slot.name_table_page = new_name_table_page & 1;
@@ -94,11 +93,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        area: u8,
-        layout: &'a RoomLayout,
-        rng: &'a mut RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(area: u8, layout: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area,
             room: 0,

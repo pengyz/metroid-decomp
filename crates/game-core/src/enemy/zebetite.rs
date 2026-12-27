@@ -285,7 +285,7 @@ mod tests_zebetite {
         m.write_ram(crate::ram_map::UPDATING_SAMUS_PROJECTILE, 1);
         m.object(0xD).set_status(crate::weapon::projectile::WA_MISSILE);
         m.room().set_tile_raw(0x6542, 0x92); // 左瓦是 Zebetite 瓦
-        // 命中点 lo=$43（奇数 ⇒ dec 成 $42）⇒ `$42 & $9E = $02` == ptr.lo($42) ⇒ 命中
+                                             // 命中点 lo=$43（奇数 ⇒ dec 成 $42）⇒ `$42 & $9E = $02` == ptr.lo($42) ⇒ 命中
         let hit = tourian_bullet_hit(&mut m, 0xD, 0x92, 0x43, 0x65);
         assert!(hit, "Tourian 走双返回");
         assert_eq!(m.zeb_is_hit(3), 1);

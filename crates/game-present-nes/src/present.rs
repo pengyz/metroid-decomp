@@ -149,9 +149,7 @@ impl NesRenderer {
             if dest >= CHR_SIZE {
                 continue;
             }
-            let n = usize::from(entry.size)
-                .min(block.len())
-                .min(CHR_SIZE - dest);
+            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
             chr[dest..dest + n].copy_from_slice(&block[..n]);
         }
         Some(Self {
@@ -182,9 +180,7 @@ impl NesRenderer {
             if dest >= CHR_SIZE {
                 continue;
             }
-            let n = usize::from(entry.size)
-                .min(block.len())
-                .min(CHR_SIZE - dest);
+            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
             chr[dest..dest + n].copy_from_slice(&block[..n]);
         }
         Some(Self {
@@ -263,11 +259,7 @@ pub(crate) fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usi
                     pos += 1;
                 }
             }
-            game_data::VramRecord::Repeat {
-                ppu_addr,
-                reps,
-                value,
-            } => {
+            game_data::VramRecord::Repeat { ppu_addr, reps, value } => {
                 if !(0x3F00..=0x3F1F).contains(&ppu_addr) {
                     continue;
                 }
@@ -355,10 +347,7 @@ impl RoomPalette {
 /// 先加载该区 `Palette00` 再把请求流叠加到同一 32 字节状态。
 ///
 /// 区域号越界、请求越界或资产缺失返回 `None`。
-pub fn room_palette_for_area(
-    area: u8,
-    palette_request: u8,
-) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
+pub fn room_palette_for_area(area: u8, palette_request: u8) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
     let mut palette = RoomPalette::for_area(area)?;
     if !palette.apply_request(area, palette_request) {
         return None;
@@ -425,8 +414,7 @@ impl SurfacePainter for IndexPainter<'_> {
     }
 
     fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8) {
-        self.out[y * WIDTH as usize + x] =
-            self.palette[16 + group * 4 + usize::from(color)] & 0x3F;
+        self.out[y * WIDTH as usize + x] = self.palette[16 + group * 4 + usize::from(color)] & 0x3F;
     }
 }
 
@@ -452,13 +440,7 @@ impl Renderer for NesRenderer {
 
     /// 调色板索引面（256×240，每像素 NES 颜色索引 0..=63）：与 `render_scrolled`
     /// 同源栅格化，只把颜色写入换成索引；用于与 FCEUX 索引面逐像素对拍。
-    fn render_index(
-        &self,
-        scene: &Scene,
-        offset_x: i32,
-        offset_y: i32,
-        palette_bytes: &[u8; 32],
-    ) -> Option<Vec<u8>> {
+    fn render_index(&self, scene: &Scene, offset_x: i32, offset_y: i32, palette_bytes: &[u8; 32]) -> Option<Vec<u8>> {
         Some(self.index_frame(scene, offset_x, offset_y, palette_bytes))
     }
 }
@@ -471,13 +453,7 @@ impl NesRenderer {
     /// 渲染调色板索引面（256×240，u8 NES 颜色索引 0..=63）。`palette_bytes` 是当帧
     /// `$3F00-$3F1F` 的 32 字节状态（`RoomPalette::bytes()` 或标题/开场调色板流）。
     #[must_use]
-    pub fn index_frame(
-        &self,
-        scene: &Scene,
-        offset_x: i32,
-        offset_y: i32,
-        palette_bytes: &[u8; 32],
-    ) -> Vec<u8> {
+    pub fn index_frame(&self, scene: &Scene, offset_x: i32, offset_y: i32, palette_bytes: &[u8; 32]) -> Vec<u8> {
         let mut out = vec![0u8; (WIDTH * HEIGHT) as usize];
         {
             let mut painter = IndexPainter {
@@ -498,10 +474,7 @@ impl NesRenderer {
     ) -> Frame {
         let mut rgb = vec![0u8; (WIDTH * HEIGHT * 3) as usize];
         {
-            let mut painter = RgbPainter {
-                rgb: &mut rgb,
-                scene,
-            };
+            let mut painter = RgbPainter { rgb: &mut rgb, scene };
             self.rasterize(scene, small_sprites, offset_x, offset_y, &mut painter);
         }
         Frame {
@@ -539,12 +512,7 @@ impl NesRenderer {
                 let group = usize::from(cell.palette & 3);
                 for py in 0..8i32 {
                     for px in 0..8i32 {
-                        let pix = self.pattern_pixel(
-                            BG_PATTERN_BASE,
-                            cell.tile,
-                            px as usize,
-                            py as usize,
-                        );
+                        let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px as usize, py as usize);
                         if pix == 0 {
                             continue; // 背景色 0 = 透明面，透出 backdrop
                         }
@@ -598,14 +566,7 @@ impl NesRenderer {
             if sprite.tile & SMALL_SPRITE_FLAG != 0 {
                 let mut small = *sprite;
                 small.tile &= !SMALL_SPRITE_FLAG;
-                draw_sprite_small(
-                    self,
-                    painter,
-                    &bg_opaque,
-                    &mut sprite_claimed,
-                    &small,
-                    &allowed[i],
-                );
+                draw_sprite_small(self, painter, &bg_opaque, &mut sprite_claimed, &small, &allowed[i]);
             } else {
                 draw_sprite(
                     self,
@@ -655,8 +616,7 @@ fn draw_sprite(
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
             let fy = if sprite.flip_vertical { 7 - sy } else { sy };
-            let pix =
-                renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
+            let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
             if pix == 0 {
                 continue;
             }
@@ -696,8 +656,7 @@ fn draw_sprite_small(
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
             let fy = if sprite.flip_vertical { 7 - sy } else { sy };
-            let pix =
-                renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
+            let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, sprite.tile, fx as usize, fy as usize);
             if pix == 0 {
                 continue;
             }
@@ -757,13 +716,7 @@ mod tests {
             background: TileGrid {
                 columns: 32,
                 rows: 30,
-                cells: vec![
-                    TileRef {
-                        tile: 0xFF,
-                        palette: 0,
-                    };
-                    32 * 30
-                ],
+                cells: vec![TileRef { tile: 0xFF, palette: 0 }; 32 * 30],
             },
             sprites: Vec::new(),
             palette_background: [[bg; 4]; 4],
@@ -799,10 +752,7 @@ mod tests {
                 *slot = palette_of(NES_PALETTE[usize::from(pb[16 + group * 4 + color]) & 0x3F]);
             }
         }
-        scene.background.cells[0] = TileRef {
-            tile: 0,
-            palette: 0,
-        };
+        scene.background.cells[0] = TileRef { tile: 0, palette: 0 };
         scene.sprites = vec![
             Sprite {
                 x: 4,
@@ -826,11 +776,7 @@ mod tests {
         assert_eq!(idx.len(), 256 * 240);
         for (i, &ix) in idx.iter().enumerate() {
             let got = &rgb.rgb[i * 3..i * 3 + 3];
-            assert_eq!(
-                got,
-                &NES_PALETTE[usize::from(ix) & 0x3F][..],
-                "像素 {i} 索引 {ix:#04x}"
-            );
+            assert_eq!(got, &NES_PALETTE[usize::from(ix) & 0x3F][..], "像素 {i} 索引 {ix:#04x}");
         }
         // 背景像素 (0,0)=色 1 → 索引 0x16；精灵像素落点着色；透明处透出 backdrop 0x0F。
         assert_eq!(idx[0], 0x16);
@@ -847,10 +793,7 @@ mod tests {
         scene.palette_background[0][0] = Rgb { r: 0, g: 0, b: 0 };
         scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
         scene.palette_background[0][2] = palette_of(NES_PALETTE[0x2A]);
-        scene.background.cells[0] = TileRef {
-            tile: 0,
-            palette: 0,
-        };
+        scene.background.cells[0] = TileRef { tile: 0, palette: 0 };
         let f = r.render(&scene);
         assert_eq!((f.width, f.height), (WIDTH, HEIGHT));
         assert_eq!(f.rgb.len(), 256 * 240 * 3);
@@ -906,10 +849,7 @@ mod tests {
         let mut scene = empty_scene();
         scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
         scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
-        scene.background.cells[0] = TileRef {
-            tile: 0,
-            palette: 0,
-        };
+        scene.background.cells[0] = TileRef { tile: 0, palette: 0 };
         // 精灵 tile 1 像素放在 (8,0) 对应背景格 (1,0) 是透明 backdrop 处。
         // 为测试遮挡，让精灵与背景不透明像素 (0,0) 重合：tile 1 像素 at (7,0)，
         // 设 sprite.x=-7 → 像素落在屏幕 x=0,y=0。
@@ -939,10 +879,7 @@ mod tests {
         scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
         scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
         scene.palette_sprite[1][1] = palette_of(NES_PALETTE[0x21]);
-        scene.background.cells[0] = TileRef {
-            tile: 0,
-            palette: 0,
-        };
+        scene.background.cells[0] = TileRef { tile: 0, palette: 0 };
         // tile 1 像素在 (7,0)；sprite.x=-7 → 屏幕像素 (0,0)，与背景不透明像素重合。
         let lower = Sprite {
             x: -7,
@@ -977,13 +914,7 @@ mod tests {
             background: TileGrid {
                 columns: 32,
                 rows: 30,
-                cells: vec![
-                    TileRef {
-                        tile: 0,
-                        palette: 0,
-                    };
-                    32 * 30
-                ],
+                cells: vec![TileRef { tile: 0, palette: 0 }; 32 * 30],
             },
             sprites: vec![Sprite {
                 x: 128,
@@ -1010,10 +941,7 @@ mod tests {
         }
         let brinstar = NesRenderer::for_area(0).expect("Brinstar GFX");
         let norfair = NesRenderer::for_area(1).expect("Norfair GFX");
-        assert_ne!(
-            brinstar.chr, norfair.chr,
-            "不同区域的动态 GFX 集合应形成不同图案表"
-        );
+        assert_ne!(brinstar.chr, norfair.chr, "不同区域的动态 GFX 集合应形成不同图案表");
         assert!(NesRenderer::for_area(5).is_none());
         let p0 = room_palette_for_area(0, 0).expect("Brinstar Palette00");
         assert_eq!(p0, brinstar_room_palette().expect("Brinstar palette"));
@@ -1093,7 +1021,11 @@ mod tests {
         let frame = renderer.render(&scene);
         // 前 8 颗（x=0..56）的 (7,0) 像素可见；第 9 颗（x=64）的 (7,0) 被丢弃。
         for i in 0..8i32 {
-            assert_eq!(pixel(&frame, (i * 8 + 7) as usize, 0), NES_PALETTE[0x20], "sprite {i} should draw");
+            assert_eq!(
+                pixel(&frame, (i * 8 + 7) as usize, 0),
+                NES_PALETTE[0x20],
+                "sprite {i} should draw"
+            );
         }
         assert_eq!(
             pixel(&frame, 71, 0),
@@ -1108,17 +1040,8 @@ mod tests {
         let mut scene = empty_scene();
         scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
         scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
-        let mut cells = vec![
-            TileRef {
-                tile: 0xFF,
-                palette: 0,
-            };
-            33 * 30
-        ];
-        cells[1] = TileRef {
-            tile: 0,
-            palette: 0,
-        }; // 第二列（屏幕 x=8）
+        let mut cells = vec![TileRef { tile: 0xFF, palette: 0 }; 33 * 30];
+        cells[1] = TileRef { tile: 0, palette: 0 }; // 第二列（屏幕 x=8）
         scene.background = TileGrid {
             columns: 33,
             rows: 30,

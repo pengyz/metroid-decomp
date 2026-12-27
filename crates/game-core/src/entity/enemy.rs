@@ -168,7 +168,6 @@ impl EnemyRam {
     }
 }
 
-
 impl EnemyRam {
     /// 槽内字节读（`off` 0..=15；纯偏移，不含 NES 基址——基址分派在边界层）。
     pub fn get_byte(&self, off: u16) -> Option<u8> {
@@ -303,7 +302,6 @@ impl EnemyWram {
     }
 }
 
-
 impl EnemyWram {
     /// 槽内字节读（`off` 0..=15）。
     pub fn get_byte(&self, off: u16) -> Option<u8> {
@@ -430,8 +428,7 @@ impl Enemy {
         let t = (sub as u16).wrapping_add(accel as i8 as i16 as u16);
         sub = t as u8;
         // 高字节按有符号字节解释（asm 负加速径是 `adc #$FF`，即 -1）。
-        let mut sp = (self.ram.speed_x as i8 as i16)
-            .wrapping_add((t >> 8) as u8 as i8 as i16);
+        let mut sp = (self.ram.speed_x as i8 as i16).wrapping_add((t >> 8) as u8 as i8 as i16);
         let abs_int = if sp < 0 { (-sp) as u16 } else { sp as u16 };
         let abs_pair = (abs_int << 8) | sub as u16; // 高=整数绝对值，低=小数
         if abs_pair >= (0x0E << 8) {
@@ -595,14 +592,7 @@ impl Enemy {
 
 /// `ApplySpeedToPosition`（`07:FD8F`）的**原始三元组**：对给定 `(y, x, hi)` 按
 /// `scroll_dir` 做屏幕边界回绕修正，返回 `(ok, ny, nx, hi)`；纯函数，不读写任何存储。
-pub(crate) fn speed_to_position_raw(
-    y0: u8,
-    x0: u8,
-    hi0: u8,
-    dy: i8,
-    dx: i8,
-    scroll_dir: u8,
-) -> (bool, u8, u8, u8) {
+pub(crate) fn speed_to_position_raw(y0: u8, x0: u8, hi0: u8, dy: i8, dx: i8, scroll_dir: u8) -> (bool, u8, u8, u8) {
     let horizontal = scroll_dir & 0x02 != 0;
     let mut hi = hi0;
     let mut ny = y0;

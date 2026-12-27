@@ -8,10 +8,10 @@
 //! **asm 内容锚**：`CopyGFXBlock: ; 07:C7D5`（PPUADDR=dest→PPUDATA 循环——CHR 上传）/
 //! `SetupRoom`（`$00=RoomRAMPtr→PPUADDR=$2000→4 页×256B 直拷 PPUDATA`——spec §2.3）。
 
+use crate::render::nt_offset_with;
 /// G11 类型下沉（r19）：RenderState 定义归 `crate::state`——本件保留 re-export（兼容径）
 /// +方法实现（write_ppuaddr/write_reg_2006/write_data——同 crate 跨模块 impl）。
 pub use crate::state::RenderState;
-use crate::render::nt_offset_with;
 
 impl RenderState {
     /// $2006 双写（hi/lo flip-flop——先 hi 后 lo）。
@@ -120,13 +120,21 @@ mod tests_fill_render_state {
         for rid in [0u8, 1, 0x7F, 0x80, 0xFF] {
             let mut rs = RenderState::default();
             // 预置非零（覆写面（异常路径））——fill 后归初值（0）
-            for b in rs.nametable.iter_mut() { *b = 0xAA; }
-            for b in rs.chr.iter_mut() { *b = 0x55; }
+            for b in rs.nametable.iter_mut() {
+                *b = 0xAA;
+            }
+            for b in rs.chr.iter_mut() {
+                *b = 0x55;
+            }
             fill_render_state(&mut rs, rid);
             let (nt, chr) = reference_fill();
             // 【证伪自纠】段界比对（写径仅 NT0 段 0x400（名表 2KB 尾段=不动面（异常路径）））
             assert_eq!(&rs.nametable[0..0x400], &nt[..], "nametable NT0 段（rid={}）", rid);
-            assert!(rs.nametable[0x400..].iter().all(|&b| b == 0xAA), "NT1 段不动（rid={}）", rid);
+            assert!(
+                rs.nametable[0x400..].iter().all(|&b| b == 0xAA),
+                "NT1 段不动（rid={}）",
+                rid
+            );
             assert_eq!(rs.chr, chr, "chr 全域（rid={}）", rid);
         }
     }
@@ -167,8 +175,9 @@ mod tests_render_consistency {
     fn test_render_frame_matches_emulator() {
         let mut rs = RenderState::default();
         fill_render_state(&mut rs, 0);
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        let bg_palette = [
+            0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
         let fb = render_frame_bg(&rs, &bg_palette);
         // 形检
         assert_eq!(fb.len(), 256 * 240 * 3, "渲染帧大小正确");
@@ -181,8 +190,9 @@ mod tests_render_consistency {
     fn render_consistency_deterministic() {
         let mut rs = RenderState::default();
         fill_render_state(&mut rs, 0);
-        let bg_palette = [0x0Fu8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        let bg_palette = [
+            0x0Fu8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
         let a = render_frame_bg(&rs, &bg_palette);
         let b = render_frame_bg(&rs, &bg_palette);
         assert_eq!(a, b, "确定性（同输入同帧逐字节）");
@@ -222,12 +232,18 @@ mod tests_compare_render_frames {
         // 我们的渲染帧（P6 PPM（解析径））
         let our = match std::fs::read("/tmp/render_frame.ppm") {
             Ok(b) => b,
-            Err(_) => { eprintln!("[note] /tmp/render_frame.ppm 缺（跳过（异常路径））"); return; }
+            Err(_) => {
+                eprintln!("[note] /tmp/render_frame.ppm 缺（跳过（异常路径））");
+                return;
+            }
         };
         // 模拟器渲染帧（金面 PNG）
         let emu = match std::fs::read("oracle/screens/boot-title_f00030_boot.png") {
             Ok(b) => b,
-            Err(_) => { eprintln!("[note] 金面 PNG 缺（跳过（异常路径））"); return; }
+            Err(_) => {
+                eprintln!("[note] 金面 PNG 缺（跳过（异常路径））");
+                return;
+            }
         };
         // 分析输出（差异分析面）
         println!("我们的渲染帧大小：{} 字节（P6 未压缩原始面）", our.len());
@@ -240,7 +256,11 @@ mod tests_compare_render_frames {
         let header = String::from_utf8_lossy(&our[0..20]).to_string();
         assert!(header.contains("256 240"), "维度 256×240（头面）");
         // PNG 签名形检
-        assert_eq!(&emu[0..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A], "PNG 签名");
+        assert_eq!(
+            &emu[0..8],
+            &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
+            "PNG 签名"
+        );
         // 内容指纹（非黑像素（图像数据在））
         let payload = &our[15..15 + 256 * 240 * 3];
         let non_zero = payload.iter().filter(|&&x| x != 0).count();
@@ -248,8 +268,9 @@ mod tests_compare_render_frames {
         // 跨径一致性（当前 fill→render 链输出=同径重渲（确定性面））
         let mut rs = RenderState::default();
         fill_render_state(&mut rs, 0);
-        let bg_palette = [0x0Fu8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        let bg_palette = [
+            0x0Fu8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
         let fb = render_frame_bg(&rs, &bg_palette);
         assert_eq!(fb.len(), 256 * 240 * 3, "链路面形检");
     }
@@ -277,8 +298,9 @@ mod tests_emulator_pixels {
     fn test_render_frame_matches_emulator_pixels() {
         let mut rs = RenderState::default();
         fill_render_state(&mut rs, 0);
-        let bg_palette = [0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F];
+        let bg_palette = [
+            0x0F, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+        ];
         let fb = render_frame_bg(&rs, &bg_palette);
         assert_eq!(fb[4 * 3], 0, "像素 [4] R 分量");
         assert_eq!(fb[4 * 3 + 1], 0, "像素 [4] G 分量");

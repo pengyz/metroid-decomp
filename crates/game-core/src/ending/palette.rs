@@ -161,9 +161,6 @@ mod tests {
     fn credits_write_resets_pending() {
         assert_eq!(pending_after_write(PENDING_CREDITS), 0);
         assert_eq!(pending_after_write(1), 1);
-        assert_eq!(
-            pending_after_write(PENDING_FADE_TRIGGER),
-            PENDING_FADE_TRIGGER
-        );
+        assert_eq!(pending_after_write(PENDING_FADE_TRIGGER), PENDING_FADE_TRIGGER);
     }
 }

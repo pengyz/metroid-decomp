@@ -43,8 +43,15 @@ fn headless_script_accepts_press_windows() {
     fs::write(&script, "1-2 START\n").unwrap();
     let shot_dir = dir.join("shots");
     let out = run(&[
-        "--headless", "--frames", "3", "--script", script.to_str().unwrap(),
-        "--shot-frames", "2", "--shot-dir", shot_dir.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "3",
+        "--script",
+        script.to_str().unwrap(),
+        "--shot-frames",
+        "2",
+        "--shot-dir",
+        shot_dir.to_str().unwrap(),
     ]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     assert!(shot_dir.join("f00002.ppm").exists());
@@ -74,8 +81,13 @@ fn headless_audio_log_has_one_json_line_per_frame_and_boot_write() {
     let wav = dir.join("out.wav");
     let log = dir.join("out.jsonl");
     let out = run(&[
-        "--headless", "--frames", "5", "--audio-dump", wav.to_str().unwrap(),
-        "--audio-log", log.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "5",
+        "--audio-dump",
+        wav.to_str().unwrap(),
+        "--audio-log",
+        log.to_str().unwrap(),
     ]);
     assert!(out.status.success());
     let text = fs::read_to_string(&log).unwrap();
@@ -114,13 +126,24 @@ fn contract_observe_with_scenario_input_still_runs() {
     let sched = dir.join("script.txt");
     fs::write(&sched, "1-2 NONE\n310-311 START\n350-351 START\n").unwrap();
     let out = run(&[
-        "--headless", "--script", sched.to_str().unwrap(), "--frames", "400",
-        "--contract-observe", "s1-title-start",
-        "--contract-out", out_file.to_str().unwrap(),
+        "--headless",
+        "--script",
+        sched.to_str().unwrap(),
+        "--frames",
+        "400",
+        "--contract-observe",
+        "s1-title-start",
+        "--contract-out",
+        out_file.to_str().unwrap(),
         "--contract-mapping-version",
         "16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d",
-        "--contract-build", "test", "--contract-scenarios",
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/contract/scenarios.json").to_str().unwrap(),
+        "--contract-build",
+        "test",
+        "--contract-scenarios",
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/contract/scenarios.json")
+            .to_str()
+            .unwrap(),
     ]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     assert!(fs::read_to_string(&out_file).unwrap().lines().count() > 0);
@@ -134,7 +157,14 @@ fn apu_dump_bin_runs_after_audio_backend_move() {
     let wav = dir.join("apu.wav");
     fs::write(&sched, "name t\nframes 120\njoy 30 00\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_apu_dump"))
-        .args(["--schedule", sched.to_str().unwrap(), "--frames", "120", "--out", wav.to_str().unwrap()])
+        .args([
+            "--schedule",
+            sched.to_str().unwrap(),
+            "--frames",
+            "120",
+            "--out",
+            wav.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));

@@ -54,8 +54,7 @@ impl EndingChoice {
 /// 按 `SamusAge`（4 字节小端：`$687D..$6880`）选结局，委托 `title::choose_ending`
 ///（唯一权威实现，`title/mod.rs:1941`）。
 pub fn choose(samus_age: [u8; 4]) -> EndingChoice {
-    let (ending_type, just_in_bailey) =
-        crate::title::choose_ending([samus_age[0], samus_age[1], samus_age[2]]);
+    let (ending_type, just_in_bailey) = crate::title::choose_ending([samus_age[0], samus_age[1], samus_age[2]]);
     EndingChoice {
         ending_type,
         just_in_bailey: just_in_bailey != 0,

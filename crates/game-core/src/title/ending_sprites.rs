@@ -57,7 +57,9 @@ pub(crate) fn load_wave_sprites(mem: &mut Manager, src_off: u8, count: u8) {
 
 /// `LoadEndSamusSprites ; 00:9C9A`：把 `end_samus(idx)` 的前 `count` 字节写进 OAM（含 bit7 翻转）。
 pub(crate) fn load_end_samus_sprites(mem: &mut Manager, idx: u8, count: u8) {
-    let Some(src) = game_data::assets::end_samus(idx) else { return };
+    let Some(src) = game_data::assets::end_samus(idx) else {
+        return;
+    };
     for i in 0..count as usize {
         let Some(&v) = src.get(i) else { break };
         let dst = SAMUS_BASE.wrapping_add(i as u8);

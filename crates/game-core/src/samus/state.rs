@@ -13,10 +13,9 @@
 
 use crate::memmap::nesmap::{NesSpan, SpanKey};
 use crate::ram_map::{
-    SAMUS_ACCEL_X, SAMUS_ACCEL_Y, SAMUS_ANIM_FRAME, SAMUS_HI, SAMUS_IS_HIT, SAMUS_JUMP_DISP,
-    SAMUS_ON_ELEVATOR, SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_SCR_X, SAMUS_SPEED_SUBPIXEL_X,
-    SAMUS_SPEED_SUBPIXEL_Y, SAMUS_SPEED_X_INT, SAMUS_SPEED_Y_INT, SAMUS_STATUS, SAMUS_SUBPIXEL_X,
-    SAMUS_SUBPIXEL_Y, SAMUS_X, SAMUS_Y,
+    SAMUS_ACCEL_X, SAMUS_ACCEL_Y, SAMUS_ANIM_FRAME, SAMUS_HI, SAMUS_IS_HIT, SAMUS_JUMP_DISP, SAMUS_ON_ELEVATOR,
+    SAMUS_RADIUS_X, SAMUS_RADIUS_Y, SAMUS_SCR_X, SAMUS_SPEED_SUBPIXEL_X, SAMUS_SPEED_SUBPIXEL_Y, SAMUS_SPEED_X_INT,
+    SAMUS_SPEED_Y_INT, SAMUS_STATUS, SAMUS_SUBPIXEL_X, SAMUS_SUBPIXEL_Y, SAMUS_X, SAMUS_Y,
 };
 
 // 下列字段 `ram_map` 未立名（历史只给被单独引用的字节起名）——地址归属本层，
@@ -842,7 +841,6 @@ mod tests {
         assert_eq!(mem.snapshot_nes().ram[0x0300], 3, "投影仍取 typed 值");
     }
 
-
     /// 速度/加速 typed 化：`i8` 与字节二补数互转，投影逐项落位。
     #[test]
     fn speeds_and_accel_are_typed_and_project() {
@@ -874,7 +872,11 @@ mod tests {
     #[test]
     fn position_triple_is_typed_and_projects() {
         let mut mem = m();
-        mem.samus().set_pos(Position { hi: 0x01, y: 0x9D, x: 0xD8 });
+        mem.samus().set_pos(Position {
+            hi: 0x01,
+            y: 0x9D,
+            x: 0xD8,
+        });
         let img = mem.snapshot_nes();
         assert_eq!((img.ram[0x030C], img.ram[0x030D], img.ram[0x030E]), (0x01, 0x9D, 0xD8));
         assert_eq!(mem.samus().pos().y16(), 0x019D);
@@ -886,6 +888,7 @@ mod tests {
 
     /// 动画四元组 typed 化：四字节一起存取，投影逐项落位（`index/reset` 不再各自漂移）。
     #[test]
+    #[rustfmt::skip]
     fn anim_quad_is_typed_and_projects() {
         let mut mem = m();
         mem.samus().set_anim(Anim { frame: 0x12, delay: 0x01, reset: 0x20, index: 0x21 });
@@ -903,6 +906,7 @@ mod tests {
 
     /// 余下 10 字节（半径/电梯/受伤/屏内/跳跃位移/子像素）typed 化：投影逐项落位。
     #[test]
+    #[rustfmt::skip]
     fn remaining_fields_are_typed_and_project() {
         let mut mem = m();
         mem.samus().set_radius(Radius { y: 0x0F, x: 0x04 });

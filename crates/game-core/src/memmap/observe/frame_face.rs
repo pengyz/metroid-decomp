@@ -29,10 +29,26 @@ pub struct WatchFace {
 /// PasswordChar $699A ds $18（:1264）+NARPASSWORD $69B2（:1263）+JustInBailey $69B3）——
 /// sc-item-pickup/sc-pickup-touch/sc-password-entry3 manifest watch 面）。
 pub const WATCH_FACES: [WatchFace; 4] = [
-    WatchFace { label: "zp", base: 0x0000, end: 0x00FF },
-    WatchFace { label: "iram", base: 0x0100, end: 0x07FF },
-    WatchFace { label: "wram", base: 0x6000, end: 0x7FFF },
-    WatchFace { label: "pw", base: 0x6988, end: 0x69B3 },
+    WatchFace {
+        label: "zp",
+        base: 0x0000,
+        end: 0x00FF,
+    },
+    WatchFace {
+        label: "iram",
+        base: 0x0100,
+        end: 0x07FF,
+    },
+    WatchFace {
+        label: "wram",
+        base: 0x6000,
+        end: 0x7FFF,
+    },
+    WatchFace {
+        label: "pw",
+        base: 0x6988,
+        end: 0x69B3,
+    },
 ];
 
 /// 大写 hex 编码（watch 面唯一编码器）。

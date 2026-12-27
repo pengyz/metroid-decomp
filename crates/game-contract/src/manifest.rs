@@ -140,9 +140,7 @@ impl<'a> Parser<'a> {
         Err(format!("JSON 解析错误（字节偏移 {}）：{msg}", self.pos))
     }
     fn skip_ws(&mut self) {
-        while self.pos < self.bytes.len()
-            && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r')
-        {
+        while self.pos < self.bytes.len() && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r') {
             self.pos += 1;
         }
     }
@@ -182,8 +180,7 @@ impl<'a> Parser<'a> {
         if matches!(self.peek(), Some(b'.') | Some(b'e') | Some(b'E')) {
             return self.err("不支持浮点数（只接受 i64 整数）");
         }
-        let text = std::str::from_utf8(&self.bytes[start..self.pos])
-            .map_err(|_| "数字不是合法 UTF-8".to_string())?;
+        let text = std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|_| "数字不是合法 UTF-8".to_string())?;
         text.parse::<i64>()
             .map(JsonValue::Num)
             .map_err(|_| format!("非法整数: {text:?}（字节偏移 {start}）"))
@@ -237,8 +234,8 @@ impl<'a> Parser<'a> {
                     if start + width > self.bytes.len() {
                         return self.err("UTF-8 序列被截断");
                     }
-                    let s = std::str::from_utf8(&self.bytes[start..start + width])
-                        .map_err(|_| "非法 UTF-8".to_string())?;
+                    let s =
+                        std::str::from_utf8(&self.bytes[start..start + width]).map_err(|_| "非法 UTF-8".to_string())?;
                     out.push_str(s);
                     self.pos = start + width;
                 }
@@ -250,8 +247,7 @@ impl<'a> Parser<'a> {
             if p.pos + 4 > p.bytes.len() {
                 return Err("\\u 转义未完成".to_string());
             }
-            let s = std::str::from_utf8(&p.bytes[p.pos..p.pos + 4])
-                .map_err(|_| "\\u 转义非法".to_string())?;
+            let s = std::str::from_utf8(&p.bytes[p.pos..p.pos + 4]).map_err(|_| "\\u 转义非法".to_string())?;
             let v = u32::from_str_radix(s, 16).map_err(|_| format!("\\u 转义非法: {s}"))?;
             p.pos += 4;
             Ok(v)
@@ -334,10 +330,7 @@ pub fn parse_json(text: &str) -> Result<JsonValue, String> {
     let v = p.parse_value()?;
     p.skip_ws();
     if p.pos != p.bytes.len() {
-        return Err(format!(
-            "JSON 解析错误：末尾有多余内容（字节偏移 {}）",
-            p.pos
-        ));
+        return Err(format!("JSON 解析错误：末尾有多余内容（字节偏移 {}）", p.pos));
     }
     Ok(v)
 }
@@ -376,8 +369,7 @@ pub struct ScenarioSpec {
 impl ScenarioSpec {
     /// 该本地帧是否截图：`checkpoints ∪ shot_range`。
     pub fn wants_shot(&self, frame: u32) -> bool {
-        self.checkpoints.contains(&frame)
-            || matches!(self.shot_range, Some((from, to)) if (from..=to).contains(&frame))
+        self.checkpoints.contains(&frame) || matches!(self.shot_range, Some((from, to)) if (from..=to).contains(&frame))
     }
 }
 
@@ -388,9 +380,7 @@ fn required_str<'a>(obj: &'a JsonValue, key: &str, ctx: &str) -> Result<&'a str,
 }
 
 fn required_u32(obj: &JsonValue, key: &str, ctx: &str) -> Result<u32, String> {
-    let value = obj
-        .get(key)
-        .ok_or_else(|| format!("{ctx} 缺整数字段 {key}"))?;
+    let value = obj.get(key).ok_or_else(|| format!("{ctx} 缺整数字段 {key}"))?;
     match value {
         JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => Ok(*n as u32),
         _ => Err(format!("{ctx} 字段 {key} 必须是非负整数")),
@@ -412,12 +402,7 @@ fn string_list(obj: &JsonValue, key: &str, ctx: &str) -> Result<Vec<String>, Str
     Ok(out)
 }
 
-fn parse_provisions(
-    sc: &JsonValue,
-    ctx: &str,
-    end_frame: u32,
-    kind: &str,
-) -> Result<Vec<Provision>, String> {
+fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Result<Vec<Provision>, String> {
     let Some(arr) = sc.get("provisions") else {
         return Ok(Vec::new());
     };
@@ -445,11 +430,7 @@ fn parse_provisions(
             .ok_or_else(|| format!("{ctx} 的 provisions[{i}] 缺整数字段 frame"))?;
         let frame = match frame_value {
             JsonValue::Num(n) if *n >= 1 && *n <= end_frame as i64 => *n as u32,
-            _ => {
-                return Err(format!(
-                    "{ctx} 的 provisions[{i}].frame 必须是 1..={end_frame} 的整数"
-                ))
-            }
+            _ => return Err(format!("{ctx} 的 provisions[{i}].frame 必须是 1..={end_frame} 的整数")),
         };
         let name = item
             .get("name")
@@ -481,40 +462,27 @@ fn parse_provisions(
             }
         };
         if !ok {
-            return Err(format!(
-                "{ctx} 的 provisions[{i}].value={value} 超出 {name} 的合法范围"
-            ));
+            return Err(format!("{ctx} 的 provisions[{i}].value={value} 超出 {name} 的合法范围"));
         }
         if seen.iter().any(|(f, n)| *f == frame && *n == name) {
-            return Err(format!(
-                "{ctx} 的 provisions 重复条目（frame={frame}, name={name}）"
-            ));
+            return Err(format!("{ctx} 的 provisions 重复条目（frame={frame}, name={name}）"));
         }
         seen.push((frame, name.clone()));
         out.push(Provision { frame, name, value });
     }
-    const PLACEMENT: [&str; 7] = [
-        "area", "room", "map_x", "map_y", "player_x", "player_y", "direction",
-    ];
+    const PLACEMENT: [&str; 7] = ["area", "room", "map_x", "map_y", "player_x", "player_y", "direction"];
     for provision in &out {
         if !PLACEMENT.contains(&provision.name.as_str()) {
             continue;
         }
-        if !out
-            .iter()
-            .any(|q| q.frame == provision.frame && q.name == "room")
-        {
+        if !out.iter().any(|q| q.frame == provision.frame && q.name == "room") {
             return Err(format!(
                 "{ctx} 的 provisions（frame={}, name={}）须与 room 同帧成组",
                 provision.frame, provision.name
             ));
         }
     }
-    let mut room_frames: Vec<u32> = out
-        .iter()
-        .filter(|p| p.name == "room")
-        .map(|p| p.frame)
-        .collect();
+    let mut room_frames: Vec<u32> = out.iter().filter(|p| p.name == "room").map(|p| p.frame).collect();
     room_frames.sort_unstable();
     for pair in room_frames.windows(2) {
         if pair[1] - pair[0] < 141 {
@@ -541,10 +509,7 @@ fn parse_provisions(
     }
     for provision in out.iter().filter(|p| p.name == "room") {
         for need in ["map_x", "map_y"] {
-            if !out
-                .iter()
-                .any(|q| q.frame == provision.frame && q.name == need)
-            {
+            if !out.iter().any(|q| q.frame == provision.frame && q.name == need) {
                 return Err(format!(
                     "{ctx} 的 provisions（frame={}）的 room 组须同时给出 {need}",
                     provision.frame
@@ -603,11 +568,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
             None => 0,
             Some(v) => match v {
                 JsonValue::Num(n) if *n >= 0 && *n <= u32::MAX as i64 => *n as u32,
-                _ => {
-                    return Err(format!(
-                        "{ctx} 的 oracle_alignment.pre_roll_frames 必须是非负整数"
-                    ))
-                }
+                _ => return Err(format!("{ctx} 的 oracle_alignment.pre_roll_frames 必须是非负整数")),
             },
         },
     };
@@ -647,11 +608,7 @@ pub fn load_scenario(scenarios_path: &Path, id: &str) -> Result<ScenarioSpec, St
                     JsonValue::Num(n) if *n >= 1 && *n <= frames as i64 => {
                         bounds[i] = *n as u32;
                     }
-                    _ => {
-                        return Err(format!(
-                            "{ctx} 的 shot_range[{i}] 必须是 1..={frames} 的整数"
-                        ))
-                    }
+                    _ => return Err(format!("{ctx} 的 shot_range[{i}] 必须是 1..={frames} 的整数")),
                 }
             }
             if bounds[0] > bounds[1] {
@@ -706,8 +663,7 @@ pub fn local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32> {
 
 /// 输入文件（相对当前工作目录）的 SHA-256。
 pub fn file_sha256(path: &Path) -> Result<String, String> {
-    let bytes =
-        std::fs::read(path).map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
     Ok(game_domain::hash::sha256_hex(&bytes))
 }
 
@@ -739,12 +695,7 @@ pub fn json_string(s: &str) -> String {
 }
 
 /// 规范 header 行（键按字典序，无多余空白；字段与 `oracle_adapter.build_stream` 对齐）。
-pub fn header_line(
-    spec: &ScenarioSpec,
-    mapping_version: &str,
-    build: &str,
-    input_sha256: &str,
-) -> String {
+pub fn header_line(spec: &ScenarioSpec, mapping_version: &str, build: &str, input_sha256: &str) -> String {
     let alignment = format!("{{\"pre_roll_frames\":{}}}", spec.pre_roll_frames);
     let emitter = format!(
         "{{\"build\":{},\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}}",
@@ -771,7 +722,6 @@ pub fn header_line(
     )
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -792,10 +742,7 @@ mod tests {
         assert_eq!(ok[0].value, 0);
         assert_eq!(ok[1].value, 5);
         for bad in ["-1", "6"] {
-            let err = provisions(&format!(
-                r#"[{{"frame":10,"name":"door_entry_status","value":{bad}}}]"#
-            ))
-            .unwrap_err();
+            let err = provisions(&format!(r#"[{{"frame":10,"name":"door_entry_status","value":{bad}}}]"#)).unwrap_err();
             assert!(err.contains("超出"), "{err}");
         }
     }
@@ -827,26 +774,18 @@ mod tests {
             assert_eq!(ok[0].value, i64::from(value));
         }
         for bad in ["-1", "5"] {
-            let err = provisions(&format!(
-                r#"[{{"frame":10,"name":"area","value":{bad}}}]"#
-            ))
-            .unwrap_err();
+            let err = provisions(&format!(r#"[{{"frame":10,"name":"area","value":{bad}}}]"#)).unwrap_err();
             assert!(err.contains("超出"), "{err}");
         }
     }
 
     #[test]
     fn area_provision_requires_room_group_same_frame() {
-        let err = provisions(
-            r#"[{"frame":10,"name":"area","value":1}]"#,
-        )
-        .unwrap_err();
+        let err = provisions(r#"[{"frame":10,"name":"area","value":1}]"#).unwrap_err();
         assert!(err.contains("同帧成组"), "{err}");
         // 与 room 同帧但缺 map_x/map_y 也拒绝。
-        let err = provisions(
-            r#"[{"frame":10,"name":"area","value":1},{"frame":10,"name":"room","value":21}]"#,
-        )
-        .unwrap_err();
+        let err =
+            provisions(r#"[{"frame":10,"name":"area","value":1},{"frame":10,"name":"room","value":21}]"#).unwrap_err();
         assert!(err.contains("map_x"), "{err}");
         // area 缺省（仅 room 组）仍合法：缺省=当前区。
         let ok = provisions(
@@ -856,4 +795,3 @@ mod tests {
         assert_eq!(ok.len(), 3);
     }
 }
-

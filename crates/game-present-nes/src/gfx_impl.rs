@@ -42,7 +42,6 @@ pub trait GfxMem {
 //
 // 生效面：CopyGFXBlock 的 CHR 写=PPU 面（write_io 族——渲染面挂 task-13）。
 
-
 /// GFXInfo 描述子 id（表序自证——macros.asm PtrTableEntry 序号+prg7_engine 注释互证）。
 /// 描述子真值=prg[0x1C6E0+id*7]（**ROM 提取自证**——`crates/game-data/src/extract.rs` 的 gfx 提取径同源，
 /// --check 校验径可复跑）。
@@ -72,7 +71,15 @@ pub fn gfx_info(id: u8) -> [u8; 7] {
 /// Solid_0FC0 → `ldy #_id_GFX_Solid_1FC0 / jmp LoadGFX`（尾跳，7 件）。
 pub fn init_norfair_gfx(mem: &mut impl GfxMem) {
     use gfx_id::*;
-    for id in [CREBG1, CREBG2, NORF_BG1, NORF_BG2, NORFAIR_SPRITES, SOLID_0FC0, SOLID_1FC0] {
+    for id in [
+        CREBG1,
+        CREBG2,
+        NORF_BG1,
+        NORF_BG2,
+        NORFAIR_SPRITES,
+        SOLID_0FC0,
+        SOLID_1FC0,
+    ] {
         load_gfx(mem, id);
     }
 }
@@ -103,7 +110,16 @@ pub fn init_tourian_gfx(mem: &mut impl GfxMem) {
 /// （**8 件**）。
 pub fn init_kraid_gfx(mem: &mut impl GfxMem) {
     use gfx_id::*;
-    for id in [CREBG1, CREBG2, BOSS_BG, KRAI_BG2, KRAI_BG3, KRAID_SPRITES, SOLID_0FC0, SOLID_1FC0] {
+    for id in [
+        CREBG1,
+        CREBG2,
+        BOSS_BG,
+        KRAI_BG2,
+        KRAI_BG3,
+        KRAID_SPRITES,
+        SOLID_0FC0,
+        SOLID_1FC0,
+    ] {
         load_gfx(mem, id);
     }
 }
@@ -206,4 +222,3 @@ fn bank_switch(mem: &mut impl GfxMem, bank: u8) {
     mem.mmc1_serial_write_prg();
     let _ = MMC1CTRL_ZP;
 }
-

@@ -193,7 +193,7 @@ fn killed(mem: &mut Manager) {
         return;
     }
     mem.set_mb_qty_hits(0); // DeathStringID ← 0
-    // 清 12 个敌槽（正常敌 0-5 + 敌弹 6-B）
+                            // 清 12 个敌槽（正常敌 0-5 + 敌弹 6-B）
     for slot in 0..12u8 {
         let page = slot.wrapping_mul(16);
         mem.ens_face(page).set_status(crate::enemy::state::EnemyStatus::NoEnemy);
@@ -432,11 +432,7 @@ mod tests_mother_brain {
         assert_eq!(m.mb_status(), 0x02);
         assert_eq!(m.mb_flash_delay(), 0x10);
         // asm 03:9FF1-03:9FF5 `lda SFXMultiInitFlags / ora #sfxMulti_BossHit(=%10→bit1) / sta`
-        assert_eq!(
-            m.sfx_multi_init_flags() & 0x02,
-            0x02,
-            "$0684 bit1 = sfxMulti_BossHit"
-        );
+        assert_eq!(m.sfx_multi_init_flags() & 0x02, 0x02, "$0684 bit1 = sfxMulti_BossHit");
         assert_eq!(
             m.sfx_multi_init_flags() & 0x04,
             0,

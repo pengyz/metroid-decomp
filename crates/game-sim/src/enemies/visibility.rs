@@ -56,109 +56,19 @@ mod tests {
 
     #[test]
     fn horizontal_cross_name_table_and_edge_quirk() {
-        assert!(!is_object_visible(
-            140,
-            40,
-            2,
-            1,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
-        assert!(is_object_visible(
-            140,
-            40,
-            2,
-            0,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
-        assert!(!is_object_visible(
-            5,
-            40,
-            8,
-            0,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
-        assert!(is_object_visible(
-            140,
-            40,
-            8,
-            0,
-            0,
-            ScrollDirection::Right,
-            3,
-            0
-        ));
-        assert!(!is_object_visible(
-            140,
-            40,
-            2,
-            1,
-            0,
-            ScrollDirection::Left,
-            3,
-            0
-        ));
+        assert!(!is_object_visible(140, 40, 2, 1, 0, ScrollDirection::Right, 3, 0));
+        assert!(is_object_visible(140, 40, 2, 0, 0, ScrollDirection::Right, 3, 0));
+        assert!(!is_object_visible(5, 40, 8, 0, 0, ScrollDirection::Right, 3, 0));
+        assert!(is_object_visible(140, 40, 8, 0, 0, ScrollDirection::Right, 3, 0));
+        assert!(!is_object_visible(140, 40, 2, 1, 0, ScrollDirection::Left, 3, 0));
     }
 
     #[test]
     fn vertical_uses_y_axis_and_radius_x_quirk() {
-        assert!(!is_object_visible(
-            64,
-            1,
-            8,
-            0,
-            0,
-            ScrollDirection::Up,
-            0,
-            0
-        ));
-        assert!(is_object_visible(
-            64,
-            16,
-            8,
-            0,
-            0,
-            ScrollDirection::Up,
-            0,
-            0
-        ));
-        assert!(!is_object_visible(
-            64,
-            200,
-            8,
-            1,
-            0,
-            ScrollDirection::Up,
-            0,
-            1
-        ));
-        assert!(is_object_visible(
-            64,
-            0,
-            8,
-            1,
-            0,
-            ScrollDirection::Up,
-            0,
-            20
-        ));
-        assert!(!is_object_visible(
-            64,
-            20,
-            8,
-            1,
-            0,
-            ScrollDirection::Down,
-            0,
-            20
-        ));
+        assert!(!is_object_visible(64, 1, 8, 0, 0, ScrollDirection::Up, 0, 0));
+        assert!(is_object_visible(64, 16, 8, 0, 0, ScrollDirection::Up, 0, 0));
+        assert!(!is_object_visible(64, 200, 8, 1, 0, ScrollDirection::Up, 0, 1));
+        assert!(is_object_visible(64, 0, 8, 1, 0, ScrollDirection::Up, 0, 20));
+        assert!(!is_object_visible(64, 20, 8, 1, 0, ScrollDirection::Down, 0, 20));
     }
 }

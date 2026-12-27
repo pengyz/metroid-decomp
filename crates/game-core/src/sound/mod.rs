@@ -11,8 +11,8 @@
 //! 主循环四调用序=NoiseInit→MultiInit→TriInit→MusicLoop→**fallthrough ClearInitFlags
 //! 6 旗清**（$B3D6）⑤静音旗=SFXNoiseInitFlags 位0（`lsr/bcs` 分路）。
 
-pub(crate) mod state;
 pub mod sfx;
+pub(crate) mod state;
 
 /// 声域地址面（A 级内容锚 constants_ram.asm:761-769/982/1069-1127 逐址）。
 pub mod addrs {
@@ -110,10 +110,16 @@ pub fn scan_sound_flags(flags: u8) -> FlagScan {
         let carry = v & 0x80 != 0;
         v = v.wrapping_shl(1);
         if carry {
-            return FlagScan { bit_number: Some(bit), table_offset: i.wrapping_mul(2) };
+            return FlagScan {
+                bit_number: Some(bit),
+                table_offset: i.wrapping_mul(2),
+            };
         }
     }
-    FlagScan { bit_number: None, table_offset: 0 }
+    FlagScan {
+        bit_number: None,
+        table_offset: 0,
+    }
 }
 
 /// GetSoundRoutineData 块（5B：TablePtr 双字+DefaultRoutine 双字+ChannelType）。
@@ -130,8 +136,12 @@ pub struct SoundDataBlock {
 /// +块[4]→$065C ③8 位 MSB 扫描：命中⇒表[y]双字**覆盖** $E2/$E3 ④pha/pla 恢复 $064D。
 /// （block_win=块窗址——`stx $E4`（X=窗址 lo）/`$E5←$B2`（高字节恒量））。
 /// 返回=（解析 routine=$E2/$E3 终值, 命中表目 Y, 写事件集）。
-pub fn get_sound_routine_writes(block_win: u16, block: &SoundDataBlock, handler_table: &[u8], flags: u8)
-    -> (u16, Option<u8>, Vec<(u16, u8)>) {
+pub fn get_sound_routine_writes(
+    block_win: u16,
+    block: &SoundDataBlock,
+    handler_table: &[u8],
+    flags: u8,
+) -> (u16, Option<u8>, Vec<(u16, u8)>) {
     let mut ev = Vec::new();
     ev.push((0x064D, flags)); // sta CurrentSoundFlags（旗副本——F1 根）
     ev.push((0x00E4, block_win as u8)); // stx $E4（块窗址 lo）
@@ -157,8 +167,7 @@ pub fn get_sound_routine_writes(block_win: u16, block: &SoundDataBlock, handler_
 
 /// GetSoundRoutine 核（$B4BD 语义折叠——解析面）：同 `get_sound_routine_writes`，
 /// 不出写事件。返回 (SoundRoutinePtr, 命中表目 Y)。
-pub fn get_sound_routine(block: &SoundDataBlock, handler_table: &[u8], flags: u8)
-    -> (u16, Option<u8>) {
+pub fn get_sound_routine(block: &SoundDataBlock, handler_table: &[u8], flags: u8) -> (u16, Option<u8>) {
     let (ptr, y, _) = get_sound_routine_writes(0, block, handler_table, flags);
     (ptr, y)
 }
@@ -233,7 +242,11 @@ mod tests {
     /// 探针 f16 双写实证：4B 拷先落默认 B35C 再被表目 BC7A 覆盖）。
     #[test]
     fn routine_resolution_default_and_hit() {
-        let b = SoundDataBlock { table_ptr: 0x8000, default_routine: 0xB322, channel_type: 3 };
+        let b = SoundDataBlock {
+            table_ptr: 0x8000,
+            default_routine: 0xB322,
+            channel_type: 3,
+        };
         let tbl = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA];
         assert_eq!(get_sound_routine(&b, &tbl, 0x00), (0xB322, None));
         // 位7 命中→表目 y=0：0x2211
@@ -246,7 +259,11 @@ mod tests {
     /// $E4=块窗址 lo（r20 修））。
     #[test]
     fn get_sound_routine_write_face() {
-        let b = SoundDataBlock { table_ptr: 0xBC06, default_routine: 0xB35C, channel_type: 2 };
+        let b = SoundDataBlock {
+            table_ptr: 0xBC06,
+            default_routine: 0xB35C,
+            channel_type: 2,
+        };
         let tbl = [0x7A, 0xBC];
         let (ptr, hit, ev) = get_sound_routine_writes(0xB2A7, &b, &tbl, 0x10);
         assert!(ev.contains(&(0x064D, 0x10)), "sta CurrentSoundFlags 旗副本");
@@ -266,8 +283,17 @@ mod tests {
     fn find_music_init_index_write_sequence() {
         let (idx, ev) = find_music_init_index_writes(0x10, true);
         assert_eq!(idx, 0x0B); // 位4→3，Add8→0x0B（Intro——探针 f16 终值）
-        assert_eq!(ev, vec![(0x065E, 0xFF), (0x065E, 0x00), (0x065E, 0x01),
-                            (0x065E, 0x02), (0x065E, 0x03), (0x065E, 0x0B)]);
+        assert_eq!(
+            ev,
+            vec![
+                (0x065E, 0xFF),
+                (0x065E, 0x00),
+                (0x065E, 0x01),
+                (0x065E, 0x02),
+                (0x065E, 0x03),
+                (0x065E, 0x0B)
+            ]
+        );
         let (idx2, ev2) = find_music_init_index_writes(0x00, false);
         assert_eq!(idx2, 0xFF, "无旗⇒$FF 出（beq @RTS）");
         assert_eq!(ev2, vec![(0x065E, 0xFF)]);
@@ -285,8 +311,7 @@ mod tests {
 /// SFX 4B 记录取件（ROM `$B211..$B289` 窗内绝对址；`InitSFXData` 的 src 参数
 /// 就是 ROM 址，故这里以地址而非数组索引定位——地址即 asm 锚）。
 pub(crate) fn sfx4(addr: u16) -> &'static [u8; 4] {
-    game_data::assets::sfx_record4(addr)
-        .unwrap_or_else(|| panic!("SFX 记录址 ${addr:04X} 不在 $B20D..$B289 窗内"))
+    game_data::assets::sfx_record4(addr).unwrap_or_else(|| panic!("SFX 记录址 ${addr:04X} 不在 $B20D..$B289 窗内"))
 }
 
 /// `LoadSFXData@SQ1 ; $B368`（**asm 内容锚**）：`APURegisterPtr←$4000`、
@@ -337,7 +362,7 @@ pub fn samus_hit_sfx_init(rng1: u8, channel_type: u8, current_flags: u8) -> Hand
     let frames = (rng1 & 0x03).wrapping_add(1);
     // MultiSFXInit
     ram.push((0x0664, frames)); // SFXMultiLength
-    // LoadSFXData@SQ2：指针面+4B 间接写
+                                // LoadSFXData@SQ2：指针面+4B 间接写
     ram.push((0x00E0, 0x04)); // SQ2_VOL $4004
     ram.push((0x00E1, 0x40));
     ram.push((0x00E2, 0x25));
@@ -350,7 +375,7 @@ pub fn samus_hit_sfx_init(rng1: u8, channel_type: u8, current_flags: u8) -> Hand
     // 通道占用面
     ram.push((0x0653, 1)); // SQ1UsedBySFX
     ram.push((0x0654, 2)); // SQ2UsedBySFX
-    // 清表（MultiSFXInit 尾 6 地址）
+                           // 清表（MultiSFXInit 尾 6 地址）
     for a in [0x0689u16, 0x0671, 0x0675, 0x0679, 0x0669, 0x0607] {
         ram.push((a, 0));
     }
@@ -358,7 +383,13 @@ pub fn samus_hit_sfx_init(rng1: u8, channel_type: u8, current_flags: u8) -> Hand
     let sq2_lo = (rng1 >> 2) & 0x0F;
     apu.push((0x4006, sq2_lo));
     // 出口 A=末 A-setter（SQ2 随机写后 and #$0F 值——非清表 0！）
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: sq2_lo, x_out: channel_type, y_out: 4 }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: sq2_lo,
+        x_out: channel_type,
+        y_out: 4,
+    }
 }
 
 #[cfg(test)]
@@ -388,8 +419,7 @@ mod handler_tests {
 /// ②Z=1 ⇒ EndMultiSFX（$B5CD）：SQ1/SQ2_VOL←$10（静音）+SWEEP←$7F（APU 面）+
 /// ClearCurrentSoundFlagsAndContFlags（$064D←0+UpdateContFlags $0688+ct←0）；
 /// ③Z=0 ⇒ 续帧重载（LoadSFXData 双通道 4B+随机双写——同 Init 面）。
-pub fn samus_hit_sfx_cont(rng1: u8, channel_type: u8, frame: u8, length: u8)
-    -> HandlerOutcome {
+pub fn samus_hit_sfx_cont(rng1: u8, channel_type: u8, frame: u8, length: u8) -> HandlerOutcome {
     let mut ram = Vec::new();
     let mut apu = Vec::new();
     let ct = channel_type as u16;
@@ -398,16 +428,23 @@ pub fn samus_hit_sfx_cont(rng1: u8, channel_type: u8, frame: u8, length: u8)
     if frame2 == length {
         // 复位+EndMultiSFX 面
         ram.push((0x0665 + ct, 0));
-        apu.push((0x4000, 0x10)); apu.push((0x4004, 0x10)); // 静音
-        apu.push((0x4001, 0x7F)); apu.push((0x4005, 0x7F)); // SWEEP 禁
+        apu.push((0x4000, 0x10));
+        apu.push((0x4004, 0x10)); // 静音
+        apu.push((0x4001, 0x7F));
+        apu.push((0x4005, 0x7F)); // SWEEP 禁
         ram.push((0x064D, 0));
         ram.push((0x0688 + ct, 0));
         // EndMultiSFX 尾面（golden≠ROM 打回补）：音乐重开旗+SQ1/SQ2 通道释放
         ram.push((0x0607, 1)); // LoadMusicSQ1SQ2PeriodsFlag←1（音乐周期重写信号）
         ram.push((0x0653, 0)); // SQ1UsedBySFX 释放
         ram.push((0x0654, 0)); // SQ2UsedBySFX 释放
-        return HandlerOutcome { ram_events: ram, apu_events: apu,
-                                a_out: 0, x_out: channel_type, y_out: 0x22 }; // Y 透传（本路无 LoadSFXData）
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: channel_type,
+            y_out: 0x22,
+        }; // Y 透传（本路无 LoadSFXData）
     }
     // 续帧重载（指针面×2+APU 8B+随机双写）
     for base in [0x4000u16, 0x4004] {
@@ -423,8 +460,13 @@ pub fn samus_hit_sfx_cont(rng1: u8, channel_type: u8, frame: u8, length: u8)
         } else {
             let sq2 = (rng1 >> 2) & 0x0F;
             apu.push((0x4006, sq2));
-            return HandlerOutcome { ram_events: ram, apu_events: apu,
-                                    a_out: sq2, x_out: channel_type, y_out: 4 };
+            return HandlerOutcome {
+                ram_events: ram,
+                apu_events: apu,
+                a_out: sq2,
+                x_out: channel_type,
+                y_out: 4,
+            };
         }
     }
     unreachable!("结构不可达——base 循环第二轮必返");
@@ -447,9 +489,9 @@ mod cont_tests {
     #[test]
     fn cont_end_silences_and_clears() {
         let o = samus_hit_sfx_cont(0x55, 4, 3, 4);
-        assert!(o.ram_events.contains(&(0x0669, 0)));  // 复位
-        assert!(o.ram_events.contains(&(0x064D, 0)));  // CurrentSoundFlags 清
-        assert!(o.ram_events.contains(&(0x068C, 0)));  // $0688+4 cont 旗清
+        assert!(o.ram_events.contains(&(0x0669, 0))); // 复位
+        assert!(o.ram_events.contains(&(0x064D, 0))); // CurrentSoundFlags 清
+        assert!(o.ram_events.contains(&(0x068C, 0))); // $0688+4 cont 旗清
         assert!(o.apu_events.contains(&(0x4000, 0x10)));
         assert!(o.apu_events.contains(&(0x4005, 0x7F)));
         assert_eq!(o.a_out, 0);
@@ -487,12 +529,17 @@ pub fn beep_sfx_init(tri_cont_flags: u8, current_flags: u8, channel_type: u8) ->
     let mut apu = Vec::new();
     if tri_cont_flags & 0x80 != 0 {
         // SamusDie 占奏——静默退出（无写）
-        return HandlerOutcome { ram_events: ram, apu_events: apu,
-                                a_out: tri_cont_flags, x_out: channel_type, y_out: 0x79 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: tri_cont_flags,
+            x_out: channel_type,
+            y_out: 0x79,
+        };
     }
     let ct = channel_type as u16;
     ram.push((0x0660 + ct, 3)); // length←3 帧
-    // InitSFXData@Tri：指针面（TRI_LINEAR $4008）+4B APU
+                                // InitSFXData@Tri：指针面（TRI_LINEAR $4008）+4B APU
     ram.push((0x00E0, 0x08));
     ram.push((0x00E1, 0x40));
     ram.push((0x00E2, 0x79)); // SFXData@Beep=$B279
@@ -501,10 +548,15 @@ pub fn beep_sfx_init(tri_cont_flags: u8, current_flags: u8, channel_type: u8) ->
         apu.push((0x4008 + i, beep_sfx_data()[i as usize]));
     }
     ram.push((0x0688 + ct, current_flags)); // UpdateContFlags（and #$00 死操作照建）
-    ram.push((0x0652 + ct, channel_type));  // 占用面（`sta $0652,x` A=X=ct）
-    // 出口：InitSFXData 尾 txa/sta 后 A=ct
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: channel_type,
-                     x_out: channel_type, y_out: 0x79 }
+    ram.push((0x0652 + ct, channel_type)); // 占用面（`sta $0652,x` A=X=ct）
+                                           // 出口：InitSFXData 尾 txa/sta 后 A=ct
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: channel_type,
+        x_out: channel_type,
+        y_out: 0x79,
+    }
 }
 
 #[cfg(test)]
@@ -541,7 +593,6 @@ mod w1_tests {
 /// 宏面：NoteLengthsTbl@7/$00/$F0/$02/$05（NTSC 口径）；通道字=SongIntroSQ1/SQ2/Tri/Noise
 /// （BANK 别名面——实际表址随烘焙深证）。
 
-
 /// XYMusicInit 路径 W1 面（$BC8B 三连之一 SetVolumeAndDisableSweep $B9E4 + Cont 旗面）：
 /// $0648/$0649←$7F（禁扫）+$0628←duty（X）+$0629←duty（Y 同值——tax/tay 对称）+
 /// MusicContFlags($068D)←CurrentSoundFlags（InitializeMusic 首步）+曲头 13B 烘焙面注记。
@@ -553,11 +604,16 @@ pub fn xy_music_init_w1(duty: u8, current_flags: u8) -> HandlerOutcome {
     ram.push((0x0649, 0x7F)); // MusicSQ2Sweep
     ram.push((0x0628, duty)); // MusicSQ1DutyEnvelope←X
     ram.push((0x0629, duty)); // MusicSQ2DutyEnvelope←Y（tax/tay 同值）
-    // InitializeMusic 首步：MusicContFlags←CurrentSoundFlags
+                              // InitializeMusic 首步：MusicContFlags←CurrentSoundFlags
     ram.push((0x068D, current_flags));
     // 残面（InitializeMusic 曲头装载深径+UpdateAllMusicChannels 帧径）=W1 残件注记
-    HandlerOutcome { ram_events: ram, apu_events: Vec::new(), a_out: duty,
-                     x_out: duty, y_out: duty }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: Vec::new(),
+        a_out: duty,
+        x_out: duty,
+        y_out: duty,
+    }
 }
 
 #[cfg(test)]
@@ -574,7 +630,6 @@ mod w1_music_tests {
         assert!(o.ram_events.contains(&(0x0629, 0x34)));
         assert!(o.ram_events.contains(&(0x068D, 0x40)));
     }
-
 }
 
 // ---- task-44 W2 高频 handler 族六件（共核 InitSFXData 面+薄壳守卫形）----
@@ -588,10 +643,14 @@ mod w1_music_tests {
 /// 写面：length($0660+ct)+指针+cont($0688+ct)+used($0652+ct)+**清表尾**（$0607←0+
 /// frame($0665+ct)←0+Var0($0670+ct)/Var1($0674+ct)/Var2($0678+ct)←0——Var 块步距 4）。
 /// 出口：A=0（清表 lda #0 尾）/X=ct/Y=4（LoadSFXData 环 ldy #0 出口）。
-pub fn sfx_data_init(frames: u8, data: &[u8; 4], data_addr: u16, ct: u8, current_flags: u8)
-    -> HandlerOutcome {
+pub fn sfx_data_init(frames: u8, data: &[u8; 4], data_addr: u16, ct: u8, current_flags: u8) -> HandlerOutcome {
     let c = ct as u16;
-    let apu_base: u16 = match ct { 0 => 0x400C, 1 => 0x4000, 2 => 0x4004, _ => 0x4008 };
+    let apu_base: u16 = match ct {
+        0 => 0x400C,
+        1 => 0x4000,
+        2 => 0x4004,
+        _ => 0x4008,
+    };
     let mut ram = vec![
         (0x0660 + c, frames),
         (0x00E0, (apu_base & 0xFF) as u8),
@@ -600,22 +659,36 @@ pub fn sfx_data_init(frames: u8, data: &[u8; 4], data_addr: u16, ct: u8, current
         (0x00E3, (data_addr >> 8) as u8),
         (0x0688 + c, current_flags),
         (0x0652 + c, ct),
-        (0x0607, 0), (0x0665 + c, 0),
-        (0x0670 + c, 0), (0x0674 + c, 0), (0x0678 + c, 0),
+        (0x0607, 0),
+        (0x0665 + c, 0),
+        (0x0670 + c, 0),
+        (0x0674 + c, 0),
+        (0x0678 + c, 0),
     ];
     let mut apu = Vec::new();
     for i in 0..4u16 {
         apu.push((apu_base + i, data[i as usize]));
     }
     ram.sort_by_key(|a| a.0);
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: ct, y_out: 4 }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 0,
+        x_out: ct,
+        y_out: 4,
+    }
 }
 
 /// SamusWalkSFXInit（$B598）：守卫（NoiseCont 位 0x20|0x10|0x04 占奏⇒静默）+3 帧。
 pub fn samus_walk_sfx_init(noise_cont: u8, ct: u8, flags: u8) -> HandlerOutcome {
     if noise_cont & 0x34 != 0 {
-        return HandlerOutcome { ram_events: vec![], apu_events: vec![],
-                                a_out: noise_cont, x_out: 0x11, y_out: 0x22 }; // 守卫出口全透传
+        return HandlerOutcome {
+            ram_events: vec![],
+            apu_events: vec![],
+            a_out: noise_cont,
+            x_out: 0x11,
+            y_out: 0x22,
+        }; // 守卫出口全透传
     }
     sfx_data_init(3, sfx4(0xB21D), 0xB21D, ct, flags)
 }
@@ -683,7 +756,7 @@ mod w2_tests {
     #[test]
     fn sfx_data_init_common_face() {
         let o = sfx_data_init(3, sfx4(0xB21D), 0xB21D, 3, 0x40);
-        assert!(o.ram_events.contains(&(0x0663, 3)));   // length[3]
+        assert!(o.ram_events.contains(&(0x0663, 3))); // length[3]
         assert!(o.ram_events.contains(&(0x068B, 0x40))); // cont[3]
         assert!(o.apu_events.contains(&(0x4008, 0x16))); // Tri 基址（映射反转证）
         assert_eq!(o.y_out, 4); // LoadSFXData 环出口（ldy #0 后 iny×4）
@@ -694,20 +767,61 @@ mod w2_tests {
     fn w2_six_shapes() {
         // SamusWalk 守卫命中⇒静默
         assert!(samus_walk_sfx_init(0x20, 3, 0x40).ram_events.is_empty());
-        assert_eq!(samus_walk_sfx_init(0x00, 3, 0x40).ram_events.iter().find(|a| a.0 == 0x0663).unwrap().1, 3);
+        assert_eq!(
+            samus_walk_sfx_init(0x00, 3, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0663)
+                .unwrap()
+                .1,
+            3
+        );
         // 无守卫三件
-        assert_eq!(enemy_hit_sfx_init(0, 0x40).ram_events.iter().find(|a| a.0 == 0x0660).unwrap().1, 8);
-        assert_eq!(missile_pickup_sfx_init(1, 0x40).ram_events.iter().find(|a| a.0 == 0x0661).unwrap().1, 5);
-        assert_eq!(energy_pickup_sfx_init(1, 0x40).ram_events.iter().find(|a| a.0 == 0x0661).unwrap().1, 6);
+        assert_eq!(
+            enemy_hit_sfx_init(0, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0660)
+                .unwrap()
+                .1,
+            8
+        );
+        assert_eq!(
+            missile_pickup_sfx_init(1, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0661)
+                .unwrap()
+                .1,
+            5
+        );
+        assert_eq!(
+            energy_pickup_sfx_init(1, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0661)
+                .unwrap()
+                .1,
+            6
+        );
         // MissileLaunch 特例（NoiseVar0）
         assert!(missile_launch_sfx_init(3, 0x40).ram_events.contains(&(0x0670, 0x0A)));
         // BulletFire 短光束/守卫/变体分支（task-SFX-1：jmp 变体形——ice/long 返各自
         // init 事件面，长度 7（$B75E/$B72F 均 7 帧）；守卫=空事件；短光束=3 帧）
-        assert!(bullet_fire_sfx_init(0x80, 0, 0, 0x40).ram_events.iter().any(|a| *a == (0x0660, 7))); // long beam 变体（$B72F）
-        assert!(bullet_fire_sfx_init(0x01, 0, 0, 0x40).ram_events.iter().any(|a| *a == (0x0660, 7))); // ice 变体（$B75E）
+        assert!(bullet_fire_sfx_init(0x80, 0, 0, 0x40)
+            .ram_events
+            .iter()
+            .any(|a| *a == (0x0660, 7))); // long beam 变体（$B72F）
+        assert!(bullet_fire_sfx_init(0x01, 0, 0, 0x40)
+            .ram_events
+            .iter()
+            .any(|a| *a == (0x0660, 7))); // ice 变体（$B75E）
         let o = bullet_fire_sfx_init(0x00, 0xCC, 0, 0x40);
         assert!(o.ram_events.is_empty()); // SQ1Cont 守卫
-        assert!(bullet_fire_sfx_init(0x00, 0x00, 0, 0x40).ram_events.iter().any(|a| *a == (0x0660, 3)));
+        assert!(bullet_fire_sfx_init(0x00, 0x00, 0, 0x40)
+            .ram_events
+            .iter()
+            .any(|a| *a == (0x0660, 3)));
     }
 }
 
@@ -721,14 +835,17 @@ mod w2_tests {
 fn multi_sfx_init_face(frames: u8, sq2: &[u8; 4], ct: u8, flags: u8) -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
     let c = ct as u16;
     let mut ram = vec![(0x0664, frames)];
-    ram.push((0x00E0, 0x04)); ram.push((0x00E1, 0x40));
-    ram.push((0x00E2, 0x29)); ram.push((0x00E3, 0xB2)); // SQ2 数据址由调用方（此处固化调用面差异）——各 handler 传
+    ram.push((0x00E0, 0x04));
+    ram.push((0x00E1, 0x40));
+    ram.push((0x00E2, 0x29));
+    ram.push((0x00E3, 0xB2)); // SQ2 数据址由调用方（此处固化调用面差异）——各 handler 传
     let mut apu = Vec::new();
     for i in 0..4u16 {
         apu.push((0x4004 + i, sq2[i as usize]));
     }
     ram.push((0x0688 + c, flags));
-    ram.push((0x0653, 1)); ram.push((0x0654, 2));
+    ram.push((0x0653, 1));
+    ram.push((0x0654, 2));
     for a in [0x0689u16, 0x0671, 0x0675, 0x0679, 0x0669, 0x0607] {
         ram.push((a, 0));
     }
@@ -756,10 +873,8 @@ pub fn bomb_explode_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
 /// BossHitSFXInit（$B5EC）：双通道族（SQ1 装载+MultiSFXInit——A=SQ1 数据[3] 末字节）。
 pub fn boss_hit_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
     let o = sfx_data_init(0, sfx4(0xB22D), 0xB22D, ct, flags); // SQ1 装载面（无 length 写——LoadSFXData 非 InitSFXData）
-    // 修正形：LoadSFXData@SQ1=指针+4B（无 length/清表）——此处重写
-    let mut ram = vec![
-        (0x00E0, 0x00), (0x00E1, 0x40), (0x00E2, 0x2D), (0x00E3, 0xB2),
-    ];
+                                                               // 修正形：LoadSFXData@SQ1=指针+4B（无 length/清表）——此处重写
+    let mut ram = vec![(0x00E0, 0x00), (0x00E1, 0x40), (0x00E2, 0x2D), (0x00E3, 0xB2)];
     let mut apu = Vec::new();
     for i in 0..4u16 {
         apu.push((0x4000 + i, sfx4(0xB22D)[i as usize]));
@@ -769,14 +884,18 @@ pub fn boss_hit_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
     let (ram2, apu2) = multi_sfx_init_face(frames, sfx4(0xB229), ct, flags);
     ram.extend(ram2);
     apu.extend(apu2);
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: ct, y_out: 4 } // A=清表尾
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 0,
+        x_out: ct,
+        y_out: 4,
+    } // A=清表尾
 }
 
 /// IncorrectPasswordSFXInit（$B695）：双通道族（frames=$20 显式）。
 pub fn incorrect_password_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
-    let mut ram = vec![
-        (0x00E0, 0x00), (0x00E1, 0x40), (0x00E2, 0x31), (0x00E3, 0xB2),
-    ];
+    let mut ram = vec![(0x00E0, 0x00), (0x00E1, 0x40), (0x00E2, 0x31), (0x00E3, 0xB2)];
     let mut apu = Vec::new();
     for i in 0..4u16 {
         apu.push((0x4000 + i, sfx4(0xB231)[i as usize]));
@@ -786,15 +905,27 @@ pub fn incorrect_password_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
     apu.extend(apu2);
     // 注：SQ2 数据址各 handler 异（$B229/$B235）——multi 面 E2/E3 应随调用方；
     // 本件覆盖（末写胜）
-    ram.push((0x00E2, 0x35)); ram.push((0x00E3, 0xB2));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: ct, y_out: 4 } // A=清表尾
+    ram.push((0x00E2, 0x35));
+    ram.push((0x00E3, 0xB2));
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 0,
+        x_out: ct,
+        y_out: 4,
+    } // A=清表尾
 }
 
 /// SamusJumpSFXInit（$B703）：守卫（MusicContFlags==music_Escape(0x04)⇒静默）+0x0C 帧。
 pub fn samus_jump_sfx_init(music_cont: u8, ct: u8, flags: u8) -> HandlerOutcome {
     if music_cont == 0x04 {
-        return HandlerOutcome { ram_events: vec![], apu_events: vec![],
-                                a_out: music_cont, x_out: 0x11, y_out: 0x22 };
+        return HandlerOutcome {
+            ram_events: vec![],
+            apu_events: vec![],
+            a_out: music_cont,
+            x_out: 0x11,
+            y_out: 0x22,
+        };
     }
     sfx_data_init(0x0C, sfx4(0xB251), 0xB251, ct, flags)
 }
@@ -806,8 +937,24 @@ mod w3_tests {
     /// W3 六件：无守卫三件/特例（ScrewAttack data[2] 清索引）/双通道族/守卫一件。
     #[test]
     fn w3_six_shapes() {
-        assert_eq!(spit_flame_sfx_init(0, 0x40).ram_events.iter().find(|a| a.0 == 0x0660).unwrap().1, 0x14);
-        assert_eq!(bomb_explode_sfx_init(0, 0x40).ram_events.iter().find(|a| a.0 == 0x0660).unwrap().1, 0x30);
+        assert_eq!(
+            spit_flame_sfx_init(0, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0660)
+                .unwrap()
+                .1,
+            0x14
+        );
+        assert_eq!(
+            bomb_explode_sfx_init(0, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0660)
+                .unwrap()
+                .1,
+            0x30
+        );
         // ScrewAttack 特例：data[2] 清索引+末 setter
         let o = screw_attack_sfx_init(0, 0x40);
         assert!(o.ram_events.contains(&(0x0670, 0x00)));
@@ -820,9 +967,17 @@ mod w3_tests {
         let o = incorrect_password_sfx_init(4, 0x40);
         assert!(o.ram_events.contains(&(0x0664, 0x20)));
         assert_eq!(o.a_out, 0); // 清表尾 A
-        // SamusJump 守卫（Escape 占奏⇒静默）
+                                // SamusJump 守卫（Escape 占奏⇒静默）
         assert!(samus_jump_sfx_init(0x04, 0, 0x40).ram_events.is_empty());
-        assert_eq!(samus_jump_sfx_init(0x00, 0, 0x40).ram_events.iter().find(|a| a.0 == 0x0660).unwrap().1, 0x0C);
+        assert_eq!(
+            samus_jump_sfx_init(0x00, 0, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0660)
+                .unwrap()
+                .1,
+            0x0C
+        );
     }
 }
 
@@ -890,7 +1045,9 @@ mod w1_residual_tests {
     #[test]
     fn initialize_music_deep_face() {
         // 曲头 13B 形（5B 宏 + 4 通道字）：手写 fixture，非 ROM 表行（表行见 assets::song_headers）。
-        let header: [u8; 13] = [0x07, 0x00, 0xF0, 0x02, 0x05, 0x00, 0x01, 0x00, 0x03, 0x00, 0x05, 0x00, 0x07];
+        let header: [u8; 13] = [
+            0x07, 0x00, 0xF0, 0x02, 0x05, 0x00, 0x01, 0x00, 0x03, 0x00, 0x05, 0x00, 0x07,
+        ];
         let ram = initialize_music(0x40, &header);
         assert!(ram.contains(&(0x068D, 0x40)));
         assert!(ram.contains(&(0x062B, 0x07))); // 头首字节
@@ -938,33 +1095,57 @@ pub enum MusicInstrKind {
 /// delay←delay-1（≠0⇒无步进）；指令字节三分派+重复机。
 /// 通道基址块：InstrDelay $0640+c/InstrID $0638+c/RepeatCounter $0644+c?/RepeatID $0648+c?
 /// （块址随证——先以形参传）。
-pub fn music_channel_vm_step(instr: u8, delay: u8, instr_id: u8, repeat_counter: u8,
-                             repeat_id: u8, base_addr: u16) -> MusicVmStep {
+pub fn music_channel_vm_step(
+    instr: u8,
+    delay: u8,
+    instr_id: u8,
+    repeat_counter: u8,
+    repeat_id: u8,
+    base_addr: u16,
+) -> MusicVmStep {
     let mut events = Vec::new();
     let mut id = instr_id;
     if delay != 0 {
-        return MusicVmStep { events, kind: MusicInstrKind::Note }; // 未到期——无步进（kind 无关）
+        return MusicVmStep {
+            events,
+            kind: MusicInstrKind::Note,
+        }; // 未到期——无步进（kind 无关）
     }
     // LoadNextMusicChannelInstr：Y=InstrID; inc; 读指令
     id = id.wrapping_add(1);
     events.push((base_addr + 0x38, id)); // InstrID 写（$0638+c 形）
     if instr == 0x00 {
-        return MusicVmStep { events, kind: MusicInstrKind::SongEnd };
+        return MusicVmStep {
+            events,
+            kind: MusicInstrKind::SongEnd,
+        };
     }
     if instr == 0xFF {
         if repeat_counter == 0 {
-            return MusicVmStep { events, kind: MusicInstrKind::SongRepeat };
+            return MusicVmStep {
+                events,
+                kind: MusicInstrKind::SongRepeat,
+            };
         }
         events.push((base_addr + 0x44, repeat_counter.wrapping_sub(1))); // RepeatCounter
-        events.push((base_addr + 0x38, repeat_id));                       // InstrID←RepeatID
-        return MusicVmStep { events, kind: MusicInstrKind::SongRepeat };
+        events.push((base_addr + 0x38, repeat_id)); // InstrID←RepeatID
+        return MusicVmStep {
+            events,
+            kind: MusicInstrKind::SongRepeat,
+        };
     }
     if instr & 0xC0 == 0xC0 {
         events.push((base_addr + 0x44, (instr & 0x3F).wrapping_sub(1)));
         events.push((base_addr + 0x48, instr_id)); // RepeatID←（inc 前的 InstrID）
-        return MusicVmStep { events, kind: MusicInstrKind::SongRepeatSetup };
+        return MusicVmStep {
+            events,
+            kind: MusicInstrKind::SongRepeatSetup,
+        };
     }
-    MusicVmStep { events, kind: MusicInstrKind::Note }
+    MusicVmStep {
+        events,
+        kind: MusicInstrKind::Note,
+    }
 }
 
 #[cfg(test)]
@@ -986,11 +1167,11 @@ mod music_vm_tests {
         assert_eq!(s.kind, MusicInstrKind::SongRepeat);
         assert!(s.events.contains(&(0x0644, 2)));
         assert!(s.events.contains(&(0x0638, 2))); // InstrID←RepeatID
-        // 重复设置（低 6 位-1）
+                                                  // 重复设置（低 6 位-1）
         let s = music_channel_vm_step(0xC5, 0, 5, 0, 0, 0x0600);
         assert_eq!(s.kind, MusicInstrKind::SongRepeatSetup);
         assert!(s.events.contains(&(0x0644, 4))); // (5-1)
-        // 音符载
+                                                  // 音符载
         let s = music_channel_vm_step(0x30, 0, 5, 0, 0, 0x0600);
         assert_eq!(s.kind, MusicInstrKind::Note);
     }
@@ -1017,11 +1198,19 @@ pub fn note_load_step(instr: u8, instr_id: u8, base_addr: u16, len_off: u8) -> N
         let _len_idx = (instr & 0x0F).wrapping_add(len_off);
         // InstrLength 写（块址 $0648+c 形——随证；此处按 base+0x48 形参化）
         events.push((base_addr + 0x48, 0)); // 长度值=NoteLengthsTbl[len_idx]（表烘焙面）
-        // 取下字节（InstrID 前进）
+                                            // 取下字节（InstrID 前进）
         events.push((base_addr + 0x38, instr_id.wrapping_add(1)));
-        return NoteLoadStep { events, length_byte: Some(instr & 0x0F), note_byte: 0 };
+        return NoteLoadStep {
+            events,
+            length_byte: Some(instr & 0x0F),
+            note_byte: 0,
+        };
     }
-    NoteLoadStep { events, length_byte: None, note_byte: instr }
+    NoteLoadStep {
+        events,
+        length_byte: None,
+        note_byte: instr,
+    }
 }
 
 /// 四通道环编排（$BAB0-$BAC1+$BAA5 入口形）：通道 0-3 步进（ThisSoundChannel +4 形：
@@ -1066,16 +1255,26 @@ mod w1_final_tests {
 
 /// LoadMusicSQ1SQ2Periods（$BA08）语义折叠：flag($0607)==0⇒退出；否则 flag←0+
 /// **音乐寄存器恢复**（SFX 落后面——6 APU 写：SQ1_SWEEP/LO/HI+SQ2_SWEEP/LO/HI）。
-pub fn load_music_sq1_sq2_periods(flag: u8, sq1_sweep: u8, sq1_lo: u8, sq1_hi: u8,
-                                  sq2_sweep: u8, sq2_lo: u8, sq2_hi: u8)
-    -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
+pub fn load_music_sq1_sq2_periods(
+    flag: u8,
+    sq1_sweep: u8,
+    sq1_lo: u8,
+    sq1_hi: u8,
+    sq2_sweep: u8,
+    sq2_lo: u8,
+    sq2_hi: u8,
+) -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
     if flag == 0 {
         return (Vec::new(), Vec::new());
     }
     let ram = vec![(0x0607, 0)];
     let apu = vec![
-        (0x4001, sq1_sweep), (0x4002, sq1_lo), (0x4003, sq1_hi),
-        (0x4005, sq2_sweep), (0x4006, sq2_lo), (0x4007, sq2_hi),
+        (0x4001, sq1_sweep),
+        (0x4002, sq1_lo),
+        (0x4003, sq1_hi),
+        (0x4005, sq2_sweep),
+        (0x4006, sq2_lo),
+        (0x4007, sq2_hi),
     ];
     (ram, apu)
 }
@@ -1096,9 +1295,15 @@ pub enum VolEnvByte {
 /// ⇒noVolume 跳过 ④包络表指针（(idx-1)*2→VolumeEnvelopePtrTable→zp $EC/ED）⑤字节三分派
 /// ⑥VolumeIndex 递增 ⑦**占用门**（SQ1UsedBySFX,x≠0⇒不写）⑧SQ_VOL APU 写。
 /// 返回 (RAM 事件, APU 事件, 分派)。
-pub fn update_volume_envelope(x: u8, env_idx: u8, volume_data: u8, duty: u8,
-                              volume_index: u8, used: u8, env_bytes: &[u8])
-    -> (Vec<(u16, u8)>, Vec<(u16, u8)>, Option<VolEnvByte>) {
+pub fn update_volume_envelope(
+    x: u8,
+    env_idx: u8,
+    volume_data: u8,
+    duty: u8,
+    volume_index: u8,
+    used: u8,
+    env_bytes: &[u8],
+) -> (Vec<(u16, u8)>, Vec<(u16, u8)>, Option<VolEnvByte>) {
     let mut ram = Vec::new();
     let mut apu = Vec::new();
     if env_idx == 0 {
@@ -1106,17 +1311,18 @@ pub fn update_volume_envelope(x: u8, env_idx: u8, volume_data: u8, duty: u8,
     }
     let base = x as u16;
     ram.push((0x00EB, env_idx)); // VolumeEnvelopeIndex
-    // 周期恢复面（内调——flag 面由调用方供）
+                                 // 周期恢复面（内调——flag 面由调用方供）
     if volume_data == 0x10 {
         return (ram, apu, None); // noVolume 路
     }
     let ptr_i = (env_idx.wrapping_sub(1) as usize).wrapping_mul(2);
     let lo = env_bytes.get(ptr_i).copied().unwrap_or(0);
     let hi = env_bytes.get(ptr_i + 1).copied().unwrap_or(0);
-    ram.push((0x00EC, lo)); ram.push((0x00ED, hi)); // VolumeEnvelopePtr
-    // 真实取数：`ldy MusicSQ1VolumeIndex,x / lda (VolumeEnvelopePtr),y`
-    // （sound_engine.asm:1676-1680）——`env_idx-1` 选表，`volume_index` 选步。
-    // 旧实现取 `env_bytes` 末字节当音量（占位），会让 $4000 的 duty/音量组合失真。
+    ram.push((0x00EC, lo));
+    ram.push((0x00ED, hi)); // VolumeEnvelopePtr
+                            // 真实取数：`ldy MusicSQ1VolumeIndex,x / lda (VolumeEnvelopePtr),y`
+                            // （sound_engine.asm:1676-1680）——`env_idx-1` 选表，`volume_index` 选步。
+                            // 旧实现取 `env_bytes` 末字节当音量（占位），会让 $4000 的 duty/音量组合失真。
     let _ = env_bytes; // 参数保留：包络体单源在 game_data（assets::volume_envelope）
     let env = game_data::assets::volume_envelope(env_idx.wrapping_sub(1) as usize);
     let vol_byte = env.get(volume_index as usize).copied().unwrap_or(0);
@@ -1197,10 +1403,13 @@ mod w1_tail_tests {
 /// W4 数据表 7×4B（0x3xxx hexdump 实证）。
 
 /// Tri 周期面共形（$0610-$0613 块）：PeriodLow/High+ChangeLow/High（滑音 delta）。
-fn tri_period_face(period_lo: u8, period_hi: u8, change_lo: u8, change_hi: u8)
-    -> Vec<(u16, u8)> {
-    vec![(0x0610, period_lo), (0x0611, period_hi),
-         (0x0612, change_lo), (0x0613, change_hi)]
+fn tri_period_face(period_lo: u8, period_hi: u8, change_lo: u8, change_hi: u8) -> Vec<(u16, u8)> {
+    vec![
+        (0x0610, period_lo),
+        (0x0611, period_hi),
+        (0x0612, change_lo),
+        (0x0613, change_hi),
+    ]
 }
 
 /// DoorOpenCloseSFXInit（$B7AC）：周期面（data[2]/data[3]&7）+滑音 $000F+0x1F 帧。
@@ -1221,7 +1430,7 @@ pub fn big_enemy_hit_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
 pub fn samus_to_ball_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
     let mut o = sfx_data_init(8, sfx4(0xB26D), 0xB26D, ct, flags);
     o.ram_events.push((0x0616, 5)); // SFXTriPeriodDivisor
-    // 注：SamusToBall **无滑音面写**（asm 只设 Period 两项——golden≠core 打回正）
+                                    // 注：SamusToBall **无滑音面写**（asm 只设 Period 两项——golden≠core 打回正）
     o.ram_events.push((0x0610, 0xDD));
     o.ram_events.push((0x0611, 0x3B & 7));
     o.a_out = 0x3B & 7; // 末 setter=PeriodHigh（and #$07 后）
@@ -1274,7 +1483,15 @@ mod w4_tests {
         let o = samus_to_ball_sfx_init(2, 0x40);
         assert!(o.ram_events.contains(&(0x0616, 5)));
         assert_eq!(o.a_out, 0x3B & 7);
-        assert_eq!(bomb_launch_sfx_init(0, 0x40).ram_events.iter().find(|a| a.0 == 0x0660).unwrap().1, 4);
+        assert_eq!(
+            bomb_launch_sfx_init(0, 0x40)
+                .ram_events
+                .iter()
+                .find(|a| a.0 == 0x0660)
+                .unwrap()
+                .1,
+            4
+        );
         let o = metroid_hit_sfx_init(0x55, 2, 0x40);
         assert!(o.apu_events.contains(&(0x400A, 0x55 | 0x6C))); // 复核 F1：TRI_LO=$400A
         assert!(o.apu_events.contains(&(0x400B, 0x55 & 1 | 0xF8))); // 复核 F1：TRI_HI=$400B
@@ -1297,8 +1514,10 @@ mod w4_tests {
 pub fn music_nn_init(sq1_duty: u8, sq2_duty: u8) -> (Vec<(u16, u8)>, u8, u8, u8) {
     let mut ram = Vec::new();
     // SetVolumeAndDisableSweep（$B9E4）
-    ram.push((0x0648, 0x7F)); ram.push((0x0649, 0x7F));
-    ram.push((0x0628, sq1_duty)); ram.push((0x0629, sq2_duty));
+    ram.push((0x0648, 0x7F));
+    ram.push((0x0649, 0x7F));
+    ram.push((0x0628, sq1_duty));
+    ram.push((0x0629, sq2_duty));
     // InitializeMusic 首步+帧径入口（W1 件——曲头装载由调用方 header 参数化；
     // 此处 MusicContFlags 面+帧入口）
     // 注：完整 InitializeMusic（13B 头载+双初始化）由 initialize_music 组合；
@@ -1328,7 +1547,11 @@ mod music_family_tests {
         // 曲头烘焙（12×13B+偏移表 12B）
         assert_eq!(game_data::assets::song_headers().len(), 156);
         assert_eq!(game_data::assets::song_header_offsets().len(), 12);
-        assert_eq!(&game_data::assets::song_headers()[0..5], &[0x0B, 0xFF, 0xF0, 0x01, 0x01], "首行=Ridley 执行 bank4 $BD31+#0x41（#273）");
+        assert_eq!(
+            &game_data::assets::song_headers()[0..5],
+            &[0x0B, 0xFF, 0xF0, 0x01, 0x01],
+            "首行=Ridley 执行 bank4 $BD31+#0x41（#273）"
+        );
     }
 
     /// #530：曲头行号必须是曲号（`idx`），不是 `$BBFA` 表内的 blob 字节偏移。
@@ -1365,8 +1588,9 @@ mod music_family_tests {
 pub fn initialize_sound_addresses() -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
     let mut ram = Vec::new();
     // ① 音乐/SFX 地址清
-    for a in [0x0653u16, 0x0654, 0x0655, 0x0607,
-              0x0688, 0x0689, 0x068A, 0x068B, 0x068C, 0x068D] {
+    for a in [
+        0x0653u16, 0x0654, 0x0655, 0x0607, 0x0688, 0x0689, 0x068A, 0x068B, 0x068C, 0x068D,
+    ] {
         ram.push((a, 0));
     }
     // ③ 特殊地址清
@@ -1375,8 +1599,11 @@ pub fn initialize_sound_addresses() -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
     }
     // ② 声道寄存器清（APU 面）
     let apu = vec![
-        (0x4000, 0x10), (0x4004, 0x10), (0x400C, 0x10),
-        (0x4008, 0x00), (0x4011, 0x00),
+        (0x4000, 0x10),
+        (0x4004, 0x10),
+        (0x400C, 0x10),
+        (0x4008, 0x00),
+        (0x4011, 0x00),
     ];
     (ram, apu)
 }
@@ -1501,16 +1728,14 @@ pub fn end_multi_sfx(ct: u8, music_flag: u8) -> (Vec<(u16, u8)>, Vec<(u16, u8)>)
 
 /// `IncreaseSFXTriPeriod ; $B978`：16bit `Period + Change`（adc 链）。
 /// 返回（新 Low, 新 High, RAM 事件）。
-pub fn increase_sfx_tri_period(plo: u8, phi: u8, clo: u8, chi: u8)
-    -> (u8, u8, Vec<(u16, u8)>) {
+pub fn increase_sfx_tri_period(plo: u8, phi: u8, clo: u8, chi: u8) -> (u8, u8, Vec<(u16, u8)>) {
     let lo = plo.wrapping_add(clo);
     let hi = phi.wrapping_add(chi).wrapping_add(if lo < plo { 1 } else { 0 });
     (lo, hi, vec![(0x0610, lo), (0x0611, hi)])
 }
 
 /// `DecreaseSFXTriPeriod ; $B98C`：16bit `Period - Change`（sbc 链）。
-pub fn decrease_sfx_tri_period(plo: u8, phi: u8, clo: u8, chi: u8)
-    -> (u8, u8, Vec<(u16, u8)>) {
+pub fn decrease_sfx_tri_period(plo: u8, phi: u8, clo: u8, chi: u8) -> (u8, u8, Vec<(u16, u8)>) {
     let lo = plo.wrapping_sub(clo);
     let hi = phi.wrapping_sub(chi).wrapping_sub(if plo < clo { 1 } else { 0 });
     (lo, hi, vec![(0x0610, lo), (0x0611, hi)])
@@ -1566,8 +1791,7 @@ pub fn write_sq1_sq2_period_low(var1: u8, var2: u8) -> Vec<(u16, u8)> {
 
 /// `LoadSFXData@Common ; $B376` 事件面：指针面（APURegisterPtr/SFXDataPtr zp 4 写）+
 /// 4 字节间接 APU 写（`base` 寄存器基址、`addr` ROM 数据址——窗内寻址）。
-pub(crate) fn load_sfx_data_events(base: u16, addr: u16)
-    -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
+pub(crate) fn load_sfx_data_events(base: u16, addr: u16) -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
     let rec = sfx4(addr);
     let mut ram = vec![
         (0x00E0, (base & 0xFF) as u8),
@@ -1589,22 +1813,34 @@ fn region_tbl(addr: u16, len: usize) -> &'static [u8] {
 }
 
 /// `SpitFlamesTbl ; $B4FB`（20B 包络——SpitFlameSFXCont 用）。
-fn spit_flames_tbl() -> &'static [u8] { region_tbl(0xB4FB, 20) }
+fn spit_flames_tbl() -> &'static [u8] {
+    region_tbl(0xB4FB, 20)
+}
 
 /// `BossHitSFXDataTbl ; $B63C`（36B——BossHitSFXCont VOL 面）。
-fn boss_hit_sfx_data_tbl() -> &'static [u8] { region_tbl(0xB63C, 36) }
+fn boss_hit_sfx_data_tbl() -> &'static [u8] {
+    region_tbl(0xB63C, 36)
+}
 
 /// `MissilePickupSFXTbl ; $B6A9`（7B，末 `$00` 终止）。
-fn missile_pickup_sfx_tbl() -> &'static [u8] { region_tbl(0xB6A9, 7) }
+fn missile_pickup_sfx_tbl() -> &'static [u8] {
+    region_tbl(0xB6A9, 7)
+}
 
 /// `@IceBeamTbl ; $B778`（2B：`$93/$81`）。
-fn ice_beam_tbl() -> &'static [u8] { region_tbl(0xB778, 2) }
+fn ice_beam_tbl() -> &'static [u8] {
+    region_tbl(0xB778, 2)
+}
 
 /// `WaveBeamSFXPeriodLowTbl ; $B7A7`（2B：`$58/$6F`）。
-fn wave_beam_period_low_tbl() -> &'static [u8] { region_tbl(0xB7A7, 2) }
+fn wave_beam_period_low_tbl() -> &'static [u8] {
+    region_tbl(0xB7A7, 2)
+}
 
 /// `WaveBeamSFXVolumeTbl ; $B7A9`（3B：`$93/$91/$00`）。
-fn wave_beam_volume_tbl() -> &'static [u8] { region_tbl(0xB7A9, 3) }
+fn wave_beam_volume_tbl() -> &'static [u8] {
+    region_tbl(0xB7A9, 3)
+}
 
 // ---- task-SFX-1：SQ1 init 变体件（表内目+B716 内部分支目标）----
 // asm 锚：`HasLongBeamSFXInit ; $B72F`（7 帧 LongRangeShot）/`MetalSFXInit ; $B735`
@@ -1645,14 +1881,18 @@ pub fn wave_beam_sfx_init(ct: u8, flags: u8) -> HandlerOutcome {
 /// ①`HasBeamSFX lsr bcs`⇒HasIceBeamSFXInit（jmp）②SQ1Cont 守卫
 /// `& (MissilePickup|EnergyPickup|OutOfPipe|EnemyHit)`=0xCC⇒静默退出
 /// ③`HasBeamSFX asl bcs`⇒HasLongBeamSFXInit（jmp）④短光束 3 帧。
-pub fn bullet_fire_sfx_init(has_beam: u8, sq1_cont: u8, ct: u8, flags: u8)
-    -> HandlerOutcome {
+pub fn bullet_fire_sfx_init(has_beam: u8, sq1_cont: u8, ct: u8, flags: u8) -> HandlerOutcome {
     if has_beam & 0x01 != 0 {
         return has_ice_beam_sfx_init(ct, flags); // `lsr/bcs HasIceBeamSFXInit`
     }
     if sq1_cont & 0xCC != 0 {
-        return HandlerOutcome { ram_events: vec![], apu_events: vec![],
-                                a_out: sq1_cont, x_out: 0x11, y_out: 0x22 }; // 守卫出口全透传
+        return HandlerOutcome {
+            ram_events: vec![],
+            apu_events: vec![],
+            a_out: sq1_cont,
+            x_out: 0x11,
+            y_out: 0x22,
+        }; // 守卫出口全透传
     }
     if has_beam & 0x80 != 0 {
         return has_long_beam_sfx_init(ct, flags); // `asl/bcs HasLongBeamSFXInit`
@@ -1682,18 +1922,29 @@ pub fn spit_flame_sfx_cont(var0: u8, frame: u8, length: u8) -> HandlerOutcome {
         let (r, a) = end_noise_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let env = spit_flames_tbl()[var0 as usize];
     apu.push((0x400C, env));
     ram.push((0x0670, var0.wrapping_add(1)));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: env, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: env,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `ScrewAttackSFXCont ; $B539`：`Var2<2` 阶段（每 5 帧 `Var2+1`，终帧才走）；
 /// 之后每帧 `IncrementNoisePeriod`；终帧 `Var0-=3 / Var1+1 / ==0x0F⇒EndNoiseSFX`。
-pub fn screw_attack_sfx_cont(var0: u8, var1: u8, var2: u8, frame: u8, length: u8)
-    -> HandlerOutcome {
+pub fn screw_attack_sfx_cont(var0: u8, var1: u8, var2: u8, frame: u8, length: u8) -> HandlerOutcome {
     let ct = 0u8;
     let va = 0x0670u16;
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
@@ -1704,13 +1955,25 @@ pub fn screw_attack_sfx_cont(var0: u8, var1: u8, var2: u8, frame: u8, length: u8
             ram.push((0x0678, var2 + 1));
         }
         let a = if ended { 0 } else { 1 };
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: a, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: a,
+            x_out: ct,
+            y_out: length,
+        };
     }
     if !ended {
         let (r, a) = increment_noise_period(va, var0);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 1,
+            x_out: ct,
+            y_out: length,
+        };
     }
     // 终帧收尾
     let nv = var0.wrapping_sub(3);
@@ -1722,7 +1985,13 @@ pub fn screw_attack_sfx_cont(var0: u8, var1: u8, var2: u8, frame: u8, length: u8
         ram.extend(r);
         apu.extend(a);
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nv1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nv1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `MissileLaunchSFXCont ; $B57B`：未终⇒`IncrementNoisePeriod`；终⇒EndNoiseSFX。
@@ -1734,12 +2003,24 @@ pub fn missile_launch_sfx_cont(var0: u8, frame: u8, length: u8) -> HandlerOutcom
         let (r, a) = end_noise_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let (r, a) = increment_noise_period(0x0670, var0);
     ram.extend(r);
     apu.extend(a);
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `NoiseSFXCont ; $B58A`：等结束⇒EndNoiseSFX（MissileLaunch/SpitFlame 守卫目）。
@@ -1751,9 +2032,21 @@ pub fn noise_sfx_cont(frame: u8, length: u8) -> HandlerOutcome {
         let (r, a) = end_noise_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `BossHitSFXCont ; $B5F6`：**不调 IncrementSFXFrame**（帧计数不参与）。
@@ -1772,7 +2065,13 @@ pub fn boss_hit_sfx_cont(rng1: u8, var0: u8, var1: u8, var2: u8, music_flag: u8)
         let (r, a) = end_multi_sfx(ct, music_flag);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let (nv1, nv2, a_out);
     if nv0 >= 6 {
@@ -1788,7 +2087,13 @@ pub fn boss_hit_sfx_cont(rng1: u8, var0: u8, var1: u8, var2: u8, music_flag: u8)
     ram.push((0x0675, nv1));
     ram.push((0x0679, nv2));
     apu.extend(write_sq1_sq2_period_low(nv1, nv2));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out, x_out: ct, y_out: 0 }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out,
+        x_out: ct,
+        y_out: 0,
+    }
 }
 
 /// `IncorrectPasswordSFXCont ; $B6A1`：等结束⇒EndMultiSFX。
@@ -1800,9 +2105,21 @@ pub fn incorrect_password_sfx_cont(frame: u8, length: u8, music_flag: u8) -> Han
         let (r, a) = end_multi_sfx(ct, music_flag);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `MissilePickupSFXCont ; $B6B0`：未终⇒RTS；终：`tbl[Var0]==0⇒EndSQ1SFX`；
@@ -1817,14 +2134,32 @@ pub fn missile_pickup_sfx_cont(var0: u8, frame: u8, length: u8, music_flag: u8) 
             let (r, a) = end_sq1_sfx(ct, music_flag);
             ram.extend(r);
             apu.extend(a);
-            return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+            return HandlerOutcome {
+                ram_events: ram,
+                apu_events: apu,
+                a_out: 0,
+                x_out: 0,
+                y_out: 0,
+            };
         }
         apu.push((0x4002, v));
         apu.push((0x4003, 0x28)); // $B241 data[3]（SQ1_HI 定高）
         ram.push((0x0671, var0.wrapping_add(1)));
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: v, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: v,
+            x_out: ct,
+            y_out: length,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `EnergyPickupSFXCont ; $B6D3`：未终⇒RTS；终：`Var0+1==3⇒EndSQ1SFX`；
@@ -1840,14 +2175,32 @@ pub fn energy_pickup_sfx_cont(var0: u8, frame: u8, length: u8, music_flag: u8) -
             let (r, a) = end_sq1_sfx(ct, music_flag);
             ram.extend(r);
             apu.extend(a);
-            return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+            return HandlerOutcome {
+                ram_events: ram,
+                apu_events: apu,
+                a_out: 0,
+                x_out: 0,
+                y_out: 0,
+            };
         }
         let (pr, pa) = load_sfx_data_events(0x4000, 0xB23D);
         ram.extend(pr);
         apu.extend(pa);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nv0, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: nv0,
+            x_out: ct,
+            y_out: length,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `SQ1SFXCont ; $B6ED`：等结束⇒EndSQ1SFX（SQ1 init 表 4/5/6 目）。
@@ -1859,9 +2212,21 @@ pub fn sq1_sfx_cont(frame: u8, length: u8, music_flag: u8) -> HandlerOutcome {
         let (r, a) = end_sq1_sfx(ct, music_flag);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `HasIceBeamSFXCont ; $B765`：终⇒EndSQ1SFX；否则
@@ -1874,17 +2239,28 @@ pub fn has_ice_beam_sfx_cont(var0: u8, frame: u8, length: u8, music_flag: u8) ->
         let (r, a) = end_sq1_sfx(ct, music_flag);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let v = ice_beam_tbl()[(var0 & 1) as usize];
     apu.push((0x4002, v));
     ram.push((0x0671, var0.wrapping_add(1)));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: v, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: v,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `BulletFireSFXCont ; $B74F`：ice 位⇒HasIceBeamSFXCont（jmp）；否则等结束⇒EndSQ1SFX。
-pub fn bullet_fire_sfx_cont(has_beam: u8, var0: u8, frame: u8, length: u8, music_flag: u8)
-    -> HandlerOutcome {
+pub fn bullet_fire_sfx_cont(has_beam: u8, var0: u8, frame: u8, length: u8, music_flag: u8) -> HandlerOutcome {
     if has_beam & 0x01 != 0 {
         return has_ice_beam_sfx_cont(var0, frame, length, music_flag);
     }
@@ -1905,20 +2281,37 @@ pub fn wave_beam_sfx_cont(var0: u8, var1: u8, frame: u8, length: u8, music_flag:
             let (r, a) = end_sq1_sfx(ct, music_flag);
             ram.extend(r);
             apu.extend(a);
-            return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+            return HandlerOutcome {
+                ram_events: ram,
+                apu_events: apu,
+                a_out: 0,
+                x_out: 0,
+                y_out: 0,
+            };
         }
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: vol, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: vol,
+            x_out: ct,
+            y_out: length,
+        };
     }
     let v = wave_beam_period_low_tbl()[(var0 & 1) as usize];
     apu.push((0x4002, v));
     ram.push((0x0671, var0.wrapping_add(1)));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: v, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: v,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `DoorOpenCloseSFXCont ; $B7CB`：终⇒EndTriSFX；
 /// 否则 `DecreaseSFXTriPeriod→WriteSFXTriPeriod`。
-pub fn door_open_close_sfx_cont(plo: u8, phi: u8, clo: u8, chi: u8, frame: u8, length: u8)
-    -> HandlerOutcome {
+pub fn door_open_close_sfx_cont(plo: u8, phi: u8, clo: u8, chi: u8, frame: u8, length: u8) -> HandlerOutcome {
     let ct = 3u8; // Tri（GetSoundRoutineData @SFXTriCont .byte $03）
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
     let mut apu: Vec<(u16, u8)> = Vec::new();
@@ -1926,12 +2319,24 @@ pub fn door_open_close_sfx_cont(plo: u8, phi: u8, clo: u8, chi: u8, frame: u8, l
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let (nplo, nphi, ev) = decrease_sfx_tri_period(plo, phi, clo, chi);
     ram.extend(ev);
     apu.extend(write_sfx_tri_period(nplo, nphi));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nphi,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `BeepSFXCont ; $B7E7`：等结束⇒EndTriSFX。
@@ -1943,15 +2348,26 @@ pub fn beep_sfx_cont(frame: u8, length: u8) -> HandlerOutcome {
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `BigEnemyHitSFXCont ; $B80E`：终⇒EndTriSFX；否则 `IncreaseSFXTriPeriod` 后
 /// `TRI_LO←(PeriodLow&0xC3)|(rng&0x3C) / TRI_HI($400B)←PeriodHigh|0x40`（噪声抖动面）。
-pub fn big_enemy_hit_sfx_cont(rng1: u8, plo: u8, phi: u8, clo: u8, chi: u8,
-                              frame: u8, length: u8) -> HandlerOutcome {
+pub fn big_enemy_hit_sfx_cont(rng1: u8, plo: u8, phi: u8, clo: u8, chi: u8, frame: u8, length: u8) -> HandlerOutcome {
     let ct = 3u8; // Tri（GetSoundRoutineData @SFXTriCont .byte $03）
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
     let mut apu: Vec<(u16, u8)> = Vec::new();
@@ -1959,7 +2375,13 @@ pub fn big_enemy_hit_sfx_cont(rng1: u8, plo: u8, phi: u8, clo: u8, chi: u8,
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let (nplo, nphi, ev) = increase_sfx_tri_period(plo, phi, clo, chi);
     ram.extend(ev);
@@ -1968,13 +2390,26 @@ pub fn big_enemy_hit_sfx_cont(rng1: u8, plo: u8, phi: u8, clo: u8, chi: u8,
     ram.push((0x0673, rng1 & 0x3C));
     apu.push((0x400A, (nplo & 0xC3) | (rng1 & 0x3C)));
     apu.push((0x400B, nphi | 0x40));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nphi,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `SamusToBallSFXCont ; $B84F`：终⇒EndTriSFX；否则
 /// `DivideSFXTriPeriod→Change←Divided→DecreaseSFXTriPeriod→WriteSFXTriPeriod`。
-pub fn samus_to_ball_sfx_cont(divisor: u8, plo: u8, phi: u8, clo: u8, chi: u8,
-                              frame: u8, length: u8) -> HandlerOutcome {
+pub fn samus_to_ball_sfx_cont(
+    divisor: u8,
+    plo: u8,
+    phi: u8,
+    clo: u8,
+    chi: u8,
+    frame: u8,
+    length: u8,
+) -> HandlerOutcome {
     let ct = 3u8; // Tri（GetSoundRoutineData @SFXTriCont .byte $03）
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
     let mut apu: Vec<(u16, u8)> = Vec::new();
@@ -1982,7 +2417,13 @@ pub fn samus_to_ball_sfx_cont(divisor: u8, plo: u8, phi: u8, clo: u8, chi: u8,
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     let (dlo, dhi, rem) = divide_sfx_tri_period(divisor, plo, phi);
     ram.push((0x0617, rem)); // SFXTriPeriodRemainder 终值【复核 F3】
@@ -1993,7 +2434,13 @@ pub fn samus_to_ball_sfx_cont(divisor: u8, plo: u8, phi: u8, clo: u8, chi: u8,
     let (nplo, nphi, ev) = decrease_sfx_tri_period(plo, phi, dlo, dhi);
     ram.extend(ev);
     apu.extend(write_sfx_tri_period(nplo, nphi));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nphi,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `BombLaunchSFXCont ; $B87F`：未终⇒RTS；终：`Var0+1==2⇒EndTriSFX`；
@@ -2009,14 +2456,32 @@ pub fn bomb_launch_sfx_cont(var0: u8, frame: u8, length: u8) -> HandlerOutcome {
             let (r, a) = end_tri_sfx(ct);
             ram.extend(r);
             apu.extend(a);
-            return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+            return HandlerOutcome {
+                ram_events: ram,
+                apu_events: apu,
+                a_out: 0,
+                x_out: 0,
+                y_out: 0,
+            };
         }
         let (pr, pa) = load_sfx_data_events(0x4008, 0xB269);
         ram.extend(pr);
         apu.extend(pa);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nv0, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: nv0,
+            x_out: ct,
+            y_out: length,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 1, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: 1,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `@RndTriPeriods ; $B8C3`：`TRI_LO←rng|0x6C / TRI_HI($400B)←(rng&1)|0xF8`。
@@ -2032,7 +2497,13 @@ pub fn metroid_hit_sfx_cont(rng1: u8, var0: u8, frame: u8, length: u8) -> Handle
     let mut apu: Vec<(u16, u8)> = Vec::new();
     if ended {
         apu.extend(rnd_tri_periods(rng1));
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: rng1, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: rng1,
+            x_out: ct,
+            y_out: length,
+        };
     }
     let nv0 = var0.wrapping_add(1);
     ram.push((0x0673, nv0));
@@ -2040,15 +2511,35 @@ pub fn metroid_hit_sfx_cont(rng1: u8, var0: u8, frame: u8, length: u8) -> Handle
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nv0, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nv0,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `SamusDieSFXCont ; $B8ED`：未终⇒`Divide→Change←Divided→Increase→Write`；
 /// 终⇒`Change←$0020→Decrease→Var0+1（==6⇒EndTriSFX）`。
-pub fn samus_die_sfx_cont(divisor: u8, var0: u8, plo: u8, phi: u8, clo: u8, chi: u8,
-                          frame: u8, length: u8) -> HandlerOutcome {
+pub fn samus_die_sfx_cont(
+    divisor: u8,
+    var0: u8,
+    plo: u8,
+    phi: u8,
+    clo: u8,
+    chi: u8,
+    frame: u8,
+    length: u8,
+) -> HandlerOutcome {
     let ct = 3u8; // Tri（GetSoundRoutineData @SFXTriCont .byte $03）
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
     let mut apu: Vec<(u16, u8)> = Vec::new();
@@ -2061,7 +2552,13 @@ pub fn samus_die_sfx_cont(divisor: u8, var0: u8, plo: u8, phi: u8, clo: u8, chi:
         let (nplo, nphi, ev) = increase_sfx_tri_period(plo, phi, dlo, dhi);
         ram.extend(ev);
         apu.extend(write_sfx_tri_period(nplo, nphi));
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: nphi,
+            x_out: ct,
+            y_out: length,
+        };
     }
     ram.push((0x0612, 0x20));
     ram.push((0x0613, 0x00));
@@ -2073,15 +2570,26 @@ pub fn samus_die_sfx_cont(divisor: u8, var0: u8, plo: u8, phi: u8, clo: u8, chi:
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nphi,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 /// `StatueRaiseSFXCont ; $B940`：未终⇒`Decrease→Write`；终⇒`Var0+1（==9⇒EndTriSFX）`；
 /// 否则 `Change=$0025→Increase→恢复 Change→Write`（保护旧 Change 值）。
-pub fn statue_raise_sfx_cont(var0: u8, plo: u8, phi: u8, clo: u8, chi: u8,
-                             frame: u8, length: u8) -> HandlerOutcome {
+pub fn statue_raise_sfx_cont(var0: u8, plo: u8, phi: u8, clo: u8, chi: u8, frame: u8, length: u8) -> HandlerOutcome {
     let ct = 3u8; // Tri（GetSoundRoutineData @SFXTriCont .byte $03）
     let (mut ram, ended) = increment_sfx_frame(ct, frame, length);
     let mut apu: Vec<(u16, u8)> = Vec::new();
@@ -2089,7 +2597,13 @@ pub fn statue_raise_sfx_cont(var0: u8, plo: u8, phi: u8, clo: u8, chi: u8,
         let (nplo, nphi, ev) = decrease_sfx_tri_period(plo, phi, clo, chi);
         ram.extend(ev);
         apu.extend(write_sfx_tri_period(nplo, nphi));
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: nphi,
+            x_out: ct,
+            y_out: length,
+        };
     }
     let nv0 = var0.wrapping_add(1);
     ram.push((0x0673, nv0));
@@ -2097,7 +2611,13 @@ pub fn statue_raise_sfx_cont(var0: u8, plo: u8, phi: u8, clo: u8, chi: u8,
         let (r, a) = end_tri_sfx(ct);
         ram.extend(r);
         apu.extend(a);
-        return HandlerOutcome { ram_events: ram, apu_events: apu, a_out: 0, x_out: 0, y_out: 0 };
+        return HandlerOutcome {
+            ram_events: ram,
+            apu_events: apu,
+            a_out: 0,
+            x_out: 0,
+            y_out: 0,
+        };
     }
     // Change=$0025（临时）→ Increase → 恢复 Change → Write
     ram.push((0x0612, 0x25));
@@ -2107,7 +2627,13 @@ pub fn statue_raise_sfx_cont(var0: u8, plo: u8, phi: u8, clo: u8, chi: u8,
     ram.push((0x0612, clo)); // 恢复旧 Change
     ram.push((0x0613, chi));
     apu.extend(write_sfx_tri_period(nplo, nphi));
-    HandlerOutcome { ram_events: ram, apu_events: apu, a_out: nphi, x_out: ct, y_out: length }
+    HandlerOutcome {
+        ram_events: ram,
+        apu_events: apu,
+        a_out: nphi,
+        x_out: ct,
+        y_out: length,
+    }
 }
 
 #[cfg(test)]
@@ -2122,20 +2648,18 @@ mod task_sfx1_tests {
         let tbl = |a: u16| &sr[(a - base) as usize..(a - base) as usize + 16];
         // 表内目=标签起 8×2B（asm L151-215 逐 word 实读——GetSoundRoutine 的 y+2 扫描
         // 偏移是旗位扫描面，非表存储序）
-        let ent = |a: u16, i: usize| {
-            u16::from_le_bytes([tbl(a)[i * 2], tbl(a)[i * 2 + 1]])
-        };
+        let ent = |a: u16, i: usize| u16::from_le_bytes([tbl(a)[i * 2], tbl(a)[i * 2 + 1]]);
         // SFXNoiseContRoutineTbl ; $B2CB（L151 实读）
         assert_eq!(ent(0xB2CB, 1), 0xB539); // ScrewAttack
         assert_eq!(ent(0xB2CB, 2), 0xB57B); // MissileLaunch
         assert_eq!(ent(0xB2CB, 3), 0xB58A); // Noise
         assert_eq!(ent(0xB2CB, 5), 0xB516); // SpitFlame
-        // SFXSQ1ContRoutineTbl ; $B2EB
+                                            // SFXSQ1ContRoutineTbl ; $B2EB
         assert_eq!(ent(0xB2EB, 0), 0xB6B0); // MissilePickup
         assert_eq!(ent(0xB2EB, 1), 0xB6D3); // EnergyPickup
         assert_eq!(ent(0xB2EB, 3), 0xB74F); // BulletFire
         assert_eq!(ent(0xB2EB, 7), 0xB781); // WaveBeam
-        // SFXTriContRoutineTbl ; $B30B
+                                            // SFXTriContRoutineTbl ; $B30B
         assert_eq!(ent(0xB30B, 0), 0xB8ED); // SamusDie
         assert_eq!(ent(0xB30B, 1), 0xB7CB); // Door
         assert_eq!(ent(0xB30B, 2), 0xB8B1); // MetroidHit
@@ -2143,7 +2667,7 @@ mod task_sfx1_tests {
         assert_eq!(ent(0xB30B, 5), 0xB80E); // BigEnemyHit
         assert_eq!(ent(0xB30B, 6), 0xB84F); // SamusToBall
         assert_eq!(ent(0xB30B, 7), 0xB87F); // BombLaunch
-        // SFXMultiContRoutineTbl ; $BC16（目 5-7）
+                                            // SFXMultiContRoutineTbl ; $BC16（目 5-7）
         assert_eq!(ent(0xBC16, 5), 0xB650); // SamusHit
         assert_eq!(ent(0xBC16, 6), 0xB5F6); // BossHit
         assert_eq!(ent(0xBC16, 7), 0xB6A1); // IncorrectPassword
@@ -2161,10 +2685,10 @@ mod task_sfx1_tests {
         assert!(o.ram_events.contains(&(0x0665, 0x06))); // 帧推进
         assert!(o.ram_events.contains(&(0x0670, 0x0B))); // Var0+1
         assert!(o.apu_events.contains(&(0x400E, 0x0B))); // NOISE_LO
-        // 终帧（frame+1==0x18）：复位+EndNoiseSFX（NOISE_VOL←$10+旗清）
+                                                         // 终帧（frame+1==0x18）：复位+EndNoiseSFX（NOISE_VOL←$10+旗清）
         o = missile_launch_sfx_cont(0x17, 0x17, 0x18);
-        assert!(o.ram_events.contains(&(0x0665, 0)));   // 复位
-        assert!(o.ram_events.contains(&(0x0688, 0)));   // NoiseCont 旗清（$0688+0）
+        assert!(o.ram_events.contains(&(0x0665, 0))); // 复位
+        assert!(o.ram_events.contains(&(0x0688, 0))); // NoiseCont 旗清（$0688+0）
         assert!(o.ram_events.contains(&(0x064D, 0)));
         assert!(o.apu_events.contains(&(0x400C, 0x10))); // NOISE_VOL 静音
     }
@@ -2173,7 +2697,7 @@ mod task_sfx1_tests {
     #[test]
     fn door_init_register_write_pin() {
         let o = door_open_close_sfx_init(3, 0x40); // Tri ct=3（GetSoundRoutineData）
-        // 4B 顺序写 $4008..$400B（LoadSFXData@Tri Door $B285 数据窗）
+                                                   // 4B 顺序写 $4008..$400B（LoadSFXData@Tri Door $B285 数据窗）
         let apu4: Vec<(u16, u8)> = o.apu_events.iter().take(4).cloned().collect();
         let rec = *game_data::assets::sfx_record4(0xB285).as_ref().unwrap();
         let expect: Vec<(u16, u8)> = (0u16..4).map(|i| (0x4008 + i, rec[i as usize])).collect();
@@ -2198,7 +2722,7 @@ mod task_sfx1_tests {
         // divide：4020h(=16416) / 15h(=21) = 781=30Dh——SamusDie 初始周期形
         let (dlo, dhi, _) = divide_sfx_tri_period(0x15, 0x20, 0x40);
         assert_eq!((dlo, dhi), (0x0D, 0x03)); // 16416/21=781
-        // write 面：TRI_LO←plo / TRI_HI($400B)←phi|0x08
+                                              // write 面：TRI_LO←plo / TRI_HI($400B)←phi|0x08
         assert_eq!(write_sfx_tri_period(0x2A, 0x42), vec![(0x400A, 0x2A), (0x400B, 0x4A)]);
     }
 
@@ -2221,7 +2745,7 @@ mod task_sfx1_tests {
         // Var0=5→6（进入随机支）：tbl[6] 双 VOL + Var2=(rng|0x10)&0x7F、Var1=Var2*2+1
         let rng = 0x21u8;
         let v2 = (rng | 0x10) & 0x7F; // 0x31
-        let v1 = (v2 << 1) | 1;       // 0x63
+        let v1 = (v2 << 1) | 1; // 0x63
         let o = boss_hit_sfx_cont(rng, 5, 0x30, 0x2E, 0);
         let vol = boss_hit_sfx_data_tbl()[6];
         assert!(o.apu_events.contains(&(0x4000, vol)) && o.apu_events.contains(&(0x4004, vol)));

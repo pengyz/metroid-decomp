@@ -5,9 +5,7 @@
 //! `refs/m1disasm/SRC/prg7_engine.asm` 为准）。本模块不引入音频与结局演出：
 //! `0x8F` 只登记明确结局请求，由 S5 消费。
 
-use game_domain::{
-    AbilitySet, AreaId, Buttons, ElevatorDestination, ElevatorPhase, InputIntent, ScrollDirection,
-};
+use game_domain::{AbilitySet, AreaId, Buttons, ElevatorDestination, ElevatorPhase, InputIntent, ScrollDirection};
 
 use crate::player::{Player, HALF_WIDTH};
 use crate::room::RoomState;
@@ -194,9 +192,7 @@ impl ElevatorSystem {
     /// 当前阶段；无电梯时为 `Empty`。
     #[must_use]
     pub fn phase(&self) -> ElevatorPhase {
-        self.elevator
-            .as_ref()
-            .map_or(ElevatorPhase::Empty, |e| e.phase)
+        self.elevator.as_ref().map_or(ElevatorPhase::Empty, |e| e.phase)
     }
 
     /// 当前目的地；无电梯时为 `None`。
@@ -395,8 +391,7 @@ impl ElevatorSystem {
                 elevator.elevator_type ^= UPWARD_BIT;
                 if !elevator.is_upward() {
                     let code = scroll.viewport.direction.code() ^ 3;
-                    scroll.viewport.direction =
-                        ScrollDirection::from_code(code).unwrap_or(ScrollDirection::Left);
+                    scroll.viewport.direction = ScrollDirection::from_code(code).unwrap_or(ScrollDirection::Left);
                 }
             }
         }
@@ -412,9 +407,7 @@ pub fn is_player_on_top(elevator: &ElevatorRuntime, player: &Player, scroll_y: u
     let player_y = player.position.y.wrapping_sub(i32::from(scroll_y)) as u8;
     let player_x = (player.position.x & 255) as u8;
     let dy = elevator.position_y.wrapping_sub(player_y);
-    if u16::from(dy) + 1
-        != u16::from(ELEVATOR_HALF_HEIGHT) + u16::from(player.collision_half_height())
-    {
+    if u16::from(dy) + 1 != u16::from(ELEVATOR_HALF_HEIGHT) + u16::from(player.collision_half_height()) {
         return false;
     }
     player_x.abs_diff(elevator.position_x) <= ELEVATOR_HALF_WIDTH + HALF_WIDTH
@@ -567,9 +560,7 @@ mod tests {
     fn standing_on(elevator: &ElevatorRuntime, scroll_y: u8) -> Player {
         let mut player = Player::new_ready();
         player.position.x = i32::from(elevator.position_x);
-        let y = elevator
-            .position_y
-            .wrapping_sub(ELEVATOR_HALF_HEIGHT + HALF_HEIGHT - 1);
+        let y = elevator.position_y.wrapping_sub(ELEVATOR_HALF_HEIGHT + HALF_HEIGHT - 1);
         player.position.y = i32::from(y) + i32::from(scroll_y);
         player
     }
@@ -577,10 +568,7 @@ mod tests {
     #[test]
     fn decode_destination_matches_type_encoding() {
         assert_eq!(decode_destination(143), ElevatorDestination::Ending);
-        assert_eq!(
-            decode_destination(132),
-            ElevatorDestination::Area(AreaId::from_raw(1))
-        );
+        assert_eq!(decode_destination(132), ElevatorDestination::Area(AreaId::from_raw(1)));
         for t in [128u8, 129, 130, 131, 133, 255] {
             assert_eq!(
                 decode_destination(t),
@@ -589,10 +577,7 @@ mod tests {
             );
         }
         for t in 0u8..=4 {
-            assert_eq!(
-                decode_destination(t),
-                ElevatorDestination::Area(AreaId::from_raw(t))
-            );
+            assert_eq!(decode_destination(t), ElevatorDestination::Area(AreaId::from_raw(t)));
         }
     }
 
@@ -620,17 +605,9 @@ mod tests {
         let mut down = test_system(1);
         let mut down_scroll = scroll_at(3, 14, ScrollDirection::Left);
         let mut down_player = standing_on(down.elevator.as_ref().unwrap(), 0);
-        down.update(
-            &mut down_player,
-            &mut down_scroll,
-            &idle_intent(true, false),
-        );
+        down.update(&mut down_player, &mut down_scroll, &idle_intent(true, false));
         assert_eq!(down.phase(), ElevatorPhase::Idle, "下行梯不响应上键");
-        down.update(
-            &mut down_player,
-            &mut down_scroll,
-            &idle_intent(false, true),
-        );
+        down.update(&mut down_player, &mut down_scroll, &idle_intent(false, true));
         assert_eq!(down.phase(), ElevatorPhase::ScrollXToCenter);
     }
 
@@ -640,10 +617,7 @@ mod tests {
         let elevator = system.elevator.as_ref().unwrap();
         let mut player = standing_on(elevator, 0);
         assert!(is_player_on_top(elevator, &player, 0));
-        assert!(
-            !is_player_on_top(elevator, &player, 5),
-            "世界 y 需要按 scroll_y 折算"
-        );
+        assert!(!is_player_on_top(elevator, &player, 5), "世界 y 需要按 scroll_y 折算");
         player.position.x = i32::from(elevator.position_x + ELEVATOR_HALF_WIDTH + HALF_WIDTH + 1);
         assert!(!is_player_on_top(elevator, &player, 0), "横向超出半径和");
     }
@@ -744,10 +718,7 @@ mod tests {
             system.palette_request, 7,
             "Norfair(1)<2 的 Select 前请求用 PaletteToggle"
         );
-        assert_eq!(
-            system.palette_pending, 2,
-            "帧末经 SelectSamusPalette 覆写（无装备=2）"
-        );
+        assert_eq!(system.palette_pending, 2, "帧末经 SelectSamusPalette 覆写（无装备=2）");
         assert_eq!(system.display_sync_pending, 1);
         assert!(system.screen_enabled);
         assert_eq!(system.pending_area, Some(AreaId::from_raw(1)));
@@ -812,10 +783,7 @@ mod tests {
         let mut scroll = scroll_at(5, 7, ScrollDirection::Down);
         system.update(&mut player, &mut scroll, &IdleOrNone::intent());
         assert_eq!(system.palette_request, 1, "Kraid(2) Select 前请求固定 1");
-        assert_eq!(
-            system.palette_pending, 2,
-            "帧末经 SelectSamusPalette 覆写（无装备=2）"
-        );
+        assert_eq!(system.palette_pending, 2, "帧末经 SelectSamusPalette 覆写（无装备=2）");
         assert_eq!(system.pending_area, Some(AreaId::from_raw(2)));
         assert_eq!(system.phase(), ElevatorPhase::FadeIn);
 
@@ -839,11 +807,7 @@ mod tests {
         let e = system.elevator.as_ref().unwrap();
         assert_eq!(e.elevator_type, 129);
         assert_eq!(system.phase(), ElevatorPhase::Idle);
-        assert_eq!(
-            scroll.viewport.direction,
-            ScrollDirection::Down,
-            "上行落点不翻转方向"
-        );
+        assert_eq!(scroll.viewport.direction, ScrollDirection::Down, "上行落点不翻转方向");
     }
 
     #[test]
@@ -874,8 +838,8 @@ mod tests {
                 other_pipe_bug_holes: Vec::new(),
                 other_special_items: Vec::new(),
                 other_special_spawns: Vec::new(),
-            other_tourian_items: Vec::new(),
-            tourian_items: Vec::new(),
+                other_tourian_items: Vec::new(),
+                tourian_items: Vec::new(),
                 other_statues: Vec::new(),
                 other_elevators: Vec::new(),
                 other_elevator_types: Vec::new(),

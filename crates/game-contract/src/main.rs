@@ -3,9 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use game_app::script::{parse_tas_sched, Script};
-use game_contract::manifest::{
-    file_sha256, is_hex64, load_scenario, DEFAULT_SCENARIOS_PATH,
-};
+use game_contract::manifest::{file_sha256, is_hex64, load_scenario, DEFAULT_SCENARIOS_PATH};
 use game_contract::observer::ModernObserver;
 use game_contract::runner::run_scripted_modern_with_audio;
 
@@ -55,8 +53,12 @@ fn main() {
         }
     }
 
-    if contract_observe.is_some() || contract_out.is_some() || contract_mapping_version.is_some()
-        || contract_build.is_some() || contract_scenarios.is_some() || contract_shots.is_some()
+    if contract_observe.is_some()
+        || contract_out.is_some()
+        || contract_mapping_version.is_some()
+        || contract_build.is_some()
+        || contract_scenarios.is_some()
+        || contract_shots.is_some()
     {
         if contract_observe.is_none() {
             fail("--contract-out/--contract-mapping-version/--contract-build/--contract-scenarios/--contract-shots 需要 --contract-observe");
@@ -69,9 +71,7 @@ fn main() {
         }
         match contract_mapping_version.as_deref() {
             Some(v) if is_hex64(v) => {}
-            Some(v) => fail(format!(
-                "--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）"
-            )),
+            Some(v) => fail(format!("--contract-mapping-version 需要 64 位十六进制（收到 {v:?}）")),
             None => fail("--contract-observe 需要 --contract-mapping-version 64hex"),
         }
         if contract_shots.is_some() && contract_out.is_none() {
@@ -112,9 +112,7 @@ fn main() {
         Some(id) => {
             let out = PathBuf::from(contract_out.clone().unwrap_or_default());
             let mapping_version = contract_mapping_version.clone().unwrap_or_default();
-            let scenarios = contract_scenarios
-                .as_deref()
-                .unwrap_or(DEFAULT_SCENARIOS_PATH);
+            let scenarios = contract_scenarios.as_deref().unwrap_or(DEFAULT_SCENARIOS_PATH);
             let spec = match load_scenario(Path::new(scenarios), id) {
                 Ok(s) => s,
                 Err(e) => fail(format!("[contract] 场景加载失败：{e}")),

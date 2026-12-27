@@ -40,11 +40,11 @@ pub fn update_one_power_up(slot: PowerUpSlot, room_ram_byte: u8, frame_count: u8
     // ④ObjectCntrl（:5545-5552）：(FrameCount>>1)&$03|$80（MSB=有效）
     let object_cntrl = ((frame_count >> 1) & 0x03) | 0x80;
     Some(vec![
-        (0x034D, slot.y),           // PowerUpDraw.y
-        (0x034E, slot.x),           // PowerUpDraw.x
-        (0x034C, slot.hi),          // PowerUpDraw.hi
-        (0x0343, anim_frame),       // PowerUpDraw.animFrame
-        (0x006B, object_cntrl),     // ObjectCntrl
+        (0x034D, slot.y),       // PowerUpDraw.y
+        (0x034E, slot.x),       // PowerUpDraw.x
+        (0x034C, slot.hi),      // PowerUpDraw.hi
+        (0x0343, anim_frame),   // PowerUpDraw.animFrame
+        (0x006B, object_cntrl), // ObjectCntrl
     ])
 }
 
@@ -68,7 +68,14 @@ mod tests {
     fn exhaustive_type_x_room_gates() {
         for t in 0u8..=255 {
             for room in 0u8..=255 {
-                let slot = PowerUpSlot { kind: t, y: 3, x: 5, hi: 1, unused: [0; 3], data07: 0 };
+                let slot = PowerUpSlot {
+                    kind: t,
+                    y: 3,
+                    x: 5,
+                    hi: 1,
+                    unused: [0; 3],
+                    data07: 0,
+                };
                 let out = update_one_power_up(slot, room, 0);
                 if t == 0xFF || room < 0xA0 {
                     assert!(out.is_none(), "t={} room={}", t, room);
@@ -86,7 +93,14 @@ mod tests {
     #[test]
     fn exhaustive_object_cntrl() {
         for fc in 0u8..=255 {
-            let slot = PowerUpSlot { kind: 0x12, y: 0, x: 0, hi: 0, unused: [0; 3], data07: 0 };
+            let slot = PowerUpSlot {
+                kind: 0x12,
+                y: 0,
+                x: 0,
+                hi: 0,
+                unused: [0; 3],
+                data07: 0,
+            };
             let w = update_one_power_up(slot, 0xA0, fc).unwrap();
             assert_eq!(w[4], (0x006B, ((fc >> 1) & 3) | 0x80));
         }
@@ -96,8 +110,22 @@ mod tests {
     #[test]
     fn all_slots_loop() {
         let slots = [
-            PowerUpSlot { kind: 0xFF, y: 0, x: 0, hi: 0, unused: [0; 3], data07: 0 },
-            PowerUpSlot { kind: 0x12, y: 7, x: 9, hi: 0, unused: [0; 3], data07: 0 },
+            PowerUpSlot {
+                kind: 0xFF,
+                y: 0,
+                x: 0,
+                hi: 0,
+                unused: [0; 3],
+                data07: 0,
+            },
+            PowerUpSlot {
+                kind: 0x12,
+                y: 7,
+                x: 9,
+                hi: 0,
+                unused: [0; 3],
+                data07: 0,
+            },
         ];
         let w = update_all_power_ups(slots, [0xA0, 0xFF], 0);
         assert_eq!(w.len(), 5); // 仅槽 2 落写

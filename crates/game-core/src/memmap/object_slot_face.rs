@@ -110,8 +110,7 @@ pub mod ens {
     pub const SPECIAL_ATTRIBS: u16 = 15;
 
     /// `$0406` 的三个 asm 名——**只登记不合并**（同 `enemy::state::ens::DATA06_ALIASES`）。
-    pub const DATA06_ALIASES: [&str; 3] =
-        ["chunkyExplosionTimer", "movementInstrIndex", "speedSubPixelY"];
+    pub const DATA06_ALIASES: [&str; 3] = ["chunkyExplosionTimer", "movementInstrIndex", "speedSubPixelY"];
 
     /// `data05` 的位掩码（`constants_ram.asm:93-110` 逐条对应）。
     pub const DATA05_FACING_LEFT: u8 = 0x01;
@@ -311,8 +310,7 @@ impl ObjectSlotFace {
         }
         let mut explosions = [ExplosionSlot::default(); EXPLOSION_SLOT_COUNT];
         for (i, slot) in explosions.iter_mut().enumerate() {
-            let base =
-                at + usize::from(EXPLOSIONS_BASE - BASE) + i * usize::from(EXPLOSION_SLOT_LEN);
+            let base = at + usize::from(EXPLOSIONS_BASE - BASE) + i * usize::from(EXPLOSION_SLOT_LEN);
             *slot = ExplosionSlot::decode(&ram[base..base + usize::from(EXPLOSION_SLOT_LEN)]);
         }
         let mb_at = at + usize::from(MOTHER_BRAIN_BASE - BASE);
@@ -333,8 +331,7 @@ impl ObjectSlotFace {
             slot.encode(&mut ram[base..base + usize::from(EN_SLOT_LEN)]);
         }
         for (i, slot) in self.explosions.iter().enumerate() {
-            let base =
-                at + usize::from(EXPLOSIONS_BASE - BASE) + i * usize::from(EXPLOSION_SLOT_LEN);
+            let base = at + usize::from(EXPLOSIONS_BASE - BASE) + i * usize::from(EXPLOSION_SLOT_LEN);
             slot.encode(&mut ram[base..base + usize::from(EXPLOSION_SLOT_LEN)]);
         }
         let mb_at = at + usize::from(MOTHER_BRAIN_BASE - BASE);
@@ -437,54 +434,18 @@ impl NesMapped for ObjectSlotFace {
     /// 且 `--write` 的「既有 Owner span 不得变形」判据按 `(start,len)` 精确比对。
     const SPANS: &'static [(NesSpan, SpanKey)] = &[
         (NesSpan::value(EN_BASE, EN_SLOT_LEN), SpanKey::Owner),
-        (
-            NesSpan::value(EN_BASE + EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 2 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 3 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 4 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 5 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 6 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 7 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 8 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 9 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 10 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EN_BASE + 11 * EN_SLOT_LEN, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(EXPLOSIONS_BASE, EXPLOSION_SLOT_LEN),
-            SpanKey::Owner,
-        ),
+        (NesSpan::value(EN_BASE + EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 2 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 3 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 4 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 5 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 6 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 7 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 8 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 9 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 10 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EN_BASE + 11 * EN_SLOT_LEN, EN_SLOT_LEN), SpanKey::Owner),
+        (NesSpan::value(EXPLOSIONS_BASE, EXPLOSION_SLOT_LEN), SpanKey::Owner),
         (
             NesSpan::value(EXPLOSIONS_BASE + EXPLOSION_SLOT_LEN, EXPLOSION_SLOT_LEN),
             SpanKey::Owner,
@@ -498,10 +459,7 @@ impl NesMapped for ObjectSlotFace {
             SpanKey::Owner,
         ),
         (NesSpan::value(MOTHER_BRAIN_BASE, EN_SLOT_LEN), SpanKey::Owner),
-        (
-            NesSpan::value(MELLOW_HANDLER_BASE, EN_SLOT_LEN),
-            SpanKey::Owner,
-        ),
+        (NesSpan::value(MELLOW_HANDLER_BASE, EN_SLOT_LEN), SpanKey::Owner),
     ];
 
     /// 只写本面 256 B。
@@ -533,9 +491,7 @@ mod tests {
     fn face_geometry_matches_asm_enum() {
         // `constants_ram.asm:963-978` + sym 锚：12×16 + 4×8 + 1×16 + 1×16 = 256。
         assert_eq!(
-            EN_SLOT_COUNT as u16 * EN_SLOT_LEN
-                + EXPLOSION_SLOT_COUNT as u16 * EXPLOSION_SLOT_LEN
-                + 2 * EN_SLOT_LEN,
+            EN_SLOT_COUNT as u16 * EN_SLOT_LEN + EXPLOSION_SLOT_COUNT as u16 * EXPLOSION_SLOT_LEN + 2 * EN_SLOT_LEN,
             FACE_LEN
         );
         assert_eq!(EN_BASE + EN_SLOT_COUNT as u16 * EN_SLOT_LEN, EXPLOSIONS_BASE);
@@ -585,7 +541,14 @@ mod tests {
         assert_eq!(ens::DATA06_ALIASES.len(), 3);
         // `constants_ram.asm:152-159`（`EnExplosion`，8 B）。
         assert_eq!(
-            [expl::Y, expl::X, expl::UNUSED, expl::DATA05, expl::DELAY, expl::QUANTITY],
+            [
+                expl::Y,
+                expl::X,
+                expl::UNUSED,
+                expl::DATA05,
+                expl::DELAY,
+                expl::QUANTITY
+            ],
             [0, 1, 2, 5, 6, 7]
         );
         assert_eq!(expl::UNUSED + expl::UNUSED_LEN, expl::DATA05);
@@ -599,11 +562,7 @@ mod tests {
         let raw = face_bytes();
         assert_eq!(face.en(0).unwrap().y, raw[0]);
         assert_eq!(face.en(11).unwrap().y, raw[11 * 16]);
-        assert_eq!(
-            face.en(0).unwrap().special_attribs,
-            raw[15],
-            "slot0 末字节 = 偏移 15"
-        );
+        assert_eq!(face.en(0).unwrap().special_attribs, raw[15], "slot0 末字节 = 偏移 15");
         assert_eq!(
             face.en(11).unwrap().special_attribs,
             raw[11 * 16 + 15],
@@ -623,11 +582,7 @@ mod tests {
         assert_eq!(face.explosion(3).unwrap().quantity, raw[e0 + 3 * 8 + 7]);
         assert_eq!(ObjectSlotFace::explosion_addr(0), Some(EXPLOSIONS_BASE));
         assert_eq!(ObjectSlotFace::explosion_addr(3), Some(0x04D8));
-        assert_eq!(
-            ObjectSlotFace::explosion_addr(4),
-            None,
-            "爆散只有 4 槽（4×8B）"
-        );
+        assert_eq!(ObjectSlotFace::explosion_addr(4), None, "爆散只有 4 槽（4×8B）");
     }
 
     #[test]
@@ -679,11 +634,8 @@ mod tests {
     #[test]
     fn face_round_trip_is_byte_exact() {
         // 固定图案 + 全 0 + 全 FF + 4 组 LCG。
-        let mut samples: Vec<[u8; FACE_LEN as usize]> = vec![
-            face_bytes(),
-            [0u8; FACE_LEN as usize],
-            [0xFFu8; FACE_LEN as usize],
-        ];
+        let mut samples: Vec<[u8; FACE_LEN as usize]> =
+            vec![face_bytes(), [0u8; FACE_LEN as usize], [0xFFu8; FACE_LEN as usize]];
         for seed in [1u32, 7, 12345, 0xDEAD_BEEF] {
             let mut s = seed;
             let mut arr = [0u8; FACE_LEN as usize];
@@ -714,10 +666,7 @@ mod tests {
         let face = ObjectSlotFace::decode(&ram_with_face());
         face.encode(&mut ram);
         let at = usize::from(BASE & 0x7FF);
-        assert!(
-            ram[..at].iter().all(|b| *b == 0x3C),
-            "面之前字节不得被写"
-        );
+        assert!(ram[..at].iter().all(|b| *b == 0x3C), "面之前字节不得被写");
         assert!(
             ram[at + FACE_LEN as usize..].iter().all(|b| *b == 0x3C),
             "面之后字节不得被写"

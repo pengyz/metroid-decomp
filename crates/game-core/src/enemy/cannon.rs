@@ -171,11 +171,7 @@ fn shoot_en_projectile(mem: &mut Manager, index: u8, instr: u8) {
     let Some(slot) = found else { return };
 
     // 位置 = 炮台位置；hi = 炮台 hi
-    let (cy, cx, chi) = (
-        get(mem, index, f::Y),
-        get(mem, index, f::X),
-        get(mem, index, f::HI),
-    );
+    let (cy, cx, chi) = (get(mem, index, f::Y), get(mem, index, f::X), get(mem, index, f::HI));
     {
         let mut e = mem.enemy(slot);
         e.set_y(cy);
@@ -198,9 +194,7 @@ fn shoot_en_projectile(mem: &mut Manager, index: u8, instr: u8) {
     }
     // 炮台位置加偏移后写回敌弹槽（asm：Temp08/09/0B ← 炮台位置，ApplySpeedToPosition，再
     // LoadEnemyPositionFromTemp_）
-    let x_off = crate::enemy::en_projectile::ens_offset(
-        (slot - crate::enemy::en_projectile::base_slot(0)) as usize,
-    );
+    let x_off = crate::enemy::en_projectile::ens_offset((slot - crate::enemy::en_projectile::base_slot(0)) as usize);
     let (_, ny, nx, nhi) = apply_speed_to_position_parts(mem, x_off, EN_PROJ_DY[k], EN_PROJ_DX[k]);
     let mut e = mem.enemy(slot);
     e.set_y(ny);
@@ -246,8 +240,7 @@ mod tests_cannon {
     }
 
     fn prog(m: &mut Manager, i: usize) -> u8 {
-        m.enemy(crate::enemy::en_projectile::base_slot(i))
-            .status_raw()
+        m.enemy(crate::enemy::en_projectile::base_slot(i)).status_raw()
     }
 
     /// asm 的 `bne` 让**槽 0 不被更新**（原版 quirk）。
@@ -256,11 +249,7 @@ mod tests_cannon {
         let mut m = Manager::default();
         cannon(&mut m, 0, 0, 0);
         super::update_all_cannons(&mut m);
-        assert_eq!(
-            super::get(&m, 0, super::f::INSTR_ID),
-            0,
-            "槽 0 的指令号不得推进"
-        );
+        assert_eq!(super::get(&m, 0, super::f::INSTR_ID), 0, "槽 0 的指令号不得推进");
         // 对照：槽 1 会推进
         let mut m2 = Manager::default();
         cannon(&mut m2, 1, 0, 0);
@@ -338,7 +327,7 @@ mod tests_cannon {
         let mut m = Manager::default();
         cannon(&mut m, 1, 0, 0);
         super::put(&mut m, 1, super::f::HI, 0x01); // 与 PPUCTRL(=0) 异页
-        // 异页 + 进位（cannon.x=$60 >= ScrollX=$40）⇒ 屏外（asm：异页时进位反而不可见）
+                                                   // 异页 + 进位（cannon.x=$60 >= ScrollX=$40）⇒ 屏外（asm：异页时进位反而不可见）
         m.camera().set_scroll_x(0x40);
         super::update_all_cannons(&mut m);
         assert_eq!(super::get(&m, 1, super::f::INSTR_ID), 0, "屏外跳过");

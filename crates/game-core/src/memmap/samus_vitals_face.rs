@@ -18,10 +18,7 @@
 use crate::memmap::nesmap::{NesMapped, NesSpan, SpanKey};
 
 /// 血量两个字节地址（低、高）——地址只有一个家：`samus::state` 的 `HEALTH_LO/HEALTH_HI`。
-pub const HEALTH_ADDRS: [u16; 2] = [
-    crate::samus::state::HEALTH_LO,
-    crate::samus::state::HEALTH_HI,
-];
+pub const HEALTH_ADDRS: [u16; 2] = [crate::samus::state::HEALTH_LO, crate::samus::state::HEALTH_HI];
 
 /// 血量（`$0106` 低 + `$0107` 高）的 typed 真源。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,9 +52,7 @@ impl SamusVitals {
     pub fn decode(bytes: &[u8]) -> Self {
         let lo = bytes[0] as u16;
         let hi = bytes[1] as u16;
-        Self {
-            health: lo | (hi << 8),
-        }
+        Self { health: lo | (hi << 8) }
     }
 
     /// 结构 → 字节面（低字节在前；`out` 长度必须 ≥ 2）。
@@ -95,8 +90,7 @@ impl NesMapped for SamusVitals {
     const DISCRIMINATOR: Option<u16> = None;
 
     /// 一段 2 B `Owner`（`$0106-$0107`）——asm 侧是两个相邻 `db`，typed 侧是一个 `u16`。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(Self::ADDRS[0], 2), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(Self::ADDRS[0], 2), SpanKey::Owner)];
 
     fn project(&self, out: &mut crate::memmap::storage::NesImage) {
         let lo = (Self::ADDRS[0] & 0x7FF) as usize;
@@ -111,11 +105,7 @@ mod tests {
     use crate::memmap::nesmap::NesMapped as _;
 
     /// 三例边界：满血 299（`0x0299`）、1 点（`0x0001`）、受伤后 246（`0x0246`）。
-    const CASES: [(u16, [u8; 2]); 3] = [
-        (0x0299, [0x99, 0x02]),
-        (0x0001, [0x01, 0x00]),
-        (0x0246, [0x46, 0x02]),
-    ];
+    const CASES: [(u16, [u8; 2]); 3] = [(0x0299, [0x99, 0x02]), (0x0001, [0x01, 0x00]), (0x0246, [0x46, 0x02])];
 
     #[test]
     fn health_round_trips_through_bytes_low_byte_first() {

@@ -41,11 +41,7 @@ fn first_bg_point_y(pos_y: u8, dist_y: u8, name_table_page: u8, scroll_dir: u8) 
     let row = pos_y.wrapping_sub(dist_y);
     let negative = dist_y & 128 != 0;
     let borrow = pos_y < dist_y;
-    let adjust = if negative {
-        !borrow || row >= 240
-    } else {
-        borrow
-    };
+    let adjust = if negative { !borrow || row >= 240 } else { borrow };
     if adjust {
         let row2 = if negative {
             row.wrapping_add(16)
@@ -292,12 +288,7 @@ fn move_failed_vertical(slot: &mut EnemySlot, up: bool, facing_bits: u8, force_a
     }
 }
 
-fn move_failed_horizontal(
-    slot: &mut EnemySlot,
-    right: bool,
-    facing_bits: u8,
-    force_attributes: u8,
-) {
+fn move_failed_horizontal(slot: &mut EnemySlot, right: bool, facing_bits: u8, force_attributes: u8) {
     if facing_bits & 64 == 0 {
         if facing_bits & 1 != 0 {
             slot.behavior.facing_left = !slot.behavior.facing_left;
@@ -438,9 +429,7 @@ fn movement_string(area: u8, slot: &EnemySlot) -> &'static [u8] {
         .unwrap_or(0);
     let base = assets::enemy_movement_string_base(area);
     let off = usize::from(ptr_full.wrapping_sub(base));
-    assets::enemy_movement_strings(area)
-        .get(off..)
-        .unwrap_or(&[])
+    assets::enemy_movement_strings(area).get(off..).unwrap_or(&[])
 }
 
 fn enemy_facing_bits(area: u8, slot: &EnemySlot) -> u8 {
@@ -533,8 +522,7 @@ fn decode_y_string(
                         facing_left: !previous.facing_left || force_attributes & 1 != 0,
                         visible: previous.visible || force_attributes & 2 != 0,
                         facing_up: !previous.facing_up || force_attributes & 4 != 0,
-                        activation_allowed: previous.activation_allowed
-                            || force_attributes & 8 != 0,
+                        activation_allowed: previous.activation_allowed || force_attributes & 8 != 0,
                         target_in_range: previous.target_in_range || force_attributes & 16 != 0,
                         rest_requested: false,
                         half_rate_skip: false,
@@ -557,10 +545,7 @@ fn decode_y_string(
     (0, false)
 }
 
-pub fn enemy_move_one_pixel_up(
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> OnePixelOutcome {
+pub fn enemy_move_one_pixel_up(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
     let y = slot.y;
     if y.wrapping_sub(slot.radius_y) & 7 == 0 && !enemy_check_move_up(slot, ctx) {
         return OnePixelOutcome::Blocked;
@@ -580,8 +565,7 @@ pub fn enemy_move_one_pixel_up(
         slot.y = y.wrapping_sub(1);
     }
     if slot.y == slot.radius_y {
-        let ok = ctx.scroll_y != 0
-            && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
+        let ok = ctx.scroll_y != 0 && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
         if !ok {
             slot.y = y;
             return OnePixelOutcome::Wrapped;
@@ -593,10 +577,7 @@ pub fn enemy_move_one_pixel_up(
     OnePixelOutcome::Moved
 }
 
-pub fn enemy_move_one_pixel_down(
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> OnePixelOutcome {
+pub fn enemy_move_one_pixel_down(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
     let y = slot.y;
     if y.wrapping_add(slot.radius_y) & 7 == 0 && !enemy_check_move_down(slot, ctx) {
         return OnePixelOutcome::Blocked;
@@ -616,8 +597,7 @@ pub fn enemy_move_one_pixel_down(
         slot.y = y.wrapping_add(1);
     }
     if slot.y.wrapping_add(slot.radius_y) == 239 {
-        let ok = ctx.scroll_y != 0
-            && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
+        let ok = ctx.scroll_y != 0 && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
         if !ok {
             slot.y = y;
             return OnePixelOutcome::Wrapped;
@@ -629,10 +609,7 @@ pub fn enemy_move_one_pixel_down(
     OnePixelOutcome::Moved
 }
 
-pub fn enemy_move_one_pixel_left(
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> OnePixelOutcome {
+pub fn enemy_move_one_pixel_left(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
     let x = slot.x;
     if x.wrapping_sub(slot.radius_x) & 7 == 0 && !enemy_check_move_left(slot, ctx) {
         return OnePixelOutcome::Blocked;
@@ -649,8 +626,7 @@ pub fn enemy_move_one_pixel_left(
     let next_x = x.wrapping_sub(1);
     slot.x = next_x;
     if next_x == slot.radius_x {
-        let ok = ctx.scroll_x != 0
-            && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
+        let ok = ctx.scroll_x != 0 && other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0;
         if !ok {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
@@ -662,10 +638,7 @@ pub fn enemy_move_one_pixel_left(
     OnePixelOutcome::Moved
 }
 
-pub fn enemy_move_one_pixel_right(
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> OnePixelOutcome {
+pub fn enemy_move_one_pixel_right(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
     let x = slot.x;
     if x.wrapping_add(slot.radius_x) & 7 == 0 && !enemy_check_move_right(slot, ctx) {
         return OnePixelOutcome::Blocked;
@@ -673,17 +646,14 @@ pub fn enemy_move_one_pixel_right(
     let next_x = x.wrapping_add(1);
     slot.x = next_x;
     if next_x == 0 && ctx.scroll_direction.code() >= 2 {
-        if ctx.scroll_x == 0
-            || other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0
-        {
+        if ctx.scroll_x == 0 || other_name_table_index(slot.name_table_page, ctx.name_table_control) != 0 {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
         }
         slot.name_table_page ^= 1;
     }
     if next_x.wrapping_add(slot.radius_x) == 255 {
-        let ok = ctx.scroll_x != 0
-            && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
+        let ok = ctx.scroll_x != 0 && other_name_table_index(slot.name_table_page, ctx.name_table_control) == 0;
         if !ok {
             slot.x = x;
             return OnePixelOutcome::Wrapped;
@@ -695,13 +665,7 @@ pub fn enemy_move_one_pixel_right(
     OnePixelOutcome::Moved
 }
 
-fn apply_axis(
-    area: u8,
-    slot: &mut EnemySlot,
-    delta: i8,
-    vertical: bool,
-    ctx: &EnemyFrameContext<'_>,
-) {
+fn apply_axis(area: u8, slot: &mut EnemySlot, delta: i8, vertical: bool, ctx: &EnemyFrameContext<'_>) {
     let facing_bits = enemy_facing_bits(area, slot);
     let force_attributes = enemy_force_attributes(area, slot);
     let qty = delta.unsigned_abs();
@@ -787,12 +751,7 @@ pub fn apply_speed_to_position_parts(
 }
 
 /// `ApplySpeedToPosition 07:FD8F`：成功时一次性写回坐标与名表，失败不写回。
-pub fn apply_speed_to_position(
-    slot: &mut EnemySlot,
-    dy: i8,
-    dx: i8,
-    ctx: &EnemyFrameContext<'_>,
-) -> bool {
+pub fn apply_speed_to_position(slot: &mut EnemySlot, dy: i8, dx: i8, ctx: &EnemyFrameContext<'_>) -> bool {
     let (ok, ny, nx, name_table_page) = apply_speed_to_position_parts(slot, dy, dx, ctx);
     if ok {
         slot.y = ny;
@@ -805,11 +764,7 @@ pub fn apply_speed_to_position(
 
 /// 公共移动 `EnemyMove 07:F8058` 的语义实现。
 /// 返回 `false` 表示 0xFB 双 RTS 语义：调用方必须跳过公共尾件。
-pub fn enemy_move(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-) -> Result<bool, EnemyRunError> {
+pub fn enemy_move(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> Result<bool, EnemyRunError> {
     if slot.behavior.half_rate_skip || slot.status != 2 {
         return Ok(true);
     }
@@ -858,10 +813,7 @@ mod tests {
             rows: 32,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 200,
-                        palette: 0
-                    },
+                    tile: TileRef { tile: 200, palette: 0 },
                     passable: true,
                 };
                 32 * 32
@@ -1056,10 +1008,7 @@ mod tests {
         slot.y = 0;
         slot.name_table_page = 0;
         slot.behavior = EnemyBehavior::default();
-        assert_eq!(
-            enemy_move_one_pixel_up(&mut slot, &c),
-            OnePixelOutcome::Moved
-        );
+        assert_eq!(enemy_move_one_pixel_up(&mut slot, &c), OnePixelOutcome::Moved);
         assert_eq!(slot.y, 239);
         assert_eq!(slot.name_table_page, 1);
         assert_eq!(slot.jump_displacement, 1);
@@ -1077,10 +1026,7 @@ mod tests {
             vertical_facing_axis: true,
             ..EnemyBehavior::default()
         };
-        assert_eq!(
-            enemy_move_one_pixel_down(&mut slot, &c),
-            OnePixelOutcome::Moved
-        );
+        assert_eq!(enemy_move_one_pixel_down(&mut slot, &c), OnePixelOutcome::Moved);
         assert_eq!(slot.y, 0);
         assert_eq!(slot.name_table_page, 1);
         assert_eq!(slot.jump_displacement, 0);
@@ -1097,10 +1043,7 @@ mod tests {
         slot.x = 9;
         slot.radius_x = 8;
         slot.name_table_page = 1;
-        assert_eq!(
-            enemy_move_one_pixel_left(&mut slot, &c),
-            OnePixelOutcome::Wrapped
-        );
+        assert_eq!(enemy_move_one_pixel_left(&mut slot, &c), OnePixelOutcome::Wrapped);
         assert_eq!(slot.x, 9);
     }
 
@@ -1115,10 +1058,7 @@ mod tests {
         slot.x = 0;
         slot.radius_x = 0;
         slot.name_table_page = 0;
-        assert_eq!(
-            enemy_move_one_pixel_left(&mut slot, &c),
-            OnePixelOutcome::Moved
-        );
+        assert_eq!(enemy_move_one_pixel_left(&mut slot, &c), OnePixelOutcome::Moved);
         assert_eq!(slot.x, 255);
         assert_eq!(slot.name_table_page, 1);
     }
@@ -1133,10 +1073,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.x = 255;
         slot.name_table_page = 0;
-        assert_eq!(
-            enemy_move_one_pixel_right(&mut slot, &c),
-            OnePixelOutcome::Wrapped
-        );
+        assert_eq!(enemy_move_one_pixel_right(&mut slot, &c), OnePixelOutcome::Wrapped);
         assert_eq!(slot.x, 255);
         assert_eq!(slot.name_table_page, 0);
     }
@@ -1260,11 +1197,7 @@ mod tests {
         enemy_move(area, &mut slot, &c).unwrap();
         assert_eq!(slot.y, 100);
         assert_eq!(slot.x, 100);
-        assert_eq!(
-            slot.movement_instruction(),
-            3,
-            "bit5 触发时不推进 movement instruction"
-        );
+        assert_eq!(slot.movement_instruction(), 3, "bit5 触发时不推进 movement instruction");
         assert_eq!(slot.delay, 7, "bit5 触发时不推进 delay");
     }
 
@@ -1280,19 +1213,13 @@ mod tests {
         slot.x = 250;
         slot.radius_x = 4;
         slot.name_table_page = 0; // other = (0 ^ 0) & 1 = 0
-        assert_eq!(
-            enemy_move_one_pixel_right(&mut slot, &c),
-            OnePixelOutcome::Moved
-        );
+        assert_eq!(enemy_move_one_pixel_right(&mut slot, &c), OnePixelOutcome::Moved);
         assert_eq!(slot.x, 251);
         let mut slot = EnemySlot::default();
         slot.x = 250;
         slot.radius_x = 4;
         slot.name_table_page = 1; // other = 1 -> fail and restore
-        assert_eq!(
-            enemy_move_one_pixel_right(&mut slot, &c),
-            OnePixelOutcome::Wrapped
-        );
+        assert_eq!(enemy_move_one_pixel_right(&mut slot, &c), OnePixelOutcome::Wrapped);
         assert_eq!(slot.x, 250);
     }
 
@@ -1306,10 +1233,7 @@ mod tests {
         let mut slot = EnemySlot::default();
         slot.y = 9;
         slot.radius_y = 8;
-        assert_eq!(
-            enemy_move_one_pixel_up(&mut slot, &c),
-            OnePixelOutcome::Wrapped
-        );
+        assert_eq!(enemy_move_one_pixel_up(&mut slot, &c), OnePixelOutcome::Wrapped);
         assert_eq!(slot.y, 9);
     }
 

@@ -47,14 +47,14 @@ const RTS_TERMINAL: u16 = 0xB4EE;
 
 /// 装载器→(flag 址, block 窗址) 图（字节自证：各 `lda 旗/ldx #block` 体）。
 const LOADER_MAP: &[(u16, u16, u16)] = &[
-    (0xB31B, crate::sound::addrs::NOISE_INIT, 0xB289), // NoiseInit
-    (0xB322, 0x0688, 0xB28E), // NoiseCont
-    (0xB329, crate::sound::addrs::SQ1_INIT, 0xB293), // SQ1Init
-    (0xB330, 0x0689, 0xB298), // SQ1Cont
-    (0xB33D, crate::sound::addrs::TRI_INIT, 0xB29D), // TriInit
-    (0xB344, 0x068B, 0xB2A2), // TriCont
-    (0xB34B, crate::sound::addrs::MULTI_INIT, 0xB2A7), // MultiInit（双步特例）
-    (0xB35C, 0x068C, 0xB2AC), // MultiCont
+    (0xB31B, crate::sound::addrs::NOISE_INIT, 0xB289),       // NoiseInit
+    (0xB322, 0x0688, 0xB28E),                                // NoiseCont
+    (0xB329, crate::sound::addrs::SQ1_INIT, 0xB293),         // SQ1Init
+    (0xB330, 0x0689, 0xB298),                                // SQ1Cont
+    (0xB33D, crate::sound::addrs::TRI_INIT, 0xB29D),         // TriInit
+    (0xB344, 0x068B, 0xB2A2),                                // TriCont
+    (0xB34B, crate::sound::addrs::MULTI_INIT, 0xB2A7),       // MultiInit（双步特例）
+    (0xB35C, 0x068C, 0xB2AC),                                // MultiCont
     (0xBC36, 0x065D, 0xB2B6), // MusicLoop（temp flag Music——RunMusicLoopRoutine $BC36 9th cycle）
     (0xBC3D, crate::sound::addrs::MUSIC_INIT_FLAGS, 0xB2B1), // MusicInit（RunMusicInitRoutine $BC3D 10th cycle——B2B6 默认链续）
     (0xB364, crate::sound::addrs::SQ1_INIT, 0xB293), // GotoRunSFXSQ1InitRoutine（跳板：jsr B329/rts——字节自证 `20 29 b3 60`）
@@ -154,13 +154,14 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
         let out: Option<sound::HandlerOutcome> = match ptr {
             0xB673 => Some(sound::samus_hit_sfx_init(mem.random_number1(), ct, flags)),
             0xB834 => Some(sound::samus_to_ball_sfx_init(ct, flags)),
-            0xB650 => Some(sound::samus_hit_sfx_cont(
-                mem.random_number1(), ct, fr, ln,
-            )),
+            0xB650 => Some(sound::samus_hit_sfx_cont(mem.random_number1(), ct, fr, ln)),
             0xB598 => Some(sound::samus_walk_sfx_init(mem.sfx_cont_flags(0), ct, flags)),
             0xB710 => Some(sound::enemy_hit_sfx_init(ct, flags)),
             0xB716 => Some(sound::bullet_fire_sfx_init(
-                mem.has_beam_sfx(), mem.sfx_cont_flags(1), ct, flags,
+                mem.has_beam_sfx(),
+                mem.sfx_cont_flags(1),
+                ct,
+                flags,
             )), // 【task-SFX-1 更正】asm jmp 形：ice/long=内部 jmp 目标（返 HandlerOutcome——旧 Option-None 形退役，A 级=B716 `lsr/bcs`+`asl/bcs`）
             0xB56E => Some(sound::missile_launch_sfx_init(ct, flags)),
             0xB6CD => Some(sound::missile_pickup_sfx_init(ct, flags)),
@@ -190,30 +191,54 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
                 let die = sound::samus_die_sfx_init(ct, flags);
                 ram.extend(die.ram_events);
                 apu.extend(die.apu_events);
-                Some(sound::HandlerOutcome { ram_events: ram, apu_events: apu,
-                                             a_out: die.a_out, x_out: die.x_out, y_out: die.y_out })
+                Some(sound::HandlerOutcome {
+                    ram_events: ram,
+                    apu_events: apu,
+                    a_out: die.a_out,
+                    x_out: die.x_out,
+                    y_out: die.y_out,
+                })
             }
             // ===== cont 全族接线（task-SFX-1：noise 4/sq1 5/tri 8/multi 2+已有 samus_hit）=====
             // cont 装载器形（$B322 族 asm 逐字）=`jmp RunSoundRoutine` → handler 直接
             // RTS——无 UpdateContFlags 后置。
-            0xB516 => Some(sound::spit_flame_sfx_cont(
-                mem.sfx_var(0, 0), fr, ln)),
+            0xB516 => Some(sound::spit_flame_sfx_cont(mem.sfx_var(0, 0), fr, ln)),
             0xB539 => Some(sound::screw_attack_sfx_cont(
-                mem.sfx_var(0, 0), mem.sfx_var(1, 0), mem.sfx_var(2, 0), fr, ln)),
-            0xB57B => Some(sound::missile_launch_sfx_cont(
-                mem.sfx_var(0, 0), fr, ln)),
+                mem.sfx_var(0, 0),
+                mem.sfx_var(1, 0),
+                mem.sfx_var(2, 0),
+                fr,
+                ln,
+            )),
+            0xB57B => Some(sound::missile_launch_sfx_cont(mem.sfx_var(0, 0), fr, ln)),
             0xB58A => Some(sound::noise_sfx_cont(fr, ln)),
             0xB6B0 => Some(sound::missile_pickup_sfx_cont(
-                mem.sfx_var(0, 1), fr, ln, mem.load_music_sq12_periods_flag())),
+                mem.sfx_var(0, 1),
+                fr,
+                ln,
+                mem.load_music_sq12_periods_flag(),
+            )),
             0xB6D3 => Some(sound::energy_pickup_sfx_cont(
-                mem.sfx_var(0, 1), fr, ln, mem.load_music_sq12_periods_flag())),
+                mem.sfx_var(0, 1),
+                fr,
+                ln,
+                mem.load_music_sq12_periods_flag(),
+            )),
             0xB6ED => Some(sound::sq1_sfx_cont(fr, ln, mem.load_music_sq12_periods_flag())),
             0xB74F => Some(sound::bullet_fire_sfx_cont(
-                mem.has_beam_sfx(), mem.sfx_var(0, 1), fr, ln,
-                mem.load_music_sq12_periods_flag())),
+                mem.has_beam_sfx(),
+                mem.sfx_var(0, 1),
+                fr,
+                ln,
+                mem.load_music_sq12_periods_flag(),
+            )),
             0xB781 => Some(sound::wave_beam_sfx_cont(
-                mem.sfx_var(0, 1), mem.sfx_var(1, 1), fr, ln,
-                mem.load_music_sq12_periods_flag())),
+                mem.sfx_var(0, 1),
+                mem.sfx_var(1, 1),
+                fr,
+                ln,
+                mem.load_music_sq12_periods_flag(),
+            )),
             0xB7CB => {
                 let (plo, phi, clo, chi) = mem.sfx_tri_period_and_change();
                 Some(sound::door_open_close_sfx_cont(plo, phi, clo, chi, fr, ln))
@@ -222,33 +247,71 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
             0xB80E => {
                 let (plo, phi, clo, chi) = mem.sfx_tri_period_and_change();
                 Some(sound::big_enemy_hit_sfx_cont(
-                    mem.random_number1(), plo, phi, clo, chi, fr, ln))
+                    mem.random_number1(),
+                    plo,
+                    phi,
+                    clo,
+                    chi,
+                    fr,
+                    ln,
+                ))
             }
             0xB84F => {
                 let (plo, phi, clo, chi) = mem.sfx_tri_period_and_change();
                 Some(sound::samus_to_ball_sfx_cont(
-                    mem.sfx_tri_divisor(), plo, phi, clo, chi, fr, ln))
+                    mem.sfx_tri_divisor(),
+                    plo,
+                    phi,
+                    clo,
+                    chi,
+                    fr,
+                    ln,
+                ))
             }
-            0xB87F => Some(sound::bomb_launch_sfx_cont(
-                mem.sfx_var(0, 3), fr, ln)),
+            0xB87F => Some(sound::bomb_launch_sfx_cont(mem.sfx_var(0, 3), fr, ln)),
             0xB8B1 => Some(sound::metroid_hit_sfx_cont(
-                mem.random_number1(), mem.sfx_var(0, 3), fr, ln)),
+                mem.random_number1(),
+                mem.sfx_var(0, 3),
+                fr,
+                ln,
+            )),
             0xB8ED => {
                 let (plo, phi, clo, chi) = mem.sfx_tri_period_and_change();
                 Some(sound::samus_die_sfx_cont(
-                    mem.sfx_tri_divisor(), mem.sfx_var(0, 3), plo, phi, clo, chi, fr, ln))
+                    mem.sfx_tri_divisor(),
+                    mem.sfx_var(0, 3),
+                    plo,
+                    phi,
+                    clo,
+                    chi,
+                    fr,
+                    ln,
+                ))
             }
             0xB940 => {
                 let (plo, phi, clo, chi) = mem.sfx_tri_period_and_change();
                 Some(sound::statue_raise_sfx_cont(
-                    mem.sfx_var(0, 3), plo, phi, clo, chi, fr, ln))
+                    mem.sfx_var(0, 3),
+                    plo,
+                    phi,
+                    clo,
+                    chi,
+                    fr,
+                    ln,
+                ))
             }
             0xB5F6 => Some(sound::boss_hit_sfx_cont(
                 mem.random_number1(),
-                mem.sfx_var(0, 1), mem.sfx_var(1, 1), mem.sfx_var(2, 1),
-                mem.load_music_sq12_periods_flag())),
+                mem.sfx_var(0, 1),
+                mem.sfx_var(1, 1),
+                mem.sfx_var(2, 1),
+                mem.load_music_sq12_periods_flag(),
+            )),
             0xB6A1 => Some(sound::incorrect_password_sfx_cont(
-                fr, ln, mem.load_music_sq12_periods_flag())),
+                fr,
+                ln,
+                mem.load_music_sq12_periods_flag(),
+            )),
             // ===== 音乐 init 组合臂（BC77-BC86 GotoMusicNNInit 族——f16 发射序实证；
             // r17 复核后首件）=====
             0xBC77 | 0xBC7A | 0xBC7D | 0xBC80 | 0xBC83 | 0xBC86 => {
@@ -302,19 +365,32 @@ pub fn sound_dispatch_chain(mem: &mut Manager, flag_addr: u16, block_win: u16, d
                 let streams_tail: [Option<&[u8]>; 4] = core::array::from_fn(|ch| {
                     let b = mem.music_channel_base(ch);
                     bases_tail[ch] = b;
-                    if b == 0 { None } else { game_data::assets::stream_by_base(b) }
+                    if b == 0 {
+                        None
+                    } else {
+                        game_data::assets::stream_by_base(b)
+                    }
                 });
                 // #256：本拍刚初始化 → 四个音乐通道（bit0..3）都跳过这一次 dec。
                 // 判据：改前 f7 $0640-$0643=50/6C/50/6C，改后 51/6D/51/6D 与 emu 逐值相等；
                 // ch3（$0643）实测同样差 1（spec §3.3 说不用 guard 的推断被这组读数推翻，
                 // f30 起两侧仍是 01，说明 guard 位只在 init 拍生效、不会把它改成 02）。
                 let out_tail = sound::music::update_all_music_channels(
-                    streams_tail, bases_tail,
-                    game_data::assets::sfx_data(), &st_tail, 0x0F);
+                    streams_tail,
+                    bases_tail,
+                    game_data::assets::sfx_data(),
+                    &st_tail,
+                    0x0F,
+                );
                 ram.extend(out_tail.events);
                 apu.extend(out_tail.apu);
-                Some(sound::HandlerOutcome { ram_events: ram, apu_events: apu,
-                                             a_out: 0, x_out: dx, y_out: dy })
+                Some(sound::HandlerOutcome {
+                    ram_events: ram,
+                    apu_events: apu,
+                    a_out: 0,
+                    x_out: dx,
+                    y_out: dy,
+                })
             }
             _ => None,
         };
@@ -365,8 +441,12 @@ fn read_music_frame_state(mem: &crate::frame::Manager) -> sound::music::MusicFra
     st.volume_data = [r(0x066C), r(0x066D)];
     st.load_periods_flag = r(0x0607);
     st.sq = sound::music::SqPeriods {
-        sq1_sweep: st.sweep[0], sq1_lo: st.period_lo[0], sq1_hi: st.period_hi[0],
-        sq2_sweep: st.sweep[1], sq2_lo: st.period_lo[1], sq2_hi: st.period_hi[1],
+        sq1_sweep: st.sweep[0],
+        sq1_lo: st.period_lo[0],
+        sq1_hi: st.period_hi[0],
+        sq2_sweep: st.sweep[1],
+        sq2_lo: st.period_lo[1],
+        sq2_hi: st.period_hi[1],
     };
     st
 }
@@ -390,8 +470,7 @@ pub(crate) fn continue_music_face(mem: &mut crate::frame::Manager) {
             game_data::assets::stream_by_base(base)
         }
     });
-    let out = sound::music::update_all_music_channels(
-        streams, bases_arr, game_data::assets::sfx_data(), &st, 0);
+    let out = sound::music::update_all_music_channels(streams, bases_arr, game_data::assets::sfx_data(), &st, 0);
     for (a, v) in out.events {
         mem.write_ram(a, v); // 有序回写（$EA 末值语义自动成立）
     }
@@ -429,7 +508,8 @@ mod w3_wiring_tests {
         assert_eq!(m.read_ram(0x068D), 0, "无音路零写");
         m.write_ram(0x068D, 0x10);
         for (ch, (lo, hi)) in [(0xB9u8, 0xB0u8), (0x00, 0xB0), (0x76, 0xB0), (0x15, 0xB1)]
-            .into_iter().enumerate()
+            .into_iter()
+            .enumerate()
         {
             m.write_ram(0x0630 + ch as u16 * 2, lo); // Intro 四通道真基址
             m.write_ram(0x0631 + ch as u16 * 2, hi);
@@ -446,7 +526,8 @@ mod w3_wiring_tests {
         let mut m = crate::frame::Manager::default();
         m.write_ram(0x068D, 0x10);
         for (ch, (lo, hi)) in [(0xB9u8, 0xB0u8), (0x00, 0xB0), (0x76, 0xB0), (0x15, 0xB1)]
-            .into_iter().enumerate()
+            .into_iter()
+            .enumerate()
         {
             m.write_ram(0x0630 + ch as u16 * 2, lo);
             m.write_ram(0x0631 + ch as u16 * 2, hi);
@@ -539,6 +620,7 @@ mod tests_multi_init_intro_music {
     ///   `SFXMultiInitRoutineTbl[$BC06]` 第 3 项 `GotoMusic01Init` ⇒ `Music01Init ; $BCA4` 写 `$B6/$F6`。
     /// 这是「Intro 用 Music01」的 asm 事实，**不是** Brinstar 的 Music03（`$34`）。
     #[test]
+    #[rustfmt::skip]
     fn sfx_multi_intro_music_lands_on_music01_init() {
         let mut m = crate::state::Manager::default();
         m.write_ram(crate::sound::addrs::MULTI_INIT, 0x10);
@@ -553,6 +635,7 @@ mod tests_multi_init_intro_music {
     /// `SFXMultiInitRoutineTbl[$BC06]` 第 0 项 `GotoMusic03Init` ⇒ `Music03Init ; $BC96` 写 `$34/$34`。
     /// emu 写者见证：`f=374 addr=0684 val=80 pc=CBEE`（`prg7_engine.asm:2693 SetSoundInitFlag`）。
     #[test]
+    #[rustfmt::skip]
     fn sfx_multi_intro_lands_on_goto_music03_init() {
         let mut m = crate::state::Manager::default();
         m.write_ram(crate::sound::addrs::MULTI_INIT, 0x80);

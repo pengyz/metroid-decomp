@@ -58,8 +58,7 @@ pub fn ram_dump_hex(mem: &crate::state::Manager) -> String {
 mod tests {
     use super::*;
     use crate::enemy::explosion::{
-        EXTRA_BASE as EXPL_EXTRA_BASE, EXTRA_STRIDE as EXPL_EXTRA_STRIDE,
-        SLOT_COUNT as EXPL_SLOT_COUNT,
+        EXTRA_BASE as EXPL_EXTRA_BASE, EXTRA_STRIDE as EXPL_EXTRA_STRIDE, SLOT_COUNT as EXPL_SLOT_COUNT,
     };
     use crate::enemy::state::{EnemyStatus, ENS_EXTRA_BASE, SLOT_COUNT as ENEMY_SLOT_COUNT};
 

@@ -135,10 +135,8 @@ fn scan(spans: &[(NesSpan, SpanKey)]) -> Maps {
     };
     for (span, key) in spans {
         if span.len == 0 {
-            m.errs.push(format!(
-                "空段：start={:#06X} len=0（声明不得为空）",
-                span.start
-            ));
+            m.errs
+                .push(format!("空段：start={:#06X} len=0（声明不得为空）", span.start));
             continue;
         }
         for a in span.addrs() {
@@ -244,10 +242,7 @@ pub fn unowned_bytes(spans: &[(NesSpan, SpanKey)], domain: &[NesSpan]) -> [usize
 /// 不是本模块自己的声明，更不是 `data/status/nes_map.json` 账本。
 pub fn spec_face() -> [NesSpan; 2] {
     let (lo, hi) = crate::memmap::observe::dump::EXTRA_RANGE;
-    [
-        NesSpan::value(0, RAM_LEN as u16),
-        NesSpan::value(lo, hi - lo + 1),
-    ]
+    [NesSpan::value(0, RAM_LEN as u16), NesSpan::value(lo, hi - lo + 1)]
 }
 
 /// 全部 `NesMapped` 实体的 `(实体名, SPANS)`（**单一**遍历口）。
@@ -270,7 +265,10 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 27] {
         ("Object", <crate::world::object::Object<'static> as NesMapped>::SPANS),
         ("Room", <crate::world::room_ram::Room<'static> as NesMapped>::SPANS),
         ("Camera", <crate::world::camera::Camera<'static> as NesMapped>::SPANS),
-        ("Explosion", <crate::enemy::explosion::Explosion<'static> as NesMapped>::SPANS),
+        (
+            "Explosion",
+            <crate::enemy::explosion::Explosion<'static> as NesMapped>::SPANS,
+        ),
         // B1-a 首批：TileBlasts 状态面（`$0500-$05CF`，13 槽 × 16 B）的 typed 声明层。
         // 行为仍在 `world::tile_blast`（裸地址读写），本实体只提供字段布局与声明。
         ("TileBlasts", crate::memmap::tile_blast_face::TileBlastFace::SPANS),
@@ -288,39 +286,21 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 27] {
         // 与 `enemy::explosion`（裸地址读写），本实体只提供字段布局与声明。
         // B1-c 第二批：声引擎 RAM 面（`$0600-$068D`）= 音乐 4 通道 + SFX 5 路 + 暂停/任务标志。
         // 行为仍在 `sound/`（裸地址读写），本实体只提供字段布局与声明。
-        (
-            "SoundRam",
-            crate::memmap::sound_ram_face::SoundRamFace::SPANS,
-        ),
+        ("SoundRam", crate::memmap::sound_ram_face::SoundRamFace::SPANS),
         // B1-d：未命名尾段面（`$068E-$06FF` 114 B + `$0787-$079F` 25 B + `$07F0-$07FF` 16 B）。
         ("SpareScratch", crate::memmap::spare_face::SpareFace::SPANS),
-        (
-            "ObjectSlots",
-            crate::memmap::object_slot_face::ObjectSlotFace::SPANS,
-        ),
-        (
-            "VramBuffers",
-            crate::memmap::vram_buffer_face::VramBufferFace::SPANS,
-        ),
+        ("ObjectSlots", crate::memmap::object_slot_face::ObjectSlotFace::SPANS),
+        ("VramBuffers", crate::memmap::vram_buffer_face::VramBufferFace::SPANS),
         // B1-c 第三批：wave beam 弹额外面 `$05D0-$05FF`（3 槽 × 16 B）的 typed 声明层。
         // 行为尚未端口（wave 弹轨迹无 Rust 实现），本实体只提供字段布局与声明。
-        (
-            "WaveBeams",
-            crate::memmap::wave_beam_face::WaveBeamFace::SPANS,
-        ),
+        ("WaveBeams", crate::memmap::wave_beam_face::WaveBeamFace::SPANS),
         // B2-c：页 1 变量面 `$0108-$010F`（8 B，asm 具名）+ `$01D0-$01FF`（48 B，6502 栈）
         // 的显式 ephemeral 声明。段 B `$0110-$01CF`（192 B 零写空档）由 `Page1Residual` 面
         // 按 #168/#155 登记为不透明 Owner（语义 C 级）；栈段仍不声明，继续留 Undeclared。
-        (
-            "StackPage",
-            crate::memmap::stack_page_face::StackPageFace::SPANS,
-        ),
+        ("StackPage", crate::memmap::stack_page_face::StackPageFace::SPANS),
         // B2-b：敌人额外面 `$6AFB-$6BD3`（12 段 × 9 B 槽尾 + 4 段 × 8 B 爆炸槽，共 140 B）。
         // 槽头 7 B 仍由 `Enemy` 面登记（`$6AF4-$6AFA` 等），本实体只认领尾部字节。
-        (
-            "EnemyExtra",
-            crate::memmap::enemy_extra_face::EnemyExtraFace::SPANS,
-        ),
+        ("EnemyExtra", crate::memmap::enemy_extra_face::EnemyExtraFace::SPANS),
         // B2 收口第二批：零页敌 AI / 结局链 union 面 `$007A-$0090`（23 B，A 级具名）。
         // 同一段地址在正常游戏是敌 AI 运行变量、在结局链被复用为结局脚本变量；
         // 本实体只提供字段布局与声明（union 两侧名字都在 `SYMBOLS` 里），不接管访问。
@@ -344,10 +324,7 @@ pub fn entity_spans() -> [(&'static str, &'static [(NesSpan, SpanKey)]); 27] {
         ),
         // B2 收口第五批（#141/#134）：掉落/拾取临时字段族 `$0093-$0096`（4 B，A 级具名 + 读写点）。
         // 原属 `$0091-$00FB` 的 107 B Undeclared 大段；本实体只认领这 4 B，其余不动。
-        (
-            "PickupQuota",
-            crate::memmap::pickup_quota_face::PickupQuotaFace::SPANS,
-        ),
+        ("PickupQuota", crate::memmap::pickup_quota_face::PickupQuotaFace::SPANS),
         // B2 收口第六批（#168）：页 1 残余两段 `$0100-$0105`（6 B）+ `$0110-$01CF`（192 B）。
         // 不透明 Owner 面：H 只有 ClearSamusStats 清零窗口、G 零访问，故字段 `_todo_`（C 级）；
         // `$01D0-$01FF` 栈段仍不声明，继续留 Undeclared。
@@ -440,22 +417,17 @@ pub fn dump_json() -> Result<String, Vec<String>> {
 mod tests {
     use super::*;
     use crate::enemy::explosion;
-    use crate::enemy::state::{
-        ensx, Enemy, ENEMY_STRIDE, ENS_BASE, ENS_EXTRA_BASE, SLOT_COUNT as ENS_SLOTS,
-    };
+    use crate::enemy::state::{ensx, Enemy, ENEMY_STRIDE, ENS_BASE, ENS_EXTRA_BASE, SLOT_COUNT as ENS_SLOTS};
     use crate::frame::memory::TypedRestoreManifest;
     use crate::frame::Manager;
     use crate::memmap::storage::NesImage;
     use crate::ram_map::{
-        MAP_POS_X, MAP_POS_Y, SAMUS_SCR_X, SAMUS_SCR_Y, SAMUS_STATUS, SCROLL_DIR, SCROLL_X,
-        SCROLL_Y,
+        MAP_POS_X, MAP_POS_Y, SAMUS_SCR_X, SAMUS_SCR_Y, SAMUS_STATUS, SCROLL_DIR, SCROLL_X, SCROLL_Y,
     };
     use crate::samus::state::SamusState;
     use crate::world::camera::Camera;
     use crate::world::object::{OBJECTS_BASE, SLOT_COUNT as OBJ_SLOTS, SLOT_STRIDE};
-    use crate::world::room_ram::{
-        Room, ROOM_NUMBER, ROOM_PTR, ROOM_RAM_BASE, ROOM_RAM_LEN, WORK_PTR,
-    };
+    use crate::world::room_ram::{Room, ROOM_NUMBER, ROOM_PTR, ROOM_RAM_BASE, ROOM_RAM_LEN, WORK_PTR};
 
     /// 静态腿的比对面必须与 oracle `ram.hex` 同源——**独立于 `nes_map.json` 账本**。
     /// 若哪天有人把门逼绿的方式改成"缩小比对面"，这里先红。
@@ -465,10 +437,7 @@ mod tests {
         assert_eq!((face[0].start, face[0].len), (0x0000, 0x0800), "RAM 2KB 镜像面");
         assert_eq!(
             (face[1].start, face[1].len),
-            (
-                crate::enemy::state::ENS_EXTRA_BASE,
-                0x00E0
-            ),
+            (crate::enemy::state::ENS_EXTRA_BASE, 0x00E0),
             "额外面 224 B（起点取实体常量，长度用字面量独立锚定）"
         );
         assert_eq!(
@@ -561,10 +530,7 @@ mod tests {
 
     /// 对象池整脸（`$0300-$03FF`，16 槽 × 16 B）。
     fn object_domain() -> Vec<NesSpan> {
-        vec![NesSpan::value(
-            OBJECTS_BASE,
-            u16::from(OBJ_SLOTS) * SLOT_STRIDE,
-        )]
+        vec![NesSpan::value(OBJECTS_BASE, u16::from(OBJ_SLOTS) * SLOT_STRIDE)]
     }
 
     /// 房间域：WRAM 房间缓冲 + 三个 `RoomPtr` 游标。
@@ -594,10 +560,7 @@ mod tests {
     /// 爆炸域两面（`$04C0-$04DF` 主面 + `$6BB4-$6BD3` 额外面）。
     fn explosion_domain() -> Vec<NesSpan> {
         vec![
-            NesSpan::value(
-                explosion::BASE,
-                u16::from(explosion::SLOT_COUNT) * explosion::STRIDE,
-            ),
+            NesSpan::value(explosion::BASE, u16::from(explosion::SLOT_COUNT) * explosion::STRIDE),
             NesSpan::value(
                 explosion::EXTRA_BASE,
                 u16::from(explosion::SLOT_COUNT) * explosion::EXTRA_STRIDE,
@@ -641,11 +604,7 @@ mod tests {
             [0, 0],
             "B1 后 Samus 全域无未 typed 字节（血量两字节已由 SamusVitals 认领）"
         );
-        assert_eq!(
-            declared.len(),
-            23,
-            "声明条数 = typed 字节数，不允许重复地址"
-        );
+        assert_eq!(declared.len(), 23, "声明条数 = typed 字节数，不允许重复地址");
         declared.sort_unstable();
         let mut typed = SamusState::TYPED_ADDRS.to_vec();
         typed.sort_unstable();
@@ -694,10 +653,7 @@ mod tests {
             .map(|(s, _)| s.len as usize)
             .sum::<usize>();
         let touched = out.ram.iter().filter(|b| **b != 0xAA).count();
-        assert_eq!(
-            touched, written,
-            "project 只许写 owner 字节（哨兵外泄=越权投影）"
-        );
+        assert_eq!(touched, written, "project 只许写 owner 字节（哨兵外泄=越权投影）");
         assert!(out.wram.iter().all(|b| *b == 0xAA), "Samus 不碰 WRAM 面");
     }
 
@@ -759,11 +715,7 @@ mod tests {
             declared.iter().all(|a| manifest.contains(a)),
             "旧 typed 声明面必须落在实体回灌清单内"
         );
-        let rest: Vec<u16> = manifest
-            .iter()
-            .copied()
-            .filter(|a| !declared.contains(a))
-            .collect();
+        let rest: Vec<u16> = manifest.iter().copied().filter(|a| !declared.contains(a)).collect();
         assert_eq!(
             rest,
             (0x6BD4u16..=0x6BF3).collect::<Vec<_>>(),
@@ -808,7 +760,6 @@ mod tests {
             SamusState::TYPED_LEN,
             "View 长度 = Samus typed 面长度（不另立数字）"
         );
-
     }
 
     /// 房间域与相机域：声明无空洞；全部未 typed（`Unmodeled`），owner 为 0。
@@ -816,11 +767,7 @@ mod tests {
     fn room_and_camera_declarations_have_no_holes() {
         let room = spans_of::<Room<'static>>();
         let rdom = room_domain();
-        assert!(
-            gaps(room, &rdom).is_empty(),
-            "房间域空洞：{:?}",
-            gaps(room, &rdom)
-        );
+        assert!(gaps(room, &rdom).is_empty(), "房间域空洞：{:?}", gaps(room, &rdom));
         assert_eq!(
             unowned_bytes(room, &rdom),
             [5, 2048],
@@ -830,11 +777,7 @@ mod tests {
 
         let cam = spans_of::<Camera<'static>>();
         let cdom = camera_domain();
-        assert!(
-            gaps(cam, &cdom).is_empty(),
-            "相机域空洞：{:?}",
-            gaps(cam, &cdom)
-        );
+        assert!(gaps(cam, &cdom).is_empty(), "相机域空洞：{:?}", gaps(cam, &cdom));
         assert_eq!(
             unowned_bytes(cam, &cdom),
             [7, 0],
@@ -856,17 +799,12 @@ mod tests {
     #[test]
     fn explosion_declares_both_faces_without_holes() {
         // B1-c 起主面（`$04C0-$04DF`）由 `ObjectSlotFace` 声明；「无空洞」按联合声明核。
-        let mut union: Vec<(NesSpan, SpanKey)> = spans_of::<explosion::Explosion<'static>>()
-            .to_vec();
+        let mut union: Vec<(NesSpan, SpanKey)> = spans_of::<explosion::Explosion<'static>>().to_vec();
         union.extend_from_slice(crate::memmap::object_slot_face::ObjectSlotFace::SPANS);
         // B2-b（#113）：额外面 32 B 由 `EnemyExtraFace` 以 typed Owner 认领。
         union.extend_from_slice(crate::memmap::enemy_extra_face::EnemyExtraFace::SPANS);
         let dom = explosion_domain();
-        assert!(
-            gaps(&union, &dom).is_empty(),
-            "爆炸域空洞：{:?}",
-            gaps(&union, &dom)
-        );
+        assert!(gaps(&union, &dom).is_empty(), "爆炸域空洞：{:?}", gaps(&union, &dom));
         assert_eq!(
             unowned_bytes(&union, &dom),
             [0, 0],
@@ -918,11 +856,7 @@ mod tests {
             (NesSpan::value(0x0035, 3), SpanKey::Unmodeled("尾段")),
         ];
         assert_eq!(gaps(&spans, &dom), vec![0x0034], "漏掉的 0x0034 必须被点名");
-        assert_eq!(
-            unowned_bytes(&spans, &dom),
-            [4, 0],
-            "未 typed 字节 = 域内无 Owner 的格"
-        );
+        assert_eq!(unowned_bytes(&spans, &dom), [4, 0], "未 typed 字节 = 域内无 Owner 的格");
     }
 
     /// 非 `Owner` 键永不标 owner 位（否则覆盖度门会阻止合法改动）。
@@ -968,10 +902,7 @@ mod tests {
         for off in 0..=ensx::TYPED_MAX {
             let a = base + off;
             let i = (a - crate::memmap::nesmap::WRAM_BASE) as usize;
-            assert_eq!(
-                out.wram[i], img.wram[i],
-                "{a:#06X} 投影与 snapshot_nes 不一致"
-            );
+            assert_eq!(out.wram[i], img.wram[i], "{a:#06X} 投影与 snapshot_nes 不一致");
         }
         let touched = out.wram.iter().filter(|b| **b != 0xAA).count();
         assert_eq!(

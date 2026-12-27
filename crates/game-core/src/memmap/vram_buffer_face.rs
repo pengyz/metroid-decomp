@@ -149,10 +149,7 @@ impl VramBufferFace {
 
         Self {
             string_ram: VramStringRam { dims, buffer },
-            struct_queue: VramStructQueue {
-                index,
-                buffer: qbuffer,
-            },
+            struct_queue: VramStructQueue { index, buffer: qbuffer },
         }
     }
 
@@ -277,7 +274,10 @@ mod tests {
         assert_eq!(total, 87, "7 + 80 = 87 B");
         assert_eq!(spans[0].0.start, STRING_DIMENSIONS_ADDR);
         assert_eq!(spans[0].0.start + spans[0].0.len, spans[1].0.start, "串紧跟维面");
-        assert_eq!(spans[1].0.start + spans[1].0.len, STRING_DIMENSIONS_ADDR + STRING_FACE_LEN);
+        assert_eq!(
+            spans[1].0.start + spans[1].0.len,
+            STRING_DIMENSIONS_ADDR + STRING_FACE_LEN
+        );
         assert_eq!(spans[2].0.start, STRUCT_INDEX_ADDR);
         assert_eq!(spans[2].0.start + spans[2].0.len, spans[3].0.start, "缓冲紧跟游标");
         for (_, key) in spans {

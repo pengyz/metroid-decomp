@@ -7,8 +7,8 @@
 //! 图案：Brinstar 串 9 = 2×3 个 `$4E`），使雕像在原版与现代都挡人/挡弹。
 //! 石桥以 Room2B 的 16 格实心桥面（row 16, col 10..=25）作为可碰撞语义。
 
-use game_domain::{ProgressState, ScrollDirection, StatueKind};
 use crate::room::{RoomState, RoomStatueRecord};
+use game_domain::{ProgressState, ScrollDirection, StatueKind};
 
 const KRAID_X: u8 = 136;
 const RIDLEY_X: u8 = 104;
@@ -148,8 +148,7 @@ impl StatueSystem {
     /// 缓冲满时返回 carry 置位（调用方不推进 status）；本内核不模拟 PPU 缓冲，
     /// 视为总是成功（与既有注释口径一致）。
     fn draw_bg_tiles(&self, room: &mut RoomState, area: u8, which: usize) {
-        let Some(src) = game_data::assets::background_tile_pattern(area, STATUE_BG_ANIM_FRAME)
-        else {
+        let Some(src) = game_data::assets::background_tile_pattern(area, STATUE_BG_ANIM_FRAME) else {
             return;
         };
         if src.is_empty() {
@@ -172,8 +171,7 @@ impl StatueSystem {
                 if column >= layout.columns || row >= layout.rows {
                     continue;
                 }
-                let index =
-                    usize::from(row) * usize::from(layout.columns) + usize::from(column);
+                let index = usize::from(row) * usize::from(layout.columns) + usize::from(column);
                 if let Some(cell) = layout.cells.get_mut(index) {
                     cell.tile.tile = u16::from(tile);
                     cell.passable = tile >= BLOCK_TILE_LIMIT;
@@ -229,13 +227,7 @@ impl StatueSystem {
         self.update_bridge(progress, door_entry_status)
     }
 
-    fn update_raise(
-        &mut self,
-        index: usize,
-        room: &mut RoomState,
-        area: u8,
-        progress: &mut ProgressState,
-    ) {
+    fn update_raise(&mut self, index: usize, room: &mut RoomState, area: u8, progress: &mut ProgressState) {
         let Some(slot) = self.slots.get_mut(index) else {
             return;
         };
@@ -269,13 +261,8 @@ impl StatueSystem {
             return;
         };
         let status = progress.status(slot.kind);
-        if status != 0
-            && status & RAISED_BIT == 0
-            && slot.raise_state == 1
-            && slot.is_hit != 0
-        {
-            self.pending_sfx
-                .push(game_domain::sound::SfxId::StatueRaise);
+        if status != 0 && status & RAISED_BIT == 0 && slot.raise_state == 1 && slot.is_hit != 0 {
+            self.pending_sfx.push(game_domain::sound::SfxId::StatueRaise);
             slot.y = slot.y.wrapping_sub(1);
         }
         slot.is_hit = 0;
@@ -297,22 +284,8 @@ impl StatueSystem {
 
 fn initial_position(kind: StatueKind, raised: bool) -> (u8, u8) {
     match kind {
-        StatueKind::Kraid => (
-            KRAID_X,
-            if raised {
-                KRAID_RAISED_Y
-            } else {
-                KRAID_LOWERED_Y
-            },
-        ),
-        StatueKind::Ridley => (
-            RIDLEY_X,
-            if raised {
-                RIDLEY_RAISED_Y
-            } else {
-                RIDLEY_LOWERED_Y
-            },
-        ),
+        StatueKind::Kraid => (KRAID_X, if raised { KRAID_RAISED_Y } else { KRAID_LOWERED_Y }),
+        StatueKind::Ridley => (RIDLEY_X, if raised { RIDLEY_RAISED_Y } else { RIDLEY_LOWERED_Y }),
     }
 }
 
@@ -409,11 +382,9 @@ mod tests {
         assert_eq!(progress.kraid_status(), 129);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().y, 80);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().is_hit, 0);
-        assert!(
-            system
-                .take_pending_sfx()
-                .contains(&game_domain::sound::SfxId::StatueRaise)
-        );
+        assert!(system
+            .take_pending_sfx()
+            .contains(&game_domain::sound::SfxId::StatueRaise));
     }
 
     #[test]
@@ -500,19 +471,13 @@ mod tests {
         system.update_all(&mut room, 0, &mut progress, 0);
         for row in 5..8 {
             for column in 12..14 {
-                assert!(
-                    !room.layout.is_passable(column, row),
-                    "Ridley 下降图 ({column},{row})"
-                );
+                assert!(!room.layout.is_passable(column, row), "Ridley 下降图 ({column},{row})");
                 assert_eq!(room.layout.cell(column, row).unwrap().tile.tile, 78);
             }
         }
         for row in 9..12 {
             for column in 16..18 {
-                assert!(
-                    !room.layout.is_passable(column, row),
-                    "Kraid 下降图 ({column},{row})"
-                );
+                assert!(!room.layout.is_passable(column, row), "Kraid 下降图 ({column},{row})");
             }
         }
         assert_eq!(system.status(), 2);
@@ -529,10 +494,7 @@ mod tests {
         system.update_all(&mut room, 0, &mut progress, 0);
         for row in 7..10 {
             for column in 16..18 {
-                assert!(
-                    !room.layout.is_passable(column, row),
-                    "Kraid 抬起图 ({column},{row})"
-                );
+                assert!(!room.layout.is_passable(column, row), "Kraid 抬起图 ({column},{row})");
             }
         }
         assert_eq!(system.status(), 3);

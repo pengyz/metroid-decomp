@@ -38,8 +38,7 @@ pub mod ens {
     pub const SPECIAL_ATTRIBS: u16 = 15;
 
     /// `$0406` 的三个语义名（见 [`DATA06`]）——**只登记不合并**。
-    pub const DATA06_ALIASES: [&str; 3] =
-        ["chunkyExplosionTimer", "movementInstrIndex", "speedSubPixelY"];
+    pub const DATA06_ALIASES: [&str; 3] = ["chunkyExplosionTimer", "movementInstrIndex", "speedSubPixelY"];
 }
 
 /// `EnsExtra` 结构体的字段偏移（`$6AF4+i*16+f`）。
@@ -198,7 +197,11 @@ impl Anim {
         for _ in 0..16u32 {
             match table.get(idx as usize) {
                 Some(&v) if v != 0xFF => {
-                    return AnimStep::Advance { delay: a, frame: v, index: idx.wrapping_add(1) }
+                    return AnimStep::Advance {
+                        delay: a,
+                        frame: v,
+                        index: idx.wrapping_add(1),
+                    }
                 }
                 _ => idx = self.reset,
             }
@@ -207,7 +210,11 @@ impl Anim {
         // **无条件回跳**：reset 处的字节若又是 FrameEnd，ROM 里就是死循环 —— 也就是说
         // 走到这里必然是我们的 `resetAnimIndex`/表基址与 ROM 不一致（不是"该回绕"）。
         // 带上 idx/reset/表长，便于在 trace 里直接指认是哪个敌槽哪张表。
-        AnimStep::Broken { idx: self.index, reset: self.reset, len: table.len() as u8 }
+        AnimStep::Broken {
+            idx: self.index,
+            reset: self.reset,
+            len: table.len() as u8,
+        }
     }
 }
 
@@ -710,7 +717,12 @@ impl<'a> Enemy<'a> {
                 false
             }
             AnimStep::Advance { delay, frame, index } => {
-                self.set_anim(Anim { frame, delay, reset: self.reset_anim_index(), index });
+                self.set_anim(Anim {
+                    frame,
+                    delay,
+                    reset: self.reset_anim_index(),
+                    index,
+                });
                 true
             }
             AnimStep::Broken { idx, reset, len } => {
@@ -798,7 +810,12 @@ mod tests_typed_slot {
     #[test]
     fn set_anim_writes_all_four_fields() {
         let mut mem = m();
-        mem.enemy(7).set_anim(Anim { frame: 0x21, delay: 0x0C, reset: 0x30, index: 0x31 });
+        mem.enemy(7).set_anim(Anim {
+            frame: 0x21,
+            delay: 0x0C,
+            reset: 0x30,
+            index: 0x31,
+        });
         let e = mem.enemy(7);
         assert_eq!((e.anim_frame(), e.anim_delay(), e.anim_index()), (0x21, 0x0C, 0x31));
         let base = 0x6AF4u16 + 7 * 16;
@@ -909,50 +926,94 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod tests_anim_step {
     use super::*;
 
     /// 表：`0x10` 是正常项、`0x11` 是 `$FF`（走回卷）。
     const TBL: [u8; 18] = [
-        0x10, 0xFF, 0x10, 0x10, 0xFF, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-        0x10, 0x10, 0x99,
+        0x10, 0xFF, 0x10, 0x10, 0xFF, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x99,
     ];
 
     /// delay 未归零 ⇒ 只递减，帧不动（asm `dec / bne`）。
     #[test]
     fn tick_only_decrements_delay() {
-        let a = Anim { frame: 0x33, delay: 3, reset: 0, index: 1 };
+        let a = Anim {
+            frame: 0x33,
+            delay: 3,
+            reset: 0,
+            index: 1,
+        };
         assert_eq!(a.step(&TBL, 5), AnimStep::Tick(2));
     }
 
     /// delay 归零 ⇒ 重灌 `a` 并取 `table[index]`，index 自增。
     #[test]
     fn advance_reads_table_and_bumps_index() {
-        let a = Anim { frame: 0x33, delay: 1, reset: 0, index: 2 };
-        assert_eq!(a.step(&TBL, 5), AnimStep::Advance { delay: 5, frame: 0x10, index: 3 });
+        let a = Anim {
+            frame: 0x33,
+            delay: 1,
+            reset: 0,
+            index: 2,
+        };
+        assert_eq!(
+            a.step(&TBL, 5),
+            AnimStep::Advance {
+                delay: 5,
+                frame: 0x10,
+                index: 3
+            }
+        );
     }
 
     /// `$FF` ⇒ 回卷到 `reset` 再取（asm `animIndex ← resetAnimIndex`）。
     #[test]
     fn ff_entry_wraps_to_reset() {
-        let a = Anim { frame: 0x00, delay: 1, reset: 2, index: 1 };
-        assert_eq!(a.step(&TBL, 5), AnimStep::Advance { delay: 5, frame: 0x10, index: 3 });
+        let a = Anim {
+            frame: 0x00,
+            delay: 1,
+            reset: 2,
+            index: 1,
+        };
+        assert_eq!(
+            a.step(&TBL, 5),
+            AnimStep::Advance {
+                delay: 5,
+                frame: 0x10,
+                index: 3
+            }
+        );
     }
 
     /// reset 本身也指向 `$FF` ⇒ 16 次后判不变量破裂（而不是无限循环或静默取 $FF）。
     #[test]
     fn broken_when_reset_also_points_at_ff() {
-        let a = Anim { frame: 0x00, delay: 1, reset: 1, index: 1 };
+        let a = Anim {
+            frame: 0x00,
+            delay: 1,
+            reset: 1,
+            index: 1,
+        };
         assert!(matches!(a.step(&TBL, 5), AnimStep::Broken { .. }));
     }
 
     /// 越界索引等同 `$FF`（不 panic、按回卷处理）——与 `AnimIdx::resolve` 的 None 同义。
     #[test]
     fn out_of_range_index_wraps_like_ff() {
-        let a = Anim { frame: 0x00, delay: 1, reset: 0, index: 200 };
-        assert_eq!(a.step(&TBL, 5), AnimStep::Advance { delay: 5, frame: 0x10, index: 1 });
+        let a = Anim {
+            frame: 0x00,
+            delay: 1,
+            reset: 0,
+            index: 200,
+        };
+        assert_eq!(
+            a.step(&TBL, 5),
+            AnimStep::Advance {
+                delay: 5,
+                frame: 0x10,
+                index: 1
+            }
+        );
     }
 }
 
@@ -984,18 +1045,18 @@ impl<'a> crate::memmap::nesmap::NesMapped for Enemy<'a> {
         // 本域不再重复登记（同一批字节双声明会破坏四态恒等式）。
         // 额外面：逐槽 typed 7 B（槽头）；尾 9 B 由
         // `crate::memmap::enemy_extra_face::EnemyExtraFace` 认领，本域不再登记。
-     (NesSpan::value(ensx_slot(0), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(1), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(2), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(3), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(4), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(5), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(6), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(7), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(8), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(9), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(10), ensx::TYPED_MAX + 1), SpanKey::Owner),
-     (NesSpan::value(ensx_slot(11), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(0), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(1), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(2), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(3), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(4), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(5), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(6), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(7), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(8), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(9), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(10), ensx::TYPED_MAX + 1), SpanKey::Owner),
+        (NesSpan::value(ensx_slot(11), ensx::TYPED_MAX + 1), SpanKey::Owner),
     ];
 
     /// 只写**本槽** `EnsExtra` 的 7 个 typed 字节（`getx` = 该域自己的读径）。

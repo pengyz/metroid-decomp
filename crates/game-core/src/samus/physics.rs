@@ -20,11 +20,8 @@ use crate::state::Manager; // G11 破环：类型层直取（原经 frame/）
 
 /// `SCRN_VY` = 240（一屏高）。asm 宏值见 `constants.asm`（`SCRN_VY = $F0`）。
 const SCRN_VY: u8 = 240;
+use crate::ram_map::{ON_FROZEN_ENEMY, SAMUS_ACCEL_Y, SAMUS_HI, SAMUS_ON_ELEVATOR, SAMUS_RADIUS_Y, SAMUS_Y};
 use crate::samus::state::SamusStatus;
-use crate::ram_map::{
-    ON_FROZEN_ENEMY, SAMUS_ACCEL_Y, SAMUS_HI, SAMUS_ON_ELEVATOR,
-    SAMUS_RADIUS_Y, SAMUS_Y,
-};
 
 /// Xminus16（asm :10191 内容锚）：X-16（wrap）。
 pub fn x_minus_16(x: u8) -> u8 {
@@ -132,15 +129,14 @@ pub fn vert_accelerate(mem: &mut Manager) {
         return; // 空中——`bne @dontStartFalling`
     }
     mem.samus().set_horz_speed_max(0x18); // 最大跑速 1.5px（R-mv 跑速面）
-    // 8 像素对齐检测（几何节流）
-    // 【goal-r11】asm E37A `jsr ObjectCheckMoveDown/bcc @dontStartFalling`——受阻不设重力。
-    // 旧形仅 aligned(8px 边界)查撞→非边界帧不查→设重力→弹跳。修=**每像素查撞**。
+                                          // 8 像素对齐检测（几何节流）
+                                          // 【goal-r11】asm E37A `jsr ObjectCheckMoveDown/bcc @dontStartFalling`——受阻不设重力。
+                                          // 旧形仅 aligned(8px 边界)查撞→非边界帧不查→设重力→弹跳。修=**每像素查撞**。
     if !object_check_move_down(mem) {
         return; // 受阻（地上）——@dontStartFalling 不设重力
     }
     samus_collision_with_solid_entities(mem); // D976（asm :5117——壳已端口）
-    if mem.samus().on_elevator() || mem.on_frozen_enemy() != 0
-    {
+    if mem.samus().on_elevator() || mem.on_frozen_enemy() != 0 {
         return;
     }
     // 双旗门（D976 内部置位后检查）
@@ -254,7 +250,11 @@ mod tests {
         m.write_ram(crate::ram_map::SAMUS_KNOCKBACK_IS_BOMB, 0);
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check_health_status(&mut m)));
         assert!(r.is_ok(), "受击径全通（CE25 记账化（碰撞爆点收口））: {:?}", r.err()); // IsSamusDead/Beep 链=占位臂
-        assert_eq!(m.read_ram(SAMUS_INVINCIBLE_DELAY), 0x31, "置 $32 同调用 Lx006 递减（asm 形）");
+        assert_eq!(
+            m.read_ram(SAMUS_INVINCIBLE_DELAY),
+            0x31,
+            "置 $32 同调用 Lx006 递减（asm 形）"
+        );
         assert_eq!(m.read_ram(SAMUS_KNOCKBACK_DIR), 0xFF);
         assert_eq!(m.read_ram(SAMUS_SPEED_Y_I), 0xFD);
         assert_eq!(m.read_ram(SAMUS_ACCEL_Y), 0x38);
@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(m.read_ram(0x0304), 0x07); // 初值入参
         assert_eq!(m.read_ram(0x0303), 0x03); // 表[0]=SamusRun0
         assert_eq!(m.read_ram(0x0306), 0x01); // 索引推进
-        // 回绕面：animIndex 指向 FF（表尾界标）→reset 续走
+                                              // 回绕面：animIndex 指向 FF（表尾界标）→reset 续走
         m.write_ram(0x0304, 1);
         m.write_ram(0x0305, 0); // resetIndex=0
         m.write_ram(0x0306, 0x03); // 表[3]=FF
@@ -472,7 +472,10 @@ mod tests {
         let mut m = build(empty, empty, empty, 0);
         let idx8 = ((0x08u16 & 0xF8) << 2) | (0x80u16 >> 3);
         m.write_wram(0x6000 | 0x400 | idx8, solid);
-        assert!(!object_check_move_down(&mut m), "竖滚房回卷应读邻页（页 1 行 8 固实 ⇒ 阻挡）");
+        assert!(
+            !object_check_move_down(&mut m),
+            "竖滚房回卷应读邻页（页 1 行 8 固实 ⇒ 阻挡）"
+        );
     }
 
     /// 【goal-r16 碰撞修·红测】水平查撞必须扫 **Y 跨度覆盖的每一行块**
@@ -665,11 +668,7 @@ mod tests {
         assert_eq!(m.read_ram(SAMUS_STATUS), 2, "status 不动");
         assert_eq!(m.read_ram(0x0059), 0, "DoorDelay 不动");
         assert_eq!(m.read_ram(0x0057), 0, "DoorScrollStatus 不动");
-        assert_eq!(
-            m.read_ram(SAMUS_DOOR_DATA),
-            0,
-            "门数据不得被写成 (0<<4)|status"
-        );
+        assert_eq!(m.read_ram(SAMUS_DOOR_DATA), 0, "门数据不得被写成 (0<<4)|status");
     }
 
     /// 【goal-r16 碰撞修·红测】判点 X 环绕（x<DistToCenterX，借位）⇒ asm E946：
@@ -836,10 +835,10 @@ pub fn object_check_move_up(mem: &mut Manager) -> bool {
     let x = mem.samus().x();
     let hi = mem.samus().hi();
     let check_y = y.wrapping_sub(ry).wrapping_sub(8); // 向上查撞点=y−radiusY−8（asm E7A2）
-    // 【Y 段回卷修（2026-11-14）】向上查的 Temp02_DistToCenterY = +(radiusY+8)（`:E7A2`
-    // `clc/adc #$08`）⇒ 走 `Lx213` 支：`bcs Lx214`（无借位=正常）否则 `txa / sbc #$0F`
-    // （带借位 ⇒ X −= 0x10，顶部越界回卷到名表底部）；`LE934` 同判——竖滚房才
-    // `inc Temp0B_PositionHi`，横滚房只改行号。
+                                                      // 【Y 段回卷修（2026-11-14）】向上查的 Temp02_DistToCenterY = +(radiusY+8)（`:E7A2`
+                                                      // `clc/adc #$08`）⇒ 走 `Lx213` 支：`bcs Lx214`（无借位=正常）否则 `txa / sbc #$0F`
+                                                      // （带借位 ⇒ X −= 0x10，顶部越界回卷到名表底部）；`LE934` 同判——竖滚房才
+                                                      // `inc Temp0B_PositionHi`，横滚房只改行号。
     let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);
     let dist_up = ry.wrapping_add(8);
     let mut check_y_adj = check_y;
@@ -926,10 +925,7 @@ pub fn samus_collision_with_solid_entities(mem: &mut Manager) {
 /// `dist_hi&2≠0`（Samus 在目标上方判负）或 `dist_y+1 != radiusY` ⇒ **不在顶**，
 /// 且落 `Samus.isHit = (isHit & $38) | dist_hi | $40`（asm `ora Temp10_DistHi /
 /// ora #$40`——冻敌/电梯共用同件）。
-pub fn is_samus_on_top_effect(
-    mem: &mut Manager,
-    c: &SlotCollision,
-) -> bool {
+pub fn is_samus_on_top_effect(mem: &mut Manager, c: &SlotCollision) -> bool {
     if c.dist_hi & 0x02 == 0 && (c.dist_y as u16 + 1) == c.radius_y as u16 {
         return true; // Z=1（beq Exit8）
     }
@@ -1042,7 +1038,7 @@ fn check_health_beep(mem: &mut Manager) {
         mem.write_ram(0x0683, f);
     }
     mem.samus().set_is_hit(0); // 【goal-r12 修】SamusIsHit←0（addr 见 Samus::set_is_hit；constants_ram:228）
-    // 旧形误写 $0308（=SAMUS_SPEED_Y_I 跳跃初速！）→清跳跃初速→跳不起来。
+                               // 旧形误写 $0308（=SAMUS_SPEED_Y_I 跳跃初速！）→清跳跃初速→跳不起来。
 }
 
 pub fn set_samus_data(mem: &mut Manager) {
@@ -1054,9 +1050,9 @@ pub fn set_samus_data(mem: &mut Manager) {
         mem.write_ram(0x006B, v);
     }
     check_health_status(mem); // CDFA（链三件——已端口）
-    // 【goal-轮109 A 轨迹插桩】set_samus_data 流程 A 逐步打印（污染点 ID）。
-    // 【goal-轮109 污染点修】lava_and_move_check（E269）污染 regs.a（2→255）——asm
-    // AnimDrawObject 的 A=caller 传值 ⇒ A 保存/恢复。
+                              // 【goal-轮109 A 轨迹插桩】set_samus_data 流程 A 逐步打印（污染点 ID）。
+                              // 【goal-轮109 污染点修】lava_and_move_check（E269）污染 regs.a（2→255）——asm
+                              // AnimDrawObject 的 A=caller 传值 ⇒ A 保存/恢复。
     let a_save = mem.regs.a;
     lava_and_move_check(mem); // E269（链四件——已端口）
     mem.regs.a = a_save;
@@ -1065,11 +1061,11 @@ pub fn set_samus_data(mem: &mut Manager) {
         mem.write_ram(0x006B, 0x81);
     }
     set_mirror_cntrl_bit(mem); // CD92（已折——朝向镜像位）
-    // 【r14 双调根修】asm CD6D 尾=`jmp ObjDrawFrame`（DE4A 纯绘（单走表形））——旧形
-    // 调 DE47 形（anim_draw_object=走表+绘）致同帧 2×DC8F（AD 周期 4→2 别名）。
+                               // 【r14 双调根修】asm CD6D 尾=`jmp ObjDrawFrame`（DE4A 纯绘（单走表形））——旧形
+                               // 调 DE47 形（anim_draw_object=走表+绘）致同帧 2×DC8F（AD 周期 4→2 别名）。
     crate::render::oam::obj_draw_frame(mem, 0); // ObjDrawFrame（DE4A）
-    // 链余件（随件）：LavaAndMoveCheck（E269）/MetroidOnSamus($92) 蓝化/
-    // set_mirror_cntrl_bit（CD92 已折——随接）/ObjDrawFrame（DE4A 显示面）
+                                                // 链余件（随件）：LavaAndMoveCheck（E269）/MetroidOnSamus($92) 蓝化/
+                                                // set_mirror_cntrl_bit（CD92 已折——随接）/ObjDrawFrame（DE4A 显示面）
 }
 
 // ==== m2 深链·批2（UpdateObjAnim——CD6D 链首件）====
@@ -1077,15 +1073,15 @@ pub fn set_samus_data(mem: &mut Manager) {
 /// ObjectAnimIndexTbl 烘焙（$8572 起 0x99B——bank1-5 镜面；`03 04 05 ff` 首序列
 /// 自证（ObjAnim_SamusRun 3 帧+End）；$FF=_id_FrameEnd 界标）。
 const OBJECT_ANIM_INDEX_TBL: &[u8] = &[
-    0x03, 0x04, 0x05, 0xFF, 0x07, 0xFF, 0x17, 0x08, 0xFF, 0x22, 0xFF, 0x04, 0x10, 0xFF, 0x17, 0x18,
-    0x19, 0x1A, 0xFF, 0x03, 0x17, 0xFF, 0x1E, 0x1D, 0x1C, 0x1B, 0xFF, 0x28, 0xFF, 0x2A, 0xF7, 0xFF,
-    0x12, 0xFF, 0x0C, 0x0D, 0x0E, 0xFF, 0x30, 0x2B, 0xFF, 0x31, 0x31, 0x33, 0xF7, 0xFF, 0x33, 0x33,
-    0x31, 0xFF, 0x35, 0xFF, 0x39, 0x38, 0xFF, 0x40, 0x41, 0x42, 0xFF, 0x46, 0xFF, 0x47, 0xFF, 0x48,    0xFF, 0x07, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xFF,
-    0x23, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xFF, 0x07,
-    0xF7, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0x07, 0xF7, 0xFF, 0x23, 0xF7,
-    0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0x23, 0xF7, 0xFF, 0x4B, 0xFF, 0x4E,
-    0x4F, 0xFF, 0x3C, 0x4A, 0x49, 0x4A, 0x4D, 0x4A, 0x4D, 0xF7, 0xFF, 0x26, 0xFF, 0x25, 0xFF, 0x27,
-    0xFF, 0x67, 0x67, 0x67, 0x68, 0x68, 0x69, 0xF7, 0xFF,
+    0x03, 0x04, 0x05, 0xFF, 0x07, 0xFF, 0x17, 0x08, 0xFF, 0x22, 0xFF, 0x04, 0x10, 0xFF, 0x17, 0x18, 0x19, 0x1A, 0xFF,
+    0x03, 0x17, 0xFF, 0x1E, 0x1D, 0x1C, 0x1B, 0xFF, 0x28, 0xFF, 0x2A, 0xF7, 0xFF, 0x12, 0xFF, 0x0C, 0x0D, 0x0E, 0xFF,
+    0x30, 0x2B, 0xFF, 0x31, 0x31, 0x33, 0xF7, 0xFF, 0x33, 0x33, 0x31, 0xFF, 0x35, 0xFF, 0x39, 0x38, 0xFF, 0x40, 0x41,
+    0x42, 0xFF, 0x46, 0xFF, 0x47, 0xFF, 0x48, 0xFF, 0x07, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7,
+    0xF7, 0x07, 0xF7, 0xFF, 0x23, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xFF,
+    0x07, 0xF7, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0xF7, 0x07, 0xF7, 0xF7, 0x07, 0xF7, 0xFF, 0x23, 0xF7, 0xF7, 0xF7,
+    0xF7, 0x23, 0xF7, 0xF7, 0xF7, 0x23, 0xF7, 0xF7, 0x23, 0xF7, 0xFF, 0x4B, 0xFF, 0x4E, 0x4F, 0xFF, 0x3C, 0x4A, 0x49,
+    0x4A, 0x4D, 0x4A, 0x4D, 0xF7, 0xFF, 0x26, 0xFF, 0x25, 0xFF, 0x27, 0xFF, 0x67, 0x67, 0x67, 0x68, 0x68, 0x69, 0xF7,
+    0xFF,
 ];
 
 /// UpdateObjAnim（**字节自证+struct 权威**——CD6D 链首件）：
@@ -1166,7 +1162,7 @@ pub fn check_health_status(mem: &mut Manager) {
     if is_hit & 0x20 != 0 {
         // 受击面
         mem.set_samus_invincible_delay(0x32); // 50 帧
-        // 【goal-轮39 伤害源标记】physics:977（伤害触发径）。
+                                              // 【goal-轮39 伤害源标记】physics:977（伤害触发径）。
         mem.write_ram(crate::ram_map::SAMUS_KNOCKBACK_DIR, 0xFF);
         let bomb = mem.read_ram(crate::ram_map::SAMUS_KNOCKBACK_IS_BOMB);
         mem.write_ram(crate::ram_map::SAMUS_KNOCKBACK_IS_BOMB77, bomb);
@@ -1177,9 +1173,12 @@ pub fn check_health_status(mem: &mut Manager) {
         }
         mem.write_ram(SAMUS_SPEED_Y_I, 0xFD); // 击退上抛
         mem.write_ram(SAMUS_ACCEL_Y, 0x38); // 击退重力
-        // 【B4-b（#54）消 0x0CE25】asm `;07:CE1E-CE2A`：① speedY←$FD/AccelY←$38（上两行，在判死前）
-        //   ② jsr IsSamusDead / bne；死 ⇒ jmp CheckHealthBeep（跳过 i 帧倒数与击退 X 速）
-        if super::death::is_samus_dead(mem) { check_health_beep(mem); return; }
+                                            // 【B4-b（#54）消 0x0CE25】asm `;07:CE1E-CE2A`：① speedY←$FD/AccelY←$38（上两行，在判死前）
+                                            //   ② jsr IsSamusDead / bne；死 ⇒ jmp CheckHealthBeep（跳过 i 帧倒数与击退 X 速）
+        if super::death::is_samus_dead(mem) {
+            check_health_beep(mem);
+            return;
+        }
     }
     // Lx006：无敌倒数（i-frames 帧驱动击退衰减）+**击退 X 速**（CE30-CE52——goal-轮20
     // 全谱端口（消 CE52 占位臂））：A=i帧(pre-dec)>>4（Adiv16=C2BF 逐字 lsr×4）→
@@ -1206,7 +1205,7 @@ pub fn check_health_status(mem: &mut Manager) {
                     a = 0u8.wrapping_sub(a); // TwosComplement（推左）
                 }
                 mem.write_ram(SAMUS_SPEED_X_I, a); // sta Samus.speedX
-                // 【goal-轮35 "3" 写者标记】physics 1011（kb 推径）。
+                                                   // 【goal-轮35 "3" 写者标记】physics 1011（kb 推径）。
             }
         }
         // 【H2 r14 配套】Lx009 i-frame 闪烁（asm :CE53-:CE64）：bombed（$77 bit7=1）
@@ -1257,8 +1256,8 @@ pub fn lava_and_move_check(mem: &mut Manager) {
     // VertAccelerate→积分件→位移施加→SamusMoveHorizontally。
     vert_accelerate(mem); // E37A（重力/加速——L2 单位！）
     let dy = vert_integrate(mem); // 积分件（速→位移！）
-    // 【goal-r8/r11】asm E2E3 @loop_down `jsr MoveSamusDown/bcs @endIf_D`——逐像素步进
-    // 查撞环（每像素 MoveSamusDown，受阻=落地 @landingNoBounce StopVertMovement+accelY=0）。
+                                  // 【goal-r8/r11】asm E2E3 @loop_down `jsr MoveSamusDown/bcs @endIf_D`——逐像素步进
+                                  // 查撞环（每像素 MoveSamusDown，受阻=落地 @landingNoBounce StopVertMovement+accelY=0）。
     let disp = dy as i8;
     let steps = disp.unsigned_abs();
     let going_down = disp >= 0;
@@ -1330,7 +1329,11 @@ pub fn lava_and_move_check(mem: &mut Manager) {
             false
         };
         if !moved_camera {
-            let nv = if going_down { scr_y.wrapping_add(1) } else { scr_y.wrapping_sub(1) };
+            let nv = if going_down {
+                scr_y.wrapping_add(1)
+            } else {
+                scr_y.wrapping_sub(1)
+            };
             mem.write_ram(crate::ram_map::SAMUS_SCR_Y, nv);
         }
         let y = mem.samus().y();
@@ -1356,10 +1359,12 @@ pub fn lava_and_move_check(mem: &mut Manager) {
         let y = mem.samus().y();
         if going_down {
             mem.samus().set_y(y.wrapping_add(1));
-            mem.write_ram(crate::ram_map::SAMUS_JUMP_DISP, disp_cnt.wrapping_sub(1)); // MoveSamusDown `dec`
+            mem.write_ram(crate::ram_map::SAMUS_JUMP_DISP, disp_cnt.wrapping_sub(1));
+        // MoveSamusDown `dec`
         } else {
             mem.samus().set_y(y.wrapping_sub(1));
-            mem.write_ram(crate::ram_map::SAMUS_JUMP_DISP, disp_cnt.wrapping_add(1)); // MoveSamusUp `inc`
+            mem.write_ram(crate::ram_map::SAMUS_JUMP_DISP, disp_cnt.wrapping_add(1));
+            // MoveSamusUp `inc`
         }
     }
     // 【goal-r10】lava check（移动后——asm E269 顺序调整，落地后查 lava）
@@ -1441,6 +1446,7 @@ fn collision_point_samus(mem: &mut Manager, y: u8, x: u8, hi: u8) -> bool {
 /// 擦对表门块（$6C+(($FF^1)&1)←0）、DoorScrollStatus($57)←X（横滚 X=2−(x>>7)；
 /// 竖滚 X=4，ScrollY≠0 时 (PPUCTRL^hi)&1==0→4 / ==1→3）、$56←X|$80、DoorDelay($59)←$12、
 /// $58←($58<<4)|Samus.status（出门保留动作）、Samus.status←sa_Door(5)。
+#[rustfmt::skip]
 pub fn samus_enter_door(mem: &mut Manager) {
     if mem.read_ram(crate::ram_map::DOOR_ENTRY_STATUS) != 0 {
         return;
@@ -1533,12 +1539,6 @@ fn object_check_move_right(mem: &mut Manager) -> bool {
     let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);
     object_check_move_horizontal(mem, x, 0u8.wrapping_sub(rx)) // dist=−rx（asm E88B）
 }
-
-
-
-
-
-
 
 /// ScrollUp（**asm 内容锚** `ScrollUp: ; 07:E4F1`——prg7:7519-7524）：竖滚 1px 向上。
 /// 返回 carry 语义（true=滚动成功；false=界/方向不相容）。
@@ -1674,12 +1674,10 @@ pub fn collide_object_slots(mem: &mut Manager, x_page: u16, y_page: u16) -> Slot
     check_collision_of_slots(x_pos, y_pos, ry, rx, sd)
 }
 
-
-
-
 /// MoveSamusLeft（**asm 内容锚** `MoveSamusLeft: ; 07:E626`）：逐像素左移
 /// （8px 对齐门检+实体碰撞+**滚动跟随**（SamusScrX<$71⇒ScrollLeft 滚屏）+x dec
 /// （x==0 先判⇒ToggleSamusHi））。返回 carry（true=移动成功）。
+#[rustfmt::skip]
 fn move_samus_left(mem: &mut Manager) -> bool {
     let x = mem.samus().x();
     let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);
@@ -1722,6 +1720,7 @@ fn move_samus_left(mem: &mut Manager) -> bool {
 /// WithSolidEntities/**isHit&0x41==0x40（bit6）⇒实心体触碰挡**（:7804-7808）/
 /// ScrX<$8F⇒inc ScrX/else ScrollRight（carry ok⇒跳；fail⇒补）/inc x+wrap⇒
 /// ToggleSamusHi——**四件面全合规** ✓✓（E626 左移镜像同构——1397 行 isHit&0x41==0x41 ✓）。
+#[rustfmt::skip]
 fn move_samus_right(mem: &mut Manager) -> bool {
     let x = mem.samus().x();
     let rx = mem.read_ram(crate::ram_map::SAMUS_RADIUS_X);
@@ -1788,7 +1787,11 @@ pub fn samus_move_horizontally(mem: &mut Manager, delta: u8) {
     }
     mem.write_ram(crate::ram_map::OBJECT_COUNTER, n);
     loop {
-        let moved = if right { move_samus_right(mem) } else { move_samus_left(mem) };
+        let moved = if right {
+            move_samus_right(mem)
+        } else {
+            move_samus_left(mem)
+        };
         let stop = mem.samus().check_stop_horz_mvmt(moved);
         let c = mem.read_ram(crate::ram_map::OBJECT_COUNTER).wrapping_sub(1);
         mem.write_ram(crate::ram_map::OBJECT_COUNTER, c);
@@ -1815,6 +1818,7 @@ mod tests_stop_horz {
     /// 被「强行站起来」；100% 录像 f2230 起 192/207px（低矮通道内 emu 保持滚动、rust
     /// 每帧站/跑交替）就是这条错比较的像素面证据。
     #[test]
+    #[rustfmt::skip]
     fn blocked_move_keeps_ball_status() {
         let mut m = Manager::default();
         m.samus().set_status_byte(3); // sa_Roll
@@ -1893,7 +1897,10 @@ mod tests_vertical_scroll {
         m.write_ram(SCROLL_DIR, 1);
         m.write_ram(SCROLL_Y, 0);
         m.write_ram(MAP_POS_Y, 5);
-        assert!(crate::world::camera::scroll::scroll_down(&mut m), "可滚 ⇒ carry clear（true）");
+        assert!(
+            crate::world::camera::scroll::scroll_down(&mut m),
+            "可滚 ⇒ carry clear（true）"
+        );
         assert_eq!(m.read_ram(MAP_POS_Y), 6, "ScrollY==0 ⇒ MapPosY+1（上方新格）");
         assert_eq!(m.read_ram(SCROLL_Y), 1, "新格 ⇒ ScrollY←1");
     }
@@ -1959,8 +1966,14 @@ mod tests_vertical_scroll {
             m.write_ram(SCROLL_DIR, dir);
             m.write_ram(SCROLL_Y, 0x40);
             m.write_ram(MAP_POS_Y, 5);
-            assert!(!crate::world::camera::scroll::scroll_up(&mut m), "dir={dir} 上滚必须失败");
-            assert!(!crate::world::camera::scroll::scroll_down(&mut m), "dir={dir} 下滚必须失败");
+            assert!(
+                !crate::world::camera::scroll::scroll_up(&mut m),
+                "dir={dir} 上滚必须失败"
+            );
+            assert!(
+                !crate::world::camera::scroll::scroll_down(&mut m),
+                "dir={dir} 下滚必须失败"
+            );
             assert_eq!(m.read_ram(SCROLL_DIR), dir, "方向不得被改写");
             assert_eq!(m.read_ram(SCROLL_Y), 0x40, "ScrollY 不得被改写");
             assert_eq!(m.read_ram(MAP_POS_Y), 5, "MapPosY 不得被改写");
@@ -1976,7 +1989,10 @@ mod tests_vertical_scroll {
         m.write_ram(MAP_POS_Y, 3);
         // (MapY=2, MapX=0) 置 $FF ⇒ 上界
         m.write_wram(0x7000 + 2 * 32, 0xFF);
-        assert!(!crate::world::camera::scroll::scroll_up(&mut m), "上界 ⇒ carry set（false）");
+        assert!(
+            !crate::world::camera::scroll::scroll_up(&mut m),
+            "上界 ⇒ carry set（false）"
+        );
         assert_eq!(m.read_ram(MAP_POS_Y), 3, "MapPosY 复位回 3");
         assert_eq!(m.read_ram(SCROLL_Y), 0, "ScrollY 不动");
     }
@@ -2020,11 +2036,11 @@ mod tests_camera_follow {
         m.camera().set_dir(crate::world::camera::dir::LEFT); // ScrollDir=2（横房——$49！勘误修）
         m.write_ram(crate::ram_map::SAMUS_RADIUS_X, 8);
         m.write_ram(0x030D, 0x50); // y
-        // 【2026-11-19 更正】fixture 的**真实前置态** = 「房间已载入、无待办请求」：
-        // 先按 asm 载一次房（RoomRAM/碰撞面来自真实房流），再把 `RoomNumber` 置 `$FF`
-        // （`constants_ram.asm:589` `RoomNumber ; #$FF=no room requested`）。旧形留
-        // `Default` 的 0 ⇒ `is_load` 恒真、逐像素都走「邻房装载」径（同步跑完仍落像素），
-        // 把载房窗误当普通移动；`f673 卡` 的像素写点相位修正后该误用显形（3 条断言红）。
+                                   // 【2026-11-19 更正】fixture 的**真实前置态** = 「房间已载入、无待办请求」：
+                                   // 先按 asm 载一次房（RoomRAM/碰撞面来自真实房流），再把 `RoomNumber` 置 `$FF`
+                                   // （`constants_ram.asm:589` `RoomNumber ; #$FF=no room requested`）。旧形留
+                                   // `Default` 的 0 ⇒ `is_load` 恒真、逐像素都走「邻房装载」径（同步跑完仍落像素），
+                                   // 把载房窗误当普通移动；`f673 卡` 的像素写点相位修正后该误用显形（3 条断言红）。
         m.set_room_number(0x00);
         crate::frame::tick::setup_room(&mut m);
         m.set_room_number(0xFF);
@@ -2037,10 +2053,10 @@ mod tests_camera_follow {
     fn move_samus_right_scrolls_camera_at_threshold() {
         let mut m = walkable_room();
         m.write_ram(0x030E, 0x80); // x（x+rx=0x88 &7=0⇒门检（RoomRAM FF 可走））
-        // 【2026-11-19 更正】`ScrollX=0x40`：房内中段（非地图格边界）——`ScrollX==0` 是
-        // asm 的 `GetRoomNum`/`MapPosX` 迁移径（`prg7_engine.asm` `ScrollRight` E6D4+：
-        // 只有到格边界才 inc MapPosX，且可能触发邻房装载），与本用例要钉的「ScrX 到界
-        // ⇒滚摄像机而非动屏内 x」无关。跨格迁移另由滚动用例覆盖。
+                                   // 【2026-11-19 更正】`ScrollX=0x40`：房内中段（非地图格边界）——`ScrollX==0` 是
+                                   // asm 的 `GetRoomNum`/`MapPosX` 迁移径（`prg7_engine.asm` `ScrollRight` E6D4+：
+                                   // 只有到格边界才 inc MapPosX，且可能触发邻房装载），与本用例要钉的「ScrX 到界
+                                   // ⇒滚摄像机而非动屏内 x」无关。跨格迁移另由滚动用例覆盖。
         m.set_scroll_x(0x40);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x8F); // 右滚界
         assert!(move_samus_right(&mut m));
@@ -2057,8 +2073,8 @@ mod tests_camera_follow {
     fn move_samus_left_scrolls_camera_at_threshold() {
         let mut m = walkable_room();
         m.write_ram(0x030E, 0x80); // x−rx=0x78 &7=0⇒门检
-        // 【2026-11-19 更正】同上：`ScrollX=0x40` 房内中段，避开 `ScrollX==0` 的
-        // `GetRoomNum`/`MapPosX` 迁移径（那是邻房装载径，不是本用例的被测面）。
+                                   // 【2026-11-19 更正】同上：`ScrollX=0x40` 房内中段，避开 `ScrollX==0` 的
+                                   // `GetRoomNum`/`MapPosX` 迁移径（那是邻房装载径，不是本用例的被测面）。
         m.set_scroll_x(0x40);
         m.write_ram(crate::ram_map::SAMUS_SCR_X, 0x70); // 左滚界（<$71）
         assert!(move_samus_left(&mut m));
@@ -2127,6 +2143,7 @@ mod tests_camera_follow {
     /// stop_vert_movement 清零（goal-r15 R1 deferred 缺口——本测收口）⇒morphball
     /// f1264 弧线→f1271 提前落地→f1272 max=$18 提前翻→横漂相位连锁分叉。
     #[test]
+    #[rustfmt::skip]
     fn up_block_applies_ror_bounce_not_clear() {
         let mut m = Manager::default(); // 全零房=全固实（上方块必挡）
         m.write_ram(0x030D, 0x48); // y
@@ -2146,6 +2163,7 @@ mod tests_camera_follow {
 
     /// 【守门】受阻下行（落地）仍=StopVertMovement+AccelY←0——防 ror 修过应用到落地面径。
     #[test]
+    #[rustfmt::skip]
     fn down_block_still_lands_and_clears_gravity() {
         let mut m = Manager::default();
         m.write_ram(0x030D, 0x48);
@@ -2166,8 +2184,7 @@ mod tests_camera_follow {
 // refs 锚（engine/mod.rs 注内 bank:addr）：$F2D5（:611）/$F332（:630）/$F340（:636）。
 
 /// OR 对写（旧 check_enemy_collision（$F2D5）：$0404[x] |= A ／ $0404[y] |= $10）。
-pub fn or_motion_flags_pair(x: u8, y: u8, a_in: u8, v10: u8, v0404_x: u8, v0404_y: u8)
-    -> Vec<(u16, u8)> {
+pub fn or_motion_flags_pair(x: u8, y: u8, a_in: u8, v10: u8, v0404_x: u8, v0404_y: u8) -> Vec<(u16, u8)> {
     vec![(0x0404 + x as u16, v0404_x | a_in), (0x0404 + y as u16, v0404_y | v10)]
 }
 
@@ -2197,7 +2214,7 @@ mod tests_column_streaming {
         m.write_ram(0x00FF, 0); // PPUCTRL（GetNT=(0^2)&1=0⇒NT0）
         m.set_scroll_x(0x07); // 左阈（&7==7）
         m.write_ram(0x005A, 0xFF); // RoomNumber=idle（真实左行态（非载房任务））
-        // RoomRAM 面（NT0 源=$6000+idx+row*32——预置可检图案）
+                                   // RoomRAM 面（NT0 源=$6000+idx+row*32——预置可检图案）
         for row in 0..30u16 {
             m.write_wram(0x6000 + (0x07 >> 3) + row * 32, 0xA0 + row as u8);
         }
@@ -2248,7 +2265,7 @@ mod tests_vertical_span {
     fn edge_overlap_detected() {
         let mut m = Manager::default();
         m.write_ram(0x030D, 0x50); // y
-        m.write_ram(0x0301, 8);    // radiusY
+        m.write_ram(0x0301, 8); // radiusY
         m.write_ram(0x030E, 0x3C); // x（心）
         m.write_ram(crate::ram_map::SAMUS_RADIUS_X, 12); // radiusX（缘伸 12px）
         m.write_ram(crate::ram_map::SAMUS_HI, 0);
@@ -2262,7 +2279,10 @@ mod tests_vertical_span {
         let col_tile_x = 0x41u16 >> 3; // 0x40 块=8
         let base = ((0x58u16 & 0xF8) << 2) | col_tile_x;
         m.write_wram(0x6000 + base, 0x40); // 侧砖
-        assert!(!object_check_move_vertical(&mut m), "侧块砖⇒碰撞（单点旧形漏（嵌砖根因））");
+        assert!(
+            !object_check_move_vertical(&mut m),
+            "侧块砖⇒碰撞（单点旧形漏（嵌砖根因））"
+        );
     }
 }
 
@@ -2886,7 +2906,6 @@ pub fn store_object_position_to_temp(mem: &mut Manager) -> ObjectPositionTemp {
     }
 }
 
-
 /// 【#104】跳跃高度回归：`SetSamusJump`(07:CFC3) 置 `speedY=$FC`、`SamusJumpDsplcmnt=0`、
 /// `SamusAccelY=$18`（高跳 gear `$12`）；上升每帧 `VertAccelerate`(07:E37A) 用该 accel 积分，
 /// `MoveSamusUp`(07:E49B) 逐像素 `inc SamusJumpDsplcmnt`。
@@ -2900,7 +2919,11 @@ mod jump_apex_tests {
     use crate::samus::integrators::{int_y, IntYState};
 
     fn apex(accel: u8) -> (i32, u32) {
-        let mut st = IntYState { speed_i: 0xFC, speed_f: 0, subpix: 0 }; // SetSamusJump: speedY=-4
+        let mut st = IntYState {
+            speed_i: 0xFC,
+            speed_f: 0,
+            subpix: 0,
+        }; // SetSamusJump: speedY=-4
         let mut rise = 0i32;
         for f in 0..200u32 {
             let out = int_y(&mut st, accel);
@@ -2925,7 +2948,11 @@ mod jump_apex_tests {
 
     #[test]
     fn release_threshold_is_32px_not_apex() {
-        let mut st = IntYState { speed_i: 0xFC, speed_f: 0, subpix: 0 };
+        let mut st = IntYState {
+            speed_i: 0xFC,
+            speed_f: 0,
+            subpix: 0,
+        };
         let mut rise = 0i32;
         let mut frames = 0;
         for f in 0..200u32 {

@@ -94,7 +94,11 @@ mod tests {
         m.samus().set_is_hit(0x20);
         m.set_samus_invincible_delay(0x20);
         crate::samus::physics::check_health_status(&mut m);
-        assert_eq!(m.read_ram(SAMUS_INVINCIBLE_DELAY), 0x32, "死门跳过 Lx006 ⇒ 只置 $32 不递减");
+        assert_eq!(
+            m.read_ram(SAMUS_INVINCIBLE_DELAY),
+            0x32,
+            "死门跳过 Lx006 ⇒ 只置 $32 不递减"
+        );
         assert_eq!(m.read_ram(SAMUS_SPEED_Y_I), 0xFD, "击退初速在判死之前写（asm CE1E 前）");
         assert_eq!(m.read_ram(SAMUS_ACCEL_Y), 0x38, "击退重力同上");
         assert_eq!(m.samus().is_hit(), 0, "CheckHealthBeep 末尾清 isHit");
@@ -137,6 +141,10 @@ mod tests {
         crate::samus::handler::samus_dead2(&mut m);
         assert_eq!(m.samus().anim_delay(), 1);
         crate::samus::handler::samus_dead2(&mut m);
-        assert_eq!(m.samus().anim_delay(), 0, "归零后引擎门（frame/tick.rs）才起 SilenceMusic/SetTimer");
+        assert_eq!(
+            m.samus().anim_delay(),
+            0,
+            "归零后引擎门（frame/tick.rs）才起 SilenceMusic/SetTimer"
+        );
     }
 }

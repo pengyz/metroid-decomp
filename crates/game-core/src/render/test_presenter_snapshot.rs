@@ -25,7 +25,10 @@ fn snapshot_presenter_matches_legacy_over_frames() {
             let legacy = render_frame(&mem.render, &bg, &spr, mem.oam_shadow());
             let snap = Snapshot::capture(&mut mem, vec![0u8; 256]);
             presenter.present(&snap);
-            assert_eq!(presenter.out, legacy, "case{case} frame{f} 新路径与旧路径必须逐字节相同");
+            assert_eq!(
+                presenter.out, legacy,
+                "case{case} frame{f} 新路径与旧路径必须逐字节相同"
+            );
         }
     }
 }

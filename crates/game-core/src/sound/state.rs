@@ -144,10 +144,7 @@ impl Manager {
 
     /// `$00E0/$00E1 APURegisterPtr`（`LoadSFXData@*` 写的 APU 目标址）。
     pub(crate) fn apu_register_ptr(&self) -> (u8, u8) {
-        (
-            self.read_ram(addrs::TABLE_PTR),
-            self.read_ram(addrs::TABLE_PTR + 1),
-        )
+        (self.read_ram(addrs::TABLE_PTR), self.read_ram(addrs::TABLE_PTR + 1))
     }
     pub(crate) fn set_apu_register_ptr(&mut self, lo: u8, hi: u8) {
         self.write_ram(addrs::TABLE_PTR, lo);
@@ -156,10 +153,7 @@ impl Manager {
 
     /// `$00E2/$00E3 SFXDataPtr`（`$B2:low`——高字节恒 `$B2`）。
     pub(crate) fn sfx_data_ptr(&self) -> (u8, u8) {
-        (
-            self.read_ram(addrs::TABLE_PTR + 2),
-            self.read_ram(addrs::TABLE_PTR + 3),
-        )
+        (self.read_ram(addrs::TABLE_PTR + 2), self.read_ram(addrs::TABLE_PTR + 3))
     }
     pub(crate) fn set_sfx_data_ptr(&mut self, lo: u8, hi: u8) {
         self.write_ram(addrs::TABLE_PTR + 2, lo);

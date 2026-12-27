@@ -13,113 +13,13 @@
 
 /// oracle lag 帧（升序）。`is_lag` 用二分查找。
 pub(crate) const LAG_FRAMES: &[u32] = &[
-    27,
-    483,
-    674,
-    948,
-    1137,
-    1310,
-    1574,
-    1860,
-    1904,
-    1928,
-    2138,
-    2166,
-    2348,
-    4520,
-    4833,
-    4840,
-    5055,
-    5064,
-    5267,
-    5272,
-    5435,
-    22452,
-    22460,
-    22911,
-    23083,
-    24919,
-    24924,
-    25087,
-    45742,
-    45750,
-    46203,
-    46447,
-    47991,
-    47996,
-    48159,
-    64586,
-    64594,
-    65045,
-    65513,
-    66003,
-    66008,
-    66171,
-    68937,
-    68945,
-    69397,
-    71379,
-    72991,
-    73737,
-    74281,
-    75240,
-    77271,
-    77278,
-    77286,
-    77294,
-    77932,
-    78028,
-    78035,
-    78043,
-    78051,
-    78511,
-    78758,
-    79811,
-    79816,
-    79979,
-    91035,
-    91043,
-    91679,
-    91792,
-    91799,
-    91808,
-    91816,
-    92272,
-    92444,
-    94118,
-    94452,
-    94457,
-    94620,
-    97498,
-    97506,
-    97956,
-    98258,
-    98924,
-    98929,
-    99092,
-    100477,
-    100485,
-    100938,
-    101363,
-    101846,
-    101851,
-    102014,
-    105810,
-    105818,
-    106456,
-    106815,
-    107663,
-    108001,
-    108422,
-    108427,
-    108590,
-    113298,
-    113306,
-    113756,
-    113952,
-    114984,
-    114989,
-    115152
+    27, 483, 674, 948, 1137, 1310, 1574, 1860, 1904, 1928, 2138, 2166, 2348, 4520, 4833, 4840, 5055, 5064, 5267, 5272,
+    5435, 22452, 22460, 22911, 23083, 24919, 24924, 25087, 45742, 45750, 46203, 46447, 47991, 47996, 48159, 64586,
+    64594, 65045, 65513, 66003, 66008, 66171, 68937, 68945, 69397, 71379, 72991, 73737, 74281, 75240, 77271, 77278,
+    77286, 77294, 77932, 78028, 78035, 78043, 78051, 78511, 78758, 79811, 79816, 79979, 91035, 91043, 91679, 91792,
+    91799, 91808, 91816, 92272, 92444, 94118, 94452, 94457, 94620, 97498, 97506, 97956, 98258, 98924, 98929, 99092,
+    100477, 100485, 100938, 101363, 101846, 101851, 102014, 105810, 105818, 106456, 106815, 107663, 108001, 108422,
+    108427, 108590, 113298, 113306, 113756, 113952, 114984, 114989, 115152,
 ];
 
 /// 表是否已启用（表非空）。空表时保持 #199 模型判定原行为。
@@ -134,43 +34,154 @@ pub(crate) struct LagPlan {
 
 /// 生成器从 emu 帧表（`--emu-frames` 的 `w.ens` 整页）推导；无计划帧保持 #201 整次跳过。
 pub(crate) const LAG_PLANS: &[LagPlan] = &[
-    LagPlan { e_start: 25, d_frame: 27 },
-    LagPlan { e_start: 483, d_frame: 485 },
-    LagPlan { e_start: 674, d_frame: 676 },
-    LagPlan { e_start: 1137, d_frame: 1139 },
-    LagPlan { e_start: 1574, d_frame: 1576 },
-    LagPlan { e_start: 1860, d_frame: 1862 },
-    LagPlan { e_start: 1902, d_frame: 1904 },
-    LagPlan { e_start: 1928, d_frame: 1930 },
-    LagPlan { e_start: 2138, d_frame: 2140 },
-    LagPlan { e_start: 2166, d_frame: 2168 },
-    LagPlan { e_start: 2348, d_frame: 2350 },
-    LagPlan { e_start: 4833, d_frame: 4835 },
-    LagPlan { e_start: 4840, d_frame: 4842 },
-    LagPlan { e_start: 5055, d_frame: 5057 },
-    LagPlan { e_start: 5064, d_frame: 5066 },
-    LagPlan { e_start: 22911, d_frame: 22913 },
-    LagPlan { e_start: 46203, d_frame: 46205 },
-    LagPlan { e_start: 65045, d_frame: 65047 },
-    LagPlan { e_start: 69397, d_frame: 69399 },
-    LagPlan { e_start: 71379, d_frame: 71381 },
-    LagPlan { e_start: 73737, d_frame: 73739 },
-    LagPlan { e_start: 74281, d_frame: 74283 },
-    LagPlan { e_start: 75240, d_frame: 75242 },
-    LagPlan { e_start: 77932, d_frame: 77934 },
-    LagPlan { e_start: 78511, d_frame: 78513 },
-    LagPlan { e_start: 78758, d_frame: 78760 },
-    LagPlan { e_start: 91679, d_frame: 91681 },
-    LagPlan { e_start: 92272, d_frame: 92274 },
-    LagPlan { e_start: 94118, d_frame: 94120 },
-    LagPlan { e_start: 97956, d_frame: 97958 },
-    LagPlan { e_start: 100938, d_frame: 100940 },
-    LagPlan { e_start: 101363, d_frame: 101365 },
-    LagPlan { e_start: 106456, d_frame: 106458 },
-    LagPlan { e_start: 106815, d_frame: 106817 },
-    LagPlan { e_start: 107663, d_frame: 107665 },
-    LagPlan { e_start: 108001, d_frame: 108003 },
-    LagPlan { e_start: 113756, d_frame: 113758 }
+    LagPlan {
+        e_start: 25,
+        d_frame: 27,
+    },
+    LagPlan {
+        e_start: 483,
+        d_frame: 485,
+    },
+    LagPlan {
+        e_start: 674,
+        d_frame: 676,
+    },
+    LagPlan {
+        e_start: 1137,
+        d_frame: 1139,
+    },
+    LagPlan {
+        e_start: 1574,
+        d_frame: 1576,
+    },
+    LagPlan {
+        e_start: 1860,
+        d_frame: 1862,
+    },
+    LagPlan {
+        e_start: 1902,
+        d_frame: 1904,
+    },
+    LagPlan {
+        e_start: 1928,
+        d_frame: 1930,
+    },
+    LagPlan {
+        e_start: 2138,
+        d_frame: 2140,
+    },
+    LagPlan {
+        e_start: 2166,
+        d_frame: 2168,
+    },
+    LagPlan {
+        e_start: 2348,
+        d_frame: 2350,
+    },
+    LagPlan {
+        e_start: 4833,
+        d_frame: 4835,
+    },
+    LagPlan {
+        e_start: 4840,
+        d_frame: 4842,
+    },
+    LagPlan {
+        e_start: 5055,
+        d_frame: 5057,
+    },
+    LagPlan {
+        e_start: 5064,
+        d_frame: 5066,
+    },
+    LagPlan {
+        e_start: 22911,
+        d_frame: 22913,
+    },
+    LagPlan {
+        e_start: 46203,
+        d_frame: 46205,
+    },
+    LagPlan {
+        e_start: 65045,
+        d_frame: 65047,
+    },
+    LagPlan {
+        e_start: 69397,
+        d_frame: 69399,
+    },
+    LagPlan {
+        e_start: 71379,
+        d_frame: 71381,
+    },
+    LagPlan {
+        e_start: 73737,
+        d_frame: 73739,
+    },
+    LagPlan {
+        e_start: 74281,
+        d_frame: 74283,
+    },
+    LagPlan {
+        e_start: 75240,
+        d_frame: 75242,
+    },
+    LagPlan {
+        e_start: 77932,
+        d_frame: 77934,
+    },
+    LagPlan {
+        e_start: 78511,
+        d_frame: 78513,
+    },
+    LagPlan {
+        e_start: 78758,
+        d_frame: 78760,
+    },
+    LagPlan {
+        e_start: 91679,
+        d_frame: 91681,
+    },
+    LagPlan {
+        e_start: 92272,
+        d_frame: 92274,
+    },
+    LagPlan {
+        e_start: 94118,
+        d_frame: 94120,
+    },
+    LagPlan {
+        e_start: 97956,
+        d_frame: 97958,
+    },
+    LagPlan {
+        e_start: 100938,
+        d_frame: 100940,
+    },
+    LagPlan {
+        e_start: 101363,
+        d_frame: 101365,
+    },
+    LagPlan {
+        e_start: 106456,
+        d_frame: 106458,
+    },
+    LagPlan {
+        e_start: 106815,
+        d_frame: 106817,
+    },
+    LagPlan {
+        e_start: 107663,
+        d_frame: 107665,
+    },
+    LagPlan {
+        e_start: 108001,
+        d_frame: 108003,
+    },
+    LagPlan {
+        e_start: 113756,
+        d_frame: 113758,
+    },
 ];
 
 /// 覆盖本帧的计划（`e_start <= frame < d_frame`）；查不到返回 None。
@@ -178,17 +189,14 @@ pub(crate) fn plan_for(frame: u32) -> Option<&'static LagPlan> {
     match LAG_PLANS.binary_search_by_key(&frame, |p| p.e_start) {
         Ok(i) => Some(&LAG_PLANS[i]),
         Err(0) => None,
-        Err(i) => LAG_PLANS
-            .get(i - 1)
-            .filter(|p| frame < p.d_frame),
+        Err(i) => LAG_PLANS.get(i - 1).filter(|p| frame < p.d_frame),
     }
 }
 
 /// e/d 单步门（#285 状态机）：
 /// - 命中计划：e 段拍与 d 拍分别跳过/放行，并维护 `e_left`；
 /// - 计划外的 lag 命中帧：退回 #201 的整次跳过（不改变判定规则）。
-pub(crate) fn gate_step(frame: u32, e_left: u8, lag_hit: bool,
-                        plan: Option<&LagPlan>) -> (bool, u8) {
+pub(crate) fn gate_step(frame: u32, e_left: u8, lag_hit: bool, plan: Option<&LagPlan>) -> (bool, u8) {
     if let Some(p) = plan {
         let len = p.d_frame - p.e_start;
         if frame == p.e_start {
@@ -259,8 +267,11 @@ pub enum TableError {
 ///
 /// 「表文件与构建对不上就必须报错而不是静默跳过」的唯一实现（#201 卡面③）：
 /// 只扫固定两键+数组，不引入 serde 依赖。
-pub(crate) fn verify_table_text(text: &str, expected_movie_sha: &str,
-                                expected_trace_sha: &str) -> Result<Vec<u32>, TableError> {
+pub(crate) fn verify_table_text(
+    text: &str,
+    expected_movie_sha: &str,
+    expected_trace_sha: &str,
+) -> Result<Vec<u32>, TableError> {
     let movie = find_str(text, "movie_sha256").ok_or(TableError::MissingMovieSha)?;
     let trace = find_str(text, "trace_sha256").ok_or(TableError::MissingTraceSha)?;
     if movie != expected_movie_sha {

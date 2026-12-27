@@ -68,7 +68,7 @@ fn spawn_item(mem: &mut Manager, item: &game_data::area::items::SpecialItem) {
                     0x05 => 0xEEA6, // SpawnCannon
                     0x06 => 0xEEAE, // SpawnMotherBrain
                     0x09 => 0xEEF4, // SpawnDoor
-                    _ => 0xEEFA,     // SpawnPalette
+                    _ => 0xEEFA,    // SpawnPalette
                 })
             });
         }
@@ -183,15 +183,11 @@ fn spawn_power_up(mem: &mut Manager, item: &game_data::area::items::SpecialItem)
         return; // 双槽满（EE0F 后 @exit）
     };
     let item_type = item.args[0]; // pu_XXX
-    // PrepareItemID（07:EE3D）：`sta Temp09_ItemType` + `lda MapPosX / sta Temp07_ItemX`
-    // + `lda MapPosY / sta Temp06_ItemY` ⇒ **ID 取当前图格（MapPosX/MapPosY），
-    // 不是特项表里的逐项 map_x/map_y**（后者只用于屏幕位置解码）。
+                                  // PrepareItemID（07:EE3D）：`sta Temp09_ItemType` + `lda MapPosX / sta Temp07_ItemX`
+                                  // + `lda MapPosY / sta Temp06_ItemY` ⇒ **ID 取当前图格（MapPosX/MapPosY），
+                                  // 不是特项表里的逐项 map_x/map_y**（后者只用于屏幕位置解码）。
     let (map_pos_x, map_pos_y, _, _, _, _) = mem.item_spawn_inputs();
-    let id = create_item_id(
-        map_pos_x,
-        map_pos_y,
-        item_type,
-    );
+    let id = create_item_id(map_pos_x, map_pos_y, item_type);
     if check_for_item(mem, id) {
         return; // 已收集（EE4A carry 置——bcs @exit）
     }
@@ -239,12 +235,12 @@ pub fn update_all_power_ups(mem: &mut Manager) -> Option<u8> {
         mem.write_ram(POWERUP_DRAW_BASE + 0x03, anim_frame);
         let fc = mem.read_ram(crate::ram_map::FRAME_COUNT);
         mem.set_obj_cntrl(((fc >> 1) & 0x03) | 0x80); // ObjectCntrl
-        // 【卡 E D2-1】asm :5555-5561 `jsr ObjDrawFrame`（DE4A **纯绘**）——旧形
-        // anim_draw_object（DE47=走表+绘）⇒**幻影走表**（r14 dossier §2.1 双 item 槽
-        // a_in=0 走表实录）+走表错落 Samus 槽（$4B 漏设时代）。
-        // 【:5555-5566 块随件勘误】`lda SpritePagePos/pha…pla/cmp SpritePagePos`=
-        // **$5B**（constants_ram:568——OAM 填充计数）非 $4B（PageIndex）——旧形误读 $4B
-        // 致「未绘出」恒真⇒拾取授予径永不可达。
+                                                      // 【卡 E D2-1】asm :5555-5561 `jsr ObjDrawFrame`（DE4A **纯绘**）——旧形
+                                                      // anim_draw_object（DE47=走表+绘）⇒**幻影走表**（r14 dossier §2.1 双 item 槽
+                                                      // a_in=0 走表实录）+走表错落 Samus 槽（$4B 漏设时代）。
+                                                      // 【:5555-5566 块随件勘误】`lda SpritePagePos/pha…pla/cmp SpritePagePos`=
+                                                      // **$5B**（constants_ram:568——OAM 填充计数）非 $4B（PageIndex）——旧形误读 $4B
+                                                      // 致「未绘出」恒真⇒拾取授予径永不可达。
         let sp0 = mem.sprite_page_pos(); // SpritePagePos
         crate::render::oam::obj_draw_frame(mem, 0x40);
         if mem.sprite_page_pos() == sp0 {
@@ -440,7 +436,12 @@ mod tests_spawn_zebetite {
 
     fn item(byte: u8) -> game_data::area::items::SpecialItem {
         // 只用到 item_type（asm 的高 nibble 定槽），坐标/其它字段置 0。
-        game_data::area::items::SpecialItem { map_y: 0, map_x: 0, item_type: byte, args: [0; 3] }
+        game_data::area::items::SpecialItem {
+            map_y: 0,
+            map_x: 0,
+            item_type: byte,
+            args: [0; 3],
+        }
     }
 
     /// `SpawnZebetiteRoutine`：槽 = 高 nibble/8；ptr.lo 在 `$84/$94` 间交替；

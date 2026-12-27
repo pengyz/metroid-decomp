@@ -3,9 +3,7 @@
 use game_data::assets;
 
 use super::geometry::{check_collision_of_slots, normalized_name_table_page};
-use super::state::{
-    EnemyBehavior, EnemyRunError, EnemySlot, PipeBugHoleSlot, PIPE_BUG_HOLE_SLOT_COUNT,
-};
+use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, PipeBugHoleSlot, PIPE_BUG_HOLE_SLOT_COUNT};
 use super::{EnemyFrameContext, EnemyPool};
 use crate::player::HALF_WIDTH;
 
@@ -116,10 +114,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 0,
-                        palette: 0
-                    },
+                    tile: TileRef { tile: 0, palette: 0 },
                     passable: true,
                 };
                 64 * 64

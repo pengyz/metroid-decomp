@@ -51,7 +51,11 @@ pub const FACE_LEN: usize = 52;
 /// `地址` 是字段**起始**字节；`dw` 字段占 2 B，只登记起始地址。
 /// `is_field = false` 表示该字节由同一结构里的数组/备用字段覆盖（如 `DoorRoomRAMPtr` 4 槽）。
 pub const SYMBOLS: [(u16, &str, &str); 34] = [
-    (0x0034, "RoomPtr+1", "constants_ram.asm:530（`RoomPtr dw ;$33`，本字节是高字节）"),
+    (
+        0x0034,
+        "RoomPtr+1",
+        "constants_ram.asm:530（`RoomPtr dw ;$33`，本字节是高字节）",
+    ),
     (0x0035, "StructPtr", "constants_ram.asm:533"),
     (0x003B, "AreaPointers_RAM.RoomPtrTable", "constants_ram.asm:207"),
     (0x003D, "AreaPointers_RAM.StructPtrTable", "constants_ram.asm:208"),
@@ -67,18 +71,30 @@ pub const SYMBOLS: [(u16, &str, &str); 34] = [
     (0x0053, "WalkSoundDelay", "constants_ram.asm:568"),
     (0x0054, "StatuesBridgeIsSpawned", "constants_ram.asm:569"),
     (0x0055, "IsSamus", "constants_ram.asm:570"),
-    (0x0056, "DoorEntryStatus", "constants_ram.asm:571（ram_map.rs 同址 DOOR_ENTRY_STATUS）"),
+    (
+        0x0056,
+        "DoorEntryStatus",
+        "constants_ram.asm:571（ram_map.rs 同址 DOOR_ENTRY_STATUS）",
+    ),
     (0x0057, "DoorScrollStatus", "constants_ram.asm:576"),
     (0x0058, "SamusDoorData", "constants_ram.asm:581"),
     (0x0059, "DoorDelay", "constants_ram.asm:588"),
-    (0x005C, "DoorRoomRAMPtr+0", "constants_ram.asm:593（`dsw 4` 4 槽 × 2 B）"),
+    (
+        0x005C,
+        "DoorRoomRAMPtr+0",
+        "constants_ram.asm:593（`dsw 4` 4 槽 × 2 B）",
+    ),
     (0x0064, "SamusInLava", "constants_ram.asm:596"),
     (0x0066, "EnemyMovePixelQty", "constants_ram.asm:598（敌 AI 单步次数）"),
     (0x0067, "ObjectPalette", "constants_ram.asm:599"),
     (0x0068, "RoomPalette", "constants_ram.asm:600"),
     (0x0069, "TempX", "constants_ram.asm:601"),
     (0x006A, "TempY", "constants_ram.asm:602"),
-    (0x0070, "SamusInvincibleDelay", "constants_ram.asm:621（ram_map.rs 同址 SAMUS_INVINCIBLE_DELAY）"),
+    (
+        0x0070,
+        "SamusInvincibleDelay",
+        "constants_ram.asm:621（ram_map.rs 同址 SAMUS_INVINCIBLE_DELAY）",
+    ),
     (0x0071, "UpdatingSamusProjectile", "constants_ram.asm:622（弹更新标志）"),
     (0x0072, "SamusKnockbackDir", "constants_ram.asm:623"),
     (0x0073, "SamusKnockbackIsBomb", "constants_ram.asm:625"),

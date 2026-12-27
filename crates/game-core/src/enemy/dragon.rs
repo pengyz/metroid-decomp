@@ -100,7 +100,7 @@
 
 use crate::enemy::en_projectile;
 use crate::enemy::framework;
-use crate::enemy::state::{Anim, slot_of};
+use crate::enemy::state::{slot_of, Anim};
 use crate::sound::hook;
 
 /// `enemyStatus_Resting` / `enemyStatus_Active` / `enemyStatus_Explode`（`constants.asm:135-142`）。
@@ -154,7 +154,12 @@ const IDLE_ANIM: [u8; 2] = [ANIM_OFF_IDLE_R, ANIM_OFF_IDLE_L];
 fn init_anim_index(mem: &mut crate::frame::Manager, x: u8, idx: u8) {
     let slot = slot_of(x);
     let frame = mem.enemy(slot).anim_frame();
-    mem.enemy(slot).set_anim(Anim { frame, delay: 0, reset: idx, index: idx });
+    mem.enemy(slot).set_anim(Anim {
+        frame,
+        delay: 0,
+        reset: idx,
+        index: idx,
+    });
 }
 
 /// `DragonAIRoutine_{AREA}`（`enemies/dragon.asm`，仅 Norfair 生成）。
@@ -177,7 +182,11 @@ pub(crate) fn dragon_ai(mem: &mut crate::frame::Manager, x: u8) {
     // 【asm 原形】Resting 径走到这里时 A=$E8（`lda #$E8` 的残留），该 cmp 实际比较的是
     // **$E8 vs 2** 而不是 status；结果与「status≠Active」完全一致（1≠2 亦然），故此处
     // 按等价判据书写，并保留这段说明防止后人"优化".
-    let active = if not_resting { status == ENEMY_ACTIVE } else { LAVA_Y == ENEMY_ACTIVE };
+    let active = if not_resting {
+        status == ENEMY_ACTIVE
+    } else {
+        LAVA_Y == ENEMY_ACTIVE
+    };
     if active {
         // `lda Ens.0.movementInstrIndex,x / beq @exit_initAnim`——第一条移动指令
         // （`data06`＝movementInstrIndex 别名，见 `state::ens` 注释）期间不吐弹。
@@ -242,7 +251,7 @@ pub(crate) fn dragon_ai(mem: &mut crate::frame::Manager, x: u8) {
 #[cfg(test)]
 mod tests_dragon {
     use super::*;
-    use crate::enemy::en_projectile::{SLOT_COUNT, base_slot};
+    use crate::enemy::en_projectile::{base_slot, SLOT_COUNT};
     use crate::enemy::prep::ENS_F_TYPE;
     use crate::enemy::state::EnemyStatus;
     use crate::enemy::tables::ens_addr;
@@ -275,7 +284,9 @@ mod tests_dragon {
 
     /// 弹体池里"有弹"的槽号（`FindSlot` 从槽 6 起），无则 `None`。
     fn spawned_slot(m: &mut Manager) -> Option<u8> {
-        (0..SLOT_COUNT).map(|i| base_slot(i)).find(|&s| m.enemy(s).status_raw() != 0)
+        (0..SLOT_COUNT)
+            .map(|i| base_slot(i))
+            .find(|&s| m.enemy(s).status_raw() != 0)
     }
 
     /// **状态门（Resting）**：`lda #$E8 / sta Ens.0.y,x`——休止的 Dragon 被钉在熔岩面下，
@@ -287,7 +298,11 @@ mod tests_dragon {
         m.enemy(SLOT).set_y(0x30);
         dragon_ai(&mut m, X);
         assert_eq!(m.enemy(SLOT).y(), LAVA_Y, "Resting ⇒ y 钉 $E8（熔岩面下）");
-        assert_eq!(spawned_slot(&mut m), None, "Resting 不吐弹（asm cmp 之后跳到 @exit_initAnim）");
+        assert_eq!(
+            spawned_slot(&mut m),
+            None,
+            "Resting 不吐弹（asm cmp 之后跳到 @exit_initAnim）"
+        );
     }
 
     /// **状态门（Active 才进吐弹块）**：Explode 的 Dragon 不吐弹，且**不**重置活动动画
@@ -333,11 +348,23 @@ mod tests_dragon {
                 2,
                 "AnimTableIndex=3 ≥ 2 ⇒ 弹体被激活（朝向 {facing}）"
             );
-            assert_eq!(m.enemy(p).data0a(), facing, "data0A=(0*2+朝向)&7 ⇒ Movement0/1 的朝向项");
-            assert_eq!(m.enemy(p).speed_x(), if facing == 0 { 2 } else { -2 }, "SpawnEnProjectileSpeedX");
+            assert_eq!(
+                m.enemy(p).data0a(),
+                facing,
+                "data0A=(0*2+朝向)&7 ⇒ Movement0/1 的朝向项"
+            );
+            assert_eq!(
+                m.enemy(p).speed_x(),
+                if facing == 0 { 2 } else { -2 },
+                "SpawnEnProjectileSpeedX"
+            );
             // 上升动画 = RisingAnimIndexTable[$978B][3*2+朝向] = DragonEnProjectileUp_R/L
             let want = game_data::assets::en_projectile_rising_anim(1)[6 + facing as usize];
-            assert_eq!(m.enemy(p).reset_anim_index(), want, "animTableIndex=3 ⇒ Dragon 吐弹上行动画");
+            assert_eq!(
+                m.enemy(p).reset_anim_index(),
+                want,
+                "animTableIndex=3 ⇒ Dragon 吐弹上行动画"
+            );
         }
     }
 
@@ -360,6 +387,7 @@ mod tests_dragon {
     /// **`data05` 位义 + 失败径**：bit4（`07:F872` 的第一个门）清 ⇒ 弹体**没生成**，
     /// 但 asm 不看返回值 ⇒ 音效与吐弹动画照置（"假装生弹"与"忠实空放"的分界）。
     #[test]
+    #[rustfmt::skip]
     fn spawn_failure_still_stages_spit_anim_and_sfx() {
         let mut m = Manager::default();
         stage(&mut m, EnemyStatus::Active, 0x00, 0x05, 0x00); // bit4 清 ⇒ SpawnEnProjectile 首门即拒
@@ -386,13 +414,18 @@ mod tests_dragon {
             assert_eq!(spawned_slot(&mut m), None, "{why} ⇒ 不吐弹");
             // @exit_initAnim 径：非 Explode ⇒ 置活动动画（type 0x0D/朝向 0 → Norfair 活动表）
             let want = game_data::assets::enemy_active_anim(1)[(0x0D * 2) as usize];
-            assert_eq!(m.enemy(SLOT).reset_anim_index(), want, "{why} ⇒ 走 InitEnActiveAnimIndex 径");
+            assert_eq!(
+                m.enemy(SLOT).reset_anim_index(),
+                want,
+                "{why} ⇒ 走 InitEnActiveAnimIndex 径"
+            );
         }
     }
 
     /// **空放径（misfire）**：`RandomNumber1 & $03 == 0` ⇒ 弹体不生成、音效不放、动画不动
     /// （`beq @exit_playAnim` 直接跳过吐弹块的剩余部分）。
     #[test]
+    #[rustfmt::skip]
     fn misfire_skips_spawn_sfx_and_anim() {
         let mut m = Manager::default();
         stage(&mut m, EnemyStatus::Active, 0x00, 0x00, 0x10); // rng&3 == 0
@@ -434,6 +467,10 @@ mod tests_dragon {
         m.enemy(SLOT).set_y(0x30);
         m.enemy(SLOT).set_data05(0x10);
         crate::enemy::slot_cycle::update_all_enemies(&mut m);
-        assert_eq!(m.enemy(SLOT).y(), LAVA_Y, "经 choose_enemy_ai 到 Dragon 径（Resting 钉 y）");
+        assert_eq!(
+            m.enemy(SLOT).y(),
+            LAVA_Y,
+            "经 choose_enemy_ai 到 Dragon 径（Resting 钉 y）"
+        );
     }
 }

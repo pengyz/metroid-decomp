@@ -19,8 +19,8 @@
 //! （第三方注采纳三重自证：字节+递减率+行为）；③SpareMemC9 常量面=dw（$C9/$CA）而
 //! ClearSpareMem 只写 $C9 低字节（`85 c9` zp 单址）——写面以字节为准。
 
-pub mod sparkle;
 pub(crate) mod ending_sprites;
+pub mod sparkle;
 pub(crate) mod step_glue;
 /// 状态机骨架（批1 建形，枚举臂随批2-6 逐簇补）：TitleRoutine 相位面。
 /// _id 表序=分发序（StartContinueScreen15=0x15 / EndGame=0x1D 锚——128e0a6 自数证）。
@@ -53,24 +53,44 @@ impl TitleSequence {
     /// 状态推进（0A/0B 同码；10/0F 的落穿/内联推进同源——**单一实现**）。
     pub fn advance(&mut self, a_in: u8) -> HelperOutcome {
         self.phase = self.phase.wrapping_add(1);
-        HelperOutcome { phase: Some(self.phase), timer3: None, cleared: None, a_out: a_in }
+        HelperOutcome {
+            phase: Some(self.phase),
+            timer3: None,
+            cleared: None,
+            a_out: a_in,
+        }
     }
 
     /// 10 ClearSpareMem：$CB←0、$C9←0 **落穿共享尾推进**（ROM 九字节连续段实证）。
     pub fn clear_spare_and_advance(&mut self) -> HelperOutcome {
         self.phase = self.phase.wrapping_add(1);
-        HelperOutcome { phase: Some(self.phase), timer3: None, cleared: Some((0, 0)), a_out: 0 }
+        HelperOutcome {
+            phase: Some(self.phase),
+            timer3: None,
+            cleared: Some((0, 0)),
+            a_out: 0,
+        }
     }
 
     /// 0F DelayIntroReplay：推进 + Timer3←$10（16 单位×10 帧=160 帧延迟）。
     pub fn set_replay_delay(&mut self) -> HelperOutcome {
         self.phase = self.phase.wrapping_add(1);
-        HelperOutcome { phase: Some(self.phase), timer3: Some(0x10), cleared: None, a_out: 0x10 }
+        HelperOutcome {
+            phase: Some(self.phase),
+            timer3: Some(0x10),
+            cleared: None,
+            a_out: 0x10,
+        }
     }
 
     /// 13/14 同码空臂（`60` 单字节 RTS）。
     pub fn no_op(&self, a_in: u8) -> HelperOutcome {
-        HelperOutcome { phase: None, timer3: None, cleared: None, a_out: a_in }
+        HelperOutcome {
+            phase: None,
+            timer3: None,
+            cleared: None,
+            a_out: a_in,
+        }
     }
 }
 
@@ -141,23 +161,40 @@ impl TitleSequence {
     /// 寄存器尾面：X=$68（页游标 cpx #$68 出）、Y=$FF（精灵拷贝 dey cpy #$FF 出）、A=0。
     pub fn init_after_reset(&mut self, star_src: &[u8]) -> OrchestrationOutcome {
         let mut writes: Vec<(&'static str, u8)> = vec![
-            ("SPARE_CF", 2), ("SPARE_CC", 2), ("SPARE_CE", 1), ("SPARE_D1", 1),
-            ("SPARE_D0", 0), ("SPARE_CD", 0), ("SPARE_D3", 0), ("NARPASSWORD", 0),
-            ("SPARE_CB", 0), ("SPARE_C9", 0), ("INTRO_MUSIC_RESTART", 2),
-            ("SPARE_B7", 0), ("SPARE_B8", 0), ("PALETTE_INDEX", 0), ("FLASH_INDEX", 0),
-            ("INTRO_STAR_OFFSET", 0), ("FADE_INDEX", 0), ("PTR_LO", 0),
+            ("SPARE_CF", 2),
+            ("SPARE_CC", 2),
+            ("SPARE_CE", 1),
+            ("SPARE_D1", 1),
+            ("SPARE_D0", 0),
+            ("SPARE_CD", 0),
+            ("SPARE_D3", 0),
+            ("NARPASSWORD", 0),
+            ("SPARE_CB", 0),
+            ("SPARE_C9", 0),
+            ("INTRO_MUSIC_RESTART", 2),
+            ("SPARE_B7", 0),
+            ("SPARE_B8", 0),
+            ("PALETTE_INDEX", 0),
+            ("FLASH_INDEX", 0),
+            ("INTRO_STAR_OFFSET", 0),
+            ("FADE_INDEX", 0),
+            ("PTR_LO", 0),
         ];
         // WRAM 表驱动填充（页 $60-$67；模式=RAM_FILL_PAIRS[(页&3)*2 (+1)]）
         let mut wram_fill = Vec::with_capacity(0x800);
         for page in 0x60u16..0x68u16 {
             let pair = (page as usize & 3) * 2;
             for y in 0..0x100u16 {
-                let v = if y < 0x40 { RAM_FILL_PAIRS[pair / 2][0] } else { RAM_FILL_PAIRS[pair / 2][1] };
+                let v = if y < 0x40 {
+                    RAM_FILL_PAIRS[pair / 2][0]
+                } else {
+                    RAM_FILL_PAIRS[pair / 2][1]
+                };
                 wram_fill.push(((page << 8) | y, v));
             }
         }
         writes.push(("PTR_HI", 0x67)); // $01 终值（末页游标）
-        writes.push(("PTR_LO2", 6));   // $02 终值（末页对偏移）
+        writes.push(("PTR_LO2", 6)); // $02 终值（末页对偏移）
         self.phase = self.phase.wrapping_add(1);
         // 星精灵拷贝（$6E00+Y → $0260+Y，Y=0x9F..0）+ SpriteLoadPending←0
         let mut sprite_copy = Vec::with_capacity(0xA0);
@@ -166,8 +203,13 @@ impl TitleSequence {
         }
         writes.push(("SPRITE_LOAD_PENDING", 0));
         OrchestrationOutcome {
-            phase: Some(self.phase), a_out: 0, x_out: 0x68, y_out: 0xFF,
-            writes, wram_fill: Some(wram_fill), sprite_copy: Some(sprite_copy),
+            phase: Some(self.phase),
+            a_out: 0,
+            x_out: 0x68,
+            y_out: 0xFF,
+            writes,
+            wram_fill: Some(wram_fill),
+            sprite_copy: Some(sprite_copy),
         }
     }
 
@@ -176,9 +218,18 @@ impl TitleSequence {
     pub fn change_nametable(&mut self, ff_in: u8) -> OrchestrationOutcome {
         self.phase = self.phase.wrapping_add(1);
         OrchestrationOutcome {
-            phase: Some(self.phase), a_out: 0, x_out: 0x11, y_out: 0x22,
-            writes: vec![("PPUCTRL_ZP", ff_in | 1), ("TIMER3", 8), ("FADE_INDEX", 6), ("SPARE_C9", 0)],
-            wram_fill: None, sprite_copy: None,
+            phase: Some(self.phase),
+            a_out: 0,
+            x_out: 0x11,
+            y_out: 0x22,
+            writes: vec![
+                ("PPUCTRL_ZP", ff_in | 1),
+                ("TIMER3", 8),
+                ("FADE_INDEX", 6),
+                ("SPARE_C9", 0),
+            ],
+            wram_fill: None,
+            sprite_copy: None,
         }
     }
 
@@ -189,20 +240,34 @@ impl TitleSequence {
     pub fn prep_restart(&mut self, timer3: u8, ff_in: u8, music_restart: u8) -> OrchestrationOutcome {
         if timer3 != 0 {
             return OrchestrationOutcome {
-                phase: None, a_out: timer3, x_out: 0x11, y_out: 0x22,
-                writes: vec![], wram_fill: None, sprite_copy: None,
+                phase: None,
+                a_out: timer3,
+                x_out: 0x11,
+                y_out: 0x22,
+                writes: vec![],
+                wram_fill: None,
+                sprite_copy: None,
             };
         }
-        let mut writes: Vec<(&'static str, u8)> = vec![
-            ("SPARE_D2", 0), ("SPARE_BB", 0), ("IS_SAMUS", 0),
-        ];
+        let mut writes: Vec<(&'static str, u8)> = vec![("SPARE_D2", 0), ("SPARE_BB", 0), ("IS_SAMUS", 0)];
         for i in 0..0x20u16 {
             writes.push(("OBJECTS_CLEAR", 0)); // $0300-$031F 清（标签展开在 shim）
             let _ = i;
         }
         writes.push(("PPUCTRL_ZP", ff_in & 0xFC));
-        for tag in ["SPARE_B7", "SPARE_B8", "PALETTE_INDEX", "FLASH_INDEX", "INTRO_STAR_OFFSET",
-                    "FADE_INDEX", "SPARE_CD", "JOY1_CHANGE", "JOY1_STATUS", "JOY1_RETRIG", "SPARE_D7"] {
+        for tag in [
+            "SPARE_B7",
+            "SPARE_B8",
+            "PALETTE_INDEX",
+            "FLASH_INDEX",
+            "INTRO_STAR_OFFSET",
+            "FADE_INDEX",
+            "SPARE_CD",
+            "JOY1_CHANGE",
+            "JOY1_STATUS",
+            "JOY1_RETRIG",
+            "SPARE_D7",
+        ] {
             writes.push((tag, 0));
         }
         writes.push(("SPARE_CE", 1));
@@ -213,12 +278,26 @@ impl TitleSequence {
         if music_restart == 0 {
             writes.push(("SFX_MULTI_INIT", 0x10));
             writes.push(("INTRO_MUSIC_RESTART", 2));
-            OrchestrationOutcome { phase: Some(2), a_out: 2, x_out: 0x11, y_out: 2,
-                                   writes, wram_fill: None, sprite_copy: None }
+            OrchestrationOutcome {
+                phase: Some(2),
+                a_out: 2,
+                x_out: 0x11,
+                y_out: 2,
+                writes,
+                wram_fill: None,
+                sprite_copy: None,
+            }
         } else {
             writes.push(("INTRO_MUSIC_RESTART", music_restart.wrapping_sub(1)));
-            OrchestrationOutcome { phase: Some(2), a_out: music_restart, x_out: 0x11, y_out: 2,
-                                   writes, wram_fill: None, sprite_copy: None }
+            OrchestrationOutcome {
+                phase: Some(2),
+                a_out: music_restart,
+                x_out: 0x11,
+                y_out: 2,
+                writes,
+                wram_fill: None,
+                sprite_copy: None,
+            }
         }
     }
 }
@@ -302,32 +381,63 @@ impl FadeDriver {
                     phase: Some(f.phase.wrapping_add(1)),
                     a_out: 4,
                     y_out: None,
-                    writes: vec![("PPUCTRL_ZP", f.ppuctrl & 0xFE), ("TIMER3", 8),
-                                 ("PALETTE_INDEX", 4)],
+                    writes: vec![("PPUCTRL_ZP", f.ppuctrl & 0xFE), ("TIMER3", 8), ("PALETTE_INDEX", 4)],
                 }
             }
             Self::MetroidIn => {
                 if f.timer3 != 0 {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: f.timer3, y_out: None, writes: vec![] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: None,
+                        a_out: f.timer3,
+                        y_out: None,
+                        writes: vec![],
+                    };
                 }
                 let m = f.frame_count & 0x0F;
                 if m != 0 {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: m, y_out: None, writes: vec![] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: None,
+                        a_out: m,
+                        y_out: None,
+                        writes: vec![],
+                    };
                 }
                 // LoadPalData 步进（ldy pal_index；Z=表耗尽）
                 let t = title_pal_select()[f.pal_index as usize];
                 if t == 0xFF {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: Some(f.phase.wrapping_add(1)), a_out: 0x20,
-                                         y_out: Some(f.pal_index),
-                                         writes: vec![("TIMER3", 0x20)] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: Some(f.phase.wrapping_add(1)),
+                        a_out: 0x20,
+                        y_out: Some(f.pal_index),
+                        writes: vec![("TIMER3", 0x20)],
+                    };
                 }
-                FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: t, y_out: Some(f.pal_index),
-                              writes: vec![("PENDING_PAL", t), ("PALETTE_INDEX", f.pal_index.wrapping_add(1))] }
+                FadeOutcome {
+                    slot_writes: vec![],
+                    x_out: None,
+                    phase: None,
+                    a_out: t,
+                    y_out: Some(f.pal_index),
+                    writes: vec![("PENDING_PAL", t), ("PALETTE_INDEX", f.pal_index.wrapping_add(1))],
+                }
             }
             Self::MetroidOut => {
                 let m = f.frame_count & 0x07;
                 if m != 0 {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: m, y_out: None, writes: vec![] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: None,
+                        a_out: m,
+                        y_out: None,
+                        writes: vec![],
+                    };
                 }
                 let mut writes: Vec<(&'static str, u8)> = vec![];
                 if f.fade_index == 4 {
@@ -345,40 +455,85 @@ impl FadeDriver {
                         writes.push(("FADE_INDEX", f.fade_index.wrapping_add(1)));
                     }
                     // X 末=InitCrossMissiles `dex/bpl` 64 跑出口（$3F 递减至 $FF）
-                    return FadeOutcome { slot_writes, x_out: Some(0xFF), phase: Some(f.phase.wrapping_add(1)), a_out: t,
-                                         y_out: Some(f.fade_index), writes };
+                    return FadeOutcome {
+                        slot_writes,
+                        x_out: Some(0xFF),
+                        phase: Some(f.phase.wrapping_add(1)),
+                        a_out: t,
+                        y_out: Some(f.fade_index),
+                        writes,
+                    };
                 }
                 let t = title_fade()[f.fade_index as usize];
                 if t != 0xFF {
                     writes.push(("PENDING_PAL", t));
                     writes.push(("FADE_INDEX", f.fade_index.wrapping_add(1)));
                 }
-                FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: t, y_out: Some(f.fade_index), writes }
+                FadeOutcome {
+                    slot_writes: vec![],
+                    x_out: None,
+                    phase: None,
+                    a_out: t,
+                    y_out: Some(f.fade_index),
+                    writes,
+                }
             }
             Self::MessageIn | Self::MessageOut => {
                 if f.timer3 != 0 {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: f.timer3, y_out: None, writes: vec![] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: None,
+                        a_out: f.timer3,
+                        y_out: None,
+                        writes: vec![],
+                    };
                 }
                 let m = f.frame_count & 0x07;
                 if m != 0 {
-                    return FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: m, y_out: None, writes: vec![] };
+                    return FadeOutcome {
+                        slot_writes: vec![],
+                        x_out: None,
+                        phase: None,
+                        a_out: m,
+                        y_out: None,
+                        writes: vec![],
+                    };
                 }
                 let end = if *self == Self::MessageIn { 0x0B } else { 0x05 };
                 if f.fade_index == end {
                     return if *self == Self::MessageIn {
                         // 端测 0D：FadeDataIndex←0、Timer3←$30（480 帧=48×10）、inc（A=$30）
-                        FadeOutcome { slot_writes: vec![], x_out: None, phase: Some(f.phase.wrapping_add(1)), a_out: 0x30, y_out: None,
-                                      writes: vec![("FADE_INDEX", 0), ("TIMER3", 0x30)] }
+                        FadeOutcome {
+                            slot_writes: vec![],
+                            x_out: None,
+                            phase: Some(f.phase.wrapping_add(1)),
+                            a_out: 0x30,
+                            y_out: None,
+                            writes: vec![("FADE_INDEX", 0), ("TIMER3", 0x30)],
+                        }
                     } else {
                         // 端测 0E：FadeDataIndex←6（fade-in 序起点）、SpareMemCB←0、inc（A=0）
-                        FadeOutcome { slot_writes: vec![], x_out: None, phase: Some(f.phase.wrapping_add(1)), a_out: 0x00, y_out: None,
-                                      writes: vec![("FADE_INDEX", 6), ("SPARE_CB", 0)] }
+                        FadeOutcome {
+                            slot_writes: vec![],
+                            x_out: None,
+                            phase: Some(f.phase.wrapping_add(1)),
+                            a_out: 0x00,
+                            y_out: None,
+                            writes: vec![("FADE_INDEX", 6), ("SPARE_CB", 0)],
+                        }
                     };
                 }
                 // DoFadeOut 步进（ldy fade_index）
                 let t = title_fade()[f.fade_index as usize];
-                FadeOutcome { slot_writes: vec![], x_out: None, phase: None, a_out: t, y_out: Some(f.fade_index),
-                              writes: vec![("PENDING_PAL", t), ("FADE_INDEX", f.fade_index.wrapping_add(1))] }
+                FadeOutcome {
+                    slot_writes: vec![],
+                    x_out: None,
+                    phase: None,
+                    a_out: t,
+                    y_out: Some(f.fade_index),
+                    writes: vec![("PENDING_PAL", t), ("FADE_INDEX", f.fade_index.wrapping_add(1))],
+                }
             }
         }
     }
@@ -425,21 +580,43 @@ pub type SlotWriteTag = sparkle::SlotWrite;
 
 impl EffectDriver {
     /// 特效 tick（04/05 无槽写；06 运动链经 sparkle 域）。
-    pub fn tick(&self, f: &EffectFace, top: &mut sparkle::SparkleSlot,
-                bottom: &mut sparkle::SparkleSlot) -> EffectOutcome {
+    pub fn tick(
+        &self,
+        f: &EffectFace,
+        top: &mut sparkle::SparkleSlot,
+        bottom: &mut sparkle::SparkleSlot,
+    ) -> EffectOutcome {
         match self {
             Self::FlashTimerSetup => {
                 if f.timer3 != 0 {
-                    return EffectOutcome { phase: None, a_out: f.timer3, x_out: None, y_out: None,
-                                           writes: vec![], sparkle_init: false };
+                    return EffectOutcome {
+                        phase: None,
+                        a_out: f.timer3,
+                        x_out: None,
+                        y_out: None,
+                        writes: vec![],
+                        sparkle_init: false,
+                    };
                 }
-                EffectOutcome { phase: Some(f.phase.wrapping_add(1)), a_out: 8, x_out: None, y_out: None,
-                                writes: vec![(0x40 | 0, 3, 8)], sparkle_init: false }
+                EffectOutcome {
+                    phase: Some(f.phase.wrapping_add(1)),
+                    a_out: 8,
+                    x_out: None,
+                    y_out: None,
+                    writes: vec![(0x40 | 0, 3, 8)],
+                    sparkle_init: false,
+                }
             }
             Self::FlashStep => {
                 if f.frame_count & 3 != 0 {
-                    return EffectOutcome { phase: None, a_out: f.frame_count & 3, x_out: None,
-                                           y_out: None, writes: vec![], sparkle_init: false };
+                    return EffectOutcome {
+                        phase: None,
+                        a_out: f.frame_count & 3,
+                        x_out: None,
+                        y_out: None,
+                        writes: vec![],
+                        sparkle_init: false,
+                    };
                 }
                 let c1 = f.pal_index & 3;
                 let t = title_pal_select()[c1 as usize];
@@ -450,35 +627,69 @@ impl EffectDriver {
                     idx = c1.wrapping_add(1);
                 }
                 if f.timer3 != 0 {
-                    return EffectOutcome { phase: None, a_out: f.timer3, x_out: None,
-                                           y_out: Some(c1), writes: vec![], sparkle_init: false, }
-                        .with_pal(c1, idx, pending);
+                    return EffectOutcome {
+                        phase: None,
+                        a_out: f.timer3,
+                        x_out: None,
+                        y_out: Some(c1),
+                        writes: vec![],
+                        sparkle_init: false,
+                    }
+                    .with_pal(c1, idx, pending);
                 }
                 if idx != 4 {
-                    return EffectOutcome { phase: None, a_out: idx, x_out: None,
-                                           y_out: Some(c1), writes: vec![], sparkle_init: false }
-                        .with_pal(c1, idx, pending);
+                    return EffectOutcome {
+                        phase: None,
+                        a_out: idx,
+                        x_out: None,
+                        y_out: Some(c1),
+                        writes: vec![],
+                        sparkle_init: false,
+                    }
+                    .with_pal(c1, idx, pending);
                 }
-                let mut o = EffectOutcome { phase: Some(f.phase.wrapping_add(1)), a_out: 0x18,
-                                            x_out: Some(0xFF), y_out: Some(c1), writes: vec![],
-                                            sparkle_init: true };
+                let mut o = EffectOutcome {
+                    phase: Some(f.phase.wrapping_add(1)),
+                    a_out: 0x18,
+                    x_out: Some(0xFF),
+                    y_out: Some(c1),
+                    writes: vec![],
+                    sparkle_init: true,
+                };
                 o = o.with_pal(c1, idx, pending);
                 o
             }
             Self::SparkleStep => {
                 if f.timer3 != 0 {
-                    return EffectOutcome { phase: None, a_out: f.timer3, x_out: None, y_out: None,
-                                           writes: vec![], sparkle_init: false };
+                    return EffectOutcome {
+                        phase: None,
+                        a_out: f.timer3,
+                        x_out: None,
+                        y_out: None,
+                        writes: vec![],
+                        sparkle_init: false,
+                    };
                 }
                 if f.complete0 & f.complete1 == 1 {
-                    return EffectOutcome { phase: Some(f.phase.wrapping_add(1)), a_out: 1,
-                                           x_out: None, y_out: None, writes: vec![],
-                                           sparkle_init: false };
+                    return EffectOutcome {
+                        phase: Some(f.phase.wrapping_add(1)),
+                        a_out: 1,
+                        x_out: None,
+                        y_out: None,
+                        writes: vec![],
+                        sparkle_init: false,
+                    };
                 }
                 let r = sparkle::update_sparkle_sprites(top, bottom);
                 // X 末=ldx #$10（UpdateSparkleSprites 中点装载）；Y 末=最后 coord `ldy idx/iny`
-                EffectOutcome { phase: None, a_out: r.a_out, x_out: Some(0x10), y_out: Some(r.y_out),
-                                writes: r.writes, sparkle_init: false }
+                EffectOutcome {
+                    phase: None,
+                    a_out: r.a_out,
+                    x_out: Some(0x10),
+                    y_out: Some(r.y_out),
+                    writes: r.writes,
+                    sparkle_init: false,
+                }
             }
         }
     }
@@ -500,17 +711,31 @@ impl EffectOutcome {
 //      或 inc+死码写面（030D/030E/0306——「abandoned code」残迹仍写，字节实证保真））----
 
 /// 09 组合结果（复用 EffectOutcome 写面）。
-pub fn crosshair_continue(flash: u8, pal_index: u8, explode_index: u8, is_updating: u8,
-                          frame_count: u8, anim_reset: u8, phase: u8,
-                          _top: &mut sparkle::SparkleSlot, _bottom: &mut sparkle::SparkleSlot) -> EffectOutcome {
+pub fn crosshair_continue(
+    flash: u8,
+    pal_index: u8,
+    explode_index: u8,
+    is_updating: u8,
+    frame_count: u8,
+    anim_reset: u8,
+    phase: u8,
+    _top: &mut sparkle::SparkleSlot,
+    _bottom: &mut sparkle::SparkleSlot,
+) -> EffectOutcome {
     if flash != 0 {
         let (_a1, x1, _y1, mut sw) = sparkle::update_cross_explode(is_updating, explode_index, frame_count);
         let (a2, y2, sw2) = sparkle::flash_intro_screen(pal_index);
         sw.extend(sw2);
         // 尾 `jmp FlashIntroScreen`——A/Y 以 flash 出口为准（ldy 索引覆写 Y）；X 保留 explode
         // 末值（inx 轨迹）。
-        return EffectOutcome { phase: None, a_out: a2, x_out: x1, y_out: y2,
-                               writes: sw, sparkle_init: false };
+        return EffectOutcome {
+            phase: None,
+            a_out: a2,
+            x_out: x1,
+            y_out: y2,
+            writes: sw,
+            sparkle_init: false,
+        };
     }
     // 死码写面（`a9 60 8d 0d 03 a9 7c 8d 0e 03 ad 05 03 8d 06 03`——abandoned code 残迹）
     EffectOutcome {
@@ -529,10 +754,20 @@ pub fn crosshair_continue(flash: u8, pal_index: u8, explode_index: u8, is_updati
 /// 08 编排（$8182-$81D0）。结构互核注：**A 毒化**——激活块 `lda #$00/sta $C6` 使随后
 /// `and IntroSprs.4.complete` 链恒 0（当帧二组完成判必失败）——字节语义保真。
 #[allow(clippy::too_many_arguments)]
-pub fn crosshairs_step(flash: u8, timer3: u8, pal_index: u8, second: u8, frame_count: u8,
-                       explode_index: u8, is_updating: u8, phase: u8,
-                       slots: &mut [sparkle::CrossMissile; 8], slow: &mut u8, spawn: &mut u8,
-                       star_src: &[u8]) -> EffectOutcome {
+pub fn crosshairs_step(
+    flash: u8,
+    timer3: u8,
+    pal_index: u8,
+    second: u8,
+    frame_count: u8,
+    explode_index: u8,
+    is_updating: u8,
+    phase: u8,
+    slots: &mut [sparkle::CrossMissile; 8],
+    slow: &mut u8,
+    spawn: &mut u8,
+    star_src: &[u8],
+) -> EffectOutcome {
     let mut writes: Vec<SlotWriteTag> = Vec::new();
     let mut y_track: Option<u8> = None;
     let mut x_track: Option<u8> = None;
@@ -543,8 +778,14 @@ pub fn crosshairs_step(flash: u8, timer3: u8, pal_index: u8, second: u8, frame_c
         writes.extend(sw);
     }
     if timer3 != 0 {
-        return EffectOutcome { phase: None, a_out: timer3, x_out: x_track, y_out: y_track,
-                               writes, sparkle_init: false };
+        return EffectOutcome {
+            phase: None,
+            a_out: timer3,
+            x_out: x_track,
+            y_out: y_track,
+            writes,
+            sparkle_init: false,
+        };
     }
     let first4 = slots[0].complete & slots[1].complete & slots[2].complete & slots[3].complete;
     if first4 == 0 {
@@ -554,9 +795,14 @@ pub fn crosshairs_step(flash: u8, timer3: u8, pal_index: u8, second: u8, frame_c
         y_track = y.or(y_track);
         let (a3, x3, y3, sw) = sparkle::update_cross_explode(is_updating, explode_index, frame_count);
         writes.extend(sw);
-        return EffectOutcome { phase: None, a_out: a3,
-                               x_out: x3.or(x_track), y_out: y3.or(y_track),
-                               writes, sparkle_init: false };
+        return EffectOutcome {
+            phase: None,
+            a_out: a3,
+            x_out: x3.or(x_track),
+            y_out: y3.or(y_track),
+            writes,
+            sparkle_init: false,
+        };
     }
     // 第二组激活块（A 毒化）
     let mut a_and = 1u8;
@@ -581,9 +827,14 @@ pub fn crosshairs_step(flash: u8, timer3: u8, pal_index: u8, second: u8, frame_c
         y_track = y.or(y_track);
         let (a3, x3, y3, sw) = sparkle::update_cross_explode(ex_flag, ex_idx, frame_count);
         writes.extend(sw);
-        return EffectOutcome { phase: None, a_out: a3,
-                               x_out: x3.or(x_track), y_out: y3.or(y_track),
-                               writes, sparkle_init: false };
+        return EffectOutcome {
+            phase: None,
+            a_out: a3,
+            x_out: x3.or(x_track),
+            y_out: y3.or(y_track),
+            writes,
+            sparkle_init: false,
+        };
     }
     // 末块：LoadStarSprites + 置位 + inc → 爆炸（新置位）
     ex_flag = 1;
@@ -598,9 +849,14 @@ pub fn crosshairs_step(flash: u8, timer3: u8, pal_index: u8, second: u8, frame_c
     let phase_new = phase.wrapping_add(1);
     let (a3, x3, y3, sw) = sparkle::update_cross_explode(ex_flag, ex_idx, frame_count);
     writes.extend(sw);
-    EffectOutcome { phase: Some(phase_new), a_out: a3,
-                    x_out: x3.or(x_track), y_out: y3.or(Some(0xFF)), // LoadStarSprites Y 末=$FF（可被爆炸覆写）
-                    writes, sparkle_init: false }
+    EffectOutcome {
+        phase: Some(phase_new),
+        a_out: a3,
+        x_out: x3.or(x_track),
+        y_out: y3.or(Some(0xFF)), // LoadStarSprites Y 末=$FF（可被爆炸覆写）
+        writes,
+        sparkle_init: false,
+    }
 }
 
 // ---- 批5·⑤菜单簇（16/1A L2；15/1B/1C L3 降级（R3 NMI 自旋族）——链规 20 轻仪式件）----
@@ -633,8 +889,14 @@ pub fn menu_choose(joy_change: u8, start_continue: u8) -> MenuOutcome {
         if sc == 0 {
             // `jmp InitializeStats`（$932B）——L2 stops 停点
             // jmp 停点面：A=掩后值（cmp 不动 A）、Y=ldy StartContinue
-            return MenuOutcome { phase: None, a_out: masked, x_out: None, y_out: Some(sc),
-                                 writes: w, jumped: true };
+            return MenuOutcome {
+                phase: None,
+                a_out: masked,
+                x_out: None,
+                y_out: Some(sc),
+                writes: w,
+                jumped: true,
+            };
         }
         w.push((0x001F, 0x17)); // TitleRoutine←_id_LoadPasswordScreen
     }
@@ -648,18 +910,37 @@ pub fn menu_choose(joy_change: u8, start_continue: u8) -> MenuOutcome {
     w.push((0x0201, 0x6E));
     w.push((0x0202, 0x03));
     w.push((0x0203, 0x50));
-    MenuOutcome { phase: None, a_out: 0x50, x_out: None, y_out: Some(y), writes: w, jumped: false }
+    MenuOutcome {
+        phase: None,
+        a_out: 0x50,
+        x_out: None,
+        y_out: Some(y),
+        writes: w,
+        jumped: false,
+    }
 }
 
 /// 1A WaitForSTART（$9394-$939D 10B）：START 按下→`jmp CheckPassword`（$8C5E 停点）。
 pub fn wait_for_start(joy_change: u8) -> MenuOutcome {
     let m = joy_change & 0x10;
     if m == 0 {
-        return MenuOutcome { phase: None, a_out: 0, x_out: None, y_out: None,
-                             writes: Vec::new(), jumped: false };
+        return MenuOutcome {
+            phase: None,
+            a_out: 0,
+            x_out: None,
+            y_out: None,
+            writes: Vec::new(),
+            jumped: false,
+        };
     }
-    MenuOutcome { phase: None, a_out: 0x10, x_out: None, y_out: None,
-                  writes: Vec::new(), jumped: true }
+    MenuOutcome {
+        phase: None,
+        a_out: 0x10,
+        x_out: None,
+        y_out: None,
+        writes: Vec::new(),
+        jumped: true,
+    }
 }
 
 // 【批5·L3 降级件（R3 显式——NMI 自旋族，同 01/12 口径）】
@@ -679,15 +960,20 @@ pub fn title_end_star() -> &'static [u8] {
 
 /// 19 DisplayPassword（$9359-$937E）门面：Timer3≠0 ⇒ 直出（深路=NMI 自旋族 L3 降级）。
 pub fn password_display_gate(timer3: u8) -> MenuOutcome {
-    MenuOutcome { phase: None, a_out: timer3, x_out: None, y_out: None,
-                  writes: Vec::new(), jumped: false }
+    MenuOutcome {
+        phase: None,
+        a_out: timer3,
+        x_out: None,
+        y_out: None,
+        writes: Vec::new(),
+        jumped: false,
+    }
 }
 
 /// 1D EndGame（$9AA7-$9AC0+JumpEngine 分发）：星精灵装载（156B→$0270）+ 调色板循环
 /// （IsCredits 或帧相位门；inc $1C 到 9 回 1）+ JumpEngine 分发（**X/Y 保存恢复**、
 /// A=目标高字节——C27C 语义；停点=表目目标）。
-pub fn end_game(is_credits: u8, frame_count: u8, palette: u8, room_ptr: u8, x_in: u8, _y_in: u8)
-    -> MenuOutcome {
+pub fn end_game(is_credits: u8, frame_count: u8, palette: u8, room_ptr: u8, x_in: u8, _y_in: u8) -> MenuOutcome {
     let mut w = Vec::new();
     for y in 0..0x9Cu16 {
         w.push((0x0270 + y, title_end_star()[y as usize]));
@@ -709,15 +995,20 @@ pub fn end_game(is_credits: u8, frame_count: u8, palette: u8, room_ptr: u8, x_in
     let tgt = targets[room_ptr as usize % 5];
     w.push((0x000C, (tgt & 0xFF) as u8));
     w.push((0x000D, (tgt >> 8) as u8));
-    MenuOutcome { phase: None, a_out: (tgt >> 8) as u8, x_out: Some(x_in), y_out: Some(0x9C),
-                  writes: w, jumped: true }
+    MenuOutcome {
+        phase: None,
+        a_out: (tgt >> 8) as u8,
+        x_out: Some(x_in),
+        y_out: Some(0x9C),
+        writes: w,
+        jumped: true,
+    }
 }
 
 // 【批6·L3 降级件（R3 显式）】17 LoadPasswordScreen（$911A-$9146）：ClearAll（ScreenOff
 // NMI 自旋）+PreparePPUProcess_+**jmp TurnOnDisplay**（NMIOn+ScreenOn 自旋）；
 // 18 EnterPassword（$9147 起）：深路（密码格光标/字符输入面）待 shell 组合点后续批
 // （L2 可钉面=START⇒jmp CheckPassword 停点——随 18 专件补）。
-
 
 // ---- 批6b：ClearAll 共享段面（15/1B/1C/17 共用——ScreenOff spin①+NT/Erase/Dec 面+
 //      WaitNMIPass spin②；段=帧界）----
@@ -731,15 +1022,19 @@ pub fn clear_all_seg0_events(ppumask: u8) -> Vec<(u16, u8)> {
 /// DecSpriteYCoord 奇偶门面 + $FF&=$FC + $FC/$FD←0 + $1A←0）。
 /// 语义注：DecSpriteYCoord=**偶帧才减**（`lda FrameCount/lsr/bcs`）+40 星双面 dec
 /// （$6E00+x 源面+$0260+x 精灵面）+SpriteLoadPending←0；TitleRoutine≥0x1D 出。
-pub fn clear_all_seg1_events(ram: &[u8], wram: &[u8], frame_count: u8, phase: u8,
-                             ppuctrl: u8) -> Vec<(u16, u8)> {
+pub fn clear_all_seg1_events(ram: &[u8], wram: &[u8], frame_count: u8, phase: u8, ppuctrl: u8) -> Vec<(u16, u8)> {
     let mut e = Vec::new();
     // ClearNameTables（title 路 NT0+NT1 两轮；$FF&=~INCR_DOWN(0x04)）
     let ff = ppuctrl & 0xFB;
-    e.push((0x0001, 0x01)); e.push((0x0000, 0xFF)); e.push((0x00FF, ff));
-    e.push((0x0001, 0x02)); e.push((0x0000, 0xFF)); e.push((0x00FF, ff));
+    e.push((0x0001, 0x01));
+    e.push((0x0000, 0xFF));
+    e.push((0x00FF, ff));
+    e.push((0x0001, 0x02));
+    e.push((0x0000, 0xFF));
+    e.push((0x00FF, ff));
     // EraseAllSprites（$01←2/$00←0 + $0200-$02FF←$F0）
-    e.push((0x0001, 0x02)); e.push((0x0000, 0x00));
+    e.push((0x0001, 0x02));
+    e.push((0x0000, 0x00));
     for a in 0x0200u16..0x0300 {
         e.push((a, 0xF0));
     }
@@ -757,7 +1052,10 @@ pub fn clear_all_seg1_events(ram: &[u8], wram: &[u8], frame_count: u8, phase: u8
     }
     // ClearAll 体尾：$FF&=$FC、$FC/$FD←0、$1A←0（WaitNMIPass 前置）
     let ff2 = ff & 0xFC;
-    e.push((0x00FF, ff2)); e.push((0x00FC, 0)); e.push((0x00FD, 0)); e.push((0x001A, 0));
+    e.push((0x00FF, ff2));
+    e.push((0x00FC, 0));
+    e.push((0x00FD, 0));
+    e.push((0x001A, 0));
     e
 }
 
@@ -858,6 +1156,7 @@ pub struct TitleFace {
 
 /// **统一分发入口**（B 跑接线点）：phase→臂。已武装臂=批1-6a 交付面；未武装=Unported
 /// 表址返回；五降级件=占位臂（RAM 面+Shell 组合点，深效果 L3 裁决面）。
+#[rustfmt::skip]
 pub fn dispatch_step(face: &TitleFace) -> TitleStep {
     let step_from_l2 = |o: step_glue::GlueOut| TitleStep {
         events: o.writes, shell: vec![], a_out: Some(o.a), x_out: Some(o.x), y_out: Some(o.y),
@@ -1525,18 +1824,31 @@ mod dispatch_contract_tests {
     #[test]
     fn dispatch_arms_and_unported_faces() {
         let face = TitleFace {
-            phase: 0x18, cursor: 0, a: 0, x: 0, y: 0, timer3: 0, frame_count: 0, joy_change: 0,
-            ppuctrl: 0x90, star_src: [0; 0xA0], wram: vec![0; 0x2000], ram: vec![0; 0x800],
+            phase: 0x18,
+            cursor: 0,
+            a: 0,
+            x: 0,
+            y: 0,
+            timer3: 0,
+            frame_count: 0,
+            joy_change: 0,
+            ppuctrl: 0x90,
+            star_src: [0; 0xA0],
+            wram: vec![0; 0x2000],
+            ram: vec![0; 0x800],
         };
         let s = dispatch_step(&face);
         assert_eq!(s.unported, None, "0x18 专件应已臂化");
-        let mut f2 = face.clone(); f2.phase = 0x1E;
+        let mut f2 = face.clone();
+        f2.phase = 0x1E;
         let s = dispatch_step(&f2);
         assert_eq!(s.unported, None, "0x1E SetTimer 已臂化（title 全清）");
-        let mut f4 = face.clone(); f4.phase = 0xFF;
+        let mut f4 = face.clone();
+        f4.phase = 0xFF;
         let s = dispatch_step(&f4);
         assert_eq!(s.unported, Some(0xC4AA), "域外相位=契约违例引爆形");
-        let mut f3 = face.clone(); f3.phase = 0x0A;
+        let mut f3 = face.clone();
+        f3.phase = 0x0A;
         let face = f3;
         let s = dispatch_step(&face);
         assert_eq!(s.unported, None);
@@ -1582,12 +1894,21 @@ pub fn title_charsel_x() -> &'static [u8] {
 
 /// 0x18 EnterPassword 帧体（单段；事件=全量 RAM 面；jumped=START⇒$8C5E）。
 #[allow(clippy::too_many_arguments)]
-pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, joy_retrig: u8,
-                           phase: u8) -> (Vec<(u16, u8)>, Option<u16>) {
+pub fn enter_password_body(
+    ram: &[u8],
+    wram: &[u8],
+    frame_count: u8,
+    joy: u8,
+    joy_retrig: u8,
+    phase: u8,
+) -> (Vec<(u16, u8)>, Option<u16>) {
     let mut e = Vec::new();
     // ① EraseAllSprites 面（$01←2/$00←0+$0200-$02FF←$F0+DecSpriteYCoord 奇偶门）
-    e.push((0x0001, 0x02)); e.push((0x0000, 0x00));
-    for a in 0x0200u16..0x0300 { e.push((a, 0xF0)); }
+    e.push((0x0001, 0x02));
+    e.push((0x0000, 0x00));
+    for a in 0x0200u16..0x0300 {
+        e.push((a, 0xF0));
+    }
     let pending = ram[0x00C8 & 0x7FF];
     if phase < 0x1D && pending != 0 && (frame_count & 1) == 0 {
         for i in (0..0xA0u16).step_by(4).rev() {
@@ -1605,7 +1926,11 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
     // ③ 缓冲头（$1B←1；X 链自 $07A0）+msg 15 文（X 链不回写——字节真）
     e.push((0x001B, 1));
     let idx = ram[0x07A0 & 0x7FF] as u16;
-    let msg: &[u8] = if ram[0x002C & 0x7FF] != 0 { title_pw_err() } else { &PW_NOERR_MSG };
+    let msg: &[u8] = if ram[0x002C & 0x7FF] != 0 {
+        title_pw_err()
+    } else {
+        &PW_NOERR_MSG
+    };
     // 头：$21,$A8,$0F（WritePPUByte 链写）
     // 【r9'-F2 对齐】msg 段 3 头+15 文=18B；asm WritePPUByte 链在 X>=0x4F 时回填段首
     // （cpx #$4F/bcc）——静默 &0x7F 回绕与 F3 同族，改 fail-loud（当前不可达）。
@@ -1613,11 +1938,15 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         crate::unported!("bank07:C36B-WritePPUByte-full-msgseg");
     }
     let mut x = idx;
-    e.push((0x07A1 + (x & 0x7F), 0x21)); x = x.wrapping_add(1);
-    e.push((0x07A1 + (x & 0x7F), 0xA8)); x = x.wrapping_add(1);
-    e.push((0x07A1 + (x & 0x7F), 0x0F)); x = x.wrapping_add(1);
+    e.push((0x07A1 + (x & 0x7F), 0x21));
+    x = x.wrapping_add(1);
+    e.push((0x07A1 + (x & 0x7F), 0xA8));
+    x = x.wrapping_add(1);
+    e.push((0x07A1 + (x & 0x7F), 0x0F));
+    x = x.wrapping_add(1);
     for &b in msg.iter() {
-        e.push((0x07A1 + (x & 0x7F), b)); x = x.wrapping_add(1);
+        e.push((0x07A1 + (x & 0x7F), b));
+        x = x.wrapping_add(1);
     }
     // ④ 指针面（$02/$03←msg 源）——err/noerr 两路
     e.push((0x0002, if ram[0x002C & 0x7FF] != 0 { 0x59 } else { 0x68 }));
@@ -1627,25 +1956,36 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         e.push((0x0683, ram[0x0683 & 0x7FF] | 0x01)); // SFXTriInitFlags|=beep
         let cursor = ram[0x0320 & 0x7FF];
         // 格映射（$91A8 链：0-5→+9、6-11→+0A、12-17→+3D、18-23→+3E）
-        let pos = if cursor >= 0x12 { cursor.wrapping_add(0x3E) }
-                  else if cursor >= 0x0C { cursor.wrapping_add(0x3D) }
-                  else if cursor >= 0x06 { cursor.wrapping_add(0x0A) }
-                  else { cursor.wrapping_add(0x09) };
+        let pos = if cursor >= 0x12 {
+            cursor.wrapping_add(0x3E)
+        } else if cursor >= 0x0C {
+            cursor.wrapping_add(0x3D)
+        } else if cursor >= 0x06 {
+            cursor.wrapping_add(0x0A)
+        } else {
+            cursor.wrapping_add(0x09)
+        };
         e.push((0x0006, pos));
         let row = ram[0x0321 & 0x7FF] as usize & 0x07;
         let tbl = title_pw_rows()[row.min(4) * 2] as u16 | ((title_pw_rows()[row.min(4) * 2 + 1] as u16) << 8);
         e.push((0x0000, (tbl & 0xFF) as u8));
         e.push((0x0001, (tbl >> 8) as u8));
         let col = ram[0x0322 & 0x7FF] as usize;
-        let tile = title_pw_grid().get(row.min(4) * 13 + col.min(12)).copied().unwrap_or(0xFF);
-        e.push((0x0781, tile));       // VRAMStringRAMBuffer
-        e.push((0x0780, 0x11));       // 维面（1×1）
-        // PrepareWriteVRAMStringRAM：$00←pos/$01←$21/$02←$80/$03←$07
-        e.push((0x0000, pos)); e.push((0x0001, 0x21));
-        e.push((0x0002, 0x80)); e.push((0x0003, 0x07));
+        let tile = title_pw_grid()
+            .get(row.min(4) * 13 + col.min(12))
+            .copied()
+            .unwrap_or(0xFF);
+        e.push((0x0781, tile)); // VRAMStringRAMBuffer
+        e.push((0x0780, 0x11)); // 维面（1×1）
+                                // PrepareWriteVRAMStringRAM：$00←pos/$01←$21/$02←$80/$03←$07
+        e.push((0x0000, pos));
+        e.push((0x0001, 0x21));
+        e.push((0x0002, 0x80));
+        e.push((0x0003, 0x07));
         // WriteVRAMString：$1B←1；$05←1/$04←1；X←$07A0 重载；写 [21,pos,01,tile]；$07A0←X+4
         e.push((0x001B, 1));
-        e.push((0x0005, 0x01)); e.push((0x0004, 0x01));
+        e.push((0x0005, 0x01));
+        e.push((0x0004, 0x01));
         e.push((0x07A1 + (idx as u16 & 0x7F), 0x21));
         e.push((0x07A1 + ((idx as u16 + 1) & 0x7F), pos));
         e.push((0x07A1 + ((idx as u16 + 2) & 0x7F), 0x01));
@@ -1664,12 +2004,13 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         // 故 idx+4 > $4F 时 asm 不产生越界写（X 回段首），rust 旧形 `&0x7F` 会得 $07F1 越出
         // $07A1-$07EF 缓冲尾（r9-F3）。当前路径不可达（idx+4≤0x4F 恒成立），按 fail-loud 对齐。
         let term_off = idx as u16 + 4;
-        if term_off >= 0x4F {  // r9'-F1: asm cpx #$4F/bcc 满=x>=0x4F（==0x4F 也回填段首）
+        if term_off >= 0x4F {
+            // r9'-F1: asm cpx #$4F/bcc 满=x>=0x4F（==0x4F 也回填段首）
             crate::unported!("bank07:C36B-WritePPUByte-full");
         }
         e.push((0x07A0, (term_off & 0xFF) as u8));
         e.push((0x07A1 + term_off, 0x00)); // EndVRAMStruct 终止符（当前 X）
-        // PasswordChar[cursor]←tile + 光标进位回绕
+                                           // PasswordChar[cursor]←tile + 光标进位回绕
         e.push((0x699A + cursor as u16, tile));
         let nc = if cursor >= 0x17 { 0 } else { cursor.wrapping_add(1) };
         e.push((0x0320, nc));
@@ -1688,7 +2029,11 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         e.push((0x0204, y));
         e.push((0x0205, 0x6E));
         e.push((0x0206, 0x20)); // OAMDATA_PRIORITY
-        let xi = (if cursor_now >= 0x0C { cursor_now.wrapping_sub(0x0C) } else { cursor_now }) as usize;
+        let xi = (if cursor_now >= 0x0C {
+            cursor_now.wrapping_sub(0x0C)
+        } else {
+            cursor_now
+        }) as usize;
         e.push((0x0207, title_cursor_x().get(xi.min(11)).copied().unwrap_or(0x48)));
     }
     // ⑧ dpad（Joy1Retrig 低半字节门）：beep+行/列回绕+CharSelect 精灵（位3 门）
@@ -1698,21 +2043,40 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
     let mut col = ram[0x0322 & 0x7FF];
     if dpad != 0 {
         e.push((0x0683, ram[0x0683 & 0x7FF] | 0x08)); // beep（门内——注释 ✓）
-        if dpad & 0x01 != 0 { // right
+        if dpad & 0x01 != 0 {
+            // right
             col = col.wrapping_add(1);
-            if col == 0x0D { col = 0; row = row.wrapping_add(1); if row == 5 { row = 0; } }
-            e.push((0x0321, row)); e.push((0x0322, col));
+            if col == 0x0D {
+                col = 0;
+                row = row.wrapping_add(1);
+                if row == 5 {
+                    row = 0;
+                }
+            }
+            e.push((0x0321, row));
+            e.push((0x0322, col));
         }
-        if dpad & 0x02 != 0 { // left
-            if col == 0 { col = 0x0C; row = if row == 0 { 4 } else { row.wrapping_sub(1) }; }
-            else { col = col.wrapping_sub(1); }
-            e.push((0x0321, row)); e.push((0x0322, col));
+        if dpad & 0x02 != 0 {
+            // left
+            if col == 0 {
+                col = 0x0C;
+                row = if row == 0 { 4 } else { row.wrapping_sub(1) };
+            } else {
+                col = col.wrapping_sub(1);
+            }
+            e.push((0x0321, row));
+            e.push((0x0322, col));
         }
-        if dpad & 0x04 != 0 { // down
-            row = row.wrapping_add(1); if row == 5 { row = 0; }
+        if dpad & 0x04 != 0 {
+            // down
+            row = row.wrapping_add(1);
+            if row == 5 {
+                row = 0;
+            }
             e.push((0x0321, row));
         }
-        if dpad & 0x08 != 0 { // up
+        if dpad & 0x08 != 0 {
+            // up
             row = if row == 0 { 4 } else { row.wrapping_sub(1) };
             e.push((0x0321, row));
         }
@@ -1723,7 +2087,10 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
         e.push((0x0208, title_charsel_y().get(row as usize % 5).copied().unwrap_or(0x77)));
         e.push((0x0209, 0x6E));
         e.push((0x020A, 0x20));
-        e.push((0x020B, title_charsel_x().get(col as usize % 13).copied().unwrap_or(0x20)));
+        e.push((
+            0x020B,
+            title_charsel_x().get(col as usize % 13).copied().unwrap_or(0x20),
+        ));
     }
     (e, None)
 }
@@ -1736,8 +2103,7 @@ pub fn enter_password_body(ram: &[u8], wram: &[u8], frame_count: u8, joy: u8, jo
 
 /// MainTitleRoutine 头语义折叠：返回 (转移命中?, 事件, 新 TitleRoutine)。
 /// 转移命中⇒事件=四 spare 清+$FF&=$FC；未命中⇒(false, [], 原值)。
-pub fn title_tick_head(title_routine: u8, joy_change: u8, ppuctrl: u8)
-    -> (bool, Vec<(u16, u8)>, u8) {
+pub fn title_tick_head(title_routine: u8, joy_change: u8, ppuctrl: u8) -> (bool, Vec<(u16, u8)>, u8) {
     if title_routine >= 0x15 {
         return (false, Vec::new(), title_routine);
     }
@@ -1745,8 +2111,11 @@ pub fn title_tick_head(title_routine: u8, joy_change: u8, ppuctrl: u8)
         return (false, Vec::new(), title_routine);
     }
     let events = vec![
-        (0x00D1, 0), (0x00BB, 0), (0x00B7, 0), (0x00B8, 0), // spare 清
-        (0x00FF, ppuctrl & 0xFC),                           // PPUCTRL_ZP&=$FC
+        (0x00D1, 0),
+        (0x00BB, 0),
+        (0x00B7, 0),
+        (0x00B8, 0),              // spare 清
+        (0x00FF, ppuctrl & 0xFC), // PPUCTRL_ZP&=$FC
     ];
     (true, events, 0x1B)
 }
@@ -1763,8 +2132,7 @@ mod dpad_linear_tests {
         let mut ram = [0u8; 0x800];
         ram[0x0321 & 0x7FF] = 0; // InputRow=0
         ram[0x0322 & 0x7FF] = 0x0C; // InputColumn=12
-        let (events, jumped) =
-            enter_password_body(&ram, &[0u8; 0x2000], 0, 0, 0x01, 0x18); // right
+        let (events, jumped) = enter_password_body(&ram, &[0u8; 0x2000], 0, 0, 0x01, 0x18); // right
         assert!(jumped.is_none());
         let col = events.iter().find(|(a, _)| *a == 0x0322).unwrap().1;
         let row = events.iter().find(|(a, _)| *a == 0x0321).unwrap().1;
@@ -1846,8 +2214,15 @@ mod display_password_tests {
     /// 构造 0x19 面的最小 TitleFace（ram/wram 全零，只关心段契约与寄存器面）。
     fn face(cursor: u8, timer3: u8, phase: u8) -> TitleFace {
         TitleFace {
-            phase, cursor, a: 0, x: 0, y: 0, timer3,
-            frame_count: 0, joy_change: 0, ppuctrl: 0x90,
+            phase,
+            cursor,
+            a: 0,
+            x: 0,
+            y: 0,
+            timer3,
+            frame_count: 0,
+            joy_change: 0,
+            ppuctrl: 0x90,
             star_src: [0u8; 0xA0],
             wram: vec![0u8; 0x8000],
             ram: vec![0u8; 0x0800],
@@ -1901,10 +2276,14 @@ mod display_password_tests {
     #[test]
     fn seg4_palette_pending_phase_advance_and_screen_on() {
         let st = dispatch_step(&face(4, 0, 0x19));
-        assert!(st.events.contains(&(crate::ram_map::PALETTE_PENDING, 0x13)),
-                "PaletteDataPending←$13（_id_Palette12+1）");
-        assert!(st.events.contains(&(crate::ram_map::TITLE_ROUTINE, 0x1A)),
-                "inc TitleRoutine：0x19→0x1A（进 WaitForSTART）");
+        assert!(
+            st.events.contains(&(crate::ram_map::PALETTE_PENDING, 0x13)),
+            "PaletteDataPending←$13（_id_Palette12+1）"
+        );
+        assert!(
+            st.events.contains(&(crate::ram_map::TITLE_ROUTINE, 0x1A)),
+            "inc TitleRoutine：0x19→0x1A（进 WaitForSTART）"
+        );
         assert!(st.events.contains(&(0x00FE, 0x1E)), "ScreenOn：$FE|=$1E");
         assert!(st.shell.contains(&ShellCall::ScreenOn));
         assert_eq!(st.next_cursor, 0xFF, "体 rts ⇒ 完成拍哨兵（该帧不跑 UpdateTimer）");
@@ -2005,7 +2384,10 @@ mod tests_menu_updown {
         }
         // SELECT 仍然切换（0x20 边沿）。
         let sel = menu_choose(0x20, 1);
-        assert!(sel.writes.iter().any(|&(a, v)| a == 0x0325 && v == 0), "SELECT 仍须切换 1→0");
+        assert!(
+            sel.writes.iter().any(|&(a, v)| a == 0x0325 && v == 0),
+            "SELECT 仍须切换 1→0"
+        );
         // START 在 START 光标上仍跳到 InitializeStats。
         let st = menu_choose(0x10, 0);
         assert!(st.jumped, "START 在 START 光标上必须仍跳到 $932B");

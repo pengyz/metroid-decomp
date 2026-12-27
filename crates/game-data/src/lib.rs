@@ -75,7 +75,14 @@ pub fn parse_room(data: &[u8]) -> Option<(RoomDef, usize)> {
             break;
         }
     }
-    Some((RoomDef { base_attr, objects, tail }, i))
+    Some((
+        RoomDef {
+            base_attr,
+            objects,
+            tail,
+        },
+        i,
+    ))
 }
 
 /// L3 结构定义：行=1B 行宽 + nB 元块索引；$FF 终。
@@ -107,7 +114,15 @@ pub struct MetatileDef {
 }
 
 pub fn parse_metatile(data: &[u8]) -> Option<(MetatileDef, usize)> {
-    Some((MetatileDef { lr: data[0], ll: data[1], ur: data[2], ul: data[3] }, 4))
+    Some((
+        MetatileDef {
+            lr: data[0],
+            ll: data[1],
+            ur: data[2],
+            ul: data[3],
+        },
+        4,
+    ))
 }
 
 /// L1 指针表：n 个 word（小端）。
@@ -119,7 +134,6 @@ pub fn parse_ptr_table(data: &[u8], n: usize) -> Option<(Vec<u16>, usize)> {
     }
     Some((v, n * 2))
 }
-
 
 /// VRAMStruct 记录族（m1disasm macros.asm 锚证，A 级）：
 /// - `VRAMStructData`（macros.asm:32-56）：`[hi][lo]` PPU 大端址 + `[len]`(1..=256) + data[len]；
@@ -156,7 +170,10 @@ pub fn parse_vram_struct(data: &[u8]) -> Option<(Vec<VramRecord>, usize)> {
                 return None;
             }
             let payload = data.get(i + 3..i + 3 + n)?.to_vec();
-            recs.push(VramRecord::Data { ppu_addr, data: payload });
+            recs.push(VramRecord::Data {
+                ppu_addr,
+                data: payload,
+            });
             i += 3 + n;
         }
     }
@@ -170,12 +187,29 @@ mod gfx_tests {
     // GFX_EndingSprites，prg7_engine.asm:1669-1673 注释）
     #[test]
     fn gfx_info_table_records() {
-        let raw = [0x06, 0x00, 0x80, 0x00, 0x00, 0xA0, 0x09,
-                   0x04, 0x60, 0x8D, 0x00, 0x00, 0x20, 0x05];
+        let raw = [
+            0x06, 0x00, 0x80, 0x00, 0x00, 0xA0, 0x09, 0x04, 0x60, 0x8D, 0x00, 0x00, 0x20, 0x05,
+        ];
         let (t, n) = parse_gfx_info(&raw, 2).unwrap();
         assert_eq!(n, raw.len());
-        assert_eq!(t[0], GfxInfo { bank: 6, src: 0x8000, dest: 0x0000, size: 0x09A0 });
-        assert_eq!(t[1], GfxInfo { bank: 4, src: 0x8D60, dest: 0x0000, size: 0x0520 });
+        assert_eq!(
+            t[0],
+            GfxInfo {
+                bank: 6,
+                src: 0x8000,
+                dest: 0x0000,
+                size: 0x09A0
+            }
+        );
+        assert_eq!(
+            t[1],
+            GfxInfo {
+                bank: 4,
+                src: 0x8D60,
+                dest: 0x0000,
+                size: 0x0520
+            }
+        );
     }
 
     #[test]
@@ -196,7 +230,13 @@ mod enemy_tests {
         let raw = [0x0B, 0x0C, 0xFF, 0x0D, 0xFF]; // Waver1_L, Ripper_L?… 按 id 序 + FrameEnd
         let (a, n) = parse_enemy_anim(&raw, 0x9D7B).unwrap();
         assert_eq!(n, 3); // 首链至首个 $FF 消耗 3B（其余为下链——共享尾模型见 inspect 互核）
-        assert_eq!(a, EnemyAnim { addr: 0x9D7B, frames: vec![0x0B, 0x0C] });
+        assert_eq!(
+            a,
+            EnemyAnim {
+                addr: 0x9D7B,
+                frames: vec![0x0B, 0x0C]
+            }
+        );
     }
 
     #[test]
@@ -205,7 +245,13 @@ mod enemy_tests {
         let (chains, n) = parse_enemy_anim_seq(&raw, 0x9D7B, 2).unwrap();
         assert_eq!(n, raw.len());
         assert_eq!(chains.len(), 2);
-        assert_eq!(chains[1], EnemyAnim { addr: 0x9D7E, frames: vec![0x0D] });
+        assert_eq!(
+            chains[1],
+            EnemyAnim {
+                addr: 0x9D7E,
+                frames: vec![0x0D]
+            }
+        );
     }
 }
 
@@ -217,28 +263,54 @@ mod item_tests {
     // asm 标签互核：@@x03=$A3D9/@@x0F=$A3DE/@y03=$A3E4/@@x18=$A3E7/@@x1B=$A3ED
     #[test]
     fn spec_items_first_chapter_walk() {
-        let raw = [0x02, 0xE4, 0xA3,
-                   0x03, 0x05, 0x04, 0x03, 0x00,
-                   0x0F, 0xFF, 0x02, 0x05, 0x37, 0x00,
-                   0x03, 0xFF, 0xFF,
-                   0x18, 0x06, 0x02, 0x09, 0x67, 0x00,
-                   0x1B, 0xFF, 0x02, 0x08, 0x87, 0x00];
+        let raw = [
+            0x02, 0xE4, 0xA3, 0x03, 0x05, 0x04, 0x03, 0x00, 0x0F, 0xFF, 0x02, 0x05, 0x37, 0x00, 0x03, 0xFF, 0xFF, 0x18,
+            0x06, 0x02, 0x09, 0x67, 0x00, 0x1B, 0xFF, 0x02, 0x08, 0x87, 0x00,
+        ];
         let (items, n) = parse_spec_items(&raw, 0xA3D6).unwrap();
         assert_eq!(n, raw.len());
-        assert_eq!(items, vec![
-            SpecialItem { addr: 0xA3D9, y: 0x02, x: 0x03, item_type: 0x04, data: vec![0x03] },
-            SpecialItem { addr: 0xA3DE, y: 0x02, x: 0x0F, item_type: 0x02, data: vec![0x05, 0x37] },
-            SpecialItem { addr: 0xA3E7, y: 0x03, x: 0x18, item_type: 0x02, data: vec![0x09, 0x67] },
-            SpecialItem { addr: 0xA3ED, y: 0x03, x: 0x1B, item_type: 0x02, data: vec![0x08, 0x87] },
-        ]);
+        assert_eq!(
+            items,
+            vec![
+                SpecialItem {
+                    addr: 0xA3D9,
+                    y: 0x02,
+                    x: 0x03,
+                    item_type: 0x04,
+                    data: vec![0x03]
+                },
+                SpecialItem {
+                    addr: 0xA3DE,
+                    y: 0x02,
+                    x: 0x0F,
+                    item_type: 0x02,
+                    data: vec![0x05, 0x37]
+                },
+                SpecialItem {
+                    addr: 0xA3E7,
+                    y: 0x03,
+                    x: 0x18,
+                    item_type: 0x02,
+                    data: vec![0x09, 0x67]
+                },
+                SpecialItem {
+                    addr: 0xA3ED,
+                    y: 0x03,
+                    x: 0x1B,
+                    item_type: 0x02,
+                    data: vec![0x08, 0x87]
+                },
+            ]
+        );
     }
 
     #[test]
     fn spec_items_offset_formula() {
         // 寻径公式（实证）：next_entry = entry_start + off1
         // @@x03@$A3D9 off1=05 → $A3DE=@@x0F（asm 标签互核）
-        let raw = [0x02, 0xFF, 0xFF, 0x03, 0x05, 0x04, 0x03, 0x00,
-                   0x0F, 0xFF, 0x02, 0x05, 0x37, 0x00];
+        let raw = [
+            0x02, 0xFF, 0xFF, 0x03, 0x05, 0x04, 0x03, 0x00, 0x0F, 0xFF, 0x02, 0x05, 0x37, 0x00,
+        ];
         let (items, _) = parse_spec_items(&raw, 0xA3D6).unwrap();
         assert_eq!(items.len(), 2);
     }
@@ -255,16 +327,22 @@ mod palette_tests {
         let raw = [0x3F, 0x12, 0x02, 0x19, 0x27, 0x00];
         let (recs, n) = parse_vram_struct(&raw).unwrap();
         assert_eq!(n, raw.len());
-        assert_eq!(recs, vec![VramRecord::Data { ppu_addr: 0x3F12, data: vec![0x19, 0x27] }]);
+        assert_eq!(
+            recs,
+            vec![VramRecord::Data {
+                ppu_addr: 0x3F12,
+                data: vec![0x19, 0x27]
+            }]
+        );
     }
 
     #[test]
     fn palette00_default_room_32b() {
         let mut raw = vec![0x3F, 0x00, 32];
-        raw.extend([0x0F, 0x22, 0x12, 0x1C, 0x0F, 0x22, 0x12, 0x1C,
-                    0x0F, 0x27, 0x11, 0x07, 0x0F, 0x22, 0x12, 0x1C,
-                    0x0F, 0x16, 0x19, 0x27, 0x0F, 0x12, 0x30, 0x21,
-                    0x0F, 0x27, 0x2A, 0x3C, 0x0F, 0x15, 0x21, 0x38]);
+        raw.extend([
+            0x0F, 0x22, 0x12, 0x1C, 0x0F, 0x22, 0x12, 0x1C, 0x0F, 0x27, 0x11, 0x07, 0x0F, 0x22, 0x12, 0x1C, 0x0F, 0x16,
+            0x19, 0x27, 0x0F, 0x12, 0x30, 0x21, 0x0F, 0x27, 0x2A, 0x3C, 0x0F, 0x15, 0x21, 0x38,
+        ]);
         raw.push(0x00);
         let (recs, n) = parse_vram_struct(&raw).unwrap();
         assert_eq!(n, raw.len());
@@ -284,10 +362,20 @@ mod palette_tests {
         let raw = [0x3F, 0x00, 0x44, 0x0F, 0x3F, 0x04, 0x02, 0x19, 0x27, 0x00];
         let (recs, n) = parse_vram_struct(&raw).unwrap();
         assert_eq!(n, raw.len());
-        assert_eq!(recs, vec![
-            VramRecord::Repeat { ppu_addr: 0x3F00, reps: 4, value: 0x0F },
-            VramRecord::Data { ppu_addr: 0x3F04, data: vec![0x19, 0x27] },
-        ]);
+        assert_eq!(
+            recs,
+            vec![
+                VramRecord::Repeat {
+                    ppu_addr: 0x3F00,
+                    reps: 4,
+                    value: 0x0F
+                },
+                VramRecord::Data {
+                    ppu_addr: 0x3F04,
+                    data: vec![0x19, 0x27]
+                },
+            ]
+        );
     }
 
     #[test]
@@ -339,7 +427,11 @@ pub fn parse_spec_items(data: &[u8], base: u16) -> Option<(Vec<SpecialItem>, usi
                 payload.push(b);
             }
             items.push(SpecialItem {
-                addr: base.wrapping_add(entry as u16), y, x, item_type, data: payload,
+                addr: base.wrapping_add(entry as u16),
+                y,
+                x,
+                item_type,
+                data: payload,
             });
             if off1 == ITEM_CHAPTER_END {
                 break;
@@ -367,8 +459,8 @@ pub fn parse_spec_items(data: &[u8], base: u16) -> Option<(Vec<SpecialItem>, usi
 /// - EnFramePtrTable1=148 词（asm 计数）；帧体（EnFrame）线格式=`[place|pal][?][?]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnemyAnim {
-    pub addr: u16,        // 链首址（asm 标签互核坐标）
-    pub frames: Vec<u8>,  // 帧 id 序列（$FF 已剥）
+    pub addr: u16,       // 链首址（asm 标签互核坐标）
+    pub frames: Vec<u8>, // 帧 id 序列（$FF 已剥）
 }
 
 pub const ANIM_FRAME_END: u8 = 0xFF;
@@ -462,8 +554,8 @@ mod tests {
     // fixtures 字节抄自 m1disasm SRC/brinstar/rooms.asm:32-41（Room00，双工具交叉：
     // 解析器输入=注释源 .byte 序列，断言=注释源结构语义）
     const ROOM00: &[u8] = &[
-        0x02, 0x40, 0x01, 0x02, 0x48, 0x01, 0x02, 0x50, 0x03, 0x02,
-        0x5F, 0x03, 0x02, 0xFD, 0x02, 0xA1, 0x02, 0xB1, 0xFF,
+        0x02, 0x40, 0x01, 0x02, 0x48, 0x01, 0x02, 0x50, 0x03, 0x02, 0x5F, 0x03, 0x02, 0xFD, 0x02, 0xA1, 0x02, 0xB1,
+        0xFF,
     ];
 
     #[test]
@@ -472,8 +564,22 @@ mod tests {
         assert_eq!(n, ROOM00.len());
         assert_eq!(r.base_attr, 0x02);
         assert_eq!(r.objects.len(), 4);
-        assert_eq!(r.objects[0], RoomObject { pos: 0x40, struct_idx: 0x01, attr: 0x02 });
-        assert_eq!(r.objects[3], RoomObject { pos: 0x5F, struct_idx: 0x03, attr: 0x02 });
+        assert_eq!(
+            r.objects[0],
+            RoomObject {
+                pos: 0x40,
+                struct_idx: 0x01,
+                attr: 0x02
+            }
+        );
+        assert_eq!(
+            r.objects[3],
+            RoomObject {
+                pos: 0x5F,
+                struct_idx: 0x03,
+                attr: 0x02
+            }
+        );
         // 敌/门段（C 级语义）：Blue door ×2 + $FF 终，原样保留
         assert_eq!(r.tail, vec![0x02, 0xA1, 0x02, 0xB1, 0xFF]);
     }
@@ -487,7 +593,11 @@ mod tests {
         assert_eq!(r.objects.len(), 1);
         assert_eq!(
             r.objects[0],
-            RoomObject { pos: 7, struct_idx: 2, attr: 2 }
+            RoomObject {
+                pos: 7,
+                struct_idx: 2,
+                attr: 2
+            }
         );
         assert_eq!(r.tail, vec![255]);
     }
@@ -495,8 +605,10 @@ mod tests {
     // fixture 抄自 structures.asm Structure00 首两行（01:AC84）
     #[test]
     fn structure_rows() {
-        let s: &[u8] = &[0x08, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-                         0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF];
+        let s: &[u8] = &[
+            0x08, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xFF,
+        ];
         let (rows, n) = parse_structure(s).unwrap();
         assert_eq!(n, s.len());
         assert_eq!(rows.len(), 2);
@@ -508,9 +620,25 @@ mod tests {
     #[test]
     fn metatile_quad_order() {
         let (m, _) = parse_metatile(&[0xF1, 0xF1, 0xF1, 0xF1]).unwrap();
-        assert_eq!(m, MetatileDef { lr: 0xF1, ll: 0xF1, ur: 0xF1, ul: 0xF1 });
+        assert_eq!(
+            m,
+            MetatileDef {
+                lr: 0xF1,
+                ll: 0xF1,
+                ur: 0xF1,
+                ul: 0xF1
+            }
+        );
         let (m2, _) = parse_metatile(&[0xFF, 0xFF, 0xF0, 0xF0]).unwrap();
-        assert_eq!(m2, MetatileDef { lr: 0xFF, ll: 0xFF, ur: 0xF0, ul: 0xF0 });
+        assert_eq!(
+            m2,
+            MetatileDef {
+                lr: 0xFF,
+                ll: 0xFF,
+                ur: 0xF0,
+                ul: 0xF0
+            }
+        );
     }
 
     // L1 对拍（m1disasm Room00 注址 0xA441；指针表 fixture=该词）
@@ -523,14 +651,14 @@ mod tests {
 }
 
 // 已迁资产包（`assets::rom_table_968b/rom_vec/nametable_hi`）——`rom_tables.rs` 删除 // 分界线修（rom_tables（数据表）→game-data（资产解析））
-pub mod world; // 数据内容在 game-data（架构约束）——世界数据（world_map+room_data）
-pub mod samus; // 数据内容在 game-data（架构约束）——Samus 数据
-pub mod enemy; // 数据内容在 game-data（架构约束）——敌人数据
-pub mod sound; // 数据内容在 game-data（架构约束）——音频数据
+pub mod area; // r25 区域图形（三件套烘焙） // 数据内容在 game-data（架构约束）——标题数据
 pub mod assets;
-pub mod pack;
+pub mod enemy; // 数据内容在 game-data（架构约束）——敌人数据
 #[cfg(feature = "extract")]
 pub mod extract;
+pub mod pack;
+pub mod render;
+pub mod samus; // 数据内容在 game-data（架构约束）——Samus 数据
+pub mod sound; // 数据内容在 game-data（架构约束）——音频数据
 pub mod title;
-pub mod area; // r25 区域图形（三件套烘焙） // 数据内容在 game-data（架构约束）——标题数据
-pub mod render; // 数据内容在 game-data（架构约束）——渲染数据
+pub mod world; // 数据内容在 game-data（架构约束）——世界数据（world_map+room_data） // 数据内容在 game-data（架构约束）——渲染数据

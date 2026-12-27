@@ -6,16 +6,8 @@
 //! 本文件由 `frame/mainloop.rs` 原样搬出（纯搬移，逻辑/注释/测试均未改动）。
 
 use crate::enemy::prep::*;
-use crate::enemy::slot_cycle::{
-    EN_DELAY, EN_INSTR, EN_MOV_IDX, EN_SUBPIXEL_X, EN_SUBPIXEL_Y,
-};
+use crate::enemy::slot_cycle::{EN_DELAY, EN_INSTR, EN_MOV_IDX, EN_SUBPIXEL_X, EN_SUBPIXEL_Y};
 use crate::enemy::state::slot_of;
-
-
-
-
-
-
 
 /// `EnemyTriggerResting ; $81B8`：data05 bit5 置（A 恒 0）——委托给 `entity::Enemy`。
 fn enemy_trigger_resting(mem: &mut crate::frame::Manager, x: u8) {
@@ -32,8 +24,6 @@ fn enemy_trigger_resting_clear_accel_x(mem: &mut crate::frame::Manager, x: u8) {
     mem.enemies.slots[slot_of(x) as usize].trigger_resting_clear_accel_x();
 }
 
-
-
 /// `CalculateFirstBGCollisionPoint ; 07:E90F` 的 **X 段**（水平查与垂直查都用）。
 /// asm：`ldx #$00 / lda distX / bmi`（distX 负 ⇒ X 保持 0，否则 `dex` ⇒ X=$FF）→
 /// `col = posX − distX` → `txa / adc #$00` 非零 ⇒ 回绕 ⇒ `ScrollDir & $02` 非零才 `inc hi`。
@@ -42,7 +32,11 @@ fn first_bg_point_x(pos_x: u8, dist_x: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
     let negative = dist_x & 0x80 != 0;
     let borrow = pos_x < dist_x;
     let adjust = if negative { !borrow } else { borrow };
-    if adjust && scroll_dir & 0x02 != 0 { (col, hi ^ 1) } else { (col, hi) }
+    if adjust && scroll_dir & 0x02 != 0 {
+        (col, hi ^ 1)
+    } else {
+        (col, hi)
+    }
 }
 
 /// `CalculateFirstBGCollisionPoint ; 07:E90F` 的 **Y 段**（垂直查）。
@@ -55,7 +49,11 @@ fn first_bg_point_y(pos_y: u8, dist_y: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
     let borrow = pos_y < dist_y;
     let adjust = if negative { !borrow || row >= 0xF0 } else { borrow };
     if adjust {
-        let row2 = if negative { row.wrapping_add(0x10) } else { row.wrapping_sub(0x10) };
+        let row2 = if negative {
+            row.wrapping_add(0x10)
+        } else {
+            row.wrapping_sub(0x10)
+        };
         let hi2 = if scroll_dir & 0x02 == 0 { hi ^ 1 } else { hi };
         (row2, hi2)
     } else {
@@ -83,7 +81,11 @@ fn next_point_y(row: u8, offset: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
 /// `ScrollDir & $02` 非零才 `inc hi`（竖滚房不换页）。
 fn next_point_x(col: u8, offset: u8, hi: u8, scroll_dir: u8) -> (u8, u8) {
     let (c, carry) = col.overflowing_add(offset);
-    if carry && scroll_dir & 0x02 != 0 { (c, hi ^ 1) } else { (c, hi) }
+    if carry && scroll_dir & 0x02 != 0 {
+        (c, hi ^ 1)
+    } else {
+        (c, hi)
+    }
 }
 
 /// `GetOtherNameTableIndex ; $8563`（`prg7_engine.asm`，`:1294`）：`A = (EnsExtra.hi ^ PPUCTRL_ZP) & $01`。
@@ -140,7 +142,7 @@ fn enemy_delta_for_move(mem: &mut crate::frame::Manager, x: u8) -> (i8, i8) {
     let type_ = mem.enemy(slot_of(x)).enemy_type() & 0x0F;
     let d05 = mem.enemy(slot_of(x)).data05();
     let mov_idx = mem.enemy(slot_of(x)).movement_index(); // $0408 = Ens.movementIndex
-    // $0406 一字节三名（见下方写回注释）：本径按串语义读 `movementInstrIndex`。
+                                                          // $0406 一字节三名（见下方写回注释）：本径按串语义读 `movementInstrIndex`。
     let instr = mem.enemy(slot_of(x)).data06();
     let delay = mem.enemy(slot_of(x)).delay();
     let sub_y = mem.enemy(slot_of(x)).speed_subpixel_y(); // $0406 加速径语义
@@ -219,11 +221,7 @@ fn enemy_delta_for_move(mem: &mut crate::frame::Manager, x: u8) -> (i8, i8) {
 }
 
 pub(crate) fn apply_enemy_delta_axis(mem: &mut crate::frame::Manager, x: u8, delta: i8, vertical: bool) {
-    let mut qty = if delta < 0 {
-        twos(delta as u8)
-    } else {
-        delta as u8
-    };
+    let mut qty = if delta < 0 { twos(delta as u8) } else { delta as u8 };
     while qty != 0 {
         let ok = match (vertical, delta < 0) {
             (true, true) => enemy_move_one_pixel_up(mem, x),
@@ -258,9 +256,6 @@ pub(crate) fn enemy_move(mem: &mut crate::frame::Manager, x: u8) {
     apply_enemy_delta_axis(mem, x, dy, true);
     apply_enemy_delta_axis(mem, x, dx, false);
 }
-
-
-
 
 #[cfg(test)]
 mod tests_enemy_move_shell {
@@ -538,7 +533,7 @@ pub(crate) fn enemy_move_one_pixel_down(mem: &mut crate::frame::Manager, x: u8) 
     if y.wrapping_add(ry) & 0x07 == 0 {
         if !enemy_check_move_down(mem, x) {
             mem.write_ram(0x00, 0); // $00=0（碰撞）
-            // 【goal-轮101 ok 失败径直证】块撞。
+                                    // 【goal-轮101 ok 失败径直证】块撞。
             crate::frame::rom_trace::note_ens_move_fail(x / 16, 0);
             return false;
         }
@@ -583,10 +578,10 @@ pub(crate) fn enemy_move_one_pixel_left(mem: &mut crate::frame::Manager, x: u8) 
         }
     }
     mem.write_ram(0x00, 1); // $00=1（移动进行——inc $00（:1161））
-    // x==0 的换名表分支（asm $84C0-$84DA 逐字）：**仅横滚房**（`ScrollDir >= 2`）处理；
-    // `ScrollX == 0` ⇒ 失败；`GetOtherNameTableIndex == 0`（与屏上名表相同）⇒ 失败
-    // （「试图在屏外换名表」）；否则 `SwitchEnemyNameTable`。
-    // 【2026-11-22 修（Norfair room 19 f1710）】旧形无条件 `hi ^= 1` 且**从不失败**。
+                            // x==0 的换名表分支（asm $84C0-$84DA 逐字）：**仅横滚房**（`ScrollDir >= 2`）处理；
+                            // `ScrollX == 0` ⇒ 失败；`GetOtherNameTableIndex == 0`（与屏上名表相同）⇒ 失败
+                            // （「试图在屏外换名表」）；否则 `SwitchEnemyNameTable`。
+                            // 【2026-11-22 修（Norfair room 19 f1710）】旧形无条件 `hi ^= 1` 且**从不失败**。
     if xpos == 0 {
         let sd = mem.scroll_dir();
         if sd >= 0x02 {
@@ -635,7 +630,7 @@ pub(crate) fn enemy_move_one_pixel_right(mem: &mut crate::frame::Manager, x: u8)
     if xpos.wrapping_add(rx) & 0x07 == 0 {
         if !enemy_check_move_right(mem, x) {
             mem.write_ram(0x00, 0); // $00=0（碰撞）
-            // 【goal-轮18 右移块碰直证】碰撞返回。
+                                    // 【goal-轮18 右移块碰直证】碰撞返回。
             return false;
         }
     }
@@ -651,7 +646,7 @@ pub(crate) fn enemy_move_one_pixel_right(mem: &mut crate::frame::Manager, x: u8)
     // 右界判（x+radiusX 界——asm :1230-1245 回滚同构）
     if nx.wrapping_add(rx) == 0 {
         mem.write_ram(0x0400 + x as u16 + 1, xpos); // 回滚
-        // 同左径：【$00 语义修】asm `dec x / clc / bcc @RTS` 不改 `$00` ⇒ 保持 1（离屏判）。
+                                                    // 同左径：【$00 语义修】asm `dec x / clc / bcc @RTS` 不改 `$00` ⇒ 保持 1（离屏判）。
         mem.write_ram(0x00, 1);
         return false;
     }
@@ -692,31 +687,20 @@ pub(crate) fn collision_point_ok(mem: &mut crate::frame::Manager, y: u8, x: u8, 
 /// `EnemyGetDeltaY_UsingAcceleration ; $833F`（`areas_common.asm`）——PipeBug 等
 /// 加速径敌专用：把 `accelY` 积分进 `speedY/speedSubPixelY`、按 ±14 钳位，
 /// 再把小数累进 `subPixelY`，返回本帧 Δy（含进位）。逻辑在 `entity::Enemy`。
-pub(crate) fn enemy_get_delta_y_using_acceleration(
-    mem: &mut crate::frame::Manager,
-    x: u8,
-) -> i8 {
+pub(crate) fn enemy_get_delta_y_using_acceleration(mem: &mut crate::frame::Manager, x: u8) -> i8 {
     mem.enemies.slots[slot_of(x) as usize].delta_y_using_acceleration()
 }
 
 /// `EnemyGetDeltaX_UsingAcceleration ; $8395`（`areas_common.asm`）——与 Y 件同构，
 /// 但用**有符号 16 位对**比较：`speedSubPixelX += accelX`（`accelX<0` 时高字节
 /// 符号扩展）⇒ 负速取绝对值与 `(0x00,0x0E)` 比 ⇒ 超限钳 `±0x0E`。逻辑在 `entity::Enemy`。
-pub(crate) fn enemy_get_delta_x_using_acceleration(
-    mem: &mut crate::frame::Manager,
-    x: u8,
-) -> i8 {
+pub(crate) fn enemy_get_delta_x_using_acceleration(mem: &mut crate::frame::Manager, x: u8) -> i8 {
     mem.enemies.slots[slot_of(x) as usize].delta_x_using_acceleration()
 }
 
 /// `ApplySpeedToPosition ; 07:FD8F`（`prg7_engine.asm:12693`）——把整段 Δ 一次性
 /// 加到位（**不是逐像素碰撞**：此径只判屏幕边界回绕）。返回 true=成功。
-pub(crate) fn apply_speed_to_position(
-    mem: &mut crate::frame::Manager,
-    x: u8,
-    dy: i8,
-    dx: i8,
-) -> bool {
+pub(crate) fn apply_speed_to_position(mem: &mut crate::frame::Manager, x: u8, dy: i8, dx: i8) -> bool {
     let scroll_dir = mem.scroll_dir();
     mem.enemies.slots[slot_of(x) as usize].apply_speed_to_position(dy, dx, scroll_dir)
 }
@@ -1143,4 +1127,3 @@ mod tests_accel_x_overflow {
         let _ = d;
     }
 }
-

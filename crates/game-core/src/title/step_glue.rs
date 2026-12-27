@@ -39,7 +39,12 @@ fn title_helper_out(face: &TitleFace, o: crate::title::HelperOutcome) -> GlueOut
         events.push(title::write_event_spare_cb(cb));
         events.push(title::write_event_spare_c9(c9));
     }
-    GlueOut { a: o.a_out, x: face.x, y: face.y, writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: face.x,
+        y: face.y,
+        writes: merge_writes(events),
+    }
 }
 
 /// 批1 入口 0A/0B 适配（注册名 `sub_IncTitleRoutine` ← bank00:$806E，同码折叠；
@@ -99,7 +104,12 @@ fn title_orch_out(face: &TitleFace, o: crate::title::OrchestrationOutcome) -> Gl
             events.push((*addr, *v));
         }
     }
-    GlueOut { a: o.a_out, x: o.x_out, y: o.y_out, writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out,
+        y: o.y_out,
+        writes: merge_writes(events),
+    }
 }
 
 /// 批2 入口 00 适配（注册名 `sub_InitializeAfterReset` ← bank00:$8071，stops=[] 哨兵窗——
@@ -149,7 +159,12 @@ fn fade_out(face: &TitleFace, o: crate::title::FadeOutcome) -> GlueOut {
         };
         events.push((addr, *v));
     }
-    GlueOut { a: o.a_out, x: face.x, y: o.y_out.unwrap_or(face.y), writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: face.x,
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(events),
+    }
 }
 
 /// 淡变面解码（zp 快照）。
@@ -209,8 +224,12 @@ fn effect_out(face: &TitleFace, o: crate::title::EffectOutcome, init: Option<[u8
         events.push((title::INTRO_SPR_BASE + title::INTRO_SPR_STRIDE + 3, 0xDC));
         events.push(title::write_event_timer3(0x18));
     }
-    GlueOut { a: o.a_out, x: o.x_out.unwrap_or(face.x), y: o.y_out.unwrap_or(face.y),
-            writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out.unwrap_or(face.x),
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(events),
+    }
 }
 
 /// 批4a 入口 04 适配（`sub_LoadFlashTimer` ← bank00:$8142）。
@@ -220,7 +239,8 @@ pub(crate) fn title_flash_timer(face: &TitleFace) -> GlueOut {
         frame_count: face.ram[crate::ram_map::FRAME_COUNT as usize & 0x7FF],
         pal_index: face.ram[title::PALETTE_INDEX as usize & 0x7FF],
         phase: face.ram[crate::ram_map::TITLE_ROUTINE as usize & 0x7FF],
-        complete0: 0, complete1: 0,
+        complete0: 0,
+        complete1: 0,
     };
     let mut top = crate::title::sparkle::SparkleSlot::default();
     let mut bottom = crate::title::sparkle::SparkleSlot::default();
@@ -235,7 +255,8 @@ pub(crate) fn title_flash_effect(face: &TitleFace) -> GlueOut {
         frame_count: face.ram[crate::ram_map::FRAME_COUNT as usize & 0x7FF],
         pal_index: face.ram[title::PALETTE_INDEX as usize & 0x7FF],
         phase: face.ram[crate::ram_map::TITLE_ROUTINE as usize & 0x7FF],
-        complete0: 0, complete1: 0,
+        complete0: 0,
+        complete1: 0,
     };
     let mut top = crate::title::sparkle::SparkleSlot::default();
     let mut bottom = crate::title::sparkle::SparkleSlot::default();
@@ -254,10 +275,24 @@ static SPARKLE_INIT_FIXTURE: std::sync::OnceLock<[u8; 11]> = std::sync::OnceLock
 
 /// 槽面解码（memmap 读→SparkleSlot）。
 fn decode_sparkle(face: &TitleFace, base: u16) -> crate::title::sparkle::SparkleSlot {
-    let r = |off: u16| face.wram.get(base as usize + off as usize - 0x6000).copied().unwrap_or(0);
+    let r = |off: u16| {
+        face.wram
+            .get(base as usize + off as usize - 0x6000)
+            .copied()
+            .unwrap_or(0)
+    };
     crate::title::sparkle::SparkleSlot {
-        y: r(0), tile_id: r(1), attrib: r(2), x: r(3), index: r(4), next_delay: r(5),
-        y_change: r(6), x_change: r(7), change_delay: r(8), byte_type: r(9), complete: r(0x0A),
+        y: r(0),
+        tile_id: r(1),
+        attrib: r(2),
+        x: r(3),
+        index: r(4),
+        next_delay: r(5),
+        y_change: r(6),
+        x_change: r(7),
+        change_delay: r(8),
+        byte_type: r(9),
+        complete: r(0x0A),
     }
 }
 
@@ -268,8 +303,8 @@ pub(crate) fn title_sparkle_step(face: &TitleFace) -> GlueOut {
         frame_count: face.ram[crate::ram_map::FRAME_COUNT as usize & 0x7FF],
         pal_index: 0,
         phase: face.ram[crate::ram_map::TITLE_ROUTINE as usize & 0x7FF],
-        complete0: face.wram.get(0x0EAA).copied().unwrap_or(0),  // $6EAA=complete 槽0（字节真 `ad aa 6e`）
-        complete1: face.wram.get(0x0EBA).copied().unwrap_or(0),  // $6EBA=complete 槽1（`2d ba 6e`）
+        complete0: face.wram.get(0x0EAA).copied().unwrap_or(0), // $6EAA=complete 槽0（字节真 `ad aa 6e`）
+        complete1: face.wram.get(0x0EBA).copied().unwrap_or(0), // $6EBA=complete 槽1（`2d ba 6e`）
     };
     let mut top = decode_sparkle(face, title::INTRO_SPR_BASE);
     let mut bottom = decode_sparkle(face, title::INTRO_SPR_BASE + title::INTRO_SPR_STRIDE);
@@ -306,7 +341,12 @@ pub(crate) fn title_metroid_fade_out(face: &TitleFace) -> GlueOut {
     for tag in &o.slot_writes {
         events.extend(title::effect_event(*tag));
     }
-    GlueOut { a: o.a_out, x: o.x_out.unwrap_or(face.x), y: o.y_out.unwrap_or(face.y), writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out.unwrap_or(face.x),
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(events),
+    }
 }
 
 /// 批4b 入口 09 适配（`sub_MoreCrosshairs` ← bank00:$81D1；组合臂）。
@@ -315,11 +355,16 @@ pub(crate) fn title_crosshair_continue(face: &TitleFace) -> GlueOut {
     // $0305/$0306 属 RAM $0300 块（归一 $0000-$07FF 面）
     let anim_reset = face.ram[0x0305 & 0x7FF];
     let o = crate::title::crosshair_continue(
-        r(crate::ram_map::FLASH_SCREEN), r(title::FLASH_INDEX),
-        r(title::CROSS_EXPLODE_INDEX), r(title::IS_UPDATING_CROSS),
-        r(crate::ram_map::FRAME_COUNT), anim_reset, r(crate::ram_map::TITLE_ROUTINE),
+        r(crate::ram_map::FLASH_SCREEN),
+        r(title::FLASH_INDEX),
+        r(title::CROSS_EXPLODE_INDEX),
+        r(title::IS_UPDATING_CROSS),
+        r(crate::ram_map::FRAME_COUNT),
+        anim_reset,
+        r(crate::ram_map::TITLE_ROUTINE),
         &mut crate::title::sparkle::SparkleSlot::default(),
-        &mut crate::title::sparkle::SparkleSlot::default());
+        &mut crate::title::sparkle::SparkleSlot::default(),
+    );
     let mut events: Vec<(u16, u8)> = Vec::new();
     if let Some(p) = o.phase {
         events.push(title::write_event_phase(p));
@@ -327,8 +372,12 @@ pub(crate) fn title_crosshair_continue(face: &TitleFace) -> GlueOut {
     for tag in &o.writes {
         events.extend(title::effect_event(*tag));
     }
-    GlueOut { a: o.a_out, x: o.x_out.unwrap_or(face.x), y: o.y_out.unwrap_or(face.y),
-            writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out.unwrap_or(face.x),
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(events),
+    }
 }
 
 /// 批4b 入口 08 适配（`sub_Crosshairs` ← bank00:$8182）。
@@ -340,21 +389,37 @@ pub(crate) fn title_crosshairs_step(face: &TitleFace) -> GlueOut {
         let wr = |off: usize| face.wram.get(base + off - 0x6000).copied().unwrap_or(0);
         // 字节真偏移（机器操作数）：y0/tile1/attr2/x3/xChange6/yChange7/completeA/
         // speedX C/speedY D/dirX E/dirY F——`.db` 行=同偏移别名（0x06/0x07 两语义并用）
-        s.y = wr(0); s.tile = wr(1); s.attr = wr(2); s.x = wr(3);
-        s.complete = wr(0x0A); s.x_change = wr(0x06); s.y_change = wr(0x07);
-        s.speed_x = wr(0x0C); s.speed_y = wr(0x0D);
-        s.dir_x = wr(0x0E); s.dir_y = wr(0x0F);
+        s.y = wr(0);
+        s.tile = wr(1);
+        s.attr = wr(2);
+        s.x = wr(3);
+        s.complete = wr(0x0A);
+        s.x_change = wr(0x06);
+        s.y_change = wr(0x07);
+        s.speed_x = wr(0x0C);
+        s.speed_y = wr(0x0D);
+        s.dir_x = wr(0x0E);
+        s.dir_y = wr(0x0F);
     }
     let mut slow = r(title::CROSS_SLOW_DELAY);
     let mut spawn = r(0x00BD);
     let star_src: Vec<u8> = (0..0xA0u16)
-        .map(|y| face.wram.get(0x0E00 + y as usize).copied().unwrap_or(0)).collect();
+        .map(|y| face.wram.get(0x0E00 + y as usize).copied().unwrap_or(0))
+        .collect();
     let o = crate::title::crosshairs_step(
-        r(crate::ram_map::FLASH_SCREEN), r(title::TIMER3),
-        r(title::FLASH_INDEX), r(title::SECOND_CROSS),
-        r(crate::ram_map::FRAME_COUNT), r(title::CROSS_EXPLODE_INDEX),
-        r(title::IS_UPDATING_CROSS), r(crate::ram_map::TITLE_ROUTINE),
-        &mut slots, &mut slow, &mut spawn, &star_src);
+        r(crate::ram_map::FLASH_SCREEN),
+        r(title::TIMER3),
+        r(title::FLASH_INDEX),
+        r(title::SECOND_CROSS),
+        r(crate::ram_map::FRAME_COUNT),
+        r(title::CROSS_EXPLODE_INDEX),
+        r(title::IS_UPDATING_CROSS),
+        r(crate::ram_map::TITLE_ROUTINE),
+        &mut slots,
+        &mut slow,
+        &mut spawn,
+        &star_src,
+    );
     let mut events: Vec<(u16, u8)> = Vec::new();
     if let Some(p) = o.phase {
         events.push(title::write_event_phase(p));
@@ -362,16 +427,24 @@ pub(crate) fn title_crosshairs_step(face: &TitleFace) -> GlueOut {
     for tag in &o.writes {
         events.extend(title::effect_event(*tag));
     }
-    GlueOut { a: o.a_out, x: o.x_out.unwrap_or(face.x), y: o.y_out.unwrap_or(face.y),
-            writes: merge_writes(events) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out.unwrap_or(face.x),
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(events),
+    }
 }
 
 // ---- task-23 批5·⑤菜单簇适配（16/1A；jmp 出口走 stops 面）----
 
 /// 菜单结果 → GlueOut（直址写面）。
 fn menu_out(face: &TitleFace, o: crate::title::MenuOutcome) -> GlueOut {
-    GlueOut { a: o.a_out, x: o.x_out.unwrap_or(face.x), y: o.y_out.unwrap_or(face.y),
-            writes: merge_writes(o.writes) }
+    GlueOut {
+        a: o.a_out,
+        x: o.x_out.unwrap_or(face.x),
+        y: o.y_out.unwrap_or(face.y),
+        writes: merge_writes(o.writes),
+    }
 }
 
 /// 批6a 入口 19 适配（`sub_DisplayPassword` ← bank00:9359 门面——直域调迁移）。

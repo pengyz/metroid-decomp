@@ -198,8 +198,7 @@ mod tests_batch2 {
     #[test]
     fn objects_clear_reaches_typed_surface() {
         let mut mem = crate::frame::Manager::default();
-        mem.samus()
-            .set_status(crate::samus::state::SamusStatus::Roll); // 先立一个非零状态
+        mem.samus().set_status(crate::samus::state::SamusStatus::Roll); // 先立一个非零状态
         let before = mem.read_ram(0x0300);
         assert_eq!(before, 3, "前提：typed 面确有一个待清的值");
         apply_title_step(&mut mem, &objects_clear_events());
@@ -241,7 +240,10 @@ pub fn effect_event(tag: (u8, u8, u8)) -> Vec<(u16, u8)> {
         return vec![(INTRO_SPR_BASE + (slot - 0x30) as u16 * INTRO_SPR_STRIDE + off as u16, v)];
     }
     if (0x38..0x40).contains(&slot) {
-        return vec![(SPRITE_RAM4_BASE + (slot - 0x38) as u16 * INTRO_SPR_STRIDE + off as u16, v)];
+        return vec![(
+            SPRITE_RAM4_BASE + (slot - 0x38) as u16 * INTRO_SPR_STRIDE + off as u16,
+            v,
+        )];
     }
     if slot == 0x02 {
         return vec![(0x0300 + off as u16, v)]; // Objects $0300 块面（09 死码残迹）

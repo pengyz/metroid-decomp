@@ -120,5 +120,9 @@ fn invincible_frames_block_repeat_damage() {
     crate::weapon::projectile::uw_collision_detection(&mut m);
     assert_ne!(m.samus().is_hit() & 0x20, 0, "命中 ⇒ isHit bit5 置（CDFA 的触发位）");
     assert_ne!(m.samus().health(), 0x0030, "HealthChange 非零 ⇒ 扣血");
-    assert_eq!(m.samus().status(), Some(SamusStatus::Dead), "Brinstar 敌撞 $0080 扣穿 ⇒ sa_Dead");
+    assert_eq!(
+        m.samus().status(),
+        Some(SamusStatus::Dead),
+        "Brinstar 敌撞 $0080 扣穿 ⇒ sa_Dead"
+    );
 }

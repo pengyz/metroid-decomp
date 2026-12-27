@@ -9,14 +9,10 @@ use game_domain::event::GameEvent;
 use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
-use game_sim::enemies::{
-    EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot,
-};
+use game_sim::enemies::{EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot};
 use game_sim::sim::Sim;
 
-use crate::manifest::{
-    header_line, json_string, local_frame, Provision, ScenarioSpec, EVENT_ORDER,
-};
+use crate::manifest::{header_line, json_string, local_frame, Provision, ScenarioSpec, EVENT_ORDER};
 
 /// 顶层模式→契约 `flow.mode` 字符串。
 pub fn mode_name(mode: Mode) -> &'static str {
@@ -79,12 +75,7 @@ pub fn facing_name(facing: Facing) -> &'static str {
 /// 语义槽行→契约十进制字节行（槽间 `|`、字段 `,`，无前导零/前缀）。
 fn encode_slot_rows(rows: &[Vec<u8>]) -> String {
     rows.iter()
-        .map(|row| {
-            row.iter()
-                .map(|value| value.to_string())
-                .collect::<Vec<_>>()
-                .join(",")
-        })
+        .map(|row| row.iter().map(|value| value.to_string()).collect::<Vec<_>>().join(","))
         .collect::<Vec<_>>()
         .join("|")
 }
@@ -188,15 +179,7 @@ pub fn encode_enemy_pipe_bug_holes(slots: &[PipeBugHoleSlot; 4]) -> String {
     encode_slot_rows(
         &slots
             .iter()
-            .map(|slot| {
-                vec![
-                    slot.status,
-                    slot.enemy_slot,
-                    slot.y,
-                    slot.x,
-                    slot.name_table_page,
-                ]
-            })
+            .map(|slot| vec![slot.status, slot.enemy_slot, slot.y, slot.x, slot.name_table_page])
             .collect::<Vec<_>>(),
     )
 }
@@ -206,14 +189,7 @@ pub fn encode_power_up_slots(slots: &[PowerUpSlot; 2]) -> String {
     encode_slot_rows(
         &slots
             .iter()
-            .map(|slot| {
-                vec![
-                    slot.kind.map_or(255, ItemKind::as_u8),
-                    slot.y,
-                    slot.x,
-                    slot.name_table,
-                ]
-            })
+            .map(|slot| vec![slot.kind.map_or(255, ItemKind::as_u8), slot.y, slot.x, slot.name_table])
             .collect::<Vec<_>>(),
     )
 }
@@ -414,10 +390,7 @@ impl ModernObserver {
         if let Some(dir) = &self.shots_dir {
             if self.spec.wants_shot(frame) {
                 let rgb = shot.ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "checkpoint 截图需要调用方提供渲染帧",
-                    )
+                    io::Error::new(io::ErrorKind::InvalidInput, "checkpoint 截图需要调用方提供渲染帧")
                 })?;
                 let path = dir.join(format!("{}-f{}.rgb", self.spec.id, frame));
                 std::fs::write(&path, rgb)?;
@@ -454,34 +427,16 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
                 let raw = player.map(|p| health_raw(p.health.energy)).unwrap_or(0);
                 raw.to_string()
             }
-            "player.position_x" => player
-                .map(|p| (p.position.x & 255) as u8)
-                .unwrap_or(0)
-                .to_string(),
-            "player.position_y" => player
-                .map(|p| (p.position.y & 255) as u8)
-                .unwrap_or(0)
-                .to_string(),
-            "player.action" => json_string(
-                player
-                    .map(|p| p.action.contract_name())
-                    .unwrap_or("standing"),
-            ),
-            "player.facing" => {
-                json_string(player.map(|p| facing_name(p.facing)).unwrap_or("right"))
-            }
-            "player.gear" => player
-                .map(|p| p.gear_from_abilities())
-                .unwrap_or(0)
-                .to_string(),
+            "player.position_x" => player.map(|p| (p.position.x & 255) as u8).unwrap_or(0).to_string(),
+            "player.position_y" => player.map(|p| (p.position.y & 255) as u8).unwrap_or(0).to_string(),
+            "player.action" => json_string(player.map(|p| p.action.contract_name()).unwrap_or("standing")),
+            "player.facing" => json_string(player.map(|p| facing_name(p.facing)).unwrap_or("right")),
+            "player.gear" => player.map(|p| p.gear_from_abilities()).unwrap_or(0).to_string(),
             "player.energy_tanks" => sim.energy_tank_count().to_string(),
             "player.missiles" => player.map(|p| p.missiles).unwrap_or(0).to_string(),
             "player.max_missiles" => player.map(|p| p.max_missiles).unwrap_or(0).to_string(),
             "player.missile_mode" => player.map(|p| p.missile_mode).unwrap_or(false).to_string(),
-            "player.invulnerable" => player
-                .map(|p| p.invulnerable_frames > 0)
-                .unwrap_or(false)
-                .to_string(),
+            "player.invulnerable" => player.map(|p| p.invulnerable_frames > 0).unwrap_or(false).to_string(),
             "player.projectile_0" => projectile_value(0),
             "player.projectile_1" => projectile_value(1),
             "player.projectile_2" => projectile_value(2),
@@ -500,17 +455,11 @@ fn state_json(spec: &ScenarioSpec, sim: &Sim) -> String {
             "world.mother_brain_status" => sim.mother_brain_status().to_string(),
             "world.end_timer" => sim.end_timer().to_string(),
             "enemy.slots" => json_string(&encode_enemy_slots(sim.enemy_slots())),
-            "enemy.projectile_slots" => {
-                json_string(&encode_enemy_slots(sim.enemy_projectile_slots()))
-            }
+            "enemy.projectile_slots" => json_string(&encode_enemy_slots(sim.enemy_projectile_slots())),
             "enemy.explosions" => json_string(&encode_enemy_explosions(sim.enemy_explosions())),
-            "enemy.skree_projectiles" => json_string(&encode_enemy_skree_projectiles(
-                sim.enemy_skree_projectiles(),
-            )),
+            "enemy.skree_projectiles" => json_string(&encode_enemy_skree_projectiles(sim.enemy_skree_projectiles())),
             "enemy.mellows" => json_string(&encode_enemy_mellows(sim.enemy_mellows())),
-            "enemy.pipe_bug_holes" => {
-                json_string(&encode_enemy_pipe_bug_holes(sim.enemy_pipe_bug_holes()))
-            }
+            "enemy.pipe_bug_holes" => json_string(&encode_enemy_pipe_bug_holes(sim.enemy_pipe_bug_holes())),
             "item.history" => json_string(&encode_item_history(sim.item_history())),
             "item.power_up_slots" => json_string(&encode_power_up_slots(sim.power_up_slots())),
             _ => unreachable!("ModernObserver::create 已校验观察字段"),
@@ -550,20 +499,12 @@ fn event_pairs(spec: &ScenarioSpec, events: &[GameEvent]) -> Vec<(usize, String)
                 format!("{{\"health\":{}}}", health_raw(health.energy)),
             ),
             GameEvent::PlayerDied => ("player_died", "{}".to_string()),
-            GameEvent::EnemyKilled { enemy_type } => {
-                ("enemy_killed", format!("{{\"enemy_type\":{}}}", enemy_type))
+            GameEvent::EnemyKilled { enemy_type } => ("enemy_killed", format!("{{\"enemy_type\":{}}}", enemy_type)),
+            GameEvent::ItemCollected { total } => ("item_collected", format!("{{\"total\":{total}}}")),
+            GameEvent::EndingReached { ending_kind } => {
+                ("ending_reached", format!("{{\"ending_kind\":{ending_kind}}}"))
             }
-            GameEvent::ItemCollected { total } => {
-                ("item_collected", format!("{{\"total\":{total}}}"))
-            }
-            GameEvent::EndingReached { ending_kind } => (
-                "ending_reached",
-                format!("{{\"ending_kind\":{ending_kind}}}"),
-            ),
-            GameEvent::PasswordSubmitted { accepted } => (
-                "password_submitted",
-                format!("{{\"accepted\":{accepted}}}"),
-            ),
+            GameEvent::PasswordSubmitted { accepted } => ("password_submitted", format!("{{\"accepted\":{accepted}}}")),
         };
         if !spec.observe_events.iter().any(|e| e == id) {
             continue;
@@ -597,9 +538,7 @@ fn derived_events(
         if prev != area && declared("area_changed") {
             out.push((
                 event_rank("area_changed"),
-                format!(
-                    "{{\"data\":{{\"area\":{area}}},\"type\":\"area_changed\"}}"
-                ),
+                format!("{{\"data\":{{\"area\":{area}}},\"type\":\"area_changed\"}}"),
             ));
         }
     }
@@ -607,9 +546,7 @@ fn derived_events(
         if prev != room && mode == "game" && declared("room_entered") {
             out.push((
                 event_rank("room_entered"),
-                format!(
-                    "{{\"data\":{{\"area\":{area},\"room\":{room}}},\"type\":\"room_entered\"}}"
-                ),
+                format!("{{\"data\":{{\"area\":{area},\"room\":{room}}},\"type\":\"room_entered\"}}"),
             ));
         }
     }
@@ -617,11 +554,7 @@ fn derived_events(
 }
 
 /// `sfx_used[0..3]` 的 0→非 0 差分（与 legacy 检测器同条件；channel 1..3）。
-fn derived_sfx_events(
-    spec: &ScenarioSpec,
-    prev: Option<[u8; 3]>,
-    cur: [u8; 3],
-) -> Vec<(usize, String)> {
+fn derived_sfx_events(spec: &ScenarioSpec, prev: Option<[u8; 3]>, cur: [u8; 3]) -> Vec<(usize, String)> {
     let declared = spec.observe_events.iter().any(|e| e == "sfx_triggered");
     if !declared {
         return Vec::new();
@@ -659,62 +592,41 @@ fn derived_sfx_events(
 /// pan 结束 `ToggleScroll` 把 `ScrollDir` 翻成 Up，夹具在 `frame+140` 写回横向
 /// 方向（组内 `direction`，缺省 Left=2）——这里在 `local_frame == frame+140`
 /// 时对 modern 做同一写回（`Sim::set_scroll_direction`）。
-pub fn apply_provisions(
-    sim: &mut Sim,
-    provisions: &[Provision],
-    local_frame: u32,
-) -> io::Result<()> {
+pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u32) -> io::Result<()> {
     // 夹具 +140 帧方向写回（即使该帧没有别的 provisions 也要执行）。
     if let Some(place_frame) = local_frame.checked_sub(140) {
-        if provisions
-            .iter()
-            .any(|p| p.frame == place_frame && p.name == "room")
-        {
+        if provisions.iter().any(|p| p.frame == place_frame && p.name == "room") {
             let direction = match provisions
                 .iter()
                 .find(|p| p.frame == place_frame && p.name == "direction")
             {
                 None => game_domain::ScrollDirection::Left,
-                Some(p) => game_domain::ScrollDirection::from_code(p.value as u8).ok_or_else(
-                    || {
-                        io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            format!("provision direction 越界: {}", p.value),
-                        )
-                    },
-                )?,
+                Some(p) => game_domain::ScrollDirection::from_code(p.value as u8).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("provision direction 越界: {}", p.value),
+                    )
+                })?,
             };
             sim.set_scroll_direction(direction);
         }
     }
-    let frame_provisions: Vec<&Provision> = provisions
-        .iter()
-        .filter(|p| p.frame == local_frame)
-        .collect();
+    let frame_provisions: Vec<&Provision> = provisions.iter().filter(|p| p.frame == local_frame).collect();
     if frame_provisions.is_empty() {
         return Ok(());
     }
     // 防御性检查：manifest/schema 已在解析期拒绝同帧 room+door_entry_status；
     // 这里再拒绝一次，避免直接调用方绕过解析器时被静默覆盖（room 组写 $0056=1）。
     if frame_provisions.iter().any(|p| p.name == "room")
-        && frame_provisions
-            .iter()
-            .any(|p| p.name == "door_entry_status")
+        && frame_provisions.iter().any(|p| p.name == "door_entry_status")
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "provision 同帧不得同时含 room 与 door_entry_status（room 组写 $0056=1）",
         ));
     }
-    const PLACEMENT_NAMES: [&str; 7] = [
-        "area", "room", "map_x", "map_y", "player_x", "player_y", "direction",
-    ];
-    let find = |name: &str| {
-        frame_provisions
-            .iter()
-            .find(|p| p.name == name)
-            .map(|p| p.value)
-    };
+    const PLACEMENT_NAMES: [&str; 7] = ["area", "room", "map_x", "map_y", "player_x", "player_y", "direction"];
+    let find = |name: &str| frame_provisions.iter().find(|p| p.name == name).map(|p| p.value);
     if find("room").is_some() {
         let room = find("room").expect("room 存在");
         let map_x = find("map_x").ok_or_else(|| {
@@ -787,19 +699,10 @@ pub fn apply_provisions(
                 ))
             }
         };
-        if !sim.place_room(
-            area,
-            room as u8,
-            map_x as u8,
-            map_y as u8,
-            x as i32,
-            y as i32,
-        ) {
+        if !sim.place_room(area, room as u8, map_x as u8, map_y as u8, x as i32, y as i32) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!(
-                    "provision room 目标房间数据不可用: area={area} room={room} map=({map_x},{map_y})"
-                ),
+                format!("provision room 目标房间数据不可用: area={area} room={room} map=({map_x},{map_y})"),
             ));
         }
     }
@@ -821,9 +724,7 @@ pub fn apply_provisions(
         let Some(player) = sim.player_mut() else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!(
-                    "provisions 指定于本地帧 {local_frame}，但该帧 player 尚未创建（需在玩家就绪后应用）"
-                ),
+                format!("provisions 指定于本地帧 {local_frame}，但该帧 player 尚未创建（需在玩家就绪后应用）"),
             ));
         };
         match provision.name.as_str() {
@@ -883,14 +784,13 @@ pub fn apply_provisions(
     Ok(())
 }
 
-
 #[cfg(test)]
 mod tests {
 
     use super::*;
-    use game_domain::input::{Buttons, InputFrame};
-    use game_app::script::Script;
     use crate::runner::{run_scripted_modern, run_scripted_modern_with_audio};
+    use game_app::script::Script;
+    use game_domain::input::{Buttons, InputFrame};
     use game_domain::mode::Mode;
     use std::path::PathBuf;
 
@@ -916,11 +816,7 @@ mod tests {
         }
     }
 
-    fn spec_for_s2_probe(
-        fields: &[&str],
-        events: &[&str],
-        provisions: Vec<Provision>,
-    ) -> ScenarioSpec {
+    fn spec_for_s2_probe(fields: &[&str], events: &[&str], provisions: Vec<Provision>) -> ScenarioSpec {
         ScenarioSpec {
             id: "s2-probe".to_string(),
             file: "cases/s1-title-start.txt".to_string(),
@@ -937,7 +833,6 @@ mod tests {
             provisions,
         }
     }
-
 
     #[test]
     fn health_raw_encodes_bcd_contract_value() {
@@ -962,8 +857,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-observer-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-observer-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let obs = ModernObserver::create(
             spec_for_s1_title(),
@@ -986,7 +880,10 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
+            let events = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
             if frame == 351 {
                 events_at_351 = events.clone();
             }
@@ -997,30 +894,17 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 401);
         assert!(lines[0].contains("\"kind\":\"header\""));
-        assert!(lines[0].contains(
-            "\"emitter\":{\"build\":\"test\",\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}"
-        ));
-        assert!(lines[100].contains(
-            "\"state\":{\"flow.mode\":\"title\",\"player.position_x\":0,\"player.position_y\":0}"
-        ));
+        assert!(lines[0].contains("\"emitter\":{\"build\":\"test\",\"kind\":\"impl\",\"tool\":\"game-shell-pc\"}"));
+        assert!(
+            lines[100].contains("\"state\":{\"flow.mode\":\"title\",\"player.position_x\":0,\"player.position_y\":0}")
+        );
         assert!(lines[350].contains("\"frame\":350,"));
         assert_eq!(lines[351].contains("\"type\":\"game_mode_changed\""), true);
         assert!(lines[351].contains("\"mode\":\"game\""));
         assert!(lines[362].contains("\"player.position_x\":128,\"player.position_y\":176"));
-        assert_eq!(
-            events_at_351,
-            vec![GameEvent::GameModeChanged { mode: Mode::Game }]
-        );
+        assert_eq!(events_at_351, vec![GameEvent::GameModeChanged { mode: Mode::Game }]);
         let _ = std::fs::remove_file(&out);
     }
-
-
-
-
-
-
-
-
 
     #[test]
     fn observer_writes_checkpoint_shots_only_when_requested() {
@@ -1042,9 +926,7 @@ mod tests {
         let spec = spec_for_s1_title();
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
-        let mut obs =
-            ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, Some(&shots))
-                .unwrap();
+        let mut obs = ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, Some(&shots)).unwrap();
         let mut sim = Sim::new().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
@@ -1055,8 +937,12 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
+            let events = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3]))
+                .unwrap();
         }
         obs.finish().unwrap();
         let first = std::fs::read(shots.join("s1-title-start-f362.rgb")).unwrap();
@@ -1066,8 +952,7 @@ mod tests {
         // 确定性：再跑一次同帧截图字节一致。
         let out2 = dir.join("impl2.jsonl");
         let shots2 = dir.join("shots2");
-        let mut obs =
-            ModernObserver::create(spec, mapping, "test", &sha, &out2, Some(&shots2)).unwrap();
+        let mut obs = ModernObserver::create(spec, mapping, "test", &sha, &out2, Some(&shots2)).unwrap();
         let mut sim = Sim::new().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
@@ -1078,31 +963,23 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
+            let events = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3]))
+                .unwrap();
         }
         obs.finish().unwrap();
-        assert_eq!(
-            first,
-            std::fs::read(shots2.join("s1-title-start-f362.rgb")).unwrap()
-        );
+        assert_eq!(first, std::fs::read(shots2.join("s1-title-start-f362.rgb")).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn abilities_from_gear_maps_all_bits_and_excludes_missiles() {
         assert_eq!(abilities_from_gear(0), AbilitySet::empty());
-        assert_eq!(
-            abilities_from_gear(1),
-            AbilitySet::empty().with(AbilitySet::BOMBS)
-        );
-        assert_eq!(
-            abilities_from_gear(2),
-            AbilitySet::empty().with(AbilitySet::HIGH_JUMP)
-        );
-        assert_eq!(
-            abilities_from_gear(4),
-            AbilitySet::empty().with(AbilitySet::LONG_BEAM)
-        );
+        assert_eq!(abilities_from_gear(1), AbilitySet::empty().with(AbilitySet::BOMBS));
+        assert_eq!(abilities_from_gear(2), AbilitySet::empty().with(AbilitySet::HIGH_JUMP));
+        assert_eq!(abilities_from_gear(4), AbilitySet::empty().with(AbilitySet::LONG_BEAM));
         assert_eq!(
             abilities_from_gear(8),
             AbilitySet::empty().with(AbilitySet::SCREW_ATTACK)
@@ -1115,14 +992,8 @@ mod tests {
             abilities_from_gear(32),
             AbilitySet::empty().with(AbilitySet::VARIA_SUIT)
         );
-        assert_eq!(
-            abilities_from_gear(64),
-            AbilitySet::empty().with(AbilitySet::WAVE_BEAM)
-        );
-        assert_eq!(
-            abilities_from_gear(128),
-            AbilitySet::empty().with(AbilitySet::ICE_BEAM)
-        );
+        assert_eq!(abilities_from_gear(64), AbilitySet::empty().with(AbilitySet::WAVE_BEAM));
+        assert_eq!(abilities_from_gear(128), AbilitySet::empty().with(AbilitySet::ICE_BEAM));
         let all = abilities_from_gear(255);
         for ability in [
             AbilitySet::MORPH_BALL,
@@ -1178,13 +1049,11 @@ mod tests {
             "player_died",
         ];
         let spec = spec_for_s2_probe(&fields, &events, vec![]);
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-s2-fields-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-s2-fields-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
-        let mut obs =
-            ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, None).unwrap();
+        let mut obs = ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, None).unwrap();
         let mut sim = Sim::new().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
@@ -1195,17 +1064,17 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            let events = sim.tick(&InputFrame { held, player2: Buttons::none() });
-            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3])).unwrap();
+            let events = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+            obs.observe(&sim, &events, frame, Some(&vec![frame as u8; 256 * 240 * 3]))
+                .unwrap();
         }
         obs.finish().unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(
-            lines[300].contains("\"player.action\":\"standing\""),
-            "{}",
-            lines[300]
-        );
+        assert!(lines[300].contains("\"player.action\":\"standing\""), "{}", lines[300]);
         let f362 = lines[362];
         for frag in [
             "\"player.action\":\"standing\"",
@@ -1272,21 +1141,14 @@ mod tests {
                 "player_died",
             ]
         );
-        assert!(
-            evs.iter().any(|l| l.contains("\"health\":768")),
-            "{:?}",
-            evs
-        );
+        assert!(evs.iter().any(|l| l.contains("\"health\":768")), "{:?}", evs);
         // observe_events 过滤：未声明的事件不得写出。
         let mut filtered = spec.clone();
         filtered.observe_events = vec!["player_shot".into(), "game_mode_changed".into()];
         let f = events_json(&filtered, &raw);
         assert_eq!(f.len(), 2, "{f:?}");
         assert!(f.iter().any(|l| l.contains("\"player_shot\"")), "{f:?}");
-        assert!(
-            f.iter().any(|l| l.contains("\"game_mode_changed\"")),
-            "{f:?}"
-        );
+        assert!(f.iter().any(|l| l.contains("\"game_mode_changed\"")), "{f:?}");
         let _ = std::fs::remove_file(&out);
     }
 
@@ -1312,7 +1174,10 @@ mod tests {
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
+            sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
         }
         // f362 末玩家已经创建；f363 tick 前应用。
         let p = vec![
@@ -1365,8 +1230,7 @@ mod tests {
             &[],
             p.clone(),
         );
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-provisions-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-provisions-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
@@ -1375,33 +1239,13 @@ mod tests {
         run_scripted_modern(&script, 365, &p, Some(obs)).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(
-            lines[362].contains("\"player.health\":768"),
-            "{}",
-            lines[362]
-        );
+        assert!(lines[362].contains("\"player.health\":768"), "{}", lines[362]);
         assert!(lines[362].contains("\"player.gear\":0"), "{}", lines[362]);
-        assert!(
-            lines[363].contains("\"player.health\":336"),
-            "{}",
-            lines[363]
-        );
+        assert!(lines[363].contains("\"player.health\":336"), "{}", lines[363]);
         assert!(lines[363].contains("\"player.gear\":255"), "{}", lines[363]);
-        assert!(
-            lines[363].contains("\"player.missiles\":2"),
-            "{}",
-            lines[363]
-        );
-        assert!(
-            lines[363].contains("\"player.max_missiles\":3"),
-            "{}",
-            lines[363]
-        );
-        assert!(
-            lines[363].contains("\"player.missile_mode\":true"),
-            "{}",
-            lines[363]
-        );
+        assert!(lines[363].contains("\"player.missiles\":2"), "{}", lines[363]);
+        assert!(lines[363].contains("\"player.max_missiles\":3"), "{}", lines[363]);
+        assert!(lines[363].contains("\"player.missile_mode\":true"), "{}", lines[363]);
         let _ = std::fs::remove_file(&out);
 
         // tick 前错帧（早于玩家创建）让 run_scripted_modern 报错。
@@ -1434,14 +1278,10 @@ mod tests {
                 value: 0,
             },
         ];
-        let mut spec =
-            spec_for_s2_probe(&["player.missiles", "player.missile_mode"], &[], p.clone());
+        let mut spec = spec_for_s2_probe(&["player.missiles", "player.missile_mode"], &[], p.clone());
         spec.end_frame = 810;
         spec.frames = 810;
-        let out: PathBuf = std::env::temp_dir().join(format!(
-            "modern-prov-same-frame-{}.jsonl",
-            std::process::id()
-        ));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-prov-same-frame-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
@@ -1450,21 +1290,9 @@ mod tests {
         run_scripted_modern(&script, 810, &p, Some(obs)).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(
-            lines[802].contains("\"player.missiles\":1"),
-            "{}",
-            lines[802]
-        );
-        assert!(
-            lines[802].contains("\"player.missile_mode\":true"),
-            "{}",
-            lines[802]
-        );
-        assert!(
-            lines[803].contains("\"player.missile_mode\":true"),
-            "{}",
-            lines[803]
-        );
+        assert!(lines[802].contains("\"player.missiles\":1"), "{}", lines[802]);
+        assert!(lines[802].contains("\"player.missile_mode\":true"), "{}", lines[802]);
+        assert!(lines[803].contains("\"player.missile_mode\":true"), "{}", lines[803]);
         let _ = std::fs::remove_file(&out);
     }
 
@@ -1475,18 +1303,13 @@ mod tests {
         }
         // f802 发第一发（槽 0），f805 发第二发（槽 1，槽 0 仍在屏内）；槽 2 为空。
         let mut spec = spec_for_s2_probe(
-            &[
-                "player.projectile_0",
-                "player.projectile_1",
-                "player.projectile_2",
-            ],
+            &["player.projectile_0", "player.projectile_1", "player.projectile_2"],
             &[],
             vec![],
         );
         spec.end_frame = 810;
         spec.frames = 810;
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-projectiles-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-projectiles-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
@@ -1562,7 +1385,10 @@ mod tests {
         let zero_row = "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0], zero_row);
-        assert_eq!(rows[1], "2,13,7,9,1,5,182,5,3,51,10,64,2,11,64,40,7,34,9,17,12,8,254,255,18,52,86,254,251,68,192,90");
+        assert_eq!(
+            rows[1],
+            "2,13,7,9,1,5,182,5,3,51,10,64,2,11,64,40,7,34,9,17,12,8,254,255,18,52,86,254,251,68,192,90"
+        );
         assert_eq!(
             rows[2],
             "0,0,99,77,0,9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,0,0,0,0,0,0,0,0,0"
@@ -1692,10 +1518,7 @@ mod tests {
         let spec = spec_for_s2_probe(&[], &["enemy_killed"], vec![]);
         let data = events_json(&spec, &[GameEvent::EnemyKilled { enemy_type: 9 }]);
         assert_eq!(data.len(), 1);
-        assert_eq!(
-            data[0],
-            "{\"data\":{\"enemy_type\":9},\"type\":\"enemy_killed\"}"
-        );
+        assert_eq!(data[0], "{\"data\":{\"enemy_type\":9},\"type\":\"enemy_killed\"}");
     }
 
     #[test]
@@ -1711,10 +1534,7 @@ mod tests {
         );
         let data = events_json(&spec, &[GameEvent::ItemCollected { total: 2 }]);
         assert_eq!(data.len(), 1);
-        assert_eq!(
-            data[0],
-            "{\"data\":{\"total\":2},\"type\":\"item_collected\"}"
-        );
+        assert_eq!(data[0], "{\"data\":{\"total\":2},\"type\":\"item_collected\"}");
 
         let slots = [
             PowerUpSlot {
@@ -1748,20 +1568,11 @@ mod tests {
         ] {
             assert!(supported_field(field), "{field}");
         }
-        for event in [
-            "ending_reached",
-            "password_submitted",
-            "area_changed",
-            "room_entered",
-        ] {
+        for event in ["ending_reached", "password_submitted", "area_changed", "room_entered"] {
             assert!(supported_event(event), "{event}");
         }
         assert!(!supported_event("unknown_event"));
-        let spec = spec_for_s2_probe(
-            &[],
-            &["ending_reached", "password_submitted"],
-            vec![],
-        );
+        let spec = spec_for_s2_probe(&[], &["ending_reached", "password_submitted"], vec![]);
         let data = events_json(
             &spec,
             &[
@@ -1808,8 +1619,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-s5-fields-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-s5-fields-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let fields = [
             "flow.title_routine",
@@ -1865,8 +1675,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let out: PathBuf =
-            std::env::temp_dir().join(format!("modern-enemy-s3-{}.jsonl", std::process::id()));
+        let out: PathBuf = std::env::temp_dir().join(format!("modern-enemy-s3-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let spec = spec_for_s2_probe(
             &[
@@ -1921,7 +1730,6 @@ mod tests {
         assert!(bad.is_err());
     }
 
-
     #[test]
     fn modern_supports_sfx_triggered_event() {
         assert!(supported_event("sfx_triggered"));
@@ -1950,10 +1758,19 @@ mod tests {
         assert_eq!(game_audio_apu::tone_write_register(W::WaveAux(14)), (16393, 14));
         assert_eq!(game_audio_apu::tone_write_register(W::WaveTimerLow(15)), (16394, 15));
         assert_eq!(game_audio_apu::tone_write_register(W::WaveTimerHigh(16)), (16395, 16));
-        assert_eq!(game_audio_apu::tone_write_register(W::PercussionControl(17)), (16396, 17));
+        assert_eq!(
+            game_audio_apu::tone_write_register(W::PercussionControl(17)),
+            (16396, 17)
+        );
         assert_eq!(game_audio_apu::tone_write_register(W::PercussionAux(18)), (16397, 18));
-        assert_eq!(game_audio_apu::tone_write_register(W::PercussionPeriod(19)), (16398, 19));
-        assert_eq!(game_audio_apu::tone_write_register(W::PercussionLength(20)), (16399, 20));
+        assert_eq!(
+            game_audio_apu::tone_write_register(W::PercussionPeriod(19)),
+            (16398, 19)
+        );
+        assert_eq!(
+            game_audio_apu::tone_write_register(W::PercussionLength(20)),
+            (16399, 20)
+        );
         assert_eq!(game_audio_apu::tone_write_register(W::DirectLoad(21)), (16401, 21));
         assert_eq!(game_audio_apu::tone_write_register(W::EnableVoices(22)), (16405, 22));
         assert_eq!(game_audio_apu::tone_write_register(W::FrameCounter(192)), (16407, 192));
@@ -1970,15 +1787,7 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
         let _ = std::fs::remove_file(&log);
         let script = Script::parse("310-310 START\n350-350 START").unwrap();
-        crate::runner::run_scripted_modern_with_audio(
-            &script,
-            400,
-            &[],
-            None,
-            Some(&wav),
-            Some(&log),
-        )
-        .unwrap();
+        crate::runner::run_scripted_modern_with_audio(&script, 400, &[], None, Some(&wav), Some(&log)).unwrap();
         let text = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 400);
@@ -2139,32 +1948,68 @@ mod tests {
         let mut sim = Sim::new().unwrap();
         for frame in 1..=801u32 {
             let held = if frame == 310 || frame == 350 {
-                Buttons { start: true, ..Buttons::none() }
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
+            sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
         }
         let provisions = vec![
-            Provision { frame: 802, name: "area".into(), value: 1 },
-            Provision { frame: 802, name: "room".into(), value: 21 },
-            Provision { frame: 802, name: "map_x".into(), value: 20 },
-            Provision { frame: 802, name: "map_y".into(), value: 11 },
-            Provision { frame: 802, name: "player_x".into(), value: 64 },
-            Provision { frame: 802, name: "player_y".into(), value: 176 },
+            Provision {
+                frame: 802,
+                name: "area".into(),
+                value: 1,
+            },
+            Provision {
+                frame: 802,
+                name: "room".into(),
+                value: 21,
+            },
+            Provision {
+                frame: 802,
+                name: "map_x".into(),
+                value: 20,
+            },
+            Provision {
+                frame: 802,
+                name: "map_y".into(),
+                value: 11,
+            },
+            Provision {
+                frame: 802,
+                name: "player_x".into(),
+                value: 64,
+            },
+            Provision {
+                frame: 802,
+                name: "player_y".into(),
+                value: 176,
+            },
         ];
         apply_provisions(&mut sim, &provisions, 802).unwrap();
         assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
         // pan 前不立即载入同号房/目标房：旧活动房仍 area 0。
         assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
         assert!(sim.room_state().other_layout.is_none());
-        sim.tick(&InputFrame { held: Buttons::none(), player2: Buttons::none() });
+        sim.tick(&InputFrame {
+            held: Buttons::none(),
+            player2: Buttons::none(),
+        });
         assert_eq!(sim.scroll_x(), 3);
         for _ in 0..8 {
             if sim.room_state().other_layout.is_some() {
                 break;
             }
-            sim.tick(&InputFrame { held: Buttons::none(), player2: Buttons::none() });
+            sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
         }
         assert!(sim.room_state().other_layout.is_some());
         assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
@@ -2177,10 +2022,26 @@ mod tests {
         let err = apply_provisions(
             &mut sim,
             &[
-                Provision { frame: 803, name: "area".into(), value: 5 },
-                Provision { frame: 803, name: "room".into(), value: 21 },
-                Provision { frame: 803, name: "map_x".into(), value: 20 },
-                Provision { frame: 803, name: "map_y".into(), value: 11 },
+                Provision {
+                    frame: 803,
+                    name: "area".into(),
+                    value: 5,
+                },
+                Provision {
+                    frame: 803,
+                    name: "room".into(),
+                    value: 21,
+                },
+                Provision {
+                    frame: 803,
+                    name: "map_x".into(),
+                    value: 20,
+                },
+                Provision {
+                    frame: 803,
+                    name: "map_y".into(),
+                    value: 11,
+                },
             ],
             803,
         )
@@ -2197,15 +2058,25 @@ mod tests {
         let mut sim = Sim::new().unwrap();
         for frame in 1..=362u32 {
             let held = if frame == 310 || frame == 350 {
-                Buttons { start: true, ..Buttons::none() }
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
+            sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
         }
         let err = apply_provisions(
             &mut sim,
-            &[Provision { frame: 363, name: "bogus".into(), value: 1 }],
+            &[Provision {
+                frame: 363,
+                name: "bogus".into(),
+                value: 1,
+            }],
             363,
         )
         .unwrap_err();
@@ -2220,16 +2091,26 @@ mod tests {
         let mut sim = Sim::new().unwrap();
         for frame in 1..=362u32 {
             let held = if frame == 310 || frame == 350 {
-                Buttons { start: true, ..Buttons::none() }
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
             } else {
                 Buttons::none()
             };
-            sim.tick(&InputFrame { held, player2: Buttons::none() });
+            sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
         }
         for (name, value) in [("gear", 256), ("missiles", 256), ("health", 1000)] {
             let err = apply_provisions(
                 &mut sim,
-                &[Provision { frame: 363, name: name.into(), value }],
+                &[Provision {
+                    frame: 363,
+                    name: name.into(),
+                    value,
+                }],
                 363,
             )
             .unwrap_err();
@@ -2257,7 +2138,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "game-contract-header-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("impl.jsonl");
@@ -2288,7 +2172,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "game-contract-runner-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("audio.jsonl");
@@ -2296,8 +2183,10 @@ mod tests {
         run_scripted_modern_with_audio(&script, 1, &[], None, None, Some(&log)).unwrap();
         let text = std::fs::read_to_string(&log).unwrap();
         assert_eq!(text.lines().count(), 1);
-        assert_eq!(text.lines().next().unwrap(), "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}");
+        assert_eq!(
+            text.lines().next().unwrap(),
+            "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 }

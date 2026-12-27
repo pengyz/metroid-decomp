@@ -100,8 +100,7 @@ static EN_SPR: LazyLock<[EnemySprites; 5]> = LazyLock::new(|| {
 
 /// 按区取敌帧/位数据面（`area = InArea & $0F`；越界 fail-loud）。
 pub fn enemy_sprites(area: u8) -> EnemySprites {
-    let a = area_idx(area)
-        .unwrap_or_else(|| panic!("敌帧/位数据面：非法区号 area={area:#04X}（应为 0..=4）"));
+    let a = area_idx(area).unwrap_or_else(|| panic!("敌帧/位数据面：非法区号 area={area:#04X}（应为 0..=4）"));
     EN_SPR[a as usize]
 }
 
@@ -155,7 +154,6 @@ pub fn world_map() -> &'static [u8] {
     pack::get(PackKey::WorldMap)
 }
 
-
 // ---- 区域房流（Brinstar / Norfair）------------------------------------------------
 //
 // 变长数组的索引（`(off,len)`）在包内；这里用 `LazyLock` 一次性切成
@@ -177,36 +175,26 @@ fn slices(body: &'static [u8], offs: &'static [u8], n: usize) -> Vec<&'static [u
     v
 }
 
-static BR_ROOMS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::BrRoomStreams), pack::get(PackKey::BrRoomOffs), 47)
-});
-static BR_STRUCTS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::BrStructures), pack::get(PackKey::BrStructOffs), 50)
-});
-static NO_ROOMS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::NoRoomStreams), pack::get(PackKey::NoRoomOffs), 46)
-});
-static NO_STRUCTS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::NoStructures), pack::get(PackKey::NoStructOffs), 49)
-});
-static KR_ROOMS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::KrRoomStreams), pack::get(PackKey::KrRoomOffs), 37)
-});
-static KR_STRUCTS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::KrStructures), pack::get(PackKey::KrStructOffs), 39)
-});
-static TO_ROOMS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::ToRoomStreams), pack::get(PackKey::ToRoomOffs), 21)
-});
-static TO_STRUCTS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::ToStructures), pack::get(PackKey::ToStructOffs), 32)
-});
-static RI_ROOMS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::RiRoomStreams), pack::get(PackKey::RiRoomOffs), 42)
-});
-static RI_STRUCTS: LazyLock<Vec<&'static [u8]>> = LazyLock::new(|| {
-    slices(pack::get(PackKey::RiStructures), pack::get(PackKey::RiStructOffs), 29)
-});
+static BR_ROOMS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::BrRoomStreams), pack::get(PackKey::BrRoomOffs), 47));
+static BR_STRUCTS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::BrStructures), pack::get(PackKey::BrStructOffs), 50));
+static NO_ROOMS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::NoRoomStreams), pack::get(PackKey::NoRoomOffs), 46));
+static NO_STRUCTS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::NoStructures), pack::get(PackKey::NoStructOffs), 49));
+static KR_ROOMS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::KrRoomStreams), pack::get(PackKey::KrRoomOffs), 37));
+static KR_STRUCTS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::KrStructures), pack::get(PackKey::KrStructOffs), 39));
+static TO_ROOMS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::ToRoomStreams), pack::get(PackKey::ToRoomOffs), 21));
+static TO_STRUCTS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::ToStructures), pack::get(PackKey::ToStructOffs), 32));
+static RI_ROOMS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::RiRoomStreams), pack::get(PackKey::RiRoomOffs), 42));
+static RI_STRUCTS: LazyLock<Vec<&'static [u8]>> =
+    LazyLock::new(|| slices(pack::get(PackKey::RiStructures), pack::get(PackKey::RiStructOffs), 29));
 
 /// 区序号（`InArea & 0x0F`：0=Br/1=No/2=Kr/3=To/4=Ri）——未知区 ⇒ `None`（fail-loud）。
 fn area_idx(area: u8) -> Option<u8> {
@@ -218,8 +206,13 @@ fn area_idx(area: u8) -> Option<u8> {
 
 /// 房流指针表（u16 LE × N；N 由区决定：Brinstar 47 / Norfair 46）。
 pub fn room_ptrs(area: u8) -> Option<&'static [u8]> {
-    const K: [PackKey; 5] = [PackKey::BrRoomPtrs, PackKey::NoRoomPtrs, PackKey::KrRoomPtrs,
-                             PackKey::ToRoomPtrs, PackKey::RiRoomPtrs];
+    const K: [PackKey; 5] = [
+        PackKey::BrRoomPtrs,
+        PackKey::NoRoomPtrs,
+        PackKey::KrRoomPtrs,
+        PackKey::ToRoomPtrs,
+        PackKey::RiRoomPtrs,
+    ];
     Some(pack::get(K[area_idx(area)? as usize]))
 }
 
@@ -239,15 +232,25 @@ pub fn struct_ptr(area: u8, idx: usize) -> Option<u16> {
 
 /// 结构体指针表（Brinstar 50 / Norfair 49）。
 pub fn struct_ptrs(area: u8) -> Option<&'static [u8]> {
-    const K: [PackKey; 5] = [PackKey::BrStructPtrs, PackKey::NoStructPtrs, PackKey::KrStructPtrs,
-                             PackKey::ToStructPtrs, PackKey::RiStructPtrs];
+    const K: [PackKey; 5] = [
+        PackKey::BrStructPtrs,
+        PackKey::NoStructPtrs,
+        PackKey::KrStructPtrs,
+        PackKey::ToStructPtrs,
+        PackKey::RiStructPtrs,
+    ];
     Some(pack::get(K[area_idx(area)? as usize]))
 }
 
 /// 元tile 定义（4 B/组：Brinstar 260 B / Norfair 248 B）。
 pub fn metatile_defs(area: u8) -> Option<&'static [u8]> {
-    const K: [PackKey; 5] = [PackKey::BrMetatiles, PackKey::NoMetatiles, PackKey::KrMetatiles,
-                             PackKey::ToMetatiles, PackKey::RiMetatiles];
+    const K: [PackKey; 5] = [
+        PackKey::BrMetatiles,
+        PackKey::NoMetatiles,
+        PackKey::KrMetatiles,
+        PackKey::ToMetatiles,
+        PackKey::RiMetatiles,
+    ];
     Some(pack::get(K[area_idx(area)? as usize]))
 }
 
@@ -273,7 +276,6 @@ pub fn structures(area: u8) -> Option<&'static [&'static [u8]]> {
     }
 }
 
-
 // ---- 敌九表（五区各一套，地址布局同址、内容按区 bank）----------------------------
 //
 // asm 形：`LoadEnemy` 按 `EnemyType` 索引各表（`crates/game-core/src/frame/room.rs`），
@@ -283,52 +285,115 @@ pub fn structures(area: u8) -> Option<&'static [&'static [u8]]> {
 /// 敌表区索引（0=Br/1=No/2=Kr/3=To/4=Ri——`InArea & $0F`）。
 fn enemy_table(area: u8, idx: usize) -> &'static [u8] {
     const KEYS: [[PackKey; 12]; 5] = [
-        [PackKey::BrEnemyHealth, PackKey::BrEnemyRestingAnim, PackKey::BrEnemyActiveAnim,
-         PackKey::BrEnemyActiveAnimInitOffset, PackKey::BrEnemyForceAttribs,
-         PackKey::BrEnemyForceSpeedDelay, PackKey::BrEnemyDistanceThreshold,
-         PackKey::BrEnemyInitDelay, PackKey::BrEnemyFacing, PackKey::BrEnMovPtrs,
-         PackKey::BrEnMovStr, PackKey::BrEnemyDeathAnim],
-        [PackKey::NoEnemyHealth, PackKey::NoEnemyRestingAnim, PackKey::NoEnemyActiveAnim,
-         PackKey::NoEnemyActiveAnimInitOffset, PackKey::NoEnemyForceAttribs,
-         PackKey::NoEnemyForceSpeedDelay, PackKey::NoEnemyDistanceThreshold,
-         PackKey::NoEnemyInitDelay, PackKey::NoEnemyFacing, PackKey::NoEnMovPtrs,
-         PackKey::NoEnMovStr, PackKey::NoEnemyDeathAnim],
-        [PackKey::KrEnemyHealth, PackKey::KrEnemyRestingAnim, PackKey::KrEnemyActiveAnim,
-         PackKey::KrEnemyActiveAnimInitOffset, PackKey::KrEnemyForceAttribs,
-         PackKey::KrEnemyForceSpeedDelay, PackKey::KrEnemyDistanceThreshold,
-         PackKey::KrEnemyInitDelay, PackKey::KrEnemyFacing, PackKey::KrEnMovPtrs,
-         PackKey::KrEnMovStr, PackKey::KrEnemyDeathAnim],
-        [PackKey::ToEnemyHealth, PackKey::ToEnemyRestingAnim, PackKey::ToEnemyActiveAnim,
-         PackKey::ToEnemyActiveAnimInitOffset, PackKey::ToEnemyForceAttribs,
-         PackKey::ToEnemyForceSpeedDelay, PackKey::ToEnemyDistanceThreshold,
-         PackKey::ToEnemyInitDelay, PackKey::ToEnemyFacing, PackKey::ToEnMovPtrs,
-         PackKey::ToEnMovStr, PackKey::ToEnemyDeathAnim],
-        [PackKey::RiEnemyHealth, PackKey::RiEnemyRestingAnim, PackKey::RiEnemyActiveAnim,
-         PackKey::RiEnemyActiveAnimInitOffset, PackKey::RiEnemyForceAttribs,
-         PackKey::RiEnemyForceSpeedDelay, PackKey::RiEnemyDistanceThreshold,
-         PackKey::RiEnemyInitDelay, PackKey::RiEnemyFacing, PackKey::RiEnMovPtrs,
-         PackKey::RiEnMovStr, PackKey::RiEnemyDeathAnim],
+        [
+            PackKey::BrEnemyHealth,
+            PackKey::BrEnemyRestingAnim,
+            PackKey::BrEnemyActiveAnim,
+            PackKey::BrEnemyActiveAnimInitOffset,
+            PackKey::BrEnemyForceAttribs,
+            PackKey::BrEnemyForceSpeedDelay,
+            PackKey::BrEnemyDistanceThreshold,
+            PackKey::BrEnemyInitDelay,
+            PackKey::BrEnemyFacing,
+            PackKey::BrEnMovPtrs,
+            PackKey::BrEnMovStr,
+            PackKey::BrEnemyDeathAnim,
+        ],
+        [
+            PackKey::NoEnemyHealth,
+            PackKey::NoEnemyRestingAnim,
+            PackKey::NoEnemyActiveAnim,
+            PackKey::NoEnemyActiveAnimInitOffset,
+            PackKey::NoEnemyForceAttribs,
+            PackKey::NoEnemyForceSpeedDelay,
+            PackKey::NoEnemyDistanceThreshold,
+            PackKey::NoEnemyInitDelay,
+            PackKey::NoEnemyFacing,
+            PackKey::NoEnMovPtrs,
+            PackKey::NoEnMovStr,
+            PackKey::NoEnemyDeathAnim,
+        ],
+        [
+            PackKey::KrEnemyHealth,
+            PackKey::KrEnemyRestingAnim,
+            PackKey::KrEnemyActiveAnim,
+            PackKey::KrEnemyActiveAnimInitOffset,
+            PackKey::KrEnemyForceAttribs,
+            PackKey::KrEnemyForceSpeedDelay,
+            PackKey::KrEnemyDistanceThreshold,
+            PackKey::KrEnemyInitDelay,
+            PackKey::KrEnemyFacing,
+            PackKey::KrEnMovPtrs,
+            PackKey::KrEnMovStr,
+            PackKey::KrEnemyDeathAnim,
+        ],
+        [
+            PackKey::ToEnemyHealth,
+            PackKey::ToEnemyRestingAnim,
+            PackKey::ToEnemyActiveAnim,
+            PackKey::ToEnemyActiveAnimInitOffset,
+            PackKey::ToEnemyForceAttribs,
+            PackKey::ToEnemyForceSpeedDelay,
+            PackKey::ToEnemyDistanceThreshold,
+            PackKey::ToEnemyInitDelay,
+            PackKey::ToEnemyFacing,
+            PackKey::ToEnMovPtrs,
+            PackKey::ToEnMovStr,
+            PackKey::ToEnemyDeathAnim,
+        ],
+        [
+            PackKey::RiEnemyHealth,
+            PackKey::RiEnemyRestingAnim,
+            PackKey::RiEnemyActiveAnim,
+            PackKey::RiEnemyActiveAnimInitOffset,
+            PackKey::RiEnemyForceAttribs,
+            PackKey::RiEnemyForceSpeedDelay,
+            PackKey::RiEnemyDistanceThreshold,
+            PackKey::RiEnemyInitDelay,
+            PackKey::RiEnemyFacing,
+            PackKey::RiEnMovPtrs,
+            PackKey::RiEnMovStr,
+            PackKey::RiEnemyDeathAnim,
+        ],
     ];
     // **禁止 `% 5` 静默回绕**：`area` 是 `InArea & $0F`，原版只有 0..=4 有意义。
     // 越界（如 $15/$1F）在旧形里会静默取到别的区的表——那是最难查的一类错：
     // 数据合法、行为错、且不记账。这里改成 fail-loud（`area_idx` 是唯一判据）。
-    let a = area_idx(area).unwrap_or_else(|| {
-        panic!("敌表访问：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）")
-    });
+    let a = area_idx(area).unwrap_or_else(|| panic!("敌表访问：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）"));
     pack::get(KEYS[a as usize][idx])
 }
 
 /// 五区敌表访问器（`area = InArea & $0F`；未就绪即 panic——调用点只在游戏内）。
-pub fn enemy_health(area: u8) -> &'static [u8] { enemy_table(area, 0) }
-pub fn enemy_resting_anim(area: u8) -> &'static [u8] { enemy_table(area, 1) }
-pub fn enemy_active_anim(area: u8) -> &'static [u8] { enemy_table(area, 2) }
-pub fn enemy_active_anim_init_offset(area: u8) -> &'static [u8] { enemy_table(area, 3) }
-pub fn enemy_force_attribs(area: u8) -> &'static [u8] { enemy_table(area, 4) }
-pub fn enemy_force_speed_delay(area: u8) -> &'static [u8] { enemy_table(area, 5) }
-pub fn enemy_distance_threshold(area: u8) -> &'static [u8] { enemy_table(area, 6) }
-pub fn enemy_init_delay(area: u8) -> &'static [u8] { enemy_table(area, 7) }
-pub fn enemy_facing(area: u8) -> &'static [u8] { enemy_table(area, 8) }
-pub fn enemy_movement_ptrs(area: u8) -> &'static [u8] { enemy_table(area, 9) }
+pub fn enemy_health(area: u8) -> &'static [u8] {
+    enemy_table(area, 0)
+}
+pub fn enemy_resting_anim(area: u8) -> &'static [u8] {
+    enemy_table(area, 1)
+}
+pub fn enemy_active_anim(area: u8) -> &'static [u8] {
+    enemy_table(area, 2)
+}
+pub fn enemy_active_anim_init_offset(area: u8) -> &'static [u8] {
+    enemy_table(area, 3)
+}
+pub fn enemy_force_attribs(area: u8) -> &'static [u8] {
+    enemy_table(area, 4)
+}
+pub fn enemy_force_speed_delay(area: u8) -> &'static [u8] {
+    enemy_table(area, 5)
+}
+pub fn enemy_distance_threshold(area: u8) -> &'static [u8] {
+    enemy_table(area, 6)
+}
+pub fn enemy_init_delay(area: u8) -> &'static [u8] {
+    enemy_table(area, 7)
+}
+pub fn enemy_facing(area: u8) -> &'static [u8] {
+    enemy_table(area, 8)
+}
+pub fn enemy_movement_ptrs(area: u8) -> &'static [u8] {
+    enemy_table(area, 9)
+}
 
 /// `EnemyMovementChoices` 的**语义表长**（按区不同，asm 标签间距机械给定）：
 /// Br 30 / No 22 / Kr 24 / To 4 / Ri 28（`$97D1` 起，表尾即移动指令串起点）。
@@ -341,9 +406,13 @@ pub const EN_MOV_CHOICES_LEN: [usize; 5] = [30, 22, 24, 4, 28];
 pub fn enemy_movement_string_base(area: u8) -> u16 {
     0x97D1 + EN_MOV_CHOICES_LEN[(area as usize).min(4)] as u16
 }
-pub fn enemy_movement_strings(area: u8) -> &'static [u8] { enemy_table(area, 10) }
+pub fn enemy_movement_strings(area: u8) -> &'static [u8] {
+    enemy_table(area, 10)
+}
 /// `EnemyDeathAnimIndex ; 各 bank $960B`（32 B，`type*2+朝向` 索引）——**按区不同**。
-pub fn enemy_death_anim(area: u8) -> &'static [u8] { enemy_table(area, 11) }
+pub fn enemy_death_anim(area: u8) -> &'static [u8] {
+    enemy_table(area, 11)
+}
 
 // ---- 敌人专属常量表（ROM 裸表；D 面纪律：Rust 不内嵌，只经本通道读）----------------
 //
@@ -351,16 +420,24 @@ pub fn enemy_death_anim(area: u8) -> &'static [u8] { enemy_table(area, 11) }
 // 表长由 asm 相邻标签间距机械给定（见 `extract.rs` 的 `ENEMY_ROM_TABLES` 注）。
 
 /// `KraidProjectileOffsetX ; 04:9BD1` 10 B（i8；5 槽 × [朝右, 朝左]）。
-pub fn kraid_projectile_offset_x() -> &'static [u8] { pack::get(PackKey::KrProjOffsetX) }
+pub fn kraid_projectile_offset_x() -> &'static [u8] {
+    pack::get(PackKey::KrProjOffsetX)
+}
 
 /// `MetroidLatchOffsetY ; 03:99D8` 12 B（i8）。
-pub fn metroid_latch_offset_y() -> &'static [u8] { pack::get(PackKey::MetroidLatchOffsetY) }
+pub fn metroid_latch_offset_y() -> &'static [u8] {
+    pack::get(PackKey::MetroidLatchOffsetY)
+}
 
 /// `CannonInstrLists ; 03:9D99` 45 B（`$FF`=回表头，`$F0-$FE`=开火）。
-pub fn cannon_instr_lists() -> &'static [u8] { pack::get(PackKey::CannonInstrLists) }
+pub fn cannon_instr_lists() -> &'static [u8] {
+    pack::get(PackKey::CannonInstrLists)
+}
 
 /// `RinkaSpawnPosTbl ; 03:A1DB` 12 B（高 nibble=Y、低 nibble=X）。
-pub fn rinka_spawn_pos() -> &'static [u8] { pack::get(PackKey::RinkaSpawnPos) }
+pub fn rinka_spawn_pos() -> &'static [u8] {
+    pack::get(PackKey::RinkaSpawnPos)
+}
 
 /// `CrawlerAnimIndexTable_{AREA}`（8 B，`orientation*2 + direction` 索引）——**按区不同**。
 ///
@@ -377,7 +454,6 @@ pub fn crawler_anim_table(area: u8) -> Option<&'static [u8]> {
     };
     pack::try_get(key)
 }
-
 
 /// ## 按区表必须带区：`EnemyDeathAnimIndex` 的回归锚
 #[cfg(test)]
@@ -396,7 +472,7 @@ mod tests_per_area_tables {
         assert_eq!(en_projectile_falling_anim_byte(1, 2), 0x5B);
         assert_eq!(en_projectile_falling_anim_byte(1, 6), 0x02); // $95E6：`lda EnsExtra.0.type,x` 的 02
         assert_eq!(en_projectile_falling_anim_byte(1, 7), 0x6B); // $95E7
-        // 溅落径：`y = data0A>>1 ∈ 0..3`（`$95E2+y`）
+                                                                 // 溅落径：`y = data0A>>1 ∈ 0..3`（`$95E2+y`）
         assert_eq!(en_projectile_splatter_anim_byte(1, 0), 0x5B);
         assert_eq!(en_projectile_splatter_anim_byte(1, 1), 0x4F);
         assert_eq!(en_projectile_splatter_anim_byte(1, 3), 0xBD); // $95E5：`lda` 的 BD
@@ -463,7 +539,11 @@ mod tests_per_area_tables {
             assert_eq!(en_projectile_pos_offset_y(area).len(), 4);
             assert_eq!(en_projectile_movement_ptrs(area).len(), 8);
             assert_eq!(vram_string_ptrs(area).len(), 34);
-            assert_eq!(&enemy_movement_choice_offset(area)[..4], &want_choice[i], "area{area} $96CB");
+            assert_eq!(
+                &enemy_movement_choice_offset(area)[..4],
+                &want_choice[i],
+                "area{area} $96CB"
+            );
             assert_eq!(&en_accel_y(area)[..4], &want_accel_y[i], "area{area} $972B");
             assert_eq!(enemy_movement_choices(area).len(), 30);
             assert_eq!(&enemy_movement_choices(area)[..4], &want_choices[i], "area{area} $97D1");
@@ -502,10 +582,23 @@ mod tests_per_area_tables {
         let want_sy = [0xB0u8, 0x6E, 0x6E, 0x6E, 0x6E];
         for area in 0..5u8 {
             let h = area_header(area);
-            assert_eq!(h.music_flag, want_music[area as usize], "area{area} AreaMusicFlag $95CD");
-            assert_eq!(h.enemy_damage, want_dmg[area as usize], "area{area} AreaEnemyDamage $95CE(word)");
-            assert_eq!(h.item_rooms, want_rooms[area as usize], "area{area} AreaItemRoomNumbers $95D0");
-            assert_eq!((h.map_x, h.map_y), want_map[area as usize], "area{area} AreaMapPosX/Y $95D7/$95D8");
+            assert_eq!(
+                h.music_flag, want_music[area as usize],
+                "area{area} AreaMusicFlag $95CD"
+            );
+            assert_eq!(
+                h.enemy_damage, want_dmg[area as usize],
+                "area{area} AreaEnemyDamage $95CE(word)"
+            );
+            assert_eq!(
+                h.item_rooms, want_rooms[area as usize],
+                "area{area} AreaItemRoomNumbers $95D0"
+            );
+            assert_eq!(
+                (h.map_x, h.map_y),
+                want_map[area as usize],
+                "area{area} AreaMapPosX/Y $95D7/$95D8"
+            );
             assert_eq!(h.samus_y, want_sy[area as usize], "area{area} AreaSamusY $95D9");
         }
     }
@@ -541,7 +634,10 @@ mod tests_per_area_tables {
         assert_ne!(br, no, "Norfair 是 Nova 表（≠ Zoomer）");
         assert_ne!(no, ri, "Norfair 与 Ridley 的表必须不同");
         assert_eq!(br, kr, "bank1 与 bank4 的 Zoomer/Zeela 表同值（表址不同）");
-        assert!(crawler_anim_table(3).is_none(), "Tourian 无 CrawlerAnimIndexTable（AI 表无该 type）");
+        assert!(
+            crawler_anim_table(3).is_none(),
+            "Tourian 无 CrawlerAnimIndexTable（AI 表无该 type）"
+        );
     }
 
     #[test]
@@ -740,11 +836,7 @@ mod tests {
             while let Some((o, l)) = enemy_frame_off(a, i) {
                 if l > 0 {
                     assert!((o + l) as usize <= s.frames.len(), "area {a} 帧项 {i} 越出数据体");
-                    assert_eq!(
-                        s.frames[(o + l) as usize - 1],
-                        0xFF,
-                        "area {a} 帧项 {i} 末字节应为 $FF"
-                    );
+                    assert_eq!(s.frames[(o + l) as usize - 1], 0xFF, "area {a} 帧项 {i} 末字节应为 $FF");
                     checked += 1;
                 }
                 i += 1;
@@ -816,7 +908,11 @@ pub fn song_stream(song: usize, ch: usize) -> Option<&'static [u8]> {
         return None;
     }
     let s = SONG_STREAMS[song * 4 + ch];
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
 }
 
 /// 按**基址**反查流（忠实径：乐循环读 `$0630+2X` 基址字取流——曲号会被
@@ -971,12 +1067,28 @@ mod palette_tests {
     fn intro_star_palettes_match_rom_anchors() {
         let pal = intro_star_palettes();
         assert_eq!(pal.len(), 8 * 10, "IntroStarPalette0..7");
-        assert_eq!(&pal[0..10], &[0x03, 0x0F, 0x02, 0x13, 0x00, 0x03, 0x00, 0x34, 0x0F, 0x00], "Palette0");
-        assert_eq!(&pal[40..50], &[0x03, 0x17, 0x01, 0x14, 0x00, 0x03, 0x10, 0x0F, 0x28, 0x00], "Palette4");
-        assert_eq!(&pal[70..80], &[0x03, 0x0F, 0x12, 0x14, 0x00, 0x03, 0x10, 0x24, 0x0F, 0x00], "Palette7");
+        assert_eq!(
+            &pal[0..10],
+            &[0x03, 0x0F, 0x02, 0x13, 0x00, 0x03, 0x00, 0x34, 0x0F, 0x00],
+            "Palette0"
+        );
+        assert_eq!(
+            &pal[40..50],
+            &[0x03, 0x17, 0x01, 0x14, 0x00, 0x03, 0x10, 0x0F, 0x28, 0x00],
+            "Palette4"
+        );
+        assert_eq!(
+            &pal[70..80],
+            &[0x03, 0x0F, 0x12, 0x14, 0x00, 0x03, 0x10, 0x24, 0x0F, 0x00],
+            "Palette7"
+        );
         // 指针表 `IntroStarPalettePtrTable 00:8AFF` 与块内偏移互核（8 项等距 10 B）。
         for i in 1..8 {
-            assert_ne!(&pal[i * 10..i * 10 + 10], &pal[0..10], "Palette{i} 不重复（asm 注释：non-repeating）");
+            assert_ne!(
+                &pal[i * 10..i * 10 + 10],
+                &pal[0..10],
+                "Palette{i} 不重复（asm 注释：non-repeating）"
+            );
         }
     }
 
@@ -985,10 +1097,18 @@ mod palette_tests {
     /// 本测同时挡住"再退回长窗烘焙"。
     #[test]
     fn samus_tables_match_rom_anchors() {
-        assert_eq!(action_table(), &[1, 1, 3, 4], "ActionTable $CC87 = sa_Run/sa_Run/sa_Roll/sa_PntUp");
+        assert_eq!(
+            action_table(),
+            &[1, 1, 3, 4],
+            "ActionTable $CC87 = sa_Run/sa_Run/sa_Roll/sa_PntUp"
+        );
         assert_eq!(pnt_up_status_table(), &[1, 1, 3], "PntUp 状态表 $D1EB");
         assert_eq!(run_accel_tbl(), &[0x30, 0xD0], "RunAccelerationTbl $CCC0（真长 2 B）");
-        assert_eq!(run_accel_tbl().len(), 2, "表界：$CCC0+2 已是 SetSamusRunAccel 之后的代码");
+        assert_eq!(
+            run_accel_tbl().len(),
+            2,
+            "表界：$CCC0+2 已是 SetSamusRunAccel 之后的代码"
+        );
     }
 
     /// 标题屏 VRAMStruct 四段：各段自界（`hi==0` 终止含尾）+ 首记录 ROM 锚。
@@ -999,11 +1119,23 @@ mod palette_tests {
         assert_eq!(&intro[0..4], &[0x23, 0xC0, 0x20, 0x00], "首记录 $23C0 属性表 32B");
         assert_eq!(*intro.last().unwrap(), 0x00, "VRAMStructEnd");
         assert_eq!(vram_start_continue().len(), 20, "START_CONTINUE $9984");
-        assert_eq!(&vram_start_continue()[0..3], &[0x21, 0x8C, 0x05], "行 $218C 拳\"START\"（asm :3534）");
+        assert_eq!(
+            &vram_start_continue()[0..3],
+            &[0x21, 0x8C, 0x05],
+            "行 $218C 拳\"START\"（asm :3534）"
+        );
         assert_eq!(vram_password_please().len(), 36, "PASSWORD_PLEASE $99E3");
-        assert_eq!(&vram_password_please()[0..3], &[0x20, 0x88, 0x10], "\"PASS WORD PLEASE\" 行 $2088（16 字符）");
+        assert_eq!(
+            &vram_password_please()[0..3],
+            &[0x20, 0x88, 0x10],
+            "\"PASS WORD PLEASE\" 行 $2088（16 字符）"
+        );
         assert_eq!(vram_game_over().len(), 13, "GAME_OVER $93B9");
-        assert_eq!(&vram_game_over()[0..3], &[0x21, 0x8C, 0x09], "\"GAME OVER\" 行 $218C（9 字符）");
+        assert_eq!(
+            &vram_game_over()[0..3],
+            &[0x21, 0x8C, 0x09],
+            "\"GAME OVER\" 行 $218C（9 字符）"
+        );
         for (name, seg) in [
             ("intro", intro),
             ("start", vram_start_continue()),
@@ -1019,15 +1151,27 @@ mod palette_tests {
     #[test]
     fn sound_tables_match_rom_anchors() {
         assert_eq!(sfx_tables().len(), 0x7c, "$B289-$B20D（GamePaused 4B + 记录窗 0x78）");
-        assert_eq!(sfx_record4(0xB20D).unwrap(), &[0x80, 0x7F, 0x80, 0x48], "SFXData@GamePaused（ROM 实读）");
-        assert_eq!(sfx_record4(0xB211).unwrap(), &[0x35, 0x7F, 0x00, 0xB0], "W3[0] ScrewAttack");
+        assert_eq!(
+            sfx_record4(0xB20D).unwrap(),
+            &[0x80, 0x7F, 0x80, 0x48],
+            "SFXData@GamePaused（ROM 实读）"
+        );
+        assert_eq!(
+            sfx_record4(0xB211).unwrap(),
+            &[0x35, 0x7F, 0x00, 0xB0],
+            "W3[0] ScrewAttack"
+        );
         assert_eq!(sfx_record4(0xB225).unwrap(), &[0xC1, 0x89, 0x02, 0x0F], "SamusHit");
         assert_eq!(sfx_record4(0xB279).unwrap(), &[0x09, 0x7F, 0x30, 0x48], "Beep");
         assert_eq!(sfx_record4(0xB285).unwrap(), &[0x7F, 0x7F, 0x30, 0xB2], "W4[6]");
         assert!(sfx_record4(0xB20C).is_none(), "窗外低址（$B200 SFXData 头区）");
         assert!(sfx_record4(0xB286).is_none(), "窗外高址（跨窗尾）");
         assert_eq!(song_headers().len(), 12 * 13);
-        assert_eq!(&song_headers()[0..5], &[0x0B, 0xFF, 0xF0, 0x01, 0x01], "表首行=Ridley 执行 bank4 $BD31+#0x41（#273）");
+        assert_eq!(
+            &song_headers()[0..5],
+            &[0x0B, 0xFF, 0xF0, 0x01, 0x01],
+            "表首行=Ridley 执行 bank4 $BD31+#0x41（#273）"
+        );
         assert_eq!(song_header_offsets().len(), 12);
         assert_eq!(
             &song_header_offsets()[0..6],
@@ -1072,10 +1216,13 @@ mod palette_tests {
         assert_eq!(ptrs.len() % 4, 0, "每索引 2 个 u16（R/L）");
         let first = u16::from_le_bytes([ptrs[0], ptrs[1]]);
         assert_eq!(first, 0x97EF, "首个指针 = 串区起点 $97EF");
-        assert!(ptrs.chunks(2).all(|w| {
-            let p = u16::from_le_bytes([w[0], w[1]]) as usize;
-            (0x97EF..0x97EF + 512).contains(&p) // 串区窗 512 B（$97EF..$99EF）
-        }), "全部指针落在串区内");
+        assert!(
+            ptrs.chunks(2).all(|w| {
+                let p = u16::from_le_bytes([w[0], w[1]]) as usize;
+                (0x97EF..0x97EF + 512).contains(&p) // 串区窗 512 B（$97EF..$99EF）
+            }),
+            "全部指针落在串区内"
+        );
         assert_eq!(enemy_movement_strings(0).len(), 512);
         // L977B 与朝向段同源（迁移只改来源不改字节）。
         assert_eq!(enemy_facing(0).len(), 64);
@@ -1087,12 +1234,23 @@ mod palette_tests {
     #[test]
     fn title_tables_match_asm_anchors() {
         let exp: [(&str, usize); 17] = [
-            ("title.fade", 12), ("title.pal_select", 13), ("title.start_cont", 2),
-            ("title.end_star", 156), ("title.pw_err", 15), ("title.pw_rows", 10),
-            ("title.pw_grid", 65), ("title.cursor_x", 12), ("title.charsel_y", 5),
-            ("title.charsel_x", 13), ("title.sparkle_top", 54), ("title.sparkle_bottom", 98),
-            ("title.sparkle_init", 11), ("title.flash_pal", 10), ("title.init_cross", 64),
-            ("title.cross_len", 5), ("title.cross_data", 68),
+            ("title.fade", 12),
+            ("title.pal_select", 13),
+            ("title.start_cont", 2),
+            ("title.end_star", 156),
+            ("title.pw_err", 15),
+            ("title.pw_rows", 10),
+            ("title.pw_grid", 65),
+            ("title.cursor_x", 12),
+            ("title.charsel_y", 5),
+            ("title.charsel_x", 13),
+            ("title.sparkle_top", 54),
+            ("title.sparkle_bottom", 98),
+            ("title.sparkle_init", 11),
+            ("title.flash_pal", 10),
+            ("title.init_cross", 64),
+            ("title.cross_len", 5),
+            ("title.cross_data", 68),
         ];
         let got: [(&'static str, usize); 17] = [
             (PackKey::Fade.name(), title_fade().len()),
@@ -1116,7 +1274,9 @@ mod palette_tests {
         assert_eq!(got, exp);
         // 行指针表（`PasswordRowTbl ; 00:9998` → 五个 u16 LE，行距 13）。
         let rows = title_pw_rows();
-        let addrs: Vec<u16> = (0..5).map(|r| u16::from_le_bytes([rows[r * 2], rows[r * 2 + 1]])).collect();
+        let addrs: Vec<u16> = (0..5)
+            .map(|r| u16::from_le_bytes([rows[r * 2], rows[r * 2 + 1]]))
+            .collect();
         assert_eq!(addrs, vec![0x99A2, 0x99AF, 0x99BC, 0x99C9, 0x99D6]);
         assert!(addrs.windows(2).all(|w| w[1] - w[0] == 13));
         // Bottom 表末尾必须是 `SignMagSpeed $00` 终止项（98 B 的第 97 字节为 0）。
@@ -1133,12 +1293,22 @@ mod palette_tests {
 // 不宜逐帧分配，也不该把 6 B 记录布局漏给调用方。
 
 static ITEMS: LazyLock<[Vec<crate::area::items::SpecialItem>; 5]> = LazyLock::new(|| {
-    let keys = [PackKey::BrItems, PackKey::NoItems, PackKey::KrItems,
-                PackKey::ToItems, PackKey::RiItems];
+    let keys = [
+        PackKey::BrItems,
+        PackKey::NoItems,
+        PackKey::KrItems,
+        PackKey::ToItems,
+        PackKey::RiItems,
+    ];
     let mut out: [Vec<crate::area::items::SpecialItem>; 5] = Default::default();
     for (slot, key) in out.iter_mut().zip(keys) {
         let body = pack::get(key);
-        assert!(body.len() % 6 == 0, "{}: 记录长 {} 不是 6 的倍数", key.name(), body.len());
+        assert!(
+            body.len() % 6 == 0,
+            "{}: 记录长 {} 不是 6 的倍数",
+            key.name(),
+            body.len()
+        );
         for r in body.chunks_exact(6) {
             slot.push(crate::area::items::SpecialItem {
                 map_y: r[0],
@@ -1182,9 +1352,7 @@ pub fn tourian_metroid_data() -> &'static [u8] {
 /// `AreaPaletteToggle`（5 区，area 序 Br/No/Kr/To/Ri）——`MoreInit 07:C81D` 写
 /// `PaletteToggle($0076)`；电梯换区再做 `eor 7`。ROM 值：`[01,01,06,06,06]`。
 pub fn area_pal_toggle(area: u8) -> Option<u8> {
-    pack::get(PackKey::AreaPalToggle)
-        .get(area_idx(area)? as usize)
-        .copied()
+    pack::get(PackKey::AreaPalToggle).get(area_idx(area)? as usize).copied()
 }
 
 /// `IntroStarsData ; 00:98C0`（160 B）——boot 写 WRAM `$6E00-$6E9F` 的源。
@@ -1300,8 +1468,8 @@ fn area_header_key(area: u8) -> Option<PackKey> {
 
 /// 读区头参数（ROM `$95CD-$95D9`）。`area` 为 `InArea & $0F`；非法区号 panic（fail-loud）。
 pub fn area_header(area: u8) -> AreaHeader {
-    let key = area_header_key(area)
-        .unwrap_or_else(|| panic!("区头访问：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）"));
+    let key =
+        area_header_key(area).unwrap_or_else(|| panic!("区头访问：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）"));
     let b = pack::get(key);
     assert_eq!(b.len(), 13, "区头段长应为 13 B（$95CD-$95D9）");
     AreaHeader {
@@ -1337,8 +1505,8 @@ fn en_aux_key(area: u8) -> Option<PackKey> {
 }
 
 fn en_aux(area: u8) -> &'static [u8] {
-    let key = en_aux_key(area)
-        .unwrap_or_else(|| panic!("敌辅助表：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）"));
+    let key =
+        en_aux_key(area).unwrap_or_else(|| panic!("敌辅助表：非法区号 area={area:#04X}（InArea&$0F 应为 0..=4）"));
     let b = pack::get(key);
     assert_eq!(b.len(), 182, "敌辅助表段长应为 182 B");
     b
@@ -1353,23 +1521,41 @@ pub fn enemy_movement_choice_offset(area: u8) -> &'static [u8] {
     en_aux_slice(area, 0, EN_AUX_CHOICE_LEN)
 }
 /// `EnAccelYTable ; $972B`（20 B）。
-pub fn en_accel_y(area: u8) -> &'static [u8] { en_aux_slice(area, 16, 20) }
+pub fn en_accel_y(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 16, 20)
+}
 /// `EnAccelXTable ; $973F`（20 B）。
-pub fn en_accel_x(area: u8) -> &'static [u8] { en_aux_slice(area, 36, 20) }
+pub fn en_accel_x(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 36, 20)
+}
 /// `EnSpeedYTable ; $9753`（20 B）。
-pub fn en_speed_y(area: u8) -> &'static [u8] { en_aux_slice(area, 56, 20) }
+pub fn en_speed_y(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 56, 20)
+}
 /// `EnSpeedXTable ; $9767`（20 B）。
-pub fn en_speed_x(area: u8) -> &'static [u8] { en_aux_slice(area, 76, 20) }
+pub fn en_speed_x(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 76, 20)
+}
 /// `EnProjectileRisingAnimIndexTable ; $978B`（16 B）。
-pub fn en_projectile_rising_anim(area: u8) -> &'static [u8] { en_aux_slice(area, 112, 16) }
+pub fn en_projectile_rising_anim(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 112, 16)
+}
 /// `EnProjectilePosOffsetX ; $979B`（8 B）。
-pub fn en_projectile_pos_offset_x(area: u8) -> &'static [u8] { en_aux_slice(area, 128, 8) }
+pub fn en_projectile_pos_offset_x(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 128, 8)
+}
 /// `EnProjectilePosOffsetY ; $97A3`（4 B）。
-pub fn en_projectile_pos_offset_y(area: u8) -> &'static [u8] { en_aux_slice(area, 136, 4) }
+pub fn en_projectile_pos_offset_y(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 136, 4)
+}
 /// `EnProjectileMovementPtrTable ; $97A7`（8 B，4 × u16）。
-pub fn en_projectile_movement_ptrs(area: u8) -> &'static [u8] { en_aux_slice(area, 140, 8) }
+pub fn en_projectile_movement_ptrs(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 140, 8)
+}
 /// `VRAMStringPtrTable ; $97AF`（34 B，`PtrTableEntryArea` 记录）。
-pub fn vram_string_ptrs(area: u8) -> &'static [u8] { en_aux_slice(area, 148, 34) }
+pub fn vram_string_ptrs(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 148, 34)
+}
 
 /// 瓦片爆用的第 `id` 条 VRAM 字符串（`VRAMStringPtrTable` 下标，0..16）。
 ///
@@ -1393,7 +1579,11 @@ pub fn end_palette(n: u8) -> Option<&'static [u8]> {
     let off = |i: usize| u16::from_le_bytes([seg[i * 2], seg[i * 2 + 1]]) as usize;
     let body = cnt * 2;
     let start = body + off(n as usize);
-    let end = if (n as usize) + 1 < cnt { body + off(n as usize + 1) } else { seg.len() };
+    let end = if (n as usize) + 1 < cnt {
+        body + off(n as usize + 1)
+    } else {
+        seg.len()
+    };
     if end < start || end > seg.len() {
         return None;
     }
@@ -1410,7 +1600,11 @@ pub fn end_credits(page: u8) -> Option<&'static [u8]> {
     let off = |i: usize| u16::from_le_bytes([seg[i * 2], seg[i * 2 + 1]]) as usize;
     let body = n * 2;
     let start = body + off(page as usize);
-    let end = if (page as usize) + 1 < n { body + off(page as usize + 1) } else { seg.len() };
+    let end = if (page as usize) + 1 < n {
+        body + off(page as usize + 1)
+    } else {
+        seg.len()
+    };
     if end < start || end > seg.len() {
         return None;
     }
@@ -1429,7 +1623,11 @@ pub fn end_samus(idx: u8) -> Option<&'static [u8]> {
     let off = |i: usize| u16::from_le_bytes([seg[i * 2], seg[i * 2 + 1]]) as usize;
     let body = N * 2;
     let start = body + off(idx as usize);
-    let end = if (idx as usize) + 1 < N { body + off(idx as usize + 1) } else { seg.len() };
+    let end = if (idx as usize) + 1 < N {
+        body + off(idx as usize + 1)
+    } else {
+        seg.len()
+    };
     if end < start || end > seg.len() {
         return None;
     }
@@ -1469,7 +1667,9 @@ pub fn background_tile_pattern(area: u8, id: u8) -> Option<&'static [u8]> {
 }
 /// `EnAccelY/X` + `EnSpeedY/X` **连续 80 B 窗**（各 20 B）——asm 用同一 `y` 分别查四表，
 /// `y` 越界时会读进下一张表，故必须按同一窗口索引而不是切成四个独立切片。
-pub fn en_accel_speed_window(area: u8) -> &'static [u8] { en_aux_slice(area, 16, 80) }
+pub fn en_accel_speed_window(area: u8) -> &'static [u8] {
+    en_aux_slice(area, 16, 80)
+}
 
 /// `EnemyMovementChoices ; $97D1`（30 B）——每种敌型的「移动索引候选集」字符串表。
 ///
@@ -1583,9 +1783,13 @@ fn en_anim_idx(area: u8) -> &'static [u8] {
 }
 
 /// `AreaEnProjectileKilledAnimIndex ; $95DC`（1 B）。
-pub fn en_projectile_killed_anim(area: u8) -> u8 { en_anim_idx(area)[0] }
+pub fn en_projectile_killed_anim(area: u8) -> u8 {
+    en_anim_idx(area)[0]
+}
 /// `AreaExplosionAnimIndex ; $95DD`（1 B）。
-pub fn explosion_anim(area: u8) -> u8 { en_anim_idx(area)[1] }
+pub fn explosion_anim(area: u8) -> u8 {
+    en_anim_idx(area)[1]
+}
 /// `AreaEnProjectileFallingAnimIndex ; $95E0`（word）。
 pub fn en_projectile_falling_anim(area: u8) -> u16 {
     u16::from_le_bytes([en_anim_idx(area)[4], en_anim_idx(area)[5]])
@@ -1595,7 +1799,9 @@ pub fn en_projectile_splatter_anim(area: u8) -> u16 {
     u16::from_le_bytes([en_anim_idx(area)[6], en_anim_idx(area)[7]])
 }
 /// `AreaMellowAnimIndex ; $95E4`（1 B）。
-pub fn mellow_anim_index(area: u8) -> u8 { en_anim_idx(area)[8] }
+pub fn mellow_anim_index(area: u8) -> u8 {
+    en_anim_idx(area)[8]
+}
 
 /// SFX 4B 记录窗基址（`$B211`）；窗口内记录以**绝对 ROM 址**引用。
 /// SFX 段窗起点：`SFXData@GamePaused ; $B20D`（暂停音 4 B）——其后紧跟
@@ -1666,26 +1872,60 @@ pub fn sfx_record4(addr: u16) -> Option<&'static [u8; 4]> {
 }
 
 /// 标题屏 17 张小表（bank0；表址/真长/漂移更正说明见 `extract::TITLE_TABLES`）。
-pub fn title_fade() -> &'static [u8] { pack::get(PackKey::Fade) }
-pub fn title_pal_select() -> &'static [u8] { pack::get(PackKey::PalSelect) }
-pub fn title_start_cont() -> &'static [u8] { pack::get(PackKey::StartCont) }
-pub fn title_end_star() -> &'static [u8] { pack::get(PackKey::EndStar) }
-pub fn title_pw_err() -> &'static [u8] { pack::get(PackKey::PwErr) }
+pub fn title_fade() -> &'static [u8] {
+    pack::get(PackKey::Fade)
+}
+pub fn title_pal_select() -> &'static [u8] {
+    pack::get(PackKey::PalSelect)
+}
+pub fn title_start_cont() -> &'static [u8] {
+    pack::get(PackKey::StartCont)
+}
+pub fn title_end_star() -> &'static [u8] {
+    pack::get(PackKey::EndStar)
+}
+pub fn title_pw_err() -> &'static [u8] {
+    pack::get(PackKey::PwErr)
+}
 /// `PasswordRowTbl ; 00:9998`（5×u16 LE：`$99A2/$99AF/$99BC/$99C9/$99D6`）。
-pub fn title_pw_rows() -> &'static [u8] { pack::get(PackKey::PwRows) }
+pub fn title_pw_rows() -> &'static [u8] {
+    pack::get(PackKey::PwRows)
+}
 /// 密码 5×13 网格（`PasswordRow0..` @ `$99A2`，65 B）。
-pub fn title_pw_grid() -> &'static [u8] { pack::get(PackKey::PwGrid) }
-pub fn title_cursor_x() -> &'static [u8] { pack::get(PackKey::CursorX) }
-pub fn title_charsel_y() -> &'static [u8] { pack::get(PackKey::CharselY) }
-pub fn title_charsel_x() -> &'static [u8] { pack::get(PackKey::CharselX) }
-pub fn title_sparkle_top() -> &'static [u8] { pack::get(PackKey::SparkleTop) }
+pub fn title_pw_grid() -> &'static [u8] {
+    pack::get(PackKey::PwGrid)
+}
+pub fn title_cursor_x() -> &'static [u8] {
+    pack::get(PackKey::CursorX)
+}
+pub fn title_charsel_y() -> &'static [u8] {
+    pack::get(PackKey::CharselY)
+}
+pub fn title_charsel_x() -> &'static [u8] {
+    pack::get(PackKey::CharselX)
+}
+pub fn title_sparkle_top() -> &'static [u8] {
+    pack::get(PackKey::SparkleTop)
+}
 /// 98 B（49 条，含 `SignMagSpeed $00` 终止）——旧 54 B 截断是烘焙漂移，已更正。
-pub fn title_sparkle_bottom() -> &'static [u8] { pack::get(PackKey::SparkleBottom) }
-pub fn title_sparkle_init() -> &'static [u8] { pack::get(PackKey::SparkleInit) }
-pub fn title_flash_pal() -> &'static [u8] { pack::get(PackKey::ScreenFlashPal) }
-pub fn title_init_cross() -> &'static [u8] { pack::get(PackKey::InitCross) }
-pub fn title_cross_len() -> &'static [u8] { pack::get(PackKey::CrossLen) }
-pub fn title_cross_data() -> &'static [u8] { pack::get(PackKey::CrossData) }
+pub fn title_sparkle_bottom() -> &'static [u8] {
+    pack::get(PackKey::SparkleBottom)
+}
+pub fn title_sparkle_init() -> &'static [u8] {
+    pack::get(PackKey::SparkleInit)
+}
+pub fn title_flash_pal() -> &'static [u8] {
+    pack::get(PackKey::ScreenFlashPal)
+}
+pub fn title_init_cross() -> &'static [u8] {
+    pack::get(PackKey::InitCross)
+}
+pub fn title_cross_len() -> &'static [u8] {
+    pack::get(PackKey::CrossLen)
+}
+pub fn title_cross_data() -> &'static [u8] {
+    pack::get(PackKey::CrossData)
+}
 
 /// `IntroStarPalette0..7 ; 00:8B0F`（8×10B：星闪调色板，按 `IntroStarOffset` 索引）。
 pub fn intro_star_palettes() -> &'static [u8] {
@@ -1798,8 +2038,14 @@ mod tests_rom_queries {
     fn rom_vec_matches_all_bank_pairs() {
         boot();
         let expect = [
-            (0x3F, 0x00), (0x80, 0x00), (0x00, 0x01), (0x00, 0x03),
-            (0x00, 0x02), (0x40, 0x02), (0x25, 0x30), (0x03, 0x38),
+            (0x3F, 0x00),
+            (0x80, 0x00),
+            (0x00, 0x01),
+            (0x00, 0x03),
+            (0x00, 0x02),
+            (0x40, 0x02),
+            (0x25, 0x30),
+            (0x03, 0x38),
         ];
         for (w, e) in expect.iter().enumerate() {
             assert_eq!(rom_vec(w), *e, "bank{w} 向量");
@@ -1856,10 +2102,7 @@ mod tests_end_sprites {
     #[test]
     fn sound_semantic_accessors_match_pack_anchors() {
         assert_eq!(sfx_data().len(), 16);
-        assert_eq!(
-            &sfx_data()[..14],
-            &[0, 16, 1, 24, 0, 1, 56, 1, 2, 64, 0, 9, 88, 128]
-        );
+        assert_eq!(&sfx_data()[..14], &[0, 16, 1, 24, 0, 1, 56, 1, 2, 64, 0, 9, 88, 128]);
         assert_eq!(sfx_tables().len(), 124);
         assert_eq!(sfx_record_by_id(0), Some(&[128, 127, 128, 72]));
         assert_eq!(sfx_record_by_id(1), Some(&[53, 127, 0, 176]));
@@ -1867,10 +2110,7 @@ mod tests_end_sprites {
         assert_eq!(sfx_record_by_id(27), Some(&[9, 127, 48, 72]));
         assert_eq!(sfx_record_by_id(30), Some(&[127, 127, 48, 178]));
         assert!(sfx_record_by_id(31).is_none());
-        assert_eq!(
-            &song_header_offsets()[..6],
-            &[65, 143, 52, 39, 26, 13]
-        );
+        assert_eq!(&song_header_offsets()[..6], &[65, 143, 52, 39, 26, 13]);
         let tourian = &song_headers()[13..26];
         assert_eq!(tourian, &[11, 255, 3, 0, 0, 89, 190, 71, 190, 98, 190, 0, 0]);
         let brinstar = &song_headers()[91..104];
@@ -1884,5 +2124,4 @@ mod tests_end_sprites {
         assert_eq!(note_length_at(34), 32);
         assert_eq!(note_length_at(35), 0);
     }
-
 }

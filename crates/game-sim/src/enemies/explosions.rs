@@ -33,10 +33,7 @@ fn update_one(
     if slot.delay == 9 {
         let index = usize::from(slot.quantity.wrapping_mul(2));
         let speed_y = EXPLOSION_MOVEMENT_TABLE.get(index).copied().unwrap_or(0);
-        let speed_x = EXPLOSION_MOVEMENT_TABLE
-            .get(index + 1)
-            .copied()
-            .unwrap_or(0);
+        let speed_x = EXPLOSION_MOVEMENT_TABLE.get(index + 1).copied().unwrap_or(0);
         let temp = EnemySlot {
             y: slot.y,
             x: slot.x,
@@ -65,9 +62,7 @@ fn update_one(
             if length > 2 {
                 let frames = assets::enemy_frames(area);
                 let offset = offset as usize;
-                if let (Some(&radius_y), Some(&radius_x)) =
-                    (frames.get(offset + 1), frames.get(offset + 2))
-                {
+                if let (Some(&radius_y), Some(&radius_x)) = (frames.get(offset + 1), frames.get(offset + 2)) {
                     slot.radius_y = radius_y;
                     slot.radius_x = radius_x;
                 }
@@ -90,10 +85,7 @@ fn update_one(
 }
 
 /// `UpdateAllEnemyExplosions 07:FA9D`：4 个子槽依次更新（status==0 跳过）。
-pub fn update_enemy_explosions(
-    pool: &mut EnemyPool,
-    ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+pub fn update_enemy_explosions(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
     for slot_id in 0..ENEMY_EXPLOSION_SLOT_COUNT {
         if pool.explosions[slot_id].status == 0 {
             // 旧 `UpdateAllEnemyExplosions` 跳过 status==0 槽，不绘制。
@@ -103,8 +95,7 @@ pub fn update_enemy_explosions(
         update_one(ctx.area, &mut pool.explosions[slot_id], ctx, slot_id as u8)?;
         // 旧 `UpdateEnemyExplosion 07:FAB4`：即便 `RemoveEnemy` 已把 status 清 0，
         // 末尾仍 `jmp AnimDrawEnemy`；animFrame 非 `FrameNone` 即写 OAM。
-        pool.drawn_explosions[slot_id] =
-            pool.explosions[slot_id].anim_frame != FRAME_NONE;
+        pool.drawn_explosions[slot_id] = pool.explosions[slot_id].anim_frame != FRAME_NONE;
     }
     Ok(())
 }
@@ -122,10 +113,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 0,
-                        palette: 0
-                    },
+                    tile: TileRef { tile: 0, palette: 0 },
                     passable: true,
                 };
                 64 * 64

@@ -4,8 +4,8 @@
 //! 可独立测试的语义槽、确定性随机数、公共状态机、可见性、移动/动画与 AI 分派。
 
 pub mod ai;
-pub mod boss;
 pub mod animation;
+pub mod boss;
 pub mod common;
 pub mod dragon;
 pub mod explosions;
@@ -29,10 +29,10 @@ use game_domain::{sound::SfxId, ScrollDirection, StatueKind};
 use crate::player::Player;
 
 pub use state::{
-    ContactResponse, EnemyBehavior, EnemyExplosionSlot, EnemyProjectileSlot, EnemyRunError,
-    EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot, RngState, SkreeProjectileSlot,
-    ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_PROJECTILE_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT,
-    PIPE_BUG_HOLE_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
+    ContactResponse, EnemyBehavior, EnemyExplosionSlot, EnemyProjectileSlot, EnemyRunError, EnemySlot,
+    MellowHandlerSlot, MellowSlot, PipeBugHoleSlot, RngState, SkreeProjectileSlot, ENEMY_EXPLOSION_SLOT_COUNT,
+    ENEMY_PROJECTILE_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, PIPE_BUG_HOLE_SLOT_COUNT,
+    SKREE_PROJECTILE_SLOT_COUNT,
 };
 
 /// 敌人公共框架每帧所需的输入（语义值，不携带平台/存储细节）。
@@ -218,11 +218,7 @@ impl EnemyPool {
     }
 
     /// 执行一帧敌人槽循环（槽 5→0，保留原版可见性/30FPS/空槽语义）。
-    pub fn update_frame(
-        &mut self,
-        ctx: &mut EnemyFrameContext<'_>,
-        player: &mut Player,
-    ) -> Result<(), EnemyRunError> {
+    pub fn update_frame(&mut self, ctx: &mut EnemyFrameContext<'_>, player: &mut Player) -> Result<(), EnemyRunError> {
         for slot_id in (0..ENEMY_SLOT_COUNT).rev() {
             let status = self.enemies[slot_id].status;
             if status == 1 || status == 2 {
@@ -266,10 +262,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 0,
-                        palette: 0,
-                    },
+                    tile: TileRef { tile: 0, palette: 0 },
                     passable: true,
                 };
                 64 * 64

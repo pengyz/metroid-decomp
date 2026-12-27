@@ -24,10 +24,7 @@ pub(crate) fn set_door_room_ptr(mem: &mut Manager, idx: u8, ptr: u16) {
 pub(crate) fn door_room_ptr(mem: &Manager, idx: u8) -> u16 {
     debug_assert!(idx < 4, "DoorRoomRAMPtr 只有 4 列");
     let o = (idx as u16) * 2;
-    u16::from_le_bytes([
-        mem.read_ram(DOOR_ROOM_PTR_LO + o),
-        mem.read_ram(DOOR_ROOM_PTR_HI + o),
-    ])
+    u16::from_le_bytes([mem.read_ram(DOOR_ROOM_PTR_LO + o), mem.read_ram(DOOR_ROOM_PTR_HI + o)])
 }
 
 /// 管道虫洞表（`PipeBugHoles`）。
@@ -71,8 +68,7 @@ pub(crate) fn door_delete_offscreen_enemies(mem: &mut Manager) {
         }
         x -= 0x20;
     }
-    let y = (mem.ctrl_shadow() ^ mem.scroll_dir())
-        & 0x01;
+    let y = (mem.ctrl_shadow() ^ mem.scroll_dir()) & 0x01;
     let mut x: u16 = 0x18;
     loop {
         if mem.read_ram(PIPE_BUG_HOLES + x + 4) == y {

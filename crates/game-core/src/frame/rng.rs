@@ -20,7 +20,10 @@ impl GameRng {
     /// 算法步进（纯函数面）：(n1+RN1_STEP, n2+RN2_STEP)——【G9 归一（r19）】步进常量
     /// 单源=crate::rng（RngState 同值面）；本件只留句柄形（D1 接口占位）。
     pub fn step(n1: u8, n2: u8) -> (u8, u8) {
-        (n1.wrapping_add(crate::rng::RN1_STEP), n2.wrapping_add(crate::rng::RN2_STEP))
+        (
+            n1.wrapping_add(crate::rng::RN1_STEP),
+            n2.wrapping_add(crate::rng::RN2_STEP),
+        )
     }
 }
 

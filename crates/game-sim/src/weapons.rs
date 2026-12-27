@@ -8,9 +8,7 @@
 //! `CheckMissileToggle` 07:DB17）。旧 `game-core` 仅作参考（用户 m18418）。
 
 use game_data::assets;
-use game_domain::{
-    AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection,
-};
+use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection};
 
 use crate::enemies::visibility::is_object_visible;
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
@@ -28,9 +26,9 @@ const MOTHER_BRAIN_TILE_START: u16 = 94;
 const MOTHER_BRAIN_TILE_END: u16 = 113;
 
 use crate::projectile::{
-    is_blast_tile, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY,
-    BOMB_EXPLODE_PHASES, BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, SCREEN_HEIGHT,
-    WALKABLE_TILE_MIN, WAVE_SLOT_ONE_START_STEP,
+    is_blast_tile, tile_at, tile_coords, Projectile, BEAM_DIE_DELAY, BOMB_DIE_DELAY, BOMB_EXPLODE_PHASES,
+    BOMB_EXPLODE_TICKS, MISSILE_DIE_DELAY, PROJECTILE_SLOTS, SCREEN_HEIGHT, WALKABLE_TILE_MIN,
+    WAVE_SLOT_ONE_START_STEP,
 };
 
 /// 冰束音效语义位（旧 `HasBeamSFX` bit0）。
@@ -68,7 +66,6 @@ impl DoorHit {
         }
     }
 }
-
 
 /// 投射物更新的房间/滚动上下文。
 ///
@@ -218,12 +215,7 @@ impl WeaponSystem {
     /// 从玩家 tick 请求开火（旧 `FireSamusProjectileForwards/Upwards`）。
     ///
     /// 只使用请求里的 `direction`/`facing`/`origin`（handler 相位、位移前捕获的值）。
-    pub fn fire(
-        &mut self,
-        request: FireRequest,
-        player: &mut Player,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    pub fn fire(&mut self, request: FireRequest, player: &mut Player, events: &mut Vec<PlayerEvent>) {
         self.sync_from_player(player);
         let Some(slot) = self.projectiles.iter().position(|p| p.state.is_empty()) else {
             return;
@@ -253,11 +245,7 @@ impl WeaponSystem {
 
         if player.abilities.has(AbilitySet::WAVE_BEAM) && !player.missile_mode {
             projectile.state = ProjectileState::WaveBeam;
-            projectile.wave_step = if slot == 1 {
-                WAVE_SLOT_ONE_START_STEP
-            } else {
-                0
-            };
+            projectile.wave_step = if slot == 1 { WAVE_SLOT_ONE_START_STEP } else { 0 };
         }
         if player.abilities.has(AbilitySet::ICE_BEAM) && !player.missile_mode {
             projectile.state = ProjectileState::IceBeam;
@@ -294,11 +282,7 @@ impl WeaponSystem {
                 (x, -6)
             }
             FireDirection::Upwards => {
-                let x = if request.facing == Facing::Right {
-                    1
-                } else {
-                    -1
-                };
+                let x = if request.facing == Facing::Right { 1 } else { -1 };
                 let y = if projectile.state == ProjectileState::WaveBeam {
                     -20
                 } else {
@@ -313,23 +297,14 @@ impl WeaponSystem {
         // 竖向房（Up/Down，bit1=0）X 越界失败；失败轴保留原 Samus 坐标（y 轴失败连带跳过
         // X 轴，x 轴失败保留已成功的 Y 更新）。`place_*` 忽略 carry 继续装弹。
         let horizontal = player.scroll_state().viewport.direction.code() & 2 != 0;
-        let (y, x, page) = place_at_arm_cannon(
-            request.origin,
-            player.name_table_page(),
-            offset_x,
-            offset_y,
-            horizontal,
-        );
+        let (y, x, page) =
+            place_at_arm_cannon(request.origin, player.name_table_page(), offset_x, offset_y, horizontal);
         projectile.name_table_page = page;
         projectile.position = Position { x, y };
 
         match request.direction {
             FireDirection::Forwards => {
-                let speed = if request.facing == Facing::Right {
-                    4
-                } else {
-                    -4
-                };
+                let speed = if request.facing == Facing::Right { 4 } else { -4 };
                 projectile.velocity_x = crate::player::Fixed::from_int(speed);
                 projectile.velocity_y = crate::player::Fixed::ZERO;
             }
@@ -366,12 +341,7 @@ impl WeaponSystem {
     ///
     /// 资格（Rolling 路径、BOMBS、物理前 `speed_y==0`、`!on_elevator`）由 `Player::tick`
     /// 固化在请求存在性中；本方法不重查 post-tick 状态。
-    pub fn place_bomb(
-        &mut self,
-        request: PlaceBombRequest,
-        player: &mut Player,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    pub fn place_bomb(&mut self, request: PlaceBombRequest, player: &mut Player, events: &mut Vec<PlayerEvent>) {
         self.sync_from_player(player);
         let Some(slot) = self.projectiles.iter().position(|p| p.state.is_empty()) else {
             return;
@@ -439,20 +409,18 @@ impl WeaponSystem {
                 projectile.die_delay = BOMB_DIE_DELAY;
             }
             ProjectileState::BombCountdown => self.update_bomb_countdown(projectile),
-            ProjectileState::BombExplode => self.update_bomb_explode(
-                projectile,
-                context.layout_for(projectile.name_table_page),
-                area,
-            ),
+            ProjectileState::BombExplode => {
+                self.update_bomb_explode(projectile, context.layout_for(projectile.name_table_page), area)
+            }
         }
         // 旧 `DrawBullet` → `AnimDrawObject(1)`；`DrawBomb` → `AnimDrawObject(3)`。
         // 清槽后仍 `jmp DrawBullet`（`UpdateBulletExplode 07:D5C8`）→ 这一拍仍要推进动画并画一帧。
         let drawn = projectile.state != ProjectileState::Empty || projectile.draw_after_clear;
         if drawn {
             match projectile.state {
-                ProjectileState::BombPlaced
-                | ProjectileState::BombCountdown
-                | ProjectileState::BombExplode => projectile.update_animation(3),
+                ProjectileState::BombPlaced | ProjectileState::BombCountdown | ProjectileState::BombExplode => {
+                    projectile.update_animation(3)
+                }
                 _ => projectile.update_animation(1),
             }
             // 旧 `ObjDrawFrame 07:DE4A`：`animFrame == FrameNone` 走 `ClearObjectCntrl`，不更新
@@ -570,7 +538,8 @@ impl WeaponSystem {
         // carry 区分两种路径的净效果均为移动一次）。门瓦先登记命中，导弹特瓦
         // 命中登记（Wave 非导弹不会登记）后继续移动。
         if tile == 78 {
-            self.door_hits.push(DoorHit::new(projectile.position, DoorHitKind::Beam, 0));
+            self.door_hits
+                .push(DoorHit::new(projectile.position, DoorHitKind::Beam, 0));
         }
         if area & AREA_NUMBER_MASK == TOURIAN_AREA && tile < WALKABLE_TILE_MIN {
             self.record_tourian_special_hit(projectile, tile, projectile.position);
@@ -633,8 +602,7 @@ impl WeaponSystem {
             5 => (2, 0),
             _ => return,
         };
-        let Some((target_column, target_row)) = offset_tile(column, row, delta_column, delta_row)
-        else {
+        let Some((target_column, target_row)) = offset_tile(column, row, delta_column, delta_row) else {
             return;
         };
         let Some(cell) = layout.cell(target_column, target_row) else {
@@ -863,10 +831,7 @@ mod tests {
         let cells = (0..rows)
             .flat_map(|_| {
                 (0..columns).map(|_| game_domain::RoomCell {
-                    tile: game_domain::TileRef {
-                        tile: 140,
-                        palette: 0,
-                    },
+                    tile: game_domain::TileRef { tile: 140, palette: 0 },
                     passable: false,
                 })
             })
@@ -909,35 +874,19 @@ mod tests {
     fn fire_finds_first_empty_slot_in_order() {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam);
         assert_eq!(weapons.projectiles[1].state, ProjectileState::Empty);
         assert_eq!(events, vec![PlayerEvent::Shot, PlayerEvent::BeamFired]);
 
         events.clear();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[1].state, ProjectileState::NormalBeam);
         events.clear();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[2].state, ProjectileState::NormalBeam);
         events.clear();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert!(events.is_empty(), "槽满时无事件、不覆盖");
     }
 
@@ -949,11 +898,7 @@ mod tests {
             .with(AbilitySet::ICE_BEAM)
             .with(AbilitySet::LONG_BEAM);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::IceBeam);
         assert!(weapons.projectiles[0].freezes_enemies);
         assert_eq!(weapons.has_beam_sfx, HAS_BEAM_SFX_ICE | HAS_BEAM_SFX_LONG);
@@ -965,21 +910,9 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].wave_step, 0);
         assert_eq!(weapons.projectiles[1].wave_step, WAVE_SLOT_ONE_START_STEP);
         assert_eq!(weapons.projectiles[2].wave_step, 0);
@@ -994,16 +927,8 @@ mod tests {
         let mut events = Vec::new();
         let empty = all_tiles_room(255);
         // 前两发都走波束：槽 0 起始 step 0（dy=-7），槽 1 起始 step 6（dy=+7）。
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].wave_step, 0);
         assert_eq!(weapons.projectiles[1].wave_step, WAVE_SLOT_ONE_START_STEP);
         weapons.update_projectiles(&empty);
@@ -1024,28 +949,16 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         // 向右：+8, y-6。
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].position, Position { x: 136, y: 170 });
         assert_eq!(weapons.projectiles[0].velocity_x.int_part(), 4);
         // 向左：-8, y-6。
         player.facing = Facing::Left;
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[1].position, Position { x: 120, y: 170 });
         assert_eq!(weapons.projectiles[1].velocity_x.int_part(), -4);
         // 向上：x +1, y -16；速度 (0,-4)。
-        weapons.fire(
-            fire_request(&player, FireDirection::Upwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[2].position, Position { x: 127, y: 160 });
         assert_eq!(weapons.projectiles[2].velocity_y.int_part(), -4);
     }
@@ -1058,11 +971,7 @@ mod tests {
         scroll.viewport.direction = game_domain::ScrollDirection::Up;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Upwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
         // PlaceBulletAtArmCannon: y=8-16 越 0 → 竖滚房按 mod 240 回绕 + hi 进位；x+1。
         let projectile = &weapons.projectiles[0];
         assert_eq!(projectile.position, Position { x: 129, y: 232 });
@@ -1077,11 +986,7 @@ mod tests {
         scroll.viewport.direction = game_domain::ScrollDirection::Right;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Upwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
         // 横滚房 ApplySpeedToPosition 在 Y 轴越界失败并返回：X 偏移未应用（仍 128），
         // 装弹忽略 carry，写回原 Samus 位置/页位（即不翻转 hi）。
         let projectile = &weapons.projectiles[0];
@@ -1098,11 +1003,7 @@ mod tests {
         scroll.viewport.direction = game_domain::ScrollDirection::Up;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         // 竖滚房：y=100-6=94 成功；x=0-8 借位失败（回退 X，保留 Y 更新，页位不变）。
         let projectile = &weapons.projectiles[0];
         assert_eq!(projectile.position, Position { x: 0, y: 94 });
@@ -1117,11 +1018,7 @@ mod tests {
         scroll.viewport.direction = game_domain::ScrollDirection::Right;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         let projectile = &weapons.projectiles[0];
         assert_eq!(projectile.position, Position { x: 2, y: 94 });
         assert_eq!(projectile.name_table_page, 1);
@@ -1132,11 +1029,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Upwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].position, Position { x: 129, y: 156 });
     }
 
@@ -1148,11 +1041,7 @@ mod tests {
         let mut events = Vec::new();
 
         // 槽 0 空：导弹入槽 0。
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Missile);
         assert_eq!(player.missiles, 1);
         assert!(player.missile_mode);
@@ -1160,11 +1049,7 @@ mod tests {
 
         // 槽 0 已占：即使槽 1/2 空也不能发普通弹（ROM 07:D1F7-D20F）。
         events.clear();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert!(events.is_empty());
         assert_eq!(player.missiles, 1);
         assert_eq!(weapons.projectiles[1].state, ProjectileState::Empty);
@@ -1177,11 +1062,7 @@ mod tests {
         player.missile_mode = true;
         player.missiles = 1;
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(player.missiles, 0);
         assert!(!player.missile_mode);
         assert!(!weapons.missile_mode);
@@ -1189,17 +1070,10 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.missile_mode = true;
         player.missiles = 0;
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Missile);
         assert_eq!(player.missiles, 255);
-        assert!(
-            player.missile_mode,
-            "wrapping_sub 非零时不退出模式（ROM dec/bne）"
-        );
+        assert!(player.missile_mode, "wrapping_sub 非零时不退出模式（ROM dec/bne）");
     }
 
     #[test]
@@ -1235,23 +1109,12 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         let start_x = weapons.projectiles[0].position.x;
         for tick in 1..=11u8 {
             weapons.update_projectiles(&layout);
-            assert_eq!(
-                weapons.projectiles[0].state,
-                ProjectileState::NormalBeam,
-                "tick {tick}"
-            );
-            assert_eq!(
-                weapons.projectiles[0].position.x,
-                start_x + 4 * i32::from(tick)
-            );
+            assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam, "tick {tick}");
+            assert_eq!(weapons.projectiles[0].position.x, start_x + 4 * i32::from(tick));
         }
         // 第 12 帧：移动后寿命归零 ⇒ 清槽。
         weapons.update_projectiles(&layout);
@@ -1267,11 +1130,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].anim_frame, 255);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].anim_frame, 40);
@@ -1298,11 +1157,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::LONG_BEAM);
         player.position = Position { x: 244, y: 176 };
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         let layout = room_with_blasts(&[]);
         assert_eq!(weapons.projectiles[0].position.x, 252);
         assert_eq!(weapons.projectiles[0].name_table_page, 0);
@@ -1322,11 +1177,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         // 构造贴顶向上速度：Y 越出 0..240 在 ApplySpeedToPosition 直接失败，调用方清槽。
         weapons.projectiles[0].position = Position { x: 128, y: 2 };
         weapons.projectiles[0].velocity_y = Fixed::from_int(-4);
@@ -1408,11 +1259,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::LONG_BEAM);
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert!(weapons.long_beam);
         for _ in 0..20 {
             weapons.update_projectiles(&layout);
@@ -1430,11 +1277,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         // 波束前向偏移 +12, y-6；(128,176) → (140,170)。
         let mut expected = weapons.projectiles[0].position;
         assert_eq!(expected, Position { x: 140, y: 170 });
@@ -1458,11 +1301,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Upwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
         // 向上波束：x+1, y-20 → (129,156)。
         let mut expected = weapons.projectiles[0].position;
         assert_eq!(expected, Position { x: 129, y: 156 });
@@ -1485,11 +1324,7 @@ mod tests {
         let mut events = Vec::new();
         // 全房 tile=100（Brinstar 固实且不可炸）：波束按 ROM 仍 Move（7:D580-D588）。
         let room = all_tiles_room(100);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.update_projectiles(&room);
         assert_eq!(
             weapons.projectiles[0].state,
@@ -1530,11 +1365,7 @@ mod tests {
             let room = all_tiles_room(tile);
             let (mut weapons, mut player) = empty_weapons();
             let mut events = Vec::new();
-            weapons.fire(
-                fire_request(&player, FireDirection::Forwards),
-                &mut player,
-                &mut events,
-            );
+            weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
             weapons.update_projectiles(&room);
             assert_eq!(
                 weapons.projectiles[0].state,
@@ -1547,11 +1378,7 @@ mod tests {
         let room = all_tiles_room(160);
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.update_projectiles(&room);
         assert_eq!(weapons.projectiles[0].position, Position { x: 140, y: 170 });
         assert_eq!(weapons.projectiles[0].state, ProjectileState::NormalBeam);
@@ -1581,11 +1408,7 @@ mod tests {
             cells,
             palette: 0,
         };
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.update_projectiles(&layout); // 136→140（检查点 col17）
         assert_eq!(weapons.projectiles[0].position.x, 140);
         weapons.update_projectiles(&layout); // 140→144（检查点 col17）
@@ -1625,11 +1448,7 @@ mod tests {
             cells,
             palette: 0,
         };
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.update_projectiles(&layout); // 136→140
         weapons.update_projectiles(&layout); // 140→144
         weapons.update_projectiles(&layout); // 撞 col18 → Exploding（首帧）
@@ -1650,19 +1469,12 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         let layout = all_blast_room();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         // 起点 (136,170) 格 (17,21) 可炸 → 对齐 2×2 大瓦并爆炸，不移动。
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         assert_eq!(weapons.projectiles[0].position, Position { x: 136, y: 170 });
-        assert_eq!(
-            weapons.destroyed_tiles,
-            vec![(16, 20), (17, 20), (16, 21), (17, 21)]
-        );
+        assert_eq!(weapons.destroyed_tiles, vec![(16, 20), (17, 20), (16, 21), (17, 21)]);
     }
 
     #[test]
@@ -1670,11 +1482,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.mark_enemy_hit(0);
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
@@ -1692,20 +1500,13 @@ mod tests {
         player.missiles = 1;
         let mut events = Vec::new();
         let layout = room_with_blasts(&[(18, 21)]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Missile);
         assert_eq!(weapons.projectiles[0].die_delay, MISSILE_DIE_DELAY);
         weapons.update_projectiles(&layout); // 136→140
         weapons.update_projectiles(&layout); // 140→144
         weapons.update_projectiles(&layout); // 检查点 col18 可炸 → 炸瓦 + Exploding 不移动
-        assert_eq!(
-            weapons.destroyed_tiles,
-            vec![(18, 20), (19, 20), (18, 21), (19, 21)]
-        );
+        assert_eq!(weapons.destroyed_tiles, vec![(18, 20), (19, 20), (18, 21), (19, 21)]);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Exploding);
         assert_eq!(weapons.projectiles[0].position.x, 144);
     }
@@ -1716,11 +1517,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::ICE_BEAM);
         let mut events = Vec::new();
         let layout = room_with_blasts(&[]);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         let p = &weapons.projectiles[0];
         assert_eq!(p.state, ProjectileState::IceBeam);
         assert_eq!(p.die_delay, 12);
@@ -1785,10 +1582,7 @@ mod tests {
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::BombExplode);
         assert_eq!(weapons.projectiles[0].die_delay, 0);
-        assert_eq!(
-            weapons.take_pending_sfx(),
-            vec![game_domain::sound::SfxId::BombExplode]
-        );
+        assert_eq!(weapons.take_pending_sfx(), vec![game_domain::sound::SfxId::BombExplode]);
     }
 
     #[test]
@@ -1822,11 +1616,7 @@ mod tests {
         for phase in 1..=5u8 {
             weapons.update_projectiles(&layout);
             assert_eq!(weapons.projectiles[0].die_delay, phase);
-            assert_eq!(
-                weapons.destroyed_tiles.len(),
-                usize::from(phase) * 4,
-                "phase {phase}"
-            );
+            assert_eq!(weapons.destroyed_tiles.len(), usize::from(phase) * 4, "phase {phase}");
         }
         assert_eq!(
             weapons.destroyed_tiles,
@@ -1958,10 +1748,7 @@ mod tests {
         bomb.position = Position { x: 136, y: 170 };
         weapons.projectiles[0] = bomb;
         weapons.update_projectiles(&all_tiles_room(151));
-        assert_eq!(
-            weapons.destroyed_tiles,
-            vec![(16, 20), (17, 20), (16, 21), (17, 21)]
-        );
+        assert_eq!(weapons.destroyed_tiles, vec![(16, 20), (17, 20), (16, 21), (17, 21)]);
     }
 
     #[test]
@@ -1983,11 +1770,7 @@ mod tests {
         let mut events = Vec::new();
         let layout = all_blast_room();
         // 用全可炸房验证长束波束穿瓦、记录炸瓦但不清槽（寿命不减）。
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         for _ in 0..12 {
             weapons.update_projectiles(&layout);
         }
@@ -2004,11 +1787,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::WaveBeam);
         weapons.mark_enemy_hit(0);
         weapons.update_projectiles(&layout);
@@ -2027,11 +1806,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.abilities = AbilitySet::empty().with(AbilitySet::ICE_BEAM);
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::IceBeam);
         assert_eq!(weapons.projectiles[0].position, Position { x: 136, y: 170 });
         weapons.mark_enemy_hit(0);
@@ -2044,11 +1819,7 @@ mod tests {
         player.missile_mode = true;
         player.missiles = 1;
         let mut events = Vec::new();
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::Missile);
         weapons.mark_enemy_hit(0);
         weapons.update_projectiles(&layout);
@@ -2070,11 +1841,7 @@ mod tests {
         player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
         let mut events = Vec::new();
         let room = all_tiles_room(78);
-        weapons.fire(
-            fire_request(&player, FireDirection::Forwards),
-            &mut player,
-            &mut events,
-        );
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
         weapons.update_projectiles_for_area(&room, 3);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::WaveBeam);
         assert!(!weapons.door_hits.is_empty());
@@ -2105,10 +1872,7 @@ mod tests {
             rows: 30,
             cells: (0..(32 * 30))
                 .map(|_| game_domain::RoomCell {
-                    tile: game_domain::TileRef {
-                        tile: 78,
-                        palette: 0,
-                    },
+                    tile: game_domain::TileRef { tile: 78, palette: 0 },
                     passable: false,
                 })
                 .collect(),

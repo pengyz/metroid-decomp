@@ -1,4 +1,4 @@
-﻿//! `game-core::title::gfx` —— 标题图形初始化（InitTitleGFX（行为等价））。
+//! `game-core::title::gfx` —— 标题图形初始化（InitTitleGFX（行为等价））。
 //!
 //! refs 考证（bank:addr（A 级原文））：InitTitleGFX（bank07:C5D7（标题图形初始化））+
 //! LoadGFX（bank07:C7AB（图形加载））+LoadSamusGFX（bank07:C5DC（萨姆斯图形加载））。
@@ -30,8 +30,12 @@ mod tests_init_title_gfx {
     #[test]
     fn exhaustive_init_title() {
         let mut rs = RenderState::default();
-        for b in rs.chr.iter_mut() { *b = 0xAA; }
-        for b in rs.nametable.iter_mut() { *b = 0x55; }
+        for b in rs.chr.iter_mut() {
+            *b = 0xAA;
+        }
+        for b in rs.nametable.iter_mut() {
+            *b = 0x55;
+        }
         let w = init_title_gfx(&mut rs);
         assert_eq!(w.len(), 0, "writes=空面（sketch 判径）");
         assert!(rs.chr.iter().all(|&b| b == 0), "chr 全域=0（双零阵终载）");
@@ -108,9 +112,13 @@ mod tests_load_gfx {
                 };
             }
             let mut a = RenderState::default();
-            for b in a.chr.iter_mut() { *b = 0xAA; }
+            for b in a.chr.iter_mut() {
+                *b = 0xAA;
+            }
             let mut b = RenderState::default();
-            for x in b.chr.iter_mut() { *x = 0xAA; }
+            for x in b.chr.iter_mut() {
+                *x = 0xAA;
+            }
             load_gfx(&mut a, &gfx);
             reference_load(&mut b, &gfx);
             assert_eq!(a.chr, b.chr, "模式 {} 全域对拍", pat);
@@ -124,8 +132,12 @@ mod tests_load_gfx {
         gfx[0] = 0x11;
         gfx[0x1FFF] = 0x22;
         let mut a = RenderState::default();
-        for b in a.nametable.iter_mut() { *b = 0x77; }
-        for b in a.chr.iter_mut() { *b = 0xAA; }
+        for b in a.nametable.iter_mut() {
+            *b = 0x77;
+        }
+        for b in a.chr.iter_mut() {
+            *b = 0xAA;
+        }
         load_gfx(&mut a, &gfx);
         assert!(a.chr.iter().all(|&b| b != 0xAA), "覆写面（预置非零全替换）");
         assert!(a.nametable.iter().all(|&b| b == 0x77), "名表不干预（CHR-only）");

@@ -5,9 +5,9 @@
 //! 3 Explode / 4 Frozen / 5 Pickup / 6 Hurt / ≥7 RemoveEnemy）、以及两个已端口的 AI
 //! 派发（`skree_ai` / `crawler_ai`）与其辅助件。
 
-use crate::enemy::{framework::*, anim_tick::*, skree::*, crawler::*};
 use crate::enemy::prep::*;
 use crate::enemy::state::slot_of;
+use crate::enemy::{anim_tick::*, crawler::*, framework::*, skree::*};
 use crate::frame::tick::*;
 
 /// UpdateAllEnemies+UpdateEnemy（**asm 内容锚** `UpdateAllEnemies: ; 07:F345`/
@@ -20,34 +20,34 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
     let mut x: u8 = 0x50; // _sizeof_Ens-_sizeof_Ens.0（5 槽×16）
     loop {
         crate::frame::rom_trace::note_f351(); // 每槽一次 UpdateEnemy（07:F351）
-        // 【goal-轮45 可见位直证】敌B bit1（金方冻结=离屏）。
-    // 【goal-轮97 updateAll 径直证】敌更新调用（金方冻径）。
-    // 【goal-轮144 updateAll 遍历径直证】敌更新调用链（paradox 解）。
-    mem.set_page_index(x); // PageIndex
+                                              // 【goal-轮45 可见位直证】敌B bit1（金方冻结=离屏）。
+                                              // 【goal-轮97 updateAll 径直证】敌更新调用（金方冻径）。
+                                              // 【goal-轮144 updateAll 遍历径直证】敌更新调用链（paradox 解）。
+        mem.set_page_index(x); // PageIndex
         let status = mem.enemy(slot_of(x)).status_raw(); // EnsExtra.0.status
-        // CheckIfVisible（$F37F——不可见⇒双返跳过该敌）
-        // 【敌槽生成/位形卡（2026-11-05）】asm F351 适用域=**status 1|2（Resting|Active）**
-        // （`ldy status/beq 跳0 / cpy #$03/bcs 跳≥3`）——旧形 `status<2` 只护 Resting，
-        // **Active(2) 漏门**⇒morphball 敌B f847 离屏仍跑 AI（emu 双返回全冻）⇒f1278
-        // 敌撞击退单腿⇒七格残差（goal-轮45 探针注「敌B bit1（金方冻结=离屏）」收口）。
+                                                         // CheckIfVisible（$F37F——不可见⇒双返跳过该敌）
+                                                         // 【敌槽生成/位形卡（2026-11-05）】asm F351 适用域=**status 1|2（Resting|Active）**
+                                                         // （`ldy status/beq 跳0 / cpy #$03/bcs 跳≥3`）——旧形 `status<2` 只护 Resting，
+                                                         // **Active(2) 漏门**⇒morphball 敌B f847 离屏仍跑 AI（emu 双返回全冻）⇒f1278
+                                                         // 敌撞击退单腿⇒七格残差（goal-轮45 探针注「敌B bit1（金方冻结=离屏）」收口）。
         if status != 0 && status < 3 && !enemy_check_if_visible(mem, x) {
             x = if x == 0 { break } else { x - 0x10 };
             continue;
         }
         crate::frame::rom_trace::note_f3aa(); // 07:F3AA
         update_en_data05_bit6(mem, x); // $F3AA（30fps 标位翻转）
-        // EnemyStatusPreAI←status（asm prg7:10511 `lda EnsExtra.0.status/sta EnemyStatusPreAI`
-        // ——分派前捕获，激活同帧 AI 例程据它拦 Resting（crawler.asm:8-11——路径分叉根因件
-        // ①：缺此门则激活帧即跑 AI 且半径未写（draw 在 AI 后）⇒rx=0 快径⇒外角下探伪成功）。
+                                       // EnemyStatusPreAI←status（asm prg7:10511 `lda EnsExtra.0.status/sta EnemyStatusPreAI`
+                                       // ——分派前捕获，激活同帧 AI 例程据它拦 Resting（crawler.asm:8-11——路径分叉根因件
+                                       // ①：缺此门则激活帧即跑 AI 且半径未写（draw 在 AI 后）⇒rx=0 快径⇒外角下探伪成功）。
         mem.set_enemy_status_pre_ai(status); // EnemyStatusPreAI（constants_ram:633 zp $81）
         match status {
-            0 => {} // ExitSub（rts）
-            1 => enemy_resting(mem, x), // F3BE
-            2 => enemy_active(mem, x),  // F3E6
-            3 => update_enemy_explode(mem, x), // F40D 爆亡（计时→CompleteDeath）
-            4 => update_enemy_frozen(mem, x),  // F54D 冻（计时→回活）
-            5 => update_enemy_pickup(mem, x),  // F57D 拾取（碰触→回血/移除）
-            6 => update_enemy_hurt(mem, x),    // F59D Hurt（计时→回活）
+            0 => {}                               // ExitSub（rts）
+            1 => enemy_resting(mem, x),           // F3BE
+            2 => enemy_active(mem, x),            // F3E6
+            3 => update_enemy_explode(mem, x),    // F40D 爆亡（计时→CompleteDeath）
+            4 => update_enemy_frozen(mem, x),     // F54D 冻（计时→回活）
+            5 => update_enemy_pickup(mem, x),     // F57D 拾取（碰触→回血/移除）
+            6 => update_enemy_hurt(mem, x),       // F59D Hurt（计时→回活）
             _ => crate::unported!("bank07:FA18"), // RemoveEnemy（状态≥7）
         }
         if x == 0 {
@@ -61,13 +61,12 @@ pub fn update_all_enemies(mem: &mut crate::frame::Manager) {
 /// data05 bit1≠0⇒退出；否则位置/半径→IsObjectVisible⇒**不可见双返**（跳过该敌）。
 pub(crate) fn enemy_check_if_visible(mem: &mut crate::frame::Manager, x: u8) -> bool {
     crate::frame::rom_trace::note_f37f(); // 07:F37F 实际入口
-    // 【goal-轮64 闩置位帧直证】draw visible 写面（闩自持差源）。
+                                          // 【goal-轮64 闩置位帧直证】draw visible 写面（闩自持差源）。
     if mem.enemy(slot_of(x)).data05() & 0x02 != 0 {
         return true; // $F37F bit1 闩=1 ⇒ 免 fresh 检（视为可见）
     }
     enemy_check_if_visible_inner(mem, x)
 }
-
 
 #[cfg(test)]
 mod tests_deferred_screen_on {
@@ -84,7 +83,10 @@ mod tests_deferred_screen_on {
         m.deferred_screen_on = true;
         apply_deferred_screen_on(&mut m);
         assert_eq!(m.read_ram(0x00FE), 0x1E, "排空点应把 ScreenOn 影子落 $FE");
-        assert_eq!(m.render.ppumask, 0x1E, "同相位口径：真寄存器同步点亮（WriteAndWait 的 NMI 落点）");
+        assert_eq!(
+            m.render.ppumask, 0x1E,
+            "同相位口径：真寄存器同步点亮（WriteAndWait 的 NMI 落点）"
+        );
         assert!(!m.deferred_screen_on, "落影后旗须清零（单次）");
     }
 
@@ -205,7 +207,6 @@ pub(crate) fn update_en_data05_bit6(mem: &mut crate::frame::Manager, x: u8) {
     // 【goal-轮35 写面直比】d05 写点全打印（f1838 位差源直证）。
 }
 
-
 /// UpdateEnemy_ForceSpeedTowardsSamus（**asm 内容锚** `: 07:F6B9`——r26 主径）：
 /// Enemy82($82)←0→L968B[type]（ENEMY_FORCE_ATTRIBS）→Y→Active 且 bit1=0⇒RTS→
 /// dec Ens.data0D 非零⇒RTS→归零：delay 重载+bit7=1⇒x 轴力/0⇒skipXAxis（Zoomer 径）。
@@ -228,16 +229,6 @@ pub(crate) const EN_SUBPIXEL_X: u16 = 7;
 pub(crate) const EN_SUBPIXEL_Y: u16 = 6;
 pub(crate) const EN_MOV_IDX: u16 = 8;
 pub(crate) const EN_DELAY: u16 = 9;
-
-
-
-
-
-
-
-
-
-
 
 #[cfg(test)]
 mod tests_span_slot_update {

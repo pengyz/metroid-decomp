@@ -325,9 +325,7 @@ impl From<game_data::enemy::routing::EnemyAiError> for EnemyRunError {
     fn from(value: game_data::enemy::routing::EnemyAiError) -> Self {
         match value {
             game_data::enemy::routing::EnemyAiError::InvalidArea(area) => Self::InvalidArea(area),
-            game_data::enemy::routing::EnemyAiError::InvalidType(enemy_type) => {
-                Self::InvalidType(enemy_type)
-            }
+            game_data::enemy::routing::EnemyAiError::InvalidType(enemy_type) => Self::InvalidType(enemy_type),
         }
     }
 }

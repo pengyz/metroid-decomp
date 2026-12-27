@@ -8,9 +8,7 @@
 //! `docs/spec/stage5-slice5-flow-narrative.md` R5.1/R5.2 与 `oracle password-justin`。
 //! 状态机只产出语义相位与模式切换/恢复意图；模式切换与数据恢复由 `Sim` 执行。
 
-use game_domain::{
-    Buttons, InputIntent, PasswordChars, PasswordCodec, PasswordData, PasswordValidation,
-};
+use game_domain::{Buttons, InputIntent, PasswordChars, PasswordCodec, PasswordData, PasswordValidation};
 
 use crate::password::PasswordInputState;
 
@@ -496,11 +494,7 @@ mod tests {
                 prev = Buttons::none();
             }
             let held = start_input(true);
-            assert_eq!(
-                flow.tick(&held, &prev),
-                FlowOutcome::None,
-                "shortcut tick {press_tick}"
-            );
+            assert_eq!(flow.tick(&held, &prev), FlowOutcome::None, "shortcut tick {press_tick}");
             assert_eq!(
                 flow.phase(),
                 TitlePhase::StartTransition,
@@ -517,10 +511,7 @@ mod tests {
     fn start_during_power_on_is_ignored() {
         let mut flow = TitleFlow::new();
         let held = start_input(true);
-        assert_eq!(
-            flow.tick(&Buttons::none(), &Buttons::none()),
-            FlowOutcome::None
-        );
+        assert_eq!(flow.tick(&Buttons::none(), &Buttons::none()), FlowOutcome::None);
         assert_eq!(flow.phase(), TitlePhase::PowerOn);
         assert_eq!(flow.tick(&held, &Buttons::none()), FlowOutcome::None);
         assert_eq!(flow.phase(), TitlePhase::PowerOn);
@@ -663,16 +654,25 @@ mod tests {
         }
         assert_eq!(flow.phase(), TitlePhase::EnterPassword);
 
-        let right = Buttons { right: true, ..Buttons::none() };
+        let right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
         flow.tick(&right, &released);
         assert_eq!(flow.password_input().grid_col, 1);
         flow.tick(&released, &right);
-        let a = Buttons { jump: true, ..Buttons::none() };
+        let a = Buttons {
+            jump: true,
+            ..Buttons::none()
+        };
         flow.tick(&a, &released);
         assert_eq!(flow.password_input().chars.as_array()[0], 1);
         assert_eq!(flow.password_input().cursor, 1);
         flow.tick(&released, &a);
-        let b = Buttons { shoot: true, ..Buttons::none() };
+        let b = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
         flow.tick(&b, &released);
         assert_eq!(flow.password_input().cursor, 0);
         flow.tick(&released, &b);
@@ -705,13 +705,31 @@ mod tests {
         let mut flow = TitleFlow::new();
         flow.set_service_phase(TitlePhase::EnterPassword);
         let mut chars = [63u8; 24];
-        chars[..16].copy_from_slice(&[
-            23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0,
-        ]);
+        chars[..16].copy_from_slice(&[23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0]);
         flow.password.chars = PasswordChars(chars);
         let start = start_input(true);
-        assert_eq!(flow.tick_intent(&InputIntent { held: start, changed: start, retrig: start }, false), FlowOutcome::None);
-        assert_eq!(flow.tick_intent(&InputIntent { held: start, changed: Buttons::none(), retrig: Buttons::none() }, false), FlowOutcome::RestoreNarGame);
+        assert_eq!(
+            flow.tick_intent(
+                &InputIntent {
+                    held: start,
+                    changed: start,
+                    retrig: start
+                },
+                false
+            ),
+            FlowOutcome::None
+        );
+        assert_eq!(
+            flow.tick_intent(
+                &InputIntent {
+                    held: start,
+                    changed: Buttons::none(),
+                    retrig: Buttons::none()
+                },
+                false
+            ),
+            FlowOutcome::RestoreNarGame
+        );
         assert_eq!(flow.phase(), TitlePhase::EnterPassword);
     }
 
@@ -732,10 +750,30 @@ mod tests {
         assert_eq!(flow.phase(), TitlePhase::WaitForStart);
         assert_eq!(flow.routine(), 26);
         let start = start_input(true);
-        assert_eq!(flow.tick_intent(&InputIntent { held: start, changed: start, retrig: start }, false), FlowOutcome::None);
-        let outcome = flow.tick_intent(&InputIntent { held: start, changed: Buttons::none(), retrig: Buttons::none() }, false);
+        assert_eq!(
+            flow.tick_intent(
+                &InputIntent {
+                    held: start,
+                    changed: start,
+                    retrig: start
+                },
+                false
+            ),
+            FlowOutcome::None
+        );
+        let outcome = flow.tick_intent(
+            &InputIntent {
+                held: start,
+                changed: Buttons::none(),
+                retrig: Buttons::none(),
+            },
+            false,
+        );
         assert_eq!(outcome, FlowOutcome::RestoreGame(data));
-        assert_eq!(PasswordCodec::validate(&flow.display_chars(), false), PasswordValidation::Valid(data));
+        assert_eq!(
+            PasswordCodec::validate(&flow.display_chars(), false),
+            PasswordValidation::Valid(data)
+        );
     }
 
     #[test]
@@ -760,7 +798,11 @@ mod tests {
         let mut flow = TitleFlow::new();
         flow.begin_password_display(3);
         assert_eq!(flow.routine(), 25);
-        let none = InputIntent { held: Buttons::none(), changed: Buttons::none(), retrig: Buttons::none() };
+        let none = InputIntent {
+            held: Buttons::none(),
+            changed: Buttons::none(),
+            retrig: Buttons::none(),
+        };
         assert_eq!(flow.tick_intent(&none, false), FlowOutcome::None);
         assert_eq!(flow.tick_intent(&none, false), FlowOutcome::None);
         assert_eq!(flow.tick_intent(&none, false), FlowOutcome::RequestPassword);

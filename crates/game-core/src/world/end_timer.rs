@@ -141,7 +141,7 @@ mod tests_end_timer {
     fn digits_are_patched_into_sprite_tiles() {
         let mut m = Manager::default();
         m.write_ram(crate::ram_map::IN_AREA, 0x13); // Tourian
-        // 未启用：什么都不画
+                                                    // 未启用：什么都不画
         super::draw_end_timer_enemy(&mut m);
         assert_eq!(m.sprite_page_pos(), 0, "未启用不画");
         // 启用 + 计时器 $1234 的可见三位（hundreds=hi>>4=1、tens=hi&$F=2、ones=lo>>4=3）

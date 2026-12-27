@@ -22,7 +22,11 @@ fn engine_vertical_cross_screen_samus_visible() {
         e.mem.joy1 = bits;
         e.tick_frame();
     }
-    eprintln!("[boot] routine={} room={:02X}", e.mem.read_ram(MAIN_ROUTINE), e.mem.read_ram(0x00EB));
+    eprintln!(
+        "[boot] routine={} room={:02X}",
+        e.mem.read_ram(MAIN_ROUTINE),
+        e.mem.read_ram(0x00EB)
+    );
     let mut seen = Vec::new();
     for f in 901..=906u64 {
         e.mem.write_ram(SCROLL_DIR, 0);
@@ -37,9 +41,7 @@ fn engine_vertical_cross_screen_samus_visible() {
         let y = e.mem.read_ram(SAMUS_Y);
         let sy = e.mem.read_ram(SCROLL_Y);
         let oam = e.mem.oam_shadow();
-        let slot: Vec<(u8, u8, u8)> = (0..8)
-            .map(|k| (oam[k * 4], oam[k * 4 + 1], oam[k * 4 + 3]))
-            .collect();
+        let slot: Vec<(u8, u8, u8)> = (0..8).map(|k| (oam[k * 4], oam[k * 4 + 1], oam[k * 4 + 3])).collect();
         let live = oam.iter().filter(|b| **b != 0xFF).count();
         eprintln!(
             "[f{f}] routine={} onScreen={on} y={y:02X} scrollY={sy:02X} live_bytes={live} head={head:02X?}",

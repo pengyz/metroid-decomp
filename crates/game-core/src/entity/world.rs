@@ -178,11 +178,7 @@ impl ObjectPoolTail {
         s.statue = PoolObject::decode((&src[73..89]).try_into().expect("statue 16 B"));
         s.object0370 = PoolObject::decode((&src[89..105]).try_into().expect("object0370 16 B"));
         for i in 0..4 {
-            s.doors[i] = PoolObject::decode(
-                (&src[105 + i * 16..105 + (i + 1) * 16])
-                    .try_into()
-                    .expect("door 16 B"),
-            );
+            s.doors[i] = PoolObject::decode((&src[105 + i * 16..105 + (i + 1) * 16]).try_into().expect("door 16 B"));
         }
         s.object03c0 = PoolObject::decode((&src[169..185]).try_into().expect("object03c0 16 B"));
         s
@@ -200,8 +196,7 @@ impl ObjectPoolTail {
             .encode((&mut dst[41..57]).try_into().expect("power_up_draw 16 B"));
         self.object0350
             .encode((&mut dst[57..73]).try_into().expect("object0350 16 B"));
-        self.statue
-            .encode((&mut dst[73..89]).try_into().expect("statue 16 B"));
+        self.statue.encode((&mut dst[73..89]).try_into().expect("statue 16 B"));
         self.object0370
             .encode((&mut dst[89..105]).try_into().expect("object0370 16 B"));
         for i in 0..4 {
@@ -343,7 +338,6 @@ mod tests {
         assert_eq!(tail.object0310_tail, src[0..9]);
         assert_eq!(tail.to_bytes(), src, "185 B 编解码必须逐字节往返");
     }
-
 
     #[test]
     fn room_buffer_rows_match_room_addr_mapping() {

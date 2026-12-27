@@ -27,8 +27,8 @@ pub struct SparkleSlot {
     pub y_change: u8,
     pub x_change: u8,
     pub change_delay: u8,
-    pub byte_type: u8,  // 偏移 0x09（字节真）
-    pub complete: u8,   // 偏移 0x0A（字节真）
+    pub byte_type: u8, // 偏移 0x09（字节真）
+    pub complete: u8,  // 偏移 0x0A（字节真）
 }
 
 /// 槽写事件（slot 0/1 + 字段偏移 + 值——地址由 title::state 映射）。
@@ -45,7 +45,11 @@ pub struct SparkleRunOutcome {
 
 /// nibble 符号量级解析（@NibbleSubtract：≥8 ⇒ and#7 取负）。
 fn nibble_sub(a: u8) -> u8 {
-    if a < 8 { a } else { (0u8.wrapping_sub(a & 7)) }
+    if a < 8 {
+        a
+    } else {
+        (0u8.wrapping_sub(a & 7))
+    }
 }
 
 /// 淡变/运动数据表（窗口读 bank0——L2 案 window_bank=0 显式钉窗）：
@@ -68,7 +72,11 @@ impl SparkleSlot {
     /// 单跑 SparkleUpdate（$87D9 语义折叠）；`slot`=0（X=0，Top 表）/1（X=$10，Bottom 表）。
     pub fn update(&mut self, slot: u8) -> SparkleRunOutcome {
         let mut w = Vec::new();
-        let tbl: &[u8] = if slot == 0 { title_sparkle_top() } else { title_sparkle_bottom() };
+        let tbl: &[u8] = if slot == 0 {
+            title_sparkle_top()
+        } else {
+            title_sparkle_bottom()
+        };
         if self.next_delay == 0 {
             // DoSparkleSpriteCoord（数据驱动）——表指针 zp 写（$00=低 $B3/$E9、$01=高 $89）
             w.push((0x20, 0, if slot == 0 { 0xB3 } else { 0xE9 }));
@@ -115,7 +123,11 @@ impl SparkleSlot {
             w.push((slot, 0x04, self.index));
         }
         if self.complete != 0 {
-            return SparkleRunOutcome { a_out: self.complete, writes: w, y_out: 0 };
+            return SparkleRunOutcome {
+                a_out: self.complete,
+                writes: w,
+                y_out: 0,
+            };
         }
         self.next_delay = self.next_delay.wrapping_sub(1);
         w.push((slot, 0x05, self.next_delay));
@@ -140,7 +152,11 @@ impl SparkleSlot {
         w.push((slot | 0x80, 0x01, self.tile_id));
         w.push((slot | 0x80, 0x02, self.attrib));
         w.push((slot | 0x80, 0x03, self.x));
-        SparkleRunOutcome { a_out: out, writes: w, y_out: 0 }
+        SparkleRunOutcome {
+            a_out: out,
+            writes: w,
+            y_out: 0,
+        }
     }
 }
 
@@ -169,7 +185,11 @@ pub fn update_sparkle_sprites(top: &mut SparkleSlot, bottom: &mut SparkleSlot) -
             y = idx_before.wrapping_add(1);
         }
     }
-    SparkleRunOutcome { a_out: a, writes: all, y_out: y }
+    SparkleRunOutcome {
+        a_out: a,
+        writes: all,
+        y_out: y,
+    }
 }
 
 #[cfg(test)]
@@ -188,9 +208,19 @@ mod tests {
     /// 落穿双跑=4 串行（第二跑读第一跑写后态）。
     #[test]
     fn update_both_runs_four_serial() {
-        let mut s = SparkleSlot { y: 0x3C, tile_id: 0xC6, attrib: 0x01, x: 0x18, index: 0,
-                                  next_delay: 0, y_change: 0, x_change: 0,
-                                  change_delay: 0x20, byte_type: 0, complete: 0 };
+        let mut s = SparkleSlot {
+            y: 0x3C,
+            tile_id: 0xC6,
+            attrib: 0x01,
+            x: 0x18,
+            index: 0,
+            next_delay: 0,
+            y_change: 0,
+            x_change: 0,
+            change_delay: 0x20,
+            byte_type: 0,
+            complete: 0,
+        };
         let mut t = s.clone();
         let r = update_sparkle_sprites(&mut s, &mut t);
         assert!(!r.writes.is_empty());
@@ -244,7 +274,11 @@ pub fn title_flash_pal() -> &'static [u8] {
 
 /// UpdateCrossExplode（$8976-$89A9）语义折叠。
 /// 返回 (A, X, Y 末值, 写面)。标记：0x20=zp 面；0x08=SpriteRAM $0200 相对原始偏移。
-pub fn update_cross_explode(is_updating: u8, index: u8, frame_count: u8) -> (u8, Option<u8>, Option<u8>, Vec<SlotWrite>) {
+pub fn update_cross_explode(
+    is_updating: u8,
+    index: u8,
+    frame_count: u8,
+) -> (u8, Option<u8>, Option<u8>, Vec<SlotWrite>) {
     let mut w: Vec<SlotWrite> = Vec::new();
     if is_updating == 0 {
         return (0, None, None, w); // `lda $C7 / beq`——A=0 出
@@ -345,13 +379,21 @@ pub fn calc_displacement(speed: u8, frame_count: u8) -> (u8, Vec<SlotWrite>) {
 }
 
 /// UpdateCrossMissileCoords（$981E）→ carry（1=仍在动）。y 轨迹经 tr。
-pub fn missile_coords(m: &mut CrossMissile, slot: u8, frame_count: u8, tr: &mut (Option<u8>, Option<u8>))
-    -> (bool, Vec<SlotWrite>) {
+pub fn missile_coords(
+    m: &mut CrossMissile,
+    slot: u8,
+    frame_count: u8,
+    tr: &mut (Option<u8>, Option<u8>),
+) -> (bool, Vec<SlotWrite>) {
     let mut w = Vec::new();
     let (d, w1) = calc_displacement(m.speed_x, frame_count);
     w.extend(w1);
     tr.1 = Some(m.dir_x); // ldy dirX
-    let disp = if m.dir_x & 0x80 != 0 { 0u8.wrapping_sub(d).wrapping_add(1) } else { d };
+    let disp = if m.dir_x & 0x80 != 0 {
+        0u8.wrapping_sub(d).wrapping_add(1)
+    } else {
+        d
+    };
     m.x = m.x.wrapping_add(disp);
     w.push((0x30 + slot, 0x03, m.x));
     let sbc_carry = if m.x >= m.x_change { 1u8 } else { 0u8 };
@@ -366,7 +408,11 @@ pub fn missile_coords(m: &mut CrossMissile, slot: u8, frame_count: u8, tr: &mut 
     let (d, w2) = calc_displacement(m.speed_y, frame_count);
     w.extend(w2);
     tr.1 = Some(m.dir_y); // ldy dirY
-    let disp = if m.dir_y & 0x80 != 0 { 0u8.wrapping_sub(d).wrapping_add(1) } else { d };
+    let disp = if m.dir_y & 0x80 != 0 {
+        0u8.wrapping_sub(d).wrapping_add(1)
+    } else {
+        d
+    };
     m.y = m.y.wrapping_add(disp);
     w.push((0x30 + slot, 0x00, m.y));
     let sbc2 = if m.y >= m.y_change { 1u8 } else { 0u8 };
@@ -381,8 +427,12 @@ pub fn missile_coords(m: &mut CrossMissile, slot: u8, frame_count: u8, tr: &mut 
 }
 
 /// UpdateCrossMissile（$8963）：complete 检→Coords→WriteIntroSprite。
-pub fn update_missile(m: &mut CrossMissile, slot: u8, frame_count: u8, tr: &mut (Option<u8>, Option<u8>))
-    -> Vec<SlotWrite> {
+pub fn update_missile(
+    m: &mut CrossMissile,
+    slot: u8,
+    frame_count: u8,
+    tr: &mut (Option<u8>, Option<u8>),
+) -> Vec<SlotWrite> {
     let mut w = Vec::new();
     if m.complete != 0 {
         return w;
@@ -403,8 +453,12 @@ pub fn update_missile(m: &mut CrossMissile, slot: u8, frame_count: u8, tr: &mut 
 
 /// UpdateCrossMissiles（$88FE）调度（槽3 经 spawn 门单跑 tail 技法）。
 /// slots=8 枚；slow/spawn 为 $BC/$BD 面；返回写面 + (X,Y) 轨迹。
-pub fn update_cross_missiles(slots: &mut [CrossMissile; 8], slow: &mut u8, spawn: &mut u8,
-                             frame_count: u8) -> (Vec<SlotWrite>, Option<u8>, Option<u8>) {
+pub fn update_cross_missiles(
+    slots: &mut [CrossMissile; 8],
+    slow: &mut u8,
+    spawn: &mut u8,
+    frame_count: u8,
+) -> (Vec<SlotWrite>, Option<u8>, Option<u8>) {
     let mut w = Vec::new();
     let mut tr: (Option<u8>, Option<u8>) = (None, None);
     if *slow != 0 {
@@ -491,7 +545,7 @@ pub fn load_sparkle_data() -> Vec<(u16, u8)> {
         w.push((0x6EA0 + i, title_sparkle_init()[i as usize]));
         w.push((0x6EB0 + i, title_sparkle_init()[i as usize]));
     }
-    w.push((0x6EB0, 0x6B));  // lda #$6B/sta IntroSprs.1.y
+    w.push((0x6EB0, 0x6B)); // lda #$6B/sta IntroSprs.1.y
     w.push((0x6EB3, 0xDC)); // lda #$DC/sta IntroSprs.1.x（x=+3（IntroSpr 面））
     w
 }

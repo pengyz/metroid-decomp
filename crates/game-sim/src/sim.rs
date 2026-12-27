@@ -16,11 +16,11 @@ use game_domain::{
 use crate::collision;
 use crate::content::{load_window_pre_freeze_ticks, START_AREA, START_ROOM};
 use crate::door::DoorSystem;
-use crate::elevator::{ElevatorSystem, selected_palette_pending};
-use crate::ending::{EndingAction, EndingStage, EndingState, update_samus_age};
+use crate::elevator::{selected_palette_pending, ElevatorSystem};
+use crate::ending::{update_samus_age, EndingAction, EndingStage, EndingState};
 use crate::enemies::{
-    self, EnemyExplosionSlot, EnemyFrameContext, EnemyPool, EnemySlot, MellowSlot, PipeBugHoleSlot,
-    RngState, SkreeProjectileSlot,
+    self, EnemyExplosionSlot, EnemyFrameContext, EnemyPool, EnemySlot, MellowSlot, PipeBugHoleSlot, RngState,
+    SkreeProjectileSlot,
 };
 use crate::flow::{FlowOutcome, TitleFlow, TitlePhase};
 use crate::input::InputDecoder;
@@ -29,15 +29,15 @@ use crate::pickup::PickupSystem;
 use crate::player::{Player, PlayerEvent, SCROLL_DOWN_EDGE, SCROLL_UP_EDGE};
 use crate::projectile::Projectile;
 use crate::room::{RoomEnemyRecord, RoomPipeBugHoleRecord, RoomSpecialSpawn, RoomState};
-use crate::statues::StatueSystem;
 use crate::scroll::ScrollState;
-use crate::sound::{MusicId, SoundEngine, SoundFrame, SoundRequest, SfxId};
 use crate::sound::sfx::request_slot;
+use crate::sound::{MusicId, SfxId, SoundEngine, SoundFrame, SoundRequest};
+use crate::statues::StatueSystem;
 use crate::tile_blast::TileBlastSystem;
-use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::tourian::{
     TourianContext, TourianSystem, END_TIMER_INACTIVE_HIGH, MOTHER_BRAIN_CONTACT_DAMAGE, TOURIAN_AREA,
 };
+use crate::weapons::{TourianWeaponHit, WeaponSystem};
 use crate::world::WorldState;
 
 /// 模式切换后进入房间的过渡 tick 数（f352..=f361，共 10 tick）。
@@ -309,7 +309,6 @@ fn vertical_scroll_preload_layouts(
 }
 
 impl Sim {
-
     /// 从起始房间内容创建模拟；内容缺失（资产包未就绪/解析失败）返回 `None`。
     pub fn new() -> Option<Self> {
         let mut world = WorldState::new();
@@ -388,9 +387,7 @@ impl Sim {
                     position,
                 } = *spawn
                 {
-                    enemies
-                        .spawn_map_enemy(slot, enemy_type, position, &mut ctx)
-                        .ok()?;
+                    enemies.spawn_map_enemy(slot, enemy_type, position, &mut ctx).ok()?;
                 }
             }
             enemies.load_room_objects(&room, &mut ctx).ok()?;
@@ -614,16 +611,12 @@ impl Sim {
     }
 
     /// 本拍 Skree 弹槽是否写入了 OAM（`ObjDrawFrame` 阴影）。
-    pub fn drawn_enemy_skree_projectiles(
-        &self,
-    ) -> &[bool; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
+    pub fn drawn_enemy_skree_projectiles(&self) -> &[bool; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
         &self.enemies.drawn_skree_projectiles
     }
 
     /// Skree 投射物四槽（只读）。
-    pub fn enemy_skree_projectiles(
-        &self,
-    ) -> &[SkreeProjectileSlot; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
+    pub fn enemy_skree_projectiles(&self) -> &[SkreeProjectileSlot; enemies::SKREE_PROJECTILE_SLOT_COUNT] {
         &self.enemies.skree_projectiles
     }
 
@@ -708,8 +701,7 @@ impl Sim {
 
     /// 载房冻结窗剩余 tick（0 表示不在窗内；诊断/测试）。
     pub fn room_load_window_remaining(&self) -> u8 {
-        self.room_load_window
-            .map_or(0, |window| window.remaining_ticks)
+        self.room_load_window.map_or(0, |window| window.remaining_ticks)
     }
 
     /// 标题/开始流程当前相位。
@@ -877,15 +869,7 @@ impl Sim {
     /// 当前不在游戏内（无活动房间/玩家）时返回 `false` 且不改状态。
     /// `progress`/`item_history`/玩家能力能量保持（可先用其它 provisions
     /// 设置）；速度保持（建议放在静止站立点）。
-    pub fn place_room(
-        &mut self,
-        area: u8,
-        room: u8,
-        map_x: u8,
-        map_y: u8,
-        x: i32,
-        y: i32,
-    ) -> bool {
+    pub fn place_room(&mut self, area: u8, room: u8, map_x: u8, map_y: u8, x: i32, y: i32) -> bool {
         let area_id = game_domain::AreaId::from_raw(area);
         if self.mode != Mode::Game
             || self.player.is_none()
@@ -896,8 +880,7 @@ impl Sim {
             return false;
         }
         // 夹具只写房号与滚屏字节，目标房数据须在（先验证再改状态）。
-        if RoomState::load(area, room, map_x, map_y, game_domain::ScrollDirection::Right).is_none()
-        {
+        if RoomState::load(area, room, map_x, map_y, game_domain::ScrollDirection::Right).is_none() {
             return false;
         }
         if self.world.area != area_id {
@@ -1180,8 +1163,7 @@ impl Sim {
         // （boot/GameInit 等待/载房冻结）三条路径均跳过。FrameCount 仍在迭代末尾递增。
         let iteration_hold = self.enemy_clock_boot_frames > 0
             || self.pending_mode_switch
-            || (self.mode == Mode::Game
-                && (self.room_load_window.is_some() || self.entering_remaining > 1));
+            || (self.mode == Mode::Game && (self.room_load_window.is_some() || self.entering_remaining > 1));
         if iteration_hold {
             self.hold_enemy_frame_increment = true;
         } else {
@@ -1212,12 +1194,7 @@ impl Sim {
             self.reset_sound();
             self.submit_music(MusicId::End);
             self.prev_title_routine = self.flow.routine();
-            push_event(
-                &mut events,
-                GameEvent::GameModeChanged {
-                    mode: Mode::Ending,
-                },
-            );
+            push_event(&mut events, GameEvent::GameModeChanged { mode: Mode::Ending });
         }
         // 载房冻结窗：旧核心 `iter_bogged` 让出主循环；本 tick 不推进世界/玩家。
         // 统一窗口 = 触发拍（s）+ `pre_freeze` 拍冻结 + 完成拍（finish_room_load，
@@ -1225,28 +1202,19 @@ impl Sim {
         if self.mode == Mode::Game && self.room_load_window.is_some() {
             // 载房冻结窗对应旧主循环让出（iter_bogged）的帧，FrameCount 不推进。
             self.hold_enemy_frame_increment = true;
-            let window = self
-                .room_load_window
-                .as_ref()
-                .expect("room_load_window checked above");
+            let window = self.room_load_window.as_ref().expect("room_load_window checked above");
             let step = window.split_step;
             let pre_freeze = window.split_pre_freeze;
             let target_room = window.target_room;
             let door_scroll_split = window.door_scroll_split;
             let room_loaded_early = window.room_loaded_early;
             if step < pre_freeze {
-                let window = self
-                    .room_load_window
-                    .as_mut()
-                    .expect("room_load_window checked above");
+                let window = self.room_load_window.as_mut().expect("room_load_window checked above");
                 window.split_step += 1;
                 window.remaining_ticks = window.remaining_ticks.saturating_sub(1);
             } else if step == pre_freeze {
                 {
-                    let window = self
-                        .room_load_window
-                        .as_mut()
-                        .expect("room_load_window checked above");
+                    let window = self.room_load_window.as_mut().expect("room_load_window checked above");
                     window.split_step += 1;
                     window.remaining_ticks = window.remaining_ticks.saturating_sub(1);
                 }
@@ -1258,10 +1226,7 @@ impl Sim {
                     // 触发拍只执行第一次调用，完成拍执行挂起的第二次调用，随后末冻拍后恢复。
                     // 以世界滚动状态为基准（其 pending 房间已在本窗开始拍消费），
                     // 避免沿用玩家缓存里残留的 pending 房间再次建窗。
-                    let mut scroll = ScrollState::from_parts(
-                        self.world.viewport,
-                        self.world.scroll.clone(),
-                    );
+                    let mut scroll = ScrollState::from_parts(self.world.viewport, self.world.scroll.clone());
                     if let Some(player) = self.player.as_ref() {
                         let screen_x = (player.position.x & 255) as u8;
                         self.doors.scroll_door(&mut scroll, screen_x);
@@ -1340,10 +1305,7 @@ impl Sim {
                     // PauseMode START 边沿恢复并同帧执行 GameEngine。
                     self.paused = false;
                     self.submit_sound(SoundRequest::Pause(false));
-                } else if input.player2.jump
-                    && input.player2.up
-                    && self.end_timer_high_byte == 255
-                {
+                } else if input.player2.jump && input.player2.up && self.end_timer_high_byte == 255 {
                     self.paused = false;
                     self.submit_sound(SoundRequest::Pause(false));
                     self.pending_go_password = true;
@@ -1360,10 +1322,7 @@ impl Sim {
             {
                 // GoMainRoutine 先 toggle GamePaused 再同帧派发 PauseMode：
                 // START 与 Joy2 A+UP 同拍且 EndTimer 未启动时直接进入 GoPassword。
-                if input.player2.jump
-                    && input.player2.up
-                    && self.end_timer_high_byte == 255
-                {
+                if input.player2.jump && input.player2.up && self.end_timer_high_byte == 255 {
                     self.paused = false;
                     self.pending_go_password = true;
                 } else {
@@ -1393,8 +1352,7 @@ impl Sim {
         if door_scroll_load_triggered {
             if let Some(player) = self.player.as_ref() {
                 let state = player.scroll_state();
-                let target_page =
-                    (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
+                let target_page = (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
                 self.enemies.delete_offscreen_room_sprites(target_page);
             }
             // NES `GameEngine 07:C92B` 的 `ScrollDoor`×2 在 `UpdateWorld 07:CB29` 之前，
@@ -1420,12 +1378,7 @@ impl Sim {
                 .as_ref()
                 .and_then(|player| player.scroll_state().runtime.pending_room)
             {
-                let mut scroll = self
-                    .player
-                    .as_ref()
-                    .expect("player 已检查")
-                    .scroll_state()
-                    .clone();
+                let mut scroll = self.player.as_ref().expect("player 已检查").scroll_state().clone();
                 scroll.runtime.pending_room = None;
                 self.world.viewport = scroll.viewport;
                 self.world.scroll = scroll.runtime.clone();
@@ -1433,8 +1386,7 @@ impl Sim {
                     player.set_scroll_state(scroll);
                 }
                 let area = self.world.area.raw();
-                let pre_freeze =
-                    load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+                let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
                 self.room_load_window = Some(RoomLoadWindow {
                     remaining_ticks: pre_freeze.saturating_add(2),
                     target_room: room,
@@ -1460,20 +1412,12 @@ impl Sim {
                 enemy_status_before[index] = slot.status;
             }
             let health_before = self.player.as_ref().map(|player| player.health);
-            let dead_before = self
-                .player
-                .as_ref()
-                .is_some_and(|player| player.action.is_dead_like());
+            let dead_before = self.player.as_ref().is_some_and(|player| player.action.is_dead_like());
             self.update_enemy_phase();
             frame_sfx.extend(self.enemies.take_pending_sfx());
             if let Some(player) = self.player.as_ref() {
                 if health_before != Some(player.health) {
-                    push_event(
-                        &mut events,
-                        GameEvent::PlayerDamaged {
-                            health: player.health,
-                        },
-                    );
+                    push_event(&mut events, GameEvent::PlayerDamaged { health: player.health });
                 }
                 if !dead_before && player.action.is_dead_like() {
                     push_event(&mut events, GameEvent::PlayerDied);
@@ -1575,8 +1519,7 @@ impl Sim {
             } else {
                 let title_phase_before = self.flow.phase();
                 let outcome = self.flow.tick_intent(&intent, self.nar_active);
-                if title_phase_before != TitlePhase::IntroBackground
-                    && self.flow.phase() == TitlePhase::IntroBackground
+                if title_phase_before != TitlePhase::IntroBackground && self.flow.phase() == TitlePhase::IntroBackground
                 {
                     // 旧 `DrawIntroBackground`（TitleRoutine=1）首拍请求开场曲。
                     self.submit_music(MusicId::Intro);
@@ -1708,8 +1651,7 @@ impl Sim {
                 // 让 `step_physics` 在 `pending_room` 新置位后立刻切换碰撞布局。
                 let (scroll_up_layout, scroll_down_layout) = {
                     let state = player.scroll_state();
-                    let scr_y =
-                        ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y);
+                    let scr_y = ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y);
                     vertical_scroll_preload_layouts(self.world.area.raw(), state, scr_y)
                 };
                 // 旧 `SamusCollisionWithSolidEntities 07:D976` 在 `UpdateSamus` 的逐像素
@@ -1757,12 +1699,9 @@ impl Sim {
                 // `DeleteOffscreenRoomSprites 07:EC9B`：玩家走动触发滚屏越界的同一拍、
                 // 相位③ 内清目标名表旧对象/洞槽（早于相位④-⑯）。未在此处清屏时，
                 // 相位⑯ PipeBugHole 会在清屏前对旧洞槽多 spawn 一次（f5564 残留）。
-                if !door_scroll_load_triggered
-                    && player.scroll_state().runtime.pending_room.is_some()
-                {
+                if !door_scroll_load_triggered && player.scroll_state().runtime.pending_room.is_some() {
                     let state = player.scroll_state();
-                    let target_page =
-                        (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
+                    let target_page = (state.runtime.display_page ^ state.viewport.direction.code()) & 1;
                     self.enemies.delete_offscreen_room_sprites(target_page);
                     // `SetupRoom 07:EA2B` → `DeleteOffscreenRoomSprites 07:EC9B` 同拍也清
                     // 目标名表的 TileBlast 槽（早于相位⑬ `UpdateAllTileBlasts`）。
@@ -1779,17 +1718,13 @@ impl Sim {
                 if player.take_jump_sound() {
                     // 旧 SetSamusJump：仅 Running 状态（跑跳，status=1）先播 ScrewAttack；
                     // 站立跳 status=sa_Jump、UP+JUMP status=sa_PntJump 均跳过。
-                    if action_before == PlayerAction::Running
-                        && player.abilities.has(AbilitySet::SCREW_ATTACK)
-                    {
+                    if action_before == PlayerAction::Running && player.abilities.has(AbilitySet::SCREW_ATTACK) {
                         frame_sfx.push(SfxId::ScrewAttack);
                     }
                     frame_sfx.push(SfxId::SamusJump);
                 }
                 // 旧 SetSamusRoll：进入滚动动作的边沿。
-                if action_before != PlayerAction::Rolling
-                    && player.action == PlayerAction::Rolling
-                {
+                if action_before != PlayerAction::Rolling && player.action == PlayerAction::Rolling {
                     frame_sfx.push(SfxId::SamusBall);
                 }
                 // 旧 WalkSoundDelay 在 Player::tick_running_ground 按 SamusRun 帧序
@@ -1815,9 +1750,7 @@ impl Sim {
                     let mb_page = self.tourian.mother_brain_page;
                     let viewport = player.scroll_state().viewport;
                     let display_page = player.scroll_state().runtime.display_page;
-                    let touch = self
-                        .tourian
-                        .mother_brain_touch_damage(sx, sy, page, mb_page);
+                    let touch = self.tourian.mother_brain_touch_damage(sx, sy, page, mb_page);
                     if touch {
                         let touch_events = player.apply_damage(
                             MOTHER_BRAIN_CONTACT_DAMAGE,
@@ -1882,12 +1815,8 @@ impl Sim {
                 }
                 // ⑤ UpdateElevator：在玩家物理之后、敌人辅助池/门相位之前推进（旧相位 5）。
                 let mut elevator_scroll = player.scroll_state().clone();
-                self.elevators.update_with_on_top(
-                    player,
-                    &mut elevator_scroll,
-                    &intent,
-                    elevator_on_top_before_tick,
-                );
+                self.elevators
+                    .update_with_on_top(player, &mut elevator_scroll, &intent, elevator_on_top_before_tick);
                 player.set_scroll_state(elevator_scroll);
                 self.elevators.sync_world(&mut self.world);
                 if self.elevators.ending_requested && !self.ending_elevator_marked {
@@ -1908,12 +1837,8 @@ impl Sim {
                 // ⑥ UpdateAllStatues：雕像升起与桥生成（S4 Task5）。
                 let entry_status = self.doors.entry_status();
                 let bridge_before = self.progress.bridge_spawned();
-                self.statues.update_all(
-                    &mut self.room,
-                    self.world.area.raw(),
-                    &mut self.progress,
-                    entry_status,
-                );
+                self.statues
+                    .update_all(&mut self.room, self.world.area.raw(), &mut self.progress, entry_status);
                 frame_sfx.extend(self.statues.take_pending_sfx());
                 if !bridge_before && self.progress.bridge_spawned() {
                     self.room.apply_bridge();
@@ -1940,18 +1865,14 @@ impl Sim {
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
-                    if let Err(error) =
-                        enemies::explosions::update_enemy_explosions(&mut self.enemies, &ctx)
-                    {
+                    if let Err(error) = enemies::explosions::update_enemy_explosions(&mut self.enemies, &ctx) {
                         panic!("阶段3爆炸槽相位失败: {error:?}");
                     }
                     if let Err(error) = enemies::mellow::update_mellows(&mut self.enemies, &ctx) {
                         panic!("阶段3 Mellow 相位失败: {error:?}");
                     }
                     frame_sfx.extend(self.enemies.take_pending_sfx());
-                    if let Err(error) =
-                        enemies::projectile::update_enemy_projectiles(&mut self.enemies, &ctx)
-                    {
+                    if let Err(error) = enemies::projectile::update_enemy_projectiles(&mut self.enemies, &ctx) {
                         panic!("阶段3敌弹相位失败: {error:?}");
                     }
                     let skree_events = enemies::skree::update_skree_projectiles(
@@ -2086,11 +2007,9 @@ impl Sim {
                         other_layout: self.room.other_layout.as_ref(),
                     };
                     let player_radius_y = player.collision_half_height();
-                    if let Err(error) = enemies::pipe_bug_holes::update_pipe_bug_holes(
-                        &mut self.enemies,
-                        &mut ctx,
-                        player_radius_y,
-                    ) {
+                    if let Err(error) =
+                        enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx, player_radius_y)
+                    {
                         panic!("阶段3 PipeBugHole 相位失败: {error:?}");
                     }
                 }
@@ -2233,11 +2152,7 @@ impl Sim {
             let Some(ending) = self.ending.as_mut() else {
                 return;
             };
-            let action = ending.advance(
-                self.tick_count as u8,
-                intent.held.start,
-                &self.samus_age,
-            );
+            let action = ending.advance(self.tick_count as u8, intent.held.start, &self.samus_age);
             self.just_in_bailey = ending.just_in_bailey;
             (action, ending.take_calculate_password_request())
         };
@@ -2329,10 +2244,7 @@ impl Sim {
             // 旧 MiniBoss 击杀路径（$DD75）播放 PowerUp 音乐。
             self.submit_music(MusicId::PowerUp);
         }
-        let death_complete = self
-            .player
-            .as_ref()
-            .is_some_and(|player| player.game_over_requested());
+        let death_complete = self.player.as_ref().is_some_and(|player| player.game_over_requested());
         if death_complete {
             // 旧死亡链 Dead2/anim0 写 SilenceMusic。
             self.submit_sound(SoundRequest::Silence(true));
@@ -2408,13 +2320,7 @@ impl Sim {
         self.world.scroll = crate::scroll::ScrollRuntime::new(viewport.direction);
         self.world.door = None;
         let room_no = START_ROOM;
-        if let Some(room) = RoomState::load(
-            area_idx,
-            room_no,
-            viewport.map_x,
-            viewport.map_y,
-            viewport.direction,
-        ) {
+        if let Some(room) = RoomState::load(area_idx, room_no, viewport.map_x, viewport.map_y, viewport.direction) {
             self.room = room;
             self.world.room = Some(game_domain::RoomKey::new(area, room_no));
         } else {
@@ -2452,8 +2358,7 @@ impl Sim {
         let enemy_records = self.room.enemies.clone();
         let pipe_records = self.room.pipe_bug_holes.clone();
         self.load_records_into_pool(&enemy_records, &pipe_records, true);
-        let elevator_page =
-            (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+        let elevator_page = (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
         self.elevators = ElevatorSystem::new(&self.room, elevator_page);
         self.elevators.sync_world(&mut self.world);
         self.weapons = WeaponSystem::new();
@@ -2503,13 +2408,7 @@ impl Sim {
         self.world.scroll = crate::scroll::ScrollRuntime::new(viewport.direction);
         self.world.door = None;
         let room_no = if area_idx == START_AREA { START_ROOM } else { 2 };
-        if let Some(room) = RoomState::load(
-            area_idx,
-            room_no,
-            viewport.map_x,
-            viewport.map_y,
-            viewport.direction,
-        ) {
+        if let Some(room) = RoomState::load(area_idx, room_no, viewport.map_x, viewport.map_y, viewport.direction) {
             self.room = room;
             self.world.room = Some(game_domain::RoomKey::new(area, room_no));
             self.progress = restore.progress;
@@ -2543,8 +2442,7 @@ impl Sim {
             let enemy_records = self.room.enemies.clone();
             let pipe_records = self.room.pipe_bug_holes.clone();
             self.load_records_into_pool(&enemy_records, &pipe_records, true);
-            let elevator_page =
-                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+            let elevator_page = (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
             self.elevators = ElevatorSystem::new(&self.room, elevator_page);
             self.elevators.sync_world(&mut self.world);
         } else {
@@ -2588,11 +2486,10 @@ impl Sim {
         }
         // 旧 `CalculatePassword`：MotherBrain（ItemData 第 58 项，PB7 bit2）已击败时
         // 惩罚重置 Tourian/Zebetite/导弹门位：PasswordByte+7=0、PasswordByte+6 &= 3。
-        if self.item_history.contains(&game_domain::ItemId::new(
-            ItemKind::MotherBrain,
-            0,
-            0,
-        )) {
+        if self
+            .item_history
+            .contains(&game_domain::ItemId::new(ItemKind::MotherBrain, 0, 0))
+        {
             bits[7] = 0;
             bits[6] &= 3;
         }
@@ -2634,13 +2531,7 @@ impl Sim {
         // 现代重建 DoorSystem 时须同步保留该语义投影。
         let door_entry_status = self.doors.entry_status();
         self.world.area = area;
-        let Some(room) = RoomState::load(
-            raw,
-            room_no,
-            viewport.map_x,
-            viewport.map_y,
-            viewport.direction,
-        ) else {
+        let Some(room) = RoomState::load(raw, room_no, viewport.map_x, viewport.map_y, viewport.direction) else {
             panic!("阶段3电梯换区失败: area={raw} room={room_no} 房间数据不可用");
         };
         self.room = room;
@@ -2657,8 +2548,7 @@ impl Sim {
         // 若仍挂在活动页，复活动画会写进新房间布局。按实际活动页清理（电梯路径 NES
         // `ElevatorD8BF` 不直接调 `DeleteOffscreenRoomSprites`，这是立即换装的建模等价）。
         let active_page = self.room.active_page();
-        self.tile_blasts
-            .delete_offscreen_room_sprites(active_page);
+        self.tile_blasts.delete_offscreen_room_sprites(active_page);
         self.power_ups.spawn_for_entry(
             &self.room.special_items,
             viewport.map_x,
@@ -2692,22 +2582,21 @@ impl Sim {
         if spawns.is_empty() {
             return;
         }
-        let (player_x, player_y, player_page, scroll_state) =
-            if let Some(player) = self.player.as_ref() {
-                (
-                    player.position.x as u8,
-                    player.position.y as u8,
-                    player.name_table_page(),
-                    player.scroll_state().clone(),
-                )
-            } else {
-                (
-                    128,
-                    176,
-                    0,
-                    ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
-                )
-            };
+        let (player_x, player_y, player_page, scroll_state) = if let Some(player) = self.player.as_ref() {
+            (
+                player.position.x as u8,
+                player.position.y as u8,
+                player.name_table_page(),
+                player.scroll_state().clone(),
+            )
+        } else {
+            (
+                128,
+                176,
+                0,
+                ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+            )
+        };
         let area = self.world.area.raw();
         let frame_count = self.enemy_frame_count;
         let kraid_statue_status = statue_status_for_area(&self.progress, area);
@@ -2715,13 +2604,7 @@ impl Sim {
         for spawn in spawns {
             match *spawn {
                 RoomSpecialSpawn::Mellows => {
-                    enemies::mellow::spawn_mellows(
-                        &mut self.enemies,
-                        area,
-                        frame_count,
-                        &self.rng,
-                        name_table_page,
-                    );
+                    enemies::mellow::spawn_mellows(&mut self.enemies, area, frame_count, &self.rng, name_table_page);
                 }
                 RoomSpecialSpawn::MapEnemy {
                     slot,
@@ -2747,10 +2630,7 @@ impl Sim {
                         active_layout_page: self.room.active_page(),
                         other_layout: self.room.other_layout.as_ref(),
                     };
-                    if let Err(error) =
-                        self.enemies
-                            .spawn_map_enemy(slot, enemy_type, position, &mut ctx)
-                    {
+                    if let Err(error) = self.enemies.spawn_map_enemy(slot, enemy_type, position, &mut ctx) {
                         panic!("阶段3房间特项敌人装载失败: {error:?}");
                     }
                     kraid_ridley_present = ctx.kraid_ridley_present;
@@ -2767,22 +2647,21 @@ impl Sim {
         pipes: &[RoomPipeBugHoleRecord],
         clear_existing: bool,
     ) {
-        let (player_x, player_y, player_page, scroll_state) =
-            if let Some(player) = self.player.as_ref() {
-                (
-                    player.position.x as u8,
-                    player.position.y as u8,
-                    player.name_table_page(),
-                    player.scroll_state().clone(),
-                )
-            } else {
-                (
-                    128,
-                    176,
-                    0,
-                    ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
-                )
-            };
+        let (player_x, player_y, player_page, scroll_state) = if let Some(player) = self.player.as_ref() {
+            (
+                player.position.x as u8,
+                player.position.y as u8,
+                player.name_table_page(),
+                player.scroll_state().clone(),
+            )
+        } else {
+            (
+                128,
+                176,
+                0,
+                ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+            )
+        };
         let mut ctx = EnemyFrameContext {
             area: self.world.area.raw(),
             room: self.room.room,
@@ -2855,10 +2734,7 @@ impl Sim {
         let Some(player) = self.player.as_mut() else {
             return (false, false);
         };
-        player.set_scroll_state(ScrollState::from_parts(
-            self.world.viewport,
-            self.world.scroll.clone(),
-        ));
+        player.set_scroll_state(ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()));
         // 门挡：当前房间左右门挡住跨房边界的像素滚屏（门过渡滚屏不受此挡）。
         let mut scroll_blocks = 0u8;
         if player.action != PlayerAction::EnteringDoor {
@@ -2911,8 +2787,7 @@ impl Sim {
         self.world.scroll = scroll.runtime;
         if let Some(room) = self.world.scroll.pending_room.take() {
             let area = self.world.area.raw();
-            let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE)
-                .unwrap_or(0);
+            let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
             self.room_load_window = Some(RoomLoadWindow {
                 // 窗口内剩余拍数（完成拍 + 末冻拍 + 预冻结拍）；供测试/观测判断窗是否已 settle。
                 remaining_ticks: pre_freeze.saturating_add(2),
@@ -2976,11 +2851,8 @@ impl Sim {
             active_layout_page: self.room.active_page(),
             other_layout: self.room.other_layout.as_ref(),
         };
-        if let Err(error) = enemies::pipe_bug_holes::update_pipe_bug_holes(
-            &mut self.enemies,
-            &mut ctx,
-            player_radius_y,
-        ) {
+        if let Err(error) = enemies::pipe_bug_holes::update_pipe_bug_holes(&mut self.enemies, &mut ctx, player_radius_y)
+        {
             panic!("阶段3 PipeBugHole 相位失败: {error:?}");
         }
     }
@@ -2989,13 +2861,8 @@ impl Sim {
         let area = self.world.area;
         let viewport = self.world.viewport;
         assert!(
-            self.room.load_neighbor_in_area(
-                area.raw(),
-                room,
-                viewport.map_x,
-                viewport.map_y,
-                viewport.direction,
-            ),
+            self.room
+                .load_neighbor_in_area(area.raw(), room, viewport.map_x, viewport.map_y, viewport.direction,),
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
@@ -3016,13 +2883,11 @@ impl Sim {
             let state = player.scroll_state();
             (state.runtime.display_page ^ state.viewport.direction.code()) & 1
         });
-        self.enemies
-            .delete_offscreen_room_sprites(enemy_target_page);
+        self.enemies.delete_offscreen_room_sprites(enemy_target_page);
         // `DeleteOffscreenRoomSprites 07:EC9B` 的 TileBlast 分支：即将被 SetupRoom
         // 重绘页上的槽清空（`routine ← 0`），另一页槽保留。否则旧房间的爆/复活动画
         // 会写到新房间的页上（f6342 Rio 被复活动画写入的瓦片挡下）。
-        self.tile_blasts
-            .delete_offscreen_room_sprites(enemy_target_page);
+        self.tile_blasts.delete_offscreen_room_sprites(enemy_target_page);
         let special_spawns = self.room.other_special_spawns.clone();
         self.spawn_enemy_specials(&special_spawns, enemy_target_page);
         let special_items = self.room.other_special_items.clone();
@@ -3059,8 +2924,7 @@ impl Sim {
             // 同 `apply_scroll_after_tick`：x 页奇偶异或竖滚 y 回绕累计奇偶。
             let page = player.name_table_page();
             let installed = if target_page == self.room.active_page() {
-                self.room
-                    .install_loaded_neighbor(self.room.active_page())
+                self.room.install_loaded_neighbor(self.room.active_page())
             } else if target_page == page {
                 self.room.activate_page(page)
             } else {
@@ -3076,12 +2940,8 @@ impl Sim {
 
     /// 普通房间切换（门/滚屏换房）后按新房间内容重建电梯槽；电梯主动运行时不打断。
     fn reload_elevator_if_idle(&mut self) {
-        if matches!(
-            self.elevators.phase(),
-            ElevatorPhase::Empty | ElevatorPhase::Idle
-        ) {
-            let elevator_page =
-                (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
+        if matches!(self.elevators.phase(), ElevatorPhase::Empty | ElevatorPhase::Idle) {
+            let elevator_page = (self.world.scroll.display_page ^ self.world.viewport.direction.code()) & 1;
             self.elevators.reload_for_room(&self.room, elevator_page);
             self.elevators.sync_world(&mut self.world);
         }
@@ -3219,7 +3079,10 @@ mod tests {
     }
 
     fn tick_with(sim: &mut Sim, held: Buttons) -> Vec<GameEvent> {
-        sim.tick(&InputFrame { held, player2: Buttons::none() })
+        sim.tick(&InputFrame {
+            held,
+            player2: Buttons::none(),
+        })
     }
 
     fn active_sfx_ids(sim: &Sim) -> Vec<SfxId> {
@@ -3243,23 +3106,51 @@ mod tests {
     fn parse_case_buttons(source: &str, end_frame: u32) -> Vec<Buttons> {
         let mut schedule = vec![Buttons::none(); end_frame as usize + 1];
         let action = |name: &str| match name {
-            "start" => Some(Buttons { start: true, ..Buttons::none() }),
-            "select" => Some(Buttons { select: true, ..Buttons::none() }),
-            "a" => Some(Buttons { jump: true, ..Buttons::none() }),
-            "b" => Some(Buttons { shoot: true, ..Buttons::none() }),
-            "left" => Some(Buttons { left: true, ..Buttons::none() }),
-            "right" => Some(Buttons { right: true, ..Buttons::none() }),
-            "up" => Some(Buttons { up: true, ..Buttons::none() }),
-            "down" => Some(Buttons { down: true, ..Buttons::none() }),
+            "start" => Some(Buttons {
+                start: true,
+                ..Buttons::none()
+            }),
+            "select" => Some(Buttons {
+                select: true,
+                ..Buttons::none()
+            }),
+            "a" => Some(Buttons {
+                jump: true,
+                ..Buttons::none()
+            }),
+            "b" => Some(Buttons {
+                shoot: true,
+                ..Buttons::none()
+            }),
+            "left" => Some(Buttons {
+                left: true,
+                ..Buttons::none()
+            }),
+            "right" => Some(Buttons {
+                right: true,
+                ..Buttons::none()
+            }),
+            "up" => Some(Buttons {
+                up: true,
+                ..Buttons::none()
+            }),
+            "down" => Some(Buttons {
+                down: true,
+                ..Buttons::none()
+            }),
             _ => None,
         };
         for line in source.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
-            if line.is_empty() { continue; }
+            if line.is_empty() {
+                continue;
+            }
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts[0] == "press" && parts.len() == 3 {
                 if let (Ok(frame), Some(button)) = (parts[1].parse::<u32>(), action(parts[2])) {
-                    if (frame as usize) < schedule.len() { schedule[frame as usize] = button; }
+                    if (frame as usize) < schedule.len() {
+                        schedule[frame as usize] = button;
+                    }
                 }
             } else if parts[0] == "press_every" && parts.len() == 4 {
                 let period: u32 = parts[1].parse().unwrap();
@@ -3269,7 +3160,9 @@ mod tests {
                 if let Some(button) = action(parts[3]) {
                     let mut frame = start;
                     while frame <= end {
-                        if (frame as usize) < schedule.len() { schedule[frame as usize] = button; }
+                        if (frame as usize) < schedule.len() {
+                            schedule[frame as usize] = button;
+                        }
                         frame += period;
                     }
                 }
@@ -3286,7 +3179,10 @@ mod tests {
         let mut game_event_frame = None;
         let mut restore_area_seen = false;
         for frame in 1..=2600u32 {
-            let events = sim.tick(&InputFrame { held: schedule[frame as usize], player2: Buttons::none() });
+            let events = sim.tick(&InputFrame {
+                held: schedule[frame as usize],
+                player2: Buttons::none(),
+            });
             if frame == 503 {
                 assert_eq!(sim.title_routine(), 23, "f503 仍应处于密码屏装载");
             }
@@ -3301,9 +3197,10 @@ mod tests {
                 assert_eq!(sim.title_routine(), 24);
                 restore_area_seen = true;
             }
-            if events.iter().any(|event| {
-                matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })
-            }) {
+            if events
+                .iter()
+                .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Game }))
+            {
                 game_event_frame = Some(frame);
             }
         }
@@ -3355,9 +3252,10 @@ mod tests {
         for step in 4..=12 {
             let events = tick_with(&mut sim, Buttons::none());
             assert_eq!(sim.title_routine(), 24);
-            if events.iter().any(|event| {
-                matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })
-            }) {
+            if events
+                .iter()
+                .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Game }))
+            {
                 switch_tick = Some(step);
             }
         }
@@ -3385,8 +3283,7 @@ mod tests {
         sim.world.viewport = crate::world::start_viewport_for(1);
         let direction = sim.world.viewport.direction;
         sim.world.scroll = crate::scroll::ScrollRuntime::new(direction);
-        sim.item_history
-            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
         sim.progress.record_boss_defeated(StatueKind::Kraid);
 
         sim.pending_mode_switch = true;
@@ -3408,9 +3305,7 @@ mod tests {
         let mut sim = require_sim();
         sim.flow.set_service_phase(TitlePhase::EnterPassword);
         let mut chars = [63u8; 24];
-        chars[..16].copy_from_slice(&[
-            23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0,
-        ]);
+        chars[..16].copy_from_slice(&[23, 10, 27, 25, 10, 28, 28, 32, 24, 27, 13, 0, 0, 0, 0, 0]);
         sim.flow.set_password_chars(PasswordChars(chars));
         let start = Buttons {
             start: true,
@@ -3454,8 +3349,7 @@ mod tests {
             ItemKind::Zebetite5,
             ItemKind::MotherBrain,
         ] {
-            sim.item_history
-                .push(game_domain::ItemId::new(kind, 0, 0));
+            sim.item_history.push(game_domain::ItemId::new(kind, 0, 0));
         }
         sim.item_history
             .push(game_domain::ItemId::new(ItemKind::MissileDoor, 3, 7));
@@ -3512,11 +3406,7 @@ mod tests {
         sim.set_door_entry_status(5);
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.world().area, AreaId::from_raw(2));
-        assert_eq!(
-            sim.door_entry_status(),
-            5,
-            "电梯换区不得清 DoorEntryStatus($0056)"
-        );
+        assert_eq!(sim.door_entry_status(), 5, "电梯换区不得清 DoorEntryStatus($0056)");
         sim.set_door_entry_status(0);
         assert_eq!(
             sim.world().viewport,
@@ -3526,11 +3416,7 @@ mod tests {
         assert_eq!(sim.world().viewport.scroll_x, before_viewport.scroll_x);
         assert_eq!(sim.world().viewport.scroll_y, before_viewport.scroll_y);
         assert_eq!(sim.room_state().area, AreaId::from_raw(2));
-        assert_eq!(
-            sim.room_state().room,
-            before_room,
-            "换区按当前房间号重载目标区内容"
-        );
+        assert_eq!(sim.room_state().room, before_room, "换区按当前房间号重载目标区内容");
         assert_eq!(sim.room_state().key().area, AreaId::from_raw(2));
         assert_eq!(sim.elevator_phase(), ElevatorPhase::FadeIn);
         assert_eq!(sim.world().elevator.phase, ElevatorPhase::FadeIn);
@@ -3548,20 +3434,14 @@ mod tests {
         sim.world.scroll = runtime_scroll;
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.elevator_phase(), ElevatorPhase::Stop);
-        assert_eq!(
-            sim.world().viewport.direction,
-            game_domain::ScrollDirection::Down
-        );
+        assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Down);
         assert_eq!(sim.world().viewport.scroll_y, 54, "换区后到站竖滚继续生效");
 
         sim.world.viewport.scroll_y = 0;
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.elevator_phase(), ElevatorPhase::Idle);
         assert_eq!(sim.elevators.elevator.as_ref().unwrap().elevator_type, 130);
-        assert_eq!(
-            sim.world().viewport.direction,
-            game_domain::ScrollDirection::Down
-        );
+        assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Down);
     }
 
     #[test]
@@ -3625,15 +3505,9 @@ mod tests {
         // 并成为活动页（玩家已在目标页 1，`target_page == page` → `activate_page(1)`）。
         tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.scroll_x(), 4);
-        let target_layout = RoomState::load(
-            0,
-            20,
-            15,
-            11,
-            game_domain::ScrollDirection::Right,
-        )
-        .expect("room 20 存在")
-        .layout;
+        let target_layout = RoomState::load(0, 20, 15, 11, game_domain::ScrollDirection::Right)
+            .expect("room 20 存在")
+            .layout;
         assert_eq!(sim.room_state().active_page(), 1);
         assert_eq!(sim.room_state().layout, target_layout);
         assert_eq!(
@@ -3643,10 +3517,7 @@ mod tests {
         );
         assert_eq!(
             sim.world().room,
-            Some(game_domain::RoomKey::new(
-                game_domain::AreaId::from_raw(0),
-                20
-            ))
+            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 20))
         );
         // 末冻拍清窗，之后每个 tick 两次 ScrollRight（2px/帧）。
         tick_with(&mut sim, Buttons::none());
@@ -3697,10 +3568,7 @@ mod tests {
         assert!(!sim.place_room(0, 20, 15, 11, 64, 128));
         assert_eq!(sim.world().viewport.map_x, 16);
         assert_eq!(sim.scroll_x(), 3);
-        assert_eq!(
-            sim.room_load_window.as_ref().map(|w| w.target_room),
-            Some(21)
-        );
+        assert_eq!(sim.room_load_window.as_ref().map(|w| w.target_room), Some(21));
         // 803 pre_freeze=1 冻结；804 完成拍：finish_room_load + 第二次 ScrollDoor（3→4）。
         tick_with(&mut sim, Buttons::none());
         assert!(sim.room_state().other_layout.is_none());
@@ -3709,10 +3577,7 @@ mod tests {
         assert_eq!(sim.scroll_x(), 4);
         assert_eq!(
             sim.world().room,
-            Some(game_domain::RoomKey::new(
-                game_domain::AreaId::from_raw(0),
-                21
-            ))
+            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 21))
         );
     }
 
@@ -3723,10 +3588,7 @@ mod tests {
         assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
         assert_eq!(
             sim.world().room,
-            Some(game_domain::RoomKey::new(
-                game_domain::AreaId::from_raw(0),
-                9
-            ))
+            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 9))
         );
         let old_layout = sim.room_state().layout.clone();
         let old_room = sim.world().room;
@@ -3773,19 +3635,9 @@ mod tests {
         assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
         assert_eq!(
             sim.world().room,
-            Some(game_domain::RoomKey::new(
-                game_domain::AreaId::from_raw(1),
-                21
-            ))
+            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(1), 21))
         );
-        let target = RoomState::load(
-            1,
-            21,
-            20,
-            11,
-            game_domain::ScrollDirection::Right,
-        )
-        .expect("area 1 room 21 存在");
+        let target = RoomState::load(1, 21, 20, 11, game_domain::ScrollDirection::Right).expect("area 1 room 21 存在");
         // 玩家页对齐目标页（1）→ 目标房成为活动布局，旧房留 other_layout。
         assert_eq!(sim.room_state().active_page(), 1);
         assert_eq!(sim.room_state().layout, target.layout);
@@ -3804,10 +3656,9 @@ mod tests {
         let mut sim = require_sim();
         boot_to_active_game(&mut sim);
         let events = trigger_fake_ending_elevator(&mut sim);
-        assert!(!events.iter().any(|event| matches!(
-            event,
-            GameEvent::GameModeChanged { mode: Mode::Ending }
-        )));
+        assert!(!events
+            .iter()
+            .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Ending })));
         let reached: Vec<u8> = events
             .iter()
             .filter_map(|event| match event {
@@ -3825,10 +3676,9 @@ mod tests {
         assert_eq!(sim.outcome(), Some(Outcome::EndingRequest));
         // 下一 tick CheckBankSwitch 切 ending，段0 同帧执行。
         let switch_events = tick_with(&mut sim, Buttons::none());
-        assert!(switch_events.iter().any(|event| matches!(
-            event,
-            GameEvent::GameModeChanged { mode: Mode::Ending }
-        )));
+        assert!(switch_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Ending })));
         assert!(!switch_events
             .iter()
             .any(|event| matches!(event, GameEvent::EndingReached { .. })));
@@ -3870,8 +3720,7 @@ mod tests {
         assert_eq!(ending.color_counter, 8);
         assert!(ending.password_chars.is_some(), "段2 ColorCnt==8 应计算密码");
         assert_ne!(
-            sim.rng.random_number_1,
-            rng_before,
+            sim.rng.random_number_1, rng_before,
             "CalculatePassword 应消耗一次随机数种子"
         );
         for _ in 0..32 {
@@ -3916,18 +3765,15 @@ mod tests {
         boot_to_active_game(&mut sim);
         sim.just_in_bailey = true;
         sim.samus_age = [9, 8, 7, 6];
-        sim.item_history
-            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
         sim.progress.record_boss_defeated(StatueKind::Kraid);
-        sim.player_mut()
-            .expect("玩家应存在")
-            .set_abilities(
-                AbilitySet::empty()
-                    .with(AbilitySet::BOMBS)
-                    .with(AbilitySet::HIGH_JUMP)
-                    .with(AbilitySet::MORPH_BALL)
-                    .with(AbilitySet::VARIA_SUIT),
-            );
+        sim.player_mut().expect("玩家应存在").set_abilities(
+            AbilitySet::empty()
+                .with(AbilitySet::BOMBS)
+                .with(AbilitySet::HIGH_JUMP)
+                .with(AbilitySet::MORPH_BALL)
+                .with(AbilitySet::VARIA_SUIT),
+        );
         sim.flow.set_display_password(PasswordChars([7u8; 24]));
         let _ = trigger_fake_ending_elevator(&mut sim);
         let _ = tick_with(&mut sim, Buttons::none());
@@ -3941,18 +3787,19 @@ mod tests {
                 ..Buttons::none()
             },
         );
-        assert!(!events.iter().any(|event| matches!(
-            event,
-            GameEvent::GameModeChanged { mode: Mode::Game }
-        )), "Restart 的 GameModeChanged 应延迟到下一 tick");
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })),
+            "Restart 的 GameModeChanged 应延迟到下一 tick"
+        );
         assert_eq!(sim.mode(), Mode::Ending);
         assert_eq!(sim.ending_state(), None);
         assert_eq!(sim.ending_kind(), 0);
         let restart_events = tick_with(&mut sim, Buttons::none());
-        assert!(restart_events.iter().any(|event| matches!(
-            event,
-            GameEvent::GameModeChanged { mode: Mode::Game }
-        )));
+        assert!(restart_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::GameModeChanged { mode: Mode::Game })));
         assert_eq!(sim.mode(), Mode::Game);
         assert_eq!(sim.ending_state(), None);
         assert_eq!(sim.ending_kind(), 0);
@@ -3972,11 +3819,7 @@ mod tests {
             tick_with(&mut sim, Buttons::none());
         }
         let player = sim.player().expect("Restart 过渡后玩家应创建");
-        assert_eq!(
-            player.gear_from_abilities(),
-            1 | 2 | 16 | 32,
-            "Restart 保留装备 gear"
-        );
+        assert_eq!(player.gear_from_abilities(), 1 | 2 | 16 | 32, "Restart 保留装备 gear");
         assert_eq!(player.health.energy, 300);
         assert_eq!(player.missiles, 0);
         assert_eq!(player.max_missiles, 0);
@@ -4029,10 +3872,7 @@ mod tests {
         let header = game_data::assets::area_header(0);
         assert_eq!(sim.world().viewport.map_x, header.map_x);
         assert_eq!(sim.world().viewport.map_y, header.map_y);
-        assert_eq!(
-            sim.world().viewport.direction,
-            game_domain::ScrollDirection::Left
-        );
+        assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Left);
         assert_eq!(sim.world().door, None);
         assert_eq!(sim.world_state(), sim.world());
         assert_eq!(sim.room_state().key(), game_domain::RoomKey::new(area, 9));
@@ -4056,9 +3896,9 @@ mod tests {
             sim.room.layout.cells[index].tile.tile = 128;
             sim.room.layout.cells[index].passable = false;
         }
-        sim.weapons.tile_blast_claims.push(
-            crate::tile_blast::TileBlastClaim::new(4, 4, page, 128, 0),
-        );
+        sim.weapons
+            .tile_blast_claims
+            .push(crate::tile_blast::TileBlastClaim::new(4, 4, page, 128, 0));
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].routine, 2);
         assert_eq!(sim.tile_blasts.slots[crate::tile_blast::SLOT_COUNT - 1].anim_frame, 6);
@@ -4171,10 +4011,7 @@ mod tests {
             }
             let events = tick_with(&mut sim, held);
             if tick == 351 {
-                assert_eq!(
-                    events,
-                    vec![GameEvent::GameModeChanged { mode: Mode::Game }]
-                );
+                assert_eq!(events, vec![GameEvent::GameModeChanged { mode: Mode::Game }]);
             } else if tick == 352 {
                 assert_eq!(
                     events,
@@ -4269,10 +4106,7 @@ mod tests {
                     }]
                 ),
                 (900, vec![GameEvent::PlayerJumped]),
-                (
-                    950,
-                    vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired,],
-                ),
+                (950, vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired,],),
             ]
         );
         assert_eq!(sim.tick_count(), 960);
@@ -4293,10 +4127,7 @@ mod tests {
                 ..Buttons::none()
             },
         );
-        assert_eq!(
-            events,
-            vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]
-        );
+        assert_eq!(events, vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]);
         assert_eq!(
             sim.projectiles()[0].state,
             ProjectileState::NormalBeam,
@@ -4336,10 +4167,7 @@ mod tests {
         let events = tick_with(&mut sim, held);
         assert_eq!(sim.projectiles()[0].state, ProjectileState::NormalBeam);
         assert!(sim.player().expect("玩家").missile_mode);
-        assert_eq!(
-            events,
-            vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]
-        );
+        assert_eq!(events, vec![GameEvent::PlayerShot, GameEvent::PlayerBeamFired]);
 
         // tick 811：松开；普通弹继续飞行。
         assert!(tick_with(&mut sim, Buttons::none()).is_empty());
@@ -4353,10 +4181,7 @@ mod tests {
                 ..Buttons::none()
             },
         );
-        assert!(
-            events.is_empty(),
-            "导弹模式下槽 0 被占不应发射任何弹: {events:?}"
-        );
+        assert!(events.is_empty(), "导弹模式下槽 0 被占不应发射任何弹: {events:?}");
         assert_eq!(sim.projectiles()[1].state, ProjectileState::Empty);
 
         // 清空槽 0 后重按：下一 tick 首空槽为槽 0 → 导弹（消耗 1 发，模式保持）。
@@ -4372,10 +4197,7 @@ mod tests {
         assert_eq!(sim.projectiles()[0].state, ProjectileState::Missile);
         assert_eq!(sim.player().expect("玩家").missiles, 1);
         assert!(sim.player().expect("玩家").missile_mode);
-        assert_eq!(
-            events,
-            vec![GameEvent::PlayerShot, GameEvent::PlayerMissileFired]
-        );
+        assert_eq!(events, vec![GameEvent::PlayerShot, GameEvent::PlayerMissileFired]);
     }
 
     #[test]
@@ -4583,8 +4405,7 @@ mod tests {
         let start_map = (sim.map_x(), sim.map_y());
         assert_eq!(start_map, (header.map_x, header.map_y));
         let start_layout = sim.room_layout().clone();
-        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
-            .expect("起始房右邻房必须存在");
+        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
         let expected_next = RoomState::load(
             0,
             right_room,
@@ -4661,15 +4482,16 @@ mod tests {
             let _ = tick_with(&mut sim, right);
             let scroll = sim.player().expect("玩家应存在").scroll_state();
             if scroll.runtime.pending_room.is_some() {
-                let target_page =
-                    (scroll.runtime.display_page ^ scroll.viewport.direction.code()) & 1;
+                let target_page = (scroll.runtime.display_page ^ scroll.viewport.direction.code()) & 1;
                 let other_page = target_page ^ 1;
                 assert_eq!(
-                    sim.tile_blasts.slots[usize::from(target_page)].routine, 0,
+                    sim.tile_blasts.slots[usize::from(target_page)].routine,
+                    0,
                     "走动滚屏触发拍应清目标名表页的 TileBlast 槽"
                 );
                 assert_eq!(
-                    sim.tile_blasts.slots[usize::from(other_page)].routine, 3,
+                    sim.tile_blasts.slots[usize::from(other_page)].routine,
+                    3,
                     "另一页槽应保留"
                 );
                 checked = true;
@@ -4742,8 +4564,7 @@ mod tests {
         sim.entering_remaining = 0;
         sim.intro_lock_remaining = 0;
         let header = game_data::assets::area_header(0);
-        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y)
-            .expect("起始房右邻房必须存在");
+        let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
         let mut player = Player::new_ready();
         player.position.x = 300;
         sim.player = Some(player);
@@ -4755,17 +4576,11 @@ mod tests {
         runtime.pending_room = Some(right_room);
         let scroll = ScrollState::from_parts(sim.world.viewport, runtime);
         sim.apply_scroll_after_tick(scroll, false);
-        assert!(
-            sim.room_load_window_remaining() > 0,
-            "邻房请求触发载房冻结窗"
-        );
+        assert!(sim.room_load_window_remaining() > 0, "邻房请求触发载房冻结窗");
         while sim.room_load_window_remaining() > 0 {
             let _ = tick_with(&mut sim, Buttons::none());
         }
-        assert!(
-            sim.room_state().other_layout.is_some(),
-            "邻房内容应载入另一显示页"
-        );
+        assert!(sim.room_state().other_layout.is_some(), "邻房内容应载入另一显示页");
         assert_eq!(
             sim.world().room,
             Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
@@ -4802,12 +4617,7 @@ mod tests {
         for frame in 1..=1600u32 {
             let _ = tick_with(&mut sim, door_route_held(frame));
             if (1324..=1332).contains(&frame) {
-                observed.push((
-                    frame,
-                    sim.scroll_x(),
-                    sim.map_x(),
-                    sim.contract_room_number(),
-                ));
+                observed.push((frame, sim.scroll_x(), sim.map_x(), sim.contract_room_number()));
             }
             if frame == 1456 {
                 entry_at_1456 = (
@@ -4827,10 +4637,7 @@ mod tests {
         let player = sim.player().expect("玩家应仍在房间");
         assert_eq!(sim.contract_room_number(), 255);
         assert_eq!(sim.room_state().room, 24);
-        assert_eq!(
-            (player.position.x & 255, player.position.y & 255),
-            (53, 113)
-        );
+        assert_eq!((player.position.x & 255, player.position.y & 255), (53, 113));
         assert_eq!(player.action, PlayerAction::Standing);
         assert_eq!(sim.door_system().entry_status(), 0);
     }
@@ -4849,10 +4656,7 @@ mod tests {
             }
             let events = tick_with(&mut sim, held);
             if frame == 1305 {
-                assert_eq!(
-                    sim.player().expect("玩家").action,
-                    PlayerAction::EnteringDoor
-                );
+                assert_eq!(sim.player().expect("玩家").action, PlayerAction::EnteringDoor);
                 entered = true;
             }
             if entered {
@@ -4889,11 +4693,7 @@ mod tests {
         for tick in 1..=801u32 {
             let _ = tick_with(&mut sim, case_001_held(tick));
         }
-        assert_eq!(
-            sim.enemy_slots()[4].status,
-            1,
-            "开场控制锁/进入过渡期间敌人不应激活"
-        );
+        assert_eq!(sim.enemy_slots()[4].status, 1, "开场控制锁/进入过渡期间敌人不应激活");
         assert_eq!(sim.enemy_slots()[5].status, 1);
         assert_eq!((sim.enemy_slots()[4].x, sim.enemy_slots()[5].x), (188, 92));
 
@@ -5007,10 +4807,7 @@ mod tests {
         let slots = sim.enemy_slots();
         assert_eq!(slots[2].status, 1);
         assert_eq!(slots[2].enemy_type, 4);
-        assert_eq!(
-            (slots[2].x, slots[2].y, slots[2].name_table_page),
-            (140, 56, 1)
-        );
+        assert_eq!((slots[2].x, slots[2].y, slots[2].name_table_page), (140, 56, 1));
         assert_eq!(slots[4].status, 2);
         assert_eq!(slots[4].enemy_type, 5);
         assert_eq!(slots[5].status, 2);
@@ -5166,10 +4963,7 @@ mod tests {
                     ..Buttons::none()
                 },
             );
-            assert!(
-                events.is_empty(),
-                "载房窗期间输入不应产生事件（frozen_at {frozen_at}）"
-            );
+            assert!(events.is_empty(), "载房窗期间输入不应产生事件（frozen_at {frozen_at}）");
             if remaining_before == 1 {
                 // 末冻拍：窗在此拍清除，玩家不得移动。
                 assert_eq!(
@@ -5201,11 +4995,7 @@ mod tests {
             &sim.item_history,
         );
         sim.doors.update_all(&mut sim.room, 128, 0, 0);
-        let hit = crate::weapons::DoorHit::new(
-            Position { x: 232, y: 84 },
-            crate::weapons::DoorHitKind::Missile,
-            0,
-        );
+        let hit = crate::weapons::DoorHit::new(Position { x: 232, y: 84 }, crate::weapons::DoorHitKind::Missile, 0);
         for tick in 0..5u32 {
             sim.doors.apply_weapon_hits(&[hit], &sim.room.layout);
             sim.doors.update_all(&mut sim.room, 128, 0, tick + 1);
@@ -5260,10 +5050,7 @@ mod tests {
         );
         sim.doors.update_all(&mut sim.room, 128, 0, 0);
         assert_eq!(sim.doors.doors()[0].phase, 2);
-        assert_eq!(
-            sim.room.layout.cell(29, 10).map(|cell| cell.tile.tile),
-            Some(78)
-        );
+        assert_eq!(sim.room.layout.cell(29, 10).map(|cell| cell.tile.tile), Some(78));
         let mut projectile = Projectile::empty();
         projectile.state = ProjectileState::NormalBeam;
         projectile.position = Position { x: 232, y: 84 };
@@ -5316,8 +5103,7 @@ mod tests {
         sim.room_load_window = None;
         let row = (24u8 & 248) >> 3;
         let column = 24u8 >> 3;
-        let cell = usize::from(row) * usize::from(sim.room.layout.columns)
-            + usize::from(column);
+        let cell = usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
         sim.room.layout.cells[cell].passable = true;
         let mut player = Player::new_ready();
         player.position = Position { x: 24, y: 24 };
@@ -5358,8 +5144,7 @@ mod tests {
         assert_eq!(totals, vec![2]);
         assert_eq!(sim.item_history().len(), 2);
         assert!(sim.player().is_some_and(|player| {
-            player.abilities.has(AbilitySet::BOMBS)
-                && player.abilities.has(AbilitySet::MORPH_BALL)
+            player.abilities.has(AbilitySet::BOMBS) && player.abilities.has(AbilitySet::MORPH_BALL)
         }));
         assert!(sim.power_up_slots().iter().all(|slot| slot.kind.is_none()));
         assert_eq!(
@@ -5374,8 +5159,7 @@ mod tests {
         // 放一个 MorphBall 在玩家脚下：本拍 `UpdateAllPowerUps 07:DB37` 先写 OAM 再判拾取清槽。
         let row = (24u8 & 248) >> 3;
         let column = 24u8 >> 3;
-        let cell =
-            usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
+        let cell = usize::from(row) * usize::from(sim.room.layout.columns) + usize::from(column);
         sim.room.layout.cells[cell].passable = true;
         let mut player = Player::new_ready();
         player.position = Position { x: 24, y: 24 };
@@ -5424,10 +5208,7 @@ mod tests {
         assert_eq!(sim.drawn_items()[0].kind, Some(ItemKind::MorphBall));
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.drawn_items()[0].kind, None);
-        assert_eq!(
-            sim.drawn_frame_count(),
-            sim.enemy_frame_count.wrapping_sub(1)
-        );
+        assert_eq!(sim.drawn_frame_count(), sim.enemy_frame_count.wrapping_sub(1));
     }
     #[test]
     fn task5_bridge_application_and_boss_respawn_gate() {
@@ -5437,8 +5218,7 @@ mod tests {
         sim.intro_lock_remaining = 0;
         sim.player = Some(Player::new_ready());
         sim.world.area = AreaId::from_raw(0);
-        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left)
-            .expect("Room2B");
+        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left).expect("Room2B");
         sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
         sim.doors = DoorSystem::new_with_history(
             &sim.room.doors,
@@ -5447,10 +5227,8 @@ mod tests {
             sim.world.viewport.map_y,
             &sim.item_history,
         );
-        sim.progress
-            .record_boss_defeated(game_domain::StatueKind::Kraid);
-        sim.progress
-            .record_boss_defeated(game_domain::StatueKind::Ridley);
+        sim.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
+        sim.progress.record_boss_defeated(game_domain::StatueKind::Ridley);
         sim.progress.mark_raised(game_domain::StatueKind::Kraid);
         sim.progress.mark_raised(game_domain::StatueKind::Ridley);
         sim.statues.load(
@@ -5474,9 +5252,7 @@ mod tests {
         }];
         let mut defeated = require_sim();
         defeated.world.area = AreaId::from_raw(2);
-        defeated
-            .progress
-            .record_boss_defeated(game_domain::StatueKind::Kraid);
+        defeated.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
         defeated.load_records_into_pool(&records, &[], true);
         assert_eq!(defeated.enemies.enemies[0].status, 0);
         assert!(!defeated.kraid_ridley_present);
@@ -5494,8 +5270,7 @@ mod tests {
         sim.intro_lock_remaining = 0;
         sim.player = Some(Player::new_ready());
         sim.world.area = AreaId::from_raw(0);
-        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left)
-            .expect("Room2B");
+        sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left).expect("Room2B");
         sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
         sim.doors = DoorSystem::new_with_history(
             &sim.room.doors,
@@ -5504,8 +5279,7 @@ mod tests {
             sim.world.viewport.map_y,
             &sim.item_history,
         );
-        sim.progress
-            .record_boss_defeated(game_domain::StatueKind::Kraid);
+        sim.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
         sim.statues.load(
             &sim.room.statues,
             &mut sim.progress,
@@ -5533,12 +5307,7 @@ mod tests {
         assert_eq!(kraid.is_hit, 0, "StartRaising clears is_hit every exit");
         // N6 回归：显示页切换不应重新 load 雕像（否则抬升中的 y/is_hit 丢）。
         sim.player.as_mut().expect("player").position.x = 300;
-        let scroll = sim
-            .player
-            .as_ref()
-            .expect("player")
-            .scroll_state()
-            .clone();
+        let scroll = sim.player.as_ref().expect("player").scroll_state().clone();
         sim.apply_scroll_after_tick(scroll, false);
         let kraid = sim
             .statues()
@@ -5554,8 +5323,7 @@ mod tests {
         player.set_abilities(AbilitySet::BOMBS.union(AbilitySet::LONG_BEAM));
         player.set_energy_tank_count(2);
         sim.player = Some(player);
-        sim.item_history
-            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
         sim.progress.record_boss_defeated(StatueKind::Kraid);
         sim.progress.mark_raised(StatueKind::Kraid);
 
@@ -5578,8 +5346,7 @@ mod tests {
         assert_eq!(player.energy_tank_count(), 1);
         sim.player = Some(player);
         assert_eq!(sim.energy_tank_count(), 1);
-        sim.item_history
-            .push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+        sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
         sim.progress.record_boss_defeated(StatueKind::Kraid);
         sim.enemies.mini_boss_kill_delay = 2;
 
@@ -5661,21 +5428,15 @@ mod tests {
             player.set_scroll_state(state);
             player.position.y = 125; // scr_y=125，距 Down 阈值 132 还有 7 像素
         }
-        let (_, down) = vertical_scroll_preload_layouts(
-            sim.world.area.raw(),
-            sim.player().unwrap().scroll_state(),
-            125,
-        );
+        let (_, down) =
+            vertical_scroll_preload_layouts(sim.world.area.raw(), sim.player().unwrap().scroll_state(), 125);
         assert!(down.is_none(), "超过 6 像素提前量不预加载");
         {
             let player = sim.player.as_mut().expect("玩家");
             player.position.y = 126; // scr_y=126，速度 2 可在同 tick 内跨过 132
         }
-        let (_, down) = vertical_scroll_preload_layouts(
-            sim.world.area.raw(),
-            sim.player().unwrap().scroll_state(),
-            126,
-        );
+        let (_, down) =
+            vertical_scroll_preload_layouts(sim.world.area.raw(), sim.player().unwrap().scroll_state(), 126);
         assert!(down.is_some(), "6 像素提前量内应预加载下邻房布局");
     }
 
@@ -5688,7 +5449,10 @@ mod tests {
         sim.timer_delay = 7;
         sim.enemies.mini_boss_kill_delay = 2;
         sim.power_ups.force_power_up_delay(1);
-        let held_right = Buttons { right: true, ..Buttons::none() };
+        let held_right = Buttons {
+            right: true,
+            ..Buttons::none()
+        };
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.timer_delay, 6);
         let timer = sim.wait_timer().expect("延时旗应启动 WaitTimer");
@@ -5721,7 +5485,11 @@ mod tests {
         assert!(sim.wait_timer().is_none());
         assert_eq!(sim.player().expect("玩家").position.x, x, "Timer3 归零该拍仍冻结");
         let _ = tick_with(&mut sim, held_right);
-        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "下一拍恢复 GameEngine");
+        assert_ne!(
+            sim.player().expect("玩家").action,
+            PlayerAction::Standing,
+            "下一拍恢复 GameEngine"
+        );
         for _ in 0..8 {
             let _ = tick_with(&mut sim, held_right);
         }
@@ -5755,7 +5523,11 @@ mod tests {
         assert_eq!(sim.wait_timer().expect("死亡等待").next, MainStage::PrepareGameOver);
         // Timer3 由全局 TimerDelay 相位驱动：首个递减发生在 $29 归零后的
         // 重载拍（原 UpdateTimer 语义），之后每 10 帧一次。
-        let first_decrement = if sim.timer_delay == 0 { 1 } else { sim.timer_delay as usize + 1 };
+        let first_decrement = if sim.timer_delay == 0 {
+            1
+        } else {
+            sim.timer_delay as usize + 1
+        };
         for _ in 0..(first_decrement + 30 - 1) {
             let _ = tick_with(&mut sim, Buttons::none());
             assert_eq!(sim.mode(), Mode::Game);
@@ -5823,7 +5595,10 @@ mod tests {
     #[test]
     fn task3_pause_freezes_world_and_resumes_same_tick_on_start_edge() {
         let mut sim = ready_game_sim();
-        let start = Buttons { start: true, ..Buttons::none() };
+        let start = Buttons {
+            start: true,
+            ..Buttons::none()
+        };
         let _ = tick_with(&mut sim, start);
         assert!(sim.paused());
         let x = sim.player().expect("玩家").position.x;
@@ -5831,19 +5606,39 @@ mod tests {
         let tick_before = sim.tick_count();
         let _ = tick_with(&mut sim, Buttons::none());
         for _ in 0..4 {
-            let _ = tick_with(&mut sim, Buttons { right: true, ..Buttons::none() });
+            let _ = tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
         }
         assert_eq!(sim.player().expect("玩家").position.x, x);
         assert_eq!(sim.tick_count(), tick_before + 5);
-        assert_eq!(
-            sim.rng.random_number_1,
-            rng_before.0.wrapping_add(5 * 25)
+        assert_eq!(sim.rng.random_number_1, rng_before.0.wrapping_add(5 * 25));
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                right: true,
+                ..Buttons::none()
+            },
         );
-        let _ = tick_with(&mut sim, Buttons { start: true, right: true, ..Buttons::none() });
         assert!(!sim.paused());
-        assert_ne!(sim.player().expect("玩家").action, PlayerAction::Standing, "恢复同帧执行 GameEngine");
+        assert_ne!(
+            sim.player().expect("玩家").action,
+            PlayerAction::Standing,
+            "恢复同帧执行 GameEngine"
+        );
         for _ in 0..8 {
-            let _ = tick_with(&mut sim, Buttons { right: true, ..Buttons::none() });
+            let _ = tick_with(
+                &mut sim,
+                Buttons {
+                    right: true,
+                    ..Buttons::none()
+                },
+            );
         }
         assert!(sim.player().expect("玩家").position.x > x);
     }
@@ -5851,12 +5646,22 @@ mod tests {
     #[test]
     fn task3_pause_go_password_requires_second_controller_combo_and_ff_end_timer() {
         let mut sim = ready_game_sim();
-        let _ = tick_with(&mut sim, Buttons { start: true, ..Buttons::none() });
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+        );
         assert!(sim.paused());
         sim.end_timer_high_byte = 254;
         let p2_combo = InputFrame {
             held: Buttons::none(),
-            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+            player2: Buttons {
+                jump: true,
+                up: true,
+                ..Buttons::none()
+            },
         };
         let _ = sim.tick(&p2_combo);
         assert!(sim.paused());
@@ -5867,11 +5672,19 @@ mod tests {
         assert!(sim.pending_go_password);
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.mode(), Mode::Game);
-        assert_eq!(sim.title_routine(), 25, "GoPassword 拍 TitleRoutine=$19 与 GameMode=game 共存");
+        assert_eq!(
+            sim.title_routine(),
+            25,
+            "GoPassword 拍 TitleRoutine=$19 与 GameMode=game 共存"
+        );
         let events = tick_with(&mut sim, Buttons::none());
         assert!(events.contains(&GameEvent::GameModeChanged { mode: Mode::Title }));
         assert_eq!(sim.mode(), Mode::Title);
-        assert_eq!(sim.title_routine(), 26, "GoPassword 不设 Timer3，直接密码展示后 WaitForStart");
+        assert_eq!(
+            sim.title_routine(),
+            26,
+            "GoPassword 不设 Timer3，直接密码展示后 WaitForStart"
+        );
     }
 
     #[test]
@@ -5880,12 +5693,25 @@ mod tests {
         sim.enemies.mini_boss_kill_delay = 1;
         let _ = tick_with(&mut sim, Buttons::none());
         assert!(sim.wait_timer().is_some());
-        let _ = tick_with(&mut sim, Buttons { start: true, ..Buttons::none() });
+        let _ = tick_with(
+            &mut sim,
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+        );
         assert!(!sim.paused());
         assert!(sim.wait_timer().is_some());
         let input = InputFrame {
-            held: Buttons { start: true, ..Buttons::none() },
-            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+            held: Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+            player2: Buttons {
+                jump: true,
+                up: true,
+                ..Buttons::none()
+            },
         };
         let _ = sim.tick(&input);
         assert!(!sim.pending_go_password);
@@ -5988,11 +5814,8 @@ mod tests {
         // 武器命中只置受击旗；Idle 状态（update）消费后才累计并进入 Hurt。
         assert_eq!(sim.tourian.mother_brain_is_hit, 1);
         assert_eq!(sim.tourian.mother_brain_qty_hits, 0);
-        sim.tourian.update_with_context(
-            &mut sim.enemies,
-            &mut sim.item_history,
-            TourianContext::default(),
-        );
+        sim.tourian
+            .update_with_context(&mut sim.enemies, &mut sim.item_history, TourianContext::default());
         assert_eq!(sim.tourian.mother_brain_qty_hits, 1);
         assert_eq!(sim.tourian.mother_brain_status, 2);
     }
@@ -6141,7 +5964,10 @@ mod tests {
     #[test]
     fn task6_death_and_pause_submit_silence_and_pause_music() {
         let mut sim = ready_game_sim();
-        let start = Buttons { start: true, ..Buttons::none() };
+        let start = Buttons {
+            start: true,
+            ..Buttons::none()
+        };
         let _ = tick_with(&mut sim, start);
         assert!(sim.paused());
         assert!(sim.sound.pause_active, "进入 PauseMode 提交 Pause(true)");
@@ -6166,8 +5992,7 @@ mod tests {
         }
         let frame = dead.sound_frame().expect("声音输出");
         assert!(
-            frame.writes.contains(&crate::sound::ToneWrite::Lead1Control(16))
-                || dead.sound.music_cont_flags == 0,
+            frame.writes.contains(&crate::sound::ToneWrite::Lead1Control(16)) || dead.sound.music_cont_flags == 0,
             "Dead2 Silence 清空声音"
         );
     }
@@ -6230,8 +6055,15 @@ mod tests {
     fn task3_start_and_joy2_combo_same_tick_enters_go_password() {
         let mut sim = ready_game_sim();
         let input = InputFrame {
-            held: Buttons { start: true, ..Buttons::none() },
-            player2: Buttons { jump: true, up: true, ..Buttons::none() },
+            held: Buttons {
+                start: true,
+                ..Buttons::none()
+            },
+            player2: Buttons {
+                jump: true,
+                up: true,
+                ..Buttons::none()
+            },
         };
         let _ = sim.tick(&input);
         assert!(!sim.paused());
@@ -6250,9 +6082,7 @@ mod tests {
         use crate::sound::SfxId;
         let none = AbilitySet::empty();
         assert!(player_event_sfx(PlayerEvent::Jumped, none).is_empty());
-        assert!(
-            player_event_sfx(PlayerEvent::Jumped, AbilitySet::SCREW_ATTACK).is_empty()
-        );
+        assert!(player_event_sfx(PlayerEvent::Jumped, AbilitySet::SCREW_ATTACK).is_empty());
         assert_eq!(
             player_event_sfx(PlayerEvent::BeamFired, none),
             vec![SfxId::ShortRangeShot]
@@ -6289,10 +6119,7 @@ mod tests {
             ),
             vec![SfxId::SamusHit]
         );
-        assert_eq!(
-            player_event_sfx(PlayerEvent::Died, none),
-            vec![SfxId::SamusDie]
-        );
+        assert_eq!(player_event_sfx(PlayerEvent::Died, none), vec![SfxId::SamusDie]);
         assert!(player_event_sfx(PlayerEvent::Shot, none).is_empty());
     }
 
@@ -6389,11 +6216,8 @@ mod tests {
     #[test]
     fn task5_running_jump_plays_screw_attack_but_standing_jump_does_not() {
         let mut sim = ready_game_sim();
-        sim.player_mut().expect("玩家").abilities = sim
-            .player()
-            .expect("玩家")
-            .abilities
-            .with(AbilitySet::SCREW_ATTACK);
+        sim.player_mut().expect("玩家").abilities =
+            sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         let events = tick_with(
             &mut sim,
             Buttons {
@@ -6410,11 +6234,8 @@ mod tests {
         );
 
         let mut sim = ready_game_sim();
-        sim.player_mut().expect("玩家").abilities = sim
-            .player()
-            .expect("玩家")
-            .abilities
-            .with(AbilitySet::SCREW_ATTACK);
+        sim.player_mut().expect("玩家").abilities =
+            sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         for _ in 0..10 {
             tick_with(
                 &mut sim,
@@ -6441,11 +6262,8 @@ mod tests {
     #[test]
     fn task5_up_jump_plays_jump_but_not_screw_attack() {
         let mut sim = ready_game_sim();
-        sim.player_mut().expect("玩家").abilities = sim
-            .player()
-            .expect("玩家")
-            .abilities
-            .with(AbilitySet::SCREW_ATTACK);
+        sim.player_mut().expect("玩家").abilities =
+            sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         tick_with(
             &mut sim,
             Buttons {
@@ -6463,7 +6281,10 @@ mod tests {
         );
         let active = active_sfx_ids(&sim);
         assert!(active.contains(&SfxId::SamusJump));
-        assert!(!active.contains(&SfxId::ScrewAttack), "UP+JUMP status=sa_PntJump 跳过 ScrewAttack");
+        assert!(
+            !active.contains(&SfxId::ScrewAttack),
+            "UP+JUMP status=sa_PntJump 跳过 ScrewAttack"
+        );
     }
 
     #[test]
@@ -6529,7 +6350,10 @@ mod tests {
         assert!(sim.player().expect("玩家").action.is_dead_like());
         let active = active_sfx_ids(&sim);
         assert!(active.contains(&SfxId::SamusDie));
-        assert!(!active.contains(&SfxId::SamusHit), "死亡帧先播 SamusDie，SamusHit 延迟到 T+2");
+        assert!(
+            !active.contains(&SfxId::SamusHit),
+            "死亡帧先播 SamusDie，SamusHit 延迟到 T+2"
+        );
         tick_with(&mut sim, Buttons::none());
         assert!(!active_sfx_ids(&sim).contains(&SfxId::SamusHit));
         tick_with(&mut sim, Buttons::none());
@@ -6635,7 +6459,9 @@ mod tests {
             &sim.item_history,
         );
         let events = tick_with(&mut sim, Buttons::none());
-        assert!(events.iter().any(|event| matches!(event, GameEvent::ItemCollected { total: 2 })));
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, GameEvent::ItemCollected { total: 2 })));
         let active = active_sfx_ids(&sim);
         assert!(!active.contains(&SfxId::EnergyPickup));
         assert!(!active.contains(&SfxId::MissilePickup));
@@ -6665,7 +6491,10 @@ mod tests {
     #[test]
     fn task7_reset_soft_and_power_on_restore_boot_state() {
         let mut sim = require_sim();
-        let none = InputFrame { held: Buttons::none(), player2: Buttons::none() };
+        let none = InputFrame {
+            held: Buttons::none(),
+            player2: Buttons::none(),
+        };
         let _ = sim.tick(&none);
         assert_eq!(sim.tick_count(), 1);
         sim.nar_active = true;
@@ -6703,5 +6532,4 @@ mod tests {
             assert_eq!(sim.door_entry_status(), value);
         }
     }
-
 }

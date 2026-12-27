@@ -80,15 +80,11 @@ pub fn cli(args: Vec<String>) -> i32 {
     let rust_path = rust.unwrap_or_else(|| die("缺 --rust"));
     let bytes = std::fs::read(&dump_path).unwrap_or_else(|e| die(&format!("读 {dump_path}: {e}")));
     let dump_frames = parse_dump(&bytes).unwrap_or_else(|e| die(&e));
-    let text = std::fs::read_to_string(&rust_path)
-        .unwrap_or_else(|e| die(&format!("读 {rust_path}: {e}")));
+    let text = std::fs::read_to_string(&rust_path).unwrap_or_else(|e| die(&format!("读 {rust_path}: {e}")));
     let states = parse_state_jsonl(&text).unwrap_or_else(|e| die(&e));
     let (start, end) = range.unwrap_or((1, dump_frames.len() as u32));
     if end as usize > dump_frames.len() {
-        die(&format!(
-            "--range 终点 {end} 超过 dump 帧数 {}",
-            dump_frames.len()
-        ));
+        die(&format!("--range 终点 {end} 超过 dump 帧数 {}", dump_frames.len()));
     }
     let matrix = build_matrix(
         &dump_frames,
@@ -129,8 +125,7 @@ pub fn cli(args: Vec<String>) -> i32 {
             let hi = (ff.frame + max_window).min(end);
             println!("\n首个翻转: f{}（窗口 f{}–f{}）", ff.frame, lo, hi);
             for r in &ff.window {
-                let fmt =
-                    |v: Option<u8>| v.map(|x| format!("{x:02X}")).unwrap_or_else(|| "NA".into());
+                let fmt = |v: Option<u8>| v.map(|x| format!("{x:02X}")).unwrap_or_else(|| "NA".into());
                 println!(
                     "  f{} slot{} {:<6} {:#06x} emu={} rust={}",
                     r.frame,
@@ -146,8 +141,7 @@ pub fn cli(args: Vec<String>) -> i32 {
         None => println!("\n首个翻转: 无（范围内两侧都有值的行全部相等）"),
     }
     if let Some(path) = csv_out {
-        std::fs::write(&path, csv(&matrix.rows))
-            .unwrap_or_else(|e| die(&format!("写 {path}: {e}")));
+        std::fs::write(&path, csv(&matrix.rows)).unwrap_or_else(|e| die(&format!("写 {path}: {e}")));
         println!("CSV 已写 {path}（{} 行）", matrix.rows.len());
     }
     if fail_on_diff && diffs > 0 {

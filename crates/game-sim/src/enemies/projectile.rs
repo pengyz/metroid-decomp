@@ -72,8 +72,7 @@ pub fn spawn_en_projectile_from_shooter(
         return false;
     };
     let offset_y = assets::en_projectile_pos_offset_y(ctx.area)[usize::from(anim_table_index)];
-    let offset_x = assets::en_projectile_pos_offset_x(ctx.area)
-        [usize::from((anim_table_index * 2 + facing) & 15)];
+    let offset_x = assets::en_projectile_pos_offset_x(ctx.area)[usize::from((anim_table_index * 2 + facing) & 15)];
 
     let mut projectile = enemy_projectiles[projectile_idx];
     projectile.is_hit = 0;
@@ -130,10 +129,7 @@ fn remove_enemy(slot: &mut EnemySlot) {
 fn enemy_bg_collide_or_apply_speed(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> bool {
     let skip_tile = ctx.area == 1 && slot.status & 1 == 0;
     if !skip_tile {
-        let solid = match ctx
-            .layout
-            .cell(u16::from(slot.x >> 3), u16::from(slot.y >> 3))
-        {
+        let solid = match ctx.layout.cell(u16::from(slot.x >> 3), u16::from(slot.y >> 3)) {
             Some(cell) => cell.tile.tile < 160,
             None => true,
         };
@@ -155,11 +151,7 @@ fn enemy_bg_collide_or_apply_speed(slot: &mut EnemySlot, ctx: &EnemyFrameContext
     true
 }
 
-fn become_pickup_and_finish_animation(
-    area: u8,
-    slot: &mut EnemySlot,
-    slot_id: u8,
-) -> Result<(), EnemyRunError> {
+fn become_pickup_and_finish_animation(area: u8, slot: &mut EnemySlot, slot_id: u8) -> Result<(), EnemyRunError> {
     enemy_become_pickup(slot);
     animation_delay_one(area, slot, slot_id)
 }
@@ -309,10 +301,7 @@ fn update_enemy_projectile(
 }
 
 /// `UpdateAllEnProjectiles 07:F93B`：槽 5→0 处理 6 个敌弹槽。
-pub fn update_enemy_projectiles(
-    pool: &mut EnemyPool,
-    ctx: &EnemyFrameContext<'_>,
-) -> Result<(), EnemyRunError> {
+pub fn update_enemy_projectiles(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
     for pi in (0..ENEMY_PROJECTILE_SLOT_COUNT).rev() {
         update_enemy_projectile(ctx.area, &mut pool.enemy_projectiles[pi], ctx, pi)?;
     }
@@ -383,61 +372,21 @@ mod tests {
             facing_left: true,
             ..EnemyBehavior::default()
         }; // fails bit4 gate
-        assert!(!spawn_en_projectile(
-            &mut pool,
-            0,
-            2,
-            0,
-            2,
-            [1, 2],
-            &context
-        ));
+        assert!(!spawn_en_projectile(&mut pool, 0, 2, 0, 2, [1, 2], &context));
         pool.enemies[0].behavior = EnemyBehavior {
             target_in_range: true,
             facing_left: true,
             ..EnemyBehavior::default()
         };
-        assert!(!spawn_en_projectile(
-            &mut pool,
-            0,
-            128,
-            0,
-            2,
-            [1, 2],
-            &context
-        ));
-        assert!(!spawn_en_projectile(
-            &mut pool,
-            99,
-            2,
-            0,
-            2,
-            [1, 2],
-            &context
-        ));
+        assert!(!spawn_en_projectile(&mut pool, 0, 128, 0, 2, [1, 2], &context));
+        assert!(!spawn_en_projectile(&mut pool, 99, 2, 0, 2, [1, 2], &context));
         pool.enemies[0].jump_displacement = 1;
-        assert!(!spawn_en_projectile(
-            &mut pool,
-            0,
-            128,
-            0,
-            2,
-            [1, 2],
-            &context
-        ));
+        assert!(!spawn_en_projectile(&mut pool, 0, 128, 0, 2, [1, 2], &context));
         pool.enemies[0].jump_displacement = 0;
         for slot in &mut pool.enemy_projectiles {
             slot.status = 1;
         }
-        assert!(!spawn_en_projectile(
-            &mut pool,
-            0,
-            2,
-            0,
-            2,
-            [1, 2],
-            &context
-        ));
+        assert!(!spawn_en_projectile(&mut pool, 0, 2, 0, 2, [1, 2], &context));
     }
 
     #[test]
@@ -458,15 +407,7 @@ mod tests {
         pool.enemies[0].name_table_page = 1;
         pool.enemies[0].movement_pattern = 7;
         pool.enemy_projectiles[0].anim_frame = 9;
-        assert!(spawn_en_projectile(
-            &mut pool,
-            0,
-            2,
-            0,
-            0,
-            [11, 22],
-            &context
-        ));
+        assert!(spawn_en_projectile(&mut pool, 0, 2, 0, 0, [11, 22], &context));
         let p = pool.enemy_projectiles[0];
         assert_eq!(p.status, 1);
         assert_eq!(p.movement_pattern, 0);
@@ -497,15 +438,7 @@ mod tests {
         pool.enemies[0].x = 80;
         pool.enemies[0].name_table_page = 1;
         pool.enemies[0].anim_delay = 5;
-        assert!(spawn_en_projectile(
-            &mut pool,
-            0,
-            66,
-            1,
-            2,
-            [77, 88],
-            &context
-        ));
+        assert!(spawn_en_projectile(&mut pool, 0, 66, 1, 2, [77, 88], &context));
         let p = pool.enemy_projectiles[0];
         assert_eq!(p.status, 2);
         assert_eq!(p.movement_pattern, (1 * 2) & 7);
@@ -514,10 +447,7 @@ mod tests {
         assert_eq!(p.anim_delay, 0);
         assert_eq!(p.movement_index, 0);
         assert_eq!(pool.enemies[0].anim_index, 77);
-        assert_eq!(
-            pool.enemies[0].anim_delay, 0,
-            "SetEnAnimIndex 清射手 animDelay"
-        );
+        assert_eq!(pool.enemies[0].anim_delay, 0, "SetEnAnimIndex 清射手 animDelay");
     }
 
     #[test]
@@ -652,14 +582,9 @@ mod tests {
             let ptrs = assets::en_projectile_movement_ptrs(4);
             let base = assets::en_projectile_move_str_base(4);
             let ptr_index = usize::from(pattern & 254);
-            let offset = usize::from(
-                u16::from_le_bytes([ptrs[ptr_index], ptrs[ptr_index + 1]]).wrapping_sub(base),
-            );
+            let offset = usize::from(u16::from_le_bytes([ptrs[ptr_index], ptrs[ptr_index + 1]]).wrapping_sub(base));
             let i = (0..=254usize)
-                .find(|&i| {
-                    window.get(offset + i).is_some_and(|&op| op != 255)
-                        && window.get(offset + i + 1).is_some()
-                })
+                .find(|&i| window.get(offset + i).is_some_and(|&op| op != 255) && window.get(offset + i + 1).is_some())
                 .expect("movement string has pair");
             pool.enemy_projectiles[0].movement_index = i as u8;
             pool.enemy_projectiles[0].delay = 0;
@@ -733,15 +658,7 @@ mod tests {
             .iter()
             .position(|&v| (v as i8) < 0)
             .expect("至少一个负 offset_y");
-        assert!(spawn_en_projectile(
-            &mut pool,
-            0,
-            2,
-            0,
-            anim as u8,
-            [0, 0],
-            &context
-        ));
+        assert!(spawn_en_projectile(&mut pool, 0, 2, 0, anim as u8, [0, 0], &context));
         assert_eq!(pool.enemy_projectiles[0].y, 1, "横滚房 Y 失败轴保留原 y");
     }
 

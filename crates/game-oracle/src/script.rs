@@ -47,8 +47,7 @@ pub fn parse_poke(spec: &str) -> Result<Poke, String> {
         .ok_or_else(|| format!("poke 要写成 `帧:地址=值`：{spec:?}"))?;
     let parse_num = |s: &str| -> Result<u32, String> {
         let t = s.trim();
-        let (digits, radix) = if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X"))
-        {
+        let (digits, radix) = if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
             (h, 16)
         } else {
             (t, 10)
@@ -267,13 +266,10 @@ pub fn parse_room(spec: &str) -> Result<u8, String> {
 
 /// 解析 `X,Y`（各自十进制或 `0x..`）。
 pub fn parse_pair(spec: &str) -> Result<(u8, u8), String> {
-    let (a, b) = spec
-        .split_once(',')
-        .ok_or_else(|| format!("要写成 `X,Y`：{spec:?}"))?;
+    let (a, b) = spec.split_once(',').ok_or_else(|| format!("要写成 `X,Y`：{spec:?}"))?;
     let one = |s: &str| -> Result<u8, String> {
         let t = s.trim();
-        let (digits, radix) = if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X"))
-        {
+        let (digits, radix) = if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
             (h, 16)
         } else {
             (t, 10)
@@ -308,29 +304,21 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                 }
             }
             Some("frames") => {
-                let n = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：frames 缺数值", i + 1))?;
+                let n = it.next().ok_or_else(|| format!("第 {} 行：frames 缺数值", i + 1))?;
                 frames = n
                     .parse()
                     .map_err(|_| format!("第 {} 行：frames 不是整数 {n:?}", i + 1))?;
             }
             Some(k @ ("joy" | "joy1")) => {
-                let f = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：{k} 缺帧号", i + 1))?;
-                let frame: u64 = f
-                    .parse()
-                    .map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
+                let f = it.next().ok_or_else(|| format!("第 {} 行：{k} 缺帧号", i + 1))?;
+                let frame: u64 = f.parse().map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
                 if frame == 0 {
                     return Err(format!("第 {} 行：帧号从 1 开始（1-based）", i + 1));
                 }
-                let hex = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：{k} 缺键位", i + 1))?;
+                let hex = it.next().ok_or_else(|| format!("第 {} 行：{k} 缺键位", i + 1))?;
                 let digits = hex.trim_start_matches("0x").trim_start_matches("0X");
-                let bits = u8::from_str_radix(digits, 16)
-                    .map_err(|_| format!("第 {} 行：键位不是 16 进制 {hex:?}", i + 1))?;
+                let bits =
+                    u8::from_str_radix(digits, 16).map_err(|_| format!("第 {} 行：键位不是 16 进制 {hex:?}", i + 1))?;
                 if let Some(rest) = it.next() {
                     return Err(format!("第 {} 行：多余字段 {rest:?}", i + 1));
                 }
@@ -451,10 +439,7 @@ impl Script {
 fn state_row(driver: &CoreDriver, frame: u64, pad: PadState) -> String {
     let m = driver.engine.debug_view();
     let r = |a: u16| m.read_ram(a);
-    let (sx, sy) = (
-        r(game_core::ram_map::SAMUS_X),
-        r(game_core::ram_map::SAMUS_Y),
-    );
+    let (sx, sy) = (r(game_core::ram_map::SAMUS_X), r(game_core::ram_map::SAMUS_Y));
     format!(
         "{frame},{:02X},{},{},{},{},{},{},{},{},{},{}",
         pad.bits,
@@ -740,10 +725,7 @@ pub fn run_scripted_observed(
         {
             pad.bits |= 0x10; // START：推进开场/标题，直到进 GameEngine
         }
-        let scroll_x_before = driver
-            .engine
-            .debug_view()
-            .read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_before = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
         if frame <= nudge_right_until && !nudge_done {
             pad.bits |= 0x01; // RIGHT：触发 scroll_right → check_update_name_table 的真实装载径
         }
@@ -766,17 +748,10 @@ pub fn run_scripted_observed(
             // 不会走装载径。预设自带 START；普通 --start-room 由调用方脚本保证已进游戏。
             if start_applied.is_none()
                 && frame >= s.frame
-                && driver
-                    .engine
-                    .debug_view()
-                    .read_ram(game_core::ram_map::MAIN_ROUTINE)
-                    == 3
+                && driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE) == 3
             {
                 start_applied = Some(frame);
-                let cur_area = driver
-                    .engine
-                    .debug_view()
-                    .read_ram(game_core::ram_map::IN_AREA);
+                let cur_area = driver.engine.debug_view().read_ram(game_core::ram_map::IN_AREA);
                 let mem = &mut driver.engine.mem;
                 // 区号必须先写：载房用哪张区表由 InArea 低 4 位决定（room_load::area_idx），
                 // 同一帧写进去，引擎在下一拍的载房判据里才会用新区的房间表。
@@ -842,8 +817,7 @@ pub fn run_scripted_observed(
                     // nudge 装载路径下，载房任务机会把 RoomNumber 走到 $F0..$FF（尾游标），
                     // 不能再用「房号==目标」判就位；改用「任务机空闲 + 已观测到载房窗开过」
                     // ——窗开过就证明引擎确实按目标房号执行了装载（MapPos 预置在右邻同房的格）。
-                    let room_ok = s.room.map(|r| room_num == r).unwrap_or(true)
-                        || (nudge_loaded && phase == 0);
+                    let room_ok = s.room.map(|r| room_num == r).unwrap_or(true) || (nudge_loaded && phase == 0);
                     // nudge 路径要等「载房窗确实开过又关上」才允许落位/恢复地图格：
                     // 窗还没开就恢复 MapPos，会让下一帧的 RIGHT 从 4/2 推到 5/2，载成邻房。
                     // 只要请求了房号，就等到「真的装载过」才允许落位：否则 pos 会写在
@@ -869,10 +843,7 @@ pub fn run_scripted_observed(
                                 mem.write_ram(game_core::ram_map::SAMUS_X, x);
                                 mem.write_ram(game_core::ram_map::SAMUS_Y, y);
                             }
-                            pos_phase = PosPhase::Verify {
-                                left: 2,
-                                retries: 0,
-                            };
+                            pos_phase = PosPhase::Verify { left: 2, retries: 0 };
                         }
                     } else if idle_streak >= POS_SETTLE_FRAMES {
                         if let Some((x, y)) = s.pos {
@@ -880,10 +851,7 @@ pub fn run_scripted_observed(
                             mem.write_ram(game_core::ram_map::SAMUS_Y, y);
                         }
                         idle_streak = 0;
-                        pos_phase = PosPhase::Verify {
-                            left: 2,
-                            retries: 0,
-                        };
+                        pos_phase = PosPhase::Verify { left: 2, retries: 0 };
                     }
                     // 起点还没落（`start_applied=None`）时不要计时：预设要先等引擎进
                     // GameEngine（实测到 f466），用 s.frame 计会在这之前就判超时。
@@ -941,11 +909,7 @@ pub fn run_scripted_observed(
                     .iter()
                     .map(|&(a, v)| format!("[\"{a:#06X}\",{v}]"))
                     .collect();
-                writeln!(
-                    sink,
-                    "{{\"frame\":{frame},\"writes\":[{}]}}",
-                    writes.join(",")
-                )?;
+                writeln!(sink, "{{\"frame\":{frame},\"writes\":[{}]}}", writes.join(","))?;
             }
             apu_scratch.clear();
             driver.drain_audio(&mut apu_scratch);
@@ -970,15 +934,9 @@ pub fn run_scripted_observed(
         // `setup_room`，载房窗可能同拍开完，壳层每帧采样看不到 `phase!=0`——只认 phase
         // 会让 `nudge_started` 永远为 false（复核阻断 A 的根因）。滚动发生即证明
         // `check_update_name_table` 跑过且 `is_load` 为真（启动帧写入的房号 <$F0）。
-        let scroll_x_after = driver
-            .engine
-            .debug_view()
-            .read_ram(game_core::ram_map::SCROLL_X);
+        let scroll_x_after = driver.engine.debug_view().read_ram(game_core::ram_map::SCROLL_X);
         let scrolled = scroll_x_before == 0 && scroll_x_after != 0;
-        if !nudge_done
-            && nudge_right_until > 0
-            && (driver.engine.debug_view().room_load_phase() != 0 || scrolled)
-        {
+        if !nudge_done && nudge_right_until > 0 && (driver.engine.debug_view().room_load_phase() != 0 || scrolled) {
             nudge_done = true;
             nudge_started = true;
             nudge_loaded = true;
@@ -1075,8 +1033,7 @@ mod tests {
 
     #[test]
     fn parses_windows_and_keys() {
-        let s = Script::parse("# 注释\n30-60 START\n120-199 RIGHT+A\n200-210 NONE\n300- RIGHT\n")
-            .unwrap();
+        let s = Script::parse("# 注释\n30-60 START\n120-199 RIGHT+A\n200-210 NONE\n300- RIGHT\n").unwrap();
         assert_eq!(s.pad_at(1).bits, 0);
         assert!(s.pad_at(30).bits & PadState::START != 0);
         assert!(s.pad_at(60).bits & PadState::START != 0);
@@ -1084,10 +1041,7 @@ mod tests {
         let p = s.pad_at(150);
         assert!(p.bits & PadState::RIGHT != 0 && p.bits & PadState::A != 0);
         assert_eq!(s.pad_at(205).bits, 0, "窗口之间的空档必须是空输入");
-        assert!(
-            s.pad_at(9999).bits & PadState::RIGHT != 0,
-            "`300-` 开到结尾"
-        );
+        assert!(s.pad_at(9999).bits & PadState::RIGHT != 0, "`300-` 开到结尾");
     }
 
     /// 重叠窗口是**并集**（任一窗口命中的键都算按下）——两个窗口交叠时不得只取先匹配者，
@@ -1137,13 +1091,7 @@ mod tests_poke {
 
     #[test]
     fn parse_poke_rejects_bad_specs() {
-        for bad in [
-            "700:0x58",
-            "0:0x58=2",
-            "700:0x10000=2",
-            "700:0x58=0x100",
-            "abc:0x58=2",
-        ] {
+        for bad in ["700:0x58", "0:0x58=2", "700:0x10000=2", "700:0x58=0x100", "abc:0x58=2"] {
             assert!(parse_poke(bad).is_err(), "{bad:?} 应被拒");
         }
     }
@@ -1223,41 +1171,20 @@ mod tests_lag_trace {
         assert!(row.starts_with("{\"frame\":1860,"), "frame 在首位：{row}");
         assert!(row.contains(&format!("\"base\":{}", b.base)), "{row}");
         assert!(row.contains(&format!("\"columns\":{}", b.columns)), "{row}");
-        assert!(
-            row.contains(&format!("\"enemy_total\":{}", b.enemy_total)),
-            "{row}"
-        );
+        assert!(row.contains(&format!("\"enemy_total\":{}", b.enemy_total)), "{row}");
         assert!(row.contains(&format!("\"total\":{}", b.total)), "{row}");
-        assert!(
-            row.contains(&format!("\"frame_cycles\":{}", b.frame_cycles)),
-            "{row}"
-        );
+        assert!(row.contains(&format!("\"frame_cycles\":{}", b.frame_cycles)), "{row}");
         assert!(row.contains(&format!("\"bogged\":{}", b.bogged)), "{row}");
         assert!(row.contains(&format!("\"dropped\":{}", b.dropped)), "{row}");
         assert!(
             row.contains(&format!("\"predicted_diverges\":{}", b.predicted_diverges)),
             "{row}"
         );
-        assert!(
-            row.contains(&format!("\"phase_used\":{}", b.phase_used)),
-            "{row}"
-        );
-        assert!(
-            row.contains(&format!("\"pending_bytes\":{}", b.pending_bytes)),
-            "{row}"
-        );
-        assert!(
-            row.contains(&format!("\"phase_credit\":{}", b.phase_credit)),
-            "{row}"
-        );
-        assert!(
-            row.contains(&format!("\"dropped_total\":{}", b.dropped_total)),
-            "{row}"
-        );
-        assert!(
-            row.contains("\"slots\":[[0,5,"),
-            "槽明细要带 slot/type/cost：{row}"
-        );
+        assert!(row.contains(&format!("\"phase_used\":{}", b.phase_used)), "{row}");
+        assert!(row.contains(&format!("\"pending_bytes\":{}", b.pending_bytes)), "{row}");
+        assert!(row.contains(&format!("\"phase_credit\":{}", b.phase_credit)), "{row}");
+        assert!(row.contains(&format!("\"dropped_total\":{}", b.dropped_total)), "{row}");
+        assert!(row.contains("\"slots\":[[0,5,"), "槽明细要带 slot/type/cost：{row}");
         assert_eq!(b.slots.len(), 4, "只导活跃槽");
     }
 
@@ -1271,10 +1198,7 @@ mod tests_lag_trace {
         let row = lag_row(1572, &b);
         assert!(row.contains("\"applied\":false"), "{row}");
         assert!(row.contains("\"total\":0"), "{row}");
-        assert!(
-            row.contains("\"frame_cycles\":29780"),
-            "预算常量仍要写出：{row}"
-        );
+        assert!(row.contains("\"frame_cycles\":29780"), "预算常量仍要写出：{row}");
     }
 }
 
@@ -1297,25 +1221,13 @@ mod tests_ability_presets {
         assert_eq!(f(&m, 0x6877), Some(6), "$6877 EnergyTankCount=6");
         assert_eq!(f(&m, 0x0106), Some(0x99), "$0106 Health=$99（6 罐 999）");
         assert_eq!(f(&m, 0x0107), Some(0x69), "$0107 Health+1=($6<<4)|$09");
-        assert_eq!(
-            f(&m, 0x010E),
-            Some(10),
-            "$010E wa_Missile 计数=10（已选导弹）"
-        );
+        assert_eq!(f(&m, 0x010E), Some(10), "$010E wa_Missile 计数=10（已选导弹）");
 
         let h = parse_preset("high-jump-ball").expect("high-jump-ball 预设");
-        assert_eq!(
-            f(&h, 0x6878),
-            Some(0x12),
-            "$6878 SamusGear=HIGHJUMP($02)|MARUMARI($10)"
-        );
+        assert_eq!(f(&h, 0x6878), Some(0x12), "$6878 SamusGear=HIGHJUMP($02)|MARUMARI($10)");
 
         let j = parse_preset("jump-attack").expect("jump-attack 预设");
-        assert_eq!(
-            f(&j, 0x6878),
-            Some(0x06),
-            "$6878 SamusGear=HIGHJUMP($02)|LONGBEAM($04)"
-        );
+        assert_eq!(f(&j, 0x6878), Some(0x06), "$6878 SamusGear=HIGHJUMP($02)|LONGBEAM($04)");
         assert_eq!(f(&j, 0x6879), Some(10), "跳跃攻击也给导弹用于空中攻击");
     }
 }

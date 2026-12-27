@@ -60,10 +60,7 @@ impl PlayerAction {
 
     /// 契约字符串→动作态（不含 `"other"` 兜底）。
     pub fn from_contract_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|a| a.contract_name() == name)
+        Self::ALL.iter().copied().find(|a| a.contract_name() == name)
     }
 }
 
@@ -125,10 +122,7 @@ mod tests {
         assert_eq!(PlayerAction::Rolling.contract_name(), "rolling");
         assert_eq!(PlayerAction::AimingUp.contract_name(), "aiming_up");
         assert_eq!(PlayerAction::EnteringDoor.contract_name(), "entering_door");
-        assert_eq!(
-            PlayerAction::JumpingAimingUp.contract_name(),
-            "jumping_aiming_up"
-        );
+        assert_eq!(PlayerAction::JumpingAimingUp.contract_name(), "jumping_aiming_up");
         assert_eq!(PlayerAction::Dead.contract_name(), "dead");
         assert_eq!(PlayerAction::Exploding.contract_name(), "exploding");
         assert_eq!(PlayerAction::Elevator.contract_name(), "elevator");

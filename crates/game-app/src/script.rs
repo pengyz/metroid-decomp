@@ -38,13 +38,8 @@ const CMD_SOFT_RESET: u8 = 1;
 /// `cmd` 硬复位/上电位。
 const CMD_POWER_ON: u8 = 2;
 
-fn parse_command_fields(
-    frame_text: Option<&str>,
-    hex_text: Option<&str>,
-    line_no: usize,
-) -> Result<(u64, u8), String> {
-    let frame_text =
-        frame_text.ok_or_else(|| format!("第 {line_no} 行：cmd 缺帧号"))?;
+fn parse_command_fields(frame_text: Option<&str>, hex_text: Option<&str>, line_no: usize) -> Result<(u64, u8), String> {
+    let frame_text = frame_text.ok_or_else(|| format!("第 {line_no} 行：cmd 缺帧号"))?;
     let frame: u64 = frame_text
         .parse()
         .map_err(|_| format!("第 {line_no} 行：帧号不是整数 {frame_text:?}"))?;
@@ -52,11 +47,9 @@ fn parse_command_fields(
         return Err(format!("第 {line_no} 行：帧号从 1 开始（1-based）"));
     }
     let hex_text = hex_text.ok_or_else(|| format!("第 {line_no} 行：cmd 缺命令位"))?;
-    let digits = hex_text
-        .trim_start_matches("0x")
-        .trim_start_matches("0X");
-    let bits = u8::from_str_radix(digits, 16)
-        .map_err(|_| format!("第 {line_no} 行：命令位不是 16 进制 {hex_text:?}"))?;
+    let digits = hex_text.trim_start_matches("0x").trim_start_matches("0X");
+    let bits =
+        u8::from_str_radix(digits, 16).map_err(|_| format!("第 {line_no} 行：命令位不是 16 进制 {hex_text:?}"))?;
     if bits & !CMD_MASK != 0 {
         return Err(format!(
             "第 {line_no} 行：cmd 只支持 bit0(软复位)/bit1(硬复位)，收到 {hex_text:?}"
@@ -156,29 +149,21 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                 }
             }
             Some("frames") => {
-                let n = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：frames 缺数值", i + 1))?;
+                let n = it.next().ok_or_else(|| format!("第 {} 行：frames 缺数值", i + 1))?;
                 frames = n
                     .parse()
                     .map_err(|_| format!("第 {} 行：frames 不是整数 {n:?}", i + 1))?;
             }
             Some(k @ ("joy" | "joy1" | "joy2")) => {
-                let f = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：{k} 缺帧号", i + 1))?;
-                let frame: u64 = f
-                    .parse()
-                    .map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
+                let f = it.next().ok_or_else(|| format!("第 {} 行：{k} 缺帧号", i + 1))?;
+                let frame: u64 = f.parse().map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
                 if frame == 0 {
                     return Err(format!("第 {} 行：帧号从 1 开始（1-based）", i + 1));
                 }
-                let hex = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：{k} 缺键位", i + 1))?;
+                let hex = it.next().ok_or_else(|| format!("第 {} 行：{k} 缺键位", i + 1))?;
                 let digits = hex.trim_start_matches("0x").trim_start_matches("0X");
-                let bits = u8::from_str_radix(digits, 16)
-                    .map_err(|_| format!("第 {} 行：键位不是 16 进制 {hex:?}", i + 1))?;
+                let bits =
+                    u8::from_str_radix(digits, 16).map_err(|_| format!("第 {} 行：键位不是 16 进制 {hex:?}", i + 1))?;
                 if let Some(rest) = it.next() {
                     return Err(format!("第 {} 行：多余字段 {rest:?}", i + 1));
                 }
@@ -202,12 +187,8 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                 commands.push((frame, bits));
             }
             Some("lag") => {
-                let f = it
-                    .next()
-                    .ok_or_else(|| format!("第 {} 行：lag 缺帧号", i + 1))?;
-                let frame: u64 = f
-                    .parse()
-                    .map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
+                let f = it.next().ok_or_else(|| format!("第 {} 行：lag 缺帧号", i + 1))?;
+                let frame: u64 = f.parse().map_err(|_| format!("第 {} 行：帧号不是整数 {f:?}", i + 1))?;
                 if frame == 0 {
                     return Err(format!("第 {} 行：帧号从 1 开始（1-based）", i + 1));
                 }
@@ -230,7 +211,14 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
     }
     lags.sort_unstable();
     lags.dedup();
-    Ok((Script { windows, commands, lags }, frames))
+    Ok((
+        Script {
+            windows,
+            commands,
+            lags,
+        },
+        frames,
+    ))
 }
 
 impl Script {

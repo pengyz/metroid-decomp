@@ -64,10 +64,7 @@ fn unknown_rust_line_fails() {
 
 #[test]
 fn cli_returns_one_when_any_row_mismatches() {
-    let csv = tmp(
-        "emu-mis.csv",
-        b"frame,kind,pc,addr,value\n468,write,0,1033,64\n",
-    );
+    let csv = tmp("emu-mis.csv", b"frame,kind,pc,addr,value\n468,write,0,1033,64\n");
     let trace = tmp("rust-mis.jsonl", br#"{"f":468,"slots":[{"data05":0}]}"#);
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_event-join"))
         .args([

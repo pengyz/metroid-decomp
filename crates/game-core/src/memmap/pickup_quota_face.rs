@@ -126,8 +126,7 @@ impl NesMapped for PickupQuotaFace {
     const DISCRIMINATOR: Option<u16> = None;
 
     /// 单段 `Owner`，4 B。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(BASE, FACE_LEN as u16), SpanKey::Owner)];
 
     fn project(&self, out: &mut NesImage) {
         self.encode(&mut out.ram);

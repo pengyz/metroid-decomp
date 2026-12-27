@@ -79,7 +79,12 @@ pub(crate) fn spawn_en_projectile(
     let rising = game_data::assets::en_projectile_rising_anim(crate::frame::cur_area(mem));
     let idx = rising[(((anim_table_index * 2) + facing) & 0x0F) as usize];
     let frame = mem.enemy(slot).anim_frame();
-    mem.enemy(slot).set_anim(Anim { frame, delay: 0, reset: idx, index: idx });
+    mem.enemy(slot).set_anim(Anim {
+        frame,
+        delay: 0,
+        reset: idx,
+        index: idx,
+    });
     // status←Resting；speedX←表[朝向]；speedY←0（07:F8F3-F8F7）。
     mem.enemy(slot).set_status(EnemyStatus::Resting);
     mem.enemy(slot).set_speed_x(SPAWN_SPEED_X[facing as usize]);
@@ -252,12 +257,16 @@ fn update_en_projectile_active(mem: &mut crate::frame::Manager, i: usize) {
     // `data0A∈0..7` ⇒ `dir∈0..3`；窗内已含 `$95E2..$95E5`（见 assets 的 12 B 说明）。
     let idx = game_data::assets::en_projectile_splatter_anim_byte(area, dir);
     let frame = mem.enemy(slot).anim_frame();
-    mem.enemy(slot).set_anim(Anim { frame, delay: 0, reset: idx, index: idx });
+    mem.enemy(slot).set_anim(Anim {
+        frame,
+        delay: 0,
+        reset: idx,
+        index: idx,
+    });
     freeze_enemy(mem, slot);
     mem.enemy(slot).set_delay(0x0A);
     anim_draw_enemy_with_anim_delay1(mem, i);
 }
-
 
 /// `plp / bne @endIf_C`（07:F9DF）的门：`plp` 取的是 `lsr data0A` 之后的 Z，
 /// 所以「首串」⟺ `data0A >> 1 == 0`（`data0A ∈ {0,1}`）。
@@ -287,7 +296,12 @@ fn update_en_projectile_pickup(mem: &mut crate::frame::Manager, i: usize) {
     remove_enemy(mem, slot);
     let idx = game_data::assets::en_projectile_killed_anim(crate::frame::cur_area(mem));
     let frame = mem.enemy(slot).anim_frame();
-    mem.enemy(slot).set_anim(Anim { frame, delay: 0, reset: idx, index: idx });
+    mem.enemy(slot).set_anim(Anim {
+        frame,
+        delay: 0,
+        reset: idx,
+        index: idx,
+    });
     anim_draw_enemy_with_anim_delay1(mem, i);
 }
 
@@ -415,7 +429,12 @@ mod tests {
 
     fn mem_anim_stage(m: &mut Manager) {
         // reset=1：walk 0(值00)→1(值01)→2($FF→reset1) 自洽环，对 Kr/To 表头都成立。
-        let a = crate::enemy::state::Anim { frame: 0, delay: 0, reset: 1, index: 0 };
+        let a = crate::enemy::state::Anim {
+            frame: 0,
+            delay: 0,
+            reset: 1,
+            index: 0,
+        };
         m.enemy(base_slot(0)).set_anim(a);
     }
 
@@ -449,7 +468,10 @@ mod tests {
         assert!(super::is_first_movement_string(0));
         assert!(super::is_first_movement_string(1));
         for d in 2..8u8 {
-            assert!(!super::is_first_movement_string(d), "data0A={d} 是 Movement 弹，不是首串");
+            assert!(
+                !super::is_first_movement_string(d),
+                "data0A={d} 是 Movement 弹，不是首串"
+            );
         }
     }
 
@@ -574,7 +596,8 @@ mod tests {
         make_visible(&mut m);
         assert!(spawn_polyp(&mut m, EnemyStatus::Explode));
         // Br polyp 首对（09 C2）：时长 9 —— 前 8 帧 delay 递增、速度保持。
-        for k in 0..9 { // 时长 9：帧 k 后 delay=k+1，第 9 帧触发 NextInstruction
+        for k in 0..9 {
+            // 时长 9：帧 k 后 delay=k+1，第 9 帧触发 NextInstruction
             update_all_en_projectiles(&mut m);
             let p = m.enemy(base_slot(0));
             assert_eq!(p.delay(), k + 1, "第 {k} 帧后 delay");
@@ -704,7 +727,13 @@ mod tests {
     #[test]
     fn movement_window_offsets_resolve_for_all_areas() {
         pack();
-        for (raw, want0) in [(0x10u8, 0x00u16), (0x11, 0x00), (0x12, 0x00), (0x13, 0x00), (0x14, 0x00)] {
+        for (raw, want0) in [
+            (0x10u8, 0x00u16),
+            (0x11, 0x00),
+            (0x12, 0x00),
+            (0x13, 0x00),
+            (0x14, 0x00),
+        ] {
             let area = raw;
             let base = game_data::assets::en_projectile_move_str_base(area);
             let win = game_data::assets::en_projectile_move_str(area);
@@ -744,7 +773,11 @@ mod tests {
         assert_eq!(m.read_ram(ram_map::SAMUS_HURT_010F), 0x80, "SamusHurt010F");
         assert_eq!(m.samus().is_hit() & 0x18, 0x18, "DistHi=04 ⇒ (04^3)<<3=0x18");
         let hc = m.health_change();
-        assert_eq!(hc, game_data::assets::area_header(0x10).enemy_damage, "HealthChange←AreaEnemyDamage（Brinstar 区头 $95CE word）");
+        assert_eq!(
+            hc,
+            game_data::assets::area_header(0x10).enemy_damage,
+            "HealthChange←AreaEnemyDamage（Brinstar 区头 $95CE word）"
+        );
         // 下帧 Resting 径拾取化（ BecomePickupIfHit）。
         update_all_en_projectiles(&mut m);
         assert_eq!(m.enemy(base_slot(0)).status_raw(), 5);

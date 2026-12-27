@@ -50,8 +50,7 @@ pub fn update_skree_projectiles(
             name_table_page: slot.name_table_page,
             ..EnemySlot::default()
         };
-        let (ok, new_y, new_x, new_name_table_page) =
-            apply_speed_to_position_parts(&temp, dy, dx, ctx);
+        let (ok, new_y, new_x, new_name_table_page) = apply_speed_to_position_parts(&temp, dy, dx, ctx);
         if !ok {
             slot.die_delay = 0;
             drawn[slot_id] = false;
@@ -68,8 +67,7 @@ pub fn update_skree_projectiles(
             continue;
         }
         let proj_hi = normalized_name_table_page(slot.name_table_page, ctx.name_table_control);
-        let samus_hi =
-            normalized_name_table_page(ctx.player_name_table_page, ctx.name_table_control);
+        let samus_hi = normalized_name_table_page(ctx.player_name_table_page, ctx.name_table_control);
         let collision = check_collision_of_slots(
             (slot.y, slot.x, proj_hi),
             (ctx.player_y, ctx.player_x, samus_hi),
@@ -97,9 +95,7 @@ mod tests {
     use super::*;
     use crate::enemies::state::RngState;
     use game_domain::PlayerAction;
-    use game_domain::{
-        AbilitySet, Facing, Position, RoomCell, RoomLayout, ScrollDirection, TileRef,
-    };
+    use game_domain::{AbilitySet, Facing, Position, RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid() -> RoomLayout {
         RoomLayout {
@@ -107,10 +103,7 @@ mod tests {
             rows: 64,
             cells: vec![
                 RoomCell {
-                    tile: TileRef {
-                        tile: 0,
-                        palette: 0
-                    },
+                    tile: TileRef { tile: 0, palette: 0 },
                     passable: true,
                 };
                 64 * 64

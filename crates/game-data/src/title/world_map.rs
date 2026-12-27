@@ -8,7 +8,6 @@
 // `WORLD_MAP` 已迁入资产包（`assets::world_map()`）：ROM 锚 `WorldMap: ; 00:A53E`
 // （`refs/m1disasm/SRC/prg0_title.asm:5118`，32×32=1 KB）。本文件只保留**布局知识**。
 
-
 // 区域起点 AREA_MAP_POS 已退役：AreaMapPosX/Y（$95D7/$95D8）现走 `assets::area_header()`。
 
 #[cfg(test)]

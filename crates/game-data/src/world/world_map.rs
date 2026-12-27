@@ -9,7 +9,6 @@
 // `WORLD_MAP` 已迁入资产包（`assets::world_map()`）：ROM 锚 `WorldMap: ; 00:A53E`。
 // 本文件只保留 RAM 布局常量。
 
-
 /// WorldMapRAM 基址（constants_ram.asm:1298「$7000-$73FF. The map is 1Kb in size」）。
 pub const WORLD_MAP_RAM_BASE: u16 = 0x7000;
 

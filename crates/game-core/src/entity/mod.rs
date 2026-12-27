@@ -50,27 +50,27 @@ pub struct GameState {
     pub hud: Hud,
     pub title: Title,
     // ── 既有 typed face（8 个）逐个给家 ──
-    pub samus_projectiles: SamusProjectileFace, // $03D0-$03FF（48 B）
-    pub sound_init: SoundInitFlags,              // $0683/$0684
-    pub health_change: HealthChange,             // $006E/$006F
-    pub object_globals: ObjectGlobals,           // $004B/$005A/$005B/$006B/$0065
-    pub scroll_blocks: ScrollBlocks,             // $006C/$006D
-    pub tile_blasts: TileBlastFace,              // $0500-$05CF
+    pub samus_projectiles: SamusProjectileFace,   // $03D0-$03FF（48 B）
+    pub sound_init: SoundInitFlags,               // $0683/$0684
+    pub health_change: HealthChange,              // $006E/$006F
+    pub object_globals: ObjectGlobals,            // $004B/$005A/$005B/$006B/$0065
+    pub scroll_blocks: ScrollBlocks,              // $006C/$006D
+    pub tile_blasts: TileBlastFace,               // $0500-$05CF
     pub room_sprite_tables: RoomSpriteTablesFace, // $0700-$077F
-    pub stack_page: StackPageFace,               // $0108-$010F
+    pub stack_page: StackPageFace,                // $0108-$010F
 }
 
+pub use enemy::{
+    Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram, Mellow, MotherBrainState,
+    SkreeProjectile,
+};
 /// 敌域类型（**批次 1 起持有型**，装载/投影边界见 [`enemy`]）。
 ///
 /// 地址与字段证据集中在 [`enemy`] 模块（`refs/m1disasm/SRC/constants_ram.asm`），
 /// 本处只 re-export，避免同一结构两处声明漂移。
 pub(crate) use projection::{
-    enemy_ram_addrs, enemy_wram_addrs, enemy_zero_page_addrs, read_enemy_ram, read_enemy_wram,
-    read_enemy_zero_page, write_enemy_ram, write_enemy_wram, write_enemy_zero_page,
-};
-pub use enemy::{
-    Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram, Mellow,
-    MotherBrainState, SkreeProjectile,
+    enemy_ram_addrs, enemy_wram_addrs, enemy_zero_page_addrs, read_enemy_ram, read_enemy_wram, read_enemy_zero_page,
+    write_enemy_ram, write_enemy_wram, write_enemy_zero_page,
 };
 
 /// `EnsExtra.status`——**复用既有类型**（`crate::enemy::state::EnemyStatus`），

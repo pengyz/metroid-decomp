@@ -139,7 +139,7 @@ fn pickup_sets_power_up_music_request_bit() {
 fn item_music_request_advances_then_returns_to_area_music() {
     let mut m = Manager::default();
     m.write_ram(ram_map::IN_AREA, 0x00); // Brinstar
-    // 物品乐请求（RAM `$0685` bit5=music_ItemRoom）
+                                         // 物品乐请求（RAM `$0685` bit5=music_ItemRoom）
     m.write_ram(ram_map::MUSIC_INIT, 0x20);
     game_core::frame::nmi::sound_engine(&mut m);
     assert_eq!(m.read_ram(0x068D), 0x20, "物品乐初始化后 MusicContFlags=物品乐位");

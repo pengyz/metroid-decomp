@@ -44,22 +44,29 @@ impl FrameRomTrace {
     pub fn to_json_line(&self, frame: u64) -> String {
         let mut s = format!(
             "{{\"f\":{},\"f345\":{},\"f351\":{},\"f3aa\":{},\"f37f\":{},\"uip\":{},\"c0bc\":{},\"c0c5\":{},\"slots\":[",
-            frame, self.f345, self.f351, self.f3aa, self.f37f, self.uip, self.c0bc, self.c0c5);
+            frame, self.f345, self.f351, self.f3aa, self.f37f, self.uip, self.c0bc, self.c0c5
+        );
         for (i, sl) in self.slots.iter().enumerate() {
             if i > 0 {
                 s.push(',');
             }
             s.push_str(&format!(
-                "{{\"data05\":{},\"x\":{},\"x_high\":{}}}", sl.data05, sl.x, sl.x_high));
+                "{{\"data05\":{},\"x\":{},\"x_high\":{}}}",
+                sl.data05, sl.x, sl.x_high
+            ));
         }
         s.push_str("],\"ens_y_steps\":[");
         for (i, v) in self.ens_y_steps.iter().enumerate() {
-            if i > 0 { s.push(','); }
+            if i > 0 {
+                s.push(',');
+            }
             s.push_str(&v.to_string());
         }
         s.push_str("],\"ens_move_fail\":[");
         for (i, v) in self.ens_move_fail.iter().enumerate() {
-            if i > 0 { s.push(','); }
+            if i > 0 {
+                s.push(',');
+            }
             s.push_str(&v.to_string());
         }
         s.push_str("]}");
@@ -87,7 +94,11 @@ pub fn snapshot(mem: &mut crate::frame::Manager) -> FrameRomTrace {
     for i in 0..6u8 {
         let mut e = mem.enemy(i); // typed 槽视图（`Ens.i` 基址与字段偏移只活在该面）
         let data05 = e.data05();
-        t.slots[i as usize] = SlotTrace { data05, x: e.pos_x(), x_high: data05 & 0x01 };
+        t.slots[i as usize] = SlotTrace {
+            data05,
+            x: e.pos_x(),
+            x_high: data05 & 0x01,
+        };
     }
     t
 }
@@ -99,13 +110,17 @@ pub fn take() -> FrameRomTrace {
 
 /// #482：记录一次 `EnemyMoveOnePixelDown` 成功写 y 的步数（按槽）。
 pub fn note_ens_y_step(slot: u8) {
-    if !is_enabled() || slot >= 6 { return; }
+    if !is_enabled() || slot >= 6 {
+        return;
+    }
     C.with(|c| c.borrow_mut().ens_y_steps[slot as usize] += 1);
 }
 
 /// #482：记录一次下移失败（0=瓦撞 / 1=离屏回滚——末次覆盖）。
 pub fn note_ens_move_fail(slot: u8, kind: u8) {
-    if !is_enabled() || slot >= 6 { return; }
+    if !is_enabled() || slot >= 6 {
+        return;
+    }
     C.with(|c| c.borrow_mut().ens_move_fail[slot as usize] = kind);
 }
 
@@ -136,7 +151,6 @@ pub fn note_f37f() {
     }
     C.with(|c| c.borrow_mut().f37f += 1);
 }
-
 
 /// #510：`07:C0BC` 入口计数（与 `uip` 同点，独立字段便于双键表并排）。
 pub fn note_c0bc() {
@@ -180,7 +194,14 @@ mod tests {
         let x0 = m.enemy(0).pos_x();
         let t = snapshot(&mut m);
         assert_eq!((t.f345, t.f351, t.f3aa, t.f37f, t.uip), (1, 2, 1, 1, 1));
-        assert_eq!(t.slots[0], SlotTrace { data05: 0x41, x: x0, x_high: 1 });
+        assert_eq!(
+            t.slots[0],
+            SlotTrace {
+                data05: 0x41,
+                x: x0,
+                x_high: 1
+            }
+        );
         assert_eq!(take().f351, 2);
         assert_eq!(take(), FrameRomTrace::default());
     }

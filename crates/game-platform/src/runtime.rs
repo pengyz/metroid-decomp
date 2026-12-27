@@ -16,11 +16,7 @@ pub trait GameDriver {
 }
 
 /// 一帧的壳侧编排（可测核心）。
-pub fn run_frame<D: GameDriver, S: PlatformShell>(
-    driver: &mut D,
-    shell: &mut S,
-    audio_scratch: &mut Vec<i16>,
-) -> bool {
+pub fn run_frame<D: GameDriver, S: PlatformShell>(driver: &mut D, shell: &mut S, audio_scratch: &mut Vec<i16>) -> bool {
     if !shell.video().pump_events() {
         return false; // 用户请求退出
     }
@@ -36,11 +32,7 @@ pub fn run_frame<D: GameDriver, S: PlatformShell>(
 }
 
 /// 壳主环（退出=事件泵 false 或帧数上限）。
-pub fn run_game<D: GameDriver, S: PlatformShell>(
-    driver: &mut D,
-    shell: &mut S,
-    max_frames: Option<u64>,
-) -> u64 {
+pub fn run_game<D: GameDriver, S: PlatformShell>(driver: &mut D, shell: &mut S, max_frames: Option<u64>) -> u64 {
     let mut audio_scratch = Vec::with_capacity(1024);
     let mut frames = 0u64;
     while max_frames.map_or(true, |m| frames < m) {
@@ -140,9 +132,15 @@ mod tests {
     /// 环序契约：事件泵→输入→驱动→APU→音频→视频→帧钟。
     #[test]
     fn run_frame_orders_host_calls() {
-        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s = MockShell {
-            v: MockVideo { presented: vec![], alive: true },
+            v: MockVideo {
+                presented: vec![],
+                alive: true,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
@@ -159,17 +157,29 @@ mod tests {
     /// 退出路径：事件泵 false⇒环止；帧数上限亦止。
     #[test]
     fn run_game_stops_on_exit_and_cap() {
-        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s = MockShell {
-            v: MockVideo { presented: vec![], alive: true },
+            v: MockVideo {
+                presented: vec![],
+                alive: true,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
         };
         assert_eq!(run_game(&mut d, &mut s, None), 1);
-        let mut d2 = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d2 = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s2 = MockShell {
-            v: MockVideo { presented: vec![], alive: false },
+            v: MockVideo {
+                presented: vec![],
+                alive: false,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
@@ -178,9 +188,15 @@ mod tests {
     }
     #[test]
     fn run_frame_clears_reused_audio_scratch() {
-        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s = MockShell {
-            v: MockVideo { presented: vec![], alive: true },
+            v: MockVideo {
+                presented: vec![],
+                alive: true,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
@@ -192,9 +208,15 @@ mod tests {
 
     #[test]
     fn run_frame_stops_before_step_when_pump_returns_false() {
-        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s = MockShell {
-            v: MockVideo { presented: vec![], alive: false },
+            v: MockVideo {
+                presented: vec![],
+                alive: false,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
@@ -209,9 +231,15 @@ mod tests {
 
     #[test]
     fn run_game_returns_zero_for_zero_frame_cap() {
-        let mut d = MockDriver { steps: vec![], frame: vec![0u8; FRAME_RGB_LEN] };
+        let mut d = MockDriver {
+            steps: vec![],
+            frame: vec![0u8; FRAME_RGB_LEN],
+        };
         let mut s = MockShell {
-            v: MockVideo { presented: vec![], alive: true },
+            v: MockVideo {
+                presented: vec![],
+                alive: true,
+            },
             a: MockAudio::default(),
             i: MockInput,
             c: MockClock::default(),
@@ -220,5 +248,4 @@ mod tests {
         assert!(d.steps.is_empty());
         assert!(s.a.frames.is_empty());
     }
-
 }

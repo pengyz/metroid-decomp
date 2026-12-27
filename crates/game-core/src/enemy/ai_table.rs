@@ -226,7 +226,7 @@ mod tests_ai_table {
         assert_eq!(routine_for(0, 2), Waver);
         assert_eq!(routine_for(0, 4), Skree);
         assert_eq!(routine_for(0, 0x0B), Null); // Brinstar 0B–0F 是空指针
-        // Ripper I / II 必须是**两个表项**（同名 asm label、bank1/4 与 bank2 语义不同）
+                                                // Ripper I / II 必须是**两个表项**（同名 asm label、bank1/4 与 bank2 语义不同）
         assert_eq!(routine_for(0, 3), RipperI);
         assert_eq!(routine_for(2, 3), RipperI);
         assert_eq!(routine_for(1, 2), RipperII);
@@ -256,7 +256,11 @@ mod tests_ai_table {
 
         // Tourian：00=Metroid、04=Rinka
         assert_eq!(routine_for(3, 0), Metroid, "Tourian 0x00 = 红 Metroid（本卡端口）");
-        assert_eq!(routine_for(3, 1), Metroid, "Tourian 0x01 = 绿 Metroid（同件，行为差异在 movementIndex）");
+        assert_eq!(
+            routine_for(3, 1),
+            Metroid,
+            "Tourian 0x01 = 绿 Metroid（同件，行为差异在 movementIndex）"
+        );
         assert_eq!(routine_for(3, 4), Rinka, "Tourian 0x04 = RinkaAIRoutine（本卡端口）");
         assert_eq!(routine_for(3, 5), RemoveEnemy);
 
@@ -285,7 +289,7 @@ mod tests_ai_table {
     /// 同号在 Brinstar 是 Skree——旧全局表会把 Norfair 这只跑成 Skree。
     #[test]
     fn dispatch_uses_area_specific_table() {
-        use crate::enemy::prep::{EN_F_DATA05, ENS_F_STATUS, ENS_F_TYPE};
+        use crate::enemy::prep::{ENS_F_STATUS, ENS_F_TYPE, EN_F_DATA05};
         use crate::enemy::tables::{en_addr, ens_addr};
         use crate::frame::Manager;
 

@@ -253,10 +253,7 @@ mod tests {
         ];
         let run = || {
             let mut decoder = InputDecoder::new();
-            script
-                .iter()
-                .map(|b| decoder.decode(*b))
-                .collect::<Vec<_>>()
+            script.iter().map(|b| decoder.decode(*b)).collect::<Vec<_>>()
         };
         assert_eq!(run(), run());
     }

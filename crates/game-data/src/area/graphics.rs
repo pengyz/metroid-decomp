@@ -4,9 +4,6 @@
 //! MetatileDefs $AEF0（4B 组）；房流/结构=$FF 自界。
 //! 字节自证：`python3 -c "p=open('rom/Metroid (USA).nes','rb').read()[0x10:]; print(p[0x2314:0x2330].hex())"`
 
-
-
-
 /// 房流（47 件——对象 3B 流至 $FD 后敌门流至 $FF；DrawRoom 消费）。
 #[cfg(test)]
 mod tests {

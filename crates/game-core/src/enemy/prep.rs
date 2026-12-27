@@ -8,7 +8,9 @@ use crate::enemy::state::slot_of;
 use crate::frame::tick::*;
 use crate::frame::Manager;
 
-pub(crate) use crate::enemy::tables::{en_addr, ens_addr, enemy_type_times2_plus_facing, l968b_of, l977b_raw, load_table_at_977b};
+pub(crate) use crate::enemy::tables::{
+    en_addr, enemy_type_times2_plus_facing, ens_addr, l968b_of, l977b_raw, load_table_at_977b,
+};
 
 pub(crate) const EN_BASE: u16 = 0x0400;
 pub(crate) const ENS_BASE: u16 = 0x6AF4;
@@ -63,8 +65,8 @@ pub(crate) fn enemy_check_if_visible_inner(mem: &mut crate::frame::Manager, x: u
             return false; // bcs LE01A
         }
         let sy2 = screen_y.wrapping_sub(16); // sbc #$0F（C=0 ⇒ −16）
-        // asm `clc/adc` 8-bit 和会回绕（cmp 按回绕值判）——verifier 复核角部勘误（正常
-        // 半径不可达，位精确对齐）。
+                                             // asm `clc/adc` 8-bit 和会回绕（cmp 按回绕值判）——verifier 复核角部勘误（正常
+                                             // 半径不可达，位精确对齐）。
         return rx.wrapping_add(sy2) < 0xF0; // cmp #$F0/bcc=可见
     }
     if !carry {
@@ -79,7 +81,7 @@ pub(crate) fn enemy_force_speed_x_axis(mem: &mut crate::frame::Manager, x: u8, a
     let bit0 = enemy_facing_towards_samus_bit(mem, x);
     let d = mem.enemy(slot_of(x)).data05();
     mem.enemy(slot_of(x)).set_data05(d | bit0); // OrEnData05
-    // lsr/ror：bit0 → bit7；再 eor speedX 的符号位
+                                                // lsr/ror：bit0 → bit7；再 eor speedX 的符号位
     let facing_left = bit0 != 0;
     let sx = mem.enemy(slot_of(x)).speed_x() as u8; // Ens.speedX
     if facing_left == (sx & 0x80 != 0) {
@@ -134,7 +136,10 @@ pub(crate) fn enemy_force_speed(mem: &mut crate::frame::Manager, x: u8) {
         mem.enemy(slot_of(x)).set_data0d(d0d.wrapping_sub(1));
         return;
     }
-    let delay = game_data::assets::enemy_force_speed_delay(crate::frame::cur_area(mem)).get(t).copied().unwrap_or(1);
+    let delay = game_data::assets::enemy_force_speed_delay(crate::frame::cur_area(mem))
+        .get(t)
+        .copied()
+        .unwrap_or(1);
     mem.enemy(slot_of(x)).set_data0d(delay);
     if attribs & 0x80 != 0 {
         // x 轴力（asm `UpdateEnemy_Active` 内 F6DF–F70F；占位臂已端口 2026-11-14）
@@ -229,7 +234,7 @@ pub(crate) fn enemy_distance_threshold(mem: &mut crate::frame::Manager, x: u8) {
     // hi = $030C（constants_ram Objects 结构 +0x0C）。错址令阈值判据整体失真。
     let sam_hi = mem.samus().hi() & 1;
     let en_hi = mem.enemy(slot_of(x)).hi() & 1; // EnsExtra.hi（$6AFB 起）
-    // asm `lsr / ror Temp`：位置右移 1 位、hi 位旋入 bit7 ⇒ 值 = (hi*256+pos)/2（8 位模）
+                                                // asm `lsr / ror Temp`：位置右移 1 位、hi 位旋入 bit7 ⇒ 值 = (hi*256+pos)/2（8 位模）
     let sam = ((sam_hi << 7) | (sam_pos >> 1)) as u8;
     let en = ((en_hi << 7) | (en_pos >> 1)) as u8;
     // `sec / sbc` 8 位；负⇒二补取绝对值；再 `lsr`×3 ⇒ 合计 /16
@@ -279,8 +284,6 @@ pub(crate) fn ror16(hi: u8, lo: u8, carry_in: bool) -> (u8, u8) {
 pub(crate) fn twos(v: u8) -> u8 {
     v.wrapping_neg()
 }
-
-
 
 #[cfg(test)]
 mod tests_en_resting_anim_index {
@@ -357,6 +360,10 @@ mod tests_en_resting_anim_index {
             m.enemy(0).advance_anim(table, 0x08);
             delays.push(m.enemy(0).anim_delay());
         }
-        assert_eq!(delays, vec![8, 7, 6, 5, 4, 3, 2, 1], "delay 必须逐帧递减（不是 8,7 振荡）");
+        assert_eq!(
+            delays,
+            vec![8, 7, 6, 5, 4, 3, 2, 1],
+            "delay 必须逐帧递减（不是 8,7 振荡）"
+        );
     }
 }

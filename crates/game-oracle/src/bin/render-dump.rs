@@ -15,9 +15,17 @@ fn main() {
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--scenario" => { scenario = args.get(i + 1).cloned().unwrap_or_default(); i += 2; }
-            "--manifest" => { manifest_path = args.get(i + 1).cloned().unwrap_or(manifest_path); i += 2; }
-            _ => { i += 1; }
+            "--scenario" => {
+                scenario = args.get(i + 1).cloned().unwrap_or_default();
+                i += 2;
+            }
+            "--manifest" => {
+                manifest_path = args.get(i + 1).cloned().unwrap_or(manifest_path);
+                i += 2;
+            }
+            _ => {
+                i += 1;
+            }
         }
     }
     if scenario.is_empty() {
@@ -26,9 +34,15 @@ fn main() {
     }
     let text = std::fs::read_to_string(&manifest_path).expect("manifest 读取");
     let manifest: serde_json::Value = serde_json::from_str(&text).expect("manifest 解析");
-    let frames = manifest["cases"].as_array().and_then(|cs| {
-        cs.iter().find(|c| c["scenario"] == scenario.as_str())?.get("frames")?.as_u64()
-    }).expect("manifest case.frames 缺失");
+    let frames = manifest["cases"]
+        .as_array()
+        .and_then(|cs| {
+            cs.iter()
+                .find(|c| c["scenario"] == scenario.as_str())?
+                .get("frames")?
+                .as_u64()
+        })
+        .expect("manifest case.frames 缺失");
     // 金面帧点（oracle/screens/<场景>_f<帧:05d>_<tag>.png 的帧号集）
     // 金面同名契约：(帧号, 金面全名) 对——产出名=金面名（第二腿同名对拍）
     let mut gold_points: Vec<(u64, String)> = Vec::new();
@@ -37,7 +51,9 @@ fn main() {
             let n = e.file_name().to_string_lossy().to_string();
             if let Some(rest) = n.strip_prefix(&format!("{scenario}_f")) {
                 if let Some(fv) = rest.split('_').next() {
-                    if let Ok(v) = fv.parse::<u64>() { gold_points.push((v, n)); }
+                    if let Ok(v) = fv.parse::<u64>() {
+                        gold_points.push((v, n));
+                    }
                 }
             }
         }
@@ -46,8 +62,15 @@ fn main() {
     // 输入回放（同 l3-dump DSL）
     fn btn_bit(name: &str) -> u8 {
         match name.to_ascii_lowercase().as_str() {
-            "a" => 0x80, "b" => 0x40, "select" => 0x20, "start" => 0x10,
-            "up" => 0x08, "down" => 0x04, "left" => 0x02, "right" => 0x01, _ => 0,
+            "a" => 0x80,
+            "b" => 0x40,
+            "select" => 0x20,
+            "start" => 0x10,
+            "up" => 0x08,
+            "down" => 0x04,
+            "left" => 0x02,
+            "right" => 0x01,
+            _ => 0,
         }
     }
     let mut press_len: u32 = 2;
@@ -57,20 +80,27 @@ fn main() {
         for line in text.lines() {
             let line = line.trim();
             if let Some(rest) = line.strip_prefix("press_len ") {
-                if let Ok(v) = rest.trim().parse::<u32>() { press_len = v; }
+                if let Ok(v) = rest.trim().parse::<u32>() {
+                    press_len = v;
+                }
             } else if let Some(rest) = line.strip_prefix("press ") {
                 let parts: Vec<&str> = rest.split_whitespace().collect();
                 if parts.len() >= 2 {
                     if let (Ok(f), Some(bit)) = (parts[0].parse::<u64>(), Some(btn_bit(parts[1]))) {
-                        for k in 0..press_len { *inputs.entry(f + k as u64).or_insert(0) |= bit; }
+                        for k in 0..press_len {
+                            *inputs.entry(f + k as u64).or_insert(0) |= bit;
+                        }
                     }
                 }
             } else if let Some(rest) = line.strip_prefix("hold ") {
                 let parts: Vec<&str> = rest.split_whitespace().collect();
                 if parts.len() >= 2 {
                     if let Some((a, b)) = parts[0].split_once('-') {
-                        if let (Ok(a), Ok(b), Some(bit)) = (a.parse::<u64>(), b.parse::<u64>(), Some(btn_bit(parts[1]))) {
-                            for f in a..=b { *inputs.entry(f).or_insert(0) |= bit; }
+                        if let (Ok(a), Ok(b), Some(bit)) = (a.parse::<u64>(), b.parse::<u64>(), Some(btn_bit(parts[1])))
+                        {
+                            for f in a..=b {
+                                *inputs.entry(f).or_insert(0) |= bit;
+                            }
                         }
                     }
                 }
@@ -91,7 +121,11 @@ fn main() {
             if *gf == fi {
                 let pal = &engine.mem.render.palette;
                 let fb = game_core::render::render_frame(
-                    &engine.mem.render, &bg16(pal), &spr16(pal), engine.mem.oam_shadow());
+                    &engine.mem.render,
+                    &bg16(pal),
+                    &spr16(pal),
+                    engine.mem.oam_shadow(),
+                );
                 let png = encode_rgb(256, 240, &fb);
                 std::fs::write(std::path::Path::new("analysis/render-shots").join(gname), &png).expect("写 PNG");
                 written += 1;

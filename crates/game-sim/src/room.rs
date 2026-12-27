@@ -5,8 +5,8 @@
 
 use game_data::assets;
 use game_domain::{
-    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, ItemKind, RoomKey, RoomLayout,
-    ScrollDirection, StatueKind,
+    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, ItemKind, RoomKey, RoomLayout, ScrollDirection,
+    StatueKind,
 };
 
 use crate::content::{self, FILL_TILE, TILE_COLUMNS, TILE_ROWS};
@@ -193,13 +193,7 @@ impl RoomState {
     ///
     /// `map_x`/`map_y` 为世界图坐标，`direction` 为当前滚动方向（用于特殊物品
     /// 10 调色板切换记录）。资源未就绪、区域/房间不存在或解析失败时返回 `None`。
-    pub fn load(
-        area: u8,
-        room: u8,
-        map_x: u8,
-        map_y: u8,
-        direction: ScrollDirection,
-    ) -> Option<Self> {
+    pub fn load(area: u8, room: u8, map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<Self> {
         let layout = content::load_room_layout(area, room)?;
         if !assets::ensure_ready() {
             return None;
@@ -313,13 +307,7 @@ impl RoomState {
     /// `layout`（当前页）保持不变；`room` 标识更新为目标房号，目标房格存入
     /// `other_layout` 等待玩家越过显示页边界后由 [`Self::activate_page`] 切换。
     /// 解析失败时返回 `false` 且不改动任何字段。
-    pub fn load_neighbor(
-        &mut self,
-        room: u8,
-        map_x: u8,
-        map_y: u8,
-        direction: ScrollDirection,
-    ) -> bool {
+    pub fn load_neighbor(&mut self, room: u8, map_x: u8, map_y: u8, direction: ScrollDirection) -> bool {
         self.load_neighbor_in_area(self.area.raw(), room, map_x, map_y, direction)
     }
 
@@ -395,31 +383,23 @@ impl RoomState {
         self.other_doors = doors;
         let enemies = std::mem::replace(&mut self.enemies, self.other_enemies.clone());
         self.other_enemies = enemies;
-        let pipe_bug_holes =
-            std::mem::replace(&mut self.pipe_bug_holes, self.other_pipe_bug_holes.clone());
+        let pipe_bug_holes = std::mem::replace(&mut self.pipe_bug_holes, self.other_pipe_bug_holes.clone());
         self.other_pipe_bug_holes = pipe_bug_holes;
-        let special_items =
-            std::mem::replace(&mut self.special_items, self.other_special_items.clone());
+        let special_items = std::mem::replace(&mut self.special_items, self.other_special_items.clone());
         self.other_special_items = special_items;
-        let special_spawns =
-            std::mem::replace(&mut self.special_spawns, self.other_special_spawns.clone());
+        let special_spawns = std::mem::replace(&mut self.special_spawns, self.other_special_spawns.clone());
         self.other_special_spawns = special_spawns;
-        let tourian_items =
-            std::mem::replace(&mut self.tourian_items, self.other_tourian_items.clone());
+        let tourian_items = std::mem::replace(&mut self.tourian_items, self.other_tourian_items.clone());
         self.other_tourian_items = tourian_items;
         let statues = std::mem::replace(&mut self.statues, self.other_statues.clone());
         self.other_statues = statues;
         let elevators = std::mem::replace(&mut self.elevators, self.other_elevators.clone());
         self.other_elevators = elevators;
-        let elevator_types =
-            std::mem::replace(&mut self.elevator_types, self.other_elevator_types.clone());
+        let elevator_types = std::mem::replace(&mut self.elevator_types, self.other_elevator_types.clone());
         self.other_elevator_types = elevator_types;
         let palette = std::mem::replace(&mut self.palette_change, self.other_palette_change);
         self.other_palette_change = palette;
-        let destroyed = std::mem::replace(
-            &mut self.destroyed_tiles,
-            self.other_destroyed_tiles.clone(),
-        );
+        let destroyed = std::mem::replace(&mut self.destroyed_tiles, self.other_destroyed_tiles.clone());
         self.other_destroyed_tiles = destroyed;
         true
     }
@@ -535,10 +515,7 @@ pub fn setup_room_step(room_number: u8) -> SetupRoomStep {
             let row = room_number & 15;
             let (action, next_room_number) = match row {
                 0 | 2 => (AttributeTableAction::ExitSub, room_number.wrapping_add(1)),
-                1 | 3 => (
-                    AttributeTableAction::WriteAttributes,
-                    room_number.wrapping_add(1),
-                ),
+                1 | 3 => (AttributeTableAction::WriteAttributes, room_number.wrapping_add(1)),
                 4 => (AttributeTableAction::RoomFinished, 255),
                 _ => return SetupRoomStep::InvalidCommand(room_number),
             };
@@ -584,10 +561,7 @@ pub fn decode_elevator_info(info: u8) -> RoomElevator {
     } else {
         ElevatorDestination::Area(AreaId::from_raw(info & 15))
     };
-    RoomElevator {
-        destination,
-        upward,
-    }
+    RoomElevator { destination, upward }
 }
 
 /// 解码特项表中低半字节为 2 的 PowerUp 条目；未知件类或非 PowerUp 返回 `None`。
@@ -891,9 +865,9 @@ mod tests {
         // 同房 @ (3,4)：131 上行 → Brinstar。
         let room = RoomState::load(3, 14, 3, 4, ScrollDirection::Left).expect("room loaded");
         assert!(
-            room.elevators.iter().any(|e| e.destination
-                == ElevatorDestination::Area(AreaId::from_raw(0))
-                && e.upward),
+            room.elevators
+                .iter()
+                .any(|e| e.destination == ElevatorDestination::Area(AreaId::from_raw(0)) && e.upward),
             "elevators={:?}",
             room.elevators
         );
@@ -992,14 +966,8 @@ mod tests {
         assert_eq!(world_room_number(23, 21), None, "255 表示无房");
         assert_eq!(world_room_number(32, 0), None);
         assert_eq!(world_room_number(0, 32), None);
-        assert_eq!(
-            neighbor_room(3, 14, ScrollDirection::Left),
-            world_room_number(2, 14)
-        );
-        assert_eq!(
-            neighbor_room(3, 14, ScrollDirection::Right),
-            world_room_number(4, 14)
-        );
+        assert_eq!(neighbor_room(3, 14, ScrollDirection::Left), world_room_number(2, 14));
+        assert_eq!(neighbor_room(3, 14, ScrollDirection::Right), world_room_number(4, 14));
         // 上下方向必须用 Up/Down 取值不同的坐标锁死（(3,3) 上=44、下=14）。
         assert_eq!(neighbor_room(3, 3, ScrollDirection::Up), Some(44));
         assert_eq!(neighbor_room(3, 3, ScrollDirection::Down), Some(14));
@@ -1084,10 +1052,7 @@ mod tests {
                 x: 88,
             })
         );
-        let not_power_up = game_data::area::items::SpecialItem {
-            item_type: 4,
-            ..item
-        };
+        let not_power_up = game_data::area::items::SpecialItem { item_type: 4, ..item };
         assert_eq!(decode_power_up_item(&not_power_up), None);
         let unknown = game_data::area::items::SpecialItem {
             args: [11, 53, 0],
@@ -1121,30 +1086,14 @@ mod tests {
     fn load_neighbor_keeps_active_layout_until_page_switch() {
         require_assets();
         let header = assets::area_header(0);
-        let start = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
-            .expect("起始房应能加载");
-        let right_room =
-            world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
-        let expected_next = RoomState::load(
-            0,
-            right_room,
-            header.map_x + 1,
-            header.map_y,
-            ScrollDirection::Right,
-        )
-        .expect("右邻房应能加载");
+        let start = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
+        let right_room = world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
+        let expected_next = RoomState::load(0, right_room, header.map_x + 1, header.map_y, ScrollDirection::Right)
+            .expect("右邻房应能加载");
         let start_layout = start.layout.clone();
         let mut state = start;
-        assert!(state.load_neighbor(
-            right_room,
-            header.map_x + 1,
-            header.map_y,
-            ScrollDirection::Right
-        ));
-        assert_eq!(
-            state.key(),
-            game_domain::RoomKey::new(AreaId::from_raw(0), right_room)
-        );
+        assert!(state.load_neighbor(right_room, header.map_x + 1, header.map_y, ScrollDirection::Right));
+        assert_eq!(state.key(), game_domain::RoomKey::new(AreaId::from_raw(0), right_room));
         assert_eq!(state.layout, start_layout, "页切换前活动碰撞仍用当前页");
         assert_eq!(state.other_layout.as_ref(), Some(&expected_next.layout));
         assert_eq!(state.active_page(), 0);
@@ -1160,8 +1109,8 @@ mod tests {
     fn activate_page_swaps_metadata_pairs_with_layout() {
         require_assets();
         let header = assets::area_header(0);
-        let mut state = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
-            .expect("起始房应能加载");
+        let mut state =
+            RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
         let current_layout = state.layout.clone();
         state.doors = vec![RoomDoor {
             side: DoorSide::Right,
@@ -1231,38 +1180,22 @@ mod tests {
     fn destroyed_tiles_are_page_scoped_and_old_page_preserved_on_swap_back() {
         require_assets();
         let header = assets::area_header(0);
-        let mut state = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left)
-            .expect("起始房应能加载");
+        let mut state =
+            RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
         let old_coord = (1..31u8)
             .flat_map(|column| (1..29u8).map(move |row| (column, row)))
             .find(|&(column, row)| !state.layout.is_passable(u16::from(column), u16::from(row)))
             .expect("起始房应有实心格");
         assert!(state.destroy_tile(old_coord.0, old_coord.1));
         let old_layout_destroyed = state.layout.clone();
-        let right_room =
-            world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
-        let neighbor = RoomState::load(
-            0,
-            right_room,
-            header.map_x + 1,
-            header.map_y,
-            ScrollDirection::Right,
-        )
-        .expect("右邻房应能加载");
+        let right_room = world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
+        let neighbor = RoomState::load(0, right_room, header.map_x + 1, header.map_y, ScrollDirection::Right)
+            .expect("右邻房应能加载");
         let neighbor_coord = (1..31u8)
             .flat_map(|column| (1..29u8).map(move |row| (column, row)))
-            .find(|&(column, row)| {
-                !neighbor
-                    .layout
-                    .is_passable(u16::from(column), u16::from(row))
-            })
+            .find(|&(column, row)| !neighbor.layout.is_passable(u16::from(column), u16::from(row)))
             .expect("邻房应有实心格");
-        assert!(state.load_neighbor(
-            right_room,
-            header.map_x + 1,
-            header.map_y,
-            ScrollDirection::Right
-        ));
+        assert!(state.load_neighbor(right_room, header.map_x + 1, header.map_y, ScrollDirection::Right));
         assert_eq!(state.destroyed_tiles, vec![old_coord]);
         assert!(state.activate_page(1));
         assert_eq!(state.layout, neighbor.layout);
@@ -1275,9 +1208,6 @@ mod tests {
         assert!(state.activate_page(0));
         assert_eq!(state.layout, old_layout_destroyed);
         assert_eq!(state.destroyed_tiles, vec![old_coord]);
-        assert!(state
-            .layout
-            .is_passable(u16::from(old_coord.0), u16::from(old_coord.1)));
+        assert!(state.layout.is_passable(u16::from(old_coord.0), u16::from(old_coord.1)));
     }
 }
-

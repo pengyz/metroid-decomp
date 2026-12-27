@@ -36,10 +36,10 @@ pub enum MusicRoutine {
 /// $BC26 MusicRoutineTbl（8 条目逐钉——索引→派生面）。
 pub fn music_routine_tbl(index: u8) -> Option<MusicRoutine> {
     match index {
-        0 => Some(MusicRoutine::Music04Init), // Ridley area music
+        0 => Some(MusicRoutine::Music04Init),             // Ridley area music
         1 | 2 | 3 | 6 => Some(MusicRoutine::Music00Init), // Tourian/Item room/Kraid/Mother brain
-        4 | 7 => Some(MusicRoutine::Music03Init), // Norfair/Brinstar
-        5 => Some(MusicRoutine::Music02Init), // Escape
+        4 | 7 => Some(MusicRoutine::Music03Init),         // Norfair/Brinstar
+        5 => Some(MusicRoutine::Music02Init),             // Escape
         _ => None,
     }
 }
@@ -250,7 +250,13 @@ pub fn update_music_channel(
         ev.push((0x0640 + ch_addr, b.instr_delay));
     }
     if b.instr_delay != 0 {
-        return ChannelStepOut { events: ev, apu, cntrl0, block: b, flow: ChannelFlow::Next };
+        return ChannelStepOut {
+            events: ev,
+            apu,
+            cntrl0,
+            block: b,
+            flow: ChannelFlow::Next,
+        };
     }
 
     // 要点②：指令链（重复机环——直到音符/休止/曲终）
@@ -260,7 +266,13 @@ pub fn update_music_channel(
         ev.push((0x0638 + ch_addr, b.instr_id));
         let instr = stream.get(y as usize).copied().unwrap_or(0);
         if instr == 0x00 {
-            return ChannelStepOut { events: ev, apu, cntrl0, block: b, flow: ChannelFlow::SongEnd };
+            return ChannelStepOut {
+                events: ev,
+                apu,
+                cntrl0,
+                block: b,
+                flow: ChannelFlow::SongEnd,
+            };
         }
         if instr == 0xFF {
             if b.repeat_counter != 0 {
@@ -307,14 +319,24 @@ pub fn update_music_channel(
         }
         b.instr_delay = b.instr_length;
         ev.push((0x0640 + ch_addr, b.instr_delay));
-        return ChannelStepOut { events: ev, apu, cntrl0, block: b, flow: ChannelFlow::Next };
+        return ChannelStepOut {
+            events: ev,
+            apu,
+            cntrl0,
+            block: b,
+            flow: ChannelFlow::Next,
+        };
     }
 
     // 要点⑥：休止/音符→$EA（Cntrl0Data）
     let high = game_data::assets::music_notes()
-        .get(note as usize).copied().unwrap_or(0);
+        .get(note as usize)
+        .copied()
+        .unwrap_or(0);
     let low = game_data::assets::music_notes()
-        .get(note as usize + 1).copied().unwrap_or(0);
+        .get(note as usize + 1)
+        .copied()
+        .unwrap_or(0);
     if low != 0 {
         p_low = low;
         p_high = high | 0x08; // ora #$08（最小长度位）
@@ -341,7 +363,13 @@ pub fn update_music_channel(
         ev.push((0x0653 + ch_addr, ctx.used_by_sfx));
         b.instr_delay = b.instr_length;
         ev.push((0x0640 + ch_addr, b.instr_delay));
-        return ChannelStepOut { events: ev, apu, cntrl0, block: b, flow: ChannelFlow::Next };
+        return ChannelStepOut {
+            events: ev,
+            apu,
+            cntrl0,
+            block: b,
+            flow: ChannelFlow::Next,
+        };
     }
     ev.push((0x0653 + ch_addr, ctx.used_by_sfx));
 
@@ -358,7 +386,13 @@ pub fn update_music_channel(
     // SetMusicInstrDelayToLength：InstrDelay←InstrLength
     b.instr_delay = b.instr_length;
     ev.push((0x0640 + ch_addr, b.instr_delay));
-    ChannelStepOut { events: ev, apu, cntrl0, block: b, flow: ChannelFlow::Next }
+    ChannelStepOut {
+        events: ev,
+        apu,
+        cntrl0,
+        block: b,
+        flow: ChannelFlow::Next,
+    }
 }
 
 #[cfg(test)]
@@ -366,16 +400,26 @@ mod w3_update_music_channel_tests {
     use super::*;
 
     fn ctx0() -> ChannelCtx {
-        ChannelCtx { note_len_offset: 0x0B, duty_envelope: 0xB6, volume_env_index: 0,
-                     sweep: 0x7F, tri_counter_cntrl: 0, used_by_sfx: 0,
-                     period_low: 0x11, period_high: 0x22 }
+        ChannelCtx {
+            note_len_offset: 0x0B,
+            duty_envelope: 0xB6,
+            volume_env_index: 0,
+            sweep: 0x7F,
+            tri_counter_cntrl: 0,
+            used_by_sfx: 0,
+            period_low: 0x11,
+            period_high: 0x22,
+        }
     }
 
     /// 要点①：delay 未到⇒只递减移交。
     /// #256：init 拍 guard 只跳过本通道那一次 dec；其他通道位与无 guard 行为不变。
     #[test]
     fn init_guard_skips_dec_only_for_masked_channel() {
-        let b = ChannelBlock { instr_delay: 5, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 5,
+            ..Default::default()
+        };
         // ch0 被 guard：5 不递减、无 $0640 事件（未到点直接移交）
         let g = update_music_channel(0, &[0x30], &[], 0x01, &b, &ctx0());
         assert_eq!(g.block.instr_delay, 5, "guard 位命中时不得 dec");
@@ -391,7 +435,10 @@ mod w3_update_music_channel_tests {
 
     #[test]
     fn delay_not_due_delegates() {
-        let b = ChannelBlock { instr_delay: 3, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 3,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0x30], &[], 0, &b, &ctx0());
         assert_eq!(out.flow, ChannelFlow::Next);
         assert_eq!(out.block.instr_delay, 2);
@@ -401,7 +448,11 @@ mod w3_update_music_channel_tests {
     /// 要点⑥音符：周期写（高|08）+$EA←Duty+音量写回+置延迟。
     #[test]
     fn note_loads_period_volume() {
-        let b = ChannelBlock { instr_delay: 1, instr_length: 5, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            instr_length: 5,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0x30], &[], 0, &b, &ctx0());
         assert!(out.events.contains(&(0x0600, 0xAB)), "PeriodLow←$AB（idx $30=C4）");
         assert!(out.events.contains(&(0x0601, 0x09)), "PeriodHigh←$01|08");
@@ -416,7 +467,10 @@ mod w3_update_music_channel_tests {
     /// 要点⑥休止：$EA←$10（SQ）/0（Tri）；周期不写。
     #[test]
     fn rest_paths() {
-        let b = ChannelBlock { instr_delay: 1, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0x02], &[], 0, &b, &ctx0());
         assert_eq!(out.cntrl0, Some(0x10), "SQ 休止=$10");
         assert!(!out.events.iter().any(|(a, _)| *a == 0x0600), "休止不写周期");
@@ -427,7 +481,10 @@ mod w3_update_music_channel_tests {
     /// 要点③④：长度字节置 InstrLength（组表映射）+Tri 线性计数+下一字节为音符。
     #[test]
     fn length_byte_then_note() {
-        let b = ChannelBlock { instr_delay: 1, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0xB2, 0x30], &[], 0, &b, &ctx0());
         // 组 0x0B（@6 表）idx=2+0x0B?——注意 frames_idx=(instr&0F)+offset 内部索引口径：
         // note_length_at 全表下标（(instr&0F)+offset——offset=组首 0/11/23）。
@@ -448,19 +505,31 @@ mod w3_update_music_channel_tests {
     #[test]
     fn repeat_machine() {
         // RepeatSetup(0xC3)：counter=2、RepeatID=1（inc 后）→ 环回取 0x30 音符
-        let b = ChannelBlock { instr_delay: 1, instr_length: 7, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            instr_length: 7,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0xC3, 0x30], &[], 0, &b, &ctx0());
         assert!(out.events.contains(&(0x0624, 2)), "counter←3-1");
         assert!(out.events.contains(&(0x063C, 1)), "RepeatID←inc 后 InstrID");
         assert_eq!(out.cntrl0, Some(0xB6), "环回取到音符");
         // SongRepeat(0xFF)：counter=1⇒dec 0+回卷 RepeatID=0→再取 0x30
-        let b2 = ChannelBlock { instr_delay: 1, repeat_counter: 1, repeat_id: 0, ..Default::default() };
+        let b2 = ChannelBlock {
+            instr_delay: 1,
+            repeat_counter: 1,
+            repeat_id: 0,
+            ..Default::default()
+        };
         let out2 = update_music_channel(0, &[0xFF, 0x30], &[], 0, &b2, &ctx0());
         assert!(out2.events.contains(&(0x0624, 0)), "counter←0");
         assert!(out2.events.contains(&(0x0638, 1)), "InstrID←RepeatID=0 再取后=1");
         assert_eq!(out2.cntrl0, Some(0xB6));
         // counter=0⇒不回卷直接再取
-        let b3 = ChannelBlock { instr_delay: 1, ..Default::default() };
+        let b3 = ChannelBlock {
+            instr_delay: 1,
+            ..Default::default()
+        };
         let out3 = update_music_channel(0, &[0xFF, 0x30], &[], 0, &b3, &ctx0());
         assert_eq!(out3.cntrl0, Some(0xB6), "零计数=穿透环回");
     }
@@ -468,7 +537,10 @@ mod w3_update_music_channel_tests {
     /// SongEnd（0x00）。
     #[test]
     fn song_end() {
-        let b = ChannelBlock { instr_delay: 1, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0x00], &[], 0, &b, &ctx0());
         assert_eq!(out.flow, ChannelFlow::SongEnd);
     }
@@ -476,7 +548,11 @@ mod w3_update_music_channel_tests {
     /// 要点⑤：噪通道鼓点（SFXData,y→NOISE_VOL/LO/HI）。
     #[test]
     fn noise_drum() {
-        let b = ChannelBlock { instr_delay: 1, instr_length: 4, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            instr_length: 4,
+            ..Default::default()
+        };
         let sfx = [0u8, 0, 0, 0, 0x44, 0x55, 0x66]; // y=4 起（鼓点源 B201 面由调用方定偏）
         let out = update_music_channel(3, &[0x04], &sfx, 0, &b, &ctx0());
         assert_eq!(out.apu, vec![(0x400C, 0x44), (0x400E, 0x55), (0x400F, 0x66)]);
@@ -488,7 +564,11 @@ mod w3_update_music_channel_tests {
     fn sfx_and_envelope_guards() {
         let mut c = ctx0();
         c.used_by_sfx = 1; // ch=0：used-1==0 ⇒ 占奏
-        let b = ChannelBlock { instr_delay: 1, instr_length: 6, ..Default::default() };
+        let b = ChannelBlock {
+            instr_delay: 1,
+            instr_length: 6,
+            ..Default::default()
+        };
         let out = update_music_channel(0, &[0x30], &[], 0, &b, &c);
         assert!(out.apu.is_empty(), "占奏跳 APU 写回");
         assert_eq!(out.block.instr_delay, 6);
@@ -548,19 +628,20 @@ pub struct EnvelopeStepOut {
 /// ①env_index==0⇒空 ②$EB←env_index ③恢复面（6 APU 写）④休止路（vol_data==$10⇒
 /// Y=$10+**仍推进索引**）⑤ptr=PTRS[env-1]（$EC/$ED 写）+字节分派（$FF keep/noInc、
 /// $F0 kill/noInc、else Y=(Duty&$F0)|字节+inc）⑥占奏让位⑦SQ_VOL（X=0→$4000/1→$4004）。
-pub fn update_volume_envelope_frame(
-    x: u8,
-    face: &EnvelopeFace,
-    periods: &SqPeriods,
-) -> EnvelopeStepOut {
+pub fn update_volume_envelope_frame(x: u8, face: &EnvelopeFace, periods: &SqPeriods) -> EnvelopeStepOut {
     let mut ev = Vec::new();
     let mut apu = Vec::new();
     let mut vol_index = face.volume_index;
     if face.env_index == 0 {
-        return EnvelopeStepOut { events: ev, apu, cntrl0: None, volume_index: vol_index };
+        return EnvelopeStepOut {
+            events: ev,
+            apu,
+            cntrl0: None,
+            volume_index: vol_index,
+        };
     }
     ev.push((0x00EB, face.env_index)); // VolumeEnvelopeIndex
-    // LoadMusicSQ1SQ2Periods 恢复面（$BA08——**$0607 旗门**：SFX 刚结束才恢复+清旗）
+                                       // LoadMusicSQ1SQ2Periods 恢复面（$BA08——**$0607 旗门**：SFX 刚结束才恢复+清旗）
     if face.load_periods_flag != 0 {
         ev.push((0x0607, 0)); // 清旗（`lda #0/sta`）
         apu.push((0x4001, periods.sq1_sweep));
@@ -601,8 +682,8 @@ pub fn update_volume_envelope_frame(
         cntrl0 = Some(byte);
         ev.push((0x00EA, byte));
         y = match byte {
-            0xFF => face.duty,           // keepPrevVolume（noInc）
-            0xF0 => 0x10,                // killVolume（noInc）
+            0xFF => face.duty, // keepPrevVolume（noInc）
+            0xF0 => 0x10,      // killVolume（noInc）
             _ => {
                 vol_index = vol_index.wrapping_add(1); // @updateRegister_inc
                 ev.push((0x066A + x as u16, vol_index));
@@ -612,10 +693,20 @@ pub fn update_volume_envelope_frame(
     }
     // 占奏让位（$EA 已写、SQ_VOL 跳）
     if face.used_by_sfx != 0 {
-        return EnvelopeStepOut { events: ev, apu, cntrl0, volume_index: vol_index };
+        return EnvelopeStepOut {
+            events: ev,
+            apu,
+            cntrl0,
+            volume_index: vol_index,
+        };
     }
     apu.push((if x == 0 { 0x4000 } else { 0x4004 }, y));
-    EnvelopeStepOut { events: ev, apu, cntrl0, volume_index: vol_index }
+    EnvelopeStepOut {
+        events: ev,
+        apu,
+        cntrl0,
+        volume_index: vol_index,
+    }
 }
 
 #[cfg(test)]
@@ -623,8 +714,14 @@ mod w3_envelope_tests {
     use super::*;
 
     fn face0() -> EnvelopeFace {
-        EnvelopeFace { env_index: 1, volume_data: 0x34, volume_index: 0,
-                       duty: 0xB6, used_by_sfx: 0, load_periods_flag: 1 }
+        EnvelopeFace {
+            env_index: 1,
+            volume_data: 0x34,
+            volume_index: 0,
+            duty: 0xB6,
+            used_by_sfx: 0,
+            load_periods_flag: 1,
+        }
     }
 
     /// W3-4-1 无包络短路。
@@ -638,18 +735,40 @@ mod w3_envelope_tests {
     /// W3-4-2 步进+组合音量+inc；W3-4-7 恢复面六写在流首；W3-4-8 X=1→$4004。
     #[test]
     fn envelope_step_and_restore() {
-        let out = update_volume_envelope_frame(0, &face0(), &SqPeriods {
-            sq1_sweep: 0x7F, sq1_lo: 0xAB, sq1_hi: 0x09,
-            sq2_sweep: 0x77, sq2_lo: 0xCD, sq2_hi: 0x05 });
+        let out = update_volume_envelope_frame(
+            0,
+            &face0(),
+            &SqPeriods {
+                sq1_sweep: 0x7F,
+                sq1_lo: 0xAB,
+                sq1_hi: 0x09,
+                sq2_sweep: 0x77,
+                sq2_lo: 0xCD,
+                sq2_hi: 0x05,
+            },
+        );
         // env1 首字节=0x01 ⇒ $EA←01、Y=(B6&F0)|01=B1、索引 0→1
         assert_eq!(out.cntrl0, Some(0x01));
         assert_eq!(out.volume_index, 1);
         assert!(out.apu.contains(&(0x4000, 0xB1)), "Y=(Duty&$F0)|字节");
-        assert_eq!(&out.apu[..6], &[(0x4001, 0x7F), (0x4002, 0xAB), (0x4003, 0x09),
-                                    (0x4005, 0x77), (0x4006, 0xCD), (0x4007, 0x05)][..],
-                   "恢复面六写在流首");
-        assert!(out.events.contains(&(0x00EB, 1)) && out.events.contains(&(0x00EC, 0xBA))
-                && out.events.contains(&(0x00ED, 0xBC)), "$EB/$EC/$ED 面（ptr=$BCBA）");
+        assert_eq!(
+            &out.apu[..6],
+            &[
+                (0x4001, 0x7F),
+                (0x4002, 0xAB),
+                (0x4003, 0x09),
+                (0x4005, 0x77),
+                (0x4006, 0xCD),
+                (0x4007, 0x05)
+            ][..],
+            "恢复面六写在流首"
+        );
+        assert!(
+            out.events.contains(&(0x00EB, 1))
+                && out.events.contains(&(0x00EC, 0xBA))
+                && out.events.contains(&(0x00ED, 0xBC)),
+            "$EB/$EC/$ED 面（ptr=$BCBA）"
+        );
         let out2 = update_volume_envelope_frame(1, &face0(), &SqPeriods::default());
         assert!(out2.apu.iter().any(|(a, _)| *a == 0x4004), "X=1→$4004");
     }
@@ -658,8 +777,14 @@ mod w3_envelope_tests {
     #[test]
     fn terminal_bytes() {
         // env5 尾=$F0@idx45（45 音量步后停驻）
-        let f = EnvelopeFace { env_index: 5, volume_index: 45, volume_data: 0x34,
-                               duty: 0xB6, used_by_sfx: 0, load_periods_flag: 0 };
+        let f = EnvelopeFace {
+            env_index: 5,
+            volume_index: 45,
+            volume_data: 0x34,
+            duty: 0xB6,
+            used_by_sfx: 0,
+            load_periods_flag: 0,
+        };
         let out = update_volume_envelope_frame(0, &f, &SqPeriods::default());
         assert_eq!(out.cntrl0, Some(0xF0));
         assert!(out.apu.contains(&(0x4000, 0x10)), "killVolume=Y=$10");
@@ -669,16 +794,24 @@ mod w3_envelope_tests {
     /// W3-4-5 休止推进（vol_data==$10⇒Y=$10+索引仍走）；W3-4-6 占奏让位。
     #[test]
     fn rest_advance_and_sfx_yield() {
-        let f = EnvelopeFace { env_index: 1, volume_data: 0x10, volume_index: 2,
-                               duty: 0xB6, used_by_sfx: 0, load_periods_flag: 0 };
+        let f = EnvelopeFace {
+            env_index: 1,
+            volume_data: 0x10,
+            volume_index: 2,
+            duty: 0xB6,
+            used_by_sfx: 0,
+            load_periods_flag: 0,
+        };
         let out = update_volume_envelope_frame(0, &f, &SqPeriods::default());
         assert_eq!(out.cntrl0, Some(0x10));
         assert_eq!(out.volume_index, 3, "休止期索引仍推进（quirk）");
         assert!(out.apu.contains(&(0x4000, 0x10)));
         let f2 = EnvelopeFace { used_by_sfx: 1, ..f };
         let out2 = update_volume_envelope_frame(0, &f2, &SqPeriods::default());
-        assert!(!out2.apu.iter().any(|(a, _)| *a == 0x4000 || *a == 0x4004),
-                "占奏让位——SQ_VOL 跳（恢复面六写仍走：asm 序=恢复先于占奏检）");
+        assert!(
+            !out2.apu.iter().any(|(a, _)| *a == 0x4000 || *a == 0x4004),
+            "占奏让位——SQ_VOL 跳（恢复面六写仍走：asm 序=恢复先于占奏检）"
+        );
         assert!(out2.cntrl0.is_some(), "$EA 已写");
     }
 }
@@ -799,7 +932,12 @@ pub fn update_all_music_channels(
                 if out.flow == ChannelFlow::SongEnd {
                     // GotoEndOrLoopMusic：短路全环（后续通道+包络尾本帧不走）
                     song_end = true;
-                    return MusicFrameOut { events, apu, state: s, song_end };
+                    return MusicFrameOut {
+                        events,
+                        apu,
+                        state: s,
+                        song_end,
+                    };
                 }
                 if ch < 3 {
                     events.push((0x064B, (ch as u8 + 1) * 4));
@@ -824,7 +962,12 @@ pub fn update_all_music_channels(
         events.extend(out.events);
         apu.extend(out.apu);
     }
-    MusicFrameOut { events, apu, state: s, song_end }
+    MusicFrameOut {
+        events,
+        apu,
+        state: s,
+        song_end,
+    }
 }
 
 #[cfg(test)]
@@ -846,8 +989,14 @@ mod w3_loop_tests {
     fn empty_base_skips() {
         let s = st0();
         let out = update_all_music_channels([None, None, None, None], [0xB0B9, 0xB000, 0xB076, 0xB115], &[], &s, 0);
-        assert!(out.events.iter().filter(|(a, _)| *a == 0x064B).map(|(_, v)| *v)
-                    .eq([0x00, 0x04, 0x08, 0x0C].into_iter()), "$064B 步进序");
+        assert!(
+            out.events
+                .iter()
+                .filter(|(a, _)| *a == 0x064B)
+                .map(|(_, v)| *v)
+                .eq([0x00, 0x04, 0x08, 0x0C].into_iter()),
+            "$064B 步进序"
+        );
         assert!(!out.events.iter().any(|(a, _)| *a == 0x0638), "空通道零块写");
     }
 
@@ -860,12 +1009,20 @@ mod w3_loop_tests {
         s.blocks[2].instr_length = 3;
         s.blocks[3].instr_length = 3;
         let out = update_all_music_channels(
-            [Some(&[0x30]), Some(&[0x30]), Some(&[0x30]), Some(&[0x30])], [0xB0B9, 0xB000, 0xB076, 0xB115], &[], &s, 0);
+            [Some(&[0x30]), Some(&[0x30]), Some(&[0x30]), Some(&[0x30])],
+            [0xB0B9, 0xB000, 0xB076, 0xB115],
+            &[],
+            &s,
+            0,
+        );
         let ea: Vec<u8> = out.events.iter().filter(|(a, _)| *a == 0xEA).map(|(_, v)| *v).collect();
         // 噪通道（ch3）走 SongNoteNoise 不写 $EA（asm $BBDE 前分支）⇒ 三值有序
         assert_eq!(ea, vec![0xB6, 0xF6, 0x00], "$EA 有序（duty/duty/Tri duty0——噪无 $EA）");
         // $EA 末值语义=事件流末写
-        assert_eq!(*out.events.iter().rev().find(|(a, _)| *a == 0xEA).unwrap(), (0xEA, 0x00));
+        assert_eq!(
+            *out.events.iter().rev().find(|(a, _)| *a == 0xEA).unwrap(),
+            (0xEA, 0x00)
+        );
     }
 
     /// W3-3-4 SongEnd 短路（ch1 曲终⇒ch2/3 零事件+song_end）。
@@ -873,7 +1030,12 @@ mod w3_loop_tests {
     fn song_end_short_circuits() {
         let s = st0();
         let out = update_all_music_channels(
-            [Some(&[0x30]), Some(&[0x00]), Some(&[0x30]), Some(&[0x30])], [0xB0B9, 0xB000, 0xB076, 0xB115], &[], &s, 0);
+            [Some(&[0x30]), Some(&[0x00]), Some(&[0x30]), Some(&[0x30])],
+            [0xB0B9, 0xB000, 0xB076, 0xB115],
+            &[],
+            &s,
+            0,
+        );
         assert!(out.song_end);
         assert!(!out.events.iter().any(|(a, _)| *a == 0x0638 + 2), "ch2 块零写");
         assert!(!out.events.iter().any(|(a, _)| *a == 0x0638 + 3), "ch3 块零写");

@@ -55,8 +55,7 @@ fn h3_collide_f800_enemy_slot_anchor() {
         .expect("跑 rust_screenshot");
     assert!(st.success(), "rust_screenshot 须成功退出");
 
-    let ram_hex = fs::read_to_string(out_dir.join("case-h3anchor_f00800_l240.ram.hex"))
-        .expect("读 f800 ram.hex");
+    let ram_hex = fs::read_to_string(out_dir.join("case-h3anchor_f00800_l240.ram.hex")).expect("读 f800 ram.hex");
     let ram = unhex(ram_hex.trim());
     // emu 实测锚（h3-enemy-slot-residual.md §0）——双腿 0 差
     assert_eq!(ram[0x441], 0xBD, "Ens4.x=$BD(189)——emu 锚（±2px 残差根修后 0 差）");

@@ -62,8 +62,7 @@ fn overlay_structure(
             let tiles = metatiles
                 .get(base..base + 4)
                 .map(|slice| {
-                    let (def, _) =
-                        game_data::parse_metatile(slice).expect("slice len checked above");
+                    let (def, _) = game_data::parse_metatile(slice).expect("slice len checked above");
                     [def.lr, def.ll, def.ur, def.ul]
                 })
                 .unwrap_or([0; 4]);
@@ -299,13 +298,7 @@ pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
     let metatiles = game_data::assets::metatile_defs(area)?;
 
     let mut cells = empty_cells(room_palette);
-    apply_objects(
-        &mut cells,
-        &room_def.objects,
-        structures,
-        metatiles,
-        room_palette,
-    );
+    apply_objects(&mut cells, &room_def.objects, structures, metatiles, room_palette);
 
     Some(RoomLayout {
         columns: TILE_COLUMNS,
@@ -550,10 +543,9 @@ mod tests {
         // 旧核心 `r25_attr_probe::room9_attrib_table` 的实测输出
         // （select_room_ram; $0068=3; init_tables; draw_room(9)）的 64 字节属性表。
         let attr: [u8; 64] = [
-            85, 85, 85, 85, 85, 85, 85, 85, 253, 255, 255, 255, 253, 255, 255, 255, 255, 255, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 51, 0, 0, 0, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255,
+            85, 85, 85, 85, 85, 85, 85, 85, 253, 255, 255, 255, 253, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 255, 255, 51, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
         ];
         for r in 0..30u16 {
             for c in 0..32u16 {
@@ -580,8 +572,8 @@ mod tests {
             (0, 8, 24576, 71946, 3),
             (1, 45, 24576, 30766, 1),
         ] {
-            let got = room_load_work_cycles(area, room, base)
-                .unwrap_or_else(|| panic!("work for area {area} room {room}"));
+            let got =
+                room_load_work_cycles(area, room, base).unwrap_or_else(|| panic!("work for area {area} room {room}"));
             assert_eq!(got, want_work, "work area {area} room {room}");
             assert_eq!(
                 room_load_freeze_ticks(area, room, base),

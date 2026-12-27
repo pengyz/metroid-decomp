@@ -3,15 +3,11 @@
 //! 由 `frame/mainloop.rs` 原样搬出（纯搬移）。asm 根：`UpdateSamusProjectiles` 族、
 //! `SamusProjectileHitDoorOrStatue ; 07:E81E`、`CollisionDetection` 族。
 
-use crate::enemy::{framework::*, anim_tick::*, skree::*, crawler::*};
+use crate::enemy::{anim_tick::*, crawler::*, framework::*, skree::*};
 use crate::frame::tick::*;
 use crate::ram_map;
 
-pub fn samus_projectile_hit_door_or_statue(
-    mem: &mut crate::frame::Manager,
-    temp04_lo: u8,
-    temp04_hi: u8,
-) {
+pub fn samus_projectile_hit_door_or_statue(mem: &mut crate::frame::Manager, temp04_lo: u8, temp04_hi: u8) {
     // 弹径门（UpdatingSamusProjectile（$71（constants:600））——非弹更新径⇒即退）
     if mem.read_ram(0x0071) == 0 {
         return; // ClcExit
@@ -33,8 +29,7 @@ pub fn samus_projectile_hit_door_or_statue(
                 } else {
                     // 红/导弹：仅 wa_Missile($0B) 或（wa_BulletExplode($04) 且
                     // animResetIndex==$91（ObjAnim_MissileExplode（$8603-$8572（表算））））
-                    pstat == 0x0B
-                        || (pstat == 0x04 && mem.object(pslot).anim_reset_index() == 0x91)
+                    pstat == 0x0B || (pstat == 0x04 && mem.object(pslot).anim_reset_index() == 0x91)
                 };
                 if hit {
                     if door_type & 1 == 0 {
@@ -66,8 +61,8 @@ pub fn update_samus_projectiles(mem: &mut crate::frame::Manager) {
         mem.set_page_index(slot); // PageIndex（DoOneSamusProjectile（$D4CB））
         let status = mem.object(slot >> 4).status();
         match status {
-            0 => {} // ExitSub
-            1 | 11 => update_bullet(mem), // UpdateBullet（常规/导弹共壳（:4288））
+            0 => {}                          // ExitSub
+            1 | 11 => update_bullet(mem),    // UpdateBullet（常规/导弹共壳（:4288））
             4 => update_bullet_explode(mem), // UpdateBulletExplode（$D5C8）
             2 | 3 => {
                 // Wave/Ice（gear 门径（无波/冰齿轮不触发）——最小面共 UpdateBullet 壳
@@ -255,7 +250,8 @@ pub(crate) fn update_bullet(mem: &mut crate::frame::Manager) {
                 // 门瓦⇒任务卡 2 弹击径（复用（isHit&4 写））+爆（carry=0）
                 samus_projectile_hit_door_or_statue(mem, lo, hi); // 同模块（任务卡 2 件）
             } else if tile >= 0x80 {
-                crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x8D2F)); // 瓦爆面（记账）
+                crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x8D2F));
+                // 瓦爆面（记账）
             }
             collided = true;
         }
@@ -392,18 +388,18 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
         mem.write_ram(0x0340 + 13, py); // PowerUpDraw.y（Object.y=$34D）
         mem.write_ram(0x0340 + 14, px); // PowerUpDraw.x（Object.x=$34E）
         mem.write_ram(0x0340 + 0x0C, mem.read_ram(base + 3) & 1); // PowerUpDraw.hi
-        // （Object.hi=$34C——旧形误写 +7=data07；PowerUpDraw=instanceof Object
-        // （constants_ram:817「just a regular object」——Object 字段位移权威））
-        // 【goal-轮23 弹显示帧】（:12207-12212 逐字：animFrame←_id_ObjFrame_SkreeProjectile
-        // +`jsr ObjDrawFrame`——asm txa/pha/pla=X 存还（ObjDrawFrame 内 ldx PageIndex
-        // 覆 X）非 PageIndex 换槽（旧形误读）。
-        // 【goal-轮24 弹帧 id 实证】ObjFramePtrTable（common_sprite_data:282-388）索引
-        // 自证（ObjFrame2C=表位 0x2C ✓ 名实符）⇒SkreeProjectile=表位 **0x5A**
-        // （:373−:283=90）——旧猜值 0x2C（=ObjFrame2C ✗）。
+                                                                  // （Object.hi=$34C——旧形误写 +7=data07；PowerUpDraw=instanceof Object
+                                                                  // （constants_ram:817「just a regular object」——Object 字段位移权威））
+                                                                  // 【goal-轮23 弹显示帧】（:12207-12212 逐字：animFrame←_id_ObjFrame_SkreeProjectile
+                                                                  // +`jsr ObjDrawFrame`——asm txa/pha/pla=X 存还（ObjDrawFrame 内 ldx PageIndex
+                                                                  // 覆 X）非 PageIndex 换槽（旧形误读）。
+                                                                  // 【goal-轮24 弹帧 id 实证】ObjFramePtrTable（common_sprite_data:282-388）索引
+                                                                  // 自证（ObjFrame2C=表位 0x2C ✓ 名实符）⇒SkreeProjectile=表位 **0x5A**
+                                                                  // （:373−:283=90）——旧猜值 0x2C（=ObjFrame2C ✗）。
         mem.write_ram(0x0340 + 3, 0x5A); // PowerUpDraw.animFrame（_id_ObjFrame_SkreeProjectile）
-        // 【卡 E D2-2】asm :12212 `jsr ObjDrawFrame`（DE4A **纯绘** PowerUpDraw($40) 槽
-        // ——循环头 `lda #$40/sta PageIndex`（:12146-12148）；旧形 anim_draw_object
-        // ((base&0xFF),0)（DE47 幻影走表+错绘 Door 槽 $3A0+yy）。
+                                         // 【卡 E D2-2】asm :12212 `jsr ObjDrawFrame`（DE4A **纯绘** PowerUpDraw($40) 槽
+                                         // ——循环头 `lda #$40/sta PageIndex`（:12146-12148）；旧形 anim_draw_object
+                                         // ((base&0xFF),0)（DE47 幻影走表+错绘 Door 槽 $3A0+yy）。
         crate::render::oam::obj_draw_frame(mem, 0x40);
         // Samus 被 Skree 弹击中（asm `UpdateSkreeProjectile ; 07:FBEC` 尾段 :12410-12431）：
         // `lda SamusInvincibleDelay / bne @endIf_A` ⇒ i 帧内跳过；
@@ -422,7 +418,13 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
             const POWERUP_DRAW_SLOT: u8 = 4;
             let (sy, sx, s_ry, s_rx, s_hi) = {
                 let s = mem.samus();
-                (s.y() as i16, s.x() as i16, s.radius_y() as i16, s.radius_x() as i16, s.hi() & 0x01)
+                (
+                    s.y() as i16,
+                    s.x() as i16,
+                    s.radius_y() as i16,
+                    s.radius_x() as i16,
+                    s.hi() & 0x01,
+                )
             };
             let (py2, px2, p_ry, p_rx, p_hi) = {
                 let o = mem.object(POWERUP_DRAW_SLOT);
@@ -444,8 +446,14 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
             //   半径和比；|差| ≥ $100 由 `sec / lda Temp01_DiffHi / bne @RTS` 天然拒掉。
             //   旧形（第一版修）写成 `|Δlow| + $100` ⇒ 一跨页就永远 ≥256 ⇒ 跨页小距离命中全漏。
             let c = mem.ctrl_shadow() & 0x01;
-            let s_hi = { let s = mem.samus(); (s.hi() ^ c) & 0x01 };
-            let p_hi = { let o = mem.object(POWERUP_DRAW_SLOT); (o.hi() ^ c) & 0x01 };
+            let s_hi = {
+                let s = mem.samus();
+                (s.hi() ^ c) & 0x01
+            };
+            let p_hi = {
+                let o = mem.object(POWERUP_DRAW_SLOT);
+                (o.hi() ^ c) & 0x01
+            };
             let vertical = mem.camera().dir() & 0x02 == 0;
             let dyf: i32 = if vertical {
                 (p_hi as i32 * 240 + py2 as i32) - (s_hi as i32 * 240 + sy as i32)
@@ -459,8 +467,7 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
             };
             let ry_sum = (s_ry + p_ry) as u32;
             let rx_sum = (s_rx + p_rx) as u32;
-            let touching =
-                dyf.unsigned_abs() < ry_sum && dxf.unsigned_abs() < rx_sum;
+            let touching = dyf.unsigned_abs() < ry_sum && dxf.unsigned_abs() < rx_sum;
             // 螺旋转有效（IsScrewAttackActive carry 清）⇒ 跳过伤害。
             if touching && !crate::samus::physics::is_screw_attack_active(mem) {
                 // KnockSamusBackIfCollided（07:F311）：SamusHurt010F←$E0；
@@ -469,8 +476,7 @@ pub(crate) fn uw_skree_projectiles(mem: &mut crate::frame::Manager) {
                 // `Temp10_DistHi` 演化：初值 `#$02` → Y 负 `inc` → `asl` → X 负 `inc`
                 // ⇒ bit5 恒置、bit4=Y 差为负、bit3=X 差为负（`SetSamusIsHitByEnemy ; 07:F338`
                 // 再 `asl×3` 落 `Samus.isHit`）。
-                let dist_hi: u8 =
-                    0x04u8 | (if dyf < 0 { 0x02 } else { 0 }) | (if dxf < 0 { 0x01 } else { 0 });
+                let dist_hi: u8 = 0x04u8 | (if dyf < 0 { 0x02 } else { 0 }) | (if dxf < 0 { 0x01 } else { 0 });
                 let cur = mem.samus().is_hit();
                 mem.samus().set_is_hit(cur | dist_hi.wrapping_shl(3));
                 // `lda Temp0F_DistX / beq`——低字节差为 0 ⇒ 同列 ⇒ 垂直击退（0）。
@@ -525,7 +531,11 @@ pub(crate) fn rom_axis_delta(a: u8, ha: u8, b: u8, hb: u8, use_hi: bool, compens
             dhi -= 1;
         }
     }
-    if dhi == 0 { Some(lo) } else { None }
+    if dhi == 0 {
+        Some(lo)
+    } else {
+        None
+    }
 }
 
 pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
@@ -600,9 +610,7 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
             // bit5(命中) 是 distHi==7 的产物，不是恒置位。旧形「恒 0x20 + 位置比较加
             // bit4/bit3」是自造规则：emu f1293 为 `0x20`（distHi=7），旧形给 `0x38`。
             // distHi 构建（F1FA，槽序 Y=敌/X=弹）：`0x04 | (Δy<0)<<1 | (Δx<0)`。
-            let dist_hi: u8 = 0x04
-                | (((ey - py_y) < 0) as u8) << 1
-                | ((ex - py_x) < 0) as u8;
+            let dist_hi: u8 = 0x04 | (((ey - py_y) < 0) as u8) << 1 | ((ex - py_x) < 0) as u8;
             let flags: u8 = enemy_is_hit_flags(dist_hi);
             let cur = mem.read_ram(0x0400 + x + 4);
             mem.write_ram(0x0400 + x + 4, cur | flags);
@@ -732,10 +740,17 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
                 // Temp10_DistHi（F1FA 构建）：0x04 | dy 符号<<1 | dx 符号（「弹在萨姆斯
                 // 下/右」置位——槽序 X=Samus、Y=弹）。
                 let vertical = mem.camera().dir() & 0x02 == 0;
-                let dyf: i32 = if vertical { (p_hi as i32 * 240 + py as i32) - (s_hi as i32 * 240 + sy as i32) } else { py as i32 - sy as i32 };
-                let dxf: i32 = if vertical { px_ as i32 - sx as i32 } else { (p_hi as i32 * 256 + px_ as i32) - (s_hi as i32 * 256 + sx as i32) };
-                let dist_hi: u8 =
-                    0x04 | (if dyf < 0 { 0x02 } else { 0 }) | (if dxf < 0 { 0x01 } else { 0 });
+                let dyf: i32 = if vertical {
+                    (p_hi as i32 * 240 + py as i32) - (s_hi as i32 * 240 + sy as i32)
+                } else {
+                    py as i32 - sy as i32
+                };
+                let dxf: i32 = if vertical {
+                    px_ as i32 - sx as i32
+                } else {
+                    (p_hi as i32 * 256 + px_ as i32) - (s_hi as i32 * 256 + sx as i32)
+                };
+                let dist_hi: u8 = 0x04 | (if dyf < 0 { 0x02 } else { 0 }) | (if dxf < 0 { 0x01 } else { 0 });
                 // SetEnIsHit（07:F2DF）：弹 isHit |= DistHi。
                 let mut p = mem.enemy(slot);
                 p.set_is_hit(p.is_hit() | dist_hi);
@@ -745,7 +760,7 @@ pub(crate) fn uw_collision_detection(mem: &mut crate::frame::Manager) {
                     continue;
                 }
                 mem.write_ram(crate::ram_map::SAMUS_HURT_010F, 0x80); // SamusHurt010F（07:F313）
-                // GetEnemyIsHitFlags（F332：DistHi eor 3）+ Amul8 → Samus.isHit。
+                                                                      // GetEnemyIsHitFlags（F332：DistHi eor 3）+ Amul8 → Samus.isHit。
                 let flags = samus_is_hit | (dist_hi ^ 0x03).wrapping_shl(3);
                 mem.samus().set_is_hit(flags);
                 // SetHealthChangeToAreaEnemyDamage（LF306）：HealthChange←AreaEnemyDamage
@@ -821,8 +836,7 @@ pub(crate) fn subtract_health(mem: &mut crate::frame::Manager) {
     let dead = zero_health || borrow2;
     if dead {
         mem.samus().set_health(0);
-        mem.samus()
-            .set_status(crate::samus::state::SamusStatus::Dead);
+        mem.samus().set_status(crate::samus::state::SamusStatus::Dead);
         // SFX_SamusDie（`:CBE2` = `lda #sfxTri_SamusDie($80)` → SetSFXTriInitFlag）
         let f = mem.tri_init_flags() | 0x80;
         mem.set_tri_init_flags(f);
@@ -866,7 +880,6 @@ pub(crate) fn bcd_sub(v: u8, sub: u8) -> (u8, bool) {
     }
     (out, borrow)
 }
-
 
 #[cfg(test)]
 mod tests_rom_axis_delta {
@@ -1061,8 +1074,12 @@ mod tests_bullet_hi_page {
             m.write_wram(b, b_page_tile);
             update_bullet(&mut m);
             // 读到 $4E（门瓦）⇒ 爆：status←4；读到空气则保持 1
-            assert_eq!(m.object(3).status(), 4,
-                       "hi={} 应读到页内门瓦并爆（A={a:#06X} B={b:#06X}）", hi);
+            assert_eq!(
+                m.object(3).status(),
+                4,
+                "hi={} 应读到页内门瓦并爆（A={a:#06X} B={b:#06X}）",
+                hi
+            );
         }
     }
 
@@ -1106,8 +1123,11 @@ mod tests_bullet_hi_page {
         m.write_ram(crate::ram_map::SCROLL_DIR, 0x01); // 竖滚
         assert!(!bullet_move(&mut m), "竖滚下 x 越界 ⇒ 返回失败");
         assert_eq!(m.object(3).status(), 0, "竖滚下 x 越界 ⇒ 弹删");
-        assert_eq!((m.object(3).y(), m.object(3).x(), m.object(3).hi()), (0x50, 0xF8, 0x00),
-                   "失败帧不得写回坐标/hi（asm 在 @exit_failure 前就 jmp，不落写）");
+        assert_eq!(
+            (m.object(3).y(), m.object(3).x(), m.object(3).hi()),
+            (0x50, 0xF8, 0x00),
+            "失败帧不得写回坐标/hi（asm 在 @exit_failure 前就 jmp，不落写）"
+        );
     }
 }
 
@@ -1158,8 +1178,18 @@ mod tests_pickup_touch_flag {
         m.enemy(5).set_radius_x(4);
         uw_collision_detection(&mut m);
         let hit = m.enemy(5).is_hit();
-        assert_ne!(hit & 0x04, 0, "拾取物必须由敌×Samus 子环写上触碰位（bit2），实测 {:02X}", hit);
-        assert_eq!(hit & 0x80, 0, "弹×敌子环必须跳过（bit7 是武器命中面），实测 {:02X}", hit);
+        assert_ne!(
+            hit & 0x04,
+            0,
+            "拾取物必须由敌×Samus 子环写上触碰位（bit2），实测 {:02X}",
+            hit
+        );
+        assert_eq!(
+            hit & 0x80,
+            0,
+            "弹×敌子环必须跳过（bit7 是武器命中面），实测 {:02X}",
+            hit
+        );
     }
 }
 
@@ -1207,7 +1237,12 @@ mod tests_skree_projectile_damage {
         let mut m = setup(0x03, 185, 76, 185, 76);
         uw_skree_projectiles(&mut m);
         let hit = m.samus().is_hit();
-        assert_ne!(hit & 0x20, 0, "命中必须经 SetSamusIsHitByEnemy 置 bit5，实测 {:02X}", hit);
+        assert_ne!(
+            hit & 0x20,
+            0,
+            "命中必须经 SetSamusIsHitByEnemy 置 bit5，实测 {:02X}",
+            hit
+        );
         assert_eq!(
             m.samus_invincible_delay(),
             0,

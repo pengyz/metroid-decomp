@@ -391,10 +391,7 @@ mod tests {
     fn left_scroll_boundary_without_neighbor_rolls_back_map_and_scroll() {
         let (map_x, map_y) = find_horizontal_pair(true);
         let mut state = state_at(map_x, map_y, ScrollDirection::Left);
-        assert!(
-            state.scroll_left(),
-            "左邻房存在时左滚应成功，后续用失败构造需另找格"
-        );
+        assert!(state.scroll_left(), "左邻房存在时左滚应成功，后续用失败构造需另找格");
         // 重新用无左邻格（左边界）验证失败回滚。
         require_assets();
         let mut found = None;
@@ -424,10 +421,7 @@ mod tests {
         assert_eq!(state.viewport.map_x, map_x - 1);
         assert_eq!(state.viewport.scroll_x, 255);
         // 边界同帧已 SWAP 页且写新方向；邻房加载未被消费前不触发列流（旧 RoomNumber!=0xFF 早退）。
-        assert_eq!(
-            state.runtime.columns_streamed, 0,
-            "pending 未消费前不应流列"
-        );
+        assert_eq!(state.runtime.columns_streamed, 0, "pending 未消费前不应流列");
         assert_eq!(state.take_pending_room(), Some(left_room));
         assert_eq!(state.runtime.display_page, 1);
         assert_eq!(state.runtime.temp_direction, ScrollDirection::Left);
@@ -479,10 +473,7 @@ mod tests {
             assert!(state.scroll_right());
         }
         assert_eq!(state.viewport.scroll_x, 7);
-        assert_eq!(
-            state.runtime.columns_streamed, 0,
-            "右滚阈值仅在 ScrollX&7==0 触发"
-        );
+        assert_eq!(state.runtime.columns_streamed, 0, "右滚阈值仅在 ScrollX&7==0 触发");
         assert!(state.scroll_right());
         assert_eq!(state.viewport.scroll_x, 8);
         assert_eq!(state.runtime.columns_streamed, 1);
@@ -641,10 +632,7 @@ mod tests {
         );
         assert!(mismatched.scroll_down());
         assert_eq!(mismatched.viewport.scroll_y, 8);
-        assert_eq!(
-            mismatched.runtime.rows_streamed, 0,
-            "滚流方向须等于 TempScrollDir"
-        );
+        assert_eq!(mismatched.runtime.rows_streamed, 0, "滚流方向须等于 TempScrollDir");
     }
 
     #[test]

@@ -64,13 +64,11 @@ const TB_HI: [u8; 4] = [0x61, 0x60, 0x60, 0x60];
 /// `sfxTri_StatueRaise = %00010000`（`constants.asm:166`）。
 const SFX_TRI_STATUE_RAISE: u8 = 0x10;
 
-
 /// `StatueXTable ; 07:DA39` = Kraid `$88` / Ridley `$68`。
 /// `StatueAnimFrameTable ; 07:DA3B` = `_id_ObjFrame_KraidStatue`(101) / `RidleyStatue`(102)。
 /// `StatueTileBlastRoomRAMPtrLoTable ; 07:DAD2`（$6130/$60AC/$60F0/$606C）。
 /// `StatueTileBlastRoomRAMPtrHiTable ; 07:DAD6`（> 同名四址 ⇒ $61/$60/$60/$60）。
 /// `sfxTri_StatueRaise = %00010000`（`constants.asm:166`）。
-
 
 /// `UpdateAllStatues ; 07:D9D4`——瓦面两阶段 + 双像更新 + 造桥。
 pub fn update_all_statues(mem: &mut Manager) {
@@ -191,8 +189,22 @@ fn update_statue(mem: &mut Manager, idx: u8) {
 pub fn load_statues(mem: &mut Manager) {
     let nt = (mem.ctrl_shadow() ^ mem.camera().dir()) & 1;
     mem.set_statue_hi(nt);
-    mem.write_ram(RIDLEY_Y, if mem.statue_status_word(1) & 0x80 != 0 { 0x30 } else { 0x40 });
-    mem.write_ram(KRAID_Y, if mem.statue_status_word(0) & 0x80 != 0 { 0x50 } else { 0x60 });
+    mem.write_ram(
+        RIDLEY_Y,
+        if mem.statue_status_word(1) & 0x80 != 0 {
+            0x30
+        } else {
+            0x40
+        },
+    );
+    mem.write_ram(
+        KRAID_Y,
+        if mem.statue_status_word(0) & 0x80 != 0 {
+            0x50
+        } else {
+            0x60
+        },
+    );
     mem.set_statues_bridge_spawned(0);
     mem.set_statue_status(1);
 }
@@ -218,11 +230,11 @@ pub fn update_statues_bridge(mem: &mut Manager) {
         return; // ③ 双 AND 门（双 Boss 击败=双像 bit7）
     }
     mem.set_statues_bridge_spawned(0x80); // 置位
-    // 8×TileBlasts 生成（routine=3 待重生/delay=y*2（y=8..1）/type=4 generic shot）
-    // asm（`UpdateAllStatues_Bridge`，prg7_engine.asm:5416-5432）除 routine/delay/type
-    // 外还写 roomRAMPtr 两个字节：`roomRAMPtr ← y*2+8`、`roomRAMPtr+1 ← (Statue.hi<<2)|$62`。
-    // 缺这两笔时槽里的指针是 0，等 delay 走完进「复原」态 `DrawTileBlast` 会拿 0 当
-    // RoomRAM 地址写（`write_wram` 下溢 panic）——桥一生成就炸。
+                                          // 8×TileBlasts 生成（routine=3 待重生/delay=y*2（y=8..1）/type=4 generic shot）
+                                          // asm（`UpdateAllStatues_Bridge`，prg7_engine.asm:5416-5432）除 routine/delay/type
+                                          // 外还写 roomRAMPtr 两个字节：`roomRAMPtr ← y*2+8`、`roomRAMPtr+1 ← (Statue.hi<<2)|$62`。
+                                          // 缺这两笔时槽里的指针是 0，等 delay 走完进「复原」态 `DrawTileBlast` 会拿 0 当
+                                          // RoomRAM 地址写（`write_wram` 下溢 panic）——桥一生成就炸。
     let ptr_hi = (mem.statue_hi() << 2) | 0x62;
     for j in 0..8u16 {
         let y = 8 - j; // asm 的 y 从 8 递减到 1
@@ -256,8 +268,8 @@ mod tests {
         assert_eq!(m.read_ram(TILE_BLASTS + 7), 16);
         assert_eq!(m.read_ram(TILE_BLASTS + 10), 0x04);
         assert_eq!(m.read_ram(TILE_BLASTS + 7 * SLOT + 7), 2); // slot7 delay=2
-        // roomRAMPtr 两字节（asm 5416-5432）：缺它时 delay 走完进复原态会拿 0 当
-        // RoomRAM 地址写（write_wram 下溢 panic）。hi=(Statue.hi<<2)|$62，lo=y*2+8。
+                                                               // roomRAMPtr 两字节（asm 5416-5432）：缺它时 delay 走完进复原态会拿 0 当
+                                                               // RoomRAM 地址写（write_wram 下溢 panic）。hi=(Statue.hi<<2)|$62，lo=y*2+8。
         assert_eq!(m.tb_ptr(0), 0x6218, "slot0: y=8 ⇒ lo=8*2+8=0x18，hi=$62");
         assert_eq!(m.tb_ptr(7), 0x620A, "slot7: y=1 ⇒ lo=0x0A");
         m.set_statue_hi(1);
@@ -281,6 +293,7 @@ mod tests {
 
     /// 【全仪式·命中→首发】`UpdateStatue_StartRaising`：命中后首帧上移 1px + 触发音 + 清命中位。
     #[test]
+    #[rustfmt::skip]
     fn start_raising_first_pixel_and_sfx() {
         let mut m = Manager::default();
         m.write_ram(STATUE_SLOT, 3); // status 已推进（≠0 且 bit7 清）
@@ -316,7 +329,11 @@ mod tests {
         m.write_ram(RIDLEY_Y, 0x11); // 低半字节 1 ⇒ 再降 1px 到位
         update_statue_raise(&mut m, 1);
         assert_eq!(m.read_ram(RIDLEY_Y), 0x10);
-        assert_eq!(m.read_ram(RIDLEY_RAISE), 0x83, "bit7 置后再 inc（asm 的 $81→$82 惯例到 $83）");
+        assert_eq!(
+            m.read_ram(RIDLEY_RAISE),
+            0x83,
+            "bit7 置后再 inc（asm 的 $81→$82 惯例到 $83）"
+        );
         assert_eq!(m.read_ram(RIDLEY_STATUS), 0x82, "status ← raise（含 bit7）");
     }
 

@@ -61,11 +61,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        area: u8,
-        layout: &'a RoomLayout,
-        rng: &'a mut RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(area: u8, layout: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area,
             room: 0,

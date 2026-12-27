@@ -1,4 +1,4 @@
-﻿//! int-x-bridge —— SMT 证明的公式↔Rust 桥接探针。
+//! int-x-bridge —— SMT 证明的公式↔Rust 桥接探针。
 //! stdin 每行 "si sf acc py m"（hex 2 位），stdout 每行 "i f p disp x y lim1"。
 use game_core::samus::integrators::{int_x, IntXState};
 use std::io::{BufRead, Write};
@@ -16,7 +16,11 @@ fn main() {
         if v.len() != 5 {
             continue;
         }
-        let mut st = IntXState { speed_i: v[0], speed_f: v[1], subpix: v[3] };
+        let mut st = IntXState {
+            speed_i: v[0],
+            speed_f: v[1],
+            subpix: v[3],
+        };
         let r = int_x(&mut st, v[2], v[4]);
         writeln!(
             out,

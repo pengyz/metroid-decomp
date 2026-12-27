@@ -39,26 +39,14 @@ fn reports_first_flip_and_window_on_normal_input() {
     };
     write_state(&state, &[(1, page(0x40)), (2, page(0x40)), (3, page(0x40))]);
     let out = Command::new(bin())
-        .args([
-            "--dump",
-            dump.to_str().unwrap(),
-            "--rust",
-            state.to_str().unwrap(),
-        ])
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
         .args(["--slots", "0-0"])
         .output()
         .unwrap();
-    assert!(
-        out.status.success(),
-        "stderr={}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("首个翻转: f3"), "stdout={text}");
-    assert!(
-        text.contains("slot0 data05 0x0405 emu=00 rust=40"),
-        "stdout={text}"
-    );
+    assert!(text.contains("slot0 data05 0x0405 emu=00 rust=40"), "stdout={text}");
 }
 
 #[test]
@@ -69,12 +57,7 @@ fn rejects_truncated_dump_as_missing_frames() {
     std::fs::write(&dump, vec![0u8; 2048 + 100]).unwrap();
     write_state(&state, &[(1, [0u8; 256])]);
     let out = Command::new(bin())
-        .args([
-            "--dump",
-            dump.to_str().unwrap(),
-            "--rust",
-            state.to_str().unwrap(),
-        ])
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
@@ -89,24 +72,14 @@ fn rejects_bad_state_page_length_and_bad_json() {
     std::fs::write(&dump, vec![0u8; 2048]).unwrap();
     std::fs::write(&state, "{\"f\":1,\"w\":{\"iram\":\"00\"}}\n").unwrap();
     let out = Command::new(bin())
-        .args([
-            "--dump",
-            dump.to_str().unwrap(),
-            "--rust",
-            state.to_str().unwrap(),
-        ])
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("iram 长度"));
     std::fs::write(&state, "not json\n").unwrap();
     let out = Command::new(bin())
-        .args([
-            "--dump",
-            dump.to_str().unwrap(),
-            "--rust",
-            state.to_str().unwrap(),
-        ])
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
@@ -124,12 +97,7 @@ fn csv_and_diff_only_reduce_rows() {
     p[0x05] = 0x1A;
     write_state(&state, &[(1, p)]);
     let out = Command::new(bin())
-        .args([
-            "--dump",
-            dump.to_str().unwrap(),
-            "--rust",
-            state.to_str().unwrap(),
-        ])
+        .args(["--dump", dump.to_str().unwrap(), "--rust", state.to_str().unwrap()])
         .args(["--slots", "0-0", "--diff-only", "--csv"])
         .arg(csv.to_str().unwrap())
         .output()

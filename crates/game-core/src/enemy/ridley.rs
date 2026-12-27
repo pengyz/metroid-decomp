@@ -12,7 +12,6 @@ use crate::enemy::motion::apply_speed_to_position_parts;
 use crate::enemy::state::EnemyStatus;
 use crate::frame::Manager;
 
-
 /// bank5（Ridley）`EnAnimTable` 表序：`RidleyHopping_R = 4`、`RidleyHopping_L = 5`。
 const ANIM_HOPPING_R: u8 = 4;
 const ANIM_HOPPING_L: u8 = 5;
@@ -29,7 +28,8 @@ const COUNTER_INIT: u8 = 0x60;
 pub(crate) fn ridley_ai(mem: &mut Manager, x: u8) {
     let slot = x / 16;
     let status = mem.enemy(slot).status_raw();
-    if status >= 3 { // enemyStatus_Explode
+    if status >= 3 {
+        // enemyStatus_Explode
         if status == 3 || status == 4 {
             // `@explode`：清 `EnsExtra.1..5.status`（绝对地址，非 ,x —— 恰好是火球槽）
             for s in 1..=5u8 {
@@ -128,11 +128,7 @@ fn ridley_try_launch_fireball(mem: &mut Manager, x: u8) {
     mem.enemy(fslot).set_data05(d5);
     // `StoreEnemyPositionToTemp_`：把 Ridley 位置（含 hi）搬到火球槽，再按偏移走一遍
     // `ApplySpeedToPosition`（等价 asm 的 Temp08/09/0B + CommonJump_ApplySpeedToPosition）
-    let (ry, rx, rhi) = (
-        mem.enemy(rslot).y(),
-        mem.enemy(rslot).pos_x(),
-        mem.enemy(rslot).hi(),
-    );
+    let (ry, rx, rhi) = (mem.enemy(rslot).y(), mem.enemy(rslot).pos_x(), mem.enemy(rslot).hi());
     {
         let mut e = mem.enemy(fslot);
         e.set_y(ry);

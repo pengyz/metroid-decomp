@@ -38,7 +38,10 @@ impl fmt::Display for ToolError {
 impl std::error::Error for ToolError {}
 
 fn io_err(path: &Path, e: std::io::Error) -> ToolError {
-    ToolError::Io { path: path.display().to_string(), source: e.to_string() }
+    ToolError::Io {
+        path: path.display().to_string(),
+        source: e.to_string(),
+    }
 }
 
 /// 读 2KB/帧的原始 dump（字节数必须是 2048 的整数倍且非空）。
@@ -77,7 +80,11 @@ fn hex_bytes(path: &Path, line: usize, what: &str, hex: &str, expect: usize) -> 
         return Err(ToolError::Parse {
             path: path.display().to_string(),
             line,
-            message: format!("{what} 长度 {} ≠ 期望 {expect} 字节（hex {}）", hex.len() / 2, hex.len()),
+            message: format!(
+                "{what} 长度 {} ≠ 期望 {expect} 字节（hex {}）",
+                hex.len() / 2,
+                hex.len()
+            ),
         });
     }
     let mut out = Vec::with_capacity(expect);
@@ -123,7 +130,11 @@ pub fn read_state_jsonl(path: &Path) -> Result<Vec<StateRow>> {
         })?;
         let iram = hex_bytes(path, line_no, "w.iram", iram_hex, IRAM_BYTES)?;
         let zp_hex = w.get("zp").and_then(|x| x.as_str()).unwrap_or("");
-        let zp = if zp_hex.is_empty() { Vec::new() } else { hex_bytes(path, line_no, "w.zp", zp_hex, zp_hex.len() / 2)? };
+        let zp = if zp_hex.is_empty() {
+            Vec::new()
+        } else {
+            hex_bytes(path, line_no, "w.zp", zp_hex, zp_hex.len() / 2)?
+        };
         rows.push(StateRow { f, iram, zp });
     }
     Ok(rows)
@@ -148,11 +159,15 @@ pub fn read_emu_frames(path: &Path) -> Result<Vec<EmuFrame>> {
             line: line_no,
             message: "缺字段 f".into(),
         })? as u32;
-        let ens = v.get("w").and_then(|w| w.get("ens")).and_then(|x| x.as_str()).ok_or_else(|| ToolError::Parse {
-            path: path.display().to_string(),
-            line: line_no,
-            message: "缺字段 w.ens".into(),
-        })?;
+        let ens = v
+            .get("w")
+            .and_then(|w| w.get("ens"))
+            .and_then(|x| x.as_str())
+            .ok_or_else(|| ToolError::Parse {
+                path: path.display().to_string(),
+                line: line_no,
+                message: "缺字段 w.ens".into(),
+            })?;
         let page = hex_bytes(path, line_no, "w.ens", ens, PAGE_BYTES)?;
         rows.push(EmuFrame { f, page });
     }
@@ -174,7 +189,9 @@ pub const EVENT_CSV_HEADER: &str = "frame,kind,pc,addr,value";
 pub fn read_event_csv(path: &Path) -> Result<Vec<Event>> {
     let text = fs::read_to_string(path).map_err(|e| io_err(path, e))?;
     let mut lines = text.lines().enumerate();
-    let (_, header) = lines.next().ok_or_else(|| ToolError::BadInput(format!("{}: 空 CSV", path.display())))?;
+    let (_, header) = lines
+        .next()
+        .ok_or_else(|| ToolError::BadInput(format!("{}: 空 CSV", path.display())))?;
     if header.trim() != EVENT_CSV_HEADER {
         return Err(ToolError::Parse {
             path: path.display().to_string(),
@@ -211,8 +228,10 @@ pub fn read_event_csv(path: &Path) -> Result<Vec<Event>> {
         out.push(Event {
             frame: num(cols[0], "frame")?,
             kind: cols[1].trim().to_string(),
-            pc: u16::try_from(num(cols[2], "pc")?).map_err(|_| ToolError::BadInput(format!("{}:{line_no}: pc 超出 u16", path.display())))?,
-            addr: u16::try_from(num(cols[3], "addr")?).map_err(|_| ToolError::BadInput(format!("{}:{line_no}: addr 超出 u16", path.display())))?,
+            pc: u16::try_from(num(cols[2], "pc")?)
+                .map_err(|_| ToolError::BadInput(format!("{}:{line_no}: pc 超出 u16", path.display())))?,
+            addr: u16::try_from(num(cols[3], "addr")?)
+                .map_err(|_| ToolError::BadInput(format!("{}:{line_no}: addr 超出 u16", path.display())))?,
             value,
         });
     }
@@ -227,10 +246,14 @@ pub fn load_field_names(path: &Path) -> Result<HashMap<u16, String>> {
         line: 1,
         message: format!("非法 JSON: {e}"),
     })?;
-    let fields = v.get("fields").and_then(|x| x.as_object()).ok_or_else(|| ToolError::BadInput(format!("{}: 缺 fields 对象", path.display())))?;
+    let fields = v
+        .get("fields")
+        .and_then(|x| x.as_object())
+        .ok_or_else(|| ToolError::BadInput(format!("{}: 缺 fields 对象", path.display())))?;
     let mut out = HashMap::new();
     for (k, val) in fields {
-        let addr = u16::from_str_radix(k, 16).map_err(|e| ToolError::BadInput(format!("{}: 键 {k:?} 非十六进制: {e}", path.display())))?;
+        let addr = u16::from_str_radix(k, 16)
+            .map_err(|e| ToolError::BadInput(format!("{}: 键 {k:?} 非十六进制: {e}", path.display())))?;
         let name = val.get("name").and_then(|x| x.as_str()).unwrap_or(k);
         out.insert(addr, name.to_string());
     }
@@ -325,7 +348,12 @@ pub fn join_series(emu: &[(u32, u16, u8)], rust: &[(u32, u16, u8)]) -> JoinRepor
     for (f, a) in frames {
         match (emu_map.get(&(f, a)), rust_map.get(&(f, a))) {
             (Some(x), Some(y)) if x == y => report.matched += 1,
-            (x, y) => report.mismatched.push(JoinMismatch { frame: f, addr: a, emu: x.copied(), rust: y.copied() }),
+            (x, y) => report.mismatched.push(JoinMismatch {
+                frame: f,
+                addr: a,
+                emu: x.copied(),
+                rust: y.copied(),
+            }),
         }
     }
     report
@@ -361,7 +389,10 @@ mod tests {
 
     #[test]
     fn state_jsonl_reads_iram_and_rejects_bad_len() {
-        let line = format!("{{\"f\":5,\"w\":{{\"zp\":\"00\",\"iram\":\"{}\"}}}}", "ab".repeat(IRAM_BYTES));
+        let line = format!(
+            "{{\"f\":5,\"w\":{{\"zp\":\"00\",\"iram\":\"{}\"}}}}",
+            "ab".repeat(IRAM_BYTES)
+        );
         let p = tmp(format!("{line}\n").as_bytes(), "state.jsonl");
         let rows = read_state_jsonl(&p).unwrap();
         assert_eq!(rows[0].f, 5);
@@ -448,7 +479,11 @@ pub fn parse_sched(text: &str) -> Result<SchedPlan> {
         match cols.as_slice() {
             ["name", slug] => {
                 if name.replace((*slug).to_string()).is_some() {
-                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "重复的 name 行".into() });
+                    return Err(ToolError::Parse {
+                        path: "<sched>".into(),
+                        line: line_no,
+                        message: "重复的 name 行".into(),
+                    });
                 }
             }
             ["frames", n] => {
@@ -458,10 +493,18 @@ pub fn parse_sched(text: &str) -> Result<SchedPlan> {
                     message: format!("frames 非数字 {n:?}: {e}"),
                 })?;
                 if v == 0 {
-                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "frames 必须 > 0".into() });
+                    return Err(ToolError::Parse {
+                        path: "<sched>".into(),
+                        line: line_no,
+                        message: "frames 必须 > 0".into(),
+                    });
                 }
                 if frames.replace(v).is_some() {
-                    return Err(ToolError::Parse { path: "<sched>".into(), line: line_no, message: "重复的 frames 行".into() });
+                    return Err(ToolError::Parse {
+                        path: "<sched>".into(),
+                        line: line_no,
+                        message: "重复的 frames 行".into(),
+                    });
                 }
             }
             [kind @ ("joy" | "joy2"), f, hex] => {
@@ -488,7 +531,11 @@ pub fn parse_sched(text: &str) -> Result<SchedPlan> {
                     }
                 }
                 *slot = Some(frame);
-                if *kind == "joy" { joy_lines += 1 } else { joy2_lines += 1 }
+                if *kind == "joy" {
+                    joy_lines += 1
+                } else {
+                    joy2_lines += 1
+                }
             }
             _ => {
                 return Err(ToolError::Parse {
@@ -501,7 +548,14 @@ pub fn parse_sched(text: &str) -> Result<SchedPlan> {
     }
     let name = name.ok_or_else(|| ToolError::BadInput("sched 缺 name 头".into()))?;
     let frames = frames.ok_or_else(|| ToolError::BadInput("sched 缺 frames 头".into()))?;
-    Ok(SchedPlan { name, frames, joy_lines, joy2_lines, last_joy_frame: last_joy, last_joy2_frame: last_joy2 })
+    Ok(SchedPlan {
+        name,
+        frames,
+        joy_lines,
+        joy2_lines,
+        last_joy_frame: last_joy,
+        last_joy2_frame: last_joy2,
+    })
 }
 
 #[cfg(test)]

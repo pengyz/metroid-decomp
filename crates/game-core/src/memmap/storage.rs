@@ -32,7 +32,10 @@ pub struct NesImage {
 
 impl Default for NesStorage {
     fn default() -> Self {
-        Self { ram: [0; 0x800], wram: [0; 0x2000] }
+        Self {
+            ram: [0; 0x800],
+            wram: [0; 0x2000],
+        }
     }
 }
 
@@ -43,7 +46,10 @@ impl Default for NesStorage {
 impl Default for NesImage {
     fn default() -> Self {
         let s = NesStorage::default();
-        Self { ram: s.ram, wram: s.wram }
+        Self {
+            ram: s.ram,
+            wram: s.wram,
+        }
     }
 }
 
@@ -59,7 +65,11 @@ mod tests {
         m.write_wram(0x6AF4 + 0x0F, 0x40);
         let img = m.snapshot_nes();
         assert_eq!(img.ram[0x0300], 9, "RAM 字节投影：$0300 应等于写入值");
-        assert_eq!(img.wram[0x6AF4 + 0x0F - 0x6000], 0x40, "WRAM 字节投影：$6B03 → 索引 $0B03");
+        assert_eq!(
+            img.wram[0x6AF4 + 0x0F - 0x6000],
+            0x40,
+            "WRAM 字节投影：$6B03 → 索引 $0B03"
+        );
         assert_eq!(img.ram.len(), 0x800);
         assert_eq!(img.wram.len(), 0x2000);
     }
@@ -75,11 +85,7 @@ mod tests {
         assert_eq!(m.samus().health(), 0x0120, "域视图回读自己的值");
         m.ram_mut()[0x0106] = 0x99;
         m.ram_mut()[0x0107] = 0x02;
-        assert_eq!(
-            m.samus().health(),
-            0x0120,
-            "字节面直写不回写域（typed 才是权威，B1）"
-        );
+        assert_eq!(m.samus().health(), 0x0120, "字节面直写不回写域（typed 才是权威，B1）");
         assert_eq!(m.snapshot_nes().ram[0x0106], 0x20, "下次投影覆盖字节面直写");
     }
 
@@ -113,7 +119,11 @@ mod tests {
         assert_eq!(m.read_ram(0x0300), 3);
         assert_eq!(m.ram()[0x0300], 0, "write_ram 写 typed 后，字节面不得留副本");
         assert_eq!(m.ram()[0x0308], 0, "同上（速度面）");
-        assert_eq!(m.wram()[0x6AF4 - 0x6000], 0, "write_wram 同病同查（$6AF4+14 是 type，不在 typed 面，故不查）");
+        assert_eq!(
+            m.wram()[0x6AF4 - 0x6000],
+            0,
+            "write_wram 同病同查（$6AF4+14 是 type，不在 typed 面，故不查）"
+        );
     }
 
     /// 2KB 镜像别名不得绕过 typed 面：`$0B00` 与 `$0300` 是同一格。

@@ -141,7 +141,6 @@ pub fn update_world(mem: &mut crate::frame::Manager) {
     mem.in_update_world = false;
 }
 
-
 /// 【#500】`UpdateWorld` 在 `UpdateSamus` 之后的件序（载房交出后续跑拍补跑）。
 pub fn update_world_post_samus(mem: &mut crate::frame::Manager) {
     crate::world::statue::update_all_statues(mem); // UpdateAllStatues（D9D4 会师）
@@ -162,13 +161,9 @@ pub fn update_world_post_samus(mem: &mut crate::frame::Manager) {
     uw_all_power_ups(mem); // $DB37（吃能力！）
     uw_tourian_items(mem); // $FDE3
                            // 尾清 sprite RAM（$F4 填——asm CB6A 环）
-    // 【#27 v14】载房打断拍不尾清：emu f1097 只有 30 次精灵页写（=slot0-4），
-    // 若照清会把 slot5..63 写 F4、窗后续写就丢旧字节。
-    let mut x = if mem.draw_interrupted {
-        0
-    } else {
-        mem.sprite_page_pos()
-    };
+                           // 【#27 v14】载房打断拍不尾清：emu f1097 只有 30 次精灵页写（=slot0-4），
+                           // 若照清会把 slot5..63 写 F4、窗后续写就丢旧字节。
+    let mut x = if mem.draw_interrupted { 0 } else { mem.sprite_page_pos() };
     while x != 0 {
         mem.write_ram(0x0200 + x as u16, 0xF4);
         x = x.wrapping_add(4);
@@ -479,9 +474,7 @@ impl WorldIterStageState {
                 true
             }
             WorldIterStage::Prefix => {
-                while self.ckpt.phase != WorldPhase::Remainder
-                    && self.ckpt.phase != WorldPhase::Done
-                {
+                while self.ckpt.phase != WorldPhase::Remainder && self.ckpt.phase != WorldPhase::Done {
                     update_world_phased(mem, &mut self.ckpt);
                 }
                 self.stage = WorldIterStage::Empty;

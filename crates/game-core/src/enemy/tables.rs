@@ -6,7 +6,7 @@ use crate::enemy::state::slot_of;
 use crate::frame::tick::*;
 use crate::frame::Manager;
 
-pub(crate) use crate::enemy::prep::{EN_BASE, ENS_BASE, ENS_F_TYPE};
+pub(crate) use crate::enemy::prep::{ENS_BASE, ENS_F_TYPE, EN_BASE};
 
 /// LoadTableAt977B（**asm 内容锚** `areas_common.asm:184 $80B0`——L977B[type]×2）。
 pub(crate) fn load_table_at_977b(mem: &mut crate::frame::Manager, x: u8) -> u8 {
@@ -43,11 +43,15 @@ pub(crate) fn ens_addr(x: u8, f: u16) -> u16 {
 /// GetEnemyTypeTimes2PlusFacingDirection（**asm 内容锚**——索引=type×2+facing（data05 bit0?））。
 pub(crate) fn enemy_type_times2_plus_facing(mem: &mut crate::frame::Manager, x: u8) -> u16 {
     let t = mem.enemy(slot_of(x)).enemy_type() as u16; // EnsExtra.type
-    // 【实锤②修（2026-10-29）】asm GetEnemyTypeTimes2PlusFacingDirection（$F844）=
-    // **axis 感应 facing**（`lda data05/bpl @common/lsr lsr/@common: lsr/lda type/rol`）
-    // ——bit7 置（竖轴）⇒carry=bit3/清⇒carry=bit0——旧形固定 bit0（注带「?」）
-    // ⇒顶爬虫（竖轴）读错位⇒EnemyRestingAnim 表错项⇒**持续错帧**（f800 106px 根因）。
+                                                       // 【实锤②修（2026-10-29）】asm GetEnemyTypeTimes2PlusFacingDirection（$F844）=
+                                                       // **axis 感应 facing**（`lda data05/bpl @common/lsr lsr/@common: lsr/lda type/rol`）
+                                                       // ——bit7 置（竖轴）⇒carry=bit3/清⇒carry=bit0——旧形固定 bit0（注带「?」）
+                                                       // ⇒顶爬虫（竖轴）读错位⇒EnemyRestingAnim 表错项⇒**持续错帧**（f800 106px 根因）。
     let d05 = mem.enemy(slot_of(x)).data05();
-    let facing: u16 = if d05 & 0x80 != 0 { ((d05 >> 3) & 1) as u16 } else { (d05 & 1) as u16 };
+    let facing: u16 = if d05 & 0x80 != 0 {
+        ((d05 >> 3) & 1) as u16
+    } else {
+        (d05 & 1) as u16
+    };
     (t * 2 + facing) & 0x1F
 }

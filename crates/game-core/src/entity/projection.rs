@@ -16,8 +16,8 @@
 //!   `$00B0-$00CF`（Mellow 4 槽 active 字段，`constants_ram.asm:706-738`、`prg3_tourian.asm:1238`）。
 
 use super::enemy::{
-    Enemy, EnemyRam, EnemyWram, Enemies, Explosion, ExplosionRam, ExplosionWram, Mellow,
-    MotherBrainState, SkreeProjectile,
+    Enemies, Enemy, EnemyRam, EnemyWram, Explosion, ExplosionRam, ExplosionWram, Mellow, MotherBrainState,
+    SkreeProjectile,
 };
 use super::world::{ObjectPoolTail, RoomBuffer, World};
 use super::Title;
@@ -86,17 +86,13 @@ fn load_enemy(img: &NesImage, ram_base: u16, wram_base: u16) -> Enemy {
 
 fn write_enemy(enemy: &Enemy, dst: &mut NesImage, ram_base: u16, wram_base: u16) {
     let at = ram_at(ram_base);
-    enemy.ram.encode(
-        (&mut dst.ram[at..at + 16])
-            .try_into()
-            .expect("16 B 槽切片"),
-    );
+    enemy
+        .ram
+        .encode((&mut dst.ram[at..at + 16]).try_into().expect("16 B 槽切片"));
     let wat = wram_at(wram_base);
-    enemy.wram.encode(
-        (&mut dst.wram[wat..wat + 16])
-            .try_into()
-            .expect("16 B 槽切片"),
-    );
+    enemy
+        .wram
+        .encode((&mut dst.wram[wat..wat + 16]).try_into().expect("16 B 槽切片"));
 }
 
 fn load_explosion(img: &NesImage, ram_base: u16, wram_base: u16) -> Explosion {
@@ -121,9 +117,7 @@ fn write_explosion(explosion: &Explosion, dst: &mut NesImage, ram_base: u16, wra
         .encode((&mut dst.wram[wat..wat + 8]).try_into().expect("8 B 槽切片"));
 }
 
-fn load_zero_page(
-    img: &NesImage,
-) -> (u8, MotherBrainState, [SkreeProjectile; 4], [Mellow; 4]) {
+fn load_zero_page(img: &NesImage) -> (u8, MotherBrainState, [SkreeProjectile; 4], [Mellow; 4]) {
     let cannon_index = img.ram[ram_at(CANNON_INDEX)];
     let mb = ram_at(MOTHER_BRAIN_STATE);
     let mother_brain_state = MotherBrainState {
@@ -169,11 +163,7 @@ impl Enemies {
         let mut explosions = [Explosion::default(); 4];
         for (i, slot) in explosions.iter_mut().enumerate() {
             let off = (i as u16) * EXPLOSION_SLOT_LEN;
-            *slot = load_explosion(
-                img,
-                RAM_EXPLOSION_BASE + off,
-                WRAM_EXPLOSION_BASE + off,
-            );
+            *slot = load_explosion(img, RAM_EXPLOSION_BASE + off, WRAM_EXPLOSION_BASE + off);
         }
         let (cannon_index, mother_brain_state, skree_projectiles, mellows) = load_zero_page(img);
         Self {
@@ -196,12 +186,7 @@ impl Enemies {
         }
         for (i, slot) in self.explosions.iter().enumerate() {
             let off = (i as u16) * EXPLOSION_SLOT_LEN;
-            write_explosion(
-                slot,
-                dst,
-                RAM_EXPLOSION_BASE + off,
-                WRAM_EXPLOSION_BASE + off,
-            );
+            write_explosion(slot, dst, RAM_EXPLOSION_BASE + off, WRAM_EXPLOSION_BASE + off);
         }
         write_enemy(&self.mother_brain, dst, RAM_MOTHER_BRAIN, WRAM_MOTHER_BRAIN);
         write_enemy(&self.mellow, dst, RAM_MELLOW, WRAM_MELLOW);
@@ -260,10 +245,7 @@ pub(crate) fn read_enemy_ram(enemies: &Enemies, addr: u16) -> Option<u8> {
             .ram
             .get_byte(off - (RAM_MOTHER_BRAIN - RAM_ENS_BASE));
     }
-    enemies
-        .mellow
-        .ram
-        .get_byte(off - (RAM_MELLOW - RAM_ENS_BASE))
+    enemies.mellow.ram.get_byte(off - (RAM_MELLOW - RAM_ENS_BASE))
 }
 
 /// 敌域 RAM 面字节写（与 [`read_enemy_ram`] 同一分派）；地址不在敌域时返回 false。
@@ -287,10 +269,7 @@ pub(crate) fn write_enemy_ram(enemies: &mut Enemies, addr: u16, v: u8) -> bool {
             .ram
             .set_byte(off - (RAM_MOTHER_BRAIN - RAM_ENS_BASE), v);
     }
-    enemies
-        .mellow
-        .ram
-        .set_byte(off - (RAM_MELLOW - RAM_ENS_BASE), v)
+    enemies.mellow.ram.set_byte(off - (RAM_MELLOW - RAM_ENS_BASE), v)
 }
 
 /// 敌域 WRAM 面字节读：`addr` 落在 `$6AF4-$6BF3` 时按槽表分派，否则 `None`。
@@ -314,10 +293,7 @@ pub(crate) fn read_enemy_wram(enemies: &Enemies, addr: u16) -> Option<u8> {
             .wram
             .get_byte(off - (WRAM_MOTHER_BRAIN - WRAM_ENS_BASE));
     }
-    enemies
-        .mellow
-        .wram
-        .get_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE))
+    enemies.mellow.wram.get_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE))
 }
 
 /// 敌域 WRAM 面字节写（与 [`read_enemy_wram`] 同一分派）；地址不在敌域时返回 false。
@@ -341,10 +317,7 @@ pub(crate) fn write_enemy_wram(enemies: &mut Enemies, addr: u16, v: u8) -> bool 
             .wram
             .set_byte(off - (WRAM_MOTHER_BRAIN - WRAM_ENS_BASE), v);
     }
-    enemies
-        .mellow
-        .wram
-        .set_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE), v)
+    enemies.mellow.wram.set_byte(off - (WRAM_MELLOW - WRAM_ENS_BASE), v)
 }
 
 /// 敌域零页语义状态字节读：`$0097`（CannonIndex）、`$0098-$009F`（MotherBrainState）、
@@ -356,9 +329,7 @@ pub(crate) fn read_enemy_zero_page(enemies: &Enemies, addr: u16) -> Option<u8> {
         return Some(enemies.cannon_index);
     }
     if (MOTHER_BRAIN_STATE..MOTHER_BRAIN_STATE + 8).contains(&addr) {
-        return enemies
-            .mother_brain_state
-            .get_byte(addr - MOTHER_BRAIN_STATE);
+        return enemies.mother_brain_state.get_byte(addr - MOTHER_BRAIN_STATE);
     }
     if (SKREE_PROJECTILES..SKREE_PROJECTILES + 16).contains(&addr) {
         let rel = addr - SKREE_PROJECTILES;
@@ -381,9 +352,7 @@ pub(crate) fn write_enemy_zero_page(enemies: &mut Enemies, addr: u16, v: u8) -> 
         return true;
     }
     if (MOTHER_BRAIN_STATE..MOTHER_BRAIN_STATE + 8).contains(&addr) {
-        return enemies
-            .mother_brain_state
-            .set_byte(addr - MOTHER_BRAIN_STATE, v);
+        return enemies.mother_brain_state.set_byte(addr - MOTHER_BRAIN_STATE, v);
     }
     if (SKREE_PROJECTILES..SKREE_PROJECTILES + 16).contains(&addr) {
         let rel = addr - SKREE_PROJECTILES;
@@ -436,12 +405,10 @@ impl World {
     /// + 7 B 滚动/相机 + `$0091`/`$00FA` 2 B + WRAM 2 KB 房间缓冲）。
     pub fn from_nes(img: &NesImage) -> Self {
         let mut object_pool_bytes = [0u8; 185];
-        object_pool_bytes
-            .copy_from_slice(&img.ram[ram_at(POOL_TAIL_BASE)..ram_at(POOL_TAIL_BASE) + 185]);
+        object_pool_bytes.copy_from_slice(&img.ram[ram_at(POOL_TAIL_BASE)..ram_at(POOL_TAIL_BASE) + 185]);
         let mut room_buffer = [0u8; super::world::ROOM_BUFFER_LEN];
         room_buffer.copy_from_slice(
-            &img.wram[wram_at(ROOM_BUFFER_BASE)
-                ..wram_at(ROOM_BUFFER_BASE) + super::world::ROOM_BUFFER_LEN],
+            &img.wram[wram_at(ROOM_BUFFER_BASE)..wram_at(ROOM_BUFFER_BASE) + super::world::ROOM_BUFFER_LEN],
         );
         Self {
             object_pool_tail: ObjectPoolTail::from_bytes(&object_pool_bytes),
@@ -466,8 +433,7 @@ impl World {
         let at = ram_at(POOL_TAIL_BASE);
         dst.ram[at..at + 185].copy_from_slice(&self.object_pool_tail.to_bytes());
         let wat = wram_at(ROOM_BUFFER_BASE);
-        dst.wram[wat..wat + super::world::ROOM_BUFFER_LEN]
-            .copy_from_slice(&self.room_buffer.to_bytes());
+        dst.wram[wat..wat + super::world::ROOM_BUFFER_LEN].copy_from_slice(&self.room_buffer.to_bytes());
         dst.ram[ram_at(0x0049)] = self.scroll_dir;
         dst.ram[ram_at(0x004F)] = self.map_pos_y;
         dst.ram[ram_at(0x0050)] = self.map_pos_x;
@@ -608,11 +574,7 @@ mod tests {
             0xBB,
             "RAM 面之后被写"
         );
-        assert_eq!(
-            dst.wram[wram_at(WRAM_ENS_BASE) - 1],
-            0xCC,
-            "WRAM 面之前被写"
-        );
+        assert_eq!(dst.wram[wram_at(WRAM_ENS_BASE) - 1], 0xCC, "WRAM 面之前被写");
         assert_eq!(
             dst.wram[wram_at(WRAM_ENS_BASE) + usize::from(WRAM_SPAN)],
             0xDD,
@@ -655,10 +617,7 @@ mod tests {
         img.wram[wram_at(WRAM_ENS_BASE) + slot * usize::from(EN_SLOT_LEN) + 12] = 0x5A;
 
         let enemies = Enemies::from_nes(&img);
-        assert_eq!(
-            enemies.slots[slot].wram.spare1c, 0x5A,
-            "装载必须读到 +12 spare1C"
-        );
+        assert_eq!(enemies.slots[slot].wram.spare1c, 0x5A, "装载必须读到 +12 spare1C");
 
         let mut dst = zeroed();
         enemies.write_nes(&mut dst);
@@ -754,8 +713,7 @@ mod tests {
         let mut dst = zeroed();
         dst.ram[ram_at(0x0096)] = 0xAA;
         for a in [
-            0x00B7u16, 0x00BF, 0x00C7, 0x00CF, 0x00D0, 0x00D8, 0x00E0, 0x00E8, 0x00EE, 0x00F0,
-            0x00FB,
+            0x00B7u16, 0x00BF, 0x00C7, 0x00CF, 0x00D0, 0x00D8, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB,
         ] {
             dst.ram[ram_at(a)] = 0xBB;
         }
@@ -782,8 +740,7 @@ mod tests {
         }
         assert_eq!(dst.ram[ram_at(0x0096)], 0xAA, "写了两侧 $0096");
         for a in [
-            0x00B7u16, 0x00BF, 0x00C7, 0x00CF, 0x00D0, 0x00D8, 0x00E0, 0x00E8, 0x00EE, 0x00F0,
-            0x00FB,
+            0x00B7u16, 0x00BF, 0x00C7, 0x00CF, 0x00D0, 0x00D8, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB,
         ] {
             assert_eq!(dst.ram[ram_at(a)], 0xBB, "敌域写了非归属字节 $00{a:02X}");
         }
@@ -797,7 +754,6 @@ mod tests {
         assert_eq!(enemies.mellows[0].status, 0x20);
         assert_eq!(enemies.mellows[3].is_hit, 0x20 + 24 + 6);
     }
-
 
     /// World 199 B + 房间缓冲 2 KB 装载/投影最小闭环：from_nes 读入的字节经 write_nes
     /// 写回后逐字节相等，面外哨兵不被覆盖。
@@ -834,8 +790,16 @@ mod tests {
         dst.ram[ram_at(0x01D0)] = 0x9B;
         w.write_nes(&mut dst);
 
-        assert_eq!(dst.ram[ram_at(0x0317)..ram_at(0x0317) + 185], img.ram[ram_at(0x0317)..ram_at(0x0317) + 185], "write_nes 对象池尾部投影不一致");
-        assert_eq!(dst.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800], "write_nes 房间缓冲投影不一致");
+        assert_eq!(
+            dst.ram[ram_at(0x0317)..ram_at(0x0317) + 185],
+            img.ram[ram_at(0x0317)..ram_at(0x0317) + 185],
+            "write_nes 对象池尾部投影不一致"
+        );
+        assert_eq!(
+            dst.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800],
+            img.wram[wram_at(0x6000)..wram_at(0x6000) + 0x800],
+            "write_nes 房间缓冲投影不一致"
+        );
         assert_eq!(dst.ram[ram_at(0x0049)], 0x42, "write_nes scroll_dir 投影不一致");
         assert_eq!(dst.ram[ram_at(0x004F)], 0x10, "write_nes map_pos_y 投影不一致");
         assert_eq!(dst.ram[ram_at(0x0050)], 0x20, "write_nes map_pos_x 投影不一致");
@@ -843,11 +807,23 @@ mod tests {
         assert_eq!(dst.ram[ram_at(0x0052)], 0x40, "write_nes samus_scr_y 投影不一致");
         assert_eq!(dst.ram[ram_at(0x00FC)], 0x50, "write_nes camera_fc 投影不一致");
         assert_eq!(dst.ram[ram_at(0x00FD)], 0x60, "write_nes camera_fd 投影不一致");
-        assert_eq!(dst.ram[ram_at(0x0091)], 0x71, "write_nes door_palette_change_dir 投影不一致");
+        assert_eq!(
+            dst.ram[ram_at(0x0091)],
+            0x71,
+            "write_nes door_palette_change_dir 投影不一致"
+        );
         assert_eq!(dst.ram[ram_at(0x00FA)], 0x72, "write_nes mirror_ctrl 投影不一致");
         assert_eq!(dst.ram[ram_at(0x0033)], 0x01, "write_nes room_number 投影不一致");
-        assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0037)], dst.ram[ram_at(0x0038)]]), 0x1234, "write_nes work_ptr 投影不一致");
-        assert_eq!(u16::from_le_bytes([dst.ram[ram_at(0x0039)], dst.ram[ram_at(0x003A)]]), 0x5678, "write_nes room_ptr 投影不一致");
+        assert_eq!(
+            u16::from_le_bytes([dst.ram[ram_at(0x0037)], dst.ram[ram_at(0x0038)]]),
+            0x1234,
+            "write_nes work_ptr 投影不一致"
+        );
+        assert_eq!(
+            u16::from_le_bytes([dst.ram[ram_at(0x0039)], dst.ram[ram_at(0x003A)]]),
+            0x5678,
+            "write_nes room_ptr 投影不一致"
+        );
 
         assert_eq!(dst.ram[ram_at(0x00FB)], 0x9A, "write_nes 写入了零访问排除字节 $00FB");
         assert_eq!(dst.ram[ram_at(0x01D0)], 0x9B, "write_nes 写入了 6502 栈 $01D0");
@@ -861,8 +837,7 @@ mod tests {
     #[test]
     fn title_roundtrip_is_byte_exact_and_touches_only_owned_bytes() {
         const OWNED: [u16; 12] = [
-            0x00BC, 0x00BD, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C6, 0x00C7,
-            0x00C8, 0x00D8,
+            0x00BC, 0x00BD, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C6, 0x00C7, 0x00C8, 0x00D8,
         ];
         let mut src = NesImage::default();
         for (i, a) in OWNED.iter().enumerate() {
@@ -871,7 +846,10 @@ mod tests {
         let t = Title::from_nes(&src);
         let mut dst = NesImage::default();
         // 只写保留字节与排除字节的哨兵
-        for a in [0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7, 0x00D9, 0x00DF, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB] {
+        for a in [
+            0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7, 0x00D9, 0x00DF, 0x00E0,
+            0x00E8, 0x00EE, 0x00F0, 0x00FB,
+        ] {
             dst.ram[ram_at(a)] = 0xA5;
         }
         dst.ram[ram_at(0x01D0)] = 0x5A;
@@ -879,7 +857,10 @@ mod tests {
         for (i, a) in OWNED.iter().enumerate() {
             assert_eq!(dst.ram[ram_at(*a)], 0x40 + i as u8, "Title $00{a:02X} 往返不一致");
         }
-        for a in [0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7, 0x00D9, 0x00DF, 0x00E0, 0x00E8, 0x00EE, 0x00F0, 0x00FB] {
+        for a in [
+            0x00B7u16, 0x00CF, 0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7, 0x00D9, 0x00DF, 0x00E0,
+            0x00E8, 0x00EE, 0x00F0, 0x00FB,
+        ] {
             assert_eq!(dst.ram[ram_at(a)], 0xA5, "Title 写了非归属字节 $00{a:02X}");
         }
         assert_eq!(dst.ram[ram_at(0x01D0)], 0x5A, "Title 写了 6502 栈 $01D0");

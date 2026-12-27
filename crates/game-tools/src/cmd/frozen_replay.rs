@@ -45,9 +45,19 @@ pub fn run(args: Vec<String>) -> i32 {
         die(&format!("--start {start} 大于调度表 frames {}", p.frames));
     }
     if json {
-        println!("{}", serde_json::json!({"sched": path.display().to_string(), "name": p.name, "frames": p.frames, "joy_lines": p.joy_lines, "joy2_lines": p.joy2_lines, "last_joy": p.last_joy_frame, "last_joy2": p.last_joy2_frame, "start": start}));
+        println!(
+            "{}",
+            serde_json::json!({"sched": path.display().to_string(), "name": p.name, "frames": p.frames, "joy_lines": p.joy_lines, "joy2_lines": p.joy2_lines, "last_joy": p.last_joy_frame, "last_joy2": p.last_joy2_frame, "start": start})
+        );
     } else {
-        println!("调度表 {}：name={} frames={} joy={} 行 joy2={} 行（执行器未接入，本骨架只校验）", path.display(), p.name, p.frames, p.joy_lines, p.joy2_lines);
+        println!(
+            "调度表 {}：name={} frames={} joy={} 行 joy2={} 行（执行器未接入，本骨架只校验）",
+            path.display(),
+            p.name,
+            p.frames,
+            p.joy_lines,
+            p.joy2_lines
+        );
     }
     0
 }

@@ -198,7 +198,10 @@ mod tests {
     /// 面几何必须等于 asm 注释：3 槽 × 16 B、起点 `$05D0`、终点 `$05FF`。
     #[test]
     fn face_geometry_matches_asm_slots() {
-        assert_eq!(BASE, 0x05D0, "constants_ram.asm:992「3 slots of 16 bytes each ($05D0-$05FF)」");
+        assert_eq!(
+            BASE, 0x05D0,
+            "constants_ram.asm:992「3 slots of 16 bytes each ($05D0-$05FF)」"
+        );
         assert_eq!(SLOT_LEN, 16, "同上「16 bytes each」");
         assert_eq!(SLOTS, 3, "同上「3 slots」；对应 Samus 弹槽偏移 $D0/$E0/$F0");
         assert_eq!(FACE_LEN, 48);
@@ -242,7 +245,9 @@ mod tests {
             instr_id: 0x11,
             instr_timer: 0x22,
             dir: 0x01,
-            spare_todo: [0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB, 0xBC],
+            spare_todo: [
+                0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB, 0xBC,
+            ],
         };
         let mut bytes = [0u8; 16];
         slot.encode(&mut bytes);

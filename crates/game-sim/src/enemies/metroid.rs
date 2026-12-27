@@ -19,20 +19,12 @@ const METROID_ANIM_BEAT: u8 = 15;
 
 fn clamp_axis(speed: i8, sub: u8, max: u8) -> (i8, u8) {
     let magnitude_low = if speed < 0 {
-        0u8.wrapping_sub(speed as u8)
-            .wrapping_sub(u8::from(sub != 0))
+        0u8.wrapping_sub(speed as u8).wrapping_sub(u8::from(sub != 0))
     } else {
         speed as u8
     };
     if magnitude_low >= max {
-        (
-            if speed < 0 {
-                max.wrapping_neg() as i8
-            } else {
-                max as i8
-            },
-            0,
-        )
+        (if speed < 0 { max.wrapping_neg() as i8 } else { max as i8 }, 0)
     } else {
         (speed, sub)
     }
@@ -189,11 +181,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        area: u8,
-        layout: &'a RoomLayout,
-        rng: &'a mut RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(area: u8, layout: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area,
             room: 0,

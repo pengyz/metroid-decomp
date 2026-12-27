@@ -164,8 +164,8 @@ pub const PAGE_CROSS_METATILE: u32 = 6;
 /// 旧位清除（`ldy #$00 / and (ptr),y / sta (ptr),y`）+
 /// 新位平移环（`@loop: dex / bmi / asl / asl / bcc`）+ 置位（`ora (ptr),y / sta (ptr),y / rts`）。
 pub const fn model_update_attrib_full_body() -> u32 {
-    const ADDR: u32 = ZP + ZP + ZP + IMP + (IMP + INCDEC_ZP) * 2 + ZP + IMM + ZP + ZP
-        + IMP + IMP + IMM + ZP + IMM + ZP + IMM + ZP; // 55
+    const ADDR: u32 =
+        ZP + ZP + ZP + IMP + (IMP + INCDEC_ZP) * 2 + ZP + IMM + ZP + ZP + IMP + IMP + IMM + ZP + IMM + ZP + IMM + ZP; // 55
     const BITPAIR: u32 = IMM + ZP + BR + ZP + IMM + BR; // 14（x 初值 0 径）
     const TABLE: u32 = ZP + IMM + ZP + ZP + LDA_ABSX; // 15
     const CLEAR: u32 = IMM + INDY + INDY_ST; // 13
@@ -177,8 +177,8 @@ pub const fn model_update_attrib_full_body() -> u32 {
 /// `DrawMetatile` 全径 = 早退径 − 早退 UpdateAttrib + 全径 UpdateAttrib。
 pub const fn model_draw_metatile_full() -> u32 {
     const UA_FAST: u32 = JSR + (ZP + ZP + BR_TAKEN) + RTS; // 21（前缀 + beq 命中 + rts）
-    // 全径的前缀仍在（`lda ObjectPalette / cmp RoomPalette` 只换 beq 走向：命中→rts，
-    // 不命中→继续算属性字节）。r9 复核 A 面在本批前发现这里漏了前缀 8c。
+                                                           // 全径的前缀仍在（`lda ObjectPalette / cmp RoomPalette` 只换 beq 走向：命中→rts，
+                                                           // 不命中→继续算属性字节）。r9 复核 A 面在本批前发现这里漏了前缀 8c。
     const UA_FULL: u32 = JSR + (ZP + ZP + BR) + model_update_attrib_full_body() + RTS; // 148
     model_draw_metatile_fast() - UA_FAST + UA_FULL
 }
@@ -196,8 +196,8 @@ pub const fn model_draw_object_shell() -> u32 {
     const ADIV16: u32 = IMP * 4 + RTS; // 14
     const PROLOGUE: u32 = ZP * 6 + JSR + ADIV16 + IMP + BR; // 42
     const XPOS: u32 = ZP + IMM + IMP + ZP + ZP + BR; // 15
-    const LEA8D: u32 = IMP + INDY + IMP + IMP + INDY + ZP + IMP + IMP + IMP + INDY + ZP
-        + IMP + INDY + ZP + JSR + IMM + JSR; // 57（callee body 计入各自例程）
+    const LEA8D: u32 =
+        IMP + INDY + IMP + IMP + INDY + ZP + IMP + IMP + IMP + INDY + ZP + IMP + INDY + ZP + JSR + IMM + JSR; // 57（callee body 计入各自例程）
     PROLOGUE + XPOS + LEA8D
 }
 
@@ -249,15 +249,49 @@ pub const fn model_load_enemy() -> u32 {
     const GET_NAME_TABLE: u32 = ZP + ZP + IMM + RTS; // 14
     const LOAD_TABLE_977B: u32 = LDA_ABSX + LDA_ABSY + ASL_A + RTS; // 16
     const FACING: u32 = JSR + LOAD_TABLE_977B + RMW_ABSX + LDA_ABSY + STA_ABSX + RTS; // 44
-    const FORCE_SPEED: u32 = LDA_ABSX + LDA_ABSY + STA_ABSX + LDA_ABSY + LDA_ABSX
-        + BR_TAKEN + STA_ABSX + RTS; // 35
-    const LEB4D: u32 = IMP + IMM + IMM + STA_ABSX + IMP + JSR + IMM + STA_ABSX + IMM
-        + STA_ABSX + IMM + STA_ABSX + JSR + STA_ABSX + LDA_ABSX + RMW_ABSX
-        + JSR + JMP_ABS + AMUL16 + GET_NAME_TABLE + FACING + FORCE_SPEED; // 178
+    const FORCE_SPEED: u32 = LDA_ABSX + LDA_ABSY + STA_ABSX + LDA_ABSY + LDA_ABSX + BR_TAKEN + STA_ABSX + RTS; // 35
+    const LEB4D: u32 = IMP
+        + IMM
+        + IMM
+        + STA_ABSX
+        + IMP
+        + JSR
+        + IMM
+        + STA_ABSX
+        + IMM
+        + STA_ABSX
+        + IMM
+        + STA_ABSX
+        + JSR
+        + STA_ABSX
+        + LDA_ABSX
+        + RMW_ABSX
+        + JSR
+        + JMP_ABS
+        + AMUL16
+        + GET_NAME_TABLE
+        + FACING
+        + FORCE_SPEED; // 178
     const IS_SLOT: u32 = LDA_ABSX + BR_TAKEN + RTS; // 13
     const GET_TYPE: u32 = PHA + IMM + STA_ABSX + ASL_A + BR_TAKEN + PLA + IMM + STA_ABSX + RTS; // 32
-    const GET_ENEMY_DATA: u32 = INDY + IMM + IMP + JSR + BR + IMP + INDY + JSR
-        + IMM + INDY + JSR + PHA + PLA + IMM + RTS + IS_SLOT + GET_TYPE + LEB4D; // 281
+    const GET_ENEMY_DATA: u32 = INDY
+        + IMM
+        + IMP
+        + JSR
+        + BR
+        + IMP
+        + INDY
+        + JSR
+        + IMM
+        + INDY
+        + JSR
+        + PHA
+        + PLA
+        + IMM
+        + RTS
+        + IS_SLOT
+        + GET_TYPE
+        + LEB4D; // 281
     JSR + GET_ENEMY_DATA + JMP_ABS // 290（`jmp EnemyLoop` 的 3c 计入本项）
 }
 
@@ -297,7 +331,8 @@ pub mod residual {
     pub const MT_FULL: i32 = super::legacy::MT_FULL as i32 - super::model_draw_metatile_full() as i32; // 8
     pub const OBJ_SHELL: i32 = super::legacy::OBJ_SHELL as i32 - super::model_draw_object_shell() as i32; // 66
     pub const Y_UNIT: i32 = super::legacy::Y_UNIT as i32 - super::model_draw_object_y_unit() as i32; // 3
-    pub const ENEMY: i32 = super::legacy::ENEMY as i32 - super::model_load_enemy() as i32; // 10
+    pub const ENEMY: i32 = super::legacy::ENEMY as i32 - super::model_load_enemy() as i32;
+    // 10
 }
 
 /// 未解释残差登记：**每一笔非 0 残差都要有一条待查理由**（`residuals_are_registered` 强校验）。
@@ -366,7 +401,11 @@ mod tests {
         assert_eq!(model_attrib_fill(), 703, "属性表 64 字节填充");
         assert_eq!(model_init_tables_shell(), 56, "InitTables 壳");
         assert_eq!(model_init_tables(), 9262, "InitTables 合计（== 旧 LOAD_INIT_CYCLES）");
-        assert_eq!(model_draw_metatile_fast(), 214, "DrawMetatile 早退径（含页交叉期望补偿）");
+        assert_eq!(
+            model_draw_metatile_fast(),
+            214,
+            "DrawMetatile 早退径（含页交叉期望补偿）"
+        );
         assert_eq!(model_update_attrib_full_body(), 128, "UpdateAttrib 全径 body");
         assert_eq!(model_draw_metatile_full(), 341, "DrawMetatile 全径（含前缀 8c）");
         assert_eq!(model_draw_object_shell(), 114, "DrawObject 壳");

@@ -47,9 +47,8 @@ const LEGACY_OBSERVED_FIELDS: [&str; 9] = [
 
 // 契约 manifest/schema/JSON/规范 header 的唯一实现已迁到 `game-contract`。
 pub use game_contract::manifest::{
-    file_sha256, header_line, is_hex64, json_string, load_scenario, local_frame, parse_json,
-    JsonValue, Provision, ScenarioSpec, DEFAULT_SCENARIOS_PATH, EVENT_ORDER, OBSERVED_FIELDS,
-    PROFILE, SCHEMA_VERSION,
+    file_sha256, header_line, is_hex64, json_string, load_scenario, local_frame, parse_json, JsonValue, Provision,
+    ScenarioSpec, DEFAULT_SCENARIOS_PATH, EVENT_ORDER, OBSERVED_FIELDS, PROFILE, SCHEMA_VERSION,
 };
 // ---- 观测快照与事件检测 ----
 
@@ -132,11 +131,7 @@ fn snapshot(mem: &mut Manager) -> Snapshot {
 }
 
 fn event_json(event_type: &str, data_json: &str) -> String {
-    format!(
-        "{{\"data\":{},\"type\":{}}}",
-        data_json,
-        json_string(event_type)
-    )
+    format!("{{\"data\":{},\"type\":{}}}", data_json, json_string(event_type))
 }
 
 fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -> Vec<String> {
@@ -150,19 +145,13 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
             "ending_reached" => {
                 let holds = |s: &Snapshot| s.title_routine == TITLE_ROUTINE_ENDING && s.at_ending;
                 if holds(cur) && !prev.is_some_and(holds) {
-                    out.push(event_json(
-                        eid,
-                        &format!("{{\"ending_kind\":{}}}", cur.ending_kind),
-                    ));
+                    out.push(event_json(eid, &format!("{{\"ending_kind\":{}}}", cur.ending_kind)));
                 }
             }
             "game_mode_changed" => {
                 if let Some(p) = prev {
                     if p.mode != cur.mode {
-                        out.push(event_json(
-                            eid,
-                            &format!("{{\"mode\":{}}}", json_string(cur.mode)),
-                        ));
+                        out.push(event_json(eid, &format!("{{\"mode\":{}}}", json_string(cur.mode))));
                     }
                 }
             }
@@ -187,12 +176,8 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     let before = p.status;
                     let after = cur.status;
-                    let in_jump = |s: u8| {
-                        matches!(
-                            SamusStatus::from_u8(s),
-                            Some(SamusStatus::Jump | SamusStatus::JumpUp)
-                        )
-                    };
+                    let in_jump =
+                        |s: u8| matches!(SamusStatus::from_u8(s), Some(SamusStatus::Jump | SamusStatus::JumpUp));
                     if !in_jump(before) && in_jump(after) {
                         out.push(event_json(eid, &format!("{{\"player_status\":{after}}}")));
                     }
@@ -209,12 +194,8 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                 if let Some(p) = prev {
                     let before = p.status;
                     let after = cur.status;
-                    let is_dead = |s: u8| {
-                        matches!(
-                            SamusStatus::from_u8(s),
-                            Some(SamusStatus::Dead | SamusStatus::Dead2)
-                        )
-                    };
+                    let is_dead =
+                        |s: u8| matches!(SamusStatus::from_u8(s), Some(SamusStatus::Dead | SamusStatus::Dead2));
                     if !is_dead(before) && is_dead(after) {
                         out.push(event_json(eid, "{}"));
                     }
@@ -227,10 +208,7 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
                         if EnemyStatus::from_byte(p.enemy_status[slot]) != explode
                             && EnemyStatus::from_byte(cur.enemy_status[slot]) == explode
                         {
-                            out.push(event_json(
-                                eid,
-                                &format!("{{\"enemy_type\":{}}}", cur.enemy_type[slot]),
-                            ));
+                            out.push(event_json(eid, &format!("{{\"enemy_type\":{}}}", cur.enemy_type[slot])));
                         }
                     }
                 }
@@ -238,10 +216,7 @@ fn detect_events(spec: &ScenarioSpec, prev: Option<&Snapshot>, cur: &Snapshot) -
             "item_collected" => {
                 if let Some(p) = prev {
                     if cur.item_raw > p.item_raw {
-                        out.push(event_json(
-                            eid,
-                            &format!("{{\"total\":{}}}", cur.item_total),
-                        ));
+                        out.push(event_json(eid, &format!("{{\"total\":{}}}", cur.item_total)));
                     }
                 }
             }
@@ -350,11 +325,7 @@ impl ContractObserver {
         }
         let file = File::create(out_path)?;
         let mut out = BufWriter::new(file);
-        let build = if build.is_empty() {
-            "unknown".to_string()
-        } else {
-            build
-        };
+        let build = if build.is_empty() { "unknown".to_string() } else { build };
         let header = header_line(&scenario, &mapping_version, &build, &input_sha256);
         out.write_all(header.as_bytes())?;
         out.write_all(b"\n")?;
@@ -423,11 +394,7 @@ mod tests {
             frames: 4,
             pre_roll_frames: 0,
             build: "b".into(),
-            observe_fields: vec![
-                "flow.mode".into(),
-                "world.area".into(),
-                "player.health".into(),
-            ],
+            observe_fields: vec!["flow.mode".into(), "world.area".into(), "player.health".into()],
             observe_events: EVENT_ORDER.iter().map(|s| s.to_string()).collect(),
             checkpoints: vec![2, 4],
             shot_range: None,
@@ -510,17 +477,12 @@ mod tests {
     #[test]
     fn observer_writes_header_and_local_frames() {
         let spec = spec_movie();
-        let out = std::env::temp_dir().join(format!(
-            "contract_observer_test_{}.jsonl",
-            std::process::id()
-        ));
+        let out = std::env::temp_dir().join(format!("contract_observer_test_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let mut mem = Manager::default();
         let mv = "0".repeat(64);
         let sha = "1".repeat(64);
-        let mut obs =
-            ContractObserver::create(spec.clone(), mv.clone(), "bld".into(), sha.clone(), &out)
-                .unwrap();
+        let mut obs = ContractObserver::create(spec.clone(), mv.clone(), "bld".into(), sha.clone(), &out).unwrap();
         obs.observe(&mut mem, 1).unwrap(); // 前缀：跳过
         obs.observe(&mut mem, 2).unwrap();
         obs.observe(&mut mem, 3).unwrap();
@@ -543,10 +505,7 @@ mod tests {
     #[test]
     fn load_scenario_parses_manifest_and_rejects_unknown_field() {
         let dir = std::env::temp_dir();
-        let path: PathBuf = dir.join(format!(
-            "contract_scenarios_test_{}.json",
-            std::process::id()
-        ));
+        let path: PathBuf = dir.join(format!("contract_scenarios_test_{}.json", std::process::id()));
         let body = r#"{"scenarios":[
             {"id":"ok","input":{"kind":"movie_slice","file":"f","start_frame":2,"end_frame":4},
              "observe_fields":["flow.mode"],"observe_events":["room_entered"],"checkpoints":[2,4]},
@@ -570,10 +529,7 @@ mod tests {
 
     #[test]
     fn load_scenario_parses_and_validates_provisions() {
-        let path: PathBuf = std::env::temp_dir().join(format!(
-            "contract_scenarios_prov_{}.json",
-            std::process::id()
-        ));
+        let path: PathBuf = std::env::temp_dir().join(format!("contract_scenarios_prov_{}.json", std::process::id()));
         let body = r#"{"scenarios":[
             {"id":"ok","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":10},
              "observe_fields":["player.gear","player.projectile_0","player.action"],
@@ -665,10 +621,7 @@ mod tests {
 
     #[test]
     fn load_scenario_rejects_overlapping_placement_groups() {
-        let path: PathBuf = std::env::temp_dir().join(format!(
-            "contract_scenarios_place_{}.json",
-            std::process::id()
-        ));
+        let path: PathBuf = std::env::temp_dir().join(format!("contract_scenarios_place_{}.json", std::process::id()));
         let body = r#"{"scenarios":[
             {"id":"spaced","input":{"kind":"scenario_case","file":"f","start_frame":1,"end_frame":200},
              "observe_fields":["world.room"],"observe_events":[],
@@ -698,10 +651,7 @@ mod tests {
 
     #[test]
     fn legacy_observer_rejects_s2_fields_events_and_provisions() {
-        let out = std::env::temp_dir().join(format!(
-            "contract_legacy_reject_{}.jsonl",
-            std::process::id()
-        ));
+        let out = std::env::temp_dir().join(format!("contract_legacy_reject_{}.jsonl", std::process::id()));
         // 字段用例：必须清空新事件，否则会先被事件校验拦截。
         let mut spec = spec_case();
         spec.observe_fields = vec!["player.gear".into()];
@@ -830,17 +780,12 @@ mod tests {
         );
         let mut cur = base_snapshot();
         cur.status = SamusStatus::Dead.to_byte();
-        assert!(
-            event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into())
-        );
+        assert!(event_types(&detect_events(&spec, Some(&prev), &cur)).contains(&"player_died".into()));
     }
 
     #[test]
     fn observed_fields_match_observation_map_and_modern_supported() {
-        let map = parse_json(include_str!(
-            "../../../data/contract/observation_map.json"
-        ))
-        .unwrap();
+        let map = parse_json(include_str!("../../../data/contract/observation_map.json")).unwrap();
         let fields = map.get("fields").and_then(|v| v.as_array()).unwrap();
         assert_eq!(fields.len(), OBSERVED_FIELDS.len());
         for field in fields {

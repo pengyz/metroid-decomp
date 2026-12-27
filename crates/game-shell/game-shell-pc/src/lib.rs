@@ -9,9 +9,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use game_platform::{
-    AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_W,
-};
+use game_platform::{AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_W};
 
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。
 type SharedWindow = Rc<RefCell<minifb::Window>>;
@@ -138,8 +136,7 @@ impl PcAudio {
             "aplay",
             &[
                 // 【#249】显式 80ms buffer/20ms period（默认 aplay 缓冲≈0.59s）。
-                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000", "-F20000",
-                "-",
+                "-q", "-t", "raw", "-f", "S16_LE", "-r", "44100", "-c", "1", "-B80000", "-F20000", "-",
             ],
         )
     }
@@ -440,5 +437,4 @@ mod audio_tests {
         assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 0);
         let _ = std::fs::remove_file(&path);
     }
-
 }

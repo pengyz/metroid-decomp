@@ -230,12 +230,48 @@ pub struct Manager {
 
 impl Default for Manager {
     fn default() -> Self {
-        Self { storage: crate::memmap::storage::NesStorage::default(), samus: Default::default(), samus_projectiles: Default::default(), room_sprites: Default::default(), health_change: Default::default(), sound_init: Default::default(), object_globals: Default::default(), scroll_blocks: Default::default(), oam: Default::default(), enemies: Default::default(), regs: Registers::default(), intr_enabled: false,
-               title_cursor: 0, title_cursor_phase: 0, title_spin: 0, check_password_pending: false, deferred_screen_on: false, title_no_return: false,
-               iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
-               apu_log: Vec::new(), work_cycles: 0, lag_phase: Default::default(), frame_streamed: false, in_update_world: false, draw_interrupted: false, in_samus_update: false, load_started_this_frame: false, sprite_resume_pending: false, room_load_phase: 0, room_load_room: 0xFF, room_load_tail: 0, room_draw_cursor: None, room_draw_mode: crate::world::room_draw::RoomDrawMode::Off, check_name_table_resume: false,
-               joy1: 0, joy2: 0,
-               render: RenderState::default() }
+        Self {
+            storage: crate::memmap::storage::NesStorage::default(),
+            samus: Default::default(),
+            samus_projectiles: Default::default(),
+            room_sprites: Default::default(),
+            health_change: Default::default(),
+            sound_init: Default::default(),
+            object_globals: Default::default(),
+            scroll_blocks: Default::default(),
+            oam: Default::default(),
+            enemies: Default::default(),
+            regs: Registers::default(),
+            intr_enabled: false,
+            title_cursor: 0,
+            title_cursor_phase: 0,
+            title_spin: 0,
+            check_password_pending: false,
+            deferred_screen_on: false,
+            title_no_return: false,
+            iter_gates: Vec::new(),
+            iter_span_left: 0,
+            iter_span_fc: false,
+            fc_inced_this_tick: false,
+            apu_log: Vec::new(),
+            work_cycles: 0,
+            lag_phase: Default::default(),
+            frame_streamed: false,
+            in_update_world: false,
+            draw_interrupted: false,
+            in_samus_update: false,
+            load_started_this_frame: false,
+            sprite_resume_pending: false,
+            room_load_phase: 0,
+            room_load_room: 0xFF,
+            room_load_tail: 0,
+            room_draw_cursor: None,
+            room_draw_mode: crate::world::room_draw::RoomDrawMode::Off,
+            check_name_table_resume: false,
+            joy1: 0,
+            joy2: 0,
+            render: RenderState::default(),
+        }
     }
 }
 
@@ -278,13 +314,21 @@ impl Default for RenderState {
     fn default() -> Self {
         // emu CIRAM 未写区实测=$FF（case-password-justin ppu.hex 未写页全 FF）；
         // 旧形初值 0 使未写名表渲染成 tile0（属性区也归调色板组 0）——A 级对拍定谳。
-        Self { chr: vec![0; 0x2000], nametable: vec![0xFF; 0x800], addr_reg: 0, latch_hi: true,
-               scroll_x: 0, scroll_y: 0,
-               // 渲染开（BG|OBJ|左 8 掩码=$1E 面）；测试面默认，真实路径由 $2001 写同步。
-               ppumask: 0x1E,
-               palette: [0x0F; 32], ppuctrl: 0,
-               // 默认竖镜排布（横滚房 `$2000/$2400` 对）——与既有 47 房 Brinstar 行为一致。
-               mirror: false, staged_mask: 0, staged_ctrl: 0 }
+        Self {
+            chr: vec![0; 0x2000],
+            nametable: vec![0xFF; 0x800],
+            addr_reg: 0,
+            latch_hi: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            // 渲染开（BG|OBJ|左 8 掩码=$1E 面）；测试面默认，真实路径由 $2001 写同步。
+            ppumask: 0x1E,
+            palette: [0x0F; 32],
+            ppuctrl: 0,
+            // 默认竖镜排布（横滚房 `$2000/$2400` 对）——与既有 47 房 Brinstar 行为一致。
+            mirror: false,
+            staged_mask: 0,
+            staged_ctrl: 0,
+        }
     }
 }
-

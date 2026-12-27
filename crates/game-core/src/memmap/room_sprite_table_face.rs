@@ -144,8 +144,7 @@ impl Mem0700Slot {
     pub fn encode(&self, bytes: &mut [u8]) {
         debug_assert!(bytes.len() >= MEM0700_SLOT_LEN as usize, "Mem0700 槽编码需要 6 B");
         bytes[usize::from(S0700_STATUS)] = self.status;
-        bytes[usize::from(S0700_SPARE01)..usize::from(S0700_SPARE01) + 3]
-            .copy_from_slice(&self.spare01);
+        bytes[usize::from(S0700_SPARE01)..usize::from(S0700_SPARE01) + 3].copy_from_slice(&self.spare01);
         bytes[usize::from(S0700_DATA04)] = self.data04;
         bytes[usize::from(S0700_SPARE05)] = self.spare05;
     }
@@ -203,8 +202,7 @@ impl PipeBugHoleSlot {
         bytes[usize::from(PBH_Y)] = self.y;
         bytes[usize::from(PBH_X)] = self.x;
         bytes[usize::from(PBH_HI)] = self.hi;
-        bytes[usize::from(PBH_UNUSED)..usize::from(PBH_UNUSED) + 3]
-            .copy_from_slice(&self.unused);
+        bytes[usize::from(PBH_UNUSED)..usize::from(PBH_UNUSED) + 3].copy_from_slice(&self.unused);
     }
 }
 
@@ -258,8 +256,7 @@ impl PowerUpSlot {
         bytes[usize::from(PU_Y)] = self.y;
         bytes[usize::from(PU_X)] = self.x;
         bytes[usize::from(PU_HI)] = self.hi;
-        bytes[usize::from(PU_UNUSED)..usize::from(PU_UNUSED) + 3]
-            .copy_from_slice(&self.unused);
+        bytes[usize::from(PU_UNUSED)..usize::from(PU_UNUSED) + 3].copy_from_slice(&self.unused);
         bytes[usize::from(PU_DATA07)] = self.data07;
     }
 }
@@ -298,10 +295,7 @@ impl ZebetiteSlot {
             qty_hits: bytes[usize::from(ZB_QTY_HITS)],
             healing_delay: bytes[usize::from(ZB_HEALING_DELAY)],
             is_hit: bytes[usize::from(ZB_IS_HIT)],
-            unused: [
-                bytes[usize::from(ZB_UNUSED)],
-                bytes[usize::from(ZB_UNUSED) + 1],
-            ],
+            unused: [bytes[usize::from(ZB_UNUSED)], bytes[usize::from(ZB_UNUSED) + 1]],
         }
     }
 
@@ -315,8 +309,7 @@ impl ZebetiteSlot {
         bytes[usize::from(ZB_QTY_HITS)] = self.qty_hits;
         bytes[usize::from(ZB_HEALING_DELAY)] = self.healing_delay;
         bytes[usize::from(ZB_IS_HIT)] = self.is_hit;
-        bytes[usize::from(ZB_UNUSED)..usize::from(ZB_UNUSED) + 2]
-            .copy_from_slice(&self.unused);
+        bytes[usize::from(ZB_UNUSED)..usize::from(ZB_UNUSED) + 2].copy_from_slice(&self.unused);
     }
 }
 
@@ -345,15 +338,13 @@ impl RoomSpriteTablesFace {
 
         let mut pipe_bug_holes = [PipeBugHoleSlot::default(); PIPE_BUG_HOLE_SLOTS];
         for (i, slot) in pipe_bug_holes.iter_mut().enumerate() {
-            let base = at + usize::from(PIPE_BUG_HOLES_BASE - BASE)
-                + i * usize::from(PIPE_BUG_HOLE_SLOT_LEN);
+            let base = at + usize::from(PIPE_BUG_HOLES_BASE - BASE) + i * usize::from(PIPE_BUG_HOLE_SLOT_LEN);
             *slot = PipeBugHoleSlot::decode(&ram[base..base + usize::from(PIPE_BUG_HOLE_SLOT_LEN)]);
         }
 
         let mut power_ups = [PowerUpSlot::default(); POWER_UP_SLOTS];
         for (i, slot) in power_ups.iter_mut().enumerate() {
-            let base =
-                at + usize::from(POWER_UPS_BASE - BASE) + i * usize::from(POWER_UP_SLOT_LEN);
+            let base = at + usize::from(POWER_UPS_BASE - BASE) + i * usize::from(POWER_UP_SLOT_LEN);
             *slot = PowerUpSlot::decode(&ram[base..base + usize::from(POWER_UP_SLOT_LEN)]);
         }
 
@@ -382,13 +373,11 @@ impl RoomSpriteTablesFace {
         let spare_at = at + usize::from(SPARE_0724_BASE - BASE);
         ram[spare_at..spare_at + SPARE_0724_LEN as usize].copy_from_slice(&self.spare0724);
         for (i, slot) in self.pipe_bug_holes.iter().enumerate() {
-            let base = at + usize::from(PIPE_BUG_HOLES_BASE - BASE)
-                + i * usize::from(PIPE_BUG_HOLE_SLOT_LEN);
+            let base = at + usize::from(PIPE_BUG_HOLES_BASE - BASE) + i * usize::from(PIPE_BUG_HOLE_SLOT_LEN);
             slot.encode(&mut ram[base..base + usize::from(PIPE_BUG_HOLE_SLOT_LEN)]);
         }
         for (i, slot) in self.power_ups.iter().enumerate() {
-            let base =
-                at + usize::from(POWER_UPS_BASE - BASE) + i * usize::from(POWER_UP_SLOT_LEN);
+            let base = at + usize::from(POWER_UPS_BASE - BASE) + i * usize::from(POWER_UP_SLOT_LEN);
             slot.encode(&mut ram[base..base + usize::from(POWER_UP_SLOT_LEN)]);
         }
         for (i, slot) in self.zebetites.iter().enumerate() {
@@ -534,24 +523,15 @@ impl NesMapped for RoomSpriteTablesFace {
             SpanKey::Owner,
         ),
         (
-            NesSpan::value(
-                PIPE_BUG_HOLES_BASE + 1 * PIPE_BUG_HOLE_SLOT_LEN,
-                PIPE_BUG_HOLE_SLOT_LEN,
-            ),
+            NesSpan::value(PIPE_BUG_HOLES_BASE + 1 * PIPE_BUG_HOLE_SLOT_LEN, PIPE_BUG_HOLE_SLOT_LEN),
             SpanKey::Owner,
         ),
         (
-            NesSpan::value(
-                PIPE_BUG_HOLES_BASE + 2 * PIPE_BUG_HOLE_SLOT_LEN,
-                PIPE_BUG_HOLE_SLOT_LEN,
-            ),
+            NesSpan::value(PIPE_BUG_HOLES_BASE + 2 * PIPE_BUG_HOLE_SLOT_LEN, PIPE_BUG_HOLE_SLOT_LEN),
             SpanKey::Owner,
         ),
         (
-            NesSpan::value(
-                PIPE_BUG_HOLES_BASE + 3 * PIPE_BUG_HOLE_SLOT_LEN,
-                PIPE_BUG_HOLE_SLOT_LEN,
-            ),
+            NesSpan::value(PIPE_BUG_HOLES_BASE + 3 * PIPE_BUG_HOLE_SLOT_LEN, PIPE_BUG_HOLE_SLOT_LEN),
             SpanKey::Owner,
         ),
         (NesSpan::value(POWER_UPS_BASE, POWER_UP_SLOT_LEN), SpanKey::Owner),
@@ -605,10 +585,7 @@ mod tests {
         );
         assert_eq!(POWER_UPS_BASE, 0x0748, "`PowerUps` 起点");
         assert_eq!(POWER_UP_SLOTS, 2, "`instanceof PowerUp 2`");
-        assert_eq!(
-            POWER_UPS_BASE + POWER_UP_SLOTS as u16 * POWER_UP_SLOT_LEN,
-            0x0758
-        );
+        assert_eq!(POWER_UPS_BASE + POWER_UP_SLOTS as u16 * POWER_UP_SLOT_LEN, 0x0758);
         assert_eq!(ZEBETITES_BASE, 0x0758, "`Zebetites` 起点");
         assert_eq!(ZEBETITE_SLOTS, 5, "`instanceof Zebetite 5`");
         assert_eq!(
@@ -778,10 +755,7 @@ mod tests {
         }
         assert_eq!(RoomSpriteTablesFace::power_up_addr(1) + 3, 0x0748 + 8 + 3);
         assert_eq!(RoomSpriteTablesFace::mem0700_addr(5) + 4, 0x0700 + 30 + 4);
-        assert_eq!(
-            RoomSpriteTablesFace::pipe_bug_hole_addr(3),
-            0x0728 + 3 * 8
-        );
+        assert_eq!(RoomSpriteTablesFace::pipe_bug_hole_addr(3), 0x0728 + 3 * 8);
     }
 
     /// PowerUps 段（`$0748-$0757`）接进 `Manager` 真源链后的**正例**：写→读→快照→MSS 回灌。

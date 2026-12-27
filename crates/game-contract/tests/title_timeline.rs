@@ -124,7 +124,11 @@ fn title_start_standard_route_enters_game_after_confirm() {
     assert!(!menu_frames.iter().any(|(f, _, _)| *f >= 352), "f352 起应为进入黑屏");
     // 进入窗：f352..f360 黑屏（9 帧）；f362 完整房间（Intro 背景）；f363 起开场。
     assert!(entering_ticks >= 9, "进入窗至少 9 个黑屏 tick");
-    assert_eq!(entering_room_frames.first(), Some(&361), "f361 进入窗末拍（半写房间近似）");
+    assert_eq!(
+        entering_room_frames.first(),
+        Some(&361),
+        "f361 进入窗末拍（半写房间近似）"
+    );
     assert_eq!(intro_first_samus, Some(502), "标准路线首 Samus 可见帧 f502");
     assert_eq!(game_first_tick, Some(803), "首 HUD/gameplay 帧 f803");
     assert!(seen_intro);
@@ -133,7 +137,10 @@ fn title_start_standard_route_enters_game_after_confirm() {
 
 fn describe(view: &ScreenView, face: u32) -> String {
     match view {
-        ScreenView::Title(title) => format!("face{face}: Title visible={} fade={} star={:?}", title.visible, title.fade_step, title.star_override),
+        ScreenView::Title(title) => format!(
+            "face{face}: Title visible={} fade={} star={:?}",
+            title.visible, title.fade_step, title.star_override
+        ),
         ScreenView::Menu(menu) => format!("face{face}: Menu cursor={}", menu.show_cursor),
         ScreenView::Intro(intro) => format!(
             "face{face}: Intro stage={} samus={}",
@@ -157,7 +164,11 @@ fn intro_tas_route_timeline_matches_fceux() {
     let anchors: [u32; 15] = [19, 20, 28, 29, 30, 31, 167, 168, 268, 358, 428, 467, 468, 469, 470];
     let mut seen = Vec::new();
     for frame in 1..=470u32 {
-        let input = if frame == 9 || frame == 18 { press(true) } else { press(false) };
+        let input = if frame == 9 || frame == 18 {
+            press(true)
+        } else {
+            press(false)
+        };
         let _ = sim.tick(&input);
         let face = sim.tick_count() + 1;
         if anchors.contains(&face) {

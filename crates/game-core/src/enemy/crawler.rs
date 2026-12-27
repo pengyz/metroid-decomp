@@ -90,7 +90,7 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
     // Y=(orientation*2+direction)*2→CrawlerMovementRoutinesTable→四例行。
     let d5 = mem.enemy(slot_of(x)).data05();
     let orientation = mem.enemy(slot_of(x)).data0a() & 0x03; // data0A=+10
-    // 【goal-轮7 转向路径直证】orientation 变化+原因。
+                                                             // 【goal-轮7 转向路径直证】orientation 变化+原因。
     let direction = d5 & 1;
     // 【岩浆折返径】（crawler.asm:26-64——**asm BUG 注保真**（D4：竖房误触发不修））：
     // orientation==1（下墙径）∧ y==$E4（BANK1/4 阈——BANK2/5=$EB）⇒FlipDirection+
@@ -105,7 +105,7 @@ pub(crate) fn crawler_ai(mem: &mut crate::frame::Manager, x: u8) {
         let d = mem.enemy(slot_of(x)).data05();
         mem.enemy(slot_of(x)).set_data05(d ^ 0x01); // CrawlerFlipDirection
         mem.enemy(slot_of(x)).set_data0a(0x03); // orientation←3（上墙）
-        // @afterLavaTurnAround（跳过 @move 移动+内角检）
+                                                // @afterLavaTurnAround（跳过 @move 移动+内角检）
         crawler_outside_corner_check(mem, x);
         update_enemy_anim(mem, x, 3);
         update_enemy_common_no_move_no_anim(mem, x);
@@ -190,11 +190,11 @@ pub(crate) fn crawler_reorient_sprite(mem: &mut crate::frame::Manager, x: u8) {
     mem.enemy(slot_of(x)).set_reset_anim_index(v); // resetAnimIndex
     mem.enemy(slot_of(x)).set_anim_index(v); // animIndex
     mem.enemy(slot_of(x)).set_anim_delay(0); // animDelay←0
-    // 【B4/#55】此处**不写 data05**：asm `CrawlerReorientSprite ; 01:9A8F` 只
-    // `lda data05/lsr`（读 bit0 进进位）后写 EnsExtra(+5/+6/+4)，全程无 data05 写。
-    // 旧形额外 `d5c & 0xF9` 清 bit2/bit1 是误加：原注释引的「f1838 0x1A→0x58」与
-    // `& 0xF9` 不相容（0x1A&0xF9=0x18，且 0x58 需 bit6 置），属读数混了别的写面；
-    // 实测 TAS f2084 槽1 因此差 0x04（emu 0x1E / rust 0x1A）。
+                                             // 【B4/#55】此处**不写 data05**：asm `CrawlerReorientSprite ; 01:9A8F` 只
+                                             // `lda data05/lsr`（读 bit0 进进位）后写 EnsExtra(+5/+6/+4)，全程无 data05 写。
+                                             // 旧形额外 `d5c & 0xF9` 清 bit2/bit1 是误加：原注释引的「f1838 0x1A→0x58」与
+                                             // `& 0xF9` 不相容（0x1A&0xF9=0x18，且 0x58 需 bit6 置），属读数混了别的写面；
+                                             // 实测 TAS f2084 槽1 因此差 0x04（emu 0x1E / rust 0x1A）。
 }
 
 #[cfg(test)]
@@ -280,7 +280,11 @@ mod tests {
         }
         m.set_frame_count(0);
         crawler_ai(&mut m, x);
-        assert_eq!(m.enemy(crate::enemy::state::slot_of(x)).pos_x(), 0x40, "Explode 径不移动");
+        assert_eq!(
+            m.enemy(crate::enemy::state::slot_of(x)).pos_x(),
+            0x40,
+            "Explode 径不移动"
+        );
     }
 
     #[test]

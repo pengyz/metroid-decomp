@@ -63,9 +63,7 @@ pub fn enemy_check_move_down(radius_x: u8, radius_y: u8, x: u8, y: u8, hi: u8) -
 }
 
 /// 垂直面（07:E783）：$02←distY／$04←8／位置 staging／radiusX 入参。
-pub fn enemy_check_move_vertical(
-    dist_to_center_y: u8, radius_x: u8, x: u8, y: u8, hi: u8,
-) -> MoveCheckStaging {
+pub fn enemy_check_move_vertical(dist_to_center_y: u8, radius_x: u8, x: u8, y: u8, hi: u8) -> MoveCheckStaging {
     MoveCheckStaging {
         dist_to_center_y,
         dist_to_center_x: 0,
@@ -90,7 +88,11 @@ pub fn enemy_check_move_right(radius_x: u8, radius_y: u8, x: u8, y: u8, hi: u8) 
 
 /// 水平面（07:E904）：$03←distX／位置 staging／radiusY 入参。
 pub fn enemy_check_move_horizontal_branch(
-    dist_to_center_x: u8, radius_y: u8, x: u8, y: u8, hi: u8,
+    dist_to_center_x: u8,
+    radius_y: u8,
+    x: u8,
+    y: u8,
+    hi: u8,
 ) -> MoveCheckStaging {
     MoveCheckStaging {
         dist_to_center_y: 0,

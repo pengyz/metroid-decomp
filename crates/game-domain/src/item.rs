@@ -108,11 +108,7 @@ pub struct ItemId {
 impl ItemId {
     #[must_use]
     pub const fn new(kind: ItemKind, map_x: u8, map_y: u8) -> Self {
-        Self {
-            kind,
-            map_x,
-            map_y,
-        }
+        Self { kind, map_x, map_y }
     }
 }
 

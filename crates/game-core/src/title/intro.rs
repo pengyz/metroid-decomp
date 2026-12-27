@@ -23,14 +23,11 @@
 //! **撤回**——Y 型系清零环端口误读（零填充更正，50af369）；更正后 $07A0=0 门放行，
 //! 生产端先行=真实执行序。
 
+use crate::ram_map::{FRAME_COUNT, INTRO_STAR_OFFSET, PPU_DATA_PENDING, VRAM_STRUCT_INDEX};
 use crate::state::Manager;
-use crate::ram_map::{
-    FRAME_COUNT, INTRO_STAR_OFFSET, PPU_DATA_PENDING, VRAM_STRUCT_INDEX,
-};
 
 /// IntroStarPalettePtrTable 8 项（00:8AFF；ROM 抽查自证）。
-pub const INTRO_STAR_PALETTE_PTRS: [u16; 8] =
-    [0x8B0F, 0x8B19, 0x8B23, 0x8B2D, 0x8B37, 0x8B41, 0x8B4B, 0x8B55];
+pub const INTRO_STAR_PALETTE_PTRS: [u16; 8] = [0x8B0F, 0x8B19, 0x8B23, 0x8B2D, 0x8B37, 0x8B41, 0x8B4B, 0x8B55];
 
 /// IntroStarPalette0-7 块（00:8B0F 族，8×10B——ROM 提取自证 prg[0x0B0F..0x0B5F]）。
 /// 每块=两个 5B 流：`[ctrl=03][3B 色值][00]`。
@@ -124,7 +121,7 @@ mod tests {
         m.write_ram(0x0000, 0x00);
         m.write_ram(0x0001, 0x20);
         write_vram_string(&mut m, &[0x22, 0x11, 0x22, 0x33, 0x44]); // 2×2 块
-        // 段末（x=10）=终止符 0（EndVRAMStruct 契约——索引不动）
+                                                                    // 段末（x=10）=终止符 0（EndVRAMStruct 契约——索引不动）
         assert_eq!(m.read_ram(0x07A1 + 10), 0x00);
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 10); // 索引=段末（终止符不计）
     }
@@ -177,9 +174,10 @@ mod tests {
         m.write_ram(0x0001, 0x20);
         write_vram_string(&mut m, &[0x31, 0xAA, 0xBB, 0xCC]); // 高3|宽1
         let buf: Vec<u8> = (0..12).map(|k| m.read_ram(0x07A1 + k)).collect();
-        assert_eq!(&buf[..12], &[0x20, 0x00, 0x01, 0xAA,
-                                0x20, 0x20, 0x01, 0xBB,
-                                0x20, 0x40, 0x01, 0xCC]);
+        assert_eq!(
+            &buf[..12],
+            &[0x20, 0x00, 0x01, 0xAA, 0x20, 0x20, 0x01, 0xBB, 0x20, 0x40, 0x01, 0xCC]
+        );
     }
 
     /// 【返工补案 3】恰满边界（F2——asm 精确序：写 79B 后溢出=0x4E 后中止）。
@@ -214,7 +212,10 @@ mod tests {
         for i in 0..200u8 {
             match write_ppu_byte_to_buffer(&mut m, x, i | 0x80) {
                 Some(nx) => x = nx,
-                None => { overflowed = true; break; }
+                None => {
+                    overflowed = true;
+                    break;
+                }
             }
         }
         assert!(overflowed);
@@ -230,7 +231,7 @@ mod tests {
         m.write_ram(0x0001, 0x21); // dst=$2100（hi≠0）
         write_vram_string(&mut m, &[0x11, 0xAA]); // 单块 4B（[21][00][01][AA]）
         assert_eq!(m.read_ram(0x07A1 + 4), 0x00); // 终止符在 +4（索引=4 不动语义）
-        // 下 call 从同索引覆写（终止符位置被新块头 hi 覆写）
+                                                  // 下 call 从同索引覆写（终止符位置被新块头 hi 覆写）
         m.write_ram(0x0000, 0x00);
         m.write_ram(0x0001, 0x21);
         write_vram_string(&mut m, &[0x11, 0xBB]);
@@ -243,13 +244,12 @@ mod tests {
         let mut m = Manager::default();
         m.write_ram(0x0000, 0x00); // dst lo
         m.write_ram(0x0001, 0x20); // dst hi（$2000）
-        // 宽2|高2 打包=0x22；瓦数据 4 字节
+                                   // 宽2|高2 打包=0x22；瓦数据 4 字节
         let src = [0x22u8, 0xAA, 0xBB, 0xCC, 0xDD];
         write_vram_string(&mut m, &src);
         // 行1：[20][00][02][AA][BB]；行2：[20][20][02][CC][DD]
         let buf: Vec<u8> = (0..10).map(|k| m.read_ram(0x07A1 + k)).collect();
-        assert_eq!(buf, vec![0x20, 0x00, 0x02, 0xAA, 0xBB,
-                             0x20, 0x20, 0x02, 0xCC, 0xDD]);
+        assert_eq!(buf, vec![0x20, 0x00, 0x02, 0xAA, 0xBB, 0x20, 0x20, 0x02, 0xCC, 0xDD]);
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 10);
         assert_eq!(m.read_ram(0x07A1 + 10), 0x00); // **终止符断言**（F1 遮蔽修复）
         assert_eq!(m.read_ram(0x0001), 0x20); // 尾指针 $2040
@@ -276,8 +276,10 @@ mod tests {
         star_palette_switch(&mut m);
         let buf: Vec<u8> = (0..13).map(|k| m.read_ram(0x07A1 + k)).collect();
         // 段头序=[hi][lo]（asm `lda Temp00+1` 先写+decomp 大端址格式锚）
-        assert_eq!(buf, vec![0x3F, 0x19, 0x03, 0x0F, 0x02, 0x13,
-                             0x3F, 0x1D, 0x03, 0x00, 0x34, 0x0F, 0x00]);
+        assert_eq!(
+            buf,
+            vec![0x3F, 0x19, 0x03, 0x0F, 0x02, 0x13, 0x3F, 0x1D, 0x03, 0x00, 0x34, 0x0F, 0x00]
+        );
         assert_eq!(m.read_ram(VRAM_STRUCT_INDEX), 12);
         assert_eq!(m.read_ram(PPU_DATA_PENDING), 1);
         assert_eq!(m.read_ram(INTRO_STAR_OFFSET), 1);
@@ -337,19 +339,29 @@ pub fn write_vram_string(mem: &mut Manager, src: &[u8]) {
         for b in [hi, lo, width as u8] {
             match write_ppu_byte_to_buffer(mem, x, b) {
                 Some(nx) => x = nx,
-                None => { overflowed = true; break; }
+                None => {
+                    overflowed = true;
+                    break;
+                }
             }
         }
-        if overflowed { break; }
+        if overflowed {
+            break;
+        }
         for _ in 0..width {
             let t = src.get(yi).copied().unwrap_or(0);
             yi += 1;
             match write_ppu_byte_to_buffer(mem, x, t) {
                 Some(nx) => x = nx,
-                None => { overflowed = true; break; }
+                None => {
+                    overflowed = true;
+                    break;
+                }
             }
         }
-        if overflowed { break; }
+        if overflowed {
+            break;
+        }
         mem.set_page_ram_index(x as u8);
         dst = dst.wrapping_add(0x20);
     }

@@ -34,7 +34,6 @@ impl GameDriver for ModernDriver {
         self.session.video_frame()
     }
 
-
     fn drain_audio(&mut self, out: &mut Vec<i16>) {
         self.session.take_audio(out);
     }

@@ -155,14 +155,7 @@ impl Default for TourianSystem {
 
 /// 旧 `ApplySpeedToPosition` 的 240 像素环绕/横纵房失败语义（`$07:FD8F`）。
 /// 与原版一致：返回失败时临时坐标仍保留已计算的部分值，调用方照写。
-fn apply_speed_to_position_parts(
-    y0: u8,
-    x0: u8,
-    hi0: u8,
-    dy: i8,
-    dx: i8,
-    scroll_dir: u8,
-) -> (bool, u8, u8, u8) {
+fn apply_speed_to_position_parts(y0: u8, x0: u8, hi0: u8, dy: i8, dx: i8, scroll_dir: u8) -> (bool, u8, u8, u8) {
     let horizontal = scroll_dir & 2 != 0;
     let mut hi = hi0;
     let mut ny = y0;
@@ -279,12 +272,7 @@ impl TourianSystem {
 
     /// 按当前页的 Tourian 特项加载/生成房间对象：Cannon 找首个空槽、Zebetite 按槽覆盖、
     /// Rinka 生成器槽 1 再槽 0、MotherBrain 首次生成按历史决定状态；全局状态保留。
-    pub fn load_items(
-        &mut self,
-        items: &[RoomTourianItem],
-        history: &ItemHistory,
-        name_table_page: u8,
-    ) {
+    pub fn load_items(&mut self, items: &[RoomTourianItem], history: &ItemHistory, name_table_page: u8) {
         self.clear_room_items();
         let has_mother_brain = items
             .iter()
@@ -298,10 +286,7 @@ impl TourianSystem {
         for item in items {
             match *item {
                 RoomTourianItem::Cannon {
-                    instruction_list,
-                    y,
-                    x,
-                    ..
+                    instruction_list, y, x, ..
                 } => {
                     if let Some(slot) = self.cannons.iter_mut().find(|slot| !slot.active) {
                         *slot = CannonState {
@@ -436,13 +421,7 @@ impl TourianSystem {
 
     /// 判定 MotherBrain 与 Samus 的接触（不写内部 is_hit，由 Idle 状态更新时处理）。
     #[must_use]
-    pub fn mother_brain_touch_damage(
-        &self,
-        samus_x: u8,
-        samus_y: u8,
-        samus_page: u8,
-        mother_brain_page: u8,
-    ) -> bool {
+    pub fn mother_brain_touch_damage(&self, samus_x: u8, samus_y: u8, samus_page: u8, mother_brain_page: u8) -> bool {
         if self.mother_brain_status != MOTHER_BRAIN_IDLE {
             return false;
         }
@@ -462,13 +441,7 @@ impl TourianSystem {
     }
 
     /// 按命中像素位置与页匹配 Zebetite 指针（2 瓦宽、4 瓦高）。
-    pub fn register_zebetite_hit_at(
-        &mut self,
-        x: i32,
-        y: i32,
-        page: u8,
-        tile: u16,
-    ) {
+    pub fn register_zebetite_hit_at(&mut self, x: i32, y: i32, page: u8, tile: u16) {
         if !(144..=151).contains(&tile) || tile & 1 != 0 {
             return;
         }
@@ -504,12 +477,7 @@ impl TourianSystem {
     }
 
     /// 带完整上下文与历史记录的 AreaRoutine 更新。
-    pub fn update_with_context(
-        &mut self,
-        enemies: &mut EnemyPool,
-        history: &mut ItemHistory,
-        ctx: TourianContext,
-    ) {
+    pub fn update_with_context(&mut self, enemies: &mut EnemyPool, history: &mut ItemHistory, ctx: TourianContext) {
         self.alarm_this_tick = false;
         self.update_cannons(enemies, ctx);
         self.update_mother_brain(history);
@@ -524,8 +492,7 @@ impl TourianSystem {
             MOTHER_BRAIN_IDLE => {
                 if self.mother_brain_is_hit != 0 {
                     self.mother_brain_is_hit = 0;
-                    self.pending_sfx
-                        .push(game_domain::sound::SfxId::BossHitLead1);
+                    self.pending_sfx.push(game_domain::sound::SfxId::BossHitLead1);
                     self.mother_brain_qty_hits = self.mother_brain_qty_hits.wrapping_add(1);
                     if self.mother_brain_qty_hits < MOTHER_BRAIN_HIT_LIMIT {
                         self.mother_brain_status = MOTHER_BRAIN_HURT;
@@ -560,8 +527,7 @@ impl TourianSystem {
             }
             MOTHER_BRAIN_DISAPPEAR => {
                 self.mother_brain_is_hit = 0;
-                self.pending_sfx
-                    .push(game_domain::sound::SfxId::BombExplode);
+                self.pending_sfx.push(game_domain::sound::SfxId::BombExplode);
                 if self.mother_brain_flash_delay > 0 {
                     self.mother_brain_flash_delay -= 1;
                     if self.mother_brain_flash_delay == 0 {
@@ -617,8 +583,7 @@ impl TourianSystem {
         }
         if frame_count & 31 == 0 {
             self.alarm_this_tick = true;
-            self.pending_sfx
-                .push(game_domain::sound::SfxId::OutOfPipe);
+            self.pending_sfx.push(game_domain::sound::SfxId::OutOfPipe);
         }
         let (low_next, low_borrow) = bcd_sub(self.end_timer_low, 1);
         let (high_next, _) = bcd_sub(self.end_timer_high, u8::from(low_borrow));
@@ -783,22 +748,11 @@ impl TourianSystem {
         !visible
     }
 
-    fn shoot_cannon_projectile(
-        &mut self,
-        enemies: &mut EnemyPool,
-        c: &CannonState,
-        instr: u8,
-        ctx: TourianContext,
-    ) {
+    fn shoot_cannon_projectile(&mut self, enemies: &mut EnemyPool, c: &CannonState, instr: u8, ctx: TourianContext) {
         if self.mother_brain_status >= MOTHER_BRAIN_DISAPPEAR {
             return;
         }
-        let Some(slot) = enemies
-            .enemy_projectiles
-            .iter_mut()
-            .take(4)
-            .find(|p| p.status == 0)
-        else {
+        let Some(slot) = enemies.enemy_projectiles.iter_mut().take(4).find(|p| p.status == 0) else {
             return;
         };
         let data0a = instr.wrapping_neg();
@@ -868,15 +822,12 @@ impl TourianSystem {
             e.special_attributes = 0;
             e.is_hit = 0;
             e.behavior = EnemyBehavior::from_byte(behavior);
-            e.delay = assets::enemy_init_delay(TOURIAN_AREA)
-                [usize::from(RINKA_ENEMY_TYPE)];
-            e.state_timer = assets::enemy_force_speed_delay(TOURIAN_AREA)
-                [usize::from(RINKA_ENEMY_TYPE)];
+            e.delay = assets::enemy_init_delay(TOURIAN_AREA)[usize::from(RINKA_ENEMY_TYPE)];
+            e.state_timer = assets::enemy_force_speed_delay(TOURIAN_AREA)[usize::from(RINKA_ENEMY_TYPE)];
             e.health = assets::enemy_health(TOURIAN_AREA)[usize::from(RINKA_ENEMY_TYPE)];
             e.anim_frame = 247;
             e.name_table_page = spawner.name_table_page;
-            let index = (usize::from(spawner.position_index) << 1)
-                | usize::from(spawner.generator & 1);
+            let index = (usize::from(spawner.position_index) << 1) | usize::from(spawner.generator & 1);
             let byte = assets::rinka_spawn_pos().get(index).copied().unwrap_or(0);
             e.y = (byte & 240) | 7;
             e.x = byte.wrapping_shl(4) | 7;
@@ -917,10 +868,7 @@ mod tests {
 
     fn brain_room() -> Vec<RoomTourianItem> {
         vec![
-            RoomTourianItem::MotherBrain {
-                map_x: 2,
-                map_y: 11,
-            },
+            RoomTourianItem::MotherBrain { map_x: 2, map_y: 11 },
             RoomTourianItem::Zebetite {
                 slot: 0,
                 map_x: 2,
@@ -982,10 +930,7 @@ mod tests {
 
         fresh.reset();
         fresh.load_items(
-            &[RoomTourianItem::MotherBrain {
-                map_x: 2,
-                map_y: 11,
-            }],
+            &[RoomTourianItem::MotherBrain { map_x: 2, map_y: 11 }],
             &{
                 let mut h = ItemHistory::new();
                 h.push(ItemId::new(ItemKind::MotherBrain, 0, 0));
@@ -1138,7 +1083,14 @@ mod tests {
         let mut alarm = TourianSystem::new();
         alarm.end_timer_low = 50;
         alarm.end_timer_high = 0;
-        alarm.update_with_context(&mut enemies, &mut history, TourianContext { frame_count: 32, ..TourianContext::default() });
+        alarm.update_with_context(
+            &mut enemies,
+            &mut history,
+            TourianContext {
+                frame_count: 32,
+                ..TourianContext::default()
+            },
+        );
         assert!(alarm.alarm_this_tick);
         assert_eq!(alarm.end_timer_low, 49);
         let mut borrow = TourianSystem::new();
@@ -1306,10 +1258,15 @@ mod tests {
             delay_left: 0,
             instruction_id: 0,
         };
-        t.shoot_cannon_projectile(&mut enemies, &c, 252, TourianContext {
-            scroll_direction: 2,
-            ..TourianContext::default()
-        });
+        t.shoot_cannon_projectile(
+            &mut enemies,
+            &c,
+            252,
+            TourianContext {
+                scroll_direction: 2,
+                ..TourianContext::default()
+            },
+        );
         assert_eq!(enemies.enemy_projectiles[4].status, 0);
         assert_eq!(enemies.enemy_projectiles[5].status, 0);
     }
@@ -1350,10 +1307,7 @@ mod tests {
         t.end_timer_low = 0;
         t.update_end_timer(32);
         assert!(t.alarm_this_tick);
-        assert_eq!(
-            t.take_pending_sfx(),
-            vec![game_domain::sound::SfxId::OutOfPipe]
-        );
+        assert_eq!(t.take_pending_sfx(), vec![game_domain::sound::SfxId::OutOfPipe]);
         assert!(!t.take_pending_silence());
 
         let mut t = TourianSystem::new();
@@ -1371,18 +1325,12 @@ mod tests {
         t.mother_brain_status = MOTHER_BRAIN_IDLE;
         t.mother_brain_is_hit = 1;
         t.update_mother_brain(&mut history);
-        assert!(
-            t.take_pending_sfx()
-                .contains(&game_domain::sound::SfxId::BossHitLead1)
-        );
+        assert!(t.take_pending_sfx().contains(&game_domain::sound::SfxId::BossHitLead1));
 
         let mut t = TourianSystem::new();
         t.mother_brain_status = MOTHER_BRAIN_DISAPPEAR;
         t.mother_brain_flash_delay = 10;
         t.update_mother_brain(&mut history);
-        assert!(
-            t.take_pending_sfx()
-                .contains(&game_domain::sound::SfxId::BombExplode)
-        );
+        assert!(t.take_pending_sfx().contains(&game_domain::sound::SfxId::BombExplode));
     }
 }

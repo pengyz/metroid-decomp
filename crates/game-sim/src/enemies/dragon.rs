@@ -45,15 +45,7 @@ pub(super) fn dragon(
         if ctx.rng.random_number_1 & 3 == 0 {
             return Ok(AiOutcome::decide(1, 1));
         }
-        let _ = spawn_en_projectile_from_shooter(
-            slot,
-            enemy_projectiles,
-            STATUS_ACTIVE,
-            0,
-            3,
-            [67, 71],
-            ctx,
-        );
+        let _ = spawn_en_projectile_from_shooter(slot, enemy_projectiles, STATUS_ACTIVE, 0, 3, [67, 71], ctx);
         pending_sfx.push(game_domain::sound::SfxId::SpitFlame);
         let facing = usize::from(u8::from(slot.behavior.facing_left));
         init_anim_index(slot, [67, 71][facing]);
@@ -83,11 +75,7 @@ mod tests {
         }
     }
 
-    fn context<'a>(
-        area: u8,
-        layout: &'a RoomLayout,
-        rng: &'a mut RngState,
-    ) -> EnemyFrameContext<'a> {
+    fn context<'a>(area: u8, layout: &'a RoomLayout, rng: &'a mut RngState) -> EnemyFrameContext<'a> {
         EnemyFrameContext {
             area,
             room: 0,

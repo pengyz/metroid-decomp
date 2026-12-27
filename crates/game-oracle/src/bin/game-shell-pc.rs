@@ -90,7 +90,9 @@ fn main() {
                 match raw.trim().parse::<u8>() {
                     Ok(v) if v <= 4 => start_area = Some(v),
                     _ => {
-                        eprintln!("--start-area 只接受 0=Brinstar 1=Norfair 2=Kraid 3=Tourian 4=Ridley（收到 {raw:?}）");
+                        eprintln!(
+                            "--start-area 只接受 0=Brinstar 1=Norfair 2=Kraid 3=Tourian 4=Ridley（收到 {raw:?}）"
+                        );
                         std::process::exit(2);
                     }
                 }
@@ -126,11 +128,10 @@ fn main() {
                 }
             }
             "--start-pos-frame" => {
-                start_pos_frame =
-                    Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
-                        eprintln!("--start-pos-frame 需要正整数帧号");
-                        std::process::exit(2);
-                    }))
+                start_pos_frame = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
+                    eprintln!("--start-pos-frame 需要正整数帧号");
+                    std::process::exit(2);
+                }))
             }
             "--start-frame" => {
                 start_frame = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -152,30 +153,22 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!("game-shell-pc [--scale N] [--fps N] [--frames N]");
-                println!("  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]
-  --headless --tas-sched FILE      # TAS 调度表（rust_screenshot --schedule 同格式）");
                 println!(
-                    "  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]"
+                    "  --headless --script FILE [--state-out FILE] [--shot-frames a,b] [--shot-dir DIR]
+  --headless --tas-sched FILE      # TAS 调度表（rust_screenshot --schedule 同格式）"
                 );
-                println!(
-                    "  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点"
-                );
+                println!("  --start-room 0x1E [--start-map X,Y] [--start-pos X,Y] [--start-frame N]");
+                println!("  --start-preset bridge-tourian   # 双 Boss 已死+石像已抬+桥房（Room2B）起点");
                 println!("  --trace lag --trace-out FILE    # 逐帧工作量计费明细（JSONL，仅 --headless）");
-                println!(
-                    "  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）"
-                );
+                println!("  --trace rom --trace-out FILE    # 逐帧 ROM 入口计数 + 六槽 data05（#233）");
                 println!("  --trace-frames                 # 逐帧耗时 p50/p95/p99/最大 + 超预算帧数（#283 诊断）");
                 println!("  --present-dirty                # 窗口 present 仅在帧内容变化时转换/提交（#536，默认关）");
                 println!("  --audio-dump out.wav [--audio-log regs.jsonl]  # 离线出声：APU 合成落 WAV + 逐帧寄存器写流（#234，需 --headless）");
                 println!(
                     "  --contract-observe ID --contract-out FILE --contract-mapping-version HEX [--contract-build LABEL] [--contract-scenarios FILE]  # 阶段 0 契约观测导出（需 --headless 与 --script/--tas-sched）"
                 );
-                println!(
-                    "  --kernel legacy                  # legacy 内核（缺省；modern 由 game-contract 独立提供）"
-                );
-                println!(
-                    "  --contract-shots DIR             # 已迁至 game-contract（legacy 路径不支持）"
-                );
+                println!("  --kernel legacy                  # legacy 内核（缺省；modern 由 game-contract 独立提供）");
+                println!("  --contract-shots DIR             # 已迁至 game-contract（legacy 路径不支持）");
                 return;
             }
             other => {
@@ -185,15 +178,15 @@ fn main() {
         }
     }
 
-    let audio_out_path: Option<std::path::PathBuf> =
-        audio_dump.clone().map(std::path::PathBuf::from);
-    let audio_log_path: Option<std::path::PathBuf> =
-        audio_log.clone().map(std::path::PathBuf::from);
+    let audio_out_path: Option<std::path::PathBuf> = audio_dump.clone().map(std::path::PathBuf::from);
+    let audio_log_path: Option<std::path::PathBuf> = audio_log.clone().map(std::path::PathBuf::from);
     // 资产包（ROM 派生数据的唯一载体；见 docs/spec/data-code-separation.md）。
     // 缺包 ⇒ 打印生成命令后退出——绝不静默回落到内置副本。
     if let Err(e) = game_core::pack::init_from_env() {
         eprintln!("[pack] 资产包加载失败：{e}");
-        eprintln!("[pack] 生成：cargo run -p pack-tool -- extract --rom \"rom/Metroid (USA).nes\" --out assets/metroid.pack");
+        eprintln!(
+            "[pack] 生成：cargo run -p pack-tool -- extract --rom \"rom/Metroid (USA).nes\" --out assets/metroid.pack"
+        );
         std::process::exit(3);
     }
 
@@ -216,10 +209,7 @@ fn main() {
                     std::process::exit(2);
                 }
                 driver.enable_lag_oracle();
-                eprintln!(
-                    "[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）",
-                    frames.len()
-                );
+                eprintln!("[lag-oracle] 已启用编译期窗口表（{} 帧，来源 {path}）", frames.len());
             }
             Err(e) => {
                 eprintln!("[lag-oracle] 读不到/解析失败 {path}：{e}");
@@ -278,10 +268,7 @@ fn main() {
                         if frames.is_none() && n > 0 {
                             frames = Some(n);
                         }
-                        println!(
-                            "[tas-sched] {p}：{} 个单帧键形，frames={n}",
-                            s.windows().len()
-                        );
+                        println!("[tas-sched] {p}：{} 个单帧键形，frames={n}", s.windows().len());
                         s
                     }
                     Err(e) => {
@@ -325,7 +312,14 @@ fn main() {
                 Ok(p) => {
                     println!(
                         "[start] 预设 {}：房 {:#04X} MapPos {}/{} 坐标 {:#04X}/{:#04X} area={} fixtures={}",
-                        p.name, p.room, p.map.0, p.map.1, p.pos.map(|(x, _)| x).unwrap_or(0xFF), p.pos.map(|(_, y)| y).unwrap_or(0xFF), p.area, p.fixtures.len()
+                        p.name,
+                        p.room,
+                        p.map.0,
+                        p.map.1,
+                        p.pos.map(|(x, _)| x).unwrap_or(0xFF),
+                        p.pos.map(|(_, y)| y).unwrap_or(0xFF),
+                        p.area,
+                        p.fixtures.len()
                     );
                     Some(p)
                 }
@@ -353,10 +347,8 @@ fn main() {
                     }
                 },
             };
-            let map = parse_pair_opt(start_map_spec.as_deref(), "--start-map")
-                .or_else(|| preset.map(|p| p.map));
-            let pos = parse_pair_opt(start_pos_spec.as_deref(), "--start-pos")
-                .or_else(|| preset.and_then(|p| p.pos));
+            let map = parse_pair_opt(start_map_spec.as_deref(), "--start-map").or_else(|| preset.map(|p| p.map));
+            let pos = parse_pair_opt(start_pos_spec.as_deref(), "--start-pos").or_else(|| preset.and_then(|p| p.pos));
             Some(game_oracle::script::StartRoom {
                 frame: start_frame,
                 room,
@@ -370,34 +362,34 @@ fn main() {
         };
         // #182：`--trace` 只接受 `lag`；与 `--trace-out` 必须成对出现（缺一个直接报错，
         // 不静默降级——静默会让「以为采到了」变成假证据）。
-        let (lag_path, rom_path): (Option<std::path::PathBuf>, Option<std::path::PathBuf>) =
-            match trace_kind.as_deref() {
-                None => {
-                    if trace_out.is_some() {
-                        eprintln!("--trace-out 需要配 --trace lag|rom");
-                        std::process::exit(2);
-                    }
-                    (None, None)
-                }
-                Some("lag") => match trace_out.as_deref() {
-                    Some(p) => (Some(std::path::PathBuf::from(p)), None),
-                    None => {
-                        eprintln!("--trace lag 需要 --trace-out FILE");
-                        std::process::exit(2);
-                    }
-                },
-                Some("rom") => match trace_out.as_deref() {
-                    Some(p) => (None, Some(std::path::PathBuf::from(p))),
-                    None => {
-                        eprintln!("--trace rom 需要 --trace-out FILE");
-                        std::process::exit(2);
-                    }
-                },
-                Some(other) => {
-                    eprintln!("未知 --trace 类型: {other:?}（支持 lag|rom）");
+        let (lag_path, rom_path): (Option<std::path::PathBuf>, Option<std::path::PathBuf>) = match trace_kind.as_deref()
+        {
+            None => {
+                if trace_out.is_some() {
+                    eprintln!("--trace-out 需要配 --trace lag|rom");
                     std::process::exit(2);
                 }
-            };
+                (None, None)
+            }
+            Some("lag") => match trace_out.as_deref() {
+                Some(p) => (Some(std::path::PathBuf::from(p)), None),
+                None => {
+                    eprintln!("--trace lag 需要 --trace-out FILE");
+                    std::process::exit(2);
+                }
+            },
+            Some("rom") => match trace_out.as_deref() {
+                Some(p) => (None, Some(std::path::PathBuf::from(p))),
+                None => {
+                    eprintln!("--trace rom 需要 --trace-out FILE");
+                    std::process::exit(2);
+                }
+            },
+            Some(other) => {
+                eprintln!("未知 --trace 类型: {other:?}（支持 lag|rom）");
+                std::process::exit(2);
+            }
+        };
         let n = frames.unwrap_or(600);
         let state_out = state_out.as_deref().map(std::path::Path::new);
         let shot_dir = shot_dir.as_deref().map(std::path::Path::new);
@@ -429,27 +421,21 @@ fn main() {
                 let scenarios = contract_scenarios
                     .as_deref()
                     .unwrap_or(game_oracle::contract::DEFAULT_SCENARIOS_PATH);
-                let spec = match game_oracle::contract::load_scenario(
-                    std::path::Path::new(scenarios),
-                    id,
-                ) {
+                let spec = match game_oracle::contract::load_scenario(std::path::Path::new(scenarios), id) {
                     Ok(s) => s,
                     Err(e) => {
                         eprintln!("[contract] 场景加载失败：{e}");
                         std::process::exit(2);
                     }
                 };
-                let input_sha =
-                    match game_oracle::contract::file_sha256(std::path::Path::new(&spec.file)) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            eprintln!("[contract] 输入文件哈希失败：{e}");
-                            std::process::exit(2);
-                        }
-                    };
-                let build = contract_build
-                    .clone()
-                    .unwrap_or_else(|| "unknown".to_string());
+                let input_sha = match game_oracle::contract::file_sha256(std::path::Path::new(&spec.file)) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("[contract] 输入文件哈希失败：{e}");
+                        std::process::exit(2);
+                    }
+                };
+                let build = contract_build.clone().unwrap_or_else(|| "unknown".to_string());
                 match game_oracle::contract::ContractObserver::create(
                     spec,
                     mapping_version,
@@ -468,10 +454,9 @@ fn main() {
         let mut contract_observer = contract_observer;
         let result = match contract_observer.as_mut() {
             Some(obs) => {
-                let mut on_frame =
-                    |driver: &mut game_oracle::CoreDriver, frame: u32| -> std::io::Result<()> {
-                        obs.observe(&mut driver.engine.mem, frame)
-                    };
+                let mut on_frame = |driver: &mut game_oracle::CoreDriver, frame: u32| -> std::io::Result<()> {
+                    obs.observe(&mut driver.engine.mem, frame)
+                };
                 game_oracle::script::run_scripted_observed(
                     &mut driver,
                     &script,
@@ -585,8 +570,7 @@ fn main() {
         None if trace_frames => {
             use game_platform::runtime::GameDriver as _;
             use game_platform::{
-                AudioSink as _, FrameClock as _, InputSource as _, PlatformShell as _,
-                VideoSink as _,
+                AudioSink as _, FrameClock as _, InputSource as _, PlatformShell as _, VideoSink as _,
             };
             use std::time::Instant;
             let mut scratch: Vec<i16> = Vec::with_capacity(1024);
@@ -663,10 +647,7 @@ fn main() {
                 n += 1;
                 let joy = driver.engine.debug_view().joy1();
                 let status = driver.engine.debug_view().read_ram(0x0300);
-                let routine = driver
-                    .engine
-                    .debug_view()
-                    .read_ram(game_core::ram_map::MAIN_ROUTINE);
+                let routine = driver.engine.debug_view().read_ram(game_core::ram_map::MAIN_ROUTINE);
                 let room = driver.engine.debug_view().read_ram(0x0079);
                 writeln!(out, "{n},{joy:02X},{status:02X},{routine:02X},{room:02X}").ok();
                 // 逐帧落盘：窗口实跑时的观测必须是实时的（否则 BufWriter 每 8KB
@@ -690,9 +671,7 @@ fn load_lag_oracle_sidecar(path: &str) -> Result<Vec<u32>, String> {
         let at = text.find(&pat).ok_or(format!("缺字段 {key}"))?;
         let rest = text[at + pat.len()..].trim_start();
         let rest = rest.strip_prefix(':').unwrap_or(rest).trim_start();
-        let rest = rest
-            .strip_prefix('"')
-            .ok_or(format!("字段 {key} 不是字符串"))?;
+        let rest = rest.strip_prefix('"').ok_or(format!("字段 {key} 不是字符串"))?;
         let end = rest.find('"').ok_or(format!("字段 {key} 未闭合"))?;
         let v = &rest[..end];
         if v.len() != 64 || !v.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -785,7 +764,7 @@ fn pulse_socket_present() -> bool {
     let Ok(entries) = std::fs::read_dir("/run/user") else {
         return false;
     };
-    entries.flatten().any(|entry| {
-        entry.path().join("pulse/native").exists() || entry.path().join("pulse").is_dir()
-    })
+    entries
+        .flatten()
+        .any(|entry| entry.path().join("pulse/native").exists() || entry.path().join("pulse").is_dir())
 }

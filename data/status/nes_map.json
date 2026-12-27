@@ -677,9 +677,9 @@
       "len": 2,
       "kind": "undeclared",
       "refs": [
-        "world/room_load.rs:32",
+        "world/room_load.rs:33",
         "present_nes/vram.rs:35",
-        "frame/memory.rs:198"
+        "frame/memory.rs:201"
       ]
     },
     {
@@ -688,7 +688,7 @@
       "kind": "undeclared",
       "refs": [
         "ui/hud.rs:47",
-        "frame/memory.rs:198"
+        "frame/memory.rs:201"
       ]
     }
   ],

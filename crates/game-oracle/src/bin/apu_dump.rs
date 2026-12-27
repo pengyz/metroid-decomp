@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use game_core::frame::FrameEngine;
 use game_audio_apu::{Apu, CPU_HZ, SAMPLE_RATE};
+use game_core::frame::FrameEngine;
 
 struct Plan {
     frames: u64,
@@ -174,15 +174,9 @@ mod tests {
         let (a, _) = dump_pcm(SCHED, 0, 120);
         let (b, _) = dump_pcm(SCHED, 200, 320);
         assert_eq!(a.len(), b.len(), "同长度区间应产出同长度 PCM");
-        assert_ne!(
-            a, b,
-            "不同起点必须得到不同音频（--start 未跳帧时这里会相等）"
-        );
+        assert_ne!(a, b, "不同起点必须得到不同音频（--start 未跳帧时这里会相等）");
         let nonzero = a.iter().filter(|&&v| v != 0).count();
-        assert!(
-            nonzero > 0,
-            "上电前 120 帧应有真实 APU 输出，否则本测会变成空对空"
-        );
+        assert!(nonzero > 0, "上电前 120 帧应有真实 APU 输出，否则本测会变成空对空");
     }
 
     /// 契约：`dump_pcm(t, s, e)` 是 `dump_pcm(t, 0, e)` 的**后缀**（前 s 帧照跑丢弃）。
@@ -192,11 +186,7 @@ mod tests {
         let (tail, w_tail) = dump_pcm(SCHED, 150, 300);
         assert!(tail.len() < full.len(), "跳帧后 PCM 必须更短");
         let off = full.len() - tail.len();
-        assert_eq!(
-            &full[off..],
-            &tail[..],
-            "跳帧窗口必须是长跑的后缀（同一确定性执行）"
-        );
+        assert_eq!(&full[off..], &tail[..], "跳帧窗口必须是长跑的后缀（同一确定性执行）");
         assert!(w_tail < w_full, "前 150 帧的寄存器写不应计入跳帧窗口");
     }
 }

@@ -9,7 +9,6 @@
 pub use crate::state::{Manager, Registers};
 
 impl Manager {
-
     /// IO/寄存器面写（PPU/APU/手柄——**不入 RAM**：write_ram 的 2KB 镜像归一会把
     /// $2000 等寄存器址漏进 RAM $0000——本方法是寄存器面唯一入口；渲染面建模挂点=task-13）。
     pub fn write_io(&mut self, addr: u16, v: u8) {
@@ -27,11 +26,7 @@ impl Manager {
             0x2007 => {
                 // PPUDATA→RenderState 喂入（S6-10 ①——840ad00 建模件运行时喂入面）
                 // 增量位=PPUCTRL bit2（1/32）——从 ram $FF 读
-                let inc = if self.ram()[0x00FF] & 0x04 != 0 {
-                    32u16
-                } else {
-                    1u16
-                };
+                let inc = if self.ram()[0x00FF] & 0x04 != 0 { 32u16 } else { 1u16 };
                 self.render.write_data(v, inc);
             }
             _ => {
@@ -193,9 +188,7 @@ impl Manager {
 
     pub fn title_continuation(&self) -> bool {
         let c = self.title_cursor;
-        (c > 0
-            && c != 0xFF
-            && self.title_cursor_phase == self.read_ram(crate::ram_map::TITLE_ROUTINE))
+        (c > 0 && c != 0xFF && self.title_cursor_phase == self.read_ram(crate::ram_map::TITLE_ROUTINE))
             || c == 0xFF
             || self.title_spin > 0
     }
@@ -207,22 +200,10 @@ impl Manager {
     pub fn watch_snapshot(&self) -> Vec<(&'static str, String)> {
         let img = self.snapshot_nes();
         vec![
-            (
-                "zp",
-                crate::memmap::observe::frame_face::encode_zp(&img.ram),
-            ),
-            (
-                "iram",
-                crate::memmap::observe::frame_face::encode_iram(&img.ram),
-            ),
-            (
-                "wram",
-                crate::memmap::observe::frame_face::encode_wram(&img.wram),
-            ),
-            (
-                "pw",
-                crate::memmap::observe::frame_face::encode_pw(&img.wram),
-            ),
+            ("zp", crate::memmap::observe::frame_face::encode_zp(&img.ram)),
+            ("iram", crate::memmap::observe::frame_face::encode_iram(&img.ram)),
+            ("wram", crate::memmap::observe::frame_face::encode_wram(&img.wram)),
+            ("pw", crate::memmap::observe::frame_face::encode_pw(&img.wram)),
         ]
     }
 }
@@ -374,10 +355,7 @@ mod tests {
         assert_eq!(snap[1].0, "iram");
         assert_eq!(snap[1].1.len(), 3584);
         assert!(snap[0].1.starts_with("AB"));
-        assert!(snap[0]
-            .1
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()));
+        assert!(snap[0].1.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()));
     }
 }
 
@@ -572,11 +550,7 @@ mod mss_map_tests {
         );
 
         let mut back = Manager::restore_mss(&ram, &wram, regs);
-        assert_eq!(
-            back.samus().status_raw(),
-            9,
-            "restore 后 status 必须回灌 typed"
-        );
+        assert_eq!(back.samus().status_raw(), 9, "restore 后 status 必须回灌 typed");
         assert_eq!(back.samus().speed_y(), -2);
         assert_eq!(back.samus().x(), 0xD8);
         assert_eq!(back.snapshot_nes().ram[0x0300], 9, "再次投影一致");
@@ -1169,11 +1143,17 @@ impl Manager {
     }
 
     /// `Temp00`（`$0000`）——PPU 目标低字节或 `DisplayInputCharacters` 行计数低位。
-    pub fn ptr00_lo(&self) -> u8 { self.read_ram(0x0000) }
+    pub fn ptr00_lo(&self) -> u8 {
+        self.read_ram(0x0000)
+    }
     /// `Temp01`（`$0001`）——PPU 目标高字节或行计数。
-    pub fn ptr00_hi(&self) -> u8 { self.read_ram(0x0001) }
+    pub fn ptr00_hi(&self) -> u8 {
+        self.read_ram(0x0001)
+    }
     /// 设 `Temp01`（`$0001`）单字节（`inc $01` 面：不碰 `$00`）。
-    pub fn set_ptr00_hi(&mut self, v: u8) { self.write_ram(0x0001, v) }
+    pub fn set_ptr00_hi(&mut self, v: u8) {
+        self.write_ram(0x0001, v)
+    }
 
     /// 设 `Temp02/Temp03`（`$0002/$0003`）这对源指针——`StarPaletteSwitch`
     /// 把 `IntroStarPalettePtrTable` 表项装进它们，`PrepPPUPaletteString` 用
@@ -1183,16 +1163,26 @@ impl Manager {
         self.write_ram(0x0003, hi);
     }
     /// `Temp02`（`$0002`）——源指针低字节（`AddYToPtr02` 只回写 lo）。
-    pub fn ptr02_lo(&self) -> u8 { self.read_ram(0x0002) }
+    pub fn ptr02_lo(&self) -> u8 {
+        self.read_ram(0x0002)
+    }
     /// 设 `Temp02`（`$0002`）单字节。
-    pub fn set_ptr02_lo(&mut self, v: u8) { self.write_ram(0x0002, v) }
+    pub fn set_ptr02_lo(&mut self, v: u8) {
+        self.write_ram(0x0002, v)
+    }
     /// `Temp03_PaletteSource` 高字节（`$0003`）——只读取证（`$02/$03` 源指针）。
-    pub fn ptr02_hi(&self) -> u8 { self.read_ram(0x0003) }
+    pub fn ptr02_hi(&self) -> u8 {
+        self.read_ram(0x0003)
+    }
 
     /// `IntroStarOffset`（`$00C3`）——星调色板表游标（`inc $C3` 每 16 帧一次）。
-    pub fn intro_star_offset(&self) -> u8 { self.read_ram(crate::ram_map::INTRO_STAR_OFFSET) }
+    pub fn intro_star_offset(&self) -> u8 {
+        self.read_ram(crate::ram_map::INTRO_STAR_OFFSET)
+    }
     /// 设 `IntroStarOffset`（`$00C3`）。
-    pub fn set_intro_star_offset(&mut self, v: u8) { self.write_ram(crate::ram_map::INTRO_STAR_OFFSET, v) }
+    pub fn set_intro_star_offset(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::INTRO_STAR_OFFSET, v)
+    }
 
     // ---- 声音 RAM 面（sound 批 S2；契约见 `docs/spec/sound-ram-face.md` §4）----
     /// `MusicSQ1/SQ2/Tri/NoiseBase`（`$0630 + 2*ch`）——`ch ∈ 0..4` 为四通道基址字。
@@ -1210,15 +1200,25 @@ impl Manager {
         self.write_ram(a + 1, (v >> 8) as u8);
     }
     /// `MusicLoopsOnEnd`（`$062C`）——曲终重复标志（0=无重复）。
-    pub fn music_loops_on_end(&self) -> u8 { self.read_ram(0x062C) }
+    pub fn music_loops_on_end(&self) -> u8 {
+        self.read_ram(0x062C)
+    }
     /// 设 `MusicLoopsOnEnd`（`$062C`）——asm `sound_engine.asm:453` `sta MusicLoopsOnEnd`。
-    pub fn set_music_loops_on_end(&mut self, v: u8) { self.write_ram(0x062C, v) }
+    pub fn set_music_loops_on_end(&mut self, v: u8) {
+        self.write_ram(0x062C, v)
+    }
     /// 设 `MusicContFlags`（`$068D`）。
-    pub fn set_music_cont_flags(&mut self, v: u8) { self.write_ram(0x068D, v) }
+    pub fn set_music_cont_flags(&mut self, v: u8) {
+        self.write_ram(0x068D, v)
+    }
     /// `MusicLoopFlags`（`$065D`）。
-    pub fn music_loop_flags(&self) -> u8 { self.read_ram(0x065D) }
+    pub fn music_loop_flags(&self) -> u8 {
+        self.read_ram(0x065D)
+    }
     /// 设 `MusicLoopFlags`（`$065D`）。
-    pub fn set_music_loop_flags(&mut self, v: u8) { self.write_ram(0x065D, v) }
+    pub fn set_music_loop_flags(&mut self, v: u8) {
+        self.write_ram(0x065D, v)
+    }
 
     // ---- TileBlasts 池（`$0500`，13 槽 × 16 B；`constants_ram.asm:986`）----
     // 【为什么收口在本文件】与 [`Self::frame_count`]/[`Self::kraid_lint_counter`] 同族：
@@ -1345,7 +1345,6 @@ impl Manager {
         self.write_ram(crate::ram_map::SAMUS_DOOR_DATA, v);
     }
 
-
     /// `StatuesBridgeIsSpawned`（`$0054`）。
     pub fn statues_bridge_spawned(&self) -> u8 {
         self.read_ram(crate::ram_map::STATUES_BRIDGE_SPAWNED)
@@ -1373,8 +1372,7 @@ impl Manager {
     }
     /// 槽内 `roomRAMPtr`（两个字节合成 u16）。
     pub fn tb_ptr(&self, slot: u8) -> u16 {
-        (self.read_ram(Self::tb_addr(slot, 9)) as u16) << 8
-            | self.read_ram(Self::tb_addr(slot, 8)) as u16
+        (self.read_ram(Self::tb_addr(slot, 9)) as u16) << 8 | self.read_ram(Self::tb_addr(slot, 8)) as u16
     }
     /// 设 `roomRAMPtr`。
     pub fn set_tb_ptr(&mut self, slot: u8, v: u16) {
@@ -1440,8 +1438,7 @@ impl Manager {
     }
     /// 槽内 `roomRAMPtr`（左上角瓦的 RoomRAM 地址）。
     pub fn zeb_ptr(&self, slot: u8) -> u16 {
-        (self.read_ram(Self::zeb_addr(slot, 2)) as u16) << 8
-            | self.read_ram(Self::zeb_addr(slot, 1)) as u16
+        (self.read_ram(Self::zeb_addr(slot, 2)) as u16) << 8 | self.read_ram(Self::zeb_addr(slot, 1)) as u16
     }
     pub fn set_zeb_ptr(&mut self, slot: u8, v: u16) {
         self.write_ram(Self::zeb_addr(slot, 1), v as u8);
@@ -1531,22 +1528,34 @@ impl Manager {
         self.render.mirror = self.read_ram(crate::ram_map::MIRROR_CNTRL) & 0x08 != 0;
     }
 
-    pub fn set_in_area(&mut self, v: u8) { self.write_ram(crate::ram_map::IN_AREA, v); }
+    pub fn set_in_area(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::IN_AREA, v);
+    }
 
     /// `InArea`（`$0074`）**原值**（不剥 `$10` 位）——`$10` 位参与判据的 asm（如
     /// `LDD5B ; 07:DD5F` 的 `cmp #$13`）必须用它，不能走 `frame::cur_area`（那是 `& $0F`）。
-    pub fn in_area_raw(&self) -> u8 { self.read_ram(crate::ram_map::IN_AREA) }
+    pub fn in_area_raw(&self) -> u8 {
+        self.read_ram(crate::ram_map::IN_AREA)
+    }
 
     /// `TitleRoutine`（`$001F`）——标题/引导流程的当前步（`$15` 起进密码、`$1D` 起进画面）。
-    pub fn title_routine(&self) -> u8 { self.read_ram(crate::ram_map::TITLE_ROUTINE) }
+    pub fn title_routine(&self) -> u8 {
+        self.read_ram(crate::ram_map::TITLE_ROUTINE)
+    }
     /// 见 [`Self::title_routine`]。
-    pub fn set_title_routine(&mut self, v: u8) { self.write_ram(crate::ram_map::TITLE_ROUTINE, v) }
+    pub fn set_title_routine(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::TITLE_ROUTINE, v)
+    }
 
     /// `EndingType`（`$6872`，`constants_ram.asm:1223`）——结局档位（0…3）。
-    pub fn ending_kind(&self) -> u8 { self.read_ram(crate::ram_map::ENDING_TYPE) }
+    pub fn ending_kind(&self) -> u8 {
+        self.read_ram(crate::ram_map::ENDING_TYPE)
+    }
 
     /// `AtEnding`（`$6883`，`constants_ram.asm:1243`）——是否进入结局流程。
-    pub fn at_ending(&self) -> bool { self.read_ram(crate::ram_map::AT_ENDING) != 0 }
+    pub fn at_ending(&self) -> bool {
+        self.read_ram(crate::ram_map::AT_ENDING) != 0
+    }
 
     /// 音效通道 `channel`（0..=2 → SQ1/SQ2/TRI）的 `used-by-sfx` 字节（`$0653-$0655`）。
     pub fn sfx_channel_used(&self, channel: u8) -> u8 {
@@ -1565,68 +1574,122 @@ impl Manager {
     }
 
     /// `GamePaused`（`$0031`）——`PauseMode` 翻转的暂停位。
-    pub fn game_paused(&self) -> u8 { self.read_ram(crate::ram_map::GAME_PAUSED) }
+    pub fn game_paused(&self) -> u8 {
+        self.read_ram(crate::ram_map::GAME_PAUSED)
+    }
     /// 见 [`Self::game_paused`]。
-    pub fn set_game_paused(&mut self, v: u8) { self.write_ram(crate::ram_map::GAME_PAUSED, v) }
+    pub fn set_game_paused(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::GAME_PAUSED, v)
+    }
 
     /// `TimerDelay`（`$0029`）——每 10 帧递减一次的延时计数（`UpdateTimer ; 07:C103`）。
-    pub fn timer_delay(&self) -> u8 { self.read_ram(crate::ram_map::TIMER_DELAY) }
+    pub fn timer_delay(&self) -> u8 {
+        self.read_ram(crate::ram_map::TIMER_DELAY)
+    }
     /// 见 [`Self::timer_delay`]。
-    pub fn set_timer_delay(&mut self, v: u8) { self.write_ram(crate::ram_map::TIMER_DELAY, v) }
+    pub fn set_timer_delay(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::TIMER_DELAY, v)
+    }
 
     /// `Joy2Status`（`$0015` 读口）——副手柄原始按键位（测试/回放摆键用）。
-    pub fn joy2_status_raw(&self) -> u8 { self.read_ram(crate::ram_map::JOY2_STATUS) }
+    pub fn joy2_status_raw(&self) -> u8 {
+        self.read_ram(crate::ram_map::JOY2_STATUS)
+    }
     /// 见 [`Self::joy2_status_raw`]。
-    pub fn set_joy2_status_raw(&mut self, v: u8) { self.write_ram(crate::ram_map::JOY2_STATUS, v) }
+    pub fn set_joy2_status_raw(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::JOY2_STATUS, v)
+    }
 
     /// `RandomNumber1`（`$0015`）——掉落/敌方 AI 的随机字节。
-    pub fn random1(&self) -> u8 { self.read_ram(crate::ram_map::RANDOM1) }
+    pub fn random1(&self) -> u8 {
+        self.read_ram(crate::ram_map::RANDOM1)
+    }
     /// 写 `RandomNumber1`（`$0015`）——测试/诊断摆随机源用。
-    pub fn set_random1(&mut self, v: u8) { self.write_ram(crate::ram_map::RANDOM1, v); }
+    pub fn set_random1(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::RANDOM1, v);
+    }
 
     /// `MissilePickupQtyMax`（`$0093`）——本房导弹掉落上限（区初始化/门入场写）。
-    pub fn pickup_missile_qty_max(&self) -> u8 { self.read_ram(0x0093) }
+    pub fn pickup_missile_qty_max(&self) -> u8 {
+        self.read_ram(0x0093)
+    }
     /// 见 [`Self::pickup_missile_qty_max`]。
-    pub fn set_pickup_missile_qty_max(&mut self, v: u8) { self.write_ram(0x0093, v); }
+    pub fn set_pickup_missile_qty_max(&mut self, v: u8) {
+        self.write_ram(0x0093, v);
+    }
     /// `EnergyPickupQtyMax`（`$0094`）——本房能量掉落上限。
-    pub fn pickup_energy_qty_max(&self) -> u8 { self.read_ram(0x0094) }
+    pub fn pickup_energy_qty_max(&self) -> u8 {
+        self.read_ram(0x0094)
+    }
     /// 见 [`Self::pickup_energy_qty_max`]。
-    pub fn set_pickup_energy_qty_max(&mut self, v: u8) { self.write_ram(0x0094, v); }
+    pub fn set_pickup_energy_qty_max(&mut self, v: u8) {
+        self.write_ram(0x0094, v);
+    }
     /// `MissilePickupQtyCur`（`$0095`）——已生成导弹掉落数。
-    pub fn pickup_missile_qty_cur(&self) -> u8 { self.read_ram(0x0095) }
+    pub fn pickup_missile_qty_cur(&self) -> u8 {
+        self.read_ram(0x0095)
+    }
     /// 见 [`Self::pickup_missile_qty_cur`]。
-    pub fn set_pickup_missile_qty_cur(&mut self, v: u8) { self.write_ram(0x0095, v); }
+    pub fn set_pickup_missile_qty_cur(&mut self, v: u8) {
+        self.write_ram(0x0095, v);
+    }
     /// `EnergyPickupQtyCur`（`$0096`）——已生成能量掉落数。
-    pub fn pickup_energy_qty_cur(&self) -> u8 { self.read_ram(0x0096) }
+    pub fn pickup_energy_qty_cur(&self) -> u8 {
+        self.read_ram(0x0096)
+    }
     /// 见 [`Self::pickup_energy_qty_cur`]。
-    pub fn set_pickup_energy_qty_cur(&mut self, v: u8) { self.write_ram(0x0096, v); }
+    pub fn set_pickup_energy_qty_cur(&mut self, v: u8) {
+        self.write_ram(0x0096, v);
+    }
     /// 设 `ScrollDir`（`$0049`）。
-    pub fn set_scroll_dir(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_DIR, v); }
+    pub fn set_scroll_dir(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::SCROLL_DIR, v);
+    }
     /// 测试/诊断用：写 `ScrollX($00FD)`（`no-raw-addr` 门要求经访问器而非裸地址）。
-    pub fn set_scroll_x(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_X, v); }
+    pub fn set_scroll_x(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::SCROLL_X, v);
+    }
 
     /// 测试/诊断用：写 `ScrollY($00FC)`（`no-raw-addr` 门要求经访问器而非裸地址）。
-    pub fn set_scroll_y(&mut self, v: u8) { self.write_ram(crate::ram_map::SCROLL_Y, v); }
+    pub fn set_scroll_y(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::SCROLL_Y, v);
+    }
 
     /// `ScrollY`（`$00FC`）——房间竖向滚动像素。
-    pub fn scroll_y(&self) -> u8 { self.read_ram(crate::ram_map::SCROLL_Y) }
+    pub fn scroll_y(&self) -> u8 {
+        self.read_ram(crate::ram_map::SCROLL_Y)
+    }
 
     /// `MapPosY`（`$004F`）读；写请用 [`Self::set_map_pos_y`]（只写 Y，不连带 `$0050`）。
-    pub fn map_pos_y(&self) -> u8 { self.read_ram(crate::ram_map::MAP_POS_Y) }
+    pub fn map_pos_y(&self) -> u8 {
+        self.read_ram(crate::ram_map::MAP_POS_Y)
+    }
     /// `MapPosY`（`$004F`）单字节写——**不**触碰 `MapPosX($0050)`。
-    pub fn set_map_pos_y(&mut self, v: u8) { self.write_ram(crate::ram_map::MAP_POS_Y, v); }
+    pub fn set_map_pos_y(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::MAP_POS_Y, v);
+    }
 
     /// `TempScrollDir`（`$004A`）——列流防重判基准。
-    pub fn temp_scroll_dir(&self) -> u8 { self.read_ram(0x004A) }
-    pub fn set_temp_scroll_dir(&mut self, v: u8) { self.write_ram(0x004A, v); }
+    pub fn temp_scroll_dir(&self) -> u8 {
+        self.read_ram(0x004A)
+    }
+    pub fn set_temp_scroll_dir(&mut self, v: u8) {
+        self.write_ram(0x004A, v);
+    }
 
     /// `PPUDataPending`（`$001B`）——NMI 数据泵门（≠ `$001C PalettePending`）。
-    pub fn data_pending(&self) -> u8 { self.read_ram(crate::ram_map::PPU_DATA_PENDING) }
-    pub fn set_data_pending(&mut self, v: u8) { self.write_ram(crate::ram_map::PPU_DATA_PENDING, v); }
+    pub fn data_pending(&self) -> u8 {
+        self.read_ram(crate::ram_map::PPU_DATA_PENDING)
+    }
+    pub fn set_data_pending(&mut self, v: u8) {
+        self.write_ram(crate::ram_map::PPU_DATA_PENDING, v);
+    }
 
     /// `ScrollDir`（`$0049`，0=Up/1=Down/2=Left/3=Right）。
     /// `ScrollX($00FD)`——垂直/水平滚动的列像素（敌换名表判据要读它）。
-    pub fn scroll_x(&self) -> u8 { self.read_ram(crate::ram_map::SCROLL_X) }
+    pub fn scroll_x(&self) -> u8 {
+        self.read_ram(crate::ram_map::SCROLL_X)
+    }
 
     pub fn scroll_dir(&self) -> u8 {
         self.read_ram(crate::ram_map::SCROLL_DIR)
@@ -1715,18 +1778,13 @@ mod tests_mss {
     #[test]
     fn restore_leaves_no_typed_copy_in_storage() {
         let mut src = crate::state::Manager::default();
-        src.samus()
-            .set_status(crate::samus::state::SamusStatus::Roll);
-        src.enemy(3)
-            .set_status(crate::enemy::state::EnemyStatus::Active);
+        src.samus().set_status(crate::samus::state::SamusStatus::Roll);
+        src.enemy(3).set_status(crate::enemy::state::EnemyStatus::Active);
         let (ram, wram, regs) = src.capture_mss();
         let mut restored = crate::state::Manager::restore_mss(&ram, &wram, regs);
         assert_eq!(restored.ram()[0x0300], 0, "storage 不得保留 typed 副本");
         assert_eq!(restored.read_ram(0x0300), 3, "读径仍走 typed");
-        assert_eq!(
-            restored.enemy(3).status(),
-            crate::enemy::state::EnemyStatus::Active
-        );
+        assert_eq!(restored.enemy(3).status(), crate::enemy::state::EnemyStatus::Active);
     }
 
     /// 全非零字节面（`i%255+1` ∈ 1..=255）。**非零是判据的一部分**：typed 格若留在
@@ -1752,11 +1810,23 @@ mod tests_mss {
         let manifest: Vec<u16> = TypedRestoreManifest::ram_addrs().collect();
         let faces: Vec<(&str, Vec<u16>)> = vec![
             ("SamusState", crate::samus::state::SamusState::TYPED_ADDRS.to_vec()),
-            ("HealthChange", crate::samus::health_change::HealthChange::ADDRS.to_vec()),
-            ("SamusVitals", crate::memmap::samus_vitals_face::SamusVitals::ADDRS.to_vec()),
+            (
+                "HealthChange",
+                crate::samus::health_change::HealthChange::ADDRS.to_vec(),
+            ),
+            (
+                "SamusVitals",
+                crate::memmap::samus_vitals_face::SamusVitals::ADDRS.to_vec(),
+            ),
             ("SoundInitFlags", crate::sound::state::SoundInitFlags::ADDRS.to_vec()),
-            ("ObjectGlobals", crate::frame::Manager::world_object_global_addrs().collect()),
-            ("ScrollBlocks", crate::frame::Manager::world_scroll_blocks_addrs().collect()),
+            (
+                "ObjectGlobals",
+                crate::frame::Manager::world_object_global_addrs().collect(),
+            ),
+            (
+                "ScrollBlocks",
+                crate::frame::Manager::world_scroll_blocks_addrs().collect(),
+            ),
             // 页地址面：与 `ram_addrs()` 里同一枚举源（此处直接取范围，避免该文件增添标识符子串）
             ("页", (0x0200u16..0x0300).collect()),
             (
@@ -1765,15 +1835,11 @@ mod tests_mss {
             ),
             (
                 "RoomSpriteTablesFace::PowerUps",
-                crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs()
-                    .collect(),
+                crate::memmap::room_sprite_table_face::RoomSpriteTablesFace::power_up_addrs().collect(),
             ),
             // 实体内存批次 1 阶段 B：敌域 RAM 面 256 B + 零页语义状态 53 B 归 `Manager.enemies`。
             ("Enemies::RAM", crate::entity::enemy_ram_addrs().collect()),
-            (
-                "Enemies::zero_page",
-                crate::entity::enemy_zero_page_addrs().collect(),
-            ),
+            ("Enemies::zero_page", crate::entity::enemy_zero_page_addrs().collect()),
         ];
         let mut union: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
         for (name, addrs) in faces {
@@ -1818,10 +1884,7 @@ mod tests_mss {
         let mut manifest: Vec<u16> = TypedRestoreManifest::ram_addrs().collect();
         bypass.sort_unstable();
         manifest.sort_unstable();
-        assert_eq!(
-            bypass, manifest,
-            "RAM 面：读径绕过 storage 的地址集合 != typed 清单"
-        );
+        assert_eq!(bypass, manifest, "RAM 面：读径绕过 storage 的地址集合 != typed 清单");
 
         // 【I-1】**扫全 WRAM 面**（$6000-$7FFF），不是只扫敌槽窗：
         // 旧窗右端 `$6AF4+SLOT_COUNT*16` 是左闭右开、恰好顶到爆炸额外面基址 `$6BB4` 之前，
@@ -1848,9 +1911,7 @@ mod tests_mss {
     fn explosion_extra_face_is_entity_owned_and_carves_out_storage() {
         use crate::enemy::explosion::{EXTRA_BASE, EXTRA_STRIDE, SLOT_COUNT as EX_SLOTS};
         let face: Vec<u16> = (0..EX_SLOTS as u16)
-            .flat_map(|slot| {
-                (0..EXTRA_STRIDE).map(move |off| EXTRA_BASE + slot * EXTRA_STRIDE + off)
-            })
+            .flat_map(|slot| (0..EXTRA_STRIDE).map(move |off| EXTRA_BASE + slot * EXTRA_STRIDE + off))
             .collect();
 
         let manifest: Vec<u16> = TypedRestoreManifest::wram_addrs().collect();
@@ -1861,8 +1922,7 @@ mod tests_mss {
             );
         }
 
-        let ens_end =
-            crate::enemy::state::ENS_EXTRA_BASE + crate::enemy::state::SLOT_COUNT as u16 * 16 - 1;
+        let ens_end = crate::enemy::state::ENS_EXTRA_BASE + crate::enemy::state::SLOT_COUNT as u16 * 16 - 1;
         assert_eq!(face[0], ens_end + 1, "爆炸额外面必须紧接敌槽 WRAM 面末格");
         assert_eq!(
             *face.last().unwrap(),
@@ -1875,16 +1935,8 @@ mod tests_mss {
         let mem = Manager::restore_mss(&ram, &wram, Registers::default());
         for a in face {
             let i = ((a - 0x6000) & 0x1FFF) as usize;
-            assert_eq!(
-                mem.read_wram(a),
-                wram[i],
-                "{a:#06X}：爆炸额外面读径走实体回灌值"
-            );
-            assert_eq!(
-                mem.wram()[i],
-                0,
-                "{a:#06X}：爆炸额外面已归实体，storage 必须被清零"
-            );
+            assert_eq!(mem.read_wram(a), wram[i], "{a:#06X}：爆炸额外面读径走实体回灌值");
+            assert_eq!(mem.wram()[i], 0, "{a:#06X}：爆炸额外面已归实体，storage 必须被清零");
         }
     }
 
@@ -1921,11 +1973,7 @@ mod tests_mss {
                 continue;
             }
             let i = (a - 0x6000) as usize;
-            assert_eq!(
-                mem.wram()[i],
-                wram[i],
-                "{a:#06X}：WRAM 未迁族必须留在字节面"
-            );
+            assert_eq!(mem.wram()[i], wram[i], "{a:#06X}：WRAM 未迁族必须留在字节面");
             assert_eq!(mem.read_wram(a), wram[i], "{a:#06X}：WRAM 未迁族读径同值");
         }
 
@@ -1987,10 +2035,14 @@ mod tests_sound_ram_face {
     #[test]
     fn music_channel_base_reads_each_channel_pair() {
         let mut m = Manager::default();
-        m.write_ram(0x0630, 0x10); m.write_ram(0x0631, 0x11);
-        m.write_ram(0x0632, 0x20); m.write_ram(0x0633, 0x21);
-        m.write_ram(0x0634, 0x30); m.write_ram(0x0635, 0x31);
-        m.write_ram(0x0636, 0x40); m.write_ram(0x0637, 0x41);
+        m.write_ram(0x0630, 0x10);
+        m.write_ram(0x0631, 0x11);
+        m.write_ram(0x0632, 0x20);
+        m.write_ram(0x0633, 0x21);
+        m.write_ram(0x0634, 0x30);
+        m.write_ram(0x0635, 0x31);
+        m.write_ram(0x0636, 0x40);
+        m.write_ram(0x0637, 0x41);
         assert_eq!(m.music_channel_base(0), 0x1110);
         assert_eq!(m.music_channel_base(1), 0x2120);
         assert_eq!(m.music_channel_base(2), 0x3130);

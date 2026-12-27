@@ -13,9 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_data::extract::{
-    build_meta_json, sections, write_pack, Section, EXPECTED_ROM_CRC32, EXPECTED_ROM_SIZE,
-};
+use game_data::extract::{build_meta_json, sections, write_pack, Section, EXPECTED_ROM_CRC32, EXPECTED_ROM_SIZE};
 use game_data::pack::{crc32, PackKey, PackView};
 
 fn usage() -> String {
@@ -41,7 +39,13 @@ struct Args {
 fn parse_args(argv: Vec<String>) -> Result<Args, String> {
     let mut it = argv.into_iter().skip(1);
     let cmd = it.next().ok_or_else(|| "缺少子命令".to_string())?;
-    let mut a = Args { cmd, rom: None, out: None, pack: None, force: false };
+    let mut a = Args {
+        cmd,
+        rom: None,
+        out: None,
+        pack: None,
+        force: false,
+    };
     while let Some(x) = it.next() {
         match x.as_str() {
             "--rom" => a.rom = Some(PathBuf::from(it.next().ok_or("--rom 缺参数")?)),
@@ -83,7 +87,13 @@ fn cmd_extract(a: &Args) -> Result<(), String> {
     let mut secs = sections(&rom)?;
     // meta.json 段（id 0）：描述+校验用，运行时从不读。**派生投影**，由提取侧常量生成。
     let meta = build_meta_json(&secs, got_crc, rom.len() as u32)?;
-    secs.insert(0, Section { key: PackKey::Meta, data: meta });
+    secs.insert(
+        0,
+        Section {
+            key: PackKey::Meta,
+            data: meta,
+        },
+    );
     let bytes = write_pack(&secs, got_crc, rom.len() as u32);
     if let Some(dir) = out.parent() {
         if !dir.as_os_str().is_empty() {
@@ -131,7 +141,12 @@ fn cmd_verify(a: &Args) -> Result<(), String> {
             }
             Some(got) => {
                 if got == &s.data[..] {
-                    println!("  {:<10} OK  {:>7} B  crc32={:08X}", s.key.name(), got.len(), crc32(got));
+                    println!(
+                        "  {:<10} OK  {:>7} B  crc32={:08X}",
+                        s.key.name(),
+                        got.len(),
+                        crc32(got)
+                    );
                 } else {
                     println!(
                         "  {:<10} 不一致：包 {} B / ROM 重算 {} B",

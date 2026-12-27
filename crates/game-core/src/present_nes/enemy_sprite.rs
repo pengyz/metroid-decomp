@@ -143,8 +143,7 @@ fn draw_at(mem: &mut crate::frame::Manager, x: u8, view: View) {
     let visible = enemy_check_if_visible_inner(mem, x);
     // bit1 闩（`asm :6178-6186` `and #$FD / ora (txa<<1)`）。
     let d5 = mem.ens_face(x).data05();
-    mem.ens_face(x)
-        .set_data05((d5 & 0xFD) | ((visible as u8) << 1));
+    mem.ens_face(x).set_data05((d5 & 0xFD) | ((visible as u8) << 1));
     if !visible {
         mem.set_obj_cntrl(0);
         return;

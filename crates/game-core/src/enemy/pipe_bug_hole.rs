@@ -131,22 +131,10 @@ fn update_pipe_bug_hole(mem: &mut Manager, slot: u8) {
     let ex = mem.enemy(eslot).pos_x();
     let ehi = (mem.enemy(eslot).hi() ^ ppuctrl) & 0x01;
     // `GetRadiusSumsOfEnXSlotAndObjYSlot`：敌半径 + Samus 半径。
-    let ry = mem
-        .enemy(eslot)
-        .radius_y()
-        .wrapping_add(mem.object(0).radius_y());
-    let rx = mem
-        .enemy(eslot)
-        .radius_x()
-        .wrapping_add(mem.object(0).radius_x());
+    let ry = mem.enemy(eslot).radius_y().wrapping_add(mem.object(0).radius_y());
+    let rx = mem.enemy(eslot).radius_x().wrapping_add(mem.object(0).radius_x());
     // `CheckCollisionOfXSlotAndYSlot` + `bcc …@RTS`：**重叠（太近）⇒ 本帧放弃**。
-    let coll = crate::samus::physics::check_collision_of_slots(
-        (ey, ex, ehi),
-        (sy, sx, shi),
-        ry,
-        rx,
-        mem.scroll_dir(),
-    );
+    let coll = crate::samus::physics::check_collision_of_slots((ey, ex, ehi), (sy, sx, shi), ry, rx, mem.scroll_dir());
     if !coll.no_overlap {
         return;
     }
@@ -324,10 +312,7 @@ mod tests_pipe_bug_hole {
         let raw = game_data::assets::enemy_facing(0)[7];
         assert_eq!(m.enemy(1).data05(), (raw & 0x80) | (0x02 & 0x01));
         // `delay ← EnemyInitDelayTbl[type]`。
-        assert_eq!(
-            m.enemy(1).delay(),
-            game_data::assets::enemy_init_delay(0)[7]
-        );
+        assert_eq!(m.enemy(1).delay(), game_data::assets::enemy_init_delay(0)[7]);
     }
 
     /// 装载：`hi ← GetNameTableAtScrollDir`（`lda PPUCTRL_ZP / eor #$01 / and #$01`）——
@@ -415,11 +400,7 @@ mod tests_pipe_bug_hole {
         m.object(0).set_radius_x(0x10);
         update_pipe_bug_hole(&mut m, 3);
         assert_eq!(m.enemy(1).status_raw(), 0, "未生");
-        assert_eq!(
-            m.enemy(1).radius_x(),
-            0x18,
-            "半径已写（asm 位置在判碰撞之前）"
-        );
+        assert_eq!(m.enemy(1).radius_x(), 0x18, "半径已写（asm 位置在判碰撞之前）");
     }
 
     /// 件序 quirk：`UpdateAllPipeBugHoles` 只跑槽 3/2/1，**槽 0 永不更新**。

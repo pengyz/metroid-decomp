@@ -54,10 +54,7 @@ fn check_order(events: &[Event], path: &Path) -> Result<(), ParseError> {
             return Err(ParseError {
                 path: path.display().to_string(),
                 line: 0,
-                message: format!(
-                    "帧号乱序：f{} 出现在 f{} 之后（要求非递减）",
-                    w[1].frame, w[0].frame
-                ),
+                message: format!("帧号乱序：f{} 出现在 f{} 之后（要求非递减）", w[1].frame, w[0].frame),
             });
         }
     }
@@ -194,7 +191,11 @@ pub struct Stat {
 
 pub fn stats(events: &[Event], addr: u32) -> Option<Stat> {
     let mut st: Option<Stat> = None;
-    for e in events.iter().filter(|e| e.addr == addr).filter(|e| e.kind != "exec" || e.value > 0) {
+    for e in events
+        .iter()
+        .filter(|e| e.addr == addr)
+        .filter(|e| e.kind != "exec" || e.value > 0)
+    {
         st = Some(match st {
             None => Stat {
                 count: 1,
@@ -214,11 +215,7 @@ pub fn stats(events: &[Event], addr: u32) -> Option<Stat> {
 }
 
 /// 逐帧对照：仅保留两侧至少一侧有事件的帧。
-pub fn join_by_frame(
-    emu: &[Event],
-    rust: &[Event],
-    addr: u32,
-) -> Vec<(u32, Option<u32>, Option<u32>)> {
+pub fn join_by_frame(emu: &[Event], rust: &[Event], addr: u32) -> Vec<(u32, Option<u32>, Option<u32>)> {
     let mut map: BTreeMap<u32, (Option<u32>, Option<u32>)> = BTreeMap::new();
     for e in emu.iter().filter(|e| e.addr == addr) {
         map.entry(e.frame).or_default().0 = Some(e.value);
@@ -262,8 +259,14 @@ fn parse_cli(args: &[String]) -> Result<(PathBuf, PathBuf, Vec<u32>, u32, u32, O
         let a = &args[i];
         let next = |i: usize| -> Result<&String, String> { args.get(i + 1).ok_or_else(|| format!("{a} 缺参数值")) };
         match a.as_str() {
-            "--fceux-events" => { fceux = Some(PathBuf::from(next(i)?)); i += 2; }
-            "--rust-trace" => { rust = Some(PathBuf::from(next(i)?)); i += 2; }
+            "--fceux-events" => {
+                fceux = Some(PathBuf::from(next(i)?));
+                i += 2;
+            }
+            "--rust-trace" => {
+                rust = Some(PathBuf::from(next(i)?));
+                i += 2;
+            }
             "--addrs" => {
                 addrs = next(i)?
                     .split(',')
@@ -275,14 +278,33 @@ fn parse_cli(args: &[String]) -> Result<(PathBuf, PathBuf, Vec<u32>, u32, u32, O
                     .collect::<Result<Vec<_>, _>>()?;
                 i += 2;
             }
-            "--from" => { from = next(i)?.trim().parse().map_err(|e| format!("--from: {e}"))?; i += 2; }
-            "--to" => { to = next(i)?.trim().parse().map_err(|e| format!("--to: {e}"))?; i += 2; }
-            "--csv" => { csv = Some(PathBuf::from(next(i)?)); i += 2; }
-            "-h" | "--help" => { println!("{HELP}"); std::process::exit(0); }
+            "--from" => {
+                from = next(i)?.trim().parse().map_err(|e| format!("--from: {e}"))?;
+                i += 2;
+            }
+            "--to" => {
+                to = next(i)?.trim().parse().map_err(|e| format!("--to: {e}"))?;
+                i += 2;
+            }
+            "--csv" => {
+                csv = Some(PathBuf::from(next(i)?));
+                i += 2;
+            }
+            "-h" | "--help" => {
+                println!("{HELP}");
+                std::process::exit(0);
+            }
             other => return Err(format!("未知参数 {other:?}")),
         }
     }
-    Ok((fceux.ok_or("缺 --fceux-events")?, rust.ok_or("缺 --rust-trace")?, addrs, from, to, csv))
+    Ok((
+        fceux.ok_or("缺 --fceux-events")?,
+        rust.ok_or("缺 --rust-trace")?,
+        addrs,
+        from,
+        to,
+        csv,
+    ))
 }
 
 pub fn cli(args: Vec<String>) -> i32 {
@@ -290,8 +312,14 @@ pub fn cli(args: Vec<String>) -> i32 {
         Ok(v) => v,
         Err(e) => return die(&e),
     };
-    let mut emu = match read_events_csv(&fceux_path) { Ok(v) => v, Err(e) => return die(&e.to_string()) };
-    let mut rust = match read_rust_trace(&rust_path) { Ok(v) => v, Err(e) => return die(&e.to_string()) };
+    let mut emu = match read_events_csv(&fceux_path) {
+        Ok(v) => v,
+        Err(e) => return die(&e.to_string()),
+    };
+    let mut rust = match read_rust_trace(&rust_path) {
+        Ok(v) => v,
+        Err(e) => return die(&e.to_string()),
+    };
     emu.retain(|e| e.frame >= from && e.frame <= to);
     rust.retain(|e| e.frame >= from && e.frame <= to);
 
@@ -303,7 +331,10 @@ pub fn cli(args: Vec<String>) -> i32 {
         let slot_s = slot.map(|s| s.to_string()).unwrap_or_else(|| "-".into());
         for (side, events) in [("emu", &emu), ("rust", &rust)] {
             match stats(events, addr) {
-                Some(s) => println!("0x{addr:04X}  {side:<4}  {slot_s:<4}  {:<6} {:<6} {:<6} {}", s.count, s.first, s.last, s.last_value),
+                Some(s) => println!(
+                    "0x{addr:04X}  {side:<4}  {slot_s:<4}  {:<6} {:<6} {:<6} {}",
+                    s.count, s.first, s.last, s.last_value
+                ),
                 None => println!("0x{addr:04X}  {side:<4}  {slot_s:<4}  -      -      -      -"),
             }
         }
@@ -318,7 +349,14 @@ pub fn cli(args: Vec<String>) -> i32 {
                 had_mismatch = true;
                 println!("  f{f:<6} 0x{addr:04X} slot={slot_s} emu={a:?} rust={b:?} {note}");
             }
-            rows.push((f, addr, slot, a.map(|x| x.to_string()).unwrap_or_default(), b.map(|x| x.to_string()).unwrap_or_default(), note.to_string()));
+            rows.push((
+                f,
+                addr,
+                slot,
+                a.map(|x| x.to_string()).unwrap_or_default(),
+                b.map(|x| x.to_string()).unwrap_or_default(),
+                note.to_string(),
+            ));
         }
     }
     if let Some(path) = csv {
@@ -327,5 +365,9 @@ pub fn cli(args: Vec<String>) -> i32 {
         }
         println!("csv: {}", path.display());
     }
-    if had_mismatch { 1 } else { 0 }
+    if had_mismatch {
+        1
+    } else {
+        0
+    }
 }

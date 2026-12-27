@@ -50,7 +50,9 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
     // （asm prg7:251）。FC 不走 iter_span_fc（滚动迭代=普通游戏迭代——main_loop_iter 尾
     // inc 即该迭代唯一一次；emu 实录 f915=132→f918=133→f919=134 每 iteration 单 inc；
     // span_fc 只适用于工作拍 FC 被冻结的 title 臂形——双加=+1 相位差根因，f918 实录）。
-    if name_table_r1_gate(mem) { return; }
+    if name_table_r1_gate(mem) {
+        return;
+    }
     let rn = mem.room_number();
     // 【多帧载房任务机（2026-11-19 A-lite）】`RoomNumber` 在冻结窗内保持**要载的房号**
     // （emu 帧边界实录），所以「这是不是一次载房请求」不能只看 `RoomNumber < $F0`——
@@ -147,12 +149,12 @@ pub(crate) fn check_update_name_table(mem: &mut Manager) {
 /// 30 行竖写（dst+idx+row*32（PPU inc=32 形））。
 pub fn stream_column_kick(mem: &mut Manager) {
     mem.frame_streamed = true; // 每帧工作量计费 V1：本拍含流送列写
-    // 【证伪更正（2026-10-28）】goal-r22「列写=PPU 重活⇒NMI bogged 2 帧」=**误归因**
-    // ——emu 实测 f916-917/f1064-1065 各停 2 帧=**载房窗 bog**（GetRoomNum 越界载房
-    // （more_init 序列 [1,0,0,1] 已模））非逐列写 bog。逐列写 bog⇒移动相移：
-    // L4 实证（摘除前后）：f950 18574→1134px（回基线）/l380 8645→1105px。**已永久移除**。
-    // 【asm 正源】VRAMStructWrite 入口复位地址锁存（$2002 读（render.rs reset_addr_latch
-    // 注））——防 2006 对相位错位（列写落错址根因面）。
+                               // 【证伪更正（2026-10-28）】goal-r22「列写=PPU 重活⇒NMI bogged 2 帧」=**误归因**
+                               // ——emu 实测 f916-917/f1064-1065 各停 2 帧=**载房窗 bog**（GetRoomNum 越界载房
+                               // （more_init 序列 [1,0,0,1] 已模））非逐列写 bog。逐列写 bog⇒移动相移：
+                               // L4 实证（摘除前后）：f950 18574→1134px（回基线）/l380 8645→1105px。**已永久移除**。
+                               // 【asm 正源】VRAMStructWrite 入口复位地址锁存（$2002 读（render.rs reset_addr_latch
+                               // 注））——防 2006 对相位错位（列写落错址根因面）。
     mem.render.reset_addr_latch();
     let dir = mem.scroll_dir();
     let idx = (mem.scroll_x() & 0xF8) >> 3;
@@ -270,15 +272,24 @@ pub(crate) fn scroll_up(mem: &mut Manager) -> bool {
         }
         mem.set_scroll_dir(0);
         if mem.scroll_y() != 0 {
-            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
+            {
+                let y = mem.map_pos_y();
+                mem.set_map_pos_y(y.wrapping_sub(1));
+            }
         }
     }
     let mut x = mem.scroll_y();
     if x == 0 {
-        { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
+        {
+            let y = mem.map_pos_y();
+            mem.set_map_pos_y(y.wrapping_sub(1));
+        }
         if !scroll_block_gate(mem) {
             // @atTopBound：上界（GetRoomNum CF=1）——MapPosY 复位
-            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
+            {
+                let y = mem.map_pos_y();
+                mem.set_map_pos_y(y.wrapping_add(1));
+            }
             return false;
         }
         toggle_name_table(mem);
@@ -315,14 +326,23 @@ pub(crate) fn scroll_down(mem: &mut Manager) -> bool {
         }
         mem.set_scroll_dir(1);
         if mem.scroll_y() != 0 {
-            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
+            {
+                let y = mem.map_pos_y();
+                mem.set_map_pos_y(y.wrapping_add(1));
+            }
         }
     }
     if mem.scroll_y() == 0 {
-        { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_add(1)); }
+        {
+            let y = mem.map_pos_y();
+            mem.set_map_pos_y(y.wrapping_add(1));
+        }
         if !scroll_block_gate(mem) {
             // atBottomBound：下界——MapPosY 复位
-            { let y = mem.map_pos_y(); mem.set_map_pos_y(y.wrapping_sub(1)); }
+            {
+                let y = mem.map_pos_y();
+                mem.set_map_pos_y(y.wrapping_sub(1));
+            }
             return false;
         }
     }
@@ -383,7 +403,8 @@ mod accessor_476_checks {
 
         assert_eq!(m.map_pos_y(), 0x22, "MapPosY 必须被写入");
         assert_eq!(
-            m.map_pos().0, 0xAB,
+            m.map_pos().0,
+            0xAB,
             "MapPosX($0050) 必须保持不变（set_map_pos_y 只写 Y）"
         );
         assert_eq!(m.map_pos(), (0xAB, 0x22));

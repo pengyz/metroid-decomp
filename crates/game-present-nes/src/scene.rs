@@ -4,13 +4,11 @@
 //! 应用层不依赖本 crate。
 
 use game_data::assets::{
-    enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data,
-    OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
+    enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_present::{
-    DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
-    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid,
-    TileRef,
+    DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
+    ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -34,27 +32,19 @@ const EXPLODE_INDEX_TABLE: [u8; 3] = [0, 24, 48];
 /// 旧 `ExplodePlacementTbl 07:E04C`：爆炸动画 Y 位移表
 /// （Top/Middle/Bottom 各 24 字节；索引 = 组偏移 + `ObjectCounter` − 1）。
 const EXPLODE_PLACEMENT_TABLE: [u8; 72] = [
-    0xFC, 0xF8, 0xF4, 0xF0, 0xEE, 0xEC, 0xEA, 0xE8, 0xE7, 0xE6, 0xE6, 0xE5, 0xE5, 0xE4, 0xE4, 0xE3,
-    0xE5, 0xE7, 0xE9, 0xEB, 0xEF, 0xF3, 0xF7, 0xFB, 0xFE, 0xFC, 0xFA, 0xF8, 0xF6, 0xF4, 0xF2, 0xF0,
-    0xEE, 0xED, 0xEB, 0xEA, 0xE9, 0xE8, 0xE7, 0xE6, 0xE6, 0xE6, 0xE6, 0xE6, 0xE8, 0xEA, 0xEC, 0xEE,
-    0xFE, 0xFC, 0xFA, 0xF8, 0xF7, 0xF6, 0xF5, 0xF4, 0xF3, 0xF2, 0xF1, 0xF1, 0xF0, 0xF0, 0xEF, 0xEF,
-    0xEF, 0xEF, 0xEF, 0xEF, 0xF0, 0xF0, 0xF1, 0xF2,
+    0xFC, 0xF8, 0xF4, 0xF0, 0xEE, 0xEC, 0xEA, 0xE8, 0xE7, 0xE6, 0xE6, 0xE5, 0xE5, 0xE4, 0xE4, 0xE3, 0xE5, 0xE7, 0xE9,
+    0xEB, 0xEF, 0xF3, 0xF7, 0xFB, 0xFE, 0xFC, 0xFA, 0xF8, 0xF6, 0xF4, 0xF2, 0xF0, 0xEE, 0xED, 0xEB, 0xEA, 0xE9, 0xE8,
+    0xE7, 0xE6, 0xE6, 0xE6, 0xE6, 0xE6, 0xE8, 0xEA, 0xEC, 0xEE, 0xFE, 0xFC, 0xFA, 0xF8, 0xF7, 0xF6, 0xF5, 0xF4, 0xF3,
+    0xF2, 0xF1, 0xF1, 0xF0, 0xF0, 0xEF, 0xEF, 0xEF, 0xEF, 0xEF, 0xEF, 0xF0, 0xF0, 0xF1, 0xF2,
 ];
 
 /// 旧 `ExplodeYDisplace 07:DF7B` / `ExplodeXDisplace 07:DFB8`：place 字节高半字节
 /// 为 0x8 时按 `ObjectCounter` 计算爆炸精灵的位移（含静态 place 偏移与镜像翻转：
 /// 翻转时 `NegativeDisplacement = -(v + 8)`，同 `place_disp`）。
-fn explode_displacement(
-    place: u8,
-    static_displacement: u8,
-    counter: u8,
-    flip_flags: u8,
-    is_y: bool,
-) -> i8 {
+fn explode_displacement(place: u8, static_displacement: u8, counter: u8, flip_flags: u8, is_y: bool) -> i8 {
     let value: i32 = if is_y {
         let group = usize::from((place & 0x0E) >> 1).min(EXPLODE_INDEX_TABLE.len() - 1);
-        let index = usize::from(EXPLODE_INDEX_TABLE[group])
-            + usize::from(counter.saturating_sub(1));
+        let index = usize::from(EXPLODE_INDEX_TABLE[group]) + usize::from(counter.saturating_sub(1));
         i32::from(EXPLODE_PLACEMENT_TABLE[index.min(EXPLODE_PLACEMENT_TABLE.len() - 1)] as i8)
             + i32::from(static_displacement as i8)
     } else {
@@ -123,9 +113,7 @@ where
     loop {
         let b = frame_byte(frame_i);
         if b < 252 {
-            let (dy, dx) = if let Some(counter) = explode_counter.filter(|_| {
-                place_byte(place_i) & 0xF0 == 0x80
-            }) {
+            let (dy, dx) = if let Some(counter) = explode_counter.filter(|_| place_byte(place_i) & 0xF0 == 0x80) {
                 (
                     explode_displacement(
                         place_byte(place_i),
@@ -144,16 +132,8 @@ where
                 )
             } else {
                 (
-                    crate::present::sprite_placement_delta(
-                        place_byte(place_i),
-                        flip_flags,
-                        true,
-                    ),
-                    crate::present::sprite_placement_delta(
-                        place_byte(place_i.wrapping_add(1)),
-                        flip_flags,
-                        false,
-                    ),
+                    crate::present::sprite_placement_delta(place_byte(place_i), flip_flags, true),
+                    crate::present::sprite_placement_delta(place_byte(place_i.wrapping_add(1)), flip_flags, false),
                 )
             };
             let final_attr = attr ^ mirror;
@@ -189,12 +169,7 @@ where
     out
 }
 
-fn frame_sprites_with_override(
-    frame_id: usize,
-    screen_x: u8,
-    screen_y: u8,
-    obj_cntrl: Option<u8>,
-) -> Vec<Sprite> {
+fn frame_sprites_with_override(frame_id: usize, screen_x: u8, screen_y: u8, obj_cntrl: Option<u8>) -> Vec<Sprite> {
     frame_sprites_with_explode(frame_id, screen_x, screen_y, obj_cntrl, None)
 }
 
@@ -213,10 +188,7 @@ fn frame_sprites_with_explode(
         return Vec::new();
     };
     let ctrl = sprite_blob(fptr);
-    let Some(place_ptr) = read_u16_le(
-        data,
-        usize::from(OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2,
-    ) else {
+    let Some(place_ptr) = read_u16_le(data, usize::from(OBJ_PLACE_PTR_TABLE) + usize::from(ctrl & 15) * 2) else {
         return Vec::new();
     };
     decode_sprite_stream(
@@ -302,13 +274,7 @@ fn object_visible(x: u8, y: u8, radius_x: u8, name_table_page: u8, view: &SceneV
 }
 
 fn enemy_visible(enemy: &EnemyView, view: &SceneView) -> bool {
-    object_visible(
-        enemy.x,
-        enemy.y,
-        enemy.radius_x,
-        enemy.name_table_page,
-        view,
-    )
+    object_visible(enemy.x, enemy.y, enemy.radius_x, enemy.name_table_page, view)
 }
 
 fn enemy_object_control(enemy: &EnemyView, draw_frame_count: u8) -> Option<u8> {
@@ -320,12 +286,7 @@ fn enemy_object_control(enemy: &EnemyView, draw_frame_count: u8) -> Option<u8> {
     }
 }
 
-fn enemy_sprites(
-    enemies: &[EnemyView],
-    view: &SceneView,
-    fine_x: i32,
-    fine_y: i32,
-) -> Vec<Sprite> {
+fn enemy_sprites(enemies: &[EnemyView], view: &SceneView, fine_x: i32, fine_y: i32) -> Vec<Sprite> {
     let area = view.area;
     let frames = enemy_frames(area);
     let places = enemy_places(area);
@@ -342,12 +303,7 @@ fn enemy_sprites(
         if fl == 0 {
             continue;
         }
-        let frame_byte = |i: u16| -> u8 {
-            frames
-                .get(fo as usize + usize::from(i))
-                .copied()
-                .unwrap_or(0xFF)
-        };
+        let frame_byte = |i: u16| -> u8 { frames.get(fo as usize + usize::from(i)).copied().unwrap_or(0xFF) };
         let ctrl = frame_byte(0);
         let place_idx = usize::from(ctrl & 0x0F).min(127);
         let Some((po, pl)) = enemy_place_off(area, place_idx) else {
@@ -369,9 +325,7 @@ fn enemy_sprites(
         );
         let sx = enemy.x.wrapping_sub(view.draw_scroll_x);
         let obj_cntrl = enemy_object_control(enemy, view.draw_frame_count);
-        for mut sprite in decode_sprite_stream(
-            frame_byte, place_byte, ctrl, obj_cntrl, sx, sy, None,
-        ) {
+        for mut sprite in decode_sprite_stream(frame_byte, place_byte, ctrl, obj_cntrl, sx, sy, None) {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -409,12 +363,7 @@ fn enemy_explosion_sprites(
         if fl == 0 {
             continue;
         }
-        let frame_byte = |i: u16| -> u8 {
-            frames
-                .get(fo as usize + usize::from(i))
-                .copied()
-                .unwrap_or(0xFF)
-        };
+        let frame_byte = |i: u16| -> u8 { frames.get(fo as usize + usize::from(i)).copied().unwrap_or(0xFF) };
         let ctrl = frame_byte(0);
         let radius_x = frame_byte(2);
         if !visible_at(
@@ -448,15 +397,7 @@ fn enemy_explosion_sprites(
             view.display_page,
         );
         let sx = explosion.x.wrapping_sub(view.scroll_x);
-        for mut sprite in decode_sprite_stream(
-            frame_byte,
-            place_byte,
-            ctrl,
-            Some(0x80),
-            sx,
-            sy,
-            None,
-        ) {
+        for mut sprite in decode_sprite_stream(frame_byte, place_byte, ctrl, Some(0x80), sx, sy, None) {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -636,20 +577,10 @@ fn item_sprites(items: &[ItemView], view: &SceneView, fine_x: i32, fine_y: i32) 
     out
 }
 
-fn samus_screen_coords(
-    position_x: i32,
-    position_y: i32,
-    scroll_x: u8,
-    scroll_y: u8,
-    horizontal: bool,
-) -> (u8, u8) {
+fn samus_screen_coords(position_x: i32, position_y: i32, scroll_x: u8, scroll_y: u8, horizontal: bool) -> (u8, u8) {
     let sx = (position_x as u8).wrapping_sub(scroll_x);
     let py = position_y as u8;
-    let sy = if horizontal {
-        py
-    } else {
-        py.wrapping_sub(scroll_y)
-    };
+    let sy = if horizontal { py } else { py.wrapping_sub(scroll_y) };
     (sx, sy)
 }
 
@@ -680,11 +611,7 @@ pub(crate) fn samus_frame_sprites(
         screen_x,
         screen_y,
         obj_cntrl,
-        if animation_frame == 53 {
-            explode_counter
-        } else {
-            None
-        },
+        if animation_frame == 53 { explode_counter } else { None },
     )
 }
 
@@ -726,11 +653,7 @@ fn door_sprites(
         if door.phase == 0 {
             continue;
         }
-        let local_x: u8 = if matches!(door.side, DoorSide::Left) {
-            16
-        } else {
-            240
-        };
+        let local_x: u8 = if matches!(door.side, DoorSide::Left) { 16 } else { 240 };
         let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
             continue;
         };
@@ -754,19 +677,9 @@ fn door_sprites(
         ) {
             continue;
         }
-        let (sx, sy) = object_screen_coords(
-            local_x,
-            104,
-            door.page,
-            display_page,
-            scroll_x,
-            scroll_y,
-            horizontal,
-        );
+        let (sx, sy) = object_screen_coords(local_x, 104, door.page, display_page, scroll_x, scroll_y, horizontal);
         let obj_cntrl = Some(door_object_control(door));
-        for mut sprite in
-            frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl)
-        {
+        for mut sprite in frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl) {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -820,12 +733,7 @@ fn elevator_sprites(
 /// 并按 `KraidStatueStatus`/`RidleyStatueStatus` 决定闪烁：状态 0 或 bit7 置位
 /// （已抬起）时总显示；否则只在奇数 `FrameCount` 帧显示（`lda FrameCount; lsr;
 /// bcc RTS_X127`）。绘制发生在 `UpdateSamus` 之后，屏幕坐标/可见性用当前滚动。
-fn statue_sprites(
-    statues: &[StatueView],
-    view: &SceneView,
-    fine_x: i32,
-    fine_y: i32,
-) -> Vec<Sprite> {
+fn statue_sprites(statues: &[StatueView], view: &SceneView, fine_x: i32, fine_y: i32) -> Vec<Sprite> {
     let display_page = view.display_page & 1;
     let mut out = Vec::new();
     for statue in statues {
@@ -909,10 +817,7 @@ impl NesSceneProjection {
                 };
                 let col = u16::try_from(wx_full.rem_euclid(256) / 8).unwrap_or(0);
                 let row = u16::try_from(wy_full.rem_euclid(240) / 8).unwrap_or(0);
-                cells.push(layout.cell(col, row).unwrap_or(TileRef {
-                    tile: 0,
-                    palette: 0,
-                }));
+                cells.push(layout.cell(col, row).unwrap_or(TileRef { tile: 0, palette: 0 }));
             }
         }
         let background = TileGrid {
@@ -929,10 +834,7 @@ impl NesSceneProjection {
             .map(|state| state.apply_request(view.area, view.palette_request))
             .unwrap_or(false);
         let (palette_background, palette_sprite, backdrop) = if palette_applied {
-            self.palette
-                .as_ref()
-                .map(RoomPalette::colors)
-                .unwrap_or_default()
+            self.palette.as_ref().map(RoomPalette::colors).unwrap_or_default()
         } else {
             crate::present::room_palette_for_area(view.area, view.palette_request).unwrap_or((
                 [[game_present::Rgb::default(); 4]; 4],
@@ -950,18 +852,8 @@ impl NesSceneProjection {
             // → UpdateAllEnProjectiles 07:F93B（Skree 已投影）→ UpdateAllDoors
             // → DisplayHUD 07:E0C1 → UpdateAllPowerUps 07:DB37。
             // 普通敌人与敌弹各自由 `view.rs` 按槽 5→0 投影。
-            sprites.extend(enemy_sprites(
-                &view.enemies,
-                view,
-                fine_x,
-                fine_y,
-            ));
-            sprites.extend(projectile_sprites(
-                &view.projectiles,
-                view,
-                fine_x,
-                fine_y,
-            ));
+            sprites.extend(enemy_sprites(&view.enemies, view, fine_x, fine_y));
+            sprites.extend(projectile_sprites(&view.projectiles, view, fine_x, fine_y));
             let (sx, sy) = samus_screen_coords(
                 player.position_x,
                 player.position_y,
@@ -1011,24 +903,9 @@ impl NesSceneProjection {
                 fine_y,
             ));
             sprites.extend(statue_sprites(&view.statues, view, fine_x, fine_y));
-            sprites.extend(enemy_explosion_sprites(
-                &view.enemy_explosions,
-                view,
-                fine_x,
-                fine_y,
-            ));
-            sprites.extend(enemy_sprites(
-                &view.enemy_projectiles,
-                view,
-                fine_x,
-                fine_y,
-            ));
-            sprites.extend(skree_projectile_sprites(
-                &view.skree_projectiles,
-                view,
-                fine_x,
-                fine_y,
-            ));
+            sprites.extend(enemy_explosion_sprites(&view.enemy_explosions, view, fine_x, fine_y));
+            sprites.extend(enemy_sprites(&view.enemy_projectiles, view, fine_x, fine_y));
+            sprites.extend(skree_projectile_sprites(&view.skree_projectiles, view, fine_x, fine_y));
             sprites.extend(door_sprites(
                 &view.doors,
                 display_page,
@@ -1084,23 +961,18 @@ impl SceneProjection for NesSceneProjection {
                 if self.title.is_none() {
                     self.title = crate::title::TitleAssets::load();
                 }
-                let (scene, bytes) =
-                    crate::title::project_menu(self.title.as_ref(), menu.selection, menu.show_cursor);
+                let (scene, bytes) = crate::title::project_menu(self.title.as_ref(), menu.selection, menu.show_cursor);
                 self.last_palette = Some(bytes);
                 (scene, 0, 0)
             }
             ScreenView::Intro(intro) => {
-                let (scene, bytes) = crate::title::project_intro(
-                    &intro.layout,
-                    intro.samus.as_ref(),
-                    intro.samus_palette_stage,
-                );
+                let (scene, bytes) =
+                    crate::title::project_intro(&intro.layout, intro.samus.as_ref(), intro.samus_palette_stage);
                 self.last_palette = Some(bytes);
                 (scene, 0, 0)
             }
             ScreenView::Entering(entering) => {
-                let (scene, bytes) =
-                    crate::title::project_entering(&entering.layout, entering.room_visible);
+                let (scene, bytes) = crate::title::project_entering(&entering.layout, entering.room_visible);
                 self.last_palette = Some(bytes);
                 (scene, 0, 0)
             }
@@ -1169,7 +1041,9 @@ mod tests {
         let sprites = frame_sprites(35, 128, 131);
         assert!(!sprites.is_empty());
         assert!(sprites.iter().all(|s| s.x >= 0 && s.x < 256 && s.y >= 0 && s.y < 256));
-        assert!(sprites.iter().any(|s| s.tile == 4 || s.tile == 16 || s.tile == 40 || s.tile == 56));
+        assert!(sprites
+            .iter()
+            .any(|s| s.tile == 4 || s.tile == 16 || s.tile == 40 || s.tile == 56));
     }
 
     #[test]
@@ -1185,7 +1059,10 @@ mod tests {
         });
         assert!(!elevator_sprites(elevator, 0, 0, 0, true, 1, 0, 0).is_empty());
         assert!(elevator_sprites(elevator, 0, 0, 0, true, 0, 0, 0).is_empty());
-        let page1 = Some(ElevatorView { page: 1, ..elevator.unwrap() });
+        let page1 = Some(ElevatorView {
+            page: 1,
+            ..elevator.unwrap()
+        });
         assert!(elevator_sprites(page1, 0, 0, 0, true, 1, 0, 0).is_empty());
         let visited = elevator_sprites(page1, 0, 200, 0, true, 1, 0, 0);
         assert!(!visited.is_empty());
@@ -1214,7 +1091,6 @@ mod tests {
         let _ = projection.project(&ScreenView::Game(view.clone()));
         assert_eq!(projection.palette.as_ref().unwrap().bytes(), expected.bytes());
     }
-
 
     #[test]
     fn samus_frame_sprites_use_current_frame_not_reset() {
@@ -1261,7 +1137,10 @@ mod tests {
             },
             &view
         ));
-        assert_eq!(enemy_screen_y(10, 20, false, 1, 0), 10u8.wrapping_sub(20).wrapping_sub(16));
+        assert_eq!(
+            enemy_screen_y(10, 20, false, 1, 0),
+            10u8.wrapping_sub(20).wrapping_sub(16)
+        );
         assert_eq!(enemy_screen_y(10, 20, false, 0, 0), 10u8.wrapping_sub(20));
         assert_eq!(enemy_screen_y(10, 20, true, 1, 0), 10);
     }
@@ -1411,8 +1290,7 @@ mod tests {
         let expected_projectiles = projectile_sprites(&view.projectiles, &view, 0, 0);
         let (sx, sy) = samus_screen_coords(100, 120, 0, 0, false);
         let expected_samus = samus_frame_sprites(0x08, sx, sy, false, None);
-        let expected_enemy_projectiles =
-            enemy_sprites(&view.enemy_projectiles, &view, 0, 0);
+        let expected_enemy_projectiles = enemy_sprites(&view.enemy_projectiles, &view, 0, 0);
         assert!(!expected_enemies.is_empty(), "敌人测试帧需有效");
         assert!(!expected_projectiles.is_empty());
         assert!(!expected_samus.is_empty());
@@ -1629,7 +1507,10 @@ mod tests {
         assert!(!sprites.is_empty());
         assert!(sprites.iter().all(|sprite| sprite.palette == 0));
         assert!(sprites.iter().all(|sprite| sprite.priority));
-        let hidden = EnemyExplosionView { anim_frame: 0xF7, ..explosion };
+        let hidden = EnemyExplosionView {
+            anim_frame: 0xF7,
+            ..explosion
+        };
         assert!(enemy_explosion_sprites(&[hidden], &view, 0, 0).is_empty());
     }
 
@@ -1656,5 +1537,4 @@ mod tests {
         assert_eq!(sprites[0].palette, 3);
         assert_eq!(sprites[0].tile, 0xF2);
     }
-
 }

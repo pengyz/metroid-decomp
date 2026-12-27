@@ -44,7 +44,10 @@ pub struct RngStep {
 impl RngState {
     /// 种子态（bank07:$C0AC 初始化序；动态自证 boot-title f=1 的 zp 快照=0x11/0xFF）。
     pub fn boot_seed() -> Self {
-        Self { rn1: RN1_SEED, rn2: RN2_SEED }
+        Self {
+            rn1: RN1_SEED,
+            rn2: RN2_SEED,
+        }
     }
 
     /// 每调用步进（RandomNumbers 单次调用的域折叠）：两轴各 +步进量（mod 256），

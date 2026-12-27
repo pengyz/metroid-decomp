@@ -85,8 +85,7 @@ fn metroid_repel_speed(accel: i8) -> i8 {
 fn clamp_axis(speed: i8, sub: u8, max: u8) -> (i8, u8) {
     let magnitude_low = if speed < 0 {
         // lda #$00 / cmp sub（只置 C）/ sbc speed ⇒ 0 - speed - (sub != 0) 的低字节
-        0u8.wrapping_sub(speed as u8)
-            .wrapping_sub((sub != 0) as u8)
+        0u8.wrapping_sub(speed as u8).wrapping_sub((sub != 0) as u8)
     } else {
         speed as u8
     };
@@ -128,27 +127,17 @@ pub(crate) fn metroid_ai(mem: &mut Manager, x: u8) {
         let kind = mem.enemy(slot).movement_index() & 0x01;
         let max = METROID_MAX_SPEED[kind as usize];
 
-        let (sy, suby) = clamp_axis(
-            mem.enemy(slot).speed_y(),
-            mem.enemy(slot).speed_subpixel_y(),
-            max,
-        );
+        let (sy, suby) = clamp_axis(mem.enemy(slot).speed_y(), mem.enemy(slot).speed_subpixel_y(), max);
         mem.enemy(slot).set_speed_y(sy);
         mem.enemy(slot).set_speed_subpixel_y(suby);
 
-        let (sx, subx) = clamp_axis(
-            mem.enemy(slot).speed_x(),
-            mem.enemy(slot).speed_subpixel_x(),
-            max,
-        );
+        let (sx, subx) = clamp_axis(mem.enemy(slot).speed_x(), mem.enemy(slot).speed_subpixel_x(), max);
         mem.enemy(slot).set_speed_x(sx);
         mem.enemy(slot).set_speed_subpixel_x(subx);
 
         // asm:96-107 —— 横加速用 data05 bit0、竖加速用 bit2（`lsr lsr`）
-        mem.enemy(slot)
-            .set_accel_x(metroid_accel(kind, data05 & 0x01 != 0));
-        mem.enemy(slot)
-            .set_accel_y(metroid_accel(kind, data05 & 0x04 != 0));
+        mem.enemy(slot).set_accel_x(metroid_accel(kind, data05 & 0x01 != 0));
+        mem.enemy(slot).set_accel_y(metroid_accel(kind, data05 & 0x04 != 0));
 
         // asm:110-127 —— 冻结时若还是无敌值（$FF）则给 5 点血；非冻结恒无敌
         if mem.enemy(slot).status_raw() == EnemyStatus::Frozen.to_byte() {
@@ -162,9 +151,7 @@ pub(crate) fn metroid_ai(mem: &mut Manager, x: u8) {
 
     // asm:@latchActive 03:9899 —— 受伤停止那一帧冻结
     let pre_ai = mem.enemy_status_pre_ai();
-    if pre_ai == EnemyStatus::Hurt.to_byte()
-        && mem.enemy(slot).status_raw() != EnemyStatus::Hurt.to_byte()
-    {
+    if pre_ai == EnemyStatus::Hurt.to_byte() && mem.enemy(slot).status_raw() != EnemyStatus::Hurt.to_byte() {
         mem.enemy(slot).set_status(EnemyStatus::Frozen);
     }
 
@@ -233,10 +220,8 @@ pub(crate) fn metroid_ai(mem: &mut Manager, x: u8) {
             ox = 0u8.wrapping_sub(ox);
         }
         // `StoreSamusPositionToTemp` + `ApplySpeedToPosition` + `LoadEnemyPositionFromTemp_`
-        let (samus_y, samus_x, samus_hi) =
-            (mem.samus().y(), mem.samus().x(), mem.samus().hi());
-        let (_, ny, nx, hi) =
-            apply_speed_to_position_raw(mem, samus_y, samus_x, samus_hi, oy, ox as i8);
+        let (samus_y, samus_x, samus_hi) = (mem.samus().y(), mem.samus().x(), mem.samus().hi());
+        let (_, ny, nx, hi) = apply_speed_to_position_raw(mem, samus_y, samus_x, samus_hi, oy, ox as i8);
         mem.enemy(slot).set_y(ny);
         mem.enemy(slot).set_pos_x(nx);
         mem.enemy(slot).set_hi(hi & 0x01);
@@ -313,11 +298,7 @@ mod tests_metroid {
         m.enemy(0).set_data05(0x80);
         m.enemy(0).set_health(1);
         metroid_ai(&mut m, 0);
-        assert_eq!(
-            m.enemy(0).health(),
-            0xFF,
-            "bit7 与本门无关（ASL 已丢弃）⇒ 不得早退"
-        );
+        assert_eq!(m.enemy(0).health(), 0xFF, "bit7 与本门无关（ASL 已丢弃）⇒ 不得早退");
     }
 
     /// asm:19-21 —— `status == Explode` ⇒ 早退。
@@ -517,10 +498,7 @@ mod tests_metroid {
         m.samus().set_health(0x0100);
         metroid_ai(&mut m, 0);
         assert_eq!(m.read_ram(METROID_ON_SAMUS), 1, "MetroidOnSamus ← 1");
-        assert!(
-            m.samus().health() < 0x0100,
-            "完全吸附 ⇒ 抽血（健康值应下降）"
-        );
+        assert!(m.samus().health() < 0x0100, "完全吸附 ⇒ 抽血（健康值应下降）");
     }
 
     /// asm:301-307 —— `ObjectCntrl` bit7 清 ⇒ 置 `type | $82 | $20`。

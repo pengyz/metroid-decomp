@@ -81,10 +81,10 @@ pub(crate) fn draw_sprite_stream(mem: &mut crate::frame::Manager, s: SpriteStrea
     let mut sx = s.screen_x as i16;
     let mut sy = s.screen_y as i16;
     let mut x_sprite = mem.sprite_page_pos() as u16; // SpritePagePos
-    // 【#27 v14c】载房窗内（draw_interrupted 且不是载房起拍）：对象**照走帧流**
-    // 消耗页槽，但不写 OAM——`SpritePagePos` 照常进位。像素判据见
-    // `docs/spec/scroll-work-accounting.md` §9.11：scrollseam f1100 266→0、
-    // input-conflict c676 303→0、c678 32→0，door 六格维持 0；机制解释为 C 级。
+                                                     // 【#27 v14c】载房窗内（draw_interrupted 且不是载房起拍）：对象**照走帧流**
+                                                     // 消耗页槽，但不写 OAM——`SpritePagePos` 照常进位。像素判据见
+                                                     // `docs/spec/scroll-work-accounting.md` §9.11：scrollseam f1100 266→0、
+                                                     // input-conflict c676 303→0、c678 32→0，door 六格维持 0；机制解释为 C 级。
     let dry = mem.draw_interrupted && !mem.load_started_this_frame;
     loop {
         let b = (s.frame_byte)(frame_i);
@@ -168,8 +168,7 @@ pub(crate) fn samus_explode_draw(
     let counter = mem.object_counter().wrapping_add(1);
     mem.set_object_counter(counter);
     if counter == 0x19 {
-        mem.samus()
-            .set_status(crate::samus::state::SamusStatus::Dead2);
+        mem.samus().set_status(crate::samus::state::SamusStatus::Dead2);
         mem.samus().set_anim_delay(0x28);
         mem.clear_obj_cntrl();
         return ExplodeDraw::Skip;
@@ -190,7 +189,7 @@ pub fn obj_draw_frame(mem: &mut crate::frame::Manager, page_index: u8) {
     let mut cntrl05 = (ctrl_byte >> 4) & 0x03;
     let flip = ctrl_byte & 0xC0;
     cntrl05 |= flip | 0x20; // PRIORITY 位恒置（sprite 在 BG 后）
-    // ObjectCntrl($6B) 镜像位（bit2→bit6 翻转）
+                            // ObjectCntrl($6B) 镜像位（bit2→bit6 翻转）
     let obj_cntrl = mem.obj_cntrl();
     // 【物品闪帧相位卡·SpriteAttrsOverride（E038）】GetSpriteCntrlData（DCC3）尾：
     // ObjectCntrl **MSB=1⇒attr=(ctrl_byte&0xC0)|ObjectCntrl**（低 2 位=闪帧调色板
@@ -241,7 +240,7 @@ pub fn obj_draw_frame(mem: &mut crate::frame::Manager, page_index: u8) {
         mem.write_ram(0x0302 + px, blob(fptr + 2));
     }
     let radius_x = mem.read_ram(0x0302 + px); // 现径（守卫后——可见性检用）
-    // 位置→屏幕（IsObjectVisible $DFDF 核）
+                                              // 位置→屏幕（IsObjectVisible $DFDF 核）
     let y_pos = mem.read_ram(0x030D + px);
     let x_pos = mem.read_ram(0x030E + px);
     let hi = mem.read_ram(0x030C + px);
@@ -383,13 +382,7 @@ mod tests {
     /// 【#194 竖滚径】摆一个竖滚房（ScrollDir&2==0）里的 Samus 槽 0 并走一遍
     /// `obj_draw_frame`，返回 `onScreen` 与最终径（asm VertScrollCheck 的判据量）。
     /// 全部经 typed 访问器（`no-raw-addr`/arch-coupling 门要求）。
-    fn anim_draw_vertical(
-        y: u8,
-        x: u8,
-        scroll_y: u8,
-        hi: u8,
-        ppuctrl: u8,
-    ) -> (u8, u8) {
+    fn anim_draw_vertical(y: u8, x: u8, scroll_y: u8, hi: u8, ppuctrl: u8) -> (u8, u8) {
         let mut m = Manager::default();
         m.samus().set_anim_frame(0);
         m.samus().set_hi(hi);
@@ -472,8 +465,13 @@ mod r25_oam_probe {
         anim_draw_object(&mut m, 0, 0);
         for i in 0..8u16 {
             let b = 0x0200 + i * 4;
-            println!("[oam] sprite{i}: y={:02X} tile={:02X} attr={:02X} x={:02X}",
-                m.read_ram(b), m.read_ram(b+1), m.read_ram(b+2), m.read_ram(b+3));
+            println!(
+                "[oam] sprite{i}: y={:02X} tile={:02X} attr={:02X} x={:02X}",
+                m.read_ram(b),
+                m.read_ram(b + 1),
+                m.read_ram(b + 2),
+                m.read_ram(b + 3)
+            );
         }
     }
 }
@@ -567,11 +565,7 @@ mod tests_sprite_stream {
     fn stream_skips_placement_on_fe() {
         let mut m = Manager::default();
         m.write_ram(0x005B, 0);
-        run(
-            &mut m,
-            &[0x21, 0x0C, 0x08, 0xFE, 0xCE, 0xFF],
-            &[0x04, 0x00, 0x04, 0x08],
-        );
+        run(&mut m, &[0x21, 0x0C, 0x08, 0xFE, 0xCE, 0xFF], &[0x04, 0x00, 0x04, 0x08]);
         assert_eq!(m.read_ram(0x0201), 0xCE, "跳过一位件后才画");
         assert_eq!(m.read_ram(0x0203), 0x6C, "x=100+8（用了第 2 组的 dx）");
     }
@@ -603,10 +597,7 @@ mod tests_samus_explode_draw {
     fn frame_25_switches_to_dead2_and_skips_draw() {
         let mut m = crate::frame::Manager::default();
         m.set_object_counter(0x18); // 下一帧即 0x19
-        assert!(matches!(
-            samus_explode_draw(&mut m, 0, 0x07, 0x20),
-            ExplodeDraw::Skip
-        ));
+        assert!(matches!(samus_explode_draw(&mut m, 0, 0x07, 0x20), ExplodeDraw::Skip));
         assert_eq!(m.object_counter(), 0x19);
         assert_eq!(m.samus().status(), Some(SamusStatus::Dead2));
         assert_eq!(m.samus().anim_delay(), 0x28);
@@ -627,5 +618,4 @@ mod tests_samus_explode_draw {
         ));
         assert_eq!(m.object_counter(), 0);
     }
-
 }

@@ -116,10 +116,7 @@ impl SamusProjectileFace {
         let rel = addr - BASE;
         let slot = (rel / SLOT_LEN) as usize;
         let off = rel % SLOT_LEN;
-        let name = FIELDS
-            .iter()
-            .find(|(o, _, _)| *o == off)
-            .map(|(_, n, _)| *n)?;
+        let name = FIELDS.iter().find(|(o, _, _)| *o == off).map(|(_, n, _)| *n)?;
         Some((slot, off, name))
     }
 
@@ -144,8 +141,7 @@ impl NesMapped for SamusProjectileFace {
     const DISCRIMINATOR: Option<u16> = None;
 
     /// 整段连续 48 B 登记为 `Owner`：三槽 × `Object` 16 字段，字段级 asm 具名。
-    const SPANS: &'static [(NesSpan, SpanKey)] =
-        &[(NesSpan::value(BASE, FACE_LEN), SpanKey::Owner)];
+    const SPANS: &'static [(NesSpan, SpanKey)] = &[(NesSpan::value(BASE, FACE_LEN), SpanKey::Owner)];
 
     fn project(&self, out: &mut NesImage) {
         let ram_len = out.ram.len();
@@ -195,10 +191,7 @@ mod tests {
     #[test]
     fn fields_are_complete_and_evidence_lines_name_them() {
         assert_eq!(FIELDS.len(), SLOT_LEN as usize);
-        let asm_path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../refs/m1disasm/SRC/constants_ram.asm"
-        );
+        let asm_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../refs/m1disasm/SRC/constants_ram.asm");
         let asm = std::fs::read_to_string(asm_path).ok();
         let lines: Vec<&str> = asm.as_deref().map(|s| s.lines().collect()).unwrap_or_default();
         for (i, (off, name, evidence)) in FIELDS.iter().enumerate() {
@@ -206,7 +199,9 @@ mod tests {
             assert!(!name.is_empty(), "+{off:#04x} 缺字段名");
             assert!(!evidence.is_empty(), "+{off:#04x} 缺证据指针");
             let Some(asm_text) = asm.as_deref() else {
-                eprintln!("SKIP fields_are_complete_and_evidence_lines_name_them：{asm_path} 不可读，refs 子模块未初始化");
+                eprintln!(
+                    "SKIP fields_are_complete_and_evidence_lines_name_them：{asm_path} 不可读，refs 子模块未初始化"
+                );
                 return;
             };
             let _ = asm_text;
@@ -227,7 +222,9 @@ mod tests {
     /// 解码/编码往返一致，且跨槽不串。
     #[test]
     fn decode_encode_roundtrip() {
-        let bytes: Vec<u8> = (0..FACE_LEN).map(|i| (i as u8).wrapping_mul(7).wrapping_add(3)).collect();
+        let bytes: Vec<u8> = (0..FACE_LEN)
+            .map(|i| (i as u8).wrapping_mul(7).wrapping_add(3))
+            .collect();
         let face = SamusProjectileFace::decode(&bytes);
         assert_eq!(face.encode(), bytes);
         assert_eq!(face.slots[0][0x00], bytes[0x00]);

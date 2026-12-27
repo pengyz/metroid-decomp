@@ -72,8 +72,7 @@ pub(crate) fn pipe_bug_ai(mem: &mut crate::frame::Manager, x: u8) {
     let dx = motion::enemy_get_delta_x_using_acceleration(mem, x);
     // `jsr StoreEnemyPositionToTemp / jsr ApplySpeedToPosition`：失败（越界回绕）⇒ @remove。
     if !motion::apply_speed_to_position(mem, x, dy, dx) {
-        mem.enemy(slot)
-            .set_status(crate::enemy::state::EnemyStatus::NoEnemy);
+        mem.enemy(slot).set_status(crate::enemy::state::EnemyStatus::NoEnemy);
         return;
     }
     // @exit：`lda #$03 / jmp CommonJump_UpdateEnemyCommon_noMove`
@@ -215,7 +214,10 @@ mod tests_pipe_bug {
         assert!(sp > 0, "6 帧后整数速度应 >0，实得 {sp}");
         // asm：`Delta = speedY + carry`（小数累加的进位也算进本帧位移）⇒ 差 0 或 1。
         let d = last as i16 - sp as i16;
-        assert!(d == 0 || d == 1, "Δy 应等于 speedY 或 speedY+1（进位），实得 {last} vs {sp}");
+        assert!(
+            d == 0 || d == 1,
+            "Δy 应等于 speedY 或 speedY+1（进位），实得 {last} vs {sp}"
+        );
         // 极速钳：连跑 40 帧不得越过 0x0E。
         for _ in 0..40 {
             motion::enemy_get_delta_y_using_acceleration(&mut m, X);

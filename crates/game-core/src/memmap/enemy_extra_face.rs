@@ -325,10 +325,7 @@ impl NesMapped for EnemyExtraFace {
     /// 13 段全部是真相面（typed 字段即权威）。
     const SPANS: &'static [(NesSpan, SpanKey)] = &[
         (NesSpan::value(TAIL_BASE, TAIL_LEN as u16), SpanKey::Owner),
-        (
-            NesSpan::value(TAIL_BASE + TAIL_STRIDE, TAIL_LEN as u16),
-            SpanKey::Owner,
-        ),
+        (NesSpan::value(TAIL_BASE + TAIL_STRIDE, TAIL_LEN as u16), SpanKey::Owner),
         (
             NesSpan::value(TAIL_BASE + TAIL_STRIDE * 2, TAIL_LEN as u16),
             SpanKey::Owner,
@@ -466,10 +463,7 @@ mod tests {
 
     #[test]
     fn spans_claim_exactly_the_face() {
-        let total: usize = EnemyExtraFace::SPANS
-            .iter()
-            .map(|(s, _)| usize::from(s.len))
-            .sum();
+        let total: usize = EnemyExtraFace::SPANS.iter().map(|(s, _)| usize::from(s.len)).sum();
         assert_eq!(total, FACE_LEN, "13 段合计必须正好 140 B");
         for (span, key) in EnemyExtraFace::SPANS {
             assert!(

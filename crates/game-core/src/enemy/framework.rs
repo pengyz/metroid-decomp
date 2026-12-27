@@ -3,14 +3,14 @@
 //! asm 根：`UpdateEnemy_*` 07:F3BE..F57D；`UpdateEnemyCommon` 三入口 07:F410。
 
 use crate::enemy::anim_tick::update_explosion_anim;
-use crate::render::enemy_sprite::{draw_enemy, draw_explosion};
 use crate::enemy::crawler::crawler_ai;
 use crate::enemy::motion::*;
 use crate::enemy::prep::*;
-use crate::enemy::skree::skree_ai;
 use crate::enemy::sidehopper::{ripper_i_ai, ripper_ii_ai, sidehopper_ai};
-use crate::frame::tick::*;
+use crate::enemy::skree::skree_ai;
 use crate::enemy::state::{slot_of, EnemyStatus};
+use crate::frame::tick::*;
+use crate::render::enemy_sprite::{draw_enemy, draw_explosion};
 
 /// `sfxSQ1_OutOfPipe`（`constants.asm:172` 族）——`SFX_OutOfPipe ; 07:CBA4` 的 `lda #$08`。
 const SFX_SQ1_OUT_OF_PIPE: u8 = 0x08;
@@ -53,19 +53,19 @@ pub(crate) fn try_becoming_active(mem: &mut crate::frame::Manager, x: u8) {
     }
     {
         mem.enemy(slot_of(x)).inc_status(); // status→Active（asm `inc`，非枚举映射）
-        // 【goal-轮14 激活帧直证】status→Active 写点（首动 1 帧差源）。
+                                            // 【goal-轮14 激活帧直证】status→Active 写点（首动 1 帧差源）。
         init_en_active_anim_index(mem, x); // F699（Active 动画初始化）
-        // 【goal-轮28 激活 RNG 播种】（asm :11436-11450 逐字）：movementIndex←
-        // EnemyMovementChoices[(FC^RNG1)&bitflag +1]——**激活时 RNG 选播**（旧形
-        // load_enemy 固定表=偏离）。Zoomer（type5）choice=单支（bitflag=0）⇒恒 0 ✓；
-        // Skree（type4）choice=7 单支 ✓——首房双敌型播种等价（多支敌型随件）。
-        // 【asm 07:F7E0-07:F84B 逐字，按区表】movementIndex 播种：
-        //   ldy type ; lda EnemyMovementChoiceOffset,y      ← 每区 16 项偏移表
-        //   clc adc #<EnemyMovementChoices ; → Temp00          ← 指针 = 表基 + 偏移
-        //   lda FrameCount ; eor RandomNumber1 ; and (Temp00),y ← 掩码=记录首字节（可能值数-1）
-        //   tay ; iny ; lda (Temp00),y → movementIndex
-        // 旧形把「Brinstar 七型」硬编码成 match + 恒 `&0x01` 掩码，等于**替 ROM 猜表**；
-        // 现改为真读 `area.{x}.en_aux` 的两张按区表。
+                                           // 【goal-轮28 激活 RNG 播种】（asm :11436-11450 逐字）：movementIndex←
+                                           // EnemyMovementChoices[(FC^RNG1)&bitflag +1]——**激活时 RNG 选播**（旧形
+                                           // load_enemy 固定表=偏离）。Zoomer（type5）choice=单支（bitflag=0）⇒恒 0 ✓；
+                                           // Skree（type4）choice=7 单支 ✓——首房双敌型播种等价（多支敌型随件）。
+                                           // 【asm 07:F7E0-07:F84B 逐字，按区表】movementIndex 播种：
+                                           //   ldy type ; lda EnemyMovementChoiceOffset,y      ← 每区 16 项偏移表
+                                           //   clc adc #<EnemyMovementChoices ; → Temp00          ← 指针 = 表基 + 偏移
+                                           //   lda FrameCount ; eor RandomNumber1 ; and (Temp00),y ← 掩码=记录首字节（可能值数-1）
+                                           //   tay ; iny ; lda (Temp00),y → movementIndex
+                                           // 旧形把「Brinstar 七型」硬编码成 match + 恒 `&0x01` 掩码，等于**替 ROM 猜表**；
+                                           // 现改为真读 `area.{x}.en_aux` 的两张按区表。
         let fc = mem.frame_count();
         let rng1 = mem.random1();
         let area = crate::frame::cur_area(mem);
@@ -107,8 +107,8 @@ pub(crate) fn try_becoming_active(mem: &mut crate::frame::Manager, x: u8) {
             mem.enemy(slot_of(x)).set_accel_x(load(20) as i8); // EnsExtra.accelX（$6AFF）
             mem.enemy(slot_of(x)).set_speed_y(load(40) as i8); // Ens.speedY（$0402）
             mem.enemy(slot_of(x)).set_speed_x(load(60) as i8); // Ens.speedX（$0403）
-            // 朝向：data05 bit7=0 ⇒ 水平（bit0=1 表示朝左，需翻 X）；
-            //       bit7=1 ⇒ 垂直（bit2=1 表示朝下，需翻 Y）。asm 07:F832。
+                                                               // 朝向：data05 bit7=0 ⇒ 水平（bit0=1 表示朝左，需翻 X）；
+                                                               //       bit7=1 ⇒ 垂直（bit2=1 表示朝下，需翻 Y）。asm 07:F832。
             let d5b = mem.enemy(slot_of(x)).data05();
             let bank = crate::frame::area_bank(area);
             let no_flip = game_data::assets::rom_table_968b(bank as usize, t) & 0x20 != 0;
@@ -213,11 +213,11 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
         return; // 非被弹⇒RTS
     }
     let sa = mem.enemy(slot_of(px as u8)).special_attribs(); // specialAttribs（Temp0A）
-    // bit6（`bit Temp0A`（`07:F580 = 24 0A`）后 `bvc @endIf_A`（`F582 = 50 05`）；
-    // :11145-11146 `asl / bmi` 搬的也是这一位）。
-    // 注：asm 的 `asl` 作用在 `(status|prevStatus)|Temp0A` 上，这里只看入口 sa——可达状态等价：
-    // 冻结要求 `!miniboss`（:11052）且 `FreezeEnemyAndRememberPrevStatus` 存的是**裸 status**
-    // （无 bit6），受伤/冻结径把 specialAttribs 只改写成 `$0A`/`$03`，故 bit6 只可能来自入口 sa。
+                                                             // bit6（`bit Temp0A`（`07:F580 = 24 0A`）后 `bvc @endIf_A`（`F582 = 50 05`）；
+                                                             // :11145-11146 `asl / bmi` 搬的也是这一位）。
+                                                             // 注：asm 的 `asl` 作用在 `(status|prevStatus)|Temp0A` 上，这里只看入口 sa——可达状态等价：
+                                                             // 冻结要求 `!miniboss`（:11052）且 `FreezeEnemyAndRememberPrevStatus` 存的是**裸 status**
+                                                             // （无 bit6），受伤/冻结径把 specialAttribs 只改写成 `$0A`/`$03`，故 bit6 只可能来自入口 sa。
     let miniboss = sa & 0x40 != 0;
     // `ens_extra_type()` 是 `type` 字节全 8 位：L968B/L977B 都以它作索引（`0x3F` 只用于
     // 64 项 L977B 的取表，与 L968B 的取值互不影响）。
@@ -225,7 +225,7 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
     let metroid = enemy_is_metroid(mem, etype);
     let wa = mem.enemy(slot_of(px as u8)).weapon_action(); // weaponAction=+0x0E
     let st = mem.enemy(slot_of(x)).status_raw(); // EnsExtra.status
-    // ---- 冰冻臂（$F54D-$F56B）：IceBeam(3)、非 miniboss、非已冻 ----
+                                                 // ---- 冰冻臂（$F54D-$F56B）：IceBeam(3)、非 miniboss、非已冻 ----
     if wa == 3 && !miniboss && st != 4 {
         // `jsr FreezeEnemyAndRememberPrevStatus ; 07:F515`：A=status（`cmp #Frozen` 的载入）
         // ⇒ `sta Ens.0.prevStatus,x` —— 存**裸 status**，不带 specialAttribs 高位。
@@ -236,8 +236,8 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
             return; // 非 metroid ⇒ `beq @RTS`（isHit 不在此清）
         }
         mem.enemy(slot_of(px as u8)).set_health(0x05); // metroid ⇒ HP←$05
-        // `jmp GotoClearCurrentMetroidLatchAndMetroidOnSamus ; 03:95A8` →
-        // `txa / jsr Adiv16_ / tay / jsr ClearMetroidLatch / sta MetroidOnSamus`
+                                                       // `jmp GotoClearCurrentMetroidLatchAndMetroidOnSamus ; 03:95A8` →
+                                                       // `txa / jsr Adiv16_ / tay / jsr ClearMetroidLatch / sta MetroidOnSamus`
         mem.set_metroid_latch((px >> 4) as u8, 0);
         mem.set_metroid_on_samus(0);
         return;
@@ -321,14 +321,14 @@ pub(crate) fn enemy_react_to_projectile(mem: &mut crate::frame::Manager, x: u8) 
 pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8, sa_entry: u8) {
     let px = x as u16;
     mem.enemy(slot_of(x)).set_status(EnemyStatus::Explode); // status←Explode
-    // `bit Temp0A_EnSpecialAttribs / bvs @endIf_A` + `lda weaponAction / cmp #wa_RegularBeam+1 /
-    // bcs @endIf_A`（07:F617-F623）：**非 miniboss 且被普通束击中（weaponAction ≤ wa_RegularBeam=1）
-    // ⇒ 跳过 chunky 爆炸动画，直接 EnemyCompleteDeath@SkipChunkyExplosion**（立刻变掉落物）。
-    // 旧形无此分支 ⇒ 一律播 0x40 帧爆炸动画，掉落物晚 ~64 帧出现（录像 f2151：emu status=5
-    // 画掉落帧、rust status=3 画爆散帧 ⇒ OAM 多/少各 4 枚精灵）。
-    // 注意 asm **不 return**：随后仍执行 InitEnAnimIndex + `sta chunkyExplosionTimer`。
-    // `bit Temp0A_EnSpecialAttribs`：asm 用的是函数入口保存的 **Temp0A**，不是此刻内存里的
-    // `Ens.0.specialAttribs`——扣血到 0 的径在 :11198 已被改写成 $0A/$03，重读会丢 miniboss 位。
+                                                            // `bit Temp0A_EnSpecialAttribs / bvs @endIf_A` + `lda weaponAction / cmp #wa_RegularBeam+1 /
+                                                            // bcs @endIf_A`（07:F617-F623）：**非 miniboss 且被普通束击中（weaponAction ≤ wa_RegularBeam=1）
+                                                            // ⇒ 跳过 chunky 爆炸动画，直接 EnemyCompleteDeath@SkipChunkyExplosion**（立刻变掉落物）。
+                                                            // 旧形无此分支 ⇒ 一律播 0x40 帧爆炸动画，掉落物晚 ~64 帧出现（录像 f2151：emu status=5
+                                                            // 画掉落帧、rust status=3 画爆散帧 ⇒ OAM 多/少各 4 枚精灵）。
+                                                            // 注意 asm **不 return**：随后仍执行 InitEnAnimIndex + `sta chunkyExplosionTimer`。
+                                                            // `bit Temp0A_EnSpecialAttribs`：asm 用的是函数入口保存的 **Temp0A**，不是此刻内存里的
+                                                            // `Ens.0.specialAttribs`——扣血到 0 的径在 :11198 已被改写成 $0A/$03，重读会丢 miniboss 位。
     let sa_x = sa_entry;
     let wa_x = mem.enemy(slot_of(px as u8)).weapon_action(); // weaponAction
     if sa_x & 0x40 == 0 && wa_x < 0x02 {
@@ -336,7 +336,11 @@ pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8, sa_entry: u8
     }
     let ty = mem.enemy(slot_of(px as u8)).enemy_type() as usize & 0x1F;
     let d05 = mem.enemy(slot_of(px as u8)).data05();
-    let facing: usize = if d05 & 0x80 != 0 { ((d05 >> 3) & 1) as usize } else { (d05 & 1) as usize };
+    let facing: usize = if d05 & 0x80 != 0 {
+        ((d05 >> 3) & 1) as usize
+    } else {
+        (d05 & 1) as usize
+    };
     let idx = ((ty << 1) | facing) & 0x1F;
     // `EnemyDeathAnimIndex ; 各 bank $960B`（32 B = type×2+朝向）——**按区不同**：
     // bank1 `27 27 29 29…` / bank2 `28 28 28 28…` / bank3 `08 08 08 08…` /
@@ -346,7 +350,12 @@ pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8, sa_entry: u8
     let anim = game_data::assets::enemy_death_anim(area)[idx];
     // `InitEnAnimIndex` 的落点：reset/index 同写、delay 归零——三件是一个动画切换动作。
     let frame = mem.enemy(slot_of(px as u8)).anim_frame();
-    mem.enemy(slot_of(px as u8)).set_anim(crate::enemy::state::Anim { frame, delay: 0, reset: anim, index: anim });
+    mem.enemy(slot_of(px as u8)).set_anim(crate::enemy::state::Anim {
+        frame,
+        delay: 0,
+        reset: anim,
+        index: anim,
+    });
     // 【07:F68D-07:F698：A 被清零】`jsr InitEnAnimIndex` 的实现是
     // `sta resetAnimIndex / sta animIndex / lda #$00 / sta animDelay / rts`——最后那条
     // `lda #$00` 把 A 清成 0，所以紧接着的 `sta Ens.0.chunkyExplosionTimer,x`
@@ -380,7 +389,6 @@ pub(crate) fn explode_enemy(mem: &mut crate::frame::Manager, x: u8, sa_entry: u8
         break;
     }
 }
-
 
 /// 【步骤 2/3：update 接上，绘制待接】`UpdateAllEnemyExplosions ; 07:FA9D`：
 /// 4 槽逐个 `stx PageIndex`，status≠0 才 `jsr UpdateEnemyExplosion`。
@@ -525,10 +533,9 @@ pub(crate) fn update_enemy_hurt(mem: &mut crate::frame::Manager, x: u8) {
         // hitstun over：prevStatus(+0x0C) 高 2 位→specialAttribs/低 6 位→status
         let prev = mem.enemy(slot_of(px as u8)).prev_status(); // prevStatus
         mem.enemy(slot_of(px as u8)).set_special_attribs(prev & 0xC0); // 高 2 位回
-        mem.enemy(slot_of(x))
-        .set_status(EnemyStatus::from_byte(prev & 0x3F)); // status←prevStatus&$3F（asm :10810-10812）
-        // `jsr LoadTableAt977B / and #$20`（该例程返回 `val<<1` ⇒ 实为原字节 bit4）：
-        // 置位=Metroid 被导弹打中时仍保持冻结（`FreezeEnemyAndRememberPrevStatus`）。
+        mem.enemy(slot_of(x)).set_status(EnemyStatus::from_byte(prev & 0x3F)); // status←prevStatus&$3F（asm :10810-10812）
+                                                                               // `jsr LoadTableAt977B / and #$20`（该例程返回 `val<<1` ⇒ 实为原字节 bit4）：
+                                                                               // 置位=Metroid 被导弹打中时仍保持冻结（`FreezeEnemyAndRememberPrevStatus`）。
         let t = (mem.enemy(slot_of(px as u8)).enemy_type() & 0x0F) as usize;
         let flags = game_data::assets::enemy_facing(crate::frame::cur_area(mem))
             .get(t)
@@ -642,7 +649,7 @@ fn mini_boss_killed(mem: &mut crate::frame::Manager) {
     let area = crate::frame::cur_area(mem); // `lda InArea / and #$0F`（InArea 含 $10 位）
     mem.set_mini_boss_kill_delay(area); // MiniBossKillDelayFlag（$0108）← InArea&$0F
     let y = area >> 1; // `lsr / tay`：Kraid→1、Ridley→2
-    // `sta KraidStatueStatus-1,y` ⇒ 基址 $687A(MaxMissiles)+y = 1→$687B、2→$687C。
+                       // `sta KraidStatueStatus-1,y` ⇒ 基址 $687A(MaxMissiles)+y = 1→$687B、2→$687C。
     mem.set_statue_status_offset(y, y);
     add_to_max_missiles(mem, 75); // `lda #75 / jsr AddToMaxMissiles`（$DD97）
 }
@@ -702,10 +709,8 @@ pub(crate) fn enemy_complete_death(mem: &mut crate::frame::Manager, x: u8) {
     // 读取（type 全 8 位索引，表内按 &0x7F 取），Temp00 供下方大能量资格门
     // `lsr Temp00 / bcs RTS_X137`（07:DD55）取 bit0——**先取后覆**。
     let orig_type = mem.enemy(slot_of(px as u8)).enemy_type();
-    let l968b = game_data::assets::rom_table_968b(
-        crate::frame::area_bank(crate::frame::cur_area(mem)) as usize,
-        orig_type,
-    );
+    let l968b =
+        game_data::assets::rom_table_968b(crate::frame::area_bank(crate::frame::cur_area(mem)) as usize, orig_type);
     // `jsr LoadTableAt977B / and #$20 / sta EnsExtra.0.type,x`（07:DD1A-07:DD23）：
     // **把 type 覆盖成 0 / $20**（`LoadTableAt977B` 返回 `val<<1` ⇒ `and #$20` 测的是
     // 原字节 bit4，置位写 $20）。这一步不能省——紧随其后的
@@ -714,7 +719,9 @@ pub(crate) fn enemy_complete_death(mem: &mut crate::frame::Manager, x: u8) {
     let t_idx = (mem.enemy(slot_of(px as u8)).enemy_type() & 0x3F) as usize;
     let facing_bit = if t_idx < 64 {
         game_data::assets::enemy_facing(crate::frame::cur_area(mem))[t_idx] & 0x20
-    } else { 0 };
+    } else {
+        0
+    };
     mem.enemy(slot_of(px as u8)).set_enemy_type(facing_bit); // type←0 / $20
     let tbl = [0x80u8, 0x81, 0x89, 0x80, 0x81, 0x89, 0x81, 0x89]; // PickupTypeTable（ROM $DE35）
     let frame = tbl[(r & 7) as usize];
@@ -846,10 +853,13 @@ pub(crate) fn enemy_active(mem: &mut crate::frame::Manager, x: u8) {
         if d & 0x20 != 0 {
             // bit5 set⇒delay←EnemyInitDelayTbl[type]；status Active→Resting
             let t = mem.enemy(slot_of(x)).enemy_type(); // EnsExtra.type
-            let delay = game_data::assets::enemy_init_delay(crate::frame::cur_area(mem)).get(t as usize).copied().unwrap_or(0);
+            let delay = game_data::assets::enemy_init_delay(crate::frame::cur_area(mem))
+                .get(t as usize)
+                .copied()
+                .unwrap_or(0);
             mem.enemy(slot_of(x)).set_delay(delay); // Ens.delay(+9)
             mem.enemy(slot_of(x)).dec_status(); // Active→Resting（asm `dec`）
-            // 【goal-轮17 Resting 转换标记】Active→Resting（bit5 静息径）。
+                                                // 【goal-轮17 Resting 转换标记】Active→Resting（bit5 静息径）。
         } else {
             // Active_BranchA（F401）：ForceSpeed(F6B9)+Threshold(F75B)+RemoveIfInLava(F51E)
             enemy_force_speed(mem, x);
@@ -894,12 +904,7 @@ pub(crate) fn update_enemy_common_decide(mem: &mut crate::frame::Manager, x: u8)
 /// Decide 的**节拍直传**变体：asm 调用方（Squeept/Swooper/Multiviola 等）在尾件前
 /// `lda #n / sta $00 / sta $01`，Decide 随即原样读回——零页槽是纯中间量，本变体把
 /// 两个即时量直接作参数传入（行为等价，避免新增零页裸写）。
-pub(crate) fn update_enemy_common_decide_with_beats(
-    mem: &mut crate::frame::Manager,
-    x: u8,
-    active: u8,
-    resting: u8,
-) {
+pub(crate) fn update_enemy_common_decide_with_beats(mem: &mut crate::frame::Manager, x: u8, active: u8, resting: u8) {
     match mem.enemy_status_pre_ai() {
         1 => update_enemy_common_no_move_anim(mem, x, resting),
         3 => update_enemy_common_no_move_no_anim(mem, x),
@@ -1083,8 +1088,8 @@ mod tests_explode_regular_beam {
         m.write_ram(0x0400 + x + 0x0E, 0x01); // weaponAction = wa_RegularBeam
         m.write_ram(0x0400 + x + 0x0F, 0x00); // specialAttribs：非 miniboss
         m.set_random1(0x20); // ≥$10 ⇒ 有掉落
-        // 【#143 门链迁移】掉落物现在要过导弹配额门（07:DD3A `Max==Cur`、07:DD41
-        // `MaxMissiles==0`）：摆 Max>Cur 与 $687A>0，保持本测原覆盖点「束杀立刻变掉落物」。
+                             // 【#143 门链迁移】掉落物现在要过导弹配额门（07:DD3A `Max==Cur`、07:DD41
+                             // `MaxMissiles==0`）：摆 Max>Cur 与 $687A>0，保持本测原覆盖点「束杀立刻变掉落物」。
         m.set_pickup_missile_qty_max(1);
         m.set_max_missiles(10); // MaxMissiles（typed 句柄）
         let sa = m.enemy(crate::enemy::state::slot_of(0x10)).special_attribs();
@@ -1127,6 +1132,7 @@ mod tests_enemy_explosion_pool {
     /// `ExplodeEnemy` 尾件（07:F62E-F673）：杀敌后在该池里放一个爆炸特效，
     /// 位置三字节抄自敌槽；单爆 quantity=0、miniboss quantity=3。
     #[test]
+    #[rustfmt::skip]
     fn explode_enemy_spawns_explosion_slot() {
         let mut m = Manager::default();
         let x = 0x10u16;
@@ -1323,7 +1329,11 @@ mod tests_b3_common_paths {
 
         let x0 = m.enemy(slot_of(0x10)).pos_x();
         enemy_move(&mut m, 0x10);
-        assert_eq!(m.enemy(slot_of(0x10)).pos_x(), x0.wrapping_add(2), "速度 2 ⇒ 右移 2 像素");
+        assert_eq!(
+            m.enemy(slot_of(0x10)).pos_x(),
+            x0.wrapping_add(2),
+            "速度 2 ⇒ 右移 2 像素"
+        );
 
         // data05.bit6（30FPS 半速帧）⇒ 整件跳过。
         m.enemy(slot_of(0x10)).set_data05(0x40);
@@ -1494,11 +1504,7 @@ mod tests_chunky_draw_inc {
         staged_explode(&mut m);
         m.enemy(slot_of(0x40)).set_data06(7);
         draw_enemy(&mut m, 0x40);
-        assert_eq!(
-            m.enemy(slot_of(0x40)).data06(),
-            8,
-            "draw 只 inc（7→8），不清零"
-        );
+        assert_eq!(m.enemy(slot_of(0x40)).data06(), 8, "draw 只 inc（7→8），不清零");
     }
 
     /// 端到端：`update_enemy_explode`（07:F40D 壳）一次 ⇒ `$0406` 只 +1。
@@ -1515,11 +1521,7 @@ mod tests_chunky_draw_inc {
         m.enemy(slot_of(0x40)).set_anim_delay(0xFF); // 冻住 UpdateEnemyAnim 走表
         m.enemy(slot_of(0x40)).set_data06(0);
         update_enemy_explode(&mut m, 0x40);
-        assert_eq!(
-            m.enemy(slot_of(0x40)).data06(),
-            1,
-            "一帧一次 update ⇒ +1（旧形 +2）"
-        );
+        assert_eq!(m.enemy(slot_of(0x40)).data06(), 1, "一帧一次 update ⇒ +1（旧形 +2）");
         update_enemy_explode(&mut m, 0x40);
         assert_eq!(m.enemy(slot_of(0x40)).data06(), 2, "两帧 ⇒ 2");
     }
@@ -1823,5 +1825,3 @@ mod tests_f1658_resting_clear {
         assert_eq!(m.enemy(slot_of(X)).speed_subpixel_x(), 0x2A, "bit6 set ⇒ 不动 $0407");
     }
 }
-
-

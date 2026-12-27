@@ -8,8 +8,7 @@
 
 use game_data::assets;
 use game_domain::{
-    AbilitySet, InputIntent, ItemHistory, ItemId, ItemKind, PasswordChars, PasswordCodec,
-    PasswordData, ProgressState,
+    AbilitySet, InputIntent, ItemHistory, ItemId, ItemKind, PasswordChars, PasswordCodec, PasswordData, ProgressState,
 };
 
 use crate::content::START_AREA;
@@ -127,7 +126,11 @@ impl PasswordRestore {
     #[must_use]
     pub fn area_index(&self) -> u8 {
         let raw = self.area & 15;
-        if raw <= 4 { raw } else { START_AREA }
+        if raw <= 4 {
+            raw
+        } else {
+            START_AREA
+        }
     }
 }
 

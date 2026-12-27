@@ -118,8 +118,6 @@ impl OamShadow {
 
 impl Default for OamShadow {
     fn default() -> Self {
-        Self {
-            page: [0u8; OAM_LEN],
-        }
+        Self { page: [0u8; OAM_LEN] }
     }
 }

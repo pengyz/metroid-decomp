@@ -7,10 +7,7 @@ use game_domain::sound::{MusicId, ToneWrite};
 fn duty_for(id: MusicId) -> [u8; 2] {
     match id {
         MusicId::Ridley => [179, 179],
-        MusicId::Tourian
-        | MusicId::ItemRoom
-        | MusicId::Kraid
-        | MusicId::MotherBrain => [146, 150],
+        MusicId::Tourian | MusicId::ItemRoom | MusicId::Kraid | MusicId::MotherBrain => [146, 150],
         MusicId::Norfair | MusicId::Brinstar => [52, 52],
         MusicId::Escape => [244, 244],
         MusicId::FadeIn => [52, 52],
@@ -131,7 +128,11 @@ fn step_channel(
         music.period_hi[ch] = high | 8;
     }
     let control = if low == 0 {
-        if ch == 2 { 0 } else { 16 }
+        if ch == 2 {
+            0
+        } else {
+            16
+        }
     } else {
         music.duty[ch]
     };
@@ -197,10 +198,7 @@ fn update_envelope(x: usize, writes: &mut Vec<ToneWrite>, music: &mut MusicState
         (16, None)
     } else {
         let env = assets::volume_envelope(env_index.wrapping_sub(1) as usize);
-        let byte = env
-            .get(music.volume_index[x] as usize)
-            .copied()
-            .unwrap_or(255);
+        let byte = env.get(music.volume_index[x] as usize).copied().unwrap_or(255);
         let y = match byte {
             255 => music.duty[x],
             240 => 16,

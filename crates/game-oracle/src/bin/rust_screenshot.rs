@@ -166,46 +166,66 @@ fn parse_schedule(text: &str) -> Result<Plan, String> {
         match tok[0] {
             "name" => name = tok.get(1).unwrap_or(&"rust").to_string(),
             "frames" => {
-                frames = tok.get(1).and_then(|s| s.parse().ok())
+                frames = tok
+                    .get(1)
+                    .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("line {}: frames 需正整数", ln + 1))?;
             }
             "joy" => {
-                let f: usize = tok.get(1).and_then(|s| s.parse().ok())
+                let f: usize = tok
+                    .get(1)
+                    .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("line {}: joy 帧号", ln + 1))?;
-                let v: u8 = tok.get(2)
+                let v: u8 = tok
+                    .get(2)
                     .and_then(|s| u8::from_str_radix(s.trim_start_matches("0x"), 16).ok())
                     .ok_or_else(|| format!("line {}: joy 值 hex", ln + 1))?;
                 joy.insert(f, v);
             }
             "joy2" => {
-                let f: usize = tok.get(1).and_then(|s| s.parse().ok())
+                let f: usize = tok
+                    .get(1)
+                    .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("line {}: joy2 帧号", ln + 1))?;
-                let v: u8 = tok.get(2)
+                let v: u8 = tok
+                    .get(2)
                     .and_then(|s| u8::from_str_radix(s.trim_start_matches("0x"), 16).ok())
                     .ok_or_else(|| format!("line {}: joy2 值 hex", ln + 1))?;
                 joy2.insert(f, v);
             }
             "capture" => {
-                let f: usize = tok.get(1).and_then(|s| s.parse().ok())
+                let f: usize = tok
+                    .get(1)
+                    .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("line {}: capture 帧号", ln + 1))?;
                 let tag = tok.get(2).unwrap_or(&"cap").to_string();
                 captures.push((f, tag));
             }
             "fixture" => {
-                let f: usize = tok.get(1).and_then(|s| s.parse().ok())
+                let f: usize = tok
+                    .get(1)
+                    .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("line {}: fixture 帧号", ln + 1))?;
-                let a: u16 = tok.get(2)
+                let a: u16 = tok
+                    .get(2)
                     .and_then(|s| u16::from_str_radix(s.trim_start_matches("0x"), 16).ok())
                     .ok_or_else(|| format!("line {}: fixture 地址 hex", ln + 1))?;
-                let v: u8 = tok.get(3)
+                let v: u8 = tok
+                    .get(3)
                     .and_then(|s| u8::from_str_radix(s.trim_start_matches("0x"), 16).ok())
                     .ok_or_else(|| format!("line {}: fixture 值 hex", ln + 1))?;
                 fixtures.push((f, a, v));
             }
             "snapshot" => {
-                let p = tok.get(1).ok_or_else(|| format!("line {}: snapshot <prefix>|none", ln + 1))?;
+                let p = tok
+                    .get(1)
+                    .ok_or_else(|| format!("line {}: snapshot <prefix>|none", ln + 1))?;
                 // `snapshot none`=显式无存档（上电起跑）——不找 none.mss（spec D 决议）
-                snapshot = if p.eq_ignore_ascii_case("none") { None } else { Some(p.to_string()) };
+                snapshot = if p.eq_ignore_ascii_case("none") {
+                    None
+                } else {
+                    Some(p.to_string())
+                };
             }
             other => return Err(format!("line {}: 未知指令 {}", ln + 1, other)),
         }
@@ -213,7 +233,15 @@ fn parse_schedule(text: &str) -> Result<Plan, String> {
     if frames == 0 {
         return Err("缺 frames".into());
     }
-    Ok(Plan { name, frames, joy, joy2, captures, fixtures, snapshot })
+    Ok(Plan {
+        name,
+        frames,
+        joy,
+        joy2,
+        captures,
+        fixtures,
+        snapshot,
+    })
 }
 
 // ---------------- bundle 三直映（snapshot 消费面——Task 4） ----------------
@@ -235,7 +263,9 @@ fn hex_face(s: &str, want: usize, face: &str) -> Result<Vec<u8>, String> {
     if !s.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!("{face} 面含非 hex 字符——拒装"));
     }
-    Ok((0..want).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).expect("已验 hex")).collect())
+    Ok((0..want)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).expect("已验 hex"))
+        .collect())
 }
 
 /// 三直映 JSON 解析（**bundle_capture 固定格式严格抽取**——scenario_capture.lua:518
@@ -246,23 +276,32 @@ fn parse_bundle_json(text: &str) -> Result<Bundle, String> {
     // regs 子对象先抽出（其内容为整数对，无嵌套/无串），再按顶层逗号切键值。
     let regs_at = text.find("\"regs\":{").ok_or("缺 regs 面")?;
     let regs_open = regs_at + "\"regs\":".len();
-    let regs_end = text[regs_open..].find('}').map(|p| regs_open + p)
+    let regs_end = text[regs_open..]
+        .find('}')
+        .map(|p| regs_open + p)
         .ok_or("regs 面未闭合")?;
     let regs_body = &text[regs_open + 1..regs_end];
     let flat = format!("{}\"regs\":0{}", &text[..regs_at], &text[regs_end + 1..]);
-    let body = flat.trim().strip_prefix('{').and_then(|s| s.strip_suffix('}'))
+    let body = flat
+        .trim()
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
         .ok_or("bundle JSON 须为对象")?;
     let mut top: Vec<(String, String)> = Vec::new();
     for kv in body.split(',') {
         let kv = kv.trim();
-        if kv.is_empty() { continue; }
+        if kv.is_empty() {
+            continue;
+        }
         let (k, v) = kv.split_once(':').ok_or_else(|| format!("键值对缺 ':': {kv}"))?;
         top.push((k.trim().trim_matches('"').to_string(), v.trim().to_string()));
     }
     let mut regs: Vec<(String, String)> = Vec::new();
     for kv in regs_body.split(',') {
         let kv = kv.trim();
-        if kv.is_empty() { continue; }
+        if kv.is_empty() {
+            continue;
+        }
         let (k, v) = kv.split_once(':').ok_or_else(|| format!("regs 键值对缺 ':': {kv}"))?;
         regs.push((k.trim().trim_matches('"').to_string(), v.trim().to_string()));
     }
@@ -279,13 +318,22 @@ fn parse_bundle_json(text: &str) -> Result<Bundle, String> {
         }
     }
     let get_str = |key: &str| -> Result<String, String> {
-        top.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+        top.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
             .ok_or_else(|| format!("缺顶层键 {key}"))
-            .and_then(|v| v.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
-                .map(|s| s.to_string()).ok_or_else(|| format!("{key} 须为字符串")))
+            .and_then(|v| {
+                v.strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .map(|s| s.to_string())
+                    .ok_or_else(|| format!("{key} 须为字符串"))
+            })
     };
     let get_int = |pairs: &[(String, String)], key: &str| -> Result<i64, String> {
-        pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+        pairs
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
             .ok_or_else(|| format!("缺整数键 {key}"))
             .and_then(|v| v.parse::<i64>().map_err(|_| format!("{key} 须为整数: {v}")))
     };
@@ -300,8 +348,12 @@ fn parse_bundle_json(text: &str) -> Result<Bundle, String> {
     let pc = get_int(&regs, "pc")?;
     let pc = u16::try_from(pc).map_err(|_| format!("pc 越界 u16: {pc}"))?;
     let regs = Registers {
-        a: u8v(&regs, "a")?, x: u8v(&regs, "x")?, y: u8v(&regs, "y")?,
-        sp: u8v(&regs, "sp")?, pc, p: u8v(&regs, "ps")?, // ps↔p（status 同义名）
+        a: u8v(&regs, "a")?,
+        x: u8v(&regs, "x")?,
+        y: u8v(&regs, "y")?,
+        sp: u8v(&regs, "sp")?,
+        pc,
+        p: u8v(&regs, "ps")?, // ps↔p（status 同义名）
     };
     let frame = get_int(&top, "frame")?;
     let frame = u32::try_from(frame).map_err(|_| format!("frame 越界 u32: {frame}"))?;
@@ -364,22 +416,51 @@ fn main() {
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--schedule" => { sched_path = args.get(i + 1).cloned().unwrap_or_default(); i += 2; }
-            "--out" => { out_dir = args.get(i + 1).cloned().unwrap_or_else(|| "shots".into()); i += 2; }
-            "--bundle" => { bundle_cli = args.get(i + 1).cloned(); i += 2; } // Task 4 snapshot 起跑
-            "--state-out" => { state_out = args.get(i + 1).cloned(); i += 2; } // 对齐验收状态行
+            "--schedule" => {
+                sched_path = args.get(i + 1).cloned().unwrap_or_default();
+                i += 2;
+            }
+            "--out" => {
+                out_dir = args.get(i + 1).cloned().unwrap_or_else(|| "shots".into());
+                i += 2;
+            }
+            "--bundle" => {
+                bundle_cli = args.get(i + 1).cloned();
+                i += 2;
+            } // Task 4 snapshot 起跑
+            "--state-out" => {
+                state_out = args.get(i + 1).cloned();
+                i += 2;
+            } // 对齐验收状态行
             // 诊断面（启动参数，非逻辑层钩子）：`--trace oam:<f0>-<f1>` 打印采集帧 OAM。
-            "--capture-live" => { capture_live = true; i += 1; }
-            "--lag-oracle" => { lag_oracle_path = args.get(i + 1).cloned(); i += 2; }
-            "--state-span-ticks" => { state_span_ticks = true; i += 1; }
-            "--room-draw-mode" => { room_draw_mode = args.get(i + 1).cloned(); i += 2; }
+            "--capture-live" => {
+                capture_live = true;
+                i += 1;
+            }
+            "--lag-oracle" => {
+                lag_oracle_path = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--state-span-ticks" => {
+                state_span_ticks = true;
+                i += 1;
+            }
+            "--room-draw-mode" => {
+                room_draw_mode = args.get(i + 1).cloned();
+                i += 2;
+            }
             "--trace" => {
                 for f in args.get(i + 1).map(|s| s.as_str()).unwrap_or("").split(',') {
-                    if !f.is_empty() { trace_flags.push(f.to_string()); }
+                    if !f.is_empty() {
+                        trace_flags.push(f.to_string());
+                    }
                 }
                 i += 2;
             }
-            _ => { eprintln!("未知参数 {}", args[i]); std::process::exit(2); }
+            _ => {
+                eprintln!("未知参数 {}", args[i]);
+                std::process::exit(2);
+            }
         }
     }
     if sched_path.is_empty() {
@@ -390,7 +471,9 @@ fn main() {
     // 缺包 ⇒ 直接退出并打印生成命令——绝不静默回落到内置副本（那样会把数据漏进仓库）。
     if let Err(e) = game_data::pack::init_from_env() {
         eprintln!("[pack] 资产包加载失败：{e}");
-        eprintln!("[pack] 生成：cargo run -p pack-tool -- extract --rom \"rom/Metroid (USA).nes\" --out assets/metroid.pack");
+        eprintln!(
+            "[pack] 生成：cargo run -p pack-tool -- extract --rom \"rom/Metroid (USA).nes\" --out assets/metroid.pack"
+        );
         std::process::exit(3);
     }
     let text = fs::read_to_string(&sched_path).unwrap_or_else(|e| {
@@ -416,8 +499,10 @@ fn main() {
         });
         let compiled = game_core::frame::lag_oracle_table::frames();
         if frames.as_slice() != compiled {
-            eprintln!("[lag-oracle] {path} 的表与编译进二进制的窗口表不一致：文件 {:?}，二进制 {:?}",
-                      frames, compiled);
+            eprintln!(
+                "[lag-oracle] {path} 的表与编译进二进制的窗口表不一致：文件 {:?}，二进制 {:?}",
+                frames, compiled
+            );
             std::process::exit(2);
         }
         engine.enable_lag_oracle();
@@ -426,8 +511,14 @@ fn main() {
     if let Some(bp) = &bundle_prefix {
         match load_bundle(bp) {
             Ok(b) => {
-                eprintln!("[bundle] restore_mss 装载 {}: ram={}B wram={}B pc=${:04X} frame={}",
-                          bp, b.ram.len(), b.wram.len(), b.regs.pc, b.frame);
+                eprintln!(
+                    "[bundle] restore_mss 装载 {}: ram={}B wram={}B pc=${:04X} frame={}",
+                    bp,
+                    b.ram.len(),
+                    b.wram.len(),
+                    b.regs.pc,
+                    b.frame
+                );
                 engine.restore_mss(&b.ram, &b.wram, b.regs);
             }
             Err(e) => {
@@ -452,14 +543,22 @@ fn main() {
     let out = PathBuf::from(&out_dir);
     let _ = fs::create_dir_all(&out);
 
-    eprintln!("[rust] 运行 FrameEngine：{}（frames={} captures={} snapshot={}）",
-              plan.name, plan.frames, plan.captures.len(),
-              if bundle_prefix.is_some() { "yes" } else { "no(上电起跑)" });
+    eprintln!(
+        "[rust] 运行 FrameEngine：{}（frames={} captures={} snapshot={}）",
+        plan.name,
+        plan.frames,
+        plan.captures.len(),
+        if bundle_prefix.is_some() {
+            "yes"
+        } else {
+            "no(上电起跑)"
+        }
+    );
 
     let mut produced: Vec<(usize, String, String)> = Vec::new(); // (frame, tag, file)
-    let mut blocked: Vec<(usize, String, String)> = Vec::new();  // (frame, tag, reason)
+    let mut blocked: Vec<(usize, String, String)> = Vec::new(); // (frame, tag, reason)
     let mut state_rows: Vec<String> = Vec::new(); // 对齐验收状态行（--state-out 时收集）
-    // #482：本 tick 是否已由 spin 出口缝写过行（span tick 补行判重）。
+                                                  // #482：本 tick 是否已由 spin 出口缝写过行（span tick 补行判重）。
     let mut seam_state_frame: usize = 0;
     let mut caps = plan.captures.clone();
     caps.sort_by_key(|c| c.0);
@@ -482,10 +581,11 @@ fn main() {
     // 旧径两面整取 tick(N) 收口 ⇒ 名表/滚动 latch 晚一拍（f820 dx=+2 根因）。
     let render_capture = |engine: &FrameEngine,
                           snap: Option<(&RenderState, &[u8])>,
-                          frame: usize, tag: &str,
-                              out: &PathBuf, produced: &mut Vec<(usize, String, String)>| {
-        let (rs, oam): (&RenderState, &[u8]) =
-            capture_inputs(snap, &engine.mem.render, engine.mem.oam_shadow());
+                          frame: usize,
+                          tag: &str,
+                          out: &PathBuf,
+                          produced: &mut Vec<(usize, String, String)>| {
+        let (rs, oam): (&RenderState, &[u8]) = capture_inputs(snap, &engine.mem.render, engine.mem.oam_shadow());
         let pal = &rs.palette;
         let bg: [u8; 16] = pal[0..16].try_into().unwrap();
         let spr: [u8; 16] = pal[16..32].try_into().unwrap();
@@ -498,9 +598,18 @@ fn main() {
                 if frame >= lo && frame <= hi {
                     for k in 0..64usize {
                         let y = oam[k * 4];
-                        if y >= 0xF0 { continue; }
-                        eprintln!("[oam] f{} {:02} y={} tile={:02X} attr={:02X} x={}",
-                            frame, k, y, oam[k * 4 + 1], oam[k * 4 + 2], oam[k * 4 + 3]);
+                        if y >= 0xF0 {
+                            continue;
+                        }
+                        eprintln!(
+                            "[oam] f{} {:02} y={} tile={:02X} attr={:02X} x={}",
+                            frame,
+                            k,
+                            y,
+                            oam[k * 4 + 1],
+                            oam[k * 4 + 2],
+                            oam[k * 4 + 3]
+                        );
                     }
                 }
             }
@@ -545,45 +654,44 @@ fn main() {
 
     let want_state = state_out.is_some();
     let mut gap: Option<(usize, String)> = None; // (帧, unported bank:addr)
-    // 【止血件1·记账可观测】占位臂缺口（DIVERGENCES）逐帧增量——L4 腿与 l3-dump 同形
-    // 落 sidecar `<name>.divergences.json`（gap_map+events+count+unique，l3-dump.rs:244 同构）。
-    // 消费端：handler 触达清单固化（白名单增长即红的数据源，diff_traces.py:616 同契约）。
+                                                 // 【止血件1·记账可观测】占位臂缺口（DIVERGENCES）逐帧增量——L4 腿与 l3-dump 同形
+                                                 // 落 sidecar `<name>.divergences.json`（gap_map+events+count+unique，l3-dump.rs:244 同构）。
+                                                 // 消费端：handler 触达清单固化（白名单增长即红的数据源，diff_traces.py:616 同契约）。
     let mut div_seen = 0usize;
     let mut div_events: Vec<(usize, u16)> = Vec::new(); // (frame, addr)
-    // 【修径 a（findings/walk-fc-capture-seam.md §2c——walk FC 根修）】capture 帧 N 的产物
-    // = **tick(N-1) 双相位**（emu endFrame N 单回调天然两相位）：
-    //  · png+ppu.hex = tick(N-1) 的 on_spin_exit 缝快照（NMI(N-1) 后/工作前——滚动=
-    //    state-row(N-1)、名表≤work(N-2) 冲刷）+ **OAM 收口活体**（tick(N-1) 收口——
-    //    与 ram.hex 同相位；探针定谳 f1128 逐像素 0 差）；
-    //  · ram.hex = tick(N-1) 收口活体（work(N-1) 后/NMI(N) 前——$1A=00 判别位）。
-    // 发射点=迭代 frame 头（=tick(frame-1) 收口，先于 joy 注入）。旧径整取 tick(frame)
-    // 收口 ⇒ 图像/名表/滚动 latch 晚一拍（walkfcprobe f820：+1 面+dx=+2/12085px 根因）。
+                                                        // 【修径 a（findings/walk-fc-capture-seam.md §2c——walk FC 根修）】capture 帧 N 的产物
+                                                        // = **tick(N-1) 双相位**（emu endFrame N 单回调天然两相位）：
+                                                        //  · png+ppu.hex = tick(N-1) 的 on_spin_exit 缝快照（NMI(N-1) 后/工作前——滚动=
+                                                        //    state-row(N-1)、名表≤work(N-2) 冲刷）+ **OAM 收口活体**（tick(N-1) 收口——
+                                                        //    与 ram.hex 同相位；探针定谳 f1128 逐像素 0 差）；
+                                                        //  · ram.hex = tick(N-1) 收口活体（work(N-1) 后/NMI(N) 前——$1A=00 判别位）。
+                                                        // 发射点=迭代 frame 头（=tick(frame-1) 收口，先于 joy 注入）。旧径整取 tick(frame)
+                                                        // 收口 ⇒ 图像/名表/滚动 latch 晚一拍（walkfcprobe f820：+1 面+dx=+2/12085px 根因）。
     let mut seam_snap: Option<(usize, RenderState, Vec<u8>)> = None; // (tick, render, oam)
-    // APU 寄存器面采集（声音判据仪器 2026-11-20；emu 侧 tools/scenario_capture.lua
-    // 同缝同帧号同格式落盘 <name>_f%05d_<tag>.apu.hex）。
-    //
-    // **采集相位选择与依据**（本仪器核心裁定，findings/walk-fc-capture-seam.md §2c
-    // 双相位模型）：桶界 = on_spin_exit 缝界（engine.rs $C0D3 对齐缝——NMI 后/帧工作前）。
-    // 一桶 = [缝(N-1), 缝(N)] = work(N) + NMI(N) 的全部 $4000-$4017 写。asm 锚：NMI
-    // `NMI: ; 07:C0D9`（prg7_engine.asm:233）内块序 …→ReadJoyPads→SoundEngine
-    // （refs/m1disasm/SRC/sound_engine.asm，入口 B3B4）——SoundEngine 写全部发生在缝
-    // 触发前；帧工作（MainLoop 体 07:C0BC）的 APU 写（SFX 触发等）也在本桶内。
-    // 相位陷阱注记：ram.hex=tick 收口活体、png=seam 快照（tick(N-1)）——APU 桶与
-    // png 相位**不同**（apu f N = 缝 N 界桶），但 emu 腿按同一规则（缝处 frame 变量
-    // 已=N：inputPolled 在 NMI 内 ReadJoyPads 递增，先于 SoundEngine）落盘同帧号
-    // ⇒ 双腿帧号/相位逐帧可对齐（state 层 0 差已证缝对齐）。
-    // 对拍集合 = 显式 capture 点（caps）——capture_every 不进 APU 面（rust .sched
-    // 无 capture_every 展开面，两腿集合必须同源对称；emu 侧同裁）。
-    //
-    // **结构裁定**（任务二选一之说明）：不改 Manager、不新增 apu_frames 字段——理由：
-    // ① tick_frame_with 缝回调签名 FnMut(&Manager)（engine API 被多处测试/调用点冻结，
-    //    drain 式 apu_close_frame 需 &mut，波及面大）；② apu_log 须保持 append-only
-    //    语义（frame/nmi.rs:652「本帧最新写」反查 + game-shell drain_apu 消费契约）。
-    //    ⇒ 分桶 = **纯观测面**：apu_cut 游标按 apu_log 偏移切片，零逻辑行为变化
-    //    （无逻辑层钩子——no-env-hooks 门纪律；采集只发生在本 bin）。
+                                                                     // APU 寄存器面采集（声音判据仪器 2026-11-20；emu 侧 tools/scenario_capture.lua
+                                                                     // 同缝同帧号同格式落盘 <name>_f%05d_<tag>.apu.hex）。
+                                                                     //
+                                                                     // **采集相位选择与依据**（本仪器核心裁定，findings/walk-fc-capture-seam.md §2c
+                                                                     // 双相位模型）：桶界 = on_spin_exit 缝界（engine.rs $C0D3 对齐缝——NMI 后/帧工作前）。
+                                                                     // 一桶 = [缝(N-1), 缝(N)] = work(N) + NMI(N) 的全部 $4000-$4017 写。asm 锚：NMI
+                                                                     // `NMI: ; 07:C0D9`（prg7_engine.asm:233）内块序 …→ReadJoyPads→SoundEngine
+                                                                     // （refs/m1disasm/SRC/sound_engine.asm，入口 B3B4）——SoundEngine 写全部发生在缝
+                                                                     // 触发前；帧工作（MainLoop 体 07:C0BC）的 APU 写（SFX 触发等）也在本桶内。
+                                                                     // 相位陷阱注记：ram.hex=tick 收口活体、png=seam 快照（tick(N-1)）——APU 桶与
+                                                                     // png 相位**不同**（apu f N = 缝 N 界桶），但 emu 腿按同一规则（缝处 frame 变量
+                                                                     // 已=N：inputPolled 在 NMI 内 ReadJoyPads 递增，先于 SoundEngine）落盘同帧号
+                                                                     // ⇒ 双腿帧号/相位逐帧可对齐（state 层 0 差已证缝对齐）。
+                                                                     // 对拍集合 = 显式 capture 点（caps）——capture_every 不进 APU 面（rust .sched
+                                                                     // 无 capture_every 展开面，两腿集合必须同源对称；emu 侧同裁）。
+                                                                     //
+                                                                     // **结构裁定**（任务二选一之说明）：不改 Manager、不新增 apu_frames 字段——理由：
+                                                                     // ① tick_frame_with 缝回调签名 FnMut(&Manager)（engine API 被多处测试/调用点冻结，
+                                                                     //    drain 式 apu_close_frame 需 &mut，波及面大）；② apu_log 须保持 append-only
+                                                                     //    语义（frame/nmi.rs:652「本帧最新写」反查 + game-shell drain_apu 消费契约）。
+                                                                     //    ⇒ 分桶 = **纯观测面**：apu_cut 游标按 apu_log 偏移切片，零逻辑行为变化
+                                                                     //    （无逻辑层钩子——no-env-hooks 门纪律；采集只发生在本 bin）。
     let mut apu_cut = 0usize;
-    let cap_map: HashMap<usize, String> =
-        caps.iter().map(|(f, t)| (*f, t.clone())).collect();
+    let cap_map: HashMap<usize, String> = caps.iter().map(|(f, t)| (*f, t.clone())).collect();
     // fixture 注入去重表（逐条）——与 emu 腿 `fixtureAppliedAt[i]` 同构：
     // 触发条件见 `game_core::frame::fixture::fixture_due`（同帧注入=显示帧对齐；
     // **不要**改成 `frame > trigger`，会让整屏落后一帧——findings/room-sweep-fixture-phase.md），
@@ -641,8 +749,18 @@ fn main() {
         }
         engine.mem.joy1 = plan.joy.get(&frame).copied().unwrap_or(0);
         if trace_flags.iter().any(|t| t == "sprite") && frame >= 918 && frame <= 924 {
-            eprintln!("[joy] f{} nmi_en={} ppuctrl={:02X}", frame, engine.mem.intr_enabled, engine.mem.ram()[0x00FF]);
-            eprintln!("[joy] f{} joy1_field={:02X} sched={:02X}", frame, engine.mem.joy1, plan.joy.get(&frame).copied().unwrap_or(0));
+            eprintln!(
+                "[joy] f{} nmi_en={} ppuctrl={:02X}",
+                frame,
+                engine.mem.intr_enabled,
+                engine.mem.ram()[0x00FF]
+            );
+            eprintln!(
+                "[joy] f{} joy1_field={:02X} sched={:02X}",
+                frame,
+                engine.mem.joy1,
+                plan.joy.get(&frame).copied().unwrap_or(0)
+            );
         }
         // 2P（2026-11-16）：录像 p2 列——Metroid 的 2P 用于 `PauseMode ; 07:C9B1` 的
         // A+UP（放弃进度回密码屏，原版 quirk，见 docs/bug-ledger.md）。旧形硬编码 0
@@ -680,11 +798,7 @@ fn main() {
                 // OAM 随快照存（复核 review-fullchain-r1 P3-2 更正：f1128 探针定谳
                 // 是「收口活体与快照同相位」的特例，非通用语义；oam_shadow 每帧入快照）。
                 if next_cap < caps.len() {
-                    seam_snap = Some((
-                        frame,
-                        mem.render.clone(),
-                        mem.oam_shadow().to_vec(),
-                    ));
+                    seam_snap = Some((frame, mem.render.clone(), mem.oam_shadow().to_vec()));
                 }
                 // APU 桶收口（缝界——见上 apu_cut 注）：切片 [apu_cut..apu_log.len()]
                 // =本桶写序；采集帧直接落盘（emu 侧 onSpinExitSeam 同位同规则；空桶也
@@ -742,7 +856,10 @@ fn main() {
             eprintln!("写状态行失败 {sp}: {e}");
             std::process::exit(1);
         }
-        eprintln!("[rust] 状态行 {} 帧 → {sp}（spin 出口采样缝——对齐验收输入）", state_rows.len());
+        eprintln!(
+            "[rust] 状态行 {} 帧 → {sp}（spin 出口采样缝——对齐验收输入）",
+            state_rows.len()
+        );
     }
 
     // manifest（供 Python 对拍读取）
@@ -753,12 +870,19 @@ fn main() {
     man.push_str(&format!(",\"gap\":{}", if gap.is_some() { "true" } else { "false" }));
     man.push_str(",\"captures\":[");
     for (k, (f, tag, fname)) in produced.iter().enumerate() {
-        if k > 0 { man.push(','); }
-        man.push_str(&format!("{{\"frame\":{},\"tag\":\"{}\",\"file\":\"{}\",\"status\":\"produced\"}}", f, tag, fname));
+        if k > 0 {
+            man.push(',');
+        }
+        man.push_str(&format!(
+            "{{\"frame\":{},\"tag\":\"{}\",\"file\":\"{}\",\"status\":\"produced\"}}",
+            f, tag, fname
+        ));
     }
     man.push_str("],\"blocked\":[");
     for (k, (f, tag, reason)) in blocked.iter().enumerate() {
-        if k > 0 { man.push(','); }
+        if k > 0 {
+            man.push(',');
+        }
         let r = reason.replace('\\', "\\\\").replace('"', "\\\"");
         man.push_str(&format!("{{\"frame\":{},\"tag\":\"{}\",\"reason\":\"{}\"}}", f, tag, r));
     }
@@ -773,22 +897,38 @@ fn main() {
         for a in &gap_raw {
             *gap_counts.entry(*a).or_default() += 1;
         }
-        let gap_map = gap_counts.iter()
+        let gap_map = gap_counts
+            .iter()
             .map(|(a, n)| format!("{{\"addr\":{a},\"n\":{n}}}"))
-            .collect::<Vec<_>>().join(", ");
+            .collect::<Vec<_>>()
+            .join(", ");
         let djson = format!(
             "{{\"gap_map\": [{}], \"events\": [{}], \"count\": {}, \"unique\": {}}}",
             gap_map,
-            div_events.iter().map(|(f, a)| format!("{{\"tick\":{f},\"addr\":{a}}}"))
-                .collect::<Vec<_>>().join(", "),
-            gap_raw.len(), gap_counts.len());
+            div_events
+                .iter()
+                .map(|(f, a)| format!("{{\"tick\":{f},\"addr\":{a}}}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            gap_raw.len(),
+            gap_counts.len()
+        );
         let dgap = out.join(format!("{}.divergences.json", plan.name));
         fs::write(&dgap, &djson).expect("写缺口记账 sidecar");
-        eprintln!("[rust]   缺口记账 {}/{} → {}", gap_raw.len(), gap_counts.len(), dgap.display());
+        eprintln!(
+            "[rust]   缺口记账 {}/{} → {}",
+            gap_raw.len(),
+            gap_counts.len(),
+            dgap.display()
+        );
     }
 
-    eprintln!("[rust] 完成：产出 {} 采集点，缺口阻塞 {} 采集点 → {}",
-              produced.len(), blocked.len(), out_dir);
+    eprintln!(
+        "[rust] 完成：产出 {} 采集点，缺口阻塞 {} 采集点 → {}",
+        produced.len(),
+        blocked.len(),
+        out_dir
+    );
 }
 
 /// 采集帧输入选择（修径 C——findings/walk-fc-capture-seam.md §2c）：**OAM 恒取缝克隆**。
@@ -849,8 +989,12 @@ mod tests {
     /// 三直映 JSON fixture（tools/scenario_capture.lua::bundle_capture 真格式）：
     /// {"mss_bytes":N,"ram":"<4096 hex>","wram":"<16384 hex>","regs":{a,x,y,sp,pc,ps},"frame":N}
     fn fixture_json() -> (String, Vec<u8>, Vec<u8>) {
-        let ram: Vec<u8> = (0..0x800u32).map(|i| (i.wrapping_mul(7).wrapping_add(3)) as u8).collect();
-        let wram: Vec<u8> = (0..0x2000u32).map(|i| (i.wrapping_mul(13).wrapping_add(5)) as u8).collect();
+        let ram: Vec<u8> = (0..0x800u32)
+            .map(|i| (i.wrapping_mul(7).wrapping_add(3)) as u8)
+            .collect();
+        let wram: Vec<u8> = (0..0x2000u32)
+            .map(|i| (i.wrapping_mul(13).wrapping_add(5)) as u8)
+            .collect();
         let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02X}")).collect::<String>();
         let json = format!(
             "{{\"mss_bytes\":11561,\"ram\":\"{}\",\"wram\":\"{}\",\"regs\":{{\"a\":1,\"x\":0,\"y\":0,\"sp\":255,\"pc\":49363,\"ps\":4}},\"frame\":900}}",
@@ -865,8 +1009,10 @@ mod tests {
         let b = parse_bundle_json(&json).expect("解析应过");
         assert_eq!(b.ram, ram);
         assert_eq!(b.wram, wram);
-        assert_eq!((b.regs.a, b.regs.x, b.regs.y, b.regs.sp, b.regs.pc, b.regs.p),
-                   (1, 0, 0, 255, 49363, 4)); // ps↔p（status 同义名——spec §4 接缝表）
+        assert_eq!(
+            (b.regs.a, b.regs.x, b.regs.y, b.regs.sp, b.regs.pc, b.regs.p),
+            (1, 0, 0, 255, 49363, 4)
+        ); // ps↔p（status 同义名——spec §4 接缝表）
         assert_eq!(b.frame, 900);
     }
 
@@ -887,20 +1033,26 @@ mod tests {
         let (json, ram, wram) = fixture_json();
         let b = parse_bundle_json(&json).expect("解析应过");
         let mut engine = FrameEngine::new();
-    engine.restore_mss(&b.ram, &b.wram, b.regs);
+        engine.restore_mss(&b.ram, &b.wram, b.regs);
         let hex = |x: &[u8]| x.iter().map(|v| format!("{v:02X}")).collect::<String>();
         // 期望首帧：zp/iram/wram 全面+pw（$6988-$698F 密码面）——frame_face 唯一编码
         // `rl`（载房窗相位）是本轮新增的顶层键：boot 首帧恒 0，故期望值固定为 0。
         let expected = format!(
             "{{\"f\":1,\"rl\":0,\"w\":{{\"zp\":\"{}\",\"iram\":\"{}\",\"wram\":\"{}\",\"pw\":\"{}\"}}}}",
-            hex(&ram[0x000..0x100]), hex(&ram[0x100..0x800]), hex(&wram[0x0000..0x2000]),
-            hex(&wram[0x0988..0x0990]));
+            hex(&ram[0x000..0x100]),
+            hex(&ram[0x100..0x800]),
+            hex(&wram[0x0000..0x2000]),
+            hex(&wram[0x0988..0x0990])
+        );
         let mut row = String::new();
         let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             engine.tick_frame_with(|mem| row = state_row(1, mem));
         }));
         let _ = tick; // 合成态帧工作可能引爆 unported——首缝已在引爆前落下（不弱化 fail-loud）
-        assert_eq!(row, expected, "restore 后首帧须=期望帧（三直映逐字节——加载≠对齐防线锚）");
+        assert_eq!(
+            row, expected,
+            "restore 后首帧须=期望帧（三直映逐字节——加载≠对齐防线锚）"
+        );
     }
 
     /// 缝快照在场：OAM 恒取缝克隆（display set——与 emu spin-exit-seam 截取同相位）。
@@ -914,7 +1066,10 @@ mod tests {
         let live_oam = vec![0x55u8; 0x100];
         let (rs, oam) = capture_inputs(Some((&snap_rs, &snap_oam)), &live_rs, &live_oam);
         assert!(std::ptr::eq(rs, &snap_rs), "rs 必须取缝快照（名表/滚动 latch 相位）");
-        assert!(std::ptr::eq(oam, snap_oam.as_slice()), "OAM 须恒取缝克隆（display set——修径 C 同相位）");
+        assert!(
+            std::ptr::eq(oam, snap_oam.as_slice()),
+            "OAM 须恒取缝克隆（display set——修径 C 同相位）"
+        );
     }
 
     /// 缺缝（span/title 续段不采）⇒ 活体回退（span 冻结窗内等价）。

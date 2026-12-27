@@ -96,10 +96,8 @@ fn capture_n_ram_face_matches_state_row_n() {
     assert!(any_diff, "走动窗 440..459 至少一对相邻行三面不同（红判别力）");
 
     for (frame, tag) in [(450usize, "t1"), (455usize, "t2")] {
-        let ram_hex = fs::read_to_string(out_dir.join(format!(
-            "case-capseam_f{frame:05}_{tag}.ram.hex"
-        )))
-        .expect("读 ram.hex");
+        let ram_hex =
+            fs::read_to_string(out_dir.join(format!("case-capseam_f{frame:05}_{tag}.ram.hex"))).expect("读 ram.hex");
         let ram = unhex(ram_hex.trim());
         let got = (ram[0x2D], ram[0xFD], ram[0x30E]);
         let want = rows[&frame];

@@ -146,14 +146,8 @@ impl NesMapped for SpareFace {
     /// 三段各一条 `Owner` span（与 asm 无命名边界一致：不合并成一条，避免假装连续）。
     const SPANS: &'static [(NesSpan, SpanKey)] = &[
         (NesSpan::value(TODO_068E_BASE, TODO_068E_LEN as u16), SpanKey::Owner),
-        (
-            NesSpan::value(TODO_0787_BASE, TODO_0787_LEN as u16),
-            SpanKey::Owner,
-        ),
-        (
-            NesSpan::value(TODO_07F0_BASE, TODO_07F0_LEN as u16),
-            SpanKey::Owner,
-        ),
+        (NesSpan::value(TODO_0787_BASE, TODO_0787_LEN as u16), SpanKey::Owner),
+        (NesSpan::value(TODO_07F0_BASE, TODO_07F0_LEN as u16), SpanKey::Owner),
     ];
 
     fn project(&self, out: &mut NesImage) {

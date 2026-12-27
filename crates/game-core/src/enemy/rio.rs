@@ -83,7 +83,7 @@ pub(crate) fn rio_ai(mem: &mut crate::frame::Manager, x: u8) {
 #[cfg(test)]
 mod tests_rio {
     use super::*;
-    use crate::enemy::prep::{EN_F_DATA05, ENS_F_TYPE};
+    use crate::enemy::prep::{ENS_F_TYPE, EN_F_DATA05};
     use crate::frame::Manager;
 
     const X: u8 = 0x20;

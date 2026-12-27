@@ -159,7 +159,6 @@ impl Manager {
         }
         self.wram_mut()[(addr as usize - 0x6000) & 0x1FFF] = v;
     }
-
 }
 
 /// `$0C/$0D` `JumpEngineRoutinePtr`（`constants_ram.asm:477-478`；`JumpEngine 07:C27C` 写、

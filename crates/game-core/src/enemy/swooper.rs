@@ -174,7 +174,7 @@ fn swooper_change_enemy_type(mem: &mut Manager, x: u8, t: u8) {
 #[cfg(test)]
 mod tests_swooper {
     use super::*;
-    use crate::enemy::prep::{EN_F_DATA05, ENS_F_STATUS, ENS_F_TYPE};
+    use crate::enemy::prep::{ENS_F_STATUS, ENS_F_TYPE, EN_F_DATA05};
     use crate::enemy::tables::{en_addr, ens_addr};
     use crate::ram_map::{ENEMY_STATUS_PRE_AI, IN_AREA};
 
@@ -326,10 +326,12 @@ mod tests_swooper {
         m.write_ram(en_addr(X, 0), 0x40);
         m.write_ram(en_addr(X, 1), 0x50);
         m.write_ram(en_addr(X, EN_F_DATA05), 0x10);
-        
-        
+
         crate::enemy::slot_cycle::update_all_enemies(&mut m);
         let r = m.enemy(X / 16).reset_anim_index();
-        assert!(r == 0x22 || r == 0x25, "经 choose_enemy_ai 到 00 号径（Geruta anim 写入，got {r:#04X}）");
+        assert!(
+            r == 0x22 || r == 0x25,
+            "经 choose_enemy_ai 到 00 号径（Geruta anim 写入，got {r:#04X}）"
+        );
     }
 }

@@ -23,11 +23,7 @@ fn stage(m: &mut Manager, etype: u8, wa: u8, hp: u8, sa: u8) {
 
 fn react(m: &mut Manager) -> (u8, u8, u8) {
     crate::enemy::framework::enemy_react_to_projectile(m, SLOT * 16);
-    (
-        m.sfx_sq1_init_flags(),
-        m.sfx_tri_init_flags(),
-        m.sfx_multi_init_flags(),
-    )
+    (m.sfx_sq1_init_flags(), m.sfx_tri_init_flags(), m.sfx_multi_init_flags())
 }
 
 /// L968B&$0C=$00（type 0/1/2）与 $04（area0 type 4=$86）都走 `SFX_EnemyHit`（SQ1 bit2）。
@@ -192,7 +188,11 @@ fn miniboss_beam_kill_uses_entry_special_attribs() {
     stage(&mut m, 0, 0x01, 1, 0x40);
     m.set_random1(0x20); // ≥$10 ⇒ 若误走掉落物径会置 status 5
     react(&mut m);
-    assert_eq!(m.enemy(SLOT).status_raw(), 3, "入口 sa=$40 ⇒ 爆炸动画（不重读改写后的 $03）");
+    assert_eq!(
+        m.enemy(SLOT).status_raw(),
+        3,
+        "入口 sa=$40 ⇒ 爆炸动画（不重读改写后的 $03）"
+    );
 }
 
 /// **miniboss** 吃波束（`wa==2`）：`y_reg = type`（≠2）⇒ 只扣 1，而非波束的 2——

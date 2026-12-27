@@ -160,12 +160,7 @@ impl EndingState {
     }
 
     /// 推进 1 帧。`frame_count` 是旧 `FrameCount` 语义值；`held_start` 为 START 按住状态。
-    pub fn advance(
-        &mut self,
-        frame_count: u8,
-        held_start: bool,
-        samus_age: &[u8; 4],
-    ) -> EndingAction {
+    pub fn advance(&mut self, frame_count: u8, held_start: bool, samus_age: &[u8; 4]) -> EndingAction {
         // 每帧头（旧 `end_game` 入口）：IsCredits==0 且 FrameCount&0x0F==0 时闪烁调色板。
         if !self.credits_started && (frame_count & 15) == 0 {
             self.palette_index = self.palette_index.wrapping_add(1);
@@ -233,8 +228,7 @@ impl EndingState {
                     let next = self.palette_change_counter.wrapping_sub(1);
                     if next == 0 {
                         const TABLE: [u8; 16] = [8, 7, 6, 5, 4, 3, 2, 1, 1, 2, 3, 4, 5, 6, 7, 8];
-                        self.palette_change_counter =
-                            TABLE[usize::from(self.color_counter) & 15];
+                        self.palette_change_counter = TABLE[usize::from(self.color_counter) & 15];
                         self.sprite_attrib = (self.sprite_attrib + 1) % 3;
                     } else {
                         self.palette_change_counter = next;

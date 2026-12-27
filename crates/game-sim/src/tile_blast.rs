@@ -11,7 +11,7 @@ use game_data::assets;
 use game_domain::{DamageSource, ScrollDirection};
 
 use crate::enemies::geometry::check_collision_of_slots;
-use crate::player::{HALF_WIDTH, Player, PlayerEvent};
+use crate::player::{Player, PlayerEvent, HALF_WIDTH};
 use crate::room::RoomState;
 
 /// 槽位数（旧 `TileBlasts instanceof TileBlast $D`）。
@@ -86,12 +86,7 @@ impl TileBlastSystem {
     /// 从槽 12 向槽 0 找首个空槽（`routine==0`）登记 claim（`IsBlastTile 07:E9CC`）；
     /// 无空槽返回 `false`。
     pub fn claim(&mut self, claim: TileBlastClaim) -> bool {
-        let Some(slot) = self
-            .slots
-            .iter_mut()
-            .rev()
-            .find(|slot| slot.routine == 0)
-        else {
+        let Some(slot) = self.slots.iter_mut().rev().find(|slot| slot.routine == 0) else {
             return false;
         };
         *slot = TileBlastSlot {
@@ -186,13 +181,7 @@ impl TileBlastSystem {
             5 => {
                 // UpdateTileBlast_Respawned：先清 routine，再判碰撞/伤害。
                 self.slots[index].routine = 0;
-                self.respawn_over_samus(
-                    index,
-                    player,
-                    scroll_direction,
-                    name_table_control,
-                    events,
-                );
+                self.respawn_over_samus(index, player, scroll_direction, name_table_control, events);
                 false
             }
             2 | 4 => self.update_anim(index, room, 2),
@@ -331,8 +320,7 @@ mod tests {
     }
 
     fn set_cell(room: &mut RoomState, column: u16, row: u16, tile: u16) {
-        let index =
-            usize::from(row) * usize::from(room.layout.columns) + usize::from(column);
+        let index = usize::from(row) * usize::from(room.layout.columns) + usize::from(column);
         room.layout.cells[index].tile.tile = tile;
         room.layout.cells[index].passable = tile >= u16::from(BLOCK_TILE_LIMIT);
     }
@@ -344,14 +332,7 @@ mod tests {
         frame_count: u8,
     ) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
-        system.update_all(
-            room,
-            player,
-            frame_count,
-            ScrollDirection::Down,
-            0,
-            &mut events,
-        );
+        system.update_all(room, player, frame_count, ScrollDirection::Down, 0, &mut events);
         events
     }
 
@@ -360,10 +341,7 @@ mod tests {
         let mut room = test_room();
         let mut player = Player::new_ready();
         let anim = assets::tile_blast_anim();
-        let retreat = anim
-            .iter()
-            .position(|&id| id == 254)
-            .expect("动画表应含 $FE 停环尾");
+        let retreat = anim.iter().position(|&id| id == 254).expect("动画表应含 $FE 停环尾");
         let mut system = TileBlastSystem::default();
         // 槽 12 的动画指针正落在 $FE：本拍置 routine 3 并触发 $FE 早停。
         system.slots[SLOT_COUNT - 1].routine = 2;
@@ -371,15 +349,8 @@ mod tests {
         // 槽 0 也处于 Init：若按升序或不停环，它会被更新。
         system.slots[0].routine = 1;
         run(&mut system, &mut room, &mut player, 0);
-        assert_eq!(
-            system.slots[SLOT_COUNT - 1].routine,
-            3,
-            "最高槽先更新并停环"
-        );
-        assert_eq!(
-            system.slots[0].routine, 1,
-            "低槽不应在 $FE 早停之后被更新"
-        );
+        assert_eq!(system.slots[SLOT_COUNT - 1].routine, 3, "最高槽先更新并停环");
+        assert_eq!(system.slots[0].routine, 1, "低槽不应在 $FE 早停之后被更新");
         // 对照：同样状态删去 $FE 槽后，槽 0 在同拍正常推进。
         let mut system2 = TileBlastSystem::default();
         system2.slots[0].routine = 1;
@@ -497,8 +468,7 @@ mod tests {
             for column in 4..6 {
                 set_cell(&mut room, column, row, 128);
                 let other_layout = room.other_layout.as_mut().expect("other layout");
-                let index =
-                    usize::from(row) * usize::from(other_layout.columns) + usize::from(column);
+                let index = usize::from(row) * usize::from(other_layout.columns) + usize::from(column);
                 other_layout.cells[index].tile.tile = 128;
                 other_layout.cells[index].passable = false;
             }

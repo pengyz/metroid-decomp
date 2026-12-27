@@ -97,11 +97,7 @@ fn note(addr: u16, is_read: bool) {
             mark(words, idx);
         } else {
             let idx = usize::from(addr) & 0x7FF;
-            let words = if is_read {
-                &mut rec.ram_read
-            } else {
-                &mut rec.ram_write
-            };
+            let words = if is_read { &mut rec.ram_read } else { &mut rec.ram_write };
             mark(words, idx);
         }
     });
@@ -205,8 +201,7 @@ impl Snapshot {
         for idx in 0..RAM_LEN {
             let w = idx / 64;
             let m = 1u64 << (idx % 64);
-            let bits =
-                u8::from(self.ram_read[w] & m != 0) | (u8::from(self.ram_write[w] & m != 0) << 1);
+            let bits = u8::from(self.ram_read[w] & m != 0) | (u8::from(self.ram_write[w] & m != 0) << 1);
             if bits != 0 {
                 out.push((idx as u16, bits));
             }
@@ -214,8 +209,7 @@ impl Snapshot {
         for idx in 0..WRAM_LEN {
             let w = idx / 64;
             let m = 1u64 << (idx % 64);
-            let bits =
-                u8::from(self.wram_read[w] & m != 0) | (u8::from(self.wram_write[w] & m != 0) << 1);
+            let bits = u8::from(self.wram_read[w] & m != 0) | (u8::from(self.wram_write[w] & m != 0) << 1);
             if bits != 0 {
                 out.push((0x6000 + idx as u16, bits));
             }
@@ -242,9 +236,7 @@ pub(crate) fn owner_entities_at(decls: &[Decl], addr: u16) -> Vec<&'static str> 
     decls
         .iter()
         .filter(|(_, span, key)| {
-            matches!(key, SpanKey::Owner)
-                && span.start <= addr
-                && addr < span.start.saturating_add(span.len)
+            matches!(key, SpanKey::Owner) && span.start <= addr && addr < span.start.saturating_add(span.len)
         })
         .map(|(name, _, _)| *name)
         .collect()
@@ -368,18 +360,11 @@ mod tests {
         }
         let snap = disarm();
         assert!(!is_armed(), "disarm 后不得再记录");
-        Run {
-            name,
-            last_frame,
-            snap,
-        }
+        Run { name, last_frame, snap }
     }
 
     fn ranges_json(ranges: &[(u16, u16)]) -> String {
-        let parts: Vec<String> = ranges
-            .iter()
-            .map(|(lo, hi)| format!("[{lo},{hi}]"))
-            .collect();
+        let parts: Vec<String> = ranges.iter().map(|(lo, hi)| format!("[{lo},{hi}]")).collect();
         format!("[{}]", parts.join(","))
     }
 
@@ -431,24 +416,11 @@ mod tests {
             .flat_map(|r| r.snap.touched())
             .filter(|(a, _)| *a >= 0x6000)
             .collect();
-        for anchor in [
-            0x0000u16,
-            0x00FF,
-            0x0106,
-            0x0107,
-            0x0200,
-            crate::ram_map::SAMUS_STATUS,
-        ] {
-            let bits = runs
-                .iter()
-                .map(|r| r.snap.bits_ram(anchor))
-                .fold(0, |a, b| a | b);
+        for anchor in [0x0000u16, 0x00FF, 0x0106, 0x0107, 0x0200, crate::ram_map::SAMUS_STATUS] {
+            let bits = runs.iter().map(|r| r.snap.bits_ram(anchor)).fold(0, |a, b| a | b);
             assert_ne!(bits, 0, "关键锚 {anchor:#06X} 未被触达——探针可能没挂上");
         }
-        assert!(
-            !wram_touched.is_empty(),
-            "WRAM 面零触碰——敌槽/房间缓冲探针未生效"
-        );
+        assert!(!wram_touched.is_empty(), "WRAM 面零触碰——敌槽/房间缓冲探针未生效");
         let _ = ram;
 
         // ③ 确定性：同场景跑两遍位图逐位相等。
@@ -480,10 +452,7 @@ mod tests {
                 2 => "w",
                 _ => "rw",
             };
-            touched_parts.push(format!(
-                "[\"{addr:#06X}\",\"{b}\",\"{}\"]",
-                class_of(&decls, *addr)
-            ));
+            touched_parts.push(format!("[\"{addr:#06X}\",\"{b}\",\"{}\"]", class_of(&decls, *addr)));
         }
         let scenario_parts: Vec<String> = runs
             .iter()
@@ -512,10 +481,7 @@ mod tests {
             }
         }
         face_class.sort_unstable();
-        let face_class_json: Vec<String> = face_class
-            .iter()
-            .map(|(k, n)| format!("\"{k}\":{n}"))
-            .collect();
+        let face_class_json: Vec<String> = face_class.iter().map(|(k, n)| format!("\"{k}\":{n}")).collect();
 
         let outside_read = outside_face.iter().filter(|(_, b)| b & 1 != 0).count();
         let outside_write = outside_face.iter().filter(|(_, b)| b & 2 != 0).count();
@@ -580,10 +546,8 @@ mod tests {
             ("SamusState", span, SpanKey::Owner),
             ("ObjectPool", span, SpanKey::Owner),
         ];
-        let err = std::panic::catch_unwind(|| {
-            assert_owner_unique(&decisions, addr, "synthetic_duplicate_owner")
-        })
-        .expect_err("双 Owner 必须 panic");
+        let err = std::panic::catch_unwind(|| assert_owner_unique(&decisions, addr, "synthetic_duplicate_owner"))
+            .expect_err("双 Owner 必须 panic");
         let msg = err
             .downcast_ref::<String>()
             .cloned()

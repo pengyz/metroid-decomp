@@ -8,7 +8,6 @@
 //! 敌槽 `x` 步长 16、爆炸槽步长 8，靠 `$6AF4 + $C0 == $6BB4` 恰好接上。两个池各有具名
 //! 入口把关，巧合被关在各自的换算里并由 pin 测守着（见文末测试）。
 
-
 /// `UpdateEnemyAnim ; 07:E094`（走表动画推进）。
 /// UpdateEnemyAnim（**asm 内容锚** `UpdateEnemyAnim: ; 07:E094`——敌人动画走表全径）：
 /// status==Pickup(5)⇒RTS；delay 门（≠0 递减未归零⇒RTS）→`sta animDelay←A`→走
@@ -41,7 +40,6 @@ fn update_anim_at(mem: &mut crate::frame::Manager, x: u8, a: u8) {
     let table = game_data::assets::enemy_anim_table(area);
     mem.enemy(crate::enemy::state::slot_of(x)).advance_anim(table, a);
 }
-
 
 #[cfg(test)]
 mod tests_dual_pool_base {

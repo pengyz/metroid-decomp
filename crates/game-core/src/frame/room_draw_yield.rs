@@ -90,8 +90,16 @@ mod tests_room_draw_yield {
         let p = CompressedToday;
         for ctx in [
             RoomDrawCtx::default(),
-            RoomDrawCtx { structures_left: 47, cursor: 0x80, room_end_reached: false },
-            RoomDrawCtx { structures_left: 0, cursor: 0xFF, room_end_reached: true },
+            RoomDrawCtx {
+                structures_left: 47,
+                cursor: 0x80,
+                room_end_reached: false,
+            },
+            RoomDrawCtx {
+                structures_left: 0,
+                cursor: 0xFF,
+                room_end_reached: true,
+            },
         ] {
             assert_eq!(p.decide(ctx), RoomDrawYield::Continue, "默认实现必须不交出");
         }
@@ -100,10 +108,22 @@ mod tests_room_draw_yield {
     #[test]
     fn rom_cost_yields_only_with_pending_structures() {
         use super::{RomDrawCost, RoomDrawPause};
-        let on = RomDrawCost { pause: RoomDrawPause::Rom };
-        let off = RomDrawCost { pause: RoomDrawPause::Off };
-        let pending = RoomDrawCtx { structures_left: 3, cursor: 1, room_end_reached: false };
-        let end = RoomDrawCtx { structures_left: 3, cursor: 1, room_end_reached: true };
+        let on = RomDrawCost {
+            pause: RoomDrawPause::Rom,
+        };
+        let off = RomDrawCost {
+            pause: RoomDrawPause::Off,
+        };
+        let pending = RoomDrawCtx {
+            structures_left: 3,
+            cursor: 1,
+            room_end_reached: false,
+        };
+        let end = RoomDrawCtx {
+            structures_left: 3,
+            cursor: 1,
+            room_end_reached: true,
+        };
         let empty = RoomDrawCtx::default();
         assert_eq!(on.decide(pending), RoomDrawYield::Pause { frames: 1 });
         assert_eq!(on.decide(end), RoomDrawYield::Continue);

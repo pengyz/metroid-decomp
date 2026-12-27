@@ -53,8 +53,8 @@ pub const SAMPLE_RATE: u32 = 44_100;
 
 /// pulse 声道长度计数器查找表（`$4003` 高 5 位索引；2A03 硬件表，A 级）。
 pub const LENGTH_TABLE: [u8; 32] = [
-    10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96,
-    22, 192, 24, 72, 26, 16, 28, 32, 30,
+    10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16,
+    28, 32, 30,
 ];
 
 /// duty 序列（四档 × 8 步）。
@@ -132,7 +132,10 @@ pub struct Sweep {
 
 impl Sweep {
     pub fn new(ones_complement: bool) -> Self {
-        Self { ones_complement, ..Self::default() }
+        Self {
+            ones_complement,
+            ..Self::default()
+        }
     }
 
     pub fn write(&mut self, value: u8) {
@@ -196,7 +199,10 @@ pub struct Pulse {
 
 impl Pulse {
     pub fn new(ones_complement: bool) -> Self {
-        Self { sweep: Sweep::new(ones_complement), ..Self::default() }
+        Self {
+            sweep: Sweep::new(ones_complement),
+            ..Self::default()
+        }
     }
 
     /// `$4000-$4003`（`base` = 0x4000 或 0x4004）。
@@ -266,11 +272,9 @@ impl Pulse {
     }
 }
 
-
 /// 三角波 32 步序列（15→0→15，硬件表）。
 const TRI_SEQUENCE: [u8; 32] = [
-    15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-    12, 13, 14, 15,
+    15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
 ];
 
 /// NTSC 噪声周期表（`$400E` 低 4 位索引）。
@@ -548,31 +552,57 @@ impl Apu {
     }
 
     #[cfg(test)]
-    fn lead1_length(&self) -> u8 { self.pulse1.length }
+    fn lead1_length(&self) -> u8 {
+        self.pulse1.length
+    }
     #[cfg(test)]
-    fn lead2_length(&self) -> u8 { self.pulse2.length }
+    fn lead2_length(&self) -> u8 {
+        self.pulse2.length
+    }
     #[cfg(test)]
-    fn lead1_volume(&self) -> u8 { self.pulse1.envelope.output() }
+    fn lead1_volume(&self) -> u8 {
+        self.pulse1.envelope.output()
+    }
     #[cfg(test)]
-    fn lead1_output(&self) -> u8 { self.pulse1.output() }
+    fn lead1_output(&self) -> u8 {
+        self.pulse1.output()
+    }
     #[cfg(test)]
-    fn lead1_sweep_muted(&self) -> bool { self.pulse1.sweep.muting(self.pulse1.timer_period) }
+    fn lead1_sweep_muted(&self) -> bool {
+        self.pulse1.sweep.muting(self.pulse1.timer_period)
+    }
     #[cfg(test)]
-    fn wave_length(&self) -> u8 { self.triangle.length }
+    fn wave_length(&self) -> u8 {
+        self.triangle.length
+    }
     #[cfg(test)]
-    fn wave_output(&self) -> u8 { self.triangle.output() }
+    fn wave_output(&self) -> u8 {
+        self.triangle.output()
+    }
     #[cfg(test)]
-    fn wave_linear_state(&self) -> (u8, bool) { (self.triangle.linear, self.triangle.reload) }
+    fn wave_linear_state(&self) -> (u8, bool) {
+        (self.triangle.linear, self.triangle.reload)
+    }
     #[cfg(test)]
-    fn percussion_length(&self) -> u8 { self.noise.length }
+    fn percussion_length(&self) -> u8 {
+        self.noise.length
+    }
     #[cfg(test)]
-    fn percussion_volume(&self) -> u8 { self.noise.output() }
+    fn percussion_volume(&self) -> u8 {
+        self.noise.output()
+    }
     #[cfg(test)]
-    fn percussion_timer(&self) -> u16 { self.noise.timer }
+    fn percussion_timer(&self) -> u16 {
+        self.noise.timer
+    }
     #[cfg(test)]
-    fn percussion_lfsr(&self) -> u16 { self.noise.lfsr() }
+    fn percussion_lfsr(&self) -> u16 {
+        self.noise.lfsr()
+    }
     #[cfg(test)]
-    fn percussion_zero_shift(&mut self) { self.noise.shift = 0; }
+    fn percussion_zero_shift(&mut self) {
+        self.noise.shift = 0;
+    }
 
     /// 走一个 CPU 周期并可能产出一个采样点。
     pub fn clock_cpu(&mut self) {
@@ -774,7 +804,11 @@ mod tests {
         a.write_reg(16407, 192);
         assert_eq!(a.quarter_events, 1);
         assert_eq!(a.half_events, 1);
-        assert_eq!(a.wave_linear_state(), (10, false), "quarter 先装 linear，half 后清 reload");
+        assert_eq!(
+            a.wave_linear_state(),
+            (10, false),
+            "quarter 先装 linear，half 后清 reload"
+        );
         assert_eq!(a.lead1_length(), 253, "立即 half 也推进长度计数");
         assert_eq!(a.lead1_volume(), 15, "立即 quarter 装载包络 start");
     }
@@ -898,8 +932,12 @@ mod tests {
         for _ in 0..2000 {
             a.clock_cpu();
             let v = a.wave_output();
-            if v == 0 { seen_low = true; }
-            if v >= 14 { seen_high = true; }
+            if v == 0 {
+                seen_low = true;
+            }
+            if v >= 14 {
+                seen_high = true;
+            }
         }
         assert!(seen_high, "应出现 14/15 档");
         assert!(seen_low, "应出现 0 档（32 步序列走完一轮）");
@@ -942,7 +980,9 @@ mod tests {
                 a.clock_cpu();
                 if a.percussion_timer() == 4 {
                     steps += 1;
-                    if a.percussion_lfsr() == start { return steps; }
+                    if a.percussion_lfsr() == start {
+                        return steps;
+                    }
                 }
             }
             usize::MAX
@@ -1067,5 +1107,4 @@ mod tests {
         assert_eq!(a.status & 15, 15, "boot 开启 Pulse1/Pulse2/Triangle/Noise");
         assert!(a.lead1_length() > 0, "boot 后写 $4003 装载长度计数");
     }
-
 }

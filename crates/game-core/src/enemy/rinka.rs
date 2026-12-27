@@ -345,8 +345,10 @@ pub(crate) fn common_jump_0e(mem: &mut crate::frame::Manager, x: u8) {
     let raw977b = game_data::assets::enemy_facing(area)[(t & 0x3F) as usize];
     let d5 = (mem.enemy(slot).data05() & 0x7F) | if raw977b & 0x80 != 0 { 0x80 } else { 0 };
     mem.enemy(slot).set_data05(d5);
-    mem.enemy(slot).set_delay(game_data::assets::enemy_init_delay(area)[t as usize]);
-    mem.enemy(slot).set_data0d(game_data::assets::enemy_force_speed_delay(area)[t as usize]);
+    mem.enemy(slot)
+        .set_delay(game_data::assets::enemy_init_delay(area)[t as usize]);
+    mem.enemy(slot)
+        .set_data0d(game_data::assets::enemy_force_speed_delay(area)[t as usize]);
     let mut hp = game_data::assets::enemy_health(area)[t as usize];
     if mem.enemy(slot).special_attribs() & 0x80 != 0 {
         hp = hp.wrapping_shl(1);

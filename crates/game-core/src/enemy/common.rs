@@ -26,9 +26,6 @@ pub fn update_enemy_common_no_move_no_anim(
     (cntrl_write, draw, true) // isHit 清（@clearIsHitFlags）
 }
 
-
-
-
 /// 敌 ΔY 符号幅解码（**asm 内容锚** `EnemyGetDeltaY_SignMagSpeed: ; $827F`）：
 /// 移字符串字节（延时面+符号幅速度字节）→Δ（bit7=符号/低 7 位=幅——SignedMag 形）。
 /// SignMagSpeed Δ 解码（**对抗复核定谳（2026-11-01）**——asm macros.asm:27
@@ -53,7 +50,6 @@ pub fn enemy_delta_x_packed(speed_byte: u8) -> i8 {
     }
 }
 
-
 /// `$FC`/`$FE` 的面检查合流判据（asm `$82B3` / `$82DE`）：`data1F` bit7=查天花板
 /// （`EnemyCheckMoveUp`）、bit6=查地面（`EnemyCheckMoveDown`）；两 bit 全 0 时两指令
 /// **反向**——`$FC` 取「立即成功」、`$FE` 取「立即失败」（asm `$82EF` 有明注）。
@@ -73,13 +69,24 @@ fn surface_check_ok(data1f: u8, can_up: bool, can_down: bool, zero_ok: bool) -> 
 /// Δxy 双轴（**对抗复核⑦**——skree 串 packed nibble 双半字节（macros.asm:27）：
 /// Δy=sign(bit7)×((b>>4)&7)、Δx=sign(bit3)×(b&7)）——EnemyMove 双轴施加。
 pub fn enemy_get_delta_xy(
-    area: u8, type_: u8, data05: u8, movement_index: u8,
-    instr_index: u8, delay: u8,
-    speed_sub: u8, speed: u8, accel_y: u8,
-    mut data1f_in: u8, can_up: bool, can_down: bool,
+    area: u8,
+    type_: u8,
+    data05: u8,
+    movement_index: u8,
+    instr_index: u8,
+    delay: u8,
+    speed_sub: u8,
+    speed: u8,
+    accel_y: u8,
+    mut data1f_in: u8,
+    can_up: bool,
+    can_down: bool,
 ) -> (i8, i8, u8, u8, u8, bool) {
     // LoadTableAt977B：type→flags（*2 后 bit7=加速路径——case-6 $45 bit6 ✓ 实证）
-    let flags = game_data::assets::enemy_facing(area).get((type_ & 0x3F) as usize).copied().unwrap_or(0);
+    let flags = game_data::assets::enemy_facing(area)
+        .get((type_ & 0x3F) as usize)
+        .copied()
+        .unwrap_or(0);
     // 【goal-轮4 移动源判别】加速径 vs 串径分流直证。
     if flags & 0x40 != 0 {
         // **加速路径**（$833F EnemyGetDeltaY_UsingAcceleration——speed 积分面）：
@@ -115,7 +122,11 @@ pub fn enemy_get_delta_xy(
     // （:153——无 delay 写）后**→逐像素 left/right 环——**调用序合规** ✓✓（我方
     // enemy_get_delta_xy 合一调用（Y 面先 delay ✓+X 面后 ✓）同构）。
     // 朝向（data05 bit7：水平/垂直）→movementIndex*2+facing→*2→指针
-    let facing = if data05 & 0x80 != 0 { (data05 >> 2) & 1 } else { data05 & 1 };
+    let facing = if data05 & 0x80 != 0 {
+        (data05 >> 2) & 1
+    } else {
+        data05 & 1
+    };
     // **8 位回绕**（asm `rol/asl` u8 语义——case-6 Δ=+48 实值对读证：movementIndex=249
     // rol→0xF2（carry=bit7）→asl→0xE4——usize 无界误案修）
     let rolled = movement_index.wrapping_shl(1) | facing; // rol 域形（carry=facing）
@@ -131,14 +142,14 @@ pub fn enemy_get_delta_xy(
     // `wrapping_sub` 下溢到巨大值，`get()` 全 None ⇒ 回落 `$FF`（重启）⇒ **敌不移动**。
     let str_base = game_data::assets::enemy_movement_string_base(area) as usize;
     let str_off = ptr_full.wrapping_sub(str_base); // 窗址→字符串体偏移（全指针）
-    // 【对抗复核收敛③⑤（2026-11-01）】走表全谱（asm $8244-:631 逐字）：
-    // ①bit5 静息门（:588-591 `and #$20/eor #$20/beq Store`——Δ=0）
-    // 【goal-轮62 $8318 合规矩】EnemyGetDeltaX 全径对表：LoadTableAt977B（加速径分流）
-    // /**data05 bit5=横移禁位**（置⇒Δx=0 Store）/[instrIndex+1] X 字节+bit3 符号+低3
-    // 幅+TwosComplement——**全件面合规** ✓✓（179/183 行同构）。
-    // ②<$F0=SignMagSpeed（[duration,packed] 对——packed nibble Δy）
-    // ③$FA=TriggerResting/$FB=StopMovement(双RTS)/$FC=RepeatPreviousUntilFailure
-    // （data1F bit7=上检/下检循环）/$FD=ClearJumpDsplcmnt/$FE=重复至无Δ休止/$FF=重启。
+                                                   // 【对抗复核收敛③⑤（2026-11-01）】走表全谱（asm $8244-:631 逐字）：
+                                                   // ①bit5 静息门（:588-591 `and #$20/eor #$20/beq Store`——Δ=0）
+                                                   // 【goal-轮62 $8318 合规矩】EnemyGetDeltaX 全径对表：LoadTableAt977B（加速径分流）
+                                                   // /**data05 bit5=横移禁位**（置⇒Δx=0 Store）/[instrIndex+1] X 字节+bit3 符号+低3
+                                                   // 幅+TwosComplement——**全件面合规** ✓✓（179/183 行同构）。
+                                                   // ②<$F0=SignMagSpeed（[duration,packed] 对——packed nibble Δy）
+                                                   // ③$FA=TriggerResting/$FB=StopMovement(双RTS)/$FC=RepeatPreviousUntilFailure
+                                                   // （data1F bit7=上检/下检循环）/$FD=ClearJumpDsplcmnt/$FE=重复至无Δ休止/$FF=重启。
     if data05 & 0x20 != 0 {
         return (0, 0, delay, instr_index, data1f_in, false); // 静息触发⇒Δ=0（:588-591）
     }
@@ -149,7 +160,10 @@ pub fn enemy_get_delta_xy(
     let mut dly = delay;
     for _ in 0..16u32 {
         // 界卫（$FF 重启循环——fail-safe）
-        let d = game_data::assets::enemy_movement_strings(area).get(str_off + ii as usize).copied().unwrap_or(0xFF);
+        let d = game_data::assets::enemy_movement_strings(area)
+            .get(str_off + ii as usize)
+            .copied()
+            .unwrap_or(0xFF);
         if d >= 0xF0 {
             match d {
                 0xFA => return (0, 0, dly, ii, data1f_in, false), // TriggerResting（随件=Δ0）
@@ -157,7 +171,12 @@ pub fn enemy_get_delta_xy(
                 0xFC => {
                     // `$82B3`：data1F bit7=查天花板、bit6=查地面；**0 值 ⇒ 立即成功**。
                     let ok = surface_check_ok(data1f_in, can_up, can_down, true);
-                    if ok { ii = ii.wrapping_sub(2); } else { ii = ii.wrapping_add(1); data1f_in = 0; }
+                    if ok {
+                        ii = ii.wrapping_sub(2);
+                    } else {
+                        ii = ii.wrapping_add(1);
+                        data1f_in = 0;
+                    }
                     continue;
                 }
                 0xFD => {
@@ -167,7 +186,9 @@ pub fn enemy_get_delta_xy(
                     // `$82DE`：先 `dey/dey` 回退，再按 data1F 查面；**0 值 ⇒ 立即失败**
                     // （asm `$82EF` 注释明写与 `$FC` 不同）。
                     ii = ii.wrapping_sub(2);
-                    if surface_check_ok(data1f_in, can_up, can_down, false) { continue; }
+                    if surface_check_ok(data1f_in, can_up, can_down, false) {
+                        continue;
+                    }
                     return (0, 0, dly, ii, data1f_in, true);
                 }
                 _ => {
@@ -189,16 +210,23 @@ pub fn enemy_get_delta_xy(
             continue; // 当帧继续读下一条（asm `beq @ReadByte`）
         }
         dly = dly.wrapping_add(1);
-        let speed = game_data::assets::enemy_movement_strings(area).get(str_off + ii as usize + 1).copied().unwrap_or(0);
-        return (enemy_delta_sign_mag(speed), enemy_delta_x_packed(speed), dly, ii, data1f_in, false);
+        let speed = game_data::assets::enemy_movement_strings(area)
+            .get(str_off + ii as usize + 1)
+            .copied()
+            .unwrap_or(0);
+        return (
+            enemy_delta_sign_mag(speed),
+            enemy_delta_x_packed(speed),
+            dly,
+            ii,
+            data1f_in,
+            false,
+        );
     }
     (0, 0, dly, ii, data1f_in, false)
 }
 
-
 // `EN_ANIM_TABLE`（$9D6A 118 B）已迁资产包：`game_data::assets::enemy_anim_table()`。
-
-
 
 /// GetEnemyTypeTimes2PlusFacingDirection（**asm 内容锚** `07:F844`+Bit0 变体 `07:F83E`）：
 /// data05→朝向位（bit7 分流：置→lsr lsr 取 bit2/否则 bit3）→`lsr`（→carry）→
@@ -212,7 +240,6 @@ pub fn enemy_type_times2_plus_facing(data05: u8, type_: u8) -> (u8, u8) {
     let y = ((type_ as u16) << 1 | facing as u16) as u8;
     (type_, y)
 }
-
 
 // `EnemyActiveAnimIndex`（各 bank `$965B`，32 B = type×2+facing）**按区**入包后由
 // `game_data::assets::enemy_active_anim(area)` 提供；旧的纯函数封装
@@ -252,8 +279,8 @@ mod surface_check_tests {
     /// EnemyGetDeltaY_RepeatPreviousUntilFailure)"。
     #[test]
     fn zero_data1f_is_success_for_fc_and_failure_for_fe() {
-        assert!(surface_check_ok(0x00, false, false, true));   // $FC ⇒ 通过
-        assert!(!surface_check_ok(0x00, true, true, false));   // $FE ⇒ 失败
+        assert!(surface_check_ok(0x00, false, false, true)); // $FC ⇒ 通过
+        assert!(!surface_check_ok(0x00, true, true, false)); // $FE ⇒ 失败
     }
 
     /// bit7 ⇒ 只查天花板（`EnemyCheckMoveUp`），与 can_down 无关。
@@ -304,9 +331,12 @@ mod tests_movement_cadence {
         );
 
         // `instr=2`（`01 42`）在 `delay=1` 到期 ⇒ 当帧应读下一条 `01 22` 发 Δ=+2、instr→4。
-        let (dy, dx, dly, ii, _d1f, trig) =
-            enemy_get_delta_xy(0, 4, 0x00, 7, 2, 1, 0, 0, 0, 0x00, false, true);
-        assert_eq!((dy, dx), (2, 2), "到期当帧必须发下一条指令的 Δ（0x22 ⇒ y+2/x+2），不是旧指令 0x42 的 y+4");
+        let (dy, dx, dly, ii, _d1f, trig) = enemy_get_delta_xy(0, 4, 0x00, 7, 2, 1, 0, 0, 0, 0x00, false, true);
+        assert_eq!(
+            (dy, dx),
+            (2, 2),
+            "到期当帧必须发下一条指令的 Δ（0x22 ⇒ y+2/x+2），不是旧指令 0x42 的 y+4"
+        );
         assert_eq!((dly, ii, trig), (1, 4, false), "延续下一条指令：delay=1 / instr=4");
     }
 }
@@ -329,16 +359,29 @@ mod tests_movement_string_base {
             return;
         }
         for (area, want) in [(0u8, 0x97EFu16), (1, 0x97E7), (2, 0x97E9), (3, 0x97D5), (4, 0x97ED)] {
-            assert_eq!(game_data::assets::enemy_movement_string_base(area), want, "area{area} 串区基址");
+            assert_eq!(
+                game_data::assets::enemy_movement_string_base(area),
+                want,
+                "area{area} 串区基址"
+            );
             let strs = game_data::assets::enemy_movement_strings(area);
             // 窗尾五区一致 `$99EF`：段长 = 窗尾 − 基址。
-            assert_eq!(strs.len() as u16 + want, 0x99EF, "area{area} 段长必须补到公共上界 $99EF");
+            assert_eq!(
+                strs.len() as u16 + want,
+                0x99EF,
+                "area{area} 段长必须补到公共上界 $99EF"
+            );
             // 每个指针都必须落在本区串窗内（否则消费侧下溢/越界）。
             let ptrs = game_data::assets::enemy_movement_ptrs(area);
             for w in ptrs.chunks(2) {
                 let p = u16::from_le_bytes([w[0], w[1]]);
-                if p == 0 { continue; }
-                assert!(p >= want && p < 0x99EF, "area{area} 指针 {p:#06X} 越出串窗 {want:#06X}..$99EF");
+                if p == 0 {
+                    continue;
+                }
+                assert!(
+                    p >= want && p < 0x99EF,
+                    "area{area} 指针 {p:#06X} 越出串窗 {want:#06X}..$99EF"
+                );
             }
         }
     }

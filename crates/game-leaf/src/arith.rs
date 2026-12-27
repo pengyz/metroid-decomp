@@ -351,23 +351,43 @@ mod tests {
         // ROM 侧取样：$00 结果必置 Z、$80 结果必置 N；C 与 A 无因果关系，只能透传。
         assert_eq!(
             finish_flags(0x00, false),
-            Flags { carry: false, zero: true, negative: false }
+            Flags {
+                carry: false,
+                zero: true,
+                negative: false
+            }
         );
         assert_eq!(
             finish_flags(0x00, true),
-            Flags { carry: true, zero: true, negative: false }
+            Flags {
+                carry: true,
+                zero: true,
+                negative: false
+            }
         );
         assert_eq!(
             finish_flags(0x80, false),
-            Flags { carry: false, zero: false, negative: true }
+            Flags {
+                carry: false,
+                zero: false,
+                negative: true
+            }
         );
         assert_eq!(
             finish_flags(0x7F, true),
-            Flags { carry: true, zero: false, negative: false }
+            Flags {
+                carry: true,
+                zero: false,
+                negative: false
+            }
         );
         assert_eq!(
             finish_flags(0xFF, false),
-            Flags { carry: false, zero: false, negative: true }
+            Flags {
+                carry: false,
+                zero: false,
+                negative: true
+            }
         );
     }
 
@@ -377,23 +397,85 @@ mod tests {
         // 覆盖六个例程各自改变 A 的方式（移位、取补、指针加的低字节）。
         let cases: [(u8, bool, Flags); 8] = [
             // amul16(0x10) ⇒ (0x00, true)：结果清零 ⇒ Z=1
-            (amul16(0x10).0, amul16(0x10).1, Flags { carry: true, zero: true, negative: false }),
+            (
+                amul16(0x10).0,
+                amul16(0x10).1,
+                Flags {
+                    carry: true,
+                    zero: true,
+                    negative: false,
+                },
+            ),
             // amul32(0x04) ⇒ (0x80, false)：bit7 置位 ⇒ N=1
-            (amul32(0x04).0, amul32(0x04).1, Flags { carry: false, zero: false, negative: true }),
+            (
+                amul32(0x04).0,
+                amul32(0x04).1,
+                Flags {
+                    carry: false,
+                    zero: false,
+                    negative: true,
+                },
+            ),
             // adiv8(0x07) ⇒ (0x00, true)
-            (adiv8(0x07).0, adiv8(0x07).1, Flags { carry: true, zero: true, negative: false }),
+            (
+                adiv8(0x07).0,
+                adiv8(0x07).1,
+                Flags {
+                    carry: true,
+                    zero: true,
+                    negative: false,
+                },
+            ),
             // adiv32(0xFF) ⇒ (0x07, true)
-            (adiv32(0xFF).0, adiv32(0xFF).1, Flags { carry: true, zero: false, negative: false }),
+            (
+                adiv32(0xFF).0,
+                adiv32(0xFF).1,
+                Flags {
+                    carry: true,
+                    zero: false,
+                    negative: false,
+                },
+            ),
             // twos_complement(0x00) ⇒ (0x00, true)
-            (twos_complement(0x00).0, twos_complement(0x00).1, Flags { carry: true, zero: true, negative: false }),
+            (
+                twos_complement(0x00).0,
+                twos_complement(0x00).1,
+                Flags {
+                    carry: true,
+                    zero: true,
+                    negative: false,
+                },
+            ),
             // twos_complement(0x7F) ⇒ (0x81, false)：N=1
-            (twos_complement(0x7F).0, twos_complement(0x7F).1, Flags { carry: false, zero: false, negative: true }),
+            (
+                twos_complement(0x7F).0,
+                twos_complement(0x7F).1,
+                Flags {
+                    carry: false,
+                    zero: false,
+                    negative: true,
+                },
+            ),
             // add_y_to_ptr00($00FF,1) ⇒ ($0100,true)，A=RTS 时低字节 0x00 ⇒ Z=1
-            ((add_y_to_ptr00(0x00FF, 0x01).0 & 0xFF) as u8, add_y_to_ptr00(0x00FF, 0x01).1,
-             Flags { carry: true, zero: true, negative: false }),
+            (
+                (add_y_to_ptr00(0x00FF, 0x01).0 & 0xFF) as u8,
+                add_y_to_ptr00(0x00FF, 0x01).1,
+                Flags {
+                    carry: true,
+                    zero: true,
+                    negative: false,
+                },
+            ),
             // add_y_to_ptr00($0000,0x80) ⇒ ($0080,false)，低字节 bit7 ⇒ N=1
-            ((add_y_to_ptr00(0x0000, 0x80).0 & 0xFF) as u8, add_y_to_ptr00(0x0000, 0x80).1,
-             Flags { carry: false, zero: false, negative: true }),
+            (
+                (add_y_to_ptr00(0x0000, 0x80).0 & 0xFF) as u8,
+                add_y_to_ptr00(0x0000, 0x80).1,
+                Flags {
+                    carry: false,
+                    zero: false,
+                    negative: true,
+                },
+            ),
         ];
         for (a, c, want) in cases {
             assert_eq!(finish_flags(a, c), want, "finish_flags({a:02X}, {c})");
