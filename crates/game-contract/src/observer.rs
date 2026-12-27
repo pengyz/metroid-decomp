@@ -727,6 +727,22 @@ pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u3
             sim.set_door_entry_status(provision.value as u8);
             continue;
         }
+        // 雕像/进度状态（$687B/$687C）同样不依赖玩家。
+        if provision.name == "kraid_status" || provision.name == "ridley_status" {
+            if !(0..=255).contains(&provision.value) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("provision {} 越界: {}", provision.name, provision.value),
+                ));
+            }
+            let kind = if provision.name == "kraid_status" {
+                game_domain::StatueKind::Kraid
+            } else {
+                game_domain::StatueKind::Ridley
+            };
+            sim.set_statue_status(kind, provision.value as u8);
+            continue;
+        }
         let Some(player) = sim.player_mut() else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -1913,6 +1929,45 @@ mod tests {
         assert_eq!(crate::manifest::local_frame(&movie, 3), Some(2));
         assert_eq!(crate::manifest::local_frame(&movie, 5), None);
         assert_eq!(crate::manifest::local_frame(&movie, 1), None);
+    }
+
+    #[test]
+    fn statue_status_provision_applies_without_player() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = Sim::new().unwrap();
+        assert!(sim.player().is_none(), "开场尚无玩家");
+        apply_provisions(
+            &mut sim,
+            &[
+                Provision {
+                    frame: 1,
+                    name: "kraid_status".into(),
+                    value: 1,
+                },
+                Provision {
+                    frame: 1,
+                    name: "ridley_status".into(),
+                    value: 2,
+                },
+            ],
+            1,
+        )
+        .unwrap();
+        assert_eq!(sim.progress().kraid_status(), 1);
+        assert_eq!(sim.progress().ridley_status(), 2);
+        let err = apply_provisions(
+            &mut sim,
+            &[Provision {
+                frame: 1,
+                name: "kraid_status".into(),
+                value: 256,
+            }],
+            1,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("越界"), "{err}");
     }
 
     #[test]

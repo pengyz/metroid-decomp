@@ -451,6 +451,9 @@ fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Re
             // 门过渡状态（旧 $0056 DoorEntryStatus）：pan 结束残留 5，过门场景可显式写回 0。
             // 只允许低值 0..=5；原版 bit7（$81..=$84）过门中段标记不在本 provision 范围。
             "door_entry_status" => (0..=5).contains(&value),
+            // 雕像/进度状态（旧 $687B/$687C KraidStatueStatus/RidleyStatueStatus）：
+            // 0 未击败、1/2 已击败闪烁、bit7 已抬升。
+            "kraid_status" | "ridley_status" => (0..=255).contains(&value),
             // 分段验证放置组：room 触发按键位常规路径装载目标房间（须与
             // map_x/map_y 同帧成组）；player_x/player_y/direction/area 可省略，
             // area 缺省=当前区（0..=4：Brinstar/Norfair/Kraid/Tourian/Ridley）。
@@ -460,7 +463,7 @@ fn parse_provisions(sc: &JsonValue, ctx: &str, end_frame: u32, kind: &str) -> Re
             "direction" => (0..=3).contains(&value),
             _ => {
                 return Err(format!(
-                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/door_entry_status/area/room/map_x/map_y/player_x/player_y/direction）"
+                    "{ctx} 的 provisions[{i}].name 未知: {name:?}（允许 gear/missiles/max_missiles/health/missile_mode/door_entry_status/kraid_status/ridley_status/area/room/map_x/map_y/player_x/player_y/direction）"
                 ))
             }
         };
@@ -747,6 +750,24 @@ mod tests {
         for bad in ["-1", "6"] {
             let err = provisions(&format!(r#"[{{"frame":10,"name":"door_entry_status","value":{bad}}}]"#)).unwrap_err();
             assert!(err.contains("超出"), "{err}");
+        }
+    }
+
+    #[test]
+    fn statue_status_provision_accepts_0_to_255_and_rejects_other() {
+        let ok = provisions(
+            r#"[{"frame":10,"name":"kraid_status","value":1},{"frame":20,"name":"ridley_status","value":130},{"frame":30,"name":"kraid_status","value":129}]"#,
+        )
+        .unwrap();
+        assert_eq!(ok.len(), 3);
+        assert_eq!(ok[0].value, 1);
+        assert_eq!(ok[1].value, 130);
+        assert_eq!(ok[2].value, 129);
+        for name in ["kraid_status", "ridley_status"] {
+            for bad in ["-1", "256"] {
+                let err = provisions(&format!(r#"[{{"frame":10,"name":"{name}","value":{bad}}}]"#)).unwrap_err();
+                assert!(err.contains("超出"), "{err}");
+            }
         }
     }
 

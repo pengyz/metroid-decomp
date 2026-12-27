@@ -50,6 +50,11 @@ PROVISION_NAMES: dict[str, tuple[int, int]] = {
     # 范围只允许低值 0..=5；原版还使用 bit7 标记（$81..$84，`SamusInDoor ora #$80`）
     # 表示过门中段，当前不提供 MSB 值注入（需要时再评估扩展或用其它场景覆盖）。
     "door_entry_status": (0, 5),
+    # 雕像/进度状态（原版 `$687B KraidStatueStatus` / `$687C RidleyStatueStatus`）：
+    # 0=未击败；1/2=Boss 已击败（闪烁可抬升）；bit7 置位 = 已抬升（`UpdateStatue_Raise
+    # 07:DA3D` `ora #$80`）。非放置组 provision，允许任意帧（不与放置组冲突）。
+    "kraid_status": (0, 255),
+    "ridley_status": (0, 255),
     # 分段验证放置组（room 触发，须同帧给 map_x/map_y；direction 仅用于 frame+140
     # 写回横向方向，不决定 pan 起始方向——起始固定 Right=原版夹具 $0049=3）。
     # 目标区域（0..=4：Brinstar/Norfair/Kraid/Tourian/Ridley）。只在放置组内

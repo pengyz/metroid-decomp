@@ -47,6 +47,8 @@ _PROVISION_ADDRS = {
     "max_missiles": (0x687A,),
     "missile_mode": (0x010E,),
     "door_entry_status": (0x0056,),
+    "kraid_status": (0x687B,),
+    "ridley_status": (0x687C,),
 }
 _PLACEMENT_PROVISION_NAMES = (
     "area",
@@ -196,6 +198,8 @@ def provision_fixtures(scenario: dict, *, pre_roll: int) -> list[dict]:
             "max_missiles",
             "missile_mode",
             "door_entry_status",
+            "kraid_status",
+            "ridley_status",
         ):
             if name in values:
                 value = values[name]

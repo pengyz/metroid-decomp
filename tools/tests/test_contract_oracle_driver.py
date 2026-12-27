@@ -231,6 +231,30 @@ def test_capture_lua_emits_reset_commands_before_joypad_and_frame():
     assert "if c.a==\"hard\" then emu.poweron() else emu.softreset() end" in lua
 
 
+def test_provision_fixtures_statue_status_writes_687b_687c():
+    sc = {
+        "id": "t",
+        "provisions": [
+            {"frame": 5, "name": "kraid_status", "value": 1},
+            {"frame": 5, "name": "ridley_status", "value": 2},
+        ],
+    }
+    fixtures = D.provision_fixtures(sc, pre_roll=2)
+    assert [(f["addr"], f["value"]) for f in fixtures] == [
+        ("0x687b", "0x01"),
+        ("0x687c", "0x02"),
+    ]
+    for name, bad in (("kraid_status", -1), ("kraid_status", 256), ("ridley_status", 256)):
+        try:
+            D.provision_fixtures(
+                {"id": "t", "provisions": [{"frame": 5, "name": name, "value": bad}]},
+                pre_roll=0,
+            )
+            raise AssertionError(f"expected ValueError for {name}={bad}")
+        except ValueError:
+            pass
+
+
 def test_provision_fixtures_door_entry_status_writes_0056():
     sc = {
         "id": "t",

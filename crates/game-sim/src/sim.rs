@@ -490,6 +490,11 @@ impl Sim {
     }
 
     /// 进度语义（只读；S4 Task5 扩使用）。
+    /// 设置一座 Boss 雕像的进度状态（分段验证 provision：`$687B/$687C` 语义）。
+    pub fn set_statue_status(&mut self, kind: StatueKind, status: u8) {
+        self.progress.set_status(kind, status);
+    }
+
     pub fn progress(&self) -> &ProgressState {
         &self.progress
     }

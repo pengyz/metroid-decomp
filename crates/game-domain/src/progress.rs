@@ -105,6 +105,14 @@ impl ProgressState {
     ///
     /// 密码里的状态是持久事实（bit7=雕像已升起，bit0/bit1=Boss 已击败），
     /// 不经过 Boss 击败流程；桥属于当前房间的易失状态，恢复时清空。
+    /// 直接设置一座雕像的进度状态（分段验证 provision 注入；`$687B/$687C` 语义）。
+    pub fn set_status(&mut self, kind: StatueKind, status: u8) {
+        match kind {
+            StatueKind::Kraid => self.kraid_status = status,
+            StatueKind::Ridley => self.ridley_status = status,
+        }
+    }
+
     pub fn restore_statuses(&mut self, kraid_status: u8, ridley_status: u8) {
         self.kraid_status = kraid_status;
         self.ridley_status = ridley_status;

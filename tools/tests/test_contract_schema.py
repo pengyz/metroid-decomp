@@ -274,6 +274,17 @@ def test_door_entry_status_provision_accepted_with_range():
         assert any("door_entry_status" in e for e in _validate(sc)), value
 
 
+def test_statue_status_provisions_accepted_with_range():
+    _, _, sc = _base_case()
+    for name in ("kraid_status", "ridley_status"):
+        for value in (0, 1, 2, 129, 130, 255):
+            sc["provisions"] = [{"frame": 10, "name": name, "value": value}]
+            assert _validate(sc) == [], (name, value)
+        for value in (-1, 256):
+            sc["provisions"] = [{"frame": 10, "name": name, "value": value}]
+            assert any(name in e for e in _validate(sc)), (name, value)
+
+
 def test_door_entry_status_conflicts_with_room_same_frame():
     _, _, sc = _base_case()
     group = [
