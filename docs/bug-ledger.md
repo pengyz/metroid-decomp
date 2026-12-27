@@ -373,9 +373,9 @@
 ## BUG-116：i-frame 水平击退撞墙取消同帧起跳（原版 quirk，保真保留）
 
 - 现象: Samus 处于受击无敌帧（`SamusInvincibleDelay>0`），`CheckHealthStatus 07:CDFA` 每帧按 `delay>>4` 设水平击退速度；若该帧横向移动被墙挡住且 `SamusAccelY==0`、`status!=sa_Roll`，`CheckStopHorzMvmt 07:E365` 会 `jmp SetSamusStand` 把 status 改回 si_Stand，随后 `SamusStand` 尾 `JumpEngine` 按读回 status 分派 → 同帧按 A 的起跳请求被取消（不起跳无跳音）。
-- 复现: `cases/place-room-21-vjump-slice.txt` f1060（hold right 960-1000 → x=92 紧贴竖井右墙；f1007 被敌接触受伤 health 320→96 进入 50 帧 i-frame；hold a 1060-1080 被取消；f1110 起长按/连跳正常）。
+- 复现: `cases/place-room-21-vjump-slice.txt` f1060（hold right 960-1000 → x=92 紧贴竖井右墙；f1032 被敌接触受伤 health 768→544 进入 50 帧 i-frame；hold a 1060-1080 被取消；f1110 起长按/连跳正常）。
 - 影响: 无 glitch 可滥用；行为保真，不是移植 bug。验收不禁用。
-- 证据（A 级）: ASM `refs/m1disasm/SRC/prg7_engine.asm:3078-3190`（CheckHealthStatus）、`:7348-7370`（MoveSamusHorizontally→CheckStopHorzMvmt）：`CheckStopHorzMvmt` 撞墙 → SetSamusStand；`SamusStand 07:CC36` 尾 `lda Samus.status; cmp #sa_Door; bcs RTS; jsr JumpEngine`。FCEUX 插桩（`memory.registerexec` 0xCC6B store-jump / 0xCFC3 SetSamusJump）：f1060 store-jump 命中后 CC73 读回 status=0，未进 SetSamusJump；f1010/f1110 正常。
+- 证据（A 级）: ASM `refs/m1disasm/SRC/prg7_engine.asm:3082-3190`（CheckHealthStatus 07:CDFA）、`:7348-7370`（MoveSamusHorizontally→CheckStopHorzMvmt）：`CheckStopHorzMvmt` 撞墙 → SetSamusStand；`SamusStand 07:CC36` 尾 `lda Samus.status; cmp #sa_Door; bcs RTS; jsr JumpEngine`。FCEUX 插桩（`memory.registerexec` 0xCC6B store-jump / 0xCFC3 SetSamusJump）：f1060 store-jump 命中后 CC73 读回 status=0，未进 SetSamusJump；f1010/f1110 正常。
 - 处理: Stage A 保真（已移植进现代 `crates/game-sim/src/player.rs` tick_standing 物理后按 `self.action` 分派，单测 `iframe_knockback_blocked_by_wall_cancels_standing_jump`）。
 - 登记: 2026-12-27 / lead（Task 9 探针）
 

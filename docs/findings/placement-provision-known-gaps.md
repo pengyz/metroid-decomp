@@ -467,9 +467,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 ## 已知差 13：受击击退向左滚屏起拍 1 帧相位（M12 暴露）
 
 - 现象：`place-room-21-vjump-slice` 中 f1207 被敌接触受伤（health 320→96，进入 i-frame）；
-  f1208-1209 双端 `world.scroll_x` / `player.position_x` 差 1 帧（oracle f1208 scroll_x=255、
-  position_x=92，f1209 仍 255/92，f1210 变 254/90；modern f1208 scroll_x=254，f1209 90，
-  f1210 254/90）。f1210 起重新一致（f1210-1300 除已登记项无差）。
+  f1208-1209 双端 `world.scroll_x` / `player.position_x` 差 1 帧（f1208 仅 scroll_x 差：oracle 255 vs modern 254，position_x 双端=92；f1209 scroll_x 255 vs 254 且 position_x 92 vs 90；f1210 起一致）。f1210 起重新一致（f1210-1300 除已登记项无差）。
 - 归因（假设）：受击 i-frame 击退向左 + 屏幕左缘（ScrX<113）触发 `ScrollLeft`，现代
   在 `try_move_left` 逐像素里 `on_left_pixel` 先于 `position.x` 写回（挂起像素
   `load_deferred_horz_px` 机制），与 NES `MoveSamusLeft 07:E626` 的 ScrX/滚动/dec x 顺序

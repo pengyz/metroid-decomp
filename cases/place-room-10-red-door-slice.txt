@@ -1,0 +1,21 @@
+name place-room-10-red-door-slice
+frames 1600
+snapshot none
+
+press 310 start
+press 350 start
+capture 800 before-place
+capture 940 after-pan
+
+press 1000 b
+press 1020 b
+press 1040 b
+press 1060 b
+press 1080 b
+capture 1100 after-five-missiles
+
+hold 1120-1480 right
+capture 1200 door-a
+capture 1300 door-b
+capture 1400 door-c
+capture 1500 door-d

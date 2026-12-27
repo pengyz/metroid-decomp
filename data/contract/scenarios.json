@@ -710,6 +710,119 @@
       "notes": "分段验证 M4 导弹：provisions 放置 room 10（map 15,2）无敌人区 (200,113) direction 2，missiles=10 max_missiles=10 missile_mode=1。输入 press 960/1000/1040 b 连发 3 枚（missiles 10→9→8→7）、press 1080 select 切普通弹（missile_mode False）、press 1120 b 普通弹（player_beam_fired）、press 1160 select 切回导弹（True）、press 1200 b 第 4 枚（missiles 7→6）。双端 frame_compare 950..1250 match；事件一致。"
     },
     {
+      "checkpoints": [
+        800,
+        1000,
+        1100,
+        1200,
+        1300,
+        1400,
+        1500
+      ],
+      "id": "place-room-10-red-door-slice",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-10-red-door-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1600
+      },
+      "media": {},
+      "notes": "room10 map(15,2) 放置 (200,113) dir2；missiles=10 max_missiles=10 missile_mode=1；f940 provision door_entry_status=0 清掉放置 pan 残留的 5（否则门不响应）；press b 1000/1020/1040/1060/1080 五发导弹（红门 HP=5，DoorHitPointTable 07:8BD1，单发只减 1 点）打开右侧红门（Red），随后 hold right 1120-1480 穿门换房。观测 world.door_entry_status/door_scroll_status/scroll_*/map_* 与 player.*、missiles/max_missiles/missile_mode、enemy.slots。门槽逐项状态无 world.doors 字段，以现有字段 + render_compare 门画面为准（矩阵 M13/M14 口径）。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_missile_fired",
+        "player_shot"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "player.missiles",
+        "player.max_missiles",
+        "player.missile_mode"
+      ],
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 15
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 200
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "missiles",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "max_missiles",
+          "value": 10
+        },
+        {
+          "frame": 800,
+          "name": "missile_mode",
+          "value": 1
+        },
+        {
+          "frame": 940,
+          "name": "door_entry_status",
+          "value": 0
+        }
+      ],
+      "profile": "fidelity",
+      "purpose": "分段验证：覆盖矩阵 M13/M14 红门开启/穿门换房（UpdateAllDoors、door tile、DoorType=0 导弹开门）",
+      "tier": "T2",
+      "title": "分段验证：红门开启与穿门（M13/M14）",
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 940,
+        "to_frame": 1300,
+        "shift": 0
+      },
+      "shot_range": [
+        940,
+        1300
+      ]
+    },
+    {
       "id": "place-room-10-varia-slice",
       "title": "分段验证：放置到 room 10(map 15,2) 验证岩浆 Varia 半伤（M15）",
       "purpose": "分段验证：覆盖矩阵 M15 Varia 半伤（LavaAndMoveCheck：有 Varia 时仅奇数 FrameCount 伤一次，伤害减半）",
@@ -990,7 +1103,8 @@
         1020,
         1075,
         1130,
-        1200
+        1200,
+        1300
       ],
       "id": "place-room-21-vjump-slice",
       "input": {

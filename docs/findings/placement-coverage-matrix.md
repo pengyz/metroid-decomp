@@ -1,6 +1,6 @@
 # 分段验证覆盖矩阵（placement coverage matrix）
 
-> 状态：2026-12-27（Task 9 落盘：M12 vjump 场景 1000..1200 match，并修复 i-frame 击退撞墙取消起跳 quirk（BUG-116）；Task 12 落盘：M15 岩浆/Varia/高跳场景已建——高跳 pass(match)、岩浆与 Varia 行为 fail 归因 known-gap 1/6（pan 1 帧相位）与 known-gap 12（岩浆伤害相位 3 帧）；Task 6 落盘：M8 Kraid 场景 fail 归因已知差 6/7/11、M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略；M1–M7 见下）
+> 状态：2026-12-27（Task 9 落盘：M12 vjump 场景 1000..1200 match，并修复 i-frame 击退撞墙取消起跳 quirk（BUG-116）；Task 12 落盘：M15 岩浆/Varia/高跳场景已建——高跳 pass(match)、岩浆与 Varia 行为 fail 归因 known-gap 1/6（pan 1 帧相位）与 known-gap 12（岩浆伤害相位 3 帧）；Task 6 落盘：M8 Kraid 场景 fail 归因已知差 6/7/11、M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略；M1–M7 见下；Task 10 落盘：M13/M14 红门场景（五发导弹开启门、穿门 map_x 15→16→17，940..1300 行为 match，渲染差异归门动画/门滚相位，雕像/最终路径仍待做）
 > 计划：`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md`
 > 目标：每项机制至少一条场景，由同一输入脚本驱动 FCEUX（oracle）与 modern
 > `game-contract`；行为按 `frame_compare` 逐帧对拍、渲染按 `shot_range` +
@@ -34,9 +34,9 @@
 | M10 | 结局（MOTHER BRAIN 及后续） | 待做（Task 7） | — | — | — | — |
 | M11 | 全敌人 AI（m15175） | 未收敛：`s3-enemy-*` 场景 checkpoints 的 `enemy.slots` 已 diverge；`probe-r21-enemy`（25 字段）；`place-room-kraid-slice`（Kraid 槽0 行为时序） | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7、11 | — |
 | M12 | 连续 y 轴跳跃（m15175/m08623） | `place-room-21-vjump-slice`（room21 竖井 x=92 短按/长按/连跳；hold a 1060-1080 被 i-frame 击退撞墙取消起跳） | 21 字段 `frame_compare` 1000..1200 **match**（窗口止于 1200；f1208-1209 受击后 1 帧 scroll_x/position_x 相位差登记 known-gap 13）；事件 game_mode_changed/player_jumped 一致 | 1000..1200 渲染 201/201 差（f1000 253px bbox[40,21,218,151]；敌动画/FrameCount 已知差 7/8，见 known-gaps） | known-gap 13、BUG-116 | 见 Task 9 提交 |
-| M13 | 换房门行为（m15199） | 待做（Task 10） | — | — | — | — |
-| M14 | 红蓝门 / 雕像 / 最终路径（m15199） | 待做（Task 11；雕像瓦与投影已修，见 M1） | — | — | — | — |
-| M15 | 岩浆 / 地形伤害 / 重力服 / 高跳（m15216） | `place-room-10-lava-slice`（room10 map(15,2) player(128,180) dir2 下落穿 y>216 岩浆线、横滚）；`place-room-10-varia-slice`（同场景 + gear=32 Varia 半伤）；`place-room-10-highjump-slice`（player(200,113) 站地、gear=2 HIGH_JUMP、press 1000 a（f1000 跳起，峰 y=80 @f1009-1011，f1041 落地 standing；1040 a 在空中被忽略）） | lava/varia frame_compare 940..1250 **fail(diverge)** 首分歧 `world.scroll_x` f957 255 vs 254（pan 1 帧相位，已知差 1/6）；`player.health` 伤害相位错位 3 帧（oracle 首降 f973 vs modern f970，FrameCount+2 不能单独解释、待采 $002D，known-gap 12）；exploding 段 oracle f1159 至 f1400（≥242 帧）vs modern f1155–f1227（73 帧）（死亡动画口径，见 stage5-slice5-flow-narrative）；highjump 940..1150 **pass (match)** | lava/varia 940..1250 311 帧 17 一致 294 差（f957 起 9614px→22279/23212px，pan 相位+岩浆伤害+死亡动画）；highjump 940..1150 211/211 逐像素一致 | 已知差 1/6/8/12、exploding 死亡动画差 | 见 Task 12 提交 |
+| M13 | 换房门行为（m15199） | `place-room-10-red-door-slice`（红门五发导弹开启后穿门换房）、既有 `s2-s2-door`（蓝门过渡，M6） | `place-room-10-red-door-slice` frame_compare 940..1300 **pass (match)**（事件 game_mode_changed f351、player_shot/player_missile_fired 五发 1000/1020/1040/1060/1080；f1150 entering_door、f1200–1250 map_x 15→16 门滚 62→162、f1300 map_x 16 entry=5、f1350 running、f1450 map_x 17；门槽逐项状态无 `world.doors` 字段，以现有字段 + 渲染为准） | 940..1300 共 361 帧：220 一致、141 差（首差 f1087 282px bbox[232,72,239,119] 门开动画起；f1094–1100 导弹爆炸区 88–236px；f1168 起门滚/换屏 5953px→24k px；f1297–1300 103–198px） | 已知差 1/5/9；门槽字段缺口；门动画/门滚渲染相位待归因 | 见 Task 10 提交 |
+| M14 | 红蓝门 / 雕像 / 最终路径（m15199） | `place-room-10-red-door-slice`（红门：5 发导弹开启 + 穿门，红门 HP=5 见 `DoorHitPointTable 07:8BD1`）、既有蓝门 `s2-s2-door`；雕像/最终路径待做（Task 11；雕像瓦与投影已修，见 M1） | 红门场景 frame_compare 940..1300 **pass (match)**（5 发导弹 f1000-1080 消耗 10→5，f1150 entering_door 门开，map_x 15→16→17 穿门换房） | 红门 940..1300 220/361 一致、141 差（同 M13） | 已知差 1/5/9；雕像/最终路径未覆盖 | 见 Task 10 提交 |
+| M15 | 岩浆 / 地形伤害 / 重力服 / 高跳（m15216） | `place-room-10-lava-slice`（room10 map(15,2) player(128,180) dir2 下落穿 y>216 岩浆线、横滚）；`place-room-10-varia-slice`（同场景 + gear=32 Varia 半伤）；`place-room-10-highjump-slice`（player(200,113) 站地、gear=2 HIGH_JUMP、press 1000 a（f1000 跳起，峰 y=80 @f1009-1013，f1041 落地 standing；1040 a 在空中被忽略）） | lava/varia frame_compare 940..1250 **fail(diverge)** 首分歧 `world.scroll_x` f957 255 vs 254（pan 1 帧相位，已知差 1/6）；`player.health` 伤害相位错位 3 帧（oracle 首降 f973 vs modern f970，FrameCount+2 不能单独解释、待采 $002D，known-gap 12）；exploding 段 oracle f1159 至 f1400（≥242 帧）vs modern f1155–f1227（73 帧）（死亡动画口径，见 stage5-slice5-flow-narrative）；highjump 940..1150 **pass (match)** | lava/varia 940..1250 311 帧 17 一致 294 差（f957 起 9614px→22279/23212px，pan 相位+岩浆伤害+死亡动画）；highjump 940..1150 211/211 逐像素一致 | 已知差 1/6/8/12、exploding 死亡动画差 | 见 Task 12 提交 |
 | P1 | 21-slice 渲染 1 拍相位（121/121 帧有差） | `place-room-21-slice` | 行为 17 字段 match | 121/121 帧差（190/12083 px ≈1.6%） | 已知差 5 | `b9125fa7` |
 | P2 | 敌人动画/出生相位差（Crawler/Rio/PipeBug 等） | `probe-r21-enemy`、`s3-enemy-*` | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7 | — |
 
@@ -207,7 +207,7 @@
 
 ## M15 详情（Task 12，2026-12-27）
 
-- 场景（已写入 `data/contract/scenarios.json`，48 场景；43 字段）：
+- 场景（已写入 `data/contract/scenarios.json`，当前 50 场景；43 字段）：
   - `place-room-10-lava-slice`：`cases/place-room-10-lava-slice.txt`（frames 1400；press 310/350 start；capture 800/940；hold 940-1200 left；capture 1000/1100/1200）；provisions frame800 `room=10/map_x=15/map_y=2/player_x=128/player_y=180/direction=2`；observe_fields 20 项（17 基础 + gear/invulnerable + world.samus_in_lava/player.jump_displacement/player.velocity_y）；observe_events [game_mode_changed,player_damaged,player_died]；checkpoints 800/940/1000/1100/1200；frame_compare {940,1250,shift 0}；shot_range [940,1250]。
   - `place-room-10-varia-slice`：同输入/provisions + `gear=32`（Varia）；observe_events [game_mode_changed,player_damaged]；其余同 lava。
   - `place-room-10-highjump-slice`：`cases/place-room-10-highjump-slice.txt`（frames 1200；press 310/350 start；capture 800/940；press 1000 a；press 1040 a）；provisions `room=10/map_x=15/map_y=2/player_x=200/player_y=113/direction=2/gear=2`（HIGH_JUMP）；observe_events [game_mode_changed,player_jumped,player_damaged]；checkpoints 800/940/1000/1010/1040/1050/1100；frame_compare {940,1150,0}；shot_range [940,1150]。
@@ -217,3 +217,38 @@
   - highjump：pass(match)（940..1150 全一致；f1000 跳起 y 113→80 峰（f1009-1011）、f1041 落地 standing；f1040 的 a 在空中被忽略，仅一次 `player_jumped`）。
 - 渲染（`render_compare.py analysis/contract/<sid>/shots <sid> --from-frame .. --to-frame .. --out .../render.json --images .../render-cmp`）：lava/varia 940..1250 共 311 帧，17 一致 294 差（f957 起 9614px、f960 26905px，末帧 22279/23212px 全屏 bbox）——pan 1 帧相位 + 岩浆伤害相位 + 死亡动画时长差；highjump 940..1150 共 211 帧 211/211 逐像素一致。
 - 实现/字段：岩浆（`crates/game-sim/src/player.rs` `in_lava()` / `lava_and_move_check` / 位移减半 / 再跳（SamusJump 07:D002，`refs/m1disasm/SRC/prg7_engine.asm:3494-3499`；SamusRun 岩浆再跳 :2937-2938）） + 新观测字段（`world.samus_in_lava`←$0064、`player.jump_displacement`←$030F、`player.velocity_y`←$0308，四端同步，mapping_version `02dff616...`）已在 22804c6e/61aa541a 提交；高跳/重力服实现既有（HIGH_JUMP_GRAVITY=18 vs 24）。
+
+## M13/M14 详情（Task 10，2026-12-27）
+
+- 红门场景 `place-room-10-red-door-slice`：`cases/place-room-10-red-door-slice.txt`
+  （frames 1600；press 310/350 start；capture 800/940；press 1000/1020/1040/1060/1080 b；
+  capture 1100；hold 1120-1480 right；capture 1200/1300/1400/1500）；
+  provisions frame800 `room=10/map_x=15/map_y=2/player_x=200/player_y=113/direction=2/
+  missiles=10/max_missiles=10/missile_mode=1` + frame940 `door_entry_status=0`
+  （清掉放置 pan 残留 5）；observe_fields 20 项（同 missile 场景）；observe_events
+  [game_mode_changed,player_missile_fired,player_shot]；checkpoints
+  [800,1000,1100,1200,1300,1400,1500]；frame_compare {940,1300,0}；
+  shot_range [940,1300]。
+- 门机制取证（`refs/m1disasm/SRC/areas_common.asm:1415-1560`）：`UpdateDoor_Closed 07:8BD5`
+  按 `isHit & #$04` 递减 `DoorHitPoints`，`DoorHitPointTable 07:8BD1` = `.byte 5(红)/1(蓝)/
+  10(10 导弹门)/1(蓝换音乐)` → 红门需 5 发导弹（单发导弹撞门只置 isHit 一次：
+  `SamusProjectileHitDoorOrStatue 07:E81E` 置 `isHit=$04`，`UpdateBulletExplode 07:D5C8`
+  不再调用 `CollisionWithBG`）；hp=0 后 status=3、DoorHitPoints=0x50（80*2 帧重关）；
+  `UpdateDoor_Open 07:8C01` 首帧全开写 air tiles（`WriteDoorBGTiles_Air`）并记录 `UniqueItemHistory`。
+- 行为：`run.py run place-room-10-red-door-slice --kernel modern --build dev --runs 1
+  --bin target/release/game-contract --out-root analysis/contract --contract-shots
+  analysis/contract/place-room-10-red-door-slice/shots` → **pass (match)**；轨迹：f940
+  entry=0；f1000/1020/1040/1060/1080 五发导弹（missiles 10→9→8→7→6→5）；f1150
+  entering_door x=239 entry=129；f1200 map_x 15→16 scroll_x=62；f1250 scroll_x=162；
+  f1300 map_x 16 entry=5 x=3；f1350 running x=64；f1400 x=139；f1450 map_x=17；f1500+
+  standing x=224 scroll_x=81。
+- 渲染：`render_compare.py analysis/contract/place-room-10-red-door-slice/shots
+  place-room-10-red-door-slice --from-frame 940 --to-frame 1300 --out
+  analysis/contract/place-room-10-red-door-slice/render.json --images
+  analysis/contract/place-room-10-red-door-slice/render-cmp` → 361 帧 220 一致、141 差；
+  首差 f1087 282px bbox[232,72,239,119]（门开动画起），f1094–1100 导弹爆炸区，
+  f1168 起门滚/换屏全屏差（5953px 起），f1295–1296 24k px，f1297–1300 103–198px。
+- 蓝门：`s2-s2-door`（M6，行为仅 world.room 中间值差 = known-gap 9）。
+- 雕像/最终路径（Task 11 未做）：`place-room-43-slice` 有 Kraid/Ridley 雕像与
+  `world.kraid_status`/`world.ridley_status`/`world.bridge_spawned` 字段，可后续加攻击输入场景；
+  最终路径（Tourian/Mother Brain/结局）归 Task 7/M10。

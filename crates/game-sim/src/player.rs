@@ -1089,7 +1089,7 @@ impl Player {
             // SamusMoveHorizontally）：`CheckStopHorzMvmt 07:E365` 在横向被墙挡住且
             // accel_y==0、status!=Roll 时 `jmp SetSamusStand` 把状态改回 Standing（例如
             // 受击无敌帧的水平击退被墙挡住）。旧 `SamusStand` 尾按读回的 `status` 走
-            // JumpEngine，因此状态被改回后起跳请求自然取消（06-27 探针 f1060 实测）。
+            // JumpEngine，因此状态被改回后起跳请求自然取消（12-27 探针 f1060 实测）。
             self.step_physics(held, room);
             if jump {
                 if self.action == PlayerAction::Jumping {
@@ -1397,14 +1397,16 @@ impl Player {
             self.anim_delay = 0;
         }
         if jump {
-            self.jump_sound_requested = true;
             target = PlayerAction::JumpingAimingUp;
         }
-        // 旧 `SamusPntUp`：先 `SetSamusData(4)`，再分派 SetSamusStand/Run/Roll/Jump。
+        // 旧 `SamusPntUp 07:D198`：先 `SetSamusData(4)`，尾 `lda Samus.status; jsr JumpEngine`
+        //（`refs/m1disasm/SRC/prg7_engine.asm:3737-3800`）。物理中撞墙
+        // `CheckStopHorzMvmt → SetSamusStand` 会把 status 改回 0/4，因此这里按物理后的
+        // `self.action` 分派而非 `target`（同 Standing 的起跳取消，BUG-116）。
         self.advance_animation_sequence(4);
         self.action = target;
         self.step_physics(held, room);
-        match target {
+        match self.action {
             PlayerAction::Running => {
                 self.set_run_pose();
                 self.action = PlayerAction::Running;
@@ -1419,6 +1421,7 @@ impl Player {
                 }
             }
             PlayerAction::JumpingAimingUp => {
+                self.jump_sound_requested = true;
                 self.apply_jump_velocity();
                 // 旧 SetSamusJumpPntUp：reset=JumpPntUp, index=reset-1, delay=4。
                 self.set_jump_animation(ANIM_JUMP_POINT_UP);
@@ -4350,6 +4353,31 @@ mod tests {
         let intent = plain_intent(pressed, pressed);
         let tick = player.tick(&intent, &layout);
         assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.position.x, 92);
+        assert!(!tick.events.contains(&PlayerEvent::Jumped));
+    }
+
+    #[test]
+    fn iframe_knockback_blocked_by_wall_cancels_aiming_up_jump() {
+        // A 级（SamusPntUp 07:D198 尾 JumpEngine 同样按物理后 status 分派，任务复核
+        // verifier-task9 P1）：上指状态被墙挡住击退时起跳同样取消，不发声、不跳。
+        let layout = wall_room(12);
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.x = 92;
+        player.position.y = 177;
+        player.action = PlayerAction::AimingUp;
+        player.invulnerable_frames = 22;
+        player.knockback_dir = Some(Facing::Right);
+        player.knockback_flicker = true;
+        let pressed = Buttons {
+            up: true,
+            jump: true,
+            ..Buttons::none()
+        };
+        let intent = plain_intent(pressed, pressed);
+        let tick = player.tick(&intent, &layout);
+        assert_eq!(player.action, PlayerAction::AimingUp);
         assert_eq!(player.position.x, 92);
         assert!(!tick.events.contains(&PlayerEvent::Jumped));
     }
