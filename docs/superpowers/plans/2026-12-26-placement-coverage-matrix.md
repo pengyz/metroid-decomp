@@ -119,6 +119,7 @@
 - Modify: `tools/contract/oracle_driver.py`（`_PLACEMENT_PROVISION_NAMES` 加 `"area"`；`provision_fixtures` 生成换区夹具）
 - Modify: `crates/game-contract/src/observer.rs`（`find("area")`，缺省 `sim.world().area.raw()`；校验 0..4；调 `sim.place_room(area, ...)`）
 - Modify: `crates/game-sim/src/sim.rs`：**新增仅用于 placement 的 `switch_area_placement(&mut self, area: AreaId)`**（只置 `world.area`、按 `DestroyEnemies 07:C8BB` 清敌池/`MetroidOnSamus`，**保持 room/layout/doors/power_ups/music/statues 不变**，目标房仍由 pan 的 `finish_room_load` 装载）；`place_room` 跨区路径改调它（**不要复用 `switch_area`**：后者会立即 `RoomState::load` 目标区同号房（`:2531-2547`），该房缺失会 `panic!`（`:2544`），还清 `power_ups`（`:2551`）、重建 `doors`（`:2565-2572`）、用 `load_records_into_pool(...,true)` 载入目标区同号房敌人（`:2567`）、`start_music`（`:2580`），与 NES 夹具语义相反）。去掉 `world.area == area` 的拒绝条件，保留 mode/player/window/pending 前置。
+  > 【2026-12-28 更正】`switch_area` 已按 NES 语义改为只换区不重载房间（`9d59ad0f`），此处「立即 `RoomState::load` 同号房、清 power_ups、重建 doors、载敌人、`start_music`」为历史行为；`switch_area_placement` 仍为只换区 + 清敌池、不改音乐。
 - Test: `crates/game-sim/src/sim.rs`（`place_room_switches_area_without_reloading_same_number_room`：area 0 → area 1 时 world.area 变 1、旧房活动页/房间内容不变、敌池被清、目标房只在 pan 后载入、目标区无同号房不 panic）；`observer`：area 参数接入。
 - Test: `tools/tests/test_contract_schema.py`、`tools/tests/test_contract_oracle_driver.py`
 - New: `cases/place-room-area1-slice.txt`、`data/contract/scenarios.json` 新条目 `place-room-area1-slice`

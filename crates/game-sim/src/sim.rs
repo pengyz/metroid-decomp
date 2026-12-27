@@ -840,8 +840,9 @@ impl Sim {
     /// `EnsExtra` 槽状态、`MetroidOnSamus` 与 MetroidLatch，见
     /// `EnemyPool::clear_for_room`）；保持当前房布局、门、PowerUp、音乐、
     /// 雕像门与行进上下文不变，目标房由随后 pan 的 `finish_room_load` 按
-    /// 新区域装载。**不复用 `switch_area`**：后者会立即载入目标区同号房、
-    /// 清 PowerUp、重建门、重载敌人并切音乐（`ElevatorD8BF` 路径的建模）。
+    /// 新区域装载。**不复用 `switch_area`**：后者按 `ElevatorD8BF 07:D8BF` 语义只换区
+    /// （清敌池 + 切音乐 + Tourian 特项刷新），同样不载房，但会处理音乐/调色板状态；
+    /// placement 路径不改音乐。
     pub fn switch_area_placement(&mut self, area: game_domain::AreaId) {
         self.world.area = area;
         // `DestroyEnemies 07:C8BB`（`refs/m1disasm/SRC/prg7_engine.asm:1948-1965`）：
@@ -2565,10 +2566,18 @@ impl Sim {
 
     fn switch_area(&mut self, area: game_domain::AreaId) {
         // `ElevatorD8BF 07:D8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980`）/
-        // `SwitchBank 07:CA23` / `InitBank3 07:C590`：只换区域指针（`CopyAreaPointers 07:C8B0`）、
-        // 清敌人槽与 Tourian 特项（`DestroyEnemies 07:C8BB`）、切换区乐（`StartMusic`）；
+        // `SwitchBank 07:CA23` / `InitBank3 07:C590`（`:1449-1473`）：只换区域指针
+        // （`CopyAreaPointers 07:C8B0`）、清敌人槽（`DestroyEnemies 07:C8BB`，清
+        // `$97-$DE` 含 MotherBrainStatus `$98`、`EnsExtra` 256B 与 Metroid latch，
+        // 保留 En 本体与 pickup 数量）、切换区乐（`StartMusic`）；`InitBank3` 还执行
+        // GameMode=0 / ScreenNmiOff / InitTourianGFX / NMIOn 并把 14 字节 `MetroidData`
+        // 写入 `$77F0-$77FD`（Metroid 速度/加速度/上限/latch，Rust 侧
+        // `enemies/metroid.rs` 以常量固定、latch 由 `clear_for_room` 清）。
         // 不调 `AreaInit 07:C801` / `MoreInit 07:C81D`，不载房、不改滚动、地图位置、
         // 房间号与门状态——后续真实滚屏的 `GetRoomNum`/`SetupRoom` 才按新区域房间指针表载房。
+        // `reload_tourian_for_room()` 不是 `ElevatorD8BF` 的直接动作：它是为对齐
+        // `DestroyEnemies` 清 `$97-$DE/EnsExtra` 的补足；当前电梯房不含 Tourian 特项，
+        // 若未来 Tourian 特殊房带电梯，应改为纯清（不按 item_history 重建）。
         self.world.area = area;
         self.enemies.clear_for_room();
         self.reload_tourian_for_room();
@@ -3638,8 +3647,8 @@ mod tests {
         assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
         assert_eq!(sim.world().room, old_room);
 
-        // area 0 起始房 9 → area 1 room 21：不复用 switch_area，不尝试载入
-        // area 1 同号房 9（缺失会 panic）；旧房布局/门/房间号都保持到 pan 完成。
+        // area 0 起始房 9 → area 1 room 21：不复用 switch_area；placement 路径
+        // 旧房布局/门/房间号都保持到 pan 完成（switch_area 现在也只换区不载房）。
         assert!(sim.place_room(1, 21, 20, 11, 64, 176));
         assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
         assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
