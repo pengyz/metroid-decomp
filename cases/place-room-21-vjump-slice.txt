@@ -1,0 +1,16 @@
+name place-room-21-vjump-slice
+frames 1300
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+hold 960-1000 right
+capture 1000 after-right
+press 1010 a
+capture 1020 jump-1
+hold 1060-1080 a
+capture 1075 jump-hold
+press_every 6 1110-1260 a
+capture 1130 jump-2
+capture 1200 jump-3
+capture 1300 end

@@ -458,7 +458,23 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 
 ## 已知差 12：玩家岩浆伤害相位（M15 暴露，归因已知差 8）
 
-- 现象：`place-room-10-lava-slice` / `place-room-10-varia-slice` 双端行为 fail(diverge)，首分歧 `world.scroll_x` f957（oracle 255 vs modern 254，pan 1 帧相位，已知差 1/6）；`player.health` 在 f970 起与 oracle 差值 2 帧（oracle f970=768 / modern f970=659；f1130 O 32 / M 19）。
-- 根因：岩浆伤害 `LavaAndMoveCheck 07:E269` 的节奏条件 `(FrameCount>>1)&3==0`（无 Varia 每 8 帧两次、有 Varia 仅奇数 FrameCount 一次）依赖 `FrameCount($2D)`；现代 `enemy_frame_count` 恒为 NES+2（known-gap 8：boot f15/f17、START f310-312、载入窗 f802-805 相位）。故伤害拍整体错位 2 帧，累计值在若干帧上不同，但死亡帧（f1140）双端一致。
-- 证据：`analysis/contract/place-room-10-lava-slice/{oracle/oracle.jsonl,impl.jsonl,report.json}`；`docs/findings/placement-provision-known-gaps.md` 已知差 8；`refs/m1disasm/SRC/prg7_engine.asm:7116`。
-- 处置：按 m11771/红线不改载入窗机长度/末冻拍、不调阈值/不用 shift 掩盖 → 登记为 known-gap 12（归因 8）；待未来单独「FrameCount 对齐」任务处理（与 known-gap 8 同批）。
+- 现象：`place-room-10-lava-slice` / `place-room-10-varia-slice` 双端行为 fail(diverge)，首分歧 `world.scroll_x` f957（oracle 255 vs modern 254，pan 1 帧相位，已知差 1/6）；**`player.health` 相位错位 3 帧**（无 Varia：oracle 首降 f973 768→659，modern f970；Varia：oracle f974 768→663，modern f971；死亡帧 oracle f1134 vs modern f1131）。
+- 根因（部分证实）：岩浆伤害 `LavaAndMoveCheck 07:E269` 的节奏条件 `(FrameCount>>1)&3==0`（无 Varia 每 8 帧两次、有 Varia 仅奇数 FrameCount 一次）依赖 `FrameCount($2D)`；现代 `enemy_frame_count` 恒为 NES+2（known-gap 8）。**+2 单独解释不了 3 帧错位**（疑 provision/pan 相位 +1 或玩家 `frame_count` 同步点差 1 帧；待采 `$002D` 实测后修正本条）。
+- 另：lava 场景 exploding 段 oracle f1159 持续到采集结束（f1400，≥242 帧）而 modern f1155–f1227（73 帧）后回 standing —— 死亡动画时长口径差异，引 `docs/findings/stage5-slice5-flow-narrative.md` §（原记「oracle 73 vs modern 40」不准，非已知差 5 的逐帧渲染 1 拍相位）。
+- 证据：`analysis/contract/place-room-10-lava-slice/{oracle.jsonl,impl.jsonl,report.json}`、`analysis/contract/place-room-10-varia-slice/...`；已知差 8；`refs/m1disasm/SRC/prg7_engine.asm:7116`（LavaAndMoveCheck 07:E269）；岩浆实现提交 22804c6e。
+- 处置：按 m11771/红线不改载入窗机长度/末冻拍、不调阈值/不用 shift 掩盖 → 登记为 known-gap 12（归因 8 + 待查 1 帧）；待未来单独「FrameCount 对齐」任务处理（与 known-gap 8 同批）。
+
+## 已知差 13：受击击退向左滚屏起拍 1 帧相位（M12 暴露）
+
+- 现象：`place-room-21-vjump-slice` 中 f1207 被敌接触受伤（health 320→96，进入 i-frame）；
+  f1208-1209 双端 `world.scroll_x` / `player.position_x` 差 1 帧（oracle f1208 scroll_x=255、
+  position_x=92，f1209 仍 255/92，f1210 变 254/90；modern f1208 scroll_x=254，f1209 90，
+  f1210 254/90）。f1210 起重新一致（f1210-1300 除已登记项无差）。
+- 归因（假设）：受击 i-frame 击退向左 + 屏幕左缘（ScrX<113）触发 `ScrollLeft`，现代
+  在 `try_move_left` 逐像素里 `on_left_pixel` 先于 `position.x` 写回（挂起像素
+  `load_deferred_horz_px` 机制），与 NES `MoveSamusLeft 07:E626` 的 ScrX/滚动/dec x 顺序
+  在新房间载入拍（map_x 15）上错开 1 帧；待对齐用例后专门修（不属 known-gap 8）。
+- 处置：M12 场景 `frame_compare` 窗口取 1000..1200（本差在窗口外，窗口内 match）、
+  `checkpoints` 不含 1208-1209；按红线不调阈值/不用 shift 掩盖 → 登记 known-gap 13。
+- 证据：`analysis/contract/place-room-21-vjump-slice/{oracle.jsonl,impl.jsonl}`；
+  `refs/m1disasm/SRC/prg7_engine.asm:7864-7907`（MoveSamusLeft）；`crates/game-sim/src/player.rs:2168-2208`。

@@ -1085,15 +1085,21 @@ impl Player {
             } else {
                 self.action = target;
             }
-            // 物理在旧 handler 末尾 set_samus_jump 之前执行：起跳事件 tick 无垂直位移。
+            // 物理在旧 handler 末尾 `JumpEngine` 之前执行（SetSamusData→LavaAndMoveCheck→
+            // SamusMoveHorizontally）：`CheckStopHorzMvmt 07:E365` 在横向被墙挡住且
+            // accel_y==0、status!=Roll 时 `jmp SetSamusStand` 把状态改回 Standing（例如
+            // 受击无敌帧的水平击退被墙挡住）。旧 `SamusStand` 尾按读回的 `status` 走
+            // JumpEngine，因此状态被改回后起跳请求自然取消（06-27 探针 f1060 实测）。
             self.step_physics(held, room);
             if jump {
-                self.jump_sound_requested = true;
-                out.events.push(PlayerEvent::Jumped);
-                self.apply_jump_velocity();
-                self.action = PlayerAction::Jumping;
+                if self.action == PlayerAction::Jumping {
+                    self.jump_sound_requested = true;
+                    out.events.push(PlayerEvent::Jumped);
+                    self.apply_jump_velocity();
+                    self.action = PlayerAction::Jumping;
+                }
             } else {
-                match target {
+                match self.action {
                     PlayerAction::Running => {
                         self.set_run_pose();
                         self.action = PlayerAction::Running;
@@ -4322,6 +4328,30 @@ mod tests {
         assert!(player.knockback_flicker);
         let _ = player.tick(&none, &layout);
         assert!(!player.knockback_flicker);
+    }
+
+    #[test]
+    fn iframe_knockback_blocked_by_wall_cancels_standing_jump() {
+        // A 级（vjump 探针 f1060）：受击 i-frame 水平击退撞墙时 `CheckStopHorzMvmt 07:E365`
+        // 在 accel_y==0、status!=Roll 时 `jmp SetSamusStand` 把 status 从 sa_Jump 改回
+        // Standing；SamusStand 尾 `JumpEngine` 按读回的 status 分派 → 起跳被取消（D4 保真）。
+        let layout = wall_room(12);
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position.x = 92;
+        player.position.y = 177;
+        player.invulnerable_frames = 22;
+        player.knockback_dir = Some(Facing::Right);
+        player.knockback_flicker = true;
+        let pressed = Buttons {
+            jump: true,
+            ..Buttons::none()
+        };
+        let intent = plain_intent(pressed, pressed);
+        let tick = player.tick(&intent, &layout);
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.position.x, 92);
+        assert!(!tick.events.contains(&PlayerEvent::Jumped));
     }
 
     #[test]

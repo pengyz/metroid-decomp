@@ -984,6 +984,97 @@
       }
     },
     {
+      "checkpoints": [
+        800,
+        1000,
+        1020,
+        1075,
+        1130,
+        1200
+      ],
+      "id": "place-room-21-vjump-slice",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-21-vjump-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1300
+      },
+      "media": {},
+      "notes": "room21 map(16,11) 放置 (64,176) dir2；hold right 960-1000 至竖井 x=92 后 y=185；press a 1010（短按）、hold a 1060-1080（长按）、press_every 6 1110-1260（连跳）。观测 velocity_y/jump_displacement/samus_in_lava。 窗口止于1200：f1207 被敌接触受伤（health 320→96）后 f1208-1209 scroll_x/position_x 出现 1 帧 transient 相位差（modern 比 oracle 早 1 帧滚动 2px），f1210 起重新一致，登记 known-gap 13。",
+      "observe_events": [
+        "game_mode_changed",
+        "player_jumped"
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "player.velocity_y",
+        "player.jump_displacement",
+        "world.samus_in_lava",
+        "player.gear"
+      ],
+      "profile": "fidelity",
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 21
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 16
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 11
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 64
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 176
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "purpose": "分段验证：覆盖矩阵 M12 连续 y 轴跳跃（短按/长按/连跳；SamusJump 07:D002、变高跳阈值 SamusJumpDsplcmnt=$030F）",
+      "tier": "T2",
+      "title": "分段验证：连续 y 轴跳跃（M12）",
+      "tolerance_ids": [],
+      "shot_range": [
+        1000,
+        1200
+      ],
+      "frame_compare": {
+        "from_frame": 1000,
+        "to_frame": 1200
+      }
+    },
+    {
       "id": "place-room-27-pickup-slice",
       "title": "分段验证：放置 Samus 到 room 27 拾取能量罐（M5）",
       "purpose": "分段验证：覆盖矩阵 M5 道具拾取（room27 map(27,3) 能量罐 (120,136)：放置旁侧走过去拾取，验证 energy_tanks/health/item.history/power_up_slots）",
