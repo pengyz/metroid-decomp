@@ -34,6 +34,12 @@ const ANIM_OPEN_RESET: u8 = 44;
 const ANIM_OPEN_BASE: u8 = 41;
 /// 蓝门打开后重新关闭所需的偶数帧计数。
 const DOOR_REOPEN_TICKS: u8 = 80;
+/// `_id_FrameNone`（`refs/m1disasm/SRC/constants.asm:130`）：本拍不绘制。
+const FRAME_NONE: u8 = 247;
+/// 门关闭帧 `ObjFrame_DoorClosed`（`common_sprite_data.asm`）。
+const FRAME_DOOR_CLOSED: u8 = 49;
+/// 门开合帧 `ObjFrame_DoorOpenClose`（`common_sprite_data.asm`）。
+const FRAME_DOOR_OPEN_CLOSE: u8 = 51;
 /// 进门延迟。
 const DOOR_ENTRY_DELAY: u8 = 18;
 /// 门滚屏结束后的延迟。
@@ -99,12 +105,16 @@ pub struct DoorRuntime {
     pub hp: u8,
     /// 本帧是否被命中；门更新后清零。
     pub hit: bool,
-    /// 开合动画重置值（仅语义帧计数）。
+    /// 开合动画重置索引（旧 `animResetIndex`）。
     pub anim_reset: u8,
-    /// 开合动画当前基值（仅语义帧计数）。
-    pub anim_base: u8,
+    /// 开合动画表索引（旧 `animIndex`，`ObjectAnimIndexTbl` 下标）。
+    pub anim_index: u8,
     /// 动画帧延迟计数（旧 `UpdateObjAnim` 6 帧周期语义）。
     pub anim_delay: u8,
+    /// 当前显示帧编号（旧 `animFrame`；`0xF7`=`FrameNone` 不绘制）。
+    pub anim_frame: u8,
+    /// 本 tick 是否调用了 `DrawDoor`（渲染据此决定是否绘制，含 status=0 当拍）。
+    pub drawn: bool,
     /// 门所在房间的地图坐标（历史坐标语义）。
     pub map_x: u8,
     /// 门所在房间的地图坐标（历史坐标语义）。
@@ -237,8 +247,10 @@ impl DoorSystem {
             hp: 1,
             hit: false,
             anim_reset: ANIM_OPEN_RESET,
-            anim_base: ANIM_OPEN_RESET,
+            anim_index: ANIM_OPEN_RESET,
             anim_delay: 0,
+            anim_frame: FRAME_NONE,
+            drawn: false,
             map_x,
             map_y,
         });
@@ -370,6 +382,7 @@ impl DoorSystem {
             let mut page_doors = std::mem::take(&mut self.pages[usize::from(page)]);
             for index in 0..page_doors.len() {
                 let mut door = page_doors[index].clone();
+                door.drawn = false;
                 let pair = self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
                 if let Some(pair_slot) = pair {
                     self.pending_sfx.push(game_domain::sound::SfxId::Door);
@@ -377,7 +390,7 @@ impl DoorSystem {
                         if other.slot == pair_slot {
                             other.phase = 6;
                             other.anim_reset = ANIM_OPEN_RESET;
-                            other.anim_base = ANIM_OPEN_BASE;
+                            other.anim_index = ANIM_OPEN_BASE;
                             other.anim_delay = 0;
                             other.hit = false;
                         }
@@ -388,7 +401,7 @@ impl DoorSystem {
                         if other.slot == pair_slot {
                             other.phase = 6;
                             other.anim_reset = ANIM_OPEN_RESET;
-                            other.anim_base = ANIM_OPEN_BASE;
+                            other.anim_index = ANIM_OPEN_BASE;
                             other.anim_delay = 0;
                             other.hit = false;
                         }
@@ -411,48 +424,56 @@ impl DoorSystem {
         match door.phase {
             0 => None,
             1 => {
+                // 旧 UpdateDoor_Init 07:8B9D：inc status；reset/index=48、delay=0；
+                // 写实心瓦；hp；尾部落到 DrawDoor（07:8BB1）→ UpdateObjAnim 07:DC8F
+                // 装载 ObjectAnimIndexTbl[48]=DoorClosed(49)。
                 door.phase = 2;
                 door.hp = door.initial_hp();
                 door.anim_reset = ANIM_CLOSED_RESET;
-                door.anim_base = ANIM_CLOSED_RESET;
+                door.anim_index = ANIM_CLOSED_RESET;
+                door.anim_delay = 0;
                 write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
-                door.hit = false;
+                draw_door(door);
                 None
             }
             2 => {
-                // 旧 UpdateDoor_Closed 未命中时仍走 DrawDoor → AnimDrawObject(A=#6)
-                // → UpdateObjAnim 07:DC8F：关闭动画基值须每 6 帧推进（46→47→48，
-                // 稳定显示 ObjFrame_DoorClosed）。仅当 HP 归零转 phase 3 时该拍不画。
+                // 旧 UpdateDoor_Closed 07:8BD5：未命中→DrawDoor；命中→hp--，
+                // 仍存活→DrawDoor；归零→status=3、hp=0x50、reset=44、A=41
+                // → DoorSubRoutine8C7E（SetObjectXSlotAnimIndex，delay=0）→ SFX_Door，
+                // **该拍不调 DrawDoor**（ASM 注释明言 BUG，门不绘制）。
                 if !door.hit {
-                    advance_door_animation(door);
+                    draw_door(door);
                     return None;
                 }
-                door.hit = false;
                 let remaining = door.hp.saturating_sub(1);
                 door.hp = remaining;
                 if remaining != 0 {
-                    advance_door_animation(door);
+                    draw_door(door);
                     return None;
                 }
                 door.phase = 3;
                 door.hp = DOOR_REOPEN_TICKS;
                 door.anim_reset = ANIM_OPEN_RESET;
-                door.anim_base = ANIM_OPEN_BASE;
+                door.anim_index = ANIM_OPEN_BASE;
                 door.anim_delay = 0;
-                // 旧 UpdateDoor_Closed HP0→status3：DoorSubRoutine8C7E 播 SFX_Door。
+                door.anim_frame = FRAME_NONE;
+                door.hit = false;
                 self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 None
             }
             3 => {
+                // 旧 UpdateDoor_Open 07:8C01：进门判定 → status=4 → GotoDrawDoor；
+                // 动画未完（animIndex < animReset）→ GotoDrawDoor；
+                // 首拍全开（hp==0x50）→ 空气瓦、非蓝门记历史并 status=0 → DrawDoor；
+                // 蓝门每偶数帧 hp--，归零 → DoorSubRoutine8C61 重关后落到 DrawDoor。
                 let door_x = DOOR_XS[door.side_slot_index()];
                 if self.entry_status != 0 && door.page == (player_page & 1) && (player_screen_x ^ door_x) & 128 == 0 {
                     door.phase = 4;
-                    door.hit = false;
+                    draw_door(door);
                     return None;
                 }
-                if door.anim_base < door.anim_reset {
-                    advance_door_animation(door);
-                    door.hit = false;
+                if door.anim_index < door.anim_reset {
+                    draw_door(door);
                     return None;
                 }
                 if door.hp == DOOR_REOPEN_TICKS {
@@ -466,7 +487,7 @@ impl DoorSystem {
                         self.opened_history
                             .push(ItemId::new(ItemKind::MissileDoor, history_x, door.map_y));
                         door.phase = 0;
-                        door.hit = false;
+                        draw_door(door);
                         return None;
                     }
                 }
@@ -476,37 +497,46 @@ impl DoorSystem {
                     if remaining == 0 {
                         close_door(door, room);
                         self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                        draw_door(door);
                         return None;
                     }
                 }
-                door.hit = false;
+                draw_door(door);
                 None
             }
             4 => {
+                // 旧 UpdateDoor_LetSamusIn 07:8C84：entry<5 → 实心瓦、关动画
+                // （reset=48、index=46、delay=0）、status=5、SFX_Door；两支都跳 DrawDoor。
                 if self.entry_status < 5 {
                     write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
                     door.anim_reset = ANIM_CLOSED_RESET;
-                    door.anim_base = ANIM_CLOSED_BASE;
+                    door.anim_index = ANIM_CLOSED_BASE;
+                    door.anim_delay = 0;
                     door.phase = 5;
-                    door.hit = false;
-                    // 旧 UpdateDoor_LetSamusIn（phase4→5）经 DoorSubRoutine8C76 播 SFX_Door。
                     self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 }
+                draw_door(door);
                 None
             }
             5 => {
+                // 旧 UpdateDoor_Scroll 07:8CC6：entry==5 → 配对门 status=6、
+                // reset=44、index=41、delay=0；当前门 status=2；两支都 DrawDoor。
                 if self.entry_status == 5 {
                     door.phase = 2;
-                    door.hit = false;
+                    draw_door(door);
                     return Some(door.slot ^ 16);
                 }
+                draw_door(door);
                 None
             }
             6 => {
+                // 旧 UpdateDoor_LetSamusOut 07:8CF0：entry!=0 → DrawDoor；
+                // entry==0 → DoorSubRoutine8C61 重关后落到 DrawDoor。
                 if self.entry_status == 0 {
                     close_door(door, room);
                     self.pending_sfx.push(game_domain::sound::SfxId::Door);
                 }
+                draw_door(door);
                 None
             }
             _ => None,
@@ -654,8 +684,19 @@ impl DoorSystem {
     }
 }
 
-/// 旧 `UpdateObjAnim`：延迟计数非 0 时递减并返回；到 0 时重置周期并推进一帧基值。
-fn advance_door_animation(door: &mut DoorRuntime) {
+/// 旧 `DrawDoor 07:8BB1`：清 isHit 后经 `AnimDrawObject 07:DE47` 调
+/// `UpdateObjAnim 07:DC8F` 推进/装载当前显示帧，随后 `ObjDrawFrame 07:DE4A`。
+fn draw_door(door: &mut DoorRuntime) {
+    door.hit = false;
+    door.drawn = true;
+    update_obj_anim(door);
+}
+
+/// 旧 `UpdateObjAnim 07:DC8F`（`refs/m1disasm/SRC/prg7_engine.asm:5837-5866`）：
+/// `animDelay` 非 0 时先递减，非 0 则本拍不换帧；为 0 时重设 6 帧周期，
+/// 以 `animIndex` 查 `ObjectAnimIndexTbl`，读到 `FrameEnd(0xFF)` 时改从
+/// `animResetIndex` 重读，读到帧号则写入 `animFrame` 并 `animIndex += 1`。
+fn update_obj_anim(door: &mut DoorRuntime) {
     if door.anim_delay != 0 {
         door.anim_delay -= 1;
         if door.anim_delay != 0 {
@@ -663,16 +704,28 @@ fn advance_door_animation(door: &mut DoorRuntime) {
         }
     }
     door.anim_delay = 6;
-    if door.anim_base < door.anim_reset {
-        door.anim_base += 1;
+    let data = game_data::assets::sprite_data();
+    let mut index = door.anim_index;
+    for _ in 0..16 {
+        let Some(frame) = data.get(usize::from(index)).copied() else {
+            return;
+        };
+        if frame == 255 {
+            index = door.anim_reset;
+            continue;
+        }
+        door.anim_frame = frame;
+        door.anim_index = index.wrapping_add(1);
+        return;
     }
 }
 
 fn close_door(door: &mut DoorRuntime, room: &mut RoomState) {
+    // 旧 DoorSubRoutine8C61/8C76：hp=1、写实心瓦、status=2、reset=48、index=46、delay=0。
     door.phase = 2;
     door.hp = 1;
     door.anim_reset = ANIM_CLOSED_RESET;
-    door.anim_base = ANIM_CLOSED_BASE;
+    door.anim_index = ANIM_CLOSED_BASE;
     door.anim_delay = 0;
     write_door_tile(room, door.page, door.slot, DOOR_SOLID_TILE);
     door.hit = false;
@@ -718,8 +771,10 @@ fn build_page(doors: &[RoomDoor], page: u8, map_x: u8, map_y: u8, history: &Item
             hp: 0,
             hit: false,
             anim_reset: ANIM_CLOSED_RESET,
-            anim_base: ANIM_CLOSED_RESET,
+            anim_index: ANIM_CLOSED_RESET,
             anim_delay: 0,
+            anim_frame: FRAME_NONE,
+            drawn: false,
             map_x,
             map_y,
         });
@@ -939,30 +994,104 @@ mod tests {
         );
         system.update_all(&mut room, 128, 0, 0);
         assert_eq!(system.pages[0][0].phase, 2);
-        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
-        // 刚载入的关闭门稳定停在 reset（data[48] = ObjFrame_DoorClosed 49）。
+        // UpdateDoor_Init → DrawDoor → UpdateObjAnim：delay=0 → 6，装表[48]=DoorClosed(49)。
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_RESET + 1);
+        assert_eq!(system.pages[0][0].anim_delay, 6);
+        assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_CLOSED);
         for frame in 1..=20u32 {
             system.update_all(&mut room, 128, 0, frame);
-            assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
+            assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_CLOSED);
         }
-        // close_door 语义：从 ANIM_CLOSED_BASE(46) 重播开合帧 → 关帧。
+        // close_door 语义：reset=48、index=46、delay=0；首拍 DrawDoor 装表[46]=DoorOpenClose(51)。
         let mut door = system.pages[0][0].clone();
         close_door(&mut door, &mut room);
         system.pages[0][0] = door;
-        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE);
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_BASE);
         system.update_all(&mut room, 128, 0, 21);
-        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE + 1);
+        assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_OPEN_CLOSE);
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_BASE + 1);
         assert_eq!(system.pages[0][0].anim_delay, 6);
         for frame in 22..=26u32 {
             system.update_all(&mut room, 128, 0, frame);
         }
-        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_BASE + 1);
+        assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_OPEN_CLOSE);
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_BASE + 1);
         system.update_all(&mut room, 128, 0, 27);
-        assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
-        for frame in 28..=60u32 {
+        assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_OPEN_CLOSE);
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_RESET);
+        for frame in 28..=32u32 {
             system.update_all(&mut room, 128, 0, frame);
-            assert_eq!(system.pages[0][0].anim_base, ANIM_CLOSED_RESET);
         }
+        system.update_all(&mut room, 128, 0, 33);
+        assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_CLOSED);
+        assert_eq!(system.pages[0][0].anim_index, ANIM_CLOSED_RESET + 1);
+        for frame in 34..=60u32 {
+            system.update_all(&mut room, 128, 0, frame);
+            assert_eq!(system.pages[0][0].anim_frame, FRAME_DOOR_CLOSED);
+        }
+    }
+
+    #[test]
+    fn opening_door_follows_nes_anim_table_and_hp_zero_tick_is_not_drawn() {
+        let mut room = empty_room();
+        let mut system = DoorSystem::new(
+            &[RoomDoor {
+                side: DoorSide::Right,
+                kind: DoorKind::Red,
+            }],
+            0,
+            12,
+            7,
+        );
+        system.update_all(&mut room, 100, 0, 0);
+        let hit = DoorHit::new(Position { x: 232, y: 84 }, DoorHitKind::Missile, 0);
+        for frame in 1..=4u32 {
+            system.apply_weapon_hits(&[hit], &room.layout);
+            system.update_all(&mut room, 100, 0, frame);
+        }
+        assert_eq!(system.doors()[0].phase, 2);
+        assert_eq!(system.doors()[0].hp, 1);
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
+        // HP 归零那拍：status=3、reset=44、animIndex=41、delay=0，且**不调 DrawDoor**
+        // （UpdateDoor_Closed 07:8BEA 注释 BUG），animFrame 不更新 → 本拍不画门。
+        system.apply_weapon_hits(&[hit], &room.layout);
+        system.update_all(&mut room, 100, 0, 5);
+        assert_eq!(system.doors()[0].phase, 3);
+        assert_eq!(system.doors()[0].anim_reset, ANIM_OPEN_RESET);
+        assert_eq!(system.doors()[0].anim_index, ANIM_OPEN_BASE);
+        assert_eq!(system.doors()[0].anim_delay, 0);
+        assert_eq!(system.doors()[0].anim_frame, FRAME_NONE);
+        // T+1：DrawDoor → UpdateObjAnim 装表[41]=DoorClosed(49)。
+        system.update_all(&mut room, 100, 0, 6);
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
+        assert_eq!(system.doors()[0].anim_index, ANIM_OPEN_BASE + 1);
+        assert_eq!(system.doors()[0].anim_delay, 6);
+        // 6 拍后装表[42]=DoorClosed(49)（仍显示关帧）。
+        for frame in 7..=12u32 {
+            system.update_all(&mut room, 100, 0, frame);
+        }
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_CLOSED);
+        assert_eq!(system.doors()[0].anim_index, ANIM_OPEN_BASE + 2);
+        assert_eq!(system.doors()[0].anim_delay, 6);
+        // 再 6 拍后装表[43]=DoorOpenClose(51)。
+        for frame in 13..=18u32 {
+            system.update_all(&mut room, 100, 0, frame);
+        }
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_OPEN_CLOSE);
+        assert_eq!(system.doors()[0].anim_index, ANIM_OPEN_RESET);
+        // T+14：首拍全开（hp==0x50）→ 写空气瓦、记历史、status=0，但仍走 DrawDoor
+        // （07:8C4C `beq GotoDrawDoor`）多绘一帧 DoorOpenClose。
+        system.update_all(&mut room, 100, 0, 19);
+        assert_eq!(system.doors()[0].phase, 0);
+        assert_eq!(system.doors()[0].anim_frame, FRAME_DOOR_OPEN_CLOSE);
+        assert!(system.doors()[0].drawn);
+        assert_eq!(
+            system.take_opened_history(),
+            vec![ItemId::new(ItemKind::MissileDoor, 12, 7)]
+        );
+        // 下一拍 status=0 → ExitSub，不调 DrawDoor，不再绘制。
+        system.update_all(&mut room, 100, 0, 20);
+        assert!(!system.doors()[0].drawn);
     }
 
     #[test]
@@ -992,7 +1121,7 @@ mod tests {
             }
             assert_eq!(system.doors()[0].phase, 3);
             assert_eq!(system.doors()[0].hp, DOOR_REOPEN_TICKS);
-            system.pages[0][0].anim_base = ANIM_OPEN_RESET;
+            system.pages[0][0].anim_index = ANIM_OPEN_RESET;
             system.update_all(&mut room, 100, 0, 100);
             assert_eq!(system.doors()[0].phase, 0);
             assert_eq!(
@@ -1279,7 +1408,7 @@ mod tests {
         system.pages[0][0].hit = true;
         system.update_all(&mut room, 100, 0, 1);
         assert_eq!(system.doors()[0].phase, 3);
-        system.pages[0][0].anim_base = 44;
+        system.pages[0][0].anim_index = 44;
         system.pages[0][0].hp = 80;
         system.entry_status = 129;
         system.update_all(&mut room, 200, 0, 2);

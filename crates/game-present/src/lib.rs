@@ -108,7 +108,9 @@ pub struct DoorView {
     pub kind: game_domain::DoorKind,
     pub slot: u8,
     pub phase: u8,
-    pub anim_base: u8,
+    pub anim_frame: u8,
+    /// 本帧是否调用了 DrawDoor（status=0 当拍仍画一帧）。
+    pub drawn: bool,
 }
 
 /// 电梯精灵投影输入。

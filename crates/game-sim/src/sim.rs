@@ -5012,7 +5012,7 @@ mod tests {
         }
         assert_eq!(sim.doors.doors()[0].phase, 3);
         let mut guard = 0u32;
-        while sim.doors.doors()[0].anim_base < sim.doors.doors()[0].anim_reset {
+        while sim.doors.doors()[0].anim_index < sim.doors.doors()[0].anim_reset {
             sim.doors.update_all(&mut sim.room, 128, 0, 20 + guard);
             guard += 1;
             assert!(guard < 50);

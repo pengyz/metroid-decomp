@@ -647,16 +647,15 @@ fn door_sprites(
     fine_x: i32,
     fine_y: i32,
 ) -> Vec<Sprite> {
-    let data = sprite_data();
     let mut out = Vec::new();
     for door in doors {
-        if door.phase == 0 {
+        if !door.drawn {
             continue;
         }
         let local_x: u8 = if matches!(door.side, DoorSide::Left) { 16 } else { 240 };
-        let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
-            continue;
-        };
+        // 旧 `ObjDrawFrame 07:DE4A`：`animFrame` 为 `FrameNone(0xF7)` 时走
+        // `GotoClearObjectCntrl` 不绘制本帧；门动画由 UpdateObjAnim 先推进再画。
+        let frame_id = door.anim_frame;
         // 旧 `DrawDoor` → `AnimDrawObject` → `ObjDrawFrame 07:DE4A`：先用帧数据
         // 第 3 字节（`radiusX`）调 `IsObjectVisible 07:DFDF`，再写 OAM。门的
         // `radiusX` 随帧变化（关帧 $08 / 开合帧 $04），且同一名表分支按
@@ -1016,7 +1015,8 @@ mod tests {
             kind: DoorKind::Missile,
             slot: 16,
             phase: 4,
-            anim_base: 0,
+            anim_frame: 0,
+            drawn: true,
         };
         assert_eq!(door_object_control(&door), 2 | 128 | 32);
     }

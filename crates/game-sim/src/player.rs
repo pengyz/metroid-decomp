@@ -4355,6 +4355,7 @@ mod tests {
         assert_eq!(player.action, PlayerAction::Standing);
         assert_eq!(player.position.x, 92);
         assert!(!tick.events.contains(&PlayerEvent::Jumped));
+        assert!(!player.jump_sound_requested);
     }
 
     #[test]

@@ -192,10 +192,9 @@ mod legacy_scene {
         fine_x: i32,
         fine_y: i32,
     ) -> Vec<Sprite> {
-        let data = game_data::assets::sprite_data();
         let mut out = Vec::new();
         for door in sim.door_system().pages().iter().flatten() {
-            if door.phase == 0 {
+            if !door.drawn {
                 continue;
             }
             let local_x: u8 = if matches!(door.side, game_domain::DoorSide::Left) {
@@ -207,9 +206,10 @@ mod legacy_scene {
             if !on_screen(sx, sy) {
                 continue;
             }
-            let Some(frame_id) = data.get(usize::from(door.anim_base)).copied() else {
+            let frame_id = door.anim_frame;
+            if frame_id == 0xF7 || frame_id == 0xFF {
                 continue;
-            };
+            }
             let obj_cntrl = Some(door_object_control(door));
             for mut sprite in frame_sprites_with_override(usize::from(frame_id), sx as u8, sy as u8, obj_cntrl) {
                 sprite.x += fine_x;

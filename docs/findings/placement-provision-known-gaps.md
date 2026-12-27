@@ -460,7 +460,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 
 - 现象：`place-room-10-lava-slice` / `place-room-10-varia-slice` 双端行为 fail(diverge)，首分歧 `world.scroll_x` f957（oracle 255 vs modern 254，pan 1 帧相位，已知差 1/6）；**`player.health` 相位错位 3 帧**（无 Varia：oracle 首降 f973 768→659，modern f970；Varia：oracle f974 768→663，modern f971；死亡帧 oracle f1134 vs modern f1131）。
 - 根因（部分证实）：岩浆伤害 `LavaAndMoveCheck 07:E269` 的节奏条件 `(FrameCount>>1)&3==0`（无 Varia 每 8 帧两次、有 Varia 仅奇数 FrameCount 一次）依赖 `FrameCount($2D)`；现代 `enemy_frame_count` 恒为 NES+2（known-gap 8）。**+2 单独解释不了 3 帧错位**（疑 provision/pan 相位 +1 或玩家 `frame_count` 同步点差 1 帧；待采 `$002D` 实测后修正本条）。
-- 另：lava 场景 exploding 段 oracle f1159 持续到采集结束（f1400，≥242 帧）而 modern f1155–f1227（73 帧）后回 standing —— 死亡动画时长口径差异，引 `docs/findings/stage5-slice5-flow-narrative.md` §（原记「oracle 73 vs modern 40」不准，非已知差 5 的逐帧渲染 1 拍相位）。
+- 另：lava 场景 exploding 段 oracle f1159 持续到采集结束（f1400，≥242 帧）而 modern f1155–f1228 回 standing（73 帧） —— 死亡动画时长口径差异，引 `docs/findings/stage5-slice5-flow-narrative.md` §（原记「oracle 73 vs modern 40」不准，非已知差 5 的逐帧渲染 1 拍相位）。
 - 证据：`analysis/contract/place-room-10-lava-slice/{oracle.jsonl,impl.jsonl,report.json}`、`analysis/contract/place-room-10-varia-slice/...`；已知差 8；`refs/m1disasm/SRC/prg7_engine.asm:7116`（LavaAndMoveCheck 07:E269）；岩浆实现提交 22804c6e。
 - 处置：按 m11771/红线不改载入窗机长度/末冻拍、不调阈值/不用 shift 掩盖 → 登记为 known-gap 12（归因 8 + 待查 1 帧）；待未来单独「FrameCount 对齐」任务处理（与 known-gap 8 同批）。
 
@@ -476,3 +476,29 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   `checkpoints` 不含 1208-1209；按红线不调阈值/不用 shift 掩盖 → 登记 known-gap 13。
 - 证据：`analysis/contract/place-room-21-vjump-slice/{oracle.jsonl,impl.jsonl}`；
   `refs/m1disasm/SRC/prg7_engine.asm:7864-7907`（MoveSamusLeft）；`crates/game-sim/src/player.rs:2168-2208`。
+
+## 已修行为差：门开场动画（M13/M14，2026-12-27）
+
+`place-room-10-red-door-slice` 渲染逐帧对拍（verifier-task10 P1）暴露现代门开场动画与
+NES 不一致：f1087（HP 归零那拍）oracle 不画门而 modern 画；f1094–1101 现代提前一帧
+换帧/隐藏。根因（A 级）：`refs/m1disasm/SRC/areas_common.asm:1446-1452 UpdateDoor_Closed
+07:8BD5` HP 归零分支注释「BUG! there is no call to DrawDoor, so the door isn't drawn
+on this frame」；`UpdateDoor_Open 07:8C01` 首拍全开（hp==0x50）置 status=0 后
+`beq GotoDrawDoor`（07:8C4E）仍调 DrawDoor 一帧；`prg7_engine.asm:5837-5866
+UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animIndex` 查
+`ObjectAnimIndexTbl`（`common_sprite_data.asm:101-115`：41/42=DoorClosed(49)、
+43=DoorOpenClose(51)、44=FrameNone(0xF7)、45=FrameEnd；46/47=DoorOpenClose、
+48=DoorClosed、49=FrameEnd），读到 0xFF 走 resetIndex 重读，否则写 `animFrame`
+并 `animIndex += 1`。现代原先以单个 `anim_base`（reset 语义）充当显示帧并在
+显示前递增，且只按 `phase != 0` 绘制。
+
+已按 NES 语义改 `crates/game-sim/src/door.rs`：`DoorRuntime` 拆出
+`anim_reset`/`anim_index`/`anim_delay`/`anim_frame`/`drawn`；`draw_door` 置
+`drawn=true` 并调用 `update_obj_anim`（逐字节查表，0xFF 回 `anim_reset`）；
+`update_all` 每 tick 清 `drawn=false`；HP0 拍设 `anim_frame=FRAME_NONE(0xF7)` 且
+不设 drawn；status=0 当拍仍 `drawn=true`；`DoorView` 传 `anim_frame`/`drawn`，
+`crates/game-present-nes/src/scene.rs:646-660 door_sprites` 按 `drawn` 过滤。
+`sprite_data()` 的 `_id_FrameNone`（247）无 radius → 自动不绘制。
+回归：`cargo test --workspace --locked` 全绿（game-sim 600）；红门渲染重采
+940..1300：f1087–1101 双端 0 差，229/361 一致、132 差为门滚/换屏 1 拍渲染相位
+（known-gap 5）。新增单测 `opening_door_follows_nes_anim_table_and_hp_zero_tick_is_not_drawn`。

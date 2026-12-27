@@ -101,7 +101,8 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
             kind: door.kind,
             slot: door.slot,
             phase: door.phase,
-            anim_base: door.anim_base,
+            anim_frame: door.anim_frame,
+            drawn: door.drawn,
         })
         .collect();
     let elevator = sim.elevator_system().elevator.as_ref().map(|elevator| ElevatorView {
