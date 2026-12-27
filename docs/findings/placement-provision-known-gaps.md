@@ -503,3 +503,37 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 回归：`cargo test --workspace --locked` 全绿（game-sim 600）；红门渲染重采
 940..1300：f1087–1101 双端 0 差，229/361 一致、132 差为门滚/换屏 1 拍渲染相位
 （known-gap 5）。新增单测 `opening_door_follows_nes_anim_table_and_hp_zero_tick_is_not_drawn`。
+
+## 已知差 14：雕像场景 FrameCount 相位（雕像闪烁 1 帧 + 桥块复原动画 3 帧；M14 暴露）
+
+- 场景：`place-room-statue-slice`（`cases/place-room-statue-slice.txt`；provisions
+  frame800 room=43/map(4,2)/player(120,81)/direction=2/kraid_status=1/ridley_status=2、
+  frame1000 door_entry_status=0；observe 20 字段含 `world.kraid_status/ridley_status/bridge_spawned`）。
+  行为 `frame_compare` 960..1400：**pass (match)**（f1006 Kraid 1→130、f1056 Ridley 2→130 +
+  `bridge_spawned` 0→1 双端一致）。
+- 渲染（`render_compare.py analysis/contract/place-room-statue-slice/shots place-room-statue-slice
+  --from-frame 960 --to-frame 1400 ...`）：441 帧 289 一致 / 152 差，**全部为 FrameCount 相位差**：
+  1. f960..1055 每帧 593px bbox[96,32,146,103]（两座闪烁雕像精灵）。oracle `o960==o962`、
+     `o961!=o960`，modern 同；且 `o960==i961`、`o961==i960` → 现代渲染拍相对 oracle 提前 1 帧，
+     非奇偶逻辑错（`crates/game-present-nes/src/scene.rs:744` 与 NES `UpdateStatue 07:DA1A`
+     `lda FrameCount; lsr; bcc RTS` 等价）。
+  2. f1061..1123 桥 8 块 TileBlast 复原动画：每块 66/96/126/166/167 px（bbox 16×16 该块范围，
+     x=80..207 逐块推进），相位差 3 帧（现代早 3 帧）；实心完成帧一致，f1124..1400 **0 差**。
+     动画序列本身与 NES 一致（07 `$9E/$9F` → 06 `$9C/$9D` → 01 `$80..$83`，每 2 帧一帧）；
+     之前现代「桥生成拍立即整桥铺实心」的移植缺口已修（见 `statues.rs`/`tile_blast.rs` 改动）。
+- 根因（A 级，探针实测）：现代 `enemy_frame_count` 在放置场景逻辑拍 = NES `FrameCount`（逻辑值
+  = 观测值−1）**+3（奇数）**——`/tmp/probe-statue`（临时把 `system.frame_count` 映射 `0x002D`：
+  f960 NES 观测 158 / modern `enemy_frame_count`=161 / `drawn_frame_count`=160；f1056 NES 254 /
+  modern 1 / 0；f806 起稳定）。+3 = known-gap 8 的固有 +2（boot 首 INC、START 过渡帧）+
+  placement pan 载入窗 1 帧（known-gap 1/6 同源）。后果：`draw_frame_count`（=enemy−1）奇偶与
+  NES 逻辑 FrameCount 相反 → 雕像闪烁反相；`TileBlast` `WaitToRespawn` 用 `enemy_frame_count & 3`
+  → 日常量相位提前 3 帧。
+- 处置：按 m11771/红线不改 `draw_frame_count` 语义、不改载入窗/阈值/白名单/不用 shift 掩盖 →
+  登记 known-gap 14（归因 known-gap 8/1），待未来「FrameCount 对齐」任务一并处理；M14 渲染
+  验收按本条目豁免这两个相位差。雕像场景 notes 已说明。Bridge 行为（桥块生成/实体/复原）已
+  按 NES 语义修复并单测（`tile_blast.rs:bridge_spawn_fills_eight_await_respawn_slots_like_nes`、
+  `bridge_blasts_respawn_progressively_and_write_bridge_tiles`、`sim.rs:task5_bridge_application_and_boss_respawn_gate`）。
+- 证据：`analysis/contract/place-room-statue-slice/{oracle.jsonl,impl.jsonl,render.json,render-cmp/}`；
+  `refs/m1disasm/SRC/prg7_engine.asm:5416-5462`（`UpdateAllStatues_Bridge 07:DADA`）、
+  `:5289-5306`（`UpdateStatue_Raise 07:DA3D`）、`:12830-13129`（TileBlast）、`:2499-2511`（UpdateWorld 相位顺序）；
+  `refs/m1disasm/SRC/prg1_brinstar.asm:925-983`（VRAM 串 01/06/07）、`:207`（`inc FrameCount`）。

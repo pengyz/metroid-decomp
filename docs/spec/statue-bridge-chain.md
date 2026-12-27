@@ -5,7 +5,7 @@
 
 ## 0. 结论（先看这五条）
 
-1. **两个字节、四个 bit**：`KraidStatueStatus=$687B`（bit0=Kraid 已击败/闪像；bit7=雕像已抬起）、`RidleyStatueStatus=$687C`（bit1=Ridley 已击败/闪像；bit7=雕像已抬起）。中间值 `$01`/`$02` = 「Boss 死了、像在闪、可打」；终值 `$81`/`$82` = 「像已抬起」。（A，§1/§2）
+1. **两个字节、四个 bit**：`KraidStatueStatus=$687B`（bit0=Kraid 已击败/闪像；bit7=雕像已抬起）、`RidleyStatueStatus=$687C`（bit1=Ridley 已击败/闪像；bit7=雕像已抬起）。中间值 `$01`/`$02` = 「Boss 死了、像在闪、可打」；终值 `$82` = 「像已抬起」。（A，§1/§2；【2026-12-27 更正】原写「终值 `$81`/`$82`」有误，两像终值恒 `$82`，见 §1 更正）
 2. **完整链**：打死 Boss → `LDD75`（`07:DD75`）写 `$01`/`$02` + `MiniBossKillDelayFlag` + 导弹上限 +75 → 像闪 → 玩家打像 → `isHit++` → `StartRaising` 先抬 1px → `Raise` 每帧 1px 到 16 界 → **`status ← raise|$80`** → **`UpdateAllStatues_Bridge`（`07:DADA`）双像 bit7 相与非 0 ⇒ 置 `$54=$80` 并造 8 块桥**（A，§4）
 3. **Rust 现状：雕像子系统本体已端口（`world/statue.rs` 六个函数逐行对表），但链上有两个真断点**：
    - `enemy/framework.rs:520 enemy_complete_death` **没有** `prevStatus bit6 → LDD75` 分支 ⇒ Boss 死后 `$687B/$687C` 永不亮、`MiniBossKillDelayFlag` 永不置、导弹上限永不 +75；
@@ -42,6 +42,18 @@ D0 D0         bne LDD5B
 ```
 
 `InArea` 的取值是 `$12`=Kraid hideout / `$14`=Ridley hideout（`constants_ram.asm:627-629`）。注意写的是 **`$01`/`$02`（数值）**，不是 `|$80`——所以这两个 bit 与 bit7 是相互独立的状态位。
+
+> 【2026-12-27 更正：终值恒 `$82`，非 `$81/$82`】`UpdateStatue_Raise 07:DA3D`
+> （`refs/m1disasm/SRC/prg7_engine.asm:5289-5306`）抬满（`Y&$0F==0`）时执行
+> `lda raise_state`（`$0364/$0365`；`StartRaising` 已把 1 加到 2）→ `ora #$80` →
+> `sta raise_state,x` → `sta $681B,x`（`$687B/$687C`），随后 `inc raise_state`。
+> 即 `status ← raise_state | $80`，而每次抬满时 raise_state 都已是 2 ⇒ Kraid `1→$82`
+> （130）、Ridley `2→$82`（130），与命中前初值无关。运行时实测（FCEUX
+> `place-room-statue-slice`：f1006 Kraid `1→130`、f1056 Ridley `2→130`）与现代
+> `crates/game-sim/src/statues.rs update_raise`（先 `progress.set_status(kind, slot.raise_state)`
+> 再 `slot.raise_state = slot.raise_state.wrapping_add(1)`）一致。旧文写「`$81/$82`」不成立。
+> 同理 §4 中 `$54` 的写入值是 `KraidStatus & RidleyStatus = $82 & $82 = $82`（bit7 置位），
+> 不是 `$80`；`bpl` 只判符号位所以门判等价。旧文「`$81 & $82 = $80`」一并更正。
 
 ## 2. 写点全表（A）
 
@@ -81,7 +93,7 @@ D0 D0         bne LDD5B
    │    ├ status==2：若某像 bit7 ⇒ UpdateStatueBGTiles(2/3) 补画“抬起”瓦
    │    ├ UpdateStatue×2：Raise → StartRaising → 动画帧 → 闪像奇数帧画
    │    └ UpdateAllStatues_Bridge 07:DADA：$54 bit7? / DoorEntryStatus!=0? /
-   │          ($687B & $687C) bit7? → 置 `$54←$80`（`sta StatuesBridgeIsSpawned` 直接复用 AND 结果：`$81 & $82 = $80`，恒为 `$80`，不存在 `$82` 分支）
+   │          ($687B & $687C) bit7? → 置 `$54←$82`（`sta StatuesBridgeIsSpawned` 直接复用 AND 结果：`$82 & $82 = $82`，bit7 置位；2026-12-27 更正）
    │          + 8×TileBlasts：routine←3、delay←y*2(y=8..1)、type←4、
    │            roomRAMPtr+1←(Statue.hi<<2)|$62、roomRAMPtr←(y*2)+8
    │
@@ -93,8 +105,8 @@ D0 D0         bne LDD5B
    ├─ [回雕像房] 弹打闪像：SamusProjectileHitDoorOrStatue 门环尽
    │      → inc KraidStatueIsHit,x（`07:E86F` 区段，x=(Ptr>>3)&1；Rust `weapon/projectile.rs:56-58`）
    │      → 下一帧 StartRaising 先 dec Y 1px（并置 sfxTri_StatueRaise）
-   │      → Raise 每帧 1px，到 16 界：status←raise|$80（$81/$82）
-   │      → 桥：$54=$80 + 8 块 TileBlasts（桥 48px 宽？见 C1）
+   │      → Raise 每帧 1px，到 16 界：status←raise|$80（`$82`；2026-12-27 更正见 §1）
+   │      → 桥：$54=$82 + 8 块 TileBlasts（8 块×2 列=16 列 128px，rows16–17 cols10..25，`$80..$83`；2026-12-27 FCEUX 实测见 §8 C1）
    │
    └─ [门 → 电梯 → Tourian] → 母脑 → Zebetite → 07:D8BF etype==$8F
           → AtEnding+1 / MainRoutine=IncRoutine / TitleRoutine=EndGame
@@ -151,6 +163,13 @@ grep -rn '\$687B\|\$687C\|KraidStatueStatus\|RidleyStatueStatus' refs/m1disasm/S
 ## 8. 未覆盖 / 假设区
 
 - **C1**：桥的**可见形态**未取证——代码只生成 8 条 `TileBlasts`（`routine=3`=等待重生、`delay=y*2`=16..2 帧、`type=4`=通用可击砖动画、`roomRAMPtr` 指向 `(hi<<2)|$62` 行的 `(y*2)+8` 列），`Statue.hi` 是 nametable 选择（0/1）⇒ 桥横跨 8 个「砖」位、逐块 2 帧间隔出现。像素宽度与这 8 块是否连续成桥**未做 emu 实测**。
+  > 【2026-12-27 已实测（C1 关闭）】FCEUX `place-room-statue-slice`：f1056 双像抬满
+  > 同拍 `bridge_spawned=True`；f1061–f1124 8 块依次复原（每块 2×2 瓦 = 16×16 px，动画
+  > 07→06→01 每 2 帧一帧、具体为 `$9E/$9F → $9C/$9D → $80..$83`），块 `s` 覆盖
+  > cols `10+2*s..11+2*s`、rows16–17；首块动画首帧 f1064 起该格即为实心 2×2，f1068
+  > 完成首块；8 块 f1124 前全部完成、连续成桥（cols10..25，128px）；此前格为空可通行。
+  > 现代 `tile_blast.rs spawn_bridge` + `statues.rs` 经上述语义修复后逐帧行为一致，
+  > 仅因 FrameCount 相位差（known-gap 8/1）动画相对 oracle 提前 3 帧（登记 known-gap）。
 - **C2**：`KraidStatueIsHit` 的 `inc` 没有上限；若玩家连打多帧，`StartRaising` 每帧也只 dec 1px（`Raise` 再接管），多打是否等价——按代码是「被清 0 前只算一次」，未实测。
 - **C3**：原版能否在桥未生成时用其它路径进 Tourian（如穿墙 glitch）——代码层没有禁令，但**未做 emu 实测**，不作为结论。
 - 未做：emu 运行时复现「打死 Boss → 像闪」与「打像 → 桥生成」；Rust 侧四个断点的补丁（本文不替实现卡下结论）。
