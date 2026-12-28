@@ -17,7 +17,7 @@
 
 ## 1 场景逐条表（84 场景）
 
-> 注：`analysis/contract/<id>/report.json` 为 Task 1 前（strict-only）产物，不含 `functional_result`；全部场景未声明 `phase_tolerance`，`functional_result` 恒等于 strict `result`（由 `tools/contract/compare.py` 默认行为保证）。
+> 注（2026-12-29 更新）：`analysis/contract/<id>/report.json` 为 Task 7b/8 复跑产物，含 `functional_result`（全部场景未声明 `phase_tolerance`，`functional_result` 恒等于 strict `result`；由 `tools/contract/compare.py` 默认行为保证）；Task 1 前 strict-only 产物注记已过期。
 
 | 场景 | strict | 首分歧 | 归因 | 证据 |
 |---|---|---|---|---|

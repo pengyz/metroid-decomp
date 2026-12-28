@@ -252,18 +252,14 @@ def test_run_scenario_forwards_kernel_and_contract_shots(monkeypatch, tmp_path):
     assert seen == {"kernel": "modern", "contract_shots": str(tmp_path / "shots")}
 
 
-def test_legacy_cli_rejects_provisions_with_rc2(tmp_path):
+def test_legacy_cli_rejected_with_rc2(tmp_path):
     import shutil, subprocess
     data = tmp_path / "data"
     data.mkdir()
     for name in ("observation_map.json", "tolerances.json"):
         shutil.copy(ROOT / "data" / "contract" / name, data / name)
-    obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
-    del obs
-    target = next(s for s in manifests["scenarios"] if s["id"] == "boot-title-start")
-    target = {**target, "provisions": [{"frame": 5, "name": "gear", "value": 1}]}
     (data / "scenarios.json").write_text(
-        json.dumps({"schema_version": schema.SCENARIOS_VERSION, "scenarios": [target]},
+        json.dumps({"schema_version": schema.SCENARIOS_VERSION, "scenarios": []},
                    ensure_ascii=False),
         encoding="utf-8",
     )
@@ -279,7 +275,7 @@ def test_legacy_cli_rejects_provisions_with_rc2(tmp_path):
         )
         assert res.returncode == 2, (args, res.stdout, res.stderr)
         text = res.stdout + res.stderr
-        assert "boot-title-start" in text and "provisions" in text and "modern" in text, text
+        assert "legacy" in text and "modern" in text, text
 
 
 def _phase_cli_setup(tmp_path):

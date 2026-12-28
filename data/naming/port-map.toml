@@ -4,7 +4,7 @@
 # 【范围声明（D7）】v0=帧管线核+声引擎分派核+本会话已验端口件；**增量补齐随域改写
 # 六步流程**（每簇 port 时追加）——S 面分母×registry 双射在 v1 达成前不可机械证，
 # 残余风险已由 asm-rust-module-mapping.md §4 头声明承担。
-# 校验：python tools/port_coverage.py（rust 归宿存在性+双射性）
+# 校验：（2026-12-29 Task 8 后 tools/port_coverage.py 随旧核心退役，本文件冻结为历史命名台账）
 
 version = 0
 scope = "frame 核+sound 分派核+已验件（增量补齐随域改写）"

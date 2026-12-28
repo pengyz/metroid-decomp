@@ -30,7 +30,7 @@ def test_retired_runner_classified():
     refs = m.scan(ROOT)
     files = {r["file"] for r in refs if r["category"] == "retired_runner"}
     assert "tools/scenario_run.py" in files
-    assert "tools/tas_replay_diff.py" in files
+    # tas_replay_diff.py 已随 Task 8（2026-12-29）退役删除。
 
 
 def test_authenticity_oracle_is_fail_closed(monkeypatch):

@@ -687,6 +687,45 @@ def expand_commands(plan: dict) -> dict[int, int]:
     return {f: cmd & 0x03 for f, (_p1, _p2, cmd) in table.items() if cmd & 0x03}
 
 
+
+
+def schedule_text(name: str, frames: int, joy: dict, caps: list,
+                  snapshot: str | None = None, fixtures=None,
+                  joy2: dict | None = None,
+                  commands: dict | None = None,
+                  lags=None) -> str:
+    """调度表文本（**唯一**序列化面）——.sched 落盘与调度 hash 同源同 bytes。
+
+    （2026-12-29 Task 8：自退役的 tools/l4_diff_run.py 迁入；语义与字节不变。）
+    snapshot=<prefix>（Task 4）：有快照才落行（非快照用例字节不变——锚不漂移）；
+    `snapshot none`=显式无存档由 cases/ 语义消解（parse_scenario→bundle_load=None），
+    调度表不落行（上电起跑同语义）。
+    """
+    lines = [f"name {name}", f"frames {frames}"]
+    if snapshot:
+        lines.append(f"snapshot {snapshot}")
+    for fx in fixtures or []:
+        lines.append(f"fixture {int(fx['frame'])} {fx['addr']} {fx['value']}")
+    for f in sorted(joy):
+        lines.append(f"joy {f} {joy[f]:02X}")
+    for f in sorted(joy2 or {}):
+        lines.append(f"joy2 {f} {joy2[f]:02X}")
+    for f in sorted(commands or {}):
+        lines.append(f"cmd {f} {commands[f]:02X}")
+    for f in sorted(lags or []):
+        lines.append(f"lag {int(f)}")
+    for f, tag in caps:
+        lines.append(f"capture {f} {tag}")
+    return "\n".join(lines) + "\n"
+
+
+def write_schedule(name: str, frames: int, joy: dict, caps: list, path: Path,
+                   snapshot: str | None = None, fixtures=None, joy2: dict | None = None,
+                   commands: dict | None = None, lags=None):
+    """展开结果落 .sched（Rust 侧消费）——joy/joy2=scenario_run.expand_schedule_pads 产物（同源）。"""
+    path.write_text(schedule_text(name, frames, joy, caps, snapshot, fixtures, joy2, commands, lags),
+                    encoding="utf-8", newline="\n")  # 禁 CRLF 翻译：sched hash 按 LF 计
+
 # ---------------------------------------------------------------- Lua 生成
 
 def lua_str(s: str) -> str:

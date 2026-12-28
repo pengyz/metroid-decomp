@@ -4,46 +4,10 @@
   "threshold": 200,
   "files": [
     {
-      "file": "crates/game-core/src/ui/password.rs",
-      "kind": "fixture",
-      "max": 762,
-      "note": "762 条几乎全在文件内 test 模块（编码/校验向量）；生产侧只有 NAR_PASSWORD_TBL(16B) 属真数据——体积小，随 title 批一并处理。"
-    },
-    {
-      "file": "crates/game-core/src/frame/mainloop.rs",
-      "kind": "symbol",
-      "max": 391,
-      "note": "小表集合（MAIN_ROUTINE_PTR_TABLE 10 / DATA_DISPLAY_TBL 40 / 帧内 test 表）——地址与表长类元知识，非大块数据。"
-    },
-    {
-      "file": "crates/game-core/tests/common/password_init.rs",
-      "kind": "fixture",
-      "max": 19176,
-      "note": "密码初始化金向量（102 组 × 字段）。**验证期望数据，绝不进包**——v1 曾把它当待迁游戏数据。"
-    },
-    {
-      "file": "crates/game-core/tests/common/password_vectors_data.rs",
-      "kind": "fixture",
-      "max": 1014,
-      "note": "密码编码/解码向量数据（1014 元素）。验证期望数据。"
-    },
-    {
-      "file": "crates/game-core/tests/common/mod.rs",
-      "kind": "fixture",
-      "max": 1014,
-      "note": "测试公用模块（聚合 VECTORS）——与 password_vectors_data.rs 同源，验证期望数据。"
-    },
-    {
       "file": "crates/game-data/src/enemy/enemy_data.rs",
       "kind": "fixture",
       "max": 88,
       "note": "A1_015..A1_018 黄金 RAM 写迹（每项 8 场景的 (addr,val) 元组）——测试基准，不是游戏数据；真数据仅 ENEMY_ACTIVE_ANIM_INDEX(32B)。"
-    },
-    {
-      "file": "crates/game-core/src/samus/physics.rs",
-      "kind": "symbol",
-      "max": 223,
-      "note": "**代码里的地址/常量元知识**，不是 ROM 数据块：`0x0300-$0315` Samus 结构体字段址、`sa_*`/`gr_*` 位值、岩浆伤害节拍（$07/$32/$FF）、球反弹算式内联量；另含测试向量（`tests_lava_damage`/`tests_ball_bounce`/`tests_lava_gate` 的期望 RAM 值）。223 = 本方（2026-11-16 movie-p1）实测体量，上调即红。"
     }
   ]
 }

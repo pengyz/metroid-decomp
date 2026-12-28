@@ -25,17 +25,6 @@
       }
     },
     {
-      "id": "game-core",
-      "layer": "game",
-      "proof": "docs/design/core-module-boundaries.md",
-      "date": "2026-12-04",
-      "admission": {
-        "min_n": 3,
-        "scenario_pool": "tools/scenarios",
-        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
-      }
-    },
-    {
       "id": "game-shell-pc",
       "layer": "pc-shell",
       "proof": "docs/design/shell-layering-reintegration.md",
@@ -44,17 +33,6 @@
         "min_n": 3,
         "scenario_pool": "tools/scenarios",
         "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
-      }
-    },
-    {
-      "id": "game-oracle",
-      "layer": "tool",
-      "proof": "crates/game-oracle/src/lib.rs",
-      "date": "2026-12-04",
-      "admission": {
-        "min_n": 3,
-        "scenario_pool": "tools/scenarios",
-        "zero_diff_evidence": "data/status/l4_ratchet_baseline.json"
       }
     },
     {
@@ -84,17 +62,6 @@
       "layer": "leaf",
       "proof": "crates/game-present-nes/src/lib.rs",
       "date": "2026-12-14",
-      "admission": {
-        "min_n": 3,
-        "scenario_pool": "tools/scenarios",
-        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
-      }
-    },
-    {
-      "id": "game-leaf",
-      "layer": "leaf",
-      "proof": "docs/design/interface-ization-plan.md",
-      "date": "2026-12-04",
       "admission": {
         "min_n": 3,
         "scenario_pool": "tools/scenarios",

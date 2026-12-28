@@ -1,7 +1,7 @@
 # Shell 分层与集成方案
 
 > 状态：方案 v4（2026-12-22，用户 m52972/m53212/m53637 裁定；按 `v-shell-layering` 多轮独立对抗复核 blocked 修订）。
-> 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。【2026-12-29：Task 7/7b/8 计划已按 D8 与 verifier-retirement 复核修订；Task 7b 默认入口切换已执行（default-members=game-pc、run.py 默认 kernel=modern，v-shell-exit 复核中）；Task 8 旧核心退役待执行】
+> 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。【2026-12-29：Task 7/7b/8 计划已按 D8 与 verifier-retirement 复核修订；Task 7b 默认入口切换已执行（default-members=game-pc、run.py 默认 kernel=modern，v-shell-exit PASS）；Task 8 旧核心退役已执行：`game-core`/`game-leaf`/`game-oracle` 已删除、门禁/基线退役（`28e2cdf1` + 删除提交）、`rust_test_count` floor 917、`gates check` PASS=22 FAIL=0 SKIP=1、`gates l4` FCEUX PASS 172、`gates selftest` 87/87；阶段 4 退役完成待独立 verifier 复核与 push】
 
 > 【2026-12-26 更正：用户 m11771 裁定 A】引擎按 D4 保真；Task7 的验收通关改走无 bug 路线，不得使用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch（卡门/穿墙/离屏冻结/空中弹跳/2P A+UP 重置等）；100% Lord Tom TAS 仅作内部对拍/机制验证输入，不作验收输入基准。
 > 【2026-12-28 更正：用户 m31185】Task7 验收出口改为功能用例覆盖主要玩法 + 人看录像；100% TAS 保持内部对拍仪器；相位放宽以 `frame_compare.phase_tolerance` 显式声明。
@@ -193,7 +193,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   （用户已同意提交 Task8 音频，但录屏需另录/展示） + 35 T2 全部 pass/既有偏差登记 + 全量
   `cargo test --workspace --locked`、`run.py check`、`pytest`、`gates check` 通过；新 crate 依赖/边界
   门禁通过；不满足则停。
-  > 【2026-12-29 更正】按 D8（用户 m31185）验收出口改为「功能用例覆盖主要玩法 + 人看录像」，不再要求无 bug 路线通关到结局；100% TAS 仅内部对拍。用户本轮裁定：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像用户只看过部分，验收记录保留待确认，不登记「人看录像通过」。
+  > 【2026-12-29 更正】按 D8（用户 m31185）验收出口改为「功能用例覆盖主要玩法 + 人看录像」，不再要求无 bug 路线通关到结局；100% TAS 仅内部对拍。用户本轮裁定：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像用户只看过部分，验收记录保留待确认，不登记「人看录像通过」。【2026-12-29 复核：`v-shell-exit` 独立只读 PASS（无 P0/P1），阶段 2 出口按 D8 记录通过；Task 8 已执行删除】
 
 ### 2.8 阶段 4 退役前置、闭包与门禁替换
 

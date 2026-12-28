@@ -8,7 +8,7 @@
    ——expand_schedule 产物 == 生成 Lua（PLAN.schedule）消费的调度 == Rust .sched 的 joy 行；
 3. 语义决议：`snapshot <path>` ≡ `bundle_load <path>`（bundle_load=别名保留）、
    `endFrame <f>` ≡ `capture <f> end`（同帧已有 capture 则去重）；
-4. 无回归锚：改造前后同输入同帧 joy1 hash 不变（冻结值=改造前 tools/l4_diff_run.py::build_schedule
+4. 无回归锚：改造前后同输入同帧 joy1 hash 不变（冻结值=改造前 tools/scenario_run.py::expand_schedule
    实测输出，2026-10-26 取样）；
 5. 单源守卫：build_schedule/addRange 已删，生成 Lua 持有 raw presses/holds 不再可展开。
 """
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import scenario_run as sr  # noqa: E402
-import l4_diff_run as l4  # noqa: E402
+import scenario_run as l4  # noqa: E402
 
 CASES = ROOT / "cases"
 HARNESS = ROOT / "tools" / "scenario_capture.lua"
@@ -188,10 +188,9 @@ class TestAntiDrift:
 
     def test_no_second_expansion_source(self):
         """第二输入展开源零命中（build_schedule 已删；l4 侧改调 expand_schedule）。"""
-        l4_src = (ROOT / "tools" / "l4_diff_run.py").read_text(encoding="utf-8")
-        assert "build_schedule" not in l4_src
-        assert "expand_schedule" in l4_src
         sr_src = (ROOT / "tools" / "scenario_run.py").read_text(encoding="utf-8")
+        assert "def build_schedule" not in sr_src
+        assert "def expand_schedule" in sr_src
         assert sr_src.count("def expand_schedule") == 1
 
 

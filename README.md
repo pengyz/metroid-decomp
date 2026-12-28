@@ -10,11 +10,11 @@
 
 ## 当前入口与架构（2026-12-29 更新）
 
-- **现代产品入口（默认）**：`cargo build --release` → `./target/release/game-pc`（`default-members=["crates/game-pc"]`，Task 7b 已切换；窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等 legacy 参数）。`tools/contract/run.py` 默认 `--kernel modern`（显式 `--kernel legacy` 回退保留至 Task 8）。
-- **现代契约测试台**：`cargo build --release -p game-contract` → `target/release/game-contract`；`tools/contract/run.py --kernel modern` 使用它。实现适配器 header 的 `emitter.tool` 仍保留兼容标识 `game-shell-pc`，不表示二进制名。
-- **legacy 兼容入口**（旧内核回退，Task 8 退役）：`cargo build --release -p game-oracle --bin game-shell-pc` → `./target/release/game-shell-pc`。
-- **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
-- **当前读数（2026-12-29）**：`cargo test --workspace --locked` 全通过（门禁计数 `rust_test_count`=2365 声明数）；`gates/cli.py check` **PASS=27 / FAIL=0 / SKIP=3 / TOLERATED=1**（strict_hits=0）；契约 `run.py check` **43 字段 / 15 事件 / 84 场景 / 0 容差**，strict 汇总 **29 match / 54 diverge / 1 not_covered**（无 `phase_tolerance`；残留 known-gap 7/8/11/12/13/20 已登记、退役后继续修；13 条录像仅部分观看待确认）。阶段 2 切片 S1–S6 已完成，Task 7b 默认入口切换完成，阶段 2 出口 `v-shell-exit` 复核见交接；Task 8 旧核心退役待执行；阶段 3/4 未开始。下方 2026-11-23 状态表为历史快照，保留不改。
+- **现代产品入口（默认）**：`cargo build --release` → `./target/release/game-pc`（`default-members=["crates/game-pc"]`；窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等旧参数）。`tools/contract/run.py` 仅支持 `--kernel modern`。
+- **现代契约测试台**：`cargo build --release -p game-contract` → `target/release/game-contract`；`tools/contract/run.py` 使用它。实现适配器 header 的 `emitter.tool` 仍保留兼容标识 `game-shell-pc`，不表示二进制名。
+- **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-sim`（现代内核）/`game-domain`（领域）/`game-present`+`game-present-nes`+`game-audio-apu`（呈现/音频后端）为核心模块；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
+- **旧核心退役（2026-12-29 Task 8 完成）**：`game-core`、`game-leaf`、`game-oracle` 整包及 legacy 路径/字节面门禁已删除；`trace-diff`/`visual-diff`/`proof-checks`/`arch-coupling`/`routine-inventory`/`no-raw-addr`/`raw-surface`/`nes-map`/`semantic-purity` 门禁退役；L4 走 FCEUX-wine/gen4 路径（`gate_l4_fceux`）。历史台账冻结见 `docs/design/legacy-retirement-ledger.md`。
+- **当前读数（2026-12-29）**：`cargo test --workspace --locked` 全通过（门禁计数 `rust_test_count`=917 声明数）；`gates/cli.py check` **PASS=21 / FAIL=0 / SKIP=1 / TOLERATED=0**（strict_hits=0；selftest 87/87）；契约 `run.py check` **43 字段 / 15 事件 / 84 场景 / 0 容差**，strict 汇总 **29 match / 54 diverge / 1 not_covered**（无 `phase_tolerance`；残留 known-gap 7/8/11/12/13/20 已登记、退役后继续修；13 条录像仅部分观看待确认）。下方 2026-11-23 状态表为历史快照，保留不改。
 
 ## 当前状态（截至 2026-11-23）
 
@@ -46,12 +46,15 @@
 | 路径 | 内容 | 入库 |
 |---|---|---|
 | `AGENTS.md` `prompts/` | AI 纪律总纲 + 四角色契约（decomp-analyst / spec-writer / porter / verifier） | ✅ |
-| `crates/game-core/` | 纯逻辑、确定性、无 I/O：`samus/` `enemy/` `world/` `title/` `render/` `sound/` `memmap/` | ✅ |
+| `crates/game-sim/` `crates/game-domain/` | 现代内核（纯逻辑、确定性、无 I/O）与领域模型 | ✅ |
+| `crates/game-app/` `crates/game-contract/` `crates/game-pc/` | 应用装配 / 契约测试台 / 产品入口 | ✅ |
+| `crates/game-present/` `crates/game-present-nes/` `crates/game-audio-apu/` | 中立呈现 / NES 呈现后端 / APU 音频后端 | ✅ |
+| `crates/game-platform/` `crates/game-shell/game-shell-pc/` | 平台 trait+泛型运行环 / PC 平台壳 | ✅ |
 | `crates/game-data/` | 资产消费端（包格式、`assets` 唯一访问面）；`extract` feature 只服务提取侧 | ✅ |
 | `crates/pack-tool/` | `extract` / `verify` / `list`（BYO-ROM 提取器与逐段校验） | ✅ |
 | `docs/` | 方法论、管线、findings 考证、rounds 对抗复核、knowledge 知识库、spec 规格 | ✅ |
-| `gates/` | 27 门禁 + ratchet 基线 + git hooks（`python3 gates/cli.py status`） | ✅ |
-| `tools/` | 可再生工具链（seed 归一化、场景驱动、L4 对拍、覆盖/分母工具） | ✅ |
+| `gates/` | 门禁 + ratchet 基线 + git hooks（`python3 gates/cli.py status`；Task 8 后 22 项） | ✅ |
+| `tools/` | 可再生工具链（seed 归一化、契约场景驱动、FCEUX L4 对拍、覆盖工具） | ✅ |
 | `reference/seed/` | **冻结投影**：规范化 6502 反汇编（sha 锚定） | ✅ |
 | `refs/` | 社区参考源码（**submodule 钉死**，只作线索，D5 命名不背书） | ✅ gitlink |
 | `rom/` `shots/` `analysis/` `movies/` | ROM、截图产物、trace 工作区、TAS 录像 | ❌ |
@@ -61,15 +64,14 @@
 ```bash
 python3 gates/cli.py status      # 只读预检（SKIP/TOLERATED 显式打印）
 python3 gates/cli.py check       # 快层总闸（实测约 8–9s）
-python3 tools/l4_diff_run.py run-all            # 权威矩阵（遍历 cases/ 全用例；emu 腿按锚缓存复用）
-#   ⚠️ 跑 run-all 时勿并行 cargo/门禁等重任务：emu 腿对 CPU 负载敏感，会采集失步（见 master-plan 同步记录）
-python3 tools/l4_diff_run.py run movies/cases/x.txt --timeout 1800   # 单案长跑
-python3 tools/raw_execution_report.py --check   # 字节面动态触达报告
+python3 gates/cli.py l4                         # L4 FCEUX-wine/gen4 逐采集点对拍（慢层，不进 hook）
+python3 tools/contract/run.py check             # 契约场景清单/字段/事件校验
+python3 tools/contract/run.py run <id>          # 场景采集/比对（--kernel 仅 modern）
 cargo test --workspace                          # 全量测试
 ```
 
 ## 三条不可违的验收纪律
 
 1. **判定权只在门禁**：asm 是唯一真相源（`refs/m1disasm`，逐行读完再实现），commit 带 `bank:addr` 锚。
-2. **像素零容差**：L4 不用阈值、不用白名单兜底；`ram.hex` 是显微镜，不参与 pass/fail。
+2. **像素零容差**：L4（FCEUX-wine/gen4 路径）不用阈值、不用白名单兜底；`ram.hex` 是显微镜，不参与 pass/fail。
 3. **缺证据 fail-loud**：不静默回退、不猜、不"顺手修 bug"（原版 quirk 一律登记 `docs/bug-ledger.md`）。

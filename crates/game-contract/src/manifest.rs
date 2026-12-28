@@ -1,4 +1,4 @@
-//! 契约清单 schema 与规范序列化（唯一实现；game-contract 与 game-oracle 复用）。
+//! 契约清单 schema 与规范序列化（唯一实现；game-contract 使用；旧 game-oracle 已随 Task 8 退役）。
 
 use std::path::Path;
 

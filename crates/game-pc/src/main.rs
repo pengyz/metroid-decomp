@@ -4,8 +4,8 @@
 //!       `game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!
-//! 本入口不接受 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
-//! --lag-oracle/--room-draw-mode/--shot-* 等）；legacy 对拍用 game-oracle 的旧宿主，
+//! 本入口不接受旧 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
+//! --lag-oracle/--room-draw-mode/--shot-* 等；旧 game-oracle 宿主已随 Task 8 退役）；
 //! 契约采集用 game-contract。
 
 use std::fs::File;
@@ -142,7 +142,7 @@ fn parse_args() -> CliArgs {
                 }
             }
             other => fail(format!(
-                "game-pc 未知/不支持的参数: {other}（legacy 参数请用 game-oracle --bin game-shell-pc；契约采集请用 game-contract）"
+                "game-pc 未知/不支持的参数: {other}（契约采集请用 game-contract）"
             )),
         }
     }

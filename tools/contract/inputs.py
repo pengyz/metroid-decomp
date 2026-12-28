@@ -3,7 +3,7 @@
 职责：把 `data/contract/scenarios.json` 的场景输入转成 `.sched` 与 legacy `--poke` 参数
 （现代 `game-contract` 读取 `.sched` 并用 manifest provisions，不使用 `--poke`）。
 所有 DSL 解析/展开/序列化都复用既有唯一实现：
-`tools/scenario_run.py`、`tools/l4_diff_run.py`、`tools/movie_ref/movie_sched.py`。
+`tools/scenario_run.py`、`tools/movie_ref/movie_sched.py`。
 """
 from __future__ import annotations
 
@@ -93,7 +93,6 @@ def write_case_sched(
 ) -> tuple[Path, list[str], int]:
     """scenario_case → (sched 路径, --poke 参数列表, PLAN 帧数)。"""
     del data_dir
-    import l4_diff_run
     import scenario_run
 
     path = _input_file(scenario, repo_root)
@@ -101,7 +100,7 @@ def write_case_sched(
     frames = int(plan["frames"])
     joy, joy2 = scenario_run.expand_pads(plan)
     commands = scenario_run.expand_commands(plan)
-    text = l4_diff_run.schedule_text(
+    text = scenario_run.schedule_text(
         scenario["id"], frames, joy, [], snapshot=None, fixtures=None, joy2=joy2,
         commands=commands,
     )
@@ -174,9 +173,8 @@ def write_movie_sched(
     joy2 = {f: b for f, b in joy2.items() if 1 <= f <= end}
     commands = {f: b for f, b in commands.items() if 1 <= f <= end}
     lags = movie_lag_frames(inputlog, repo_root, end)
-    import l4_diff_run
 
-    text = l4_diff_run.schedule_text(
+    text = scenario_run.schedule_text(
         scenario["id"], end, joy, [], snapshot=None, fixtures=None, joy2=joy2,
         commands=commands, lags=lags,
     )
@@ -186,12 +184,11 @@ def write_movie_sched(
 
 
 def check_kernel_provisions(scenario: dict, kernel: str) -> None:
-    """legacy 内核不支持 provisions；modern 由 --contract-scenarios 透传场景。"""
-    provisions = scenario.get("provisions")
-    if kernel != "modern" and isinstance(provisions, list) and provisions:
+    """核验内核参数（2026-12-29 Task 8：legacy 内核已退役，仅支持 modern）。"""
+    if kernel != "modern":
         raise ValueError(
-            f"场景 {scenario.get('id')} 含 provisions，--kernel legacy 不支持，"
-            "需使用 --kernel modern"
+            f"--kernel {kernel} 已随 Task 8（2026-12-29）退役；场景 {scenario.get('id')} "
+            "请使用 --kernel modern"
         )
 
 

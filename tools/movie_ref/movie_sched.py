@@ -7,9 +7,9 @@
 
     tools/movie_import.read_inputlog   （inputlog 读回，经 scenario_run.expand_pads）
     tools/scenario_run.expand_pads     （逐帧输入展开唯一实现）
-    tools/l4_diff_run.schedule_text    （调度表序列化唯一实现）
+    tools/scenario_run.schedule_text    （调度表序列化唯一实现）
 
-即与 `l4_diff_run.py` 落 `.sched` 的字节构造同源，只是输入来自录像而非 cases/ DSL。
+即与 `scenario_run.py` 落 `.sched` 的字节构造同源，只是输入来自录像而非 cases/ DSL。
 
 帧号约定（与 findings §6.1 对齐协议一致）：
 - inputlog 第 n 行（1-based，跳过 `#` 头）= 录像第 n-1 帧（bk2 0-based）的输入；
@@ -37,7 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import l4_diff_run  # noqa: E402
+import scenario_run  # noqa: E402
 import scenario_run  # noqa: E402
 
 
@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         lines += [f"capture {f} {tag}" for f, tag in caps]
         text = "\n".join(lines) + "\n"
     else:
-        text = l4_diff_run.schedule_text(
+        text = scenario_run.schedule_text(
             name, args.frames, joy, caps, joy2=joy2, commands=commands
         )
     out = Path(args.out)

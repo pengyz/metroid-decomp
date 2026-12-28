@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/game-core", "crates/game-data", "crates/game-oracle",
-           "crates/game-platform", "crates/game-tools", "crates/game-leaf", "crates/game-domain", "crates/game-present", "crates/game-sim", "crates/game-present-nes", "crates/game-audio-apu",
+members = ["crates/game-data",
+           "crates/game-platform", "crates/game-tools", "crates/game-domain", "crates/game-present", "crates/game-sim", "crates/game-present-nes", "crates/game-audio-apu",
     "crates/game-app", "crates/game-contract",
     "crates/game-pc", "crates/game-shell/game-shell-pc", "crates/pack-tool"]
-# cargo run 直启 PC 游戏壳（用户入口——验证轨用 cargo run -p game-oracle --bin …）
+# cargo run 直启 PC 游戏壳（用户入口）
 default-members = ["crates/game-pc"]
 
 # 测试二进制开优化：gates rust-tests（每次 commit 跑 workspace 全测）实测热缓存

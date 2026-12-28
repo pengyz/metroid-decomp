@@ -59,7 +59,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `docs/knowledge/` | 跨会话共享知识库 | 写入规则见其 README；引用前必须验证仍存在 |
 | `data/naming/` | 命名台账（rename 证据账本，两层：机械 remap + 语义 ledger） | 每条 rename 必须有 evidence 字段（可复现指针） |
 | `data/golden/`、`data/status/baselines/` | golden 与门禁基线（ratchet） | 基线只升不降，更新必须写 commit 说明 |
-| `crates/` | game-data（资产解析）/ game-core（纯逻辑）/ game-platform（trait+泛型壳运行环）/ game-oracle（差分宿主）/ game-shell/（平台壳目录——每平台独立 crate：game-shell-pc/…） | game-core 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定） |
+| `crates/` | game-data（资产解析）/ game-domain（领域）/ game-sim（现代内核，纯逻辑）/ game-present+game-present-nes+game-audio-apu（呈现/音频后端）/ game-app+game-contract+game-pc（装配/测试台/产品入口）/ game-platform（trait+泛型壳运行环）/ game-shell/（平台壳目录：game-shell-pc/…） | game-sim/domain 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定）；旧 game-core/game-leaf/game-oracle 已于 2026-12-29 Task 8 退役删除 |
 | `gates/` | 门禁工具与 git hooks | 不得绕过/弱化/删除门禁；改门禁必须单独 commit 并写明基线影响 |
 | `prompts/` | 角色提示词 | 新任务必须先选角色 prompt（见 §7） |
 | `tools/` | 可再生工具链（WLA-DX、seed 归一化、diff 裁定器、FCEUX harness；Mesen harness 为历史/显式交叉校验——2026-12-16 更正） | 工具自身不持有判定权；判定逻辑只在 `gates/` |
@@ -115,7 +115,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | 改 `data/naming/` `data/status/` `reference/` `rom/` | 证据门禁（commit-msg 自动） | commit message 含 `Evidence`/`证据` | 缺证据字段 ⇒ 拒绝 commit |
 | **任何步骤完成后** | **独立对抗复核**（用户裁定，继承自 gunnac_remake） | 审核 agent（verifier 角色，**不得为实施方**）以**证伪立场**独立重导证据 | **复核 verdict=pass 才算步骤完成** |
 | 改参考投影/轨道后 | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
-| 改 game-data/game-core 后 | 差分（L1–L3） | `python3 gates/cli.py trace` | 任何回退 ⇒ 停止，先定位层（§4） |
+| 改 game-data/game-sim/game-app 后 | 测试 + 契约差分（D8 功能用例） | `cargo test --workspace --locked` + `python3 tools/contract/run.py check`（`run.py run <id>`） | 任何回退 ⇒ 停止，先定位层（§4）；旧 trace-diff/visual-diff 门禁已随 Task 8 退役 |
 | 改渲染后 | 视觉（L4） | `python3 gates/cli.py visual` | 白名单外像素必须一致 |
 | 里程碑/对拍收尾 | L4 对拍矩阵 | `python3 gates/cli.py l4` | 逐采集点 ratchet 回退 ⇒ 停止 |
 | 里程碑收尾 | 全量 | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |

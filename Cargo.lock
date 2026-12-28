@@ -201,44 +201,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "game-core"
-version = "0.1.0"
-dependencies = [
- "game-data",
- "game-leaf",
- "game-present-nes",
-]
-
-[[package]]
 name = "game-data"
 version = "0.1.0"
 
 [[package]]
 name = "game-domain"
 version = "0.1.0"
-
-[[package]]
-name = "game-leaf"
-version = "0.1.0"
-
-[[package]]
-name = "game-oracle"
-version = "0.1.0"
-dependencies = [
- "game-audio-apu",
- "game-contract",
- "game-core",
- "game-data",
- "game-domain",
- "game-leaf",
- "game-platform",
- "game-present",
- "game-present-nes",
- "game-shell-pc",
- "game-sim",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "game-pc"

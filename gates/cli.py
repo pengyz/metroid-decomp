@@ -2371,14 +2371,14 @@ def selftest_report_only() -> int:
 # #367 迁移顺序第 2 条：dependency-direction。只报告，不参与 PASS/FAIL 计数。
 DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
-    "game-core", "game-data", "game-oracle", "game-platform",
-    "game-shell-pc", "game-tools", "pack-tool", "game-leaf", "game-present-nes",
+    "game-data", "game-platform",
+    "game-shell-pc", "game-tools", "pack-tool", "game-present-nes",
     "game-domain", "game-sim", "game-present", "game-audio-apu",
     "game-app", "game-contract", "game-pc",
 }
 # 唯一组合根（docs/design/shell-layering-reintegration.md §2/§2.4）：只有它们可依赖
 # 保真后端 game-present-nes / game-audio-apu；game-app 等非组合根禁止（含 dev/build/target）。
-DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc", "game-oracle"}
+DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc"}
 DEP_BACKEND_PACKAGES = {"game-present-nes", "game-audio-apu"}
 # 过渡期仅保留既有边（Task4 已清 shell→present-nes；Task8 清 core→present-nes）。
 # 不按 crate 整体豁免，避免掩盖新增违规。
@@ -2393,7 +2393,6 @@ DEP_LEGACY_BACKEND_EXIT = {
 # - shell 不得直接依赖 oracle（Task4 后仅允许 platform，见分层方案）；
 # - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
 DEP_FORBIDDEN = {
-    "game-core": {"game-platform", "game-shell-pc", "game-oracle"},
     "game-data": {"game-core", "game-platform", "game-shell-pc", "game-oracle"},
     "game-platform": {"game-core", "game-shell-pc", "game-oracle"},
     # Task4 后 shell 是平台库：只依赖 game-platform + minifb，其他本仓 crate 全部禁止。
@@ -2403,7 +2402,6 @@ DEP_FORBIDDEN = {
     # 保真呈现后端按宪章 §3.2 依赖 game-present + game-data（不再禁止 game-data）。
     "game-present-nes": {"game-core", "game-platform", "game-shell-pc", "game-oracle", "game-leaf"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
-    "game-leaf": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool"},
     # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2/§11）：
     # 它只被规则与投影引用，自己不得依赖任何本仓 crate——否则领域层就会随实现漂移。
     "game-domain": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-present-nes", "game-sim", "game-present"},
@@ -2420,8 +2418,6 @@ DEP_FORBIDDEN = {
     "game-contract": {"game-core", "game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
     # 产品组合根：允许后端，但不得依赖 legacy 核心/旧宿主/测试台/模拟/领域/工具。
     "game-pc": {"game-core", "game-leaf", "game-oracle", "game-contract", "game-sim", "game-domain", "game-tools", "pack-tool"},
-    # legacy 宿主组合根：不得依赖应用装配层。
-    "game-oracle": {"game-app", "game-tools", "pack-tool"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -2648,14 +2644,10 @@ def selftest_dependency_direction() -> int:
             (d / "Cargo.toml").write_text(body, encoding="utf-8")
         def remove(name: str) -> None:
             (crates / name / "Cargo.toml").unlink(missing_ok=True)
-        CORE_CLEAN = '[package]\nname = "game-core"\n[dependencies]\ngame-data = { path = "../game-data" }\n'
         write("game-data", '[package]\nname = "game-data"\n[dependencies]\n')
-        write("game-core", CORE_CLEAN)
         write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
         write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
                                'game-platform = { path = "../game-platform" }\n')
-        write("game-oracle", '[package]\nname = "game-oracle"\n[dependencies]\n'
-                             'game-core = { path = "../game-core" }\n')
         write("game-domain", '[package]\nname = "game-domain"\n[dependencies]\n')
         write("game-sim", '[package]\nname = "game-sim"\n[dependencies]\n')
         write("game-present", '[package]\nname = "game-present"\n[dependencies]\n'
@@ -2669,32 +2661,15 @@ def selftest_dependency_direction() -> int:
         ok = ok and good["state"] == "PASS" and good["counts"]["violations"] == 0
         print(f"[{'PASS' if good['state']=='PASS' else 'FAIL'}] dependency-direction 正向 fixture：state={good['state']} violations={good['counts']['violations']}")
 
-        # 1) 明确禁止方向。
-        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
-                           'game-data = { path = "../game-data" }\n'
-                           'game-platform = { path = "../game-platform" }\n')
+        # 1) 明确禁止方向（game-platform → game-shell-pc）。
+        write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n'
+                               'game-shell-pc = { path = "../game-shell-pc" }\n')
         red = evaluate_dependency_direction(root)
         v, _ = _dep_verdict(red)
         ok = ok and red["counts"]["violations"] == 1 and v == FAIL and any(
-            "game-core" in pr and "game-platform" in pr and "禁止方向" in pr for pr in red["problems"])
-        print(f"[{'PASS' if red['counts']['violations']==1 else 'FAIL'}] 禁止方向 fixture（game-core→game-platform）：violations={red['counts']['violations']}")
-        write("game-core", CORE_CLEAN)
-
-        # 1b) 既有过渡边白名单仍放行；legacy 新后端边必须拒绝（不放宽整 crate）。
-        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
-                           'game-data = { path = "../game-data" }\n'
-                           'game-present-nes = { path = "../game-present-nes" }\n')
-        allowed = evaluate_dependency_direction(root)
-        ok = ok and allowed["state"] == "PASS" and allowed["counts"]["violations"] == 0
-        print(f"[{'PASS' if allowed['state']=='PASS' else 'FAIL'}] legacy 既有白名单边（game-core→game-present-nes）：state={allowed['state']}")
-        write("game-core", CORE_CLEAN)
-        write("game-leaf", '[package]\nname = "game-leaf"\n[dependencies]\n'
-                           'game-audio-apu = { path = "../game-audio-apu" }\n')
-        leaf_red = evaluate_dependency_direction(root)
-        ok = ok and leaf_red["counts"]["violations"] == 1 and any(
-            "game-leaf" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in leaf_red["problems"])
-        print(f"[{'PASS' if leaf_red['counts']['violations']==1 else 'FAIL'}] legacy 新增后端边 fixture（game-leaf→game-audio-apu）：violations={leaf_red['counts']['violations']}")
-        remove("game-leaf")
+            "game-platform" in pr and "game-shell-pc" in pr and "禁止方向" in pr for pr in red["problems"])
+        print(f"[{'PASS' if red['counts']['violations']==1 else 'FAIL'}] 禁止方向 fixture（game-platform→game-shell-pc）：violations={red['counts']['violations']}")
+        write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
 
         # 2) 组合根允许集正反例。
         write("game-contract", '[package]\nname = "game-contract"\n[dependencies]\n'

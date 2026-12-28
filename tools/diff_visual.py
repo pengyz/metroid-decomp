@@ -9,8 +9,7 @@
 确认并记录）；条目={file: glob, rect:[x,y,w,h], reason, approved_by}；白名单外
 1 像素差异即 FAIL。
 
-game-core 渲染输出面（S6）：渲染腿未启用时显式 note（同 L3 game-core 腿口径），
-启用后同机制接第二腿。
+旧 game-core 渲染输出面（S6）已随 Task 8（2026-12-29）退役；渲染腿未启用时显式 note。
 
 字节级复现命令（判据）：
   python3 tools/diff_visual.py                # 金面×复采对拍（门禁调用面）
@@ -214,10 +213,10 @@ def main() -> int:
         print("缺口路线图（账清⇒strict 自然转绿）:")
         for g in gaps:
             print(f"  [{g['id']}] {g.get('file','*')} ——{g.get('reason','')}｜退出={g.get('exit','')}")
-    # 第二腿（game-core 渲染腿——S6-10 同机制自启用，L3 口径）
+    # 旧第二腿（game-core 渲染腿）已随 Task 8 退役；目录不存在时显式 note
     render_shots = ROOT / "analysis" / "render-shots"
     if not render_shots.is_dir():
-        print("（game-core 渲染腿未启用（S6）——启用后接第二腿同机制）")
+        print("（旧 game-core 渲染腿已随 Task 8 退役）")
         return 1 if failed else 0
     rfailed = 0
     rtol = 0

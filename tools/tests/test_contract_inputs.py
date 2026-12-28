@@ -125,18 +125,18 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
         assert sid in res.stdout
 
 
-def test_check_kernel_provisions_rejects_legacy_only():
+def test_check_kernel_provisions_rejects_legacy_kernel():
     sc = _scenario("boot-title-start")
     with_prov = {**sc, "provisions": [{"frame": 10, "name": "gear", "value": 1}]}
     try:
         inputs.check_kernel_provisions(with_prov, "legacy")
     except ValueError as exc:
         msg = str(exc)
-        assert "boot-title-start" in msg and "provisions" in msg and "modern" in msg
+        assert "legacy" in msg and "modern" in msg and "退役" in msg
     else:
-        raise AssertionError("legacy 应拒绝含 provisions 的场景")
+        raise AssertionError("legacy 内核已退役，应被拒绝")
     inputs.check_kernel_provisions(with_prov, "modern")
-    inputs.check_kernel_provisions(sc, "legacy")
+    inputs.check_kernel_provisions(sc, "modern")
 
 
 def test_normalize_scenario_keeps_provisions(tmp_path):

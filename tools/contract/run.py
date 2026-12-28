@@ -271,9 +271,8 @@ def capture_impl_for(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     kind = (scenario.get("input") or {}).get("kind")
-    pokes: list[str] = []
     if kind == "scenario_case":
-        sched, pokes, _frames = inputs.write_case_sched(
+        sched, _pokes, _frames = inputs.write_case_sched(
             scenario, repo_root=ROOT, data_dir=data_dir, out_dir=out_dir
         )
     elif kind == "movie_slice":
@@ -283,22 +282,9 @@ def capture_impl_for(
     else:
         raise ValueError(f"未知输入类型: {kind!r}")
     out_path = out_dir / "impl.jsonl"
-    if kernel == "modern":
-        argv = [str(bin_path), "--headless", "--tas-sched", str(sched)]
-    else:
-        argv = [
-            str(bin_path),
-            "--headless",
-            "--tas-sched",
-            str(sched),
-            "--kernel",
-            kernel,
-        ]
+    argv = [str(bin_path), "--headless", "--tas-sched", str(sched)]
     if contract_shots:
         argv += ["--contract-shots", contract_shots]
-    if kernel != "modern":
-        for poke in pokes:
-            argv += ["--poke", poke]
     argv += [
         "--contract-observe",
         scenario["id"],
@@ -362,7 +348,7 @@ def run_scenario(
     bin_path = (
         Path(bin_path)
         if bin_path is not None
-        else ROOT / "target" / "release" / ("game-contract" if kernel == "modern" else "game-shell-pc")
+        else ROOT / "target" / "release" / "game-contract"
     )
     runs_entries: dict[str, list[dict]] = {"oracle": [], "impl": []}
     commands: list[dict] = []
@@ -508,10 +494,7 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             out_dir=out_dir,
         )
         kernel = getattr(args, "kernel", "modern")
-        bin_path = _resolve_path(
-            args.bin,
-            ROOT / "target" / "release" / ("game-contract" if kernel == "modern" else "game-shell-pc"),
-        )
+        bin_path = _resolve_path(args.bin, ROOT / "target" / "release" / "game-contract")
         path = capture_impl_for(
             scenario,
             obs,
@@ -551,10 +534,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         targets = [scenario]
     out_root = _resolve_path(args.out_root, ROOT / "analysis" / "contract")
     kernel_default = getattr(args, "kernel", "modern")
-    bin_path = _resolve_path(
-        args.bin,
-        ROOT / "target" / "release" / ("game-contract" if kernel_default == "modern" else "game-shell-pc"),
-    )
+    bin_path = _resolve_path(args.bin, ROOT / "target" / "release" / "game-contract")
     for scenario in targets:
         try:
             inputs.check_kernel_provisions(scenario, getattr(args, "kernel", "modern"))
@@ -602,6 +582,14 @@ def cmd_selftest(_args: argparse.Namespace) -> int:
     return 0 if result.returncode == 0 else 2
 
 
+def _kernel_choice(value: str) -> str:
+    if value != "modern":
+        raise argparse.ArgumentTypeError(
+            f"--kernel {value} 已随 Task 8（2026-12-29）退役；请使用 --kernel modern"
+        )
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="run.py", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -631,7 +619,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ci.add_argument("--scenarios", default=None)
     p_ci.add_argument("--bin", default=None)
     p_ci.add_argument("--build", default="unknown")
-    p_ci.add_argument("--kernel", choices=("legacy", "modern"), default="modern")
+    p_ci.add_argument("--kernel", type=_kernel_choice, default="modern",
+                      help="内核（仅 modern；legacy 已随 Task 8 退役）")
     p_ci.add_argument("--contract-shots", default=None)
     p_ci.set_defaults(func=cmd_capture_impl)
     p_run = sub.add_parser("run")
@@ -644,7 +633,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--skip-impl", action="store_true")
     p_run.add_argument("--bin", default=None)
     p_run.add_argument("--build", default="unknown")
-    p_run.add_argument("--kernel", choices=("legacy", "modern"), default="modern")
+    p_run.add_argument("--kernel", type=_kernel_choice, default="modern",
+                       help="内核（仅 modern；legacy 已随 Task 8 退役）")
     p_run.add_argument("--contract-shots", default=None)
     p_run.add_argument("--functional-exit", action="store_true")
     p_run.set_defaults(func=cmd_run)
