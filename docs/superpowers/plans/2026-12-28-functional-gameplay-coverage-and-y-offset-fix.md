@@ -240,8 +240,8 @@
 - 功能验收出口判定（M1–M15）：每行均有功能用例；结论=strict match（M1/M3/M4/M5/M7/M12/M13/M14 等）或已登记 known-gap（M2/M6/M8/M10/M11/M15）或裁定不实现（M9 屏）；无未解释 fail；not_covered 仅 killenemy（历史探针，登记缺口）。
 - 待修真差清单（functional-coverage.md §3）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差/混合）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆 3 帧未解释部分）、known-gap 20（M9 f360 / gameover 2403→3255）。
 - 人看录像：已用 `target/release/game-contract`（modern，`--contract-shots` 扩 shot_range 到全段）录屏并 ffmpeg 转 mp4：`analysis/contract/_recordings/<scenario>.mp4`（s1-walk/s1-jump/s1-shoot、place-room-21-slice、place-room-10-abilities/missile/highjump/red-door、place-room-27-pickup-slice、place-room-21-enemy-slice、place-room-kraid-slice、place-room-tourian-route-slice、place-room-ending-slice 800–4600；脚本 /tmp/record_gameplay.py、日志 /tmp/record_gameplay.log；analysis 不入库）。
-- 校验（待执行）：`run.py check` 43 字段/15 事件/84 场景/0 容差；契约 pytest；`gates/cli.py check`。
-- 状态：待提交 + 独立 verifier；真差逐项按层定位（Task 8 剩余：Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Kraid、M9 f360/gameover 时点）待后续任务。
+- 校验（已执行）：`run.py check` 43 字段/15 事件/84 场景/0 容差；契约 pytest 60 passed；`gates/cli.py check` PASS=27 FAIL=0 SKIP=3 TOLERATED=1。
+- 状态：提交 35a7154d；verifier-task2 复核 pass-with-changes（P1-1/2/3 + P2-1/2/3），已按结论修正 functional-coverage 归因表、known-gap 19 现象读数（以当前 report 为准、legacy 读数标历史）、known-gap 8 并入 §3 待修、t1-any-6725m 去掉无观测依据的 known-gap 7 归因、§1 注 report 为 Task 1 前 strict-only 产物；P2-4 人看录像仍待用户观看确认。真差逐项按层定位（known-gap 7 域、8、11、12、13、20）待后续任务。
 
 ## 执行记录（2026-12-28）
 

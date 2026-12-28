@@ -679,9 +679,9 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 - 现象（证据：`docs/findings/presentation-contract-baseline.md` §2.2、`docs/findings/presentation-contract-phase.md` §3/§5、各场景 `analysis/contract/<id>/report.json`）：
   - `room_entered` 两侧事件序列长度/帧号/room 值不同：oracle 侧先出现启动瞬态 room 9（f358）与 room 255（f360），modern 侧首事件 f351（room 255）；此后房间序列普遍相差 1 帧与 room 值差 1。
   - `input-conflict` 实测 pre_roll=16（P=0 标题未就绪吞键、P=20 位移早 4 帧），残余启动瞬态/room 值差仍在。
-  - `password-justin`：`game_mode_changed` oracle f1196 / modern f1192（4 帧差，非预热相位可解释）。
+  - `password-justin`：当前 report 首分歧为 `room_entered` @ f1196（actual f1196 room 255 vs expected f1203/1204/1205 序列），`game_mode_changed` 事件序列 match；阶段 0 基线曾记 `game_mode_changed` oracle f1196 / modern f1192（`presentation-contract-baseline.md:40`，历史读数，非当前 modern report）。
   - `door-transition`：f600 `flow.mode` oracle=title / modern=game。
-  - `t1-any-6725m`：整片 any% 28690 帧，首分歧 f18 `room_entered` 事件序列（同启动瞬态族），并含 `player_died`/`game_mode` 序列差与 `ending_reached` 双侧缺失。
+  - `t1-any-6725m`：整片 any% 28690 帧，当前 report 首分歧为 `game_mode_changed` @ f18（同启动瞬态/事件序列族）；并含 `player_died`/`game_mode` 序列差与 `ending_reached` 双侧缺失（report 未带 `enemy.slots` 观测，不归 known-gap 7）。
   - 另有 `enemy_killed` 事件在两侧均缺失（`killenemy`/`t1-any-6725m` 的 `not_covered`，既有登记缺口）。
 - 处置：登记不修（阶段 0 旧探针的既有行为分歧；本轮功能验收不以这些旧探针判定出口）；若需与 modern 对齐，另立「阶段 0 探针事件序列对齐」任务，须先定位启动瞬态再决定是否修。
 

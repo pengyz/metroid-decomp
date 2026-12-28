@@ -9,10 +9,12 @@
 - functional 结果：本轮**无任何场景声明 `phase_tolerance`**（迁移评估：35 个含 `frame_compare` 的 diverge 场景在统一 `k∈{-1,0,1}` 下无一对齐），故 `functional_result` 与 strict 结果相同；`functional_pass` 之外仍为 0。
 - 归因完备性：54 diverge + 1 not_covered **全部有归因**（known-gap 1/5/6/7/8/9/10/12/13/14/15/16/17/18 或本轮新增 known-gap 19/20，或用户裁定不实现），无未解释 fail；`not_covered` 仅 `killenemy`（历史探针，已登记）。
 - 功能验收出口（M1–M15，见 §2）：每行均有功能用例；结论为 strict match、已登记 known-gap（原版 quirk/裁定不修）或裁定不实现；**无未解释 fail**。
-- **待修真差清单见 §3**（不可仅凭登记通过验收）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差异）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆伤害 3 帧未解释部分）、known-gap 20（M9 title f360 / gameover player_died 2403 vs 3255 根因未证）。
+- **待修真差清单见 §3**（不可仅凭登记通过验收）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差异）、known-gap 8（FrameCount +2，需改 boot 时序）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆伤害 3 帧未解释部分）、known-gap 20（M9 title f360 / gameover player_died 2403 vs 3255 根因未证）。
 - 人看录像：见 §4。
 
 ## 1 场景逐条表（84 场景）
+
+> 注：`analysis/contract/<id>/report.json` 为 Task 1 前（strict-only）产物，不含 `functional_result`；全部场景未声明 `phase_tolerance`，`functional_result` 恒等于 strict `result`（由 `tools/contract/compare.py` 默认行为保证）。
 
 | 场景 | strict | 首分歧 | 归因 | 证据 |
 |---|---|---|---|---|
@@ -27,18 +29,18 @@
 | `password-justin` | fail / diverge | 事件 room_entered f1196 | known-gap 19（阶段 0 历史探针） | `analysis/contract/password-justin/report.json` |
 | `place-room-10-abilities-slice` | pass / match | — | — | `analysis/contract/place-room-10-abilities-slice/report.json` |
 | `place-room-10-highjump-slice` | pass / match | — | — | `analysis/contract/place-room-10-highjump-slice/report.json` |
-| `place-room-10-lava-slice` | fail / diverge | world.scroll_x f957 | known-gap 1/8 | `analysis/contract/place-room-10-lava-slice/report.json` |
+| `place-room-10-lava-slice` | fail / diverge | world.scroll_x f957 | known-gap 1/6/8/12 | `analysis/contract/place-room-10-lava-slice/report.json` |
 | `place-room-10-missile-slice` | pass / match | — | — | `analysis/contract/place-room-10-missile-slice/report.json` |
 | `place-room-10-red-door-slice` | pass / match | — | — | `analysis/contract/place-room-10-red-door-slice/report.json` |
-| `place-room-10-varia-slice` | fail / diverge | world.scroll_x f957 | known-gap 1/8/12（同 lava） | `analysis/contract/place-room-10-varia-slice/report.json` |
-| `place-room-21-enemy-slice` | fail / diverge | world.scroll_x f921 | known-gap 6/7 | `analysis/contract/place-room-21-enemy-slice/report.json` |
+| `place-room-10-varia-slice` | fail / diverge | world.scroll_x f957 | known-gap 1/6/8/12（同 lava） | `analysis/contract/place-room-10-varia-slice/report.json` |
+| `place-room-21-enemy-slice` | fail / diverge | world.scroll_x f921 | known-gap 7/1（同区 pan 相位） | `analysis/contract/place-room-21-enemy-slice/report.json` |
 | `place-room-21-slice` | pass / match | — | — | `analysis/contract/place-room-21-slice/report.json` |
 | `place-room-21-vjump-slice` | pass / match | — | — | `analysis/contract/place-room-21-vjump-slice/report.json` |
 | `place-room-27-pickup-slice` | pass / match | — | — | `analysis/contract/place-room-27-pickup-slice/report.json` |
 | `place-room-43-slice` | pass / match | — | — | `analysis/contract/place-room-43-slice/report.json` |
 | `place-room-area1-slice` | pass / match | — | — | `analysis/contract/place-room-area1-slice/report.json` |
 | `place-room-elevator-slice` | pass / match | — | — | `analysis/contract/place-room-elevator-slice/report.json` |
-| `place-room-ending-slice` | fail / diverge | player.position_y f1100 | known-gap 6/17/18 | `analysis/contract/place-room-ending-slice/report.json` |
+| `place-room-ending-slice` | fail / diverge | player.position_y f1100 | known-gap 1/6/8/10/17/18 | `analysis/contract/place-room-ending-slice/report.json` |
 | `place-room-enemy-crawler` | fail / diverge | enemy.slots f921 | known-gap 1/7 | `analysis/contract/place-room-enemy-crawler/report.json` |
 | `place-room-enemy-crawler-kraid` | fail / diverge | world.scroll_x f921 | known-gap 6/7 | `analysis/contract/place-room-enemy-crawler-kraid/report.json` |
 | `place-room-enemy-crawler-norfair` | fail / diverge | world.scroll_x f921 | known-gap 6/7 | `analysis/contract/place-room-enemy-crawler-norfair/report.json` |
@@ -99,7 +101,7 @@
 | `s6-sfx-flow` | pass / match | — | — | `analysis/contract/s6-sfx-flow/report.json` |
 | `shoot-aim-down` | fail / diverge | 事件 room_entered f351 | known-gap 19（阶段 0 历史探针） | `analysis/contract/shoot-aim-down/report.json` |
 | `shootprobe` | fail / diverge | 事件 room_entered f351 | known-gap 19（阶段 0 历史探针） | `analysis/contract/shootprobe/report.json` |
-| `t1-any-6725m` | fail / diverge | 事件 game_mode_changed f18 | known-gap 19（启动瞬态/事件序列）+ known-gap 7（敌槽） | `analysis/contract/t1-any-6725m/report.json` |
+| `t1-any-6725m` | fail / diverge | 事件 game_mode_changed f18 | known-gap 19（启动瞬态/事件序列） | `analysis/contract/t1-any-6725m/report.json` |
 
 ## 2 功能验收出口判定（矩阵 M1–M15）
 
@@ -108,7 +110,7 @@
 | 玩法 | 功能用例 | 行为结论 | 归因 | 证据 |
 |---|---|---|---|---|
 | M1 技术放置/房间装载 | `place-room-21-slice`、`place-room-43-slice`、`place-room-area1-slice` | strict match | — | `analysis/contract/<id>/report.json` |
-| M2 敌人击杀/接触伤害 | `place-room-21-enemy-slice` | fail(diverge)（checkpoints 玩家字段/事件一致） | known-gap 6/7 | `analysis/contract/place-room-21-enemy-slice/report.json` |
+| M2 敌人击杀/接触伤害 | `place-room-21-enemy-slice` | fail(diverge)（checkpoints 玩家字段/事件一致） | known-gap 7/1 | `analysis/contract/place-room-21-enemy-slice/report.json` |
 | M3 能力（Bombs/HighJump/LongBeam/Morph 等） | `place-room-10-abilities-slice` | strict match | — | `analysis/contract/place-room-10-abilities-slice/report.json` |
 | M4 导弹 | `place-room-10-missile-slice` | strict match | — | `analysis/contract/place-room-10-missile-slice/report.json` |
 | M5 能力/导弹/能量罐拾取 | `place-room-27-pickup-slice` | strict match | — | `analysis/contract/place-room-27-pickup-slice/report.json` |
@@ -121,7 +123,7 @@
 | M12 连续 y 轴跳跃 | `place-room-21-vjump-slice` | strict match（窗口 1000..1200） | known-gap 13（窗口外 f1208–1209） | `analysis/contract/place-room-21-vjump-slice/report.json` |
 | M13 换房门行为 | `place-room-10-red-door-slice` | strict match | — | `analysis/contract/place-room-10-red-door-slice/report.json` |
 | M14 红蓝门/雕像/最终路径 | `place-room-10-red-door-slice`、`place-room-statue-slice`、`place-room-tourian-route-slice` | 全部 strict match | 渲染差归 known-gap 5/14/16 | `analysis/contract/place-room-*/report.json` |
-| M15 岩浆/地形伤害/重力服/高跳 | `place-room-10-highjump-slice`、`place-room-10-lava-slice`、`place-room-10-varia-slice` | highjump strict match；lava/varia fail(diverge) | known-gap 1/8/12 | `analysis/contract/place-room-10-*/report.json` |
+| M15 岩浆/地形伤害/重力服/高跳 | `place-room-10-highjump-slice`、`place-room-10-lava-slice`、`place-room-10-varia-slice` | highjump strict match；lava/varia fail(diverge) | known-gap 1/6/8/12 | `analysis/contract/place-room-10-*/report.json` |
 | P1/P2 旧探针与敌人动画相位 | `place-room-21-slice` 渲染、`probe-r21`、`s3-enemy-*` | 非功能验收项（渲染/敌人相位旧探针） | known-gap 5/7/8 | `analysis/contract/probe-r21/report.json` |
 
 **判定**：M1–M15 每行均已有功能用例；无未解释 fail；`not_covered` 仅历史探针 `killenemy`（已登记）。「原版 quirk / 已裁定不修」与「裁定不实现」的项不阻塞功能验收出口，但**待修真差（§3）需继续收敛**。
@@ -135,8 +137,9 @@
 | known-gap 13 | `place-room-21-vjump-slice` f1208–1209（窗口 1000..1200 外）`world.scroll_x`/`player.position_x` 1 帧相位（受击击退向左滚屏起拍） | 不得用 `phase_tolerance` 放宽（已评估无统一 k）；根因待定位 | 待根因定位/修复 |
 | known-gap 12 | `place-room-10-lava-slice` / `place-room-10-varia-slice` `player.health` 首降 f973 vs f970（3 帧；FrameCount+2 不能单独解释） | 岩浆伤害相位，部分归 known-gap 8 | 待查未解释 1 帧 |
 | known-gap 20 | `s5-title-flow` 渲染 f360 13272px（SamusIntro reveal 现代早 1 帧）；`s5-gameover-password` `player_died` modern f2403 vs oracle f3255 | 根因未入仓证；密码/GameOver 屏按 m22534/m22559 不实现 | 待证 root cause |
+| known-gap 8 | FrameCount `$002D` 现代恒 +2（boot 首次 INC f17 vs NES f15、START 过渡、载入窗 hold 差）；影响 ending_kind 14 帧相位、credits 时序等 | 待修，但修正需改 boot 启动时序/载入窗机（红线，需立任务评估） | 待立任务 |
 
-其他 known-gap（1/5/6/8/9/10/14/15/16/17/18/19）为已登记不修（相位/夹具/原版 quirk/红线）；listed in `docs/findings/placement-provision-known-gaps.md`。
+其他 known-gap（1/5/6/9/10/14/15/16/17/18/19）为已登记不修（相位/夹具/原版 quirk/红线）；详见 `docs/findings/placement-provision-known-gaps.md`。known-gap 8 见上表（待修，需任务）。
 
 ## 4 人看录像
 
