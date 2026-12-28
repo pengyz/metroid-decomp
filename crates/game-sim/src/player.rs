@@ -686,6 +686,8 @@ impl Player {
     }
 
     /// 电梯启动（旧 `elev_idle` 触发）：进入 `Elevator` 动作并清除运动量。
+    /// 旧 `ElevatorIdle 07:D7D1` 同时 `SetSamusAnim(ObjAnim_SamusFront)`：
+    /// 乘梯全程用正面站姿（与开场 SamusIntro 同款），按上/方向键不改变动作。
     pub fn begin_elevator_ride(&mut self) {
         self.action = PlayerAction::Elevator;
         self.stop_vertical_movement();
@@ -695,6 +697,7 @@ impl Player {
         self.subpixel_y = 0;
         self.on_elevator = true;
         self.physics_active = true;
+        self.set_samus_anim(ANIM_FRONT);
     }
 
     /// 电梯到站（旧 `elev_stop` 的 `set_samus_stand`）：恢复可操控站立姿态，
@@ -1019,7 +1022,15 @@ impl Player {
             PlayerAction::Jumping | PlayerAction::JumpingAimingUp => self.tick_jumping(intent, room, &mut out),
             PlayerAction::Rolling => self.tick_rolling(intent, room, &mut out),
             PlayerAction::AimingUp => self.tick_aiming_up(intent, room, &mut out),
-            PlayerAction::EnteringDoor | PlayerAction::Elevator | PlayerAction::Dead | PlayerAction::Exploding => {}
+            PlayerAction::Elevator => {
+                // 旧 `SamusElevator 07:D423`：电梯移动/居中/滚动相位只在奇数 FrameCount
+                // 帧调 `AnimDrawObject`→`UpdateObjAnim`（其余相位每帧）。乘梯期间动作
+                // 固定 `Elevator`，任何方向键/开火输入都不改姿态（仅到站按 up 才上指）。
+                if self.frame_count & 1 == 1 {
+                    self.advance_animation_sequence(1);
+                }
+            }
+            PlayerAction::EnteringDoor | PlayerAction::Dead | PlayerAction::Exploding => {}
         }
         out.events.extend(std::mem::take(&mut self.lava_events));
         self.apply_anim_frame_radii();
@@ -5380,5 +5391,68 @@ mod tests {
         assert!(running.take_jump_sound(), "岩浆空中再跳应播跳跃 SFX");
         assert_eq!(running.position.y, 218, "再跳上升 4>>1=2px");
         assert_eq!(running.max_speed_source, MAX_SPEED_AIR);
+    }
+    #[test]
+    fn elevator_ride_keeps_front_standing_pose_and_ignores_up_until_stop() {
+        // 旧 `ElevatorIdle 07:D7D1`：乘梯启动置 `SetSamusAnim(ObjAnim_SamusFront)`；
+        // `SamusElevator 07:D423`：移动相位只在奇数 FrameCount 帧调 `UpdateObjAnim`，
+        // 方向键/开火不改动作；到站 `ElevatorStop`→`SetSamusStand` 按 up 才上指。
+        let layout = room_with_passable(|_, _| true);
+        let elevator = ElevatorSolid {
+            position_x: 128,
+            position_y: 131,
+        };
+        let room = RoomCollision {
+            layout: &layout,
+            other_layout: None,
+            active_page: 0,
+            scroll_up_layout: None,
+            scroll_down_layout: None,
+            elevator: Some(elevator),
+        };
+        let mut player = Player::new_ready();
+        player.physics_active = true;
+        player.position = Position { x: 128, y: 113 };
+        player.begin_elevator_ride();
+        assert_eq!(player.action, PlayerAction::Elevator);
+        assert_eq!(player.animation_reset_index(), ANIM_FRONT);
+
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        let shoot = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        let mut prev = Buttons::none();
+        let intent = edge_intent(up, &mut prev);
+        // 奇数 FrameCount 帧推进动画 → 取 SamusFront 单帧 7；输入 up 不改动作。
+        player.set_frame_count(1);
+        let _ = player.tick_with_room(&intent, room);
+        assert_eq!(player.action, PlayerAction::Elevator);
+        assert_eq!(player.animation_frame(), 7);
+        // 偶数帧 `lsr; bcc RTS` 不推进；帧仍为正面 7。
+        player.set_frame_count(2);
+        let _ = player.tick_with_room(&intent, room);
+        assert_eq!(player.animation_frame(), 7);
+        assert_eq!(player.action, PlayerAction::Elevator);
+        // 同时按住 shoot 也不改动作（乘梯期间无发射/无动作分派）。
+        let mut prev2 = Buttons::none();
+        let intent2 = edge_intent(shoot, &mut prev2);
+        player.set_frame_count(3);
+        let _ = player.tick_with_room(&intent2, room);
+        assert_eq!(player.action, PlayerAction::Elevator);
+        assert_eq!(player.animation_frame(), 7);
+
+        // 到站 `ElevatorStop`：按 up → AimingUp/ANIM_POINT_UP；否则 Stand/ANIM_STAND。
+        let mut arrived = player.clone();
+        arrived.finish_elevator_ride(&up);
+        assert_eq!(arrived.action, PlayerAction::AimingUp);
+        assert_eq!(arrived.animation_reset_index(), ANIM_POINT_UP);
+        let mut arrived_plain = player;
+        arrived_plain.finish_elevator_ride(&Buttons::none());
+        assert_eq!(arrived_plain.action, PlayerAction::Standing);
+        assert_eq!(arrived_plain.animation_reset_index(), ANIM_STAND);
     }
 }
