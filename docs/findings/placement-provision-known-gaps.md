@@ -621,3 +621,37 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   f800..1479 逐帧一致，checkpoints（800/940/1100/1300/1400/2500/2700/2900/3100/3300/3500）全部 match。
 - 处置：场景 `frame_compare` 用稳态窗 2361..3600；矩阵 M14 行与场景 notes 指向本条；不改载入窗机
   长度/末冻拍语义。
+
+## 已知差 17：结局链（EndGame）时序相位——入口 FrameCount 冻结 12 帧、1 帧切换相位、ending_kind 14 帧（M10 结局暴露，2026-12-28）
+
+- 场景 `place-room-ending-slice`（area3 room0x0E map(1,3) (128,112) dir2；hold up 1000-3000；10000 帧；
+  18 字段；无 `frame_compare`）双端 `fail(diverge)`，首分歧 f1100 `player.position_y` oracle 18 / modern 17。
+- 逐段读数（oracle `/tmp/ending-oracle/oracle.jsonl`、modern `/tmp/ending-impl2`；正式产物
+  `analysis/contract/place-room-ending-slice/`，可复现：`python3 tools/contract/run.py run place-room-ending-slice --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1`）：
+  - f802–935：跨区 pan 5 帧（area 夹具 BankInit GFX 帧耗，已知差 6）。
+  - f1004–1245：电梯上升 `position_y` 恒差 1px（oracle f1010 y=108 / modern 107；f1245 113 / 112）
+    → 1 帧相位（known-gap 1/10 同族）。
+  - f1248/f1249：`flow.at_ending`/`flow.title_routine`/`flow.mode` 各 1 帧差（modern 早 1 帧：
+    modern f1248 at_ending=true/title=29，oracle f1249）。
+  - f2451 vs f2465：`flow.ending_kind` 从 0 → 5（oracle f2451 / modern f2465，14 帧）。根因：FCEUX raw
+    `$2D FrameCount` 实测（`/tmp/watchfc.py`，frames 1270）f1248=185、**f1249–f1260 恒 186（冻结 12 帧）**、
+    f1261=187；modern `tick_ending` 每 tick 都 `tick_count += 1`，`ending.advance(self.tick_count as u8, …)`
+    在 `(frame_count & 31)==0` 处选 EndingType，与 NES 的 `FrameCount` 相位不齐（已知差 8 族）。
+    credits 滚屏 `world.scroll_y` 相位同源：f3241 oracle 1 / modern 6、f3500 65 / 70（相位 5 帧）。
+- 范围：f1004–1245 与 f1248 起的逐帧字段；checkpoints 800/940/1000 一致；结局链可自然触发
+  （f1249 AtEnding=1/TitleRoutine=29、f2451 EndingType=5、credits 滚屏、Restart 段等 START）。
+- 处置：按用户 2026-12-28 裁定（m30577「早一帧/晚一帧可忽略，不追求绝对相位一致」）+ 红线不改
+  FrameCount 时钟（已知差 8），登记不修；credits `world.scroll_y` 投影已在
+  `crates/game-sim/src/sim.rs scroll_y()` 接通（Ending 模式读 `EndingState::scroll_y`，NES 同一 `$FC`）。
+
+## 已知差 18：结局星精灵表拷贝写溢覆盖 Samus 对象槽（`player.action`='other'）（M10 结局暴露，2026-12-28）
+
+- 现象：f1256 起 oracle `player.action`='other'、modern 恒 'elevator'（diff 8746 帧）。
+- 根因（A）：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3714`）每帧 `jsr LoadEndStarSprites`
+  （`prg0_title.asm:4384-4396`）：`ldy #$00; @loop: lda EndStarDataTable,y; sta SpriteRAM.28,y; iny;
+  cpy #$9C; bne @loop`；`SpriteRAM.28 = $0200 + 28*4 = $0270`，0x9C 字节写 `$0270..$030B`，
+  越过 `$0200..$02FF` SpriteRAM 覆盖 Objects 槽 0（Samus，`$0300..$030B`）——`$0300` 被写 0x7C
+  （f1256 起 `$0300` 由 9 变 124(0x7C)，FCEUX 写跟踪 `/tmp/watch300.py` PC=9EB2）。
+  合同 `player.action` 由 `$0300` 语义归一（`crates/game-contract/src/observer.rs:435`），'other' 即 0x7C。
+- 范围：`player.action` 一个字段（结局段 f1256–10000）；不影响 `ending_kind`/AtEnding 等结算逻辑。
+- 处置：modern sim 不建 `$0200` SpriteRAM 字节缓冲，不模拟该越界写；登记 known-gap，Stage B 评估。

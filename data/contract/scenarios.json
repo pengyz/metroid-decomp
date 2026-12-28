@@ -1545,6 +1545,119 @@
       "notes": "M7 真实电梯房（area0 room11 map(22,11) 下行→area1 Norfair）：placement 到梯顶 (128,109) dir2，电梯顶 y=113（ObjFrame_Elevator 半径 4/16，站顶=实体支撑），hold 1000-2100 down；f1009 触发（eSt 2→3，下一帧 player y=112 action=elevator）；到站 f1548 起 standing y=113；稳态 1550+ 14 字段逐帧一致。已知差 10：转场段 1031-1549 有 1 帧相位差（NES SetupRoom 同步装载/慢帧采样与现代载入窗时序），area 切换 oracle f1274 / modern f1275，转场期 scroll_y/position_y 差 1 帧；录入主清单用稳态窗 known-gap，不调阈值。"
     },
     {
+      "id": "place-room-ending-slice",
+      "title": "分段验证：结局链（M10）",
+      "purpose": "分段验证：Tourian 结局电梯 $8F → EndGame（M10）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-ending-slice.txt",
+        "start_frame": 1,
+        "end_frame": 10000
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 14
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 1
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 128
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 112
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "flow.title_routine",
+        "flow.ending_kind",
+        "flow.at_ending",
+        "player.action",
+        "player.position_x",
+        "player.position_y",
+        "player.facing",
+        "player.health",
+        "player.gear",
+        "world.area",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.door_entry_status",
+        "world.door_scroll_status"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "ending_reached"
+      ],
+      "checkpoints": [
+        800,
+        940,
+        1000,
+        1100,
+        1300,
+        1500,
+        1700,
+        1900,
+        2100,
+        2300,
+        2500,
+        2700,
+        2900,
+        3100,
+        3300,
+        3500,
+        3700,
+        3900,
+        4100,
+        4300,
+        4500,
+        4700,
+        4900,
+        5100,
+        5500,
+        6000,
+        7000,
+        8000,
+        9000,
+        10000
+      ],
+      "shot_range": [
+        2000,
+        2200
+      ],
+      "tolerance_ids": [],
+      "media": {},
+      "notes": "M10 结局链：Tourian map(1,3)=room0x0E 放置 (128,112) dir2（area3 的 it_Elevator $8F 位于 tourian/items.asm @y03 @@x01），hold up 1000-3000 乘结局电梯 → f1249 AtEnding=1/TitleRoutine=29（EndGame）→ f2451 EndingType=5（ChooseEnding）→ credits 滚屏（f3241 起 $FC ScrollY 每 4 帧 +1）→ Restart 段等 START。对拍（2026-12-28，18 字段）：fail(diverge)，首分歧 f1100 player.position_y 18 vs 17；diff runs f1–357（placement 前开机差）、802–935（跨区 pan 5 帧，known-gap 6）、1004–1245（电梯上升 1 帧/1px 相位）、1248–1249（at_ending/title_routine/mode 1 帧）、1256–10000（player.action oracle='other'/modern='elevator'，known-gap 18；ending_kind f2451/f2465 14 帧 + credits scroll_y 相位，known-gap 17）；checkpoints 800/940/1000 一致；无 frame_compare（无稳态对齐窗）；`world.scroll_y` 已按 Ending ScrollY 投影（sim.rs scroll_y）。"
+    },
+    {
       "id": "place-room-enemy-crawler",
       "title": "分段验证：放置 Samus 到 room 0x17 观察 Crawler（type 5）槽4(76,184)（M11 Task 8 批次 A）",
       "purpose": "分段验证：Task 8 全敌人 AI 批次 A（Brinstar）room 0x17 Crawler（type 5）槽4(76,184) 对拍",

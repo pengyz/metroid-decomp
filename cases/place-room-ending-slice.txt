@@ -1,0 +1,6 @@
+name place-room-ending-slice
+frames 10000
+snapshot none
+press 310 start
+press 350 start
+hold 1000-3000 up

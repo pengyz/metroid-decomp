@@ -570,7 +570,16 @@ impl Sim {
     }
 
     /// 当前视野纵向像素偏移（`world.scroll_y` 投影源）。
+    ///
+    /// EndGame（结局/职员表）期间，原版同一 `$FC ScrollY` 变量用作 credits 滚动量
+    /// （`crates/game-sim/src/ending.rs` 的 `EndingState::scroll_y`，v1 段
+    /// `RollCredits` 每 4 帧 +1），此处按模式切换到该投影。
     pub fn scroll_y(&self) -> u8 {
+        if self.mode == Mode::Ending {
+            if let Some(ending) = &self.ending {
+                return ending.scroll_y;
+            }
+        }
         self.world.viewport.scroll_y
     }
 
@@ -3867,6 +3876,24 @@ mod tests {
         assert_eq!(player.max_missiles, 0);
         assert_eq!(player.energy_tank_count, 0);
         assert!(sim.just_in_bailey());
+    }
+
+    #[test]
+    fn task10_ending_credits_scroll_projects_world_scroll_y() {
+        let mut sim = require_sim();
+        boot_to_active_game(&mut sim);
+        let room_scroll_y = sim.scroll_y();
+        let _ = trigger_fake_ending_elevator(&mut sim);
+        let _ = tick_with(&mut sim, Buttons::none());
+        assert_eq!(sim.mode(), Mode::Ending);
+        let credits_scroll = room_scroll_y ^ 85;
+        sim.ending.as_mut().expect("结局状态").scroll_y = credits_scroll;
+        assert_eq!(sim.ending_state().expect("结局状态").scroll_y, credits_scroll);
+        assert_eq!(
+            sim.scroll_y(),
+            credits_scroll,
+            "EndGame 期间 world.scroll_y 应为 credits 的 $FC ScrollY（known-gap 17/18 对拍字段）"
+        );
     }
 
     #[test]

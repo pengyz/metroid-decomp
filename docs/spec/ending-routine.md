@@ -285,3 +285,25 @@ EOF
 4. 段 6 `Restart` 的密码/道具史清零逐字节未展开（属 #70 的道具面）。
 5. PAL/MZM 等变体的 `Timer3` 常量（`$38/$30/$08`）未纳入（D6 只做 NTSC）。
 6. 结局段（`TitleRoutine=0x1D`）没有任何 L4 采集点/门禁覆盖——`cases/*.txt` 里无结局用例，所以 §6.1 的地址错至今不会让门禁变红。
+   （2026-12-28 更新：已落盘 `place-room-ending-slice` 行为差分场景，见 §10 与矩阵 M10 详情；`shot_range [2000,2200]` 尚未跑渲染对照，L4 门禁采集点仍未建。）
+
+## 10. 结局链实测与写溢 quirk（A，2026-12-28，`place-room-ending-slice`）
+
+- 触发与关键帧（FCEUX oracle，`analysis/contract/place-room-ending-slice/oracle.jsonl`；场景
+  `place-room-ending-slice`：area3 room0x0E map(1,3) 放置 (128,112) dir2、hold up 1000-3000）：
+  f1249 `$001F TitleRoutine`=29、`$6883 AtEnding`=1（EndGame 开始）；f2451 `$6872 EndingType`=5；
+  f3241 起 `$FC ScrollY` 每 4 帧 +1（credits 滚屏）；f9999 仍 title_routine=29/ending_kind=5/
+  at_ending=1。即结局链可由 `$8F` 结局电梯自然触发（无需状态注入）。
+- **`LoadEndStarSprites` 写溢 quirk**：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3714`）
+  每帧 `jsr LoadEndStarSprites`（`:4384-4396`）：`ldy #$00; @loop: lda EndStarDataTable,y;
+  sta SpriteRAM.28,y; iny; cpy #$9C; bne @loop`；`SpriteRAM.28 = $0200 + 28*4 = $0270`，
+  0x9C 字节写 `$0270..$030B`，越过 `$0200..$02FF` SpriteRAM，覆盖 Objects 槽 0（Samus，`$0300..$030B`）。
+  实测：f1256 起 `$0300`(Samus.status) 由 9 变 124(0x7C)（FCEUX 写跟踪 PC=9EB2），合同 `player.action`
+  随之投影为 `other`。对应已知差 18（modern 不建 `$0200` SpriteRAM 缓冲，不模拟越界写）。
+- **Entry FrameCount 冻结 12 帧**：FCEUX raw `$002D FrameCount` 实测 f1248=185、f1249–f1260 恒 186、
+  f1261=187（`EndGame` 入口的 `LoadEndGFX`/PPU 载入阻塞主循环 `inc FrameCount`，见
+  `refs/m1disasm/SRC/prg7_engine.asm:200-207` MainLoop）。modern `tick_ending` 每 tick 都增
+  `tick_count`，故结局段相位不齐（`ending_kind` oracle f2451 / modern f2465，14 帧；credits
+  `world.scroll_y` 相位差 5 帧起）→ 已知差 17。
+- 现代投影：`crates/game-sim/src/sim.rs scroll_y()` 在 Ending 模式返回 `EndingState::scroll_y`
+  （NES 同一 `$FC`）；`ending.rs` 状态机单测另见 `crates/game-sim/src/ending.rs`。
