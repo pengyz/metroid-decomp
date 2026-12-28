@@ -13,7 +13,7 @@
 
 ## 1. 改造原则
 
-- **保真默认路径不动**：NES 1986 默认内容/规则/256×224 输出继续可复算（`run.py check` 84 场景 + `gates check` + `gates l4`）。现代能力以 **启动参数/独立规则集/内容包**显式开启，不在逻辑层散落 `if modern`；禁止环境变量开关（AGENTS §3.8）。
+- **保真默认路径不动**：NES 1986 默认内容/规则继续可复算（`run.py check` 84 场景 + `gates check` + `gates l4`）。**尺寸口径**：逻辑帧缓冲 256×240（`crates/game-present-nes/src/present.rs:12,14` `WIDTH=256`/`HEIGHT=240`）；NES 可见窗口/对拍区域 256×224（`y_first=8` 裁切，见 `crates/game-pc/src/main.rs:312` 与 `docs/design/stage-b-roadmap.md:41`）。现代能力以 **启动参数/独立规则集/内容包**显式开启，不在逻辑层散落 `if modern`；禁止环境变量开关（AGENTS §3.8）。
 - **领域模型与 ROM 解耦**：ROM 表只是默认 content pack（`modern-architecture-foundation.md` §11 决策 2）；新房间/地图/存档数据进入领域类型与内容包。
 - **只借鉴不复制**：MZM 的 **结构/状态机/信息架构** 可参考；**关卡数据、剧情、美术、音乐、代码**不复制（§9）。动画帧优先找社区 NES 风格素材并核许可，否则自制。
 - **先缝后功能**：每批先补扩展缝（内容/房间图/视口/存档/地图投影），再由功能消费；每步可独立验收。
@@ -30,7 +30,7 @@
 | 输入 | `crates/game-domain/src/input.rs:5-14,34,46`（`Buttons`/`InputFrame`/`InputIntent`，NES 8 键） | 蹲/斜向/下刺 |
 | 视口/相机 | `crates/game-domain/src/scroll.rs:54`（`Viewport{scroll_x:u8,scroll_y:u8,map_x:u8,map_y:u8,direction}`）；`crates/game-sim/src/scroll.rs:28-45,71-76`（`ScrollRuntime`/`ScrollState`）；`crates/game-present/src/lib.rs:212`（`SceneView.scroll_x/y: u8`、`display_page`）；`crates/game-app/src/view.rs:91`；`crates/game-present-nes/src/present.rs:12,14`（`WIDTH=256`/`HEIGHT=240`）；`crates/game-pc/src/main.rs:45-55,339-381`（选 `NesRenderer` 并 `render_with`） | 宽屏、现代相机、小地图/地图 UI |
 | 存档设施 | grep 无 `SaveStorage`/序列化 | 存读档、存档点 |
-| 动作状态机 | `crates/game-sim/src/player.rs`（NES 姿态/动作）与 MZM ~40+ pose 差距大 | 新动作（下一批） |
+| 动作状态机 | `crates/game-sim/src/player.rs`（NES 姿态/动作）与 MZM 68 个 pose（`refs/mzm/include/constants/samus.h:52-120`，`SPOSE_COUNT` :120）差距大 | 新动作（下一批） |
 
 ## 3. 分阶段工作包
 
@@ -47,10 +47,10 @@
 - 验收：默认输出不变；用一个 >256 像素宽的 **测试 fixture 房间**（仅单元测试构造，不进入游戏内容包、不改变游戏内房间布局/地形）验证可加载/碰撞/穿越；测试覆盖边界与溢出。
 
 **P0-3 视口参数化 + 现代相机（宽屏基础）**
-- `game-domain` 已有 `Viewport{scroll_x,scroll_y,map_x,map_y,direction}`（u8，`crates/game-domain/src/scroll.rs:54`）；**定案：扩展 `game-domain::Viewport` 的 `scroll_x/scroll_y` 为 `u16` 世界像素滚动（仍不含屏幕坐标/视口几何，遵守 game-domain 无屏幕坐标原则）**；视口几何为独立类型 `ViewportGeometry{width:u16,height:u16}`，放 `game-present`（与 `Viewport` 不同名，不冲突；`game-sim` 侧 `ScrollRuntime`/`ScrollState` 同步从 `u8` 扩为 `u16` 并保留 NES 适配映射）；`game-present` 的 `SceneView` 保留旧字段直到 NES 后端完成适配，再迁移为相机/视口（NES 后端通过适配器重算 `scroll_x/scroll_y/display_page`，保真仍逐像素等价）。
-- `game-pc`：显式参数 `--viewport 256x224|384x224`（或 `--widescreen 384x224`）与 `--scale` 组合；默认 256×224。
+- `game-domain` 已有 `Viewport{scroll_x,scroll_y,map_x,map_y,direction}`（u8，`crates/game-domain/src/scroll.rs:54`）；**定案：扩展 `game-domain::Viewport` 的 `scroll_x/scroll_y` 为 `u16` 世界像素滚动（世界像素滚动仍属领域状态；领域层不认识屏幕坐标/缩放/视口几何）**。注意 `crates/game-domain/src/world.rs:3-4` 现注释写「领域层只认识世界格，不认识像素、屏幕、视口、缩放」，实现 P0-3 时须同步修订该注释为「不认识屏幕坐标/视口几何/缩放，但持有世界像素滚动偏移」并写明理由（世界像素滚动是相机/滚屏逻辑输入，不是屏幕映射）。视口几何为独立类型 `ViewportGeometry{width:u16,height:u16}`，放 `game-present`（与 `Viewport` 不同名，不冲突）；`game-sim` 侧真正扩 u16 的是 `Viewport.scroll_x/scroll_y` 与 `ScrollState.viewport`（`crates/game-sim/src/scroll.rs:71-76`），`ScrollRuntime` 的页号/门挡/计数/房号字段（`display_page:u8`、`columns_streamed/rows_streamed:u32`、`pending_room:Option<u8>`、`scroll_blocks:[u8;2]`）保持 `u8`/`u32`，并保留 NES 适配映射；`game-present` 的 `SceneView` 保留旧字段直到 NES 后端完成适配，再迁移为相机/视口（NES 后端通过适配器重算 `scroll_x/scroll_y/display_page`，保真仍逐像素等价）。
+- `game-pc`：显式参数 `--viewport 256x224|384x224`（或 `--widescreen 384x224`）与 `--scale` 组合；**`--viewport` 指可见窗口尺寸**，默认 256×224；逻辑帧缓冲高度恒为 240（可见窗口默认裁上下共 16 行中 y_first=8 起的 224 行，宽屏 384×224 对应逻辑帧缓冲 384×240、可见窗口 384×224）。
 - 相机规则先在房间内跟随（边界夹取、平滑/死区可配），逻辑在 sim/app 明确层，不进 NES 像素坐标。
-- 验收：默认 256×224 渲染与 `gates l4` 不回归；384×224 帧渲染可复算（宽度/裁剪测试）；相机越界/平滑单测；`--index-face` 兼容说明。
+- 验收：默认可见窗口 256×224 / 帧缓冲 256×240 渲染与 `gates l4` 不回归；384×224 可见窗口（帧缓冲 384×240）渲染可复算（宽度/裁剪测试）；相机越界/平滑单测；`--index-face` 兼容说明。
 
 **P0-4 存档/读档 v1（按键保存，暂不改房间布局）**
 - `game-domain`：版本化快照 `SaveSnapshotV1`（schema 版本、area/room、玩家位置/状态/能力、`Progress` 含 explored、世界可持久化项、相机状态；不把 NES RAM 字节当真相）；`SaveStorage` trait（load/save/list/delete），CRC/校验与错误类型。
@@ -86,7 +86,7 @@
 
 ## 5. 风险与待确认
 
-- 宽屏内部渲染分辨率与缩放策略（256×224 整数倍 vs 384×224 原生）需用户确认偏好；本文默认先做 384×224 视口 + 默认 256×224 不动。
+- 宽屏内部渲染分辨率与缩放策略（256×224 整数倍 vs 384×224 原生）需用户确认偏好；本文默认先做 384×224 可见窗口（帧缓冲 384×240）+ 默认 256×224 可见窗口（帧缓冲 256×240）不动。
 - 存档范围（是否保存 RNG 状态/敌人刷新状态/门状态）与存档槽位数量（先单槽按键存读档）。
 - 按键映射（F5/F9 或菜单项）与暂停键位；暂停时是否停止模拟 tick。
 - 「现代相机和活动支持」中「活动」的语义若指别的（如动画活动/演出脚本），需用户澄清后再细化 P0-6。

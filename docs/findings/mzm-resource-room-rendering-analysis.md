@@ -39,7 +39,7 @@
 
 ## 3. 渲染形式
 
-- GBA 单屏 240×160 图形层 BG0–BG3 + OBJ：BG0–BG3 是图形层，碰撞由独立 clipdata 决定（`refs/mzm/src/room.c:378-383` 解压 clipdata）；BG0 的 RLE/LZ77 由 `bg0Prop` 决定，BG1/BG2 视差装饰，BG3 滚动方式由 `bg3Scrolling` 枚举决定（非恒半速，`refs/mzm/include/structs/scroll.h:46-60`）。透明/亮度叠加由 `transparency` 属性控制（`refs/mzm/include/constants/transparency.h`）。证据：`RoomEntryRom` 字段（§1）、`refs/mzm/src/room.c:342-420`。
+- GBA 单屏 240×160 图形层 BG0–BG3 + OBJ：BG0–BG3 是图形层，碰撞由独立 clipdata 决定（`refs/mzm/src/room.c:378-383` 解压 clipdata）；BG0 的 RLE/LZ77 由 `bg0Prop` 决定；BG1 为相机/基准层（`ScrollBg3` 以 `gBg1XPosition/YPosition` 为相机基准，`refs/mzm/src/scroll.c:1097-1154`），BG2/BG3 为相对滚动层（`ScrollBg2:1196`、`ScrollBg3:1097`），BG3 滚动方式由 `bg3Scrolling` 枚举决定（非恒半速，`refs/mzm/include/structs/scroll.h:46-60`）。透明/亮度叠加由 `transparency` 属性控制（`refs/mzm/include/constants/transparency.h`）。证据：`RoomEntryRom` 字段（§1）、`refs/mzm/src/room.c:342-420`。
 - 精灵：房间的 sprite layer 由世界事件解锁（如 `EVENT_HARD` 后第一层 spriteset 生效），默认层常驻。证据：`RoomEntryRom` 字段与 `refs/mzm/src/room.c:269`（`RoomLoadEntry`）。
 - 角色：pose→(pose×朝向) 动画指针表；动画为帧数组 + 时长；图形由 `samus_graphics.c` 引用提取后的 `.gfx.inc`。证据：`refs/mzm/src/data/samus/samus_animation_pointers.c:22`；`refs/mzm/src/data/samus/samus_graphics.c`。
 - 角色动作状态机：`sSamusPoseFunctionPointers[SPOSE_COUNT]` 按 pose 分发；`SamusUpdate` 入口；蹲伏/爬行/斜向瞄准等由 pose 函数与 `SamusData` 字段（`WeaponInfo.diagonalAim`、`SamusPose` 枚举）表达。证据：`refs/mzm/src/samus.c:27/2767/2609/3805/4217/2957-2993/6661`；`refs/mzm/include/structs/samus.h:36-46`；`refs/mzm/include/constants/samus.h:51+`。
@@ -64,4 +64,4 @@
 2. **房间层**：MZM 房间=clipdata 可行走图 + Scroll 段表 + Door 连接 + mapX/mapY；这与当前固定 32×30 `RoomLayout` 的差距最大，且是宽屏/相机/地图/存档室的前置。
 3. **渲染层**：当前 `SceneView` 只有 u8 滚动 + 显示页 + 固定页网格，缺「世界坐标相机 + 视口尺寸 + 图层」；宽屏与实时小地图要求先做这一层参数化。
 4. **状态层**：MZM 把探索/道具/hatch/事件都放进存档世界数据；metroid-decomp 的 `Progress` 目前只有 `explored: Vec<RoomKey>`，做地图探索变色/地图室前必须先补齐逐格/位图探索与持久化。
-5. **动作层**：MZM `SamusPose` ~40+ 姿态，蹲/斜向/下刺都在状态机里有对应 pose/表项；但帧图是 GBA 素材（不得复制），本批先不引入新动作（用户裁定），动作帧另行取证社区 NES 风格实现。
+5. **动作层**：MZM `SamusPose` 共 68 个 pose（`refs/mzm/include/constants/samus.h:52-120`，`SPOSE_COUNT` :120）；蹲/斜向有对应 pose/状态，**下刺不是独立 pose**，向下瞄准/下刺由 `DiagonalAim`（`samus.h:38-42`，`DIAG_AIM_DOWN`）与 `ArmCannonDirection`（`:144-152`，`ACD_DOWN` :149、`ACD_DIAGONALLY_DOWN` :147）字段表达；但帧图是 GBA 素材（不得复制），本批先不引入新动作（用户裁定），动作帧另行取证社区 NES 风格实现。

@@ -42,4 +42,4 @@
 
 - `git submodule status refs/mzm` 指向 `900e72e5`；
 - `git -C refs/mzm status --short` 干净（ROM/extracted 全被忽略）；
-- 本仓 `git status --short` 只显示 `.gitmodules`、`refs/mzm`、`AGENTS.md` 相关改动。
+- 接入提交时（2026-12-29）本仓 `git status --short` 只显示 `.gitmodules`、`refs/mzm`、`AGENTS.md` 相关改动；当前工作树已干净（接入已提交）。
