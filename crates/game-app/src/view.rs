@@ -442,6 +442,89 @@ mod tests {
     }
 
     #[test]
+    fn elevator_ride_hides_samus_on_even_draw_frames_and_fade_phases_stay_visible() {
+        // 旧 `SamusElevator 07:D423`：电梯移动/居中/滚动相位（status 2/3/4/8/9）
+        // 仅奇数 FrameCount 帧调 `AnimDrawObject`（偶数帧不写 OAM），
+        // status 5/7（FadeOut/FadeIn）例外每帧绘制。
+        let Some(mut sim) = Sim::new() else {
+            return;
+        };
+        // 复刻 `boot_to_active_game`：f310/f350 按 start 进入游戏。
+        for tick in 1..=801u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        // area3 room14(0x0E) map(1,3)：$8F 结局电梯，玩家置于电梯顶 (128,112)。
+        assert!(sim.place_room(3, 14, 1, 3, 128, 112));
+        for _ in 0..200 {
+            let _ = sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
+            if sim.player().map(|player| player.action) == Some(PlayerAction::Standing) {
+                break;
+            }
+        }
+        let up = InputFrame {
+            held: Buttons {
+                up: true,
+                ..Buttons::none()
+            },
+            player2: Buttons::none(),
+        };
+        let mut saw_hidden_even = false;
+        let mut saw_visible_odd = false;
+        let mut saw_visible_fade_even = false;
+        for _ in 0..900 {
+            let _ = sim.tick(&up);
+            let Some(player) = sim.player() else {
+                break;
+            };
+            if player.action != PlayerAction::Elevator {
+                if sim.mode() != Mode::Game {
+                    break;
+                }
+                continue;
+            }
+            let phase = sim.elevator_system().phase();
+            let view = scene_view(&sim, true);
+            let hidden = view.player.as_ref().map(|p| p.hidden).unwrap_or(false);
+            let fade = matches!(
+                phase,
+                game_domain::ElevatorPhase::FadeOut | game_domain::ElevatorPhase::FadeIn
+            );
+            if fade {
+                assert!(!hidden, "FadeOut/FadeIn 相位应每帧绘制 Samus（phase={phase:?}）");
+                if sim.drawn_frame_count() & 1 == 0 {
+                    saw_visible_fade_even = true;
+                }
+            } else if sim.drawn_frame_count() & 1 == 0 {
+                assert!(hidden, "偶数 drawn_frame_count 帧应隐藏 Samus（phase={phase:?}）");
+                saw_hidden_even = true;
+            } else {
+                assert!(!hidden, "奇数 drawn_frame_count 帧应显示 Samus（phase={phase:?}）");
+                saw_visible_odd = true;
+            }
+            if saw_hidden_even && saw_visible_odd && saw_visible_fade_even {
+                break;
+            }
+        }
+        assert!(saw_hidden_even && saw_visible_odd, "应观察到电梯乘梯奇偶帧两种隐藏状态");
+        assert!(saw_visible_fade_even, "应观察到 FadeOut/FadeIn 偶数帧仍绘制 Samus");
+    }
+
+    #[test]
     fn skree_projectile_die_delay_zero_is_still_projected_on_its_last_drawn_tick() {
         let mut slots = [SkreeProjectileSlot::default(); 4];
         slots[1].die_delay = 0;

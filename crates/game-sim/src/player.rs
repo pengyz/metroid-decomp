@@ -5413,9 +5413,15 @@ mod tests {
         let mut player = Player::new_ready();
         player.physics_active = true;
         player.position = Position { x: 128, y: 113 };
+        // 先置非正面动画（侧向站立），使 begin_elevator_ride 的 SetSamusAnim(Front)
+        // 可被观察到；否则初始即 Front 时本断言无判别力。
+        player.set_samus_anim(ANIM_STAND);
+        assert_eq!(player.animation_reset_index(), ANIM_STAND);
         player.begin_elevator_ride();
         assert_eq!(player.action, PlayerAction::Elevator);
         assert_eq!(player.animation_reset_index(), ANIM_FRONT);
+        assert_eq!(player.anim_index, ANIM_FRONT);
+        assert_eq!(player.anim_delay, 0);
 
         let up = Buttons {
             up: true,
@@ -5427,15 +5433,20 @@ mod tests {
         };
         let mut prev = Buttons::none();
         let intent = edge_intent(up, &mut prev);
-        // 奇数 FrameCount 帧推进动画 → 取 SamusFront 单帧 7；输入 up 不改动作。
+        // 奇数 FrameCount 帧推进动画 → 取 SamusFront 单帧 7、animIndex 前进、delay=1；
+        // 输入 up 不改动作。
         player.set_frame_count(1);
         let _ = player.tick_with_room(&intent, room);
         assert_eq!(player.action, PlayerAction::Elevator);
         assert_eq!(player.animation_frame(), 7);
-        // 偶数帧 `lsr; bcc RTS` 不推进；帧仍为正面 7。
+        assert_eq!(player.anim_index, ANIM_FRONT.wrapping_add(1), "奇数帧应推进走表");
+        assert_eq!(player.anim_delay, 1);
+        // 偶数帧 `lsr; bcc RTS` 不推进：走表位置与 delay 不变。
         player.set_frame_count(2);
         let _ = player.tick_with_room(&intent, room);
         assert_eq!(player.animation_frame(), 7);
+        assert_eq!(player.anim_index, ANIM_FRONT.wrapping_add(1));
+        assert_eq!(player.anim_delay, 1);
         assert_eq!(player.action, PlayerAction::Elevator);
         // 同时按住 shoot 也不改动作（乘梯期间无发射/无动作分派）。
         let mut prev2 = Buttons::none();

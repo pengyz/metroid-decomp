@@ -424,6 +424,8 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   `analysis/contract/exp-task5/{elev-oracle,place-room-elevator-slice/impl2}.jsonl`
   与 `probe-elev` raw（`system.*` 字段）。
 
+- 【2026-12-28 补注】Samus 乘梯站姿修复（`docs/findings/elevator-samus-pose.md`、`935a49d1`/`2c5f6908`）后，Samus 隔帧隐藏使用 `sim.drawn_frame_count()`（与平台 `elevator_sprites` 的 `view.draw_frame_count` 同源），故在本条记录的反相场景中 Samus 与平台会一起反相；Samus 自身奇偶逻辑与 NES `SamusElevator 07:D423` 一致（非 FadeOut/FadeIn 相位仅奇数帧画）。平台侧 status 5/7 语义（status 5 每帧画、6 不画、7 奇数画）与 Samus 触发/到站拍 OAM 边界、FadeOut/FadeIn 乘客动画未移植仍为残留缺口（见该 findings 文档 §残留已知差）。
+
 ## 已知差 11：Kraid Boss AI / 弹体行为时序（M8 暴露，Task 8 范围）
 
 - 2026-12-27，M8 场景 `place-room-kraid-slice`（area2 room29 map(26,3)，Boss 房；
