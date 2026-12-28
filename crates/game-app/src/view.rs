@@ -446,9 +446,7 @@ mod tests {
         // 旧 `SamusElevator 07:D423`：电梯移动/居中/滚动相位（status 2/3/4/8/9）
         // 仅奇数 FrameCount 帧调 `AnimDrawObject`（偶数帧不写 OAM），
         // status 5/7（FadeOut/FadeIn）例外每帧绘制。
-        let Some(mut sim) = Sim::new() else {
-            return;
-        };
+        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
         // 复刻 `boot_to_active_game`：f310/f350 按 start 进入游戏。
         for tick in 1..=801u32 {
             let held = if tick == 310 || tick == 350 {
@@ -522,6 +520,84 @@ mod tests {
         }
         assert!(saw_hidden_even && saw_visible_odd, "应观察到电梯乘梯奇偶帧两种隐藏状态");
         assert!(saw_visible_fade_even, "应观察到 FadeOut/FadeIn 偶数帧仍绘制 Samus");
+    }
+
+    #[test]
+    fn elevator_ride_fade_in_phase_stays_visible_on_even_frames() {
+        // 普通电梯（area0 room11 map(22,11) → area1 Norfair，可走完
+        // FadeOut → Transition → FadeIn → ArrivalMove → Stop，$8F 结局电梯在
+        // Transition 后直接进结局，FadeIn 不可达）：FadeIn（status 7）同样
+        // 绕过 `SamusElevator` 的偶数帧门控，偶数帧仍应绘制 Samus。
+        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
+        for tick in 1..=800u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        assert!(sim.place_room(0, 11, 22, 11, 128, 109));
+        // 等放置后的门滚/载房窗结束（drawn_frame_count 在载房窗内保持 255，
+        // 结束后从 1 起算）；之后再空两拍把奇偶相位错开，让 FadeIn 落在
+        // 偶数 drawn_frame_count 帧。
+        for _ in 0..400 {
+            let _ = sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
+            if sim.drawn_frame_count() != 255 && sim.player().map(|p| p.action) == Some(PlayerAction::Standing) {
+                break;
+            }
+        }
+        for _ in 0..2 {
+            let _ = sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
+        }
+        let down = InputFrame {
+            held: Buttons {
+                down: true,
+                ..Buttons::none()
+            },
+            player2: Buttons::none(),
+        };
+        let mut saw_fade_in_even = false;
+        let mut saw_arrival_move = false;
+        for _ in 0..1200 {
+            let _ = sim.tick(&down);
+            let Some(player) = sim.player() else {
+                break;
+            };
+            if player.action != PlayerAction::Elevator || sim.mode() != Mode::Game {
+                continue;
+            }
+            let phase = sim.elevator_system().phase();
+            let view = scene_view(&sim, true);
+            let hidden = view.player.as_ref().map(|p| p.hidden).unwrap_or(false);
+            if phase == game_domain::ElevatorPhase::FadeIn {
+                assert!(!hidden, "FadeIn 相位应每帧绘制 Samus");
+                if sim.drawn_frame_count() & 1 == 0 {
+                    saw_fade_in_even = true;
+                }
+            }
+            if phase == game_domain::ElevatorPhase::ArrivalMove || phase == game_domain::ElevatorPhase::Stop {
+                saw_arrival_move = true;
+            }
+            if saw_fade_in_even && saw_arrival_move {
+                break;
+            }
+        }
+        assert!(saw_fade_in_even, "应观察到 FadeIn 偶数帧仍绘制 Samus");
+        assert!(saw_arrival_move, "普通电梯乘梯应走完到站相位");
     }
 
     #[test]
