@@ -8,13 +8,13 @@
 > 字节归属规格：[docs/spec/entity-ownership-and-nesmap.md](docs/spec/entity-ownership-and-nesmap.md)；
 > 进度看板：[docs/master-plan.md](docs/master-plan.md)。
 
-## 当前入口与架构（2026-12-22 更新）
+## 当前入口与架构（2026-12-29 更新）
 
-- **现代产品入口**：`cargo build --release -p game-pc` → `./target/release/game-pc`（窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等 legacy 参数）。
+- **现代产品入口（默认）**：`cargo build --release` → `./target/release/game-pc`（`default-members=["crates/game-pc"]`，Task 7b 已切换；窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等 legacy 参数）。`tools/contract/run.py` 默认 `--kernel modern`（显式 `--kernel legacy` 回退保留至 Task 8）。
 - **现代契约测试台**：`cargo build --release -p game-contract` → `target/release/game-contract`；`tools/contract/run.py --kernel modern` 使用它。实现适配器 header 的 `emitter.tool` 仍保留兼容标识 `game-shell-pc`，不表示二进制名。
-- **legacy 兼容入口**（旧内核回退，阶段 4 退役）：`cargo build --release -p game-oracle --bin game-shell-pc` → `./target/release/game-shell-pc`。
+- **legacy 兼容入口**（旧内核回退，Task 8 退役）：`cargo build --release -p game-oracle --bin game-shell-pc` → `./target/release/game-shell-pc`。
 - **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
-- **当前读数**：`cargo test --workspace --locked` **2247 passed / 0 failed / 1 ignored**；`gates/cli.py check` **PASS=26 / FAIL=0 / SKIP=3 / TOLERATED=1**（strict_hits=0）；契约 `run.py check` **40 字段 / 15 事件 / 36 场景 / 0 容差**。阶段 2 切片 S1–S6 已完成并通过切片复核，**阶段 2 整体出口仍未达成**（待 100% Lord Tom TAS 到结局+用户看录屏、默认入口切换与出口复核）；阶段 3/4 未开始。下方 2026-11-23 状态表为历史快照，保留不改。
+- **当前读数（2026-12-29）**：`cargo test --workspace --locked` 全通过（门禁计数 `rust_test_count`=2365 声明数）；`gates/cli.py check` **PASS=27 / FAIL=0 / SKIP=3 / TOLERATED=1**（strict_hits=0）；契约 `run.py check` **43 字段 / 15 事件 / 84 场景 / 0 容差**，strict 汇总 **29 match / 54 diverge / 1 not_covered**（无 `phase_tolerance`；残留 known-gap 7/8/11/12/13/20 已登记、退役后继续修；13 条录像仅部分观看待确认）。阶段 2 切片 S1–S6 已完成，Task 7b 默认入口切换完成，阶段 2 出口 `v-shell-exit` 复核见交接；Task 8 旧核心退役待执行；阶段 3/4 未开始。下方 2026-11-23 状态表为历史快照，保留不改。
 
 ## 当前状态（截至 2026-11-23）
 

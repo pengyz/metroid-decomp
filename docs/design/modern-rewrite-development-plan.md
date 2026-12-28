@@ -126,7 +126,7 @@ flowchart TB
 
 ### 5.2 外壳分层与入口接线进度（2026-12-22）
 
-按 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 实施：Task1 `game-audio-apu`（`49be5314`）、Task2 `game-app`/场景投影/`game-domain::hash`（`10b1f2f8`）、Task3 `game-contract` 测试台（`abf550f6`）、Task4 legacy 宿主迁 `game-oracle`/shell PCM-only/删旧 APU（`6c06a8ab`）、Task5 `game-pc` modern 产品入口（`63b0902e`）已合并；Task6 工具/文档接线正在 `wp-shell-task6-tools` 收口（`tools/audio_gate.sh --kernel modern` 含 provisions/manifest 断言）。当前默认 `default-members` 仍为 `crates/game-oracle`（legacy 回退），Task7 100% Lord Tom TAS 仅内部对拍（不再作为退役硬前置）、Task7b 切 `default-members=crates/game-pc` 与 run.py 默认 modern + `v-shell-exit`（D8 功能用例 + 人看录像，部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞）、Task8 删除 `game-core`/`game-leaf`/`game-oracle` 均未完成；阶段 2 出口按 D8 未达成，阶段 3/4 未开始。【2026-12-29 更正】
+按 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 实施：Task1 `game-audio-apu`（`49be5314`）、Task2 `game-app`/场景投影/`game-domain::hash`（`10b1f2f8`）、Task3 `game-contract` 测试台（`abf550f6`）、Task4 legacy 宿主迁 `game-oracle`/shell PCM-only/删旧 APU（`6c06a8ab`）、Task5 `game-pc` modern 产品入口（`63b0902e`）已合并；Task6 工具/文档接线正在 `wp-shell-task6-tools` 收口（`tools/audio_gate.sh --kernel modern` 含 provisions/manifest 断言）。2026-12-29 起默认 `default-members` 已切 `crates/game-pc`、`tools/contract/run.py` 默认 kernel=modern（显式 legacy 回退保留至 Task8），Task7b 执行中（v-shell-exit 复核）；Task7 100% Lord Tom TAS 仅内部对拍（不再作为退役硬前置）；Task8 删除 `game-core`/`game-leaf`/`game-oracle` 待执行；阶段 2 出口按 D8 待 v-shell-exit，阶段 3/4 未开始。【2026-12-29 更正】
 
 ## 6. 阶段 3：玩家可感知的现代化改造
 

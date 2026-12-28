@@ -6,6 +6,8 @@
 ## 摘要
 
 - 84 场景 strict 结果：**match 29 / fail(diverge) 54 / fail(not_covered) 1**。
+
+> 【2026-12-29 Task 7b 复跑】按 `python3 tools/contract/run.py check` + 逐场景 `python3 tools/contract/run.py run <id> --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1`（84 次，日志 `/tmp/contract-all-20261229.log`；其中 `place-room-enemy-sidehopper-ceiling-kraid`/`-ridley` 两条 oracle FCEUX rc=137 后重跑成功）重生成 `analysis/contract/<id>/report.json`，由 `python3 tools/contract/summarize.py` 汇总读数：`counts={"diverge": 54, "match": 29, "not_covered": 1} missing=0 tolerance_ids=0`。
 - functional 结果：本轮**无任何场景声明 `phase_tolerance`**（迁移评估：35 个含 `frame_compare` 的 diverge 场景在统一 `k∈{-1,0,1}` 下无一对齐），故 `functional_result` 与 strict 结果相同；`functional_pass` 之外仍为 0。
 - 归因完备性：54 diverge + 1 not_covered **全部有归因**（known-gap 1/5/6/7/8/9/10/12/13/14/15/16/17/18 或本轮新增 known-gap 19/20，或用户裁定不实现），无未解释 fail；`not_covered` 仅 `killenemy`（历史探针，已登记）。
 - 功能验收出口（M1–M15，见 §2）：每行均有功能用例；结论为 strict match、已登记 known-gap（原版 quirk/裁定不修）或裁定不实现；**无未解释 fail**。

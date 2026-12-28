@@ -263,7 +263,7 @@ def capture_impl_for(
     build: str,
     data_dir: Path,
     scenarios_path: Path,
-    kernel: str = "legacy",
+    kernel: str = "modern",
     contract_shots: str | None = None,
 ) -> Path:
     """可替换的实现侧采集接口：调度输入 → 实现侧契约观测流。"""
@@ -345,7 +345,7 @@ def run_scenario(
     build: str = "unknown",
     data_dir: Path | None = None,
     scenarios_path: Path | None = None,
-    kernel: str = "legacy",
+    kernel: str = "modern",
     contract_shots: str | None = None,
     functional_exit: bool = False,
 ) -> tuple[int, dict]:
@@ -507,7 +507,7 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             scenarios_path=scenarios_path,
             out_dir=out_dir,
         )
-        kernel = getattr(args, "kernel", "legacy")
+        kernel = getattr(args, "kernel", "modern")
         bin_path = _resolve_path(
             args.bin,
             ROOT / "target" / "release" / ("game-contract" if kernel == "modern" else "game-shell-pc"),
@@ -550,14 +550,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 2
         targets = [scenario]
     out_root = _resolve_path(args.out_root, ROOT / "analysis" / "contract")
-    kernel_default = getattr(args, "kernel", "legacy")
+    kernel_default = getattr(args, "kernel", "modern")
     bin_path = _resolve_path(
         args.bin,
         ROOT / "target" / "release" / ("game-contract" if kernel_default == "modern" else "game-shell-pc"),
     )
     for scenario in targets:
         try:
-            inputs.check_kernel_provisions(scenario, getattr(args, "kernel", "legacy"))
+            inputs.check_kernel_provisions(scenario, getattr(args, "kernel", "modern"))
         except ValueError as e:
             print(f"运行失败: {e}", file=sys.stderr)
             return 2
@@ -575,7 +575,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             build=args.build,
             data_dir=data_dir,
             scenarios_path=scenarios_path,
-            kernel=getattr(args, "kernel", "legacy"),
+            kernel=getattr(args, "kernel", "modern"),
             contract_shots=getattr(args, "contract_shots", None),
             functional_exit=getattr(args, "functional_exit", False),
         )
@@ -631,7 +631,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ci.add_argument("--scenarios", default=None)
     p_ci.add_argument("--bin", default=None)
     p_ci.add_argument("--build", default="unknown")
-    p_ci.add_argument("--kernel", choices=("legacy", "modern"), default="legacy")
+    p_ci.add_argument("--kernel", choices=("legacy", "modern"), default="modern")
     p_ci.add_argument("--contract-shots", default=None)
     p_ci.set_defaults(func=cmd_capture_impl)
     p_run = sub.add_parser("run")
@@ -644,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--skip-impl", action="store_true")
     p_run.add_argument("--bin", default=None)
     p_run.add_argument("--build", default="unknown")
-    p_run.add_argument("--kernel", choices=("legacy", "modern"), default="legacy")
+    p_run.add_argument("--kernel", choices=("legacy", "modern"), default="modern")
     p_run.add_argument("--contract-shots", default=None)
     p_run.add_argument("--functional-exit", action="store_true")
     p_run.set_defaults(func=cmd_run)

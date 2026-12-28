@@ -191,7 +191,7 @@ def test_capture_impl_for_modern_uses_contract_cli_and_contract_shots(monkeypatc
     assert "--contract-observe" in argv and "s1-walk" in argv
 
 
-def test_capture_impl_for_defaults_to_legacy_without_shots(monkeypatch, tmp_path):
+def test_capture_impl_for_defaults_to_modern_without_shots(monkeypatch, tmp_path):
     from contract import run as R, schema
     obs, manifests, _ = schema.load_manifests(ROOT / "data" / "contract")
     sc = next(s for s in manifests["scenarios"] if s["id"] == "s1-title-start")
@@ -211,12 +211,12 @@ def test_capture_impl_for_defaults_to_legacy_without_shots(monkeypatch, tmp_path
     monkeypatch.setattr(R.subprocess, "run", fake_run)
     R.capture_impl_for(
         sc, obs, tmp_path / "out",
-        bin_path=tmp_path / "game-shell-pc",
+        bin_path=tmp_path / "game-contract",
         build="test", data_dir=ROOT / "data" / "contract",
         scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
     )
     argv = seen["argv"]
-    assert argv[argv.index("--kernel") + 1] == "legacy"
+    assert "--kernel" not in argv
     assert "--contract-shots" not in argv
 
 
