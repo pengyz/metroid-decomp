@@ -135,8 +135,8 @@
 
 | 编号 | 帧号 / 字段 | 现象与证据 | 责任任务 / 状态 |
 |---|---|---|---|
-| known-gap 7 | `enemy.slots` 全窗；Crawler slot4/5、Squeept slot4、Dragon `enemy.projectile_slots` f1031–1400、Polyp `enemy.projectile_slots` 950–1400、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 目标槽 | 无整数 shift 可对齐（真差异或混合）；细节 `docs/findings/placement-provision-known-gaps.md` known-gap 7、`docs/findings/enemy-ai-coverage.md` 批次 A–D | Task 8 后续：按层定位后修或登记原版 quirk |
-| known-gap 11 | `place-room-kraid-slice` 窗口 850..1200 `enemy.slots`（Kraid 槽 0 f851 起 behavior/delay/anim_delay 差；f860 oracle 24/15/8 vs modern 90/13/4） | Kraid Boss AI/弹体行为时序 | Task 8 后续：按层定位 |
+| known-gap 7 | `enemy.slots` 全窗；Crawler slot4/5、Squeept slot4、Dragon `enemy.projectile_slots` f1031–1400、Polyp `enemy.projectile_slots` 950–1400、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 目标槽 | 无整数 shift 可对齐（真差异或混合）；细节 `docs/findings/placement-provision-known-gaps.md` known-gap 7、`docs/findings/enemy-ai-coverage.md` 批次 A–D | Task 8 后（后续任务）：按层定位后修或登记原版 quirk |
+| known-gap 11 | `place-room-kraid-slice` 窗口 850..1200 `enemy.slots`（Kraid 槽 0 f851 起 behavior/delay/anim_delay 差；f860 oracle 24/15/8 vs modern 90/13/4） | Kraid Boss AI/弹体行为时序 | Task 8 后（后续任务）：按层定位 |
 | known-gap 13 | `place-room-21-vjump-slice` f1208–1209（窗口 1000..1200 外）`world.scroll_x`/`player.position_x` 1 帧相位（受击击退向左滚屏起拍） | 不得用 `phase_tolerance` 放宽（已评估无统一 k）；根因待定位 | 待根因定位/修复 |
 | known-gap 12 | `place-room-10-lava-slice` / `place-room-10-varia-slice` `player.health` 首降 f973 vs f970（3 帧；FrameCount+2 不能单独解释） | 岩浆伤害相位，部分归 known-gap 8 | 待查未解释 1 帧 |
 | known-gap 20 | `s5-title-flow` 渲染 f360 13272px（SamusIntro reveal 现代早 1 帧）；`s5-gameover-password` `player_died` modern f2403 vs oracle f3255 | 根因未入仓证；密码/GameOver 屏按 m22534/m22559 不实现 | 待证 root cause |

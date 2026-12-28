@@ -172,7 +172,7 @@
 
 ## 16. 外壳分层迁移登记（2026-12-22；Task1–6，验证/退役前）
 
-方案与计划见 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md`。截至本节记录：Task1（`game-audio-apu`，`49be5314`）、Task2（`game-app`/`SceneProjection`/`game-domain::hash`，`10b1f2f8`）、Task3（`game-contract`，`abf550f6`）、Task4（legacy 宿主迁 `game-oracle`、平台壳 PCM-only、删 `game-platform/src/apu.rs`，`6c06a8ab`）、Task5（`game-pc` modern 产品入口，`63b0902e`）已合并 master；Task6（工具/文档/门禁接线）在 `wp-shell-task6-tools` 完成并待复核/合并。Task7（100% Lord Tom TAS 对拍与用户看录屏，内部对拍不阻塞退役）、Task7b（默认 `default-members` 切 `crates/game-pc` 与阶段2出口 `v-shell-exit`；2026-12-29 已切换默认入口，`v-shell-exit` PASS）、Task8（删除旧核心/旧 leaf/整个 `game-oracle` 包、门禁切换）已执行（`28e2cdf1` 门禁/基线退役 + 删除提交；见 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` Task 8 完成读数）。
+方案与计划见 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md`。截至本节记录：Task1（`game-audio-apu`，`49be5314`）、Task2（`game-app`/`SceneProjection`/`game-domain::hash`，`10b1f2f8`）、Task3（`game-contract`，`abf550f6`）、Task4（legacy 宿主迁 `game-oracle`、平台壳 PCM-only、删 `game-platform/src/apu.rs`，`6c06a8ab`）、Task5（`game-pc` modern 产品入口，`63b0902e`）已合并 master；Task6（工具/文档/门禁接线）在 `wp-shell-task6-tools` 完成并待复核/合并。Task7（100% Lord Tom TAS 对拍与用户看录屏，内部对拍不阻塞退役）、Task7b（默认 `default-members` 切 `crates/game-pc` 与阶段2出口 `v-shell-exit`；2026-12-29 已切换默认入口，`v-shell-exit` PASS）、Task8（删除旧核心/旧 leaf/整个 `game-oracle` 包、门禁切换）已执行（`28e2cdf1` 门禁/基线退役 + 删除提交 `6847cd3d`；见 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` Task 8 完成读数）。
 
 | 项 | 登记 |
 |---|---|
@@ -181,7 +181,7 @@
 | 音频/工具接线（Task6） | `tools/audio_gate.sh` 扩 `--kernel legacy|modern`：legacy 保留 3 条断言（`region_bgm`/`jump_sfx`/`item_bgm_return`）与读数；modern 4 条音频断言（同 id 兼容窗口 + `provisions_bombs`）+ 1 条 manifest 断言（`s2-s1-bombs` f805 `player.gear=17`、f811 rolling、f810 `player_bomb_placed`），经 `game-contract` 无 `--poke`/`--start-*`。`tools/contract/run.py` modern→`game-contract`、legacy→`game-oracle --bin game-shell-pc`（Task3/4 完成）；`tools/parity.py audio --kernel` 支持透传。文档入口（README/quickstart/`docs/spec/presentation-contract.md`/`docs/design/parity-pipeline-contract.md`）按新二进制与契约 `emitter.tool` 兼容标识更新。 |
 | 当前仍保留/未退役 | 无旧核心/旧 leaf/旧 `game-oracle` 包（2026-12-29 Task 8 已删除 `crates/game-core/**`、`crates/game-leaf/**`、`crates/game-oracle/**`）；`game-shell-pc` 仅剩平台库（依赖 `game-platform`+`minifb`）；`tools/` 历史 findings 中的旧 `game-shell-pc` 命令为历史证据不改写；默认入口 `game-pc`/modern，`tools/contract/run.py` 仅支持 modern（`--kernel legacy` 显式报错退役）；保留 FCEUX harness（`oracle/`、`tools/fceux_*`、`shots_fceux/gen4`）、`rom/`、`movies/`。 |
 
-阶段 2 出口按 D8 已达成：Task7b 默认切换完成（`fd2e6187`）与 `v-shell-exit` 独立复核 PASS（功能用例覆盖主要玩法 + 人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞）；Task8 旧核心退役已执行（`28e2cdf1` 门禁/基线 + 删除提交）。Task7 100% Lord Tom TAS 仅内部对拍，不作为退役硬前置。【2026-12-29 更正】
+阶段 2 出口按 D8 已达成：Task7b 默认切换完成（`fd2e6187`）与 `v-shell-exit` 独立复核 PASS（功能用例覆盖主要玩法 + 人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞）；Task8 旧核心退役已执行（`28e2cdf1` 门禁/基线 + 删除提交 `6847cd3d`）。Task7 100% Lord Tom TAS 仅内部对拍，不作为退役硬前置。【2026-12-29 更正】
 
 > 【2026-12-26 更正：用户 m11771 裁定 A】Task7 验收通关改走无 bug 路线；100% Lord Tom TAS 仅作内部对拍/机制验证输入（不得用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch）。
 

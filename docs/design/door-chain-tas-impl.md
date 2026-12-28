@@ -10,6 +10,8 @@
 
 ## 1. 文件清单（全部在 `tools/` 内，`crates/` 零改动）
 
+> 【2026-12-29 更正】Task 8 旧核心退役：`tools/scenarios/check_door_chain.py` 与 `tools/tests/test_door_chain_scenario.py` 已随 legacy 工具链删除，本文第 1–4 节命令与文件引用为历史记录（不再可执行）；现代等价覆盖由 `tools/contract/run.py` 场景与 D8 功能用例承担。
+
 | 文件 | 作用 |
 |---|---|
 | `tools/scenarios/door-chain-two.txt` | DSL 场景（开机 + 影片前 2100 帧，读 `$56/$57/$5A/$50/$4F`），由 `tools/scenario_run.py` 解析 |

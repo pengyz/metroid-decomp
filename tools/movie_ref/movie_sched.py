@@ -38,7 +38,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import scenario_run  # noqa: E402
-import scenario_run  # noqa: E402
 
 
 def validate_inputlog(inputlog: Path) -> None:
