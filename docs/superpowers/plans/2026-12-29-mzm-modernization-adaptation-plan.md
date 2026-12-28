@@ -18,6 +18,7 @@
 - **只借鉴不复制**：MZM 的 **结构/状态机/信息架构** 可参考；**关卡数据、剧情、美术、音乐、代码**不复制（§9）。动画帧优先找社区 NES 风格素材并核许可，否则自制。
 - **先缝后功能**：每批先补扩展缝（内容/房间图/视口/存档/地图投影），再由功能消费；每步可独立验收。
 - **小步提交 + 独立对抗复核**（AGENTS §5）：每切片：实现 → 测试/门禁 → 独立 verifier（证伪立场）pass → 提交 → push。
+- 与既有 Stage B 路线的关系：`docs/design/stage-b-roadmap.md` B1（存档）、B2（地图）、B3（新动作）、B4（宽屏 + 视口参数化）给出同向目标与「默认关、现代路径显式开关」的判据；但该文写于旧 `game-core` 时代（已退役），缝的落点改为 `game-domain`/`game-sim`/`game-present`/`game-app`/`game-pc`。本计划的 Phase 0 = B4 前置（视口/相机）+ B1 的领域快照 + B2 的房间图/小地图，且按用户 m34027 本批**不做** B6 地形/能力锁与 B3 新动作。
 
 ## 2. 当前架构缺口（事实见 findings，A 级）
 
@@ -26,8 +27,8 @@
 | 内容/房间图 | `crates/game-domain/src/room.rs:19`（`RoomLayout{columns,rows,cells,palette}`）；无 RoomGraph/连接边/地图坐标 | 宽屏、地图、存档室、新房间 |
 | 固定 32×30 房 | `crates/game-sim/src/content.rs:13,15`；`crates/game-sim/src/room.rs:127`（`RoomState` 固定网格）；`crates/game-sim/src/world.rs:12`（`WORLD_MAP_COLUMNS=32`） | 大房间、滚屏、MZM 式房间尺寸 |
 | 粗进度 | `crates/game-domain/src/progress.rs:134`（`explored: Vec<RoomKey>`） | 地形揭示/探索变色、道具/hatch/事件持久化 |
-| 输入 | `crates/game-domain/src/input.rs:34,46`（NES `Buttons`） | 蹲/斜向/下刺 |
-| 视口/相机 | `crates/game-present/src/lib.rs:212`（`SceneView.scroll_x/y: u8`、`display_page`）；`crates/game-app/src/view.rs:91`；`crates/game-pc/src/main.rs:19,33`（NES 256×224） | 宽屏、现代相机、小地图/地图 UI |
+| 输入 | `crates/game-domain/src/input.rs:5-14,34,46`（`Buttons`/`InputFrame`/`InputIntent`，NES 8 键） | 蹲/斜向/下刺 |
+| 视口/相机 | `crates/game-domain/src/scroll.rs:54`（`Viewport{scroll_x:u8,scroll_y:u8,map_x:u8,map_y:u8,direction}`）；`crates/game-sim/src/scroll.rs:28-45,71-76`（`ScrollRuntime`/`ScrollState`）；`crates/game-present/src/lib.rs:212`（`SceneView.scroll_x/y: u8`、`display_page`）；`crates/game-app/src/view.rs:91`；`crates/game-present-nes/src/present.rs:12,14`（`WIDTH=256`/`HEIGHT=240`）；`crates/game-pc/src/main.rs:45-55,339-381`（选 `NesRenderer` 并 `render_with`） | 宽屏、现代相机、小地图/地图 UI |
 | 存档设施 | grep 无 `SaveStorage`/序列化 | 存读档、存档点 |
 | 动作状态机 | `crates/game-sim/src/player.rs`（NES 姿态/动作）与 MZM ~40+ pose 差距大 | 新动作（下一批） |
 
@@ -43,10 +44,10 @@
 **P0-2 解除固定 32×30 房**
 - 把模拟里对 `TILE_COLUMNS/TILE_ROWS` 的常量使用改为 `layout.columns/rows` 派生；默认内容仍为 32×30。
 - 场景 `crates/game-app/src/view.rs` 的页网格按视图窗口取，不再假定固定页数。
-- 验收：默认输出不变；一个 >256 像素宽的测试房可加载/碰撞/穿越；测试覆盖边界与溢出。
+- 验收：默认输出不变；用一个 >256 像素宽的 **测试 fixture 房间**（仅单元测试构造，不进入游戏内容包、不改变游戏内房间布局/地形）验证可加载/碰撞/穿越；测试覆盖边界与溢出。
 
 **P0-3 视口参数化 + 现代相机（宽屏基础）**
-- `game-present`：新增 `Viewport{width,height}` 与世界相机（房间像素坐标）；`SceneView` 保留旧字段直到 NES 后端完成适配，再迁移为相机/视口（NES 后端通过适配器重算 `scroll_x/scroll_y/display_page`，保真仍逐像素等价）。
+- `game-domain` 已有 `Viewport{scroll_x,scroll_y,map_x,map_y,direction}`（u8，`crates/game-domain/src/scroll.rs:54`）；**定案：扩展 `game-domain::Viewport` 的 `scroll_x/scroll_y` 为 `u16` 世界像素滚动（仍不含屏幕坐标/视口几何，遵守 game-domain 无屏幕坐标原则）**；视口几何为独立类型 `ViewportGeometry{width:u16,height:u16}`，放 `game-present`（与 `Viewport` 不同名，不冲突；`game-sim` 侧 `ScrollRuntime`/`ScrollState` 同步从 `u8` 扩为 `u16` 并保留 NES 适配映射）；`game-present` 的 `SceneView` 保留旧字段直到 NES 后端完成适配，再迁移为相机/视口（NES 后端通过适配器重算 `scroll_x/scroll_y/display_page`，保真仍逐像素等价）。
 - `game-pc`：显式参数 `--viewport 256x224|384x224`（或 `--widescreen 384x224`）与 `--scale` 组合；默认 256×224。
 - 相机规则先在房间内跟随（边界夹取、平滑/死区可配），逻辑在 sim/app 明确层，不进 NES 像素坐标。
 - 验收：默认 256×224 渲染与 `gates l4` 不回归；384×224 帧渲染可复算（宽度/裁剪测试）；相机越界/平滑单测；`--index-face` 兼容说明。
@@ -57,8 +58,8 @@
 - 验收：往返一致（保存→重置→读取，状态字段逐个相等）；损坏/未知版本文件拒绝且不崩溃；不影响 84 场景与默认输出；独立 verifier。注意：**不做存档室、不改房间布局**（用户约束）。
 
 **P0-5 地图（实时小地图 + 暂停大地图）**
-- `game-domain`：地图投影（由内容包 `RoomMetadata.map_x/map_y` + 已探索集合生成每区地图格）；探索标记在房间进入时更新 `Progress.explored`（保持既有语义，不引入逐格地形揭示——后者属下一阶段的地形揭示，涉及改地形数据）。
-- 呈现/UI：`game-present`/`game-app` 增加 HUD 小地图（角落方块，当前房间高亮）与暂停界面大地图（Start/Pause 切换，区域地图整屏，已探索/未探索两色；参考 MZM 的 32×32 位图布局但不复制其数据）；有 UI 状态机（Explore/Pause/Map）与输入路由；不干扰模拟时序。
+- `game-domain`：地图投影（由内容包 `RoomMetadata.map_x/map_y` + 已探索集合生成每区地图格）；探索标记在房间进入时更新 `Progress.explored`（保持既有语义）。**本批不做逐格地形揭示、不做地形/房间布局修改**；地形揭示若后续要做，须先区分「只读显示位图（不改地形）」与「真正地形改写」，属 Phase 2。
+- 呈现/UI：`game-present`/`game-app` 增加 HUD 小地图（角落方块，当前房间高亮）与暂停界面大地图（Start/Pause 切换，区域地图整屏，仅**已探索/未探索二态**（灰/黑）+ 当前房间高亮；不做 MZM 式区域着色/道具色/逐格揭示/探索变色；参考 MZM 的 32×32 位图布局但不复制其数据）；有 UI 状态机（Explore/Pause/Map）与输入路由；不干扰模拟时序。
 - 验收：默认模式可关闭/不改变现有像素；现代模式可显示小地图/暂停地图；地图投影单测（探索位翻转/当前房间高亮）；手动录屏与脚本测试；独立 verifier。地图室/地形揭示/探索变色留在下一批（用户约束：本批不改地形）。
 
 **P0-6 现代相机与活动支持**

@@ -29,10 +29,12 @@
 - `refs/mzm/nes_metroid/emulator/emulator_eu_part6.gba`
 - `refs/mzm/nes_metroid/emulator/emulatorUnused_eu.gba`
 
-另外复制了从 ROM 提取的本地数据（同样被 mzm `.gitignore` 忽略）：
+另外复制了从 ROM 提取的本地数据（被 mzm `.gitignore` 忽略，仅本地存在）：
 
 - `refs/mzm/include/extracted/`（33M，房间/角色图形与音效提取产物）
-- `refs/mzm/sound/direct_sound_samples/`、`refs/mzm/sound/programmable_wave_samples/`
+- `refs/mzm/sound/direct_sound_samples/`（提取产物，本地忽略）
+
+`refs/mzm/sound/programmable_wave_samples/` 是上游已跟踪目录（如 `wave000_square50.pcm` 由 `git ls-files` 可见），不是仅本地复制且被忽略的提取产物；其中的本地复制文件是否被忽略需单独判断。
 
 用途：本地分析 MZM 资源格式/动画帧/OAM 表；不做任何发布或入库。若需重建提取数据：在 `refs/mzm` 执行 `make REGION=eu extract`（依赖 `mzm_eu_baserom.gba`、python3、agbcc/binutils-arm-none-eabi，见其 README/Makefile:179-186）。
 
