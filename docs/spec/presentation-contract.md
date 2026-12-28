@@ -272,12 +272,12 @@ flowchart LR
 | `observe_events` | 事件 id 列表；可空 |
 | `checkpoints` | 本地帧号列表（在该帧比较 `observe_fields`）；可空（仅比事件） |
 | `shot_range` | 可选 `[from_frame,to_frame]`（本地帧号闭区间）：逐帧落盘截图（FCEUX PNG + modern `.rgb`，与 `checkpoints` 取并集）；用于逐帧渲染对拍/人看 |
-| `frame_compare` | 可选 `{"from_frame":F,"to_frame":T,"shift":S}`（`shift` 缺省 0）：对 `F..=T` 每一帧比较 `observe_fields` 全字段（impl 侧取 `frame+shift`），报告增加 `kind:"frame_fields"` check；差异按连续帧合并 runs 并逐差异帧给 `state_mismatch` divergence。`shift` 仅用于显式登记已知相位差的场景，不默认放宽 |
+| `frame_compare` | 可选 `{"from_frame":F,"to_frame":T,"shift":S}`（`shift` 缺省 0）：对 `F..=T` 每一帧比较 `observe_fields` 全字段（impl 侧取 `frame+shift`），报告增加 `kind:"frame_fields"` check；差异按连续帧合并 runs 并逐差异帧给 `state_mismatch` divergence。`shift` 仅用于显式登记已知相位差的场景，不默认放宽。可选 `phase_tolerance: {"frames": 0|1, "fields": [...], "reason": "...", "evidence"?: "..."}`（用户 m31185 裁定，仅 ≤1 帧相位，见 §7.1） |
 | `tolerance_ids` | 容差 manifest 条目 id 列表；可空（默认全等） |
 | `media` | 可选：`{"screenshot_frames":[...]}`，诊断用 |
 | `notes` | 输入素材来源、已知缺口说明 |
 
-约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`shot_range` 须为恰两整数 `from_frame<=to_frame` 且落在 `start_frame..=end_frame`；`frame_compare` 的 `from_frame/to_frame` 为闭区间（`from_frame<=to_frame`、落在帧范围内），`shift` 为整数且区间加 shift 后仍在帧范围内；`tolerance_ids` 条目必须存在且引用容差的场景 `checkpoints` 含 `end_frame`（见 §5.3）；`oracle_alignment` 仅 `scenario_case` 可登记、`pre_roll_frames` 非零须有证据、`movie_slice` 须缺省或 0；`input` 为 `scenario_case` 时 `start_frame/end_frame` 可省略（按 §4.6 解析器口径填入 header）；输入文件必须存在且哈希可计算。
+约束：`observe_fields` 与 `observe_events` 至少一项非空；所有被引用的字段/事件必须在映射表中为 `verified`；`checkpoints` 落在帧范围内；`shot_range` 须为恰两整数 `from_frame<=to_frame` 且落在 `start_frame..=end_frame`；`frame_compare` 的 `from_frame/to_frame` 为闭区间（`from_frame<=to_frame`、落在帧范围内），`shift` 为整数且区间加 shift 后仍在帧范围内；`frame_compare.phase_tolerance` 可选，只允许键 `{frames, fields, reason, evidence}`，`frames` 为 int 且仅 0/1，`fields` 为非空字符串列表且每项 ⊆ 该场景 `observe_fields`，`reason` 非空且匹配证据指针 `known-gap N` / `XX:XXXX` / `fN` 之一，`evidence` 若给须非空字符串；`tolerance_ids` 条目必须存在且引用容差的场景 `checkpoints` 含 `end_frame`（见 §5.3）；`oracle_alignment` 仅 `scenario_case` 可登记、`pre_roll_frames` 非零须有证据、`movie_slice` 须缺省或 0；`input` 为 `scenario_case` 时 `start_frame/end_frame` 可省略（按 §4.6 解析器口径填入 header）；输入文件必须存在且哈希可计算。
 
 ### 5.2 基线场景覆盖类别
 
@@ -379,6 +379,7 @@ flowchart TB
 - 总体判定：仅当所有声明比较均 `match` 且无 `not_covered` 时为 `pass`（退出码 0）；任一 `diverge` 或 `not_covered` 为 `fail`（退出码 1）；任一 `error` 为 `error`（退出码 2）。`compare` 单场景同此退出码。
 - 事件判定：声明的某一事件类型在整场景中至少一侧完全未出现 → `not_covered`；两侧在全场景均有出现，但计数/次序/数据不符或容差窗口内相位超限/窗口内缺失 → `diverge`。
 - 逐帧字段比较（`frame_compare`）：对 `from_frame..=to_frame` 每帧比较场景声明的 `observe_fields`（impl 取 `frame+shift`）；任一字段不等即该帧 `state_mismatch`（divergence 带 `frame_compare:true` 与 `impl_frame`），按连续差异帧合并为 `runs`（含 `from_frame/to_frame/fields`，`run_count`）；字段任一帧缺失记 `not_covered`；无差异记 `status:"match"`。检查项为 `{"kind":"frame_fields", ...}`。
+- 相位放宽（`phase_tolerance`，用户 m31185 裁定；默认不声明，strict 判定不变）：`frame_compare` 可声明 `{"frames": 0|1, "fields": [...], "reason": "<证据指针>", "evidence"?: "..."}`，字段/理由约束见 §5.2。strict 的 `status/result/first_divergence` 与退出码不变；`frame_fields` check 增加 `"functional": {"status","frames","offset","undeclared_offset":0,"fields":{fid:{"status"}}}`，报告增加 `functional_result`（未声明 `phase_tolerance` 时 `functional_result = strict result`）。functional 判定：**未声明**字段逐帧严格（`impl` 取 `frame+shift`，offset=0）；**声明**字段共用同一全窗统一整数 offset `k ∈ [-frames, +frames]`（跨字段跨帧统一，`o_state[fid][frame] == i_state[fid][frame+shift+k]` 用 `_value_equal`，impl 帧越界按不匹配处理）；缺失字段按 `not_covered`；无任何统一 `k` 可对齐 → `diverge`。`compare.exit_code` 仍以 strict `result` 为准；`run` 与 `compare` CLI 可选 `--functional-exit`（仅 strict `diverge` 且 `functional_result=="match"` 时退出码 0，默认不带参数退出码不变）。
 - 首分歧分类：`event_mismatch`、`state_mismatch`、`missing_field`、`missing_event`、`phase_tolerance_exceeded`、`missing_frame`、`header_mismatch`、`adapter_error`。
 
 ### 7.2 报告
@@ -389,6 +390,7 @@ flowchart TB
 |---|---|
 | `scenario` / `schema_version` | 场景 id、契约 schema 版本 |
 | `status` | `pass` / `fail` / `error` 及四类细项 |
+| `functional_result` | 功能判定（`match`/`diverge`/`not_covered`/`error`）：未声明 `phase_tolerance` 时等于 `result`；声明时按 §7.1 放宽规则重新判定（顶层 `status/result/first_divergence` 仍为 strict） |
 | `runs` | 每侧运行次数、各次流 sha256、构建标签（impl）、oracle 版本 |
 | `checks` | 事件比较、检查点字段比较、容差应用记录（引用的容差 id 与窗口） |
 | `first_divergence` | 帧号、类别、期望/实际（事件或字段值） |

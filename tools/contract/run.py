@@ -192,7 +192,14 @@ def cmd_compare(args: argparse.Namespace) -> int:
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(schema.canonical_json(rep) + "\n", encoding="utf-8")
     print(report.summary_text(rep))
-    return compare.exit_code(outcome.result)
+    rc = compare.exit_code(outcome.result)
+    if (
+        getattr(args, "functional_exit", False)
+        and outcome.result == "diverge"
+        and outcome.functional_result == "match"
+    ):
+        rc = 0
+    return rc
 
 
 def cmd_capture_oracle(args: argparse.Namespace) -> int:
@@ -340,6 +347,7 @@ def run_scenario(
     scenarios_path: Path | None = None,
     kernel: str = "legacy",
     contract_shots: str | None = None,
+    functional_exit: bool = False,
 ) -> tuple[int, dict]:
     """重复采集两侧流、校验确定性并比较，写 report.json，返回 (退出码, 报告)。"""
     data_dir = Path(data_dir) if data_dir is not None else schema.DEFAULT_DATA_DIR
@@ -423,7 +431,11 @@ def run_scenario(
 
     if errors or "oracle" not in streams or "impl" not in streams:
         outcome = compare.Outcome(
-            scenario=scenario["id"], status="error", result="error", errors=errors
+            scenario=scenario["id"],
+            status="error",
+            result="error",
+            errors=errors,
+            functional_result="error",
         )
         report_path = run_out_dir / "report.json"
         rep = report.build_report(
@@ -466,7 +478,10 @@ def run_scenario(
     (run_out_dir / "report.json").write_text(
         schema.canonical_json(rep) + "\n", encoding="utf-8"
     )
-    return compare.exit_code(outcome.result), rep
+    rc = compare.exit_code(outcome.result)
+    if functional_exit and outcome.result == "diverge" and outcome.functional_result == "match":
+        rc = 0
+    return rc, rep
 
 
 def cmd_capture_impl(args: argparse.Namespace) -> int:
@@ -562,6 +577,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             scenarios_path=scenarios_path,
             kernel=getattr(args, "kernel", "legacy"),
             contract_shots=getattr(args, "contract_shots", None),
+            functional_exit=getattr(args, "functional_exit", False),
         )
         print(report.summary_text(rep))
         worst = max(worst, rc)
@@ -599,6 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     p_compare.add_argument("--impl", required=True)
     p_compare.add_argument("--report", default=None)
     p_compare.add_argument("--data-dir", default=None)
+    p_compare.add_argument("--functional-exit", action="store_true")
     p_compare.set_defaults(func=cmd_compare)
     p_cap = sub.add_parser("capture-oracle")
     p_cap.add_argument("scenario")
@@ -629,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--build", default="unknown")
     p_run.add_argument("--kernel", choices=("legacy", "modern"), default="legacy")
     p_run.add_argument("--contract-shots", default=None)
+    p_run.add_argument("--functional-exit", action="store_true")
     p_run.set_defaults(func=cmd_run)
     args = parser.parse_args(argv)
     return args.func(args)

@@ -318,3 +318,171 @@ def test_frame_compare_missing_field_is_not_covered():
     assert check["status"] == "not_covered"
     missing = [n for n in out.not_covered if n.get("field") == "flow.mode"]
     assert len(missing) == 1
+
+
+def _phase_scenario(fields, *, frames_tol=1, reason="known-gap 7"):
+    s = _scenario(observe_events=[])
+    s["observe_fields"] = fields
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 6
+    s["frame_compare"] = {
+        "from_frame": 2,
+        "to_frame": 5,
+        "phase_tolerance": {
+            "frames": frames_tol,
+            "fields": fields,
+            "reason": reason,
+        },
+    }
+    return s
+
+
+def _states(n, **by_field):
+    out = []
+    for i in range(1, n + 1):
+        out.append({fid: vals[i - 1] for fid, vals in by_field.items()})
+    return out
+
+
+def _streams(scenario, ostates, istates):
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    h = header(scenario, mapping_version=obs["mapping_version"])
+    of = [
+        {"kind": "frame", "frame": i, "state": st, "events": []}
+        for i, st in enumerate(ostates, 1)
+    ]
+    inf = [
+        {"kind": "frame", "frame": i, "state": st, "events": []}
+        for i, st in enumerate(istates, 1)
+    ]
+    return obs, tol, h, of, inf
+
+
+def test_phase_tolerance_declared_field_offset_matches_functionally():
+    s = _phase_scenario(["flow.mode"])
+    s["frame_compare"]["from_frame"] = 1
+    s["frame_compare"]["to_frame"] = 4
+    s["input"]["end_frame"] = 5
+    o = _states(5, **{"flow.mode": ["title", "game", "game", "game", "game"]})
+    i = _states(5, **{"flow.mode": ["title", "title", "game", "game", "game"]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge" and out.functional_result == "match"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["status"] == "match"
+    assert check["functional"]["offset"] == 1
+    assert check["functional"]["fields"] == {"flow.mode": {"status": "match"}}
+    assert out.first_divergence["field"] == "flow.mode"
+
+
+def test_phase_tolerance_fields_need_different_offsets_is_functional_diverge():
+    s = _phase_scenario(["flow.mode", "player.health"])
+    o = _states(
+        6,
+        **{
+            "flow.mode": ["a", "b", "c", "c", "c", "c"],
+            "player.health": [7, 8, 9, 9, 9, 9],
+        },
+    )
+    i = _states(
+        6,
+        **{
+            "flow.mode": ["a", "b", "b", "c", "c", "c"],
+            "player.health": [8, 9, 9, 9, 9, 9],
+        },
+    )
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge"
+    assert out.functional_result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["status"] == "diverge"
+    assert check["functional"]["offset"] is None
+    assert check["functional"]["fields"]["flow.mode"]["status"] == "match"
+    assert check["functional"]["fields"]["player.health"]["status"] == "match"
+
+
+def test_phase_tolerance_same_field_needs_different_offset_per_frame():
+    s = _phase_scenario(["flow.mode"])
+    s["frame_compare"]["from_frame"] = 2
+    s["frame_compare"]["to_frame"] = 3
+    s["input"]["end_frame"] = 4
+    o = _states(4, **{"flow.mode": ["w", "p", "q", "q"]})
+    i = _states(4, **{"flow.mode": ["w", "p", "z", "q"]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge" and out.functional_result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["fields"]["flow.mode"]["status"] == "diverge"
+
+
+def test_phase_tolerance_undeclared_field_one_frame_diff_is_functional_diverge():
+    s = _phase_scenario(["flow.mode"])
+    s["observe_fields"] = ["flow.mode", "player.health"]
+    o = _states(6, **{"flow.mode": ["t"] * 6, "player.health": [10] * 6})
+    i = _states(6, **{"flow.mode": ["t"] * 6, "player.health": [10, 10, 11, 10, 10, 10]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge"
+    assert out.functional_result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    # 未声明字段在 func 检查里不列入 fields（只列声明字段），但整体 functional=diverge
+    assert check["functional"]["status"] == "diverge"
+    assert check["functional"]["fields"] == {"flow.mode": {"status": "match"}}
+
+
+def test_phase_tolerance_value_difference_is_functional_diverge():
+    s = _phase_scenario(["flow.mode"])
+    o = _states(6, **{"flow.mode": ["title"] * 6})
+    i = _states(6, **{"flow.mode": ["title", "title", "game", "title", "title", "title"]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge" and out.functional_result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["fields"]["flow.mode"]["status"] == "diverge"
+
+
+def test_phase_tolerance_missing_field_is_not_covered():
+    s = _phase_scenario(["flow.mode"])
+    o = _states(6, **{"flow.mode": ["t"] * 6})
+    i = _states(6, **{"flow.mode": ["t"] * 6})
+    i[2] = {}
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "not_covered"
+    assert out.functional_result == "not_covered"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["status"] == "not_covered"
+    assert check["functional"]["fields"]["flow.mode"]["status"] == "not_covered"
+
+
+def test_phase_tolerance_window_edge_offset_out_of_range_is_functional_diverge():
+    s = _phase_scenario(["flow.mode"])
+    s["frame_compare"]["from_frame"] = 2
+    s["frame_compare"]["to_frame"] = 5
+    s["input"]["end_frame"] = 5
+    o = _states(5, **{"flow.mode": ["title", "game", "game", "game", "game"]})
+    i = _states(5, **{"flow.mode": ["title", "title", "game", "game", "game"]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    # k=+1 需要 impl 帧 6（越界）→ 不能对齐；k=0 有差异
+    assert out.result == "diverge"
+    assert out.functional_result == "diverge"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert check["functional"]["offset"] is None
+
+
+def test_functional_result_equals_strict_without_phase_declaration():
+    obs, sc, tol = schema.load_manifests(ROOT / "data" / "contract")
+    s = _scenario(observe_events=[])
+    s["checkpoints"] = []
+    s["input"]["end_frame"] = 4
+    s["frame_compare"] = {"from_frame": 1, "to_frame": 3}
+    h = header(s, mapping_version=obs["mapping_version"])
+    f = frames_for(4, {"flow.mode": "title"})
+    out = compare.compare_streams(h, f, h, f, s, obs, tol)
+    assert out.result == "match" and out.functional_result == "match"
+    check = next(c for c in out.checks if c.get("kind") == "frame_fields")
+    assert "functional" not in check
+    rep = report.build_report(s["id"], out, oracle_header=h, impl_header=h, commands=[])
+    assert rep["functional_result"] == "match" and rep["result"] == "match"

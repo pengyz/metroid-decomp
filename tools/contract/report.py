@@ -36,6 +36,7 @@ def build_report(
         "schema_version": schema.SCHEMA_VERSION,
         "status": outcome.status,
         "result": outcome.result,
+        "functional_result": getattr(outcome, "functional_result", "") or outcome.result,
         "runs": runs,
         "checks": list(getattr(outcome, "checks", []) or []),
         "first_divergence": getattr(outcome, "first_divergence", None),

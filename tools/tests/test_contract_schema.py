@@ -332,3 +332,59 @@ def test_area_provision_range_and_room_group():
     ]
     assert _validate(sc) == []
 
+
+
+def _phase_compare(phase, **extra):
+    fc = {"from_frame": 1, "to_frame": 10}
+    if phase is not None:
+        fc["phase_tolerance"] = phase
+    fc.update(extra)
+    return fc
+
+
+def test_phase_tolerance_valid_shapes_accepted():
+    _, _, sc = _base_case()
+    variants = [
+        {"frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7"},
+        {"frames": 0, "fields": ["flow.mode", "player.health"], "reason": "07:C0C5"},
+        {"frames": 1, "fields": ["flow.mode"], "reason": "f1100 观察"},
+        {
+            "frames": 1,
+            "fields": ["flow.mode"],
+            "reason": "known-gap 17",
+            "evidence": "f1249/f1250",
+        },
+    ]
+    for phase in variants:
+        sc["frame_compare"] = _phase_compare(phase)
+        assert _validate(sc) == [], phase
+
+
+def test_phase_tolerance_rejects_unknown_keys_and_bad_frames():
+    _, _, sc = _base_case()
+    bads = [
+        {"frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7", "extra": 1},
+        {"frames": 2, "fields": ["flow.mode"], "reason": "known-gap 7"},
+        {"frames": -1, "fields": ["flow.mode"], "reason": "known-gap 7"},
+        {"frames": True, "fields": ["flow.mode"], "reason": "known-gap 7"},
+        {"frames": 1, "fields": [], "reason": "known-gap 7"},
+        {"frames": 1, "fields": "flow.mode", "reason": "known-gap 7"},
+        {"frames": 1, "fields": ["not.in.observe_fields"], "reason": "known-gap 7"},
+        {"frames": 1, "fields": ["flow.mode"], "reason": ""},
+        {"frames": 1, "fields": ["flow.mode"], "reason": "because"},
+        {"frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7", "evidence": ""},
+        {"frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7", "evidence": 3},
+        "not-an-object",
+    ]
+    for phase in bads:
+        sc["frame_compare"] = _phase_compare(phase)
+        assert any("phase_tolerance" in e for e in _validate(sc)), phase
+
+
+def test_phase_tolerance_still_rejects_unknown_frame_compare_keys():
+    _, _, sc = _base_case()
+    sc["frame_compare"] = _phase_compare(
+        {"frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7"},
+        tolerance_window=1,
+    )
+    assert any("frame_compare" in e for e in _validate(sc))

@@ -280,3 +280,89 @@ def test_legacy_cli_rejects_provisions_with_rc2(tmp_path):
         assert res.returncode == 2, (args, res.stdout, res.stderr)
         text = res.stdout + res.stderr
         assert "boot-title-start" in text and "provisions" in text and "modern" in text, text
+
+
+def _phase_cli_setup(tmp_path):
+    """写临时 data-dir + 一组 ±1 帧相位差异的 oracle/impl 流。"""
+    import shutil
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ("observation_map.json", "tolerances.json"):
+        shutil.copy(ROOT / "data" / "contract" / name, data / name)
+    sc = {
+        "id": "t-phase", "title": "t", "purpose": "t", "tier": "T2",
+        "profile": "fidelity",
+        "input": {"kind": "movie_slice",
+                  "file": "movies/eien86-6725M.inputlog",
+                  "start_frame": 1, "end_frame": 6},
+        "observe_fields": ["flow.mode"], "observe_events": [],
+        "checkpoints": [], "tolerance_ids": [],
+        "frame_compare": {
+            "from_frame": 2, "to_frame": 5,
+            "phase_tolerance": {
+                "frames": 1, "fields": ["flow.mode"], "reason": "known-gap 7",
+            },
+        },
+    }
+    (data / "scenarios.json").write_text(
+        json.dumps({"schema_version": schema.SCENARIOS_VERSION, "scenarios": [sc]},
+                   ensure_ascii=False),
+        encoding="utf-8",
+    )
+    mv = schema.load_manifests(ROOT / "data" / "contract")[0]["mapping_version"]
+    o = ["a", "b", "c", "c", "c", "c"]
+    i = ["a", "b", "b", "c", "c", "c"]  # impl 整体晚 1 帧（窗口 2..5 需 k=+1）
+    streams = {}
+    for kind, vals in (("oracle", o), ("impl", i)):
+        h = {
+            "kind": "header", "schema_version": "presentation-contract-v1",
+            "scenario": sc["id"], "profile": "fidelity",
+            "emitter": {"kind": kind,
+                        "tool": "fceux-2.2.3" if kind == "oracle" else "game-contract",
+                        "build": "test"},
+            "input": {"source": "movie_slice",
+                      "file": "movies/eien86-6725M.inputlog",
+                      "sha256": _input_sha(sc), "start_frame": 1, "end_frame": 6},
+            "frames": 6, "mapping_version": mv,
+            "alignment": {"pre_roll_frames": 0},
+        }
+        frames = [{"kind": "frame", "frame": n, "state": {"flow.mode": v}, "events": []}
+                  for n, v in enumerate(vals, 1)]
+        p = tmp_path / f"{kind}.jsonl"
+        p.write_text("\n".join(schema.canonical_json(x) for x in [h, *frames]) + "\n",
+                     encoding="utf-8")
+        streams[kind] = p
+    return data, sc, streams
+
+
+def test_compare_cli_functional_exit_flag(tmp_path):
+    from contract import run as R
+    data, sc, streams = _phase_cli_setup(tmp_path)
+    report_path = tmp_path / "report.json"
+    base = [
+        "compare", "--scenario", sc["id"],
+        "--oracle", str(streams["oracle"]), "--impl", str(streams["impl"]),
+        "--report", str(report_path), "--data-dir", str(data),
+    ]
+    assert R.main(base) == 1  # 默认仍按 strict
+    rep = json.loads(report_path.read_text(encoding="utf-8"))
+    assert rep["result"] == "diverge" and rep["functional_result"] == "match"
+    assert R.main([*base, "--functional-exit"]) == 0
+
+
+def test_run_cli_functional_exit_flag(tmp_path):
+    from contract import run as R
+    data, sc, streams = _phase_cli_setup(tmp_path)
+    out_root = tmp_path / "out"
+    sc_dir = out_root / sc["id"]
+    sc_dir.mkdir(parents=True)
+    (sc_dir / "oracle.jsonl").write_text(streams["oracle"].read_text(encoding="utf-8"),
+                                         encoding="utf-8")
+    (sc_dir / "impl.jsonl").write_text(streams["impl"].read_text(encoding="utf-8"),
+                                       encoding="utf-8")
+    base = [
+        "run", sc["id"], "--runs", "1", "--data-dir", str(data),
+        "--out-root", str(out_root), "--skip-oracle", "--skip-impl",
+    ]
+    assert R.main(base) == 1
+    assert R.main([*base, "--functional-exit"]) == 0

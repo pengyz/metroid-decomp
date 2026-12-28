@@ -17,6 +17,9 @@ OBSERVATION_MAP_VERSION = "observation-map-v1"
 SCENARIOS_VERSION = "scenarios-v1"
 TOLERANCES_VERSION = "tolerances-v1"
 
+# phase_tolerance.reason 必须引用的证据指针（known-gap 编号 / ASM bank:addr / 帧号）。
+_PHASE_REASON_RE = re.compile(r"known-gap \d+|[0-9A-F]{2}:[0-9A-F]{4}|f\d+")
+
 DEFAULT_DATA_DIR = ROOT / "data" / "contract"
 
 FIELD_DOMAINS = ("player", "flow", "world", "enemy", "item", "audio", "system")
@@ -505,7 +508,7 @@ def validate_scenarios(
             if not isinstance(frame_compare, dict):
                 errs.append(f"{label} 必须是对象")
             else:
-                extra = set(frame_compare) - {"from_frame", "to_frame", "shift"}
+                extra = set(frame_compare) - {"from_frame", "to_frame", "shift", "phase_tolerance"}
                 if extra:
                     errs.append(f"{label} 有未知键: {sorted(extra)}")
                 fc_from = frame_compare.get("from_frame")
@@ -524,6 +527,48 @@ def validate_scenarios(
                         errs.append(
                             f"{label} 区间加 shift={shift} 后超出本地帧范围 1..{frames_count}"
                         )
+                phase = frame_compare.get("phase_tolerance")
+                if phase is not None:
+                    plabel = f"{label}.phase_tolerance"
+                    if not isinstance(phase, dict):
+                        errs.append(f"{plabel} 必须是对象")
+                    else:
+                        p_extra = set(phase) - {"frames", "fields", "reason", "evidence"}
+                        if p_extra:
+                            errs.append(f"{plabel} 有未知键: {sorted(p_extra)}")
+                        p_frames = phase.get("frames")
+                        if not _is_int(p_frames):
+                            errs.append(f"{plabel}.frames 必须是 int")
+                        elif p_frames not in (0, 1):
+                            errs.append(f"{plabel}.frames 只允许 0 或 1")
+                        p_fields = phase.get("fields")
+                        sc_fields = [
+                            f for f in (sc.get("observe_fields") or []) if isinstance(f, str)
+                        ]
+                        if (
+                            not isinstance(p_fields, list)
+                            or not p_fields
+                            or not all(isinstance(f, str) for f in p_fields)
+                        ):
+                            errs.append(f"{plabel}.fields 必须是非空字符串列表")
+                        else:
+                            bad = [f for f in p_fields if f not in sc_fields]
+                            if bad:
+                                errs.append(
+                                    f"{plabel}.fields 含未在 observe_fields 声明的字段: {bad}"
+                                )
+                        p_reason = phase.get("reason")
+                        if not isinstance(p_reason, str) or not p_reason.strip():
+                            errs.append(f"{plabel}.reason 必须是非空字符串")
+                        elif not _PHASE_REASON_RE.search(p_reason):
+                            errs.append(
+                                f"{plabel}.reason 须引用证据指针（known-gap 编号 / ASM bank:addr / 报告帧号）"
+                            )
+                        if "evidence" in phase and (
+                            not isinstance(phase["evidence"], str)
+                            or not phase["evidence"].strip()
+                        ):
+                            errs.append(f"{plabel}.evidence 必须是非空字符串")
 
         alignment = sc.get("oracle_alignment")
         if alignment is not None:

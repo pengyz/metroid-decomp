@@ -12,7 +12,11 @@ ROOT = schema.ROOT
 
 @dataclass
 class Outcome:
-    """比较结果：status 为总体判定，result 为细分类别。"""
+    """比较结果：status 为总体判定，result 为细分类别。
+
+    `functional_result` 是场景显式声明 `frame_compare.phase_tolerance` 时的
+    功能判定（未声明时与 strict `result` 相同）；顶层 `status/result` 始终严格。
+    """
 
     scenario: str
     status: str
@@ -21,6 +25,7 @@ class Outcome:
     first_divergence: dict[str, Any] | None = None
     not_covered: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    functional_result: str = ""
 
 
 def exit_code(result: str) -> int:
@@ -217,7 +222,156 @@ def _frame_range_comparison(
         "runs": runs[:20],
         "run_count": len(runs),
     }
+    phase = frame_compare.get("phase_tolerance")
+    if isinstance(phase, dict):
+        check["functional"] = _functional_frame_comparison(
+            oracle_frames, impl_frames, obs_fields, frame_compare
+        )
     return check, divergences
+
+
+def _phase_offset_order(frames_tol: int) -> list[int]:
+    """候选统一 offset：|k| 小的优先，同 |k| 时较小 k 优先。"""
+    return sorted(range(-frames_tol, frames_tol + 1), key=lambda k: (abs(k), k))
+
+
+def _functional_frame_comparison(
+    oracle_frames: list[dict],
+    impl_frames: list[dict],
+    obs_fields: list[str],
+    frame_compare: dict[str, Any],
+) -> dict[str, Any]:
+    """phase_tolerance 下的 frame_compare 功能判定（规格 §7.1）。
+
+    - 未声明字段：与 strict 同口径（impl 帧 `frame + shift`，offset=0）；
+    - 声明字段：共用全窗统一整数 offset k ∈ [-frames, +frames]，跨字段跨帧
+      统一（不得逐字段各选 k、不得同字段逐帧换 k）；
+    - 缺失字段按 not_covered 处理，与 strict 同 precedence。
+    """
+    phase = frame_compare.get("phase_tolerance") or {}
+    declared = [f for f in (phase.get("fields") or []) if isinstance(f, str)]
+    frames_tol = int(phase.get("frames", 0))
+    declared_set = set(declared)
+    undeclared = [f for f in obs_fields if f not in declared_set]
+    fc_from = int(frame_compare.get("from_frame", 0))
+    fc_to = int(frame_compare.get("to_frame", 0))
+    shift = int(frame_compare.get("shift", 0))
+    frames = list(range(fc_from, fc_to + 1))
+    offset_order = _phase_offset_order(frames_tol)
+
+    missing: set[str] = set()
+    undeclared_bad: set[str] = set()
+    for frame in frames:
+        impl_frame = frame + shift
+        if not (1 <= frame <= len(oracle_frames) and 1 <= impl_frame <= len(impl_frames)):
+            continue
+        o_state = oracle_frames[frame - 1].get("state", {})
+        i_state = impl_frames[impl_frame - 1].get("state", {})
+        for fid in undeclared:
+            if fid not in o_state or fid not in i_state:
+                missing.add(fid)
+            elif not _value_equal(o_state[fid], i_state[fid]):
+                undeclared_bad.add(fid)
+
+    fields_out: dict[str, dict[str, str]] = {}
+    declared_bad = False
+    for fid in declared:
+        field_missing = False
+        field_ok = False
+        for k in offset_order:
+            ok = True
+            present = False
+            for frame in frames:
+                impl_frame = frame + shift + k
+                if not (
+                    1 <= frame <= len(oracle_frames) and 1 <= impl_frame <= len(impl_frames)
+                ):
+                    ok = False
+                    break
+                o_state = oracle_frames[frame - 1].get("state", {})
+                i_state = impl_frames[impl_frame - 1].get("state", {})
+                if fid not in o_state or fid not in i_state:
+                    field_missing = True
+                    continue
+                present = True
+                if not _value_equal(o_state[fid], i_state[fid]):
+                    ok = False
+                    break
+            if ok and present:
+                field_ok = True
+                break
+        if field_missing:
+            missing.add(fid)
+            fields_out[fid] = {"status": "not_covered"}
+        elif field_ok:
+            fields_out[fid] = {"status": "match"}
+        else:
+            fields_out[fid] = {"status": "diverge"}
+            declared_bad = True
+
+    # 统一 k：所有声明字段都必须在该 k 下匹配（缺失字段跳过，按 not_covered 处理）。
+    chosen_k: int | None = None
+    for k in offset_order:
+        ok = True
+        for frame in frames:
+            impl_frame = frame + shift + k
+            if not (1 <= frame <= len(oracle_frames) and 1 <= impl_frame <= len(impl_frames)):
+                ok = False
+                break
+            o_state = oracle_frames[frame - 1].get("state", {})
+            i_state = impl_frames[impl_frame - 1].get("state", {})
+            for fid in declared:
+                if fid not in o_state or fid not in i_state:
+                    continue
+                if not _value_equal(o_state[fid], i_state[fid]):
+                    ok = False
+                    break
+            if not ok:
+                break
+        if ok:
+            chosen_k = k
+            break
+
+    if undeclared_bad or declared_bad or chosen_k is None:
+        status = "diverge"
+    elif missing:
+        status = "not_covered"
+    else:
+        status = "match"
+    return {
+        "status": status,
+        "frames": len(frames),
+        "offset": chosen_k,
+        "undeclared_offset": 0,
+        "fields": fields_out,
+    }
+
+
+def _functional_outcome_result(
+    scenario: dict[str, Any],
+    checks: list[dict[str, Any]],
+    divergences: list[dict[str, Any]],
+    not_covered: list[dict[str, Any]],
+    strict_result: str,
+) -> str:
+    """场景级 functional_result：无声明时等于 strict；有声明时放宽只作用于
+    frame_compare 的声明字段，其余（检查点/事件/未声明字段）仍严格。"""
+    if strict_result == "error":
+        return "error"
+    frame_compare = scenario.get("frame_compare")
+    phase = frame_compare.get("phase_tolerance") if isinstance(frame_compare, dict) else None
+    if not isinstance(phase, dict):
+        return strict_result
+    other_divergences = [d for d in divergences if not d.get("frame_compare")]
+    fc_func_status = None
+    for check in checks:
+        if check.get("kind") == "frame_fields" and isinstance(check.get("functional"), dict):
+            fc_func_status = check["functional"].get("status")
+    if other_divergences or fc_func_status == "diverge" or fc_func_status is None:
+        return "diverge"
+    if not_covered or fc_func_status == "not_covered":
+        return "not_covered"
+    return "match"
 
 
 def _collect_events(frames: list[dict], event_type: str) -> list[tuple[int, dict]]:
@@ -290,6 +444,7 @@ def compare_streams(
                 "actual": None,
             },
             errors=errors,
+            functional_result="error",
         )
 
     cross = _cross_header_mismatches(oracle_header, impl_header)
@@ -305,6 +460,7 @@ def compare_streams(
                 "actual": ",".join(cross),
             },
             errors=[f"两侧 header 不一致: {','.join(cross)}"],
+            functional_result="error",
         )
 
     checks: list[dict[str, Any]] = []
@@ -497,6 +653,15 @@ def compare_streams(
         )
 
     if divergences:
+        strict_result = "diverge"
+    elif not_covered:
+        strict_result = "not_covered"
+    else:
+        strict_result = "match"
+    functional_result = _functional_outcome_result(
+        scenario, checks, divergences, not_covered, strict_result
+    )
+    if strict_result == "diverge":
         first = min(divergences, key=lambda d: d.get("frame", 0))
         return Outcome(
             scenario=sid,
@@ -505,18 +670,21 @@ def compare_streams(
             checks=checks,
             first_divergence=first,
             not_covered=not_covered,
+            functional_result=functional_result,
         )
-    if not_covered:
+    if strict_result == "not_covered":
         return Outcome(
             scenario=sid,
             status="fail",
             result="not_covered",
             checks=checks,
             not_covered=not_covered,
+            functional_result=functional_result,
         )
     return Outcome(
         scenario=sid,
         status="pass",
         result="match",
         checks=checks,
+        functional_result=functional_result,
     )
