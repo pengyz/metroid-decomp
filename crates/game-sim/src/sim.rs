@@ -3892,7 +3892,7 @@ mod tests {
         assert_eq!(
             sim.scroll_y(),
             credits_scroll,
-            "EndGame 期间 world.scroll_y 应为 credits 的 $FC ScrollY（known-gap 17/18 对拍字段）"
+            "EndGame 期间 world.scroll_y 应为 credits 的 $FC ScrollY（known-gap 17 对拍字段）"
         );
     }
 

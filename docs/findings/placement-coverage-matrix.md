@@ -32,7 +32,7 @@
 | M7 | 电梯/换区（真实电梯房；停梯过门） | `place-room-elevator-slice`（area0 room11 map(22,11) → area1 Norfair；另有 `place-room-area1-slice` 技术跨区） | 14 字段 `frame_compare` 1550..2400 **match**（稳态）；事件仅 game_mode_changed；转场段 1031–1549 1 帧相位差登记 known-gap 10 | 1550..1650 101 帧 0 一致 / 101 差：每帧 234px bbox[112,119,143,126] 电梯平台奇偶帧反相（known-gap 10；行为稳态 match） | 已知差 6/10 | 见 Task 5 提交 |
 | M8 | Kraid Boss | `place-room-kraid-slice`（area2 room29 map(26,3)，槽0 Kraid；provisions area=2/player(128,161)/missiles40/missile_mode1；press_every 12 900-1700 b） | 窗口 850..1200 **fail(diverge)**（窗口外首差 f802 `world.scroll_x` 2 vs 3）：窗口内首分歧 `world.scroll_x` f850 84 vs 92（跨区 pan 4–5 tick，已知差 6）；`enemy.slots` f805 起差（槽1–5 残留 + Kraid 槽0 f851 起 behavior/delay/anim_delay 差，f860 oracle 24/15/8 vs modern 90/13/4）；player.* 首差 f902 projectile_0 / f912 missiles / f918 health / f919 position；`world.map_x` f940 起 27 vs 26；4 事件全 diverge（shot/missile 帧列不同） | 850..950 101/101 帧差（全屏 bbox，8px 跨区滚动相位=已知差 6）；对照图 `analysis/contract/place-room-kraid-slice/render-cmp` | 已知差 6/7/11 + Kraid AI 时序（Task 8/M11） | 见 Task 6 提交 |
 | M9 | 标题 / 密码 / Game Over 屏渲染 | 既有行为对拍 `s5-title-flow`/`s5-password-flow`/`s5-gameover-password`（各加 shot_range） | title **match**；password 仅恢复态检查点 match（密码屏未实现）；gameover `player_died` 2403 vs 3255（既有分歧，根因未入仓证，见 M9 详情） | title 300..400：100/101 一致，仅 f360 13272px（SamusIntro reveal 现代早 1 帧，oracle f361==impl f360，根因未定位）；password 61/61 差、gameover 3390..3420 31/31 差（两屏未实现，用户 m22534/m22559 裁定忽略：后续存档系统淘汰密码屏、死亡回存档点不显示 GameOver） | title f360 1 帧相位（未定位，未登记 known-gap 编号）；password/gameover 屏按裁定不实现 | 见 Task 6 提交 |
-| M10 | 结局（MOTHER BRAIN 及后续） | **`place-room-ending-slice`**（area3 room0x0E map(1,3) (128,112) dir2；hold up 1000-3000；10000 帧） | 18 字段 `fail(diverge)`（首分歧 f1100 `player.position_y` 18 vs 17；f802–935 跨区 pan、f1004–1245 电梯上升 1px/1 帧、f1248–1249 1 帧、f1256 起 `player.action`、f2451/f2465 `ending_kind` 14 帧、credits `world.scroll_y` 相位；checkpoints 800/940/1000 一致；无 frame_compare） | 未跑（`shot_range [2000,2200]`） | 已知差 1/6/8/10/17/18 | 见 M10 详情（2026-12-28 提交） |
+| M10 | 结局（MOTHER BRAIN 及后续） | **`place-room-ending-slice`**（area3 room0x0E map(1,3) (128,112) dir2；hold up 1000-3000；10000 帧） | 18 字段 `fail(diverge)`（首分歧 f1100 `player.position_y` 18 vs 17；f802–935 跨区 pan 6 帧、f1004–1245 电梯上升 1px/1 帧（除 f1005 外）、f1248–1249 1 帧（事件 ending_reached oracle f1249/modern f1248、game_mode_changed f1250/f1249）、f1256 起 `player.action`、f2451/f2465 `ending_kind` 14 帧、credits `world.scroll_y` 相位；checkpoints 800/940/1000 一致；无 frame_compare） | 已采 impl 截图（230 帧），未跑渲染对照（`shot_range [2000,2200]`） | 已知差 1/6/8/10/17/18 | 见 M10 详情（2026-12-28 提交） |
 | M11 | 全敌人 AI（m15175） | Task 8 场景与类型覆盖已齐：机械扫描表与缺口清单见 `docs/findings/enemy-ai-coverage.md`（每区 16 项类型→房间；缺口 area0 t0/t1/t8-0F、area1 t1/t3-5/t8-0A/tF、area2 t2/t6/t9/tA/tB-0F、area3 t2/t3/t5-0F、area4 t1/tE/t4/t5/t8/tB/tD/tF）；`s3-enemy-*` 场景 checkpoints 的 `enemy.slots` 已 diverge；`probe-r21-enemy`（25 字段）；`place-room-kraid-slice`（Kraid 槽0 行为时序）；M2 slot4 Crawler 激活差 2 拍（f804 vs f806）、Rio anim_delay 415 帧、PipeBugHole type 7/255 残留。批次 A（Brinstar 6 场景 Waver/RipperI+Rio/Skree/Crawler/Rio/PipeBug）已建并对拍：均 fail(diverge) f921 `enemy.slots`，skree 另 player.health f1000 起；逐槽 shift：Waver −1、RipperI −3、PipeBug +1 对齐，Skree/Crawler/Rio 与残留槽不对齐；空槽 bit6 互反→modern FrameCount 奇偶反（known-gap 8 族）。批次 B（Norfair 8 场景 Swooper00/RipperII/Crawler/PipeBug/Squeept/Multiviola/Dragon/Polyp）已建并对拍：均 fail(diverge) f921 `world.scroll_x`（area 夹具 BankInit GFX 帧耗，known-gap 6，pan 启动晚 5 帧、结束晚 4–5 帧）；整数 shift 对齐者=相位差（Swooper slot3 −6、RipperII −8/−2、PipeBug −4/−5、Multiviola −6/−4/−5），Squeept slot4 激活差 28 帧、Crawler slot4/5 与 Dragon/Polyp projectile 为真差异（known-gap 7 域）。批次 C（Kraid 6 + Tourian 3 场景 SidehopperFloor/SidehopperCeiling/RipperI/Skree/Crawler/PipeBug/Metroid×2/Rinka）已建并对拍：均 fail(diverge) f921 scroll_x（known-gap 6）；PipeBug 洞槽 shift −4/−6 全对齐，其余目标槽无完整对齐（Sidehopper/RipperI 部分/Crawler 部分/Metroid/Rinka/Skree 未激活）为真差异（known-gap 7 域）；批次 D（Ridley 7 场景 Swooper/SidehopperFloor/SidehopperCeiling/Crawler/PipeBug/Ridley/Multiviola）已建并对拍：均 fail(diverge) f921 scroll_x；Swooper slot4 −6、PipeBug −4/−6、Multiviola −6/−4 全对齐；Sidehopper/Crawler/Ridley/RidleyFireball 及 Swooper slot3（部分）真差异或混合 | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 1/6/7/8、11 | 批次 A/B/C/D 已建（类型覆盖已齐，对拍仍 fail）：批次 A 6 场景首分歧 f921 `enemy.slots`（known-gap 1/7/8）；批次 B/C/D 24 场景首分歧 f921 `world.scroll_x`（known-gap 6，域内 7/11） |
 | M12 | 连续 y 轴跳跃（m15175/m08623） | `place-room-21-vjump-slice`（room21 竖井 x=92 短按/长按/连跳；hold a 1060-1080 被 i-frame 击退撞墙取消起跳） | 21 字段 `frame_compare` 1000..1200 **match**（窗口止于 1200；f1208-1209 受击后 1 帧 scroll_x/position_x 相位差登记 known-gap 13）；事件 game_mode_changed/player_jumped 一致 | 1000..1200 渲染 201/201 差（f1000 253px bbox[40,21,218,151]；敌动画/FrameCount 已知差 7/8，见 known-gaps） | known-gap 13、BUG-116 | 见 Task 9 提交 |
 | M13 | 换房门行为（m15199） | `place-room-10-red-door-slice`（红门五发导弹开启后穿门换房）、既有 `s2-s2-door`（蓝门过渡，M6） | `place-room-10-red-door-slice` frame_compare 940..1300 **pass (match)**（事件 game_mode_changed f351、player_shot/player_missile_fired 五发 1000/1020/1040/1060/1080；f1150 entering_door、f1200–1250 map_x 15→16 门滚 62→162、f1300 map_x 16 entry=5、f1350 running、f1450 map_x 17；门槽逐项状态无 `world.doors` 字段，以现有字段 + 渲染为准） | 940..1300 共 361 帧：229 一致、132 差（首差 f1168 门滚/换屏 5953px→24k px；f1297 198 / f1298 103 / f1299 0 / f1300 176 px；f1087–1101 门开场动画已按 NES 修正、双端 0 差） | 已知差 1/5/9；门槽字段缺口；余门滚渲染相位归 known-gap 5 | 见 Task 10 提交 |
@@ -292,7 +292,7 @@
 - `cargo test --workspace --locked`：exit 0（全 workspace 测试通过）。
 - `python3 gates/cli.py check`：PASS=27 FAIL=0 SKIP=3 TOLERATED=1（SKIP=visual-diff/l4/proof-checks；
   TOLERATED=trace-diff 既有 samus-move3 缓存缺损；rust-tests 2359/2359）。
-- 全量 82 场景逐条 `python3 tools/contract/run.py run <id> --kernel modern --build dev --bin
+- 全量 82 场景（Task 7 时点；M10 落盘后共 83 场景）逐条 `python3 tools/contract/run.py run <id> --kernel modern --build dev --bin
   target/release/game-contract --out-root analysis/contract --runs 1 --contract-shots
   analysis/contract/<id>/shots` 全量重跑（2026-12-28，日志 `/tmp/run_all_scenarios.log`、
   汇总 `/tmp/run_all_summary.json`）：**52 fail(diverge) + 29 pass(match) + 1 fail(not_covered:
@@ -307,7 +307,7 @@
   test_classify_episodes 1），与本轮改动无关；契约测试 29 passed。
 - 独立 verifier-task7 复核本 Task 7 轮提交（95c73291/7b1cea22/509ee5a8）最终 **pass**（无剩余 P0/P1/P2）。
 - 统计口径：`analysis/contract/` 另有 5 个未入 `data/contract/scenarios.json` 的探针报告
-  （exp-room6/exp-m2/probe-r21/exp-kraid/exp-lava，均 fail），不计入 82 场景统计。
+  （exp-room6/exp-m2/probe-r21/exp-kraid/exp-lava，均 fail），不计入场景统计（Task 7 时点 82 场景；M10 落盘后共 83 场景）。
 - 未覆盖项：**M10 结局（MOTHER BRAIN 及后续/credits）未建差分场景**（需状态注入或 100% TAS 到结局路线）；
   下一步：100% TAS 对拍 f10454/f10597、room6 跳跃/卡墙（m08623）、无 bug 验收输入。
   （2026-12-28 更新：M10 场景 `place-room-ending-slice` 已落盘——结局链可由 area3 room0x0E map(1,3) 放置 + hold up 自然触发，见 M10 详情与 known-gap 17/18；上句保留为 Task 7 时点记录。）
@@ -326,11 +326,13 @@
   `$6883`(AtEnding)=1（EndGame 开始）；f1256 `$0300`=0x7C（LoadEndStarSprites 写溢，known-gap 18）；
   f2451 `$6872`(EndingType)=5；f3241 起 `$FC`(ScrollY) 每 4 帧 +1（credits 滚屏）；f9999 仍
   title_routine=29/ending_kind=5/at_ending=1。FCEUX raw `$2D`(FrameCount) f1248=185、
-  f1249–f1260 恒 186（冻结 12 帧）、f1261=187。
+  f1249–f1260 恒 186（冻结 12 帧）、f1261=187（`tools/contract/ending_trace_probe.py` 复现；
+  两段：f1250–1255 BankInit/InitTitleGFX、f1256–1260 LoadEndGFX/ClearAll，见 known-gap 17）。
 - 双端 compare（`place-room-ending-slice: fail (diverge)`）：首分歧 f1100 `player.position_y`
-  oracle 18 / modern 17；diff runs f1–357（placement 前开机差异）、f802–935（跨区 pan 5 帧，
-  known-gap 6）、f1004–1245（电梯上升 1 帧/1px 相位，known-gap 17）、f1248–1249
-  （at_ending/title_routine/mode 1 帧，known-gap 17）、f1256–10000（`player.action`='other' vs
+  oracle 18 / modern 17；diff runs f1–357（placement 前开机差异）、f802–935（跨区 pan 6 帧，
+  known-gap 6）、f1004–1245（电梯上升 1 帧，player.position_y 除 f1005 外差 1px，known-gap 17）、f1248–1249
+  （at_ending/title_routine/mode 1 帧；事件 ending_reached oracle f1249/modern f1248、
+  game_mode_changed oracle f1250/modern f1249；known-gap 17）、f1256–10000（`player.action`='other' vs
   'elevator'，known-gap 18；`ending_kind` 14 帧与 credits `world.scroll_y` 相位，known-gap 17）；
   checkpoints 800/940/1000 一致。
 - 修复：`crates/game-sim/src/sim.rs scroll_y()`——Ending 模式投影 `EndingState::scroll_y`

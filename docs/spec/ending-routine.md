@@ -285,7 +285,7 @@ EOF
 4. 段 6 `Restart` 的密码/道具史清零逐字节未展开（属 #70 的道具面）。
 5. PAL/MZM 等变体的 `Timer3` 常量（`$38/$30/$08`）未纳入（D6 只做 NTSC）。
 6. 结局段（`TitleRoutine=0x1D`）没有任何 L4 采集点/门禁覆盖——`cases/*.txt` 里无结局用例，所以 §6.1 的地址错至今不会让门禁变红。
-   （2026-12-28 更新：已落盘 `place-room-ending-slice` 行为差分场景，见 §10 与矩阵 M10 详情；`shot_range [2000,2200]` 尚未跑渲染对照，L4 门禁采集点仍未建。）
+   （2026-12-28 更新：已落盘 `place-room-ending-slice` 行为差分场景，见 §10 与矩阵 M10 详情；`shot_range [2000,2200]` 已采 impl 截图 230 帧、尚未跑渲染对照，L4 门禁采集点仍未建。）
 
 ## 10. 结局链实测与写溢 quirk（A，2026-12-28，`place-room-ending-slice`）
 
@@ -294,16 +294,24 @@ EOF
   f1249 `$001F TitleRoutine`=29、`$6883 AtEnding`=1（EndGame 开始）；f2451 `$6872 EndingType`=5；
   f3241 起 `$FC ScrollY` 每 4 帧 +1（credits 滚屏）；f9999 仍 title_routine=29/ending_kind=5/
   at_ending=1。即结局链可由 `$8F` 结局电梯自然触发（无需状态注入）。
-- **`LoadEndStarSprites` 写溢 quirk**：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3714`）
+- **`LoadEndStarSprites` 写溢 quirk**：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3712-3714`）
   每帧 `jsr LoadEndStarSprites`（`:4384-4396`）：`ldy #$00; @loop: lda EndStarDataTable,y;
   sta SpriteRAM.28,y; iny; cpy #$9C; bne @loop`；`SpriteRAM.28 = $0200 + 28*4 = $0270`，
-  0x9C 字节写 `$0270..$030B`，越过 `$0200..$02FF` SpriteRAM，覆盖 Objects 槽 0（Samus，`$0300..$030B`）。
-  实测：f1256 起 `$0300`(Samus.status) 由 9 变 124(0x7C)（FCEUX 写跟踪 PC=9EB2），合同 `player.action`
-  随之投影为 `other`。对应已知差 18（modern 不建 `$0200` SpriteRAM 缓冲，不模拟越界写）。
-- **Entry FrameCount 冻结 12 帧**：FCEUX raw `$002D FrameCount` 实测 f1248=185、f1249–f1260 恒 186、
-  f1261=187（`EndGame` 入口的 `LoadEndGFX`/PPU 载入阻塞主循环 `inc FrameCount`，见
-  `refs/m1disasm/SRC/prg7_engine.asm:200-207` MainLoop）。modern `tick_ending` 每 tick 都增
-  `tick_count`，故结局段相位不齐（`ending_kind` oracle f2451 / modern f2465，14 帧；credits
-  `world.scroll_y` 相位差 5 帧起）→ 已知差 17。
+  0x9C 字节写 `$0270..$030B`，越过 `$0200..$02FF` SpriteRAM，覆盖 Objects 槽 0（Samus；每槽 `$10` 字节
+  `constants_ram.asm:866`，前 12 字节 `$0300..$030B` 被覆盖）。
+  实测：f1256 起 `$0300`(Samus.status) 由 9 变 124(0x7C)，合同 `player.action` 随之投影为 `other`；
+  FCEUX 写跟踪（`python3 tools/contract/ending_trace_probe.py --out-dir /tmp/ending-trace`，`watch300.txt`）
+  里 f1256 起 `$0300` 每次写 PC=9EB2。对应已知差 18（modern 不建 `$0200` SpriteRAM 缓冲，不模拟越界写）。
+- **Entry FrameCount 冻结 12 帧**：FCEUX raw `$002D FrameCount` 实测（`tools/contract/ending_trace_probe.py`，
+  `--out-dir /tmp/ending-trace`）f1248=185、**f1249–f1260 恒 186**、f1261=187——两段：
+  ① f1250–f1255 是 `ElevatorD8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980-4998`）置
+  `BankSwitchPending=1`/`TitleRoutine=EndGame`/`inc AtEnding`（`$001D` f1249=0→f1250=1）后下一帧
+  `MainLoop`（`:201`）`CheckBankSwitch` 进入 `InitBank0`（`:1376-1394`，`:1380` 置 `GameMode=1`、
+  拷 GFX、`InitTitleGFX` 7 块、NMIOn）；② f1256–f1260 是 EndGame 入口的 `LoadEndGFX`
+  （`prg0_title.asm:3742-3757`）→ `InitEndGFX`（`prg7_engine.asm:1487-1490`）→ `InitGFX6`（`:1642`）→
+  `ClearAll`（`prg0_title.asm:2320-2332`，含 WaitNMIPass_）阻塞主循环 `inc FrameCount`（`$0300` 到 f1256
+  才变，佐证 f1250–1255 不是 EndGame 段）。modern `tick_ending` 每 tick 都增 `tick_count`，故结局段相位
+  不齐（`ending_kind` oracle f2451 / modern f2465，14 帧；credits `world.scroll_y` 相位差 5 次递增=20 帧，
+  modern 自 f3221 已为 1）→ 已知差 17。
 - 现代投影：`crates/game-sim/src/sim.rs scroll_y()` 在 Ending 模式返回 `EndingState::scroll_y`
   （NES 同一 `$FC`）；`ending.rs` 状态机单测另见 `crates/game-sim/src/ending.rs`。

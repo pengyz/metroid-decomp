@@ -628,16 +628,29 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   18 字段；无 `frame_compare`）双端 `fail(diverge)`，首分歧 f1100 `player.position_y` oracle 18 / modern 17。
 - 逐段读数（oracle `/tmp/ending-oracle/oracle.jsonl`、modern `/tmp/ending-impl2`；正式产物
   `analysis/contract/place-room-ending-slice/`，可复现：`python3 tools/contract/run.py run place-room-ending-slice --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1`）：
-  - f802–935：跨区 pan 5 帧（area 夹具 BankInit GFX 帧耗，已知差 6）。
-  - f1004–1245：电梯上升 `position_y` 恒差 1px（oracle f1010 y=108 / modern 107；f1245 113 / 112）
+  - f802–935：跨区 pan 6 帧（area 夹具 BankInit GFX 帧耗，已知差 6；oracle scroll_x f807=2/f808=3，
+    modern f801=2/f802=3；pan 结束 oracle f936=0/entry=5、modern f930=0/entry=5）。
+  - f1004–1245：电梯上升 `position_y` 除 f1005 外差 1px（241/242 帧；oracle f1010 y=108 / modern 107；
+    f1245 113 / 112；f1004 是 player.action 差、f1005 是 world.scroll_direction 差）
     → 1 帧相位（known-gap 1/10 同族）。
-  - f1248/f1249：`flow.at_ending`/`flow.title_routine`/`flow.mode` 各 1 帧差（modern 早 1 帧：
-    modern f1248 at_ending=true/title=29，oracle f1249）。
+  - f1248/f1249：`flow.at_ending`/`flow.title_routine` 各 1 帧差（modern 早 1 帧：modern f1248
+    at_ending=true/title=29，oracle f1249）；`flow.mode` 1 帧差（modern f1249/ending，oracle f1250）；
+    对应事件 `ending_reached` oracle f1249 / modern f1248、`game_mode_changed` oracle f1250 / modern f1249。
   - f2451 vs f2465：`flow.ending_kind` 从 0 → 5（oracle f2451 / modern f2465，14 帧）。根因：FCEUX raw
-    `$2D FrameCount` 实测（`/tmp/watchfc.py`，frames 1270）f1248=185、**f1249–f1260 恒 186（冻结 12 帧）**、
-    f1261=187；modern `tick_ending` 每 tick 都 `tick_count += 1`，`ending.advance(self.tick_count as u8, …)`
+    `$2D FrameCount` 实测（仓库探针 `tools/contract/ending_trace_probe.py`，`--out-dir /tmp/ending-trace`：
+    f1248=185、**f1249–f1260 恒 186（冻结 12 帧）**、f1261=187）——两段：
+    ① f1250–f1255 是 `ElevatorD8BF`（`prg7_engine.asm:4980-4998`）置 `BankSwitchPending=1`/`TitleRoutine=EndGame`/`inc AtEnding`
+    （`$001D` f1249=0→f1250=1）后下一帧 `MainLoop`（`:201`）`CheckBankSwitch` 进入 `InitBank0`
+    （`:1376-1394`，`:1380` 置 `GameMode=1`、拷 GFX、`InitTitleGFX` 7 块、NMIOn）；
+    ② f1256–f1260 是 EndGame 入口的 `LoadEndGFX`（`refs/m1disasm/SRC/prg0_title.asm:3742-3757`）→
+    `InitEndGFX`（`prg7_engine.asm:1487-1490`）→ `InitGFX6`（`:1642`）→ `ClearAll`
+    （`prg0_title.asm:2320-2332`，含 WaitNMIPass_）阻塞主循环的 `inc FrameCount`（`$0300` 到 f1256 才变，
+    佐证 f1250–1255 不是 EndGame 段）。
+    modern `tick_ending` 每 tick 都 `tick_count += 1`，`ending.advance(self.tick_count as u8, …)`
     在 `(frame_count & 31)==0` 处选 EndingType，与 NES 的 `FrameCount` 相位不齐（已知差 8 族）。
-    credits 滚屏 `world.scroll_y` 相位同源：f3241 oracle 1 / modern 6、f3500 65 / 70（相位 5 帧）。
+    credits 滚屏 `world.scroll_y` 相位同源：`$FC` 每 4 帧 +1，5 次递增=20 视频帧；f3241 oracle 1 /
+    modern 6（modern 自 f3221 已为 1，oracle 0）、f3500 65 / 70、f8580 oracle 135 / modern 136、
+    f8581 起均为 136。
 - 范围：f1004–1245 与 f1248 起的逐帧字段；checkpoints 800/940/1000 一致；结局链可自然触发
   （f1249 AtEnding=1/TitleRoutine=29、f2451 EndingType=5、credits 滚屏、Restart 段等 START）。
 - 处置：按用户 2026-12-28 裁定（m30577「早一帧/晚一帧可忽略，不追求绝对相位一致」）+ 红线不改
@@ -646,12 +659,16 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 
 ## 已知差 18：结局星精灵表拷贝写溢覆盖 Samus 对象槽（`player.action`='other'）（M10 结局暴露，2026-12-28）
 
-- 现象：f1256 起 oracle `player.action`='other'、modern 恒 'elevator'（diff 8746 帧）。
-- 根因（A）：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3714`）每帧 `jsr LoadEndStarSprites`
+- 现象：f1256 起 oracle `player.action`='other'、modern 恒 'elevator'（结局段 f1256–10000 共 8745 帧；
+  含 f1004 单帧的 player.action 总计 8746 帧）。
+- 根因（A）：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3712-3714`）每帧 `jsr LoadEndStarSprites`
   （`prg0_title.asm:4384-4396`）：`ldy #$00; @loop: lda EndStarDataTable,y; sta SpriteRAM.28,y; iny;
   cpy #$9C; bne @loop`；`SpriteRAM.28 = $0200 + 28*4 = $0270`，0x9C 字节写 `$0270..$030B`，
-  越过 `$0200..$02FF` SpriteRAM 覆盖 Objects 槽 0（Samus，`$0300..$030B`）——`$0300` 被写 0x7C
-  （f1256 起 `$0300` 由 9 变 124(0x7C)，FCEUX 写跟踪 `/tmp/watch300.py` PC=9EB2）。
-  合同 `player.action` 由 `$0300` 语义归一（`crates/game-contract/src/observer.rs:435`），'other' 即 0x7C。
+  越过 `$0200..$02FF` SpriteRAM 覆盖 Objects 槽 0（Samus；每个 Objects 槽 `$10` 字节，
+  `constants_ram.asm:866`，前 12 字节 `$0300..$030B` 被覆盖）——`$0300` 被写 0x7C
+  （f1256 起 `$0300` 由 9 变 124(0x7C)；FCEUX 写跟踪：`python3 tools/contract/ending_trace_probe.py
+  --out-dir /tmp/ending-trace`，`watch300.txt` 里 f1256 起 `$0300` 每次写 PC=9EB2，共 20 次）。
+  合同 `player.action` 的 oracle 投影由 `$0300` 语义归一（`data/contract/observation_map.json:474-483`，
+  0x7C→'other'）；modern 侧投影在 `crates/game-contract/src/observer.rs:435`（`p.action.contract_name()`）。
 - 范围：`player.action` 一个字段（结局段 f1256–10000）；不影响 `ending_kind`/AtEnding 等结算逻辑。
 - 处置：modern sim 不建 `$0200` SpriteRAM 字节缓冲，不模拟该越界写；登记 known-gap，Stage B 评估。
