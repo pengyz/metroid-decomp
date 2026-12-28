@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 C / M11）：provisions 放置 Samus 到 area2 room 0x23 (map 15,3) 位置 (180,49)，观察 RipperI（type 3）槽0(140,56)。
+name place-room-enemy-ripper-i-kraid
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

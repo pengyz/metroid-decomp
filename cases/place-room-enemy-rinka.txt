@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 C / M11）：provisions 放置 Samus 到 area3 room 0x11 (map 4,7) 位置 (20,113)，观察 RinkaSpawner（map 4,7）槽0。
+name place-room-enemy-rinka
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

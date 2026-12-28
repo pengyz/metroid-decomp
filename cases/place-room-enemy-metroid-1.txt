@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 C / M11）：provisions 放置 Samus 到 area3 room 0x06 (map 13,2) 位置 (84,129)，观察 Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0）。
+name place-room-enemy-metroid-1
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

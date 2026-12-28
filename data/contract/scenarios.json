@@ -1637,6 +1637,103 @@
       "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x17（map 2,14）(200,193)，观察 Crawler（type 5）槽4(76,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
+      "id": "place-room-enemy-crawler-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x03 观察 Crawler（type 5）槽3(124,56)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x03 Crawler（type 5）槽3(124,56) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-crawler-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 13
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 84
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 49
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x03 (map 13,3) Crawler（type 5）槽3(124,56)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 3 Crawler(5) shift −6 仅 184/445、shift −4 仅 59/447（无完整对齐，真差异，known-gap 7）；950..1400 其余字段全一致。"
+    },
+    {
       "id": "place-room-enemy-crawler-norfair",
       "title": "分段验证：放置 Samus 到 room 0x17 观察 Crawler（type 6）槽4(60,120)/槽5(204,120)+Swooper00 槽3(124,40)（M11 Task 8 批次 B）",
       "purpose": "分段验证：Task 8 全敌人 AI 批次 B（Norfair）room 0x17 Crawler（type 6）槽4(60,120)/槽5(204,120)+Swooper00 槽3(124,40) 对拍",
@@ -1831,6 +1928,200 @@
       "notes": "Task 8 批次 B（Norfair）：provisions 放置 Samus 到 Norfair room 0x27 (map 5,2) Dragon（type 13）槽5(156,232)。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 5 Dragon(13) shift −2 仅 151/449 对齐（非完整相位）；`enemy.projectile_slots` f1031..1400 差 370 帧（真差异，known-gap 7）。"
     },
     {
+      "id": "place-room-enemy-metroid-0",
+      "title": "分段验证：放置 Samus 到 area3 room 0x0C 观察 Metroid（type 0）槽5(188,200)（同房槽0 type 1）（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Tourian）room 0x0C Metroid（type 0）槽5(188,200)（同房槽0 type 1） 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-metroid-0.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 12
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 14
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 7
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 100
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 33
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x0C (map 14,7) Metroid（type 0）槽5(188,200)（同房槽0 type 1）。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 238；known-gap 6）。槽 5 Metroid(0) 与槽 0 Metroid(1) 任何 shift 无对齐（f950 槽 5 位置 oracle(153,188) / modern(147,188)，真差异，known-gap 7）；950..1400 其余字段全一致。"
+    },
+    {
+      "id": "place-room-enemy-metroid-1",
+      "title": "分段验证：放置 Samus 到 area3 room 0x06 观察 Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0）（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Tourian）room 0x06 Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0） 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-metroid-1.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 6
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 13
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 84
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 129
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x06 (map 13,2) Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0）。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 224 / modern 236；known-gap 6）。槽 0/1/2 Metroid(1/0/1) 任何 shift 无对齐（真差异，known-gap 7）；950..1400 其余字段全一致。"
+    },
+    {
       "id": "place-room-enemy-multiviola",
       "title": "分段验证：放置 Samus 到 room 0x2C 观察 Multiviola（type 12）槽0(156,88)（M11 Task 8 批次 B）",
       "purpose": "分段验证：Task 8 全敌人 AI 批次 B（Norfair）room 0x2C Multiviola（type 12）槽0(156,88) 对拍",
@@ -2019,6 +2310,104 @@
       ],
       "media": {},
       "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x16（map 8,2）(28,161)，观察 PipeBug 洞（type 7）slot0(112,184)/slot64(144,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+    },
+    {
+      "id": "place-room-enemy-pipebug-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x16 观察 PipeBug 洞（type 7）slot48/64(128/160,216)+SidehopperCeiling（type 1）槽2(124,40)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x16 PipeBug 洞（type 7）slot48/64(128/160,216)+SidehopperCeiling（type 1）槽2(124,40) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-pipebug-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 22
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 8
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 20
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 81
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots",
+        "enemy.pipe_bug_holes"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x16 (map 8,2) PipeBug 洞（type 7）slot48/64(128/160,216)+SidehopperCeiling（type 1）槽2(124,40)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 0 PipeBug(7，洞) shift −4（447/447）、槽 1 PipeBug(7) shift −6（445/445）全对齐；槽 2 SidehopperCeiling(1) 任何 shift 无对齐（真差异）；首次激活槽 0 oracle 950 / modern 965（差 15 帧）；950..1400 其余字段全一致。"
     },
     {
       "id": "place-room-enemy-pipebug-norfair",
@@ -2216,6 +2605,103 @@
       "notes": "Task 8 批次 B（Norfair）：provisions 放置 Samus 到 Norfair room 0x1D (map 26,3) Polyp（type 14）槽0(220,184)+Swooper00（type 0）槽2(156,72)。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；known-gap 6）。槽 0 Polyp(14) shift −6 仅 416/445、槽 2 Swooper(1) shift −4 全对齐（447/447）；`enemy.projectile_slots` 950..1400 全 451 帧差（真差异，known-gap 7）。"
     },
     {
+      "id": "place-room-enemy-rinka",
+      "title": "分段验证：放置 Samus 到 area3 room 0x11 观察 RinkaSpawner（map 4,7）槽0（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Tourian）room 0x11 RinkaSpawner（map 4,7）槽0 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-rinka.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 17
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 4
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 7
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 20
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x11 (map 4,7) RinkaSpawner（map 4,7）槽0。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；known-gap 6）。槽 0/1/2 Rinka(4) 任何 shift 无对齐（真差异，known-gap 7）；950..1400 其余字段全一致。"
+    },
+    {
       "id": "place-room-enemy-rio",
       "title": "分段验证：放置 Samus 到 room 0x1D 观察 Rio（type 6）槽3(44,72)（M11 Task 8 批次 A）",
       "purpose": "分段验证：Task 8 全敌人 AI 批次 A（Brinstar）room 0x1D Rio（type 6）槽3(44,72) 对拍",
@@ -2306,6 +2792,103 @@
       ],
       "media": {},
       "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x1D（map 26,3）(100,129)，观察 Rio（type 6）槽3(44,72) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+    },
+    {
+      "id": "place-room-enemy-ripper-i-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x23 观察 RipperI（type 3）槽0(140,56)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x23 RipperI（type 3）槽0(140,56) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-ripper-i-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 35
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 15
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 180
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 49
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x23 (map 15,3) RipperI（type 3）槽0(140,56)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 0 RipperI(3) shift −7 仅 363/444 部分对齐（非完整相位，真差异，known-gap 7）；950..1400 其余字段全一致。"
     },
     {
       "id": "place-room-enemy-ripper-i-rio",
@@ -2497,6 +3080,200 @@
       "notes": "Task 8 批次 B（Norfair）：provisions 放置 Samus 到 Norfair room 0x0C (map 14,7) RipperII（type 2）槽0(60,56)/槽3(140,136)（房间无地面，放置后下落/竖滚待观察）。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 0 shift −8 全对齐（443/443）、槽 3 shift −2 全对齐（449/449）；950..1400 其余字段全一致。"
     },
     {
+      "id": "place-room-enemy-sidehopper-ceiling-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x1E 观察 SidehopperCeiling（type 1）槽1(92,56)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x1E SidehopperCeiling（type 1）槽1(92,56) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-sidehopper-ceiling-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 30
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 20
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 116
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 97
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x1E (map 20,3) SidehopperCeiling（type 1）槽1(92,56)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 1 SidehopperCeiling(1) 任何 shift 无对齐（f950 位置 oracle(104,70) / modern(34,97)，真差异，known-gap 7）；950..1400 其余字段全一致。"
+    },
+    {
+      "id": "place-room-enemy-sidehopper-floor-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x15 观察 SidehopperFloor（type 0）槽0(140,104)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x15 SidehopperFloor（type 0）槽0(140,104) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-sidehopper-floor-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 21
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 6
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 20
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x15 (map 6,2) SidehopperFloor（type 0）槽0(140,104)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；跨区 area 夹具 BankInit GFX 帧耗，known-gap 6）。槽 0 SidehopperFloor(0) 任何 shift −8..8 无对齐（真差异，known-gap 7）；首次激活 oracle 958 / modern 950；950..1400 其余字段全一致。"
+    },
+    {
       "id": "place-room-enemy-skree",
       "title": "分段验证：放置 Samus 到 room 0x27 观察 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40)（M11 Task 8 批次 A）",
       "purpose": "分段验证：Task 8 全敌人 AI 批次 A（Brinstar）room 0x27 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40) 对拍",
@@ -2589,6 +3366,105 @@
       ],
       "media": {},
       "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x27（map 5,2）(100,161)，观察 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+    },
+    {
+      "id": "place-room-enemy-skree-kraid",
+      "title": "分段验证：放置 Samus 到 area2 room 0x0F 观察 Skree（type 4）槽4(28,56)（M11 Task 8 批次 C）",
+      "purpose": "分段验证：Task 8 全敌人 AI 批次 C（Kraid）room 0x0F Skree（type 4）槽4(28,56) 对拍",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-enemy-skree-kraid.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "area",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 15
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 7
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 196
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        }
+      ],
+      "checkpoints": [
+        800,
+        921,
+        1000,
+        1161,
+        1250,
+        1400
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.facing",
+        "player.health",
+        "player.position_x",
+        "player.position_y",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "world.area",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_direction",
+        "world.scroll_x",
+        "world.scroll_y",
+        "enemy.slots",
+        "enemy.explosions",
+        "enemy.projectile_slots",
+        "item.power_up_slots",
+        "enemy.skree_projectiles",
+        "enemy.mellows"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged",
+        "player_shot"
+      ],
+      "tolerance_ids": [],
+      "frame_compare": {
+        "from_frame": 950,
+        "to_frame": 1400
+      },
+      "shot_range": [
+        900,
+        1400
+      ],
+      "media": {},
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x0F (map 3,7) Skree（type 4）槽4(28,56)。pan 至 f931 完成（跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6，oracle 晚 5 帧），frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 4 Skree(4) 两端口未激活（status 1 resting），任何 shift 无对齐；槽 0/5 PipeBug(7，洞生成) shift −4（447/447）、−6（445/445）全对齐；950..1400 其余字段全一致。"
     },
     {
       "id": "place-room-enemy-squeept",

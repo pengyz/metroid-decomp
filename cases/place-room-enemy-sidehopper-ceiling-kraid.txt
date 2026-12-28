@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 C / M11）：provisions 放置 Samus 到 area2 room 0x1E (map 20,3) 位置 (116,97)，观察 SidehopperCeiling（type 1）槽1(92,56)。
+name place-room-enemy-sidehopper-ceiling-kraid
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end
