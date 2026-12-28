@@ -333,6 +333,8 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   更新；`sim.rs` `samus_palette_request_follows_intro_and_missile_changes`；
   `weapons.rs` `exploding_projectile_draws_one_frame_after_status_cleared`。
 
+> 【2026-12-28 批次 A 对拍补充】Task 8 批次 A 六场景（`place-room-enemy-{waver,ripper-i-rio,skree,crawler,rio,pipebug}`，provisions f800、pan 结束 f931、`frame_compare` 950..1400）双端均 `fail (diverge)`，首分歧 f921 `enemy.slots`（另 `player.health` f1000 起）。逐槽最佳 shift：Waver slot3/5 −1 对齐、RipperI slot2 −3 对齐、PipeBug slot0 +1 对齐（均 0 差）；Skree/Crawler/Rio 目标槽与旧房残留槽在 −8..8 内无对齐 shift。空槽 `behavior` bit6 双端逐帧互反（rio f900 oracle 64 / modern 0，f901 相反）→ modern `enemy_frame_count` 与本场景 NES 奇偶相反（known-gap 8 族），`half_rate_skip` 控制 resting 延迟递减与动画/移动跳拍，造成逐槽 ±1 拍相位；激活帧差 −5..+1（waver 895/894、ripper 855/850、skree 879/878 与 897/898、crawler 805/806、rio 858/859、pipebug 886/887）。Waver/RipperI/PipeBug 仅差相位；Skree/Crawler/Rio 与残留槽另含初始化字段差（本条前述）。详见 `docs/findings/enemy-ai-coverage.md`「批次 A 对拍结果」；按红线不修载入窗机/FrameCount 时钟，六场景不设 shift。
+
 ## 已知差 8：FrameCount($2D) 与现代 `enemy_frame_count` 恒差 +2（M5 渲染暴露）
 
 - 2026-12-27，M5 场景 `place-room-27-pickup-slice` 渲染差异定位：f1000 的 Samus

@@ -1,0 +1,11 @@
+# 分段验证 slice（Task 8 批次 A / M11）：provisions 放置 Samus 到 room 0x16
+# (map 8,2) 位置 (28,161)，观察 PipeBug 洞（type 7）slot0(112,184)/slot64(144,184)。
+name place-room-enemy-pipebug
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

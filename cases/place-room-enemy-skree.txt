@@ -1,0 +1,11 @@
+# 分段验证 slice（Task 8 批次 A / M11）：provisions 放置 Samus 到 room 0x27
+# (map 5,2) 位置 (100,161)，观察 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40)。
+name place-room-enemy-skree
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

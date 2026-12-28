@@ -17,12 +17,12 @@
 |---|---|---|---|---|---|---|
 | 0 | SidehopperFloor | crash（Kraid 家族崩溃桩，`prg1_brinstar.asm:167-169`） | 同枚举 | 无房 | — | 缺口：区内无该怪（crash 桩） |
 | 1 | SidehopperCeiling | 同上 | 同枚举 | 无房 | — | 缺口：区内无该怪（crash 桩） |
-| 2 | Waver | real | `ai.rs` waver | 0C / (14,7) / slot3,5（仅 Waver） | 待建 | 待对拍 |
-| 3 | RipperI | real | `ai.rs` ripper | 22 / (25,3) / slot2（与 Rio 同房）；1E / (20,3) / slot0 | 待建 | 待对拍 |
-| 4 | Skree | real | `ai.rs` skree | 27 / (5,2) / slot1（与 Rio slot3 同房） | 待建 | 待对拍 |
-| 5 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4（仅 Crawler） | 待建 | 待对拍 |
-| 6 | Rio | real | `ai.rs` rio | 1D / (26,3) / slot3（仅 Rio） | 待建 | 待对拍 |
-| 7 | PipeBug | real（hole 重生） | `spawn.rs` spawn_pipe_bug_hole | 16 / (8,2) / hole slot0,64（仅 2 洞） | 待建 | 待对拍 |
+| 2 | Waver | real | `ai.rs` waver | 0C / (14,7) / slot3,5（仅 Waver） | `place-room-enemy-waver` | 已建：fail(diverge)，目标槽 shift −1 对齐、残留槽不对齐（known-gap 1/7/8） |
+| 3 | RipperI | real | `ai.rs` ripper | 22 / (25,3) / slot2（与 Rio 同房）；1E / (20,3) / slot0 | `place-room-enemy-ripper-i-rio` | 已建：fail(diverge)，目标槽 shift −3 对齐、Rio/残留槽不对齐（known-gap 1/7/8） |
+| 4 | Skree | real | `ai.rs` skree | 27 / (5,2) / slot1（与 Rio slot3 同房） | `place-room-enemy-skree` | 已建：fail(diverge)，目标槽不对齐；player.health f1000 起差（known-gap 1/7/8） |
+| 5 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4（仅 Crawler） | `place-room-enemy-crawler` | 已建：fail(diverge)，目标槽不对齐（known-gap 1/7/8） |
+| 6 | Rio | real | `ai.rs` rio | 1D / (26,3) / slot3（仅 Rio） | `place-room-enemy-rio` | 已建：fail(diverge)，目标槽不对齐（known-gap 1/7/8） |
+| 7 | PipeBug | real（hole 重生） | `spawn.rs` spawn_pipe_bug_hole | 16 / (8,2) / hole slot0,64（仅 2 洞） | `place-room-enemy-pipebug` | 已建：fail(diverge)，slot0 shift +1 对齐、slot4/残留槽不对齐（known-gap 1/7/8） |
 | 8 | Kraid | boss（区内无房） | `boss.rs` | 无房（Kraid 在 area 2 room 1D） | — | 缺口：区内无房（真 Boss 在 area2） |
 | 9 | KraidLint | boss-child | `boss.rs` | 无房（Kraid AI 发射） | — | 缺口：Boss 衍生（area2 Kraid 场景覆盖） |
 | A | KraidNail | boss-child | `boss.rs` | 无房（Kraid AI 发射） | — | 缺口：Boss 衍生 |
@@ -92,6 +92,37 @@
 | D | Remove | remove | — | 无房 | — | 缺口：无房 |
 | E | Polyp | real | `ai.rs` polyp | **无房** | — | 缺口：无房 |
 | F | Remove | remove | — | 无房 | — | 缺口：无房 |
+
+## 批次 A 对拍结果（2026-12-28）
+
+六场景已建：`cases/place-room-enemy-{waver,ripper-i-rio,skree,crawler,rio,pipebug}.txt` +
+`data/contract/scenarios.json`（provisions 放置 f800、pan 结束 f931；`frame_compare` 950..1400；
+`shot_range` 900..1400；`observe_fields` 21 个）。双端 `run.py run` 均 `fail (diverge)`，
+首分歧 checkpoint f921 `enemy.slots`（skree 另有 `player.health` f1000 起）；`player_shot`
+因无射击输入两侧都未触发（not_covered）。
+
+逐槽最佳 shift（`o[f]` vs `m[f+shift]`，950..1400，0=完全对齐）：
+
+| 场景（房间） | 目标槽（类型） | 最佳 shift | 残留/同房槽（类型） |
+|---|---|---|---|
+| waver（0C） | slot3/5 Waver(2) | −1（0 差） | slot4 旧房 Crawler(5) 不可对齐 |
+| ripper-i-rio（22） | slot2 RipperI(3) | −3（0 差） | slot4 Rio(6)、slot5 不可对齐 |
+| pipebug（16） | slot0 PipeBug(7) | +1（0 差） | slot4 PipeBug(7)、slot5 不可对齐 |
+| skree（27） | slot1 Skree(4)、slot3 Rio(6) | 无（−8..8） | slot4/5 不可对齐 |
+| crawler（17） | slot4/5 Crawler(5) | 无 | — |
+| rio（1D） | slot3 Rio(6) | 无 | slot4/5 不可对齐 |
+
+- 空槽 `behavior` bit6 双端逐帧互反（rio 场景 f900 oracle 64 / modern 0，f901 相反）：
+  `enemies/mod.rs:245` `half_rate_skip = ((slot_id ^ FrameCount) & 1) != 0` 推得 modern
+  `enemy_frame_count` 在本场景与 NES 奇偶相反（known-gap 8 族，pan/载入窗后相位）；该位控制
+  resting 延迟递减（`common.rs:712`）与动画/移动跳拍 → 逐槽 ±1 拍相位。
+- status→2 激活帧（oracle/modern）：waver slot3/5 895/894；ripper slot2 855/850；
+  skree slot1 879/878、slot3 897/898；crawler slot5 805/806；rio slot3 858/859；
+  pipebug slot0 886/887。
+- 判读：Waver/RipperI/PipeBug 目标槽仅差相位；Skree/Crawler/Rio 与旧房残留槽差异还含激活拍/
+  初始化字段（同 known-gap 7）。按红线不改载入窗机与 FrameCount 时钟 → 六场景如实保留
+  `fail (diverge)`，不设 shift、不放宽阈值。见 `placement-provision-known-gaps.md` 已知差 1/7/8。
+
 
 ## 缺口清单（无房间）
 

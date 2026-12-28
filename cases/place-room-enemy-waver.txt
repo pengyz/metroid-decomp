@@ -1,0 +1,11 @@
+# 分段验证 slice（Task 8 批次 A / M11）：provisions 放置 Samus 到 room 0x0C
+# (map 14,7) 位置 (150,177)，观察 Waver（type 2）槽5(172,88)/槽3(172,168)。
+name place-room-enemy-waver
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end
