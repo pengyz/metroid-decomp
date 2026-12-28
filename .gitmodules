@@ -7,3 +7,6 @@
 [submodule "refs/nmikstas-metroid-disassembly"]
 	path = refs/nmikstas-metroid-disassembly
 	url = https://github.com/nmikstas/metroid-disassembly.git
+[submodule "refs/mzm"]
+	path = refs/mzm
+	url = https://github.com/metroidret/mzm.git
