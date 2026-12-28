@@ -18,6 +18,8 @@
    但 **「没有某扇门自动切区」的结论仍成立**，依据换成**调用面有限**：进入 `SwitchBank` 只能经 `IsEngineRunning 07:CA18`，而 `jsr IsEngineRunning` 全 ROM 只有两处——`AreaInit 07:C801`（A=#$10 载 Brinstar）与电梯 `ElevatorD8BF 07:D8BF`（`prg7_engine.asm:1839`、`:5018`）。密码路径也不经 `SwitchBank`：`InitializeGame 00:92D4` 用 `InArea&$0F` 查 `BankTable` 写 `BankSwitchPending`、`MainRoutine=_id_MoreInit`，**不会把密码区号覆盖成 `#$10`**（`prg0_title.asm:2734-2757`，`lda BankTable,y` 在 `:2756`）。
 4. **电梯参数 → 目标区**（A 级，`ElevatorD8BF`）：低半字节=目标区，bit7=方向（1=上）；bit7=1 时目标区默认 0（Brinstar），仅 `$84`→1（Norfair）；`$8F` 是结局特例。因此 Brinstar 的 `$03`（bit7=0）确实去 **Tourian（区 3）**，Tourian 的 `$83`（bit7=1）回 Brinstar。
 5. **到达房**：换区后 `AreaInit → MoreInit` 用新区的 `AreaMapPosX/Y` 写 `MapPos`，再 `GetRoomNum` 查全局世界图。Tourian 的 `AreaMapPosX/Y = $03/$04` ⇒ 世界图 (y4,x3) = **房间 $0E**。`Room0E` 无门对象（15 行高的竖井），离开方式是**竖直滚屏到相邻房**（上邻 (y3,x3)=Room01），不是门。
+
+> 【2026-12-28 更正】`ElevatorD8BF 07:D8BF` 不调用 `AreaInit/MoreInit`：反汇编 `refs/m1disasm/SRC/prg7_engine.asm:4980-5059` 只写 `InArea`/换 bank/调色板/音乐、`CopyAreaPointers`、`DestroyEnemies`、fade 动画；`InitBank3 07:C590`（`:1449-1473`，Tourian）仅 `GameMode=0`/`ScreenNmiOff`/`InitTourianGFX`/`NMIOn` + 14 字节 `MetroidData` 写 `$77F0-$77FD`（不设 `MainRoutine`、不写 MapPos/RoomNumber/Scroll、不载房）。FCEUX 探针 oracle v18/v11 实测换区瞬间 `map_x/map_y` 保持不变（f1274 area 0→1 时 map 仍 (22,12)；f1625 area 0→3 时 map 仍 (4,2)）。因此「换区后用 `AreaMapPosX/Y=(3,4)` 重新定位到 `Room0E`」不成立（`AreaInit→MoreInit→AreaMapPos` 只发生在开局/密码路径，`MainRoutine=AreaInit` 时）。`ElevatorScrollY 07:D870` 只在 `ScrollY!=0` 时继续 `ElevScrollRoom`，`ScrollY==0` 直接 Fade→D8BF，故从 Room2C (3,2) 下行换区时 map 应仍 (3,3)=**Room01**（候选到达房，待真机门路径探针 `world.room` 实测确认）；Room0E 的位置与到达方式待复核。
 6. **Tourian 仍不可达不是「链没接上」而是「链尾没落地」**：雕像写点（#112 已修）与桥读点已存在；缺的是 ①MotherBrain 生成仍是占位（`pickup/spawn.rs` 的 `it_MotherBrain` 分支只 `DIVERGENCES.push(0xEEAE)`）②`LDD5B 07:DD5B` 的 Tourian 配额重置 `$93-$96` 未端口 ③一条可复跑的「双 Boss 已死 + 像已抬 + 走进电梯」L4 起点态。本卡第 §8 给出最短路径与帧窗推导，并在 §8.3 记录本卡两次实测未跑通的确切观测。
 
 ## §1 链路总览
@@ -184,6 +186,8 @@ A = ElevatorType → 目标区(0..4) | $10 → IsEngineRunning → SwitchBank 07
 ```
 
 随后主线回到 `AreaInit/MoreInit`（`07:C801`）：清滚动、`MainRoutine++`、`AreaMapPos → MapPos`、`RoomNumber=$FF`、`CopyAreaPointers`、`GetRoomNum`、`SetupRoom`（`07:C86F` 循环直到 `RoomNumber` 有效）。
+
+> 【2026-12-28 更正】上段「随后主线回到 AreaInit/MoreInit」与代码不符：`CheckBankSwitch 07:C4DE` → `GoBankInit 07:C510` → `InitBank3 07:C590` 只设 GameMode/ScreenNmiOff/InitTourianGFX/NMIOn + `MetroidData` 表，不改 `MainRoutine`、不调 `AreaInit/MoreInit`（`InitBank1` 仅当 `MainRoutine != GameEngine` 时才重置 `MainRoutine=AreaInit`）。`SwitchBank 07:CA23` 只写 `InArea`、`BankSwitchPending` 并跳 `CheckBankSwitch`。换区后继续的是电梯状态机（status=7 Fade → 8 Move → 9 Stop），房间数据/地图位置沿用换区前滚动已到达的房间。
 
 ### §4.4 Tourian 首房 `Room0E`
 

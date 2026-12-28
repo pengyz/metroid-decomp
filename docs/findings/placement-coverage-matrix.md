@@ -1,6 +1,6 @@
 # 分段验证覆盖矩阵（placement coverage matrix）
 
-> 状态：2026-12-27（Task 9 落盘：M12 vjump 场景 1000..1200 match，并修复 i-frame 击退撞墙取消起跳 quirk（BUG-116）；Task 12 落盘：M15 岩浆/Varia/高跳场景已建——高跳 pass(match)、岩浆与 Varia 行为 fail 归因 known-gap 1/6（pan 1 帧相位）与 known-gap 12（岩浆伤害相位 3 帧）；Task 6 落盘：M8 Kraid 场景 fail 归因已知差 6/7/11、M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略；M1–M7 见下；Task 10 落盘：M13/M14 红门场景（五发导弹开启门、穿门 map_x 15→16→17，940..1300 行为 match）；门开场动画已按 NES `DrawDoor`/`UpdateObjAnim` 修正（HP0 当拍不画、status=0 当拍仍绘一帧、表 41/42→49、43→51），红门渲染 940..1300 229/361 一致，余 132 帧（f1168 起）为门滚/换屏 1 拍渲染相位（known-gap 5）；雕像场景 `place-room-statue-slice` 行为 960..1400 match、渲染 441 帧 289 一致 152 差全部归因 FrameCount 相位（known-gap 14）；桥生成由「立即铺实心」改为 8 块 TileBlast 复原（`tile_blast.rs spawn_bridge`）；雕像终值修复为 `$82`（130）；最终路径（过桥→右红门五发导弹→下一房/Tourian）待做
+> 状态：2026-12-27（Task 9 落盘：M12 vjump 场景 1000..1200 match，并修复 i-frame 击退撞墙取消起跳 quirk（BUG-116）；Task 12 落盘：M15 岩浆/Varia/高跳场景已建——高跳 pass(match)、岩浆与 Varia 行为 fail 归因 known-gap 1/6（pan 1 帧相位）与 known-gap 12（岩浆伤害相位 3 帧）；Task 6 落盘：M8 Kraid 场景 fail 归因已知差 6/7/11、M9 标题屏 f360 1 帧相位（根因未定位）、密码/Game Over 屏按用户 m22534/m22559 裁定忽略；M1–M7 见下；Task 10 落盘：M13/M14 红门场景（五发导弹开启门、穿门 map_x 15→16→17，940..1300 行为 match）；门开场动画已按 NES `DrawDoor`/`UpdateObjAnim` 修正（HP0 当拍不画、status=0 当拍仍绘一帧、表 41/42→49、43→51），红门渲染 940..1300 229/361 一致，余 132 帧（f1168 起）为门滚/换屏 1 拍渲染相位（known-gap 5）；雕像场景 `place-room-statue-slice` 行为 960..1400 match、渲染 441 帧 289 一致 152 差全部归因 FrameCount 相位（known-gap 14）；桥生成由「立即铺实心」改为 8 块 TileBlast 复原（`tile_blast.rs spawn_bridge`）；雕像终值修复为 `$82`（130）；最终路径（过桥→**左蓝门（蓝门，非右红门）**→Room2C→电梯 $03→Tourian）待做（2026-12-28 更正：早前写「右红门」有误，右红门通向 Room27 死胡同；`place-room-tourian-route-slice` 探针已定位门挡名表页 quirk 与放置夹具 pan 限制，见已知差 15）
 > 计划：`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md`
 > 目标：每项机制至少一条场景，由同一输入脚本驱动 FCEUX（oracle）与 modern
 > `game-contract`；行为按 `frame_compare` 逐帧对拍、渲染按 `shot_range` +
@@ -35,7 +35,7 @@
 | M11 | 全敌人 AI（m15175） | 未收敛：`s3-enemy-*` 场景 checkpoints 的 `enemy.slots` 已 diverge；`probe-r21-enemy`（25 字段）；`place-room-kraid-slice`（Kraid 槽0 行为时序） | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7、11 | — |
 | M12 | 连续 y 轴跳跃（m15175/m08623） | `place-room-21-vjump-slice`（room21 竖井 x=92 短按/长按/连跳；hold a 1060-1080 被 i-frame 击退撞墙取消起跳） | 21 字段 `frame_compare` 1000..1200 **match**（窗口止于 1200；f1208-1209 受击后 1 帧 scroll_x/position_x 相位差登记 known-gap 13）；事件 game_mode_changed/player_jumped 一致 | 1000..1200 渲染 201/201 差（f1000 253px bbox[40,21,218,151]；敌动画/FrameCount 已知差 7/8，见 known-gaps） | known-gap 13、BUG-116 | 见 Task 9 提交 |
 | M13 | 换房门行为（m15199） | `place-room-10-red-door-slice`（红门五发导弹开启后穿门换房）、既有 `s2-s2-door`（蓝门过渡，M6） | `place-room-10-red-door-slice` frame_compare 940..1300 **pass (match)**（事件 game_mode_changed f351、player_shot/player_missile_fired 五发 1000/1020/1040/1060/1080；f1150 entering_door、f1200–1250 map_x 15→16 门滚 62→162、f1300 map_x 16 entry=5、f1350 running、f1450 map_x 17；门槽逐项状态无 `world.doors` 字段，以现有字段 + 渲染为准） | 940..1300 共 361 帧：229 一致、132 差（首差 f1168 门滚/换屏 5953px→24k px；f1297 198 / f1298 103 / f1299 0 / f1300 176 px；f1087–1101 门开场动画已按 NES 修正、双端 0 差） | 已知差 1/5/9；门槽字段缺口；余门滚渲染相位归 known-gap 5 | 见 Task 10 提交 |
-| M14 | 红蓝门 / 雕像 / 最终路径（m15199） | `place-room-10-red-door-slice`（红门：5 发导弹开启 + 穿门，红门 HP=5 见 `DoorHitPointTable 07:8BD1`）、既有蓝门 `s2-s2-door`；雕像 `place-room-statue-slice`（Kraid/Ridley 单发束命中→升起 16px→终值 0x82→桥生成）；最终路径（过桥→右红门→下一房/Tourian）待做 | 红门场景 frame_compare 940..1300 **pass (match)**（5 发导弹 f1000-1080 消耗 10→5，f1150 entering_door 门开，map_x 15→16→17 穿门换房）；雕像场景 frame_compare 960..1400 **pass (match)**（f1006 Kraid 1→130、f1056 Ridley 2→130、bridge_spawned 0→1） | 红门 940..1300 229/361 一致、132 差（门开场动画已修，余门滚相位，同 M13）；雕像场景 960..1400 441 帧 289 一致、152 差全为 FrameCount 相位（known-gap 14：雕像闪烁 1 帧、桥块动画 3 帧），f1124 后 0 差 | 已知差 1/5/9/14；最终路径未覆盖 | 见 Task 10/11 提交 |
+| M14 | 红蓝门 / 雕像 / 最终路径（m15199） | `place-room-10-red-door-slice`（红门：5 发导弹开启 + 穿门，红门 HP=5 见 `DoorHitPointTable 07:8BD1`）、既有蓝门 `s2-s2-door`；雕像 `place-room-statue-slice`（Kraid/Ridley 单发束命中→升起 16px→终值 0x82→桥生成）；最终路径（过桥→左蓝门→Room2C→电梯 $03→Tourian）待做 | 红门场景 frame_compare 940..1300 **pass (match)**（5 发导弹 f1000-1080 消耗 10→5，f1150 entering_door 门开，map_x 15→16→17 穿门换房）；雕像场景 frame_compare 960..1400 **pass (match)**（f1006 Kraid 1→130、f1056 Ridley 2→130、bridge_spawned 0→1） | 红门 940..1300 229/361 一致、132 差（门开场动画已修，余门滚相位，同 M13）；雕像场景 960..1400 441 帧 289 一致、152 差全为 FrameCount 相位（known-gap 14：雕像闪烁 1 帧、桥块动画 3 帧），f1124 后 0 差 | 已知差 1/5/9/14；最终路径未覆盖 | 见 Task 10/11 提交 |
 | M15 | 岩浆 / 地形伤害 / 重力服 / 高跳（m15216） | `place-room-10-lava-slice`（room10 map(15,2) player(128,180) dir2 下落穿 y>216 岩浆线、横滚）；`place-room-10-varia-slice`（同场景 + gear=32 Varia 半伤）；`place-room-10-highjump-slice`（player(200,113) 站地、gear=2 HIGH_JUMP、press 1000 a（f1000 跳起，峰 y=80 @f1009-1013，f1041 落地 standing；1040 a 在空中被忽略）） | lava/varia frame_compare 940..1250 **fail(diverge)** 首分歧 `world.scroll_x` f957 255 vs 254（pan 1 帧相位，已知差 1/6）；`player.health` 伤害相位错位 3 帧（oracle 首降 f973 vs modern f970，FrameCount+2 不能单独解释、待采 $002D，known-gap 12）；exploding 段 oracle f1159 至 f1400（≥242 帧）vs modern f1155–f1228 回 standing（73 帧）（死亡动画口径，见 stage5-slice5-flow-narrative）；highjump 940..1150 **pass (match)** | lava/varia 940..1250 311 帧 17 一致 294 差（f957 起 9614px→22279/23212px，pan 相位+岩浆伤害+死亡动画）；highjump 940..1150 211/211 逐像素一致 | 已知差 1/6/8/12、exploding 死亡动画差 | 见 Task 12 提交 |
 | P1 | 21-slice 渲染 1 拍相位（121/121 帧有差） | `place-room-21-slice` | 行为 17 字段 match | 121/121 帧差（190/12083 px ≈1.6%） | 已知差 5 | `b9125fa7` |
 | P2 | 敌人动画/出生相位差（Crawler/Rio/PipeBug 等） | `probe-r21-enemy`、`s3-enemy-*` | enemy.slots 全帧差（非统一 1 拍） | — | 已知差 7 | — |
@@ -268,6 +268,12 @@
   960..1400：441 帧 289 一致、152 差（f960..1055 雕像闪烁相位差 1 帧；f1061..1123 桥块
   复原动画相位差 3 帧；均归因 known-gap 14 = FrameCount 相位 +3 的因，f1124..1400 0 差）。
   文档：`docs/spec/statue-bridge-chain.md` §0/§1/§4/§8 已按证伪更正文化原位更正。
-- 最终路径（待做）：`place-room-tourian-route-slice`——雕像场景延长或新场景：从左侧地面
-  过桥→右红门 5 发导弹→穿门到下一房（用 `world.room`/`world.map_x`/`world.map_y` 观测）；
-  最终 Tourian/Mother Brain/结局链归 Task 7/M10。
+- 最终路径（待做；2026-12-28 更正）：`place-room-tourian-route-slice`——雕像场景延长或新场景：
+  过桥→**左蓝门**（Room2B 左蓝门，非右红门；右红门通 Room27 死胡同）→ Room2C（map 3,2）→
+  电梯 `it_Elevator,$03` 下行 → Tourian（用 `world.room`/`world.map_x`/`world.map_y` 观测）。
+  2026-12-28 探针结论（v18–v23/v19，FCEUX）：放置夹具 pan 恒 right → 门挡落非读页 →
+  左走先触发边界载房（map_x 5→4、scroll_x=255）→ 门滚起始 scroll_x≠0 不换图；且 room44
+  经 pan（right）进入时电梯 hi 落错页，下行进 (3,3)=Room01 即被销毁（f986 status 1→0）。
+  真机门进路径（经左蓝门、ScrollDir=left）待证；`switch_area` 已按 NES 语义只换区不重载
+  房间（9d59ad0f）。详见 `placement-provision-known-gaps.md` 已知差 15。最终 Tourian/Mother Brain/
+  结局链归 Task 7/M10。
