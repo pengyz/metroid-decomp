@@ -384,10 +384,11 @@ def test_run_cli_functional_exit_worst_error(tmp_path):
     """run all：一个场景 --functional-exit 得 0，另一场景采集错误 rc=2，整体应取 worst=2。"""
     from contract import run as R
     data, sc, streams = _phase_cli_setup(tmp_path)
-    # 追加一个没有 oracle/impl 流的场景（skip 读取不存在的文件→error）
+    # 追加一个没有 oracle/impl 流的场景（skip 读取不存在的文件→error）。
+    # 放在 t-phase 之前、t-phase 放在最后：worst=max 得 2，而“返回最后一个场景 rc”会得 0。
     broken = dict(sc, id="t-broken")
     m = json.loads((data / "scenarios.json").read_text(encoding="utf-8"))
-    m["scenarios"].append(broken)
+    m["scenarios"] = [broken, sc]
     (data / "scenarios.json").write_text(
         json.dumps(m, ensure_ascii=False), encoding="utf-8")
     out_root = tmp_path / "out"
@@ -397,6 +398,11 @@ def test_run_cli_functional_exit_worst_error(tmp_path):
                                          encoding="utf-8")
     (sc_dir / "impl.jsonl").write_text(streams["impl"].read_text(encoding="utf-8"),
                                        encoding="utf-8")
+    single = [
+        "run", sc["id"], "--runs", "1", "--data-dir", str(data),
+        "--out-root", str(out_root), "--skip-oracle", "--skip-impl",
+    ]
+    assert R.main([*single, "--functional-exit"]) == 0
     base = [
         "run", "all", "--runs", "1", "--data-dir", str(data),
         "--out-root", str(out_root), "--skip-oracle", "--skip-impl",
