@@ -37,9 +37,9 @@
 ### Phase 0：扩展缝（本批，先做）
 
 **P0-1 内容包与房间图（domain/sim/data）**
-- 在 `crates/game-domain` 增加：`RoomGraph`（房间连接/门边）、`RoomMetadata`（`map_x/map_y`、房间名/类型、可选 tileset/背景层描述）、`RoomType`；`RoomLayout` 保持通用尺寸，补 `background`/`layers` 可选字段（不改变 NES 默认网格语义）。
-- `game-data`/`game-sim` 的 ROM 表加载作为 `nes1986` 默认内容包的实现；默认内容包产出的 `RoomKey`/`RoomLayout`/图行为与现在逐项一致（回归：84 场景 `run.py check` + `cargo test --workspace --locked`）。
-- 验收：默认 84 场景不变；单元测试覆盖新结构 + 默认映射（room 元数据/连接数与 ROM 表抽样核对）；门禁 `check` 过。
+- 在 `crates/game-domain` 增加：`RoomGraph`（房间连接/门边）、`RoomMetadata`（`map: Option<MapCell>`、名称/类型、可选 tileset/背景层描述）、`RoomType`/`RoomBackground`/`RoomLayer`/`LayerScroll`；`RoomLayout` 保持通用尺寸、**不**改结构体字段（可选背景/图层放在 `RoomMetadata.background`：避免为 64 处测试字面量加字段，网格类型保持纯网格语义）。
+- `game-data`/`game-sim` 的 ROM 表加载作为 `nes1986` 默认内容包的实现；默认内容包产出的 `RoomKey`/`RoomLayout`/图行为与现在逐项一致（回归：84 场景 `run.py check` + `cargo test --workspace --locked`）。**默认房间图只声明节点**（与区域房间表一一对应、`RoomType::Normal`、`map=None`、无边）：NES 原版没有「房间→相邻房」静态表，滚屏目标房号由 `WorldMap` 按当前地图格 + 区域上下文查回（`GetRoomNum 07:E720`，`refs/m1disasm/SRC/prg7_engine.asm:8046-8088`），故连接边/地图格由现代内容包显式声明（`RoomGraph::connect`）。
+- 验收：默认 84 场景不变；单元测试覆盖新结构 + 默认映射（节点数/键序对 5 区房间表，默认无边/无地图格）；门禁 `check` 过。已实现：`crates/game-domain/src/room_graph.rs`、`crates/game-sim/src/content.rs::default_room_graph`、单测 4 个（domain 3 + sim 1）。
 
 **P0-2 解除固定 32×30 房**
 - 把模拟里对 `TILE_COLUMNS/TILE_ROWS` 的常量使用改为 `layout.columns/rows` 派生；默认内容仍为 32×30。

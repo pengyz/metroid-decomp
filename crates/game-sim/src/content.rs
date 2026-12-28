@@ -3,7 +3,7 @@
 //! 不调用旧 `game-core` 的绘制/滚动路径，不写内存镜像；这里只读房间流、结构流与
 //! 元 tile 定义，生成 `RoomLayout`（32×30 个 8×8 瓦片）。
 
-use game_domain::{RoomCell, RoomLayout, TileRef};
+use game_domain::{AreaId, RoomCell, RoomGraph, RoomKey, RoomLayout, RoomMetadata, TileRef};
 
 /// 起始区（Brinstar）。
 pub const START_AREA: u8 = 0;
@@ -321,6 +321,26 @@ pub fn load_start_room_layout() -> Option<RoomLayout> {
     load_room_layout(START_AREA, START_ROOM)
 }
 
+/// 默认内容包（NES 1986）的区域房间图：节点与区域房间表一一对应。
+///
+/// NES 原版没有「房间→相邻房」静态表（滚屏目标房号由 `WorldMap` 按当前
+/// 地图格与区域上下文查回，`GetRoomNum 07:E720`），因此本函数**不推断
+/// 连接边、不填地图格/类型/名称**：只声明 `RoomMetadata::normal` 节点。
+/// 连接边与地图格由现代内容包显式声明。
+pub fn default_room_graph(area: u8) -> Option<RoomGraph> {
+    if !game_data::assets::ensure_ready() {
+        return None;
+    }
+    let streams = game_data::assets::room_streams(area)?;
+    let area_id = AreaId::from_raw(area);
+    let mut graph = RoomGraph::new();
+    for index in 0..streams.len() {
+        let key = RoomKey::new(area_id, index as u8);
+        graph.insert_room(RoomMetadata::normal(key));
+    }
+    Some(graph)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,5 +635,30 @@ mod tests {
                 "pre_freeze area {area} room {room}"
             );
         }
+    }
+
+    #[test]
+    fn default_room_graph_matches_nes_room_tables_per_area() {
+        require_assets();
+        for area in 0..=4u8 {
+            let streams = game_data::assets::room_streams(area).expect("区域房表");
+            let graph = default_room_graph(area).expect("默认房间图");
+            assert_eq!(graph.nodes.len(), streams.len(), "area {area} 节点数=房表数");
+            for (index, metadata) in graph.nodes.iter().enumerate() {
+                assert_eq!(
+                    metadata.key,
+                    RoomKey::new(AreaId::from_raw(area), index as u8),
+                    "area {area} 节点序号"
+                );
+                assert_eq!(metadata.room_type, game_domain::RoomType::Normal);
+                assert_eq!(metadata.map, None, "NES 默认内容包不声明房间地图格");
+                assert_eq!(metadata.name, None);
+                assert_eq!(metadata.background, None);
+            }
+            assert!(graph.edges.is_empty(), "NES 默认内容包不推断连接边");
+        }
+        let start = default_room_graph(START_AREA).expect("起始区房间图");
+        assert!(start.contains(RoomKey::new(AreaId::from_raw(START_AREA), START_ROOM)));
+        assert!(default_room_graph(5).is_none(), "非法区号返回 None");
     }
 }

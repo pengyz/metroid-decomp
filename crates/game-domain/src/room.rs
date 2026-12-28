@@ -14,7 +14,7 @@ pub struct RoomCell {
     pub passable: bool,
 }
 
-/// 32×30 的房间静态网格。
+/// 房间静态网格（尺寸由 `columns`/`rows` 决定；NES 默认内容为 32×30）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomLayout {
     pub columns: u16,
