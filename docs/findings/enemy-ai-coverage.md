@@ -96,7 +96,7 @@
 ## 批次 A 对拍结果（2026-12-28）
 
 六场景已建：`cases/place-room-enemy-{waver,ripper-i-rio,skree,crawler,rio,pipebug}.txt` +
-`data/contract/scenarios.json`（provisions 放置 f800、pan 结束 f931；`frame_compare` 950..1400；
+`data/contract/scenarios.json`（provisions 放置 f800、pan 结束 f930–f931（按房间）；`frame_compare` 950..1400；
 `shot_range` 900..1400；`observe_fields` 21 个基础字段，pipebug 22（+enemy.pipe_bug_holes）、skree 23（+enemy.skree_projectiles/enemy.mellows））。双端 `run.py run` 均 `fail (diverge)`，
 首分歧 checkpoint f921 `enemy.slots`（skree 另有 `player.health` f1000 起与 `player_damaged` 事件 diverge）；`player_shot`
 因无射击输入两侧都未触发（not_covered）。
@@ -128,10 +128,10 @@
 
 八场景已建：`cases/place-room-enemy-{swooper00,ripper-ii,crawler-norfair,pipebug-norfair,squeept,multiviola,dragon,polyp}.txt` +
 `data/contract/scenarios.json`（provisions 均含 `area=1` + 放置组，f800；`frame_compare` 950..1400；`shot_range` 900..1400；
-`observe_fields` 21 个基础字段；checkpoints 800/921/1000/1161/1250/1400）。双端 `run.py run` **全部 fail(diverge)**，
+`observe_fields` 21 个基础字段（pipebug-norfair 22，+`enemy.pipe_bug_holes`）；checkpoints 800/921/1000/1161/1250/1400）。双端 `run.py run` **全部 fail(diverge)**，
 首分歧均为 checkpoint f921 `world.scroll_x`：oracle 228/226，modern 236/238（差 8–10 px ≈ 5 帧）。原因：oracle 的
 `area` provision 写 `$0024=BankTable[area]`（`tools/contract/oracle_driver.py:163-190`）→ 下一 MainLoop
-`CheckBankSwitch`→`InitBankN` GFX 重载停顿；modern `place_room` 只设 area 不建模该停顿 → pan 在 oracle 晚 5 帧启动。
+`CheckBankSwitch`→`InitBankN` GFX 重载停顿；modern `place_room` 只设 area 不建模该停顿 → pan 在 oracle 晚 5 帧启动（结束：modern f930/f931、oracle f935/f936，即晚 4–5 帧）。
 证据（swooper00 scroll_x）：oracle 800=2、801..806=2、807=3、808=4、809=4、810=6；modern 802=3、803=4、804=4、805=6；
 八个 area1 房同一形态（已登记 known-gap 6）。pan 完成后 950..1400 的 `world.*`/`player.*`/`item.*` 全一致（dragon/polyp
 的 `enemy.projectile_slots` 除外）。
@@ -140,12 +140,12 @@
 
 | 场景（房间） | 目标槽（类型） | 最佳 shift | 残留/同房槽 |
 |---|---|---|---|
-| swooper00（19） | slot3 Swooper（type 出生后 0→1） | −6（445/445） | 空槽奇偶互反 |
+| swooper00（19） | slot3 Swooper（type 出生后 0→1） | −6（445/445） | —（空槽仅 f805–f808 载入窗短暂差） |
 | ripper-ii（0C） | slot0 RipperII(2)、slot3 RipperII(2) | −8（443/443）、−2（449/449） | — |
 | crawler-norfair（17） | slot2 PipeBug(7)、slot3 Swooper(0) | −4（447/447，两槽） | slot4/5 Crawler(6) 无 shift（−8..8）对齐 |
-| pipebug-norfair（25） | slot0 Multiviola(12)、slot3 PipeBug(7) | −5（446/446，两槽） | — |
-| squeept（1B） | slot0/1/3 Multiviola(12) | −6 / −4 / −4 全对齐 | slot4 Squeept(11) 无对齐；激活 oracle 978 / modern 950（差 28 帧） |
-| multiviola（2C） | slot0 Multiviola(12) | −5（446/446） | — |
+| pipebug-norfair（25） | slot0 Multiviola(12)、slot3 PipeBug(7) | −5（446/446，两槽） | 空槽 1/2/4/5 bit6 差（shift −1 对齐） |
+| squeept（1B） | slot0/1/3 Multiviola(12) | −6 / −4 / −4 全对齐 | slot4 Squeept(11) 无对齐；窗口内首次激活 oracle 978 / modern 950（全段首次 f896/f890） |
+| multiviola（2C） | slot0 Multiviola(12) | −5（446/446） | 空槽 1–5 bit6 差（shift −1 对齐） |
 | dragon（27） | slot5 Dragon(13) | −2 仅 151/449 | `enemy.projectile_slots` f1031..1400 差 370 帧 |
 | polyp（1D） | slot0 Polyp(14)；slot2 Swooper(1) | −6 仅 416/445；−4 全对齐（447/447） | `enemy.projectile_slots` 950..1400 全 451 帧差 |
 
@@ -154,7 +154,7 @@
   00=SwooperAIRoutine00（has not seen samus）、01=SwooperAIRoutine01（targetting samus）⇒ 同一 Swooper 的 AI 状态，
   非独立怪种；`GetEnemyType 07:EB28` 的 `and #$3F` 取 type。
 - 判读：整数 shift 对齐者=相位差（known-gap 1/7/8 族）；Crawler slot4/5、Squeept slot4、Dragon/Polyp 的 projectile
-  为真差异（known-gap 7 域）。pan +5 帧来自 `area` 夹具的 BankInit GFX 帧耗（known-gap 6）。按红线不改载入窗机/FrameCount 时钟 →
+  为真差异（known-gap 7 域）。pan 启动晚 5 帧（结束晚 4–5 帧）来自 `area` 夹具的 BankInit GFX 帧耗（known-gap 6）。按红线不改载入窗机/FrameCount 时钟 →
   八场景如实保留 `fail (diverge)`，不设 shift、不放宽阈值。
 
 ## 批次 C 对拍结果（2026-12-28）
@@ -211,7 +211,7 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 - area 1：t1 Swooper01（同一 Swooper 的 targeting AI 状态，见批次 B）、t3/t4/t5/t8/t9/tA/tF Remove。
 - area 2：t2/t6/tB–tF（Rts95Cb 未用类型）、t9/tA（Boss 发射派生，Kraid 房场景覆盖）。
 - area 3：t2 TourianSpecial（no-op 已实现）、t3/t5–tF Remove。
-- area 4：**t1 Swooper01、tE Polyp（预计覆盖表回填时留意是否为真缺口）**、t4/t5/t8/tB/tD/tF Remove、tA RidleyFireball（Boss 衍生，Ridley 场景覆盖）。
+- area 4：**t1 Swooper01（同 area 1：同一 Swooper 的 targeting AI 状态，非独立怪种）、tE Polyp（预计覆盖表回填时留意是否为真缺口）**、t4/t5/t8/tB/tD/tF Remove、tA RidleyFireball（Boss 衍生，Ridley 场景覆盖）。
 
 ## 当前差异状态（2026-12-28）
 
