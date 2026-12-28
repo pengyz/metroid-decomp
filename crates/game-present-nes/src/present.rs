@@ -1035,6 +1035,30 @@ mod tests {
     }
 
     #[test]
+    fn render_wide_room_scrolls_beyond_nes_256_page_width() {
+        // P0-2 fixture：48×30 tile（384px 宽）网格；渲染器按 grid 尺寸绘制并裁剪，
+        // offset 可显示 256px 页之后的列（不再假定固定 32 列/页）。
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_background[0][1] = palette_of(NES_PALETTE[0x16]);
+        let mut cells = vec![TileRef { tile: 0xFF, palette: 0 }; 48 * 30];
+        cells[47] = TileRef { tile: 0, palette: 0 }; // 第 48 列（世界 x=376..384）
+        scene.background = TileGrid {
+            columns: 48,
+            rows: 30,
+            cells,
+        };
+        // offset 0：第 48 列在屏幕外（x=376 ≥ 256）不绘制。
+        let left = renderer.render_scrolled(&scene, 0, 0);
+        assert_ne!(pixel(&left, 0, 0), NES_PALETTE[0x16]);
+        // offset 128：第 48 列落到 x=248..256，左缘像素可见。
+        let right = renderer.render_scrolled(&scene, 128, 0);
+        assert_eq!(pixel(&right, 248, 0), NES_PALETTE[0x16]);
+        // 越界 offset 不 panic，且裁剪到 256 帧缓冲。
+        let _ = renderer.render_scrolled(&scene, 300, 0);
+    }
+
+    #[test]
     fn render_scrolled_moves_background_and_world_sprites_but_not_hud() {
         let renderer = synthetic_renderer();
         let mut scene = empty_scene();

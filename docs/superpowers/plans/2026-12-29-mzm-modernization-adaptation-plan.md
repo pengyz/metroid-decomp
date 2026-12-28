@@ -24,8 +24,8 @@
 
 | 缺口 | 现状证据 | 影响的后续需求 |
 |---|---|---|
-| 内容/房间图 | `crates/game-domain/src/room.rs:19`（`RoomLayout{columns,rows,cells,palette}`）；无 RoomGraph/连接边/地图坐标 | 宽屏、地图、存档室、新房间 |
-| 固定 32×30 房 | `crates/game-sim/src/content.rs:13,15`；`crates/game-sim/src/room.rs:127`（`RoomState` 固定网格）；`crates/game-sim/src/world.rs:12`（`WORLD_MAP_COLUMNS=32`） | 大房间、滚屏、MZM 式房间尺寸 |
+| 内容/房间图 | `crates/game-domain/src/room.rs:19`（`RoomLayout{columns,rows,cells,palette}`）；**P0-1 已补** `crates/game-domain/src/room_graph.rs`（`RoomGraph`/`RoomMetadata`/`RoomType`/`RoomBackground`/`RoomLayer`/`LayerScroll`）与 `crates/game-sim/src/content.rs::default_room_graph`（NES 默认仅节点、无边/地图格，连接边与地图格由现代内容包声明） | 宽屏、地图、存档室、新房间 |
+| 固定 32×30 房 | `crates/game-sim/src/content.rs:13,15`（NES 默认尺寸常量）；**P0-2 已把 `overlay_structure`/`empty_cells`/`apply_objects` 改为按传入 columns/rows 派生**，NES 默认仍 32×30；`crates/game-sim/src/world.rs:12`（`WORLD_MAP_COLUMNS=32` 是世界图格数，非房间尺寸）；`game-app/src/view.rs::page_grid` 与 present 渲染均按 `RoomLayout.columns/rows` 绘制 | 大房间、滚屏、MZM 式房间尺寸 |
 | 粗进度 | `crates/game-domain/src/progress.rs:134`（`explored: Vec<RoomKey>`） | 地形揭示/探索变色、道具/hatch/事件持久化 |
 | 输入 | `crates/game-domain/src/input.rs:5-14,34,46`（`Buttons`/`InputFrame`/`InputIntent`，NES 8 键） | 蹲/斜向/下刺 |
 | 视口/相机 | `crates/game-domain/src/scroll.rs:54`（`Viewport{scroll_x:u8,scroll_y:u8,map_x:u8,map_y:u8,direction}`）；`crates/game-sim/src/scroll.rs:28-45,71-76`（`ScrollRuntime`/`ScrollState`）；`crates/game-present/src/lib.rs:212`（`SceneView.scroll_x/y: u8`、`display_page`）；`crates/game-app/src/view.rs:91`；`crates/game-present-nes/src/present.rs:12,14`（`WIDTH=256`/`HEIGHT=240`）；`crates/game-pc/src/main.rs:45-55,339-381`（选 `NesRenderer` 并 `render_with`） | 宽屏、现代相机、小地图/地图 UI |
@@ -45,6 +45,7 @@
 - 把模拟里对 `TILE_COLUMNS/TILE_ROWS` 的常量使用改为 `layout.columns/rows` 派生；默认内容仍为 32×30。
 - 场景 `crates/game-app/src/view.rs` 的页网格按视图窗口取，不再假定固定页数。
 - 验收：默认输出不变；用一个 >256 像素宽的 **测试 fixture 房间**（仅单元测试构造，不进入游戏内容包、不改变游戏内房间布局/地形）验证可加载/碰撞/穿越；测试覆盖边界与溢出。
+- 已实现（2026-12-29）：`content.rs` 的 `overlay_structure`/`empty_cells`/`apply_objects` 参数化 columns/rows（行满判断由 `column & 31 == 0` 改为 `column >= columns`，NES 32 列等价），`load_room_layout` 传 NES 默认常量；`view.rs::page_grid` 原本已按 `layout.columns/rows` 派生、present 渲染按 grid 尺寸绘制裁剪，补测试；新增 `wide_fixture_layout_supports_bounds_collision_and_traversal`（48×30=384px fixture，边界/碰撞/通行/第二结构行）、`page_grid_keeps_layout_dimensions_for_wide_rooms`、`render_wide_room_scrolls_beyond_nes_256_page_width`。
 
 **P0-3 视口参数化 + 现代相机（宽屏基础）**
 - `game-domain` 已有 `Viewport{scroll_x,scroll_y,map_x,map_y,direction}`（u8，`crates/game-domain/src/scroll.rs:54`）；**定案：扩展 `game-domain::Viewport` 的 `scroll_x/scroll_y` 为 `u16` 世界像素滚动（世界像素滚动仍属领域状态；领域层不认识屏幕坐标/缩放/视口几何）**。注意 `crates/game-domain/src/world.rs:3-4` 现注释写「领域层只认识世界格，不认识像素、屏幕、视口、缩放」，实现 P0-3 时须同步修订该注释为「不认识屏幕坐标/视口几何/缩放，但持有世界像素滚动偏移」并写明理由（世界像素滚动是相机/滚屏逻辑输入，不是屏幕映射）。视口几何为独立类型 `ViewportGeometry{width:u16,height:u16}`，放 `game-present`（与 `Viewport` 不同名，不冲突）；`game-sim` 侧真正扩 u16 的是 `Viewport.scroll_x/scroll_y` 与 `ScrollState.viewport`（`crates/game-sim/src/scroll.rs:71-76`），`ScrollRuntime` 的页号/门挡/计数/房号字段（`display_page:u8`、`columns_streamed/rows_streamed:u32`、`pending_room:Option<u8>`、`scroll_blocks:[u8;2]`）保持 `u8`/`u32`，并保留 NES 适配映射；`game-present` 的 `SceneView` 保留旧字段直到 NES 后端完成适配，再迁移为相机/视口（NES 后端通过适配器重算 `scroll_x/scroll_y/display_page`，保真仍逐像素等价）。
@@ -58,7 +59,7 @@
 - 验收：往返一致（保存→重置→读取，状态字段逐个相等）；损坏/未知版本文件拒绝且不崩溃；不影响 84 场景与默认输出；独立 verifier。注意：**不做存档室、不改房间布局**（用户约束）。
 
 **P0-5 地图（实时小地图 + 暂停大地图）**
-- `game-domain`：地图投影（由内容包 `RoomMetadata.map_x/map_y` + 已探索集合生成每区地图格）；探索标记在房间进入时更新 `Progress.explored`（保持既有语义）。**本批不做逐格地形揭示、不做地形/房间布局修改**；地形揭示若后续要做，须先区分「只读显示位图（不改地形）」与「真正地形改写」，属 Phase 2。
+- `game-domain`：地图投影（由内容包 `RoomMetadata.map: Option<MapCell>` + 已探索集合生成每区地图格）；探索标记在房间进入时更新 `Progress.explored`（保持既有语义）。**本批不做逐格地形揭示、不做地形/房间布局修改**；地形揭示若后续要做，须先区分「只读显示位图（不改地形）」与「真正地形改写」，属 Phase 2。
 - 呈现/UI：`game-present`/`game-app` 增加 HUD 小地图（角落方块，当前房间高亮）与暂停界面大地图（Start/Pause 切换，区域地图整屏，仅**已探索/未探索二态**（灰/黑）+ 当前房间高亮；不做 MZM 式区域着色/道具色/逐格揭示/探索变色；参考 MZM 的 32×32 位图布局但不复制其数据）；有 UI 状态机（Explore/Pause/Map）与输入路由；不干扰模拟时序。
 - 验收：默认模式可关闭/不改变现有像素；现代模式可显示小地图/暂停地图；地图投影单测（探索位翻转/当前房间高亮）；手动录屏与脚本测试；独立 verifier。地图室/地形揭示/探索变色留在下一批（用户约束：本批不改地形）。
 

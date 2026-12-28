@@ -1,7 +1,8 @@
 //! 房间内容加载器：把只读内容数据（`game-data`）转换成模拟使用的语义房间格。
 //!
 //! 不调用旧 `game-core` 的绘制/滚动路径，不写内存镜像；这里只读房间流、结构流与
-//! 元 tile 定义，生成 `RoomLayout`（32×30 个 8×8 瓦片）。
+//! 元 tile 定义，生成 `RoomLayout`（NES 默认内容为 32×30 个 8×8 瓦片；网格尺寸
+//! 由 `RoomLayout::columns/rows` 决定，叠加结构时按传入尺寸裁剪）。
 
 use game_domain::{AreaId, RoomCell, RoomGraph, RoomKey, RoomLayout, RoomMetadata, TileRef};
 
@@ -9,9 +10,9 @@ use game_domain::{AreaId, RoomCell, RoomGraph, RoomKey, RoomLayout, RoomMetadata
 pub const START_AREA: u8 = 0;
 /// 起始房号（Brinstar Room 9）。
 pub const START_ROOM: u8 = 9;
-/// 房间格列数（tile 列）。
+/// NES 默认内容的房间格列数（tile 列）。
 pub const TILE_COLUMNS: u16 = 32;
-/// 房间格行数（tile 行）。
+/// NES 默认内容的房间格行数（tile 行）。
 pub const TILE_ROWS: u16 = 30;
 
 /// 原版房间绘制前的内容填充瓦：`InitTables` 把 tile 区填成 `255u8`（空白/可通行）。
@@ -31,16 +32,18 @@ fn tile_passable(tile: u8) -> bool {
 /// 网格列/行越界）按原版守卫忽略，不 panic。
 fn overlay_structure(
     cells: &mut [RoomCell],
+    columns: u16,
+    rows: u16,
     base_column: u16,
     base_row: u16,
     palette: Option<u8>,
     data: &[u8],
     metatiles: &[u8],
 ) {
-    let columns = usize::from(TILE_COLUMNS);
+    let columns_usize = usize::from(columns);
     let mut index = 0usize;
     let mut row = base_row;
-    while row < TILE_ROWS {
+    while row < rows {
         let Some(&head) = data.get(index) else { break };
         if head == 255u8 {
             break;
@@ -72,8 +75,8 @@ fn overlay_structure(
                 let dr = (k >> 1) as u16;
                 let c = column + dc;
                 let r = row + dr;
-                if c < TILE_COLUMNS && r < TILE_ROWS {
-                    let cell = &mut cells[usize::from(r) * columns + usize::from(c)];
+                if c < columns && r < rows {
+                    let cell = &mut cells[usize::from(r) * columns_usize + usize::from(c)];
                     cell.tile.tile = u16::from(tile);
                     if let Some(pal) = palette {
                         cell.tile.palette = pal;
@@ -83,12 +86,8 @@ fn overlay_structure(
             }
             column += 2;
             counter -= 1;
-            if column & 31u16 == 0 {
+            if column >= columns {
                 // 行满：跳过本行尚未消费的元 tile 索引，换下一结构行。
-                index += counter;
-                break;
-            }
-            if column >= TILE_COLUMNS {
                 index += counter;
                 break;
             }
@@ -99,7 +98,7 @@ fn overlay_structure(
 
 /// `InitTables` 后的初始网格：tile 区为 `0xFF` 填充瓦（可走），属性区按
 /// `ATDataTable[room_palette & 3]` 整表填同一调色板组（旧核心 A 级行为）。
-fn empty_cells(room_palette: u8) -> Vec<RoomCell> {
+fn empty_cells(columns: u16, rows: u16, room_palette: u8) -> Vec<RoomCell> {
     let palette = room_palette & 3u8;
     vec![
         RoomCell {
@@ -109,7 +108,7 @@ fn empty_cells(room_palette: u8) -> Vec<RoomCell> {
             },
             passable: tile_passable(FILL_TILE),
         };
-        usize::from(TILE_COLUMNS) * usize::from(TILE_ROWS)
+        usize::from(columns) * usize::from(rows)
     ]
 }
 
@@ -118,6 +117,8 @@ fn empty_cells(room_palette: u8) -> Vec<RoomCell> {
 /// `attr & 3`。
 fn apply_objects(
     cells: &mut [RoomCell],
+    columns: u16,
+    rows: u16,
     objects: &[game_data::RoomObject],
     structures: &[&[u8]],
     metatiles: &[u8],
@@ -134,7 +135,7 @@ fn apply_objects(
         };
         let base_column = u16::from(object.pos & 15u8) * 2;
         let base_row = u16::from(object.pos >> 4) * 2;
-        overlay_structure(cells, base_column, base_row, palette, data, metatiles);
+        overlay_structure(cells, columns, rows, base_column, base_row, palette, data, metatiles);
     }
 }
 
@@ -305,12 +306,22 @@ pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
     let structures = game_data::assets::structures(area)?;
     let metatiles = game_data::assets::metatile_defs(area)?;
 
-    let mut cells = empty_cells(room_palette);
-    apply_objects(&mut cells, &room_def.objects, structures, metatiles, room_palette);
+    let columns = TILE_COLUMNS;
+    let rows = TILE_ROWS;
+    let mut cells = empty_cells(columns, rows, room_palette);
+    apply_objects(
+        &mut cells,
+        columns,
+        rows,
+        &room_def.objects,
+        structures,
+        metatiles,
+        room_palette,
+    );
 
     Some(RoomLayout {
-        columns: TILE_COLUMNS,
-        rows: TILE_ROWS,
+        columns,
+        rows,
         cells,
         palette: room_palette,
     })
@@ -328,7 +339,7 @@ pub fn load_start_room_layout() -> Option<RoomLayout> {
 /// 连接边、不填地图格/类型/名称**：只声明 `RoomMetadata::normal` 节点。
 /// 连接边与地图格由现代内容包显式声明。
 pub fn default_room_graph(area: u8) -> Option<RoomGraph> {
-    if !game_data::assets::ensure_ready() {
+    if area > 4 || !game_data::assets::ensure_ready() {
         return None;
     }
     let streams = game_data::assets::room_streams(area)?;
@@ -440,20 +451,92 @@ mod tests {
         // 元 tile 0：四角 1,2,3,4（均 <160u8 阻挡）；放在 (30,0) 会被右边界裁剪。
         let metatiles = [1u8, 2, 3, 4];
         let data = [1u8, 0u8]; // 1 个元 tile，结构结束（无 255u8 也能截断退出）
-        overlay_structure(&mut cells, 30, 0, Some(2), &data, &metatiles);
+        overlay_structure(&mut cells, TILE_COLUMNS, TILE_ROWS, 30, 0, Some(2), &data, &metatiles);
         assert_eq!(cells[30].tile.tile, 1);
         assert_eq!(cells[31].tile.tile, 2);
         assert_eq!(cells[62].tile.tile, 3);
         assert_eq!(cells[63].tile.tile, 4);
         // 越界列 32 不写（无索引 panic）。
         let truncated = [2u8, 0u8]; // 2 个但只有 1 个索引
-        overlay_structure(&mut cells, 30, 0, Some(2), &truncated, &metatiles);
+        overlay_structure(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            30,
+            0,
+            Some(2),
+            &truncated,
+            &metatiles,
+        );
         assert_eq!(cells[30].tile.tile, 1);
         assert_eq!(cells[31].tile.tile, 2);
         // 结构流越界（pos 行超出 30 行）不 panic 且不改其他格。
         let before = cells.clone();
-        overlay_structure(&mut cells, 0, 60, Some(0), &[1u8, 0u8], &metatiles);
+        overlay_structure(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            0,
+            60,
+            Some(0),
+            &[1u8, 0u8],
+            &metatiles,
+        );
         assert_eq!(cells, before);
+    }
+
+    #[test]
+    fn wide_fixture_layout_supports_bounds_collision_and_traversal() {
+        // P0-2：仅测试 fixture（48×30 tile = 384×240 px，宽于 NES 256px 页），
+        // 不进入游戏内容包、不改变游戏内房间布局/地形。走的是同一个
+        // empty_cells + overlay_structure 网格路径，只额外指定 48 列。
+        let columns = 48u16;
+        let rows = 30u16;
+        let mut cells = empty_cells(columns, rows, 0);
+        assert_eq!(cells.len(), 48 * 30);
+        // 元 tile 0：四角 1,2,3,4（阻挡）；结构行放第 0 行、基准 (46,0)，
+        // 右缘两列被 48 列边界内接受，超出列 48 不写。
+        let metatiles = [1u8, 2, 3, 4];
+        overlay_structure(&mut cells, columns, rows, 46, 0, Some(1), &[1u8, 0u8], &metatiles);
+        let index = |c: u16, r: u16| usize::from(r) * usize::from(columns) + usize::from(c);
+        assert_eq!(cells[index(46, 0)].tile.tile, 1);
+        assert_eq!(cells[index(47, 0)].tile.tile, 2);
+        assert_eq!(cells[index(46, 1)].tile.tile, 3);
+        assert_eq!(cells[index(47, 1)].tile.tile, 4);
+        assert_eq!(cells[index(46, 0)].tile.palette, 1);
+        // 边界：用 RoomLayout 判定同尺寸网格；行尾/越界 col 回落。
+        // 结构行在 48 列网格上仍能跨行叠加第二行（不因 NES 32 列位掩码截断）：
+        // 元 tile 0 在 (0,2) 处四角写入。
+        overlay_structure(&mut cells, columns, rows, 0, 2, Some(2), &[1u8, 0u8], &metatiles);
+        let layout = RoomLayout {
+            columns,
+            rows,
+            cells,
+            palette: 0,
+        };
+        assert_eq!(layout.cell(0, 2).expect("(0,2)").tile.tile, 1);
+        assert_eq!(layout.cell(1, 2).expect("(1,2)").tile.tile, 2);
+        assert_eq!(layout.cell(0, 3).expect("(0,3)").tile.tile, 3);
+        assert_eq!(layout.cell(1, 3).expect("(1,3)").tile.tile, 4);
+        assert_eq!(layout.cell(0, 2).expect("(0,2)").tile.palette, 2);
+        assert!(layout.is_passable(0, 0));
+        assert!(layout.is_passable(47, 29));
+        assert!(!layout.is_passable(46, 0));
+        assert!(!layout.is_passable(48, 0));
+        assert!(!layout.is_passable(0, 30));
+        assert!(layout.cell(48, 0).is_none());
+        // 穿越：第 10 行整行可走（宽于 256px 页的 32 列），连续 48 格均可通行，
+        // 第 29 行同样可走；移动查询用同一份 cells，换行索引按 columns 派生不溢出。
+        let mut column = 0u16;
+        while column < columns {
+            assert!(layout.is_passable(column, 10), "列 {column}");
+            assert!(layout.is_passable(column, 29));
+            column += 1;
+        }
+        // 阻挡格（46,1）将第 10 行以外的区域切开：上方可通行、下方仍可通行，
+        // 验证碰撞读到的是 fixture 自己写入的 cell 而非越界读。
+        assert!(!layout.is_passable(46, 1));
+        assert!(layout.is_passable(46, 2));
     }
 
     #[test]
@@ -467,7 +550,7 @@ mod tests {
     #[test]
     fn empty_cells_use_room_palette_group_and_fill_tile() {
         for room_palette in [0u8, 1, 2, 3, 7, 255] {
-            let cells = empty_cells(room_palette);
+            let cells = empty_cells(TILE_COLUMNS, TILE_ROWS, room_palette);
             assert_eq!(cells.len(), 960);
             for cell in &cells {
                 assert_eq!(cell.tile.tile, u16::from(FILL_TILE));
@@ -481,7 +564,7 @@ mod tests {
     fn equal_attribute_palette_keeps_previous_cell_group() {
         // 旧核心 UpdateAttrib：obj_palette == room_palette 直接返回，不改写该格已有属性；
         // 覆盖它的结构只改 tile，不改 palette。
-        let mut cells = empty_cells(1u8);
+        let mut cells = empty_cells(TILE_COLUMNS, TILE_ROWS, 1u8);
         let d0 = [1u8, 0u8, 255u8];
         let d1 = [1u8, 1u8, 255u8];
         let metatiles = [10u8, 11, 12, 13, 20, 21, 22, 23];
@@ -497,7 +580,15 @@ mod tests {
                 attr: 1u8,
             },
         ];
-        apply_objects(&mut cells, &objects, &[&d0[..], &d1[..]], &metatiles, 1u8);
+        apply_objects(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            &objects,
+            &[&d0[..], &d1[..]],
+            &metatiles,
+            1u8,
+        );
         assert_eq!(cells[0].tile.tile, 20);
         assert_eq!(cells[0].tile.palette, 0);
         assert_eq!(cells[32].tile.tile, 22);
@@ -506,7 +597,7 @@ mod tests {
 
     #[test]
     fn different_attribute_palette_is_masked_to_two_bits() {
-        let mut cells = empty_cells(3u8);
+        let mut cells = empty_cells(TILE_COLUMNS, TILE_ROWS, 3u8);
         let d = [1u8, 0u8, 255u8];
         let metatiles = [10u8, 11, 12, 13];
         let objects = [game_data::RoomObject {
@@ -514,7 +605,15 @@ mod tests {
             struct_idx: 0,
             attr: 53u8,
         }];
-        apply_objects(&mut cells, &objects, &[&d[..]], &metatiles, 3u8);
+        apply_objects(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            &objects,
+            &[&d[..]],
+            &metatiles,
+            3u8,
+        );
         assert_eq!(cells[0].tile.palette, 1u8);
         assert_eq!(cells[1].tile.palette, 1u8);
         assert_eq!(cells[32].tile.palette, 1u8);
@@ -523,7 +622,7 @@ mod tests {
 
     #[test]
     fn out_of_range_structure_index_is_skipped_and_later_objects_apply() {
-        let before = empty_cells(1u8);
+        let before = empty_cells(TILE_COLUMNS, TILE_ROWS, 1u8);
         let mut cells = before.clone();
         let d = [1u8, 0u8, 255u8];
         let metatiles = [10u8, 11, 12, 13];
@@ -539,7 +638,15 @@ mod tests {
                 attr: 0u8,
             },
         ];
-        apply_objects(&mut cells, &objects, &[&d[..]], &metatiles, 1u8);
+        apply_objects(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            &objects,
+            &[&d[..]],
+            &metatiles,
+            1u8,
+        );
         // 越界对象不改任何格；其后的合法对象仍按原版继续处理。
         assert_eq!(cells[0], before[0]);
         assert_eq!(cells[1], before[1]);
@@ -548,10 +655,19 @@ mod tests {
 
     #[test]
     fn truncated_metatile_stream_stops_without_panic() {
-        let mut cells = empty_cells(0u8);
+        let mut cells = empty_cells(TILE_COLUMNS, TILE_ROWS, 0u8);
         let metatiles = [10u8, 11, 12, 13, 20, 21, 22, 23];
         // 声明 2 个元 tile，但只有 1 个索引：第二个索引缺失时停止绘制。
-        overlay_structure(&mut cells, 0, 0, Some(2), &[2u8, 0u8], &metatiles);
+        overlay_structure(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            0,
+            0,
+            Some(2),
+            &[2u8, 0u8],
+            &metatiles,
+        );
         assert_eq!(cells[0].tile.tile, 10);
         assert_eq!(cells[1].tile.tile, 11);
         assert_eq!(cells[32].tile.tile, 12);
@@ -560,7 +676,16 @@ mod tests {
         assert_eq!(cells[34].tile.tile, u16::from(FILL_TILE));
         // 列基址整块越界时同样不写任何格、不 panic。
         let before = cells.clone();
-        overlay_structure(&mut cells, 40, 0, Some(2), &[1u8, 4u8], &metatiles);
+        overlay_structure(
+            &mut cells,
+            TILE_COLUMNS,
+            TILE_ROWS,
+            40,
+            0,
+            Some(2),
+            &[1u8, 4u8],
+            &metatiles,
+        );
         assert_eq!(cells, before);
     }
 
@@ -643,8 +768,8 @@ mod tests {
         for area in 0..=4u8 {
             let streams = game_data::assets::room_streams(area).expect("区域房表");
             let graph = default_room_graph(area).expect("默认房间图");
-            assert_eq!(graph.nodes.len(), streams.len(), "area {area} 节点数=房表数");
-            for (index, metadata) in graph.nodes.iter().enumerate() {
+            assert_eq!(graph.nodes().len(), streams.len(), "area {area} 节点数=房表数");
+            for (index, metadata) in graph.nodes().iter().enumerate() {
                 assert_eq!(
                     metadata.key,
                     RoomKey::new(AreaId::from_raw(area), index as u8),
@@ -655,10 +780,17 @@ mod tests {
                 assert_eq!(metadata.name, None);
                 assert_eq!(metadata.background, None);
             }
-            assert!(graph.edges.is_empty(), "NES 默认内容包不推断连接边");
+            assert!(graph.edges().is_empty(), "NES 默认内容包不推断连接边");
         }
         let start = default_room_graph(START_AREA).expect("起始区房间图");
         assert!(start.contains(RoomKey::new(AreaId::from_raw(START_AREA), START_ROOM)));
         assert!(default_room_graph(5).is_none(), "非法区号返回 None");
+        assert!(default_room_graph(16).is_none(), "area&0x0F 别名不得映射到 Brinstar");
+        // 硬编码各区域房表节点数（NES 默认内容基线；取自 assets 区域表）。
+        let counts: Vec<usize> = (0..=4u8)
+            .map(|area| default_room_graph(area).expect("区域图").nodes().len())
+            .collect();
+        assert_eq!(counts, vec![47, 46, 37, 21, 42], "5 区节点数");
+        assert_eq!(counts.iter().sum::<usize>(), 193, "节点总数");
     }
 }

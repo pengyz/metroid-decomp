@@ -107,10 +107,8 @@ pub struct RoomEdge {
 /// 内容包的房间图：节点（房间元数据）与有向连接边。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoomGraph {
-    /// 房间节点。
-    pub nodes: Vec<RoomMetadata>,
-    /// 连接边。
-    pub edges: Vec<RoomEdge>,
+    nodes: Vec<RoomMetadata>,
+    edges: Vec<RoomEdge>,
 }
 
 impl RoomGraph {
@@ -135,13 +133,26 @@ impl RoomGraph {
         self.nodes.iter().any(|node| node.key == key)
     }
 
+    /// 全部房间节点（构造后只读）。
+    #[must_use]
+    pub fn nodes(&self) -> &[RoomMetadata] {
+        &self.nodes
+    }
+
+    /// 全部连接边（构造后只读）。
+    #[must_use]
+    pub fn edges(&self) -> &[RoomEdge] {
+        &self.edges
+    }
+
     /// 取房间元数据。
     #[must_use]
     pub fn room(&self, key: RoomKey) -> Option<&RoomMetadata> {
         self.nodes.iter().find(|node| node.key == key)
     }
 
-    /// 添加一条连接边；两端必须已存在、不得自环、重复边被忽略并返回 `false`。
+    /// 添加一条连接边；两端必须已存在、不得自环、同一 `(from, direction)`
+    /// 只允许一条边（`neighbor` 因而确定），重复/冲突边被忽略并返回 `false`。
     pub fn connect(&mut self, from: RoomKey, to: RoomKey, direction: ScrollDirection) -> bool {
         if from == to || !self.contains(from) || !self.contains(to) {
             return false;
@@ -149,7 +160,7 @@ impl RoomGraph {
         if self
             .edges
             .iter()
-            .any(|edge| edge.from == from && edge.to == to && edge.direction == direction)
+            .any(|edge| edge.from == from && edge.direction == direction)
         {
             return false;
         }
@@ -186,7 +197,7 @@ mod tests {
         let mut graph = RoomGraph::new();
         assert!(graph.insert_room(RoomMetadata::normal(key(0, 1))));
         assert!(!graph.insert_room(RoomMetadata::normal(key(0, 1))));
-        assert_eq!(graph.nodes.len(), 1);
+        assert_eq!(graph.nodes().len(), 1);
         assert!(graph.contains(key(0, 1)));
         assert_eq!(graph.room(key(0, 1)).map(|m| m.room_type), Some(RoomType::Normal));
         assert!(graph.room(key(0, 2)).is_none());
@@ -201,10 +212,23 @@ mod tests {
         assert!(!graph.connect(key(0, 1), key(0, 1), ScrollDirection::Right));
         assert!(graph.connect(key(0, 1), key(0, 2), ScrollDirection::Right));
         assert!(!graph.connect(key(0, 1), key(0, 2), ScrollDirection::Right));
+        assert_eq!(graph.edges().len(), 1);
         assert_eq!(graph.neighbor(key(0, 1), ScrollDirection::Right), Some(key(0, 2)));
         assert_eq!(graph.neighbor(key(0, 2), ScrollDirection::Right), None);
         assert_eq!(graph.edges_from(key(0, 1)).count(), 1);
         assert_eq!(graph.edges_from(key(0, 2)).count(), 0);
+    }
+
+    #[test]
+    fn connect_rejects_second_edge_for_same_origin_and_direction() {
+        let mut graph = RoomGraph::new();
+        graph.insert_room(RoomMetadata::normal(key(0, 1)));
+        graph.insert_room(RoomMetadata::normal(key(0, 2)));
+        graph.insert_room(RoomMetadata::normal(key(0, 3)));
+        assert!(graph.connect(key(0, 1), key(0, 2), ScrollDirection::Right));
+        assert!(!graph.connect(key(0, 1), key(0, 3), ScrollDirection::Right));
+        assert_eq!(graph.neighbor(key(0, 1), ScrollDirection::Right), Some(key(0, 2)));
+        assert_eq!(graph.edges().len(), 1);
     }
 
     #[test]

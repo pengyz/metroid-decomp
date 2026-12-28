@@ -392,6 +392,46 @@ mod tests {
     use game_domain::{Buttons, InputFrame};
 
     #[test]
+    fn page_grid_keeps_layout_dimensions_for_wide_rooms() {
+        // P0-2：页网格尺寸直接取自 RoomLayout，不再假定固定 32×30 或固定页数。
+        let columns = 48u16;
+        let rows = 30u16;
+        let layout = RoomLayout {
+            columns,
+            rows,
+            cells: vec![
+                game_domain::RoomCell {
+                    tile: game_domain::TileRef { tile: 200, palette: 0 },
+                    passable: true,
+                };
+                48 * 30
+            ],
+            palette: 0,
+        };
+        let grid = page_grid(&layout);
+        assert_eq!(grid.columns, 48);
+        assert_eq!(grid.rows, 30);
+        assert_eq!(grid.cells.len(), 48 * 30);
+        assert_eq!(grid.cells[47].tile, 200);
+        assert_eq!(grid.cells[grid.cells.len() - 1].tile, 200);
+        // 32×30 默认尺寸保持原样。
+        let default = page_grid(&RoomLayout {
+            columns: game_sim::content::TILE_COLUMNS,
+            rows: game_sim::content::TILE_ROWS,
+            cells: vec![
+                game_domain::RoomCell {
+                    tile: game_domain::TileRef { tile: 255, palette: 0 },
+                    passable: true,
+                };
+                32 * 30
+            ],
+            palette: 0,
+        });
+        assert_eq!((default.columns, default.rows), (32, 30));
+        assert_eq!(default.cells.len(), 960);
+    }
+
+    #[test]
     fn scene_view_reads_draw_frame_count_and_items_from_shadow_snapshot() {
         let Some(mut sim) = Sim::new() else {
             return;
