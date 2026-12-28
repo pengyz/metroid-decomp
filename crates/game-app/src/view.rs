@@ -111,6 +111,15 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         position_y: elevator.position_y,
         anim_frame: elevator.anim_frame,
     });
+    // 旧 `SamusElevator 07:D423`：电梯移动/居中/滚动相位只在奇数 FrameCount 帧
+    // 调 `AnimDrawObject`（status 5=FadeOut、7=FadeIn 除外，每帧画）；
+    // `ElevatorIdle 07:D7D1` 的 `SetSamusAnim(SamusFront)` 已在 begin_elevator_ride 落地。
+    // 偶数帧不写 OAM → 乘梯期间 Samus 隔帧闪烁（与电梯平台同奇偶）。
+    let elevator_phase = sim.elevator_system().phase();
+    let elevator_hidden_on_even = !matches!(
+        elevator_phase,
+        game_domain::ElevatorPhase::FadeOut | game_domain::ElevatorPhase::FadeIn
+    ) && sim.drawn_frame_count() & 1 == 0;
     let player = sim.player().map(|player| PlayerView {
         position_x: player.position.x,
         position_y: player.position.y,
@@ -119,7 +128,8 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         animation_frame: player.animation_frame(),
         facing: player.facing,
         explode_draw_counter: player.explode_draw_counter,
-        hidden: player.action == PlayerAction::Exploding,
+        hidden: player.action == PlayerAction::Exploding
+            || (player.action == PlayerAction::Elevator && elevator_hidden_on_even),
     });
     let projectiles: Vec<ProjectileView> = sim
         .projectiles()
