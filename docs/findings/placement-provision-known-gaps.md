@@ -582,16 +582,40 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   打开后走入）→ `SamusEnterDoor`（entry=0x82、dscr=2）→ f1479 `map_x 4→3`、`scroll_x 255`
   （room 44 载入，`$005A` f1479=44）→ ScrollDir=Left、电梯存活（hi=(P^2)&1 与向下目标页
   奇偶相反）→ 到 x=128 按 down → f1800 电梯启动 → f1822 `map_y 2→3`（`$005A`=240，Room01）
-  → f2065 area 0→3（`ElevatorD8BF` 只换区，map 仍 (3,3)）→ 继续 ScrollY：f2095 `map_y 3→4`
-  时 `$005A`=14=0x0E = **Room0E**（area 3 的 RoomPtrTable）→ f2337 到站 standing (128,112)，
-  area 3、map(3,4)。→ **到达房确认是 Room0E**；`ElevatorD8BF` 不调 `AreaInit/MoreInit`
-  （`InitBank3 07:C590` 仅 GameMode/ScreenNmiOff/InitTourianGFX/NMIOn + 14 字节 MetroidData
-  写 `$77F0-$77FD`），Room0E 由「换区后继续竖滚」载入（`GetRoomNum` 查 area 3 的 RoomPtrTable）。
+  → f2065 area 0→3（`ElevatorD8BF`，电梯 status 6，map 仍 (3,3)）→ status 7 fade-in → status 8
+  `ElevatorMove` 中第二个 `ScrollDown`：f2095 `map_y 3→4` 时 `GetRoomNum` 读全局 WorldMapRAM
+  （`prg7_engine.asm:8046-8082`）得 (3,4)=0x0E（`$005A`=14），`SetupRoom 07:EA2B` 按 area 3 的
+  RoomPtrTable 载入 **Room0E** → f2337 到站 standing (128,112)、area 3、map(3,4)（电梯
+  status 9→1）。注：`$005A`=240(f1822) 是 known-gap 9 的 EndOfRoom 载入暂态、不是房号；
+  Room01 依据是 WorldMap (3,3)=0x01（`prg0_title.asm:5118-5149`）。→ **到达房确认是 Room0E**；
+  `ElevatorD8BF` 不调 `AreaInit/MoreInit`（`InitBank3 07:C590` 主体 `:1449-1460` + MetroidData
+  表 `:1465-1469` 写 `$77F0-$77FD`），Room0E 由「换区后继续竖滚（status 8 ElevatorMove 的
+  ScrollDown）」载入，不是 `AreaInit→AreaMapPos` 重定位。
   `docs/spec/tourian-gate.md` §0.5/§4.3 已按此原地更正。
 - 处置：sim 侧已修 `switch_area` 按 NES 语义只换区不重载房间（`9d59ad0f`，verifier-switch-area
   pass）、`vertical_room_centered` 清双页门挡（`5265707d`，verifier-sim-fixes P1）；
   本条 quirk 归 known-gap 15，scope = placement/probe；不改夹具语义、不改门挡/载入窗阈值。
   正式 `place-room-tourian-route-slice` 场景（v28 输入：放置 room 43 + f940 entry=0 → 桥 →
   morph → 左蓝门 → 电梯 → Tourian Room0E）已落盘：双端行为 compare 2361..3600 逐帧 match
-  （21 字段），f800..1479 亦 match；转场段 f1480–2360 有载入窗/竖滚/换区相位差 1 帧级
-  （归 known-gap 10/15 族，硬件冻结投入），f2361 起恢复一致。矩阵 M14「最终路径」状态已更新。
+  （21 字段），f800..1479 亦 match；转场段 f1480–2360 有相位差（见已知差 16）：门滚启动后的载入窗相位 1 帧（f1480
+  oracle scroll_x=254 / modern 255，f1482 起 modern 恒落后 1 帧；f1608 起 door_entry_status/
+  position_x 差 1）；f1822 竖滚起始 position_y/scroll_y 相位 1 帧；换区后第二个竖滚/到站相位
+  **7 帧**（map_y 3→4 oracle f2095 / modern f2088，到站 oracle f2337 / modern f2330；换区
+  f2065 / f2066）；f2361 起恢复一致。矩阵 M14「最终路径」状态已更新。
+
+## 已知差 16：Tourian 入口链转场段相位差（门滚载入窗 1 帧、竖滚 1 帧、换区后第二段竖滚/到站 7 帧）（M14 最终路径暴露，2026-12-28）
+
+- 场景 `place-room-tourian-route-slice`（`frame_compare 2361..3600` 逐帧 match、f800..1479 亦 match）
+  的转场段 f1480..2360 存在相位差，逐帧读数（`analysis/contract/place-room-tourian-route-slice/{oracle,impl}.jsonl`，
+  可复现：`python3 tools/contract/run.py run place-room-tourian-route-slice --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1 --contract-shots $PWD/analysis/contract/place-room-tourian-route-slice/shots`）：
+  - 门滚启动后的载入窗相位 1 帧：f1480 oracle `scroll_x`=254 / modern 255；f1482 起 modern 恒落后 1 帧；
+    f1608 oracle `door_entry_status`=5/position_x=0 vs modern 2/1（f1609 起一致）。
+  - 竖滚起始相位 1 帧：f1822 `map_y 2→3`，`position_y`/`scroll_y` 现代 133/0 vs oracle 132/1（f1824 现代 133/1）。
+  - 换区后第二段竖滚/到站相位 **7 帧**：换区 area 0→3 oracle f2065 / modern f2066；`map_y 3→4` oracle f2095 /
+    modern f2088；到站 standing oracle f2337 / modern f2330。
+- 归因：载入窗/冻结机长度（已知差 1 的 pan 1 拍、known-gap 10 的 M7 电梯转场 1 帧同族）+ 竖滚期间 modern
+  的载入窗多冻结拍；按用户 2026-12-26 红线（载入窗逐帧冻结不再投入）登记不修。
+- 范围：只影响 Toiuan 入口链转场段（f1480–2360）的逐帧 `frame_compare`；稳态段 f2361..3600 与行为前段
+  f800..1479 逐帧一致，checkpoints（800/940/1100/1300/1400/2500/2700/2900/3100/3300/3500）全部 match。
+- 处置：场景 `frame_compare` 用稳态窗 2361..3600；矩阵 M14 行与场景 notes 指向本条；不改载入窗机
+  长度/末冻拍语义。
