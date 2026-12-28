@@ -1634,7 +1634,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x17（map 2,14）(200,193)，观察 Crawler（type 5）槽4(76,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x17（map 2,14）(200,193)，观察 Crawler（type 5）槽4(76,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-enemy-pipebug",
@@ -1727,7 +1727,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x16（map 8,2）(28,161)，观察 PipeBug 洞（type 7）slot0(112,184)/slot64(144,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x16（map 8,2）(28,161)，观察 PipeBug 洞（type 7）slot0(112,184)/slot64(144,184) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-enemy-rio",
@@ -1819,7 +1819,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x1D（map 26,3）(100,129)，观察 Rio（type 6）槽3(44,72) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x1D（map 26,3）(100,129)，观察 Rio（type 6）槽3(44,72) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-enemy-ripper-i-rio",
@@ -1911,7 +1911,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x22（map 25,3）(60,161)，观察 RipperI（type 3）槽2(92,136) + Rio（type 6）槽4(92,120) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x22（map 25,3）(60,161)，观察 RipperI（type 3）槽2(92,136) + Rio（type 6）槽4(92,120) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-enemy-skree",
@@ -2005,7 +2005,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x27（map 5,2）(100,161)，观察 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x27（map 5,2）(100,161)，观察 Skree（type 4）槽1(140,56) + Rio（type 6）槽3(124,40) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-enemy-waver",
@@ -2097,7 +2097,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x0C（map 14,7）(150,177)，观察 Waver（type 2）槽5(172,88)/槽3(172,168) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）、Kraid 时序（known-gap 11）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
+      "notes": "Task 8 批次 A（Brinstar）：provisions 放置 Samus 到 room 0x0C（map 14,7）(150,177)，观察 Waver（type 2）槽5(172,88)/槽3(172,168) 的生成/待机/激活/动画/移动。pan 至 f931 完成，frame_compare 取 950..1400。已知差：placement pan 1 拍相位（known-gap 1）、敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md「批次 A 对拍结果」；本场景首轮 fail(diverge)，不设 shift、不放宽阈值。"
     },
     {
       "id": "place-room-kraid-slice",
