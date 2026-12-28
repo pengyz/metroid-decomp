@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 B / M11）：provisions 放置 Samus 到 room 0x1D (map 26,3) 位置 (100,161)，观察 Polyp（type 14）槽0(220,184)+Swooper00 槽2(156,72)。
+name place-room-enemy-polyp
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

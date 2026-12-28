@@ -32,17 +32,17 @@
 
 | type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
 |---|---|---|---|---|---|---|
-| 0 | Swooper00 | real | `ai.rs` swooper | 19 / (27,10) / slot3（仅 Swooper00） | 待建 | 待对拍 |
-| 1 | Swooper01 | real | `ai.rs` swooper | **无房** | — | 缺口：无房 |
-| 2 | RipperII | real | `ai.rs` ripper_ii | 0C / (14,7) / slot0,3（仅 RipperII） | 待建 | 待对拍 |
+| 0 | Swooper00 | real | `ai.rs` swooper | 19 / (27,10) / slot3 | `place-room-enemy-swooper00` | 已建：fail(diverge) f921 scroll_x（pan +5 拍，known-gap 6）；槽 3 出生后 type 0→1（targeting），shift −6 全对齐；known-gap 1/7/8 |
+| 1 | Swooper01 | real | `ai.rs` swooper | 无独立房 | `place-room-enemy-swooper00` | **同一 Swooper 的 targeting AI 状态**（`prg2_norfair.asm:154-158`：00=has not seen samus / 01=targetting samus；oracle room 0x19 槽 3 出生后 type 0→1），非独立怪种 |
+| 2 | RipperII | real | `ai.rs` ripper_ii | 0C / (14,7) / slot0,3 | `place-room-enemy-ripper-ii` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 shift −8、槽 3 shift −2 全对齐；known-gap 1/7/8 |
 | 3–5 | Remove | remove（区外无房） | `ai.rs` Remove→Ok | 无房 | — | 缺口：无房（Remove 类型） |
-| 6 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4,5 | 待建 | 待对拍 |
-| 7 | PipeBug | real（hole） | `spawn.rs` | 25 / (16,3) / hole slot48；1A / (16,2) / hole 32,48 | 待建 | 待对拍 |
+| 6 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4,5 | `place-room-enemy-crawler-norfair` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 2 PipeBug(7)/槽 3 Swooper(0) shift −4 对齐；槽 4/5 Crawler(6) 无 shift 对齐（known-gap 7）；known-gap 1/8 |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 25 / (16,3) / hole slot48；1A / (16,2) / hole 32,48 | `place-room-enemy-pipebug-norfair` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 Multiviola(12)、槽 3 PipeBug(7) shift −5 全对齐；known-gap 1/7/8 |
 | 8–A | Remove | remove | — | 无房 | — | 缺口：无房 |
-| B | Squeept | real | `ai.rs` squeept | 1B / (27,3) / slot4（与 Multiviola 同房）；2A / (29,10) / slot4,5 | 待建 | 待对拍 |
-| C | Multiviola | real | `ai.rs` multiviola | 2C / (3,2) / slot0（仅 Multiviola）；15 / (6,2) / slot3 | 待建 | 待对拍 |
-| D | Dragon | real | `ai.rs` dragon | 27 / (5,2) / slot5（仅 Dragon） | 待建 | 待对拍 |
-| E | Polyp | real | `ai.rs` polyp | 1D / (26,3) / slot0（与 Swooper00 slot2 同房）；1C / (21,14) / slot4 | 待建 | 待对拍 |
+| B | Squeept | real | `ai.rs` squeept | 1B / (27,3) / slot4（与 Multiviola 同房）；2A / (29,10) / slot4,5 | `place-room-enemy-squeept` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1/3 Multiviola −6/−4/−4 全对齐；槽 4 Squeept 无对齐、激活 oracle 978 / modern 950（差 28 帧，known-gap 7）；known-gap 1/8 |
+| C | Multiviola | real | `ai.rs` multiviola | 2C / (3,2) / slot0（仅 Multiviola）；15 / (6,2) / slot3 | `place-room-enemy-multiviola` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 shift −5 全对齐（446/446）；known-gap 1/7/8 |
+| D | Dragon | real | `ai.rs` dragon | 27 / (5,2) / slot5（仅 Dragon） | `place-room-enemy-dragon` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 5 shift −2 仅 151/449 对齐，`enemy.projectile_slots` f1031..1400 差 370 帧（known-gap 7）；known-gap 1/8 |
+| E | Polyp | real | `ai.rs` polyp | 1D / (26,3) / slot0（与 Swooper00 slot2 同房）；1C / (21,14) / slot4 | `place-room-enemy-polyp` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 Polyp(14) shift −6 部分 416/445、槽 2 Swooper(1) shift −4 全对齐；`enemy.projectile_slots` 950..1400 全 451 帧差（known-gap 7）；known-gap 1/8 |
 | F | Remove | remove | — | 无房 | — | 缺口：无房 |
 
 ### area 2（Kraid，37 房）
@@ -78,7 +78,7 @@
 | type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
 |---|---|---|---|---|---|---|
 | 0 | Swooper00 | real | `ai.rs` swooper | 11 / (4,7) / slot3,4（仅） | 待建 | 待对拍 |
-| 1 | Swooper01 | real | `ai.rs` swooper | **无房** | — | 缺口：无房 |
+| 1 | Swooper01 | real | `ai.rs` swooper | 无独立房 | — | 同 area1：Swooper 的 targeting AI 状态（非独立怪种） |
 | 2 | SidehopperFloor | real | `ai.rs` sidehopper | 0C / (14,7) / slot3,4（仅） | 待建 | 待对拍 |
 | 3 | SidehopperCeiling | real | `ai.rs` sidehopper | 27 / (5,2) / slot1（与 PipeBug 洞同房）；1E 无 | 待建 | 待对拍 |
 | 4,5 | Remove | remove | — | 无房 | — | 缺口：无房 |
@@ -124,10 +124,43 @@
   `fail (diverge)`，不设 shift、不放宽阈值。见 `placement-provision-known-gaps.md` 已知差 1/7/8。
 
 
+## 批次 B 对拍结果（2026-12-28）
+
+八场景已建：`cases/place-room-enemy-{swooper00,ripper-ii,crawler-norfair,pipebug-norfair,squeept,multiviola,dragon,polyp}.txt` +
+`data/contract/scenarios.json`（provisions 均含 `area=1` + 放置组，f800；`frame_compare` 950..1400；`shot_range` 900..1400；
+`observe_fields` 21 个基础字段；checkpoints 800/921/1000/1161/1250/1400）。双端 `run.py run` **全部 fail(diverge)**，
+首分歧均为 checkpoint f921 `world.scroll_x`：oracle 228/226，modern 236/238（差 8–10 px ≈ 5 帧）。原因：oracle 的
+`area` provision 写 `$0024=BankTable[area]`（`tools/contract/oracle_driver.py:163-190`）→ 下一 MainLoop
+`CheckBankSwitch`→`InitBankN` GFX 重载停顿；modern `place_room` 只设 area 不建模该停顿 → pan 在 oracle 晚 5 帧启动。
+证据（swooper00 scroll_x）：oracle 800=2、801..806=2、807=3、808=4、809=4、810=6；modern 802=3、803=4、804=4、805=6；
+八个 area1 房同一形态（已登记 known-gap 6）。pan 完成后 950..1400 的 `world.*`/`player.*`/`item.*` 全一致（dragon/polyp
+的 `enemy.projectile_slots` 除外）。
+
+逐槽最佳 shift（`o[f]` vs `m[f+shift]`，950..1400，0=完全对齐）：
+
+| 场景（房间） | 目标槽（类型） | 最佳 shift | 残留/同房槽 |
+|---|---|---|---|
+| swooper00（19） | slot3 Swooper（type 出生后 0→1） | −6（445/445） | 空槽奇偶互反 |
+| ripper-ii（0C） | slot0 RipperII(2)、slot3 RipperII(2) | −8（443/443）、−2（449/449） | — |
+| crawler-norfair（17） | slot2 PipeBug(7)、slot3 Swooper(0) | −4（447/447，两槽） | slot4/5 Crawler(6) 无 shift（−8..8）对齐 |
+| pipebug-norfair（25） | slot0 Multiviola(12)、slot3 PipeBug(7) | −5（446/446，两槽） | — |
+| squeept（1B） | slot0/1/3 Multiviola(12) | −6 / −4 / −4 全对齐 | slot4 Squeept(11) 无对齐；激活 oracle 978 / modern 950（差 28 帧） |
+| multiviola（2C） | slot0 Multiviola(12) | −5（446/446） | — |
+| dragon（27） | slot5 Dragon(13) | −2 仅 151/449 | `enemy.projectile_slots` f1031..1400 差 370 帧 |
+| polyp（1D） | slot0 Polyp(14)；slot2 Swooper(1) | −6 仅 416/445；−4 全对齐（447/447） | `enemy.projectile_slots` 950..1400 全 451 帧差 |
+
+- Swooper 00/01 语义：area1 room 0x19 尾流 `[fd, 31, 80, 17, ff]`（槽 3、info 0x80→special 0x80+type 0、y=24、x=124）；
+  oracle raw `$6AF4` 槽 3 的 type 在出生后变为 1。`refs/m1disasm/SRC/prg2_norfair.asm:154-158` 注释
+  00=SwooperAIRoutine00（has not seen samus）、01=SwooperAIRoutine01（targetting samus）⇒ 同一 Swooper 的 AI 状态，
+  非独立怪种；`GetEnemyType 07:EB28` 的 `and #$3F` 取 type。
+- 判读：整数 shift 对齐者=相位差（known-gap 1/7/8 族）；Crawler slot4/5、Squeept slot4、Dragon/Polyp 的 projectile
+  为真差异（known-gap 7 域）。pan +5 帧来自 `area` 夹具的 BankInit GFX 帧耗（known-gap 6）。按红线不改载入窗机/FrameCount 时钟 →
+  八场景如实保留 `fail (diverge)`，不设 shift、不放宽阈值。
+
 ## 缺口清单（无房间）
 
 - area 0：t0/t1（Kraid 家族 crash 桩）、t8–tA（真 Boss 家族在 area 2）、tB–tF（NullPointer 硬崩）。
-- area 1：t1 Swooper01、t3/t4/t5/t8/t9/tA/tF Remove。
+- area 1：t1 Swooper01（同一 Swooper 的 targeting AI 状态，见批次 B）、t3/t4/t5/t8/t9/tA/tF Remove。
 - area 2：t2/t6/tB–tF（Rts95Cb 未用类型）、t9/tA（Boss 发射派生，Kraid 房场景覆盖）。
 - area 3：t2 TourianSpecial（no-op 已实现）、t3/t5–tF Remove。
 - area 4：**t1 Swooper01、tE Polyp（预计覆盖表回填时留意是否为真缺口）**、t4/t5/t8/tB/tD/tF Remove、tA RidleyFireball（Boss 衍生，Ridley 场景覆盖）。

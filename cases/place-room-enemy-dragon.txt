@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 B / M11）：provisions 放置 Samus 到 room 0x27 (map 5,2) 位置 (40,113)，观察 Dragon（type 13）槽5(156,232)。
+name place-room-enemy-dragon
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

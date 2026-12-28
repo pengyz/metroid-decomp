@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 B / M11）：provisions 放置 Samus 到 room 0x17 (map 2,14) 位置 (20,113)，观察 Crawler（type 6）槽4(60,120)/槽5(204,120)+Swooper00 槽3(124,40)。
+name place-room-enemy-crawler-norfair
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

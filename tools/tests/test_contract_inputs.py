@@ -110,7 +110,7 @@ def test_run_check_accepts_s1_scenarios_and_lists_them():
         cwd=ROOT, capture_output=True, text=True,
     )
     assert res.returncode == 0, res.stderr
-    assert "58 场景" in res.stdout
+    assert "66 场景" in res.stdout
     res = subprocess.run(
         [sys.executable, "tools/contract/run.py", "list"],
         cwd=ROOT, capture_output=True, text=True,

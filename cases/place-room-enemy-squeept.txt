@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 B / M11）：provisions 放置 Samus 到 room 0x1B (map 27,3) 位置 (80,145)，观察 Squeept（type 11）槽4(108,232)+Multiviola 槽0/1/3。
+name place-room-enemy-squeept
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

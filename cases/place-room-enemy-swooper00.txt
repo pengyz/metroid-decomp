@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 B / M11）：provisions 放置 Samus 到 room 0x19 (map 27,10) 位置 (100,113)，观察 Swooper00（type 0）槽3(124,24)。
+name place-room-enemy-swooper00
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end
