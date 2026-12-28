@@ -72,7 +72,7 @@ DEFERRED = "DEFERRED"   # proof-checks v2：环境执行不能（≠证书失败
 # 依据：①440s 挂在 commit 上会诱导 `--no-verify` 绕过——门禁最坏结局不是慢，是被绕过；
 # ②把它挪到 pre-push 只是换了等待位置、总等待不减（2026-11-13 实测 push 仍 449.62s，用户裁定移除）；
 # ③l4 的失败面是 pixel/矩阵级回归，本就不该与「每次提交」同频——它属于里程碑/CI 的验收点。
-SLOW_GATES = ("l4", "visual-diff")
+SLOW_GATES = ("l4",)
 FAST_TIER_BUDGET_S = 10.0
 
 # baseline.json.metrics 的固定键集合（ratchet 计数器，均为"只增"型）。
@@ -860,498 +860,14 @@ def _child_env() -> dict:
     return env
 
 
-def _gate_runner_dispatch(runner_name: str, prereq: Path, label: str) -> tuple[str, str, str]:
-    """差分三兄弟（L2/L3/L4）的共用骨架：单一 runner（tools/<name>.py），无第二套扫描逻辑。
-
-    返回 (verdict, detail, full_output)——full=runner 全量输出（stdout+stderr）：
-    l4 现状基线账读取点需**逐条**解析 [FAIL] 行（tail-5 detail 仅回显尾部，不足以逐条对账）。"""
-    runner = ROOT / "tools" / runner_name
-    if not prereq.exists() or not runner.is_file():
-        missing = []
-        if not prereq.exists():
-            missing.append(f"{rel(prereq)} 未建立")
-        if not runner.is_file():
-            missing.append(f"tools/{runner_name} 未建立")
-        return SKIP, f"{label}：{'；'.join(missing)}（启用前置齐备后自动启用，显式 SKIP）", ""
-    try:
-        proc = subprocess.run([sys.executable, str(runner)], cwd=ROOT, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", env=_child_env(),
-                              timeout=1800)  # infra scaling：外层篱笆（>内部 1200s——runner 自身挂死不无限阻塞）
-    except subprocess.TimeoutExpired:
-        return FAIL, f"{label} runner 超时（>900s）——事故②修复面：外层篱笆，超时=FAIL 显式", ""
-    full = (proc.stdout or "") + (proc.stderr or "")
-    if proc.returncode != 0:
-        tail = full.strip().splitlines()[-5:]
-        return FAIL, f"{label} 差分不一致: " + " | ".join(tail), full
-    # G5 复审 F6：runner 摘要（腿状态等）回显进门禁 detail——工具层显式，门禁层不许静默吞
-    outs = [l for l in (proc.stdout or "").strip().splitlines() if l.strip()]
-    echo = ("；runner: " + " | ".join(l[:110] for l in outs[-2:])) if outs else ""
-    return PASS, f"{label} 全绿（tools/{runner_name}）{echo}", full
-
-
-# ---------------------------------------------------------------- l4 现状基线账（账内容忍消费面）
-# Task 1 门禁解封（2026-10-26 立）：trace/visual 现状失败**逐条**登记
-# data/status/l4_status_quo_baseline.json（trace:{<case>} / visual:{<frame>}，条目=reason/exit/
-# count + observed 实录签名）——**账内容忍判定（历史：l2_gap_map 同构已随 L2 退役）**：TOLERATED 显式打印（逐条回显
-# reason/exit/count），不阻塞≠绿；**非白名单/非调阈/非静默判 pass**。判定逻辑只在 gates/
-# （AGENTS：工具自身不持有判定权）。防静默底线五条（fail-closed，任一命中=账外照常 FAIL）：
-#   ① id 未登记（新分歧照常红）；② rest 与 observed 实录签名**精确等值**不成立（失败形态
-#    变更/增生=签名漂移，须重登记——防新像素差/新分歧被旧账吞；fix round 1：原 `sig in rest`
-#    子串匹配会被「旧签名+追加文本」增生绕过）；③ 命中数>count（现状膨胀须重登记；
-#    count==len(observed) 载入强校验）；④ 失败裁定行解析面必须覆盖 `[FAIL]`/`[R-FAIL]` 双前缀
-#    （tools/diff_visual.py 渲染腿失败打 `[R-FAIL] `，只认行首 `[FAIL]` 时真渲染腿分歧不入账
-#    ⇒ 报「全命中」假绿——fix round 1 封堵），且含 "FAIL]" 的不可解析行 ⇒ fail-closed；
-#   ⑤ runner 汇总失败计数（L3=failed；L4=复采腿 failed+渲染腿 rfailed）与逐条解析/账内命中数
-#    交叉核对，不一致即 fail-closed（有失败形态绕过对账时不容忍）。账清转 strict：失败消失
-#    自然转 PASS，收口删登记条目。
-STATUS_QUO_REL = Path("data") / "status" / "l4_status_quo_baseline.json"
-FAIL_LINE_RE = re.compile(r"\[(?:R-)?FAIL\] ([^:]+): (.*)")
-# runner 汇总行失败计数正则（fix round 1 交叉核对面⑤）：键=账段（trace/visual）。
-SUMMARY_FAIL_RE: dict[str, tuple] = {
-    "trace": (re.compile(r"^L3 帧级裁定: \d+ 条用例, (\d+) 失败"),),
-    "visual": (re.compile(r"^L4 视觉裁定: \d+ 金面帧, (\d+) 失败"),
-               re.compile(r"^L4 渲染腿裁定: \d+ 金面帧, (\d+) 失败")),
-}
-
-
-def load_status_quo_baseline(path: Path | None = None) -> tuple[dict | None, str]:
-    """载入 l4 现状基线账（schema 强校验 fail-closed）。返回 (sections, err)；err 非空=不容忍。"""
-    p = path or (ROOT / STATUS_QUO_REL)
-    if not p.is_file():
-        return None, f"{rel(p)} 缺失（fail-closed：无登记不容忍）"
-    try:
-        doc = json.loads(p.read_text(encoding="utf-8"))
-    except Exception as e:  # noqa: BLE001 —— 解析失败一律 fail-closed 转裁定行，禁裸 traceback
-        return None, f"{rel(p)} 解析失败（fail-closed）: {e}"
-    sections: dict = {}
-    for key in ("trace", "visual"):
-        sec = doc.get(key) if isinstance(doc, dict) else None
-        if not isinstance(sec, dict):
-            return None, f"{rel(p)}: 缺 {key} 段（fail-closed）"
-        for fid, e in sec.items():
-            if not isinstance(e, dict):
-                return None, f"{rel(p)}: {key}/{fid} 条目非对象（fail-closed）"
-            reason, exit_, count, observed = e.get("reason"), e.get("exit"), e.get("count"), e.get("observed")
-            if not isinstance(reason, str) or not reason.strip():
-                return None, f"{rel(p)}: {key}/{fid} reason 缺（显式记 reason——fail-closed）"
-            if not isinstance(exit_, str) or not exit_.strip():
-                return None, f"{rel(p)}: {key}/{fid} exit 缺（显式记 exit——fail-closed）"
-            if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-                return None, f"{rel(p)}: {key}/{fid} count 非正整数（显式记 count——fail-closed）"
-            if (not isinstance(observed, list) or not observed
-                    or not all(isinstance(s, str) and s.strip() for s in observed)):
-                return None, f"{rel(p)}: {key}/{fid} observed 实录签名缺/非串列表（fail-closed）"
-            if count != len(observed):
-                return None, (f"{rel(p)}: {key}/{fid} count={count}≠len(observed)={len(observed)}"
-                              f"（强校验 fail-closed）")
-        sections[key] = sec
-    return sections, ""
-
-
-def status_quo_tolerate(section: dict, fail_items: list[tuple[str, str]]) -> tuple[bool, str]:
-    """l4 现状基线账判定（纯函数，自检可注入）：fail_items=[(id, rest)]（[FAIL]/[R-FAIL] 行逐条）。
-
-    全命中登记（①id 在账 ②rest 与 observed 签名**精确等值** ③命中数≤count）⇒ (True, 显式账目
-    回显 reason/exit/count，不阻塞≠绿）；任一账外 ⇒ (False, 账外清单——照常 FAIL，绝不静默吞）。"""
-    unmatched: list[str] = []
-    hits: dict[str, int] = {}
-    for fid, rest in fail_items:
-        e = section.get(fid)
-        if e is None:
-            unmatched.append(f"{fid}（未登记 id——新分歧照常 FAIL）")
-            continue
-        # 精确等值（fix round 1）：原 `sig in rest` 子串匹配会被「旧签名+追加差异文本」增生
-        # 绕过（失败形态变了仍命中旧账=假绿）；等值不成立一律签名漂移照常 FAIL。
-        if not any(sig == rest for sig in e["observed"]):
-            unmatched.append(f"{fid}（实录签名漂移——失败形态变更须重登记）")
-            continue
-        hits[fid] = hits.get(fid, 0) + 1
-        if hits[fid] > e["count"]:
-            unmatched.append(f"{fid}（count 超界 {hits[fid]}>登记 {e['count']}——现状膨胀须重登记）")
-    if unmatched:
-        return False, (f"l4 现状基线账外 {len(unmatched)}/{len(fail_items)} 项"
-                       f"（新分歧/签名漂移/膨胀照常 FAIL，绝不静默吞）: " + "；".join(unmatched[:8]))
-    groups: dict[tuple[str, str], list[str]] = {}
-    for fid, n in hits.items():
-        e = section[fid]
-        groups.setdefault((e["reason"], e["exit"]), []).append(f"{fid}(count={n}/{e['count']})")
-    parts = [f"[reason={r}｜exit={x}] " + "、".join(ids) for (r, x), ids in groups.items()]
-    stale = [fid for fid in section if fid not in hits]
-    stale_note = (f"；登记未复现（改善，待账清删条目）: {', '.join(stale[:8])}" if stale else "")
-    return True, (f"l4 现状基线账内容忍（{len(fail_items)} 失败项×{len(hits)} 登记全命中——"
-                  f"显式 reason/exit/count，不阻塞≠绿，账清转 strict）: " + " | ".join(parts) + stale_note)
-
-
-def status_quo_consume(section_key: str, full_output: str) -> tuple[bool, str]:
-    """l4 现状基线账读取点（历史命名（l2_gap_map 已随 L2 退役））。
-
-    从 runner 全量输出提取 `[FAIL]`/`[R-FAIL]` 失败裁定行**双前缀**逐条对账（fix round 1：
-    渲染腿失败行打 `[R-FAIL] `，只认 `[FAIL] ` 时真渲染腿分歧不入账 ⇒ 报「全命中」假绿）；
-    并交叉核对 runner 汇总失败计数（failed+rfailed）与逐条解析/账内命中数。载入失败/无明细行/
-    含 "FAIL]" 不可解析行/汇总计数不一致一律 fail-closed。"""
-    sections, err = load_status_quo_baseline()
-    if sections is None:
-        return False, err
-    fail_items: list[tuple[str, str]] = []
-    unparseable: list[str] = []
-    for line in (full_output or "").splitlines():
-        m = FAIL_LINE_RE.match(line)
-        if m:
-            fail_items.append((m.group(1), m.group(2).strip()))
-        elif "FAIL]" in line:
-            unparseable.append(line.strip())  # 形态不可对账的失败行（fail-closed 证据）
-    if unparseable:
-        return False, (f"runner 含 FAIL] 但不可解析失败行 {len(unparseable)} 条"
-                       f"（fail-closed：形态不可对账，照常 FAIL）: " + "；".join(unparseable[:3]))
-    if not fail_items:
-        return False, ("runner FAIL 但无 [FAIL]/[R-FAIL] 明细行"
-                       "（fail-closed：形态不可对账，照常 FAIL）")
-    # 交叉核对（fix round 1 防静默底线⑤）：runner 汇总失败计数 vs 逐条解析明细行数。
-    # 全命中时账内命中数==明细行数（status_quo_tolerate 逐条记 hits 且任一未命中即 FAIL），
-    # 故此核对即「汇总（failed+rfailed）↔ 账内命中数」交叉核对；不一致=有失败绕过对账。
-    total, seen = 0, 0
-    for line in (full_output or "").splitlines():
-        for pat in SUMMARY_FAIL_RE[section_key]:
-            m = pat.match(line)
-            if m:
-                total += int(m.group(1))
-                seen += 1
-    if not seen:
-        return False, ("runner 汇总失败计数行不可解析"
-                       "（fail-closed：failed+rfailed 与账内命中数不可交叉核对，照常 FAIL）")
-    if total != len(fail_items):
-        return False, (f"runner 汇总失败计数 {total} ≠ 失败明细行 {len(fail_items)}"
-                       f"（fail-closed：有失败形态绕过对账——汇总与账内命中数须一致，照常 FAIL）")
-    return status_quo_tolerate(sections[section_key], fail_items)
-
-
-def gate_trace_diff() -> tuple[str, str]:
-    verdict, detail, full = _gate_runner_dispatch("diff_traces.py", ROOT / "oracle" / "traces", "L3 帧级 trace")
-    # 已知偏差签名级降级（AGENTS §6 TOLERATED 消费面，2026-10-15 立）：FAIL 且失败
-    # 细节含某条 tolerated 登记的 item 串（精确签名子串匹配）⇒ verdict=TOLERATED
-    # ——不阻塞 ≠ 绿（SUMMARY 显式 TOLERATED 计数；收尾行绝不打裸 PASS）；签名外
-    # 分歧/新分歧照常 FAIL。登记=baseline tolerate 笔（gate/item/bug/reason 显式）。
-    if verdict == FAIL:
-        baseline = load_baseline()
-        for item in baseline.get("tolerated", []):
-            if item.get("gate") == "trace-diff" and item.get("item") and item["item"] in detail:
-                return TOLERATED, (f"已登记已知偏差（签名命中）: {item['bug']}: {item['reason']}"
-                                   f"——原明细: {detail}")
-        # l4 现状基线账读取点（Task 1 门禁解封：账内容忍判定（历史：l2_gap_map 同构已随 L2 退役）——逐条显式 reason/exit/count；
-        # 账外/签名漂移/膨胀照常 FAIL 绝不静默吞）。既有 baseline.tolerated 消费面在前（语义不动）。
-        ok, report = status_quo_consume("trace", full)
-        if ok:
-            return TOLERATED, f"{report}——原明细: {detail}"
-        if report:
-            detail = f"{detail}｜{report}"
-    return verdict, detail
-
-
-def gate_visual_diff() -> tuple[str, str]:
-    verdict, detail, full = _gate_runner_dispatch("diff_visual.py", ROOT / "oracle" / "screens", "L4 视觉")
-    if verdict == SKIP:
-        detail += "；visual 白名单 gates/visual_whitelist.json 于 S6 建立（唯一允许的白名单，变更需用户确认）"
-    if verdict == FAIL:
-        # l4 现状基线账读取点（同 gate_trace_diff：账内容忍判定（历史：l2_gap_map 同构已随 L2 退役），非白名单非静默）
-        ok, report = status_quo_consume("visual", full)
-        if ok:
-            return TOLERATED, f"{report}——原明细: {detail}"
-        if report:
-            detail = f"{detail}｜{report}"
-    return verdict, detail
-
-
-# ---------------------------------------------------------------- L4 自动对拍门禁（Task 6）
-# gate_l4：调 tools/l4_diff_run.py run-all（用例×采集点三态矩阵）出裁定，按**逐采集点
-# ratchet**判 PASS/FAIL（决策逐字）：① match 集合只增不减——基线锚 match 的采集点现态
-# ≠match（含采集点消失）⇒ 换坏回退 FAIL；② blocked 只减不增——新增 blocked ⇒ 回退 FAIL。
-# **不是**「一致率百分比只升」：9/10→9/10 逐采集点换坏必触发（反向测试钉死）；diff=现状
-# 参考（改善 diff→match 欢迎，→blocked 由②拦截）。blocked 计分母不计 pass（与矩阵一致）。
-# 白名单唯一例外=gates/visual_whitelist.json（tools/l4_diff_run.py diff_pair 消费）；本门禁
-# **不得**另立 visual_gap_map 之类「账内容忍」（防容忍面增殖——容忍面只减不增，Task 6 裁定）。
-# 判定逻辑只在 gates/（AGENTS）：l4_ratchet_violations 为纯函数单源（tools/baseline_update.py
-# 的基线写入守卫 importlib 引用同一函数，无第二份实现）。
-
-L4_RUNNER_REL = Path("tools") / "l4_diff_run.py"
-L4_MATRIX_REL = Path("shots_rust") / "matrix.json"
-L4_RATCHET_REL = Path("data") / "status" / "l4_ratchet_baseline.json"
-L4_WHITELIST_REL = Path("gates") / "visual_whitelist.json"
-L4_RUN_TIMEOUT_S = 1800  # run-all 实测 ~32s（2026-10-26 双腿 fresh）——外层篱笆防挂死（事故②面）
-L4_CELL_STATES = ("match", "diff", "blocked")  # 矩阵三态硬约束（error/未知归 blocked）
-
-
-def load_l4_ratchet_baseline(path: Path | None = None) -> dict:
-    """载入 L4 逐采集点 ratchet 基线（schema 强校验 fail-closed——禁 vacuous 通过）。
-
-    缺失/解析坏/状态值出三态 ⇒ BaselineFormatError（删基线/降基线不得静默绿）。"""
-    p = path or (ROOT / L4_RATCHET_REL)
-    if not p.is_file():
-        raise BaselineFormatError(
-            f"{rel(p)} 缺失（fail-closed：禁 vacuous 通过——先 tools/baseline_update.py l4 引导）")
-    try:
-        doc = json.loads(p.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001 —— 解析失败一律转显式裁定，禁裸 traceback
-        raise BaselineFormatError(f"{rel(p)} 解析失败（fail-closed）: {exc}") from exc
-    if not isinstance(doc, dict) or doc.get("schema") != "l4-ratchet/v1":
-        raise BaselineFormatError(f"{rel(p)}: schema ≠ l4-ratchet/v1（fail-closed）")
-    if not isinstance(doc.get("rom_sha256"), str) or not doc.get("rom_sha256"):
-        raise BaselineFormatError(f"{rel(p)}: rom_sha256 缺（锚不可信，fail-closed）")
-    cases = doc.get("cases")
-    if not isinstance(cases, dict):
-        raise BaselineFormatError(f"{rel(p)}: cases 缺/非对象（fail-closed）")
-    for case, entry in cases.items():
-        if not isinstance(entry, dict) or not isinstance(entry.get("states"), dict):
-            raise BaselineFormatError(f"{rel(p)}: {case} states 缺/非对象（fail-closed）")
-        for key, state in entry["states"].items():
-            # 【v2 A-lite】states 值=str|dict（对象形（state+diff_pixels/total_pixels 预留
-            # +incentive 标注（R3）））——判定只取 state（字段预留不判定（R1 冻结））。
-            if isinstance(state, dict):
-                state_val = state.get("state")
-            else:
-                state_val = state
-            if state_val not in L4_CELL_STATES:
-                raise BaselineFormatError(
-                    f"{rel(p)}: {case}/{key} 状态 {state!r} ∉ 三态 {L4_CELL_STATES}（fail-closed）")
-    return doc
-
-
-def l4_matrix_states(matrix: dict) -> dict[str, dict[str, str]]:
-    """矩阵 rows/cells → {case: {"<frame>:<tag>": state}}（judge 与基线写入共用单源）。"""
-    out: dict[str, dict[str, str]] = {}
-    for row in matrix.get("rows", []) or []:
-        states = out.setdefault(str(row.get("case")), {})
-        for cell in row.get("cells", []) or []:
-            states[f"{cell.get('frame')}:{cell.get('tag')}"] = _cell_state(cell)
-    return out
-
-
-def _cell_state(cell: dict) -> str:
-    """格状态归一化（str|dict 兼容（v2 A-lite states schema 升级））。"""
-    v = cell.get("state")
-    return v.get("state") if isinstance(v, dict) else v
-
-
-def l4_matrix_cells(matrix: dict) -> dict[str, dict[str, dict]]:
-    """矩阵 rows/cells → {case: {key: {state,diff_pixels,total_pixels}}}（v2 A-lite 预留
-    字段（diff_pixels/total_pixels 本波写入不判定——A-full 铺面（R1 冻结）））。"""
-    out: dict[str, dict[str, dict]] = {}
-    for row in matrix.get("rows", []) or []:
-        cells = out.setdefault(str(row.get("case")), {})
-        for cell in row.get("cells", []) or []:
-            key = f"{cell.get('frame')}:{cell.get('tag')}"
-            cells[key] = {
-                "state": _cell_state(cell),
-                "diff_pixels": cell.get("diff_pixels"),
-                "total_pixels": cell.get("total_pixels"),
-            }
-    return out
-
-
-def l4_ratchet_violations(baseline: dict, matrix: dict, for_update: bool = False, for_rebase: bool = False) -> list[str]:
-    """逐采集点 ratchet 判定（纯函数，自检/pytest 可注入）→ 回退违规清单（空=守住）。
-
-    规则（决策逐字）：① match 集合只增不减——基线锚 match 的采集点现态≠match ⇒ 换坏回退；
-    ② blocked 只减不增——现态 blocked 而基线未锚 blocked ⇒ 新增回退。另 rom 锚漂移 ⇒
-    fail-closed 违规（对的不是同一只 ROM=对拍对象失真）。diff 持平/改善不违规（现状参考）。
-
-    for_rebase=True（**仅** tools/baseline_update.py l4 --rebase 语义重基）：①match 缩水
-    也不入拒绝集——采集语义变更（如截取点双相位修）后的真值重基（A-full 设计「真值首锚+
-    嫌疑点标记」执行面）；拒绝集=②新增 blocked+rom 锚漂移。强制 reason+evidence 留痕。
-    for_update=True（**仅** tools/baseline_update.py 锚定预检）：③未锚定格/④scenario
-    漂移不计入拒绝集——二者的处方恰是 baseline_update 重锚（③「新格必须同 commit 锚定
-    （baseline_update l4）」逐字）；否则锚定工具被自己要解的 ③ 拦死=自锁（2026-11-03
-    walkfcprobe 新格实测复现：5 新格全 ③ 拒锚）。此模式拒绝集=①②+rom 锚漂移（=l4_update
-    文档契约「任何回退（match 缩水/新增 blocked/rom 锚漂移）⇒ 拒绝」逐字）。gate_l4 侧
-    全集阻断不变（新格未锚仍 FAIL——阻断面零弱化）。"""
-    viol: list[str] = []
-    if baseline.get("rom_sha256") != matrix.get("rom_sha256"):
-        viol.append(
-            f"rom 锚漂移（基线 {str(baseline.get('rom_sha256'))[:12]}… vs 矩阵 "
-            f"{str(matrix.get('rom_sha256'))[:12]}…）——fail-closed 对拍对象失真")
-    base_cases = baseline.get("cases", {}) or {}
-    cur = l4_matrix_states(matrix)
-    # 【语义重基】for_rebase 跳过①（采集语义变更后真值重基——A-full「真值首锚」执行面）
-    if not for_rebase:
-        for case in sorted(base_cases):  # ① match 集合只增不减
-            bstates = (base_cases.get(case) or {}).get("states", {}) or {}
-            for key in sorted(bstates):
-                if cur.get(case, {}).get(key) == "flaky":
-                    # 【B 径 flaky 处置（2026-11-03 lead 裁定）】flaky 格不锚值：豁免①
-                    # ——判据=多 run N 次观测记录（classify_flaky），处置记录=matrix.flaky_cells
-                    # 留痕（不静默豁免）；其余格照判（防弱化面——test_l4_flaky 钉死）。
-                    continue
-                if _cell_state({"state": bstates[key]}) == "match" and cur.get(case, {}).get(key) != "match":
-                    viol.append(
-                        f"{case}/{key}: match 集合缩水（基线 match → 现态 "
-                        f"{cur.get(case, {}).get(key, '采集点消失')}）——回退 FAIL")
-    for case in sorted(cur):  # ② blocked 只减不增
-        for key in sorted(cur[case]):
-            if (cur[case][key] == "blocked"
-                    and _cell_state({"state": (base_cases.get(case) or {}).get("states", {}).get(key)}) != "blocked"):
-                viol.append(
-                    f"{case}/{key}: 新增 blocked（基线 "
-                    f"{(base_cases.get(case) or {}).get('states', {}).get(key, '未锚定')}"
-                    f" → 现态 blocked）——回退 FAIL（blocked 只减不增）")
-    # 【v2 A-lite 升级（2026-11-02）】③未锚定采集点→阻断（新格须同 commit 锚定
-    # （tools/baseline_update.py l4）——否则其回退对 ratchet 不可见（notes 期为提示
-    # （lead 定稿升级阻断））。
-    # 【2026-11-03 自锁修复】for_update 路径跳过③④——锚定工具的预检若含③，
-    # 则「新格必须同 commit 锚定」的处方被自己拦死（walkfcprobe 5 新格实测全拒）。
-    # gate_l4（for_update=False 缺省）全集阻断不变。
-    if not for_update and not for_rebase:
-        for case in sorted(cur):
-            bs = (base_cases.get(case) or {}).get("states", {}) or {}
-            for key in sorted(cur[case]):
-                if cur[case][key] == "flaky":
-                    continue  # B 径：flaky 不锚值（③同样豁免——观测记录留痕）
-                if key not in bs:
-                    viol.append(
-                        f"{case}/{key}: 未锚定采集点（现态 {cur[case][key]}）——"
-                        f"新格必须同 commit 锚定（baseline_update l4）——v2 A-lite③阻断")
-        # ④scenario_sha256 漂移→阻断（采集点语义变——核合法性后重锚留痕）。
-        row_scen = {str(r.get("case")): r.get("scenario_sha256")
-                    for r in (matrix.get("rows") or [])}
-        for case in sorted(cur):
-            if (case in base_cases
-                    and (base_cases.get(case) or {}).get("scenario_sha256") != row_scen.get(case)):
-                viol.append(
-                    f"{case}: scenario_sha256 漂移（基线 "
-                    f"{str((base_cases.get(case) or {}).get('scenario_sha256'))[:12]}… vs 现 "
-                    f"{str(row_scen.get(case))[:12]}…）——核变更合法性后 baseline_update l4 "
-                    f"重锚留痕——v2 A-lite④阻断")
-    return viol
-
-
-def l4_ratchet_notes(baseline: dict, matrix: dict) -> list[str]:
-    """非违规但必须显式可见的面（防静默）：未锚定采集点（新增 match/diff——须
-    tools/baseline_update.py l4 锁定，否则其后续回退对 ratchet 不可见）+ 用例定义变更
-    （scenario_sha256 漂移=采集点语义变，人工确认无回退后重锚）。"""
-    # 【v2 A-lite】未锚定/scenario_sha256 漂移已升 l4_ratchet_violations 阻断——
-    # notes 保留其余显式可见面（防静默）。
-    return []
-
-
-def l4_matrix_fingerprint(path: Path) -> tuple | None:
-    """matrix.json 产物指纹 (inode, mtime_ns, size)——本轮是否真落盘的机械判据（None=缺）。"""
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    return (st.st_ino, st.st_mtime_ns, st.st_size)
-
-
-L4_FRESH_SLACK_S = 2.0  # 落盘时刻对本轮起点的容差（同机时钟/文件系统粒度；容差内=新鲜）
-
-
-def l4_matrix_fresh_error(run_started: float, pre_fp: tuple | None,
-                          post_fp: tuple | None) -> str | None:
-    """matrix.json 本轮新鲜度校验（C1 崩溃判旧矩阵假绿后门封堵）→ 陈旧原因 or None（新鲜）。
-
-    双锁（独立成立即拒裁——绝不判旧矩阵）：① 落盘时刻在本轮起点窗口内（mtime ≥
-    run_started−容差）——旧/committed 矩阵绝不冒充本轮产物；② 本轮指纹（inode+mtime_ns
-    +size）真变化——run-all 崩溃未落盘（旧产物残留）绝不过。配 runner 侧 temp+rename
-    原子落盘（半成品不顶名）。freshness 不过 ⇒ FAIL（不是 SKIP、不是读旧账）——崩溃语义
-    绝不落成「判旧矩阵出绿」（2026-10-26 终审 C1：run-all 写 matrix.json 前崩溃时，exit 0/1
-    被当『跑完』判旧/committed matrix ⇒ [PASS] 假绿）。"""
-    if post_fp is None:
-        return ("matrix.json 本轮未落盘（产物指纹缺）——绝不判旧矩阵（C1 崩溃残留拒裁）")
-    if post_fp[1] / 1e9 < run_started - L4_FRESH_SLACK_S:
-        return (f"matrix.json 落盘时刻早于本轮起点（mtime={post_fp[1] / 1e9:.3f} < 本轮起点 "
-                f"{run_started:.3f}−容差 {L4_FRESH_SLACK_S}s）——旧/committed 矩阵残留，"
-                f"绝不判旧矩阵（C1 崩溃残留拒裁）")
-    if pre_fp is not None and post_fp == pre_fp:
-        return ("matrix.json 本轮未更新（指纹 inode+mtime_ns+size 未变——run-all 崩溃未落盘）"
-                "——绝不判旧矩阵（C1 崩溃残留拒裁）")
-    return None
-
-
-def l4_touchlist_violations(matrix: dict, sidecar_dir: Path,
-                             touchlist_path: Path) -> list[str]:
-    """止血件1·增长即红（2026-11-13）：L4 腿 sidecar 记账 addr 超出 handler_touchlist
-    白名单 ⇒ 违规清单（空=[]）。
-
-    语义=diff_traces.py:614「账外照红」的 L4 侧同语义（判定逻辑只在 gates/，AGENTS §2）。
-    fail-closed 三态：① 清单缺失/解析失败/entries 空 ⇒ 违规（空基线=静默放行一切记账，
-    拒）② 案 sidecar 数 < cases_total ⇒ 违规（记账不得静默缺失）③ sidecar 解析失败 ⇒
-    违规。sidecar addr=十进制 int（rust_screenshot 与 l3-dump.rs:244 同构）；清单 addr=
-    "0xB7E7" 十六进制串（data/status/handler_touchlist.json，schema handler-touchlist/v1）。"""
-    out: list[str] = []
-    try:
-        tl = json.loads(touchlist_path.read_text(encoding="utf-8"))
-        entries = tl.get("entries") or []
-        known: set[int] = set()
-        for e in entries:
-            known.add(int(str(e["addr"]), 16))
-        if not known:
-            out.append(f"触达清单 entries 为空（{touchlist_path}）——空清单=静默放行一切记账，拒")
-    except Exception as exc:  # noqa: BLE001 —— 清单坏=记账基线缺失，fail-closed
-        out.append(f"触达清单不可读（{touchlist_path}）: {exc!r}")
-        return out
-    cases_total = int(matrix.get("cases_total") or 0)
-    sidecars = sorted(sidecar_dir.glob("*.divergences.json"))
-    # 只对**矩阵内**的案子记账：`movies/cases/*` 的探索性探针（录像对拍、逐帧 bisect）
-    # 也会落 sidecar，它们的记账 addr 是"还没接的 handler"的勘探结果，不应污染 L4 账。
-    # 判据取自矩阵本身（rows[].case），不另设名单——名单会漂移。
-    matrix_cases = {r.get("case") for r in (matrix.get("rows") or []) if r.get("case")}
-    if matrix_cases:
-        sidecars = [sp for sp in sidecars
-                    if sp.name[: -len(".divergences.json")] in matrix_cases]
-    if len(sidecars) < cases_total:
-        out.append(f"sidecar 缺失：期望 {cases_total} 件（每案一件），实有 {len(sidecars)} 件"
-                   f"（{sidecar_dir}）——记账不得静默缺失")
-    observed: set[int] = set()
-    observed_events = 0
-    for sp in sidecars:
-        try:
-            doc = json.loads(sp.read_text(encoding="utf-8"))
-            for g in doc.get("gap_map") or []:
-                a = int(g["addr"])
-                n = int(g.get("n", 0))
-                observed.add(a)
-                observed_events += n
-                if a not in known:
-                    out.append(f"{sp.name}: 新记账 addr 0x{a:04X} ×{n} "
-                               f"不在触达清单（账外=红）")
-        except Exception as exc:  # noqa: BLE001
-            out.append(f"{sp.name} 解析失败: {exc!r}")
-    # 台账头聚合自校验（2026-11-18 复核 097733e1 的 P2）：头部的 cases_covered /
-    # total_events 必须能由 sidecar 重算出来，否则是"手改头数字"的静默漂移。
-    # （unique_addrs 是**白名单**条目数，可以含本次零事件的保留项，故只校验 entries 长度。）
-    try:
-        hdr_cases = int(tl.get("cases_covered"))
-        hdr_events = int(tl.get("total_events"))
-        hdr_unique = int(tl.get("unique_addrs"))
-    except Exception:  # noqa: BLE001
-        out.append(f"触达清单头部聚合字段缺失/非整数（{touchlist_path}）")
-        return out
-    if hdr_cases != len(sidecars):
-        out.append(f"触达清单 cases_covered={hdr_cases} ≠ sidecar 实有 {len(sidecars)}")
-    if hdr_events != observed_events:
-        out.append(f"触达清单 total_events={hdr_events} ≠ sidecar 实算 {observed_events}")
-    if hdr_unique != len(entries):
-        out.append(f"触达清单 unique_addrs={hdr_unique} ≠ entries 条数 {len(entries)}")
-    addrs = [int(str(e["addr"]), 16) for e in entries]
-    if len(set(addrs)) != len(addrs):
-        dup = sorted(a for a in set(addrs) if addrs.count(a) > 1)
-        out.append(f"触达清单有重复 addr 条目: {[f'0x{a:04X}' for a in dup]}"
-                   "（unique_addrs 会被条数掩盖）")
-    # 契约（复核 097733e1 P3）：某 addr 因**合法的**用例变更而不再触发时，本次 run 的 sidecar
-    # 会少掉它，本门按「计数陈旧」判红——这是预期行为，不是误伤。处置方式=在同一 commit 里
-    # 更新台账（把 n_events 改为 0 并写清成因，或删条目），不要放宽判据。
-    stale = sorted(a for a in known - observed
-                   if any(int(str(e["addr"]), 16) == a and int(e.get("n_events", 0)) > 0
-                          for e in entries))
-    for a in stale:
-        out.append(f"触达清单条目 0x{a:04X} 记着 n_events>0 但本次 sidecar 零事件（计数陈旧）")
-    return out
-
-
+# ---------------------------------------------------------------- L4 自动对拍门禁（FCEUX-wine/gen4，#455）
 L4_FCEUX_REF_DIR = Path("shots_fceux") / "gen4"
 L4_FCEUX_MATRIX_REL = Path("shots_rust") / "matrix.fceux.json"
+L4_RUN_TIMEOUT_S = 1800  # L4 对拍外层篱笆（防挂死；FCEUX-wine 采集耗时视机器计）
 
 
 def gate_l4_fceux() -> tuple[str, str] | None:
-    """L4 判定腿切 FCEUX-wine/gen4（#455）。返回 None = 参考面不存在，交回旧 Mesen 径。
+    """L4 判定腿切 FCEUX-wine/gen4（#455）。返回 None = 参考面不存在（调用方 fail-closed）。
 
     fail-closed：参考目录/矩阵缺失、judge rc≠0、矩阵非 l4-fceux-gen4、cells 非法 ⇒ FAIL。
     ratchet 基线（按旧 Mesen 世代登记）不在此代际比较——显式注记「腿切换、基线未动」。
@@ -1399,90 +915,15 @@ def gate_l4_fceux() -> tuple[str, str] | None:
 
 
 def gate_l4() -> tuple[str, str]:
-    """L4 自动对拍门禁（Task 6）：run-all 实跑出矩阵 → 逐采集点 ratchet 裁定。
+    """L4 自动对拍门禁：FCEUX-wine/gen4 判定腿（#455；旧 Mesen 腿随 Task 8 退役）。
 
-    裁定链（fail-closed，绝不静默绿）：run-all fail-loud（exit 2）⇒ FAIL；矩阵**新鲜度**
-    不过（本轮未落盘/落盘早于本轮=崩溃残留旧矩阵）⇒ FAIL（C1：绝不判旧矩阵）；矩阵/基线
-    不可解析 ⇒ FAIL（禁 vacuous）；ratchet 违规（match 缩水/新增 blocked）⇒ FAIL；
-    守住 ⇒ PASS（diff 现状持平不阻塞——判据是逐采集点 ratchet，非「全 match」）。"""
-    # 【#455 L4 判定腿切换】Mesen2 已退役：若 FCEUX 代际参考在位，判定腿改跑
-    # tools/l4_fceux_judge.py（gen4 参考、visible-224 + 调色板最近邻映射），不再
-    # 启动退役的 Mesen 腿。参考缺失时 fail-closed（FAIL，不静默跳过）。
-    l4_leg = gate_l4_fceux()
-    if l4_leg is not None:
-        return l4_leg
-    runner = ROOT / L4_RUNNER_REL
-    cases_dir = ROOT / "cases"
-    baseline_path = ROOT / L4_RATCHET_REL
-    case_files = sorted(cases_dir.glob("*.txt")) if cases_dir.is_dir() else []
-    if not runner.is_file() or not case_files:
-        if baseline_path.is_file():
-            return FAIL, ("『前置对象消失』：L4 ratchet 基线已立但 run-all 前置"
-                          f"（{rel(runner)} 或 cases/ 用例）不在——不得静默消失")
-        return SKIP, ("L4 自动对拍未建立（tools/l4_diff_run.py 或 cases/ 用例缺）"
-                      "——建立后自动启用（显式 SKIP）")
-    matrix_path = ROOT / L4_MATRIX_REL
-    pre_fp = l4_matrix_fingerprint(matrix_path)  # 本轮起点产物指纹（C1 新鲜度锁②）
-    run_started = time.time()                    # 本轮起点（C1 新鲜度锁①）
-    try:
-        proc = subprocess.run([sys.executable, str(runner), "run-all"], cwd=ROOT,
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", env=_child_env(), timeout=L4_RUN_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        return FAIL, (f"L4 run-all 超时（>{L4_RUN_TIMEOUT_S}s）——外层篱笆，"
-                      f"超时=FAIL 显式（事故②面）")
-    full = (proc.stdout or "") + (proc.stderr or "")
-    tail = " | ".join(full.strip().splitlines()[-4:])
-    if proc.returncode == 2:
-        return FAIL, f"L4 run-all 拒跑（fail-loud exit 2——分母完整性受损/锚不可信/输入不对称）: {tail}"
-    if proc.returncode not in (0, 1):
-        return FAIL, f"L4 run-all 未知 exit {proc.returncode}（fail-closed）: {tail}"
-    if not matrix_path.is_file():
-        return FAIL, f"run-all 未产出 {rel(matrix_path)}（fail-closed：矩阵=裁定输入）"
-    try:
-        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        return FAIL, f"{rel(matrix_path)} 解析失败（fail-closed）: {exc}"
-    if (not isinstance(matrix, dict)
-            or matrix.get("generated_by") != "tools/l4_diff_run.py run-all"):
-        return FAIL, f"{rel(matrix_path)} 非 run-all 矩阵产物（generated_by 不符，fail-closed）"
-    stale = l4_matrix_fresh_error(run_started, pre_fp, l4_matrix_fingerprint(matrix_path))
-    if stale:
-        return FAIL, f"L4 矩阵新鲜度校验失败: {stale}｜runner: {tail[:160]}"
-    try:
-        baseline = load_l4_ratchet_baseline()
-    except BaselineFormatError as exc:
-        return FAIL, f"L4 ratchet 基线不可用（{exc}）"
-    summary = (f"用例 {matrix.get('cases_total')} · 分母 {matrix.get('cells_total')}"
-               f"（blocked {matrix.get('blocked')} 计分母不计 pass）"
-               f"｜match {matrix.get('match')} diff {matrix.get('diff')}"
-               f" blocked {matrix.get('blocked')}")
-    viol = l4_ratchet_violations(baseline, matrix)
-    if viol:
-        return FAIL, (f"L4 逐采集点 ratchet 回退 {len(viol)} 处"
-                      f"（match 集合只增不减 + blocked 只减不增，非聚合率）: "
-                      + "；".join(viol[:6]) + f"｜{summary}")
-    try:
-        wl_doc = json.loads((ROOT / L4_WHITELIST_REL).read_text(encoding="utf-8"))
-        wl_count: object = len(wl_doc.get("whitelist") or [])
-    except Exception:  # noqa: BLE001 —— 白名单计数仅显式回显，读取失败标注未知（不静默）
-        wl_count = "未知（visual_whitelist.json 读取失败）"
-    # 【止血件1·增长即红（2026-11-13）】sidecar 新增清单外 addr=账外=红——
-    # handler_touchlist.json 是 L4 腿记账白名单（a880789f 固化），本检查在 run-all 之后
-    # 跑（矩阵新鲜=sidecar 必新），语义与 diff_traces.py:614「账外照红」同款。
-    tl_viol = l4_touchlist_violations(
-        matrix, ROOT / "shots_rust", ROOT / "data" / "status" / "handler_touchlist.json")
-    if tl_viol:
-        return FAIL, ("handler 触达清单增长即红（账外=红）：\n  - "
-                      + "\n  - ".join(tl_viol)
-                      + "\n  （新 addr 须先在 data/status/handler_touchlist.json 显式登记"
-                        "（带 asm 归因）才放行——止血件1）")
-
-    notes = l4_ratchet_notes(baseline, matrix)
-    note_s = ("；" + "；".join(notes)) if notes else ""
-    return PASS, (f"L4 逐采集点 ratchet 守住（match 集合只增不减 + blocked 只减不增，"
-                  f"非聚合率）｜{summary}｜白名单条目 {wl_count}"
-                  f"（visual_whitelist.json 唯一例外）{note_s}｜runner: {tail[:160]}")
+    fail-closed：参考目录/矩阵/judge 缺失或异常 ⇒ FAIL（不静默跳过）。"""
+    leg = gate_l4_fceux()
+    if leg is None:
+        return FAIL, (
+            f"L4 FCEUX 判定腿前置缺失（{L4_FCEUX_REF_DIR.as_posix()} 或 tools/l4_fceux_judge.py 不存在）；"
+            "旧 Mesen 判定腿已随 Task 8 退役，不得静默跳过。")
+    return leg
 
 
 def gate_completeness_ratchet() -> tuple[str, str]:
@@ -1633,257 +1074,11 @@ def gate_coverage_ratchet(
         "累计 state 计数与 id 集合只增不降，evidence 路径存在"
     )
 
-# ---------------------------------------------------------------- proof-checks（证书防腐 v2）
-# int-x 复审遗留 3：证明证书（SMT unsat / 桥接 0 分歧 / 穷举 0 分歧）入库后若无机器复跑，
-# 代码改动后旧声明静默腐烂。v2（2026-10-15 lead 批准，r7 设计节）：
-#   ① 按变更面触发：delta（staged∪worktree-vs-HEAD）∩ S_intx = ∅ ⇒ 显式 SKIP（docs-only
-#      commit 免 43s）；git 不可判 ⇒ 跑全量——**不确定绝不导向跳过**；
-#   ② 环境超时 ≠ 证书失败：证书坏=FAIL（无豁免）；执行不能（超时）=重试 1 次后
-#      DEFERRED(环境) + 复检欠账（gates/proof_deferred.jsonl，销账=任一次全量 PASS）。
-#      防绿底线不动：DEFERRED 绝不计 PASS，收尾行不打裸 PASS（PASS-WITH-DEFERRED）。
-
-PROOF_FULL_ENV = "GATES_PROOF_FULL"        # =1 时追加 int_y 2^32 穷举腿（CI/里程碑）
-PROOF_FORCE_ENV = "GATES_PROOF_FORCE"      # =1 无视变更面强制全量（CI/里程碑/销账）
-PROOF_DEFERRED_REL = Path("gates") / "proof_deferred.jsonl"   # 复检欠账（环境事件账，非尺子）
-PROOF_INTX_TIMEOUT_S = 180                 # 实测 43.3s（2026-10-15），留 4 倍余量
-PROOF_INTY_TIMEOUT_S = 900                 # 穷举实测 ~4 分钟，留余量
+# ---------------------------------------------------------------- proof-checks 退役（Task 8）
+# 旧核心 int-x/int-y 形式化证明（int_x_smt_proof.py + game-oracle int-x/int-y 二进制）随
+# game-core/game-oracle 退役；证明覆盖降级登记于 gates/README.md 与退役账本。
+# PROOF_ROM_REL 仍被 asset-pack 门禁（:2787+）使用，保留。
 PROOF_ROM_REL = Path("rom") / "Metroid (USA).nes"
-# S_intx 触发集：可影响证书三面（Side A 公式 / Rust 实现 / 桥接·穷举探针）的文件全入面。
-PROOF_SURFACE = (
-    "crates/game-core/src/samus/integrators.rs",
-    "tools/int_x_smt_proof.py",
-    "crates/game-oracle/src/bin/int-x-bridge.rs",
-    "crates/game-oracle/src/bin/int-y-proof.rs",
-)
-PROOF_DEFERRED_RE = re.compile(r"^ProofDeferred\s*[:：]\s*\S+", re.M)
-
-
-def intx_cert_output_ok(text: str) -> tuple[bool, str]:
-    """int_x 证书输出标记校验（防静默退化：exit 0 但证书标记消失/分歧非零 = FAIL）。"""
-    if "SMT PROOF" not in text or "unsat" not in text:
-        return False, "输出缺 SMT PROOF/unsat 证书标记（防静默退化：证明面消失不算通过）"
-    m = re.search(r"BRIDGE:.*分歧\s+(\d+)", text)
-    if not m:
-        return False, "输出缺 BRIDGE…分歧 N 证书标记（防静默退化：桥接面消失不算通过）"
-    bad = int(m.group(1))
-    if bad != 0:
-        return False, f"桥接分歧 {bad} ≠ 0（公式↔Rust 漂移：Rust 侧改动后证书失配）"
-    return True, "SMT PROOF(unsat) + BRIDGE 分歧 0 标记在位"
-
-
-def inty_cert_output_ok(text: str) -> tuple[bool, str]:
-    """int_y 穷举证书输出标记校验（枚举面缩水/分歧非零/标记消失一律打回）。"""
-    if "EXHAUSTIVE PROOF" not in text:
-        return False, "输出缺 EXHAUSTIVE PROOF 证书标记（防静默退化）"
-    if "4294967296" not in text:
-        return False, "穷举面缩水：输出缺 2^32 全枚举计数 4294967296"
-    if "0 分歧" not in text:
-        return False, "穷举输出缺『0 分歧』（出现分歧或标记消失）"
-    return True, "EXHAUSTIVE PROOF 4294967296 点全枚举 0 分歧标记在位"
-
-
-def proof_delta_paths() -> list[str] | None:
-    """变更面名单 = staged ∪ worktree-vs-HEAD（改名两侧均计）；git 不可得 ⇒ None（fail-safe）。"""
-    out: list[str] = []
-    try:
-        for args in (["git", "diff", "--cached", "--name-status", "-M"],
-                     ["git", "diff", "--name-status", "-M"]):
-            proc = subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", env=_child_env())
-            if proc.returncode != 0:
-                return None
-            out.extend(parse_name_status(proc.stdout))
-    except OSError:
-        return None
-    return sorted({p.replace("\\", "/").lstrip("./") for p in out if p})
-
-
-def proof_trigger(force: bool, delta: list[str] | None) -> tuple[str, str]:
-    """触发判定（单一实现，门禁与自检共用）：返回 (run|skip, 理由)。不确定绝不导向 skip。"""
-    if force:
-        return "run", f"{PROOF_FORCE_ENV}=1 强制全量"
-    if delta is None:
-        return "run", "git 变更面不可判（fail-safe：按含面处理，跑全量）"
-    hit = sorted(set(delta) & set(PROOF_SURFACE))
-    if hit:
-        return "run", f"变更面命中 S_intx: {', '.join(hit[:5])}"
-    shown = ", ".join(delta[:5]) + ("…" if len(delta) > 5 else "")
-    return "skip", f"变更面不含 S_intx——delta={shown or '（空）'}"
-
-
-def proof_deferred_records(path: Path | None = None) -> list[dict]:
-    """复检欠账读取：缺失/空 ⇒ []（无欠账）。"""
-    p = path or (ROOT / PROOF_DEFERRED_REL)
-    if not p.is_file():
-        return []
-    out = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            out.append(json.loads(line))
-    return out
-
-
-def proof_deferred_open(path: Path | None = None) -> int:
-    """未销账欠账数（0 ⇒ 无欠账）。"""
-    return sum(1 for r in proof_deferred_records(path) if not r.get("settled"))
-
-
-def proof_deferred_append(record: dict, path: Path | None = None) -> None:
-    """登记欠账（环境事件账；每条含解锁判据文本）。同步 sha 锚点防删账。"""
-    p = path or (ROOT / PROOF_DEFERRED_REL)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
-    if path is None:
-        sync_state_anchors()   # 欠账文件入 sha 锚点：删账=rom-integrity FAIL（不静默消失）
-
-
-def proof_deferred_settle_all(evidence: str, path: Path | None = None) -> int:
-    """销账：任一次全量 PASS ⇒ 全部未销账行写 settled（含 PASS 输出原文）。返回销账数。"""
-    p = path or (ROOT / PROOF_DEFERRED_REL)
-    records = proof_deferred_records(p)
-    n = sum(1 for r in records if not r.get("settled"))
-    if n == 0:
-        return 0
-    ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    for r in records:
-        if not r.get("settled"):
-            r["settled"] = {"ts": ts, "evidence": evidence[:300]}
-    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
-                 encoding="utf-8", newline="\n")
-    sync_state_anchors()
-    return n
-
-
-def _run_with_timeout_retry(cmd: list[str], timeout_s: int, label: str) -> tuple[str, object, str]:
-    """执行→超时原样重试 1 次。status: ran | deferred | oserror。"""
-    note = ""
-    for attempt in (1, 2):
-        try:
-            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", env=_child_env(),
-                                  timeout=timeout_s)
-            return "ran", proc, f"{label} attempt={attempt}"
-        except subprocess.TimeoutExpired:
-            note = f"{label} attempt={attempt} wall-clock 超时（>{timeout_s}s）"
-        except OSError as exc:
-            return "oserror", None, f"{label} 不可达（fail-loud）: {exc}"
-    return "deferred", None, note
-
-
-def _release_bin(name: str) -> Path | None:
-    for cand in (ROOT / "target" / "release" / name, ROOT / "target" / "release" / f"{name}.exe"):
-        if cand.is_file():
-            return cand
-    return None
-
-
-def _deferred_detail(note: str, force_hint: bool = True) -> tuple[str, str]:
-    """DEFERRED 裁决 + 欠账登记 + 解锁判据（防静默绿：绝不计 PASS）。"""
-    record = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "kind": "proof-checks-deferred",
-        "detail": note,
-        "unlock": (f"解锁判据：任一次全量 proof-checks PASS（{PROOF_FORCE_ENV}=1 或变更面命中 "
-                   f"S_intx）即自动销账；含 S_intx 变更的 commit 在未销账期间必须带 "
-                   f"ProofDeferred: <本行 id>"),
-        "id": hashlib.sha256(note.encode("utf-8")).hexdigest()[:12],
-        "settled": None,
-    }
-    proof_deferred_append(record)
-    n = proof_deferred_open()
-    return DEFERRED, (f"环境执行不能（非证书失败）：{note}——已重试 1 次仍超时；"
-                     f"欠账 {record['id']} 已登记（未销账 {n}）；{record['unlock']}"
-                     f"【DEFERRED 绝不等于通过】")
-
-
-def gate_proof_checks() -> tuple[str, str]:
-    """proof-checks v2 —— 证明证书防腐（int-x 复审遗留 3）。
-
-    常驻腿：tools/int_x_smt_proof.py（SMT miter 2^40 + 公式↔Rust 桥接 66,976 点）；
-    可选腿（PROOF_FULL_ENV=1）：int_y 2^32 穷举（默认显式 SKIP 不静默）。
-    触发与超时语义见本节头注（r7 设计节为设计真相源）。
-    """
-    missing = [p for p in PROOF_SURFACE if not (ROOT / p).is_file()]
-    if missing:
-        return FAIL, (f"『前置对象消失』：S_intx 证书锚面文件缺失 {missing}"
-                      f"——复跑能力消失不得静默回 SKIP/PASS")
-    force = os.environ.get(PROOF_FORCE_ENV, "") == "1"
-    delta = proof_delta_paths()
-    action, why = proof_trigger(force, delta)
-    if action == "skip":
-        debts = proof_deferred_open()
-        warn = f"；复检欠账 {debts} 未销（显式 WARN，欠账不静默消失）" if debts else ""
-        return SKIP, (f"{why}；{PROOF_FORCE_ENV}=1 强制复跑{warn}")
-    # ---- 全量腿：先新鲜构建桥接二进制（stale 二进制=假绿，正是腐烂面本身）
-    try:
-        build = subprocess.run(
-            ["cargo", "build", "--release", "-p", "game-oracle", "--bin", "int-x-bridge"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=PROOF_INTX_TIMEOUT_S * 4,
-        )
-    except subprocess.TimeoutExpired:
-        return _deferred_detail(f"cargo build --bin int-x-bridge 超时（>{PROOF_INTX_TIMEOUT_S * 4}s）")
-    except OSError as exc:
-        return FAIL, f"cargo 不可达（fail-loud，证书复跑能力消失不得静默放行）: {exc}"
-    if build.returncode != 0:
-        tail = ((build.stdout or "") + (build.stderr or "")).strip().splitlines()[-5:]
-        return FAIL, ("cargo build --bin int-x-bridge 失败（桥接必须由当前源码构建，禁 stale 二进制"
-                      "——可能是移植 WIP 破坏编译，按 §4 定位层）: " + " | ".join(tail))
-    status, proc, note = _run_with_timeout_retry(
-        [sys.executable, str(ROOT / "tools" / "int_x_smt_proof.py")], PROOF_INTX_TIMEOUT_S, "int_x")
-    if status == "deferred":
-        return _deferred_detail(note)
-    if status == "oserror":
-        return FAIL, note
-    if proc.returncode != 0:
-        tail = ((proc.stdout or "") + (proc.stderr or "")).strip().splitlines()[-5:]
-        return FAIL, f"int_x SMT/桥接复跑失败（{note}）: " + " | ".join(tail)
-    ok, cert = intx_cert_output_ok(proc.stdout or "")
-    if not ok:
-        return FAIL, f"int_x 证书输出校验失败（{note}）: {cert}"
-    outs = [l for l in (proc.stdout or "").strip().splitlines() if l.strip()]
-    echo = " | ".join(l[:110] for l in outs[-2:]) if outs else cert
-    detail = f"int_x SMT+桥接证书复跑通过（{cert}；输出原文: {echo}）"
-    if os.environ.get(PROOF_FULL_ENV, "") != "1":
-        settled = proof_deferred_settle_all(echo)
-        tail_ = f"；销账 {settled} 条欠账" if settled else ""
-        return PASS, (detail + tail_ + f"；int_y 2^32 穷举: SKIP（显式：~4 分钟留 CI/里程碑——"
-                      f"{PROOF_FULL_ENV}=1 python3 gates/cli.py check 启用）；触发: {why}")
-    rom = ROOT / PROOF_ROM_REL
-    if not rom.is_file():
-        return FAIL, f"{PROOF_FULL_ENV}=1 显式要求穷举但 ROM 缺失: {PROOF_ROM_REL.as_posix()}（BYO-ROM，不得静默降级）"
-    try:
-        build2 = subprocess.run(
-            ["cargo", "build", "--release", "-p", "game-oracle", "--bin", "int-y-proof"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=PROOF_INTX_TIMEOUT_S * 4,
-        )
-    except subprocess.TimeoutExpired:
-        return _deferred_detail("cargo build --bin int-y-proof 超时")
-    except OSError as exc:
-        return FAIL, f"cargo 不可达（fail-loud）: {exc}"
-    if build2.returncode != 0:
-        tail = ((build2.stdout or "") + (build2.stderr or "")).strip().splitlines()[-5:]
-        return FAIL, "cargo build --bin int-y-proof 失败: " + " | ".join(tail)
-    bin_path = _release_bin("int-y-proof")
-    if bin_path is None:
-        return FAIL, "『前置对象消失』：int-y-proof 二进制构建成功但落点不存在（target/release/）"
-    status2, proc2, note2 = _run_with_timeout_retry(
-        [str(bin_path), "--rom", str(rom)], PROOF_INTY_TIMEOUT_S, "int_y 穷举")
-    if status2 == "deferred":
-        return _deferred_detail(note2)
-    if status2 == "oserror":
-        return FAIL, note2
-    if proc2.returncode != 0:
-        tail = ((proc2.stdout or "") + (proc2.stderr or "")).strip().splitlines()[-5:]
-        return FAIL, f"int_y 2^32 穷举失败（{note2}）: " + " | ".join(tail)
-    ok2, cert2 = inty_cert_output_ok(proc2.stdout or "")
-    if not ok2:
-        return FAIL, f"int_y 穷举证书输出校验失败（{note2}）: {cert2}"
-    settled = proof_deferred_settle_all(echo + " | " + cert2)
-    tail_ = f"；销账 {settled} 条欠账" if settled else ""
-    return PASS, detail + tail_ + f"；int_y 2^32 穷举证书复跑通过（{cert2}）；触发: {why}"
 
 
 # ---------------------------------------------------------------- tree-coherence（提交树一致性）
@@ -2104,181 +1299,6 @@ def gate_arch_contract() -> tuple[str, str]:
         return ("FAIL", "；".join(problems[:6]))
     return ("PASS", "analysis/ 不入库红线在位（G11 依赖方向判据已按 m21400 移除，重构期放开）")
 
-# --- B0 架构止血（业务层不得新增 FC 内存结构直接依赖；存量 allowlist 只减不增）---------
-# 边界定义：docs/design/fc-memory-projection-architecture.md（915763b9）§2.1「业务代码只能写
-# typed 字段，不得以地址为 API」；形状先例同 data-boundary（声明 + 逐段校验 + 只减不增）。
-ARCH_COUPLING_REL = "data/status/arch_coupling_allowlist.json"
-ARCH_COUPLING_SRC = "crates/game-core/src"
-ARCH_COUPLING_DIRS = [
-    "samus", "weapon", "enemy", "world", "object", "render",
-    "title", "ui", "sound", "pickup", "input", "ending",
-]
-_AC_ACCESSORS = r"(?:read_ram|write_ram|read_wram|write_wram)"
-_AC_CALL_RE = re.compile(rf"\b{_AC_ACCESSORS}\s*\(\s*([^,)]+)")
-_AC_LIT_RE = re.compile(r"^(?:0x[0-9A-Fa-f]{1,4}|\$[0-9A-Fa-f]{2,4}|[0-9]{1,5})\b")
-_AC_SYM_RE = re.compile(r"(?:crate::)?ram_map::[A-Za-z_][A-Za-z0-9_]*")
-_AC_DIRECT_RE = re.compile(r"\.(?:ram|wram|oam|io)\s*\[")
-
-
-def arch_coupling_fingerprint(snippet: str) -> str:
-    """行内空白折叠 + 地址值归一化（插行、改地址取值不改指纹 ⇒ 判据只管依赖形状）。"""
-    s = re.sub(r"\s+", " ", snippet.strip())
-    s = re.sub(r"0x[0-9A-Fa-f]+", "HEX", s)
-    s = re.sub(r"\$[0-9A-Fa-f]{2,4}", "HEX", s)
-    return s
-
-
-def arch_coupling_scan(root: Path) -> dict[tuple[str, str, str], list[int]]:
-    """扫业务层目录，返回 {(相对文件, kind, 指纹): [行号…]}。"""
-    hits: dict[tuple[str, str, str], list[int]] = {}
-    base = Path(root) / ARCH_COUPLING_SRC
-    for d in ARCH_COUPLING_DIRS:
-        for f in sorted((base / d).rglob("*.rs")):
-            rel = str(f.relative_to(root))
-            text = strip_rust_comments(f.read_text(encoding="utf-8", errors="ignore"))
-            for lineno, line in enumerate(text.splitlines(), 1):
-                m = _AC_CALL_RE.search(line)
-                if m:
-                    arg = m.group(1).strip()
-                    if _AC_LIT_RE.match(arg):
-                        kind = "lit"
-                    elif _AC_SYM_RE.search(arg):
-                        kind = "sym"
-                    else:
-                        continue
-                    hits.setdefault((rel, kind, arch_coupling_fingerprint(line)), []).append(lineno)
-                elif _AC_DIRECT_RE.search(line):
-                    hits.setdefault((rel, "direct", arch_coupling_fingerprint(line)), []).append(lineno)
-    return hits
-
-
-def arch_coupling_git_blob(spec: str) -> bytes | None:
-    """读 git 对象（`HEAD:<rel>` / `:<rel>`=暂存区）；对象不存在或非 git 仓返回 None。
-
-    门禁的**基线取自已提交树**，不取工作树——否则「改代码 + 同 commit 往账本追加一条匹配条目」
-    即可自证清白（对影 2026-11-24 实测的绕过路径）。
-    """
-    try:
-        proc = subprocess.run(["git", "show", spec], cwd=ROOT, capture_output=True)
-    except OSError:
-        return None
-    return proc.stdout if proc.returncode == 0 else None
-
-
-def arch_coupling_parse_ledger(raw: bytes, where: str) -> tuple[dict[tuple[str, str, str], int] | None, str | None]:
-    """解析账本并做自洽校验：键唯一、count 为正整数、sum(count)==total_points。
-
-    count 语义 = **同一表达式（指纹）在本文件出现的点数**，不是行号、不是最大行号
-    （analysis/_probe 旧交接脚本曾写 `max(v)`，会把 ratchet 变成「涨到最大行号才红」）。
-    """
-    try:
-        doc = json.loads(raw.decode("utf-8"))
-        entries = doc["entries"]
-        total = int(doc["total_points"])
-    except (ValueError, KeyError, TypeError) as exc:
-        return None, f"{where} 账本解析失败（fail-loud）: {exc}"
-    out: dict[tuple[str, str, str], int] = {}
-    dup: list[str] = []
-    for e in entries:
-        try:
-            key = (e["file"], e["kind"], e["fingerprint"])
-            cnt = int(e["count"])
-        except (KeyError, TypeError, ValueError):
-            return None, f"{where} 账本条目缺字段（fail-loud）: {e!r}"
-        if key in out:
-            dup.append(f"{key[0]} {key[1]} {key[2]}")
-        out[key] = cnt
-        if cnt < 1:
-            return None, f"{where} 账本 count<1（fail-loud）: {key[0]} {key[1]} {key[2]}"
-    if dup:
-        return None, f"{where} 账本重复条目 {len(dup)} 条（fail-loud）: {dup[0]}"
-    if sum(out.values()) != total:
-        return None, (f"{where} 账本 count 语义自洽失败：sum(count)={sum(out.values())} != "
-                      f"total_points={total}（count 应为该指纹出现点数）")
-    return out, None
-
-
-def arch_coupling_ledger_deltas(work: dict[tuple[str, str, str], int],
-                               base: dict[tuple[str, str, str], int]) -> list[str]:
-    """账本相对基线的放宽清单（空 = 只减不增）。
-
-    这是堵「改代码 + 同一 commit 往账本追加匹配条目」的判据：基线取自已提交树，
-    因此新条目/上调 count 都会在这里现形，而不是被工作树账本自证清白。
-    """
-    problems: list[str] = []
-    for (f, k, fp), cnt in sorted(work.items()):
-        have = base.get((f, k, fp))
-        if have is None:
-            problems.append(f"{f} 账本新增条目（kind={k}, count={cnt}）：{fp}")
-        elif cnt > have:
-            problems.append(f"{f} 账本 count 上调（kind={k}, {have}→{cnt}）：{fp}")
-    return problems
-
-
-def gate_arch_coupling() -> tuple[str, str]:
-    """G-AC：业务层新增 FC 内存结构直接依赖 ⇒ 红；存量以**已提交账本**放行、只减不增。
-
-    三类命中：lit（字面量地址进访问器）/ sym（ram_map 符号进访问器）/ direct（绕过访问器
-    直接索引 .ram/.wram/.oam/.io）。改地址**取值**不触发（0xNN 归一化为 HEX）——本门禁管
-    依赖形状，取值正确性由 L4 与单测覆盖（口径页 gates/README.md）。
-
-    四条机械判据（全部互斥、可代入复算）：
-      1. 工作树账本自洽：键唯一、count≥1、`sum(count)==total_points`；
-      2. 基线取 `git show HEAD:<账本>`：工作树账本条目集合必须 ⊆ 基线集合（新增条目 ⇒ 红），
-         同键 count 必须 ≤ 基线（上调 ⇒ 红）——堵「改代码+追加账本条目」自证清白；
-      3. 扫描结果必须被工作树账本覆盖：扫出的指纹不在账本 ⇒ 红（删账本不等于修代码），
-         count 大于账本 ⇒ 红（同一语句多了一处）；
-      4. 账本条目多于扫描结果 ⇒ **绿**（修掉一处后允许留多余条目，由人 `--write` 下调）。
-    """
-    wt_raw = None
-    try:
-        wt_raw = (ROOT / ARCH_COUPLING_REL).read_bytes()
-    except OSError as exc:
-        return FAIL, f"账本不可读（fail-loud）: {ARCH_COUPLING_REL}: {exc}"
-    work, err = arch_coupling_parse_ledger(wt_raw, "工作树")
-    if err:
-        return FAIL, err
-
-    base_raw = arch_coupling_git_blob(f"HEAD:{ARCH_COUPLING_REL}")
-    base_where = "HEAD"
-    if base_raw is None:
-        base_raw = arch_coupling_git_blob(f":{ARCH_COUPLING_REL}")
-        base_where = "暂存区（HEAD 无账本：首次落地例外，后续必须已提交）"
-    if base_raw is None:
-        return FAIL, (f"基准不可读（fail-loud）：HEAD 与暂存区都没有 {ARCH_COUPLING_REL}。"
-                      "B0 门禁要求基线账本先入库（`git add` 该文件后随门禁一起提交），"
-                      "不接受以工作树自适应为基线")
-    base, err = arch_coupling_parse_ledger(base_raw, f"基线[{base_where}]")
-    if err:
-        return FAIL, err
-
-    hits = arch_coupling_scan(ROOT)
-    problems: list[str] = []
-
-    # 判据 2：账本相对已提交基线只减不增。
-    problems.extend(arch_coupling_ledger_deltas(work, base))
-
-    # 判据 3：当前代码必须被工作树账本覆盖（删账本 ≠ 修代码）。
-    for (f, k, fp), lines in sorted(hits.items()):
-        have = work.get((f, k, fp))
-        if have is None:
-            problems.append(f"{f}:{lines[0]} 新增直接依赖（kind={k}, count={len(lines)}）：{fp}")
-        elif len(lines) > have:
-            problems.append(f"{f}:{lines[0]} 依赖点数上调（kind={k}, {have}→{len(lines)}）：{fp}")
-
-    if problems:
-        tail = "" if len(problems) <= 20 else f"\n  … 其余 {len(problems) - 20} 处省略"
-        return FAIL, (f"B0 架构耦合判据失败 {len(problems)} 处"
-                      "（typed 字段/域句柄是允许面，见 docs/design/fc-memory-projection-architecture.md §2.1）：\n  - "
-                      + "\n  - ".join(problems[:20]) + tail)
-
-    scanned = sum(len(v) for v in hits.values())
-    stale = len(set(work) - set(hits))
-    note = f"；账本比当前树多 {stale} 条（可 --write 下调，不阻塞）" if stale else ""
-    return PASS, (f"基线 {len(base)} 指纹 / {sum(base.values())} 点（{base_where}），"
-                  f"账本 {len(work)} 指纹 / {sum(work.values())} 点，当前扫描 {len(hits)} 指纹 / {scanned} 点，无新增{note}")
-
-
 # ---------------------------------------------------------------- 门禁注册表
 # readme_state 必须与 gates/README.md「门禁清单」表的"状态"列逐字一致（selftest 自动比对）。
 
@@ -2417,8 +1437,6 @@ def data_boundary_warnings(root: Path, entries: list[dict]) -> list[str]:
     warns: list[str] = []
     for e in entries:
         f, kind = e["file"], e["kind"]
-        if kind == "data" and f.startswith("crates/game-core/"):
-            warns.append(f"{f}: data 类位于 game-core（运行时 ROM 字节应在 game-data/资产包）——待迁")
         if kind == "fixture" and "/tests/" not in f and not f.split("/")[-1].startswith("test"):
             warns.append(f"{f}: fixture 类不在测试面（应移入 tests/ 或 #[cfg(test)]）——待挪")
         # 只降不留白：数据迁走后 max 必须随之下调/删条目，否则留出的余量就是将来的软化窗口
@@ -2603,37 +1621,6 @@ def gate_no_env_hooks() -> tuple[str, str]:
     return PASS, f"逻辑层无 std::env 钩子（白名单 {len(ENV_HOOK_WHITELIST)} 处=资产包定位）；诊断走 --trace 启动参数/独立测试"
 
 
-ROUTINE_INV_REL = Path("data/status/routine_inventory.json")
-ROUTINE_INV_TIMEOUT_S = 180
-
-
-def gate_routine_inventory() -> tuple[str, str]:
-    """G-RI 例程清单：`unported` 只减不增 + 分母（refs/m1disasm/SRC 指纹）不漂移。
-
-    结构驱动迁移的**分母门**：把「还缺什么」从「L4 哪格不对挖哪格」变成机械清单。
-    清单由 tools/routine_inventory.py 从 refs/m1disasm/SRC 的源码级 label 生成
-    （code/data 按下一条指示区分；同一例程被多 bank include 只算一次）。
-    判据三条：①unported 数不得增长（缺口只减不增）②源码指纹与清单锚一致
-    （改了 asm 证据必须显式重生成并解释）③无清单外新例程。
-    """
-    if not (ROOT / ROUTINE_INV_REL).is_file():
-        return FAIL, f"缺 {ROUTINE_INV_REL.as_posix()}（先跑 python3 tools/routine_inventory.py --write）"
-    try:
-        proc = subprocess.run(
-            [sys.executable, "tools/routine_inventory.py", "--check"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=ROUTINE_INV_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        return FAIL, f"routine_inventory --check 超时（>{ROUTINE_INV_TIMEOUT_S}s）"
-    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-    if proc.returncode != 0:
-        bad = [ln for ln in out.splitlines() if ln.startswith("[FAIL]")] or out.splitlines()[-6:]
-        return FAIL, "例程清单回退/漂移：\n  - " + "\n  - ".join(bad)
-    last = out.splitlines()[-1] if out else ""
-    return PASS, last
-
-
 BANKVARS_LEDGER_REL = Path("data/status/bankvars.json")
 BANKVARS_TIMEOUT_S = 120
 
@@ -2662,112 +1649,6 @@ def gate_bankvars() -> tuple[str, str]:
     if proc.returncode != 0:
         bad = [ln for ln in out.splitlines() if ln.strip()][-8:]
         return FAIL, "按区变量账本不齐：\n  - " + "\n  - ".join(bad)
-    last = out.splitlines()[-1] if out else ""
-    return PASS, last
-
-
-NO_RAW_ADDR_LEDGER_REL = Path("data/status/no_raw_addr.json")
-RAW_SURFACE_LEDGER_REL = Path("data/status/raw_surface.json")
-RAW_SURFACE_TIMEOUT_S = 120
-
-NO_RAW_ADDR_TIMEOUT_S = 120
-
-
-def gate_no_raw_addr() -> tuple[str, str]:
-    """G-NA 域代码裸地址字面量棘轮：只减不增（typed 视图已存在，新代码必须用它）。
-
-    背景：`memmap/views/` 已把 Samus 全 22 字节（`$0300-$0315`）与敌槽两基址
-    （`$0400`/`$6AF4`）、爆炸池（`$04C0`/`$6BB4`）包成语义对象，但调用点仍大量直接写
-    `mem.write_ram(0x0300, …)`。这类代码不报错、只是**绕开类型系统**；一旦某字段成了
-    「双表示」，裸写那侧会被静默丢弃（`c875f3b9` 的 dump 漏字段就是同族故障）。
-
-    门的定位是**止住增量**：现状入账封顶，之后每文件不得上调、总量不得上调；
-    迁移掉一批就 `tools/no_raw_addr.py --write` 把账本往下压。
-    adapter/boundary 面（typed 层自身、`ram_map.rs` 符号定义、`read_ram` 兼容辖、`bin/`）
-    按职责豁免，豁免理由写在账本的 `exempt` 字段里，不藏在代码里。
-    """
-    if not (ROOT / NO_RAW_ADDR_LEDGER_REL).is_file():
-        return FAIL, f"缺 {NO_RAW_ADDR_LEDGER_REL.as_posix()}（先跑 python3 tools/no_raw_addr.py --write）"
-    try:
-        proc = subprocess.run(
-            [sys.executable, "tools/no_raw_addr.py"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=NO_RAW_ADDR_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        return FAIL, f"no-raw-addr 校验超时（>{NO_RAW_ADDR_TIMEOUT_S}s）"
-    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-    if proc.returncode != 0:
-        bad = [ln for ln in out.splitlines() if ln.strip()][-8:]
-        return FAIL, "裸地址字面量超出账本：\n  - " + "\n  - ".join(bad)
-    last = out.splitlines()[-1] if out else ""
-    return PASS, last
-
-
-def gate_raw_surface() -> tuple[str, str]:
-    """裸字节读写面的**文件级**棘轮（`raw-surface`）：不硬推，只止增量。
-
-    `crates/game-core/src/memmap/raw.rs` 是 `read_ram/write_ram/read_wram/write_wram`
-    的唯一实现，也是 typed 域迁完那天要删的入口点。但仍有约 630 处落在**未 typed 化**的
-    地址族（asm 临时量 `$00-$0F`、OAM 影子 `$0200-$02FF`、声音旗标、`PageIndex` 等伪寄存器），
-    一次性改写=盲改，所以本门禁只做两件事：
-
-    1. **不许长新面**：账本里没有的文件调用裸面 ⇒ FAIL（新代码应直接用
-       `mem.samus()/enemy(slot)/camera()/room()/ens_face(x)`）。
-    2. **总量不许涨**：全仓计数上涨 ⇒ FAIL。
-
-    调用点变少不 FAIL——迁完一批跑 `tools/raw_surface.py --write` 往下压，即「只减不增」。
-    这条门与 `no-raw-addr` 互补：后者管**受监控地址族的字面量**，本门管**整片裸面**。
-    """
-    if not (ROOT / RAW_SURFACE_LEDGER_REL).is_file():
-        return FAIL, f"缺 {RAW_SURFACE_LEDGER_REL.as_posix()}（先跑 python3 tools/raw_surface.py --write）"
-    try:
-        proc = subprocess.run(
-            [sys.executable, "tools/raw_surface.py"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=RAW_SURFACE_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        return FAIL, f"raw-surface 校验超时（>{RAW_SURFACE_TIMEOUT_S}s）"
-    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-    if proc.returncode != 0:
-        bad = [ln for ln in out.splitlines() if ln.strip()][-8:]
-        return FAIL, "裸字节面超出账本：\n  - " + "\n  - ".join(bad)
-    last = out.splitlines()[-1] if out else ""
-    return PASS, last
-
-
-NES_MAP_LEDGER_REL = Path("data/status/nes_map.json")
-NES_MAP_TIMEOUT_S = 240
-
-
-def gate_nes_map() -> tuple[str, str]:
-    """`nes-map` 静态腿（P2 收尾）：Owner/View/Unmodeled/Undeclared 三态。
-
-    比对面 = `$0000-$07FF ∪ $6AF4-$6BD3`（2272 B，与 `memmap/observe/dump.rs` 的
-    `DUMP_LEN` 同源）。**空洞的真相不来自账本**：每次跑
-    `cargo run -q -p game-core --bin nesmap-dump`，由 Rust 侧 `NesMapped::SPANS` 与
-    `EXTRA_RANGE` 机械重算；`data/status/nes_map.json` 只是「已批准的空洞清单」，被逐段
-    与重算结果**精确比对**（账本外新空洞 / 已声明却仍记账 ⇒ 双向 FAIL）。
-
-    判据：Owner 每字节恰一个（D-03）、View 必须叠在 Owner 上、Unmodeled 不得抢
-    Owner/View/其他 Unmodeled 的位；比对面内无任何声明 = Undeclared，必须登记、
-    每段带真实代码指针的 reason、总长只减不增（`tools/nes_map_check.py --write` 才可下调）。
-    """
-    if not (ROOT / NES_MAP_LEDGER_REL).is_file():
-        return FAIL, f"缺 {NES_MAP_LEDGER_REL.as_posix()}（先跑 python3 tools/nes_map_check.py --write）"
-    try:
-        proc = subprocess.run(
-            [sys.executable, "tools/nes_map_check.py"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=_child_env(), timeout=NES_MAP_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        return FAIL, f"nes-map 校验超时（>{NES_MAP_TIMEOUT_S}s）"
-    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-    if proc.returncode != 0:
-        bad = [ln for ln in out.splitlines() if ln.strip()][-8:]
-        return FAIL, "nes-map 三态违规：\n  - " + "\n  - ".join(bad)
     last = out.splitlines()[-1] if out else ""
     return PASS, last
 
@@ -2981,7 +1862,7 @@ def evaluate_l4_reference_provenance(ref_dir: Path) -> dict:
 
 
 CORE_SHAPE_GATE_NAME = "core-shape"
-CORE_SRC_REL = Path("crates") / "game-core" / "src"
+CORE_SRC_REL = Path("crates") / "game-sim" / "src"
 CORE_MAX_FILE_LINES = 3000
 CORE_MAX_MODULE_LINES = 16000
 _CORE_MOD_PAT = re.compile(r"crate::(\w+)(?:::([A-Za-z_]\w*))?")
@@ -3038,7 +1919,7 @@ def evaluate_core_shape(root: Path | None = None) -> dict:
     }
     if not src.is_dir():
         report["state"] = "WARN"
-        report["warnings"].append(f"game-core 源目录不存在：{src}")
+        report["warnings"].append(f"{CORE_SRC_REL.as_posix()} 源目录不存在：{src}")
         return report
     mods: dict[str, dict] = {}
     edges: set[tuple[str, str]] = set()
@@ -3355,7 +2236,6 @@ def run_report_only() -> dict:
     report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
     report["seconds"] = time.monotonic() - t0
     report["layer"] = evaluate_layer_ledger(ROOT)
-    report["semantic"] = evaluate_semantic_purity(ROOT)
     return report
 
 
@@ -3369,7 +2249,7 @@ def format_report_only(report: dict) -> str:
             f"missing_fields={c.get('missing_fields', 0)} sha_mismatch={c.get('sha_mismatch', 0)} "
             f"orphan={c.get('orphan_artifacts', 0)} matrix_prov_mismatch={c.get('matrix_prov_mismatch', 0)}"
             f" —— report-only：不参与 PASS24/FAIL0 计数，FAIL/RED 也不阻断 CHECK；"
-            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report) + _format_semantic_purity(report)
+            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report)
 
 def _format_layer_ledger(report: dict) -> str:
     layer = report.get("layer")
@@ -3388,120 +2268,6 @@ def _format_layer_ledger(report: dict) -> str:
     return body
 
 
-# ---------------------------------------------------------------- report-only 门：semantic-purity（#380）
-SEMANTIC_PURITY_REL = Path("data/status/semantic_purity_baseline.json")
-
-
-def _load_lib_semantic():
-    """脚本方式运行时 gates/ 不在 sys.path 上，按同目录导入。"""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "lib_semantic", Path(__file__).with_name("lib_semantic.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-FIVE_TERMS = ("oam", "ppu", "nmi", "vram", "ppu_reg")
-
-
-def evaluate_semantic_purity(root: Path = ROOT,
-                             baseline_path: Path | None = None) -> dict:
-    """语义纯度词表门（#380）：`crates/game-core/src` 内 NES 词泄漏 only-shrink。
-
-    口径复用 `gates/lib_semantic.py`（与 #379 census.py 同一 strip/term）：
-    新文件命中、同文件新词、同 (file,term) 超量都 RED；`present-nes` 豁免。
-    """
-    _sem = _load_lib_semantic()
-    path = Path(baseline_path) if baseline_path else root / SEMANTIC_PURITY_REL
-    if not path.is_file():
-        return {"gate": "semantic-purity", "state": "RED",
-                "problems": [f"缺 {SEMANTIC_PURITY_REL.as_posix()}（先跑 --write 生成基线）"],
-                "counts": {}}
-    baseline = _sem.load_baseline(path)
-    res = _sem.check(root, baseline)
-    five = {t: res["totals"].get(t, 0) for t in FIVE_TERMS}
-    five_files = sum(1 for per in res["files"].values() if any(t in FIVE_TERMS for t in per))
-    return {"gate": "semantic-purity",
-            "state": res["state"],
-            "problems": res["problems"],
-            "counts": {
-                "files": len(res["files"]), "hits": res["cur_total"],
-                "base_files": baseline.get("total_files"),
-                "base_hits": baseline.get("total_hits"),
-                "five_term_files": five_files, "five_term_hits": sum(five.values()),
-            }}
-
-
-def format_semantic_purity(report: dict) -> str:
-    c = report.get("counts", {})
-    probs = report.get("problems", [])
-    body = (f"[REPORT-ONLY {report.get('state', 'WARN'):<9}] semantic-purity           "
-            f"(ENABLED, README: report-only) files={c.get('files', 0)} hits={c.get('hits', 0)} "
-            f"base={c.get('base_files')}/{c.get('base_hits')}(9术语) "
-            f"five_term={c.get('five_term_files', 0)}文件/{c.get('five_term_hits', 0)}次(5术语子集)"
-            f" —— only-shrink：新文件/新词/超量即 RED；present-nes 豁免；"
-            f"report-only 不计 PASS，问题={len(probs)}")
-    if probs:
-        body += "\n" + "\n".join(f"  - {x}" for x in probs[:8])
-    return body
-
-
-def selftest_semantic_purity() -> int:
-    """自检：基线冻结 PASS；同文件新词 RED；新文件命中 RED；present-nes 豁免。"""
-    import tempfile
-    _sem = _load_lib_semantic()
-    ok = True
-    with tempfile.TemporaryDirectory(prefix="sem-purity-selftest-") as td:
-        root = Path(td)
-        src = root / "crates/game-core/src"
-        src.mkdir(parents=True)
-        (src / "ok.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
-        (src / "frame_nmi.rs").write_text("pub fn t() -> u8 { 1 }\n", encoding="utf-8")
-        base_path = root / SEMANTIC_PURITY_REL
-        _sem.write_baseline(root, base_path, "selftest")
-        good = evaluate_semantic_purity(root, base_path)
-        ok = ok and good["state"] == "PASS"
-        print(f"[{'PASS' if good['state'] == 'PASS' else 'FAIL'}] semantic-purity 正向：state={good['state']}")
-
-        (src / "ok.rs").write_text("pub struct X; pub fn f() -> u8 { let _ = X; 1 }\n"
-                                   "pub fn bad() -> u8 { let _ = OamShadow; 1 }\n",
-                                   encoding="utf-8")
-        red_same = evaluate_semantic_purity(root, base_path)
-        ok = ok and red_same["state"] == "RED"
-        print(f"[{'PASS' if red_same['state'] == 'RED' else 'FAIL'}] semantic-purity 负向（同文件新词）：state={red_same['state']}")
-
-        (src / "ok.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
-        (src / "newbad.rs").write_text("pub const R: u16 = 0x2002;\n", encoding="utf-8")
-        red_new = evaluate_semantic_purity(root, base_path)
-        ok = ok and red_new["state"] == "RED"
-        print(f"[{'PASS' if red_new['state'] == 'RED' else 'FAIL'}] semantic-purity 负向（新文件命中）：state={red_new['state']}")
-
-        (src / "newbad.rs").write_text("pub fn ok() -> u8 { 1 }\n", encoding="utf-8")
-        pn = root / "crates/present-nes/src"
-        pn.mkdir(parents=True)
-        (pn / "ppu.rs").write_text("pub const PPUCTRL: u8 = 0x80; // OAM/NMI/VRAM\n", encoding="utf-8")
-        exempt = evaluate_semantic_purity(root, base_path)
-        ok = ok and exempt["state"] == "PASS"
-        print(f"[{'PASS' if exempt['state'] == 'PASS' else 'FAIL'}] semantic-purity present-nes 豁免：state={exempt['state']}")
-
-        (src / "ok.rs").write_text("pub fn bad() -> u8 { let _ = OamShadow; 1 }\n", encoding="utf-8")
-        refused = False
-        try:
-            _sem.write_baseline(root, base_path, "selftest-grow")
-        except _sem.BaselineGrowthError:
-            refused = True
-        ok = ok and refused
-        print(f"[{'PASS' if refused else 'FAIL'}] semantic-purity --write 拒绝增长：refused={refused}")
-    print(f"semantic-purity selftest: {'PASS' if ok else 'FAIL'}")
-    return 0 if ok else 1
-
-
-def _format_semantic_purity(report: dict) -> str:
-    sem = report.get("semantic")
-    if not isinstance(sem, dict):
-        return ""
-    return "\n" + format_semantic_purity(sem)
-
-
 def cmd_report_only(args) -> int:
     gate = getattr(args, "gate", "all")
     if args.selftest:
@@ -3514,8 +2280,6 @@ def cmd_report_only(args) -> int:
             rc = max(rc, selftest_layer_ledger())
         if gate in ("all", "core-shape"):
             rc = max(rc, selftest_core_shape())
-        if gate in ("all", "semantic-purity"):
-            rc = max(rc, selftest_semantic_purity())
         return rc
     reports: list[dict] = []
     if gate in ("all", "dependency-direction"):
@@ -3540,32 +2304,7 @@ def cmd_report_only(args) -> int:
         report = evaluate_layer_ledger(Path(args.root) if args.root else ROOT)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
-    if gate in ("all", "semantic-purity"):
-        root = Path(args.root) if args.root else ROOT
-        if getattr(args, "write", False):
-            _sem = _load_lib_semantic()
-            try:
-                _bp = root / SEMANTIC_PURITY_REL
-                _note = (_sem.load_baseline(_bp).get("note") if _bp.exists()
-                         else "语义纯度基线（--write 生成）")
-                data = _sem.write_baseline(root, _bp, _note)
-            except _sem.BaselineGrowthError as exc:
-                print(f"[REFUSE] --write 只允许缩小基线（only-shrink）；{len(exc.growth)} 处增长：")
-                for line in exc.growth[:20]:
-                    print(f"  {line}")
-                print("改大基线必须手工编辑该 JSON 并单独 commit 说明。")
-                return 1
-            print(f"已写 {SEMANTIC_PURITY_REL.as_posix()}：files={data['total_files']} hits={data['total_hits']}")
-        t0 = time.monotonic()
-        report = evaluate_semantic_purity(root)
-        report["seconds"] = time.monotonic() - t0
-        reports.append(report)
     for report in reports:
-        if report.get("gate") == "semantic-purity":
-            print(format_semantic_purity(report).strip())
-            for line in report.get("problems", [])[:20]:
-                print(f"  RED: {line}")
-            continue
         if report.get("gate") == "layer-ledger":
             print(_format_layer_ledger({"layer": report}).strip())
             for line in report.get("problems", [])[:20]:
@@ -4034,16 +2773,12 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("docs-links", "启用", "check", "文档相对链接有效性", gate_docs_links),
     ("rust-tests", "crates/ 创建后自动启用", "check", "cargo test --workspace + 测试数 ratchet", gate_rust_tests),
     ("rust-fmt", "启用（2026-12-27）", "check", "全库 rustfmt 一致性（cargo fmt --all -- --check）", gate_rust_fmt),
-    ("trace-diff", "启用（oracle 腿；game-core 腿 S5 自动启用）", "trace", "L3：帧级状态向量逐 tick 比对（oracle vs Rust）", gate_trace_diff),
-    ("visual-diff", "S6 启用", "visual", "L4：截图逐像素（白名单外）", gate_visual_diff),
     ("l4", "启用（Task 6）", "l4",
-     "L4 自动对拍：run-all 矩阵（用例×采集点三态）+ 逐采集点 ratchet（match 集合只增/blocked 只减）", gate_l4),
+     "L4 自动对拍：FCEUX-wine/gen4 参考逐采集点判定（旧 Mesen 矩阵腿已随 Task 8 退役）", gate_l4),
     ("completeness-ratchet", "矩阵建立后启用", "all", "完备性矩阵覆盖只增不降", gate_completeness_ratchet),
     ("coverage-ratchet", "台账建立后启用", "check",
      "覆盖台账累计计数（rank≥state）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在",
      gate_coverage_ratchet),
-    ("proof-checks", "启用（按变更面触发；SMT+桥接内联；int_y 穷举留 CI/里程碑）", "check",
-     "int_x SMT 证明+公式↔Rust 桥接复跑（证书防腐，int-y 穷举 GATES_PROOF_FULL=1）", gate_proof_checks),
     ("staged-surface", "启用（W5）", "check",
      "暂存面≡工作树（提交面一致性：门禁结论必须描述被提交的树）", gate_staged_surface),
     ("tree-coherence", "启用", "check",
@@ -4054,9 +2789,6 @@ GATES: list[tuple[str, str, str, str, object]] = [
      "CARGO_HOME 锁文件跨家共享 inode 机检（硬链快照忘删锁=挂死复发面拦截）", gate_shared_inode_locks),
     ("arch-contract", "启用（r19→m21400 裁剪）", "check",
      "analysis/ 不入库红线（G11 依赖方向判据已按用户裁定移除，重构期放开）", gate_arch_contract),
-    ("arch-coupling", "启用（B0）", "check",
-     "业务层禁止新增 FC 内存结构直接依赖（file+kind+指纹+count 账本，只减不增）",
-     gate_arch_coupling),
     ("data-boundary", "启用（W1/v2）", "check",
      "数据边界 v2：三分母（data 只减不增/fixture 禁进包/symbol 免检）+ 全字面量形识别 + assets/*.pack 不入库",
      gate_data_boundary),
@@ -4067,23 +2799,11 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("no-env-hooks", "启用（2026-11-15）", "check",
      "禁逻辑层环境变量测试钩子：诊断只能走独立测试用例或 --trace 启动参数（用户裁定）",
      gate_no_env_hooks),
-    ("routine-inventory", "启用（结构驱动）", "check",
-     "例程清单：unported 只减不增 + 分母指纹不漂移（tools/routine_inventory.py --check）",
-     gate_routine_inventory),
     ("bankvars", "启用（结构驱动）", "check",
      "按区变量账本：pending 只减不增 + covered 必须带按区访问器（tools/bankvars.py）",
      gate_bankvars),
-    ("no-raw-addr", "启用（typed 域）", "check",
-     "typed 绕过面只减不增：裸地址字面量 + ram_map 具名常量（tools/no_raw_addr.py）",
-     gate_no_raw_addr),
-    ("nes-map", "启用（P2 收尾）", "check",
-     "静态腿三态：Owner 无重叠/View 有主/Unmodeled 不抢位 + Undeclared 账本只减不增（tools/nes_map_check.py）",
-     gate_nes_map),
-    ("raw-surface", "启用（typed 域）", "check",
-     "裸字节读写面文件级棘轮：新文件不许接入 + 总量只减不增（tools/raw_surface.py）",
-     gate_raw_surface),
     ("dependency-direction", "启用（#372 阻断）", "check",
-     "crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL",
+     "crate 依赖方向：禁止方向/非组合根后端依赖/未登记 crate/清单不可解析 ⇒ FAIL",
      gate_dependency_direction),
     ("architecture-boundary", "启用（阶段 1）", "check",
      "新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（gates/architecture_boundary.py）",
@@ -4206,11 +2926,10 @@ def touched_sensitive(paths: list[str]) -> list[str]:
     return hits
 
 
-def commit_msg_check(message: str, touched: list[str], proof_deferred_open: int = 0) -> tuple[bool, str]:
+def commit_msg_check(message: str, touched: list[str]) -> tuple[bool, str]:
     """触及 data/naming/、reference/、rom/ 的提交必须含 Evidence/Confidence 字段（AGENTS.md §9）。
 
     删除（D）与改名（R）的路径同样计为"触及"（t10 R4②）。
-    proof-checks v2：复检欠账未销且触及 S_intx ⇒ 必须带 ProofDeferred: <欠账 id>（r7 v2 解锁判据）。
     """
     hits = touched_sensitive(touched)
     body = "\n".join(ln for ln in message.splitlines() if not ln.lstrip().startswith("#"))
@@ -4228,15 +2947,6 @@ def commit_msg_check(message: str, touched: list[str], proof_deferred_open: int 
                 f"（AGENTS.md §9），缺 {', '.join(missing)}"
             )
         base = f"证据门禁通过：触及 {', '.join(sorted(set(hits)))}，Evidence/Confidence 字段齐备"
-    if proof_deferred_open:
-        surface_hit = sorted({p.replace('\\', '/').lstrip('./') for p in touched} & set(PROOF_SURFACE))
-        if surface_hit and not PROOF_DEFERRED_RE.search(body):
-            return False, (
-                f"拒绝 commit：复检欠账 {proof_deferred_open} 未销且触及 S_intx"
-                f"（{', '.join(surface_hit[:5])}）——必须含 ProofDeferred: <欠账 id>"
-                f"（r7 v2 解锁判据；先复跑 proof-checks 销账可免）"
-            )
-        base += f"；ProofDeferred 校验：欠账 {proof_deferred_open} 未销"
     return True, base
 
 
@@ -4283,11 +2993,8 @@ def cmd_status(_args) -> int:
     print(summarize(results, baseline or {"tolerated": []}))
     any_fail = (any(r["verdict"] == FAIL for r in results) or not ratchet_ok or bool(integrity)
                 or baseline is None)
-    open_debts = proof_deferred_open()
     if any_fail:
         print("STATUS: FAIL（见上方 FAIL 行）")
-    elif open_debts:
-        print(f"STATUS: OK-WITH-DEFERRED（复检欠账 {open_debts} 未销，显式：先看清 SKIP/欠账项）")
     else:
         print("STATUS: OK（可动手；先看清 SKIP 项）")
     return 1 if any_fail else 0
@@ -4331,11 +3038,6 @@ def cmd_check(args) -> int:
               f"{'' if not integrity else ' [baseline-integrity: 历史缺失/基线被手工改动/调低，非自洽/单侧改写绕过已被检出]'}。"
               f"按 AGENTS.md §4 定位层后修复根因，禁止调阈值/加白名单掩盖。")
         return 1
-    open_debts = proof_deferred_open()
-    if open_debts:
-        print(f"CHECK: PASS-WITH-DEFERRED（复检欠账 {open_debts}，显式：DEFERRED 绝不计 PASS、"
-              f"欠账不静默消失；解锁判据=任一次全量 proof-checks PASS 自动销账）")
-        return 0
     total_s = time.monotonic() - wall_started
     note = ""
     if not full and total_s > FAST_TIER_BUDGET_S:
@@ -4551,7 +3253,7 @@ def cmd_commit_msg(args) -> int:
     except RuntimeError as exc:
         print(f"commit-msg 拒绝（fail-closed）: {exc}")
         return 1
-    ok, detail = commit_msg_check(message, touched, proof_deferred_open=proof_deferred_open())
+    ok, detail = commit_msg_check(message, touched)
     if ok:
         g_ok, g_detail = goal_loop_gate(message, git_staged_diff())
         if not g_ok:
@@ -4791,81 +3493,6 @@ def cmd_selftest(_args) -> int:
         detected = entries.get("x.bin") != sha256_file(f)
         check("SHA256SUMS 篡改可检出", ok and detected, "一致→通过，改 1 字节→检出不符")
 
-    # 7b) arch-coupling：count 语义自洽 + 账本对基线只减不增（#28 加固，堵「改代码+加账本条目」）
-    good = {"entries": [{"file": "f.rs", "kind": "lit", "fingerprint": "m.read_ram(HEX)",
-                         "count": 2}], "total_points": 2}
-    ok, _err = arch_coupling_parse_ledger(json.dumps(good).encode(), "自测")
-    check("arch-coupling 账本自洽（sum(count)==total_points）", ok is not None)
-    bad_sum = {"entries": good["entries"], "total_points": 3}
-    bad, err = arch_coupling_parse_ledger(json.dumps(bad_sum).encode(), "自测")
-    check("arch-coupling 拒绝 sum(count)!=total_points", bad is None and "自洽失败" in (err or ""), err or "")
-    dup = {"entries": good["entries"] + good["entries"], "total_points": 4}
-    bad, err = arch_coupling_parse_ledger(json.dumps(dup).encode(), "自测")
-    check("arch-coupling 拒绝重复条目", bad is None and "重复条目" in (err or ""), err or "")
-    #    账本相对基线只减不增（#28 加固核心，纯函数可测）
-    base4 = {("f.rs", "lit", "m.read_ram(HEX)"): 2, ("g.rs", "sym", "m.read_ram(X)"): 1}
-    widened = {("f.rs", "lit", "m.read_ram(HEX)"): 2, ("g.rs", "sym", "m.read_ram(X)"): 1,
-               ("ui/hud.rs", "sym", "m.write_wram(HEX, 7);"): 1}
-    probs = arch_coupling_ledger_deltas(widened, base4)
-    check("arch-coupling 拒绝账本新增条目（对影绕过路径）",
-          len(probs) == 1 and "账本新增条目" in probs[0], "；".join(probs) or "未查出新增条目")
-    probs = arch_coupling_ledger_deltas({("f.rs", "lit", "m.read_ram(HEX)"): 3}, base4)
-    check("arch-coupling 拒绝账本 count 上调（同时删条目=收缩，合法）",
-          len(probs) == 1 and "count 上调" in probs[0], "；".join(probs))
-    probs = arch_coupling_ledger_deltas({}, base4)
-    check("arch-coupling 允许账本收缩/删除", not probs, "；".join(probs) or "收缩合法")
-
-    # 8) proof-checks 证书输出标记校验（防静默退化 + 突变敏感性：假想缺陷必须被打回）
-    good_x = ("SMT PROOF: int_x ≡ bank07:E3E5-E448 指令语义（BV8 miter）——反例不存在（unsat）\n"
-              "BRIDGE: 公式↔Rust 66976 采样点（含钳位阈值边界族），分歧 0\n")
-    ok, d = intx_cert_output_ok(good_x)
-    check("int_x 证书标记校验通过（SMT unsat + 桥接分歧 0）", ok, d)
-    ok, d = intx_cert_output_ok("SMT PROOF: …（unsat）\nBRIDGE: 公式↔Rust 66976 采样点，分歧 3\n")
-    check("突变打回：桥接分歧非零", not ok, d)
-    ok, d = intx_cert_output_ok("BRIDGE: 公式↔Rust 66976 采样点，分歧 0\n")
-    check("突变打回：SMT 标记消失（exit 0 假绿面）", not ok, d)
-    ok, d = intx_cert_output_ok("SMT PROOF: …（unsat）\n")
-    check("突变打回：BRIDGE 标记消失（exit 0 假绿面）", not ok, d)
-    good_y = ("EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4（字节驱动语义）——4294967296 输入点"
-              "全枚举（RAM 4B 全域），0 分歧\n")
-    ok, d = inty_cert_output_ok(good_y)
-    check("int_y 穷举证书标记校验通过（2^32 全枚举 0 分歧）", ok, d)
-    ok, d = inty_cert_output_ok("EXHAUSTIVE PROOF: …——2048 输入点全枚举（RAM 4B 全域），0 分歧\n")
-    check("突变打回：穷举面缩水（计数非 2^32）", not ok, d)
-    ok, d = inty_cert_output_ok("EXHAUSTIVE PROOF: …——4294967296 输入点全枚举（RAM 4B 全域），5 分歧\n")
-    check("突变打回：穷举分歧非零", not ok, d)
-
-    # 9) proof-checks v2：触发判定（不确定绝不导向跳过）+ DEFERRED 欠账 + ProofDeferred 字段
-    act, why = proof_trigger(False, ["docs/rounds/x.md"])
-    check("v2 触发：docs-only ⇒ skip（显式带 delta 摘要）", act == "skip" and "delta=" in why, why)
-    act, why = proof_trigger(False, ["crates/game-core/src/samus/integrators.rs", "docs/a.md"])
-    check("v2 触发：S_intx 命中 ⇒ run", act == "run", why)
-    act, why = proof_trigger(False, None)
-    check("v2 触发：git 不可判 ⇒ run（不确定绝不导向跳过）", act == "run", why)
-    act, why = proof_trigger(True, ["docs/rounds/x.md"])
-    check("v2 触发：FORCE ⇒ run", act == "run", why)
-    with tempfile.TemporaryDirectory() as td:
-        dp = Path(td) / "proof_deferred.jsonl"
-        proof_deferred_append(
-            {"ts": "t", "kind": "proof-checks-deferred", "detail": "d", "unlock": "u",
-             "id": "abc123", "settled": None}, dp)
-        check("v2 欠账登记/未销计数", proof_deferred_open(dp) == 1,
-              f"open={proof_deferred_open(dp)}")
-        n = proof_deferred_settle_all("PASS 输出原文", dp)
-        check("v2 全量 PASS 销账（settled 落 PASS 原文）",
-              n == 1 and proof_deferred_open(dp) == 0
-              and "PASS 输出原文" in json.dumps(proof_deferred_records(dp), ensure_ascii=False),
-              f"settled={n}")
-    ok, _ = commit_msg_check("feat(core): x", ["crates/game-core/src/samus/integrators.rs"],
-                             proof_deferred_open=1)
-    check("v2 commit-msg：欠账期触 S_intx 缺 ProofDeferred ⇒ 拒", not ok,
-          "欠账未销 + 触 S_intx ⇒ 必须带 ProofDeferred 字段")
-    ok, _ = commit_msg_check("feat(core): x\n\nProofDeferred: abc123",
-                             ["crates/game-core/src/samus/integrators.rs"], proof_deferred_open=1)
-    check("v2 commit-msg：ProofDeferred 字段齐备 ⇒ 接受", ok, "字段在位 ⇒ 接受")
-    ok, _ = commit_msg_check("docs: x", ["docs/rounds/x.md"], proof_deferred_open=1)
-    check("v2 commit-msg：欠账期但未触 S_intx ⇒ 免字段", ok, "非 S_intx 触面不涉欠账")
-
     # 10) tree-coherence：提交树 mod 引用解析（945fe41 缺 nmi.rs 事故的机械门）
     errs = rust_mod_coherence_errors(
         {"crates/x/mod.rs": "pub mod nmi;\n"}, {"crates/x/mod.rs"})
@@ -4931,695 +3558,9 @@ def cmd_selftest(_args) -> int:
     v, d = gate_knowledge_format()
     check("gap-load-snapshot.md（type:gap）过 gate_knowledge_format 实跑", v == PASS, d)
 
-    # 14) l4 现状基线账判定器（Task 1 门禁解封——账内容忍判定（历史：l2_gap_map 同构已随 L2 退役）：显式 reason/exit/count）
-    sq = globals().get("status_quo_tolerate")
-    check("l4 现状基线账判定器已实现（status_quo_tolerate）", callable(sq),
-          "status_quo_tolerate 未实现——账内容忍读取点缺失")
-    if callable(sq):
-        sec = {"c1": {"reason": "游戏未 L3/L4 一致（现状）", "exit": "L4 移植推进账清转 strict",
-                      "count": 2, "observed": ["复采面缺失（x）", "渲染腿面缺失（y）"]}}
-        ok, rep = sq(sec, [("c1", "复采面缺失（x）"), ("c1", "渲染腿面缺失（y）")])
-        check("现状账：全命中登记 ⇒ 账内容忍（逐条显式 reason/exit/count 回显）",
-              ok and "reason=游戏未 L3/L4 一致（现状）" in rep
-              and "exit=L4 移植推进账清转 strict" in rep and "count=2/2" in rep, rep)
-        ok, rep = sq(sec, [("c2", "复采面缺失（x）")])
-        check("现状账：未登记 id ⇒ 账外照常 FAIL（新分歧不静默）", not ok and "未登记" in rep, rep)
-        ok, rep = sq(sec, [("c1", "账外 398 像素分歧（首 @1,2 …）")])
-        check("现状账：实录签名漂移 ⇒ 账外照常 FAIL（防新像素差/新分歧被旧账吞）",
-              not ok and "签名漂移" in rep, rep)
-        ok, rep = sq(sec, [("c1", "复采面缺失（x）"), ("c1", "渲染腿面缺失（y）"), ("c1", "复采面缺失（x）")])
-        check("现状账：count 超界（现状膨胀）⇒ 账外照常 FAIL", not ok and "超界" in rep, rep)
-        with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "bad.json"
-            p.write_text(json.dumps({"schema": "x", "trace": {"c": {"reason": "r", "exit": "e",
-                                                                   "count": 2, "observed": ["only-one"]}},
-                                     "visual": {}}), encoding="utf-8")
-            sections, err = load_status_quo_baseline(p)
-            check("现状账载入强校验 count==len(observed)（fail-closed 不容忍）",
-                  sections is None and "count=" in err, err)
-        sections, err = load_status_quo_baseline()
-        check("l4 现状基线账本体载入合法（实仓登记 reason/exit/count/observed 齐备）",
-              sections is not None and bool(sections.get("trace")) and bool(sections.get("visual")),
-              err or f"trace={len(sections.get('trace', {}))} visual={len(sections.get('visual', {}))}")
-        for r in results:  # 实跑（复用 5) 的 run_all_gates 结果，不二次跑 runner）
-            if r["name"] in ("trace-diff", "visual-diff"):
-                if r["name"] in SLOW_GATES:
-                    # 分层后（2026-11-13）：慢层在 selftest 快层是 SKIP——断言对象换成
-                    # 「SKIP 必须显式且写明兜底路径」，绝不接受静默缺席。
-                    # 2026-11-13 用户裁定 L4/visual 整体移出 hook：文案从「兜底」改为
-                    # 「不进任何 git hook + 显式命令清单」——断言同步认这两种写法之一
-                    # （要求仍是「必须写明执行路径」，不接受静默缺席）。
-                    check(f"{r['name']} 慢层 SKIP 显式且注明执行路径（分层契约）",
-                          r["verdict"] == SKIP
-                          and ("兜底" in r["detail"] or "显式命令才跑" in r["detail"]),
-                          f"verdict={r['verdict']} {r['detail'][:160]}")
-                else:
-                    check(f"{r['name']} 实跑不 FAIL（PASS 或账内容忍 TOLERATED）",
-                          r["verdict"] in (PASS, TOLERATED),
-                          f"verdict={r['verdict']} {r['detail'][:160]}")
-                if r["verdict"] == TOLERATED:
-                    check(f"{r['name']} TOLERATED 显式回显 reason/exit/count（不阻塞≠静默）",
-                          all(k in r["detail"] for k in ("reason=", "exit=", "count=")),
-                          r["detail"][:200])
-
     # 15) SUMMARY TOLERATED 显式计数（门禁级 TOLERATED 裁定不许被登记项计数覆盖——不阻塞≠静默）
     line = summarize([{"verdict": TOLERATED}], {"tolerated": []})
     check("SUMMARY 计入门禁级 TOLERATED 裁定（显式≠静默）", "TOLERATED=1" in line, line)
-
-    # 16) 假绿路径修复探针（fix round 1，reviewer 证伪实证三面）：
-    #     ① [R-FAIL] 真渲染腿分歧绕过对账（FAIL_LINE_RE 只认行首 [FAIL]）⇒ 报全命中假绿；
-    #     ② `sig in rest` 子串签名吞失败形态增生（rest=旧签名+追加文本仍命中）；
-    #     ③ runner 汇总（failed+rfailed）与账内命中数无交叉核对（解析漏行仍可全命中）。
-    #     探针用实仓 visual 登记条目做载体（双腿条目 observed[0]/[1] 做实录签名）——
-    #     账清后载体消失时**显式红**（禁静默跳过），提示同步更新本组探针。
-    sections16, sqerr16 = load_status_quo_baseline()
-    sec_vis16 = (sections16 or {}).get("visual") or {}
-    two_leg16 = sorted(k for k, v in sec_vis16.items() if len(v.get("observed", [])) >= 2)
-    if not two_leg16:
-        check("fix-round-1 探针载体在位（实仓 visual 双腿登记条目）", False,
-              f"账清/载入异常后请同步更新 §16 探针（禁静默跳过）: {sqerr16 or 'visual 无 count≥2 条目'}")
-    else:
-        fid16 = two_leg16[0]
-        sig0_16, sig1_16 = sec_vis16[fid16]["observed"][0], sec_vis16[fid16]["observed"][1]
-        div16 = (f"{fid16}: 账外 12000 像素分歧（首 @3,4 金=000000ff 采=ffffffff"
-                 f"；白名单内 0/账内 0 处已排除）")  # [R-FAIL] 真分歧形态（reviewer 实证：12000px）
-        sums2 = ("L4 视觉裁定: 1 金面帧, 1 失败, 白名单条目 0, 账内容忍 0\n"
-                 "L4 渲染腿裁定: 1 金面帧, 1 失败, 白名单条目 0, 账内容忍 0\n")
-        sums1 = "L4 视觉裁定: 1 金面帧, 1 失败, 白名单条目 0, 账内容忍 0\n"
-        # (a) [R-FAIL] 真分歧 + 已登记 [FAIL] 并存 ⇒ 不得报全命中（照常 FAIL）
-        ok, rep = status_quo_consume("visual", sums2 + f"[FAIL] {fid16}: {sig0_16}\n"
-                                                      f"[R-FAIL] {fid16}: {div16}\n")
-        check("[R-FAIL] 真渲染腿分歧不被账吞（照常 FAIL，不得报全命中）",
-              not ok and "签名漂移" in rep, rep)
-        # (b) 双前缀解析计数：[R-FAIL] 行命中登记实录签名 ⇒ 照常入账（count=2/2 回显证解析覆盖）
-        ok, rep = status_quo_consume("visual", sums2 + f"[FAIL] {fid16}: {sig0_16}\n"
-                                                      f"[R-FAIL] {fid16}: {sig1_16}\n")
-        check("[R-FAIL] 登记形态照常入账（双前缀解析——count=2/2 回显）",
-              ok and "count=2/2" in rep, rep)
-        # (c) 汇总计数交叉核对：runner 汇总 0 失败 vs 明细 1 行 ⇒ fail-closed
-        ok, rep = status_quo_consume(
-            "visual", "L4 视觉裁定: 1 金面帧, 0 失败, 白名单条目 0, 账内容忍 0\n"
-                      "L4 渲染腿裁定: 1 金面帧, 0 失败, 白名单条目 0, 账内容忍 0\n"
-                      f"[FAIL] {fid16}: {sig0_16}\n")
-        check("runner 汇总失败计数≠明细行数 ⇒ fail-closed（汇总/账内命中数交叉核对）",
-              not ok and "汇总" in rep, rep)
-        # (d) 含 "FAIL]" 但不可解析的失败行 ⇒ fail-closed（形态不可对账不容忍）
-        ok, rep = status_quo_consume("visual", sums1 + f"[FAIL] {fid16}: {sig0_16}\n"
-                                                      f"[X-FAIL] {fid16}: 奇形态失败行\n")
-        check("含 FAIL] 不可解析失败行 ⇒ fail-closed（形态不可对账不容忍）",
-              not ok and "不可解析" in rep, rep)
-        # (e) 子串增生漂移：rest=旧签名+追加文本 ⇒ 必须触发漂移（精确等值语义）
-        ok, rep = status_quo_tolerate(
-            {fid16: {"reason": "r", "exit": "e", "count": 1, "observed": [sig0_16]}},
-            [(fid16, sig0_16 + "——追加差异文本")])
-        check("实录签名子串增生 ⇒ 漂移照常 FAIL（精确等值，不再容忍）",
-              not ok and "签名漂移" in rep, rep)
-
-    # 17) L4 逐采集点 ratchet（Task 6——非聚合率反向测试：match 缩水/新增 blocked 必须回退）
-    def _m6(states: dict) -> dict:
-        rows = [{"case": c, "cells": [{"frame": int(k.split(":")[0]), "tag": k.split(":", 1)[1],
-                                       "state": s} for k, s in st.items()]}
-                for c, st in states.items()]
-        return {"generated_by": "tools/l4_diff_run.py run-all", "rom_sha256": "r" * 64,
-                "rows": rows}
-
-    def _b6(states: dict) -> dict:
-        return {"schema": "l4-ratchet/v1", "rom_sha256": "r" * 64,
-                "cases": {c: {"states": dict(st)} for c, st in states.items()}}
-
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match", "2:b": "match"}}),
-                                _m6({"c": {"1:a": "diff", "2:b": "match"}}))
-    check("ratchet 反向①：match 集合缩水（换坏一采集点）⇒ 回退违规",
-          any("1:a" in x for x in v17), f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "diff", "2:b": "diff"}}),
-                                _m6({"c": {"1:a": "diff", "2:b": "blocked"}}))
-    check("ratchet 反向②：新增 blocked（blocked 只减不增）⇒ 回退违规",
-          any("2:b" in x for x in v17), f"violations={v17}")
-    st17 = {f"{i}:p": ("match" if i <= 9 else "diff") for i in range(1, 11)}
-    sw17 = dict(st17)
-    sw17["1:p"], sw17["10:p"] = "diff", "match"
-    v17 = l4_ratchet_violations(_b6({"c": st17}), _m6({"c": sw17}))
-    check("ratchet 防聚合率假绿：9/10→9/10 逐采集点换坏 ⇒ 仍回退违规",
-          any("1:p" in x for x in v17), f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match", "2:b": "diff", "3:c": "blocked"}}),
-                                _m6({"c": {"1:a": "match", "2:b": "match", "3:c": "diff"}}))
-    check("ratchet 改善不误报（match 增/blocked 减/diff→match）⇒ 0 违规",
-          v17 == [], f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match", "2:b": "match"}}),
-                                _m6({"c": {"2:b": "match"}}))
-    check("ratchet 防删点逃逸：基线 match 采集点消失 ⇒ 回退违规",
-          any("1:a" in x for x in v17), f"violations={v17}")
-    # 【2026-11-03 自锁修复】for_update=True（锚定预检）：③未锚定格不拒（处方=锚定
-    # 自身）；①②+rom 漂移照拒（回退集不变）。gate 缺省全集阻断不弱化。
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match"}}),
-                                _m6({"c": {"1:a": "match", "2:b": "diff"}}),
-                                for_update=True)
-    check("for_update：未锚定新格（③）不拒锚定——锚定工具可执行「新格同 commit 锚定」",
-          v17 == [], f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match"}}),
-                                _m6({"c": {"1:a": "match", "2:b": "diff"}}))
-    check("for_update 不弱化 gate 面：缺省全集仍报③阻断",
-          any("2:b" in x and "未锚定" in x for x in v17), f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match", "2:b": "match"}}),
-                                _m6({"c": {"1:a": "diff", "2:b": "match", "3:c": "diff"}}),
-                                for_update=True)
-    check("for_update：① match 缩水照拒（回退集不变——锚定预检仍 fail-closed）",
-          any("1:a" in x for x in v17), f"violations={v17}")
-    v17 = l4_ratchet_violations(_b6({"c": {"1:a": "match"}}),
-                                _m6({"c": {"1:a": "match", "3:c": "blocked"}}),
-                                for_update=True)
-    check("for_update：② 新增 blocked 照拒（回退集不变）",
-          any("3:c" in x for x in v17), f"violations={v17}")
-    for r17 in results:  # 实跑（复用 5) run_all_gates 结果，不二次跑 runner）
-        if r17["name"] == "l4":
-            # 分层后（2026-11-13）：selftest 快层不跑 l4（440s）——断言对象换成
-            # 「SKIP 必须显式且写明兜底路径」。l4 全量裁定由 check --full / 里程碑 all 兜底，
-            # 且 l4_ratchet_violations 的判定逻辑面已在 17) 里逐条反向打回（不依赖实跑）。
-            check("l4 慢层 SKIP 显式且注明执行路径（分层契约）",
-                  r17["verdict"] == SKIP
-                  and ("兜底" in r17["detail"] or "显式命令才跑" in r17["detail"]),
-                  f"verdict={r17['verdict']} {r17['detail'][:200]}")
-
-    # 18) fix wave 假绿/漂移封堵探针（2026-10-26 最终复核 findings——C1 崩溃判旧矩阵后门 /
-    #     I1 空采集点空跑出绿 / I2 trigger-nav 两侧输入不对称漂移陷阱）：每探针先红后绿实测。
-    #     载体=tmp 隔离工作区 + 假双腿（不真跑 cargo/Mesen——裁的是拒跑判定面本身）；
-    #     探针按**原因**断言（防 exit 2 巧合假红/假绿，test_l4_matrix 同纪律）。
-    import time as _time18
-    import types as _types18
-    try:
-        sys.path.insert(0, str(ROOT / "tools"))
-        import importlib as _il18
-        l4m18 = _il18.import_module("l4_diff_run")
-        srm18 = _il18.import_module("scenario_run")
-        err18 = ""
-    except Exception as exc:  # noqa: BLE001 —— 载入失败显式红（禁静默跳过）
-        l4m18 = srm18 = None
-        err18 = f"l4_diff_run/scenario_run 载入失败: {exc!r}"
-
-    def _png18(p):
-        from PIL import Image
-        Image.new("RGB", (8, 8), (10, 20, 30)).save(p)
-
-    def _fake_legs18(products, blocked=()):
-        """假双腿（记录调用）：rust 腿按 products 产 manifest+截图，emu 腿产同名截图（同色=match）。"""
-        calls = {"rust": 0, "emu": 0}
-
-        def fake_rust(name, sched, out_dir, state_out=None, bundle=None):
-            calls["rust"] += 1
-            man = {"name": name, "frames": 10, "gap": bool(blocked),
-                   "captures": [{"frame": f, "tag": t,
-                                 "file": f"{name}_f{f:05}_{t}.png", "status": "produced"}
-                                for f, t in products],
-                   "blocked": [{"frame": f, "tag": t, "reason": r} for f, t, r in blocked]}
-            out = Path(out_dir)
-            out.mkdir(parents=True, exist_ok=True)
-            (out / f"{name}.rust.captures.json").write_text(
-                json.dumps(man, ensure_ascii=False), encoding="utf-8")
-            for f, t in products:
-                _png18(out / f"{name}_f{f:05}_{t}.png")
-            return True
-
-        def fake_emu(name, timeout, scen_path):
-            calls["emu"] += 1
-            for f, t in products:
-                _png18(l4m18.SHOTS_EMU / f"{name}_f{f:05}_{t}.png")
-            return True
-        return calls, fake_rust, fake_emu
-
-    def _run_cli18(argv):
-        """进程内跑 l4_diff_run.main() → (rc, stdout, stderr)（假腿面不真跑 cargo/Mesen）。"""
-        import io
-        old = (sys.argv, sys.stdout, sys.stderr)
-        out, err = io.StringIO(), io.StringIO()
-        sys.argv, sys.stdout, sys.stderr = ["l4_diff_run.py", *argv], out, err
-        try:
-            l4m18.main()
-            rc = 0
-        except SystemExit as exc:  # main 以 SystemExit 传出 exit code
-            rc = int(getattr(exc, "code", 0) or 0)
-        except Exception as exc:  # noqa: BLE001 —— 探针壳不崩自检（意外异常显式记）
-            rc = -1
-            err.write(f"[probe] main() 意外异常: {exc!r}\n")
-        finally:
-            sys.argv, sys.stdout, sys.stderr = old
-        return rc, out.getvalue(), err.getvalue()
-
-    if l4m18 is None:
-        for tag18 in ("C1①", "C1②", "I1①", "I1②", "I1③", "I1④", "I1⑤", "I2①", "I2②"):
-            check(f"fix wave 探针 {tag18} 载体在位（l4_diff_run 可导入）", False, err18)
-    else:
-        # ---- I1：空采集点/分母不对账 ⇒ 拒跑（不空跑出绿『✅ 全部一致』） ----
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            sr_dir, se_dir = tmp / "shots_rust", tmp / "shots"
-            sr_dir.mkdir()
-            se_dir.mkdir()
-            rom = tmp / "rom.nes"
-            rom.write_bytes(b"FAKE-ROM")
-            case_empty = tmp / "case-empty.txt"
-            case_empty.write_text("name case-empty\nframes 10\nsnapshot none\n", encoding="utf-8")
-            case_two = tmp / "case-two.txt"
-            case_two.write_text("name case-two\nframes 10\nsnapshot none\n"
-                                "capture 5 mid\ncapture 10 end\n", encoding="utf-8")
-            old_g = (l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM,
-                     l4m18.run_rust, l4m18.run_emu)
-            l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM = sr_dir, se_dir, rom
-
-            def _swap_legs18(products):
-                calls, fr, fe = _fake_legs18(products)
-                l4m18.run_rust, l4m18.run_emu = fr, fe
-                return calls
-
-            try:
-                calls = _swap_legs18([])
-                rc, out, err = _run_cli18(["run", str(case_empty)])
-                check("I1① run 空采集点 ⇒ fail-loud exit≠0（0 采集点不空跑出绿『✅ 全部一致』）",
-                      rc != 0 and "全部一致" not in out and "采集点" in (err + out),
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-                calls = _swap_legs18([])
-                rc, out, err = _run_cli18(["diff", str(case_empty)])
-                check("I1② diff 空采集点同拒（复用径不得空跑出绿）",
-                      rc != 0 and "全部一致" not in out and "采集点" in (err + out),
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-                calls = _swap_legs18([(5, "mid")])  # 缺 10:end（产物 < DSL 采集点）
-                rc, out, err = _run_cli18(["run", str(case_two)])
-                check("I1③ run 分母对账（缺采集点：产物 < DSL capture）⇒ fail-loud 拒跑（不缩分母出绿）",
-                      rc != 0 and "全部一致" not in out and "对账" in (err + out),
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-                calls = _swap_legs18([(5, "mid"), (7, "phantom")])  # 多 DSL 外采集点
-                rc, out, err = _run_cli18(["run", str(case_two)])
-                check("I1④ run 分母对账（多采集点：产物 > DSL capture）⇒ fail-loud 拒跑（锚外结果不漏 diff）",
-                      rc != 0 and "全部一致" not in out and "对账" in (err + out),
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-                calls = _swap_legs18([(5, "mid"), (10, "end")])  # 正对照：逐一相等
-                rc, out, err = _run_cli18(["run", str(case_two)])
-                check("I1⑤ 对账正对照：产物==DSL 采集点 ⇒ 正常裁 match（封堵不误伤合法用例）",
-                      rc == 0 and "全部一致" in out,
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r}")
-            finally:
-                l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM, \
-                    l4m18.run_rust, l4m18.run_emu = old_g
-
-        # ---- I2：trigger/nav 运行时条件输入 Rust 侧无对应面 ⇒ 拒跑（不静默两侧跑不同输入） ----
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            sr_dir, se_dir = tmp / "shots_rust", tmp / "shots"
-            sr_dir.mkdir()
-            se_dir.mkdir()
-            rom = tmp / "rom.nes"
-            rom.write_bytes(b"FAKE-ROM")
-            cdir = tmp / "cases"
-            cdir.mkdir()
-            (cdir / "case-trig.txt").write_text(
-                "name case-trig\nframes 10\nsnapshot none\n"
-                "trigger 1-10 51 == 0 hold right\n"
-                "capture 5 mid\n", encoding="utf-8")
-            (cdir / "case-nav.txt").write_text(
-                "name case-nav\nframes 10\nsnapshot none\n"
-                "nav 1-10 x 100\n"
-                "capture 5 mid\n", encoding="utf-8")
-            calls, fr, fe = _fake_legs18([(5, "mid")])
-            old_g = (l4m18.CASES_DIR, l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM,
-                     l4m18.run_rust, l4m18.run_emu)
-            l4m18.CASES_DIR, l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM = \
-                cdir, sr_dir, se_dir, rom
-            l4m18.run_rust, l4m18.run_emu = fr, fe
-            try:
-                rc, out, err = _run_cli18(["run", str(cdir / "case-trig.txt")])
-                check("I2① 含 trigger 用例 ⇒ fail-loud 拒跑（两侧输入不对称——绝不静默两侧跑不同输入）",
-                      rc != 0 and ("不对称" in (err + out) or "trigger" in (err + out))
-                      and "全部一致" not in out and calls["rust"] == 0 and calls["emu"] == 0,
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-                calls["rust"] = calls["emu"] = 0
-                rc, out, err = _run_cli18(["run-all"])
-                check("I2② run-all 含 nav 用例 ⇒ fail-loud 拒跑 exit 2（不静默两侧跑不同输入出假对拍矩阵）",
-                      rc == 2 and ("nav" in (err + out) or "不对称" in (err + out))
-                      and calls["rust"] == 0,
-                      f"rc={rc} 腿调用={calls} out尾={out.strip()[-100:]!r} "
-                      f"err尾={err.strip()[-160:]!r}")
-            finally:
-                l4m18.CASES_DIR, l4m18.SHOTS_RUST, l4m18.SHOTS_EMU, l4m18.ROM, \
-                    l4m18.run_rust, l4m18.run_emu = old_g
-
-        # ---- T2：数据/工具边界（W1）——纯函数正反两向 ----
-        with tempfile.TemporaryDirectory() as td2:
-            r2 = Path(td2)
-            (r2 / "crates" / "x" / "src").mkdir(parents=True)
-            (r2 / "data" / "status").mkdir(parents=True)
-            (r2 / ".gitignore").write_text("assets/*.pack\n", encoding="utf-8")
-
-            def _write_data(fname: str, n: int) -> None:
-                body = "pub const A: [u8; %d] = [%s];\n" % (n, "".join(["0x11,"] * n))
-                (r2 / "crates" / "x" / "src" / fname).write_text(body, encoding="utf-8")
-
-            def _write_allow(entries: dict[str, int], kind: str = "data") -> None:
-                (r2 / "data" / "status" / "data_boundary_allowlist.json").write_text(
-                    json.dumps({"schema": "data-boundary/v2", "threshold": 200,
-                                "files": [{"file": f, "kind": kind, "max": n}
-                                          for f, n in entries.items()]}, ensure_ascii=False),
-                    encoding="utf-8")
-
-            _write_data("ok.rs", 3)          # 低于阈值：不入账
-            _write_allow({"crates/x/src/big.rs": 600})
-            _write_data("big.rs", 600)       # 账内、未增长 ⇒ 零违规
-            v = data_boundary_violations(r2)
-            check("T2① 账内未增长 + 小文件 ⇒ 零违规（正对照）", v == [], f"{v}")
-
-            _write_data("big.rs", 700)       # 增长 ⇒ 红
-            v = data_boundary_violations(r2)
-            check("T2② 账内文件字面量增长 ⇒ 红（只减不增）",
-                  len(v) == 1 and "只减不增" in v[0], f"{v}")
-
-            _write_allow({"crates/x/src/big.rs": 700})
-            _write_data("new.rs", 800)       # 新文件不在账 ⇒ 红
-            v = data_boundary_violations(r2)
-            check("T2③ 新增超阈值文件不在账 ⇒ 红（数据须走资产包）",
-                  len(v) == 1 and "不在数据边界账内" in v[0], f"{v}")
-
-            (r2 / "crates" / "x" / "src" / "new.rs").unlink()
-            _write_allow({"crates/x/src/big.rs": 700,
-                          "crates/x/src/gone.rs": 600})   # 残留条目 ⇒ 红（防软化）
-            v = data_boundary_violations(r2)
-            check("T2④ 账内条目已无数据/文件已删 ⇒ 红（迁移后必须删条目）",
-                  len(v) == 1 and "删除该条目" in v[0], f"{v}")
-
-            _write_allow({"crates/x/src/big.rs": 700})
-            (r2 / ".gitignore").write_text("", encoding="utf-8")
-            v = data_boundary_violations(r2)
-            check("T2⑤ .gitignore 缺 assets/*.pack ⇒ 红（包绝不入库）",
-                  len(v) == 1 and "assets/*.pack" in v[0], f"{v}")
-
-            (r2 / ".gitignore").write_text("assets/*.pack\n", encoding="utf-8")
-            bad = r2 / "crates" / "x" / "src" / "reader.rs"
-            bad.write_text("pub fn load(rom: &[u8]) -> u8 { rom[0] }\n", encoding="utf-8")
-            v = tools_boundary_violations(r2)
-            check("T2⑥ 非白名单接收 rom: &[u8] ⇒ 红（工具边界）",
-                  len(v) == 1 and "工具边界违规" in v[0], f"{v}")
-
-            bad.write_text("pub fn load(d: &[u8]) -> u8 { d[0] }\n", encoding="utf-8")
-            v = tools_boundary_violations(r2)
-            check("T2⑦ 改名不改语义（不叫 rom）⇒ 零违规（正对照，只认签名形态）", v == [], f"{v}")
-
-        # ---- C1：run-all 崩溃语义=拒跑 exit 2（②）+ gate 绝不判旧矩阵（①） ----
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            cdir = tmp / "cases"
-            cdir.mkdir()
-            (cdir / "case-x.txt").write_text("name case-x\nframes 10\ncapture 5 mid\n",
-                                             encoding="utf-8")
-            # 打桩打在**真正的展开入口**上：2P 通道上线后唯一实现是 expand_pads，
-            # expand_schedule 退化为它的薄壳（见 scenario_run 的 anti-drift 注释）。
-            old_g = (l4m18.CASES_DIR, l4m18.SHOTS_RUST, srm18.expand_pads)
-            l4m18.CASES_DIR = cdir
-            l4m18.SHOTS_RUST = tmp / "shots_rust"
-
-            def _boom18(plan):
-                raise RuntimeError("simulated do_run_all crash")
-
-            srm18.expand_pads = _boom18
-            try:
-                rc18 = l4m18.do_run_all(
-                    argparse.Namespace(skip_rust=True, skip_emu=True, timeout=1.0))
-                check("C1② do_run_all 全量兜底：中途未捕获异常 ⇒ exit 2 拒跑（非 exit 1 裸 traceback 当『跑完』）",
-                      rc18 == 2, f"rc={rc18}")
-            except Exception as exc:  # noqa: BLE001 —— 异常逃逸=未兜底（修复前红形态）
-                check("C1② do_run_all 全量兜底：中途未捕获异常 ⇒ exit 2 拒跑（非 exit 1 裸 traceback 当『跑完』）",
-                      False, f"异常逃逸 do_run_all（未兜底——gate 会把 exit 1 当『跑完』判旧矩阵）: {exc!r}")
-            finally:
-                l4m18.CASES_DIR, l4m18.SHOTS_RUST, srm18.expand_pads = old_g
-
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            (tmp / "tools").mkdir()
-            (tmp / "tools" / "l4_diff_run.py").write_text("# stub runner\n", encoding="utf-8")
-            (tmp / "cases").mkdir()
-            (tmp / "cases" / "case-x.txt").write_text("name case-x\nframes 10\n", encoding="utf-8")
-            (tmp / "shots_rust").mkdir()
-            (tmp / "data" / "status").mkdir(parents=True)
-            (tmp / "data" / "status" / "l4_ratchet_baseline.json").write_text(
-                json.dumps({"schema": "l4-ratchet/v1", "rom_sha256": "r" * 64,
-                            "cases": {"c": {"scenario_sha256": "s" * 64,
-                                           "states": {"1:a": "match"}}}}, ensure_ascii=False),
-                encoding="utf-8")
-
-            def _matrix18():
-                return {"generated_by": "tools/l4_diff_run.py run-all",
-                        "rom_sha256": "r" * 64, "cases_total": 1, "cells_total": 1,
-                        "denominator": 1, "match": 1, "diff": 0, "blocked": 0,
-                        "pass": 1, "pass_rate": "1/1", "verdict": "pass",
-                        "rows": [{"case": "c", "case_file": "cases/c.txt",
-                                  "scenario_sha256": "s" * 64, "rom_sha256": "r" * 64,
-                                  "sched_sha256": "h" * 64, "artifacts": {}, "snapshot": None,
-                                  "report": None, "legs": {"rust": "fresh", "emu": "fresh"},
-                                  "error": None,
-                                  "cells": [{"frame": 1, "tag": "a", "state": "match",
-                                             "provenance": {"rust": "fresh", "emu": "fresh"},
-                                             "file": "x", "diff_pixels": 0,
-                                             "total_pixels": 64, "reason": None}]}]}
-
-            mpath = tmp / "shots_rust" / "matrix.json"
-            mpath.write_text(json.dumps(_matrix18(), ensure_ascii=False), encoding="utf-8")
-            # 【止血件1·增长即红】fixture 面补齐：触达清单 + 该案 sidecar（gap_map 空=无记账）
-            (tmp / "data" / "status" / "handler_touchlist.json").write_text(
-                json.dumps({"schema": "handler-touchlist/v1",
-                            "cases_covered": 1, "total_events": 0, "unique_addrs": 1,
-                            "entries": [{"addr": "0xB7E7", "who": "fixture"}]},
-                           ensure_ascii=False), encoding="utf-8")
-            (tmp / "shots_rust" / "c.divergences.json").write_text(
-                json.dumps({"gap_map": [], "events": [], "count": 0, "unique": 0},
-                           ensure_ascii=False), encoding="utf-8")
-            old_t = _time18.time() - 3600  # 旧/committed 矩阵（1 小时前落盘=上一轮产物）
-            os.utime(mpath, (old_t, old_t))
-            g18 = globals()
-            old_root, old_run = g18["ROOT"], subprocess.run
-            g18["ROOT"] = tmp
-
-            def crash_run18(cmd, **kw):  # do_run_all 崩溃（exit 1 未捕获异常）且本轮未落盘新矩阵
-                return _types18.SimpleNamespace(
-                    returncode=1, stdout="",
-                    stderr="Traceback (most recent call last):\nRuntimeError: simulated crash\n")
-
-            subprocess.run = crash_run18
-            try:
-                v18, d18 = gate_l4()
-            finally:
-                g18["ROOT"] = old_root
-                subprocess.run = old_run
-            check("C1① 崩溃判旧矩阵后门封堵：run-all 崩溃（exit 1）+陈旧 matrix ⇒ FAIL 拒裁"
-                  "（绝不 [PASS] 判旧/committed 矩阵）",
-                  v18 == FAIL and "ratchet 守住" not in d18 and "绝不判旧矩阵" in d18,
-                  f"verdict={v18} detail={d18[:240]}")
-
-            # 正对照：run-all 本轮真落盘同名新矩阵（temp+rename 原子落盘语义）⇒ 照常裁 PASS
-            def fresh_run18(cmd, **kw):
-                mpath.write_text(json.dumps(_matrix18(), ensure_ascii=False), encoding="utf-8")
-                return _types18.SimpleNamespace(returncode=0,
-                                                stdout="L4 对拍矩阵 …\n", stderr="")
-
-            g18 = globals()
-            g18["ROOT"] = tmp
-            subprocess.run = fresh_run18
-            try:
-                v18, d18 = gate_l4()
-            finally:
-                g18["ROOT"] = old_root
-                subprocess.run = old_run
-            check("C1③ 新鲜度正对照：本轮真落盘新矩阵 ⇒ 照常裁 PASS（封堵不误伤正常 run-all）",
-                  v18 == PASS and "ratchet 守住" in d18,
-                  f"verdict={v18} detail={d18[:240]}")
-
-    # 止血件1·增长即红（2026-11-13）：l4_touchlist_violations 纯函数四态
-    try:
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            sd = tmp / "shots_rust"
-            sd.mkdir()
-            tl = tmp / "handler_touchlist.json"
-            _tl_entries = [{"addr": "0xB7E7"}, {"addr": "0xB87F"}]
-
-            def _tl() -> None:
-                """头部聚合字段按当前 sidecar 重算（2026-11-18 的自校验要求三者可复算）。"""
-                scs = sorted(sd.glob("*.divergences.json"))
-                ev = 0
-                for f in scs:
-                    for g in (json.loads(f.read_text(encoding="utf-8")).get("gap_map") or []):
-                        ev += int(g.get("n", 0))
-                tl.write_text(json.dumps(
-                    {"schema": "handler-touchlist/v1", "cases_covered": len(scs),
-                     "total_events": ev, "unique_addrs": len(_tl_entries),
-                     "entries": _tl_entries},
-                    ensure_ascii=False), encoding="utf-8")
-
-            mtx = {"cases_total": 1}
-
-            def _sc(name: str, gap: list) -> None:
-                (sd / name).write_text(json.dumps(
-                    {"gap_map": gap, "events": [], "count": 0, "unique": len(gap)},
-                    ensure_ascii=False), encoding="utf-8")
-                _tl()
-
-            _tl()
-            _sc("a.divergences.json", [])                       # 无记账
-            v_ok = l4_touchlist_violations(mtx, sd, tl)
-            check("T1① 清单内 addr/无记账 ⇒ 零违规（正对照）", v_ok == [], f"{v_ok}")
-
-            _sc("b.divergences.json", [{"addr": 47079, "n": 5}])  # 47079=0xB7E7 在清单
-            v_known = l4_touchlist_violations(mtx, sd, tl)
-            check("T1② 清单内 addr（0xB7E7×5）⇒ 零违规", v_known == [], f"{v_known}")
-
-            _sc("c.divergences.json", [{"addr": 48000, "n": 7}])  # 48000=0xBB80 不在清单
-            v_new = l4_touchlist_violations(mtx, sd, tl)
-            check("T1③ 账外新 addr ⇒ 红（增长即红反向）",
-                  len(v_new) == 1 and "0xBB80" in v_new[0] and "账外=红" in v_new[0],
-                  f"{v_new}")
-
-            (sd / "b.divergences.json").unlink()
-            (sd / "c.divergences.json").unlink()
-            (sd / "a.divergences.json").unlink()
-            v_miss = l4_touchlist_violations({"cases_total": 2}, sd, tl)
-            check("T1④ sidecar 缺失 ⇒ 红（记账不得静默缺失）",
-                  any("sidecar 缺失" in x for x in v_miss), f"{v_miss}")
-
-            tl.write_text(json.dumps({"schema": "handler-touchlist/v1", "entries": []}),
-                          encoding="utf-8")
-            v_empty = l4_touchlist_violations(mtx, sd, tl)
-            check("T1⑤ 空清单 ⇒ 红（空基线=静默放行，拒）",
-                  any("为空" in x for x in v_empty), f"{v_empty}")
-
-            # 真仓库正对照：本轮 sidecar 14/14 与固化清单全等 ⇒ 零违规
-            real = l4_touchlist_violations(
-                json.loads((ROOT / "shots_rust" / "matrix.json").read_text(encoding="utf-8")),
-                ROOT / "shots_rust", ROOT / "data" / "status" / "handler_touchlist.json")
-            check("T1⑥ 真仓库现态（14 案 sidecar × 固化清单）⇒ 零违规", real == [], f"{real}")
-    except Exception as exc:  # noqa: BLE001
-        check("止血件1·增长即红 selftest", False, str(exc))
-
-    # v2 F：goal 循环纪律机械闸反向三测（lead 定稿④）
-    try:
-        # 判据①：纯探针标签改名 diff + feat subject ⇒ 拒（chore/Probe-Fix 放行）
-        tagdiff = "-        eprintln!(\"[ifm] n={}\", n);\n+        eprintln!(\"[ifn] n={}\", n);\n"
-        ok1, d1 = goal_loop_gate("feat(core): 某语义变更", tagdiff)
-        check("F① 纯标签改名禁 feat（反向）", not ok1, d1)
-        ok2, _ = goal_loop_gate("chore(instrument): 探针标签改名", tagdiff)
-        check("F① chore(instrument) 放行（正向）", ok2)
-        ok3, _ = goal_loop_gate("feat(core): 某语义变更\nProbe-Fix: 探针修复（合法）", tagdiff)
-        check("F① Probe-Fix 白名单通道放行（R5）", ok3)
-    except Exception as exc:  # noqa: BLE001
-        check("F① 探针改名判据", False, str(exc))
-    try:
-        # 判据②：subject 语义声称×diff 无语义行 ⇒ 拒
-        nodiff = "-// 注释行\n+// 注释改写\n"
-        ok4, d4 = goal_loop_gate("fix(core): 语义修复声称", nodiff)
-        check("F② 语义声称×无语义行（反向）", not ok4, d4)
-        semdiff = "-    let x = 1;\n+    let x = 2;\n"
-        ok5, _ = goal_loop_gate("fix(core): 语义修复", semdiff)
-        check("F② 有语义行放行（正向）", ok5)
-    except Exception as exc:  # noqa: BLE001
-        check("F② subject↔diff 一致性", False, str(exc))
-    try:
-        # 判据③：文档重复行 >2 追加 ⇒ 拒
-        dup = ("--- a/docs/x.md\n+++ b/docs/x.md\n"
-               "+同样一行内容\n+同样一行内容\n+同样一行内容\n")
-        ok6, d6 = goal_loop_gate("docs: 记录", dup)
-        check("F③ 文档重复行>2（反向）", not ok6, d6)
-        ok7, _ = goal_loop_gate("docs: 记录", dup.replace("+同样一行内容\n", "+不同内容行\n", 1))
-        check("F③ ≤2 次放行（正向）", ok7)
-        # 【2026-11-04 结构排除锚】markdown 结构行（表格分隔/标题/栅栏）×3 放行；
-        # 敌对对照：散文 ×3 仍拒（ok6 已锚）。
-        struct = ("--- a/docs/y.md\n+++ b/docs/y.md\n"
-                  "+|---|---|---|\n+|---|---|---|\n+|---|---|---|\n"
-                  "+# 小节\n+# 小节\n+# 小节\n"
-                  "+~~~\n+~~~\n+~~~\n")
-        ok8, d8 = goal_loop_gate("docs: 表格文档", struct)
-        check("F③ markdown 结构行 ×3 放行（结构排除锚）", ok8, d8)
-        # 【2026-11-25 代码块豁免（Human 批准 A）】围栏内重复×3 放行；围栏外同文×3 仍拒。
-        fenced = ("--- a/docs/z.md\n+++ b/docs/z.md\n"
-                  "+```bash\n+python3 - <<'PY'\n+PY\n+```\n"
-                  "+正文\n"
-                  "+```bash\n+python3 - <<'PY'\n+PY\n+```\n")
-        ok9, d9 = goal_loop_gate("docs: 取证文档", fenced)
-        check("F③ fenced 代码块内重复放行（2026-11-25）", ok9, d9)
-        mixed = ("--- a/docs/w.md\n+++ b/docs/w.md\n"
-                 "+```bash\n+python3 - <<'PY'\n+```\n"
-                 "+围栏外重复行\n+围栏外重复行\n+围栏外重复行\n")
-        ok10, d10 = goal_loop_gate("docs: 取证文档", mixed)
-        check("F③ 围栏外重复仍拒（豁免不打洞）", not ok10, d10)
-    except Exception as exc:  # noqa: BLE001
-        check("F③ 文档重复行 lint", False, str(exc))
-
-    # 7) 【gate 键粒度改进件（2026-11-05）】flaky 判定码态键=「同键=同码」：
-    #    旧形仅 git HEAD sha——未提交改动不计 ⇒ 同 HEAD 不同 worktree 混账（628bbabd
-    #    组 2 diff+3 match 假 flaky 实证）。新键=HEAD+worktree 内容指纹（含脏文件）；
-    #    旧格式键行（无 worktree 指纹）**排除出判定**（保留作历史——不静默删）。
-    try:
-        import importlib.util as _ilu
-        _spec = _ilu.spec_from_file_location(
-            "l4_diff_run_selftest", Path(__file__).resolve().parent.parent / "tools" / "l4_diff_run.py")
-        _l4 = _ilu.module_from_spec(_spec)
-        _spec.loader.exec_module(_l4)
-    except Exception as exc:  # noqa: BLE001
-        _l4 = None
-        check("G① l4_diff_run 载入", False, str(exc))
-    if _l4 is not None:
-        check("G① l4_diff_run 载入", True)
-        # ①同 HEAD 不同 worktree→不同键（不混账）
-        try:
-            import subprocess as _sp
-            with tempfile.TemporaryDirectory() as td:
-                repo = Path(td)
-                _sp.run(["git", "init", "-q"], cwd=repo, check=True)
-                _sp.run(["git", "config", "user.email", "t@t"], cwd=repo, check=True)
-                _sp.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
-                (repo / "a.rs").write_text("fn a() {}\n")
-                _sp.run(["git", "add", "."], cwd=repo, check=True)
-                _sp.run(["git", "commit", "-qm", "init"], cwd=repo, check=True)
-                k_clean = _l4.code_state_key(cwd=repo)
-                (repo / "a.rs").write_text("fn a() { /* 脏 */ }\n")
-                k_dirty = _l4.code_state_key(cwd=repo)
-                (repo / "a.rs").write_text("fn a() {}\n")
-                k_clean2 = _l4.code_state_key(cwd=repo)
-                check("G① 同 HEAD 脏/净 worktree→不同键（同键=同码）",
-                      k_clean != k_dirty and k_clean == k_clean2,
-                      f"clean={k_clean} dirty={k_dirty} clean2={k_clean2}")
-        except Exception as exc:  # noqa: BLE001
-            check("G① 同 HEAD 脏/净 worktree→不同键（同键=同码）", False, str(exc))
-        # ②同键同码 3 run 不一致→flaky / 一致→非 flaky
-        try:
-            obs = [
-                {"case": "c", "frame": 1, "tag": "t", "verdict": "diff", "run_id": "r1", "code_state": "h1+w1"},
-                {"case": "c", "frame": 1, "tag": "t", "verdict": "match", "run_id": "r2", "code_state": "h1+w1"},
-                {"case": "c", "frame": 1, "tag": "t", "verdict": "match", "run_id": "r3", "code_state": "h1+w1"},
-            ]
-            fl = _l4.classify_flaky(obs)
-            obs2 = [dict(o, run_id=f"s{i}", code_state="h1+w2", verdict="match") for i, o in enumerate(obs)]
-            fl2 = _l4.classify_flaky(obs2)
-            # 分组键含码态（classify_flaky 2026-11-04 起按 (case, frame, tag, code_state) 分组）
-            key_c = ("c", 1, "t", "h1+w1")
-            key2 = ("c", 1, "t", "h1+w2")
-            check("G② 同键 ≥3 不一致→flaky / 一致→清",
-                  key_c in fl and key2 not in fl2 and key_c not in fl2)
-        except Exception as exc:  # noqa: BLE001
-            check("G② 同键 ≥3 不一致→flaky / 一致→清", False, str(exc))
-        # ③旧键组（无 worktree 指纹）不参与新判定（历史保留不删）
-        try:
-            legacy = [
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "diff", "run_id": "o1", "code_state": "628bbabd9e5a"},
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "diff", "run_id": "o2", "code_state": "628bbabd9e5a"},
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "match", "run_id": "o3", "code_state": "628bbabd9e5a"},
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "match", "run_id": "n1", "code_state": "e3079c520e18+w1"},
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "match", "run_id": "n2", "code_state": "e3079c520e18+w1"},
-                {"case": "c", "frame": 2, "tag": "t", "verdict": "match", "run_id": "n3", "code_state": "e3079c520e18+w1"},
-            ]
-            fl3 = _l4.classify_flaky(legacy)
-            check("G③ 旧键组排除出判定（历史不删——新键组一致⇒格清）",
-                  ("c", 2, "t") not in fl3)
-        except Exception as exc:  # noqa: BLE001
-            check("G③ 旧键组排除出判定（历史不删——新键组一致⇒格清）", False, str(exc))
 
     # 19) 资产包自证门禁前置判定（W4：缺 ROM/缺包必须显式 SKIP，不得静默通过）
     check("asset-pack 齐备 ⇒ 不 SKIP", asset_pack_skip_detail(True, True) is None)
@@ -5635,11 +3576,6 @@ def cmd_selftest(_args) -> int:
     v, det = gate_asset_pack()
     check("asset-pack 门禁实跑（本仓：verify 通过或显式 SKIP）",
           v in (PASS, SKIP), f"{v}: {det}")
-
-    # 19b) 例程清单门禁（结构驱动分母：unported 只减不增）
-    check("routine-inventory 清单文件存在", (ROOT / ROUTINE_INV_REL).is_file())
-    v, det = gate_routine_inventory()
-    check("routine-inventory 门禁实跑 PASS", v == PASS, f"{v}: {det}")
 
     # 20) 数据边界 v2：三分母 + 全字面量形（W4 第一性复盘·方案 A）
     check("v2 元素计数：十进制数组",
@@ -5784,8 +3720,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 单门禁命令只有 README 命令表所列的 6 个（t10 R2：CLI 子命令面与 README 双向一致，
     # 不再注册门禁名别名；l4=Task 6 自动对拍门禁）。
     for cmd_name, gate_name in (("rom", "rom-integrity"), ("seed", "seed-integrity"),
-                                ("naming", "naming-ledger"), ("trace", "trace-diff"),
-                                ("visual", "visual-diff"), ("l4", "l4")):
+                                ("naming", "naming-ledger"), ("l4", "l4")):
         p = sub.add_parser(cmd_name, help=f"单门禁 {gate_name}")
         p.set_defaults(func=cmd_single(cmd_name, gate_name))
     sub.add_parser("all", help="全量：所有门禁 + selftest").set_defaults(func=cmd_all)
@@ -5793,9 +3728,8 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger", "semantic-purity"),
+    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger"),
                       default="all", help="选择 report-only 门（默认全部）")
-    p_ro.add_argument("--write", action="store_true", help="仅 semantic-purity：按当前树缩小基线（增长会被拒绝）")
     p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
     p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")
