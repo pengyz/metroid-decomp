@@ -304,6 +304,7 @@
   （test_nes_map 23、test_l4_ratchet 6、test_l4_matrix 5、test_l4_anchors 3、
   test_tas_suppressed_phases 2、test_emu_cache 2、test_tas_replay_diff_gates 1、test_l4_flaky 1、
   test_classify_episodes 1），与本轮改动无关；契约测试 29 passed。
+- 独立 verifier-task7 复核本 Task 7 轮提交（95c73291/7b1cea22/509ee5a8）最终 **pass**（无剩余 P0/P1/P2）。
 - 统计口径：`analysis/contract/` 另有 5 个未入 `data/contract/scenarios.json` 的探针报告
   （exp-room6/exp-m2/probe-r21/exp-kraid/exp-lava，均 fail），不计入 82 场景统计。
 - 未覆盖项：**M10 结局（MOTHER BRAIN 及后续/credits）未建差分场景**（需状态注入或 100% TAS 到结局路线）；
