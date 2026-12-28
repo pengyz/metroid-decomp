@@ -202,11 +202,11 @@
 - [ ] 定稿 `tas-validation.md`：f983 根因/修复、后续分歧根因清单、T1 dense 读数（本地 f30..f122700=122671 帧、0 未解释差异或例外清单；实测事件表）、结局锚 f120784/f121988/f122565/f122700、T2 36 场景结果与 14 旧 legacy 失败定性表（含原零事件场景的检测器/输入/声明结论、`password_submitted` 自然流 accepted/rejected 与标题时序）、draw audit 结果、像素矩阵结果与差异分类、已知缺口（标题/结局/暂停/credits 未渲染；warm-up f1–f29 不比较且已知初始化差；首房 not room_entered；t1-any fixture 非通关；any% 标题 START f19 vs f5998 定性）、复现命令与耗时。
 - [ ] 录屏：用现代内核（`game-pc` 窗口或 headless 渲染路径）以 100% TAS 输入通关，录制 gameplay 至结局触发/输入结束的录屏（标题、暂停、结局、credits 屏不渲染，由数据/事件断言；不称「完整画面逐帧录屏」），交给用户看；记录用户确认结果；**用户未确认前不宣称验收通过**。
 - [ ] 验证：`cargo test --workspace --locked`、`gates/cli.py check`（PASS/SKIP/TOLERATED 明示）、`run.py check`（38 场景/43 字段）、pytest、`run.py run --scenario all --gate-only --kernel modern` 逐项结果与定性表（rc 照实、已有登记缺口时非零属预期；`run.py check` rc=0；不称全绿）、draw/pixel 复跑；独立 verifier `v-shell-validation` pass；提交（验证 commit + findings/policy 提交；按逻辑拆）。
-- [ ] 清理：删除临时探针/未跟踪文件；`git status` 干净；确认 legacy 基线只减不增、无新增容差/白名单；`docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 记录 Task 7 完成读数（未过不得进入 Task 7b）。
+- [ ] 清理：删除临时探针/未跟踪文件；`git status` 干净；确认 legacy 基线只减不增、无新增容差/白名单；`docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 记录 Task 7 完成读数（内部对拍；按 D8 与 2026-12-29 用户裁定，不作为 Task 7b/8 退役硬前置）。
 
 ## 交接（不提前做）
 
-- 本方案不提前切默认入口、不删旧实现、不退役 `game-core`/`game-leaf`/`game-oracle`；`v-shell-validation` pass 且用户看录屏确认后，按 `2026-12-22-shell-layering-reintegration.md` 进入 Task 7b（default-members 切 `game-pc` + `v-shell-exit`）与 Task 8（退役旧核心/`png_encode.rs` 等）。本方案像素管线不依赖 `game-oracle::png_encode`。
+- 本方案不提前切默认入口、不删旧实现、不退役 `game-core`/`game-leaf`/`game-oracle`；按 `2026-12-22-shell-layering-reintegration.md` 进入 Task 7b（default-members 切 `game-pc` + run.py 默认 modern + `v-shell-exit`）与 Task 8（退役旧核心/`png_encode.rs` 等；以 D8 功能验收 + 2026-12-29 用户裁定为准，Task 7 内部对拍不作为退役硬前置）。本方案像素管线不依赖 `game-oracle::png_encode`。
 
 ---
 

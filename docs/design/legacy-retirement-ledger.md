@@ -181,6 +181,8 @@
 | 音频/工具接线（Task6） | `tools/audio_gate.sh` 扩 `--kernel legacy|modern`：legacy 保留 3 条断言（`region_bgm`/`jump_sfx`/`item_bgm_return`）与读数；modern 4 条音频断言（同 id 兼容窗口 + `provisions_bombs`）+ 1 条 manifest 断言（`s2-s1-bombs` f805 `player.gear=17`、f811 rolling、f810 `player_bomb_placed`），经 `game-contract` 无 `--poke`/`--start-*`。`tools/contract/run.py` modern→`game-contract`、legacy→`game-oracle --bin game-shell-pc`（Task3/4 完成）；`tools/parity.py audio --kernel` 支持透传。文档入口（README/quickstart/`docs/spec/presentation-contract.md`/`docs/design/parity-pipeline-contract.md`）按新二进制与契约 `emitter.tool` 兼容标识更新。 |
 | 当前仍保留/未退役 | `crates/game-core/**`、`crates/game-leaf/**`、整个 `crates/game-oracle` 包（及其旧 CLI/参数/差分宿主）仍在；`game-shell-pc` 的 legacy 路径与旧核心默认回退保留至 Task8；`tools/` 历史 findings 中的旧 `game-shell-pc` 命令为历史证据不改写；首次运行默认入口仍 legacy（Task7b 后才切 `game-pc`）。 |
 
-阶段 2 出口仍未达成：仍需 Task7 100% Lord Tom TAS 到结局+用户看录屏、Task7b 默认切换与 `v-shell-exit` 独立复核，Task8 才可执行旧核心退役。
+阶段 2 出口按 D8 未达成：需 Task7b 默认切换与 `v-shell-exit` 独立复核（功能用例覆盖主要玩法 + 人看录像；人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞），通过后 Task8 才可执行旧核心退役；Task7 100% Lord Tom TAS 仅内部对拍，不作为退役硬前置。【2026-12-29 更正】
 
 > 【2026-12-26 更正：用户 m11771 裁定 A】Task7 验收通关改走无 bug 路线；100% Lord Tom TAS 仅作内部对拍/机制验证输入（不得用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch）。
+
+> 【2026-12-29 更正（verifier-retirement 复核 fail 后修订计划）】Task 7b/8 按 D8（用户 m31185）修订：验收出口=功能用例覆盖主要玩法 + 人看录像，不再要求无 bug 路线通关到结局；Task 7b 需同时把 `tools/contract/run.py` 默认 kernel 切 modern（保留显式 legacy 回退）；Task 8 增补 `proof-checks`、`routine-inventory`（先清理 game-core override）、`trace-diff`/`visual-diff` 退役与 `rust_test_count` 的 `baseline retire` 单独门禁提交、`Cargo.lock` 重新生成、全部工具消费者（含 `playable_door_smoke.sh`/`audio_gate*.sh`/`door_entry_repro.sh`/`sem_baseline.py`/`test_contract_run.py` 等）与 `data/status` 台账处置。用户本轮裁定：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像用户只看过部分，验收记录保留待确认，不登记「人看录像通过」。

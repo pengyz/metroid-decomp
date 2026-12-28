@@ -23,7 +23,7 @@ flowchart TB
   S0["阶段 0 · 表现层契约测试台（先做）<br/>旧实现为被测侧"]
   S1["阶段 1 · 等价重写内核第一竖切<br/>新架构内核：开机/标题/开始 → 第一房间 移动/跳跃/射击"]
   S2["阶段 2 · 等价覆盖 S1–S6<br/>新内核逐切片等价替代旧核心"]
-  G2{{"阶段 2 出口 = 「先用测试手段对齐表现层」达成<br/>35 T2 全绿 + 无 bug 路线通关（100% TAS 仅内部对拍，见 2026-12-26 更正） + 用户看录屏无异常 + 默认 game-pc"}}
+  G2{{"阶段 2 出口 = 「先用测试手段对齐表现层」达成<br/>功能用例覆盖主要玩法 + 人看录像（100% TAS 仅内部对拍，见 2026-12-26/28 更正）+ 默认 game-pc"}}
   S3["阶段 3 · 玩家可感知的现代化改造"]
   S4["阶段 4 · 旧架构退役与门禁切换"]
   S0 --> S1 --> S2 --> G2 --> S3 --> S4
@@ -107,6 +107,8 @@ flowchart TB
 
 > 【2026-12-28 更正：用户 m31185】阶段 2 出口判据更新为「功能用例覆盖主要玩法 + 人看录像」，完整通关 TAS 不再作为验收硬门；≤1 帧相位显式放宽见 `presentation-contract` §7.1。
 
+> 【2026-12-29 更正】按 D8 与用户本轮裁定（m33845）：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像只看过部分、不登记「人看录像通过」，验收记录保留待确认。Task 7 的 100% TAS 对拍为内部对拍、不作为退役硬前置；Task 7b 以 D8 功能验收 + `v-shell-exit` pass 为准。
+
 共享且无法在切片内独立删除的旧结构，按宪章 §4 留到阶段 4 一次删除。
 
 ### 5.1 阶段 2 实施进度（2026-12-18）
@@ -120,11 +122,11 @@ flowchart TB
 | S5 流程与叙事（流程完备） | **完成并通过出口复核**（Tasks 1–9 已合并 master；`v-stage5-exit` pass（2026-12-21，无阻断）；阶段 2 整体出口仍未达成） | 规格 `docs/spec/stage5-slice5-flow-narrative.md`（`v-spec5-s5` pass）；计划 `docs/superpowers/plans/2026-12-20-stage5-slice5-flow-narrative.md` | Tasks 1–9 独立 verifier pass 并合并 master（Task1 `bfafb627`、Task2 `3e8e58ef`、Task3 `d9a33044`、Task4 `362b4677`、Task5 `06a58aa8`、Task6 `13442e60`、Task7 `8fa1c978`、Task8 `0de63ead`、Task9 `b6c8eabe`）；Task9 findings/ledger §14/开发计划/计划收口（`v-stage5-task9` pass）；Task10 出口复核 `v-stage5-exit` **pass**（无阻断，findings §8） | 新增 3 个自然 T2：`s5-title-flow`/`s5-password-flow`/`s5-gameover-password` pass(match，3 runs，无 provisions)；契约 40 字段/15 事件/34 场景（mapping `16185985…`）；全34场景回归 20 pass、2 既有 S3 偏差、11 legacy-only、T1 capture_fail（S6 `sfx_triggered`）；`password-justin` 仍因 `room_entered` 瞬态 fail(diverge) 登记 legacy 偏差；Boss/Tourian/Ending 全流程自然 T2 登记缺口；`workspace` 2112/0/1；`pytest` 130；`gates check` 26/0/3/1；`l4` PASS 172；`all` EXIT=1 唯一既有 T1⑥；阶段 2 整体出口未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换） |
 | S6 音频（声音事件层 + APU 后端） | **完成并通过出口复核（Tasks 1–9 已合并 master；Task10 S6 出口复核 `v-stage6-exit` pass（2026-12-21，无阻断）；阶段 2 整体出口仍未达成）** | 规格 `docs/spec/stage6-slice6-audio.md`（`v-spec6-s6` pass）；计划 `docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md` | Tasks 1–8 独立 verifier pass 并合并 master（`fcb077ab`、`957ffd63`、`c8f2d182`、`11c0a173`、`c0915efc`、`8388b849`、`885e125c`、`ff463458`）；Task8 用户试听确认音效/音乐可听、无明显卡顿或爆音；Task9 `v-stage6-task9` pass（`29c4476b`）；Task10 `v-stage6-exit` pass（2026-12-21，无阻断，findings §8.5） | 新增自然 T2 `s6-sfx-flow`/`s6-bgm-flow` pass；契约 40 字段/15 事件/36 场景（mapping `16185985…`）；T1 modern `sfx_triggered` 374（oracle 238），既有 f18 `game_mode_changed` 分歧且未到结局；`workspace` 2200/0/1；`pytest` 契约 28；`gates check` 26/0/3/1；`l4` PASS 172；`all` 169/173 既有环境项；BUG-090 关闭（历史保留）；阶段 2 整体出口仍待 T1 到结局+用户看录屏、100% 整片回放、默认路径切换与出口复核 |
 - S1 范围限规格 §1.1：玩家动作/物理/受击/无敌/死亡与重生初始化、beam/导弹/炸弹与 3 槽投射物、输入意图；**未包括**敌人实现/伤害触发源（S3）、门/电梯/滚动（S2）、道具与进度（S4）、密码/Boss/结局流程（S5）、音频（S6），且在 S1 契约场景中躲避/规避起始房敌人接触（spec §5.4 与更正）；T1 any% 目前只验证重采语义/事件计数不变，未声称整片走到结局（阶段 2 整体出口硬门仍待 S2–S6 达成）。旧玩家/武器实现现仅冻结作交叉参考与 legacy 缺省路径回归网（`docs/design/legacy-retirement-ledger.md` §4/§10），阶段 4 统一删除。
-- 阶段 2 出口未达成：S2–S6 切片已完成，仍需无 bug 路线通关到结局 + 用户看录屏（100% Lord Tom TAS 降级为内部对拍，见 2026-12-26 更正）、100% fm2 P1+P2+cmd 自检、默认入口切 `game-pc`、阶段 2 出口 `v-shell-exit` 独立复核（any% 6725M 保留非通关 fixture，不再作出口判据）。
+- 阶段 2 出口按 D8 未达成：S2–S6 切片已完成，需默认入口切 `game-pc`、阶段 2 出口 `v-shell-exit` 独立复核（功能用例覆盖主要玩法 + 人看录像；人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞）；不再要求无 bug 路线通关到结局（2026-12-28 用户 m31185；见 2026-12-26 更正）；100% TAS 仅内部对拍；100% fm2 P1+P2+cmd 自检保留；any% 6725M 保留非通关 fixture。【2026-12-29 更正】
 
 ### 5.2 外壳分层与入口接线进度（2026-12-22）
 
-按 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 实施：Task1 `game-audio-apu`（`49be5314`）、Task2 `game-app`/场景投影/`game-domain::hash`（`10b1f2f8`）、Task3 `game-contract` 测试台（`abf550f6`）、Task4 legacy 宿主迁 `game-oracle`/shell PCM-only/删旧 APU（`6c06a8ab`）、Task5 `game-pc` modern 产品入口（`63b0902e`）已合并；Task6 工具/文档接线正在 `wp-shell-task6-tools` 收口（`tools/audio_gate.sh --kernel modern` 含 provisions/manifest 断言）。当前默认 `default-members` 仍为 `crates/game-oracle`（legacy 回退），Task7 100% Lord Tom TAS 对拍到结局+用户看录屏、Task7b 切 `default-members=crates/game-pc` 与 `v-shell-exit`、Task8 删除 `game-core`/`game-leaf`/`game-oracle` 均未完成；阶段 2 出口未达成，阶段 3/4 未开始。
+按 `docs/design/shell-layering-reintegration.md` 与 `docs/superpowers/plans/2026-12-22-shell-layering-reintegration.md` 实施：Task1 `game-audio-apu`（`49be5314`）、Task2 `game-app`/场景投影/`game-domain::hash`（`10b1f2f8`）、Task3 `game-contract` 测试台（`abf550f6`）、Task4 legacy 宿主迁 `game-oracle`/shell PCM-only/删旧 APU（`6c06a8ab`）、Task5 `game-pc` modern 产品入口（`63b0902e`）已合并；Task6 工具/文档接线正在 `wp-shell-task6-tools` 收口（`tools/audio_gate.sh --kernel modern` 含 provisions/manifest 断言）。当前默认 `default-members` 仍为 `crates/game-oracle`（legacy 回退），Task7 100% Lord Tom TAS 仅内部对拍（不再作为退役硬前置）、Task7b 切 `default-members=crates/game-pc` 与 run.py 默认 modern + `v-shell-exit`（D8 功能用例 + 人看录像，部分观看待确认；残留 known-gap 7/8/11/12/13/20 登记不阻塞）、Task8 删除 `game-core`/`game-leaf`/`game-oracle` 均未完成；阶段 2 出口按 D8 未达成，阶段 3/4 未开始。【2026-12-29 更正】
 
 ## 6. 阶段 3：玩家可感知的现代化改造
 

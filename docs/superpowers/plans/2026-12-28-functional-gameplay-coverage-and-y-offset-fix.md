@@ -130,8 +130,10 @@
 
 - [x] 全量运行 83+ 场景（含新增竖滚）；生成 `docs/findings/functional-coverage.md`（每场景：strict 结论、functional 结论、known-gap/归因、证据路径）；分类 strict `match` / `functional_pass` / `fail`（附 known-gap 编号）/ `not_covered`。
 - [ ] **功能验收出口判定（P2-4）**（出口判定已写；人看录像待用户确认）：矩阵每行玩法都有一条功能用例且结论为 `strict match` 或 `functional_pass` 或「原版 quirk/已裁定不修」known-gap 或裁定不实现；无未解释的 `fail`；`not_covered` 仅限已登记项（如 `killenemy`）；人看录像逐项确认无异常并登记验收记录。**「待修」true-diff known-gap（如 known-gap 13）不得仅凭登记通过**：须根因定位/修复或用户明确裁定；`docs/findings/functional-coverage.md` 单列「待修真差清单」（known-gap 编号、帧号、字段、责任任务）。
+  > 【2026-12-29 用户裁定】known-gap 7/8/11/12/13/20 登记为残留 known-gap、退役后继续修，不阻塞旧核心退役；13 条录像用户只看过部分，不登记「人看录像通过」，保留待确认。
 - [ ] 真差（不以相位放宽掩盖）（清单已列于 `functional-coverage.md` §3；逐项按层定位待后续任务）：Task 8 批次 B/C/D 无 shift 对齐的槽（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4）逐项按层定位：移植错误→修（含 ASM 证据与单测）；原版 quirk→登记 `bug-ledger`/known-gap。M8 Kraid、M9 f360、M15 岩浆/Varia 同样处置。
 - [ ] 人看录像（13 条 mp4 已生成于 `analysis/contract/_recordings/`，待用户观看确认）：为用户录制覆盖各玩法（移动/跳跃/射击/敌人/门/道具/能力/电梯/岩浆/结局/竖滚显示）的录屏，逐项确认无异常（列入验收记录）。
+  > 【2026-12-29 用户裁定】只看过部分，未登记通过；退役按用户 m33845 指令推进，验收记录如实标注部分观看。
 - [x] 文档/矩阵更新；全量验证（cargo test / gates / pytest / run.py）；提交；独立 verifier（verifier-task2 pass）；向用户汇报功能用例覆盖结果与剩余 known-gap。
 
 ## Review Focus

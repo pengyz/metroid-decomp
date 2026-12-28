@@ -1,7 +1,7 @@
 # Shell 分层与集成方案
 
 > 状态：方案 v4（2026-12-22，用户 m52972/m53212/m53637 裁定；按 `v-shell-layering` 多轮独立对抗复核 blocked 修订）。
-> 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。
+> 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。【2026-12-29：Task 7/7b/8 计划已按 D8 与 verifier-retirement 复核修订（Task 7 内部 TAS 对拍不阻塞退役；Task 7b 默认切换 + v-shell-exit；Task 8 删除旧核心与门禁/基线处置），尚未执行】
 
 > 【2026-12-26 更正：用户 m11771 裁定 A】引擎按 D4 保真；Task7 的验收通关改走无 bug 路线，不得使用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch（卡门/穿墙/离屏冻结/空中弹跳/2P A+UP 重置等）；100% Lord Tom TAS 仅作内部对拍/机制验证输入，不作验收输入基准。
 > 【2026-12-28 更正：用户 m31185】Task7 验收出口改为功能用例覆盖主要玩法 + 人看录像；100% TAS 保持内部对拍仪器；相位放宽以 `frame_compare.phase_tolerance` 显式声明。
@@ -117,7 +117,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   `game-present-nes` layer=`leaf`（既有），`game-app` layer=`game`（应用装配，
   需证明/`admission` 路径重写），`game-contract` layer=`tool`（测试台），
   `game-pc` layer=`pc-shell`（产品入口，证明指向 `docs/design/shell-layering-reintegration.md`）。
-- `default-members`：Task 4 把根 `Cargo.toml` 的 `default-members` 指向 `crates/game-oracle` 并设其 `default-run = "game-shell-pc"`（过渡，不切到 `game-pc`）；Task 5 不切；Task 7b（100% TAS 验证通过后，删除旧核心前）切到 `crates/game-pc` 并做阶段2出口 `v-shell-exit` 复核；Task 8 仅从 workspace members 删除 `crates/game-oracle`。`game-shell-pc` 包本身只保留平台库。
+- `default-members`：Task 4 把根 `Cargo.toml` 的 `default-members` 指向 `crates/game-oracle` 并设其 `default-run = "game-shell-pc"`（过渡，不切到 `game-pc`）；Task 5 不切；Task 7b（D8 功能验收 + v-shell-exit 通过后，删除旧核心前；Task 7 100% TAS 仅内部对拍、不阻塞退役）切到 `crates/game-pc` 并做阶段2出口 `v-shell-exit` 复核；Task 8 仅从 workspace members 删除 `crates/game-oracle`。`game-shell-pc` 包本身只保留平台库。
 - 源标识符清理：`drain_apu`→`drain_audio`（含 ModernDriver/旧适配器），测试名/变量
   同样改名；新 strict 目录不得出现 `apu/pulse/triangle/noise/...` 与 hex 字面量；
   `game-audio-apu` 内源码可自由使用（豁免）；**strict crate 不得以任何形式（含 Cargo
@@ -184,21 +184,24 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   Files 纳入 `tools/scenario_run.py`、`tools/movie_ref/movie_sched.py`、`tools/movie_check.py`（不是 `tools/movie_ref/movie_check.py`）。
 - 新内核跑 100%：与 FCEUX 原生 oracle 对比事件计数（ending_reached/ending_kind 帧 120784/121988/
   122565/122700、`player.position`/health 等）；任何分歧按真 bug/时序相位/缺口分类，不新增容差；
-  未到结局/未通过则**停止在验证阶段，不进入退役**。
+  未到结局/未通过则**停止在验证阶段，不进入退役**。【2026-12-29 更正：Task 7 内部 100% TAS 对拍结果如实记录，不阻塞退役；Task 7b/8 以 D8 功能验收 + `v-shell-exit` pass 为准，见下方 2026-12-29 更正】
 - 契约场景统计以 manifest 为准（当前 36=35 T2+1 T1，含 legacy/已知偏差项），不得写成“36 T2 全绿”；
   any% `t1-any-6725m` 仍不到结局（f28690 无 ending_reached），保留为非通关 fixture。**阶段 2 出口文书修订已完成用户授权**：
   用户 m52972/m53212/m53637 已裁定将“any% 到结局+默认 game-shell-pc”替换为“100% TAS 到结局+
   用户看录屏+默认 game-pc”；宪章/开发计划/计划/账本已按此同步，Task 6 记录授权号与证据。
-- 验证通过判据（先于删除）：无 bug 路线新内核通关（2026-12-26 用户 m11771 裁定 A；100% TAS 仅内部对拍，不得用 BUG-092/112–115） + ending/事件读数与 FCEUX 对照通过 + 用户看录屏
+- 验证通过判据（先于删除；【2026-12-29 已被 D8 取代，见下方更正】）：无 bug 路线新内核通关（2026-12-26 用户 m11771 裁定 A；100% TAS 仅内部对拍，不得用 BUG-092/112–115） + ending/事件读数与 FCEUX 对照通过 + 用户看录屏
   （用户已同意提交 Task8 音频，但录屏需另录/展示） + 35 T2 全部 pass/既有偏差登记 + 全量
   `cargo test --workspace --locked`、`run.py check`、`pytest`、`gates check` 通过；新 crate 依赖/边界
   门禁通过；不满足则停。
+  > 【2026-12-29 更正】按 D8（用户 m31185）验收出口改为「功能用例覆盖主要玩法 + 人看录像」，不再要求无 bug 路线通关到结局；100% TAS 仅内部对拍。用户本轮裁定：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像用户只看过部分，验收记录保留待确认，不登记「人看录像通过」。
 
 ### 2.8 阶段 4 退役前置、闭包与门禁替换
 
 - 删除例外句：**未通过验证不得进入退役**；迁移期间保留旧入口（迁到 `game-oracle` legacy 宿主）
   作新/旧双跑回退面，通过后切默认删除。
-- 顺序：Task 4 把根 `Cargo.toml` 的 `default-members` 指向 `crates/game-oracle` 并设其 `default-run = "game-shell-pc"`（legacy 宿主，不切到 game-pc）；Task 5 只交付 `game-pc`，不切默认；**Task 7b（Task7 验证通过后、删除前）**把 `default-members` 切到 `crates/game-pc` 并执行阶段2出口 `v-shell-exit` 复核；Task 8 删除 `game-oracle` 并完成阶段4。Task 5/7b 之前保留旧入口双跑回退面。
+  > 【2026-12-29 更正】此处的「验证」= D8 功能验收 + Task 7b 的 `v-shell-exit` pass；Task 7 内部 100% TAS 对拍不作为退役硬前置。`v-shell-exit` 通过条件见计划 Task 7b（部分观看待确认不登记通过、残留 known-gap 7/8/11/12/13/20 登记不阻塞、84 场景可复现汇总）。
+- 顺序：Task 4 把根 `Cargo.toml` 的 `default-members` 指向 `crates/game-oracle` 并设其 `default-run = "game-shell-pc"`（legacy 宿主，不切到 game-pc）；Task 5 只交付 `game-pc`，不切默认；**Task 7b（删除前）**把 `default-members` 切到 `crates/game-pc`、把 `tools/contract/run.py` 默认 kernel 切到 `modern`（保留显式 `--kernel legacy` 回退）并执行阶段2出口 `v-shell-exit` 复核；Task 8 删除 `game-oracle` 并完成阶段4。Task 5/7b 之前保留旧入口双跑回退面。
+  > 【2026-12-29 更正】Task 7b 前置按 D8 验收范式（功能用例覆盖主要玩法 + 人看录像），不再要求无 bug 路线通关到结局；残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap 退役后继续修，13 条录像部分观看待确认。
 - 删除前机械闭包清单（逐项先改/删后核）：`cargo tree -i game-core`/`-i game-leaf`；
   全仓 grep `game_core`/`game_leaf`/`game-core`/`game-leaf`/`game-oracle`/`game-shell-pc`：
   - `crates/game-shell/game-shell-pc/src/{main.rs,script.rs,contract.rs,bin/apu_dump.rs}`（Task 4 把 legacy/modern 宿主迁出；`lib.rs` 保留并改写为仅平台库 API；`sha256.rs` 已在 Task2 删）
@@ -206,7 +209,8 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   - `crates/game-core/tests/*` 8 个 integration tests、`crates/game-core`/`crates/game-leaf` 全目录、crates/game-sim 中依赖旧结构测试（若有）
   - `tools/port_coverage.py`、`tools/l4_diff_run.py`、`tools/diff_traces.py`、`tools/sem.py`、`tools/playable_gate.py`、`tools/tas_replay_diff.py`、`tools/nes_map_check.py`、`tools/no_raw_addr.py`、`tools/raw_surface.py`、`tools/rewrite_coverage.py`、`tools/raw_execution_report.py`、`tools/stage_a_nodes.py`、`tools/fix_dispatch.py`、`tools/diff_visual.py`、`tools/entity_ownership.py`、`tools/lag_oracle_table.py`、`tools/tests/test_nes_map.py`、`tools/tests/test_lag_oracle_rust_leg.py` 等改/删；`tools/movie_ref` **逐文件清单**：保留参考链 `movie_sched.py`/`fceux_ref.lua`/`bizhawk_ref.lua` 及纯解析工具，删除或改写依赖 `game-core`/`game-oracle`/旧 Rust 宿主的 `align_legs.py`/`compare_bizhawk_rust.py`/`mechanism_scene.py`/`room_sweep.py` 等（Task8 提交 grep 机械清单）；`tools/movie_check.py` 保留为 TAS 输入自检
   - `gates/cli.py` 中依赖 game-core/旧字节面门禁（WP4.2：退役 nes-map/no-raw-addr/raw-surface/semantic-purity，注册 architecture-boundary/契约门禁/领域测试）；同步 `gates/lib_semantic.py`、`gates/miri.sh`、`gates/architecture_boundary.py`、`gates/README.md`；门禁改动单独 commit
-  - `data/status/*` 基线/层账本、`Cargo.toml` workspace members（default-members 由 Task7b 定）、文档/AGENTS。
+  - 【2026-12-29 增补（verifier-retirement 复核）】`proof-checks`（`PROOF_SURFACE` 含 game-core/game-oracle int-x/int-y，缺文件即 FAIL）、`routine-inventory`（376 条 game-core override/147 条 candidate 须先清理再决定分母退役或重定基，禁止只 `--write`）、`trace-diff` 与 `visual-diff`（旧腿消失，退役/重定向不得静默空跑）、`rust_test_count`（用 `baseline retire` 单独门禁 commit，禁只升不降绕过）；保留 `bankvars` 与 L4 FCEUX 活跃路径（`gate_l4_fceux`/`tools/l4_fceux_judge.py`/`shots_fceux/gen4`）。工具消费者增补：`tools/playable_door_smoke.sh`、`audio_gate*.sh`、`audio_assert.py`、`tools/scenarios/check_door_chain.py`、`tools/scenarios/ability/run.sh`、`door_entry_repro.sh`、`sem_baseline.py`、`tools/int_x_smt_proof.py`、`tools/tests/test_contract_run.py`；`Cargo.lock` 重新生成入库；`crates/game-pc/src/main.rs:145` 旧命令提示更新；`data/status` 增补 `layer-ledger.json`/`arch_coupling_allowlist.json`/`data_boundary_allowlist.json`/`semantic_purity_baseline.json`/`completeness_matrix.json`；CI/hook 已核实无 `.github/workflows`/入库 `scripts/`，不需改 workflow。
+  - `data/status/*` 基线/层账本、`Cargo.toml` workspace members（default-members 由 Task7b 定）、文档/AGENTS、`Cargo.lock`。
 - `sha256_hex` 已在 Task 2 迁 `game-domain::hash`，旧 shell 副本 Task 2 删除；`game-platform/src/apu.rs` 在 Task 4 删除；`apu_dump` 在 Task 4 迁入 game-oracle legacy、Task 8 随 game-oracle 整包删除；现代 Tier-1 音频仪器由 `game-contract`（Task 3 交付 `--audio-dump/--audio-log`）提供。
 - 参考轨道：只删依赖 `game-core` 的 Rust 差分宿主；FCEUX 2.2.3 harness/`rom/`/`movies/` 永久保留，D3 不变。
 - 删除后验证：`cargo metadata`/`cargo tree` 无 game-core/game-leaf；`gates check` 通过且门禁
@@ -216,10 +220,10 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
 
 - `wp-modern-shell-driver` 未提交改动（`main.rs`/`modern.rs` 窗口 modern 路径）先按本方案迁移/
   丢弃：modern 逻辑去 `game-app`/`game-contract`；不得在 shell 留新 legacy/modern 分派。
-- 根 `default-members`：Task 4 指向 `crates/game-oracle`（包内 `default-run="game-shell-pc"`），Task 5 不切，Task 7b（验证通过后）切 `crates/game-pc`，Task 8 只删 oracle members。所有脚本调用从 `-p game-shell-pc` legacy 改为 `-p game-oracle --bin game-shell-pc`（Task 4 Files 含 `tools/playable_door_smoke.sh`、`tools/door_entry_repro.sh` 等）。
+- 根 `default-members`：Task 4 指向 `crates/game-oracle`（包内 `default-run="game-shell-pc"`），Task 5 不切，Task 7b（D8 验收 + v-shell-exit 通过后）切 `crates/game-pc`，Task 8 只删 oracle members。所有脚本调用从 `-p game-shell-pc` legacy 改为 `-p game-oracle --bin game-shell-pc`（Task 4 Files 含 `tools/playable_door_smoke.sh`、`tools/door_entry_repro.sh` 等）。
 - `game-platform/src/apu.rs` 的 `pub mod apu`、shell 的 `tone_write_register`/`PcAudio`/`apu_dump`
   按 §2.5/§2.6 迁移。
-- 本轮 `wp6` 已完成阶段 6 切片（S6 出口 pass），阶段 2 整体出口未达成；本方案完成后按无 bug 路线通关证据更新阶段 2 出口判定（2026-12-26 更正；100% TAS 仅内部对拍）。
+- 本轮 `wp6` 已完成阶段 6 切片（S6 出口 pass），阶段 2 整体出口未达成；本方案完成后按无 bug 路线通关证据更新阶段 2 出口判定（2026-12-26 更正；100% TAS 仅内部对拍）。【2026-12-29 更正：按 D8 功能用例覆盖 + 人看录像更新阶段 2 出口判定，不再要求无 bug 路线通关到结局；录像部分观看待确认】
 
 ### 2.10 完备性检查表（v4 更新）
 

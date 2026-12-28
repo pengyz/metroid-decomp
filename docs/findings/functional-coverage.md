@@ -10,6 +10,7 @@
 - 归因完备性：54 diverge + 1 not_covered **全部有归因**（known-gap 1/5/6/7/8/9/10/12/13/14/15/16/17/18 或本轮新增 known-gap 19/20，或用户裁定不实现），无未解释 fail；`not_covered` 仅 `killenemy`（历史探针，已登记）。
 - 功能验收出口（M1–M15，见 §2）：每行均有功能用例；结论为 strict match、已登记 known-gap（原版 quirk/裁定不修）或裁定不实现；**无未解释 fail**。
 - **待修真差清单见 §3**（不可仅凭登记通过验收）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差异）、known-gap 8（FrameCount +2，需改 boot 时序）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆伤害 3 帧未解释部分）、known-gap 20（M9 title f360 / gameover player_died 2403 vs 3255 根因未证）。
+  > 【2026-12-29 用户裁定】上述 6 项（known-gap 7/8/11/12/13/20）登记为残留 known-gap，不阻塞旧核心退役，退役后继续定位修复（挂任务卡）。
 - 人看录像：见 §4。
 
 ## 1 场景逐条表（84 场景）
@@ -151,7 +152,7 @@
   - 门/敌人：`place-room-10-red-door-slice.mp4`（1600 帧）、`place-room-21-enemy-slice.mp4`（1250 帧）、`place-room-kraid-slice.mp4`（1800 帧）
   - 电梯/换区/最终路径：`place-room-tourian-route-slice.mp4`（3600 帧）
   - 结局链：`place-room-ending-slice.mp4`（3810 帧，覆盖 f800–4600：结局电梯 → EndGame → EndingType → credits 滚屏）
-- 人看结论：**待用户观看确认**（用户 m31185 验收出口=功能用例+人看录像）。观看后在此登记「已看/未看 + 异常项」。
+- 人看结论：**部分观看，待确认**（用户 m31185 验收出口=功能用例+人看录像）。【2026-12-29 用户裁定】13 条中用户只看过部分，不登记「人看录像通过」，保留待确认；退役按用户 m33845「通过后落地」指令推进，验收记录如实标注部分观看。观看完整后在此登记「已看/未看 + 异常项」。
 
 ## 5 复现
 
