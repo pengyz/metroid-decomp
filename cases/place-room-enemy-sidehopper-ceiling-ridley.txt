@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 D / M11）：provisions 放置 Samus 到 area4 room 0x27 (map 5,2) 位置 (36,169)，观察 SidehopperCeiling（type 3）槽1(156,40)+PipeBug 洞 slot48(48,184)。
+name place-room-enemy-sidehopper-ceiling-ridley
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

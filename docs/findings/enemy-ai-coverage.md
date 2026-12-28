@@ -77,18 +77,18 @@
 
 | type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
 |---|---|---|---|---|---|---|
-| 0 | Swooper00 | real | `ai.rs` swooper | 11 / (4,7) / slot3,4（仅） | 待建 | 待对拍 |
+| 0 | Swooper00 | real | `ai.rs` swooper | 11 / (4,7) / slot3,4（仅） | `place-room-enemy-swooper-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot4 shift −6（445/445）全对齐、slot3 −4 仅 442/447（激活 oracle 959 / modern 955） |
 | 1 | Swooper01 | real | `ai.rs` swooper | 无独立房 | — | 同 area1：Swooper 的 targeting AI 状态（非独立怪种） |
-| 2 | SidehopperFloor | real | `ai.rs` sidehopper | 0C / (14,7) / slot3,4（仅） | 待建 | 待对拍 |
-| 3 | SidehopperCeiling | real | `ai.rs` sidehopper | 27 / (5,2) / slot1（与 PipeBug 洞同房）；1E 无 | 待建 | 待对拍 |
+| 2 | SidehopperFloor | real | `ai.rs` sidehopper | 0C / (14,7) / slot3,4（仅） | `place-room-enemy-sidehopper-floor-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot3/4 无 shift 对齐（f950 位置 oracle(54,106)/(110,106) vs modern(74,71)/(96,50)，真差异，known-gap 7） |
+| 3 | SidehopperCeiling | real | `ai.rs` sidehopper | 27 / (5,2) / slot1（与 PipeBug 洞同房）；1E 无 | `place-room-enemy-sidehopper-ceiling-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot1 无 shift 对齐（f950 位置 oracle(174,60) vs modern(96,109)，真差异）；slot0 PipeBug 洞 type 7/255 残留（未激活） |
 | 4,5 | Remove | remove | — | 无房 | — | 缺口：无房 |
-| 6 | Crawler | real | `ai.rs` crawler | 09 / (9,11) / slot3,4（仅） | 待建 | 待对拍 |
-| 7 | PipeBug | real（hole） | `spawn.rs` | 1B / (27,3) / hole slot32,48（仅 2 洞） | 待建 | 待对拍 |
+| 6 | Crawler | real | `ai.rs` crawler | 09 / (9,11) / slot3,4（仅） | `place-room-enemy-crawler-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot3 shift −5 仅 188/446、slot4 无对齐（真差异，known-gap 7） |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 1B / (27,3) / hole slot32,48（仅 2 洞） | `place-room-enemy-pipebug-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot2/3 PipeBug(7) shift −4（447/447）、−6（445/445）全对齐 |
 | 8 | Remove | remove | — | 无房 | — | 缺口：无房 |
-| 9 | Ridley | boss | `boss.rs` | 12 / (9,7) / slot0（与？同房：仅 t9） | 待建 | 待对拍 |
+| 9 | Ridley | boss | `boss.rs` | 12 / (9,7) / slot0（与？同房：仅 t9） | `place-room-enemy-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot0 无 shift 对齐（激活 oracle 950 / modern 980，差 30 帧）；槽1-4 短暂非零（激活 oracle 957–1007 / modern 954–1001）、槽5 RidleyFireball(10) 无对齐 |
 | A | RidleyFireball | boss-child（`PROJECTILE_TYPE` 含 type 10，`boss.rs:20/:247-289`） | `boss.rs` | 无房（Ridley 房触发） | Ridley 场景覆盖 | Boss 衍生 |
 | B | Remove | remove | — | 无房 | — | 缺口：无房 |
-| C | Multiviola | real | `ai.rs` multiviola | 1C / (21,14) / slot0,1,2,3（仅） | 待建 | 待对拍 |
+| C | Multiviola | real | `ai.rs` multiviola | 1C / (21,14) / slot0,1,2,3（仅） | `place-room-enemy-multiviola-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot0/2 shift −6（445/445）、slot1/3 −4（447/447）全对齐 |
 | D | Remove | remove | — | 无房 | — | 缺口：无房 |
 | E | Polyp | real | `ai.rs` polyp | **无房** | — | 缺口：无房 |
 | F | Remove | remove | — | 无房 | — | 缺口：无房 |
@@ -182,6 +182,28 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
   Metroid/Rinka/Skree(未激活) 为真差异（known-gap 7 域，Task 8 待收敛）；skree-kraid 的 Skree 在 950..1400 内
   两侧均为 resting（未激活），未覆盖其攻击行为（需更长窗或不同放置）。
 - 本批不设 shift、不放宽阈值；场景 notes 记录对拍结果。
+
+## 批次 D 对拍结果（2026-12-28）
+
+七场景已建（`cases/place-room-enemy-{swooper,sidehopper-floor,sidehopper-ceiling,crawler,pipebug,ridley,multiviola}-ridley.txt`
++ `data/contract/scenarios.json`，provisions 含 `area=4` + 放置组 f800，`frame_compare` 950..1400、`shot_range` 900..1400、
+`observe_fields` 21（pipebug-ridley +`enemy.pipe_bug_holes`）、checkpoints 800/921/1000/1161/1250/1400）：
+
+| 场景（房间） | 目标槽（类型） | 最佳 shift | 备注 |
+|---|---|---|---|
+| swooper-ridley（11） | slot3(0)、slot4(0) | −4 仅 442/447；−6（445/445） | 激活 O/M 959/955、950/950 |
+| sidehopper-floor-ridley（0C） | slot3/4(2) | 无对齐 | f950 O(54,106)/(110,106) vs M(74,71)/(96,50) |
+| sidehopper-ceiling-ridley（27） | slot1(3)、slot0 PipeBug(7/255) | 无对齐 | f950 O(174,60) vs M(96,109)；slot0 type 7/255 残留未激活 |
+| crawler-ridley（09） | slot3(6)、slot4(6) | −5 仅 188/446；无 | 真差异 |
+| pipebug-ridley（1B） | slot2/3(7) | −4（447/447）、−6（445/445） | 全对齐 |
+| ridley（12） | slot0 Ridley(9)、槽1-4 短暂非零、slot5(10) | 无 | 槽0激活 O 950/M 980（差 30 帧）；槽1-4 O 957–1007/M 954–1001；slot5 RidleyFireball 无对齐 |
+| multiviola-ridley（1C） | slot0-3(12) | −6/−4 全对齐 | 445/445、447/447 |
+
+- 七场景均 `fail(diverge)`，首分歧均 f921 `world.scroll_x`（oracle 226–228 / modern 236–238；跨区 `area` 夹具
+  BankInit GFX 帧耗，known-gap 6）；950..1400 非槽字段全一致。
+- 判读：Swooper slot4 / PipeBug 槽 / Multiviola 槽为整数 shift 全对齐（相位）；Sidehopper / Crawler / Ridley /
+  Swooper slot3（部分）/ RidleyFireball 为真差异或混合（known-gap 7 域，Task 8 待收敛）。
+- 本批不设 shift、不放宽阈值。
 
 ## 缺口清单（无房间）
 

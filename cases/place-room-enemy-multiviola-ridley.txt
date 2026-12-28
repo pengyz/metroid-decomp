@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 D / M11）：provisions 放置 Samus 到 area4 room 0x1C (map 21,14) 位置 (20,113)，观察 Multiviola（type 12）槽0-3(156,56)/(220,56)/(188,104)/(108,104)。
+name place-room-enemy-multiviola-ridley
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end

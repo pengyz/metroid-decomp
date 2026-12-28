@@ -1,0 +1,10 @@
+# 分段验证 slice（Task 8 批次 D / M11）：provisions 放置 Samus 到 area4 room 0x09 (map 9,11) 位置 (196,65)，观察 Crawler（type 6）槽3(140,24)/槽4(140,120)。
+name place-room-enemy-crawler-ridley
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+capture 800 before-place
+capture 950 after-place
+capture 1250 mid
+capture 1400 end
