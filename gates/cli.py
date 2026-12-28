@@ -2382,9 +2382,6 @@ DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc"}
 DEP_BACKEND_PACKAGES = {"game-present-nes", "game-audio-apu"}
 # 过渡期仅保留既有边（Task4 已清 shell→present-nes；Task8 清 core→present-nes）。
 # 不按 crate 整体豁免，避免掩盖新增违规。
-DEP_LEGACY_BACKEND_EXIT = {
-    ("game-core", "game-present-nes"),
-}
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
 # - 生产 crate 不得被观测/对拍 crate（game-oracle）反向依赖；
 # - game-core 不得依赖 shell/platform/oracle；
@@ -2541,8 +2538,7 @@ def evaluate_dependency_direction(root: Path = ROOT) -> dict:
                 counts["violations"] += 1
                 problems.append(f"{pkg}: {section} 依赖 {dep}（禁止方向）")
             if (dep in DEP_BACKEND_PACKAGES
-                    and pkg not in DEP_COMPOSITION_ROOTS
-                    and (pkg, dep) not in DEP_LEGACY_BACKEND_EXIT):
+                    and pkg not in DEP_COMPOSITION_ROOTS):
                 counts["violations"] += 1
                 problems.append(
                     f"{pkg}: {section} 依赖后端 {dep}（仅组合根 game-contract/game-pc/game-oracle 可依赖）")
