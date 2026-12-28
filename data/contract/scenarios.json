@@ -1775,6 +1775,123 @@
       "media": {}
     },
     {
+      "id": "place-room-tourian-route-slice",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-tourian-route-slice.txt",
+        "start_frame": 1,
+        "end_frame": 3600
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 43
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 4
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 224
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 2
+        },
+        {
+          "frame": 800,
+          "name": "gear",
+          "value": 16
+        },
+        {
+          "frame": 800,
+          "name": "kraid_status",
+          "value": 130
+        },
+        {
+          "frame": 800,
+          "name": "ridley_status",
+          "value": 130
+        },
+        {
+          "frame": 940,
+          "name": "door_entry_status",
+          "value": 0
+        }
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.position_x",
+        "player.position_y",
+        "player.facing",
+        "world.area",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "world.kraid_status",
+        "world.ridley_status",
+        "world.bridge_spawned",
+        "player.health",
+        "player.projectile_0",
+        "player.projectile_1",
+        "player.projectile_2",
+        "player.gear"
+      ],
+      "observe_events": [
+        "game_mode_changed",
+        "player_damaged"
+      ],
+      "checkpoints": [
+        800,
+        940,
+        1100,
+        1300,
+        1400,
+        2500,
+        2700,
+        2900,
+        3100,
+        3300,
+        3500
+      ],
+      "frame_compare": {
+        "from_frame": 2361,
+        "to_frame": 3600,
+        "shift": 0
+      },
+      "shot_range": [
+        2361,
+        2460
+      ],
+      "notes": "M14 最终路径（Tourian 入口链）：room43 放置 (224,113) dir2，两像已抬 kraid/ridley=130 且 f940 door_entry_status=0（放置 pan 完成后清零，否则 update_bridge 不生成桥）；桥 8 块 TileBlast 补全后 hold left 到平台下，hold down 进 morph ball 滚过平台下 16px 净空，左行到左蓝门（cols0-1 门瓦 161，shutter col2），press up 起身、press b 打蓝门，hold left 走入门瓦触发 SamusEnterDoor（entry=0x82、dscr=2）→ ScrollDoor 左滚换房到 room44（map_x 4→3、scroll_x 255→0，ScrollDir=Left 装载，门所在名表页门挡不挡左滚）→ room44 右侧 x=225 → 左走到电梯 x=128 → hold down → ScrollXToCenter（scroll_x=0 不滚、ScrollDir&=1）→ Move/ScrollY：f1822 map_y 2→3 (3,3)=Room01 载入、scroll_y 1..239→0 → f2065 area 0→3（ElevatorD8BF 只换区不重载房间）→ 继续 ScrollY：f2095 map_y 3→4，(3,4)=WorldMap 0x0E=Tourian Room0E 载入（raw $005A=14=0x0E）→ f2337 到站 standing (128,112) area 3 map(3,4)。行为双端 compare 2361..3600 逐帧 match（21 字段）；f800..1479 亦 match。已知差：门滚启动后 f1480–1608 载入窗相位 1 拍（f1480 oracle scroll_x=254/modern 255，f1482 起 modern 恒落后 1 帧；known-gap 15/16），f1608 起 door_entry_status/position_x 差 1，f1822 竖滚起 position_y/scroll_y 相位差 1，f2065 area 切换与 f2095/f2337 到站时刻各有数帧相位差（known-gap 10 族，转场冻结投入），f2361 起恢复一致。终态 checkpoints 2500/2700/2900/3100/3300/3500：area=3、map(3,4)、player rolling (128,120)。证据：FCEUX /tmp/route-oracle28（match 2361..3600）与 raw $005A f1479=44、f1822=240($F0)、f2095=14(0x0E)。",
+      "title": "分段验证：Tourian 入口链（M14）",
+      "purpose": "分段验证：room 43 桥补全→左蓝门→room 44 电梯→Tourian 入口链（M14 最终路径）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "tolerance_ids": [],
+      "media": {}
+    },
+    {
       "checkpoints": [
         362,
         400,

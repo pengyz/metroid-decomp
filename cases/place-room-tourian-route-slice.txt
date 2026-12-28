@@ -1,0 +1,22 @@
+name place-room-tourian-route-slice
+frames 3600
+snapshot none
+press 310 start
+press 350 start
+hold 950-1150 left
+hold 1160-1180 down
+hold 1200-1360 left
+press 1400 up
+press 1430 b
+hold 1450-1700 left
+hold 1800-2600 down
+capture 800 pan-start
+capture 940 pan-done
+capture 1400 at-door
+capture 1500 door-hit
+capture 1650 room44
+capture 1800 elevator
+capture 2000 rider
+capture 2200 scroll
+capture 2400 scroll2
+capture 2600 arrive

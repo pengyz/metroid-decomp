@@ -577,14 +577,21 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   `tya; sec; sbc Elevator.hi; bne; sta Elevator.status`），Samus.y 133 冻结。真机经左蓝门
   （ScrollDir=left）进门时 hi=(PPUCTRL^2)&1 与向下目标页 (PPUCTRL^1)&1 奇偶相反，电梯
   理论上保留（待门路径实测）。
-- 到达房号（待证实）：`ElevatorScrollY 07:D870` 只在 `ScrollY!=0` 时继续 `ElevScrollRoom`，
-  `ScrollY==0` → `ElevatorFade 07:D8A3` → `ElevatorD8BF`；从 room 44 (3,2) 下行首个
-  `ScrollDown` 使 MapPosY 2→3，换区时 map 仍 (3,3) → 候选到达 **Room01** 而非
-  `docs/spec/tourian-gate.md` §0.5/§4.4 的 Room0E (3,4)；`ElevatorD8BF` 不调 `AreaInit/MoreInit`
+- 到达房号（已实测，v28 门路径 oracle `/tmp/route-oracle28/oracle.jsonl` + raw）：门进路径
+  room 43（pan 完成、f940 `door_entry_status=0` 生成桥）→ morph 滚平台下 → 左蓝门（shutter
+  打开后走入）→ `SamusEnterDoor`（entry=0x82、dscr=2）→ f1479 `map_x 4→3`、`scroll_x 255`
+  （room 44 载入，`$005A` f1479=44）→ ScrollDir=Left、电梯存活（hi=(P^2)&1 与向下目标页
+  奇偶相反）→ 到 x=128 按 down → f1800 电梯启动 → f1822 `map_y 2→3`（`$005A`=240，Room01）
+  → f2065 area 0→3（`ElevatorD8BF` 只换区，map 仍 (3,3)）→ 继续 ScrollY：f2095 `map_y 3→4`
+  时 `$005A`=14=0x0E = **Room0E**（area 3 的 RoomPtrTable）→ f2337 到站 standing (128,112)，
+  area 3、map(3,4)。→ **到达房确认是 Room0E**；`ElevatorD8BF` 不调 `AreaInit/MoreInit`
   （`InitBank3 07:C590` 仅 GameMode/ScreenNmiOff/InitTourianGFX/NMIOn + 14 字节 MetroidData
-  写 `$77F0-$77FD`）。需以真机门路径 oracle 观测 `world.room` 确认后原地更正 spec。
+  写 `$77F0-$77FD`），Room0E 由「换区后继续竖滚」载入（`GetRoomNum` 查 area 3 的 RoomPtrTable）。
+  `docs/spec/tourian-gate.md` §0.5/§4.3 已按此原地更正。
 - 处置：sim 侧已修 `switch_area` 按 NES 语义只换区不重载房间（`9d59ad0f`，verifier-switch-area
   pass）、`vertical_room_centered` 清双页门挡（`5265707d`，verifier-sim-fixes P1）；
-  本条 quirk 与放置夹具 pan 方向限制归 known-gap 15，scope = placement/probe；不改夹具语义、
-  不改门挡/载入窗阈值。正式 `place-room-tourian-route-slice` 场景待门进路径可得（夹具扩展
-  或 TAS 路线）后落盘；矩阵 M14「最终路径」状态按本条更新。
+  本条 quirk 归 known-gap 15，scope = placement/probe；不改夹具语义、不改门挡/载入窗阈值。
+  正式 `place-room-tourian-route-slice` 场景（v28 输入：放置 room 43 + f940 entry=0 → 桥 →
+  morph → 左蓝门 → 电梯 → Tourian Room0E）已落盘：双端行为 compare 2361..3600 逐帧 match
+  （21 字段），f800..1479 亦 match；转场段 f1480–2360 有载入窗/竖滚/换区相位差 1 帧级
+  （归 known-gap 10/15 族，硬件冻结投入），f2361 起恢复一致。矩阵 M14「最终路径」状态已更新。
