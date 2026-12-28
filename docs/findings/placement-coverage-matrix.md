@@ -340,3 +340,10 @@
   `task10_ending_credits_scroll_projects_world_scroll_y`。`player.action`/`ending_kind`/`FrameCount`
   差异按 known-gap 登记不修（用户 m30577「早一帧/晚一帧可忽略」+ 红线不改 FrameCount 时钟）。
 - 规格：`docs/spec/ending-routine.md` §10 补写溢 quirk 与实测帧（见下）。
+
+## 验收出口调整与相位放宽机制（2026-12-28，用户 m31185）
+
+- 验收出口：**功能用例覆盖游戏主要玩法 + 人看录像**；不再要求「完整可通关」（取代 m41866 的「能通关」出口，保留人看录像）。`AGENTS.md` D8、`docs/spec/acceptance-paradigm.md` 已记录。
+- 相位放宽机制：`frame_compare.phase_tolerance`（`frames` ∈ {0,1}、`fields` ⊆ `observe_fields`、`reason` 为证据指针、可选 `evidence`）；strict 判定与退出码不变，报告增 `functional_result`，`compare`/`run` CLI 增 `--functional-exit`；详见 `docs/spec/presentation-contract.md` §7.1/§7.2。
+- 迁移评估（2026-12-28，84 场景）：29 pass(match)、54 fail(diverge)、1 fail(not_covered=killenemy)；对含 `frame_compare` 的 35 个 diverge 场景逐个测试统一 `k∈{-1,0,1}`（未声明字段保持 base shift 严格），**无任一可对齐** → 本轮不声明任何 `phase_tolerance`，全部保持 strict；差异继续按 known-gap 1/5/6/7/8/9/10/11/12/13/14/15/16/17/18 与真差清单（plan Task 2）收敛。
+- 功能用例覆盖：见 `docs/superpowers/plans/2026-12-28-functional-gameplay-coverage-and-y-offset-fix.md` 功能用例清单与附录 A（84 场景覆盖主要玩法：移动/跳跃/射击/门/电梯/敌人 AI 全类型/Boss/岩浆/高跳/雕像/最终路径/结局/标题与密码）。

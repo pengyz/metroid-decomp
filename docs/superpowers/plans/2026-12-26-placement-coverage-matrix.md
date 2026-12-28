@@ -192,6 +192,8 @@
 - [ ] 标题/密码/Game Over（M9）：用现有 `s5-*` 场景补 `shot_range` 脚本窗口（选屏幕有内容段，如 title 364–700、password、gameover 段），跑 `render_compare.py`；字体/调色板若为已知视觉白名单差，登记矩阵 known-gap。
 - [ ] 结论写矩阵；验证（全量测试/门禁/run.py check）+ commit。
 
+> 【2026-12-28 更正：用户 m31185】Task 7 总验收的出口判据改为「功能用例覆盖主要玩法 + 人看录像」；100% TAS 对拍不作验收硬门。
+
 ## Task 7: 总验收与交付
 
 **Step（Task 7）:**

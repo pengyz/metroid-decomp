@@ -4,6 +4,7 @@
 > 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。
 
 > 【2026-12-26 更正：用户 m11771 裁定 A】引擎按 D4 保真；Task7 的验收通关改走无 bug 路线，不得使用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch（卡门/穿墙/离屏冻结/空中弹跳/2P A+UP 重置等）；100% Lord Tom TAS 仅作内部对拍/机制验证输入，不作验收输入基准。
+> 【2026-12-28 更正：用户 m31185】Task7 验收出口改为功能用例覆盖主要玩法 + 人看录像；100% TAS 保持内部对拍仪器；相位放宽以 `frame_compare.phase_tolerance` 显式声明。
 > 上位：[modern-rewrite-charter.md](modern-rewrite-charter.md)（架构目标）、
 > [modern-rewrite-development-plan.md](modern-rewrite-development-plan.md)（阶段 0–4）。
 > 相关：[legacy-retirement-ledger.md](legacy-retirement-ledger.md)（旧核心退役）、
