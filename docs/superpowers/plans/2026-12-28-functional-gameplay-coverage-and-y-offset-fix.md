@@ -128,11 +128,11 @@
 
 ## Task 2: 功能用例执行与真差收敛
 
-- [ ] 全量运行 83+ 场景（含新增竖滚）；生成 `docs/findings/functional-coverage.md`（每场景：strict 结论、functional 结论、known-gap/归因、证据路径）；分类 strict `match` / `functional_pass` / `fail`（附 known-gap 编号）/ `not_covered`。
-- [ ] **功能验收出口判定（P2-4）**：矩阵每行玩法都有一条功能用例且结论为 `strict match` 或 `functional_pass` 或「原版 quirk/已裁定不修」known-gap 或裁定不实现；无未解释的 `fail`；`not_covered` 仅限已登记项（如 `killenemy`）；人看录像逐项确认无异常并登记验收记录。**「待修」true-diff known-gap（如 known-gap 13）不得仅凭登记通过**：须根因定位/修复或用户明确裁定；`docs/findings/functional-coverage.md` 单列「待修真差清单」（known-gap 编号、帧号、字段、责任任务）。
-- [ ] 真差（不以相位放宽掩盖）：Task 8 批次 B/C/D 无 shift 对齐的槽（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4）逐项按层定位：移植错误→修（含 ASM 证据与单测）；原版 quirk→登记 `bug-ledger`/known-gap。M8 Kraid、M9 f360、M15 岩浆/Varia 同样处置。
-- [ ] 人看录像：为用户录制覆盖各玩法（移动/跳跃/射击/敌人/门/道具/能力/电梯/岩浆/结局/竖滚显示）的录屏，逐项确认无异常（列入验收记录）。
-- [ ] 文档/矩阵更新；全量验证（cargo test / gates / pytest / run.py）；提交；独立 verifier；向用户汇报功能用例覆盖结果与剩余 known-gap。
+- [x] 全量运行 83+ 场景（含新增竖滚）；生成 `docs/findings/functional-coverage.md`（每场景：strict 结论、functional 结论、known-gap/归因、证据路径）；分类 strict `match` / `functional_pass` / `fail`（附 known-gap 编号）/ `not_covered`。
+- [ ] **功能验收出口判定（P2-4）**（出口判定已写；人看录像待用户确认）：矩阵每行玩法都有一条功能用例且结论为 `strict match` 或 `functional_pass` 或「原版 quirk/已裁定不修」known-gap 或裁定不实现；无未解释的 `fail`；`not_covered` 仅限已登记项（如 `killenemy`）；人看录像逐项确认无异常并登记验收记录。**「待修」true-diff known-gap（如 known-gap 13）不得仅凭登记通过**：须根因定位/修复或用户明确裁定；`docs/findings/functional-coverage.md` 单列「待修真差清单」（known-gap 编号、帧号、字段、责任任务）。
+- [ ] 真差（不以相位放宽掩盖）（清单已列于 `functional-coverage.md` §3；逐项按层定位待后续任务）：Task 8 批次 B/C/D 无 shift 对齐的槽（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4）逐项按层定位：移植错误→修（含 ASM 证据与单测）；原版 quirk→登记 `bug-ledger`/known-gap。M8 Kraid、M9 f360、M15 岩浆/Varia 同样处置。
+- [ ] 人看录像（13 条 mp4 已生成于 `analysis/contract/_recordings/`，待用户观看确认）：为用户录制覆盖各玩法（移动/跳跃/射击/敌人/门/道具/能力/电梯/岩浆/结局/竖滚显示）的录屏，逐项确认无异常（列入验收记录）。
+- [x] 文档/矩阵更新；全量验证（cargo test / gates / pytest / run.py）；提交；独立 verifier（verifier-task2 pass）；向用户汇报功能用例覆盖结果与剩余 known-gap。
 
 ## Review Focus
 
@@ -238,10 +238,10 @@
 - 场景逐条结论：`docs/findings/functional-coverage.md`（84 场景：strict match 29 / fail(diverge) 54 / fail(not_covered) 1；无场景声明 `phase_tolerance`，functional_result 与 strict 相同；全部 fail 均归因，无未解释 fail）。
 - 归因登记：新增 `known-gap 19`（阶段 0 历史探针的启动瞬态/事件序列差：boot-title-start、leftwalk、jumpledge、shootprobe、shoot-aim-down、input-conflict、elev-norf-room-load、elev-norfair-transition、door-transition、password-justin、t1-any-6725m）与 `known-gap 20`（M9 标题 f360 1 帧渲染相位、gameover `player_died` f2403/f3255 根因未证；密码/GameOver 屏按 m22534/m22559 裁定不实现）写入 `docs/findings/placement-provision-known-gaps.md`；矩阵 M9 行 known-gap 列补 20，矩阵顶部加 functional-coverage 指针；`enemy.slots` 首分歧的 s3-*/s4-drop-pickup 归 known-gap 7，lava/varia 补 known-gap 12。
 - 功能验收出口判定（M1–M15）：每行均有功能用例；结论=strict match（M1/M3/M4/M5/M7/M12/M13/M14 等）或已登记 known-gap（M2/M6/M8/M10/M11/M15）或裁定不实现（M9 屏）；无未解释 fail；not_covered 仅 killenemy（历史探针，登记缺口）。
-- 待修真差清单（functional-coverage.md §3）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差/混合）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆 3 帧未解释部分）、known-gap 20（M9 f360 / gameover 2403→3255）。
+- 待修真差清单（functional-coverage.md §3）：known-gap 7 域（Crawler slot4/5、Squeept slot4、Dragon/Polyp 投射物、Ridley 槽 1–4、Sidehopper/RipperI/Metroid/Rinka/Skree 真差/混合）、known-gap 8（FrameCount +2，需 boot 时序任务）、known-gap 11（Kraid AI/弹体时序）、known-gap 13（vjump 击退 1 帧）、known-gap 12（岩浆 3 帧未解释部分）、known-gap 20（M9 f360 / gameover 2403→3255）。
 - 人看录像：已用 `target/release/game-contract`（modern，`--contract-shots` 扩 shot_range 到全段）录屏并 ffmpeg 转 mp4：`analysis/contract/_recordings/<scenario>.mp4`（s1-walk/s1-jump/s1-shoot、place-room-21-slice、place-room-10-abilities/missile/highjump/red-door、place-room-27-pickup-slice、place-room-21-enemy-slice、place-room-kraid-slice、place-room-tourian-route-slice、place-room-ending-slice 800–4600；脚本 /tmp/record_gameplay.py、日志 /tmp/record_gameplay.log；analysis 不入库）。
 - 校验（已执行）：`run.py check` 43 字段/15 事件/84 场景/0 容差；契约 pytest 60 passed；`gates/cli.py check` PASS=27 FAIL=0 SKIP=3 TOLERATED=1。
-- 状态：提交 35a7154d；verifier-task2 复核 pass-with-changes（P1-1/2/3 + P2-1/2/3），已按结论修正 functional-coverage 归因表、known-gap 19 现象读数（以当前 report 为准、legacy 读数标历史）、known-gap 8 并入 §3 待修、t1-any-6725m 去掉无观测依据的 known-gap 7 归因、§1 注 report 为 Task 1 前 strict-only 产物；P2-4 人看录像仍待用户观看确认。真差逐项按层定位（known-gap 7 域、8、11、12、13、20）待后续任务。
+- 状态：提交 35a7154d + 修正提交 dfe075e1；verifier-task2 复核 pass-with-changes（P1-1/2/3 + P2-1/2/3），已按结论修正 functional-coverage 归因表、known-gap 19 现象读数（以当前 report 为准、legacy 读数标历史）、known-gap 8 并入 §3 待修、t1-any-6725m 去掉无观测依据的 known-gap 7 归因、§1 注 report 为 Task 1 前 strict-only 产物；P2-4 人看录像仍待用户观看确认。真差逐项按层定位（known-gap 7 域、8、11、12、13、20）待后续任务。
 
 ## 执行记录（2026-12-28）
 
