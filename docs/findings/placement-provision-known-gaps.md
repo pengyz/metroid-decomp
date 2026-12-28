@@ -672,3 +672,22 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   0x7C→'other'）；modern 侧投影在 `crates/game-contract/src/observer.rs:435`（`p.action.contract_name()`）。
 - 范围：`player.action` 一个字段（结局段 f1256–10000）；不影响 `ending_kind`/AtEnding 等结算逻辑。
 - 处置：modern sim 不建 `$0200` SpriteRAM 字节缓冲，不模拟该越界写；登记 known-gap，Stage B 评估。
+
+## 已知差 19：阶段 0 历史探针的启动瞬态与事件序列差（Task 2 功能覆盖清点，2026-12-28）
+
+- 受影响场景（阶段 0 legacy 探针，非功能验收用例）：`boot-title-start`、`leftwalk`、`jumpledge`、`shootprobe`、`shoot-aim-down`、`input-conflict`、`elev-norf-room-load`、`elev-norfair-transition`、`door-transition`、`password-justin`，以及整片 any% 夹具 `t1-any-6725m`。
+- 现象（证据：`docs/findings/presentation-contract-baseline.md` §2.2、`docs/findings/presentation-contract-phase.md` §3/§5、各场景 `analysis/contract/<id>/report.json`）：
+  - `room_entered` 两侧事件序列长度/帧号/room 值不同：oracle 侧先出现启动瞬态 room 9（f358）与 room 255（f360），modern 侧首事件 f351（room 255）；此后房间序列普遍相差 1 帧与 room 值差 1。
+  - `input-conflict` 实测 pre_roll=16（P=0 标题未就绪吞键、P=20 位移早 4 帧），残余启动瞬态/room 值差仍在。
+  - `password-justin`：`game_mode_changed` oracle f1196 / modern f1192（4 帧差，非预热相位可解释）。
+  - `door-transition`：f600 `flow.mode` oracle=title / modern=game。
+  - `t1-any-6725m`：整片 any% 28690 帧，首分歧 f18 `room_entered` 事件序列（同启动瞬态族），并含 `player_died`/`game_mode` 序列差与 `ending_reached` 双侧缺失。
+  - 另有 `enemy_killed` 事件在两侧均缺失（`killenemy`/`t1-any-6725m` 的 `not_covered`，既有登记缺口）。
+- 处置：登记不修（阶段 0 旧探针的既有行为分歧；本轮功能验收不以这些旧探针判定出口）；若需与 modern 对齐，另立「阶段 0 探针事件序列对齐」任务，须先定位启动瞬态再决定是否修。
+
+## 已知差 20：M9 标题屏 1 帧渲染相位与 GameOver/密码屏（Task 2 功能覆盖清点，2026-12-28）
+
+- 标题屏渲染 `s5-title-flow` 窗口 300..400：100/101 一致，仅 f360 13272px（SamusIntro reveal 现代早 1 帧：oracle f361 == modern f360；根因未定位）。
+- 密码屏/GameOver 屏：按用户 m22534/m22559 裁定不实现（后续超级银河战士式存档：死亡回最后存档点，不显示 GameOver）；渲染 `s5-password-flow` 61/61 差、`s5-gameover-password` 3390..3420 31/31 差。`s5-password-flow` 恢复态检查点行为 match。
+- `s5-gameover-password` 行为 `fail(diverge)`：`player_died` modern f2403 vs oracle f3255（根因及是否由早期任务引入待证，未入仓证）；`Exploding` 动画 modern 40 vs oracle 73 帧仍未收敛。
+- 处置：密码/GameOver 屏按用户裁定不实现（不阻塞功能验收出口）；标题 f360 1 帧相位与 `player_died` 时点**待根因定位**（列入 `docs/findings/functional-coverage.md` §3 待修真差清单），不得用 `phase_tolerance` 掩盖（未评估到统一 k）。
