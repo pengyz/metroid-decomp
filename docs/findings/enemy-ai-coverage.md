@@ -181,6 +181,8 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 - 判读：PipeBug 槽（洞生成）与同房 PipeBug 槽为整数 shift 全对齐（相位）；Sidehopper/RipperI 部分/Crawler 部分/
   Metroid/Rinka/Skree(未激活) 为真差异（known-gap 7 域，Task 8 待收敛）；skree-kraid 的 Skree 在 950..1400 内
   两侧均为 resting（未激活），未覆盖其攻击行为（需更长窗或不同放置）。
+- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/451）：ripper-i-kraid 槽 1–5、sidehopper-ceiling-kraid 槽 0/2/3/4/5、
+  metroid-0 槽 1–4（known-gap 1/8 时钟相位族）。
 - 本批不设 shift、不放宽阈值；场景 notes 记录对拍结果。
 
 ## 批次 D 对拍结果（2026-12-28）
@@ -203,6 +205,7 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
   BankInit GFX 帧耗，known-gap 6）；950..1400 非槽字段全一致。
 - 判读：Swooper slot4 / PipeBug 槽 / Multiviola 槽为整数 shift 全对齐（相位）；Sidehopper / Crawler / Ridley /
   Swooper slot3（部分）/ RidleyFireball 为真差异或混合（known-gap 7 域，Task 8 待收敛）。
+- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/451）：crawler-ridley 槽 0/1/2/5（known-gap 1/8 时钟相位族）。
 - 本批不设 shift、不放宽阈值。
 
 ## 缺口清单（无房间）
