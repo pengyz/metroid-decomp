@@ -291,7 +291,8 @@ EOF
 
 - 触发与关键帧（FCEUX oracle，`analysis/contract/place-room-ending-slice/oracle.jsonl`；场景
   `place-room-ending-slice`：area3 room0x0E map(1,3) 放置 (128,112) dir2、hold up 1000-3000）：
-  f1249 `$001F TitleRoutine`=29、`$6883 AtEnding`=1（EndGame 开始）；f2451 `$6872 EndingType`=5；
+  f1249 `$001F TitleRoutine`=29、`$6883 AtEnding`=1（排入 EndGame；下一帧先 BankInit，f1256 起执行
+  EndGame/LoadEndGFX）；f2451 `$6872 EndingType`=5；
   f3241 起 `$FC ScrollY` 每 4 帧 +1（credits 滚屏）；f9999 仍 title_routine=29/ending_kind=5/
   at_ending=1。即结局链可由 `$8F` 结局电梯自然触发（无需状态注入）。
 - **`LoadEndStarSprites` 写溢 quirk**：`EndGame 00:9AA7`（`refs/m1disasm/SRC/prg0_title.asm:3712-3714`）
@@ -301,7 +302,8 @@ EOF
   `constants_ram.asm:866`，前 12 字节 `$0300..$030B` 被覆盖）。
   实测：f1256 起 `$0300`(Samus.status) 由 9 变 124(0x7C)，合同 `player.action` 随之投影为 `other`；
   FCEUX 写跟踪（`python3 tools/contract/ending_trace_probe.py --out-dir /tmp/ending-trace`，`watch300.txt`）
-  里 f1256 起 `$0300` 每次写 PC=9EB2。对应已知差 18（modern 不建 `$0200` SpriteRAM 缓冲，不模拟越界写）。
+  里 f1256 起写 PC=9EB2：20 条回调记录 / 10 个不同帧（f1256 与 f1262–f1270 各 2 条，f1257–f1261
+  无记录）。对应已知差 18（modern 不建 `$0200` SpriteRAM 缓冲，不模拟越界写）。
 - **Entry FrameCount 冻结 12 帧**：FCEUX raw `$002D FrameCount` 实测（`tools/contract/ending_trace_probe.py`，
   `--out-dir /tmp/ending-trace`）f1248=185、**f1249–f1260 恒 186**、f1261=187——两段：
   ① f1250–f1255 是 `ElevatorD8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980-4998`）置

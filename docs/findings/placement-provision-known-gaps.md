@@ -622,12 +622,11 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 - 处置：场景 `frame_compare` 用稳态窗 2361..3600；矩阵 M14 行与场景 notes 指向本条；不改载入窗机
   长度/末冻拍语义。
 
-## 已知差 17：结局链（EndGame）时序相位——入口 FrameCount 冻结 12 帧、1 帧切换相位、ending_kind 14 帧（M10 结局暴露，2026-12-28）
+## 已知差 17：结局链时序相位——TitleRoutine 排入/EndGame 入口 FrameCount 冻结 12 帧、1 帧切换相位、ending_kind 14 帧（M10 结局暴露，2026-12-28）
 
 - 场景 `place-room-ending-slice`（area3 room0x0E map(1,3) (128,112) dir2；hold up 1000-3000；10000 帧；
   18 字段；无 `frame_compare`）双端 `fail(diverge)`，首分歧 f1100 `player.position_y` oracle 18 / modern 17。
-- 逐段读数（oracle `/tmp/ending-oracle/oracle.jsonl`、modern `/tmp/ending-impl2`；正式产物
-  `analysis/contract/place-room-ending-slice/`，可复现：`python3 tools/contract/run.py run place-room-ending-slice --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1`）：
+- 逐段读数（正式产物 `analysis/contract/place-room-ending-slice/`，可复现：`python3 tools/contract/run.py run place-room-ending-slice --kernel modern --build dev --bin target/release/game-contract --out-root analysis/contract --runs 1`）：
   - f802–935：跨区 pan 6 帧（area 夹具 BankInit GFX 帧耗，已知差 6；oracle scroll_x f807=2/f808=3，
     modern f801=2/f802=3；pan 结束 oracle f936=0/entry=5、modern f930=0/entry=5）。
   - f1004–1245：电梯上升 `position_y` 除 f1005 外差 1px（241/242 帧；oracle f1010 y=108 / modern 107；
@@ -667,7 +666,8 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   越过 `$0200..$02FF` SpriteRAM 覆盖 Objects 槽 0（Samus；每个 Objects 槽 `$10` 字节，
   `constants_ram.asm:866`，前 12 字节 `$0300..$030B` 被覆盖）——`$0300` 被写 0x7C
   （f1256 起 `$0300` 由 9 变 124(0x7C)；FCEUX 写跟踪：`python3 tools/contract/ending_trace_probe.py
-  --out-dir /tmp/ending-trace`，`watch300.txt` 里 f1256 起 `$0300` 每次写 PC=9EB2，共 20 次）。
+  --out-dir /tmp/ending-trace`，`watch300.txt` 里 f1256 起写 PC=9EB2：20 条回调记录 / 10 个不同帧
+  （f1256 与 f1262–f1270 各 2 条，f1257–f1261 无记录；全部写记录共 54 条）。
   合同 `player.action` 的 oracle 投影由 `$0300` 语义归一（`data/contract/observation_map.json:474-483`，
   0x7C→'other'）；modern 侧投影在 `crates/game-contract/src/observer.rs:435`（`p.action.contract_name()`）。
 - 范围：`player.action` 一个字段（结局段 f1256–10000）；不影响 `ending_kind`/AtEnding 等结算逻辑。

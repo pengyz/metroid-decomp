@@ -323,7 +323,7 @@
   shot_range [2000,2200]；无 frame_compare（无稳态对齐窗）；tolerances 空。
 - oracle 关键帧（`analysis/contract/place-room-ending-slice/oracle.jsonl`）：f800 放置后 area3 map(1,3)
   entry_status=1；f940 pan 完成；hold up 1000 → f1003 y=113、f1005 进入电梯；f1249 `$001F`=29/
-  `$6883`(AtEnding)=1（EndGame 开始）；f1256 `$0300`=0x7C（LoadEndStarSprites 写溢，known-gap 18）；
+  `$6883`(AtEnding)=1（排入 EndGame；f1256 起执行）；f1256 `$0300`=0x7C（LoadEndStarSprites 写溢，known-gap 18）；
   f2451 `$6872`(EndingType)=5；f3241 起 `$FC`(ScrollY) 每 4 帧 +1（credits 滚屏）；f9999 仍
   title_routine=29/ending_kind=5/at_ending=1。FCEUX raw `$2D`(FrameCount) f1248=185、
   f1249–f1260 恒 186（冻结 12 帧）、f1261=187（`tools/contract/ending_trace_probe.py` 复现；

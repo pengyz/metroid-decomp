@@ -3,8 +3,8 @@
 
 用于复现 `docs/findings/placement-provision-known-gaps.md` 已知差 17/18 的证据：
 
-  - 已知差 17：FCEUX `$002D FrameCount` 在 EndGame 入口冻结 12 帧（f1249–f1260），
-    其中 f1250–f1255 为 BankInit/标题 GFX 载入、f1256–f1260 为 EndGame 入口的 LoadEndGFX/ClearAll。
+  - 已知差 17：FCEUX `$002D FrameCount` 冻结 12 帧（f1249–f1260）——f1249 TitleRoutine 排入 EndGame，
+    f1250–f1255 为 BankInit/标题 GFX 载入、f1256–f1260 为 EndGame 入口的 LoadEndGFX/ClearAll（f1256 起执行）。
   - 已知差 18：`EndGame 00:9AA7` 每帧 `jsr LoadEndStarSprites`，向 `SpriteRAM.28`($0270)
     写 0x9C 字节，覆盖 Objects 槽 0（`$0300..$030B`）→ `$0300`=0x7C → 合同 `player.action`='other'。
 
@@ -15,7 +15,7 @@
 输出：
 
   - `<out-dir>/raw.jsonl`      每帧 `{"f": <场景帧>, "v": {"002d": fc, "001f": tr, "0300": status}}`
-  - `<out-dir>/watch300.txt`   `$0300` 每次写入：`f=<场景帧> a=0300 v=<值> pc=<PC>`
+  - `<out-dir>/watch300.txt`   `$0300` 每次写入：`f=<场景帧> a=0300 sz=<写入宽度> v=<写入值> pc=<PC>`
   - stdout                     关键帧表（f1245..f1265）与冻结/写跟踪摘要
 
 本脚本只读（不改仓库文件；临时 case 写在 `<out-dir>`），FCEUX 调用走 `oracle_driver.run_fceux_lua`。
@@ -96,8 +96,9 @@ def main() -> int:
         hook = (
             "local curf=0\n"
             f"local wf=io.open({json.dumps(watch_win)},\"w\")\n"
-            "memory.registerwrite(0x300, function(a,sz) "
-            "wf:write(string.format(\"f=%d a=%04X sz=%d pc=%04X\\n\", curf, a, sz, memory.getregister(\"pc\"))) "
+            "memory.registerwrite(0x300, function(a,sz,v) "
+            "local vv = v; if vv == nil then vv = memory.readbyte(a) end "
+            "wf:write(string.format(\"f=%d a=%04X sz=%d v=%d pc=%04X\\n\", curf, a, sz, vv, memory.getregister(\"pc\"))) "
             "wf:flush() end)\n"
         )
         lua = hook + lua
@@ -110,17 +111,18 @@ def main() -> int:
     for frame, v in raws:
         if 1245 <= frame <= 1265:
             print(f"{frame:5d} {v.get('002d', -1):3d} {v.get('001f', -1):3d} {v.get('0300', -1):4d}")
-    freeze: list[tuple[int, int]] = []
     runs: list[tuple[int, int, int]] = []
     prev = None
+    prev_frame = None
     for frame, v in raws:
         fc = v.get("002d")
         if prev is not None and fc == prev and frame >= 1000:
-            if runs and runs[-1][2] == frame - 1 and runs[-1][1] == fc:
+            if runs and runs[-1][1] == fc and runs[-1][2] == prev_frame:
                 runs[-1] = (runs[-1][0], fc, frame)
             else:
-                runs.append((frame, fc, frame))
+                runs.append((prev_frame, fc, frame))
         prev = fc
+        prev_frame = frame
     print("fc constant runs (>=1000):", [(a, b, c) for a, b, c in runs])
     first_7c = next((f for f, v in raws if v.get("0300") == 0x7C), None)
     print("first frame with $0300=0x7C:", first_7c)
