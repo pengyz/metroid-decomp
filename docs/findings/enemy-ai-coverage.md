@@ -85,7 +85,7 @@
 | 6 | Crawler | real | `ai.rs` crawler | 09 / (9,11) / slot3,4（仅） | `place-room-enemy-crawler-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot3 shift −5 仅 188/446、slot4 无对齐（真差异，known-gap 7） |
 | 7 | PipeBug | real（hole） | `spawn.rs` | 1B / (27,3) / hole slot32,48（仅 2 洞） | `place-room-enemy-pipebug-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot2/3 PipeBug(7) shift −4（447/447）、−6（445/445）全对齐 |
 | 8 | Remove | remove | — | 无房 | — | 缺口：无房 |
-| 9 | Ridley | boss | `boss.rs` | 12 / (9,7) / slot0（与？同房：仅 t9） | `place-room-enemy-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot0 无 shift 对齐（激活 oracle 950 / modern 980，差 30 帧）；槽1-4 短暂非零（激活 oracle 957–1007 / modern 954–1001）、槽5 RidleyFireball(10) 无对齐 |
+| 9 | Ridley | boss | `boss.rs` | 12 / (9,7) / slot0（与？同房：仅 t9） | `place-room-enemy-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot0 无 shift 对齐（窗口内首次激活 oracle 950 / modern 980，全段首次 O903/M896，差 30 帧）；槽1-4 分段/间歇非零（首次激活 O957–1007/M954–1001；modern 激活后基本持续至 f1400，oracle 分段）、槽5 RidleyFireball(10) 无对齐 |
 | A | RidleyFireball | boss-child（`PROJECTILE_TYPE` 含 type 10，`boss.rs:20/:247-289`） | `boss.rs` | 无房（Ridley 房触发） | Ridley 场景覆盖 | Boss 衍生 |
 | B | Remove | remove | — | 无房 | — | 缺口：无房 |
 | C | Multiviola | real | `ai.rs` multiviola | 1C / (21,14) / slot0,1,2,3（仅） | `place-room-enemy-multiviola-ridley` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；slot0/2 shift −6（445/445）、slot1/3 −4（447/447）全对齐 |
@@ -181,13 +181,13 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 - 判读：PipeBug 槽（洞生成）与同房 PipeBug 槽为整数 shift 全对齐（相位）；Sidehopper/RipperI 部分/Crawler 部分/
   Metroid/Rinka/Skree(未激活) 为真差异（known-gap 7 域，Task 8 待收敛）；skree-kraid 的 Skree 在 950..1400 内
   两侧均为 resting（未激活），未覆盖其攻击行为（需更长窗或不同放置）。
-- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/451）：ripper-i-kraid 槽 1–5、sidehopper-ceiling-kraid 槽 0/2/3/4/5、
+- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/450，1 帧边界无对应）：ripper-i-kraid 槽 1–5、sidehopper-ceiling-kraid 槽 0/2/3/4/5、
   metroid-0 槽 1–4（known-gap 1/8 时钟相位族）。
 - 本批不设 shift、不放宽阈值；场景 notes 记录对拍结果。
 
 ## 批次 D 对拍结果（2026-12-28）
 
-七场景已建（`cases/place-room-enemy-{swooper,sidehopper-floor,sidehopper-ceiling,crawler,pipebug,ridley,multiviola}-ridley.txt`
+七场景已建（`cases/place-room-enemy-{swooper,sidehopper-floor,sidehopper-ceiling,crawler,pipebug,multiviola}-ridley.txt` + `cases/place-room-enemy-ridley.txt`
 + `data/contract/scenarios.json`，provisions 含 `area=4` + 放置组 f800，`frame_compare` 950..1400、`shot_range` 900..1400、
 `observe_fields` 21（pipebug-ridley +`enemy.pipe_bug_holes`）、checkpoints 800/921/1000/1161/1250/1400）：
 
@@ -198,14 +198,14 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 | sidehopper-ceiling-ridley（27） | slot1(3)、slot0 PipeBug(7/255) | 无对齐 | f950 O(174,60) vs M(96,109)；slot0 type 7/255 残留未激活 |
 | crawler-ridley（09） | slot3(6)、slot4(6) | −5 仅 188/446；无 | 真差异 |
 | pipebug-ridley（1B） | slot2/3(7) | −4（447/447）、−6（445/445） | 全对齐 |
-| ridley（12） | slot0 Ridley(9)、槽1-4 短暂非零、slot5(10) | 无 | 槽0激活 O 950/M 980（差 30 帧）；槽1-4 O 957–1007/M 954–1001；slot5 RidleyFireball 无对齐 |
+| ridley（12） | slot0 Ridley(9)、槽1-4 分段/间歇非零、slot5(10) | 无 | 槽0 窗口内首次激活 O 950/M 980（全段首次 O903/M896，差 30 帧）；槽1-4 首次激活 O 957–1007/M 954–1001（modern 激活后基本持续至 f1400，oracle 分段）；slot5 RidleyFireball 无对齐 |
 | multiviola-ridley（1C） | slot0-3(12) | −6/−4 全对齐 | 445/445、447/447 |
 
 - 七场景均 `fail(diverge)`，首分歧均 f921 `world.scroll_x`（oracle 226–228 / modern 236–238；跨区 `area` 夹具
   BankInit GFX 帧耗，known-gap 6）；950..1400 非槽字段全一致。
 - 判读：Swooper slot4 / PipeBug 槽 / Multiviola 槽为整数 shift 全对齐（相位）；Sidehopper / Crawler / Ridley /
   Swooper slot3（部分）/ RidleyFireball 为真差异或混合（known-gap 7 域，Task 8 待收敛）。
-- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/451）：crawler-ridley 槽 0/1/2/5（known-gap 1/8 时钟相位族）。
+- 空槽 `behavior` bit6 奇偶差（shift ±1 对齐，450/450，1 帧边界无对应）：crawler-ridley 槽 0/1/2/5（known-gap 1/8 时钟相位族）。
 - 本批不设 shift、不放宽阈值。
 
 ## 缺口清单（无房间）
@@ -225,10 +225,10 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 
 1. 批次 A（Brinstar 6 真实 AI）：room 0C Waver、22 RipperI(+Rio)、27 Skree、17 Crawler、1D Rio、16 PipeBug。
 2. 批次 B（Norfair）：19 Swooper00、0C RipperII、17 Crawler、25 PipeBug、1B Squeept、2C Multiviola、27 Dragon、1D Polyp。
-3. 批次 C（Kraid）：15 SidehopperFloor、1E SidehopperCeiling、23 RipperI、0F Skree、03 Crawler、16 PipeBug、1D Kraid（M8）。
-4. 批次 D（Tourian）：14 Metroid、11 RinkaSpawner。
-5. 批次 E（Ridley）：11 Swooper00、0C SidehopperFloor、27 SidehopperCeiling、09 Crawler、1B PipeBug、12 Ridley、1C Multiviola。
-6. 每批：case + `data/contract/scenarios.json` + `run.py run`（oracle/impl/compare）+ `render_compare.py` 截图人看 + 独立 verifier + commit。
+3. 批次 C（Kraid 6 + Tourian 3）：15 SidehopperFloor、1E SidehopperCeiling、23 RipperI、0F Skree、03 Crawler、16 PipeBug、1D Kraid（M8）；Tourian：06/0C Metroid、11 RinkaSpawner。
+4. 批次 D（Ridley 7）：11 Swooper00、0C SidehopperFloor、27 SidehopperCeiling、09 Crawler、1B PipeBug、12 Ridley、1C Multiviola。
+5. 每批：case + `data/contract/scenarios.json` + `run.py run`（oracle/impl/compare）+ `render_compare.py` 截图人看 + 独立 verifier + commit。
+（早期计划把 Tourian 单列批次 E、Ridley 单列批次 E；实际合并为 C/D 两批。历史批次 A/B/C/D 已建。）
 
 ## 复现命令
 
