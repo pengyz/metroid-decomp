@@ -60,7 +60,7 @@
    - 重复实现：`crates/game-contract/tests/scene_projection.rs:140-144` 自带一份 `legacy_scene::samus_screen_coords`（同样缺 `-0x10`），`build_scene_parts`（约 `:350`）调用它，`game_app_view_matches_legacy_scene_builder`（约 `:665`）只跑 400 帧 boot 覆盖不到竖滚 → 必须同步修改并新增真实竖滚回归。
    - 附带发现：`docs/findings/render-fixes-2026-12-26.md:216-224` 旧 m74031 竖井结论只比了 `sy = py - scroll_y` 与 `IsObjectVisible Temp10_ScreenY`，漏了异名表 `-0x10` 分支，误判「未发现独立竖井 bug（Story/假设）」——需原地更正。
 4. **竖滚房候选验证（临时 example，已删除）**：`world_room_number` 确认：area0 `(6,15)->6`、`(6,16)->6`（同房号垂直相邻=竖滚房）；其余候选：0x08 @ (13,14)-(13,15)、0x2A @ (29,14)-(29,15)、0x1C @ (3,21)-(3,22)、0x21 @ (14,17)-(14,18) 和 (10,27)-(10,28)、0x05 @ (1,23)-(1,26)；`content::load_room_layout(0, 0x06)` 为 32×30。
-5. **当前契约/矩阵**：83 场景/43 字段/15 事件/0 容差；gates PASS=27 FAIL=0 SKIP=3 TOLERATED=1（rust-tests 2360/2360）；`cargo test -p game-sim` 605 passed；契约 pytest 29 passed。`data/contract/tolerances.json` 为空；`tools/contract/schema.py:508` `frame_compare` 只允许 `{from_frame,to_frame,shift}`；`compare.py:132-219` 只有整窗统一 shift，`:388-483` 事件 tolerance 窗口。
+5. **当前契约/矩阵**（Task 1 前快照；Task 1 后为 84 场景/rust-tests 2362）：83 场景/43 字段/15 事件/0 容差；gates PASS=27 FAIL=0 SKIP=3 TOLERATED=1（rust-tests 2360/2360）；`cargo test -p game-sim` 605 passed；契约 pytest 29 passed。`data/contract/tolerances.json` 为空；`tools/contract/schema.py:508` `frame_compare` 只允许 `{from_frame,to_frame,shift}`；`compare.py:132-219` 只有整窗统一 shift，`:388-483` 事件 tolerance 窗口。
 
 ## Global Constraints
 
@@ -75,7 +75,7 @@
 - Python 测试用 `/home/peng/.pyenv/versions/3.10.14/bin/python3 -m pytest`；`python3 tools/contract/run.py ...` 不依赖 pytest。
 - 现有 29 个 pass 场景不得回退（含 `place-room-21-vjump-slice` 的 `frame_compare 1000–1200` 窗口与 strict match 不变；不得为其声明 `phase_tolerance` 或改窗掩盖 known-gap 13）；竖滚房复现场景必须 FCEUX 与 modern 双端 + `render_compare.py` 验证。
 
-## 功能用例清单（全部 83 个场景 ID 逐条列出；strict 状态来自 2026-12-28 `analysis/contract/<id>/report.json`）
+## 功能用例清单（全部 84 个场景 ID 逐条列出：83 个原有 + 新增 `place-room-vertical-y-slice`；strict 状态来自 2026-12-28 `analysis/contract/<id>/report.json`）
 
 | 玩法 | 场景 ID（当前 strict 结论 → 归因 → 证据 `analysis/contract/<id>/report.json`） | 输入/观测来源 |
 |---|---|---|
@@ -94,7 +94,7 @@
 | 竖滚 Y 显示（新增） | `place-room-vertical-y-slice`（新建；先 red 再 green） | `data/contract/scenarios.json` 的 `input.file` |
 | 夹具/未覆盖事件 | `t1-any-6725m`(diverge；any% TAS 夹具，**显式排除**于玩法功能用例)、`killenemy`(fail not_covered：`killenemy` 事件未观测) | `data/contract/scenarios.json` 的 `input.file` |
 
-> 说明：上表覆盖全部 83 个现有 ID（+新增 `place-room-vertical-y-slice`）；第三列「输入/观测来源」= 该场景在 `data/contract/scenarios.json` 的 `input.file`（实际路径，可能是 `cases/<id>.txt`、共用的 `cases/case-*.txt`、`tools/scenarios/*.txt` 或 `movies/*.inputlog`；输入/观测字段与事件绑定于场景 JSON 条目，83 个场景的 `input.file` 全部存在，13 个无同名 `cases/<id>.txt` 的场景以 `input.file` 为准）；「归因」为 known-gap 编号或待 Task 2 逐项定位的说明；功能结论（strict/functional）待 Task 1 机制落地后在 Task 2 生成 `docs/findings/functional-coverage.md`。人看录像逐项在 Task 2 录制并登记。
+> 说明：上表覆盖全部 84 个场景 ID（83 个现有 + 新增 `place-room-vertical-y-slice`）；第三列「输入/观测来源」= 该场景在 `data/contract/scenarios.json` 的 `input.file`（实际路径，可能是 `cases/<id>.txt`、共用的 `cases/case-*.txt`、`tools/scenarios/*.txt` 或 `movies/*.inputlog`；输入/观测字段与事件绑定于场景 JSON 条目，84 个场景的 `input.file` 全部存在，13 个无同名 `cases/<id>.txt` 的场景以 `input.file` 为准）；「归因」为 known-gap 编号或待 Task 2 逐项定位的说明；功能结论（strict/functional）待 Task 1 机制落地后在 Task 2 生成 `docs/findings/functional-coverage.md`。人看录像逐项在 Task 2 录制并登记。
 
 ## Task 0: 【先做】竖滚 Y 显示错位修复（P1-1/P1-2/P1-3/P1-4 落实）
 
@@ -121,7 +121,7 @@
   4) 输出：`frame_fields` check 增加 `"functional": {"status": "match"|"diverge"|"not_covered", "frames": N, "offset": k, "fields": {fid: {"status": "match"|"diverge"}}}`（所有声明字段共用该 offset k，未声明字段 offset=0 或省略注明）；`Outcome` 增加 `functional_result: str`；`report.py:9-49` 报告 JSON 增加 `functional_result` 字段；顶层 `status/result/first_divergence` 仍为 strict。`compare.exit_code(result)` 不变（strict 优先）；`run.py` 的 `run`（`:190`）与 `compare`（`:469`）两条 CLI 路径都增加可选 `--functional-exit`（仅当 strict diverge 且 `functional_result=="match"` 时返回 0），默认不带参数时退出码不改（门禁/基线仍读 strict）。**不新增/修改 `tolerances.json` 事件窗口**（沿用现有 `max_shift_frames`）。
   5) ratchet/基线：strict 场景统计与 gate 均不变；functional 结果为报告新增字段，不影响 `gates/cli.py` 退出码；功能汇总由 Task 2 脚本生成。
 - [ ] **正负测试**：`test_contract_compare.py` 新增：声明字段 ±1 帧对齐 → strict diverge 但 functional match；**两个声明字段分别需要不同 k → functional diverge（P0-2 负向）**；未声明字段 1 帧差 → functional diverge；数值差（非同值）→ functional diverge；仅存在性差/缺失 → not_covered；`frames>1` → schema 拒绝；`fields` 不在 `observe_fields` → schema 拒绝；`reason` 空/无证据指针（不含 `known-gap N`/`XX:XXXX`/`fN` 任一）→ 拒绝；`reason` 含 `known-gap 7`/`07:C0C5`/`f1100` 任一 → 接受；窗口首末帧 offset 越界 → 不误判；同一字段不同帧需不同 offset（非统一）→ functional diverge；无声明场景 `functional_result == strict result` 且既有字段不变（P1-2）；`test_contract_run.py` 新增两条 CLI 路径 `run`/`compare` 的退出码测试（默认 strict、`--functional-exit` 生效）；`docs/spec/presentation-contract.md` §7.1/§7.2 字段/退出码同步。
-- [ ] **迁移规则（P0-1）**：53 diverge 场景逐条列出 → 仅当有证据证明「同一状态整体晚 ≤1 帧、不影响手感/核心逻辑」才可声明 `phase_tolerance`（声明须附证据指针：known-gap 编号/ASM 地址/报告帧号，并写入 notes）；**known-gap 13 不声明放宽**：`place-room-21-vjump-slice` 保持现有 `frame_compare 1000–1200` 窗口与 `strict match`（f1208-1209 在窗口外，仅作 known-gap 13 登记）；**不得修改该场景窗口**，若未来窗口扩到 f1209，必须 strict diverge 并先根因定位/修复；known-gap 6（pan 5–6 帧）、known-gap 17（12 帧/credits 相位）、known-gap 7/8（敌人槽 shift 可达 ±8）→ **不声明**（保持 strict diverge，归 known-gap 文档）；真差（Task 8 无 shift 对齐槽、M8 Kraid、M9 f360、M15 岩浆/Varia）→ 不得声明掩盖，逐项修或登记。逐条写入 `placement-provision-known-gaps.md` 与矩阵。
+- [ ] **迁移规则（P0-1）**：54 diverge 场景逐条列出 → 仅当有证据证明「同一状态整体晚 ≤1 帧、不影响手感/核心逻辑」才可声明 `phase_tolerance`（声明须附证据指针：known-gap 编号/ASM 地址/报告帧号，并写入 notes）；**known-gap 13 不声明放宽**：`place-room-21-vjump-slice` 保持现有 `frame_compare 1000–1200` 窗口与 `strict match`（f1208-1209 在窗口外，仅作 known-gap 13 登记）；**不得修改该场景窗口**，若未来窗口扩到 f1209，必须 strict diverge 并先根因定位/修复；known-gap 6（pan 5–6 帧）、known-gap 17（12 帧/credits 相位）、known-gap 7/8（敌人槽 shift 可达 ±8）→ **不声明**（保持 strict diverge，归 known-gap 文档）；真差（Task 8 无 shift 对齐槽、M8 Kraid、M9 f360、M15 岩浆/Varia）→ 不得声明掩盖，逐项修或登记。逐条写入 `placement-provision-known-gaps.md` 与矩阵。
 - [ ] **兼容断言（P1-1）**：`place-room-21-vjump-slice` 的 `frame_compare` 窗口、`report.json` 状态（pass/match）与 notes 不应被本轮改动；29 个 pass 场景的 strict 结果/窗口不变（不得缩窗/扩窗洗白）。
 - [ ] **裁定落点（P0-2/P1-4）**：`AGENTS.md` §0 决策表新增 D8（m31185：功能用例覆盖主要玩法；仅 ≤1 帧相位放宽，视觉白名单/阈值不变；验收出口=功能用例+人看录像；**取代 m41866 的「能通关」出口，保留「人看录像」**）；`docs/spec/acceptance-paradigm.md` 更新新判据；`docs/superpowers/plans/2026-12-22-task7-tas-parity-and-pixel-evidence.md:6,8,59-60`；`docs/design/modern-rewrite-development-plan.md:95-106`、`docs/design/modern-rewrite-charter.md:288-290`、`docs/design/shell-layering-reintegration.md:4/:15/:20/:24/:156-173`、`docs/findings/placement-coverage-matrix.md:311-312`、`docs/superpowers/plans/2026-12-26-placement-coverage-matrix.md:201` 原地加 m31185 更正注（旧文保留）。矩阵增「功能用例覆盖状态」列/节。
 - [ ] **校验 + 提交 + verifier**：contract pytest 全绿（含新测试）、`run.py check`、全量场景重跑（strict 结果不变）、gates；单独 commit（`tools` 与 `docs`/`data/contract` 可分开）；独立 verifier。
@@ -140,11 +140,11 @@
 - 测试：scene.rs 新增 5 类用例（同页/异名表 `-16`/`y==scroll_y`/`y>scroll_y`/wrap）；`scene_projection.rs:140-144` legacy 重复实现同步修改 + 真实竖滚回归；原 29 pass 场景不回退。
 - 放宽机制是否显式、可审计：场景级统一 k（声明字段共用）、未声明字段严格；≤1 帧；schema 拒绝 >1 帧/未声明字段/空理由/无证据指针；`run.py` 两条 CLI 路径默认严格、`--functional-exit` 可选；`report.py` 增量字段；`tolerances.json` 事件窗口不动；ratchet/gates 不变；无声明场景 `functional_result=strict result`。
 - 裁定落点：AGENTS.md D8、acceptance-paradigm.md、2026-12-22 计划、design 文档（development-plan/charter/shell-layering-reintegration）、矩阵/2026-12-26 计划同步更正；视觉白名单/阈值规则未被放宽。
-- 功能用例清单：83/83 场景 ID 全覆盖（逐 ID，无括号遗漏）；每行绑定当前 strict 结论/归因/证据报告路径，输入与观测来源见该行第三列（`data/contract/scenarios.json` 的 `input.file`）；人看录像项齐全；`place-room-vertical-y-slice` 先 red 后 green。
+- 功能用例清单：84/84 场景 ID 全覆盖（逐 ID，无括号遗漏）；每行绑定当前 strict 结论/归因/证据报告路径，输入与观测来源见该行第三列（`data/contract/scenarios.json` 的 `input.file`）；人看录像项齐全；`place-room-vertical-y-slice` 先 red 后 green。
 - 竖滚复现场景：选定房间/地图/落点/输入已记录；provisions 显式 `direction: 0` 且 `viewport.direction == Up`；先 red（修复前 Samus 低 16px 的 render_compare 证据）后修。
 - 所有 commit 的 Evidence/Confidence、门禁、测试计数、verifier pass 齐全；功能修复与 tools/gate 改动拆独立 commit；临时探针/example 不提交；不 push。
 
-## 附录 A：83 场景 strict 状态（2026-12-28，由 `analysis/contract/<id>/report.json` 生成）
+## 附录 A：84 场景 strict 状态（2026-12-28，由 `analysis/contract/<id>/report.json` 生成）
 
 | 场景 ID | status | result | 首分歧字段 | notes 引用 known-gap | 证据 |
 |---|---|---|---|---|---|
@@ -204,6 +204,7 @@
 | place-room-kraid-slice | fail | diverge | world.scroll_x | 6,7 | analysis/contract/place-room-kraid-slice/report.json |
 | place-room-statue-slice | pass | match |  | 14,8 | analysis/contract/place-room-statue-slice/report.json |
 | place-room-tourian-route-slice | pass | match |  | 9 | analysis/contract/place-room-tourian-route-slice/report.json |
+| place-room-vertical-y-slice | fail | diverge | player.position_y | 1,13 | analysis/contract/place-room-vertical-y-slice/report.json |
 | s1-jump | pass | match |  |  | analysis/contract/s1-jump/report.json |
 | s1-shoot | pass | match |  |  | analysis/contract/s1-shoot/report.json |
 | s1-title-start | pass | match |  |  | analysis/contract/s1-title-start/report.json |
@@ -245,7 +246,8 @@
 ## 执行记录：Task 1（2026-12-28）
 
 - 实现：`tools/contract/schema.py` 增 `phase_tolerance` 校验（`_PHASE_REASON_RE`；允许键 `{frames,fields,reason,evidence}`、`frames`∈{0,1}、`fields` 非空且⊆`observe_fields`、`reason` 须匹配 `known-gap \d+`/`[0-9A-F]{2}:[0-9A-F]{4}`/`f\d+`、`evidence` 非空 str）；`tools/contract/compare.py` 增 `Outcome.functional_result`、`_phase_offset_order`、`_functional_frame_comparison`（未声明字段严格、声明字段共用统一 `k∈[-frames,+frames]`；缺失字段 `not_covered`；无统一 `k` → `diverge`）、`_functional_outcome_result`、`frame_fields` check 的 `functional` 块；`tools/contract/report.py` 增 `functional_result` 字段；`tools/contract/run.py` 的 `compare`/`run` 增 `--functional-exit`（仅 strict `diverge` 且 `functional_result=="match"` 时退出码 0）；strict 判定与默认退出码不变。
-- 测试：`tools/tests/test_contract_compare.py` 新增 8 个 phase 测试、`test_contract_schema.py` 新增 3 个校验测试、`test_contract_run.py` 新增 2 个 CLI 测试（`_phase_cli_setup`/`test_compare_cli_functional_exit_flag`/`test_run_cli_functional_exit_flag`）；`pytest tools/tests/test_contract_{compare,schema,run}.py` → 52 passed；`test_contract_run.py` 10 passed。
+- 测试：`tools/tests/test_contract_compare.py` 新增 phase 测试、`test_contract_schema.py` 新增校验测试、`test_contract_run.py` 新增 CLI 测试（`_phase_cli_setup`/`test_compare_cli_functional_exit_flag`/`test_run_cli_functional_exit_flag`）；复核后补 4 测试（checkpoint/event strict diverge 仍 functional diverge、`summary_text` 的 `functional=` 标记、reason 子串假阳性/独立词边界、`phase_tolerance: null` 拒绝、error 路径 `--functional-exit` 仍 rc=2）；`pytest tools/tests/test_contract_{compare,schema,run}.py` → **59 passed**。
 - 文档：`docs/spec/presentation-contract.md` §5.2/§7.1/§7.2、`AGENTS.md` D8、`docs/spec/acceptance-paradigm.md`、`docs/design/{modern-rewrite-development-plan,modern-rewrite-charter,shell-layering-reintegration}.md`、两个计划文档（2026-12-22/2026-12-26）加 m31185 更正注；`docs/findings/placement-coverage-matrix.md` 增「验收出口调整与相位放宽机制（2026-12-28）」节。
 - 迁移评估：84 场景 29 match/54 diverge/1 not_covered；35 个含 `frame_compare` 的 diverge 场景在统一 `k∈{-1,0,1}` 下无一对齐 → 不声明任何 `phase_tolerance`；真差继续 Task 2。
 - 校验：`run.py check` 43 字段/15 事件/84 场景/0 容差；`pytest tools/tests -q`（既有 L4/TAS 失败不新增）；`gates/cli.py check` PASS=27 FAIL=0 SKIP=3 TOLERATED=1（rust-tests 2362/2362）。
+- **复核修正（verifier-task1-phase，pass-with-changes 已修）**：① 勘误：`docs/spec/presentation-contract.md` §7.1 的约束指针实际在 **§5.1**（原写 §5.2 已改；8b066ba0 commit message 已入历史不改）；② 计数勘误：pytest 为 54→（补测试后）59 passed、diverge 场景 54（原写 53）、附录 A 补 `place-room-vertical-y-slice` 行（84 场景）；③ Task 1 Files 中 `data/contract/scenarios.json` 与 `docs/findings/placement-provision-known-gaps.md` 本轮未改（迁移评估 0 可对齐、无声明）；④ `_PHASE_REASON_RE` 加独立词边界（`diff1`/`ref1`/`x07:C0C5`/`F1100`/`known-gap1`/`012:C0C5` 均拒；ASM 大写十六进制、帧号小写 `f`）；⑤ `phase_tolerance: null` 现拒绝（若出现必须为对象）；⑥ spec §7.1 明确 `functional.fields` 只列声明字段；⑦ `report.summary_text` 在 `functional_result != result` 或存在 functional 块时追加 `｜functional=<...>`；⑧ 补 4 个回归测试（见上）。

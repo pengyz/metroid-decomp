@@ -388,3 +388,24 @@ def test_phase_tolerance_still_rejects_unknown_frame_compare_keys():
         tolerance_window=1,
     )
     assert any("frame_compare" in e for e in _validate(sc))
+
+
+def test_phase_tolerance_reason_requires_standalone_evidence_pointer():
+    _, _, sc = _base_case()
+    bad_reasons = ["diff1", "ref1", "x07:C0C5", "F1100", "known-gap1", "012:C0C5"]
+    for reason in bad_reasons:
+        sc["frame_compare"] = _phase_compare(
+            {"frames": 1, "fields": ["flow.mode"], "reason": reason}
+        )
+        assert any("reason" in e for e in _validate(sc)), reason
+    for reason in ["07:C0C5", "known-gap 7", "f1100", "f12 对比"]:
+        sc["frame_compare"] = _phase_compare(
+            {"frames": 1, "fields": ["flow.mode"], "reason": reason}
+        )
+        assert _validate(sc) == [], reason
+
+
+def test_phase_tolerance_null_is_rejected():
+    _, _, sc = _base_case()
+    sc["frame_compare"] = {"from_frame": 1, "to_frame": 10, "phase_tolerance": None}
+    assert any("phase_tolerance" in e for e in _validate(sc))

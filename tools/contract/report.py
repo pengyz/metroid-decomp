@@ -64,6 +64,13 @@ def summary_text(report: dict) -> str:
             parts.append(f"帧 {fd.get('frame')}")
         parts.append(f"期望={fd.get('expected')!r} 实际={fd.get('actual')!r}")
         line += "｜首分歧 " + " ".join(parts)
+    fr = report.get("functional_result")
+    has_phase_block = any(
+        isinstance(c, dict) and isinstance(c.get("functional"), dict)
+        for c in (report.get("checks") or [])
+    )
+    if fr and (fr != report.get("result") or has_phase_block):
+        line += f"｜functional={fr}"
     nc = report.get("not_covered") or []
     if nc:
         line += f"｜未覆盖 {len(nc)} 项"

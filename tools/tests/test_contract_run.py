@@ -366,3 +366,15 @@ def test_run_cli_functional_exit_flag(tmp_path):
     ]
     assert R.main(base) == 1
     assert R.main([*base, "--functional-exit"]) == 0
+
+
+def test_compare_cli_functional_exit_error_stays_2(tmp_path):
+    from contract import run as R
+    data, sc, streams = _phase_cli_setup(tmp_path)
+    report_path = tmp_path / "report_err.json"
+    rc = R.main([
+        "compare", "--scenario", sc["id"],
+        "--oracle", str(tmp_path / "missing.jsonl"), "--impl", str(streams["impl"]),
+        "--report", str(report_path), "--data-dir", str(data), "--functional-exit",
+    ])
+    assert rc == 2

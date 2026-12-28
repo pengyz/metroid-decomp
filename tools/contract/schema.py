@@ -18,7 +18,12 @@ SCENARIOS_VERSION = "scenarios-v1"
 TOLERANCES_VERSION = "tolerances-v1"
 
 # phase_tolerance.reason 必须引用的证据指针（known-gap 编号 / ASM bank:addr / 帧号）。
-_PHASE_REASON_RE = re.compile(r"known-gap \d+|[0-9A-F]{2}:[0-9A-F]{4}|f\d+")
+# 各指针须独立成词（避免 "diff1"/"ref1"/"12:3456" 这类子串假阳性）；ASM 地址用大写十六进制。
+_PHASE_REASON_RE = re.compile(
+    r"(?<![0-9A-Za-z])known-gap \d+(?![0-9A-Za-z])"
+    r"|(?<![0-9A-Za-z])[0-9A-F]{2}:[0-9A-F]{4}(?![0-9A-Za-z])"
+    r"|(?<![0-9A-Za-z])f\d+(?![0-9A-Za-z])"
+)
 
 DEFAULT_DATA_DIR = ROOT / "data" / "contract"
 
@@ -527,8 +532,8 @@ def validate_scenarios(
                         errs.append(
                             f"{label} 区间加 shift={shift} 后超出本地帧范围 1..{frames_count}"
                         )
-                phase = frame_compare.get("phase_tolerance")
-                if phase is not None:
+                if "phase_tolerance" in frame_compare:
+                    phase = frame_compare["phase_tolerance"]
                     plabel = f"{label}.phase_tolerance"
                     if not isinstance(phase, dict):
                         errs.append(f"{plabel} 必须是对象")

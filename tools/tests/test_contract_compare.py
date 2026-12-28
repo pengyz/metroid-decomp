@@ -486,3 +486,32 @@ def test_functional_result_equals_strict_without_phase_declaration():
     assert "functional" not in check
     rep = report.build_report(s["id"], out, oracle_header=h, impl_header=h, commands=[])
     assert rep["functional_result"] == "match" and rep["result"] == "match"
+
+
+def test_phase_tolerance_does_not_absorb_checkpoint_or_event_divergence():
+    for kind in ("checkpoint", "event"):
+        s = _phase_scenario(["flow.mode"])
+        if kind == "checkpoint":
+            s["checkpoints"] = [2]
+        else:
+            s["observe_events"] = ["game_mode_changed"]
+        o = _states(6, **{"flow.mode": ["title", "game", "game", "game", "game", "game"]})
+        i = _states(6, **{"flow.mode": ["title", "title", "game", "game", "game", "game"]})
+        obs, tol, h, of, inf = _streams(s, o, i)
+        if kind == "event":
+            of[2]["events"] = [{"type": "game_mode_changed", "data": {}}]
+            inf[4]["events"] = [{"type": "game_mode_changed", "data": {}}]
+        out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+        assert out.result == "diverge", kind
+        assert out.functional_result == "diverge", kind
+
+
+def test_summary_text_shows_functional_result_for_relaxed_frame_compare():
+    s = _phase_scenario(["flow.mode"])
+    o = _states(6, **{"flow.mode": ["title", "game", "game", "game", "game", "game"]})
+    i = _states(6, **{"flow.mode": ["title", "title", "game", "game", "game", "game"]})
+    obs, tol, h, of, inf = _streams(s, o, i)
+    out = compare.compare_streams(h, of, h, inf, s, obs, tol)
+    assert out.result == "diverge" and out.functional_result == "match"
+    rep = report.build_report(s["id"], out, oracle_header=h, impl_header=h, commands=[])
+    assert "functional=match" in report.summary_text(rep)
