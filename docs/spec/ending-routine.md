@@ -310,9 +310,9 @@ EOF
   `BankSwitchPending=1`/`TitleRoutine=EndGame`/`inc AtEnding`（`$001D` f1249=0→f1250=1）后下一帧
   `MainLoop`（`:201`）`CheckBankSwitch` 进入 `InitBank0`（`:1376-1394`，`:1380` 置 `GameMode=1`、
   拷 GFX、`InitTitleGFX` 7 块、NMIOn）；② f1256–f1260 是 EndGame 入口的 `LoadEndGFX`
-  （`prg0_title.asm:3742-3757`）→ `InitEndGFX`（`prg7_engine.asm:1487-1490`）→ `InitGFX6`（`:1642`）→
-  `ClearAll`（`prg0_title.asm:2320-2332`，含 WaitNMIPass_）阻塞主循环 `inc FrameCount`（`$0300` 到 f1256
-  才变，佐证 f1250–1255 不是 EndGame 段）。modern `tick_ending` 每 tick 都增 `tick_count`，故结局段相位
+  （`prg0_title.asm:3742-3757`；先 `ClearAll` :3743（`prg0_title.asm:2320-2332`，含 WaitNMIPass_），
+  再 `InitEndGFX` :3744 → `InitGFX6`，`prg7_engine.asm:1487-1490` / `:1642`）阻塞主循环 `inc FrameCount`
+  （`$0300` 到 f1256 才变，佐证 f1250–1255 不是 EndGame 段）。modern `tick_ending` 每 tick 都增 `tick_count`，故结局段相位
   不齐（`ending_kind` oracle f2451 / modern f2465，14 帧；credits `world.scroll_y` 相位差 5 次递增=20 帧，
   modern 自 f3221 已为 1）→ 已知差 17。
 - 现代投影：`crates/game-sim/src/sim.rs scroll_y()` 在 Ending 模式返回 `EndingState::scroll_y`

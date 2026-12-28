@@ -641,10 +641,10 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
     ① f1250–f1255 是 `ElevatorD8BF`（`prg7_engine.asm:4980-4998`）置 `BankSwitchPending=1`/`TitleRoutine=EndGame`/`inc AtEnding`
     （`$001D` f1249=0→f1250=1）后下一帧 `MainLoop`（`:201`）`CheckBankSwitch` 进入 `InitBank0`
     （`:1376-1394`，`:1380` 置 `GameMode=1`、拷 GFX、`InitTitleGFX` 7 块、NMIOn）；
-    ② f1256–f1260 是 EndGame 入口的 `LoadEndGFX`（`refs/m1disasm/SRC/prg0_title.asm:3742-3757`）→
-    `InitEndGFX`（`prg7_engine.asm:1487-1490`）→ `InitGFX6`（`:1642`）→ `ClearAll`
-    （`prg0_title.asm:2320-2332`，含 WaitNMIPass_）阻塞主循环的 `inc FrameCount`（`$0300` 到 f1256 才变，
-    佐证 f1250–1255 不是 EndGame 段）。
+    ② f1256–f1260 是 EndGame 入口的 `LoadEndGFX`（`refs/m1disasm/SRC/prg0_title.asm:3742-3757`；
+    先 `ClearAll` :3743（`prg0_title.asm:2320-2332`，含 WaitNMIPass_），再 `InitEndGFX` :3744
+    → `InitGFX6`，`prg7_engine.asm:1487-1490` / `:1642`）阻塞主循环的 `inc FrameCount`（`$0300` 到 f1256
+    才变，佐证 f1250–1255 不是 EndGame 段）。
     modern `tick_ending` 每 tick 都 `tick_count += 1`，`ending.advance(self.tick_count as u8, …)`
     在 `(frame_count & 31)==0` 处选 EndingType，与 NES 的 `FrameCount` 相位不齐（已知差 8 族）。
     credits 滚屏 `world.scroll_y` 相位同源：`$FC` 每 4 帧 +1，5 次递增=20 视频帧；f3241 oracle 1 /
