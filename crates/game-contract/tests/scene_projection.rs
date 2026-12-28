@@ -3,6 +3,7 @@
 
 use game_app::view::{scene_view, screen_view};
 use game_domain::input::{Buttons, InputFrame};
+use game_domain::ScrollDirection;
 use game_present::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
 use game_present_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
 use game_sim::sim::Sim;
@@ -136,11 +137,28 @@ mod legacy_scene {
     }
 
     /// 旧 Samus 屏幕坐标：位置低字节与 ScrollX 做 `u8` 回绕减法；横向滚动房
-    /// 不减 ScrollY（与旧 `ObjDrawFrame` 的横/竖轴分支一致）。
-    fn samus_screen_coords(position_x: i32, position_y: i32, scroll_x: u8, scroll_y: u8, horizontal: bool) -> (u8, u8) {
+    /// 不减 ScrollY（与旧 `ObjDrawFrame` 的横/竖轴分支一致）；竖滚异名表且
+    /// `y < ScrollY` 时按 `VertScrollCheck 07:DFF6` 再减 0x10（mod 240 回绕）。
+    pub fn samus_screen_coords(
+        position_x: i32,
+        position_y: i32,
+        scroll_x: u8,
+        scroll_y: u8,
+        horizontal: bool,
+        name_table_page: u8,
+        display_page: u8,
+    ) -> (u8, u8) {
         let sx = (position_x as u8).wrapping_sub(scroll_x);
         let py = position_y as u8;
-        let sy = if horizontal { py } else { py.wrapping_sub(scroll_y) };
+        let sy = if horizontal {
+            py
+        } else {
+            let mut sy = py.wrapping_sub(scroll_y);
+            if (name_table_page ^ display_page) & 1 != 0 && py < scroll_y {
+                sy = sy.wrapping_sub(0x10);
+            }
+            sy
+        };
         (sx, sy)
     }
 
@@ -353,6 +371,8 @@ mod legacy_scene {
                 scroll_x_u8,
                 scroll_y_u8,
                 horizontal,
+                player.name_table_page(),
+                display_page,
             );
             for mut sprite in samus_frame_sprites(player, sx, sy) {
                 sprite.x += fine_x;
@@ -659,6 +679,70 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
         assert_eq!(scene_sprite.tile & !SMALL_SPRITE_FLAG, expected.tile);
         assert_eq!((scene_sprite.x, scene_sprite.y), (expected.x, expected.y));
     }
+}
+
+#[test]
+fn vertical_scroll_samus_sprite_uses_cross_nametable_offset() {
+    if !game_data::assets::ensure_ready() {
+        return;
+    }
+    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    for frame in 1..=800u32 {
+        let input = if frame == 310 || frame == 350 {
+            press(true)
+        } else {
+            press(false)
+        };
+        let _ = sim.tick(&input);
+    }
+    // area0 room 0x1C @ map(3,22)：竖滚邻接同房、房间无敌人（渲染对照干净）。
+    assert!(sim.place_room(0, 0x1C, 3, 22, 100, 113));
+    for frame in 801..=940u32 {
+        if frame == 940 {
+            sim.set_scroll_direction(ScrollDirection::Up);
+        }
+        let _ = sim.tick(&press(false));
+    }
+    let mut triggered = None;
+    for frame in 941..=1120u32 {
+        let held = Buttons {
+            up: frame >= 1000,
+            jump: frame == 1000,
+            ..Buttons::none()
+        };
+        let _ = sim.tick(&InputFrame {
+            held,
+            player2: Buttons::none(),
+        });
+        let player = sim.player().expect("player");
+        let scroll_y = sim.scroll_y();
+        let display_page = sim.world().scroll.display_page & 1;
+        if (player.name_table_page() ^ display_page) & 1 != 0 && (player.position.y as u8) < scroll_y {
+            triggered = Some((
+                frame,
+                player.position.x,
+                player.position.y,
+                scroll_y,
+                player.name_table_page(),
+                display_page,
+            ));
+            break;
+        }
+    }
+    let (frame, px, py, scroll_y, hi, display) =
+        triggered.expect("竖滚跳跃应跨名表页（hi != display_page 且 y < scroll_y）");
+    assert!(frame >= 1004, "应在跳跃竖滚后触发，实际 f{}", frame);
+    let py8 = py as u8;
+    let (_, sy) = legacy_scene::samus_screen_coords(px, py, 0, scroll_y, false, hi, display);
+    assert_eq!(sy, py8.wrapping_sub(scroll_y).wrapping_sub(0x10));
+    assert_ne!(sy, py8.wrapping_sub(scroll_y));
+    let mut old_palette = None;
+    let (old_scene, old_fx, old_fy) = legacy_scene::build_scene_scrolled_with_palette(&sim, &mut old_palette);
+    let mut projection = NesSceneProjection::new();
+    let view_full = scene_view(&sim, true);
+    let (new_scene, new_fx, new_fy) = projection.project(&ScreenView::Game(view_full));
+    assert_eq!((old_fx, old_fy), (new_fx, new_fy));
+    assert_eq!(old_scene, new_scene, "竖滚跨名表时旧/新 Samus 投影应一致");
 }
 
 #[test]

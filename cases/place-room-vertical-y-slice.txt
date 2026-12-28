@@ -1,0 +1,7 @@
+name place-room-vertical-y-slice
+frames 1400
+snapshot none
+press 310 start
+press 350 start
+hold 1000-1400 up
+press 1000 a

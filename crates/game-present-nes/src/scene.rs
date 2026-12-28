@@ -577,10 +577,30 @@ fn item_sprites(items: &[ItemView], view: &SceneView, fine_x: i32, fine_y: i32) 
     out
 }
 
-fn samus_screen_coords(position_x: i32, position_y: i32, scroll_x: u8, scroll_y: u8, horizontal: bool) -> (u8, u8) {
+fn samus_screen_coords(
+    position_x: i32,
+    position_y: i32,
+    scroll_x: u8,
+    scroll_y: u8,
+    horizontal: bool,
+    name_table_page: u8,
+    display_page: u8,
+) -> (u8, u8) {
     let sx = (position_x as u8).wrapping_sub(scroll_x);
     let py = position_y as u8;
-    let sy = if horizontal { py } else { py.wrapping_sub(scroll_y) };
+    let sy = if horizontal {
+        py
+    } else {
+        let mut sy = py.wrapping_sub(scroll_y);
+        // 旧 `VertScrollCheck 07:DFF6` / `ObjDrawFrame 07:DE4A`：竖滚异名表且
+        // `y < ScrollY` 时按 `y - ScrollY - 0x10` 回绕（mod 240 在 u8 上的补码），
+        // 与 `enemy_screen_y`/`visible_at` 同规则；否则 `-16` 缺失会把 Samus
+        // 精灵多画 16px（旧 `crates/game-core/src/present_nes/oam.rs` 同分支）。
+        if (name_table_page ^ display_page) & 1 != 0 && py < scroll_y {
+            sy = sy.wrapping_sub(0x10);
+        }
+        sy
+    };
     (sx, sy)
 }
 
@@ -864,6 +884,8 @@ impl NesSceneProjection {
                 view.scroll_x,
                 view.scroll_y,
                 view.horizontal,
+                player.name_table_page,
+                display_page,
             );
             // 旧 `SamusDead2`（Exploding）每 tick 只 `dec animDelay`，不调用
             // `ObjDrawFrame`，故该阶段不写入 Samus 精灵。`ObjDrawFrame 07:DE4A`
@@ -1028,14 +1050,45 @@ mod tests {
 
     #[test]
     fn samus_screen_coordinates_wrap_low_byte_and_page_scroll() {
-        assert_eq!(samus_screen_coords(399, 176, 0, 0, true), (143, 176));
-        assert_eq!(samus_screen_coords(128, 176, 0, 100, true), (128, 176));
+        assert_eq!(samus_screen_coords(399, 176, 0, 0, true, 0, 0), (143, 176));
+        assert_eq!(samus_screen_coords(128, 176, 0, 100, true, 0, 0), (128, 176));
         assert_eq!(
-            samus_screen_coords(128, 50, 0, 100, false),
+            samus_screen_coords(128, 50, 0, 100, false, 0, 0),
             (128, 50u8.wrapping_sub(100))
         );
         assert_eq!(object_screen_coords(16, 104, 1, 0, 200, 0, true), (72, 104));
         assert_eq!(object_screen_coords(16, 104, 0, 0, 200, 0, true), (-184, 104));
+    }
+
+    #[test]
+    fn samus_screen_coordinates_vertical_other_nametable_subtracts_16() {
+        // 同页（hi == display_page）不适用 -0x10：保持 `y - scroll_y`。
+        assert_eq!(samus_screen_coords(128, 50, 0, 100, false, 0, 0), (128, 206));
+        assert_eq!(samus_screen_coords(128, 50, 0, 100, false, 1, 1), (128, 206));
+        // 异名表且 y < scroll_y（竖滚跨页回绕）：u8 回绕后再补 -0x10（mod 240 语义）。
+        assert_eq!(samus_screen_coords(128, 50, 0, 100, false, 1, 0), (128, 190));
+        assert_eq!(samus_screen_coords(128, 0, 0, 1, false, 1, 0), (128, 239));
+        // y == scroll_y：carry 成立（与 `visible_at` 的不可见分支一致），不补 -0x10。
+        assert_eq!(samus_screen_coords(128, 100, 0, 100, false, 1, 0), (128, 0));
+        // y > scroll_y：不补 -0x10。
+        assert_eq!(samus_screen_coords(128, 150, 0, 100, false, 1, 0), (128, 50));
+        // 横滚不受异名表影响。
+        assert_eq!(samus_screen_coords(128, 50, 0, 100, true, 1, 0), (128, 50));
+        // 与 `enemy_screen_y` 的异名表竖滚公式逐点一致。
+        for (y, scroll_y, hi, display) in [
+            (0u8, 0u8, 1u8, 0u8),
+            (0, 1, 1, 0),
+            (10, 20, 1, 0),
+            (10, 20, 0, 1),
+            (10, 20, 1, 1),
+            (200, 239, 1, 0),
+            (239, 0, 1, 0),
+            (50, 50, 1, 0),
+            (51, 50, 1, 0),
+        ] {
+            let (_, sy) = samus_screen_coords(0, i32::from(y), 0, scroll_y, false, hi, display);
+            assert_eq!(sy, enemy_screen_y(y, scroll_y, false, hi, display));
+        }
     }
 
     #[test]
@@ -1293,7 +1346,7 @@ mod tests {
         };
         let expected_enemies = enemy_sprites(&view.enemies, &view, 0, 0);
         let expected_projectiles = projectile_sprites(&view.projectiles, &view, 0, 0);
-        let (sx, sy) = samus_screen_coords(100, 120, 0, 0, false);
+        let (sx, sy) = samus_screen_coords(100, 120, 0, 0, false, 0, 0);
         let expected_samus = samus_frame_sprites(0x08, sx, sy, false, None);
         let expected_enemy_projectiles = enemy_sprites(&view.enemy_projectiles, &view, 0, 0);
         assert!(!expected_enemies.is_empty(), "敌人测试帧需有效");

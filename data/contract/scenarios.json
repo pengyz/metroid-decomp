@@ -4893,6 +4893,98 @@
       "media": {}
     },
     {
+      "id": "place-room-vertical-y-slice",
+      "title": "分段验证：竖滚跨名表 Samus 精灵 Y 投影",
+      "purpose": "分段验证：竖滚房放置后跳跃触发竖滚跨名表，Samus 精灵按异名表 -0x10 投影（M0 Y 错位修复）",
+      "tier": "T2",
+      "profile": "fidelity",
+      "input": {
+        "kind": "scenario_case",
+        "file": "cases/place-room-vertical-y-slice.txt",
+        "start_frame": 1,
+        "end_frame": 1400
+      },
+      "provisions": [
+        {
+          "frame": 800,
+          "name": "room",
+          "value": 28
+        },
+        {
+          "frame": 800,
+          "name": "map_x",
+          "value": 3
+        },
+        {
+          "frame": 800,
+          "name": "map_y",
+          "value": 22
+        },
+        {
+          "frame": 800,
+          "name": "player_x",
+          "value": 100
+        },
+        {
+          "frame": 800,
+          "name": "player_y",
+          "value": 113
+        },
+        {
+          "frame": 800,
+          "name": "direction",
+          "value": 0
+        }
+      ],
+      "observe_fields": [
+        "flow.mode",
+        "player.action",
+        "player.position_x",
+        "player.position_y",
+        "player.facing",
+        "player.health",
+        "player.gear",
+        "world.area",
+        "world.map_x",
+        "world.map_y",
+        "world.scroll_x",
+        "world.scroll_y",
+        "world.scroll_direction",
+        "world.door_entry_status",
+        "world.door_scroll_status",
+        "player.jump_displacement",
+        "player.velocity_y"
+      ],
+      "observe_events": [
+        "game_mode_changed"
+      ],
+      "checkpoints": [
+        800,
+        940,
+        1000,
+        1003,
+        1004,
+        1005,
+        1006,
+        1010,
+        1020,
+        1030,
+        1038,
+        1050,
+        1100,
+        1200,
+        1300,
+        1400
+      ],
+      "shot_range": [
+        1000,
+        1100
+      ],
+      "tolerance_ids": [],
+      "media": {},
+      "notes": "竖滚房跨名表 Samus 精灵 Y 投影：area0 room 0x1C @ map(3,22) 放置 (100,113)、direction=0(Up)（房间无敌人，渲染对照干净）；f940 方向写回 Up；f1000 起 hold up + 按 A 跳 → f1004 起 scroll_y=236、name_table_page=1、display_page=0、y<scroll_y；修复前 Samus 精灵投影低 16px（卡进地板）；修复后与 FCEUX 一致。状态窗口快照见已知差 1/13 相位。"
+    },
+    {
       "checkpoints": [
         362,
         400,

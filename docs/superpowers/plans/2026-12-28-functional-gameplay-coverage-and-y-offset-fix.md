@@ -231,3 +231,12 @@
 | shoot-aim-down | fail | diverge |  |  | analysis/contract/shoot-aim-down/report.json |
 | shootprobe | fail | diverge |  |  | analysis/contract/shootprobe/report.json |
 | t1-any-6725m | fail | diverge |  |  | analysis/contract/t1-any-6725m/report.json |
+
+## 执行记录（2026-12-28）
+
+- **Task 0 已实施（red→green）**：竖滚房选 **area0 room 0x1C @ map(3,22)**（垂直邻接同房号 0x1C，房间无敌人（passable 614），优于 0x06/0x08：0x06 有 6 敌导致 red 渲染被敌人动画差污染，0x08 布局全实心不可用）。场景 `place-room-vertical-y-slice`：provisions f800 room=0x1C/map_x=3/map_y=22/player_x=100/player_y=113/direction=0(Up)；输入 press 310/350 start、hold 1000–1400 up、press 1000 a；observe_fields 17、checkpoints 16 帧（800..1400）、shot_range [1000,1100]。临时 example（已删）验证 pan 后 `viewport.direction == Up`；hold up + jump 后 f1004 起 `name_table_page=1`、`display_page=0`、`scroll_y=236`、`position_y=97<scroll_y` → 触发异名表竖滚。
+- red（旧 release 14:27 未修）：`render_compare` 1000–1100 中 f1007–1100 逐帧 **312 px、bbox [92,86,105,139]**（仅 Samus 区域低 16px、卡进地板）；f1004–1006 为状态 1 帧相位致整屏差（|state diff runs [[1,357],[1004,1005]]|，f1006 起状态一致）；f1000–1003 各有 153 px bbox [93,83,111,104]（既有跳跃姿态渲染差，red/green 同值，非本次改动）。
+- 修复：`crates/game-present-nes/src/scene.rs:580-598 samus_screen_coords` 加 `name_table_page: u8, display_page: u8`，竖滚 `(hi ^ display_page)&1 != 0 && py < scroll_y` → `sy = sy.wrapping_sub(0x10)`；`project_game`（:884-889）传 `player.name_table_page, display_page`（`display_page = view.display_page & 1`，与 `visible_at` 同源，非 draw_scroll_*）；`legacy_scene::samus_screen_coords` 同步；新增单测 `samus_screen_coordinates_vertical_other_nametable_subtracts_16` 与真实竖滚回归 `vertical_scroll_samus_sprite_uses_cross_nametable_offset`（scene_projection.rs，8 passed）。
+- green（重建 release 17:53）：`render_compare` 101 帧中 **94 identical / 7 differing**：f1007–1100 全 **0 px**，仅余 f1000–1003（既有 153px 跳姿态差）与 f1004–1006（状态相位）；state compare 仍 `fail(diverge)` 首分歧 f1004 `player.position_y` 101/97（已知差 1/13 相位族，窗口外/单帧）。
+- 校验：`cargo test --workspace --locked` exit 0；`gates/cli.py check` PASS=27 FAIL=0 SKIP=3 TOLERATED=1（rust_test_count 2360→2362 待 baseline update）；`run.py check` 43 字段/15 事件/84 场景/0 容差；`pytest tools/tests -q` 45 failed/515 passed（均既有，与修前 44 fail + 1 hung 一致，无新增）；29 个 pass 场景全量重跑：28 直接 pass(match)，place-room-21-vjump-slice 首跑 FCEUX rc=1 瞬时失败、重跑 pass(match) → 无回退。
+- 文档：`docs/findings/render-fixes-2026-12-26.md` 旧竖井结论原地补【2026-12-28 更正】；场景 notes 记录 red/green 数字。

@@ -222,6 +222,19 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   `sy = py`（横滚，ScrollY 恒 0）/ `py - scroll_y`（竖滚）与 `IsObjectVisible 07:DFDF` 的
   `Temp10_ScreenY = Temp0A_PositionY - ScrollY` 一致。→ 未发现独立竖井 bug；TAS 时间线在 f6150 前无
   持续 y 分歧，观测到的「Y 错位/卡地板」与 §3 相位差+慢帧同族，Story/假设。
+  > 【2026-12-28 更正】该结论有误：上述对照只核了 `Temp10_ScreenY = Temp0A_PositionY - ScrollY` 的
+  > 基础式，漏了**竖滚异名表**（`(name_table_page ^ display_page) & 1 != 0`）且 `position_y < scroll_y`
+  > 时再 `-0x10` 的调整。NES `VertScrollCheck 07:DFF6`（`refs/m1disasm/SRC/prg7_engine.asm`）与
+  > `ObjDrawFrame 07:DE4A` 对**所有对象含 Samus 槽 0**做：竖滚时 `sy = y - ScrollY`；异名表且
+  > `y < ScrollY` 则 `sy -= 0x10`（mod 240 回绕），可见性同式（旧 `crates/game-core/src/present_nes/oam.rs:230-320`、
+  > 现 `crates/game-present-nes/src/scene.rs enemy_screen_y` 均如此）。现代 `samus_screen_coords`
+  > （`crates/game-present-nes/src/scene.rs:580-598`）原先只算 `py - scroll_y`、无 hi/display_page 参数，
+  > 导致竖滚跨名表页时 Samus 精灵**低 16px（卡进地板）**；子弹/敌人/道具用 `enemy_screen_y` 有 -0x10
+  > 故位置正确——与用户 m31229「Y 滚动跳跃落地卡进地板、子弹不错位」完全吻合。已修复（`samus_screen_coords`
+  > 加 `name_table_page`/`display_page`，`project_game` 传 `player.name_table_page()` 与 `display_page & 1`，
+  > 与 `visible_at` 同源；`legacy_scene` 重复实现同步；新增单测与真实竖滚回归测试
+  > `vertical_scroll_samus_sprite_uses_cross_nametable_offset`；场景 `place-room-vertical-y-slice`
+  > red/green 渲染证据见 `analysis/contract/place-room-vertical-y-slice/` 与 plan 2026-12-28 执行记录）。
 - 移动射击虚影（m73994）：P3 上指跑射表 + 新弹 0xFF 哨兵 + OAM 首占遮罩 + 投影次序修复后，
   bullets 窗 f1296/1302 消失（f1308/1309 为 slow_iterations 伪影；f1310/1316/1320 待证）。无独立遗留项。
 
