@@ -1,0 +1,124 @@
+# 全部敌人 AI 覆盖矩阵（M11 / Task 8）
+
+> 2026-12-28 建立。数据来源：`crates/game-data/src/enemy/routing.rs`（每区 16 项 `EnemyAi` 表）+ 一次性机械扫描（`game-data` 房间解析 → 每间房的 `enemies` / `pipe_bug_holes` / `special_spawns` / `tourian_items`（RinkaSpawner）/ `statues`，并映射到 `world_map` 的 `map_x/ map_y`）。编码统一 `& 63`（`room.rs:625` 敌录已归一并保留特殊位；`spawn_map_enemy` 内部 `& 63`；`enemy_ai(area, type)` 同样 mask），扫描表记录归一后的 type 并保留 special 位。Boss 衍生类型（KraidLint/KraidNail/RidleyFireball）无房间记录，由 Boss AI 发射/生成（`enemies/boss.rs`），以现有 Boss 场景/单测覆盖；TourianSpecial 为 `no_move(1)`（`ai.rs:441`，非未实现）。
+
+## 方法
+
+- 机械枚举每区 16 项（不先过滤 Remove/Rts95Cb/NullPointer）。
+- 一次性扫描（`crates/game-sim/examples/enemy_scan.rs`，**不入库**）遍历每区 `room_ptrs` 全部房间 → `world_room_number` 找 map 格 → `RoomState::load` → 按类型输出「类型 → 房间（area/room/map/slot）」。
+- 按 ASM 分类：real（真实 AI）/ remove（`RemoveEnemy` 消失语义）/ no-op（`TourianSpecial` no_move）/ crash（NULL）/ Rts95Cb（不清理的未用类型）/ boss-child（Boss 发射）。
+- 实现文件：`crates/game-sim/src/enemies/ai.rs`（dispatch :372-414）与 `enemies/*.rs`（sidehopper/waver/ripper/skree/crawler/rio/pipe_bug/squeept/swooper/multiviola/dragon/polyp/metroid/rinka/tourian/boss）。
+
+## 覆盖表（每区 16 项）
+
+### area 0（Brinstar，47 房）
+
+| type | EnemyAi | ASM 分类 | 实现 | 候选房间（room / map / 槽位） | 场景 | 状态 |
+|---|---|---|---|---|---|---|
+| 0 | SidehopperFloor | crash（Kraid 家族崩溃桩，`prg1_brinstar.asm:167-169`） | 同枚举 | 无房 | — | 缺口：区内无该怪（crash 桩） |
+| 1 | SidehopperCeiling | 同上 | 同枚举 | 无房 | — | 缺口：区内无该怪（crash 桩） |
+| 2 | Waver | real | `ai.rs` waver | 0C / (14,7) / slot3,5（仅 Waver） | 待建 | 待对拍 |
+| 3 | RipperI | real | `ai.rs` ripper | 22 / (25,3) / slot2（与 Rio 同房）；1E / (20,3) / slot0 | 待建 | 待对拍 |
+| 4 | Skree | real | `ai.rs` skree | 27 / (5,2) / slot1（与 Rio slot3 同房） | 待建 | 待对拍 |
+| 5 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4（仅 Crawler） | 待建 | 待对拍 |
+| 6 | Rio | real | `ai.rs` rio | 1D / (26,3) / slot3（仅 Rio） | 待建 | 待对拍 |
+| 7 | PipeBug | real（hole 重生） | `spawn.rs` spawn_pipe_bug_hole | 16 / (8,2) / hole slot0,64（仅 2 洞） | 待建 | 待对拍 |
+| 8 | Kraid | boss（区内无房） | `boss.rs` | 无房（Kraid 在 area 2 room 1D） | — | 缺口：区内无房（真 Boss 在 area2） |
+| 9 | KraidLint | boss-child | `boss.rs` | 无房（Kraid AI 发射） | — | 缺口：Boss 衍生（area2 Kraid 场景覆盖） |
+| A | KraidNail | boss-child | `boss.rs` | 无房（Kraid AI 发射） | — | 缺口：Boss 衍生 |
+| B–F | NullPointer | crash（硬崩） | 无 | 无房 | — | 缺口：不可触发（硬崩） |
+
+### area 1（Norfair，46 房）
+
+| type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
+|---|---|---|---|---|---|---|
+| 0 | Swooper00 | real | `ai.rs` swooper | 19 / (27,10) / slot3（仅 Swooper00） | 待建 | 待对拍 |
+| 1 | Swooper01 | real | `ai.rs` swooper | **无房** | — | 缺口：无房 |
+| 2 | RipperII | real | `ai.rs` ripper_ii | 0C / (14,7) / slot0,3（仅 RipperII） | 待建 | 待对拍 |
+| 3–5 | Remove | remove（区外无房） | `ai.rs` Remove→Ok | 无房 | — | 缺口：无房（Remove 类型） |
+| 6 | Crawler | real | `ai.rs` crawler | 17 / (2,14) / slot4,5 | 待建 | 待对拍 |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 25 / (16,3) / hole slot48；1A / (16,2) / hole 32,48 | 待建 | 待对拍 |
+| 8–A | Remove | remove | — | 无房 | — | 缺口：无房 |
+| B | Squeept | real | `ai.rs` squeept | 1B / (27,3) / slot4（与 Multiviola 同房）；2A / (29,10) / slot4,5 | 待建 | 待对拍 |
+| C | Multiviola | real | `ai.rs` multiviola | 2C / (3,2) / slot0（仅 Multiviola）；15 / (6,2) / slot3 | 待建 | 待对拍 |
+| D | Dragon | real | `ai.rs` dragon | 27 / (5,2) / slot5（仅 Dragon） | 待建 | 待对拍 |
+| E | Polyp | real | `ai.rs` polyp | 1D / (26,3) / slot0（与 Swooper00 slot2 同房）；1C / (21,14) / slot4 | 待建 | 待对拍 |
+| F | Remove | remove | — | 无房 | — | 缺口：无房 |
+
+### area 2（Kraid，37 房）
+
+| type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
+|---|---|---|---|---|---|---|
+| 0 | SidehopperFloor | real | `ai.rs` sidehopper | 15 / (6,2) / slot0（仅） | 待建 | 待对拍 |
+| 1 | SidehopperCeiling | real | `ai.rs` sidehopper | 1E / (20,3) / slot1（仅）；16 / (8,2) / slot2（与 PipeBug 洞同房） | 待建 | 待对拍 |
+| 2 | Rts95Cb | unused（不清理自身） | 无 | 无房 | — | 缺口：无房（未用类型） |
+| 3 | RipperI | real | `ai.rs` ripper | 23 / (15,3) / slot0（仅）；05 / (13,7) / slot0,1,5（仅） | 待建 | 待对拍 |
+| 4 | Skree | real | `ai.rs` skree | 0F / (3,7) / slot4（与 PipeBug 洞同房）；17 / (2,14) / slot3（与 SidehopperFloor/slot4 同房） | 待建 | 待对拍 |
+| 5 | Crawler | real | `ai.rs` crawler | 03 / (13,3) / slot3（仅） | 待建 | 待对拍 |
+| 6 | Rts95Cb | unused | 无 | 无房 | — | 缺口：无房 |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 16 / (8,2) / hole slot0,16 | 待建 | 待对拍 |
+| 8 | Kraid | boss | `boss.rs` | 1D / (26,3) / slot0（M8 place-room-kraid-slice） | 已建（M8） | 已有场景（行为 fail 归 known-gap 6/7/11，Task 8 处理） |
+| 9 | KraidLint | boss-child | `boss.rs` | 无房（Kraid AI 发射，Kraid 房覆盖） | — | Boss 衍生（area2 Kraid 场景） |
+| A | KraidNail | boss-child | `boss.rs` | 无房 | — | Boss 衍生 |
+| B–F | Rts95Cb | unused | 无 | 无房 | — | 缺口：无房 |
+
+### area 3（Tourian，21 房）
+
+| type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
+|---|---|---|---|---|---|---|
+| 0 | Metroid | real | `ai.rs` metroid | 0C / (14,7) / slot5；14 / (9,2) / slot2（与 t1 同房） | 待建 | 待对拍 |
+| 1 | Metroid | real | `ai.rs` metroid | 06 / (13,2) / slot0,2；0A / (15,2) / slot3,5 | 待建 | 待对拍 |
+| 2 | TourianSpecial | no-op（`no_move(1)`，`ai.rs:441`；`stage3-slice3-enemies-projectiles.md:176-177`） | `ai.rs` | 无房 | — | 缺口：无房（no-op 已实现） |
+| 3 | Remove | remove | — | 无房 | — | 缺口：无房 |
+| 4 | Rinka | real（RinkaSpawner） | `tourian.rs`/`sim.rs:1740` | 11 / (4,7) / rinkaSpawner（仅）；12 / (9,7) | 待建 | 待对拍 |
+| 5–F | Remove | remove | — | 无房 | — | 缺口：无房 |
+
+### area 4（Ridley，42 房）
+
+| type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
+|---|---|---|---|---|---|---|
+| 0 | Swooper00 | real | `ai.rs` swooper | 11 / (4,7) / slot3,4（仅） | 待建 | 待对拍 |
+| 1 | Swooper01 | real | `ai.rs` swooper | **无房** | — | 缺口：无房 |
+| 2 | SidehopperFloor | real | `ai.rs` sidehopper | 0C / (14,7) / slot3,4（仅） | 待建 | 待对拍 |
+| 3 | SidehopperCeiling | real | `ai.rs` sidehopper | 27 / (5,2) / slot1（与 PipeBug 洞同房）；1E 无 | 待建 | 待对拍 |
+| 4,5 | Remove | remove | — | 无房 | — | 缺口：无房 |
+| 6 | Crawler | real | `ai.rs` crawler | 09 / (9,11) / slot3,4（仅） | 待建 | 待对拍 |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 1B / (27,3) / hole slot32,48（仅 2 洞） | 待建 | 待对拍 |
+| 8 | Remove | remove | — | 无房 | — | 缺口：无房 |
+| 9 | Ridley | boss | `boss.rs` | 12 / (9,7) / slot0（与？同房：仅 t9） | 待建 | 待对拍 |
+| A | RidleyFireball | boss-child（`PROJECTILE_TYPE` 含 type 10，`boss.rs:20/:247-289`） | `boss.rs` | 无房（Ridley 房触发） | Ridley 场景覆盖 | Boss 衍生 |
+| B | Remove | remove | — | 无房 | — | 缺口：无房 |
+| C | Multiviola | real | `ai.rs` multiviola | 1C / (21,14) / slot0,1,2,3（仅） | 待建 | 待对拍 |
+| D | Remove | remove | — | 无房 | — | 缺口：无房 |
+| E | Polyp | real | `ai.rs` polyp | **无房** | — | 缺口：无房 |
+| F | Remove | remove | — | 无房 | — | 缺口：无房 |
+
+## 缺口清单（无房间）
+
+- area 0：t0/t1（Kraid 家族 crash 桩）、t8–tA（真 Boss 家族在 area 2）、tB–tF（NullPointer 硬崩）。
+- area 1：t1 Swooper01、t3/t4/t5/t8/t9/tA/tF Remove。
+- area 2：t2/t6/tB–tF（Rts95Cb 未用类型）、t9/tA（Boss 发射派生，Kraid 房场景覆盖）。
+- area 3：t2 TourianSpecial（no-op 已实现）、t3/t5–tF Remove。
+- area 4：**t1 Swooper01、tE Polyp（预计覆盖表回填时留意是否为真缺口）**、t4/t5/t8/tB/tD/tF Remove、tA RidleyFireball（Boss 衍生，Ridley 场景覆盖）。
+
+## 当前差异状态（2026-12-28）
+
+- M2 `place-room-21-enemy-slice`（`analysis/contract/place-room-21-enemy-slice/`）当前 impl 对照差异（800..1250 全槽 32 字段）：slot4 Crawler 激活差 2 拍（oracle f804 active / impl f806 active），连带 `status` 2 帧、`behavior` 354 帧（bit6 parity）、`x` 17 帧（f804 189 vs 188…）、`anim_frame/anim_index` 62 帧（f804 88/0）、`jump_displacement` 431 帧等；slot5 Crawler 同因；slot2 Rio `anim_delay` 415 帧（f833 8 vs 0）/`anim_index` 51/`behavior` 4；slot1/3 PipeBugHole `type` 7 vs 255、`delay` 8 vs 1 残留（各 51/358 帧）。
+- 推断主因：`UpdateEnemy_UpdateEnData05Bit6 07:F3AA`（bit6 = (slot_id ^ FrameCount) & 1）使 FrameCount 相位差（pan 1 帧，known-gap 1）放大为 2 帧激活差；`InitEnRestingAnimIndex 07:F682` / `InitEnActiveAnimIndex 07:F699` / `try_becoming_active` 逻辑与 sim 对照一致。待批次场景按 §4.2 裁定修或登记。
+
+## 批次计划
+
+1. 批次 A（Brinstar 6 真实 AI）：room 0C Waver、22 RipperI(+Rio)、27 Skree、17 Crawler、1D Rio、16 PipeBug。
+2. 批次 B（Norfair）：19 Swooper00、0C RipperII、17 Crawler、25 PipeBug、1B Squeept、2C Multiviola、27 Dragon、1D Polyp。
+3. 批次 C（Kraid）：15 SidehopperFloor、1E SidehopperCeiling、23 RipperI、0F Skree、03 Crawler、16 PipeBug、1D Kraid（M8）。
+4. 批次 D（Tourian）：14 Metroid、11 RinkaSpawner。
+5. 批次 E（Ridley）：11 Swooper00、0C SidehopperFloor、27 SidehopperCeiling、09 Crawler、1B PipeBug、12 Ridley、1C Multiviola。
+6. 每批：case + `data/contract/scenarios.json` + `run.py run`（oracle/impl/compare）+ `render_compare.py` 截图人看 + 独立 verifier + commit。
+
+## 复现命令
+
+```
+METROID_PACK=$PWD/assets/metroid.pack python3 tools/contract/run.py check
+METROID_PACK=$PWD/assets/metroid.pack python3 tools/contract/run.py run <sid> --kernel modern --build dev --bin target/release/game-contract --runs 1 --contract-shots $PWD/analysis/contract/<sid>/shots
+python3 tools/contract/render_compare.py analysis/contract/<sid>/shots <sid> --from-frame <a> --to-frame <b> --out analysis/contract/<sid>/render.json --images analysis/contract/<sid>/render-cmp
+```
