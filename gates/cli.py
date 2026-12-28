@@ -45,6 +45,7 @@ SHA_ANCHORS = (
 )
 
 # docs-links / knowledge-format 扫描排除目录（可再生工作区与第三方目录）。
+# refs/：只读第三方参考子模块（含 mzm 等，2026-12-29 接入），其文档链接不属本仓门禁面。
 EXCLUDE_DIRS = {
     ".git",
     ".agent-teams",
@@ -53,6 +54,7 @@ EXCLUDE_DIRS = {
     "analysis",
     "assets",
     "mesen2",
+    "refs",
 }
 
 PASS = "PASS"
