@@ -28,7 +28,7 @@
 
 ## 提交说明更正（2026-12-28）
 
-- 采样框口径：`935a49d1` 正文「f1802 像素带 167/54」为早期采样框（x96..160；Samus y88..113、平台 y119..127）口径，`2c5f6908` 正文「f1802 218/360」为较宽采样框（x80..176）口径；本文件表格用固定框（Samus x112..143,y95..127；平台 x112..143,y128..135）得 276/256。三种口径均显示双端一致，非矛盾。
+- 采样框口径：`935a49d1` 正文「f1802 像素带 167/54」为早期采样框（x96..160；Samus y88..113、平台 y119..127）口径，`2c5f6908` 正文「f1802 218/360」为较宽采样框（x80..176；Samus y95..119 得 218、平台 y115..130 得 360）口径；本文件表格用固定框（Samus x112..143,y95..127；平台 x112..143,y128..135）得 276/256。三种口径均显示双端一致，非矛盾。
 
 - `935a49d1` 消息中 `ElevatorStop 07:D8E6` 应为 **`07:D94E`**（`:5089`）；
 - `SetSamusStand 07:CC5C` 应为 **`07:CF55`**（`:3359`；`07:CC36` 是 `SamusStand`）；
@@ -45,4 +45,4 @@
 ## 测试
 
 - `crates/game-sim/src/player.rs`：`elevator_ride_keeps_front_standing_pose_and_ignores_up_until_stop`（先置 `ANIM_STAND` 再 `begin_elevator_ride` 断言 `ANIM_FRONT`/`anim_index`/`anim_delay`，奇数帧推进、偶数帧不推进）。
-- `crates/game-app/src/view.rs`：`elevator_ride_hides_samus_on_even_draw_frames_and_fade_phases_stay_visible`（驱动 Sim 进入 $8F 电梯：奇/偶帧隐藏与 FadeOut 偶数帧可见）；`elevator_ride_fade_in_phase_stays_visible_on_even_frames`（普通电梯 area0 room11→area1：走完 FadeOut→Transition→FadeIn→ArrivalMove→Stop，FadeIn 偶数帧仍绘制 Samus）。两个测试均用 `Sim::new().expect(...)`（无静默跳过）；删掉 `FadeIn` 分支时后者失败（已实测）。
+- `crates/game-app/src/view.rs`：`elevator_ride_hides_samus_on_even_draw_frames_and_fade_phases_stay_visible`（驱动 Sim 进入 $8F 电梯：奇/偶帧隐藏与 FadeOut 偶数帧可见）；`elevator_ride_fade_in_phase_stays_visible_on_even_frames`（普通电梯 area0 room11→area1：走完 FadeOut→Transition→FadeIn→ArrivalMove→Stop，断言 FadeIn 偶数帧仍绘制 Samus 且 ArrivalMove/Stop 均观测到后才结束）。两个测试均用 `Sim::new().expect(...)`（无静默跳过）；删掉 `FadeIn` 分支时后者失败（已实测）。

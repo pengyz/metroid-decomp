@@ -572,6 +572,7 @@ mod tests {
         };
         let mut saw_fade_in_even = false;
         let mut saw_arrival_move = false;
+        let mut saw_stop = false;
         for _ in 0..1200 {
             let _ = sim.tick(&down);
             let Some(player) = sim.player() else {
@@ -589,15 +590,18 @@ mod tests {
                     saw_fade_in_even = true;
                 }
             }
-            if phase == game_domain::ElevatorPhase::ArrivalMove || phase == game_domain::ElevatorPhase::Stop {
+            if phase == game_domain::ElevatorPhase::ArrivalMove {
                 saw_arrival_move = true;
             }
-            if saw_fade_in_even && saw_arrival_move {
+            if phase == game_domain::ElevatorPhase::Stop {
+                saw_stop = true;
+            }
+            if saw_fade_in_even && saw_arrival_move && saw_stop {
                 break;
             }
         }
         assert!(saw_fade_in_even, "应观察到 FadeIn 偶数帧仍绘制 Samus");
-        assert!(saw_arrival_move, "普通电梯乘梯应走完到站相位");
+        assert!(saw_arrival_move && saw_stop, "普通电梯乘梯应走完 ArrivalMove→Stop");
     }
 
     #[test]
