@@ -1731,7 +1731,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x03 (map 13,3) Crawler（type 5）槽3(124,56)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 3 Crawler(5) shift −6 仅 184/445、shift −4 仅 59/447（无完整对齐，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x03 (map 13,3) Crawler（type 5）槽3(124,56)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 3 Crawler(5) shift −6 仅 184/445、shift −4 仅 59/447（无完整对齐，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-crawler-norfair",
@@ -1925,7 +1925,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x09 (map 9,11) Crawler（type 6）槽3(140,24)/槽4(140,120)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot3(6) shift −5 仅 188/446、slot4(6) 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 0/1/2/5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x09 (map 9,11) Crawler（type 6）槽3(140,24)/槽4(140,120)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot3(6) shift −5 仅 188/446、slot4(6) 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 0/1/2/5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
     },
     {
       "id": "place-room-enemy-dragon",
@@ -2119,7 +2119,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x0C (map 14,7) Metroid（type 0）槽5(188,200)（同房槽0 type 1）。pan 完成 modern f930、oracle f936（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 238；known-gap 6）。槽 5 Metroid(0) 与槽 0 Metroid(1) 任何 shift 无对齐（f950 槽 5 位置 oracle(153,188) / modern(147,188)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 1–4 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x0C (map 14,7) Metroid（type 0）槽5(188,200)（同房槽0 type 1）。pan 完成 modern f930、oracle f936（启动晚 6 帧、结束晚 6 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 238；known-gap 6）。槽 5 Metroid(0) 与槽 0 Metroid(1) 任何 shift 无对齐（f950 槽 5 位置 oracle(153,188) / modern(147,188)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 1–4 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
     },
     {
       "id": "place-room-enemy-metroid-1",
@@ -2216,7 +2216,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x06 (map 13,2) Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0）。pan 完成 modern f931、oracle f938（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 224 / modern 236；known-gap 6）。槽 0/1/2 Metroid(1/0/1) 任何 shift 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x06 (map 13,2) Metroid（type 1）槽0(92,72)/槽2(60,184)（同房槽1 type 0）。pan 完成 modern f931、oracle f938（启动晚 6 帧、结束晚 7 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 224 / modern 236；known-gap 6）。槽 0/1/2 Metroid(1/0/1) 任何 shift 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-multiviola",
@@ -2410,7 +2410,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x1C (map 21,14) Multiviola（type 12）槽0-3(156,56)/(220,56)/(188,104)/(108,104)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot0/2(12) shift −6（445/445）、slot1/3(12) shift −4（447/447）全对齐；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x1C (map 21,14) Multiviola（type 12）槽0-3(156,56)/(220,56)/(188,104)/(108,104)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot0/2(12) shift −6（445/445）、slot1/3(12) shift −4（447/447）全对齐；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-pipebug",
@@ -2601,7 +2601,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x16 (map 8,2) PipeBug 洞（type 7）slot48/64(128/160,216)+SidehopperCeiling（type 1）槽2(124,40)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 0 PipeBug(7，洞) shift −4（447/447）、槽 1 PipeBug(7) shift −6（445/445）全对齐；槽 2 SidehopperCeiling(1) 任何 shift 无对齐（真差异）；首次激活槽 0 oracle 950 / modern 965（差 15 帧）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x16 (map 8,2) PipeBug 洞（type 7）slot48/64(128/160,216)+SidehopperCeiling（type 1）槽2(124,40)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 0 PipeBug(7，洞) shift −4（447/447）、槽 1 PipeBug(7) shift −6（445/445）全对齐；槽 2 SidehopperCeiling(1) 任何 shift 无对齐（真差异）；窗口内首次激活槽 0 oracle 950 / modern 965（全段首次 f859/f855，差 15 帧）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-pipebug-norfair",
@@ -2797,7 +2797,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x1B (map 27,3) PipeBug 洞（type 7）slot32(48,152)/slot48(192,152)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 226 / modern 236；known-gap 6）。slot2/3(7) shift −4（447/447）、−6（445/445）全对齐；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x1B (map 27,3) PipeBug 洞（type 7）slot32(48,152)/slot48(192,152)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 226 / modern 236；known-gap 6）。slot2/3(7) shift −4（447/447）、−6（445/445）全对齐；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-polyp",
@@ -2991,7 +2991,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x12 (map 9,7) Ridley（type 9）槽0(108,104)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot0 Ridley(9) 无 shift 对齐（激活 oracle 950 / modern 980，差 30 帧）；槽1-4 短暂非零（激活 oracle 957–1007 / modern 954–1001）；slot5 RidleyFireball(10) 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x12 (map 9,7) Ridley（type 9）槽0(108,104)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 236；known-gap 6）。slot0 Ridley(9) 无 shift 对齐（激活 oracle 950 / modern 980，差 30 帧）；槽1-4 短暂非零（激活 oracle 957–1007 / modern 954–1001）；slot5 RidleyFireball(10) 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-rinka",
@@ -3088,7 +3088,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x11 (map 4,7) RinkaSpawner（map 4,7）槽0。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；known-gap 6）。槽 0/1/2 Rinka(4) 任何 shift 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Tourian）：provisions 放置 Samus 到 area3 room 0x11 (map 4,7) RinkaSpawner（map 4,7）槽0。pan 完成 modern f931、oracle f936（启动晚 6 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；known-gap 6）。槽 0/1/2 Rinka(4) 任何 shift 无对齐（真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-rio",
@@ -3277,7 +3277,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x23 (map 15,3) RipperI（type 3）槽0(140,56)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 0 RipperI(3) shift −7 仅 363/444 部分对齐（非完整相位，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 1–5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x23 (map 15,3) RipperI（type 3）槽0(140,56)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 0 RipperI(3) shift −7 仅 363/444 部分对齐（非完整相位，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 1–5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
     },
     {
       "id": "place-room-enemy-ripper-i-rio",
@@ -3563,7 +3563,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x1E (map 20,3) SidehopperCeiling（type 1）槽1(92,56)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 1 SidehopperCeiling(1) 任何 shift 无对齐（f950 位置 oracle(104,70) / modern(34,97)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 0/2/3/4/5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x1E (map 20,3) SidehopperCeiling（type 1）槽1(92,56)。pan 完成 modern f931、oracle f935（启动晚 5 帧、结束晚 4 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 236；known-gap 6）。槽 1 SidehopperCeiling(1) 任何 shift 无对齐（f950 位置 oracle(104,70) / modern(34,97)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。 空槽 0/2/3/4/5 另有 behavior bit6 奇偶差（shift ±1 对齐，450/451）。"
     },
     {
       "id": "place-room-enemy-sidehopper-ceiling-ridley",
@@ -3660,7 +3660,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x27 (map 5,2) SidehopperCeiling（type 3）槽1(156,40)+PipeBug 洞 slot48(48,184)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 238；known-gap 6）。slot1(3) 无 shift 对齐（f950 位置 oracle(174,60) vs modern(96,109)，真差异）；slot0 PipeBug 洞 type 7/255 残留、未激活；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x27 (map 5,2) SidehopperCeiling（type 3）槽1(156,40)+PipeBug 洞 slot48(48,184)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 238；known-gap 6）。slot1(3) 无 shift 对齐（f950 位置 oracle(174,60) vs modern(96,109)，真差异）；slot0 PipeBug 洞 type 7/255 残留、未激活；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-sidehopper-floor-kraid",
@@ -3757,7 +3757,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x15 (map 6,2) SidehopperFloor（type 0）槽0(140,104)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；跨区 area 夹具 BankInit GFX 帧耗，known-gap 6）。槽 0 SidehopperFloor(0) 任何 shift −8..8 无对齐（真差异，known-gap 7）；首次激活 oracle 958 / modern 950；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x15 (map 6,2) SidehopperFloor（type 0）槽0(140,104)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 226 / modern 236；跨区 area 夹具 BankInit GFX 帧耗，known-gap 6）。槽 0 SidehopperFloor(0) 任何 shift −8..8 无对齐（真差异，known-gap 7）；窗口内首次激活 oracle 958 / modern 950（全段首次 f898/f892）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-sidehopper-floor-ridley",
@@ -3854,7 +3854,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x0C (map 14,7) SidehopperFloor（type 2）槽3(76,120)/槽4(156,120)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 238；known-gap 6）。slot3/4(2) 无 shift 对齐（f950 位置 oracle(54,106)/(110,106) vs modern(74,71)/(96,50)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x0C (map 14,7) SidehopperFloor（type 2）槽3(76,120)/槽4(156,120)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 228 / modern 238；known-gap 6）。slot3/4(2) 无 shift 对齐（f950 位置 oracle(54,106)/(110,106) vs modern(74,71)/(96,50)，真差异，known-gap 7）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-skree",
@@ -4047,7 +4047,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x0F (map 3,7) Skree（type 4）槽4(28,56)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 4 Skree(4) 两端口未激活（status 1 resting），任何 shift 无对齐；槽 0/5 PipeBug(7，洞生成) shift −4（447/447）、−6（445/445）全对齐；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 C（Kraid）：provisions 放置 Samus 到 area2 room 0x0F (map 3,7) Skree（type 4）槽4(28,56)。pan 完成 modern f930、oracle f935（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 `world.scroll_x`（oracle 228 / modern 238；known-gap 6）。槽 4 Skree(4) 两端口未激活（status 1 resting），任何 shift 无对齐；槽 0/5 PipeBug(7，洞生成) shift −4（447/447）、−6（445/445）全对齐；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-squeept",
@@ -4241,7 +4241,7 @@
         1400
       ],
       "media": {},
-      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x11 (map 4,7) Swooper00（type 0）槽3(236,40)/槽4(188,40)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 4–5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 226 / modern 236；跨区 area 夹具 BankInit GFX 帧耗，known-gap 6）。slot4(0) shift −6（445/445）全对齐、slot3(0) shift −4 仅 442/447（激活 oracle 959 / modern 955）；enemy.slots 之外字段（world/player/item）一致。"
+      "notes": "Task 8 批次 D（Ridley）：provisions 放置 Samus 到 area4 room 0x11 (map 4,7) Swooper00（type 0）槽3(236,40)/槽4(188,40)。pan 完成 modern f931、oracle f936（启动晚 5 帧、结束晚 5 帧；跨区 area 夹具 BankInit GFX 帧耗 = known-gap 6），frame_compare 取 950..1400。已知差：敌人 AI 动画/激活相位差与 FrameCount 奇偶相位（known-gap 7/8）；见 docs/findings/placement-provision-known-gaps.md 与 enemy-ai-coverage.md；本场景不设 shift、不放宽阈值。 对拍结果（2026-12-28）：fail(diverge)，首分歧 f921 world.scroll_x（oracle 226 / modern 236；跨区 area 夹具 BankInit GFX 帧耗，known-gap 6）。slot4(0) shift −6（445/445）全对齐、slot3(0) shift −4 仅 442/447（激活 oracle 959 / modern 955）；enemy.slots 之外字段（world/player/item）一致。"
     },
     {
       "id": "place-room-enemy-swooper00",

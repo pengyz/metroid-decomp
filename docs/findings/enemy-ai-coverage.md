@@ -49,14 +49,14 @@
 
 | type | EnemyAi | ASM 分类 | 实现 | 候选房间 | 场景 | 状态 |
 |---|---|---|---|---|---|---|
-| 0 | SidehopperFloor | real | `ai.rs` sidehopper | 15 / (6,2) / slot0（仅） | `place-room-enemy-sidehopper-floor-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 无 shift 对齐、激活 oracle 958 / modern 950（真差异，known-gap 7） |
+| 0 | SidehopperFloor | real | `ai.rs` sidehopper | 15 / (6,2) / slot0（仅） | `place-room-enemy-sidehopper-floor-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 无 shift 对齐、窗口内首次激活 oracle 958 / modern 950（全段首次 f898/f892，真差异，known-gap 7） |
 | 1 | SidehopperCeiling | real | `ai.rs` sidehopper | 1E / (20,3) / slot1（仅）；16 / (8,2) / slot2（与 PipeBug 洞同房） | `place-room-enemy-sidehopper-ceiling-kraid`、`place-room-enemy-pipebug-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 1/2 无 shift 对齐（f950 位置 oracle(104,70)/modern(34,97)，真差异） |
 | 2 | Rts95Cb | unused（不清理自身） | 无 | 无房 | — | 缺口：无房（未用类型） |
 | 3 | RipperI | real | `ai.rs` ripper | 23 / (15,3) / slot0（仅）；05 / (13,7) / slot0,1,5（仅） | `place-room-enemy-ripper-i-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0 shift −7 仅 363/444 部分对齐（真差异，known-gap 7） |
 | 4 | Skree | real | `ai.rs` skree | 0F / (3,7) / slot4（与 PipeBug 洞同房）；17 / (2,14) / slot3（与 SidehopperFloor/slot4 同房） | `place-room-enemy-skree-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 4 两端口未激活（resting status 1），无 shift 对齐；同房槽 0/5 PipeBug(7) shift −4/−6 全对齐 |
 | 5 | Crawler | real | `ai.rs` crawler | 03 / (13,3) / slot3（仅） | `place-room-enemy-crawler-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 3 shift −6 仅 184/445、−4 仅 59/447（真差异，known-gap 7） |
 | 6 | Rts95Cb | unused | 无 | 无房 | — | 缺口：无房 |
-| 7 | PipeBug | real（hole） | `spawn.rs` | 16 / (8,2) / hole slot0,16 | `place-room-enemy-pipebug-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1 PipeBug(7) shift −4/−6 全对齐，槽 2 SidehopperCeiling 无对齐；槽 0 激活 oracle 950 / modern 965（差 15 帧） |
+| 7 | PipeBug | real（hole） | `spawn.rs` | 16 / (8,2) / hole slot0,16 | `place-room-enemy-pipebug-kraid` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1 PipeBug(7) shift −4/−6 全对齐，槽 2 SidehopperCeiling 无对齐；槽 0 窗口内首次激活 oracle 950 / modern 965（全段首次 f859/f855，差 15 帧） |
 | 8 | Kraid | boss | `boss.rs` | 1D / (26,3) / slot0（M8 place-room-kraid-slice） | 已建（M8） | 已有场景（行为 fail 归 known-gap 6/7/11，Task 8 处理） |
 | 9 | KraidLint | boss-child | `boss.rs` | 无房（Kraid AI 发射，Kraid 房覆盖） | — | Boss 衍生（area2 Kraid 场景） |
 | A | KraidNail | boss-child | `boss.rs` | 无房 | — | Boss 衍生 |
@@ -70,7 +70,7 @@
 | 1 | Metroid | real | `ai.rs` metroid | 06 / (13,2) / slot0,2；0A / (15,2) / slot3,5 | `place-room-enemy-metroid-1` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1/2 无 shift 对齐（真差异，known-gap 7） |
 | 2 | TourianSpecial | no-op（`no_move(1)`，`ai.rs:441`；`stage3-slice3-enemies-projectiles.md:176-177`） | `ai.rs` | 无房 | — | 缺口：无房（no-op 已实现） |
 | 3 | Remove | remove | — | 无房 | — | 缺口：无房 |
-| 4 | Rinka | real（RinkaSpawner） | `tourian.rs`/`sim.rs:1740` | 11 / (4,7) / rinkaSpawner（仅）；12 / (9,7) | `place-room-enemy-rinka` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1/2 Rinka(4) 无 shift 对齐（真差异，known-gap 7） |
+| 4 | Rinka | real（RinkaSpawner） | `tourian.rs:785`（`sim.rs:1808` 调用） | 11 / (4,7) / rinkaSpawner（仅）；12 / (9,7) | `place-room-enemy-rinka` | 已建：fail(diverge) f921 scroll_x（known-gap 6）；槽 0/1/2 Rinka(4) 无 shift 对齐（真差异，known-gap 7） |
 | 5–F | Remove | remove | — | 无房 | — | 缺口：无房 |
 
 ### area 4（Ridley，42 房）
@@ -165,12 +165,12 @@ skree-kraid +`enemy.skree_projectiles`/`enemy.mellows`）、checkpoints 800/921/
 
 | 场景（区/房间） | 槽（类型） | 最佳 shift | 备注 |
 |---|---|---|---|
-| sidehopper-floor-kraid（a2/15） | slot0 SidehopperFloor(0) | 无对齐 | 激活 oracle 958 / modern 950 |
+| sidehopper-floor-kraid（a2/15） | slot0 SidehopperFloor(0) | 无对齐 | 窗口内首次激活 oracle 958 / modern 950（全段 f898/f892） |
 | sidehopper-ceiling-kraid（a2/1E） | slot1 SidehopperCeiling(1) | 无对齐 | f950 位置 oracle(104,70)/modern(34,97) |
 | ripper-i-kraid（a2/23） | slot0 RipperI(3) | −7 仅 363/444 | 非完整相位 |
 | skree-kraid（a2/0F） | slot4 Skree(4)；slot0/5 PipeBug(7) | slot4 无；−4(447/447)、−6(445/445) | Skree 两端口未激活（resting status 1） |
 | crawler-kraid（a2/03） | slot3 Crawler(5) | −6 仅 184/445、−4 仅 59/447 | 真差异 |
-| pipebug-kraid（a2/16） | slot0/1 PipeBug(7)；slot2 SidehopperCeiling(1) | −4(447/447)、−6(445/445)；slot2 无 | 槽 0 激活 oracle 950 / modern 965 |
+| pipebug-kraid（a2/16） | slot0/1 PipeBug(7)；slot2 SidehopperCeiling(1) | −4(447/447)、−6(445/445)；slot2 无 | 槽 0 窗口内首次激活 oracle 950 / modern 965（全段 f859/f855） |
 | metroid-0（a3/0C） | slot5 Metroid(0)、slot0 Metroid(1) | 两者均无 | f950 槽 5 位置 oracle(153,188)/modern(147,188) |
 | metroid-1（a3/06） | slot0/1/2 Metroid(1/0/1) | 三者均无 | 真差异 |
 | rinka（a3/11） | slot0/1/2 Rinka(4) | 三者均无 | 真差异 |
