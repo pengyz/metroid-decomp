@@ -547,32 +547,33 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 
 - 现象（oracle v18/v19，`/tmp/route-oracle18`、`/tmp/route-oracle19`；FCEUX 实测）：放置夹具
   `Sim::place_room` 的 pan 恒以 ScrollDir=right 开屏（`DoorEntryStatus=1` 门滚屏 2px/帧），
-  本房间的门挡字节落在 `ScrollBlockOnNameTable3[nt^1]`（`nt`=pan 载入页）→ 滚动检查读的是
-  `ScrollBlockOnNameTable3[(PPUCTRL&1)^1]`（当前显示页的反页）。oracle18 实测 f804 后
+  本房间的门挡字节落在 `ScrollBlockOnNameTable3[(PPUCTRL_ZP ^ ScrollDir) ^ 1]`（`nt`=`GetNameTableAtScrollDir` 的门所在名表页）→ 滚动检查读的是
+  `ScrollBlockOnNameTable3[(PPUCTRL_ZP&1)^1]`（当前显示页的反页）。oracle18 实测 f804 后
   `scroll_block_nt3=3`（左蓝门 bit1 + 右红门 bit2）、`nt0=0`、`ppuctrl=0x90` → 左滚读页 nt0
   不挡：v19 从 room 39 左走时 f1109 触发 `ScrollLeft` 边界分支**直接载入左邻 room 43**
-  （map_x 5→4、scroll_x=255，房间号 242→243→255），而不是走到房间门洞触发 `SamusEnterDoor`。
+  （map_x 5→4、scroll_x=255，`world.room`=43，随后 240/241/254 为载入中间值；242→243→244→255 出现在 f2402-2406），而不是走到房间门洞触发 `SamusEnterDoor`。
 - 机制（A/B 级，`refs/m1disasm/SRC/prg7_engine.asm`）：`GetNameTableAtScrollDir 07:EB85`
   = `(PPUCTRL_ZP ^ ScrollDir) & 1`；`SpawnDoorRoutine 07:EB92` 用
   `ScrollBlockOnNameTable3[nt ^ 1] |= DoorScrollBlocks[side]`（right=$02、left=$01）；
-  `GetRoomNum 07:E720` 用 `OnNameTable0 07:E91F`（Y=(PPUCTRL_ZP^1)&1）读
+  `GetRoomNum 07:E720` 用 `OnNameTable0 07:EC93`（Y=(PPUCTRL_ZP^1)&1）读
   `ScrollBlockOnNameTable3,y`；`DeleteOffscreenRoomSprites 07:EC9B` 装载时
   `UpdateDoorData` 两页 `&= (ScrollDir-1)^3` + `EraseScrollBlockOnNameTableAtScrollDir` 清目标页；
-  `SamusEnterDoor 07:8B13` 清当前显示页门挡。→ ScrollDir=right(3)/down(1) 时门挡落读页，
-  ScrollDir=left(2)/up(0) 时门挡落非读页（B 级，与 oracle18 实测一致）。
+  `SamusEnterDoor 07:8B13` 清 `(PPUCTRL_ZP^1)&1` 读页索引的门挡（与 `GetRoomNum` 同一页，不是当前显示页）。
+  写索引=`(PPUCTRL^ScrollDir^1)&1`、读索引=`(PPUCTRL^1)&1`，两者相等 iff ScrollDir∈{0 up, 2 left}。
+  → **ScrollDir=left(2)/up(0) 时门挡落读页（阻挡），right(3)/down(1) 时门挡落非读页（不挡）**（A 级代码，与 oracle18 实测一致）。
 - 门滚换图条件（A 级，oracle M13 红门对照 `analysis/contract/place-room-10-red-door-slice/oracle.jsonl`）：
   f1149 `entering_door` entry=129（0x81，右门）x=238 → f1167 entry=1 x=255 scroll_x=0 →
   **f1168 map_x 15→16**（`ScrollDoor` entry=1 → `ScrollRight` 在 scroll_x==0 时
   `inc MapPosX; GetRoomNum` 成功 → `ToggleNameTable` → `inc ScrollX`）→ f1169+ scroll_x
   1→254（+2/帧）。v19 左门 `entering_door` entry=130（0x82）在 **scroll_x=244** 起步：
   `ScrollLeft` 逐帧递减到 0 时 `ScrollDoor` 已走 `ScrollX==0` → `DoOneDoorScroll` 置 entry=5，
-  不再进边界分支 → **map_x 仍 4、未进 room 44**（f2550 entry=5 scroll_x=0 x=0；f2585 起
-  坠落到 y=193 卡在 room 43 (196,193)）。→ 门滚换图要求进入门时 camera scroll_x=0
+  不再进边界分支 → **map_x 仍 4、未进 room 44**（f2550 entry=5 scroll_x=0 x=0；f2585 起下落（f2585 y=114，f3100 到 y=193；继续按住 down 时 f3112-3200 到 y=200）；f2585 起 `world.room`=255，
+  「room 43」指 map(4,2) 对应的 0x2B 房号，不是 `world.room`）。→ 门滚换图要求进入门时 camera scroll_x=0
   （真机门挡阻挡边界载房，玩家才能走到门瓦；放置 pan 方向 right 使门挡落错页，复现不了）。
 - 电梯 hi 页/销毁（A 级，oracle v23 `route-oracle23`；B 级推断真机存活）：`SpawnElevatorRoutine
   07:EC09` 置 `Elevator.hi = GetNameTableAtScrollDir`；放置 pan（right）进 room 44 时
   hi=(PPUCTRL^3)&1，下行 `ScrollDown` 目标页=(PPUCTRL^1)&1 与之相同 → f986 `ScrollDown`
-  进 (3,3)=Room01 同帧 `world.elevator_status 1→0`（`DeleteOffscreenRoomSprites 07:EC9B`
+  进 (3,3)=Room01 同帧 `world.elevator_status` 3→0（f985=3、f986=0）（`DeleteOffscreenRoomSprites 07:EC9B`
   `tya; sec; sbc Elevator.hi; bne; sta Elevator.status`），Samus.y 133 冻结。真机经左蓝门
   （ScrollDir=left）进门时 hi=(PPUCTRL^2)&1 与向下目标页 (PPUCTRL^1)&1 奇偶相反，电梯
   理论上保留（待门路径实测）。
