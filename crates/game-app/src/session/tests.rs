@@ -4,8 +4,8 @@ use crate::view::screen_kind;
 use game_core::player::Player;
 use game_domain::sound::ToneWrite;
 use game_domain::{
-    check_slot, AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey, RunState, SaveError,
-    SaveSnapshotV3, SaveStorage, SaveWorldData,
+    check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernPose, PlayerAction,
+    Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
 };
 use game_engine::InGamePhase;
 use game_render::{
@@ -907,4 +907,26 @@ fn save_reports_transition_state_with_distinct_message() {
     assert!(session.snapshot().is_none(), "门过渡态不可快照");
     let err = session.save_to(&mut storage, 0).unwrap_err();
     assert!(err.to_string().contains("过渡"), "{err}");
+}
+
+#[test]
+fn session_restore_resets_modern_player_state() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let snapshot = snapshot_with_full_player(false, 0);
+    assert!(session.restore_snapshot(&snapshot));
+    {
+        let player = session.sim_mut().player_mut().expect("恢复后玩家存在");
+        player.modern_pose = ModernPose::Crouching;
+        player.modern_aim = ModernAim::DiagonalUp;
+        player.diagonal_aim_state = DiagonalAim::Up;
+        player.modern_crouch_timer = 5;
+    }
+    assert!(session.restore_snapshot(&snapshot));
+    let player = session.sim().player().expect("恢复后玩家存在");
+    assert_eq!(player.modern_pose, ModernPose::Standing);
+    assert_eq!(player.modern_aim, ModernAim::Forward);
+    assert_eq!(player.diagonal_aim_state, DiagonalAim::None);
+    assert_eq!(player.modern_crouch_timer, 0);
 }

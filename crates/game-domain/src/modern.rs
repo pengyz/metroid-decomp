@@ -31,6 +31,16 @@ pub enum ModernPose {
     Crouching,
 }
 
+/// 对角瞄准键的锁定状态（瞬态，对应 MZM `gSamusWeaponInfo.diagonalAim`）。
+/// `None`：未锁定；`Up`：diagonal+up 锁定斜上；`Down`：diagonal+down 锁定斜下（松开 down 仍保持）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiagonalAim {
+    #[default]
+    None,
+    Up,
+    Down,
+}
+
 /// 现代瞄准方向（瞬态，供开火与渲染读取）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ModernAim {
@@ -171,5 +181,10 @@ mod tests {
         assert_ne!(ModernAim::Up, ModernAim::DiagonalUp);
         assert_ne!(ModernAim::DiagonalUp, ModernAim::DiagonalDown);
         assert_ne!(ModernAim::DiagonalDown, ModernAim::Down);
+    }
+
+    #[test]
+    fn diagonal_aim_defaults_none() {
+        assert_eq!(DiagonalAim::default(), DiagonalAim::None);
     }
 }

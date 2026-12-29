@@ -901,6 +901,8 @@ impl Sim {
         if !player.import_snapshot(&snapshot.run.player) {
             return false;
         }
+        // 现代瞬态姿态不进入存档：读档后复位为站姿/前向/无锁定。
+        player.reset_modern_state();
         self.mode = Mode::Game;
         self.flow = TitleFlow::new();
         self.pending_mode_switch = false;
@@ -1896,6 +1898,8 @@ impl Sim {
                 // 旧 `$2D FrameCount`：岩浆 `LavaAndMoveCheck 07:E269` 按它决定伤害/SFX 节奏，
                 // 这里同步本 tick 的 FrameCount（与 `apply_invincibility_blink` 同源）。
                 player.set_frame_count(self.enemy_frame_count);
+                player.set_modern_rules(self.modern_rules);
+                player.set_modern_input(self.modern_input);
                 let player_tick = player.tick_with_other_layout_scroll_and_elevator(
                     &intent,
                     &self.room.layout,
@@ -3097,6 +3101,10 @@ impl Sim {
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
         self.world.room = Some(game_domain::RoomKey::new(area, room));
+        // 换房复位现代瞬态姿态（下蹲不跨房）。
+        if let Some(player) = self.player.as_mut() {
+            player.reset_modern_state();
+        }
         self.update_item_room_music_for_room(room);
         let other_statues = self.room.other_statues.clone();
         self.statues.load(
@@ -3302,6 +3310,27 @@ mod tests {
 
     fn require_sim() -> Sim {
         Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
+    }
+
+    #[test]
+    fn modern_state_resets_when_room_load_finishes() {
+        let mut sim = require_sim();
+        for tick in 0..=400 {
+            tick_with(&mut sim, case_001_held(tick));
+        }
+        {
+            let player = sim.player_mut().expect("进入游戏后玩家应存在");
+            player.modern_pose = game_domain::ModernPose::Crouching;
+            player.modern_aim = game_domain::ModernAim::DiagonalUp;
+            player.diagonal_aim_state = game_domain::DiagonalAim::Up;
+            player.modern_crouch_timer = 3;
+        }
+        sim.finish_room_load(9);
+        let player = sim.player().expect("换房后玩家应存在");
+        assert_eq!(player.modern_pose, game_domain::ModernPose::Standing);
+        assert_eq!(player.modern_aim, game_domain::ModernAim::Forward);
+        assert_eq!(player.diagonal_aim_state, game_domain::DiagonalAim::None);
+        assert_eq!(player.modern_crouch_timer, 0);
     }
 
     #[test]
