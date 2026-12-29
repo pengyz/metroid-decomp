@@ -58,9 +58,9 @@
       }
     },
     {
-      "id": "game-present-nes",
+      "id": "game-render-nes",
       "layer": "leaf",
-      "proof": "crates/game-present-nes/src/lib.rs",
+      "proof": "crates/game-render-nes/src/lib.rs",
       "date": "2026-12-14",
       "admission": {
         "min_n": 3,
@@ -80,7 +80,7 @@
       }
     },
     {
-      "id": "game-sim",
+      "id": "game-rules-nes",
       "layer": "game",
       "proof": "docs/spec/modern-kernel-foundation.md",
       "date": "2026-12-17",
@@ -91,7 +91,7 @@
       }
     },
     {
-      "id": "game-present",
+      "id": "game-render",
       "layer": "domain",
       "proof": "docs/spec/modern-kernel-foundation.md",
       "date": "2026-12-17",
@@ -139,6 +139,17 @@
       "layer": "pc-shell",
       "proof": "docs/design/shell-layering-reintegration.md",
       "date": "2026-12-22",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
+      "id": "game-engine",
+      "layer": "domain",
+      "proof": "docs/spec/mzm-concept-alignment.md",
+      "date": "2026-12-29",
       "admission": {
         "min_n": 3,
         "scenario_pool": "tools/scenarios",

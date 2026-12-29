@@ -131,7 +131,7 @@
   PasswordRejected 推 `IncorrectPasswordLead1`、移除静态 Pickup SFX；`enemies/common.rs`
   敌人掉落接触推 Missile/EnergyPickup、hurt 音前置、Metroid 双音效、type7 OutOfPipe；
   `door.rs` 覆盖蓝门静默与非145 BulletExplode→Metal；Dragon/Statue 断言 pending；
-- 修复后验证：`cargo test -p game-sim --lib task5` **26 passed**；`cargo test --workspace --locked`
+- 修复后验证：`cargo test -p game-rules-nes --lib task5` **26 passed**；`cargo test --workspace --locked`
   **2190 passed / 0 failed / 1 ignored**（Game Paused 既有 ignored）；`rust_test_count` 基线
   2185→2190 已 `baseline update --reason` 留痕。
 - 独立 `v-stage6-task5`（第三轮）：verdict=blocked（5 个行为阻断 + findings/验证记录纠正）：
@@ -189,11 +189,11 @@
 
 ### 5.3 验证结果（2026-12-21）
 
-- `cargo test -p game-sim --lib task6`：33 passed（含 Task6 9 项音乐/流程测 + 既有 task6 命名测试）。
+- `cargo test -p game-rules-nes --lib task6`：33 passed（含 Task6 9 项音乐/流程测 + 既有 task6 命名测试）。
 - `cargo test --workspace --locked`：**2199 passed / 0 failed / 1 ignored**；`rust_test_count` 基线
   2190→2199（`baseline update --reason` 留痕）。
 - `gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。
-- 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-sim --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。
+- 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-rules-nes --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。
 
 ## 6. Task7 音频场景与 SamusHit 时序证据（2026-12-21）
 
@@ -314,7 +314,7 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 | 规格/计划 | `docs/spec/stage6-slice6-audio.md`（§1 验收/§6 缺口）；`docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md`（Tasks 1–10） |
 | 结论/证据 | 本文件 §1–§7；旧核心语义依据 `docs/spec/audio-engine.md`、`docs/spec/apu-synth.md`、`docs/spec/bgm-switch-spec.md`；门禁/基线 `data/status/baselines/*` |
 | 提交（master） | 规格/计划 `7144da8b`；Task1 `fcb077ab`；Task2 `957ffd63`；Task3 `c8f2d182`；Task4 `11c0a173`；Task5 `c0915efc`；Task6 `8388b849`；Task7 `885e125c`；Task8 `ff463458` |
-| 音频代码 | `crates/game-domain/src/sound.rs`；`crates/game-data/src/assets.rs` SFX/音乐语义访问器；`crates/game-sim/src/sound/{state,engine,music,sfx}.rs`；`crates/game-sim/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}` |
+| 音频代码 | `crates/game-domain/src/sound.rs`；`crates/game-data/src/assets.rs` SFX/音乐语义访问器；`crates/game-rules-nes/src/sound/{state,engine,music,sfx}.rs`；`crates/game-rules-nes/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}` |
 | 契约/场景 | `tools/contract/{oracle_adapter.py,schema.py}`；`data/contract/{scenarios.json,observation_map.json}`；`cases/s6-sfx-flow.txt`、`cases/s6-bgm-flow.txt`；`tools/tests/test_contract_{manifests,inputs}.py`；`crates/game-shell/game-shell-pc/tests/modern_audio_cli.rs` |
 | 离线产物 | `/tmp/s6_sfx_flow.{wav,jsonl}`（1100 帧）、`/tmp/s6_bgm_flow.{wav,jsonl}`（2500 帧）；生成命令见 §7.1。SHA-256：sfx wav `b62b314fce3a6c037684726e367bd4ab978e158ea5e61ed07a8778bdadbc8ebb`、sfx log `ca93370ee52daddb97cb28ce2cd1f9654ad0ed661094d27b58b9dddae679e76c`、bgm wav `9ff6c27e0bf68dadf3a25f5c1a4d4f4bca91979e1550d798e5441b90b479ecd5`、bgm log `dbb0016d161b09c34435f9ac5f38a035a0dc0becc23e349aca83b3d904d65318`（重跑逐字节一致） |
 | 人听/BUG | 用户 2026-12-21 试听确认见 §7.1；`docs/bug-ledger.md` BUG-090（2026-12-21 关闭/重估，历史保留） |
@@ -346,6 +346,6 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 
 ### 8.5 Task10 出口复核记录（2026-12-21）
 
-`v-stage6-exit` 独立只读出口复核（证伪抽检实现/测试/契约/缺口/验收范式）：**verdict=pass（无阻断）**。逐项核实 Task1–10 交付与证据、架构红线（game-sim 无 game-core 依赖、strict 0/legacy 1935 未涨、无逻辑层 env 钩子、无新增 `unported!/todo!`、门禁与契约未弱化）、文档数字与实测一致、无过度宣称阶段 2 整体出口；S6 出口通过，阶段 2 整体出口仍未达成。
+`v-stage6-exit` 独立只读出口复核（证伪抽检实现/测试/契约/缺口/验收范式）：**verdict=pass（无阻断）**。逐项核实 Task1–10 交付与证据、架构红线（game-rules-nes 无 game-core 依赖、strict 0/legacy 1935 未涨、无逻辑层 env 钩子、无新增 `unported!/todo!`、门禁与契约未弱化）、文档数字与实测一致、无过度宣称阶段 2 整体出口；S6 出口通过，阶段 2 整体出口仍未达成。
 
 复核期间发现并已修复一项证据失效：`s6-sfx-flow` 的旧 oracle 流（header input sha `efbd18b1…`）采集于 case 补 route-gap 注释之前，与提交输入 `cases/s6-sfx-flow.txt`（sha `08909a06…`）不符，`run.py` 因 `oracle: header.input.sha256 与输入文件实际 SHA-256 不符` 拒绝复用；旧流与 impl 流的 4 条 `sfx_triggered` 语义相同，属证据哈希失效而非语义分歧。已用当前 case 重采 oracle（3 次流 sha 一致 `aaeb2cd1…`），重跑 `s6-sfx-flow` 与 `s6-bgm-flow` 均 pass/match（25/90 checks 全 match），并记录教训：场景输入文本变更须重采 oracle。非阻断缺口沿用 §8.3/§5.2 登记。

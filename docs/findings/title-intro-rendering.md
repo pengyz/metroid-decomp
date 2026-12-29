@@ -12,12 +12,12 @@
 
 | 层 | 文件 | 内容 |
 |---|---|---|
-| sim 只读访问器 | `crates/game-sim/src/{flow.rs,sim.rs}` | `menu_age`/`menu_confirmed`/`continue_selected`/`intro_lock_total`/`intro_lock_elapsed`/`intro_timer_delay`/`intro_timer`/`entering_remaining`（不改行为） |
-| 中立视图 | `crates/game-present/src/lib.rs` | `ScreenKind{Title,Menu,Intro,Entering,Game}`、`TitleView{visible,fade_step,star_override}`、`MenuView{selection,show_cursor}`、`IntroView{area,layout,samus,samus_palette_stage}`、`EnteringView{layout,room_visible}`、`ScreenView`、`PlayerView.facing`；`SceneProjection::project(&ScreenView)`、`palette_bytes()`；`Renderer::select`/`render_index` |
+| sim 只读访问器 | `crates/game-rules-nes/src/{flow.rs,sim.rs}` | `menu_age`/`menu_confirmed`/`continue_selected`/`intro_lock_total`/`intro_lock_elapsed`/`intro_timer_delay`/`intro_timer`/`entering_remaining`（不改行为） |
+| 中立视图 | `crates/game-render/src/lib.rs` | `ScreenKind{Title,Menu,Intro,Entering,Game}`、`TitleView{visible,fade_step,star_override}`、`MenuView{selection,show_cursor}`、`IntroView{area,layout,samus,samus_palette_stage}`、`EnteringView{layout,room_visible}`、`ScreenView`、`PlayerView.facing`；`SceneProjection::project(&ScreenView)`、`palette_bytes()`；`Renderer::select`/`render_index` |
 | 视图规则 | `crates/game-app/src/{view.rs,session.rs}` | `screen_kind`/`screen_view`（**像素帧 f = tick+1**：`frame = tick_count+1`）；标题可见 `frame>=19`、`fade_step` 阈值 `[100,116,132,148,164,180,196]`、`star_override` 按基线表（绝对帧号表，限制见 §9）；菜单 `show_cursor = confirm ? age>=3 : age>=2`；开场 `stage = samus_palette_stage(intro_timer())`、`frame` 偶且 `stage>0` 画正面帧 7 |
-| NES 解码/投影 | `crates/game-present-nes/src/{title.rs,scene.rs,present.rs}` | `TitleAssets::load()`（`vram_intro` 只应用 NT0 记录、`vram_start_continue`、`intro_stars_data` 40 星、`intro_star_palettes` 8×10）；`title/menu/intro/entering` 投影与调色板字节（bank0 流 0/5..11/12、bank1 流 0+`18+stage`）；`NesRenderer{rasterize: SurfacePainter, gfx_ids}`（`select` 切 `TITLE_GFX_IDS`/区域 GFX 集；`index_frame` 产出 256×240 索引面）；**8×8 精灵**；**8 精灵/扫描线**；朝向镜像（`obj_cntrl 0x10`，正面帧不镜像） |
+| NES 解码/投影 | `crates/game-render-nes/src/{title.rs,scene.rs,present.rs}` | `TitleAssets::load()`（`vram_intro` 只应用 NT0 记录、`vram_start_continue`、`intro_stars_data` 40 星、`intro_star_palettes` 8×10）；`title/menu/intro/entering` 投影与调色板字节（bank0 流 0/5..11/12、bank1 流 0+`18+stage`）；`NesRenderer{rasterize: SurfacePainter, gfx_ids}`（`select` 切 `TITLE_GFX_IDS`/区域 GFX 集；`index_frame` 产出 256×240 索引面）；**8×8 精灵**；**8 精灵/扫描线**；朝向镜像（`obj_cntrl 0x10`，正面帧不镜像） |
 | 接线 | `crates/game-pc/src/main.rs` | `--index-face <dir>`/`--index-case <name>`（仅 headless；写 `<case>.p` 256×224（行 8..=231）与 `<case>.meta.json` `surface_from=2`）；`run_window`/`run_headless` 每 tick `renderer.select` |
-| 测试 | `crates/game-contract/tests/{title_timeline.rs,scene_projection.rs}`、`crates/game-present-nes/src/present.rs`、`crates/game-sim/src/player.rs` | 三路线时间线；标题/菜单/开场对齐（40 星、8 颗 Samus 精灵、23 颗首 gameplay 精灵、HUD 10）；8 精灵/扫描线丢弃；8×8 精灵；朝向镜像；`running_jump_with_direction_starts_jump_animation_immediately`（ASM `SamusAccelY` 0x18/0x12 为正） |
+| 测试 | `crates/game-contract/tests/{title_timeline.rs,scene_projection.rs}`、`crates/game-render-nes/src/present.rs`、`crates/game-rules-nes/src/player.rs` | 三路线时间线；标题/菜单/开场对齐（40 星、8 颗 Samus 精灵、23 颗首 gameplay 精灵、HUD 10）；8 精灵/扫描线丢弃；8×8 精灵；朝向镜像；`running_jump_with_direction_starts_jump_animation_immediately`（ASM `SamusAccelY` 0x18/0x12 为正） |
 
 ## 2. 复现命令
 
@@ -83,7 +83,7 @@ python3 tools/title_intro_diff.py --case intro-tas  --fceux /tmp/p3_base --moder
     - 槽 4 modern x：803=189（移动）、**停 804–805**（189）、移动 806–811（190→195）、**停 812–813**（195）、移动 814–818（196→200）、**停 819+**；
     - 槽 5 同构错相：FCEUX 移动 804–805（92→94）、**停 806–807**、移动 808–813（→100）、**停 814–815**、移动 816–819（→104）、**停 820+**；modern 移动 804–805（92→94）、移动 806–809（→98）、**停 810–811**、移动 812–817（→104）、**停 818+**。
 - **排除的假设**：`enemy_frame_count`（modern tick 800=5、tick 810=15）与 FCEUX `FrameCount`（f801=2、f811=12）相位差 3，但 **Skree 移动不读 `frame_count`**（仅 `ai.rs:261` 动画相位、`boss.rs:144/257`、`common.rs:675/801/833`）→ 不是半速/`FrameCount` 奇偶问题，也不是激活时序问题。
-- **归属**：Skree 移动由 `crates/game-sim/src/enemies/{ai.rs,movement.rs}` 的移动指令串驱动（`skree()` L180–205：`pre_ai_status` 1→`no_move(8)`、3→`no_move_no_anim()`，其余按 `movement_instruction()`；`>=17` 递减 `jump_displacement`→0 时 `status=0` 并生成 4 弹；15/16 → `jump_displacement=58`）。停顿窗口的相位错位发生在既有敌人移动指令时序中，根因未定位；与 Task1 已登记的 `enemy.slots` f1570–2345 / f2803–122700 残差同族（`docs/findings/tas-validation.md` A2：离屏敌人门控/激活）。**不是**标题/开场渲染引入的差异（`title-none` 全 PASS；`intro-tas` 窗内未进入 Skree 移动相位，f469–470 的静止 Skree 精灵与 FCEUX 一致）。
+- **归属**：Skree 移动由 `crates/game-rules-nes/src/enemies/{ai.rs,movement.rs}` 的移动指令串驱动（`skree()` L180–205：`pre_ai_status` 1→`no_move(8)`、3→`no_move_no_anim()`，其余按 `movement_instruction()`；`>=17` 递减 `jump_displacement`→0 时 `status=0` 并生成 4 弹；15/16 → `jump_displacement=58`）。停顿窗口的相位错位发生在既有敌人移动指令时序中，根因未定位；与 Task1 已登记的 `enemy.slots` f1570–2345 / f2803–122700 残差同族（`docs/findings/tas-validation.md` A2：离屏敌人门控/激活）。**不是**标题/开场渲染引入的差异（`title-none` 全 PASS；`intro-tas` 窗内未进入 Skree 移动相位，f469–470 的静止 Skree 精灵与 FCEUX 一致）。
 - **未修复**，留给敌人 AI 对拍任务（A2）。严格窗因此取 `title-start` **310..804**（含标题/菜单/黑屏窗/进入/开场 P13–P16/首 HUD 全部帧）。
 
 ## 6. TAS 路线 f19 菜单游标（A10，仅记录）

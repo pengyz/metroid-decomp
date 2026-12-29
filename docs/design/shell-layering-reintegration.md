@@ -16,14 +16,14 @@
 
 | 目前在 shell 里的东西 | 实际归属 | 造成的后果 |
 |---|---|---|
-| `modern.rs`：`ModernDriver`、`Sim`→`Scene` 场景投影、精灵解码、契约观测器、`run_scripted_modern_with_audio` | 应用装配（Sim+表现+音频） / 测试适配器 | 壳依赖 `game-sim`、`game-present-nes`、`game-data`；换壳/换后端都要改壳；契约格式泄漏进产品层；旧 `game-core` 与 `game-sim` 在同一 crate 里共存 |
+| `modern.rs`：`ModernDriver`、`Sim`→`Scene` 场景投影、精灵解码、契约观测器、`run_scripted_modern_with_audio` | 应用装配（Sim+表现+音频） / 测试适配器 | 壳依赖 `game-rules-nes`、`game-render-nes`、`game-data`；换壳/换后端都要改壳；契约格式泄漏进产品层；旧 `game-core` 与 `game-rules-nes` 在同一 crate 里共存 |
 | `contract.rs`：清单解析、`ScenarioSpec`、观测器（legacy + modern） | 测试台（`game-oracle + tools`） | 契约 schema 与产品代码耦合；legacy 观测器把 `game-core` 拉进壳 |
 | `script.rs`：输入脚本、TAS 调度、Poke/StartRoom、legacy 执行器 | 输入脚本属于应用；legacy 执行器属于旧宿主 | 壳持有游戏规则与旧核心运行态 |
 | `lib.rs`：`CoreDriver`（`game-core::FrameEngine`）、`PcAudio` 内藏 APU 状态机 | `CoreDriver` 是旧宿主适配器；APU 是保真音频后端 | 平台壳依赖 APU 与旧核心；`game-platform::apu` 违背“平台层无游戏/硬件状态机”的目标 |
 | `main.rs`：legacy/modern 双内核、全部测试参数、音频合成与导出 | 产品入口 + 测试入口混在一个二进制 | 产品构建带入旧核心与测试适配；默认路径切换与退役无法独立进行 |
 
 同时，`game-platform` 仍持有 `apu.rs`（APU 状态机），目标架构的
-`game-audio-apu` 尚未建立；`game-present` 只有 `Renderer`，没有音频后端 trait；
+`game-audio-apu` 尚未建立；`game-render` 只有 `Renderer`，没有音频后端 trait；
 `game-shell-pc` 的依赖集合（core/domain/sim/present/present-nes/data/minifb）
 使“壳只负责平台 I/O”不可机械校验。
 
@@ -34,26 +34,26 @@
 
 **唯一规则（v4 定论，写入宪章 §3.2/§3.4 与依赖门禁）**：
 - 组合根只有 `game-contract`、`game-pc`、`game-oracle`；只有它们可依赖具体保真后端
-  （`game-present-nes`、`game-audio-apu`）。`game-oracle` 可单向依赖 `game-contract`
+  （`game-render-nes`、`game-audio-apu`）。`game-oracle` 可单向依赖 `game-contract`
   共享契约 manifest，禁止 `game-contract→game-oracle`。
 - `game-app` 是普通应用装配 crate，只依赖 `platform/sim/domain/data/present`；
-  **不得依赖** `game-present-nes`/`game-audio-apu`，其 `dev-dependencies` 同样禁止
+  **不得依赖** `game-render-nes`/`game-audio-apu`，其 `dev-dependencies` 同样禁止
   后端（需要真实后端的集成测试放 `game-contract`）。源码仍属 strict 零命中；
-  `SimSession`/`ModernDriver` 只通过 `game-present` 的
+  `SimSession`/`ModernDriver` 只通过 `game-render` 的
   `Renderer`/`AudioRenderer`/`SceneProjection` trait 工作，由入口注入后端实例。
-- 其他非组合根 crate（`game-domain`/`game-sim`/`game-present` 等）不得依赖任何具体
+- 其他非组合根 crate（`game-domain`/`game-rules-nes`/`game-render` 等）不得依赖任何具体
   后端、`game-core`/`game-leaf`/`pack-tool`/`game-oracle`/`game-contract`/`game-pc`；
-  `game-sim` 不得依赖 `game-platform`/`game-present`/后端；`game-present-nes`/`game-audio-apu`
-  依赖 `game-present`/`game-data`（音频后端另允许 `game-domain`）；`game-platform` 零依赖；
+  `game-rules-nes` 不得依赖 `game-platform`/`game-render`/后端；`game-render-nes`/`game-audio-apu`
+  依赖 `game-render`/`game-data`（音频后端另允许 `game-domain`）；`game-platform` 零依赖；
   `game-shell-pc` 只允许 `game-platform`。
 
 ```
         product / test entrypoints (落盘在各自 crate，可替换)
    game-pc / game-contract / game-oracle（唯一三个组合根）
         │
-        ├─► game-present-nes / game-audio-apu / game-shell-pc（仅这三个组合根可构造/注入后端）
+        ├─► game-render-nes / game-audio-apu / game-shell-pc（仅这三个组合根可构造/注入后端）
         ├─► game-app（只依赖 platform/sim/domain/data/present；绝不依赖后端）
-        │       └─► game-sim / game-present / game-data / game-domain / game-platform
+        │       └─► game-rules-nes / game-render / game-data / game-domain / game-platform
         └─► game-shell-pc ─► game-platform；其余组合根边见 §2.4 唯一依赖矩阵
    注：game-oracle 可单向依赖 game-contract 共享 manifest；game-app 不得依赖任何后端
        （含 dev/build/target/package 别名）；game-oracle 也不得依赖 game-app。
@@ -66,11 +66,11 @@
 |---|---|---|---|
 | `game-domain` | domain | 语义值对象、输入意图、事件、声音语义写入 | 无 |
 | `game-data` | contract/资源 | 内容 schema、打包资产只读访问 | 无本仓依赖 |
-| `game-sim` | game | 确定性模拟 `Sim`；无 I/O/平台/呈现 | domain、data |
-| `game-present` | domain | 中立 `Scene`/`Frame`/`Renderer`、`AudioRenderer`、`ToneWrite`→后端写入接口 | domain |
-| `game-present-nes` | 保真后端 | NES 渲染（背景/精灵/调色板/滚动）、`RoomPalette`、精灵帧解码辅助 | present、data |
+| `game-rules-nes` | game | 确定性模拟 `Sim`；无 I/O/平台/呈现 | domain、data |
+| `game-render` | domain | 中立 `Scene`/`Frame`/`Renderer`、`AudioRenderer`、`ToneWrite`→后端写入接口 | domain |
+| `game-render-nes` | 保真后端 | NES 渲染（背景/精灵/调色板/滚动）、`RoomPalette`、精灵帧解码辅助 | present、data |
 | `game-audio-apu` | 保真后端 | APU 状态机/帧序列器/混音；实现 `AudioRenderer`；`ToneWrite`→寄存器映射 | present、data、domain（ToneWrite） |
-| `game-app` | application（新增） | `SimSession`/`ModernDriver`（持 `Box<dyn Renderer>`/`Box<dyn AudioRenderer>`/`Box<dyn SceneProjection>` 或 `SceneProjection` 类型参数，由入口注入）；Sim→Scene 投影只调用 `game-present::SceneProjection` 中立接口；输入脚本解析（共享部分，含 TAS P1+P2）；不直接使用 NES 地址/禁用标识符 | platform、sim、domain、data、present；**不依赖** any backend（具体后端的测试放 game-contract） |
+| `game-app` | application（新增） | `SimSession`/`ModernDriver`（持 `Box<dyn Renderer>`/`Box<dyn AudioRenderer>`/`Box<dyn SceneProjection>` 或 `SceneProjection` 类型参数，由入口注入）；Sim→Scene 投影只调用 `game-render::SceneProjection` 中立接口；输入脚本解析（共享部分，含 TAS P1+P2）；不直接使用 NES 地址/禁用标识符 | platform、sim、domain、data、present；**不依赖** any backend（具体后端的测试放 game-contract） |
 | `game-platform` | platform | 平台 trait（Video/Audio/Input/Clock/Shell）与通用帧循环（`GameDriver`） | 无 |
 | `game-shell-pc` | pc-shell | 平台实现：minifb 窗口/键盘/帧钟、音频设备播放、WAV 导出、shell 创建 | platform（仅此） |
 | `game-oracle` | tool | legacy 宿主（迁移期间从 shell 迁入，退役前）与测试适配器入口；允许 NES 语义/地址；`game-core`/`game-leaf` 引用在 Task 8 随整包删除；**不依赖 game-app** | game-core、game-leaf（均退役前）、platform、game-shell-pc、game-contract（共享 manifest）、sim、domain、data、present、present-nes、game-audio-apu |
@@ -93,13 +93,13 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
 
 ### 2.4 典型扫描分类与依赖矩阵更新（逐条）
 
-- `STRICT_DIRS` 新增：`crates/game-app/src`、`crates/game-present/src`、
-  `crates/game-sim/src`、`crates/game-domain/src`（源码零禁用词/零 hex）。
-- 豁免（后端/测试台/入口组合根）：`crates/game-present-nes/src`、`crates/game-audio-apu/src`、
+- `STRICT_DIRS` 新增：`crates/game-app/src`、`crates/game-render/src`、
+  `crates/game-rules-nes/src`、`crates/game-domain/src`（源码零禁用词/零 hex）。
+- 豁免（后端/测试台/入口组合根）：`crates/game-render-nes/src`、`crates/game-audio-apu/src`、
   `crates/game-contract/src`、`crates/game-oracle/src`、`crates/game-pc/src`（组合根需构造
   `Apu`/`NesRenderer`，含 `apu` 子串必然命中）、`tools/`、`game-tools/`。
-  `game-app` **仍 strict 零命中**；NES palette/sprite helper 通过 `game-present::SceneProjection`
-  实现（实现放 game-present-nes），game-app 不出现 `SPRITE_DATA_BASE`/`new_ctrl_byte`/`apu` 等词。
+  `game-app` **仍 strict 零命中**；NES palette/sprite helper 通过 `game-render::SceneProjection`
+  实现（实现放 game-render-nes），game-app 不出现 `SPRITE_DATA_BASE`/`new_ctrl_byte`/`apu` 等词。
 - `LEGACY_DIRS`：`game-platform/src`、`game-data/src` 保持基线只减不增；
   `game-shell` 在迁出 legacy 后应下降/归零，新增 PCM/平台代码不得出现禁用词。
 - 依赖门禁（`gates/cli.py` `DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`）逐条新增（含 dev/build/target 依赖按 manifest 全表与 `[dependencies.<name>]` 子表解析、`package=` 别名归一；负向 fixture 覆盖 target/dev/build/alias）：
@@ -110,18 +110,18 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   `game-pc`→{app,platform,game-shell-pc,data,present,present-nes,game-audio-apu}（组合根）；
   `game-shell-pc`→只允许 {game-platform}；
   `game-platform`→{}（零依赖）；
-  `game-oracle`→{game-core(退役前),game-leaf(退役前),game-platform,game-shell-pc,game-contract,game-sim,game-domain,game-data,game-present,game-present-nes,game-audio-apu}（legacy 宿主/测试台；迁移期允许；**不允许 game-app**）；
+  `game-oracle`→{game-core(退役前),game-leaf(退役前),game-platform,game-shell-pc,game-contract,game-rules-nes,game-domain,game-data,game-render,game-render-nes,game-audio-apu}（legacy 宿主/测试台；迁移期允许；**不允许 game-app**）；
   并加机械校验：除组合根 `game-contract`/`game-pc`/`game-oracle` 外，任何 crate 不得依赖
-  `game-present-nes`/`game-audio-apu`；`game-app` 的 dev-dependencies 也必须遵守无后端规则。
+  `game-render-nes`/`game-audio-apu`；`game-app` 的 dev-dependencies 也必须遵守无后端规则。
 - `layer-ledger` 新增：`game-audio-apu` layer=`leaf`（后端），
-  `game-present-nes` layer=`leaf`（既有），`game-app` layer=`game`（应用装配，
+  `game-render-nes` layer=`leaf`（既有），`game-app` layer=`game`（应用装配，
   需证明/`admission` 路径重写），`game-contract` layer=`tool`（测试台），
   `game-pc` layer=`pc-shell`（产品入口，证明指向 `docs/design/shell-layering-reintegration.md`）。
 - `default-members`：Task 4 把根 `Cargo.toml` 的 `default-members` 指向 `crates/game-oracle` 并设其 `default-run = "game-shell-pc"`（过渡，不切到 `game-pc`）；Task 5 不切；Task 7b（D8 功能验收 + v-shell-exit 通过后，删除旧核心前；Task 7 100% TAS 仅内部对拍、不阻塞退役）切到 `crates/game-pc` 并做阶段2出口 `v-shell-exit` 复核；Task 8 仅从 workspace members 删除 `crates/game-oracle`。`game-shell-pc` 包本身只保留平台库。
 - 源标识符清理：`drain_apu`→`drain_audio`（含 ModernDriver/旧适配器），测试名/变量
   同样改名；新 strict 目录不得出现 `apu/pulse/triangle/noise/...` 与 hex 字面量；
   `game-audio-apu` 内源码可自由使用（豁免）；**strict crate 不得以任何形式（含 Cargo
-  `package=` 别名、dev/build/target 依赖）依赖 `game-audio-apu`/`game-present-nes`**，只有
+  `package=` 别名、dev/build/target 依赖）依赖 `game-audio-apu`/`game-render-nes`**，只有
   组合根可依赖后端；旧 `game-platform/src/apu.rs` 在 Task 4 删除（Task 4 前仅旧宿主可用
   其过渡副本，不留到阶段4）。
 
@@ -130,7 +130,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
 | 现状 | 去向 |
 |---|---|
 | `modern.rs::ModernObserver/state_json/derived_events/apply_provisions/run_scripted_modern*` | `game-contract::modern_observer`（现代测试台；组合根注入 audio/render backend） |
-| `modern.rs::build_scene*/SPRITE_DATA_BASE/frame_sprites/...` | Sim→Scene 投影拆分：纯 Sim/领域投影进 `game-app::view`（strict，仅中立类型）；NES 特有 palette/sprite helper 只在 `game-present-nes` 实现 `game-present::SceneProjection`；`game-app` 只调用 trait（后端实例由 `game-contract`/`game-pc` 组合根注入），不得把硬件标识符带入 `game-app` |
+| `modern.rs::build_scene*/SPRITE_DATA_BASE/frame_sprites/...` | Sim→Scene 投影拆分：纯 Sim/领域投影进 `game-app::view`（strict，仅中立类型）；NES 特有 palette/sprite helper 只在 `game-render-nes` 实现 `game-render::SceneProjection`；`game-app` 只调用 trait（后端实例由 `game-contract`/`game-pc` 组合根注入），不得把硬件标识符带入 `game-app` |
 | `modern.rs::ModernDriver`、`run_scripted_modern_with_audio` 音频/输入循环、测试模块 | `game-app::driver`/`session`（生产装配）+ `game-contract`（测试）；测试分拆到各自 crate，删除 shell 副本 |
 | `contract.rs`（清单解析/`ScenarioSpec`/`Provision`/JSON/`header_line`） | `game-contract::manifest`（schema 唯一实现；`header_line` 的 emitter 由调用方参数给出，`emitter` 字段保留兼容标识 `game-shell-pc`（既有契约文件/审阅工具字段名不变；二进制重命名不自动改字段；若未来改名须单独契约修订）；modern/legacy 均保持兼容） |
 | `contract.rs` legacy `ContractObserver/snapshot/observe(&mut Manager)`/legacy 字段观测 | 迁入 `game-oracle`（legacy 宿主，豁免；`game-core` 完成它直到退役）；modern 观测器不引用 legacy |
@@ -151,7 +151,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   `GameDriver::drain_audio(&mut self, out:&mut Vec<i16>)`。`game-platform/src/apu.rs` 在
   Task 4 迁移 legacy 宿主时删除（旧宿主改持 `game-audio-apu` 适配）；不等到 Task 8。
   `run_frame` 顺序：`pump_events → input.poll → step → drain_audio → audio.push_frame → present → clock.wait_next`。
-- `game-present` 定义：`AudioRenderer { fn start(&mut self) {}; fn write_tone(&mut self, ToneWrite); fn render_frame(&mut self, out:&mut Vec<i16>); }`，
+- `game-render` 定义：`AudioRenderer { fn start(&mut self) {}; fn write_tone(&mut self, ToneWrite); fn render_frame(&mut self, out:&mut Vec<i16>); }`，
   `tone_write_register(ToneWrite)->(u16,u8)` 放在 `game-audio-apu`（后端），用于 audio-log/寄存器证据；
   `game-contract`/`game-pc` 通过后端类型取得映射，不复制。
 - `game-audio-apu::Apu` 创建后由组合根/`SimSession` 调用 `AudioRenderer::start()`：
@@ -176,7 +176,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   首个 f22450 = 0x88 A+Up；GoPassword 依 P2 A+UP 触发；现代脚本回放不得硬编码 `player2=none`）；
   修改 `tools/scenario_run.py` 的 `expand_pads`/`tools/movie_ref/movie_sched.py`，不再把 `cmd & 0x03`
   复位帧消费丢弃；**确定的 reset 方案**：inputlog 的 `cmd` bit0（0x01）=软复位、bit1（0x02）=硬复位。
-  `game-sim` Task 7 新增公开 `Sim::reset_soft()` 与 `Sim::reset_power_on()`；f1 `cmd=0x01` 调用
+  `game-rules-nes` Task 7 新增公开 `Sim::reset_soft()` 与 `Sim::reset_power_on()`；f1 `cmd=0x01` 调用
   `reset_soft()`（随后 f2 正常 tick，不把不复位当默认；f1 软复位状态与 FCEUX boot 状态逐字段对照，
   记录在 Task 7 验证）。f1 固定 `cmd=0x01` 走 `reset_soft()`；其他帧 `cmd` 含 bit1 时走 `reset_power_on()`（Lord Tom inputlog 首帧 `00 00 01`）。
 - `100p.inputlog` 120540 帧，FCEUX 读到 122700 帧（f120784 AtEnding、f121988 EndingType 5、
@@ -206,7 +206,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   全仓 grep `game_core`/`game_leaf`/`game-core`/`game-leaf`/`game-oracle`/`game-shell-pc`：
   - `crates/game-shell/game-shell-pc/src/{main.rs,script.rs,contract.rs,bin/apu_dump.rs}`（Task 4 把 legacy/modern 宿主迁出；`lib.rs` 保留并改写为仅平台库 API；`sha256.rs` 已在 Task2 删）
   - `crates/game-oracle/Cargo.toml`、6 bin（rust_screenshot 等）+11 tests：**Task 8 删除整个 `crates/game-oracle` 包**（不再保留“非旧核心部分”）；FCEUX harness（`oracle/`、`tools/fceux_*`）、`rom/`、`movies/` 永久保留；从 workspace members 删除 `crates/game-oracle`（`default-members` 已在 Task7b 设为 `crates/game-pc`，此处不再改默认）并同步依赖它的 tools/gates
-  - `crates/game-core/tests/*` 8 个 integration tests、`crates/game-core`/`crates/game-leaf` 全目录、crates/game-sim 中依赖旧结构测试（若有）
+  - `crates/game-core/tests/*` 8 个 integration tests、`crates/game-core`/`crates/game-leaf` 全目录、crates/game-rules-nes 中依赖旧结构测试（若有）
   - `tools/port_coverage.py`、`tools/l4_diff_run.py`、`tools/diff_traces.py`、`tools/sem.py`、`tools/playable_gate.py`、`tools/tas_replay_diff.py`、`tools/nes_map_check.py`、`tools/no_raw_addr.py`、`tools/raw_surface.py`、`tools/rewrite_coverage.py`、`tools/raw_execution_report.py`、`tools/stage_a_nodes.py`、`tools/fix_dispatch.py`、`tools/diff_visual.py`、`tools/entity_ownership.py`、`tools/lag_oracle_table.py`、`tools/tests/test_nes_map.py`、`tools/tests/test_lag_oracle_rust_leg.py` 等改/删；`tools/movie_ref` **逐文件清单**：保留参考链 `movie_sched.py`/`fceux_ref.lua`/`bizhawk_ref.lua` 及纯解析工具，删除或改写依赖 `game-core`/`game-oracle`/旧 Rust 宿主的 `align_legs.py`/`compare_bizhawk_rust.py`/`mechanism_scene.py`/`room_sweep.py` 等（Task8 提交 grep 机械清单）；`tools/movie_check.py` 保留为 TAS 输入自检
   - `gates/cli.py` 中依赖 game-core/旧字节面门禁（WP4.2：退役 nes-map/no-raw-addr/raw-surface/semantic-purity，注册 architecture-boundary/契约门禁/领域测试）；同步 `gates/lib_semantic.py`、`gates/miri.sh`、`gates/architecture_boundary.py`、`gates/README.md`；门禁改动单独 commit
   - 【2026-12-29 增补（verifier-retirement 复核）】`proof-checks`（`PROOF_SURFACE` 含 game-core/game-oracle int-x/int-y，缺文件即 FAIL）、`routine-inventory`（376 条 game-core override/147 条 candidate 须先清理再决定分母退役或重定基，禁止只 `--write`）、`trace-diff` 与 `visual-diff`（旧腿消失，退役/重定向不得静默空跑）、`rust_test_count`（用 `baseline retire` 单独门禁 commit，禁只升不降绕过）；保留 `bankvars` 与 L4 FCEUX 活跃路径（`gate_l4_fceux`/`tools/l4_fceux_judge.py`/`shots_fceux/gen4`）。工具消费者增补：`tools/playable_door_smoke.sh`、`audio_gate*.sh`、`audio_assert.py`、`tools/scenarios/check_door_chain.py`、`tools/scenarios/ability/run.sh`、`door_entry_repro.sh`、`sem_baseline.py`、`tools/int_x_smt_proof.py`、`tools/tests/test_contract_run.py`；`Cargo.lock` 重新生成入库；`crates/game-pc/src/main.rs:145` 旧命令提示更新；`data/status` 增补 `layer-ledger.json`/`arch_coupling_allowlist.json`/`data_boundary_allowlist.json`/`semantic_purity_baseline.json`/`completeness_matrix.json`；CI/hook 已核实无 `.github/workflows`/入库 `scripts/`，不需改 workflow。
@@ -240,7 +240,7 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
 ### 2.2 关键接口
 
 ```rust
-// game-present
+// game-render
 pub trait Renderer {
     fn render(&self, scene: &Scene) -> Frame;
     fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
@@ -248,10 +248,10 @@ pub trait Renderer {
         self.render(scene)
     }
 }
-/// Sim→Scene 投影的中立接缝：由 game-present-nes 实现（palette/sprite 放置）
+/// Sim→Scene 投影的中立接缝：由 game-render-nes 实现（palette/sprite 放置）
 /// game-app 持有 `Box<dyn SceneProjection>`，只调用此 trait，不出现 NES 硬件标识符。
 /// Task 2 实现为整场景投影（输入 `SceneView`，输出 `Scene` 与视口细偏移），
-/// NES 专属调色板/精灵解码全部封装在 game-present-nes::NesSceneProjection 内部。
+/// NES 专属调色板/精灵解码全部封装在 game-render-nes::NesSceneProjection 内部。
 pub trait SceneProjection {
     fn project(&mut self, view: &SceneView) -> (Scene, i32, i32);
 }
@@ -290,7 +290,7 @@ impl game_platform::runtime::GameDriver for ModernDriver { /* step/video_frame/d
 细节：
 - `SimSession` 接收注入的渲染后端、场景投影与音频后端
   （`Box<dyn Renderer>`/`Box<dyn SceneProjection>`/`Box<dyn AudioRenderer>`），自身不提及
-  `game-audio-apu`/`game-present-nes` 的类型名；`game-pc`/`game-contract` 负责创建保真后端。
+  `game-audio-apu`/`game-render-nes` 的类型名；`game-pc`/`game-contract` 负责创建保真后端。
 - 音频路径统一为 PCM：`Sim.tick` 的 `SoundFrame.writes` 由 app 调用
   `AudioRenderer::write_tone`；`render_frame(&mut pcm)` 由后端合成；平台壳
   `AudioSink::push_frame(&[i16])` 只负责设备/文件输出，不再持有 APU 状态。
@@ -308,12 +308,12 @@ impl game_platform::runtime::GameDriver for ModernDriver { /* step/video_frame/d
 2. **新 crate 与接口**（不切默认路径，旧入口迁而不删）：
    - 建 `game-audio-apu`（拷贝 APU 状态机与映射；旧 `game-platform::apu` 仅迁移完成前临时使用，Task4 同批删除；产品/现代路径用新后端）；
    - 建 `game-app`（从 `modern.rs` 抽出 view + driver + shared script parser；库代码只
-     依赖 `game-present` 中立 trait，后端由组合根注入）；
+     依赖 `game-render` 中立 trait，后端由组合根注入）；
    - 建 `game-contract`（从 shell 抽出 manifest/modern observer/scripted runner + 二进制）；
    - 把 shell 的 legacy 入口（CoreDriver/legacy script/legacy contract/旧 CLI/apu_dump）
      迁到 `game-oracle` legacy 宿主，保持旧 CLI/测试参数可运行；`game-shell-pc` 立即只留
      平台实现；新增 `game-pc` 产品二进制；
-   - 更新 `game-platform` trait（PCM 音频，保留旧 AudioSink 过渡别名）、`game-present` trait、
+   - 更新 `game-platform` trait（PCM 音频，保留旧 AudioSink 过渡别名）、`game-render` trait、
      依赖门禁 `DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`（逐条见 §2.4）、`layer-ledger`、
      architecture-boundary 严格扫描目录（`game-app` 等）与 legacy 基线（只减不增）。
 3. **测试与工具接线**：移动/改写的测试（modern/game-app/contract/legacy 各自覆盖）；
@@ -343,7 +343,7 @@ impl game_platform::runtime::GameDriver for ModernDriver { /* step/video_frame/d
   `contract.rs`/`script.rs`/`CoreDriver`/APU 代码路径。
 - `game-shell-pc` 的 Cargo 依赖是否只剩 `game-platform`（+ minifb）；平台 trait
   是否无游戏/硬件语义；契约/脚本/测试适配是否彻底在产品路径之外。
-- `game-sim`/`game-app`/`game-present` 等新 crate 是否 zero-hit（BANNED identifiers/
+- `game-rules-nes`/`game-app`/`game-render` 等新 crate 是否 zero-hit（BANNED identifiers/
   hex 区间）以及不依赖 `game-core`/`game-leaf`/具体平台实现；依赖门禁矩阵是否
   与宪章 §3.2 一致且更新到位。
 - `AudioSink` 改为 PCM 后，现代音频、离线 WAV、audio-log、旧 legacy 音频是否

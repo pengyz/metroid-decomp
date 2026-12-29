@@ -1,5 +1,5 @@
 [package]
-name = "game-present-nes"
+name = "game-render-nes"
 version = "0.1.0"
 edition = "2021"
 
@@ -8,5 +8,5 @@ edition = "2021"
 [dependencies.game-data]
 path = "../game-data"
 
-[dependencies.game-present]
-path = "../game-present"
+[dependencies.game-render]
+path = "../game-render"

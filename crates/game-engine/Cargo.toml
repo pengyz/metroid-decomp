@@ -1,0 +1,12 @@
+[package]
+name = "game-engine"
+version = "0.1.0"
+edition = "2021"
+description = "引擎内核语义层：视口几何、相机状态、地图投影、活动状态（规则无关）"
+
+[lib]
+name = "game_engine"
+path = "src/lib.rs"
+
+[dependencies]
+game-domain = { path = "../game-domain" }

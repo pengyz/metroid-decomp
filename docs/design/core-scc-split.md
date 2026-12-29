@@ -11,7 +11,7 @@
 2. 三条单案实测都只能把 SCC 从 13 降到 12：`memmap` 出边 7 条、`present_nes` 出边 8 条、`frame` 出边 8 条，各砍掉一个枢纽，但剩余 12 模块仍互达。
 3. 因此本方案把“消环”定义为**分阶段减少 SCC 成员，最终为 0**，而不是一张卡一次改完：A（内存面契约）→ B（present 平台边界）→ C（帧时钟/编排）三步先把 SCC 降到 **10**；后续 D（子系统事件端口）、E（状态快照只读）两批才可能到 0。**单张实现卡不应承诺 module_scc=0**。
 4. 推荐先做 A：它是纯搬运 + trait 归属调整，风险最低，且能把 `memmap` 从 SCC 中移出；B、C 分别会触碰 L4 渲染判据与 boot FC 相位（#451），必须独立成卡并单独回滚。
-5. 独立测试要按**新 crate** 说：A 后 `game-memmap` 可独立跑 **29** 个泛型视图测试；B 后 `game-present-nes` 目标 **69** 个（现 3）；C 后 `game-clock` 目标 **69** 个（需 Memory 注入）。现有 `cargo test -p game-core module::` 只是测试名过滤，不等于独立编译，不能冒充。
+5. 独立测试要按**新 crate** 说：A 后 `game-memmap` 可独立跑 **29** 个泛型视图测试；B 后 `game-render-nes` 目标 **69** 个（现 3）；C 后 `game-clock` 目标 **69** 个（需 Memory 注入）。现有 `cargo test -p game-core module::` 只是测试名过滤，不等于独立编译，不能冒充。
 
 ---
 
@@ -176,13 +176,13 @@
 | `present_nes` → `world` | 1 | module:1 |
 | `render` → `present_nes` | 1 | module:1 |
 
-- **做法**：在 `game-present-nes` 定义中性 `RenderScene`（层/槽序/精灵实例/调色板选择），`game-core` 只产出 `RenderScene`；`present_nes/*` 8 文件与 `render/{snapshot,presenter}.rs` 4 文件整体迁入 `game-present-nes`，core 不再 `pub use present_nes`。
+- **做法**：在 `game-render-nes` 定义中性 `RenderScene`（层/槽序/精灵实例/调色板选择），`game-core` 只产出 `RenderScene`；`present_nes/*` 8 文件与 `render/{snapshot,presenter}.rs` 4 文件整体迁入 `game-render-nes`，core 不再 `pub use present_nes`。
 - **窄接口**：`trait SceneSink { fn submit(&mut self, scene: &RenderScene); }`；`RenderScene` 不含 `$2006/$2000/OAMADDR/扫描线` 等 NES 概念。
 - **模块下沉/上浮**：`present_nes`/`render` 上浮到 present-nes crate；`state::RenderState` 下沉为 present 私有态，core 只保留中性描述。
 - **改动量**：12 文件 / 2,825 行（present_nes 8/2,390 + render 4/435）搬迁；`render::oam::*` 在 core 的 **24 处/11 文件**调用点改为产出描述或 `SceneSink`；L4 参考图必须重跑。
-- **风险（中高）**：任何 OAM 槽序/扫描线裁剪变化都会红 L4；`game-present-nes` 现有 4 文件/343 行与 core 内 8 文件/2,390 行重复实现，先合并再搬；`present_nes→state` 的 5 个 type 面要先有 `RenderScene`。
+- **风险（中高）**：任何 OAM 槽序/扫描线裁剪变化都会红 L4；`game-render-nes` 现有 4 文件/343 行与 core 内 8 文件/2,390 行重复实现，先合并再搬；`present_nes→state` 的 5 个 type 面要先有 `RenderScene`。
 - **预期 SCC**：13 → **11**（`present_nes` 与 `render` 出 SCC；若只断边不迁 crate，仍是12）。
-- **独立测试（拆后）**：`cargo test -p game-present-nes` 目标 **69**（迁入 present_nes 62 + render 4 + 现有 3）；在 `RenderScene` 落地前它们仍 import `frame::Manager`，**不能**独立编译，这是本候选必须先做接口再搬的原因。
+- **独立测试（拆后）**：`cargo test -p game-render-nes` 目标 **69**（迁入 present_nes 62 + render 4 + 现有 3）；在 `RenderScene` 落地前它们仍 import `frame::Manager`，**不能**独立编译，这是本候选必须先做接口再搬的原因。
 
 ### 候选 C：帧时钟与编排分离（`frame` 出边全断）
 
@@ -218,7 +218,7 @@
 | 0. 基线 | `analysis/arch-audit/scc_edges.py` + 本文件；`crates/` 零改 | `cargo test --workspace` 全绿；`check` PASS25/0/3/1；`l4` 21/151/0；脚本 `scc=13 scc_edges=83` | 删脚本/文件 |
 | 1. A1 泛型 memmap 抽 crate | 新 `crates/game-memmap`；`nesmap/storage/observe/verify_shim`；`game-core` 依赖改 crate | `cargo test --workspace` 全绿；`cargo test -p game-memmap`=29；`cargo test -p game-core`=1234；`check` PASS25/0/3/1；`l4` 21/151/0 | 删除新 crate，恢复 core 内模块（单 commit revert） |
 | 2. A2 faces 上浮 owner | 21 个 `*_face.rs` → owner `faces/`；import/owner 常量 | `cargo test --workspace` 全绿；`game-core` 111 face 测试全绿；`module_scc` 降为12；`check` PASS25/0/3/1；`l4` 21/151/0 | 按文件组 revert，faces 不跨 owner 混提 |
-| 3. B1 `RenderScene` + present 迁出 | `game-present-nes` 新模块；`game-core` 24 处 OAM 调用改描述 | `cargo test --workspace` 全绿；`cargo test -p game-present-nes`=69；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 core `present_nes`，删 DTO |
+| 3. B1 `RenderScene` + present 迁出 | `game-render-nes` 新模块；`game-core` 24 处 OAM 调用改描述 | `cargo test --workspace` 全绿；`cargo test -p game-render-nes`=69；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 core `present_nes`，删 DTO |
 | 4. B2 render 门面迁出 | `render/{snapshot,presenter}.rs`；`state::RenderState` 私有化 | `cargo test --workspace` 全绿；`game-core` 1197 测试；`module_scc` 降为11（A 后 12→11）；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复两个文件与 re-export |
 | 5. C 时钟/编排分离 | `game-clock`；`Game::step`；4 个 FC 产生点语义不变 | `cargo test --workspace` 全绿；`cargo test -p game-clock`=69；`cargo test -p game-core` 编排129；`tas` f467 `$0405` 5B 不变；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 `frame` 调度入口，删 Clock 注入 |
 | 6. 验收度量 | 只改脚本/文档 | `cargo test --workspace` 全绿；`module_scc` 预期 **10**（不是0）；`dependency-direction` 0 violation；`check` PASS25/0/3/1；`l4` 21/151/0 | 无代码 |

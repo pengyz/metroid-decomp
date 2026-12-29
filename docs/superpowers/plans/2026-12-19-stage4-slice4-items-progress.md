@@ -4,15 +4,15 @@
 
 **Goal:** 在完成 S3 的新内核上实现阶段 2 S4：掉落接触奖励、PowerUp 生成/更新/授予与唯一历史、玩家能量罐/导弹罐/能力位扩展与能量语义修正、红/十发/蓝门禁、雕像/桥/Boss 进度门与已击败 Boss 重生门，并通过 FCEUX oracle 契约差分验证。
 
-**Architecture:** `game-domain` 增加纯语义 `ItemKind`/`ItemId`/`ItemHistory`/`PowerUpSlot`/`ProgressState` 与事件；`game-sim` 的 `Sim`/`Player`/`EnemyPool`/`RoomState`/`DoorSystem`/`WeaponSystem` 按旧相位接入 PowerUps、Pickup 奖励、门禁与雕像/桥；`game-shell-pc` 的 modern observer 投影新契约字段与 `item_collected` 事件。旧 `game-core` 只作证据参考，不得被新内核依赖或复制。
+**Architecture:** `game-domain` 增加纯语义 `ItemKind`/`ItemId`/`ItemHistory`/`PowerUpSlot`/`ProgressState` 与事件；`game-rules-nes` 的 `Sim`/`Player`/`EnemyPool`/`RoomState`/`DoorSystem`/`WeaponSystem` 按旧相位接入 PowerUps、Pickup 奖励、门禁与雕像/桥；`game-shell-pc` 的 modern observer 投影新契约字段与 `item_collected` 事件。旧 `game-core` 只作证据参考，不得被新内核依赖或复制。
 
-**Tech Stack:** Rust（workspace：`game-domain` 零依赖、`game-data` 零依赖、`game-sim` 依赖 `game-domain`/`game-data`）；Python 3 契约工具（`tools/contract`）；FCEUX 2.2.3 oracle。
+**Tech Stack:** Rust（workspace：`game-domain` 零依赖、`game-data` 零依赖、`game-rules-nes` 依赖 `game-domain`/`game-data`）；Python 3 契约工具（`tools/contract`）；FCEUX 2.2.3 oracle。
 
 **Spec:** `docs/spec/stage4-slice4-items-progress.md`（必须先经独立规格 verifier pass，之后方可开始 Task 1 实现）。
 
 **Global Constraints:**
 - 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义；S4 新场景不新增 provision/fixture 绕过逻辑。
-- strict 目录（`game-domain/src`、`game-sim/src`、`game-present/src`）禁 NES 标识符/地址字面量/env hook；ROM/机器字节/历史 ID 字节编码只在 `game-data`、契约适配器与 oracle 边界。
+- strict 目录（`game-domain/src`、`game-rules-nes/src`、`game-render/src`）禁 NES 标识符/地址字面量/env hook；ROM/机器字节/历史 ID 字节编码只在 `game-data`、契约适配器与 oracle 边界。
 - 每 Task 独立分支（`wp4-taskN-...`）、TDD（先失败测试）、`gates/cli.py check`、独立 verifier 只读复核 pass 后 ff-only 合并 master；不使用 `git stash`/裸 amend；提交用文件级 pathspec。
 - 基线只升不降；`cargo test --workspace` 全绿；既有 29 个契约场景（28 T2+T1）不回归（按验收范式，已知偏差按 S3 口径登记）。
 - 所有规则以 `docs/spec/stage4-slice4-items-progress.md` 与既有 A/B 证据为准；规格 §10 的待核对项（PowerUp 半径/可见性、`PowerUpDelayFlag` 相位、桥可见形态 C1/C2、能量上限扩展调用点等）在实现前先核对 asm/旧规格并把结论写进代码注释/单测，不得猜测。
@@ -29,8 +29,8 @@
 
 **Create**
 - `crates/game-domain/src/item.rs` — `ItemKind`、`ItemId`、`ItemHistory`、`PowerUpSlot`、`ItemReward`
-- `crates/game-sim/src/pickup.rs`（或 `pickup/` 模块：`powerup.rs`、`history.rs`、`progress.rs`）— PowerUp 槽/更新/触碰/授予与历史、进度状态机
-- `crates/game-sim/src/statues.rs` — 雕像/桥状态机（语义瓦片/瓦面与桥门）
+- `crates/game-rules-nes/src/pickup.rs`（或 `pickup/` 模块：`powerup.rs`、`history.rs`、`progress.rs`）— PowerUp 槽/更新/触碰/授予与历史、进度状态机
+- `crates/game-rules-nes/src/statues.rs` — 雕像/桥状态机（语义瓦片/瓦面与桥门）
 - `docs/findings/stage4-slice4-items-progress.md`
 - `docs/superpowers/plans/2026-12-19-stage4-slice4-items-progress.md`（本文件）
 - `cases/s4-item-pickup.txt`、`cases/s4-red-door.txt`、`cases/s4-drop-pickup.txt`（若路线不可达，记录缺口而不伪造）
@@ -38,7 +38,7 @@
 **Modify**
 - `crates/game-domain/src/{lib.rs,event.rs,progress.rs}`（新类型导出、`GameEvent::ItemCollected { total: u32 }`、在既有 `Progress` 文件扩展 `StatueKind`/`ProgressState`）
 - `crates/game-data/src/`（如需房间特项/雕像记录与已有 `assets::items` 的只读访问器；字典表访问只在 game-data）
-- `crates/game-sim/src/{lib.rs,player.rs,sim.rs,room.rs,door.rs,weapons.rs,enemies/common.rs,enemies/state.rs,enemies/projectile.rs}`
+- `crates/game-rules-nes/src/{lib.rs,player.rs,sim.rs,room.rs,door.rs,weapons.rs,enemies/common.rs,enemies/state.rs,enemies/projectile.rs}`
 - `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs,script.rs}`（新字段/事件/health_raw；脚本旧预设不改）
 - `data/contract/{observation_map.json,scenarios.json}`
 - `tools/contract/{oracle_adapter.py,schema.py}` 与 `tools/tests/test_contract_*.py`
@@ -50,7 +50,7 @@
 
 ### Task 1: Domain 道具/历史/进度类型、Player 扩展与能量语义修正
 
-**Files:** 新建 `crates/game-domain/src/item.rs`，修改 `crates/game-domain/src/{lib.rs,event.rs,progress.rs}`、`game-sim/src/player.rs`、`game-sim/src/sim.rs`、`game-shell/game-shell-pc/src/{modern.rs,script.rs}`、`docs/spec/{items-equipment.md,stage2-slice1-player-weapons.md,stage4-slice4-items-progress.md}`；测试随实现。
+**Files:** 新建 `crates/game-domain/src/item.rs`，修改 `crates/game-domain/src/{lib.rs,event.rs,progress.rs}`、`game-rules-nes/src/player.rs`、`game-rules-nes/src/sim.rs`、`game-shell/game-shell-pc/src/{modern.rs,script.rs}`、`docs/spec/{items-equipment.md,stage2-slice1-player-weapons.md,stage4-slice4-items-progress.md}`；测试随实现。
 
 **Task 1 接口:**
 - `pub enum ItemKind { Bombs=0, HighJump=1, LongBeam=2, ScrewAttack=3, MorphBall=4, VariaSuit=5, WaveBeam=6, IceBeam=7, EnergyTank=8, MissileTank=9, MissileDoor=10 }`，`try_from_u8(u8) -> Option<Self>`、`as_u8(self)->u8`、`all()`（0..=10）。
@@ -69,7 +69,7 @@
 
 ### Task 2: 掉落接触奖励（Pickup `isHit & $24`）
 
-**Files:** `crates/game-sim/src/enemies/{projectile.rs,common.rs,mod.rs}`、`game-sim/src/sim.rs`（相位/奖励接入）、`player.rs`（只调用 Task1 API）；测试同文件/`tests/`。
+**Files:** `crates/game-rules-nes/src/enemies/{projectile.rs,common.rs,mod.rs}`、`game-rules-nes/src/sim.rs`（相位/奖励接入）、`player.rs`（只调用 Task1 API）；测试同文件/`tests/`。
 
 **Task 2 接口:**
 - `EnemyPool::update_pickups(&mut self, ..., &mut Player, &mut Vec<PendingPickupReward>)`（或返回 `Result`/`Vec<Reward>`）：对每个 Pickup 槽（slot 0..5，保持旧遍历顺序）：若 `status == Pickup`：
@@ -87,7 +87,7 @@
 
 ### Task 3: 房间特项/雕像暴露、PowerUp 生成/更新/触碰/授予与历史
 
-**Files:** `crates/game-sim/src/room.rs`（暴露 type2 特项与 type6 雕像记录；`SpecialItem`/`StatueRecord` 语义结构）、`game-sim/src/pickup.rs`（或 `pickup/{powerup.rs,history.rs}`）、`sim.rs`（房间载入/更新相位/PowerUpDelayFlag/ItemsRoomMusicStatus 语义）、`enemies/common.rs`（`CheckForItem` 依赖历史、SpawnPowerUp；不破坏 S3）；`game-data` 只读访问器（若现有 `assets::items` 足够则不改）；测试。
+**Files:** `crates/game-rules-nes/src/room.rs`（暴露 type2 特项与 type6 雕像记录；`SpecialItem`/`StatueRecord` 语义结构）、`game-rules-nes/src/pickup.rs`（或 `pickup/{powerup.rs,history.rs}`）、`sim.rs`（房间载入/更新相位/PowerUpDelayFlag/ItemsRoomMusicStatus 语义）、`enemies/common.rs`（`CheckForItem` 依赖历史、SpawnPowerUp；不破坏 S3）；`game-data` 只读访问器（若现有 `assets::items` 足够则不改）；测试。
 
 **Task 3 接口:**
 - `RoomState` 新增 `special_items: Vec<SpecialItem>`（type2 记录含图格/坐标语义；其余类型保留原始 type/kind 供后续，丢弃规则不变）与 `statues: Vec<StatueRecord>`（type6 记录存在/语义位置/名表位）；不保留 NES 地址。
@@ -106,7 +106,7 @@
 
 ### Task 4: 门禁（红/十发/蓝门）与 WeaponSystem 弹种接口
 
-**Files:** `crates/game-sim/src/door.rs`、`weapons.rs`、`sim.rs`（门命中调用/相位）、`collision.rs`（如命中门需要弹种/雕像分支）；测试。
+**Files:** `crates/game-rules-nes/src/door.rs`、`weapons.rs`、`sim.rs`（门命中调用/相位）、`collision.rs`（如命中门需要弹种/雕像分支）；测试。
 
 **Task 4 接口:**
 - `WeaponSystem`：门命中接口接收发射物语义（至少 `ProjectileKind::{Beam, Missile, BulletExplode}` 与爆炸帧/`anim_reset` `$91` 语义；S1 现有投射物字段保留），按旧 asm 判断红/十发门可扣血弹种（导弹或 BulletExplode+`ObjAnim_MissileExplode`，Task 4 核实符号值 `$91`；其他弹种弹开不扣 HP）；不改变既有玩家弹行为（除门弹种过滤）。
@@ -121,7 +121,7 @@
 
 ### Task 5: 进度/雕像/桥与 Boss 重生门、小 Boss 结算
 
-**Files:** 新建 `crates/game-sim/src/statues.rs`（雕像状态机/桥语义瓦片）、`game-sim/src/enemies/common.rs`（小 Boss 结算扩展）、`room.rs`（Boss/雕像记录装载语义）、`sim.rs`（进度持有、LoadStatues/UpdateAllStatues 相位、已击败 Boss 跳过、桥瓦面）、`game-domain/src/progress.rs`；测试。
+**Files:** 新建 `crates/game-rules-nes/src/statues.rs`（雕像状态机/桥语义瓦片）、`game-rules-nes/src/enemies/common.rs`（小 Boss 结算扩展）、`room.rs`（Boss/雕像记录装载语义）、`sim.rs`（进度持有、LoadStatues/UpdateAllStatues 相位、已击败 Boss 跳过、桥瓦面）、`game-domain/src/progress.rs`；测试。
 
 **Task 5 接口:**
 - `Sim` 持久 `ProgressState` 替代单 `kraid_statue_status`（`EnemyFrameContext.kraid_statue_status` 等只读映射不改语义）；`kraid_ridley_present` 保留。
@@ -140,7 +140,7 @@
 
 ### Task 6: Sim 相位整合与房间载入/事件聚合
 
-**Files:** `crates/game-sim/src/sim.rs`、`room.rs`、`enemies/mod.rs`、`pickup.rs`、`statues.rs`（若前序 Task 已逐步接入，本 Task 做最终相位表核对、缺失连接、事件聚合与回归）；测试。
+**Files:** `crates/game-rules-nes/src/sim.rs`、`room.rs`、`enemies/mod.rs`、`pickup.rs`、`statues.rs`（若前序 Task 已逐步接入，本 Task 做最终相位表核对、缺失连接、事件聚合与回归）；测试。
 
 **Task 6 接口:**
 - 最终 `Sim::tick` 相位与旧 asm/S3 规格 §4.1 核对一致：载房冻结窗提前返回；UpdateAllEnemies（含 Pickup 奖励）；weapons/门命中；player tick；Area 的 S4 特项扫描/区域例程边界（按旧 JSR 顺序）；elevator/statues（S4）； explosions/mellows/enemy projectiles/skree；door entry/doors；tile blasts/collision；HUD sync；pipe bug holes；PowerUpDelayFlag 语义更新/PowerUps update；TourianItems S5 空操作；scroll/room load（ScanForItems/LoadStatues/已击败 Boss 门/清槽）；RNG step；事件输出。不得改变既有 S3 相位相对次序与 RNG 步数（除旧 asm 确有 S4 新增 RNG 消费点如雕像命中/桥；须核对并登记）。
@@ -192,7 +192,7 @@
 - `s4-item-pickup` 采用自然 `scenario_case`（源自 `case-morphball-probe`，截到 f2028；原 T1 movie slice 因旧 trace/inputlog 不一致不可用，`docs/findings/stage4-slice4-items-progress.md` §2.1 记录）：f2028 item_collected total=1、gear=16、history=`4e10`、槽清空、energy_tanks=0，**pass (match)** 3/3。
 - `s4-drop-pickup` 自然短路线（f1237 跳跃射击击杀 Crawler、f1311 触碰小能量）：health 768→848、槽移除、missiles/max 保持 0、history 空、无事件，**pass (match)** 3/3。
 - `s4-red-door` 无自然输入，登记为 T2 缺口（不放伪造 case、不用 provisions/fixtures）；规则由 Task4 单元/集成测试覆盖，S5 补 T2/T1。
-- 发现并修复 S1/S2 跨页横向查撞投影缺口（`crates/game-sim/src/player.rs` `RoomCollision`/`tick_with_other_layout`/`check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`）；拾取后 `WaitTimer` 240 帧冻结归 S5 时序边界（`findings` §3–§4）。
+- 发现并修复 S1/S2 跨页横向查撞投影缺口（`crates/game-rules-nes/src/player.rs` `RoomCollision`/`tick_with_other_layout`/`check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`）；拾取后 `WaitTimer` 240 帧冻结归 S5 时序边界（`findings` §3–§4）。
 - 验证：cargo test 2020 passed（基线 2019→2020）；gates check PASS=26 FAIL=0 SKIP=3 TOLERATED=1；pytest 128 passed；run.py check 35 字段/15 事件/31 场景；旧 29 oracle 重采 body 29/29 一致；旧 17 modern T2 回归 15 pass + S3 既有 2 时序偏差（f1231/f1400）无新增分歧；独立 `v-stage4-task8` verdict=pass（非阻断 N1–N5，跨页修复的 S1/S2 规格更正由 Task9 补）。
 
 ### Task 9: S4 findings、缺口与 legacy ledger/计划收口

@@ -40,7 +40,7 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 
 ### 2.1 密码/Title 旧场景的 room_entered 瞬态差
 
-- `boot-title-start`、`input-conflict`、`jumpledge`、`leftwalk`、`password-justin`、`shoot-aim-down`、`shootprobe` 仍 fail(diverge)（首分歧 `room_entered`）：旧 oracle 的 `$005A RoomNumber` 是载房任务游标（目标房号→F0→F1/F2/F4→FF），modern `contract_room_number()` 只投影 `room_load_window.target_room` 或 255（中间游标帧明确不入 S2 契约比较，注释见 `crates/game-sim/src/sim.rs:500-511`）。因此事件帧序列出现中间值缺失（如 boot-title-start oracle f358/360/925/926/928/929/930 vs modern f351/925/927）。
+- `boot-title-start`、`input-conflict`、`jumpledge`、`leftwalk`、`password-justin`、`shoot-aim-down`、`shootprobe` 仍 fail(diverge)（首分歧 `room_entered`）：旧 oracle 的 `$005A RoomNumber` 是载房任务游标（目标房号→F0→F1/F2/F4→FF），modern `contract_room_number()` 只投影 `room_load_window.target_room` 或 255（中间游标帧明确不入 S2 契约比较，注释见 `crates/game-rules-nes/src/sim.rs:500-511`）。因此事件帧序列出现中间值缺失（如 boot-title-start oracle f358/360/925/926/928/929/930 vs modern f351/925/927）。
 - 这些场景为 legacy-only（旧 S2/S4 回归口径，不在 modern T2 范围）；`password-justin` 的 S5 语义由 `s5-password-flow` 覆盖。
 - 未修改门禁/阈值/旧 oracle，也未给 modern 引入 `$005A` 瞬态伪模拟；如需对齐，须在 S2 契约单独裁定（本 Task 只登记）。
 
@@ -67,7 +67,7 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 - oracle `player.action` 实测：Dead f3255–3302（48 帧）、Exploding f3303–3376（73 帧）；modern Task3 使用 Dead 25/Exploding 40（spec R5.5）。`game_mode_changed` 为 oracle f3378 vs modern f3362（**早 16 帧**），modern 与 legacy 旧 oracle 也存在 3~4 帧差（既有）。
 - 差异来源不能全部归到动画帧长：动作总长 oracle 121 帧 vs modern 65 帧，差 56 帧，但模式切换仅早 16 帧；modern 后续路径（Exploding→WaitTimer/PrepareGameOver 等）相对吸收了部分差值，后续相位差仍然存在：`flow.title_routine` 变为 26 的帧 oracle f3551 vs modern f3522（**早 29 帧**）；START 后 game 进入帧 oracle f3605 vs modern f3608（晚 3 帧）。文档如实记录，不将这些帧差归为单一原因。
 - 按 m41866 验收范式（冻结硬件驱动拟合、不追求逐帧强一致），`s5-gameover-password` 仅以稳定阶段检查点 3255/3400/3699 比较 `flow.mode/title_routine/player.health` 与 `player_died` 事件，不声明逐帧等价；差异在 scenarios.json notes 与本文件登记。
-- 旧 asm 锚：`SetSamusExplode` 清 ObjectCounter、`cmp #$19`→Dead2、animDelay=$28；新内核 `crates/game-sim/src/player.rs` DEATH_DEAD_FRAMES=25 / DEATH_EXPLODING_FRAMES=40。
+- 旧 asm 锚：`SetSamusExplode` 清 ObjectCounter、`cmp #$19`→Dead2、animDelay=$28；新内核 `crates/game-rules-nes/src/player.rs` DEATH_DEAD_FRAMES=25 / DEATH_EXPLODING_FRAMES=40。
 
 ## 3. T1 any% 重采与不达结局
 
@@ -103,10 +103,10 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 ## 6. 证据锚
 
 - 场景：`cases/s5-title-flow.txt`、`cases/s5-password-flow.txt`、`cases/s5-gameover-password.txt`、`data/contract/scenarios.json`；契约 40/15/34 由 `tools/tests/test_contract_{inputs,manifests}.py` 锁定。
-- Title/密码/GameOver/Ending 语义：`docs/spec/stage5-slice5-flow-narrative.md` §R5.2/R5.5/R5.6、`crates/game-sim/src/{flow.rs,password.rs,sim.rs,ending.rs}`。
-- room 瞬态：`refs/m1disasm/SRC/constants_ram.asm:589`（RoomNumber $5A）、`prg7_engine.asm:8082,8675,8687`；modern 投影注释 `crates/game-sim/src/sim.rs:500-511`；S2 既有契约口径。
+- Title/密码/GameOver/Ending 语义：`docs/spec/stage5-slice5-flow-narrative.md` §R5.2/R5.5/R5.6、`crates/game-rules-nes/src/{flow.rs,password.rs,sim.rs,ending.rs}`。
+- room 瞬态：`refs/m1disasm/SRC/constants_ram.asm:589`（RoomNumber $5A）、`prg7_engine.asm:8082,8675,8687`；modern 投影注释 `crates/game-rules-nes/src/sim.rs:500-511`；S2 既有契约口径。
 - T1：`movies/eien86-6725M.inputlog` provenance、`tools/contract/run.py capture-oracle t1-any-6725m` 新 oracle、`analysis/contract/t1-any-6725m/oracle.jsonl` 事件/末帧。
-- 死亡动画：旧 `SetSamusExplode`/`SamusDead2`（`refs/m1disasm/SRC/prg7_engine.asm`）与新 `crates/game-sim/src/player.rs` 常量；`docs/spec/stage5-slice5-flow-narrative.md` R5.5 更正见 Task9。
+- 死亡动画：旧 `SetSamusExplode`/`SamusDead2`（`refs/m1disasm/SRC/prg7_engine.asm`）与新 `crates/game-rules-nes/src/player.rs` 常量；`docs/spec/stage5-slice5-flow-narrative.md` R5.5 更正见 Task9。
 
 ## 7. Task9 全切片读数与证据收口
 
@@ -131,7 +131,7 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 
 | 契约项 | 规格 / 实现 | 可复现证据 |
 |---|---|---|
-| `flow.title_routine` | 规格 R5.1/R5.6；`crates/game-sim/src/{flow.rs,sim.rs}`（TitleFlow routine 投影）；`modern.rs` `supported_field`/`state_json` | `cargo test` modern 字段测试；`s5-title-flow`/`s5-password-flow`/`s5-gameover-password` T2 检查点一致 |
+| `flow.title_routine` | 规格 R5.1/R5.6；`crates/game-rules-nes/src/{flow.rs,sim.rs}`（TitleFlow routine 投影）；`modern.rs` `supported_field`/`state_json` | `cargo test` modern 字段测试；`s5-title-flow`/`s5-password-flow`/`s5-gameover-password` T2 检查点一致 |
 | `flow.ending_kind` / `flow.at_ending` | 规格 R5.6；`ending.rs`/`sim.rs`（EndingType 初始0、段0写 JIB?4:0；AtEnding 布尔） | `cargo test` ending/Sim 测试；`s5-title-flow`/`s5-password-flow` observe 字段一致 |
 | `world.kraid_status` / `world.ridley_status` / `world.bridge_spawned` | 规格 §5；`observation_map.json` ram_u8 0x687B/0x687C、ram_bool 0x0054（since s5）；`progress.rs` 投影 | `run.py check` 40 字段；`cargo test` Task7 accessor 测试 |
 | `world.mother_brain_status` / `world.end_timer` | 规格 §5；`tourian.rs`/`sim.rs`；`observation_map.json` ram_u8 0x0098、ram_u16le 0x010A（low|high<<8） | Task5/Task7 单测（`mother_brain_status`/`end_timer=0x1234` 等）；`run.py check` |
@@ -159,7 +159,7 @@ S5 Task8 新增 3 个无 provisions 的自然输入 T2 场景，均通过 oracle
 
 - 复核时间：2026-12-21；角色：独立 verifier（claude plan，只读证伪，未改文件）；分支 `wp5-task10-exit`（基 master `b6c8eabe`）。
 - **Verdict：pass，无阻断项。**
-- 已独立核实：9 个 Task 提交（`bfafb627`→`b6c8eabe`）与文档一致；契约 `run.py check` 40 字段/15 事件/34 场景/0 容差、mapping `16185985…`；pytest 130 passed；gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、rust-tests 2112/2112、strict_hits=0；三 S5 场景 `report.json` 均 match、first_divergence=null、not_covered 空、3 份 impl sha256 一致、无 provisions/容差；缺口（password-justin `room_entered` 瞬态、Boss/Tourian/Ending 自然 T2、T1 不达结局与 `sfx_triggered` 缺口、死亡动画 48/73 vs 25/40 及时序差）如实登记，无未披露 fail/blocked；`gates/`、`tools/contract/`、`oracle/`、Cargo 文件在 `9705d00b..b6c8eabe` 无改动（门禁/阈值未弱化）；game-sim/game-domain 无 game-core 依赖，新 NES 地址仅在 oracle 侧 observation_map；s5-gameover 仅稳定检查点比较未逐帧拟合；Task10 前文档未提前宣称 pass，阶段 2 整体出口仍未达成。
+- 已独立核实：9 个 Task 提交（`bfafb627`→`b6c8eabe`）与文档一致；契约 `run.py check` 40 字段/15 事件/34 场景/0 容差、mapping `16185985…`；pytest 130 passed；gates check PASS=26/FAIL=0/SKIP=3/TOLERATED=1、rust-tests 2112/2112、strict_hits=0；三 S5 场景 `report.json` 均 match、first_divergence=null、not_covered 空、3 份 impl sha256 一致、无 provisions/容差；缺口（password-justin `room_entered` 瞬态、Boss/Tourian/Ending 自然 T2、T1 不达结局与 `sfx_triggered` 缺口、死亡动画 48/73 vs 25/40 及时序差）如实登记，无未披露 fail/blocked；`gates/`、`tools/contract/`、`oracle/`、Cargo 文件在 `9705d00b..b6c8eabe` 无改动（门禁/阈值未弱化）；game-rules-nes/game-domain 无 game-core 依赖，新 NES 地址仅在 oracle 侧 observation_map；s5-gameover 仅稳定检查点比较未逐帧拟合；Task10 前文档未提前宣称 pass，阶段 2 整体出口仍未达成。
 - 非阻断项：Task6 四项遗留（二次结局 `EndingReached.data`、AtEnding 清除时机、NAR Restart、Restart 切换拍公共段）；Task10 收口提交更新 Task1–9 已合并措辞；gates check 的 docs-links/rust-tests 超 10s 预算（性能提示）；naming-ledger confidence WARN（既有，本区间无新增）。
 - 复核范围限制：未重跑 l4（约 440s）与 all、oracle 采集与 3-run 场景；l4/all 与回归分类依据 Task8/Task9 日志与 findings 读数；未逐行重审全部 Rust 逻辑，Task1–9 实现正确性主要依据逐 Task 独立复核记录。
 - 结论：S5 切片按规格 §1 通过出口复核（T2 缺口/T1 阶段2出口缺口显式登记）；阶段 2 整体出口仍未达成（S6 音频、T1 到结局+用户看录屏、100% 整片回放、默认路径切换）。

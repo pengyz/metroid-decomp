@@ -21,7 +21,7 @@ modern `game-contract`。放置组 provision（`room`/`map_x`/`map_y`/可选
   `$0050/$004F` 与玩家坐标 `$030E/$030D`+`$030C=0`；`frame+140` 写回
   `direction`（缺省 2=Left）。
 - modern（`crates/game-contract/src/observer.rs:apply_provisions` →
-  `crates/game-sim/src/sim.rs:place_room`）：保留开场 SamusIntro 锁、不立即
+  `crates/game-rules-nes/src/sim.rs:place_room`）：保留开场 SamusIntro 锁、不立即
   `finish_room_load`——只预置 `viewport.scroll_x=2`、方向 Right、
   `DoorEntryStatus=1`、`pending_room=目标房` 与玩家坐标；开场锁结束（802）后的
   首个 GameEngine tick 由门滚 `ScrollDoor` 把 ScrollX 推进到 3 并让出本拍（模拟原版
@@ -106,7 +106,7 @@ areas_common.asm:1317-1340` 要求 `entry=0`；modern `door.rs:604-608` 同义�
 >
 > 历史证据（保留）：`ObjDrawFrame 07:DE4A → IsObjectVisible 07:DFDF` 按
 > `Samus.hi` 与当前显示页（`PPUCTRL_ZP`）裁剪；modern 按同规则裁剪
-> （`PlayerView.name_table_page` + `crates/game-present-nes/src/scene.rs` 的
+> （`PlayerView.name_table_page` + `crates/game-render-nes/src/scene.rs` 的
 > `visible_at`），两侧规则一致，只是夹具先前写错了页位。
 
 FCEUX `gui.savescreenshotas` 输出 256×224：实测 800 帧无 HUD/Samus，1000/1070
@@ -214,14 +214,14 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 ## 已修行为差：PipeBugHole 生敌重叠判定半径（2026-12-27）
 
 - 原版 `UpdatePipeBugHole`（`prg7_engine.asm:07:FAFF` 段）判与 Samus 重叠用
-  `Objects.0.radiusY`：Standing 帧数据 `HALF_HEIGHT=15`（`crates/game-sim/src/player.rs:34`）、
+  `Objects.0.radiusY`：Standing 帧数据 `HALF_HEIGHT=15`（`crates/game-rules-nes/src/player.rs:34`）、
   滚球 `ROLL_HALF_HEIGHT=8`。modern 原先写死 `12u8.wrapping_add(12)`（12 是
   Samus 旧半径常量之一）→ 与 Samus(64,176)/洞(80,200) 的 dy=24 判为不重叠，
   f806 就生成 PipeBug，原版用半径 15（和 27）判为重叠而拒绝每帧 spawn
   （1613-1012 期间 status0/type 7/255 交替，f1013 才 Resting、f1029 才下降）；
   page 对齐后现代 f857 即活动、f967 下移接触 Samus 扣血（health 768→544），
   暴露该差（`place-room-21-slice` 首分歧 f967 player.health）。
-- 已修：`crates/game-sim/src/enemies/pipe_bug_holes.rs` 两个函数加
+- 已修：`crates/game-rules-nes/src/enemies/pipe_bug_holes.rs` 两个函数加
   `player_radius_y: u8` 参数，y 半径 `12u8.wrapping_add(player_radius_y)`；两处
   调用（`sim.rs` 相位⑯ 与 `update_pipe_bug_holes_after_load`）传
   `player.collision_half_height()`。测试 9 项通过。
@@ -235,7 +235,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   精灵、不写 layout，room43 f960 起 hold right 时 FCEUX 被 Ridley 下降图挡在
   (92,33)（3 拍 running + 1 拍 standing 周期），modern 认为可通行并右移/下落
   （`place-room-43-slice` 首分歧 f963 player.action standing vs running）。
-- 已修：`crates/game-sim/src/statues.rs` 新增 `draw_bg_tiles`（按页写 2×3 格并更新
+- 已修：`crates/game-rules-nes/src/statues.rs` 新增 `draw_bg_tiles`（按页写 2×3 格并更新
   passable），`update_all(room, area, progress, entry_status)` 的 status1 写
   下降图 0/1、status2 对已抬起像写 2/3，`update_raise` 升到位时先重画下降图再画
   抬起图；`sim.rs` 相位⑥ 传入 `&mut self.room` 与 `world.area`。测试 +3 项
@@ -309,7 +309,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 
 ## 已修行为差：M3–M5 暴露的三项（2026-12-27）
 
-- **变形球半径按动画帧末写回**（`crates/game-sim/src/player.rs`）：`tick_rolling`
+- **变形球半径按动画帧末写回**（`crates/game-rules-nes/src/player.rs`）：`tick_rolling`
   不再无条件 `radius_y = ROLL_HALF_HEIGHT`；`tick_with_room` 末尾（含死亡分支）
   调 `apply_anim_frame_radii`，按 `assets::obj_frame_radius_y(anim_frame)` 写
   `radius_y`（`ObjDrawFrame 07:DE4A` 帧末写 radiusY/radiusX，FrameNone 帧不写）。
@@ -317,19 +317,19 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   `animDelay=4` → f964 取 Run0(15)→f966 Salto0(15)→f968 取 Roll0(8) 帧末才变 8；
   现代旧实现 1 拍即 8，早 7 帧下落（abilities 场景 f965 `player.position_y` 113/114）。
 - **Samus 调色板请求（`SelectSamusPalette 07:CB73`）更新点**
-  （`crates/game-sim/src/sim.rs`）：intro lock 完成（07:C9DE）、导弹最后一发
+  （`crates/game-rules-nes/src/sim.rs`）：intro lock 完成（07:C9DE）、导弹最后一发
   （07:D33E）、SELECT 导弹/光束切换（07:DB17）、道具拾取（07:DBE3）都同步
   `elevators.palette_request = selected_palette_pending(player)`（公式
   `2 + ((missile_mode<<1)|varia_suit)`，suitless 加 0x17）。此前只在换区/电梯更新，
   missile 场景 FCEUX f801/f1080/f1160 palette_pending=4/2/4 而现代不变（Samus 精灵
   调色板差，missile 渲染 222/301 帧有差）。
-- **爆炸清槽那拍补画 reset 首帧**（`crates/game-sim/src/projectile.rs` 新增
-  `draw_after_clear`、`crates/game-sim/src/weapons.rs`、`crates/game-app/src/view.rs`）：
+- **爆炸清槽那拍补画 reset 首帧**（`crates/game-rules-nes/src/projectile.rs` 新增
+  `draw_after_clear`、`crates/game-rules-nes/src/weapons.rs`、`crates/game-app/src/view.rs`）：
   `UpdateBulletExplode 07:D5C8` 在 `animFrame==FrameNone` 时清 status=0 但仍
   `jmp DrawBullet`→`UpdateObjAnim` 重取 reset 首帧并画 1 帧 OAM。现代旧实现在
   状态清掉那拍即不画（missile 场景 f974/f1014/f1054/f1129/f1214 5 帧门区爆炸
   差 50px）。修后 missile 渲染 301/301、abilities 401/401 逐像素一致。
-- 测试：`crates/game-sim/src/player.rs` `rolling_radius_follows_old_frame_data_lag`
+- 测试：`crates/game-rules-nes/src/player.rs` `rolling_radius_follows_old_frame_data_lag`
   更新；`sim.rs` `samus_palette_request_follows_intro_and_missile_changes`；
   `weapons.rs` `exploding_projectile_draws_one_frame_after_status_cleared`。
 
@@ -377,7 +377,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   `EndOfRoom` 写 `#0xF0` 后经 `AttribTableWrite 07:EA13`（:8673）`inc RoomNumber`
   逐行走 row（0xF0→0xF1→…），`RoomFinished` 写 `#0xFF`（:8687）；
   `SetupRoom 07:EA2B`（:8694）按 `RoomNumber` 分派。现代已在
-  `crates/game-sim/src/room.rs:530 setup_room_step` 建模该命令链与 `next_room_number`
+  `crates/game-rules-nes/src/room.rs:530 setup_room_step` 建模该命令链与 `next_room_number`
   （测试 `:760-810`），但 `world.room` 的观测投影保持“语义房间号”（24 → 255），
   不暴露 NES 复用 `$005A` 的 0xF1/0xF3 中间字节。
 - 影响：`world.room` 在房间载入（换房/过门后 SetupRoom）的 2–3 帧暂态差；不改变
@@ -397,7 +397,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   y=112；事件 `game_mode_changed` 等），现代同帧触发（`player_is_on_top`
   用物理前坐标 + 电梯半径 `$04/$10` = 4/16，`common_sprite_data.asm:1070`；
   `SamusCollisionWithSolidEntities 07:D976` 站顶实体支撑已移植到
-  `crates/game-sim/src/player.rs` `standing_on_elevator`）。**转场段
+  `crates/game-rules-nes/src/player.rs` `standing_on_elevator`）。**转场段
   f1031–1549 仍有统一 1 帧相位差**：NES 在 f1031 滚动越界进入新屏（
   `SetupRoom` 同步装载多帧、NMI 中途采样：oracle room 240..244 中间值、
   f1031 只滚不增 y），现代载入窗（`RoomLoadWindow` 固定 pre_freeze+2 拍）
@@ -412,7 +412,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
   oracle 偶数帧 14、奇数帧 248；modern 偶数帧 248、奇数帧 14 → **平台
   奇偶相位反相**。NES `ElevatorIdle` 末 `DrawElevator 07:D806`：
   `lda FrameCount; lsr; bcc RTS_X098`（仅奇数 FrameCount 画电梯）。现代
-  `crates/game-present-nes/src/scene.rs elevator_sprites` 以
+  `crates/game-render-nes/src/scene.rs elevator_sprites` 以
   `view.draw_frame_count & 1 == 1` 判定；`draw_frame_count` 与 NES
   `FrameCount` 在转场后奇偶反相（源于已知差 8 的 FrameCount 增量差异 +
   本场景转场相位）。**不在本 Task 改 draw_frame_count 语义**（同时影响
@@ -444,7 +444,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
     **f851 起 Kraid 槽0 自身差**：oracle `behavior/delay/anim_delay` = 0/16/0（待机）
     vs modern 24/15/8（活跃循环）；f860 为 oracle 24/15/8 vs modern 90/13/4；oracle f855 首次写 `behavior=64`，f856 回到 `24/15/8`，
     f861 起 `90`/`26` 交替。随后 Lint/Nail 副槽（type9/10）状态与轨道也差
-    → 现代 `crates/game-sim/src/enemies/boss.rs kraid_ai` 有实现，但风险/行为计数节奏
+    → 现代 `crates/game-rules-nes/src/enemies/boss.rs kraid_ai` 有实现，但风险/行为计数节奏
     与原版不一致（Task 8 全敌人 AI / M11；不属 Task 6 范围）。
   - 首差帧：`player.projectile_0` f902（oracle missile / modern exploding）、
     `player.missiles` f912（39 vs 38）、`player.health` f918（768 vs 256；oracle
@@ -479,7 +479,7 @@ f806 被旧房残留 Crawler 接触扣 80（health 768→544）。已按 `!playe
 - 处置：M12 场景 `frame_compare` 窗口取 1000..1200（本差在窗口外，窗口内 match）、
   `checkpoints` 不含 1208-1209；按红线不调阈值/不用 shift 掩盖 → 登记 known-gap 13。
 - 证据：`analysis/contract/place-room-21-vjump-slice/{oracle.jsonl,impl.jsonl}`；
-  `refs/m1disasm/SRC/prg7_engine.asm:7864-7907`（MoveSamusLeft）；`crates/game-sim/src/player.rs:2168-2208`。
+  `refs/m1disasm/SRC/prg7_engine.asm:7864-7907`（MoveSamusLeft）；`crates/game-rules-nes/src/player.rs:2168-2208`。
 
 ## 已修行为差：门开场动画（M13/M14，2026-12-27）
 
@@ -497,14 +497,14 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
 并 `animIndex += 1`。现代原先以单个 `anim_base`（reset 语义）充当显示帧并在
 显示前递增，且只按 `phase != 0` 绘制。
 
-已按 NES 语义改 `crates/game-sim/src/door.rs`：`DoorRuntime` 拆出
+已按 NES 语义改 `crates/game-rules-nes/src/door.rs`：`DoorRuntime` 拆出
 `anim_reset`/`anim_index`/`anim_delay`/`anim_frame`/`drawn`；`draw_door` 置
 `drawn=true` 并调用 `update_obj_anim`（逐字节查表，0xFF 回 `anim_reset`）；
 `update_all` 每 tick 清 `drawn=false`；HP0 拍**不改** `anim_frame`（保持闭门帧 49）
 且不设 drawn；status=0 当拍仍 `drawn=true`；`DoorView` 传 `anim_frame`/`drawn`，
-`crates/game-present-nes/src/scene.rs door_sprites` 按 `drawn` 过滤并显式跳过
+`crates/game-render-nes/src/scene.rs door_sprites` 按 `drawn` 过滤并显式跳过
 `0xF7/0xFF`（`FrameNone` 的帧指针 $FD44 越界，仅靠首字节 255 解码空）。
-回归：`cargo test --workspace --locked` 全绿（game-sim 600）；红门渲染重采
+回归：`cargo test --workspace --locked` 全绿（game-rules-nes 600）；红门渲染重采
 940..1300：f1087–1101 双端 0 差，229/361 一致、132 差为门滚/换屏 1 拍渲染相位
 （known-gap 5）。新增单测 `opening_door_follows_nes_anim_table_and_hp_zero_tick_is_not_drawn`。
 
@@ -524,7 +524,7 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
      7~98px（雕像精灵叠加触发 NES 8 sprites/scanline 溢出，HUD 随闪烁奇偶变化；f960..1040 无
      HUD 差、f1056 后两像每帧都画 HUD 一致——次生效应，非第二个移植 bug）。oracle `o960==o962`、
      `o961!=o960`，modern 同；且 `o960==i961`、`o961==i960` → 现代渲染拍相对 oracle 提前 1 帧，
-     非奇偶逻辑错（`crates/game-present-nes/src/scene.rs:744` 与 NES `UpdateStatue 07:DA1A`
+     非奇偶逻辑错（`crates/game-render-nes/src/scene.rs:744` 与 NES `UpdateStatue 07:DA1A`
      `lda FrameCount; lsr; bcc RTS` 等价）。
   2. f1061..1123 桥 8 块 TileBlast 复原动画：每块 66/96/126/166/167 px（bbox 16×16 该块范围，
      x=80..207 逐块推进），相位差 3 帧（现代早 3 帧）；实心完成帧一致，f1124..1400 **0 差**。
@@ -656,7 +656,7 @@ UpdateObjAnim 07:DC8F`：delay 非 0 递减，为 0 时重设 6 拍并从 `animI
   （f1249 AtEnding=1/TitleRoutine=29、f2451 EndingType=5、credits 滚屏、Restart 段等 START）。
 - 处置：按用户 2026-12-28 裁定（m30577「早一帧/晚一帧可忽略，不追求绝对相位一致」）+ 红线不改
   FrameCount 时钟（已知差 8），登记不修；credits `world.scroll_y` 投影已在
-  `crates/game-sim/src/sim.rs scroll_y()` 接通（Ending 模式读 `EndingState::scroll_y`，NES 同一 `$FC`）。
+  `crates/game-rules-nes/src/sim.rs scroll_y()` 接通（Ending 模式读 `EndingState::scroll_y`，NES 同一 `$FC`）。
 
 ## 已知差 18：结局星精灵表拷贝写溢覆盖 Samus 对象槽（`player.action`='other'）（M10 结局暴露，2026-12-28）
 

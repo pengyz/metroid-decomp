@@ -46,7 +46,7 @@
 
 ### 3.1 语义边界
 
-`crates/game-sim` 是新的语义内核。敌人域不得暴露 NES 字节布局/零页/名表地址给 game-core 或上层 UI；RAM/ROM 字节只在 `game-data`/契约适配器边界出现。
+`crates/game-rules-nes` 是新的语义内核。敌人域不得暴露 NES 字节布局/零页/名表地址给 game-core 或上层 UI；RAM/ROM 字节只在 `game-data`/契约适配器边界出现。
 
 新增/扩展的语义类型（名称可由实施计划定稿，但语义必须保留）：
 
@@ -60,9 +60,9 @@
 
 - `crates/game-data/src/...`：从 ROM/资产包提供**只读数据表**：每区 AI 分配表（新增语义 API，不得在 strict 域内解析 asm）、参数表（health/animation/force/阈值/delay/move choice）、移动串/表、房间对象记录解析；不包含行为状态机。
 - `crates/game-domain/src/enemy.rs`：纯语义类型/错误，不依赖 `game-data` 的 RAM 细节。
-- `crates/game-sim/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各敌人行为、敌弹/Mellow/Skree 更新；`crates/game-sim/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
-- `crates/game-sim/src/collision.rs`：玩家弹、敌人、敌弹、玩家、门、瓦片的碰撞仲裁；不得在 weapons/enemies 各自重复判定同一对实体；
-- `crates/game-sim/src/sim.rs`：按 §4.1 的主循环相位编排；`weapons.rs` 通过明确 API 查询/标记被击中的敌人槽，不反向持有敌人领域状态；
+- `crates/game-rules-nes/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各敌人行为、敌弹/Mellow/Skree 更新；`crates/game-rules-nes/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
+- `crates/game-rules-nes/src/collision.rs`：玩家弹、敌人、敌弹、玩家、门、瓦片的碰撞仲裁；不得在 weapons/enemies 各自重复判定同一对实体；
+- `crates/game-rules-nes/src/sim.rs`：按 §4.1 的主循环相位编排；`weapons.rs` 通过明确 API 查询/标记被击中的敌人槽，不反向持有敌人领域状态；
 - `crates/game-shell/game-shell-pc/src/contract.rs` / `modern.rs`：把 S3 语义字段投影为契约新字段（§5）；旧 `game-core` 仅保留给 legacy oracle/差分，不接新内核。
 
 ### 3.2 确定性

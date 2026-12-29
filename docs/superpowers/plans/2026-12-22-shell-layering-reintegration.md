@@ -8,14 +8,14 @@
 **Goal:** `game-shell-pc` 只负责平台特定逻辑（窗口/输入/帧钟/音频输出/存储）；应用装配、现代契约测试台、保真后端各自独立 crate；现代内核经新入口完成 100% TAS 对拍验证后，按阶段 4 WP4.1 退役旧 `game-core`/`game-leaf`。
 
 **Architecture:** 分层见 `docs/design/shell-layering-reintegration.md` §2。目标 crate：
-`game-domain`、`game-data`、`game-sim`、`game-present`、`game-present-nes`、`game-audio-apu`（新）、`game-app`（新）、`game-platform`、`game-shell-pc`（仅平台实现）、`game-contract`（新测试台二进制）、`game-pc`（新产品二进制）、`game-oracle`（迁移期 legacy 宿主/测试台）、`game-tools`。旧 `game-core`/`game-leaf` 冻结并在验证通过后退役。
+`game-domain`、`game-data`、`game-rules-nes`、`game-render`、`game-render-nes`、`game-audio-apu`（新）、`game-app`（新）、`game-platform`、`game-shell-pc`（仅平台实现）、`game-contract`（新测试台二进制）、`game-pc`（新产品二进制）、`game-oracle`（迁移期 legacy 宿主/测试台）、`game-tools`。旧 `game-core`/`game-leaf` 冻结并在验证通过后退役。
 
 **Tech Stack:** Rust，`RUSTFLAGS="-C linker=clang"`（本机默认 cc 链接器不可用），gates/contract pytest 环境 `/home/peng/.vtf_tox_venvs/py310/bin/pytest`。
 
 **Spec:** `docs/design/shell-layering-reintegration.md`（v4）、`docs/design/modern-rewrite-charter.md` §3.2/§3.4（组合根唯一规则已修订）、`docs/design/modern-rewrite-development-plan.md` 阶段 4、`docs/spec/acceptance-paradigm.md`、`docs/spec/presentation-contract.md`；阶段 2 出口以 100% TAS 为准（用户 m52972/m53212/m53637 授权，见方案 §2.7）。【2026-12-26 更正：按用户 m11771 裁定 A，阶段 2 出口改为无 bug 路线通关/分段验证 + 用户看录屏；100% TAS 降级为内部对拍，不作验收基准。】
 
 **Global Constraints:**
-- 新 strict 目录零禁用标识符/零 hex 地址；`game-shell-pc` 依赖只剩 `game-platform`（+ minifb）；`game-sim`/`game-domain`/`game-present` 继续零命中；legacy 基线只减不增。
+- 新 strict 目录零禁用标识符/零 hex 地址；`game-shell-pc` 依赖只剩 `game-platform`（+ minifb）；`game-rules-nes`/`game-domain`/`game-render` 继续零命中；legacy 基线只减不增。
 - 不写 env 钩子；逻辑层测试不依赖具体实现；TDD（先失败测试）；独立 verifier（非实施方）pass 后才步骤完成/合并；门禁改动单独 commit。
 - 验证先于退役：新内核无 bug 路线通关/分段验证 + 事件/ending 与 FCEUX 原生 oracle 对照通过 + 35 T2/1 T1 场景回归 + 用户看录屏 + 全量门禁通过后才允许 WP4.1 删除旧核心；未通过则停在验证阶段。【2026-12-26 更正：原文为「100% TAS 新内核通关」；按用户 m11771 裁定 A 改为无 bug 路线，100% TAS 仅作内部对拍。】
 - 100% TAS 输入必须支持 P1+P2、soft reset 建模；`lordtom-metroid-100p.inputlog`（FCEUX 原生 -playmovie：AtEnding f120784、EndingType 5 f121988、IsCredits f122565、rc=0 f122700）；不得用 any% 6725M（实测不到结局）冒充。【2026-12-26 更正：100% TAS 与 any% 片均含 glitch（卡墙/卡门/Up+A 重置等），仅作内部状态对拍/机制验证输入，不作验收输入基准；验收输入须为无 bug 路线（候选：自录干净操作或分段场景，见 m11939 方案）。】
@@ -27,10 +27,10 @@
 
 ## Task 1: 保真 APU 后端独立（`game-audio-apu`）+ 呈现 trait
 
-**Files:** `crates/game-present/src/lib.rs`、`crates/game-audio-apu/Cargo.toml`、`crates/game-audio-apu/src/lib.rs`、`crates/game-platform/src/{lib.rs,runtime.rs,apu.rs}`（apu.rs 过渡保留给 legacy，Task 4 迁移后删除；lib/runtime 增 PCM trait 兼容层与测试）、`Cargo.toml`、`gates/cli.py`（含内联 selftest 负向/正例 fixture）、`data/status/layer-ledger.json`、`docs/design/modern-rewrite-charter.md`、`docs/design/shell-layering-reintegration.md`。
+**Files:** `crates/game-render/src/lib.rs`、`crates/game-audio-apu/Cargo.toml`、`crates/game-audio-apu/src/lib.rs`、`crates/game-platform/src/{lib.rs,runtime.rs,apu.rs}`（apu.rs 过渡保留给 legacy，Task 4 迁移后删除；lib/runtime 增 PCM trait 兼容层与测试）、`Cargo.toml`、`gates/cli.py`（含内联 selftest 负向/正例 fixture）、`data/status/layer-ledger.json`、`docs/design/modern-rewrite-charter.md`、`docs/design/shell-layering-reintegration.md`。
 
 **Task 1 Interfaces:**
-- `game_present::AudioRenderer { fn start(&mut self) {}; fn write_tone(&mut self, ToneWrite); fn render_frame(&mut self, out: &mut Vec<i16>); }`；保留 `Renderer` 并加 `render_scrolled(&self, &Scene, i32, i32) -> Frame`（默认调 render）。
+- `game_render::AudioRenderer { fn start(&mut self) {}; fn write_tone(&mut self, ToneWrite); fn render_frame(&mut self, out: &mut Vec<i16>); }`；保留 `Renderer` 并加 `render_scrolled(&self, &Scene, i32, i32) -> Frame`（默认调 render）。
 - `game-audio-apu`: `pub struct Apu`（自 `game-platform::apu` 迁移的状态机/16 步序列器/混音/测试），impl `AudioRenderer`（`start` 写 boot `$4011=0`/`$4015=$0F`；`write_tone` 用映射；`render_frame` 推进 CPU_HZ/60 周期并输出样本）；`pub fn tone_write_register(ToneWrite)->(u16,u8)`；`pub fn boot(&mut self)`。
 - `game-platform` 的 `AudioSink`/`GameDriver` 改为 PCM 形态（见 Task 4；Task 1 先加新 trait 方法/保留旧别名兼容，避免破坏现有 crate）。
 
@@ -44,28 +44,28 @@
 **Task 1 验证记录（2026-12-22）**
 - `RUSTFLAGS="-C linker=clang" cargo test -p game-audio-apu --locked`：22 passed；`cargo test --workspace --locked`：2224 passed / 0 failed / 1 ignored；rust_test_count 2200→2224（具说明留痕）。
 - `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1；architecture-boundary strict_hits=0、legacy_hits=1935（未涨）；dependency-direction 13 crates / 25 edges / 0 violations。
-- `python3 gates/cli.py report-only --gate dependency-direction --selftest`：PASS（11 项 fixture，含 target/dev/build/package 别名、legacy 新增后端边、组合根正反例；逐边过渡白名单仅 `game-core→game-present-nes`、`game-shell-pc→game-present-nes`）。
+- `python3 gates/cli.py report-only --gate dependency-direction --selftest`：PASS（11 项 fixture，含 target/dev/build/package 别名、legacy 新增后端边、组合根正反例；逐边过渡白名单仅 `game-core→game-render-nes`、`game-shell-pc→game-render-nes`）。
 - 独立只读复核：`v-shell-task1` 首轮 blocked（3 项门禁矩阵/selftest 阻断）→逐项修复→`v-shell-task1-r2` **pass**（无阻断）。
 
 ## Task 2: `game-app` 应用装配（SimSession/ModernDriver/Scene 投影/共享脚本）
 
-**Files:** `crates/game-app/Cargo.toml`、`src/lib.rs`、`src/session.rs`（SimSession/游戏循环）、`src/view.rs`（Sim→Scene；从 `modern.rs` 抽 `build_scene*`/精灵解码）、`src/driver.rs`（ModernDriver）、`src/script.rs`（共享脚本/TAS parser，P1+P2）、`crates/game-present/src/lib.rs`、`crates/game-present-nes/src/**`（实现 `SceneProjection`）、`crates/game-domain/src/{lib.rs,hash.rs}`（新增唯一 `sha256_hex`）+ 删除 `crates/game-shell/game-shell-pc/src/sha256.rs`（Task 2 完成迁移并删旧副本）、`crates/game-shell/game-shell-pc/src/modern.rs`（不动待 Task 3/4；用其源码抽取）、`Cargo.toml`、`gates/cli.py`、`data/status/layer-ledger.json`。
+**Files:** `crates/game-app/Cargo.toml`、`src/lib.rs`、`src/session.rs`（SimSession/游戏循环）、`src/view.rs`（Sim→Scene；从 `modern.rs` 抽 `build_scene*`/精灵解码）、`src/driver.rs`（ModernDriver）、`src/script.rs`（共享脚本/TAS parser，P1+P2）、`crates/game-render/src/lib.rs`、`crates/game-render-nes/src/**`（实现 `SceneProjection`）、`crates/game-domain/src/{lib.rs,hash.rs}`（新增唯一 `sha256_hex`）+ 删除 `crates/game-shell/game-shell-pc/src/sha256.rs`（Task 2 完成迁移并删旧副本）、`crates/game-shell/game-shell-pc/src/modern.rs`（不动待 Task 3/4；用其源码抽取）、`Cargo.toml`、`gates/cli.py`、`data/status/layer-ledger.json`。
 
 **Task 2 Interfaces:**
 - `game-app` 依赖固定：`platform, sim, domain, data, present`；**不依赖** present-nes/audio-apu（也不在 dev-dependencies 引入）；渲染/音频/投影后端只以 `Box<dyn Renderer>`/`Box<dyn AudioRenderer>`/`Box<dyn SceneProjection>` 注入。
-- `game-app::SimSession { new(renderer: Box<dyn Renderer>, projection: Box<dyn SceneProjection>, audio: Box<dyn AudioRenderer>) -> Option<Self>, step(&mut self,&InputFrame)->Vec<GameEvent>, step_pad(&mut self, u8,u8), render(&mut self)->&[u8], take_audio(&mut self, out:&mut Vec<i16>) }`；`ModernDriver` 持同一 `SimSession`。`SceneProjection` 由 `game-present` 定义、`game-present-nes` 实现；`game-app` 只调用 trait（零禁用词/零 hex）。
+- `game-app::SimSession { new(renderer: Box<dyn Renderer>, projection: Box<dyn SceneProjection>, audio: Box<dyn AudioRenderer>) -> Option<Self>, step(&mut self,&InputFrame)->Vec<GameEvent>, step_pad(&mut self, u8,u8), render(&mut self)->&[u8], take_audio(&mut self, out:&mut Vec<i16>) }`；`ModernDriver` 持同一 `SimSession`。`SceneProjection` 由 `game-render` 定义、`game-render-nes` 实现；`game-app` 只调用 trait（零禁用词/零 hex）。
 - `game_app::ModernDriver` 实现新的 `GameDriver`（step/video_frame/drain_audio）；input `InputFrame` 支持 P1+P2；`Script`/KeyWindow/TAS schedule 保留双玩家列。
 - `Script::parse`/`parse_tas_sched`（共享，strict 无地址词；Poke/legacy 参数迁 `game-oracle`，不进入 app 生产库）。
 
 **Task 2 Steps:**
 - [x] 写失败测试：`SimSession` 首帧渲染/音频非空、ModernDriver 在 Title/Game 步进、P1+P2 输入（GoPassword 路径）、view 场景与现有 `modern.rs` 的 `build_scrolled_scene` 结果一致、音频/渲染/SceneProjection 注入用 stub backend；`game-app` 仅含 stub 测试，真实后端测试放 Task 3 game-contract。
-- [x] 在 `game-present` 定义 `SceneProjection`/必要中立类型；`game-present-nes` 实现它（NES palette/sprite helper 全部封装在实现内部）；创建 `game-app` 并搬移 `modern.rs` 的非观测部分：view 调用 SceneProjection、driver、共享脚本；将 `drain_apu` 等禁用词改为 `drain_audio`；strict 扫描零命中。将 `sha256_hex` 移到 `game-domain::hash`（`0x80` 改十进制/具名常量，补测试；旧 shell 副本在 Task 2 删除，无第二份）。
+- [x] 在 `game-render` 定义 `SceneProjection`/必要中立类型；`game-render-nes` 实现它（NES palette/sprite helper 全部封装在实现内部）；创建 `game-app` 并搬移 `modern.rs` 的非观测部分：view 调用 SceneProjection、driver、共享脚本；将 `drain_apu` 等禁用词改为 `drain_audio`；strict 扫描零命中。将 `sha256_hex` 移到 `game-domain::hash`（`0x80` 改十进制/具名常量，补测试；旧 shell 副本在 Task 2 删除，无第二份）。
 - [x] 依赖矩阵：`game-app`→platform/sim/domain/data/present（唯一规则，dev-deps 也不得后端；具体后端测试在 game-contract）；`default-members` 不动（Task 4 指向 game-oracle legacy）。
 - [x] 验证 app tests/workspace/gates/architecture strict 0；独立 verifier `v-shell-task2` pass；提交 `refactor(app): 建立应用装配 crate 与场景投影` → 合并/push。
 
 
 **Task 2 验证记录（2026-12-22）**
-- `RUSTFLAGS="-C linker=clang" cargo test -p game-app --locked`：5 passed；`cargo test -p game-present-nes --locked`：15 passed；`cargo test -p game-domain --locked hash`：1 passed；`game-shell-pc` 新增 `game_app_view_matches_legacy_scene_builder`（modern 旧 builder 与 `game_app::view::scene_view` + `NesSceneProjection` 场景/细偏移全等）。
+- `RUSTFLAGS="-C linker=clang" cargo test -p game-app --locked`：5 passed；`cargo test -p game-render-nes --locked`：15 passed；`cargo test -p game-domain --locked hash`：1 passed；`game-shell-pc` 新增 `game_app_view_matches_legacy_scene_builder`（modern 旧 builder 与 `game_app::view::scene_view` + `NesSceneProjection` 场景/细偏移全等）。
 - `cargo test --workspace --locked`：2230 passed / 0 failed / 1 ignored；rust_test_count 2224→2230（game-app 5 + parity 1，说明留痕）。
 - `python3 gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1；architecture-boundary strict_hits=0、legacy_hits=1934（未涨；game-app 加入 STRICT_DIRS，`drain_apu` 不再出现在 app，GameDriver 旧注册流默认空实现）；layer-ledger 14 entries / 0 problems；dependency-direction 14 crates / 0 violations。
 - 独立只读复核：`v-shell-task2` 复核后执行最终提交（见 commit）。
@@ -76,7 +76,7 @@
 **Files:** `crates/game-contract/Cargo.toml`、`src/lib.rs`、`src/manifest.rs`、`src/observer.rs`、`src/runner.rs`、`src/main.rs`、`tests/`（从 shell `contract.rs`/`modern.rs` tests/`tests/modern_audio_cli.rs` 迁移）、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（`modern.rs` 本 Task 移出；`contract.rs` 的 shared manifest 已抽去，legacy `ContractObserver` 留待 Task 4 随 legacy 入口迁 `game-oracle`）、`Cargo.toml`、`gates/cli.py`、`layer-ledger.json`；`game-oracle` 将依赖本 crate 的 manifest（`game-oracle→game-contract` 单向允许）。
 
 **Task 3 Interfaces:**
-- `game-contract` 二进制（modern-only headless 采集）：支持 `--tas-sched`、`--script`、`--contract-observe/out/mapping-version/build/scenarios/shots`、`--audio-dump/--audio-log`；**无 `--poke`/`--start-*`**，provisions 只来自 `ScenarioSpec` manifest（`--contract-scenarios`）; 不依赖 `game-core`；构造 `game-audio-apu` + `game-present-nes` 注入 `game-app`；`header_line` 的 emitter 字段保留兼容标识 `game-shell-pc`（不因二进制改名自动改，未来改名需单独契约修订）。
+- `game-contract` 二进制（modern-only headless 采集）：支持 `--tas-sched`、`--script`、`--contract-observe/out/mapping-version/build/scenarios/shots`、`--audio-dump/--audio-log`；**无 `--poke`/`--start-*`**，provisions 只来自 `ScenarioSpec` manifest（`--contract-scenarios`）; 不依赖 `game-core`；构造 `game-audio-apu` + `game-render-nes` 注入 `game-app`；`header_line` 的 emitter 字段保留兼容标识 `game-shell-pc`（不因二进制改名自动改，未来改名需单独契约修订）。
 - 库导出 manifest schema（`ScenarioSpec`/`Provision`/JSON/`OBSERVED_FIELDS`/`EVENT_ORDER`/`load_scenario`）、`ModernObserver`、`run_scripted_modern*`；legacy `ContractObserver` 因 `shell→oracle` 禁止，留 shell `contract.rs` 过渡并在 Task 4 随 legacy 入口迁 `game-oracle`（其 manifest 已复用本 crate）。
 - 契约测试移动：shell contract 测试中现代/清单测试迁此；legacy 测试迁 oracle。
 
@@ -101,7 +101,7 @@
 **Task 4 Interfaces:**
 - `game-platform`: `AudioSink::push_frame(&[i16])`；`GameDriver::{step,video_frame,drain_audio(&mut Vec<i16>)}`；`run_frame` 顺序 pump→poll→step→drain_audio→push_frame→present→clock。保留过渡适配别名仅若必要并在阶段 4 删除。
 - `game-shell-pc` 仅平台：`PcVideo/PcInput/PcClock/PcAudio`（PCM 缓冲/实时设备/WAV，无 APU/寄存器）、`PcShell`、平台 trait 实现；无 `CoreDriver`/`script`/`modern`/`contract`/`apu` 标识符。
-- `game-oracle` 依赖唯一矩阵见方案 §2.4（game-core/game-leaf 退役前、game-platform、game-shell-pc、game-contract、game-sim、game-domain、game-data、game-present、game-present-nes、game-audio-apu；**不依赖 game-app**）；legacy bin 名保持 `game-shell-pc`（tools 路径兼容；`Cargo.toml` 以 `[[bin]] name="game-shell-pc"` 声明），根 `default-members=["crates/game-oracle"]` 配 `default-run="game-shell-pc"`，所有 `cargo run/build -p game-shell-pc` legacy 调用改为 `-p game-oracle --bin game-shell-pc`；legacy 音频使用 `game-audio-apu` 适配器（旧寄存器写→APU），逐样本行为不变；旧 CLI 参数/poke/start-*/state-out/wram-out/lag-oracle/room-draw-mode/trace/input-trace/audio-dump/log/contract-*（legacy kernel）保持可用到阶段 4；`apu_dump` 唯一归属此包并在 Task 8 随包删除（现代 Tier-1 由 game-contract 承担）。
+- `game-oracle` 依赖唯一矩阵见方案 §2.4（game-core/game-leaf 退役前、game-platform、game-shell-pc、game-contract、game-rules-nes、game-domain、game-data、game-render、game-render-nes、game-audio-apu；**不依赖 game-app**）；legacy bin 名保持 `game-shell-pc`（tools 路径兼容；`Cargo.toml` 以 `[[bin]] name="game-shell-pc"` 声明），根 `default-members=["crates/game-oracle"]` 配 `default-run="game-shell-pc"`，所有 `cargo run/build -p game-shell-pc` legacy 调用改为 `-p game-oracle --bin game-shell-pc`；legacy 音频使用 `game-audio-apu` 适配器（旧寄存器写→APU），逐样本行为不变；旧 CLI 参数/poke/start-*/state-out/wram-out/lag-oracle/room-draw-mode/trace/input-trace/audio-dump/log/contract-*（legacy kernel）保持可用到阶段 4；`apu_dump` 唯一归属此包并在 Task 8 随包删除（现代 Tier-1 由 game-contract 承担）。
 - `game-contract`/`game-pc` 使用 PCM 平台壳（PcAudio）与 `game-audio-apu`。
 
 **Task 4 Steps:**
@@ -121,17 +121,17 @@
 **Files:** `crates/game-pc/Cargo.toml`、`src/main.rs`（产品 CLI）、`crates/game-shell/game-shell-pc/src/lib.rs`（平台 API 供 game-pc 用）、`docs/`（入口/构建说明）、tests。`default-members` 由 Task 7b 切到 `game-pc`，本 Task 不切。
 
 **Interfaces:** 产品 CLI：窗口（`--scale/--fps/--frames`）、headless（`--headless`、`--script`/`--tas-sched`、`--frames`、`--audio-dump/--audio-log`、TAS/脚本输入）；**不提供 `--poke`/`--start-*`/`--kernel legacy`/state-out/wram-out/lag-oracle/room-draw-mode/trace/input-trace**（这些只留 game-oracle legacy CLI）；错误/帮助文本更新；退出码约定沿用。**不切 default-members**（Task 7b 验证通过前默认仍为 legacy 入口；Task 7b 切 game-pc，Task 8 删除 legacy）。
-- `game-pc` 组合根创建 `game-present-nes::NesRenderer`、`game-audio-apu::Apu`、`game-app::SimSession`/`ModernDriver`，用 `game-shell-pc::PcShell` 开窗/输入/帧钟/音频输出；`tools/contract/run.py` 默认入口栈最终切换（见 Task 6/验证后）。
+- `game-pc` 组合根创建 `game-render-nes::NesRenderer`、`game-audio-apu::Apu`、`game-app::SimSession`/`ModernDriver`，用 `game-shell-pc::PcShell` 开窗/输入/帧钟/音频输出；`tools/contract/run.py` 默认入口栈最终切换（见 Task 6/验证后）。
 
 **Task 5 Steps:**
 - [x] 写失败测试：`game-pc --help`/headless 3 帧音频 WAV/log；P1+P2 输入进入密码/游戏；窗口 `--frames 2` 在 headless?（无显示时测试 headless 即可）；旧 shell legacy 行为不受影响。
-- [x] 实现 game-pc（不切 default-members）；CLI 集成测试迁/加。依赖：app/platform/game-shell-pc/present-nes/game-audio-apu（组合根；game-present 仅经依赖传入，不直接声明）；源码扫描豁免（含 Apu/NesRenderer）。
+- [x] 实现 game-pc（不切 default-members）；CLI 集成测试迁/加。依赖：app/platform/game-shell-pc/present-nes/game-audio-apu（组合根；game-render 仅经依赖传入，不直接声明）；源码扫描豁免（含 Apu/NesRenderer）。
 - [x] 更新 tools/脚本文档中产品入口（与 Task 6 工具/文档统一接线一并完成）。
 - [x] 验证 workspace/gates/人工 smoke（读数见验证记录）。
 - [x] 独立 verifier `v-shell-task5-r2` pass（首轮 blocked 项已修）；已按下项提交/合并/push 前更新本记录；提交 `feat(shell): 增加 modern 产品入口` → 合并/push。
 
 **Task 5 验证记录（2026-12-22，独立复核前工作读数）**
-- 新增 `crates/game-pc`（bin `game-pc`，组合根依赖 game-app/game-audio-apu/game-platform/game-present-nes/game-shell-pc；非组合根不得依赖的约束仍由 dependency-direction 守）；`main.rs` modern-only CLI：窗口 `--scale/--fps/--frames`（PcShell + 区域渲染器切换 + 实时 PCM 输出）、headless `--frames/--script/--tas-sched/--audio-dump/--audio-log`（默认 60 帧）；明确拒绝 `--poke/--start-*/--kernel/--state-out/--wram-out/--lag-oracle/--room-draw-mode/--trace/--input-trace/--shot-*/--contract-*` 等 legacy 参数；P1+P2 双手柄经 `Script::pads_at` 路由；音频日志逐帧与 `SoundFrame` 写流一致；`game-app::SimSession` 注入 `NesRenderer/NesSceneProjection/Apu`。
+- 新增 `crates/game-pc`（bin `game-pc`，组合根依赖 game-app/game-audio-apu/game-platform/game-render-nes/game-shell-pc；非组合根不得依赖的约束仍由 dependency-direction 守）；`main.rs` modern-only CLI：窗口 `--scale/--fps/--frames`（PcShell + 区域渲染器切换 + 实时 PCM 输出）、headless `--frames/--script/--tas-sched/--audio-dump/--audio-log`（默认 60 帧）；明确拒绝 `--poke/--start-*/--kernel/--state-out/--wram-out/--lag-oracle/--room-draw-mode/--trace/--input-trace/--shot-*/--contract-*` 等 legacy 参数；P1+P2 双手柄经 `Script::pads_at` 路由；音频日志逐帧与 `SoundFrame` 写流一致；`game-app::SimSession` 注入 `NesRenderer/NesSceneProjection/Apu`。
 - 测试：新增 `crates/game-pc/tests/cli.rs` 5 项（help/退出码、headless 400 帧 WAV 非静音+log 首帧有写、script P1+P2 路由、legacy/未知参数拒绝、缺值参数拒绝）；workspace **2247 passed / 0 failed / 1 ignored**（基线 2242→2246→2247，留痕）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict=0、legacy 未涨、dependency-direction 0 violations、layer-ledger 16 entries/0）；release 构建成功。
 - 人工 smoke：`game-pc --headless --frames 400 --script /tmp/v-shell5-p2.txt --audio-dump/--audio-log`（脚本：`310-311 START`、`350-351 START`）exit0，WAV 588,032B/293,994 samples/非零258,313，log 400 行首行 `{"frame":1,"writes":[["0x4017",192]]}`；`xvfb-run -a game-pc --frames 2` exit0（窗口/实时音频降级路径不崩溃）。未切 default-members（仍 game-oracle legacy）；独立只读复核 `v-shell-task5` 首轮 blocked（计划提前宣称通过，已回退勾选并拆分验证项，补强 CLI WAV 非静音/缺值拒绝断言，修复帮助/依赖/layer-ledger proof）；`v-shell-task5-r2` **verdict=pass（无阻断）**：确认 2247 pass、WAV/日志一致、依赖/层账本/门禁均过；剩余非阻塞提示（`--script --headless` 把后项当文件名、contract/runner 与 game-pc WAV/log 重复实现）留 Task6 后续处理。
 
@@ -155,10 +155,10 @@
 
 ## Task 7: 100% TAS 对拍验证（验证门）
 
-**Files:** `data/contract/scenarios.json`（新增或脚本入口，不改历史场景）、`tools/scenario_run.py`（expand_pads 保留 P2/reset cmd）、`tools/movie_ref/movie_sched.py`、`tools/movie_check.py`（实际路径；非 `tools/movie_ref/movie_check.py`；fm2 自检扩 P1+P2+cmd）、`tools/contract/**`（TAS schedule P1+P2/reset/oracle 支持）、`crates/game-app/src/script.rs`、`crates/game-sim/src/sim.rs`（新增公开 `Sim::reset_soft()`/`Sim::reset_power_on()` 及测试）、`crates/game-contract/**`、`crates/game-shell/game-shell-pc/**`（仅平台需要时）、`docs/findings/tas-validation.md`（新）、`analysis` 输出（不入库如大文件按既有约定）、`docs/spec/acceptance-paradigm.md`/charter/plan 的出口条款修订（已获用户 m52972/m53212/m53637 授权，Task 6 前记录）。
+**Files:** `data/contract/scenarios.json`（新增或脚本入口，不改历史场景）、`tools/scenario_run.py`（expand_pads 保留 P2/reset cmd）、`tools/movie_ref/movie_sched.py`、`tools/movie_check.py`（实际路径；非 `tools/movie_ref/movie_check.py`；fm2 自检扩 P1+P2+cmd）、`tools/contract/**`（TAS schedule P1+P2/reset/oracle 支持）、`crates/game-app/src/script.rs`、`crates/game-rules-nes/src/sim.rs`（新增公开 `Sim::reset_soft()`/`Sim::reset_power_on()` 及测试）、`crates/game-contract/**`、`crates/game-shell/game-shell-pc/**`（仅平台需要时）、`docs/findings/tas-validation.md`（新）、`analysis` 输出（不入库如大文件按既有约定）、`docs/spec/acceptance-paradigm.md`/charter/plan 的出口条款修订（已获用户 m52972/m53212/m53637 授权，Task 6 前记录）。
 
 **Task 7 Steps:**
-- [ ] 修 `parse_tas_sched`/inputlog/`expand_pads`：保留 P1+P2（`lordtom 100p` 11 个非零 P2 帧，首个 f22450=0x88 A+Up）；**f1 soft reset 明确建模**：inputlog `cmd` bit0(0x01)=软复位、bit1(0x02)=硬复位；`game-sim` 新增公开 `Sim::reset_soft()`/`Sim::reset_power_on()`，runner 对 f1 `cmd=0x01` 固定调 `reset_soft()`（其他帧 cmd 含 bit1 时调 `reset_power_on()`；f2 起正常 tick）；扩展 `tools/movie_check.py`/`movie_sched` 自检校验 P1+P2+cmd，记录 f1/f2 与 FCEUX 逐字段等价证据；`game-contract`/`game-pc` 脚本回放不再硬编码 `player2=none`。
+- [ ] 修 `parse_tas_sched`/inputlog/`expand_pads`：保留 P1+P2（`lordtom 100p` 11 个非零 P2 帧，首个 f22450=0x88 A+Up）；**f1 soft reset 明确建模**：inputlog `cmd` bit0(0x01)=软复位、bit1(0x02)=硬复位；`game-rules-nes` 新增公开 `Sim::reset_soft()`/`Sim::reset_power_on()`，runner 对 f1 `cmd=0x01` 固定调 `reset_soft()`（其他帧 cmd 含 bit1 时调 `reset_power_on()`；f2 起正常 tick）；扩展 `tools/movie_check.py`/`movie_sched` 自检校验 P1+P2+cmd，记录 f1/f2 与 FCEUX 逐字段等价证据；`game-contract`/`game-pc` 脚本回放不再硬编码 `player2=none`。
 - [ ] 用新内核跑 `movies/lordtom-metroid-100p.inputlog`（120540 帧后补零输入到 122700），目标 f120784 AtEnding / f121988 EndingType 5 / f122565 IsCredits / f122700 rc=0；FCEUX 原生 oracle 已记录 `tas-fceux-wine` 读数；对比 ending_reached/ending_kind/events/health/position 等契约字段，任何分歧分类为 bug/相位/登记缺口，不新增容差。
 - [ ] 35 T2 场景 modern 回归（现有 pass/登记偏差照实）；新场景/旧场景 oracle 输入 sha 校验；T1 any% 仍 fail(diverge) 如实登记，不冒充到结局。
 - [ ] 录制/生成新内核录屏素材并请求用户确认（13 条功能/通关录屏；用户只看过部分、不登记通过）。按 D8 + 2026-12-29 用户裁定，本项为内部对拍/机制验证，**不作为 Task 7b/8 退役阻断**；验收记录如实标注「部分观看待确认」。
@@ -201,7 +201,7 @@
   1. 在临时 worktree（或本分支不提交）按上表执行删除与处置（旧 crate、tool/gates 退役、run.py legacy 分支、Cargo.lock、T1⑥ selftest 退役），跑 `cargo test --workspace --locked`（exit 0，记录 passed/failed/ignored 与日志路径）与 `python3 gates/cli.py check` / `python3 gates/cli.py all` dry-run。**N 取 `rust-tests` 门禁打印的 `rust_test_count` 现值（即 `current_metrics()["rust_test_count"]`，= `crates/**/*.rs` 中 `#[test]` 声明数；不是 cargo passed 数，二者不可混用）**；`gates all` 同时记录 `SELFTEST: n/n`，若 selftest 仍引用被删门禁/旧二进制则在本步一并修好，写进门禁提交。
   2. 回到 master（删除改动尚未提交）：先做**门禁/基线退役提交**（单独 commit，带 `Evidence:`/`Confidence:`）：`python3 gates/cli.py baseline retire rust_test_count <N> --reason "退役旧核心（删除 game-core/game-leaf/game-oracle 的新 #[test] 声明，floor 改为删后剩余声明数 N）" --evidence "<worktree dry-run 日志路径 + 命令>"`；**本提交包含 plan:187–188 的全部 gate/cli 与配套工具改动**——从 `GATES` 移除 proof-checks/routine-inventory/trace-diff/visual-diff、退役 T1⑥ selftest、`gate_l4` 旧 Mesen 回退（cli.py:1418–1495）、`DEP_*` 配置（cli.py:3635–3658）、`CORE_SRC_REL`（cli.py:2984）、semantic roots（cli.py:3408/:3455、gates/lib_semantic.py:19）、`gates/miri.sh:17`、`gates/architecture_boundary.py:15`、移除 legacy PROOF_SURFACE/ProofDeferred 提交校验与相关 selftest、更新 `gates/README.md` 退役表。此提交在旧代码上 `rust_test_count` 现值 ≥ N，pre-commit 通过。`routine-inventory` 已退役门禁，不需重定基；`data/status/routine_inventory*.json` 冻结历史。
   3. **删除提交**：只做 crate 删除 + 构建/工具/文档/data 台账（不再含 gate 改动，避免混提）：删除旧 crate/旧游戏宿主与对应测试；更新 `Cargo.toml` members 与 `Cargo.lock`；按闭包处置所有 tools（含 run.py）与 `game-pc` 提示、文档、data/status 台账。验证 `cargo test --workspace --locked` exit 0 且 `current_metrics()` 的 `rust_test_count` == N ≥ floor。
-- [x] 完成判据（可执行）：【2026-12-29 读数：`cargo metadata` members=13 无旧三包；`cargo tree -i game-core` 未找到；`cargo test --workspace --locked` exit 0（game-sim 606、game-app 16、game-contract 39、game-data 73、game-domain 68、game-present-nes 37、game-audio-apu 22、game-tool 等全过）；`pytest tools/tests` 303 passed；`run.py check` 43 字段/15 事件/84 场景/0 容差；`gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0（rust_test_count 917==floor 917）；`gates/cli.py selftest` 87/87；`gates l4` PASS 172（match 21/diff 151/blocked 0，FCEUX-wine/gen4）；`gates all` 见下条；84 场景 D8 读数沿用 Task 7b（29 match/54 diverge/1 not_covered）；v-shell-exit PASS】`cargo metadata`/`cargo tree` 无 game-core/game-leaf/game-oracle；全仓 grep 闭包 0 未处置命中（允许清单仅：平台库 `game-shell-pc`、契约 `emitter.tool` 兼容标识、历史 findings/文档文本、synthetic selftest fixture，逐条列明）；`cargo test --workspace --locked` exit 0，`current_metrics()` 的 `rust_test_count` == N ≥ floor（cargo passed/failed/ignored 另存日志，不与 N 混用）；`run.py check`；`pytest`；`gates check`（FAIL=0；SKIP/TOLERATED 逐项显式列出并登记，如 asset-pack BYO-ROM SKIP 保留原语义）；`gates l4` 走 FCEUX 路径通过（含 judgment 日志）；`gates all` **exit 0**：T1⑥ 已随旧 L4 退役，selftest 全通过（记录 `SELFTEST: n/n`）；D8 验收复跑（84 场景 strict 29/54/1 由 `run.py check` + 逐场景 `run.py run` 的 `analysis/contract/<id>/report.json` 汇总生成，写出汇总命令/日志路径；功能覆盖；人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 挂任务卡）；独立出口复核 `v-shell-exit` pass；`game-shell-pc` 仅平台库（依赖 game-platform+minifb）；默认入口为 `game-pc`。
+- [x] 完成判据（可执行）：【2026-12-29 读数：`cargo metadata` members=13 无旧三包；`cargo tree -i game-core` 未找到；`cargo test --workspace --locked` exit 0（game-rules-nes 606、game-app 16、game-contract 39、game-data 73、game-domain 68、game-render-nes 37、game-audio-apu 22、game-tool 等全过）；`pytest tools/tests` 303 passed；`run.py check` 43 字段/15 事件/84 场景/0 容差；`gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0（rust_test_count 917==floor 917）；`gates/cli.py selftest` 87/87；`gates l4` PASS 172（match 21/diff 151/blocked 0，FCEUX-wine/gen4）；`gates all` 见下条；84 场景 D8 读数沿用 Task 7b（29 match/54 diverge/1 not_covered）；v-shell-exit PASS】`cargo metadata`/`cargo tree` 无 game-core/game-leaf/game-oracle；全仓 grep 闭包 0 未处置命中（允许清单仅：平台库 `game-shell-pc`、契约 `emitter.tool` 兼容标识、历史 findings/文档文本、synthetic selftest fixture，逐条列明）；`cargo test --workspace --locked` exit 0，`current_metrics()` 的 `rust_test_count` == N ≥ floor（cargo passed/failed/ignored 另存日志，不与 N 混用）；`run.py check`；`pytest`；`gates check`（FAIL=0；SKIP/TOLERATED 逐项显式列出并登记，如 asset-pack BYO-ROM SKIP 保留原语义）；`gates l4` 走 FCEUX 路径通过（含 judgment 日志）；`gates all` **exit 0**：T1⑥ 已随旧 L4 退役，selftest 全通过（记录 `SELFTEST: n/n`）；D8 验收复跑（84 场景 strict 29/54/1 由 `run.py check` + 逐场景 `run.py run` 的 `analysis/contract/<id>/report.json` 汇总生成，写出汇总命令/日志路径；功能覆盖；人看录像=部分观看待确认；残留 known-gap 7/8/11/12/13/20 挂任务卡）；独立出口复核 `v-shell-exit` pass；`game-shell-pc` 仅平台库（依赖 game-platform+minifb）；默认入口为 `game-pc`。
 - [x] 提交 `refactor(core): 退役旧 game-core 并切换门禁`（按需拆多个 commit，门禁单独 commit，带 Evidence/Confidence）→ ff-only 合并 push；更新 goal/账本；保留 Task 7b 提交为回退点（删除不可逆后以 FCEUX harness + game-contract 回归）。【2026-12-29：Step2 `28e2cdf1` + Step3 `6847cd3d`；独立 verifier 复核见后续记录；Task 7b `fd2e6187` 为回退点】
 
 ## 验证命令索引

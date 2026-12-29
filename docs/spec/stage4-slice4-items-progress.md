@@ -8,7 +8,7 @@
 
 ### 0.1 本切片要交付什么
 
-把「敌人掉落被玩家拾取 → 奖励结算」「房间内能力/道具的生成、触摸、授予与唯一历史」「红/蓝/导弹门禁」「雕像/桥/Boss 进度门」迁入新内核（`game-domain` / `game-sim` / `game-shell-pc` 的现代契约投影），并让新内核的玩家状态跨房/跨区保留。
+把「敌人掉落被玩家拾取 → 奖励结算」「房间内能力/道具的生成、触摸、授予与唯一历史」「红/蓝/导弹门禁」「雕像/桥/Boss 进度门」迁入新内核（`game-domain` / `game-rules-nes` / `game-shell-pc` 的现代契约投影），并让新内核的玩家状态跨房/跨区保留。
 
 ### 0.2 本切片包含
 
@@ -35,7 +35,7 @@
 ## 1. 验收
 
 1. **规格/计划复核**：本规格与实施计划经独立 verifier 只读复核 pass（无阻断）。
-2. **单元/集成**：`game-domain`/`game-sim` 新逻辑有单元测试（每条行为规则至少一个正例与一个边界/反例：掉落接触并不重复奖励、历史去重语义、槽满/槽清、能量罐 6 罐满血与 0 罐满血、导弹罐溢出、红门非导弹不扣血、红门开门写历史、雕像阶段/桥门、Boss 重生门、每帧相位顺序）；`cargo test --workspace` 全绿，基线只升不降。
+2. **单元/集成**：`game-domain`/`game-rules-nes` 新逻辑有单元测试（每条行为规则至少一个正例与一个边界/反例：掉落接触并不重复奖励、历史去重语义、槽满/槽清、能量罐 6 罐满血与 0 罐满血、导弹罐溢出、红门非导弹不扣血、红门开门写历史、雕像阶段/桥门、Boss 重生门、每帧相位顺序）；`cargo test --workspace` 全绿，基线只升不降。
 3. **契约**：`run.py check` 通过（新增字段/事件/场景的映射、validator 关卡）；S4 新增 T2 场景（见 §6）在新旧两侧差异判定为 pass，或按本文件 §6 的已知偏差条款明确登记；既有 T2/T1 场景不回归。`item_collected` 事件在新内核产出且与 oracle 的 `detect_item_collected`（历史条目总数）一致。
 4. **门禁**：`python3 gates/cli.py check` 全绿（SKIP/TOLERATED 显式打印）；`python3 gates/cli.py l4` 视为 smoke，既有采集点不回归；`python3 gates/cli.py all` 按切片收口记录读数（既有 T1⑥ 账外项不作为本切片阻断）。
 5. **不破坏旧证据**：ROM sha256、seed 投影、既有 29 个契约场景、既有单测基线均不变；不通过调阈值/加白名单掩盖差异。
@@ -51,7 +51,7 @@
 | 道具/装备/历史 | `docs/spec/items-equipment.md`（`07:DB2F`/`07:DBF7`/`07:DD97`/`07:DC1C-67`）、`docs/spec/pickup-powerup-slot.md`（2 槽 $0748-$0757 布局） | pu 类型映射、历史 ID 编码、能量罐/导弹罐语义、门历史 `pu_MISSILEDOOR=0A`；注意本规格 §4.7 对能量满血的更正 |
 | 门与能力门禁 | `docs/spec/items-equipment.md` §门、`docs/spec/doors-elevators.md`、`docs/spec/samus-movement.md`、`docs/spec/player-damage-chain.md` | 红门 hp=5、十发门 hp=10、蓝门 hp=1；弹种过滤、蓝门重关延迟 $50（80×2 帧）、红/十发门开启后移除不重关、可炸砖范围 |
 | 雕像/桥/进度 | `docs/spec/statue-bridge-chain.md`、`docs/spec/game-progress.md`、`docs/spec/boss-ai-tables.md`（边界） | `$687B/$687C` 写/读点、`$01/$02` 选择性写入、bit7 抬起、LDD75、LoadStatues、桥 8 块 TileBlast、已击败 Boss 跳过装载 |
-| 新内核现状 | `crates/game-sim/src/player.rs`、`sim.rs`、`room.rs`、`door.rs`、`weapons.rs`、`enemies/common.rs`；S3 规格 | 相位顺序、现有字段/API、S3 保留的 S4 边界（PowerUps/TourianItems/AreaRoutine/Statues） |
+| 新内核现状 | `crates/game-rules-nes/src/player.rs`、`sim.rs`、`room.rs`、`door.rs`、`weapons.rs`、`enemies/common.rs`；S3 规格 | 相位顺序、现有字段/API、S3 保留的 S4 边界（PowerUps/TourianItems/AreaRoutine/Statues） |
 | 契约/场景 | `data/contract/observation_map.json`、`data/contract/scenarios.json`、`tools/contract/`、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}` | 当前 35 字段/15 事件/31 场景、provisions 规则、场景 schema、`item_collected` 检测器、字段字符串编码格式 |
 | 验收范式 | `docs/spec/acceptance-paradigm.md`（2026-12-16 更正）、用户裁定（m41866/m41834/m41862/m37473） | 通关 TAS + 人看录屏；逐帧拟合冻结；L4 smoke-only；对抗复核抽检；已知时序偏差登记不追逐 |
 
@@ -63,7 +63,7 @@
 
 - **`ItemKind`**（`#[repr(u8)]` 或等价语义枚举，0..=10）：`Bombs=0, HighJump=1, LongBeam=2, ScrewAttack=3, MorphBall=4, VariaSuit=5, WaveBeam=6, IceBeam=7, EnergyTank=8, MissileTank=9, MissileDoor=10`。它只表达**道具种类语义**，不携带 RAM 地址；编号 0..=10 是历史 ID 编码/gear 位的稳定语义编号（A 级：`pu_*` 常量与 `1<<type` 授予、`CreateItemID` 的类型字段）。
 - **`ItemId { kind: ItemKind, map_x: u8, map_y: u8 }`**：一条唯一道具记录，坐标是 `GetItemXYPos`/当前图格语义坐标（具体取整规则在 spawn 阶段按 `items-equipment.md`/`pickup-powerup-slot.md` 执行）。`ItemId` 等值比较按三者全等；`ItemHistory { entries: Vec<ItemId> }` 保持追加顺序，`contains(&ItemId)` 反向语义等价（线性查找即可）、`push` 总是追加（不因重复而拒绝；与 `AddItemToHistory` 一致）。历史上限由运行期存储决定，语义层不截断（旧 RAM 128 字节边界是存储投影问题）。
-- **`PowerUpSlot`**（`crates/game-sim` 或 domain 语义）：`kind: Option<ItemKind>`（空槽=`None`）、`x,y: u8`、`name_table: u8`（0/1）；不保留无用的 `unused[3]`/`data07` 字段。初始两槽空。
+- **`PowerUpSlot`**（`crates/game-rules-nes` 或 domain 语义）：`kind: Option<ItemKind>`（空槽=`None`）、`x,y: u8`、`name_table: u8`（0/1）；不保留无用的 `unused[3]`/`data07` 字段。初始两槽空。
 - **`StatueKind`** `{ Kraid, Ridley }`；**`BossProgress`** 为每座雕像的持久语义状态：
   - `Defeated`（原版状态字节 `$01`/`$02` 的选择子：Kraid 写 `1`，Ridley 写 `2`；语义上均为「Boss 已击败/像在闪、可打」）；
   - `Raised`（原版 bit7 置位：`$81`/`$82`，像已抬起、桥门条件）；
@@ -75,9 +75,9 @@
 
 ### 3.2 模块边界（strict 目录纪律）
 
-- 新代码位于 `crates/game-domain/src/`、`crates/game-sim/src/`、`crates/game-shell/game-shell-pc/src/`（契约适配层）。**strict 文件（game-domain/game-sim 生产逻辑）不得出现 NES 地址字面量/`$xxxx`/内存布局标识/`std::env` 开关**；所有地址到语义的转换只在装载/契约适配边界。
-- `game-sim` 不依赖 `game-core`；不复制旧 core 代码到新内核（行为语义可依据既有规格/测试重写）。
-- 房间解析（`game-data`/`game-sim::room`）可读 ROM 资产表，但输出语义 `RoomLayout`/`SpecialItem`/`StatuePresence`；不在 `game-sim` 领域字段保留 NES 布局字节。
+- 新代码位于 `crates/game-domain/src/`、`crates/game-rules-nes/src/`、`crates/game-shell/game-shell-pc/src/`（契约适配层）。**strict 文件（game-domain/game-rules-nes 生产逻辑）不得出现 NES 地址字面量/`$xxxx`/内存布局标识/`std::env` 开关**；所有地址到语义的转换只在装载/契约适配边界。
+- `game-rules-nes` 不依赖 `game-core`；不复制旧 core 代码到新内核（行为语义可依据既有规格/测试重写）。
+- 房间解析（`game-data`/`game-rules-nes::room`）可读 ROM 资产表，但输出语义 `RoomLayout`/`SpecialItem`/`StatuePresence`；不在 `game-rules-nes` 领域字段保留 NES 布局字节。
 - 事件发送顺序遵循既有 Sim 的帧内事件排序（按契约事件序）；同一帧可以有多个事件。
 - 确定性：不引入时钟/随机源；所有随机性继续使用 `Sim` 的 `RngState`，每帧尾一步；不改变既有 RNG 步进次数/相位（S3 场景保持）。
 
@@ -154,7 +154,7 @@
 ### 4.5 R4.5 玩家能量语义修正（S4 跨切片更正）
 
 - `Health.energy` 的合法范围改为 `0..=9999`（四位 BCD），默认起始 300；`set_energy` 夹取上限 9999。S1 既有 0..999 范围内的所有行为不变（300、伤害 BCD、Varia、无敌帧等）。
-- `energy_to_bcd`/`bcd_to_energy`/契约 `health_raw` 均按四位 BCD：`0x6999`↔6999；`health_raw(300)=0x0300`、`health_raw(6999)=0x6999`。`provisions.health` 边界暂保持 0..=999（既有 schema 不扩大；S4 场景不靠 health provision 写入 >999；如后续 Task 需要，另立变更并更新 schema/validator 与工具测试，不在 Task 中静默扩大）。Task 1 需同步检查 `crates/game-sim/src/sim.rs`、HUD 相关 `min(999)`、`modern.rs::health_raw`、`script.rs` 旧预设兼容与 S1 测试；旧内核预设不改，更正旧规格中把 `$0106/$0107=0x99/0x69` 注成「6罐=999」的地方。
+- `energy_to_bcd`/`bcd_to_energy`/契约 `health_raw` 均按四位 BCD：`0x6999`↔6999；`health_raw(300)=0x0300`、`health_raw(6999)=0x6999`。`provisions.health` 边界暂保持 0..=999（既有 schema 不扩大；S4 场景不靠 health provision 写入 >999；如后续 Task 需要，另立变更并更新 schema/validator 与工具测试，不在 Task 中静默扩大）。Task 1 需同步检查 `crates/game-rules-nes/src/sim.rs`、HUD 相关 `min(999)`、`modern.rs::health_raw`、`script.rs` 旧预设兼容与 S1 测试；旧内核预设不改，更正旧规格中把 `$0106/$0107=0x99/0x69` 注成「6罐=999」的地方。
 - `add_health_bcd(amount: u16)`（S4 语义入口）：按旧 `AddHealth 07:CEF9`：低/高字节各自 BCD 相加（丢弃跨字节进位），上限 `(tank_count<<4)|$0F` 对应满血 = 999+1000×tank_count；若相加后高字节 > 上限高字节（比较 BCD 高字节），则取 `(max_hi & $F9, $99)` 等价语义；否则保留相加结果；用语义值直接表达时需用 BCD 字节运算再解码，保证与旧 BCD 进位 quirk 相同（不写简单 `min(9999, energy+amount)`）。
   > 【2026-12-19 复核更正】上句“丢弃跨字节进位”有误：`AddHealth 07:CEF9` 的低字节调用 `Base10Add` 前 `clc`，返回的进位保留在 C 标志；高字节调用 `Base10Add` 前没有重新 `clc`，因此低字节进位会进入高字节低半字节（例：`0x0160 + 0x0050 = 0x0210`；`0x0995 + 0x0050 = 0x1045`，超过 0 罐上限 `0x0F` 后回落 `0x0999`）。被丢弃的是高字节向更下一字节的进位。`stage4` Task1 实现与单测按此修正；A 级证据：`refs/m1disasm/SRC/prg7_engine.asm:3282-3302`（两次 `jsr Base10Add` 之间无 `clc`）与 `refs/m1disasm/SRC/prg7_engine.asm:1049-1070`（`Base10Add` 入口 `adc $01` 使用 C）。
 - `collect_energy_tank`：count 若 <6 则 +1；满血 `health.energy=999+1000*count`（等价 raw `Health=$99, Health+1=(count<<4)|$09`，即使 count 到 6 仍满血）。
@@ -229,7 +229,7 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 | `s4-red-door` | **T2 缺口（未伪造）**：无自然红/十发门输入路线；`cases/` 无自然病例，旧 T1 trace 无道具/门历史且 inputlog/provenance 不一致，movie 扫描亦无证据；不使用 provisions/fixtures。规则由 Task4 单元/集成测试覆盖，S5 配 T1/T2 全片补齐 | 导弹命中红门、HP/开门移除、写门历史一次、`item_collected`、穿门/房切换；非导弹/不重关在单测覆盖（S4 已验证单测/集成，非 T2） | 预期字段 `player.missiles`、`item.history`、`item_collected`、`world.room`/`door_entry_status`、`flow.mode` 等（缺口登记） |
 | `s4-drop-pickup` | 自然短路线 `cases/s4-drop-pickup.txt`（基于 `s3-enemy-death-drop`，1232..1236 跳跃射击击杀 Crawler，1300..1319 右移触碰；frames 1..1320，无 provisions/fixtures） | Pickup 接触奖励（此路线为 +$0050 小能量 +50 语义，槽移除、不重复、不发事件/不写历史；max_missiles 不变）；导弹/大能量奖励由 Task2 单测覆盖 | `player.health`（768→848，即 $0300→$0350）、`player.missiles`/`max_missiles`（保持 0 不变）、`enemy.slots`（slot1 移除）、`item.history`（空）、`item.power_up_slots` |
 
-- 能量罐/导弹罐/十发门/蓝门重关延迟/红门移除、Boss 结算/雕像/桥/重生门：S4 以 `game-sim` 单元/集成测试覆盖（规则密集、无自然 T2 路线或需要 S5 Boss）；**T2 满路径缺口登记为 S4 已知边界，由 S5 的 Boss/T1 场景补齐**（S5 需在 T2/T1 中覆盖 Boss 击杀→雕像→桥→Tourian 门链）。不得把单元测试覆盖写成 T2 通过。
+- 能量罐/导弹罐/十发门/蓝门重关延迟/红门移除、Boss 结算/雕像/桥/重生门：S4 以 `game-rules-nes` 单元/集成测试覆盖（规则密集、无自然 T2 路线或需要 S5 Boss）；**T2 满路径缺口登记为 S4 已知边界，由 S5 的 Boss/T1 场景补齐**（S5 需在 T2/T1 中覆盖 Boss 击杀→雕像→桥→Tourian 门链）。不得把单元测试覆盖写成 T2 通过。
 - 若 `s4-item-pickup`/`s4-red-door` 的 movie slice 在实现后出现时序/动画级已知偏差，按 S3 口径登记（`since`/描述/原因/是否阻断），以新验收范式（通关 TAS + 人工看录像）为最终判据，不追逐帧强一致；但功能性差异（道具未授予、历史/事件缺失、门未开/误扣血）必须修复，不得登记为了时序偏差。
 - 现有 T1 `t1-any-6725m`（T1 整片）的结局/道具/Killing 覆盖继续保留；S4 新内核尚未实现 Boss/结局，因此 S4 不要求 T1 现代内核全通过；S4 只需既有 S3 T2 与新增 S4 T2 通过（以及 run.py check 全场景 schema/映射通过）。T1 的现代内核通过仍属后续 S5 任务。
 
@@ -257,9 +257,9 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 - `07:ED98` ScanForItems、`07:EDFE` SpawnPowerUp、`07:DB37` UpdateAllPowerUps、`07:DC1C` GetItemXYPos、`07:DC54` AddItemToHistory、`07:DC67` CreateItemID、`07:EE4A` CheckForItem：`pickup-powerup-slot.md`、`items-equipment.md`；`AreObjectsTouching` 屏距修正在 `crates/game-core/src/pickup/spawn.rs` 2026-10-31 注释 + 旧 `pool` 测试；PowerUp 帧半径/对象帧表见 `docs/spec/rendering-chain.md`/OAM 帧表（Task 3 固化）。
 - 门：`docs/spec/items-equipment.md` §门、`docs/spec/doors-elevators.md`、`crates/game-core/src/weapon/projectile.rs` 与 `world/` 门实现；门重关延迟/`$50`/`$C0` 清除在规格内。
 - 雕像/桥：`docs/spec/statue-bridge-chain.md`（A 级写/读点表、LDD75 22 字节复现命令、桥门 `07:DADA`、LoadStatues `07:EC2F`）；`docs/spec/game-progress.md`；旧 `crates/game-core/src/world/statue.rs` 头注。
-- 能量语义：`crates/game-core/src/samus/health_change.rs:116-140` AddHealth；`crates/game-core/src/pickup/spawn.rs:309-323` collect_energy_tank；`refs/m1disasm/SRC/prg7_engine.asm` `MissileEnergyTank 07:DBF7`/AddHealth `07:CEF9`；S1 `crates/game-sim/src/player.rs:1389-1416` 转换器；日期更正见 §2/§4.5。
+- 能量语义：`crates/game-core/src/samus/health_change.rs:116-140` AddHealth；`crates/game-core/src/pickup/spawn.rs:309-323` collect_energy_tank；`refs/m1disasm/SRC/prg7_engine.asm` `MissileEnergyTank 07:DBF7`/AddHealth `07:CEF9`；S1 `crates/game-rules-nes/src/player.rs:1389-1416` 转换器；日期更正见 §2/§4.5。
 - 契约现状：`data/contract/observation_map.json` 35 字段/15 事件/31 场景；`tools/contract/oracle_adapter.py` `detect_item_collected` 与 derived 分支；`crates/game-shell/game-shell-pc/src/contract.rs` `EVENT_ORDER`/`OBSERVED_FIELDS`；`modern.rs` `supported_event`/`events_json`/`state_json`。
-- 新内核接入：`crates/game-sim/src/sim.rs` 相位（S4 空操作边界）、`room.rs` 特项/雕像解析缺口、`door.rs` 红/十米门边界的既有注释与测试、`enemies/common.rs::complete_enemy_death` 的 +75 分支。
+- 新内核接入：`crates/game-rules-nes/src/sim.rs` 相位（S4 空操作边界）、`room.rs` 特项/雕像解析缺口、`door.rs` 红/十米门边界的既有注释与测试、`enemies/common.rs::complete_enemy_death` 的 +75 分支。
 
 ## 9. 工作包（实施计划 Task 映射）
 
@@ -275,8 +275,8 @@ S4 T2 场景以**自然输入路线**为优先（不新增 provision 来绕过�
 
 ## 10. 待验证项与假设
 
-1. **PowerUp 对象帧半径**：§4.3 的半径 3/3 已在 Task 3 核对并由 `crates/game-sim/src/pickup.rs` 的 `are_objects_touching`/`power_up_visible`（`RADIUS_X=3`）单测固化；旧 core `AreObjectsTouching` 屏距修正锚点见 §8，对象帧表语义沿用旧规格证据。
-2. **PowerUp 可见性/`SpritePagePos` 条件**：新内核无图像管线，Task 3 已将旧 `ObjDrawFrame` 可见性条件等价映射到 Scroll/屏幕位置语义（`power_up_visible`，含异页/上下边界单测）；非仅用「在屏」近似，见 `crates/game-sim/src/pickup.rs` 与 findings §7。
+1. **PowerUp 对象帧半径**：§4.3 的半径 3/3 已在 Task 3 核对并由 `crates/game-rules-nes/src/pickup.rs` 的 `are_objects_touching`/`power_up_visible`（`RADIUS_X=3`）单测固化；旧 core `AreObjectsTouching` 屏距修正锚点见 §8，对象帧表语义沿用旧规格证据。
+2. **PowerUp 可见性/`SpritePagePos` 条件**：新内核无图像管线，Task 3 已将旧 `ObjDrawFrame` 可见性条件等价映射到 Scroll/屏幕位置语义（`power_up_visible`，含异页/上下边界单测）；非仅用「在屏」近似，见 `crates/game-rules-nes/src/pickup.rs` 与 findings §7。
 3. **`item.history` 契约格式/空值**：S4 规定小写十六进制字节串；Task 7 需与 oracle 读法一致并覆盖空串、重复历史、门历史、`item_collected` 同帧多次追加（oracle 只发一个 total）；Task 8 场景覆盖自然路线。
 4. **S4 T2 自然路线（Task 8 实测结论）**：`s4-item-pickup` 用 `case-morphball-probe` 自然路线（f2028 首次非光束 Maru Mari 拾取，pass match）；`s4-drop-pickup` 用短自然路线（f1237 掉落、f1311 触碰，pass match）；`s4-red-door` 无自然输入（旧 T1 trace/movie 证据不成立），登记为 T2 缺口，不放伪造 case、不用 provisions/fixtures。进一步：跨页横向查撞修复见 findings §3（S1/S2 投影缺口），拾取后 240 帧 WaitTimer 冻结归 S5。
 5. **桥可见形态/连打 quirk**：沿用 `statue-bridge-chain.md` §8 C1/C2，未实测，S4 不宣称像素级桥已实证。

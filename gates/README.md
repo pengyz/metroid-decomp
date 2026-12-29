@@ -93,7 +93,7 @@
 
 随旧核心 `game-core`/`game-leaf`/`game-oracle` 退役，以下门禁已从 `GATES` 移除：`trace-diff`、`visual-diff`、`proof-checks`、`routine-inventory`、`arch-coupling`、`no-raw-addr`、`nes-map`、`raw-surface`；`semantic-purity` report-only 一并退役。对应工具与旧二进制删除（`tools/int_x_smt_proof.py`、`tools/routine_inventory.py`、`tools/no_raw_addr.py`、`tools/raw_surface.py`、`tools/nes_map_check.py` 等），`data/status/<对应>.json` 冻结为历史台账（不再执行 `--write`）。
 
-- 形式化证明覆盖降级：`int-x`/`int-y` 证明仅覆盖旧 `game-core` 实现，modern（`game-sim`）无等价证明，接受该风险（由功能覆盖 + 差分对拍承担）。
+- 形式化证明覆盖降级：`int-x`/`int-y` 证明仅覆盖旧 `game-core` 实现，modern（`game-rules-nes`）无等价证明，接受该风险（由功能覆盖 + 差分对拍承担）。
 - 例程清单分母退役：376 条 override / 147 条 candidate 绑定旧 `game-core` 例程，modern 内核无 1:1 例程映射；覆盖改由 `docs/findings/functional-coverage.md` 承担。
 - L4 活跃路径为 `gate_l4_fceux`（`tools/l4_fceux_judge.py` + `shots_fceux/gen4`）；旧 Mesen 矩阵回退与 `l4_touchlist` selftest（T1⑥）删除；`l4` 命令走 FCEUX。
 
@@ -164,24 +164,22 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 
 阶段 1 更新（WP1.1，宪章 §3.2）：
 
-- `DEP_KNOWN_PACKAGES` 增 `game-sim`、`game-present`；`game-sim` 禁止除 `game-domain`/`game-data`
-  外的本仓依赖，`game-present` 禁止除 `game-domain` 外的本仓依赖；`game-domain` 增禁
-  `game-sim`/`game-present`；
-- 按宪章 §3.2 删除 `game-present-nes → game-data` 禁止项（保真呈现后端允许读 `game-data`）；
+- `DEP_KNOWN_PACKAGES` 增 `game-engine`、`game-rules-nes`、`game-render`；`game-engine` 只允许 `game-domain`，`game-rules-nes` 依赖 `game-domain`/`game-data`（后续可消费 `game-engine`），`game-render` 依赖 `game-domain`/`game-engine`；`game-domain` 增禁 `game-engine`/`game-rules-nes`/`game-render`；
+- 按宪章 §3.2 删除 `game-render-nes → game-data` 禁止项（保真呈现后端允许读 `game-data`）；
 - 清单解析修正：`_cargo_manifest_edges` 同时识别 `[dependencies.<name>]` /
   `[dev-dependencies.<name>]` / `[build-dependencies.<name>]` 子表（此前漏读
-  `crates/game-present-nes/Cargo.toml` 的 `[dependencies.game-data]`）；
+  `crates/game-render-nes/Cargo.toml` 的 `[dependencies.game-data]`）；
 - 依赖方向仍由本门唯一判定；NES 词汇/地址字面量扫描由 `architecture-boundary` 负责。
 
 阶段 2 分层重构（`shell-layering-reintegration` Task 1）：
 
 - `DEP_KNOWN_PACKAGES` 增 `game-audio-apu`、`game-app`、`game-contract`、`game-pc`；
 - 唯一组合根为 `game-contract`/`game-pc`，仅它们可依赖保真后端
-  `game-present-nes`/`game-audio-apu`；2026-12-29 Task 8 退役旧核心后 `game-core→game-present-nes`
+  `game-render-nes`/`game-audio-apu`；2026-12-29 Task 8 退役旧核心后 `game-core→game-render-nes`
   过渡白名单边（`DEP_LEGACY_BACKEND_EXIT`）已删除、`DEP_KNOWN_PACKAGES`/`DEP_COMPOSITION_ROOTS` 中旧三包条目已删除；`DEP_FORBIDDEN` 值集保留旧三包名作防回归黑名单，
   `game-shell-pc` 禁止全部非 platform 依赖，新增后端边一律红线；
 - `game-app` 禁止全部后端（含 dev/build/target/package 别名），
-  `game-audio-apu` 仅依赖 `game-present`/`game-domain`/`game-data`；
+  `game-audio-apu` 仅依赖 `game-render`/`game-domain`/`game-data`；
 - `_cargo_manifest_edges` 增解析 `[target.*.dependencies]` /
   `[target.*.dev-dependencies]` / `[target.*.build-dependencies]` 及子表与 `package=` 别名；
 - selftest 覆盖 target/dev/build/别名、legacy 新增后端边与组合根正反 fixture。
@@ -191,7 +189,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 实现单源：`gates/architecture_boundary.py`（`gates/cli.py` 调用并注册进 `GATES`/`check`）。
 判据来自 `docs/design/modern-rewrite-charter.md` §3.4：
 
-- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src`
+- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-engine/src`、`crates/game-rules-nes/src`、`crates/game-render/src`
   零命中硬检（strict）；存量迁移目录 `crates/game-platform/src`、`crates/game-shell`、
   `crates/game-data/src` 按 `data/status/architecture_boundary_legacy_baseline.json` 的
   2026-12-16 快照只减不增（legacy）。`*.rs` 测试模块同样在扫描面内。
@@ -208,7 +206,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 - **白名单**：`data/status/architecture_boundary_allowlist.json`
   （`schema="architecture-boundary-allowlist-v1"`，条目 `path/kind/value/reason/evidence`）；
   初始为空，仅非地址领域常量可加，须独立 commit + 证据 + 独立复核。本阶段不新增条目。
-- **豁免扫描面**：pack-tool / game-tools / tools / 后端 crate（`game-present-nes`、`game-audio-apu`）；
+- **豁免扫描面**：pack-tool / game-tools / tools / 后端 crate（`game-render-nes`、`game-audio-apu`）；
   旧 `game-core`/`game-leaf`/`game-oracle` 已随 Task 8（2026-12-29）退役删除。依赖方向由
   `dependency-direction` 唯一判定，本门不重复判箭头。
 
@@ -218,7 +216,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 
 按 #373 的机械判据接进 `check`，只判**形状**，不判箭头：
 
-- M1：`crates/game-sim/src` 模块级循环 SCC 数 ≤1（2026-12-29 现状 2 个 SCC——report-only 报告不阻断）；
+- M1：`crates/game-rules-nes/src` 模块级循环 SCC 数 ≤1（2026-12-29 现状 2 个 SCC——report-only 报告不阻断）；
 - M4：单文件 ≤3000 行、单模块 ≤16000 行（2026-12-29 现状 max file sim.rs 6646、max module enemies 9710）；
 - 与 `dependency-direction` 分工：本门只看“多大/是否成环”，箭头方向由前者管，不重复判定。
 

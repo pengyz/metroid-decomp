@@ -5,8 +5,8 @@
 
 use game_app::view::screen_view;
 use game_domain::input::{Buttons, InputFrame};
-use game_present::{MenuSelection, ScreenKind, ScreenView};
-use game_sim::sim::Sim;
+use game_render::{MenuSelection, ScreenKind, ScreenView};
+use game_rules_nes::sim::Sim;
 
 fn press(start: bool) -> InputFrame {
     InputFrame {

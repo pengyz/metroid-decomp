@@ -30,10 +30,10 @@
 
 | 切片 | 旧模块/文件 | 旧符号/入口（代表） | 新内核对应位置 | 删除前置条件 |
 |---|---|---|---|---|
-| S1 | `crates/game-core/src/samus/{control,handler,physics,integrators,state,health_change,death}.rs` | `Samus` 状态机、`samus` 移动/碰撞/受击方法 | `crates/game-sim/src/{player.rs,sim.rs}`（新内核 S1） | 阶段 2 S1 完成（2026-12-18；T2 全绿 + 复核 pass，见 §10）；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
-| S1 | `crates/game-core/src/weapon/`、`crates/game-core/src/memmap/samus_projectile_face.rs` | 武器/弹体槽契约与更新 | `crates/game-sim/src/{weapons.rs,projectile.rs,sim.rs}`（新内核 S1） | 同上（阶段 4 删除；`game-core` 集成测试与 FCEUX 比较器保留） |
-| S2 | `crates/game-core/src/world/`（含 `camera/`、`object_globals.rs`、`room_*`）、`crates/game-core/src/ui/hud.rs` | 房间、滚动、相机、HUD、门、电梯、区域切换 | `crates/game-sim/src/{content,scroll,door,elevator,room,hud,sim}.rs`（新内核 S2） | 阶段 2 S2 实施完成（2026-12-18；3 新场景+T2 全绿，见 §11 与 `docs/findings/stage2-slice2-world-presentation.md` §8；切片出口复核 `v-stage2-s2-exit` **pass**（2026-12-19，无阻断；见 findings §9））；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
-| S2 | `crates/game-core/src/render/`、`crates/game-core/src/present_nes/`、`crates/game-present-nes/` | 帧呈现、精灵/OAM/VRAM 投影 | 阶段 1 中立呈现层 + `game-present-nes` 动态区域 GFX/调色板/8×8 HUD/滚动呈现（`RoomPalette`、`NesRenderer::for_area/render_scrolled/render_with_small_sprites`） | 阶段 2 S2 实施完成（2026-12-18；真实房间/视口/调色板/玩家/门/电梯/HUD 精灵与截图 smoke，见 §11）；旧呈现冻结仅作交叉参考与 legacy 缺省路径，随阶段 4 删除 |
+| S1 | `crates/game-core/src/samus/{control,handler,physics,integrators,state,health_change,death}.rs` | `Samus` 状态机、`samus` 移动/碰撞/受击方法 | `crates/game-rules-nes/src/{player.rs,sim.rs}`（新内核 S1） | 阶段 2 S1 完成（2026-12-18；T2 全绿 + 复核 pass，见 §10）；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
+| S1 | `crates/game-core/src/weapon/`、`crates/game-core/src/memmap/samus_projectile_face.rs` | 武器/弹体槽契约与更新 | `crates/game-rules-nes/src/{weapons.rs,projectile.rs,sim.rs}`（新内核 S1） | 同上（阶段 4 删除；`game-core` 集成测试与 FCEUX 比较器保留） |
+| S2 | `crates/game-core/src/world/`（含 `camera/`、`object_globals.rs`、`room_*`）、`crates/game-core/src/ui/hud.rs` | 房间、滚动、相机、HUD、门、电梯、区域切换 | `crates/game-rules-nes/src/{content,scroll,door,elevator,room,hud,sim}.rs`（新内核 S2） | 阶段 2 S2 实施完成（2026-12-18；3 新场景+T2 全绿，见 §11 与 `docs/findings/stage2-slice2-world-presentation.md` §8；切片出口复核 `v-stage2-s2-exit` **pass**（2026-12-19，无阻断；见 findings §9））；旧实现冻结仅作交叉参考与 legacy 缺省路径，**随阶段 4 删除** |
+| S2 | `crates/game-core/src/render/`、`crates/game-core/src/present_nes/`、`crates/game-render-nes/` | 帧呈现、精灵/OAM/VRAM 投影 | 阶段 1 中立呈现层 + `game-render-nes` 动态区域 GFX/调色板/8×8 HUD/滚动呈现（`RoomPalette`、`NesRenderer::for_area/render_scrolled/render_with_small_sprites`） | 阶段 2 S2 实施完成（2026-12-18；真实房间/视口/调色板/玩家/门/电梯/HUD 精灵与截图 smoke，见 §11）；旧呈现冻结仅作交叉参考与 legacy 缺省路径，随阶段 4 删除 |
 | S3 | `crates/game-core/src/enemy/`（`motion`/`AI`/各敌种/生成器） | `enemy_move`、敌种 AI、生成/槽循环 | 阶段 2 新内核（敌人与投射物） | 敌人切片全量 T2 全绿；bug-ledger 未决项逐条处置 |
 | S3 | `crates/game-core/src/enemy/en_projectile.rs`、碰撞/爆炸相关 | 敌弹/爆炸/碰撞 | 阶段 2 新内核 | 同上 |
 | S4 | `crates/game-core/src/pickup/`（`powerup.rs`、`spawn.rs`）、`memmap/pickup_quota_face.rs` | 掉落/拾取/能量与能力道具 | 阶段 2 新内核（道具与进度） | 道具切片 T2 全绿 |
@@ -45,16 +45,16 @@
 
 ## 5. 现有测试去向
 
-阶段 0 读数（截至 `05408ffb`）：`cargo test --workspace` = 1564 passed（`f922c960` 时 1553 + 阶段 0 契约访问器/观测测试 11：`ece54644` +7、`0bc53ecb` +4；`71449b3d` 时快照为 1560）。各 crate `#[test]` 计数：game-core 1376、game-data 66、game-domain 16、game-leaf 19、game-oracle 11、game-platform 18、game-present-nes 7、game-shell 31、game-tools 20。分类：
+阶段 0 读数（截至 `05408ffb`）：`cargo test --workspace` = 1564 passed（`f922c960` 时 1553 + 阶段 0 契约访问器/观测测试 11：`ece54644` +7、`0bc53ecb` +4；`71449b3d` 时快照为 1560）。各 crate `#[test]` 计数：game-core 1376、game-data 66、game-domain 16、game-leaf 19、game-oracle 11、game-platform 18、game-render-nes 7、game-shell 31、game-tools 20。分类：
 
 1. **语义测试（迁移为切片语义测试）**：`samus/tests.rs`、`enemy/*` 的行为/AI 测试、`title/bridge.rs` 密码流程测试、`sound/*` 事件测试、`ending/*` 结局测试、`pickup/*` 测试、`world/*` 转场/相机测试、`frame/memory.rs` 中“行为语义”断言。→ 阶段 1–2 迁移为对应切片的契约测试（`data/contract/`）或新内核语义单测。
 2. **内存布局耦合测试（随旧核心删除）**：`memmap/*` 地址面/往返测试、`entity`/`projection.rs` 与 `frame/memory.rs` 的 MSS/restore manifest 测试、`frame/{nmi,tick}.rs` 的地址级验证、`enemy/state.rs` 视图测试（`EnemyRam`/`EnemyWram` 字节面）。→ 登记为删除单元，不迁移。
 3. **工具/门禁/契约测试台（保留）**：`game-data`（66）、`game-platform`（18）、`game-shell-pc`（31）、`game-tools`（20）、`pack-tool`、`game-domain`（16）的测试；`tools/tests/test_contract_*.py`、`tools/tests/` 其余测试；门禁工具测试保留到阶段 4 门禁切换后按新门禁留存。
-4. **旧核与旧宿主整体退役**：`game-leaf`（19 个测试）随旧核心在阶段 4 删除、不迁移；`game-oracle`（11 个测试）为旧差分宿主/适配层，随旧架构退役，新的表现层测试台由 `tools/contract/` 承担；`game-present-nes`（7 个测试）为保真 NES 呈现后端，阶段 1–2 兼容层期间保留，阶段 4 删除旧核心时按新后端替换/迁移。
+4. **旧核与旧宿主整体退役**：`game-leaf`（19 个测试）随旧核心在阶段 4 删除、不迁移；`game-oracle`（11 个测试）为旧差分宿主/适配层，随旧架构退役，新的表现层测试台由 `tools/contract/` 承担；`game-render-nes`（7 个测试）为保真 NES 呈现后端，阶段 1–2 兼容层期间保留，阶段 4 删除旧核心时按新后端替换/迁移。
 
 ## 6. 共享依赖与兼容层
 
-- `game-present-nes`、`game-data` 的公共 API 在阶段 1–2 改造期间保持兼容（必要时加兼容层过渡）；公共 API 变更必须让旧核心回归网（1564 测试，阶段 0 读数）保持通过，直到阶段 4 删除旧核心并一并删除兼容层。
+- `game-render-nes`、`game-data` 的公共 API 在阶段 1–2 改造期间保持兼容（必要时加兼容层过渡）；公共 API 变更必须让旧核心回归网（1564 测试，阶段 0 读数）保持通过，直到阶段 4 删除旧核心并一并删除兼容层。
 - shell（`game-shell-pc`）对旧核心的 bridge 观察代码保留到阶段 4；契约观测参数为阶段 0 的测试适配，不影响缺省行为。
 
 ## 7. 与新内核/门禁切换的关系与验收
@@ -69,7 +69,7 @@
 
   > 【2026-12-18 更新】S1 收口时重采旧 16 场景 oracle 并核 `t1-any-6725m` 28,690 帧事件计数不变（`player_shot=42` 等，见 `docs/findings/stage2-slice1-player-weapons.md` §7/§8）；**整片仍未到结局**（`ending_reached` 不在计数内），阶段 2 整体出口硬门仍待 S2–S6 达成，本条目未关闭。
 - `BUG-090` 及旧 `docs/bug-ledger.md` 中“Stage A 保真保留、Stage B 修复”的条目需在 S1–S6 切片实现时逐条登记到新内核与退役账本。
-- `game-present-nes`/`game-data` 公共 API 兼容层的具体边界在阶段 1 竖切时确认。
+- `game-render-nes`/`game-data` 公共 API 兼容层的具体边界在阶段 1 竖切时确认。
 - 测试分类是“按类型归纳”，逐条迁移映射在阶段 1–2 每切片收口时补全到本表。
 
 ## 9. 阶段 1 竖切替代登记（2026-12-17）
@@ -80,10 +80,10 @@
 
 | 切片 | 旧实现（代表） | 新内核位置 | 已替代范围 / 限制 |
 |---|---|---|---|
-| S5（标题子集） | `crates/game-core/src/title/` 开机→标题相位/StartTransition/StartMenu 状态机与 START 门控 | `crates/game-sim/src/flow.rs`（`TitleFlow`）、`game-shell-pc/src/modern.rs` | 仅标题相位时间线（7/7/3/2/207/2/wait）与开始确认；不含标题图形、密码、Continue、结局、死亡重生、电梯转场 |
-| S1（玩家动作子集） | `crates/game-core/src/samus/{handler,physics,integrators}.rs` 的移动/跳跃/射击与静态碰撞 | `crates/game-sim/src/player.rs`（`Player`） | 仅第一房间（`content.rs` 起始房 9）Standing/Running/Jumping、水平加减速、跳跃/变高跳、竖直重力、tile 静态碰撞、`player_jumped`/`player_shot`；不含滚动/相机/房间切换、受伤/死亡/重生、弹体飞行/命中、武器种类、敌人、道具、音频 |
-| S2（房间内容子集） | `crates/game-core/src/world/room_draw.rs` 读取起始房 tile/属性 | `crates/game-sim/src/content.rs`（`RoomLayout`，只读 `game-data`） | 仅起始房 9 布局、基底 palette 与属性组；不含房间切换/加载器全量 |
-| S2（呈现子集） | `crates/game-core/src/present_nes/` 经 `RenderView`/VRAM/OAM 的渲染 | `crates/game-present/src`（`Scene`/`Renderer`）、`crates/game-present-nes/src/present.rs`（`NesRenderer`）、`game-shell-pc/src/modern.rs::build_scene` | 背景 32×30 tile + 4 组调色板、8×16 占位精灵、flip/priority；仅检查点截图诊断；不含 HUD、滚动、OAM/VRAM 真实结构、旧渲染状态 |
+| S5（标题子集） | `crates/game-core/src/title/` 开机→标题相位/StartTransition/StartMenu 状态机与 START 门控 | `crates/game-rules-nes/src/flow.rs`（`TitleFlow`）、`game-shell-pc/src/modern.rs` | 仅标题相位时间线（7/7/3/2/207/2/wait）与开始确认；不含标题图形、密码、Continue、结局、死亡重生、电梯转场 |
+| S1（玩家动作子集） | `crates/game-core/src/samus/{handler,physics,integrators}.rs` 的移动/跳跃/射击与静态碰撞 | `crates/game-rules-nes/src/player.rs`（`Player`） | 仅第一房间（`content.rs` 起始房 9）Standing/Running/Jumping、水平加减速、跳跃/变高跳、竖直重力、tile 静态碰撞、`player_jumped`/`player_shot`；不含滚动/相机/房间切换、受伤/死亡/重生、弹体飞行/命中、武器种类、敌人、道具、音频 |
+| S2（房间内容子集） | `crates/game-core/src/world/room_draw.rs` 读取起始房 tile/属性 | `crates/game-rules-nes/src/content.rs`（`RoomLayout`，只读 `game-data`） | 仅起始房 9 布局、基底 palette 与属性组；不含房间切换/加载器全量 |
+| S2（呈现子集） | `crates/game-core/src/present_nes/` 经 `RenderView`/VRAM/OAM 的渲染 | `crates/game-render/src`（`Scene`/`Renderer`）、`crates/game-render-nes/src/present.rs`（`NesRenderer`）、`game-shell-pc/src/modern.rs::build_scene` | 背景 32×30 tile + 4 组调色板、8×16 占位精灵、flip/priority；仅检查点截图诊断；不含 HUD、滚动、OAM/VRAM 真实结构、旧渲染状态 |
 
 ### 9.2 明确未替代（留待后续切片）
 
@@ -101,7 +101,7 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/{player.rs,projectile.rs,input.rs,ability.rs}`（语义类型/`AbilitySet`）、`crates/game-sim/src/{input.rs,player.rs,projectile.rs,weapons.rs,sim.rs}`、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs,main.rs}`（现代契约投影/`provisions` 接线/`--kernel modern`）；`game-core` 不改、仅交叉参考 |
+| 新增替代（新内核位置） | `crates/game-domain/src/{player.rs,projectile.rs,input.rs,ability.rs}`（语义类型/`AbilitySet`）、`crates/game-rules-nes/src/{input.rs,player.rs,projectile.rs,weapons.rs,sim.rs}`、`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs,main.rs}`（现代契约投影/`provisions` 接线/`--kernel modern`）；`game-core` 不改、仅交叉参考 |
 | T2/旧场景证据 | `s2-s1-{actions,aim,beam,missile,bombs,guard}` 6 新场景 + `s1-*` 4 场景 `run --kernel modern --runs 3` 全部 pass/match 且每侧 sha 唯一；旧 16 场景（11 legacy + 4 s1 + T1 any%）按新 `mapping_version=13ae7d54…63db6` 重采 oracle，body 逐字节不变、T1 事件计数 `player_shot=42` 不变；legacy 11 场景 `--build 0bc53ecb` 首分歧/未覆盖结果与阶段 0 基线逐项一致 |
 | 旧实现处置 | `crates/game-core/src/samus/*` 与 `weapon/*`（含 `memmap/samus_projectile_face.rs`）**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因缺省路径尚未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**（见 §4 表 S1 两行）。实际删除/门禁切换留在阶段 4（§7） |
 | 未替代范围（仍待后续切片） | 敌人 AI/生成器/敌方弹体与接触/受击伤害来源（S3，S1 仅在 `apply_damage`/单测建模来自敌源语义）；房间切换/滚动/相机/HUD/门/电梯/转场（S2）；道具掉落/拾取/能力道具/进度（S4）；密码/Continue/Boss/结局/死亡重生全流程（S5）；音频事件/APU 后端（S6）；T1 any% 整片到结局（阶段 2 出口，见 §8） |
@@ -115,7 +115,7 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/{hud.rs,room.rs,scroll.rs}` 等语义类型；`crates/game-sim/src/{content,player,scroll,sim,room,door,elevator,hud}.rs`（载房窗/延迟像素/ScrollBlock/门碰撞数据/门滚动载房窗交错/契约 RoomNumber 投影/`game-present-nes` 动态呈现）；`crates/game-present-nes/src/present.rs`（`RoomPalette` 持久状态、区域 GFX/调色板、`render_scrolled`、`render_with_small_sprites`） |
+| 新增替代（新内核位置） | `crates/game-domain/src/{hud.rs,room.rs,scroll.rs}` 等语义类型；`crates/game-rules-nes/src/{content,player,scroll,sim,room,door,elevator,hud}.rs`（载房窗/延迟像素/ScrollBlock/门碰撞数据/门滚动载房窗交错/契约 RoomNumber 投影/`game-render-nes` 动态呈现）；`crates/game-render-nes/src/present.rs`（`RoomPalette` 持久状态、区域 GFX/调色板、`render_scrolled`、`render_with_small_sprites`） |
 | T2/旧场景证据 | `s2-s2-{scroll,room-load,door}` 3 新场景 + S1 10 场景 `run --kernel modern --runs 3` 全部 pass/match（13/13，每侧 3 次 sha 唯一）；旧 22 oracle 重采 body 逐字节同、仅 header mapping 变（22/22）；legacy 11 首分歧/未覆盖与阶段 0 基线一致（killenemy not_covered）；T1 any% 28,690 帧 oracle 事件计数与既有记录一致（`game_mode_changed=5/area_changed=1/room_entered=47/player_shot=42/sfx_triggered=238/player_died=2/player_jumped=1`，无 `ending_reached`；T1 legacy 既有首分歧 `game_mode_changed@18` 记录不作通过）；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1、`l4` PASS 172（match 21/diff 151/blocked 0）、`all` RC=1 唯一既有 SELFTEST T1⑥（`0xCB96` 账外 + `0xCBAC` 计数陈旧）；`cargo test --workspace --locked` 1800 passed/0 failed/1 ignored |
 | 旧实现处置 | `crates/game-core/src/world/**`、`ui/hud.rs` 与新呈现依赖的旧 `render/` 路径**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因缺省路径未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**（见 §4 表 S2 两行）。实际删除/门禁切换留在阶段 4（§7） |
 | 未替代范围 / 未关闭项 | 敌人 AI/生成器/敌弹/碰撞/爆炸（S3）；道具掉落/拾取/能力/Morph Ball/Bombs（S4，门场景避开敌人、无 provisions）；Boss/密码/Continue/结局/死亡重生完整流程与 T1 到结局（S5/阶段 2 出口，T1 未到结局已登记）；音频事件/APU 后端（S6）；电梯 T2 场景 G-S2-1 未建（十态/换区由单测覆盖）；红/导弹门 G-S2-2 不覆盖；`world.scroll_y` 覆盖缺口（用户 2026-12-18 裁决在规格 §5.4/§8.3 登记，由 scroll 单测覆盖）；`world.map_y` 恒 14 的 T2 区分边界登记；旧核心/旧呈现保留到阶段 4 |
@@ -127,7 +127,7 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/{enemy.rs,event.rs}`（敌人状态/EnemyKilled 事件）、`crates/game-data/src/enemy/routing.rs`（五区 AI 路由/敌人资产表 API）、`crates/game-sim/src/enemies/{state,spawn,movement,animation,visibility,ai,common,swooper,multiviola,dragon,polyp,metroid,rinka,projectile,skree,mellow,explosions,pipe_bug_holes}.rs`、`crates/game-sim/src/collision.rs`、`crates/game-sim/src/sim.rs`（敌相位/RNG/房间加载）、`crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs}`（6 个 S3 派生字段与 `enemy_killed` 支持） |
+| 新增替代（新内核位置） | `crates/game-domain/src/{enemy.rs,event.rs}`（敌人状态/EnemyKilled 事件）、`crates/game-data/src/enemy/routing.rs`（五区 AI 路由/敌人资产表 API）、`crates/game-rules-nes/src/enemies/{state,spawn,movement,animation,visibility,ai,common,swooper,multiviola,dragon,polyp,metroid,rinka,projectile,skree,mellow,explosions,pipe_bug_holes}.rs`、`crates/game-rules-nes/src/collision.rs`、`crates/game-rules-nes/src/sim.rs`（敌相位/RNG/房间加载）、`crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs}`（6 个 S3 派生字段与 `enemy_killed` 支持） |
 | T2/旧场景证据 | 新增 4 条 S3 T2：`s3-enemy-activate-kill`、`s3-skree-mellow` pass(match)；`s3-enemy-death-drop`（RNG 主循环等待相位，f1231 Pickup vs removed）与 `s3-enemy-touch-damage`（门装载窗 1 tick 起点，f1400 起 enemy slots 差异）按 `docs/spec/acceptance-paradigm.md` 登记为已知时序偏差（不宣称 4/4 pass）；旧 13 个 S1/S2 T2 全 pass(match)；旧 22 房间 body + 3 S2 场景 body 逐字节一致；契约 `run.py check` 32 字段/15 事件/29 场景；`cargo test --workspace --locked` 1969 passed/0 failed/1 ignored；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py l4` PASS（172 格 smoke）；`gates/cli.py all` EXIT=1（SELFTEST 172/173，唯一既有 T1⑥ 账外/计数陈旧，见 findings） |
 | 旧实现处置 | `crates/game-core/src/enemy/**`（及旧 AI/敌弹框架引用）**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因缺省路径未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**（见 §4 表 S3 两行）。新内核无 `game-core` 依赖。 |
 | 未替代范围 / 未关闭项 | 道具掉落接触/拾取奖励/进度（S4）；Boss（Kraid/Ridley/MotherBrain/Zebetite/部件）状态机与专属攻击、Rinka spawner/EndTimer 流程、密码/Continue/结局/死亡重生/模式切换（S5）；音频事件/APU 后端（S6）；S3 T2 缺口：EnProjectile×Samus、Mellow/Memu、PipeBugHole、Wave/Missile→Explode/`enemy_killed`、Tourian 掉落配额（单测覆盖但无 T2）；已知时序偏差 death-drop RNG 主循环等待相位与 touch 门装载窗 1 tick；T1 any% 尚未到结局（阶段 2 整体出口仍待 S4–S6）；旧核心/旧呈现保留到阶段 4 |
@@ -139,9 +139,9 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/{item.rs,progress.rs,event.rs,lib.rs}`（道具/历史/PowerUp 槽/进度状态/ItemCollected 事件）；`crates/game-sim/src/{pickup.rs,player.rs,room.rs,door.rs,weapons.rs,statues.rs,sim.rs,hud.rs}`、`crates/game-sim/src/enemies/{common.rs,projectile.rs}`（掉落奖励、跨页查撞、PowerUp/历史、门禁、雕像/桥、相位/事件聚合）；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（3 个 S4 字段、`item_collected` 事件与编码）；`tools/contract/oracle_adapter.py`（`item.power_up_slots`/`item.history` 派生字段） |
+| 新增替代（新内核位置） | `crates/game-domain/src/{item.rs,progress.rs,event.rs,lib.rs}`（道具/历史/PowerUp 槽/进度状态/ItemCollected 事件）；`crates/game-rules-nes/src/{pickup.rs,player.rs,room.rs,door.rs,weapons.rs,statues.rs,sim.rs,hud.rs}`、`crates/game-rules-nes/src/enemies/{common.rs,projectile.rs}`（掉落奖励、跨页查撞、PowerUp/历史、门禁、雕像/桥、相位/事件聚合）；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（3 个 S4 字段、`item_collected` 事件与编码）；`tools/contract/oracle_adapter.py`（`item.power_up_slots`/`item.history` 派生字段） |
 | T2/旧场景证据 | 新增 2 条 S4 T2：`s4-item-pickup`、`s4-drop-pickup` pass(match)（3 runs）；`s4-red-door` 登记为 T2 缺口（无可用自然输入，不使用 provisions/fixtures，不伪造 pass）；旧 17 个 modern T2 中 15 pass + 2 条 S3 既有已知时序偏差（death-drop f1231、touch-damage f1400），13 个 S1/S2 T2 全 pass；12 个 legacy-only 场景不在 modern 回归范围；旧 29 oracle 重采 body 逐行 29/29 一致；契约 `run.py check` 35 字段/15 事件/31 场景/0 容差，`mapping_version=c966da26fe3d748be5ad7d3f3d65838f30b9117495ef7bd9d5d7624cc916696c`；`cargo test --workspace --locked` 2020 passed/0 failed/1 ignored；`pytest tools/tests/test_contract_*.py -q` 128 passed；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py l4` PASS（172 格 smoke，match 21/diff 151/blocked 0）；`gates/cli.py all` EXIT=1（SELFTEST 172/173，唯一既有 T1⑥ 账外 `0xCB96`/`0xCBAC` 计数陈旧，非本切片引入，见 findings §7） |
-| 附加缺陷修复 | 发现并修复 S1/S2 投影缺口：玩家横向 8px 查撞在 x 环绕 256 且横向滚屏时须翻转名表页查 `other_layout`；`crates/game-sim/src/player.rs` 增 `RoomCollision`/`tick_with_other_layout`/跨页 `check_move_horizontal_door`，`Sim` 传 `other_layout`，单测 `horizontal_wrap_collision_checks_other_page_layout`；已在 S1/S2 规格加 2026-12-20 日期更正与 findings §3 |
+| 附加缺陷修复 | 发现并修复 S1/S2 投影缺口：玩家横向 8px 查撞在 x 环绕 256 且横向滚屏时须翻转名表页查 `other_layout`；`crates/game-rules-nes/src/player.rs` 增 `RoomCollision`/`tick_with_other_layout`/跨页 `check_move_horizontal_door`，`Sim` 传 `other_layout`，单测 `horizontal_wrap_collision_checks_other_page_layout`；已在 S1/S2 规格加 2026-12-20 日期更正与 findings §3 |
 | 旧实现处置 | `crates/game-core/src/pickup/**`、`world/statue.rs` 及旧门/进度相关实现**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；因默认路径未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**。新内核无 `game-core` 依赖 |
 | 未替代范围 / 未关闭项 | Boss 完整状态机与专属攻击（Kraid/Ridley 战斗本体、MotherBrain/Zebetite/部件）、Rinka spawner/EndTimer 流程、密码/Continue/存档/结局、死亡重生全流程、模式切换与 T1 any% 到结局（S5）；音频事件/APU 后端（S6）；拾取后 `WaitTimer` 240 帧冻结（S4 场景截到首次拾取 f2028，归 S5 时序边界）；S4 T2 缺口：`s4-red-door` 无自然输入；能量罐/导弹罐/十发门/蓝门重关/雕像/桥/Boss 重生门的完整自然 T2 路径与若干跨切片时序由单测/集成覆盖并在 S5 补 T2/T1；旧 S3 已知时序偏差（death-drop RNG 主循环等待相位、touch 门装载窗 1 tick）；旧核心/旧呈现保留到阶段 4 |
 | 复核与读数 | 规格与计划经独立 `v-spec4-s4`（claude plan）复核 pass；Task1–Task8 各 Task 独立 verifier 复核 pass（`v-stage4-task1`…`v-stage4-task8`，其中 Task1/3/5/8 首轮修阻断后 pass）；Task9 `v-stage4-task9` 复核 pass（findings §7），Task10 出口复核 `v-stage4-exit` **verdict=pass**（无阻断，3 项非阻断文档项已并入收口，findings §8）；读数：workspace 2020/0/1、pytest 128、run.py check 35/15/31、S4 T2 2 pass + 1 缺口、旧17 modern 15 pass + 2 既有偏差、gates check PASS=26/TOLERATED=1、l4 PASS 172、gates all EXIT=1 唯一既有 T1⑥ |
@@ -152,7 +152,7 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/{password.rs,item.rs,event.rs}`（密码 codec/恢复数据、ItemKind 扩展、EndingReached/PasswordSubmitted 事件）；`crates/game-sim/src/{flow.rs,password.rs,ending.rs,tourian.rs,sim.rs,player.rs,weapons.rs,room.rs,door.rs,elevator.rs,enemies/{boss.rs,rinka.rs,state.rs,ai.rs,mod.rs,common.rs},pickup.rs,world.rs}`（标题服务态/密码输入恢复、游戏模式与死亡链/WaitTimer/Pause/GoPassword、Boss 与 Tourian 语义系统、EndGame/ChooseEnding/SamusAge/Restart、S5 流程字段投影）；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（5 个 S5 world 字段、flow 3 字段、ending_reached/password_submitted 与 area/room 差分事件）；`tools/contract/{oracle_adapter.py,schema.py}`；`data/contract/{scenarios.json,observation_map.json}`；`tools/tests/test_contract_*.py` |
+| 新增替代（新内核位置） | `crates/game-domain/src/{password.rs,item.rs,event.rs}`（密码 codec/恢复数据、ItemKind 扩展、EndingReached/PasswordSubmitted 事件）；`crates/game-rules-nes/src/{flow.rs,password.rs,ending.rs,tourian.rs,sim.rs,player.rs,weapons.rs,room.rs,door.rs,elevator.rs,enemies/{boss.rs,rinka.rs,state.rs,ai.rs,mod.rs,common.rs},pickup.rs,world.rs}`（标题服务态/密码输入恢复、游戏模式与死亡链/WaitTimer/Pause/GoPassword、Boss 与 Tourian 语义系统、EndGame/ChooseEnding/SamusAge/Restart、S5 流程字段投影）；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（5 个 S5 world 字段、flow 3 字段、ending_reached/password_submitted 与 area/room 差分事件）；`tools/contract/{oracle_adapter.py,schema.py}`；`data/contract/{scenarios.json,observation_map.json}`；`tools/tests/test_contract_*.py` |
 | T2/旧场景证据 | S5 新增 3 个自然 T2：`s5-title-flow`、`s5-password-flow`、`s5-gameover-password` 均 pass(match)（3 runs，无 provisions/fixtures）；既有 `password-justin` 仍 fail(diverge) 于 `room_entered` 瞬态（旧 `$005A` 载房游标 vs modern target/255；核心恢复与 game_mode_changed f1196 一致），属 S2 legacy-only 契约口径，S5 语义由 `s5-password-flow` 覆盖；全 34 场景回归 20 pass(match)+2 既有 S3 时序偏差（death-drop f1231、touch-damage f1400）+11 legacy-only（7 room_entered、door-transition flow.mode、killenemy not_covered、2 elevator legacy 参数 capture_fail）+T1 capture_fail（S6 `sfx_triggered` 未实现）；Boss/Tourian/Ending 全流程自然 T2 无稳定输入，登记缺口并以 Task4–6 单测/集成覆盖；契约 `run.py check` 40 字段/15 事件/34 场景/0 容差，mapping `16185985b34b25827ba1a163f2a6231be7298e45547c279ac3fcc90ed0a4b13d`；`cargo test --workspace --locked` 2112 passed/0 failed/1 ignored；`pytest tools/tests/test_contract_*.py -q` 130 passed（py310 venv）；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1（strict_hits=0、基线 2112）；`gates/cli.py l4` PASS 172 格（match21/diff151/blocked0）；`gates/cli.py all` EXIT=1（SELFTEST 172/173，唯一既有 T1⑥ 账外 `0xCB96`/`0xCBAC` 计数陈旧，非本切片引入） |
 | 旧实现处置 | `crates/game-core/src/title/**`、`ending/**`、`ui/password.rs`、`enemies/{mother_brain,zebetite,rinka,cannon}.rs`、`enemies/{kraid,ridley}.rs`、`pickup/spawn.rs` 相关特项等**冻结、仅作 `--kernel legacy` 缺省路径与交叉参考，不再扩展**；默认路径尚未切换且阶段 4 统一删除共享基础设施/旧核心，本切片**不删除文件**。新内核无 `game-core` 依赖 |
 | 未替代范围 / 未关闭项 | S6 音频事件层/APU 后端（`sfx_triggered` 等，S5 modern T1 capture_fail 即此缺口）；T1 any% 到结局（oracle 重采 28690 帧无 ending_reached、末帧 game/health768/x4/ending_kind0、provenance 非完整 100% 录像）与完整 100% fm2 回放、默认路径切换、阶段 2 出口独立复核；T2 缺口：Boss/Tourian/Ending 全流程无稳定自然输入、`s4-red-door` 延续；既有偏差：`room_entered` 瞬态 7 场景、`door-transition` flow.mode、`killenemy` not_covered、2 个 elevator legacy 参数、S3 两项时序偏差；死亡动画 Dead48/Exploding73 vs modern Dead25/Exploding40（s5-gameover 用稳定阶段检查点，差异登记）；非阻断遗留：二次结局 EndingReached.data 旧 EndingType、AtEnding 清除时机、NAR 下 Restart、Restart 切换拍公共武器段执行 |
@@ -164,7 +164,7 @@
 
 | 项 | 登记 |
 |---|---|
-| 新增替代（新内核位置） | `crates/game-domain/src/sound.rs`（语义请求/帧/音符写入）；`crates/game-data/src/assets.rs`（SFX/音乐数据语义访问器）；`crates/game-sim/src/sound/{state,engine,music,sfx}.rs`（SoundEngine 帧调度/音乐/SFX 状态机）；`crates/game-sim/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`（玩法/流程 SFX 与音乐触发、SamusHit T+2 队列）；`crates/game-platform/src/apu.rs`（`$4017` 帧序列器/4步5步/立即 Q+H/复位延迟）；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}`（ToneWrite→寄存器/`AudioSink`、modern `--audio-dump/--audio-log`、开机 `$4011/$4015`）；`tools/contract/{oracle_adapter.py,schema.py}`、`data/contract/{scenarios.json,observation_map.json}`（`sfx_triggered` 事件） |
+| 新增替代（新内核位置） | `crates/game-domain/src/sound.rs`（语义请求/帧/音符写入）；`crates/game-data/src/assets.rs`（SFX/音乐数据语义访问器）；`crates/game-rules-nes/src/sound/{state,engine,music,sfx}.rs`（SoundEngine 帧调度/音乐/SFX 状态机）；`crates/game-rules-nes/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`（玩法/流程 SFX 与音乐触发、SamusHit T+2 队列）；`crates/game-platform/src/apu.rs`（`$4017` 帧序列器/4步5步/立即 Q+H/复位延迟）；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}`（ToneWrite→寄存器/`AudioSink`、modern `--audio-dump/--audio-log`、开机 `$4011/$4015`）；`tools/contract/{oracle_adapter.py,schema.py}`、`data/contract/{scenarios.json,observation_map.json}`（`sfx_triggered` 事件） |
 | T2/旧场景证据 | 新增自然 T2（无 provisions/fixtures）：`s6-sfx-flow` pass、`s6-bgm-flow` pass（总计 36 场景；`run.py check` 40 字段/15 事件/36 场景/0 容差，mapping `16185985…`）；T1 重采 fail(diverge) 为既有 `game_mode_changed` f18 首分歧，sfx_triggered oracle 238（57/8/173）vs modern 374（192/12/170），T1 未到结局；退出码：cargo=0、契约 pytest=28 passed/0、`run.py check`=0、`gates check`=0、`l4`=0、`all`=1、`run.py run t1`=1；`cargo test --workspace --locked` 2200 passed/0 failed/1 ignored；`gates check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1（strict_hits 0、legacy 1935 未涨）；`l4` exit0 PASS 172（Task7 读数，Task8 仅 shell/docs 未改渲染/trace）；`all` selftest 169/173（既有 numpy 3 + sidecar 0xCB96 1，非零退出如实记录） |
 | 旧实现处置 | `crates/game-core/src/sound/**`（旧 SoundEngine/SFX 触发 hook）、`crates/game-data/src/sound/**`（旧数据访问）冻结，仅作 `--kernel legacy` 缺省路径与语义交叉参考，不再扩展；本切片不删除文件，阶段 4 统一删除。新内核无 `game-core` 依赖、strict 目录无 NES 地址/硬件标识 |
 | 未替代范围 / 未关闭项 | 契约不新增 `music_started`、不直接观测音乐；`s6-sfx-flow` 通道占用期再次触发 route gap；标题 `IntroMusicRestart`/暂停恢复不自动 `StartMusic`/蓝门换音乐 quirk 等既有音乐语义缺口按 findings §5.2 登记；T1 any% 未到结局（无 `ending_reached`）、100% 整片回放未处置、默认路径仍 legacy（modern 仅 `--headless`）、用户看录屏与阶段 2 整体出口独立复核仍待；BUG-090 已于 2026-12-21 复核关闭（历史保留；用户试听确认音效/音乐可听、无明显卡顿或爆音）；旧 core 与既有 S3/password-justin 偏差未由 S6 修复 |

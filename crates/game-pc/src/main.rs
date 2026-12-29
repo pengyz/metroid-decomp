@@ -19,8 +19,8 @@ use game_app::{
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
-use game_present_nes::present::NesRenderer;
-use game_present_nes::NesSceneProjection;
+use game_render_nes::present::NesRenderer;
+use game_render_nes::NesSceneProjection;
 use game_shell_pc::PcShell;
 
 const DEFAULT_SCALE: usize = 2;

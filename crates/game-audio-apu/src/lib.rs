@@ -18,7 +18,7 @@
 //! 2A03 硬件规格为准（本项目唯一非 ROM 证据源，属硬件文档级 A 证据）。
 
 use game_domain::sound::ToneWrite;
-use game_present::AudioRenderer;
+use game_render::AudioRenderer;
 
 /// 把语义音频写入映射到与硬件一致的寄存器地址/值（供音频日志与证据核对）。
 pub fn tone_write_register(write: ToneWrite) -> (u16, u8) {

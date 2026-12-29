@@ -3,70 +3,8 @@
 //! 本模块只做「可见帧上的叠加绘制」与只读活动状态；不改变 sim tick，
 //! 不触碰 NES 默认渲染路径（默认关闭，由启动参数显式开启）。
 
-use game_domain::MapProjection;
-use game_domain::MAP_GRID;
+use game_engine::{Activity, MapProjection, MAP_GRID};
 use game_platform::PadState;
-
-/// 活动状态（P0-6：探索/暂停/房间过渡）。
-///
-/// 暂停由 `Sim` 的 NES `PauseMode` 驱动；房间过渡由 sim 的载房冻结窗/门滚动状态
-/// 派生；UI 层只镜像这些只读状态用于绘制/输入路由，不额外冻结或推进模拟 tick。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Activity {
-    /// 正常探索。
-    #[default]
-    Explore,
-    /// 暂停界面（Start 触发的 PauseMode；未打开大地图）。
-    Paused,
-    /// 暂停界面的大地图（暂停中按 M 键切换；输入路由屏蔽 START 退出）。
-    Map,
-    /// 房间/门过渡（载房冻结窗或门滚动进行中）。
-    DoorTransition,
-}
-
-impl Activity {
-    /// 由 `Sim::paused()` 镜像活动状态。
-    #[must_use]
-    pub fn from_paused(paused: bool) -> Self {
-        if paused {
-            Self::Paused
-        } else {
-            Self::Explore
-        }
-    }
-
-    /// 由暂停标志、房间过渡标志与暂停大地图开关派生活动状态（过渡优先于暂停）。
-    #[must_use]
-    pub fn observe(paused: bool, in_room_transition: bool, map_open: bool) -> Self {
-        if in_room_transition {
-            Self::DoorTransition
-        } else if paused && map_open {
-            Self::Map
-        } else if paused {
-            Self::Paused
-        } else {
-            Self::Explore
-        }
-    }
-
-    /// 是否处于暂停活动（含暂停大地图）。
-    #[must_use]
-    pub fn is_paused(self) -> bool {
-        matches!(self, Self::Paused | Self::Map)
-    }
-
-    /// 是否处于暂停大地图活动。
-    #[must_use]
-    pub fn is_map(self) -> bool {
-        matches!(self, Self::Map)
-    }
-
-    /// 是否处于房间/门过渡活动。
-    #[must_use]
-    pub fn is_transitioning(self) -> bool {
-        matches!(self, Self::DoorTransition)
-    }
-}
 
 /// 应用层输入路由：Map 状态下屏蔽 START，避免地图打开时直接退出暂停
 /// （需先用 M 键关闭地图再按 START 恢复）；其余活动原样透传手柄位形。
@@ -327,7 +265,8 @@ pub fn draw_save_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{project_area_map, AreaId, MapCell, RoomGraph, RoomKey, RoomMetadata};
+    use game_domain::{AreaId, MapCell, RoomGraph, RoomKey, RoomMetadata};
+    use game_engine::project_area_map;
 
     fn projection() -> MapProjection {
         let mut graph = RoomGraph::new();
@@ -347,19 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn activity_mirrors_pause_flag() {
-        assert_eq!(Activity::from_paused(false), Activity::Explore);
-        assert_eq!(Activity::from_paused(true), Activity::Paused);
-        assert!(!Activity::Explore.is_paused());
-        assert!(Activity::Paused.is_paused());
-        assert_eq!(Activity::observe(false, false, false), Activity::Explore);
-        assert_eq!(Activity::observe(true, false, false), Activity::Paused);
-        assert_eq!(Activity::observe(true, false, true), Activity::Map);
-        assert!(Activity::Map.is_map());
-        assert!(Activity::Map.is_paused());
-        assert_eq!(Activity::observe(false, true, true), Activity::DoorTransition);
-        assert_eq!(Activity::observe(false, true, false), Activity::DoorTransition);
-        assert_eq!(Activity::observe(true, true, true), Activity::DoorTransition);
+    fn route_pad_input_masks_start_only_in_map_activity() {
         assert_eq!(
             route_pad_input(Activity::Map, PadState::START | PadState::RIGHT, PadState::SELECT),
             (PadState::RIGHT, PadState::SELECT)
@@ -372,8 +299,6 @@ mod tests {
             route_pad_input(Activity::Explore, PadState::START | PadState::A | PadState::LEFT, 3),
             (PadState::START | PadState::A | PadState::LEFT, 3)
         );
-        assert!(Activity::DoorTransition.is_transitioning());
-        assert!(!Activity::DoorTransition.is_paused());
     }
 
     #[test]

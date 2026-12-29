@@ -6,7 +6,7 @@
 use game_data::assets::{
     enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
-use game_present::{
+use game_render::{
     DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
     ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef,
 };
@@ -471,7 +471,7 @@ fn frame_radius_x(frame_id: usize) -> Option<u8> {
 /// 与显示页异页；竖滚房异页时 `IsObjectVisible 07:DFDF`/绘制 Y 会再减 0x10
 /// （见 `enemy_screen_y`）。
 fn projectile_sprites(
-    projectiles: &[game_present::ProjectileView],
+    projectiles: &[game_render::ProjectileView],
     view: &SceneView,
     fine_x: i32,
     fine_y: i32,
@@ -713,7 +713,7 @@ fn door_sprites(
 }
 
 fn elevator_sprites(
-    elevator: Option<game_present::ElevatorView>,
+    elevator: Option<game_render::ElevatorView>,
     display_page: u8,
     scroll_x: u8,
     scroll_y: u8,
@@ -861,9 +861,9 @@ impl NesSceneProjection {
             self.palette.as_ref().map(RoomPalette::colors).unwrap_or_default()
         } else {
             crate::present::room_palette_for_area(view.area, view.palette_request).unwrap_or((
-                [[game_present::Rgb::default(); 4]; 4],
-                [[game_present::Rgb::default(); 4]; 4],
-                game_present::Rgb::default(),
+                [[game_render::Rgb::default(); 4]; 4],
+                [[game_render::Rgb::default(); 4]; 4],
+                game_render::Rgb::default(),
             ))
         };
         let mut sprites = Vec::new();
@@ -1013,7 +1013,7 @@ impl SceneProjection for NesSceneProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_present::{DoorKind, DoorSide, DoorView, ElevatorView, PlayerView, ProjectileView};
+    use game_render::{DoorKind, DoorSide, DoorView, ElevatorView, PlayerView, ProjectileView};
 
     #[test]
     fn door_object_control_applies_palette_and_mirror() {

@@ -14,7 +14,7 @@
 //! 全部素材在构造时预解码一次；逐帧只做轻量选择。
 
 use game_data::assets::{intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue};
-use game_present::{MenuSelection, PageGrid, Rgb, Scene, Sprite, TileGrid, TileRef};
+use game_render::{MenuSelection, PageGrid, Rgb, Scene, Sprite, TileGrid, TileRef};
 
 use crate::present::{apply_palette_stream, colors_from_palette_bytes, SMALL_SPRITE_FLAG};
 use crate::scene::samus_frame_sprites;
@@ -293,7 +293,7 @@ pub fn project_entering(layout: &PageGrid, room_visible: bool) -> (Scene, [u8; 3
 }
 
 /// 开场场景：起始房间背景（`PageGrid` 直转）+ 可选正面 Samus + 淡入调色板。
-pub fn project_intro(layout: &PageGrid, samus: Option<&game_present::PlayerView>, stage: u8) -> (Scene, [u8; 32]) {
+pub fn project_intro(layout: &PageGrid, samus: Option<&game_render::PlayerView>, stage: u8) -> (Scene, [u8; 32]) {
     let Some(bytes) = intro_palette_bytes(stage) else {
         return (black_scene(), BLACK_PALETTE);
     };

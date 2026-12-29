@@ -7,7 +7,7 @@ use std::path::Path;
 use game_app::script::{ResetCommand, Script};
 use game_app::SimSession;
 use game_audio_apu::{tone_write_register, Apu, SAMPLE_RATE};
-use game_present_nes::{present::NesRenderer, NesSceneProjection};
+use game_render_nes::{present::NesRenderer, NesSceneProjection};
 
 use crate::manifest::Provision;
 use crate::observer::{apply_provisions, ModernObserver};
@@ -148,8 +148,8 @@ fn write_wav(path: &Path, pcm: &[i16]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_present::{Renderer, Scene, TileGrid, TileRef};
-    use game_present_nes::present::RoomPalette;
+    use game_render::{Renderer, Scene, TileGrid, TileRef};
+    use game_render_nes::present::RoomPalette;
 
     #[test]
     fn screenshot_renderer_uses_area_specific_graphics() {

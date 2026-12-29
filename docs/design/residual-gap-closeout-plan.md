@@ -11,7 +11,7 @@
 | 1 | `L968B` 只切 16 项 | **不是缺口**：ROM 表就是 16 字节，表尾读是原版行为 | 把「扩表」提案撤回，写进 findings | ROM `$968B..$969A` 16 字节 + 现有用例 `force_attribs_overread_follows_rom_adjacent_table` 绿 |
 | 2 | `$0500` 双语义 | **不是缺口**：符号基址是 `$0500`，但 `y=$D0/$E0/$F0` ⇒ 有效地址 `$05D0-$05F2`，与 `TileBlasts`（`$0500-$05CF`）不重叠 | 用一条 findings 记「基址+Y 偏移」的地址链，两个 face 边界不变 | `07:D1F7 ldy #$D0`（`SamusProjectiles` 槽）+ `07:D35B sta $0502,y` ⇒ `$05D2`；`xxd` 复算 |
 | 3 | FC 会计模型（seam 内 +6） | 真缺口；**成因未定**。可复算的只有：emu 冻 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间净增 1（dense tick-end：f1189=154、f1190=153 回滚、f1191–f1196=154、f1197=155、f1198–f1201=155；seam 采样在 f1198 首见 155），+6 = Rust 晚 2 帧进停顿（emu 末次自增 f1187 → Rust 末次主循环体自增 f1189）+ 早 4 帧恢复（f1202 vs f1206） | 本方案只定判据与已否决/不可采信项，门化属独立工卡 | 判据写死：`$2D` 差不再增长（`case-fcprobe`）、矩阵不回退 |
-| 4 | `layer-ledger` RED（4 项） | 账本指向三份不存在的 proof 文档 + 未登记 `game-present-nes` | 补三份层准入文档 + 登记 present-nes | `evaluate_layer_ledger` 问题数 0 |
+| 4 | `layer-ledger` RED（4 项） | 账本指向三份不存在的 proof 文档 + 未登记 `game-render-nes` | 补三份层准入文档 + 登记 present-nes | `evaluate_layer_ledger` 问题数 0 |
 | 5 | `semantic-purity` RED（9 项） | 五个文件 NES 词超出基线（only-shrink） | 把超量文件的词频压回基线以下 | `evaluate_semantic_purity` 问题数 0 |
 
 ## 1 `L968B` 表长（撤回「扩表」提案）
@@ -90,10 +90,10 @@ FC 推迟只在 `title_chain_iter && !iter_gates.is_empty()` 时置 `iter_span_f
 `proof`/`scenario_pool`/`zero_diff_evidence` 必须指向仓内真实路径。当前 4 个问题：
 `game-core` → `docs/design/core-module-boundaries.md`（不存在）、
 `game-shell-pc` → `docs/design/architecture-refactor-plan.md`（不存在）、
-`game-leaf` → `docs/design/interface-ization-plan.md`（不存在）、`game-present-nes` 未登记。
+`game-leaf` → `docs/design/interface-ization-plan.md`（不存在）、`game-render-nes` 未登记。
 
 方案：写三份**内容真实**的层准入文档（每份：该层职责、准入条件、与相邻层的依赖方向与
-证据指针），不写空壳；再给 `game-present-nes` 登记条目（proof=`crates/game-present-nes/src/lib.rs`，
+证据指针），不写空壳；再给 `game-render-nes` 登记条目（proof=`crates/game-render-nes/src/lib.rs`，
 layer=`leaf`，与 `game-leaf` 同层、`min_n=3`）。
 验收：`gates/cli.py status` 的 `layer-ledger` 问题数 = 0。
 

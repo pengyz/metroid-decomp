@@ -11,7 +11,7 @@
 |---|---|
 | 产品实现 | 旧 `game-core` 约 67,334 行，`memmap` 9,128 行；`read_ram/write_ram/read_wram/write_wram` 粗计 3,394 处 / 73 文件（非测试路径口径；全量 3,838 处 / 77 文件；`grep -rnoE '\b(read_ram\|write_ram\|read_wram\|write_wram)\b' crates/game-core/src --include='*.rs'` 按路径含 `tests` 排除，未剥离文件内测试模块） |
 | 测试 | workspace 1,553 个测试；契约测试台尚不存在 |
-| crate | `game-core`、`game-data`、`game-oracle`、`game-platform`、`game-tools`、`game-leaf`、`game-domain`、`game-present-nes`、`game-shell/game-shell-pc`、`pack-tool` |
+| crate | `game-core`、`game-data`、`game-oracle`、`game-platform`、`game-tools`、`game-leaf`、`game-domain`、`game-render-nes`、`game-shell/game-shell-pc`、`pack-tool` |
 | 门禁 | `gates/cli.py status`：PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1（含旧字节面门禁与 10 s 预算告警） |
 | 对拍素材 | any% 可用：`movies/eien86-6725M.inputlog`（28,690 帧）；100% `movies/lordtom-metroid-100p.fm2` 可回放（FCEUX 原生实测到结局；核心测试物料已入库，见 `movies/README.md`）；`movies/metroid-anyp-3666.inputlog` 旧截断不可用 |
 | 旧架构路线 | `entity-owned-memory-plan.md`、`ram-layer-retirement-plan.md`、`module-refactor-timing.md` 停止推进，旧核心冻结于 `f922c960`；在途批次不开新工，代码与测试账在阶段 0 退役账本中登记 |
@@ -55,7 +55,7 @@ flowchart TB
 
 | 工作包 | 内容 | 出口判据 |
 |---|---|---|
-| WP1.1 新内核骨架与边界门禁 | 新建 `game-sim`、`game-present`（名称/划分在阶段 1 规格中定稿）及领域模型起点；同批单独 gate commit 更新 `dependency-direction`（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`、`_cargo_manifest_edges` 子表解析），把 `crates/game-domain/src/world.rs` 的 `0xFFFF` 改 `u16::MAX`，登记 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照，逐条命中指纹）；新增 `gates/architecture_boundary.py` 并登记（扫描面/禁用词/地址区间/白名单按宪章 §3.4） | 门禁 check 通过；新 crate 零命中与白名单记录；基线快照与门禁单独 commit；独立复核 |
+| WP1.1 新内核骨架与边界门禁 | 新建 `game-rules-nes`、`game-render`（名称/划分在阶段 1 规格中定稿）及领域模型起点；同批单独 gate commit 更新 `dependency-direction`（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`、`_cargo_manifest_edges` 子表解析），把 `crates/game-domain/src/world.rs` 的 `0xFFFF` 改 `u16::MAX`，登记 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照，逐条命中指纹）；新增 `gates/architecture_boundary.py` 并登记（扫描面/禁用词/地址区间/白名单按宪章 §3.4） | 门禁 check 通过；新 crate 零命中与白名单记录；基线快照与门禁单独 commit；独立复核 |
 | WP1.2 开机/标题/开始流程竖切 | 语义模式流、事件（`game_mode_changed` 等）、中性场景、保真呈现后端 | 对应契约场景 T2 全绿；独立复核 |
 | WP1.3 第一房间玩家动作竖切 | 移动/跳跃/射击的语义实现（亚像素与物理规则按已取证 spec），碰撞/动作寄存器等价语义，事件（`player_jumped`/`player_shot` 等） | 对应契约场景 T2 全绿；独立复核 |
 | WP1.4 保真呈现后端接入 | 中性场景 → 保真光栅化输出；检查点截图诊断与既有 L4 smoke 口径 | 画面检查点与 L4 smoke 不回退；独立复核 |
@@ -65,7 +65,7 @@ flowchart TB
 
 | 工作包 | 状态 | 任务 / 提交 | 独立复核 verdict |
 |---|---|---|---|
-| WP1.1 新内核骨架与边界门禁 | 完成 | Task 1 `574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、Task 2 `607c3d05`（领域/呈现值对象与 `game-sim` 骨架） | `v-wp1-gate` pass、`v-wp11` pass |
+| WP1.1 新内核骨架与边界门禁 | 完成 | Task 1 `574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、Task 2 `607c3d05`（领域/呈现值对象与 `game-rules-nes` 骨架） | `v-wp1-gate` pass、`v-wp11` pass |
 | WP1.2 开机/标题/开始流程竖切 | 完成 | Task 4 `e83f1e7c`（TitleFlow）、Task 7 `6a6ecc25`（`--kernel modern` 接入）、Task 8 `1a1a57a7`（s1 契约 T2 全绿） | `v-wp12-flow2` pass（首轮 fail 修复后复审）、`v-wp12-modern` pass、`v-wp12-s1` pass |
 | WP1.3 第一房间玩家动作竖切 | 完成 | Task 3 `731cebc2`（RoomLayout 内容加载）、Task 5 `31c368c2`（Player 物理/事件）、Task 6 `1a8ef01b`（Sim 组合）、Task 8 `1a1a57a7` | `v-wp13-content` pass（首轮 fail 修复后复审）、`v-wp13-player` pass（首轮 fail 修复后复审）、`v-wp12-sim` pass、`v-wp12-s1` pass |
 | WP1.4 保真呈现后端接入 | 完成 | Task 9 `117507a9`（`NesRenderer`/present、checkpoints 截图诊断）、收口 `2b73e6b2` | `v-wp14` pass |

@@ -39,7 +39,7 @@
 
 ## WP0.6（Task 11：旧架构退役账本）
 
-- 复核链：`71449b3d` 对 `v-wp56` **fail**（5 阻断：`runtime` 位置错误、`sound/addrs` 路径不存在、`ui/` 整域漏登记、game-leaf/game-oracle/game-present-nes 测试分类缺失、测试数 1560 过期）→ `45e31ecc`（逐项修复；测试数 1564 且注明 1553→1560→1564 来源）→ **终审 verdict: pass（无阻断）**。
+- 复核链：`71449b3d` 对 `v-wp56` **fail**（5 阻断：`runtime` 位置错误、`sound/addrs` 路径不存在、`ui/` 整域漏登记、game-leaf/game-oracle/game-render-nes 测试分类缺失、测试数 1560 过期）→ `45e31ecc`（逐项修复；测试数 1564 且注明 1553→1560→1564 来源）→ **终审 verdict: pass（无阻断）**。
 - 复核要点：`runtime`/`sound mod addrs`/`apu.rs` 路径核实、`ui/{hud,password}.rs` 登记、§5 四类测试归类与 crate 计数复算 1376/66/16/19/11/18/7/31/20=1564、1560→1564 来源与 `71449b3d` 快照一致；未改门禁/阈值。非阻断：`game-oracle` 退役口径与宪章 WP4.1 的措辞张力留待阶段 4 同步；基线报告措辞可按需再订正。
 
 ## WP0.7（Task 12：阶段 0 出口验收）

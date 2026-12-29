@@ -4,7 +4,7 @@ Status: proposal（只读方案，`crates/` 零改动）
 Scope: 卡面「`crates/game-core/src/render.rs` 755 行」在当前树对应
 `crates/game-core/src/present_nes/render.rs`（**755 行 / 34,121 B**）。当前树没有
 `crates/game-core/src/render.rs` 这个文件；`crates/game-core/src/render/` 是模块目录
-（`mod.rs`/`presenter.rs`/`snapshot.rs`）。`crates/game-present-nes/src/` 下也没有
+（`mod.rs`/`presenter.rs`/`snapshot.rs`）。`crates/game-render-nes/src/` 下也没有
 `render.rs`。本文仍按卡面语义覆盖「render.rs 755 行」= `present_nes/render.rs`，
 并把 `render/mod.rs`、`render/presenter.rs`、`render/snapshot.rs` 作为相邻面单列。
 
@@ -12,7 +12,7 @@ Scope: 卡面「`crates/game-core/src/render.rs` 755 行」在当前树对应
 
 1. `present_nes/render.rs` **自身没有逻辑副作用**：全部 7 个公开函数只吃
    `RenderState`/切片/调色板，不接收 `Manager`，不调用 `samus/enemy/world` 任何函数。
-   它可以直接抽到 `game-present-nes`，前提只是给 `RenderState` 一个只读视图。
+   它可以直接抽到 `game-render-nes`，前提只是给 `RenderState` 一个只读视图。
 2. 反向依赖只有 2 个外部符号：`crate::state::RenderState`（:11）与
    `game_data::render::render_data::NES_PALETTE`（:142）。`:12`
    `use super::{enemy_sprite, gfx, ppu, vram};` 四个名字全文未再使用（只有 :26 注释
@@ -107,7 +107,7 @@ done
 输入全部来自参数；同输入同输出（本文件已有确定性测试）。`render_frame` 的
 8 精灵/扫描线、PPUMASK 门、调色板映射都是纯计算。
 
-**最少 trait 面**（在 `game-present-nes` 定义，core 适配）：
+**最少 trait 面**（在 `game-render-nes` 定义，core 适配）：
 
 ```rust
 pub trait RasterSource {
@@ -132,7 +132,7 @@ core 侧只加 `impl RasterSource for RenderState`（一个适配文件），不
 | `clear_name_table` | :38 | 写 `rs.nametable[off..off+0x400]`，返回 `Vec<(u16,u8)>` + 新 PPUCTRL | 改成 `&mut [u8]` + `mirror: bool` 入参，返回 `NameTableWrite { nametable_range, ram_events, ppuctrl }`；core 适配器负责把事件写回 `RenderState`/RAM |
 | `clear_name_tables` | :50 | 调两次 `clear_name_table`；`GameMode/TitleRoutine` 只用于选 NT | 随上一件迁，保留模式分路 |
 | `load_gfx` | :585 | `rs.chr[i]=gfx_data[i]` | `&mut [u8]` 入参，纯；与 `title/gfx.rs:61` 合并成一个 helper |
-| `fill_render_state` | :596 | 已委托 `game_present_nes::ppu::clear_boot_render_state` | 直接迁薄包装，或删重复面 |
+| `fill_render_state` | :596 | 已委托 `game_render_nes::ppu::clear_boot_render_state` | 直接迁薄包装，或删重复面 |
 
 判据：有写面（`nametable`/`chr`），但写目标可以表示为切片或显式 write 请求；不需要
 `Manager`/typed 视图。迁后 core 只保留适配器（`RenderState`→切片/事件回写）。
@@ -158,9 +158,9 @@ core 侧只加 `impl RasterSource for RenderState`（一个适配文件），不
 
 改动面：
 
-- 新增 `crates/game-present-nes/src/render.rs`：`FrameBuffer`、`RasterSource`、
+- 新增 `crates/game-render-nes/src/render.rs`：`FrameBuffer`、`RasterSource`、
   `nt_offset*`、`bg_lookup`、`bg_pix_grid`、`render_frame_bg`、`render_frame`。
-- `crates/game-present-nes/src/lib.rs`：`pub mod render;`（如需 `NES_PALETTE` 再导出）。
+- `crates/game-render-nes/src/lib.rs`：`pub mod render;`（如需 `NES_PALETTE` 再导出）。
 - `crates/game-core/src/present_nes/render.rs`：保留同名薄包装（`pub use`/`impl RasterSource`），
   旧路径 `crate::render::render_frame` 不变。
 - `render/presenter.rs`、`frame/engine.rs`、`game-oracle/src/bin/render-dump.rs` 不改调用点
@@ -169,7 +169,7 @@ core 侧只加 `impl RasterSource for RenderState`（一个适配文件），不
 判据：
 
 ```bash
-cargo test -p game-present-nes -p game-core
+cargo test -p game-render-nes -p game-core
 python3 gates/cli.py check          # PASS=25 FAIL=0 SKIP=3 TOLERATED=1
 python3 tools/parity_guard.py       # TAS 467/$0405/5B；L4 172/21/151/0；workspace tests rc=0
 ```
@@ -180,7 +180,7 @@ python3 tools/parity_guard.py       # TAS 467/$0405/5B；L4 172/21/151/0；works
 
 改动面：
 
-- `game-present-nes/src/render.rs` 增 `clear_name_table`、`clear_name_tables`、
+- `game-render-nes/src/render.rs` 增 `clear_name_table`、`clear_name_tables`、
   `load_gfx`（切片入参）、`NameTableWrite`。
 - core `present_nes/render.rs` 的 `clear_name_*`/`load_gfx`/`fill_render_state` 改适配器：
   从 `RenderState` 借切片、调 present-nes、把 `NameTableWrite.ram_events` 原序回写。
@@ -204,7 +204,7 @@ python3 tools/parity_guard.py --before-ref HEAD                    # 前后对�
 改动面（只在批次 1/2 都绿后决定）：
 
 - 可选：把 `oam::draw_sprite_stream`/`new_ctrl_byte` 等**纯帧流 helper**抽到
-  `game-present-nes`，输入 `SpriteStream`/`&mut [u8]`，不碰 `Manager`。
+  `game-render-nes`，输入 `SpriteStream`/`&mut [u8]`，不碰 `Manager`。
 - 不迁：`anim_draw_object`、`obj_draw_frame`、`samus_explode_draw`、`draw_at` 的副作用入口。
 - 若未来要迁，先加端口：
 
@@ -235,7 +235,7 @@ pub trait SpriteEffects {
 
 结论：`oam`/`enemy_sprite` 继续留 core；只把其中**不读写状态**的纯帧流 helper
 （`draw_sprite_stream`/`new_ctrl_byte`/`SpriteStream`）作为批次 3 可选项评估。
-这符合 `game-present-nes` 的既定边界：present 层不依赖逻辑侧可变入口；目前
+这符合 `game-render-nes` 的既定边界：present 层不依赖逻辑侧可变入口；目前
 `oam`/`enemy_sprite` 的入口名是 `draw_*`，实际是「绘制 + 逻辑推进」混合体。
 
 ## 5. 风险与边界
@@ -248,7 +248,7 @@ pub trait SpriteEffects {
   `ppu.rs:157` 与 `render.rs:596` 两个 `fill_render_state`。批次 2 合并时只删重复体，
   不改语义。
 - **测试面**：`present_nes/render` 24 个测试（`cargo test -p game-core -- --list`），
-  搬迁后测试要么随实现走 `game-present-nes`，要么在 core 用 `RasterSource` 假体；
+  搬迁后测试要么随实现走 `game-render-nes`，要么在 core 用 `RasterSource` 假体；
   不能删测试来换绿。
 - 本文只读：`crates/` 零改动；本文不实现任何一批。
 
@@ -262,7 +262,7 @@ done
 rg -n '^pub fn |^fn |^pub type |^pub use ' crates/game-core/src/present_nes/render.rs
 rg -n 'render_frame|load_gfx|fill_render_state|clear_name_table' crates/game-core/src crates/game-oracle/src -g '*.rs'
 cargo test -p game-core -- --list | grep -c 'present_nes::render'   # 24
-cargo test -p game-present-nes -- --list | grep -c ': test$'      # 3
+cargo test -p game-render-nes -- --list | grep -c ': test$'      # 3
 python3 gates/cli.py check
 python3 tools/parity_guard.py
 ```

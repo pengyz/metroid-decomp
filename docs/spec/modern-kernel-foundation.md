@@ -7,7 +7,7 @@
 
 ## 1. 范围与出口
 
-阶段 1 只做一条竖切：**开机 → 标题 → 开始 → 第一房间玩家的移动 / 跳跃 / 射击**，由新的语义内核（`game-domain` + `game-sim` + `game-present`）产生中性场景，交给保真呈现后端（`game-present-nes`）光栅化；旧 `game-core` 保持冻结，不作实现基础，只作交叉对照与回归网。
+阶段 1 只做一条竖切：**开机 → 标题 → 开始 → 第一房间玩家的移动 / 跳跃 / 射击**，由新的语义内核（`game-domain` + `game-rules-nes` + `game-render`）产生中性场景，交给保真呈现后端（`game-render-nes`）光栅化；旧 `game-core` 保持冻结，不作实现基础，只作交叉对照与回归网。
 
 竖切以契约测试台的显式路径运行：`game-shell-pc --kernel modern`（缺省仍是旧内核，阶段 2 出口才切换默认路径）。阶段 1 的表现层判据是契约 T2 场景（`s1-*`）全等；画面以检查点截图诊断与既有 L4 smoke 不回退为准（宪章 §2.4：像素对拍是诊断，不是验收门）。
 
@@ -25,23 +25,23 @@
 | crate | 阶段 1 职责 | 依赖 |
 |---|---|---|
 | `game-domain` | 语义值对象：输入、模式、玩家状态、位置/生命、事件、房间格 | 无 |
-| `game-sim`（新） | 确定性模拟：标题流程、开始、玩家移动/跳跃/射击、静态房间碰撞 | `game-domain`、`game-data` |
-| `game-present`（新） | 中立场景模型与 `Renderer` trait | `game-domain` |
-| `game-present-nes` | 实现保真 `Renderer`（256×240 RGB 光栅） | `game-present`、`game-data` |
-| `game-shell-pc` | 组装、输入调度、`--kernel modern`、契约观测导出 | `game-platform`、`game-sim`、`game-present`、`game-present-nes`、`game-data` |
+| `game-rules-nes`（新） | 确定性模拟：标题流程、开始、玩家移动/跳跃/射击、静态房间碰撞 | `game-domain`、`game-data` |
+| `game-render`（新） | 中立场景模型与 `Renderer` trait | `game-domain` |
+| `game-render-nes` | 实现保真 `Renderer`（256×240 RGB 光栅） | `game-render`、`game-data` |
+| `game-shell-pc` | 组装、输入调度、`--kernel modern`、契约观测导出 | `game-platform`、`game-rules-nes`、`game-render`、`game-render-nes`、`game-data` |
 | 旧 `game-core` | 冻结参考实现与回归网；不参与新路径 | 原依赖不变 |
 
-`game-domain` 与 `game-sim` 里不出现：NES 内存地址、寄存器、bank、零页、PPU/APU 概念、屏幕坐标（世界坐标由领域/模拟定义，屏幕投影在呈现层）。`game-data` 读取内容（房间/瓦片/图形/调色板）在新内核里由 `game-sim` 调用（只读、零 I/O），呈现后端从 `game-data` 取图形与调色板。
+`game-domain` 与 `game-rules-nes` 里不出现：NES 内存地址、寄存器、bank、零页、PPU/APU 概念、屏幕坐标（世界坐标由领域/模拟定义，屏幕投影在呈现层）。`game-data` 读取内容（房间/瓦片/图形/调色板）在新内核里由 `game-rules-nes` 调用（只读、零 I/O），呈现后端从 `game-data` 取图形与调色板。
 
 ### 2.1 结构硬规则
 
 按宪章 §3.4 落地：
 
 - 新增 `gates/architecture_boundary.py`，注册进 `gates/cli.py`（单独 gate commit）；
-- 扫描面：`crates/game-domain/src`、`crates/game-sim/src`、`crates/game-present/src` 零命中硬检；存量迁移目录（`game-platform/src`、`game-shell/*/src`、`game-data/src`）按 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）逐条指纹只减不增；白名单 `data/status/architecture_boundary_allowlist.json`；
+- 扫描面：`crates/game-domain/src`、`crates/game-rules-nes/src`、`crates/game-render/src` 零命中硬检；存量迁移目录（`game-platform/src`、`game-shell/*/src`、`game-data/src`）按 `data/status/architecture_boundary_legacy_baseline.json`（2026-12-16 快照）逐条指纹只减不增；白名单 `data/status/architecture_boundary_allowlist.json`；
 - 禁用标识符、禁用十六进制地址区间、豁免面按宪章 §3.4 原文；源码测试模块同样扫描（注释与字符串不参与）；
-- `dependency-direction` 同批更新：`DEP_KNOWN_PACKAGES` 增 `game-sim` / `game-present`；`DEP_FORBIDDEN` 删除与宪章冲突的 `game-present-nes → game-data` 项；修复 `_cargo_manifest_edges`，能读 `[dependencies.<crate>]` 子表（现漏读 `crates/game-present-nes/Cargo.toml`）；未登记 crate 仍阻断；
-- 新 crate 与 shell 新代码（`game-domain`/`game-sim`/`game-present`、`game-shell-pc/src/modern.rs` 等）不得出现宪章 §3.4 的禁用地址区间字面量（如物理常量 `0xFC00` 或契约投影的 `0x0300`）；物理/契约常量一律用十进制或具名语义常量（如跳跃初速 `-1024`、能量 300 → 契约 768 由语义转换函数计算），白名单初始为空且本阶段不新增条目；
+- `dependency-direction` 同批更新：`DEP_KNOWN_PACKAGES` 增 `game-rules-nes` / `game-render`；`DEP_FORBIDDEN` 删除与宪章冲突的 `game-render-nes → game-data` 项；修复 `_cargo_manifest_edges`，能读 `[dependencies.<crate>]` 子表（现漏读 `crates/game-render-nes/Cargo.toml`）；未登记 crate 仍阻断；
+- 新 crate 与 shell 新代码（`game-domain`/`game-rules-nes`/`game-render`、`game-shell-pc/src/modern.rs` 等）不得出现宪章 §3.4 的禁用地址区间字面量（如物理常量 `0xFC00` 或契约投影的 `0x0300`）；物理/契约常量一律用十进制或具名语义常量（如跳跃初速 `-1024`、能量 300 → 契约 768 由语义转换函数计算），白名单初始为空且本阶段不新增条目；
 - `crates/game-domain/src/world.rs` 的 `0xFFFF` 在门禁引入同批改为 `u16::MAX`，不靠白名单跳过。
 
 ## 3. 领域模型（`game-domain` 新增）
@@ -76,7 +76,7 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 - `RoomLayout` 是内容无关的语义房间格：32×30 个 8×8 瓦片；`tile` 是内容 tile id，`palette` 是调色板组；`passable` 由内容转换时按原版碰撞规则（tile id `< 0xA0` 为阻挡）一次算出，模拟只读语义结果。
 - 输入为设备无关的持握状态；按键沿（按下/松开）由模拟内核与上一 tick 比较得出；规则不读平台按键或地址位。
 
-## 4. 模拟内核语义（`game-sim`）
+## 4. 模拟内核语义（`game-rules-nes`）
 
 ### 4.1 tick 与帧对齐
 
@@ -141,13 +141,13 @@ pub struct RoomLayout { pub columns: u16, pub rows: u16, pub cells: Vec<RoomCell
 
 ## 5. 内容数据边界（`game-data`）
 
-- `game-sim` 从 `game-data::assets` 只读读取：Brinstar 房间流（`room_streams(0)` 的 Room 9）、结构流、元 tile 定义（`MetatileDef { lr, ll, ur, ul }`）、调色板流；把房间流解析为 `RoomLayout`（32×30 瓦片，`tile` 为 CHR 瓦片号、`passable` 按 `< 0xA0` 阻挡语义算出；初始 tile 全 255 可走、调色板组为房间调色板低 2 位 `base_attr & 3`；结构对象 `attr == 房间调色板` 时按旧 `UpdateAttrib` 不写属性、保留该格已有调色板组，`attr != 房间调色板` 时写入 `attr & 3`；对象/结构/网格越界按原版守卫忽略不 panic）；不调用旧 `game-core` 的 `draw_room`，不保留 nametable/VRAM 镜像；
-- 瓦片图形/调色板解析只在保真呈现后端（`game-present-nes`）使用 `game-data` 的图形/调色板接口；`game-sim` 不依赖呈现；
+- `game-rules-nes` 从 `game-data::assets` 只读读取：Brinstar 房间流（`room_streams(0)` 的 Room 9）、结构流、元 tile 定义（`MetatileDef { lr, ll, ur, ul }`）、调色板流；把房间流解析为 `RoomLayout`（32×30 瓦片，`tile` 为 CHR 瓦片号、`passable` 按 `< 0xA0` 阻挡语义算出；初始 tile 全 255 可走、调色板组为房间调色板低 2 位 `base_attr & 3`；结构对象 `attr == 房间调色板` 时按旧 `UpdateAttrib` 不写属性、保留该格已有调色板组，`attr != 房间调色板` 时写入 `attr & 3`；对象/结构/网格越界按原版守卫忽略不 panic）；不调用旧 `game-core` 的 `draw_room`，不保留 nametable/VRAM 镜像；
+- 瓦片图形/调色板解析只在保真呈现后端（`game-render-nes`）使用 `game-data` 的图形/调色板接口；`game-rules-nes` 不依赖呈现；
 - 内容加载只在 `Sim::new` 时一次完成（不可变内容对象）；阶段 1 不实现内容包/文件 I/O（由 `game-shell-pc`/测试程序初始化 pack，沿用现有 `game-data` 约定）。
 
 ## 6. 呈现层
 
-### 6.1 中立场景（`game-present`）
+### 6.1 中立场景（`game-render`）
 
 ```rust
 pub struct Rgb { pub r: u8, pub g: u8, pub b: u8 }
@@ -162,9 +162,9 @@ pub trait Renderer { fn render(&self, scene: &Scene) -> Frame; }
 pub struct Frame { pub width: u32, pub height: u32, pub rgb: Vec<u8> }
 ```
 
-- `Renderer` 不引用具体后端类型；`game-present` 不依赖 `game-data`/平台/模拟内核；
+- `Renderer` 不引用具体后端类型；`game-render` 不依赖 `game-data`/平台/模拟内核；
 - 场景是只读描述：背景瓦片网格、精灵槽、调色板、底色。阶段 1 场景包含：标题/开始/游戏模式的背景（房间 9 瓦片与调色板；标题画面阶段 1 可用语义场景表示，不要求逐像素复刻旧标题动画）、玩家作为精灵的最小位置表示（可选实现，但不得引入 NES OAM 结构）；
-- `game-present-nes` 实现 `Renderer`：从 `Scene` 生成 256×240 RGB 帧；瓦片图形与色表由 `game-data` 保真数据解析（复用其已有图形/调色板接口，不依赖旧 `game-core`）；输出帧用于检查点截图诊断。
+- `game-render-nes` 实现 `Renderer`：从 `Scene` 生成 256×240 RGB 帧；瓦片图形与色表由 `game-data` 保真数据解析（复用其已有图形/调色板接口，不依赖旧 `game-core`）；输出帧用于检查点截图诊断。
 
 ### 6.2 画面判据
 
@@ -190,8 +190,8 @@ pub struct Frame { pub width: u32, pub height: u32, pub rgb: Vec<u8> }
 
 ### 7.2 测试台接口
 
-- `game-shell-pc` 新增显式启动参数 `--kernel <legacy|modern>`（缺省 `legacy`，行为与阶段 0 完全一致）；`--kernel modern` 时驱动 `game-sim`，输入调度沿用既有 `--tas-sched`/脚本宏（press/hold 等离线输入），契约观测走同一 schema、同 `--contract-*` 参数（mapping_version、build、scenarios）；
-- `--kernel modern` 的契约观测边界适配器在 `game-shell-pc`（不改动 `game-sim` 的领域纯净性）：把领域状态投影为契约 `state`（`flow.mode`、`player.health` 的 BCD 两字节、位置像素等）与 `events`（§4.5）；运行时禁止用环境变量开关行为（AGENTS §3.8）；
+- `game-shell-pc` 新增显式启动参数 `--kernel <legacy|modern>`（缺省 `legacy`，行为与阶段 0 完全一致）；`--kernel modern` 时驱动 `game-rules-nes`，输入调度沿用既有 `--tas-sched`/脚本宏（press/hold 等离线输入），契约观测走同一 schema、同 `--contract-*` 参数（mapping_version、build、scenarios）；
+- `--kernel modern` 的契约观测边界适配器在 `game-shell-pc`（不改动 `game-rules-nes` 的领域纯净性）：把领域状态投影为契约 `state`（`flow.mode`、`player.health` 的 BCD 两字节、位置像素等）与 `events`（§4.5）；运行时禁止用环境变量开关行为（AGENTS §3.8）；
 - `tools/contract/run.py` 的 `capture-impl` 与 `run` 增 `--kernel`（缺省 legacy）与可选 `--contract-shots <DIR>`（透传 shell；缺省不传、不写文件），并在调用 shell 时给 `--kernel <val>`；场景采集/比较/报告仍走同一退出码与报告格式；
 - `tools/contract/run.py selftest` 的现有契约测试保持绿；新场景必须被 `run.py check` 接受且 oracle/impl 两次采集确定性成立。
 
@@ -216,12 +216,12 @@ pub struct Frame { pub width: u32, pub height: u32, pub rgb: Vec<u8> }
 - 标题流程：`analysis/contract/boot-title-start/oracle.jsonl`、`docs/spec/core-state-machine.md`、`crates/game-core/src/title/{mod,step_glue,bridge}.rs`；
 - 玩家物理/动作：`docs/spec/samus-movement.md`、`docs/spec/samus-action-state-machine.md`、`crates/game-core/src/samus/{handler,physics,integrators,state}.rs`；
 - 房间/内容：`docs/spec/room-data-format.md`、`docs/spec/room-structures.md`、`crates/game-data/src/lib.rs`、`crates/game-core/src/world/room_draw.rs`；
-- 呈现：`crates/game-present-nes/src/render.rs`、`crates/game-core/src/present_nes/render.rs`、`docs/design/modern-architecture-foundation.md`；
+- 呈现：`crates/game-render-nes/src/render.rs`、`crates/game-core/src/present_nes/render.rs`、`docs/design/modern-architecture-foundation.md`；
 - 宪章与计划：`docs/design/modern-rewrite-charter.md` §3–§4、`docs/design/modern-rewrite-development-plan.md` §4。
 
 ## 10. 实现与复核锚（2026-12-17）
 
-- 实现提交：`574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、`607c3d05`（领域/呈现值对象与 `game-sim` 骨架）、`731cebc2`（起始房内容加载）、`e83f1e7c`（TitleFlow）、`31c368c2`（Player 物理/事件）、`1a8ef01b`（Sim 组合）、`6a6ecc25`（`--kernel modern` 接入与 s1 场景）、`1a1a57a7`（4 场景 T2 全绿）、`117507a9`（`NesRenderer` 与检查点截图诊断）、`2b73e6b2`（Task 9 复核记录）。
+- 实现提交：`574148e7`（architecture-boundary 门禁 + dependency-direction 更新）、`607c3d05`（领域/呈现值对象与 `game-rules-nes` 骨架）、`731cebc2`（起始房内容加载）、`e83f1e7c`（TitleFlow）、`31c368c2`（Player 物理/事件）、`1a8ef01b`（Sim 组合）、`6a6ecc25`（`--kernel modern` 接入与 s1 场景）、`1a1a57a7`（4 场景 T2 全绿）、`117507a9`（`NesRenderer` 与检查点截图诊断）、`2b73e6b2`（Task 9 复核记录）。
 - §8 出口 1–6 项读数：4 个 `s1-*` 场景 `run --kernel modern --runs 3` 全 `pass (match)`；`gates/cli.py check` PASS=26/FAIL=0/SKIP=3/TOLERATED=1、`gates/cli.py l4` PASS 172 格（match 21/diff 151/blocked 0）、architecture-boundary strict=0/legacy=2058/baseline=684/allowlist=0、dependency-direction violations=0；`cargo test --workspace` 1622 passed/1 ignored；缺省 legacy 的 11 个既有 T2 场景 status/首分歧与流 sha256 与阶段 0 基线一致；截图 sha256 见 findings Task 9 节。
 - 各 WP 与出口独立 verifier verdict 记录见 `docs/findings/stage1-vertical-slice.md`。
 - 未实现范围（滚动/相机/房间切换/敌人/伤害/死亡/道具/音频/密码/Continue/结局/弹体飞行/T1 整片通关）不属于阶段 1 验收，不据此判通过；缺省路径仍为 `--kernel legacy`。

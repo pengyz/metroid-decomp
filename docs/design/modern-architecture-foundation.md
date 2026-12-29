@@ -12,7 +12,7 @@
 2. **本仓的「NES 味」有三个根因**，都不是代码风格问题：
    ① 状态即 NES 内存（子系统直接读写 RAM 字节，领域对象没有独立表示）；
    ② 时间即 NMI 帧（`FrameCount`/`iter_gates`/bank 窗口写在逻辑里）；
-   ③ 呈现即 OAM/PPU（`core/src/present_nes` 2,055 行 + `game-present-nes` 重复一层）。
+   ③ 呈现即 OAM/PPU（`core/src/present_nes` 2,055 行 + `game-render-nes` 重复一层）。
 3. **主张：领域状态是唯一真源，NES 状态只是它的一份投影**（§2）。保真对拍继续吃投影，
    现代内容只读领域模型。这样 Stage A 的判定网不被拆掉，现代分支也不必继承汇编结构。
 4. 七类扩展诉求的落点已在 §4 逐条给出「只在哪层改 + 判据」，其中五类**不需要碰模拟核心**。
@@ -115,7 +115,7 @@ flowchart LR
 | subsystem | 自己的状态机 + 输入/输出事件 | 行为规则（数据驱动、可组合） | **缺失**：与 game 同 crate（9 模块 4.2 万行） |
 | game | 帧调度、子系统编排、确定性时钟 | 固定步长 + 快照/回放 | `game-core/src/frame` 9,558 行（超载） |
 | present | 「要画什么」的中性描述 | 视口参数化、装饰层、HUD | `render/{snapshot,presenter}.rs` 半成品 |
-| present-nes | PPU/OAM/VRAM 字节映射 | 作为**一个**后端存在 | `core/src/present_nes` 2,055 行 + `game-present-nes` |
+| present-nes | PPU/OAM/VRAM 字节映射 | 作为**一个**后端存在 | `core/src/present_nes` 2,055 行 + `game-render-nes` |
 | fidelity | （新增）领域→NES 字节投影 | 只在对拍构建启用 | **缺失**：现在就是逻辑本身 |
 | platform / shell | 窗口/输入/音频/文件 | 存档槽、分辨率、设备映射 | `game-platform`、`game-shell-pc` |
 

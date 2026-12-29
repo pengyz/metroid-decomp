@@ -43,11 +43,11 @@ S4 的 T2 自然输入场景新增 2 个并均通过 oracle/modern 差分：
 - 旧 `analysis/contract/t1-any-6725m/oracle.jsonl`（28690 帧，旧 mapping `d31c9fea…`）的 `item_collected`/`enemy_killed`/`ending_reached` 均为 0，`$6878/$6879/$687a/$6886` 全程 0，且 mode 多次 title↔game、2 次 player_died、area 始终 0、末尾 room=255；与当前输入流头部（`movies/eien86-6725M.inputlog` 头部写 source `metroid-anyp-3666.bk2`、frames 28690，而 provenance 写 28408）不一致，不能定位红门事件。
 - 临时 movie 扫描（`lordtom-metroid-100p` 30000 帧、`metroid-anyp-3666` 3260 帧、`eien86-6725M` 12000 帧）在 modern 下没有红门/道具证据，且 modern 死亡流程在 health=0/exploding 后卡住（S5 缺口），不能作为自然路线依据；临时场景与生成物已删除。
 
-红门/十发门行为（5/10 发导弹、弹种过滤、开门写历史一次、移除不重关、蓝门重关、历史已含跳过）由 Task4 的 `game-sim` 单元/集成测试与 `v-stage4-task4` 复核覆盖；**不是 T2 pass**。T2 由 S5 的 T1 全片/Boss 场景补齐。
+红门/十发门行为（5/10 发导弹、弹种过滤、开门写历史一次、移除不重关、蓝门重关、历史已含跳过）由 Task4 的 `game-rules-nes` 单元/集成测试与 `v-stage4-task4` 复核覆盖；**不是 T2 pass**。T2 由 S5 的 T1 全片/Boss 场景补齐。
 
 ### 2.2 其他跨切片 T2 缺口
 
-- 能量罐/导弹罐拾取、十发门、蓝门重关延迟、红/十发门移除的完整自然 T2 路径，以及雕像/桥/Boss 击杀结算与 Boss 重生门：S4 以 `game-sim` 单元/集成测试覆盖；无自然 T2 路径的登记为 S4 已知边界，由 S5 补 T2/T1。
+- 能量罐/导弹罐拾取、十发门、蓝门重关延迟、红/十发门移除的完整自然 T2 路径，以及雕像/桥/Boss 击杀结算与 Boss 重生门：S4 以 `game-rules-nes` 单元/集成测试覆盖；无自然 T2 路径的登记为 S4 已知边界，由 S5 补 T2/T1。
 - 拾取触发的 `WaitTimer` 冻结见 §4。
 
 ## 3. 本轮修复的真实逻辑缺陷（S1/S2 投影缺口）
@@ -57,20 +57,20 @@ S4 的 T2 自然输入场景新增 2 个并均通过 oracle/modern 差分：
 **证据**：
 
 - 旧核心 `crates/game-core/src/samus/physics.rs:1492-1523`（`object_check_move_horizontal/left`）在查撞点横向环绕 256 且横向滚屏（`scroll_dir & 2 != 0`）时翻转 `hi` 读取另一名表页；`MoveSamusLeft` 在 `x-rx & 7 == 0` 用 `dist=rx+8` 查撞，失败即拒绝移动并写 `SAMUS_DOOR_DATA=0`。
-- 新内核 `crates/game-sim/src/player.rs` 原 `try_move_left` 只对当前 `RoomLayout` 调 `check_move_horizontal_door`，未跨页，导致在 x=4 读到当前页可走而穿墙。
+- 新内核 `crates/game-rules-nes/src/player.rs` 原 `try_move_left` 只对当前 `RoomLayout` 调 `check_move_horizontal_door`，未跨页，导致在 x=4 读到当前页可走而穿墙。
 
 **修复**：
 
-- `crates/game-sim/src/player.rs` 增加 `RoomCollision { layout, other_layout }`；新增 `pub fn tick_with_other_layout(&mut self, intent: &InputIntent, layout: &RoomLayout, other_layout: Option<&RoomLayout>) -> PlayerTick`；内部横向查撞 `check_move_horizontal_door(x, dist, wrapped, room)` 在环绕且横向滚屏时取 `other_layout`；`try_move_left/right` 计算 `overflowing_sub(HALF_WIDTH+8)`/`overflowing_add(HALF_WIDTH)` 的环绕位。
-- `crates/game-sim/src/sim.rs` 玩家 tick 改调 `player.tick_with_other_layout(&intent, &self.room.layout, self.room.other_layout.as_ref())`。
+- `crates/game-rules-nes/src/player.rs` 增加 `RoomCollision { layout, other_layout }`；新增 `pub fn tick_with_other_layout(&mut self, intent: &InputIntent, layout: &RoomLayout, other_layout: Option<&RoomLayout>) -> PlayerTick`；内部横向查撞 `check_move_horizontal_door(x, dist, wrapped, room)` 在环绕且横向滚屏时取 `other_layout`；`try_move_left/right` 计算 `overflowing_sub(HALF_WIDTH+8)`/`overflowing_add(HALF_WIDTH)` 的环绕位。
+- `crates/game-rules-nes/src/sim.rs` 玩家 tick 改调 `player.tick_with_other_layout(&intent, &self.room.layout, self.room.other_layout.as_ref())`。
 - 新增单测 `horizontal_wrap_collision_checks_other_page_layout`（active 可走、other 页 col31 行 23..25 实心，x=4/y=192/dir=Left/scroll=148 留在 x=4）。
-- 验证：修复前 compare 在 f999 后 `position_x/scroll_x` 分叉；修复后 f2000–f2028 双方状态一致、f2028 拾取与事件一致，`s4-item-pickup: pass (match)`；`cargo test -p game-sim --lib` 全绿（含新增单测）。
+- 验证：修复前 compare 在 f999 后 `position_x/scroll_x` 分叉；修复后 f2000–f2028 双方状态一致、f2028 拾取与事件一致，`s4-item-pickup: pass (match)`；`cargo test -p game-rules-nes --lib` 全绿（含新增单测）。
 
 **影响与边界**：这是 S1/S2 玩家碰撞/卷屏投影的遗漏修正，改变了原行为但向旧 asm/旧 oracle 对齐；需在 S1/S2 规格中以日期更正登记本边界修复（本 Task 只改代码与证据，不改旧核心）。旧场景回归见 §5。
 
 ## 4. 已知偏差与时序边界（不阻断 Task8 T2）
 
-- **拾取后冻结（WaitTimer 240 帧）**：f2028 拾取事件与状态双方一致；f2029 起 oracle 保持 `position_y=137/action=jumping` 冻结，modern 继续下落（f2040 y=137 vs 145）。旧核心 `crates/game-core/src/frame/tick.rs:720-735` 读 `PowerUpDelayFlag($0109)` 后设 `Timer3=$18`（24×10=240 帧）、`NextRoutine=3`、`MainRoutine=WaitTimer`；`WaitTimer 07:C494` 在 Timer3!=0 时冻结世界，`UpdateTimer` 每 10 帧减一。S4 当前 `crates/game-sim/src/sim.rs` 相位⑱仅 `consume_power_up_delay()` 立即清零，未建模冻结。按计划「到首次道具拾取为止」，`s4-item-pickup` 截到 f2028，事件/授予/历史均在截点前验证；冻结是 S5 时序边界（T2/时序，不宣称已实现），S5 需实现 `WaitTimer` 并保留 FrameCount/RNG 语义后用更长场景覆盖。
+- **拾取后冻结（WaitTimer 240 帧）**：f2028 拾取事件与状态双方一致；f2029 起 oracle 保持 `position_y=137/action=jumping` 冻结，modern 继续下落（f2040 y=137 vs 145）。旧核心 `crates/game-core/src/frame/tick.rs:720-735` 读 `PowerUpDelayFlag($0109)` 后设 `Timer3=$18`（24×10=240 帧）、`NextRoutine=3`、`MainRoutine=WaitTimer`；`WaitTimer 07:C494` 在 Timer3!=0 时冻结世界，`UpdateTimer` 每 10 帧减一。S4 当前 `crates/game-rules-nes/src/sim.rs` 相位⑱仅 `consume_power_up_delay()` 立即清零，未建模冻结。按计划「到首次道具拾取为止」，`s4-item-pickup` 截到 f2028，事件/授予/历史均在截点前验证；冻结是 S5 时序边界（T2/时序，不宣称已实现），S5 需实现 `WaitTimer` 并保留 FrameCount/RNG 语义后用更长场景覆盖。
 - **S3 RNG 相位既有偏差对 drop 场景的影响**：S3 `death-drop` 已知在 f1231 因主循环 RNG 相位差致掉落类型不同。本轮 `s4-drop-pickup` 选择跳跃射击在 f1237 击杀，使 oracle（RNG 索引 4）与 modern（索引 6）都取到 `PickupTypeTable=129`（小能量），奖励类型与 f1311 触碰结果一致；这不是修复 RNG 相位，只是场景选择使掉落类型对齐。能量+0x0050 便于验证 BCD/上限，且不写历史/不发事件。
 - `s4-item-pickup` 原计划来源写 T1 any% movie slice，本轮因 §2.1 的 T1 证据不一致改用自然 `scenario_case` 路线（`case-morphball-probe` 的真实输入）；仍是自然输入、无 provisions/fixtures，但需在 spec/plan 记录该来源偏差，避免把 T1 旧 trace 当作证据。
 
@@ -119,7 +119,7 @@ done
 
 - 拾取奖励/能量：`crates/game-core/src/pickup/spawn.rs`（task4/5/8 单元测试对照）；`07:F483 UpdateEnemy_Pickup`；`AddHealth 07:CEF9`（`crates/game-core/src/samus/health_change.rs:116-140`）；S1 `docs/spec/stage2-slice1-player-weapons.md` 能量语义更正（0..9999、4 位 BCD）。
 - 门：`docs/spec/items-equipment.md` §3.1、`doors-elevators.md`；旧 `areas_common.asm:1500-1570`（开门写历史+移除）、`SamusProjectileHitDoorOrStatue 07:81E`；新内核 `door.rs`、`weapons.rs`、`sim.rs` 的单元/集成测试。
-- 跨页查撞：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`；新 `crates/game-sim/src/player.rs` `RoomCollision`/`check_move_horizontal_door` 与 `horizontal_wrap_collision_checks_other_page_layout`。
+- 跨页查撞：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`；新 `crates/game-rules-nes/src/player.rs` `RoomCollision`/`check_move_horizontal_door` 与 `horizontal_wrap_collision_checks_other_page_layout`。
 - WaitTimer：`crates/game-core/src/frame/tick.rs:720-735,209`；`07:C494 WaitTimer`；S4 `docs/spec/stage4-slice4-items-progress.md` §10 已知时序边界。
 - 场景证据：`cases/s4-item-pickup.txt`、`cases/s4-drop-pickup.txt`、`data/contract/scenarios.json`；`docs/spec/stage4-slice4-items-progress.md` §5–§6。
 

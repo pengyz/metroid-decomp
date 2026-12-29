@@ -1,24 +1,23 @@
 //! 应用装配层：SimSession/ModernDriver/SceneView 投影与共享脚本解析。
 //!
-//! 不依赖任何具体呈现/音频后端；后端以 `game-present` trait 注入。
+//! 不依赖任何具体呈现/音频后端；后端以 `game-render` trait 注入。
 
 #![forbid(unsafe_code)]
 
-pub mod camera;
 pub mod driver;
 pub mod script;
 pub mod session;
 pub mod ui;
 pub mod view;
 
-pub use camera::{Camera, CameraConfig};
 pub use driver::ModernDriver;
 pub use game_domain::save::{check_slot, SaveError, SaveSnapshotV1, SaveStorage, SAVE_SLOT_COUNT};
-pub use game_domain::{project_area_map, AreaId, MapCell, MapProjection, RoomKey, MAP_GRID};
-pub use game_present::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
-pub use game_sim::content::default_room_graph;
+pub use game_domain::{AreaId, MapCell, RoomKey};
+pub use game_engine::{project_area_map, Activity, Camera, CameraConfig, MapProjection, MAP_GRID};
+pub use game_render::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
+pub use game_rules_nes::content::default_room_graph;
 pub use session::{buttons_from_pad_bits, input_from_pads, SimSession};
-pub use ui::{Activity, MapOverlay, SaveFeedback, SaveFeedbackKind};
+pub use ui::{MapOverlay, SaveFeedback, SaveFeedbackKind};
 
 #[cfg(test)]
 mod tests {
@@ -29,7 +28,7 @@ mod tests {
     use game_domain::mode::Mode;
     use game_domain::sound::ToneWrite;
     use game_platform::{GameDriver, PadState};
-    use game_present::{AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid};
+    use game_render::{AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid};
 
     struct StubRenderer;
 

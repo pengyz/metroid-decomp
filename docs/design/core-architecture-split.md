@@ -10,7 +10,7 @@
 ## 0. 结论速览
 
 1. 目标分层七层中，**contract/domain/game/present-nes/platform/shell 有落点但边界错位**；`subsystem` 与中性 `present` **没有独立落点**，都塞在 `game-core` 里。
-2. 本仓的 NES 概念不是“泄漏几处”：`game-core/src/present_nes/` **8 文件 / 2,425 行**整块在逻辑 crate 内，另有 `crates/game-present-nes/`（4 文件 / 343 行）重复实现同一批 OAM/PPU/VRAM 类型。
+2. 本仓的 NES 概念不是“泄漏几处”：`game-core/src/present_nes/` **8 文件 / 2,425 行**整块在逻辑 crate 内，另有 `crates/game-render-nes/`（4 文件 / 343 行）重复实现同一批 OAM/PPU/VRAM 类型。
 3. 三个必须现在拍板的归属：**RAM 归 game 的 CPU 影子 + present-nes 的硬件态；帧归 game；渲染描述归 present、字节归 present-nes**。子系统只能碰 typed 视图/事件，不能碰 `Memory`/`write_io`/`render::oam`。
 4. 模块化取“**先模块目录、后 crate**”：`game-core` 有 17 模块 / 144 文件 / 62,380 行，且 **13 个模块**在一个循环 SCC 里；直接拆 crate 会把这些交叉引用搬进 crate 图，`dependency-direction` 先红。门槛=该模块对 `crate::` 的反向引用降到 0。
 5. 硬编码可机械量化：裸字节面 **1055 处/34 文件**（账本）、生产裸地址 **469 处/22 文件**（棘轮）、数字字面量 **10,079** 处（上界）、声明式地址/序号名 **95** 个候选、core 生产面**按十进制帧号特判 0 处**（另有 3 文件/4 处测试夹具、1 处壳脚本）。
@@ -41,7 +41,7 @@
 | subsystem | 无独立 crate；`game-core` 的 9 个模块：enemy/world/samus/weapon/sound/title/pickup/ending/ui | 合计 41,117 行 | **完全缺失**：子系统与 game、present 同 crate |
 | game | `game-core/src/frame`（14 文件/8,684）、`state.rs`（262）、`lib.rs`（30） | 8,976 | **超载**：还持有 present_nes、memmap、所有子系统 |
 | present（中性） | `game-core/src/render/{snapshot,presenter}.rs`（435 行） | 435 | **半成品**：有 `Snapshot`/`Presenter` trait，但子系统仍直接调 `render::oam::*` |
-| present-nes | `game-core/src/present_nes/`（8/2,425）+ `game-present-nes/`（4/343） | 2,768 | **重复实现 + 位置错**：两套 OAM/PPU/VRAM；core 内那套被 `render/` 再导出 |
+| present-nes | `game-core/src/present_nes/`（8/2,425）+ `game-render-nes/`（4/343） | 2,768 | **重复实现 + 位置错**：两套 OAM/PPU/VRAM；core 内那套被 `render/` 再导出 |
 | platform | `game-platform`（trait + 泛型运行环，**无实现**） | 3/1,111 | **达标为契约**；NES 合成器只在 `apu.rs` |
 | shell | `crates/game-shell/game-shell-pc`（minifb 窗口、脚本、输入） | 4/2,534 | **达标**；`script.rs` 含按帧号的自动 START 特判 |
 
@@ -80,7 +80,7 @@
 | 概念 | 当前主要落点 | core 文件/命中 | 是否泄漏 game-core | 归宿 | 剩余反向依赖（精确） |
 |---|---|---|---|---|---|
 | PPU 寄存器/页 | `game-core/src/present_nes/ppu.rs`、`frame/memory.rs:17-40`、`frame/nmi.rs:146-147` | 43 / 267 | **是**：write 解码与寄存器对象都在 core | **present-nes** 寄存器对象/锁存；game 只留 CPU 影子 | `write_io(0x2006)` 20 处/6 文件（present_nes 外）；`write_io(0x2007)` 15 处 |
-| OAM/扫描线 | `present_nes/oam*.rs`、`game-present-nes/oam_shadow.rs`、`render/oam` 再导出 | 30 / 112 | **是**：两套影子页 + 逻辑侧选槽 | **present-nes** 影子/裁剪；**present** 精灵描述 | `render::oam::*` 24 处/11 文件；core 内 `OamShadow` 类型 2 份 |
+| OAM/扫描线 | `present_nes/oam*.rs`、`game-render-nes/oam_shadow.rs`、`render/oam` 再导出 | 30 / 112 | **是**：两套影子页 + 逻辑侧选槽 | **present-nes** 影子/裁剪；**present** 精灵描述 | `render::oam::*` 24 处/11 文件；core 内 `OamShadow` 类型 2 份 |
 | VRAM | `present_nes/vram.rs`、`state.rs:225-231` | 22 / 135（grep） | **是**：`chr`/`nametable`/`ppuaddr` 是 `RenderState` 公有字段 | **present-nes** 数据/上传；contract 只留 tile 偏移纯函数 | 直接字段读写：`state.rs` 8 处；`RenderState` 被 12+ 模块导入 |
 | PPU CHR/图案表 | `present_nes/ppu.rs`、`state.rs::chr` | 8 / 23 | **是** | **present-nes** CHR 8KB 数据；**contract** tile 偏移 | `chr` 字段 1 处；`state.rs:225` |
 | 调色板 | `present_nes/render.rs`、`world/room_draw.rs:122`、`title/mod.rs:147` | 36 / 229 | **是**：槽/写序与选择混在业务层 | **contract** 表/索引；**domain** 选择；**present-nes** `$3F00` 槽 | `palette` 词面 446 处（含数据表）；消费文件 36 |
@@ -97,7 +97,7 @@
 | 逻辑侧直接选 OAM 槽 | `rg -n 'render::oam::' crates/game-core/src` | **24 处 / 11 文件** | 10 个逻辑文件 23 处 + present_nes/enemy_sprite 1 处 |
 | 逻辑侧写 PPUADDR | `rg -n 'write_io\(0x2006' crates/game-core/src \| rg -v present_nes` | **20 处 / 6 文件** | world/room_load 2、camera/scroll 4、title/bridge 4、world/room_draw 2、frame/memory 4、frame/nmi 4（含测试 2） |
 | 逻辑侧写 APU | `rg -n 'write_io\((0x40|a, v)' crates/game-core/src/sound crates/game-core/src/frame/nmi.rs` | **4 处** | sound/hook 2、sound/mod 1、frame/nmi 1 |
-| core 内 present-nes 代码量 | `find crates/game-core/src/present_nes -name '*.rs' \| xargs wc -l` | **8 文件 / 2,425 行** | 与 `game-present-nes` 4/343 重复 |
+| core 内 present-nes 代码量 | `find crates/game-core/src/present_nes -name '*.rs' \| xargs wc -l` | **8 文件 / 2,425 行** | 与 `game-render-nes` 4/343 重复 |
 
 **结论**：迁移不是“把 65 个调用点改个名字”，而是先把 **2,425 行 present-nes 实现搬出 core**，逻辑侧只保留中性描述；调用点按 24/20/4 三组逐组换，保留旧再导出直到对拍绿。
 
@@ -133,12 +133,12 @@
 
 ### 3.2 拆分顺序（先纯数据/纯算法，再子系统）
 
-1. **P0 present-nes 搬出**：`present_nes/` 8 文件 2,425 行 → `game-present-nes` 的 `render/oam/ppu/vram`；core 的 `render/*` 保留再导出。循环 SCC 先少一个巨型节点。
+1. **P0 present-nes 搬出**：`present_nes/` 8 文件 2,425 行 → `game-render-nes` 的 `render/oam/ppu/vram`；core 的 `render/*` 保留再导出。循环 SCC 先少一个巨型节点。
 2. **P1 memmap 分层**：`raw.rs`、零页/内存布局常量 → contract；`*_face.rs` typed 视图 → domain（可先同 crate 子模块，不建 crate）。
 3. **P2 叶子子系统**：按行数从小到大 `ui(499) → ending(535) → pickup(596) → weapon(1749) → sound(4192) → title(4678)`；每个先建 `events.rs` 边界，再搬状态机。
 4. **P3 重子系统**：`world(7410) → samus(7498) → enemy(13960)`；`enemy` 最后，因为 34 文件且消费者最多。
 5. **P4 game 收口**：`frame` 只留 tick/NMI 调度/相位；`state` 只留状态聚合；删除 core 对子系统内部字段的直接访问。
-6. **P5 清理与登记**：裸地址棘轮下调、`ram_map` 搬 contract、layer ledger 补 `game-present-nes`/修正 `game-platform` 层名、补 3 个悬空 proof。
+6. **P5 清理与登记**：裸地址棘轮下调、`ram_map` 搬 contract、layer ledger 补 `game-render-nes`/修正 `game-platform` 层名、补 3 个悬空 proof。
 
 ### 3.3 拆 crate 的门槛与取舍
 

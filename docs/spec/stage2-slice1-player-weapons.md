@@ -29,7 +29,7 @@
    - 瓦片破坏结果是 S1 模拟输出（`Sim::destroyed_tiles()` 语义集合/列表，纯函数测试）；不改变 `RoomLayout` 持久化/呈现（S2）。
 7. **新生命初始化**：`Player::reset_to_new_life()` 语义（位置 (128,176)、health=300、`facing=Right`、速度/弹槽/能力/受击状态清零、输入锁与阶段 1 `new_ready` 一致），供 S5 调用。
 
-> 【2026-12-20 更正】玩家横向 8px 查撞在 `x` 环绕 256 且横向滚屏（`ScrollDir` 左/右）时须翻转名表页读取另一页的 `RoomLayout`（旧 `object_check_move_left/right` 语义，证据：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`）。S1 初版 `try_move_left/right` 只查当前页，导致 `s4-item-pickup` 自然路线在 f999 穿过左墙；Task8 已在 `crates/game-sim/src/player.rs` 补 `RoomCollision`、`tick_with_other_layout`、跨页 `check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`，`Sim` 传入 `other_layout`（证据：`docs/findings/stage4-slice4-items-progress.md` §3）。
+> 【2026-12-20 更正】玩家横向 8px 查撞在 `x` 环绕 256 且横向滚屏（`ScrollDir` 左/右）时须翻转名表页读取另一页的 `RoomLayout`（旧 `object_check_move_left/right` 语义，证据：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`）。S1 初版 `try_move_left/right` 只查当前页，导致 `s4-item-pickup` 自然路线在 f999 穿过左墙；Task8 已在 `crates/game-rules-nes/src/player.rs` 补 `RoomCollision`、`tick_with_other_layout`、跨页 `check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`，`Sim` 传入 `other_layout`（证据：`docs/findings/stage4-slice4-items-progress.md` §3）。
 
 ### 1.2 不在范围（各归切片）
 
@@ -55,15 +55,15 @@
 | crate | S1 职责 | 依赖 |
 |---|---|---|
 | `game-domain` | 语义类型扩展：10 态 `PlayerAction`、`Facing`、`Position`、`Health`（语义能量）、投射物/武器/伤害值对象、扩展 `GameEvent`、`AbilitySet` 复用；无 NES 地址/字节面 | 无 |
-| `game-sim` | 玩家状态机/物理/受击/死亡/输入解码/武器/投射物/炸弹/`Sim` 组合；确定性、无 I/O、无 `std::env::var*` | `game-domain`、`game-data`（只读：房间瓦片/区域/砖块表） |
+| `game-rules-nes` | 玩家状态机/物理/受击/死亡/输入解码/武器/投射物/炸弹/`Sim` 组合；确定性、无 I/O、无 `std::env::var*` | `game-domain`、`game-data`（只读：房间瓦片/区域/砖块表） |
 | `game-shell-pc` | `--kernel modern` 接线：契约投影、`ScenarioSpec.provisions` 应用、`--contract-provision` 等显式参数；legacy 路径不变 | 既有 |
 | `tools/contract/*` | 契约字段/事件/`provisions`/场景扩展、oracle 检测器、校验与测试 | 既有 |
-| `game-present*` | 阶段 2 后续切片扩展；S1 不新增呈现要求（投射物/炸瓦呈现属 S2） | 既有 |
+| `game-render*` | 阶段 2 后续切片扩展；S1 不新增呈现要求（投射物/炸瓦呈现属 S2） | 既有 |
 
 硬规则（继承宪章 §3.4 与阶段 0/1 约束）：
-- `game-domain`/`game-sim`/`game-present` 目录（strict）零架构门禁命中：不得出现 24 个禁用 NES 标识符（含 `ppu`、`vram`、`zeropage`、`bank`、`pulse` 子串等——注意 `impulse` 会命中 `pulse`）与 0x 地址区间字面量；常量用具名语义值/十进制整数（新地址只在 `game-shell-pc`/`tools/contract` legacy 目录中出现）。
+- `game-domain`/`game-rules-nes`/`game-render` 目录（strict）零架构门禁命中：不得出现 24 个禁用 NES 标识符（含 `ppu`、`vram`、`zeropage`、`bank`、`pulse` 子串等——注意 `impulse` 会命中 `pulse`）与 0x 地址区间字面量；常量用具名语义值/十进制整数（新地址只在 `game-shell-pc`/`tools/contract` legacy 目录中出现）。
 - 不读时钟/环境/随机；不出现 `std::env::var*` 行为开关（`no-env-hooks`）。
-- 旧核心冻结：不修改 `crates/game-core`；新内核不得依赖旧核心（`game-sim` 依赖中不得出现 `game-core`）。
+- 旧核心冻结：不修改 `crates/game-core`；新内核不得依赖旧核心（`game-rules-nes` 依赖中不得出现 `game-core`）。
 - 契约 v1 向后兼容：新字段/事件标 `since: "s2"`；`schema_version` 保持 `presentation-contract-v1`；旧场景未声明的新字段/事件不输出；`validate_stream` 忽略额外字段/未声明事件原则不变。
 - T2/T1 判据不放宽；先取证再改规格再改代码，禁止试错修比较器/阈值。
 
@@ -90,7 +90,7 @@ pub enum PlayerAction {
 
 > 【2026-12-19 更正】阶段 2 S4 将能量语义范围扩展为 0..=9999（四位 BCD）：0 罐满血 999、6 罐满血 6999（999+1000×罐数），`health_raw` 按四位 BCD 编码（6999→0x6999）。S1 所有 <1000 行为与 `provisions.health` 的 0..=999 边界保持不变；见 `docs/spec/stage4-slice4-items-progress.md` §4.5。
 
-- 能力集：复用 `game_domain::AbilitySet`（MORPH_BALL=bit0、MISSILES=bit1、BOMBS=bit2、ICE_BEAM=bit3、WAVE_BEAM=bit4、LONG_BEAM=bit5、HIGH_JUMP=bit6、VARIA_SUIT=bit7、SCREW_ATTACK=bit8）。与旧 `$6878` gear 字节的映射（【2026-12-17 口径澄清】方向拆分：语义→gear 的 `Player::gear_from_abilities()` 位于 `game-sim`，为 strict 内唯一 gear 位映射（十进制/位移/查表，不写 hex 地址）；gear→语义 `abilities_from_gear()` 与 `provisions`/BCD 边界转换位于 `game-shell-pc`；两侧映射必须互为表内位的一一对应，`tests/contract` 钉住；A 级证据）：
+- 能力集：复用 `game_domain::AbilitySet`（MORPH_BALL=bit0、MISSILES=bit1、BOMBS=bit2、ICE_BEAM=bit3、WAVE_BEAM=bit4、LONG_BEAM=bit5、HIGH_JUMP=bit6、VARIA_SUIT=bit7、SCREW_ATTACK=bit8）。与旧 `$6878` gear 字节的映射（【2026-12-17 口径澄清】方向拆分：语义→gear 的 `Player::gear_from_abilities()` 位于 `game-rules-nes`，为 strict 内唯一 gear 位映射（十进制/位移/查表，不写 hex 地址）；gear→语义 `abilities_from_gear()` 与 `provisions`/BCD 边界转换位于 `game-shell-pc`；两侧映射必须互为表内位的一一对应，`tests/contract` 钉住；A 级证据）：
   | 语义能力 | gear 位 | 语义能力 | gear 位 |
   |---|---|---|---|
   | MORPH_BALL | 0x10 | BOMBS | 0x01 |
@@ -117,7 +117,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 ### 3.3 输入意图
 
-- `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }` 属 `game-domain` 语义值对象；`InputDecoder`（`game-sim/src/input.rs`）每 tick 生成（等价旧 `ReadJoyPads`；`Buttons` 语义字段 shoot/jump/select/start/up/down/left/right，旧位序 A/B/Select/Start/Up/Down/Left/Right）：
+- `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }` 属 `game-domain` 语义值对象；`InputDecoder`（`game-rules-nes/src/input.rs`）每 tick 生成（等价旧 `ReadJoyPads`；`Buttons` 语义字段 shoot/jump/select/start/up/down/left/right，旧位序 A/B/Select/Start/Up/Down/Left/Right）：
   - 若 `new != old`：`changed.shoot = new.shoot`；其余键 x：`changed.x = new.x && !old.x`（等价旧 `((old & !0x40) ^ new) & new`：B 位在 old 中被屏蔽，故其它键变化时按住的 B 也在 changed 中）；`retrig = changed`；`retrig_delay = 32`。
   - 否则（`new == old`）：`changed = 0; retrig = 0; retrig_delay = retrig_delay.wrapping_sub(1); if retrig_delay == 0 { retrig = new; retrig_delay = 8 }`
   - `old = new`。状态跨 Title→Game 连续维护（从 `Sim::new` 起每 tick 更新；初始 `old=0, retrig_delay=0`）。

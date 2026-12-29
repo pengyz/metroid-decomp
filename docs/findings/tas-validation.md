@@ -39,7 +39,7 @@
 - **B4 动画计时相位**：30FPS bit6 / `anim_delay` 2 帧差（不影响激活/伤害/移动时）——相位冻结；若影响行为归 A。
 - **B5 回放对齐仪器**：载入窗长度 `pre_freeze`（`content.rs load_window_pre_freeze_ticks`）与 `data/contract/lag_frames.json`（FIFO 慢迭代；305→307 lag）
   仅用于让同一输入在墙钟帧轴上落同一个 tick，**不是验收门**、不扩展新拟合。
-- **B6 NES 抽象债**：`name_table_page`/`display_page`/`active_page`/`RoomLoadWindow` 等 NES 页面/帧概念在 game-sim 中的存量——
+- **B6 NES 抽象债**：`name_table_page`/`display_page`/`active_page`/`RoomLoadWindow` 等 NES 页面/帧概念在 game-rules-nes 中的存量——
   冻结扩展，迁 Stage B / Task7b（见 plan §P4）。
 
 ## 4. 口径修正（contract/事件层，非 sim 逻辑）

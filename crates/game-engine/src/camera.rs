@@ -4,7 +4,7 @@
 //! `game-domain::Viewport.scroll_x/scroll_y`（u16）是滚屏/相机输入，
 //! 本模块是应用/呈现层的现代相机状态，不写回 NES 像素坐标，不进 sim tick。
 
-use game_present::ViewportGeometry;
+use crate::viewport::ViewportGeometry;
 
 /// 相机跟随配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,7 +92,7 @@ fn step_toward(current: u16, desired: u16, smoothing: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_present::{NES_VIEWPORT, WIDESCREEN_VIEWPORT};
+    use crate::viewport::{NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 
     #[test]
     fn follow_centers_target_and_clamps_to_room_bounds() {

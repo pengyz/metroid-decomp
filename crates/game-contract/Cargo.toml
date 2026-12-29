@@ -17,7 +17,8 @@ game-app = { path = "../game-app" }
 game-audio-apu = { path = "../game-audio-apu" }
 game-data = { path = "../game-data" }
 game-domain = { path = "../game-domain" }
+game-engine = { path = "../game-engine" }
 game-platform = { path = "../game-platform" }
-game-present = { path = "../game-present" }
-game-present-nes = { path = "../game-present-nes" }
-game-sim = { path = "../game-sim" }
+game-render = { path = "../game-render" }
+game-render-nes = { path = "../game-render-nes" }
+game-rules-nes = { path = "../game-rules-nes" }

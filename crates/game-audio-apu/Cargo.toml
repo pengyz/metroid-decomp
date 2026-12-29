@@ -10,4 +10,4 @@ path = "src/lib.rs"
 
 [dependencies]
 game-domain = { path = "../game-domain" }
-game-present = { path = "../game-present" }
+game-render = { path = "../game-render" }

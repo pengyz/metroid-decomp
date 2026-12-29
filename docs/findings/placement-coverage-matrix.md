@@ -218,7 +218,7 @@
   - varia：fail(diverge) 同首分歧 f957；差异统计 `player.health` 513、map_x/map_y/scroll_direction 357、facing/area/door_entry/scroll/in_lava 351、scroll_x 10、scroll_y 6、position_x 4；f970 768 双端、f1250 405 双端 successful；同归 known-gap 8。
   - highjump：pass(match)（940..1150 全一致；f1000 跳起 y 113→80 峰（f1009-1011）、f1041 落地 standing；f1040 的 a 在空中被忽略，仅一次 `player_jumped`）。
 - 渲染（`render_compare.py analysis/contract/<sid>/shots <sid> --from-frame .. --to-frame .. --out .../render.json --images .../render-cmp`）：lava/varia 940..1250 共 311 帧，17 一致 294 差（f957 起 9614px、f960 26905px，末帧 22279/23212px 全屏 bbox）——pan 1 帧相位 + 岩浆伤害相位 + 死亡动画时长差；highjump 940..1150 共 211 帧 211/211 逐像素一致。
-- 实现/字段：岩浆（`crates/game-sim/src/player.rs` `in_lava()` / `lava_and_move_check` / 位移减半 / 再跳（SamusJump 07:D002，`refs/m1disasm/SRC/prg7_engine.asm:3494-3499`；SamusRun 岩浆再跳 :2937-2938）） + 新观测字段（`world.samus_in_lava`←$0064、`player.jump_displacement`←$030F、`player.velocity_y`←$0308，四端同步，mapping_version `02dff616...`）已在 22804c6e/61aa541a 提交；高跳/重力服实现既有（HIGH_JUMP_GRAVITY=18 vs 24）。
+- 实现/字段：岩浆（`crates/game-rules-nes/src/player.rs` `in_lava()` / `lava_and_move_check` / 位移减半 / 再跳（SamusJump 07:D002，`refs/m1disasm/SRC/prg7_engine.asm:3494-3499`；SamusRun 岩浆再跳 :2937-2938）） + 新观测字段（`world.samus_in_lava`←$0064、`player.jump_displacement`←$030F、`player.velocity_y`←$0308，四端同步，mapping_version `02dff616...`）已在 22804c6e/61aa541a 提交；高跳/重力服实现既有（HIGH_JUMP_GRAVITY=18 vs 24）。
 
 ## M13/M14 详情（Task 10，2026-12-27）
 
@@ -336,7 +336,7 @@
   game_mode_changed oracle f1250/modern f1249；known-gap 17）、f1256–10000（`player.action`='other' vs
   'elevator'，known-gap 18；`ending_kind` 14 帧与 credits `world.scroll_y` 相位，known-gap 17）；
   checkpoints 800/940/1000 一致。
-- 修复：`crates/game-sim/src/sim.rs scroll_y()`——Ending 模式投影 `EndingState::scroll_y`
+- 修复：`crates/game-rules-nes/src/sim.rs scroll_y()`——Ending 模式投影 `EndingState::scroll_y`
   （NES 同一 `$FC ScrollY` 变量，原版 EndGame/RollCredits 滚动量）；单测
   `task10_ending_credits_scroll_projects_world_scroll_y`。`player.action`/`ending_kind`/`FrameCount`
   差异按 known-gap 登记不修（用户 m30577「早一帧/晚一帧可忽略」+ 红线不改 FrameCount 时钟）。

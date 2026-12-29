@@ -2,12 +2,12 @@
 
 > 任务 #421（`tsk_01M97MH019M1C1Q628ZEJ7`）。扫描树 `37cb7174`（本卡提交前的生产代码树；后续提交 `023b3bd0` 只改本文档）。
 > 只读扫描：`analysis/verify/421/oam_scan.py` → `oam_scan.csv`（analysis 被 gitignore；复跑命令见 §1.3）。
-> 结论先行：`$0200-$02FF` 的**存储真源**已 typed（`game-present-nes::OamShadow`），但**生产写面仍以裸地址为主**：20 个裸写调用、16 个 title 写队列、2 个 256B 清页循环；槽 0–63 没有固定身份，是按 `SpritePagePos` 顺序分配的临时槽。
+> 结论先行：`$0200-$02FF` 的**存储真源**已 typed（`game-render-nes::OamShadow`），但**生产写面仍以裸地址为主**：20 个裸写调用、16 个 title 写队列、2 个 256B 清页循环；槽 0–63 没有固定身份，是按 `SpritePagePos` 顺序分配的临时槽。
 
 ## 0. 结论
 
 - 页格式：64 槽 × 4 B = 256 B，字节序 `{Y, tileID, attributes, X}`；`Y` 是 PPU 的 `Y+1` 形（ROM `WriteSpriteRAM 07:DEE6` 写前 `dec SpriteRAM.0.y,x`，`refs/m1disasm/SRC/prg7_engine.asm:6319-6320`）。
-- **存储真源已 typed，生产写面仍以裸地址为主**：`crates/game-present-nes/src/oam_shadow.rs:47` `OamShadow { page: [u8;0x100] }` 是唯一页；`OamEntry`（`:19-44`）是 4 B 槽视图；`memmap/raw.rs:61/100` 把字节读写拦截进 typed 页。但业务仍通过 `write_ram(0x0200+…)` 写页。
+- **存储真源已 typed，生产写面仍以裸地址为主**：`crates/game-render-nes/src/oam_shadow.rs:47` `OamShadow { page: [u8;0x100] }` 是唯一页；`OamEntry`（`:19-44`）是 4 B 槽视图；`memmap/raw.rs:61/100` 把字节读写拦截进 typed 页。但业务仍通过 `write_ram(0x0200+…)` 写页。
 - 重扫口径（§1）后的生产面：**20 个裸写调用**（17 个纯写 + 2 个读改写 + 1 个 `frame/memory.rs:797` 适配层；业务 19）、**16 个 title 写队列 `push((0x02xx,..))`**、**2 个整页清循环**（各展开 256 次）、**6 个整页 `oam_shadow()` 视图**、**1 条 OAM DMA**。直接读独立调用 0，HUD 的读改写 2 处（`ui/hud.rs:57/61`）。
 - 关键写面不是“4 个零散点”，而是：`present_nes/oam.rs:113-116` **每画一枚精灵写 4 字节**（热路径）、`ui/hud.rs` **12 个 OAM 写/RMW 语句**、`title/mod.rs` 的 16 个写队列 + 2 个 256 字节清页循环。Memory 退役下一步应优先搬 `present_nes/oam.rs` 与 `ui/hud.rs`。
 - 测试面另有 **35 个裸读写**（9 写 + 26 读）与 **13 个页视图**；裸地址写法在测试里仍很顺手，迁移后应提供 typed 构造口。
@@ -49,7 +49,7 @@ python3 analysis/verify/421/oam_scan.py
 # 输出 analysis/verify/421/oam_scan.csv / summary.txt
 
 rg -n '0x0200u16|0x020[0-3]|x_sprite|\bti\b|\bme\b' crates/game-core/src --glob '!**/tests.rs'
-rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-present-nes/src --glob '!**/tests.rs'
+rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-render-nes/src --glob '!**/tests.rs'
 ```
 
 ## 2. 直接面清单（生产代码）
@@ -147,7 +147,7 @@ title/结局的精灵表用**固定字节偏移**，不是 gameplay 的 `SpriteP
 ### 4.1 必须保留页
 
 ```rust
-// game-present-nes（已是现状）
+// game-render-nes（已是现状）
 pub struct OamShadow { page: [u8; 0x100] }
 impl OamShadow {
     pub fn page(&self) -> &[u8; 0x100];       // DMA 源

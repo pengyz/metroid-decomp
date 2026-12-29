@@ -37,7 +37,7 @@ Status: draft（只出方案，`crates/` 零改动）
 ### B4 宽屏
 
 - 目标态：16:9 宽屏渲染（如 320×224 或 384×216），保留像素风与滚动跟随；可选「原比例/宽屏」。
-- 依赖缝：`game-core` 渲染目前固定 256×240 的视口；`render/frames.rs` 的裁剪/滚动窗口需参数化；`game-present-nes` 已有 NES 调色板/精灵搬运；`game-shell-pc` 负责缩放/黑边。
+- 依赖缝：`game-core` 渲染目前固定 256×240 的视口；`render/frames.rs` 的裁剪/滚动窗口需参数化；`game-render-nes` 已有 NES 调色板/精灵搬运；`game-shell-pc` 负责缩放/黑边。
 - 对 Stage A：L4 的 172 格是 256×224 可见窗判等，宽屏会改变几何——必须只在 `modern` 下启用，L4 判定腿仍跑保真几何。风险=滚动边界越界读写、Sprite 0 命中不可用（宽屏无 scanline 语义）。
 - 前置：视口参数化 + 渲染单测（同帧两视口裁剪正确）。
 
@@ -90,7 +90,7 @@ game-core（纯逻辑）
   └─ modern/*          # 仅 feature=modern 编译；读 fidelity 状态，写扩展状态
 game-platform（trait）
   ├─ Input（现有）+ SaveStorage/MapData（新增 trait，默认 no-op 实现）
-game-present-nes（渲染）
+game-render-nes（渲染）
   └─ viewport 参数化：256×240（保真）/ 宽屏（modern）
 game-shell-pc（壳）
   └─ 开关解析、存档槽、地图窗口、宽屏缩放

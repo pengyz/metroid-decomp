@@ -12,5 +12,5 @@ path = "src/main.rs"
 game-app = { path = "../game-app" }
 game-audio-apu = { path = "../game-audio-apu" }
 game-platform = { path = "../game-platform" }
-game-present-nes = { path = "../game-present-nes" }
+game-render-nes = { path = "../game-render-nes" }
 game-shell-pc = { path = "../game-shell/game-shell-pc" }

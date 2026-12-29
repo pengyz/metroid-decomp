@@ -10,7 +10,7 @@
 | # | 概念 | 命中 | 文件 | 主要落点（文件:行） | 主要消费者（文件:行） | 建议归属 |
 |---|---|---|---|---|---|---|
 | 1 | PPU 寄存器/页 | 257 | 41 | `frame/nmi.rs:23`、`frame/memory.rs:17`、`present_nes/ppu.rs:18` | `world/room_draw.rs:22`、`title/mod.rs:260`、`enemy/pipe_bug_hole.rs:125` | **present-nes**（game 只留影子） |
-| 2 | OAM/扫描线 | 112 | 30 | `game-present-nes/src/oam_shadow.rs:9`、`present_nes/oam_shadow.rs:7` | `world/elevator.rs:110`、`weapon/projectile.rs:281` | **present-nes + present** |
+| 2 | OAM/扫描线 | 112 | 30 | `game-render-nes/src/oam_shadow.rs:9`、`present_nes/oam_shadow.rs:7` | `world/elevator.rs:110`、`weapon/projectile.rs:281` | **present-nes + present** |
 | 3 | CHR/图案表 | 20 | 7 | `present_nes/render.rs:180`、`present_nes/ppu.rs:56` | `state.rs:225`、`title/gfx.rs:63` | **present-nes**（数据）/ contract（tile 偏移） |
 | 4 | 调色板 | 223 | 35 | `present_nes/render.rs:194`、`world/room_draw.rs:122` | `title/mod.rs:147`、`enemy/mother_brain.rs:22`、`frame/nmi.rs:46` | **contract 表 + domain 选择 + present-nes 硬件槽** |
 | 5 | NMI/IRQ | 56 | 25 | `frame/nmi.rs:56`、`frame/memory.rs:18` | `world/room_load.rs:121`、`title/bridge.rs:1831` | **present-nes 信号 + game 调度** |
@@ -83,7 +83,7 @@ python3 analysis/verify/417/inventory.py
 ### 2.2 OAM/扫描线（112 命中 / 30 文件）
 
 **落点（PPU）**：
-- `crates/game-present-nes/src/oam_shadow.rs:9` `OAM_BASE=0x0200`、`:19` `OamEntry`
+- `crates/game-render-nes/src/oam_shadow.rs:9` `OAM_BASE=0x0200`、`:19` `OamEntry`
 - `crates/game-core/src/present_nes/oam_shadow.rs:7` 再导出 + `:11` `NesMapped`
 - `crates/game-core/src/present_nes/render.rs:245` `oam: &[u8]` → `FrameBuffer`
 - `crates/game-core/src/state.rs:123` `oam: OamShadow` 字段

@@ -1,0 +1,284 @@
+# MZM 概念对齐与架构清理规格（方案 B）
+
+> 状态：用户 m37741 选定方案 B（先写本 spec，按 B 实施，完成后由子 agent 对抗复核）。
+> 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)。
+> 参考实现：`refs/mzm`（Metroid: Zero Mission 社区反编译，只读线索，D5；不复制代码/数据）。
+> 配套：[MZM 资源/房间/渲染分析](../findings/mzm-resource-room-rendering-analysis.md)、[Phase 0 现代化计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)、[现代引擎能力 backlog](../design/modern-engine-capability-backlog.md)。
+
+## 1. 摘要
+
+本轮不是继续给现有代码打补丁，而是先把「房间、地图、相机/滚动、模式、图层、存档」六个概念对齐到 MZM（官方重制版）的程序结构，明确哪些概念必须继承、为什么、怎么落，并同步清理以 NES 复刻为默认假设的 crate 划分。目标架构采用方案 B：
+
+- 新建 `game-engine`：规则无关的引擎内核语义层（视口几何、相机状态、地图/世界语义、活动/模式状态、图层组织；后续切片持续填充）。
+- 原 `game-rules-nes` 改名为 `game-rules-nes`：NES 1986 规则内核（保真行为不变）。
+- 原 `game-render` 改名为 `game-render`：中立呈现契约（Scene/Renderer 接口）。
+- 原 `game-render-nes` 改名为 `game-render-nes`：NES 保真渲染后端。
+
+本轮完成 spec 与方案 B 的第一切片（S1：crate 落位、依赖门禁、引擎内核基础类型迁移），不改小地图实现、不改 NES 规则行为、不引入 MZM 数据或能力。S2 起按切片推进场景图层/叠加渲染、房间定义与实例、相机与滚动语义、模式状态机与存档分层；小地图在房间语义落地后再讨论。
+
+## 2. 目标、非目标与约束
+
+### 2.1 目标
+
+1. 用 MZM 的语义概念重述本仓的领域模型：RoomDefinition/RoomInstance、AreaMapGrid/WorldData、CameraState/ScrollRegion、GameMode、语义图层、分层存档。
+2. 清理以 NES 为默认的 crate 架构：明确的引擎层；规则层与渲染层解耦；渲染后端可替换；叠加层进入语义场景。
+3. 给出可执行的切片计划与每片的验收门禁；本轮落地 S1。
+4. 回答架构问题：是否需要引擎层（需要）、是否抽象图层（需要，语义层）、渲染层怎么做（引擎状态→中立 Scene→具体后端）、headless 程序是否保留（保留为同一引擎的 driver）。
+
+### 2.2 非目标（本轮不做）
+
+- 不重写 NES 规则内核；不改默认路径行为；不改模拟 tick 顺序（D4）。
+- 不把 NES 单屏房间自动改造成多屏房间；不改变 NES 关卡/房间数据。
+- 不引入 MZM 的 GBA 硬件机制（240×160、15×10 块、4 BG/VRAM/DMA/硬件滚动、BG3 视差、RLE/LZ77 解压），不复制 MZM 代码/数据（D5）。
+- 本轮不实现小地图/地图 UI；不实现宽屏画面填充（S2）。
+- 不恢复旧的 `game-core`/`game-leaf`/`game-oracle`。
+
+### 2.3 约束
+
+- D3/D4：ROM 与 NES 行为是保真默认路径的唯一真相；原版 quirks 只登记不修。
+- D5：MZM 仅作结构线索；语义结论须自证，不照抄。
+- D8：验收以功能用例+人看录像为准；视觉像素对拍仅 smoke。
+- §8 禁止逻辑层测试钩子；strict 源码扫描（NES 概念/地址不得进入领域、规则与引擎/呈现契约层）。
+- 小步提交；门禁改动单独 commit；任何步骤完成后独立 verifier 对抗复核，verdict=pass 才算完成。
+
+### 2.4 现状关键事实（证据指针）
+
+- NES 房间布局固定 32×30 格（256×240）：`crates/game-rules-nes/src/content.rs:14-16`（改名后 `crates/game-rules-nes/src/content.rs`）。
+- 世界图 1024B（32×32），以 `map_y*32+map_x` 查房号：`crates/game-rules-nes/src/world.rs:12-41`；实测 WorldMap 511 个非 FF 格、仅 47 个不同房号（46 个房号重复，最多一个房号占 44 格）→「房间定义模板」与「地图屏幕格」不是一回事。
+- NES 滚动：页面滚动触发阈值 113/143、scroll_x 0..255 回绕、翻页、载房冻结：`crates/game-rules-nes/src/scroll.rs:16-49`；规范 `docs/spec/stage2-slice2-world-presentation.md:76-105`。
+- 现代相机：`crates/game-engine/src/camera.rs:11-65`，只被 `SimSession` 更新，渲染不消费（`crates/game-app/src/view.rs:200-214` 仍用 NES 页滚动）；相机夹取到 room−viewport。
+- 小地图/暂停地图/存档反馈在 `crates/game-pc/src/main.rs:565-586` 对裁剪后的 RGB 后处理；`crates/game-app/src/ui.rs:219-311`。
+- 地图投影由 `RoomMetadata.map` 单格 + 占位 row-major 回退：`crates/game-engine/src/map.rs`；探索按 `RoomKey`：`crates/game-domain/src/progress.rs:134-170`；存档 `SaveSnapshotV1` 同时存 NES 世界态与相机/探索：`crates/game-domain/src/save.rs`。
+- MZM 房间为多屏（clipdata 宽高，16px 块，15×10 块/屏，最多 32×32 块）：`refs/mzm/src/room.c:381-382`；`refs/mzm/src/data/rooms/norfair/norfair_0.c:4-14`。
+- MZM 滚动区域 8 字节/项，最多 2 个同时生效，期望相机与显示偏移分离：`refs/mzm/include/structs/scroll.h:8-28,104`、`refs/mzm/src/scroll.c:240-413,446-577`、`refs/mzm/src/scroll.c:723-862`。
+- MZM 探索位图 `gVisitedMinimapTiles[AREAS][32]`（每屏 1 bit），`gMinimapX/Y = samusX/15 + mapX`：`refs/mzm/include/structs/minimap.h:10`、`refs/mzm/src/minimap.c:231-285`、`refs/mzm/include/structs/save_file.h:62-67`。
+- MZM 模式：`GameMode` 独立暂停地图、`SubGameMode` 门过渡/游玩/载房/死亡/NO_CLIP：`refs/mzm/include/constants/game_state.h:7-24,72-79`、`refs/mzm/src/in_game.c:49-183`。
+- MZM 房间定义字段（tileset、BG0..3、clipdata、三层精灵层+事件、mapX/mapY、effect、music）：`refs/mzm/include/structs/room.h:62-89`。
+
+## 3. 概念对齐（MZM → 本仓语义）
+
+### 3.1 房间：定义（Definition）与实例（Instance）
+
+**MZM 语义**：`RoomEntryRom/RoomEntry` 是房间定义（静态数据+运行态，含 bg/clipdata/sprite layers/mapX/mapY/effect/music）；地图格（屏）是 240×160 的格子，房间可跨多屏（clipdata 宽高）；`mapX/mapY` 是房间左上角在地图上的屏幕单元。房间身份为 `area + room id`，连接（门）引用 destination door，门指向 source room 完成切换。
+
+**本仓现状**：`RoomKey{area,index}` 同时充当内容模板 id 与布局（固定 32×30）；`RoomMetadata.map` 只有一个格，默认全空并回退 row-major；探索按 `RoomKey`。这混淆了「NES 房间定义（模板）」与「地图屏幕实例」。
+
+**目标语义（概念层，规则无关）**：
+
+- `RoomDefinition`：静态定义——几何（宽×高，单位块/屏）、背景层与 tileset、clipdata/碰撞、对象/精灵层、地图原点（屏幕单元 `map_x/map_y`）、滚动区域、可选效果与音乐、连接/门。
+- `RoomInstance`：地图上的一个实例——`AreaId` + 定义 key + 屏幕原点 + 覆盖的屏幕范围 + 运行时状态（实体/事件）。
+- `ScreenCell`：地图单元 = 一屏（NES 256×240 / MZM 240×160 只是像素口径，不是概念）；地图网格 32×32。
+- 房间身份 = 实例 id（区域+屏幕/定义引用）；实例可引用同一 `RoomDefinition` 多次。
+
+**NES 适配（S3 落地）**：NES WorldMap 每格 = 一个 1 屏 `RoomInstance`，引用该格房号对应的 NES 房间定义（`room_streams(area)[index]`）；同房号多格 = 多实例共享模板，**不自动合并**为多屏房间（假设 A1，数据未证明分组规则前不做推断）。地图投影与探索改为按屏幕格位图；`RoomKey` 保留为内容模板键。
+
+### 3.2 地图与探索：AreaMapGrid 与 WorldData
+
+**MZM 语义**：每区 32×32 地图，每格 1 bit 已探索；探索位随切房/帧/拾取/读档更新；`SaveWorldData` 持久化 explored、never-reform blocks、items、hatches、events。
+
+**本仓现状**：`Progress.explored: Vec<RoomKey>` + `MapProjection` 由 `RoomMetadata.map` 推算；默认内容包无地图数据，走 row-major 占位（`fallback=true`）。
+
+**目标语义（地图单元与探索持久化）**：
+
+- `AreaMapGrid`: 32×32 的 `ScreenCell` 位图（探索位）；不是 `Vec<MapCell>` 稀疏列表。
+- `WorldData`（持久）：`explored: AreaMapGrid per area`、收集道具、已开门（hatch）、已触发事件、已破坏不再生的砖块；与运行时瞬态（当前房间实体、计时器、相机）分离。
+- 地图投影（`MapProjection`）成为 `WorldData` 的只读查询/投影结果，不再依赖 `RoomMetadata.map` 单格推断；占位列回退仅作为旧内容兼容路径保留到迁移完成。
+
+### 3.3 相机与滚动：CameraState 与 ScrollRegion
+
+**MZM 语义**：
+
+- `Scroll` 区域 = 8 字节 `{x_start, x_end, y_start, y_end, breakable_x, breakable_y, extended_direction, extended_value}`（块坐标），按当前 Samus 所在的至多 2 个区域合成相机期望位置（双区域取平均），可被破坏砖块/电梯扩展；边界夹到房间 clipdata 尺寸。
+- 期望相机 `gCamera` 与显示偏移 `gBg1` 分离；`gScrollingVelocityCaps` 限制每帧偏移；锚点 X 居中、Y 60%；有锁屏时用锁定点/中点；无 scroll 区域房间走退化相机（X 居中、Y 60%、morph 偏移、边界夹取）；"屏幕移动而房间不动"的滚动语义由 BG 偏移表达。
+- 地图单元=屏，`mapX/mapY` 是房间左上角屏幕单元。
+
+**本仓现状**：NES 页滚动（阈值 113/143、翻页、scroll_x 回绕、冻结）在 `game-rules-nes::scroll` / `sim.rs`；app 层另有一个 `Camera`（夹取+死区+平滑），只更新不被渲染消费。两条轨道互不相干。
+
+**目标语义（滚动区域与相机）**：
+
+- `CameraState{desired, displayed, velocity_caps, anchor_x, anchor_y, lock_screen, no_scroll_fallback}`；`ScrollRegion{rect, breakable, extension}`；规则集（ruleset）决定相机/滚动算法。
+- 现代 ruleset：按 MZM 概念用 scroll 区域+速度帽+锚点+锁屏实现；相机状态成为渲染输入（渲染消费 `displayed` 相机与视口）。
+- NES 保真 ruleset：保留页滚动触发/翻页/回绕/冻结作为行为合同（D4），适配器把页滚动映射为场景的 `scroll_x/scroll_y/display_page`；不套用 MZM 区域算法。
+- 视口几何 `ViewportGeometry` 是引擎/呈现契约的共享值；`camera.follow` 不再夹取到 NES 32×30 房，而由 ruleset 给出房间/滚动约束。
+
+### 3.4 连接（门/区域/事件）
+
+**MZM 语义**：门数据 `{type, source_room, x_start..y_end, destination_door, x_exit, y_exit}`；进入门后 `gLastDoorUsed = pDoor->destination_door`，新房间 `= pDoor->source_room`；有 area connection（区域切换）与 event 门（事件门槛）；门实体按房间数据加载。
+
+**本仓现状**：`RoomGraph` 有 `RoomEdge`（连接边），默认图无边；NES 门/电梯由房间对象与 `decode_door_info`/`decode_elevator_info` 在 sim 中驱动；区域切换 `switch_area`。
+
+**目标语义（连接数据）**：
+
+### 3.5 模式状态机（GameMode）
+
+**MZM 语义**：`GameMode` 顶层（InGame/MapScreen/Title/GameOver/Cutscene 等）；`InGame` 内 `SubGameMode`（DoorTransition/Playing/LoadingRoom/Dying/NoClip）；暂停地图是独立 GameMode，不嵌套在 InGame 的 tick 里。
+
+**本仓现状**：`game-domain::mode::Mode{Title,Game,Ending}`；`game-rules-nes` 内部有内容/暂停；`game-app::ui::Activity{Explore,Paused,Map,DoorTransition}` 只是镜像，输入路由用。
+
+**目标语义（模式状态机）**：
+
+### 3.6 图层与场景（语义图层，不是 GBA 硬件层）
+
+**MZM 语义**：BG0..BG3 各自 tileset/palette/滚动属性/压缩（BG3 视差），精灵层三层（default/first/second，按事件切换），HUD/小地图用对象/瓦片层渲染；渲染由 GBA 硬件完成。
+
+**本仓现状**：`game-render::Scene{background:TileGrid, sprites:Vec<Sprite>, palettes, backdrop}`；`Renderer::render_scrolled_viewport`；小地图/暂停地图/存档反馈在 `game-pc` 对 RGB 后处理。
+
+**目标语义（语义图层）**：
+
+- `Scene` 增加语义图层：`Background`（可含多背景层：tiles/tileset/palette/scroll factor/priority/wrap）、`Sprites`、`Overlay`（HUD/Minimap/PauseMap/SaveFeedback）。图层是**语义**抽象（用于组合与后端映射），不是 GBA 的 BG0..3 编号。
+- 后端（render-nes / 未来现代后端）把语义图层映射到硬件/像素；NES 后端的保真路径（256×240、8 sprites/scanline、优先级、CHR-RAM）不变；层抽象不得改变默认像素。
+- 叠加层进入 Scene（由 app/engine 组装），shell 只做最终裁剪/缩放/呈现；解决宽屏右侧空白与小地图画在空白区的问题（S2）：宽屏视口下场景内容填满视口（从邻接屏幕/连续世界取内容，而非拉伸），minimap 锚定在游戏内容/视口之上。
+- 渲染流程：`Engine state → rules-nes rules → app view projection → Scene（含 camera/viewport/overlay）→ Renderer backend → Frame → shell crop/scale/present`。
+
+### 3.7 存档分层
+
+**MZM 语义**：`SaveWorldData` 持久化探索位图、已破坏不再生砖块、道具、hatch、事件；房间/角色/相机为运行时态。
+
+**本仓现状**：`SaveSnapshotV1`（MDSV/版本 1/3 槽/CRC32）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`explored:Vec<RoomKey>`。
+
+**目标语义（存档分层）**：
+
+## 4. 目标架构（方案 B）
+
+### 4.1 crate 职责与依赖
+
+| crate | 角色 | 依赖 | 禁止 |
+|---|---|---|---|
+| `game-domain` | 纯领域值对象 | 无 | 全部其他 crate |
+| `game-engine`（新） | 规则无关的引擎内核语义：视口几何、相机状态、地图投影、活动/模式状态；后续 RoomDefinition/RoomInstance/AreaMapGrid/WorldData/CameraState/GameMode/图层 | `game-domain` | `game-data`/`game-platform`/`game-render`/`game-render-nes`/`game-rules-nes`/`game-audio-apu`/`game-app`/组合根/工具 |
+| `game-rules-nes`（原 `game-rules-nes`） | NES 1986 保真规则内核 | `game-domain`、`game-data`（后续可消费 `game-engine`） | `game-platform`/`game-render`/`game-render-nes`/shell/oracle/app/组合根/工具 |
+| `game-render`（原 `game-render`） | 中立呈现契约：`Scene`/`TileGrid`/`Sprite`/`Renderer`/`AudioRenderer`/`Frame` + 视口几何重导出 | `game-domain`、`game-engine` | `game-data`/`game-platform`/`game-rules-nes`/`game-render-nes`/后端/app/组合根/工具 |
+| `game-render-nes`（原 `game-render-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `game-core`/`game-platform`/shell/oracle/rules-nes/app/组合根 |
+| `game-audio-apu` | APU 保真音频后端 | `game-render`、`game-domain` | 平台/shell/oracle/rules-nes/app/组合根 |
+| `game-app` | 会话装配、输入/脚本、存档调用、UI 流程；不依赖任何具体后端 | `game-platform`、`game-engine`、`game-rules-nes`、`game-render`、`game-domain`、`game-data` | `game-render-nes`/`game-audio-apu`/组合根/工具 |
+| `game-contract` / `game-pc` | 组合根：产品入口/契约测试台 | 可依赖后端与 `game-app`/`game-engine`/`game-rules-nes` 等 | 互相依赖、legacy `game-core`/`game-leaf`/`game-oracle`、`game-tools`/`pack-tool` |
+| `game-platform` | 平台 trait | 无 | 其他（保持） |
+| `game-shell-pc` | PC 平台壳 | `game-platform` | 其他（保持） |
+| `game-tools` / `pack-tool` | 离线工具/ROM 打包 | 保持现状 | 后端/组合根 |
+
+```mermaid
+flowchart TB
+  DOMAIN["game-domain<br/>纯值对象"] --> ENGINE["game-engine<br/>引擎语义（新增）"]
+  DOMAIN --> RULES["game-rules-nes<br/>NES 规则内核（原 game-rules-nes）"]
+  DATA["game-data<br/>内容包/ROM 表"] --> RULES
+  DOMAIN --> RENDER["game-render<br/>呈现契约（原 game-render）"]
+  ENGINE --> RENDER
+  RENDER --> RENDERNES["game-render-nes<br/>NES 保真后端（原 game-render-nes）"]
+  DATA --> RENDERNES
+  RENDER --> AUDIO["game-audio-apu<br/>APU 后端"]
+  DOMAIN --> AUDIO
+  PLATFORM["game-platform"] --> APP["game-app<br/>会话/装配"]
+  ENGINE --> APP
+  RULES --> APP
+  RENDER --> APP
+  DOMAIN --> APP
+  DATA --> APP
+  APP --> CONTRACT["game-contract<br/>组合根"]
+  APP --> PC["game-pc<br/>组合根"]
+  RENDERNES --> CONTRACT
+  RENDERNES --> PC
+  AUDIO --> CONTRACT
+  AUDIO --> PC
+  PLATFORM --> CONTRACT
+  PLATFORM --> PC
+```
+
+### 4.2 依赖门禁（与上图一致）
+
+- `gates/cli.py`：`DEP_KNOWN_PACKAGES` 增 `game-engine`、改名三件套；`DEP_BACKEND_PACKAGES={"game-render-nes","game-audio-apu"}`；`DEP_FORBIDDEN` 按 §4.1 表更新（`game-engine` 新增条目；`game-rules-nes`/`game-render`/`game-render-nes`/`game-app`/组合根/音频名替换）。
+- `gates/architecture_boundary.py`：`STRICT_DIRS` = `game-domain`、`game-engine`、`game-rules-nes`、`game-render`、`game-app`；豁免目录中 `game-render-nes` 改 `game-render-nes`。
+- `gates/cli.py CORE_SRC_REL` 指向 `crates/game-rules-nes/src`；`gates/miri.sh` 默认 crate 改名；门禁自测 fixture 同步更新。
+- 依赖规则只允许图上的方向；`game-app` 仍不得依赖任何具体后端；`game-engine` 不得依赖规则/呈现/数据/平台。
+
+### 4.3 图层与渲染流（S2 落地）
+
+```mermaid
+flowchart LR
+  SIM["规则内核状态<br/>(rules-nes / 未来现代 ruleset)"] --> VIEW["app 场景投影<br/>scene_view"]
+  VIEW --> SCENE["Scene<br/>viewport/camera + Background layers + Sprites + Overlay layers"]
+  SCENE --> REND["Renderer 后端<br/>NES 保真 / 现代"]
+  REND --> FRAME["Frame (逻辑 W×H RGB)"]
+  FRAME --> SHELL["shell/窗口<br/>仅裁剪/缩放/呈现"]
+```
+
+- 叠加层（minimap/pause map/save feedback）不再在 `game-pc` 对 RGB 后处理，而是 Scene 的 `Overlay` 图层（由 app/engine 组装，位置相对视口/游戏内容）。
+- 宽屏：Scene 的 viewport 与相机决定可见区域；NES 适配器在宽屏下从连续世界/相邻屏幕取内容填满视口（具体策略 S2 决定），默认 256×224 路径像素不变。
+
+### 4.4 headless / driver 定位
+
+同一个引擎内核由多个 driver 消费，不为 headless 另建引擎：
+
+- `game-pc`：产品入口（窗口 + `--headless` / `--index-face` / `--script` / `--tas-sched` / `--audio-dump`）。
+- `game-contract`：无头契约采集/比较测试台（组合根，仅测试链）。
+- `game-tools`：离线分析工具（事件 join、slot 时间线、冻结回放）。
+- `pack-tool`：ROM → 内容包。
+- `game-shell-pc`：平台壳（窗口/输入/时钟），不承载游戏规则。
+- 不恢复 `game-oracle`；旧核心已退役。
+
+### 4.5 引擎层边界（回答用户问题）
+
+| 问题 | 结论 |
+|---|---|
+| 是否需要明确的引擎层？ | 需要。`game-engine` 承载规则无关语义（房间定义/实例、地图/世界、相机/滚动、模式、图层组织），并作为 `game-render`、`game-rules-nes`、`game-app` 的共同下层。方案 B 现在建 crate；S1 只迁入已存在的引擎级类型（viewport/camera/map projection/Activity），S2–S6 持续补充语义模型。 |
+| 是否抽象不同图层？ | 需要，但抽象的是**语义图层**（Background/Sprites/Overlay，可多背景层带滚动因子/调色板），不是 GBA 的 BG0..3 或 NES nametable 编号；后端负责映射到硬件/像素。NES 默认路径必须像素不变。 |
+| 渲染层怎么做？ | 引擎/规则状态 → app 场景投影 → 中立 `Scene`（含 viewport/camera/overlay）→ `Renderer`（`game-render-nes` 或未来现代后端）→ `Frame` → shell 只做最终裁剪/缩放/呈现。叠加层进入 Scene，不再在壳层对 RGB 后处理。`ViewportGeometry` 归 `game-engine`，`game-render` 重导出以兼容现有调用方。 |
+| headless 等执行程序是否保留？ | 保留，但定位为同一引擎的 driver，不是独立架构：`game-pc --headless`、`game-contract`、`game-tools`、`pack-tool` 继续存在；`game-oracle` 不恢复。 |
+| `game-rules-nes` 会依赖 `game-engine` 吗？ | 目标会（规则内核消费引擎语义）；S1 不改行为、不新增依赖；后续切片按需加入，门禁允许该方向。 |
+
+## 5. 切片计划
+
+| 切片 | 内容 | 验收 |
+|---|---|---|
+| S1（本轮） | 方案 B 落位：新建 `game-engine` 并迁入 `ViewportGeometry`/`FRAMEBUFFER_HEIGHT`/`NES_VIEWPORT`/`WIDESCREEN_VIEWPORT`、`Camera`/`CameraConfig`、`MapProjection`/`project_area_map`/`MAP_GRID`、`Activity`（含观察逻辑）；`game-rules-nes`→`game-rules-nes`、`game-render`→`game-render`、`game-render-nes`→`game-render-nes`；更新 Cargo/workspace、全仓 use/引用、gates 依赖矩阵与 strict 路径、门禁自测 fixture、miri/README、docs 中的 crate 名；`route_pad_input` 留在 app（依赖 PadState）；行为不变、像素不变 | `cargo test --workspace --locked`；`python3 tools/contract/run.py check`；`python3 gates/cli.py check`（含 dependency-direction、architecture-boundary、rust-tests、doc-links 等）；独立 verifier 对抗复核 pass |
+| S2 | 语义图层：`Scene` 增加 Background layers/Overlay layers；minimap/pause map/save feedback 从 `game-pc` 后处理迁入 Scene；宽屏视口从连续世界取内容填满、无右侧空白；叠加锚定游戏视口；默认 256×224 保真像素不变 | 测试 + 契约 check + `gates/cli.py visual`/`l4` 不回退 + 截图（满足用户 m37521） |
+| S3 | 房间定义/实例与地图：`RoomDefinition`/`RoomInstance`/`ScreenCell`/`AreaMapGrid`/`WorldData`；NES 适配器按 WorldMap 每格=1 屏实例、引用房号模板（不自动合并多屏）；探索改屏幕位图；地图投影不再依赖 `RoomMetadata.map`/row-major 回退；存档迁移 | 单测（WorldMap 511 格/47 房号数据驱动）+ 契约 + 保真回归 |
+| S4 | 相机与滚动语义：`CameraState`/`ScrollRegion` modern ruleset（双区域平均、速度帽、锚点、锁屏、无 scroll 退化）；NES 页滚动保持；相机成为渲染输入（与 viewport 联动）；死区/平滑迁移或由 ruleset 表达 | 单测 + 契约 + 视觉/截图；NES 默认行为零变化 |
+| S5 | 连接与模式：`RoomGraph` 连接边由 NES 门/电梯/世界图派生；区域连接/事件门数据化；`GameMode`/`InGamePhase` 状态机（暂停/地图独立模式），`Activity` 归并 | 单测 + 契约 |
+| S6 | 存档分层：`SaveWorldData`/`RunState`；版本化+迁移（v1→v2）；探索位图/道具/hatch/事件/不再生砖块持久化 | 存档测试 + 契约 + 迁移测试 |
+| S7 | 小地图/地图 UI（用户后续讨论）：基于房间语义+探索位图+相机，叠加在 Scene；HUD 3×3/暂停地图全图等显示形态按用户确认 | 用户确认后另立 spec/计划 |
+
+## 6. S1 实施与验收
+
+### 6.1 S1 改动面
+
+- 新 crate：`crates/game-engine`（`viewport`/`camera`/`map`/`mode` 四模块 + 测试）。
+- 重命名：`crates/game-rules-nes`→`crates/game-rules-nes`（包名/库名 `game_rules_nes`）；`crates/game-render`→`crates/game-render`（`game_render`）；`crates/game-render-nes`→`crates/game-render-nes`（`game_render_nes`）。
+- 依赖调整：`game-app` 加 `game-engine`；`game-render` 加 `game-engine`、重导出视口几何与 `crop_visible_rgb` 保留在 render；`game-app` 重导出 camera/map/Activity 以保持外部 API；`game-pc`/`game-contract`/`game-audio-apu` 依赖改名。
+- 门禁：`gates/cli.py`（CORE_SRC_REL、DEP_KNOWN_PACKAGES、DEP_BACKEND_PACKAGES、DEP_FORBIDDEN、selftest fixture）、`gates/architecture_boundary.py`（STRICT_DIRS、豁免目录、注释）、`gates/miri.sh`、`gates/README.md`、`tools/tests/test_architecture_boundary.py`。
+- 文档：全仓 docs 中的旧 crate 名更新；宪章腐蚀点加更正注记；本 spec 新增。
+
+### 6.2 验收命令
+
+- `cargo test --workspace --locked`（先 `cargo test --workspace` 更新 Cargo.lock 后带 `--locked` 复跑；测试数不减少）。
+- `python3 tools/contract/run.py check`。
+- `python3 gates/cli.py check`（全 PASS，SKIP/TOLERATED 显式列出）。
+- `python3 gates/cli.py status`（基线不降）。
+- 可选：`python3 gates/cli.py l4`（慢层，视觉 smoke 不回退）。
+- 独立子 agent verifier 对抗复核（证伪立场重导证据：crate 落位、依赖方向、行为零变化、门禁未弱化、文档一致），verdict=pass。
+
+### 6.3 证据级别
+
+S1 为结构重构：A 级证据=构建/测试/门禁读数与 `git diff`（imports/依赖/路径），行为由全部既有测试与契约检查证明未变；MZM 概念引用见 §2.4 的 `refs/mzm` 行号。
+
+## 7. 遗留假设与开放问题
+
+- A1（C→待证）：NES WorldMap 每格=1 屏实例、多格共享房号模板。依据仅世界图计数与 `GetRoomNum` 索引；房间是否可跨屏、是否需按「同房号连续格」分组，S3 前不下结论。
+- A2：现代 ruleset 的 scroll 区域是 NES 数据推导还是现代内容包显式声明；NES 原始数据无 scroll 区域表（MZM 的 scroll 表是 GBA 内容），S4 决定。
+- A3：探索位图/存档 v2 的迁移策略（v1 `explored:Vec<RoomKey>` → 屏幕格位图）；是否保留 `Progress.explored` 兼容字段。
+- A4：`game-rules-nes` 何时开始依赖 `game-engine`（S2 或 S4）；S1 只允许方向、不新增依赖。
+- A5：宽屏内容填充策略（相邻屏幕拼接 vs 连续世界取景 vs 拉伸）；拉伸会破坏像素语义，倾向连续世界取景，但需 S2 结合 NES 数据验证。
+- A6：`Activity` 与目标 `GameMode` 的关系：S1 先迁 `Activity` 到 engine，S5 演进为完整模式状态机；旧名是否保留兼容。
+
+## 8. 证据指针
+
+| 主题 | MZM（refs/mzm） | 本仓 |
+|---|---|---|
+| 房间定义/加载 | `include/structs/room.h:62-89`、`src/room.c:79-201` | `crates/game-domain/src/room_graph.rs`、`crates/game-rules-nes/src/content.rs` |
+| 房间几何/多屏 | `src/room.c:381-382`、`src/data/rooms/norfair/norfair_0.c:4-14` | `crates/game-rules-nes/src/content.rs:14-16` |
+| 滚动/相机/锚点/锁屏 | `include/structs/scroll.h:8-33,69-70,104`、`src/scroll.c:240-413,446-577,723-862` | `crates/game-rules-nes/src/scroll.rs`、`crates/game-engine/src/camera.rs` |
+| 连接/门 | `include/structs/connection.h:14-24`、`src/connection.c:271-371,499-527` | `crates/game-rules-nes/src/door.rs`、`crates/game-domain/src/room_graph.rs` |
+| 地图/探索/小地图 | `include/structs/minimap.h:10,28-35`、`src/minimap.c:84-123,231-285,291-335,384-465`、`include/structs/save_file.h:62-67` | `crates/game-engine/src/map.rs`、`crates/game-domain/src/progress.rs`、`crates/game-app/src/ui.rs`、`crates/game-pc/src/main.rs:565-586` |
+| 模式/暂停/地图 | `include/constants/game_state.h:7-24,72-79`、`src/in_game.c:49-183`、`src/agbmain.c:18-386` | `crates/game-domain/src/mode.rs`、`crates/game-app/src/ui.rs` |
+| 图层/渲染 | `src/room.c:342-420`、`src/scroll.c:1004,1097,1196` | `crates/game-render/src/lib.rs`、`crates/game-render-nes/src/present.rs` |
+| 存档 | `include/structs/save_file.h:62-67`、`src/save_file.c:1136,1183` | `crates/game-domain/src/save.rs` |
+

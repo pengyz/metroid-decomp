@@ -3,7 +3,7 @@
 **Goal:** 新内核 `--kernel modern` 拥有确定性的声音事件层（音乐/音效语义）与保真 APU 合成后端，
 modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听确认/文档收口并过独立出口复核。
 
-**Architecture:** `game-domain` 放纯声音语义类型（无 NES 地址/无 I/O）；`game-sim` 新增 `sound` 模块
+**Architecture:** `game-domain` 放纯声音语义类型（无 NES 地址/无 I/O）；`game-rules-nes` 新增 `sound` 模块
 （`SoundEngine` 状态机与帧调度，模拟旧 SoundEngine 语义但不依赖 `game-core`），集成到 `Sim::tick` 末尾，
 每帧产出 `SoundFrame`（语义 APU 写流 + sfx_used）；`game-platform/src/apu.rs` 完善 2A03 帧序列器与合成；
 `game-shell-pc` 把 `SoundFrame` 写入 `AudioSink`/已有 `--audio-dump`，modern 观察器投影 `sfx_triggered`。
@@ -16,8 +16,8 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 ## File Structure
 
 - `crates/game-domain/src/sound.rs`（或 `audio.rs`）— 语义 ID/请求/写流/帧输出类型；`game-domain/src/lib.rs` 注册。
-- `crates/game-sim/src/sound/{mod.rs,state.rs,music.rs,sfx.rs,engine.rs}` — `SoundEngine`、音乐/SFX 状态机、请求处理。
-- `crates/game-sim/src/sim.rs` — `sound` 字段、触发调用点、`SoundFrame` 访问器、reset/密码恢复/模式切换。
+- `crates/game-rules-nes/src/sound/{mod.rs,state.rs,music.rs,sfx.rs,engine.rs}` — `SoundEngine`、音乐/SFX 状态机、请求处理。
+- `crates/game-rules-nes/src/sim.rs` — `sound` 字段、触发调用点、`SoundFrame` 访问器、reset/密码恢复/模式切换。
 - `crates/game-platform/src/apu.rs` — 帧序列器/五通道/混音/采样缺口修复与测试。
 - `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs,script.rs,lib.rs}` — `sfx_triggered` 观测、SoundFrame→AudioSink 路由、`--audio-dump`。
 - `data/contract/scenarios.json` + `cases/s6-*.txt` + `tools/contract/oracle_adapter.py` — S6 T2 场景与事件支持。
@@ -29,7 +29,7 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
   `python3 gates/cli.py check`（PASS=26/FAIL=0/SKIP=3/TOLERATED=1、strict_hits=0、rust_test_count 基线只升并留痕），
   独立 verifier（`claude -p --permission-mode plan`，只读证伪）pass 后提交（commit message 含 Evidence/Confidence）、
   ff-only 合并 master、push、删分支，再开下一 Task。
-- `game-sim`/`game-domain` 禁止依赖 `game-core`/`game-platform`；strict 目录禁 NES 地址/标识字面量，
+- `game-rules-nes`/`game-domain` 禁止依赖 `game-core`/`game-platform`；strict 目录禁 NES 地址/标识字面量，
   且禁止标识符含禁词子串（整词/子串匹配、大小写不敏感：`apu`/`pulse`/`triangle`/`noise`/`bank`/`nmi`/`duty_cycle`/`length_counter` 等，
   普通词如 `impulse` 也会命中；十六进制值 ≤0x07FF 同样命中，代码与测试一律用十进制或命名常量）；代码用中性命名（`Lead1/Lead2/Wave/Percussion/Multi`、`ToneWrite`、`lead_*`/`wave_*`/`percussion_*`）。
   不复制旧 `game-core` 代码/RAM 面；数据从 `game-data::assets` 语义访问器读取（Task1 必须新增按 SFX 序号访问器，
@@ -43,7 +43,7 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 ### Task 1: 声音语义类型与数据访问封装（纯逻辑、TDD）
 
 **Files:** `crates/game-domain/src/sound.rs`（Create）、`crates/game-domain/src/lib.rs`（Modify）、
-`crates/game-data/src/assets.rs`（如需补只读访问器）、`crates/game-sim/src/sound/mod.rs`（Create）。
+`crates/game-data/src/assets.rs`（如需补只读访问器）、`crates/game-rules-nes/src/sound/mod.rs`（Create）。
 
 - [x] 写失败单测：`SfxId` 覆盖 31 条 SFX（含 GamePaused/TimeBombTick）、`MusicId` 12 个；`SfxChannel` 5 类
   （`Lead1/Lead2/Wave/Percussion/Multi`）；`ToneWrite` 语义写流枚举与 `SoundFrame` 组合；`game-data` 访问器对 sfx_data/song_headers/song_header_offsets/
@@ -52,12 +52,12 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 - [x] 实现类型与访问封装；不出现 NES 地址字面量/禁用标识符子串；`sfx_record_by_id` 从 `sfx_data` 的 4B 记录区按序号
   取数（不把绝对地址传入 strict 目录）；`cargo test -p game-domain --lib`、`cargo test -p game-data --lib`。
 - [x] 独立 verifier `v-stage6-task1` pass 后提交 `feat(domain): 阶段2 S6 Task1 声音语义类型与数据封装`。
-  - 验证（2026-12-21）：`cargo test -p game-domain --lib` 67 passed、`cargo test -p game-data --lib sound_semantic_accessors_match_pack_anchors` 1 passed、`cargo test -p game-sim --lib` 458 passed、`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust-tests 基线 2117）；`v-stage6-task1` verdict=pass（非阻断：注释位置已修、补 `song_stream` 锚值断言；`ToneWrite::DirectLoad` 语义/测试归属留 Task2 澄清）。
+  - 验证（2026-12-21）：`cargo test -p game-domain --lib` 67 passed、`cargo test -p game-data --lib sound_semantic_accessors_match_pack_anchors` 1 passed、`cargo test -p game-rules-nes --lib` 458 passed、`gates check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，rust-tests 基线 2117）；`v-stage6-task1` verdict=pass（非阻断：注释位置已修、补 `song_stream` 锚值断言；`ToneWrite::DirectLoad` 语义/测试归属留 Task2 澄清）。
 
 ### Task 2: `SoundEngine` 状态机与十 cycle 帧调度
 
-**Files:** `crates/game-sim/src/sound/{state.rs,music.rs,sfx.rs,engine.rs}`、`crates/game-sim/src/lib.rs`、
-`crates/game-sim/src/sound/mod.rs`、`crates/game-sim/Cargo.toml`（仅内部模块）；实施中补 `crates/game-domain/src/sound.rs`（Wave/Percussion Aux 写口）、`crates/game-data/src/assets.rs`（音频语义表访问器）与 `data/status/baselines/*`（测试数基线）。
+**Files:** `crates/game-rules-nes/src/sound/{state.rs,music.rs,sfx.rs,engine.rs}`、`crates/game-rules-nes/src/lib.rs`、
+`crates/game-rules-nes/src/sound/mod.rs`、`crates/game-rules-nes/Cargo.toml`（仅内部模块）；实施中补 `crates/game-domain/src/sound.rs`（Wave/Percussion Aux 写口）、`crates/game-data/src/assets.rs`（音频语义表访问器）与 `data/status/baselines/*`（测试数基线）。
 
 - [x] 写失败单测（测试名也用 `lead_*`/`wave_*`/`percussion_*`/`frame_cycle_*` 中性命名）覆盖：请求旗 MSB 优先与同通道
   高位优先扫描；十 cycle 顺序（`PercussionInit/Cont`、`MultiInit/Cont`、`Lead1Init/Cont`、`WaveInit/Cont`、
@@ -65,9 +65,9 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
   重放 GamePaused；SFX 优先音乐/占用与恢复（含通道号语义）；SFX 4B 写序（中性通道名 Lead1/Lead2/Wave/Percussion）；
   音乐初始化/音符/包络/Wave linear/循环/曲终；SFX 帧计数归零与 repeat 计数；`SoundFrame` 写流确定性。
 - [x] 实现 `SoundEngine`（纯逻辑，无 I/O/墙钟/`game-core`），数据经 `game-data`；逐类对照 `audio-engine.md` 语义
-  （旧 `game-core/src/sound/*` 只读参考，不复制 RAM 面）；补 `cargo test -p game-sim --lib sound::`。
+  （旧 `game-core/src/sound/*` 只读参考，不复制 RAM 面）；补 `cargo test -p game-rules-nes --lib sound::`。
 - [x] 独立 `v-stage6-task2` pass → 提交 `feat(core): 阶段2 S6 Task2 SoundEngine 帧调度与音乐/SFX 状态机`。
-  - 验证（2026-12-21）：`cargo test -p game-sim --lib sound::` 44 passed；`cargo test --workspace --locked` 2161 passed/0 failed/1 ignored；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，legacy 2058 未上涨，rust-tests 2161/2161）；`v-stage6-task2d` verdict=pass（b1/b2 首拍 guard 与占用测试闭合；非阻断：补 percussion SFX 结束后音乐恢复端到端断言、`ToneWrite` 含义已核对）。
+  - 验证（2026-12-21）：`cargo test -p game-rules-nes --lib sound::` 44 passed；`cargo test --workspace --locked` 2161 passed/0 failed/1 ignored；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0，legacy 2058 未上涨，rust-tests 2161/2161）；`v-stage6-task2d` verdict=pass（b1/b2 首拍 guard 与占用测试闭合；非阻断：补 percussion SFX 结束后音乐恢复端到端断言、`ToneWrite` 含义已核对）。
 
 ### Task 3: APU 后端帧序列器与五通道/混音缺口
 
@@ -85,7 +85,7 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
 
 ### Task 4: Sim 接入 SoundEngine 与 modern `sfx_triggered`
 
-**Files:** `crates/game-sim/src/sim.rs`、`crates/game-sim/src/sound/*`、
+**Files:** `crates/game-rules-nes/src/sim.rs`、`crates/game-rules-nes/src/sound/*`、
 `crates/game-shell/game-shell-pc/src/{main.rs,modern.rs,contract.rs,lib.rs,script.rs}`、
 `docs/spec/presentation-contract.md`（新增 §4.4.4 音效事件语义，并同步 §4.5 事件目录引用，不改历史）。
 
@@ -96,35 +96,35 @@ modern 契约支持 `sfx_triggered` 事件，补齐 S6 音频 T2 证据/人听�
   平台壳把 `SoundFrame` 的 `ToneWrite` 映射为寄存器写并送 `AudioSink`；**修改 `main.rs` 的 modern `legacy_only` 守卫，
   放开/接通 `--audio-dump` 与 `--audio-log` 到 `modern.rs::run_scripted_modern`**，并加 CLI 测试证明 `--kernel modern --audio-dump`
   与 `--audio-log` 可用、`--audio-log` 写流与 `SoundFrame` 逐条一致。
-- [x] `cargo test -p game-sim --lib`、`cargo test -p game-shell-pc`、`cargo build --release -p game-shell-pc`；
+- [x] `cargo test -p game-rules-nes --lib`、`cargo test -p game-shell-pc`、`cargo build --release -p game-shell-pc`；
   `python3 tools/contract/run.py check`；独立 `v-stage6-task4` pass → 提交 `feat(core,platform): 阶段2 S6 Task4 Sim 音频接线与 sfx_triggered`。
-  - 验证（2026-12-21）：`cargo test --workspace --locked` 2171 passed/0 failed/1 ignored（`-p game-sim --lib` 503，game-shell-pc lib 60 + 集成测试 1）；`baseline update rust_test_count` 2166→2170→2171 留痕；`cargo build --release -p game-shell-pc` 成功；`tools/contract/run.py check` 40 字段/15 事件/34 场景/0 容差通过；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 baseline=684 未涨）；`v-stage6-task4` verdict=pass（非阻断：CLI 集成测试纳入提交、sound.tick 自增后 tick_count 参数留待 Task5/6 确认、reset_sound 重建引擎不发 silence 写流、modern 测试尾格式）。
+  - 验证（2026-12-21）：`cargo test --workspace --locked` 2171 passed/0 failed/1 ignored（`-p game-rules-nes --lib` 503，game-shell-pc lib 60 + 集成测试 1）；`baseline update rust_test_count` 2166→2170→2171 留痕；`cargo build --release -p game-shell-pc` 成功；`tools/contract/run.py check` 40 字段/15 事件/34 场景/0 容差通过；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 baseline=684 未涨）；`v-stage6-task4` verdict=pass（非阻断：CLI 集成测试纳入提交、sound.tick 自增后 tick_count 参数留待 Task5/6 确认、reset_sound 重建引擎不发 silence 写流、modern 测试尾格式）。
 
 ### Task 5: 游戏玩法 SFX 触发点全量接入
 
-**Files:** `crates/game-sim/src/{player.rs,weapons.rs,enemies/*,pickup.rs,door.rs,elevator.rs,statues.rs,world.rs,sim.rs,tourian.rs}`（按实际需要）、
-`crates/game-sim/src/sound/*`、`docs/findings/stage6-slice6-audio.md`（触发映射表）。
+**Files:** `crates/game-rules-nes/src/{player.rs,weapons.rs,enemies/*,pickup.rs,door.rs,elevator.rs,statues.rs,world.rs,sim.rs,tourian.rs}`（按实际需要）、
+`crates/game-rules-nes/src/sound/*`、`docs/findings/stage6-slice6-audio.md`（触发映射表）。
 
 - [x] 先写失败语义测试/期望表：玩家跳跃/行走/落地/射击/导弹/炸弹/受击/死亡；敌人/Boss 受击/击杀/弹幕；
   拾取/门/电梯/雕像/EndTimer/Tourian/密码错误；对齐旧 `sound/hook.rs` 与规格 §R6.3 的触发条件（含重复触发守卫）。
 - [x] 在各语义事件点调用 SoundEngine 请求（不直接写 APU、不引入游戏逻辑分支以外的副作用）；补确定性/边界测试。
   - 实现（2026-12-21）：`player.rs` walk delay/request 帧序；`sim.rs` 玩家事件/Beep<170/Ice优先/PasswordRejected/静态拾取静默；`enemies/common.rs` hurt 音前置、Metroid 双音效、敌人掉落 Pickup、type7 OutOfPipe；`door.rs` 蓝静默/非蓝门 SamusBall/Metal；`statues.rs`、`tourian.rs`、`weapons.rs`、`dragon.rs` pending SFX。触发映射与缺口见 `docs/findings/stage6-slice6-audio.md`。
-  - 验证（2026-12-21，修复第三轮 verifier 阻断后）：`cargo test -p game-sim --lib task5` 26 passed；`cargo test --workspace --locked` 2190 passed/0 failed/1 ignored；`baseline update rust_test_count` 2185→2190 留痕；独立 `v-stage6-task5`（第三轮）blocked：Door 开门/LetSamusIn、Mellow explode、跑跳/UP跳 SamusJump、跑跳带方向落地 SamusWalk、Skree 致死 SamusDie 已修复并补测。
+  - 验证（2026-12-21，修复第三轮 verifier 阻断后）：`cargo test -p game-rules-nes --lib task5` 26 passed；`cargo test --workspace --locked` 2190 passed/0 failed/1 ignored；`baseline update rust_test_count` 2185→2190 留痕；独立 `v-stage6-task5`（第三轮）blocked：Door 开门/LetSamusIn、Mellow explode、跑跳/UP跳 SamusJump、跑跳带方向落地 SamusWalk、Skree 致死 SamusDie 已修复并补测。
 - [x] 全 workspace 测试与 `gates/cli.py check`；独立 `v-stage6-task5` pass → 提交 `feat(core): 阶段2 S6 Task5 玩法 SFX 触发点`。
   - 复核（2026-12-21）：`v-stage6-task5-r4` verdict=pass（无阻断）；非阻断建议已处理：配对门 pending 断言、Skree 断言文案、SFX_SamusWalk 标签更正；其余列 findings 缺口。
 
 ### Task 6: 音乐与流程触发点接入（标题/暂停/区域/物品/结局）
 
-**Files:** `crates/game-sim/src/{flow.rs,ending.rs,sim.rs,pickup.rs,world.rs,tourian.rs,sound/*}`、`docs/findings/stage6-slice6-audio.md`。
+**Files:** `crates/game-rules-nes/src/{flow.rs,ending.rs,sim.rs,pickup.rs,world.rs,tourian.rs,sound/*}`、`docs/findings/stage6-slice6-audio.md`。
 
 - [x] 先写失败测试覆盖：启动/标题/暂停/GameOver/结局音乐切换；区域/电梯 BGM；物品房 BGM/PowerUp BGM（不伪造
   `$0684` 请求语义）；WaitTimer240 后恢复区乐；结局/静音/暂停音效；跨区/密码恢复重开后的音乐状态。
 - [x] 按 [bgm-switch-spec.md](../../spec/bgm-switch-spec.md) 与 [audio-engine.md](../../spec/audio-engine.md) §2.4/§4 接入请求；
   补语义测试与不回归（S1–S5 既有行为）。
   - 实现（2026-12-21）：`sim.rs` 增加 `area_music_id`/`start_music`/`update_item_room_music_for_room`/`finish_door_music` 及标题/开场/FadeIn/区乐/物品房/PowerUp/WaitTimer/暂停/死亡/GoPassword/结局/跨区/密码恢复触发；`door.rs::samus_door_handler` 返回完成 bool。触发映射与缺口见 `docs/findings/stage6-slice6-audio.md` §5。
-  - 验证（2026-12-21）：`cargo test -p game-sim --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；`baseline update rust_test_count` 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0）。独立复核：`v-stage6-task6` 第1轮 blocked、r2 blocked、r3 blocked（均仅 findings 旧证据/行号），修复后 `v-stage6-task6-r4` **pass（无阻断）**。
+  - 验证（2026-12-21）：`cargo test -p game-rules-nes --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；`baseline update rust_test_count` 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0）。独立复核：`v-stage6-task6` 第1轮 blocked、r2 blocked、r3 blocked（均仅 findings 旧证据/行号），修复后 `v-stage6-task6-r4` **pass（无阻断）**。
 - [x] 全 workspace/gates；独立 `v-stage6-task6` pass → 提交 `feat(core): 阶段2 S6 Task6 音乐与流程触发点`。
-  - 复核与验证（2026-12-21）：`v-stage6-task6-r4` verdict=pass（无阻断）；`cargo test -p game-sim --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；baseline rust_test_count 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口（IntroMusicRestart 标题循环）已记 findings §5.2。
+  - 复核与验证（2026-12-21）：`v-stage6-task6-r4` verdict=pass（无阻断）；`cargo test -p game-rules-nes --lib task6` 33 passed；`cargo test --workspace --locked` 2199 passed/0 failed/1 ignored；baseline rust_test_count 2190→2199；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口（IntroMusicRestart 标题循环）已记 findings §5.2。
 
 ### Task 7: 契约场景、回归与 T1 音频事件证据
 

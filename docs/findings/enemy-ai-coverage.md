@@ -5,9 +5,9 @@
 ## 方法
 
 - 机械枚举每区 16 项（不先过滤 Remove/Rts95Cb/NullPointer）。
-- 一次性扫描（`crates/game-sim/examples/enemy_scan.rs`，**不入库**）遍历每区 `room_ptrs` 全部房间 → `world_room_number` 找 map 格 → `RoomState::load` → 按类型输出「类型 → 房间（area/room/map/slot）」。
+- 一次性扫描（`crates/game-rules-nes/examples/enemy_scan.rs`，**不入库**）遍历每区 `room_ptrs` 全部房间 → `world_room_number` 找 map 格 → `RoomState::load` → 按类型输出「类型 → 房间（area/room/map/slot）」。
 - 按 ASM 分类：real（真实 AI）/ remove（`RemoveEnemy` 消失语义）/ no-op（`TourianSpecial` no_move）/ crash（NULL）/ Rts95Cb（不清理的未用类型）/ boss-child（Boss 发射）。
-- 实现文件：`crates/game-sim/src/enemies/ai.rs`（dispatch :372-414）与 `enemies/*.rs`（sidehopper/waver/ripper/skree/crawler/rio/pipe_bug/squeept/swooper/multiviola/dragon/polyp/metroid/rinka/tourian/boss）。
+- 实现文件：`crates/game-rules-nes/src/enemies/ai.rs`（dispatch :372-414）与 `enemies/*.rs`（sidehopper/waver/ripper/skree/crawler/rio/pipe_bug/squeept/swooper/multiviola/dragon/polyp/metroid/rinka/tourian/boss）。
 
 ## 覆盖表（每区 16 项）
 

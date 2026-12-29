@@ -4,9 +4,9 @@
 use game_app::view::{scene_view, screen_view};
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::ScrollDirection;
-use game_present::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
-use game_present_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
-use game_sim::sim::Sim;
+use game_render::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
+use game_render_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
+use game_rules_nes::sim::Sim;
 
 fn press(start: bool) -> InputFrame {
     InputFrame {
@@ -24,7 +24,7 @@ fn project(sim: &Sim, projection: &mut NesSceneProjection, smooth: bool) -> (Sce
 
 mod legacy_scene {
     use super::*;
-    use game_sim::sim::Sim;
+    use game_rules_nes::sim::Sim;
     const SPRITE_DATA_BASE: u16 = 34162;
 
     fn sprite_blob(addr: u16) -> u8 {
@@ -46,7 +46,7 @@ mod legacy_scene {
 
     /// 旧 `DrawDoor` 的 `ObjectCntrl` 覆盖形：类型调色板（红 0/蓝 1/导弹 2）|
     /// MSB 标记 | 优先级（BG 后）| 槽位镜像位（`(slot&0x10)^0x10`：槽 0/32 镜像）。
-    fn door_object_control(door: &game_sim::door::DoorRuntime) -> u8 {
+    fn door_object_control(door: &game_rules_nes::door::DoorRuntime) -> u8 {
         let palette = match door.kind {
             game_domain::DoorKind::Red => 0,
             game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
@@ -92,12 +92,12 @@ mod legacy_scene {
         loop {
             let b = sprite_blob(fptr.wrapping_add(frame_i));
             if b < 252 {
-                let dy = game_present_nes::present::sprite_placement_delta(
+                let dy = game_render_nes::present::sprite_placement_delta(
                     sprite_blob(place_ptr.wrapping_add(place_i)),
                     flip_flags,
                     true,
                 );
-                let dx = game_present_nes::present::sprite_placement_delta(
+                let dx = game_render_nes::present::sprite_placement_delta(
                     sprite_blob(place_ptr.wrapping_add(place_i + 1)),
                     flip_flags,
                     false,
@@ -121,7 +121,7 @@ mod legacy_scene {
                 frame_i += 3;
             } else if b == 253 {
                 let raw = sprite_blob(fptr.wrapping_add(frame_i + 1));
-                attr = game_present_nes::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
+                attr = game_render_nes::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
                 frame_i += 2;
             } else if b == 254 {
                 place_i += 2;
@@ -162,7 +162,7 @@ mod legacy_scene {
         (sx, sy)
     }
 
-    fn samus_frame_sprites(player: &game_sim::player::Player, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    fn samus_frame_sprites(player: &game_rules_nes::player::Player, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
         // 旧 `SetMirrorCntrlBit`（`ObjectCntrl` bit4=朝向）+ `ObjDrawFrame` 对
         // 正面帧（帧 7）清镜像位。
         let mirror = player.facing == game_domain::Facing::Left && player.animation_frame() != 7;
@@ -290,7 +290,7 @@ mod legacy_scene {
     fn build_scene_parts(
         sim: &Sim,
         smooth: bool,
-        palette: &mut Option<game_present_nes::present::RoomPalette>,
+        palette: &mut Option<game_render_nes::present::RoomPalette>,
     ) -> (Scene, i32, i32) {
         let scroll_x_u8 = sim.scroll_x();
         let scroll_y_u8 = sim.scroll_y();
@@ -343,7 +343,7 @@ mod legacy_scene {
         // 写入），不是帧末被 `SelectSamusPalette` 覆写的精灵调色板选择值 `palette_pending`。
         let palette_request = sim.elevator_system().palette_request;
         if palette.is_none() {
-            *palette = game_present_nes::present::RoomPalette::for_area(area);
+            *palette = game_render_nes::present::RoomPalette::for_area(area);
         }
         let palette_applied = palette
             .as_mut()
@@ -352,10 +352,10 @@ mod legacy_scene {
         let (palette_background, palette_sprite, backdrop) = if palette_applied {
             palette
                 .as_ref()
-                .map(game_present_nes::present::RoomPalette::colors)
+                .map(game_render_nes::present::RoomPalette::colors)
                 .unwrap_or_default()
         } else {
-            game_present_nes::present::room_palette_for_area(area, palette_request).unwrap_or((
+            game_render_nes::present::room_palette_for_area(area, palette_request).unwrap_or((
                 [[Rgb::default(); 4]; 4],
                 [[Rgb::default(); 4]; 4],
                 Rgb::default(),
@@ -397,11 +397,11 @@ mod legacy_scene {
                 fine_x,
                 fine_y,
             ));
-            for hud in game_sim::hud::project_hud(&sim.hud()).sprites {
+            for hud in game_rules_nes::hud::project_hud(&sim.hud()).sprites {
                 sprites.push(Sprite {
                     x: hud.x,
                     y: hud.y,
-                    tile: hud.tile | game_present_nes::present::SMALL_SPRITE_FLAG,
+                    tile: hud.tile | game_render_nes::present::SMALL_SPRITE_FLAG,
                     palette: hud.palette,
                     flip_horizontal: hud.flip_horizontal,
                     flip_vertical: hud.flip_vertical,
@@ -436,7 +436,7 @@ mod legacy_scene {
 
     pub fn build_scene_scrolled_with_palette(
         sim: &Sim,
-        palette: &mut Option<game_present_nes::present::RoomPalette>,
+        palette: &mut Option<game_render_nes::present::RoomPalette>,
     ) -> (Scene, i32, i32) {
         build_scene_parts(sim, true, palette)
     }
@@ -613,7 +613,7 @@ fn scene_palette_tracks_room_request_over_persistent_state() {
     }
     let mut projection = NesSceneProjection::new();
     let scene = project(&sim, &mut projection, false).0;
-    let expected = game_present_nes::present::RoomPalette::for_area(0).unwrap();
+    let expected = game_render_nes::present::RoomPalette::for_area(0).unwrap();
     assert_eq!(scene.palette_background, expected.colors().0);
 }
 
@@ -634,9 +634,9 @@ fn scene_palette_uses_request_not_pending_and_persists() {
     }
     sim.elevator_system_mut().palette_request = 6;
     sim.elevator_system_mut().palette_pending = 2;
-    let mut expected = game_present_nes::present::RoomPalette::for_area(0).unwrap();
+    let mut expected = game_render_nes::present::RoomPalette::for_area(0).unwrap();
     assert!(expected.apply_request(0, 6));
-    let mut pending_only = game_present_nes::present::RoomPalette::for_area(0).unwrap();
+    let mut pending_only = game_render_nes::present::RoomPalette::for_area(0).unwrap();
     assert!(pending_only.apply_request(0, 2));
     assert_ne!(expected, pending_only);
     let mut projection = NesSceneProjection::new();
@@ -668,7 +668,7 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
     let (scene, fine_x, fine_y) = project(&sim, &mut projection, true);
     assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));
     assert_eq!(scene.background.rows, 30 + u16::from(fine_y != 0));
-    let hud = game_sim::hud::project_hud(&sim.hud());
+    let hud = game_rules_nes::hud::project_hud(&sim.hud());
     let hud_sprites: Vec<_> = scene
         .sprites
         .iter()

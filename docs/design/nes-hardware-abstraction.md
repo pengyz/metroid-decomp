@@ -44,7 +44,7 @@
 现状口径：`crates/game-core/src` 共 **143 个 `.rs`**（统计命令：`find crates/game-core/src -name '*.rs' | wc -l`）；硬件面集中在 `frame/memory.rs`、`state.rs::RenderState`、`present_nes/{ppu,vram,oam_shadow,render}.rs`、`frame/nmi.rs`。
 
 本仓已有方向：
-- `crates/game-present-nes/`（无逻辑依赖的呈现基座：`oam_shadow.rs`、`ppu.rs`、`vram.rs`，见 `crates/game-present-nes/src/lib.rs:1-7`）；
+- `crates/game-render-nes/`（无逻辑依赖的呈现基座：`oam_shadow.rs`、`ppu.rs`、`vram.rs`，见 `crates/game-render-nes/src/lib.rs:1-7`）；
 - `render/snapshot.rs:153` `Snapshot`（一帧不可变语义快照）与 `render/presenter.rs:31` `Presenter` trait、`:39` `SnapshotPresenter`；
 - `game-data`（资产）、`game-platform`（APU/输入设备缝）、`game-oracle`（验证）。
 
@@ -64,10 +64,10 @@
 
 | 步 | 动作 | 改前判据 → 改后判据 |
 |---|---|---|
-| S1 | 新建 `game-present-nes::ppu_state`：`PpuState { ppuaddr, latch_hi, chr, nametable, palette, ctrl, mask, scroll }` + 只读访问器；`game-core` `RenderState` 改为持有它（保留 re-export/字段读） | 上面四门全绿；`state.rs` 只剩 `RenderState(PpuState)` 与语义字段 |
-| S2 | `game-present-nes::bus::decode(addr, v) -> RegWrite` 纯解码；`write_io` 只分派，不解释位 | 同一 L2 trace 字节相等；`frame/memory.rs` 不出现 `0x2000..0x2007` 字面量 |
-| S3 | `OamShadow` 整页写/取视图搬 `game-present-nes::oam_page`，core 只留 `NesMapped` 适配 | parity l4 不变；`present_nes/oam_shadow.rs` < 40 行 |
-| S4 | 定义 `game-present-nes::FrameInputs`（语义输入：调色板字节、页、滚动）并由 `Snapshot` 构造；`render_frame*` 搬 `game-present-nes::render` | parity l4 不变；core 不再导入 `RenderState` 到 render 调用点 |
+| S1 | 新建 `game-render-nes::ppu_state`：`PpuState { ppuaddr, latch_hi, chr, nametable, palette, ctrl, mask, scroll }` + 只读访问器；`game-core` `RenderState` 改为持有它（保留 re-export/字段读） | 上面四门全绿；`state.rs` 只剩 `RenderState(PpuState)` 与语义字段 |
+| S2 | `game-render-nes::bus::decode(addr, v) -> RegWrite` 纯解码；`write_io` 只分派，不解释位 | 同一 L2 trace 字节相等；`frame/memory.rs` 不出现 `0x2000..0x2007` 字面量 |
+| S3 | `OamShadow` 整页写/取视图搬 `game-render-nes::oam_page`，core 只留 `NesMapped` 适配 | parity l4 不变；`present_nes/oam_shadow.rs` < 40 行 |
+| S4 | 定义 `game-render-nes::FrameInputs`（语义输入：调色板字节、页、滚动）并由 `Snapshot` 构造；`render_frame*` 搬 `game-render-nes::render` | parity l4 不变；core 不再导入 `RenderState` 到 render 调用点 |
 | S5 | 逻辑侧只经 `Presenter` trait 出帧（已有 `render/presenter.rs:31`），删除 core 内直接调 `render_*` 的路径；加 grep 门禁（core 禁 `render_frame` 直调） | check 新门 PASS；`parity tas/l4` 不变；回滚=恢复调用点 |
 | S6 | NMI/APU 事件收口为 `ApuSink`/`FrameEvent` 注入（`sound/regs.rs::AudioSink` 已存在），`frame/nmi.rs` 只派发事件 | `parity tas` 不变；`semantic-purity` 既有 6 项不增加 |
 

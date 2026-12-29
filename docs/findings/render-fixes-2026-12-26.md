@@ -40,15 +40,15 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   `SetSamusNextAnim 07:CF6E`（`animIndex=A; animDelay=0`，**不动 animResetIndex**）；否则 `animIndex=34`。
   `SamusRun_SetAnim 07:CDBF` 的 `wanted!=animResetIndex` 分支 `SetSamusAnim+SetSamusData_3FrameAnimDelay`
   后 `pla pla` 跳过 fire 判定。`FireSamusProjectileUpwards 07:D2D9` 的 sa_Run 分支只 `rts`。
-- 现代 `crates/game-sim/src/player.rs tick_running_ground` 补上指分支（`ANIM_RUN_POINT_UP_FIRE_TABLE`，
+- 现代 `crates/game-rules-nes/src/player.rs tick_running_ground` 补上指分支（`ANIM_RUN_POINT_UP_FIRE_TABLE`，
   `i = anim_index.wrapping_sub(anim_reset) & 3`，表 `[63,59,61,63]`，不写 anim_reset），
   单测 `running_ground_up_fire_uses_phase_table_and_keeps_anim_reset`、
   `running_ground_up_fire_phase_table_matches_cdf6`、`running_ground_fire_without_up_uses_run_fire_animation`。
 - 新弹生成拍不绘制：`FireSamusProjectile 07:D1EE` 建槽只写 `animResetIndex=27`（RegularBullet）不写
   `animFrame`；`UpdateWorld 07:CB29` 先 `UpdateSamusProjectiles 07:D4BF` 后 `UpdateSamus 07:CC0D`，新弹
   下一 tick 经 `UpdateObjAnim 07:DC8F` 才写帧（RegularBullet frame=40）。现代
-  `crates/game-sim/src/weapons.rs fire()/place_bomb()` 建槽置 `anim_frame=255` 哨兵；
-  `crates/game-present-nes/src/scene.rs projectile_sprites` 精确跳过 `0xF7/0xFF`；
+  `crates/game-rules-nes/src/weapons.rs fire()/place_bomb()` 建槽置 `anim_frame=255` 哨兵；
+  `crates/game-render-nes/src/scene.rs projectile_sprites` 精确跳过 `0xF7/0xFF`；
   测试 `newly_spawned_projectile_is_not_drawn_until_next_tick_animation_update`。
 
 ### OAM 优先级与绘制次序（虚影 / 子弹被盖 / 道具球）
@@ -56,9 +56,9 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   精灵决定，即使该精灵 priority=0 被背景挡住，后面的精灵也不透出」。`UpdateWorld 07:CB29` 顺序：
   `UpdateAllEnemies`（槽 5→0）→ `UpdateSamusProjectiles`（0→1→2）→ `UpdateSamus` → `UpdateElevator`
   → `UpdateAllEnProjectiles`（5→0）→ `UpdateAllDoors` → `DisplayHUD` → `UpdateAllPowerUps`。
-- 现代：`crates/game-present-nes/src/present.rs rasterize` 增 `sprite_claimed: Vec<bool>` 首占遮罩
+- 现代：`crates/game-render-nes/src/present.rs rasterize` 增 `sprite_claimed: Vec<bool>` 首占遮罩
   （`draw_sprite`/`draw_sprite_small` 参数 `claimed: &mut [bool]`：`if claimed[idx]{continue;} claimed[idx]=true; if !sprite.priority && bg_opaque[idx]{continue;}`）；
-  `crates/game-present-nes/src/scene.rs project_game` 顺序改为 enemies(5→0)→玩家 projectiles(0→2)→Samus
+  `crates/game-render-nes/src/scene.rs project_game` 顺序改为 enemies(5→0)→玩家 projectiles(0→2)→Samus
   →elevator→enemy_projectiles(5→0)→doors→HUD→items；`crates/game-app/src/view.rs project_enemy_slots` 倒序；
   `SceneView` 增 `enemy_projectiles`。测试 `lower_oam_sprite_behind_background_still_blocks_later_sprite`、
   `project_game_emits_sprites_in_nes_oam_order_with_enemy_projectiles_after_samus`、
@@ -79,7 +79,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
 - 根因（verifier 证伪旧设想后取证）：`itemram.ram.txt` f685 起 `MainRoutine=9`（WaitTimer）、
   `PowerUps.0.type=255`（已清）、FC 继续递增；`/tmp/oam_item.txt` f685–700 全部 22 个 OAM 槽冻结
   （球槽 18–21 attr=3→2 冻结）。→ OAM shadow 不重写 + NMI 继续 DMA 旧 OAM → 球仍显示。
-- 现代 `crates/game-sim/src/sim.rs` 增 `drawn_items: [PowerUpSlot;2]`、`drawn_frame_count: u8`
+- 现代 `crates/game-rules-nes/src/sim.rs` 增 `drawn_items: [PowerUpSlot;2]`、`drawn_frame_count: u8`
   （初值 255），每 tick 相位⑱在 `power_ups.update` 前把**当拍真正写入 OAM 的道具**（kind 存在且
   `room.layout_for_page(slot.name_table).is_passable(col,row)`）快照；冻结拍不更新；
   `reset_new_game_world`/`apply_password_world_restore` 清空；`view.rs items` 直接用
@@ -88,7 +88,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
 
 ### 门动画
 - ASM `UpdateDoor_Closed` 每 tick `DrawDoor → AnimDrawObject(A=6) → UpdateObjAnim 07:DC8F` 推进
-  动画基值 46→47→48（data[48]=`ObjFrame_DoorClosed` 49）。现代 `crates/game-sim/src/door.rs`
+  动画基值 46→47→48（data[48]=`ObjFrame_DoorClosed` 49）。现代 `crates/game-rules-nes/src/door.rs`
   `advance_open_animation` 改名 `advance_door_animation`，phase 2 未命中/Hp>0 拍也推进；
   `close_door` 后基值从 46 重播。测试 `closed_door_animation_advances_to_door_closed_frame`。
 
@@ -124,12 +124,12 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   （Top/Middle/Bottom）+ `ObjPlace7 $875D` 12B `[80,80,81,81,82,82,83,83,84,84,85,85]` 静态位移
   `[F4,F8,F4,00,FC,F8,FC,00,04,F8,04,00]`；`ExplodeYDisplace 07:DF6B`/`ExplodeXDisplace 07:DF7B`；
   flip_flags bit7(Y)/bit6(X) 置位 → `-(v+8)`。`GetSpriteCntrlData 07:DCC3`。
-- 现代实现：`crates/game-sim/src/player.rs` 增 `ANIM_SAMUS_EXPLODE=50`、`SAMUS_EXPLODE_FRAME=53`、
+- 现代实现：`crates/game-rules-nes/src/player.rs` 增 `ANIM_SAMUS_EXPLODE=50`、`SAMUS_EXPLODE_FRAME=53`、
   `FRAME_NONE=247`、`explode_draw_counter`、`suppress_invincibility_blink`、`begin_samus_explode_death()`、
   `apply_explode_draw()`（仅 Dead 且 frame==53 时 counter+1，25 → Exploding + anim_delay=40）、
   `tick_death`（Dead：`advance_animation_sequence(1)`+`tick_invulnerability()`；Exploding：
-  40 拍后 `death_complete`）；`crates/game-sim/src/sim.rs:1433` 后调 `apply_explode_draw()`；
-  `crates/game-present/src/lib.rs PlayerView` 增 `explode_draw_counter`、`hidden`；
+  40 拍后 `death_complete`）；`crates/game-rules-nes/src/sim.rs:1433` 后调 `apply_explode_draw()`；
+  `crates/game-render/src/lib.rs PlayerView` 增 `explode_draw_counter`、`hidden`；
   `crates/game-app/src/view.rs` 填 `hidden = action==Exploding`；`scene.rs` 增
   `EXPLODE_INDEX_TABLE=[0,24,48]`、72B `EXPLODE_PLACEMENT_TABLE`、`explode_displacement()`，
   `decode_sprite_stream` 增 `explode_counter: Option<u8>`；`samus_frame_sprites(..., explode_counter)`；
@@ -150,7 +150,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   （页翻转）；Y 越 0..240 失败。竖滚房 X 越界失败、Y 越界回绕 mod240 + 页翻转。
   `UpdateBullet_DeleteIfOffScreen 07:D5FC` 读 `Objects.0.onScreen` bit0（0 清槽）；
   `ObjDrawFrame→IsObjectVisible 07:DFDF` 写 onScreen；`FireSamusProjectile*` 建槽置 onScreen=1。
-- 现代：`crates/game-sim/src/projectile.rs` 删 `is_on_screen`、增 `pub on_screen: bool`；
+- 现代：`crates/game-rules-nes/src/projectile.rs` 删 `is_on_screen`、增 `pub on_screen: bool`；
   `crates/game-data/src/assets.rs` 增 `pub fn obj_frame_radius_x(frame_id: u8) -> Option<u8>`
   （`OBJ_FRAME_DATA_BASE=34162`=$8572，`OBJ_FRAME_PTR_TABLE=0x99`；40→2、49→8、51→4，≥252 None；
   测试 `obj_frame_radius_x_reads_rom_frame_stream`）；`weapons.rs` 增
@@ -179,7 +179,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
 
 ### TileBlast 2×2 metatile（可破坏砖块）
 - ASM `IsBlastTile 07:E9BE`：`lda $04; and #$DE; sta roomRAMPtr` — 可炸瓦按 2×2 metatile（偶列偶行）
-  对齐。现代 `crates/game-sim/src/weapons.rs record_blast_metatile` 改为 `column & !1, row & !1`
+  对齐。现代 `crates/game-rules-nes/src/weapons.rs record_blast_metatile` 改为 `column & !1, row & !1`
   写 4 格（`blast_bomb_phase` 5 相位、`record_blast_at` 都调用），测试预期同步（beam (17,21)→4 格等）。
 - **缺口（未实现，Stage A 保真未覆盖）**：NES 还有 6 帧破坏动画（`TileBlastAnim` 9C/9D→9E/9F→FF）+
   320 帧重生（`WaitToRespawn` delay $50 每 4 帧减 1）+ 重生碰撞伤害（`Respawned` 半径+4 撞 Samus →
@@ -196,7 +196,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   瞬态 run 中有 1135、2209、3001–3002、5203–5204、5392、5565 等**不在** `slow_iterations` 内，
   「剩余差全是慢帧伪影」的说法不能成立为已证实结论。item f486 仅 266px（bbox 94..207,25..40），
   不是全屏差。
-- **载入窗 1 拍相位（f6150 起）**：现代 `crates/game-sim/src/sim.rs:990-1070` 载入窗 =
+- **载入窗 1 拍相位（f6150 起）**：现代 `crates/game-rules-nes/src/sim.rs:990-1070` 载入窗 =
   「触发拍 + pre_freeze 纯冻结 + finish（finish_room_load，兑现 deferred_horz_px）+ 末冻拍」；
   `sim.rs:2363 apply_scroll_after_tick` 置 `remaining_ticks = pre_freeze+2`、
   `pre_freeze = load_window_pre_freeze_ticks(area, room, 24576)`（`content.rs:284-288`，
@@ -227,8 +227,8 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   > 时再 `-0x10` 的调整。NES `VertScrollCheck 07:DFF6`（`refs/m1disasm/SRC/prg7_engine.asm`）与
   > `ObjDrawFrame 07:DE4A` 对**所有对象含 Samus 槽 0**做：竖滚时 `sy = y - ScrollY`；异名表且
   > `y < ScrollY` 则 `sy -= 0x10`（mod 240 回绕），可见性同式（旧 `crates/game-core/src/present_nes/oam.rs:230-320`、
-  > 现 `crates/game-present-nes/src/scene.rs enemy_screen_y` 均如此）。现代 `samus_screen_coords`
-  > （`crates/game-present-nes/src/scene.rs:580-604`）原先只算 `py - scroll_y`、无 hi/display_page 参数，
+  > 现 `crates/game-render-nes/src/scene.rs enemy_screen_y` 均如此）。现代 `samus_screen_coords`
+  > （`crates/game-render-nes/src/scene.rs:580-604`）原先只算 `py - scroll_y`、无 hi/display_page 参数，
   > 导致竖滚跨名表页时 Samus 精灵**低 16px（卡进地板）**；子弹/敌人/道具用 `enemy_screen_y` 有 -0x10
   > 故位置正确——与用户 m31229「Y 滚动跳跃落地卡进地板、子弹不错位」完全吻合。已修复（`samus_screen_coords`
   > 加 `name_table_page`/`display_page`，`project_game` 传 `player.name_table_page()` 与 `display_page & 1`，
@@ -260,8 +260,8 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   `obj_frame_radius_x_reads_rom_frame_stream`、
   `last_invincibility_tick_still_hides_samus_on_even_frame_count`、
   `projectile_sprites_cross_page_vertical_room_subtracts_16_from_y`。
-- `cargo test --workspace`：全部通过（B1/B2/B3 修正后 `cargo test -p game-sim -p game-present
-  -p game-present-nes --offline` → 560 / 4 / 32 passed；全量 workspace 见门禁）。
+- `cargo test --workspace`：全部通过（B1/B2/B3 修正后 `cargo test -p game-rules-nes -p game-render
+  -p game-render-nes --offline` → 560 / 4 / 32 passed；全量 workspace 见门禁）。
   `python3 gates/architecture_boundary.py` PASS（strict 0；legacy `assets.rs` 0x8572 已改十进制
   34162 不再命中）。
 - 门禁 `python3 gates/cli.py check` → PASS=26 FAIL=0 SKIP=3 TOLERATED=1；
@@ -271,7 +271,7 @@ scroll_x(6150)、y(6298)、health(6298)、action(6308)。逐帧：NES 6147 room2
   `crates/game-app/Cargo.toml` 临时 dev-dep 与 Cargo.lock；`architecture-boundary` PASS
   （strict 0）。提交时须在 commit message 写明 baseline 上调理由与无回退证据。
 - 临时物已清：`crates/game-app/examples/{dbg_anim,dbg_items,dbg_state,dbg_death,tl_check}.rs`、
-  `crates/game-present-nes/src/present.rs tmp_dump_tiles` 测试已删除。
+  `crates/game-render-nes/src/present.rs tmp_dump_tiles` 测试已删除。
 
 ## 5. 复现
 

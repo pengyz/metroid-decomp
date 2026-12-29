@@ -5,9 +5,9 @@
 
 **Goal:** 按 `docs/spec/stage2-slice2-world-presentation.md` 把 S1 单房间玩家内核扩展为覆盖房间载入、世界图切换、滚屏/相机、门、电梯/区域转场、HUD 与真实呈现的保真内核，并用契约 T2 场景/旧 oracle 重采/截图 smoke 证明；不实现 S3–S6 语义，不改旧核心/门禁/比较器/阈值。
 
-**Architecture:** 语义在 `game-domain`（纯类型）+ `game-sim`（确定性世界/房间/滚屏/门/电梯/HUD），呈现投影在 `game-shell-pc/src/modern.rs::build_scene`/`game-present`/`game-present-nes`；`game-sim` 只通过 `game-data` 读取 ROM 派生的语义数据；NES 概念限制在 `game-data`/`game-present-nes`/适配边界；旧 `game-core` 冻结作参照（`refs/m1disasm` 为最终真相）。
+**Architecture:** 语义在 `game-domain`（纯类型）+ `game-rules-nes`（确定性世界/房间/滚屏/门/电梯/HUD），呈现投影在 `game-shell-pc/src/modern.rs::build_scene`/`game-render`/`game-render-nes`；`game-rules-nes` 只通过 `game-data` 读取 ROM 派生的语义数据；NES 概念限制在 `game-data`/`game-render-nes`/适配边界；旧 `game-core` 冻结作参照（`refs/m1disasm` 为最终真相）。
 
-**Tech Stack:** Rust workspace（`crates/game-domain`、`game-sim`、`game-data`、`game-present`、`game-present-nes`、`game-shell-pc`），Python 契约工具（`tools/contract`），FCEUX oracle 重采。
+**Tech Stack:** Rust workspace（`crates/game-domain`、`game-rules-nes`、`game-data`、`game-render`、`game-render-nes`、`game-shell-pc`），Python 契约工具（`tools/contract`），FCEUX oracle 重采。
 
 **Spec:** `docs/spec/stage2-slice2-world-presentation.md`、上位 `docs/design/modern-rewrite-development-plan.md` §5、`docs/design/modern-rewrite-charter.md`、既有 S2 取证/规格/旧核心文件（见规格 §9）。
 
@@ -17,7 +17,7 @@
 - 每 Task：新分支 `wp2-taskN-*`（父为当前 master）→ 写测试/实现 → `cargo fmt -p <crate>`（若需要）→ `cargo test -p <crate>`/相关测试 → `cargo test --workspace --locked` → `gates/cli.py check` → `pytest tools/tests/test_contract_*.py`（契约相关时）→ 提交（带 `Evidence`/`Confidence` 若触及 `data/`/`refs/`/`reference/`/`rom/` 或门禁要求的范围）→ 建隔离只读 worktree + 派独立 verifier（只读证据/对抗复核，允许变异抽验）→ pass 后写 findings/计划、ff-only 合并 master、删分支。fail 必须修，不能带病合并。
 - 不改 `crates/game-core`、`gates/`、`refs/`、`rom/`、比较器阈值/容差/白名单、`tools/contract/compare.py` 判定语义（除非规格/任务明确授权且经用户确认；本计划不授权）。
 - S2 显式缺口：电梯不建契约 T2 场景（G-S2-1：modern runner 仅吃 5 个玩家 provisions、无生态注入，自然开场 440 帧，需用户裁决），由 Task5 单测与证据锁定；红门/十发导弹门与道具历史延后 S4（G-S2-2），S2 门只覆盖蓝门/蓝+换音乐/竖向蓝门。不得把缺口写成已覆盖。
-- strict 目录（`game-domain`/`game-sim`/`game-present`）禁止 NES 标识符（`ppu/vram/bank/zeropage/pulse/memmap/apu` 及地址/十六进制区间字面量）、禁止 `std::env::var*` 测试钩子、禁止平台依赖/IO/墙钟/随机；NES 细节只可在 `game-data`/`game-present-nes`/shell 适配边界。
+- strict 目录（`game-domain`/`game-rules-nes`/`game-render`）禁止 NES 标识符（`ppu/vram/bank/zeropage/pulse/memmap/apu` 及地址/十六进制区间字面量）、禁止 `std::env::var*` 测试钩子、禁止平台依赖/IO/墙钟/随机；NES 细节只可在 `game-data`/`game-render-nes`/shell 适配边界。
 - 契约：新字段 7 个、`since:"s2"`、`status:verified`、evidence 必填；新字段使 mapping_version 重算并重采现有 22 个 oracle（11 legacy + 4 `s1-*` + 6 `s2-s1-*` + 1 T1；仅 header 变、body 同）；新增 3 个 `s2-s2-*` 场景（总 25），modern T2 由 10 增至 13；不新增 events（`door_opened`/`elevator_used` 保持未注册）；新场景 `observe_events: []`、不比较 room 加载中间值；`provisions` 契约不变（仅 5 个玩家字段）；`run.py check` 通过。
 - 基线 `data/status/baselines/` 只升；`rust_test_count` 更新写 reason（history 留痕）；不通过阈值放宽/加白名单掩盖差异。
 - 旧 S1 场景/截图/行为不回归；默认 `--kernel legacy` 不变；阶段 2 整体出口不得宣称达成（T1 到结局/默认切换/旧核心删除留后续切片）。
@@ -36,9 +36,9 @@
 ## File Structure
 
 - `crates/game-domain/src/{world,event,room,ids,progress}.rs`（必要时新增 `scroll.rs`/`door.rs`/`elevator.rs`/`hud.rs` 语义类型；修改现有 `RoomLayout`/`GameEvent` 保守）
-- `crates/game-sim/src/{content.rs,sim.rs,lib.rs}` + 新 `world.rs`/`room.rs`/`scroll.rs`/`door.rs`/`elevator.rs`/`hud.rs`（按 WP 拆文件；不做巨型单文件）
+- `crates/game-rules-nes/src/{content.rs,sim.rs,lib.rs}` + 新 `world.rs`/`room.rs`/`scroll.rs`/`door.rs`/`elevator.rs`/`hud.rs`（按 WP 拆文件；不做巨型单文件）
 - `crates/game-data/src/{assets.rs,literals?}`：只读数据访问/解析结果（公共 API 兼容；如缺解析辅助新增私有/公共函数须保持旧核心可编译）
-- `crates/game-present/src/lib.rs`（如需 Scene API 扩展且向后兼容）、`crates/game-present-nes/src/{present.rs,ppu.rs,vram.rs,oam_shadow.rs,gfx.rs,...}`（动态 GFX/调色板/场景）
+- `crates/game-render/src/lib.rs`（如需 Scene API 扩展且向后兼容）、`crates/game-render-nes/src/{present.rs,ppu.rs,vram.rs,oam_shadow.rs,gfx.rs,...}`（动态 GFX/调色板/场景）
 - `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs,main.rs}`（`build_scene`、observer 新字段、contract-shots；legacy 路径不动）
 - `data/contract/{observation_map.json,scenarios.json}`、`cases/s2-s2-*.txt`（根 `cases/`，与现有 case 同位置）、`tools/contract/{schema.py,oracle_adapter.py,run.py}`（不改 compare 判定）、`tools/tests/test_contract_*.py`
 - `docs/findings/stage2-slice2-world-presentation.md`（新建，按 WP 追加读数/证据；或复用合适 finding，按 Task 内第一步确定）、`docs/spec/stage2-slice2-world-presentation.md`、`docs/design/legacy-retirement-ledger.md`、`docs/design/modern-rewrite-development-plan.md`、计划本文件
@@ -50,22 +50,22 @@
 
 **Files (Task 1):**
 - Create: `crates/game-domain/src/scroll.rs`（或 `world.rs` 内 `ScrollDirection`）、`door.rs`、`elevator.rs`、`hud.rs` 等纯类型（名称/拆分以最小清晰为准）
-- Modify: `crates/game-domain/src/{world.rs,room.rs,event.rs}`、`crates/game-domain/src/lib.rs`、`crates/game-sim/src/lib.rs`
+- Modify: `crates/game-domain/src/{world.rs,room.rs,event.rs}`、`crates/game-domain/src/lib.rs`、`crates/game-rules-nes/src/lib.rs`
 - Test: 对应 `#[cfg(test)]`
 
 **Interfaces (Task 1):**
 - `ScrollDirection`（Up/Down/Left/Right + 与旧 0..3 的边界转换函数，放适配/转换处避免 NES 命名）、`Viewport`（scroll_x/scroll_y/map_x/map_y/direction）、`DoorSide`/`DoorKind`/`DoorState` 基础类型、`ElevatorPhase` 10 态枚举/`ElevatorDestination`、`Hud` 语义结构；`Sim` 新增世界容器字段或子结构，保持既有 `Sim::new/tick/player()/projectiles()` 等 API 兼容（S1 调用点只增不改语义）。
 
 **Steps (Task 1):**
-- [x] Step 1：`gates/cli.py status` 确认预检 OK；建分支 `wp2-task1-world-types`。读取 S1 `game-domain`/`game-sim` 现有 API 与 S2 规格 §3，写失败测试（新类型转换/默认值/边界值）。
+- [x] Step 1：`gates/cli.py status` 确认预检 OK；建分支 `wp2-task1-world-types`。读取 S1 `game-domain`/`game-rules-nes` 现有 API 与 S2 规格 §3，写失败测试（新类型转换/默认值/边界值）。
 - [x] Step 2：最小实现域名类型；`Sim` 持有世界状态占位（保持 S1 行为不变，所有 S1 测试绿）；确保 strict 域无 NES 标识符/hex 字面量。
-- [x] Step 3：`cargo test -p game-domain -p game-sim`、`cargo test --workspace --locked`、`gates/cli.py check`；确认基线只升并写 reason（如需）。提交 `feat(domain): 阶段 2 S2 Task 1 世界/滚动/门/电梯/HUD 语义类型（WP refinement）`（或等价 scope）。
+- [x] Step 3：`cargo test -p game-domain -p game-rules-nes`、`cargo test --workspace --locked`、`gates/cli.py check`；确认基线只升并写 reason（如需）。提交 `feat(domain): 阶段 2 S2 Task 1 世界/滚动/门/电梯/HUD 语义类型（WP refinement）`（或等价 scope）。
 - [x] Step 4：派独立 verifier（对象、分支、父；重点类型语义/边界/无 NES 概念/S1 零回归）；pass 后写 finding/勾计划并合并 master、删分支。
 
 ### Task 2：任意房间载入、世界图与房间内容（WP-S2.2）
 
 **Files (Task 2):**
-- Modify/Create: `crates/game-sim/src/room.rs`/`world.rs`/`content.rs`/`sim.rs`、`crates/game-data/src/assets.rs`（如需公共解析辅助且兼容）、`game-domain/src/room.rs`（仅语义扩展）/`world.rs`、测试
+- Modify/Create: `crates/game-rules-nes/src/room.rs`/`world.rs`/`content.rs`/`sim.rs`、`crates/game-data/src/assets.rs`（如需公共解析辅助且兼容）、`game-domain/src/room.rs`（仅语义扩展）/`world.rs`、测试
 - Reference（只读）：`crates/game-core/src/world/{room_load.rs,room_ram.rs,door.rs,elevator.rs}`、`docs/spec/{room-data-format,room-structures,room-load-cycles}.md`、`docs/findings/{room-sweep,mechanism-scene-door-transition}.md`
 
 **Interfaces (Task 2):**
@@ -73,14 +73,14 @@
 
 **Steps (Task 2):**
 - [x] Step 1：建分支、读旧核心/规格，列出载入链的 tick 语义与 `RoomNumber` 中间值（room-load 场景已知 09→FF→17→F1→F2→F4→FF；仅作实现状态，不作契约逐帧断言）；写失败测试（任意房间载入、WorldMap 邻接/0xFF、属性表 `$F0-$F4`、可破坏瓦重载、特殊物品门/电梯/调色板、`Sim` 初始房逐帧与 S1 一致）。
-- [x] Step 2：实现 `game-sim` 房间/世界状态与 `Sim` 集成；不引入敌人实体；门/电梯仅数据语义（行为在 Task4/5）；`game-data` 改动若需保持旧核心编译/公共 API；S1 语义/测试零回归。
+- [x] Step 2：实现 `game-rules-nes` 房间/世界状态与 `Sim` 集成；不引入敌人实体；门/电梯仅数据语义（行为在 Task4/5）；`game-data` 改动若需保持旧核心编译/公共 API；S1 语义/测试零回归。
 - [x] Step 3：运行 `cargo test --workspace --locked`/`gates/cli.py check`；核对 strict 边界、基线；提交 `feat(sim): 阶段 2 S2 Task 2 任意房间载入、世界图与房间状态`。
 - [x] Step 4：派 `v-wp26-room` 独立 verifier（只读核对旧核心/规格/ROM 证据、任意房间/属性/载入 tick 断言、S1 回归、边界）；pass 后 finding/勾计划/合并 master 删分支。
 
 ### Task 3：滚屏、相机与房间切换（WP-S2.3）
 
 **Files (Task 3):**
-- Create/Modify：`crates/game-sim/src/scroll.rs`（或 `camera.rs`）/`room.rs`/`world.rs`/`sim.rs`、`game-domain` 的 `ScrollDirection`/`Viewport` 语义（Task1 预留）、`game-shell-pc/src/modern.rs` 仅契约观察读取所需 getter（不改场景渲染直到 Task6）；测试
+- Create/Modify：`crates/game-rules-nes/src/scroll.rs`（或 `camera.rs`）/`room.rs`/`world.rs`/`sim.rs`、`game-domain` 的 `ScrollDirection`/`Viewport` 语义（Task1 预留）、`game-shell-pc/src/modern.rs` 仅契约观察读取所需 getter（不改场景渲染直到 Task6）；测试
 - Reference：`crates/game-core/src/world/camera/{mod,scroll}.rs`、`world/update.rs`（`ScrollLeft/Right` 链）、`docs/findings/{camera-scrolly-audit,scroll-column-streaming,scroll-content-mapping,vertical-scroll-y-offset}.md`、`docs/spec/{scroll-work-accounting-v2.md,room-load-cycles.md,drawroom-yield.md}`
 
 **Interfaces (Task 3):**
@@ -96,7 +96,7 @@
 ### Task 4：门系统与门滚屏过渡（WP-S2.4）
 
 **Files (Task 4):**
-- Create/Modify：`crates/game-sim/src/door.rs`、`room.rs`/`world.rs`/`sim.rs`/`weapons.rs`（接入 S1 投射物撞门/0x4E 门瓦语义替换，S1 场景不回归；仅蓝门/竖向蓝门，红/导弹门延后 S4）、`game-domain` 门语义类型（Task1 预留）、测试
+- Create/Modify：`crates/game-rules-nes/src/door.rs`、`room.rs`/`world.rs`/`sim.rs`/`weapons.rs`（接入 S1 投射物撞门/0x4E 门瓦语义替换，S1 场景不回归；仅蓝门/竖向蓝门，红/导弹门延后 S4）、`game-domain` 门语义类型（Task1 预留）、测试
 - Reference：`crates/game-core/src/world/{door.rs,update.rs}`、`crates/game-core/src/world/room_load.rs`、`docs/spec/doors-elevators.md`、`docs/findings/{door-system-audit,door-bidirectional,door-entry-no-room-switch,door-open-chain,door-traversal-collision,mechanism-scene-door-transition}.md`、`refs/m1disasm/SRC/prg7_engine.asm`
 
 **Interfaces (Task 4):**
@@ -111,7 +111,7 @@
 ### Task 5：电梯与区域切换/转场（WP-S2.5）
 
 **Files (Task 5):**
-- Create/Modify：`crates/game-sim/src/elevator.rs`、`room.rs`/`world.rs`/`sim.rs`/`scroll.rs`（竖向滚动协作）、`game-domain` 电梯语义类型（Task1 预留）、测试
+- Create/Modify：`crates/game-rules-nes/src/elevator.rs`、`room.rs`/`world.rs`/`sim.rs`/`scroll.rs`（竖向滚动协作）、`game-domain` 电梯语义类型（Task1 预留）、测试
 - Reference：`crates/game-core/src/world/elevator.rs`、`docs/spec/doors-elevators.md`、`docs/findings/{elevator-evidence,elevator-y-2px,vertical-scroll-y-offset}.md`、`refs/m1disasm/SRC/prg7_engine.asm`（`07:D7B3` 附近）
 
 **Interfaces (Task 5):**
@@ -126,15 +126,15 @@
 ### Task 6：HUD 语义与真实呈现（WP-S2.6）
 
 **Files (Task 6):**
-- Create/Modify：`crates/game-sim/src/hud.rs`（HUD 语义模型/投影数据），`game-shell-pc/src/modern.rs`（`build_scene` 真实房间/视口/调色板/精灵/HUD；`--contract-shots` 接线），`game-present/src/lib.rs`（如需 Scene 扩展且向后兼容），`game-present-nes/src/{present.rs,...}`（动态 GFX/调色板/滚动/精灵/HUD 支持；公共 API 兼容），相关测试；可能 `game-data` 只读数据访问辅助（兼容）
+- Create/Modify：`crates/game-rules-nes/src/hud.rs`（HUD 语义模型/投影数据），`game-shell-pc/src/modern.rs`（`build_scene` 真实房间/视口/调色板/精灵/HUD；`--contract-shots` 接线），`game-render/src/lib.rs`（如需 Scene 扩展且向后兼容），`game-render-nes/src/{present.rs,...}`（动态 GFX/调色板/滚动/精灵/HUD 支持；公共 API 兼容），相关测试；可能 `game-data` 只读数据访问辅助（兼容）
 - Reference：`crates/game-core/src/ui/hud.rs`、`docs/spec/graphics-pipeline.md`、`docs/findings/{drawroom-yield,scroll-*,elevator-*}.md`、`crates/game-core/src/render/*`、旧/新呈现测试
 
 **Interfaces (Task 6):**
-- `Hud` 语义结构（生命两位/导弹三位/图标/能量罐/逃生计时输入模型/无障碍分支规则；DisplayBar 条/精灵位置语义）与 `Sim`/`WorldState` getters；`build_scene(sim)` 从 `Sim` 生成真实 `Scene`：当前房间名表 32×30 + 视口/滚动 + 动态瓦/调色板 + 玩家/门/电梯/HUD 精灵（与旧 HUD 语义一致）；`game-present-nes` 动态图案集/调色板/Scene 渲染，保持旧核心与既有 S1 截图/测试可用；`--contract-shots` 在 S2 场景检查点输出真实画面（路径/帧记 finding）；`game-data` 公共 API 兼容。
+- `Hud` 语义结构（生命两位/导弹三位/图标/能量罐/逃生计时输入模型/无障碍分支规则；DisplayBar 条/精灵位置语义）与 `Sim`/`WorldState` getters；`build_scene(sim)` 从 `Sim` 生成真实 `Scene`：当前房间名表 32×30 + 视口/滚动 + 动态瓦/调色板 + 玩家/门/电梯/HUD 精灵（与旧 HUD 语义一致）；`game-render-nes` 动态图案集/调色板/Scene 渲染，保持旧核心与既有 S1 截图/测试可用；`--contract-shots` 在 S2 场景检查点输出真实画面（路径/帧记 finding）；`game-data` 公共 API 兼容。
 
 **Steps (Task 6):**
 - [x] Step 1：建分支、读旧 HUD/呈现/图形规格/S1 `build_scene` 占位；写失败测试：HUD 各分支（health 两位、导弹/无导弹擦除、能量罐满/空 tile 与 X 递减、逃生计时分支、无世界状态时不崩）、场景背景/视口/调色板/精灵/HUD 元素断言、`NesRenderer` 动态 GFX/调色板渲染新测试与旧 API 兼容测试。
-- [x] Step 2：实现 HUD 语义、真实 `build_scene`、`game-present-nes` 动态呈现；不把 NES/OAM 写入 strict domain；保证 strict 无 NES 标识符/hex、`game-sim` 无平台 IO；S1 场景语义/截图无回归；更新必要图形数据装载（只经 `game-data` 数据层，不改 ROM）。
+- [x] Step 2：实现 HUD 语义、真实 `build_scene`、`game-render-nes` 动态呈现；不把 NES/OAM 写入 strict domain；保证 strict 无 NES 标识符/hex、`game-rules-nes` 无平台 IO；S1 场景语义/截图无回归；更新必要图形数据装载（只经 `game-data` 数据层，不改 ROM）。
 - [x] Step 3：跑 `cargo test --workspace --locked`/`gates/cli.py check`/相关截图 smoke（记录）；提交 `feat(present): 阶段 2 S2 Task 6 HUD 语义与真实房间/滚动/调色板呈现`。
 - [x] Step 4：派 `v-wp210-hud-present` 独立复核（HUD 语义与旧 `/ROM` 一致性、场景真实性/排除固定调色板占位、S1 截图无回归、strict 边界、公共 API 兼容、截图证据）；变异抽验；pass 后合并 master 删分支。
 

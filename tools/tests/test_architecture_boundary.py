@@ -73,7 +73,7 @@ def test_hex_address_ranges(tmp_path: Path) -> None:
         "    let g = 1024;\n"
         "}\n"
     )
-    _strict_lib(tmp_path, "crates/game-sim/src/lib.rs", body)
+    _strict_lib(tmp_path, "crates/game-rules-nes/src/lib.rs", body)
     report = arch.evaluate_architecture_boundary(tmp_path)
     assert report["state"] == "FAIL"
     values = sorted(h["value"] for h in report["hits"]["strict"] if h["kind"] == "hex")
@@ -87,10 +87,12 @@ def test_strict_dir_hit_fails(tmp_path: Path) -> None:
     empty = arch.evaluate_architecture_boundary(tmp_path)
     assert empty["state"] == "PASS" and empty["problems"] == []
 
-    _strict_lib(tmp_path, "crates/game-present/src/lib.rs", "pub fn f() { let ppu = 1; }\n")
+    _strict_lib(tmp_path, "crates/game-render/src/lib.rs", "pub fn f() { let ppu = 1; }\n")
+    _strict_lib(tmp_path, "crates/game-engine/src/lib.rs", "pub fn g() { let vram = 1; }\n")
     report = arch.evaluate_architecture_boundary(tmp_path)
     assert report["state"] == "FAIL"
     assert any("严格目录命中" in p and "ppu" in p for p in report["problems"])
+    assert any("严格目录命中" in p and "vram" in p and "game-engine" in p for p in report["problems"])
 
 
 def test_legacy_baseline_count_must_not_increase(tmp_path: Path) -> None:
@@ -133,24 +135,24 @@ def test_cargo_subtable_dependency_edge_is_read(tmp_path: Path) -> None:
         return p
 
     data_mf = manifest("game-data", "[dependencies]\n")
-    sim_mf = manifest("game-sim", '[dependencies.game-data]\npath = "../game-data"\n')
+    sim_mf = manifest("game-rules-nes", '[dependencies.game-data]\npath = "../game-data"\n')
     pkg, deps = gates_cli._cargo_manifest_edges(sim_mf)
-    assert pkg == "game-sim"
-    assert deps == [("game-data", "dependencies", (tmp_path / "crates/game-sim").as_posix())]
+    assert pkg == "game-rules-nes"
+    assert deps == [("game-data", "dependencies", (tmp_path / "crates/game-rules-nes").as_posix())]
 
     ok = gates_cli.evaluate_dependency_direction(tmp_path)
     assert ok["state"] == "PASS" and ok["counts"]["violations"] == 0
     assert ok["counts"]["edges"] == 1 and ok["counts"]["path_edges"] == 1
 
-    manifest("game-sim", '[dependencies.game-core]\npath = "../game-core"\n')
+    manifest("game-rules-nes", '[dependencies.game-core]\npath = "../game-core"\n')
     bad = gates_cli.evaluate_dependency_direction(tmp_path)
     assert bad["state"] == "RED" and bad["counts"]["violations"] == 1
 
-    # game-present-nes may depend on game-data after the charter §3.2 alignment fix.
+    # game-render-nes may depend on game-data after the charter §3.2 alignment fix.
     data_mf2 = manifest("game-data", "[dependencies]\n")
-    nes_mf = manifest("game-present-nes", '[dependencies.game-data]\npath = "../game-data"\n')
-    _write(tmp_path / "crates/game-sim/Cargo.toml",
-           '[package]\nname = "game-sim"\nversion = "0.1.0"\n[dependencies]\n')
+    nes_mf = manifest("game-render-nes", '[dependencies.game-data]\npath = "../game-data"\n')
+    _write(tmp_path / "crates/game-rules-nes/Cargo.toml",
+           '[package]\nname = "game-rules-nes"\nversion = "0.1.0"\n[dependencies]\n')
     aligned = gates_cli.evaluate_dependency_direction(tmp_path)
     assert aligned["state"] == "PASS" and aligned["counts"]["violations"] == 0
     assert data_mf.exists() and data_mf2.exists() and nes_mf.exists()

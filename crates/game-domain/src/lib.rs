@@ -24,7 +24,6 @@ pub mod hud;
 pub mod ids;
 pub mod input;
 pub mod item;
-pub mod map;
 pub mod mode;
 pub mod password;
 pub mod player;
@@ -46,7 +45,6 @@ pub use hud::Hud;
 pub use ids::{AreaId, EntityId, RoomKey};
 pub use input::{Buttons, InputFrame, InputIntent};
 pub use item::{ItemHistory, ItemId, ItemKind, PowerUpSlot};
-pub use map::{project_area_map, MapProjection, MAP_GRID};
 pub use mode::Mode;
 pub use password::{
     PasswordBytes, PasswordChars, PasswordCodec, PasswordData, PasswordValidation, NAR_PASSWORD_TABLE,

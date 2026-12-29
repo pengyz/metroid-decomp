@@ -9,8 +9,8 @@ use game_domain::event::GameEvent;
 use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
 use game_domain::mode::Mode;
 use game_domain::player::Facing;
-use game_sim::enemies::{EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot};
-use game_sim::sim::Sim;
+use game_rules_nes::enemies::{EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot};
+use game_rules_nes::sim::Sim;
 
 use crate::manifest::{header_line, json_string, local_frame, Provision, ScenarioSpec, EVENT_ORDER};
 
@@ -1030,7 +1030,7 @@ mod tests {
             assert!(all.has(ability), "gear 255 应含 {ability:?}");
         }
         assert!(!all.has(AbilitySet::MISSILES));
-        let mut player = game_sim::player::Player::new_ready();
+        let mut player = game_rules_nes::player::Player::new_ready();
         for gear in 0..=255u8 {
             player.set_abilities(abilities_from_gear(gear));
             assert_eq!(player.gear_from_abilities(), gear);
@@ -1371,7 +1371,7 @@ mod tests {
         filled.y = 9;
         filled.name_table_page = 1;
         filled.health = 5;
-        filled.behavior = game_sim::enemies::EnemyBehavior::from_byte(182);
+        filled.behavior = game_rules_nes::enemies::EnemyBehavior::from_byte(182);
         filled.movement_pattern = 5;
         filled.movement_index = 3;
         filled.set_movement_instruction(51);
@@ -1395,7 +1395,7 @@ mod tests {
         filled.accel_y = -2;
         filled.accel_x = -5;
         filled.jump_displacement = 68;
-        filled.contact_response = game_sim::enemies::ContactResponse::from_byte(192);
+        filled.contact_response = game_rules_nes::enemies::ContactResponse::from_byte(192);
         filled.reserved = 90;
         slots[1] = filled;
         slots[2].x = 99;
@@ -1427,7 +1427,7 @@ mod tests {
         p.y = 31;
         p.name_table_page = 1;
         p.health = 3;
-        p.behavior = game_sim::enemies::EnemyBehavior::from_byte(2);
+        p.behavior = game_rules_nes::enemies::EnemyBehavior::from_byte(2);
         p.movement_pattern = 4;
         p.movement_index = 1;
         p.set_movement_instruction(0);
@@ -1451,7 +1451,7 @@ mod tests {
         p.accel_y = 0;
         p.accel_x = 0;
         p.jump_displacement = 0;
-        p.contact_response = game_sim::enemies::ContactResponse::from_byte(0);
+        p.contact_response = game_rules_nes::enemies::ContactResponse::from_byte(0);
         p.reserved = 0;
         projectiles[0] = p;
         let embedded = encode_enemy_slots(&projectiles);

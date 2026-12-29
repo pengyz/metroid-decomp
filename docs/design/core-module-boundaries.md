@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 产品层 | `state/ enemy/ frame/ samus/ world/ pickup/ input/ weapon/ ui/ sound/ ending/ title/` | 状态机语义、ROM 行为复刻、`BUG-xxx` 保真登记 | 裸读地址、直接调平台 API、非确定性源 |
 | 映射层 | `memmap/`、`ram_map.rs` | RAM/寄存器地址与语义映射（**地址只此一层**） | 承载玩法规则 |
-| 适配层 | `present_nes/`、`render/` | 把逻辑状态投影成呈现面（OAM/VRAM/PPU 页），接 `game-present-nes` 的纯值类型 | 引入平台 I/O |
+| 适配层 | `present_nes/`、`render/` | 把逻辑状态投影成呈现面（OAM/VRAM/PPU 页），接 `game-render-nes` 的纯值类型 | 引入平台 I/O |
 
 ## 为什么是 `game` 层
 
@@ -27,7 +27,7 @@
 
 | # | 条件 | 判据 | 门禁 |
 |---|---|---|---|
-| 1 | 无 I/O、无平台依赖 | `Cargo.toml` 依赖只允许 `game-leaf`/`game-present-nes`/`game-data` 与 std | `dependency-direction`（本仓无独立的平台耦合门） |
+| 1 | 无 I/O、无平台依赖 | `Cargo.toml` 依赖只允许 `game-leaf`/`game-render-nes`/`game-data` 与 std | `dependency-direction`（本仓无独立的平台耦合门） |
 | 2 | 确定性 | 时钟=虚拟 tick、随机=`GameRng` 可注入；不用系统时间/环境变量 | `no-env-hooks`、`rust-tests` |
 | 3 | 地址只在映射层 | 产品面裸地址数不高于基线（only-shrink） | `no-raw-addr`、`raw-surface` |
 | 4 | 命名不带 NES 词泄漏 | 产品面 `oam/ppu/nmi/vram/…` 词频 only-shrink | `semantic-purity` |
@@ -38,14 +38,14 @@
 ## 与相邻层的依赖方向
 
 ```
-game-shell-*（平台壳） ──→ game-core ──→ game-present-nes（纯值呈现类型）
+game-shell-*（平台壳） ──→ game-core ──→ game-render-nes（纯值呈现类型）
         │                    │  └────→ game-leaf（arith/rng/gap 叶子原语）
         └──→ game-platform ─┘  └────→ game-data（资产包：ROM 派生数据）
 ```
 
-- **上游**：`game-leaf`（零依赖叶子原语）、`game-present-nes`（OAM/VRAM/PPU 纯值类型）、`game-data`（资产包，`pub use game_data::pack` 后上游统一从这里初始化）。
+- **上游**：`game-leaf`（零依赖叶子原语）、`game-render-nes`（OAM/VRAM/PPU 纯值类型）、`game-data`（资产包，`pub use game_data::pack` 后上游统一从这里初始化）。
 - **下游**：`game-shell-pc` 等平台壳；`game-oracle`（差分宿主，依赖 `game-core` + `game-data`）；`game-tools` 只依赖 `serde_json`（读 dump/state.jsonl），当前**不**依赖逻辑核。
-- **禁止**：`game-core` 依赖任何 `game-shell-*`；`game-present-nes` 反向依赖 `game-core`。
+- **禁止**：`game-core` 依赖任何 `game-shell-*`；`game-render-nes` 反向依赖 `game-core`。
 
 ## 证据指针
 

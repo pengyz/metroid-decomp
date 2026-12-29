@@ -10,8 +10,8 @@
 
 > **状态（2026-12-25）：已实施完成**（P3-0 `3b30463d`、P3-1 `7402eb6b`、P3-2/3/4 `72bbbea8`、P3-5 `1460f929` + 复验文本勘误见后续提交；结果与例外见 `docs/findings/title-intro-rendering.md`）。P3-5 独立 verifier 首轮 FAIL（仅文档/记录类 B1–B10）→ 修订；第二轮复验实现/测试/报告/门禁全 PASS，仅剩文档文本勘误（R1–R6）→ 已逐条修正，待终验。
 
-- 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-present-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
-- 主要代价：① `game-present` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
+- 目标可落地：标题背景/logo/文字、星、START/CONTINUE 菜单、开场 Samus 闪烁淡入所需资产**已全部在资产包**（`vram_intro`、`palette_stream(0, …)`、`intro_stars_data`/`intro_star_palettes`、`vram_start_continue`、各区域调色板流、`obj_anim_index_tbl`），`game-render-nes` 已有可复用的 tile/sprite/palette 渲染内核；**无门禁硬阻塞**。
+- 主要代价：① `game-render` 中立视图 + `game-app` 的 Mode/相位→视图分派；② 标题/菜单/开场/黑屏四类视图与 CHR 集切换（标题需 `TITLE/INTRO_SPRITES/FONT_COMPLETE` 等）；③ 双路线 + 三场景 FCEUX 逐帧基线（索引面 `p`）。
 - **不是**「把标题画出来就行」：开场期间必须抑制 HUD/敌/门/电梯/Samus 侧身，Samus 只在奇数 tick 且 `t3<31` 时以正面帧 **7**（`ObjAnim_SamusFront=4` → `obj_anim_index_tbl()[4]=7`）按 4 档调色板淡入；标题调色板 7 次可见步进（f100/116/132/148/164/180/196），星调色板**被每次淡入流写回 base**、只在条目窗口内可见（见 §2.2）；`Game` 进入窗（player 尚为 None；像素帧 = tick+1）＝ 黑屏（TAS f20–28 / 标准 f352–360）→ 半写房间 1 帧（f29 / f361，P3 近似为完整房间，登记冻结）→ 完整房间（f30 / f362）。
 - 已知偏离、不在 P3 修：**A10** —— sim `TitleFlow` 在 TAS 路线 START 生效早 5 tick（sim 27@f9、22@f11；FCEUX 27@f14–15、22@f16–18；进入 Game 的 tick 19 两边一致）。本方案把 **TAS 路线的标题/菜单逐帧对拍排除在严格判据外**（仅记录）；标准路线标题/菜单一致（FCEUX tr=27@310–311、22@312 == sim），严格对拍包含。
 
@@ -23,7 +23,7 @@
 2. START/CONTINUE 菜单（`StartTransition` 2 tick 黑屏 → `StartMenu` 文字、游标、Palette0C、清星/清背景；游标规则见 §2.3）。
 3. 开场 SamusIntro：`mode == Game && elapsed < total`（含完成拍）期间（起始房间背景 + 奇数 tick 正面 Samus + 4 档调色板淡入；无 HUD/敌/门/电梯），以及解锁后首个 gameplay 帧的正确恢复（区域 CHR + Palette01 + 全元素）。
 4. 进入窗：`mode == Game && player.is_none()`（TAS tick 19–29 → f20–30；标准 tick 351–361 → f352–362）：`entering_remaining>1` 黑屏、`==1` 半写房间（P3 近似完整房间，登记冻结 1 帧）、`==0` 完整房间背景。
-5. 切换点：`game-app` 中立视图、`sim` 只读访问器、`game-present-nes` 解码/投影/索引面/CHR 集、`game-pc` 与 `game-contract --headless` 接线、`reset` 后可重现。
+5. 切换点：`game-app` 中立视图、`sim` 只读访问器、`game-render-nes` 解码/投影/索引面/CHR 集、`game-pc` 与 `game-contract --headless` 接线、`reset` 后可重现。
 6. FCEUX 逐帧对拍基线（调色板索引面 `p`）+ 工具 `tools/title_probe.py`/`tools/title_intro_diff.py` + findings。
 7. 文档口径更正（Task7 方案「标题/Intro 范围外」由本方案覆盖；复核结论中的纠正项）。
 
@@ -105,8 +105,8 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 ### 2.5 素材接口（已存在）
 
 - `game_data::assets`：`vram_intro()`、`palette_stream(bank, idx)`、`intro_stars_data()`、`intro_star_palettes()`、`vram_start_continue()`、`gfx_info`/`gfx_block`、`obj_anim_index_tbl()`；标题 GFX id：`21/20/23/24/25/22/0`。
-- `game-present-nes`：`parse_vram_struct`、`RoomPalette{bank,bytes}`、`apply_palette_stream(&mut [u8;32], bank, index)`、`colors_from_palette_bytes`、`NesRenderer::{new,for_area,with_gfx_ids,render_scrolled}`、`NesSceneProjection`、`present::palette_bank`、`SMALL_SPRITE_FLAG`。
-- `game-app`：`view::{scene_view, project_scene}`；`session::SimSession{render, render_with}`；`game-present`：`PageGrid`、`TileGrid`、`TileRef`、`Sprite{x,y,tile,palette,flip_horizontal,flip_vertical,priority}`、`Scene{background,sprites,palette_background,palette_sprite,backdrop}`、`SceneView`、`PlayerView`、`SceneProjection`、`Renderer`。
+- `game-render-nes`：`parse_vram_struct`、`RoomPalette{bank,bytes}`、`apply_palette_stream(&mut [u8;32], bank, index)`、`colors_from_palette_bytes`、`NesRenderer::{new,for_area,with_gfx_ids,render_scrolled}`、`NesSceneProjection`、`present::palette_bank`、`SMALL_SPRITE_FLAG`。
+- `game-app`：`view::{scene_view, project_scene}`；`session::SimSession{render, render_with}`；`game-render`：`PageGrid`、`TileGrid`、`TileRef`、`Sprite{x,y,tile,palette,flip_horizontal,flip_vertical,priority}`、`Scene{background,sprites,palette_background,palette_sprite,backdrop}`、`SceneView`、`PlayerView`、`SceneProjection`、`Renderer`。
 
 ### 2.6 已纠正的错误口径（禁止再引用）
 
@@ -129,14 +129,14 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 | 菜单保留星/标题背景 | 清全部 OAM 与 NT，黑底两行文字 + 游标 |
 | 星上升/移动 | 星静态；`DecSpriteYCoord` 死代码 |
 | 标题淡入 8 次/f212 变化 | 7 次可见（100..196）；f212 无变化 |
-| 用 `0x2400/0x3F00` 等 hex 写在 `game-app`/`game-present` | 门禁 FAIL；常量/解码只能在 `game-present-nes` |
+| 用 `0x2400/0x3F00` 等 hex 写在 `game-app`/`game-render` | 门禁 FAIL；常量/解码只能在 `game-render-nes` |
 | A10 影响标准路线 title-start | 只影响 TAS；标准 310–311/312 与 sim 一致（严格 310..350） |
 
 ## 3. 分层设计
 
-分层原则：`game-sim` 不出现 NES 概念（仅只读访问器）；`game-present` 中立视图/场景类型（无 NES 词、无 hex）；`game-app` 只做「sim 模式/相位 → 视图」的纯分派；全部标题/开场素材解码、调色板流、tile/sprite 装配在 `game-present-nes`；`game-pc` 与 `game-contract` 只负责切换 renderer 与画面集。
+分层原则：`game-rules-nes` 不出现 NES 概念（仅只读访问器）；`game-render` 中立视图/场景类型（无 NES 词、无 hex）；`game-app` 只做「sim 模式/相位 → 视图」的纯分派；全部标题/开场素材解码、调色板流、tile/sprite 装配在 `game-render-nes`；`game-pc` 与 `game-contract` 只负责切换 renderer 与画面集。
 
-### 3.1 `game-present`（中立类型）
+### 3.1 `game-render`（中立类型）
 
 - `pub enum ScreenKind { Title, Menu, Intro, Entering, Game }`（`Entering` = 黑屏进入窗；`Title` 的 boot 黑屏用 `TitleView.visible=false`）。
 - `pub struct TitleView { pub visible: bool, pub fade_step: u8, pub star_override: Option<u8> }`（`fade_step` 0..7 = 可见流 `{0,5,6,7,8,9,10,11}`；`star_override` = 星调色板条目 `0..7` 或 `None`=base；`visible=false` = boot/过渡黑屏）。
@@ -144,19 +144,19 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 - `pub struct IntroView { pub area: u8, pub scroll_x: u8, pub scroll_y: u8, pub layout: PageGrid, pub display_page: u8, pub horizontal: bool, pub smooth: bool, pub samus: Option<PlayerView>, pub samus_palette_stage: u8 /* 0=base, 1..4=P13..P16 */, pub tick_parity: bool }`。
 - `pub struct EnteringView { pub layout: PageGrid, pub room_visible: bool }`（`room_visible = entering_remaining() <= 1`：false=黑；true=完整房间，半写帧近似同完整房间）。
 - `pub enum ScreenView { Game(SceneView), Title(TitleView), Menu(MenuView), Intro(IntroView), Entering(EnteringView) }`。
-- `SceneProjection::project(&mut self, view: &ScreenView) -> (Scene, i32, i32)`（替换 `&SceneView` 签名；仓库内仅 2 个 impl —— `game-app/src/lib.rs:44` `StubProjection`、`game-present-nes/src/scene.rs:397` `NesSceneProjection`；另 `crates/game-contract/tests/scene_projection.rs:22` 的 project 辅助及 5 处调用（465/501/580/603/623/653/687）需同步；`game-app` 测试同步）。**另加只读 `fn palette_bytes(&self) -> Option<[u8;32]>`**（默认 `None`；`NesSceneProjection` 返回最近一次投影所用的 32 字节调色板——Game 来自 `RoomPalette.bytes()`、Title/Intro 来自 `title_palette/intro_palette`），供 `--index-face` 取 Game 帧调色板（不依赖首房间 P16==Palette01 的巧合）；`RoomPalette::bytes()` 已有。
+- `SceneProjection::project(&mut self, view: &ScreenView) -> (Scene, i32, i32)`（替换 `&SceneView` 签名；仓库内仅 2 个 impl —— `game-app/src/lib.rs:44` `StubProjection`、`game-render-nes/src/scene.rs:397` `NesSceneProjection`；另 `crates/game-contract/tests/scene_projection.rs:22` 的 project 辅助及 5 处调用（465/501/580/603/623/653/687）需同步；`game-app` 测试同步）。**另加只读 `fn palette_bytes(&self) -> Option<[u8;32]>`**（默认 `None`；`NesSceneProjection` 返回最近一次投影所用的 32 字节调色板——Game 来自 `RoomPalette.bytes()`、Title/Intro 来自 `title_palette/intro_palette`），供 `--index-face` 取 Game 帧调色板（不依赖首房间 P16==Palette01 的巧合）；`RoomPalette::bytes()` 已有。
 - `Renderer`：加 `fn select(&mut self, _kind: ScreenKind) {}`（默认 no-op；`NesRenderer` 实现 `select` 切 CHR 集；`StubRenderer` 无需改）。`render/render_scrolled` 不变。
 - 约束：本 crate 仍禁 NES 词与 hex 地址——只有纯类型/十进制边界常量。
 
-### 3.2 `game-sim`（只读访问器，不改行为）
+### 3.2 `game-rules-nes`（只读访问器，不改行为）
 
 - `pub fn intro_lock_remaining(&self) -> u32`（已有字段，仅加访问器）。
 - `pub fn intro_lock_total(&self) -> u32`（进入锁定拍存 `INTRO_LOCK_BASE_TICKS + timer_delay` 快照；reset 清 0）。
 - `pub fn intro_lock_elapsed(&self) -> u32`（**0-based，ready 拍=0**，每拍 +1；或 `total-1-remaining` 的派生）——单测锚：TAS ready 拍 elapsed==0、f167 elapsed==137；标准 f501 elapsed==139。
 - `pub fn intro_timer_delay(&self) -> u8` 或 `pub fn intro_timer(&self) -> u8`（与 `t3` 同源派生，= `44 - min(44, (elapsed + 9 - delay)/10)`；delay = `(ready_tick + 6) % 10`，**在 ready 拍快照**，避免后续 tick 重算）；**P3-1 必做**。
 - `pub fn menu_age(&self) -> u32`（进入 `StartMenu` 的 tick 数，0-based；`StartTransition` 期间为 0/未进入）与 `pub fn menu_confirmed(&self) -> bool`（该 tick 在 StartMenu 且 START 沿且选择 Start）——`flow.rs` 进 StartMenu 时 `ticks_left=0`，现有相位/`tick_count` 推不出 age，必须新增；reset 清 0。
-- 严格目录（`game-sim/src`）：不得出现 `vram/oam/ppu/nmi/bank/0x…` 等；`intro_timer`/`menu_age` 命名可用。
-- `cargo test -p game-sim`：不新增行为断言；只加访问器/派生测试（含 reset 后清零；`intro_timer` 双路线表）。
+- 严格目录（`game-rules-nes/src`）：不得出现 `vram/oam/ppu/nmi/bank/0x…` 等；`intro_timer`/`menu_age` 命名可用。
+- `cargo test -p game-rules-nes`：不新增行为断言；只加访问器/派生测试（含 reset 后清零；`intro_timer` 双路线表）。
 
 ### 3.3 `game-app`（view 分派，纯函数）
 
@@ -175,7 +175,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - 单测（`game-app`）：TAS 路线 tick 1..470 的 `ScreenView` 锚点（18/19/20/29/30/34/50/66/82/98/99/100/114/115/130/131/167/168/196/210/211/226/227/242/243/306/307/357/427/467/468）；标准路线（310/311/312/314/349/350/351/361/362/501/601/691/761/801/802）；boot 黑屏；`show_cursor` age/confirm；`screen_kind` 映射；reset 后回 Title。
 - `project_scene(sim, projection, smooth)`：`projection.project(&screen_view(sim, smooth))`。
 
-### 3.4 `game-present-nes`（解码 + 投影 + 索引面 + CHR 集）
+### 3.4 `game-render-nes`（解码 + 投影 + 索引面 + CHR 集）
 
 - 新模块 `title.rs`（或并入 `scene.rs`）：构造时预解码（**不逐帧重解析 1066B**）：
   - `TitleAssets { background: TileGrid, stars: Vec<Sprite>, menu: TileGrid, cursor: Sprite }`；
@@ -191,7 +191,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - `Intro/Game` → 区域集（`area_renderer(area)` 的集：`gfx_ids_for_area(area)`）；`gfx_ids` 相同则跳过；回 Title 再重建；`new()`/`for_area()` 兼容（默认 Game）。
   - 性能：仅 `gfx_ids` 变化时重建 CHR（避免每帧重载 23KB）；`game-pc` 每 tick 可调 `select`（廉价比较）。
 - `NesSceneProjection::project(&ScreenView)` 分派：Title/Menu → 新投影（offset (0,0)）；Intro → 开场投影（offset (0,0)；scroll 0）；Entering → `room_visible=false` 黑 `Scene`、`true` = 开场背景（`project_intro(layout,None,0)`）；Game → 现有 `project_scene_view`（offset=fine scroll）。
-- 单测（`game-present-nes`）：标题背景锚点（`TITLE` 集）；`title_palette` 各 fade_step 与 star_override；`intro_palette` 写 `bytes[17..20]`；菜单网格（`$218C`/`$21EC`、0xFF 填充）；游标 y；星列表 40 项（tile|0x0100、palette、priority、x、y=OAM+1）；`select` 后 CHR 大小；`index_frame` ↔ RGB 同源。
+- 单测（`game-render-nes`）：标题背景锚点（`TITLE` 集）；`title_palette` 各 fade_step 与 star_override；`intro_palette` 写 `bytes[17..20]`；菜单网格（`$218C`/`$21EC`、0xFF 填充）；游标 y；星列表 40 项（tile|0x0100、palette、priority、x、y=OAM+1）；`select` 后 CHR 大小；`index_frame` ↔ RGB 同源。
 
 ### 3.5 `game-pc` / `game-contract`（接线）
 
@@ -202,8 +202,8 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 
 ### 3.6 门禁合规（M7）
 
-- `gates/architecture_boundary.py`：strict 目录 = `game-domain/src`、`game-sim/src`、`game-present/src`、`game-app/src`；`game-present-nes` 豁免；`game-data` 不加代码。
-- `game-app`/`game-present`/`game-sim` 只有十进制与中立词（不得 `vram/oam/ppu/nmi/bank/0x…`）；`$218C` 等常量与 NES 词只出现于 `game-present-nes`/tools/findings。
+- `gates/architecture_boundary.py`：strict 目录 = `game-domain/src`、`game-rules-nes/src`、`game-render/src`、`game-app/src`；`game-render-nes` 豁免；`game-data` 不加代码。
+- `game-app`/`game-render`/`game-rules-nes` 只有十进制与中立词（不得 `vram/oam/ppu/nmi/bank/0x…`）；`$218C` 等常量与 NES 词只出现于 `game-render-nes`/tools/findings。
 - `python3 gates/architecture_boundary.py` strict=0；`gates/cli.py check` PASS；`rust_test_count` 变更按流程 `baseline update`。
 
 ## 4. FCEUX 逐帧对拍方案
@@ -227,14 +227,14 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
   - 冻结 5 张表（二轮复核 §4 要求）：① 两路线 `(tick→t3/status/pending/grade/首Samus/完成/引擎)`（已给，探针复跑写入 findings）；② 标题 `(tick→fade 流, star override Option)`（§2.1）；③ 菜单 `(tick→文本/游标)`（标准 312/314/349/350；TAS 16/17/18）；④ 进入黑屏窗边界（TAS 19–29、标准 351–361）；⑤ 星/标题/菜单/开场参考 `p` 面与哈希（含 34,50,66,82,98,114,130,…,307）。
   - 产出 `docs/findings/title-intro-baseline.md`（表+探针命令+参考文件/哈希）；更新 §2「待核」项。
   - 验证：探针可复跑；与 `/tmp/fceux_titlenone`、`/tmp/audit_r2*` 的关键帧哈希一致。
-- **P3-1 `game-sim` 访问器 + `game-present` 中立视图 + `game-app` 视图时间线 + `game-present-nes` 标题/菜单/开场解码与投影 + `NesRenderer::select`（已完成，提交见 git log `P3-1`）**
+- **P3-1 `game-rules-nes` 访问器 + `game-render` 中立视图 + `game-app` 视图时间线 + `game-render-nes` 标题/菜单/开场解码与投影 + `NesRenderer::select`（已完成，提交见 git log `P3-1`）**
   - sim：`intro_lock_total/intro_lock_elapsed/intro_timer_delay`（或 `intro_timer`）、`menu_age/menu_confirmed`（§3.2）；reset 清零；单测。
-  - `game-present`：`ScreenKind`（含 `Entering`）、`TitleView{fade_step,star_override}`、`MenuView`、`IntroView`、`ScreenView`；`SceneProjection`/`Renderer::select` 签名；同步 `StubProjection`、`game-contract/tests/scene_projection.rs` 及 5 处调用、`game-app` 测试。
+  - `game-render`：`ScreenKind`（含 `Entering`）、`TitleView{fade_step,star_override}`、`MenuView`、`IntroView`、`ScreenView`；`SceneProjection`/`Renderer::select` 签名；同步 `StubProjection`、`game-contract/tests/scene_projection.rs` 及 5 处调用、`game-app` 测试。
   - `game-app::view::{screen_kind, screen_view}` + 时间线单测（§3.3）。
-  - 验证：`cargo test -p game-app -p game-sim -p game-present` 全绿；`architecture_boundary strict=0`；`gates/cli.py check` PASS；`cargo test -p game-sim` 不改变行为。
-- **P3-2 `game-present-nes` 标题/菜单/开场解码与投影 + 索引面（已完成，见提交 P3-2/3）**
+  - 验证：`cargo test -p game-app -p game-rules-nes -p game-render` 全绿；`architecture_boundary strict=0`；`gates/cli.py check` PASS；`cargo test -p game-rules-nes` 不改变行为。
+- **P3-2 `game-render-nes` 标题/菜单/开场解码与投影 + 索引面（已完成，见提交 P3-2/3）**
   - `title.rs`、`NesSceneProjection::project(&ScreenView)` 分派、`NesRenderer::select`（`gfx_ids` 字段）、`index_frame`（`rasterize` 索引面，8×8 精灵 + 8 精灵/扫描线）、`render_index` 同源测试（8×8、8 精灵丢弃、朝向镜像、标题/菜单/开场投影）。
-  - 验证：`cargo test -p game-present-nes`（24 passed）；strict=0；check PASS。
+  - 验证：`cargo test -p game-render-nes`（24 passed）；strict=0；check PASS。
 - **P3-3 `game-pc` + `game-contract` 接线 + `--index-face`（已完成，见提交 P3-2/3）**
   - `run_window`/`run_headless` 每 tick `renderer.select(screen_kind, area)`；`--index-face`/`--index-case` 落盘（启动参数，`surface_from=2`，face=tick+1）。
   - 验证：窗口手动冒烟通过（`/tmp/p3_win_{title,menu,enter,intro,game,move}.png`）；headless 契约输出不变（本次未改 sim 行为，仅加只读访问器/渲染）。
@@ -253,7 +253,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 - **`reset` 重现**：`intro_lock_total/elapsed/timer_delay/menu_age/menu_confirmed` 清零；`select` 回标题集；单测覆盖。
 - **`--tas-sched` 下 `menu_confirmed`**：由 `StartMenu` 相位 + 该 tick 前的 START 沿 + 选择 Start 推导（sim 内部已消费输入）；单测锚标准 f350（confirm）与 TAS f18（age=2 非 confirm）。
 - **入口/资产失败**：标题/开场资产缺失或 `select` 失败 → 黑屏/错误返回，不 panic（`Option` 传播；`NesRenderer` 构造失败时回退全黑场景）；`--index-face` 写盘失败报错退出。
-- **门禁误报**：`game-app`/`game-present` 无 hex/NES 词；解码常量在 `game-present-nes`。
+- **门禁误报**：`game-app`/`game-render` 无 hex/NES 词；解码常量在 `game-render-nes`。
 - **回退**：每步独立 commit；`Renderer::select` 默认 no-op 保证旧路径可用；`SceneProjection` 签名变更一步到位（仅 2 impl + 测试，不做双入口）。
 - **性能**：`TitleAssets` 构造期缓存；`select` 幂等；`index_frame` 仅工具路径使用。
 
@@ -297,7 +297,7 @@ TAS 路线（`movies/lordtom-metroid-100p.inputlog`，f1 cmd=01 softreset、f9/f
 | B4 | boot f1–18 为确定性，非「非确定」 | findings §9 与 baseline §1 更正：两次采集逐字节同（f1–7 `0x00`、f8 混合、f9–18 `0x3F`，上电伪影非游戏输出；modern 黑 `0x0F`，不严格对拍） |
 | B5 | §2 命令/产物错 | §2 重写：`title_probe.py sched --out <dir>` 产物是 `<dir>/case.sched`（scenario）或 `<dir>/movie.sched`（TAS）；不带 `--accept-frames` 时 f361 与 f19/f29 判 FAIL（严格面 494/495、450/452），「通过」= 已登记例外被接受；全部报告按同窗重生成并入库 `docs/findings/title-intro-rendering-reports/` |
 | B6 | plan header/DoD/§8 过期 | header 状态=已实施完成；§0 更新提交号；§7 DoD 全部 `[x]` 并更新数字；§8 标「已结」 |
-| B7 | `baseline_history` reason 含占位残留、+3 归属错 | `baseline_history.jsonl` 末条 reason 修正（game-app 1 + game-present-nes 2；game-sim 为改名重写、scene_projection 为断言收紧）；`sync-anchors` 重同步 SHA256SUMS |
+| B7 | `baseline_history` reason 含占位残留、+3 归属错 | `baseline_history.jsonl` 末条 reason 修正（game-app 1 + game-render-nes 2；game-rules-nes 为改名重写、scene_projection 为断言收紧）；`sync-anchors` 重同步 SHA256SUMS |
 | B8 | visual FAIL 未登记 | findings §9 登记为**已知红（P3 前既有）**：stale 产物 + 第一腿 99/100、渲染腿 45/100（账内容忍 3、账外 87/144）；`l4` PASS（gen4：172 格 match 21/diff 151）；P3 未触及那些路径 |
 | B9 | `title-start.txt` 注释 off-by-one | 注释全量更正（f310 标题、f311–312 黑、f313–314 无游标、f315–351 游标、f352–360 黑、f361 半写、f362–501 房间、f502 首 Samus、f803 首 Game/HUD、f805+ 范围外） |
 | B10 | §0 需分类；title-none 321..546 未覆盖 | §0 结论与 §9 分三类（未实现 PPU 帧内时序冻结 / boot 相位 / 既有敌 AI 相位）；**`title-none` 扩采至 f539**（改 `tools/scenarios/title-none.txt`、`tools/title_probe.py` CASES 与 docstring；重采基线与 modern；对拍 **521/521 PASS**，覆盖 f321..539 星循环；f540+ 闪烁特效范围外并注明） |

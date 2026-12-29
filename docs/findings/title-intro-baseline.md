@@ -157,4 +157,4 @@
 - 探针/工具：`tools/title_probe.py`、`tools/title_intro_diff.py`、`tools/scenarios/title-none.txt`、`tools/scenarios/title-start.txt`。
 - 相关图像参考（P3 前侦察，非本探针产物）：`/tmp/fceux_titlenone/`、`/tmp/fceux_title/`、`/tmp/fceux_boot/`、`/tmp/fceux_play2/`、`/tmp/fceux_intro/`、`/tmp/fceux_blink/`。
 - 方案与复核：`docs/superpowers/plans/2026-12-25-title-intro-rendering.md`、`/tmp/p3-audit-r2.md`（MF6 星表需按本文 §3.2 修正）。
-- 仓库侧事实：`crates/game-sim/src/flow.rs`（TitleFlow/TitlePhase）、`crates/game-sim/src/sim.rs`（`INTRO_LOCK_BASE_TICKS` 等）、`crates/game-present-nes/src/{scene.rs,present.rs,vram.rs}`、`crates/game-app/src/{view.rs,session.rs}`、`crates/game-pc/src/main.rs`。
+- 仓库侧事实：`crates/game-rules-nes/src/flow.rs`（TitleFlow/TitlePhase）、`crates/game-rules-nes/src/sim.rs`（`INTRO_LOCK_BASE_TICKS` 等）、`crates/game-render-nes/src/{scene.rs,present.rs,vram.rs}`、`crates/game-app/src/{view.rs,session.rs}`、`crates/game-pc/src/main.rs`。

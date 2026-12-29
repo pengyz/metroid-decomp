@@ -19,7 +19,7 @@
 - 声音语义模型：`SfxChannel`/`SfxId`/`MusicId`/`SoundRequest`/`ToneWrite`/`SoundFrame`，与 `game-data` 已有
   资产（`sfx_data`、`sfx_tables`、`sfx_record4`、语义访问器 `sfx_record_by_id`、`song_headers`、`song_header_offsets`、
   `song_stream`、`stream_bases`、`volume_envelope*`、`music_notes`、`note_length_at`）的只读访问。
-  **strict 目录（`game-domain/src`、`game-sim/src`）代码标识符必须使用中性命名**（`Lead1/Lead2/Wave/Percussion/Multi`、
+  **strict 目录（`game-domain/src`、`game-rules-nes/src`）代码标识符必须使用中性命名**（`Lead1/Lead2/Wave/Percussion/Multi`、
   `ToneWrite`、`EnableVoices` 等），不得出现禁用的硬件名/子串（如 `apu`/`pulse`/`triangle`/`noise`/`bank`/`nmi` 等）；`$4000-$4017`
   仅由 `game-platform`/`game-shell` 平台层映射，不能在 strict 目录写硬件地址字面量。
 - `SoundEngine`：NMI 帧调度（每帧一次；十 cycle 顺序、请求旗扫描/优先级、音乐 init/continue/loop、
@@ -54,7 +54,7 @@
    `UsedBySFX` 通道号语义与已知 quirk 均有单测；同输入在同内核多次运行输出完全一致（无墙钟/浮点时钟）。
 4. APU 后端按 [apu-synth.md](apu-synth.md) §5.2 补齐缺口并有对应单测：`$4017` 写立即 Q+H/复位、每帧
    3Q+2H、5 步模式、`$4015` 初值、pulse/tri/noise 长度/包络/linear 耦合、混音/重采样；`current impl` 的
-   pulse 既有测试不回归。寄存器写流来自 `SoundEngine`、合成在平台层，`game-sim` 无 I/O/平台依赖。
+   pulse 既有测试不回归。寄存器写流来自 `SoundEngine`、合成在平台层，`game-rules-nes` 无 I/O/平台依赖。
 5. 现代路径：`cargo build --release -p game-shell-pc` 后 `tools/contract/run.py` 能采集 modern
    `sfx_triggered` 事件（与 oracle detector 同语义：`sfx_used[0..3]` 0→非0，输出 `{channel:1..3}`）；
    新增 S6 自然输入场景（至少 SFX 触发 + 音乐切换/PowerUp/暂停等可自然路径）pass(match) 或按 §6 登记缺口；
@@ -112,7 +112,7 @@
 ### 3.3 确定性约束
 
 - 同一输入/同帧序列跨平台产出完全相同的 `SoundFrame`（writes/sfx_used），无浮点时间依赖。
-- 音乐/音效状态只在 `SoundEngine` 内维护；`game-sim` 不依赖 `game-platform`；`game-domain` 只放纯数据类型。
+- 音乐/音效状态只在 `SoundEngine` 内维护；`game-rules-nes` 不依赖 `game-platform`；`game-domain` 只放纯数据类型。
 - 不复制旧 `game-core` 的 `Manager`/RAM 地址面；数据表通过 `game-data` 访问器读取（Task1 增加按 SFX 序号/曲号取的语义访问器，
   不让 strict 代码调用带越界地址的 `sfx_record4(addr)`），strict 目录禁止字面量 NES 地址/标识/禁用子串（含 ≤0x07FF 的十六进制值同样命中，代码中一律用十进制或命名常量；
   禁用标识符为子串匹配，`impulse` 等普通词也会命中；门禁 `architecture-boundary strict_hits=0`）。存量迁移目录（`game-platform/src`、`game-shell`、`game-data/src`）的
@@ -181,6 +181,6 @@
 - `docs/spec/audio-engine.md`、`apu-synth.md`、`bgm-switch-spec.md`、`sfx-init.md`、`sound-ram-face.md`、
   `sfx-walk-port.md`、`docs/spec/presentation-contract.md` §4.5。
 - `crates/game-data/src/assets.rs` 音频访问器；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs,script.rs,lib.rs}`。
-- 复跑（Task 落地后）：`cargo test -p game-sim`、`cargo test -p game-platform`、`cargo test --workspace --locked`、
+- 复跑（Task 落地后）：`cargo test -p game-rules-nes`、`cargo test -p game-platform`、`cargo test --workspace --locked`、
   `pytest tools/tests/test_contract_*.py -q`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`、
   `python3 gates/cli.py l4`（smoke）、`python3 gates/cli.py all`（如实记录既有 T1⑥）。

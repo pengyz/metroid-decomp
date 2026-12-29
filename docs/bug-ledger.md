@@ -161,7 +161,7 @@
   `L968B[type] & 1 == 0`），原版会再次走 `LDD5B`，形成无界循环。
 - 定性：原版 1986 ROM 的呼吸边界；非新内核引入。
 - 复现：Tourian 区（area=3）非 type2/4 敌人死亡，`rng.random_number_1 = 0x10`（导弹 0x80），
-  `player.max_missiles = 0`，见 `crates/game-sim/src/enemies/common.rs`
+  `player.max_missiles = 0`，见 `crates/game-rules-nes/src/enemies/common.rs`
   `task6_tourian_pickup_retry_is_bounded_when_max_missiles_zero`。
 - 影响：仅 Tourian 掉落配额已满/能力门拒收时的重试路径；正常房间与 S3 行为不受影响。
 - 处理：Stage A 保真登记（D4），新内核 `complete_enemy_death` 在同 RNG 重试一次后仍失败时
@@ -186,7 +186,7 @@
   stx PipeBugHoles.2.status`）。
 - 影响：槽 1 的 y 被固定写成 $FF（255），CreatePipeBugHole/`PipeBugHoles` 碰撞后
   以槽 1 为目标时读取 y=255；槽 3 的 status 保留 RAM 原值（新内核初始为 0）。
-- 处理：Stage A 保真登记（D4），新内核在玩家创建处（`crates/game-sim/src/sim.rs`）
+- 处理：Stage A 保真登记（D4），新内核在玩家创建处（`crates/game-rules-nes/src/sim.rs`）
   设 `pipe_bug_holes[1].y = 255` 并保留槽 3 status=0 现状；代码处引用 BUG-095。
   Stage B 若修复初始化笔误，应改为清 `.2.status`/`.3.status` 而让槽 1 y 保持 0。
 - 登记：2026-12-19 / stage3 Task9
@@ -232,7 +232,7 @@
 - 现象: `Restart` 清空 `PasswordByte/UniqueItemHistory` 后按 `SamusGear` 回填位：写 Screw Attack 位时 `lda SamusGear / and #gr_MARUMARI / beq @endIf_ScrewAttack`——本应检查 Screw Attack（asm 注），却检查 MaruMari；因 MaruMari 必需，New Game Plus 下 Screw Attack 位恒写入（asm 注：导致新游戏+ 里拿不到 Screw Attack）。
 - 复现: `prg0_title.asm:3681-3695`。
 - 影响: 结局后 Restart 的密码位（具备/未具备 Screw Attack 差异）。
-- 证据: `refs/m1disasm/SRC/prg0_title.asm:3681-3695`；现代内核 `crates/game-sim/src/sim.rs:2039-2041` 注释保留。
+- 证据: `refs/m1disasm/SRC/prg0_title.asm:3681-3695`；现代内核 `crates/game-rules-nes/src/sim.rs:2039-2041` 注释保留。
 - 处理: Stage A 保真登记（新内核保留）；Stage B 改查 `gr_SCREWATTACK`。
 - 登记: 2026-12-26 / lead（BUG-100 建全补录）
 
@@ -260,7 +260,7 @@
 - 复现: `prg7_engine.asm:4233-4250`；legacy 已保真实现 `crates/game-core/src/world/door.rs:55-90`，测试 `crates/game-core/src/samus/handler.rs:2165`。
 - 影响: 门滚动删除离屏对象（原版 quirk）；Stage A 保真。
 - 证据: `refs/m1disasm/SRC/prg7_engine.asm:4233-4250`（asm 自注） + 上述代码。
-- 处理: Stage A 保真；新内核 `game-sim` 当前未见同例程（fidelity 待补/核对）。
+- 处理: Stage A 保真；新内核 `game-rules-nes` 当前未见同例程（fidelity 待补/核对）。
 - 登记: 2026-12-26 / lead（BUG-103 建全补录）
 
 ## BUG-104：门碰撞只置低 3 位 `isHit`（不扣血/不击退）
@@ -268,7 +268,7 @@
 - 现象: `CollisionDetectionDoor_KnockSamusBackIfCollided` 落到 `SetSamusIsHitFlagsY`（应像 `KnockSamusBackIfCollided` 那样调 `SetSamusIsHitByEnemy`）；bit5 未置 ⇒ `CheckHealthStatus` 忽略该 isHit，门碰撞不造成伤害/击退。
 - 复现: `prg7_engine.asm:10483-10494`。
 - 影响: 门碰撞的受击反馈（原版 quirk）。
-- 证据: `refs/m1disasm/SRC/prg7_engine.asm:10483-10494`；现代 `crates/game-sim/src/collision.rs:82-86` `add_door` 注释保留。
+- 证据: `refs/m1disasm/SRC/prg7_engine.asm:10483-10494`；现代 `crates/game-rules-nes/src/collision.rs:82-86` `add_door` 注释保留。
 - 处理: Stage A 保真登记（BUG-104，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-104 建全补录）
 
@@ -277,7 +277,7 @@
 - 现象: `ChooseEnding` 判最差结局只查 `SamusAge+2` 是否非零，asm 注应同时查 `SamusAge+3`；高字节溢出到 +3 时不判最差档。
 - 复现: `prg7_engine.asm:2437-2446`。
 - 影响: 游戏时间 >37 小时（SamusAge 高字节）的结局档位；常规通关不可达。
-- 证据: `refs/m1disasm/SRC/prg7_engine.asm:2437-2446`；现代 `crates/game-sim/src/ending.rs:53-70` 保留，测试 `choose_ending_prioritizes_age_plus_two_and_preserves_plus_three_bug`（`:318-321`）。
+- 证据: `refs/m1disasm/SRC/prg7_engine.asm:2437-2446`；现代 `crates/game-rules-nes/src/ending.rs:53-70` 保留，测试 `choose_ending_prioritizes_age_plus_two_and_preserves_plus_three_bug`（`:318-321`）。
 - 处理: Stage A 保真登记（BUG-105，只登记不修）。
 - 登记: 2026-12-26 / lead（BUG-105 建全补录）
 
@@ -287,7 +287,7 @@
 - 复现: `prg7_engine.asm:6496-6605`（自注 `:6541/6542/6546/6558/6559/6582/6595`）。
 - 影响: 精灵可见性边界（靠屏边缘的对象显示/隐藏）。
 - 证据: `refs/m1disasm/SRC/prg7_engine.asm:6496-6605`。
-- 处理: Stage A 保真登记（新内核可见性见 `crates/game-sim/src/enemies/visibility.rs`；机理记录 `docs/findings/vertical-move-vanish.md`）。
+- 处理: Stage A 保真登记（新内核可见性见 `crates/game-rules-nes/src/enemies/visibility.rs`；机理记录 `docs/findings/vertical-move-vanish.md`）。
 - 登记: 2026-12-26 / lead（BUG-106 建全补录）
 
 ## BUG-107：Mother Brain 爆炸后未清 ObjAnimDelay
@@ -376,7 +376,7 @@
 - 复现: `cases/place-room-21-vjump-slice.txt` f1060（hold right 960-1000 → x=92 紧贴竖井右墙；f1032 被敌接触受伤 health 768→544 进入 50 帧 i-frame；hold a 1060-1080 被取消；f1110 起长按/连跳正常）。
 - 影响: 无 glitch 可滥用；行为保真，不是移植 bug。验收不禁用。
 - 证据（A 级）: ASM `refs/m1disasm/SRC/prg7_engine.asm:3082-3190`（CheckHealthStatus 07:CDFA）、`:7348-7370`（MoveSamusHorizontally→CheckStopHorzMvmt）：`CheckStopHorzMvmt` 撞墙 → SetSamusStand；`SamusStand 07:CC36` 尾 `lda Samus.status; cmp #sa_Door; bcs RTS; jsr JumpEngine`。FCEUX 插桩（`memory.registerexec` 0xCC6B store-jump / 0xCFC3 SetSamusJump）：f1060 store-jump 命中后 CC73 读回 status=0，未进 SetSamusJump；f1010/f1110 正常。
-- 处理: Stage A 保真（已移植进现代 `crates/game-sim/src/player.rs` tick_standing 物理后按 `self.action` 分派，单测 `iframe_knockback_blocked_by_wall_cancels_standing_jump`）。
+- 处理: Stage A 保真（已移植进现代 `crates/game-rules-nes/src/player.rs` tick_standing 物理后按 `self.action` 分派，单测 `iframe_knockback_blocked_by_wall_cancels_standing_jump`）。
 - 登记: 2026-12-27 / lead（Task 9 探针）
 
 ## 验收禁用技巧索引（无 bug 路线，2026-12-26）

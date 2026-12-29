@@ -1,4 +1,4 @@
-//! 阶段 1 保真呈现后端（WP1.4）：`game_present::Renderer` 的 NES 图形后端。
+//! 阶段 1 保真呈现后端（WP1.4）：`game_render::Renderer` 的 NES 图形后端。
 //!
 //! 只读 `game-data` 烘焙的图形资产（Brinstar 六块 GFX → 2KB CHR 模式表），
 //! 不依赖旧 `game-core`、不写旧核心 RAM、不引入 OAM/nametable 硬件结构。
@@ -6,7 +6,7 @@
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 
 use game_data::assets;
-use game_present::{
+use game_render::{
     Frame, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT, WIDESCREEN_VIEWPORT,
 };
 
@@ -756,8 +756,8 @@ fn draw_sprite_small(
 mod tests {
     use super::*;
     use game_data::render::render_data::NES_PALETTE;
-    use game_present::TileRef;
-    use game_present::{Rgb, Scene, TileGrid};
+    use game_render::TileRef;
+    use game_render::{Rgb, Scene, TileGrid};
 
     fn palette_of(color: [u8; 3]) -> Rgb {
         Rgb {

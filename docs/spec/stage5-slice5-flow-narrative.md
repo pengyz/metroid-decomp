@@ -87,8 +87,8 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
     24 字符→18 字节（每 4 字符 3 字节）、PB[17]=PB[0..=16] 字节和、128-bit 旋转（轮数 PB[16]，
     scramble/unscramble 互逆）、NAR 特殊串命中（未激活时）跳过 unscramble 直接 valid；
   - `PasswordChars` 字符表、5×13 网格布局与 NAR 串字节由 Task1 从 m1disasm/旧 core 取证表移植为语义常量，
-    在单测中给出可复现来源注释；不得把字符表或密码逻辑写进 `game-sim` 的 strict 模块外部依赖。
-- **流程**（`crates/game-sim/src/flow.rs` 扩展 + `crates/game-sim/src/password.rs` 新文件）：
+    在单测中给出可复现来源注释；不得把字符表或密码逻辑写进 `game-rules-nes` 的 strict 模块外部依赖。
+- **流程**（`crates/game-rules-nes/src/flow.rs` 扩展 + `crates/game-rules-nes/src/password.rs` 新文件）：
   - 既有 `TitlePhase` 8 相位及其行为保留（boot 时间线 7/7/3/2/207/2 等不回归），在其上增加服务态；
   - `FlowState` 维护当前流程阶段、`TitleRoutine` 语义值（对外投影）与过渡；
   - `PasswordInputState { chars: PasswordChars, cursor: usize (0..24 槽), grid_row: u8 (0..5),
@@ -97,7 +97,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
   - 语义输入：`TextInput` 的 START/A/B/D-pad 边沿（沿用既有 `Intent`/`prev_held` 解码，不读全局内存）。
 - **等待/死亡**：`WaitTimerState { frames_remaining: u8, next: MainStage }`（内部以 `Timer3` 每 10 帧减 1 实现 240 帧；`MainStage` 语义枚举替代直接暴露 `$1E` 数值；
   对外可选投影）；`DeathFlowState` 消费 S1 的死亡动画/`Outcome`；不改 S1 Player 物理/击退/i-frame。
-- **Boss/Tourian/结局**（`game-sim` 语义模块）：
+- **Boss/Tourian/结局**（`game-rules-nes` 语义模块）：
   - `enemies/kraid.rs`、`enemies/ridley.rs`（或 `enemies/boss.rs`）实现 Boss 行为与弹幕；`EnemyAi` 保留，
     `is_boss` Unsupported 桩被替换；`EnemyPool` 增加必要的 Boss/弹幕语义状态，不引入旧 RAM；
   - `room.rs` 扩展房间特项语义记录（Cannon、MotherBrain、Zebetite、Rinka 生成器、玻璃瓦标记），
@@ -140,7 +140,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 
 ### 3.4 确定性与约束
 
-- `game-sim`/`game-domain` 仍无 I/O、无全局内存、无环境变量测试钩子；strict 目录禁止 NES 地址/标识符/旧 RAM 名。
+- `game-rules-nes`/`game-domain` 仍无 I/O、无全局内存、无环境变量测试钩子；strict 目录禁止 NES 地址/标识符/旧 RAM 名。
 - `SamusAge` 的帧条件是**u8 回绕的 `FrameCount == 0`**（不是任意 256 间隔的独立计数）且 `Mode::Game`、
   `MainStage=GameEngine`；现代实现必须保持 `FrameCount` 的 u8 回绕与 NMI/相位语义并在单测中锁定。
 - 所有随机行为使用现有 `RngState`，不另设随机源；事件只由状态差值/相位产生，保持确定性。

@@ -3,15 +3,15 @@
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
-use game_domain::{check_slot, GameEvent, MapProjection, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
+use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
 use game_platform::PadState;
-use game_present::{AudioRenderer, Renderer, SceneProjection, ViewportGeometry};
-use game_sim::content::default_room_graph;
-use game_sim::sim::Sim;
+use game_render::{AudioRenderer, Renderer, SceneProjection, ViewportGeometry};
+use game_rules_nes::content::default_room_graph;
+use game_rules_nes::sim::Sim;
 
-use crate::camera::{Camera, CameraConfig};
-use crate::ui::{route_pad_input, Activity};
+use crate::ui::route_pad_input;
 use crate::view::{project_scene, screen_kind};
+use game_engine::{project_area_map, Activity, Camera, CameraConfig, MapProjection};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
 pub fn buttons_from_pad_bits(bits: u8) -> Buttons {
@@ -354,7 +354,7 @@ impl SimSession {
     pub fn map_projection(&self) -> Option<MapProjection> {
         let area = self.sim.world().area;
         let graph = default_room_graph(area.raw())?;
-        Some(game_domain::project_area_map(
+        Some(project_area_map(
             &graph,
             area,
             &self.progress.explored,
@@ -372,10 +372,10 @@ fn clamp_u16(value: i32) -> u16 {
 mod tests {
     use super::*;
     use game_domain::{AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey};
-    use game_present::{
+    use game_render::{
         Frame, Scene, ScreenKind, ScreenView, TileGrid, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
     };
-    use game_sim::player::Player;
+    use game_rules_nes::player::Player;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
@@ -496,7 +496,7 @@ mod tests {
         ) else {
             return;
         };
-        let start = game_sim::world::start_viewport_for(0);
+        let start = game_rules_nes::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
         player.action = PlayerAction::Running;
@@ -567,7 +567,7 @@ mod tests {
     }
 
     fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV1 {
-        let start = game_sim::world::start_viewport_for(0);
+        let start = game_rules_nes::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
         player.action = PlayerAction::Running;

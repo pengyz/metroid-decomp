@@ -4,9 +4,9 @@
 //! 本模块不读取 ROM、不复制 MZM 数据，也不修改地形/房间布局。
 //! 显示语义本批为二态（已探索/未探索）加当前房间高亮。
 
-use crate::ids::{AreaId, RoomKey};
-use crate::room_graph::RoomGraph;
-use crate::world::MapCell;
+use game_domain::ids::{AreaId, RoomKey};
+use game_domain::room_graph::RoomGraph;
+use game_domain::world::MapCell;
 
 /// 地图格网格边长（与 MZM `MINIMAP_SIZE=32` 的信息架构一致；不复制其数据）。
 pub const MAP_GRID: u16 = 32;
@@ -103,8 +103,8 @@ pub fn project_area_map(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::room_graph::RoomMetadata;
-    use crate::world::MapCell;
+    use game_domain::room_graph::RoomMetadata;
+    use game_domain::world::MapCell;
 
     fn graph_with_cells() -> RoomGraph {
         let mut graph = RoomGraph::new();

@@ -173,9 +173,10 @@ version = "0.1.0"
 dependencies = [
  "game-data",
  "game-domain",
+ "game-engine",
  "game-platform",
- "game-present",
- "game-sim",
+ "game-render",
+ "game-rules-nes",
 ]
 
 [[package]]
@@ -183,7 +184,7 @@ name = "game-audio-apu"
 version = "0.1.0"
 dependencies = [
  "game-domain",
- "game-present",
+ "game-render",
 ]
 
 [[package]]
@@ -194,10 +195,11 @@ dependencies = [
  "game-audio-apu",
  "game-data",
  "game-domain",
+ "game-engine",
  "game-platform",
- "game-present",
- "game-present-nes",
- "game-sim",
+ "game-render",
+ "game-render-nes",
+ "game-rules-nes",
 ]
 
 [[package]]
@@ -209,13 +211,20 @@ name = "game-domain"
 version = "0.1.0"
 
 [[package]]
+name = "game-engine"
+version = "0.1.0"
+dependencies = [
+ "game-domain",
+]
+
+[[package]]
 name = "game-pc"
 version = "0.1.0"
 dependencies = [
  "game-app",
  "game-audio-apu",
  "game-platform",
- "game-present-nes",
+ "game-render-nes",
  "game-shell-pc",
 ]
 
@@ -224,18 +233,27 @@ name = "game-platform"
 version = "0.1.0"
 
 [[package]]
-name = "game-present"
+name = "game-render"
 version = "0.1.0"
 dependencies = [
  "game-domain",
+ "game-engine",
 ]
 
 [[package]]
-name = "game-present-nes"
+name = "game-render-nes"
 version = "0.1.0"
 dependencies = [
  "game-data",
- "game-present",
+ "game-render",
+]
+
+[[package]]
+name = "game-rules-nes"
+version = "0.1.0"
+dependencies = [
+ "game-data",
+ "game-domain",
 ]
 
 [[package]]
@@ -244,14 +262,6 @@ version = "0.1.0"
 dependencies = [
  "game-platform",
  "minifb",
-]
-
-[[package]]
-name = "game-sim"
-version = "0.1.0"
-dependencies = [
- "game-data",
- "game-domain",
 ]
 
 [[package]]

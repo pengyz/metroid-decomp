@@ -75,7 +75,7 @@ release 下它降到 1,074µs ⇒ 其中绝大部分是未优化的渲染/模拟
 
 | # | 候选 | 预计收益 | 风险 |
 |---|---|---|---|
-| 1 | **跑 release 构建**（文档/启动脚本固定 `cargo run --release -p game-shell-pc`；或给 `[profile.dev]` 的 game-core/game-present-nes 加 `opt-level=1`，只测不默认启用） | 整帧 22.1ms→16.7ms（锁 60fps），step −93% | 无行为变化 |
+| 1 | **跑 release 构建**（文档/启动脚本固定 `cargo run --release -p game-shell-pc`；或给 `[profile.dev]` 的 game-core/game-render-nes 加 `opt-level=1`，只测不默认启用） | 整帧 22.1ms→16.7ms（锁 60fps），step −93% | 无行为变化 |
 | 2 | present 降成本：仅在画面变化时提交，或直接 present 到窗口 buffer 不做中间拷贝；release 下 present 2.8ms 是最大单项 | 预计 −1～2ms/帧（需实测） | 低（只影响提交方式，不改帧内容） |
 | 3 | debug 下的 events 轮询：`pump_events` 在 debug 4ms（release 22µs），属未优化路径；发布构建已解决，若坚持 debug 可把轮询放独立线程/合并等待 | debug 下 −4ms/帧 | 中（异步事件线程引入竞态） |
 

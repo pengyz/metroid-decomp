@@ -4,15 +4,15 @@
 
 **Goal:** 在完成 S4 的新内核上实现阶段 2 S5：标题/菜单/Continue/密码流程、死亡→GameOver→密码显示/重新开始、WaitTimer 240 帧冻结、Kraid/Ridley Boss、Tourian（Rinka/Zebetite/MotherBrain/玻璃/EndTimer/逃逸电梯）、EndGame/ChooseEnding/SamusAge/Restart、契约支持与 S5 T2/T1 证据；按独立复核通过后再实施。
 
-**Architecture:** `game-domain` 增加纯语义密码 codec/校验/恢复数据与 `EndingReached`/`PasswordSubmitted` 事件；`game-sim` 扩展 `TitleFlow`/新增 `password`/`tourian`/`ending` 语义模块，在 `Sim` 相位中接入流程服务态、WaitTimer、Boss/Tourian 与结局，用语义进度替换 S3/S4 的 fail-loud 桩；`game-shell-pc` modern observer 支持既有 `flow.*` 字段与 2 个事件及 5 个 `world.*` 字段；旧 `game-core` 只作证据参考，不得依赖或复制。
+**Architecture:** `game-domain` 增加纯语义密码 codec/校验/恢复数据与 `EndingReached`/`PasswordSubmitted` 事件；`game-rules-nes` 扩展 `TitleFlow`/新增 `password`/`tourian`/`ending` 语义模块，在 `Sim` 相位中接入流程服务态、WaitTimer、Boss/Tourian 与结局，用语义进度替换 S3/S4 的 fail-loud 桩；`game-shell-pc` modern observer 支持既有 `flow.*` 字段与 2 个事件及 5 个 `world.*` 字段；旧 `game-core` 只作证据参考，不得依赖或复制。
 
-**Tech Stack:** Rust（workspace：`game-domain` 零依赖、`game-data` 零依赖、`game-sim` 只依赖前两者）；Python 3 契约工具 `tools/contract`；FCEUX 2.2.3 oracle；gates 门禁。
+**Tech Stack:** Rust（workspace：`game-domain` 零依赖、`game-data` 零依赖、`game-rules-nes` 只依赖前两者）；Python 3 契约工具 `tools/contract`；FCEUX 2.2.3 oracle；gates 门禁。
 
 **Spec:** `docs/spec/stage5-slice5-flow-narrative.md`（须先经独立规格/计划 verifier pass，之后方可开始 Task 1 实现）。
 
 **Global Constraints:**
 - 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义；不新增 provisions/fixture 绕过自然路径。
-- strict 目录（`game-domain/src`、`game-sim/src`、`game-present/src`）禁 NES 标识符/地址字面量/env hook；地址只在契约适配器/oracle/旧 core 对照与测试证据出现。
+- strict 目录（`game-domain/src`、`game-rules-nes/src`、`game-render/src`）禁 NES 标识符/地址字面量/env hook；地址只在契约适配器/oracle/旧 core 对照与测试证据出现。
 - 每 Task 独立分支（`wp5-taskN-...`）、TDD（先失败测试）、`python3 gates/cli.py check`、独立只读 verifier pass 后 ff-only 合并 master；不使用 `git stash`/裸 amend；提交用文件级 pathspec；基线 `rust_test_count` 只升不降。
 - 既有 31 场景（29 旧含 T1 + 2 S4 T2）与 S1–S4 行为不回归；既有缺口（S3 两项时序偏差、S4 `s4-red-door`）保持登记；不伪造 S5 T2/T1 通过。
 - 所有规则以 `docs/spec/stage5-slice5-flow-narrative.md` 与 A/B 证据为准；规格 §10 待核对项实施前先核对 asm/旧规格/场景并记录，不猜测。
@@ -31,17 +31,17 @@
 
 **Create**
 - `crates/game-domain/src/password.rs` — `PasswordChars`/`PasswordBytes`/`PasswordData`/`PasswordValidation`/`PasswordCodec` 纯语义（字符表/网格/校验/NAR/18 字节位域/年龄/雕像位）
-- `crates/game-sim/src/password.rs` — 密码输入状态、5×13 网格、错误计时、显示/导出/恢复应用（调用 domain codec）
-- `crates/game-sim/src/tourian.rs` — `EndTimer`、`MotherBrainState`、Zebetite/Rinka 语义状态与逃逸无敌
-- `crates/game-sim/src/ending.rs` — EndGame 7 段、`ChooseEnding`、`SamusAge`、`EndingRank`、Restart
-- `crates/game-sim/src/enemies/{kraid.rs,ridley.rs}`（或 `boss.rs`）— Boss AI/弹幕/动画状态
+- `crates/game-rules-nes/src/password.rs` — 密码输入状态、5×13 网格、错误计时、显示/导出/恢复应用（调用 domain codec）
+- `crates/game-rules-nes/src/tourian.rs` — `EndTimer`、`MotherBrainState`、Zebetite/Rinka 语义状态与逃逸无敌
+- `crates/game-rules-nes/src/ending.rs` — EndGame 7 段、`ChooseEnding`、`SamusAge`、`EndingRank`、Restart
+- `crates/game-rules-nes/src/enemies/{kraid.rs,ridley.rs}`（或 `boss.rs`）— Boss AI/弹幕/动画状态
 - `docs/findings/stage5-slice5-flow-narrative.md`
 - `docs/superpowers/plans/2026-12-20-stage5-slice5-flow-narrative.md`（本文件）
 - 新增场景输入 `cases/s5-*.txt`（仅 Task8 实测需要时；不伪造）
 
 **Modify**
 - `crates/game-domain/src/{lib.rs,event.rs,mode.rs}`（导出，`GameEvent::EndingReached/PasswordSubmitted`，如需 Mode 辅助方法）
-- `crates/game-sim/src/{lib.rs,flow.rs,sim.rs,player.rs,room.rs,weapons.rs,enemies/ai.rs,enemies/mod.rs,enemies/state.rs,enemies/metroid.rs}`
+- `crates/game-rules-nes/src/{lib.rs,flow.rs,sim.rs,player.rs,room.rs,weapons.rs,enemies/ai.rs,enemies/mod.rs,enemies/state.rs,enemies/metroid.rs}`
 - `crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs}`（`OBSERVED_FIELDS`/`supported_field`/`supported_event`/`events_json`/`state_json`）
 - `data/contract/{observation_map.json,scenarios.json}`、`tools/contract/{oracle_adapter.py,schema.py}`（仅必要映射/字段编码）、`tools/tests/test_contract_*.py`
 - `docs/spec/{stage5-slice5-flow-narrative.md,boss-ai-tables.md,tourian-endgame.md,ending-routine.md,core-state-machine.md,player-death-chain.md,game-progress.md,tourian-gate.md}`（仅实际核对后的日期更正/引用）
@@ -69,7 +69,7 @@
 
 ### Task 2: 标题/菜单/Continue/密码输入与恢复
 
-**Files:** `crates/game-sim/src/{flow.rs,password.rs,sim.rs}`（新增 `password.rs`，扩展 `flow.rs` 的 `TitlePhase`/服务态与 `Sim` 接线）、`crates/game-sim/src/lib.rs`；`crates/game-sim/src/player.rs` 仅暴露所需语义读写；测试。
+**Files:** `crates/game-rules-nes/src/{flow.rs,password.rs,sim.rs}`（新增 `password.rs`，扩展 `flow.rs` 的 `TitlePhase`/服务态与 `Sim` 接线）、`crates/game-rules-nes/src/lib.rs`；`crates/game-rules-nes/src/player.rs` 仅暴露所需语义读写；测试。
 
 **Task 2 接口:**
 - 保留既有 `TitlePhase` 8 相位及 boot 时序（7/7/3/2/207/2/…）与 `s1-title-start` f351 进 game；新增服务语义（可采用扩展枚举/附加 `StoryFlow` 状态机，保持旧相位行为可测）：
@@ -84,11 +84,11 @@
 - [x] 实现并接入 `Sim`（含标题轴每帧 `flow.tick` 扩展、`pending_mode_switch`/进入过渡、密码恢复后的房间装载）；确保 strict 无 NES 地址/标识符；`cargo test --workspace` 全绿、`gates check`（基线只升）、既有 S1/S2/S4 标题/启动场景不回归。
 - [x] 独立 `v-stage5-task2` 复核（服务态/输入边沿/恢复语义/TitleRoutine 投影/状态归属/既有行为）；三轮只读复核 **verdict=pass 无阻断**（首轮 4 阻断→二轮 2 阻断→三轮 pass；非阻断建议/潜在偏差登记 Task3 注意），pass 后提交、ff-only 合并 master、删分支。
 
-**Task 2 读数（2026-12-20）：** `cargo test --workspace --locked` 2050 passed/0 failed/1 ignored（日志 `/tmp/s5_task2_cargo_fix3.log`）；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、基线 `rust_test_count` 2031→2050（含首轮复核修复 2048、二轮复核阻断修复 2050：`/tmp/s5_task2_check_fix3.log`、`/tmp/s5_task2_baseline2.log`）；新增 `crates/game-sim/src/password.rs` 与 `flow.rs`/`sim.rs`/`world.rs` 接线，自然输入 `cases/case-password-justin.txt` Sim 2600 帧实测：f503 TitleRoutine=23、f504=24、f1190 area=1、f1196 `game_mode_changed`、f2600 health=300/x=128/y=110/gear=7F/missiles=255/max=205/tanks=5/age=[255;4]/JIB/雕像 129,130 与 oracle 一致，且无 `password_submitted` 事件（合法密码直达）。配套 spec R5.2 更正（恢复不设满血、carry quirk、NAR 会话级不清新游戏、密码显示种子先步进再读低 4 位）；独立子agent `v-stage5-task2` 首轮 fail 4 阻断已修、二轮 fail 2 阻断（NAR 立即丢失、seed 少一次 RNG 步进）已修、三轮复核 **verdict=pass 无阻断**。
+**Task 2 读数（2026-12-20）：** `cargo test --workspace --locked` 2050 passed/0 failed/1 ignored（日志 `/tmp/s5_task2_cargo_fix3.log`）；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、基线 `rust_test_count` 2031→2050（含首轮复核修复 2048、二轮复核阻断修复 2050：`/tmp/s5_task2_check_fix3.log`、`/tmp/s5_task2_baseline2.log`）；新增 `crates/game-rules-nes/src/password.rs` 与 `flow.rs`/`sim.rs`/`world.rs` 接线，自然输入 `cases/case-password-justin.txt` Sim 2600 帧实测：f503 TitleRoutine=23、f504=24、f1190 area=1、f1196 `game_mode_changed`、f2600 health=300/x=128/y=110/gear=7F/missiles=255/max=205/tanks=5/age=[255;4]/JIB/雕像 129,130 与 oracle 一致，且无 `password_submitted` 事件（合法密码直达）。配套 spec R5.2 更正（恢复不设满血、carry quirk、NAR 会话级不清新游戏、密码显示种子先步进再读低 4 位）；独立子agent `v-stage5-task2` 首轮 fail 4 阻断已修、二轮 fail 2 阻断（NAR 立即丢失、seed 少一次 RNG 步进）已修、三轮复核 **verdict=pass 无阻断**。
 
 ### Task 3: 死亡→GameOver→密码显示/重开与 WaitTimer 240 帧
 
-**Files:** `crates/game-sim/src/{sim.rs,flow.rs,password.rs,player.rs}`、`crates/game-sim/src/pickup.rs`（替换即时消费延时旗）、`crates/game-sim/src/enemies/common.rs`（MiniBoss 延时旗消费契约）；测试。
+**Files:** `crates/game-rules-nes/src/{sim.rs,flow.rs,password.rs,player.rs}`、`crates/game-rules-nes/src/pickup.rs`（替换即时消费延时旗）、`crates/game-rules-nes/src/enemies/common.rs`（MiniBoss 延时旗消费契约）；测试。
 
 **Task 3 接口:**
 - `WaitTimerState { frames_remaining: u8, next: MainStage }`（`MainStage::{GameEngine, PrepareGameOver}` 语义）；在 GameEngine 相位尾检测 `PowerUpDelayFlag`/`MiniBossKillDelayFlag`（任一非零）→清除两旗、设置 24（每 10 帧减 1→240 帧）与 NextRoutine=GameEngine，进入 WaitTimer；WaitTimer 期间跳过世界/玩家/敌人/门/弹幕/道具/碰撞/雕像/滚动更新，但保持 FrameCount 递增、Timer3 每 10 帧递减、RNG 每帧步进、输入采样；到点回 GameEngine。延时旗非零仅触发一次，不叠加/不丢；S4 `consume_power_up_delay` 不再即时 consume。
@@ -100,15 +100,15 @@
 - [x] 分支 `wp5-task3-gameover-wait`；先写失败测试：WaitTimer 从拾取帧下一帧起冻结 240 帧（玩家不动/敌人不动/门不更新，但 frame_count/RNG/Timer3 推进），到期恢复 GameEngine；MiniBossKillDelayFlag（Kraid2/Ridley4）同样触发且两旗仅消费一次（连续拾取/击杀不重复进入）；死亡动画→40 帧→GameOver 标题轴→`$1C`→160 帧→`$19`→`$1A` 的完整状态序列与计时；`MotherBrainStatus==0x0A`（仅由逃逸超时/TimeBombExploded 设置，注意合成前提）死亡跳过 40 帧直接 PrepareGameOver（仍 GameOver 非结局）；`WaitForSTART` START 有效恢复游戏、无效回 `$18`；`GameEngine` START→`PauseMode`、`PauseMode` START→`GameEngine`、PauseMode 中 Joy2 A+UP 且 EndTimer 高字节==$FF（未逃逸）→`GoPassword`（TitleRoutine=$19 转标题轴，GoPassword 不设 Timer3、`$19` 按 Timer3 残留值决定等待/立即显示，测试锁定该 quirk；EnterPassword/DisplayPassword/WaitForSTART 复用 Task2）；WaitTimer/死亡期间暂停/GoPassword 不触发；S1 既有死亡测试/Outcome 兼容；事件派生符合 oracle 规则。
 - [x] 实现并测；`cargo test --workspace`/`gates check`/既有场景回归；独立 `v-stage5-task3` 复核（WaitTimer 排他范围、帧序、死亡与 GameOver 帧计、MB==$0A 跳过 40 帧直接 GameOver 的分支、S1 兼容、无重复/RNG 计数）；pass 后提交、ff-only 合并、删分支。
 
-**Task 3 读数（2026-12-20，含 verifier 修复）：** `cargo test --workspace --locked` 2059 passed/0 failed/1 ignored（日志 `/tmp/s5_task3_cargo3.log`）；`cargo test -p game-sim --lib` 408 passed；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、基线 `rust_test_count` 2050→2059（`/tmp/s5_task3_baseline3.log`、`/tmp/s5_task3_check3.log`）。新增 9 个 Task3 测试（WaitTimer 240 帧/冻结/到期；死亡 40 帧→PrepareGameOver→GameOver→$19 160 帧→WaitForStart；MB==$0A 跳过 40 帧；Pause START 同 tick 恢复；GoPassword 需 Joy2 A+UP 且 EndTimer=$FF；WaitTimer 忽略输入；`password_submitted` 内部边沿；password display 残留计时等待；START+Joy2 同拍进 GoPassword）；`InputFrame` 增 `player2`。独立子 agent `v-stage5-task3` 首轮 **fail**（B1 WaitTimer/死亡→PrepareGameOver→BankSwitch 三拍被压成一拍、B2 GoPassword 拍未写 `TitleRoutine=$19` 可与 GameMode=game 共存；非阻断 N1 DisplayPassword 未按 Timer3 残留等待、N2 START+Joy2 同拍应直接 GoPassword），已修复：新增 `pending_prepare_game_over` 与 `pending_title_switch` 两阶段，`prepare_game_over` 改为 PrepareGameOver 拍只设 routine28/待切换、下一 BankSwitch 拍切 Title 且 Game 下 routine28 存在一拍；GoPassword 拍 `begin_password_display(0)` 设 routine25、下一拍切 Title；`begin_password_display(delay)` 支持 Timer3 残留（Task5 接全局 Timer3，缺口登记在 spec/计划注释）；START+Joy2 同拍直接入 GoPassword 队列；测试断言更新为新帧序。场景回归：`s1-title-start` pass(match)、`s4-item-pickup` pass(match)；`password-justin` 因 modern 尚未支持 `flow.title_routine`（Task7 既有缺口）无法 capture-impl，Sim 既有 `password_justin_case_restores_norfair_at_oracle_frames` 通过。复核状态：独立子 agent `v-stage5-task3` 首轮 fail（B1/B2 帧序、N1/N2 非阻断），B1/B2/N1/N2 修复后复验 **verdict=pass 无阻断**；验证读数：`cargo test -p game-sim --lib` 408 passed/0 failed、`cargo check --workspace --all-targets` 通过（子 agent 只读复核，未重跑 capture/compare）。留待 Task5：`TitleFlow::begin_password_display` 参数单位是帧，接入全局 Timer3 时需按 `Timer3*10` 换算。
+**Task 3 读数（2026-12-20，含 verifier 修复）：** `cargo test --workspace --locked` 2059 passed/0 failed/1 ignored（日志 `/tmp/s5_task3_cargo3.log`）；`cargo test -p game-rules-nes --lib` 408 passed；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、strict_hits=0、基线 `rust_test_count` 2050→2059（`/tmp/s5_task3_baseline3.log`、`/tmp/s5_task3_check3.log`）。新增 9 个 Task3 测试（WaitTimer 240 帧/冻结/到期；死亡 40 帧→PrepareGameOver→GameOver→$19 160 帧→WaitForStart；MB==$0A 跳过 40 帧；Pause START 同 tick 恢复；GoPassword 需 Joy2 A+UP 且 EndTimer=$FF；WaitTimer 忽略输入；`password_submitted` 内部边沿；password display 残留计时等待；START+Joy2 同拍进 GoPassword）；`InputFrame` 增 `player2`。独立子 agent `v-stage5-task3` 首轮 **fail**（B1 WaitTimer/死亡→PrepareGameOver→BankSwitch 三拍被压成一拍、B2 GoPassword 拍未写 `TitleRoutine=$19` 可与 GameMode=game 共存；非阻断 N1 DisplayPassword 未按 Timer3 残留等待、N2 START+Joy2 同拍应直接 GoPassword），已修复：新增 `pending_prepare_game_over` 与 `pending_title_switch` 两阶段，`prepare_game_over` 改为 PrepareGameOver 拍只设 routine28/待切换、下一 BankSwitch 拍切 Title 且 Game 下 routine28 存在一拍；GoPassword 拍 `begin_password_display(0)` 设 routine25、下一拍切 Title；`begin_password_display(delay)` 支持 Timer3 残留（Task5 接全局 Timer3，缺口登记在 spec/计划注释）；START+Joy2 同拍直接入 GoPassword 队列；测试断言更新为新帧序。场景回归：`s1-title-start` pass(match)、`s4-item-pickup` pass(match)；`password-justin` 因 modern 尚未支持 `flow.title_routine`（Task7 既有缺口）无法 capture-impl，Sim 既有 `password_justin_case_restores_norfair_at_oracle_frames` 通过。复核状态：独立子 agent `v-stage5-task3` 首轮 fail（B1/B2 帧序、N1/N2 非阻断），B1/B2/N1/N2 修复后复验 **verdict=pass 无阻断**；验证读数：`cargo test -p game-rules-nes --lib` 408 passed/0 failed、`cargo check --workspace --all-targets` 通过（子 agent 只读复核，未重跑 capture/compare）。留待 Task5：`TitleFlow::begin_password_display` 参数单位是帧，接入全局 Timer3 时需按 `Timer3*10` 换算。
 
 ### Task 4: Kraid 与 Ridley Boss AI、生成门与击杀结算
 
-**Files:** 新建 `crates/game-sim/src/enemies/{kraid.rs,ridley.rs}`（或 `boss.rs`），修改 `enemies/{ai.rs,mod.rs,state.rs,common.rs}`（替换 is_boss Unsupported、Lint/Nail/Fireball 路由、伤害/碰撞/击杀结算对接 S4 `ProgressState`/`MiniBossKillDelayFlag`）、`sim.rs`（Boss/弹幕更新相位、Hit/Sam 碰撞）；测试。
+**Files:** 新建 `crates/game-rules-nes/src/enemies/{kraid.rs,ridley.rs}`（或 `boss.rs`），修改 `enemies/{ai.rs,mod.rs,state.rs,common.rs}`（替换 is_boss Unsupported、Lint/Nail/Fireball 路由、伤害/碰撞/击杀结算对接 S4 `ProgressState`/`MiniBossKillDelayFlag`）、`sim.rs`（Boss/弹幕更新相位、Hit/Sam 碰撞）；测试。
 
 **Task 4 接口:**
 - `run_ai` 对 `Kraid/KraidLint/KraidNail/Ridley/RidleyFireball` 路由到语义 `kraid/ridley` 实现；不得返回 `Unsupported`（或保留为非 Boss 的未实现 fail-loud 由测试清单约束）。
-- 数据表/AI 常量集中在 `game-data` 或 `game-sim` 语义表（禁 strict 地址/位布局）；行为与数值以 [boss-ai-tables.md](../../spec/boss-ai-tables.md) A/B 级表为准：Kraid hp=0x60/type=0x48、Ridley hp=0x8C/type=0x49、tough bit6、迷你 Boss 伤害（导弹-4/波束-2/其它-1）、发射周期/counter $80/$60、Lint/Nail/Fireball 槽/速度/动画/32px 自删/满槽溢出 quirk（Ridley 全槽 `inc KraidLintCounter`）/`@remove` 顺序 quirk、接触伤害与无敌/受击反馈。
+- 数据表/AI 常量集中在 `game-data` 或 `game-rules-nes` 语义表（禁 strict 地址/位布局）；行为与数值以 [boss-ai-tables.md](../../spec/boss-ai-tables.md) A/B 级表为准：Kraid hp=0x60/type=0x48、Ridley hp=0x8C/type=0x49、tough bit6、迷你 Boss 伤害（导弹-4/波束-2/其它-1）、发射周期/counter $80/$60、Lint/Nail/Fireball 槽/速度/动画/32px 自删/满槽溢出 quirk（Ridley 全槽 `inc KraidLintCounter`）/`@remove` 顺序 quirk、接触伤害与无敌/受击反馈。
 - Boss 生成门沿用 S4：仅在 `ProgressState.is_defeated(kind)==false` 时生成，正常生成置 `kraid_ridley_present`；击杀 LDD75 写状态、`MiniBossKillDelayFlag`（area&0F: Kraid2/Ridley4）、`AddToMaxMissiles(75)` 封顶 255（不得重复）；死亡动画/移除/掉落（若适用）沿用 S4 CommonDeath/爆炸/敌槽语义；延时由 Task3 WaitTimer 消费。
 - 玩家武器/弹幕对 Boss 的碰撞、伤害、过关/清弹；S1–S4 既有敌人行为/相位/RNG 不改变（新增 RNG 消费按 asm 校验并记录）。
 - 不在本 Task 实现 MotherBrain/Zebetite/Rinka/结局；Tourian 特殊项仍由 Task5 接入。
@@ -118,7 +118,7 @@
 - [x] 实现；`cargo test --workspace`/`gates check`；strict 无地址字面量；独立 `v-stage5-task4` 复核（表值证据、周期/槽/伤害、quirk 保真、相位/RNG、无旧 core 依赖）；pass 后提交、ff-only 合并、删分支。
 
 
-**Task 4 读数（2026-12-20，含 verifier 修复）：** `cargo test --workspace --locked` 2071 passed/0 failed/1 ignored（日志 `/tmp/s5_task4_cargo2.log`）；`cargo test -p game-sim --lib` 420 passed；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、`strict_hits=0`、基线 `rust_test_count` 2059→2071（`/tmp/s5_task4_baseline2.log`）。实现：`boss.rs` 新增 Kraid/Ridley/Lint/Nail/Fireball 语义 AI；`EnemyPool.boss_counters`（Kraid Lint/Nail、Ridley Fireball）与 `reset_boss_counters`；`run_ai` 接收整组敌槽与 BossCounters，Boss 分支接 `boss::run_boss_ai`；`movement_delta_for_slot`、`draw_enemy_state` 可见性、`sim.rs` 重开/密码恢复清计数；测试新增 12 项（发射周期/帧门、槽位/回滚、Ridley 满槽 quirk、弹体移除/恢复、Lint 移动/碰撞/半速/不可见、Ridley Fireball 32px/朝向/轴位、攻击周期与生成门相关既有 S4 测试回归）。独立子 agent `v-stage5-task4` 首轮 **fail**：B1 `common_jump_0e` 的垂直轴向误取 L977B bit6，按 asm 应取 bit7（`LoadTableAt977B` 的 `asl` carry→`ror` 写 data05.bit7）；B2 `enemy_bg_collide_or_apply_speed` 在 ApplySpeed 失败时误写回部分坐标，按 asm 失败跳 `RemoveEnemy` 不写 Temp；非阻断：Kraid/Ridley 计数器零值在 `frame&2` 门时未先写回初值（N1）、未实现 0xFA–0xFE 移动串控制字节（N2，本 Task 不可达）、Boss 专项测试缺口（N3）。修复：`common_jump_0e` 改 `facing & 128 != 0`；BG 碰撞仅成功时写回坐标；两处发射计数零值在帧门前写回初值 128/96；新增测试 `ridley_fireball_uses_vertical_facing_axis_bit7`、`kraid_lint_apply_speed_failure_does_not_commit_partial_position`、`boss_counters_store_reset_value_even_on_frame_gate`；子 agent 复验 **verdict=pass 无剩余代码阻断项**（仅 N1 测试有效性建议，已改为直接调用 BG 碰撞路径覆盖 Y 成功/X 失败纵向失败场景；N2 记为已登记缺口；N3 基线已更新）。场景回归：`s3-enemy-activate-kill` pass(match)、`s3-skree-mellow` pass(match)、`s1-title-start` pass(match)、`s4-item-pickup` pass(match)。限制：未运行 FCEUX oracle / S1–S4 全量差分 trace；`trace-diff` 为已知 TOLERATED（0 字节旧缓存）。
+**Task 4 读数（2026-12-20，含 verifier 修复）：** `cargo test --workspace --locked` 2071 passed/0 failed/1 ignored（日志 `/tmp/s5_task4_cargo2.log`）；`cargo test -p game-rules-nes --lib` 420 passed；`python3 gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1、`strict_hits=0`、基线 `rust_test_count` 2059→2071（`/tmp/s5_task4_baseline2.log`）。实现：`boss.rs` 新增 Kraid/Ridley/Lint/Nail/Fireball 语义 AI；`EnemyPool.boss_counters`（Kraid Lint/Nail、Ridley Fireball）与 `reset_boss_counters`；`run_ai` 接收整组敌槽与 BossCounters，Boss 分支接 `boss::run_boss_ai`；`movement_delta_for_slot`、`draw_enemy_state` 可见性、`sim.rs` 重开/密码恢复清计数；测试新增 12 项（发射周期/帧门、槽位/回滚、Ridley 满槽 quirk、弹体移除/恢复、Lint 移动/碰撞/半速/不可见、Ridley Fireball 32px/朝向/轴位、攻击周期与生成门相关既有 S4 测试回归）。独立子 agent `v-stage5-task4` 首轮 **fail**：B1 `common_jump_0e` 的垂直轴向误取 L977B bit6，按 asm 应取 bit7（`LoadTableAt977B` 的 `asl` carry→`ror` 写 data05.bit7）；B2 `enemy_bg_collide_or_apply_speed` 在 ApplySpeed 失败时误写回部分坐标，按 asm 失败跳 `RemoveEnemy` 不写 Temp；非阻断：Kraid/Ridley 计数器零值在 `frame&2` 门时未先写回初值（N1）、未实现 0xFA–0xFE 移动串控制字节（N2，本 Task 不可达）、Boss 专项测试缺口（N3）。修复：`common_jump_0e` 改 `facing & 128 != 0`；BG 碰撞仅成功时写回坐标；两处发射计数零值在帧门前写回初值 128/96；新增测试 `ridley_fireball_uses_vertical_facing_axis_bit7`、`kraid_lint_apply_speed_failure_does_not_commit_partial_position`、`boss_counters_store_reset_value_even_on_frame_gate`；子 agent 复验 **verdict=pass 无剩余代码阻断项**（仅 N1 测试有效性建议，已改为直接调用 BG 碰撞路径覆盖 Y 成功/X 失败纵向失败场景；N2 记为已登记缺口；N3 基线已更新）。场景回归：`s3-enemy-activate-kill` pass(match)、`s3-skree-mellow` pass(match)、`s1-title-start` pass(match)、`s4-item-pickup` pass(match)。限制：未运行 FCEUX oracle / S1–S4 全量差分 trace；`trace-diff` 为已知 TOLERATED（0 字节旧缓存）。
 
 ### Task 5: Tourian 特殊项、Rinka/Zebetite/MotherBrain、玻璃、EndTimer 与逃逸
 
@@ -140,7 +140,7 @@
 - [x] 分支 `wp5-task5-tourian`；先写失败单测/集成测试：room type5-8 特殊项解析（含不误把 type6 雕像/type2 PowerUp 当 Tourian 特项）；EndTimer BCD 递减/借位/停用/归零触发/32 帧警报；逃逸无敌四守卫（各条件边界）；MB 11 态/32 击/碰撞框与伤害（同名表条件）/FlashDelay（16/128）/TimeBomb/EndTimer/爆炸 120 帧→MB=$0A；Zebetite 5×8 击/64 帧自愈/外观档；Rinka 冻结/生成/自删；Cannon 只闪不射；玻璃 tile $98 仅导弹按 `tourian-endgame.md` §4.5 清约 3×2 区域（朝向/总高度与发数待 C-03 核对）、普通弹不破；AreaRoutine 顺序/相位无回归；`$8F` 电梯置 AtEnding/RoomPtr/TitleRoutine/切换请求；与 S3/S4 敌人相位、RNG 步进一致。
 - [x] 实现并接入 Sim/武器/房间；`cargo test --workspace`/gates check；独立 `v-stage5-task5` 复核（表值/周期/边界/相位/quirk/无地址泄漏/S1–S4 不回归）；pass 后提交、ff-only 合并、删分支。
 
-**Task 5 读数（2026-12-20，含三轮 verifier 修复）：** `RUSTFLAGS="-C linker=clang" cargo test --workspace` → 2093 passed / 0 failed / 1 ignored；`cargo test -p game-sim --lib` → 442 passed（tourian 14、weapons 33、flow 11、password 6）；`RUSTFLAGS="-C linker=clang" python3 gates/cli.py check` → PASS=26 FAIL=0 SKIP=3 TOLERATED=1，`architecture-boundary strict_hits=0`、`rust_test_count` 基线 2089→2093 已留痕（原因：S5 Task5 修复补充边界回归测试），`git diff --check` 通过。`python3 tools/contract/run.py check` → 35 字段 / 15 事件 / 31 场景 / mapping c966da26 通过。场景回归：S1/S2 全部可跑场景、`s4-item-pickup`、`s4-drop-pickup` 等 pass(match)；既有 S3 2 项（f1231 RNG 相位、f1400 门装载窗）与 Task7 缺口（`flow.title_routine`）保持原状，非 Task5 回归。
+**Task 5 读数（2026-12-20，含三轮 verifier 修复）：** `RUSTFLAGS="-C linker=clang" cargo test --workspace` → 2093 passed / 0 failed / 1 ignored；`cargo test -p game-rules-nes --lib` → 442 passed（tourian 14、weapons 33、flow 11、password 6）；`RUSTFLAGS="-C linker=clang" python3 gates/cli.py check` → PASS=26 FAIL=0 SKIP=3 TOLERATED=1，`architecture-boundary strict_hits=0`、`rust_test_count` 基线 2089→2093 已留痕（原因：S5 Task5 修复补充边界回归测试），`git diff --check` 通过。`python3 tools/contract/run.py check` → 35 字段 / 15 事件 / 31 场景 / mapping c966da26 通过。场景回归：S1/S2 全部可跑场景、`s4-item-pickup`、`s4-drop-pickup` 等 pass(match)；既有 S3 2 项（f1231 RNG 相位、f1400 门装载窗）与 Task7 缺口（`flow.title_routine`）保持原状，非 Task5 回归。
 
 **Task 5 实现要点与证据：**
 - `room.rs` 新增 `RoomTourianItem`（Cannon/MotherBrain/Zebetite/RinkaSpawner，type5–8 语义解码；type2 PowerUp/type6 雕像保留），`tourian_items/other_tourian_items` 随 `load_neighbor`/`activate_page` 同步；`load_items` 只清当前房间对象，全局 EndTimer/MotherBrain/AtEnding 保留，Rinka spawner `position_index` 跨页保留。

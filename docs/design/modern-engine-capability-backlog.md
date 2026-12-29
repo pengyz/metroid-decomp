@@ -6,7 +6,7 @@
 
 ## 0. 当前基线（已具备）
 
-- **分层骨架**：`game-domain`（领域类型：`RoomLayout`/`RoomGraph`/`Viewport`/`Progress`/`InputFrame`/`AbilitySet`）、`game-sim`（确定性纯逻辑内核，`Sim::tick`）、`game-present`/`game-present-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
+- **分层骨架**：`game-domain`（领域类型：`RoomLayout`/`RoomGraph`/`Viewport`/`Progress`/`InputFrame`/`AbilitySet`）、`game-rules-nes`（确定性纯逻辑内核，`Sim::tick`）、`game-render`/`game-render-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
 - **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
 - **当前缺口本质**：仿真/呈现/音频/数据链都是「NES 形状」——8 键手柄位、固定 256×240 帧缓冲、tile/OAM 渲染、NES APU `ToneWrite`、ROM 字节解析、无动画状态机/实体框架（UI 活动状态与按键存档基础见 Phase 0 已实现项）。
 
@@ -24,7 +24,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| `player.rs` 直接复刻 NES pose 逻辑；敌人/道具/弹体是 NES 固定槽位与类型语义（`crates/game-sim/src/`） | **实体/对象系统**：通用 entity ID、生成/销毁、房间内实体生命周期、生成表与槽位策略（确定性） |
+| `player.rs` 直接复刻 NES pose 逻辑；敌人/道具/弹体是 NES 固定槽位与类型语义（`crates/game-rules-nes/src/`） | **实体/对象系统**：通用 entity ID、生成/销毁、房间内实体生命周期、生成表与槽位策略（确定性） |
 | 无动作/动画状态机抽象 | **动作/动画状态机框架**：姿态 + 物理 + 动画 + 判定 + 音效事件可组合；支持新动作（下蹲、斜向攻击、跳跃下刺）、输入缓冲/优先级/蓄力；帧表/延迟/结束事件 |
 | `game-domain/src/input.rs` 为 NES 8 键 `Buttons`/`InputFrame`/`InputIntent` | **现代输入语义层**：held/pressed/released、buffer、charge、动作映射；保留 NES 8 键保真路径 |
 | `game-app/src/script.rs` 仅测试/回放脚本 | **事件/脚本/演出系统**：过场、门、存档反馈、UI 流程的时间线与回调（确定性） |
@@ -36,7 +36,7 @@
 | 现状 | 需要增加 |
 |---|---|
 | **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合、遮罩、独立 HUD/UI 层 |
-| `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-present/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
+| `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-render/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
 | 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
 | **P0-5 已有基础**：`MapProjection`/`project_area_map`（默认内容包无地图格时 row-major 占位投影）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
@@ -45,7 +45,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| `game-audio-apu` 为 NES APU；`AudioRenderer` 只收 `ToneWrite`（`crates/game-present/src/lib.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦 |
+| `game-audio-apu` 为 NES APU；`AudioRenderer` 只收 `ToneWrite`（`crates/game-render/src/lib.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦 |
 | `game-platform::AudioSink::push_frame` 已有 PCM 推送口 | **混音器/输出**：SFX+音乐混合、采样率/声道适配、平台设备输出 |
 
 ## 5. 平台壳、输入与持久化
