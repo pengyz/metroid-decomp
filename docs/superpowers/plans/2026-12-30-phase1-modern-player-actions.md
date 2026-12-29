@@ -93,8 +93,8 @@
 - Modify: `crates/game-core/src/player.rs` 测试
 
 **Interfaces (3):**
-- Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。
-- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonalAim==NONE || aim==DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonalAim` 按住且 `current_aim==DiagonalDown` → 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0。
+- Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::diagonal_aim_state: DiagonalAim`（默认 None）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。瞄准纯函数签名 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)` 由调用方回写）。
+- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonal_aim_state==DiagonalAim::Down` → 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/Morph/Skid/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0（Morph/Skid 切换时只清 `DiagonalAim` 与蹲姿，MZM `:2281`/`:2287`）。
 
 **Steps (3):**
 1. 写失败测试覆盖上述迁移表与负例。
@@ -126,11 +126,10 @@
 
 ### Task 5: `FireDirection` 与武器/投射物方向扩展（spec 附录 A 已随 2026-12-30 修订落地）
 
-**Files (5):**
+**Files (8):**
 - Modify: `crates/game-core/src/player.rs`（`ShotDirection` 5 方向由 `game-domain` 提供，`pub type FireDirection = game_domain::ShotDirection`；`FireRequest` 仍 `{direction, facing, origin}`；`Fixed::new(int: i8, frac: u8)` 公开构造器）
-- Modify: `crates/game-core/src/weapons.rs`（5 方向速度/枪口偏移/动画帧选择）
+- Modify: `crates/game-core/src/weapons.rs`（5 方向速度/枪口偏移/动画帧选择 + `move_projectile` 用 Q8.8 余量累计向零截断）
 - Modify: `crates/game-core/src/projectile.rs`（`Projectile.upward: bool` → `direction: ShotDirection` + 每轴 `subpixel_x/y` 余量；移动/碰撞/翻转）
-- Modify: `crates/game-core/src/weapons.rs`（`move_projectile` 用 Q8.8 余量累计向零截断；`Fixed::new`；5 方向速度/枪口偏移/帧选择）
 - Modify: `crates/game-domain/src/modern.rs` + `crates/game-domain/src/lib.rs`（`ShotDirection` 定义与导出）
 - Modify: `crates/game-render/src/view.rs` 的 `ProjectileView.direction: ShotDirection` 与 `crates/game-render-nes/src/scene.rs` 弹道帧选择（占位帧映射；仅方向字段透传，像素默认路径不变）
 - Modify: `crates/game-app/src/view.rs`（构造 `ProjectileView` 补 `direction`）与 `crates/game-render-nes/src/scene.rs` 测试字面量
@@ -154,8 +153,8 @@
 - Modify: `crates/game-core/src/player.rs` 测试（瞄准方向表与纯函数）
 
 **Interfaces (6):**
-- Produces: 纯函数 `resolve_modern_aim(...) -> ModernAim` 逐行实现 spec §4.4 全表（含独立 `DiagonalAim` 状态语义、Running+down=DiagonalDown、下蹲 Forward、空中行——空中仅纯函数覆盖，接线留给 Task 7）；`tick_standing`/`tick_running_ground`/下蹲分支接入；站起后 `crouch_timer>0` 不立即 Up、timer 每帧递减。
-- 单元测试：spec §4.4 每行至少一个用例（含 `aim=Up` + `DiagonalAim::None` + 按住 diagonal → DiagonalUp；`aim=Up` + `DiagonalAim::Up` + 继续按住 → 保持 DiagonalUp；`DiagonalAim::Down` + 松开 down 仍按住 → 保持 DiagonalDown；松开 diagonal → 状态归 None 并回非 diagonal 判定；Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 diagonalAim→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向）；默认关闭时瞄准行为不变。
+- Produces: 纯函数 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)`）逐行实现 spec §4.4 全表（含独立 `DiagonalAim` 状态语义、Running+down=DiagonalDown、下蹲 Forward、空中行——空中仅纯函数覆盖，接线留给 Task 7）；`tick_standing`/`tick_running_ground`/下蹲分支接入；站起后 `crouch_timer>0` 不立即 Up、timer 每帧递减；Morph/Skid 切换时 `diagonal_aim_state` 清 None。
+- 单元测试：spec §4.4 每行至少一个用例（含 `aim=Up` + `DiagonalAim::None` + 按住 diagonal → DiagonalUp；`aim=Up` + `DiagonalAim::Up` + 继续按住 → 保持 DiagonalUp；`DiagonalAim::Down` + 松开 down 仍按住 → 保持 DiagonalDown；松开 diagonal → 状态归 None 并回非 diagonal 判定；Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 diagonalAim→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向；Morph/Skid 切换清 `DiagonalAim`）；默认关闭时瞄准行为不变。
 
 **Steps (6):**
 1. 写失败测试覆盖瞄准表（纯函数全覆盖 + 地面/行走/下蹲接线）。
@@ -232,12 +231,12 @@
 ### Task 10: 可复算输入脚本与录屏
 
 **Files (10):**
-- Modify: `crates/game-app/src/script.rs`（`parse_keys`/`KeyWindow` 增加现代对角输入 token，如 `DIAG`；脚本播放/headless 路径把对角输入写入 `ModernInput`）
+- Modify: `crates/game-app/src/script.rs`：`KeyWindow` 增 `diagonal_aim: bool`（或 `modern: ModernInput`）；`parse_line` 解析独立 `DIAG` token 写入该字段而不塞进 `PadState`；`Script` 增 `modern_input_at(frame) -> ModernInput` 访问器；headless/窗口脚本播放路径调用该访问器设置 `ModernInput`
 - New: `data/scenarios/phase1-modern-actions.script`（既有帧区间格式 + `DIAG` 键；与既有脚本目录一致）
 - Update: `docs/superpowers/plans/2026-12-30-phase1-modern-player-actions.md` 验收记录
 
 **Interfaces (10):**
-- Produces: 脚本语法支持 `DIAG`（映射 `ModernInput.diagonal_aim`）；headless/窗口脚本播放同时设置 `ModernRules::phase1()`（`--modern-actions` 或脚本带现代动作时）与逐帧 `ModernInput`；解析测试覆盖 `DIAG` 与未知 token 拒绝。
+- Produces: 脚本语法支持 `DIAG`（写入 `KeyWindow.diagonal_aim`/`ModernInput.diagonal_aim`，不进入 `PadState`）；`parse_line`/`parse_keys` 对 `DIAG` 的行为与未知 token 拒绝有测试；`Script::modern_input_at(frame)` 访问器；headless/窗口脚本播放同时设置 `ModernRules::phase1()`（`--modern-actions` 时）与逐帧 `ModernInput`（`modern_input_at`）。
 
 **Steps (10):**
 1. 写失败测试：`parse_keys`/脚本解析接受 `DIAG` 并映射到 `ModernInput.diagonal_aim`，未知 token 仍拒绝。
@@ -253,7 +252,7 @@
 
 **Steps (11):**
 1. 跑 `cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；默认 256×224 像素不变；baseline 更新（新增测试数，单独 commit 含 Evidence）。
-2. 派独立 verifier 以证伪立场复核整个 Phase 1：独立跑四命令、核对默认关闭零变化、逐条核对瞄准/蹲姿/弹道证据、素材来源与许可、无 MZM 代码数据搬运。
+2. 派独立 verifier 以证伪立场复核整个 Phase 1：独立跑四命令、核对默认关闭零变化、逐条核对瞄准/蹲姿/弹道证据、素材来源与许可、无 MZM 代码数据搬运；验收脚本 `data/scenarios/phase1-modern-actions.script` 与录屏/截图产物路径（`target/phase1-modern-actions.*`，不入库）写入验收记录。
 3. verdict=pass 才算 Phase 1 完成；pass-with-changes/fail 则修复重提。
 
 **Commit (11):** 视修复情况提交。
