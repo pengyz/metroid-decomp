@@ -411,6 +411,8 @@ mod legacy_scene {
         }
         (
             Scene {
+                background_layers: Vec::new(),
+                overlays: Vec::new(),
                 background,
                 sprites,
                 palette_background,

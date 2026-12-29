@@ -893,6 +893,8 @@ mod tests {
             other_palette_change: None,
             other_destroyed_tiles: Vec::new(),
             active_page: 0,
+            layout_cell: game_domain::MapCell::new(0, 0),
+            other_layout_cell: None,
         }
     }
 

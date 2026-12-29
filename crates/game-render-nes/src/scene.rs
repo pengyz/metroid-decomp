@@ -8,7 +8,7 @@ use game_data::assets::{
 };
 use game_render::{
     DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
-    ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef,
+    ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -950,6 +950,8 @@ impl NesSceneProjection {
         }
         (
             Scene {
+                background_layers: Vec::new(),
+                overlays: Vec::new(),
                 background,
                 sprites,
                 palette_background,
@@ -959,6 +961,39 @@ impl NesSceneProjection {
             fine_x,
             fine_y,
         )
+    }
+
+    /// 宽视口连续世界取景：先按 NES 单屏投影取得精灵/调色板与细偏移，
+    /// 再用 `world.pages` 重建覆盖整个视口的背景网格。
+    fn project_wide_game(&mut self, view: &SceneView, wide: &WideView) -> (Scene, i32, i32) {
+        let (mut scene, fine_x, fine_y) = self.project_game(view);
+        if wide.viewport_width <= 256 || wide.pages.is_empty() {
+            return (scene, fine_x, fine_y);
+        }
+        let scroll_x = i32::from(view.scroll_x);
+        let scroll_y = i32::from(view.scroll_y);
+        let columns = u16::try_from((i32::from(wide.viewport_width) + fine_x + 7) / 8).unwrap_or(32);
+        let rows = u16::try_from((240 + fine_y + 7) / 8).unwrap_or(30);
+        let mut cells = Vec::with_capacity(usize::from(columns) * usize::from(rows));
+        for ty in 0..rows {
+            for tx in 0..columns {
+                let wx = i32::from(wide.map_x) * 256 + scroll_x - fine_x + i32::from(tx) * 8;
+                let wy = i32::from(wide.map_y) * 240 + scroll_y - fine_y + i32::from(ty) * 8;
+                let cell_x = u8::try_from(wx.div_euclid(256)).unwrap_or(0);
+                let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
+                let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
+                let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
+                let tile = wide
+                    .pages
+                    .iter()
+                    .find(|page| page.map_x == cell_x && page.map_y == cell_y)
+                    .and_then(|page| page.grid.cell(col, row))
+                    .unwrap_or(TileRef { tile: 0, palette: 0 });
+                cells.push(tile);
+            }
+        }
+        scene.background = TileGrid { columns, rows, cells };
+        (scene, fine_x, fine_y)
     }
 }
 
@@ -1002,6 +1037,17 @@ impl SceneProjection for NesSceneProjection {
                 self.last_palette = Some(bytes);
                 (scene, 0, 0)
             }
+        }
+    }
+
+    fn project_wide(&mut self, view: &ScreenView, wide: &WideView) -> (Scene, i32, i32) {
+        match view {
+            ScreenView::Game(game) => {
+                let result = self.project_wide_game(game, wide);
+                self.last_palette = self.palette.as_ref().map(|palette| *palette.bytes());
+                result
+            }
+            _ => self.project(view),
         }
     }
 
@@ -1594,5 +1640,88 @@ mod tests {
         assert_eq!(sprites.len(), 1);
         assert_eq!(sprites[0].palette, 3);
         assert_eq!(sprites[0].tile, 0xF2);
+    }
+
+    fn solid_grid(tile: u16, columns: u16, rows: u16) -> game_render::PageGrid {
+        game_render::PageGrid {
+            columns,
+            rows,
+            cells: vec![TileRef { tile, palette: 0 }; usize::from(columns) * usize::from(rows)],
+        }
+    }
+
+    #[test]
+    fn project_wide_uses_neighbor_page_tiles_for_columns_beyond_256() {
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: true,
+            active_page: 0,
+            layout: solid_grid(1, 32, 30),
+            other_layout: Some(solid_grid(2, 32, 30)),
+            ..SceneView::default()
+        };
+        let wide = game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: vec![
+                game_render::WorldPage {
+                    map_x: 5,
+                    map_y: 5,
+                    grid: solid_grid(1, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 6,
+                    map_y: 5,
+                    grid: solid_grid(3, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 7,
+                    map_y: 5,
+                    grid: solid_grid(4, 32, 30),
+                },
+            ],
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view), &wide);
+        assert_eq!((fine_x, fine_y), (0, 0));
+        assert_eq!(scene.background.columns, 48);
+        assert_eq!(scene.background.rows, 30);
+        for tx in 0..32usize {
+            assert_eq!(scene.background.cells[tx].tile, 1);
+        }
+        for tx in 32..48usize {
+            assert_eq!(scene.background.cells[tx].tile, 3);
+        }
+    }
+
+    #[test]
+    fn project_wide_returns_same_background_for_nes_viewport() {
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 7,
+            scroll_y: 3,
+            display_page: 0,
+            smooth: true,
+            active_page: 0,
+            layout: solid_grid(1, 32, 30),
+            other_layout: Some(solid_grid(2, 32, 30)),
+            ..SceneView::default()
+        };
+        let mut single_projection = NesSceneProjection::new();
+        let mut wide_projection = NesSceneProjection::new();
+        let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
+        let wide = game_render::WideView {
+            viewport_width: 256,
+            ..Default::default()
+        };
+        let (wide_scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
+        assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));
+        assert_eq!(single.background, wide_scene.background);
     }
 }

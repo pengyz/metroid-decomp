@@ -5,6 +5,7 @@
 
 use game_engine::{Activity, MapProjection, MAP_GRID};
 use game_platform::PadState;
+use game_render::{ColorRect, Overlay, Rgb};
 
 /// 应用层输入路由：Map 状态下屏蔽 START，避免地图打开时直接退出暂停
 /// （需先用 M 键关闭地图再按 START 恢复）；其余活动原样透传手柄位形。
@@ -191,6 +192,96 @@ fn draw_map_cell(
     drawn
 }
 
+fn rgb(color: [u8; 3]) -> Rgb {
+    Rgb {
+        r: color[0],
+        g: color[1],
+        b: color[2],
+    }
+}
+
+fn cell_overlays(projection: &MapProjection, origin_x: i32, origin_y: i32, cell_px: u16) -> Vec<Overlay> {
+    let grid = u16::from(MAP_GRID);
+    let mut overlays = Vec::new();
+    for gy in 0..grid {
+        for gx in 0..grid {
+            let cell = game_domain::MapCell::new(gx, gy);
+            if !projection.is_visible(cell) {
+                continue;
+            }
+            let color = if projection.is_current(cell) {
+                CURRENT_COLOR
+            } else {
+                EXPLORED_COLOR
+            };
+            overlays.push(Overlay::Rect(ColorRect {
+                x: origin_x + i32::from(gx) * i32::from(cell_px),
+                y: origin_y + i32::from(gy) * i32::from(cell_px),
+                width: cell_px,
+                height: cell_px,
+                color: rgb(color),
+            }));
+        }
+    }
+    overlays
+}
+
+/// 实时小地图的叠加层（可见视口坐标，锚定右上角；只含已探索/当前房间格）。
+#[must_use]
+pub fn minimap_overlays(width: u16, projection: &MapProjection) -> Vec<Overlay> {
+    let grid_px = u16::from(MAP_GRID) * 2;
+    let origin_x = i32::from(width.saturating_sub(grid_px + 4));
+    cell_overlays(projection, origin_x, 4, 2)
+}
+
+/// 暂停大地图的叠加层（全视口深色底板 + 居中 32×32 网格）。
+#[must_use]
+pub fn pause_map_overlays(width: u16, height: u16, projection: &MapProjection) -> Vec<Overlay> {
+    let mut overlays = vec![Overlay::Rect(ColorRect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+        color: rgb(PAUSE_BACKDROP),
+    })];
+    let w = usize::from(width);
+    let h = usize::from(height);
+    let margin = 16usize;
+    let available = w.min(h).saturating_sub(margin);
+    let cell_px = u16::try_from((available / usize::from(MAP_GRID)).max(1)).unwrap_or(u16::MAX);
+    let grid_px = usize::from(cell_px) * usize::from(MAP_GRID);
+    let origin_x = (w.saturating_sub(grid_px)) / 2;
+    let origin_y = (h.saturating_sub(grid_px)) / 2;
+    overlays.extend(cell_overlays(
+        projection,
+        i32::try_from(origin_x).unwrap_or(0),
+        i32::try_from(origin_y).unwrap_or(0),
+        cell_px,
+    ));
+    overlays
+}
+
+/// 存档/读档反馈的叠加层（左上角 12×12 底板 + 8×8 颜色块）。
+#[must_use]
+pub fn save_feedback_overlays(feedback: &SaveFeedback) -> Vec<Overlay> {
+    vec![
+        Overlay::Rect(ColorRect {
+            x: 4,
+            y: 4,
+            width: 12,
+            height: 12,
+            color: rgb(FEEDBACK_BACKDROP),
+        }),
+        Overlay::Rect(ColorRect {
+            x: 6,
+            y: 6,
+            width: 8,
+            height: 8,
+            color: rgb(feedback.color()),
+        }),
+    ]
+}
+
 /// 在可见帧上绘制实时小地图（HUD 角落；只画已探索/当前房间格）。
 ///
 /// `origin_x/origin_y` 为地图 32×32 网格左上角在帧内的像素坐标，
@@ -283,6 +374,96 @@ mod tests {
     fn pixel(frame: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {
         let idx = (y * width + x) * 3;
         [frame[idx], frame[idx + 1], frame[idx + 2]]
+    }
+
+    #[test]
+    fn minimap_overlays_anchor_to_viewport_corner_and_mark_explored_current() {
+        let overlays = minimap_overlays(384, &projection());
+        assert_eq!(
+            overlays,
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 318,
+                    y: 6,
+                    width: 2,
+                    height: 2,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 320,
+                    y: 6,
+                    width: 2,
+                    height: 2,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn pause_map_overlays_cover_viewport_and_center_grid() {
+        let overlays = pause_map_overlays(384, 224, &projection());
+        assert_eq!(
+            overlays,
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 0,
+                    y: 0,
+                    width: 384,
+                    height: 224,
+                    color: Rgb { r: 16, g: 16, b: 24 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 102,
+                    y: 22,
+                    width: 6,
+                    height: 6,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 108,
+                    y: 22,
+                    width: 6,
+                    height: 6,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn save_feedback_overlays_use_shared_corner_geometry() {
+        let saved = save_feedback_overlays(&SaveFeedback::saved());
+        assert_eq!(
+            saved,
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 4,
+                    y: 4,
+                    width: 12,
+                    height: 12,
+                    color: Rgb { r: 16, g: 16, b: 24 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 6,
+                    y: 6,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 64, g: 224, b: 96 },
+                }),
+            ]
+        );
+        let failed = save_feedback_overlays(&SaveFeedback::failed());
+        assert_eq!(
+            failed[1],
+            Overlay::Rect(ColorRect {
+                x: 6,
+                y: 6,
+                width: 8,
+                height: 8,
+                color: Rgb { r: 255, g: 80, b: 80 },
+            })
+        );
     }
 
     #[test]

@@ -1,14 +1,18 @@
 //! 仿真态 → 中立展示输入：应用层只采样语义状态，不接触具体后端类型。
 
-use game_domain::{Facing, Mode, PlayerAction, RoomLayout, StatueKind};
+use std::collections::HashMap;
+
+use game_domain::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_render::{
     DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
     PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
-    SkreeProjectileView, Sprite, StatueView, TitleView,
+    SkreeProjectileView, Sprite, StatueView, TitleView, WideView, WorldPage,
 };
+use game_rules_nes::content::load_room_layout;
 use game_rules_nes::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_rules_nes::flow::TitlePhase;
 use game_rules_nes::sim::Sim;
+use game_rules_nes::world::world_room_number;
 
 /// 敌人/敌弹六槽 → OAM 写入序（旧 `UpdateAllEnemies 07:F345` /
 /// `UpdateAllEnProjectiles 07:F93B` 都从槽 5 递减到槽 0：低 OAM 编号优先显示）。
@@ -381,6 +385,80 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
     }
 }
 
+/// 构造宽视口连续世界取景输入（仅游戏画面使用）。
+///
+/// 基准格取当前显示页对应的房间格（显示页奇偶 == 活动页奇偶时取
+/// `layout_cell`，否则取 `other_layout_cell`）。`pages` 覆盖基准格向右 3 格、
+/// 向下 2 格的可见范围；当前/邻格布局优先，其余按世界图房号读布局并复用
+/// `cache`（键 `(area, map_x, map_y)`）。
+pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8), Option<PageGrid>>) -> WideView {
+    let room = sim.room_state();
+    let layout_cell = room.layout_cell();
+    let other_cell = room.other_layout_cell();
+    let display_page = sim.world().scroll.display_page;
+    let base_cell = if (display_page & 1) == (room.active_page & 1) {
+        layout_cell
+    } else {
+        other_cell.unwrap_or(layout_cell)
+    };
+    let area = sim.world().area.raw();
+    let mut pages = Vec::new();
+    for dy in 0..2u16 {
+        for dx in 0..3u16 {
+            let cell = MapCell::new(base_cell.x.saturating_add(dx), base_cell.y.saturating_add(dy));
+            let grid = if cell == layout_cell {
+                Some(page_grid(&room.layout))
+            } else if Some(cell) == other_cell {
+                room.other_layout.as_ref().map(page_grid)
+            } else {
+                let (Ok(cell_x), Ok(cell_y)) = (u8::try_from(cell.x), u8::try_from(cell.y)) else {
+                    continue;
+                };
+                let key = (area, cell_x, cell_y);
+                if let Some(cached) = cache.get(&key) {
+                    cached.clone()
+                } else {
+                    let grid = world_room_number(cell_x, cell_y)
+                        .and_then(|number| load_room_layout(area, number))
+                        .map(|layout| page_grid(&layout));
+                    cache.insert(key, grid.clone());
+                    grid
+                }
+            };
+            if let Some(grid) = grid {
+                let Ok(map_x) = u8::try_from(cell.x) else {
+                    continue;
+                };
+                let Ok(map_y) = u8::try_from(cell.y) else {
+                    continue;
+                };
+                pages.push(WorldPage { map_x, map_y, grid });
+            }
+        }
+    }
+    WideView {
+        viewport_width,
+        map_x: u8::try_from(base_cell.x).unwrap_or(0),
+        map_y: u8::try_from(base_cell.y).unwrap_or(0),
+        pages,
+    }
+}
+
+/// 构造一帧画面视图与可选的宽视口连续世界取景（视口宽于 256 且为游戏画面时）。
+pub fn screen_view_wide(
+    sim: &Sim,
+    smooth: bool,
+    viewport_width: u16,
+    cache: &mut HashMap<(u8, u8, u8), Option<PageGrid>>,
+) -> (ScreenView, Option<WideView>) {
+    let view = screen_view(sim, smooth);
+    if viewport_width <= 256 || screen_kind(sim) != ScreenKind::Game {
+        return (view, None);
+    }
+    let wide = wide_view(sim, viewport_width, cache);
+    (view, Some(wide))
+}
+
 /// 调用注入的投影后端，产出场景与视口细偏移。
 pub fn project_scene(sim: &Sim, projection: &mut dyn SceneProjection, smooth: bool) -> (Scene, i32, i32) {
     projection.project(&screen_view(sim, smooth))
@@ -657,5 +735,88 @@ mod tests {
         assert_eq!((projected[0].x, projected[0].y), (50, 60));
         drawn[1] = false;
         assert!(project_skree_projectile_slots(&slots, &drawn).is_empty());
+    }
+
+    fn boot_to_active_game() -> Sim {
+        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
+        for tick in 1..=801u32 {
+            let held = if tick == 310 || tick == 350 {
+                Buttons {
+                    start: true,
+                    ..Buttons::none()
+                }
+            } else {
+                Buttons::none()
+            };
+            let _ = sim.tick(&InputFrame {
+                held,
+                player2: Buttons::none(),
+            });
+        }
+        assert_eq!(sim.mode(), Mode::Game);
+        for _ in 0..3000 {
+            if screen_kind(&sim) == ScreenKind::Game {
+                break;
+            }
+            let _ = sim.tick(&InputFrame {
+                held: Buttons::none(),
+                player2: Buttons::none(),
+            });
+        }
+        assert_eq!(screen_kind(&sim), ScreenKind::Game, "开场锁结束后应进入 Game 画面");
+        sim
+    }
+
+    #[test]
+    fn wide_view_covers_three_by_two_cells_starting_at_displayed_room_cell() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let sim = boot_to_active_game();
+        let room = sim.room_state();
+        let base = room.layout_cell();
+        let mut cache = HashMap::new();
+        let wide = wide_view(&sim, 384, &mut cache);
+        assert_eq!(wide.viewport_width, 384);
+        assert_eq!(
+            (wide.map_x, wide.map_y),
+            (
+                u8::try_from(base.x).expect("起始格 x 在 0..=255"),
+                u8::try_from(base.y).expect("起始格 y 在 0..=255"),
+            )
+        );
+        let base_page = wide
+            .pages
+            .iter()
+            .find(|page| (page.map_x, page.map_y) == (wide.map_x, wide.map_y))
+            .expect("宽视口 pages 应包含基准格");
+        assert_eq!(base_page.grid, page_grid(&room.layout));
+        assert!(wide.pages.iter().all(|page| {
+            page.map_x >= wide.map_x
+                && page.map_x <= wide.map_x.saturating_add(2)
+                && page.map_y >= wide.map_y
+                && page.map_y <= wide.map_y.saturating_add(1)
+        }));
+        let first = wide.pages.clone();
+        let again = wide_view(&sim, 384, &mut cache);
+        assert_eq!(first, again.pages, "布局缓存复用后结果一致");
+    }
+
+    #[test]
+    fn screen_view_wide_is_none_for_nes_viewport_and_non_game_screen() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut cache = HashMap::new();
+        let Some(title_sim) = Sim::new() else {
+            return;
+        };
+        let (_, wide) = screen_view_wide(&title_sim, true, 384, &mut cache);
+        assert!(wide.is_none(), "标题画面不构建宽视口世界取景");
+        let sim = boot_to_active_game();
+        let (_, wide) = screen_view_wide(&sim, true, 256, &mut cache);
+        assert!(wide.is_none(), "NES 256 视口不构建宽视口世界取景");
+        let (_, wide) = screen_view_wide(&sim, true, 384, &mut cache);
+        assert!(wide.is_some(), "384 视口游戏画面应构建连续世界取景");
     }
 }

@@ -50,6 +50,8 @@ mod tests {
         fn project(&mut self, _view: &ScreenView) -> (Scene, i32, i32) {
             (
                 Scene {
+                    background_layers: Vec::new(),
+                    overlays: Vec::new(),
                     background: TileGrid::default(),
                     sprites: Vec::new(),
                     palette_background: [[Rgb::default(); 4]; 4],

@@ -14,8 +14,8 @@ use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::{
-    check_slot, crop_visible_rgb, MapOverlay, SaveError, SaveFeedback, SaveStorage, SimSession, ViewportGeometry,
-    MAP_GRID, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
+    check_slot, crop_visible_rgb, MapOverlay, SaveError, SaveStorage, SimSession, ViewportGeometry, NES_VIEWPORT,
+    SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
@@ -35,7 +35,7 @@ fn usage() -> &'static str {
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
-     （宽屏仅为底层 seam：NES 默认内容为 32 列 256px，右侧余量当前为 backdrop，待新内容填充）；\n\
+     （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
      --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口。\n\
      --map-overlay 启用实时小地图与暂停大地图叠加（仅窗口模式；默认关闭，不改变现有像素；
@@ -480,6 +480,7 @@ fn run_window(
     let has_script = script_path.is_some() || tas_path.is_some();
     let mut session = create_session()?;
     session.set_viewport(viewport);
+    session.set_map_overlay_enabled(map_overlay.enabled);
     let mut shell = PcShell::with_frame_size(
         "Metroid (modern)",
         scale,
@@ -494,7 +495,6 @@ fn run_window(
     let mut renderer_area = 0u8;
     let mut scratch = Vec::new();
     let mut storage = FileSaveStorage::new(save_dir);
-    let mut save_feedback: Option<SaveFeedback> = None;
     let mut step_count = 0u64;
     loop {
         if let Some(limit) = n {
@@ -509,30 +509,30 @@ fn run_window(
             match session.save_to(&mut storage, save_slot) {
                 Ok(()) => {
                     println!("game-pc: 已保存存档槽 {save_slot} → {}", storage.dir().display());
-                    save_feedback = Some(SaveFeedback::saved());
+                    session.notify_saved();
                 }
                 Err(e) => {
                     eprintln!("game-pc: 保存失败：{e}");
-                    save_feedback = Some(SaveFeedback::failed());
+                    session.notify_failed();
                 }
             }
         }
-        if shell.input().pressed_map_toggle() && map_overlay.enabled {
+        if shell.input().pressed_map_toggle() && session.map_overlay_enabled() {
             session.toggle_map();
         }
         if shell.input().pressed_load() {
             match session.load_from(&mut storage, save_slot) {
                 Ok(true) => {
                     println!("game-pc: 已读取存档槽 {save_slot}");
-                    save_feedback = Some(SaveFeedback::loaded());
+                    session.notify_loaded();
                 }
                 Ok(false) => {
                     eprintln!("game-pc: 存档槽 {save_slot} 不存在");
-                    save_feedback = Some(SaveFeedback::failed());
+                    session.notify_failed();
                 }
                 Err(e) => {
                     eprintln!("game-pc: 读取失败：{e}");
-                    save_feedback = Some(SaveFeedback::failed());
+                    session.notify_failed();
                 }
             }
         }
@@ -568,27 +568,6 @@ fn run_window(
         let frame = session.render_with(&mut renderer);
         let mut visible = crop_visible_rgb(frame, viewport)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "视口裁剪失败：帧缓冲尺寸不匹配"))?;
-        if map_overlay.enabled {
-            if let Some(projection) = session.map_projection() {
-                if projection.current.is_some() || !projection.explored.is_empty() {
-                    let (w, h) = (viewport.width, viewport.height);
-                    if session.activity().is_map() {
-                        let _ = game_app::ui::draw_pause_map(&mut visible, w, h, &projection);
-                    } else {
-                        let grid_px = MAP_GRID * 2;
-                        let origin_x = w.saturating_sub(grid_px + 4);
-                        let _ = game_app::ui::draw_minimap(&mut visible, w, h, &projection, origin_x, 4, 2);
-                    }
-                }
-            }
-        }
-        if let Some(feedback) = save_feedback.as_mut() {
-            let _ = game_app::ui::draw_save_feedback(&mut visible, viewport.width, viewport.height, feedback);
-            feedback.tick();
-        }
-        if save_feedback.as_ref().is_some_and(|f| !f.active()) {
-            save_feedback = None;
-        }
         shell.video().present(&visible);
         shell.clock().wait_next();
     }

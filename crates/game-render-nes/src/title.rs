@@ -210,6 +210,8 @@ pub fn palette_to_colors(bytes: &[u8; 32]) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb
 pub fn black_scene() -> Scene {
     let (bg, sp, backdrop) = colors_from_palette_bytes(&BLACK_PALETTE);
     Scene {
+        background_layers: Vec::new(),
+        overlays: Vec::new(),
         background: TileGrid {
             columns: 0,
             rows: 0,
@@ -246,6 +248,8 @@ pub fn project_title(
     let (bg, sp, backdrop) = colors_from_palette_bytes(&bytes);
     (
         Scene {
+            background_layers: Vec::new(),
+            overlays: Vec::new(),
             background: assets.background.clone(),
             sprites: assets.stars.clone(),
             palette_background: bg,
@@ -274,6 +278,8 @@ pub fn project_menu(assets: Option<&TitleAssets>, selection: MenuSelection, show
     }
     (
         Scene {
+            background_layers: Vec::new(),
+            overlays: Vec::new(),
             background: assets.menu.clone(),
             sprites,
             palette_background: bg,
@@ -312,6 +318,8 @@ pub fn project_intro(layout: &PageGrid, samus: Option<&game_render::PlayerView>,
     }
     (
         Scene {
+            background_layers: Vec::new(),
+            overlays: Vec::new(),
             background,
             sprites,
             palette_background: bg,

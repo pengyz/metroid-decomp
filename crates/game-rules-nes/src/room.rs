@@ -5,8 +5,8 @@
 
 use game_data::assets;
 use game_domain::{
-    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, ItemKind, RoomKey, RoomLayout, ScrollDirection,
-    StatueKind,
+    AreaId, DoorKind, DoorSide, DoorState, ElevatorDestination, ItemKind, MapCell, RoomKey, RoomLayout,
+    ScrollDirection, StatueKind,
 };
 
 use crate::content::{self, FILL_TILE, TILE_COLUMNS, TILE_ROWS};
@@ -180,6 +180,10 @@ pub struct RoomState {
     pub other_destroyed_tiles: Vec<(u8, u8)>,
     /// 当前 `layout` 对应的显示页（0/1，由玩家绝对像素 x 的 256 边界奇偶决定）。
     pub active_page: u8,
+    /// 当前 `layout` 所在的世界图格（地图格，非屏幕坐标）。
+    pub layout_cell: MapCell,
+    /// 另一显示页 `other_layout` 所在的世界图格；尚未装载邻房时为 `None`。
+    pub other_layout_cell: Option<MapCell>,
 }
 
 impl RoomState {
@@ -299,6 +303,8 @@ impl RoomState {
             other_palette_change: None,
             other_destroyed_tiles: Vec::new(),
             active_page: 0,
+            layout_cell: MapCell::new(u16::from(map_x), u16::from(map_y)),
+            other_layout_cell: None,
         })
     }
 
@@ -341,6 +347,7 @@ impl RoomState {
         self.other_elevator_types = next.elevator_types;
         self.other_palette_change = next.palette_change;
         self.other_destroyed_tiles = next.destroyed_tiles;
+        self.other_layout_cell = Some(MapCell::new(u16::from(map_x), u16::from(map_y)));
         true
     }
 
@@ -401,6 +408,10 @@ impl RoomState {
         self.other_palette_change = palette;
         let destroyed = std::mem::replace(&mut self.destroyed_tiles, self.other_destroyed_tiles.clone());
         self.other_destroyed_tiles = destroyed;
+        if let Some(cell) = self.other_layout_cell {
+            let previous = std::mem::replace(&mut self.layout_cell, cell);
+            self.other_layout_cell = Some(previous);
+        }
         true
     }
 
@@ -408,6 +419,18 @@ impl RoomState {
     #[must_use]
     pub const fn active_page(&self) -> u8 {
         self.active_page
+    }
+
+    /// 当前 `layout` 所在的世界图格。
+    #[must_use]
+    pub const fn layout_cell(&self) -> MapCell {
+        self.layout_cell
+    }
+
+    /// 另一显示页 `other_layout` 所在的世界图格。
+    #[must_use]
+    pub const fn other_layout_cell(&self) -> Option<MapCell> {
+        self.other_layout_cell
     }
 
     /// 指定显示页的房间格：活动页取当前布局，另一页取已装载邻房布局。

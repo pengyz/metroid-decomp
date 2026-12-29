@@ -1,16 +1,18 @@
 //! 应用装配核心：会话持仿真与注入的呈现/音频后端，统一驱动每帧与音频取流。
 
+use std::collections::HashMap;
+
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
 use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
 use game_platform::PadState;
-use game_render::{AudioRenderer, Renderer, SceneProjection, ViewportGeometry};
+use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjection, ViewportGeometry};
 use game_rules_nes::content::default_room_graph;
 use game_rules_nes::sim::Sim;
 
-use crate::ui::route_pad_input;
-use crate::view::{project_scene, screen_kind};
+use crate::ui::{minimap_overlays, pause_map_overlays, route_pad_input, save_feedback_overlays, SaveFeedback};
+use crate::view::{screen_kind, screen_view_wide};
 use game_engine::{project_area_map, Activity, Camera, CameraConfig, MapProjection};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
@@ -50,6 +52,9 @@ pub struct SimSession {
     camera: Camera,
     camera_config: CameraConfig,
     map_open: bool,
+    map_overlay_enabled: bool,
+    save_feedback: Option<SaveFeedback>,
+    world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
 }
 
 impl SimSession {
@@ -86,6 +91,9 @@ impl SimSession {
             camera: Camera::default(),
             camera_config: CameraConfig::default(),
             map_open: false,
+            map_overlay_enabled: false,
+            save_feedback: None,
+            world_page_cache: HashMap::new(),
         }
     }
 
@@ -186,13 +194,87 @@ impl SimSession {
         }
     }
 
+    /// 启用/关闭地图叠加（实时小地图与暂停大地图；默认关闭，不改变现有像素）。
+    pub fn set_map_overlay_enabled(&mut self, enabled: bool) {
+        self.map_overlay_enabled = enabled;
+    }
+
+    /// 地图叠加是否启用。
+    pub fn map_overlay_enabled(&self) -> bool {
+        self.map_overlay_enabled
+    }
+
+    /// 记录一次保存成功反馈（绿色，30 帧后自动消失）。
+    pub fn notify_saved(&mut self) {
+        self.save_feedback = Some(SaveFeedback::saved());
+    }
+
+    /// 记录一次读档成功反馈（蓝色，30 帧后自动消失）。
+    pub fn notify_loaded(&mut self) {
+        self.save_feedback = Some(SaveFeedback::loaded());
+    }
+
+    /// 记录一次保存/读档失败反馈（红色，30 帧后自动消失）。
+    pub fn notify_failed(&mut self) {
+        self.save_feedback = Some(SaveFeedback::failed());
+    }
+
+    /// 当前存档/读档反馈（仍在显示时存在）。
+    pub fn save_feedback(&self) -> Option<SaveFeedback> {
+        self.save_feedback
+    }
+
+    /// 当前帧的语义叠加层（地图叠加 + 存档反馈；坐标相对可见视口）。
+    pub fn scene_overlays(&self) -> Vec<Overlay> {
+        let mut overlays = Vec::new();
+        if self.map_overlay_enabled {
+            if let Some(projection) = self.map_projection() {
+                if projection.current.is_some() || !projection.explored.is_empty() {
+                    if self.activity().is_map() {
+                        overlays.extend(pause_map_overlays(
+                            self.viewport.width,
+                            self.viewport.height,
+                            &projection,
+                        ));
+                    } else {
+                        overlays.extend(minimap_overlays(self.viewport.width, &projection));
+                    }
+                }
+            }
+        }
+        if let Some(feedback) = self.save_feedback.as_ref() {
+            overlays.extend(save_feedback_overlays(feedback));
+        }
+        overlays
+    }
+
+    fn tick_save_feedback(&mut self) {
+        if let Some(feedback) = self.save_feedback.as_mut() {
+            feedback.tick();
+            if !feedback.active() {
+                self.save_feedback = None;
+            }
+        }
+    }
+
+    /// 投影当前帧场景：宽视口走连续世界取景，窄视口走 NES 单屏取景。
+    fn project_current_scene(&mut self) -> (Scene, i32, i32) {
+        let (view, wide) = screen_view_wide(&self.sim, self.smooth, self.viewport.width, &mut self.world_page_cache);
+        match wide.as_ref() {
+            Some(wide) => self.projection.project_wide(&view, wide),
+            None => self.projection.project(&view),
+        }
+    }
+
     /// 渲染当前帧（按滚动视口投影）并缓存 RGB 字节流。
     pub fn render(&mut self) -> &[u8] {
         self.select_screen_assets();
-        let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
+        let mut scene = self.project_current_scene();
+        scene.0.overlays = self.scene_overlays();
         let frame = self
             .renderer
             .render_scrolled_viewport(&scene.0, scene.1, scene.2, self.viewport);
+        self.tick_save_feedback();
         self.last_frame = frame.rgb;
         &self.last_frame
     }
@@ -202,8 +284,10 @@ impl SimSession {
         let kind = screen_kind(&self.sim);
         let area = self.sim.world().area.raw();
         renderer.select(kind, area);
-        let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
+        let mut scene = self.project_current_scene();
+        scene.0.overlays = self.scene_overlays();
         let frame = renderer.render_scrolled_viewport(&scene.0, scene.1, scene.2, self.viewport);
+        self.tick_save_feedback();
         self.last_frame = frame.rgb;
         &self.last_frame
     }
@@ -212,7 +296,7 @@ impl SimSession {
     /// FCEUX 可见 224 行对应的区域是行 8..=231）。后端不支持索引面时返回 `None`。
     pub fn render_index(&mut self) -> Option<Vec<u8>> {
         self.select_screen_assets();
-        let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
+        let scene = self.project_current_scene();
         let palette_bytes = self.projection.palette_bytes()?;
         self.renderer.render_index(&scene.0, scene.1, scene.2, &palette_bytes)
     }
@@ -371,9 +455,11 @@ fn clamp_u16(value: i32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::SaveFeedbackKind;
     use game_domain::{AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey};
     use game_render::{
-        Frame, Scene, ScreenKind, ScreenView, TileGrid, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
+        Frame, Overlay, Rgb, Scene, ScreenKind, ScreenView, TileGrid, ViewportGeometry, WideView, FRAMEBUFFER_HEIGHT,
+        NES_VIEWPORT, WIDESCREEN_VIEWPORT,
     };
     use game_rules_nes::player::Player;
     use std::cell::RefCell;
@@ -394,6 +480,8 @@ mod tests {
         fn project(&mut self, _view: &ScreenView) -> (Scene, i32, i32) {
             (
                 Scene {
+                    background_layers: Vec::new(),
+                    overlays: Vec::new(),
                     background: TileGrid::default(),
                     sprites: Vec::new(),
                     palette_background: Default::default(),
@@ -403,6 +491,38 @@ mod tests {
                 0,
                 0,
             )
+        }
+    }
+
+    fn stub_scene() -> (Scene, i32, i32) {
+        (
+            Scene {
+                background_layers: Vec::new(),
+                overlays: Vec::new(),
+                background: TileGrid::default(),
+                sprites: Vec::new(),
+                palette_background: Default::default(),
+                palette_sprite: Default::default(),
+                backdrop: Default::default(),
+            },
+            0,
+            0,
+        )
+    }
+
+    struct RecordingProjection {
+        seen: Rc<RefCell<Vec<Option<WideView>>>>,
+    }
+
+    impl SceneProjection for RecordingProjection {
+        fn project(&mut self, _view: &ScreenView) -> (Scene, i32, i32) {
+            self.seen.borrow_mut().push(None);
+            stub_scene()
+        }
+
+        fn project_wide(&mut self, _view: &ScreenView, wide: &WideView) -> (Scene, i32, i32) {
+            self.seen.borrow_mut().push(Some(wide.clone()));
+            stub_scene()
         }
     }
 
@@ -454,6 +574,56 @@ mod tests {
         let frame = session.render();
         assert_eq!(frame.len(), 384 * 240 * 3);
         assert_eq!(*seen.borrow(), Some(WIDESCREEN_VIEWPORT));
+    }
+
+    #[test]
+    fn session_wide_viewport_projects_wide_world_and_nes_viewport_uses_single_screen() {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let Some(mut session) = SimSession::new(
+            Box::new(RecordingRenderer {
+                seen: Rc::new(RefCell::new(None)),
+            }),
+            Box::new(RecordingProjection { seen: seen.clone() }),
+            Box::new(StubAudio),
+        ) else {
+            return;
+        };
+        for frame in 1..=801u64 {
+            let p1 = if frame == 310 || frame == 350 {
+                PadState::START
+            } else {
+                0
+            };
+            let _ = session.step_pad(p1, 0);
+        }
+        assert_eq!(session.sim().mode(), Mode::Game);
+        for _ in 0..3000 {
+            if screen_kind(session.sim()) == ScreenKind::Game {
+                break;
+            }
+            let _ = session.step_pad(0, 0);
+        }
+        assert_eq!(
+            screen_kind(session.sim()),
+            ScreenKind::Game,
+            "开场锁结束后应进入 Game 画面"
+        );
+        session.set_viewport(WIDESCREEN_VIEWPORT);
+        let _ = session.render();
+        {
+            let guard = seen.borrow();
+            assert_eq!(guard.len(), 1);
+            let wide = guard[0].as_ref().expect("384 视口应调用 project_wide");
+            assert_eq!(wide.viewport_width, 384);
+            assert!(!wide.pages.is_empty());
+        }
+        session.set_viewport(NES_VIEWPORT);
+        let _ = session.render();
+        {
+            let guard = seen.borrow();
+            assert_eq!(guard.len(), 2);
+            assert!(guard[1].is_none(), "256 视口应走单屏 project");
+        }
     }
 
     struct MemoryStorage {
@@ -694,6 +864,128 @@ mod tests {
         session.step_pad(PadState::START, 0);
         assert!(!session.sim().paused());
         assert!(!session.map_open());
+    }
+
+    struct RecordingOverlayRenderer {
+        seen: Rc<RefCell<Vec<Vec<Overlay>>>>,
+    }
+
+    impl Renderer for RecordingOverlayRenderer {
+        fn render(&self, _scene: &Scene) -> Frame {
+            Frame {
+                width: 256,
+                height: 240,
+                rgb: vec![0u8; 256 * 240 * 3],
+            }
+        }
+
+        fn select(&mut self, _kind: ScreenKind, _area: u8) {}
+
+        fn render_scrolled_viewport(
+            &self,
+            scene: &Scene,
+            _offset_x: i32,
+            _offset_y: i32,
+            geometry: ViewportGeometry,
+        ) -> Frame {
+            self.seen.borrow_mut().push(scene.overlays.clone());
+            let height = u32::from(FRAMEBUFFER_HEIGHT);
+            let width = u32::from(geometry.width);
+            Frame {
+                width,
+                height,
+                rgb: vec![0u8; (width * height * 3) as usize],
+            }
+        }
+    }
+
+    #[test]
+    fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+        session.set_viewport(WIDESCREEN_VIEWPORT);
+        assert!(!session.map_overlay_enabled());
+        assert!(session.scene_overlays().is_empty());
+
+        session.set_map_overlay_enabled(true);
+        let overlays = session.scene_overlays();
+        assert!(!overlays.is_empty());
+        assert!(overlays.iter().all(|overlay| match overlay {
+            Overlay::Rect(rect) => {
+                rect.x >= 0
+                    && rect.y >= 0
+                    && rect.x + i32::from(rect.width) <= i32::from(WIDESCREEN_VIEWPORT.width)
+                    && rect.y + i32::from(rect.height) <= i32::from(WIDESCREEN_VIEWPORT.height)
+            }
+        }));
+        assert!(
+            overlays
+                .iter()
+                .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x >= 316 && rect.y >= 4)),
+            "minimap 应锚定宽视口右上角"
+        );
+
+        // 暂停大地图：全视口底板 + 居中网格。
+        assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+        session.set_viewport(WIDESCREEN_VIEWPORT);
+        session.set_map_overlay_enabled(true);
+        session.toggle_map();
+        assert!(session.activity().is_map());
+        let overlays = session.scene_overlays();
+        assert_eq!(
+            overlays.first(),
+            Some(&Overlay::Rect(game_render::ColorRect {
+                x: 0,
+                y: 0,
+                width: 384,
+                height: 224,
+                color: Rgb { r: 16, g: 16, b: 24 },
+            }))
+        );
+    }
+
+    #[test]
+    fn session_render_injects_scene_overlays_and_feedback_expires_after_default_frames() {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let Some(mut session) = SimSession::new(
+            Box::new(RecordingOverlayRenderer { seen: seen.clone() }),
+            Box::new(StubProjection),
+            Box::new(StubAudio),
+        ) else {
+            return;
+        };
+        session.set_viewport(WIDESCREEN_VIEWPORT);
+        session.set_map_overlay_enabled(true);
+        session.notify_saved();
+        assert_eq!(
+            session.save_feedback().map(|feedback| feedback.kind),
+            Some(SaveFeedbackKind::Saved)
+        );
+        assert!(session
+            .scene_overlays()
+            .iter()
+            .any(|overlay| { matches!(overlay, Overlay::Rect(rect) if rect.color == Rgb { r: 64, g: 224, b: 96 }) }));
+
+        let _ = session.render_with(&mut RecordingOverlayRenderer { seen: seen.clone() });
+        {
+            let guard = seen.borrow();
+            assert_eq!(guard.len(), 1);
+            assert!(guard[0].iter().any(|overlay| {
+                matches!(overlay, Overlay::Rect(rect) if rect.color == Rgb { r: 64, g: 224, b: 96 })
+            }));
+        }
+        for _ in 1..SaveFeedback::DEFAULT_FRAMES {
+            let _ = session.render();
+        }
+        assert!(session.save_feedback().is_none(), "30 帧后反馈应自动清除");
+
+        session.notify_failed();
+        assert!(session
+            .scene_overlays()
+            .iter()
+            .any(|overlay| { matches!(overlay, Overlay::Rect(rect) if rect.color == Rgb { r: 255, g: 80, b: 80 }) }));
     }
 
     #[test]

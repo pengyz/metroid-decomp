@@ -7,7 +7,7 @@
 
 use game_data::assets;
 use game_render::{
-    Frame, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT, WIDESCREEN_VIEWPORT,
+    Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT, WIDESCREEN_VIEWPORT,
 };
 
 /// 输出帧宽（NES NTSC 可见宽）。
@@ -459,6 +459,7 @@ impl Renderer for NesRenderer {
             offset_y,
             u32::from(geometry.width),
             u32::from(FRAMEBUFFER_HEIGHT),
+            i32::from(geometry.y_first().unwrap_or(0)),
         )
     }
 
@@ -505,7 +506,7 @@ impl NesRenderer {
         offset_x: i32,
         offset_y: i32,
     ) -> Frame {
-        self.render_layers_with_geometry(scene, small_sprites, offset_x, offset_y, WIDTH, HEIGHT)
+        self.render_layers_with_geometry(scene, small_sprites, offset_x, offset_y, WIDTH, HEIGHT, 0)
     }
 
     fn render_layers_with_geometry(
@@ -516,6 +517,7 @@ impl NesRenderer {
         offset_y: i32,
         width: u32,
         height: u32,
+        overlay_y_base: i32,
     ) -> Frame {
         let mut rgb = vec![0u8; (width * height * 3) as usize];
         {
@@ -534,6 +536,13 @@ impl NesRenderer {
                 height as usize,
             );
         }
+        paint_overlays(
+            &mut rgb,
+            width as usize,
+            height as usize,
+            overlay_y_base,
+            &scene.overlays,
+        );
         Frame { width, height, rgb }
     }
 
@@ -556,30 +565,31 @@ impl NesRenderer {
         }
         // 2) 背景瓦片栅格（按网格尺寸；越界格不画、缺省格视作透明）。
         let mut bg_opaque = vec![false; width * height];
-        let grid = &scene.background;
-        let cols = usize::from(grid.columns);
-        let rows = usize::from(grid.rows);
-        for ty in 0..rows {
-            for tx in 0..cols {
-                let Some(cell) = grid.cells.get(ty * cols + tx) else {
-                    continue;
-                };
-                let group = usize::from(cell.palette & 3);
-                for py in 0..8i32 {
-                    for px in 0..8i32 {
-                        let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px as usize, py as usize);
-                        if pix == 0 {
-                            continue; // 背景色 0 = 透明面，透出 backdrop
+        for grid in std::iter::once(&scene.background).chain(scene.background_layers.iter()) {
+            let cols = usize::from(grid.columns);
+            let rows = usize::from(grid.rows);
+            for ty in 0..rows {
+                for tx in 0..cols {
+                    let Some(cell) = grid.cells.get(ty * cols + tx) else {
+                        continue;
+                    };
+                    let group = usize::from(cell.palette & 3);
+                    for py in 0..8i32 {
+                        for px in 0..8i32 {
+                            let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px as usize, py as usize);
+                            if pix == 0 {
+                                continue; // 背景色 0 = 透明面，透出 backdrop
+                            }
+                            let x = tx as i32 * 8 + px - offset_x;
+                            let y = ty as i32 * 8 + py - offset_y;
+                            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                                continue;
+                            }
+                            let xi = x as usize;
+                            let yi = y as usize;
+                            bg_opaque[yi * width + xi] = true;
+                            painter.background(xi, yi, group, pix);
                         }
-                        let x = tx as i32 * 8 + px - offset_x;
-                        let y = ty as i32 * 8 + py - offset_y;
-                        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
-                            continue;
-                        }
-                        let xi = x as usize;
-                        let yi = y as usize;
-                        bg_opaque[yi * width + xi] = true;
-                        painter.background(xi, yi, group, pix);
                     }
                 }
             }
@@ -658,6 +668,29 @@ impl NesRenderer {
                 width,
                 height,
             );
+        }
+    }
+}
+
+/// 将语义叠加层画到 RGB 帧缓冲上；坐标以可见视口左上角为原点，`y_base` 为
+/// 帧缓冲顶部 overscan 行数（NES 224 高视口时为 8）。
+fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, overlays: &[Overlay]) {
+    for overlay in overlays {
+        let Overlay::Rect(rect) = overlay;
+        let color = [rect.color.r, rect.color.g, rect.color.b];
+        for py in 0..i32::from(rect.height) {
+            let y = rect.y + y_base + py;
+            if y < 0 || y >= height as i32 {
+                continue;
+            }
+            for px in 0..i32::from(rect.width) {
+                let x = rect.x + px;
+                if x < 0 || x >= width as i32 {
+                    continue;
+                }
+                let idx = (y as usize * width + x as usize) * 3;
+                rgb[idx..idx + 3].copy_from_slice(&color);
+            }
         }
     }
 }
@@ -757,7 +790,7 @@ mod tests {
     use super::*;
     use game_data::render::render_data::NES_PALETTE;
     use game_render::TileRef;
-    use game_render::{Rgb, Scene, TileGrid};
+    use game_render::{Rgb, Scene, TileGrid, NES_VIEWPORT};
 
     fn palette_of(color: [u8; 3]) -> Rgb {
         Rgb {
@@ -785,6 +818,8 @@ mod tests {
         let bg = palette_of(NES_PALETTE[0x0F]);
         let sp = palette_of(NES_PALETTE[0x0F]);
         Scene {
+            background_layers: Vec::new(),
+            overlays: Vec::new(),
             background: TileGrid {
                 columns: 32,
                 rows: 30,
@@ -829,6 +864,50 @@ mod tests {
         // 索引面保持 NES 256×240 尺寸不变。
         let index = renderer.index_frame(&scene, 0, 0, &[0x0F; 32]);
         assert_eq!(index.len(), 256 * 240);
+    }
+
+    #[test]
+    fn render_scrolled_viewport_paints_overlay_rect_in_viewport_coordinates() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.overlays.push(game_render::Overlay::Rect(game_render::ColorRect {
+            x: 10,
+            y: 6,
+            width: 4,
+            height: 4,
+            color: Rgb { r: 255, g: 0, b: 0 },
+        }));
+        let frame = renderer.render_scrolled_viewport(&scene, 0, 0, NES_VIEWPORT);
+        assert_eq!(frame.width, 256);
+        assert_eq!(frame.height, 240);
+        assert_eq!(pixel(&frame, 10, 6 + 8), [255, 0, 0]);
+        assert_ne!(pixel(&frame, 10, 6), [255, 0, 0]);
+    }
+
+    #[test]
+    fn render_scrolled_paints_background_layers_after_background() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        let mut layer = TileGrid {
+            columns: 32,
+            rows: 30,
+            cells: vec![TileRef { tile: 0xFF, palette: 0 }; 32 * 30],
+        };
+        layer.cells[0] = TileRef { tile: 0, palette: 0 };
+        scene.background_layers.push(layer);
+        let bg1 = palette_of(NES_PALETTE[0x16]);
+        scene.palette_background[0][1] = bg1;
+        let frame = renderer.render_scrolled(&scene, 0, 0);
+        assert_eq!(pixel(&frame, 0, 0), [bg1.r, bg1.g, bg1.b]);
+    }
+
+    #[test]
+    fn render_scrolled_without_overlays_matches_previous_pixels() {
+        let renderer = synthetic_renderer();
+        let scene = empty_scene();
+        let frame = renderer.render_scrolled(&scene, 0, 0);
+        let bd = scene.backdrop;
+        assert_eq!(pixel(&frame, 0, 0), [bd.r, bd.g, bd.b]);
     }
 
     #[test]
@@ -1017,6 +1096,8 @@ mod tests {
                 rows: 30,
                 cells: vec![TileRef { tile: 0, palette: 0 }; 32 * 30],
             },
+            background_layers: Vec::new(),
+            overlays: Vec::new(),
             sprites: vec![Sprite {
                 x: 128,
                 y: 176,

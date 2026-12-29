@@ -1,0 +1,164 @@
+//! 中立场景图元：背景网格、精灵、叠加层、宽视口取景输入与成帧结果。
+
+use game_domain::TileRef;
+
+use crate::view::PageGrid;
+
+/// 8 位 RGB 颜色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+/// 背景瓦片网格（列优先展开的行优先存储）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TileGrid {
+    pub columns: u16,
+    pub rows: u16,
+    pub cells: Vec<TileRef>,
+}
+
+/// 场景精灵（中立坐标，由具体后端的渲染器解释）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sprite {
+    pub x: i32,
+    pub y: i32,
+    pub tile: u16,
+    pub palette: u8,
+    pub flip_horizontal: bool,
+    pub flip_vertical: bool,
+    pub priority: bool,
+}
+
+/// 视口像素坐标系下的实心矩形（叠加层图元）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ColorRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u16,
+    pub height: u16,
+    pub color: Rgb,
+}
+
+/// 语义叠加层图元：在背景与精灵之上绘制，坐标相对可见视口。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlay {
+    Rect(ColorRect),
+}
+
+/// 连续世界取景中的一个世界图格（地图格坐标 → 房间布局页）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorldPage {
+    pub map_x: u8,
+    pub map_y: u8,
+    pub grid: PageGrid,
+}
+
+/// 宽视口（> NES 256 像素）的连续世界取景输入。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WideView {
+    /// 可见视口宽度（像素）；<= 256 时后端应退回单屏取景。
+    pub viewport_width: u16,
+    /// 当前房间所在世界图格坐标。
+    pub map_x: u8,
+    pub map_y: u8,
+    /// 邻格房间布局（含当前格亦可；不含时用 SceneView 的两页布局）。
+    pub pages: Vec<WorldPage>,
+}
+
+/// 一帧的中立场景：背景网格（含附加背景层）、精灵、叠加层、两组调色板与底色。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scene {
+    pub background: TileGrid,
+    pub background_layers: Vec<TileGrid>,
+    pub sprites: Vec<Sprite>,
+    pub overlays: Vec<Overlay>,
+    pub palette_background: [[Rgb; 4]; 4],
+    pub palette_sprite: [[Rgb; 4]; 4],
+    pub backdrop: Rgb,
+}
+
+/// 渲染结果（RGB 字节流，宽度×高度×3）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> Scene {
+        Scene {
+            background: TileGrid {
+                columns: 2,
+                rows: 1,
+                cells: vec![TileRef { tile: 1, palette: 0 }, TileRef { tile: 2, palette: 1 }],
+            },
+            background_layers: Vec::new(),
+            sprites: vec![Sprite {
+                x: 12,
+                y: 20,
+                tile: 7,
+                palette: 2,
+                ..Sprite::default()
+            }],
+            overlays: Vec::new(),
+            palette_background: [[Rgb { r: 1, g: 2, b: 3 }; 4]; 4],
+            palette_sprite: [[Rgb { r: 4, g: 5, b: 6 }; 4]; 4],
+            backdrop: Rgb { r: 0, g: 0, b: 0 },
+        }
+    }
+
+    #[test]
+    fn scene_carries_grid_sprites_and_palettes() {
+        let s = scene();
+        assert_eq!(s.background.columns, 2);
+        assert_eq!(s.background.cells.len(), 2);
+        assert_eq!(s.sprites.len(), 1);
+        assert_eq!(s.sprites[0].tile, 7);
+        assert_eq!(s.palette_background[0][0], Rgb { r: 1, g: 2, b: 3 });
+        assert_eq!(s.palette_sprite[0][0], Rgb { r: 4, g: 5, b: 6 });
+        assert!(s.background_layers.is_empty());
+        assert!(s.overlays.is_empty());
+    }
+
+    #[test]
+    fn scene_overlay_rect_is_recorded() {
+        let mut s = scene();
+        let rect = ColorRect {
+            x: 10,
+            y: 4,
+            width: 8,
+            height: 8,
+            color: Rgb { r: 1, g: 2, b: 3 },
+        };
+        s.overlays.push(Overlay::Rect(rect));
+        assert_eq!(s.overlays.len(), 1);
+        assert_eq!(s.overlays[0], Overlay::Rect(rect));
+    }
+
+    #[test]
+    fn wide_view_pages_recorded() {
+        let wide = WideView {
+            viewport_width: 384,
+            map_x: 2,
+            map_y: 3,
+            pages: vec![WorldPage {
+                map_x: 3,
+                map_y: 3,
+                grid: PageGrid::default(),
+            }],
+        };
+        assert_eq!(wide.viewport_width, 384);
+        assert_eq!(wide.map_x, 2);
+        assert_eq!(wide.map_y, 3);
+        assert_eq!(wide.pages.len(), 1);
+        assert_eq!(wide.pages[0].map_x, 3);
+        assert_eq!(wide.pages[0].map_y, 3);
+    }
+}
