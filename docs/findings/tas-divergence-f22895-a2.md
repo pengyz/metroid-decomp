@@ -10,7 +10,7 @@
 - 症状：f22895 起，六个敌人槽的 `data05` bit6 与 emu 整组反相，并逐帧持续（seg2 之后 7086 帧 diverged 即此形态）。
 - 根因：**主循环迭代计数（`FrameCount` / `TimerDelay` 相位）从首次 GameOver 屏起就对不上**——Rust 在同一段帧门等待里比 ROM 多跑迭代，累计到重开窗时 `FrameCount` 的奇偶性与 ROM 相反；bit6 的生成式 `(slot xor FrameCount) & 1` 于是整组反相。
 - 首破帧：**f4024**；f1–4019 两边 `FrameCount`/`TimerDelay` 逐帧相等。
-- 落点：`crates/game-core/src/title/mod.rs:1400-1445`（1C GameOver 的 4 段 3 spin）。**超出 #79 卡面写面（`world/` + `frame/`）**，按卡面边界停手待裁。
+- 落点：`crates/legacy-core/src/title/mod.rs:1400-1445`（1C GameOver 的 4 段 3 spin）。**超出 #79 卡面写面（`world/` + `frame/`）**，按卡面边界停手待裁。
 
 ## 1. 环境指纹
 
@@ -63,7 +63,7 @@ f4179–4185 更露骨（同一窗内）：emu `f4181 FC=54` → `f4187 FC=55`�
 ### 2.3 bit6 生成式与 8 字节（A 级）
 
 - ROM 写点：`UpdateEnemy_UpdateEnData05Bit6 ; 07:F3AA`（`refs/m1disasm/SRC/prg7_engine.asm:10729`，注释 "toggle bit 6"），被 `UpdateAllEnemies ;07:F345`（`:10655`）对 `status=0` 的槽也调用（`:10683`）。
-- Rust 实现：`crates/game-core/src/enemy/slot_cycle.rs` 的 `update_en_data05_bit6(mem,x)`：`parity = ((x >> 4) ^ FRAME_COUNT) & 1`。
+- Rust 实现：`crates/legacy-core/src/enemy/slot_cycle.rs` 的 `update_en_data05_bit6(mem,x)`：`parity = ((x >> 4) ^ FRAME_COUNT) & 1`。
 - 对照（f800/f801/f1000，emu seg0 vs rust `iram`）：**全 0 差异** ⇒ 公式与实现一致，不一致的只有 `FrameCount` 的相位。
 - f22895 八字节：六槽 `$0405`（`5A/1A`、`1E/5E`、`56/16`、`00/40`、`58/1A`、`18/5A`）+ 槽4 `$0449/$044A`（`01/00`）。emu 采样 `FC=0x43`（奇）⇒ 槽0 bit6=1；rust 采样 `FC=74`（偶）⇒ 槽0 bit6=0。
 
@@ -87,7 +87,7 @@ f4179–4185 更露骨（同一窗内）：emu `f4181 FC=54` → `f4187 FC=55`�
 ## 3. 待办（需要裁决）
 
 1. A-2 的修法本质是**逐段审计帧门等待**，且**首要范围已收敛到 title GameOver 这一个窗**（f4024 +4、f4187 +9 两次跳变都在该窗内）；门滚动/载房/名字表写是**未验证候选**，没有实测首破帧支撑，不能据本报告去那几处立项；
-2. 若把 #79 写面扩到 `crates/game-core/src/title/`，可先修 GameOver 的 5 帧构成（ROM `prg0_title.asm:2861-2876`：`ClearAll`（ScreenOff+WaitNMIPass）→ `PreparePPUProcess_` → `InitPasswordFontGFX` → `NMIOn` → `Timer3←$10` → `jmp ScreenOn`）；
+2. 若把 #79 写面扩到 `crates/legacy-core/src/title/`，可先修 GameOver 的 5 帧构成（ROM `prg0_title.asm:2861-2876`：`ClearAll`（ScreenOff+WaitNMIPass）→ `PreparePPUProcess_` → `InitPasswordFontGFX` → `NMIOn` → `Timer3←$10` → `jmp ScreenOn`）；
 3. 逐段审计需要 emu 在 11000–20000 段的逐帧基准（当前只有 0–11000、20000–22950），建议补一段 `probe` 或直接用 Mesen trace 全片。
 
 ## 4. 复现命令
@@ -137,7 +137,7 @@ PY
 2. **asm**：`GameOver ; 00:939E`（`refs/m1disasm/SRC/prg0_title.asm:2861-2876`）= `jsr ClearAll` → `PreparePPUProcess_` → `InitPasswordFontGFX` → `NMIOn` → `Timer3←$10` → `jmp ScreenOn`。其中 `ClearAll ; 00:909F`（`:2320`）含 ScreenOff 的 `WriteAndWait→WaitNMIPass_ ;07:C43F` 与 `jsr WaitNMIPass`（2 次等待），`ScreenOn ; 07:C447` = `PPUMASK|=0x1E` 后 `WriteAndWait`（1 次等待），`InitPasswordFontGFX ; 07:C6D6` 内两次 `CopyGFXBlock ; 07:C7D5` 只写 `$2007` 不等 NMI。这些等待**都在同一次 MainLoop 迭代内**，末尾 `inc FrameCount`（`prg7_engine.asm:207`，位于分发之前）**只发生一次**。
    > **【2026-11-26 更正（白砚复核，A 级）】上句「位于分发之前」写反了。**实测 `awk 'NR>=196&&NR<=214' refs/m1disasm/SRC/prg7_engine.asm`：`MainLoop: ; 07:C0BC` → `:203 jsr CheckBankSwitch` → `:204 jsr UpdateTimer` → **`:205 jsr GoMainRoutine`** → **`:207 inc FrameCount`** → `:209-214 lda #$00 / sta NMIStatus / @loop_waitNMIEnd` 自旋等 NMI；`grep -rn "inc FrameCount" refs/m1disasm/SRC/*.asm` 全仓仅 `prg7_engine.asm:207` 一处。
    > ⇒ ROM 的一次迭代 = **例程体（可内含多次 NMI 等待）→ inc FC → 等下一次 NMI**；即 inc 在例程体**之后**，不在之前。"链内读到已自增的 FC"这一句因此作废。
-3. **Rust 侧**：`crates/game-core/src/frame/tick.rs::main_loop_iter` 每拍尾声 `if !mem.title_no_return && !mem.fc_inced_this_tick { FC += 1 }`，而多段 title 链被拆成多拍 ⇒ GameOver 一次通过多推 4、随后再 +5（累计 +9）；下游 `UpdateEn_UpdateEnData05Bit6 ;07:F3AA`（`prg7_engine.asm:10729`）按 `(slot xor FrameCount)&1` 写 `$0405` bit6 ⇒ f22895 六槽整组反相（8 字节）。
+3. **Rust 侧**：`crates/legacy-core/src/frame/tick.rs::main_loop_iter` 每拍尾声 `if !mem.title_no_return && !mem.fc_inced_this_tick { FC += 1 }`，而多段 title 链被拆成多拍 ⇒ GameOver 一次通过多推 4、随后再 +5（累计 +9）；下游 `UpdateEn_UpdateEnData05Bit6 ;07:F3AA`（`prg7_engine.asm:10729`）按 `(slot xor FrameCount)&1` 写 `$0405` bit6 ⇒ f22895 六槽整组反相（8 字节）。
 
 ### 7.2 五种修法实测（全部本机实跑；判据=FC 漂移 + `run-all` + password 案）
 判 FC 漂移的方法：`replay`/`rust_screenshot --state-out` 的 `w.zp[0x2d]` 对 emu `analysis/probe-early/traces/probe-early.frames.jsonl` 的 `w.$002d`（同为同一 inputlog，f1–9964 逐帧）。
@@ -164,12 +164,12 @@ PY
 
 ### 7.4 结论与后继判据
 - **首因已定谳**（不是 `$0405` 的写点问题，是 FC 增量时机与多段链的映射问题），**本轮不改码**（v3 会把 password 案打回 169/172，属「修好 A 必打穿 B」）。
-- 后继卡的验收必须**同时**满足：①`replay --frames 24000` 的 FC 漂移全程 0（含 f22895 前后）；②`run cases/case-password-justin.txt` 14/14（含 f950/f1150/f700/f1100）；③`run-all` ≥171/172；④`cargo test -p game-core` 全绿 + `check` PASS24。
-  > **【2026-11-26 补】本条 4 条判据的现行版本以 §8.2 为准**（§8.2 增补了「`cargo test -p game-core --lib` 全绿」「probe-go 口径下 f4024/f4187 漂移 = 0」「首分歧不早于 f22895」三条，且把 14/14 明确为 f950/f1150/f1191/f1430 四点全 0）。
+- 后继卡的验收必须**同时**满足：①`replay --frames 24000` 的 FC 漂移全程 0（含 f22895 前后）；②`run cases/case-password-justin.txt` 14/14（含 f950/f1150/f700/f1100）；③`run-all` ≥171/172；④`cargo test -p legacy-core` 全绿 + `check` PASS24。
+  > **【2026-11-26 补】本条 4 条判据的现行版本以 §8.2 为准**（§8.2 增补了「`cargo test -p legacy-core --lib` 全绿」「probe-go 口径下 f4024/f4187 漂移 = 0」「首分歧不早于 f22895」三条，且把 14/14 明确为 f950/f1150/f1191/f1430 四点全 0）。
 - 复算命令：
 ```bash
 # 1) FC 漂移（rust 侧逐帧 state）
-cargo run -q -p game-core --bin rust_screenshot -- \
+cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/g82b.sched --out /tmp/g82out --state-out /tmp/g82.jsonl
 python3 - <<'PY'
 import json
@@ -213,7 +213,7 @@ python3 tools/l4_diff_run.py run-all
 | v3 | 游标非零即抑制 | idx=500（238/237） | 每拍 −1 | **12/14**（f950 71 px、f1150 94 px） | 过宽：`tr=0x17→0x18` 那条链每拍都是完整迭代 |
 | v7 | 本拍声明了 NMI 等待门则抑制 | idx=1186（156/155） | 20/19 | — | 方向对，但排空拍没有补回那 1 次 inc |
 | v8 | v7 + 抑制时置 `iter_span_fc` | idx=3（2/3） | 20/20 | — | 总量对、落点整体早一拍 |
-| v9 | v7 + 门队列非空才置 `iter_span_fc`，尾部 inc 加「门/span 皆空」门 | replay 4300 首分歧 **f467**（`$0405` 8 B） | — | **14/14** | password 过了，但 `cargo test -p game-core --lib` **13 个既存测试红**（cannon/crawler/dragon/ai_table 等），check FAIL |
+| v9 | v7 + 门队列非空才置 `iter_span_fc`，尾部 inc 加「门/span 皆空」门 | replay 4300 首分歧 **f467**（`$0405` 8 B） | — | **14/14** | password 过了，但 `cargo test -p legacy-core --lib` **13 个既存测试红**（cannon/crawler/dragon/ai_table 等），check FAIL |
 
 **v9 的读数说明**：`run cases/case-password-justin.txt --skip-emu` 14/14（f950/f1150 回 0、f1191/f1430 仍 0）；但同一棵树上 `replay --frames 4300 --allow-rust-missing` 首分歧从「无」劣化到 f467，且 13 个敌人侧单测红 ⇒ 「迭代尾 inc 的时机」不是一个可以只按 title/密码径改的局部判据，它同时是敌人 AI 帧门（`data05` bit6 等）的公共时钟。
 
@@ -226,7 +226,7 @@ python3 tools/l4_diff_run.py run-all
 ### 8.2 后继判据（下一张卡必须同时满足）
 
 1. `run cases/case-password-justin.txt` 14/14（f950/f1150/f1191/f1430 全 0）；
-2. `cargo test -p game-core --lib` 全绿（≥1087，当前 lane 基线）；
+2. `cargo test -p legacy-core --lib` 全绿（≥1087，当前 lane 基线）；
 3. `analysis/probe-go` 口径下 f4024 / f4187 的 FC 漂移 = 0；
 4. `replay --frames 4300` 首分歧不早于 f22895（当前 `--frames 24000` 为 f22895 `$0405` 8 B）；
 5. `run-all` ≥171/172。
@@ -237,8 +237,8 @@ python3 tools/l4_diff_run.py run-all
 
 | 层 | ROM 事实 | Rust 现状 | 语义 |
 |---|---|---|---|
-| 迭代何时结束 | `MainLoop 07:C0BC`：`:205 jsr GoMainRoutine` → **`:207 inc FrameCount`** → `:209 lda #$00 / sta NMIStatus / @loop_waitNMIEnd` 自旋等下一次 NMI | `crates/game-core/src/frame/tick.rs::main_loop_iter` 尾部 `if !title_no_return && !fc_inced_this_tick { FC += 1 }` | 「本次迭代跑完了」——与「有没有门」无关 |
-| NMI 内块跑不跑 | `prg7_engine.asm:251` 一带按 `iter_gates` 逐拍弹一项 | `crates/game-core/src/frame/engine.rs::end_of_tick_gate` 的 `else` 分支 `iter_gates.remove(0)` | 「**下一拍** NMI 内块要不要跑」——不是迭代结束 |
+| 迭代何时结束 | `MainLoop 07:C0BC`：`:205 jsr GoMainRoutine` → **`:207 inc FrameCount`** → `:209 lda #$00 / sta NMIStatus / @loop_waitNMIEnd` 自旋等下一次 NMI | `crates/legacy-core/src/frame/tick.rs::main_loop_iter` 尾部 `if !title_no_return && !fc_inced_this_tick { FC += 1 }` | 「本次迭代跑完了」——与「有没有门」无关 |
+| NMI 内块跑不跑 | `prg7_engine.asm:251` 一带按 `iter_gates` 逐拍弹一项 | `crates/legacy-core/src/frame/engine.rs::end_of_tick_gate` 的 `else` 分支 `iter_gates.remove(0)` | 「**下一拍** NMI 内块要不要跑」——不是迭代结束 |
 
 ⚠️ 例程体内部可以**多次等 NMI**（`GameOver 00:939E` → `ClearAll 00:909F` 的 `WriteAndWait`/`WaitNMIPass` + `ScreenOn 07:C447` 的 `WriteAndWait`），但这些等待仍在**同一次迭代**里，`:207` 的 inc 只发生一次。emu 探针 `analysis/probe-go` 实测：`f4019 TR=1C FC=152` → 阻塞 4 帧 → `f4024 TR=19 FC=153`，整条链只推进 1 次迭代。
 
@@ -253,7 +253,7 @@ python3 tools/l4_diff_run.py run-all
 
 ### 9.3 v10（已落 lane `c28362c8`）
 
-`crates/game-core/src/frame/tick.rs` 两处（+11/−1）：
+`crates/legacy-core/src/frame/tick.rs` 两处（+11/−1）：
 1. 入口取 `title_chain_iter = title_cursor>0 && title_cursor != 0xFF && TITLE_ROUTINE != 0`（`TITLE_ROUTINE` 门是 v3 教训：把常驻相位排除在外）；
 2. 尾部：`if title_chain_iter && !iter_gates.is_empty() { iter_span_fc = true } else if …{ FC += 1 }` —— 链内声明了等待门就不 inc，由 `settle_iteration` 在排空拍单增一次（`iter_span_fc` 自身保证只补一次）。
 
@@ -264,7 +264,7 @@ python3 tools/l4_diff_run.py run-all
 
 ### 9.4 未覆盖与后继判据
 
-- `cargo test -p game-core --lib` **单独跑**在该 lane 上有 6 个新增失败（cannon/dragon/crawler 各若干），但同一棵树上 `--workspace` 是 1198/0，且干净 HEAD 单独跑也有 6 个——属 lane 既有的独立运行差异，非本改动引入；卡面「`-p game-core --lib` 全绿（≥1198）」这个口径把 workspace 的计数写给了单 crate 命令，建议改判「`--workspace` 1198/0 且不新增失败」。
+- `cargo test -p legacy-core --lib` **单独跑**在该 lane 上有 6 个新增失败（cannon/dragon/crawler 各若干），但同一棵树上 `--workspace` 是 1198/0，且干净 HEAD 单独跑也有 6 个——属 lane 既有的独立运行差异，非本改动引入；卡面「`-p legacy-core --lib` 全绿（≥1198）」这个口径把 workspace 的计数写给了单 crate 命令，建议改判「`--workspace` 1198/0 且不新增失败」。
 - `run-all` → 21 案 / **172 格：match 171 · diff 1 · blocked 0**；唯一非 match `case-mechanism-input-conflict f674 c674` 84 px，与既有基线同（非本改动引入）。
 - 后继：把 §9.2 的逐迭代对比脚本入库，避免下次只能靠临时插桩。
 
@@ -273,7 +273,7 @@ python3 tools/l4_diff_run.py run-all
 ## 10. 2026-11-27 追加：#110 A-2 收口（不可解 + 三变体反例 + 上游要求）
 
 > 卡：`#110`（`tsk_01M8C8SE4J7GG91PXQN3J7`）｜HEAD：`7fd77b53`（`rust_test_count` 基线
-> 1224→1240 之后，工作树干净起跑）｜写面：`crates/game-core/src/frame/`、本文件。
+> 1224→1240 之后，工作树干净起跑）｜写面：`crates/legacy-core/src/frame/`、本文件。
 > §7–§9 是 #82/#88 的结论（FC 增量时机、v10 落地），本节**不改写**它们，只回答
 > 「在 v10 已落地的 HEAD 上，A-2 剩余的 8 字节能不能在 `frame/` 写面内修掉」。
 
@@ -356,7 +356,7 @@ emu 取 `checkpoints/cp-NNNNNN.json` 的 `ram` 4096 hex（FC 在 `ram[0x2D]`）�
 
 ### 10.5 反例矩阵（三条 `frame/` 局部规则，全部实测）
 
-每条都在 `7fd77b53` 上改 `crates/game-core/src/frame/tick.rs`、重建 rust 腿、用
+每条都在 `7fd77b53` 上改 `crates/legacy-core/src/frame/tick.rs`、重建 rust 腿、用
 §10.2 的独立脚本重算，跑完即还原（`git diff` 为空）。
 
 | 变体 | 改法 | 位置 | 首分歧 | seg0 分歧帧 |
