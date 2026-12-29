@@ -13,15 +13,22 @@ use crate::ids::{AreaId, RoomKey};
 use crate::item::{ItemId, ItemKind};
 use crate::player::{Facing, PlayerAction, Position};
 use crate::scroll::ScrollDirection;
+use crate::world::MapCell;
 
 /// 快照文件 magic（4 字节）。
 pub const SAVE_MAGIC: [u8; 4] = *b"MDSV";
-/// 快照格式 schema 版本。
-pub const SAVE_SCHEMA_VERSION: u16 = 1;
+/// 快照格式 schema 版本（v2：新增屏幕级已探索世界格列表）。
+pub const SAVE_SCHEMA_VERSION: u16 = 2;
+/// 旧版 v1 快照 schema 版本（只读迁移：RoomKey 已探索房间列表，无屏幕格）。
+pub const SAVE_SCHEMA_VERSION_V1: u16 = 1;
 /// 槽位数（单槽存储抽象支持多槽，本批默认使用槽 0）。
 pub const SAVE_SLOT_COUNT: u8 = 3;
 /// 已探索房间列表上限（防御损坏输入）。
 const MAX_EXPLORED: u32 = 4096;
+/// 屏幕级已探索世界格上限（32×32 世界图网格，防御损坏输入）。
+const MAX_EXPLORED_CELLS: u32 = 1024;
+/// 世界图网格边长（NES 32×32 世界图；v2 已探索格坐标须落在此范围内）。
+const EXPLORED_MAP_SIDE: u16 = 32;
 /// 道具历史条目上限（防御损坏输入）。
 const MAX_ITEMS: u32 = 4096;
 /// CRC32 多项式（IEEE 802.3，十进制避免被地址字面量门禁误命中）。
@@ -52,6 +59,8 @@ pub enum SaveError {
     InvalidDirection(u8),
     /// 已探索房间数超上限/数据不足。
     TooManyExplored,
+    /// 已探索世界格列表非法（数量超上限/坐标越界）。
+    InvalidExploredCells,
     /// 道具历史条目数超上限/种类非法。
     InvalidItemHistory,
     /// 显示页位非法（必须 0/1）。
@@ -82,6 +91,7 @@ impl std::fmt::Display for SaveError {
             Self::InvalidFacing(v) => write!(f, "存档朝向非法：{v}"),
             Self::InvalidDirection(v) => write!(f, "存档滚动方向非法：{v}"),
             Self::TooManyExplored => write!(f, "存档已探索房间列表非法"),
+            Self::InvalidExploredCells => write!(f, "存档已探索世界格列表非法"),
             Self::InvalidItemHistory => write!(f, "存档道具历史非法"),
             Self::InvalidDisplayPage(v) => write!(f, "存档显示页非法：{v}"),
             Self::InvalidScroll { x, y } => write!(f, "存档滚动偏移非法：({x}, {y})"),
@@ -219,7 +229,7 @@ impl<'a> Reader<'a> {
 
 /// 版本 1 的存档快照（语义字段，非机器内存映射）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SaveSnapshotV1 {
+pub struct SaveSnapshotV2 {
     /// 区域。
     pub area: AreaId,
     /// 房间（含区域；`area` 必须与 `room.area` 一致）。
@@ -256,8 +266,10 @@ pub struct SaveSnapshotV1 {
     pub camera_x: u16,
     /// 相机世界像素纵坐标（应用层现代相机）。
     pub camera_y: u16,
-    /// 已探索房间（按记录顺序）。
+    /// 已探索房间（按记录顺序；v1 迁移与旧逻辑兼容用）。
     pub explored: Vec<RoomKey>,
+    /// 屏幕级已探索世界格（v2；v1 读入为空，由会话按世界图从 `explored` 迁移）。
+    pub explored_cells: Vec<MapCell>,
 }
 
 fn action_to_u8(action: PlayerAction) -> u8 {
@@ -387,7 +399,7 @@ fn encode_player(player: &PlayerSnapshot, payload: &mut Vec<u8>) {
     payload.push(player.frame_count);
 }
 
-impl SaveSnapshotV1 {
+impl SaveSnapshotV2 {
     /// 编码为字节（magic + 版本 + 长度 + 载荷 + CRC32）。
     ///
     /// 超出上限的已探索房间/道具历史尾部不写入，保证输出始终可被 `decode` 接受。
@@ -425,6 +437,12 @@ impl SaveSnapshotV1 {
             payload.push(key.area.raw());
             payload.push(key.index);
         }
+        let cells_len = u32::try_from(self.explored_cells.len().min(MAX_EXPLORED_CELLS as usize)).unwrap_or(0);
+        payload.extend_from_slice(&cells_len.to_le_bytes());
+        for cell in self.explored_cells.iter().take(MAX_EXPLORED_CELLS as usize) {
+            payload.extend_from_slice(&cell.x.to_le_bytes());
+            payload.extend_from_slice(&cell.y.to_le_bytes());
+        }
         let mut out = Vec::with_capacity(14 + payload.len());
         out.extend_from_slice(&SAVE_MAGIC);
         out.extend_from_slice(&SAVE_SCHEMA_VERSION.to_le_bytes());
@@ -452,9 +470,10 @@ impl SaveSnapshotV1 {
             return Err(SaveError::Truncated);
         }
         let version = u16::from_le_bytes([bytes[4], bytes[5]]);
-        if version != SAVE_SCHEMA_VERSION {
+        if version != SAVE_SCHEMA_VERSION && version != SAVE_SCHEMA_VERSION_V1 {
             return Err(SaveError::UnsupportedVersion(version));
         }
+        let has_explored_cells = version == SAVE_SCHEMA_VERSION;
         let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
         let expected = 10usize.saturating_add(payload_len).saturating_add(4);
         if bytes.len() < expected {
@@ -584,6 +603,25 @@ impl SaveSnapshotV1 {
             let key_index = r.take(1)?[0];
             explored.push(RoomKey::new(AreaId::from_raw(key_area), key_index));
         }
+        let mut explored_cells = Vec::new();
+        if has_explored_cells {
+            let cells_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+            if cells_len > MAX_EXPLORED_CELLS {
+                return Err(SaveError::InvalidExploredCells);
+            }
+            if (cells_len as usize).saturating_mul(4) > r.remaining() {
+                return Err(SaveError::Truncated);
+            }
+            explored_cells = Vec::with_capacity(cells_len as usize);
+            for _ in 0..cells_len {
+                let x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+                let y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+                if x >= EXPLORED_MAP_SIDE || y >= EXPLORED_MAP_SIDE {
+                    return Err(SaveError::InvalidExploredCells);
+                }
+                explored_cells.push(MapCell::new(x, y));
+            }
+        }
         if r.pos != payload.len() {
             return Err(SaveError::BadLength);
         }
@@ -655,6 +693,7 @@ impl SaveSnapshotV1 {
             camera_x,
             camera_y,
             explored,
+            explored_cells,
         })
     }
 }
@@ -735,8 +774,8 @@ mod tests {
         }
     }
 
-    fn sample() -> SaveSnapshotV1 {
-        SaveSnapshotV1 {
+    fn sample() -> SaveSnapshotV2 {
+        SaveSnapshotV2 {
             area: AreaId::from_raw(2),
             room: RoomKey::new(AreaId::from_raw(2), 17),
             map_x: 3,
@@ -762,6 +801,7 @@ mod tests {
                 RoomKey::new(AreaId::from_raw(2), 17),
                 RoomKey::new(AreaId::from_raw(1), 3),
             ],
+            explored_cells: vec![MapCell::new(3, 9), MapCell::new(4, 9)],
         }
     }
 
@@ -770,7 +810,41 @@ mod tests {
         let snapshot = sample();
         let bytes = snapshot.encode();
         assert_eq!(&bytes[..4], b"MDSV");
-        assert_eq!(SaveSnapshotV1::decode(&bytes), Ok(snapshot));
+        assert_eq!(SaveSnapshotV2::decode(&bytes), Ok(snapshot));
+    }
+
+    #[test]
+    fn v1_payload_decodes_to_v2_with_empty_explored_cells() {
+        let mut v2 = sample();
+        v2.explored_cells = Vec::new();
+        let bytes = v2.encode();
+        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
+        let legacy_payload_len = payload_len - 4; // 去掉 v2 末尾的 cells_len=0
+        let mut v1 = bytes[..10 + legacy_payload_len].to_vec();
+        v1[4..6].copy_from_slice(&SAVE_SCHEMA_VERSION_V1.to_le_bytes());
+        v1[6..10].copy_from_slice(&(legacy_payload_len as u32).to_le_bytes());
+        let checksum = crc32(&v1);
+        v1.extend_from_slice(&checksum.to_le_bytes());
+
+        let decoded = SaveSnapshotV2::decode(&v1).expect("v1 快照应可读入");
+        assert_eq!(decoded, v2, "v1 迁移保留全部字段，屏幕格为空待会话按世界图迁移");
+        assert_eq!(decoded.explored, sample().explored);
+    }
+
+    #[test]
+    fn decode_rejects_out_of_range_explored_cells() {
+        let mut snapshot = sample();
+        snapshot.explored_cells = vec![MapCell::new(EXPLORED_MAP_SIDE, 0)];
+        assert_eq!(
+            SaveSnapshotV2::decode(&snapshot.encode()),
+            Err(SaveError::InvalidExploredCells)
+        );
+        let mut snapshot = sample();
+        snapshot.explored_cells = vec![MapCell::new(0, EXPLORED_MAP_SIDE)];
+        assert_eq!(
+            SaveSnapshotV2::decode(&snapshot.encode()),
+            Err(SaveError::InvalidExploredCells)
+        );
     }
 
     #[test]
@@ -778,25 +852,25 @@ mod tests {
         let bytes = sample().encode();
         let mut bad_magic = bytes.clone();
         bad_magic[0] = b'X';
-        assert_eq!(SaveSnapshotV1::decode(&bad_magic), Err(SaveError::BadMagic));
+        assert_eq!(SaveSnapshotV2::decode(&bad_magic), Err(SaveError::BadMagic));
         let mut future = bytes;
-        future[4..6].copy_from_slice(&2u16.to_le_bytes());
-        assert_eq!(SaveSnapshotV1::decode(&future), Err(SaveError::UnsupportedVersion(2)));
+        future[4..6].copy_from_slice(&3u16.to_le_bytes());
+        assert_eq!(SaveSnapshotV2::decode(&future), Err(SaveError::UnsupportedVersion(3)));
     }
 
     #[test]
     fn decode_rejects_truncated_and_corrupted_payload() {
         let bytes = sample().encode();
         for cut in [0usize, 1, 4, 9, bytes.len() - 1] {
-            assert_eq!(SaveSnapshotV1::decode(&bytes[..cut]), Err(SaveError::Truncated));
+            assert_eq!(SaveSnapshotV2::decode(&bytes[..cut]), Err(SaveError::Truncated));
         }
         let mut corrupted = bytes.clone();
         let len = corrupted.len();
         corrupted[len - 10] ^= 85;
-        assert_eq!(SaveSnapshotV1::decode(&corrupted), Err(SaveError::ChecksumMismatch));
+        assert_eq!(SaveSnapshotV2::decode(&corrupted), Err(SaveError::ChecksumMismatch));
         let mut extended = bytes;
         extended.push(0);
-        assert_eq!(SaveSnapshotV1::decode(&extended), Err(SaveError::BadLength));
+        assert_eq!(SaveSnapshotV2::decode(&extended), Err(SaveError::BadLength));
     }
 
     #[test]
@@ -804,19 +878,19 @@ mod tests {
         let mut snapshot = sample();
         snapshot.scroll_x = 256;
         assert_eq!(
-            SaveSnapshotV1::decode(&snapshot.encode()),
+            SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 256, y: 40 })
         );
         let mut snapshot = sample();
         snapshot.scroll_y = 240;
         assert_eq!(
-            SaveSnapshotV1::decode(&snapshot.encode()),
+            SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 200, y: 240 })
         );
         let mut snapshot = sample();
         snapshot.display_page = 2;
         assert_eq!(
-            SaveSnapshotV1::decode(&snapshot.encode()),
+            SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDisplayPage(2))
         );
     }
@@ -826,13 +900,13 @@ mod tests {
         let mut snapshot = sample();
         snapshot.player.door_data = 3;
         assert_eq!(
-            SaveSnapshotV1::decode(&snapshot.encode()),
+            SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorData(3))
         );
         let mut snapshot = sample();
         snapshot.player.door_direction = 0;
         assert_eq!(
-            SaveSnapshotV1::decode(&snapshot.encode()),
+            SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorDirection(0))
         );
     }

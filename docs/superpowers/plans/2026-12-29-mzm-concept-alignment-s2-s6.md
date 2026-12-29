@@ -195,6 +195,7 @@
 ### Task 10: 存档 v2 与迁移
 - `SaveSnapshotV1` → 新版本（v2）增加 `explored_cells` 位图/世界数据；旧 v1 读入按 RoomKey→当前地图格迁移；`crates/game-domain/src/save.rs` 版本化 + CRC；测试迁移往返/损坏拒绝。
 - 提交 `feat(engine): 存档 v2 承载屏幕探索位图`。
+- [x] Task 10 已落地（2026-12-29）：`SaveSnapshotV1` → `SaveSnapshotV2`（`SAVE_SCHEMA_VERSION=2`），新增 `explored_cells: Vec<MapCell>`（32×32 内坐标，`MAX_EXPLORED_CELLS=1024`）；`decode` 兼容 v1（位图为空）与 v2（位图权威），v1 由会话按 RoomKey→世界图屏幕格迁移；测试：v2 往返、v1 读入迁移、越界屏幕格拒绝、域损坏拒绝（game-domain 80、game-app 41）。
 
 ## 切片 S4：相机与滚动语义
 

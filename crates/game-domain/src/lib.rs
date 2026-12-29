@@ -57,7 +57,7 @@ pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
 pub use room_graph::{LayerScroll, RoomBackground, RoomEdge, RoomGraph, RoomLayer, RoomMetadata, RoomType};
 pub use save::{
-    check_slot, PlayerSnapshot, SaveError, SaveSnapshotV1, SaveStorage, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
+    check_slot, PlayerSnapshot, SaveError, SaveSnapshotV2, SaveStorage, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
     SAVE_SLOT_COUNT,
 };
 pub use scroll::{ScrollDirection, Viewport};

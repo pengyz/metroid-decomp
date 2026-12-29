@@ -6,7 +6,7 @@ use game_core::sim::Sim;
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
-use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
+use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV2, SaveStorage};
 use game_platform::PadState;
 use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjection, ViewportGeometry};
 
@@ -372,7 +372,7 @@ impl SimSession {
 
     /// 当前状态的可持久化快照（仅游戏内稳定态：房间/玩家存在且不在载房/门过渡/
     /// 电梯运行/等待计时/入场锁/Tourian 逃逸计时中）。
-    pub fn snapshot(&self) -> Option<SaveSnapshotV1> {
+    pub fn snapshot(&self) -> Option<SaveSnapshotV2> {
         if !self.sim.is_stable_for_snapshot() {
             return None;
         }
@@ -380,7 +380,7 @@ impl SimSession {
         let world = self.sim.world();
         let room = world.room?;
         let progress = self.sim.progress();
-        Some(SaveSnapshotV1 {
+        Some(SaveSnapshotV2 {
             area: world.area,
             room,
             map_x: world.viewport.map_x,
@@ -400,11 +400,23 @@ impl SimSession {
             camera_x: self.camera.position_x,
             camera_y: self.camera.position_y,
             explored: self.progress.explored.clone(),
+            explored_cells: self
+                .area_worlds
+                .get(&world.area.raw())
+                .map(|area_world| {
+                    area_world
+                        .explored
+                        .cells()
+                        .filter(|cell| area_world.map.cell(*cell).is_some())
+                        .map(|cell| cell.to_world_cell())
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
     /// 从快照恢复会话（重建仿真房间/玩家/相机/进度；失败不改状态）。
-    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV1) -> bool {
+    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV2) -> bool {
         if !self.sim.restore_snapshot(snapshot) {
             return false;
         }
@@ -414,12 +426,23 @@ impl SimSession {
         self.progress.missile_tanks = snapshot.missile_tanks;
         self.camera = Camera::new(snapshot.camera_x, snapshot.camera_y);
         self.map_open = false;
-        // 旧 v1 快照的 RoomKey 探索列表按「房号 → 该房号的全部屏幕格」迁移到位图。
+        // v2 的 explored_cells 位图权威（非空时直接采用）；v1 读入的位图为空，
+        // 按「房号 → 该房号的全部屏幕格」从 RoomKey 列表迁移。
         self.area_worlds.clear();
         let area = snapshot.area;
-        self.ensure_world_for_area(area);
-        self.world_data_mut(area)
-            .mark_explored(CellCoord::new(snapshot.map_x, snapshot.map_y));
+        if snapshot.explored_cells.is_empty() {
+            self.ensure_world_for_area(area);
+        } else {
+            self.area_worlds
+                .insert(area.raw(), WorldData::new(area, area_map_grid(area)));
+        }
+        let world = self.world_data_mut(area);
+        world.mark_explored(CellCoord::new(snapshot.map_x, snapshot.map_y));
+        for cell in &snapshot.explored_cells {
+            if let Some(coord) = CellCoord::from_world_cell(*cell) {
+                world.mark_explored(coord);
+            }
+        }
         true
     }
 
@@ -472,7 +495,7 @@ impl SimSession {
         let Some(bytes) = storage.load_slot(slot)? else {
             return Ok(false);
         };
-        let snapshot = SaveSnapshotV1::decode(&bytes)?;
+        let snapshot = SaveSnapshotV2::decode(&bytes)?;
         if self.restore_snapshot(&snapshot) {
             Ok(true)
         } else {
@@ -727,7 +750,7 @@ mod tests {
         player.abilities = AbilitySet::MISSILES;
         player.missiles = 8;
         player.max_missiles = 10;
-        let snapshot = SaveSnapshotV1 {
+        let snapshot = SaveSnapshotV2 {
             area: AreaId::from_raw(0),
             room: RoomKey::new(AreaId::from_raw(0), 9),
             map_x: start.map_x,
@@ -754,6 +777,15 @@ mod tests {
                 RoomKey::new(AreaId::from_raw(0), 9),
                 RoomKey::new(AreaId::from_raw(0), 10),
             ],
+            explored_cells: explored_cells_for(
+                AreaId::from_raw(0),
+                &[
+                    RoomKey::new(AreaId::from_raw(0), 9),
+                    RoomKey::new(AreaId::from_raw(0), 10),
+                ],
+                start.map_x,
+                start.map_y,
+            ),
         };
         assert!(session.restore_snapshot(&snapshot));
         assert_eq!(session.snapshot().expect("恢复后应可快照"), snapshot);
@@ -787,7 +819,32 @@ mod tests {
         )
     }
 
-    fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV1 {
+    /// 由旧 RoomKey 探索列表 + 当前视口格推导的屏幕格（行优先；仅含世界图实例格）。
+    fn explored_cells_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> Vec<game_domain::world::MapCell> {
+        let mut world = WorldData::new(area, area_map_grid(area));
+        let cells: Vec<CellCoord> = world
+            .map
+            .instances()
+            .filter(|instance| {
+                rooms
+                    .iter()
+                    .any(|room| room.area == area && room.index == instance.definition.index)
+            })
+            .map(|instance| instance.cell)
+            .collect();
+        for cell in cells {
+            world.mark_explored(cell);
+        }
+        world.mark_explored(CellCoord::new(map_x, map_y));
+        world
+            .explored
+            .cells()
+            .filter(|cell| world.map.cell(*cell).is_some())
+            .map(|cell| cell.to_world_cell())
+            .collect()
+    }
+
+    fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV2 {
         let start = game_core::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
@@ -835,7 +892,7 @@ mod tests {
         player.walk_sound_delay = 8;
         player.death_complete = false;
         player.frame_count = 77;
-        SaveSnapshotV1 {
+        SaveSnapshotV2 {
             area: AreaId::from_raw(0),
             room: RoomKey::new(AreaId::from_raw(0), 9),
             map_x: start.map_x,
@@ -874,6 +931,15 @@ mod tests {
                 RoomKey::new(AreaId::from_raw(0), 9),
                 RoomKey::new(AreaId::from_raw(0), 10),
             ],
+            explored_cells: explored_cells_for(
+                AreaId::from_raw(0),
+                &[
+                    RoomKey::new(AreaId::from_raw(0), 9),
+                    RoomKey::new(AreaId::from_raw(0), 10),
+                ],
+                start.map_x,
+                start.map_y,
+            ),
         }
     }
 
@@ -924,6 +990,48 @@ mod tests {
                 "旧探索房间的屏幕格应迁移为已探索：{cell:?}"
             );
         }
+    }
+
+    #[test]
+    fn session_migrates_v1_snapshot_explored_rooms_to_screen_cells() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        snapshot.explored_cells.clear(); // v1 读入：位图为空，走 RoomKey 迁移
+        assert!(session.restore_snapshot(&snapshot));
+
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        let expected = explored_cells_for(snapshot.area, &snapshot.explored, snapshot.map_x, snapshot.map_y);
+        assert_eq!(projection.explored.len(), expected.len());
+        for cell in expected {
+            assert!(projection.is_explored(cell), "v1 RoomKey 迁移应覆盖屏幕格：{cell:?}");
+        }
+    }
+
+    #[test]
+    fn session_uses_v2_explored_cells_as_authoritative() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        let viewport = CellCoord::new(snapshot.map_x, snapshot.map_y).to_world_cell();
+        let other = area_map_grid(snapshot.area)
+            .instances()
+            .map(|instance| instance.cell.to_world_cell())
+            .find(|cell| *cell != viewport)
+            .expect("默认世界图应有非当前视口格");
+        snapshot.explored_cells = vec![viewport, other];
+        assert!(session.restore_snapshot(&snapshot));
+
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        assert_eq!(
+            projection.explored.len(),
+            2,
+            "v2 位图权威：不再从 RoomKey 扩张出全部屏幕格"
+        );
+        assert!(projection.is_explored(viewport));
+        assert!(projection.is_explored(other));
     }
 
     #[test]
