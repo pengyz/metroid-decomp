@@ -147,7 +147,7 @@
     },
     {
       "id": "game-engine",
-      "layer": "domain",
+      "layer": "engine",
       "proof": "docs/spec/mzm-concept-alignment.md",
       "date": "2026-12-29",
       "admission": {
