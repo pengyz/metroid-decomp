@@ -217,7 +217,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 按 #373 的机械判据接进 `check`，只判**形状**，不判箭头：
 
 - M1：`crates/game-rules-nes/src` 模块级循环 SCC 数 ≤1（2026-12-29 现状 2 个 SCC——report-only 报告不阻断）；
-- M4：单文件 ≤3000 行、单模块 ≤16000 行（2026-12-29 现状 max file sim.rs 6646、max module enemies 9710）；
+- M4：单文件 ≤3000 行、单模块 ≤16000 行（2026-12-29 现状 max file sim.rs 6881、max module enemies 9710）；
 - 与 `dependency-direction` 分工：本门只看“多大/是否成环”，箭头方向由前者管，不重复判定。
 
 ```bash

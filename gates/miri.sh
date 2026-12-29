@@ -7,7 +7,7 @@
 # 用法：bash gates/miri.sh [-p <crate>]（默认 game-rules-nes（纯逻辑 crate=最佳面）；旧 game-core 已随 Task 8 退役）
 # 判定：Miri 全测 0 失败=PASS；任何 UB/失败=fail-loud FAIL。
 # 限制（显式注）：
-#   - Miri=解释器（慢）：game-rules-nes 606 测 ~4m（预提交不跑——CI/周期门禁面）
+#   - Miri=解释器（慢）：game-rules-nes 611 测 ~4m（预提交不跑——CI/周期门禁面）
 #   - Miri 不支持 FFI/asm（旧 game-oracle 宿主已随 Task 8 退役）
 #   - Miri 通过≠代码无 bug（只证 UB 面）——绿≠完整（D7 纪律）
 #   - nightly 方案（stable 1.94.0 无 miri 组件——rustup component add miri 受限）：

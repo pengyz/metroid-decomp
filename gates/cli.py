@@ -2059,7 +2059,7 @@ def selftest_core_shape() -> int:
 
 # ---------------------------------------------------------------- report-only 门：layer-ledger（#378）
 LAYER_LEDGER_REL = Path("data/status/layer-ledger.json")
-LAYER_ALLOWED = {"contract", "domain", "game", "pc-shell", "tool", "leaf"}
+LAYER_ALLOWED = {"contract", "domain", "engine", "game", "pc-shell", "tool", "leaf"}
 
 
 def _workspace_layer_crates(root: Path) -> list[tuple[str, str]]:
@@ -2411,7 +2411,7 @@ DEP_FORBIDDEN = {
     "game-rules-nes": {"game-core", "game-platform", "game-render", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
     # 中立呈现层依赖 game-domain + game-engine：不得依赖数据/规则内核/后端/平台/旧核心。
     "game-render": {"game-core", "game-data", "game-platform", "game-rules-nes", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
-    # 保真音频后端只依赖 render/domain（允许 data）；不得访问其它层。
+    # 保真音频后端只依赖 game-render + game-domain（不依赖 game-data）；不得访问其它层。
     "game-audio-apu": {"game-core", "game-leaf", "game-rules-nes", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-engine", "game-data"},
     # 应用装配：只依赖 platform/engine/rules-nes/render/domain/data；禁止任何后端（含 dev/build/target）。
     "game-app": {"game-core", "game-leaf", "game-render-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
