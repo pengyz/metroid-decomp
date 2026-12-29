@@ -112,16 +112,19 @@ impl SimSession {
         self.audio.render_frame(&mut self.pending_audio);
         // 应用层进度：进入游戏内房间即记为已探索（幂等，保持首次进入顺序）。
         if self.sim.mode() == Mode::Game {
-            if let Some(room) = self.sim.world().room {
-                self.progress.mark_explored(room);
-            }
             // 屏幕级探索位图：当前视口所在的地图格即已探索（幂等）。
             let area = self.sim.world().area;
             let (map_x, map_y) = {
                 let world = self.sim.world();
                 (world.viewport.map_x, world.viewport.map_y)
             };
+            // 先建立区域世界数据（首次访问按进入前已有的旧探索列表迁移），
+            // 再把本房间记为已探索：否则新游戏首个 tick 会把当前房号的
+            // 全部屏幕格迁移成已探索，违背屏幕级探索语义。
             self.ensure_world_for_area(area);
+            if let Some(room) = self.sim.world().room {
+                self.progress.mark_explored(room);
+            }
             self.world_data_mut(area).mark_explored(CellCoord::new(map_x, map_y));
             if let Some(player) = self.sim.player() {
                 self.progress.abilities = player.abilities;
@@ -1052,12 +1055,37 @@ mod tests {
         let neutral = input_from_pads(0, 0);
         session.step(&neutral);
         assert!(session.snapshot().is_none(), "离开游戏后不应可快照");
-
         let after = session.map_projection().expect("离开游戏后仍可投影初始世界");
         assert!(
             after.explored.is_empty(),
             "离开游戏后不应保留上一局的探索屏幕格，实际 {} 格",
             after.explored.len()
+        );
+
+        // 按真实标题流程 START→新游戏：起始房间只应标记当前视口格，
+        // 不应把整个房号的 9 个屏幕格都迁移为已探索。
+        for frame in 1..=801u32 {
+            let p1 = if frame == 310 || frame == 350 {
+                PadState::START
+            } else {
+                0
+            };
+            let _ = session.step_pad(p1, 0);
+            if session.sim().mode() == Mode::Game {
+                break;
+            }
+        }
+        assert_eq!(session.sim().mode(), Mode::Game, "应按标题流程进入新游戏");
+        let projection = session.map_projection().expect("新游戏有地图投影");
+        let viewport = {
+            let world = session.sim().world();
+            CellCoord::new(world.viewport.map_x, world.viewport.map_y).to_world_cell()
+        };
+        assert_eq!(
+            projection.explored,
+            vec![viewport],
+            "新游戏只应标记当前视口格，实际 {} 格",
+            projection.explored.len()
         );
     }
 
