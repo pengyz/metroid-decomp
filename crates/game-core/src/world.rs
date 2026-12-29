@@ -4,6 +4,7 @@
 //! 门/电梯状态机在后续 Task 中逐步填充，S1 行为保持不变。
 
 use game_domain::{AreaId, DoorState, ElevatorDestination, ElevatorState, Hud, RoomKey, ScrollDirection, Viewport};
+use game_engine::{AreaMapGrid, CellCoord, RoomDefinitionKey, RoomInstance};
 
 use crate::content::{START_AREA, START_ROOM};
 use crate::scroll::ScrollRuntime;
@@ -34,6 +35,31 @@ pub fn world_room_number(map_x: u8, map_y: u8) -> Option<u8> {
     } else {
         Some(room)
     }
+}
+
+/// 把 NES 世界图（32×32）派生为该区域的 `AreaMapGrid`。
+///
+/// 每格恰有一个房号时生成一个 `RoomInstance { cell, definition: { area, index: room } }`；
+/// 空房（`0xFF`）留空，越界永远为空。共享的 32×32 世界图由内容数据提供。
+#[must_use]
+pub fn area_map_grid(area: AreaId) -> AreaMapGrid {
+    let mut grid = AreaMapGrid::empty();
+    for map_y in 0..WORLD_MAP_ROWS {
+        for map_x in 0..WORLD_MAP_COLUMNS {
+            let Some(room) = world_room_number(map_x, map_y) else {
+                continue;
+            };
+            let cell = CellCoord::new(map_x, map_y);
+            grid.set(
+                cell,
+                Some(RoomInstance {
+                    cell,
+                    definition: RoomDefinitionKey::new(area, room),
+                }),
+            );
+        }
+    }
+    grid
 }
 
 /// 从 `(map_x, map_y)` 沿滚动方向移动到相邻世界图格并查房号。
@@ -117,9 +143,10 @@ impl Default for WorldState {
 
 #[cfg(test)]
 mod tests {
-    use super::WorldState;
+    use super::{area_map_grid, start_viewport_for, world_room_number, WorldState};
     use crate::content::{START_AREA, START_ROOM};
     use game_domain::{AreaId, ElevatorDestination, ElevatorPhase, Hud, RoomKey, ScrollDirection};
+    use game_engine::CellCoord;
 
     #[test]
     fn start_world_state_uses_start_room_and_area_start_viewport() {
@@ -144,5 +171,46 @@ mod tests {
     #[test]
     fn default_matches_new() {
         assert_eq!(WorldState::default(), WorldState::new());
+    }
+
+    #[test]
+    fn area_map_grid_derives_default_world_map() {
+        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
+        let area = AreaId::from_raw(START_AREA);
+        let grid = area_map_grid(area);
+        assert_eq!(grid.width, 32);
+        assert_eq!(grid.height, 32);
+        let instances: Vec<_> = grid.instances().collect();
+        assert_eq!(instances.len(), 511, "默认世界图 511 个非空房格");
+        let distinct: std::collections::BTreeSet<u8> = instances.iter().map(|i| i.definition.index).collect();
+        assert_eq!(distinct.len(), 47, "47 个不同房号");
+        assert_eq!(
+            instances.iter().filter(|i| i.definition.index == 6).count(),
+            44,
+            "房号 6 占 44 格"
+        );
+        for instance in &instances {
+            assert_eq!(instance.definition.area, area);
+            assert_eq!(grid.cell(instance.cell), Some(&**instance));
+            assert_eq!(
+                world_room_number(instance.cell.map_x, instance.cell.map_y),
+                Some(instance.definition.index)
+            );
+        }
+        assert_eq!(grid.cell(CellCoord::new(23, 21)), None, "0xFF 空房");
+        assert_eq!(grid.cell(CellCoord::new(32, 0)), None, "越界");
+        assert_eq!(grid.cell(CellCoord::new(0, 32)), None, "越界");
+        let viewport = start_viewport_for(START_AREA);
+        assert_eq!((viewport.map_x, viewport.map_y), (3, 14), "start_viewport_for 仍正确");
+    }
+
+    #[test]
+    fn area_map_grid_marks_definition_for_every_area() {
+        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
+        let area = AreaId::from_raw(2);
+        let grid = area_map_grid(area);
+        let count = grid.instances().count();
+        assert_eq!(count, 511);
+        assert!(grid.instances().all(|instance| instance.definition.area == area));
     }
 }

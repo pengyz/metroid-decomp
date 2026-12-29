@@ -172,16 +172,19 @@
 - 新增 `RoomDefinitionKey { area: AreaId, index: u8 }`、`RoomDefinition { key, layout: RoomLayout }`、`CellCoord { map_x: u8, map_y: u8 }`、`RoomInstance { cell: CellCoord, definition: RoomDefinitionKey }`、`AreaMapGrid { width: u8, height: u8, cells: Vec<Option<RoomInstance>> }`、`WorldData { area: AreaId, map: AreaMapGrid, explored: ... }`；
 - 测试：`area_map_grid_stores_instances_per_cell`、`empty_cell_is_none`、`world_data_starts_empty`。
 - 提交 `feat(engine): 房间定义/实例与区域地图网格类型`。
+- [x] Task 6 已落地（2026-12-29）：`crates/game-engine/src/room.rs` 类型（`RoomDefinitionKey/RoomDefinition/CellCoord/RoomInstance/AreaMapGrid/WorldData/Explored`）+ 6 个引擎测试。
 
 ### Task 7: NES 世界图 → AreaMapGrid 派生
 - `game-core::content`（或新 `world` 模块）提供 `area_map_grid(area: AreaId) -> AreaMapGrid`，对 32×32 WorldMap 每格非 0xFF 房号填 `RoomInstance { cell, definition: { area, index: room } }`；
 - 测试：默认资产 511 格非空、47 个不同房号、房号 6 占 44 格；越界/0xFF 为空；`start_viewport_for` 仍正确。
 - 提交 `feat(engine): NES 世界图派生区域地图网格`。
+- [x] Task 7 已落地（2026-12-29）：`crates/game-core/src/world.rs::area_map_grid` + 2 个测试（511 非空格/47 房号/房号 6 占 44 格、各区域 definition 一致）。
 
 ### Task 8: 探索位图与世界数据
 - `WorldData.explored` 用按格位图（每格 1 bit，`explored.contains(cell)` / `mark_explored(cell)` / 迭代已探索格）；`Progress` 保留能力/坦克，探索改由 `WorldData` 或 `game-engine` 提供；
 - 测试：标记/查询幂等、32×32 边界、bit 布局稳定（与 MZM 行位图可比）。
 - 提交 `feat(engine): 世界数据承载屏幕级探索位图`。
+- [x] Task 8 已落地（2026-12-29）：`Explored` 32×32 位图（行 `Vec<u32>`，`mark/cells/rows`）+ `WorldData` 挂接；位图布局与幂等/边界 2 个测试。
 
 ### Task 9: 地图投影改按地图网格
 - `game-engine::map` 的投影从 `&RoomGraph`/`RoomKey` 改为 `&WorldData`/`&AreaMapGrid`（或新增函数，旧 API 保留到 S6 迁移完成）；`game-app::session.progress/map_projection` 改用世界数据；默认资产投影结果与旧路径一致（NES 默认房号逐格）。

@@ -8,6 +8,7 @@ edition = "2021"
 [dependencies]
 game-domain = { path = "../game-domain" }
 game-data = { path = "../game-data" }
+game-engine = { path = "../game-engine" }
 
 [lib]
 name = "game_core"
