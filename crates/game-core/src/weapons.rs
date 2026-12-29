@@ -240,7 +240,7 @@ impl WeaponSystem {
         projectile.radius_x = 2;
         projectile.state = ProjectileState::NormalBeam;
         projectile.facing = request.facing;
-        projectile.upward = matches!(request.direction, FireDirection::Upwards);
+        projectile.direction = request.direction;
         projectile.die_delay = BEAM_DIE_DELAY;
 
         if player.abilities.has(AbilitySet::WAVE_BEAM) && !player.missile_mode {
@@ -266,30 +266,25 @@ impl WeaponSystem {
             self.missile_mode = player.missile_mode;
         }
 
-        // 起点：向前按最终状态取左右偏移并 y-6；向上 x 偏移 ±1、y 偏移按 status & 1。
+        // 起点：向前按最终状态取左右偏移并 y-6；向上 x 偏移 ±1、y 偏移按 status & 1；
+        // 现代斜向/向下偏移按 spec §4.5（设计值）。
+        let beam = projectile.state == ProjectileState::WaveBeam;
+        let dir_x = if request.facing == Facing::Right { 1 } else { -1 };
         let (offset_x, offset_y) = match request.direction {
             FireDirection::Forwards => {
-                let magnitude = if projectile.state == ProjectileState::WaveBeam {
-                    12
-                } else {
-                    8
-                };
-                let x = if request.facing == Facing::Right {
-                    magnitude
-                } else {
-                    -magnitude
-                };
-                (x, -6)
+                let magnitude = if beam { 12 } else { 8 };
+                (dir_x * magnitude, -6)
             }
-            FireDirection::Upwards => {
-                let x = if request.facing == Facing::Right { 1 } else { -1 };
-                let y = if projectile.state == ProjectileState::WaveBeam {
-                    -20
-                } else {
-                    -16
-                };
-                (x, y)
+            FireDirection::Upwards => (dir_x, if beam { -20 } else { -16 }),
+            FireDirection::DiagonalUp => {
+                let magnitude = if beam { 12 } else { 8 };
+                (dir_x * magnitude, if beam { -20 } else { -16 })
             }
+            FireDirection::DiagonalDown => {
+                let magnitude = if beam { 12 } else { 8 };
+                (dir_x * magnitude, if beam { 12 } else { 8 })
+            }
+            FireDirection::Downwards => (dir_x, if beam { 12 } else { 8 }),
         };
         // 旧 `PlaceBulletAtArmCannon 07:D306`：`StoreObjectPositionToTemp` → `ApplySpeedToPosition
         // 07:FD8F` → `LoadObjectPositionFromTemp 07:D638`（hi 写回 `and #$01`）。
@@ -312,16 +307,41 @@ impl WeaponSystem {
                 projectile.velocity_x = crate::player::Fixed::ZERO;
                 projectile.velocity_y = crate::player::Fixed::from_int(-4);
             }
+            FireDirection::DiagonalUp => {
+                // ±2.8008 px/tick：Q8.8 二补码（+2.8008 = 2+205/256，−2.8008 = −3+51/256）。
+                let horizontal = if request.facing == Facing::Right {
+                    crate::player::Fixed::new(2, 205)
+                } else {
+                    crate::player::Fixed::new(-3, 51)
+                };
+                projectile.velocity_x = horizontal;
+                projectile.velocity_y = crate::player::Fixed::new(-3, 51);
+            }
+            FireDirection::DiagonalDown => {
+                let horizontal = if request.facing == Facing::Right {
+                    crate::player::Fixed::new(2, 205)
+                } else {
+                    crate::player::Fixed::new(-3, 51)
+                };
+                projectile.velocity_x = horizontal;
+                projectile.velocity_y = crate::player::Fixed::new(2, 205);
+            }
+            FireDirection::Downwards => {
+                projectile.velocity_x = crate::player::Fixed::ZERO;
+                projectile.velocity_y = crate::player::Fixed::from_int(4);
+            }
         }
 
         // 旧 `InitBullet` + `SetBulletAnim`（07:D16B/07:D35E）：常规/冰弹=RegularBullet(27)、
         // 波束=WaveBeam(125)、导弹=右/左/上（141/139/143）。
         let anim = match projectile.state {
             ProjectileState::WaveBeam => 125,
-            ProjectileState::Missile => match (projectile.upward, projectile.facing) {
-                (true, _) => 143,
-                (false, Facing::Right) => 141,
-                (false, Facing::Left) => 139,
+            ProjectileState::Missile => match (projectile.direction, projectile.facing) {
+                (FireDirection::Upwards, _) => 143,
+                (FireDirection::Forwards, Facing::Right) => 141,
+                (FireDirection::Forwards, Facing::Left) => 139,
+                // 现代斜向/向下导弹占位帧暂用 141（正式帧见 Task 8/9）。
+                (FireDirection::DiagonalUp | FireDirection::DiagonalDown | FireDirection::Downwards, _) => 141,
             },
             _ => 27,
         };
@@ -683,8 +703,15 @@ impl WeaponSystem {
 /// 跨页后本 tick 仍存活：`ObjDrawFrame` 用新页/新滚动重算 `on_screen`，
 /// `UpdateBullet_DeleteIfOffScreen 07:D5FC` 在**下一 tick 顶部**按该位清槽。
 fn move_projectile(projectile: &mut Projectile, horizontal: bool) -> bool {
-    let next_x = projectile.position.x + projectile.velocity_x.int_part();
-    let next_y = projectile.position.y + projectile.velocity_y.int_part();
+    // 每轴 Q8.8 余量向零截断累计（`frac == 0` 时步长与旧路径逐 tick 相同）。
+    let total_x = i32::from(projectile.subpixel_x) + i32::from(projectile.velocity_x.q8());
+    let total_y = i32::from(projectile.subpixel_y) + i32::from(projectile.velocity_y.q8());
+    let step_x = total_x / 256;
+    let step_y = total_y / 256;
+    projectile.subpixel_x = (total_x - step_x * 256) as i16;
+    projectile.subpixel_y = (total_y - step_y * 256) as i16;
+    let next_x = projectile.position.x + step_x;
+    let next_y = projectile.position.y + step_y;
     if horizontal {
         if !(0..SCREEN_HEIGHT).contains(&next_y) {
             return false;
@@ -1895,5 +1922,147 @@ mod tests {
         assert_eq!(weapons.door_hits[1].kind, DoorHitKind::Missile);
         weapons.update_projectiles(&layout);
         assert!(weapons.door_hits.is_empty());
+    }
+
+    #[test]
+    fn modern_shot_directions_set_offsets_velocities_and_frames() {
+        let cases = [
+            (FireDirection::Forwards, Facing::Right, 8, -6, 1024, 0, 27),
+            (FireDirection::Upwards, Facing::Right, 1, -16, 0, -1024, 27),
+            (FireDirection::DiagonalUp, Facing::Right, 8, -16, 717, -717, 27),
+            (FireDirection::DiagonalDown, Facing::Right, 8, 8, 717, 717, 27),
+            (FireDirection::Downwards, Facing::Right, 1, 8, 0, 1024, 27),
+            (FireDirection::DiagonalDown, Facing::Left, -8, 8, -717, 717, 27),
+            (FireDirection::DiagonalUp, Facing::Left, -8, -16, -717, -717, 27),
+        ];
+        for (direction, facing, dx, dy, vx, vy, frame) in cases {
+            let (mut weapons, mut player) = empty_weapons();
+            player.abilities = AbilitySet::empty();
+            player.facing = facing;
+            let start = player.position;
+            let mut events = Vec::new();
+            weapons.fire(fire_request(&player, direction), &mut player, &mut events);
+            let p = weapons.projectiles[0];
+            assert_eq!(p.direction, direction);
+            assert_eq!(
+                p.position,
+                Position {
+                    x: start.x + dx,
+                    y: start.y + dy
+                }
+            );
+            assert_eq!(p.velocity_x.q8(), vx);
+            assert_eq!(p.velocity_y.q8(), vy);
+            assert_eq!(p.anim_reset_index(), frame);
+        }
+    }
+
+    #[test]
+    fn modern_wave_beam_diagonal_and_downward_muzzle_offsets() {
+        for (direction, dx, dy) in [
+            (FireDirection::DiagonalUp, 12, -20),
+            (FireDirection::DiagonalDown, 12, 12),
+            (FireDirection::Downwards, 1, 12),
+        ] {
+            let (mut weapons, mut player) = empty_weapons();
+            player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
+            let start = player.position;
+            let mut events = Vec::new();
+            weapons.fire(fire_request(&player, direction), &mut player, &mut events);
+            let p = weapons.projectiles[0];
+            assert_eq!(p.state, ProjectileState::WaveBeam);
+            assert_eq!(
+                p.position,
+                Position {
+                    x: start.x + dx,
+                    y: start.y + dy
+                }
+            );
+            assert_eq!(p.anim_reset_index(), 125);
+        }
+    }
+
+    #[test]
+    fn modern_missile_frames_reuse_placeholder_assets() {
+        for (direction, facing, frame) in [
+            (FireDirection::Forwards, Facing::Right, 141),
+            (FireDirection::Forwards, Facing::Left, 139),
+            (FireDirection::Upwards, Facing::Right, 143),
+            (FireDirection::DiagonalUp, Facing::Right, 141),
+            (FireDirection::DiagonalDown, Facing::Left, 141),
+            (FireDirection::Downwards, Facing::Right, 141),
+        ] {
+            let (mut weapons, mut player) = empty_weapons();
+            player.abilities = AbilitySet::empty();
+            player.missiles = 10;
+            player.missile_mode = true;
+            player.facing = facing;
+            let mut events = Vec::new();
+            weapons.fire(fire_request(&player, direction), &mut player, &mut events);
+            let p = weapons.projectiles[0];
+            assert_eq!(p.state, ProjectileState::Missile);
+            assert_eq!(p.anim_reset_index(), frame);
+        }
+    }
+
+    #[test]
+    fn diagonal_projectile_accumulates_q8_steps_toward_zero() {
+        let room = all_tiles_room(255);
+        let cases = [
+            (
+                FireDirection::DiagonalDown,
+                Facing::Right,
+                [2, 5, 8, 11, 14],
+                [2, 5, 8, 11, 14],
+            ),
+            (
+                FireDirection::DiagonalUp,
+                Facing::Left,
+                [-2, -5, -8, -11, -14],
+                [-2, -5, -8, -11, -14],
+            ),
+        ];
+        for (direction, facing, expected_x, expected_y) in cases {
+            let (mut weapons, mut player) = empty_weapons();
+            player.abilities = AbilitySet::empty();
+            player.facing = facing;
+            let mut events = Vec::new();
+            weapons.fire(fire_request(&player, direction), &mut player, &mut events);
+            let start = weapons.projectiles[0].position;
+            for tick in 0..5 {
+                weapons.update_projectiles_for_area(&room, 0);
+                let p = weapons.projectiles[0];
+                assert_eq!(p.state, ProjectileState::NormalBeam);
+                assert_eq!(p.position.x - start.x, expected_x[tick]);
+                assert_eq!(p.position.y - start.y, expected_y[tick]);
+            }
+        }
+    }
+
+    #[test]
+    fn default_projectile_speeds_keep_integer_steps_with_zero_remainder() {
+        let room = all_tiles_room(255);
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty();
+        let mut events = Vec::new();
+        weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
+        let start = weapons.projectiles[0].position;
+        for tick in 0..5 {
+            weapons.update_projectiles_for_area(&room, 0);
+            let p = weapons.projectiles[0];
+            assert_eq!(p.position.x - start.x, (tick + 1) * 4);
+            assert_eq!(p.position.y, start.y);
+            assert_eq!(p.subpixel_x, 0);
+        }
+        let (mut weapons, mut player) = empty_weapons();
+        player.abilities = AbilitySet::empty();
+        weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
+        let start = weapons.projectiles[0].position;
+        for tick in 0..5 {
+            weapons.update_projectiles_for_area(&room, 0);
+            let p = weapons.projectiles[0];
+            assert_eq!(p.position.y - start.y, -(tick as i32 + 1) * 4);
+            assert_eq!(p.subpixel_y, 0);
+        }
     }
 }

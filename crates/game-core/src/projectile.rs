@@ -7,7 +7,7 @@
 use game_data::assets;
 use game_domain::{Facing, Position, ProjectileState, RoomLayout};
 
-use crate::player::Fixed;
+use crate::player::{FireDirection, Fixed};
 
 /// `_id_FrameNone`：`animFrame` 取此值时 `ObjDrawFrame` 走 `ClearObjectCntrl`，
 /// 爆炸态顶部据此清槽（与 `player.rs` 同名常量一致）。
@@ -81,8 +81,11 @@ pub struct Projectile {
     pub velocity_y: Fixed,
     /// 发射时的朝向（决定前进/波束水平方向）。
     pub facing: Facing,
-    /// 是否向上发射（波束取垂直轨迹表；`FireDirection::Upwards`）。
-    pub upward: bool,
+    /// 发射方向（现代 5 方向；波束仅 `Upwards` 取垂直轨迹表）。
+    pub direction: FireDirection,
+    /// 斜向弹道每轴 Q8.8 小数余量（向零截断累计；`frac=0` 速度恒为 0）。
+    pub subpixel_x: i16,
+    pub subpixel_y: i16,
     /// 剩余寿命（`SamusProjectileDieDelay` 语义；长束跳过递减）。
     pub die_delay: u8,
     /// 波束轨迹表步进（0..12；槽 1 初始为 6）。
@@ -132,7 +135,9 @@ impl Projectile {
             velocity_x: Fixed::ZERO,
             velocity_y: Fixed::ZERO,
             facing: Facing::Right,
-            upward: false,
+            direction: FireDirection::Forwards,
+            subpixel_x: 0,
+            subpixel_y: 0,
             die_delay: 0,
             wave_step: 0,
             freezes_enemies: false,
@@ -150,6 +155,11 @@ impl Projectile {
     }
 
     /// 设动画（旧 `InitObjectXSlotAnimIndex` / `SetBulletAnim`：reset=index、delay=0）。
+    /// 当前动画 reset 索引（测试断言占位帧用）。
+    pub(crate) fn anim_reset_index(&self) -> u8 {
+        self.anim_reset
+    }
+
     pub(crate) fn set_animation(&mut self, reset: u8) {
         self.anim_reset = reset;
         self.anim_index = reset;
@@ -236,7 +246,7 @@ impl Projectile {
         const HORIZONTAL_Y: [i32; 12] = [-7, -5, -1, 1, 5, 7, 7, 5, 1, -1, -5, -7];
         const VERTICAL_X: [i32; 12] = [7, 5, 1, -1, -5, -7, -7, -5, -1, 1, 5, 7];
         let index = usize::from(step % WAVE_TRAJECTORY_STEPS);
-        let (dx, dy) = if self.upward {
+        let (dx, dy) = if self.direction == FireDirection::Upwards {
             (VERTICAL_X[index], -3)
         } else {
             let magnitude = 3;

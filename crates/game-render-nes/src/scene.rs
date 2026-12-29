@@ -1390,6 +1390,7 @@ mod tests {
                 position_y: 120,
                 name_table_page: 0,
                 anim_frame,
+                ..ProjectileView::default()
             }]
         };
         // `_id_FrameNone`(0xF7) 与「新槽尚未经 UpdateObjAnim 写帧」的 0xFF 哨兵都不画。
@@ -1423,6 +1424,7 @@ mod tests {
                 position_y: 90,
                 name_table_page: 1,
                 anim_frame: 40,
+                ..ProjectileView::default()
             }],
             &view,
             0,
@@ -1479,6 +1481,7 @@ mod tests {
                 position_y: 100,
                 name_table_page: 0,
                 anim_frame: 40,
+                ..ProjectileView::default()
             }],
             enemy_projectiles: vec![enemy_projectile],
             ..SceneView::default()

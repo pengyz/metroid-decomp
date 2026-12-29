@@ -139,6 +139,17 @@ impl Fixed {
         }
     }
 
+    /// 以二补码 Q8.8 的 `(int, frac)` 构造；值 = `int + frac/256`（`frac` 恒为正小数部）。
+    /// 例：`Fixed::new(2, 205)` = +2.8008；负向等值用 `Fixed::new(-3, 51)` = −2.8008。
+    pub const fn new(int: i8, frac: u8) -> Self {
+        Self { int: int as u8, frac }
+    }
+
+    /// 原始 Q8.8 有符号值（`int_part()*256 + frac`），供小数余量累计使用。
+    pub fn q8(self) -> i16 {
+        self.int_part() as i16 * 256 + i16::from(self.frac)
+    }
+
     /// 有符号整数部（像素/tick 的整数部分）。
     pub fn int_part(&self) -> i32 {
         i32::from(self.int as i8)
@@ -187,14 +198,8 @@ pub enum PlayerEvent {
     Died,
 }
 
-/// 开火方向。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FireDirection {
-    /// 面向方向水平发射。
-    Forwards,
-    /// 向上发射。
-    Upwards,
-}
+/// 开火方向（现代扩展 5 方向；类型定义在 `game-domain` 供渲染层复用）。
+pub type FireDirection = game_domain::ShotDirection;
 
 /// 旧 handler 相位（位移前）捕获的开火意图；由 `Sim` 交给武器系统。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6515,5 +6520,15 @@ mod tests {
         assert_eq!(restored.radius_y, HALF_HEIGHT);
         assert_eq!(restored.modern_pose, ModernPose::Standing);
         assert_eq!(restored.collision_half_height(), HALF_HEIGHT);
+    }
+
+    #[test]
+    fn modern_fixed_new_encodes_twos_complement_q8() {
+        assert_eq!(Fixed::new(2, 205).q8(), 717);
+        assert_eq!(Fixed::new(-3, 51).q8(), -717);
+        assert_eq!(Fixed::from_int(4).q8(), 1024);
+        assert_eq!(Fixed::from_int(-4).q8(), -1024);
+        assert_eq!(Fixed::new(2, 205).int_part(), 2);
+        assert_eq!(Fixed::new(-3, 51).int_part(), -3);
     }
 }

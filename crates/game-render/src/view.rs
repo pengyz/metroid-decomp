@@ -1,6 +1,6 @@
 //! 应用装配层产出的中立视图类型（不含后端细节）。
 
-use game_domain::{Facing, TileRef};
+use game_domain::{Facing, ShotDirection, TileRef};
 
 use crate::scene::{Scene, Sprite, WideView};
 
@@ -86,6 +86,8 @@ pub struct ProjectileView {
     pub name_table_page: u8,
     /// 当前精灵帧号（旧 `animFrame`；渲染按 `ObjFramePtrTable` 取帧）。
     pub anim_frame: u8,
+    /// 发射方向（现代 5 方向；供后续现代弹道帧选择，当前仅透传）。
+    pub direction: ShotDirection,
 }
 
 /// 地图上的 PowerUp 道具球投影输入（旧 `PowerUps`/`UpdateAllPowerUps`）。

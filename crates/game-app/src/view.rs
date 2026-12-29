@@ -144,6 +144,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
             position_y: projectile.position.y,
             name_table_page: projectile.name_table_page,
             anim_frame: projectile.anim_frame,
+            direction: projectile.direction,
         })
         .collect();
     let enemies = project_enemy_slots(sim.enemy_slots());

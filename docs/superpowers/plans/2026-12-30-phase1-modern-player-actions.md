@@ -148,6 +148,8 @@
 
 **Commit (5):** `feat(core): 斜向/向下开火方向与弹道（Phase 1 M3）`
 
+**落地记录（2026-12-30）**：`ShotDirection` 已加入 `game-domain` 并由 `player.rs` 以 `FireDirection` 别名沿用；`Fixed::new/q8` 与 `move_projectile` Q8.8 余量累计已实现；`weapons.rs` 5 方向速度/枪口偏移/占位帧；`ProjectileView.direction` 透传（`game-app/src/view.rs` 与 scene 测试字面量）；测试：5 方向开火参数表、波束斜向/向下枪口偏移、导弹占位帧、斜向 5 tick 累计（正 717/−717，位移 2,5,8,11,14）、默认 Forwards/Upwards 整数步长余量 0、`Fixed::new` 二补码语义。
+
 ### Task 6: 瞄准方向表（纯函数 + 地面/蹲姿/行走接入）
 
 **Files (6):**
