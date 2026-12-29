@@ -176,7 +176,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 - `DEP_KNOWN_PACKAGES` 增 `game-audio-apu`、`game-app`、`game-contract`、`game-pc`；
 - 唯一组合根为 `game-contract`/`game-pc`，仅它们可依赖保真后端
   `game-render-nes`/`game-audio-apu`；2026-12-29 Task 8 退役旧核心后 `legacy-core→game-render-nes`
-  过渡白名单边（`DEP_LEGACY_BACKEND_EXIT`）已删除、`DEP_KNOWN_PACKAGES`/`DEP_COMPOSITION_ROOTS` 中旧三包条目已删除；`DEP_FORBIDDEN` 值集保留旧三包名作防回归黑名单，
+  过渡白名单边（`DEP_LEGACY_BACKEND_EXIT`）已删除、`DEP_KNOWN_PACKAGES`/`DEP_COMPOSITION_ROOTS` 中旧三包条目已删除；`DEP_FORBIDDEN` 值集保留旧 `game-leaf`/`game-oracle` 名作防回归黑名单（旧核心 token 已统一为 `legacy-core` 并移出禁止集；`game-core` 现为新内核，按各 crate 规则禁止或允许），
   `game-shell-pc` 禁止全部非 platform 依赖，新增后端边一律红线；
 - `game-app` 禁止全部后端（含 dev/build/target/package 别名），
   `game-audio-apu` 仅依赖 `game-render`/`game-domain`/`game-data`；
