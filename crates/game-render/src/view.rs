@@ -1,6 +1,6 @@
 //! 应用装配层产出的中立视图类型（不含后端细节）。
 
-use game_domain::{Facing, ShotDirection, TileRef};
+use game_domain::{Facing, ModernAim, ModernPose, ShotDirection, TileRef};
 
 use crate::scene::{Scene, Sprite, WideView};
 
@@ -43,6 +43,10 @@ pub struct PlayerView {
     /// 旧 `SamusDead2`（`Exploding`）期间每 tick 只 `dec animDelay`、不调用
     /// `ObjDrawFrame`，因此不写入 Samus 的 OAM 精灵。
     pub hidden: bool,
+    /// 现代动作瞬态姿态（Phase 1；默认 `Standing`，规则关闭时保持默认）。
+    pub modern_pose: ModernPose,
+    /// 现代动作瞬态瞄准方向（Phase 1；默认 `Forward`，规则关闭时保持默认）。
+    pub modern_aim: ModernAim,
 }
 
 /// 敌人/敌弹精灵投影输入。

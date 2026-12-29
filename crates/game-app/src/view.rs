@@ -134,6 +134,8 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         explode_draw_counter: player.explode_draw_counter,
         hidden: player.action == PlayerAction::Exploding
             || (player.action == PlayerAction::Elevator && elevator_hidden_on_even),
+        modern_pose: player.modern_pose,
+        modern_aim: player.modern_aim,
     });
     let projectiles: Vec<ProjectileView> = sim
         .projectiles()
@@ -364,6 +366,8 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                     facing: Facing::Right,
                     explode_draw_counter: 0,
                     hidden: false,
+                    modern_pose: game_domain::ModernPose::Standing,
+                    modern_aim: game_domain::ModernAim::Forward,
                 })
             } else {
                 None

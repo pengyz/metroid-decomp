@@ -7,7 +7,7 @@ pub mod scene;
 pub mod view;
 
 pub use game_domain::sound::ToneWrite;
-pub use game_domain::{DoorKind, DoorSide, Facing, TileRef};
+pub use game_domain::{DoorKind, DoorSide, Facing, ModernAim, ModernPose, ShotDirection, TileRef};
 
 pub use game_engine::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 

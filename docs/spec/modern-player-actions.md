@@ -3,7 +3,7 @@
 > 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
 > 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
 > 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
-> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；M4 Task 7 已落地（空中 `Jumping`/`JumpingAimingUp` 向下/斜下瞄准与开火，Rolling 空中保持 Forward）；其余切片待实施。
+> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；M4 Task 7 已落地（空中 `Jumping`/`JumpingAimingUp` 向下/斜下瞄准与开火，Rolling 空中保持 Forward）；M5 Task 8 已落地（`PlayerView.modern_pose`/`modern_aim` 透传与占位帧映射 `modern_samus_frame`，默认路径恒等；素材占位登记 `docs/findings/modern-player-action-assets.md`）；Task 9 正式素材与 Task 10/11 脚本/验收待实施。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
 > [现代化适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)。

@@ -216,6 +216,8 @@
 
 **Commit (8):** `feat(render): 现代玩家姿态帧选择（Phase 1 M5）`
 
+2026-12-30 落地记录（Task 8）：`crates/game-render/src/view.rs` `PlayerView` 增 `modern_pose`/`modern_aim` 字段，`crates/game-render/src/lib.rs` 再导出 `ModernAim`/`ModernPose`/`ShotDirection`（game-render-nes 仅依赖 game-render）；`crates/game-app/src/view.rs` 两处构造点拷贝/默认；`crates/game-render-nes/src/scene.rs` 新增 `modern_samus_frame` 占位映射（Standing+Forward 恒等、下蹲复用站立帧、斜上 16/18→56/57、斜下/向下 56/57→16/18）并同时用于 `samus_frame_sprites` 与 `frame_radius_x` 可见性；测试 `modern_samus_frame_maps_placeholder_frames_and_default_is_identity`、`modern_player_view_changes_samus_sprites_and_default_stays_identical`；素材占位登记 `docs/findings/modern-player-action-assets.md`。默认 NES 路径像素不变（恒等映射），game-render-nes 52 tests 通过。
+
 ### Task 9: 正式素材替换（若 Task 8 为占位）
 
 **Files (9):**

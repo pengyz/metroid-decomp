@@ -7,8 +7,9 @@ use game_data::assets::{
     enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_render::{
-    CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
-    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,
+    CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, ModernAim, ModernPose,
+    Scene, SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef,
+    WideView,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -604,6 +605,36 @@ fn samus_screen_coords(
     (sx, sy)
 }
 
+/// 现代姿态占位帧映射（Phase 1 M5 Task 8）。
+///
+/// 现代下蹲/斜向/向下瞄准在 NES 帧表中没有对应帧，先复用现有 NES 帧占位：
+/// 下蹲复用站立帧（恒等）；斜上瞄准把跳跃帧映射为跳跃向上瞄准帧；
+/// 斜下/向下瞄准把跳跃向上瞄准帧映射回普通跳跃帧。
+/// 规则关闭或 `Standing + Forward` 时恒等，保证默认 NES 路径像素不变。
+/// 正式帧在 Task 9 替换。
+pub(crate) fn modern_samus_frame(animation_frame: u8, modern_pose: ModernPose, modern_aim: ModernAim) -> u8 {
+    const SAMUS_JUMP_FRAME: u8 = 16;
+    const SAMUS_JUMP_FIRE_FRAME: u8 = 18;
+    const SAMUS_JUMP_POINT_UP_FRAME: u8 = 56;
+    const SAMUS_JUMP_POINT_UP_FIRE_FRAME: u8 = 57;
+    if modern_pose == ModernPose::Standing && modern_aim == ModernAim::Forward {
+        return animation_frame;
+    }
+    match modern_aim {
+        ModernAim::DiagonalUp => match animation_frame {
+            SAMUS_JUMP_FRAME => SAMUS_JUMP_POINT_UP_FRAME,
+            SAMUS_JUMP_FIRE_FRAME => SAMUS_JUMP_POINT_UP_FIRE_FRAME,
+            _ => animation_frame,
+        },
+        ModernAim::Down | ModernAim::DiagonalDown => match animation_frame {
+            SAMUS_JUMP_POINT_UP_FRAME => SAMUS_JUMP_FRAME,
+            SAMUS_JUMP_POINT_UP_FIRE_FRAME => SAMUS_JUMP_FIRE_FRAME,
+            _ => animation_frame,
+        },
+        ModernAim::Forward | ModernAim::Up => animation_frame,
+    }
+}
+
 /// 玩家精灵帧解码：朝左时按旧 `SetMirrorCntrlBit` 给 `ObjectCntrl` 置 bit4
 /// （镜像位 0x10）；旧 `ObjDrawFrame` 对正面帧（`animFrame == SamusFront` = 7）
 /// 强制清镜像位，故正面帧始终不镜像。
@@ -892,8 +923,9 @@ impl NesSceneProjection {
             // 在写 OAM 前调用 `IsObjectVisible 07:DFDF`：`Samus.hi`（玩家跨页位）
             // 与当前显示页不同页时按跨页可见性裁剪（场景注入后 `Samus.hi=0` 而
             // 门滚翻到页 1 即不绘制 Samus，见 docs/findings/placement-provision-known-gaps.md）。
+            let modern_frame = modern_samus_frame(player.animation_frame, player.modern_pose, player.modern_aim);
             let player_visible = !player.hidden
-                && frame_radius_x(usize::from(player.animation_frame)).is_some_and(|radius_x| {
+                && frame_radius_x(usize::from(modern_frame)).is_some_and(|radius_x| {
                     visible_at(
                         player.position_x as u8,
                         player.position_y as u8,
@@ -907,7 +939,7 @@ impl NesSceneProjection {
                 });
             if player_visible {
                 for mut sprite in samus_frame_sprites(
-                    player.animation_frame,
+                    modern_frame,
                     sx,
                     sy,
                     player.facing == Facing::Left,
@@ -1302,6 +1334,72 @@ mod tests {
     }
 
     #[test]
+    fn modern_samus_frame_maps_placeholder_frames_and_default_is_identity() {
+        // 默认 Standing+Forward 恒等（NES 像素不变）。
+        for frame in [8u8, 16, 18, 27, 34, 43, 47, 56, 57] {
+            assert_eq!(
+                modern_samus_frame(frame, ModernPose::Standing, ModernAim::Forward),
+                frame,
+                "默认路径必须恒等"
+            );
+        }
+        // 下蹲占位复用站立帧（恒等）。
+        for frame in [8u8, 34] {
+            assert_eq!(
+                modern_samus_frame(frame, ModernPose::Crouching, ModernAim::Forward),
+                frame
+            );
+        }
+        // 斜上瞄准：跳跃帧映射为跳跃向上瞄准帧。
+        assert_eq!(modern_samus_frame(16, ModernPose::Standing, ModernAim::DiagonalUp), 56);
+        assert_eq!(modern_samus_frame(18, ModernPose::Standing, ModernAim::DiagonalUp), 57);
+        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::DiagonalUp), 56);
+        // 斜下/向下瞄准：把跳跃向上瞄准帧映射回普通跳跃帧。
+        assert_eq!(
+            modern_samus_frame(56, ModernPose::Standing, ModernAim::DiagonalDown),
+            16
+        );
+        assert_eq!(
+            modern_samus_frame(57, ModernPose::Standing, ModernAim::DiagonalDown),
+            18
+        );
+        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::Down), 16);
+        assert_eq!(modern_samus_frame(57, ModernPose::Standing, ModernAim::Down), 18);
+        // 上瞄保持不变。
+        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::Up), 56);
+    }
+
+    #[test]
+    fn modern_player_view_changes_samus_sprites_and_default_stays_identical() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = |pose: ModernPose, aim: ModernAim| SceneView {
+            area: 0,
+            player: Some(PlayerView {
+                position_x: 100,
+                position_y: 120,
+                animation_frame: 16,
+                facing: Facing::Right,
+                modern_pose: pose,
+                modern_aim: aim,
+                ..PlayerView::default()
+            }),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (default_scene, _, _) =
+            projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
+        let (explicit_scene, _, _) =
+            projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
+        assert_eq!(default_scene.sprites, explicit_scene.sprites);
+        let (diagonal, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::DiagonalUp)));
+        assert_ne!(diagonal.sprites, explicit_scene.sprites, "斜上瞄准必须改用占位帧 56");
+        let expected = samus_frame_sprites(56, 100, 120, false, Some(0));
+        assert_eq!(diagonal.sprites, expected);
+    }
+
+    #[test]
     fn enemy_visibility_uses_page_and_radius() {
         let view = SceneView {
             area: 0,
@@ -1474,6 +1572,7 @@ mod tests {
                 facing: Facing::Right,
                 explode_draw_counter: 0,
                 hidden: false,
+                ..PlayerView::default()
             }),
             enemies: vec![enemy],
             projectiles: vec![ProjectileView {
@@ -1564,6 +1663,7 @@ mod tests {
             facing: Facing::Right,
             explode_draw_counter: 25,
             hidden: true,
+            ..PlayerView::default()
         };
         let view = SceneView {
             area: 0,
@@ -1591,6 +1691,7 @@ mod tests {
             facing: Facing::Right,
             explode_draw_counter: 0,
             hidden: false,
+            ..PlayerView::default()
         };
         // 横向房、显示页 1、玩家页 0：`IsObjectVisible 07:DFDF` 跨页分支要求
         // `x < scroll_x`（此处 64 < 2 不成立）→ 不绘制 Samus。
@@ -1826,6 +1927,7 @@ mod tests {
             facing: Facing::Right,
             explode_draw_counter: 0,
             hidden: false,
+            ..PlayerView::default()
         };
         let hud = Sprite {
             x: 16,
@@ -1918,6 +2020,7 @@ mod tests {
             facing: Facing::Right,
             explode_draw_counter: 0,
             hidden: false,
+            ..PlayerView::default()
         };
         let hud = Sprite {
             x: 16,
