@@ -29,6 +29,7 @@ pub mod ids;
 pub mod input;
 pub mod item;
 pub mod mode;
+pub mod modern;
 pub mod password;
 pub mod player;
 pub mod progress;
@@ -49,6 +50,7 @@ pub use ids::{AreaId, EntityId, RoomKey};
 pub use input::{Buttons, InputFrame, InputIntent};
 pub use item::{ItemHistory, ItemId, ItemKind, PowerUpSlot};
 pub use mode::Mode;
+pub use modern::{ModernAim, ModernPose, ModernRules};
 pub use password::{
     PasswordBytes, PasswordChars, PasswordCodec, PasswordData, PasswordValidation, NAR_PASSWORD_TABLE,
     PASSWORD_AGE_BYTES, PASSWORD_BYTE_COUNT, PASSWORD_CHAR_COUNT, PASSWORD_GRID, PASSWORD_GRID_COLS, PASSWORD_GRID_LEN,
