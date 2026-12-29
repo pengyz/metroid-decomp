@@ -9,7 +9,7 @@ use game_domain::{
 };
 use game_engine::InGamePhase;
 use game_render::{
-    AudioRenderer, Frame, Overlay, PageGrid, Renderer, Rgb, Scene, SceneProjection, ScreenKind, ScreenView, TileGrid,
+    AudioRenderer, Frame, Overlay, Renderer, Rgb, Scene, SceneProjection, ScreenKind, ScreenView, TileGrid,
     ViewportGeometry, WideView, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
 };
 use std::cell::RefCell;
