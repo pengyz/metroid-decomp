@@ -167,7 +167,7 @@
 
 **Commit (6):** `feat(core): 现代瞄准方向表（Phase 1 M3）`
 
-**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `AimPose { Standing, Running, Crouching, Air }`、`resolve_modern_aim(...) -> (ModernAim, DiagonalAim)` 与 `fire_direction_for_aim`；`tick_standing`/`tick_aiming_up`/`tick_running_ground`/`tick_modern_crouch`/`stand_from_crouch` 接入（`diagonal_aim_active()` 控制地面/行走/蹲姿；下蹲按上站起按 MZM `SamusSetPose` 置 `crouch_timer=6`、`SamusStanding` 每帧先递减再瞄准，6 帧后才允许正上；其他姿态切换清 `timer=0`；下蹲/站立 down 不再直接进 NES Rolling；verifier-p1-m3b P1 已修）；`modern_standing_clearance_blocked` 对出界行（`row >= layout.rows`）按可通行处理（verifier-p1-m2b P2-1）。纯函数覆盖 spec §4.4 全表（含空中行，接线留 Task 7）与 P1-1 回归（AimingUp+held down、落地 held up+down）；斜向/向下波束轨迹占位说明见 spec §4.5。
+**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `AimPose { Standing, Running, Crouching, Air }`、`resolve_modern_aim(...) -> (ModernAim, DiagonalAim)` 与 `fire_direction_for_aim`；`tick_standing`/`tick_aiming_up`/`tick_running_ground`/`tick_modern_crouch`/`stand_from_crouch` 接入（`diagonal_aim_active()` 控制地面/行走/蹲姿；下蹲按上站起按 MZM `SamusSetPose`→`SamusCheckCarryFromCopy`（`refs/mzm/src/samus.c:2240-2247`，经 `SamusSetPose` `:2554-2555` 默认分支）置 `crouch_timer=6`、`SamusStanding`（`:4100-4101`）每帧先递减再瞄准，6 帧后才允许正上；其他姿态切换按 `SamusCopyData`（`:2564` 起）清 `timer=0`；下蹲/站立 down 不再直接进 NES Rolling；verifier-p1-m3b P1 已修）；`modern_standing_clearance_blocked` 对出界行（`row >= layout.rows`）按可通行处理（verifier-p1-m2b P2-1）。纯函数覆盖 spec §4.4 全表（含空中行，接线留 Task 7）与 P1-1 回归（AimingUp+held down、落地 held up+down）；斜向/向下波束轨迹占位说明见 spec §4.5。
 
 ---
 
@@ -255,7 +255,9 @@
 
 **Commit (10):** `test(app): Phase 1 输入脚本与录屏验收`
 
-**落地记录（2026-12-30）**：`crates/game-app/src/script.rs` 的 `KeyWindow` 增 `diagonal_aim: bool`，`parse_line` 支持独立/组合 `DIAG` token（不进入 `PadState`），新增 `Script::modern_input_at(frame)` 与解析测试；`crates/game-pc/src/main.rs` 脚本分支逐帧注入 `session.set_modern_input(...)`；`data/scenarios/phase1-modern-actions.script` 覆盖下蹲/蹲射、行走斜上瞄准与开火、跳跃空中正下/斜下瞄准与开火（时序避开 f362..=f801 开场控制锁与 f1000 起始房敌人到达）；`crates/game-app/src/session/tests.rs` 的 `session_phase1_script_drives_modern_crouch_and_air_aim` 与 `session_phase1_script_keeps_nes_behavior_when_rules_off` 以正式脚本断言现代动作与默认关闭回归。
+**落地记录（2026-12-30）**：`crates/game-app/src/script.rs` 的 `KeyWindow` 增 `diagonal_aim: bool`，`parse_line` 支持独立/组合 `DIAG` token（不进入 `PadState`），新增 `Script::modern_input_at(frame)` 与解析测试；`crates/game-pc/src/main.rs` 脚本分支逐帧注入 `session.set_modern_input(...)`；`data/scenarios/phase1-modern-actions.script` 覆盖下蹲/蹲射、行走斜上瞄准与开火、跳跃空中正下/斜下瞄准与开火（时序避开 f362..=f801 开场控制锁与 f1000 起始房敌人到达）；`crates/game-app/src/session/tests.rs` 的 `session_phase1_script_drives_modern_crouch_and_air_aim` 与 `session_phase1_script_keeps_nes_behavior_when_rules_off` 以正式脚本断言现代动作与默认关闭回归。DIAG 位置解析按 `KEYS [KEYS2] [DIAG]` 固定列位（仅允许行尾，`RIGHT NONE DIAG` 正确、`DIAG DOWN` 报错），verifier-p1-t10 P2-1 已收口。
+
+**落地记录（2026-12-30）**：`cargo fmt --all -- --check` 通过；`cargo test --workspace --locked` 1092 passed / 0 failed；`python3 tools/contract/run.py check` 43 字段/15 事件/84 场景/0 容差 mapping_version=7d519c0afdbfad1bf5f1c2764bfc5a2ca02ad13caf573f1e4d3680b8e8cd3a8a；`python3 gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0（l4 显式 SKIP）；`./target/debug/game-pc --headless --modern-actions --script data/scenarios/phase1-modern-actions.script --frames 1100` 退出 0；窗口模式 X11 同脚本截帧确认下蹲位移、奔跑斜向瞄准、跳跃空中姿态渲染正常（占位素材下姿态帧暂复用 NES 帧，正式素材差异留 Task 9）；默认关闭回归由 `session_phase1_script_keeps_nes_behavior_when_rules_off` 与渲染默认恒等测试覆盖；无大体积录屏入库。独立 verifier-p1-t10 复核通过（P2 项已收口：DIAG 位置解析、MZM 引用归属）。
 
 ### Task 11: 全量验收与独立 verifier 复核
 

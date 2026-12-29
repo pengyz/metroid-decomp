@@ -61,7 +61,7 @@ fn parse_command_fields(frame_text: Option<&str>, hex_text: Option<&str>, line_n
     Ok((frame, bits))
 }
 
-/// 解析一行 `起始-结束 KEYS [KEYS2]`（第二手柄可选，默认 NONE）。
+/// 解析一行 `起始-结束 KEYS [KEYS2] [DIAG]`（第二手柄与 DIAG 可选，默认 NONE）。
 pub fn parse_line(line: &str) -> Result<Option<KeyWindow>, String> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
@@ -69,33 +69,46 @@ pub fn parse_line(line: &str) -> Result<Option<KeyWindow>, String> {
     }
     let mut it = line.split_whitespace();
     let range = it.next().ok_or_else(|| format!("缺帧区间：{line:?}"))?;
-    let mut field_keys: Option<String> = None;
-    let mut field_keys2: Option<String> = None;
+    let raw_fields: Vec<&str> = it.collect();
+    if raw_fields.len() > 3 {
+        return Err(format!(
+            "多余字段 {:?}（格式：`起始-结束 KEYS [KEYS2] [DIAG]`）",
+            raw_fields[3]
+        ));
+    }
+    let last_idx = raw_fields.len().saturating_sub(1);
     let mut diagonal_aim = false;
-    for field in it {
-        let mut kept: Vec<&str> = Vec::new();
-        for part in field.split('+') {
-            if part.eq_ignore_ascii_case("DIAG") {
-                diagonal_aim = true;
-            } else {
-                kept.push(part);
+    let mut pad_fields: Vec<String> = Vec::new();
+    for (idx, field) in raw_fields.iter().enumerate() {
+        let parts: Vec<&str> = field.split('+').collect();
+        let kept: Vec<&str> = parts
+            .iter()
+            .copied()
+            .filter(|part| !part.eq_ignore_ascii_case("DIAG"))
+            .collect();
+        let had_diag = kept.len() != parts.len();
+        if had_diag {
+            // DIAG 只允许出现在最后一个字段（独立 `DIAG` 或 `KEYS+DIAG`）；
+            // 否则会被静默当成 P1/P2 与 DIAG 重排，格式 `KEYS [KEYS2] [DIAG]` 必须固定列位。
+            if idx != last_idx {
+                return Err(format!(
+                    "DIAG 必须位于行尾：{field:?}（格式：`起始-结束 KEYS [KEYS2] [DIAG]`）"
+                ));
             }
+            diagonal_aim = true;
         }
-        let kept_text = if kept.is_empty() {
-            "NONE".to_string()
-        } else {
-            kept.join("+")
-        };
-        if field_keys.is_none() {
-            field_keys = Some(kept_text);
-        } else if field_keys2.is_none() {
-            field_keys2 = Some(kept_text);
-        } else {
-            return Err(format!("多余字段 {field:?}（格式：`起始-结束 KEYS [KEYS2] [DIAG]`）"));
+        if !kept.is_empty() {
+            pad_fields.push(kept.join("+"));
         }
     }
-    let keys = field_keys.as_deref().unwrap_or("NONE");
-    let keys2 = field_keys2.as_deref().unwrap_or("NONE");
+    if pad_fields.len() > 2 {
+        return Err(format!(
+            "多余字段 {:?}（格式：`起始-结束 KEYS [KEYS2] [DIAG]`）",
+            raw_fields[2]
+        ));
+    }
+    let keys = pad_fields.first().map(String::as_str).unwrap_or("NONE");
+    let keys2 = pad_fields.get(1).map(String::as_str).unwrap_or("NONE");
     let (a, b) = range
         .split_once('-')
         .ok_or_else(|| format!("帧区间要写成 `起始-结束`：{range:?}"))?;
@@ -411,6 +424,16 @@ mod tests {
         assert!(parse_keys("DIAG").is_err());
         assert!(parse_line("1-5 DIAG").unwrap().unwrap().pad.bits == 0);
         assert!(parse_line("1-5 RIGHT A EXTRA DIAG").is_err());
+        let trailing = parse_line("1-5 RIGHT NONE DIAG").unwrap().unwrap();
+        assert_eq!(trailing.pad.bits, PadState::RIGHT);
+        assert_eq!(trailing.pad2.bits, 0);
+        assert!(trailing.diagonal_aim);
+        let after_down = parse_line("1-5 DOWN DIAG").unwrap().unwrap();
+        assert_eq!(after_down.pad.bits, PadState::DOWN);
+        assert_eq!(after_down.pad2.bits, 0);
+        assert!(after_down.diagonal_aim);
+        assert!(parse_line("1-5 DIAG DOWN").is_err());
+        assert!(parse_line("1-5 RIGHT+DIAG NONE").is_err());
     }
 
     #[test]
