@@ -4,8 +4,8 @@ use crate::view::screen_kind;
 use game_core::player::Player;
 use game_domain::sound::ToneWrite;
 use game_domain::{
-    check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernPose, PlayerAction,
-    Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
+    check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
+    ModernRules, PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
 };
 use game_engine::InGamePhase;
 use game_render::{
@@ -915,6 +915,8 @@ fn session_restore_resets_modern_player_state() {
         return;
     };
     let snapshot = snapshot_with_full_player(false, 0);
+    session.set_modern_rules(ModernRules::phase1());
+    session.set_modern_input(ModernInput { diagonal_aim: true });
     assert!(session.restore_snapshot(&snapshot));
     {
         let player = session.sim_mut().player_mut().expect("恢复后玩家存在");
@@ -929,4 +931,6 @@ fn session_restore_resets_modern_player_state() {
     assert_eq!(player.modern_aim, ModernAim::Forward);
     assert_eq!(player.diagonal_aim_state, DiagonalAim::None);
     assert_eq!(player.modern_crouch_timer, 0);
+    assert_eq!(player.modern_rules(), ModernRules::phase1(), "恢复时立即注入规则");
+    assert!(player.modern_input().diagonal_aim, "恢复时立即注入输入");
 }

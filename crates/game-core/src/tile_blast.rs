@@ -305,7 +305,7 @@ impl TileBlastSystem {
                 // 瓦片页位来自 `roomRAMPtr` 高位，不经过该异或。
                 (player.name_table_page() ^ name_table_control) & 1,
             ),
-            4u8.wrapping_add(player.radius_y()),
+            4u8.wrapping_add(player.collision_half_height()),
             4u8.wrapping_add(HALF_WIDTH),
             scroll_direction.code(),
         );

@@ -93,7 +93,7 @@
 - Modify: `crates/game-core/src/player.rs` 测试
 
 **Interfaces (3):**
-- Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::diagonal_aim_state: DiagonalAim`（默认 None）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。瞄准纯函数签名 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)` 由调用方回写）。
+- Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::diagonal_aim_state: DiagonalAim`（默认 None）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。**2026-12-30 注**：瞄准纯函数 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)` 由调用方回写）推迟到 Task 6 实现，Task 3 下蹲期间 `modern_aim` 暂时保持 Forward；本仓无 Skid 动作状态，Skid 只清 `DiagonalAim` 的规则在实现 Skid 前不适用。
 - 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonal_aim_state==DiagonalAim::Down`（或当前 aim=DiagonalDown）→ 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/Morph/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0；Skid 切换只清 `DiagonalAim`（MZM `:2281`/`:2287`，复位表见 spec §4.7）。
 
 **Steps (3):**
@@ -105,17 +105,19 @@
 
 ### Task 4: 蹲姿碰撞/受击高度
 
-**Files (4):**
-- Modify: `crates/game-core/src/player.rs`（`CROUCH_HALF_HEIGHT=7`、`collision_half_height()` 现代分支、`standing_clearance_half_height()`、`reset_modern_state()` 的读档/新生命调用点核对；不修改 `radius_y`）
-- Modify: 直接 `radius_y` 消费者的物理碰撞点：`crates/game-core/src/player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`crates/game-core/src/tile_blast.rs:308`（改走派生高度；`:1161`/`:1578` 动画帧半径写入保持 NES 语义，仅核对不破坏）
+> 【2026-12-30 更正】原 Task 4 的 `CROUCH_HALF_HEIGHT=7` 对称半径会让蹲姿脚底下坠并站起嵌入地面（见 spec §4.3 更正）；现改为 `CROUCH_HALF_HEIGHT=11` + `CROUCH_CENTER_SHIFT=4`（中心下移 4px，顶 y-7/底 y+15），证据 MZM `sSamusHitboxData`（`refs/mzm/src/data/samus/samus_animation_pointers.c:3764-3790`）。
+
+**Files (2):**
+- Modify: `crates/game-core/src/player.rs`（`CROUCH_HALF_HEIGHT=11`、`CROUCH_CENTER_SHIFT=4`、`collision_half_height()` 现代分支、`standing_clearance_half_height()`、`modern_standing_clearance_blocked()`（几何顶行瓦片重叠检查，**不走** NES `check_move_up` 的 `& 7` 对齐门）、进入/站起/蹲跳/变形/复位/导出快照的中心偏移维护；不修改 `radius_y`）
+- Modify: `crates/game-core/src/tile_blast.rs:308`（改走 `collision_half_height()`；水平块检测/竖直移动/`check_move_down`/`standing_on_elevator`/`check_move_up` 同文件 player.rs 内已切换）
 
 **Interfaces (4):**
-- Produces: `CROUCH_HALF_HEIGHT`、`collision_half_height()`（现代下蹲返回 7，否则原逻辑）、`standing_clearance_half_height()`（站起/蹲跳净空检查用站立高度 15）；`PlayerSnapshot.radius_y` 保持 15。
-- 单元测试：默认关闭站立 15/滚球 8 不变；开启下蹲碰撞高度 7、站起净空仍 15；低天花板阻止站起与蹲跳；蹲姿存档→读档后 `radius_y==15` 且姿态复位 Standing；物理碰撞消费者用蹲姿高度的用例；`crates/game-core/src/sim.rs::restore_snapshot` 与 `crates/game-app/src/session/save.rs` 读档路径复位调用。
+- Produces: `CROUCH_HALF_HEIGHT=11`、`CROUCH_CENTER_SHIFT=4`、`collision_half_height()`（现代下蹲返回 11，否则原逻辑）、`standing_clearance_half_height()=15`（站起/蹲跳净空按站立中心检查）、`modern_standing_clearance_blocked(room, standing_y)`（站立盒顶行几何重叠判定，真实地面 y=177 禁止复用 NES 对齐门）；`PlayerSnapshot.radius_y` 保持 15、position.y 导出站立中心。
+- 单元测试：默认关闭站立 15/滚球 8 不变；开启下蹲 `collision_half_height()==11`、几何顶 y-7/底 y+15、中心 y+4、`radius_y` 仍 15、多帧贴地；站起/蹲跳/变形/规则关闭/死亡等复位中心回站立；低天花板（真实地面 y=181 蹲姿 / y=177 站立，实心行 20）阻止站起与蹲跳；蹲姿存档读档后 `radius_y==15` 且站位/中心复位；`reset_modern_state()` 撤销偏移。
 
 **Steps (4):**
-1. 写失败测试：现代下蹲高度、站起净空、低天花板、存档 radius_y 不变、默认不变化。
-2. 实现常量与派生访问器；逐个核对并改物理碰撞消费者；确认动画帧半径写入未被破坏。
+1. 写失败测试：蹲姿高度/中心偏移/脚底保持、站起净空、低天花板、中心复位、存档不变、默认不变化。
+2. 实现常量与派生访问器、`check_move_up_from()`、中心偏移维护与物理消费者切换，并同步 spec/plan 更正。
 3. 运行 `cargo test -p game-core --locked` 与 `cargo fmt --all -- --check` 确认通过。
 
 **Commit (4):** `feat(core): 下蹲碰撞高度与净空检查（Phase 1 M2）`

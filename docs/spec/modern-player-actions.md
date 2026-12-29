@@ -60,7 +60,7 @@
 
 证据：`refs/mzm/src/samus.c:4024-4113`（`SamusStanding`；`SPOSE_STANDING`/`SPOSE_SHOOTING`/`SPOSE_LANDING` 都走该函数，`:29-38` 姿态表）、`:4140-4160`（`SamusTurningAround` 下蹲入口）、`:4217-4339`（`SamusCrouching`）、`:4341-4419`（`SamusTurningAroundAndCrouching`）、`refs/mzm/include/constants/samus.h:52-120`、`:272` `SAMUS_HITBOX_TYPE_CROUCHED`。MZM `SamusRunning`（`:3852`）**没有** `KEY_DOWN` 下蹲分支；Running 下按 up/down 走 `SamusAimCannon` 斜上/斜下瞄准（`:2999-3020`）。
 
-- **进入条件**：仅地面中立态 `PlayerAction::Standing` 或 `AimingUp`（站立瞄准，对应 MZM 的 STANDING/SHOOTING/LANDING hold 状态），`changed.down` 且未被对对角瞄准占用（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）→ 进入 `ModernPose::Crouching`，同时 `modern_crouch_timer = 0`。`Running`/`Jumping`/`JumpingAimingUp`/`Rolling`/`Dead`/`Exploding`/`EnteringDoor`/`Elevator` 不进入下蹲（Running+down 见 §4.4 斜下瞄准）；已是蹲姿时 `down` 不再触发进入，由变形分支处理。
+- **进入条件**：仅地面（`accel_y == 0`）中立态 `PlayerAction::Standing` 或 `AimingUp`（站立瞄准，对应 MZM 的 STANDING/SHOOTING/LANDING hold 状态），`changed.down` 且未被对对角瞄准占用（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）→ 进入 `ModernPose::Crouching`，同时 `modern_crouch_timer = 0`。现代规则开启时，`tick_standing` 不得因按住 `held.down`（无 `changed.down` 边沿，例如落地时一直按住 down）直接进入 NES `Rolling`；只有下蹲后再按 `down` 且持有变形球才变形。`Running`/`Jumping`/`JumpingAimingUp`/`Rolling`/`Dead`/`Exploding`/`EnteringDoor`/`Elevator` 不进入下蹲（Running+down 见 §4.4 斜下瞄准）；已是蹲姿时 `down` 不再触发进入，由变形分支处理。
 - 保持：按住 `down` 保持下蹲；松开 `down` 不直接站起（MZM 站起条件是 up 变化沿/面向方向计时/跳跃）。
 - **下蹲 tick 顺序**（每 tick，仅 `rules.enabled && rules.crouch && pose == Crouching`）：
   1. 跳跃检查：`jump` 触发跳跃（沿用 NES 跳跃条件/初速/可变跳）且天花板上方无阻挡（MZM `SamusCheckJumping && !(collision & MIDDLE)`）→ 离开下蹲进入 `Jumping`；被天花板挡住 → 不跳、保持下蹲（负例）。
@@ -68,13 +68,15 @@
   3. 变形检查：`changed.down` 且能力集含变形球且（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）→ 进入 `Rolling`；无变形球能力时按 `down` 不下蹲/不 Rolling。
   4. 瞄准更新（§4.4，`SamusAimCannon` 语义）；蹲姿禁止正上瞄准：若更新后为 `Up` 则改为 `Forward`（MZM `:4307-4309`）。
   5. 开火：`shoot` 按下沿 → 按当前 `ModernAim` 发出 `FireRequest`（§4.5）；若为射击态可保持蹲姿记录 `ModernPose::Crouching`。
-  6. 转向：按住反向方向 → 翻转 `facing` 并保持下蹲（不移动；对应 `SPOSE_TURNING_AROUND_AND_CROUCHING`）。
+  6. 转向：按住反向方向 → 翻转 `facing` 并保持下蹲（不移动；对应 `SPOSE_TURNING_AROUND_AND_CROUCHING`）。转向不清零也不递增 `modern_crouch_timer`（MZM 转身下蹲态不碰 `timer`），本 tick 跳过第 7 步。
   7. 站起计时器：若按住**面向前进方向**：天花板上方无阻挡且 `modern_crouch_timer > 5` → 站起，否则 `modern_crouch_timer += 1`（天花板挡住时 MZM 的 `timer++` 被短路，不递增）；未按住前进方向 → `modern_crouch_timer = 0`。等价于 MZM `if (!(collision & MIDDLE) && pData->timer++ > 5)`：进入下蹲时 timer=0，连续第 7 个按住前进方向且无天花板的 tick 站起（第 1..6 个检查 `timer` 为 0..5 不满足 `>5`）。
-- **碰撞/受击高度**：不修改 `radius_y`（保留 NES 语义与存档字段）。新增 `CROUCH_HALF_HEIGHT: u8 = 7`（站立 15 − 8；MZM 站姿顶高 -31、蹲姿 -23、块高 16 ⇒ 本仓半高 15/7）与派生访问器：
-  - `collision_half_height()`：现代规则开启且 `ModernPose::Crouching` 时返回 7，否则按原有逻辑（站立/滚球等）返回现值。
-  - `standing_clearance_half_height()`（或等价函数）：检查「能否站起/从蹲姿起跳」时使用站立高度 15（MZM 用 `SAMUS_HITBOX_TYPE_STANDING` 顶高做上方碰撞），不因当前蹲姿矮而漏判。
-  - 物理碰撞调用点统一走 `collision_half_height()`；必须核对的直接 `radius_y` 消费者：`crates/game-core/src/player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`:1161`（动画帧写半径，保持 NES 行为）、`:1578`（滚球半径调整）、`crates/game-core/src/tile_blast.rs:308`。默认关闭时所有值不变。
-  - 校准测试：默认关闭时站立/滚球高度与像素不变；开启下蹲为 7（站起净空仍按 15 判定）；低天花板阻止站起/起跳；蹲姿存档→读档后 `radius_y` 仍为 15、姿态复位为 Standing。
+- **碰撞/受击高度**：不修改 `radius_y`（保留 NES 语义与存档字段）。
+  > 【2026-12-30 更正】原稿把蹲姿写成对称半高 `7`（站立 15 − 8）并直接用于所有物理碰撞点，但 MZM 蹲姿命中盒是「脚底固定、只降顶高 8px」的不对称盒（`sSamusHitboxData`：STANDING TOP -31/BOTTOM 0、CROUCHED TOP -23/BOTTOM 0，`refs/mzm/src/data/samus/samus_animation_pointers.c:3764-3790`）。本仓 `position.y` 是碰撞盒中心（站立 `y±15`）；若对称半径改 7，下蹲瞬间底边判定从 `y+15` 变 `y+7` 会让角色下坠 8px 且站起后嵌入地面卡住，也与 23px 蹲姿高度不符。现改为对称等价模型：`CROUCH_HALF_HEIGHT: u8 = 11`（23px = `2*11+1`）加 `CROUCH_CENTER_SHIFT: u8 = 4`（进入下蹲 `y += 4`，站起/蹲跳/变形/复位/导出快照 `y -= 4`），得顶 `(y+4)-11 = y_stand-7`（比站立低 8px）、底 `(y+4)+11 = y_stand+15`（脚底不动），实体碰撞/电梯/拾取与 TileBlast 用对称半径 11 即精确对应 MZM 盒。
+  - `collision_half_height()`：现代规则开启且 `ModernPose::Crouching` 时返回 `CROUCH_HALF_HEIGHT`（11，中心已下移 4px），否则按原有逻辑（站立/滚球等）返回 `radius_y`（15/8）。
+  - `standing_clearance_half_height()`：站起/蹲跳净空检查使用站立半高 `HALF_HEIGHT`（15）；**不得复用 NES 带 `& 7` 对齐门的 `check_move_up`**（真实地面站姿 `y=floor_top-15` 恒为 `y≡1 mod 8`，`check_move_up` 的 `y-radius-8` 永不对齐而恒放行）。判定按 MZM `SamusCheckCollisionAbove(站立顶行)` 几何重叠：站立盒顶行 `row = floor((y_stand - 15)/8)`（与蹲姿盒顶 `y_stand-7` 相差恰好 8px，顶行瓦片不与蹲姿盒重叠），沿水平盒 `HALF_WIDTH` 逐列查 `RoomLayout::is_passable`（含滚屏翻页/借位语义），实现为 `Player::modern_standing_clearance_blocked(room, standing_y)`。
+  - 物理碰撞调用点统一走 `collision_half_height()`（`check_move_horizontal_door`、`step_physics` 竖直位移 `ry`、`check_move_down`、`check_move_up`、`standing_on_elevator`、`crates/game-core/src/tile_blast.rs:308`）；`apply_anim_frame_radii` 与滚球起身 `radius_y += 8` 保持 NES 语义不动（旧行号 `:1161`/`:1578`）。下蹲中心偏移为瞬态：`reset_modern_state()` 若当前 Crouching 先撤销偏移；`export_snapshot()` 在蹲姿导出站立中心（`PlayerSnapshot`/`SaveSnapshotV3` 不加字段），读档复位 Standing。默认关闭时所有值不变。
+  - 校准测试：默认关闭时站立/滚球高度与像素不变；开启下蹲 `collision_half_height()==11`、几何顶 `y_stand-7`/底 `y_stand+15`、站起净空仍按 15 判定；低天花板（真实地面 y=177 站立 / y=181 蹲姿、实心行与几何重叠）阻止站起/起跳；蹲姿多帧不下坠；蹲姿存档读档后 `radius_y==15`、中心/姿态复位 Standing；规则关闭下一 tick 撤销偏移；空中 Standing 不得进入下蹲；落地按住 down 无新边沿不得进入 NES Rolling；转向不重置/不递增计时；Rolling 空中保持 Forward 且不产生向下/斜下开火。
+  - 2026-12-30 说明：现代瞄准纯函数 `resolve_modern_aim` 推迟到 Task 6 实现（Task 3 下蹲期间 `modern_aim` 暂时保持 Forward）；本仓无 Skid 动作状态，Skid 仅清 `DiagonalAim` 的规则在实现 Skid 前不适用。
 
 ### 4.4 瞄准方向
 
@@ -142,7 +144,7 @@
 
 ## 5. 验收
 
-- 单测（每切片）：规则开关默认关闭不变（含全组合测试：仅 enabled、仅 crouch、phase1() 全开）；下蹲迁移表（含负例：下蹲 `diagonal_aim_state=Down` 或 `aim=DiagonalDown` 时 up 不站起、下蹲跳被天花板挡不跳、下蹲 down 无 Morph 不 Rolling、低天花板阻止站起）；碰撞高度（蹲 7、站起净空 15、默认不变、存档 radius_y 15）；瞄准方向表逐行（含 Running+down=DiagonalDown、`diagonal_aim_state` 按住保持语义、下蹲禁正上、站起后 timer>0 不立即 Up）；开火方向/弹道（5 方向速度/位移/翻转/枪口偏移/命中销毁/默认不变）；空中向下射击（仅可达姿态）；存档往返与读档复位。
+- 单测（每切片）：规则开关默认关闭不变（含全组合测试：仅 enabled、仅 crouch、phase1() 全开）；下蹲迁移表（含负例：下蹲 `diagonal_aim_state=Down` 或 `aim=DiagonalDown` 时 up 不站起、下蹲跳被天花板挡不跳、下蹲 down 无 Morph 不 Rolling、低天花板阻止站起）；碰撞高度（蹲 11 + 中心下移 4px、站起净空 15、默认不变、存档 radius_y 15）；瞄准方向表逐行（含 Running+down=DiagonalDown、`diagonal_aim_state` 按住保持语义、下蹲禁正上、站起后 timer>0 不立即 Up）；开火方向/弹道（5 方向速度/位移/翻转/枪口偏移/命中销毁/默认不变）；空中向下射击（仅可达姿态）；存档往返与读档复位。
 - 可复算输入脚本 + 录屏（人看录像，D8）；默认 256×224 像素不变。
 - 门禁：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；baseline 更新（测试数变化）单独 commit 并写原因；每切片提交后独立 verifier 对抗复核，verdict=pass 才算完成。
 

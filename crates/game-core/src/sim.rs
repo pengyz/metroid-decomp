@@ -903,6 +903,8 @@ impl Sim {
         }
         // 现代瞬态姿态不进入存档：读档后复位为站姿/前向/无锁定。
         player.reset_modern_state();
+        player.set_modern_rules(self.modern_rules);
+        player.set_modern_input(self.modern_input);
         self.mode = Mode::Game;
         self.flow = TitleFlow::new();
         self.pending_mode_switch = false;
@@ -1815,6 +1817,10 @@ impl Sim {
                     self.player = Some(player);
                 } else {
                     self.player = Some(Player::new_ready());
+                }
+                if let Some(player) = self.player.as_mut() {
+                    player.set_modern_rules(self.modern_rules);
+                    player.set_modern_input(self.modern_input);
                 }
                 // BUG-095（原版 SamusInit 调用 SamusInitLoop 写入 PipeBugHoles 时误把
                 // PipeBugHoles.1.y 当作 PipeBugHoles.3.status 写 $FF；见
