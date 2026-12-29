@@ -1,23 +1,25 @@
 # 现代玩家动作规格（Phase 1：下蹲 / 斜向瞄准 / 空中向下射击）
 
-> 状态：2026-12-30 提案（现代化计划 Phase 1），按用户 m37741「先写 spec，按 B 走，完成后用子 agent 对抗复核」编写；
-> 待用户确认后按切片实施（默认假设写在 §6）。
+> 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
+> 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
+> 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
+> 进度：M1 Task 1 已落地（`crates/game-domain/src/modern.rs`，默认关闭）；其余切片待实施。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
 > [现代化适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)。
-> 参考实现：`refs/mzm`（只读线索，D5；不复制代码/数据）。
+> 参考实现：`refs/mzm`（只读线索，D5；不复制代码/数据/图形）。
 > 计划：[Phase 1 现代动作计划](../superpowers/plans/2026-12-30-phase1-modern-player-actions.md)。
 
 ## 1. 摘要
 
-在**默认关闭**的现代规则集下，为玩家增加三个现代动作：地面下蹲、地面斜向瞄准、空中向下/斜下瞄准并射击（用户所称「跳跃向下攻击」）。语义以 MZM `SamusAiming`/`SamusCrouching` 状态机为参考，行为以本仓现代规则集承载；NES 保真默认路径（无现代规则）状态、像素与契约保持不变。
+在**默认关闭**的现代规则集下，为玩家增加三个现代动作：地面下蹲、地面斜向瞄准、空中向下/斜下瞄准并射击（用户所称「跳跃向下攻击」）。语义以 MZM `SamusAimCannon`/`SamusStanding`/`SamusCrouching` 状态机为参考；NES 保真默认路径（无现代规则）状态、像素与契约保持不变。
 
 ## 2. 目标与非目标
 
 目标：
 
-1. 给出三类动作的输入、状态迁移、瞄准方向表、弹道与碰撞盒规则，每条规则带 MZM 证据指针。
-2. 现代规则集默认关闭，开启后不改变默认 256×224 保真路径；既有 84 场景契约与 1029 测试零回退。
+1. 给出三类动作的输入、状态迁移、瞄准方向表、弹道与碰撞盒规则，每条规则带 MZM 证据指针；MZM 仅作现代化设计参考，不是 NES 保真证据。
+2. 现代规则集默认关闭，开启后不改变默认 256×224 保真路径；既有 84 场景契约与全部既有测试零回退。
 3. 新动作有可观察的验收：单测、可复算输入脚本、录屏，独立 verifier 复核 pass。
 
 非目标（本阶段不做）：
@@ -32,90 +34,141 @@
 | 面 | 现状 | 证据 |
 |---|---|---|
 | 动作态 | `PlayerAction` 10 态（Standing/Running/Jumping/Rolling/AimingUp/EnteringDoor/JumpingAimingUp/Dead/Exploding/Elevator），无蹲/斜向/向下 | `crates/game-domain/src/player.rs:6` |
-| 开火方向 | `FireDirection { Forwards, Upwards }`；武器层只分这两类 | `crates/game-core/src/player.rs:185`、`crates/game-core/src/weapons.rs:243` |
+| 开火方向 | `FireDirection { Forwards, Upwards }`；`FireRequest { direction, facing, origin }`；武器层只分这两类 | `crates/game-core/src/player.rs:185-193`、`crates/game-core/src/weapons.rs:243,271,284,306,311` |
 | 输入 | `Buttons { left, right, up, down, jump, shoot, start, select }`，无独立对角瞄准键 | `crates/game-domain/src/input.rs` |
-| 站立/跳跃瞄准 | 站立按 `up` 进入 `AimingUp`；跳跃按 `up` 进入 `JumpingAimingUp`；无向下瞄准 | `crates/game-core/src/player.rs:1429`、`:1489`、`:2131` |
-| 碰撞高度 | `radius_y: u8`，站立 `HALF_HEIGHT=15`、滚球 `ROLL_HALF_HEIGHT=8` | `crates/game-core/src/player.rs:35`、`:46`、`:724` |
-| 存档 | `PlayerSnapshot.action` 以 `action_to_u8` 编码；`SaveSnapshotV3` 已定型 | `crates/game-domain/src/save.rs:121`、`:323` |
+| 站/跳瞄准 | 站立按住 `up` → `AimingUp`（`tick_standing`）；跳跃按住 `up` → `JumpingAimingUp`（`tick_jumping`） | `crates/game-core/src/player.rs:1184-1185`（站立 up）、`:1431-1432`（跳跃 up）、`:2131`（`set_aiming_pose`） |
+| 碰撞高度 | `radius_y: u8`，站立 `HALF_HEIGHT=15`、滚球 `ROLL_HALF_HEIGHT=8`；`collision_half_height()` 供多数碰撞点使用，但以下点直接读 `radius_y`：`player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`:1161`（动画帧写半径）、`:1578`（滚球半径调整）、`tile_blast.rs:308` | `crates/game-core/src/player.rs:35,46,724` |
+| 存档 | `PlayerSnapshot.action` 以 `action_to_u8` 编码；`SaveSnapshotV3` 已定型；`PlayerSnapshot.radius_y` 在 `save.rs:425` | `crates/game-domain/src/save.rs:121,323,425` |
+| 渲染 | `PlayerView` 只有 `position_x/position_y/facing/animation_frame`；`samus_frame_sprites(animation_frame: u8, ...)` 用帧号查表；`PlayerView` 无现代姿态字段 | `crates/game-render/src/view.rs:28`、`crates/game-render-nes/src/scene.rs:457,610,909` |
+| 会话/入口 | `SimSession::new` 8 个调用点（`crates/game-app/src/lib.rs:98`、`crates/game-app/src/session/tests.rs:116,131,209,307,829`、`crates/game-pc/src/main.rs:67`、`crates/game-contract/src/runner.rs:31`）；`Sim::new` 由会话内部调用 | — |
 
 ## 4. 现代规则集（默认关闭）
 
 ### 4.1 开关
 
-- 新增 `ModernRules { enabled: bool, crouch: bool, diagonal_aim: bool, air_down_aim: bool }`，**默认全 false**。
-- 开启入口为产品二进制启动参数（例如 `--modern-actions`，由 `game-pc` 解析后显式传入会话/仿真）；不使用 `std::env::var*`（AGENTS §3.8）。
-- 关闭时所有现代分支不执行，行为、像素、契约与当前版本一致；开启时 NES 默认路径的既有行为仅在 §4.3–§4.5 覆盖点改变。
+- `ModernRules { enabled: bool, crouch: bool, diagonal_aim: bool, air_down_aim: bool }`，**默认全 false**；提供 `ModernRules::off()` 与 `ModernRules::phase1()`（四个字段全 true，供产品开关使用）。单个特性生效条件为 `rules.enabled && rules.<feature>`。
+- 开启入口为产品二进制启动参数 `--modern-actions`（`game-pc` 解析后调用会话设置），映射为 `ModernRules::phase1()`；若未来需要单项开关再逐项增加参数。不使用 `std::env::var*`（AGENTS §3.8）。
+- 关闭时所有现代分支不执行，行为、像素、契约与当前版本一致；开启时既有 NES 默认路径仅在 §4.3–§4.5 覆盖点改变。
 
 ### 4.2 输入
 
-- `Buttons` 新增 `diagonal_aim: bool`（默认 false；构造成本低的默认字段方案在实现时评估：若大量结构体字面量受影响，改用独立 `ModernButtons` 输入层，语义不变）。
-- 手柄键位默认提案：`diagonalAim` = L/R 肩键；键盘默认提案：左 Shift 或右 Alt。键位由 `game-pc` 输入映射表登记，可后续调整。
-- 现代规则开启后，地面按 `down` 不再直接触发 NES 变形球/滚球，而是先进入下蹲（§4.3）；蹲姿再按 `down` 且持有变形球能力才变形（MZM 双按语义，见 `refs/mzm/src/samus.c:4381` 附近 `SamusCrouching` 的 `KEY_DOWN`→`SPOSE_MORPHING` 分支）。NES 默认规则关闭时保持原 NES 行为不变。
+- 输入接口定案为**独立现代输入层** `ModernInput { diagonal_aim: bool }`（默认 false），放在 `game-domain`（或 `game-core` 公开类型）；**不修改 `Buttons` / `InputFrame`**，避免 187 处 `Buttons` 字面量与契约 observer（`crates/game-contract/src/observer.rs:898/955/981`）被动改动。
+- 注入方式：`Sim::new()`、`SimSession::new()`/`with_sim()` 签名不变；新增 `Sim::set_modern_rules(ModernRules)`/`set_modern_input(ModernInput)`（默认规则关闭、输入 false），`SimSession` 暴露同名转发方法。`game-pc` 每帧从键盘（左 Shift / 右 Alt 按住）与手柄（L/R 肩键）映射出 `ModernInput`，`--modern-actions` 调 `session.set_modern_rules(ModernRules::phase1())`。
+- 现代规则开启后，地面站立态按 `down` 先进入下蹲而不是直接变形球/滚球；`Running + down` 是斜下瞄准（不是下蹲，见 §4.4）；蹲姿再按 `down` 且持有变形球能力才进入 `Rolling`（MZM `SPOSE_MORPHING`；`refs/mzm/src/samus.c:4287-4294`）。NES 默认规则关闭时保持原 NES 行为不变。
 
 ### 4.3 下蹲
 
-证据：`refs/mzm/src/samus.c:4040-4135`（`SamusStanding` 蹲姿进入条件）、`:4217-4380`（`SamusCrouching` 退出/变形/开火/站起定时器）、`refs/mzm/include/constants/samus.h:52-120`（姿态枚举中的 `SPOSE_CROUCHING`/`SPOSE_SHOOTING_AND_CROUCHING`/`SPOSE_TURNING_AROUND_AND_CROUCHING`）、`:272` `SAMUS_HITBOX_TYPE_CROUCHED`。
+证据：`refs/mzm/src/samus.c:4024-4113`（`SamusStanding`；`SPOSE_STANDING`/`SPOSE_SHOOTING`/`SPOSE_LANDING` 都走该函数，`:29-38` 姿态表）、`:4140-4160`（`SamusTurningAround` 下蹲入口）、`:4217-4339`（`SamusCrouching`）、`:4341-4419`（`SamusTurningAroundAndCrouching`）、`refs/mzm/include/constants/samus.h:52-120`、`:272` `SAMUS_HITBOX_TYPE_CROUCHED`。MZM `SamusRunning`（`:3852`）**没有** `KEY_DOWN` 下蹲分支；Running 下按 up/down 走 `SamusAimCannon` 斜上/斜下瞄准（`:2999-3020`）。
 
-- 进入条件：在地面（站立/行走/地面瞄准），`changed.down` 且未被对角瞄准抢占（`diagonalAim == NONE || aim == 斜下`）→ 进入下蹲；持续按住 `down` 保持下蹲；松开 `down` 不直接站起（MZM 站起条件是 `up` 或移动/定时器，松开 down 不等于站起）。
-- 站起：`up` 且上方无阻挡且未被对角瞄准占用；或按住面向方向超过 5 帧且上方无阻挡（MZM `timer++ > 5`）；或按下跳跃离地（有空间时）。
-- 跳跃：蹲姿按 `jump` 且上方无阻挡 → 进入 `Jumping`（沿用现有跳跃速度/可变跳阈值）。
-- 转向：蹲姿按反方向 → 仅转向（保持下蹲，表现等同 MZM `SPOSE_TURNING_AROUND_AND_CROUCHING`），不移动。
-- 变形：蹲姿再次按 `down` 且能力集含变形球 → 进入 `Rolling`（只从现代规则的蹲姿路径）。
-- 下蹲时禁止正上瞄准：保留 `aim=Forward`，除非 `diagonalAim` 明确指向斜上/斜下（§4.4）。
-- 碰撞/受击高度：MZM 站姿顶高 31px、蹲姿 23px（Δ8px；`refs/mzm/src/data/samus/samus_animation_pointers.c:3764-3790`，block=16px）。本仓新增 `CROUCH_HALF_HEIGHT`（候选值：站立 15 − 8 = 7 或经现有 `radius_y` 语义校准后的值），在全部玩家碰撞/受击/道具拾取高度计算处（`collision_half_height()` 及 `sim.rs`/`pickup.rs`/`elevator.rs`/`skree.rs` 等调用点）统一生效；校准测试与证据在实现时写入本 spec 附录。注意 `ROLL_HALF_HEIGHT=8` 是既有滚球值，不得改动。
+- **进入条件**：仅地面中立态 `PlayerAction::Standing` 或 `AimingUp`（站立瞄准，对应 MZM 的 STANDING/SHOOTING/LANDING hold 状态），`changed.down` 且未被对对角瞄准占用（`diagonalAim == NONE || current_aim == DiagonalDown`）→ 进入 `ModernPose::Crouching`，同时 `modern_crouch_timer = 0`。`Running`/`Jumping`/`JumpingAimingUp`/`Rolling`/`Dead`/`Exploding`/`EnteringDoor`/`Elevator` 不进入下蹲（Running+down 见 §4.4 斜下瞄准）；已是蹲姿时 `down` 不再触发进入，由变形分支处理。
+- 保持：按住 `down` 保持下蹲；松开 `down` 不直接站起（MZM 站起条件是 up 变化沿/面向方向计时/跳跃）。
+- **下蹲 tick 顺序**（每 tick，仅 `rules.enabled && rules.crouch && pose == Crouching`）：
+  1. 跳跃检查：`jump` 触发跳跃（沿用 NES 跳跃条件/初速/可变跳）且天花板上方无阻挡（MZM `SamusCheckJumping && !(collision & MIDDLE)`）→ 离开下蹲进入 `Jumping`；被天花板挡住 → 不跳、保持下蹲（负例）。
+  2. 站起检查：`changed.up` 且天花板上方无阻挡且（`diagonalAim==NONE || current_aim==DiagonalUp`）→ 站立（`ModernPose::Standing`，并按 NES 动作映射回 Standing/AimingUp）；否则不下蹲中按 `up` 不站起（含 `diagonalAim` 按住且 `current_aim == DiagonalDown` 按 `up` 的负例）。
+  3. 变形检查：`changed.down` 且能力集含变形球且（`diagonalAim==NONE || current_aim==DiagonalDown`）→ 进入 `Rolling`；无变形球能力时按 `down` 不下蹲/不 Rolling。
+  4. 瞄准更新（§4.4，`SamusAimCannon` 语义）；蹲姿禁止正上瞄准：若更新后为 `Up` 则改为 `Forward`（MZM `:4307-4309`）。
+  5. 开火：`shoot` 按下沿 → 按当前 `ModernAim` 发出 `FireRequest`（§4.5）；若为射击态可保持蹲姿记录 `ModernPose::Crouching`。
+  6. 转向：按住反向方向 → 翻转 `facing` 并保持下蹲（不移动；对应 `SPOSE_TURNING_AROUND_AND_CROUCHING`）。
+  7. 站起计时器：若按住**面向前进方向**：天花板上方无阻挡且 `modern_crouch_timer > 5` → 站起，否则 `modern_crouch_timer += 1`（天花板挡住时 MZM 的 `timer++` 被短路，不递增）；未按住前进方向 → `modern_crouch_timer = 0`。等价于 MZM `if (!(collision & MIDDLE) && pData->timer++ > 5)`：进入下蹲时 timer=0，连续第 7 个按住前进方向且无天花板的 tick 站起（第 1..6 个检查 `timer` 为 0..5 不满足 `>5`）。
+- **碰撞/受击高度**：不修改 `radius_y`（保留 NES 语义与存档字段）。新增 `CROUCH_HALF_HEIGHT: u8 = 7`（站立 15 − 8；MZM 站姿顶高 -31、蹲姿 -23、块高 16 ⇒ 本仓半高 15/7）与派生访问器：
+  - `collision_half_height()`：现代规则开启且 `ModernPose::Crouching` 时返回 7，否则按原有逻辑（站立/滚球等）返回现值。
+  - `standing_clearance_half_height()`（或等价函数）：检查「能否站起/从蹲姿起跳」时使用站立高度 15（MZM 用 `SAMUS_HITBOX_TYPE_STANDING` 顶高做上方碰撞），不因当前蹲姿矮而漏判。
+  - 物理碰撞调用点统一走 `collision_half_height()`；必须核对的直接 `radius_y` 消费者：`crates/game-core/src/player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`:1161`（动画帧写半径，保持 NES 行为）、`:1578`（滚球半径调整）、`crates/game-core/src/tile_blast.rs:308`。默认关闭时所有值不变。
+  - 校准测试：默认关闭时站立/滚球高度与像素不变；开启下蹲为 7（站起净空仍按 15 判定）；低天花板阻止站起/起跳；蹲姿存档→读档后 `radius_y` 仍为 15、姿态复位为 Standing。
 
 ### 4.4 瞄准方向
 
-证据：`refs/mzm/src/samus.c:2965-3100`（`SamusAimCannon`）、`refs/mzm/include/constants/samus.h:39-41`（`DIAG_AIM_*`）、`:146-147`（`ACD_DIAGONALLY_*`）。
+证据：`refs/mzm/src/samus.c:2955-3100`（`SamusAimCannon`）、`refs/mzm/include/constants/samus.h:39-41`（`DIAG_AIM_NONE/UP/DOWN`）、`:146-147`（`ACD_DIAGONALLY_UP/DOWN`）。规则仅在现代开关（`diagonal_aim` 等）开启时走现代分支；关闭时沿用本仓现有 NES 瞄准行为（`up`→Up、默认 Forward）。
 
-| 姿态 | 输入 | 瞄准 |
+现代瞄准函数（纯函数，输入：动作/空中态、`up/down` 按住、`facing` 按住、`diagonal_aim` 按住、当前 `ModernAim`、`crouch_timer`）逐行：
+
+| 姿态/状态 | 输入 | ModernAim |
 |---|---|---|
-| 站立/落地 | `up` 且当前 timer==0 | 正上（现有行为） |
-| 站立/落地 | `diagonalAim + up` | 斜上 |
-| 站立/落地 | `diagonalAim + down` | 斜下 |
-| 站立/落地 | 其余 | 前向 |
-| 行走（地面） | `up`（无 diagonalAim） | 斜上 |
-| 行走（地面） | `down`（无 diagonalAim） | 斜下 |
-| 行走（地面） | 松开上/下 | 前向 |
-| 下蹲 | `diagonalAim + up/down` | 斜上/斜下 |
-| 下蹲 | 其余（含正上） | 前向 |
-| 空中（跳/旋转/太空跳/螺旋攻击） | `up + 方向` | 斜上 |
-| 空中 | `up` | 正上 |
-| 空中 | `down + 方向` | 斜下 |
-| 空中 | `down` | 正下 |
-| 空中 | 其余 | 前向 |
+| 任意姿态（地面/空中） | `diagonal_aim` 按住 + `down` | DiagonalDown |
+| 任意姿态（地面/空中） | `diagonal_aim` 按住 + 无 `down`，且当前 aim 为 `NONE/Up`（首次按下）或按 `up` | DiagonalUp |
+| 任意姿态（地面/空中） | `diagonal_aim` 按住 + 无 `down`，且当前 aim 已是 Up/DiagonalUp/DiagonalDown（MZM 分支条件不满足） | 保持原 aim（不自动回落或切换） |
+| 站立/落地（本仓 Standing/AimingUp） | 无 `diagonal_aim`：`up` 且 `crouch_timer==0` | Up |
+| 站立/落地 | 无 `diagonal_aim`：其余 | Forward |
+| 行走（Running，地面） | 无 `diagonal_aim`：`up` | DiagonalUp |
+| 行走（Running，地面） | 无 `diagonal_aim`：`down` | DiagonalDown |
+| 行走（Running，地面） | 无 `diagonal_aim`：其余 | Forward |
+| 下蹲（Crouching） | 无 `diagonal_aim` | Forward（禁止正上；`up` 已在站起分支处理） |
+| 空中（Jumping/JumpingAimingUp；Rolling 空中不瞄准） | 无 `diagonal_aim`：`up + 面向前进方向` | DiagonalUp |
+| 空中 | 无 `diagonal_aim`：`up` 单独 | Up |
+| 空中 | 无 `diagonal_aim`：`down + 面向前进方向` | DiagonalDown |
+| 空中 | 无 `diagonal_aim`：`down` 单独 | Down |
+| 空中 | 无 `diagonal_aim`：仅面向前进方向 | Forward |
+| 空中 | 无 `diagonal_aim`：无输入且当前 aim 非 Up/Down | Forward |
 
-- 空中向下瞄准即「跳跃向下攻击」动作基础；开火按当前瞄准方向发射。方向键改变朝向时同步更新方向（沿用现有转向规则，MZM 空中朝向逻辑不在本规则集扩展）。
-- 现有 `PlayerAction::AimingUp`/`JumpingAimingUp` 仅在正上瞄准时使用；斜向/向下瞄准期间保持原动作并通过独立的现代瞄准字段（`ModernAim { Forward, Up, DiagonalUp, DiagonalDown, Down }`）供开火与渲染读取，避免修改 `PlayerAction` 词表与存档编码。
+说明：
+- 「空中」映射 MZM 的 MIDAIR/STARTING_SPIN_JUMP/SPINNING/SPACE_JUMPING/SCREW_ATTACKING/AIMING_WHILE_HANGING；本仓当前可到达的空中态为 `Jumping`/`JumpingAimingUp`，以及旋转跳空中阶段的 `Rolling`（滚球无环臂，瞄准保持 Forward）。太空跳/螺旋攻击属本仓尚未实现的 MZM 能力，不在本阶段测试列中。
+- 现有 `PlayerAction::AimingUp`/`JumpingAimingUp` 只在正上瞄准时使用；斜向/向下瞄准期间保持原动作并通过瞬态字段 `ModernAim { Forward, Up, DiagonalUp, DiagonalDown, Down }` 供开火与渲染读取，不改 `PlayerAction` 词表与存档编码。
+- `crouch_timer` 同时服务站起计时与「站起后短时间内不立刻向上瞄准」（MZM `SamusAimCannon :3030-3041`）；站起后 timer 按 MZM `SamusStanding :4090-4091` 每帧递减到 0。
+- 空中瞄准仅在 `rules.enabled && rules.air_down_aim`（向下/斜下）或 `diagonal_aim`（斜向）开启时生效；默认关闭不影响现有 `AimingUp`/`JumpingAimingUp`。
 
 ### 4.5 开火与弹道
 
-- `FireDirection` 扩展为 `Forwards | Upwards | DiagonalUp | DiagonalDown | Downwards`（`crates/game-core/src/player.rs:185`）；`FireRequest` 同步携带现代瞄准方向。
-- 武器/投射物层按方向与 `facing` 计算初速度与轨迹选择（`crates/game-core/src/weapons.rs:243`、`crates/game-core/src/projectile.rs:84`）；MZM 的斜向/向下弹道向量与速度表在实现前从 `refs/mzm` 取证并写入本 spec 附录（不得凭直觉取值）。
-- 现代规则关闭时 `FireDirection` 只产生 `Forwards`/`Upwards`，既有行为不变。
+- `FireDirection` 扩展为 `Forwards | Upwards | DiagonalUp | DiagonalDown | Downwards`（`crates/game-core/src/player.rs:185`）；`FireRequest` 保持 `{ direction, facing, origin }` 三个字段（不加冗余 `modern_aim`），由当前 `ModernAim` 映射得到 `FireDirection`（Forward→Forwards、Up→Upwards、其余同名映射）。
+- 投射物模型：`Projectile.upward: bool` 改为单一 `direction: FireDirection`（保留 `facing` 决定水平朝向/翻转），`player.rs`/`weapons.rs`/`projectile.rs` 全部方向分支由它推导。
+- **速度与轨迹**（现代规则开启时才产生新方向；设计值，MZM 比例见附录 A）：
+  - Forwards / Upwards 保持 NES 现值（4 px/tick）。
+  - DiagonalUp：x = `facing * 2.8 px/tick`、y = `-2.8 px/tick`；DiagonalDown：x = `facing * 2.8`、y = `+2.8`；Downwards：x = 0、y = `+4 px/tick`。2.8 以 Q8.8 `Fixed { int: 2, frac: 205 }` 表示（≈2.8008 px/tick）。斜向比例取自 MZM `ProjectileMove` 的 0.7 系数（附录 A）；绝对基准速度沿用本仓 NES 光束 4 px/tick；**不继承** Samus 水平速度（MZM 有继承，本仓现代规则暂不采用，记录为设计取舍）。
+  - 生成帧存活/命中/碰撞/销毁逻辑沿用现有投射物系统；朝向翻转（`facing`）与上下左右偏移见下。
+- **枪口偏移**（现代规则设计值，非 NES 保真证据；实现时统一在 `place_at_arm_cannon` 处理，波束按现有 +4 偏移约定）：
+  - Forwards：现有（±8；波束 ±12；y −6）
+  - Upwards：现有（±1；y −16；波束 −20）
+  - DiagonalUp：±8、y −16（波束 ±12、y −20）
+  - DiagonalDown：±8、y +8（波束 ±12、y +12）
+  - Downwards：±1、y +8（波束 ±1、y +12）
+- 动画帧：占位阶段全部复用现有常规弹帧 27（导弹复用 141/139/143 映射，斜向/向下导弹暂用 141）；正式现代弹道帧在 Task 8/9 加入 `game-render-nes` 现代帧表并登记来源（§4.6）。不改 ROM 资产包格式与 NES 帧表。
+- 现代规则关闭时 `FireDirection` 只产生 `Forwards`/`Upwards`，既有行为不变（回归测试）。
+- 验收：方向表逐项测试（速度/每 tick 位移/面向翻转/枪口偏移/命中销毁/默认方向不变）；`Fixed` 数值精确断言。
 
 ### 4.6 动画与素材
 
-- 需要的新帧：下蹲待机、下蹲开火、斜上瞄准/开火、斜下瞄准/开火、空中正下/斜下瞄准/开火（含各朝向翻转）。
-- 素材来源优先级：先查社区 NES 风格素材（记录来源、许可与下载指针）→ 不行则自制并登记（8×8 4 色索引帧，NES 调色板索引）。
-- 禁止搬运 MZM 的 GBA 图形/数据（D5）；素材经 `data/` 或 `game-render-nes` 帧表登记，配合 `docs/findings/` 的素材来源记录。
-- 实现阶段可先用占位帧通过逻辑测试与输入脚本，再以正式素材替换；占位/正式替换都在计划中分步验收。
+- 需要的新帧：下蹲待机、下蹲开火、斜上瞄准/开火、斜下瞄准/开火、空中正下/斜下瞄准/开火（含各朝向翻转）、斜向/向下弹道帧。占位阶段复用现有 NES 帧（下蹲暂用 Standing 帧；斜向/向下暂用 Forwards/Upwards 帧或帧 27），逻辑与输入脚本可先验收。
+- 数据流（P1-6 明确）：`game-render` 的 `PlayerView` 新增 `modern_pose: ModernPose`、`modern_aim: ModernAim`（默认值保持旧构造；`#[derive(Default)]` 或显式字段）；`crates/game-app/src/view.rs` 在构造 `PlayerView` 时从 `Player` 拷贝这两个瞬态字段；`crates/game-render-nes/src/scene.rs` 的 `samus_frame_sprites` 增加现代姿态/瞄准分支（帧选择函数独立，规则关闭/姿态 Standing+Forward 时走原帧号路径，保证像素不变）；`ProjectileView` 增加 `direction`（或 `FireDirection` 的镜像类型）供弹道帧选择。
+- 素材来源优先级：先查社区 NES 风格素材（记录来源、许可与下载指针）→ 不行则自制并登记（8×8 4 色索引帧，NES 调色板索引）。正式现代帧放在 `game-render-nes` 内置帧表（独立于 ROM pack 与 NES 帧表），并在 `docs/findings/modern-player-action-assets.md` 登记帧 ID、尺寸、来源、许可；禁止搬运 MZM 的 GBA 图形/数据（D5）。
+- 占位/正式替换都走独立提交并在计划中标记。
 
-### 4.7 存档与契约
+### 4.7 存档、契约与瞬态生命周期
 
-- 现代姿态/瞄准方向为瞬态：不写入 `PlayerSnapshot`，读档后复位为站立/前向；`SaveSnapshotV3` 布局不变。
+- 现代姿态/瞄准方向/下蹲计时器为瞬态：不写入 `PlayerSnapshot`、`SaveSnapshotV3` 布局与契约字段；`PlayerSnapshot.radius_y` 保持 NES 语义（站立 15）。
+- 复位点（`ModernPose = Standing`、`ModernAim = Forward`、`modern_crouch_timer = 0`）：进入/退出游戏（标题↔游戏）、死亡、重生/新生命、换房（门/电梯）、Morph 进入 Rolling、读档（`restore_snapshot`/`load_from`）、能力/状态重置（`reset_to_new_life` 等）。实现时在对应既有复位函数/转换点统一调用 `reset_modern_state()`，并补对应测试（蹲姿存档→读档复位、死亡/换房/电梯复位）。
 - 契约 `player.action` 仍为 10 个 NES 动作名；现代动作观测点（新契约字段/事件或输入脚本+截图）另行设计，不破坏现有 84 场景。
 
 ## 5. 验收
 
-- 单测（每切片）：规则开关默认关闭不变；下蹲迁移表；碰撞盒高度；瞄准方向表逐行；开火方向/弹道；空中向下射击；存档往返不变。
+- 单测（每切片）：规则开关默认关闭不变（含全组合测试：仅 enabled、仅 crouch、phase1() 全开）；下蹲迁移表（含负例：下蹲 diagonalAim+斜下时 up 不站起、下蹲跳被天花板挡不跳、下蹲 down 无 Morph 不 Rolling、低天花板阻止站起）；碰撞高度（蹲 7、站起净空 15、默认不变、存档 radius_y 15）；瞄准方向表逐行（含 Running+down=DiagonalDown、diagonalAim 按住保持语义、下蹲禁正上、站起后 timer>0 不立即 Up）；开火方向/弹道（5 方向速度/位移/翻转/枪口偏移/命中销毁/默认不变）；空中向下射击（仅可达姿态）；存档往返与读档复位。
 - 可复算输入脚本 + 录屏（人看录像，D8）；默认 256×224 像素不变。
-- 门禁：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；每切片提交后独立 verifier 对抗复核，verdict=pass 才算完成。
+- 门禁：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；baseline 更新（测试数变化）单独 commit 并写原因；每切片提交后独立 verifier 对抗复核，verdict=pass 才算完成。
 
 ## 6. 开放问题（默认假设，待用户确认）
 
-1. 开关形态：默认关闭 + `--modern-actions`（或等价启动参数）开启（默认假设）。
-2. 对角瞄准键位：手柄 L/R，键盘左 Shift/右 Alt（默认假设，可改）。
-3. 素材来源：优先社区素材，否则自制并在 `docs/findings/` 登记（默认假设）。
+1. 开关形态：默认关闭 + `--modern-actions`（等价 `ModernRules::phase1()`）开启（默认假设）。
+2. 对角瞄准键位：手柄 L/R 肩键，键盘左 Shift/右 Alt（默认假设，可改）。
+3. 素材来源：优先社区素材，否则自制并在 `docs/findings/modern-player-action-assets.md` 登记（默认假设）。
 4. 下蹲音效：先用现有音效映射或静音，待音效素材确定（默认假设）。
 5. 范围：是否同时实现「蹲姿再次按 ↓ 变形球」；本 spec 暂按 MZM 语义纳入（默认假设）。
+6. 弹道基准速度：沿用 NES 光束 4 px/tick，斜向每轴 0.7× = 2.8 px/tick，且不继承 Samus 水平速度（设计取舍；MZM 原始为 5 px/tick 移动 + 水平速度继承，见附录 A）。
+
+## 9. 附录 A：弹道取证（MZM，设计参考；只读 `refs/mzm`，不复制数据）
+
+**常量**（`refs/mzm/include/types.h:50-64`）：`SUB_PIXEL_RATIO=4`、`PIXEL_PER_BLOCK=16`、`BLOCK_SIZE=64`、`HALF_BLOCK_SIZE=32`、`QUARTER_BLOCK_SIZE=16`、`EIGHTH_BLOCK_SIZE=8`、`PIXEL_SIZE=4`（单位：子像素；1 px = 4 子像素）。
+
+**`FLOAT_MUL`**（`refs/mzm/include/macros.h:405`）：`(value) * ((s32)((f)*10)) / 10`（整数截断；0.7 → `*7/10`）。
+
+**`ProjectileMove`**（`refs/mzm/src/projectile_util.c:844-900`）：
+- `ACD_UP`：`y -= distance`；`ACD_DOWN`：`y += distance`。
+- `ACD_DIAGONALLY_UP`：`distance = FLOAT_MUL(distance, .7f)`；`y -= distance`；若 `status & PROJ_STATUS_X_FLIP`（向右）`x += distance` 否则 `x -= distance`。
+- `ACD_DIAGONALLY_DOWN`：`distance = FLOAT_MUL(distance, .7f)`；`y += distance`；x 同斜上式按 `X_FLIP` 左右。
+- 默认（水平）：按 `X_FLIP` `x ±= distance`。
+- 末尾：若 `gSamusData.xVelocity` 与投射物方向同向，再将 Samus 速度（`VELOCITY_TO_SUB_PIXEL`）加到 `x`（水平速度继承）。本仓现代规则**不继承**该速度（见 §6 第 6 条）。
+
+**普通光束步长**（`refs/mzm/src/projectile.c:29-55` `ProjectileProcessNormalBeam`）：
+- spawning 阶段：`ProjectileMove(pProj, QUARTER_BLOCK_SIZE)` = 16 子像素 = 4 px/tick。
+- moving 阶段：`ProjectileMove(pProj, QUARTER_BLOCK_SIZE + PIXEL_SIZE)` = 20 子像素 = 5 px/tick。
+- 斜向每轴：0.7× ⇒ spawning `16*7/10 = 11` 子像素 = 2.75 px/tick；moving `20*7/10 = 14` 子像素 = 3.5 px/tick（整数截断）。
+- 可复算核对：`python3 -c "print(16*7//10, 20*7//10, 64//4, 64//8)"` → `11 14 16 8`。
+
+**映射到本仓现代规则**（§4.5）：基准弹速沿用本仓 NES 光束 4 px/tick；斜向每轴 `4 * 0.7 = 2.8 px/tick`（Q8.8 `Fixed { int: 2, frac: 205 }`）；正下 `4 px/tick`；枪口偏移为现代设计值（§4.5）。
