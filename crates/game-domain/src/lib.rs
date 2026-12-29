@@ -59,8 +59,8 @@ pub use room_graph::{
     DoorLink, LayerScroll, RoomBackground, RoomEdge, RoomEdgeKind, RoomGraph, RoomLayer, RoomMetadata, RoomType,
 };
 pub use save::{
-    check_slot, PlayerSnapshot, SaveError, SaveSnapshotV2, SaveStorage, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
-    SAVE_SLOT_COUNT,
+    check_slot, PlayerSnapshot, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData, SAVE_MAGIC,
+    SAVE_SCHEMA_VERSION, SAVE_SLOT_COUNT,
 };
 pub use scroll::{ScrollDirection, Viewport};
 pub use sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};

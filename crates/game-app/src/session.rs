@@ -6,7 +6,9 @@ use game_core::sim::Sim;
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
-use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV2, SaveStorage};
+use game_domain::{
+    check_slot, GameEvent, Mode, Progress, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData,
+};
 use game_platform::PadState;
 use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjection, ViewportGeometry};
 
@@ -393,39 +395,43 @@ impl SimSession {
         let world = self.sim.world();
         let room = world.room?;
         let progress = self.sim.progress();
-        Some(SaveSnapshotV2 {
-            area: world.area,
-            room,
-            map_x: world.viewport.map_x,
-            map_y: world.viewport.map_y,
-            scroll_x: world.viewport.scroll_x,
-            scroll_y: world.viewport.scroll_y,
-            display_page: world.scroll.display_page,
-            direction: world.viewport.direction,
-            scroll_blocks: world.scroll.scroll_blocks,
-            paused: self.sim.paused(),
-            player: player.export_snapshot(),
-            kraid_status: progress.kraid_status(),
-            ridley_status: progress.ridley_status(),
-            bridge_spawned: progress.bridge_spawned(),
-            item_history: self.sim.item_history().entries().to_vec(),
-            missile_tanks: self.progress.missile_tanks,
-            camera_x: self.camera.position_x,
-            camera_y: self.camera.position_y,
-            explored: self.progress.explored.clone(),
-            explored_cells: self
-                .area_worlds
-                .get(&world.area.raw())
-                .map(|area_world| {
-                    area_world
-                        .explored
-                        .cells()
-                        .filter(|cell| area_world.map.cell(*cell).is_some())
-                        .map(|cell| cell.to_world_cell())
-                        .collect()
-                })
-                .unwrap_or_default(),
-        })
+        Some(SaveSnapshotV2::from_parts(
+            SaveWorldData {
+                kraid_status: progress.kraid_status(),
+                ridley_status: progress.ridley_status(),
+                bridge_spawned: progress.bridge_spawned(),
+                item_history: self.sim.item_history().entries().to_vec(),
+                missile_tanks: self.progress.missile_tanks,
+                explored: self.progress.explored.clone(),
+                explored_cells: self
+                    .area_worlds
+                    .get(&world.area.raw())
+                    .map(|area_world| {
+                        area_world
+                            .explored
+                            .cells()
+                            .filter(|cell| area_world.map.cell(*cell).is_some())
+                            .map(|cell| cell.to_world_cell())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            },
+            RunState {
+                area: world.area,
+                room,
+                map_x: world.viewport.map_x,
+                map_y: world.viewport.map_y,
+                scroll_x: world.viewport.scroll_x,
+                scroll_y: world.viewport.scroll_y,
+                display_page: world.scroll.display_page,
+                direction: world.viewport.direction,
+                scroll_blocks: world.scroll.scroll_blocks,
+                paused: self.sim.paused(),
+                player: player.export_snapshot(),
+                camera_x: self.camera.position_x,
+                camera_y: self.camera.position_y,
+            },
+        ))
     }
 
     /// 从快照恢复会话（重建仿真房间/玩家/相机/进度；失败不改状态）。
@@ -433,25 +439,25 @@ impl SimSession {
         if !self.sim.restore_snapshot(snapshot) {
             return false;
         }
-        self.progress.explored = snapshot.explored.clone();
-        self.progress.abilities = snapshot.player.abilities;
-        self.progress.energy_tanks = snapshot.player.energy_tank_count;
-        self.progress.missile_tanks = snapshot.missile_tanks;
-        self.camera = Camera::new(snapshot.camera_x, snapshot.camera_y);
+        self.progress.explored = snapshot.world.explored.clone();
+        self.progress.abilities = snapshot.run.player.abilities;
+        self.progress.energy_tanks = snapshot.run.player.energy_tank_count;
+        self.progress.missile_tanks = snapshot.world.missile_tanks;
+        self.camera = Camera::new(snapshot.run.camera_x, snapshot.run.camera_y);
         self.map_open = false;
         // v2 的 explored_cells 位图权威（非空时直接采用）；v1 读入的位图为空，
         // 按「房号 → 该房号的全部屏幕格」从 RoomKey 列表迁移。
         self.area_worlds.clear();
-        let area = snapshot.area;
-        if snapshot.explored_cells.is_empty() {
+        let area = snapshot.run.area;
+        if snapshot.world.explored_cells.is_empty() {
             self.ensure_world_for_area(area);
         } else {
             self.area_worlds
                 .insert(area.raw(), WorldData::new(area, area_map_grid(area)));
         }
         let world = self.world_data_mut(area);
-        world.mark_explored(CellCoord::new(snapshot.map_x, snapshot.map_y));
-        for cell in &snapshot.explored_cells {
+        world.mark_explored(CellCoord::new(snapshot.run.map_x, snapshot.run.map_y));
+        for cell in &snapshot.world.explored_cells {
             if let Some(coord) = CellCoord::from_world_cell(*cell) {
                 world.mark_explored(coord);
             }
@@ -764,41 +770,63 @@ mod tests {
         player.missiles = 8;
         player.max_missiles = 10;
         let snapshot = SaveSnapshotV2 {
-            area: AreaId::from_raw(0),
-            room: RoomKey::new(AreaId::from_raw(0), 9),
-            map_x: start.map_x,
-            map_y: start.map_y,
-            scroll_x: 120,
-            scroll_y: 8,
-            display_page: 0,
-            direction: start.direction,
-            scroll_blocks: [0, 0],
-            paused: false,
-            player,
-            kraid_status: 129,
-            ridley_status: 2,
-            bridge_spawned: true,
-            item_history: vec![ItemId {
-                kind: ItemKind::MissileTank,
-                map_x: 3,
-                map_y: 4,
-            }],
-            missile_tanks: 2,
-            camera_x: 12,
-            camera_y: 34,
-            explored: vec![
-                RoomKey::new(AreaId::from_raw(0), 9),
-                RoomKey::new(AreaId::from_raw(0), 10),
-            ],
-            explored_cells: explored_cells_for(
-                AreaId::from_raw(0),
-                &[
+            world: SaveWorldData {
+                kraid_status: 129,
+
+                ridley_status: 2,
+
+                bridge_spawned: true,
+
+                item_history: vec![ItemId {
+                    kind: ItemKind::MissileTank,
+                    map_x: 3,
+                    map_y: 4,
+                }],
+
+                missile_tanks: 2,
+
+                explored: vec![
                     RoomKey::new(AreaId::from_raw(0), 9),
                     RoomKey::new(AreaId::from_raw(0), 10),
                 ],
-                start.map_x,
-                start.map_y,
-            ),
+
+                explored_cells: explored_cells_for(
+                    AreaId::from_raw(0),
+                    &[
+                        RoomKey::new(AreaId::from_raw(0), 9),
+                        RoomKey::new(AreaId::from_raw(0), 10),
+                    ],
+                    start.map_x,
+                    start.map_y,
+                ),
+            },
+            run: RunState {
+                area: AreaId::from_raw(0),
+
+                room: RoomKey::new(AreaId::from_raw(0), 9),
+
+                map_x: start.map_x,
+
+                map_y: start.map_y,
+
+                scroll_x: 120,
+
+                scroll_y: 8,
+
+                display_page: 0,
+
+                direction: start.direction,
+
+                scroll_blocks: [0, 0],
+
+                paused: false,
+
+                player,
+
+                camera_x: 12,
+
+                camera_y: 34,
+            },
         };
         assert!(session.restore_snapshot(&snapshot));
         assert_eq!(session.snapshot().expect("恢复后应可快照"), snapshot);
@@ -906,53 +934,75 @@ mod tests {
         player.death_complete = false;
         player.frame_count = 77;
         SaveSnapshotV2 {
-            area: AreaId::from_raw(0),
-            room: RoomKey::new(AreaId::from_raw(0), 9),
-            map_x: start.map_x,
-            map_y: start.map_y,
-            scroll_x: 120,
-            scroll_y: 8,
-            display_page: 0,
-            direction: start.direction,
-            scroll_blocks: [1, 2],
-            paused,
-            player,
-            kraid_status: 2,
-            ridley_status: 1,
-            bridge_spawned: true,
-            item_history: vec![
-                ItemId {
-                    kind: ItemKind::MissileTank,
-                    map_x: 3,
-                    map_y: 4,
-                },
-                ItemId {
-                    kind: ItemKind::MissileTank,
-                    map_x: 5,
-                    map_y: 6,
-                },
-                ItemId {
-                    kind: ItemKind::Bombs,
-                    map_x: 7,
-                    map_y: 8,
-                },
-            ],
-            missile_tanks,
-            camera_x: 12,
-            camera_y: 34,
-            explored: vec![
-                RoomKey::new(AreaId::from_raw(0), 9),
-                RoomKey::new(AreaId::from_raw(0), 10),
-            ],
-            explored_cells: explored_cells_for(
-                AreaId::from_raw(0),
-                &[
+            world: SaveWorldData {
+                kraid_status: 2,
+
+                ridley_status: 1,
+
+                bridge_spawned: true,
+
+                item_history: vec![
+                    ItemId {
+                        kind: ItemKind::MissileTank,
+                        map_x: 3,
+                        map_y: 4,
+                    },
+                    ItemId {
+                        kind: ItemKind::MissileTank,
+                        map_x: 5,
+                        map_y: 6,
+                    },
+                    ItemId {
+                        kind: ItemKind::Bombs,
+                        map_x: 7,
+                        map_y: 8,
+                    },
+                ],
+
+                missile_tanks,
+
+                explored: vec![
                     RoomKey::new(AreaId::from_raw(0), 9),
                     RoomKey::new(AreaId::from_raw(0), 10),
                 ],
-                start.map_x,
-                start.map_y,
-            ),
+
+                explored_cells: explored_cells_for(
+                    AreaId::from_raw(0),
+                    &[
+                        RoomKey::new(AreaId::from_raw(0), 9),
+                        RoomKey::new(AreaId::from_raw(0), 10),
+                    ],
+                    start.map_x,
+                    start.map_y,
+                ),
+            },
+            run: RunState {
+                area: AreaId::from_raw(0),
+
+                room: RoomKey::new(AreaId::from_raw(0), 9),
+
+                map_x: start.map_x,
+
+                map_y: start.map_y,
+
+                scroll_x: 120,
+
+                scroll_y: 8,
+
+                display_page: 0,
+
+                direction: start.direction,
+
+                scroll_blocks: [1, 2],
+
+                paused,
+
+                player,
+
+                camera_x: 12,
+
+                camera_y: 34,
+            },
         }
     }
 
@@ -980,16 +1030,17 @@ mod tests {
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
-        let current = CellCoord::new(snapshot.map_x, snapshot.map_y).to_world_cell();
+        let current = CellCoord::new(snapshot.run.map_x, snapshot.run.map_y).to_world_cell();
         assert!(!projection.fallback, "默认 NES 世界图派生网格，不走占位布局");
-        assert_eq!(projection.area, snapshot.area);
+        assert_eq!(projection.area, snapshot.run.area);
         assert_eq!(projection.current, Some(current));
         assert!(projection.is_explored(current), "当前视口格应标记为已探索");
 
-        let migrated: Vec<_> = game_core::world::area_map_grid(snapshot.area)
+        let migrated: Vec<_> = game_core::world::area_map_grid(snapshot.run.area)
             .instances()
             .filter(|instance| {
                 snapshot
+                    .world
                     .explored
                     .iter()
                     .any(|room| room.index == instance.definition.index)
@@ -1011,11 +1062,16 @@ mod tests {
             return;
         };
         let mut snapshot = snapshot_with_full_player(false, 0);
-        snapshot.explored_cells.clear(); // v1 读入：位图为空，走 RoomKey 迁移
+        snapshot.world.explored_cells.clear(); // v1 读入：位图为空，走 RoomKey 迁移
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
-        let expected = explored_cells_for(snapshot.area, &snapshot.explored, snapshot.map_x, snapshot.map_y);
+        let expected = explored_cells_for(
+            snapshot.run.area,
+            &snapshot.world.explored,
+            snapshot.run.map_x,
+            snapshot.run.map_y,
+        );
         assert_eq!(projection.explored.len(), expected.len());
         for cell in expected {
             assert!(projection.is_explored(cell), "v1 RoomKey 迁移应覆盖屏幕格：{cell:?}");
@@ -1028,13 +1084,13 @@ mod tests {
             return;
         };
         let mut snapshot = snapshot_with_full_player(false, 0);
-        let viewport = CellCoord::new(snapshot.map_x, snapshot.map_y).to_world_cell();
-        let other = area_map_grid(snapshot.area)
+        let viewport = CellCoord::new(snapshot.run.map_x, snapshot.run.map_y).to_world_cell();
+        let other = area_map_grid(snapshot.run.area)
             .instances()
             .map(|instance| instance.cell.to_world_cell())
             .find(|cell| *cell != viewport)
             .expect("默认世界图应有非当前视口格");
-        snapshot.explored_cells = vec![viewport, other];
+        snapshot.world.explored_cells = vec![viewport, other];
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");

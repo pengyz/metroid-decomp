@@ -233,3 +233,4 @@
 ### Task 16: SaveWorldData / RunState 分层
 - `game-engine::save`/`game-domain::save`：`SaveWorldData`（探索位图、道具、hatch、事件、不再生砖块）与 `RunState`（房间/玩家/相机/实体瞬态）；NES v1 快照转换成世界数据；测试 v1→v2 迁移与往返。
 - 提交 `feat(engine): 存档世界数据与运行态分层`。
+- [x] Task 16 已落地（2026-12-29）：`game-domain::save` 拆 `SaveWorldData{kraid_status,ridley_status,bridge_spawned,item_history,missile_tanks,explored,explored_cells}` 与 `RunState{area,room,map_x,map_y,scroll_x,scroll_y,display_page,direction,scroll_blocks,paused,player,camera_x,camera_y}`，`SaveSnapshotV2{world,run}` + `from_parts/world()/run()`；v2 二进制布局不变、v1 读入 `explored_cells` 为空并标 `is_legacy_v1()` 由会话按 RoomKey 迁移；`Sim::restore_snapshot` 与 `SimSession` 读写分层字段；`game-domain`/`game-app` 再导出 `SaveWorldData/RunState`；测试：分层往返、v1→v2 迁移（空位图）、v2 位图权威、旧 RoomKey 屏幕格迁移。

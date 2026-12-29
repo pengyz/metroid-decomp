@@ -227,9 +227,36 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// 版本 1 的存档快照（语义字段，非机器内存映射）。
+/// 存档世界数据层（跨房间持久的进度）：探索、道具、Boss/桥进度。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SaveWorldData {
+    /// Kraid 雕像状态（$687B 语义）。
+    pub kraid_status: u8,
+    /// Ridley 雕像状态（$687C 语义）。
+    pub ridley_status: u8,
+    /// 桥是否已生成。
+    pub bridge_spawned: bool,
+    /// 已拾取道具历史（按追加顺序）。
+    pub item_history: Vec<ItemId>,
+    /// 导弹罐数（Progress.missile_tanks）。
+    pub missile_tanks: u8,
+    /// 已探索房间（按记录顺序；v1 迁移与旧逻辑兼容用）。
+    pub explored: Vec<RoomKey>,
+    /// 屏幕级已探索世界格（v2；v1 读入为空，由会话按世界图从 `explored` 迁移）。
+    pub explored_cells: Vec<MapCell>,
+}
+
+impl SaveWorldData {
+    /// 是否为 v1 读入的世界数据（只有 RoomKey 列表、屏幕位图待迁移）。
+    #[must_use]
+    pub fn is_legacy_v1(&self) -> bool {
+        self.explored_cells.is_empty() && !self.explored.is_empty()
+    }
+}
+
+/// 存档运行态层（当前房间/玩家/相机/门滚动瞬态）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SaveSnapshotV2 {
+pub struct RunState {
     /// 区域。
     pub area: AreaId,
     /// 房间（含区域；`area` 必须与 `room.area` 一致）。
@@ -252,24 +279,39 @@ pub struct SaveSnapshotV2 {
     pub paused: bool,
     /// 玩家状态快照。
     pub player: PlayerSnapshot,
-    /// Kraid 雕像状态（$687B 语义）。
-    pub kraid_status: u8,
-    /// Ridley 雕像状态（$687C 语义）。
-    pub ridley_status: u8,
-    /// 桥是否已生成。
-    pub bridge_spawned: bool,
-    /// 已拾取道具历史（按追加顺序）。
-    pub item_history: Vec<ItemId>,
-    /// 导弹罐数（Progress.missile_tanks）。
-    pub missile_tanks: u8,
     /// 相机世界像素横坐标（应用层现代相机）。
     pub camera_x: u16,
     /// 相机世界像素纵坐标（应用层现代相机）。
     pub camera_y: u16,
-    /// 已探索房间（按记录顺序；v1 迁移与旧逻辑兼容用）。
-    pub explored: Vec<RoomKey>,
-    /// 屏幕级已探索世界格（v2；v1 读入为空，由会话按世界图从 `explored` 迁移）。
-    pub explored_cells: Vec<MapCell>,
+}
+
+/// 版本 2 的存档快照（语义字段，非机器内存映射）：世界数据与运行态分层。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSnapshotV2 {
+    /// 跨房间持久的世界数据。
+    pub world: SaveWorldData,
+    /// 当前运行态。
+    pub run: RunState,
+}
+
+impl SaveSnapshotV2 {
+    /// 由世界数据与运行态组成快照。
+    #[must_use]
+    pub fn from_parts(world: SaveWorldData, run: RunState) -> Self {
+        Self { world, run }
+    }
+
+    /// 跨房间持久的世界数据。
+    #[must_use]
+    pub fn world(&self) -> &SaveWorldData {
+        &self.world
+    }
+
+    /// 当前运行态。
+    #[must_use]
+    pub fn run(&self) -> &RunState {
+        &self.run
+    }
 }
 
 fn action_to_u8(action: PlayerAction) -> u8 {
@@ -405,42 +447,44 @@ impl SaveSnapshotV2 {
     /// 超出上限的已探索房间/道具历史尾部不写入，保证输出始终可被 `decode` 接受。
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
+        let run = &self.run;
+        let world = &self.world;
         let mut payload = Vec::new();
-        payload.push(self.area.raw());
-        payload.push(self.room.index);
-        payload.push(self.map_x);
-        payload.push(self.map_y);
-        payload.extend_from_slice(&self.scroll_x.to_le_bytes());
-        payload.extend_from_slice(&self.scroll_y.to_le_bytes());
-        payload.push(self.display_page);
-        payload.push(self.direction.code());
-        payload.push(self.scroll_blocks[0]);
-        payload.push(self.scroll_blocks[1]);
-        payload.push(u8::from(self.paused));
-        encode_player(&self.player, &mut payload);
-        payload.push(self.kraid_status);
-        payload.push(self.ridley_status);
-        payload.push(u8::from(self.bridge_spawned));
-        let item_len = u32::try_from(self.item_history.len().min(MAX_ITEMS as usize)).unwrap_or(0);
+        payload.push(run.area.raw());
+        payload.push(run.room.index);
+        payload.push(run.map_x);
+        payload.push(run.map_y);
+        payload.extend_from_slice(&run.scroll_x.to_le_bytes());
+        payload.extend_from_slice(&run.scroll_y.to_le_bytes());
+        payload.push(run.display_page);
+        payload.push(run.direction.code());
+        payload.push(run.scroll_blocks[0]);
+        payload.push(run.scroll_blocks[1]);
+        payload.push(u8::from(run.paused));
+        encode_player(&run.player, &mut payload);
+        payload.push(world.kraid_status);
+        payload.push(world.ridley_status);
+        payload.push(u8::from(world.bridge_spawned));
+        let item_len = u32::try_from(world.item_history.len().min(MAX_ITEMS as usize)).unwrap_or(0);
         payload.extend_from_slice(&item_len.to_le_bytes());
-        for item in self.item_history.iter().take(MAX_ITEMS as usize) {
+        for item in world.item_history.iter().take(MAX_ITEMS as usize) {
             payload.push(item.kind.as_u8());
             payload.push(item.map_x);
             payload.push(item.map_y);
         }
-        payload.push(self.missile_tanks);
-        payload.extend_from_slice(&self.camera_x.to_le_bytes());
-        payload.extend_from_slice(&self.camera_y.to_le_bytes());
-        let explored_len = u32::try_from(self.explored.len().min(MAX_EXPLORED as usize)).unwrap_or(0);
+        payload.push(world.missile_tanks);
+        payload.extend_from_slice(&run.camera_x.to_le_bytes());
+        payload.extend_from_slice(&run.camera_y.to_le_bytes());
+        let explored_len = u32::try_from(world.explored.len().min(MAX_EXPLORED as usize)).unwrap_or(0);
         payload.extend_from_slice(&explored_len.to_le_bytes());
-        for key in self.explored.iter().take(MAX_EXPLORED as usize) {
+        for key in world.explored.iter().take(MAX_EXPLORED as usize) {
             payload.push(key.area.raw());
             payload.push(key.index);
         }
         // 与既有列表字段一致：编码端截断超限列表，解码端拒绝超限计数（`cells_len > MAX_EXPLORED_CELLS`）。
-        let cells_len = u32::try_from(self.explored_cells.len().min(MAX_EXPLORED_CELLS as usize)).unwrap_or(0);
+        let cells_len = u32::try_from(world.explored_cells.len().min(MAX_EXPLORED_CELLS as usize)).unwrap_or(0);
         payload.extend_from_slice(&cells_len.to_le_bytes());
-        for cell in self.explored_cells.iter().take(MAX_EXPLORED_CELLS as usize) {
+        for cell in world.explored_cells.iter().take(MAX_EXPLORED_CELLS as usize) {
             payload.extend_from_slice(&cell.x.to_le_bytes());
             payload.extend_from_slice(&cell.y.to_le_bytes());
         }
@@ -629,72 +673,76 @@ impl SaveSnapshotV2 {
         let area = AreaId::from_raw(area_raw);
         let room = RoomKey::new(area, room_index);
         Ok(Self {
-            area,
-            room,
-            map_x,
-            map_y,
-            scroll_x,
-            scroll_y,
-            display_page,
-            direction,
-            scroll_blocks,
-            paused,
-            player: PlayerSnapshot {
-                position: Position { x: px, y: py },
-                action,
-                facing,
-                energy,
-                energy_tank_count,
-                abilities,
-                missiles,
-                max_missiles,
-                missile_mode,
-                invulnerable_frames,
-                story_invulnerable,
-                knockback_dir,
-                knockback_flicker,
-                hit_pending,
-                death_frame_counter,
-                explode_draw_counter,
-                suppress_invincibility_blink,
-                low_health_beep,
-                on_elevator,
-                in_lava,
-                door_data,
-                door_direction,
-                radius_y,
-                physics_active,
-                load_consumed_frame,
-                load_deferred_horz_px,
-                vertical_page_flip,
-                velocity_x_int,
-                velocity_x_frac,
-                velocity_y_int,
-                velocity_y_frac,
-                accel_x,
-                accel_y,
-                subpixel_x,
-                subpixel_y,
-                jump_displacement,
-                max_speed_source,
-                anim_reset,
-                anim_index,
-                anim_delay,
-                anim_frame,
-                on_ground,
-                walk_sound_delay,
-                death_complete,
-                frame_count,
+            world: SaveWorldData {
+                kraid_status,
+                ridley_status,
+                bridge_spawned,
+                item_history,
+                missile_tanks,
+                explored,
+                explored_cells,
             },
-            kraid_status,
-            ridley_status,
-            bridge_spawned,
-            item_history,
-            missile_tanks,
-            camera_x,
-            camera_y,
-            explored,
-            explored_cells,
+            run: RunState {
+                area,
+                room,
+                map_x,
+                map_y,
+                scroll_x,
+                scroll_y,
+                display_page,
+                direction,
+                scroll_blocks,
+                paused,
+                player: PlayerSnapshot {
+                    position: Position { x: px, y: py },
+                    action,
+                    facing,
+                    energy,
+                    energy_tank_count,
+                    abilities,
+                    missiles,
+                    max_missiles,
+                    missile_mode,
+                    invulnerable_frames,
+                    story_invulnerable,
+                    knockback_dir,
+                    knockback_flicker,
+                    hit_pending,
+                    death_frame_counter,
+                    explode_draw_counter,
+                    suppress_invincibility_blink,
+                    low_health_beep,
+                    on_elevator,
+                    in_lava,
+                    door_data,
+                    door_direction,
+                    radius_y,
+                    physics_active,
+                    load_consumed_frame,
+                    load_deferred_horz_px,
+                    vertical_page_flip,
+                    velocity_x_int,
+                    velocity_x_frac,
+                    velocity_y_int,
+                    velocity_y_frac,
+                    accel_x,
+                    accel_y,
+                    subpixel_x,
+                    subpixel_y,
+                    jump_displacement,
+                    max_speed_source,
+                    anim_reset,
+                    anim_index,
+                    anim_delay,
+                    anim_frame,
+                    on_ground,
+                    walk_sound_delay,
+                    death_complete,
+                    frame_count,
+                },
+                camera_x,
+                camera_y,
+            },
         })
     }
 }
@@ -777,32 +825,36 @@ mod tests {
 
     fn sample() -> SaveSnapshotV2 {
         SaveSnapshotV2 {
-            area: AreaId::from_raw(2),
-            room: RoomKey::new(AreaId::from_raw(2), 17),
-            map_x: 3,
-            map_y: 9,
-            scroll_x: 200,
-            scroll_y: 40,
-            display_page: 1,
-            direction: ScrollDirection::Right,
-            scroll_blocks: [1, 0],
-            paused: true,
-            player: sample_player(),
-            kraid_status: 2,
-            ridley_status: 2,
-            bridge_spawned: true,
-            item_history: vec![
-                ItemId::new(ItemKind::Bombs, 1, 2),
-                ItemId::new(ItemKind::EnergyTank, 3, 4),
-            ],
-            missile_tanks: 5,
-            camera_x: 130,
-            camera_y: 70,
-            explored: vec![
-                RoomKey::new(AreaId::from_raw(2), 17),
-                RoomKey::new(AreaId::from_raw(1), 3),
-            ],
-            explored_cells: vec![MapCell::new(3, 9), MapCell::new(4, 9)],
+            world: SaveWorldData {
+                kraid_status: 2,
+                ridley_status: 2,
+                bridge_spawned: true,
+                item_history: vec![
+                    ItemId::new(ItemKind::Bombs, 1, 2),
+                    ItemId::new(ItemKind::EnergyTank, 3, 4),
+                ],
+                missile_tanks: 5,
+                explored: vec![
+                    RoomKey::new(AreaId::from_raw(2), 17),
+                    RoomKey::new(AreaId::from_raw(1), 3),
+                ],
+                explored_cells: vec![MapCell::new(3, 9), MapCell::new(4, 9)],
+            },
+            run: RunState {
+                area: AreaId::from_raw(2),
+                room: RoomKey::new(AreaId::from_raw(2), 17),
+                map_x: 3,
+                map_y: 9,
+                scroll_x: 200,
+                scroll_y: 40,
+                display_page: 1,
+                direction: ScrollDirection::Right,
+                scroll_blocks: [1, 0],
+                paused: true,
+                player: sample_player(),
+                camera_x: 130,
+                camera_y: 70,
+            },
         }
     }
 
@@ -815,9 +867,25 @@ mod tests {
     }
 
     #[test]
+    fn layered_snapshot_round_trips_world_and_run_parts() {
+        let snapshot = sample();
+        let decoded = SaveSnapshotV2::decode(&snapshot.encode()).expect("分层快照应可往返");
+        assert_eq!(decoded.world, snapshot.world);
+        assert_eq!(decoded.run, snapshot.run);
+        assert_eq!(decoded.world(), &snapshot.world);
+        assert_eq!(decoded.run(), &snapshot.run);
+        assert!(!decoded.world.is_legacy_v1(), "带屏幕格的存档不是旧版世界数据");
+        let mut legacy = snapshot.world.clone();
+        legacy.explored_cells.clear();
+        assert!(legacy.is_legacy_v1(), "仅有 RoomKey 列表的世界数据判为旧版");
+        let legacy = SaveSnapshotV2::from_parts(legacy, snapshot.run.clone());
+        assert_eq!(SaveSnapshotV2::decode(&legacy.encode()), Ok(legacy));
+    }
+
+    #[test]
     fn v1_payload_decodes_to_v2_with_empty_explored_cells() {
         let mut v2 = sample();
-        v2.explored_cells = Vec::new();
+        v2.world.explored_cells = Vec::new();
         let bytes = v2.encode();
         let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
         let legacy_payload_len = payload_len - 4; // 去掉 v2 末尾的 cells_len=0
@@ -829,19 +897,19 @@ mod tests {
 
         let decoded = SaveSnapshotV2::decode(&v1).expect("v1 快照应可读入");
         assert_eq!(decoded, v2, "v1 迁移保留全部字段，屏幕格为空待会话按世界图迁移");
-        assert_eq!(decoded.explored, sample().explored);
+        assert_eq!(decoded.world.explored, sample().world.explored);
     }
 
     #[test]
     fn decode_rejects_out_of_range_explored_cells() {
         let mut snapshot = sample();
-        snapshot.explored_cells = vec![MapCell::new(EXPLORED_MAP_SIDE, 0)];
+        snapshot.world.explored_cells = vec![MapCell::new(EXPLORED_MAP_SIDE, 0)];
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidExploredCells)
         );
         let mut snapshot = sample();
-        snapshot.explored_cells = vec![MapCell::new(0, EXPLORED_MAP_SIDE)];
+        snapshot.world.explored_cells = vec![MapCell::new(0, EXPLORED_MAP_SIDE)];
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidExploredCells)
@@ -853,7 +921,7 @@ mod tests {
         let snapshot = sample();
         let mut bytes = snapshot.encode();
         let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
-        let cells_len_offset = 10 + payload_len - 4 - snapshot.explored_cells.len() * 4;
+        let cells_len_offset = 10 + payload_len - 4 - snapshot.world.explored_cells.len() * 4;
         bytes[cells_len_offset..cells_len_offset + 4].copy_from_slice(&(MAX_EXPLORED_CELLS + 1).to_le_bytes());
         let len = bytes.len();
         let checksum = crc32(&bytes[..len - 4]);
@@ -890,19 +958,19 @@ mod tests {
     #[test]
     fn decode_rejects_out_of_range_scroll_and_display_page() {
         let mut snapshot = sample();
-        snapshot.scroll_x = 256;
+        snapshot.run.scroll_x = 256;
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 256, y: 40 })
         );
         let mut snapshot = sample();
-        snapshot.scroll_y = 240;
+        snapshot.run.scroll_y = 240;
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 200, y: 240 })
         );
         let mut snapshot = sample();
-        snapshot.display_page = 2;
+        snapshot.run.display_page = 2;
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDisplayPage(2))
@@ -912,13 +980,13 @@ mod tests {
     #[test]
     fn decode_rejects_invalid_door_data_and_direction() {
         let mut snapshot = sample();
-        snapshot.player.door_data = 3;
+        snapshot.run.player.door_data = 3;
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorData(3))
         );
         let mut snapshot = sample();
-        snapshot.player.door_direction = 0;
+        snapshot.run.player.door_direction = 0;
         assert_eq!(
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorDirection(0))

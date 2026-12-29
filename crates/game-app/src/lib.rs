@@ -12,7 +12,9 @@ pub mod view;
 
 pub use driver::ModernDriver;
 pub use game_core::content::default_room_graph;
-pub use game_domain::save::{check_slot, SaveError, SaveSnapshotV2, SaveStorage, SAVE_SLOT_COUNT};
+pub use game_domain::save::{
+    check_slot, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
+};
 pub use game_domain::{AreaId, MapCell, RoomKey};
 pub use game_engine::{
     project_area_map, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID,

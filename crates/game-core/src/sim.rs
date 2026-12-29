@@ -855,23 +855,24 @@ impl Sim {
     /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用；失败返回 `false`
     /// 且不修改当前状态。
     pub fn restore_snapshot(&mut self, snapshot: &game_domain::SaveSnapshotV2) -> bool {
-        if snapshot.room.area != snapshot.area {
+        if snapshot.run.room.area != snapshot.run.area {
             return false;
         }
-        if snapshot.scroll_x > u16::from(u8::MAX)
-            || snapshot.scroll_y >= u16::from(crate::scroll::SCREEN_HEIGHT)
-            || snapshot.display_page > 1
+        if snapshot.run.scroll_x > u16::from(u8::MAX)
+            || snapshot.run.scroll_y >= u16::from(crate::scroll::SCREEN_HEIGHT)
+            || snapshot.run.display_page > 1
         {
             return false;
         }
-        let area = snapshot.area;
-        let room_no = snapshot.room.index;
-        let direction = snapshot.direction;
-        let Some(room_state) = RoomState::load(area.raw(), room_no, snapshot.map_x, snapshot.map_y, direction) else {
+        let area = snapshot.run.area;
+        let room_no = snapshot.run.room.index;
+        let direction = snapshot.run.direction;
+        let Some(room_state) = RoomState::load(area.raw(), room_no, snapshot.run.map_x, snapshot.run.map_y, direction)
+        else {
             return false;
         };
         let mut player = Player::new_ready();
-        if !player.import_snapshot(&snapshot.player) {
+        if !player.import_snapshot(&snapshot.run.player) {
             return false;
         }
         self.mode = Mode::Game;
@@ -889,35 +890,35 @@ impl Sim {
         self.intro_lock_elapsed = 0;
         self.intro_timer_delay = 0;
         self.timer_delay = 0;
-        self.paused = snapshot.paused;
+        self.paused = snapshot.run.paused;
         self.hold_enemy_frame_increment = false;
         self.room_load_window = None;
         self.world.area = area;
         self.world.viewport = game_domain::Viewport {
-            scroll_x: snapshot.scroll_x,
-            scroll_y: snapshot.scroll_y,
-            map_x: snapshot.map_x,
-            map_y: snapshot.map_y,
+            scroll_x: snapshot.run.scroll_x,
+            scroll_y: snapshot.run.scroll_y,
+            map_x: snapshot.run.map_x,
+            map_y: snapshot.run.map_y,
             direction,
         };
         self.world.scroll = crate::scroll::ScrollRuntime::new(direction);
-        self.world.scroll.display_page = snapshot.display_page;
-        self.world.scroll.scroll_blocks = snapshot.scroll_blocks;
+        self.world.scroll.display_page = snapshot.run.display_page;
+        self.world.scroll.scroll_blocks = snapshot.run.scroll_blocks;
         self.world.door = None;
         self.room = room_state;
-        self.world.room = Some(snapshot.room);
+        self.world.room = Some(snapshot.run.room);
         let viewport = self.world.viewport;
         let runtime = self.world.scroll.clone();
         player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
         self.player = Some(player);
         self.progress = ProgressState::new();
         self.progress
-            .restore_statuses(snapshot.kraid_status, snapshot.ridley_status);
-        if snapshot.bridge_spawned {
+            .restore_statuses(snapshot.world.kraid_status, snapshot.world.ridley_status);
+        if snapshot.world.bridge_spawned {
             self.progress.spawn_bridge();
         }
         let mut item_history = ItemHistory::new();
-        for id in &snapshot.item_history {
+        for id in &snapshot.world.item_history {
             item_history.push(*id);
         }
         self.item_history = item_history;
@@ -934,16 +935,16 @@ impl Sim {
         let name_table = (self.world.scroll.display_page ^ direction.code()) & 1;
         self.power_ups.spawn_for_entry(
             &self.room.special_items,
-            snapshot.map_x,
-            snapshot.map_y,
+            snapshot.run.map_x,
+            snapshot.run.map_y,
             name_table,
             &self.item_history,
         );
         self.doors = DoorSystem::new_with_history(
             &self.room.doors,
             self.room.active_page(),
-            snapshot.map_x,
-            snapshot.map_y,
+            snapshot.run.map_x,
+            snapshot.run.map_y,
             &self.item_history,
         );
         let initial_doors = self.room.doors.clone();
@@ -964,20 +965,20 @@ impl Sim {
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
         self.draw_scroll = DrawScroll {
-            scroll_x: snapshot.scroll_x as u8,
-            scroll_y: snapshot.scroll_y as u8,
+            scroll_x: snapshot.run.scroll_x as u8,
+            scroll_y: snapshot.run.scroll_y as u8,
             display_page: self.world.scroll.display_page,
         };
         self.reload_tourian_for_room();
         // 门滚动块与 Tourian 逃逸无敌派生值在重建流程中被重置/同步；
         // 读档后再按快照恢复玩家侧值（Tourian 逃逸状态是瞬态不入快照，
         // 下一次 tick 会再次由 Tourian 派生）。
-        self.world.scroll.scroll_blocks = snapshot.scroll_blocks;
+        self.world.scroll.scroll_blocks = snapshot.run.scroll_blocks;
         if let Some(player) = self.player.as_mut() {
             let viewport = self.world.viewport;
             let runtime = self.world.scroll.clone();
             player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
-            player.set_story_invulnerable(snapshot.player.story_invulnerable);
+            player.set_story_invulnerable(snapshot.run.player.story_invulnerable);
         }
         self.reset_sound();
         self.prev_title_routine = self.flow.routine();
