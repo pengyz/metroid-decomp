@@ -46,6 +46,16 @@ impl ModernRules {
         }
     }
 
+    /// Phase 1 现代规则集：总开关与下蹲/斜向瞄准/空中向下射击全部开启。
+    pub const fn phase1() -> Self {
+        Self {
+            enabled: true,
+            crouch: true,
+            diagonal_aim: true,
+            air_down_aim: true,
+        }
+    }
+
     /// 下蹲规则是否实际生效。
     pub const fn crouch_active(&self) -> bool {
         self.enabled && self.crouch
@@ -96,6 +106,15 @@ mod tests {
         assert!(!sub_flags_without_enabled.crouch_active());
         assert!(!sub_flags_without_enabled.diagonal_aim_active());
         assert!(!sub_flags_without_enabled.air_down_aim_active());
+    }
+
+    #[test]
+    fn modern_rules_phase1_enables_all() {
+        let rules = ModernRules::phase1();
+        assert!(rules.enabled && rules.crouch && rules.diagonal_aim && rules.air_down_aim);
+        assert!(rules.crouch_active());
+        assert!(rules.diagonal_aim_active());
+        assert!(rules.air_down_aim_active());
     }
 
     #[test]
