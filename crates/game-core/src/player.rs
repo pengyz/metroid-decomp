@@ -877,6 +877,49 @@ impl Player {
         self.modern_crouch_timer = 0;
     }
 
+    /// 空中现代瞄准（`Jumping`/`JumpingAimingUp`）：按 spec §4.4 空中行解析并应用
+    /// `air_down_aim`（向下/斜下）与 `diagonal_aim`（斜向/按住分支）两个开关掩码。
+    /// 返回是否启用现代空中瞄准；关闭时保持 `Forward`（NES 默认行为）。
+    fn modern_air_aim(&mut self, held: &Buttons) -> bool {
+        let diagonal = self.modern_rules.diagonal_aim_active();
+        let down_aim = self.modern_rules.air_down_aim_active();
+        if !diagonal && !down_aim {
+            self.modern_aim = ModernAim::Forward;
+            self.diagonal_aim_state = DiagonalAim::None;
+            return false;
+        }
+        let forward_held = match self.facing {
+            Facing::Right => held.right,
+            Facing::Left => held.left,
+        };
+        let (mut aim, state) = resolve_modern_aim(
+            AimPose::Air,
+            held.up,
+            held.down,
+            forward_held,
+            diagonal && self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        if !down_aim {
+            match aim {
+                ModernAim::Down | ModernAim::DiagonalDown => aim = ModernAim::Forward,
+                _ => {}
+            }
+        }
+        if !diagonal {
+            match aim {
+                ModernAim::DiagonalUp => aim = if held.up { ModernAim::Up } else { ModernAim::Forward },
+                ModernAim::DiagonalDown => aim = if down_aim { ModernAim::Down } else { ModernAim::Forward },
+                _ => {}
+            }
+        }
+        self.modern_aim = aim;
+        self.diagonal_aim_state = if diagonal { state } else { DiagonalAim::None };
+        true
+    }
+
     /// 当前碰撞半高：现代下蹲使用 23px 高的对称等价半径 11（配合中心下移 4px）；
     /// 其余沿用旧 `radius_y`（站立 15 / 滚球 8，逐帧数据维护）。
     pub fn collision_half_height(&self) -> u8 {
@@ -1771,6 +1814,12 @@ impl Player {
 
     fn tick_running_air(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
+        let modern_air = self.modern_air_aim(held);
+        let pointing_up = if modern_air {
+            self.modern_aim == ModernAim::Up
+        } else {
+            held.up
+        };
         // 空中径动画：下落/上升/变高跳截止，再 run→jump 动画切换（仅空中径）。
         if !self.velocity_y.is_negative() {
             if self.jump_displacement < 24 {
@@ -1783,7 +1832,7 @@ impl Player {
                 self.anim_reset = ANIM_SALTO;
             }
             if self.jump_displacement >= VARIABLE_JUMP_THRESHOLD {
-                if held.up {
+                if pointing_up {
                     self.anim_reset = ANIM_JUMP_POINT_UP;
                 }
                 if !held.jump {
@@ -1832,7 +1881,10 @@ impl Player {
         }
         if fire_triggered(intent) {
             // 空中开火按动画位判定（`anim_reset_index==0x35`→向上），不读 held.up。
-            let direction = if self.anim_reset == ANIM_JUMP_POINT_UP {
+            // 现代空中瞄准开启时按当前 `ModernAim` 映射方向。
+            let direction = if modern_air {
+                fire_direction_for_aim(self.modern_aim)
+            } else if self.anim_reset == ANIM_JUMP_POINT_UP {
                 FireDirection::Upwards
             } else {
                 FireDirection::Forwards
@@ -1858,7 +1910,13 @@ impl Player {
 
     fn tick_jumping(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
-        if self.action == PlayerAction::Jumping && held.up {
+        let modern_air = self.modern_air_aim(held);
+        let pointing_up = if modern_air {
+            self.modern_aim == ModernAim::Up
+        } else {
+            held.up
+        };
+        if self.action == PlayerAction::Jumping && pointing_up {
             self.action = PlayerAction::JumpingAimingUp;
             self.anim_reset = ANIM_JUMP_POINT_UP;
         }
@@ -1883,7 +1941,9 @@ impl Player {
             // 0x35 保持到落地（松 UP 不改变）。
         }
         if fire_triggered(intent) {
-            let direction = if self.anim_reset == ANIM_JUMP_POINT_UP {
+            let direction = if modern_air {
+                fire_direction_for_aim(self.modern_aim)
+            } else if self.anim_reset == ANIM_JUMP_POINT_UP {
                 FireDirection::Upwards
             } else {
                 FireDirection::Forwards
@@ -7172,6 +7232,184 @@ mod tests {
             }
         }
         assert!(landed, "应能落回地面");
+    }
+
+    #[test]
+    fn modern_jumping_air_aim_matrix_and_fire() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        player.action = PlayerAction::Jumping;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Down);
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
+        assert_eq!(player.action, PlayerAction::Jumping);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Downwards));
+        // 松开 shoot 再按 down+right+shoot → 斜下开火。
+        let down_right = Buttons {
+            down: true,
+            right: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down_right, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::DiagonalDown);
+        let down_right_shoot = Buttons {
+            down: true,
+            right: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_right_shoot, &mut prev), &layout);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::DiagonalDown));
+        // up+right+shoot → 斜上（动作保持 Jumping，不进 JumpingAimingUp）。
+        let up_right = Buttons {
+            up: true,
+            right: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+        let up_right_shoot = Buttons {
+            up: true,
+            right: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(up_right_shoot, &mut prev), &layout);
+        assert_eq!(player.action, PlayerAction::Jumping);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::DiagonalUp));
+        // up 单独 → Up + JumpingAimingUp。
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(up, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Up);
+        assert_eq!(player.action, PlayerAction::JumpingAimingUp);
+        let up_shoot = Buttons {
+            up: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(up_shoot, &mut prev), &layout);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
+        // diagonal 按住 → 斜上（state Up）。
+        player.set_modern_input(ModernInput { diagonal_aim: true });
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+        assert_eq!(player.diagonal_aim_state, DiagonalAim::Up);
+        // 松开 diag → 回前向。
+        player.set_modern_input(ModernInput { diagonal_aim: false });
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Forward);
+    }
+
+    #[test]
+    fn modern_jumping_aiming_up_fires_diagonal_down_and_down() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        player.action = PlayerAction::JumpingAimingUp;
+        player.anim_reset = ANIM_JUMP_POINT_UP;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let down_right_shoot = Buttons {
+            down: true,
+            right: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_right_shoot, &mut prev), &layout);
+        assert_eq!(player.action, PlayerAction::JumpingAimingUp);
+        assert_eq!(player.modern_aim, ModernAim::DiagonalDown);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::DiagonalDown));
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Down);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Downwards));
+    }
+
+    #[test]
+    fn modern_air_aim_feature_masks_and_default_legacy() {
+        let layout = floor_room();
+        // 仅 air_down_aim：down→Down，up+forward 不产生斜上（回 Up）。
+        let mut player = modern_player(ModernRules {
+            enabled: true,
+            crouch: false,
+            diagonal_aim: false,
+            air_down_aim: true,
+        });
+        player.action = PlayerAction::Jumping;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Down);
+        let up_right = Buttons {
+            up: true,
+            right: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Up);
+        // 仅 diagonal_aim（air_down_aim 关闭）：down 不生效（Forward），up+forward → DiagonalUp。
+        let mut player = modern_player(ModernRules {
+            enabled: true,
+            crouch: false,
+            diagonal_aim: true,
+            air_down_aim: false,
+        });
+        player.action = PlayerAction::Jumping;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Forward);
+        let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+        // 默认关闭：空中 down 保持旧行为（Forward 开火）。
+        let mut player = modern_player(ModernRules::off());
+        player.action = PlayerAction::Jumping;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Forward);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Forwards));
     }
 
     #[test]

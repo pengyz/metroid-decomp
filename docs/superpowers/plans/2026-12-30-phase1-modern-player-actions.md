@@ -190,6 +190,8 @@
 
 **Commit (7):** `feat(core): 空中向下/斜下射击（Phase 1 M4）`
 
+**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `Player::modern_air_aim(held) -> bool`（`resolve_modern_aim(AimPose::Air, ...)` + `air_down_aim`/`diagonal_aim` 掩码：`air_down_aim` 关闭时 Down/DiagonalDown 回退 Forward；`diagonal_aim` 关闭时 DiagonalUp 回退 Up、DiagonalDown 回退 Down，且不启用 diagonal 按住分支）。`tick_jumping` 与 `tick_running_air` 顶部调用（`Rolling` 空中保持 Forward 不变）；两处开火方向改为 `fire_direction_for_aim(self.modern_aim)`；`Jumping→JumpingAimingUp` 及 `ANIM_JUMP_POINT_UP` 切换仅在 aim==Up 时发生。新增 3 测试：`modern_jumping_air_aim_matrix_and_fire`（Jumping 下 down/down+right/up+right/up + diagonal 按住 + 开火方向）、`modern_jumping_aiming_up_fires_diagonal_down_and_down`、`modern_air_aim_feature_masks_and_default_legacy`（仅 air_down_aim、仅 diagonal_aim、默认关闭）。
+
 ---
 
 ## 切片 M5：姿态渲染与素材登记

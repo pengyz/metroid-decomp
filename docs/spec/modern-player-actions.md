@@ -3,7 +3,7 @@
 > 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
 > 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
 > 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
-> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；其余切片待实施。
+> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；M4 Task 7 已落地（空中 `Jumping`/`JumpingAimingUp` 向下/斜下瞄准与开火，Rolling 空中保持 Forward）；其余切片待实施。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
 > [现代化适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)。
@@ -76,7 +76,7 @@
   - `standing_clearance_half_height()`：站起/蹲跳净空检查使用站立半高 `HALF_HEIGHT`（15）；**不得复用 NES 带 `& 7` 对齐门的 `check_move_up`**（真实地面站姿 `y=floor_top-15` 恒为 `y≡1 mod 8`，`check_move_up` 的 `y-radius-8` 永不对齐而恒放行）。判定按 MZM `SamusCheckCollisionAbove(站立顶行)` 几何重叠：站立盒顶行 `row = floor((y_stand - 15)/8)`（与蹲姿盒顶 `y_stand-7` 相差恰好 8px，顶行瓦片不与蹲姿盒重叠），沿水平盒 `HALF_WIDTH` 逐列查 `RoomLayout::is_passable`（含滚屏翻页/借位语义），实现为 `Player::modern_standing_clearance_blocked(room, standing_y)`。
   - 物理碰撞调用点统一走 `collision_half_height()`（`check_move_horizontal_door`、`step_physics` 竖直位移 `ry`、`check_move_down`、`check_move_up`、`standing_on_elevator`、`crates/game-core/src/tile_blast.rs:308`）；`apply_anim_frame_radii` 与滚球起身 `radius_y += 8` 保持 NES 语义不动（旧行号 `:1161`/`:1578`）。下蹲中心偏移为瞬态：`reset_modern_state()` 若当前 Crouching 先撤销偏移；`export_snapshot()` 在蹲姿导出站立中心（`PlayerSnapshot`/`SaveSnapshotV3` 不加字段），读档复位 Standing。默认关闭时所有值不变。
   - 校准测试：默认关闭时站立/滚球高度与像素不变；开启下蹲 `collision_half_height()==11`、几何顶 `y_stand-7`/底 `y_stand+15`、站起净空仍按 15 判定；低天花板（真实地面 y=177 站立 / y=181 蹲姿、实心行与几何重叠）阻止站起/起跳；蹲姿多帧不下坠；蹲姿存档读档后 `radius_y==15`、中心/姿态复位 Standing；规则关闭下一 tick 撤销偏移；空中 Standing 不得进入下蹲；落地按住 down 无新边沿不得进入 NES Rolling；转向不重置/不递增计时；Rolling 空中保持 Forward 且不产生向下/斜下开火。
-  - 2026-12-30 说明：现代瞄准纯函数 `resolve_modern_aim` 已在 Task 6 实现（`crates/game-core/src/player.rs` 的 `AimPose` + `resolve_modern_aim` + `fire_direction_for_aim`；地面/行走/下蹲已接入，空中行仅纯函数覆盖、接线在 Task 7）；本仓无 Skid 动作状态，Skid 仅清 `DiagonalAim` 的规则在实现 Skid 前不适用。
+  - 2026-12-30 说明：现代瞄准纯函数 `resolve_modern_aim` 已在 Task 6 实现（`crates/game-core/src/player.rs` 的 `AimPose` + `resolve_modern_aim` + `fire_direction_for_aim`；地面/行走/下蹲已接入）；空中 `Jumping`/`JumpingAimingUp` 已在 Task 7 接入（`modern_air_aim`，`air_down_aim`/`diagonal_aim` 两个开关掩码）；本仓无 Skid 动作状态，Skid 仅清 `DiagonalAim` 的规则在实现 Skid 前不适用。
 
 ### 4.4 瞄准方向
 
