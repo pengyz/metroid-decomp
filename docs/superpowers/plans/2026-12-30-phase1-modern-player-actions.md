@@ -6,6 +6,10 @@
 > 站起计时器精确化（进入清 0、第 7 个按住前进 tick 站起、天花板阻挡不递增）、碰撞高度不改 `radius_y`（派生访问器 + 全直接消费者清单）、
 > 输入接口定为独立 `ModernInput`（不改 `Buttons`/`InputFrame`）、`ModernRules::phase1()` 与 `--modern-actions` 映射、瞬态复位点、
 > 渲染数据流、弹道证据进 spec 附录 A（Task 5 不再留取证到实现时）、可达姿态矩阵（删不可达太空跳/螺旋项）、补负例、Task 6/7 边界拆分。
+> 2026-12-30 第二轮修订（verifier-p1-spec 复核 `8ecf34fa`）：Task 1 补 `ModernRules::phase1()` + 测试并更正 baseline 记录；Task 2 输入定案为
+> `game-domain` 的 `ModernInput` + `game-shell-pc` 键位读取（Phase 1 仅键盘左 Shift/右 Alt，手柄推迟）；`diagonal_aim_state` 独立状态与互斥瞄准表；
+> `ShotDirection` 放 `game-domain`、`Fixed::new` 与投射物 Q8.8 余量累计；Task 5 补 `game-app/src/view.rs` 与 render-nes 测试字面量；
+> Task 10 补 `game-app/src/script.rs` 现代输入脚本语法；Task 7 删旋转跳瞄准目标（滚球空中保持 Forward）；复位点调用清单与测试。
 
 **Goal:** 在默认关闭的现代规则集下，为玩家增加地面下蹲、地面斜向瞄准、空中向下/斜下瞄准并射击三个现代动作；语义参考 MZM 状态机，默认 NES 保真路径零变化。
 
@@ -30,8 +34,8 @@
 - 现代规则关闭时，下蹲/斜向/向下瞄准分支完全不参与：既有移动、变形球、跳跃、开火、死亡链与存档恢复测试零回退。
 - 现代规则开启时，地面中立态（Standing/AimingUp）按 `down` 先下蹲而不是直接变形球；`Running + down` 是斜下瞄准（MZM `SamusRunning` 无下蹲）；蹲姿再按 `down` 且持变形球能力才变形。
 - 蹲姿碰撞/受击高度变化只影响现代规则路径，不修改 `Player.radius_y`（存档字段保持 15、站立 15、滚球 8）；站起净空用站立高度判定。
-- 瞄准方向表逐行对齐 `docs/spec/modern-player-actions.md` §4.4（含 Running+down=DiagonalDown、diagonalAim 按住保持语义、下蹲禁正上、站起 timer>0 不立即 Up）；斜向/向下发射的投射物速度（Q8.8 精确值）、碰撞与轨迹可观察、可测试。
-- 空中向下/斜下瞄准与射击在可达姿态（Jumping/JumpingAimingUp/旋转跳空中阶段）下不越权、不改变朝向规则；太空跳/螺旋攻击不可达不列测试。
+- 瞄准方向表逐行对齐 `docs/spec/modern-player-actions.md` §4.4（含独立 `diagonal_aim_state`、Running+down=DiagonalDown、diagonalAim 按住保持语义、下蹲禁正上、站起 timer>0 不立即 Up）；斜向/向下发射的投射物速度（Q8.8 精确值、5 tick 累计位置）、碰撞与轨迹可观察、可测试。
+- 空中向下/斜下瞄准与射击仅在可达姿态（Jumping/JumpingAimingUp）下生效；`Rolling` 空中无环臂保持 Forward、不产生向下/斜下 FireRequest；太空跳/螺旋攻击不可达不列测试。
 - 素材占位不进入默认 NES 路径；素材来源记录齐全，不复制 MZM 图形。
 
 ---
@@ -58,19 +62,20 @@
 ### Task 2: 独立 `ModernInput` 与启动参数开关
 
 **Files (2):**
-- Modify: `crates/game-domain/src/modern.rs`（或 `input.rs` 新增独立 `ModernInput { diagonal_aim: bool }`，默认 false；不改 `Buttons`/`InputFrame`）
+- Modify: `crates/game-domain/src/modern.rs`（独立 `ModernInput { diagonal_aim: bool }`，默认 false；不改 `Buttons`/`InputFrame`）
 - Modify: `crates/game-core/src/sim.rs`（`Sim::set_modern_rules`/`set_modern_input` 与访问器，默认关闭/false）
 - Modify: `crates/game-app/src/session/mod.rs`（`SimSession::set_modern_rules`/`set_modern_input` 转发，默认关闭/false）
-- Modify: `crates/game-pc/src/main.rs`（`--modern-actions` 解析 → `ModernRules::phase1()`；键盘左 Shift/右 Alt、手柄 L/R 肩键 → `ModernInput.diagonal_aim`；帮助文案）
-- 修改 `SimSession::new` 的调用点无需改动（签名不变）
+- Modify: `crates/game-shell/game-shell-pc/src/lib.rs`（`PcInput` 增加左 Shift/右 Alt 按住读取的现代输入访问器）
+- Modify: `crates/game-pc/src/main.rs`（`--modern-actions` 解析 → `ModernRules::phase1()`；每帧从 `PcInput` 读取键盘左 Shift/右 Alt → `ModernInput.diagonal_aim`；帮助文案）
+- 修改 `SimSession::new` 的调用点无需改动（签名不变）；Phase 1 只做键盘，手柄推迟（仓库无手柄输入后端）
 
 **Interfaces (2):**
 - Produces: `ModernInput { diagonal_aim: bool }`（独立类型）、`Sim::set_modern_rules/set_modern_input` + 访问器、`SimSession` 同名转发、`--modern-actions` 帮助文案；`--modern-actions` 等价 `ModernRules::phase1()`（全组合测试：off / enabled-only / 单特性 / phase1）。
-- 单元测试：默认 `ModernRules::off()` 与 `ModernInput::default()`；`--modern-actions` 纯函数解析测试（若不可单测则抽纯函数 + 测试）；`ModernRules` 组合生效语义（`enabled && feature`）。
+- 单元测试：默认 `ModernRules::off()` 与 `ModernInput::default()`；`--modern-actions` 纯函数解析测试（若不可单测则抽纯函数 + 测试）；`ModernRules` 组合生效语义（`enabled && feature`）；`game-pc` 命令行解析与 `PcInput` 键位映射测试（若 `PcInput` 不可单测则抽纯函数键位映射）。
 
 **Steps (2):**
-1. 写失败测试：默认输入/规则关闭；规则组合矩阵；启动参数解析纯函数。
-2. 实现独立 `ModernInput`、会话/仿真 setter 与访问器、`--modern-actions` 与键位读取。
+1. 写失败测试：默认输入/规则关闭；规则组合矩阵；启动参数解析纯函数；键位映射纯函数。
+2. 实现独立 `ModernInput`、会话/仿真 setter 与访问器、`game-shell-pc` 键位读取、`--modern-actions` 接线。
 3. `cargo test --workspace --locked`、`cargo fmt --all -- --check`、contract/gates 通过。
 
 **Commit (2):** `feat(input): 独立现代输入层与规则开关管道（Phase 1 M1）`
@@ -82,13 +87,14 @@
 ### Task 3: 下蹲迁移与动作分支（默认关闭不生效）
 
 **Files (3):**
-- Modify: `crates/game-core/src/player.rs`（`ModernPose`/`ModernAim`/`modern_crouch_timer` 瞬态字段与下蹲迁移分支）
-- Modify: `crates/game-core/src/sim.rs`（把 `ModernRules`/`ModernInput` 传进 player tick 上下文）
+- Modify: `crates/game-core/src/player.rs`（`ModernPose`/`ModernAim`/`DiagonalAim`/`modern_crouch_timer` 瞬态字段与下蹲迁移分支、`reset_modern_state()` 调用点）
+- Modify: `crates/game-core/src/sim.rs`（把 `ModernRules`/`ModernInput` 传进 player tick 上下文；死亡/重生/换房/电梯/`restore_snapshot`/`reset_to_new_life` 等复位点调用 `reset_modern_state()`）
+- Modify: `crates/game-app/src/session/save.rs`（读档路径核对/调用 `reset_modern_state()`；必要时在 session 恢复处补位）
 - Modify: `crates/game-core/src/player.rs` 测试
 
 **Interfaces (3):**
 - Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。
-- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonalAim==NONE || aim==DiagonalDown`）；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonalAim` 按住且 `current_aim==DiagonalDown` → 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）。
+- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonalAim==NONE || aim==DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonalAim` 按住且 `current_aim==DiagonalDown` → 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0。
 
 **Steps (3):**
 1. 写失败测试覆盖上述迁移表与负例。
@@ -100,12 +106,12 @@
 ### Task 4: 蹲姿碰撞/受击高度
 
 **Files (4):**
-- Modify: `crates/game-core/src/player.rs`（`CROUCH_HALF_HEIGHT=7`、`collision_half_height()` 现代分支、`standing_clearance_half_height()`；不修改 `radius_y`）
+- Modify: `crates/game-core/src/player.rs`（`CROUCH_HALF_HEIGHT=7`、`collision_half_height()` 现代分支、`standing_clearance_half_height()`、`reset_modern_state()` 的读档/新生命调用点核对；不修改 `radius_y`）
 - Modify: 直接 `radius_y` 消费者的物理碰撞点：`crates/game-core/src/player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`crates/game-core/src/tile_blast.rs:308`（改走派生高度；`:1161`/`:1578` 动画帧半径写入保持 NES 语义，仅核对不破坏）
 
 **Interfaces (4):**
 - Produces: `CROUCH_HALF_HEIGHT`、`collision_half_height()`（现代下蹲返回 7，否则原逻辑）、`standing_clearance_half_height()`（站起/蹲跳净空检查用站立高度 15）；`PlayerSnapshot.radius_y` 保持 15。
-- 单元测试：默认关闭站立 15/滚球 8 不变；开启下蹲碰撞高度 7、站起净空仍 15；低天花板阻止站起与蹲跳；蹲姿存档→读档后 `radius_y==15` 且姿态复位 Standing；物理碰撞消费者用蹲姿高度的用例。
+- 单元测试：默认关闭站立 15/滚球 8 不变；开启下蹲碰撞高度 7、站起净空仍 15；低天花板阻止站起与蹲跳；蹲姿存档→读档后 `radius_y==15` 且姿态复位 Standing；物理碰撞消费者用蹲姿高度的用例；`crates/game-core/src/sim.rs::restore_snapshot` 与 `crates/game-app/src/session/save.rs` 读档路径复位调用。
 
 **Steps (4):**
 1. 写失败测试：现代下蹲高度、站起净空、低天花板、存档 radius_y 不变、默认不变化。
@@ -121,19 +127,22 @@
 ### Task 5: `FireDirection` 与武器/投射物方向扩展（spec 附录 A 已随 2026-12-30 修订落地）
 
 **Files (5):**
-- Modify: `crates/game-core/src/player.rs`（`FireDirection` 增 `DiagonalUp`/`DiagonalDown`/`Downwards`；`FireRequest` 仍 `{direction, facing, origin}`）
+- Modify: `crates/game-core/src/player.rs`（`ShotDirection` 5 方向由 `game-domain` 提供，`pub type FireDirection = game_domain::ShotDirection`；`FireRequest` 仍 `{direction, facing, origin}`；`Fixed::new(int: i8, frac: u8)` 公开构造器）
 - Modify: `crates/game-core/src/weapons.rs`（5 方向速度/枪口偏移/动画帧选择）
-- Modify: `crates/game-core/src/projectile.rs`（`Projectile.upward: bool` → `direction: FireDirection`；移动/碰撞/翻转）
-- Modify: `crates/game-render/src/view.rs` 的 `ProjectileView` 与 `crates/game-render-nes/src/scene.rs` 弹道帧选择（占位帧映射；仅方向字段透传，像素默认路径不变）
+- Modify: `crates/game-core/src/projectile.rs`（`Projectile.upward: bool` → `direction: ShotDirection` + 每轴 `subpixel_x/y` 余量；移动/碰撞/翻转）
+- Modify: `crates/game-core/src/weapons.rs`（`move_projectile` 用 Q8.8 余量累计向零截断；`Fixed::new`；5 方向速度/枪口偏移/帧选择）
+- Modify: `crates/game-domain/src/modern.rs` + `crates/game-domain/src/lib.rs`（`ShotDirection` 定义与导出）
+- Modify: `crates/game-render/src/view.rs` 的 `ProjectileView.direction: ShotDirection` 与 `crates/game-render-nes/src/scene.rs` 弹道帧选择（占位帧映射；仅方向字段透传，像素默认路径不变）
+- Modify: `crates/game-app/src/view.rs`（构造 `ProjectileView` 补 `direction`）与 `crates/game-render-nes/src/scene.rs` 测试字面量
 - Modify: `crates/game-core/src/player.rs`、`crates/game-core/src/weapons.rs`、`crates/game-core/src/projectile.rs` 测试
 
 **Interfaces (5):**
-- Produces: `FireDirection` 5 方向；`FireRequest { direction, facing, origin }`（单一方向字段）；`Projectile.direction: FireDirection`；速度按 spec §4.5/附录 A：Forwards/Upwards 4 px/tick 不变，DiagonalUp/DiagonalDown 每轴 `Fixed { int: 2, frac: 205 }`（≈2.8 px/tick）且 x 符号按 facing，Downwards y=+4 px/tick；枪口偏移按 spec §4.5 表；占位帧：常规弹 27、导弹 141/139/143 映射。
-- 单元测试：5 方向速度/每 tick 位移/面向翻转/枪口偏移/命中销毁；`Fixed` 数值精确断言；默认规则只产生 Forwards/Upwards 且速度/帧/像素不变（回归）；`FireRequest` 字面量更新点全编译通过。
+- Produces: `ShotDirection` 5 方向（`game-domain`，core 以 `FireDirection` 别名沿用）；`FireRequest { direction, facing, origin }`（单一方向字段）；`Projectile.direction: ShotDirection` + `subpixel_x/y` 余量；`Fixed::new(int: i8, frac: u8)`；速度按 spec §4.5/附录 A：Forwards/Upwards 4 px/tick 不变，DiagonalUp/DiagonalDown 每轴 `Fixed::new(2, 205)`（≈2.8 px/tick，向零截断累计，5 tick 位置正 2,5,8,11,14 / 负 -2,-5,-8,-11,-14）且 x 符号按 facing，Downwards y=+4 px/tick；枪口偏移按 spec §4.5 表；占位帧：常规弹 27、导弹 141/139/143 映射。
+- 单元测试：5 方向速度/每 tick 位移/面向翻转/枪口偏移/命中销毁；`Fixed` 数值精确断言与 5 tick 累计位置序列（正/负 2.8008）；默认规则只产生 Forwards/Upwards 且速度/帧/像素不变（回归）；`FireRequest` 字面量更新点全编译通过。
 
 **Steps (5):**
-1. 写失败测试：5 方向开火与投射物移动/碰撞/翻转；默认方向不变。
-2. 实现方向扩展（`FireDirection`、`FireRequest` 消费点、`Projectile`、`weapons::fire`、`place_at_arm_cannon` 偏移、帧选择占位映射）。
+1. 写失败测试：5 方向开火与投射物移动/碰撞/翻转；5 tick 累计位置；默认方向不变。
+2. 实现方向扩展（`ShotDirection`、`FireDirection` 别名、`Fixed::new`、`FireRequest` 消费点、`Projectile` 余量、`weapons::move_projectile`/`fire`、`place_at_arm_cannon` 偏移、帧选择占位映射、`ProjectileView.direction`）。
 3. `cargo test -p game-core -p game-render -p game-render-nes --locked`、全量通过、fmt/contract/gates 通过。
 
 **Commit (5):** `feat(core): 斜向/向下开火方向与弹道（Phase 1 M3）`
@@ -141,12 +150,12 @@
 ### Task 6: 瞄准方向表（纯函数 + 地面/蹲姿/行走接入）
 
 **Files (6):**
-- Modify: `crates/game-core/src/player.rs`（统一 `resolve_modern_aim` 纯函数与技术表；`tick_standing`/`tick_running_ground` 的现代分支调用；下蹲瞄准更新）
+- Modify: `crates/game-core/src/player.rs`（`DiagonalAim` 独立状态；统一 `resolve_modern_aim` 纯函数与技术表；`tick_standing`/`tick_running_ground` 的现代分支调用；下蹲瞄准更新；`diagonal_aim_state` 复位）
 - Modify: `crates/game-core/src/player.rs` 测试（瞄准方向表与纯函数）
 
 **Interfaces (6):**
-- Produces: 纯函数 `resolve_modern_aim(...) -> ModernAim` 逐行实现 spec §4.4 全表（含 diagonalAim 按住保持语义、Running+down=DiagonalDown、下蹲 Forward、空中行——空中仅纯函数覆盖，接线留给 Task 7）；`tick_standing`/`tick_running_ground`/下蹲分支接入；站起后 `crouch_timer>0` 不立即 Up、timer 每帧递减。
-- 单元测试：spec §4.4 每行至少一个用例（含 diagonalAim 按住 + down/无 down/当前 aim 已 Up/斜下、Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 diagonalAim→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向）；默认关闭时瞄准行为不变。
+- Produces: 纯函数 `resolve_modern_aim(...) -> ModernAim` 逐行实现 spec §4.4 全表（含独立 `DiagonalAim` 状态语义、Running+down=DiagonalDown、下蹲 Forward、空中行——空中仅纯函数覆盖，接线留给 Task 7）；`tick_standing`/`tick_running_ground`/下蹲分支接入；站起后 `crouch_timer>0` 不立即 Up、timer 每帧递减。
+- 单元测试：spec §4.4 每行至少一个用例（含 `aim=Up` + `DiagonalAim::None` + 按住 diagonal → DiagonalUp；`aim=Up` + `DiagonalAim::Up` + 继续按住 → 保持 DiagonalUp；`DiagonalAim::Down` + 松开 down 仍按住 → 保持 DiagonalDown；松开 diagonal → 状态归 None 并回非 diagonal 判定；Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 diagonalAim→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向）；默认关闭时瞄准行为不变。
 
 **Steps (6):**
 1. 写失败测试覆盖瞄准表（纯函数全覆盖 + 地面/行走/下蹲接线）。
@@ -167,7 +176,7 @@
 
 **Interfaces (7):**
 - Produces: 空中（可达姿态：`Jumping`、`JumpingAimingUp`；`Rolling` 空中不瞄准）`up`/`down`/`up+facing`/`down+facing`/无输入 → `ModernAim` 按 §4.4；开火按当前 `ModernAim` 生成 `FireRequest`；`air_down_aim` 规则关闭时不启用向下/斜下；`diagonal_aim` 关闭时不启用 diagonalAim 按住分支。
-- 单元测试：跳跃、跳跃瞄准、旋转跳空中阶段（可达路径）各姿态的空中向下/斜下瞄准与开火；方向关闭时的负例；默认关闭时空中只上/前（回归）。
+- 单元测试：跳跃、跳跃瞄准（可达路径）各姿态的空中向下/斜下瞄准与开火；`Rolling` 空中保持 Forward 且不产生向下/斜下 FireRequest；方向关闭时的负例；默认关闭时空中只上/前（回归）。
 
 **Steps (7):**
 1. 写失败测试（可达姿态矩阵 + 规则关闭负例）。
@@ -223,15 +232,17 @@
 ### Task 10: 可复算输入脚本与录屏
 
 **Files (10):**
-- New: `data/scenarios/phase1-modern-actions.script`（沿用既有输入脚本格式：帧区间 + 按键；目录 `data/scenarios/` 与既有脚本一致）
+- Modify: `crates/game-app/src/script.rs`（`parse_keys`/`KeyWindow` 增加现代对角输入 token，如 `DIAG`；脚本播放/headless 路径把对角输入写入 `ModernInput`）
+- New: `data/scenarios/phase1-modern-actions.script`（既有帧区间格式 + `DIAG` 键；与既有脚本目录一致）
 - Update: `docs/superpowers/plans/2026-12-30-phase1-modern-player-actions.md` 验收记录
 
 **Interfaces (10):**
-- Produces: 演示下蹲、斜向瞄准、空中向下射击的输入脚本（含 `--modern-actions` 运行命令与 `ModernInput` 对角瞄准键位）；在 `game-pc` 下运行并产出录屏/截图（产物放 `target/` 或约定目录，不入库）。
+- Produces: 脚本语法支持 `DIAG`（映射 `ModernInput.diagonal_aim`）；headless/窗口脚本播放同时设置 `ModernRules::phase1()`（`--modern-actions` 或脚本带现代动作时）与逐帧 `ModernInput`；解析测试覆盖 `DIAG` 与未知 token 拒绝。
 
 **Steps (10):**
-1. 编写可复算脚本（帧段：站立→下蹲→蹲射→站起→斜向瞄准→斜射→跳跃→空中向下射击），人工查看录屏确认动作可见。
-2. 记录运行命令与产物路径；不把大体积录屏入库（按既有约定）。
+1. 写失败测试：`parse_keys`/脚本解析接受 `DIAG` 并映射到 `ModernInput.diagonal_aim`，未知 token 仍拒绝。
+2. 实现 `script.rs` 扩展与 headless/窗口播放的 `ModernInput` 注入；编写 `data/scenarios/phase1-modern-actions.script`（站立→下蹲→蹲射→站起→斜向瞄准（DIAG + 方向）→斜射→跳跃→空中向下射击）。
+3. `game-pc --modern-actions --script data/scenarios/phase1-modern-actions.script --headless` 可复算运行，人工查看录屏/截图确认动作可见；不把大体积录屏入库。
 
 **Commit (10):** `test(app): Phase 1 输入脚本与录屏验收`
 
