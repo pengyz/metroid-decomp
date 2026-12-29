@@ -38,16 +38,6 @@ pub(crate) fn area_rom_window(area: u8) -> usize {
     AREA_ROM_WINDOWS.get(usize::from(area)).copied().unwrap_or(1)
 }
 
-fn enemy_type_is_metroid(area: u8, enemy_type: u8) -> bool {
-    // `LoadTableAt977B`：`lda L977B,y / asl`，因此 `and #$20` 测的是原始字节 bit4。
-    assets::enemy_facing(area)
-        .get(usize::from(enemy_type & 63))
-        .copied()
-        .unwrap_or(0)
-        & 16
-        != 0
-}
-
 /// `DrawEnemy` 在行为侧需要保留的状态语义：
 /// 空帧 `$F7` 不触碰半径与可见标志；`place==1` 递增 chunky 计时，到 25
 /// 触发 `EnemyCompleteDeath` 并跳过本帧半径/可见性更新。
@@ -293,7 +283,7 @@ pub fn complete_enemy_death(
     }
     let orig_type = pool.enemies[slot_id].enemy_type;
     let l968b = assets::rom_table_968b(area_rom_window(area), orig_type);
-    let metroid = enemy_type_is_metroid(area, orig_type);
+    let metroid = super::metroid::is_metroid_type(area, orig_type);
     {
         let slot = &mut pool.enemies[slot_id];
         slot.enemy_type = if metroid { 32 } else { 0 };
@@ -390,7 +380,7 @@ pub fn react_to_player_projectile(
     let status = pool.enemies[slot_id].status;
     let weapon_action = pool.enemies[slot_id].weapon_action;
     let special = pool.enemies[slot_id].special_attributes;
-    let metroid = enemy_type_is_metroid(area, enemy_type);
+    let metroid = super::metroid::is_metroid_type(area, enemy_type);
     let miniboss = special & 64 != 0;
     if weapon_action == WEAPON_ACTION_ICE && !miniboss && status != STATUS_FROZEN {
         {
@@ -811,7 +801,7 @@ pub fn update_slot(
                     let prev = slot.prev_status;
                     slot.special_attributes = prev & 192;
                     slot.status = prev & 63;
-                    metroid_refreeze = enemy_type_is_metroid(area, slot.enemy_type);
+                    metroid_refreeze = super::metroid::is_metroid_type(area, slot.enemy_type);
                 }
             }
             if metroid_refreeze {

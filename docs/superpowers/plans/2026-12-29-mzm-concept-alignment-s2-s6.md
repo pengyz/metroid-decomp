@@ -153,10 +153,14 @@
 - 每个敌人模块内包含：pose/状态枚举与常量、初始化/生成、AI 步进、动画帧/精灵描述选择、命中盒与接触响应、攻击/弹幕配置；共享数据（槽位数组等）通过框架类型访问，不新增分散表项。
 - 每个迁移步骤：保留旧实现对照测试或逐 tick 等价测试，迁移后旧分支/表项删除；`cargo test --workspace --locked` 全绿。
 
+- [x] E2 已落地（2026-12-29）：skree/waver/ripper/rio/crawler/pipe_bug/squeept/sidehopper AI 迁入各自模块；`pipe_bug_holes.rs` 承接 spawn/empty 槽；`metroid.rs` 承接 `is_metroid_type`；boss 家族由注册表直接指向 `ai_kraid/ai_ridley/ai_kraid_lint/ai_ridley_fireball`（无二次分派）。mellow 生成/更新、projectile/explosions 池原已在各自模块；共享框架只保留跨敌人机制。
+
 ### Task E3: 清理、验收与对抗复核
 - 删除旧分散的按关注点切分的敌人表/分支；确认加新敌人的改动面（模块 + 注册一项）。
 - 跑 `cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；既有用例零回退，差异逐项列出并明确分类（可接受容差 / 逻辑错误必修）。
 - 提交后派独立 verifier 子 agent 证伪复核，verdict=pass 才进入 S3。
+
+- [x] E3 已落地（2026-12-29）：`registry.rs` 为唯一敌人 AI 注册表（26 项）；`ai.rs` 无按敌人分派；验证 `cargo test --workspace --locked` 987 passed、`tools/contract/run.py check` 通过、`gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0。
 
 ---
 

@@ -40,6 +40,16 @@ fn metroid_repel_speed(accel: i8) -> i8 {
     METROID_REPEL_SPEED[((accel as u8 >> 7) & 1) as usize]
 }
 
+/// `LoadTableAt977B`：`lda L977B,y / asl`，因此 `and #$20` 测的是原始字节 bit4。
+pub(crate) fn is_metroid_type(area: u8, enemy_type: u8) -> bool {
+    assets::enemy_facing(area)
+        .get(usize::from(enemy_type & 63))
+        .copied()
+        .unwrap_or(0)
+        & 16
+        != 0
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn metroid(
     _area: u8,

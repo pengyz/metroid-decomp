@@ -6,6 +6,9 @@ use super::geometry::{check_collision_of_slots, normalized_name_table_page};
 use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, PipeBugHoleSlot, PIPE_BUG_HOLE_SLOT_COUNT};
 use super::{EnemyFrameContext, EnemyPool};
 use crate::player::HALF_WIDTH;
+use crate::room::RoomPipeBugHoleRecord;
+
+const PIPE_BUG_HOLE_EMPTY: u8 = 255;
 
 fn update_pipe_bug_hole(
     area: u8,
@@ -100,6 +103,31 @@ pub fn update_pipe_bug_holes(
         update_pipe_bug_hole(ctx.area, &hole, &mut pool.enemies[target_id], ctx, player_radius_y)?;
     }
     Ok(())
+}
+
+/// 房间对象 type7 记录的 PipeBugHole 初始化（`LoadPipeBugHole 07:EC57`）。
+pub fn spawn_pipe_bug_hole(pool: &mut EnemyPool, record: &RoomPipeBugHoleRecord, ctx: &EnemyFrameContext<'_>) {
+    for slot in pool.pipe_bug_holes.iter_mut().rev() {
+        if slot.status == PIPE_BUG_HOLE_EMPTY {
+            slot.enemy_slot = record.enemy_slot;
+            slot.status = record.enemy_type;
+            slot.y = record.y;
+            slot.x = record.x;
+            slot.name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
+            return;
+        }
+    }
+}
+
+/// 新建空池：PipeBugHole 空槽状态为 255（`#FF` 空）。
+pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
+    PipeBugHoleSlot {
+        status: PIPE_BUG_HOLE_EMPTY,
+        enemy_slot: 0,
+        y: 0,
+        x: 0,
+        name_table_page: 0,
+    }
 }
 
 #[cfg(test)]

@@ -367,16 +367,20 @@ pub fn run_boss_ai(
     }
 }
 
-pub(super) fn ai_boss(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
-    run_boss_ai(
-        call.area,
-        call.enemies,
-        call.slot_id,
-        call.ai,
-        call.ctx,
-        call.boss_counters,
-        call.pre_ai_status,
-    )
+pub(super) fn ai_kraid(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    Ok(kraid_ai(call.area, call.enemies, call.boss_counters, call.ctx))
+}
+
+pub(super) fn ai_ridley(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    Ok(ridley_ai(call.area, call.enemies, call.boss_counters, call.ctx))
+}
+
+pub(super) fn ai_kraid_lint(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    Ok(kraid_lint_ai(call.area, call.enemies, call.slot_id, call.ctx))
+}
+
+pub(super) fn ai_ridley_fireball(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    ridley_fireball_ai(call.area, call.enemies, call.slot_id, call.ctx, call.pre_ai_status)
 }
 
 #[cfg(test)]

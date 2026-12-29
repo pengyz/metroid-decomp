@@ -97,23 +97,23 @@ pub const REGISTRY: [EnemyEntry; 26] = [
     },
     EnemyEntry {
         ai: EnemyAi::Kraid,
-        handler: boss::ai_boss,
+        handler: boss::ai_kraid,
     },
     EnemyEntry {
         ai: EnemyAi::KraidLint,
-        handler: boss::ai_boss,
+        handler: boss::ai_kraid_lint,
     },
     EnemyEntry {
         ai: EnemyAi::KraidNail,
-        handler: boss::ai_boss,
+        handler: boss::ai_kraid_lint,
     },
     EnemyEntry {
         ai: EnemyAi::Ridley,
-        handler: boss::ai_boss,
+        handler: boss::ai_ridley,
     },
     EnemyEntry {
         ai: EnemyAi::RidleyFireball,
-        handler: boss::ai_boss,
+        handler: boss::ai_ridley_fireball,
     },
     EnemyEntry {
         ai: EnemyAi::Remove,

@@ -3,13 +3,12 @@
 use game_data::assets;
 
 use super::state::{
-    ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, PipeBugHoleSlot,
-    SkreeProjectileSlot, ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
+    ContactResponse, EnemyExplosionSlot, EnemySlot, MellowHandlerSlot, MellowSlot, SkreeProjectileSlot,
+    ENEMY_EXPLOSION_SLOT_COUNT, ENEMY_SLOT_COUNT, MELLOW_SLOT_COUNT, SKREE_PROJECTILE_SLOT_COUNT,
 };
-use super::{EnemyFrameContext, EnemyPool, EnemyRunError};
+use super::{pipe_bug_holes, EnemyFrameContext, EnemyPool, EnemyRunError};
 use crate::room::{RoomPipeBugHoleRecord, RoomState};
 
-const PIPE_BUG_HOLE_EMPTY: u8 = 255;
 const STATUS_RESTING: u8 = 1;
 
 fn clear_enemy_extra(slot: &mut EnemySlot) {
@@ -189,7 +188,7 @@ impl EnemyPool {
         self.clear_for_room();
         self.load_enemy_records(enemies, ctx)?;
         for record in pipe_bug_holes {
-            self.spawn_pipe_bug_hole(record, ctx);
+            pipe_bug_holes::spawn_pipe_bug_hole(self, record, ctx);
         }
         Ok(())
     }
@@ -228,23 +227,9 @@ impl EnemyPool {
     ) -> Result<(), EnemyRunError> {
         self.load_enemy_records(enemies, ctx)?;
         for record in pipe_bug_holes {
-            self.spawn_pipe_bug_hole(record, ctx);
+            pipe_bug_holes::spawn_pipe_bug_hole(self, record, ctx);
         }
         Ok(())
-    }
-
-    /// 房间对象 type7 记录的 PipeBugHole 初始化（`LoadPipeBugHole 07:EC57`）。
-    pub fn spawn_pipe_bug_hole(&mut self, record: &RoomPipeBugHoleRecord, ctx: &EnemyFrameContext<'_>) {
-        for slot in self.pipe_bug_holes.iter_mut().rev() {
-            if slot.status == PIPE_BUG_HOLE_EMPTY {
-                slot.enemy_slot = record.enemy_slot;
-                slot.status = record.enemy_type;
-                slot.y = record.y;
-                slot.x = record.x;
-                slot.name_table_page = (ctx.name_table_control ^ ctx.scroll_direction.code()) & 1;
-                return;
-            }
-        }
     }
 
     /// 房间载入时按出现顺序应用 type1 与 type7 记录。
@@ -255,20 +240,9 @@ impl EnemyPool {
     ) -> Result<(), EnemyRunError> {
         self.load_room_enemies(room, ctx)?;
         for record in &room.pipe_bug_holes {
-            self.spawn_pipe_bug_hole(record, ctx);
+            pipe_bug_holes::spawn_pipe_bug_hole(self, record, ctx);
         }
         Ok(())
-    }
-}
-
-/// 新建空池：PipeBugHole 空槽状态为 255（`#FF` 空）。
-pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
-    PipeBugHoleSlot {
-        status: PIPE_BUG_HOLE_EMPTY,
-        enemy_slot: 0,
-        y: 0,
-        x: 0,
-        name_table_page: 0,
     }
 }
 
@@ -488,14 +462,14 @@ mod tests {
         let mut rng = super::super::RngState::new();
         let mut c = ctx(&layout, &mut rng);
         let mut pool = EnemyPool::new();
-        pool.pipe_bug_holes = [empty_pipe_bug_hole(); 4];
+        pool.pipe_bug_holes = [pipe_bug_holes::empty_pipe_bug_hole(); 4];
         let rec = RoomPipeBugHoleRecord {
             enemy_slot: 16,
             enemy_type: 7,
             y: 40,
             x: 80,
         };
-        pool.spawn_pipe_bug_hole(&rec, &c);
+        pipe_bug_holes::spawn_pipe_bug_hole(&mut pool, &rec, &c);
         assert_eq!(pool.pipe_bug_holes[3].status, 7, "从槽3向前找空槽");
         assert_eq!(pool.pipe_bug_holes[3].enemy_slot, 16);
         assert_eq!(pool.pipe_bug_holes[3].x, 80);
