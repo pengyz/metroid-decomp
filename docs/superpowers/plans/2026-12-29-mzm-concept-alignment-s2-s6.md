@@ -172,7 +172,7 @@
 - 新增 `RoomDefinitionKey { area: AreaId, index: u8 }`、`RoomDefinition { key, layout: RoomLayout }`、`CellCoord { map_x: u8, map_y: u8 }`、`RoomInstance { cell: CellCoord, definition: RoomDefinitionKey }`、`AreaMapGrid { width: u8, height: u8, cells: Vec<Option<RoomInstance>> }`、`WorldData { area: AreaId, map: AreaMapGrid, explored: ... }`；
 - 测试：`area_map_grid_stores_instances_per_cell`、`empty_cell_is_none`、`world_data_starts_empty`。
 - 提交 `feat(engine): 房间定义/实例与区域地图网格类型`。
-- [x] Task 6 已落地（2026-12-29）：`crates/game-engine/src/room.rs` 类型（`RoomDefinitionKey/RoomDefinition/CellCoord/RoomInstance/AreaMapGrid/WorldData/Explored`）+ 6 个引擎测试。
+- [x] Task 6 已落地（2026-12-29）：`crates/game-engine/src/room.rs` 类型（`RoomDefinitionKey/RoomDefinition/CellCoord/RoomInstance/AreaMapGrid/WorldData/Explored`）+ 7 个引擎测试（Task 6 类型 5 个 + Task 8 位图 2 个）。
 
 ### Task 7: NES 世界图 → AreaMapGrid 派生
 - `game-core::content`（或新 `world` 模块）提供 `area_map_grid(area: AreaId) -> AreaMapGrid`，对 32×32 WorldMap 每格非 0xFF 房号填 `RoomInstance { cell, definition: { area, index: room } }`；
@@ -190,7 +190,7 @@
 - `game-engine::map` 的投影从 `&RoomGraph`/`RoomKey` 改为 `&WorldData`/`&AreaMapGrid`（或新增函数，旧 API 保留到 S6 迁移完成）；`game-app::session.progress/map_projection` 改用世界数据；默认资产投影结果与旧路径一致（NES 默认房号逐格）。
 - 测试：511 格投影 = 旧 `project_area_map` 对默认内容的结果；探索 2 格 → 投影高亮 2 格。
 - 提交 `feat(engine): 地图投影改按房间实例/地图格`。
-- [x] Task 9 已落地（2026-12-29）：`project_world_map(&WorldData, Option<CellCoord>)`（旧 `project_area_map` 保留到 S6）；`SimSession` 按区域缓存 `WorldData`（`area_map_grid` 派生 + `Progress.explored` RoomKey 迁移为同房号全部屏幕格），`step()` 标记当前视口格、`restore_snapshot()` 重建并标记快照视口格、`map_projection()` 改用世界图；测试：511 格默认投影（game-core）、2 格高亮/空网格回退（game-engine）、session 屏幕格迁移与当前格。
+- [x] Task 9 已落地（2026-12-29）：`project_world_map(&WorldData, Option<CellCoord>)`（旧 `project_area_map` 保留到 S6）；`SimSession` 按区域缓存 `WorldData`（`area_map_grid` 派生 + `Progress.explored` RoomKey 迁移为同房号全部屏幕格），`step()` 标记当前视口格、`restore_snapshot()` 重建并标记快照视口格、`map_projection()` 改用世界图；测试：511 格默认投影（game-core）、2 格高亮/空网格回退（game-engine）、session 屏幕格迁移与当前格。更正（verifier-s3b P2-1）：默认资产旧 `project_area_map` 路径是 row-major 占位（`RoomMetadata.map` 未声明，`fallback=true`），S3 改用 NES 世界图真实坐标属有意的行为升级，不再追求与旧路径逐格等价。
 
 ### Task 10: 存档 v2 与迁移
 - `SaveSnapshotV1` → 新版本（v2）增加 `explored_cells` 位图/世界数据；旧 v1 读入按 RoomKey→当前地图格迁移；`crates/game-domain/src/save.rs` 版本化 + CRC；测试迁移往返/损坏拒绝。

@@ -156,8 +156,10 @@ impl SimSession {
                 }
             }
         } else {
-            // 离开游戏内（标题/密码/游戏结束）时清空本次会话的应用层进度。
+            // 离开游戏内（标题/密码/游戏结束）时清空本次会话的应用层进度与
+            // 按区域缓存的探索世界数据，避免上一局的屏幕格泄漏到新一局/存档。
             self.progress = Progress::new();
+            self.area_worlds.clear();
             self.map_open = false;
         }
         events
@@ -1032,6 +1034,31 @@ mod tests {
         );
         assert!(projection.is_explored(viewport));
         assert!(projection.is_explored(other));
+    }
+
+    #[test]
+    fn session_clears_explored_world_cache_when_leaving_game() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let snapshot = snapshot_with_full_player(false, 0);
+        assert!(session.restore_snapshot(&snapshot));
+        let before = session.map_projection().expect("进入游戏后有地图投影");
+        assert!(before.explored.len() > 1, "快照应含多个已探索屏幕格");
+
+        // 复位回标题/断电：离开游戏内必须清空按区域的探索缓存，
+        // 否则新一局会把上一局的屏幕格带进地图投影与 v2 存档。
+        session.sim_mut().reset_power_on();
+        let neutral = input_from_pads(0, 0);
+        session.step(&neutral);
+        assert!(session.snapshot().is_none(), "离开游戏后不应可快照");
+
+        let after = session.map_projection().expect("离开游戏后仍可投影初始世界");
+        assert!(
+            after.explored.is_empty(),
+            "离开游戏后不应保留上一局的探索屏幕格，实际 {} 格",
+            after.explored.len()
+        );
     }
 
     #[test]

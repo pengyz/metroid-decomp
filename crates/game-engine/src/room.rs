@@ -101,9 +101,14 @@ pub struct AreaMapGrid {
 impl AreaMapGrid {
     /// 新建空网格（`width`×`height`，全部为 `None`）。
     ///
-    /// `u8` 边长最大 255，`width * height` 用 `usize` 计算不截断。
+    /// 区域世界图网格边长上限为 [`AREA_MAP_GRID_SIZE`]（32）：行位图
+    /// [`Explored`] 每行用 `u32` 存 bit，超过 32 格无法表示。
     #[must_use]
     pub fn new(width: u8, height: u8) -> Self {
+        assert!(
+            width <= AREA_MAP_GRID_SIZE && height <= AREA_MAP_GRID_SIZE,
+            "区域地图网格边长不能超过 {AREA_MAP_GRID_SIZE}：{width}x{height}"
+        );
         let len = usize::from(width) * usize::from(height);
         Self {
             width,
@@ -390,6 +395,12 @@ mod tests {
         assert_eq!(world, MapCell::new(31, 17));
         assert_eq!(CellCoord::from_world_cell(world), Some(cell));
         assert_eq!(CellCoord::from_world_cell(MapCell::new(256, 0)), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "区域地图网格边长不能超过 32")]
+    fn area_map_grid_rejects_more_than_world_map_size() {
+        let _ = AreaMapGrid::new(AREA_MAP_GRID_SIZE + 1, AREA_MAP_GRID_SIZE);
     }
 
     #[test]

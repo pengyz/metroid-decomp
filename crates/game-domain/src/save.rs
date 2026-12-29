@@ -437,6 +437,7 @@ impl SaveSnapshotV2 {
             payload.push(key.area.raw());
             payload.push(key.index);
         }
+        // 与既有列表字段一致：编码端截断超限列表，解码端拒绝超限计数（`cells_len > MAX_EXPLORED_CELLS`）。
         let cells_len = u32::try_from(self.explored_cells.len().min(MAX_EXPLORED_CELLS as usize)).unwrap_or(0);
         payload.extend_from_slice(&cells_len.to_le_bytes());
         for cell in self.explored_cells.iter().take(MAX_EXPLORED_CELLS as usize) {
@@ -845,6 +846,19 @@ mod tests {
             SaveSnapshotV2::decode(&snapshot.encode()),
             Err(SaveError::InvalidExploredCells)
         );
+    }
+
+    #[test]
+    fn decode_rejects_too_many_explored_cells() {
+        let snapshot = sample();
+        let mut bytes = snapshot.encode();
+        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
+        let cells_len_offset = 10 + payload_len - 4 - snapshot.explored_cells.len() * 4;
+        bytes[cells_len_offset..cells_len_offset + 4].copy_from_slice(&(MAX_EXPLORED_CELLS + 1).to_le_bytes());
+        let len = bytes.len();
+        let checksum = crc32(&bytes[..len - 4]);
+        bytes[len - 4..].copy_from_slice(&checksum.to_le_bytes());
+        assert_eq!(SaveSnapshotV2::decode(&bytes), Err(SaveError::InvalidExploredCells));
     }
 
     #[test]
