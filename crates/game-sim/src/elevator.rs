@@ -258,7 +258,7 @@ impl ElevatorSystem {
     /// `UpdateSamus` 内、`Elevator` 状态机在旧 `UpdateElevator` 内）：
     /// 站顶判定 → 按十态推进 → 换区/结局只登记请求，房间/区域重载由 `Sim` 消费。
     pub fn update(&mut self, player: &mut Player, scroll: &mut ScrollState, intent: &InputIntent) {
-        let on_top = self.player_is_on_top(player, scroll.viewport.scroll_y);
+        let on_top = self.player_is_on_top(player, scroll.viewport.scroll_y as u8);
         self.update_with_on_top(player, scroll, intent, on_top);
     }
 
@@ -312,7 +312,7 @@ impl ElevatorSystem {
                     return;
                 }
                 set_elevator_player_x(player);
-                let delta = elevator.position_x.wrapping_sub(scroll.viewport.scroll_x);
+                let delta = elevator.position_x.wrapping_sub(scroll.viewport.scroll_x as u8);
                 if delta & UPWARD_BIT != 0 {
                     let _ = scroll.scroll_right();
                 } else {
@@ -469,7 +469,7 @@ fn set_elevator_player_x(player: &mut Player) {
 
 fn move_player_with_elevator(player: &mut Player, scroll: &mut ScrollState, upward: bool) {
     let y = (player.position.y & 255) as u8;
-    let screen_y = y.wrapping_sub(scroll.viewport.scroll_y);
+    let screen_y = y.wrapping_sub(scroll.viewport.scroll_y as u8);
     if upward {
         if screen_y < SCROLL_UP_TRIGGER {
             let _ = scroll.scroll_up();

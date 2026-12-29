@@ -383,8 +383,8 @@ impl Sim {
                 player_name_table_page: 0,
                 frame_count: 0,
                 scroll_direction: world.viewport.direction,
-                scroll_x: world.viewport.scroll_x,
-                scroll_y: world.viewport.scroll_y,
+                scroll_x: world.viewport.scroll_x as u8,
+                scroll_y: world.viewport.scroll_y as u8,
                 name_table_control: world.scroll.display_page,
                 layout: &room.layout,
                 rng: &mut rng,
@@ -408,8 +408,8 @@ impl Sim {
             ctx.kraid_ridley_present
         };
         let draw_scroll = DrawScroll {
-            scroll_x: world.viewport.scroll_x,
-            scroll_y: world.viewport.scroll_y,
+            scroll_x: world.viewport.scroll_x as u8,
+            scroll_y: world.viewport.scroll_y as u8,
             display_page: world.scroll.display_page,
         };
         Some(Self {
@@ -566,7 +566,7 @@ impl Sim {
 
     /// 当前视野横向像素偏移（`world.scroll_x` 投影源）。
     pub fn scroll_x(&self) -> u8 {
-        self.world.viewport.scroll_x
+        self.world.viewport.scroll_x as u8
     }
 
     /// 当前视野纵向像素偏移（`world.scroll_y` 投影源）。
@@ -580,7 +580,7 @@ impl Sim {
                 return ending.scroll_y;
             }
         }
-        self.world.viewport.scroll_y
+        self.world.viewport.scroll_y as u8
     }
 
     /// 当前世界图横向坐标（`world.map_x` 投影源）。
@@ -742,6 +742,11 @@ impl Sim {
         self.entering_remaining
     }
 
+    /// 开场锁剩余 tick（进引擎前 >0）。
+    pub fn intro_lock_remaining(&self) -> u32 {
+        self.intro_lock_remaining
+    }
+
     /// 开场锁总时长（ready 拍冻结；进引擎前 >0）。
     pub fn intro_lock_total(&self) -> u32 {
         self.intro_lock_total
@@ -841,6 +846,142 @@ impl Sim {
     /// 硬复位（上电）：完整重建开机初始语义状态。
     pub fn reset_power_on(&mut self) {
         *self = Self::new().expect("Sim 复位失败：起始房间资产不可用");
+    }
+
+    /// 由存档快照重建游戏内会话（P0-4）：按快照恢复区域/房间/玩家/相机与房间系统。
+    ///
+    /// 只恢复语义快照字段（房间、玩家位置/动作/朝向/能量/能力/导弹、相机偏移、
+    /// 显示页与方向）；房间瞬态（敌人/门/弹幕/计时器）按新载入房间重置。
+    /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用；失败返回 `false`
+    /// 且不修改当前状态。
+    pub fn restore_snapshot(&mut self, snapshot: &game_domain::SaveSnapshotV1) -> bool {
+        if snapshot.room.area != snapshot.area {
+            return false;
+        }
+        if snapshot.scroll_x > u16::from(u8::MAX)
+            || snapshot.scroll_y >= u16::from(crate::scroll::SCREEN_HEIGHT)
+            || snapshot.display_page > 1
+        {
+            return false;
+        }
+        let area = snapshot.area;
+        let room_no = snapshot.room.index;
+        let direction = snapshot.direction;
+        let Some(room_state) = RoomState::load(area.raw(), room_no, snapshot.map_x, snapshot.map_y, direction) else {
+            return false;
+        };
+        let mut player = Player::new_ready();
+        if !player.import_snapshot(&snapshot.player) {
+            return false;
+        }
+        self.mode = Mode::Game;
+        self.flow = TitleFlow::new();
+        self.pending_mode_switch = false;
+        self.pending_password = None;
+        self.restored_player = None;
+        self.pending_go_password = false;
+        self.pending_title_switch = false;
+        self.pending_prepare_game_over = false;
+        self.wait_timer = None;
+        self.entering_remaining = 0;
+        self.intro_lock_remaining = 0;
+        self.intro_lock_total = 0;
+        self.intro_lock_elapsed = 0;
+        self.intro_timer_delay = 0;
+        self.timer_delay = 0;
+        self.paused = snapshot.paused;
+        self.hold_enemy_frame_increment = false;
+        self.room_load_window = None;
+        self.world.area = area;
+        self.world.viewport = game_domain::Viewport {
+            scroll_x: snapshot.scroll_x,
+            scroll_y: snapshot.scroll_y,
+            map_x: snapshot.map_x,
+            map_y: snapshot.map_y,
+            direction,
+        };
+        self.world.scroll = crate::scroll::ScrollRuntime::new(direction);
+        self.world.scroll.display_page = snapshot.display_page;
+        self.world.scroll.scroll_blocks = snapshot.scroll_blocks;
+        self.world.door = None;
+        self.room = room_state;
+        self.world.room = Some(snapshot.room);
+        let viewport = self.world.viewport;
+        let runtime = self.world.scroll.clone();
+        player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
+        self.player = Some(player);
+        self.progress = ProgressState::new();
+        self.progress
+            .restore_statuses(snapshot.kraid_status, snapshot.ridley_status);
+        if snapshot.bridge_spawned {
+            self.progress.spawn_bridge();
+        }
+        let mut item_history = ItemHistory::new();
+        for id in &snapshot.item_history {
+            item_history.push(*id);
+        }
+        self.item_history = item_history;
+        self.statues.load(
+            &self.room.statues,
+            &mut self.progress,
+            self.world.scroll.display_page,
+            direction,
+        );
+        self.power_ups = PickupSystem::new();
+        self.drawn_items = [PowerUpSlot::empty(); 2];
+        self.drawn_frame_count = 255;
+        self.update_item_room_music_for_room(room_no);
+        let name_table = (self.world.scroll.display_page ^ direction.code()) & 1;
+        self.power_ups.spawn_for_entry(
+            &self.room.special_items,
+            snapshot.map_x,
+            snapshot.map_y,
+            name_table,
+            &self.item_history,
+        );
+        self.doors = DoorSystem::new_with_history(
+            &self.room.doors,
+            self.room.active_page(),
+            snapshot.map_x,
+            snapshot.map_y,
+            &self.item_history,
+        );
+        let initial_doors = self.room.doors.clone();
+        self.reset_scroll_blocks_for_doors(name_table, &initial_doors);
+        let enemy_records = self.room.enemies.clone();
+        let pipe_records = self.room.pipe_bug_holes.clone();
+        self.load_records_into_pool(&enemy_records, &pipe_records, true);
+        let elevator_page = (self.world.scroll.display_page ^ direction.code()) & 1;
+        self.elevators = ElevatorSystem::new(&self.room, elevator_page);
+        self.elevators.sync_world(&mut self.world);
+        self.weapons = WeaponSystem::new();
+        self.tile_blasts = TileBlastSystem::default();
+        self.enemies.reset_boss_counters();
+        self.tourian.reset();
+        self.ending_elevator_marked = false;
+        self.pending_ending_switch = false;
+        self.ending = None;
+        self.mother_brain_status = 0;
+        self.end_timer_high_byte = 255;
+        self.draw_scroll = DrawScroll {
+            scroll_x: snapshot.scroll_x as u8,
+            scroll_y: snapshot.scroll_y as u8,
+            display_page: self.world.scroll.display_page,
+        };
+        self.reload_tourian_for_room();
+        // 门滚动块与 Tourian 逃逸无敌派生值在重建流程中被重置/同步；
+        // 读档后再按快照恢复玩家侧值（Tourian 逃逸状态是瞬态不入快照，
+        // 下一次 tick 会再次由 Tourian 派生）。
+        self.world.scroll.scroll_blocks = snapshot.scroll_blocks;
+        if let Some(player) = self.player.as_mut() {
+            let viewport = self.world.viewport;
+            let runtime = self.world.scroll.clone();
+            player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
+            player.set_story_invulnerable(snapshot.player.story_invulnerable);
+        }
+        self.reset_sound();
+        self.prev_title_routine = self.flow.routine();
+        true
     }
 
     /// 放置型换区（`area` provision / 原版 `DestroyEnemies 07:C8BB` 语义）。
@@ -996,6 +1137,28 @@ impl Sim {
     /// EndTimer 高字节（`$FF`=未启动）。
     pub fn end_timer_high_byte(&self) -> u8 {
         self.end_timer_high_byte
+    }
+
+    /// 当前是否处于可快照的稳定态：游戏内、玩家/房间存在，且不在载房冻结窗、
+    /// 门过渡、电梯运行、WaitTimer、开场进入/开场锁、Tourian 逃逸计时、
+    /// MotherBrain 战斗/剧情状态或标题/密码转场待切换拍中。
+    /// 这些瞬态/计时/战斗状态未纳入 `SaveSnapshotV1`，因此快照只接受稳定态。
+    pub fn is_stable_for_snapshot(&self) -> bool {
+        self.mode == Mode::Game
+            && self.player.is_some()
+            && self.world.room.is_some()
+            && self.room_load_window_remaining() == 0
+            && self.door_scroll_status() == 0
+            && self.door_entry_status() == 0
+            && matches!(self.elevators.phase(), ElevatorPhase::Empty | ElevatorPhase::Idle)
+            && self.end_timer_high_byte == 255
+            && self.wait_timer.is_none()
+            && self.entering_remaining == 0
+            && self.intro_lock_remaining == 0
+            && self.mother_brain_status == 0
+            && !self.pending_title_switch
+            && !self.pending_go_password
+            && !self.pending_prepare_game_over
     }
 
     /// Kraid 雕像/击败状态投影。
@@ -1184,8 +1347,8 @@ impl Sim {
         // 默认绘制滚动 = tick 起始世界视口（无玩家分支/载房冻结窗）；有玩家时在
         // `ScrollDoor` 之后、玩家 tick 之前覆盖（见 `draw_scroll` 字段说明）。
         self.draw_scroll = DrawScroll {
-            scroll_x: self.world.viewport.scroll_x,
-            scroll_y: self.world.viewport.scroll_y,
+            scroll_x: self.world.viewport.scroll_x as u8,
+            scroll_y: self.world.viewport.scroll_y as u8,
             display_page: self.world.scroll.display_page,
         };
         // 旧主循环顶部 `RandomNumbers`（07:C000）在迭代逻辑之前步进；未完成迭代
@@ -1463,15 +1626,15 @@ impl Sim {
             Some(player) => {
                 let state = player.scroll_state();
                 (
-                    state.viewport.scroll_x,
-                    state.viewport.scroll_y,
+                    state.viewport.scroll_x as u8,
+                    state.viewport.scroll_y as u8,
                     state.runtime.display_page,
                     state.viewport.direction,
                 )
             }
             None => (
-                self.world.viewport.scroll_x,
-                self.world.viewport.scroll_y,
+                self.world.viewport.scroll_x as u8,
+                self.world.viewport.scroll_y as u8,
                 self.world.scroll.display_page,
                 self.world.viewport.direction,
             ),
@@ -1680,7 +1843,7 @@ impl Sim {
                 // 让 `step_physics` 在 `pending_room` 新置位后立刻切换碰撞布局。
                 let (scroll_up_layout, scroll_down_layout) = {
                     let state = player.scroll_state();
-                    let scr_y = ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y);
+                    let scr_y = ((player.position.y & 255) as u8).wrapping_sub(state.viewport.scroll_y as u8);
                     vertical_scroll_preload_layouts(self.world.area.raw(), state, scr_y)
                 };
                 // 旧 `SamusCollisionWithSolidEntities 07:D976` 在 `UpdateSamus` 的逐像素
@@ -1692,7 +1855,7 @@ impl Sim {
                 // 判定电梯顶/冻结敌；站在实心瓦上跳过，`SamusOnElevator` 保持 0。
                 let elevator_on_top_before_tick = self
                     .elevators
-                    .player_is_on_top(player, player.scroll_state().viewport.scroll_y)
+                    .player_is_on_top(player, player.scroll_state().viewport.scroll_y as u8)
                     && player.check_move_down_with_layouts(
                         &self.room.layout,
                         self.room.other_layout.as_ref(),
@@ -1819,8 +1982,8 @@ impl Sim {
                         &mut self.item_history,
                         TourianContext {
                             frame_count: self.tick_count,
-                            scroll_x: viewport.scroll_x,
-                            scroll_y: viewport.scroll_y,
+                            scroll_x: viewport.scroll_x as u8,
+                            scroll_y: viewport.scroll_y as u8,
                             scroll_direction: viewport.direction.code(),
                             display_page,
                             check_cannon_online: true,
@@ -1903,8 +2066,8 @@ impl Sim {
                         player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
-                        scroll_x: scroll_state.viewport.scroll_x,
-                        scroll_y: scroll_state.viewport.scroll_y,
+                        scroll_x: scroll_state.viewport.scroll_x as u8,
+                        scroll_y: scroll_state.viewport.scroll_y as u8,
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
@@ -1998,8 +2161,8 @@ impl Sim {
                         player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
-                        scroll_x: scroll_state.viewport.scroll_x,
-                        scroll_y: scroll_state.viewport.scroll_y,
+                        scroll_x: scroll_state.viewport.scroll_x as u8,
+                        scroll_y: scroll_state.viewport.scroll_y as u8,
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
@@ -2044,8 +2207,8 @@ impl Sim {
                         player_name_table_page: player.name_table_page(),
                         frame_count: self.enemy_frame_count,
                         scroll_direction: scroll_state.viewport.direction,
-                        scroll_x: scroll_state.viewport.scroll_x,
-                        scroll_y: scroll_state.viewport.scroll_y,
+                        scroll_x: scroll_state.viewport.scroll_x as u8,
+                        scroll_y: scroll_state.viewport.scroll_y as u8,
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
@@ -2330,8 +2493,8 @@ impl Sim {
             player_name_table_page: player.name_table_page(),
             frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
-            scroll_x: scroll_state.viewport.scroll_x,
-            scroll_y: scroll_state.viewport.scroll_y,
+            scroll_x: scroll_state.viewport.scroll_x as u8,
+            scroll_y: scroll_state.viewport.scroll_y as u8,
             name_table_control: scroll_state.runtime.display_page,
             layout: &self.room.layout,
             rng: &mut self.rng,
@@ -2637,8 +2800,8 @@ impl Sim {
                         player_name_table_page: player_page,
                         frame_count,
                         scroll_direction: scroll_state.viewport.direction,
-                        scroll_x: scroll_state.viewport.scroll_x,
-                        scroll_y: scroll_state.viewport.scroll_y,
+                        scroll_x: scroll_state.viewport.scroll_x as u8,
+                        scroll_y: scroll_state.viewport.scroll_y as u8,
                         name_table_control: scroll_state.runtime.display_page,
                         layout: &self.room.layout,
                         rng: &mut self.rng,
@@ -2688,8 +2851,8 @@ impl Sim {
             player_name_table_page: player_page,
             frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
-            scroll_x: scroll_state.viewport.scroll_x,
-            scroll_y: scroll_state.viewport.scroll_y,
+            scroll_x: scroll_state.viewport.scroll_x as u8,
+            scroll_y: scroll_state.viewport.scroll_y as u8,
             name_table_control: scroll_state.runtime.display_page,
             layout: &self.room.layout,
             rng: &mut self.rng,
@@ -2778,8 +2941,8 @@ impl Sim {
             split_pending = false;
         }
         self.draw_scroll = DrawScroll {
-            scroll_x: scroll.viewport.scroll_x,
-            scroll_y: scroll.viewport.scroll_y,
+            scroll_x: scroll.viewport.scroll_x as u8,
+            scroll_y: scroll.viewport.scroll_y as u8,
             display_page: scroll.runtime.display_page,
         };
         player.set_scroll_state(scroll);
@@ -2845,8 +3008,8 @@ impl Sim {
             player_name_table_page,
             frame_count: self.enemy_frame_count,
             scroll_direction: scroll_state.viewport.direction,
-            scroll_x: scroll_state.viewport.scroll_x,
-            scroll_y: scroll_state.viewport.scroll_y,
+            scroll_x: scroll_state.viewport.scroll_x as u8,
+            scroll_y: scroll_state.viewport.scroll_y as u8,
             name_table_control: scroll_state.runtime.display_page,
             layout: &self.room.layout,
             rng: &mut self.rng,
@@ -6642,5 +6805,77 @@ mod tests {
             sim.set_door_entry_status(value);
             assert_eq!(sim.door_entry_status(), value);
         }
+    }
+
+    #[test]
+    fn snapshot_stability_rejects_runtime_transients() {
+        let mut sim = require_sim();
+        assert!(!sim.is_stable_for_snapshot(), "标题态不可快照");
+        boot_to_active_game(&mut sim);
+        sim.entering_remaining = 0;
+        sim.intro_lock_remaining = 0;
+        sim.paused = false;
+        sim.wait_timer = None;
+        sim.end_timer_high_byte = 255;
+        sim.set_door_entry_status(0);
+        assert!(sim.is_stable_for_snapshot(), "稳定游戏态可快照");
+
+        sim.elevators.elevator = Some(crate::elevator::ElevatorRuntime::new(0, 0));
+        sim.elevators.elevator.as_mut().unwrap().phase = ElevatorPhase::FadeIn;
+        assert!(!sim.is_stable_for_snapshot(), "电梯运行中不可快照");
+        sim.elevators.elevator = None;
+
+        sim.end_timer_high_byte = 128;
+        assert!(!sim.is_stable_for_snapshot(), "Tourian 逃逸计时不可快照");
+        sim.end_timer_high_byte = 255;
+
+        sim.wait_timer = Some(WaitTimerState::new(5, MainStage::GameEngine));
+        assert!(!sim.is_stable_for_snapshot(), "WaitTimer 不可快照");
+        sim.wait_timer = None;
+
+        sim.entering_remaining = 1;
+        assert!(!sim.is_stable_for_snapshot(), "入场中不可快照");
+        sim.entering_remaining = 0;
+
+        sim.intro_lock_remaining = 1;
+        assert!(!sim.is_stable_for_snapshot(), "开场锁中不可快照");
+        sim.intro_lock_remaining = 0;
+
+        sim.set_door_entry_status(1);
+        assert!(!sim.is_stable_for_snapshot(), "门过渡不可快照");
+        sim.set_door_entry_status(0);
+
+        sim.room_load_window = Some(RoomLoadWindow {
+            remaining_ticks: 1,
+            target_room: 20,
+            door_scroll_split: false,
+            split_step: 0,
+            split_pre_freeze: 0,
+            room_loaded_early: false,
+        });
+        assert!(!sim.is_stable_for_snapshot(), "载房冻结窗不可快照");
+        sim.room_load_window = None;
+
+        sim.doors.set_scroll_status_for_test(1);
+        assert!(!sim.is_stable_for_snapshot(), "门滚动不可快照");
+        sim.doors.set_scroll_status_for_test(0);
+
+        sim.mother_brain_status = 1;
+        assert!(!sim.is_stable_for_snapshot(), "MotherBrain 战斗/剧情不可快照");
+        sim.mother_brain_status = 0;
+
+        sim.pending_title_switch = true;
+        assert!(!sim.is_stable_for_snapshot(), "待切标题拍不可快照");
+        sim.pending_title_switch = false;
+
+        sim.pending_go_password = true;
+        assert!(!sim.is_stable_for_snapshot(), "待切密码拍不可快照");
+        sim.pending_go_password = false;
+
+        sim.pending_prepare_game_over = true;
+        assert!(!sim.is_stable_for_snapshot(), "待进入 GameOver 拍不可快照");
+        sim.pending_prepare_game_over = false;
+
+        assert!(sim.is_stable_for_snapshot());
     }
 }

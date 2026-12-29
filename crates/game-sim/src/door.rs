@@ -309,6 +309,12 @@ impl DoorSystem {
         self.scroll_status
     }
 
+    /// 测试注入门滚动状态（生产路径由 `SamusEnterDoor` 写入）。
+    #[cfg(test)]
+    pub(crate) fn set_scroll_status_for_test(&mut self, status: u8) {
+        self.scroll_status = status;
+    }
+
     /// 进门方向数据投影（旧 `SamusDoorData`）。
     #[must_use]
     pub const fn samus_door_data(&self) -> u8 {

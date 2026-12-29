@@ -5,6 +5,7 @@
 //! 结构裁定（r24）：平台实现=独立 crate（本件）；平台 trait 漏斗=game-platform。
 //!
 //! 键位（NES 手柄形）：X/Z=A/B，Enter=Start，RShift=Select，方向键=方向，Esc=退出。
+//! 功能键：F5=保存、F9=读取（边沿触发，由调用方处理存档/读档）。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,10 +22,24 @@ pub struct PcVideo {
     last_hash: Option<u64>,
     window: SharedWindow,
     argb: Vec<u32>,
+    /// 可见窗口逻辑宽度（默认 NES 256）。
+    width: usize,
+    /// 可见窗口逻辑高度（默认 NES 240；可见窗口模式下为裁剪后的 224）。
+    height: usize,
+}
+
+impl PcVideo {
+    /// 当前可见窗口逻辑尺寸（宽, 高）。
+    pub fn frame_size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
 }
 
 impl VideoSink for PcVideo {
     fn present(&mut self, frame: &[u8]) {
+        if frame.len() != self.width * self.height * 3 {
+            return;
+        }
         for (i, px) in self.argb.iter_mut().enumerate() {
             let r = frame[i * 3] as u32;
             let g = frame[i * 3 + 1] as u32;
@@ -32,7 +47,7 @@ impl VideoSink for PcVideo {
             *px = (r << 16) | (g << 8) | b;
         }
         let mut w = self.window.borrow_mut();
-        let _ = w.update_with_buffer(&self.argb, FRAME_W, FRAME_H);
+        let _ = w.update_with_buffer(&self.argb, self.width, self.height);
     }
 
     fn pump_events(&mut self) -> bool {
@@ -45,6 +60,29 @@ impl VideoSink for PcVideo {
 /// PC 输入面（minifb 键盘→NES 位形）。
 pub struct PcInput {
     window: SharedWindow,
+}
+
+impl PcInput {
+    /// 本帧是否按下了保存键 F5（边沿触发）。
+    pub fn pressed_save(&self) -> bool {
+        self.window
+            .borrow()
+            .is_key_pressed(minifb::Key::F5, minifb::KeyRepeat::No)
+    }
+
+    /// 本帧是否按下了读取键 F9（边沿触发）。
+    pub fn pressed_load(&self) -> bool {
+        self.window
+            .borrow()
+            .is_key_pressed(minifb::Key::F9, minifb::KeyRepeat::No)
+    }
+
+    /// 本帧是否按下了大地图切换键 M（边沿触发；暂停中由应用层处理）。
+    pub fn pressed_map_toggle(&self) -> bool {
+        self.window
+            .borrow()
+            .is_key_pressed(minifb::Key::M, minifb::KeyRepeat::No)
+    }
 }
 
 impl InputSource for PcInput {
@@ -282,10 +320,21 @@ impl PcShell {
     }
 
     pub fn new(title: &str, scale: usize, fps: u32) -> std::io::Result<Self> {
+        Self::with_frame_size(title, scale, fps, FRAME_W, FRAME_H)
+    }
+
+    /// 开壳并指定可见窗口逻辑尺寸（width×height 像素，窗口为 `width*scale`×`height*scale`）。
+    pub fn with_frame_size(title: &str, scale: usize, fps: u32, width: usize, height: usize) -> std::io::Result<Self> {
+        if width == 0 || height == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "可见窗口逻辑尺寸不能为 0",
+            ));
+        }
         let window = minifb::Window::new(
             title,
-            FRAME_W * scale,
-            FRAME_H * scale,
+            width * scale,
+            height * scale,
             minifb::WindowOptions {
                 resize: true,
                 ..Default::default()
@@ -296,9 +345,11 @@ impl PcShell {
         Ok(Self {
             video: PcVideo {
                 window: shared.clone(),
-                argb: vec![0u32; FRAME_W * FRAME_H],
+                argb: vec![0u32; width * height],
                 dirty_only: false,
                 last_hash: None,
+                width,
+                height,
             },
             present_dirty_only: false,
             audio: PcAudio::default(),
@@ -324,6 +375,17 @@ impl PlatformShell for PcShell {
     }
     fn clock(&mut self) -> &mut Self::Clock {
         &mut self.clock
+    }
+}
+
+#[cfg(test)]
+mod frame_size_tests {
+    use super::*;
+
+    #[test]
+    fn with_frame_size_rejects_zero_dimensions() {
+        assert!(PcShell::with_frame_size("x", 1, 60, 0, 224).is_err());
+        assert!(PcShell::with_frame_size("x", 1, 60, 384, 0).is_err());
     }
 }
 

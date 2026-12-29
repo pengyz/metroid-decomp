@@ -6,7 +6,9 @@
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 
 use game_data::assets;
-use game_present::{Frame, Renderer, Rgb, Scene, ScreenKind, Sprite};
+use game_present::{
+    Frame, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT, WIDESCREEN_VIEWPORT,
+};
 
 /// 输出帧宽（NES NTSC 可见宽）。
 pub const WIDTH: u32 = 256;
@@ -361,8 +363,8 @@ pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
     RoomPalette::for_area(0).map(|palette| palette.colors())
 }
 
-fn put_pixel(frame: &mut [u8], x: usize, y: usize, color: [u8; 3]) {
-    let i = (y * WIDTH as usize + x) * 3;
+fn put_pixel(frame: &mut [u8], width: usize, x: usize, y: usize, color: [u8; 3]) {
+    let i = (y * width + x) * 3;
     frame[i] = color[0];
     frame[i + 1] = color[1];
     frame[i + 2] = color[2];
@@ -379,22 +381,23 @@ trait SurfacePainter {
 struct RgbPainter<'a> {
     rgb: &'a mut [u8],
     scene: &'a Scene,
+    width: usize,
 }
 
 impl SurfacePainter for RgbPainter<'_> {
     fn backdrop(&mut self, x: usize, y: usize) {
         let c = self.scene.backdrop;
-        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+        put_pixel(self.rgb, self.width, x, y, [c.r, c.g, c.b]);
     }
 
     fn background(&mut self, x: usize, y: usize, group: usize, color: u8) {
         let c = self.scene.palette_background[group][usize::from(color)];
-        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+        put_pixel(self.rgb, self.width, x, y, [c.r, c.g, c.b]);
     }
 
     fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8) {
         let c = self.scene.palette_sprite[group][usize::from(color)];
-        put_pixel(self.rgb, x, y, [c.r, c.g, c.b]);
+        put_pixel(self.rgb, self.width, x, y, [c.r, c.g, c.b]);
     }
 }
 
@@ -402,19 +405,20 @@ impl SurfacePainter for RgbPainter<'_> {
 struct IndexPainter<'a> {
     out: &'a mut [u8],
     palette: &'a [u8; 32],
+    width: usize,
 }
 
 impl SurfacePainter for IndexPainter<'_> {
     fn backdrop(&mut self, x: usize, y: usize) {
-        self.out[y * WIDTH as usize + x] = self.palette[0] & 0x3F;
+        self.out[y * self.width + x] = self.palette[0] & 0x3F;
     }
 
     fn background(&mut self, x: usize, y: usize, group: usize, color: u8) {
-        self.out[y * WIDTH as usize + x] = self.palette[group * 4 + usize::from(color)] & 0x3F;
+        self.out[y * self.width + x] = self.palette[group * 4 + usize::from(color)] & 0x3F;
     }
 
     fn sprite(&mut self, x: usize, y: usize, group: usize, color: u8) {
-        self.out[y * WIDTH as usize + x] = self.palette[16 + group * 4 + usize::from(color)] & 0x3F;
+        self.out[y * self.width + x] = self.palette[16 + group * 4 + usize::from(color)] & 0x3F;
     }
 }
 
@@ -438,6 +442,26 @@ impl Renderer for NesRenderer {
         self.render_layers_with_offset(scene, &[], offset_x, offset_y)
     }
 
+    fn render_scrolled_viewport(
+        &self,
+        scene: &Scene,
+        offset_x: i32,
+        offset_y: i32,
+        geometry: ViewportGeometry,
+    ) -> Frame {
+        if !geometry.is_valid() {
+            return self.render_scrolled(scene, offset_x, offset_y);
+        }
+        self.render_layers_with_geometry(
+            scene,
+            &[],
+            offset_x,
+            offset_y,
+            u32::from(geometry.width),
+            u32::from(FRAMEBUFFER_HEIGHT),
+        )
+    }
+
     /// 调色板索引面（256×240，每像素 NES 颜色索引 0..=63）：与 `render_scrolled`
     /// 同源栅格化，只把颜色写入换成索引；用于与 FCEUX 索引面逐像素对拍。
     fn render_index(&self, scene: &Scene, offset_x: i32, offset_y: i32, palette_bytes: &[u8; 32]) -> Option<Vec<u8>> {
@@ -459,8 +483,17 @@ impl NesRenderer {
             let mut painter = IndexPainter {
                 out: &mut out,
                 palette: palette_bytes,
+                width: WIDTH as usize,
             };
-            self.rasterize(scene, &[], offset_x, offset_y, &mut painter);
+            self.rasterize(
+                scene,
+                &[],
+                offset_x,
+                offset_y,
+                &mut painter,
+                WIDTH as usize,
+                HEIGHT as usize,
+            );
         }
         out
     }
@@ -472,16 +505,36 @@ impl NesRenderer {
         offset_x: i32,
         offset_y: i32,
     ) -> Frame {
-        let mut rgb = vec![0u8; (WIDTH * HEIGHT * 3) as usize];
+        self.render_layers_with_geometry(scene, small_sprites, offset_x, offset_y, WIDTH, HEIGHT)
+    }
+
+    fn render_layers_with_geometry(
+        &self,
+        scene: &Scene,
+        small_sprites: &[Sprite],
+        offset_x: i32,
+        offset_y: i32,
+        width: u32,
+        height: u32,
+    ) -> Frame {
+        let mut rgb = vec![0u8; (width * height * 3) as usize];
         {
-            let mut painter = RgbPainter { rgb: &mut rgb, scene };
-            self.rasterize(scene, small_sprites, offset_x, offset_y, &mut painter);
+            let mut painter = RgbPainter {
+                rgb: &mut rgb,
+                scene,
+                width: width as usize,
+            };
+            self.rasterize(
+                scene,
+                small_sprites,
+                offset_x,
+                offset_y,
+                &mut painter,
+                width as usize,
+                height as usize,
+            );
         }
-        Frame {
-            width: WIDTH,
-            height: HEIGHT,
-            rgb,
-        }
+        Frame { width, height, rgb }
     }
 
     /// 背景 + 精灵的统一栅格化（RGB 与索引面共用；只换 `SurfacePainter` 写入目标）。
@@ -492,15 +545,17 @@ impl NesRenderer {
         offset_x: i32,
         offset_y: i32,
         painter: &mut dyn SurfacePainter,
+        width: usize,
+        height: usize,
     ) {
         // 1) 底色铺满（背景/精灵透明像素透出 backdrop）。
-        for yi in 0..HEIGHT as usize {
-            for xi in 0..WIDTH as usize {
+        for yi in 0..height {
+            for xi in 0..width {
                 painter.backdrop(xi, yi);
             }
         }
-        // 2) 背景瓦片栅格（32×30 语义格；越界格不画、缺省格视作透明）。
-        let mut bg_opaque = vec![false; (WIDTH * HEIGHT) as usize];
+        // 2) 背景瓦片栅格（按网格尺寸；越界格不画、缺省格视作透明）。
+        let mut bg_opaque = vec![false; width * height];
         let grid = &scene.background;
         let cols = usize::from(grid.columns);
         let rows = usize::from(grid.rows);
@@ -518,12 +573,12 @@ impl NesRenderer {
                         }
                         let x = tx as i32 * 8 + px - offset_x;
                         let y = ty as i32 * 8 + py - offset_y;
-                        if x < 0 || y < 0 || x >= WIDTH as i32 || y >= HEIGHT as i32 {
+                        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
                             continue;
                         }
                         let xi = x as usize;
                         let yi = y as usize;
-                        bg_opaque[yi * WIDTH as usize + xi] = true;
+                        bg_opaque[yi * width + xi] = true;
                         painter.background(xi, yi, group, pix);
                     }
                 }
@@ -547,7 +602,7 @@ impl NesRenderer {
             all.push((sprite, sprite.y));
         }
         let mut allowed = vec![[false; 8]; all.len()];
-        for y in 0..HEIGHT as i32 {
+        for y in 0..height as i32 {
             let mut count = 0usize;
             for (i, (_, screen_y)) in all.iter().enumerate() {
                 if y >= *screen_y && y < *screen_y + 8 {
@@ -561,12 +616,21 @@ impl NesRenderer {
         }
         // NES OAM 优先级：编号更低的精灵在前，先占不透明像素的精灵胜出
         // （低编号精灵即使 `priority=false` 被背景挡住，后面的精灵也不透出来）。
-        let mut sprite_claimed = vec![false; (WIDTH * HEIGHT) as usize];
+        let mut sprite_claimed = vec![false; width * height];
         for (i, sprite) in scene.sprites.iter().enumerate() {
             if sprite.tile & SMALL_SPRITE_FLAG != 0 {
                 let mut small = *sprite;
                 small.tile &= !SMALL_SPRITE_FLAG;
-                draw_sprite_small(self, painter, &bg_opaque, &mut sprite_claimed, &small, &allowed[i]);
+                draw_sprite_small(
+                    self,
+                    painter,
+                    &bg_opaque,
+                    &mut sprite_claimed,
+                    &small,
+                    &allowed[i],
+                    width,
+                    height,
+                );
             } else {
                 draw_sprite(
                     self,
@@ -577,6 +641,8 @@ impl NesRenderer {
                     offset_x,
                     offset_y,
                     &allowed[i],
+                    width,
+                    height,
                 );
             }
         }
@@ -589,6 +655,8 @@ impl NesRenderer {
                 &mut sprite_claimed,
                 sprite,
                 &allowed[scene.sprites.len() + j],
+                width,
+                height,
             );
         }
     }
@@ -607,6 +675,8 @@ fn draw_sprite(
     offset_x: i32,
     offset_y: i32,
     allowed: &[bool; 8],
+    width: usize,
+    height: usize,
 ) {
     let group = usize::from(sprite.palette & 3);
     for sy in 0..8i32 {
@@ -622,12 +692,12 @@ fn draw_sprite(
             }
             let x = sprite.x - offset_x + sx;
             let y = sprite.y - offset_y + sy;
-            if x < 0 || y < 0 || x >= WIDTH as i32 || y >= HEIGHT as i32 {
+            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
                 continue;
             }
             let xi = x as usize;
             let yi = y as usize;
-            let idx = yi * WIDTH as usize + xi;
+            let idx = yi * width + xi;
             if claimed[idx] {
                 continue;
             }
@@ -647,6 +717,8 @@ fn draw_sprite_small(
     claimed: &mut [bool],
     sprite: &Sprite,
     allowed: &[bool; 8],
+    width: usize,
+    height: usize,
 ) {
     let group = usize::from(sprite.palette & 3);
     for sy in 0..8i32 {
@@ -662,12 +734,12 @@ fn draw_sprite_small(
             }
             let x = sprite.x + sx;
             let y = sprite.y + sy;
-            if x < 0 || y < 0 || x >= WIDTH as i32 || y >= HEIGHT as i32 {
+            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
                 continue;
             }
             let xi = x as usize;
             let yi = y as usize;
-            let idx = yi * WIDTH as usize + xi;
+            let idx = yi * width + xi;
             if claimed[idx] {
                 continue;
             }
@@ -728,6 +800,35 @@ mod tests {
     fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
         let i = (y * WIDTH as usize + x) * 3;
         [frame.rgb[i], frame.rgb[i + 1], frame.rgb[i + 2]]
+    }
+
+    #[test]
+    fn render_scrolled_viewport_wide_geometry_uses_384px_buffer_and_draws_beyond_nes_width() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.background.columns = 48;
+        scene.background.cells = vec![TileRef { tile: 0xFF, palette: 0 }; 48 * 30];
+        // 第 32 列（x=256..263）放 tile 0：NES 256px 可见宽度里看不到，宽屏帧缓冲里可见。
+        scene.background.cells[32] = TileRef { tile: 0, palette: 0 };
+        let bg1 = palette_of(NES_PALETTE[0x16]);
+        scene.palette_background[0][1] = bg1;
+
+        let frame = renderer.render_scrolled_viewport(&scene, 0, 0, WIDESCREEN_VIEWPORT);
+        assert_eq!((frame.width, frame.height), (384, 240));
+        assert_eq!(frame.rgb.len(), 384 * 240 * 3);
+        let idx = (0 * 384 + 256) * 3;
+        assert_eq!(&frame.rgb[idx..idx + 3], &[bg1.r, bg1.g, bg1.b]);
+        // NES 宽度内（x=0..255）除 backdrop 外没有第 32 列。
+        let nes = renderer.render_scrolled(&scene, 0, 0);
+        assert_eq!((nes.width, nes.height), (256, 240));
+        let nes_idx = (0 * 256 + 0) * 3;
+        assert_eq!(
+            &nes.rgb[nes_idx..nes_idx + 3],
+            &[scene.backdrop.r, scene.backdrop.g, scene.backdrop.b]
+        );
+        // 索引面保持 NES 256×240 尺寸不变。
+        let index = renderer.index_frame(&scene, 0, 0, &[0x0F; 32]);
+        assert_eq!(index.len(), 256 * 240);
     }
 
     #[test]

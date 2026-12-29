@@ -52,10 +52,10 @@ impl ScrollDirection {
 /// 二者不变量由滚屏/切房规则维护，彼此独立存储。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Viewport {
-    /// 横向视野偏移（像素）。
-    pub scroll_x: u8,
-    /// 纵向视野偏移（像素）。
-    pub scroll_y: u8,
+    /// 横向视野偏移（世界像素，u16 以便未来宽于 256px 的房间；NES 规则仍维护 0..=255 页语义）。
+    pub scroll_x: u16,
+    /// 纵向视野偏移（世界像素，u16 以便未来高于 240px 的房间；NES 规则仍维护 0..=239 页语义）。
+    pub scroll_y: u16,
     /// 世界图横向坐标。
     pub map_x: u8,
     /// 世界图纵向坐标。

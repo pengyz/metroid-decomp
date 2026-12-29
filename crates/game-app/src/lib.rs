@@ -4,13 +4,21 @@
 
 #![forbid(unsafe_code)]
 
+pub mod camera;
 pub mod driver;
 pub mod script;
 pub mod session;
+pub mod ui;
 pub mod view;
 
+pub use camera::{Camera, CameraConfig};
 pub use driver::ModernDriver;
+pub use game_domain::save::{check_slot, SaveError, SaveSnapshotV1, SaveStorage, SAVE_SLOT_COUNT};
+pub use game_domain::{project_area_map, AreaId, MapCell, MapProjection, RoomKey, MAP_GRID};
+pub use game_present::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
+pub use game_sim::content::default_room_graph;
 pub use session::{buttons_from_pad_bits, input_from_pads, SimSession};
+pub use ui::{Activity, MapOverlay, SaveFeedback, SaveFeedbackKind};
 
 #[cfg(test)]
 mod tests {

@@ -24,6 +24,7 @@ pub mod hud;
 pub mod ids;
 pub mod input;
 pub mod item;
+pub mod map;
 pub mod mode;
 pub mod password;
 pub mod player;
@@ -31,6 +32,7 @@ pub mod progress;
 pub mod projectile;
 pub mod room;
 pub mod room_graph;
+pub mod save;
 pub mod scroll;
 pub mod sound;
 pub mod world;
@@ -44,6 +46,7 @@ pub use hud::Hud;
 pub use ids::{AreaId, EntityId, RoomKey};
 pub use input::{Buttons, InputFrame, InputIntent};
 pub use item::{ItemHistory, ItemId, ItemKind, PowerUpSlot};
+pub use map::{project_area_map, MapProjection, MAP_GRID};
 pub use mode::Mode;
 pub use password::{
     PasswordBytes, PasswordChars, PasswordCodec, PasswordData, PasswordValidation, NAR_PASSWORD_TABLE,
@@ -55,6 +58,10 @@ pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
 pub use room_graph::{LayerScroll, RoomBackground, RoomEdge, RoomGraph, RoomLayer, RoomMetadata, RoomType};
+pub use save::{
+    check_slot, PlayerSnapshot, SaveError, SaveSnapshotV1, SaveStorage, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
+    SAVE_SLOT_COUNT,
+};
 pub use scroll::{ScrollDirection, Viewport};
 pub use sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 pub use world::{MapCell, WorldExtent};

@@ -143,7 +143,7 @@ impl ScrollState {
     /// 即旧 `ScrollRight` 内 `SetupRoom` 跨帧让当前像素的 `inc Samus.x` 延后。
     pub fn on_right_pixel(&mut self, position_x: i32) -> bool {
         let x = (position_x & 255) as u8;
-        let scr_x = x.wrapping_sub(self.viewport.scroll_x);
+        let scr_x = x.wrapping_sub(self.viewport.scroll_x as u8);
         if scr_x >= SCROLL_RIGHT_TRIGGER {
             let was_pending = self.runtime.pending_room.is_some();
             let _ = self.scroll_right();
@@ -156,7 +156,7 @@ impl ScrollState {
     /// 返回 `true` 含义同 [`Self::on_right_pixel`]。
     pub fn on_left_pixel(&mut self, position_x: i32) -> bool {
         let x = (position_x & 255) as u8;
-        let scr_x = x.wrapping_sub(self.viewport.scroll_x);
+        let scr_x = x.wrapping_sub(self.viewport.scroll_x as u8);
         if scr_x < SCROLL_LEFT_TRIGGER {
             let was_pending = self.runtime.pending_room.is_some();
             let _ = self.scroll_left();
@@ -194,7 +194,8 @@ impl ScrollState {
             self.runtime.pending_room = Some(room);
             self.runtime.temp_direction = ScrollDirection::Right;
         }
-        let scroll_x = self.viewport.scroll_x.wrapping_add(1);
+        // NES 页语义：横向偏移在 0..=255 内回绕（255→0 时翻显示页）。
+        let scroll_x = (self.viewport.scroll_x + 1) & u16::from(u8::MAX);
         self.viewport.scroll_x = scroll_x;
         if scroll_x == 0 {
             self.toggle_display_page();
@@ -228,7 +229,7 @@ impl ScrollState {
             self.runtime.temp_direction = ScrollDirection::Left;
             self.toggle_display_page();
         }
-        self.viewport.scroll_x = self.viewport.scroll_x.wrapping_sub(1);
+        self.viewport.scroll_x = self.viewport.scroll_x.wrapping_sub(1) & u16::from(u8::MAX);
         self.check_update_name_table();
         true
     }
@@ -254,7 +255,7 @@ impl ScrollState {
             self.runtime.pending_room = Some(room);
             self.runtime.temp_direction = ScrollDirection::Up;
             self.toggle_display_page();
-            self.viewport.scroll_y = SCREEN_HEIGHT - 1;
+            self.viewport.scroll_y = u16::from(SCREEN_HEIGHT - 1);
         } else {
             self.viewport.scroll_y = self.viewport.scroll_y.wrapping_sub(1);
         }
@@ -283,12 +284,13 @@ impl ScrollState {
             self.runtime.pending_room = Some(room);
             self.runtime.temp_direction = ScrollDirection::Down;
         }
+        // NES 页语义：纵向偏移在 0..=239 内回绕（239 下一像素为 0 并已翻显示页）。
         let mut scroll_y = self.viewport.scroll_y;
-        if scroll_y == SCREEN_HEIGHT - 1 {
+        if scroll_y == u16::from(SCREEN_HEIGHT - 1) {
             self.toggle_display_page();
             scroll_y = 255;
         }
-        self.viewport.scroll_y = scroll_y.wrapping_add(1);
+        self.viewport.scroll_y = scroll_y.wrapping_add(1) & u16::from(u8::MAX);
         self.check_update_name_table();
         true
     }
@@ -311,8 +313,8 @@ impl ScrollState {
         let dir = self.viewport.direction;
         match dir {
             ScrollDirection::Up | ScrollDirection::Down => {
-                let threshold = if dir == ScrollDirection::Down { 0 } else { 7 };
-                if self.viewport.scroll_y & 7 != threshold {
+                let threshold: u8 = if dir == ScrollDirection::Down { 0 } else { 7 };
+                if (self.viewport.scroll_y & 7) != u16::from(threshold) {
                     return;
                 }
                 if dir != self.runtime.temp_direction {
@@ -321,8 +323,8 @@ impl ScrollState {
                 self.runtime.rows_streamed = self.runtime.rows_streamed.saturating_add(1);
             }
             ScrollDirection::Left | ScrollDirection::Right => {
-                let threshold = if dir == ScrollDirection::Right { 0 } else { 7 };
-                if self.viewport.scroll_x & 7 != threshold {
+                let threshold: u8 = if dir == ScrollDirection::Right { 0 } else { 7 };
+                if (self.viewport.scroll_x & 7) != u16::from(threshold) {
                     return;
                 }
                 if dir != self.runtime.temp_direction {

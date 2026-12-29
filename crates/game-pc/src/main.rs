@@ -13,7 +13,10 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
-use game_app::SimSession;
+use game_app::{
+    check_slot, crop_visible_rgb, MapOverlay, SaveError, SaveFeedback, SaveStorage, SimSession, ViewportGeometry,
+    MAP_GRID, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
+};
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 use game_present_nes::present::NesRenderer;
@@ -26,10 +29,20 @@ const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 
 fn usage() -> &'static str {
     "用法: game-pc [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
+     \x20     [--viewport 256x224|384x224 | --widescreen]\n\
      \x20     game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
      \x20     game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
+     --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
+     （宽屏仅为底层 seam：NES 默认内容为 32 列 256px，右侧余量当前为 backdrop，待新内容填充）；\n\
+     逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
+     --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口。\n\
+     --map-overlay 启用实时小地图与暂停大地图叠加（仅窗口模式；默认关闭，不改变现有像素；
+     地图格来自内容包 RoomMetadata.map；NES 默认内容包未声明地图格时用占位投影按房间顺序排布，非世界图坐标）。
+     --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（默认 0）；
+     窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
+     窗口键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
      --index-face DIR 把每帧调色板索引面（256×224，NES 颜色索引 p 面）写入 DIR/<case>.p + <case>.meta.json\n\
      （face 号 = 该帧处理后的 tick+1，即 FCEUX 像素帧编号；surface_from=2、surface_to=frames+1），\n\
      供 tools/title_intro_diff.py 与 FCEUX 逐帧对拍；仅 --headless 支持。\n\
@@ -75,6 +88,10 @@ struct CliArgs {
     audio_log: Option<String>,
     index_face: Option<String>,
     index_case: String,
+    viewport: ViewportGeometry,
+    map_overlay: MapOverlay,
+    save_dir: std::path::PathBuf,
+    save_slot: u8,
 }
 
 fn parse_args() -> CliArgs {
@@ -88,6 +105,11 @@ fn parse_args() -> CliArgs {
     let mut audio_log = None;
     let mut index_face = None;
     let mut index_case = String::from("modern");
+    let mut viewport: Option<ViewportGeometry> = None;
+    let mut widescreen = false;
+    let mut map_overlay = MapOverlay::default();
+    let mut save_dir = std::path::PathBuf::from("saves");
+    let mut save_slot: u8 = 0;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -126,6 +148,28 @@ fn parse_args() -> CliArgs {
             "--audio-log" => {
                 audio_log = Some(args.next().unwrap_or_else(|| fail("--audio-log 需要一个值")));
             }
+            "--viewport" => {
+                let value = args.next().unwrap_or_else(|| fail("--viewport 需要一个值，如 256x224"));
+                match parse_viewport_arg(&value) {
+                    Ok(geometry) => viewport = Some(geometry),
+                    Err(msg) => fail(msg),
+                }
+            }
+            "--widescreen" => {
+                widescreen = true;
+            }
+            "--map-overlay" => {
+                map_overlay.enabled = true;
+            }
+            "--save-dir" => {
+                save_dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--save-dir 需要一个目录")));
+            }
+            "--save-slot" => {
+                save_slot = match args.next().and_then(|v| v.parse::<u8>().ok()) {
+                    Some(n) if n < SAVE_SLOT_COUNT => n,
+                    _ => fail(format!("--save-slot 需要 0..={}", SAVE_SLOT_COUNT - 1)),
+                };
+            }
             "--index-face" => {
                 index_face = Some(args.next().unwrap_or_else(|| fail("--index-face 需要一个目录")));
             }
@@ -155,8 +199,22 @@ fn parse_args() -> CliArgs {
     if index_face.is_some() && !headless {
         fail("--index-face 仅支持 --headless");
     }
+    if map_overlay.enabled && headless {
+        fail("--map-overlay 仅支持窗口模式（headless 没有 RGB 可见帧）");
+    }
     if index_face.is_none() && index_case != "modern" {
         fail("--index-case 需要配合 --index-face 使用");
+    }
+    if viewport.is_some() && widescreen {
+        fail("--viewport 与 --widescreen 只能二选一");
+    }
+    let viewport = if widescreen {
+        WIDESCREEN_VIEWPORT
+    } else {
+        viewport.unwrap_or(NES_VIEWPORT)
+    };
+    if index_face.is_some() && viewport != NES_VIEWPORT {
+        fail("--index-face 仅支持默认 256x224 视口（索引面固定 256×224）");
     }
     CliArgs {
         headless,
@@ -169,6 +227,17 @@ fn parse_args() -> CliArgs {
         audio_log,
         index_face,
         index_case,
+        viewport,
+        map_overlay,
+        save_dir,
+        save_slot,
+    }
+}
+
+fn parse_viewport_arg(value: &str) -> Result<ViewportGeometry, String> {
+    match ViewportGeometry::parse(value) {
+        Some(geometry) if geometry == NES_VIEWPORT || geometry == WIDESCREEN_VIEWPORT => Ok(geometry),
+        _ => Err("--viewport 仅支持 256x224 或 384x224".to_string()),
     }
 }
 
@@ -321,24 +390,111 @@ fn run_headless(
     Ok(())
 }
 
+/// 文件系统存档存储：`<dir>/slot-<N>.mdsv`（原始快照字节，不解释载荷）。
+struct FileSaveStorage {
+    dir: std::path::PathBuf,
+}
+
+impl FileSaveStorage {
+    fn new(dir: std::path::PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
+    fn path(&self, slot: u8) -> std::path::PathBuf {
+        self.dir.join(format!("slot-{slot}.mdsv"))
+    }
+}
+
+impl SaveStorage for FileSaveStorage {
+    fn load_slot(&mut self, slot: u8) -> Result<Option<Vec<u8>>, SaveError> {
+        check_slot(slot)?;
+        match std::fs::read(self.path(slot)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(SaveError::Storage(e.to_string())),
+        }
+    }
+
+    fn save_slot(&mut self, slot: u8, bytes: &[u8]) -> Result<(), SaveError> {
+        check_slot(slot)?;
+        std::fs::create_dir_all(&self.dir).map_err(|e| SaveError::Storage(e.to_string()))?;
+        let path = self.path(slot);
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, bytes).map_err(|e| SaveError::Storage(e.to_string()))?;
+        std::fs::rename(&tmp, &path).map_err(|e| SaveError::Storage(e.to_string()))?;
+        Ok(())
+    }
+
+    fn list_slots(&mut self) -> Result<Vec<u8>, SaveError> {
+        let mut slots = Vec::new();
+        let entries = match std::fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(slots),
+            Err(e) => return Err(SaveError::Storage(e.to_string())),
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let Some(rest) = name.strip_prefix("slot-").and_then(|n| n.strip_suffix(".mdsv")) else {
+                continue;
+            };
+            if let Ok(slot) = rest.parse::<u8>() {
+                if check_slot(slot).is_ok() && format!("slot-{slot}.mdsv") == name {
+                    slots.push(slot);
+                }
+            }
+        }
+        slots.sort_unstable();
+        Ok(slots)
+    }
+
+    fn delete_slot(&mut self, slot: u8) -> Result<(), SaveError> {
+        check_slot(slot)?;
+        match std::fs::remove_file(self.path(slot)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(SaveError::Storage(e.to_string())),
+        }
+    }
+}
+
 fn run_window(
     scale: usize,
     fps: u32,
     frames: Option<u64>,
     script_path: Option<String>,
     tas_path: Option<String>,
+    viewport: ViewportGeometry,
+    map_overlay: MapOverlay,
+    save_dir: std::path::PathBuf,
+    save_slot: u8,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
     let has_script = script_path.is_some() || tas_path.is_some();
     let mut session = create_session()?;
-    let mut shell = PcShell::new("Metroid (modern)", scale, fps)?;
+    session.set_viewport(viewport);
+    let mut shell = PcShell::with_frame_size(
+        "Metroid (modern)",
+        scale,
+        fps,
+        usize::from(viewport.width),
+        usize::from(viewport.height),
+    )?;
     if !shell.audio.start_live() {
         eprintln!("[audio] 未找到实时播放设备（aplay），仅静音运行");
     }
     let mut renderer = area_renderer(0)?;
     let mut renderer_area = 0u8;
     let mut scratch = Vec::new();
+    let mut storage = FileSaveStorage::new(save_dir);
+    let mut save_feedback: Option<SaveFeedback> = None;
     let mut step_count = 0u64;
     loop {
         if let Some(limit) = n {
@@ -348,6 +504,37 @@ fn run_window(
         }
         if !shell.video().pump_events() {
             break;
+        }
+        if shell.input().pressed_save() {
+            match session.save_to(&mut storage, save_slot) {
+                Ok(()) => {
+                    println!("game-pc: 已保存存档槽 {save_slot} → {}", storage.dir().display());
+                    save_feedback = Some(SaveFeedback::saved());
+                }
+                Err(e) => {
+                    eprintln!("game-pc: 保存失败：{e}");
+                    save_feedback = Some(SaveFeedback::failed());
+                }
+            }
+        }
+        if shell.input().pressed_map_toggle() && map_overlay.enabled {
+            session.toggle_map();
+        }
+        if shell.input().pressed_load() {
+            match session.load_from(&mut storage, save_slot) {
+                Ok(true) => {
+                    println!("game-pc: 已读取存档槽 {save_slot}");
+                    save_feedback = Some(SaveFeedback::loaded());
+                }
+                Ok(false) => {
+                    eprintln!("game-pc: 存档槽 {save_slot} 不存在");
+                    save_feedback = Some(SaveFeedback::failed());
+                }
+                Err(e) => {
+                    eprintln!("game-pc: 读取失败：{e}");
+                    save_feedback = Some(SaveFeedback::failed());
+                }
+            }
         }
         step_count += 1;
         if has_script && script.is_lag(step_count) {
@@ -379,7 +566,30 @@ fn run_window(
             renderer_area = area;
         }
         let frame = session.render_with(&mut renderer);
-        shell.video().present(frame);
+        let mut visible = crop_visible_rgb(frame, viewport)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "视口裁剪失败：帧缓冲尺寸不匹配"))?;
+        if map_overlay.enabled {
+            if let Some(projection) = session.map_projection() {
+                if projection.current.is_some() || !projection.explored.is_empty() {
+                    let (w, h) = (viewport.width, viewport.height);
+                    if session.activity().is_map() {
+                        let _ = game_app::ui::draw_pause_map(&mut visible, w, h, &projection);
+                    } else {
+                        let grid_px = MAP_GRID * 2;
+                        let origin_x = w.saturating_sub(grid_px + 4);
+                        let _ = game_app::ui::draw_minimap(&mut visible, w, h, &projection, origin_x, 4, 2);
+                    }
+                }
+            }
+        }
+        if let Some(feedback) = save_feedback.as_mut() {
+            let _ = game_app::ui::draw_save_feedback(&mut visible, viewport.width, viewport.height, feedback);
+            feedback.tick();
+        }
+        if save_feedback.as_ref().is_some_and(|f| !f.active()) {
+            save_feedback = None;
+        }
+        shell.video().present(&visible);
         shell.clock().wait_next();
     }
     println!("game-pc window (modern): {step_count} 帧");
@@ -399,10 +609,80 @@ fn main() {
             &args.index_case,
         )
     } else {
-        run_window(args.scale, args.fps, args.frames, args.script_path, args.tas_sched_path)
+        run_window(
+            args.scale,
+            args.fps,
+            args.frames,
+            args.script_path,
+            args.tas_sched_path,
+            args.viewport,
+            args.map_overlay,
+            args.save_dir,
+            args.save_slot,
+        )
     };
     if let Err(e) = r {
         eprintln!("game-pc: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn viewport_argument_accepts_only_nes_and_widescreen() {
+        assert_eq!(parse_viewport_arg("256x224"), Ok(NES_VIEWPORT));
+        assert_eq!(parse_viewport_arg("384x224"), Ok(WIDESCREEN_VIEWPORT));
+        assert!(parse_viewport_arg("384x240").is_err());
+        assert!(parse_viewport_arg("384X224").is_err());
+        assert!(parse_viewport_arg("0x224").is_err());
+        assert!(parse_viewport_arg("foo").is_err());
+    }
+
+    #[test]
+    fn file_save_storage_round_trips_and_ignores_unknown_files() {
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-save-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = FileSaveStorage::new(dir.clone());
+        assert!(storage.list_slots().expect("空目录列出空槽位").is_empty());
+        assert_eq!(storage.load_slot(0).expect("空槽位可读"), None);
+        storage.save_slot(0, b"abc").expect("写入槽位 0");
+        std::fs::write(dir.join("slot-9.tmp"), b"tmp").expect("写临时文件");
+        std::fs::write(dir.join("notes.txt"), b"x").expect("写无关文件");
+        assert_eq!(storage.load_slot(0).expect("读取槽位 0"), Some(b"abc".to_vec()));
+        assert_eq!(storage.list_slots().expect("列出槽位"), vec![0]);
+        storage.delete_slot(0).expect("删除槽位 0");
+        assert_eq!(storage.load_slot(0).expect("删除后可读"), None);
+        storage.delete_slot(0).expect("重复删除幂等");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_slots_ignores_out_of_range_and_non_canonical_names() {
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-save-list-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        std::fs::write(dir.join("slot-9.mdsv"), b"x").expect("写越界槽");
+        std::fs::write(dir.join("slot-00.mdsv"), b"x").expect("写非规范槽");
+        std::fs::write(dir.join("slot-1.mdsv"), b"x").expect("写合法槽");
+        let mut storage = FileSaveStorage::new(dir.clone());
+        assert_eq!(storage.list_slots().expect("列出槽位"), vec![1]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_save_file_is_rejected_without_changing_session() {
+        let Ok(mut session) = create_session() else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-save-corrupt-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建目录");
+        std::fs::write(dir.join("slot-0.mdsv"), b"not a save").expect("写损坏文件");
+        let mut storage = FileSaveStorage::new(dir.clone());
+        assert!(session.load_from(&mut storage, 0).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

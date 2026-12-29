@@ -1,12 +1,16 @@
 //! 应用装配核心：会话持仿真与注入的呈现/音频后端，统一驱动每帧与音频取流。
 
 use game_domain::input::{Buttons, InputFrame};
+use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
-use game_domain::GameEvent;
+use game_domain::{check_slot, GameEvent, MapProjection, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
 use game_platform::PadState;
-use game_present::{AudioRenderer, Renderer, SceneProjection};
+use game_present::{AudioRenderer, Renderer, SceneProjection, ViewportGeometry};
+use game_sim::content::default_room_graph;
 use game_sim::sim::Sim;
 
+use crate::camera::{Camera, CameraConfig};
+use crate::ui::{route_pad_input, Activity};
 use crate::view::{project_scene, screen_kind};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
@@ -41,6 +45,11 @@ pub struct SimSession {
     last_frame: Vec<u8>,
     last_sound_writes: Vec<ToneWrite>,
     smooth: bool,
+    viewport: ViewportGeometry,
+    progress: Progress,
+    camera: Camera,
+    camera_config: CameraConfig,
+    map_open: bool,
 }
 
 impl SimSession {
@@ -72,6 +81,11 @@ impl SimSession {
             last_frame: Vec::new(),
             last_sound_writes: Vec::new(),
             smooth,
+            viewport: ViewportGeometry::default(),
+            progress: Progress::new(),
+            camera: Camera::default(),
+            camera_config: CameraConfig::default(),
+            map_open: false,
         }
     }
 
@@ -86,11 +100,54 @@ impl SimSession {
             }
         }
         self.audio.render_frame(&mut self.pending_audio);
+        // 应用层进度：进入游戏内房间即记为已探索（幂等，保持首次进入顺序）。
+        if self.sim.mode() == Mode::Game {
+            if let Some(room) = self.sim.world().room {
+                self.progress.mark_explored(room);
+            }
+            if let Some(player) = self.sim.player() {
+                self.progress.abilities = player.abilities;
+                self.progress.energy_tanks = player.energy_tank_count;
+                self.progress.missile_tanks = u8::try_from(
+                    self.sim
+                        .item_history()
+                        .entries()
+                        .iter()
+                        .filter(|id| id.kind == ItemKind::MissileTank)
+                        .count(),
+                )
+                .unwrap_or(u8::MAX);
+            }
+            // 暂停时冻结现代相机（不推进跟随/平滑）。
+            if !self.sim.paused() {
+                self.map_open = false;
+                if let Some(player) = self.sim.player() {
+                    let layout = self.sim.room_layout();
+                    let room_width = layout.columns.saturating_mul(8);
+                    let room_height = layout.rows.saturating_mul(8);
+                    // 相机按可见视口几何（宽×高，NES 默认 256×224）跟随；
+                    // 帧缓冲高度 240 的 y_first 可见窗裁剪由呈现层完成。
+                    self.camera.follow(
+                        clamp_u16(player.position.x),
+                        clamp_u16(player.position.y),
+                        room_width,
+                        room_height,
+                        self.viewport,
+                        self.camera_config,
+                    );
+                }
+            }
+        } else {
+            // 离开游戏内（标题/密码/游戏结束）时清空本次会话的应用层进度。
+            self.progress = Progress::new();
+            self.map_open = false;
+        }
         events
     }
 
-    /// 按两路手柄原始位形步进一帧。
+    /// 按两路手柄原始位形步进一帧（按当前活动做输入路由；默认 Explore 原样透传）。
     pub fn step_pad(&mut self, joy1: u8, joy2: u8) -> Vec<GameEvent> {
+        let (joy1, joy2) = route_pad_input(self.activity_for_input(), joy1, joy2);
         let input = input_from_pads(joy1, joy2);
         self.step(&input)
     }
@@ -102,11 +159,40 @@ impl SimSession {
         self.audio.render_frame(&mut self.pending_audio);
     }
 
+    /// 应用层活动状态（由 `Sim::paused()`、房间过渡与暂停大地图开关派生；不改变模拟 tick）。
+    pub fn activity(&self) -> Activity {
+        self.activity_for_input()
+    }
+
+    fn activity_for_input(&self) -> Activity {
+        Activity::observe(
+            self.sim.paused(),
+            self.sim.room_load_window_remaining() > 0
+                || self.sim.door_scroll_status() != 0
+                || self.sim.door_entry_status() != 0,
+            self.map_open,
+        )
+    }
+
+    /// 暂停大地图是否打开。
+    pub fn map_open(&self) -> bool {
+        self.map_open
+    }
+
+    /// 暂停中切换大地图（仅在暂停态生效；非暂停/过渡态忽略）。
+    pub fn toggle_map(&mut self) {
+        if self.activity_for_input().is_paused() {
+            self.map_open = !self.map_open;
+        }
+    }
+
     /// 渲染当前帧（按滚动视口投影）并缓存 RGB 字节流。
     pub fn render(&mut self) -> &[u8] {
         self.select_screen_assets();
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
-        let frame = self.renderer.render_scrolled(&scene.0, scene.1, scene.2);
+        let frame = self
+            .renderer
+            .render_scrolled_viewport(&scene.0, scene.1, scene.2, self.viewport);
         self.last_frame = frame.rgb;
         &self.last_frame
     }
@@ -117,7 +203,7 @@ impl SimSession {
         let area = self.sim.world().area.raw();
         renderer.select(kind, area);
         let scene = project_scene(&self.sim, self.projection.as_mut(), self.smooth);
-        let frame = renderer.render_scrolled(&scene.0, scene.1, scene.2);
+        let frame = renderer.render_scrolled_viewport(&scene.0, scene.1, scene.2, self.viewport);
         self.last_frame = frame.rgb;
         &self.last_frame
     }
@@ -163,5 +249,473 @@ impl SimSession {
 
     pub fn smooth(&self) -> bool {
         self.smooth
+    }
+
+    /// 当前可见视口几何（默认 NES 256×224）。
+    pub fn viewport(&self) -> ViewportGeometry {
+        self.viewport
+    }
+
+    /// 设置可见视口几何（透传到渲染后端：帧缓冲宽=width、高=240）。
+    pub fn set_viewport(&mut self, geometry: ViewportGeometry) {
+        self.viewport = geometry;
+    }
+
+    /// 应用层进度（已探索房间；进入游戏内房间即记录）。
+    pub fn progress(&self) -> &Progress {
+        &self.progress
+    }
+
+    /// 当前应用层相机位置（现代相机，世界像素）。
+    pub fn camera(&self) -> Camera {
+        self.camera
+    }
+
+    /// 设置相机跟随配置（死区/平滑）。
+    pub fn set_camera_config(&mut self, config: CameraConfig) {
+        self.camera_config = config;
+    }
+
+    /// 当前状态的可持久化快照（仅游戏内稳定态：房间/玩家存在且不在载房/门过渡/
+    /// 电梯运行/等待计时/入场锁/Tourian 逃逸计时中）。
+    pub fn snapshot(&self) -> Option<SaveSnapshotV1> {
+        if !self.sim.is_stable_for_snapshot() {
+            return None;
+        }
+        let player = self.sim.player()?;
+        let world = self.sim.world();
+        let room = world.room?;
+        let progress = self.sim.progress();
+        Some(SaveSnapshotV1 {
+            area: world.area,
+            room,
+            map_x: world.viewport.map_x,
+            map_y: world.viewport.map_y,
+            scroll_x: world.viewport.scroll_x,
+            scroll_y: world.viewport.scroll_y,
+            display_page: world.scroll.display_page,
+            direction: world.viewport.direction,
+            scroll_blocks: world.scroll.scroll_blocks,
+            paused: self.sim.paused(),
+            player: player.export_snapshot(),
+            kraid_status: progress.kraid_status(),
+            ridley_status: progress.ridley_status(),
+            bridge_spawned: progress.bridge_spawned(),
+            item_history: self.sim.item_history().entries().to_vec(),
+            missile_tanks: self.progress.missile_tanks,
+            camera_x: self.camera.position_x,
+            camera_y: self.camera.position_y,
+            explored: self.progress.explored.clone(),
+        })
+    }
+
+    /// 从快照恢复会话（重建仿真房间/玩家/相机/进度；失败不改状态）。
+    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV1) -> bool {
+        if !self.sim.restore_snapshot(snapshot) {
+            return false;
+        }
+        self.progress.explored = snapshot.explored.clone();
+        self.progress.abilities = snapshot.player.abilities;
+        self.progress.energy_tanks = snapshot.player.energy_tank_count;
+        self.progress.missile_tanks = snapshot.missile_tanks;
+        self.camera = Camera::new(snapshot.camera_x, snapshot.camera_y);
+        self.map_open = false;
+        true
+    }
+
+    /// 保存到存储槽位。
+    pub fn save_to(&self, storage: &mut dyn SaveStorage, slot: u8) -> Result<(), SaveError> {
+        check_slot(slot)?;
+        let snapshot = match self.snapshot() {
+            Some(snapshot) => snapshot,
+            None if self.sim.mode() != Mode::Game => {
+                return Err(SaveError::Storage("尚未进入游戏内，无法保存".to_string()));
+            }
+            None => return Err(SaveError::Storage("当前处于房间过渡或特殊状态，无法保存".to_string())),
+        };
+        storage.save_slot(slot, &snapshot.encode())
+    }
+
+    /// 从存储槽位读取并恢复；槽位不存在返回 `Ok(false)`。
+    pub fn load_from(&mut self, storage: &mut dyn SaveStorage, slot: u8) -> Result<bool, SaveError> {
+        check_slot(slot)?;
+        let Some(bytes) = storage.load_slot(slot)? else {
+            return Ok(false);
+        };
+        let snapshot = SaveSnapshotV1::decode(&bytes)?;
+        if self.restore_snapshot(&snapshot) {
+            Ok(true)
+        } else {
+            Err(SaveError::Storage("存档房间数据不可用".to_string()))
+        }
+    }
+
+    /// 当前区域地图投影（内容包房间图 + 已探索房间；区无地图格声明时用 row-major 占位投影）。
+    pub fn map_projection(&self) -> Option<MapProjection> {
+        let area = self.sim.world().area;
+        let graph = default_room_graph(area.raw())?;
+        Some(game_domain::project_area_map(
+            &graph,
+            area,
+            &self.progress.explored,
+            self.sim.world().room,
+        ))
+    }
+}
+
+/// 世界像素坐标（i32）→ 相机跟随用 u16（负值夹 0，超上限夹 u16::MAX）。
+fn clamp_u16(value: i32) -> u16 {
+    u16::try_from(value.max(0)).unwrap_or(u16::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_domain::{AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey};
+    use game_present::{
+        Frame, Scene, ScreenKind, ScreenView, TileGrid, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
+    };
+    use game_sim::player::Player;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    struct StubAudio;
+
+    impl AudioRenderer for StubAudio {
+        fn write_tone(&mut self, _write: ToneWrite) {}
+
+        fn render_frame(&mut self, _out: &mut Vec<i16>) {}
+    }
+
+    struct StubProjection;
+
+    impl SceneProjection for StubProjection {
+        fn project(&mut self, _view: &ScreenView) -> (Scene, i32, i32) {
+            (
+                Scene {
+                    background: TileGrid::default(),
+                    sprites: Vec::new(),
+                    palette_background: Default::default(),
+                    palette_sprite: Default::default(),
+                    backdrop: Default::default(),
+                },
+                0,
+                0,
+            )
+        }
+    }
+
+    struct RecordingRenderer {
+        seen: Rc<RefCell<Option<ViewportGeometry>>>,
+    }
+
+    impl Renderer for RecordingRenderer {
+        fn render(&self, _scene: &Scene) -> Frame {
+            Frame {
+                width: 256,
+                height: 240,
+                rgb: vec![0u8; 256 * 240 * 3],
+            }
+        }
+
+        fn select(&mut self, _kind: ScreenKind, _area: u8) {}
+
+        fn render_scrolled_viewport(
+            &self,
+            _scene: &Scene,
+            _offset_x: i32,
+            _offset_y: i32,
+            geometry: ViewportGeometry,
+        ) -> Frame {
+            *self.seen.borrow_mut() = Some(geometry);
+            let height = u32::from(FRAMEBUFFER_HEIGHT);
+            let width = u32::from(geometry.width);
+            Frame {
+                width,
+                height,
+                rgb: vec![0u8; (width * height * 3) as usize],
+            }
+        }
+    }
+
+    #[test]
+    fn session_defaults_to_nes_viewport_and_passes_geometry_to_renderer() {
+        let seen = Rc::new(RefCell::new(None));
+        let renderer = RecordingRenderer { seen: seen.clone() };
+        let Some(mut session) = SimSession::new(Box::new(renderer), Box::new(StubProjection), Box::new(StubAudio))
+        else {
+            return;
+        };
+        assert_eq!(session.viewport(), NES_VIEWPORT);
+        session.render();
+        assert_eq!(*seen.borrow(), Some(NES_VIEWPORT));
+        session.set_viewport(WIDESCREEN_VIEWPORT);
+        let frame = session.render();
+        assert_eq!(frame.len(), 384 * 240 * 3);
+        assert_eq!(*seen.borrow(), Some(WIDESCREEN_VIEWPORT));
+    }
+
+    struct MemoryStorage {
+        slots: HashMap<u8, Vec<u8>>,
+    }
+
+    impl SaveStorage for MemoryStorage {
+        fn load_slot(&mut self, slot: u8) -> Result<Option<Vec<u8>>, SaveError> {
+            check_slot(slot)?;
+            Ok(self.slots.get(&slot).cloned())
+        }
+
+        fn save_slot(&mut self, slot: u8, bytes: &[u8]) -> Result<(), SaveError> {
+            check_slot(slot)?;
+            self.slots.insert(slot, bytes.to_vec());
+            Ok(())
+        }
+
+        fn list_slots(&mut self) -> Result<Vec<u8>, SaveError> {
+            let mut slots: Vec<u8> = self.slots.keys().copied().collect();
+            slots.sort_unstable();
+            Ok(slots)
+        }
+
+        fn delete_slot(&mut self, slot: u8) -> Result<(), SaveError> {
+            check_slot(slot)?;
+            self.slots.remove(&slot);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn snapshot_round_trips_through_session_and_storage() {
+        let Some(mut session) = SimSession::new(
+            Box::new(RecordingRenderer {
+                seen: Rc::new(RefCell::new(None)),
+            }),
+            Box::new(StubProjection),
+            Box::new(StubAudio),
+        ) else {
+            return;
+        };
+        let start = game_sim::world::start_viewport_for(0);
+        let mut player = Player::new_ready().export_snapshot();
+        player.position = Position { x: 140, y: 160 };
+        player.action = PlayerAction::Running;
+        player.facing = Facing::Left;
+        player.energy = 420;
+        player.energy_tank_count = 1;
+        player.abilities = AbilitySet::MISSILES;
+        player.missiles = 8;
+        player.max_missiles = 10;
+        let snapshot = SaveSnapshotV1 {
+            area: AreaId::from_raw(0),
+            room: RoomKey::new(AreaId::from_raw(0), 9),
+            map_x: start.map_x,
+            map_y: start.map_y,
+            scroll_x: 120,
+            scroll_y: 8,
+            display_page: 0,
+            direction: start.direction,
+            scroll_blocks: [0, 0],
+            paused: false,
+            player,
+            kraid_status: 129,
+            ridley_status: 2,
+            bridge_spawned: true,
+            item_history: vec![ItemId {
+                kind: ItemKind::MissileTank,
+                map_x: 3,
+                map_y: 4,
+            }],
+            missile_tanks: 2,
+            camera_x: 12,
+            camera_y: 34,
+            explored: vec![
+                RoomKey::new(AreaId::from_raw(0), 9),
+                RoomKey::new(AreaId::from_raw(0), 10),
+            ],
+        };
+        assert!(session.restore_snapshot(&snapshot));
+        assert_eq!(session.snapshot().expect("恢复后应可快照"), snapshot);
+
+        let mut storage = MemoryStorage { slots: HashMap::new() };
+        session.save_to(&mut storage, 0).expect("保存成功");
+
+        // 回到标题：快照不可用；读档后逐字段恢复。
+        session.sim_mut().reset_power_on();
+        assert!(session.snapshot().is_none());
+        assert!(session.load_from(&mut storage, 0).expect("读档成功"));
+        assert_eq!(session.snapshot().expect("读档后可快照"), snapshot);
+
+        // 空槽位返回 false；损坏存档拒绝且不修改当前状态。
+        assert!(!session.load_from(&mut storage, 2).expect("空槽位可读"));
+        let mut bad = storage.slots.get(&0).cloned().expect("槽位 0 已写入");
+        bad[0] ^= 255;
+        storage.slots.insert(1, bad);
+        let before = session.snapshot().expect("当前状态可快照");
+        assert!(session.load_from(&mut storage, 1).is_err());
+        assert_eq!(session.snapshot().expect("损坏存档不应修改状态"), before);
+    }
+
+    fn test_session() -> Option<SimSession> {
+        SimSession::new(
+            Box::new(RecordingRenderer {
+                seen: Rc::new(RefCell::new(None)),
+            }),
+            Box::new(StubProjection),
+            Box::new(StubAudio),
+        )
+    }
+
+    fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV1 {
+        let start = game_sim::world::start_viewport_for(0);
+        let mut player = Player::new_ready().export_snapshot();
+        player.position = Position { x: 140, y: 160 };
+        player.action = PlayerAction::Running;
+        player.facing = Facing::Left;
+        player.energy = 420;
+        player.energy_tank_count = 1;
+        player.abilities = AbilitySet::MISSILES;
+        player.missiles = 8;
+        player.max_missiles = 10;
+        player.missile_mode = true;
+        player.invulnerable_frames = 33;
+        player.story_invulnerable = true;
+        player.knockback_dir = Some(Facing::Right);
+        player.knockback_flicker = true;
+        player.hit_pending = true;
+        player.death_frame_counter = 5;
+        player.explode_draw_counter = 6;
+        player.suppress_invincibility_blink = true;
+        player.low_health_beep = true;
+        player.on_elevator = true;
+        player.in_lava = true;
+        player.door_data = 2;
+        player.door_direction = -1;
+        player.radius_y = 9;
+        player.physics_active = true;
+        player.load_consumed_frame = true;
+        player.load_deferred_horz_px = -17;
+        player.vertical_page_flip = true;
+        player.velocity_x_int = 4;
+        player.velocity_x_frac = 200;
+        player.velocity_y_int = 250;
+        player.velocity_y_frac = 9;
+        player.accel_x = -3;
+        player.accel_y = 4;
+        player.subpixel_x = 11;
+        player.subpixel_y = 22;
+        player.jump_displacement = 33;
+        player.max_speed_source = 2;
+        player.anim_reset = 4;
+        player.anim_index = 5;
+        player.anim_delay = 6;
+        player.anim_frame = 7;
+        player.on_ground = false;
+        player.walk_sound_delay = 8;
+        player.death_complete = false;
+        player.frame_count = 77;
+        SaveSnapshotV1 {
+            area: AreaId::from_raw(0),
+            room: RoomKey::new(AreaId::from_raw(0), 9),
+            map_x: start.map_x,
+            map_y: start.map_y,
+            scroll_x: 120,
+            scroll_y: 8,
+            display_page: 0,
+            direction: start.direction,
+            scroll_blocks: [1, 2],
+            paused,
+            player,
+            kraid_status: 2,
+            ridley_status: 1,
+            bridge_spawned: true,
+            item_history: vec![
+                ItemId {
+                    kind: ItemKind::MissileTank,
+                    map_x: 3,
+                    map_y: 4,
+                },
+                ItemId {
+                    kind: ItemKind::MissileTank,
+                    map_x: 5,
+                    map_y: 6,
+                },
+                ItemId {
+                    kind: ItemKind::Bombs,
+                    map_x: 7,
+                    map_y: 8,
+                },
+            ],
+            missile_tanks,
+            camera_x: 12,
+            camera_y: 34,
+            explored: vec![
+                RoomKey::new(AreaId::from_raw(0), 9),
+                RoomKey::new(AreaId::from_raw(0), 10),
+            ],
+        }
+    }
+
+    #[test]
+    fn restore_snapshot_preserves_full_player_fields_and_syncs_missile_tanks() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let snapshot = snapshot_with_full_player(false, 0);
+        assert!(session.restore_snapshot(&snapshot));
+        assert_eq!(session.snapshot().expect("恢复后可快照"), snapshot);
+
+        // step() 从已拾取道具历史同步导弹罐计数（快照里的 0 是陈旧值）。
+        let neutral = input_from_pads(0, 0);
+        session.step(&neutral);
+        assert_eq!(session.progress().missile_tanks, 2);
+    }
+
+    #[test]
+    fn paused_map_toggle_routes_start_and_only_toggles_while_paused() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        assert_eq!(session.activity(), Activity::Explore);
+        session.toggle_map();
+        assert!(!session.map_open());
+
+        assert!(session.restore_snapshot(&snapshot_with_full_player(true, 2)));
+        assert_eq!(session.activity(), Activity::Paused);
+        session.toggle_map();
+        assert_eq!(session.activity(), Activity::Map);
+        assert!(session.map_open());
+
+        // Map 状态下 START 被路由屏蔽：不会退出暂停。
+        session.step_pad(PadState::START, 0);
+        assert!(session.sim().paused());
+        session.toggle_map();
+        assert_eq!(session.activity(), Activity::Paused);
+        session.step_pad(PadState::START, 0);
+        assert!(!session.sim().paused());
+        assert!(!session.map_open());
+    }
+
+    #[test]
+    fn save_reports_not_in_game_with_distinct_message() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut storage = MemoryStorage { slots: HashMap::new() };
+        let err = session.save_to(&mut storage, 0).unwrap_err();
+        assert!(err.to_string().contains("尚未进入游戏内"), "{err}");
+    }
+
+    #[test]
+    fn save_reports_transition_state_with_distinct_message() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+        session.sim_mut().set_door_entry_status(1);
+        let mut storage = MemoryStorage { slots: HashMap::new() };
+        assert!(session.snapshot().is_none(), "门过渡态不可快照");
+        let err = session.save_to(&mut storage, 0).unwrap_err();
+        assert!(err.to_string().contains("过渡"), "{err}");
     }
 }

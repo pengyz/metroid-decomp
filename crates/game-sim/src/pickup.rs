@@ -180,11 +180,11 @@ fn power_up_visible(slot: PowerUpSlot, viewport: Viewport, display_page: u8) -> 
     let screen_y = if horizontal {
         slot.y
     } else {
-        slot.y.wrapping_sub(viewport.scroll_y)
+        slot.y.wrapping_sub(viewport.scroll_y as u8)
     };
     let same_name_table = (slot.name_table ^ display_page) & 1 == 0;
     if horizontal {
-        let (screen_x, borrow) = slot.x.overflowing_sub(viewport.scroll_x);
+        let (screen_x, borrow) = slot.x.overflowing_sub(viewport.scroll_x as u8);
         let carry = !borrow;
         if same_name_table {
             carry && RADIUS_X < screen_x
@@ -192,7 +192,7 @@ fn power_up_visible(slot: PowerUpSlot, viewport: Viewport, display_page: u8) -> 
             !carry && u16::from(RADIUS_X) + u16::from(screen_x) < 256
         }
     } else {
-        let carry_y = slot.y >= viewport.scroll_y;
+        let carry_y = slot.y >= viewport.scroll_y as u8;
         if same_name_table {
             carry_y && RADIUS_X < screen_y
         } else if carry_y {
@@ -222,7 +222,7 @@ fn get_item_xy_pos(viewport: Viewport, display_page: u8, item_hi: u8) -> (u8, u8
     let vertical = viewport.direction.code() >> 1 == 0;
     let plus = viewport.direction.code() & 1 != 0;
     if vertical {
-        if plus && viewport.scroll_y != 0 {
+        if plus && viewport.scroll_y as u8 != 0 {
             item_y = item_y.wrapping_sub(1);
         }
     } else if plus && viewport.scroll_x != 0 {
@@ -341,8 +341,8 @@ mod tests {
 
     fn viewport(direction: ScrollDirection, scroll_x: u8, scroll_y: u8) -> Viewport {
         Viewport {
-            scroll_x,
-            scroll_y,
+            scroll_x: u16::from(scroll_x),
+            scroll_y: u16::from(scroll_y),
             map_x: 3,
             map_y: 4,
             direction,

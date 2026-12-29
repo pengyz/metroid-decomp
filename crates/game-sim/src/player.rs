@@ -9,6 +9,7 @@
 //! 能力是 `AbilitySet` 语义位集；开火/放炸弹以请求（`FireRequest` /
 //! `PlaceBombRequest`）返回，由 `Sim` 交给武器系统。
 
+use game_domain::save::PlayerSnapshot;
 use game_domain::{
     AbilitySet, Buttons, DamageSource, Facing, Health, InputIntent, PlayerAction, Position, RoomLayout, ScrollDirection,
 };
@@ -426,6 +427,121 @@ impl Player {
             suppress_invincibility_blink: false,
             death_complete: false,
         }
+    }
+
+    /// 导出可持久化玩家快照（P0-4 存档底层）。只含语义状态，不含本 tick 事件请求。
+    #[must_use]
+    pub fn export_snapshot(&self) -> PlayerSnapshot {
+        PlayerSnapshot {
+            position: self.position,
+            action: self.action,
+            facing: self.facing,
+            energy: self.health.energy,
+            energy_tank_count: self.energy_tank_count,
+            abilities: self.abilities,
+            missiles: self.missiles,
+            max_missiles: self.max_missiles,
+            missile_mode: self.missile_mode,
+            invulnerable_frames: self.invulnerable_frames,
+            story_invulnerable: self.story_invulnerable,
+            knockback_dir: self.knockback_dir,
+            knockback_flicker: self.knockback_flicker,
+            hit_pending: self.hit_pending,
+            death_frame_counter: self.death_frame_counter,
+            explode_draw_counter: self.explode_draw_counter,
+            suppress_invincibility_blink: self.suppress_invincibility_blink,
+            low_health_beep: self.low_health_beep,
+            on_elevator: self.on_elevator,
+            in_lava: self.in_lava,
+            door_data: self.door_data,
+            door_direction: self.door_direction,
+            radius_y: self.radius_y,
+            physics_active: self.physics_active,
+            load_consumed_frame: self.load_consumed_frame,
+            load_deferred_horz_px: self.load_deferred_horz_px,
+            vertical_page_flip: self.vertical_page_flip,
+            velocity_x_int: self.velocity_x.int,
+            velocity_x_frac: self.velocity_x.frac,
+            velocity_y_int: self.velocity_y.int,
+            velocity_y_frac: self.velocity_y.frac,
+            accel_x: self.accel_x,
+            accel_y: self.accel_y,
+            subpixel_x: self.subpixel_x,
+            subpixel_y: self.subpixel_y,
+            jump_displacement: self.jump_displacement,
+            max_speed_source: self.max_speed_source,
+            anim_reset: self.anim_reset,
+            anim_index: self.anim_index,
+            anim_delay: self.anim_delay,
+            anim_frame: self.anim_frame,
+            on_ground: self.on_ground,
+            walk_sound_delay: self.walk_sound_delay,
+            death_complete: self.death_complete,
+            frame_count: self.frame_count,
+        }
+    }
+
+    /// 从快照导入玩家状态（P0-4 读档底层）。校验门通道/方向字段合法性；
+    /// 非法时不动现有状态并返回 false。本 tick 事件请求会被清空。
+    pub fn import_snapshot(&mut self, snapshot: &PlayerSnapshot) -> bool {
+        if snapshot.door_data > 2 || (snapshot.door_direction != 1 && snapshot.door_direction != -1) {
+            return false;
+        }
+        self.position = snapshot.position;
+        self.action = snapshot.action;
+        self.facing = snapshot.facing;
+        self.health.energy = snapshot.energy;
+        self.energy_tank_count = snapshot.energy_tank_count;
+        self.abilities = snapshot.abilities;
+        self.missiles = snapshot.missiles;
+        self.max_missiles = snapshot.max_missiles;
+        self.missile_mode = snapshot.missile_mode;
+        self.invulnerable_frames = snapshot.invulnerable_frames;
+        self.story_invulnerable = snapshot.story_invulnerable;
+        self.knockback_dir = snapshot.knockback_dir;
+        self.knockback_flicker = snapshot.knockback_flicker;
+        self.hit_pending = snapshot.hit_pending;
+        self.death_frame_counter = snapshot.death_frame_counter;
+        self.explode_draw_counter = snapshot.explode_draw_counter;
+        self.suppress_invincibility_blink = snapshot.suppress_invincibility_blink;
+        self.low_health_beep = snapshot.low_health_beep;
+        self.on_elevator = snapshot.on_elevator;
+        self.in_lava = snapshot.in_lava;
+        self.door_data = snapshot.door_data;
+        self.door_direction = snapshot.door_direction;
+        self.radius_y = snapshot.radius_y;
+        self.physics_active = snapshot.physics_active;
+        self.load_consumed_frame = snapshot.load_consumed_frame;
+        self.load_deferred_horz_px = snapshot.load_deferred_horz_px;
+        self.vertical_page_flip = snapshot.vertical_page_flip;
+        self.velocity_x = Fixed {
+            int: snapshot.velocity_x_int,
+            frac: snapshot.velocity_x_frac,
+        };
+        self.velocity_y = Fixed {
+            int: snapshot.velocity_y_int,
+            frac: snapshot.velocity_y_frac,
+        };
+        self.accel_x = snapshot.accel_x;
+        self.accel_y = snapshot.accel_y;
+        self.subpixel_x = snapshot.subpixel_x;
+        self.subpixel_y = snapshot.subpixel_y;
+        self.jump_displacement = snapshot.jump_displacement;
+        self.max_speed_source = snapshot.max_speed_source;
+        self.anim_reset = snapshot.anim_reset;
+        self.anim_index = snapshot.anim_index;
+        self.anim_delay = snapshot.anim_delay;
+        self.anim_frame = snapshot.anim_frame;
+        self.on_ground = snapshot.on_ground;
+        self.walk_sound_delay = snapshot.walk_sound_delay;
+        self.death_complete = snapshot.death_complete;
+        self.frame_count = snapshot.frame_count;
+        self.footstep_requested = false;
+        self.walk_sound_requested = false;
+        self.jump_sound_requested = false;
+        self.lava_sound_requested = false;
+        self.lava_events.clear();
+        true
     }
 
     /// 物理是否已激活（原版 Begin 初态结束，进入可操控物理）。
@@ -1707,7 +1823,7 @@ impl Player {
         let going_down = dy >= 0;
         // 旧 `SamusMoveVertically`（07:E2A9）：`SamusScrY = (Samus.y - ScrollY) mod 256`
         // 每 tick 开头只算一次，之后作为独立累积量随像素移动/滚屏成功与否更新。
-        let mut scr_y = ((self.position.y & 255) as u8).wrapping_sub(self.scroll.viewport.scroll_y);
+        let mut scr_y = ((self.position.y & 255) as u8).wrapping_sub(self.scroll.viewport.scroll_y as u8);
         let mut landed_no_ball = false;
         for _ in 0..steps {
             let y_now = (self.position.y & 255) as u8;
@@ -2119,7 +2235,7 @@ impl Player {
         let Some(elevator) = room.elevator else {
             return false;
         };
-        let player_y = y_now.wrapping_sub(self.scroll.viewport.scroll_y);
+        let player_y = y_now.wrapping_sub(self.scroll.viewport.scroll_y as u8);
         let dy = elevator.position_y.wrapping_sub(player_y);
         if u16::from(dy) + 1 != u16::from(ELEVATOR_HALF_HEIGHT) + u16::from(self.radius_y) {
             return false;
@@ -4885,7 +5001,7 @@ mod tests {
     /// 横向门测试：scroll_x=148 ⇒ 触发阈值 143 之前不滚屏）。
     fn pin_camera(player: &mut Player, scroll_x: u8, direction: ScrollDirection) {
         let mut scroll = player.scroll_state().clone();
-        scroll.viewport.scroll_x = scroll_x;
+        scroll.viewport.scroll_x = u16::from(scroll_x);
         scroll.viewport.direction = direction;
         player.set_scroll_state(scroll);
     }
@@ -5465,5 +5581,78 @@ mod tests {
         arrived_plain.finish_elevator_ride(&Buttons::none());
         assert_eq!(arrived_plain.action, PlayerAction::Standing);
         assert_eq!(arrived_plain.animation_reset_index(), ANIM_STAND);
+    }
+
+    #[test]
+    fn export_import_snapshot_round_trips_all_persisted_fields() {
+        let mut player = Player::new_ready();
+        player.action = PlayerAction::Rolling;
+        player.facing = Facing::Left;
+        player.position = Position { x: 321, y: 222 };
+        player.health.energy = 777;
+        player.energy_tank_count = 3;
+        player.abilities = AbilitySet::MISSILES;
+        player.missiles = 11;
+        player.max_missiles = 55;
+        player.missile_mode = true;
+        player.invulnerable_frames = 42;
+        player.story_invulnerable = true;
+        player.knockback_dir = Some(Facing::Right);
+        player.knockback_flicker = true;
+        player.hit_pending = true;
+        player.death_frame_counter = 9;
+        player.explode_draw_counter = 13;
+        player.suppress_invincibility_blink = true;
+        player.low_health_beep = true;
+        player.on_elevator = true;
+        player.in_lava = true;
+        player.door_data = 2;
+        player.door_direction = -1;
+        player.radius_y = 7;
+        player.physics_active = true;
+        player.load_consumed_frame = true;
+        player.load_deferred_horz_px = -21;
+        player.vertical_page_flip = true;
+        player.velocity_x = Fixed { int: 3, frac: 200 };
+        player.velocity_y = Fixed { int: 250, frac: 7 };
+        player.accel_x = -5;
+        player.accel_y = 6;
+        player.subpixel_x = 12;
+        player.subpixel_y = 34;
+        player.jump_displacement = 45;
+        player.max_speed_source = 2;
+        player.anim_reset = 4;
+        player.anim_index = 5;
+        player.anim_delay = 6;
+        player.anim_frame = 7;
+        player.on_ground = false;
+        player.walk_sound_delay = 8;
+        player.death_complete = true;
+        player.frame_count = 99;
+        player.footstep_requested = true;
+        player.walk_sound_requested = true;
+        player.jump_sound_requested = true;
+        let snapshot = player.export_snapshot();
+
+        let mut restored = Player::new_ready();
+        assert!(restored.import_snapshot(&snapshot));
+        assert_eq!(restored.export_snapshot(), snapshot);
+        assert!(!restored.take_footstep());
+        assert!(!restored.take_walk_sound());
+        assert!(!restored.take_jump_sound());
+    }
+
+    #[test]
+    fn import_snapshot_rejects_invalid_door_fields_without_mutation() {
+        let mut player = Player::new_ready();
+        let before = player.export_snapshot();
+        let mut bad = before.clone();
+        bad.door_data = 3;
+        assert!(!player.import_snapshot(&bad));
+        assert_eq!(player.export_snapshot(), before);
+        let mut bad = before.clone();
+        bad.door_direction = 0;
+        assert!(!player.import_snapshot(&bad));
+        assert_eq!(player.export_snapshot(), before);
     }
 }
