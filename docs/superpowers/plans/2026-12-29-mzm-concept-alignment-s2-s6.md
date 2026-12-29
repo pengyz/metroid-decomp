@@ -217,6 +217,7 @@
 - 提交 `feat(render): 相机成为渲染输入`。
 - [x] Task 13 已落地（2026-12-29）：`game-render` `WideView` 新增 `camera: Option<CameraOffset>`；`game-app::view::wide_view` 以 NES scroll 填充相机（默认路径像素不变）；`game-render-nes::project_wide_camera` 以相机像素偏移从世界图格取景（相机等于 scroll 时沿用页奇偶路径）；测试：默认相机=scroll 与默认路径背景逐格一致、相机右移 8px 背景左移一格（render-nes 48 tests）。
 - 更正（2026-12-29，verifier-s4 P1/P2）：相机路径精灵补差改为 `(scroll - nes_fine) - (camera - camera_fine)` 且跳过 `SMALL_SPRITE_FLAG`（HUD 固定屏幕坐标），新增精灵位移/HUD 固定断言（render-nes 49 tests）；`CameraState` 分离 `desired_*`（gCamera）与 `displayed_*`（gBg1），速度帽只作用显示偏移；`CameraVelocityCaps::default()` 改 ±2 可见像素（`EIGHTH_BLOCK_SIZE=8` 子像素）；变形球 `morph_offset_y` 仅在无生效区域退化路径生效；`view.rs` 测试补 `wide_view.camera == Some(scroll)` 断言。
+- 更正（2026-12-29，verifier-s5 P2-1/P2-2）：相机 morph 判定改为房间级 scrollsFlag（MZM `refs/mzm/src/scroll.c` `ROOM_SCROLLS_FLAG_HAS_SCROLLS`）——`CameraTarget` 新增 `room_has_scrolls: bool`，`desired_position` 仅在 `morphing && !room_has_scrolls` 时应用 `morph_offset_y`，规则输入由调用方传入，`game-engine` 不持有游戏规则；新增 `project_wide_camera_with_scroll_fine_and_smooth_off_shifts_sprites` 覆盖 scroll+fine、smooth=false 与精灵补差/HUD 固定（render-nes 50 tests）。
 
 ## 切片 S5：连接与模式
 
@@ -236,3 +237,21 @@
 - `game-engine::save`/`game-domain::save`：`SaveWorldData`（探索位图、道具、hatch、事件、不再生砖块）与 `RunState`（房间/玩家/相机/实体瞬态）；NES v1 快照转换成世界数据；测试 v1→v2 迁移与往返。
 - 提交 `feat(engine): 存档世界数据与运行态分层`。
 - [x] Task 16 已落地（2026-12-29）：`game-domain::save` 拆 `SaveWorldData{kraid_status,ridley_status,bridge_spawned,item_history,missile_tanks,explored,explored_cells}` 与 `RunState{area,room,map_x,map_y,scroll_x,scroll_y,display_page,direction,scroll_blocks,paused,player,camera_x,camera_y}`，`SaveSnapshotV2{world,run}` + `from_parts/world()/run()`；v2 二进制布局不变、v1 读入 `explored_cells` 为空并标 `is_legacy_v1()` 由会话按 RoomKey 迁移；`Sim::restore_snapshot` 与 `SimSession` 读写分层字段；`game-domain`/`game-app` 再导出 `SaveWorldData/RunState`；测试：分层往返、v1→v2 迁移（空位图）、v2 位图权威、旧 RoomKey 屏幕格迁移。
+- 更正（2026-12-29，用户 m40788 裁定）：地图模型简化后存档升级为 `SaveSnapshotV3`，`SaveWorldData` 以每区 32×32 `Minimap` 位图承载探索（`legacy_explored: Vec<RoomKey>` 仅用于 v1/v2 旧档读入迁移），旧 `explored`/`explored_cells` 字段已删除；v1/v2 跨区 `RoomKey` 由会话按各自区域展开迁移（verifier-map P1 修复）。
+
+## 切片 R：仓库结构与模块边界整理（2026-12-30，用户 m41514/m41543 指示）
+
+原则：不新增、不重命名 crate（除非有独立评估与理由）；保持现有依赖方向门禁；新增抽象必须立刻有生产消费者与测试（`AreaMapGrid/WorldData/RoomGraph` 已删的教训）。
+
+### Task 17: 仓库地图与 crate 元数据
+- 新增 `docs/design/repo-map.md`（或 `crates/README.md`）：14 个 crate 的职责与依赖图（domain 零依赖 → engine 仅 domain → core domain+data → render domain+engine → app 装配 → pc/contract 组合根；后端 trait），同名模块对照表（room/world/mode/enemy/save/sound 等），"想改什么去哪找"。
+- 给缺 `description` 的 crate（game-domain/game-core/game-render/game-render-nes/game-engine）补齐 Cargo.toml 描述；`game-engine` 的 lib.rs 写明边界：仅规则无关机制，游戏专属输入由调用方传入（不持有游戏规则）；`game-domain` 文档写明含纯编解码（save/password）的现状或后续拆分评估。
+- 验证：`python3 gates/cli.py check`（docs-links/元数据）；提交 `docs(design): 仓库地图与 crate 职责`。
+
+### Task 18: game-app 会话模块拆分
+- `crates/game-app/src/session.rs`（1373 行）按职责拆为子模块（会话核心、存档/恢复、音频、输入/覆盖层/脚本等；不新增 crate，公开 API 与行为不变；测试覆盖不减少）。
+- 验证：`cargo test --workspace --locked` 全绿、既有用例零回退、`tools/contract/run.py check`、`gates/cli.py check`；提交 `refactor(app): 拆分会话模块`。
+
+### Task 19: 命名与编解码边界（评估项）
+- 评估 `game-domain/src/save.rs`/`password.rs` 的编解码职责是否留在 domain（文档明确）或后续拆 `game-format`；评估 `game-contract` 名称是否改为测试台描述（不急于重命名）。
+- 只做最小文档更正，避免未经评估的大改名；验证同 Task 17。
