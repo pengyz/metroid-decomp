@@ -1905,6 +1905,129 @@ mod tests {
     }
 
     #[test]
+    fn project_wide_camera_with_scroll_fine_and_smooth_off_shifts_sprites() {
+        let player = PlayerView {
+            position_x: 130,
+            position_y: 108,
+            name_table_page: 0,
+            animation_reset_index: 0,
+            animation_frame: 0x08,
+            facing: Facing::Right,
+            explode_draw_counter: 0,
+            hidden: false,
+        };
+        let hud = Sprite {
+            x: 16,
+            y: 16,
+            tile: 7,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: false,
+        };
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 10,
+            scroll_y: 8,
+            display_page: 0,
+            smooth: true,
+            active_page: 0,
+            layout: solid_grid(1, 32, 30),
+            player: Some(player),
+            hud_sprites: vec![hud],
+            ..SceneView::default()
+        };
+        let pages = vec![
+            game_render::WorldPage {
+                map_x: 5,
+                map_y: 5,
+                grid: camera_test_grid(500),
+            },
+            game_render::WorldPage {
+                map_x: 6,
+                map_y: 5,
+                grid: camera_test_grid(600),
+            },
+        ];
+        let wide = |x: i32, y: i32| game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: pages.clone(),
+            camera: Some(game_render::CameraOffset { x, y }),
+        };
+        let mut projection = NesSceneProjection::new();
+
+        // smooth=true、camera=(12,13)：细像素 (4,5)，基格 (8,8) 与 NES scroll 基格一致 → 精灵不额外平移。
+        let (base, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(12, 13));
+        assert_eq!((fine_x, fine_y), (4, 5));
+        assert_eq!(base.background.cells[0], TileRef { tile: 501, palette: 0 });
+        let base_sprite = base
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("基准取景应绘制玩家精灵");
+        let base_hud = base
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG != 0)
+            .copied()
+            .expect("基准取景应绘制 HUD 小精灵");
+
+        // smooth=true、camera=(16,16)：基格 (16,16) 相对 NES 基格 (8,8) 偏 (-8,-8)，精灵补差后对齐。
+        let (shifted, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(16, 16));
+        assert_eq!((fine_x, fine_y), (0, 0));
+        assert_eq!(shifted.background.cells[0], TileRef { tile: 502, palette: 0 });
+        let moved = shifted
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("相机平移取景应绘制玩家精灵");
+        assert_eq!((moved.x, moved.y), (base_sprite.x - 8, base_sprite.y - 8));
+        let moved_hud = shifted
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG != 0)
+            .copied()
+            .expect("相机平移取景应绘制 HUD 小精灵");
+        assert_eq!((moved_hud.x, moved_hud.y), (base_hud.x, base_hud.y));
+
+        // smooth=false：fine 强制 0，camera=(14,11) 原值作基格，NES 基格仍是 scroll=(10,8)，
+        // 精灵补差 (10-14, 8-11)=(-4,-3)；背景基格 (14,11) 落在 page5 col1 row1。
+        let mut no_smooth = view.clone();
+        no_smooth.smooth = false;
+        let (ref_scene, ref_fine_x, ref_fine_y) =
+            projection.project_wide(&ScreenView::Game(no_smooth.clone()), &wide(10, 8));
+        assert_eq!((ref_fine_x, ref_fine_y), (0, 0));
+        let ref_sprite = ref_scene
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("smooth=false 基准应绘制玩家精灵");
+        let (off, off_fine_x, off_fine_y) = projection.project_wide(&ScreenView::Game(no_smooth), &wide(14, 11));
+        assert_eq!((off_fine_x, off_fine_y), (0, 0));
+        assert_eq!(off.background.cells[0], TileRef { tile: 501, palette: 0 });
+        let off_sprite = off
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("smooth=false 取景应绘制玩家精灵");
+        assert_eq!((off_sprite.x, off_sprite.y), (ref_sprite.x - 4, ref_sprite.y - 3));
+        let off_hud = off
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG != 0)
+            .copied()
+            .expect("smooth=false 取景应绘制 HUD 小精灵");
+        assert_eq!((off_hud.x, off_hud.y), (base_hud.x, base_hud.y));
+    }
+
+    #[test]
     fn project_wide_camera_at_scroll_keeps_default_path() {
         let view = SceneView {
             area: 0,

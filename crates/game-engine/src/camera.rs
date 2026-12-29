@@ -276,6 +276,10 @@ pub struct CameraTarget {
     pub room_height: i32,
     /// 变形球等低位姿态：垂直取景偏移（MZM `gScreenYOffset` 语义）。
     pub morphing: bool,
+    /// 房间是否声明了滚动区域（MZM `gCurrentRoomEntry.scrollsFlag ==
+    /// ROOM_SCROLLS_FLAG_HAS_SCROLLS`）：有滚动区域的房间走 `ScrollProcess`，
+    /// 变形球垂直偏移只在无滚动区域的房间（`ScrollWithNoScrollsY`）生效。
+    pub room_has_scrolls: bool,
 }
 
 /// 现代相机规则集（MZM 语义）：最多两个生效区域取平均、速度帽、锁屏、
@@ -359,9 +363,10 @@ impl CameraRules {
 
         let position = match active.as_slice() {
             [] => {
-                // 无滚动区域退化路径：变形球垂直偏移只在无生效区域时生效
-                // （MZM `ScrollWithNoScrollsY` 的 `gScreenYOffset`）。
-                let anchor_y = if target.morphing {
+                // 无滚动区域退化路径：变形球垂直偏移只在无滚动区域的房间生效
+                // （MZM `ScrollWithNoScrollsY` 的 `gScreenYOffset`；有滚动区域的
+                // 房间走 `ScrollProcess`，目标不在任何区域时也不加偏移）。
+                let anchor_y = if target.morphing && !target.room_has_scrolls {
                     (anchor_y - self.morph_offset_y).max(0)
                 } else {
                     anchor_y
@@ -557,6 +562,7 @@ mod tests {
             room_width: 512,
             room_height: 480,
             morphing: false,
+            room_has_scrolls: false,
         };
         // 无生效区域：目标 - 锚点。
         assert_eq!(rules.desired_position(&target, &[]), (72, 16));
@@ -605,6 +611,7 @@ mod tests {
             room_width: 512,
             room_height: 480,
             morphing: false,
+            room_has_scrolls: false,
         };
         // A: x = 300-128 = 172；B: target < xStart+anchor = 328 → x = 200；平均 (172+200)/2 = 186。
         // y: 300-134=166 两侧相同。
@@ -635,6 +642,7 @@ mod tests {
             room_width: 512,
             room_height: 480,
             morphing: false,
+            room_has_scrolls: false,
         };
         // Position 锁屏：直接用锁屏坐标取景（300-128=172, 200-134=66）。
         let locked = CameraRules {
@@ -654,7 +662,13 @@ mod tests {
             ..target
         };
         assert_eq!(rules.desired_position(&morph, &[]), (172, 174));
-        // 有生效区域时 morph 偏移不生效（MZM 仅无 scroll 区域走 gScreenYOffset）。
+        // MZM 以房间级 scrollsFlag 决定是否走 ScrollWithNoScrollsY：
+        // 有滚动区域的房间即使目标不在任何生效区域，也不加 morph 偏移。
+        let scrolls = CameraTarget {
+            room_has_scrolls: true,
+            ..morph
+        };
+        assert_eq!(rules.desired_position(&scrolls, &[]), (172, 166));
         let region = ScrollRegion::new(0, 0, 512, 480);
         assert_eq!(rules.desired_position(&morph, &[region]), (172, 166));
     }
@@ -673,6 +687,7 @@ mod tests {
             room_width: 512,
             room_height: 480,
             morphing: false,
+            room_has_scrolls: false,
         };
         let mut state = CameraState::default();
         rules.step(&mut state, &target, &[]);
