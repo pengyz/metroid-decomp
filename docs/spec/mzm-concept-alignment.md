@@ -48,7 +48,7 @@
 - NES 滚动：页面滚动触发阈值 113/143、scroll_x 0..255 回绕、翻页、载房冻结：`crates/game-core/src/scroll.rs:16-49`；规范 `docs/spec/stage2-slice2-world-presentation.md:76-105`。
 - 现代相机：`crates/game-engine/src/camera.rs:11-65`，只被 `SimSession` 更新，渲染不消费（`crates/game-app/src/view.rs:200-214` 仍用 NES 页滚动）；相机夹取到 room−viewport。
 - 小地图/暂停地图/存档反馈在 `crates/game-pc/src/main.rs:565-586` 对裁剪后的 RGB 后处理；`crates/game-app/src/ui.rs:157-264`（`draw_map_cell`/`draw_minimap`/`draw_pause_map`/`draw_save_feedback`）。
-- 地图投影由 `RoomMetadata.map` 单格 + 占位 row-major 回退：`crates/game-engine/src/map.rs`；探索按 `RoomKey`：`crates/game-domain/src/progress.rs:134-170`；存档 `SaveSnapshotV1` 同时存 NES 世界态与相机/探索：`crates/game-domain/src/save.rs`。
+- 地图投影由 `RoomMetadata.map` 单格 + 占位 row-major 回退，S3 起主路径为 `project_world_map`（NES 世界图网格 + 屏幕级探索位图）：`crates/game-engine/src/map.rs`；探索按 `WorldData` 屏幕格：`crates/game-core/src/world.rs`、`crates/game-engine/src/room.rs`、`crates/game-app/src/session.rs`；存档 `SaveSnapshotV2`（MDSV/版本 2，兼容 v1 读入）同时存 NES 世界态、相机、`explored: Vec<RoomKey>` 与 `explored_cells` 屏幕格：`crates/game-domain/src/save.rs`。
 - MZM 房间为多屏（clipdata 宽高，16px 块，15×10 块/屏，clipdata 缓冲 1024 块=最多 32×32 块）：`refs/mzm/src/room.c:381-382`、`refs/mzm/include/structs/room.h:131`；`refs/mzm/src/data/rooms/norfair/norfair_0.c:4-14`。
 - MZM 滚动区域 8 字节/项，最多 2 个同时生效，期望相机与显示偏移分离：`refs/mzm/include/structs/scroll.h:8-28,104`、`refs/mzm/src/scroll.c:240-413,446-577`、`refs/mzm/src/scroll.c:723-862`。
 - MZM 探索位图 `gVisitedMinimapTiles[AREAS][32]`（每屏 1 bit）；`gMinimapX/Y = (samusX / BLOCK_SIZE / SCREEN_SIZE_X_BLOCKS) + mapX`（Y 同理）：`refs/mzm/include/structs/minimap.h:10`、`refs/mzm/src/minimap.c:231-285`、`refs/mzm/include/structs/save_file.h:62-67`、`refs/mzm/include/types.h:53`、`refs/mzm/include/macros.h:531-537`。
@@ -138,7 +138,7 @@
 
 **MZM 语义**：`SaveWorldData` 持久化探索位图、已破坏不再生砖块、道具、hatch、事件；房间/角色/相机为运行时态。
 
-**本仓现状**：`SaveSnapshotV1`（MDSV/版本 1/3 槽/CRC32）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`explored:Vec<RoomKey>`。
+**本仓现状**：`SaveSnapshotV2`（MDSV/版本 2/3 槽/CRC32，兼容 v1 读入）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`explored:Vec<RoomKey>`、`explored_cells:Vec<MapCell>`（屏幕级世界格，32×32 世界图内；v1 读入时为空，由会话按 RoomKey→屏幕格迁移）。
 
 **目标语义（存档分层）**：
 
