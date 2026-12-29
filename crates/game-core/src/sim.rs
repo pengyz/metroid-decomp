@@ -854,7 +854,7 @@ impl Sim {
     /// 显示页与方向）；房间瞬态（敌人/门/弹幕/计时器）按新载入房间重置。
     /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用；失败返回 `false`
     /// 且不修改当前状态。
-    pub fn restore_snapshot(&mut self, snapshot: &game_domain::SaveSnapshotV2) -> bool {
+    pub fn restore_snapshot(&mut self, snapshot: &game_domain::SaveSnapshotV3) -> bool {
         if snapshot.run.room.area != snapshot.run.area {
             return false;
         }
@@ -1143,7 +1143,7 @@ impl Sim {
     /// 当前是否处于可快照的稳定态：游戏内、玩家/房间存在，且不在载房冻结窗、
     /// 门过渡、电梯运行、WaitTimer、开场进入/开场锁、Tourian 逃逸计时、
     /// MotherBrain 战斗/剧情状态或标题/密码转场待切换拍中。
-    /// 这些瞬态/计时/战斗状态未纳入 `SaveSnapshotV2`，因此快照只接受稳定态。
+    /// 这些瞬态/计时/战斗状态未纳入 `SaveSnapshotV3`，因此快照只接受稳定态。
     pub fn is_stable_for_snapshot(&self) -> bool {
         self.mode == Mode::Game
             && self.player.is_some()

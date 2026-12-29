@@ -1,24 +1,30 @@
-//! 存档快照（P0-4）：版本化语义快照 + 单槽存储抽象。
+//! 存档快照：版本化语义快照 + 单槽存储抽象。
 //!
-//! 本批只做底层能力：快照是语义字段（区域/房间/玩家/世界进度/能力/已探索房间/相机偏移），
+//! 本批只做底层能力：快照是语义字段（区域/房间/玩家/世界进度/能力/小地图探索位图/相机偏移），
 //! 不是机器内存字节；编码为单一二进制格式（magic + 版本 + 长度 + 载荷 + 校验和），
 //! 损坏/未知版本被拒绝而不 panic。文件系统等平台存储实现由平台壳提供。
 //!
 //! 边界（v1）：只保存可持久化的世界进度（房间、玩家能力/生命/物理与动画状态、已探索房间、
 //! Boss/桥进度、已拾取道具历史与相机偏移）；不保存房间瞬态（敌人/门/弹幕/计时器），
 //! 不改变房间布局/地形。
+//!
+//! v3：地图探索持久化为每区域 32×32 小地图位图（`Minimap`）；v1/v2 旧档仍可读入
+//! （v2 的屏幕格按 `run.area` 迁入小地图；v1/v2 的房间列表保留在 `legacy_explored`
+//! 由会话按世界图展开）。
 
 use crate::ability::AbilitySet;
 use crate::ids::{AreaId, RoomKey};
 use crate::item::{ItemId, ItemKind};
 use crate::player::{Facing, PlayerAction, Position};
 use crate::scroll::ScrollDirection;
-use crate::world::MapCell;
+use crate::world::{MapCell, Minimap, MINIMAP_AREAS, MINIMAP_SIZE};
 
 /// 快照文件 magic（4 字节）。
 pub const SAVE_MAGIC: [u8; 4] = *b"MDSV";
-/// 快照格式 schema 版本（v2：新增屏幕级已探索世界格列表）。
-pub const SAVE_SCHEMA_VERSION: u16 = 2;
+/// 快照格式 schema 版本（v3：小地图探索位图）。
+pub const SAVE_SCHEMA_VERSION: u16 = 3;
+/// 旧版 v2 快照 schema 版本（只读迁移：RoomKey 列表 + 屏幕级已探索世界格列表）。
+pub const SAVE_SCHEMA_VERSION_V2: u16 = 2;
 /// 旧版 v1 快照 schema 版本（只读迁移：RoomKey 已探索房间列表，无屏幕格）。
 pub const SAVE_SCHEMA_VERSION_V1: u16 = 1;
 /// 槽位数（单槽存储抽象支持多槽，本批默认使用槽 0）。
@@ -240,17 +246,17 @@ pub struct SaveWorldData {
     pub item_history: Vec<ItemId>,
     /// 导弹罐数（Progress.missile_tanks）。
     pub missile_tanks: u8,
-    /// 已探索房间（按记录顺序；v1 迁移与旧逻辑兼容用）。
-    pub explored: Vec<RoomKey>,
-    /// 屏幕级已探索世界格（v2；v1 读入为空，由会话按世界图从 `explored` 迁移）。
-    pub explored_cells: Vec<MapCell>,
+    /// 每区域 32×32 已探索屏幕格位图（v3 起持久化）。
+    pub minimap: Minimap,
+    /// 旧档（v1/v2）读入的房间级探索列表；v3 写出为空，由会话按世界图展开到小地图。
+    pub legacy_explored: Vec<RoomKey>,
 }
 
 impl SaveWorldData {
-    /// 是否为 v1 读入的世界数据（只有 RoomKey 列表、屏幕位图待迁移）。
+    /// 是否携带旧档房间级探索列表，需要会话按世界图展开到小地图。
     #[must_use]
-    pub fn is_legacy_v1(&self) -> bool {
-        self.explored_cells.is_empty() && !self.explored.is_empty()
+    pub fn has_legacy_exploration(&self) -> bool {
+        !self.legacy_explored.is_empty()
     }
 }
 
@@ -285,16 +291,16 @@ pub struct RunState {
     pub camera_y: u16,
 }
 
-/// 版本 2 的存档快照（语义字段，非机器内存映射）：世界数据与运行态分层。
+/// 版本 3 的存档快照（语义字段，非机器内存映射）：世界数据与运行态分层。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SaveSnapshotV2 {
+pub struct SaveSnapshotV3 {
     /// 跨房间持久的世界数据。
     pub world: SaveWorldData,
     /// 当前运行态。
     pub run: RunState,
 }
 
-impl SaveSnapshotV2 {
+impl SaveSnapshotV3 {
     /// 由世界数据与运行态组成快照。
     #[must_use]
     pub fn from_parts(world: SaveWorldData, run: RunState) -> Self {
@@ -441,7 +447,7 @@ fn encode_player(player: &PlayerSnapshot, payload: &mut Vec<u8>) {
     payload.push(player.frame_count);
 }
 
-impl SaveSnapshotV2 {
+impl SaveSnapshotV3 {
     /// 编码为字节（magic + 版本 + 长度 + 载荷 + CRC32）。
     ///
     /// 超出上限的已探索房间/道具历史尾部不写入，保证输出始终可被 `decode` 接受。
@@ -475,18 +481,10 @@ impl SaveSnapshotV2 {
         payload.push(world.missile_tanks);
         payload.extend_from_slice(&run.camera_x.to_le_bytes());
         payload.extend_from_slice(&run.camera_y.to_le_bytes());
-        let explored_len = u32::try_from(world.explored.len().min(MAX_EXPLORED as usize)).unwrap_or(0);
-        payload.extend_from_slice(&explored_len.to_le_bytes());
-        for key in world.explored.iter().take(MAX_EXPLORED as usize) {
-            payload.push(key.area.raw());
-            payload.push(key.index);
-        }
-        // 与既有列表字段一致：编码端截断超限列表，解码端拒绝超限计数（`cells_len > MAX_EXPLORED_CELLS`）。
-        let cells_len = u32::try_from(world.explored_cells.len().min(MAX_EXPLORED_CELLS as usize)).unwrap_or(0);
-        payload.extend_from_slice(&cells_len.to_le_bytes());
-        for cell in world.explored_cells.iter().take(MAX_EXPLORED_CELLS as usize) {
-            payload.extend_from_slice(&cell.x.to_le_bytes());
-            payload.extend_from_slice(&cell.y.to_le_bytes());
+        for rows in world.minimap.rows() {
+            for row in rows {
+                payload.extend_from_slice(&row.to_le_bytes());
+            }
         }
         let mut out = Vec::with_capacity(14 + payload.len());
         out.extend_from_slice(&SAVE_MAGIC);
@@ -515,10 +513,9 @@ impl SaveSnapshotV2 {
             return Err(SaveError::Truncated);
         }
         let version = u16::from_le_bytes([bytes[4], bytes[5]]);
-        if version != SAVE_SCHEMA_VERSION && version != SAVE_SCHEMA_VERSION_V1 {
+        if version != SAVE_SCHEMA_VERSION && version != SAVE_SCHEMA_VERSION_V2 && version != SAVE_SCHEMA_VERSION_V1 {
             return Err(SaveError::UnsupportedVersion(version));
         }
-        let has_explored_cells = version == SAVE_SCHEMA_VERSION;
         let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
         let expected = 10usize.saturating_add(payload_len).saturating_add(4);
         if bytes.len() < expected {
@@ -635,36 +632,58 @@ impl SaveSnapshotV2 {
         let missile_tanks = r.take(1)?[0];
         let camera_x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
         let camera_y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-        let explored_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
-        if explored_len > MAX_EXPLORED {
-            return Err(SaveError::TooManyExplored);
-        }
-        if (explored_len as usize).saturating_mul(2) > r.remaining() {
-            return Err(SaveError::Truncated);
-        }
-        let mut explored = Vec::with_capacity(explored_len as usize);
-        for _ in 0..explored_len {
-            let key_area = r.take(1)?[0];
-            let key_index = r.take(1)?[0];
-            explored.push(RoomKey::new(AreaId::from_raw(key_area), key_index));
-        }
-        let mut explored_cells = Vec::new();
-        if has_explored_cells {
-            let cells_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
-            if cells_len > MAX_EXPLORED_CELLS {
-                return Err(SaveError::InvalidExploredCells);
+        let mut minimap = Minimap::new();
+        let mut legacy_explored = Vec::new();
+        if version == SAVE_SCHEMA_VERSION {
+            let mut rows = [[0u32; MINIMAP_SIZE]; MINIMAP_AREAS];
+            for area_rows in rows.iter_mut() {
+                for row in area_rows.iter_mut() {
+                    let b = r.take(4)?;
+                    *row = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                }
             }
-            if (cells_len as usize).saturating_mul(4) > r.remaining() {
+            minimap = Minimap::from_rows(rows);
+        } else {
+            let explored_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+            if explored_len > MAX_EXPLORED {
+                return Err(SaveError::TooManyExplored);
+            }
+            if (explored_len as usize).saturating_mul(2) > r.remaining() {
                 return Err(SaveError::Truncated);
             }
-            explored_cells = Vec::with_capacity(cells_len as usize);
-            for _ in 0..cells_len {
-                let x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-                let y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-                if x >= EXPLORED_MAP_SIDE || y >= EXPLORED_MAP_SIDE {
+            let mut explored = Vec::with_capacity(explored_len as usize);
+            for _ in 0..explored_len {
+                let key_area = r.take(1)?[0];
+                let key_index = r.take(1)?[0];
+                explored.push(RoomKey::new(AreaId::from_raw(key_area), key_index));
+            }
+            if version == SAVE_SCHEMA_VERSION_V2 {
+                let cells_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+                if cells_len > MAX_EXPLORED_CELLS {
                     return Err(SaveError::InvalidExploredCells);
                 }
-                explored_cells.push(MapCell::new(x, y));
+                if (cells_len as usize).saturating_mul(4) > r.remaining() {
+                    return Err(SaveError::Truncated);
+                }
+                let mut cells = Vec::with_capacity(cells_len as usize);
+                for _ in 0..cells_len {
+                    let x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+                    let y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+                    if x >= EXPLORED_MAP_SIDE || y >= EXPLORED_MAP_SIDE {
+                        return Err(SaveError::InvalidExploredCells);
+                    }
+                    cells.push(MapCell::new(x, y));
+                }
+                if cells.is_empty() {
+                    legacy_explored = explored;
+                } else {
+                    let area = AreaId::from_raw(area_raw);
+                    for cell in &cells {
+                        minimap.mark(area, *cell);
+                    }
+                }
+            } else {
+                legacy_explored = explored;
             }
         }
         if r.pos != payload.len() {
@@ -679,8 +698,8 @@ impl SaveSnapshotV2 {
                 bridge_spawned,
                 item_history,
                 missile_tanks,
-                explored,
-                explored_cells,
+                minimap,
+                legacy_explored,
             },
             run: RunState {
                 area,
@@ -823,8 +842,13 @@ mod tests {
         }
     }
 
-    fn sample() -> SaveSnapshotV2 {
-        SaveSnapshotV2 {
+    fn sample() -> SaveSnapshotV3 {
+        let mut minimap = Minimap::new();
+        let area = AreaId::from_raw(2);
+        minimap.mark(area, MapCell::new(3, 9));
+        minimap.mark(area, MapCell::new(4, 9));
+        minimap.mark(AreaId::from_raw(1), MapCell::new(1, 1));
+        SaveSnapshotV3 {
             world: SaveWorldData {
                 kraid_status: 2,
                 ridley_status: 2,
@@ -834,15 +858,12 @@ mod tests {
                     ItemId::new(ItemKind::EnergyTank, 3, 4),
                 ],
                 missile_tanks: 5,
-                explored: vec![
-                    RoomKey::new(AreaId::from_raw(2), 17),
-                    RoomKey::new(AreaId::from_raw(1), 3),
-                ],
-                explored_cells: vec![MapCell::new(3, 9), MapCell::new(4, 9)],
+                minimap,
+                legacy_explored: Vec::new(),
             },
             run: RunState {
-                area: AreaId::from_raw(2),
-                room: RoomKey::new(AreaId::from_raw(2), 17),
+                area,
+                room: RoomKey::new(area, 17),
                 map_x: 3,
                 map_y: 9,
                 scroll_x: 200,
@@ -858,75 +879,178 @@ mod tests {
         }
     }
 
+    /// 由 v3 载荷前缀拼出旧版（v1/v2）存档字节，供迁移测试。
+    fn encode_legacy(snapshot: &SaveSnapshotV3, version: u16, explored: &[RoomKey], cells: &[MapCell]) -> Vec<u8> {
+        let bytes = snapshot.encode();
+        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
+        let minimap_bytes = MINIMAP_AREAS * MINIMAP_SIZE * 4;
+        let mut payload = bytes[10..10 + payload_len - minimap_bytes].to_vec();
+        payload.extend_from_slice(&u32::try_from(explored.len()).unwrap_or(u32::MAX).to_le_bytes());
+        for key in explored {
+            payload.push(key.area.raw());
+            payload.push(key.index);
+        }
+        if version == SAVE_SCHEMA_VERSION_V2 {
+            payload.extend_from_slice(&u32::try_from(cells.len()).unwrap_or(u32::MAX).to_le_bytes());
+            for cell in cells {
+                payload.extend_from_slice(&cell.x.to_le_bytes());
+                payload.extend_from_slice(&cell.y.to_le_bytes());
+            }
+        }
+        let mut out = Vec::with_capacity(14 + payload.len());
+        out.extend_from_slice(&SAVE_MAGIC);
+        out.extend_from_slice(&version.to_le_bytes());
+        out.extend_from_slice(&u32::try_from(payload.len()).unwrap_or(u32::MAX).to_le_bytes());
+        out.extend_from_slice(&payload);
+        let checksum = crc32(&out);
+        out.extend_from_slice(&checksum.to_le_bytes());
+        out
+    }
+
     #[test]
     fn snapshot_encodes_and_decodes_round_trip() {
         let snapshot = sample();
         let bytes = snapshot.encode();
         assert_eq!(&bytes[..4], b"MDSV");
-        assert_eq!(SaveSnapshotV2::decode(&bytes), Ok(snapshot));
+        assert_eq!(SaveSnapshotV3::decode(&bytes), Ok(snapshot));
     }
 
     #[test]
     fn layered_snapshot_round_trips_world_and_run_parts() {
         let snapshot = sample();
-        let decoded = SaveSnapshotV2::decode(&snapshot.encode()).expect("分层快照应可往返");
+        let decoded = SaveSnapshotV3::decode(&snapshot.encode()).expect("分层快照应可往返");
         assert_eq!(decoded.world, snapshot.world);
         assert_eq!(decoded.run, snapshot.run);
         assert_eq!(decoded.world(), &snapshot.world);
         assert_eq!(decoded.run(), &snapshot.run);
-        assert!(!decoded.world.is_legacy_v1(), "带屏幕格的存档不是旧版世界数据");
+        assert!(!decoded.world.has_legacy_exploration());
+        assert_eq!(
+            decoded.world.minimap.cells(AreaId::from_raw(1)).collect::<Vec<_>>(),
+            vec![MapCell::new(1, 1)],
+            "v3 小地图持久化全部区域"
+        );
+        // v3 只编码小地图位图；legacy_explored 仅供旧档读入，写出后被丢弃。
         let mut legacy = snapshot.world.clone();
-        legacy.explored_cells.clear();
-        assert!(legacy.is_legacy_v1(), "仅有 RoomKey 列表的世界数据判为旧版");
-        let legacy = SaveSnapshotV2::from_parts(legacy, snapshot.run.clone());
-        assert_eq!(SaveSnapshotV2::decode(&legacy.encode()), Ok(legacy));
+        legacy.legacy_explored = vec![RoomKey::new(AreaId::from_raw(2), 17)];
+        let legacy = SaveSnapshotV3::from_parts(legacy, snapshot.run.clone());
+        let decoded = SaveSnapshotV3::decode(&legacy.encode()).expect("v3 写出不携带旧列表");
+        assert_eq!(decoded, snapshot);
     }
 
     #[test]
-    fn v1_payload_decodes_to_v2_with_empty_explored_cells() {
-        let mut v2 = sample();
-        v2.world.explored_cells = Vec::new();
-        let bytes = v2.encode();
-        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
-        let legacy_payload_len = payload_len - 4; // 去掉 v2 末尾的 cells_len=0
-        let mut v1 = bytes[..10 + legacy_payload_len].to_vec();
-        v1[4..6].copy_from_slice(&SAVE_SCHEMA_VERSION_V1.to_le_bytes());
-        v1[6..10].copy_from_slice(&(legacy_payload_len as u32).to_le_bytes());
-        let checksum = crc32(&v1);
-        v1.extend_from_slice(&checksum.to_le_bytes());
+    fn v1_payload_decodes_with_legacy_explored_rooms() {
+        let snapshot = sample();
+        let explored = vec![
+            RoomKey::new(AreaId::from_raw(2), 17),
+            RoomKey::new(AreaId::from_raw(1), 3),
+        ];
+        let v1 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &explored, &[]);
+        let decoded = SaveSnapshotV3::decode(&v1).expect("v1 快照应可读入");
+        assert_eq!(decoded.world.legacy_explored, explored);
+        assert!(decoded.world.minimap.is_empty(), "v1 无屏幕格位图");
+        assert!(decoded.world.has_legacy_exploration());
+        assert_eq!(decoded.run, snapshot.run);
+        assert_eq!(decoded.world.item_history, snapshot.world.item_history);
+    }
 
-        let decoded = SaveSnapshotV2::decode(&v1).expect("v1 快照应可读入");
-        assert_eq!(decoded, v2, "v1 迁移保留全部字段，屏幕格为空待会话按世界图迁移");
-        assert_eq!(decoded.world.explored, sample().world.explored);
+    #[test]
+    fn v2_payload_decodes_cells_into_minimap_for_run_area() {
+        let snapshot = sample();
+        let explored = vec![
+            RoomKey::new(AreaId::from_raw(2), 17),
+            RoomKey::new(AreaId::from_raw(1), 3),
+        ];
+        let cells = snapshot.world.minimap.cells(snapshot.run.area).collect::<Vec<_>>();
+        let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &explored, &cells);
+        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 快照应可读入");
+        assert_eq!(
+            decoded.world.minimap.cells(decoded.run.area).collect::<Vec<_>>(),
+            cells,
+            "v2 屏幕格按 run.area 迁入小地图"
+        );
+        assert!(
+            decoded.world.minimap.cells(AreaId::from_raw(1)).next().is_none(),
+            "v2 只有当前区屏幕格，其他区留空"
+        );
+        assert!(
+            !decoded.world.has_legacy_exploration(),
+            "v2 有屏幕格时以屏幕格为准，不保留 RoomKey 列表"
+        );
+    }
+
+    #[test]
+    fn v2_payload_without_cells_keeps_legacy_explored_rooms() {
+        let snapshot = sample();
+        let explored = vec![RoomKey::new(AreaId::from_raw(2), 17)];
+        let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &explored, &[]);
+        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 空屏幕格快照应可读入");
+        assert_eq!(decoded.world.legacy_explored, explored);
+        assert!(decoded.world.minimap.is_empty());
+    }
+
+    #[test]
+    fn v3_minimap_payload_round_trips_all_areas() {
+        let mut snapshot = sample();
+        snapshot.world.minimap.mark(AreaId::from_raw(7), MapCell::new(31, 31));
+        snapshot.world.minimap.mark(AreaId::from_raw(0), MapCell::new(0, 0));
+        let decoded = SaveSnapshotV3::decode(&snapshot.encode()).expect("v3 全区小地图往返");
+        assert_eq!(decoded.world.minimap, snapshot.world.minimap);
+        assert!(decoded.world.legacy_explored.is_empty());
+        assert_eq!(
+            decoded.world.minimap.cells(AreaId::from_raw(7)).collect::<Vec<_>>(),
+            vec![MapCell::new(31, 31)]
+        );
+    }
+
+    #[test]
+    fn v2_cells_outside_run_area_are_dropped_from_minimap() {
+        let snapshot = sample();
+        let cells = vec![MapCell::new(1, 2), MapCell::new(3, 4)];
+        let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &[], &cells);
+        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 快照应可读入");
+        assert_eq!(decoded.run.area, AreaId::from_raw(2));
+        assert_eq!(decoded.world.minimap.cells(decoded.run.area).collect::<Vec<_>>(), cells);
+        assert_eq!(decoded.world.minimap.cells(AreaId::from_raw(0)).count(), 0);
+        assert!(decoded.world.legacy_explored.is_empty());
+    }
+
+    #[test]
+    fn v1_without_rooms_decodes_to_empty_legacy_explored() {
+        let snapshot = sample();
+        let v1 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &[], &[]);
+        let decoded = SaveSnapshotV3::decode(&v1).expect("v1 空探索列表应可读入");
+        assert!(decoded.world.legacy_explored.is_empty());
+        assert!(decoded.world.minimap.is_empty());
+        assert!(!decoded.world.has_legacy_exploration());
     }
 
     #[test]
     fn decode_rejects_out_of_range_explored_cells() {
-        let mut snapshot = sample();
-        snapshot.world.explored_cells = vec![MapCell::new(EXPLORED_MAP_SIDE, 0)];
-        assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
-            Err(SaveError::InvalidExploredCells)
+        let snapshot = sample();
+        let bad_x = encode_legacy(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V2,
+            &[],
+            &[MapCell::new(EXPLORED_MAP_SIDE, 0)],
         );
-        let mut snapshot = sample();
-        snapshot.world.explored_cells = vec![MapCell::new(0, EXPLORED_MAP_SIDE)];
-        assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
-            Err(SaveError::InvalidExploredCells)
+        assert_eq!(SaveSnapshotV3::decode(&bad_x), Err(SaveError::InvalidExploredCells));
+        let bad_y = encode_legacy(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V2,
+            &[],
+            &[MapCell::new(0, EXPLORED_MAP_SIDE)],
         );
+        assert_eq!(SaveSnapshotV3::decode(&bad_y), Err(SaveError::InvalidExploredCells));
     }
 
     #[test]
     fn decode_rejects_too_many_explored_cells() {
         let snapshot = sample();
-        let mut bytes = snapshot.encode();
-        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
-        let cells_len_offset = 10 + payload_len - 4 - snapshot.world.explored_cells.len() * 4;
-        bytes[cells_len_offset..cells_len_offset + 4].copy_from_slice(&(MAX_EXPLORED_CELLS + 1).to_le_bytes());
-        let len = bytes.len();
-        let checksum = crc32(&bytes[..len - 4]);
-        bytes[len - 4..].copy_from_slice(&checksum.to_le_bytes());
-        assert_eq!(SaveSnapshotV2::decode(&bytes), Err(SaveError::InvalidExploredCells));
+        let cells: Vec<MapCell> = (0..=MAX_EXPLORED_CELLS)
+            .map(|index| MapCell::new((index % 32) as u16, (index / 32) as u16))
+            .collect();
+        let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &[], &cells);
+        assert_eq!(SaveSnapshotV3::decode(&v2), Err(SaveError::InvalidExploredCells));
     }
 
     #[test]
@@ -934,25 +1058,25 @@ mod tests {
         let bytes = sample().encode();
         let mut bad_magic = bytes.clone();
         bad_magic[0] = b'X';
-        assert_eq!(SaveSnapshotV2::decode(&bad_magic), Err(SaveError::BadMagic));
+        assert_eq!(SaveSnapshotV3::decode(&bad_magic), Err(SaveError::BadMagic));
         let mut future = bytes;
-        future[4..6].copy_from_slice(&3u16.to_le_bytes());
-        assert_eq!(SaveSnapshotV2::decode(&future), Err(SaveError::UnsupportedVersion(3)));
+        future[4..6].copy_from_slice(&4u16.to_le_bytes());
+        assert_eq!(SaveSnapshotV3::decode(&future), Err(SaveError::UnsupportedVersion(4)));
     }
 
     #[test]
     fn decode_rejects_truncated_and_corrupted_payload() {
         let bytes = sample().encode();
         for cut in [0usize, 1, 4, 9, bytes.len() - 1] {
-            assert_eq!(SaveSnapshotV2::decode(&bytes[..cut]), Err(SaveError::Truncated));
+            assert_eq!(SaveSnapshotV3::decode(&bytes[..cut]), Err(SaveError::Truncated));
         }
         let mut corrupted = bytes.clone();
         let len = corrupted.len();
         corrupted[len - 10] ^= 85;
-        assert_eq!(SaveSnapshotV2::decode(&corrupted), Err(SaveError::ChecksumMismatch));
+        assert_eq!(SaveSnapshotV3::decode(&corrupted), Err(SaveError::ChecksumMismatch));
         let mut extended = bytes;
         extended.push(0);
-        assert_eq!(SaveSnapshotV2::decode(&extended), Err(SaveError::BadLength));
+        assert_eq!(SaveSnapshotV3::decode(&extended), Err(SaveError::BadLength));
     }
 
     #[test]
@@ -960,19 +1084,19 @@ mod tests {
         let mut snapshot = sample();
         snapshot.run.scroll_x = 256;
         assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
+            SaveSnapshotV3::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 256, y: 40 })
         );
         let mut snapshot = sample();
         snapshot.run.scroll_y = 240;
         assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
+            SaveSnapshotV3::decode(&snapshot.encode()),
             Err(SaveError::InvalidScroll { x: 200, y: 240 })
         );
         let mut snapshot = sample();
         snapshot.run.display_page = 2;
         assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
+            SaveSnapshotV3::decode(&snapshot.encode()),
             Err(SaveError::InvalidDisplayPage(2))
         );
     }
@@ -982,13 +1106,13 @@ mod tests {
         let mut snapshot = sample();
         snapshot.run.player.door_data = 3;
         assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
+            SaveSnapshotV3::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorData(3))
         );
         let mut snapshot = sample();
         snapshot.run.player.door_direction = 0;
         assert_eq!(
-            SaveSnapshotV2::decode(&snapshot.encode()),
+            SaveSnapshotV3::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorDirection(0))
         );
     }

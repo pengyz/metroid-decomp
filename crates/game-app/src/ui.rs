@@ -356,19 +356,14 @@ pub fn draw_save_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{AreaId, MapCell, RoomGraph, RoomKey, RoomMetadata};
-    use game_engine::project_area_map;
+    use game_domain::{AreaId, MapCell};
 
     fn projection() -> MapProjection {
-        let mut graph = RoomGraph::new();
-        let area = AreaId::from_raw(0);
-        let mut a = RoomMetadata::normal(RoomKey::new(area, 0));
-        a.map = Some(MapCell::new(1, 1));
-        let mut b = RoomMetadata::normal(RoomKey::new(area, 1));
-        b.map = Some(MapCell::new(2, 1));
-        graph.insert_room(a);
-        graph.insert_room(b);
-        project_area_map(&graph, area, &[RoomKey::new(area, 0)], Some(RoomKey::new(area, 1)))
+        MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![MapCell::new(1, 1)],
+            current: Some(MapCell::new(2, 1)),
+        }
     }
 
     fn pixel(frame: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {

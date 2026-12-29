@@ -1,11 +1,11 @@
-//! 玩家进度：能力、容器计数与已探索房间。
+//! 玩家进度：能力、容器计数与小地图探索位图。
 //!
-//! 这里只存**事实**（拿了几个容器、去过哪些房间），不存派生值（血量上限、导弹上限）。
+//! 这里只存**事实**（拿了几个容器、去过哪些屏幕格），不存派生值（血量上限、导弹上限）。
 //! 派生值由规则层按自己的平衡表计算——这保证「调平衡」不动存档，也保证领域层
 //! 不认识任何具体数值表。
 
 use crate::ability::AbilitySet;
-use crate::ids::{AreaId, RoomKey};
+use crate::world::Minimap;
 
 /// 两座 Boss 雕像的语义身份。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,40 +138,26 @@ pub struct Progress {
     pub energy_tanks: u8,
     /// 已获得导弹容器数。
     pub missile_tanks: u8,
-    /// 已探索房间（地图与存档都由此派生）。
-    pub explored: Vec<RoomKey>,
+    /// 每区域 32×32 已探索屏幕格位图（地图与存档都由此派生）。
+    pub minimap: Minimap,
 }
 
 impl Progress {
-    /// 新开档：无能力、无容器、只记录起始房间。
+    /// 新开档：无能力、无容器、空小地图。
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 记录一个已探索房间（幂等，保持首次进入顺序）。
-    pub fn mark_explored(&mut self, room: RoomKey) {
-        if !self.explored.contains(&room) {
-            self.explored.push(room);
-        }
+    /// 小地图探索位图。
+    #[must_use]
+    pub fn minimap(&self) -> &Minimap {
+        &self.minimap
     }
 
-    /// 是否探索过某房间。
-    #[must_use]
-    pub fn has_explored(&self, room: RoomKey) -> bool {
-        self.explored.contains(&room)
-    }
-
-    /// 已探索房间数。
-    #[must_use]
-    pub fn explored_count(&self) -> usize {
-        self.explored.len()
-    }
-
-    /// 某区域内已探索房间数（地图按区域聚合用）。
-    #[must_use]
-    pub fn explored_in_area(&self, area: AreaId) -> usize {
-        self.explored.iter().filter(|r| r.area == area).count()
+    /// 小地图探索位图（可变）。
+    pub fn minimap_mut(&mut self) -> &mut Minimap {
+        &mut self.minimap
     }
 
     /// 加上一个能量容器。
@@ -189,36 +175,26 @@ impl Progress {
 mod tests {
     use super::{Progress, ProgressState, StatueKind};
     use crate::ability::AbilitySet;
-    use crate::ids::{AreaId, RoomKey};
+    use crate::world::MapCell;
 
     #[test]
     fn new_progress_is_empty() {
         let p = Progress::new();
-        assert_eq!(p.explored_count(), 0);
+        assert!(p.minimap.is_empty());
         assert_eq!(p.energy_tanks, 0);
         assert_eq!(p.abilities, AbilitySet::empty());
     }
 
     #[test]
-    fn mark_explored_is_idempotent_and_keeps_order() {
+    fn progress_minimap_marks_cells_per_area() {
         let mut p = Progress::new();
-        let a = RoomKey::new(AreaId::from_raw(0), 1);
-        let b = RoomKey::new(AreaId::from_raw(0), 2);
-        p.mark_explored(a);
-        p.mark_explored(b);
-        p.mark_explored(a);
-        assert_eq!(p.explored_count(), 2);
-        assert_eq!(p.explored, vec![a, b]);
-    }
-
-    #[test]
-    fn explored_by_area_counts_per_area() {
-        let mut p = Progress::new();
-        p.mark_explored(RoomKey::new(AreaId::from_raw(0), 0));
-        p.mark_explored(RoomKey::new(AreaId::from_raw(0), 1));
-        p.mark_explored(RoomKey::new(AreaId::from_raw(1), 0));
-        assert_eq!(p.explored_in_area(AreaId::from_raw(0)), 2);
-        assert_eq!(p.explored_in_area(AreaId::from_raw(1)), 1);
+        let area0 = crate::ids::AreaId::from_raw(0);
+        let area1 = crate::ids::AreaId::from_raw(1);
+        assert!(p.minimap_mut().mark(area0, MapCell::new(1, 2)));
+        assert!(!p.minimap_mut().mark(area0, MapCell::new(1, 2)));
+        assert!(p.minimap_mut().mark(area1, MapCell::new(1, 2)));
+        assert_eq!(p.minimap().cells(area0).count(), 1);
+        assert_eq!(p.minimap().cells(area1).count(), 1);
     }
 
     #[test]

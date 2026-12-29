@@ -166,6 +166,8 @@
 
 ## 切片 S3：房间定义/实例与地图网格
 
+> 2026-12-29 更正（用户 m40788 裁定）：本切片原设计的 `RoomDefinition`/`RoomDefinitionKey`/`RoomInstance`/`CellCoord`/`AreaMapGrid`/`WorldData`/`Explored` 与 `project_world_map`/`project_area_map`/`area_map_grid`，以及 S5 Task 14 的 `RoomGraph`/`RoomMetadata`/`RoomEdge`/`default_room_graph`，已被用户判定为照搬 MZM 且无必要；地图模型简化为「每区域 32×32 已探索屏幕格位图（`game_domain::Minimap`，MZM `visitedMinimapTiles[area][32]` 语义）+ 一份存档（`SaveSnapshotV3` 存全区位图；v1/v2 读入迁移）」，`game-engine::map` 只保留 `MapProjection`/`project_minimap`。下列 Task 6-10、14 的 `[x]` 记录为历史落地记录，其引入的中间抽象随后被删除；当前有效实现以 `crates/game-domain/src/world.rs`、`crates/game-engine/src/map.rs`、`crates/game-domain/src/save.rs`、`crates/game-app/src/session.rs` 为准。
+
 > 目标：引入 `RoomDefinition`（布局模板）与 `RoomInstance`（地图格上的屏幕实例）两层；`AreaMapGrid` 基于 NES WorldMap 32×32 格（每格房号 → 模板实例）；探索从 `Vec<RoomKey>` 改为屏幕位图（`Explored` 集合/位图）；地图投影改为按世界图格而非 `RoomMetadata.map`；存档 v2 迁移。默认 NES 行为不变；数据常量（511 格/47 房号）用 ROM 资产包测试。
 
 ### Task 6: game-engine 房间/地图语义

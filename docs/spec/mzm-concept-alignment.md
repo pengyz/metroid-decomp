@@ -48,7 +48,7 @@
 - NES 滚动：页面滚动触发阈值 113/143、scroll_x 0..255 回绕、翻页、载房冻结：`crates/game-core/src/scroll.rs:16-49`；规范 `docs/spec/stage2-slice2-world-presentation.md:76-105`。
 - 现代相机：`crates/game-engine/src/camera.rs:11-65`，只被 `SimSession` 更新，渲染不消费（`crates/game-app/src/view.rs:200-214` 仍用 NES 页滚动）；相机夹取到 room−viewport。
 - 小地图/暂停地图/存档反馈在 `crates/game-pc/src/main.rs:565-586` 对裁剪后的 RGB 后处理；`crates/game-app/src/ui.rs:157-264`（`draw_map_cell`/`draw_minimap`/`draw_pause_map`/`draw_save_feedback`）。
-- 地图投影由 `RoomMetadata.map` 单格 + 占位 row-major 回退，S3 起主路径为 `project_world_map`（NES 世界图网格 + 屏幕级探索位图）：`crates/game-engine/src/map.rs`；探索按 `WorldData` 屏幕格：`crates/game-core/src/world.rs`、`crates/game-engine/src/room.rs`、`crates/game-app/src/session.rs`；存档 `SaveSnapshotV2`（MDSV/版本 2，兼容 v1 读入）同时存 NES 世界态、相机、`explored: Vec<RoomKey>` 与 `explored_cells` 屏幕格：`crates/game-domain/src/save.rs`。
+- 地图投影：`crates/game-engine/src/map.rs` 的 `MapProjection`/`project_minimap` 由每区域 32×32 `Minimap` 已探索位图投影；探索位图在 `crates/game-domain/src/world.rs`（`Progress.minimap`），会话 `crates/game-app/src/session.rs` 每帧标记当前视口格；存档 `SaveSnapshotV3`（MDSV/版本 3，兼容 v1/v2 读入，`SaveWorldData.minimap` 存全部区域位图 + 旧档迁移用 `legacy_explored`）：`crates/game-domain/src/save.rs`。（2026-12-29 更正：按用户 m40788 裁定删除 `AreaMapGrid/WorldData/RoomDefinition*/RoomInstance/CellCoord/Explored/project_world_map/project_area_map/area_map_grid` 等照搬 MZM 的中间抽象，地图模型简化为「每区 32×32 小地图位图 + 一份存档」）
 - MZM 房间为多屏（clipdata 宽高，16px 块，15×10 块/屏，clipdata 缓冲 1024 块=最多 32×32 块）：`refs/mzm/src/room.c:381-382`、`refs/mzm/include/structs/room.h:131`；`refs/mzm/src/data/rooms/norfair/norfair_0.c:4-14`。
 - MZM 滚动区域 8 字节/项，最多 2 个同时生效，期望相机与显示偏移分离：`refs/mzm/include/structs/scroll.h:8-28,104`、`refs/mzm/src/scroll.c:240-413,446-577`、`refs/mzm/src/scroll.c:723-862`。
 - MZM 探索位图 `gVisitedMinimapTiles[AREAS][32]`（每屏 1 bit）；`gMinimapX/Y = (samusX / BLOCK_SIZE / SCREEN_SIZE_X_BLOCKS) + mapX`（Y 同理）：`refs/mzm/include/structs/minimap.h:10`、`refs/mzm/src/minimap.c:231-285`、`refs/mzm/include/structs/save_file.h:62-67`、`refs/mzm/include/types.h:53`、`refs/mzm/include/macros.h:531-537`。
@@ -61,7 +61,7 @@
 
 **MZM 语义**：`RoomEntryRom/RoomEntry` 是房间定义（静态数据+运行态，含 bg/clipdata/sprite layers/mapX/mapY/effect/music）；地图格（屏）是 240×160 的格子，房间可跨多屏（clipdata 宽高）；`mapX/mapY` 是房间左上角在地图上的屏幕单元。房间身份为 `area + room id`，连接（门）引用 destination door，门指向 source room 完成切换。
 
-**本仓现状**：`RoomKey{area,index}` 同时充当内容模板 id 与布局（固定 32×30）；`RoomMetadata.map` 只有一个格，默认全空并回退 row-major；探索按 `RoomKey`。这混淆了「NES 房间定义（模板）」与「地图屏幕实例」。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：地图语义对齐 MZM 的简化模型——每区域一张 32×32 已探索屏幕格位图（`game_domain::Minimap`，`visited[area][row]` 位图）+ 当前屏幕格（`MapProjection`），持久化在 `SaveSnapshotV3`。`RoomKey{area,index}` 仍是内容模板键（固定 32×30 布局）；`RoomGraph`/`RoomMetadata`/`default_room_graph`、`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`WorldData` 等中间抽象已删除（不再保留）。
 
 **目标语义（概念层，规则无关）**：
 
@@ -76,13 +76,13 @@
 
 **MZM 语义**：每区 32×32 地图，每格 1 bit 已探索；探索位随切房/帧/拾取/读档更新；`SaveWorldData` 持久化 explored、never-reform blocks、items、hatches、events。
 
-**本仓现状**：`Progress.explored: Vec<RoomKey>` + `MapProjection` 由 `RoomMetadata.map` 推算；默认内容包无地图数据，走 row-major 占位（`fallback=true`）。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`Progress.minimap: Minimap` 每区 32×32 位图；`MapProjection{area, explored: Vec<MapCell>, current}` 由 `game_engine::map::project_minimap` 从位图投影；`SimSession::step()` 在 `Mode::Game` 标记当前视口格；存档 `SaveSnapshotV3` 持久化全部区域位图（v2 `explored_cells` 按 `run.area` 迁入、v1/v2 `explored: Vec<RoomKey>` 由会话用 `world_room_number` 扫描 32×32 展开迁移）。
 
-**目标语义（地图单元与探索持久化）**：
+**目标语义（地图单元与探索持久化，经用户裁定简化）**：
 
-- `AreaMapGrid`: 32×32 的 `ScreenCell` 位图（探索位）；不是 `Vec<MapCell>` 稀疏列表。
-- `WorldData`（持久）：`explored: AreaMapGrid per area`、收集道具、已开门（hatch）、已触发事件、已破坏不再生的砖块；与运行时瞬态（当前房间实体、计时器、相机）分离。
-- 地图投影（`MapProjection`）成为 `WorldData` 的只读查询/投影结果，不再依赖 `RoomMetadata.map` 单格推断；占位列回退仅作为旧内容兼容路径保留到迁移完成。
+- 小地图 = 每区域 32×32 位图（MZM `gVisitedMinimapTiles[area][32]` 语义：`u32[32]` 行位图），随切屏/帧标记；`MapProjection` 是位图的只读显示投影。
+- 存档 = 一份 `SaveSnapshotV3`，其中 `SaveWorldData.minimap: Minimap` 存全部区域位图，`RunState` 存当前房间/玩家/相机；旧 v1/v2 读入迁移。
+- 删除的中间抽象：`AreaMapGrid`/`WorldData`/`RoomDefinition`/`RoomDefinitionKey`/`RoomInstance`/`CellCoord`/`Explored`/`RoomGraph`/`RoomMetadata`/`RoomEdge`/`project_world_map`/`project_area_map`/`area_map_grid`/`default_room_graph`（用户裁定：它们照搬 MZM 且无必要；以 MZM 的简单模型为准）。
 
 ### 3.3 相机与滚动：CameraState 与 ScrollRegion
 
@@ -105,11 +105,9 @@
 
 **MZM 语义**：门数据 `{type, source_room, x_start..y_end, destination_door, x_exit, y_exit}`；进入门后 `gLastDoorUsed = pDoor->destination_door`，新房间 `= pDoor->source_room`；有 area connection（区域切换）与 event 门（事件门槛）；门实体按房间数据加载。
 
-**本仓现状**：`RoomGraph` 有 `RoomEdge`（连接边），默认图无边；NES 门/电梯由房间对象与 `decode_door_info`/`decode_elevator_info` 在 sim 中驱动；区域切换 `switch_area`。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`RoomGraph`/`RoomMetadata`/`RoomEdge`/`default_room_graph` 已删除（用户裁定地图模型简化为「小地图位图 + 存档」后无消费者）；NES 门/电梯仍由房间对象与 `decode_door_info`/`decode_elevator_info` 在 sim 中驱动；区域切换 `switch_area`。
 
-**目标语义（连接数据）**：
-
-连接数据成为房间图的一等数据（门边指向目的门/房间/出生点；区域连接；事件门门槛）；`RoomGraph` 从 NES 门表/电梯表派生默认连接（S5），现代内容包可显式声明；连接查询不依赖房间布局加载。
+**目标语义（连接数据）**：连接行为仍以 NES 门/电梯对象驱动为准；如后续现代内容包需要显式连接数据，再按新需求另立模型，不在当前地图模型中预置。
 
 ### 3.5 模式状态机（GameMode）
 
@@ -138,11 +136,11 @@
 
 **MZM 语义**：`SaveWorldData` 持久化探索位图、已破坏不再生砖块、道具、hatch、事件；房间/角色/相机为运行时态。
 
-**本仓现状**：`SaveSnapshotV2`（MDSV/版本 2/3 槽/CRC32，兼容 v1 读入）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`explored:Vec<RoomKey>`、`explored_cells:Vec<MapCell>`（屏幕级世界格，32×32 世界图内；v1 读入时为空，由会话按 RoomKey→屏幕格迁移）。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`SaveSnapshotV3`（MDSV/版本 3/3 槽/CRC32，兼容 v1/v2 读入）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`SaveWorldData.minimap: Minimap`（全部区域 8×32 行 u32 位图）与 `legacy_explored: Vec<RoomKey>`（仅 v1/v2 读入时非空，供会话迁移）；v2 的 `explored_cells` 读入时按 `run.area` 迁入位图，v1/v2 的 `explored` 列表由会话用 `world_room_number` 扫描 32×32 展开迁移。
 
 **目标语义（存档分层）**：
 
-`SaveWorldData`（持久）与 `RunState`（房间/玩家/相机/实体瞬态）分层；存档格式版本化+迁移（v1 → v2 增加探索位图/世界数据；NES 旧档可迁移）；Stage A 保真默认路径不改 v1 合同，现代能力用扩展字段。本轮（S1）只立语义，不改存档结构。
+`SaveWorldData`（持久：小地图位图、道具、Boss 状态等）与 `RunState`（房间/玩家/相机/实体瞬态）分层；存档格式版本化+迁移（v1 → v2 → v3；v3 用 `Minimap` 替代 `explored`/`explored_cells`；旧档可迁移）；NES 旧档读入兼容。
 
 ## 4. 目标架构（方案 B）
 
@@ -151,7 +149,7 @@
 | crate | 角色 | 依赖 | 禁止 |
 |---|---|---|---|
 | `game-domain` | 纯领域值对象 | 无 | 全部其他 crate |
-| `game-engine`（新） | 规则无关的引擎内核语义：视口几何、相机状态、地图投影、活动/模式状态；后续 RoomDefinition/RoomInstance/AreaMapGrid/WorldData/CameraState/GameMode/图层 | `game-domain` | `game-data`/`game-platform`/`game-render`/`game-render-nes`/`game-core`/`game-audio-apu`/`game-app`/组合根/工具 |
+| `game-engine`（新） | 规则无关的引擎内核语义：视口几何、相机状态、小地图投影（`Minimap`/`MapProjection`）、活动/模式状态；后续 CameraState/GameMode/图层 | `game-domain` | `game-data`/`game-platform`/`game-render`/`game-render-nes`/`game-core`/`game-audio-apu`/`game-app`/组合根/工具 |
 | `game-core`（原 `game-sim`，S1 后曾名 `game-rules-nes`） | NES 1986 保真规则内核 | `game-domain`、`game-data`（后续可消费 `game-engine`） | `game-platform`/`game-render`/`game-render-nes`/shell/oracle/app/组合根/工具 |
 | `game-render`（原 `game-present`） | 中立呈现契约：`Scene`/`TileGrid`/`Sprite`/`Renderer`/`AudioRenderer`/`Frame` + 视口几何重导出 | `game-domain`、`game-engine` | `game-data`/`game-platform`/`game-core`/`game-render-nes`/后端/app/组合根/工具 |
 | `game-render-nes`（原 `game-present-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `legacy-core`/`game-platform`/`game-shell-pc`/`game-oracle`/`game-leaf`/`game-core`/`game-engine`/app/组合根 |
@@ -230,7 +228,7 @@ flowchart LR
 | 是否抽象不同图层？ | 需要，但抽象的是**语义图层**（Background/Sprites/Overlay，可多背景层带滚动因子/调色板），不是 GBA 的 BG0..3 或 NES nametable 编号；后端负责映射到硬件/像素。NES 默认路径必须像素不变。 |
 | 渲染层怎么做？ | 引擎/规则状态 → app 场景投影 → 中立 `Scene`（含 viewport/camera/overlay）→ `Renderer`（`game-render-nes` 或未来现代后端）→ `Frame` → shell 只做最终裁剪/缩放/呈现。叠加层进入 Scene，不再在壳层对 RGB 后处理。`ViewportGeometry` 归 `game-engine`，`game-render` 重导出以兼容现有调用方。 |
 | headless 等执行程序是否保留？ | 保留，但定位为同一引擎的 driver，不是独立架构：`game-pc --headless`、`game-contract`、`game-tools`、`pack-tool` 继续存在；`game-oracle` 不恢复。 |
-| `game-core` 会依赖 `game-engine` 吗？ | 目标会（规则内核消费引擎语义）；S1 不改行为、不新增依赖；后续切片按需加入，门禁允许该方向。 |
+| `game-core` 会依赖 `game-engine` 吗？ | 目标会（规则内核消费引擎语义）；S1 不改行为、不新增依赖；2026-12-29 地图模型简化后 `game-core` 已移除 `game-engine` 依赖（无消费者），后续按需再加入，门禁允许该方向。 |
 
 ## 5. 切片计划
 
@@ -238,10 +236,10 @@ flowchart LR
 |---|---|---|
 | S1（本轮） | 方案 B 落位：新建 `game-engine` 并迁入 `ViewportGeometry`/`FRAMEBUFFER_HEIGHT`/`NES_VIEWPORT`/`WIDESCREEN_VIEWPORT`、`Camera`/`CameraConfig`、`MapProjection`/`project_area_map`/`MAP_GRID`、`Activity`（含观察逻辑）；`game-sim`→`game-rules-nes`（2026-12-29 改名 `game-core`）、`game-present`→`game-render`、`game-present-nes`→`game-render-nes`；更新 Cargo/workspace、全仓 use/引用、gates 依赖矩阵与 strict 路径、门禁自测 fixture、miri/README、docs 中的 crate 名；`route_pad_input` 留在 app（依赖 PadState）；行为不变、像素不变 | `cargo test --workspace --locked`；`python3 tools/contract/run.py check`；`python3 gates/cli.py check`（含 dependency-direction、architecture-boundary、rust-tests、doc-links 等）；独立 verifier 对抗复核 pass |
 | S2 | 语义图层：`Scene` 增加 Background layers/Overlay layers；minimap/pause map/save feedback 从 `game-pc` 后处理迁入 Scene；宽屏视口从连续世界取内容填满、无右侧空白；叠加锚定游戏视口；默认 256×224 保真像素不变 | 测试 + 契约 check + `gates/cli.py visual`/`l4` 不回退 + 截图（满足用户 m37521） |
-| S3 | 房间定义/实例与地图：`RoomDefinition`/`RoomInstance`/`ScreenCell`/`AreaMapGrid`/`WorldData`；NES 适配器按 WorldMap 每格=1 屏实例、引用房号模板（不自动合并多屏）；探索改屏幕位图；地图投影不再依赖 `RoomMetadata.map`/row-major 回退；存档迁移 | 单测（WorldMap 511 格/47 房号数据驱动）+ 契约 + 保真回归 |
+| S3 | 小地图与探索：`Minimap`（每区 32×32 位图）+ `MapProjection`/`project_minimap`；探索改屏幕格位图；存档 v3 迁移（v1/v2 兼容）。2026-12-29 更正（用户 m40788）：不做 `RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`WorldData` | 单测（每区 32×32 位图/迁移）+ 契约 + 保真回归 |
 | S4 | 相机与滚动语义：`CameraState`/`ScrollRegion` modern ruleset（双区域平均、速度帽、锚点、锁屏、无 scroll 退化）；NES 页滚动保持；相机成为渲染输入（与 viewport 联动）；死区/平滑迁移或由 ruleset 表达 | 单测 + 契约 + 视觉/截图；NES 默认行为零变化 |
-| S5 | 连接与模式：`RoomGraph` 连接边由 NES 门/电梯/世界图派生；区域连接/事件门数据化；`GameMode`/`InGamePhase` 状态机（暂停/地图独立模式），`Activity` 归并 | 单测 + 契约 |
-| S6 | 存档分层：`SaveWorldData`/`RunState`；版本化+迁移（v1→v2）；探索位图/道具/hatch/事件/不再生砖块持久化 | 存档测试 + 契约 + 迁移测试 |
+| S5 | 模式：`GameMode`/`InGamePhase` 状态机（暂停/地图独立模式），`Activity` 归并。2026-12-29 更正（用户 m40788）：`RoomGraph`/`default_room_graph` 连接边已删除（不保留）；连接仍以 NES 门/电梯对象驱动 | 单测 + 契约 |
+| S6 | 存档分层：`SaveWorldData`/`RunState`；版本化+迁移（v1→v2→v3，v3 存 `Minimap` 全区位图）；道具/hatch/事件/不再生砖块后续持久化 | 存档测试 + 契约 + 迁移测试 |
 | S7 | 小地图/地图 UI（用户后续讨论）：基于房间语义+探索位图+相机，叠加在 Scene；HUD 3×3/暂停地图全图等显示形态按用户确认 | 用户确认后另立 spec/计划 |
 
 ## 6. S1 实施与验收

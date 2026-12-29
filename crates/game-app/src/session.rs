@@ -7,17 +7,14 @@ use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
 use game_domain::{
-    check_slot, GameEvent, Mode, Progress, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData,
+    check_slot, GameEvent, MapCell, Mode, Progress, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
 };
 use game_platform::PadState;
 use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjection, ViewportGeometry};
 
 use crate::ui::{minimap_overlays, pause_map_overlays, route_pad_input, save_feedback_overlays, SaveFeedback};
 use crate::view::{screen_kind, screen_view_wide};
-use game_core::world::area_map_grid;
-use game_engine::{
-    project_world_map, Activity, Camera, CameraConfig, CellCoord, GameMode, InGamePhase, MapProjection, WorldData,
-};
+use game_engine::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
 pub fn buttons_from_pad_bits(bits: u8) -> Buttons {
@@ -59,7 +56,6 @@ pub struct SimSession {
     map_overlay_enabled: bool,
     save_feedback: Option<SaveFeedback>,
     world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
-    area_worlds: HashMap<u8, WorldData>,
 }
 
 impl SimSession {
@@ -99,7 +95,6 @@ impl SimSession {
             map_overlay_enabled: false,
             save_feedback: None,
             world_page_cache: HashMap::new(),
-            area_worlds: HashMap::new(),
         }
     }
 
@@ -114,22 +109,15 @@ impl SimSession {
             }
         }
         self.audio.render_frame(&mut self.pending_audio);
-        // 应用层进度：进入游戏内房间即记为已探索（幂等，保持首次进入顺序）。
+        // 应用层进度：进入游戏内即记录当前区域的当前屏幕格（幂等）。
         if self.sim.mode() == Mode::Game {
-            // 屏幕级探索位图：当前视口所在的地图格即已探索（幂等）。
-            let area = self.sim.world().area;
-            let (map_x, map_y) = {
-                let world = self.sim.world();
-                (world.viewport.map_x, world.viewport.map_y)
-            };
-            // 先建立区域世界数据（首次访问按进入前已有的旧探索列表迁移），
-            // 再把本房间记为已探索：否则新游戏首个 tick 会把当前房号的
-            // 全部屏幕格迁移成已探索，违背屏幕级探索语义。
-            self.ensure_world_for_area(area);
-            if let Some(room) = self.sim.world().room {
-                self.progress.mark_explored(room);
-            }
-            self.world_data_mut(area).mark_explored(CellCoord::new(map_x, map_y));
+            self.progress.minimap_mut().mark(
+                self.sim.world().area,
+                MapCell::new(
+                    u16::from(self.sim.world().viewport.map_x),
+                    u16::from(self.sim.world().viewport.map_y),
+                ),
+            );
             if let Some(player) = self.sim.player() {
                 self.progress.abilities = player.abilities;
                 self.progress.energy_tanks = player.energy_tank_count;
@@ -163,10 +151,9 @@ impl SimSession {
                 }
             }
         } else {
-            // 离开游戏内（标题/密码/游戏结束）时清空本次会话的应用层进度与
-            // 按区域缓存的探索世界数据，避免上一局的屏幕格泄漏到新一局/存档。
+            // 离开游戏内（标题/密码/游戏结束）时清空本次会话的应用层进度，
+            // 避免上一局的小地图探索泄漏到新一局/存档。
             self.progress = Progress::new();
-            self.area_worlds.clear();
             self.map_open = false;
         }
         events
@@ -387,7 +374,7 @@ impl SimSession {
 
     /// 当前状态的可持久化快照（仅游戏内稳定态：房间/玩家存在且不在载房/门过渡/
     /// 电梯运行/等待计时/入场锁/Tourian 逃逸计时中）。
-    pub fn snapshot(&self) -> Option<SaveSnapshotV2> {
+    pub fn snapshot(&self) -> Option<SaveSnapshotV3> {
         if !self.sim.is_stable_for_snapshot() {
             return None;
         }
@@ -395,26 +382,15 @@ impl SimSession {
         let world = self.sim.world();
         let room = world.room?;
         let progress = self.sim.progress();
-        Some(SaveSnapshotV2::from_parts(
+        Some(SaveSnapshotV3::from_parts(
             SaveWorldData {
                 kraid_status: progress.kraid_status(),
                 ridley_status: progress.ridley_status(),
                 bridge_spawned: progress.bridge_spawned(),
                 item_history: self.sim.item_history().entries().to_vec(),
                 missile_tanks: self.progress.missile_tanks,
-                explored: self.progress.explored.clone(),
-                explored_cells: self
-                    .area_worlds
-                    .get(&world.area.raw())
-                    .map(|area_world| {
-                        area_world
-                            .explored
-                            .cells()
-                            .filter(|cell| area_world.map.cell(*cell).is_some())
-                            .map(|cell| cell.to_world_cell())
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                minimap: self.progress.minimap.clone(),
+                legacy_explored: Vec::new(),
             },
             RunState {
                 area: world.area,
@@ -435,64 +411,41 @@ impl SimSession {
     }
 
     /// 从快照恢复会话（重建仿真房间/玩家/相机/进度；失败不改状态）。
-    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV2) -> bool {
+    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV3) -> bool {
         if !self.sim.restore_snapshot(snapshot) {
             return false;
         }
-        self.progress.explored = snapshot.world.explored.clone();
+        self.progress.minimap = snapshot.world.minimap.clone();
         self.progress.abilities = snapshot.run.player.abilities;
         self.progress.energy_tanks = snapshot.run.player.energy_tank_count;
         self.progress.missile_tanks = snapshot.world.missile_tanks;
         self.camera = Camera::new(snapshot.run.camera_x, snapshot.run.camera_y);
         self.map_open = false;
-        // v2 的 explored_cells 位图权威（非空时直接采用）；v1 读入的位图为空，
-        // 按「房号 → 该房号的全部屏幕格」从 RoomKey 列表迁移。
-        self.area_worlds.clear();
+        // v1/v2 旧档的探索房间列表迁移：房号 → 该房号在世界图中的全部屏幕格，
+        // 只对存档当前区域生效（旧档本就只记录当前区）。
         let area = snapshot.run.area;
-        if snapshot.world.explored_cells.is_empty() {
-            self.ensure_world_for_area(area);
-        } else {
-            self.area_worlds
-                .insert(area.raw(), WorldData::new(area, area_map_grid(area)));
-        }
-        let world = self.world_data_mut(area);
-        world.mark_explored(CellCoord::new(snapshot.run.map_x, snapshot.run.map_y));
-        for cell in &snapshot.world.explored_cells {
-            if let Some(coord) = CellCoord::from_world_cell(*cell) {
-                world.mark_explored(coord);
+        // 空位图（v1/v2 旧档）才按 RoomKey 列表迁移；非空位图权威。
+        if snapshot.world.minimap.is_empty() {
+            for room in &snapshot.world.legacy_explored {
+                if room.area != area {
+                    continue;
+                }
+                for map_y in 0..game_core::world::WORLD_MAP_ROWS {
+                    for map_x in 0..game_core::world::WORLD_MAP_COLUMNS {
+                        if game_core::world::world_room_number(map_x, map_y) == Some(room.index) {
+                            self.progress
+                                .minimap_mut()
+                                .mark(area, MapCell::new(u16::from(map_x), u16::from(map_y)));
+                        }
+                    }
+                }
             }
         }
+        self.progress.minimap_mut().mark(
+            area,
+            MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y)),
+        );
         true
-    }
-
-    /// 确保当前区域的世界数据存在（首次访问按 NES 世界图派生并迁移旧探索列表）。
-    fn ensure_world_for_area(&mut self, area: game_domain::AreaId) {
-        if self.area_worlds.contains_key(&area.raw()) {
-            return;
-        }
-        let mut world = WorldData::new(area, area_map_grid(area));
-        let cells: Vec<CellCoord> = world
-            .map
-            .instances()
-            .filter(|instance| {
-                self.progress
-                    .explored
-                    .iter()
-                    .any(|room| room.area == area && room.index == instance.definition.index)
-            })
-            .map(|instance| instance.cell)
-            .collect();
-        for cell in cells {
-            world.mark_explored(cell);
-        }
-        self.area_worlds.insert(area.raw(), world);
-    }
-
-    /// 取当前区域世界数据的可变引用（须先 `ensure_world_for_area`）。
-    fn world_data_mut(&mut self, area: game_domain::AreaId) -> &mut WorldData {
-        self.area_worlds
-            .get_mut(&area.raw())
-            .expect("ensure_world_for_area 应先建立该区域世界数据")
     }
 
     /// 保存到存储槽位。
@@ -514,7 +467,7 @@ impl SimSession {
         let Some(bytes) = storage.load_slot(slot)? else {
             return Ok(false);
         };
-        let snapshot = SaveSnapshotV2::decode(&bytes)?;
+        let snapshot = SaveSnapshotV3::decode(&bytes)?;
         if self.restore_snapshot(&snapshot) {
             Ok(true)
         } else {
@@ -522,21 +475,11 @@ impl SimSession {
         }
     }
 
-    /// 当前区域地图投影（NES 世界图网格 + 屏幕级探索位图 + 当前视口格）。
+    /// 当前区域小地图投影（每区 32×32 已探索位图 + 当前屏幕格）。
     pub fn map_projection(&self) -> Option<MapProjection> {
-        let area = self.sim.world().area;
-        let (map_x, map_y) = {
-            let world = self.sim.world();
-            (world.viewport.map_x, world.viewport.map_y)
-        };
-        let current = CellCoord::new(map_x, map_y);
-        match self.area_worlds.get(&area.raw()) {
-            Some(world) => Some(project_world_map(world, Some(current))),
-            None => {
-                let world = WorldData::new(area, area_map_grid(area));
-                Some(project_world_map(&world, Some(current)))
-            }
-        }
+        let world = self.sim.world();
+        let current = MapCell::new(u16::from(world.viewport.map_x), u16::from(world.viewport.map_y));
+        Some(project_minimap(&self.progress.minimap, world.area, Some(current)))
     }
 }
 
@@ -551,6 +494,7 @@ mod tests {
     use crate::ui::SaveFeedbackKind;
     use game_core::player::Player;
     use game_domain::{AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey};
+    use game_engine::InGamePhase;
     use game_render::{
         Frame, Overlay, Rgb, Scene, ScreenKind, ScreenView, TileGrid, ViewportGeometry, WideView, FRAMEBUFFER_HEIGHT,
         NES_VIEWPORT, WIDESCREEN_VIEWPORT,
@@ -769,7 +713,7 @@ mod tests {
         player.abilities = AbilitySet::MISSILES;
         player.missiles = 8;
         player.max_missiles = 10;
-        let snapshot = SaveSnapshotV2 {
+        let snapshot = SaveSnapshotV3 {
             world: SaveWorldData {
                 kraid_status: 129,
 
@@ -785,12 +729,7 @@ mod tests {
 
                 missile_tanks: 2,
 
-                explored: vec![
-                    RoomKey::new(AreaId::from_raw(0), 9),
-                    RoomKey::new(AreaId::from_raw(0), 10),
-                ],
-
-                explored_cells: explored_cells_for(
+                minimap: minimap_for(
                     AreaId::from_raw(0),
                     &[
                         RoomKey::new(AreaId::from_raw(0), 9),
@@ -799,6 +738,8 @@ mod tests {
                     start.map_x,
                     start.map_y,
                 ),
+
+                legacy_explored: Vec::new(),
             },
             run: RunState {
                 area: AreaId::from_raw(0),
@@ -860,32 +801,26 @@ mod tests {
         )
     }
 
-    /// 由旧 RoomKey 探索列表 + 当前视口格推导的屏幕格（行优先；仅含世界图实例格）。
-    fn explored_cells_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> Vec<game_domain::world::MapCell> {
-        let mut world = WorldData::new(area, area_map_grid(area));
-        let cells: Vec<CellCoord> = world
-            .map
-            .instances()
-            .filter(|instance| {
-                rooms
-                    .iter()
-                    .any(|room| room.area == area && room.index == instance.definition.index)
-            })
-            .map(|instance| instance.cell)
-            .collect();
-        for cell in cells {
-            world.mark_explored(cell);
+    /// 由旧 RoomKey 探索列表 + 当前视口格构造小地图（房号→同房号全部屏幕格）。
+    fn minimap_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> game_domain::Minimap {
+        let mut minimap = game_domain::Minimap::new();
+        for room in rooms {
+            if room.area != area {
+                continue;
+            }
+            for y in 0..game_core::world::WORLD_MAP_ROWS {
+                for x in 0..game_core::world::WORLD_MAP_COLUMNS {
+                    if game_core::world::world_room_number(x, y) == Some(room.index) {
+                        minimap.mark(area, MapCell::new(u16::from(x), u16::from(y)));
+                    }
+                }
+            }
         }
-        world.mark_explored(CellCoord::new(map_x, map_y));
-        world
-            .explored
-            .cells()
-            .filter(|cell| world.map.cell(*cell).is_some())
-            .map(|cell| cell.to_world_cell())
-            .collect()
+        minimap.mark(area, MapCell::new(u16::from(map_x), u16::from(map_y)));
+        minimap
     }
 
-    fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV2 {
+    fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV3 {
         let start = game_core::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
@@ -933,7 +868,7 @@ mod tests {
         player.walk_sound_delay = 8;
         player.death_complete = false;
         player.frame_count = 77;
-        SaveSnapshotV2 {
+        SaveSnapshotV3 {
             world: SaveWorldData {
                 kraid_status: 2,
 
@@ -961,12 +896,7 @@ mod tests {
 
                 missile_tanks,
 
-                explored: vec![
-                    RoomKey::new(AreaId::from_raw(0), 9),
-                    RoomKey::new(AreaId::from_raw(0), 10),
-                ],
-
-                explored_cells: explored_cells_for(
+                minimap: minimap_for(
                     AreaId::from_raw(0),
                     &[
                         RoomKey::new(AreaId::from_raw(0), 9),
@@ -975,6 +905,8 @@ mod tests {
                     start.map_x,
                     start.map_y,
                 ),
+
+                legacy_explored: Vec::new(),
             },
             run: RunState {
                 area: AreaId::from_raw(0),
@@ -1030,30 +962,14 @@ mod tests {
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
-        let current = CellCoord::new(snapshot.run.map_x, snapshot.run.map_y).to_world_cell();
-        assert!(!projection.fallback, "默认 NES 世界图派生网格，不走占位布局");
+        let current = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
         assert_eq!(projection.area, snapshot.run.area);
         assert_eq!(projection.current, Some(current));
         assert!(projection.is_explored(current), "当前视口格应标记为已探索");
 
-        let migrated: Vec<_> = game_core::world::area_map_grid(snapshot.run.area)
-            .instances()
-            .filter(|instance| {
-                snapshot
-                    .world
-                    .explored
-                    .iter()
-                    .any(|room| room.index == instance.definition.index)
-            })
-            .map(|instance| instance.cell.to_world_cell())
-            .collect();
-        assert!(!migrated.is_empty(), "快照应含可迁移的已探索房间");
-        for cell in migrated {
-            assert!(
-                projection.is_explored(cell),
-                "旧探索房间的屏幕格应迁移为已探索：{cell:?}"
-            );
-        }
+        let expected: Vec<_> = snapshot.world.minimap.cells(snapshot.run.area).collect();
+        assert!(!expected.is_empty(), "快照小地图应含已探索屏幕格");
+        assert_eq!(projection.explored, expected);
     }
 
     #[test]
@@ -1062,45 +978,126 @@ mod tests {
             return;
         };
         let mut snapshot = snapshot_with_full_player(false, 0);
-        snapshot.world.explored_cells.clear(); // v1 读入：位图为空，走 RoomKey 迁移
+        let rooms = vec![
+            RoomKey::new(AreaId::from_raw(0), 9),
+            RoomKey::new(AreaId::from_raw(0), 10),
+        ];
+        let expected = minimap_for(snapshot.run.area, &rooms, snapshot.run.map_x, snapshot.run.map_y);
+        snapshot.world.minimap = game_domain::Minimap::new();
+        snapshot.world.legacy_explored = rooms;
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
-        let expected = explored_cells_for(
-            snapshot.run.area,
-            &snapshot.world.explored,
-            snapshot.run.map_x,
-            snapshot.run.map_y,
-        );
-        assert_eq!(projection.explored.len(), expected.len());
-        for cell in expected {
+        let expected_cells: Vec<_> = expected.cells(snapshot.run.area).collect();
+        assert_eq!(projection.explored, expected_cells);
+        for cell in expected_cells {
             assert!(projection.is_explored(cell), "v1 RoomKey 迁移应覆盖屏幕格：{cell:?}");
         }
     }
 
     #[test]
-    fn session_uses_v2_explored_cells_as_authoritative() {
+    fn session_snapshot_keeps_minimap_cells_of_other_areas() {
         let Some(mut session) = test_session() else {
             return;
         };
         let mut snapshot = snapshot_with_full_player(false, 0);
-        let viewport = CellCoord::new(snapshot.run.map_x, snapshot.run.map_y).to_world_cell();
-        let other = area_map_grid(snapshot.run.area)
-            .instances()
-            .map(|instance| instance.cell.to_world_cell())
-            .find(|cell| *cell != viewport)
-            .expect("默认世界图应有非当前视口格");
-        snapshot.world.explored_cells = vec![viewport, other];
+        snapshot.world.minimap.mark(AreaId::from_raw(1), MapCell::new(2, 3));
+        assert!(session.restore_snapshot(&snapshot));
+        let round = session.snapshot().expect("可快照");
+        assert_eq!(round.world.minimap, snapshot.world.minimap);
+        assert!(
+            round.world.minimap.is_explored(AreaId::from_raw(1), MapCell::new(2, 3)),
+            "全区小地图随存档往返，不只当前区"
+        );
+    }
+
+    #[test]
+    fn session_minimap_marks_new_viewport_cell_after_step() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        let area = snapshot.run.area;
+        let other = MapCell::new(1, 2);
+        let mut minimap = game_domain::Minimap::new();
+        minimap.mark(area, other);
+        snapshot.world.minimap = minimap;
+        assert!(session.restore_snapshot(&snapshot));
+        let neutral = input_from_pads(0, 0);
+        session.step(&neutral);
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        assert!(projection.is_explored(other), "快照里的既有已探索格保留");
+        let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
+        assert!(projection.is_explored(viewport), "step 后当前视口格记入小地图");
+    }
+
+    #[test]
+    fn session_uses_minimap_bitmap_as_authoritative() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        let area = snapshot.run.area;
+        let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
+        let other = MapCell::new(0, 0);
+        let mut minimap = game_domain::Minimap::new();
+        minimap.mark(area, viewport);
+        minimap.mark(area, other);
+        snapshot.world.minimap = minimap;
+        snapshot.world.legacy_explored = vec![RoomKey::new(AreaId::from_raw(0), 9)];
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
         assert_eq!(
-            projection.explored.len(),
-            2,
-            "v2 位图权威：不再从 RoomKey 扩张出全部屏幕格"
+            projection.explored,
+            vec![other, viewport],
+            "小地图位图权威：不再从旧 RoomKey 列表扩张出全部屏幕格"
         );
-        assert!(projection.is_explored(viewport));
-        assert!(projection.is_explored(other));
+    }
+
+    #[test]
+    fn session_restore_marks_current_viewport_cell_when_minimap_empty() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        snapshot.world.minimap = game_domain::Minimap::new();
+        snapshot.world.legacy_explored = Vec::new();
+        assert!(session.restore_snapshot(&snapshot));
+
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
+        assert_eq!(projection.explored, vec![viewport]);
+    }
+
+    #[test]
+    fn session_snapshot_round_trips_minimap_for_multiple_areas() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        snapshot.world.minimap.mark(AreaId::from_raw(0), MapCell::new(0, 0));
+        snapshot.world.minimap.mark(AreaId::from_raw(2), MapCell::new(7, 8));
+        assert!(session.restore_snapshot(&snapshot));
+        let round_trip = session.snapshot().expect("恢复后可快照");
+        assert_eq!(round_trip.world.minimap, snapshot.world.minimap);
+        assert!(round_trip.world.legacy_explored.is_empty());
+    }
+
+    #[test]
+    fn session_step_marks_current_viewport_cell_idempotently() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        snapshot.world.minimap = game_domain::Minimap::new();
+        snapshot.world.legacy_explored = Vec::new();
+        assert!(session.restore_snapshot(&snapshot));
+        let neutral = input_from_pads(0, 0);
+        session.step(&neutral);
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
+        assert_eq!(projection.explored, vec![viewport], "step 只标记当前视口格且幂等");
     }
 
     #[test]
@@ -1143,7 +1140,7 @@ mod tests {
         let projection = session.map_projection().expect("新游戏有地图投影");
         let viewport = {
             let world = session.sim().world();
-            CellCoord::new(world.viewport.map_x, world.viewport.map_y).to_world_cell()
+            MapCell::new(u16::from(world.viewport.map_x), u16::from(world.viewport.map_y))
         };
         assert_eq!(
             projection.explored,

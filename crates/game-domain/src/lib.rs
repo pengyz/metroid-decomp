@@ -30,7 +30,6 @@ pub mod player;
 pub mod progress;
 pub mod projectile;
 pub mod room;
-pub mod room_graph;
 pub mod save;
 pub mod scroll;
 pub mod sound;
@@ -55,13 +54,10 @@ pub use player::{DamageSource, Facing, Health, PlayerAction, Position};
 pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
-pub use room_graph::{
-    DoorLink, LayerScroll, RoomBackground, RoomEdge, RoomEdgeKind, RoomGraph, RoomLayer, RoomMetadata, RoomType,
-};
 pub use save::{
-    check_slot, PlayerSnapshot, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData, SAVE_MAGIC,
+    check_slot, PlayerSnapshot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_MAGIC,
     SAVE_SCHEMA_VERSION, SAVE_SLOT_COUNT,
 };
 pub use scroll::{ScrollDirection, Viewport};
 pub use sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
-pub use world::{MapCell, WorldExtent};
+pub use world::{MapCell, Minimap, WorldExtent};

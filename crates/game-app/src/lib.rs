@@ -11,13 +11,12 @@ pub mod ui;
 pub mod view;
 
 pub use driver::ModernDriver;
-pub use game_core::content::default_room_graph;
 pub use game_domain::save::{
-    check_slot, RunState, SaveError, SaveSnapshotV2, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
+    check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
 };
-pub use game_domain::{AreaId, MapCell, RoomKey};
+pub use game_domain::{AreaId, MapCell, Minimap, RoomKey};
 pub use game_engine::{
-    project_area_map, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID,
+    project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID,
 };
 pub use game_render::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 pub use session::{buttons_from_pad_bits, input_from_pads, SimSession};
