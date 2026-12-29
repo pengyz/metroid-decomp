@@ -556,7 +556,7 @@ fn session_uses_minimap_bitmap_as_authoritative() {
     minimap.mark(area, viewport);
     minimap.mark(area, other);
     snapshot.world.minimap = minimap;
-    snapshot.world.legacy_explored = vec![RoomKey::new(AreaId::from_raw(1), 9)];
+    snapshot.world.legacy_explored = vec![RoomKey::new(area, 9), RoomKey::new(AreaId::from_raw(1), 9)];
     assert!(session.restore_snapshot(&snapshot));
 
     let projection = session.map_projection().expect("进入游戏后有地图投影");

@@ -67,7 +67,7 @@
 ## 7. MZM 侧需要建模的数据能力（只建格式/结构，不填数据）
 
 - 房间滚屏段（scrolls 等价物）、clipdata 碰撞、BG1 基准层/BG2/BG3 相对滚动层、tileset/调色板动画的**数据模型与加载器**（MZM 证据见 [分析](../findings/mzm-resource-room-rendering-analysis.md)）。
-- 地图投影：`RoomMetadata.map: Option<MapCell>`、每区 32×32 `Minimap` 位图（2026-12-29 起；原 `Progress.explored`/`RoomMetadata.map` 已删除）；`visitedMinimapTiles` 式位图、hatch/event/item/never-reform 持久位集的结构定义（为地图室/地形揭示留接口）。
+- 地图投影：每区 32×32 `Minimap` 位图（2026-12-29 起；原 `Progress.explored`/`RoomMetadata.map` 已删除；MZM 侧 `RoomMetadata.map` 对应本仓已删除，当前用 `Minimap`）；`visitedMinimapTiles` 式位图、hatch/event/item/never-reform 持久位集的结构定义（为地图室/地形揭示留接口）。
 - 动作数据表格式（pose/瞄准方向/武器标志）供 Phase 1 使用。
 - 房间类型：`RoomType::{Normal,Start,Elevator,Boss,Save,Map}`（P0-1 已建枚举；本批不新增存档室/地图室房间布局）。
 

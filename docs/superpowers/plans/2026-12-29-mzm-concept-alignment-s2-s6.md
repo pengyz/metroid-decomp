@@ -114,7 +114,7 @@
   - `pub fn notify_saved(&mut self)` / `notify_loaded()` / `notify_failed()`；`pub fn save_feedback(&self) -> Option<SaveFeedback>`（30 帧 tick 由 `render/render_with` 逐帧推进，与原窗口循环逐帧 tick 一致；`scene_overlays()` 只读）
   - `pub fn scene_overlays(&self) -> Vec<Overlay>`：
     - `map_overlay_enabled` 且 `map_projection()` 有 `current.is_some() || !explored.is_empty()`：
-      - `activity().is_map()` → 全视口 `PAUSE_BACKDROP` 矩形 + 居中网格（`cell_px = (min(w,h)-16)/32 max 1`，`origin = (w-grid_px)/2`，同旧 `draw_pause_map`），每格 `Explored`/`Current` 颜色矩形；
+      - `activity().is_map()` → 全视口 `PAUSE_BACKDROP` 矩形 + 居中网格（`cell_px = (min(w,h)-16)/32 max 1`，`origin = (w-grid_px)/2`，同旧 `draw_pause_map`），每格 `Explored`/`Current` 颜色矩形（历史文本；`Explored` 枚举随 S3 删除）；
       - 否则小地图：`origin_x = w.saturating_sub(64+4)`, `y=4`, `cell_px=2`，每可见格 2×2 颜色矩形；
     - `save_feedback` 活跃：`(4,4,12,12)` `FEEDBACK_BACKDROP` + `(6,6,8,8)` `feedback.color()` 两矩形。
   - `SimSession::render_with`/`render` 在投影后执行 `scene.0.overlays = self.scene_overlays()`（`render_index` 不叠加）。
@@ -210,6 +210,7 @@
 - `game-engine` 新增 `CameraRules`（MZM 语义：最多 2 个同时生效区域取平均、速度帽、锁屏 None/Position/Middle、无区域退化锚点、morph 偏移）；单元测试用 MZM 语义样例（给定 Samus/区域 → 期望相机）。
 - 提交 `feat(engine): 相机与滚动区域语义规则`。
 - [x] Task 12 已落地（2026-12-29）：`CameraRules`（`anchor_x_percent`/`anchor_y_percent`/`padding_x`/`padding_y`/`velocity_caps`/`CameraLock{None,Position,Middle}`/`morph_offset_y`）与 `CameraTarget`、`desired_position`/`step`；MZM 语义样例测试（两区域取平均且最多 2 个、锁屏 Position/Middle、变形球偏移、无区域退化锚点、速度帽步进）。
+- 更正（2026-12-30，verifier-map P2-1）：`CameraRules` 当前无生产消费者（`game-app::session` 使用 `Camera::follow`），`CameraTarget.room_has_scrolls` 仅在规则层测试中验证；后续接入相机规则时由调用方按房间 scrollsFlag 传入。
 
 ### Task 13: NES 页滚动保留 + 相机成为渲染输入
 - `SceneView` 增加相机/视口字段（或 `WideView` 带相机偏移），默认 NES 路径相机值等于旧 scroll 输出（像素不变）；现代宽屏用相机取景；

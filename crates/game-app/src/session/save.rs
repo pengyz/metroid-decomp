@@ -57,9 +57,12 @@ impl SimSession {
         self.map_open = false;
         // v1/v2 旧档的探索房间列表迁移：房号 → 该房号在世界图中的全部屏幕格，
         // 按房间所属区域写入各自的小地图（旧档的 `explored` 列表跨区累积）。
-        // v2 有屏幕格时当前区以屏幕格为准，解码器只保留其余区的房间列表。
+        // 每个区域各自以已有位图为准：该区位图非空时不再从旧房间列表扩张。
         let area = snapshot.run.area;
         for room in &snapshot.world.legacy_explored {
+            if snapshot.world.minimap.cells(room.area).next().is_some() {
+                continue;
+            }
             for map_y in 0..game_core::world::WORLD_MAP_ROWS {
                 for map_x in 0..game_core::world::WORLD_MAP_COLUMNS {
                     if game_core::world::world_room_number(map_x, map_y) == Some(room.index) {

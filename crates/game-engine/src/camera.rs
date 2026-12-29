@@ -283,7 +283,11 @@ pub struct CameraTarget {
 }
 
 /// 现代相机规则集（MZM 语义）：最多两个生效区域取平均、速度帽、锁屏、
-/// 无区域时按锚点居中、变形球垂直偏移。
+/// 无区域时按锚点居中、变形球垂直偏移（房间级 `room_has_scrolls` 为 false 时）。
+///
+/// 当前无生产消费者：`game-app::session` 仍使用 [`crate::camera::Camera::follow`]，
+/// 本规则集与 [`CameraTarget`] 目前只在测试中驱动；接入规则相机时由调用方按
+/// 房间 scrollsFlag 填充 `CameraTarget.room_has_scrolls`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CameraRules {
     pub viewport_width: u16,
