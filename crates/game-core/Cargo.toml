@@ -2,6 +2,7 @@
 name = "game-core"
 version = "0.1.0"
 edition = "2021"
+description = "NES 保真规则内核：玩家、敌人、房间/门/电梯/滚屏、流程与确定性模拟"
 
 # NES 规则内核（原 game-sim；阶段 1 竖切）：只依赖领域模型与只读内容数据；
 # 不依赖平台/呈现/旧核心；后续 Task 增 content/flow/player/sim 模块。

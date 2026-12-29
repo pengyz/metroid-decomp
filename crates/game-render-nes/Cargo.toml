@@ -2,6 +2,7 @@
 name = "game-render-nes"
 version = "0.1.0"
 edition = "2021"
+description = "NES 保真呈现后端：PPU/OAM/VRAM/GFX 与场景投影"
 
 [dependencies]
 

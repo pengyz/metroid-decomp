@@ -2,6 +2,7 @@
 name = "game-domain"
 version = "0.1.0"
 edition = "2021"
+description = "领域模型：语义值对象、进度、存档/密码纯编解码（零依赖）"
 
 # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2）。
 # 因此本 crate 零依赖：不依赖 game-core（规则）、game-data（ROM 表镜像）、

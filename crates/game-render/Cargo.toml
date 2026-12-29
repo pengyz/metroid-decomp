@@ -2,6 +2,7 @@
 name = "game-render"
 version = "0.1.0"
 edition = "2021"
+description = "中立呈现契约：场景/视图数据与 Renderer/AudioRenderer trait"
 
 # 呈现层（中立，原 game-present）：只声明场景/视口数据与 Renderer trait，不依赖具体后端；
 # 后端 crate（如 game-render-nes）实现 Renderer，由 shell 组装。
