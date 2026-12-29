@@ -10,9 +10,9 @@
 本轮不是继续给现有代码打补丁，而是先把「房间、地图、相机/滚动、模式、图层、存档」六个概念对齐到 MZM（官方重制版）的程序结构，明确哪些概念必须继承、为什么、怎么落，并同步清理以 NES 复刻为默认假设的 crate 划分。目标架构采用方案 B：
 
 - 新建 `game-engine`：规则无关的引擎内核语义层（视口几何、相机状态、地图/世界语义、活动/模式状态、图层组织；后续切片持续填充）。
-- 原 `game-rules-nes` 改名为 `game-rules-nes`：NES 1986 规则内核（保真行为不变）。
-- 原 `game-render` 改名为 `game-render`：中立呈现契约（Scene/Renderer 接口）。
-- 原 `game-render-nes` 改名为 `game-render-nes`：NES 保真渲染后端。
+- 原 `game-sim` 改名为 `game-rules-nes`：NES 1986 规则内核（保真行为不变）。
+- 原 `game-present` 改名为 `game-render`：中立呈现契约（Scene/Renderer 接口）。
+- 原 `game-present-nes` 改名为 `game-render-nes`：NES 保真渲染后端。
 
 本轮完成 spec 与方案 B 的第一切片（S1：crate 落位、依赖门禁、引擎内核基础类型迁移），不改小地图实现、不改 NES 规则行为、不引入 MZM 数据或能力。S2 起按切片推进场景图层/叠加渲染、房间定义与实例、相机与滚动语义、模式状态机与存档分层；小地图在房间语义落地后再讨论。
 
@@ -43,7 +43,7 @@
 
 ### 2.4 现状关键事实（证据指针）
 
-- NES 房间布局固定 32×30 格（256×240）：`crates/game-rules-nes/src/content.rs:14-16`（改名后 `crates/game-rules-nes/src/content.rs`）。
+- NES 房间布局固定 32×30 格（256×240）：`crates/game-sim/src/content.rs:14-16`（改名后 `crates/game-rules-nes/src/content.rs`）。
 - 世界图 1024B（32×32），以 `map_y*32+map_x` 查房号：`crates/game-rules-nes/src/world.rs:12-41`；实测 WorldMap 511 个非 FF 格、仅 47 个不同房号（46 个房号重复，最多一个房号占 44 格）→「房间定义模板」与「地图屏幕格」不是一回事。
 - NES 滚动：页面滚动触发阈值 113/143、scroll_x 0..255 回绕、翻页、载房冻结：`crates/game-rules-nes/src/scroll.rs:16-49`；规范 `docs/spec/stage2-slice2-world-presentation.md:76-105`。
 - 现代相机：`crates/game-engine/src/camera.rs:11-65`，只被 `SimSession` 更新，渲染不消费（`crates/game-app/src/view.rs:200-214` 仍用 NES 页滚动）；相机夹取到 room−viewport。
@@ -109,6 +109,8 @@
 
 **目标语义（连接数据）**：
 
+连接数据成为房间图的一等数据（门边指向目的门/房间/出生点；区域连接；事件门门槛）；`RoomGraph` 从 NES 门表/电梯表派生默认连接（S5），现代内容包可显式声明；连接查询不依赖房间布局加载。
+
 ### 3.5 模式状态机（GameMode）
 
 **MZM 语义**：`GameMode` 顶层（InGame/MapScreen/Title/GameOver/Cutscene 等）；`InGame` 内 `SubGameMode`（DoorTransition/Playing/LoadingRoom/Dying/NoClip）；暂停地图是独立 GameMode，不嵌套在 InGame 的 tick 里。
@@ -116,6 +118,8 @@
 **本仓现状**：`game-domain::mode::Mode{Title,Game,Ending}`；`game-rules-nes` 内部有内容/暂停；`game-app::ui::Activity{Explore,Paused,Map,DoorTransition}` 只是镜像，输入路由用。
 
 **目标语义（模式状态机）**：
+
+`GameMode`（顶层：Title/Menu/Intro/InGame{phase}/Pause/Map/Ending）与 `InGamePhase`（DoorTransition/LoadingRoom/Playing/Dying/NoClip）；暂停/地图作为独立模式（暂停时模拟是否冻结由规则集/合同决定；app 不直接冻结 sim tick）；`Activity` 保留为旧名兼容或并入模式查询。
 
 ### 3.6 图层与场景（语义图层，不是 GBA 硬件层）
 
@@ -138,6 +142,8 @@
 
 **目标语义（存档分层）**：
 
+`SaveWorldData`（持久）与 `RunState`（房间/玩家/相机/实体瞬态）分层；存档格式版本化+迁移（v1 → v2 增加探索位图/世界数据；NES 旧档可迁移）；Stage A 保真默认路径不改 v1 合同，现代能力用扩展字段。本轮（S1）只立语义，不改存档结构。
+
 ## 4. 目标架构（方案 B）
 
 ### 4.1 crate 职责与依赖
@@ -146,9 +152,9 @@
 |---|---|---|---|
 | `game-domain` | 纯领域值对象 | 无 | 全部其他 crate |
 | `game-engine`（新） | 规则无关的引擎内核语义：视口几何、相机状态、地图投影、活动/模式状态；后续 RoomDefinition/RoomInstance/AreaMapGrid/WorldData/CameraState/GameMode/图层 | `game-domain` | `game-data`/`game-platform`/`game-render`/`game-render-nes`/`game-rules-nes`/`game-audio-apu`/`game-app`/组合根/工具 |
-| `game-rules-nes`（原 `game-rules-nes`） | NES 1986 保真规则内核 | `game-domain`、`game-data`（后续可消费 `game-engine`） | `game-platform`/`game-render`/`game-render-nes`/shell/oracle/app/组合根/工具 |
-| `game-render`（原 `game-render`） | 中立呈现契约：`Scene`/`TileGrid`/`Sprite`/`Renderer`/`AudioRenderer`/`Frame` + 视口几何重导出 | `game-domain`、`game-engine` | `game-data`/`game-platform`/`game-rules-nes`/`game-render-nes`/后端/app/组合根/工具 |
-| `game-render-nes`（原 `game-render-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `game-core`/`game-platform`/shell/oracle/rules-nes/app/组合根 |
+| `game-rules-nes`（原 `game-sim`） | NES 1986 保真规则内核 | `game-domain`、`game-data`（后续可消费 `game-engine`） | `game-platform`/`game-render`/`game-render-nes`/shell/oracle/app/组合根/工具 |
+| `game-render`（原 `game-present`） | 中立呈现契约：`Scene`/`TileGrid`/`Sprite`/`Renderer`/`AudioRenderer`/`Frame` + 视口几何重导出 | `game-domain`、`game-engine` | `game-data`/`game-platform`/`game-rules-nes`/`game-render-nes`/后端/app/组合根/工具 |
+| `game-render-nes`（原 `game-present-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `game-core`/`game-platform`/shell/oracle/rules-nes/app/组合根 |
 | `game-audio-apu` | APU 保真音频后端 | `game-render`、`game-domain` | 平台/shell/oracle/rules-nes/app/组合根 |
 | `game-app` | 会话装配、输入/脚本、存档调用、UI 流程；不依赖任何具体后端 | `game-platform`、`game-engine`、`game-rules-nes`、`game-render`、`game-domain`、`game-data` | `game-render-nes`/`game-audio-apu`/组合根/工具 |
 | `game-contract` / `game-pc` | 组合根：产品入口/契约测试台 | 可依赖后端与 `game-app`/`game-engine`/`game-rules-nes` 等 | 互相依赖、legacy `game-core`/`game-leaf`/`game-oracle`、`game-tools`/`pack-tool` |
@@ -159,11 +165,11 @@
 ```mermaid
 flowchart TB
   DOMAIN["game-domain<br/>纯值对象"] --> ENGINE["game-engine<br/>引擎语义（新增）"]
-  DOMAIN --> RULES["game-rules-nes<br/>NES 规则内核（原 game-rules-nes）"]
+  DOMAIN --> RULES["game-rules-nes<br/>NES 规则内核（原 game-sim）"]
   DATA["game-data<br/>内容包/ROM 表"] --> RULES
-  DOMAIN --> RENDER["game-render<br/>呈现契约（原 game-render）"]
+  DOMAIN --> RENDER["game-render<br/>呈现契约（原 game-present）"]
   ENGINE --> RENDER
-  RENDER --> RENDERNES["game-render-nes<br/>NES 保真后端（原 game-render-nes）"]
+  RENDER --> RENDERNES["game-render-nes<br/>NES 保真后端（原 game-present-nes）"]
   DATA --> RENDERNES
   RENDER --> AUDIO["game-audio-apu<br/>APU 后端"]
   DOMAIN --> AUDIO
@@ -186,7 +192,7 @@ flowchart TB
 ### 4.2 依赖门禁（与上图一致）
 
 - `gates/cli.py`：`DEP_KNOWN_PACKAGES` 增 `game-engine`、改名三件套；`DEP_BACKEND_PACKAGES={"game-render-nes","game-audio-apu"}`；`DEP_FORBIDDEN` 按 §4.1 表更新（`game-engine` 新增条目；`game-rules-nes`/`game-render`/`game-render-nes`/`game-app`/组合根/音频名替换）。
-- `gates/architecture_boundary.py`：`STRICT_DIRS` = `game-domain`、`game-engine`、`game-rules-nes`、`game-render`、`game-app`；豁免目录中 `game-render-nes` 改 `game-render-nes`。
+- `gates/architecture_boundary.py`：`STRICT_DIRS` = `game-domain`、`game-engine`、`game-rules-nes`、`game-render`、`game-app`；豁免目录中 `game-present-nes` 改 `game-render-nes`。
 - `gates/cli.py CORE_SRC_REL` 指向 `crates/game-rules-nes/src`；`gates/miri.sh` 默认 crate 改名；门禁自测 fixture 同步更新。
 - 依赖规则只允许图上的方向；`game-app` 仍不得依赖任何具体后端；`game-engine` 不得依赖规则/呈现/数据/平台。
 
@@ -229,7 +235,7 @@ flowchart LR
 
 | 切片 | 内容 | 验收 |
 |---|---|---|
-| S1（本轮） | 方案 B 落位：新建 `game-engine` 并迁入 `ViewportGeometry`/`FRAMEBUFFER_HEIGHT`/`NES_VIEWPORT`/`WIDESCREEN_VIEWPORT`、`Camera`/`CameraConfig`、`MapProjection`/`project_area_map`/`MAP_GRID`、`Activity`（含观察逻辑）；`game-rules-nes`→`game-rules-nes`、`game-render`→`game-render`、`game-render-nes`→`game-render-nes`；更新 Cargo/workspace、全仓 use/引用、gates 依赖矩阵与 strict 路径、门禁自测 fixture、miri/README、docs 中的 crate 名；`route_pad_input` 留在 app（依赖 PadState）；行为不变、像素不变 | `cargo test --workspace --locked`；`python3 tools/contract/run.py check`；`python3 gates/cli.py check`（含 dependency-direction、architecture-boundary、rust-tests、doc-links 等）；独立 verifier 对抗复核 pass |
+| S1（本轮） | 方案 B 落位：新建 `game-engine` 并迁入 `ViewportGeometry`/`FRAMEBUFFER_HEIGHT`/`NES_VIEWPORT`/`WIDESCREEN_VIEWPORT`、`Camera`/`CameraConfig`、`MapProjection`/`project_area_map`/`MAP_GRID`、`Activity`（含观察逻辑）；`game-sim`→`game-rules-nes`、`game-present`→`game-render`、`game-present-nes`→`game-render-nes`；更新 Cargo/workspace、全仓 use/引用、gates 依赖矩阵与 strict 路径、门禁自测 fixture、miri/README、docs 中的 crate 名；`route_pad_input` 留在 app（依赖 PadState）；行为不变、像素不变 | `cargo test --workspace --locked`；`python3 tools/contract/run.py check`；`python3 gates/cli.py check`（含 dependency-direction、architecture-boundary、rust-tests、doc-links 等）；独立 verifier 对抗复核 pass |
 | S2 | 语义图层：`Scene` 增加 Background layers/Overlay layers；minimap/pause map/save feedback 从 `game-pc` 后处理迁入 Scene；宽屏视口从连续世界取内容填满、无右侧空白；叠加锚定游戏视口；默认 256×224 保真像素不变 | 测试 + 契约 check + `gates/cli.py visual`/`l4` 不回退 + 截图（满足用户 m37521） |
 | S3 | 房间定义/实例与地图：`RoomDefinition`/`RoomInstance`/`ScreenCell`/`AreaMapGrid`/`WorldData`；NES 适配器按 WorldMap 每格=1 屏实例、引用房号模板（不自动合并多屏）；探索改屏幕位图；地图投影不再依赖 `RoomMetadata.map`/row-major 回退；存档迁移 | 单测（WorldMap 511 格/47 房号数据驱动）+ 契约 + 保真回归 |
 | S4 | 相机与滚动语义：`CameraState`/`ScrollRegion` modern ruleset（双区域平均、速度帽、锚点、锁屏、无 scroll 退化）；NES 页滚动保持；相机成为渲染输入（与 viewport 联动）；死区/平滑迁移或由 ruleset 表达 | 单测 + 契约 + 视觉/截图；NES 默认行为零变化 |
@@ -242,7 +248,7 @@ flowchart LR
 ### 6.1 S1 改动面
 
 - 新 crate：`crates/game-engine`（`viewport`/`camera`/`map`/`mode` 四模块 + 测试）。
-- 重命名：`crates/game-rules-nes`→`crates/game-rules-nes`（包名/库名 `game_rules_nes`）；`crates/game-render`→`crates/game-render`（`game_render`）；`crates/game-render-nes`→`crates/game-render-nes`（`game_render_nes`）。
+- 重命名：`crates/game-sim`→`crates/game-rules-nes`（包名/库名 `game_rules_nes`）；`crates/game-present`→`crates/game-render`（`game_render`）；`crates/game-present-nes`→`crates/game-render-nes`（`game_render_nes`）。
 - 依赖调整：`game-app` 加 `game-engine`；`game-render` 加 `game-engine`、重导出视口几何与 `crop_visible_rgb` 保留在 render；`game-app` 重导出 camera/map/Activity 以保持外部 API；`game-pc`/`game-contract`/`game-audio-apu` 依赖改名。
 - 门禁：`gates/cli.py`（CORE_SRC_REL、DEP_KNOWN_PACKAGES、DEP_BACKEND_PACKAGES、DEP_FORBIDDEN、selftest fixture）、`gates/architecture_boundary.py`（STRICT_DIRS、豁免目录、注释）、`gates/miri.sh`、`gates/README.md`、`tools/tests/test_architecture_boundary.py`。
 - 文档：全仓 docs 中的旧 crate 名更新；宪章腐蚀点加更正注记；本 spec 新增。
