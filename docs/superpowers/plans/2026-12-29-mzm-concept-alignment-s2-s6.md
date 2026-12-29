@@ -251,6 +251,7 @@
 ### Task 18: game-app 会话模块拆分
 - `crates/game-app/src/session.rs`（1373 行）按职责拆为子模块（会话核心、存档/恢复、音频、输入/覆盖层/脚本等；不新增 crate，公开 API 与行为不变；测试覆盖不减少）。
 - 验证：`cargo test --workspace --locked` 全绿、既有用例零回退、`tools/contract/run.py check`、`gates/cli.py check`；提交 `refactor(app): 拆分会话模块`。
+- [x] Task 18 已落地（2026-12-30）：`session.rs` 拆为 `session/{mod,render,save,tests}.rs`（核心步进/模式/小地图/视口/相机/访问器、渲染/叠加层/反馈/音频、快照/恢复/存储槽；公开 API 与行为不变，测试 1026 不变）；验证 fmt、全量测试、contract check、gates PASS=22。
 
 ### Task 19: 命名与编解码边界（评估项）
 - 评估 `game-domain/src/save.rs`/`password.rs` 的编解码职责是否留在 domain（文档明确）或后续拆 `game-format`；评估 `game-contract` 名称是否改为测试台描述（不急于重命名）。
