@@ -148,44 +148,25 @@ mod tests {
     use super::*;
     use game_data::enemy::enemy_ai;
 
-    /// 与 `EnemyAi` 枚举一一对应；新增变体而未登记时本测试会失败。
-    const ALL_AI: [EnemyAi; 26] = [
-        EnemyAi::SidehopperFloor,
-        EnemyAi::SidehopperCeiling,
-        EnemyAi::Waver,
-        EnemyAi::RipperI,
-        EnemyAi::RipperII,
-        EnemyAi::Skree,
-        EnemyAi::Crawler,
-        EnemyAi::Rio,
-        EnemyAi::PipeBug,
-        EnemyAi::Squeept,
-        EnemyAi::Swooper00,
-        EnemyAi::Swooper01,
-        EnemyAi::Multiviola,
-        EnemyAi::Dragon,
-        EnemyAi::Polyp,
-        EnemyAi::Metroid,
-        EnemyAi::Rinka,
-        EnemyAi::TourianSpecial,
-        EnemyAi::Kraid,
-        EnemyAi::KraidLint,
-        EnemyAi::KraidNail,
-        EnemyAi::Ridley,
-        EnemyAi::RidleyFireball,
-        EnemyAi::Remove,
-        EnemyAi::Rts95Cb,
-        EnemyAi::NullPointer,
-    ];
-
     #[test]
     fn every_enemy_ai_variant_is_registered() {
-        assert_eq!(REGISTRY.len(), ALL_AI.len());
-        for ai in ALL_AI {
-            assert!(lookup(ai).is_some(), "missing registry entry for {ai:?}");
+        // 从五区×16 项 `ChooseEnemyAIRoutine` 路由表反推全部变体集合；新增变体
+        // 未登记到 `REGISTRY` 时本测试会失败。
+        let mut seen: Vec<EnemyAi> = Vec::new();
+        for area in 0..5u8 {
+            for enemy_type in 0..16u8 {
+                let ai = enemy_ai(area, enemy_type).expect("五区 16 项路由表");
+                if !seen.contains(&ai) {
+                    seen.push(ai);
+                }
+            }
+        }
+        assert_eq!(seen.len(), REGISTRY.len(), "路由表出现的变体数应与注册表项数一致");
+        for ai in &seen {
+            assert!(lookup(*ai).is_some(), "missing registry entry for {ai:?}");
         }
         for entry in REGISTRY {
-            assert!(ALL_AI.contains(&entry.ai), "unexpected registry entry {:?}", entry.ai);
+            assert!(seen.contains(&entry.ai), "unexpected registry entry {:?}", entry.ai);
         }
     }
 

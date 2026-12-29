@@ -348,7 +348,8 @@ fn ridley_ai(
     AiOutcome::decide(3, 3)
 }
 
-/// Boss 家族 AI 分派入口。
+/// Boss 家族 AI 分派入口（仅测试保留；生产路径经 `registry` 直连各 boss handler）。
+#[cfg(test)]
 pub fn run_boss_ai(
     area: u8,
     enemies: &mut [EnemySlot; ENEMY_SLOT_COUNT],
