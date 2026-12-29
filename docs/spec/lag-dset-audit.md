@@ -251,13 +251,13 @@ d0ae54664c480eced4a3fb9555ffa4bcee99b03e2e7929a228c7e974d7d635aa
 # D 集全表（默认，兼容 #204 现有测试/消费）
 python3 tools/lag_oracle_table.py --from-cputrace <trace> --frames 5215 \
   --out-json tools/lag_oracle/lag-frames.json \
-  --out-rs crates/game-core/src/frame/lag_oracle_table.rs \
+  --out-rs crates/legacy-core/src/frame/lag_oracle_table.rs \
   --only all --emit d
 
 # 修 #204 f467：gameplay 表 + 应用坐标
 python3 tools/lag_oracle_table.py --from-cputrace <trace> --frames 5215 \
   --out-json tools/lag_oracle/lag-frames.json \
-  --out-rs crates/game-core/src/frame/lag_oracle_table.rs \
+  --out-rs crates/legacy-core/src/frame/lag_oracle_table.rs \
   --only gameplay --emit apply \
   --expect-d "28,484,675,949,1138,1311,1575,1861,1905,1929,2139,2167,2349,4521,4834,4841,5056,5065"
 ```

@@ -92,13 +92,13 @@ BizHawk 的 `RAM` 域地址 == NES 绝对地址——`$0300/$005A/$0014` 读出�
 
 | 字段 | 地址 | 仓库锚（禁止猜） |
 |---|---|---|
-| `health_lo` | `$0106` | `crates/game-core/src/ram_map.rs:169` `SAMUS_HEALTH: u16 = 0x0106`（BCD，+1=高位） |
+| `health_lo` | `$0106` | `crates/legacy-core/src/ram_map.rs:169` `SAMUS_HEALTH: u16 = 0x0106`（BCD，+1=高位） |
 | `health_hi` | `$0107` | 同上（`$0106+1`） |
-| `status` | `$0300` | `crates/game-core/src/ram_map.rs:223` `SAMUS_STATUS: u16 = 0x0300` |
-| `room` | `$005A` | `crates/game-core/src/ram_map.rs:216` `ROOM_NUMBER: u16 = 0x005A`（`$FF`=undefined） |
-| `scrolldir` | `$0049` | `crates/game-core/src/ram_map.rs:59` `SCROLL_DIR: u16 = 0x0049` |
-| `joy1_latch`/`joy2_latch` | `$0014`/`$0015` | `crates/game-core/src/ram_map.rs:70,73` `JOY1_STATUS`/`JOY2_STATUS`（ROM 读手柄后的锁存） |
-| `p1`/`p2` | 非 RAM | `movie.getinput(f)`（BizHawk 2.10：已加载录像第 f 帧输入），按 A=bit7…Right=bit0 折算（`crates/game-core/src/bin/rust_screenshot.rs:25-27` 同一位形） |
+| `status` | `$0300` | `crates/legacy-core/src/ram_map.rs:223` `SAMUS_STATUS: u16 = 0x0300` |
+| `room` | `$005A` | `crates/legacy-core/src/ram_map.rs:216` `ROOM_NUMBER: u16 = 0x005A`（`$FF`=undefined） |
+| `scrolldir` | `$0049` | `crates/legacy-core/src/ram_map.rs:59` `SCROLL_DIR: u16 = 0x0049` |
+| `joy1_latch`/`joy2_latch` | `$0014`/`$0015` | `crates/legacy-core/src/ram_map.rs:70,73` `JOY1_STATUS`/`JOY2_STATUS`（ROM 读手柄后的锁存） |
+| `p1`/`p2` | 非 RAM | `movie.getinput(f)`（BizHawk 2.10：已加载录像第 f 帧输入），按 A=bit7…Right=bit0 折算（`crates/legacy-core/src/bin/rust_screenshot.rs:25-27` 同一位形） |
 
 字段语义补充（取证观察，非推断）：`$0014` 比录像输入**晚一帧**锁存——录像 f13 按 Start（`p1=0x10`），
 `$14` 在 f14 才出现 `0x10`（轨迹 f13/f14 行可查）。这是 ROM 读手柄时序，不是采样错位。
@@ -120,7 +120,7 @@ BizHawk 的 `RAM` 域地址 == NES 绝对地址——`$0300/$005A/$0014` 读出�
 1. **帧轴**：Rust 帧 `N`（`rust_screenshot` 的 `frames`/`joy` 行是 1-based）消费录像第 `N-1` 帧输入，
    故喂给 Rust 的 `joy N` = BizHawk 轨迹 `f=N-1` 的 `p1`（同理 `joy2`）。
 2. **相位**：Rust `--state-out` 每行 = `tick(N)` 的 **spin 出口采样缝**（post-NMI / pre-work，
-   `crates/game-core/src/frame/engine.rs:112-126`）；BizHawk 侧每行 = 该帧 `emu.frameadvance()`
+   `crates/legacy-core/src/frame/engine.rs:112-126`）；BizHawk 侧每行 = 该帧 `emu.frameadvance()`
    返回后的 RAM 面。二者在此类「帧初不变、帧内推进」的量上同相位，实测 $14 锁存序列 **967/967 全同**
    （§6.3）即该协议的直接验证。
 3. **上电窗口排除**：BizHawk/quickerNES 上电 RAM 填 `0xFF`（`f=0..19` 四字段全 `0xFF`，其中
@@ -128,13 +128,13 @@ BizHawk 的 `RAM` 域地址 == NES 绝对地址——`$0300/$005A/$0014` 读出�
    RAM 填充值差异**，不是游戏行为差异 ⇒ 比对窗口从 `f=20` 起算。
 4. **缺行排除**：Rust 侧 `f∈{20,21,22,23,24,25,26, 482,483, 673,674,675, 946,947}`（14 帧）
    **没有状态行**——不是崩溃、不是跳帧，而是这些帧落在 **iteration span / title 续段**，
-   asm 侧同期**无 `$C0D3` spin 出口**故无采样缝（`crates/game-core/src/frame/engine.rs:112-126`
+   asm 侧同期**无 `$C0D3` spin 出口**故无采样缝（`crates/legacy-core/src/frame/engine.rs:112-126`
    的 `!in_span && !title_continuation && phase∈{PostSpin,MainLoop}` 条件；同注释记录
    「emu f4-6/f311-313 缺行实录」）。判定证据：整程 stderr **无** `[rust] ⚠ 帧 N 引爆缺口`
-   （若 tick panic，`crates/game-core/src/bin/rust_screenshot.rs:558-570` 会 `break` 整个循环，
+   （若 tick panic，`crates/legacy-core/src/bin/rust_screenshot.rs:558-570` 会 `break` 整个循环，
    而轨迹一直写到 f1200 ⇒ 无 panic）。实测 stderr **无** `[rust] ⚠ 帧 N 引爆缺口` 行
    （`grep -c '引爆缺口' /tmp/rust-stderr.log` = 0）。
-   附注：stderr 的 `[rust]   缺口记账 3020/6`（`crates/game-core/src/bin/rust_screenshot.rs:629`）
+   附注：stderr 的 `[rust]   缺口记账 3020/6`（`crates/legacy-core/src/bin/rust_screenshot.rs:629`）
    = 「占位臂缺口事件数 3020 / 唯一地址 6」，属**非致命记账**（sound/占位臂 `_ => None`），
    与「帧无状态行」无关，不要混淆。
 
@@ -291,7 +291,7 @@ for r in rows:
     if r['p2']>0: out.append("joy2 %d %02x"%(f,r['p2']))
 open('/tmp/bizhawk6725m.sched','w').write("\n".join(out)+"\n")
 PY
-cargo run -q -p game-core --bin rust_screenshot -- \
+cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/bizhawk6725m.sched --out /tmp/rustshots --state-out /tmp/rust-states.jsonl
 
 # 1) BizHawk 侧逐帧轨迹（无头；Xvfb + 关音频；输出为绝对路径）
@@ -332,7 +332,7 @@ PY
 
 `--state-out` 行解码：`zp`=`$0000-$00FF`（每字节 2 hex，偏移 `addr*2`）、
 `iram`=`$0100-$07FF`（偏移 `(addr-0x100)*2`）——契约见
-`crates/game-core/src/memmap/observe/frame_face.rs:9-11,32-34`。
+`crates/legacy-core/src/memmap/observe/frame_face.rs:9-11,32-34`。
 
 ## 9. 未做 / 限制（不得当结论用）
 
@@ -341,8 +341,8 @@ PY
 2. **未定位 quickerNES fork 的具体版本**（录像未记录 commit）⇒ 只声称「同源同名核心」，不声称
    「与录制时逐指令同版本」。
 3. **`$5A=09` 缺失与门过渡 ±1~2 帧时序差的机制未考证**：本节只给观测，不给机制结论；
-   需要时按 `crates/game-core/src/world/room_draw.rs:720,826,851`（`$5A` 写入点）+
-   `crates/game-core/src/world/room_load.rs:57,202` 逐点插桩再定谳。
+   需要时按 `crates/legacy-core/src/world/room_draw.rs:720,826,851`（`$5A` 写入点）+
+   `crates/legacy-core/src/world/room_load.rs:57,202` 逐点插桩再定谳。
 4. **未做像素/PPU 面比对**（`capture` 只用于补房间号观测面）；本轮只比 RAM 四字段 + `$49` + `$14`。
 5. **未改任何游戏逻辑/门禁/阈值**；`rom/` 未触碰；临时用例只在 `/tmp`（`cases/` 未新增文件）。
 
@@ -393,12 +393,12 @@ PY
 |---|---|
 | 耗时 | **18.82 s**（`/usr/bin/time`，峰值 RSS 1 674 876 KB） |
 | 状态行 | **28308 行，f=1..28408** |
-| 缺行 | **100 帧**：iteration span / title 续段不落状态行（`crates/game-core/src/frame/engine.rs:112-126`），见 §10.3 的 30 段清单 |
+| 缺行 | **100 帧**：iteration span / title 续段不落状态行（`crates/legacy-core/src/frame/engine.rs:112-126`），见 §10.3 的 30 段清单 |
 | 采集 | 136 张 PNG + `.ppu.hex` + `.ram.hex`（f=20..1200 步长 10 + f=938..956 逐帧） |
 
 ### 10.3 RAM 面对拍：结果
 
-判定面 5 项（地址锚见 §4 表；`status` 语义见 `crates/game-core/src/samus/state.rs:48-110` 的 `sa_*` 十态）：
+判定面 5 项（地址锚见 §4 表；`status` 语义见 `crates/legacy-core/src/samus/state.rs:48-110` 的 `sa_*` 十态）：
 `health_lo=$0106`、`health_hi=$0107`、`status=$0300`、`room=$005A`、`scrolldir=$0049`；
 外加 `joy1_latch=$0014` 作**帧轴证据**（不是判定项）。
 
@@ -589,7 +589,7 @@ python3 tools/movie_ref/movie_sched.py --inputlog movies/eien86-6725M.inputlog -
   --capture-every 10 --capture-from 20 --capture-to 1200 \
   $(for f in $(seq 938 956); do printf -- '--capture %s:d%s ' $f $f; done) \
   --out /tmp/m6725-full.sched
-cargo run -q -p game-core --bin rust_screenshot -- \
+cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/m6725-full.sched --out /tmp/rustshots-full --state-out /tmp/rust-states-full.jsonl
 
 # 3) RAM 面全片对拍（打印摘要 + 完整区间表落盘）

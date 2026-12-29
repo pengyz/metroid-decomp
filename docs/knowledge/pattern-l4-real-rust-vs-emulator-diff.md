@@ -16,12 +16,12 @@ status: confirmed
 早期 `tools/l4_auto_diff.py` 名为对拍、实为**模拟器 vs 模拟器**（两边 `shots/` 都由
 `scenario_run.py` 产出）；`rust_screenshot.rs` 曾用 `fill_render_state`（模拟数据）+ 黑图，
 像素 diff=12759（20.8%）纯属噪声。**判据**：对拍两侧截图必须来自**两条独立执行径**——
-Rust 侧走 `game-core` 逻辑，模拟器侧走 Mesen2 执行 ROM。同一条执行径的两份产物比对无意义。
+Rust 侧走 `legacy-core` 逻辑，模拟器侧走 Mesen2 执行 ROM。同一条执行径的两份产物比对无意义。
 
 ## 正确架构（本仓库落地件）
 | 角色 | 文件 | 职责 |
 |---|---|---|
-| Rust 真渲染 | `crates/game-core/src/bin/rust_screenshot.rs` | FrameEngine 逐帧跑真游戏→`render_frame`（真 RenderState+调色板+OAM 影子）→PNG |
+| Rust 真渲染 | `crates/legacy-core/src/bin/rust_screenshot.rs` | FrameEngine 逐帧跑真游戏→`render_frame`（真 RenderState+调色板+OAM 影子）→PNG |
 | 唯一 DSL 解析 | `tools/scenario_run.py::parse_scenario` | 场景 DSL 只在此解析（无第二解析器） |
 | 调度展开 | `tools/l4_diff_run.py::build_schedule` | 依 `scenario_capture.lua` 语义展开逐帧 joy1（press/hold+press_len+按钮位+对向键消解） |
 | 对拍裁定 | `tools/l4_diff_run.py::diff_pair` | PIL 像素零容差；失配帧产 `Rust\|Emu\|Diff` 三联图 |
@@ -39,7 +39,7 @@ Start=0x10 Up=0x08 Down=0x04 Left=0x02 Right=0x01。PNG=Rust 自包含 stored-de
 
 ## 复现命令
 ```bash
-cargo build -p game-core --bin rust_screenshot
+cargo build -p legacy-core --bin rust_screenshot
 python3 tools/l4_diff_run.py run case-001-game-start-samus-interaction --timeout 300
 # → shots_rust/<name>.l4report.json + 逐 capture 报告
 ```

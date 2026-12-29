@@ -13,13 +13,13 @@
   - **规则**：int_y/int_x（E3A5/E340 族）——速度积分+正负 clamp（+5/-6 reset）
   - **输出**：IntYOut/IntXOut（速度/位置写回 RAM）
 - **敌人加速度例程**（`bank01:833F-8376`（EnemyGetDeltaY_UsingAcceleration）+`bank01:8395-83E3`（EnemyGetDeltaX_UsingAcceleration）——refs asm 考证（bank:addr（写径实证（A 级原文））））——敌人加速度积分（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn int_y(st: &mut IntYState, accel: u8) -> IntYOut`（`crates/game-core/src/integrators.rs:35`）
+- **真规则公式**（公式形（零字面特值））：`pub fn int_y(st: &mut IntYState, accel: u8) -> IntYOut`（`crates/legacy-core/src/integrators.rs:35`）
 
 ### 第二步：域结构（samus::physics（物理积分））
 
-- **域方法**（`crates/game-core/src/samus/physics.rs:340`）：`vert_integrate`（垂直积分拼装（R-mv-2 速度积分面））——RAM 三态→IntYState→int_y（E3A5 族）→写回
-- **域方法**（`crates/game-core/src/samus/physics.rs:358`）：`horz_integrate`（水平积分拼装（R-mv-2 速度积分面））——RAM 三态→IntXState→int_x（E340 族）→写回
-- **拼装位**（`crates/game-core/src/samus/physics.rs:325`）：积分器收编（task-25——int_x/int_y 证明级件拼装；R-mv 规则面）
+- **域方法**（`crates/legacy-core/src/samus/physics.rs:340`）：`vert_integrate`（垂直积分拼装（R-mv-2 速度积分面））——RAM 三态→IntYState→int_y（E3A5 族）→写回
+- **域方法**（`crates/legacy-core/src/samus/physics.rs:358`）：`horz_integrate`（水平积分拼装（R-mv-2 速度积分面））——RAM 三态→IntXState→int_x（E340 族）→写回
+- **拼装位**（`crates/legacy-core/src/samus/physics.rs:325`）：积分器收编（task-25——int_x/int_y 证明级件拼装；R-mv 规则面）
 
 ### 第三步：memmap 适配（RAM 三态→IntYState/IntXState）
 
@@ -34,11 +34,11 @@
 ### 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/integrators.rs`（int_y_plain_accumulation/int_y_positive_clamp_resets_to_5/int_y_negative_clamp_resets_to_minus6）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/integrators.rs`（int_y_plain_accumulation/int_y_positive_clamp_resets_to_5/int_y_negative_clamp_resets_to_minus6）
 
 ### 第六步：registry 登记+独立复审
 
-- **registry 登记**（`crates/game-core/src/l2ports.rs:740`）：`"int_y_E3A5" => Some(int_y_e3a5)`（L2 ports registry）
+- **registry 登记**（`crates/legacy-core/src/l2ports.rs:740`）：`"int_y_E3A5" => Some(int_y_e3a5)`（L2 ports registry）
 - **registry 登记**（待补）：`"int_x_E340" => Some(int_x_e340)`（L2 ports registry）
 - **独立复审**（四项核（对抗复核核（证伪立场（独立重导证据（正确性核）））））：待 verifier 角色独立重导证据
 
