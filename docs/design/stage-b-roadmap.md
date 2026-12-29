@@ -23,7 +23,7 @@ Status: draft（只出方案，`crates/` 零改动）
 ### B2 地图系统
 
 - 目标态：可按区域/房间查看已探索地图、当前位置、门/电梯连接；与游戏进度联动（探索率、Boss 击杀、能力锁）。
-- 依赖缝：房间/区域元数据（`game-data` 的 room header 与门表已可解析）；`legacy-core` 暴露只读 `RoomGraph`；渲染层新增地图视图（`game-shell-pc` 叠加或独立窗口）。
+- 依赖缝：房间/区域元数据（`game-data` 的 room header 与门表已可解析）；`legacy-core` 暴露只读 `RoomGraph`（2026-12-29 更正：legacy-core 已退役、`RoomGraph` 已删除；当前地图模型为每区 32×32 `Minimap` 位图）；渲染层新增地图视图（`game-shell-pc` 叠加或独立窗口）。
 - 对 Stage A：地图是只读 UI，不写游戏状态；默认构建不显示。风险=坐标/房间号口径错误导致「地图对、游戏错」；判据=同一房间号在 TAS 里进出门与地图高亮一致。
 - 前置：房间图数据集（可从 ROM 表导出，需一次只读抽取）。
 

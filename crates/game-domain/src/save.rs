@@ -9,7 +9,7 @@
 //! 不改变房间布局/地形。
 //!
 //! v3：地图探索持久化为每区域 32×32 小地图位图（`Minimap`）；v1/v2 旧档仍可读入
-//! （v2 的屏幕格按 `run.area` 迁入小地图；v1/v2 的房间列表保留在 `legacy_explored`
+//! （v2 的屏幕格按 `run.area` 迁入小地图，其余区的房间列表保留在 `legacy_explored`；
 //! 由会话按世界图展开）。
 
 use crate::ability::AbilitySet;
@@ -681,6 +681,9 @@ impl SaveSnapshotV3 {
                     for cell in &cells {
                         minimap.mark(area, *cell);
                     }
+                    // v2 的 `explored` 列表跨区累积而 `explored_cells` 只记录当前区：
+                    // 当前区以屏幕格为准，其余区的房间保留给会话展开迁移。
+                    legacy_explored = explored.into_iter().filter(|room| room.area != area).collect();
                 }
             } else {
                 legacy_explored = explored;
@@ -972,10 +975,12 @@ mod tests {
             decoded.world.minimap.cells(AreaId::from_raw(1)).next().is_none(),
             "v2 只有当前区屏幕格，其他区留空"
         );
-        assert!(
-            !decoded.world.has_legacy_exploration(),
-            "v2 有屏幕格时以屏幕格为准，不保留 RoomKey 列表"
+        assert_eq!(
+            decoded.world.legacy_explored,
+            vec![RoomKey::new(AreaId::from_raw(1), 3)],
+            "v2 当前区以屏幕格为准，其他区 RoomKey 列表保留待会话迁移"
         );
+        assert!(decoded.world.has_legacy_exploration());
     }
 
     #[test]

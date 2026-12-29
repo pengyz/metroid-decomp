@@ -20,7 +20,7 @@
 
 ### 2.1 目标
 
-1. 用 MZM 的语义概念重述本仓的领域模型：RoomDefinition/RoomInstance、AreaMapGrid/WorldData、CameraState/ScrollRegion、GameMode、语义图层、分层存档。
+1. 用 MZM 的语义概念重述本仓的领域模型：RoomDefinition/RoomInstance、AreaMapGrid/WorldData、CameraState/ScrollRegion、GameMode、语义图层、分层存档。（2026-12-29 更正：按用户 m40788 裁定，地图领域模型简化为每区 32×32 `Minimap` 位图 + 当前屏幕格；`RoomDefinition/RoomInstance/AreaMapGrid/WorldData` 已删除，见 §3.1/3.2）
 2. 清理以 NES 为默认的 crate 架构：明确的引擎层；规则层与渲染层解耦；渲染后端可替换；叠加层进入语义场景。
 3. 给出可执行的切片计划与每片的验收门禁；本轮落地 S1。
 4. 回答架构问题：是否需要引擎层（需要）、是否抽象图层（需要，语义层）、渲染层怎么做（引擎状态→中立 Scene→具体后端）、headless 程序是否保留（保留为同一引擎的 driver）。
@@ -63,20 +63,20 @@
 
 **本仓现状（2026-12-29 更正，用户 m40788 裁定）**：地图语义对齐 MZM 的简化模型——每区域一张 32×32 已探索屏幕格位图（`game_domain::Minimap`，`visited[area][row]` 位图）+ 当前屏幕格（`MapProjection`），持久化在 `SaveSnapshotV3`。`RoomKey{area,index}` 仍是内容模板键（固定 32×30 布局）；`RoomGraph`/`RoomMetadata`/`default_room_graph`、`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`WorldData` 等中间抽象已删除（不再保留）。
 
-**目标语义（概念层，规则无关）**：
+**目标语义（概念层，规则无关；2026-12-29 更正：以下为 MZM 概念对照，按用户 m40788 裁定本仓当前不引入这些 RoomDefinition/RoomInstance 中间类型，留待后续多屏房间切片时参考）**：
 
 - `RoomDefinition`：静态定义——几何（宽×高，单位块/屏）、背景层与 tileset、clipdata/碰撞、对象/精灵层、地图原点（屏幕单元 `map_x/map_y`）、滚动区域、可选效果与音乐、连接/门。
 - `RoomInstance`：地图上的一个实例——`AreaId` + 定义 key + 屏幕原点 + 覆盖的屏幕范围 + 运行时状态（实体/事件）。
 - `ScreenCell`：地图单元 = 一屏（NES 256×240 / MZM 240×160 只是像素口径，不是概念）；地图网格 32×32。
 - 房间身份 = 实例 id（区域+屏幕/定义引用）；实例可引用同一 `RoomDefinition` 多次。
 
-**NES 适配（S3 落地）**：NES WorldMap 每格 = 一个 1 屏 `RoomInstance`，引用该格房号对应的 NES 房间定义（`room_streams(area)[index]`）；同房号多格 = 多实例共享模板，**不自动合并**为多屏房间（假设 A1，数据未证明分组规则前不做推断）。地图投影与探索改为按屏幕格位图；`RoomKey` 保留为内容模板键。
+**NES 适配（S3 历史记录；2026-12-29 已按用户 m40788 裁定删除相关类型）**：NES WorldMap 每格 = 一个 1 屏 `RoomInstance`，引用该格房号对应的 NES 房间定义（`room_streams(area)[index]`）；同房号多格 = 多实例共享模板，**不自动合并**为多屏房间（假设 A1，数据未证明分组规则前不做推断）。地图投影与探索改为按屏幕格位图；`RoomKey` 保留为内容模板键。
 
-### 3.2 地图与探索：AreaMapGrid 与 WorldData
+### 3.2 地图与探索：小地图位图（Minimap）与存档
 
 **MZM 语义**：每区 32×32 地图，每格 1 bit 已探索；探索位随切房/帧/拾取/读档更新；`SaveWorldData` 持久化 explored、never-reform blocks、items、hatches、events。
 
-**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`Progress.minimap: Minimap` 每区 32×32 位图；`MapProjection{area, explored: Vec<MapCell>, current}` 由 `game_engine::map::project_minimap` 从位图投影；`SimSession::step()` 在 `Mode::Game` 标记当前视口格；存档 `SaveSnapshotV3` 持久化全部区域位图（v2 `explored_cells` 按 `run.area` 迁入、v1/v2 `explored: Vec<RoomKey>` 由会话用 `world_room_number` 扫描 32×32 展开迁移）。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`Progress.minimap: Minimap` 每区 32×32 位图；`MapProjection{area, explored: Vec<MapCell>, current}` 由 `game_engine::map::project_minimap` 从位图投影；`SimSession::step()` 在 `Mode::Game` 标记当前视口格；存档 `SaveSnapshotV3` 持久化全部区域位图（v2 `explored_cells` 按 `run.area` 迁入；v1/v2 的 `explored: Vec<RoomKey>` 跨区累积：v1 与 v2 空 cells 时全部保留，v2 非空 cells 时当前区以 cells 为准、其余区保留；会话恢复时按房间所属区域用 `world_room_number` 扫描 32×32 展开迁移）。
 
 **目标语义（地图单元与探索持久化，经用户裁定简化）**：
 
@@ -136,7 +136,7 @@
 
 **MZM 语义**：`SaveWorldData` 持久化探索位图、已破坏不再生砖块、道具、hatch、事件；房间/角色/相机为运行时态。
 
-**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`SaveSnapshotV3`（MDSV/版本 3/3 槽/CRC32，兼容 v1/v2 读入）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`SaveWorldData.minimap: Minimap`（全部区域 8×32 行 u32 位图）与 `legacy_explored: Vec<RoomKey>`（仅 v1/v2 读入时非空，供会话迁移）；v2 的 `explored_cells` 读入时按 `run.area` 迁入位图，v1/v2 的 `explored` 列表由会话用 `world_room_number` 扫描 32×32 展开迁移。
+**本仓现状（2026-12-29 更正，用户 m40788 裁定）**：`SaveSnapshotV3`（MDSV/版本 3/3 槽/CRC32，兼容 v1/v2 读入）同时存 NES 世界态（area/room/map_x/map_y/scroll_x/scroll_y/display_page/direction/scroll_blocks/player）、`camera_x/camera_y`、`SaveWorldData.minimap: Minimap`（全部区域 8×32 行 u32 位图）与 `legacy_explored: Vec<RoomKey>`（仅 v1/v2 读入时非空，供会话迁移）；v2 的 `explored_cells` 读入时按 `run.area` 迁入位图（v2 非空 cells 时当前区以 cells 为准、其余区 `explored` 保留），v1/v2 的 `explored` 列表由会话按各自区域用 `world_room_number` 扫描 32×32 展开迁移。
 
 **目标语义（存档分层）**：
 
@@ -269,7 +269,7 @@ S1 为结构重构：A 级证据=构建/测试/门禁读数与 `git diff`（impo
 
 - A1（C→待证）：NES WorldMap 每格=1 屏实例、多格共享房号模板。依据仅世界图计数与 `GetRoomNum` 索引；房间是否可跨屏、是否需按「同房号连续格」分组，S3 前不下结论。
 - A2：现代 ruleset 的 scroll 区域是 NES 数据推导还是现代内容包显式声明；NES 原始数据无 scroll 区域表（MZM 的 scroll 表是 GBA 内容），S4 决定。
-- A3：探索位图/存档 v2 的迁移策略（v1 `explored:Vec<RoomKey>` → 屏幕格位图）；是否保留 `Progress.explored` 兼容字段。
+- A3（2026-12-29 已定）：按用户 m40788 裁定采用每区 32×32 `Minimap` 位图 + `SaveSnapshotV3`；`Progress.explored` 已删除；v1/v2 旧档 `explored` 列表迁移为各自区域位图（v2 有 cells 时当前区以 cells 为准），`legacy_explored` 仅作读入迁移用。
 - A4：`game-core` 何时开始依赖 `game-engine`（S2 或 S4）；S1 只允许方向、不新增依赖。
 - A5：宽屏内容填充策略（相邻屏幕拼接 vs 连续世界取景 vs 拉伸）；拉伸会破坏像素语义，倾向连续世界取景，但需 S2 结合 NES 数据验证。
 - A6：`Activity` 与目标 `GameMode` 的关系：S1 先迁 `Activity` 到 engine，S5 演进为完整模式状态机；旧名是否保留兼容。
@@ -278,10 +278,10 @@ S1 为结构重构：A 级证据=构建/测试/门禁读数与 `git diff`（impo
 
 | 主题 | MZM（refs/mzm） | 本仓 |
 |---|---|---|
-| 房间定义/加载 | `include/structs/room.h:62-89`、`src/room.c:79-201` | `crates/game-domain/src/room_graph.rs`、`crates/game-core/src/content.rs` |
+| 房间定义/加载 | `include/structs/room.h:62-89`、`src/room.c:79-201` | `crates/game-core/src/content.rs`、`crates/game-core/src/room.rs`（2026-12-29：原 `room_graph.rs` 已按 m40788 裁定删除） |
 | 房间几何/多屏 | `src/room.c:381-382`、`src/data/rooms/norfair/norfair_0.c:4-14` | `crates/game-core/src/content.rs:14-16` |
 | 滚动/相机/锚点/锁屏 | `include/structs/scroll.h:8-33,69-70,104`、`src/scroll.c:240-413,446-577,723-862` | `crates/game-core/src/scroll.rs`、`crates/game-engine/src/camera.rs` |
-| 连接/门 | `include/structs/connection.h:14-24`、`src/connection.c:271-371,499-527` | `crates/game-core/src/door.rs`、`crates/game-domain/src/room_graph.rs` |
+| 连接/门 | `include/structs/connection.h:14-24`、`src/connection.c:271-371,499-527` | `crates/game-core/src/door.rs`、`crates/game-core/src/room.rs` |
 | 地图/探索/小地图 | `include/structs/minimap.h:10,28-35`、`src/minimap.c:84-123,231-285,291-335,384-465`、`include/structs/save_file.h:62-67` | `crates/game-engine/src/map.rs`、`crates/game-domain/src/progress.rs`、`crates/game-app/src/ui.rs`、`crates/game-pc/src/main.rs:565-586` |
 | 模式/暂停/地图 | `include/constants/game_state.h:7-24,72-79`、`src/in_game.c:49-183`、`src/agbmain.c:18-386` | `crates/game-domain/src/mode.rs`、`crates/game-app/src/ui.rs` |
 | 图层/渲染 | `src/room.c:342-420`、`src/scroll.c:1004,1097,1196` | `crates/game-render/src/lib.rs`、`crates/game-render-nes/src/present.rs` |

@@ -422,21 +422,16 @@ impl SimSession {
         self.camera = Camera::new(snapshot.run.camera_x, snapshot.run.camera_y);
         self.map_open = false;
         // v1/v2 旧档的探索房间列表迁移：房号 → 该房号在世界图中的全部屏幕格，
-        // 只对存档当前区域生效（旧档本就只记录当前区）。
+        // 按房间所属区域写入各自的小地图（旧档的 `explored` 列表跨区累积）。
+        // v2 有屏幕格时当前区以屏幕格为准，解码器只保留其余区的房间列表。
         let area = snapshot.run.area;
-        // 空位图（v1/v2 旧档）才按 RoomKey 列表迁移；非空位图权威。
-        if snapshot.world.minimap.is_empty() {
-            for room in &snapshot.world.legacy_explored {
-                if room.area != area {
-                    continue;
-                }
-                for map_y in 0..game_core::world::WORLD_MAP_ROWS {
-                    for map_x in 0..game_core::world::WORLD_MAP_COLUMNS {
-                        if game_core::world::world_room_number(map_x, map_y) == Some(room.index) {
-                            self.progress
-                                .minimap_mut()
-                                .mark(area, MapCell::new(u16::from(map_x), u16::from(map_y)));
-                        }
+        for room in &snapshot.world.legacy_explored {
+            for map_y in 0..game_core::world::WORLD_MAP_ROWS {
+                for map_x in 0..game_core::world::WORLD_MAP_COLUMNS {
+                    if game_core::world::world_room_number(map_x, map_y) == Some(room.index) {
+                        self.progress
+                            .minimap_mut()
+                            .mark(room.area, MapCell::new(u16::from(map_x), u16::from(map_y)));
                     }
                 }
             }
@@ -1044,14 +1039,52 @@ mod tests {
         minimap.mark(area, viewport);
         minimap.mark(area, other);
         snapshot.world.minimap = minimap;
-        snapshot.world.legacy_explored = vec![RoomKey::new(AreaId::from_raw(0), 9)];
+        snapshot.world.legacy_explored = vec![RoomKey::new(AreaId::from_raw(1), 9)];
         assert!(session.restore_snapshot(&snapshot));
 
         let projection = session.map_projection().expect("进入游戏后有地图投影");
         assert_eq!(
             projection.explored,
             vec![other, viewport],
-            "小地图位图权威：不再从旧 RoomKey 列表扩张出全部屏幕格"
+            "小地图位图权威：当前区不从旧 RoomKey 列表扩张出全部屏幕格"
+        );
+        let round = session.snapshot().expect("恢复后可快照");
+        assert!(
+            round.world.minimap.cells(AreaId::from_raw(1)).count() > 0,
+            "其他区的旧 RoomKey 仍应在恢复时迁移"
+        );
+    }
+
+    #[test]
+    fn session_migrates_legacy_explored_rooms_of_other_areas() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let mut snapshot = snapshot_with_full_player(false, 0);
+        let rooms = vec![RoomKey::new(AreaId::from_raw(1), 0)];
+        snapshot.world.minimap = game_domain::Minimap::new();
+        snapshot.world.legacy_explored = rooms;
+        assert!(session.restore_snapshot(&snapshot));
+
+        let round = session.snapshot().expect("恢复后可快照");
+        let restored: Vec<_> = round.world.minimap.cells(AreaId::from_raw(1)).collect();
+        let mut expected = Vec::new();
+        for y in 0..game_core::world::WORLD_MAP_ROWS {
+            for x in 0..game_core::world::WORLD_MAP_COLUMNS {
+                if game_core::world::world_room_number(x, y) == Some(0) {
+                    expected.push(MapCell::new(u16::from(x), u16::from(y)));
+                }
+            }
+        }
+        assert!(!expected.is_empty());
+        assert_eq!(restored, expected, "v1 旧档跨区 RoomKey 应展开迁移到各自区域");
+
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
+        assert_eq!(
+            projection.explored,
+            vec![viewport],
+            "当前区没有旧记录时只标记当前视口格"
         );
     }
 

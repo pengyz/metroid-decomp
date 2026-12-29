@@ -1,5 +1,7 @@
 # 2026-12-29 MZM 参考与现代化改造适配计划（第一批：不引入新能力、不改地形）
 
+> 【2026-12-29 更正】本计划为历史记录；其中提及的 `RoomGraph`/`RoomMetadata`/`project_area_map`/`Progress.explored` 已按用户 m40788 裁定删除，当前地图模型为每区 32×32 `Minimap` 位图 + `SaveSnapshotV3`（见 `docs/spec/mzm-concept-alignment.md` §3.1/3.2/3.7）。
+
 > 状态：**提案（C 级，待用户确认）；Phase 0 已实现并提交推送（P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff`，2026-12-29），verifier-phase0 第五轮 pass（无剩余 P0/P1/P2 代码问题；用户已确认（2026-12-29 m37136）：手动录屏后续补录、DoorTransition UI 过渡动画接受留后续切片）**。本文件不改规则/保真轨；所有实现项须各自带 A/B 级证据与可复算判据。
 > 依据：用户 m34027（2026-12-29）夜间指令 + `docs/design/modern-architecture-foundation.md` §9/§11 + `docs/findings/mzm-resource-room-rendering-analysis.md` + `docs/spec/acceptance-paradigm.md`（D8）。
 > 参考轨：`refs/mzm` @ `900e72e5`（只读；不复制其关卡数据/剧情/美术/音乐/代码，D5 + §9）。
