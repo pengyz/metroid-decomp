@@ -120,7 +120,7 @@
   - `SimSession::render_with`/`render` 在投影后执行 `scene.0.overlays = self.scene_overlays()`（`render_index` 不叠加）。
 - `game-pc`：`session.set_map_overlay_enabled(map_overlay.enabled)`；F5/F9 后调用 `session.notify_*()`；删除本地 `save_feedback`、`draw_pause_map/draw_minimap/draw_save_feedback` 调用与 `MapOverlay`/`SaveFeedback` 相关导入；只保留 `crop_visible_rgb` + `shell.video().present`。
 - [x] **Step 1: 写失败测试**（game-app）
-  - `minimap_overlay_is_added_to_scene_and_pixels_match_legacy_draw`: 构造 session（或调用内部 `scene_overlays` 测试入口），`set_viewport(WIDESCREEN_VIEWPORT)`、`set_map_overlay_enabled(true)`，断言 `scene_overlays()` 含至少一个 `Overlay::Rect`，且其 x+y 落在 384×224 内（右侧锚定 x = 384-68 = 316）；默认视口下等价旧 `draw_minimap` 像素位置。
+  - `minimap_overlay_is_added_to_scene_and_pixels_match_legacy_draw`: 构造 session（或调用内部 `scene_overlays` 测试入口），`set_viewport(WIDESCREEN_VIEWPORT)`、`set_map_overlay_enabled(true)`，断言 `scene_overlays()` 含至少一个 `Overlay::Rect`，且其 x+y 落在 384×224 内（右侧锚定 x = 384-68 = 316）；默认视口下等价旧 `draw_minimap` 像素位置。（2026-12-30 注：S7 选项 A 已把 HUD 小地图改为 3×3 局部窗，384 视口锚定 x=356；本行 316 为 S7 前历史描述）
   - `pause_map_overlay_has_full_viewport_backdrop`: `activity().is_map()` 为真时（暂停+打开地图）overlay 含覆盖 0..w × 0..h 的 `PAUSE_BACKDROP` 矩形。
   - `save_feedback_overlay_lifetime`: `notify_saved()` → `scene_overlays()` 含两矩形；`render()` 30 次后消失；`notify_failed()` 颜色为红。
   - 现有 `ui.rs` 绘制测试保持通过（函数保留作为像素参考）。

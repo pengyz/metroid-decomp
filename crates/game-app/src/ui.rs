@@ -324,6 +324,9 @@ pub fn save_feedback_overlays(feedback: &SaveFeedback) -> Vec<Overlay> {
 ///
 /// `origin_x/origin_y` 为地图 32×32 网格左上角在帧内的像素坐标，
 /// `cell_px` 为每格边长（像素）。返回实际画出的格数。
+///
+/// 遗留测试辅助：仍按整区 32×32 网格绘制，生产路径已改用 [`minimap_overlays`]
+/// 的 3×3 局部窗；保留用于叠加层与像素参考的对照测试。
 pub fn draw_minimap(
     frame: &mut [u8],
     width: u16,
@@ -351,6 +354,8 @@ pub fn draw_minimap(
 /// 在可见帧上绘制暂停界面大地图（整屏居中 32×32 网格，二态灰/黑 + 当前房间高亮）。
 ///
 /// 先铺深色底板覆盖当前画面，再画已探索格。返回画出的格数。
+///
+/// 遗留测试辅助：生产路径已改用 [`pause_map_overlays`]；保留用于叠加层与像素参考的对照测试。
 pub fn draw_pause_map(
     frame: &mut [u8],
     width: u16,
@@ -377,6 +382,8 @@ pub fn draw_pause_map(
 }
 
 /// 在可见帧左上角绘制存档/读档反馈块（12×12 底板 + 8×8 颜色块）。
+///
+/// 遗留测试辅助：生产路径已改用 [`save_feedback_overlays`]；保留用于叠加层与像素参考的对照测试。
 pub fn draw_save_feedback(
     frame: &mut [u8],
     width: u16,
@@ -488,6 +495,58 @@ mod tests {
                 Overlay::Rect(ColorRect {
                     x: 228,
                     y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn minimap_overlays_clip_at_top_and_bottom_grid_edges() {
+        let top = MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![MapCell::new(5, 0), MapCell::new(5, 1)],
+            current: Some(MapCell::new(5, 0)),
+        };
+        assert_eq!(
+            minimap_overlays(256, &top),
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 20,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+            ]
+        );
+        let bottom = MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![MapCell::new(5, 30), MapCell::new(5, 31)],
+            current: Some(MapCell::new(5, 31)),
+        };
+        assert_eq!(
+            minimap_overlays(256, &bottom),
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 4,
                     width: 8,
                     height: 8,
                     color: Rgb { r: 136, g: 136, b: 136 },

@@ -240,7 +240,7 @@ flowchart LR
 | S4 | 相机与滚动语义：`CameraState`/`ScrollRegion` modern ruleset（双区域平均、速度帽、锚点、锁屏、无 scroll 退化）；NES 页滚动保持；相机成为渲染输入（与 viewport 联动）；死区/平滑迁移或由 ruleset 表达 | 单测 + 契约 + 视觉/截图；NES 默认行为零变化 |
 | S5 | 模式：`GameMode`/`InGamePhase` 状态机（暂停/地图独立模式），`Activity` 归并。2026-12-29 更正（用户 m40788）：`RoomGraph`/`default_room_graph` 连接边已删除（不保留）；连接仍以 NES 门/电梯对象驱动 | 单测 + 契约 |
 | S6 | 存档分层：`SaveWorldData`/`RunState`；版本化+迁移（v1→v2→v3，v3 存 `Minimap` 全区位图）；道具/hatch/事件/不再生砖块后续持久化 | 存档测试 + 契约 + 迁移测试 |
-| S7 | 小地图/地图 UI：基于探索位图+当前格，叠加在 Scene；HUD 3×3 局部窗（当前格居中、每格 8px，对齐 MZM `MinimapDraw` 的 3×3 瓦片）+ 暂停整区 32×32 全图（2026-12-30 按用户 m41556「继续推进计划」与 m40621「地图语义优先对齐 MZM」实施选项 A；仍为灰/黄纯色块，不含 MZM 房间形状瓦片） | `cargo test --workspace --locked`、`tools/contract/run.py check`、`gates/cli.py check`、独立 verifier 复核 pass |
+| S7 | 小地图/地图 UI：基于探索位图+当前格，叠加在 Scene；HUD 3×3 局部窗（当前格居中、每格 8px，对齐 MZM `MinimapDraw` 的 3×3 居中网格语义；边缘行为已知差异：MZM 越界回退绘制 `limit` 瓦片，本实现越界格不画）+ 暂停整区 32×32 全图（2026-12-30 按用户 m41556「继续推进计划」与 m40621「地图语义优先对齐 MZM」**暂定实施**选项 A，待用户确认；仍为灰/黄纯色块，不含 MZM 房间形状瓦片） | `cargo test --workspace --locked`、`tools/contract/run.py check`、`gates/cli.py check`、独立 verifier 复核 pass |
 
 ## 6. S1 实施与验收
 
