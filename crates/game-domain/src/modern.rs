@@ -125,6 +125,39 @@ mod tests {
     }
 
     #[test]
+    fn modern_rules_enabled_only_enables_no_feature() {
+        let rules = ModernRules {
+            enabled: true,
+            ..ModernRules::off()
+        };
+        assert!(rules.enabled);
+        assert!(!rules.crouch_active());
+        assert!(!rules.diagonal_aim_active());
+        assert!(!rules.air_down_aim_active());
+    }
+
+    #[test]
+    fn modern_rules_single_feature_active_only_itself() {
+        let only_diagonal = ModernRules {
+            enabled: true,
+            diagonal_aim: true,
+            ..ModernRules::off()
+        };
+        assert!(!only_diagonal.crouch_active());
+        assert!(only_diagonal.diagonal_aim_active());
+        assert!(!only_diagonal.air_down_aim_active());
+
+        let only_air_down = ModernRules {
+            enabled: true,
+            air_down_aim: true,
+            ..ModernRules::off()
+        };
+        assert!(!only_air_down.crouch_active());
+        assert!(!only_air_down.diagonal_aim_active());
+        assert!(only_air_down.air_down_aim_active());
+    }
+
+    #[test]
     fn modern_input_defaults_off() {
         let input = ModernInput::default();
         assert!(!input.diagonal_aim);

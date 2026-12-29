@@ -130,6 +130,7 @@ fn session_forwards_modern_rules_and_input_default_off() {
     assert!(session.sim().modern_input().diagonal_aim);
 }
 
+#[test]
 fn session_defaults_to_nes_viewport_and_passes_geometry_to_renderer() {
     let seen = Rc::new(RefCell::new(None));
     let renderer = RecordingRenderer { seen: seen.clone() };
