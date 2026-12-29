@@ -4,6 +4,7 @@ use game_data::assets;
 
 use super::ai::AiOutcome;
 use super::animation::init_active_anim_index;
+use super::framework::AiCall;
 use super::state::{EnemyRunError, EnemySlot};
 
 const STATUS_ACTIVE: u8 = 2;
@@ -13,6 +14,12 @@ pub(super) fn multiviola(area: u8, slot: &mut EnemySlot) -> Result<AiOutcome, En
         init_active_anim_index(area, slot, true);
     }
     Ok(AiOutcome::decide(2, 2))
+}
+
+pub(super) fn ai_multiviola(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let slot = &mut call.enemies[call.slot_id];
+    multiviola(area, slot)
 }
 
 #[cfg(test)]

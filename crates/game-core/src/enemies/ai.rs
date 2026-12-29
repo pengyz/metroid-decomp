@@ -1,18 +1,14 @@
-//! 敌人 AI 分派。Task 2 落地公共边界语义（Remove / Rts95Cb / Boss / NullPointer）；
-//! 各敌人行为模块由本模块统一分发。
+//! 敌人 AI 公共入口：构建共享上下文并转交注册表分派。
+//!
+//! 各敌人行为位于对应垂直切片模块（`skree.rs`、`polyp.rs`、……），
+//! 共享机制位于 `framework.rs`，本模块不按敌人种类堆叠分派。
 
-use game_data::assets;
-use game_data::enemy::{enemy_ai, EnemyAi};
+use game_data::enemy::enemy_ai;
 
-use super::animation::{init_active_anim_index, init_resting_anim_index};
-use super::movement::{
-    apply_speed_to_position, apply_speed_to_position_parts, delta_x_from_acceleration, delta_y_from_acceleration,
-    enemy_move_one_pixel_down, enemy_move_one_pixel_left, enemy_move_one_pixel_right, enemy_move_one_pixel_up,
-    OnePixelOutcome,
-};
-use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
-use super::EnemyFrameContext;
-use super::{boss, dragon, metroid, multiviola, polyp, rinka, swooper, BossCounters};
+use super::framework::AiCall;
+use super::registry;
+use super::state::{EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
+use super::{BossCounters, EnemyFrameContext};
 use crate::player::Player;
 
 /// AI 执行完后进入哪条公共尾件。
@@ -84,269 +80,6 @@ impl AiOutcome {
     }
 }
 
-/// 区分 Boss 家族（S5 边界）与普通 AI。
-#[must_use]
-pub fn is_boss(ai: EnemyAi) -> bool {
-    matches!(
-        ai,
-        EnemyAi::Kraid | EnemyAi::KraidLint | EnemyAi::KraidNail | EnemyAi::Ridley | EnemyAi::RidleyFireball
-    )
-}
-
-fn hopping_anim(area: u8, ceiling: bool) -> u8 {
-    match (area, ceiling) {
-        (4, false) => 66,
-        (4, true) => 72,
-        (_, false) => 9,
-        (_, true) => 15,
-    }
-}
-
-pub(crate) fn flip_after_displacement(area: u8, slot: &mut EnemySlot, right_anim: u8, left_anim: u8) {
-    let mut distance = slot.jump_displacement;
-    let negative = if !slot.contact_response.is_bounce() {
-        slot.contact_response.rests_on_upper_or_left()
-    } else {
-        distance & 128 != 0
-    };
-    if negative {
-        distance = distance.wrapping_neg();
-    }
-    if distance < 8 {
-        init_resting_anim_index(area, slot);
-        return;
-    }
-    if distance >= 16 {
-        return;
-    }
-    let index = if slot.behavior.facing() != 0 {
-        left_anim
-    } else {
-        right_anim
-    };
-    if index != slot.reset_anim_index {
-        slot.anim_index = index.wrapping_sub(1);
-        slot.reset_anim_index = index;
-        slot.anim_delay = 0;
-    }
-}
-
-fn sidehopper_like(area: u8, slot: &mut EnemySlot, ceiling: bool) -> Result<AiOutcome, EnemyRunError> {
-    let anim = hopping_anim(area, ceiling);
-    if slot.status != 3 {
-        flip_after_displacement(area, slot, anim, anim);
-    }
-    Ok(AiOutcome::decide(6, 8))
-}
-
-fn waver(area: u8, slot: &mut EnemySlot) -> Result<AiOutcome, EnemyRunError> {
-    if slot.status != 3 {
-        flip_after_displacement(area, slot, 33, 30);
-    }
-    Ok(AiOutcome::decide(6, 8))
-}
-
-fn rio(slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>, pre_ai_status: u8) -> AiOutcome {
-    match pre_ai_status {
-        1 => return AiOutcome::no_move(8),
-        3 => return AiOutcome::no_move_no_anim(),
-        _ => {}
-    }
-    slot.accel_y = -128;
-    if slot.speed_y >= 0 && slot.behavior.target_in_range {
-        let distance = slot.y.wrapping_sub(ctx.player_y);
-        let absolute = if distance & 128 != 0 {
-            distance.wrapping_neg()
-        } else {
-            distance
-        };
-        if absolute < 16 {
-            slot.accel_y = 0;
-        }
-    }
-    AiOutcome::full(3)
-}
-
-fn skree(
-    slot: &mut EnemySlot,
-    skree_projectiles: &mut [SkreeProjectileSlot; SKREE_PROJECTILE_SLOT_COUNT],
-    pre_ai_status: u8,
-) -> AiOutcome {
-    match pre_ai_status {
-        1 => return AiOutcome::no_move(8),
-        3 => return AiOutcome::no_move_no_anim(),
-        _ => {}
-    }
-    let instruction = slot.movement_instruction();
-    if instruction >= 17 {
-        let next = slot.jump_displacement.wrapping_sub(1);
-        slot.jump_displacement = next;
-        if next == 0 {
-            slot.status = 0;
-            let y = slot.y;
-            let x = slot.x;
-            let name_table_page = slot.name_table_page;
-            super::skree::spawn_skree_burst(skree_projectiles, x, y, name_table_page);
-        }
-    } else if instruction >= 15 {
-        slot.jump_displacement = 58;
-    }
-    AiOutcome::full(2)
-}
-
-fn crawler_move_index(index: usize, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> OnePixelOutcome {
-    match index {
-        0 | 5 => enemy_move_one_pixel_right(slot, ctx),
-        1 | 4 => enemy_move_one_pixel_left(slot, ctx),
-        2 | 3 => enemy_move_one_pixel_down(slot, ctx),
-        _ => enemy_move_one_pixel_up(slot, ctx),
-    }
-}
-
-fn crawler_reorient(area: u8, slot: &mut EnemySlot) -> Result<(), EnemyRunError> {
-    let table = assets::crawler_anim_table(area).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
-    let orientation = slot.movement_pattern & 3;
-    let direction = u8::from(slot.behavior.facing_left);
-    let index = ((usize::from(orientation) * 2) + usize::from(direction)) & 7;
-    let value = *table.get(index).ok_or(EnemyRunError::AiMissing(EnemyAi::Crawler))?;
-    slot.reset_anim_index = value;
-    slot.anim_index = value;
-    slot.anim_delay = 0;
-    Ok(())
-}
-
-fn crawler_outside_corner(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> Result<(), EnemyRunError> {
-    let orientation = slot.movement_pattern & 3;
-    let next_orientation = orientation.wrapping_add(1) & 3;
-    let direction = u8::from(slot.behavior.facing_left);
-    let index = ((usize::from(next_orientation) * 2) + usize::from(direction)) & 7;
-    if crawler_move_index(index, slot, ctx).is_moved() {
-        slot.movement_pattern = next_orientation;
-        crawler_reorient(area, slot)?;
-    }
-    Ok(())
-}
-
-fn crawler(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-    slot_id: usize,
-    pre_ai_status: u8,
-) -> Result<AiOutcome, EnemyRunError> {
-    let slot_address = (slot_id as u8).wrapping_mul(16);
-    let gate = ((slot_address >> 3)
-        .wrapping_add((slot_address >> 2) & 1)
-        .wrapping_add(ctx.frame_count)
-        >> 1)
-        & 3;
-    if gate == 0 {
-        return Ok(AiOutcome::no_move(3));
-    }
-    if pre_ai_status == 1 {
-        if area == 0 || area == 2 {
-            return Ok(AiOutcome::no_move(8));
-        }
-        return Ok(AiOutcome::no_move(pre_ai_status));
-    }
-    if pre_ai_status == 3 {
-        return Ok(AiOutcome::no_move_no_anim());
-    }
-    if slot.status == 3 {
-        return Ok(AiOutcome::no_move(3));
-    }
-    let orientation = slot.movement_pattern & 3;
-    let direction = u8::from(slot.behavior.facing_left);
-    let lava_y = if area == 1 || area == 4 { 235 } else { 228 };
-    if orientation == 1 && slot.y == lava_y {
-        slot.behavior.facing_left = !slot.behavior.facing_left;
-        slot.movement_pattern = 3;
-        crawler_outside_corner(area, slot, ctx)?;
-        return Ok(AiOutcome::no_move(3));
-    }
-    let index = ((usize::from(orientation) * 2) + usize::from(direction)) & 7;
-    let outcome = crawler_move_index(index, slot, ctx);
-    if !outcome.is_moved() {
-        if outcome == OnePixelOutcome::Wrapped {
-            slot.behavior.facing_left = !slot.behavior.facing_left;
-        } else {
-            slot.movement_pattern = slot.movement_pattern.wrapping_sub(1) & 3;
-            crawler_reorient(area, slot)?;
-        }
-    }
-    crawler_outside_corner(area, slot, ctx)?;
-    Ok(AiOutcome::no_move(3))
-}
-
-fn pipe_bug(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -> AiOutcome {
-    if slot.status == 2 && slot.speed_x == 0 {
-        if slot.accel_y == 0 {
-            if ctx.player_y.wrapping_sub(slot.y) < 64 {
-                slot.accel_y = 127;
-            }
-        } else if slot.speed_y >= 0 {
-            slot.speed_y = 0;
-            slot.set_speed_subpixel_y(0);
-            slot.accel_y = 0;
-            let speed: i8 = if area == 0 { 4 } else { 8 };
-            slot.speed_x = if slot.behavior.facing_left { -speed } else { speed };
-        }
-    }
-    if slot.behavior.half_rate_skip || slot.status != 2 {
-        return AiOutcome::no_move(3);
-    }
-    let dy = delta_y_from_acceleration(slot);
-    let dx = delta_x_from_acceleration(slot);
-    if !apply_speed_to_position(slot, dy, dx, ctx) {
-        slot.status = 0;
-        return AiOutcome::skip();
-    }
-    AiOutcome::no_move(3)
-}
-
-fn squeept(
-    area: u8,
-    slot: &mut EnemySlot,
-    ctx: &EnemyFrameContext<'_>,
-    pre_ai_status: u8,
-) -> Result<AiOutcome, EnemyRunError> {
-    if pre_ai_status == 1 {
-        if slot.status == 3 {
-            return Ok(AiOutcome::no_move(2));
-        }
-        if slot.status == 2 {
-            let index = usize::from(slot.movement_index);
-            let speed = *assets::squeept_speed_y(area)
-                .get(index)
-                .ok_or(EnemyRunError::AiMissing(EnemyAi::Squeept))? as i8;
-            slot.speed_y = speed;
-            slot.accel_y = 64;
-            slot.set_speed_subpixel_y(0);
-        }
-    }
-    if slot.status == 3 {
-        return Ok(AiOutcome::no_move(2));
-    }
-    if pre_ai_status == 1 {
-        return Ok(AiOutcome::no_move(2));
-    }
-    if pre_ai_status == 3 {
-        return Ok(AiOutcome::no_move_no_anim());
-    }
-    let dy = delta_y_from_acceleration(slot);
-    slot.reset_anim_index = if dy < 0 { 29 } else { 32 };
-    let (ok, mut ny, nx, name_table_page) = apply_speed_to_position_parts(slot, dy, 0, ctx);
-    if !ok || 232 < ny {
-        ny = 232;
-        slot.behavior.rest_requested = true;
-    }
-    slot.y = ny;
-    slot.x = nx;
-    // `LoadEnemyPositionFromTemp 07:FA49`：`lda Temp0B_PositionHi; and #$01; sta EnsExtra.0.hi,x`。
-    slot.name_table_page = name_table_page & 1;
-    Ok(AiOutcome::no_move(2))
-}
-
 /// 按 `area` 与槽 `enemy_type` 分派一次 AI。未实现分支返回 `AiMissing`。
 #[allow(clippy::too_many_arguments)]
 pub fn run_ai(
@@ -364,64 +97,30 @@ pub fn run_ai(
     pending_sfx: &mut Vec<game_domain::sound::SfxId>,
 ) -> Result<AiOutcome, EnemyRunError> {
     let ai = enemy_ai(area, enemies[slot_id].enemy_type)?;
-    if is_boss(ai) {
-        return boss::run_boss_ai(area, enemies, slot_id, ai, ctx, boss_counters, pre_ai_status);
-    }
-    let slot = &mut enemies[slot_id];
-    match ai {
-        EnemyAi::SidehopperFloor => sidehopper_like(area, slot, false),
-        EnemyAi::SidehopperCeiling => sidehopper_like(area, slot, true),
-        EnemyAi::Waver => waver(area, slot),
-        EnemyAi::RipperI => {
-            if slot.status != 3 {
-                init_active_anim_index(area, slot, true);
-            }
-            Ok(AiOutcome::decide(6, 8))
-        }
-        EnemyAi::RipperII => {
-            if slot.status != 3 {
-                init_active_anim_index(area, slot, true);
-            }
-            Ok(AiOutcome::decide(3, 3))
-        }
-        EnemyAi::Skree => Ok(skree(slot, skree_projectiles, pre_ai_status)),
-        EnemyAi::Crawler => crawler(area, slot, ctx, slot_id, pre_ai_status),
-        EnemyAi::Rio => Ok(rio(slot, ctx, pre_ai_status)),
-        EnemyAi::PipeBug => Ok(pipe_bug(area, slot, ctx)),
-        EnemyAi::Squeept => squeept(area, slot, ctx, pre_ai_status),
-        EnemyAi::Swooper00 => swooper::swooper_00(area, slot),
-        EnemyAi::Swooper01 => swooper::swooper_01(area, slot, ctx, pre_ai_status),
-        EnemyAi::Multiviola => multiviola::multiviola(area, slot),
-        EnemyAi::Dragon => dragon::dragon(area, slot, ctx, enemy_projectiles, pending_sfx),
-        EnemyAi::Polyp => polyp::polyp(area, slot, ctx, slot_id, enemy_projectiles),
-        EnemyAi::Metroid => metroid::metroid(
-            area,
-            slot,
-            ctx,
-            slot_id,
-            pre_ai_status,
-            metroid_latch,
-            metroid_on_samus,
-            player,
-        ),
-        EnemyAi::Rinka => rinka::rinka(slot, ctx, pre_ai_status),
-        EnemyAi::TourianSpecial => Ok(AiOutcome::no_move(1)),
-        EnemyAi::Remove => {
-            slot.status = 0;
-            Ok(AiOutcome::skip())
-        }
-        EnemyAi::Rts95Cb => Ok(AiOutcome::skip()),
-        EnemyAi::NullPointer => Err(EnemyRunError::NullPointer {
-            area,
-            enemy_type: slot.enemy_type,
-        }),
-        ai => Err(EnemyRunError::AiMissing(ai)),
-    }
+    let mut call = AiCall {
+        ai,
+        area,
+        enemies,
+        slot_id,
+        ctx,
+        pre_ai_status,
+        skree_projectiles,
+        enemy_projectiles,
+        metroid_latch,
+        metroid_on_samus,
+        player,
+        boss_counters,
+        pending_sfx,
+    };
+    registry::dispatch(ai, &mut call)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::state::EnemyBehavior;
     use super::*;
+    use game_data::assets;
+    use game_data::enemy::EnemyAi;
 
     fn run_ai_test(
         area: u8,

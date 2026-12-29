@@ -146,6 +146,8 @@
 - 新建/重组 `crates/game-core/src/enemies/`：`registry`（敌人种类 → 实现/表）、`framework`（槽位、动画计时、移动/碰撞/可见性基元、弹幕池）；`ai.rs` 只保留通用入口/公共阶段，不再做按敌人的长分派。
 - 测试：所有既有敌人都在注册表中可查（遍历种类断言无遗漏）；旧入口行为与迁移前一致。
 
+- [x] E1 已落地（2026-12-29）：`registry.rs` 26 项注册表 + `framework.rs` 共享 `AiCall`/原语 + 8 个敌人 AI 迁入各自模块（sidehopper/waver/ripper/rio/crawler/pipe_bug/squeept/skree），`ai.rs` 仅保留 `AiOutcome`/`run_ai` 入口；注册表遍历测试 2 个。
+
 ### Task E2: 逐敌人垂直切片迁移
 - 顺序建议：`skree` → `polyp` → `swooper` → `multiviola` → `mellow` → `metroid` → `dragon` → `rinka` → `pipe_bug_holes` → `projectile`/`explosions` → `boss`。
 - 每个敌人模块内包含：pose/状态枚举与常量、初始化/生成、AI 步进、动画帧/精灵描述选择、命中盒与接触响应、攻击/弹幕配置；共享数据（槽位数组等）通过框架类型访问，不新增分散表项。

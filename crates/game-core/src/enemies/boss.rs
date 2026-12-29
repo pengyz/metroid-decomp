@@ -7,9 +7,10 @@
 use game_data::assets;
 use game_data::enemy::EnemyAi;
 
-use super::ai::{flip_after_displacement, AiOutcome};
+use super::ai::AiOutcome;
 use super::animation::advance_enemy_animation;
 use super::common::draw_enemy_state;
+use super::framework::{flip_after_displacement, AiCall};
 use super::movement::{apply_speed_to_position_parts, enemy_move, movement_delta_for_slot};
 use super::state::{EnemyRunError, EnemySlot, ENEMY_SLOT_COUNT};
 use super::BossCounters;
@@ -364,6 +365,18 @@ pub fn run_boss_ai(
         EnemyAi::RidleyFireball => ridley_fireball_ai(area, enemies, slot_id, ctx, pre_ai_status),
         _ => Err(EnemyRunError::AiMissing(ai)),
     }
+}
+
+pub(super) fn ai_boss(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    run_boss_ai(
+        call.area,
+        call.enemies,
+        call.slot_id,
+        call.ai,
+        call.ctx,
+        call.boss_counters,
+        call.pre_ai_status,
+    )
 }
 
 #[cfg(test)]

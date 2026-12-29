@@ -1,6 +1,7 @@
 //! Rinka 敌人行为。
 
 use super::ai::AiOutcome;
+use super::framework::AiCall;
 use super::movement::apply_speed_to_position_parts;
 use super::state::{EnemyRunError, EnemySlot};
 use super::EnemyFrameContext;
@@ -74,6 +75,13 @@ pub(super) fn rinka(
         }
     }
     Ok(AiOutcome::no_move(8))
+}
+
+pub(super) fn ai_rinka(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let ctx = call.ctx;
+    let pre_ai_status = call.pre_ai_status;
+    let slot = &mut call.enemies[call.slot_id];
+    rinka(slot, ctx, pre_ai_status)
 }
 
 #[cfg(test)]

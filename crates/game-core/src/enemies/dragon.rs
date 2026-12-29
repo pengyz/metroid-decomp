@@ -2,6 +2,7 @@
 
 use super::ai::AiOutcome;
 use super::animation::init_active_anim_index;
+use super::framework::AiCall;
 use super::projectile::spawn_en_projectile_from_shooter;
 use super::state::{EnemyRunError, EnemySlot, ENEMY_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
@@ -56,6 +57,13 @@ pub(super) fn dragon(
         init_anim_index(slot, [69, 73][facing]);
     }
     Ok(AiOutcome::decide(1, 1))
+}
+
+pub(super) fn ai_dragon(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let ctx = call.ctx;
+    let slot = &mut call.enemies[call.slot_id];
+    dragon(area, slot, ctx, call.enemy_projectiles, call.pending_sfx)
 }
 
 #[cfg(test)]

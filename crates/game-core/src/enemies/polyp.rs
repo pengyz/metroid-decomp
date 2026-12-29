@@ -1,6 +1,7 @@
 //! Polyp 敌人行为。
 
 use super::ai::AiOutcome;
+use super::framework::AiCall;
 use super::projectile::spawn_en_projectile_from_shooter;
 use super::state::{EnemyBehavior, EnemyRunError, EnemySlot, ENEMY_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
@@ -43,6 +44,14 @@ pub(super) fn polyp(
     }
     let _ = spawn_en_projectile_from_shooter(slot, enemy_projectiles, 3, movement, 2, [0, 0], ctx);
     Ok(AiOutcome::skip())
+}
+
+pub(super) fn ai_polyp(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let ctx = call.ctx;
+    let slot_id = call.slot_id;
+    let slot = &mut call.enemies[slot_id];
+    polyp(area, slot, ctx, slot_id, call.enemy_projectiles)
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 use game_data::assets;
 
 use super::ai::AiOutcome;
+use super::framework::AiCall;
 use super::movement::apply_speed_to_position_parts;
 use super::state::{EnemyRunError, EnemySlot};
 use super::EnemyFrameContext;
@@ -161,6 +162,24 @@ pub(super) fn metroid(
     }
     *metroid_on_samus = drain;
     Ok(AiOutcome::decide(METROID_ANIM_BEAT, METROID_ANIM_BEAT))
+}
+
+pub(super) fn ai_metroid(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let ctx = call.ctx;
+    let slot_id = call.slot_id;
+    let pre_ai_status = call.pre_ai_status;
+    let slot = &mut call.enemies[slot_id];
+    metroid(
+        area,
+        slot,
+        ctx,
+        slot_id,
+        pre_ai_status,
+        call.metroid_latch,
+        call.metroid_on_samus,
+        call.player,
+    )
 }
 
 #[cfg(test)]

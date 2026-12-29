@@ -3,6 +3,7 @@
 use game_data::assets;
 
 use super::ai::AiOutcome;
+use super::framework::AiCall;
 use super::state::{EnemyRunError, EnemySlot};
 use super::EnemyFrameContext;
 
@@ -71,6 +72,20 @@ pub(super) fn swooper_01(
     }
     update_swooper_anim(area, slot);
     Ok(AiOutcome::full(3))
+}
+
+pub(super) fn ai_swooper_00(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let slot = &mut call.enemies[call.slot_id];
+    swooper_00(area, slot)
+}
+
+pub(super) fn ai_swooper_01(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let area = call.area;
+    let ctx = call.ctx;
+    let pre_ai_status = call.pre_ai_status;
+    let slot = &mut call.enemies[call.slot_id];
+    swooper_01(area, slot, ctx, pre_ai_status)
 }
 
 #[cfg(test)]

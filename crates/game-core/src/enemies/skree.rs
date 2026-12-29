@@ -2,9 +2,10 @@
 
 use game_domain::DamageSource;
 
+use super::ai::AiOutcome;
+use super::framework::{apply_speed_to_position_parts, AiCall};
 use super::geometry::{check_collision_of_slots, normalized_name_table_page};
-use super::movement::apply_speed_to_position_parts;
-use super::state::{EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
+use super::state::{EnemyRunError, EnemySlot, SkreeProjectileSlot, SKREE_PROJECTILE_SLOT_COUNT};
 use super::EnemyFrameContext;
 use crate::player::{Player, PlayerEvent};
 
@@ -88,6 +89,31 @@ pub fn update_skree_projectiles(
         out.extend(events);
     }
     out
+}
+
+/// Skree 本体 AI：按移动指令倒计时爆裂并生成 4 枚弹体。
+pub(super) fn ai_skree(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunError> {
+    let slot = &mut call.enemies[call.slot_id];
+    match call.pre_ai_status {
+        1 => return Ok(AiOutcome::no_move(8)),
+        3 => return Ok(AiOutcome::no_move_no_anim()),
+        _ => {}
+    }
+    let instruction = slot.movement_instruction();
+    if instruction >= 17 {
+        let next = slot.jump_displacement.wrapping_sub(1);
+        slot.jump_displacement = next;
+        if next == 0 {
+            slot.status = 0;
+            let y = slot.y;
+            let x = slot.x;
+            let name_table_page = slot.name_table_page;
+            spawn_skree_burst(call.skree_projectiles, x, y, name_table_page);
+        }
+    } else if instruction >= 15 {
+        slot.jump_displacement = 58;
+    }
+    Ok(AiOutcome::full(2))
 }
 
 #[cfg(test)]
