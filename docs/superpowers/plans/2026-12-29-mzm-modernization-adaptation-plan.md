@@ -1,6 +1,6 @@
 # 2026-12-29 MZM 参考与现代化改造适配计划（第一批：不引入新能力、不改地形）
 
-> 状态：**提案（C 级，待用户确认）**。本文件不改规则/保真轨；所有实现项须各自带 A/B 级证据与可复算判据。
+> 状态：**提案（C 级，待用户确认）；Phase 0 已实现并提交推送（P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff`，2026-12-29），verifier-phase0 第五轮 pass（无剩余 P0/P1/P2 代码问题；用户范围/验收决策待确认：手动录屏豁免或补录、DoorTransition UI 过渡动画留后续切片）**。本文件不改规则/保真轨；所有实现项须各自带 A/B 级证据与可复算判据。
 > 依据：用户 m34027（2026-12-29）夜间指令 + `docs/design/modern-architecture-foundation.md` §9/§11 + `docs/findings/mzm-resource-room-rendering-analysis.md` + `docs/spec/acceptance-paradigm.md`（D8）。
 > 参考轨：`refs/mzm` @ `900e72e5`（只读；不复制其关卡数据/剧情/美术/音乐/代码，D5 + §9）。
 
@@ -52,20 +52,24 @@
 - `game-pc`：显式参数 `--viewport 256x224|384x224`（或 `--widescreen 384x224`）与 `--scale` 组合；**`--viewport` 指可见窗口尺寸**，默认 256×224；逻辑帧缓冲高度恒为 240（可见窗口默认裁上下共 16 行中 y_first=8 起的 224 行，宽屏 384×224 对应逻辑帧缓冲 384×240、可见窗口 384×224）。
 - 相机规则先在房间内跟随（边界夹取、平滑/死区可配），逻辑在 sim/app 明确层，不进 NES 像素坐标。
 - 验收：默认可见窗口 256×224 / 帧缓冲 256×240 渲染与 `gates l4` 不回归；384×224 可见窗口（帧缓冲 384×240）渲染可复算（宽度/裁剪测试）；相机越界/平滑单测；`--index-face` 兼容说明。
+- 已实现（2026-12-29，工作树未提交，用户要求暂不提交）：`game-domain::Viewport.scroll_x/scroll_y` 改 `u16`（`game-sim` NES 页语义回绕保持，`world.rs` 头注释同步修订）；`game-present` 新增 `FRAMEBUFFER_HEIGHT=240`/`ViewportGeometry`/`NES_VIEWPORT`/`WIDESCREEN_VIEWPORT`/`crop_visible_rgb` 与 `Renderer::render_scrolled_viewport`；`game-present-nes` 帧缓冲按 `geometry.width×240` 参数化、`index_frame` 仍 256×240；`game-app` `SimSession.viewport/set_viewport` 透传；`game-app/src/camera.rs` `CameraConfig{deadzone_x,deadzone_y,smoothing}`/`Camera::follow`（居中、夹取、死区、平滑；**已接入 `SimSession::step` 生产路径**并按可见视口 `viewport`（宽×高，NES 默认 256×224）跟随，暂停时冻结，位置入快照，但渲染偏移尚未消费相机位置——默认 NES 路径不动）；`game-shell-pc` `PcShell::with_frame_size`/`PcVideo` 动态宽高；`game-pc` `--viewport 256x224|384x224`/`--widescreen`/`--scale`、可见窗口 `crop_visible_rgb` 后 present、`--index-face` 仅默认视口；测试：present 8、present-nes 39、app 34、shell-pc 9、pc 4+5 等（camera 5、ui 6、session 5 计在 app 内）。
 
 **P0-4 存档/读档 v1（按键保存，暂不改房间布局）**
 - `game-domain`：版本化快照 `SaveSnapshotV1`（schema 版本、area/room、玩家位置/状态/能力、`Progress` 含 explored、世界可持久化项、相机状态；不把 NES RAM 字节当真相）；`SaveStorage` trait（load/save/list/delete），CRC/校验与错误类型。
-- 平台实现放在壳 crate（`game-pc`/shell 或新 `game-platform` 实现），路径默认用户数据目录、可 `--save-dir` 指定；热键（如 F5 保存 / F9 读取）与 CLI 测试入口；显示保存/读取反馈。
+- 平台实现放在壳 crate（`game-pc`/shell 或新 `game-platform` 实现），路径默认 `./saves`（no-env-hooks 纪律禁止产品读 HOME 环境变量；`--save-dir` 可指定，槽 0..=2）；热键 F5 保存 / F9 读取与 CLI 测试入口；显示保存/读取反馈。
 - 验收：往返一致（保存→重置→读取，状态字段逐个相等）；损坏/未知版本文件拒绝且不崩溃；不影响 84 场景与默认输出；独立 verifier。注意：**不做存档室、不改房间布局**（用户约束）。
+- 已实现（2026-12-29，工作树未提交）：`crates/game-domain/src/save.rs`：`SAVE_MAGIC=b"MDSV"`、`SAVE_SCHEMA_VERSION=1`、`SAVE_SLOT_COUNT=3`、`SaveSnapshotV1`（area/room/map_x/map_y/scroll_x:u16/scroll_y:u16/display_page/direction/scroll_blocks/paused/player:PlayerSnapshot（position/action/facing/energy/能量罐/能力/导弹/模式/无敌/击退/死亡计数/门通道/半径/物理/速度/子像素/动画/地面/音效延迟/帧计数）/kraid_status/ridley_status/bridge_spawned/item_history/missile_tanks/camera_x/camera_y/explored）+ CRC32 + `encode/decode`（校验 magic/version/长度/CRC/动作/朝向/方向/display_page/scroll 范围/击退方向/门通道与门方向/道具种类/上限；encode 截断超限列表保证可解码）+ `SaveStorage` trait（load_slot/save_slot/list_slots/delete_slot）+ `check_slot`（domain 6 单测，含门字段拒绝与 paused=true 往返）；`game-sim/src/player.rs` `export_snapshot/import_snapshot`；`game-sim/src/sim.rs::restore_snapshot(&SaveSnapshotV1)->bool`（前置校验 scroll/display_page、RoomState::load 成功后才改状态，重建玩家（含速度/物理/动画）/进度（kraid/ridley/桥）/道具历史/门/道具/雕像/电梯/敌人池/武器/砖块，瞬态（敌人/门/弹幕/计时器）重置；不改地形/房间布局）；`game-app/src/session.rs` `progress`（游戏内 `mark_explored`、同步 abilities/energy_tanks、`missile_tanks` 由已拾取道具历史中 MissileTank 条目计数同步，离开游戏内清空）、`camera`/`camera_config`/`camera()`/`set_camera_config()`、`snapshot()`（仅 `Sim::is_stable_for_snapshot()` 稳定态：载房窗/门滚/进门/电梯运行/WaitTimer/入场进入或开场锁/Tourian 逃逸计时/MotherBrain 战斗与剧情状态（mother_brain_status != 0）/待切标题或密码拍/待进入 GameOver 拍（pending_prepare_game_over）均返回 None；sim 单测 `snapshot_stability_rejects_runtime_transients`（覆盖全部门控分支））、`restore_snapshot()/save_to()/load_from()/map_projection()`（session 测试 `snapshot_round_trips_through_session_and_storage` + `restore_snapshot_preserves_full_player_fields_and_syncs_missile_tanks` + `paused_map_toggle_routes_start_and_only_toggles_while_paused` + `save_reports_not_in_game_with_distinct_message` + `save_reports_transition_state_with_distinct_message`：全字段非默认玩家样本 restore→snapshot 相等、save→reset_power_on→load 恢复、空槽 false、损坏 CRC 报错且不改状态、未进游戏/过渡态错误提示区分；`game-sim/src/player.rs` 补 `export_import_snapshot_round_trips_all_persisted_fields` 与非法门字段拒绝测试）；`game-shell-pc` `PcInput::pressed_save/pressed_load`（F5/F9）；`game-pc` `FileSaveStorage`（`<dir>/slot-<N>.mdsv`，load/save temp+rename/list/delete、list_slots 仅接受规范槽名 0..=2）、`--save-dir`（默认 `./saves`，因 `no-env-hooks` 禁读 HOME）、`--save-slot 0..=2`、窗口模式 F5/F9 调用保存/读取并打印反馈（game-pc 单测 `file_save_storage_round_trips_and_ignores_unknown_files`、`list_slots_ignores_out_of_range_and_non_canonical_names`、`corrupt_save_file_is_rejected_without_changing_session`）。未保存 RNG/敌人刷新/门瞬态/Tourian 逃逸状态（`snapshot()` 仅在稳定态返回：载房窗/门滚/进门/电梯运行/WaitTimer/入场进入或开场锁/Tourian 逃逸计时/MotherBrain 战斗与剧情状态/待切标题或密码拍均返回 None（Tourian Boss 房战斗期间拒绝保存），读档会重置瞬态敌人/门/弹幕/计时器；`story_invulnerable` 读档后先按快照恢复，下一 tick 由 Tourian 重新派生）。
 
 **P0-5 地图（实时小地图 + 暂停大地图）**
 - `game-domain`：地图投影（由内容包 `RoomMetadata.map: Option<MapCell>` + 已探索集合生成每区地图格）；探索标记在房间进入时更新 `Progress.explored`（保持既有语义）。**本批不做逐格地形揭示、不做地形/房间布局修改**；地形揭示若后续要做，须先区分「只读显示位图（不改地形）」与「真正地形改写」，属 Phase 2。
 - 呈现/UI：`game-present`/`game-app` 增加 HUD 小地图（角落方块，当前房间高亮）与暂停界面大地图（Start/Pause 切换，区域地图整屏，仅**已探索/未探索二态**（灰/黑）+ 当前房间高亮；不做 MZM 式区域着色/道具色/逐格揭示/探索变色；参考 MZM 的 32×32 位图布局但不复制其数据）；有 UI 状态机（Explore/Pause/Map）与输入路由；不干扰模拟时序。
 - 验收：默认模式可关闭/不改变现有像素；现代模式可显示小地图/暂停地图；地图投影单测（探索位翻转/当前房间高亮）；手动录屏与脚本测试；独立 verifier。地图室/地形揭示/探索变色留在下一批（用户约束：本批不改地形）。
+- 已实现（2026-12-29，工作树未提交）：`crates/game-domain/src/map.rs` `MapProjection{area,explored:Vec<MapCell>,current:Option<MapCell>,fallback}`、`project_area_map(&RoomGraph, AreaId, &[RoomKey], Option<RoomKey>)`（区无任何 `RoomMetadata.map` 声明时按节点顺序 row-major 占位投影，`fallback=true`，非 NES 世界图坐标；有声明时用真实地图格）、`MAP_GRID=32`（5 单测）；`crates/game-app/src/ui.rs` `Activity{Explore,Paused,Map,DoorTransition}`（`observe(paused, in_room_transition, map_open)`）、`route_pad_input`（Map 状态屏蔽 START）、`MapOverlay{enabled}`、`draw_minimap`（区域角落格，2px/格，已探索灰/当前黄）、`draw_pause_map`（整屏二态地图，暗底）与 6 单测；`game-app` re-export；`SimSession::progress()`/`map_projection()`（`progress` 在 `step` 中按 `mode==Game` 且 `world.room` 时 `mark_explored`）；`game-pc` `--map-overlay` 窗口循环叠加（暂停→绘制整屏地图；否则右上角小地图；默认关闭；NES 默认内容包无真实地图格，经 fallback 占位投影可达）。尚未手动录屏。
 
 **P0-6 现代相机与活动支持**
 - 在 app/present 增加活动/会话状态（Explore/Pause/Map/DoorTransition/SaveFeedback 等）与输入路由；相机跟随/暂停冻结/转场平滑；禁止把 UI 状态混进 sim tick。
 - 验收：状态机单测、暂停时模拟推进策略明确（与现有 pause 语义一致）、默认路径不回归。
+- 已实现（2026-12-29，工作树未提交）：`crates/game-app/src/ui.rs` `Activity{Explore,Paused,Map,DoorTransition}`（`observe(paused, in_room_transition, map_open)`：过渡优先），`SimSession::activity()` 由 `Sim::paused()` 与 `room_load_window_remaining()>0 || door_scroll_status()!=0 || door_entry_status()!=0` 只读派生（不改变 tick 语义）；`SimSession::{map_open,toggle_map}`（仅暂停态且非 DoorTransition 时切换，暂停退出/读档/离开游戏内强制关闭）+ `ui::route_pad_input`（`step_pad` 按活动路由：Map 状态屏蔽 START，需先按 M 关闭地图）+ 壳层 `PcInput::pressed_map_toggle`（M 键，仅 `--map-overlay` 启用时由 game-pc 处理）；相机在暂停时冻结、非暂停每帧跟随；`SaveFeedback{kind: Saved/Loaded/Failed, remaining_frames=30}` + `draw_save_feedback`（左上角 12×12 底板 + 8×8 色块，不进入 sim；随帧递减）；`--map-overlay` 根据 `activity().is_map()` 选择暂停大地图/实时小地图；F5/F9 存档输入走壳层边沿检测，成功/失败设置 SaveFeedback，不进 sim；测试 `activity_mirrors_pause_flag`（含 observe 全组合、Map 状态与 route_pad_input START 屏蔽）与 `save_feedback_draws_colored_block_and_counts_down`；session 测试覆盖暂停大地图切换与 START 路由。未实现 DoorTransition 的 UI 过渡动画（输入路由已实现：route_pad_input + M 键大地图切换），留待后续切片。
 
 **Phase 0 出口判据**：`cargo test --workspace --locked` 绿；`python3 tools/contract/run.py check` 43 字段/15 事件/84 场景/0 容差；`python3 gates/cli.py check` FAIL=0（SKIP/TOLERATED 显式）；`gates l4` 不回归（172 格）；新功能各有可复算测试/录屏；独立 verifier pass；push。
 
@@ -88,7 +92,7 @@
 ## 5. 风险与待确认
 
 - 宽屏内部渲染分辨率与缩放策略（256×224 整数倍 vs 384×224 原生）需用户确认偏好；本文默认先做 384×224 可见窗口（帧缓冲 384×240）+ 默认 256×224 可见窗口（帧缓冲 256×240）不动。
-- 存档范围（是否保存 RNG 状态/敌人刷新状态/门状态）与存档槽位数量（先单槽按键存读档）。
+- 存档范围（是否保存 RNG 状态/敌人刷新状态/门瞬态）——本批保存稳定态语义字段、瞬态不存；存档槽位先做 3 槽（0..=2）+ 按键存读档。
 - 按键映射（F5/F9 或菜单项）与暂停键位；暂停时是否停止模拟 tick。
 - 「现代相机和活动支持」中「活动」的语义若指别的（如动画活动/演出脚本），需用户澄清后再细化 P0-6。
 - 地图显示在 HUD 的占位与遮挡（与 NES HUD 层级）；宽屏下 HUD 重排。

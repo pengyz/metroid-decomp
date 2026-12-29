@@ -1,0 +1,87 @@
+# 现代引擎底层能力缺口清单（MZM 现代化参考）
+
+> 状态：**设计评估（C 级）+ Phase 0 部分扩展缝实现**。日期 2026-12-29（2026-12-29 更新：P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff` 已提交推送）。来源：用户 m36543 范围（只做底层能力支持；美术资源、关卡数据、玩法逻辑由后续填充；目前尚未开发过任何游戏逻辑功能）。
+> 参考：[适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)、[MZM 资源/房间/渲染分析](../findings/mzm-resource-room-rendering-analysis.md)、[现代架构基础](modern-architecture-foundation.md)、[阶段 B 路线图](stage-b-roadmap.md)。
+> 本文件不含美术/关卡内容，不含 MZM 数据/代码复制（D5/§9）。本文件是**能力缺口清单**（后续要做什么）；其中部分 Phase 0 扩展缝已实现并提交推送（P0-1/P0-2；P0-3 视口参数化/宽屏/相机、P0-4 版本化快照 + SaveStorage + F5/F9 存读档、P0-5 地图投影 + HUD 小地图/暂停大地图叠加（默认关闭）、P0-6 Activity Explore/Paused/Map/DoorTransition + SaveFeedback + 输入路由）；各节「需要增加」保留未完成能力，已实现项在对应节标注。
+
+## 0. 当前基线（已具备）
+
+- **分层骨架**：`game-domain`（领域类型：`RoomLayout`/`RoomGraph`/`Viewport`/`Progress`/`InputFrame`/`AbilitySet`）、`game-sim`（确定性纯逻辑内核，`Sim::tick`）、`game-present`/`game-present-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
+- **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
+- **当前缺口本质**：仿真/呈现/音频/数据链都是「NES 形状」——8 键手柄位、固定 256×240 帧缓冲、tile/OAM 渲染、NES APU `ToneWrite`、ROM 字节解析、无动画状态机/实体框架（UI 活动状态与按键存档基础见 Phase 0 已实现项）。
+
+## 1. 内容与数据管线（后续美术/关卡的入口）
+
+| 现状 | 需要增加 |
+|---|---|
+| `game-data` 按 NES ROM bank 字节解析（`crates/game-data/src/lib.rs` 读 `rom/`/PRG 原字节）；`pack-tool` 服务 NES 资产包 | **通用内容包格式**（rooms/tilesets/palettes/sprites/animations/enemies/items/doors/scripts/music/text）：schema 版本、校验和、确定性构建、manifest、与 ROM 解耦 |
+| 道/MZM 资源格式只有取证文档 | **现代资源编解码**：LZ77/RLE、4bpp tile 与 tilemap、clipdata 碰撞层、BG 图层数据、调色板/tileset 动画的数据模型与加载器 |
+| `RoomGraph` 默认仅节点、无边/地图格 | **连接边/地图格/门与 hatch/事件/区域** 由内容包声明并加载；进入房间更新探索；世界持久化项的可序列化定义 |
+| 无内容校验工具 | **内容校验/打包工具**：房间合法性（尺寸/碰撞/出入口）、引用完整性、资源来源与许可台账（后续社区素材用） |
+| ROM 表只是默认内容（架构决策） | 维持 `nes1986` 为默认内容包；现代内容走独立包，禁止逻辑层散落 `if modern` |
+
+## 2. 仿真/玩法逻辑框架（缺口核心）
+
+| 现状 | 需要增加 |
+|---|---|
+| `player.rs` 直接复刻 NES pose 逻辑；敌人/道具/弹体是 NES 固定槽位与类型语义（`crates/game-sim/src/`） | **实体/对象系统**：通用 entity ID、生成/销毁、房间内实体生命周期、生成表与槽位策略（确定性） |
+| 无动作/动画状态机抽象 | **动作/动画状态机框架**：姿态 + 物理 + 动画 + 判定 + 音效事件可组合；支持新动作（下蹲、斜向攻击、跳跃下刺）、输入缓冲/优先级/蓄力；帧表/延迟/结束事件 |
+| `game-domain/src/input.rs` 为 NES 8 键 `Buttons`/`InputFrame`/`InputIntent` | **现代输入语义层**：held/pressed/released、buffer、charge、动作映射；保留 NES 8 键保真路径 |
+| `game-app/src/script.rs` 仅测试/回放脚本 | **事件/脚本/演出系统**：过场、门、存档反馈、UI 流程的时间线与回调（确定性） |
+| **P0-4 已有基础**：`SaveSnapshotV1`（版本化语义快照，含 PlayerSnapshot/进度/道具历史/相机）、`SaveStorage` trait、CRC/校验、`Sim::restore_snapshot`；仍需：迁移/版本升级、多槽管理 UI、完整世界持久项 | **存档/读档**：扩展 schema 与迁移、UI 入口、更多持久项 |
+| `game-contract` 面向 NES 场景 | **确定性重放与回放框架**：输入日志、快照回放、新内容可复算测试 |
+
+## 3. 呈现与交互（UI）层
+
+| 现状 | 需要增加 |
+|---|---|
+| **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合、遮罩、独立 HUD/UI 层 |
+| `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-present/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
+| 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
+| **P0-5 已有基础**：`MapProjection`/`project_area_map`（默认内容包无地图格时 row-major 占位投影）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
+| `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
+
+## 4. 音频
+
+| 现状 | 需要增加 |
+|---|---|
+| `game-audio-apu` 为 NES APU；`AudioRenderer` 只收 `ToneWrite`（`crates/game-present/src/lib.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦 |
+| `game-platform::AudioSink::push_frame` 已有 PCM 推送口 | **混音器/输出**：SFX+音乐混合、采样率/声道适配、平台设备输出 |
+
+## 5. 平台壳、输入与持久化
+
+| 现状 | 需要增加 |
+|---|---|
+| `game-shell-pc` 已支持 `PcShell::with_frame_size` 动态帧尺寸与 F5/F9 边沿检测；键盘仍映射到 NES `PadState`（`crates/game-shell/game-shell-pc/src/lib.rs`） | **输入设备层**：键盘/手柄、按键重绑定、配置持久化；现代按钮（X/Y/L/R 等）与 intent 映射 |
+| `game-platform` `VideoSink` 仍以 256×240 为主；`game-shell-pc` 已支持动态帧尺寸 | **动态视频面**：缩放/全屏/滤波、用户数据目录（`--save-dir` 已有默认 `./saves`）、窗口与帧钟策略 |
+| 无设置/存档持久化 | **配置存储**：原子写入、用户数据目录、设置（键位/音量/视频）；与存档分开 |
+
+## 6. 工具、验证与调试
+
+| 现状 | 需要增加 |
+|---|---|
+| `game-contract` 场景 + `tools/contract/run.py`（NES，43/15/84 基线） | 现代场景脚本扩展（新功能/UI/相机/存档）、快照 diff、音频/地图/UI 可复算测试、性能基线 |
+| 无现代内容工具 | 内容编译/校验、房间/地图预览、开发期调试器与 inspector（通过启动参数，禁止 env 钩子——AGENTS §3.8） |
+| 门禁 `check`/`l4` 维护回归 | 新能力各自可复算验收；默认 NES 路径不回归（`run.py check` + `gates l4`） |
+
+## 7. MZM 侧需要建模的数据能力（只建格式/结构，不填数据）
+
+- 房间滚屏段（scrolls 等价物）、clipdata 碰撞、BG1 基准层/BG2/BG3 相对滚动层、tileset/调色板动画的**数据模型与加载器**（MZM 证据见 [分析](../findings/mzm-resource-room-rendering-analysis.md)）。
+- 地图投影：`RoomMetadata.map: Option<MapCell>`、`Progress.explored` → 每区 32×32 地图格；`visitedMinimapTiles` 式位图、hatch/event/item/never-reform 持久位集的结构定义（为地图室/地形揭示留接口）。
+- 动作数据表格式（pose/瞄准方向/武器标志）供 Phase 1 使用。
+- 房间类型：`RoomType::{Normal,Start,Elevator,Boss,Save,Map}`（P0-1 已建枚举；本批不新增存档室/地图室房间布局）。
+
+## 8. 与阶段划分的关系与建议顺序
+
+| 阶段 | 内容 | 说明 |
+|---|---|---|
+| Phase 0（当前批次，已提交推送） | 内容包/房间图（P0-1 已推送）、解除 32×30（P0-2 已推送）、视口/相机/宽屏（P0-3）、按键存档（P0-4）、实时小地图+暂停大地图（P0-5）、UI 活动状态（P0-6） | 只做扩展缝，不引入新能力/不改地形；每项独立验收、verifier pass、提交 push（P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff`；verifier-phase0 第五轮 pass（无剩余 P0/P1/P2 代码问题；手动录屏与 DoorTransition UI 过渡动画待用户确认范围）） |
+| Phase 0.5（骨架建议） | 通用内容包+压缩/校验、通用渲染命令抽象、UI 栈、音频事件层 | 不补这三类，后续新房间/新动作/宽屏 UI 会反复改 NES 专用代码 |
+| Phase 1（待用户评估） | 动作/动画状态机 + 实体系统 + 输入语义 → 下蹲/斜向/跳跃下刺 | 动作帧优先社区素材（记来源/许可） |
+| Phase 2（更后） | 存档室、地图室、地形揭示/探索变色、MZM 能力/地图设计 | 当前批次明确不做 |
+
+## 9. 明确不做（本清单范围外）
+
+- 不填充美术资源、关卡/地图数据、剧情、音乐；不复制 MZM 的数据/代码/美术/音乐（D5/§9）。
+- 不设计具体玩法逻辑（新动作手感、敌人 AI 等）；只为它们提供数据格式、状态机与接口。
+- 不改 NES 保真默认路径与既有关卡地形；不做存档室/地图室房间布局（本批）。
