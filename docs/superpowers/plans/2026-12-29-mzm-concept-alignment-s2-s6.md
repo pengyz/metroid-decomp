@@ -257,3 +257,4 @@
 ### Task 19: 命名与编解码边界（评估项）
 - 评估 `game-domain/src/save.rs`/`password.rs` 的编解码职责是否留在 domain（文档明确）或后续拆 `game-format`；评估 `game-contract` 名称是否改为测试台描述（不急于重命名）。
 - 只做最小文档更正，避免未经评估的大改名；验证同 Task 17。
+- [x] Task 19 已落地（2026-12-30）：评估结论写入 `docs/design/repo-map.md`「编解码与命名边界」——`save.rs`/`password.rs` 暂留 domain（纯编解码、无第二消费者，触发条件=独立格式消费者或多版本格式并存时再拆 `game-format`）；`game-contract` 暂不重命名（契约测试台，与门禁/清单命名一致）。

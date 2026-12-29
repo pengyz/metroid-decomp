@@ -104,6 +104,11 @@
 - 契约测试台、manifest、headless 观测 → `game-contract`。
 - ROM 表解析 → `game-data`；资产提取 → `pack-tool`。
 
+## 编解码与命名边界（切片 R Task 19 评估，2026-12-30）
+
+- **`game-domain/src/save.rs` 与 `password.rs` 暂留 domain**：两者是纯函数编解码/校验，无 I/O、无平台依赖，且其类型（`SaveSnapshotV3`/`RunState`/`Minimap` 等）就在 domain 中被模拟与 UI 使用。当前没有第二个消费者（外部存档编辑器、独立工具等），拆出 `game-format` 只会增加依赖边与再导出层。触发拆分条件：出现独立格式消费者，或需要同时维护多份版本化二进制格式；届时把 `save.rs`/`password.rs` 迁入 `game-format` 并在 `game-domain` 保留再导出以兼容调用点。当前结论：**不拆**。
+- **`game-contract` 暂不重命名**：它是表现层契约测试台（manifest/观测器/runner/headless 采集），不是产品 crate；`contract` 一词与门禁/契约清单一致，文档已统一称“契约测试台”。若未来同时出现运行时契约模块再评估改为 `game-conformance`/`game-contract-tests`；当前结论：**不重命名**，避免无收益的大改名。
+
 ## 维护约定
 
 - 默认不新增、不重命名 crate；确需变更时单独评估并在计划中记录理由与迁移成本。
