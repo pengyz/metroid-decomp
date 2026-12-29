@@ -1,6 +1,6 @@
 # MZM 概念对齐 S2–S6 实施计划
 
-> 执行者：按任务顺序逐项落地；每完成一个切片提交后，派独立 verifier 以证伪立场复核（verdict=pass 才算完成）。本计划实现 `docs/spec/mzm-concept-alignment.md` 的 S2–S6；S7（小地图/地图 UI）待用户后续确认。
+> 执行者：按任务顺序逐项落地；每完成一个切片提交后，派独立 verifier 以证伪立场复核（verdict=pass 才算完成）。本计划实现 `docs/spec/mzm-concept-alignment.md` 的 S2–S6；S7（小地图/地图 UI）按 2026-12-30 提案选项 A 实施（HUD 3×3 局部窗 + 暂停整区图，详见 `docs/superpowers/plans/2026-12-30-s7-minimap-ui-proposal.md`），待用户复核。
 
 **Goal:** 把 `game-engine` 从仅视口/相机/地图投影/模式状态，推进到 MZM 概念对齐的引擎语义，并把 NES 保真规则与渲染后端接上新语义；默认 256×224 NES 路径像素不变。
 

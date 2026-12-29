@@ -800,7 +800,7 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
     assert!(
         overlays
             .iter()
-            .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x >= 316 && rect.y >= 4)),
+            .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x >= 356 && rect.y >= 4)),
         "minimap 应锚定宽视口右上角"
     );
 

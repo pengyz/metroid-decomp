@@ -1,6 +1,6 @@
 # S7 小地图/地图 UI 提案（待用户确认）
 
-> 状态：提案，未确认、未实施。`docs/spec/mzm-concept-alignment.md` 的 S7 要求显示形态先与用户确认，再另立 spec/计划。
+> 状态：2026-12-30 按用户 m41556「继续推进计划」与 m40621「地图语义优先对齐 MZM」以选项 A 实施（待用户复核/调整）。
 > 依据：用户 m40621「我们的地图语义应该是优先对齐mzm的」、m40788「可能一个小地图，和一份存档就足够了」、m41556「继续推进计划」。
 
 ## 现状（本仓，2026-12-30）
@@ -37,3 +37,11 @@
 - `crates/game-app/src/session/mod.rs`、`crates/game-app/src/ui.rs` 测试与 `crates/game-render` 的 overlay 类型（若需新增，按用户确认后再定）。
 - 文档：`docs/spec/mzm-concept-alignment.md` S7 行与计划记录；不新增 crate 依赖，不改数据模型与存档格式。
 - 验收：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`、默认 256×224 像素不变、独立 verifier 复核 pass。
+
+## 已实施（2026-12-30，选项 A）
+
+- `crates/game-app/src/ui.rs`：`minimap_overlays` 改为以 `projection.current` 为中心的 3×3 窗口（每格 8px，锚定视口右上角，越界格/窗口外格不画，`current` 为空时无小地图），对应 MZM `MinimapDraw` 的 3×3 局部显示。
+- `pause_map_overlays` 保持整区 32×32 全图（MZM 暂停地图整区数据语义）。
+- 测试：`minimap_overlays_anchor_to_viewport_corner_and_mark_explored_current`（坐标更新为 3×3 窗口）、新增 `minimap_overlays_show_only_3x3_window_around_current` 与 `minimap_overlays_clip_at_grid_edge`；`crates/game-app/src/session/tests.rs` 的小地图锚定断言同步为 `x >= 356`（384 视口）。
+- 文档：`docs/spec/mzm-concept-alignment.md` S7 行与计划 S7 记录已更新。
+- 待确认项（可后续调整）：HUD 默认开关仍为 `--map-overlay`；5×5 选项；颜色/瓦片形态；暂停地图显示范围。

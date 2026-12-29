@@ -226,12 +226,50 @@ fn cell_overlays(projection: &MapProjection, origin_x: i32, origin_y: i32, cell_
     overlays
 }
 
-/// 实时小地图的叠加层（可见视口坐标，锚定右上角；只含已探索/当前房间格）。
+/// 实时小地图的叠加层（可见视口坐标，锚定右上角；显示当前格周围 3×3 已探索/当前格）。
+///
+/// 3×3 局部窗对齐 MZM HUD 小地图（`refs/mzm/src/minimap.c:384-445`）；
+/// 每格 8px。`projection.current` 为空时无小地图。
 #[must_use]
 pub fn minimap_overlays(width: u16, projection: &MapProjection) -> Vec<Overlay> {
-    let grid_px = u16::from(MAP_GRID) * 2;
+    const CELL_PX: u16 = 8;
+    const WINDOW: i32 = 3;
+    let Some(current) = projection.current else {
+        return Vec::new();
+    };
+    let grid_px = u16::try_from(WINDOW).unwrap_or(3) * CELL_PX;
     let origin_x = i32::from(width.saturating_sub(grid_px + 4));
-    cell_overlays(projection, origin_x, 4, 2)
+    let origin_y = 4i32;
+    let mut overlays = Vec::new();
+    for dy in -(WINDOW / 2)..=(WINDOW / 2) {
+        for dx in -(WINDOW / 2)..=(WINDOW / 2) {
+            let x = i32::from(current.x) + dx;
+            let y = i32::from(current.y) + dy;
+            if x < 0 || y < 0 {
+                continue;
+            }
+            let cell = game_domain::MapCell::new(
+                u16::try_from(x).unwrap_or(u16::MAX),
+                u16::try_from(y).unwrap_or(u16::MAX),
+            );
+            if !projection.is_visible(cell) {
+                continue;
+            }
+            let color = if projection.is_current(cell) {
+                CURRENT_COLOR
+            } else {
+                EXPLORED_COLOR
+            };
+            overlays.push(Overlay::Rect(ColorRect {
+                x: origin_x + (dx + WINDOW / 2) * i32::from(CELL_PX),
+                y: origin_y + (dy + WINDOW / 2) * i32::from(CELL_PX),
+                width: CELL_PX,
+                height: CELL_PX,
+                color: rgb(color),
+            }));
+        }
+    }
+    overlays
 }
 
 /// 暂停大地图的叠加层（全视口深色底板 + 居中 32×32 网格）。
@@ -378,17 +416,87 @@ mod tests {
             overlays,
             vec![
                 Overlay::Rect(ColorRect {
-                    x: 318,
-                    y: 6,
-                    width: 2,
-                    height: 2,
+                    x: 356,
+                    y: 12,
+                    width: 8,
+                    height: 8,
                     color: Rgb { r: 136, g: 136, b: 136 },
                 }),
                 Overlay::Rect(ColorRect {
-                    x: 320,
-                    y: 6,
-                    width: 2,
-                    height: 2,
+                    x: 364,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn minimap_overlays_show_only_3x3_window_around_current() {
+        let projection = MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![
+                MapCell::new(0, 0),
+                MapCell::new(1, 0),
+                MapCell::new(2, 0),
+                MapCell::new(31, 31),
+            ],
+            current: Some(MapCell::new(0, 0)),
+        };
+        let overlays = minimap_overlays(256, &projection);
+        // 窗口中心 (0,0)：只画 (0,0) 当前格与 (1,0) 已探索格；x 负方向与窗口外的 (2,0)/(31,31) 不画。
+        assert_eq!(
+            overlays,
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 255, g: 224, b: 64 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 244,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+            ]
+        );
+        let empty = MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![MapCell::new(5, 5)],
+            current: None,
+        };
+        assert!(minimap_overlays(256, &empty).is_empty());
+    }
+
+    #[test]
+    fn minimap_overlays_clip_at_grid_edge() {
+        let projection = MapProjection {
+            area: AreaId::from_raw(0),
+            explored: vec![MapCell::new(31, 31), MapCell::new(30, 31)],
+            current: Some(MapCell::new(31, 31)),
+        };
+        let overlays = minimap_overlays(256, &projection);
+        assert_eq!(
+            overlays,
+            vec![
+                Overlay::Rect(ColorRect {
+                    x: 228,
+                    y: 12,
+                    width: 8,
+                    height: 8,
+                    color: Rgb { r: 136, g: 136, b: 136 },
+                }),
+                Overlay::Rect(ColorRect {
+                    x: 236,
+                    y: 12,
+                    width: 8,
+                    height: 8,
                     color: Rgb { r: 255, g: 224, b: 64 },
                 }),
             ]
