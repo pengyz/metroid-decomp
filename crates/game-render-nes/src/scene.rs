@@ -972,23 +972,46 @@ impl NesSceneProjection {
         }
         let scroll_x = i32::from(view.scroll_x);
         let scroll_y = i32::from(view.scroll_y);
+        let base_x = scroll_x - fine_x;
+        let base_y = scroll_y - fine_y;
         let columns = u16::try_from((i32::from(wide.viewport_width) + fine_x + 7) / 8).unwrap_or(32);
         let rows = u16::try_from((240 + fine_y + 7) / 8).unwrap_or(30);
+        // NES 单屏窗口（与 `project_game` 完全相同的列/行范围）必须逐格一致：
+        // 页奇偶进位、`active_page` 与 `other_layout` 的选用沿用 `project_game`，
+        // 不能假定显示页布局的世界格就等于 `wide.map_x`（滚动刚触发 `pending_room`
+        // 的一帧里 `other_layout_cell` 还可能是旧邻房，见 verifier-s2 P1 回归）。
+        let nes_columns = if fine_x == 0 { 32 } else { 33 };
+        let display_page = view.display_page & 1;
         let mut cells = Vec::with_capacity(usize::from(columns) * usize::from(rows));
         for ty in 0..rows {
             for tx in 0..columns {
-                let wx = i32::from(wide.map_x) * 256 + scroll_x - fine_x + i32::from(tx) * 8;
-                let wy = i32::from(wide.map_y) * 240 + scroll_y - fine_y + i32::from(ty) * 8;
-                let cell_x = u8::try_from(wx.div_euclid(256)).unwrap_or(0);
-                let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
-                let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
-                let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
-                let tile = wide
-                    .pages
-                    .iter()
-                    .find(|page| page.map_x == cell_x && page.map_y == cell_y)
-                    .and_then(|page| page.grid.cell(col, row))
-                    .unwrap_or(TileRef { tile: 0, palette: 0 });
+                let tile = if i32::from(tx) < nes_columns {
+                    let wx_full = base_x + i32::from(tx) * 8;
+                    let wy_full = base_y + i32::from(ty) * 8;
+                    let carry_x = ((wx_full / 256) & 1) as u8;
+                    let carry_y = ((wy_full / 240) & 1) as u8;
+                    let page = (display_page ^ carry_x ^ carry_y) & 1;
+                    let layout = if page == (view.active_page & 1) {
+                        &view.layout
+                    } else {
+                        view.other_layout.as_ref().unwrap_or(&view.layout)
+                    };
+                    let col = u16::try_from(wx_full.rem_euclid(256) / 8).unwrap_or(0);
+                    let row = u16::try_from(wy_full.rem_euclid(240) / 8).unwrap_or(0);
+                    layout.cell(col, row).unwrap_or(TileRef { tile: 0, palette: 0 })
+                } else {
+                    let wx = i32::from(wide.map_x) * 256 + base_x + i32::from(tx) * 8;
+                    let wy = i32::from(wide.map_y) * 240 + base_y + i32::from(ty) * 8;
+                    let cell_x = u8::try_from(wx.div_euclid(256)).unwrap_or(0);
+                    let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
+                    let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
+                    let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
+                    wide.pages
+                        .iter()
+                        .find(|page| page.map_x == cell_x && page.map_y == cell_y)
+                        .and_then(|page| page.grid.cell(col, row))
+                        .unwrap_or(TileRef { tile: 0, palette: 0 })
+                };
                 cells.push(tile);
             }
         }
@@ -1723,5 +1746,120 @@ mod tests {
         let (wide_scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
         assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));
         assert_eq!(single.background, wide_scene.background);
+    }
+
+    #[test]
+    fn project_wide_nes_window_matches_single_screen_when_display_page_differs() {
+        // 回归（verifier-s2 P1）：滚动刚触发 pending_room 的一帧里
+        // display_page != active_page，NES 单屏窗口的页选择必须与 project_game
+        // 逐格一致；只有超出 256 的扩展列才按宽视口世界图取邻格。
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 255,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: true,
+            active_page: 1,
+            layout: solid_grid(1, 32, 30),
+            other_layout: Some(solid_grid(2, 32, 30)),
+            ..SceneView::default()
+        };
+        let wide = game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: vec![
+                game_render::WorldPage {
+                    map_x: 5,
+                    map_y: 5,
+                    grid: solid_grid(2, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 6,
+                    map_y: 5,
+                    grid: solid_grid(3, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 7,
+                    map_y: 5,
+                    grid: solid_grid(4, 32, 30),
+                },
+            ],
+        };
+        let mut single_projection = NesSceneProjection::new();
+        let mut wide_projection = NesSceneProjection::new();
+        let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
+        let (scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
+        assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));
+        assert_eq!(single.background.columns, 33);
+        // fine_x=7 → ceil((384+7)/8) = 49 列。
+        assert_eq!(scene.background.columns, 49);
+        assert_eq!(scene.background.rows, single.background.rows);
+        for ty in 0..single.background.rows {
+            for tx in 0..single.background.columns {
+                let a =
+                    single.background.cells[usize::from(ty) * usize::from(single.background.columns) + usize::from(tx)];
+                let b =
+                    scene.background.cells[usize::from(ty) * usize::from(scene.background.columns) + usize::from(tx)];
+                assert_eq!(a, b, "NES 单屏窗口 ({tx},{ty}) 必须与单屏投影一致");
+            }
+        }
+        // 扩展列 tx=33：世界 x = 5*256 + 248 + 264 = 1792 → 格 (7,5) 列 0（pages 里的 4）。
+        assert_eq!(scene.background.cells[33].tile, 4);
+    }
+
+    #[test]
+    fn project_wide_nes_window_matches_single_screen_when_vertical_scroll_pending() {
+        // 竖滚同构回归：display_page != active_page 且 scroll_y 回绕到 239。
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            scroll_x: 0,
+            scroll_y: 239,
+            display_page: 0,
+            smooth: true,
+            active_page: 1,
+            layout: solid_grid(1, 32, 30),
+            other_layout: Some(solid_grid(2, 32, 30)),
+            ..SceneView::default()
+        };
+        let wide = game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: vec![
+                game_render::WorldPage {
+                    map_x: 5,
+                    map_y: 5,
+                    grid: solid_grid(2, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 6,
+                    map_y: 5,
+                    grid: solid_grid(3, 32, 30),
+                },
+                game_render::WorldPage {
+                    map_x: 7,
+                    map_y: 5,
+                    grid: solid_grid(4, 32, 30),
+                },
+            ],
+        };
+        let mut single_projection = NesSceneProjection::new();
+        let mut wide_projection = NesSceneProjection::new();
+        let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
+        let (scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
+        assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));
+        assert_eq!(single.background.columns, 32);
+        for ty in 0..single.background.rows {
+            for tx in 0..single.background.columns {
+                let a =
+                    single.background.cells[usize::from(ty) * usize::from(single.background.columns) + usize::from(tx)];
+                let b =
+                    scene.background.cells[usize::from(ty) * usize::from(scene.background.columns) + usize::from(tx)];
+                assert_eq!(a, b, "竖滚 NES 单屏窗口 ({tx},{ty}) 必须与单屏投影一致");
+            }
+        }
     }
 }

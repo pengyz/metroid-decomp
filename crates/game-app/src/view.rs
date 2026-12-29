@@ -388,9 +388,12 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
 /// 构造宽视口连续世界取景输入（仅游戏画面使用）。
 ///
 /// 基准格取当前显示页对应的房间格（显示页奇偶 == 活动页奇偶时取
-/// `layout_cell`，否则取 `other_layout_cell`）。`pages` 覆盖基准格向右 3 格、
-/// 向下 2 格的可见范围；当前/邻格布局优先，其余按世界图房号读布局并复用
-/// `cache`（键 `(area, map_x, map_y)`）。
+/// `layout_cell`，否则取 `other_layout_cell`，另一页尚未装载时退化为
+/// `layout_cell`）。`pages` 覆盖基准格向右 3 格、向下 2 格的可见范围；
+/// 当前/邻格布局优先，其余按世界图房号读布局并复用 `cache`
+/// （键 `(area, map_x, map_y)`）。注意：滚动刚触发 `pending_room` 的一帧里
+/// 另一页可能还是旧邻房，NES 单屏窗口由投影层按页奇偶直接选用
+/// `layout`/`other_layout`，只有超出 256 的扩展列才依赖本函数的世界格。
 pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8), Option<PageGrid>>) -> WideView {
     let room = sim.room_state();
     let layout_cell = room.layout_cell();
@@ -818,5 +821,72 @@ mod tests {
         assert!(wide.is_none(), "NES 256 视口不构建宽视口世界取景");
         let (_, wide) = screen_view_wide(&sim, true, 384, &mut cache);
         assert!(wide.is_some(), "384 视口游戏画面应构建连续世界取景");
+    }
+
+    #[test]
+    fn wide_view_anchors_to_displayed_page_cell_during_pending_room_transition() {
+        // 回归（verifier-s2 P2 测试缺口）：滚动刚触发 pending_room 的瞬态帧里
+        // display_page 与 active_page 奇偶不一致——宽视口基准格必须取当前显示页
+        // 对应的房间格（other_layout_cell；未装载时退化为 layout_cell）。
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let mut sim = boot_to_active_game();
+        let mut cache = HashMap::new();
+        let right = InputFrame {
+            held: Buttons {
+                right: true,
+                ..Buttons::none()
+            },
+            player2: Buttons::none(),
+        };
+        let left = InputFrame {
+            held: Buttons {
+                left: true,
+                ..Buttons::none()
+            },
+            player2: Buttons::none(),
+        };
+        let mut saw_with_other = false;
+        for input in [&right, &left] {
+            for _ in 0..1200 {
+                let _ = sim.tick(input);
+                let room = sim.room_state();
+                if (sim.world().scroll.display_page & 1) == (room.active_page & 1) {
+                    continue;
+                }
+                let wide = wide_view(&sim, 384, &mut cache);
+                let base = room.other_layout_cell().unwrap_or_else(|| room.layout_cell());
+                assert_eq!(
+                    (wide.map_x, wide.map_y),
+                    (
+                        u8::try_from(base.x).expect("基准格 x 在 0..=255"),
+                        u8::try_from(base.y).expect("基准格 y 在 0..=255"),
+                    ),
+                    "瞬态帧基准格应取当前显示页对应的房间格"
+                );
+                let base_page = wide
+                    .pages
+                    .iter()
+                    .find(|page| (page.map_x, page.map_y) == (wide.map_x, wide.map_y))
+                    .expect("基准格必须在 pages 中");
+                if let Some(other) = room.other_layout.as_ref() {
+                    assert_eq!(base_page.grid, page_grid(other));
+                    saw_with_other = true;
+                } else {
+                    assert_eq!(base_page.grid, page_grid(&room.layout));
+                }
+                if saw_with_other {
+                    break;
+                }
+            }
+            if saw_with_other {
+                break;
+            }
+        }
+        assert!(
+            saw_with_other,
+            "应观察到 display/active 页奇偶不一致且已装载另一页的瞬态帧"
+        );
     }
 }

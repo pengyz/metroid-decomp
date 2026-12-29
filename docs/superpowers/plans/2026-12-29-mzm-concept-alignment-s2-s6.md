@@ -87,6 +87,7 @@
   - 世界格原点：横向房间（`view.horizontal`）`left_cell_x = if (view.display_page & 1)==(view.active_page & 1) { wide.map_x } else { wide.map_x.wrapping_sub(1) }`，`top_cell_y = wide.map_y`；纵向房间对称。
   - `columns = (wide.viewport_width + fine_x + 7) / 8`，`rows = (240 + fine_y + 7) / 8`；每格世界 tile 坐标 = `(left_cell_x*32 + (view.scroll_x - fine_x)/8 + tx, top_cell_y*30 + (view.scroll_y - fine_y)/8 + ty)`；按 32×30 rem_euclid 取格内 tile、div_euclid 取世界格；
   - 世界格匹配顺序：当前 `wide.map_x/map_y` → `view.layout`；`view.other_layout` 的世界格 → 该布局；否则 `wide.pages` 中同坐标 `WorldPage.grid`；都没有 → `TileRef { tile: 0, palette: 0 }`（空/世界外）。
+  - 【2026-12-29 更正（verifier-s2 P1）】原计划「世界格原点按 display/active 奇偶推导 + 逐格按 wide.pages 查」在滚动刚触发 `pending_room` 的瞬态帧取景错误（此时 `other_layout_cell` 仍是旧邻房，当前 `view.layout` 的真实世界格不在 pages 中）。实现改为：NES 单屏窗口（`tx < nes_columns`，`nes_columns = if fine_x == 0 { 32 } else { 33 }`）逐格沿用 `project_game` 的 `carry_x/carry_y/page/active_page/other_layout.unwrap_or(layout)` 选择；只有超出 NES 窗口的扩展列才按 `wide.map_x/map_y + (scroll_x - fine_x) + tx*8` 的世界格查 `wide.pages`。回归测试：`project_wide_nes_window_matches_single_screen_when_display_page_differs`、`project_wide_nes_window_matches_single_screen_when_vertical_scroll_pending`（scene.rs）、`wide_view_anchors_to_displayed_page_cell_during_pending_room_transition`（view.rs）；verifier 复现 `wide_matches_single_screen_across_scroll` 3200 帧 `mismatch_frames=0`。
   - `view::scene_view_wide(sim, smooth, viewport_width) -> (SceneView, Option<WideView>)`（或等价名字）：仅当 `viewport_width > 256` 时用 `world_room_number` + `load_room_layout` 装载所需邻格（横向：`left_cell_x-1..=left_cell_x+2` × `top_cell_y..=top_cell_y+1`；纵向对称），`SimSession` 内用 `HashMap<(u8,u8,u8), Option<PageGrid>>` 按 (area, cell_x, cell_y) 缓存。
   - `project_scene` 增参 `wide: Option<&WideView>`；`SimSession::render/render_with` 视口宽 >256 时用 `project_wide`，否则走原 `project`。
 - [x] **Step 1: 写失败测试（切片 S2 任务 3）**
@@ -97,7 +98,7 @@
 - [x] **Step 2: 跑测试确认失败**（新增测试编译失败/断言失败）。
 - [x] **Step 3: 实现**（上述映射与缓存；`SimSession` 增加 `world_page_cache` 与构造函数初始化）。
 - [x] **Step 4: 跑 `cargo test --workspace --locked`** 全绿；契约 `python3 tools/contract/run.py check` 通过（默认视口输出不变）。
-- [ ] **Step 5: 提交** `feat(render): 宽屏视口从连续世界取景`.
+- [x] **Step 5: 提交** `feat(render): 宽屏视口从连续世界取景`（随 S2 统一提交 241bdf5a 合入）.
 
 ### Task 4: 叠加层迁入 app/Scene（game-app + game-pc）
 
@@ -126,7 +127,7 @@
 - [x] **Step 2: 跑测试确认失败**。
 - [x] **Step 3: 实现**（`scene_overlays` 与 `Scene` 注入；pc 清理）。
 - [x] **Step 4: 跑 `cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`cargo fmt --all --check`；跑 `python3 gates/cli.py check` 确认全绿**。
-- [ ] **Step 5: 提交** `feat(app): 叠加层进 Scene 并移除壳层后处理`（S2 统一提交）。
+- [x] **Step 5: 提交** `feat(app): 叠加层进 Scene 并移除壳层后处理`（S2 统一提交 241bdf5a）。
 
 ### Task 5: S2 验收与对抗复核
 
