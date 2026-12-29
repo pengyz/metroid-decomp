@@ -34,7 +34,7 @@
 - 现代规则关闭时，下蹲/斜向/向下瞄准分支完全不参与：既有移动、变形球、跳跃、开火、死亡链与存档恢复测试零回退。
 - 现代规则开启时，地面中立态（Standing/AimingUp）按 `down` 先下蹲而不是直接变形球；`Running + down` 是斜下瞄准（MZM `SamusRunning` 无下蹲）；蹲姿再按 `down` 且持变形球能力才变形。
 - 蹲姿碰撞/受击高度变化只影响现代规则路径，不修改 `Player.radius_y`（存档字段保持 15、站立 15、滚球 8）；站起净空用站立高度判定。
-- 瞄准方向表逐行对齐 `docs/spec/modern-player-actions.md` §4.4（含独立 `diagonal_aim_state`、Running+down=DiagonalDown、diagonalAim 按住保持语义、下蹲禁正上、站起 timer>0 不立即 Up）；斜向/向下发射的投射物速度（Q8.8 精确值、5 tick 累计位置）、碰撞与轨迹可观察、可测试。
+- 瞄准方向表逐行对齐 `docs/spec/modern-player-actions.md` §4.4（含独立 `diagonal_aim_state`、Running+down=DiagonalDown、`diagonal_aim_state` 按住保持语义、下蹲禁正上、站起 timer>0 不立即 Up）；斜向/向下发射的投射物速度（Q8.8 精确值、5 tick 累计位置）、碰撞与轨迹可观察、可测试。
 - 空中向下/斜下瞄准与射击仅在可达姿态（Jumping/JumpingAimingUp）下生效；`Rolling` 空中无环臂保持 Forward、不产生向下/斜下 FireRequest；太空跳/螺旋攻击不可达不列测试。
 - 素材占位不进入默认 NES 路径；素材来源记录齐全，不复制 MZM 图形。
 
@@ -94,7 +94,7 @@
 
 **Interfaces (3):**
 - Produces: `Player::modern_pose: ModernPose`（默认 Standing）、`Player::modern_aim: ModernAim`（默认 Forward）、`Player::diagonal_aim_state: DiagonalAim`（默认 None）、`Player::modern_crouch_timer: u8`（默认 0）；下蹲迁移函数（仅 `rules.enabled && rules.crouch` 时执行）；`reset_modern_state()`。瞄准纯函数签名 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)` 由调用方回写）。
-- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonal_aim_state==DiagonalAim::Down` → 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/Morph/Skid/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0（Morph/Skid 切换时只清 `DiagonalAim` 与蹲姿，MZM `:2281`/`:2287`）。
+- 单元测试（逐条对应 spec §4.3，含负例）：`Standing`/`AimingUp` 的 `changed.down` → 下蹲（`diagonal_aim_state == DiagonalAim::None || current_aim == ModernAim::DiagonalDown`）；`Rolling` 空中保持 `Forward` 且不产生向下/斜下 `FireRequest`；`Running` + `down` 不下蹲（Task 6 验证其斜下瞄准）；下蹲 `changed.up` 无阻挡 → 站起；下蹲 `changed.up` + `diagonal_aim_state==DiagonalAim::Down`（或当前 aim=DiagonalDown）→ 不站起（负例）；下蹲按住面向方向：第 1..6 tick 不站起、第 7 tick 站起（天花板挡住时不站起且 timer 不递增，负例）；进入下蹲 timer 清 0、未按住前进方向 timer 归 0；下蹲 `jump` 无阻挡 → 跳跃；下蹲 `jump` + 天花板 → 不跳（负例）；下蹲 `down` 且持变形球 → `Rolling`；下蹲 `down` 无变形球 → 不 Rolling（负例）；下蹲反方向 → 翻转 facing 保持下蹲；下蹲禁止正上瞄准；规则关闭时保持原 NES 分支（`Standing + down` 仍走原变形球/滚球路径，回归测试）；复位点测试：死亡/重生/换房（门/电梯）/Morph/读档后 `ModernPose==Standing`、`ModernAim==Forward`、`DiagonalAim==None`、timer==0；Skid 切换只清 `DiagonalAim`（MZM `:2281`/`:2287`，复位表见 spec §4.7）。
 
 **Steps (3):**
 1. 写失败测试覆盖上述迁移表与负例。
@@ -127,7 +127,7 @@
 ### Task 5: `FireDirection` 与武器/投射物方向扩展（spec 附录 A 已随 2026-12-30 修订落地）
 
 **Files (8):**
-- Modify: `crates/game-core/src/player.rs`（`ShotDirection` 5 方向由 `game-domain` 提供，`pub type FireDirection = game_domain::ShotDirection`；`FireRequest` 仍 `{direction, facing, origin}`；`Fixed::new(int: i8, frac: u8)` 公开构造器）
+- Modify: `crates/game-core/src/player.rs`（`ShotDirection` 5 方向由 `game-domain` 提供，`pub type FireDirection = game_domain::ShotDirection`；`FireRequest` 仍 `{direction, facing, origin}`；`Fixed::new(int: i8, frac: u8)` 公开构造器与 `pub fn q8(self) -> i16` 值访问器，沿用二补码 Q8.8：`Fixed::new(-3, 51)` = −2.8008）
 - Modify: `crates/game-core/src/weapons.rs`（5 方向速度/枪口偏移/动画帧选择 + `move_projectile` 用 Q8.8 余量累计向零截断）
 - Modify: `crates/game-core/src/projectile.rs`（`Projectile.upward: bool` → `direction: ShotDirection` + 每轴 `subpixel_x/y` 余量；移动/碰撞/翻转）
 - Modify: `crates/game-domain/src/modern.rs` + `crates/game-domain/src/lib.rs`（`ShotDirection` 定义与导出）
@@ -136,7 +136,7 @@
 - Modify: `crates/game-core/src/player.rs`、`crates/game-core/src/weapons.rs`、`crates/game-core/src/projectile.rs` 测试
 
 **Interfaces (5):**
-- Produces: `ShotDirection` 5 方向（`game-domain`，core 以 `FireDirection` 别名沿用）；`FireRequest { direction, facing, origin }`（单一方向字段）；`Projectile.direction: ShotDirection` + `subpixel_x/y` 余量；`Fixed::new(int: i8, frac: u8)`；速度按 spec §4.5/附录 A：Forwards/Upwards 4 px/tick 不变，DiagonalUp/DiagonalDown 每轴 `Fixed::new(2, 205)`（≈2.8 px/tick，向零截断累计，5 tick 位置正 2,5,8,11,14 / 负 -2,-5,-8,-11,-14）且 x 符号按 facing，Downwards y=+4 px/tick；枪口偏移按 spec §4.5 表；占位帧：常规弹 27、导弹 141/139/143 映射。
+- Produces: `ShotDirection` 5 方向（`game-domain`，core 以 `FireDirection` 别名沿用）；`FireRequest { direction, facing, origin }`（单一方向字段）；`Projectile.direction: ShotDirection` + `subpixel_x/y` 余量；`Fixed::new(int: i8, frac: u8)`（`Fixed::new(-3,51)`=−2.8008）；`Fixed::q8() -> i16` 供余量累计；速度按 spec §4.5/附录 A：Forwards/Upwards 4 px/tick 不变，DiagonalUp/DiagonalDown 每轴 `Fixed::new(2, 205)`（≈2.8 px/tick，向零截断累计，5 tick 位置正 2,5,8,11,14 / 负 -2,-5,-8,-11,-14）且 x 符号按 facing，Downwards y=+4 px/tick；枪口偏移按 spec §4.5 表；占位帧：常规弹 27、导弹 141/139/143 映射。
 - 单元测试：5 方向速度/每 tick 位移/面向翻转/枪口偏移/命中销毁；`Fixed` 数值精确断言与 5 tick 累计位置序列（正/负 2.8008）；默认规则只产生 Forwards/Upwards 且速度/帧/像素不变（回归）；`FireRequest` 字面量更新点全编译通过。
 
 **Steps (5):**
@@ -154,7 +154,7 @@
 
 **Interfaces (6):**
 - Produces: 纯函数 `resolve_modern_aim(..., diagonal_aim_state: &mut DiagonalAim, ...) -> ModernAim`（或返回 `(ModernAim, DiagonalAim)`）逐行实现 spec §4.4 全表（含独立 `DiagonalAim` 状态语义、Running+down=DiagonalDown、下蹲 Forward、空中行——空中仅纯函数覆盖，接线留给 Task 7）；`tick_standing`/`tick_running_ground`/下蹲分支接入；站起后 `crouch_timer>0` 不立即 Up、timer 每帧递减；Morph/Skid 切换时 `diagonal_aim_state` 清 None。
-- 单元测试：spec §4.4 每行至少一个用例（含 `aim=Up` + `DiagonalAim::None` + 按住 diagonal → DiagonalUp；`aim=Up` + `DiagonalAim::Up` + 继续按住 → 保持 DiagonalUp；`DiagonalAim::Down` + 松开 down 仍按住 → 保持 DiagonalDown；松开 diagonal → 状态归 None 并回非 diagonal 判定；Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 diagonalAim→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向；Morph/Skid 切换清 `DiagonalAim`）；默认关闭时瞄准行为不变。
+- 单元测试：spec §4.4 每行至少一个用例（含 `aim=Up` + `DiagonalAim::None` + 按住 diagonal → DiagonalUp；`aim=Up` + `DiagonalAim::Up` + 继续按住 → 保持 DiagonalUp；`DiagonalAim::Down` + 松开 down 仍按住 → 保持 DiagonalDown；松开 diagonal → 状态归 None 并回非 diagonal 判定；Running+down=DiagonalDown、Running+up=DiagonalUp、下蹲无 `diagonal_aim_state`→Forward、下蹲禁正上、站立 timer>0 不 Up、松开回前向；Morph/Skid 切换清 `DiagonalAim`）；默认关闭时瞄准行为不变。
 
 **Steps (6):**
 1. 写失败测试覆盖瞄准表（纯函数全覆盖 + 地面/行走/下蹲接线）。
@@ -174,7 +174,7 @@
 - Modify: `crates/game-core/src/player.rs` 测试（空中瞄准与开火）
 
 **Interfaces (7):**
-- Produces: 空中（可达姿态：`Jumping`、`JumpingAimingUp`；`Rolling` 空中不瞄准）`up`/`down`/`up+facing`/`down+facing`/无输入 → `ModernAim` 按 §4.4；开火按当前 `ModernAim` 生成 `FireRequest`；`air_down_aim` 规则关闭时不启用向下/斜下；`diagonal_aim` 关闭时不启用 diagonalAim 按住分支。
+- Produces: 空中（可达姿态：`Jumping`、`JumpingAimingUp`；`Rolling` 空中不瞄准）`up`/`down`/`up+facing`/`down+facing`/无输入 → `ModernAim` 按 §4.4；开火按当前 `ModernAim` 生成 `FireRequest`；`air_down_aim` 规则关闭时不启用向下/斜下；`diagonal_aim` 关闭时不启用 `diagonal_aim_state` 按住分支。
 - 单元测试：跳跃、跳跃瞄准（可达路径）各姿态的空中向下/斜下瞄准与开火；`Rolling` 空中保持 Forward 且不产生向下/斜下 FireRequest；方向关闭时的负例；默认关闭时空中只上/前（回归）。
 
 **Steps (7):**

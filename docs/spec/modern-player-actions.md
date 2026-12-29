@@ -114,7 +114,7 @@
 - 投射物模型：`Projectile.upward: bool` 改为单一 `direction: ShotDirection`（保留 `facing` 决定水平朝向/翻转），`player.rs`/`weapons.rs`/`projectile.rs` 全部方向分支由它推导。`ShotDirection { Forwards, Upwards, DiagonalUp, DiagonalDown, Downwards }` 定义在 `game-domain`（渲染层 `game-render` 只依赖 `game-domain`；`game-core` 用 `pub type FireDirection = game_domain::ShotDirection` 保留现有命名与变体名，`ProjectileView.direction: ShotDirection` 直接复用，无需镜像映射）。
 - **速度与轨迹**（现代规则开启时才产生新方向；设计值，MZM 比例见附录 A）：
   - Forwards / Upwards 保持 NES 现值（4 px/tick）。
-  - DiagonalUp：x = `facing * 2.8 px/tick`、y = `-2.8 px/tick`；DiagonalDown：x = `facing * 2.8`、y = `+2.8`；Downwards：x = 0、y = `+4 px/tick`。2.8 以 Q8.8 `Fixed { int: 2, frac: 205 }` 表示（≈2.8008 px/tick），需给 `Fixed` 增加公开构造器 `Fixed::new(int: i8, frac: u8)`（现有字段私有、只有 `from_int`）。`Fixed` 存储仍为 `int: u8, frac: u8`（现有位模式/序列化兼容）；`Fixed::new(int: i8, frac: u8)` 表示有符号值 `int + sign(int)*frac/256`（`Fixed::new(-2, 205)` = −2.801 px/tick），负向余量同样向零截断（负向 5 tick 累计 −2,−5,−8,−11,−14）。斜向比例取自 MZM `ProjectileMove` 的 0.7 系数（附录 A）；绝对基准速度沿用本仓 NES 光束 4 px/tick；**不继承** Samus 水平速度（MZM 有继承，本仓现代规则暂不采用，记录为设计取舍）。
+  - DiagonalUp：x = `facing * 2.8 px/tick`、y = `-2.8 px/tick`；DiagonalDown：x = `facing * 2.8`、y = `+2.8`；Downwards：x = 0、y = `+4 px/tick`。2.8 以 Q8.8 `Fixed { int: 2, frac: 205 }` 表示（≈2.8008 px/tick），需给 `Fixed` 增加公开构造器 `Fixed::new(int: i8, frac: u8)` 与优先公开值访问器 `pub fn q8(self) -> i16`（现有字段私有、只有 `from_int`/`int_part`）。`Fixed` 沿用现有二补码 Q8.8 表示 `int: u8, frac: u8`：`int` 是有符号整数部的高字节，`frac` 是无符号正小数部，值 = `int_part() + frac/256`（`int_y`/`int_x` 把 `frac` 作为正小数送进位）；因此 `Fixed::new(2, 205)` = +2.8008，负向等值用 `Fixed::new(-3, 51)` = −2.8008（−3 + 51/256），`q8()` 返回 `int_part()*256 + frac`（i16）。负向余量同样向零截断（5 tick 累计 −2,−5,−8,−11,−14）。新增构造器/访问器只是暴露既有位模式，不改变既有负值语义与测试（既有 `Fixed { int: 254, frac: 148 }` = −1.421875）。斜向比例取自 MZM `ProjectileMove` 的 0.7 系数（附录 A）；绝对基准速度沿用本仓 NES 光束 4 px/tick；**不继承** Samus 水平速度（MZM 有继承，本仓现代规则暂不采用，记录为设计取舍）。
   - **小数余量**：`move_projectile` 现只使用 `int_part()`；斜向需在 `Projectile` 上为每轴保存 Q8.8 余量（如 `subpixel_x/y: i16`），每 tick 用「余量 + 速度 Q8.8」取向零截断的整数步长、保留有符号余量（正 2.8008 px/tick 的累计步长为 2,3,3,3,3…，5 tick 共 14 px；负向对称 -2,-3,-3,-3,-3…）。Forwards/Upwards 的 `frac=0` 路径步长与现在严格相同（4 px/tick）。
   - 生成帧存活/命中/碰撞/销毁逻辑沿用现有投射物系统；朝向翻转（`facing`）与上下左右偏移见下。
 - **枪口偏移**（现代规则设计值，非 NES 保真证据；实现时统一在 `place_at_arm_cannon` 处理，波束按现有 +4 偏移约定）：
@@ -137,12 +137,12 @@
 ### 4.7 存档、契约与瞬态生命周期
 
 - 现代姿态/瞄准方向/下蹲计时器为瞬态：不写入 `PlayerSnapshot`、`SaveSnapshotV3` 布局与契约字段；`PlayerSnapshot.radius_y` 保持 NES 语义（站立 15）。
-- 复位点（`ModernPose = Standing`、`ModernAim = Forward`、`modern_crouch_timer = 0`）：进入/退出游戏（标题↔游戏）、死亡、重生/新生命、换房（门/电梯）、Morph 进入 Rolling、读档（`restore_snapshot`/`load_from`）、能力/状态重置（`reset_to_new_life` 等）。实现时在对应既有复位函数/转换点统一调用 `reset_modern_state()`，并补对应测试（蹲姿存档→读档复位、死亡/换房/电梯复位）。
+- 复位点（统一表）：**完整复位**（`ModernPose = Standing`、`ModernAim = Forward`、`DiagonalAim = None`、`modern_crouch_timer = 0`）：进入/退出游戏（标题↔游戏）、死亡、重生/新生命、换房（门/电梯）、Morph 进入 Rolling、读档（`restore_snapshot`/`load_from`）、能力/状态重置（`reset_to_new_life` 等）；**仅清 `DiagonalAim = None`**：Skid 切换（MZM `:2281`/`:2287`）。实现时在对应既有复位函数/转换点统一调用 `reset_modern_state()`，并补对应测试（蹲姿存档→读档复位、死亡/换房/电梯复位）。
 - 契约 `player.action` 仍为 10 个 NES 动作名；现代动作观测点（新契约字段/事件或输入脚本+截图）另行设计，不破坏现有 84 场景。
 
 ## 5. 验收
 
-- 单测（每切片）：规则开关默认关闭不变（含全组合测试：仅 enabled、仅 crouch、phase1() 全开）；下蹲迁移表（含负例：下蹲 diagonalAim+斜下时 up 不站起、下蹲跳被天花板挡不跳、下蹲 down 无 Morph 不 Rolling、低天花板阻止站起）；碰撞高度（蹲 7、站起净空 15、默认不变、存档 radius_y 15）；瞄准方向表逐行（含 Running+down=DiagonalDown、diagonalAim 按住保持语义、下蹲禁正上、站起后 timer>0 不立即 Up）；开火方向/弹道（5 方向速度/位移/翻转/枪口偏移/命中销毁/默认不变）；空中向下射击（仅可达姿态）；存档往返与读档复位。
+- 单测（每切片）：规则开关默认关闭不变（含全组合测试：仅 enabled、仅 crouch、phase1() 全开）；下蹲迁移表（含负例：下蹲 `diagonal_aim_state=Down` 或 `aim=DiagonalDown` 时 up 不站起、下蹲跳被天花板挡不跳、下蹲 down 无 Morph 不 Rolling、低天花板阻止站起）；碰撞高度（蹲 7、站起净空 15、默认不变、存档 radius_y 15）；瞄准方向表逐行（含 Running+down=DiagonalDown、`diagonal_aim_state` 按住保持语义、下蹲禁正上、站起后 timer>0 不立即 Up）；开火方向/弹道（5 方向速度/位移/翻转/枪口偏移/命中销毁/默认不变）；空中向下射击（仅可达姿态）；存档往返与读档复位。
 - 可复算输入脚本 + 录屏（人看录像，D8）；默认 256×224 像素不变。
 - 门禁：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；baseline 更新（测试数变化）单独 commit 并写原因；每切片提交后独立 verifier 对抗复核，verdict=pass 才算完成。
 
