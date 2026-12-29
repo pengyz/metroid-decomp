@@ -1844,6 +1844,11 @@ mod tests {
                     map_y: 5,
                     grid: solid_grid(4, 32, 30),
                 },
+                game_render::WorldPage {
+                    map_x: 6,
+                    map_y: 6,
+                    grid: solid_grid(5, 32, 30),
+                },
             ],
         };
         let mut single_projection = NesSceneProjection::new();
@@ -1861,5 +1866,13 @@ mod tests {
                 assert_eq!(a, b, "竖滚 NES 单屏窗口 ({tx},{ty}) 必须与单屏投影一致");
             }
         }
+        // 扩展列同样必须取 pages 的世界格（横滚测试的竖滚对称断言）：tx32 跨入 map_x 6（tile 3）；
+        // 底部行 ty30 落在 map_y 6 行 29（tile 5）。
+        assert_eq!(scene.background.columns, 48);
+        let top_extension = scene.background.cells[32];
+        assert_eq!(top_extension.tile, 3);
+        let bottom_row = usize::from(single.background.rows) - 1;
+        let bottom_extension = scene.background.cells[bottom_row * usize::from(scene.background.columns) + 32];
+        assert_eq!(bottom_extension.tile, 5);
     }
 }

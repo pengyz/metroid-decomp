@@ -825,6 +825,11 @@ mod tests {
 
     #[test]
     fn wide_view_anchors_to_displayed_page_cell_during_pending_room_transition() {
+        // verifier-s2 P2 定位说明：本用例只覆盖 `wide_view` 的基准格 anchor（基准格取当前
+        // 显示页对应世界格、base page 等于该布局），不覆盖 `project_wide_game` 的 NES 单屏窗口
+        // 投影（该投影的回归由 game-render-nes 的
+        // `project_wide_nes_window_matches_single_screen_when_display_page_differs` /
+        // `..._vertical_scroll_pending` 覆盖）；瞬态帧扩展列沿用旧邻房格属已知 P2。
         // 回归（verifier-s2 P2 测试缺口）：滚动刚触发 pending_room 的瞬态帧里
         // display_page 与 active_page 奇偶不一致——宽视口基准格必须取当前显示页
         // 对应的房间格（other_layout_cell；未装载时退化为 layout_cell）。

@@ -132,7 +132,7 @@
 ### Task 5: S2 验收与对抗复核
 
 - [x] 生成截图（默认 256×224 与 `--widescreen --map-overlay`，重点验证宽屏无右侧空白、minimap 在视口右上角）并人工确认。
-- [ ] 派独立 verifier 子 agent（证伪立场），复核 S2 全部 commit 与默认路径像素不变性；verdict=pass 才进入 S3。
+- [x] 派独立 verifier 子 agent（证伪立场），复核 S2 全部 commit 与默认路径像素不变性；verdict=pass 才进入 S3。（`verifier-s2` 2026-12-29 第二轮对 HEAD `f1eb1131`：VERDICT pass，985 passed/0 failed，独立 3200 帧复现 `mismatch_frames=0`，正常帧扩展列 2497 帧 0 错格，零回退。P2 三项：① view.rs 新测试只验基准格，已在注释中标明定位与真正 P1 覆盖在 scene.rs；② pending_room 瞬态帧扩展列沿用旧邻房格 1 帧错格，按本计划的更正记录判为可接受 P2；③ 竖滚测试已补扩展列断言。）
 
 ---
 
