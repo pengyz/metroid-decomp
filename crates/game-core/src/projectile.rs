@@ -154,12 +154,12 @@ impl Projectile {
         }
     }
 
-    /// 设动画（旧 `InitObjectXSlotAnimIndex` / `SetBulletAnim`：reset=index、delay=0）。
     /// 当前动画 reset 索引（测试断言占位帧用）。
     pub(crate) fn anim_reset_index(&self) -> u8 {
         self.anim_reset
     }
 
+    /// 设动画（旧 `InitObjectXSlotAnimIndex` / `SetBulletAnim`：reset=index、delay=0）。
     pub(crate) fn set_animation(&mut self, reset: u8) {
         self.anim_reset = reset;
         self.anim_index = reset;

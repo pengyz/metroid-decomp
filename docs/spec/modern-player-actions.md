@@ -3,7 +3,7 @@
 > 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
 > 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
 > 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
-> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）；其余切片待实施。
+> 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计与占位帧映射）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；其余切片待实施。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
 > [现代化适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)。
@@ -34,7 +34,7 @@
 | 面 | 现状 | 证据 |
 |---|---|---|
 | 动作态 | `PlayerAction` 10 态（Standing/Running/Jumping/Rolling/AimingUp/EnteringDoor/JumpingAimingUp/Dead/Exploding/Elevator），无蹲/斜向/向下 | `crates/game-domain/src/player.rs:6` |
-| 开火方向 | `FireDirection { Forwards, Upwards }`；`FireRequest { direction, facing, origin }`；武器层只分这两类 | `crates/game-core/src/player.rs:185-193`、`crates/game-core/src/weapons.rs:243,271,284,306,311` |
+| 开火方向 | `ShotDirection { Forwards, Upwards, DiagonalUp, DiagonalDown, Downwards }`（`game-domain`）；`game-core` 以 `FireDirection` 别名沿用；`FireRequest { direction, facing, origin }`；默认关闭时只产生 Forwards/Upwards | `crates/game-core/src/player.rs`（`FireDirection` 别名）、`crates/game-core/src/weapons.rs` |
 | 输入 | `Buttons { left, right, up, down, jump, shoot, start, select }`，无独立对角瞄准键 | `crates/game-domain/src/input.rs` |
 | 站/跳瞄准 | 站立按住 `up` → `AimingUp`（`tick_standing`）；跳跃按住 `up` → `JumpingAimingUp`（`tick_jumping`） | `crates/game-core/src/player.rs:1184-1185`（站立 up）、`:1431-1432`（跳跃 up）、`:2131`（`set_aiming_pose`） |
 | 碰撞高度 | `radius_y: u8`，站立 `HALF_HEIGHT=15`、滚球 `ROLL_HALF_HEIGHT=8`；`collision_half_height()` 供多数碰撞点使用，但以下点直接读 `radius_y`：`player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`:1161`（动画帧写半径）、`:1578`（滚球半径调整）、`tile_blast.rs:308` | `crates/game-core/src/player.rs:35,46,724` |
@@ -76,7 +76,7 @@
   - `standing_clearance_half_height()`：站起/蹲跳净空检查使用站立半高 `HALF_HEIGHT`（15）；**不得复用 NES 带 `& 7` 对齐门的 `check_move_up`**（真实地面站姿 `y=floor_top-15` 恒为 `y≡1 mod 8`，`check_move_up` 的 `y-radius-8` 永不对齐而恒放行）。判定按 MZM `SamusCheckCollisionAbove(站立顶行)` 几何重叠：站立盒顶行 `row = floor((y_stand - 15)/8)`（与蹲姿盒顶 `y_stand-7` 相差恰好 8px，顶行瓦片不与蹲姿盒重叠），沿水平盒 `HALF_WIDTH` 逐列查 `RoomLayout::is_passable`（含滚屏翻页/借位语义），实现为 `Player::modern_standing_clearance_blocked(room, standing_y)`。
   - 物理碰撞调用点统一走 `collision_half_height()`（`check_move_horizontal_door`、`step_physics` 竖直位移 `ry`、`check_move_down`、`check_move_up`、`standing_on_elevator`、`crates/game-core/src/tile_blast.rs:308`）；`apply_anim_frame_radii` 与滚球起身 `radius_y += 8` 保持 NES 语义不动（旧行号 `:1161`/`:1578`）。下蹲中心偏移为瞬态：`reset_modern_state()` 若当前 Crouching 先撤销偏移；`export_snapshot()` 在蹲姿导出站立中心（`PlayerSnapshot`/`SaveSnapshotV3` 不加字段），读档复位 Standing。默认关闭时所有值不变。
   - 校准测试：默认关闭时站立/滚球高度与像素不变；开启下蹲 `collision_half_height()==11`、几何顶 `y_stand-7`/底 `y_stand+15`、站起净空仍按 15 判定；低天花板（真实地面 y=177 站立 / y=181 蹲姿、实心行与几何重叠）阻止站起/起跳；蹲姿多帧不下坠；蹲姿存档读档后 `radius_y==15`、中心/姿态复位 Standing；规则关闭下一 tick 撤销偏移；空中 Standing 不得进入下蹲；落地按住 down 无新边沿不得进入 NES Rolling；转向不重置/不递增计时；Rolling 空中保持 Forward 且不产生向下/斜下开火。
-  - 2026-12-30 说明：现代瞄准纯函数 `resolve_modern_aim` 推迟到 Task 6 实现（Task 3 下蹲期间 `modern_aim` 暂时保持 Forward）；本仓无 Skid 动作状态，Skid 仅清 `DiagonalAim` 的规则在实现 Skid 前不适用。
+  - 2026-12-30 说明：现代瞄准纯函数 `resolve_modern_aim` 已在 Task 6 实现（`crates/game-core/src/player.rs` 的 `AimPose` + `resolve_modern_aim` + `fire_direction_for_aim`；地面/行走/下蹲已接入，空中行仅纯函数覆盖、接线在 Task 7）；本仓无 Skid 动作状态，Skid 仅清 `DiagonalAim` 的规则在实现 Skid 前不适用。
 
 ### 4.4 瞄准方向
 
@@ -112,7 +112,7 @@
 
 ### 4.5 开火与弹道
 
-- `ShotDirection`（`game-domain`）为 `Forwards | Upwards | DiagonalUp | DiagonalDown | Downwards`；`game-core` 以 `FireDirection` 别名沿用（`crates/game-core/src/player.rs:185`）；`FireRequest` 保持 `{ direction, facing, origin }` 三个字段（不加冗余 `modern_aim`），由当前 `ModernAim` 映射得到 `FireDirection`（Forward→Forwards、Up→Upwards、其余同名映射）。
+- `ShotDirection`（`game-domain`）为 `Forwards | Upwards | DiagonalUp | DiagonalDown | Downwards`；`game-core` 以 `FireDirection` 别名沿用（`crates/game-core/src/player.rs` 的 `pub type FireDirection = game_domain::ShotDirection`）；`FireRequest` 保持 `{ direction, facing, origin }` 三个字段（不加冗余 `modern_aim`），由当前 `ModernAim` 映射得到 `FireDirection`（Forward→Forwards、Up→Upwards、其余同名映射；实现为 `fire_direction_for_aim`）。
 - 投射物模型：`Projectile.upward: bool` 改为单一 `direction: ShotDirection`（保留 `facing` 决定水平朝向/翻转），`player.rs`/`weapons.rs`/`projectile.rs` 全部方向分支由它推导。`ShotDirection { Forwards, Upwards, DiagonalUp, DiagonalDown, Downwards }` 定义在 `game-domain`（渲染层 `game-render` 只依赖 `game-domain`；`game-core` 用 `pub type FireDirection = game_domain::ShotDirection` 保留现有命名与变体名，`ProjectileView.direction: ShotDirection` 直接复用，无需镜像映射）。
 - **速度与轨迹**（现代规则开启时才产生新方向；设计值，MZM 比例见附录 A）：
   - Forwards / Upwards 保持 NES 现值（4 px/tick）。
@@ -125,7 +125,7 @@
   - DiagonalUp：±8、y −16（波束 ±12、y −20）
   - DiagonalDown：±8、y +8（波束 ±12、y +12）
   - Downwards：±1、y +8（波束 ±1、y +12）
-- 动画帧：占位阶段全部复用现有常规弹帧 27（导弹复用 141/139/143 映射，斜向/向下导弹暂用 141）；正式现代弹道帧在 Task 8/9 加入 `game-render-nes` 现代帧表并登记来源（§4.6）。不改 ROM 资产包格式与 NES 帧表。
+- 动画帧：占位阶段全部复用现有常规弹帧 27（导弹复用 141/139/143 映射，斜向/向下导弹暂用 141）；正式现代弹道帧在 Task 8/9 加入 `game-render-nes` 现代帧表并登记来源（§4.6）。不改 ROM 资产包格式与 NES 帧表。**占位限制**：斜向/向下波束的轨迹表目前仅 `Upwards` 走垂直轨迹表，`DiagonalUp/DiagonalDown/Downwards` 暂用水平波束表（会覆盖斜向/向下速度），待 Task 7/8 扩展波束轨迹。
 - 现代规则关闭时 `FireDirection` 只产生 `Forwards`/`Upwards`，既有行为不变（回归测试）；`Fixed` 公开构造器与余量累计对 `frac=0` 的既有速度不改变任何 tick 结果。
 - 验收：方向表逐项测试（速度/每 tick 位移/面向翻转/枪口偏移/命中销毁/默认方向不变）；`Fixed` 数值精确断言与 5 tick 累计位置序列断言（`2.8008` 正/负两向）；默认 `Forwards/Upwards` 像素与位置逐 tick 不变。
 

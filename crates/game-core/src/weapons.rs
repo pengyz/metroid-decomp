@@ -2021,6 +2021,18 @@ mod tests {
                 [-2, -5, -8, -11, -14],
                 [-2, -5, -8, -11, -14],
             ),
+            (
+                FireDirection::DiagonalUp,
+                Facing::Right,
+                [2, 5, 8, 11, 14],
+                [-2, -5, -8, -11, -14],
+            ),
+            (
+                FireDirection::DiagonalDown,
+                Facing::Left,
+                [-2, -5, -8, -11, -14],
+                [2, 5, 8, 11, 14],
+            ),
         ];
         for (direction, facing, expected_x, expected_y) in cases {
             let (mut weapons, mut player) = empty_weapons();

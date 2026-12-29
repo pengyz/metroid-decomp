@@ -41,7 +41,6 @@ pub enum DiagonalAim {
     Down,
 }
 
-/// 现代瞄准方向（瞬态，供开火与渲染读取）。
 /// 投射物飞行方向（Phase 1 现代开火；`game-core` 以 `FireDirection` 别名沿用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShotDirection {
@@ -53,6 +52,7 @@ pub enum ShotDirection {
     Downwards,
 }
 
+/// 现代瞄准方向（瞬态，供开火与渲染读取）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ModernAim {
     #[default]

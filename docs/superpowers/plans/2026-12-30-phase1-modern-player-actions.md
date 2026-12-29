@@ -133,7 +133,7 @@
 - Modify: `crates/game-core/src/weapons.rs`（5 方向速度/枪口偏移/动画帧选择 + `move_projectile` 用 Q8.8 余量累计向零截断）
 - Modify: `crates/game-core/src/projectile.rs`（`Projectile.upward: bool` → `direction: ShotDirection` + 每轴 `subpixel_x/y` 余量；移动/碰撞/翻转）
 - Modify: `crates/game-domain/src/modern.rs` + `crates/game-domain/src/lib.rs`（`ShotDirection` 定义与导出）
-- Modify: `crates/game-render/src/view.rs` 的 `ProjectileView.direction: ShotDirection` 与 `crates/game-render-nes/src/scene.rs` 弹道帧选择（占位帧映射；仅方向字段透传，像素默认路径不变）
+- Modify: `crates/game-render/src/view.rs` 的 `ProjectileView.direction: ShotDirection`；`crates/game-render-nes/src/scene.rs` 仅测试字面量补 `direction`（方向字段暂无 render-nes 消费者，帧选择在 Task 8/9）
 - Modify: `crates/game-app/src/view.rs`（构造 `ProjectileView` 补 `direction`）与 `crates/game-render-nes/src/scene.rs` 测试字面量
 - Modify: `crates/game-core/src/player.rs`、`crates/game-core/src/weapons.rs`、`crates/game-core/src/projectile.rs` 测试
 
@@ -166,6 +166,8 @@
 3. 运行 workspace 测试与格式检查确认通过。
 
 **Commit (6):** `feat(core): 现代瞄准方向表（Phase 1 M3）`
+
+**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `AimPose { Standing, Running, Crouching, Air }`、`resolve_modern_aim(...) -> (ModernAim, DiagonalAim)` 与 `fire_direction_for_aim`；`tick_standing`/`tick_aiming_up`/`tick_running_ground`/`tick_modern_crouch`/`stand_from_crouch` 接入（`diagonal_aim_active()` 控制地面/行走/蹲姿；站起保留 `crouch_timer` 并每帧递减；下蹲/站立 down 不再直接进 NES Rolling）；`modern_standing_clearance_blocked` 对出界行（`row >= layout.rows`）按可通行处理（verifier-p1-m2b P2-1）。纯函数覆盖 spec §4.4 全表（含空中行，接线留 Task 7）与 P1-1 回归（AimingUp+held down、落地 held up+down）；斜向/向下波束轨迹占位说明见 spec §4.5。
 
 ---
 
