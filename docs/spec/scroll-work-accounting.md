@@ -15,9 +15,9 @@ Kraid 31 真偏移 6px），即 emu 在滚动期会「吞掉」部分帧、rust 
 
 | # | 事实 | 证据 |
 |---|---|---|
-| F1 | rust 只在**载房窗**累计 `work_cycles`，滚动/对象更新期不累计 | `crates/game-core/src/world/camera/scroll.rs:46`（新载房清零）、`:71`（`dropped = ((LOAD_BASE_CYCLES + work_cycles)/FRAME_CYCLES).max(1)` → `iter_bogged`），全部累加点都在载房径：`crates/game-core/src/world/room_draw.rs:128/132/172/196/703/885` |
-| F2 | 帧预算与载房基线的单一定义 | `crates/game-core/src/world/room_draw.rs:74` `LOAD_BASE_CYCLES = 28454`、`:75` `FRAME_CYCLES = 29780` |
-| F3 | 周期模型现存只有**载房族** `model_*`，没有敌人 AI 的每帧周期模型 | `crates/game-core/src/frame/cycles.rs`（`model_fill_room_ram`/`model_draw_metatile_*`/`model_load_enemy` 等） |
+| F1 | rust 只在**载房窗**累计 `work_cycles`，滚动/对象更新期不累计 | `crates/legacy-core/src/world/camera/scroll.rs:46`（新载房清零）、`:71`（`dropped = ((LOAD_BASE_CYCLES + work_cycles)/FRAME_CYCLES).max(1)` → `iter_bogged`），全部累加点都在载房径：`crates/legacy-core/src/world/room_draw.rs:128/132/172/196/703/885` |
+| F2 | 帧预算与载房基线的单一定义 | `crates/legacy-core/src/world/room_draw.rs:74` `LOAD_BASE_CYCLES = 28454`、`:75` `FRAME_CYCLES = 29780` |
+| F3 | 周期模型现存只有**载房族** `model_*`，没有敌人 AI 的每帧周期模型 | `crates/legacy-core/src/frame/cycles.rs`（`model_fill_room_ram`/`model_draw_metatile_*`/`model_load_enemy` 等） |
 | F4 | emu 滚动期丢帧节奏：a2 r31 = 1704/1709/1714/1719/1724（每 5 帧）；a4 r37 = 1701/1706/…；a3 r10 = 1694/1707/1712/…；a0 r05、a0 r21、a1 r03 = 0 | room-sweep §8.7 |
 | F5 | 清空 6 个敌槽（`status=0`）后丢帧**全消失**、每帧 2px 无停顿 | `case-probe-lag-2-31-noen`（§8.7） |
 | F6 | 滚动期活跃敌槽名册（`f60`/`f120` 采集，本次只读复算） | 见 §2.1 |
@@ -25,7 +25,7 @@ Kraid 31 真偏移 6px），即 emu 在滚动期会「吞掉」部分帧、rust 
 ### 2.1 滚动期敌槽名册（复算口径）
 
 口径：`$0400 + slot*16` 为敌对象；敌类型在 EnsExtra 镜像 `$6AF4 + slot*16 + 14`
-（`crates/game-core/src/enemy/state.rs:67` `ENS_EXTRA::TYPE=14`、`:277` `ENEMY_STRIDE=16`、
+（`crates/legacy-core/src/enemy/state.rs:67` `ENS_EXTRA::TYPE=14`、`:277` `ENEMY_STRIDE=16`、
 `:127` `SLOT_COUNT=12`）；`ram.hex` 第二段正是 `$6AF4-$6BD3`（448 hex）。
 
 | 区/房 | f60 活跃 | f120 活跃 | 类型 |
@@ -291,7 +291,7 @@ V1 标定完成后，下面五条**同时**成立才算 V1 通过：
    注：§8.7 的 FC 读数（31 = 1701/1706/…）与这张表差一帧，是「同一停摆被两种采样点各记一次」，
    落地以 `room_sweep` 像素 `diff==0` 裁决，不以帧号凑数；
 3. **Brinstar 21 与 Norfair 03 不得新增丢帧**（类型权重下界的守门条件）；
-4. `cargo test -p game-core` 用例数 ≥ 1003 且全绿；
+4. `cargo test -p legacy-core` 用例数 ≥ 1003 且全绿；
 5. Tourian 6/10 在 V1 权重下若仍丢帧但节奏不匹配 ⇒ **记录为 V2 输入，不算 V1 失败**（不扩面）。
 
 推翻判据（让本模型下台的实测）：任一新房在**滚动 2px/帧、活跃敌槽名册为 Kraid 同族类型
@@ -301,13 +301,13 @@ V1 标定完成后，下面五条**同时**成立才算 V1 通过：
 
 | 文件 | 改动 |
 |---|---|
-| `crates/game-core/src/world/camera/scroll.rs` | `stream_column_kick`/`stream_row_kick` 里置「本迭代流送了一列」flag；移除只在 `is_load` 分支里计费的旧形（`:71` 的 `dropped` 只服务载房窗，保持原样） |
-| `crates/game-core/src/frame/tick.rs` | `game_engine`（`:661`）尾部调 `account_iteration_work(mem)`：迭代开始时清 flag，结束按当帧名册+列流算 `work`，超 `FRAME_CYCLES` 就 `iter_bogged(1)` |
-| `crates/game-core/src/world/room_draw.rs` | 新增 `BASE_FRAME_CYCLES`、`COLUMN_STREAM_CYCLES`、`enemy_frame_cost(type)` 权重表（与 `:74-75` 的 `LOAD_BASE_CYCLES`/`FRAME_CYCLES` 同址，保持单一定义） |
+| `crates/legacy-core/src/world/camera/scroll.rs` | `stream_column_kick`/`stream_row_kick` 里置「本迭代流送了一列」flag；移除只在 `is_load` 分支里计费的旧形（`:71` 的 `dropped` 只服务载房窗，保持原样） |
+| `crates/legacy-core/src/frame/tick.rs` | `game_engine`（`:661`）尾部调 `account_iteration_work(mem)`：迭代开始时清 flag，结束按当帧名册+列流算 `work`，超 `FRAME_CYCLES` 就 `iter_bogged(1)` |
+| `crates/legacy-core/src/world/room_draw.rs` | 新增 `BASE_FRAME_CYCLES`、`COLUMN_STREAM_CYCLES`、`enemy_frame_cost(type)` 权重表（与 `:74-75` 的 `LOAD_BASE_CYCLES`/`FRAME_CYCLES` 同址，保持单一定义） |
 | `docs/spec/scroll-work-accounting.md` | 本文（标定完成后补实测表与残差） |
 
 名册读取口径（与 §2.1 同一 API，不新增第二处解析）：`Manager::set_page_index(slot*16)` +
-`Manager::enemy_type()`（`crates/game-core/src/enemy/state.rs:725`，读 `EnsExtra(+14)`）。
+`Manager::enemy_type()`（`crates/legacy-core/src/enemy/state.rs:725`，读 `EnsExtra(+14)`）。
 
 不碰 `samus/`、`render/`（属 #6/#12 写面），不碰 `gates/`、`data/status/`（属 #15 写面）。
 
@@ -339,7 +339,7 @@ V1 标定完成后，下面五条**同时**成立才算 V1 通过：
 故以该文件为唯一数据源）。
 判定口径：列边界帧 = `ScrollX % 8 == 0` 且比前一帧大；超预算 = 该帧 `FC` 增量 0（§2.3.2）。
 `EnsExtra = $6AF4 + slot*16`，字段 0=status、3=animFrame、4=animDelay、6=animIndex、
-13=jumpDsplcmnt、14=type、15=data1F（`crates/game-core/src/enemy/state.rs`）。
+13=jumpDsplcmnt、14=type、15=data1F（`crates/legacy-core/src/enemy/state.rs`）。
 
 ```sh
 python3 analysis/_probe/stall_cost_model.py --area 2 --room 29
@@ -397,14 +397,14 @@ python3 analysis/_probe/stall_cost_model.py --area 2 --room 29
 
 ### 8.1 落地形态
 
-- `Manager` 新增 `frame_streamed: bool`（`crates/game-core/src/state.rs`）：本拍是否做过
-  流送列/行写；`stream_column_kick` / `stream_row_kick`（`crates/game-core/src/world/camera/scroll.rs`）
-  首行置位；`game_engine`（`crates/game-core/src/frame/tick.rs`）每拍起清。
+- `Manager` 新增 `frame_streamed: bool`（`crates/legacy-core/src/state.rs`）：本拍是否做过
+  流送列/行写；`stream_column_kick` / `stream_row_kick`（`crates/legacy-core/src/world/camera/scroll.rs`）
+  首行置位；`game_engine`（`crates/legacy-core/src/frame/tick.rs`）每拍起清。
 - `account_iteration_work(mem)`（同文件）：`room_load_phase != 0` 直接返回（载房窗仍由
   `check_update_name_table` 的 `is_load` 径自算 `dropped`）；否则
   `work = BASE_FRAME_CYCLES(+COLUMN_STREAM_CYCLES if frame_streamed) + Σ enemy_frame_cost(type)`，
   名册遍历 `0..SLOT_COUNT`，`status_raw()!=0` 为活跃；`work > FRAME_CYCLES` ⇒ `iter_bogged(1)`。
-- 常量单点定义在 `crates/game-core/src/world/room_draw.rs`：`BASE_FRAME_CYCLES=18000`、
+- 常量单点定义在 `crates/legacy-core/src/world/room_draw.rs`：`BASE_FRAME_CYCLES=18000`、
   `COLUMN_STREAM_CYCLES=8200`，`enemy_frame_cost(t)`：`8→300 / 9→800 / 10→600`，其它类型
   **未标定**给 300（保底）。
 
@@ -664,7 +664,7 @@ v14b 因此只改三件事：
    - **本拍才抬起**（`load_started_this_frame`）⇒ 件序全部照跑（门链要靠它们推进，v13 一刀切才把 f486 打成 369）；
    - **窗后续写拍**（进入本拍时 phase≠0）⇒ `obj_draw_frame` 不写页 + 不尾清 + 提前返回。
 
-字段落点：`crates/game-core/src/state.rs` 的 `Manager` 加 `draw_interrupted` / `in_samus_update` /
+字段落点：`crates/legacy-core/src/state.rs` 的 `Manager` 加 `draw_interrupted` / `in_samus_update` /
 `load_started_this_frame` 三个 bool（断点状态的唯一落点；`world/`+`frame/` 写面外的最小必要越界，
 与 #21 的 `frame_streamed` 同一处理方式）。
 
@@ -688,7 +688,7 @@ v14b 因此只改三件事：
 #### 9.10.3 复跑
 
 ```sh
-cargo build -p game-core --bin rust_screenshot
+cargo build -p legacy-core --bin rust_screenshot
 python3 tools/l4_diff_run.py run case-mechanism-door-transition
 python3 tools/l4_diff_run.py run case-mechanism-scrollseam-probe
 python3 tools/l4_diff_run.py run case-mechanism-input-conflict
@@ -721,7 +721,7 @@ python3 tools/l4_diff_run.py run case-mechanism-input-conflict
 f1098 写 0 次、f1099 写 128 次（槽 5–63，发生在帧内较晚处）。机制归属见 §9.11.5.3，仍需另开卡定谳。
 本节的**实测结果不受影响**（下节三案像素判据）。
 
-#### 9.11.2 实现（`crates/game-core/src/render/oam.rs`，单文件）
+#### 9.11.2 实现（`crates/legacy-core/src/render/oam.rs`，单文件）
 
 - 删掉 `obj_draw_frame` 头的早退守卫（窗内对象继续走 `ObjDrawFrame` 全径：动画帧/径/可见性判定都照跑）。
 - `draw_sprite_stream` 增加 `dry = mem.draw_interrupted && !mem.load_started_this_frame`：
@@ -737,7 +737,7 @@ f1098 写 0 次、f1099 写 128 次（槽 5–63，发生在帧内较晚处）�
 | `case-mechanism-input-conflict` | 11 | 10 一致；c673=0、c674=**84**、c676=**0**、c678=**0** |
 | `case-scrollseam-probe` | 14 | **14/14 全 0**（含 f1100） |
 
-`cargo test -p game-core` 合计 **1033 passed / 0 failed**；`gates/cli.py check` **PASS=24 FAIL=0 SKIP=3 TOLERATED=1**。
+`cargo test -p legacy-core` 合计 **1033 passed / 0 failed**；`gates/cli.py check` **PASS=24 FAIL=0 SKIP=3 TOLERATED=1**。
 
 #### 9.11.4 未达成/边界（含机制标注）
 

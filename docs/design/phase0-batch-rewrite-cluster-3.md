@@ -13,13 +13,13 @@
   - **规则**：EnemyMove（8058 族）——四向移动+碰撞检测+失败反弹
   - **输出**：EnemyState（位置写回 RAM）
 - **敌人失败反弹例程**（`bank01:80B8-8312`（EnemyIfMoveFailedUp/Down/Left/Right）——refs asm 考证（bank:addr（写径实证（A 级原文））））——敌人移动失败反弹（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/game-core/src/enemy/common.rs:43`）
+- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/legacy-core/src/enemy/common.rs:43`）
 
 ### 第二步：域结构（enemy::movement（敌人移动））
 
-- **域方法**（`crates/game-core/src/enemy/common.rs:43`）：`enemy_move_effects`（敌人移动效果（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyMove（8058 族）→写回
-- **域方法**（`crates/game-core/src/enemy/common.rs:117`）：`enemy_get_delta_y`（敌人垂直 delta（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyGetDeltaY（8244 族）→写回
-- **域方法**（`crates/game-core/src/enemy/common.rs:170`）：`enemy_stream_exec`（敌人流执行（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyStream（822B 族）→写回
+- **域方法**（`crates/legacy-core/src/enemy/common.rs:43`）：`enemy_move_effects`（敌人移动效果（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyMove（8058 族）→写回
+- **域方法**（`crates/legacy-core/src/enemy/common.rs:117`）：`enemy_get_delta_y`（敌人垂直 delta（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyGetDeltaY（8244 族）→写回
+- **域方法**（`crates/legacy-core/src/enemy/common.rs:170`）：`enemy_stream_exec`（敌人流执行（R-mv-2 速度积分面））——RAM 态→EnemyState→EnemyStream（822B 族）→写回
 
 ### 第三步：memmap 适配（RAM 态→EnemyState）
 
@@ -34,7 +34,7 @@
 ### 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/enemy/common.rs`（enemy_delta_sign_mag/enemy_get_delta_y/enemy_type_times2_plus_facing）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/enemy/common.rs`（enemy_delta_sign_mag/enemy_get_delta_y/enemy_type_times2_plus_facing）
 
 ### 第六步：registry 登记+独立复审
 

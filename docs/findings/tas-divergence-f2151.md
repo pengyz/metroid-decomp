@@ -6,7 +6,7 @@
 > （本例 0x27）⇒ f2151 首分歧。修后 10000 帧窗口首分歧为 **null**。
 > 附带修正：该字节在 `DrawEnemy` 里是**从 0 每帧 +1、到 `$19` 完成死亡**的累加器，
 > 不是倒计时——旧形「每帧减 1、≤0 完成」方向也反了。
-> 任务 #60（writeScope `crates/game-core/src/enemy/` + 本文件；`frame/tests.rs` 一行断言经 PMO
+> 任务 #60（writeScope `crates/legacy-core/src/enemy/` + 本文件；`frame/tests.rs` 一行断言经 PMO
 > 授权作为连带修正）。基线 `6a48c05d`，分支 `lane/roll`，worktree `/home/peng/workspace/wt-roll`。
 
 ## 1. 复现
@@ -27,8 +27,8 @@ python3 tools/tas_replay_diff.py replay \
 修复前的对照（同一份 emu trace，只换 rust 腿代码；worktree 内操作，先备份 `framework.rs`）：
 
 ```bash
-git checkout HEAD -- crates/game-core/src/enemy/framework.rs
-cargo run -q -p game-core --bin rust_screenshot -- \
+git checkout HEAD -- crates/legacy-core/src/enemy/framework.rs
+cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule analysis/tas-f2151-final/scenario-rust.sched \
   --out /tmp/old-rust-shots --state-out /tmp/old-rust.state.jsonl
 ```
@@ -62,7 +62,7 @@ cargo run -q -p game-core --bin rust_screenshot -- \
 ```
 
 敌槽基址 `$0400 + i*16`。`$0416` = 槽 1 的 `+6` = `chunkyExplosionTimer`
-（同址三名：`movementInstrIndex` / `speedSubPixelY` 也落在这一字节——`crates/game-core/src/enemy/state.rs:22-45`
+（同址三名：`movementInstrIndex` / `speedSubPixelY` 也落在这一字节——`crates/legacy-core/src/enemy/state.rs:22-45`
 已按「同址多义不美化」分别暴露访问器；本路径按 `chunkyExplosionTimer` 语义使用）。
 
 **A 级（ROM 汇编）**：`refs/m1disasm/SRC/prg7_engine.asm`
@@ -104,7 +104,7 @@ cargo run -q -p game-core --bin rust_screenshot -- \
 
 **A 级（Rust 落点，HEAD 版）**：
 
-- `crates/game-core/src/enemy/framework.rs:257`：`mem.enemy(slot_of(px as u8)).set_data06(anim);`
+- `crates/legacy-core/src/enemy/framework.rs:257`：`mem.enemy(slot_of(px as u8)).set_data06(anim);`
 - `framework.rs::update_enemy_explode`：读 `data06` 后 `timer - 1`，`timer <= 0` 时 `enemy_complete_death`
 
 两者叠加：初值 0x27 + 每帧减 1 ⇒ f2151 时槽 1 该字节 rust `0x27` / emu `0x00`
@@ -112,12 +112,12 @@ cargo run -q -p game-core --bin rust_screenshot -- \
 
 ## 4. 修法
 
-只动 `crates/game-core/src/enemy/framework.rs` 的两处 + 一个断言：
+只动 `crates/legacy-core/src/enemy/framework.rs` 的两处 + 一个断言：
 
 1. `framework.rs:262`：`set_data06(0)`（注释引 `07:F68D-07:F698` 的 A 清零）；
 2. `update_enemy_explode`（`framework.rs:394-407`）：改为
    `if timer >= 0x19 { enemy_complete_death } else { set_data06(timer + 1) }`；
-3. `crates/game-core/src/frame/tests.rs:1417-1420`（PMO 授权的写面例外，单独 commit；断言实际在 :1420，卡面/PMO 转录作 :1415 为行号偏移）：
+3. `crates/legacy-core/src/frame/tests.rs:1417-1420`（PMO 授权的写面例外，单独 commit；断言实际在 :1420，卡面/PMO 转录作 :1415 为行号偏移）：
    `assert!(timer > 0, ...)` → `assert_eq!(timer, 0, ...)`，去掉「循环跑到拾取」的旧断言，
    保留 `assert_eq!(status_wram, 5)`。
 
@@ -131,7 +131,7 @@ cargo run -q -p game-core --bin rust_screenshot -- \
 | TAS 2200 帧 | 比较 2175 · 分歧 0 · 首分歧 null；f2151 `$0416` 两侧 `0x00` ✓ |
 | TAS 10000 帧 | 比较 9967 · 分歧 0 · 首分歧 null（> f2151，已后移出窗口） |
 | 修复前对照（同 emu trace） | f2151 `$0416` offset 22：emu `0x00` / rust `0x27`；共 50 帧分歧 ✓ 复现 |
-| `cargo test -p game-core`（wt-roll） | 14 个 target 合计 **1071 passed / 0 failed** |
+| `cargo test -p legacy-core`（wt-roll） | 14 个 target 合计 **1071 passed / 0 failed** |
 | `python3 gates/cli.py check` | 见 §5.1 实跑输出 |
 | `python3 tools/l4_diff_run.py run-all --skip-emu`（wt-roll） | 172 格全 **blocked**（worktree 缺 emu 侧 `.l4prov.json` 锚，工具拒跑）；diff 0 / match 0，**不可与 #55 的 171/172 比较**，见 §6 |
 
