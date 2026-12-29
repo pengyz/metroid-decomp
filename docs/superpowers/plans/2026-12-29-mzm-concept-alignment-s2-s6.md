@@ -214,16 +214,19 @@
 - 测试：默认路径像素回归；相机平移 8px 时背景偏移一致。
 - 提交 `feat(render): 相机成为渲染输入`。
 - [x] Task 13 已落地（2026-12-29）：`game-render` `WideView` 新增 `camera: Option<CameraOffset>`；`game-app::view::wide_view` 以 NES scroll 填充相机（默认路径像素不变）；`game-render-nes::project_wide_camera` 以相机像素偏移从世界图格取景（相机等于 scroll 时沿用页奇偶路径）；测试：默认相机=scroll 与默认路径背景逐格一致、相机右移 8px 背景左移一格（render-nes 48 tests）。
+- 更正（2026-12-29，verifier-s4 P1/P2）：相机路径精灵补差改为 `(scroll - nes_fine) - (camera - camera_fine)` 且跳过 `SMALL_SPRITE_FLAG`（HUD 固定屏幕坐标），新增精灵位移/HUD 固定断言（render-nes 49 tests）；`CameraState` 分离 `desired_*`（gCamera）与 `displayed_*`（gBg1），速度帽只作用显示偏移；`CameraVelocityCaps::default()` 改 ±2 可见像素（`EIGHTH_BLOCK_SIZE=8` 子像素）；变形球 `morph_offset_y` 仅在无生效区域退化路径生效；`view.rs` 测试补 `wide_view.camera == Some(scroll)` 断言。
 
 ## 切片 S5：连接与模式
 
 ### Task 14: 连接数据进入 RoomGraph
 - `game-domain::room_graph` 增加 `RoomEdge { from: RoomKey, kind, to: RoomKey, door: Option<DoorLink> }`；NES 门/电梯/世界图派生连接；测试 `default_room_graph` 有门边/电梯边/世界图邻边（取真实门表样例）。
 - 提交 `feat(engine): 房间图连接边数据化`。
+- [x] Task 14 已落地（2026-12-29）：`RoomEdge` 增 `kind: RoomEdgeKind{WorldMap,Door,Elevator}`、`door: Option<DoorLink>`，`connect_edge` 校验同向唯一、电梯边允许跨区目标；`game-core::content::default_room_graph` 由 `area_map_grid` 给节点 `map`，从 `room_connection_records` 派生门边（`DoorLink`）、从房间流/特项（`item_type&15==4`）派生电梯边（目标同房号跨区）、补齐世界图邻边（area0: 47 节点 182 边=28 门+154 世界图；电梯边 3 条等）；测试 `default_room_graph_derives_nes_door_elevator_and_world_map_edges`、`default_room_graph_links_every_room_to_its_edges`、`connect_edge_records_kind_and_door_link`（既有节点数断言保留，仅更新 map/边非空）。
 
 ### Task 15: GameMode / InGamePhase 状态机
 - `game-engine::mode` 增加 `GameMode { Title, Menu, Intro, InGame(InGamePhase), Pause, Map, Ending }`、`InGamePhase { DoorTransition, LoadingRoom, Playing, Dying, NoClip }`；`Activity` 从模式派生；app 路由/暂停从 sim 状态推导模式；测试模式映射。
 - 提交 `feat(engine): 游戏模式与局内阶段状态机`。
+- [x] Task 15 已落地（2026-12-29）：`game-engine::mode` 新增 `GameMode{Title,Menu,Intro,InGame(InGamePhase),Pause,Map,Ending}`、`InGamePhase{DoorTransition,LoadingRoom,Playing,Dying,NoClip}`、`GameMode::derive`（由 `game_domain::Mode`+暂停/地图/门过渡/载房/死亡只读标志推导）与 `activity()`；`SimSession::game_mode()` 由 sim 状态推导、`activity()` 改为派生；`game-app` 再导出 `GameMode/InGamePhase`；测试：模式映射、活动映射、会话 title→pause→map→door transition。
 
 ## 切片 S6：存档分层
 

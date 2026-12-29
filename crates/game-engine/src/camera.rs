@@ -71,11 +71,17 @@ impl Camera {
     }
 }
 
-/// 相机状态（位置与速度，房间像素坐标）。
+/// 相机状态（期望位置、显示位置与速度，房间像素坐标）。
+///
+/// 对应 MZM：`desired_*` 是规则算出的 `gCamera.xPosition/yPosition`，
+/// `displayed_*` 是实际屏幕偏移 `gBg1XPosition/gBg1YPosition`；
+/// 速度帽只限制 `displayed_*` 向 `desired_*` 的每帧位移。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CameraState {
-    pub position_x: i32,
-    pub position_y: i32,
+    pub desired_x: i32,
+    pub desired_y: i32,
+    pub displayed_x: i32,
+    pub displayed_y: i32,
     pub velocity_x: i32,
     pub velocity_y: i32,
 }
@@ -90,13 +96,15 @@ pub struct CameraVelocityCaps {
 }
 
 impl Default for CameraVelocityCaps {
-    /// MZM 默认速度帽：每轴 ±1/8 格（按 1 格 = 8 像素取 ±1 像素的保守默认由调用方覆盖）。
+    /// MZM 默认速度帽：±`EIGHTH_BLOCK_SIZE` = 8 子像素 = 2 可见像素
+    ///（`refs/mzm/include/types.h`：`SUB_PIXEL_RATIO=4`、`PIXEL_PER_BLOCK=16`、
+    /// `BLOCK_SIZE=64`、`EIGHTH_BLOCK_SIZE=8`）。
     fn default() -> Self {
         Self {
-            left: -8,
-            right: 8,
-            up: -8,
-            down: 8,
+            left: -2,
+            right: 2,
+            up: -2,
+            down: 2,
         }
     }
 }
@@ -128,24 +136,29 @@ impl CameraVelocityCaps {
 impl CameraState {
     pub const fn new(position_x: i32, position_y: i32) -> Self {
         Self {
-            position_x,
-            position_y,
+            desired_x: position_x,
+            desired_y: position_y,
+            displayed_x: position_x,
+            displayed_y: position_y,
             velocity_x: 0,
             velocity_y: 0,
         }
     }
 
-    /// 向期望位置移动一帧：本帧位移按速度帽限制，并记录速度。
+    /// 向期望位置移动一帧：先记录期望位置，再把显示位置向它推进一帧，
+    /// 每帧位移按速度帽限制并记录实际速度。
     ///
-    /// 对应 MZM `ScrollScreen`：`velocity = desired - current`，
-    /// 正负分别受 `right`/`down` 与 `left`/`up` 限制，随后推进当前位置。
+    /// 对应 MZM `ScrollScreen`：`gCamera.xPosition = desired`；
+    /// 仅 `gBg1` 显示偏移受 `gScrollingVelocityCaps` 限速。
     pub fn step_toward(&mut self, desired_x: i32, desired_y: i32, caps: CameraVelocityCaps) {
-        let velocity_x = caps.clamp_x(desired_x - self.position_x);
-        let velocity_y = caps.clamp_y(desired_y - self.position_y);
+        self.desired_x = desired_x;
+        self.desired_y = desired_y;
+        let velocity_x = caps.clamp_x(desired_x - self.displayed_x);
+        let velocity_y = caps.clamp_y(desired_y - self.displayed_y);
         self.velocity_x = velocity_x;
         self.velocity_y = velocity_y;
-        self.position_x += velocity_x;
-        self.position_y += velocity_y;
+        self.displayed_x += velocity_x;
+        self.displayed_y += velocity_y;
     }
 }
 
@@ -333,10 +346,7 @@ impl CameraRules {
         let (target_x, target_y) = self.framing_target(target);
         let (viewport_width, viewport_height) = self.viewport();
         let anchor_x = self.anchor_x();
-        let mut anchor_y = self.anchor_y();
-        if target.morphing {
-            anchor_y = (anchor_y - self.morph_offset_y).max(0);
-        }
+        let anchor_y = self.anchor_y();
         let max_x = (target.room_width - viewport_width).max(0);
         let max_y = (target.room_height - viewport_height).max(0);
 
@@ -348,10 +358,19 @@ impl CameraRules {
             .collect();
 
         let position = match active.as_slice() {
-            [] => (
-                (target_x - anchor_x).clamp(0, max_x),
-                (target_y - anchor_y).clamp(0, max_y),
-            ),
+            [] => {
+                // 无滚动区域退化路径：变形球垂直偏移只在无生效区域时生效
+                // （MZM `ScrollWithNoScrollsY` 的 `gScreenYOffset`）。
+                let anchor_y = if target.morphing {
+                    (anchor_y - self.morph_offset_y).max(0)
+                } else {
+                    anchor_y
+                };
+                (
+                    (target_x - anchor_x).clamp(0, max_x),
+                    (target_y - anchor_y).clamp(0, max_y),
+                )
+            }
             [region] => (
                 region.camera_x(target_x, anchor_x, viewport_width),
                 region.camera_y(target_y, anchor_y, viewport_height),
@@ -498,21 +517,31 @@ mod tests {
         assert_eq!(caps.clamp_y(-30), -16);
         assert_eq!(caps.clamp_y(0), 0);
 
-        // step_toward：每帧位移受限，速度记录为实际位移，到达后停住。
+        // step_toward：先记录期望位置，显示位置每帧位移受限，到达后停住。
         let mut state = CameraState::new(0, 0);
         state.step_toward(100, 100, caps);
-        assert_eq!((state.position_x, state.position_y), (8, 8));
+        assert_eq!((state.desired_x, state.desired_y), (100, 100));
+        assert_eq!((state.displayed_x, state.displayed_y), (8, 8));
         assert_eq!((state.velocity_x, state.velocity_y), (8, 8));
         for _ in 0..100 {
             state.step_toward(100, 100, caps);
         }
-        assert_eq!((state.position_x, state.position_y), (100, 100));
+        assert_eq!((state.displayed_x, state.displayed_y), (100, 100));
         assert_eq!((state.velocity_x, state.velocity_y), (0, 0));
 
-        // 反向移动受 left/up 限制。
+        // 反向移动受 left/up 限制；期望位置立即更新，显示位置逐帧追随。
         state.step_toward(0, 0, caps);
-        assert_eq!((state.position_x, state.position_y), (84, 84));
+        assert_eq!((state.desired_x, state.desired_y), (0, 0));
+        assert_eq!((state.displayed_x, state.displayed_y), (84, 84));
         assert_eq!((state.velocity_x, state.velocity_y), (-16, -16));
+    }
+
+    #[test]
+    fn camera_velocity_caps_default_matches_mzm_eighth_block() {
+        let caps = CameraVelocityCaps::default();
+        assert_eq!(caps, CameraVelocityCaps::new(-2, 2, -2, 2));
+        assert_eq!(caps.clamp_x(10), 2);
+        assert_eq!(caps.clamp_y(-10), -2);
     }
 
     #[test]
@@ -619,12 +648,15 @@ mod tests {
             ..rules
         };
         assert_eq!(middle.desired_position(&target, &[]), (172, 116));
-        // 变形球：相机 Y 向下偏移 8（锚点 134→126）→ y = 300-126 = 174。
+        // 变形球：无生效区域时相机 Y 向下偏移 8（锚点 134→126）→ y = 300-126 = 174。
         let morph = CameraTarget {
             morphing: true,
             ..target
         };
         assert_eq!(rules.desired_position(&morph, &[]), (172, 174));
+        // 有生效区域时 morph 偏移不生效（MZM 仅无 scroll 区域走 gScreenYOffset）。
+        let region = ScrollRegion::new(0, 0, 512, 480);
+        assert_eq!(rules.desired_position(&morph, &[region]), (172, 166));
     }
 
     #[test]
@@ -644,8 +676,9 @@ mod tests {
         };
         let mut state = CameraState::default();
         rules.step(&mut state, &target, &[]);
-        // 期望 (172,166)，单帧位移帽 4 → (4,4)。
-        assert_eq!((state.position_x, state.position_y), (4, 4));
+        // 期望 (172,166) 立即记录；单帧显示位移帽 4 → displayed (4,4)。
+        assert_eq!((state.desired_x, state.desired_y), (172, 166));
+        assert_eq!((state.displayed_x, state.displayed_y), (4, 4));
         assert_eq!((state.velocity_x, state.velocity_y), (4, 4));
     }
 

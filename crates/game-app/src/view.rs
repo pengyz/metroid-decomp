@@ -787,6 +787,14 @@ mod tests {
         let wide = wide_view(&sim, 384, &mut cache);
         assert_eq!(wide.viewport_width, 384);
         assert_eq!(
+            wide.camera,
+            Some(game_render::CameraOffset {
+                x: sim.scroll_x().into(),
+                y: sim.scroll_y().into(),
+            }),
+            "默认 NES 路径的宽视口相机应等于当前 scroll（渲染走默认取景路径）"
+        );
+        assert_eq!(
             (wide.map_x, wide.map_y),
             (
                 u8::try_from(base.x).expect("起始格 x 在 0..=255"),

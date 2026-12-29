@@ -547,6 +547,40 @@ pub fn setup_room_step(room_number: u8) -> SetupRoomStep {
     }
 }
 
+/// 房间连接记录：只解析门与电梯，不构建房间布局（供房间图派生）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RoomConnectionRecords {
+    /// 房间内容中记录的门（按出现顺序）。
+    pub doors: Vec<RoomDoor>,
+    /// 房间内容中记录的电梯（按出现顺序）。
+    pub elevators: Vec<RoomElevator>,
+}
+
+/// 只解析房间流中的门与电梯记录，不加载房间布局（连接查询不依赖布局）。
+pub fn room_connection_records(area: u8, room: u8) -> Option<RoomConnectionRecords> {
+    if !assets::ensure_ready() {
+        return None;
+    }
+    let stream = *assets::room_streams(area)?.get(usize::from(room))?;
+    let (room_def, _) = game_data::parse_room(stream)?;
+    let mut doors = Vec::new();
+    let mut elevators = Vec::new();
+    let mut elevator_types = Vec::new();
+    let mut enemies = Vec::new();
+    let mut pipe_bug_holes = Vec::new();
+    let mut statues = Vec::new();
+    parse_room_objects(
+        &room_def.tail,
+        &mut doors,
+        &mut elevators,
+        &mut elevator_types,
+        &mut enemies,
+        &mut pipe_bug_holes,
+        &mut statues,
+    );
+    Some(RoomConnectionRecords { doors, elevators })
+}
+
 /// 解码门对象/特殊物品 9 的信息字节：bit4=侧（0 右/1 左），bit1-0=锁型。
 #[must_use]
 pub fn decode_door_info(info: u8) -> RoomDoor {

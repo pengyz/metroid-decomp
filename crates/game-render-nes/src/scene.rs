@@ -1028,8 +1028,11 @@ impl NesSceneProjection {
 impl NesSceneProjection {
     /// 相机取景宽屏：视口左上角以相机像素偏移为基准，从世界图格取所有列。
     ///
-    /// 精灵仍由 NES 投影按 scroll 放置，因此仅在相机与 scroll 的细偏移不同时
-    /// 给精灵补差（现代相机与精灵坐标系完全解耦属后续切片）。
+    /// 精灵仍由 NES 投影按 scroll 放置（`project_game` 输出已加 NES fine），
+    /// 渲染器再减本函数返回的相机 fine；因此给非小精灵补差
+    /// `(scroll - nes_fine) - (camera - camera_fine)`，使其最终落在
+    /// `world - camera` 屏幕坐标。HUD 小精灵（`SMALL_SPRITE_FLAG`）固定屏幕坐标，
+    /// 不平移。（现代相机与精灵坐标系完全解耦属后续切片。）
     fn project_wide_camera(
         &mut self,
         view: &SceneView,
@@ -1070,10 +1073,15 @@ impl NesSceneProjection {
             }
         }
         scene.background = TileGrid { columns, rows, cells };
-        let dx = nes_fine_x - fine_x;
-        let dy = nes_fine_y - fine_y;
+        let nes_base_x = i32::from(view.scroll_x) - nes_fine_x;
+        let nes_base_y = i32::from(view.scroll_y) - nes_fine_y;
+        let dx = nes_base_x - base_x;
+        let dy = nes_base_y - base_y;
         if dx != 0 || dy != 0 {
             for sprite in &mut scene.sprites {
+                if sprite.tile & SMALL_SPRITE_FLAG != 0 {
+                    continue;
+                }
                 sprite.x += dx;
                 sprite.y += dy;
             }
@@ -1802,6 +1810,98 @@ mod tests {
         }
         assert_eq!(scene0.background.cells[0], TileRef { tile: 501, palette: 0 });
         assert_eq!(scene1.background.cells[0], TileRef { tile: 502, palette: 0 });
+    }
+
+    #[test]
+    fn project_wide_camera_shift_moves_sprites_and_fixes_hud() {
+        let player = PlayerView {
+            position_x: 120,
+            position_y: 100,
+            name_table_page: 0,
+            animation_reset_index: 0,
+            animation_frame: 0x08,
+            facing: Facing::Right,
+            explode_draw_counter: 0,
+            hidden: false,
+        };
+        let hud = Sprite {
+            x: 16,
+            y: 16,
+            tile: 7,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: false,
+        };
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: true,
+            active_page: 0,
+            layout: solid_grid(1, 32, 30),
+            player: Some(player),
+            hud_sprites: vec![hud],
+            ..SceneView::default()
+        };
+        let pages = vec![game_render::WorldPage {
+            map_x: 5,
+            map_y: 5,
+            grid: camera_test_grid(500),
+        }];
+        let wide = |camera_x: i32| game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: pages.clone(),
+            camera: Some(game_render::CameraOffset { x: camera_x, y: 0 }),
+        };
+        let mut projection = NesSceneProjection::new();
+        let (base, _, _) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(0));
+        let base_sprite = base
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("基础取景应绘制玩家精灵");
+        let base_hud = base
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG != 0)
+            .copied()
+            .expect("基础取景应绘制 HUD 小精灵");
+
+        // 相机右移 8px（整格）：精灵屏幕坐标应左移 8px，HUD 固定。
+        let (shifted, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(8));
+        assert_eq!((fine_x, fine_y), (0, 0));
+        let moved = shifted
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("平移取景应绘制玩家精灵");
+        assert_eq!(moved.x, base_sprite.x - 8);
+        assert_eq!(moved.y, base_sprite.y);
+        let hud_after = shifted
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG != 0)
+            .copied()
+            .expect("平移取景应绘制 HUD 小精灵");
+        assert_eq!((hud_after.x, hud_after.y), (base_hud.x, base_hud.y));
+
+        // 相机右移 1px（fine=1）：精灵坐标不变，渲染器减 fine=1 后屏幕左移 1px。
+        let (shifted_fine, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view), &wide(1));
+        assert_eq!((fine_x, fine_y), (1, 0));
+        let moved_fine = shifted_fine
+            .sprites
+            .iter()
+            .find(|sprite| sprite.tile & SMALL_SPRITE_FLAG == 0)
+            .copied()
+            .expect("细偏移取景应绘制玩家精灵");
+        assert_eq!((moved_fine.x, moved_fine.y), (base_sprite.x, base_sprite.y));
     }
 
     #[test]

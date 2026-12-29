@@ -4,7 +4,10 @@
 //! 元 tile 定义，生成 `RoomLayout`（NES 默认内容为 32×30 个 8×8 瓦片；网格尺寸
 //! 由 `RoomLayout::columns/rows` 决定，叠加结构时按传入尺寸裁剪）。
 
-use game_domain::{AreaId, RoomCell, RoomGraph, RoomKey, RoomLayout, RoomMetadata, TileRef};
+use game_domain::{
+    AreaId, DoorLink, DoorSide, ElevatorDestination, RoomCell, RoomEdgeKind, RoomGraph, RoomKey, RoomLayout,
+    RoomMetadata, ScrollDirection, TileRef,
+};
 
 /// 起始区（Brinstar）。
 pub const START_AREA: u8 = 0;
@@ -334,22 +337,138 @@ pub fn load_start_room_layout() -> Option<RoomLayout> {
 
 /// 默认内容包（NES 1986）的区域房间图：节点与区域房间表一一对应。
 ///
-/// NES 原版没有「房间→相邻房」静态表（滚屏目标房号由 `WorldMap` 按当前
-/// 地图格与区域上下文查回，`GetRoomNum 07:E720`），因此本函数**不推断
-/// 连接边、不填地图格/类型/名称**：只声明 `RoomMetadata::normal` 节点。
-/// 连接边与地图格由现代内容包显式声明。
+/// 节点带首个世界图格（`RoomMetadata.map`）；连接边由三类 NES 数据派生：
+/// - 门边：房间流门记录（`decode_door_info`）按门侧滚动方向查相邻世界图格；
+/// - 电梯边：房间流电梯记录（`decode_elevator_info`）指向目的地区域的同号房；
+/// - 世界图邻边：其余方向按世界图相邻格补齐（无门/电梯的开放过渡）。
+///
+/// 连接查询只解析房间流对象段（`room_connection_records`），不加载房间布局。
 pub fn default_room_graph(area: u8) -> Option<RoomGraph> {
     if area > 4 || !game_data::assets::ensure_ready() {
         return None;
     }
     let streams = game_data::assets::room_streams(area)?;
     let area_id = AreaId::from_raw(area);
+    let grid = crate::world::area_map_grid(area_id);
+    let mut cells_by_room: Vec<Vec<game_engine::CellCoord>> = vec![Vec::new(); streams.len()];
+    for instance in grid.instances() {
+        let index = usize::from(instance.definition.index);
+        if let Some(cells) = cells_by_room.get_mut(index) {
+            cells.push(instance.cell);
+        }
+    }
     let mut graph = RoomGraph::new();
-    for index in 0..streams.len() {
+    for (index, cells) in cells_by_room.iter().enumerate() {
         let key = RoomKey::new(area_id, index as u8);
-        graph.insert_room(RoomMetadata::normal(key));
+        let mut metadata = RoomMetadata::normal(key);
+        metadata.map = cells.first().map(|cell| cell.to_world_cell());
+        graph.insert_room(metadata);
+    }
+    for (index, cells) in cells_by_room.iter().enumerate() {
+        let room_index = index as u8;
+        let key = RoomKey::new(area_id, room_index);
+        let Some(records) = crate::room::room_connection_records(area, room_index) else {
+            continue;
+        };
+        for door in &records.doors {
+            let direction = match door.side {
+                DoorSide::Left => ScrollDirection::Left,
+                DoorSide::Right => ScrollDirection::Right,
+            };
+            let Some(target) = adjacent_room(cells, room_index, direction) else {
+                continue;
+            };
+            graph.connect_edge(
+                key,
+                RoomKey::new(area_id, target),
+                direction,
+                RoomEdgeKind::Door,
+                Some(DoorLink {
+                    side: door.side,
+                    kind: door.kind,
+                }),
+            );
+        }
+        for elevator in &records.elevators {
+            let ElevatorDestination::Area(destination) = elevator.destination else {
+                continue;
+            };
+            let direction = if elevator.upward {
+                ScrollDirection::Up
+            } else {
+                ScrollDirection::Down
+            };
+            graph.connect_edge(
+                key,
+                RoomKey::new(destination, room_index),
+                direction,
+                RoomEdgeKind::Elevator,
+                None,
+            );
+        }
+    }
+    // 电梯特项（handler 4）在世界图格上记录：目的地区域的同号房（WorldMap 共享）。
+    for item in game_data::assets::items(area) {
+        if item.item_type & 15 != 4 {
+            continue;
+        }
+        let Some(room_index) = crate::world::world_room_number(item.map_x, item.map_y) else {
+            continue;
+        };
+        let elevator = crate::room::decode_elevator_info(item.args[0]);
+        let ElevatorDestination::Area(destination) = elevator.destination else {
+            continue;
+        };
+        let direction = if elevator.upward {
+            ScrollDirection::Up
+        } else {
+            ScrollDirection::Down
+        };
+        let from = RoomKey::new(area_id, room_index);
+        if !graph.contains(from) {
+            continue;
+        }
+        graph.connect_edge(
+            from,
+            RoomKey::new(destination, room_index),
+            direction,
+            RoomEdgeKind::Elevator,
+            None,
+        );
+    }
+    for (index, cells) in cells_by_room.iter().enumerate() {
+        let room_index = index as u8;
+        let key = RoomKey::new(area_id, room_index);
+        for direction in [
+            ScrollDirection::Left,
+            ScrollDirection::Right,
+            ScrollDirection::Up,
+            ScrollDirection::Down,
+        ] {
+            if graph.neighbor(key, direction).is_some() {
+                continue;
+            }
+            let Some(target) = adjacent_room(cells, room_index, direction) else {
+                continue;
+            };
+            graph.connect_edge(
+                key,
+                RoomKey::new(area_id, target),
+                direction,
+                RoomEdgeKind::WorldMap,
+                None,
+            );
+        }
     }
     Some(graph)
+}
+
+/// 从某房间的全部屏幕格中，沿滚动方向找第一个不同房号的相邻世界图格。
+fn adjacent_room(cells: &[game_engine::CellCoord], room: u8, direction: ScrollDirection) -> Option<u8> {
+    cells.iter().find_map(|cell| {
+        let next = crate::world::neighbor_room(cell.map_x, cell.map_y, direction)?;
+        (next != room).then_some(next)
+    })
 }
 
 #[cfg(test)]
@@ -361,6 +480,61 @@ mod tests {
             game_data::assets::ensure_ready(),
             "测试前置失败：内容资源包未就绪（ensure_ready=false）"
         );
+    }
+
+    #[test]
+    fn default_room_graph_derives_nes_door_elevator_and_world_map_edges() {
+        require_assets();
+        let graph = default_room_graph(0).expect("Brinstar 房间图应可派生");
+        assert_eq!(graph.nodes().len(), 47);
+        // 门边：房间 0（Brinstar 首个房）右/左门指向真实邻房，带门侧与锁型。
+        let door = graph
+            .edges()
+            .iter()
+            .find(|edge| edge.kind == RoomEdgeKind::Door && edge.from == RoomKey::new(AreaId::from_raw(0), 0))
+            .expect("房间 0 应有门边");
+        assert_eq!(door.to.area, AreaId::from_raw(0));
+        assert_ne!(door.to.index, 0);
+        assert!(matches!(door.direction, ScrollDirection::Left | ScrollDirection::Right));
+        let link = door.door.expect("门边应带门连接描述");
+        assert_eq!(link.side == DoorSide::Right, door.direction == ScrollDirection::Right);
+        // 电梯边：Brinstar 房间 11 下行到 Norfair 房间 11（特项 handler 4）。
+        let elevator = graph
+            .edges()
+            .iter()
+            .find(|edge| edge.kind == RoomEdgeKind::Elevator && edge.from == RoomKey::new(AreaId::from_raw(0), 11))
+            .expect("房间 11 应有电梯边");
+        assert_eq!(elevator.to, RoomKey::new(AreaId::from_raw(1), 11));
+        assert_eq!(elevator.direction, ScrollDirection::Down);
+        assert!(elevator.door.is_none());
+        // 世界图邻边（无门/电梯的开放过渡）。
+        assert!(graph.edges().iter().any(|edge| edge.kind == RoomEdgeKind::WorldMap));
+        // 每个节点都带世界图格。
+        assert!(graph.nodes().iter().all(|node| node.map.is_some()));
+    }
+
+    #[test]
+    fn default_room_graph_links_every_room_to_its_edges() {
+        require_assets();
+        for area in 0..=4u8 {
+            let graph = default_room_graph(area).expect("房间图应可派生");
+            assert!(!graph.nodes().is_empty());
+            for node in graph.nodes() {
+                assert_eq!(node.key.area, AreaId::from_raw(area));
+            }
+            // 每个房间的每条边方向唯一（neighbor 确定）。
+            for node in graph.nodes() {
+                let mut directions = std::collections::HashSet::new();
+                for edge in graph.edges_from(node.key) {
+                    assert!(
+                        directions.insert(edge.direction),
+                        "房间 {:?} 在方向 {:?} 上有重复边",
+                        node.key,
+                        edge.direction
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -776,11 +950,11 @@ mod tests {
                     "area {area} 节点序号"
                 );
                 assert_eq!(metadata.room_type, game_domain::RoomType::Normal);
-                assert_eq!(metadata.map, None, "NES 默认内容包不声明房间地图格");
+                assert!(metadata.map.is_some(), "area {area} 节点应带世界图格");
                 assert_eq!(metadata.name, None);
                 assert_eq!(metadata.background, None);
             }
-            assert!(graph.edges().is_empty(), "NES 默认内容包不推断连接边");
+            assert!(!graph.edges().is_empty(), "area {area} 默认房间图应派生连接边");
         }
         let start = default_room_graph(START_AREA).expect("起始区房间图");
         assert!(start.contains(RoomKey::new(AreaId::from_raw(START_AREA), START_ROOM)));

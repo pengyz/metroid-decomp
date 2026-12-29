@@ -7,6 +7,7 @@
 //! 表示该房间在地图上没有唯一归属格（NES 的 `WorldMap` 是格数组，不是
 //! 房间表）。
 
+use crate::door::{DoorKind, DoorSide};
 use crate::ids::RoomKey;
 use crate::scroll::ScrollDirection;
 use crate::world::MapCell;
@@ -93,6 +94,27 @@ impl RoomMetadata {
     }
 }
 
+/// 连接边种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RoomEdgeKind {
+    /// 世界图相邻格（无门/电梯的开放过渡）。
+    #[default]
+    WorldMap,
+    /// 门连接（左右侧门）。
+    Door,
+    /// 电梯连接（跨区域）。
+    Elevator,
+}
+
+/// 门连接描述：门所在侧与锁型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DoorLink {
+    /// 门在房间哪一侧。
+    pub side: DoorSide,
+    /// 门锁型。
+    pub kind: DoorKind,
+}
+
 /// 房间图中的一条有向连接边：从 `from` 沿 `direction` 到达 `to`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoomEdge {
@@ -102,6 +124,10 @@ pub struct RoomEdge {
     pub to: RoomKey,
     /// 连接方向。
     pub direction: ScrollDirection,
+    /// 连接种类。
+    pub kind: RoomEdgeKind,
+    /// 门连接描述（仅门边有值）。
+    pub door: Option<DoorLink>,
 }
 
 /// 内容包的房间图：节点（房间元数据）与有向连接边。
@@ -151,10 +177,27 @@ impl RoomGraph {
         self.nodes.iter().find(|node| node.key == key)
     }
 
-    /// 添加一条连接边；两端必须已存在、不得自环、同一 `(from, direction)`
-    /// 只允许一条边（`neighbor` 因而确定），重复/冲突边被忽略并返回 `false`。
+    /// 添加一条世界图相邻连接边（默认种类）；重复/冲突边被忽略并返回 `false`。
     pub fn connect(&mut self, from: RoomKey, to: RoomKey, direction: ScrollDirection) -> bool {
-        if from == to || !self.contains(from) || !self.contains(to) {
+        self.connect_edge(from, to, direction, RoomEdgeKind::WorldMap, None)
+    }
+
+    /// 添加一条带种类与可选门描述的连接边；两端必须已存在、不得自环、
+    /// 同一 `(from, direction)` 只允许一条边（`neighbor` 因而确定），
+    /// 重复/冲突边被忽略并返回 `false`。
+    /// 电梯边可指向另一区域的房间（该节点不在本区域图中）；其余种类两端必须存在。
+    pub fn connect_edge(
+        &mut self,
+        from: RoomKey,
+        to: RoomKey,
+        direction: ScrollDirection,
+        kind: RoomEdgeKind,
+        door: Option<DoorLink>,
+    ) -> bool {
+        if from == to || !self.contains(from) {
+            return false;
+        }
+        if kind != RoomEdgeKind::Elevator && !self.contains(to) {
             return false;
         }
         if self
@@ -164,7 +207,13 @@ impl RoomGraph {
         {
             return false;
         }
-        self.edges.push(RoomEdge { from, to, direction });
+        self.edges.push(RoomEdge {
+            from,
+            to,
+            direction,
+            kind,
+            door,
+        });
         true
     }
 
@@ -229,6 +278,41 @@ mod tests {
         assert!(!graph.connect(key(0, 1), key(0, 3), ScrollDirection::Right));
         assert_eq!(graph.neighbor(key(0, 1), ScrollDirection::Right), Some(key(0, 2)));
         assert_eq!(graph.edges().len(), 1);
+    }
+
+    #[test]
+    fn connect_edge_records_kind_and_door_link() {
+        let mut graph = RoomGraph::new();
+        graph.insert_room(RoomMetadata::normal(key(0, 1)));
+        graph.insert_room(RoomMetadata::normal(key(0, 2)));
+        assert!(graph.connect_edge(
+            key(0, 1),
+            key(0, 2),
+            ScrollDirection::Right,
+            RoomEdgeKind::Door,
+            Some(DoorLink {
+                side: DoorSide::Right,
+                kind: DoorKind::Missile,
+            }),
+        ));
+        let edge = graph.edges()[0];
+        assert_eq!(edge.kind, RoomEdgeKind::Door);
+        assert_eq!(
+            edge.door,
+            Some(DoorLink {
+                side: DoorSide::Right,
+                kind: DoorKind::Missile,
+            })
+        );
+        // 同一 (from, direction) 的第二种边被拒绝。
+        assert!(!graph.connect_edge(
+            key(0, 1),
+            key(0, 2),
+            ScrollDirection::Right,
+            RoomEdgeKind::WorldMap,
+            None,
+        ));
+        assert_eq!(graph.edges()[0].kind, RoomEdgeKind::Door);
     }
 
     #[test]

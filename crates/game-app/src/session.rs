@@ -13,7 +13,9 @@ use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjec
 use crate::ui::{minimap_overlays, pause_map_overlays, route_pad_input, save_feedback_overlays, SaveFeedback};
 use crate::view::{screen_kind, screen_view_wide};
 use game_core::world::area_map_grid;
-use game_engine::{project_world_map, Activity, Camera, CameraConfig, CellCoord, MapProjection, WorldData};
+use game_engine::{
+    project_world_map, Activity, Camera, CameraConfig, CellCoord, GameMode, InGamePhase, MapProjection, WorldData,
+};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
 pub fn buttons_from_pad_bits(bits: u8) -> Buttons {
@@ -182,19 +184,25 @@ impl SimSession {
         self.audio.render_frame(&mut self.pending_audio);
     }
 
-    /// 应用层活动状态（由 `Sim::paused()`、房间过渡与暂停大地图开关派生；不改变模拟 tick）。
+    /// 顶层模式（由规则内核的模式与暂停/门过渡/载房/死亡只读状态推导；不改变模拟 tick）。
+    pub fn game_mode(&self) -> GameMode {
+        GameMode::derive(
+            self.sim.mode(),
+            self.sim.paused(),
+            self.map_open,
+            self.sim.door_scroll_status() != 0 || self.sim.door_entry_status() != 0,
+            self.sim.room_load_window_remaining() > 0,
+            self.sim.player().is_some_and(|player| player.action.is_dead_like()),
+        )
+    }
+
+    /// 应用层活动状态（由顶层模式派生；不改变模拟 tick）。
     pub fn activity(&self) -> Activity {
         self.activity_for_input()
     }
 
     fn activity_for_input(&self) -> Activity {
-        Activity::observe(
-            self.sim.paused(),
-            self.sim.room_load_window_remaining() > 0
-                || self.sim.door_scroll_status() != 0
-                || self.sim.door_entry_status() != 0,
-            self.map_open,
-        )
+        self.game_mode().activity()
     }
 
     /// 暂停大地图是否打开。
@@ -1112,6 +1120,24 @@ mod tests {
         session.step_pad(PadState::START, 0);
         assert!(!session.sim().paused());
         assert!(!session.map_open());
+    }
+
+    #[test]
+    fn session_game_mode_tracks_title_game_pause_and_map() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        assert_eq!(session.game_mode(), GameMode::Title);
+        assert!(session.restore_snapshot(&snapshot_with_full_player(true, 2)));
+        assert_eq!(session.game_mode(), GameMode::Pause);
+        session.toggle_map();
+        assert_eq!(session.game_mode(), GameMode::Map);
+        assert!(session.activity().is_map());
+        session.toggle_map();
+        session.step_pad(PadState::START, 0);
+        assert!(session.game_mode().in_game());
+        assert_eq!(session.game_mode(), GameMode::InGame(InGamePhase::DoorTransition));
+        assert!(session.activity().is_transitioning());
     }
 
     struct RecordingOverlayRenderer {
