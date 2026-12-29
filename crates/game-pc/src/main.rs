@@ -14,8 +14,8 @@ use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::{
-    check_slot, crop_visible_rgb, MapOverlay, SaveError, SaveStorage, SimSession, ViewportGeometry, NES_VIEWPORT,
-    SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
+    check_slot, crop_visible_rgb, MapOverlay, ModernInput, ModernRules, SaveError, SaveStorage, SimSession,
+    ViewportGeometry, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
@@ -40,6 +40,8 @@ fn usage() -> &'static str {
      --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口。\n\
      --map-overlay 启用实时小地图与暂停大地图叠加（仅窗口模式；默认关闭，不改变现有像素；
      小地图按每区域 32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
+     --modern-actions 启用 Phase 1 现代玩家动作（下蹲/斜向瞄准/空中向下射击；默认关闭，不改变 NES 保真行为）。
+     对角瞄准键：键盘左 Shift 或右 Alt 按住（现代规则开启时生效）。
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（默认 0）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      窗口键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
@@ -90,6 +92,7 @@ struct CliArgs {
     index_case: String,
     viewport: ViewportGeometry,
     map_overlay: MapOverlay,
+    modern_actions: bool,
     save_dir: std::path::PathBuf,
     save_slot: u8,
 }
@@ -108,6 +111,7 @@ fn parse_args() -> CliArgs {
     let mut viewport: Option<ViewportGeometry> = None;
     let mut widescreen = false;
     let mut map_overlay = MapOverlay::default();
+    let mut modern_actions = false;
     let mut save_dir = std::path::PathBuf::from("saves");
     let mut save_slot: u8 = 0;
     let mut args = std::env::args().skip(1);
@@ -160,6 +164,9 @@ fn parse_args() -> CliArgs {
             }
             "--map-overlay" => {
                 map_overlay.enabled = true;
+            }
+            "--modern-actions" => {
+                modern_actions = true;
             }
             "--save-dir" => {
                 save_dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--save-dir 需要一个目录")));
@@ -229,8 +236,18 @@ fn parse_args() -> CliArgs {
         index_case,
         viewport,
         map_overlay,
+        modern_actions,
         save_dir,
         save_slot,
+    }
+}
+
+/// `--modern-actions` 开关到现代规则集的纯映射。
+fn modern_rules_for(modern_actions: bool) -> ModernRules {
+    if modern_actions {
+        ModernRules::phase1()
+    } else {
+        ModernRules::off()
     }
 }
 
@@ -309,11 +326,13 @@ fn run_headless(
     audio_log: Option<String>,
     index_face: Option<String>,
     index_case: &str,
+    modern_actions: bool,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
     let n = n.unwrap_or(DEFAULT_HEADLESS_FRAMES);
     let mut session = create_session()?;
+    session.set_modern_rules(modern_rules_for(modern_actions));
     let mut pcm: Vec<i16> = Vec::new();
     let mut samples = Vec::new();
     let mut log_sink = match audio_log.as_deref() {
@@ -474,6 +493,7 @@ fn run_window(
     map_overlay: MapOverlay,
     save_dir: std::path::PathBuf,
     save_slot: u8,
+    modern_actions: bool,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
@@ -481,6 +501,7 @@ fn run_window(
     let mut session = create_session()?;
     session.set_viewport(viewport);
     session.set_map_overlay_enabled(map_overlay.enabled);
+    session.set_modern_rules(modern_rules_for(modern_actions));
     let mut shell = PcShell::with_frame_size(
         "Metroid (modern)",
         scale,
@@ -552,6 +573,8 @@ fn run_window(
                 let (p1, p2) = script.pads_at(step_count);
                 (p1.bits, p2.bits)
             } else {
+                let diagonal_aim = shell.input().diagonal_aim_held();
+                session.set_modern_input(ModernInput { diagonal_aim });
                 let (p1, p2) = shell.input().poll();
                 (p1.bits, p2.bits)
             };
@@ -586,6 +609,7 @@ fn main() {
             args.audio_log,
             args.index_face,
             &args.index_case,
+            args.modern_actions,
         )
     } else {
         run_window(
@@ -598,6 +622,7 @@ fn main() {
             args.map_overlay,
             args.save_dir,
             args.save_slot,
+            args.modern_actions,
         )
     };
     if let Err(e) = r {
@@ -609,6 +634,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modern_actions_flag_maps_to_phase1_rules() {
+        assert_eq!(modern_rules_for(false), ModernRules::off());
+        assert_eq!(modern_rules_for(true), ModernRules::phase1());
+        assert!(!modern_rules_for(false).enabled);
+        assert!(modern_rules_for(true).crouch_active());
+    }
 
     #[test]
     fn viewport_argument_accepts_only_nes_and_widescreen() {

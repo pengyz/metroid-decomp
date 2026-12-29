@@ -14,7 +14,7 @@ pub use driver::ModernDriver;
 pub use game_domain::save::{
     check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
 };
-pub use game_domain::{AreaId, MapCell, Minimap, RoomKey};
+pub use game_domain::{AreaId, MapCell, Minimap, ModernInput, ModernRules, RoomKey};
 pub use game_engine::{
     project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID,
 };

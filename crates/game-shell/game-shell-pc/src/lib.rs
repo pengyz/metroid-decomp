@@ -83,6 +83,20 @@ impl PcInput {
             .borrow()
             .is_key_pressed(minifb::Key::M, minifb::KeyRepeat::No)
     }
+
+    /// 现代输入：对角瞄准键（键盘左 Shift / 右 Alt）是否按住。
+    pub fn diagonal_aim_held(&self) -> bool {
+        let w = self.window.borrow();
+        diagonal_aim_from_keys(
+            w.is_key_down(minifb::Key::LeftShift),
+            w.is_key_down(minifb::Key::RightAlt),
+        )
+    }
+}
+
+/// 现代输入键位映射（纯函数，便于测试）：左 Shift 或右 Alt 按住即对角瞄准。
+pub fn diagonal_aim_from_keys(left_shift: bool, right_alt: bool) -> bool {
+    left_shift || right_alt
 }
 
 impl InputSource for PcInput {
@@ -386,6 +400,14 @@ mod frame_size_tests {
     fn with_frame_size_rejects_zero_dimensions() {
         assert!(PcShell::with_frame_size("x", 1, 60, 0, 224).is_err());
         assert!(PcShell::with_frame_size("x", 1, 60, 384, 0).is_err());
+    }
+
+    #[test]
+    fn diagonal_aim_key_mapping_accepts_left_shift_or_right_alt() {
+        assert!(!diagonal_aim_from_keys(false, false));
+        assert!(diagonal_aim_from_keys(true, false));
+        assert!(diagonal_aim_from_keys(false, true));
+        assert!(diagonal_aim_from_keys(true, true));
     }
 }
 

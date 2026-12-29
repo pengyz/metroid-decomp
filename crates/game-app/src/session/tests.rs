@@ -110,6 +110,26 @@ impl Renderer for RecordingRenderer {
 }
 
 #[test]
+fn session_forwards_modern_rules_and_input_default_off() {
+    let Some(mut session) = SimSession::new(
+        Box::new(RecordingRenderer {
+            seen: Rc::new(RefCell::new(None)),
+        }),
+        Box::new(StubProjection),
+        Box::new(StubAudio),
+    ) else {
+        return;
+    };
+    assert_eq!(session.modern_rules(), game_domain::ModernRules::off());
+    assert_eq!(session.modern_input(), game_domain::ModernInput::default());
+    session.set_modern_rules(game_domain::ModernRules::phase1());
+    session.set_modern_input(game_domain::ModernInput { diagonal_aim: true });
+    assert_eq!(session.modern_rules(), game_domain::ModernRules::phase1());
+    assert!(session.modern_input().diagonal_aim);
+    assert_eq!(session.sim().modern_rules(), game_domain::ModernRules::phase1());
+    assert!(session.sim().modern_input().diagonal_aim);
+}
+
 fn session_defaults_to_nes_viewport_and_passes_geometry_to_renderer() {
     let seen = Rc::new(RefCell::new(None));
     let renderer = RecordingRenderer { seen: seen.clone() };

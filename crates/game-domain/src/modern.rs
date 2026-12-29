@@ -16,6 +16,13 @@ pub struct ModernRules {
     pub air_down_aim: bool,
 }
 
+/// 独立现代输入层（默认 false；不修改 `Buttons`/`InputFrame`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ModernInput {
+    /// 对角瞄准键（键盘左 Shift / 右 Alt）是否按住。
+    pub diagonal_aim: bool,
+}
+
 /// 现代姿态（瞬态，不进入 `PlayerAction` 词表与存档）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ModernPose {
@@ -115,6 +122,12 @@ mod tests {
         assert!(rules.crouch_active());
         assert!(rules.diagonal_aim_active());
         assert!(rules.air_down_aim_active());
+    }
+
+    #[test]
+    fn modern_input_defaults_off() {
+        let input = ModernInput::default();
+        assert!(!input.diagonal_aim);
     }
 
     #[test]

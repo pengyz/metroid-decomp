@@ -239,6 +239,10 @@ pub struct Sim {
     last_sfx_used: [u8; 3],
     /// 待按旧 `CheckHealthStatus` 节拍（伤害后两帧）触发的 SamusHit（tick 到期值）。
     pending_samus_hits: Vec<u32>,
+    /// 现代玩家动作规则集（Phase 1；默认全部关闭）。
+    modern_rules: game_domain::ModernRules,
+    /// 独立现代输入层（Phase 1；默认 false）。
+    modern_input: game_domain::ModernInput,
 }
 
 /// 将玩家语义事件映射为 SFX（S6 Task5：触发映射集中于此，不写寄存器）。
@@ -470,12 +474,34 @@ impl Sim {
             sound_frame: None,
             last_sfx_used: [0; 3],
             pending_samus_hits: Vec::new(),
+            modern_rules: game_domain::ModernRules::off(),
+            modern_input: game_domain::ModernInput::default(),
         })
     }
 
     /// 当前顶层模式。
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// 设置现代玩家动作规则集（Phase 1；默认全部关闭）。
+    pub fn set_modern_rules(&mut self, rules: game_domain::ModernRules) {
+        self.modern_rules = rules;
+    }
+
+    /// 当前现代玩家动作规则集。
+    pub fn modern_rules(&self) -> game_domain::ModernRules {
+        self.modern_rules
+    }
+
+    /// 设置独立现代输入层（Phase 1；默认 false）。
+    pub fn set_modern_input(&mut self, input: game_domain::ModernInput) {
+        self.modern_input = input;
+    }
+
+    /// 当前独立现代输入层。
+    pub fn modern_input(&self) -> game_domain::ModernInput {
+        self.modern_input
     }
 
     /// 玩家当前语义状态；尚未就绪/尚未创建时为 `None`。
@@ -3276,6 +3302,17 @@ mod tests {
 
     fn require_sim() -> Sim {
         Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
+    }
+
+    #[test]
+    fn modern_rules_and_input_default_off_and_round_trip() {
+        let mut sim = require_sim();
+        assert_eq!(sim.modern_rules(), game_domain::ModernRules::off());
+        assert_eq!(sim.modern_input(), game_domain::ModernInput::default());
+        sim.set_modern_rules(game_domain::ModernRules::phase1());
+        sim.set_modern_input(game_domain::ModernInput { diagonal_aim: true });
+        assert_eq!(sim.modern_rules(), game_domain::ModernRules::phase1());
+        assert!(sim.modern_input().diagonal_aim);
     }
 
     fn case_001_held(tick: u32) -> Buttons {

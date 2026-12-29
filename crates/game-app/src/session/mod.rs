@@ -232,6 +232,26 @@ impl SimSession {
         &mut self.sim
     }
 
+    /// 转发设置现代玩家动作规则集（Phase 1；默认全部关闭）。
+    pub fn set_modern_rules(&mut self, rules: game_domain::ModernRules) {
+        self.sim.set_modern_rules(rules);
+    }
+
+    /// 转发读取现代玩家动作规则集。
+    pub fn modern_rules(&self) -> game_domain::ModernRules {
+        self.sim.modern_rules()
+    }
+
+    /// 转发设置独立现代输入层（Phase 1；默认 false）。
+    pub fn set_modern_input(&mut self, input: game_domain::ModernInput) {
+        self.sim.set_modern_input(input);
+    }
+
+    /// 转发读取独立现代输入层。
+    pub fn modern_input(&self) -> game_domain::ModernInput {
+        self.sim.modern_input()
+    }
+
     pub fn smooth(&self) -> bool {
         self.smooth
     }
