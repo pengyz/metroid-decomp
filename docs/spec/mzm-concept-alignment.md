@@ -44,14 +44,14 @@
 ### 2.4 现状关键事实（证据指针）
 
 - NES 房间布局固定 32×30 格（256×240）：`crates/game-sim/src/content.rs:14-16`（改名后 `crates/game-rules-nes/src/content.rs`）。
-- 世界图 1024B（32×32），以 `map_y*32+map_x` 查房号：`crates/game-rules-nes/src/world.rs:12-41`；实测 WorldMap 511 个非 FF 格、仅 47 个不同房号（46 个房号重复，最多一个房号占 44 格）→「房间定义模板」与「地图屏幕格」不是一回事。
+- 世界图 1024B（32×32），以 `map_y*32+map_x` 查房号：`crates/game-rules-nes/src/world.rs:12-41`；实测 WorldMap 1024 格中 511 个非 FF 格、47 个不同房号（46 个房号重复，房号 6 占 44 格最多；复算：ROM 头后 PRG 偏移 `0x253E` 起 1024 字节按非 FF 计数）→「房间定义模板」与「地图屏幕格」不是一回事。
 - NES 滚动：页面滚动触发阈值 113/143、scroll_x 0..255 回绕、翻页、载房冻结：`crates/game-rules-nes/src/scroll.rs:16-49`；规范 `docs/spec/stage2-slice2-world-presentation.md:76-105`。
 - 现代相机：`crates/game-engine/src/camera.rs:11-65`，只被 `SimSession` 更新，渲染不消费（`crates/game-app/src/view.rs:200-214` 仍用 NES 页滚动）；相机夹取到 room−viewport。
-- 小地图/暂停地图/存档反馈在 `crates/game-pc/src/main.rs:565-586` 对裁剪后的 RGB 后处理；`crates/game-app/src/ui.rs:219-311`。
+- 小地图/暂停地图/存档反馈在 `crates/game-pc/src/main.rs:565-586` 对裁剪后的 RGB 后处理；`crates/game-app/src/ui.rs:157-264`（`draw_map_cell`/`draw_minimap`/`draw_pause_map`/`draw_save_feedback`）。
 - 地图投影由 `RoomMetadata.map` 单格 + 占位 row-major 回退：`crates/game-engine/src/map.rs`；探索按 `RoomKey`：`crates/game-domain/src/progress.rs:134-170`；存档 `SaveSnapshotV1` 同时存 NES 世界态与相机/探索：`crates/game-domain/src/save.rs`。
-- MZM 房间为多屏（clipdata 宽高，16px 块，15×10 块/屏，最多 32×32 块）：`refs/mzm/src/room.c:381-382`；`refs/mzm/src/data/rooms/norfair/norfair_0.c:4-14`。
+- MZM 房间为多屏（clipdata 宽高，16px 块，15×10 块/屏，clipdata 缓冲 1024 块=最多 32×32 块）：`refs/mzm/src/room.c:381-382`、`refs/mzm/include/structs/room.h:131`；`refs/mzm/src/data/rooms/norfair/norfair_0.c:4-14`。
 - MZM 滚动区域 8 字节/项，最多 2 个同时生效，期望相机与显示偏移分离：`refs/mzm/include/structs/scroll.h:8-28,104`、`refs/mzm/src/scroll.c:240-413,446-577`、`refs/mzm/src/scroll.c:723-862`。
-- MZM 探索位图 `gVisitedMinimapTiles[AREAS][32]`（每屏 1 bit），`gMinimapX/Y = samusX/15 + mapX`：`refs/mzm/include/structs/minimap.h:10`、`refs/mzm/src/minimap.c:231-285`、`refs/mzm/include/structs/save_file.h:62-67`。
+- MZM 探索位图 `gVisitedMinimapTiles[AREAS][32]`（每屏 1 bit）；`gMinimapX/Y = (samusX / BLOCK_SIZE / SCREEN_SIZE_X_BLOCKS) + mapX`（Y 同理）：`refs/mzm/include/structs/minimap.h:10`、`refs/mzm/src/minimap.c:231-285`、`refs/mzm/include/structs/save_file.h:62-67`、`refs/mzm/include/types.h:53`、`refs/mzm/include/macros.h:531-537`。
 - MZM 模式：`GameMode` 独立暂停地图、`SubGameMode` 门过渡/游玩/载房/死亡/NO_CLIP：`refs/mzm/include/constants/game_state.h:7-24,72-79`、`refs/mzm/src/in_game.c:49-183`。
 - MZM 房间定义字段（tileset、BG0..3、clipdata、三层精灵层+事件、mapX/mapY、effect、music）：`refs/mzm/include/structs/room.h:62-89`。
 
@@ -92,7 +92,7 @@
 - 期望相机 `gCamera` 与显示偏移 `gBg1` 分离；`gScrollingVelocityCaps` 限制每帧偏移；锚点 X 居中、Y 60%；有锁屏时用锁定点/中点；无 scroll 区域房间走退化相机（X 居中、Y 60%、morph 偏移、边界夹取）；"屏幕移动而房间不动"的滚动语义由 BG 偏移表达。
 - 地图单元=屏，`mapX/mapY` 是房间左上角屏幕单元。
 
-**本仓现状**：NES 页滚动（阈值 113/143、翻页、scroll_x 回绕、冻结）在 `game-rules-nes::scroll` / `sim.rs`；app 层另有一个 `Camera`（夹取+死区+平滑），只更新不被渲染消费。两条轨道互不相干。
+**本仓现状**：NES 页滚动（阈值 113/143、翻页、scroll_x 回绕、冻结）在 `game-rules-nes::scroll` / `sim.rs`；引擎层另有一个 `Camera`（`crates/game-engine/src/camera.rs`，夹取+死区+平滑），由 app 的 `SimSession` 更新但不被渲染消费。两条轨道互不相干。
 
 **目标语义（滚动区域与相机）**：
 
@@ -115,7 +115,7 @@
 
 **MZM 语义**：`GameMode` 顶层（InGame/MapScreen/Title/GameOver/Cutscene 等）；`InGame` 内 `SubGameMode`（DoorTransition/Playing/LoadingRoom/Dying/NoClip）；暂停地图是独立 GameMode，不嵌套在 InGame 的 tick 里。
 
-**本仓现状**：`game-domain::mode::Mode{Title,Game,Ending}`；`game-rules-nes` 内部有内容/暂停；`game-app::ui::Activity{Explore,Paused,Map,DoorTransition}` 只是镜像，输入路由用。
+**本仓现状**：`game-domain::mode::Mode{Title,Game,Ending}`；`game-rules-nes` 内部有内容/暂停；`game-engine::mode::Activity{Explore,Paused,Map,DoorTransition}`（S1 从 app 迁入）只是镜像，输入路由用。
 
 **目标语义（模式状态机）**：
 
@@ -154,10 +154,11 @@
 | `game-engine`（新） | 规则无关的引擎内核语义：视口几何、相机状态、地图投影、活动/模式状态；后续 RoomDefinition/RoomInstance/AreaMapGrid/WorldData/CameraState/GameMode/图层 | `game-domain` | `game-data`/`game-platform`/`game-render`/`game-render-nes`/`game-rules-nes`/`game-audio-apu`/`game-app`/组合根/工具 |
 | `game-rules-nes`（原 `game-sim`） | NES 1986 保真规则内核 | `game-domain`、`game-data`（后续可消费 `game-engine`） | `game-platform`/`game-render`/`game-render-nes`/shell/oracle/app/组合根/工具 |
 | `game-render`（原 `game-present`） | 中立呈现契约：`Scene`/`TileGrid`/`Sprite`/`Renderer`/`AudioRenderer`/`Frame` + 视口几何重导出 | `game-domain`、`game-engine` | `game-data`/`game-platform`/`game-rules-nes`/`game-render-nes`/后端/app/组合根/工具 |
-| `game-render-nes`（原 `game-present-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `game-core`/`game-platform`/shell/oracle/rules-nes/app/组合根 |
-| `game-audio-apu` | APU 保真音频后端 | `game-render`、`game-domain` | 平台/shell/oracle/rules-nes/app/组合根 |
+| `game-render-nes`（原 `game-present-nes`） | NES 保真渲染后端 | `game-render`、`game-data` | `game-core`/`game-platform`/`game-shell-pc`/`game-oracle`/`game-leaf`/`game-rules-nes`/`game-engine`/app/组合根 |
+| `game-audio-apu` | APU 保真音频后端 | `game-render`、`game-domain` | 平台/shell/oracle/rules-nes/app/组合根/`game-data`/`game-engine`/`game-render-nes`/工具 |
 | `game-app` | 会话装配、输入/脚本、存档调用、UI 流程；不依赖任何具体后端 | `game-platform`、`game-engine`、`game-rules-nes`、`game-render`、`game-domain`、`game-data` | `game-render-nes`/`game-audio-apu`/组合根/工具 |
-| `game-contract` / `game-pc` | 组合根：产品入口/契约测试台 | 可依赖后端与 `game-app`/`game-engine`/`game-rules-nes` 等 | 互相依赖、legacy `game-core`/`game-leaf`/`game-oracle`、`game-tools`/`pack-tool` |
+| `game-contract` | 无头契约采集/比较测试台（组合根，仅测试链） | 可依赖 `game-app`/`game-engine`/`game-rules-nes`/后端等 | `game-core`/`game-leaf`/`game-oracle`/`game-pc`/`game-tools`/`pack-tool` |
+| `game-pc` | 产品入口（组合根） | 可依赖 `game-app`/`game-render-nes`/`game-audio-apu`/`game-platform`/`game-shell-pc` | `game-core`/`game-leaf`/`game-oracle`/`game-contract`/`game-rules-nes`/`game-domain`/`game-engine`/`game-tools`/`pack-tool` |
 | `game-platform` | 平台 trait | 无 | 其他（保持） |
 | `game-shell-pc` | PC 平台壳 | `game-platform` | 其他（保持） |
 | `game-tools` / `pack-tool` | 离线工具/ROM 打包 | 保持现状 | 后端/组合根 |
