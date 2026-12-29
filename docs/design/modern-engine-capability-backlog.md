@@ -6,7 +6,7 @@
 
 ## 0. 当前基线（已具备）
 
-- **分层骨架**：`game-domain`（领域类型：`RoomLayout`/`RoomGraph`/`Viewport`/`Progress`/`InputFrame`/`AbilitySet`）、`game-rules-nes`（确定性纯逻辑内核，`Sim::tick`）、`game-render`/`game-render-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
+- **分层骨架**：`game-domain`（领域类型：`RoomLayout`/`RoomGraph`/`Viewport`/`Progress`/`InputFrame`/`AbilitySet`）、`game-core`（确定性纯逻辑内核，`Sim::tick`）、`game-render`/`game-render-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
 - **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
 - **当前缺口本质**：仿真/呈现/音频/数据链都是「NES 形状」——8 键手柄位、固定 256×240 帧缓冲、tile/OAM 渲染、NES APU `ToneWrite`、ROM 字节解析、无动画状态机/实体框架（UI 活动状态与按键存档基础见 Phase 0 已实现项）。
 
@@ -24,7 +24,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| `player.rs` 直接复刻 NES pose 逻辑；敌人/道具/弹体是 NES 固定槽位与类型语义（`crates/game-rules-nes/src/`） | **实体/对象系统**：通用 entity ID、生成/销毁、房间内实体生命周期、生成表与槽位策略（确定性） |
+| `player.rs` 直接复刻 NES pose 逻辑；敌人/道具/弹体是 NES 固定槽位与类型语义（`crates/game-core/src/`） | **实体/对象系统**：通用 entity ID、生成/销毁、房间内实体生命周期、生成表与槽位策略（确定性） |
 | 无动作/动画状态机抽象 | **动作/动画状态机框架**：姿态 + 物理 + 动画 + 判定 + 音效事件可组合；支持新动作（下蹲、斜向攻击、跳跃下刺）、输入缓冲/优先级/蓄力；帧表/延迟/结束事件 |
 | `game-domain/src/input.rs` 为 NES 8 键 `Buttons`/`InputFrame`/`InputIntent` | **现代输入语义层**：held/pressed/released、buffer、charge、动作映射；保留 NES 8 键保真路径 |
 | `game-app/src/script.rs` 仅测试/回放脚本 | **事件/脚本/演出系统**：过场、门、存档反馈、UI 流程的时间线与回调（确定性） |

@@ -45,7 +45,7 @@ Rust 的迭代语义与 Mesen 腿同构（§2），故不改代码；对拍口�
 
 - `--trace rom --trace-out analysis/verify/320/rust-rom-trace.jsonl`（sha `d128db2e…`）：
   f451–f465 `f345=0`，**f466 `f345=1`**（首次命中），f466–f480 恒 1；`uip=1` 全程。
-- 分派探针（临时 `eprintln` 加在 `crates/game-core/src/frame/tick.rs::game_main_routine`，已 revert；
+- 分派探针（临时 `eprintln` 加在 `crates/legacy-core/src/frame/tick.rs::game_main_routine`，已 revert；
   证据 `analysis/verify/320/dispatch-probe.txt`，sha `85152cd9…`）：
   `fc=C2 mr=08 t3=00` → `fc=C3 mr=03 t3=00`，下一拍 F345 ⇒ 与 §2.1 的「写 MR、下一拍 F345」完全同构。
 - 对照 Mesen 帧末（同锚）：f465 `08/01` → f466 `03/00`，首 F345=f466；Rust 与 Mesen 的

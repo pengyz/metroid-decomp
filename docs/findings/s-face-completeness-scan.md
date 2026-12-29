@@ -7,7 +7,7 @@
 | 项 | 数（A 级实录） |
 |---|---|
 | .sym labels（bank:addr 子程序清单（M1_NES_NTSC.sym）） | **8660** 条 |
-| Rust pub fn（game-core（crates/game-core/src/）） | **1908** 条 |
+| Rust pub fn（legacy-core（crates/legacy-core/src/）） | **1908** 条 |
 | verify_shim 注册（l2ports） | **380** 条（已核） |
 | **覆盖率（S 面）** | **1908/8660 = 22%** |
 

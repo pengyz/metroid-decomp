@@ -1,6 +1,6 @@
 # 音频修复：#353 拾取 SFX 接线 + BGM 身份复核
 
-> 卡 #353（`tsk_01M8XY2AHYYWX1T2800AK2`）。写面：本文件 + `crates/game-core/src/sound/`
+> 卡 #353（`tsk_01M8XY2AHYYWX1T2800AK2`）。写面：本文件 + `crates/legacy-core/src/sound/`
 > （触发点 `enemy/framework.rs` 已在 thread seq9 报备）。
 
 ## 1. 拾取无音：根因与修复（A 级）
@@ -13,7 +13,7 @@ ROM `UpdateEnemy_Pickup ;07:F483` 两个分支末尾都跳到 SFX 包装：
 - 能量支 `07:F49D-07:F4B4` → `jmp SFX_EnergyPickup ;07:CBBC`
   → `lda #sfxSQ1_EnergyPickup(%01000000)` → 同上 `$0681`。
 
-Rust `crates/game-core/src/enemy/framework.rs::update_enemy_pickup`：
+Rust `crates/legacy-core/src/enemy/framework.rs::update_enemy_pickup`：
 两个分支只加弹/回血后直接 `return`，**从未置 `$0681` 位**；`$B6CD/$B6E7` 的
 handler 虽已移植（`sound/hook.rs:152-153`、`sound/mod.rs:643-648`），但没有调用者，
 所以拾取永远没有 SFX init。
@@ -31,7 +31,7 @@ mem.or_sfx_sq1_init(0x40); // $F49D.. jmp SFX_EnergyPickup($CBBC) ⇒ $0681 |= $
 （先红后绿：把两行注释掉后 FAILED，恢复后 passed）：
 
 ```
-cargo test -q -p game-core --lib pickup_touch_sets_sfx_sq1_init_bits
+cargo test -q -p legacy-core --lib pickup_touch_sets_sfx_sq1_init_bits
 ```
 
 **音频级证据（2026-12-03 补，qa seq10）**：新测试
@@ -41,7 +41,7 @@ cargo test -q -p game-core --lib pickup_touch_sets_sfx_sq1_init_bits
 恢复后 passed。即「拾取→旗→SQ1 APU 写」两段都有先红后绿：
 
 ```
-cargo test -q -p game-core --lib pickup_flag_reaches_sq1_apu_registers
+cargo test -q -p legacy-core --lib pickup_flag_reaches_sq1_apu_registers
 ```
 
 ## 2. BGM「播错」：没能复现成「换曲」，读数指向同一首 Brinstar

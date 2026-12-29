@@ -61,7 +61,7 @@ P1.0f 的规则表（plan `:501-540`）就是「seam diff / live diff 两列 + e
 ### (b) `parse_rust_state` 硬编码 `zp` 偏移 —— **缺陷（输入未校验；有静默错值路径）**
 
 - `FC_ADDR=0x2D`、`SCROLL_X_ADDR=0xFD`（`fc_align.py:32-33`），`zp` 切片 `:79-80`。
-- 权威锚在 `crates/game-core/src/ram_map.rs:50`（`FRAME_COUNT: u16 = 0x002D`）与 `:66`（`SCROLL_X = 0x00FD`）。数值一致，但两处各写一份，改一处不会有任何失败。
+- 权威锚在 `crates/legacy-core/src/ram_map.rs:50`（`FRAME_COUNT: u16 = 0x002D`）与 `:66`（`SCROLL_X = 0x00FD`）。数值一致，但两处各写一份，改一处不会有任何失败。
 - **不会 panic**（Python），但截断有两种坏结局，均已实测：
   - `zp` 短到 `$FD` 切片越界 ⇒ `int('',16)` 抛 `ValueError`，`align_case` 不接（`:180` 之外无 try）⇒ 整批崩。
   - `zp` 长度**奇数**（少 1 个 hex 字符，507）⇒ `zp[0xFD*2:0xFD*2+2]` 得到 1 个字符 `'a'`，`int('a',16)=10` —— **静默错值**，无任何告警。
@@ -108,7 +108,7 @@ P1.0f 的规则表（plan `:501-540`）就是「seam diff / live diff 两列 + e
 ### (f) 缺 `room_load` 时把载房窗判成 live —— **缺陷；有机械源**
 
 - `choose_phase`（`:118-122`）只有 `room_load: bool` 入参；`align_case:174` 用 `c in load`；`load` 只来自 CLI `--room-load`（`:200,209`），无任何推导。默认空集 ⇒ 载房窗走 live。
-- 实测：`c=1729 → g=1736` 被判 `live`；P1.0f 实测该点 live=**24818px**、seam=697px，且 24818 被定性为「活体已推进、显示未推进」的错帧（plan `:534-540`；`crates/game-core/src/bin/rust_screenshot.rs:562-576` 的载房窗分支正是为此存在）。即**默认参数会稳定产出 24818 假差**，且 operator 必须手工知道帧号。
+- 实测：`c=1729 → g=1736` 被判 `live`；P1.0f 实测该点 live=**24818px**、seam=697px，且 24818 被定性为「活体已推进、显示未推进」的错帧（plan `:534-540`；`crates/legacy-core/src/bin/rust_screenshot.rs:562-576` 的载房窗分支正是为此存在）。即**默认参数会稳定产出 24818 假差**，且 operator 必须手工知道帧号。
 - 机械源现成：`rust_screenshot.rs:607` 的 `--trace load` 已逐帧打印 `[load] f… phase={room_load_phase}`；且 `state_row(frame, mem)` 处的 `mem` 就带 `room_load_phase`（同文件 `:569,576`，`engine.mem.room_load_phase`）。把该字段塞进 `--state-out` 的 `w`（新增 `"rlp"`，与 zp 同缝），`align_case` 直接读 `rust_state[c].rlp` 即可，不需要 `--room-load`。
 - 定谳：**必须改**（机械源优先；在拿到 rlp 之前，缺 `--room-load` 应 fail-loud，而不是默认 live）。
 

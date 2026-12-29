@@ -27,8 +27,8 @@ asm 定谳（`07:EB06 GetEnemyData` → `LEB6E` → `07:FB7B InitEnemyFacingDire
 
 ## 3. 实现（补丁里的两个函数）
 
-- `crates/game-core/src/frame/mainloop.rs::enemy_force_speed_x_axis(mem, x, attribs)`：按上面逐段；
-- `crates/game-core/src/frame/mainloop.rs::enemy_facing_towards_samus_bit(mem, x)`：朝向判定；
+- `crates/legacy-core/src/frame/mainloop.rs::enemy_force_speed_x_axis(mem, x, attribs)`：按上面逐段；
+- `crates/legacy-core/src/frame/mainloop.rs::enemy_facing_towards_samus_bit(mem, x)`：朝向判定；
 - 同时按 §1 勘误两处出生面：`data05` 只改 bit7、删 `+0x08` movementIndex 播种。
 
 ## 4. 实测（单案 float 口径）
@@ -53,7 +53,7 @@ case-scrollseam-probe/1240:scroll-l40: match 集合缩水（基线 match → 现
 - 来源槽 `$0450` 在rust 腿绘制时刻：`status=0x02`（Active）、`data05=0x1A`、`hi=0x00`、`y=0x01`、`x=0x00`；同一帧末两侧该槽 `status` 均为 0。
 - `nt = (PPUCTRL ^ ScrollDir) & 1 = 1`，而 `hi = 0` ⇒ `DeleteOffscreenRoomSprites` 的判据 `(nt ^ hi) & 1 == 0` 不成立 ⇒ 该槽不被删；金腿侧则在该帧之前已删。
 - 尚未定谳的分支：①该槽是"陈旧/垃圾槽"（`y=0x01 x=0x00 hi=0x00` 形似未初始化），rust 腿某处把它置成 Active；②`hi` 与 `nt` 的一帧相位差（与已知 #8 `$00FF` bit2 同族）。
-- 已排除：`draw_enemy` 只有一个调用点（`update_enemy_common_no_move_no_anim`，守卫 `$6AF4 + x != 0`）；`check_update_name_table` 确实每像素调 `setup_room`（`crates/game-core/src/samus/physics.rs:1566`）。
+- 已排除：`draw_enemy` 只有一个调用点（`update_enemy_common_no_move_no_anim`，守卫 `$6AF4 + x != 0`）；`check_update_name_table` 确实每像素调 `setup_room`（`crates/legacy-core/src/samus/physics.rs:1566`）。
 
 ## 6. 收口顺序（下次接手照此做）
 
@@ -85,7 +85,7 @@ case-scrollseam-probe/1240:scroll-l40: match 集合缩水（基线 match → 现
 据此调整收口顺序：
 
 1. 先补 Skree（乃至通用）**移动指令执行**：`movementIndex` → 指令流 → `ApplySpeedToPosition` → 逐像素移动 → `movementInstrIndex` 推进；
-2. 爆体分支已有（`crates/game-core/src/frame/mainloop.rs` 的 `SkreeBlowUpIntoProjectiles`），引擎补上后应自然到达；
+2. 爆体分支已有（`crates/legacy-core/src/frame/mainloop.rs` 的 `SkreeBlowUpIntoProjectiles`），引擎补上后应自然到达；
 3. 再上 x 轴力补丁，`case-scrollseam-probe/1240` 应随 Skree 准时消失而回 match；
 4. 这条修好还会连带改善 `case-jumpledge-probe` 的 148px（同一只 Skree 的四个弹）与 `case-002` 的万像素面。
 
@@ -111,7 +111,7 @@ case-scrollseam-probe/1240:scroll-l40: match 集合缩水（基线 match → 现
 
 ### 9.3 说明缺口仍在更下游
 
-`$FC` 走通后 `data1F = 0x40`（Skree：`L977B[4]=$04` → `LoadTableAt977B` 载器×2 = `$08` → `asl×3` = `$40`）⇒ 应当用**下检** `EnemyCheckMoveDown` 判落地。实测 rust 仍不落地，说明 `crates/game-core/src/frame/mainloop.rs::enemy_check_move_down` 对 Skree 的判据（半径、离屏名表、`hi` 面）与金腿不一致，而不是 `$FC` 本身。
+`$FC` 走通后 `data1F = 0x40`（Skree：`L977B[4]=$04` → `LoadTableAt977B` 载器×2 = `$08` → `asl×3` = `$40`）⇒ 应当用**下检** `EnemyCheckMoveDown` 判落地。实测 rust 仍不落地，说明 `crates/legacy-core/src/frame/mainloop.rs::enemy_check_move_down` 对 Skree 的判据（半径、离屏名表、`hi` 面）与金腿不一致，而不是 `$FC` 本身。
 
 ### 9.4 为什么不留代码
 
@@ -140,7 +140,7 @@ case-scrollseam-probe/1240:scroll-l40: match 集合缩水（基线 match → 现
 ### 10.1 真正生效的两处
 
 1. **`$FC/$FE` 语义**（按 §9.1，未变）——补齐后 Skree 会落地、会爆体、会在 `f1188` 前后消失。
-2. **`skree_ai` 的 `instr` 读错了字段**：`crates/game-core/src/frame/mainloop.rs::skree_ai` 首行读的是 `En+7`（`speedSubPixelY`），应为 **`En+6`**（`movementInstrIndex`，ROM `BC 06 04` 两处实证）。读错位的后果是"坠落速度值被当成指令索引"，于是 `>= 0x11` 的爆体分支几乎立即命中、`jumpDsplmn t` 从 0 回绕 255 帧 —— 表现出来就是"既不落地也不消失"。
+2. **`skree_ai` 的 `instr` 读错了字段**：`crates/legacy-core/src/frame/mainloop.rs::skree_ai` 首行读的是 `En+7`（`speedSubPixelY`），应为 **`En+6`**（`movementInstrIndex`，ROM `BC 06 04` 两处实证）。读错位的后果是"坠落速度值被当成指令索引"，于是 `>= 0x11` 的爆体分支几乎立即命中、`jumpDsplmn t` 从 0 回绕 255 帧 —— 表现出来就是"既不落地也不消失"。
 
 ### 10.2 字段偏移的实证表（勿再按字节匹配推断）
 
@@ -194,7 +194,7 @@ case-scrollseam-probe/1240:scroll-l40: match 集合缩水（基线 match → 现
   （`L968B[4]=$86` bit5=0），对 `$18` 一系（`L968B[$18]=$20`）必需。
 - **补单测**：`$FC/$FE` 的面判据抽成 `surface_check_ok(data1f, can_up, can_down, zero_ok)`
   并加 4 条断言（`data1F==0` 在两指令上**反向**；bit7 只查天花板；bit6 只查地面；
-  两 bit 全 0 恒不通过）。`crates/game-core/src/enemy/common.rs` 的 `#[test]` 由 0 → 4。
+  两 bit 全 0 恒不通过）。`crates/legacy-core/src/enemy/common.rs` 的 `#[test]` 由 0 → 4。
 
 ### 11.3 已判等价（复核结论，记录备查）
 

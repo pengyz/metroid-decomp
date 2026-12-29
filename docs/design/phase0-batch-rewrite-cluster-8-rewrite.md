@@ -11,12 +11,12 @@
   - **规则**：MainTitleRoutine/TitleRoutinePtrTable/IncTitleRoutine（8000/802A/806E 族）——标题菜单加载+选择+更新
   - **输出**：MenuState（菜单状态写回 RAM）
 - **标题准星例程**（`bank00:8182-81D0`（Crosshairs）+`bank00:81D1-81EE`（MoreCrosshairs）——refs asm 考证（bank:addr（实址（A 级原文））））——标题准星（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn menu_choose(joy_change: u8, start_continue: u8) -> MenuOutcome`（`crates/game-core/src/title/mod.rs:620`）
+- **真规则公式**（公式形（零字面特值））：`pub fn menu_choose(joy_change: u8, start_continue: u8) -> MenuOutcome`（`crates/legacy-core/src/title/mod.rs:620`）
 
 ## 第二步：域结构（title::menu（标题菜单））
 
-- **域方法**（`crates/game-core/src/title/mod.rs:620`）：`menu_choose`（菜单选择（R-mv-2 速度积分面））——RAM 态→MenuState→MainTitleRoutine（8000 族）→写回
-- **域方法**（`crates/game-core/src/title/mod.rs:647`）：`wait_for_start`（等待开始（R-mv-2 速度积分面））——RAM 态→MenuState→IncTitleRoutine（806E 族）→写回
+- **域方法**（`crates/legacy-core/src/title/mod.rs:620`）：`menu_choose`（菜单选择（R-mv-2 速度积分面））——RAM 态→MenuState→MainTitleRoutine（8000 族）→写回
+- **域方法**（`crates/legacy-core/src/title/mod.rs:647`）：`wait_for_start`（等待开始（R-mv-2 速度积分面））——RAM 态→MenuState→IncTitleRoutine（806E 族）→写回
 - **语义命名**（data/naming 台账 A/B 级）：menu_choose/wait_for_start（域内行为簇（语义命名（A 级实录）））
 
 ## 第三步：memmap 适配（RAM 态→MenuState）
@@ -32,7 +32,7 @@
 ## 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/title/mod.rs`（menu_choose/wait_for_start/password_display_gate）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/title/mod.rs`（menu_choose/wait_for_start/password_display_gate）
 
 ## 第六步：registry 登记+独立复审
 

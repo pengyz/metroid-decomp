@@ -11,7 +11,7 @@ boot/迭代相位问题（#488 缩卡时移入 #491 的第 2 条），会同时�
 
 ## 1. 实现（已回滚）
 
-- `crates/game-core/src/frame/engine.rs`：`FrameEngine` 加 `world_iter_stage: WorldIterStageState`；
+- `crates/legacy-core/src/frame/engine.rs`：`FrameEngine` 加 `world_iter_stage: WorldIterStageState`；
   `in_span` 分支在递减 `iter_span_left` 后，若 `mem.main_routine()==3` 则
   `begin_prefix()`（Idle 时）→ `step(&mut mem)`，即 span 拍逐拍跑 Prefix→Empty→Suffix。
 - 守卫：只在 `MainRoutine==3` 的跨帧迭代里驱动（不加守卫时 boot 期 f28 `$0415` 6B 立刻回归，

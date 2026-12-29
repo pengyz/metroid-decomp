@@ -108,7 +108,7 @@ IsCredits=0  EndingType=0  AtEnding=0
 
 因此最终表述要分成两层：
 
-- **f5266 早死**：Mesen 语义/时序差异，A。Mesen 侧具体应改的是 lag 判定：`crates/game-core/src/frame/tick.rs:730` 的 V1 权重式（`BASE+Σ类型权重`）不能复现 FCEUX 的停拍集；应改用 #192/#195 的实测相位口径（`body > 29,780 − 5,100` 的测量式），并补 NMI/APU 固定成本。
+- **f5266 早死**：Mesen 语义/时序差异，A。Mesen 侧具体应改的是 lag 判定：`crates/legacy-core/src/frame/tick.rs:730` 的 V1 权重式（`BASE+Σ类型权重`）不能复现 FCEUX 的停拍集；应改用 #192/#195 的实测相位口径（`body > 29,780 − 5,100` 的测量式），并补 NMI/APU 固定成本。
 - **FAIL-UNREACHED 整体**：不能只归 Mesen。FCEUX 2.5.0 同样未到结局 ⇒ 影片的录制版本（FCEUX 2.2.3、`emuVersion 9816`）是最后一个未闭合变量；下一步应以 FCEUX 2.2.3 重放取首死/末帧，才能把“影片数据/注入/模拟器语义”三选一闭合。
 
 ## §7 边界

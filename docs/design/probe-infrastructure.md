@@ -28,7 +28,7 @@
 
 ### 3. 对拍径（Comparison Path）
 
-- **对拍**（golden vs core）：每变异→L2 diff（golden == ROM 执行 == game-core）。
+- **对拍**（golden vs core）：每变异→L2 diff（golden == ROM 执行 == legacy-core）。
 - 判据信号升级：
   - **fixture 绿**（原 8 案全绿）+**探针绿**（变异探针全绿）=**泛化确认**（通用公式
     正确）。

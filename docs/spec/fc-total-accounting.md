@@ -60,8 +60,8 @@ OUT='Z:\\tmp\\f451\\out.txt' WINEDEBUG=-all xvfb-run -a wine analysis/traces/fce
 ### 1.2 Rust 侧（临时插桩副本；仓库 `crates/` 零改动）
 
 在 `git worktree add --detach /tmp/w451 HEAD` 的副本里，对**全部四个** FC 增量点
-（`crates/game-core/src/frame/engine.rs:223-224`、`:378-379`，
-`crates/game-core/src/frame/tick.rs:305`、`:339`）各加一行 `eprintln!("FCINC ...")`，
+（`crates/legacy-core/src/frame/engine.rs:223-224`、`:378-379`，
+`crates/legacy-core/src/frame/tick.rs:305`、`:339`）各加一行 `eprintln!("FCINC ...")`，
 构建 `cargo build -p game-oracle --bin rust_screenshot`，跑同一 467 帧调度：
 
 ```
@@ -142,7 +142,7 @@ f9/f20 已消失，f12/f27 新出现，帧集合整体平移；**总数仍 12**�
 ## §3 上电初值## §3 上电初值 `$2D=FF` vs Rust 0（单独成节）
 
 - FCEUX 上电 `$2D=FF` 是 RAM 未初始化（A：`rams.bin` f1 页偏移 `$2D`）；Rust
-  `Manager::default` 不写 `$2D`，读取为 0（`crates/game-core/src/state.rs:210` 附近手写 Default）。
+  `Manager::default` 不写 `$2D`，读取为 0（`crates/legacy-core/src/state.rs:210` 附近手写 Default）。
 - 第一次 `INC`：FCEUX `FF→00`，Rust `00→01`。所以**执行次数相同**时，两侧末值天然差 1；
   反过来，末值差 11 对应执行差 12。
 - 「只补 no-return 会差 2」**实测不成立**：上电初值造成的固定偏移是 **1**（执行差 12 −

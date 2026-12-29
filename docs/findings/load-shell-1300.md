@@ -25,8 +25,8 @@
 
 ```bash
 # ① work 常量与判据
-grep -n "LOAD_BASE_CYCLES\|FRAME_CYCLES" crates/game-core/src/world/room_draw.rs | head
-grep -n "dropped" crates/game-core/src/world/camera/scroll.rs | head
+grep -n "LOAD_BASE_CYCLES\|FRAME_CYCLES" crates/legacy-core/src/world/room_draw.rs | head
+grep -n "dropped" crates/legacy-core/src/world/camera/scroll.rs | head
 
 # ② 房 $18 的结构流计数（16 对象 / 46 行 / 140 元 tile / 100 y 单元 / 3 敌）
 #    计数来自 docs/spec/room-load-cycles.md §2 的 ROM 解码记录；代入累加式：

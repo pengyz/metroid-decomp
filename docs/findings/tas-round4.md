@@ -86,11 +86,11 @@ f1574 窗口：emu 丢 1572/1573/1574（3 帧） vs rust 丢 1572/1573（2 帧�
 
 ### 4.1 为什么 #121 没改变它（A 级代码证据）
 
-`crates/game-core/src/world/room_load.rs:234` 的 `room_load_gate_step`：
+`crates/legacy-core/src/world/room_load.rs:234` 的 `room_load_gate_step`：
 
 - `phase == 1` 分支：冻结窗结束 → 置 `phase=2`、`tail=0`、`RoomNumber←0xF0`，返回 `true`；
 - `phase == 2` 分支：只有 `room_number()==0xFF` 的收尾判断，其余路径**只返回 `true`**；
-- 该文件 **全文没有读 `$0056`（DoorEntryStatus）**——`grep -n "\\b56\\b" crates/game-core/src/world/room_load.rs` 无命中。
+- 该文件 **全文没有读 `$0056`（DoorEntryStatus）**——`grep -n "\\b56\\b" crates/legacy-core/src/world/room_load.rs` 无命中。
 
 也就是说，代码注释里写的「门入场时 `room_load_tail==2 && $56 != 0` 多补一格尾段」**只有注释、没有实现**；#121 把 `advance_room_load_tail` 改成「一次调用推一格」（对齐 `AttribTableWrite ; 07:EA13`），但**没有新增门径的那一次补推**，所以门径窗口长度不变。
 
@@ -136,13 +136,13 @@ python3 tools/tas_replay_diff.py replay … --segments 10000 --out /tmp/r124/ful
 对影验收时把 §4.1 的 grep 原样核了一遍，核出的结论与我的措辞有一处实质差别，必须原地更正：
 
 ```
-$ grep -n '"'"'\b56\b'"'"' crates/game-core/src/world/room_load.rs
+$ grep -n '"'"'\b56\b'"'"' crates/legacy-core/src/world/room_load.rs
 20: ... 四清（DoorEntryStatus=$56/...）
 258/262: 注释里的 $0056（说明文字）
 469/471/473: 测试断言里的格式化串
-$ grep -rn "attrib_table_write" crates/game-core/src/
-crates/game-core/src/world/room_load.rs:278:    crate::world::room_draw::attrib_table_write(mem);
-crates/game-core/src/world/room_draw.rs:940: pub fn attrib_table_write(...)
+$ grep -rn "attrib_table_write" crates/legacy-core/src/
+crates/legacy-core/src/world/room_load.rs:278:    crate::world::room_draw::attrib_table_write(mem);
+crates/legacy-core/src/world/room_draw.rs:940: pub fn attrib_table_write(...)
 ```
 
 `room_load.rs:278` 就是 `advance_room_load_tail` 里的那一次调用，它的调用者是 `setup_room`（`:304`），而 `setup_room` 由 `camera/scroll.rs` 的 `check_update_name_table` 在每次滚动调用里走——**推进点已经存在**，只是不在 `room_load_gate_step`。

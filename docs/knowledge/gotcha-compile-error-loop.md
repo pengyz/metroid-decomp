@@ -25,7 +25,7 @@ type: gotcha
 
 ```bash
 # 1. 获取完整错误（非局部）
-cargo check --package game-core 2>&1 | grep -A10 "^error"
+cargo check --package legacy-core 2>&1 | grep -A10 "^error"
 
 # 2. 综合分析（所有错误）
 # 3. 一次性修复（非局部）

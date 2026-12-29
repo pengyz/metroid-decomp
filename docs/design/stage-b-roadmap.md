@@ -6,7 +6,7 @@ Status: draft（只出方案，`crates/` 零改动）
 
 ## 0. 结论先行
 
-1. **Stage A 的资产是可复用的缝，不是包袱**：`game-core` 已无 I/O（虚拟时钟 + `GameRng`）、`game-platform` 已有 `Input`/`AudioSink`/`Platform` trait、`game-shell-pc` 有窗口/输入壳、`game-oracle` 有 `rust_screenshot`/TAS 腿；现代化全部走「缝上插能力」，不改 `game-core` 的保真判定。
+1. **Stage A 的资产是可复用的缝，不是包袱**：`legacy-core` 已无 I/O（虚拟时钟 + `GameRng`）、`game-platform` 已有 `Input`/`AudioSink`/`Platform` trait、`game-shell-pc` 有窗口/输入壳、`game-oracle` 有 `rust_screenshot`/TAS 腿；现代化全部走「缝上插能力」，不改 `legacy-core` 的保真判定。
 2. **双轨不是两套代码，而是两套默认值**：编译特性 `modern` 默认关、运行时 `--modern` 默认关；关闭时字节级走 Stage A 路径，TAS/L4/check 读数与今天一致。开启时允许改变画面/输入/存档/实体行为，但**必须由显式开关选择**，不静默漂移。
 3. **顺序不能反**：实时存档与宽屏都会动「帧→状态→像素」的边界，必须排在「输入/动作框架」与「实体/数据驱动」之后；否则每个新特性都会把对拍基线打穿，Stage A 无法再当回归网。
 4. **前置铁律**：任何 Stage B 卡落地前，默认构建必须 `check PASS`（含 TAS/L4），且该卡的现代路径要有一条可复现命令与一条「关闭时读数不变」的对照。
@@ -16,35 +16,35 @@ Status: draft（只出方案，`crates/` 零改动）
 ### B1 实时存档/读档
 
 - 目标态：任意时刻（含 Boss 房、过场、菜单）一键存档，重启后精确续玩；支持多槽位、存/读期间不崩、读档后音频/输入/滚动状态自洽。
-- 依赖缝：`game-core` 的 `Manager` 纯数据快照（RAM/PPU/APU 寄存器/实体表/计时器/`GameRng`）；`game-platform::Platform` 新增 `SaveStorage` trait；`game-shell-pc` 提供文件槽位与 UI。
+- 依赖缝：`legacy-core` 的 `Manager` 纯数据快照（RAM/PPU/APU 寄存器/实体表/计时器/`GameRng`）；`game-platform::Platform` 新增 `SaveStorage` trait；`game-shell-pc` 提供文件槽位与 UI。
 - 对 Stage A：存档不参与判定；默认构建不暴露存档入口，TAS/L4 读数零变化。风险=快照遗漏字段导致读档后 1 帧内分歧；需「读档后 N 帧字节等于存档点」的可验证判据。
 - 前置：快照字段清单（先做只读盘点），`GameRng`/虚拟时钟可序列化。
 
 ### B2 地图系统
 
 - 目标态：可按区域/房间查看已探索地图、当前位置、门/电梯连接；与游戏进度联动（探索率、Boss 击杀、能力锁）。
-- 依赖缝：房间/区域元数据（`game-data` 的 room header 与门表已可解析）；`game-core` 暴露只读 `RoomGraph`；渲染层新增地图视图（`game-shell-pc` 叠加或独立窗口）。
+- 依赖缝：房间/区域元数据（`game-data` 的 room header 与门表已可解析）；`legacy-core` 暴露只读 `RoomGraph`；渲染层新增地图视图（`game-shell-pc` 叠加或独立窗口）。
 - 对 Stage A：地图是只读 UI，不写游戏状态；默认构建不显示。风险=坐标/房间号口径错误导致「地图对、游戏错」；判据=同一房间号在 TAS 里进出门与地图高亮一致。
 - 前置：房间图数据集（可从 ROM 表导出，需一次只读抽取）。
 
 ### B3 新动作（下蹲攻击、跳跃下射等）
 
 - 目标态：新增动作集（蹲射、跳射向下、冲刺/翻滚可选），可在选项里开关；关闭时输入语义与 ROM 一致。
-- 依赖缝：`game-platform::Input` 已有按钮位图；`game-core` 的 Samus 状态机需要「动作表」扩展点（现有 `samus/` 的 status 分派）；渲染需要新 anim 索引（表驱动）。
+- 依赖缝：`game-platform::Input` 已有按钮位图；`legacy-core` 的 Samus 状态机需要「动作表」扩展点（现有 `samus/` 的 status 分派）；渲染需要新 anim 索引（表驱动）。
 - 对 Stage A：**最高风险项**——输入/状态机改动会动 f467 之后的 Samus 字节。必须走 `modern` 特性 + 默认关；判据=关闭时 TAS 2400 首分歧不前移、L4 21/151/0 不变。
 - 前置：动作表与动画索引的可数据化（避免硬编码 if）。
 
 ### B4 宽屏
 
 - 目标态：16:9 宽屏渲染（如 320×224 或 384×216），保留像素风与滚动跟随；可选「原比例/宽屏」。
-- 依赖缝：`game-core` 渲染目前固定 256×240 的视口；`render/frames.rs` 的裁剪/滚动窗口需参数化；`game-render-nes` 已有 NES 调色板/精灵搬运；`game-shell-pc` 负责缩放/黑边。
+- 依赖缝：`legacy-core` 渲染目前固定 256×240 的视口；`render/frames.rs` 的裁剪/滚动窗口需参数化；`game-render-nes` 已有 NES 调色板/精灵搬运；`game-shell-pc` 负责缩放/黑边。
 - 对 Stage A：L4 的 172 格是 256×224 可见窗判等，宽屏会改变几何——必须只在 `modern` 下启用，L4 判定腿仍跑保真几何。风险=滚动边界越界读写、Sprite 0 命中不可用（宽屏无 scanline 语义）。
 - 前置：视口参数化 + 渲染单测（同帧两视口裁剪正确）。
 
 ### B5 更多敌人与 AI
 
 - 目标态：增加敌人类型/行为（巡逻、追击、远程、群体），可通过选项调整密度；不破坏原版房间数据。
-- 依赖缝：`game-core` 的实体槽（12 槽）与类型分派；`game-data` 的敌人定义表可扩展为数据驱动；`modern` 下允许槽位/预算扩展（原版 8 sprite/scanline 限制解除）。
+- 依赖缝：`legacy-core` 的实体槽（12 槽）与类型分派；`game-data` 的敌人定义表可扩展为数据驱动；`modern` 下允许槽位/预算扩展（原版 8 sprite/scanline 限制解除）。
 - 对 Stage A：实体表是 TAS 字节面核心，任何默认值改动都会打穿；必须 `modern` 独占且不影响保真运行。
 - 前置：实体定义数据化（type→行为/动画/速度表），再做 AI 扩展。
 
@@ -75,7 +75,7 @@ Status: draft（只出方案，`crates/` 零改动）
 
 | 层 | 机制 | 默认 |
 |---|---|---|
-| 编译 | Cargo feature `modern`（`game-core` / `game-shell-pc`） | **off** |
+| 编译 | Cargo feature `modern`（`legacy-core` / `game-shell-pc`） | **off** |
 | 运行时 | `--modern`（shell 启动参数） | **off** |
 | 选项 | 存档里的 `settings.modern.*`（存档/地图/宽屏/新动作/敌人密度/Boss 演出） | 全 off |
 
@@ -85,7 +85,7 @@ Status: draft（只出方案，`crates/` 零改动）
 ### 2.2 目录与依赖方向
 
 ```text
-game-core（纯逻辑）
+legacy-core（纯逻辑）
   ├─ fidelity/*        # 现有判定与状态机（不动）
   └─ modern/*          # 仅 feature=modern 编译；读 fidelity 状态，写扩展状态
 game-platform（trait）
@@ -172,4 +172,4 @@ game-shell-pc（壳）
 
 - 本卡只写本文件；`crates/` 零改动。
 - 卡面写 `check PASS24/0/3/1`，当前 HEAD 实测为 **PASS25/0/3/1**（PASS 计数随门禁增加；以实跑为准，见提交证据）。
-- 待 PMO 裁决：①B4 宽屏是否允许改 `game-core` 渲染函数签名（影响 `game-oracle` 的截图腿）；②存档是否要求「跨版本可读」（决定序列化格式与版本号策略）；③B5 的敌人密度是否接受只在 `modern` 下生效（保真路径永不读该设置）。
+- 待 PMO 裁决：①B4 宽屏是否允许改 `legacy-core` 渲染函数签名（影响 `game-oracle` 的截图腿）；②存档是否要求「跨版本可读」（决定序列化格式与版本号策略）；③B5 的敌人密度是否接受只在 `modern` 下生效（保真路径永不读该设置）。

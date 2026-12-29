@@ -16,7 +16,7 @@
 
 ## 1. 实现
 
-### 1.1 game-core：把计费抽成可导出的结构（`crates/game-core/src/frame/tick.rs`）
+### 1.1 legacy-core：把计费抽成可导出的结构（`crates/legacy-core/src/frame/tick.rs`）
 
 ```rust
 pub struct WorkBreakdown {
@@ -50,7 +50,7 @@ if b.applied && b.bogged { mem.iter_bogged(1); }
 
 ## 2. 同源映射（不新造权重）
 
-| 导出字段 | 来源常量/函数（`crates/game-core/src/world/room_draw.rs`） |
+| 导出字段 | 来源常量/函数（`crates/legacy-core/src/world/room_draw.rs`） |
 |---|---|
 | `base` | `BASE_FRAME_CYCLES = 18000` |
 | `columns` | `COLUMN_STREAM_CYCLES = 8200`（`mem.frame_streamed` 为真时） |
@@ -92,7 +92,7 @@ if b.applied && b.bogged { mem.iter_bogged(1); }
 
 （改前 = `git stash` 掉本卡三个文件后重建二进制；改后 = 恢复后重建。）
 
-**rust_screenshot（link 了 game-core）**：`--schedule shots_rust/_tmp_sweep_795160-1795109358_a0_r00.sched --out DIR`，两目录逐文件 sha256 全等，内容聚合：
+**rust_screenshot（link 了 legacy-core）**：`--schedule shots_rust/_tmp_sweep_795160-1795109358_a0_r00.sched --out DIR`，两目录逐文件 sha256 全等，内容聚合：
 
 ```
 改前  47af5be813dae2eaffa9ce9238a74a6fddf234e14031a2e8827bb7dbd82133f9
@@ -110,12 +110,12 @@ if b.applied && b.bogged { mem.iter_bogged(1); }
 
 ## 6. 边界与复跑
 
-- 改动文件：`crates/game-core/src/frame/tick.rs`、`crates/game-shell/game-shell-pc/src/script.rs`、`crates/game-shell/game-shell-pc/src/main.rs`、本文件。
+- 改动文件：`crates/legacy-core/src/frame/tick.rs`、`crates/game-shell/game-shell-pc/src/script.rs`、`crates/game-shell/game-shell-pc/src/main.rs`、本文件。
 - `tools/`、`oracle/`、`rom/`、`data/` 零改动。
 
 ```bash
 # 1) 单元测试（同源 + 行格式）
-cargo test -q -p game-core --lib tests_work_breakdown
+cargo test -q -p legacy-core --lib tests_work_breakdown
 cargo test -q -p game-shell-pc --lib tests_lag_trace
 
 # 2) 实跑导出（任意脚本；这里用 TAS 前 1870 帧）
@@ -139,8 +139,8 @@ PY
 
 | 证据 | 指针 |
 |---|---|
-| 计费结构/单点实现 | `crates/game-core/src/frame/tick.rs`（`WorkBreakdown`、`work_breakdown`、`account_iteration_work`） |
-| 常量来源 | `crates/game-core/src/world/room_draw.rs:75/79/81/85` |
+| 计费结构/单点实现 | `crates/legacy-core/src/frame/tick.rs`（`WorkBreakdown`、`work_breakdown`、`account_iteration_work`） |
+| 常量来源 | `crates/legacy-core/src/world/room_draw.rs:75/79/81/85` |
 | 壳层开关 | `crates/game-shell/game-shell-pc/src/main.rs`（`--trace`/`--trace-out` 解析与校验） |
 | 行格式 | `crates/game-shell/game-shell-pc/src/script.rs::lag_row` + `tests_lag_trace` |
 | 实跑产物 | `/tmp/r182/lag.jsonl`（1870 行）、`/tmp/r182/state.csv` |

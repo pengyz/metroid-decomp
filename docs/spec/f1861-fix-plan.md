@@ -55,8 +55,8 @@ python3 tools/tas_replay_diff.py replay \
 
 Rust 对应：
 
-- `crates/game-core/src/frame/tick.rs:730-756 account_iteration_work`：每帧 `work=BASE_FRAME_CYCLES(18000)+Σ enemy_frame_cost(type)+COLUMN_STREAM_CYCLES(8200 if frame_streamed)`，`work>FRAME_CYCLES(29780)` ⇒ `iter_bogged(1)`；
-- `crates/game-core/src/world/room_draw.rs:85-93 enemy_frame_cost`：type8=300、9=800、10=600、其余=300；
+- `crates/legacy-core/src/frame/tick.rs:730-756 account_iteration_work`：每帧 `work=BASE_FRAME_CYCLES(18000)+Σ enemy_frame_cost(type)+COLUMN_STREAM_CYCLES(8200 if frame_streamed)`，`work>FRAME_CYCLES(29780)` ⇒ `iter_bogged(1)`；
+- `crates/legacy-core/src/world/room_draw.rs:85-93 enemy_frame_cost`：type8=300、9=800、10=600、其余=300；
 - f1860 实际：槽0–3 为 type5，`work=18000+4×300=19200`，远低于 29780 ⇒ 模型预测不丢帧，Rust 照常 `UpdateWorld`。
 
 ⇒ 不是 Rust 的敌人移动逻辑写错，而是**这一帧的真实工作量没有被计费模型覆盖**。当前权重表来自 Kraid 场景的标定（`docs/spec/scroll-work-accounting*.md`），对 Crawler 密集帧低估。

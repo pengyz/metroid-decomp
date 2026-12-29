@@ -52,8 +52,8 @@ $ python3 gates/cli.py l4
 这是门禁设计，不是缺陷），故对照轮用 `tools/l4_diff_run.py run-all --allow-dirty`：
 
 ```
-$ git checkout 142cace4 -- crates/game-core/src/render/enemy_sprite.rs \
-      crates/game-core/src/enemy/framework.rs crates/game-core/src/enemy/state.rs
+$ git checkout 142cace4 -- crates/legacy-core/src/render/enemy_sprite.rs \
+      crates/legacy-core/src/enemy/framework.rs crates/legacy-core/src/enemy/state.rs
 $ python3 tools/l4_diff_run.py run-all --allow-dirty
 … match 171 · diff 1 · blocked 0 ｜ pass 171/172
 $ python3 -c "from gates.cli import l4_touchlist_violations; …"
@@ -86,7 +86,7 @@ $ git checkout HEAD -- <同三文件>   # 立即恢复，git status 无 M
 
 ```
 # ① 补归因条目（工具契约：账外 addr 必须先有人补 asm 归因，才允许 --write）
-#    条目字段：addr=0xCBAC / asm_label=… / push_site=crates/game-core/src/samus/handler.rs:347 /
+#    条目字段：addr=0xCBAC / asm_label=… / push_site=crates/legacy-core/src/samus/handler.rs:347 /
 #    asm_ref=prg7_engine.asm:2601,:2578,:2930 / n_events=0 / first_tick=481 / cases={}
 $ python3 tools/handler_touchlist.py --write --reason "#159 基线登记：0xCBAC（走路音效节拍占位锚…）"
   0xCBAC: n_events 0 -> 207
@@ -153,11 +153,11 @@ CHECK: PASS（10.81s）
 - **改了**：`data/status/handler_touchlist.json`（机械重算 + 一条归因）、本文件。
 - **没改**：`crates/`（含 `samus/handler.rs` 的 `0xCBAC` 字面量）、`tools/`、`gates/`、`oracle/`、`rom/`、`reference/`。
 - **遗留（建议单开卡）**：`walk_sound_tick` 的 DIVERGENCES 锚址应为 `0xCB96`（`SFX_SamusWalk`），
-  现在写的是 `0xCBAC`（`SFX_SamusJump`）。修它要动 `crates/game-core/src/samus/handler.rs:347`
+  现在写的是 `0xCBAC`（`SFX_SamusJump`）。修它要动 `crates/legacy-core/src/samus/handler.rs:347`
   并重跑 L4 生成新 sidecar（账本届时需把 `0xCBAC` 转 stale 并新增 `0xCB96`）。既有
   `docs/findings/ram-name-conflict-010f.md:99-101` 已把该锚记为「SFX 未端口前的记账点」，属已知近似；
   本卡不扩大写面去改。
-- **遗留（同一张修地址卡请顺手带上）**：`crates/game-core/src/samus/handler.rs:340` 的注释也写着
+- **遗留（同一张修地址卡请顺手带上）**：`crates/legacy-core/src/samus/handler.rs:340` 的注释也写着
   「`07:CD2B`…应 `jsr SFX_SamusWalk`」——同一处地址口径（`07:CD2B` 是 `samL08` 标号起点，
   该条指令是 `jsr $CDBF`；真正的 `jsr $CB96` 在 `07:CD36`）。本卡写面外，不改。
 - **另一个观察（不在本卡）**：`attempts` 类事件按每次触发 push，207 笔是事件流计数（非去重），

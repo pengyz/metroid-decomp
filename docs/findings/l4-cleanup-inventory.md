@@ -28,7 +28,7 @@ grep -rn -E "\]\([^)]*<F>" .        # markdown-link 形态
 |---|---|
 | `tools/l4_diff_run.py` | L4 真对拍主工具（Rust vs 模拟器）。消费方：`tools/tests/test_expand_schedule.py:29` `import l4_diff_run as l4`、`tools/tests/test_l4_anchors.py`（Task 3 新增锚定测试）、`tools/scenario_run.py:446` 交叉引用（.sched 写入面）；Task 4/5/6 在其上续作（snapshot 对齐/run-all/门禁） |
 | `tools/scenario_run.py` | **唯一 DSL 解析器 + 唯一输入展开源**（`parse_scenario`/`expand_schedule`，Task 2 单源纪律）。消费方：`tools/l4_diff_run.py:321` `import_module("scenario_run")`、`tools/tests/test_expand_schedule.py:28` |
-| `crates/game-core/src/bin/rust_screenshot.rs` | **活 bin**（FrameEngine→render_frame 真渲染帧，Task 4 续作消费面）。驱动方：`tools/l4_diff_run.py::run_rust` `cargo run -p game-core --bin rust_screenshot`。⚠️ 与删除件 `tools/rust_screenshot.rs` **同名不同物**——本清单只删 tools/ 下 stray 件 |
+| `crates/legacy-core/src/bin/rust_screenshot.rs` | **活 bin**（FrameEngine→render_frame 真渲染帧，Task 4 续作消费面）。驱动方：`tools/l4_diff_run.py::run_rust` `cargo run -p legacy-core --bin rust_screenshot`。⚠️ 与删除件 `tools/rust_screenshot.rs` **同名不同物**——本清单只删 tools/ 下 stray 件 |
 
 ## 二、删除（死）——10 件（逐件 grep 证据）
 
@@ -42,7 +42,7 @@ docs 历史/分析/计划叙事提及（非活引用——不指向运行路径�
 | 2 | `tools/l4_rust_vs_emulator.py` | **死** | 自身 docstring；plan:74；`l4-autodiff-plan-adversarial-review.md:68`（判定「死——CLI 已断」）；`r7-porter-review.md:12696,12702`（历史提及）；spec:77 | 旧 CLI 断径（调 `rust_screenshot <scenario> --timeout`，与现行 bin `--schedule <path>` 不符，必然报错） |
 | 3 | `tools/rust_screenshot_real.py` | **死** | 自身 docstring；plan:74；findings:69（同断径判定）；spec:78 | 同旧 CLI 断径 wrapper |
 | 4 | `tools/rust_screenshot.py` | **死** | 自身 docstring；plan:74；findings:70；spec:79 | 同旧 CLI wrapper（调 `cargo run -- <scenario> --timeout` 旧接口） |
-| 5 | `tools/rust_screenshot.rs` | **死（stray）** | 自身文件头；plan:74；findings:71（判定「死——stray 文件，不在 Cargo workspace members」）；spec:79；`pattern-l4-real-rust-vs-emulator-diff.md:17`（裸名历史叙事「曾用 fill_render_state 模拟数据」） | stray 文件，**不在** `Cargo.toml` workspace members（members 仅 `crates/*`，机械实证）；⚠️ 只删 tools/ 下这份，**不碰** `crates/game-core/src/bin/rust_screenshot.rs`（活 bin） |
+| 5 | `tools/rust_screenshot.rs` | **死（stray）** | 自身文件头；plan:74；findings:71（判定「死——stray 文件，不在 Cargo workspace members」）；spec:79；`pattern-l4-real-rust-vs-emulator-diff.md:17`（裸名历史叙事「曾用 fill_render_state 模拟数据」） | stray 文件，**不在** `Cargo.toml` workspace members（members 仅 `crates/*`，机械实证）；⚠️ 只删 tools/ 下这份，**不碰** `crates/legacy-core/src/bin/rust_screenshot.rs`（活 bin） |
 | 6 | `tools/l4_unified_diff.py` | **死** | 自身 docstring；plan:74；findings:73（golden×shots 换皮 emu×emu）；spec:80 | 假对拍换皮（golden(emu)×shots(emu) hash 对比），无消费方 |
 | 7 | `tools/l4_diff_layer.py` | **死** | 自身 docstring；plan:74；findings:74（无消费方）；spec:80 | 对拍层孤立件，grep 无 import |
 | 8 | `tools/l4_conclusion_layer.py` | **死** | 自身 docstring；plan:74；findings:74；spec:81 | 结论层孤立件，grep 无 import |
@@ -51,7 +51,7 @@ docs 历史/分析/计划叙事提及（非活引用——不指向运行路径�
 
 ### 裸名 `rust_screenshot.rs` 归属消歧（⚠️ 同名不同物）
 
-以下命中指**活 bin** `crates/game-core/src/bin/rust_screenshot.rs`，**不在删除清单**：
+以下命中指**活 bin** `crates/legacy-core/src/bin/rust_screenshot.rs`，**不在删除清单**：
 `docs/findings/l4-diff-adversarial-review.md:3,20`、`docs/knowledge/pattern-l4-real-rust-vs-emulator-diff.md:24`、
 `docs/superpowers/plans/2026-10-26-l4-autodiff-completion.md:91`、`docs/findings/l4-autodiff-plan-adversarial-review.md:37,68`（显式 `crates/...` 路径或对拍链上下文）。
 

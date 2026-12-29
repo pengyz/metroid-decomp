@@ -37,7 +37,7 @@
 
 1. 两侧都出现 x=199：emu f482，Rust f485；`199` 不是“只在 Rust 出现”。
 2. Rust 的 f482/f483 根本没有状态行（`report.json` 中 `rust_missing` 也明确列出 482、483）。#479 的 `$0441` 事件轴把 Rust 的 199 报成 insert，是因为缺行，不是 ROM 多写一次 199。
-3. 缺行原因在 **`crates/game-core/src/frame/engine.rs:248-255`**：
+3. 缺行原因在 **`crates/legacy-core/src/frame/engine.rs:248-255`**：
    ```rust
    let in_span = self.mem.iter_span_left > 0;
    if !in_span
@@ -119,15 +119,15 @@ f516 起两侧在这个字段上进入不同相，直到 f676 重新同值：
 
 ### §4.1 需扩采样 + 最小变更规格（本卡不落代码）
 
-本卡结论是**需扩采样**：现有 `--trace rom` 只记 `f345/f351/f3aa/f37f/uip` 与每槽 `data05/x/x_high`（`crates/game-core/src/frame/rom_trace.rs:25-45`），
+本卡结论是**需扩采样**：现有 `--trace rom` 只记 `f345/f351/f3aa/f37f/uip` 与每槽 `data05/x/x_high`（`crates/legacy-core/src/frame/rom_trace.rs:25-45`），
 没有 y 写次数、也没有移动失败种类，因此不能把 H1/H2 二分。下一张实现卡的写面：
 
-- `crates/game-core/src/frame/rom_trace.rs`：
+- `crates/legacy-core/src/frame/rom_trace.rs`：
   - `:25-32` `FrameRomTrace` 增加 `pub ens_y_steps: [u32; 6]`（每槽成功向下/向上写次数）与 `pub ens_move_fail: [u8; 6]`（末次 `$00`：0=瓦撞、1=离屏回滚）；
   - `:36-49` `to_json_line` 把两字段写进 `slots[i]`（`y_steps`、`move_fail`）；
   - `:67-75` `snapshot` 一并拷贝计数（不清零）；
   - `:82-108` 增加 `note_y_step(slot)`、`note_move_fail(slot, kind)`，保持 `is_enabled()` 早退。
-- `crates/game-core/src/enemy/motion.rs`：
+- `crates/legacy-core/src/enemy/motion.rs`：
   - `:596` `enemy_move_one_pixel_down` 成功写 y 后调 `note_y_step(slot)`；`:601-603` 回滚失败前调 `note_move_fail(slot,1)`；`:587-589` 瓦撞失败前调 `note_move_fail(slot,0)`；
   - `:552` 的 `enemy_move_one_pixel_up` 对称加同一对 hook；
   - hook 只在 `trace` 已 enable 时运行，默认帧输出字节不变。

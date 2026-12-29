@@ -146,7 +146,7 @@ $8563: BD FB 6A | 45 FF | 29 01 | 60              ; GetOtherNameTableIndex: (hi^
   仍是旧形，且界判写成了 `nx + rx == 0`（asm 是 `== $FF`）。
 - `EnemyMoveOnePixelUp/Down` 的 `y == 0` / `y == $EF` 换名表径同样未移植。
 - `CalculateFirstBGCollisionPoint ; 07:E90F` 的回绕修正敌径从未实现（Samus 侧在
-  `crates/game-core/src/samus/physics.rs:40` 有）：Y 段借位 ⇒ `row −= $10` 且
+  `crates/legacy-core/src/samus/physics.rs:40` 有）：Y 段借位 ⇒ `row −= $10` 且
   `ScrollDir & 2 == 0` 才 `inc hi`；X 段借位（distX 正）/ 越界（distX 负）⇒
   `ScrollDir & 2 != 0` 才 `inc hi`。试过一次性加进四个 `enemy_check_move_*` ⇒
   **分叉反而提前到 1713**，已整体回退，改为单独一轮逐步量测。
@@ -168,7 +168,7 @@ $8563: BD FB 6A | 45 FF | 29 01 | 60              ; GetOtherNameTableIndex: (hi^
    且竖滚房换页。等价地：一次跨列行走可能**逐点落在不同名表页**——旧形整段共用一个页号，
    `$FE` 列（页 0）与 `$06` 列（页 1）用同一页读，必有一列读错。
 
-实现（`crates/game-core/src/enemy/motion.rs`）：`first_bg_point_x` / `first_bg_point_y` /
+实现（`crates/legacy-core/src/enemy/motion.rs`）：`first_bg_point_x` / `first_bg_point_y` /
 `next_point_x` / `next_point_y` 四个纯函数 + 两处 span 循环改成**逐点行走**
 （垂直查每步 Y+0/X+8，水平查每步 Y+8/X+0，与 asm `ldx #$00/ldy #$08` 的偏移对一致）。
 

@@ -10,7 +10,7 @@
 > 【2026-11-18 复核拒收 → 改判摘要】原裁定「Rust 房间请求晚约 2 帧、`F` 链与 Biz 整体 +2 平移」
 > **不成立**，两处根因：
 > ① **采样相位读错一帧**：`capture(N)` 的 `ram.hex` 是 **tick `N-1` 收口**
-> （`crates/game-core/src/bin/rust_screenshot.rs:411` 原注释），上一版把它当 tick `N` 收口，
+> （`crates/legacy-core/src/bin/rust_screenshot.rs:411` 原注释），上一版把它当 tick `N` 收口，
 > 于是把 `capture(946)` 的值记到 f945 行，凭空读出 +2（复核 F4）；
 > ② **「同 tick 覆写」分支已被证实**：`capture(945)=FF`、`capture(946)=F1`，且到 `F1` 必先经 `F0`
 > （`EndOfRoom` 的 `stx #$F0`）⇒ `FF→09→F0→F1` 全在 **tick 945** 内完成，`09` 从不落帧边界（§5 第二行）。
@@ -200,7 +200,7 @@ f944 窗口漂到 2–3 帧。⇒
 
 | 问题 | 裁定 | 依据 |
 |---|---|---|
-| Rust 是否**写错**房间号 | **否** | 三方 `$5A` 取值集合一致；Rust 也在 `F0→F1→F2→F4→FF` 推进（`crates/game-core/src/world/room_draw.rs:720,826,851`） |
+| Rust 是否**写错**房间号 | **否** | 三方 `$5A` 取值集合一致；Rust 也在 `F0→F1→F2→F4→FF` 推进（`crates/legacy-core/src/world/room_draw.rs:720,826,851`） |
 | Rust 的 `f944/945 = FF` 而 BizHawk `= 09` | **时机/结构差**：请求 **+1 帧**（Rust tick 945 ↔ Biz frame 944）**+ ROM 的「`09` 存活 2 帧」驻留未建模** | BizHawk `09` 落 944/945；Rust tick 944 收口仍是 `FF`、tick 945 收口已是 `F1` ⇒ `09` 只存在于 tick 945 内部（⇒ 下一行） |
 | Rust 的 `09` 是否「没写」 | **已证：写了，但从不在帧边界**——`FF→09→F0→F1` 在**同一 tick 内**折叠完成 | 反向推理：`capture(946)=F1` 而 `capture(945)=FF`；`F1` 的前态必是 `F0`（`room_draw.rs:826` 每步 `+1`），`F0` 只能由 `EndOfRoom` 的 `stx #$F0`（`prg7_engine.asm:8878` / `room_draw.rs:720`）产生 ⇒ tick 945 内必然走完 `09→F0→F1`。复核方独立复核同一结论：`docs/rounds/r9-task-5a-transition-review.md` §3 |
 | Rust `F1..FF` 与 Biz 的关系 | **不是平移**：是**步进节律不同**——Rust 在 `F1` 停 3 个 tick；Biz 一帧一档（`F1/F2/F4/FF`）。更准确的分解（复核 §10）：**attrib 首步 `F1→F2` 延迟 2 tick，其后 1 tick/格**，故不是「均匀慢」 | 上一版「f948..f951 = f946..f949 的 +2 平移」是把「seam 比 Biz 边界慢 1 帧 + 946/947 无 seam 行」两处叠加误读成 +2（F4 更正）；真正的差是节律+到达时刻 |
@@ -277,7 +277,7 @@ PY
 
 ### 8.1 附录：`capture(N)` 与 `seam(N)` 相位的可复算片段（复核 F7）
 
-`capture(N).ram.hex` = **tick `N-1` 收口**（`crates/game-core/src/bin/rust_screenshot.rs:411` 原注释），
+`capture(N).ram.hex` = **tick `N-1` 收口**（`crates/legacy-core/src/bin/rust_screenshot.rs:411` 原注释），
 故 `capture(N) == seam(N)`；946/947 没有 seam 行（该 tick 无采样缝），只有 capture 可读 ——
 这正是必须用 capture 补这两帧的原因。
 
@@ -320,8 +320,8 @@ for f in range(938, 956):
 - Mesen2 `$005A` 写点：`E758`（写 `09`）、`EAF8`（`EndOfRoom` 写 `F0`）、`EA19`（`inc`，**随相位**：
   boot 段一帧可多格，过渡段 1 tick/格）。asm 锚：`refs/m1disasm/SRC/prg7_engine.asm:8673-8675`（`and #$0F / inc`）、
   `:8877 ldx #$F0` / `:8878 stx RoomNumber`、`:8687`（`RoomFinished` 落 `FF`）、`:7702` 标签 / `:7703 jsr SetupRoom`；
-  RAM 锚：`crates/game-core/src/ram_map.rs:216`（`$005A`）。
-- Rust 写点：`crates/game-core/src/world/room_load.rs:57,202`、`world/room_draw.rs:720,826,851`。
+  RAM 锚：`crates/legacy-core/src/ram_map.rs:216`（`$005A`）。
+- Rust 写点：`crates/legacy-core/src/world/room_load.rs:57,202`、`world/room_draw.rs:720,826,851`。
 - 裁定（**已按复核改判**）：**不是缺写**；差异 = ①**ROM 的 `09` 在帧边界存活 2 帧（驻留）未建模**（主）
   ②房间请求相位差（Rust 到 `F1` 比 Biz 早 1 tick，不是单调落后）③`F` 链步进形状不同（attrib 首步
   `F1→F2` 延迟 2 tick，其后 1 tick/格）。「采样相位」只解释 `+2` 的**读数假象**，不解释行为差异；

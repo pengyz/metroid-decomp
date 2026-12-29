@@ -46,7 +46,7 @@ wave beam 变量误标成 `$05D0-$05FF`），**不能作为账本 refs**。
 ## 4. 对账本的影响
 
 - `$0500-$05CF`（208 B）：refs = `constants_ram.asm:986`（`.enum` 声明）+ `.sym:11708`
-  （槽 0 起点）+ `crates/game-core/src/world/statue.rs:30` / `world/room_draw.rs:381`（Rust 真源）。
+  （槽 0 起点）+ `crates/legacy-core/src/world/statue.rs:30` / `world/room_draw.rs:381`（Rust 真源）。
 - `$05D0-$05FF`（48 B）：refs = `.sym:11847` / `.sym:11995`（符号表在 `$05CB` 后直接跳到 `$0600`
   ⇒ 该区间无任何符号认领）。账本不写"wave beam 槽"之类的语义声称。
 - 该 48 B 仍记 Undeclared：既没有 typed 真源，也没有可引用的符号语义，登记为未解释面是诚实状态。

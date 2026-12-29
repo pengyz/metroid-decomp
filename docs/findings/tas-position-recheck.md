@@ -7,7 +7,7 @@
 ## 0 结论先行
 
 1. **撤回 #481 §4 的相机耦合算术**：`ScrollY` 是 `$FC`，`ScrollX` 是 `$FD`
-   （`refs/m1disasm/SRC/constants_ram.asm:817-818`；`crates/game-core/src/ram_map.rs:66,69`）。
+   （`refs/m1disasm/SRC/constants_ram.asm:817-818`；`crates/legacy-core/src/ram_map.rs:66,69`）。
    #481 写的 `$0441 - $FD` 减的是 **ScrollX**，不是屏幕 y；那条 y 修正作废。
    本次复核没有重新判定 `$0441`，只撤回那个错误的“扣相机”步骤。
 2. **只补 f482/f483 的世界更新不能使位置差归零**，这一点 #484 已经实测：

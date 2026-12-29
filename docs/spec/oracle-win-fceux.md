@@ -88,7 +88,7 @@ WINEDEBUG=-all wine fceux.exe \
 | 列 | RAM 地址 | 符号（证据） | 宽度 | 说明 |
 |---|---|---|---|---|
 | `f` | — | 帧号 | 十进制 | 从 1 开始，= `emu.framecount()` |
-| `joy1` | `$0014`（`Joy1Status`） | `crates/game-core/src/memmap/...` 输入面 | 2 hex | 影片实际施加到该帧的输入；**必须取 `joypad.get(1)` 转字节**，不得取 `$0014` 锁存值（§3.3） |
+| `joy1` | `$0014`（`Joy1Status`） | `crates/legacy-core/src/memmap/...` 输入面 | 2 hex | 影片实际施加到该帧的输入；**必须取 `joypad.get(1)` 转字节**，不得取 `$0014` 锁存值（§3.3） |
 | `joy2` | `$0015`（`Joy2Status`） | 同上 | 2 hex | 本片恒 `00`；缺列视为无效基线 |
 | `gm` | `$001D` | `GameMode`（`zero_page_face.rs:73`） | 2 hex | 0=gameplay，1=非游戏 |
 | `mr` | `$001E` | `MainRoutine`（`:74`） | 2 hex | 2=载房，3=游戏，7=结局 |
@@ -233,7 +233,7 @@ reached_ending := (endtype in 1..5) AND (iscred == 1) AND (t1f == 0x1D)
 
 ### 5.1 输入
 
-- Rust 侧已有 `crates/game-core/src/bin/rust_screenshot.rs:318-330` 的 `state_row()`：每 tick `{"f":N,"rl":...,"w":{"zp":"...","iram":"...","wram":"...","pw":"..."}}`；`watch_snapshot()` 为全量快照。**本规格不改 Rust**。
+- Rust 侧已有 `crates/legacy-core/src/bin/rust_screenshot.rs:318-330` 的 `state_row()`：每 tick `{"f":N,"rl":...,"w":{"zp":"...","iram":"...","wram":"...","pw":"..."}}`；`watch_snapshot()` 为全量快照。**本规格不改 Rust**。
 - `w.zp` = `$0000-$00FF`；`w.iram` = `$0100-$07FF`（512B 十六进制串）；因此 `$0000-$07FF` 可由 `zp` + `iram` 拼接。`$003D-$003E` 从 `zp` 取 `[0x3D:0x3F]`，`$6872/$6883` 从 `wram`（`$6000` 基址换算）。
 - 缺帧策略：oracle 有、Rust 无 ⇒ 默认 fail-loud（rc=2）；仅显式 `--allow-rust-missing` 放行，并在报告里记 `missing`，不得静默补零。
 

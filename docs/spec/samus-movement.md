@@ -6,7 +6,7 @@
 > 覆盖声明：本 spec 仅覆盖「水平/垂直移动状态变量与例程入口」层；跳跃弧线/滚球/碰撞
 > 规则待后续版本（缺口进矩阵 S/D/B 面，不虚报）。
 
-## 0. 状态变量（自证后采用；实现=game-core::ram_map）
+## 0. 状态变量（自证后采用；实现=legacy-core::ram_map）
 
 | 常量 | 地址 | 语义 | 级 | 证据 |
 |---|---|---|---|---|
@@ -130,7 +130,7 @@ Lx018: sty SamusAccelY`）——字节自证可复现。
 检））——B 级（实测+指令流）。
 
 **移植注**：samus_jump（handler.rs JumpDsplcmnt $18/$20 态机——241cbd7 R-mv-7 面
-+变高跳截断面随件）；decomp B 线物理 stat 协同注（LCFF3/SamusJump=game-core 同源）。
++变高跳截断面随件）；decomp B 线物理 stat 协同注（LCFF3/SamusJump=legacy-core 同源）。
 
 ## 3. 缺口显式声明（D7）
 
@@ -142,5 +142,5 @@ Lx018: sty SamusAccelY`）——字节自证可复现。
 ## 4. 验证计划
 
 1. L2：积分器函数（E2FD-E43E 区间可切片子程序）——case 自动生成（ROM 腿）+ golden；
-2. L3：samus-move3 场景双跑（oracle vs game-core dump，S5 后）；
+2. L3：samus-move3 场景双跑（oracle vs legacy-core dump，S5 后）；
 3. 判定依据：subroutine-diff / trace-diff 门禁 + matrix 格覆盖登记。

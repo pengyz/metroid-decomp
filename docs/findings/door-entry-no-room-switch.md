@@ -34,7 +34,7 @@ SamusInDoor: ; $8B74
 
 ### 2. Rust 落点
 
-`crates/game-core/src/samus/physics.rs:1437-1439`（#102 取证时的行号）：
+`crates/legacy-core/src/samus/physics.rs:1437-1439`（#102 取证时的行号）：
 
 ```rust
 // SamusInDoor（$8B74）：$56|=$80
@@ -89,7 +89,7 @@ mem.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, de | 0x80);
 
 ## 修复后实测（2026-11-26，PMO 裁定 (a) 后落地）
 
-- 代码：`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door` 改
+- 代码：`crates/legacy-core/src/samus/physics.rs` 的 `samus_enter_door` 改
   `mem.write_ram(DOOR_ENTRY_STATUS, x | 0x80)`（`x` 是该函数里刚算出的方向码）；
   测试 `samus_enter_door_keeps_direction_code_in_entry_status` 覆盖四方向
   （横滚右 `0x82`、横滚左 `0x81`、竖滚默认 `0x84`、竖滚下行 `0x83`）。
@@ -105,8 +105,8 @@ mem.write_ram(crate::ram_map::DOOR_ENTRY_STATUS, de | 0x80);
 
 ## 待办（跨出 #102 写面）
 
-修复位置在 `crates/game-core/src/samus/physics.rs`，#102 的写面是
-`crates/game-core/src/world/` + `crates/game-shell/game-shell-pc/`，
+修复位置在 `crates/legacy-core/src/samus/physics.rs`，#102 的写面是
+`crates/legacy-core/src/world/` + `crates/game-shell/game-shell-pc/`，
 按 PMO 的边界规则不在本卡内改。建议同卡追加写面或拆卡，改动与验证：
 
 1. `samus_enter_door` 里写 `x | 0x80`（`x` 已在上面算出），删掉重新读 `$56` 的两行；

@@ -14,7 +14,7 @@
 >   碰撞整个跳过。emu 采证（Mesen exec/read 回调，工具面修复后）：f975-995 窗
 >   $0300=FF（sa_Begin）123/123 次、F0DF 碰撞判定 0 次执行 ⇒ emu 不触发 hurt=
 >   **原版真行为**。
-> - 修复：uw_collision_detection 补门（mainloop.rs，TDD×3，game-core 466 绿）。
+> - 修复：uw_collision_detection 补门（mainloop.rs，TDD×3，legacy-core 466 绿）。
 > - 重启条件达成并关闭；原"工具面限"判断证伪更正：Mesen Lua 面可达（整数枚举注册
 >   emu.callbackType.{read,write,exec}——字符串参数被 ReadInteger 静默换缺省是 §62
 >   五证失败的统一根因）。

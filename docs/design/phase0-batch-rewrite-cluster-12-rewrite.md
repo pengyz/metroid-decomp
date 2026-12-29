@@ -17,7 +17,7 @@
   - **输入**：RAM 态（手柄状态/按键）→JoyState
   - **规则**：ReadJoyPads/DisplayInputCharacters（C215/940B 族）——手柄读取+输入显示
   - **输出**：JoyState（输入状态写回 RAM）
-- **真规则公式**（公式形（零字面特值））：`pub fn read_joypads(ram: &[u8; 2048]) -> JoyState`（`crates/game-core/src/input/joy.rs:24`）
+- **真规则公式**（公式形（零字面特值））：`pub fn read_joypads(ram: &[u8; 2048]) -> JoyState`（`crates/legacy-core/src/input/joy.rs:24`）
 
 ## 文档补全（六步流程）
 
@@ -27,7 +27,7 @@
 
 ### 第二步：域结构（input::joy（输入））
 
-- **域方法**（`crates/game-core/src/input/joy.rs:24`）：`read_joypads`（手柄读取（R-mv-2 速度积分面））——RAM 态→JoyState→ReadJoyPads（C215 族）→写回
+- **域方法**（`crates/legacy-core/src/input/joy.rs:24`）：`read_joypads`（手柄读取（R-mv-2 速度积分面））——RAM 态→JoyState→ReadJoyPads（C215 族）→写回
 - **语义命名**（data/naming 台账 A/B 级）：read_joypads（域内行为簇（语义命名（A 级实录）））
 
 ### 第三步：memmap 适配（RAM 态→JoyState）
@@ -43,7 +43,7 @@
 ### 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/input/joy.rs`（read_joypads）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/input/joy.rs`（read_joypads）
 
 ### 第六步：registry 登记+独立复审
 

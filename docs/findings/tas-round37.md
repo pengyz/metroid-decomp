@@ -20,7 +20,7 @@ f517/f583 的 `$0440/$0450` 终态差。
                  } else {
 ```
 
-复现：`git apply docs/findings/tas-round37-experiment.patch` → 下列读数 → `git checkout -- crates/game-core/src/frame/engine.rs`。
+复现：`git apply docs/findings/tas-round37-experiment.patch` → 下列读数 → `git checkout -- crates/legacy-core/src/frame/engine.rs`。
 
 `frame/engine.rs` 的 span 分支改为：`iter_span_left -= 1` 后，若 `MainRoutine==3`
 则 `mem.world_update_world()`（只跑世界更新；不跑主循环体/FCI/渲染）。另做过一版

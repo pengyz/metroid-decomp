@@ -123,9 +123,9 @@ bit6 都停在上一帧、槽 4 的移动步与 `delay/data0A` 也停一拍；ru
 
 - `data05` bit6 的 ROM 语义是「每帧翻转、给 30FPS 例行程序用」
   （`refs/m1disasm/SRC/constants_ram.asm` 的 data05 注释；Rust 侧掩码
-  `crates/game-core/src/memmap/object_slot_face.rs:119-120` `DATA05_FRAME_TOGGLE = 0x40`）。
+  `crates/legacy-core/src/memmap/object_slot_face.rs:119-120` `DATA05_FRAME_TOGGLE = 0x40`）。
   写点 `UpdateEnemy_UpdateEnData05Bit6`（`$F3AA`）在 UpdateEnemy 头部，状态分发前；
-  rust 对应 `crates/game-core/src/enemy/slot_cycle.rs:140-169`。
+  rust 对应 `crates/legacy-core/src/enemy/slot_cycle.rs:140-169`。
 - 若两腿执行了同一拍，bit6 应在**同一帧**一起翻；f22895 是 6 个槽同时差 `0x40`，
   说明两侧对「这一拍是否执行」判断不同，而不是某个槽的公式单独错。
 - **B 级，不升 A**：缺一个直接观测（emu 的 `$2D` 与逐拍执行计数）。产物 emu 行没有
@@ -143,7 +143,7 @@ bit6 都停在上一帧、槽 4 的移动步与 `delay/data0A` 也停一拍；ru
 - 槽身份：读 `analysis/tas-100/rust/full.state.jsonl` 的 `wram`（`$6AF4` 起 16 B/槽），
   f22895 槽 4 为 `02 08 08 58 08 35 36 ... 05 00` ⇒ status2、type5；槽 5 同为 type5。
 - `$0440=$28` 是该槽 `Y`，`$0441=$BC` 是 `X`；`$0449/$044A` 是该槽 delay/data0A。
-- Crawler 的移动有 30FPS 门：`crates/game-core/src/enemy/crawler.rs:29-31`
+- Crawler 的移动有 30FPS 门：`crates/legacy-core/src/enemy/crawler.rs:29-31`
   `crawler_move_gate=((x>>3)+((x>>2)&1)+FC)>>1&3`，gate==0 才走。
   bit6 停拍与 gate 相位同源时，会出现「emu 这一拍不走、rust 走」的 1 px 差，
   与 h3 §3「±2px X 差=运动相位差（瞬态）」同型。
@@ -241,9 +241,9 @@ EOF
 - `analysis/tas-100/coverage.json`（HEAD、range、first_divergence）
 - `analysis/tas-100/emu/seg-*.jsonl`（`w.ens`，$0400-$04FF）
 - `analysis/tas-100/rust/full.state.jsonl`（`w.iram`，$0100-$07FF）
-- `crates/game-core/src/enemy/slot_cycle.rs:140-169`（bit6 写面）
-- `crates/game-core/src/enemy/crawler.rs:29-31`（30FPS 移动门）
-- `crates/game-core/src/memmap/object_slot_face.rs:116-120`（DATA05 位掩码）
+- `crates/legacy-core/src/enemy/slot_cycle.rs:140-169`（bit6 写面）
+- `crates/legacy-core/src/enemy/crawler.rs:29-31`（30FPS 移动门）
+- `crates/legacy-core/src/memmap/object_slot_face.rs:116-120`（DATA05 位掩码）
 - `docs/findings/h3-enemy-slot-residual.md` §2/§3（bit6 公式、X 运动相位，A/B 级）
 - `docs/spec/f1575-fix-plan.md`（#166：$0410 载房窗相位）
 - `docs/spec/door-window-fix-plan.md`（#167：$5A 尾游标）

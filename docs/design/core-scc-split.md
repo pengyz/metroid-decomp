@@ -1,8 +1,8 @@
-# game-core 13 模块循环 SCC：消环方案与切分顺序
+# legacy-core 13 模块循环 SCC：消环方案与切分顺序
 
 > 任务：#469（`tsk_01M9CZME72K2WW5HG88VJ4`）。只读方案；`crates/` 零改动。
-> 统计树：`5e481302`（`git rev-parse --short HEAD`）。`game-core` 总量 144 文件 / 62,307 行；SCC 内 136 文件 / 61,293 行。
-> 可复跑：`python3 analysis/arch-audit/scc_edges.py --json /tmp/scc.json`（本卡新增，只读；只读 `crates/game-core/src`）。
+> 统计树：`5e481302`（`git rev-parse --short HEAD`）。`legacy-core` 总量 144 文件 / 62,307 行；SCC 内 136 文件 / 61,293 行。
+> 可复跑：`python3 analysis/arch-audit/scc_edges.py --json /tmp/scc.json`（本卡新增，只读；只读 `crates/legacy-core/src`）。
 > 复用 `gates/cli.py` 的模块口径与 `crate::` import 正则，但**去掉 `//` 行注释**后再统计；这解释本文件 83 条代码边与 gate `core-shape` 96 条模块边的差：文档/注释里对 `crate::` 的引用不产生真实依赖。gate 的 `module_scc=1` 与成员清单不变。
 
 ## 0. 结论速览
@@ -11,7 +11,7 @@
 2. 三条单案实测都只能把 SCC 从 13 降到 12：`memmap` 出边 7 条、`present_nes` 出边 8 条、`frame` 出边 8 条，各砍掉一个枢纽，但剩余 12 模块仍互达。
 3. 因此本方案把“消环”定义为**分阶段减少 SCC 成员，最终为 0**，而不是一张卡一次改完：A（内存面契约）→ B（present 平台边界）→ C（帧时钟/编排）三步先把 SCC 降到 **10**；后续 D（子系统事件端口）、E（状态快照只读）两批才可能到 0。**单张实现卡不应承诺 module_scc=0**。
 4. 推荐先做 A：它是纯搬运 + trait 归属调整，风险最低，且能把 `memmap` 从 SCC 中移出；B、C 分别会触碰 L4 渲染判据与 boot FC 相位（#451），必须独立成卡并单独回滚。
-5. 独立测试要按**新 crate** 说：A 后 `game-memmap` 可独立跑 **29** 个泛型视图测试；B 后 `game-render-nes` 目标 **69** 个（现 3）；C 后 `game-clock` 目标 **69** 个（需 Memory 注入）。现有 `cargo test -p game-core module::` 只是测试名过滤，不等于独立编译，不能冒充。
+5. 独立测试要按**新 crate** 说：A 后 `game-memmap` 可独立跑 **29** 个泛型视图测试；B 后 `game-render-nes` 目标 **69** 个（现 3）；C 后 `game-clock` 目标 **69** 个（需 Memory 注入）。现有 `cargo test -p legacy-core module::` 只是测试名过滤，不等于独立编译，不能冒充。
 
 ---
 
@@ -159,7 +159,7 @@
 - **改动量**：26 文件 / 8,978 行搬运，其中泛型 5 文件 / 约 1,500 行、faces 21 文件 / 约 7,400 行；约 60 处 import 重写；无行为改动。
 - **风险（中低）**：`span` 的 base/len 与 `$0317-$03FF`、`$6AFB-$6BD3` 的边界证据不能被搬运改错；`nes_map`/`raw-surface` 门禁会检查 typed owner；`memmap` 的 140 个测试中仅 29 个泛型测试可随新 crate 走，111 个 face 测试要随 owner 走。
 - **预期 SCC**：13 → **12**（`memmap` 出 SCC；其余 12 仍一环）。
-- **独立测试（拆后）**：`cargo test -p game-memmap` 目标 **29**（`nesmap`16 + `storage`5 + `observe`4 + `verify_shim`4）；`cargo test -p game-core memmap::` 只剩 face 测试 111。当前 `game-core` 总测试 **1263**（模块 1237 + `tests/` 集成 26）。
+- **独立测试（拆后）**：`cargo test -p game-memmap` 目标 **29**（`nesmap`16 + `storage`5 + `observe`4 + `verify_shim`4）；`cargo test -p legacy-core memmap::` 只剩 face 测试 111。当前 `legacy-core` 总测试 **1263**（模块 1237 + `tests/` 集成 26）。
 
 ### 候选 B：present 平台边界（`present_nes` + `render` 出 core）
 
@@ -176,7 +176,7 @@
 | `present_nes` → `world` | 1 | module:1 |
 | `render` → `present_nes` | 1 | module:1 |
 
-- **做法**：在 `game-render-nes` 定义中性 `RenderScene`（层/槽序/精灵实例/调色板选择），`game-core` 只产出 `RenderScene`；`present_nes/*` 8 文件与 `render/{snapshot,presenter}.rs` 4 文件整体迁入 `game-render-nes`，core 不再 `pub use present_nes`。
+- **做法**：在 `game-render-nes` 定义中性 `RenderScene`（层/槽序/精灵实例/调色板选择），`legacy-core` 只产出 `RenderScene`；`present_nes/*` 8 文件与 `render/{snapshot,presenter}.rs` 4 文件整体迁入 `game-render-nes`，core 不再 `pub use present_nes`。
 - **窄接口**：`trait SceneSink { fn submit(&mut self, scene: &RenderScene); }`；`RenderScene` 不含 `$2006/$2000/OAMADDR/扫描线` 等 NES 概念。
 - **模块下沉/上浮**：`present_nes`/`render` 上浮到 present-nes crate；`state::RenderState` 下沉为 present 私有态，core 只保留中性描述。
 - **改动量**：12 文件 / 2,825 行（present_nes 8/2,390 + render 4/435）搬迁；`render::oam::*` 在 core 的 **24 处/11 文件**调用点改为产出描述或 `SceneSink`；L4 参考图必须重跑。
@@ -205,7 +205,7 @@
 - **改动量**：14 文件 / 8,684 行；`frame` 出边 94 refs；boot 期 NMI/FC 的 4 个产生点（`engine.rs:223-224`/`:378-379`、`tick.rs:305`/`:339`）与 #451 的 12 帧多计必须逐条保留语义。
 - **风险（高）**：TAS 相位与 L4 全依赖 FC/NMI 顺序；`frame/tests.rs` 很多测试直接构造 `Manager`；任何“顺手修 boot FC”都会改变 f467 `$0405` 5B 基线。必须先有 `Clock` 注入与测试替身，再搬调度。
 - **预期 SCC**：13 → **12**（`frame` 出边断；节点仍在 SCC 时环仍存在）；与 B 组合后 12 → 11。
-- **独立测试（拆后）**：`cargo test -p game-clock` 目标 **69**（`frame::tick`34 + `nmi`20 + `lag_phase`8 + `cycles`7）；剩余 `frame` 编排测试 129 留在 `game-core`。当前这些测试全部依赖 `frame::Manager`，拆前不能独立跑。
+- **独立测试（拆后）**：`cargo test -p game-clock` 目标 **69**（`frame::tick`34 + `nmi`20 + `lag_phase`8 + `cycles`7）；剩余 `frame` 编排测试 129 留在 `legacy-core`。当前这些测试全部依赖 `frame::Manager`，拆前不能独立跑。
 
 ---
 
@@ -216,17 +216,17 @@
 | 步 | 改动面 | 判据 | 回滚 |
 |---|---|---|---|
 | 0. 基线 | `analysis/arch-audit/scc_edges.py` + 本文件；`crates/` 零改 | `cargo test --workspace` 全绿；`check` PASS25/0/3/1；`l4` 21/151/0；脚本 `scc=13 scc_edges=83` | 删脚本/文件 |
-| 1. A1 泛型 memmap 抽 crate | 新 `crates/game-memmap`；`nesmap/storage/observe/verify_shim`；`game-core` 依赖改 crate | `cargo test --workspace` 全绿；`cargo test -p game-memmap`=29；`cargo test -p game-core`=1234；`check` PASS25/0/3/1；`l4` 21/151/0 | 删除新 crate，恢复 core 内模块（单 commit revert） |
-| 2. A2 faces 上浮 owner | 21 个 `*_face.rs` → owner `faces/`；import/owner 常量 | `cargo test --workspace` 全绿；`game-core` 111 face 测试全绿；`module_scc` 降为12；`check` PASS25/0/3/1；`l4` 21/151/0 | 按文件组 revert，faces 不跨 owner 混提 |
-| 3. B1 `RenderScene` + present 迁出 | `game-render-nes` 新模块；`game-core` 24 处 OAM 调用改描述 | `cargo test --workspace` 全绿；`cargo test -p game-render-nes`=69；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 core `present_nes`，删 DTO |
-| 4. B2 render 门面迁出 | `render/{snapshot,presenter}.rs`；`state::RenderState` 私有化 | `cargo test --workspace` 全绿；`game-core` 1197 测试；`module_scc` 降为11（A 后 12→11）；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复两个文件与 re-export |
-| 5. C 时钟/编排分离 | `game-clock`；`Game::step`；4 个 FC 产生点语义不变 | `cargo test --workspace` 全绿；`cargo test -p game-clock`=69；`cargo test -p game-core` 编排129；`tas` f467 `$0405` 5B 不变；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 `frame` 调度入口，删 Clock 注入 |
+| 1. A1 泛型 memmap 抽 crate | 新 `crates/game-memmap`；`nesmap/storage/observe/verify_shim`；`legacy-core` 依赖改 crate | `cargo test --workspace` 全绿；`cargo test -p game-memmap`=29；`cargo test -p legacy-core`=1234；`check` PASS25/0/3/1；`l4` 21/151/0 | 删除新 crate，恢复 core 内模块（单 commit revert） |
+| 2. A2 faces 上浮 owner | 21 个 `*_face.rs` → owner `faces/`；import/owner 常量 | `cargo test --workspace` 全绿；`legacy-core` 111 face 测试全绿；`module_scc` 降为12；`check` PASS25/0/3/1；`l4` 21/151/0 | 按文件组 revert，faces 不跨 owner 混提 |
+| 3. B1 `RenderScene` + present 迁出 | `game-render-nes` 新模块；`legacy-core` 24 处 OAM 调用改描述 | `cargo test --workspace` 全绿；`cargo test -p game-render-nes`=69；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 core `present_nes`，删 DTO |
+| 4. B2 render 门面迁出 | `render/{snapshot,presenter}.rs`；`state::RenderState` 私有化 | `cargo test --workspace` 全绿；`legacy-core` 1197 测试；`module_scc` 降为11（A 后 12→11）；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复两个文件与 re-export |
+| 5. C 时钟/编排分离 | `game-clock`；`Game::step`；4 个 FC 产生点语义不变 | `cargo test --workspace` 全绿；`cargo test -p game-clock`=69；`cargo test -p legacy-core` 编排129；`tas` f467 `$0405` 5B 不变；`check` PASS25/0/3/1；`l4` 21/151/0 | 恢复 `frame` 调度入口，删 Clock 注入 |
 | 6. 验收度量 | 只改脚本/文档 | `cargo test --workspace` 全绿；`module_scc` 预期 **10**（不是0）；`dependency-direction` 0 violation；`check` PASS25/0/3/1；`l4` 21/151/0 | 无代码 |
 
 **为什么预期只到 10**：实测把 `memmap`、`present_nes`、`render` 三个节点移出 core 后，剩余 `enemy/frame/pickup/samus/sound/state/title/ui/weapon/world` 仍互达；再断 `frame` 的 8 条出边也不会消掉 `enemy↔samus↔weapon↔world` 的环。**0 需要 D/E**：
 
-- **D（子系统事件端口，单独 epic）**：把 `enemy`、`samus`、`weapon` 对彼此的直调改为事件/只读世界视图（当前 `enemy` 出边 8 条/287 refs、`samus` 9 条/123 refs、`weapon` 6 条/55 refs）。拆完 `cargo test -p game-core enemy::` 312、`samus::`191、`weapon::`31 可分别跑（模块级），但仍非独立 crate。
-- **E（状态快照只读）**：`state` 对 7 个模块的 type 面改为只读快照 trait，`cargo test -p game-core state::`（当前 0 个测试）需要新增快照契约测试 ≥6。
+- **D（子系统事件端口，单独 epic）**：把 `enemy`、`samus`、`weapon` 对彼此的直调改为事件/只读世界视图（当前 `enemy` 出边 8 条/287 refs、`samus` 9 条/123 refs、`weapon` 6 条/55 refs）。拆完 `cargo test -p legacy-core enemy::` 312、`samus::`191、`weapon::`31 可分别跑（模块级），但仍非独立 crate。
+- **E（状态快照只读）**：`state` 对 7 个模块的 type 面改为只读快照 trait，`cargo test -p legacy-core state::`（当前 0 个测试）需要新增快照契约测试 ≥6。
 
 > 本卡只到第 0 步；1–6 是给实现卡的施工图，不声称已经落地。`crates/` 零改动。
 
@@ -242,4 +242,4 @@
 
 ## 5. 复跑
 
-`python3 analysis/arch-audit/scc_edges.py --json /tmp/scc.json`；`cargo test -p game-core -- --list | grep -c ': test$'`（1263）；`python3 gates/cli.py check`（PASS25/0/3/1）。
+`python3 analysis/arch-audit/scc_edges.py --json /tmp/scc.json`；`cargo test -p legacy-core -- --list | grep -c ': test$'`（1263）；`python3 gates/cli.py check`（PASS25/0/3/1）。

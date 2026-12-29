@@ -268,7 +268,7 @@ asm 引证（全部 A 级，refs/m1disasm/SRC/）：
 
 ### Step 1：boot 行索引修复（S1 重定义——行为不动，只动 tick 内序与行出生点）
 
-文件：`crates/game-core/src/frame/engine.rs`
+文件：`crates/legacy-core/src/frame/engine.rs`
 
 改动（tick_frame_with 开头，NMI 调用**之前**插入 PreSpin 内联；严格保持五步线性序）：
 
@@ -307,14 +307,14 @@ boot→0x00 窗 rust 行 k == emu 行 k-1 的错位消失——TD dec#1/FC inc#1
 ### Step 2：0x00 臂 SpinWait→bogged span（机制矫正，S2 作废重写）
 
 文件：
-1. `crates/game-core/src/frame/title_bridge.rs`：
+1. `crates/legacy-core/src/frame/title_bridge.rs`：
    - 删除 `0x00` 臂的 `s.shell.push(ShellCall::SpinWait(1))`；
    - `main_title_routine` 的 0x00 分派后追加 `mem.iter_bogged(N0); mem.iter_span_fc = true;`
      （N0=Step 0 图谱读数，起点先取 1，图谱写实后改定）；
    - FC 冻结旗：0x00 工作拍不得自增 FC——现 `title_no_return` 族（matches 0x01|0x15|0x1B）
      **不含 0x00** ⇒ 加 0x00 入族（工作拍冻结），完成由 iter_span_fc 在 span 尾收口
      （engine.rs end_of_tick_gate 既有路径），**不需要** S2 的"spin==0 ⇒ no_return=false"规则。
-2. `crates/game-core/src/frame/title/mod.rs`：0x00 臂 dispatch（`0x00 =>`）去掉 SpinWait 壳，
+2. `crates/legacy-core/src/frame/title/mod.rs`：0x00 臂 dispatch（`0x00 =>`）去掉 SpinWait 壳，
    其余事件面不动。
 3. `ShellCall::SpinWait` 变体与 `mem.title_spin` 字段：**本步暂留**（0x1C/0x17 臂仍在用），
    注记退役计划（Step 4 后清理）；`main_loop_iter` 的 continuation 判定中 `|| mem.title_spin > 0`
@@ -329,7 +329,7 @@ FC=1 首现行号与 emu 相同；TD dec#2 行号与 emu 相同。
 
 ### Step 3：续段 tick 缝抑制（F10——六开关统一的落点，一行守卫）
 
-文件：`crates/game-core/src/frame/engine.rs`
+文件：`crates/legacy-core/src/frame/engine.rs`
 
 tick_frame_with 的缝守卫由 `!in_span` 扩为 `!in_span && !arm_internal`，其中：
 
@@ -383,7 +383,7 @@ if mem.title_cursor == 0xFF {
 （此时 TITLE_ROUTINE 已被段步推进 ⇒ `title_no_return` 旗自为 false，FC 自增不被拦——
 旗面逻辑零改动。）
 
-文件：`crates/game-core/src/frame/title/mod.rs`（dispatch_step）+ `title_bridge.rs`（哨兵
+文件：`crates/legacy-core/src/frame/title/mod.rs`（dispatch_step）+ `title_bridge.rs`（哨兵
 透传：`step.next_cursor` 已原样存回，无需改——只需确认 0xFF 不被任何 match 臂拦截）+
 `mainloop.rs`（完成拍分支）。
 
@@ -435,7 +435,7 @@ commit**（可独立 revert）。
 
 ### Step 5：game-start 行集对齐 + 尾窗开放项调查
 
-文件：`crates/game-core/src/frame/mainloop.rs`（more_init 的门序列）、`boot.rs`（init_bank1
+文件：`crates/legacy-core/src/frame/mainloop.rs`（more_init 的门序列）、`boot.rs`（init_bank1
 门序列，如图谱要求）。
 
 - 以 Step 0 图谱的 emu 缺行区间为准调整 `init_bank1`/`more_init` 的

@@ -200,9 +200,9 @@ for slot in range(12):
 
 ```bash
 # 5) Rust 对照（输出见 §5）
-sed -n '133,152p;274,312p;934,975p' crates/game-core/src/enemy/state.rs
-grep -rn "EnExplosionsExtra\|0x6BB4" crates/game-core/src   # 4 处，全在 enemy/explosion.rs
-grep -n "EXTRA_BASE\|EXTRA_STRIDE\|mod explx\|Unmodeled" crates/game-core/src/enemy/explosion.rs
+sed -n '133,152p;274,312p;934,975p' crates/legacy-core/src/enemy/state.rs
+grep -rn "EnExplosionsExtra\|0x6BB4" crates/legacy-core/src   # 4 处，全在 enemy/explosion.rs
+grep -n "EXTRA_BASE\|EXTRA_STRIDE\|mod explx\|Unmodeled" crates/legacy-core/src/enemy/explosion.rs
 ```
 
 ## 8. 假设区（C 级）与未覆盖

@@ -1,7 +1,7 @@
 # `$010F` 命名冲突取证：`SamusHurt010F` vs `WalkSoundDelay=$53`
 
 日期：2026-11-26　角色：拆骨（二进制分析）　卡：#89
-范围：只读 `refs/m1disasm/` 与 `crates/game-core/src/`；实际改动只有 `samus/handler.rs` 与本文件（`ram_map.rs` **零改动**，理由见 §4）。
+范围：只读 `refs/m1disasm/` 与 `crates/legacy-core/src/`；实际改动只有 `samus/handler.rs` 与本文件（`ram_map.rs` **零改动**，理由见 §4）。
 
 ## 0. 结论
 
@@ -50,7 +50,7 @@ grep -rn 'WalkSoundDelay' refs/m1disasm/SRC/*.asm
 ## 3. 错的一侧：`samus/handler.rs`
 
 ```bash
-sed -n '286,296p;583,589p' crates/game-core/src/samus/handler.rs
+sed -n '286,296p;583,589p' crates/legacy-core/src/samus/handler.rs
 ```
 
 改前：
@@ -72,9 +72,9 @@ sed -n '286,296p;583,589p' crates/game-core/src/samus/handler.rs
 自证（实跑输出）：
 
 ```bash
-grep -rn '0x010F' crates/game-core/src/samus/handler.rs
+grep -rn '0x010F' crates/legacy-core/src/samus/handler.rs
 # 期望：无输出（改后该文件已无 $010F 字面量）
-grep -rn 'WALK_SOUND_DELAY\|walk_sound_tick\|set_walk_sound_delay' crates/game-core/src/
+grep -rn 'WALK_SOUND_DELAY\|walk_sound_tick\|set_walk_sound_delay' crates/legacy-core/src/
 # 期望：全部在 samus/handler.rs —— :338 常量定义、:342 tick、:354 set、:613 调用点，
 #       加 mod tests_walk_sound_delay 内 4 条单测；ram_map.rs 无命中
 ```
@@ -91,7 +91,7 @@ grep -rn 'WALK_SOUND_DELAY\|walk_sound_tick\|set_walk_sound_delay' crates/game-c
 复现：
 
 ```bash
-cargo test -p game-core walk_sound
+cargo test -p legacy-core walk_sound
 ```
 
 ## 6. 未覆盖 / 假设

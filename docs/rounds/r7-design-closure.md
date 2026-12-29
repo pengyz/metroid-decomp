@@ -159,7 +159,7 @@ A6 更正注（含 **Stage B 禁止「修 quirk」**）+[samus-movement.md](../s
 
 - **S_intx**（可影响证书三面——Side A 公式 / Rust 实现 / 桥接·穷举探针——的文件全入面，
   实存已核 5/5）：
-  `crates/game-core/src/integrators.rs`、`crates/game-core/src/l2ports.rs`、
+  `crates/legacy-core/src/integrators.rs`、`crates/legacy-core/src/l2ports.rs`、
   `tools/int_x_smt_proof.py`、`crates/game-oracle/src/bin/int-x-bridge.rs`、
   `crates/game-oracle/src/bin/int-y-proof.rs`。
 - **判定输入** delta = `git diff --cached --name-status` ∪ `git diff --name-status`

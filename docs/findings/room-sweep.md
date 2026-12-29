@@ -65,7 +65,7 @@
 > 2/3/4 区今天仍然**不能扫**的真正原因是**工具自己的白名单** `PORTED_AREAS=(0,1)`
 > （`tools/movie_ref/room_sweep.py`；`entry_preset` 只在 area 0 用反证实验定稿）——
 > **不是**区派发未移植：`crates/game-data/src/assets.rs:238-247` 的 `room_streams` 支持
-> `0..=4`，`crates/game-core/src/world/room_draw.rs:67-77` 的 `unported!` 只在 assets 返回
+> `0..=4`，`crates/legacy-core/src/world/room_draw.rs:67-77` 的 `unported!` 只在 assets 返回
 > `None` 时触发，对 0–4 区永不触发。所以本工具把它们记成 `area_not_in_tool_allowlist`，
 > 既不是「房流未迁包」，也不是「区派发未移植」。room 43 的 `blocked` 来自 `$FD` 敌兵路径
 > （`bank07:EAD4`），与区派发无关（§7）。
@@ -111,7 +111,7 @@ endFrame 1020
 
 ### 1.2 为什么采集 60/120 两点、为什么窗口是 120 帧
 
-门滚是 **2 px/帧**（`crates/game-core/src/frame/tick.rs:624-625` 每帧调两次
+门滚是 **2 px/帧**（`crates/legacy-core/src/frame/tick.rs:624-625` 每帧调两次
 `scroll_door`，asm `ScrollDoor ; 07:E1F1`）。实测注入后 `$00FD ScrollX` 从 2 起每帧 +2：
 f60 ⇒ 118、f120 ⇒ 238。
 
@@ -456,7 +456,7 @@ room 0/1/3/4/18/19/26/44/45 判 `ok`（像素零差），但它们的 PPU 名表
 
 | room | 报告 | 备注 |
 |---|---|---|
-| 43 | `{'match': 1, 'mismatch': 0, 'blocked': 2, 'error': 0}` | 采集点 error/blocked：f60=blocked, f120=blocked；原因是 `$FD` 敌兵路径未移植（`crates/game-core/src/world/room_load.rs` 末端 `unported!("bank07:EAD4")`），与区派发无关 |
+| 43 | `{'match': 1, 'mismatch': 0, 'blocked': 2, 'error': 0}` | 采集点 error/blocked：f60=blocked, f120=blocked；原因是 `$FD` 敌兵路径未移植（`crates/legacy-core/src/world/room_load.rs` 末端 `unported!("bank07:EAD4")`），与区派发无关 |
 
 **其它区**：`--areas` 默认 `0,1`，但 area 1（Norfair，46 房）因 `entry_preset` 未定稿而被**逐房**记 `entry_preset_unverified_area`（本轮显式只跑 `--areas 0`，故不在上面 47 房的账里）；area 2/3/4 记 `area_not_in_tool_allowlist`（工具白名单 `PORTED_AREAS=(0,1)` 自限，房流与渲染表都在包内，见 §0 更正）。两类都不伪造 0 px，见 §8。
 
@@ -516,7 +516,7 @@ room 0/1/3/4/18/19/26/44/45 判 `ok`（像素零差），但它们的 PPU 名表
 
 - 房流、struct、metatile **都已在资产包内**（§0 更正），解析端也已接好：
   `crates/game-data/src/assets.rs:238-247` 的 `room_streams` 对 `0..=4` 都有表。
-- `crates/game-core/src/world/room_draw.rs:67-77` 的 `unported!` **只在 assets 返回 `None` 时**
+- `crates/legacy-core/src/world/room_draw.rs:67-77` 的 `unported!` **只在 assets 返回 `None` 时**
   触发，对 0–4 区永不触发（旧结论「后三区卡在区派发」是错的，已在本节更正）。
 - 真正的门是**工具自己的** `PORTED_AREAS=(0,1)`：2/3/4 区未实测（`entry_preset` 未定稿），
   所以按房记 `area_not_in_tool_allowlist`。打开它不需要改 `crates/`。
@@ -651,7 +651,7 @@ InArea 1..5 → bank 2/3/5/4/6）⇒ bank3 的表写进了 `KrEnSprites`、bank4
 
 Tourian 21 房里 8 房（6/7/8/10/11/12/19/20）在四个判定采点全 `blocked`，rust 腿报
 `attempt to add with overflow`。给 `rust_screenshot` 的 panic 钩子补 `info.location()` 后一次定位到
-`crates/game-core/src/enemy/motion.rs:794`（`enemy_get_delta_x_using_acceleration`）：
+`crates/legacy-core/src/enemy/motion.rs:794`（`enemy_get_delta_x_using_acceleration`）：
 
 ```
 let t = sub as u16 + (accel as i8 as i16 as u16);
@@ -669,7 +669,7 @@ let mut sp = (speed_x as i16).wrapping_add((t >> 8) as i16);   // 旧形
 高字节 `$FF` 被当成 **+255** 加进 `speedX`（asm 负加速径是 `adc #$FF` = −1）⇒ 负加速敌人被算成
 `+0x0E` 并被 ±0x0E 钳位。改为 `(t >> 8) as u8 as i8 as i16`。
 
-锚测（`crates/game-core/src/enemy/motion.rs::tests_accel_x_overflow`）：
+锚测（`crates/legacy-core/src/enemy/motion.rs::tests_accel_x_overflow`）：
 
 - `negative_accel_x_does_not_overflow`：`accel=$FC, sub=05` ⇒ `subPixelX 01`、`speedX 00`（不 panic）；
 - `negative_accel_x_borrows_into_speed_x`：`accel=$FC, sub=00` ⇒ `subPixelX=$FC`、`speedX=$FF`。

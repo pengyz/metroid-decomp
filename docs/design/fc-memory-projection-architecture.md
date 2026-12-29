@@ -24,7 +24,7 @@
 | 裸字节面 | 1,094 / 1,160 处 / 35 文件（可下调 66） | 同上，`raw-surface` 项 |
 | 裸地址（生产面） | 518 / 524 处 / 23 文件；测试面另 175 处 | 同上，`no-raw-addr` 项 |
 | L4 基线账 | 21 案 / 172 采集点（match 171 · diff 1） | 读 `shots_rust/matrix.json`（`head=b1e33a6d`、`at=2026-11-25T12:45:01Z`），**未跑 `gates/cli.py l4`** |
-| L3 game-core 腿 | **未启用**（只有 oracle 腿） | `status` 的 `trace-diff` 项原文 |
+| L3 legacy-core 腿 | **未启用**（只有 oracle 腿） | `status` 的 `trace-diff` 项原文 |
 | 依赖方向门 | G11 判据已按 m21400 移除，`arch-contract` 只留 `analysis/` 不入库 | `status` 的 `arch-contract` 项原文 |
 
 > SKIP 3 项（`visual-diff` / `l4` / `proof-checks`）是慢层，本稿**没有**跑它们；
@@ -38,15 +38,15 @@
 
 | 内存面 | 落点 | 形态 | 证据 |
 |---|---|---|---|
-| RAM 2 KB `$0000-$07FF` | `state.rs::Manager.storage` → `memmap/storage.rs::NesStorage.ram:[u8;0x800]` | **字节镜像**（私有字段，只能经方法访问） | `crates/game-core/src/memmap/storage.rs:18`、`crates/game-core/src/state.rs:99-102` |
-| WRAM 8 KB `$6000-$7FFF` | 同上，`NesStorage.wram:[u8;0x2000]` | **字节镜像** | `crates/game-core/src/memmap/storage.rs:18-24` |
-| OAM `$0200-$02FF` | `render/oam_shadow.rs::OamShadow`（`page:[u8;0x100]` 为真相，`OamEntry` 是 4 B 视图） | **typed 真相 + 字节投影** | `crates/game-core/src/render/oam_shadow.rs:21-31,59-65`；路由见 `crates/game-core/src/memmap/raw.rs:60-63,99-102` |
-| PPU 地址空间（CHR 8 KB / 名表 2 KB / 调色板 32 B） | `state.rs::RenderState{chr:Vec<u8>, nametable:Vec<u8>, palette:[u8;32]}` | **独立结构体，不在 RAM 里**（PPU 址空间不是 CPU RAM） | `crates/game-core/src/state.rs:196-221`；写入路径 `crates/game-core/src/render/ppu.rs:18,41,52` |
-| PPU 寄存器 `$2000/$2001/$2005/$2006/$2007` | `Manager::write_io` 分派 → `RenderState{ppuctrl,ppumask,scroll_x,scroll_y,ppuaddr,latch_hi}` | **寄存器态独立建模，按语义字段存**（不落 RAM） | `crates/game-core/src/frame/memory.rs:14-32`；`crates/game-core/src/state.rs:196-221` |
-| APU 寄存器 `$4000-$4017` | `Manager.apu_log: Vec<(u16,u8)>` 事件流 → 壳层 `AudioSink` | **事件流**（不是寄存器镜像） | `crates/game-core/src/frame/memory.rs:37-40`、`crates/game-core/src/state.rs:161-162`、`crates/game-platform/src/runtime.rs:38-46` |
-| 手柄 `$4016/$4017` | `Manager.joy1/joy2: u8` + `read_joy_pads` 直接产出派生字节；壳层出 `PadState.bits` | **语义值直接装配，串行 strobe/shift 被等效短路** | `crates/game-core/src/frame/nmi.rs:304-322`（注释「输入字节直配（strobe/shift 等价）」）、`crates/game-platform/src/lib.rs:21-45` |
-| MMC1 bank 窗口 | `frame/boot.rs::io` 常量（`$8000/$A000/$C000/$E000`）+ `mmc1_serial_write` | **编译期分派，运行期无 bank 状态**：串行写是 no-op | `crates/game-core/src/frame/boot.rs:19-40,464-467`（`let _ = v; // STA reg（MMC1 移位面——RAM watch 不可见）`）；`Manager` 无 bank 字段（`crates/game-core/src/state.rs:99-181`） |
-| OAM DMA `$4014` | `frame/nmi.rs` 写事件 + `oam_shadow` 整页 | 事件（整页 DMA 语义） | `crates/game-core/src/frame/nmi.rs:24`、`crates/game-core/src/frame/boot.rs:39-40` |
+| RAM 2 KB `$0000-$07FF` | `state.rs::Manager.storage` → `memmap/storage.rs::NesStorage.ram:[u8;0x800]` | **字节镜像**（私有字段，只能经方法访问） | `crates/legacy-core/src/memmap/storage.rs:18`、`crates/legacy-core/src/state.rs:99-102` |
+| WRAM 8 KB `$6000-$7FFF` | 同上，`NesStorage.wram:[u8;0x2000]` | **字节镜像** | `crates/legacy-core/src/memmap/storage.rs:18-24` |
+| OAM `$0200-$02FF` | `render/oam_shadow.rs::OamShadow`（`page:[u8;0x100]` 为真相，`OamEntry` 是 4 B 视图） | **typed 真相 + 字节投影** | `crates/legacy-core/src/render/oam_shadow.rs:21-31,59-65`；路由见 `crates/legacy-core/src/memmap/raw.rs:60-63,99-102` |
+| PPU 地址空间（CHR 8 KB / 名表 2 KB / 调色板 32 B） | `state.rs::RenderState{chr:Vec<u8>, nametable:Vec<u8>, palette:[u8;32]}` | **独立结构体，不在 RAM 里**（PPU 址空间不是 CPU RAM） | `crates/legacy-core/src/state.rs:196-221`；写入路径 `crates/legacy-core/src/render/ppu.rs:18,41,52` |
+| PPU 寄存器 `$2000/$2001/$2005/$2006/$2007` | `Manager::write_io` 分派 → `RenderState{ppuctrl,ppumask,scroll_x,scroll_y,ppuaddr,latch_hi}` | **寄存器态独立建模，按语义字段存**（不落 RAM） | `crates/legacy-core/src/frame/memory.rs:14-32`；`crates/legacy-core/src/state.rs:196-221` |
+| APU 寄存器 `$4000-$4017` | `Manager.apu_log: Vec<(u16,u8)>` 事件流 → 壳层 `AudioSink` | **事件流**（不是寄存器镜像） | `crates/legacy-core/src/frame/memory.rs:37-40`、`crates/legacy-core/src/state.rs:161-162`、`crates/game-platform/src/runtime.rs:38-46` |
+| 手柄 `$4016/$4017` | `Manager.joy1/joy2: u8` + `read_joy_pads` 直接产出派生字节；壳层出 `PadState.bits` | **语义值直接装配，串行 strobe/shift 被等效短路** | `crates/legacy-core/src/frame/nmi.rs:304-322`（注释「输入字节直配（strobe/shift 等价）」）、`crates/game-platform/src/lib.rs:21-45` |
+| MMC1 bank 窗口 | `frame/boot.rs::io` 常量（`$8000/$A000/$C000/$E000`）+ `mmc1_serial_write` | **编译期分派，运行期无 bank 状态**：串行写是 no-op | `crates/legacy-core/src/frame/boot.rs:19-40,464-467`（`let _ = v; // STA reg（MMC1 移位面——RAM watch 不可见）`）；`Manager` 无 bank 字段（`crates/legacy-core/src/state.rs:99-181`） |
+| OAM DMA `$4014` | `frame/nmi.rs` 写事件 + `oam_shadow` 整页 | 事件（整页 DMA 语义） | `crates/legacy-core/src/frame/nmi.rs:24`、`crates/legacy-core/src/frame/boot.rs:39-40` |
 
 **结论（A 级）**：CPU 侧的 `$0000-$07FF` 与 `$6000-$7FFF` 是**唯一的字节镜像面**；
 PPU 址空间、PPU 寄存器、APU、手柄都已经是**独立结构体或事件流**，本来就「脱离了 FC 内存」。
@@ -56,20 +56,20 @@ PPU 址空间、PPU 寄存器、APU、手柄都已经是**独立结构体或事�
 
 | 结构 | 语义化程度 | 证据 |
 |---|---|---|
-| `SamusState` | 23 个字段私有，`$0300-$0316` 全覆盖，`get_byte/set_byte` 只是字节面适配器；`TYPED_ADDRS` 是投影唯一源 | `crates/game-core/src/samus/state.rs:182-221,334-363` |
-| `SlotState`（敌槽） | `EnsExtra` 前 7 B × 12 槽 typed；`EnemyStatus` 用枚举保留未定义值（quirk 保真） | `crates/game-core/src/enemy/state.rs:79-95,939-975` |
-| `OamShadow` | 整页 typed 真相，`OamEntry` 不复制真相 | `crates/game-core/src/render/oam_shadow.rs:59-70` |
-| `RenderState` | CHR/名表/调色板/四寄存器字段化；名表镜像排布显式建模（`mirror`） | `crates/game-core/src/state.rs:196-221` |
-| `HealthChange` / `SoundInitFlags` / `ObjectGlobals` / `ScrollBlocks` | 各 2–5 B typed，带 `ADDRS` 表 + `get_byte/set_byte` | `crates/game-core/src/state.rs:105-115` 及各域 `ADDRS` |
-| `PadState` + `apu_log` | 输入是位形值、音频是写事件流 | `crates/game-platform/src/lib.rs:21-45`、`crates/game-core/src/state.rs:161-162` |
-| 引擎时钟/确定性 | `frame/clock.rs`、`frame/tick.rs`、`rng.rs` 不依赖平台 | `crates/game-core/src/lib.rs:1-40`、`crates/game-platform/src/lib.rs:1-18` |
+| `SamusState` | 23 个字段私有，`$0300-$0316` 全覆盖，`get_byte/set_byte` 只是字节面适配器；`TYPED_ADDRS` 是投影唯一源 | `crates/legacy-core/src/samus/state.rs:182-221,334-363` |
+| `SlotState`（敌槽） | `EnsExtra` 前 7 B × 12 槽 typed；`EnemyStatus` 用枚举保留未定义值（quirk 保真） | `crates/legacy-core/src/enemy/state.rs:79-95,939-975` |
+| `OamShadow` | 整页 typed 真相，`OamEntry` 不复制真相 | `crates/legacy-core/src/render/oam_shadow.rs:59-70` |
+| `RenderState` | CHR/名表/调色板/四寄存器字段化；名表镜像排布显式建模（`mirror`） | `crates/legacy-core/src/state.rs:196-221` |
+| `HealthChange` / `SoundInitFlags` / `ObjectGlobals` / `ScrollBlocks` | 各 2–5 B typed，带 `ADDRS` 表 + `get_byte/set_byte` | `crates/legacy-core/src/state.rs:105-115` 及各域 `ADDRS` |
+| `PadState` + `apu_log` | 输入是位形值、音频是写事件流 | `crates/game-platform/src/lib.rs:21-45`、`crates/legacy-core/src/state.rs:161-162` |
+| 引擎时钟/确定性 | `frame/clock.rs`、`frame/tick.rs`、`rng.rs` 不依赖平台 | `crates/legacy-core/src/lib.rs:1-40`、`crates/game-platform/src/lib.rs:1-18` |
 
 ### 1.3 尚未语义化的字节面（这是全部问题的量）
 
 | 四态 | 字节 | 构成 |
 |---|---|---|
-| Owner | **1,401** | 15 个 typed 面之和，逐面对照见下方「Owner 逐面清单」。旧口径 374 B（OAM 256 + Samus 23 + 敌额外面 84 + zp 9 + 声 init 2）已被 B1 批次的声明层追加取代 **[2026-11-26 更新，依据 `cargo run -p game-core --bin nesmap-dump` 按 entity 聚合]** |
-| View（与 Owner 重叠） | 23 | 对象池 0 号槽对 Samus typed 面的只读视图（`crates/game-core/src/world/object.rs:244-263`：`impl NesMapped`，`SPANS` 的 `View(&["SamusState"])` 段在 `:248-251`）。**这 23 B 同时被 Samus 的 Owner 段覆盖**，gate 报的是「View 23 B（only 0）」——only-view=0 B，**不参与求和** |
+| Owner | **1,401** | 15 个 typed 面之和，逐面对照见下方「Owner 逐面清单」。旧口径 374 B（OAM 256 + Samus 23 + 敌额外面 84 + zp 9 + 声 init 2）已被 B1 批次的声明层追加取代 **[2026-11-26 更新，依据 `cargo run -p legacy-core --bin nesmap-dump` 按 entity 聚合]** |
+| View（与 Owner 重叠） | 23 | 对象池 0 号槽对 Samus typed 面的只读视图（`crates/legacy-core/src/world/object.rs:244-263`：`impl NesMapped`，`SPANS` 的 `View(&["SamusState"])` 段在 `:248-251`）。**这 23 B 同时被 Samus 的 Owner 段覆盖**，gate 报的是「View 23 B（only 0）」——only-view=0 B，**不参与求和** |
 | Unmodeled | **385**（**24 段**，逐段见 `--list`） **[2026-11-26 更新]** | 按大小：`$0317-$03FF` 233 B（对象池 `$0300-$03FF` 16 槽 × 16 B 扣掉 23 B View 后的尾部；`world/object.rs:241` 自述「其余 233 B 未 typed ⇒ `Unmodeled`」，声明在 `:252-258`）、`$0400-$04BF` 192 B（敌主面整脸，12 槽 × 16 B）、`$04C0-$04DF` 32 B、敌额外面尾 12 段 × 9 B（槽 k 起点 = `$6AFB+16k`，最后一段终到 `$6BB3`；每槽前 7 B 已 typed，这 9 B 是尾部）、`$6BB4-$6BD3` 32 B、其余 **10 段小空洞共 12 B** |
 | Undeclared | **486**（**11 段**＝10 段账本 238 B + 1 段未登记 248 B） | 账本已登记 **10 段共 238 B** + **完全未登记 1 段 248 B**（`$0108-$01FF`，6502 栈区）。`$04E0-$0682` 那 419 B 已被 B1 批次的 `ObjectSlots`/`SoundRam` 声明吸收 **[2026-11-26 更新，依据 `python3 tools/nes_map_check.py --list`]** |
 
@@ -79,29 +79,29 @@ PPU 址空间、PPU 寄存器、APU、手柄都已经是**独立结构体或事�
 （`$0000-$07FF` 2,048 + `$6AF4-$6BD3` 224）。View 的 23 B 与 Owner 段重叠、only-view 为 0，**不在求和里**；
 若照表格行数机械相加会得到 2,295，差的就是这 23 B。
 
-**Owner 逐面清单（1,401 B，2026-11-26）**：复跑 `CARGO_TARGET_DIR=/tmp/t cargo run -q -p game-core --bin nesmap-dump | python3 -c "import json,sys,collections;d=json.load(sys.stdin);a=collections.defaultdict(int);[a.__setitem__(s['entity'],a[s['entity']]+s['len']) for s in d['spans'] if s['key']=='owner'];print(sorted(a.items(),key=lambda kv:-kv[1]))"`
+**Owner 逐面清单（1,401 B，2026-11-26）**：复跑 `CARGO_TARGET_DIR=/tmp/t cargo run -q -p legacy-core --bin nesmap-dump | python3 -c "import json,sys,collections;d=json.load(sys.stdin);a=collections.defaultdict(int);[a.__setitem__(s['entity'],a[s['entity']]+s['len']) for s in d['spans'] if s['key']=='owner'];print(sorted(a.items(),key=lambda kv:-kv[1]))"`
 
 | 面 | 字节 | span | 声明位置 |
 |---|---|---|---|
-| `OamShadow` | 256 | 1 | `crates/game-core/src/render/oam_shadow.rs` |
-| `ObjectSlots`（敌槽/爆散/mother/mellow） | 256 | 18 | `crates/game-core/src/memmap/object_slot_face.rs`（#29） |
-| `TileBlasts`（`$0500-$05CF`，13×16 B） | 208 | 13 | `crates/game-core/src/memmap/tile_blast_face.rs`（B1-a） |
-| `SpareScratch`（`$068E-$06FF`+`$0787-$079F`+`$07F0-$07FF`） | 155 | 3 | `crates/game-core/src/memmap/spare_face.rs`（#52） |
-| `SoundRam`（`$0600-$0682`+`$0685-$068D`） | 140 | 2 | `crates/game-core/src/memmap/sound_ram_face.rs`（#29） |
-| `RoomSpriteTables`（`$0700-$077F`） | 128 | 18 | `crates/game-core/src/memmap/room_sprite_table_face.rs`（B1-b 第一批） |
-| `VramBuffers`（`$0780-$0786`+`$07A0-$07EF`） | 87 | 4 | `crates/game-core/src/memmap/vram_buffer_face.rs` |
-| `Enemy`（12 槽 × 7 B 额外面） | 84 | 12 | `crates/game-core/src/enemy/state.rs` |
-| `ZeroPage`（`$0000-$0032`） | 51 | 1 | `crates/game-core/src/memmap/zero_page_face.rs`（#81） |
-| `SamusState`（`$0300-$0316`） | 23 | 23 | `crates/game-core/src/samus/state.rs` |
-| `ObjectGlobals` | 5 | 5 | `crates/game-core/src/world/object_globals.rs` |
+| `OamShadow` | 256 | 1 | `crates/legacy-core/src/render/oam_shadow.rs` |
+| `ObjectSlots`（敌槽/爆散/mother/mellow） | 256 | 18 | `crates/legacy-core/src/memmap/object_slot_face.rs`（#29） |
+| `TileBlasts`（`$0500-$05CF`，13×16 B） | 208 | 13 | `crates/legacy-core/src/memmap/tile_blast_face.rs`（B1-a） |
+| `SpareScratch`（`$068E-$06FF`+`$0787-$079F`+`$07F0-$07FF`） | 155 | 3 | `crates/legacy-core/src/memmap/spare_face.rs`（#52） |
+| `SoundRam`（`$0600-$0682`+`$0685-$068D`） | 140 | 2 | `crates/legacy-core/src/memmap/sound_ram_face.rs`（#29） |
+| `RoomSpriteTables`（`$0700-$077F`） | 128 | 18 | `crates/legacy-core/src/memmap/room_sprite_table_face.rs`（B1-b 第一批） |
+| `VramBuffers`（`$0780-$0786`+`$07A0-$07EF`） | 87 | 4 | `crates/legacy-core/src/memmap/vram_buffer_face.rs` |
+| `Enemy`（12 槽 × 7 B 额外面） | 84 | 12 | `crates/legacy-core/src/enemy/state.rs` |
+| `ZeroPage`（`$0000-$0032`） | 51 | 1 | `crates/legacy-core/src/memmap/zero_page_face.rs`（#81） |
+| `SamusState`（`$0300-$0316`） | 23 | 23 | `crates/legacy-core/src/samus/state.rs` |
+| `ObjectGlobals` | 5 | 5 | `crates/legacy-core/src/world/object_globals.rs` |
 | `HealthChange` / `SamusVitals` / `SoundInitFlags` / `ScrollBlocks` | 2+2+2+2 | 4 | `samus/health_change.rs`、`memmap/samus_vitals_face.rs`（#77）、`sound/`、`world/` |
 | **合计** | **1,401** | 103 | — |
 
 **注意盲区**：比对面 = `$0000-$07FF`（2,048 B）+ `$6AF4-$6BD3`（224 B），
-定义在 `crates/game-core/src/memmap/nesmap.rs:245-251`，并有单测锚定（同文件 `:375-390`）。
+定义在 `crates/legacy-core/src/memmap/nesmap.rs:245-251`，并有单测锚定（同文件 `:375-390`）。
 WRAM 共 8,192 B，**其中 7,968 B 在比对面之外**（`$6000-$6AF3` 与 `$6BD4-$7FFF`）——
 含房间图案数据的装载区。这些字节的正确性目前**只有 L4 像素与单测兜底**，没有字节级对拍腿。
-`verify_shim` 已把"面外触碰"单独计数（`crates/game-core/src/memmap/verify_shim.rs:404-422`），
+`verify_shim` 已把"面外触碰"单独计数（`crates/legacy-core/src/memmap/verify_shim.rs:404-422`），
 说明这个盲区是已知的，但**尚未进判据**。
 
 ### 1.4 数据流（进 → 改 → 出 → 回灌）
@@ -130,7 +130,7 @@ WRAM 共 8,192 B，**其中 7,968 B 在比对面之外**（`$6000-$6AF3` 与 `$6
 | # | 失败路径 | 机制 | 现状防线 | 缺口 |
 |---|---|---|---|---|
 | F1 | **双真相** | 绕过 `read_ram/write_ram` 直写 `ram_mut()` 或直读 `ram()` 的 typed 格，typed 与字节各说各话 | `write_path_does_not_mirror_typed_bytes_into_storage`（`memmap/storage.rs:87`）、`mirrored_alias_does_not_bypass_typed`（`:101`） | 只对已 typed 的 1,401 B 有效 **[2026-11-26 更新]**；`ram()` 仍是 `pub`，`frame/memory.rs:29,416` 就直读 `ram()[0x00FF]` |
-| F2 | **导出漏投影** | 新导出直读字节面而非 `snapshot_nes()`，typed 字段 dump 成 0（假绿） | `observe/dump.rs` 单一来源声明（`crates/game-core/src/memmap/observe/dump.rs:1-12,39`）；`docs/findings/typed-domain-migration.md` §3.5 列了 5 个必须走投影的出口 | 靠纪律与文档，无机械检查（无门禁断言"新导出不得直读 ram()"） |
+| F2 | **导出漏投影** | 新导出直读字节面而非 `snapshot_nes()`，typed 字段 dump 成 0（假绿） | `observe/dump.rs` 单一来源声明（`crates/legacy-core/src/memmap/observe/dump.rs:1-12,39`）；`docs/findings/typed-domain-migration.md` §3.5 列了 5 个必须走投影的出口 | 靠纪律与文档，无机械检查（无门禁断言"新导出不得直读 ram()"） |
 | F3 | **回灌漏项** | `restore_mss` 少回灌一族，MSS 往返丢字段 | `frame/memory.rs:341` 末尾清零 + `debug_assert`；capture 走 `snapshot_nes`（`:433`） | 单份手写清单，新增 typed 域时靠人记；无"每个 typed 域必须被 restore"的机械断言 |
 | F4 | **无主字节** | 486 B 无 owner；其中 248 B（`$0108-$01FF` 栈区）连指针都没有 **[2026-11-26 更新]** | `nes-map` 锁死 Undeclared 不许增长 | 无主 ≠ 没人用：2026-11-17 三场景实测（`docs/knowledge/decision-static-vs-dynamic-coverage.md`）面内触达 964 B，其中 Undeclared 343 B 被真实读写。**该读数本次未重跑** |
 | F5 | **比对面盲区** | WRAM 7,968 B 不在字节对拍面（§1.3） | `verify_shim` 单独计面外触碰 | 房间装载/图案数据的字节级错误只能靠像素 diff 或单测发现 |
@@ -191,10 +191,10 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 
 | 层 | 谁持有状态 | 谁能写 |
 |---|---|---|
-| `storage` | `Manager`（字段私有，`crates/game-core/src/state.rs:102`） | 只能经 `ram_mut()`（`pub(crate)`，`:32`）或 `write_ram`/`write_wram` |
-| typed 域 | `Manager` 的 7 个 `pub(crate)` 字段（`crates/game-core/src/state.rs:104-120`） | 域方法；字节面经 `set_byte` 转投 |
-| 寄存器/PPU | `Manager.render`（`crates/game-core/src/state.rs:180`） | 仅 `write_io`（`frame/memory.rs:14`） |
-| 平台面 | 壳层 | game-core 只出 trait 需要的数据（RGB/APU流/joy 位） |
+| `storage` | `Manager`（字段私有，`crates/legacy-core/src/state.rs:102`） | 只能经 `ram_mut()`（`pub(crate)`，`:32`）或 `write_ram`/`write_wram` |
+| typed 域 | `Manager` 的 7 个 `pub(crate)` 字段（`crates/legacy-core/src/state.rs:104-120`） | 域方法；字节面经 `set_byte` 转投 |
+| 寄存器/PPU | `Manager.render`（`crates/legacy-core/src/state.rs:180`） | 仅 `write_io`（`frame/memory.rs:14`） |
+| 平台面 | 壳层 | legacy-core 只出 trait 需要的数据（RGB/APU流/joy 位） |
 
 **依赖方向（现状 vs 目标）**：目标方向见 `docs/spec/entity-ownership-and-nesmap.md:95-97`
 （`platform → shell → systems → {world,entities} → memmap → state`；`memmap` 不得依赖 `entities`）。
@@ -205,7 +205,7 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 ### 2.3 与 `docs/design/data-driven-*.md` 的关系
 
 数据驱动系列（5 篇）讲的是**资产轴**：ROM 里的代码 vs 数据如何分家
-（`data-driven-architecture.md:7-11`：代码→game-core、数据→game-data）。
+（`data-driven-architecture.md:7-11`：代码→legacy-core、数据→game-data）。
 本稿讲的是**状态轴**：运行期 NES 字节 vs Rust 语义类型如何分家。
 两轴正交，共用同一条判据：**真相唯一、投影可再生、判据机械可导出**。
 不冲突的部分：`pack`（`.pack` 197 段逐段 == ROM 重算，`asset-pack` 门禁）已经是
@@ -215,8 +215,8 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 
 | # | 冲突 | 证据 | 影响与建议 |
 |---|---|---|---|
-| C1 | **地址定义有两处**：`game-data/src/constants/ram_layout.rs` 声明 `SAMUS_Y/X/HEALTH` 三个地址常量，与 `game-core/src/ram_map.rs` 重复 | `crates/game-data/src/constants/ram_layout.rs:6,8,10`（`0x0300/0x0302/0x0304`）；`grep -rn "ram_layout" --include=*.rs crates/` 只有 2 条命中，**都不是消费**：`crates/game-data/src/constants/mod.rs:5`（`pub mod ram_layout;`）与该文件自身的文档注释。生产用的是 `crates/game-core/src/ram_map.rs` 的 139 条 `pub const`（`grep -c "pub const" crates/game-core/src/ram_map.rs` = 139） | 与 `crates/game-core/src/lib.rs:3` 注释「映射层（memmap/ram_map，地址只此一层）」冲突。建议：删或标注 `ram_layout.rs` 为 deprecated，地址唯一源收敛到 `ram_map.rs`（typed 后进一步收敛到各域 `ADDRS` 表） |
-| C2 | **文档列了不存在的模块** | `data-driven-architecture.md:27` 列 `constants/zero_page.rs`、`:38` 列 `kernel/`；实际 `crates/game-data/src/constants/` 只有 `mod.rs`+`ram_layout.rs`，`crates/game-core/src/` 无 `kernel/`（`ls` 实测） | 新读者会被引到空地。建议按本稿 §1 重写该两行（`frame/` 已在同文件 `:39` 自我更正过） |
+| C1 | **地址定义有两处**：`game-data/src/constants/ram_layout.rs` 声明 `SAMUS_Y/X/HEALTH` 三个地址常量，与 `legacy-core/src/ram_map.rs` 重复 | `crates/game-data/src/constants/ram_layout.rs:6,8,10`（`0x0300/0x0302/0x0304`）；`grep -rn "ram_layout" --include=*.rs crates/` 只有 2 条命中，**都不是消费**：`crates/game-data/src/constants/mod.rs:5`（`pub mod ram_layout;`）与该文件自身的文档注释。生产用的是 `crates/legacy-core/src/ram_map.rs` 的 139 条 `pub const`（`grep -c "pub const" crates/legacy-core/src/ram_map.rs` = 139） | 与 `crates/legacy-core/src/lib.rs:3` 注释「映射层（memmap/ram_map，地址只此一层）」冲突。建议：删或标注 `ram_layout.rs` 为 deprecated，地址唯一源收敛到 `ram_map.rs`（typed 后进一步收敛到各域 `ADDRS` 表） |
+| C2 | **文档列了不存在的模块** | `data-driven-architecture.md:27` 列 `constants/zero_page.rs`、`:38` 列 `kernel/`；实际 `crates/game-data/src/constants/` 只有 `mod.rs`+`ram_layout.rs`，`crates/legacy-core/src/` 无 `kernel/`（`ls` 实测） | 新读者会被引到空地。建议按本稿 §1 重写该两行（`frame/` 已在同文件 `:39` 自我更正过） |
 | C3 | **"bank 窗口"被当成运行期状态** | `data-driven-architecture.md:38` 把 bank 窗口列进 `kernel/`；实际 MMC1 串行写是 no-op（`frame/boot.rs:464-467`），`Manager` 无 bank 字段 | 不是错误，是**已完成的简化**（编译期分派）。文档应写明"bank 窗口在移植中已被编译期化"，否则 P6 会有人去"补"一个不需要的状态 |
 | C4 | **房间数据只有静态验证** | `data-driven-architecture.md:28` 说 RoomRAM `$6000-$67FF` 归 game-data；但运行期装载进 WRAM 的字节在比对面之外（§1.3，7,968 B 盲区） | 数据侧的"可独立测试"成立（`asset-pack` 197 段）；运行期装载正确性没有字节腿。建议把"WRAM 装载区是否进比对面"立为独立决策（见 §4.3 触发条件 T4） |
 | C5 | **终局目录有两个版本** | `docs/spec/entity-ownership-and-nesmap.md:89-96` 是 `entities/ world/ systems/ render/`；`data-driven-architecture.md:37-52` 是 `kernel(input/render/world/samus/weapon/…)` | 两者都在"未来态"，今天不冲突；但 P6 只能选一个。建议以 spec §7 为准（建议理由是它带依赖方向 `:95-97`，而 data-driven 版无依赖约定） |
@@ -234,7 +234,7 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 | `raw-surface` | 1,094/1,160 / 35 文件 | 新文件接裸面即红，**可用** |
 | `no-raw-addr` | 518/524 / 23 文件；具名 151/151 | 只监控 5 个族，覆盖窄 |
 | `routine-inventory` | 1,135 / 未移植 603 | **53% 的行为还没搬**：目标形状仍在生长 |
-| `trace-diff`（L3） | game-core 腿**未启用** | **没有逐帧跨机裁判**——这是"不能大改"的最硬理由 |
+| `trace-diff`（L3） | legacy-core 腿**未启用** | **没有逐帧跨机裁判**——这是"不能大改"的最硬理由 |
 | `l4` | 21 案 / 172 格 / 171 match / 1 diff（读 `shots_rust/matrix.json`，未跑） | 采集点少、慢层不进 hook；大改的回归信号弱 |
 | `visual-diff` | SKIP | 渲染面变化无法在本轮被机械看见 |
 | `arch-contract` | G11 已裁 | 重构期没有依赖方向门 |
@@ -244,15 +244,15 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 
 工作量分级（**按现状体量机械判定，三档互斥**）：**S** = 文件数 ≤ 1 **且** LoC ≤ 200；**M** = 文件数 ≤ 5 **且** LoC ≤ 1,000；**L** = 其余（文件数 > 5 **或** LoC > 1,000）。
 判定只看「现状」列的两个数，任何人都能复算；**S/M/L 表示"整域迁移是多大一摊"，不表示本稿主张现在做**（本稿现在主张的 A/B/C 三件见 §4.1，它们本身不是域级迁移）。
-数据来源（全部**递归**，含子目录）：LoC=`find crates/game-core/src/<dir> -name '*.rs' -print0 | xargs -0 cat | wc -l`；文件数=`find crates/game-core/src/<dir> -name '*.rs' | wc -l`；测试=`grep -rn "#\[test\]" crates/game-core/src/<dir> | wc -l`；
+数据来源（全部**递归**，含子目录）：LoC=`find crates/legacy-core/src/<dir> -name '*.rs' -print0 | xargs -0 cat | wc -l`；文件数=`find crates/legacy-core/src/<dir> -name '*.rs' | wc -l`；测试=`grep -rn "#\[test\]" crates/legacy-core/src/<dir> | wc -l`；
 裸面=`data/status/raw_surface.json` 账本口径（非实时重算）。
 测试数分解校验（递归口径）：`grep -rn "#\[test\]" crates --include=*.rs | wc -l` = **1,193**，与 `cargo test --workspace` 的 passed 汇总同数。
-分解：`game-core/src/`（非 bin）**1,082** + `game-core/src/bin/` **7** + `game-core/tests/` **20** = game-core **1,109**；加 `game-data` **65** + `game-platform` **14** + `game-shell`（`game-shell-pc` lib 3 + `apu_dump` 2）**5** = **1,193**。 **[2026-11-26 更新] 上一版把 game-shell 记作「计 0」，实测 `grep -rn "#\[test\]" crates/game-shell --include=*.rs | wc -l` = 5，故 1,082+7+20+65+14+5=1,193。**
+分解：`legacy-core/src/`（非 bin）**1,082** + `legacy-core/src/bin/` **7** + `legacy-core/tests/` **20** = legacy-core **1,109**；加 `game-data` **65** + `game-platform` **14** + `game-shell`（`game-shell-pc` lib 3 + `apu_dump` 2）**5** = **1,193**。 **[2026-11-26 更新] 上一版把 game-shell 记作「计 0」，实测 `grep -rn "#\[test\]" crates/game-shell --include=*.rs | wc -l` = 5，故 1,082+7+20+65+14+5=1,193。**
 旧分解「970+6+7 / +20+65+14+5 = 1,087」是 2026-11-25 读数，已随 #77/#81 等新增单测变化 **[2026-11-26 更新，依据上面两条命令]**。
 
 **先给结论**：按现状体量，**除 `pickup/`（M）、`ui/`（M）、`input/`（S）、`ending/`（S）外，每个域都是 L**。
 这正是结论选「分阶段重构」而不是「现在整体重构」的量化理由——任何一域的整体迁移都是跨多文件、上千行的改动，
-而唯一的跨机裁判（L3 game-core 腿）还没启（§3.1）。
+而唯一的跨机裁判（L3 legacy-core 腿）还没启（§3.1）。
 
 | 域 | 现状（LoC / 文件 / 模块内测试 / 裸面账本） | 迁 typed 收益 | 风险 | 工作量 | 门禁影响 |
 |---|---|---|---|---|---|
@@ -272,7 +272,7 @@ Rust 语义类型              NesImage / ram.hex            Mesen2 执行 + ROM
 
 ### 3.3 为什么"立即整体重构"不成立（逐条对门禁）
 
-1. **没有跨机裁判**：L3 game-core 腿未启用（§3.1），49k 行改动无法证明行为不变。
+1. **没有跨机裁判**：L3 legacy-core 腿未启用（§3.1），49k 行改动无法证明行为不变。
    现有唯一强信号是 1,193 条单测 + 21 案像素账 **[2026-11-26 更新]**——不足以兜住一次目录级重排。
 2. **目标形状仍在生长**：53% 例程未移植；现在定死的所有权/目录，会在剩下 603 个例程搬迁时被反复推翻。
 3. **搬迁被棘轮门挡**：新文件接裸面即 FAIL、总量上涨即 FAIL（`raw-surface` 行），
@@ -332,15 +332,15 @@ C 作为政策项拍板后进门禁。
 | 门禁读数 | `python3 gates/cli.py status` |
 | 四态与逐段空洞 | `python3 tools/nes_map_check.py --list` |
 | Owner 构成 | `python3 -c "import json;d=json.load(open('data/status/nes_map.json'));print(d['owner_bytes'],len(d['owner_spans']));print([(s['start'],s['len']) for s in d['owner_spans']])"`（`owner_bytes=[290,84]`=RAM 面 290 + WRAM 面 84；44 段；RAM 290 = OAM 256 + `$0300-$0316` 23 + zp 9 + `$0683-$0684` 2） |
-| 比对面定义 | `crates/game-core/src/memmap/nesmap.rs:245-251` + 单测 `:375-390` |
-| 字节镜像私有 | `crates/game-core/src/memmap/storage.rs:18-24`、`crates/game-core/src/state.rs:99-102` |
-| 投影出口唯一 | `crates/game-core/src/memmap/observe/dump.rs:1-12,39` |
-| 反向入口 | `crates/game-core/src/frame/memory.rs:341-380`（清 typed 格 + 断言） |
-| 寄存器不入 RAM | `crates/game-core/src/frame/memory.rs:14-40` |
-| bank 窗口无运行态 | `crates/game-core/src/frame/boot.rs:464-467` + `crates/game-core/src/state.rs:99-181`（无 bank 字段） |
-| 输入已语义化 | `crates/game-core/src/frame/nmi.rs:304-322`、`crates/game-platform/src/lib.rs:21-45` |
-| 对象池视图声明 | `crates/game-core/src/world/object.rs:244-263`（`impl NesMapped` 244、`SPANS` 247：`View(&["SamusState"])` 段 248-251 共 23 B、`Unmodeled` 段 252-258 共 233 B） |
-| 地址常量重复（C1） | `crates/game-data/src/constants/ram_layout.rs:6-10` vs `crates/game-core/src/ram_map.rs`（139 条） |
+| 比对面定义 | `crates/legacy-core/src/memmap/nesmap.rs:245-251` + 单测 `:375-390` |
+| 字节镜像私有 | `crates/legacy-core/src/memmap/storage.rs:18-24`、`crates/legacy-core/src/state.rs:99-102` |
+| 投影出口唯一 | `crates/legacy-core/src/memmap/observe/dump.rs:1-12,39` |
+| 反向入口 | `crates/legacy-core/src/frame/memory.rs:341-380`（清 typed 格 + 断言） |
+| 寄存器不入 RAM | `crates/legacy-core/src/frame/memory.rs:14-40` |
+| bank 窗口无运行态 | `crates/legacy-core/src/frame/boot.rs:464-467` + `crates/legacy-core/src/state.rs:99-181`（无 bank 字段） |
+| 输入已语义化 | `crates/legacy-core/src/frame/nmi.rs:304-322`、`crates/game-platform/src/lib.rs:21-45` |
+| 对象池视图声明 | `crates/legacy-core/src/world/object.rs:244-263`（`impl NesMapped` 244、`SPANS` 247：`View(&["SamusState"])` 段 248-251 共 23 B、`Unmodeled` 段 252-258 共 233 B） |
+| 地址常量重复（C1） | `crates/game-data/src/constants/ram_layout.rs:6-10` vs `crates/legacy-core/src/ram_map.rs`（139 条） |
 | 文档漂移（C2/C3） | `docs/design/data-driven-architecture.md:27,38` vs `ls` 实测 |
 | 依赖方向无门 | `status` 的 `arch-contract` 行 |
 
@@ -365,7 +365,7 @@ print(f'pointers ok={ok} bad={bad}')
 ```
 
 当前输出：`pointers ok=56 bad=0`（N 个唯一指针全部落在存在的文件与**非空**行上；按 basename 在仓库内解析，
-同名前缀唯一者直接命中，重名时用 `endswith` 收窄——所以本文的简写指针（如 `crates/game-core/src/state.rs:99-181`）能解析，
+同名前缀唯一者直接命中，重名时用 `endswith` 收窄——所以本文的简写指针（如 `crates/legacy-core/src/state.rs:99-181`）能解析，
 但**仍建议写全路径**）。
 
 ---
@@ -395,15 +395,15 @@ print(f'pointers ok={ok} bad={bad}')
 |---|---|---|---|
 | 1 | 文首写「未执行的一律在 §8 声明」，但本文只有 §0–§6 | 改为 §6 | `grep -n "^## " docs/design/fc-memory-projection-architecture.md` |
 | 2 | §1.5 标题写「四条」，表里有 F1–F5 五条 | 改为五条 | 同上 |
-| 3 | §1.3 Unmodeled 行把 233 B 写了两次（一次是 `$0317-$03FF`，一次叫「对象池尾」） | 合并为逐段归因，引原自述 `crates/game-core/src/world/object.rs:241` 与声明 `:252-258` | `python3 tools/nes_map_check.py --list` 逐段对照 |
-| 4 | View 行指针 `object.rs:244-259` 与实现位置不符 | 改 `:244-263`（`impl NesMapped` 起于 244、`SPANS` 起于 247、`View` 段 248-251、`Unmodeled` 段 252-258） | `grep -n "impl<'a> crate::memmap::nesmap::NesMapped\|const SPANS" crates/game-core/src/world/object.rs` |
-| 5 | C1 说「全仓无任何消费点（grep 结果为空）」——实际 grep 有 2 条命中 | 写明两条命中分别是 `constants/mod.rs:5` 的模块声明与文件自身注释，**都不是消费**；并补 `crates/game-core/src/lib.rs:3` 注释出处 | `grep -rn "ram_layout" --include=*.rs crates/` |
+| 3 | §1.3 Unmodeled 行把 233 B 写了两次（一次是 `$0317-$03FF`，一次叫「对象池尾」） | 合并为逐段归因，引原自述 `crates/legacy-core/src/world/object.rs:241` 与声明 `:252-258` | `python3 tools/nes_map_check.py --list` 逐段对照 |
+| 4 | View 行指针 `object.rs:244-259` 与实现位置不符 | 改 `:244-263`（`impl NesMapped` 起于 244、`SPANS` 起于 247、`View` 段 248-251、`Unmodeled` 段 252-258） | `grep -n "impl<'a> crate::memmap::nesmap::NesMapped\|const SPANS" crates/legacy-core/src/world/object.rs` |
+| 5 | C1 说「全仓无任何消费点（grep 结果为空）」——实际 grep 有 2 条命中 | 写明两条命中分别是 `constants/mod.rs:5` 的模块声明与文件自身注释，**都不是消费**；并补 `crates/legacy-core/src/lib.rs:3` 注释出处 | `grep -rn "ram_layout" --include=*.rs crates/` |
 | 6 | C5 引 spec 目录块为 `:88-93` | 改 `:89-96`（实体目录 `:89-93`、依赖方向 `:95-97`） | `sed -n '86,99p' docs/spec/entity-ownership-and-nesmap.md` |
 | 7 | §2.1 把转述「第二份独立移植不能当 oracle」写成了引文 | 换成原文「双层=两次独立移植，互证不成立」+ 行号 `semantic-layer.md:8-11` | `sed -n '1,16p' docs/design/semantic-layer.md` |
-| 8 | §3.2 测试数用的是**非递归** `grep -c`（漏子目录），world 记 106、memmap 记 25 | 改递归 `grep -rn`：world 107、memmap 29 | `for d in enemy world frame title samus render memmap weapon sound ui pickup; do grep -rn "#\[test\]" crates/game-core/src/$d | wc -l; done` |
+| 8 | §3.2 测试数用的是**非递归** `grep -c`（漏子目录），world 记 106、memmap 记 25 | 改递归 `grep -rn`：world 107、memmap 29 | `for d in enemy world frame title samus render memmap weapon sound ui pickup; do grep -rn "#\[test\]" crates/legacy-core/src/$d | wc -l; done` |
 | 9 | §3.2 写「模块内测试合计 971」，但递归实数 970，且差额未解释 | 改 970，并给全仓 1,087 的完整分解（970+6 根文件+7 bin+20 集成+65 game-data+14 game-platform+5 game-shell） | `grep -rn "#\[test\]" crates --include=*.rs | wc -l` + `cargo test --workspace` 的 `test result` 汇总 |
 | 10 | sound 行说 `$0685-$07FF` 是「未登记段最大」——它其实是**账本已登记指针**的 Undeclared | 改为「有账本指针但无 owner，是 Undeclared 单段最大」 | `python3 tools/nes_map_check.py --list`（该段显示 `[账本] $0685-$07FF (379 B)`） |
-| 11 | pickup/ui/input/ending 组写「10 文件」，实际 8 文件（3+3+1+1）；LoC 未给合计 | 改 8 文件、合计 1,081 | `ls crates/game-core/src/{pickup,ui,input,ending}/*.rs | wc -l` |
+| 11 | pickup/ui/input/ending 组写「10 文件」，实际 8 文件（3+3+1+1）；LoC 未给合计 | 改 8 文件、合计 1,081 | `ls crates/legacy-core/src/{pickup,ui,input,ending}/*.rs | wc -l` |
 | 12 | §5 的 Owner 复现写成「`python3 -c` 读…」伪代码，复核人无法照抄 | 给可复制的完整一行命令，并写明 `owner_bytes=[290,84]` 两分量含义 | 直接执行该行 |
 | 13 | §1.3 把 View 行标成「View(only) 23 B」并放进四态表，机械相加得 2,295 ≠ 比对面 2,272；gate 原文是「View 23 B（only 0）」——only-view=0，该 23 B 被 Samus 的 Owner 段覆盖 | 行名改「View（与 Owner 重叠）」，写明不参与求和，并补一行求和校验：374+611+1,287=2,272 | `python3 tools/nes_map_check.py`（读 `View(only 0)` 与 `四态恒等式成立`）+ `python3 -c` 相加 |
 
@@ -418,7 +418,7 @@ print(f'pointers ok={ok} bad={bad}')
 
 | # | 复核意见 | 本版改法 | 复现命令 |
 |---|---|---|---|
-| 1 | §3.2 声称「全部递归」，但 world/memmap 的 LoC 与文件数是非递归（只数顶层），与同行的递归测试数混了口径 | 全部行按递归重算：world 5,729/13 → **6,212/15**、memmap 1,696/6 → **1,933/9**；其余行一并复核（enemy 13,042/34、frame 6,766/11、title 4,647/8、samus 6,628/7、render 2,453/7、weapon 1,631/4、sound 3,832/4、pickup 580/3、ui 499/3、input 与 ending 各 1 行 1 文件、game-data 5,861/25） | `for d in enemy world frame title samus render memmap weapon sound ui pickup input ending; do echo -n "$d "; find crates/game-core/src/$d -name '*.rs' | wc -l; find crates/game-core/src/$d -name '*.rs' -print0 | xargs -0 cat | wc -l; done` |
+| 1 | §3.2 声称「全部递归」，但 world/memmap 的 LoC 与文件数是非递归（只数顶层），与同行的递归测试数混了口径 | 全部行按递归重算：world 5,729/13 → **6,212/15**、memmap 1,696/6 → **1,933/9**；其余行一并复核（enemy 13,042/34、frame 6,766/11、title 4,647/8、samus 6,628/7、render 2,453/7、weapon 1,631/4、sound 3,832/4、pickup 580/3、ui 499/3、input 与 ending 各 1 行 1 文件、game-data 5,861/25） | `for d in enemy world frame title samus render memmap weapon sound ui pickup input ending; do echo -n "$d "; find crates/legacy-core/src/$d -name '*.rs' | wc -l; find crates/legacy-core/src/$d -name '*.rs' -print0 | xargs -0 cat | wc -l; done` |
 | 2 | S/M/L 规则「或」的两侧会同时命中、无法机械判定；且表中八个标签与规则对不上 | 规则改为**互斥**：S = 文件 ≤1 **且** LoC ≤200；M = 文件 ≤5 **且** LoC ≤1,000；L = 其余。全部标签按新规则重标（samus/render/world/enemy/weapon/frame/title/sound/memmap/game-data 均 L；pickup、ui 为 M；input、ending 为 S），并在表前写明「按现状体量机械判定，S/M/L 表示整域迁移的规模，不表示本稿主张现在做」 | 同上表 + §3.2 规则句 |
 | 3 | 建议：「地基已浇筑 17%」需给口径 | 改「16.5%（Owner 374 B / 比对面 2,272 B）」 | `python3 -c "print(374/2272)"` → `0.1646…` |
 | 4 | 建议：`$6AFB-$6BB3` 写成「每槽 7 B typed 之后的 9 B」易误读为 185 B 全非 typed | 改「12 段 × 9 B，槽 k 起点 = `$6AFB+16k`，最后一段终到 `$6BB3`；每槽前 7 B 已 typed」 | `python3 tools/nes_map_check.py --list` |

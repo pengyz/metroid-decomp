@@ -17,8 +17,8 @@
   3. `txa` 后再进 `SamusInDoor`，`ora #$80` ⇒ 最终 `$56 = X|$80`（`$81` 或 `$82`）。
 - 净效果：竖门但房间已居中 ⇒ 实际按**水平**滚一次；`$84` 只是中间态，不是终态。
 
-Rust 旧实现（`crates/game-core/src/samus/physics.rs` 的 `samus_enter_door`）只做第 1 步，
-`ScrollY==0` 仍把 `$56` 留在 `$84`。`crates/game-core/src/world/update.rs` 的
+Rust 旧实现（`crates/legacy-core/src/samus/physics.rs` 的 `samus_enter_door`）只做第 1 步，
+`ScrollY==0` 仍把 `$56` 留在 `$84`。`crates/legacy-core/src/world/update.rs` 的
 `scroll_door` 对 `$56` 只 match 1..4，于是 `$84` 走到 `scroll_up`——相机朝**上**查地图格，
 而不是按门所在边水平滚。
 
@@ -86,7 +86,7 @@ A=66 只说明「载房尾值的出现在时点上错位」，不是落错房。
 ## 3. 已证实（负结果）：row14 整行「向右过门」没有回退（已固化成仓库内用例）
 
 判据与装置已入库，第三个人一条命令可复跑：
-`cargo test -p game-core --lib row14_right_door`（用例
+`cargo test -p legacy-core --lib row14_right_door`（用例
 `world/tests.rs::row14_right_door_matches_world_map_for_every_cell`）。
 
 - 覆盖：世界图 row14 每个非空格 `x`（实测 ≥20 格，含同房横跨两格的 `0x1E@(19,14)/(20,14)`），
@@ -118,11 +118,11 @@ A=66 只说明「载房尾值的出现在时点上错位」，不是落错房。
 
 ## 5. 修复与不变式
 
-- 修复点集中在 `crates/game-core/src/world/update.rs::uw_samus_enter_door`（写面内；
+- 修复点集中在 `crates/legacy-core/src/world/update.rs::uw_samus_enter_door`（写面内；
   `samus/physics.rs` 未动，底层单测契约不变）：记 `before` → 调 `physics::samus_enter_door`
   → 读 `after`；仅当 `before==0 && after&0x80!=0 && after&0x7F==4 && camera.scroll_y()==0`
   时调 `vertical_room_centered`（既有函数，含 `ToggleScroll`）并把 `$56` 写成 `X|$80`。
-- 测试（`crates/game-core/src/world/tests.rs`）：
+- 测试（`crates/legacy-core/src/world/tests.rs`）：
   - 语义面：`vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code`、
     `vertical_door_while_centered_left_half_writes_left_code`、
     `vertical_door_not_centered_keeps_vertical_code`（负例：`ScrollY!=0` 保持 `$84/$83`、`ScrollDir` 不动）。
@@ -141,8 +141,8 @@ A=66 只说明「载房尾值的出现在时点上错位」，不是落错房。
 - 世界图：`rom/Metroid (USA).nes` 偏移 `16+0x253E`，1024 B，32×32
 - 对拍产物：`analysis/traces/tas-lordtom-metroid-100p-4000.frames.jsonl`（emu）、
   `/tmp/tas4000.csv`（修前）、`/tmp/tas4000_after.csv`（修后）
-- 入库判据：`cargo test -p game-core --lib row14_right_door`、
-  `cargo test -p game-core --lib room_chain_right_door`（装置说明见 §3/§5）
+- 入库判据：`cargo test -p legacy-core --lib row14_right_door`、
+  `cargo test -p legacy-core --lib room_chain_right_door`（装置说明见 §3/§5）
 - `$5A` 口径复算：读 emu trace（`bytes.fromhex(o['w']['ens'])[18]`）与 rust CSV（`room` 列），
   按 §1 表 A/B/C/D 四种定义分组计数；emu 行键是 `f` 不是 `frame`，`w.ens` 是 hex 字符串。
 - 门禁：`python3 gates/cli.py check` = PASS=24 FAIL=0 SKIP=3 TOLERATED=1；

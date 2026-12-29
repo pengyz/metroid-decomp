@@ -6,14 +6,14 @@
 
 **Architecture:** 帧映射不再靠"打分最优"猜，而是用状态面（`$0300` `SamusStatus` + `$005A` `RoomNumber`）的全帧一致数反解每腿偏移，写进 `data/status/leg_offsets.json`；`$0014` 输入锁存面单列 `latch_offsets`，只作 ±1 自校验（2026-11-18 实测恒等于状态面 +1），不单独产出整数帧偏移；在此口径下把失配聚合成 episode 并二分类（相位抖动 / 值差），加载窗（`$005A != $FF`）单列不进分母；判据口径写进 `docs/spec/oracle-verification-chain.md` §3.1 作为唯一真相源，覆盖台账加棘轮门防止回退。
 
-**Tech Stack:** Python 3（tools/ 侧，无第三方依赖）、Rust（`crates/game-core` 只读消费，不改）、Mesen2 Lua（已有 `tools/scenario_run.py`）、BizHawk/Mono Lua（已有 `tools/movie_ref/run_bizhawk_trace.sh`）、项目门禁 `gates/cli.py`。
+**Tech Stack:** Python 3（tools/ 侧，无第三方依赖）、Rust（`crates/legacy-core` 只读消费，不改）、Mesen2 Lua（已有 `tools/scenario_run.py`）、BizHawk/Mono Lua（已有 `tools/movie_ref/run_bizhawk_trace.sh`）、项目门禁 `gates/cli.py`。
 
 **Spec:** `docs/spec/oracle-verification-chain.md`（三腿分工与五条仲裁规则）+ `docs/findings/movie-bizhawk-6725m.md` §10/§11（首轮数字与已知口误）
 
 ## Global Constraints
 
 - asm（`refs/m1disasm`）是唯一真相源；任何机制结论必须给 `bank:addr` 锚。
-- 字节地址一律用 `crates/game-core/src/ram_map.rs` 的具名常量，禁止在工具里新造魔法数（`$0014`=`JOY1_STATUS`，计划/任务称 `JOY1_LATCH`；`$005A`=`ROOM_NUMBER`；`$0300`=`SAMUS_STATUS`）。
+- 字节地址一律用 `crates/legacy-core/src/ram_map.rs` 的具名常量，禁止在工具里新造魔法数（`$0014`=`JOY1_STATUS`，计划/任务称 `JOY1_LATCH`；`$005A`=`ROOM_NUMBER`；`$0300`=`SAMUS_STATUS`）。
 - 判据不许调松：`--fail-on-mismatch` 之类的判定开关不得为过测而放宽；本计划的工具只做**映射与分类**，不裁定"谁对"。
 - 分歧点之后的帧不计入缺陷（级联不是缺陷）。
 - 跨腿帧号在未报相位的情况下不得直接比较。
@@ -259,7 +259,7 @@ git commit -F /tmp/msg-task4-gate.txt
 - Test: `tools/tests/test_mechanism_scene.py`
 
 **Interfaces (T5):**
-- Consumes: `tools/scenario_run.py`（Mesen2 腿）与 `crates/game-core` 的 `rust_screenshot` 二进制（Rust 腿）；Task 1 的 `align()`。
+- Consumes: `tools/scenario_run.py`（Mesen2 腿）与 `crates/legacy-core` 的 `rust_screenshot` 二进制（Rust 腿）；Task 1 的 `align()`。
 - Produces (T5):
   - `run_scene(case_path: str, frames: int) -> dict`，返回 `{"mesen":dict[int,dict],"rust":dict[int,dict],"offset":int}`，实际调用两个已有 runner 后对齐。
   - CLI：`python3 tools/movie_ref/mechanism_scene.py --case cases/<name>.txt --frames 120 --json-out analysis/traces/scene-<name>.json`

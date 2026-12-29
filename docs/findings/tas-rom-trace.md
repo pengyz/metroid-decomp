@@ -3,7 +3,7 @@
 > 卡：`tsk_01M8NETXT8B8EEP2TVDCVJ`。交付物：`--trace rom --trace-out FILE` 逐帧 JSONL
 > （`f`、`f345`/`f351`/`f3aa`/`f37f`/`uip` 命中数、六槽 `data05` 与 X 低/高位），
 > 以及 f481–485 与 emu `case-span227rom.cputrace.log` 的并排表。
-> 证据格式：Rust 侧读数为 `crates/game-core/src/frame/rom_trace.rs` 实现 + 启动参数触发
+> 证据格式：Rust 侧读数为 `crates/legacy-core/src/frame/rom_trace.rs` 实现 + 启动参数触发
 > （AGENTS §3.8 禁 env 钩子）；emu 侧读数为 `analysis/traces/case-span227rom.cputrace.log`
 > 逐行计数（`memop=` 字段，帧号 `hf`）。
 
@@ -16,7 +16,7 @@
 - 入口映射（Rust 侧）：
   | ROM 入口 | Rust 落点 |
   |---|---|
-  | `07:F345 UpdateAllEnemies` | `crates/game-core/src/enemy/slot_cycle.rs::update_all_enemies` 入口 |
+  | `07:F345 UpdateAllEnemies` | `crates/legacy-core/src/enemy/slot_cycle.rs::update_all_enemies` 入口 |
   | `07:F351 UpdateEnemy` | 同函数槽环每槽一次（`note_f351()` 在 `loop` 首行） |
   | `07:F3AA UpdateEnData05Bit6` | `update_en_data05_bit6(mem, x)` 调用点前 |
   | `07:F37F CheckIfVisible` | `enemy_check_if_visible` 入口（仅 status 1/2 时被调用） |
@@ -61,8 +61,8 @@ emu `f`/`hf` 差 15（`[cputrace] hf=24 f=39` 起）；表中按 `hf` 列。Rust
 
 ## 4. 回归与证据
 
-- `cargo test -p game-core --lib rom_trace`：1 passed（禁用时快照为零、启用后计数与槽快照正确）。
-- `cargo build -q -p game-shell-pc`、`cargo build -q -p game-core --bin rust_screenshot`：通过。
+- `cargo test -p legacy-core --lib rom_trace`：1 passed（禁用时快照为零、启用后计数与槽快照正确）。
+- `cargo build -q -p game-shell-pc`、`cargo build -q -p legacy-core --bin rust_screenshot`：通过。
 - `python3 gates/cli.py check`：见提交说明（PASS24/0/3/1）。
 
 ## 5. 假设与未覆盖

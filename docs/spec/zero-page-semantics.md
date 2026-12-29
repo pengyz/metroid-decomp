@@ -246,7 +246,7 @@ asm：`bit 3 set = horizontal mirroring, clear = vertical`（`constants_ram.asm:
 
 ## 6. memmap 落点与四态预期
 
-**落点**：扩展现有 `crates/game-core/src/memmap/zero_page_face.rs`（当前 `BASE=0x0000`、`FACE_LEN=0x0033`、`SYMBOLS` 41 项、`impl NesMapped` `:319`）。做法与它同构：
+**落点**：扩展现有 `crates/legacy-core/src/memmap/zero_page_face.rs`（当前 `BASE=0x0000`、`FACE_LEN=0x0033`、`SYMBOLS` 41 项、`impl NesMapped` `:319`）。做法与它同构：
 
 1. `FACE_LEN` 改到 `0x00FE`；`SYMBOLS` 追加本文 §3 表的 P/S 行（每行带 `constants_ram.asm:行号` 来源）。
 2. `SPANS` 按 P/S 分段声明，E/U 段留空并写 reason（保持「不接管行为」口径：本层只声明布局，不改业务读写）。

@@ -12,8 +12,8 @@
 
 `git diff --stat 89b72285^..74a36f84` 全范围仅 6 文件：
 - `tools/scenario_capture.lua`（+24/-7，仅 harness 生命周期）
-- `crates/game-core/src/bin/rust_screenshot.rs`（+68/-4，采集相位）
-- `crates/game-core/src/frame/room.rs`（+51/-6，写径修正+新测试）
+- `crates/legacy-core/src/bin/rust_screenshot.rs`（+68/-4，采集相位）
+- `crates/legacy-core/src/frame/room.rs`（+51/-6，写径修正+新测试）
 - `data/status/l4_ratchet_baseline.json`（103→108，只升不降：5 个 diff 格全转 match，无 match→diff 回退）
 - `docs/findings/morphball-trajectory-root.md`（§63/§64 追加）
 - `docs/pending-cards.md`（新建，34 行）
@@ -51,7 +51,7 @@ refs/m1disasm/SRC/prg7_engine.asm：
 
 ### 6. 独立复跑（A 级实录，本机重跑）
 
-- `cargo test --workspace`：**exit 0，全绿**（game_core 463 + rust_screenshot 5 + 集成 4 + game_data 27 + game_platform 4 + …，ratchet 计 507）。
+- `cargo test --workspace`：**exit 0，全绿**（legacy_core 463 + rust_screenshot 5 + 集成 4 + game_data 27 + game_platform 4 + …，ratchet 计 507）。
 - `python3 gates/cli.py check`：**SUMMARY: PASS=13 FAIL=0 SKIP=1 TOLERATED=2，EXIT=0**。两 TOLERATED（trace-diff samus-move3 缓存缺损、visual-diff 旧定义采集面）均为 2026-10-26/11-02 既有登记，非本批引入。
 - `python3 tools/l4_diff_run.py run-all`（独立重跑 13 案全 108 格，双腿 fresh）：**match 108 · diff 0 · blocked 0 · pass 108/108 ✅**。
 - `python3 gates/cli.py selftest`：**118/118 通过**（C1 崩溃残留拒裁、账外照常 FAIL、F①②③、G①②③ 等负控全过）。

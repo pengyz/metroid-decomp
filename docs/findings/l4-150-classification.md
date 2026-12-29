@@ -60,11 +60,11 @@
 
 | cell | 现象 | ROM 证据 | Rust 落点 |
 |---|---|---|---|
-| `case-elev-norf-room-load` f1300 | 参考 Brinstar 双雕像房/HUD EN14，Rust Norfair 房/HUD EN22；同帧 14062px | `07:D7B3 UpdateElevator`（prg7_engine.asm:4806）、`07:CA23 SwitchBank`（:2263） | `crates/game-core/src/world/elevator.rs:92 update_elevator`；换区后的房间/电梯状态未对齐 |
+| `case-elev-norf-room-load` f1300 | 参考 Brinstar 双雕像房/HUD EN14，Rust Norfair 房/HUD EN22；同帧 14062px | `07:D7B3 UpdateElevator`（prg7_engine.asm:4806）、`07:CA23 SwitchBank`（:2263） | `crates/legacy-core/src/world/elevator.rs:92 update_elevator`；换区后的房间/电梯状态未对齐 |
 | `case-elev-norfair-transition` f1300 | 同上（两个 case 同一帧同图） | 同上 | 同上 |
-| `case-password-justin` f700 | 参考 `JUST`（4字符），Rust `JUSTO`+光标；71px 是黑底上的红/绿字符 | `00:9147 EnterPassword`（prg0_title.asm:2421） | `crates/game-core/src/title/mod.rs:1585 enter_password_body`；多接受一个字符/光标相位 |
+| `case-password-justin` f700 | 参考 `JUST`（4字符），Rust `JUSTO`+光标；71px 是黑底上的红/绿字符 | `00:9147 EnterPassword`（prg0_title.asm:2421） | `crates/legacy-core/src/title/mod.rs:1585 enter_password_body`；多接受一个字符/光标相位 |
 | `case-password-justin` f1100 | 参考 `JUSTIN` 已满，Rust 多字符；90px | 同上 | 同上 |
-| `case-password-justin` f2390 | 参考出生房/位置与 Rust 不同；248px（行119–126） | `00:92D4 InitializeGame`（:2704）、`00:8D12 LoadPasswordData`（:1843）、`RestartYPosTbl $9325` | `crates/game-core/src/title/bridge.rs:675 initialize_game`、`:736 load_password_data`、`:701 RestartYPosTbl`；出生坐标/房间状态 |
+| `case-password-justin` f2390 | 参考出生房/位置与 Rust 不同；248px（行119–126） | `00:92D4 InitializeGame`（:2704）、`00:8D12 LoadPasswordData`（:1843）、`RestartYPosTbl $9325` | `crates/legacy-core/src/title/bridge.rs:675 initialize_game`、`:736 load_password_data`、`:701 RestartYPosTbl`；出生坐标/房间状态 |
 
 5 格只归到 **2 个根因族**：电梯换区状态（2 格同因）、密码字符/出生状态（3 格）。
 

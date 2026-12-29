@@ -6,7 +6,7 @@
 
 ## §0 结论
 
-1. **`$0451` 语义**：`$0400` 起第 5 个 16B 敌槽（slot5）的 `Ens.0.x`——X 坐标。slot5 在 Brinstar 为 `EnsExtra.type=05`、`status=02`，即 **Crawler / Zoomer**（`crates/game-core/src/enemy/ai_table.rs` 的 BRINSTAR 表 05 项）。
+1. **`$0451` 语义**：`$0400` 起第 5 个 16B 敌槽（slot5）的 `Ens.0.x`——X 坐标。slot5 在 Brinstar 为 `EnsExtra.type=05`、`status=02`，即 **Crawler / Zoomer**（`crates/legacy-core/src/enemy/ai_table.rs` 的 BRINSTAR 表 05 项）。
 2. **#441 基线读数**：f468 `$0451` 两侧 **5C/5C**；f469 **5C/5D**（FCEUX/Rust），f470 5D/5E。X 在 f468 已经分岔，数值到 f469 才显形。
 3. **判定：不是独立机制。** `$0451` 的 1px 由 Crawler 的**移动节流**产生：`CrawlerAIRoutine` 先调 `CrawlerAIRoutine_ShouldCrawlerMove`（`07:F852`），返回 `(slot>>3 + FrameCount)>>1`，`&3==0` 的帧整帧不移动。slot5 的 `slot>>3=0`，故判据只剩 `(FrameCount>>1)&3`。f468 时：
    - FCEUX `FrameCount=185` ⇒ `(185>>1)&3 = 0` ⇒ **停**；
@@ -14,7 +14,7 @@
    于是 f468→f469 Rust 的 X 加 1、FCEUX 不动；f469 的 `5C/5D` 是 f468 的 FC 相位差**在同一判据上的下游结果**，不是第二套物理/相机机制。
 4. **推翻 #441 的预测**：`docs/findings/tas-divergence-f468.md` §0.6/§5 预测“修 f468 后下一处首分歧是 f469 `$0451` 1B”。按本卡判据，FC 对齐到 185 后 f468 两侧都应触发 `&3==0` 停帧，f469 X 应同为 5C，**该 1B 应随 f468 一起消失**；不会成为下一处首分歧。本条按日期推翻，原文保留。
 5. **可证伪预测**：只把首 GameEngine 的 FC 相位对齐到 FCEUX（f468 帧末 185、写入时读 184），则 f468 `$0405` 8B 与 f469 `$0451` **都为 0B**；若 f469 仍为 5C/5D，则“同一 FC 门控”被否证。对照判据见 §5。
-6. **卡面前提在当前 HEAD 已变**：当前 HEAD `3d511957` 的 2400 帧首分歧是 **f467 `$0405` 5B**（不是 f468 8B），`$0451` 首差在 **f468**（5C/5D），f469 还多出 `$0441` 1B。原因是 #442 基线到当前 HEAD 之间 `crates/game-core/src/frame/` 有改动（5 文件，见 §1.3），首 GE 前移一拍；不把这些读数混用。
+6. **卡面前提在当前 HEAD 已变**：当前 HEAD `3d511957` 的 2400 帧首分歧是 **f467 `$0405` 5B**（不是 f468 8B），`$0451` 首差在 **f468**（5C/5D），f469 还多出 `$0441` 1B。原因是 #442 基线到当前 HEAD 之间 `crates/legacy-core/src/frame/` 有改动（5 文件，见 §1.3），首 GE 前移一拍；不把这些读数混用。
 
 ## §1 复现与工件
 
@@ -51,11 +51,11 @@ python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/w448/tas240
 
 ```text
 git diff --stat c99b29e3..3d511957 -- crates/
- crates/game-core/src/frame/boot.rs   |   4 +-
- crates/game-core/src/frame/memory.rs |  20 +++
- crates/game-core/src/frame/nmi.rs    | 122 ++++++-------
- crates/game-core/src/frame/tests.rs  | 245 ++++++++++++-------------
- crates/game-core/src/frame/tick.rs   | 188 +++++++++++----------------
+ crates/legacy-core/src/frame/boot.rs   |   4 +-
+ crates/legacy-core/src/frame/memory.rs |  20 +++
+ crates/legacy-core/src/frame/nmi.rs    | 122 ++++++-------
+ crates/legacy-core/src/frame/tests.rs  | 245 ++++++++++++-------------
+ crates/legacy-core/src/frame/tick.rs   | 188 +++++++++++----------------
  5 files changed, 308 insertions(+), 271 deletions(-)
 ```
 
@@ -65,7 +65,7 @@ git diff --stat c99b29e3..3d511957 -- crates/
 
 ### 2.1 槽号与字段
 
-`crates/game-core/src/memmap/object_slot_face.rs:88-110` 的 `En` 偏移：
+`crates/legacy-core/src/memmap/object_slot_face.rs:88-110` 的 `En` 偏移：
 
 | 字段 | 偏移 | slot5 地址 |
 |---|---|---|
@@ -91,7 +91,7 @@ slot5 Extra 16B: 02 08 08 58 07 35 36 00 ... 00 05 00
                  status=02 ACTIVE, type=05
 ```
 
-`crates/game-core/src/enemy/ai_table.rs` 的 Brinstar 表：`05 => Crawler`（asm 注释 `05 - Zoomer (crawler)`，`prg1_brinstar.asm:164`）。
+`crates/legacy-core/src/enemy/ai_table.rs` 的 Brinstar 表：`05 => Crawler`（asm 注释 `05 - Zoomer (crawler)`，`prg1_brinstar.asm:164`）。
 
 ### 2.3 `$0450-$0457` 邻域表（#441 基线）
 

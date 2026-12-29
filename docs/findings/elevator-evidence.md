@@ -31,7 +31,7 @@
 - 使这件成立的前提改动（同一 commit）：**两侧调度器都要认 `fixture`**——
   `tools/scenario_capture.lua` 的 `fixtureApplied` 由单一全局布尔改成逐条 `fixtureAppliedAt[i]`
   （旧形第一批命中后其余批次静默失效），`tools/l4_diff_run.py` 落 `fixture` 行，
-  `crates/game-core/src/bin/rust_screenshot.rs` 加同 op（采集发射后、tick 前写 RAM，
+  `crates/legacy-core/src/bin/rust_screenshot.rs` 加同 op（采集发射后、tick 前写 RAM，
   与 emu 帧回调同相位）。
 
 ## 3. emu 实录（A 级，全程真 ROM 代码）
@@ -56,8 +56,8 @@
 - asm：`MoreInit ; 07:C81D` 内 `lda AreaPaletteToggle / sta PaletteToggle`；
   `AreaPaletteToggle ; 01/02/03/04/05:95DA` ROM 逐字节 `01 00`×2、`06 00`×3
   ⇒ 区序（Br/No/Kr/To/Ri）= `[01,01,06,06,06]`。
-- 旧 Rust：`crates/game-core/src/frame/mainloop.rs` 读 **WRAM `$6885`**
-  （该址是道具扫描项区，`crates/game-core/src/frame/room.rs` 用作 `lo[k]`）⇒ 恒 0。
+- 旧 Rust：`crates/legacy-core/src/frame/mainloop.rs` 读 **WRAM `$6885`**
+  （该址是道具扫描项区，`crates/legacy-core/src/frame/room.rs` 用作 `lo[k]`）⇒ 恒 0。
 - 后果：换区 `PaletteToggle ^= 7` 后 pending 差 1（6 vs 7）⇒ 载错调色板。
 - 修法：`AreaPaletteToggle` 入包（`PackKey::AreaPalToggle = 154`，`area.pal_toggle`
   5 B，crc32 `F84AC7C9`），`MoreInit` 改读 `assets::area_pal_toggle(IN_AREA)`（fail-loud）。
@@ -129,7 +129,7 @@
 - 矩阵：15 用例 / 122 格 / match 120 / diff 2（2 格=已挂账 `oracle-present-pipeline-lag`）
 - emu 帧级轨迹：`analysis/traces/case-elev-norfair-transition.frames.jsonl`
 - 状态对齐：`analysis/sem/case-elev-norfair-transition.{sem,rust}.jsonl`（1191/1581 同帧同值）
-- 代码：`crates/game-core/src/frame/elevator.rs`、`crates/game-data/src/extract.rs`
+- 代码：`crates/legacy-core/src/frame/elevator.rs`、`crates/game-data/src/extract.rs`
   （`extract_area_pal_toggle` / `extract::area_banks(prg)`（读 `BankTable ; 07:CA30` 现算））
 - ROM 锚：`AreaPaletteToggle ; 01..05:95DA`、`SamusElevator ; 07:D423`、
   `ElevatorD8BF ; 07:D8A3`、`CheckPaletteWrite ; 07:C1E0`

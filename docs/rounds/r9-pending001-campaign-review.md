@@ -9,7 +9,7 @@
 
 - 3f28a061 仅触 `tools/scenario_capture.lua`（+103/-31）：整数枚举注册（emu.callbackType.{read=0,write=1,exec=2}）、ctread 双参 (addr,value)、pc-range 落盘门、ctwrite 块、CTDIAG summary。无夹带、无判定逻辑改动、无门禁弱化。✓
 - 61034aab 仅触 baselines 三件（507→510，tamper_recovered 留痕沿 5e6220ab 先例，sha 链闭合）。✓
-- 9f375789 仅触 `crates/game-core/src/frame/mainloop.rs`（+72：门+TDD mod）。✓
+- 9f375789 仅触 `crates/legacy-core/src/frame/mainloop.rs`（+72：门+TDD mod）。✓
 - 24dee571 仅触 findings §65 追加 + pending-cards 关闭标注（原档案保留不删）。✓
 
 ## T2 工具面实证核（独立重读产物）
@@ -27,7 +27,7 @@
 
 ## T4 独立复跑实录
 
-- `cargo test --workspace`：**runtime 506 passed / 0 failed**（21 个 suite 逐 suite 求和；game_core=466 ✓；pending001 3 测点名实测 PASS）。0 败 ✓。
+- `cargo test --workspace`：**runtime 506 passed / 0 failed**（21 个 suite 逐 suite 求和；legacy_core=466 ✓；pending001 3 测点名实测 PASS）。0 败 ✓。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0 SKIP=1（显式打印 proof-checks）TOLERATED=2（显式带 reason/exit/count）**；`ratchet:rust_test_count 基线 510/现值 510 OK`（gate 口径=crates 内 `#[test]` 静态计数，实测 510 ✓）；baseline-integrity sha 链一致。✓
 - `python3 tools/l4_diff_run.py run-all`：**match 108 · diff 0 · blocked 0，pass 108/108**。✓
 

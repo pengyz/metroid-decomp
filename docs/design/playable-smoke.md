@@ -67,7 +67,7 @@ Samus 站立脚底约 y=193；在本间起跳会被头顶实体瓦截断（`200-
 
 因此本卡验收由主理人改写为「`--start-*` 只做启动定位，不改游戏逻辑」：参数在指定帧写
 `RoomNumber`/`MapPos`/`Samus` 坐标，载房仍走引擎自己的判据 `room_load::is_new_load_request`
-（`crates/game-core/src/world/room_load.rs:228`），坐标要等 `room_load_phase==0` 后才落，否则会被
+（`crates/legacy-core/src/world/room_load.rs:228`），坐标要等 `room_load_phase==0` 后才落，否则会被
 装载覆写（实测 f20 写 `028/06F` 被改回 `080/0B0`）。房号非法或 200 帧内未被装载 ⇒ 非 0 退出并打印
 「房间号不被接受」。
 
@@ -114,12 +114,12 @@ tools/playable_door_smoke.sh --check-invalid-room
 
 `--start-area 0..4`（0=Brinstar 1=Norfair 2=Kraid 3=Tourian 4=Ridley）在启动帧把
 `InArea($0074)` 低 4 位改掉，再写 `RoomNumber`/`MapPos`；载房仍走引擎判据
-`room_load::is_new_load_request`（`crates/game-core/src/world/room_load.rs:228`），不改游戏逻辑。
+`room_load::is_new_load_request`（`crates/legacy-core/src/world/room_load.rs:228`），不改游戏逻辑。
 
 **只写 `InArea` 不够**：`AreaPointers_RAM($3B-$48)` 在 boot（`InitBank0`→`CopyAreaPointers 07:C8B0`）已按
-Brinstar 拷好，载房与绘制读的是那张表。原版在区切换（电梯，`crates/game-core/src/world/elevator.rs:319`）
+Brinstar 拷好，载房与绘制读的是那张表。原版在区切换（电梯，`crates/legacy-core/src/world/elevator.rs:319`）
 时重拷，所以 shell 写完 `InArea` 后调用同一支已端口函数
-`game_core::frame::tick::copy_area_pointers`，保持「换区 = 重拷区表」的语义（不改游戏逻辑）。
+`legacy_core::frame::tick::copy_area_pointers`，保持「换区 = 重拷区表」的语义（不改游戏逻辑）。
 
 复跑命令（`--check-area`，约 10s）：
 
@@ -231,7 +231,7 @@ tools/playable_door_smoke.sh --self-test     # rc=0 ⇒ 四态判定与退出码
 ### 3.2 `--start-room` 以前只写房号、不装载房间
 
 `RoomNumber` 写进去只是一个数字：真正的装载在 `check_update_name_table`
-（`crates/game-core/src/world/camera/scroll.rs`）里由 `scroll_left/right` 触发，而这两个函数是
+（`crates/legacy-core/src/world/camera/scroll.rs`）里由 `scroll_left/right` 触发，而这两个函数是
 `pub(crate)`，`world::room_load` 模块同样私有（shell 直接调会 `E0603`）。实测对比：
 
 | 路径 | `door_slots` | 门瓦 |

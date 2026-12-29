@@ -1,4 +1,4 @@
-# design：L3 game-core 腿验证设计（S5 前置，里程碑 B 配套）
+# design：L3 legacy-core 腿验证设计（S5 前置，里程碑 B 配套）
 
 > 状态：**v5**（2026-10-15，task-13 三审返工轮）。v1（d0e3e1e）→v3（fd760ed+0172725）
 > →v4（e9aa224）→本版按三审（302fcba5，归档
@@ -12,13 +12,13 @@
 
 ## 0. 问题与不变式
 
-S5 = game-core 帧引擎接入 L3 双腿对拍（oracle 腿已验）。**判定权不变式**：裁判=
+S5 = legacy-core 帧引擎接入 L3 双腿对拍（oracle 腿已验）。**判定权不变式**：裁判=
 diff_traces 同一裁定逻辑（无第二套扫描）；对拍只裁「对不对」、不证「全不全」；
 行为钉死=结构可换（两层 §3.3）。
 
 ## 1. trace 格式契约（任务①）
 
-**帧号口径（阻断-1）**：**f=1 起**（双腿实况：oracle frameCount 与 game-core tick 计数
+**帧号口径（阻断-1）**：**f=1 起**（双腿实况：oracle frameCount 与 legacy-core tick 计数
 〔**原地更正（v5）**：此处「frameCount」=Mesen 工具侧帧计数名，语义名=「Mesen 帧序」；
 v1-v3 混用工具名与语义名——本行为真触点之一，另一处=§8 相位实测句〕
 均自 1 起；v1「f=0」废）。**inputPolled 序号 ≡ tick 序号**（同一输入帧恰一次 poll）。
@@ -81,8 +81,8 @@ memmap/flow_scratch.rs）——v1 误列 WRAM 行（错域会导致 watch 重复
    bank\d+:\$?[0-9A-Fa-f]{4}` 具体形态（**具体 bank:addr，占位/纯路径/纯语义句不算**）
    `∧ RNG 序列 L2 案 ≥1`（计数源指名：oracle/subroutines/l2_cases.jsonl 中
    subroutine=sub_GameRng 族 id 计数）；**enforcement 点指名+排期**：
-   ① diff_traces game-core 腿启用前置检查（解析 data/naming/ledger.jsonl 的 N-0012 行，
-   断言上述谓词——不满足 ⇒ 拒启 game-core 腿并打印缺失项）——**实施排期=§5 步骤 2b**
+   ① diff_traces legacy-core 腿启用前置检查（解析 data/naming/ledger.jsonl 的 N-0012 行，
+   断言上述谓词——不满足 ⇒ 拒启 legacy-core 腿并打印缺失项）——**实施排期=§5 步骤 2b**
    ② naming-ledger 门禁（evidence 指针校验既有，宽正则保持——此处谓词为 RNG 专属收紧）。
    「定谳」=可检验条件而非文档形容词。现状安全（GameRng=unported! 桩引爆）是巧合不是
    制度——门落位后制度接管；
@@ -113,7 +113,7 @@ memmap/flow_scratch.rs）——v1 误列 WRAM 行（错域会导致 watch 重复
 **配套实现项（S5 启用前必修，遗留-2 升级）**：① l3-dump 旧件清理逻辑（每 run 起点
 清/隔离旧 dump，杜绝 stale 件冒充）② GameRng 桩 payload 补 bank:addr 字面量
 （现 `rng-algorithm-unverified` 无址漏检——引爆行须带 `unported @ bank?:addr` 形态）。
-①② 属 game-oracle/game-core 实施面（porter），契约面已点名。
+①② 属 game-oracle/legacy-core 实施面（porter），契约面已点名。
 **【R5 闭合注（2026-10-15）】①②已由 7e94719 实施闭合**（l3-dump stale 防御+GameRng
 桩 payload 带址 `bank07:C000`，r7 回归双闭实证）——本行转历史记录。
 | 实现缺口·崩溃/截断（非 unported!） | panic payload 无 unported! 形态 / dump 中途截断 | 按 §4.2 常规二分（实现缺口/移植错） |
@@ -129,7 +129,7 @@ memmap/flow_scratch.rs）——v1 误列 WRAM 行（错域会导致 watch 重复
 环境瞬态不进路由（gotcha-rate-limit 同族）：超时类走 **L3 专属 DEFERRED 账
 （严重-11）**——与 proof_deferred.jsonl **分账**（`kind: l3-deferred` 独立文件
 `gates/l3_deferred.jsonl`）：**L3 专属解锁判据**=同场景复跑 PASS（非「任一次全量
-proof-checks PASS」——语义错位）；commit 覆盖面=触及 crates/game-core|game-oracle
+proof-checks PASS」——语义错位）；commit 覆盖面=触及 crates/legacy-core|game-oracle
 |oracle/traces 的 commit 在欠账期须带 `L3Deferred: <id>`（不只 S_intx）；「DEFERRED
 绝不计 PASS」随行（SUMMARY 单列、收尾行不打裸 PASS）。遗留-4：DEFERRED 上线时复检
 「绝不计 PASS/欠账防删账」随行到 trace 门禁。
@@ -180,9 +180,9 @@ verdict: caught(<n>) | survived(固有盲因 | 缺口)     # 幸存须归因，�
    N-0012 升级 rename 流程 → 机械门解锁）——L3 双腿启用硬前置；
 2. memmap 整面 encode + watch_snapshot/l3-dump 改造点名件（严重-6）+ WRAM 机械
    区间钉死（严重-5）+ 帧记录键集白名单进 diff_traces（严重-7）；
-2b. **N-0012 机械门实施**（enforcement①：diff_traces game-core 腿启用前置断言——
+2b. **N-0012 机械门实施**（enforcement①：diff_traces legacy-core 腿启用前置断言——
    §2.2 谓词解析+拒启打印；随 3c 一并落 tools/ 面）；
-3. game-core 腿 dump 导出器（**spin 出口采样**——§8.1 定案回写：v3「tick 末 encode」
+3. legacy-core 腿 dump 导出器（**spin 出口采样**——§8.1 定案回写：v3「tick 末 encode」
    采到 $1A=0 态与定案（spin 出口 $1A=1）矛盾，**废**；采样点=spin 出口同源 →
    同构 jsonl 落 analysis/）；
 3b. **oracle 采样迁移槽**（遗留-1 配套）：oracle 腿 endFrame 采样 → spin 出口等价点
@@ -194,7 +194,7 @@ verdict: caught(<n>) | survived(固有盲因 | 缺口)     # 幸存须归因，�
    腿未迁（endFrame 缺省）⇒ 断言**显式不适用**（note 随行打印）；watch 面不含 $001A
    ⇒ 亦**显式 note**（防 watch 收窄静默失守——r12 探针 E/F 绕过面封堵）。
    **键设计=按腿**（`sample_point` 收 per-leg 值：legs.oracle.sample_point /
-   legs.game-core.sample_point）——全局单键无法表达混态（r12 探针 D：一腿已迁一腿未迁
+   legs.legacy-core.sample_point）——全局单键无法表达混态（r12 探针 D：一腿已迁一腿未迁
    即误红）；**混态期禁置全局键**（迁移前 legacy 腿持 endFrame 值即可）；
 4. l3_manifest 双腿扩展（fixture_id/fixture_sha256/k_max/leg/dump_sha256/
    **scenario_sha256**/regs_watch/RNG 全状态键/**per-leg sample_point**（3c））+

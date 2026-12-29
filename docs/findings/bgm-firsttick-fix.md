@@ -1,7 +1,7 @@
 # BGM item2：NMI 首拍音乐 tick guard 实现（#256）
 
 日期：2026-12-01。上游：#255 规格 `docs/spec/nmi-music-firsttick.md`、#252 item2 定层。
-写面：`crates/game-core/src/sound/`、`docs/findings/bgm-firsttick-fix.md`。
+写面：`crates/legacy-core/src/sound/`、`docs/findings/bgm-firsttick-fix.md`。
 
 ## 1. 改了什么
 
@@ -45,11 +45,11 @@ f7=51/6D/51/6D 且 f30 起仍=01/01 ⇒ guard 位只在 init 拍生效，不会�
   f300–400 **2384.4**、f400–500 **2418.1**、f500–600 **2422.3**、f600–700 **2430.3**
   （峰值 7809–11864）；`$4000`/`$4004` 写入持续存在 ⇒ 区域 BGM 有声，不是「日志有事件」。
 - 单测：`sound::music::init_guard_skips_dec_only_for_masked_channel`（guard 位命中不 dec、
-  未被掩码的通道照常 dec、别的通道 bit 不影响本通道），`cargo test -p game-core --lib` 全绿。
+  未被掩码的通道照常 dec、别的通道 bit 不影响本通道），`cargo test -p legacy-core --lib` 全绿。
 
 ## 5. 边界
 
-- 只改 `crates/game-core/src/sound/{music.rs,hook.rs}` 与本文档；未动 `frame/nmi.rs`
+- 只改 `crates/legacy-core/src/sound/{music.rs,hook.rs}` 与本文档；未动 `frame/nmi.rs`
   （spec §3.1 曾提议在 engine 加旗，实测直接在 init 分支传掩码即可，无需跨帧状态，杜绝泄漏）。
 - 未动 lag 表常数/判据；无 env 钩子；`check` PASS24/0/3/1。
 

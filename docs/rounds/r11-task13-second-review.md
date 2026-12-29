@@ -17,7 +17,7 @@ bank:addr；「0 落盘」≠文件不存在——stale dump fail-open）④§8�
 |---|---|---|
 | 阻断-1 f=1+分母 | 已修（残余 2 小项） | l3-dump.rs:73 `for f in 1..=frames`；scenario_capture.lua:48 frame=0+inputPolled:362 先自增；boot-title 300 行 f 1..300 dups 0 逐字复现。残余：(a) §1「oracle frameCount」误引存活（frameCount 仅 probeLog :308-315）(b)「同一输入帧恰一次 poll」与超帧跳过 ReadJoyPads（asm:251-252/:268）互斥缺慢帧实证 |
 | 阻断-2 unported! 细分 | 已修不彻底 | pipeline:113 同 commit ✓；检测面措辞两文件不一（「bank:addr」vs「`unported @ bank:addr`」）；路由「记 L0」vs「回 L0 前态」=两种矩阵动作 |
-| 阻断-3 注入点两定义 | 已修不彻底 | 拆两定义 ✓；三则判据不可机械闭环（引爆桩位表=game-core 侧/RNG 消费计数无机制/inputPolled=oracle 侧）；「runner 拒跑」未指名 |
+| 阻断-3 注入点两定义 | 已修不彻底 | 拆两定义 ✓；三则判据不可机械闭环（引爆桩位表=legacy-core 侧/RNG 消费计数无机制/inputPolled=oracle 侧）；「runner 拒跑」未指名 |
 | 阻断-4 红线+P7-F1 | 已修 ✓ | analysis/ 不入库；P7-F1 过读撤除；正向采信改引 reference-mesen2-trace-determinism |
 | 严重-5 五面+$6E/$6F | 已修 ✓ | 两面钉死/三面缺口清单；$6E/$6F 归 zp（flow_scratch.rs:15） |
 | 严重-6 memmap 对账 | 已修 ✓ | 唯一 encode=enemy_slots；memory.rs:68-73 手写切片；l3-dump.rs:31 dead_code+固定两键 |
@@ -33,7 +33,7 @@ bank:addr；「0 落盘」≠文件不存在——stale dump fail-open）④§8�
 
 ## B. §8.1 契约定案核
 - B1 spin=跨帧论证链自洽 ✓（归谬成立+实现已采纳）；**§8③ 指针错位**：ClearNMIStat(:1117)=函数体非每帧环；清 0/spin 在 :210-218、@loop 轮询 :1113-1114——语义对、指针错。
-- B2 恒 1 断言部分可机检：game-core 单测+栈页排除（INTERRUPT_FRAME_EXCLUDE 显式计数）✓；diff_traces 无 $1A 逐帧断言、oracle 采样仍 endFrame、采样点迁移无实施槽；§5.3「tick 末 encode」（$1A=0）≠§8.1「spin 出口」（$1A=1）——**按自家数据 598/600 帧必红**。
+- B2 恒 1 断言部分可机检：legacy-core 单测+栈页排除（INTERRUPT_FRAME_EXCLUDE 显式计数）✓；diff_traces 无 $1A 逐帧断言、oracle 采样仍 endFrame、采样点迁移无实施槽；§5.3「tick 末 encode」（$1A=0）≠§8.1「spin 出口」（$1A=1）——**按自家数据 598/600 帧必红**。
 - B3「采样点盲区」定案结论成立但机制归因与自家数据相抵（v=1:600+v=0:599=写全被捕获）——真机制=**归属失效**（scanline/pc 回显陈旧+静态只扫 85 1A 漏 84 1A）；6172856 §6:112「写者二选一」错账未撤（实为 $C0C9/$C436/$C10B 三家）。
 - B4 §8.1②「三字节=中断帧影子」与 e3f2473 定谳不同框（$01FD 主写=$C0C2 JSR 链 1821 次）——共写区窄化，处置不受影响论证弱化。
 

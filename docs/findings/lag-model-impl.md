@@ -10,7 +10,7 @@
 
 | 项 | 状态 | 读数/口径 |
 |---|---|---|
-| 状态变量 | 已实现 | `phase_used / pending_bytes / phase_credit / dropped_total`（`crates/game-core/src/frame/lag_phase.rs`） |
+| 状态变量 | 已实现 | `phase_used / pending_bytes / phase_credit / dropped_total`（`crates/legacy-core/src/frame/lag_phase.rs`） |
 | 决策函数 | 已实现 | `LagPhase::decide(&cfg, body_cycles, queued_bytes) -> LagDecision{dropped,total,nmi_cycles}` |
 | 常数 | #183 实测 | `LAG_NMI_FIXED_CYCLES=5100`、`LAG_BYTE_COST_CYCLES=19`、`LAG_PENDING_HEADER_CYCLES=187`（`frame/tick.rs` 集中一处） |
 | 未标定常数 | 如实标注 | `LAG_BASE_BODY_CYCLES=BASE_FRAME_CYCLES`、`LAG_COLUMN_CYCLES=COLUMN_STREAM_CYCLES`——V1 初值，**不是实测** |
@@ -18,7 +18,7 @@
 | 判定回归实测 | 无回归 | `replay --frames 2400 --allow-rust-missing` → 首分歧 `f1861 $0401` emu110/rust109 8B（与 #176 相同） |
 | 直接驱动判定（对照） | **回归，已回退** | 同命令首分歧前移到 `f490 $0405` emu0/rust64 7B |
 | `--trace lag` 新字段 | **写面冲突** | JSON 行在 `crates/game-shell/game-shell-pc/src/script.rs::lag_row`，不在本卡 writeScope |
-| 单测 | 1213 passed / 0 failed | `cargo test -q -p game-core --lib`（其中 `lag_phase` 8 条、`tests_work_breakdown` 5 条） |
+| 单测 | 1213 passed / 0 failed | `cargo test -q -p legacy-core --lib`（其中 `lag_phase` 8 条、`tests_work_breakdown` 5 条） |
 | 门禁 | PASS24/0/3/1 | §4 |
 
 ## 1. 为什么「接上判定」是回归
@@ -55,9 +55,9 @@
 
 ## 4. 门禁与边界
 
-- `cargo test -q -p game-core --lib` → 1213 passed / 0 failed；
+- `cargo test -q -p legacy-core --lib` → 1213 passed / 0 failed；
 - `gates/cli.py check` → PASS24 FAIL0 SKIP3 TOLERATED1；
-- 边界：改动仅 `crates/game-core/src/frame/{tick,lag_phase}.rs`、`crates/game-core/src/state.rs` 与本文件；
+- 边界：改动仅 `crates/legacy-core/src/frame/{tick,lag_phase}.rs`、`crates/legacy-core/src/state.rs` 与本文件；
   `tools/`、`oracle/` 零改动。
 
 ## 4.1 复核（对影 seq6）提出的三处缺口（本卡写面内只能登记，不能修）
@@ -66,7 +66,7 @@
    + nmi 5100 = 29400 < 29780` ⇒ 模型的答案是 **dropped=0**，观测模式下也一样。
    这条不是实现缺陷，是卡面要求与实测常数冲突；需要 PMO 改卡面（建议改成
    「f1860 的模型输出 dropped=0，且 `predicted_diverges` 与 V1 不一致」）。
-2. **`crates/game-core/src/state.rs` 在 writeScope 之外**（`Manager.lag_phase` 5 行）：
+2. **`crates/legacy-core/src/state.rs` 在 writeScope 之外**（`Manager.lag_phase` 5 行）：
    跨帧状态天然属于 `Manager`，但形式上越界，需要 PMO 追认（或后续把字段搬进 `frame/` 下的包装结构）。
 3. **规格 §3.1/§3.2 的 `NMI_FIXED` 双计**：`phase_used` 初值=NMI_FIXED，而 `nmi_cycles` 首项也是
    NMI_FIXED ⇒ 每帧多算 5100 周。本实现按规格逐字落地、未擅改；需要一张 #181 的更正
@@ -280,7 +280,7 @@ f1859/f1860/f1861 的可观测输入完全相同——同一 Brinstar 房（`$18
 ## 6. 复跑命令
 
 ```bash
-cargo test -q -p game-core --lib                                     # 1215 passed（#188 +2）
+cargo test -q -p legacy-core --lib                                     # 1215 passed（#188 +2）
 cargo build -q -p game-shell-pc
 python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 \

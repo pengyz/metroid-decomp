@@ -4,7 +4,7 @@
 - **复审（第二轮）对象：commit `5f8ebf2c`（改判后版本）——final verdict 见 §10：pass-with-findings**；
   下面 §1–§9 是对 `b070e265` 及以前的裁决（verdict = reject），保留作历史。
 - 复核时的实际版本：**HEAD `b070e265`**（2026-11-18 11:21:44，含实施方后补的 §4.1 跨核标定），**不是**任务卡写的 `0e4ba0bb`；`0e4ba0bb` 之后文档又被改过一轮（含 §4.1）。
-- 工作树状态（复核期间）：`crates/game-core/src/samus/physics.rs`、`handler.rs`、`data/status/baselines/*`、`docs/findings/movie-bizhawk-6725m.md` 等由实施方修改中，本次复核**未触碰**任何这些文件。
+- 工作树状态（复核期间）：`crates/legacy-core/src/samus/physics.rs`、`handler.rs`、`data/status/baselines/*`、`docs/findings/movie-bizhawk-6725m.md` 等由实施方修改中，本次复核**未触碰**任何这些文件。
 - 环境：Mesen2 = `tools/mesen2/Mesen` + `tools/scenario_run.py`（串行，`analysis/.scenario.lock`）；BizHawk 2.10 mono = `/tmp/bh/EmuHawkMono.sh`（`xvfb-run -a` + `ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy`，exit 137 = 自杀，正常）；录像 `/tmp/m6725/eien86,alyosha,the8bitbeast-metroid.bk2`。
 - 只读证据件：`analysis/traces/bizhawk-6725M-full.jsonl`（28,408 行，未改动）、`/tmp/rustshots-full/*.ram.hex`（capture）、`/tmp/rustcap/*_seam.ram.hex`、`/tmp/rust-states-t2.jsonl`（seam 状态行）。
 - 本次自己的产物全部在 `/tmp/verify-5a-*`；跑完已把误落在 `analysis/traces/verify5a-axis-*` 与 `analysis/_gen/verify5a-axis-*.lua` 的 30 个文件移入 `/tmp/verify-5a-artifacts/`（仓库内已无残留）。
@@ -77,7 +77,7 @@ hits_after_30f=0  self_write_hits=0  final_hits=0  framecount=130
 
 ### 3.1 先钉死采样相位（这是裁定书最容易错的一步）
 
-`crates/game-core/src/bin/rust_screenshot.rs`：
+`crates/legacy-core/src/bin/rust_screenshot.rs`：
 
 - `state` 行在 `engine.tick_frame_with(...)` 闭包内 push ⇒ **seam = post-NMI / pre-work 的 tick f 开头**；
 - `capture`（`*.ram.hex`）在循环 frame 头发射、且在 joy 注入之前 ⇒ **capture(N) = tick N-1 收口**（源码注释 411/488/489 自己就写了这一句）。
@@ -125,7 +125,7 @@ asm 对齐（`refs/m1disasm/SRC/prg7_engine.asm`）：
 7714     jmp CheckUpdateNameTableHorizontal
 ```
 
-即：**09 是 `SetupRoom` 写的；同一调用里接着做名表行流送（vertical/horizontal），直到滚动完成才由 `EndOfRoom`（:8875 / `ldx #$F0` :8877-8878）写 F0**。名表行流送是「按帧预算做一行」的活 ⇒ 自然占 2 帧。Rust 侧这段（`crates/game-core/src/world/camera/scroll.rs:13-80` 的 `check_update_name_table` + 列写核，以及 `world/room_draw.rs` 的属性链）在 tick 945 内一次跑完 ⇒ 折叠。这与 `room_load.rs` 自己那句注释「SetupRoom 环+名表拷贝=重活——原版掉帧窗 bogged 2 帧」正好互相印证：**掉帧窗没被建模**（`work_cycles` 累加了 `LOAD_SHELL/LOAD_OBJ/ROW/YLOOP...`，但没让这些工作溢出到下一帧）。
+即：**09 是 `SetupRoom` 写的；同一调用里接着做名表行流送（vertical/horizontal），直到滚动完成才由 `EndOfRoom`（:8875 / `ldx #$F0` :8877-8878）写 F0**。名表行流送是「按帧预算做一行」的活 ⇒ 自然占 2 帧。Rust 侧这段（`crates/legacy-core/src/world/camera/scroll.rs:13-80` 的 `check_update_name_table` + 列写核，以及 `world/room_draw.rs` 的属性链）在 tick 945 内一次跑完 ⇒ 折叠。这与 `room_load.rs` 自己那句注释「SetupRoom 环+名表拷贝=重活——原版掉帧窗 bogged 2 帧」正好互相印证：**掉帧窗没被建模**（`work_cycles` 累加了 `LOAD_SHELL/LOAD_OBJ/ROW/YLOOP...`，但没让这些工作溢出到下一帧）。
 
 ### 3.4 能区分两分支的最小实验（写清设计与预期观测值）
 
@@ -149,7 +149,7 @@ asm 对齐（`refs/m1disasm/SRC/prg7_engine.asm`）：
 | `:8878` `stx #$F0` | 8875 `EndOfRoom:`（07:EAF4）；8877 `ldx #$F0`；8878 `stx RoomNumber` | PASS（行号落在 `stx`，写法「`stx #$F0`」不严谨，`#` 在 8877） |
 | `:8687` RoomFinished 落 FF | 8685 `RoomFinished:`；8686 `lda #$FF`；8687 `sta RoomNumber` | **PASS** |
 | `:7703 CheckUpdateNameTable` | 7702 `CheckUpdateNameTable:`；7703 `jsr SetupRoom` | PASS（标签在 7702，`jsr` 在 7703） |
-| `crates/game-core/src/ram_map.rs:216` = `$005A` | `pub const ROOM_NUMBER: u16 = 0x005A` | **PASS** |
+| `crates/legacy-core/src/ram_map.rs:216` = `$005A` | `pub const ROOM_NUMBER: u16 = 0x005A` | **PASS** |
 | `room_load.rs:57` | `mem.set_room_number(0xFF);` | PASS |
 | `room_load.rs:202` | `mem.set_room_number(room);` | **PASS** |
 | `room_draw.rs:720` | `mem.set_room_number(0xF0);` | **PASS** |
@@ -232,9 +232,9 @@ PY
 ## §8 若按「时机/结构差」定案，Rust 侧下一步改哪里（只给定位线索，不改代码）
 
 1. **主因：2 帧驻留没建模**。ROM 的路径是 `CheckUpdateNameTable: jsr SetupRoom`（`prg7_engine.asm:7702-7714`）→ 09 写入 → **同一调用继续做名表行流送（按帧预算一行）** → 2 帧后才 `EndOfRoom` 写 F0。Rust 的对应件：
-   - `crates/game-core/src/world/camera/scroll.rs:13-80`（`check_update_name_table` + 列写核）—— 检查它是否把「一帧一行」的节律压成一次跑完；
-   - `crates/game-core/src/world/room_draw.rs:720`（`EndOfRoom` 写 F0）与 `:826/:851`（attrib inc / RoomFinished）的相对时序 —— 现在与 `room_load.rs:202` 的 09 写在**同一 tick**；
-   - `crates/game-core/src/frame/cycles.rs`（掉帧窗模型 `dropped = (BASE + work_cycles) / FRAME_CYCLES`）与 `room_load.rs:212` 的 `LOAD_SHELL`、`room_draw.rs:113/117/155/169/645/808` 的 `LOAD_*` —— 现有累加是否**真正触发溢出到下一帧**（本过渡里没有触发，就是折叠的直接原因）。
+   - `crates/legacy-core/src/world/camera/scroll.rs:13-80`（`check_update_name_table` + 列写核）—— 检查它是否把「一帧一行」的节律压成一次跑完；
+   - `crates/legacy-core/src/world/room_draw.rs:720`（`EndOfRoom` 写 F0）与 `:826/:851`（attrib inc / RoomFinished）的相对时序 —— 现在与 `room_load.rs:202` 的 09 写在**同一 tick**；
+   - `crates/legacy-core/src/frame/cycles.rs`（掉帧窗模型 `dropped = (BASE + work_cycles) / FRAME_CYCLES`）与 `room_load.rs:212` 的 `LOAD_SHELL`、`room_draw.rs:113/117/155/169/645/808` 的 `LOAD_*` —— 现有累加是否**真正触发溢出到下一帧**（本过渡里没有触发，就是折叠的直接原因）。
 2. **次因：请求 +1 帧**。若 §3.4 的 `ctwrite 0014` 对照实验确认轴号对齐，则 `room_load.rs:202` 的 09 写点比 ROM 晚 1 tick —— 线索在触发条件（ScrollBlock 门/`get_room_num` 的调用时机，`room_load.rs` 180-230），不要在值上找。
 3. **不要改的**：`RoomNumber` 的任何写值（09/F0/F1/FF 都对）、`ram_map.rs` 的 `$005A`、`room_draw.rs:851` 的 FF 写法 —— 本复核已核对为 A 级正确。
 
@@ -322,7 +322,7 @@ PY
    不是均匀慢（Rust：F1@945→F2@948→F4@949→FF@950；Biz：F1@946→F2@947→F4@948→FF@949）。
    建议 §5 第三成分改写为这两条，并在 §6.3 把「首步延迟 2 tick」点名为待查
    （候选：该 tick 的 `work_cycles` 预算提前耗尽 ⇒ 当帧没调 `check_update_name_table`，
-   见 `crates/game-core/src/world/camera/scroll.rs:13-80`、`room_load.rs:212` 的 `LOAD_SHELL`）。
+   见 `crates/legacy-core/src/world/camera/scroll.rs:13-80`、`room_load.rs:212` 的 `LOAD_SHELL`）。
 3. **必须补进 §5 的反直觉事实**：Rust 到 `F1` 比 Biz **早 1 tick**（945 vs 946）。若只写「请求 +1 帧」，
    读者会推断「Rust 单调落后」，与实测相反——偏移序列是 `0/−1/0/+1/+2/+3/0`（见上表）。
 4. **「请求 +1 帧」的证据等级三处口径不一**：§5 表格裸断言、§5.1 写「B→A 级」、§5.2 说唯一缺口是

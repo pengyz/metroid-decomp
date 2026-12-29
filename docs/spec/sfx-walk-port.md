@@ -13,7 +13,7 @@
 | 3 | 真正发声在 SoundEngine 的 noise-init 第 4 项 `SamusWalkSFXInit($B598)`：写 Noise 通道 `$400C-$400F`，软件时长 **3 帧**；硬件长度索引 3→2 单位（半帧时钟≈1 帧），实际可听≈1 帧 | A | `sound_engine.asm:156,752-763`；ROM `$B21D`=`16 7F 0B 18` |
 | 4 | `$53`（WalkSoundDelay）只在 `SamusRun` 的 `samL08` 递减；`SetSamusRun(07:CC98)` 进入/重置时写 9；归零帧写 9 并 `jsr $CB96` | A | ROM `07:CC98/07:CD2E/07:CD36`；`prg7_engine.asm:2818-2935` |
 | 5 | 「每 9 帧响一次」**只在连续 `samL08` 帧成立**：9→8…1→9 周期 9；任何 `SetSamusRun` 重置或跳过 `dec` 的帧都会拉长间隔 | A | 逐帧探针 `case-sfxwalk-ef`（1300 帧全采），见 §3.2 |
-| 6 | Rust 现状只有占位锚且**锚错**：`handler.rs:347` push `0xCBAC`（跳），无任何 APU 写 | A | `crates/game-core/src/samus/handler.rs:338-352` |
+| 6 | Rust 现状只有占位锚且**锚错**：`handler.rs:347` push `0xCBAC`（跳），无任何 APU 写 | A | `crates/legacy-core/src/samus/handler.rs:338-352` |
 | 7 | Rust 声音引擎侧已具备 walk 完整实现（`$B598` 已端口），最小改动只需在归零帧置 `$0680` bit3，不需要重写 SFX | A | `sound/hook.rs:146`、`sound/mod.rs:615`、`sound/sfx.rs:114` |
 | 8 | **受伤本身不打断 walk 音效**：受伤只写 `$010F`/`isHit`/生命/击退，不改 `Samus.status`，`samL08` 继续递减；受伤音效走 Multi（SQ1/SQ2），与 walk 的 Noise 不互斥。卡面「受伤不发声」需更正 | A/B | `prg7_engine.asm:3071-3110,10500-10530`；§3.3 |
 | 9 | 落地分两步：A=只改锚（账本 total 不变 81832）；B=真发声并删占位 push（该条 207→0、total→81625，必须重生成 `handler_touchlist.json`） | A/B | `data/status/handler_touchlist.json`；§5.4 |
@@ -196,7 +196,7 @@ SetSamusStand_NoFootstep: ; 07:CF5D
 ### 4.1 `handler.rs` 现状（A）
 
 ```rust
-// crates/game-core/src/samus/handler.rs:338
+// crates/legacy-core/src/samus/handler.rs:338
 const WALK_SOUND_DELAY: u16 = 0x0053;
 
 // :340-352
@@ -349,6 +349,6 @@ python3 gates/cli.py check
 | 分派表 | `refs/m1disasm/SRC/sound_engine.asm:152-186` |
 | 守卫/长度 | `refs/m1disasm/SRC/sound_engine.asm:752-763,1005-1035` |
 | 逐帧节拍 | `analysis/traces/case-sfxwalk-ef.frames.jsonl`（1300 行，`sample_point endFrame`） |
-| Rust 现状 | `crates/game-core/src/samus/handler.rs:338-352,1193-1198` |
-| Rust 声音实现 | `crates/game-core/src/sound/hook.rs:25,146,191`；`sound/mod.rs:615,768`；`sound/sfx.rs:114` |
+| Rust 现状 | `crates/legacy-core/src/samus/handler.rs:338-352,1193-1198` |
+| Rust 声音实现 | `crates/legacy-core/src/sound/hook.rs:25,146,191`；`sound/mod.rs:615,768`；`sound/sfx.rs:114` |
 | 账本现状 | `data/status/handler_touchlist.json`：`0xCBAC` 207、`total_events=81832` |

@@ -31,14 +31,14 @@ pub trait RenderView {
 
 ## 3. 验证
 
-- `cargo check -p game-core -p game-render-nes` → 0 error（仅既有 warning）。
-- `cargo test -p game-core --lib present_nes::render` → 24 passed；`cargo test -p game-render-nes` → 4 passed。
+- `cargo check -p legacy-core -p game-render-nes` → 0 error（仅既有 warning）。
+- `cargo test -p legacy-core --lib present_nes::render` → 24 passed；`cargo test -p game-render-nes` → 4 passed。
 - 零行为变化（帧输出逐字节）：同一构造 `RenderState`（LCG 填 nametable/chr）在迁移前（`git stash` 回旧树）与迁移后各跑 `tests_batch2_frame_sha::render_frame_bg_frame_sha_is_stable`，`fnv64(render_frame_bg(...))` 均为 **`a3a0c073f0aebcc2`**，断言已固化。
-  命令：`cargo test -p game-core --lib tests_batch2_frame_sha -- --nocapture`。
+  命令：`cargo test -p legacy-core --lib tests_batch2_frame_sha -- --nocapture`。
 - `python3 tools/parity_guard.py` → `GUARD: PASS`（TAS f467 `$0405` 5B；L4 172 格 21/151/0）。
 - `python3 gates/cli.py check` → PASS25/FAIL0/SKIP3/TOL1。
 
 ## 4. 边界
 
-- 写面：`crates/game-core/src/present_nes/`、`crates/game-render-nes/`、本文件。
+- 写面：`crates/legacy-core/src/present_nes/`、`crates/game-render-nes/`、本文件。
 - 未做：`render_frame`/精灵与 OAM 面（第三批）；`clear_name_tables` 的模式分路未引入新的写回端口（仅复用 `nametable_mut`）。

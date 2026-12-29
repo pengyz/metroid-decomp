@@ -15,7 +15,7 @@
 
 **因此订三条纪律**（缺一条，「别名」就会固化成耦合）：
 
-1. **地址算术只在 `crates/game-core/src/samus/state.rs` 内出现**。crate 内任何其它文件都不得
+1. **地址算术只在 `crates/legacy-core/src/samus/state.rs` 内出现**。crate 内任何其它文件都不得
    写 `0x0300 + n` 或假设 Samus 在 0 号槽；访问一律 `mem.samus()`。
 2. **槽步长只在池类型内出现**。`16` 这个步长只允许出现在 `ObjectPool` / `EnemyPool` /
    `ExplosionPool` 的实现里，不得出现在业务代码（`slot_of()` 是唯一换算入口）。
@@ -87,7 +87,7 @@ impl Scene {
 判据是**「这次变化的发起者是谁」**，不是「谁读写得多」：发起者留在自己方法里，被动方通过
 系统；两方必须同时改才成立的，进系统。
 
-### 已实测的分档（`crates/game-core/src/samus/` 37 个自由函数）
+### 已实测的分档（`crates/legacy-core/src/samus/` 37 个自由函数）
 
 | 档 | 定义 | 数量（估计） | 处理 |
 |---|---|---|---|

@@ -22,7 +22,7 @@
 
 ## 2. 双腿联合验收（porter 映射件 a72d37a）
 
-- **game-core 恢复腿**：`restore_mss(ram, wram, regs)` 生效（l3-dump --bundle 通道
+- **legacy-core 恢复腿**：`restore_mss(ram, wram, regs)` 生效（l3-dump --bundle 通道
   =本件交付）——恢复态起跑至移动链深路 **`unported @ bank07:C23x-change`**（nmi.rs:221）
   引爆=fail-loud 不落盘 ✓；
 - 判定：**映射件功能面证成**（恢复态连贯推进至 NMI 路径移植前沿）；双腿逐帧对拍
@@ -49,7 +49,7 @@
 ## 5. 遗留
 
 1. 双腿逐帧对拍待 task-30 移动链（B31B/C23x）落——bundle-ff 案已就位（manifest
-   legs.game-core 注）；
+   legs.legacy-core 注）；
 2. 恢复相位残差（~100 帧漂移）根因细化（PPU 帧界对齐/输入相位）——bundle v2 面
    （S6 PPU 面补全后复测）；
-3. 三条件 (a) 的双腿形态（game-core 腿 bundle 恢复后 state-eq）随 1 落。
+3. 三条件 (a) 的双腿形态（legacy-core 腿 bundle 恢复后 state-eq）随 1 落。

@@ -21,5 +21,5 @@
 
 ## 供状态注入可行性（用户需求（理想（一套游戏核心状态数据→灌入 Mesen2）））
 
-- **径**：游戏核心状态（Rust game-core state）→Mesen2 save-state（.mss 合成）→`emu.loadSavestate`（灌入）。
+- **径**：游戏核心状态（Rust legacy-core state）→Mesen2 save-state（.mss 合成）→`emu.loadSavestate`（灌入）。
 - **判据**：save-state 格式实证（hexdump）+字段偏移表→合成可行性（字节级）。

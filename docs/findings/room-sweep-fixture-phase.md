@@ -1,7 +1,7 @@
 # 房扫 dx=2 族：fixture 相位是红鲱鱼（负结果留档）
 
 日期：2026-11-20
-对象：`crates/game-core/src/frame/fixture.rs`（相位契约锚，**行为零变化**）+ `bin/rust_screenshot.rs`（改调该契约）
+对象：`crates/legacy-core/src/frame/fixture.rs`（相位契约锚，**行为零变化**）+ `bin/rust_screenshot.rs`（改调该契约）
 诊断输入：只读诊断子代理 `diag-scrollphase`（结论「注入相位早一帧」）+ 我的反证实验
 前置：`docs/findings/room-tail-cursor-fix.md`、`docs/findings/room-sweep.md`
 
@@ -42,7 +42,7 @@
 
 ## 4. 结论与留下的护栏
 
-- **行为零变化**：`crates/game-core/src/frame/fixture.rs` 的 `fixture_due(frame, trigger)` 就是 `frame >= trigger`，`bin/rust_screenshot.rs` 改调它；4 条锚测锁住相位（同帧注入 / 更早不注入 / 跳帧不丢 / 多 trigger 独立）。
+- **行为零变化**：`crates/legacy-core/src/frame/fixture.rs` 的 `fixture_due(frame, trigger)` 就是 `frame >= trigger`，`bin/rust_screenshot.rs` 改调它；4 条锚测锁住相位（同帧注入 / 更早不注入 / 跳帧不丢 / 多 trigger 独立）。
 - 模块文档写明「改成 `>` 会让整屏落后一帧」与本次 21 房实录，防止下一次再按状态行口径「修正」。
 - 十房 dx=+2 的真因（本轮已定位到机制层，未修）见下节。
 

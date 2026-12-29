@@ -18,12 +18,12 @@ S3 实现（EnemyPool/AI 家族/敌弹/Skree/Mellow/爆炸/碰撞/React/死亡/P
 
 ## 已修复的真实逻辑缺陷
 
-1. **滚屏房间加载错误清除旧敌人槽**（`crates/game-rules-nes/src/sim.rs`、`crates/game-rules-nes/src/enemies/spawn.rs`）：原版 `DestroyEnemies` 只在游戏初始化与电梯/换区调用；滚屏 `LoadEnemy/GetEnemyData` 仅对新槽位检查 `IsSlotTaken(status!=0 && visible)` 并填充空槽。此前 `finish_room_load` 调 `load_room_records` 会先 `clear_for_room()`，导致 room9 槽4/5 Crawler 在进入 room20 时消失、room20 槽2 Skree 在进入 room19 时消失。现已拆为 `switch_area` 清槽重载与 `finish_room_load` 保留旧槽重载（`load_room_records_preserving_existing`），并执行 `DeleteOffscreenRoomSprites` 语义（`delete_offscreen_room_sprites`）。
+1. **滚屏房间加载错误清除旧敌人槽**（`crates/game-core/src/sim.rs`、`crates/game-core/src/enemies/spawn.rs`）：原版 `DestroyEnemies` 只在游戏初始化与电梯/换区调用；滚屏 `LoadEnemy/GetEnemyData` 仅对新槽位检查 `IsSlotTaken(status!=0 && visible)` 并填充空槽。此前 `finish_room_load` 调 `load_room_records` 会先 `clear_for_room()`，导致 room9 槽4/5 Crawler 在进入 room20 时消失、room20 槽2 Skree 在进入 room19 时消失。现已拆为 `switch_area` 清槽重载与 `finish_room_load` 保留旧槽重载（`load_room_records_preserving_existing`），并执行 `DeleteOffscreenRoomSprites` 语义（`delete_offscreen_room_sprites`）。
 2. **`enemy_frame_count` 使用非冻结 tick 域**（`sim.rs`）：原版 FrameCount 只在主循环迭代/敌人更新时递进；载房冻结窗不推进敌人 AI。此前直接使用 `tick_count`（含冻结 tick）造成奇偶相位错误。现用 `enemy_frame_count` 并用于所有 `EnemyFrameContext`。
 3. **f352 `player_damaged{0}` 事件**（`sim.rs`）：原版 Game entering 首帧 player health 从 65535/0 过渡并产生 `PlayerDamaged{0}`；现代内核补发。
 4. **SamusInit BUG 保真**（`sim.rs`，`docs/bug-ledger.md` BUG-095）：原版写 `PipeBugHoles.1.y = $FF`，按 D4 保留并在玩家创建处设置 `pipe_bug_holes[1].y = 255`。
-5. **跨显示页碰撞选择布局**（`crates/game-rules-nes/src/enemies/movement.rs`）：`collision_point_ok(ctx,row,col,page)` 现在按槽 `name_table_page` 与当前页选择 `ctx.layout`/`ctx.other_layout`，修复页切换（f893 后 room20 页 1）时 Crawler 拐角探针读到错误页布局的问题；`EnemyFrameContext` 增 `active_layout_page`/`other_layout`，全部构造点更新；新增 `collision_selects_layout_by_slot_name_table_page` 单测。这是 room19/room20 真实逻辑修复。
-6. **爆炸槽可见位**（`crates/game-rules-nes/src/enemies/explosions.rs`）：`UpdateEnemyExplosion` 尾部 `AnimDrawEnemy→DrawEnemy` 的 `data05` bit1 可见位现由 `visibility::is_object_visible` 计算并写 `sprite_control`（保留其他位）；新增 `visible_bit_tracks_is_object_visible_and_preserves_other_bits`。`s3-enemy-activate-kill` 由此由 fail 转 pass。
+5. **跨显示页碰撞选择布局**（`crates/game-core/src/enemies/movement.rs`）：`collision_point_ok(ctx,row,col,page)` 现在按槽 `name_table_page` 与当前页选择 `ctx.layout`/`ctx.other_layout`，修复页切换（f893 后 room20 页 1）时 Crawler 拐角探针读到错误页布局的问题；`EnemyFrameContext` 增 `active_layout_page`/`other_layout`，全部构造点更新；新增 `collision_selects_layout_by_slot_name_table_page` 单测。这是 room19/room20 真实逻辑修复。
+6. **爆炸槽可见位**（`crates/game-core/src/enemies/explosions.rs`）：`UpdateEnemyExplosion` 尾部 `AnimDrawEnemy→DrawEnemy` 的 `data05` bit1 可见位现由 `visibility::is_object_visible` 计算并写 `sprite_control`（保留其他位）；新增 `visible_bit_tracks_is_object_visible_and_preserves_other_bits`。`s3-enemy-activate-kill` 由此由 fail 转 pass。
 7. **契约支持表补齐**（`crates/game-shell/game-shell-pc/src/contract.rs`）：`OBSERVED_FIELDS` 扩为 32 项（新增 6 个 S3 字段）；Task8 修改 modern observer 时遗漏此表，导致现代场景运行前字段检查拒绝。
 
 ## 已知偏差与缺口（不得写成已覆盖）
@@ -55,9 +55,9 @@ S3 实现（EnemyPool/AI 家族/敌弹/Skree/Mellow/爆炸/碰撞/React/死亡/P
 ## 证据指针
 
 - 规格：`docs/spec/stage3-slice3-enemies-projectiles.md` §4–§6；验收范式：`docs/spec/acceptance-paradigm.md`。
-- asm：`refs/m1disasm/SRC/prg7_engine.asm:33-55`（RandomNumbers）、`:10690-11283`（UpdateEnemy/Frozen/Hurt/Pickup/React/Explode/CompleteDeath）、`:10060-10680`（CollisionDetection 与各反应）、`:1983-1991`（SamusInit BUG-095）；旧 core `crates/game-core/src/enemy/*`、`weapon/projectile.rs` 仅作线索，不作为实现依赖。
+- asm：`refs/m1disasm/SRC/prg7_engine.asm:33-55`（RandomNumbers）、`:10690-11283`（UpdateEnemy/Frozen/Hurt/Pickup/React/Explode/CompleteDeath）、`:10060-10680`（CollisionDetection 与各反应）、`:1983-1991`（SamusInit BUG-095）；旧 core `crates/legacy-core/src/enemy/*`、`weapon/projectile.rs` 仅作线索，不作为实现依赖。
 - 场景输入与检查点：`data/contract/scenarios.json`、`cases/s3-*.txt`；oracle/impl 流位于 `analysis/contract/<scenario>/`（可再生，不入库）。
-- 源码：`crates/game-rules-nes/src/sim.rs`、`crates/game-rules-nes/src/enemies/{spawn,common,movement,explosions,ai}.rs`、`crates/game-rules-nes/src/collision.rs`、`crates/game-shell/game-shell-pc/src/contract.rs`、`docs/bug-ledger.md`。
+- 源码：`crates/game-core/src/sim.rs`、`crates/game-core/src/enemies/{spawn,common,movement,explosions,ai}.rs`、`crates/game-core/src/collision.rs`、`crates/game-shell/game-shell-pc/src/contract.rs`、`docs/bug-ledger.md`。
 
 ## 复跑命令
 
@@ -96,11 +96,11 @@ done
 - `python3 tools/contract/run.py check`：32 字段、15 事件、29 场景、0 容差，mapping_version `d31c9fe…`。
 - 13 个既有 S1/S2 T2（`--kernel modern --runs 3 --skip-oracle`）全部 pass(match)；旧 25 场景 oracle body 与 Task8 备份逐字节一致；旧 22 房间 body 22/22 不回归。
 - S3 T2：`s3-enemy-activate-kill`、`s3-skree-mellow` pass(match)；`s3-enemy-death-drop`（RNG 主循环等待相位）与 `s3-enemy-touch-damage`（门装载窗 1 tick 起点）为已登记时序偏差（按 `docs/spec/acceptance-paradigm.md` 不追逐帧硬件拟合；不宣称 4/4 pass）。四场景 `--runs 3` 已运行，3 次运行 sha 唯一性由 `run.py` 校验。
-- `crates/game-rules-nes`/`crates/game-data` 等新内核 crate 不依赖 `game-core`（`grep` 核验）；新内核无 `std::env` 测试钩子（no-env-hooks PASS）；Boss 家族（Kraid/Ridley 及部件）路由返回 `EnemyRunError::Unsupported` fail-loud，非 Boss 表项全部有 AI 实现或显式 Null/Rts/Remove 语义；T2 缺口全部登记于本文件「已知偏差与缺口」。
+- `crates/game-core`/`crates/game-data` 等新内核 crate 不依赖 `legacy-core`（`grep` 核验）；新内核无 `std::env` 测试钩子（no-env-hooks PASS）；Boss 家族（Kraid/Ridley 及部件）路由返回 `EnemyRunError::Unsupported` fail-loud，非 Boss 表项全部有 AI 实现或显式 Null/Rts/Remove 语义；T2 缺口全部登记于本文件「已知偏差与缺口」。
 
 ### 出口限制
 
 - 独立出口复核 `v-stage3-exit`（只读证伪，抽检）verdict=**pass**，无阻断；非阻断文档更正（Skree 状态转移措辞、death-drop 字段差异补充、touch 差异补充、TOLERATED 条目名笔误、spec 状态/§1.2 口径）已并入收口提交。
 
-- 阶段 2 整体出口未达成：S4（掉落接触/拾取/进度）、S5（Boss/结局/密码/死亡重生/模式切换）、S6（音频）仍未完成，T1 any% 尚未走到结局；旧 `game-core` 敌人实现仅冻结、不作为新内核依赖，实际删除留待阶段 4 统一退役。
+- 阶段 2 整体出口未达成：S4（掉落接触/拾取/进度）、S5（Boss/结局/密码/死亡重生/模式切换）、S6（音频）仍未完成，T1 any% 尚未走到结局；旧 `legacy-core` 敌人实现仅冻结、不作为新内核依赖，实际删除留待阶段 4 统一退役。
 - 已知时序偏差（death-drop RNG、touch 载房窗）按新验收范式的通关 TAS 调轴策略处置，不阻断 S3 出口，但已明确记录、不得宣称 T2 全绿。

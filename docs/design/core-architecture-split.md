@@ -9,10 +9,10 @@
 
 ## 0. 结论速览
 
-1. 目标分层七层中，**contract/domain/game/present-nes/platform/shell 有落点但边界错位**；`subsystem` 与中性 `present` **没有独立落点**，都塞在 `game-core` 里。
-2. 本仓的 NES 概念不是“泄漏几处”：`game-core/src/present_nes/` **8 文件 / 2,425 行**整块在逻辑 crate 内，另有 `crates/game-render-nes/`（4 文件 / 343 行）重复实现同一批 OAM/PPU/VRAM 类型。
+1. 目标分层七层中，**contract/domain/game/present-nes/platform/shell 有落点但边界错位**；`subsystem` 与中性 `present` **没有独立落点**，都塞在 `legacy-core` 里。
+2. 本仓的 NES 概念不是“泄漏几处”：`legacy-core/src/present_nes/` **8 文件 / 2,425 行**整块在逻辑 crate 内，另有 `crates/game-render-nes/`（4 文件 / 343 行）重复实现同一批 OAM/PPU/VRAM 类型。
 3. 三个必须现在拍板的归属：**RAM 归 game 的 CPU 影子 + present-nes 的硬件态；帧归 game；渲染描述归 present、字节归 present-nes**。子系统只能碰 typed 视图/事件，不能碰 `Memory`/`write_io`/`render::oam`。
-4. 模块化取“**先模块目录、后 crate**”：`game-core` 有 17 模块 / 144 文件 / 62,380 行，且 **13 个模块**在一个循环 SCC 里；直接拆 crate 会把这些交叉引用搬进 crate 图，`dependency-direction` 先红。门槛=该模块对 `crate::` 的反向引用降到 0。
+4. 模块化取“**先模块目录、后 crate**”：`legacy-core` 有 17 模块 / 144 文件 / 62,380 行，且 **13 个模块**在一个循环 SCC 里；直接拆 crate 会把这些交叉引用搬进 crate 图，`dependency-direction` 先红。门槛=该模块对 `crate::` 的反向引用降到 0。
 5. 硬编码可机械量化：裸字节面 **1055 处/34 文件**（账本）、生产裸地址 **469 处/22 文件**（棘轮）、数字字面量 **10,079** 处（上界）、声明式地址/序号名 **95** 个候选、core 生产面**按十进制帧号特判 0 处**（另有 3 文件/4 处测试夹具、1 处壳脚本）。
 
 ---
@@ -36,12 +36,12 @@
 
 | 目标层 | 现状落点 | 行数/规模 | 判定 |
 |---|---|---|---|
-| contract | `game-data`（ROM pack）、`game-leaf`（纯数据）、`game-core/src/ram_map.rs` | data 25 文件/6,044；leaf 4/579；ram_map 448 | **基本达标**；`ram_map` 在 core 里，被 12+ 模块当全局常量用 |
-| domain | `game-platform`（trait 契约）、`game-core/src/memmap/*_face.rs`（typed 视图） | platform 3/1,111；memmap 26/8,978 | **错位**：`game-platform` 被 ledger 记成 domain，但实际是“平台壳契约”；真正的域类型在 core 的 memmap 里 |
-| subsystem | 无独立 crate；`game-core` 的 9 个模块：enemy/world/samus/weapon/sound/title/pickup/ending/ui | 合计 41,117 行 | **完全缺失**：子系统与 game、present 同 crate |
-| game | `game-core/src/frame`（14 文件/8,684）、`state.rs`（262）、`lib.rs`（30） | 8,976 | **超载**：还持有 present_nes、memmap、所有子系统 |
-| present（中性） | `game-core/src/render/{snapshot,presenter}.rs`（435 行） | 435 | **半成品**：有 `Snapshot`/`Presenter` trait，但子系统仍直接调 `render::oam::*` |
-| present-nes | `game-core/src/present_nes/`（8/2,425）+ `game-render-nes/`（4/343） | 2,768 | **重复实现 + 位置错**：两套 OAM/PPU/VRAM；core 内那套被 `render/` 再导出 |
+| contract | `game-data`（ROM pack）、`game-leaf`（纯数据）、`legacy-core/src/ram_map.rs` | data 25 文件/6,044；leaf 4/579；ram_map 448 | **基本达标**；`ram_map` 在 core 里，被 12+ 模块当全局常量用 |
+| domain | `game-platform`（trait 契约）、`legacy-core/src/memmap/*_face.rs`（typed 视图） | platform 3/1,111；memmap 26/8,978 | **错位**：`game-platform` 被 ledger 记成 domain，但实际是“平台壳契约”；真正的域类型在 core 的 memmap 里 |
+| subsystem | 无独立 crate；`legacy-core` 的 9 个模块：enemy/world/samus/weapon/sound/title/pickup/ending/ui | 合计 41,117 行 | **完全缺失**：子系统与 game、present 同 crate |
+| game | `legacy-core/src/frame`（14 文件/8,684）、`state.rs`（262）、`lib.rs`（30） | 8,976 | **超载**：还持有 present_nes、memmap、所有子系统 |
+| present（中性） | `legacy-core/src/render/{snapshot,presenter}.rs`（435 行） | 435 | **半成品**：有 `Snapshot`/`Presenter` trait，但子系统仍直接调 `render::oam::*` |
+| present-nes | `legacy-core/src/present_nes/`（8/2,425）+ `game-render-nes/`（4/343） | 2,768 | **重复实现 + 位置错**：两套 OAM/PPU/VRAM；core 内那套被 `render/` 再导出 |
 | platform | `game-platform`（trait + 泛型运行环，**无实现**） | 3/1,111 | **达标为契约**；NES 合成器只在 `apu.rs` |
 | shell | `crates/game-shell/game-shell-pc`（minifb 窗口、脚本、输入） | 4/2,534 | **达标**；`script.rs` 含按帧号的自动 START 特判 |
 
@@ -77,9 +77,9 @@
 
 计数来自 `analysis/verify/417/inventory.py` 的重跑（词面+地址面上界）；VRAM 单列用 `rg -i '\bvram\b|vram_'` 精确补。
 
-| 概念 | 当前主要落点 | core 文件/命中 | 是否泄漏 game-core | 归宿 | 剩余反向依赖（精确） |
+| 概念 | 当前主要落点 | core 文件/命中 | 是否泄漏 legacy-core | 归宿 | 剩余反向依赖（精确） |
 |---|---|---|---|---|---|
-| PPU 寄存器/页 | `game-core/src/present_nes/ppu.rs`、`frame/memory.rs:17-40`、`frame/nmi.rs:146-147` | 43 / 267 | **是**：write 解码与寄存器对象都在 core | **present-nes** 寄存器对象/锁存；game 只留 CPU 影子 | `write_io(0x2006)` 20 处/6 文件（present_nes 外）；`write_io(0x2007)` 15 处 |
+| PPU 寄存器/页 | `legacy-core/src/present_nes/ppu.rs`、`frame/memory.rs:17-40`、`frame/nmi.rs:146-147` | 43 / 267 | **是**：write 解码与寄存器对象都在 core | **present-nes** 寄存器对象/锁存；game 只留 CPU 影子 | `write_io(0x2006)` 20 处/6 文件（present_nes 外）；`write_io(0x2007)` 15 处 |
 | OAM/扫描线 | `present_nes/oam*.rs`、`game-render-nes/oam_shadow.rs`、`render/oam` 再导出 | 30 / 112 | **是**：两套影子页 + 逻辑侧选槽 | **present-nes** 影子/裁剪；**present** 精灵描述 | `render::oam::*` 24 处/11 文件；core 内 `OamShadow` 类型 2 份 |
 | VRAM | `present_nes/vram.rs`、`state.rs:225-231` | 22 / 135（grep） | **是**：`chr`/`nametable`/`ppuaddr` 是 `RenderState` 公有字段 | **present-nes** 数据/上传；contract 只留 tile 偏移纯函数 | 直接字段读写：`state.rs` 8 处；`RenderState` 被 12+ 模块导入 |
 | PPU CHR/图案表 | `present_nes/ppu.rs`、`state.rs::chr` | 8 / 23 | **是** | **present-nes** CHR 8KB 数据；**contract** tile 偏移 | `chr` 字段 1 处；`state.rs:225` |
@@ -93,17 +93,17 @@
 
 | 检查 | 命令 | 结果 | 含义 |
 |---|---|---|---|
-| core 导入 present-nes | `rg -n 'crate::present_nes\|present_nes::' crates/game-core/src` | **14 处 / 4 文件** | 主要在同名模块内；`render/mod.rs` 3 处是再导出 |
-| 逻辑侧直接选 OAM 槽 | `rg -n 'render::oam::' crates/game-core/src` | **24 处 / 11 文件** | 10 个逻辑文件 23 处 + present_nes/enemy_sprite 1 处 |
-| 逻辑侧写 PPUADDR | `rg -n 'write_io\(0x2006' crates/game-core/src \| rg -v present_nes` | **20 处 / 6 文件** | world/room_load 2、camera/scroll 4、title/bridge 4、world/room_draw 2、frame/memory 4、frame/nmi 4（含测试 2） |
-| 逻辑侧写 APU | `rg -n 'write_io\((0x40|a, v)' crates/game-core/src/sound crates/game-core/src/frame/nmi.rs` | **4 处** | sound/hook 2、sound/mod 1、frame/nmi 1 |
-| core 内 present-nes 代码量 | `find crates/game-core/src/present_nes -name '*.rs' \| xargs wc -l` | **8 文件 / 2,425 行** | 与 `game-render-nes` 4/343 重复 |
+| core 导入 present-nes | `rg -n 'crate::present_nes\|present_nes::' crates/legacy-core/src` | **14 处 / 4 文件** | 主要在同名模块内；`render/mod.rs` 3 处是再导出 |
+| 逻辑侧直接选 OAM 槽 | `rg -n 'render::oam::' crates/legacy-core/src` | **24 处 / 11 文件** | 10 个逻辑文件 23 处 + present_nes/enemy_sprite 1 处 |
+| 逻辑侧写 PPUADDR | `rg -n 'write_io\(0x2006' crates/legacy-core/src \| rg -v present_nes` | **20 处 / 6 文件** | world/room_load 2、camera/scroll 4、title/bridge 4、world/room_draw 2、frame/memory 4、frame/nmi 4（含测试 2） |
+| 逻辑侧写 APU | `rg -n 'write_io\((0x40|a, v)' crates/legacy-core/src/sound crates/legacy-core/src/frame/nmi.rs` | **4 处** | sound/hook 2、sound/mod 1、frame/nmi 1 |
+| core 内 present-nes 代码量 | `find crates/legacy-core/src/present_nes -name '*.rs' \| xargs wc -l` | **8 文件 / 2,425 行** | 与 `game-render-nes` 4/343 重复 |
 
 **结论**：迁移不是“把 65 个调用点改个名字”，而是先把 **2,425 行 present-nes 实现搬出 core**，逻辑侧只保留中性描述；调用点按 24/20/4 三组逐组换，保留旧再导出直到对拍绿。
 
 ---
 
-## 3. game-core 模块化：17 模块 → 层，拆分顺序与 crate 门槛
+## 3. legacy-core 模块化：17 模块 → 层，拆分顺序与 crate 门槛
 
 ### 3.1 模块→层映射（`scan_arch.py`，`82e35373`）
 
@@ -146,7 +146,7 @@
 
 **取舍：先模块目录，后 crate。**
 - 现在直接拆 9 个子系统 crate，会保留 13 模块 SCC 里的交叉引用，等于把循环依赖从目录搬到 crate 图，`dependency-direction` 立即红。
-- 首版只做 **同一 `game-core` 内的目录+可见性收口**（`pub(crate)` 边界），P2/P3 完成一个就评估一次是否够独立；只有 `enemy`/`world` 这类零反向后再拆 crate。
+- 首版只做 **同一 `legacy-core` 内的目录+可见性收口**（`pub(crate)` 边界），P2/P3 完成一个就评估一次是否够独立；只有 `enemy`/`world` 这类零反向后再拆 crate。
 - 不新增 `domain` crate：`game-leaf` 已是零依赖 leaf，`memmap` 可先做 domain 模块；新增 crate 会多一跳依赖，收益不足。
 
 ---
@@ -167,21 +167,21 @@
 
 | # | 位置 | 类 | 事实 |
 |---|---|---|---|
-| 1 | `crates/game-core/src/state.rs:222-232` | 结构/裸布局 | `RenderState` 公开 `chr: Vec<u8>`、`nametable: Vec<u8>`、`ppuaddr`、`latch_hi`；game 层持有 present-nes 地址空间 |
-| 2 | `crates/game-core/src/frame/memory.rs:17-40` | PPU 解码 | `write_io` 按 `0x2000/0x2001/0x2005/0x2006/0x2007` 分支并直接改 `self.render` |
-| 3 | `crates/game-core/src/frame/memory.rs:30` | 裸地址 | `self.ram()[0x00FF] & 0x04`（PPUCTRL 影子直接下标） |
-| 4 | `crates/game-core/src/world/room_load.rs:78-79` | PPU 写 | `write_io(0x2006, 0x20)` / `write_io(0x2006, 0x00)` 硬编码 `$2000` 地址 |
-| 5 | `crates/game-core/src/world/camera/scroll.rs:139-140` | PPU 写 | `write_io(0x2006, (addr >> 8) as u8)` / `(... & 0xFF)`；滚动锁存未收口 |
-| 6 | `crates/game-core/src/title/bridge.rs:293-294` | PPU 写 | 同上，标题/密码屏直接写地址锁存 |
-| 7 | `crates/game-core/src/world/room_draw.rs:974-975` | PPU 写 | 房间绘制直接写 `$2006` |
-| 8 | `crates/game-core/src/frame/nmi.rs:146-147` | PPU 写 | NMI 内 `write_io(0x2006, hi/lo)`；时序敏感路径 |
-| 9 | `crates/game-core/src/sound/hook.rs:308` | APU 写 | `mem.write_io(a, v)` 把 APU 地址透传进逻辑层 |
-| 10 | `crates/game-core/src/frame/nmi.rs:248` | APU 写 | `write_io(0x4017, 0x40 \| 0x80)` 直接写帧计数器 |
-| 11 | `crates/game-core/src/world/update.rs:326-327` | 非语义名 | `before_25` / `before_26` 两个变量以地址结尾，读的是 `$0025/$0026` |
-| 12 | `crates/game-core/src/samus/physics.rs:30` | 非语义名 | `x_minus_16`（纯函数名以魔数命名，不知道边界语义） |
-| 13 | `crates/game-core/src/memmap/wave_beam_face.rs:60` | `_TODO` | `F_SPARE_TODO`：无语义占位符进入公开面 |
+| 1 | `crates/legacy-core/src/state.rs:222-232` | 结构/裸布局 | `RenderState` 公开 `chr: Vec<u8>`、`nametable: Vec<u8>`、`ppuaddr`、`latch_hi`；game 层持有 present-nes 地址空间 |
+| 2 | `crates/legacy-core/src/frame/memory.rs:17-40` | PPU 解码 | `write_io` 按 `0x2000/0x2001/0x2005/0x2006/0x2007` 分支并直接改 `self.render` |
+| 3 | `crates/legacy-core/src/frame/memory.rs:30` | 裸地址 | `self.ram()[0x00FF] & 0x04`（PPUCTRL 影子直接下标） |
+| 4 | `crates/legacy-core/src/world/room_load.rs:78-79` | PPU 写 | `write_io(0x2006, 0x20)` / `write_io(0x2006, 0x00)` 硬编码 `$2000` 地址 |
+| 5 | `crates/legacy-core/src/world/camera/scroll.rs:139-140` | PPU 写 | `write_io(0x2006, (addr >> 8) as u8)` / `(... & 0xFF)`；滚动锁存未收口 |
+| 6 | `crates/legacy-core/src/title/bridge.rs:293-294` | PPU 写 | 同上，标题/密码屏直接写地址锁存 |
+| 7 | `crates/legacy-core/src/world/room_draw.rs:974-975` | PPU 写 | 房间绘制直接写 `$2006` |
+| 8 | `crates/legacy-core/src/frame/nmi.rs:146-147` | PPU 写 | NMI 内 `write_io(0x2006, hi/lo)`；时序敏感路径 |
+| 9 | `crates/legacy-core/src/sound/hook.rs:308` | APU 写 | `mem.write_io(a, v)` 把 APU 地址透传进逻辑层 |
+| 10 | `crates/legacy-core/src/frame/nmi.rs:248` | APU 写 | `write_io(0x4017, 0x40 \| 0x80)` 直接写帧计数器 |
+| 11 | `crates/legacy-core/src/world/update.rs:326-327` | 非语义名 | `before_25` / `before_26` 两个变量以地址结尾，读的是 `$0025/$0026` |
+| 12 | `crates/legacy-core/src/samus/physics.rs:30` | 非语义名 | `x_minus_16`（纯函数名以魔数命名，不知道边界语义） |
+| 13 | `crates/legacy-core/src/memmap/wave_beam_face.rs:60` | `_TODO` | `F_SPARE_TODO`：无语义占位符进入公开面 |
 | 14 | `crates/game-shell/game-shell-pc/src/script.rs:701` | 帧号过拟合 | `frame == 9 \|\| frame == 18 \|\| frame % 60 == 0` 自动按 START；应搬成 preset 数据，不散在壳逻辑 |
-| 15 | `crates/game-core/src/ram_map.rs:138` | 地址名 | `SAMUS_STAT00 = 0x6876`：名字带序号、没有语义；同类 `SAMUS_KNOCKBACK_IS_BOMB77`（`:189`） |
+| 15 | `crates/legacy-core/src/ram_map.rs:138` | 地址名 | `SAMUS_STAT00 = 0x6876`：名字带序号、没有语义；同类 `SAMUS_KNOCKBACK_IS_BOMB77`（`:189`） |
 
 ### 4.3 迁移分批（5 行要点）
 

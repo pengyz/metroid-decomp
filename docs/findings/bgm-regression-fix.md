@@ -49,8 +49,8 @@
 
 ## 4. 首写帧定界（#551 rev3；PMO seq6 第 1 条）
 
-- Rust 的脉冲写来自每帧 NMI 的声引擎链：`crates/game-core/src/frame/nmi.rs:191` 把 `MUSIC_INIT=$0643` 注册进 `SOUND_CYCLES`；`frame/nmi.rs:615-626` 的测试固定了「`MUSIC_INIT` 是链项、`B2B6` 默认续」。
-- 当 `$065E`（music init index，`mem.music_init_index()`）非 0 时，`crates/game-core/src/sound/hook.rs:284` 取 `idx` 并在 `:295` 调 `initialize_music`；`initialize_music` 的写序（`sound/mod.rs:843`）就是 f4 起那串 `$4000` 包络的来源。
+- Rust 的脉冲写来自每帧 NMI 的声引擎链：`crates/legacy-core/src/frame/nmi.rs:191` 把 `MUSIC_INIT=$0643` 注册进 `SOUND_CYCLES`；`frame/nmi.rs:615-626` 的测试固定了「`MUSIC_INIT` 是链项、`B2B6` 默认续」。
+- 当 `$065E`（music init index，`mem.music_init_index()`）非 0 时，`crates/legacy-core/src/sound/hook.rs:284` 取 `idx` 并在 `:295` 调 `initialize_music`；`initialize_music` 的写序（`sound/mod.rs:843`）就是 f4 起那串 `$4000` 包络的来源。
 - ROM 侧：f31 才首次写 `$4000`（`0x40`），f4–f30 只有 `$4011/$4015`；即 ROM 的 `SoundInit`/首曲启动在 f31 附近，而 Rust 在 boot 的 f4 已让 `$065E` 生效。
 - 结论：首写帧差来自「`$065E` 在 boot 段被提前置位 + 声引擎每帧即派发」，不是 `#547 §4` 的曲头换算；最小修复方向=让 boot 段不派发音乐（或 `$065E` 生效推迟到 f31），不动曲目/包络。
 
@@ -72,7 +72,7 @@ python3 tools/apu_write_diff.py --fceux /tmp/apu_fceux.tsv --rust /tmp/r551.json
 
 ## 6. 根因调用点（A 级，探针实证；2026-12-12 追加）
 
-探针（已撤回，工作树干净）在 `crates/game-core/src/sound/mod.rs::initialize_sound_addresses` 与
+探针（已撤回，工作树干净）在 `crates/legacy-core/src/sound/mod.rs::initialize_sound_addresses` 与
 `initialize_music` 各加一行打印，20 帧实跑得到：
 
 ```
@@ -86,7 +86,7 @@ init_music flags=10 header=[17,00,F0,02,05,B9,B0,00,B0,76,B0,15,B1]
 - 结论：boot 段不只在 f4 出声，而且**用的不是可奏曲头**——这是「首区 BGM 错」的直接机制。
 
 **量化实验（已回滚）**：在 init 臂入口加 `if mem.main_routine() == 0 { return; }` 后
-（`crates/game-core/src/sound/hook.rs`，`git checkout` 已撤）：
+（`crates/legacy-core/src/sound/hook.rs`，`git checkout` 已撤）：
 
 | 量 | HEAD | 实验 |
 |---|---|---|

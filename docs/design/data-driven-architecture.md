@@ -1,14 +1,14 @@
-# 数据驱动架构（game-data=纯数据（数据驱动）+game-core=逻辑（消费 game-data）+ROM 分离对齐）
+# 数据驱动架构（game-data=纯数据（数据驱动）+legacy-core=逻辑（消费 game-data）+ROM 分离对齐）
 
-> 【2026-10-22 用户裁定】**认可**（数据驱动架构）——ROM 代码本身已做数据分离（m1disasm 结构）——game-data 应承载纯数据（数据驱动）——game-core 消费 game-data（纯数据）。
+> 【2026-10-22 用户裁定】**认可**（数据驱动架构）——ROM 代码本身已做数据分离（m1disasm 结构）——game-data 应承载纯数据（数据驱动）——legacy-core 消费 game-data（纯数据）。
 
 ## 核心洞察
 
 **ROM 代码本身已做数据分离**——m1disasm 汇编中：
-- **代码**（子程序（bank:addr））→ `game-core`（逻辑）
+- **代码**（子程序（bank:addr））→ `legacy-core`（逻辑）
 - **数据**（数据表（ObjFramePtrTable/ObjAnim_*/RoomPtrs/MetatileSet/AnimFrame/MovementInstr/Song））→ `game-data`（纯数据）
 
-**数据驱动架构**：`game-core`（逻辑）消费 `game-data`（纯数据）——**不是「解析」而是「承载」**。
+**数据驱动架构**：`legacy-core`（逻辑）消费 `game-data`（纯数据）——**不是「解析」而是「承载」**。
 
 ## game-data（纯数据（数据驱动））
 
@@ -31,10 +31,10 @@ game-data/src/：
     items/（道具数据）
 ```
 
-## game-core（逻辑（消费 game-data（纯数据）））
+## legacy-core（逻辑（消费 game-data（纯数据）））
 
 ```
-game-core/src/：
+legacy-core/src/：
   kernel/（帧调度 tick 两相/NMIStatus/Timer/enum 分派/bank 窗口/RNG）
   > 【2026-10-24 更正】kernel→frame（词汇归一：asm-rust-module-mapping.md §1）
   input/（Joy*（$12-$17））
@@ -53,7 +53,7 @@ game-core/src/：
 
 ## 数据驱动的关键
 
-| 数据类型 | game-data（纯数据） | game-core（逻辑消费） |
+| 数据类型 | game-data（纯数据） | legacy-core（逻辑消费） |
 |---|---|---|
 | **数据表**（ObjFramePtrTable/ObjAnim_*/RoomPtrs） | typed 数据结构（const 数组） | 消费数据表（渲染/动画/房间加载） |
 | **常量**（RAM 布局/零页映射） | typed 常量（constants_ram.asm） | 消费常量（memmap/shim） |

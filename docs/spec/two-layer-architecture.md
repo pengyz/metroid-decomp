@@ -7,7 +7,7 @@
 ## 1. 分层定义
 
 ```
-game-core/src/
+legacy-core/src/
 ├── samus/  enemy/  world/  ui/ …     ← 产品层：业务域模块（struct + method）
 │     语义命名；**禁裸地址**（0x400/0x6AF4 这类字面量不许出现在此层）
 ├── memmap/                            ← 映射层：typed state ↔ RAM/WRAM 字节域

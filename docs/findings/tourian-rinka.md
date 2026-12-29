@@ -1,6 +1,6 @@
 # Rinka AI 端口（Tourian `03:9A2C`）
 
-**状态**：已端口（`crates/game-core/src/enemy/rinka.rs`，11 条锚测）
+**状态**：已端口（`crates/legacy-core/src/enemy/rinka.rs`，11 条锚测）
 **证据级**：A（asm 逐行 + ROM 字节/标签地址），**像素证据：无**（见 §4）
 
 ## 1. asm 事实（`refs/m1disasm/SRC/enemies/rinka.asm`，222 行全书）

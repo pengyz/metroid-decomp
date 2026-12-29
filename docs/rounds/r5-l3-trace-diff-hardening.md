@@ -25,7 +25,7 @@
 1. R4-3 断链/符号链接 cache 显式拒（现 fail-loud 无假绿）；
 2. R4-5 base≠range 分歧报告 CPU 地址错标（advisory）；
 3. R4-6 OSError 裸 traceback（非绿不优雅）；
-4. S5 后需双侧重跑 T4/T5 路径（game-core 腿启用时）；
+4. S5 后需双侧重跑 T4/T5 路径（legacy-core 腿启用时）；
 5. 多实例并发双写互踩（TOCTOU 现实触发面，单读已消判定面）。
 
 ## 教训（进知识库口径）

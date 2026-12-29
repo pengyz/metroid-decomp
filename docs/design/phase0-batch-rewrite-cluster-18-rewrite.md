@@ -10,11 +10,11 @@
   - **输入**：RAM 态（NMI 状态/VBlank 状态）→NmiState
   - **规则**：NMIScreenWrite/WaitForVBlank（9A07/BFBA 族）——NMI 屏幕写+VBlank 等待
   - **输出**：NmiState（NMI 状态写回 RAM）
-- **真规则公式**（公式形（零字面特值））：`pub fn s4_wait_nmi_pass(v1a: u8) -> (bool, bool)`（`crates/game-core/src/engine/mod.rs:4816`）
+- **真规则公式**（公式形（零字面特值））：`pub fn s4_wait_nmi_pass(v1a: u8) -> (bool, bool)`（`crates/legacy-core/src/engine/mod.rs:4816`）
 
 ## 第二步：域结构（engine::nmi（NMI））
 
-- **域方法**（`crates/game-core/src/engine/mod.rs:4816`）：`s4_wait_nmi_pass`（NMI 等待（R-mv-2 速度积分面））——RAM 态→NmiState→NMIScreenWrite（9A07 族）→写回
+- **域方法**（`crates/legacy-core/src/engine/mod.rs:4816`）：`s4_wait_nmi_pass`（NMI 等待（R-mv-2 速度积分面））——RAM 态→NmiState→NMIScreenWrite（9A07 族）→写回
 - **语义命名**（data/naming 台账 A/B 级）：s4_wait_nmi_pass（域内行为簇（语义命名（A 级实录）））
 
 ## 第三步：memmap 适配（RAM 态→NmiState）
@@ -30,7 +30,7 @@
 ## 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/engine/mod.rs`（s4_wait_nmi_pass）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/engine/mod.rs`（s4_wait_nmi_pass）
 
 ## 第六步：registry 登记+独立复审
 

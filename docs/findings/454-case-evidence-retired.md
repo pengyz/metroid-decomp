@@ -12,7 +12,7 @@
 ### 1.2 退役文件（移入 analysis/（废弃实验归档））
 
 **退役文件**：
-- crates/game-core/src/samus/l4_ready_impl.rs（3311 行（454 个 pub fn（未编译孤儿文件（零调用者（零 L2 用例）））））
+- crates/legacy-core/src/samus/l4_ready_impl.rs（3311 行（454 个 pub fn（未编译孤儿文件（零调用者（零 L2 用例）））））
 - 移入 analysis/deprecated-experiments/l4_ready_impl.rs（废弃实验归档）
 
 ## 2. refs 引用必写（bank:addr 引证（A 级原文））

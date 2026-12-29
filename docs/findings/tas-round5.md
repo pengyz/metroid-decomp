@@ -1,7 +1,7 @@
 # TAS 整片对拍 · 第五轮：门径载房窗 `3 vs 2` 的调用计数取证
 
 > 状态：**取证收口（未改引擎代码）**。本轮的判定物是「emu/rust 两侧逐帧调用计数 + 载房迭代真实周期」，结论按计数表走，不按推断走。
-> 树：`911cc6ae`（与 #124 同一树，`crates/game-core/src/world/` 自该提交起无变更）；`git status` 干净。
+> 树：`911cc6ae`（与 #124 同一树，`crates/legacy-core/src/world/` 自该提交起无变更）；`git status` 干净。
 
 ## 0 结论（先说结论，后给证据）
 
@@ -20,7 +20,7 @@
 | emu 场景 | 同 `analysis/scratch-fc/fcdoor.txt`：`frames 1700`、`inputlog movies/lordtom-metroid-100p.inputlog` |
 | 探针产物 | `/tmp/r129/calls.txt`（逐帧 `CALLS f sd cu at nmi cycles`）、`/tmp/r129/iters.txt`（`ITER f cycle`，钩在 `07:C0C5 inc FrameCount`） |
 | rust 状态 | `/tmp/r124/full/rust/full.state.jsonl`（#124 整片，`w.zp` 512 字节 hex） |
-| rust 载房面 | `cargo run --release -p game-core --bin rust_screenshot -- --schedule /tmp/r129/t1600.sched --trace load` |
+| rust 载房面 | `cargo run --release -p legacy-core --bin rust_screenshot -- --schedule /tmp/r129/t1600.sched --trace load` |
 
 关键命令（只读）：
 
@@ -31,7 +31,7 @@ Xvfb :199 -screen 0 1280x1024x24 & DISPLAY=:199 \
   tools/mesen2/Mesen "rom/Metroid (USA).nes" analysis/scratch-fc/fcdoor_calls.lua /DoNotSaveSettings
 
 # rust（截断到 1600 帧的调度表）
-cargo run --release -p game-core --bin rust_screenshot -- --schedule /tmp/r129/t1600.sched --trace load
+cargo run --release -p legacy-core --bin rust_screenshot -- --schedule /tmp/r129/t1600.sched --trace load
 ```
 
 ## 2 emu 逐帧读数（A 级，探针实测）
@@ -100,7 +100,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 ## 6 下一步（修复建议，需单独一张卡）
 
-**不给整体 `ceil`**：既有测试 `crates/game-core/src/world/room_draw.rs` 的 `assert_eq!((LOAD_BASE_CYCLES + work)/FRAME_CYCLES, want)` 已把 room0/23/8 的 `dropped` 钉成 1/2/3；整体改 `ceil` 会让这三间房各 +1，属行为回归。
+**不给整体 `ceil`**：既有测试 `crates/legacy-core/src/world/room_draw.rs` 的 `assert_eq!((LOAD_BASE_CYCLES + work)/FRAME_CYCLES, want)` 已把 room0/23/8 的 `dropped` 钉成 1/2/3；整体改 `ceil` 会让这三间房各 +1，属行为回归。
 
 **候选修法**（按可证伪顺序）：
 

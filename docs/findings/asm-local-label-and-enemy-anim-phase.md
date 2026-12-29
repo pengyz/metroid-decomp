@@ -56,7 +56,7 @@ emu 是正常"每帧递减、归零重装"；rust 是 `8,7,8,7` 振荡 + `index`
 
 ## 3. 修复
 
-`crates/game-core/src/enemy/prep.rs::init_en_resting_anim_index`：相等支改回纯 `return`。
+`crates/legacy-core/src/enemy/prep.rs::init_en_resting_anim_index`：相等支改回纯 `return`。
 新增 3 条锚测（`mod tests_en_resting_anim_index`）：
 
 1. `equal_resting_index_preserves_delay_and_index`（相等 ⇒ delay/index 都不动）；

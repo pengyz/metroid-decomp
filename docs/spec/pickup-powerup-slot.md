@@ -37,36 +37,36 @@
 
 | 消费者 | 文件:行 | 现访问 | 迁移后 |
 |---|---|---|---|
-| `spawn_power_up` 装载 | `crates/game-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍读裸 `read_ram(PPUCTRL_ZP) ^ read_ram(SCROLL_DIR)`（S3 未接 typed，面 `ctrl_shadow()/scroll_dir()` 存在但本处未用） |
+| `spawn_power_up` 装载 | `crates/legacy-core/src/pickup/spawn.rs:199-203` | 4×`write_ram(0x748+slot+{0,1,2,3})` + 2×`read_ram(PPUCTRL_ZP/SCROLL_DIR)` 算 hi | `room_sprite_tables.power_up_mut(i).{kind,y,x,hi}`（既有 API）；hi 仍读裸 `read_ram(PPUCTRL_ZP) ^ read_ram(SCROLL_DIR)`（S3 未接 typed，面 `ctrl_shadow()/scroll_dir()` 存在但本处未用） |
 | `update_all_power_ups` 双槽扫描 | 同文件 `:213-219` | 4×`read_ram(0x748+slot+{0,1,2,3})` | typed 读 |
 | 拾取清槽 | 同文件 `:284` | `write_ram(0x748+slot, $FF)` | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
-| **首版漏列** `frame/tick.rs:414-418` | `crates/game-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 覆盖：该测把两槽 `hi` 置 1（≠nt）令 ⑫ 早退，从而端到端观测本臂；变异实测 `$FF`→`$00` → 1287/1 红；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；最可能在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
-| **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/game-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
+| **首版漏列** `frame/tick.rs:414-418` | `crates/legacy-core/src/frame/tick.rs` | `write_ram(0x0748/0x0750, 0xFF)`——**命名已更正为「Startup 空槽初值」**：S2/S3 复核均未能给出 ROM 直接依据（`$FF` 最可能来自 `DeleteOffscreenRoomSprites 07:EC9B → :9346-9349 → :9419`，在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`）；现由 `frame/tick.rs::tests_startup_powerup_slots` 覆盖：该测把两槽 `hi` 置 1（≠nt）令 ⑫ 早退，从而端到端观测本臂；变异实测 `$FF`→`$00` → 1287/1 红；ROM 出处**待核**（注释自称「RAM 填充面细节随核」；最可能在 `world/room_load.rs:318` LoadRoom 序里先于 `ScanForItems`） | S3 已改 typed 写 + 新增回归测；ROM 出处待核（同上） |
+| **首版漏列** `world/room_draw.rs:749-754`（测试 `:2293-2299`） | `crates/legacy-core/src/world/room_draw.rs` | ⑫ 段 `nt == hi ⇒ kind←$FF`（`:9419` 的移植） | typed 字段写 `*p.kind = 0xFF`（既有面为 `pub` 字段；若需要再补 `set_kind`） |
 | 空槽探测 | 同文件 `:175-177` | `read_ram(0x748/0x750)` | typed |
 
 ## 不处理（列明原因，避免下一批误以为遗漏）
 
 | 对象 | 归属 |
 |---|---|
-| `PowerUpDraw`（`$0340`，槽 4）的 `+0x01/+0x02/+0x03/+0x0C/+0x0D/+0x0E` | 已有 `Object` 句柄（`crates/game-core/src/world/object.rs`），本批顺带改 typed，不是新面 |
-| `Health` 两字节 `$0106/$0107` | 已有 `SamusVitalsFace` typed（`crates/game-core/src/memmap/samus_vitals_face.rs`），`collect_energy_tank` 应改用 `set_health` |
+| `PowerUpDraw`（`$0340`，槽 4）的 `+0x01/+0x02/+0x03/+0x0C/+0x0D/+0x0E` | 已有 `Object` 句柄（`crates/legacy-core/src/world/object.rs`），本批顺带改 typed，不是新面 |
+| `Health` 两字节 `$0106/$0107` | 已有 `SamusVitalsFace` typed（`crates/legacy-core/src/memmap/samus_vitals_face.rs`），`collect_energy_tank` 应改用 `set_health` |
 | 房间 RAM 字节读（`0x6000 | page | idx`） | `world` 批（`Room` 面） |
 | `$6877/$6879/$687A`（罐/导弹计数） | 已有 typed 访问器（`energy_tank_count/missile_count/max_missiles`） |
 
 ## S2 设计（声明层升真源）
 
-**不新建面**（首版写错：`$0748-$0757` 已被既有 `crates/game-core/src/memmap/room_sprite_table_face.rs` 以 2×8 B `Owner` span 认领，`POWER_UPS_BASE`/`PU_*` 偏移/`PowerUpSlot{kind,y,x,hi,unused[3],data07}` 全在；再立一个同址 face 会撞 `tools/nes_map_check.py:419-437` 的重叠检查与 `make_ledger` 的「既有 Owner span 不得消失」）。
+**不新建面**（首版写错：`$0748-$0757` 已被既有 `crates/legacy-core/src/memmap/room_sprite_table_face.rs` 以 2×8 B `Owner` span 认领，`POWER_UPS_BASE`/`PU_*` 偏移/`PowerUpSlot{kind,y,x,hi,unused[3],data07}` 全在；再立一个同址 face 会撞 `tools/nes_map_check.py:419-437` 的重叠检查与 `make_ledger` 的「既有 Owner span 不得消失」）。
 
 S2 改为**把既有面接入真源链**：
 
 1. `Manager.room_sprites`（`RoomSpriteTablesFace` 的 PowerUps 段）为唯一真相，读写 `kind/y/x/hi/data07`——**不新增 `Manager::power_ups()` 包装**（S3 直接用 `room_sprites.power_up_mut(i)`）；
-2. `crates/game-core/src/memmap/raw.rs` 的 `read_ram/write_ram` 在 `$0748-$0757` 分派到该句柄（与 SamusProjectileFace 同法）；
+2. `crates/legacy-core/src/memmap/raw.rs` 的 `read_ram/write_ram` 在 `$0748-$0757` 分派到该句柄（与 SamusProjectileFace 同法）；
 3. `snapshot_nes()` 投影该段；`TypedRestoreManifest::ram_addrs()` 增该段；
 4. `pickup/powerup.rs` 的同名局部 `PowerUpSlot` 改为引用 memmap 类型（第三种同名类型禁止存在）。
 
 守卫判据（首版三条经复核判定为单向/不足/不可构造，现重写）：
 
-1. `every_typed_face_is_covered_by_restore_manifest` 是**手工 faces 列表**（`crates/game-core/src/frame/memory.rs:1461-1476`）——只加 `.chain()` 不加列表仍绿 ⇒ 判据改为「删 `.chain()` 与删列表项**各做一次**变异，均须红」；
+1. `every_typed_face_is_covered_by_restore_manifest` 是**手工 faces 列表**（`crates/legacy-core/src/frame/memory.rs:1461-1476`）——只加 `.chain()` 不加列表仍绿 ⇒ 判据改为「删 `.chain()` 与删列表项**各做一次**变异，均须红」；
 2. `typed_manifest_exactly_covers_bypass_face_and_carves_out_storage`（`:1487`）会强制 `raw.rs` 分派——接入后须仍绿（这条比 1 更硬，首版没列）；
 3. 槽语义用「预占槽 0 为非 `$FF` 值 → 装载只落槽 1」构造（首版「槽 0 仍 `$FF`」不可构造：`spawn.rs:175-181` 必先占槽 0），并断言 `+1/+2/+3` 偏移；`spawn.rs` 现有测试（`:366-406`）无槽 1 装载用例；
 4. `unused` 二选一：投影写 0 与「含 `unused` 的 decode→encode 字节恒等」互斥 ⇒ 采用「decode/encode 原字节保真（含 `unused`），并引 `Startup 07:C01A` 清零证据说明常态为 0」；
@@ -88,8 +88,8 @@ S2 改为**把既有面接入真源链**：
 | `SpawnPowerUp ; 07:EDFE`（槽分配 + 四字节写入） | `read_ram/write_ram $0748+0/8` | `power_up(kind)` 判空 → `power_up_mut(idx)` 写 `kind/y/x/hi` |
 | `UpdateAllPowerUps ; 07:DB37`（双槽显示/触碰） | `read_ram $0748+slot(+1..+3)` | `power_up(idx)` 读四字段 |
 | 拾取清槽（`:5646-5658` 段） | `write_ram $0748+slot ← $FF` | `power_up_mut(idx).kind = $FF` |
-| `Startup` 空槽初值（`crates/game-core/src/frame/tick.rs` 0 臂） | `write_ram $0748/$0750 ← $FF` | `power_up_mut(0..2).kind = $FF` |
-| `GotoDeleteOffscreenRoomSprites` ⑫（`crates/game-core/src/world/room_draw.rs`） | `read/write_ram $0748+xo(+3)` | `power_up_mut(idx)` 读 `hi` / 写 `kind` |
+| `Startup` 空槽初值（`crates/legacy-core/src/frame/tick.rs` 0 臂） | `write_ram $0748/$0750 ← $FF` | `power_up_mut(0..2).kind = $FF` |
+| `GotoDeleteOffscreenRoomSprites` ⑫（`crates/legacy-core/src/world/room_draw.rs`） | `read/write_ram $0748+xo(+3)` | `power_up_mut(idx)` 读 `hi` / 写 `kind` |
 
 未迁移（列明）：`$0748` 的测试断言仍用裸地址（测试面按门禁口径不计入消费者）；`unused[3]` 仍无访问点（S1 结论不变）。
 
@@ -97,7 +97,7 @@ S2 改为**把既有面接入真源链**：
 
 | 判据 | 实测 |
 |---|---|
-| `cargo test -p game-core --lib` | 1287 passed（S3 提交时读数；复核收口后为 1288） |
+| `cargo test -p legacy-core --lib` | 1287 passed（S3 提交时读数；复核收口后为 1288） |
 | `cargo test --workspace` | 1491 passed（S3 提交时读数；复核收口后为 1492） |
 | `python3 gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |
 | L4 `case-shootprobe-probe` | 4/4 一致、失配 0 |

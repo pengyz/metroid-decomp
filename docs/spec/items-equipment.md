@@ -154,7 +154,7 @@ HUD（A，`DisplayHUD 07:E0C1`，`:6710-6800`）：先铺 10 个 4 字节模板�
 | 能量罐 | `pickup/spawn.rs:274-283` | **错址**：读 `0x6874`（ROM 未定义该字节；`EnergyTankCount=$6877`）；`Health+1=$0107`、`Health=$0106` 正确 |
 | 门 HP / 导弹门 | `world/room_draw.rs:335`（`DOOR_HP_TABLE=[5,1,10,1]`）、`weapon/projectile.rs:10-50` | 一致（含「非导弹弹开」与 `$91` 爆炸帧判定） |
 | 红门进历史 | `world/room_draw.rs`（开门路径写 `DoorHitPoints=$50`） | **待核对**：未见 `Temp09=$0A` + `MapScrollRoutine` 的等价写（`grep pu_MISSILEDOOR` 零命中） |
-| HUD | `DisplayHUD 07:E0C1` | **未端口**（`grep -rn "DisplayHUD\|HUD_TEMPLATE" crates/game-core/src` 零命中） |
+| HUD | `DisplayHUD 07:E0C1` | **未端口**（`grep -rn "DisplayHUD\|HUD_TEMPLATE" crates/legacy-core/src` 零命中） |
 | 爆破砖 | `weapon/projectile.rs`（BG 碰撞）、`world/tile_blast.rs` | 一致（tile 范围判据） |
 | 导弹扣弹 | `samus/handler.rs:397-411`（`wrapping_sub(1)` + 归零后 toggle 递减） | 一致（连 `MissileCount=0` 时无守卫、会回绕的原版形也保真） |
 | **波束弹道** | `weapon/projectile.rs:71-76`：status `2\|3` 直接复用 `update_bullet`（含 `UpdateBullet_CollisionWithBG`） | **语义不一致**：`update_bullet` 对固实瓦一律置 `collided=true` 并 `bullet_explode`（`projectile.rs:242-285`）；ROM 的波束撞固实瓦后**仍移动**（`07:D580` 的 `jsr UpdateBullet_Move`）、只有可炸瓦破砖，不会自爆。该分支已记 `DIVERGENCES 0xD522` 但行为仍错 |

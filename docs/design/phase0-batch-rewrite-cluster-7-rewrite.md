@@ -23,7 +23,7 @@ $B215 / @BombExplode $B219 / @SamusWalk $B21D / @SamusJump $B251 / @SamusBall $B
 
 ## step2 域结构（语义命名（data/naming 台账 A/B 级））
 
-`SfxState { sfx_id, playing, frame_count }`（crates/game-core/src/sound/sfx.rs:11-19）——
+`SfxState { sfx_id, playing, frame_count }`（crates/legacy-core/src/sound/sfx.rs:11-19）——
 语义命名（音效 ID/播放态/帧计数）；bank:addr 锚注释自证。
 
 ## step3 memmap 适配（RAM 态→SfxState）
@@ -55,6 +55,6 @@ A 批既有登记）；sfx.rs 新面登记+独立复审=后续件（step4/5 落�
 **needs_revision 根因=文档缺失（本件补）+step4/5 骨架态（后续件闭环）**。
 
 Evidence: sound_engine.asm:25/106-173（SFX 例程实址逐钉）+ constants_ram.asm:1069 +
-crates/game-core/src/sound/sfx.rs（33 行实现现状）+ l2ports.rs:791-795（registry 现状）——
+crates/legacy-core/src/sound/sfx.rs（33 行实现现状）+ l2ports.rs:791-795（registry 现状）——
 A 级原文。
 Confidence: 95

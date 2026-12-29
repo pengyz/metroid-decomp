@@ -48,8 +48,8 @@
 python3 analysis/verify/421/oam_scan.py
 # 输出 analysis/verify/421/oam_scan.csv / summary.txt
 
-rg -n '0x0200u16|0x020[0-3]|x_sprite|\bti\b|\bme\b' crates/game-core/src --glob '!**/tests.rs'
-rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-render-nes/src --glob '!**/tests.rs'
+rg -n '0x0200u16|0x020[0-3]|x_sprite|\bti\b|\bme\b' crates/legacy-core/src --glob '!**/tests.rs'
+rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/legacy-core/src crates/game-render-nes/src --glob '!**/tests.rs'
 ```
 
 ## 2. 直接面清单（生产代码）
@@ -58,19 +58,19 @@ rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-render-nes
 
 | # | 文件:行 | 类 | 语义 | 迁移口 |
 |---|---|---|---|---|
-| 1–4 | `crates/game-core/src/present_nes/oam.rs:113-116` | 写×4 | `draw_sprite_stream` 每枚精灵写 y/tile/attr/x（热路径） | `oam_shadow_entry(slot).set` / `write_slot` |
-| 5 | `crates/game-core/src/ui/hud.rs:20` | 写 | HUD 字模 tile 字节 | `OamPageWriter` |
-| 6 | `crates/game-core/src/ui/hud.rs:36` | 写 | HUD Y 行 | 同上 |
-| 7 | `crates/game-core/src/ui/hud.rs:56` | 写 | 导弹/能量 “TI” tile | 同上 |
-| 8–9 | `crates/game-core/src/ui/hud.rs:57/61` | RMW | “TI/ME” attr 自增 | `entry(slot).attr = …` |
-| 10 | `crates/game-core/src/ui/hud.rs:60` | 写 | “ME” tile | `OamPageWriter` |
-| 11 | `crates/game-core/src/ui/hud.rs:75/78` | 写 | 罐子空槽 X 字节 `$FF` | 同上 |
-| 12–15 | `crates/game-core/src/ui/hud.rs:98-101` | 写×4 | 罐子四元组 | `write_slot` |
-| 16 | `crates/game-core/src/frame/boot.rs:149` | 写 | C1A3 清页 `$F0` | `clear_range(0,0x100,0xF0)` |
-| 17 | `crates/game-core/src/world/update.rs:162` | 写 | UpdateWorld 尾清 `$F4` | `clear_from(pos,0xF4)` |
-| 18 | `crates/game-core/src/title/bridge.rs:241` | 写 | title 星槽清 `$F4` | `clear_range(start,len,0xF4)` |
-| 19 | `crates/game-core/src/frame/memory.rs:797` | 写 | `OamShadow::set_byte` 适配 | 保留（适配层，不是业务） |
-| 20 | `crates/game-core/src/title/ending_sprites.rs:67` | 页读 attr | 结局精灵换色读 attr | `entry(dst/4).attr` / `get(dst+2)` |
+| 1–4 | `crates/legacy-core/src/present_nes/oam.rs:113-116` | 写×4 | `draw_sprite_stream` 每枚精灵写 y/tile/attr/x（热路径） | `oam_shadow_entry(slot).set` / `write_slot` |
+| 5 | `crates/legacy-core/src/ui/hud.rs:20` | 写 | HUD 字模 tile 字节 | `OamPageWriter` |
+| 6 | `crates/legacy-core/src/ui/hud.rs:36` | 写 | HUD Y 行 | 同上 |
+| 7 | `crates/legacy-core/src/ui/hud.rs:56` | 写 | 导弹/能量 “TI” tile | 同上 |
+| 8–9 | `crates/legacy-core/src/ui/hud.rs:57/61` | RMW | “TI/ME” attr 自增 | `entry(slot).attr = …` |
+| 10 | `crates/legacy-core/src/ui/hud.rs:60` | 写 | “ME” tile | `OamPageWriter` |
+| 11 | `crates/legacy-core/src/ui/hud.rs:75/78` | 写 | 罐子空槽 X 字节 `$FF` | 同上 |
+| 12–15 | `crates/legacy-core/src/ui/hud.rs:98-101` | 写×4 | 罐子四元组 | `write_slot` |
+| 16 | `crates/legacy-core/src/frame/boot.rs:149` | 写 | C1A3 清页 `$F0` | `clear_range(0,0x100,0xF0)` |
+| 17 | `crates/legacy-core/src/world/update.rs:162` | 写 | UpdateWorld 尾清 `$F4` | `clear_from(pos,0xF4)` |
+| 18 | `crates/legacy-core/src/title/bridge.rs:241` | 写 | title 星槽清 `$F4` | `clear_range(start,len,0xF4)` |
+| 19 | `crates/legacy-core/src/frame/memory.rs:797` | 写 | `OamShadow::set_byte` 适配 | 保留（适配层，不是业务） |
+| 20 | `crates/legacy-core/src/title/ending_sprites.rs:67` | 页读 attr | 结局精灵换色读 attr | `entry(dst/4).attr` / `get(dst+2)` |
 
 > 行数口径：第3行 `57/61`、第11行 `75/78`、第12–15行 `98-101` 是同一语义的相邻写点，表中合并；脚本 CSV 逐行展开。
 
@@ -78,14 +78,14 @@ rg -n 'oam_shadow\(\)|OAMDMA|0x4014' crates/game-core/src crates/game-render-nes
 
 | 文件:行 | 形状 | 说明 |
 |---|---|---|
-| `crates/game-core/src/title/mod.rs:165` | `sprite_copy.push((0x0260 + y, …))` | 星精灵拷贝到 `$0260-$02FF` |
-| `crates/game-core/src/title/mod.rs:647-650` | `push((0x0200..0x0203, …))` | 标题波浪首枚精灵四元组 |
-| `crates/game-core/src/title/mod.rs:693` | `w.push((0x0270 + y, …))` | 结局星槽 `$0270-$030B` 写队列 |
-| `crates/game-core/src/title/mod.rs:754/1597` | `e.push((0x0260 + i, …))` | 星槽 Y 递减写队列 |
-| `crates/game-core/src/title/mod.rs:1688-1692` | `push((0x0204..0x0207, …))` | 密码光标 |
-| `crates/game-core/src/title/mod.rs:1723-1726` | `push((0x0208..0x020B, …))` | 字符选择光标 |
-| `crates/game-core/src/title/mod.rs:743` | `for a in 0x0200..0x0300` | EraseAllSprites，展开 256 B |
-| `crates/game-core/src/title/mod.rs:1590` | 同上 | 密码路径 EraseAllSprites，展开 256 B |
+| `crates/legacy-core/src/title/mod.rs:165` | `sprite_copy.push((0x0260 + y, …))` | 星精灵拷贝到 `$0260-$02FF` |
+| `crates/legacy-core/src/title/mod.rs:647-650` | `push((0x0200..0x0203, …))` | 标题波浪首枚精灵四元组 |
+| `crates/legacy-core/src/title/mod.rs:693` | `w.push((0x0270 + y, …))` | 结局星槽 `$0270-$030B` 写队列 |
+| `crates/legacy-core/src/title/mod.rs:754/1597` | `e.push((0x0260 + i, …))` | 星槽 Y 递减写队列 |
+| `crates/legacy-core/src/title/mod.rs:1688-1692` | `push((0x0204..0x0207, …))` | 密码光标 |
+| `crates/legacy-core/src/title/mod.rs:1723-1726` | `push((0x0208..0x020B, …))` | 字符选择光标 |
+| `crates/legacy-core/src/title/mod.rs:743` | `for a in 0x0200..0x0300` | EraseAllSprites，展开 256 B |
+| `crates/legacy-core/src/title/mod.rs:1590` | 同上 | 密码路径 EraseAllSprites，展开 256 B |
 
 这些走 `MenuOutcome.writes` / `Vec<(u16,u8)>` 队列，最终由调用方写 `$0200`；在“Memory 退役”口径里它们是**未 typed 的写请求**，不能因为不出现 `write_ram` 就漏掉。
 
@@ -179,7 +179,7 @@ impl OamShadow {
 
 ```
 present-nes: OamShadow (256B page) + OamEntry
-game-core:   OamShadow 适配 (NesMapped, Manager::oam_shadow)
+legacy-core:   OamShadow 适配 (NesMapped, Manager::oam_shadow)
 title:       固定偏移窄视图 (SpriteRAM.4/8/12/24)
 gameplay:    只用 SpritePagePos 分配，不按固定槽号
 DMA:         只有 frame/nmi write_io(OAMDMA,0x02)

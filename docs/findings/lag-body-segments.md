@@ -1,7 +1,7 @@
 # f1860 体部分段分解：24,671 cycles 花在哪一段
 
 - 日期：2026-11-29
-- 探针 HEAD：`a67d9bad`（工作树另有 #188 在途 `M crates/game-core/src/frame/{lag_phase,tick}.rs`，本卡未改 crates）
+- 探针 HEAD：`a67d9bad`（工作树另有 #188 在途 `M crates/legacy-core/src/frame/{lag_phase,tick}.rs`，本卡未改 crates）
 - 写面：本文件（`docs/findings/lag-body-segments.md`）；`crates/`、`tools/`、`oracle/` 零改动
 - 关联：#185/#187（体总时长与帧对齐 +14）、#186（body overrun 直接判据）、#183（NMI 常数）、#188（相位模型落地）
 

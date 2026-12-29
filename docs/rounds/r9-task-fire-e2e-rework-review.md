@@ -38,7 +38,7 @@
 
 ## 4. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**444 passed / 0 failed**（game-core 410 ✓）。
+- `cargo test --workspace`：**444 passed / 0 failed**（legacy-core 410 ✓）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 - L4 复跑：**match 35 / diff 24（35/59）**——门链五点/落地三点/kick 修复值
   （626/498/531/490/732）全部保持。

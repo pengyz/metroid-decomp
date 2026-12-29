@@ -29,7 +29,7 @@
    - **item 径**：`ItemRoomMusicStatus ← $81`、`A=music_ItemRoom($20)` 后同样 OR 进 `$0685`。
    - 区音乐的 flag：bank1 Brinstar `$01`、bank2 Norfair `$08`、bank3 Tourian `$40`、bank4 Kraid `$10`、bank5 Ridley `$80`（各 bank `$95CD`）。
 5. **引擎换曲**：第 10 cycle `RunMusicInitRoutine $BC3D` 读 `$0685` → `GetSoundRoutine $B4BD` → `FindMusicInitIndex $BC53` 首次置位得 index（Brinstar=比特0→index7）→ `MusicRoutineTbl $BC26` → Brinstar `GotoMusic03Init $BC96`（duty `$34/$34`）→ `InitializeMusic $BF19`：`MusicContFlags $068D ← CurrentSoundFlags $064D`；按 `SongHeaderOffsetTable $BBFA[7]` 从 `SongHeaders $BD31` 装 13B 到 `$062B-$0637`；`UpdateAllMusicChannels $BAA5` 开始逐帧出声；之后每帧 `ContinueMusic $BC4B` 走 `$068D≠0`。
-6. **Rust 落点**：`crates/game-core/src/frame/tick.rs:600-604`（淡入完）→ `start_music`（`:642-654`，OR `$0685`）；`sound/hook.rs:58-59` 把 `$BC36/$BC3D` 接到 `$065D/$0685`；`:238-270` 有 `GotoMusic00..05Init` 与 `InitializeMusic` 13B 头装载。
+6. **Rust 落点**：`crates/legacy-core/src/frame/tick.rs:600-604`（淡入完）→ `start_music`（`:642-654`，OR `$0685`）；`sound/hook.rs:58-59` 把 `$BC36/$BC3D` 接到 `$065D/$0685`；`:238-270` 有 `GotoMusic00..05Init` 与 `InitializeMusic` 13B 头装载。
 7. **断点判定**：在现场抓 `$0685`（请求）、`$065E`（index）、`$068D`（在播）、`$062B-$0637`（曲头）、`$0630-$0637`（通道流指针）。
    - `$0685` 有 bit、`$065E` 为该区 index、`$068D` 有 bit、`$0630..` 非 0：请求与初始化都通，断在**逐帧流/合成**（B，参 #238 §3/#240）。
    - `$068D=0`：断在 `InitializeMusic`（`CheckMusicFlags` 早退 / handler 未命中）。
@@ -79,7 +79,7 @@
 
 ```bash
 # 1) 全仓确认拾取请求面没有 $0684
-grep -RIn "or_sfx_multi_init\|0x0684\|SFXMultiInitFlags" crates/game-core/src | grep -v test
+grep -RIn "or_sfx_multi_init\|0x0684\|SFXMultiInitFlags" crates/legacy-core/src | grep -v test
 
 # 2) 现有 BGM 探针帧表
 python3 - <<'PY'
@@ -101,5 +101,5 @@ PY
 - `refs/m1disasm/SRC/prg7_engine.asm:2192-2201`（SamusIntro→StartMusic）、`:5061-5083`（StartMusic）、`:5595-5658`（拾取→PowerUpMusic→延迟）、`:2039-2050`（延时旗）、`:1232`（恢复区乐）、`:2681-2686`（PowerUpMusic/IntroMusic）。
 - `refs/m1disasm/SRC/sound_engine.asm:2040-2135`（SongHeader/SFXMulti/MusicRoutine 表与分派）、`:2660-2680`（InitializeMusic）。
 - `refs/m1disasm/SRC/constants.asm:172-188`（sfxMulti/music 位值）。
-- `crates/game-core/src/frame/tick.rs:600-604,642-654`；`crates/game-core/src/world/update.rs:266-272`；`crates/game-core/src/pickup/spawn.rs:282-287`；`crates/game-core/src/sound/hook.rs:58-59,238-270`；`crates/game-core/src/sound/mod.rs:805-819`；`crates/game-core/src/frame/memory.rs:642-644`。
+- `crates/legacy-core/src/frame/tick.rs:600-604,642-654`；`crates/legacy-core/src/world/update.rs:266-272`；`crates/legacy-core/src/pickup/spawn.rs:282-287`；`crates/legacy-core/src/sound/hook.rs:58-59,238-270`；`crates/legacy-core/src/sound/mod.rs:805-819`；`crates/legacy-core/src/frame/memory.rs:642-644`。
 - `docs/spec/audio-engine.md` §1.4、§3.2、§3.3；`docs/findings/sound-gaps.md`（#238）。

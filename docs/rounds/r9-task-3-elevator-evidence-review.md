@@ -30,7 +30,7 @@ P2 五条：基线说明「全为新增格」不实、证据指针路径错、`W
 
 ### 已修（P1）
 
-**② fixture 相位 + once 语义不对称** — `crates/game-core/src/bin/rust_screenshot.rs`：
+**② fixture 相位 + once 语义不对称** — `crates/legacy-core/src/bin/rust_screenshot.rs`：
 注入移到**采集发射之前**（emu 侧在帧回调里、采样前注入；轨迹实证 emu f900 那行已含注入值），
 并把 `== frame` 改为「逐条 `applied` 表 + `frame >= fx.frame`」——与 `tools/scenario_capture.lua`
 的 `fixtureAppliedAt[i]` 完全同构（跳帧也不丢、只注入一次）。

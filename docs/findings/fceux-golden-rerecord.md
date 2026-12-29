@@ -29,7 +29,7 @@ card E 轨迹（FCEUX 同帧，`card_e_fceux_unshifted.log`）：f340–352 恒 
 ## 4. 否证清单（给 PMO 选路）
 
 - (甲) 测试改为**事件锚对齐**（与 `tools/fceux_compare.py --align anchor` 同口径：以 SamusInit/首 GE 为锚算偏移，再比对应帧）。需在测试里显式记录锚与偏移；本卡写面可做，但要 PMO 明示「金值按锚对齐后的帧比」。
-- (乙) 给 `rust_screenshot` 增加 `--frame-origin`/偏移参数，让测试直接跑在 FCEUX 帧纪元；改动落在 `crates/game-core/src/bin/`（超出本卡写面）。
+- (乙) 给 `rust_screenshot` 增加 `--frame-origin`/偏移参数，让测试直接跑在 FCEUX 帧纪元；改动落在 `crates/legacy-core/src/bin/`（超出本卡写面）。
 - (丙) 只改 h3 一条（190），card E 保持 18——但这与「两条都按 FCEUX 重录」冲突，且 190 仍是 Rust 值，不建议。
 
 ## 5. 证据

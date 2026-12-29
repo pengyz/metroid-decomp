@@ -35,7 +35,7 @@ flowchart LR
 
 ## 现状盘点（2026-12-15 实测，可复算）
 
-统计命令：`grep -rn "read_ram(\|write_ram(" crates/game-core/src/<域> | wc -l`。
+统计命令：`grep -rn "read_ram(\|write_ram(" crates/legacy-core/src/<域> | wc -l`。
 
 | 域 | 裸 RAM 调用 | 文件数 | 备注 |
 |---|---|---|---|
@@ -58,7 +58,7 @@ flowchart LR
 
 一个域算「退役」，必须同时满足：
 
-1. **零裸地址**：该域 `crates/game-core/src/<域>/**` 内 `read_ram(`/`write_ram(` 调用数 = 0
+1. **零裸地址**：该域 `crates/legacy-core/src/<域>/**` 内 `read_ram(`/`write_ram(` 调用数 = 0
    （`project_ram`/`snapshot_nes` 所在文件不计，它是投影，不是消费者）。
 2. **结构体是真相面**：该域状态由结构体字段持有，字段名是语义（`energy`、`missiles`、`facing`），
    不是地址（`$0106`）或序号（`field_07`）。
@@ -94,6 +94,6 @@ flowchart LR
 | 文档 | 关系 |
 |---|---|
 | [modern-architecture-foundation.md](modern-architecture-foundation.md) | 上位设计：为什么需要领域态、八层分层、P0–P7 顺序 |
-| [core-module-boundaries.md](core-module-boundaries.md) | `game-core` 准入：映射层（`memmap`）地址只此一层，本计划让映射层只服务投影 |
+| [core-module-boundaries.md](core-module-boundaries.md) | `legacy-core` 准入：映射层（`memmap`）地址只此一层，本计划让映射层只服务投影 |
 | [data-driven-architecture.md](data-driven-architecture.md) | 数据表仍在 `game-data`；本计划只动「状态」，不动「数据」 |
 | [fc-memory-projection-architecture.md](fc-memory-projection-architecture.md) | 投影面方法论的同源实践 |

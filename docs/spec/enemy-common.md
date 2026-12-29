@@ -13,7 +13,7 @@
 | `EnemyMove` 在哪？ | shared 段 `bank01–05:8058`（`$8058`–`$80AF`，0x58 字节），bank7 **没有**这份代码；bank7 `$F411` 的 `jsr $8058` 是**跨 bank 调用**，依赖当前区域 bank 常驻 `$8000` | A |
 | bank01–05 的 shared 段是否完全相同？ | `$8000`–`$8D5F` **0 字节差**；从 `$8D60` 起才按区域不同（门表/敌人 AI 等） | A |
 | 五个区域的「入口选择器」是否相同？ | `UpdateEnemyCommon_Decide` 5 份，各 **23 字节**（`a581…4c0680`；前 22 字节 sha256[:16]=`5907c96a4763a3de`，含末跳 23 字节=`914cf5a391dbf62e`），**逐字节相同**，只是地址不同（01:99A1 / 02:9839 / 03:97E2 / 04:9905 / 05:9830） | A |
-| 移植现状 | `crates/game-core/src` 已有三入口 + `EnemyMove` + 4 个失败处理器 + `Decide`（`enemy/framework.rs:647/655/678/690`、`enemy/motion.rs:348`）；#51 把三入口内残余的裸地址读写收到 typed 面，并补 5 例字段级单测（见 §10） | A（代码行号） |
+| 移植现状 | `crates/legacy-core/src` 已有三入口 + `EnemyMove` + 4 个失败处理器 + `Decide`（`enemy/framework.rs:647/655/678/690`、`enemy/motion.rs:348`）；#51 把三入口内残余的裸地址读写收到 typed 面，并补 5 例字段级单测（见 §10） | A（代码行号） |
 
 ## 1. 五 bank 同址/同字节验证
 
@@ -236,7 +236,7 @@ d0 f6                BNE @loop_Right
 
 `DrawEnemy` 在把帧写入 OAM 后，用 `IsObjectVisible` 的结果写 `Ens.data05` **bit1**（ROM `07:DDxx`：`lda data05 / and #$FD / ora Temp08 / sta data05`），再按同一 flag 决定是否真的写 OAM。⇒「可见旗」在 ROM 里是由 `DrawEnemy` 维护的，不是 `UpdateEnemyCommon` 的尾件。
 
-移植现状：`crates/game-core/src/enemy/framework.rs:690` 把这段可见旗**提前到** `draw_enemy` 调用之前执行（同值写入，`(d5 & 0xFD) | 0x02`），语义应等价，但**本卡没有做差分验证**（无 trace），标 B 级「应当等价，待 L1 差分确认」。
+移植现状：`crates/legacy-core/src/enemy/framework.rs:690` 把这段可见旗**提前到** `draw_enemy` 调用之前执行（同值写入，`(d5 & 0xFD) | 0x02`），语义应等价，但**本卡没有做差分验证**（无 trace），标 B 级「应当等价，待 L1 差分确认」。
 
 ## 5. 状态机与迁移表
 
@@ -356,7 +356,7 @@ grep -n "^UpdateEnemyCommon:\|^@noMoveNoAnim:\|^@noMove:\|^UpdateEnemyAnim:\|^Dr
 
 ## 10. 落地（#51）：typed 化与三条路径单测
 
-### 10.1 改动（仅 `crates/game-core/src/enemy/framework.rs`）
+### 10.1 改动（仅 `crates/legacy-core/src/enemy/framework.rs`）
 
 | ROM 写/读 | 旧形 | 现形 | 为什么 |
 |---|---|---|---|
@@ -394,15 +394,15 @@ grep -n "^UpdateEnemyCommon:\|^@noMoveNoAnim:\|^@noMove:\|^UpdateEnemyAnim:\|^Dr
 
 | 项 | 值 |
 |---|---|
-| `cargo test -p game-core` | lib **1047 passed / 0 failed**（本卡 +5）；各 target 全绿 |
+| `cargo test -p legacy-core` | lib **1047 passed / 0 failed**（本卡 +5）；各 target 全绿 |
 | `python3 gates/cli.py check` | `PASS=24 FAIL=0 SKIP=3 TOLERATED=1`（`CHECK: PASS`） |
 | `python3 tools/l4_diff_run.py run-all --skip-emu` | 21 案 172 格：**match 171 · diff 1 · blocked 0**（唯一 diff = input-conflict c674 84px，已知参考图代际伪差，#38 已定界） |
 
 ### 10.4 复跑
 
 ```bash
-cargo test -q -p game-core --lib tests_b3_common_paths
-cargo test -q -p game-core
+cargo test -q -p legacy-core --lib tests_b3_common_paths
+cargo test -q -p legacy-core
 python3 gates/cli.py check
 python3 tools/l4_diff_run.py run-all --skip-emu
 ```

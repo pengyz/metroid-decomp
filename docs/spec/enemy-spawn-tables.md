@@ -1,6 +1,6 @@
 # 敌人生成与槽初始化（B5-d 规格）
 
-> 只读考证：ROM 字节 + 社区匹配反汇编（`refs/m1disasm/SRC/`）+ 现实现（`crates/game-data`、`crates/game-core`）。
+> 只读考证：ROM 字节 + 社区匹配反汇编（`refs/m1disasm/SRC/`）+ 现实现（`crates/game-data`、`crates/legacy-core`）。
 > **本文件不改代码。** 证据级：**A**=字节/汇编逐条一致；**B**=代码语境推断；**C**=未取证（§7）。
 > 上游：`docs/spec/room-data-format.md`（#59，房间记录/落位）、`docs/spec/room-structures.md`（#62，对象段 3B 类型表）。
 
@@ -157,10 +157,10 @@ xref 计数（`grep -c` 于 `refs/m1disasm/SRC`，含定义行）：`DrawRoom` 2
 
 | 面 | ROM | Rust 现状 | 判定 |
 |---|---|---|---|
-| 房间记录 → 敌槽 | `EnemyLoop` type1 → `LoadEnemy` | `crates/game-core/src/world/room_draw.rs:823 load_enemy`（全径：`IsSlotTaken`/`GetEnemyType`/`LEB4D`/`LEB6E`/`InitEnemyFacing`/`InitEnemyForce`） | **一致** |
+| 房间记录 → 敌槽 | `EnemyLoop` type1 → `LoadEnemy` | `crates/legacy-core/src/world/room_draw.rs:823 load_enemy`（全径：`IsSlotTaken`/`GetEnemyType`/`LEB4D`/`LEB6E`/`InitEnemyFacing`/`InitEnemyForce`） | **一致** |
 | 每型属性表 | §2.1 十张表 | `crates/game-data/src/assets.rs:322 enemy_health`、`:327 enemy_force_speed_delay`、`:329 enemy_init_delay`、`:330 enemy_facing`、`:1256 enemy_movement_choice_offset`、`:1384 enemy_movement_choices` | **一致**（按区取表） |
-| 槽清零 | `DestroyEnemies 07:C8BB` | `crates/game-core/src/world/elevator.rs:416 destroy_enemies`（`$0097-$00DE` + `$6AF4` 起 256 B，逐址照录） | **一致**（含原版过清） |
-| Squeept 随需生成 | `SpawnMapEnemy 07:EDF8` → `GetEnemyData` | `crates/game-core/src/pickup/spawn.rs:50 spawn_item` 的 type 1 分支是 **DIVERGENCES 记账桩**（压 `$EDF8`，不生成敌人） | **缺失（待移植）** |
+| 槽清零 | `DestroyEnemies 07:C8BB` | `crates/legacy-core/src/world/elevator.rs:416 destroy_enemies`（`$0097-$00DE` + `$6AF4` 起 256 B，逐址照录） | **一致**（含原版过清） |
+| Squeept 随需生成 | `SpawnMapEnemy 07:EDF8` → `GetEnemyData` | `crates/legacy-core/src/pickup/spawn.rs:50 spawn_item` 的 type 1 分支是 **DIVERGENCES 记账桩**（压 `$EDF8`，不生成敌人） | **缺失（待移植）** |
 | 6 敌上限 | `Ens instanceof En 6` | 敌槽常量 6，`room_draw.rs` 遍历 `0..6` | **一致** |
 | `$0400` 本体进房清零 | 未在 `MoreInit`/`DestroyEnemies` 显式整块清 | 无对应整块清（依赖装载覆盖） | **待核对**（§7 H1） |
 
@@ -241,8 +241,8 @@ grep -n "DestroyEnemies: ; 07:C8BB" -A 14 refs/m1disasm/SRC/prg7_engine.asm | se
 | 进房清零 | `prg7_engine.asm:1830-1844`（MoreInit RAM 环）、`:1948-1965`（DestroyEnemies） |
 | 每帧敌更新顺序 | `prg7_engine.asm:10660-10668`（UpdateAllEnemies，X=$50→$00） |
 | 随需生成 | `prg7_engine.asm:9497-9517`（ChooseSpawningRoutine 表 + SpawnMapEnemy） |
-| Rust 装载 | `crates/game-core/src/world/room_draw.rs:823-900` |
-| Rust 清零 | `crates/game-core/src/world/elevator.rs:416-432` |
+| Rust 装载 | `crates/legacy-core/src/world/room_draw.rs:823-900` |
+| Rust 清零 | `crates/legacy-core/src/world/elevator.rs:416-432` |
 | Rust 表取数 | `crates/game-data/src/assets.rs:322/327/329/330/1256/1384` |
-| Rust Q 弹缺口 | `crates/game-core/src/pickup/spawn.rs:50-75`（type1=DIVERGENCES 桩） |
+| Rust Q 弹缺口 | `crates/legacy-core/src/pickup/spawn.rs:50-75`（type1=DIVERGENCES 桩） |
 | ROM 身份 | `sha256 e6e6b701…65b6` |

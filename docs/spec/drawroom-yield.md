@@ -2,7 +2,7 @@
 
 Status: draft（可实施契约；`crates/` 零改动）
 依据：#492 `docs/findings/iter-phase-origin.md`、FCEUX 现采 `/tmp/pc_e.tsv` 与 `/tmp/pc_frame2.tsv`、
-`refs/m1disasm/SRC/prg7_engine.asm`、`reference/seed/metroid.asm`、`crates/game-core/src/world/room_draw.rs`。
+`refs/m1disasm/SRC/prg7_engine.asm`、`reference/seed/metroid.asm`、`crates/legacy-core/src/world/room_draw.rs`。
 
 ## 0. 结论（先给可执行的那一句）
 

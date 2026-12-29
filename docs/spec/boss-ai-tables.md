@@ -1,7 +1,7 @@
 # 三只 Boss 的 AI 状态机与常量表（Kraid / Ridley / MotherBrain）
 
 > 任务：#107（B11 前置）。范围：三只 Boss 的状态字节、每状态每帧动作、hp/伤害/计时常量、出现前置，
-> 以及与 `crates/game-core/src/enemy/` 已端口部分的逐项对照。
+> 以及与 `crates/legacy-core/src/enemy/` 已端口部分的逐项对照。
 >
 > 口径说明（与 `docs/design/typed-struct-plan.md` 的批次名对齐）：计划里的「B3」是敌人槽 typed 化，
 > 本卡按**内容**论证「Boss 行为规格」，不按批次名。卡面写「B11 前置」，即 B11（Boss 实现）开工前的取证。
@@ -493,7 +493,7 @@ MBSpawnDoor bank03:9F69 off=0xDF79 A5 50 18 65 4F 38 2A 29
 
 ## 7. 与 Rust 已端口部分的对照
 
-对照范围：`crates/game-core/src/enemy/{kraid,ridley,mother_brain}.rs`、`enemy/framework.rs`、
+对照范围：`crates/legacy-core/src/enemy/{kraid,ridley,mother_brain}.rs`、`enemy/framework.rs`、
 `world/room_draw.rs`（敌记录装载）、`pickup/spawn.rs`（特殊物品分派）。只列差异，不判对错。
 
 ### 7.1 已一致（逐项核对过锚点）
@@ -559,8 +559,8 @@ sed -n '392,398p' refs/m1disasm/SRC/ridley/rooms.asm
 sed -n '120,140p' refs/m1disasm/SRC/tourian/items.asm
 
 # 5) Rust 缺口定位
-grep -rn '0x687B\|0x687C\|KRAID_RIDLEY_PRESENT' crates/game-core/src
-grep -n '0xEEAE\|it_MotherBrain' -r crates/game-core/src/pickup/
+grep -rn '0x687B\|0x687C\|KRAID_RIDLEY_PRESENT' crates/legacy-core/src
+grep -n '0xEEAE\|it_MotherBrain' -r crates/legacy-core/src/pickup/
 ```
 
 ## 9. 假设区（C 级，均带推翻方法）

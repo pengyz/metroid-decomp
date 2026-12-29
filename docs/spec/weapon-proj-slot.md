@@ -6,7 +6,7 @@
 
 | 检查 | 命令 | 读数 |
 |---|---|---|
-| 单元/集成 | `cargo test -p game-core --lib` / `--workspace` | 1282 / 1486 全绿 |
+| 单元/集成 | `cargo test -p legacy-core --lib` / `--workspace` | 1282 / 1486 全绿 |
 | 弹体路径帧对拍 | `tools/l4_diff_run.py run case-shootprobe-probe` | 一致 4 · 失配 0 |
 | 门弹命中路径 | `tools/l4_diff_run.py run case-mechanism-door-transition` | 一致 6 · 失配 0 |
 | 世界/房间载入路径 | `tools/l4_diff_run.py run case-leftwalk-probe` | 一致 6 · 失配 0 |
@@ -22,10 +22,10 @@
 ## S3 范围与盲区
 
 **已迁移的消费者**（`$03D0-$03FF` 的裸地址算术全部消失）：
-- `crates/game-core/src/weapon/projectile.rs`：`update_samus_projectiles`、`bullet_explode`、`update_bullet`、`update_bullet_explode`、`uw_collision_detection`、`samus_projectile_hit_door_or_statue`；
-- `crates/game-core/src/world/room_draw.rs`：载房清屏的弹槽环。
+- `crates/legacy-core/src/weapon/projectile.rs`：`update_samus_projectiles`、`bullet_explode`、`update_bullet`、`update_bullet_explode`、`uw_collision_detection`、`samus_projectile_hit_door_or_statue`；
+- `crates/legacy-core/src/world/room_draw.rs`：载房清屏的弹槽环。
 
-**明确留在 next 的生产者**（发射路径，属 `samus` 批次边界）：`crates/game-core/src/samus/handler.rs` 的 `fire_samus_projectile_forwards`（:485）与另一发射入口（:546），仍以 `base = 0x0300 + slot` 写 10 个字段。
+**明确留在 next 的生产者**（发射路径，属 `samus` 批次边界）：`crates/legacy-core/src/samus/handler.rs` 的 `fire_samus_projectile_forwards`（:485）与另一发射入口（:546），仍以 `base = 0x0300 + slot` 写 10 个字段。
 
 **判据盲区（必须记住）**：`tools/no_raw_addr.py` 的 `ADDR_RE` **只认 `0x0300/0x0316` 这类字面量与 `0x0300 + off` 形**，对 `$03D0-$03FF` 字面量失明；`FAMILIES` 里的 `samus-projectile` 项因不可达已删除。故该门的计数不能当作本批判据，本批的实际判据是「本文件内该族的地址算术归零」，由上方清单机械核对。账本已由 `tools/no_raw_addr.py --write` / `tools/raw_surface.py --write` 收紧（no-raw-addr 461→458、raw-surface 1055→883），复核实测「把删掉的裸读加回」现在会在棘轮上体现。首版 `130927a6` 曾被判 fail，错误见末节「被推翻的假设」。
 > 上位：[ram-layer-retirement-plan.md](../design/ram-layer-retirement-plan.md) 第 1 批 `weapon` 域。
@@ -35,9 +35,9 @@
 `SamusProjectiles` 是三个 16 B 的 `Object` 槽（`$03D0/$03E0/$03F0`），字段布局照
 `refs/m1disasm/SRC/constants_ram.asm:217-240` 的 `.struct Object`。
 
-关键事实：**该 48 B 区域已有 typed 声明层** —— `crates/game-core/src/memmap/samus_projectile_face.rs`
+关键事实：**该 48 B 区域已有 typed 声明层** —— `crates/legacy-core/src/memmap/samus_projectile_face.rs`
 的 `SamusProjectileFace`（`BASE=$03D0`、`SLOT_LEN=16`、`SLOTS=3`、`FIELDS` 表 16 字段逐条带 asm 行号、
-`decode/encode` 与 `get_byte/set_byte` 互为镜像），并在 `crates/game-core/src/memmap/nesmap.rs:336`
+`decode/encode` 与 `get_byte/set_byte` 互为镜像），并在 `crates/legacy-core/src/memmap/nesmap.rs:336`
 注册为 `SpanKey::Owner`（卡 #138）。
 
 因此本批的真问题不是「再造一个结构体」，而是：**消费者还没走 face，face 也还不是真源**。
@@ -46,7 +46,7 @@ S3 起全部围绕这一点，禁止再注册第二个 Owner 或第二份投影�
 ## 字段表（`Object`，已取证）
 
 证据：`constants_ram.asm:217-240`（声明行逐条）+ `refs/m1disasm/out/M1_NES_NTSC.sym:10483-10518`
-（`SamusProjectiles.0/.1/.2`）+ `crates/game-core/src/world/object.rs:19-45`（Rust 侧同名常量）。
+（`SamusProjectiles.0/.1/.2`）+ `crates/legacy-core/src/world/object.rs:19-45`（Rust 侧同名常量）。
 
 | 槽内偏移 | 字段 | 弹体上的用途 |
 |---|---|---|
@@ -78,7 +78,7 @@ A 级补充（asm 实体，非代码注释自证）：
 
 ## 消费者现状（S4 的范围）
 
-`crates/game-core/src/weapon/projectile.rs` 共 **107 处** `read_ram/write_ram`，但同一文件混着
+`crates/legacy-core/src/weapon/projectile.rs` 共 **107 处** `read_ram/write_ram`，但同一文件混着
 五类对象，S4 只收第一类：
 
 | 对象 | 地址 | 本批是否迁移 |

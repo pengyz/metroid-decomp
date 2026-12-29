@@ -1,6 +1,6 @@
 # #199 lag 判定面改用实测体口径：V1 权重式退役
 
-> 任务 #199。写面：`crates/game-core/src/frame/`、本文件。
+> 任务 #199。写面：`crates/legacy-core/src/frame/`、本文件。
 > 依据：#195 `docs/spec/lag-decision-rule.md`（R_COUNT 不可判、R_MEASURED 规则形）、
 > #192 `docs/findings/lag-intraframe-phase.md`（段表/实测体）、#183（NMI_FIXED=5,100）。
 
@@ -20,7 +20,7 @@
 4. **回归没有把首分歧吃掉**：2400 帧首分歧仍是 `f1861 $0401 off1 emu110/rust109 8B`
    （与改前相同），分歧帧 536→364；全片读数见 §4。
 
-## 1. 实现（`crates/game-core/src/frame/tick.rs`）
+## 1. 实现（`crates/legacy-core/src/frame/tick.rs`）
 
 ```rust
 pub(crate) const LAG_BODY_BUDGET_CYCLES: u32 =
@@ -48,7 +48,7 @@ pub(crate) fn lag_decision_measured(cfg, body_cycles, carry_prev) -> (u32, u32) 
 
 ## 2. 锚点单测
 
-`crates/game-core/src/frame/tick.rs::tests_work_breakdown::measured_rule_anchors_from_192_bodies`：
+`crates/legacy-core/src/frame/tick.rs::tests_work_breakdown::measured_rule_anchors_from_192_bodies`：
 
 | 帧 | body（#192 实测） | carry_prev | dropped | carry_next | 口径 |
 |---|---:|---:|---|---:|---|
@@ -59,9 +59,9 @@ pub(crate) fn lag_decision_measured(cfg, body_cycles, carry_prev) -> (u32, u32) 
 复跑：
 
 ```bash
-cargo test -p game-core --lib measured_rule_anchors_from_192_bodies -- --nocapture
-cargo test -p game-core --lib six_active_slots_trigger_measured_budget -- --nocapture
-cargo test -p game-core --lib slots_and_columns_sum_to_total -- --nocapture
+cargo test -p legacy-core --lib measured_rule_anchors_from_192_bodies -- --nocapture
+cargo test -p legacy-core --lib six_active_slots_trigger_measured_budget -- --nocapture
+cargo test -p legacy-core --lib slots_and_columns_sum_to_total -- --nocapture
 ```
 
 ## 3. 2400 帧回归（改前/改后并列）

@@ -41,7 +41,7 @@ python3 tools/tas_replay_diff.py replay \
 
 卡面 writeScopes 写的是 `crates/game-shell/game-shell-pc/src/main.rs（rust_screenshot）`，但 #365 起 rust 腿二进制在
 `crates/game-oracle/src/bin/rust_screenshot.rs`，不在本卡写面；已改 9 行（参数解析 + 应用模式），**已在 #516 thread seq1 报备请追认**。
-`crates/game-core/` 零改动；`tools/scenario_run.py` 零改动。
+`crates/legacy-core/` 零改动；`tools/scenario_run.py` 零改动。
 
 ## 5. 回归
 

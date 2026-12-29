@@ -93,7 +93,7 @@ Stage B 现代化     宽屏、UI、音频重制、modding 缝（保真验收之
 ### 3.4 Rust 技术栈
 
 同 gunnac：bevy 或 sdl2/macroquad + wgpu；cpal/kira；serde + TOML/RON；glam；
-`game-core`（纯逻辑）+ `game-platform`（trait）+ `game-oracle`（差分宿主）分层。
+`legacy-core`（纯逻辑）+ `game-platform`（trait）+ `game-oracle`（差分宿主）分层。
 
 ## 4. Metroid 特定难点
 

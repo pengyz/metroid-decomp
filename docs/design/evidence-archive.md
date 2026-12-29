@@ -52,7 +52,7 @@ git status --porcelain -- <path>
 
 | # | 卡标题 | 最终产物 | commit / 状态 | `merge-base --is-ancestor` 结果 | 判定 |
 |---:|---|---|---|---|---|
-| 393 | frame boot 寄存器簇 typed 化 | `crates/game-core/src/frame/boot.rs`（+57/−26） | `fbd03f76` | `rc=0` | ✅ 落地 |
+| 393 | frame boot 寄存器簇 typed 化 | `crates/legacy-core/src/frame/boot.rs`（+57/−26） | `fbd03f76` | `rc=0` | ✅ 落地 |
 | 395 | L4 余 7 格定界规格 | `docs/spec/l4-remaining-cells.md` | `329120a7` | `rc=0` | ✅ 落地 |
 | 397 | f467 5B 规格 | `docs/spec/f467-fix-plan.md` | `329120a7` | `rc=0` | ✅ 落地 |
 | 400 | frame 域内存退役面 | `docs/design/memory-retirement-frame.md` | `542e312d` | `rc=0` | ✅ 落地 |

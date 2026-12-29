@@ -1,6 +1,6 @@
 # DrawRoom rom 模式端到端 + f482–f485 双键表（#510）
 
-> 范围：`crates/game-core/src/frame/`（`rom_trace.rs`、`engine.rs`）、`crates/game-core/src/world/mod.rs`
+> 范围：`crates/legacy-core/src/frame/`（`rom_trace.rs`、`engine.rs`）、`crates/legacy-core/src/world/mod.rs`
 > （`RoomDrawMode` 重导出）、`crates/game-shell/game-shell-pc/src/main.rs`（**越界 2 处，见 §6**）。
 > 默认 `off` 路径零变化。
 

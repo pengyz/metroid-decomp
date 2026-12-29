@@ -27,7 +27,7 @@ asm 规定：`SamusEnterDoor` 一旦命中必然留下三件签名——`DoorDel
 ### P0-2 决定性写点那一帧不在任何观察面内，提交信息与数据矛盾
 
 - rust 缺帧集合含 **482/483**（`compared=1168=584×2`；相位契约见
-  `crates/game-core/src/frame/engine.rs:107-120`：房间载入期是 iteration span，不产行）。
+  `crates/legacy-core/src/frame/engine.rs:107-120`：房间载入期是 iteration span，不产行）。
 - `room=$17` 只存在于 mesen 的 f482–483；因此报告里 `distinct{room:5}` 实为
   `{0x00,0xFF,0xF1,0xF2,0xF4}`——**目标房 0x17 一格都没进比较**。
 - `3ec344f9` 的提交信息写「482=`$17`…两侧逐帧一致」，与数据相反。

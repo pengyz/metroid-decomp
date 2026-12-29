@@ -17,7 +17,7 @@
 
 换算：房间 = 16×16 metatile 网格 → 32×32 tile 网格（metatile `(r,c)` 占 tile 行 `2r,2r+1`、列 `2c,2c+1`）。门柱 3 metatile 高 ⇒ 6 tile 行；门瓦块最下一行 +1 即「门站立面」所在 tile 行，站立高度 = `(行号)×8` px。
 
-判据（与引擎一致，见 `crates/game-core/src/samus/physics.rs:1362` `collision_point_samus` 与 `IsWalkableTile 07:E800`）：
+判据（与引擎一致，见 `crates/legacy-core/src/samus/physics.rs:1362` `collision_point_samus` 与 `IsWalkableTile 07:E800`）：
 - tile `< $80`：固实；`$80-$9F`：可破坏；`$A0-$DF`：可穿过（含门瓦）；`$E0+`：特殊。
 - 「地面同层」判定 = 门站立面 tile 行 == 该房间主地面行。主地面行取「从下往上第一个满足『本行 ≥16 连续固实、其上 ≥16 连续非固实』的行」（即 Samus 在房间出生落点站立的那一层）。
 

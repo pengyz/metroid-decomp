@@ -13,7 +13,7 @@
 3. 终裁（lead 覆写自身初判）：**投影层整体退役**（非降格、非 fixtures）。
 
 ## 删除面（本批 commit 谱系）
-- game-core：engine/（17,215 行/543 投影签名 fn）、verify_shim/（6,931）、l2ports.rs
+- legacy-core：engine/（17,215 行/543 投影签名 fn）、verify_shim/（6,931）、l2ports.rs
   （3,281）、lib.rs L2In/L2Out 契约类型、三处 engine 等价测试 mod
 - game-oracle：l2.rs、cpu6502.rs（仅 L2 casegen 消费）、bins l2-casegen/l2-diff、
   tests/l2_engine.rs

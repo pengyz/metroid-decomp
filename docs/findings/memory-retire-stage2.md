@@ -1,12 +1,12 @@
 # MemoryManager 退役第二阶段：raw 面首批收敛 + render 四模块方向
 
 证据日期：2026-12-08；HEAD 基线 `d9f315e5`（#445 已入库）。
-写面：`crates/game-core/src/{frame,memmap,render}/`；本文件 `docs/findings/` 属交付文档（卡面第 5 条要求，已在 thread 报备越界）。
+写面：`crates/legacy-core/src/{frame,memmap,render}/`；本文件 `docs/findings/` 属交付文档（卡面第 5 条要求，已在 thread 报备越界）。
 
 ## 1. 基线（改前）
 
 ```
-grep -rn "read_ram(\|write_ram(" crates/game-core/src --include=*.rs | wc -l
+grep -rn "read_ram(\|write_ram(" crates/legacy-core/src --include=*.rs | wc -l
 3671
 ```
 
@@ -14,7 +14,7 @@ grep -rn "read_ram(\|write_ram(" crates/game-core/src --include=*.rs | wc -l
 
 改后同一命令：**3439**（−232，卡面要求 ≥150；nmi/ppuctrl 两族保留裸读写，见 §2 末）。
 
-新增 typed 访问器（`crates/game-core/src/frame/memory.rs`）：
+新增 typed 访问器（`crates/legacy-core/src/frame/memory.rs`）：
 
 | 访问器 | RAM | 语义（asm 锚） |
 |---|---|---|
@@ -54,10 +54,10 @@ grep -rn "read_ram(\|write_ram(" crates/game-core/src --include=*.rs | wc -l
 
 ## 4. render 四模块方向
 
-卡面点名的四模块实现已迁 `crates/game-core/src/present_nes/`；`crates/game-core/src/render/` 只剩 `mod.rs` 再导出（0 反向依赖）：
+卡面点名的四模块实现已迁 `crates/legacy-core/src/present_nes/`；`crates/legacy-core/src/render/` 只剩 `mod.rs` 再导出（0 反向依赖）：
 
 ```
-grep -n "use crate::" crates/game-core/src/present_nes/{oam,gfx,enemy_sprite,render}.rs
+grep -n "use crate::" crates/legacy-core/src/present_nes/{oam,gfx,enemy_sprite,render}.rs
 oam.rs:341/503  #[cfg(test)] use crate::frame::Manager
 oam.rs:600      #[cfg(test)] use crate::samus::state::SamusStatus
 gfx.rs:19       use crate::state::Manager
@@ -79,7 +79,7 @@ render.rs:11    use crate::state::RenderState
 
 ## 5. 回归（改后实读）
 
-- `cargo test -p game-core --lib`：**1236 passed**（新增 `typed_new_zero_page_accessors_round_trip`）。
+- `cargo test -p legacy-core --lib`：**1236 passed**（新增 `typed_new_zero_page_accessors_round_trip`）。
 - `python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/p447.json`：**rc=0**，compared 2362、diverge 1917（与改前同）。
 - `python3 tools/tas_replay_diff.py replay --frames 2400 --start 28`：首分歧 **f467 `$0405` 5B**（emu 0 / rust 0x40），`/tmp/r447/report.json`。
 - L4：`python3 tools/l4_fceux_judge.py --ref-dir shots_fceux/gen1` → **172/22/150/0**（与改前同）。

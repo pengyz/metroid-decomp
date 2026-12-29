@@ -17,7 +17,7 @@
 新用例 `cases/case-password-justin.txt`（JUSTIN BAILEY 密码进场，frames 2600，12 显式采集点
 +capture_every 30 game）双腿对拍：**title/menu 2 点 0px 全同；其余 10 点被 Rust 腿 unported
 缺口阻塞（非像素 diff）**——密码屏 VRAM 装载地址 `0x99E3` 在
-`crates/game-core/src/frame/title_bridge.rs:217` `prepare_vram` 的 match 表缺失，
+`crates/legacy-core/src/frame/title_bridge.rs:217` `prepare_vram` 的 match 表缺失，
 命中 `unported!` fail-loud 桩，帧 504 起渲染链断裂。**不入 ratchet**（blocked 集合只减不增，
 本用例 10 个 blocked 采集点不能入库）；归因落档等修复后重跑再议 13→14。
 
@@ -43,7 +43,7 @@
   `ldx #<L99E3 / ldy #>L99E3 / jsr PreparePPUProcess_`（:2399-2401）；
   L99E3 定义在 prg0_title.asm:3560 = `VRAMStructData $2088, "PASS WORD PLEASE"`（NES_NTSC 支）
   + `VRAMStructDataRepeat $23C0, $10` 属性表清零。
-- Rust：`prepare_vram`（crates/game-core/src/frame/title_bridge.rs:210-218）match 仅
+- Rust：`prepare_vram`（crates/legacy-core/src/frame/title_bridge.rs:210-218）match 仅
   `0x82F4`（INTRO_BG）/`0x9984`（START_CONTINUE，r25 补）两臂；`0x99E3` 落 `other` 臂
   `crate::unported!(&format!("bank00:{other:04X}-PrepareVram"))`（:217）。
 - 触发帧 504：密码屏装载（标题相位推进至密码入口）——与卡 A 帧号契约吻合
@@ -63,7 +63,7 @@ analysis/traces/case-password-justin.frames.jsonl：
 
 ## 处置
 
-1. **不修**（porter 写面限定：crates/game-core/ 逻辑禁碰）——报回 lead 派修：
+1. **不修**（porter 写面限定：crates/legacy-core/ 逻辑禁碰）——报回 lead 派修：
    修复面=game-data 烘焙 L99E3 struct（tools/bake_vram_structs.py 扩）+
    title_bridge.rs prepare_vram 补 `0x99E3` 臂（可能连带 InitPasswordFontGFX/
    DisplayInputCharacters 深件，见 title_bridge.rs:200-204 注释「未烘焙面随件爆」）。

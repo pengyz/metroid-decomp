@@ -30,7 +30,7 @@ registry 行形（tools/port_map_registry.jsonl）：
 `{bank_addr, symbol, rust_module, rust_fn, status, l2_case_ids, l3_scenarios, l4_scenarios}`
 - bank_addr 形：`07:D002`（bank:addr 规范化，与 m1disasm 注释形一致）
 - status 勾格四态：`未实现→已实现→有L2→已验证`（D7 左移）
-- 归宿优先级：①game-core 纯逻辑 fn（无 I/O/确定性）②game-data 数据表直读
+- 归宿优先级：①legacy-core 纯逻辑 fn（无 I/O/确定性）②game-data 数据表直读
   ③`unported!` 桩（fail-loud 爆 bank:addr）——三者恰居其一
 
 双射核算法（port_coverage.py）：

@@ -18,7 +18,7 @@
 
 | 站点 | 文件:行（HEAD `1c615da5`） | 当前调用序 | 等待条件/状态 | 级 |
 |---|---|---|---|---|
-| InitBank2 Norfair | `crates/game-core/src/frame/boot.rs:292`（同段 `:291-294`；`screen_off_wait` 在 `:291`） | `set_game_mode(0)` → `screen_off_wait` → **`iter_wait`** → `init_norfair_gfx` → `iter_bogged(2)` → `nmi_on` | ROM `InitBank2 07:C583`：`GameMode=0`→`ScreenNmiOff`(含 wait)→`InitNorfairGFX`→`NMIOn`；等待=1 NMI | A（asm 1441-1447） |
+| InitBank2 Norfair | `crates/legacy-core/src/frame/boot.rs:292`（同段 `:291-294`；`screen_off_wait` 在 `:291`） | `set_game_mode(0)` → `screen_off_wait` → **`iter_wait`** → `init_norfair_gfx` → `iter_bogged(2)` → `nmi_on` | ROM `InitBank2 07:C583`：`GameMode=0`→`ScreenNmiOff`(含 wait)→`InitNorfairGFX`→`NMIOn`；等待=1 NMI | A（asm 1441-1447） |
 | InitBank3 Tourian | `:313`（同段 `:312-315`） | 同上，`init_tourian_gfx` + `MetroidData` 14B 拷贝 | `InitBank3 07:C590`，等待=1 NMI | A（asm 1449-1470） |
 | InitBank4 Kraid | `:337`（同段 `:336-339`） | 同上，`init_kraid_gfx` | `InitBank4 07:C5B6`，等待=1 NMI | A（asm 1472-1478） |
 | InitBank5 Ridley | `:352`（同段 `:351-354`） | 同上，`init_ridley_gfx` | `InitBank5 07:C5C3`，等待=1 NMI | A（asm 1480-1486） |
@@ -32,7 +32,7 @@
 
 ### 2.1 新增状态字段（`state.rs` 的 `Manager`，字段名可按实现者习惯改）
 
-`Manager` 定义在 `crates/game-core/src/state.rs:105`（`frame/memory.rs:10-11` 只是 `pub use` + `impl Manager`），
+`Manager` 定义在 `crates/legacy-core/src/state.rs:105`（`frame/memory.rs:10-11` 只是 `pub use` + `impl Manager`），
 `Default` 是手写实现（`state.rs:210-218`），新增字段必须同时在 `Default` 里补 `boot_bank_resume: None`。
 
 ```rust
@@ -96,8 +96,8 @@ fn finish_bank2(mem: &mut Manager) {
 > `frame/memory.rs` 只保留 `impl Manager` 方法。
 
 ```diff
---- a/crates/game-core/src/state.rs
-+++ b/crates/game-core/src/state.rs
+--- a/crates/legacy-core/src/state.rs
++++ b/crates/legacy-core/src/state.rs
 @@
  pub struct Manager {
 +    /// boot InitBank 的跨帧续跑点：None=不在续跑；Some(1..=5)=等下一 NMI 后继续该 bank 的 GFX/NMIOn。
@@ -111,8 +111,8 @@ fn finish_bank2(mem: &mut Manager) {
 ```
 
 ```diff
---- a/crates/game-core/src/frame/boot.rs
-+++ b/crates/game-core/src/frame/boot.rs
+--- a/crates/legacy-core/src/frame/boot.rs
++++ b/crates/legacy-core/src/frame/boot.rs
 @@
  pub fn check_bank_switch(mem: &mut Manager) {
 +    if let Some(idx) = mem.boot_bank_resume.take() {
@@ -192,7 +192,7 @@ fn finish_bank2(mem: &mut Manager) {
 - 复跑（实现后）：
   ```bash
   python3 tools/parity_guard.py                 # TAS f467 $0405 5B / L4 172/22/150/0
-  cargo test -q -p game-core --lib
+  cargo test -q -p legacy-core --lib
   python3 gates/cli.py check                    # 目标 PASS25/0/3/1
   # 逐帧：analysis/verify/431/analyze_boot.py 同口径重跑
   ```

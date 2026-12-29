@@ -55,7 +55,7 @@ work(f) = b + 4·w5        （对 f1859 与 f1860 同式、同值）
 - ROM 里**没有周期开销表**；6502 的周期是行为出来的，asm 指针（`UpdateAllEnemies` 族、`07:DB2F` 等）只能说明哪些路径执行，不能直接给出周期数；
 - 现有 `w[8]=300 / w[9]=800 / w[10]=600` 来自 `docs/spec/scroll-work-accounting.md` §4 的 **Kraid 场景实测拟合**，本身不是 ROM 表；type5 从未标定；
 - 「不是凑数」的唯一硬口径是 **NMI 级实测周期**（`cyc@NMI入口 → 出口` 差值），这正是 #177 §6.1 写的「需要 cycle 探针，没有这条数据任何权重都是猜」；
-- 本卡 writeScope 只有 `crates/game-core/src/frame/` 与本文档，不含 `tools/`，所以探针不在本卡能力内。
+- 本卡 writeScope 只有 `crates/legacy-core/src/frame/` 与本文档，不含 `tools/`，所以探针不在本卡能力内。
 
 据此不能把 type5 权重抬到 3000 去凑：那会让整段带 Crawler 的帧全部判 lag（f1850–f1866 全部掉），属规格 §6.2 明令禁止的「用平摊权重凑」。
 
@@ -67,7 +67,7 @@ work(f) = b + 4·w5        （对 f1859 与 f1860 同式、同值）
 
 ## 6. 门禁与边界
 
-- `cargo test -q -p game-core`：`passed=1227 failed=0 ignored=1`（本卡未改代码，与 #176 后基线同）。
+- `cargo test -q -p legacy-core`：`passed=1227 failed=0 ignored=1`（本卡未改代码，与 #176 后基线同）。
 - `gates/cli.py check`：`SUMMARY: PASS=24 FAIL=0 SKIP=3 TOLERATED=1`。
 - 边界：只新增本文件；`crates/`、`tools/`、`oracle/` 零改动。
 
@@ -99,5 +99,5 @@ PY
 |---|---|
 | 首分歧与停拍形态 | #177 `docs/spec/f1861-fix-plan.md` §1–§2（HEAD `0ee5c851`，`/tmp/r177`） |
 | 计费输入逐帧表 | 本轮 §2（同一 `/tmp/r177/rust.state.jsonl`，字段 `$6AF4` 区） |
-| 计费公式 | `crates/game-core/src/frame/tick.rs:730-756`、`crates/game-core/src/world/room_draw.rs` 的 `BASE_FRAME_CYCLES/COLUMN_STREAM_CYCLES/enemy_frame_cost` |
+| 计费公式 | `crates/legacy-core/src/frame/tick.rs:730-756`、`crates/legacy-core/src/world/room_draw.rs` 的 `BASE_FRAME_CYCLES/COLUMN_STREAM_CYCLES/enemy_frame_cost` |
 | 权重来源 | `docs/spec/scroll-work-accounting.md` §4（Kraid 三型实测拟合） |

@@ -233,13 +233,13 @@ $00    ; VRAMStructEnd
 复现（无需 emu）：
 
 ```bash
-grep -n "events.push((0x1[0-9],\|events.push((0x0F," crates/game-core/src/title/mod.rs
-grep -n "fn apply_title_step" -A6 crates/game-core/src/title/state.rs
-grep -n "0x69B0" crates/game-core/src/title/mod.rs
+grep -n "events.push((0x1[0-9],\|events.push((0x0F," crates/legacy-core/src/title/mod.rs
+grep -n "fn apply_title_step" -A6 crates/legacy-core/src/title/state.rs
+grep -n "0x69B0" crates/legacy-core/src/title/mod.rs
 ```
 实跑：前两条分别命中 `:1043-1054` 那十行与 `state.rs:270-277`（`mem.write_ram(addr,v)`，`addr<0x2000` 直接落零页）；第三条命中 `:1101` 的 `face.wram[0x69B0]`。
 
-**结论**：结局链的**逻辑骨架**已按 asm 分段移植，但**状态字节没有落到 ROM 地址**，且会覆盖手柄状态（`$0014/$0015`）。（已查 `crates/game-core/src/` 无任何「槽号→真地址」映射层：`apply_title_step` 是唯一应用面；若后续发现映射层，请在实现卡更正本条。）L4 目前没有拍到结局段，所以门禁不会红——这与 `#67` 的「本体已端口、连接点缺失」同类。属实现卡要修的 A 级缺陷，本文不改代码。
+**结论**：结局链的**逻辑骨架**已按 asm 分段移植，但**状态字节没有落到 ROM 地址**，且会覆盖手柄状态（`$0014/$0015`）。（已查 `crates/legacy-core/src/` 无任何「槽号→真地址」映射层：`apply_title_step` 是唯一应用面；若后续发现映射层，请在实现卡更正本条。）L4 目前没有拍到结局段，所以门禁不会红——这与 `#67` 的「本体已端口、连接点缺失」同类。属实现卡要修的 A 级缺陷，本文不改代码。
 
 **行为待验（B）**：段 5 的滚动只在 `title/mod.rs` 里改 `SCROLL_Y`/`PPUCTRL`，真正的「露出的 4 行由 NMI 补写」依赖 `LoadCredits`；Rust 侧尚无对应 NMI 面，L4 在结局段会出现整屏文本缺失（须在实现卡里接 `CreditsPtrTable`）。
 
@@ -315,5 +315,5 @@ EOF
   （`$0300` 到 f1256 才变，佐证 f1250–1255 不是 EndGame 段）。modern `tick_ending` 每 tick 都增 `tick_count`，故结局段相位
   不齐（`ending_kind` oracle f2451 / modern f2465，14 帧；credits `world.scroll_y` 相位差 5 次递增=20 帧，
   modern 自 f3221 已为 1）→ 已知差 17。
-- 现代投影：`crates/game-rules-nes/src/sim.rs scroll_y()` 在 Ending 模式返回 `EndingState::scroll_y`
-  （NES 同一 `$FC`）；`ending.rs` 状态机单测另见 `crates/game-rules-nes/src/ending.rs`。
+- 现代投影：`crates/game-core/src/sim.rs scroll_y()` 在 Ending 模式返回 `EndingState::scroll_y`
+  （NES 同一 `$FC`）；`ending.rs` 状态机单测另见 `crates/game-core/src/ending.rs`。

@@ -28,7 +28,7 @@ python3 tools/parity.py tas --frames 600 --start 28 --json-out /tmp/f397.json
 
 ## §2 `$0405` 定名与邻域
 
-`$0405` = `ObjectSlots` 的 `Ens.0.DATA05`（6 个敌人槽，16B/槽；字段偏移见 `crates/game-core/src/memmap/object_slot_face.rs:90-110`）。
+`$0405` = `ObjectSlots` 的 `Ens.0.DATA05`（6 个敌人槽，16B/槽；字段偏移见 `crates/legacy-core/src/memmap/object_slot_face.rs:90-110`）。
 bit6 是 Resting 翻转位；`$0405/$0425/$0445/$0455` 分别为 slot0/2/4/5 的 DATA05，`$0459` 是 slot5 的 DELAY（`ens::DELAY`）。
 
 f464–f469（FCEUX 全片 dump / Rust `--state-out`，5 个差异地址，十六进制）：
@@ -84,11 +84,11 @@ F345 命中计数（A 级，`analysis/verify/343`/`#302` 探针；当前 HEAD �
 
 **做**：把 Rust 的首次 GameEngine/F345 延后一拍，对齐 FCEUX 的 boot 相位。落点（当前 HEAD）：
 
-- `crates/game-core/src/frame/tick.rs:330-344` 的 `main_loop_iter`：`go_main_routine` 在 tick 头读 `$1E` 后只分派一次；GameEngine 路径 `:339` 才 `INC $2D`。
-- `crates/game-core/src/frame/tick.rs:595-638` 的 `samus_intro`：`T3==0` 时写 `$1E=3` 并 return；下一 tick 才应 GameEngine。
-- `crates/game-core/src/frame/memory.rs:193-200` 的 `title_no_return` 是现有“等待续段不推进”的状态门（#341/#343 已用过）；本卡要求在 `$1E` 从 8 变为 3 的**下一 tick**仍消费一次 title 等待（状态谓词，不用帧号），把第一次 `game_engine→update_world→update_all_enemies` 推到 FCEUX 的 f468。
+- `crates/legacy-core/src/frame/tick.rs:330-344` 的 `main_loop_iter`：`go_main_routine` 在 tick 头读 `$1E` 后只分派一次；GameEngine 路径 `:339` 才 `INC $2D`。
+- `crates/legacy-core/src/frame/tick.rs:595-638` 的 `samus_intro`：`T3==0` 时写 `$1E=3` 并 return；下一 tick 才应 GameEngine。
+- `crates/legacy-core/src/frame/memory.rs:193-200` 的 `title_no_return` 是现有“等待续段不推进”的状态门（#341/#343 已用过）；本卡要求在 `$1E` 从 8 变为 3 的**下一 tick**仍消费一次 title 等待（状态谓词，不用帧号），把第一次 `game_engine→update_world→update_all_enemies` 推到 FCEUX 的 f468。
 - 受影响调用点：`frame/tick.rs:330-344` 分派、`:675-685 game_engine`、`:339` FC inc；`world/update.rs:103-110` 的 `update_all_enemies` 不改。
-- 不碰：`crates/game-core/src/enemy/slot_cycle.rs`（F345/F3AA 本体）、`frame/engine.rs` 的 gate（#392 端口不改语义）。
+- 不碰：`crates/legacy-core/src/enemy/slot_cycle.rs`（F345/F3AA 本体）、`frame/engine.rs` 的 gate（#392 端口不改语义）。
 
 ### 可证伪预测
 

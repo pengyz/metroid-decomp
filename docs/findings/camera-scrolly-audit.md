@@ -26,7 +26,7 @@
 | `world/update.rs:317`（`AreaInit` 清零） | `07:C801` |
 | `title/mod.rs:1234/1238`（标题滚动事件） | `prg0:4015/4025` |
 
-`grep -rn "SCROLL_Y" crates/game-core/src` 无旁路写点（其余为读/测试）。
+`grep -rn "SCROLL_Y" crates/legacy-core/src` 无旁路写点（其余为读/测试）。
 
 ## 3. FCEUX 实测（`/tmp/f442/rams.bin`，122700 帧，全片）
 

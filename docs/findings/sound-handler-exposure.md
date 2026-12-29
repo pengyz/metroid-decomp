@@ -6,7 +6,7 @@
 
 ## 1. 问题：已接 ≠ 已验证
 
-声链在 `crates/game-core/src/frame/sound_hook.rs` 有两条出口：
+声链在 `crates/legacy-core/src/frame/sound_hook.rs` 有两条出口：
 
 | 出口 | 现状 | 账上可见性 |
 |---|---|---|
@@ -120,7 +120,7 @@ fn sound_trace(mem: &FrameMemory, ptr: u16, depth: u8, kind: &str) {
 
 ```bash
 # 单案打点
-DSH_SOUND_TRACE=1 cargo run -q -p game-core --bin rust_screenshot \
+DSH_SOUND_TRACE=1 cargo run -q -p legacy-core --bin rust_screenshot \
   -- --schedule shots_rust/case-password-justin.sched --out /tmp/rsnd 2>/tmp/snd.log
 
 # 分 kind 计数
@@ -128,7 +128,7 @@ grep '^\[sound\]' /tmp/snd.log | sed 's/.*kind=\([a-z]*\).*/\1/' | sort | uniq -
 
 # 全案（15 sched）
 for f in shots_rust/*.sched; do n=$(basename "$f" .sched)
-  DSH_SOUND_TRACE=1 cargo run -q -p game-core --bin rust_screenshot \
+  DSH_SOUND_TRACE=1 cargo run -q -p legacy-core --bin rust_screenshot \
     -- --schedule "$f" --out /tmp/rsnd_$n 2>/tmp/snd_$n.log >/dev/null
 done
 ```

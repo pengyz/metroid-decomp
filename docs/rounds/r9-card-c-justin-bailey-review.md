@@ -6,8 +6,8 @@
 
 理由（两条可复现证伪，均 A 级）：
 
-- **F1**：`crates/game-core/src/frame/nmi.rs:724` 的 area→bank 映射与 ROM `BankTable(07:CA30)` 不符（Kraid/Tourian 互换）。该行本身是既有代码，但**本 commit 恰好改了同一函数**（守卫 `idx>=25` → `idx >= offs.len()`，并声称「贴 asm 无界查表」的 per-bank 忠实），改动把 Kraid/Tourian 区 `idx25..27` 从 **fail-loud `unported!` 爆口**变成**静默读错 bank 的调色板**——违反 AGENTS D7「缺口确定性爆在 bank:addr」的 fail-loud 纪律，且 L4 无 Kraid/Tourian 用例、门禁不可见。
-- **F2**：`data/status/baselines/baseline_history.jsonl` 本 commit 新增条目 reason 含**事实错误**：「两个未接线孤儿图形件已移出工作树（防全新 clone 掉测）」——本 commit **零文件删除**，孤儿件 `crates/game-core/src/render/sprite.rs`（4 个 `#[test]`）**仍在树中且仍不编译**。ratchet 基线的变更理由必须可核（AGENTS §9 `data/status/` 改动需证据），该句不可核且与仓库状态矛盾。
+- **F1**：`crates/legacy-core/src/frame/nmi.rs:724` 的 area→bank 映射与 ROM `BankTable(07:CA30)` 不符（Kraid/Tourian 互换）。该行本身是既有代码，但**本 commit 恰好改了同一函数**（守卫 `idx>=25` → `idx >= offs.len()`，并声称「贴 asm 无界查表」的 per-bank 忠实），改动把 Kraid/Tourian 区 `idx25..27` 从 **fail-loud `unported!` 爆口**变成**静默读错 bank 的调色板**——违反 AGENTS D7「缺口确定性爆在 bank:addr」的 fail-loud 纪律，且 L4 无 Kraid/Tourian 用例、门禁不可见。
+- **F2**：`data/status/baselines/baseline_history.jsonl` 本 commit 新增条目 reason 含**事实错误**：「两个未接线孤儿图形件已移出工作树（防全新 clone 掉测）」——本 commit **零文件删除**，孤儿件 `crates/legacy-core/src/render/sprite.rs`（4 个 `#[test]`）**仍在树中且仍不编译**。ratchet 基线的变更理由必须可核（AGENTS §9 `data/status/` 改动需证据），该句不可核且与仓库状态矛盾。
 
 其余 A/B/C/D 逐点结论见下；除 F1/F2 外，声称的 7 条主体（端口链、烘焙、锚定、findings 更正）**均证伪不成立（即属实）**，`gates/cli.py check` 实测 PASS=13 FAIL=0，`l4_ratchet_violations(default)` 实测 0 违规，ROM sha256 实测一致。
 
@@ -27,9 +27,9 @@ asm 原文（`refs/m1disasm/SRC/sound_engine.asm`）：
 
 （commit Evidence 写 `:415`，实为 `:417`；`ClearInitFlags` 实为 `:407`（任务卡写 :405）——行号漂移 2~6 行，不影响结论。）
 
-`:392` `lda SFXNoiseInitFlags / lsr / bcs SoundEngine_SilenceMusic` ↔ rust `crates/game-core/src/frame/nmi.rs:224` `if mem.read_ram(crate::ram_map::SFX_NOISE_INIT) & 1 != 0`（lsr+bcs ≡ bit0 检查）。
+`:392` `lda SFXNoiseInitFlags / lsr / bcs SoundEngine_SilenceMusic` ↔ rust `crates/legacy-core/src/frame/nmi.rs:224` `if mem.read_ram(crate::ram_map::SFX_NOISE_INIT) & 1 != 0`（lsr+bcs ≡ bit0 检查）。
 
-复用函数实读（非信注释）：`crates/game-core/src/sound/mod.rs:1259`
+复用函数实读（非信注释）：`crates/legacy-core/src/sound/mod.rs:1259`
 
 ```rust
 pub fn initialize_sound_addresses() -> (Vec<(u16, u8)>, Vec<(u16, u8)>) {
@@ -59,7 +59,7 @@ bank0 file off = `16 + bank*0x4000 + (cpu-0x8000)`：
 
 ctrl 解码 `0x50/0x48/0x60/0x44` = RLE+16/+8/+32/+4，与 asm 注释 `$23C0×$10 $00 / $23D0×$08 $55 / $23D8×$20 $FF / $23DA×$04 $F0` 吻合（`vram.rs` 解码器 `ctrl&0x3F`，0⇒256）。
 
-`crates/game-core/src/frame/title_bridge.rs` 新增臂：
+`crates/legacy-core/src/frame/title_bridge.rs` 新增臂：
 
 ```
 0x99E3 => super::vram::vram_struct_write(mem, &game_data::title::vram_structs::PASSWORD_PLEASE_VRAM_STRUCT),
@@ -99,7 +99,7 @@ ROM bank7 `$C8F0` dump：
 
 `A5 74 29 0F F0 04 46 49 A0 2F` = `lda InArea / and #$0F / beq Lx002(+4) / lsr $49 / ldy #$2F` ✓；`46 49`=lsr $49（ScrollDir，constants_ram.asm `ScrollDir db ;$49`）、`F0 04`=beq +4 ✓。lsr 的 carry 出被随后 `A0 2F`（ldy 不改标志… 实为 ldy **改** N/Z）覆盖，且下一次读标志前无人消费 carry ⇒ rust `mem.write_ram(SCROLL_DIR, sd >> 1)`（丢 carry）忠实 ✓。
 
-`frame/mainloop.rs` diff：`crate::unported!("bank07:C902-ScrollDir")` → `let sd = ...; write_ram(SCROLL_DIR, sd >> 1); 0x2F`，Brinstar 分支仍 `0x27` ✓。TDD `crates/game-core/tests/samus_init_scrolldir.rs` 两测（非 Brinstar `2→1`+三处 `0x2F`；Brinstar 保持 `0x2`+`0x27`）实跑 `2 passed` ✓。
+`frame/mainloop.rs` diff：`crate::unported!("bank07:C902-ScrollDir")` → `let sd = ...; write_ram(SCROLL_DIR, sd >> 1); 0x2F`，Brinstar 分支仍 `0x27` ✓。TDD `crates/legacy-core/tests/samus_init_scrolldir.rs` 两测（非 Brinstar `2→1`+三处 `0x2F`；Brinstar 保持 `0x2`+`0x27`）实跑 `2 passed` ✓。
 
 ### A5 CheckPaletteWrite $C1FF + 各 bank 项数独立 dump —— ✓ 属实（但见 F1）
 
@@ -109,7 +109,7 @@ ROM bank7 `$C8F0` dump：
 
 title 路径 pending 上界：prg0_title 内已知最大 `lda #_id_Palette12+1.b` ⇒ pending=19 ⇒ idx=18 ≤ bank0 上界 18 ✓，守卫不会挡合法标题值。（`inc PaletteDataPending` 两处 :3722/:3951 属 EndGame 路径，走 `EndGamePaletteWrite: ; 00:9F54` 的 `EndGamePalettePtrTable`，不经 `PalettePtrTable`。）
 
-TDD `crates/game-core/tests/palette_ptr_table_suitless.rs` 两测：pending=26→idx25→Palette19 `$3F10←0F 15 34 19`、pending=28→idx27→Palette1B `$3F10←0F 15 34 29`，与 ROM bank2 末两条流逐字节一致；实跑 `2 passed` ✓。测试用 `InArea=0x11`（Norfair）——恰好绕开 F1。
+TDD `crates/legacy-core/tests/palette_ptr_table_suitless.rs` 两测：pending=26→idx25→Palette19 `$3F10←0F 15 34 19`、pending=28→idx27→Palette1B `$3F10←0F 15 34 29`，与 ROM bank2 末两条流逐字节一致；实跑 `2 passed` ✓。测试用 `InArea=0x11`（Norfair）——恰好绕开 F1。
 
 ### F1（A 级，needs_revision 主因之一）area→bank 映射与 ROM BankTable 不符
 
@@ -138,13 +138,13 @@ BankTable: ; 07:CA30
 
 ⇒ 真映射（InArea&0xF → bank）：`0→1, 1→2, 2→4(Kraid), 3→3(Tourian), 4→5`。
 
-仓库既有正确烘焙：`crates/game-core/src/frame/mainloop.rs:2901`
+仓库既有正确烘焙：`crates/legacy-core/src/frame/mainloop.rs:2901`
 
 ```rust
 const BANK_TABLE: [u8; 16] = [0x02, 0x03, 0x05, 0x04, 0x06, 0x48, ...];
 ```
 
-而**本 commit 所改函数** `crates/game-core/src/frame/nmi.rs:724`：
+而**本 commit 所改函数** `crates/legacy-core/src/frame/nmi.rs:724`：
 
 ```rust
 ((mem.read_ram(crate::ram_map::IN_AREA) & 0x0F) as usize) + 1 // 区 bank（1-5）
@@ -163,7 +163,7 @@ const BANK_TABLE: [u8; 16] = [0x02, 0x03, 0x05, 0x04, 0x06, 0x48, ...];
 python3 -c "
 d=open('rom/Metroid (USA).nes','rb').read(); o=7*0x4000+(0xCA30-0xC000)
 print(' '.join(f'{b:02X}' for b in d[o+16:o+21]))"   # → 02 03 05 04 06
-grep -n "IN_AREA) & 0x0F" crates/game-core/src/frame/nmi.rs   # → 724: … + 1
+grep -n "IN_AREA) & 0x0F" crates/legacy-core/src/frame/nmi.rs   # → 724: … + 1
 ```
 
 **处方（供 lead 裁定，本复核不改码）**：① 改为查 `BANK_TABLE`（或等价 match `[1,2,4,3,5]`）；或 ② 若留待后续波，须在 `docs/bug-ledger.md` 登记 `BUG-xxx`（D4：Stage A 不修但必须登记）并在 findings 原地注明 Kraid/Tourian 面未覆盖——**不得以现状静默通过**。
@@ -204,9 +204,9 @@ grep -n "IN_AREA) & 0x0F" crates/game-core/src/frame/nmi.rs   # → 724: … + 1
 
 ## C. 独立复跑（实测原文）
 
-1. **`cargo test --workspace`** → `525 passed; 0 failed; 0 ignored`（分项：game-core lib `479 passed`、`rust_screenshot` bin `5 passed`、game-core 集成 10、game-data lib `27 passed`、+4 其他 = 525）。
+1. **`cargo test --workspace`** → `525 passed; 0 failed; 0 ignored`（分项：legacy-core lib `479 passed`、`rust_screenshot` bin `5 passed`、legacy-core 集成 10、game-data lib `27 passed`、+4 其他 = 525）。
    - **与 commit message「cargo test --workspace 全绿 529」不符**：529 是**静态 `#[test]` 计数**（gates `current_metrics` 口径，`gates/cli.py:537` `metrics["rust_test_count"] = count`），`gate_rust_tests`（`gates/cli.py:775-799`）= 跑 cargo test（过）+ 报静态数（529=基线 529）。
-   - 差额 4 = `crates/game-core/src/render/sprite.rs:51/58/84/91`（`test_sprite_schedule_basic/boundary`、`test_sprite_init_basic/boundary`）——**不在模块树**（`grep "mod sprite"` 只命中 `frame/mod.rs:34 pub mod sprite`），实测 `cargo test -p game-core --lib sprite_schedule` → `0 passed … 479 filtered out`。**该孤儿在父 commit 同样存在**（`git show 560bbbac:…sprite.rs | grep -c '#\[test\]'` → `4`），非本 commit 引入。
+   - 差额 4 = `crates/legacy-core/src/render/sprite.rs:51/58/84/91`（`test_sprite_schedule_basic/boundary`、`test_sprite_init_basic/boundary`）——**不在模块树**（`grep "mod sprite"` 只命中 `frame/mod.rs:34 pub mod sprite`），实测 `cargo test -p legacy-core --lib sprite_schedule` → `0 passed … 479 filtered out`。**该孤儿在父 commit 同样存在**（`git show 560bbbac:…sprite.rs | grep -c '#\[test\]'` → `4`），非本 commit 引入。
    - 4 条新 TDD 实跑通过：`palette_ptr_table_suitless` `2 passed`、`samus_init_scrolldir` `2 passed`；nmi.rs 新增 `sound_engine_silence_music_path_clears_all` 计入 lib 479。
 
 2. **`python3 tools/l4_diff_run.py run case-password-justin`** → `shots_rust/case-password-justin.l4report.json` 12 格：
@@ -246,7 +246,7 @@ cargo test --workspace 全绿。
 证伪：
 - `git diff --diff-filter=D --name-only 560bbbac 87e48ca2 | wc -l` → **0**（零删除）。
 - 逐文件 `#[test]` 计数（两 commit 同口径复算）：`parent total: 524 → head total: 529`，差异仅 `frame/nmi.rs 18→19`、新增 `tests/palette_ptr_table_suitless.rs 0→2`、`tests/samus_init_scrolldir.rs 0→2`；`files only in parent: set()` —— **没有任何文件被移出**。
-- `crates/game-core/src/render/sprite.rs` 在父/HEAD 均存在且各含 4 个 `#[test]`，实测**仍不编译**（`479 filtered out`）⇒ 「已移出（防全新 clone 掉测）」既无动作也无效果。
+- `crates/legacy-core/src/render/sprite.rs` 在父/HEAD 均存在且各含 4 个 `#[test]`，实测**仍不编译**（`479 filtered out`）⇒ 「已移出（防全新 clone 掉测）」既无动作也无效果。
 - 同句「+ 既有测试并入」也算不平：524+4=528≠529，实际 +1 来自 `nmi.rs` **新增** `sound_engine_silence_music_path_clears_all`（非「既有」）。
 
 **处方**：按 §3.6 在该 history 条目（或 findings/台账）**原地追加日期更正**，写明真实增量构成与「孤儿件仍在树中」的现状；不得删史。
@@ -294,7 +294,7 @@ Confidence: 88
   `CheckBankSwitch_OK` 注释 `Exit if zero… else Y contains bank#+1` 且代码 `dey / sty CurrentBank`。
   Rust 侧 `boot.rs c4de_unit` 同形：`let idx = pending.wrapping_sub(1);` ⇒ **BankTable 字节 = bank+1**，
   真映射 area0..4 → ROM bank **[1,2,4,3,5]**（Kraid=4/Tourian=3）。旧式 `(InArea&0xF)+1`=[1,2,3,4,5] 确为 Kraid/Tourian 互换 —— 一审 F1 陈述为真。
-- **现码**（`crates/game-core/src/frame/nmi.rs:727-735`）：
+- **现码**（`crates/legacy-core/src/frame/nmi.rs:727-735`）：
   `const AREA_TO_ROM_BANK: [usize; 5] = [1, 2, 4, 3, 5];` + `*AREA_TO_ROM_BANK.get(area).unwrap_or_else(|| crate::unported!("bank07:CA30-area"))`（area>4 fail-loud）；`GAME_MODE!=0 → bank0`（标题）不变。
 - **判别子独立复验**（不依赖实施方的烘焙表，直接从 ROM 逐字节推）：
   `python3 -c "p=open('rom/Metroid (USA).nes','rb').read()[0x10:]; …ptr=p[bank*0x4000+0x1560:…]; …"` →
@@ -302,9 +302,9 @@ Confidence: 88
   ⇒ **0x16/0x10 判别子真实可分**，TDD 非空转。
 - **TDD 真红真绿**（本审实测，非采信声明）：
   把 nmi.rs 映射临时改回旧式 `((IN_AREA & 0x0F) as usize) + 1` →
-  `cargo test -p game-core --test palette_ptr_table_suitless area_to_rom_bank` →
+  `cargo test -p legacy-core --test palette_ptr_table_suitless area_to_rom_bank` →
   `panicked at …:80:5 … left: 22 right: 16 … test result: FAILED. 0 passed; 1 failed`（22=0x16=旧式误读 bank3）；
-  `git checkout -- crates/game-core/src/frame/nmi.rs` 还原后 → `3 passed; 0 failed`。**先红后绿成立**（工作树已还原干净，`git status --short` 空）。
+  `git checkout -- crates/legacy-core/src/frame/nmi.rs` 还原后 → `3 passed; 0 failed`。**先红后绿成立**（工作树已还原干净，`git status --short` 空）。
 - 烘焙一致性旁证：`python3 tools/bake_palette_data.py --check` → `[PASS] palette_data 与 ROM 烘焙一致`。
 
 ### 2. 映射修复完备性 —— **未发现同族残留**（A 级）
@@ -323,8 +323,8 @@ Confidence: 88
   ①未跟踪件 mv 至 `/tmp/card-c-orphans/`、commit 零删除；②524+4=528≠529，真差 +5=4 新测试+`sound_engine_silence_music_path_clears_all`；③静态 529（gate 口径）vs runtime 525。
 - **更正内容本身复验**（不采信、独立跑）：
   - `git diff --diff-filter=D 560bbbac 87e48ca2 --stat | wc -l` → **0**（零删除 ✓）；`ls /tmp/card-c-orphans/` → `brinstar_graphics.rs norfair_graphics.rs wait_reach.py` ✓；
-  - `grep -n sound_engine_silence_music_path_clears_all crates/game-core/src/frame/nmi.rs` → `:595` ✓，524+5=529 算术平 ✓；
-  - 静态 `#[test]` 计数（`git ls-files '*.rs' | xargs grep -h "#\[test\]" | wc -l`）= **530**；`cargo test --workspace` 逐条 `test result` 求和 = **526 passed / 0 failed**；差 4 = `crates/game-core/src/render/sprite.rs` 4 条未接入模块树（`grep -c "#\[test\]"` = 4）——与更正③同构，口径自洽。
+  - `grep -n sound_engine_silence_music_path_clears_all crates/legacy-core/src/frame/nmi.rs` → `:595` ✓，524+5=529 算术平 ✓；
+  - 静态 `#[test]` 计数（`git ls-files '*.rs' | xargs grep -h "#\[test\]" | wc -l`）= **530**；`cargo test --workspace` 逐条 `test result` 求和 = **526 passed / 0 failed**；差 4 = `crates/legacy-core/src/render/sprite.rs` 4 条未接入模块树（`grep -c "#\[test\]"` = 4）——与更正③同构，口径自洽。
 - **`verify_baseline_integrity`**：`python3 -c "…from gates.cli import verify_baseline_integrity…"` → **`[]`** ✓。
 - **SHA256SUMS 三行 sha 与实文件一致**（`sha256sum` 实测）：
   `e6e6b7014685adae… rom/Metroid (USA).nes`、`9f1a4173b4462c8fdb9d194af5d59ec7e655ea5843ff0999d2ac0b643b808169 baseline.json`、`7a5cfab3d357eef5b3932870a818a4d386429ff5caa146c98a1b9a0df7e81fb0 baseline_history.jsonl` —— 三行**全等** ✓。
@@ -340,7 +340,7 @@ Confidence: 88
 ### 5. 独立复跑 —— **全绿**（A 级）
 
 - `cargo test --workspace` → 全部 `test result: ok`，**0 failed**（479+5+… 求和 526 passed；exit 0）。
-- `cargo test -p game-core --test palette_ptr_table_suitless` → **`3 passed; 0 failed`**（含 `area_to_rom_bank_mapping_follows_bancctable`）。
+- `cargo test -p legacy-core --test palette_ptr_table_suitless` → **`3 passed; 0 failed`**（含 `area_to_rom_bank_mapping_follows_bancctable`）。
 - `python3 tools/l4_diff_run.py run case-password-justin` → `汇总：一致 2 · 失配 10 · 缺口阻塞 0 · 错误 0（共 12）`；
   `shots_rust/case-password-justin.l4report.json` `results[]` 12 格逐格：match `320:title/420:menu`（diff 0）；diff
   `530:1294、700:1365、850:1294、950:1275、1100:1384、1150:1294、1190:769、1300:14272、1430:14272、2390:14434`，

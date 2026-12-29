@@ -321,7 +321,7 @@ coverage 冲突）；爆炸段要么复用 `explosion.rs` 的既有 face 翻所�
 
 ### 9.1 建议
 
-1. 新增 `crates/game-core/src/enemy/extra_face.rs`（与 `typed-struct-plan.md:159` 一致）：
+1. 新增 `crates/legacy-core/src/enemy/extra_face.rs`（与 `typed-struct-plan.md:159` 一致）：
    - `EnemyExtraTail`（9 个 `u8` 字段，§6.2），12 个 span `$6AFB+16k` × 9；
    - `ExplosionExtra`（8 个 `u8` 字段，§6.4），4 个 span `$6BB4+8k` × 8。
 2. `enemy/explosion.rs:305-312` 的 `impl NesMapped for Explosion` 改为把 32 B 委托给 `ExplosionExtra`
@@ -351,7 +351,7 @@ sum        1589 + 245 + 438 = 2272   ✓
 ### 9.3 验收判据（给实现卡）
 
 - `nes_map_check.py` 四态 = 上表；`check` PASS24/0/3/1。
-- `cargo test -p game-core` 不回退（**取证时**实测 lib 1082 / 各 target 合计 1109 / workspace 1193；
+- `cargo test -p legacy-core` 不回退（**取证时**实测 lib 1082 / 各 target 合计 1109 / workspace 1193；
   本卡交付日 `ratchet:rust_test_count` 基线已到 1217，验收以当时的基线为准，不引用本行数字做门槛）。
 - 新增测试至少覆盖：`EnemyExtraTail` 读写与既有 `EnsExtra` 头 7 B 不串；`ExplosionExtra` 的
   `animFrame=$F7` 原样保留（不做 0..N 裁剪）；`spare1C` 恒 0 的保真读。
@@ -448,6 +448,6 @@ EOF
 | 逐区共享 | §10.3 脚本 + 10 009 份 `analysis/traces/*.ram.hex` |
 | 逐字节样本 | §10.4 三条 hexdump（文件名已给出，可直接复跑） |
 | 现四态 | `python3 tools/nes_map_check.py --list`：Owner 1449 / View 23 / Unmodeled 385 / Undeclared 438 / sum 2272 |
-| 既有 typed 头 7 B | `crates/game-core/src/enemy/state.rs:942-970`、`:274 ENS_EXTRA_BASE=0x6AF4` |
-| 爆炸 32 B 现状 | `crates/game-core/src/enemy/explosion.rs:21 EXTRA_BASE=0x6BB4`、`:23 EXTRA_STRIDE=8`、`:305-312` |
+| 既有 typed 头 7 B | `crates/legacy-core/src/enemy/state.rs:942-970`、`:274 ENS_EXTRA_BASE=0x6AF4` |
+| 爆炸 32 B 现状 | `crates/legacy-core/src/enemy/explosion.rs:21 EXTRA_BASE=0x6BB4`、`:23 EXTRA_STRIDE=8`、`:305-312` |
 | 计划批次对应 | `docs/design/typed-struct-plan.md:159`（B3 范围与预期 Owner 增量） |

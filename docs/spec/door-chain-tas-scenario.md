@@ -143,7 +143,7 @@ bad_return = exists f in [L, next_door_start):
 ### 2.4 与既有单测的关系
 
 单测 `room_chain_right_door_passes_to_next_map_cell_and_never_returns`
-（`crates/game-core/src/world/tests.rs:367`）用的是**合成装置**：每个门格把 Samus 摆进门框，
+（`crates/legacy-core/src/world/tests.rs:367`）用的是**合成装置**：每个门格把 Samus 摆进门框，
 `Manager` 独立、无渲染、600 帧上限；它断言落房号/地图格/不回退。本 TAS 场景用**真实影片输入 +
 真实滚屏/载房时序**验证同一不变量的外部形态，两者互补，不重复计数。
 

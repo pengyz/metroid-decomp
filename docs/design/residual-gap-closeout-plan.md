@@ -26,7 +26,7 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:
 
 收口：删除「扩表到 128」的提案（曾写在 `docs/spec/f1551-fix-plan.md:146`，已于
 `f1293451` 就地更正）；在 `docs/findings/sound-five-issues.md` 把该项从「缺口」改为
-「已复刻的原版行为」。验收：`cargo test -p game-core --lib tests_enemy_react_sfx` 全绿。
+「已复刻的原版行为」。验收：`cargo test -p legacy-core --lib tests_enemy_react_sfx` 全绿。
 
 ## 2 `$0500` 双语义（基址 + Y 偏移，实测不重叠）
 
@@ -41,11 +41,11 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:
    ⇒ `$05D0`；`WeaponWaveInstrTimer,y` ⇒ `$05D1`。三个槽 = `$05D0/$05E0/$05F0` 各占 `+0..+2`。
 
 ⇒ 与 `TileBlasts`（`$0500-$05CF`，`constants_ram.asm:984-986`）**不重叠**；
-`crates/game-core/src/memmap/wave_beam_face.rs` 的 `BASE = 0x05D0` 才是对的，
-`crates/game-core/src/world/tile_blast.rs` 的 `TILE_BLASTS = 0x0500` 也是对的，两处并存无需改动。
+`crates/legacy-core/src/memmap/wave_beam_face.rs` 的 `BASE = 0x05D0` 才是对的，
+`crates/legacy-core/src/world/tile_blast.rs` 的 `TILE_BLASTS = 0x0500` 也是对的，两处并存无需改动。
 
 收口：在 `docs/findings/sfx-residual-closures.md` 记这条地址链与「一次误判如何被推翻」；
-`crates/game-core/src/frame/memory.rs` 的 `weapon_wave_*`（`0x0500 + y`，y 由调用方给）保持现状
+`crates/legacy-core/src/frame/memory.rs` 的 `weapon_wave_*`（`0x0500 + y`，y 由调用方给）保持现状
 （当前 0 个读者），不改签名、不迁 `$05D0` 常量。验收：本条无生产代码改动。
 
 ## 3 FC 会计模型（结构性改动，本方案只定判据）
@@ -57,7 +57,7 @@ ROM 侧 `ReadTableAt968B` 的索引是 `type` 全 8 位（`ReadTableAt968B ; 07:
 seam 内 emu 的 `FrameCount` 冻结 f1188–f1205（18 帧）；Rust 在 f1189–f1201 间只自增 1 次（seam 采样帧 f1198 首见 155；dense tick-end 相位在 f1197 已至 155），
 之后两侧同步 +1；偏移由 +14 长到 +20 并稳定。
 
-已否决的做法（无法复算，不采信）：曾把 `crates/game-core/src/frame/tick.rs` 的自增判据由
+已否决的做法（无法复算，不采信）：曾把 `crates/legacy-core/src/frame/tick.rs` 的自增判据由
 `title_chain_iter && !iter_gates.is_empty()` 放宽为「所有门队列非空即推迟到 `settle_iteration` 收口」。
 当时读到 `case-password-justin` 的 `$2D` 差由 +20 变 +21、且两测红，随后 `git checkout` 回滚——
 改动已不存，该 +21 读数**无法复算**，只能作为「不值得沿这条线再试」的弱信号。
@@ -66,13 +66,13 @@ seam 内 emu 的 `FrameCount` 冻结 f1188–f1205（18 帧）；Rust 在 f1189�
 该 trace 是在**上述被否决补丁仍然生效时**取的，补丁本身改变了门队列与 span 的行为，
 因此不能描述 HEAD 的形态；同一批数据也显示 HEAD 在 seam 内有 13 帧冻结。撤回。
 
-代码级缺环（`crates/game-core/src/frame/tick.rs:360`、`crates/game-core/src/frame/engine.rs:425`）：
+代码级缺环（`crates/legacy-core/src/frame/tick.rs:360`、`crates/legacy-core/src/frame/engine.rs:425`）：
 FC 推迟只在 `title_chain_iter && !iter_gates.is_empty()` 时置 `iter_span_fc`，而 `iter_span_fc`
 是唯一 defer inc 源 ⇒ 单纯「门化」后 span 期不长 FC、收口也没有 inc 来源。
 因此「门化即可对齐」不成立；先要补齐 producer，或改用别的记账面。
 
 验收（后继负责该工卡者必须满足，任一不过即回退）：
-1. `cargo test -p game-core --lib`：`tests_fc_per_iter` 与新增「门帧不自增」用例全绿。
+1. `cargo test -p legacy-core --lib`：`tests_fc_per_iter` 与新增「门帧不自增」用例全绿。
 2. `case-password-justin`：`$2D` 逐帧差在 seam 之后不再增长（+14 → 恒 +14，或按剩余模型解释）。
 3. `case-fcprobe`（`cases/` 现存 21 个用例之一；findings 里写的 `case-probe-fc-north38` 从未入库，
    属旧名）逐格 0px。
@@ -81,14 +81,14 @@ FC 推迟只在 `title_chain_iter && !iter_gates.is_empty()` 时置 `iter_span_f
    `gates/cli.py l4` 的 FCEUX 判定腿读数不回退。
 
 不动它的理由：成因未定界，前置设计（谁在 seam 内提前恢复自增）还没答案；改自增口径会让 166/172
-的像素拟合整体漂移（历史「轮26 FC 前置增量」曾直接击穿 match，见 `crates/game-core/src/frame/tick.rs:357`
+的像素拟合整体漂移（历史「轮26 FC 前置增量」曾直接击穿 match，见 `crates/legacy-core/src/frame/tick.rs:357`
 注释），代价远超收益。判据已写死，后继者按判据分段落地。
 
 ## 4 `layer-ledger`
 
 判据（`gates/cli.py` `evaluate_layer_ledger`）：每个 workspace crate 都要登记；
 `proof`/`scenario_pool`/`zero_diff_evidence` 必须指向仓内真实路径。当前 4 个问题：
-`game-core` → `docs/design/core-module-boundaries.md`（不存在）、
+`legacy-core` → `docs/design/core-module-boundaries.md`（不存在）、
 `game-shell-pc` → `docs/design/architecture-refactor-plan.md`（不存在）、
 `game-leaf` → `docs/design/interface-ization-plan.md`（不存在）、`game-render-nes` 未登记。
 

@@ -6,7 +6,7 @@
 
 ## 1. 目的与边界
 
-本规格定义阶段 0 交付的**表现层契约测试台**：把玩家可观察的行为固化为可运行的契约，以 FCEUX 原版为基准，对实现（阶段 0 中是旧 `game-core`，阶段 1 起是新内核）做逐场景比较，输出可复核的对齐 / 分歧 / 未覆盖 / 错误报告。
+本规格定义阶段 0 交付的**表现层契约测试台**：把玩家可观察的行为固化为可运行的契约，以 FCEUX 原版为基准，对实现（阶段 0 中是旧 `legacy-core`，阶段 1 起是新内核）做逐场景比较，输出可复核的对齐 / 分歧 / 未覆盖 / 错误报告。
 
 等价判据沿用既有裁定（[acceptance-paradigm.md](acceptance-paradigm.md)、宪章 §2）：
 
@@ -27,7 +27,7 @@
 
 不在本规格范围：
 
-- 新内核（`game-rules-nes`、`game-render` 等）的内部设计，阶段 1 另出规格；
+- 新内核（`game-core`、`game-render` 等）的内部设计，阶段 1 另出规格；
 - 改写现有 oracle 采集 / 回放工具的判定行为（只复用与包装；若需修正，单独提交并复核）；
 - APU 波形判等、内存字节级逐帧判等（只作诊断仪器）；
 - 把契约测试台注册为阻断门禁（阶段 2 全绿后再单独立门禁提交）。
@@ -339,7 +339,7 @@ flowchart LR
 - 现代实现适配器为 `game-contract` 二进制（legacy 兼容适配器为 `game-oracle` 构建出的 `game-shell-pc` bin，保留原参数至阶段 4）：`--contract-observe <scenario-id>`、`--contract-out <path>`、`--contract-mapping-version <sha256>`，以及可选 `--contract-build <label>`（省略记 `unknown`，验收运行由 runner 传入 `git rev-parse HEAD`）。header 的 `emitter.tool` 字段保留兼容标识 `game-shell-pc`（字段名/值不变，不随二进制重命名自动改）。
 - `--contract-observe`、`--contract-out` 与 `--contract-mapping-version` 必须同时出现；`--contract-mapping-version` 由 `run.py` 按 §4.2 计算后传入，实现原样写入 header、不读取也不校验 `observation_map.json`；缺失、非 64 位十六进制由实现侧报错退出码 2，与仓库当前映射表版本不一致由 `run.py`/比较器校验判 `error`（退出码 2）。缺一、未知 scenario id、采集/导出/IO/参数错误均报错退出码 2；结构合法的流中缺少声明字段/事件由比较器按 §7.1 分类（字段缺失或事件整场景至少一侧完全未出现 → `not_covered`；两侧均有但计数/次序/数据不符 → `diverge`）（退出码 1）。参数缺省时程序行为、画面、音频、时序与现有版本一致（无环境变量开关；观测导出不进入生产热路径）。现代 `game-contract` 不提供 legacy `--poke`/`--start-*`/`--kernel`，初始状态只通过 `scenarios.json` 的 `provisions`（显式 manifest）表达。
 - 实现适配器必须支持所有场景类型的输入回放：`scenario_case` 经唯一 DSL 解析器展开；`movie_slice` 与 T1 any% 整片的输入由 `run.py` 统一转换：`.inputlog` 经 `tools/movie_ref/movie_sched.py --format sched` 转成 `.sched`（覆盖源帧 1..end_frame，含 1..start_frame-1 前缀）后传给 shell 的 `--tas-sched`；`.fm2` 输入先经 `tools/movie_import.py convert` 转 `.inputlog` 再转 `.sched`（转换链逐帧保真并在报告中记录每步 sha256、工具与产物 sha256）；shell 也可直接读取 `.inputlog`。实现侧从源帧 1 起回放，到源帧 `start_frame` 才把该帧记为本地帧 1 并开始写 `impl.jsonl`；不得要求人工无记录转换。
-- 实现按 `scenarios.json` 的场景输入逐帧回放（确定性固定 tick），在边界适配层把语义状态写成规范观测流：`state` 的字段 id 与 `events` 的事件 id/数据字段按映射表对照；阶段 0 被测实现是旧 `game-core` 时，读取旧实现状态的代码只放在 shell 的边界适配模块，不扩散进生产逻辑。
+- 实现按 `scenarios.json` 的场景输入逐帧回放（确定性固定 tick），在边界适配层把语义状态写成规范观测流：`state` 的字段 id 与 `events` 的事件 id/数据字段按映射表对照；阶段 0 被测实现是旧 `legacy-core` 时，读取旧实现状态的代码只放在 shell 的边界适配模块，不扩散进生产逻辑。
 - 输出：`analysis/contract/<scenario>/impl.jsonl`；header 的 `emitter.kind` 为 `"impl"`。阶段 1 起新内核以自身语义模型产出同一 schema，不依赖本规格中的地址。
 - 适配器必须 fail-loud：空缺字段不写默认值（由比较器判 `not_covered`）；出错不产出半截“通过”结果。
 

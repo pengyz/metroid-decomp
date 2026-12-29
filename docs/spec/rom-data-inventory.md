@@ -10,7 +10,7 @@
 - 与 pack 段逐字节比对：**只有 2 个候选能在某段内找到连续同源子区间**：`OBJECT_ANIM_INDEX_TBL`（153 B = `sprite.data` 偏移 0）与 `ROOM00`（19 B = `area.br.room_streams` 偏移 0，测试夹具）。其余候选**未 dump**（不能因为“整段不相等”就判成非 ROM）。
 - **A 类（必须进 pack）8 个数据面、9 处常量，合计 580 B**（去重后 564 B）：`INTRO_STARS_DATA` 160、`ITEM_DATA` 118、`DATA_DISPLAY_TBL` 40、`PASS_WORD_VRAM` 21、`BANK_TABLE` 16（2 处：`title/bridge.rs:727`、`frame/tick.rs:1060`）、`NAR_PASSWORD_TBL` 16、`OBJECT_ANIM_INDEX_TBL` 153（已 dump 但代码仍内嵌）、`TILE_BLAST_ANIM` 40。目标 ROM 面已逐字节验证，见 §3.2。
 - **B 类（运行时常量/代码分发表）24 处**；**C 类（派生/算法数据）7 处**。40 = A 9 + B 24 + C 7；测试文件内 1 处（`T`），另 `JB_CHARS`/`ROOM00` 是生产路径内的测试夹具（归 B）。分类理由见 §3.3/§3.4。
-- 迁移建议 **5 批**：先 A 类一次性加 7 个 pack 段并删代码常量（写面 `crates/game-data/src/{pack,extract,assets}.rs` + 6 个 game-core 文件），再分派发/元数据/音频派生/测试夹具清理。判据全部是“取 pack 后的逐帧门禁数字不降”，不是只看编译。
+- 迁移建议 **5 批**：先 A 类一次性加 7 个 pack 段并删代码常量（写面 `crates/game-data/src/{pack,extract,assets}.rs` + 6 个 legacy-core 文件），再分派发/元数据/音频派生/测试夹具清理。判据全部是“取 pack 后的逐帧门禁数字不降”，不是只看编译。
 
 ## 1. 现有 pack 段清单与代码取用
 
@@ -266,45 +266,45 @@ python3 /tmp/scan_inline.py  # 仅扫描一维数组：37 个 / 1941 B；不含 
 
 | # | 字节 | 文件:行 | 常量 | n | 类别 | 与 pack 同源 |
 |---:|---:|---|---|---:|---|---|
-| 1 | 428 | `crates/game-core/src/frame/lag_oracle_table.rs:15` | `LAG_FRAMES` | 107 | C | 未 dump |
-| 2 | 160 | `crates/game-core/src/frame/boot.rs:201` | `INTRO_STARS_DATA` | 160 | A | 未 dump |
-| 3 | 153 | `crates/game-core/src/samus/physics.rs:1064` | `OBJECT_ANIM_INDEX_TBL` | 153 | A | sprite.data@0 |
-| 4 | 118 | `crates/game-core/src/title/bridge.rs:845` | `ITEM_DATA` | 59 | A | 未 dump |
-| 5 | 102 | `crates/game-core/tests/common/password_init.rs:17` | `VECTORS` | 102 | B·测试 | 未 dump |
-| 6 | 82 | `crates/game-core/src/memmap/zero_page_face.rs:55` | `SYMBOLS` | 41 | B | 未 dump |
-| 7 | 74 | `crates/game-core/src/frame/lag_oracle_table.rs:136` | `LAG_PLANS` | 74 | C | 未 dump |
-| 8 | 68 | `crates/game-core/src/memmap/zero_page_extra_face.rs:53` | `SYMBOLS` | 34 | B | 未 dump |
-| 9 | 62 | `crates/game-core/src/title/bridge.rs:15` | `TITLE_ROUTINE_PTR_TABLE` | 31 | B | 未 dump |
-| 10 | 54 | `crates/game-core/src/sound/hook.rs:49` | `LOADER_MAP` | 27 | B | 未 dump |
-| 11 | 46 | `crates/game-core/src/samus/state.rs:346` | `TYPED_ADDRS` | 23 | B | gfx.info@0; gfx.data@0; area.br.en_sprites@0; area.no.en_sprites@0; area.kr.en_sprites@0; area.to.en_sprites@0; area.ri.en_sprites@0; world.map@0; area.br.room_ptrs@0; area.br.struct_ptrs@0; area.br.metatiles@0; area.br.room_streams@0; area.br.room_offs@0; area.br.structs@0; area.br.struct_offs@0; area.no.room_ptrs@0; area.no.struct_ptrs@0; area.no.metatiles@0; area.no.room_streams@0; area.no.room_offs@0; area.no.structs@0; area.br.en_death_anim@0; area.no.en_death_anim@0; area.kr.en_death_anim@0; area.to.en_death_anim@0; area.ri.en_death_anim@0; area.br.crawler_anim@0; area.no.crawler_anim@0; area.kr.crawler_anim@0; area.ri.crawler_anim@0; area.br.en_health@0; area.br.en_rest_anim@0; area.br.en_act_anim@0; area.br.en_act_init@0; area.br.en_force_attr@0; area.br.en_force_speed@0; area.br.en_dist_thr@0; area.br.en_init_delay@0; area.br.en_facing@0; area.br.enemy_mov_ptrs@0; area.br.enemy_mov_str@0; area.kr.room_ptrs@0; area.kr.struct_ptrs@0; area.kr.metatiles@0; area.kr.room_streams@0; area.kr.room_offs@0; area.kr.structs@0; area.kr.struct_offs@0; area.kr.en_health@0; area.kr.en_rest_anim@0; area.kr.en_act_anim@0; area.kr.en_act_init@0; area.kr.en_force_attr@0; area.kr.en_force_speed@0; area.kr.en_dist_thr@0; area.kr.en_init_delay@0; area.kr.en_facing@0; area.kr.en_mov_ptrs@0; area.kr.en_mov_str@0; area.to.room_ptrs@0; area.to.struct_ptrs@0; area.to.metatiles@0; area.to.room_streams@0; area.to.room_offs@0; area.to.structs@0; area.to.struct_offs@0; area.to.en_health@0; area.to.en_rest_anim@0; area.to.en_act_anim@0; area.to.en_act_init@0; area.to.en_force_attr@0; area.to.en_force_speed@0; area.to.en_dist_thr@0; area.to.en_init_delay@0; area.to.en_facing@0; area.to.en_mov_ptrs@0; area.to.en_mov_str@0; area.ri.room_ptrs@0; area.ri.struct_ptrs@0; area.ri.metatiles@0; area.ri.room_streams@0; area.ri.room_offs@0; area.ri.structs@0; area.ri.struct_offs@0; area.ri.en_health@0; area.ri.en_rest_anim@0; area.ri.en_act_anim@0; area.ri.en_act_init@0; area.ri.en_force_attr@0; area.ri.en_force_speed@0; area.ri.en_dist_thr@0; area.ri.en_init_delay@0; area.ri.en_facing@0; area.ri.en_mov_ptrs@0; area.ri.en_mov_str@0; area.no.en_health@0; area.no.en_rest_anim@0; area.no.en_act_anim@0; area.no.en_act_anim_init@0; area.no.en_force_attr@0; area.no.en_force_delay@0; area.no.en_dist_thr@0; area.no.en_init_delay@0; area.no.en_facing@0; area.no.en_mov_ptrs@0; area.no.en_mov_str@0; rom.tbl968b@0; rom.vec95ce@0; rom.nt_hi@0; area.no.struct_offs@0; sound.notes@0; sound.note_len4@0; sound.note_len6@0; sound.note_len7@0; sound.streams@0; sound.stream_offs@0; sound.stream_bases@0; sound.env_ptrs@0; sound.env_body@0; sound.env_offs@0; sound.sfx_data@0; pal.ptrs@0; pal.data@0; pal.offs@0; sprite.data@0; sound.region@0; sound.sfx_tables@0; song.headers@0; area.br.items@0; title.vram_intro@0; title.vram_start@0; title.vram_pass@0; title.vram_over@0; samus.actions@0; samus.pnt_up@0; samus.accel@0; area.no.items@0; title.star_pal@0; area.kr.items@0; title.fade@0; title.pal_select@0; title.start_cont@0; title.end_samus@0; title.end_wave@0; title.end_star@0; title.end_background@0; title.end_palettes@0; title.end_credits@0; title.pw_err@0; title.pw_rows@0; title.pw_grid@0; title.cursor_x@0; title.charsel_y@0; title.charsel_x@0; title.sparkle_top@0; title.sparkle_bottom@0; title.sparkle_init@0; title.flash_pal@0; title.init_cross@0; title.cross_len@0; title.cross_data@0; area.to.items@0; area.ri.items@0; tourian.metroid_data@0; area.pal_toggle@0; area.br.header@0; area.no.header@0; area.kr.header@0; area.to.header@0; area.ri.header@0; area.br.en_aux@0; area.no.en_aux@0; area.kr.en_aux@0; area.to.en_aux@0; area.ri.en_aux@0; area.br.en_anim_idx@0; area.no.en_anim_idx@0; area.kr.en_anim_idx@0; area.to.en_anim_idx@0; area.ri.en_anim_idx@0; area.br.en_mov_choices@0; area.no.en_mov_choices@0; area.kr.en_mov_choices@0; area.to.en_mov_choices@0; area.ri.en_mov_choices@0; area.no.squeept_speed_y@0; area.br.en_proj_move_str@0; area.no.en_proj_move_str@0; area.to.en_proj_move_str@0; area.kr.en_proj_move_str@0; area.ri.en_proj_move_str@0; area.br.vram_strings@0; area.no.vram_strings@0; area.to.vram_strings@0; area.kr.vram_strings@0; area.ri.vram_strings@0; enemy.kr.proj_offset_x@0; enemy.metroid.latch_offset_y@0; enemy.cannon.instr_lists@0; enemy.rinka.spawn_pos@0 |
-| 12 | 40 | `crates/game-core/src/ui/hud.rs:10` | `DATA_DISPLAY_TBL` | 40 | A | 未 dump |
-| 13 | 40 | `crates/game-core/src/frame/tests.rs:1056` | `T` | 40 | B | 未 dump |
+| 1 | 428 | `crates/legacy-core/src/frame/lag_oracle_table.rs:15` | `LAG_FRAMES` | 107 | C | 未 dump |
+| 2 | 160 | `crates/legacy-core/src/frame/boot.rs:201` | `INTRO_STARS_DATA` | 160 | A | 未 dump |
+| 3 | 153 | `crates/legacy-core/src/samus/physics.rs:1064` | `OBJECT_ANIM_INDEX_TBL` | 153 | A | sprite.data@0 |
+| 4 | 118 | `crates/legacy-core/src/title/bridge.rs:845` | `ITEM_DATA` | 59 | A | 未 dump |
+| 5 | 102 | `crates/legacy-core/tests/common/password_init.rs:17` | `VECTORS` | 102 | B·测试 | 未 dump |
+| 6 | 82 | `crates/legacy-core/src/memmap/zero_page_face.rs:55` | `SYMBOLS` | 41 | B | 未 dump |
+| 7 | 74 | `crates/legacy-core/src/frame/lag_oracle_table.rs:136` | `LAG_PLANS` | 74 | C | 未 dump |
+| 8 | 68 | `crates/legacy-core/src/memmap/zero_page_extra_face.rs:53` | `SYMBOLS` | 34 | B | 未 dump |
+| 9 | 62 | `crates/legacy-core/src/title/bridge.rs:15` | `TITLE_ROUTINE_PTR_TABLE` | 31 | B | 未 dump |
+| 10 | 54 | `crates/legacy-core/src/sound/hook.rs:49` | `LOADER_MAP` | 27 | B | 未 dump |
+| 11 | 46 | `crates/legacy-core/src/samus/state.rs:346` | `TYPED_ADDRS` | 23 | B | gfx.info@0; gfx.data@0; area.br.en_sprites@0; area.no.en_sprites@0; area.kr.en_sprites@0; area.to.en_sprites@0; area.ri.en_sprites@0; world.map@0; area.br.room_ptrs@0; area.br.struct_ptrs@0; area.br.metatiles@0; area.br.room_streams@0; area.br.room_offs@0; area.br.structs@0; area.br.struct_offs@0; area.no.room_ptrs@0; area.no.struct_ptrs@0; area.no.metatiles@0; area.no.room_streams@0; area.no.room_offs@0; area.no.structs@0; area.br.en_death_anim@0; area.no.en_death_anim@0; area.kr.en_death_anim@0; area.to.en_death_anim@0; area.ri.en_death_anim@0; area.br.crawler_anim@0; area.no.crawler_anim@0; area.kr.crawler_anim@0; area.ri.crawler_anim@0; area.br.en_health@0; area.br.en_rest_anim@0; area.br.en_act_anim@0; area.br.en_act_init@0; area.br.en_force_attr@0; area.br.en_force_speed@0; area.br.en_dist_thr@0; area.br.en_init_delay@0; area.br.en_facing@0; area.br.enemy_mov_ptrs@0; area.br.enemy_mov_str@0; area.kr.room_ptrs@0; area.kr.struct_ptrs@0; area.kr.metatiles@0; area.kr.room_streams@0; area.kr.room_offs@0; area.kr.structs@0; area.kr.struct_offs@0; area.kr.en_health@0; area.kr.en_rest_anim@0; area.kr.en_act_anim@0; area.kr.en_act_init@0; area.kr.en_force_attr@0; area.kr.en_force_speed@0; area.kr.en_dist_thr@0; area.kr.en_init_delay@0; area.kr.en_facing@0; area.kr.en_mov_ptrs@0; area.kr.en_mov_str@0; area.to.room_ptrs@0; area.to.struct_ptrs@0; area.to.metatiles@0; area.to.room_streams@0; area.to.room_offs@0; area.to.structs@0; area.to.struct_offs@0; area.to.en_health@0; area.to.en_rest_anim@0; area.to.en_act_anim@0; area.to.en_act_init@0; area.to.en_force_attr@0; area.to.en_force_speed@0; area.to.en_dist_thr@0; area.to.en_init_delay@0; area.to.en_facing@0; area.to.en_mov_ptrs@0; area.to.en_mov_str@0; area.ri.room_ptrs@0; area.ri.struct_ptrs@0; area.ri.metatiles@0; area.ri.room_streams@0; area.ri.room_offs@0; area.ri.structs@0; area.ri.struct_offs@0; area.ri.en_health@0; area.ri.en_rest_anim@0; area.ri.en_act_anim@0; area.ri.en_act_init@0; area.ri.en_force_attr@0; area.ri.en_force_speed@0; area.ri.en_dist_thr@0; area.ri.en_init_delay@0; area.ri.en_facing@0; area.ri.en_mov_ptrs@0; area.ri.en_mov_str@0; area.no.en_health@0; area.no.en_rest_anim@0; area.no.en_act_anim@0; area.no.en_act_anim_init@0; area.no.en_force_attr@0; area.no.en_force_delay@0; area.no.en_dist_thr@0; area.no.en_init_delay@0; area.no.en_facing@0; area.no.en_mov_ptrs@0; area.no.en_mov_str@0; rom.tbl968b@0; rom.vec95ce@0; rom.nt_hi@0; area.no.struct_offs@0; sound.notes@0; sound.note_len4@0; sound.note_len6@0; sound.note_len7@0; sound.streams@0; sound.stream_offs@0; sound.stream_bases@0; sound.env_ptrs@0; sound.env_body@0; sound.env_offs@0; sound.sfx_data@0; pal.ptrs@0; pal.data@0; pal.offs@0; sprite.data@0; sound.region@0; sound.sfx_tables@0; song.headers@0; area.br.items@0; title.vram_intro@0; title.vram_start@0; title.vram_pass@0; title.vram_over@0; samus.actions@0; samus.pnt_up@0; samus.accel@0; area.no.items@0; title.star_pal@0; area.kr.items@0; title.fade@0; title.pal_select@0; title.start_cont@0; title.end_samus@0; title.end_wave@0; title.end_star@0; title.end_background@0; title.end_palettes@0; title.end_credits@0; title.pw_err@0; title.pw_rows@0; title.pw_grid@0; title.cursor_x@0; title.charsel_y@0; title.charsel_x@0; title.sparkle_top@0; title.sparkle_bottom@0; title.sparkle_init@0; title.flash_pal@0; title.init_cross@0; title.cross_len@0; title.cross_data@0; area.to.items@0; area.ri.items@0; tourian.metroid_data@0; area.pal_toggle@0; area.br.header@0; area.no.header@0; area.kr.header@0; area.to.header@0; area.ri.header@0; area.br.en_aux@0; area.no.en_aux@0; area.kr.en_aux@0; area.to.en_aux@0; area.ri.en_aux@0; area.br.en_anim_idx@0; area.no.en_anim_idx@0; area.kr.en_anim_idx@0; area.to.en_anim_idx@0; area.ri.en_anim_idx@0; area.br.en_mov_choices@0; area.no.en_mov_choices@0; area.kr.en_mov_choices@0; area.to.en_mov_choices@0; area.ri.en_mov_choices@0; area.no.squeept_speed_y@0; area.br.en_proj_move_str@0; area.no.en_proj_move_str@0; area.to.en_proj_move_str@0; area.kr.en_proj_move_str@0; area.ri.en_proj_move_str@0; area.br.vram_strings@0; area.no.vram_strings@0; area.to.vram_strings@0; area.kr.vram_strings@0; area.ri.vram_strings@0; enemy.kr.proj_offset_x@0; enemy.metroid.latch_offset_y@0; enemy.cannon.instr_lists@0; enemy.rinka.spawn_pos@0 |
+| 12 | 40 | `crates/legacy-core/src/ui/hud.rs:10` | `DATA_DISPLAY_TBL` | 40 | A | 未 dump |
+| 13 | 40 | `crates/legacy-core/src/frame/tests.rs:1056` | `T` | 40 | B | 未 dump |
 | 14 | 34 | `crates/game-data/src/extract.rs:1160` | `TITLE_TABLES` | 17 | B | 未 dump |
-| 15 | 32 | `crates/game-core/src/world/room_ram.rs:162` | `EXPECTED` | 16 | B | 未 dump |
+| 15 | 32 | `crates/legacy-core/src/world/room_ram.rs:162` | `EXPECTED` | 16 | B | 未 dump |
 | 16 | 32 | `crates/game-platform/src/apu.rs:27` | `LENGTH_TABLE` | 32 | C | 未 dump |
 | 17 | 32 | `crates/game-platform/src/apu.rs:243` | `TRI_SEQUENCE` | 32 | C | 未 dump |
 | 18 | 32 | `crates/game-platform/src/apu.rs:249` | `NOISE_PERIODS` | 16 | C | 未 dump |
-| 19 | 24 | `crates/game-core/src/title/bridge.rs:583` | `JB_CHARS` | 24 | B | 未 dump |
-| 20 | 24 | `crates/game-core/src/world/room_draw.rs:1832` | `POINTS` | 6 | B | 未 dump |
+| 19 | 24 | `crates/legacy-core/src/title/bridge.rs:583` | `JB_CHARS` | 24 | B | 未 dump |
+| 20 | 24 | `crates/legacy-core/src/world/room_draw.rs:1832` | `POINTS` | 6 | B | 未 dump |
 | 21 | 24 | `crates/game-data/src/extract.rs:909` | `ENEMY_TABLE_LAYOUT` | 12 | B | 未 dump |
 | 22 | 24 | `crates/game-data/src/extract.rs:1195` | `ENEMY_ROM_TABLES` | 12 | B | 未 dump |
-| 23 | 21 | `crates/game-core/src/title/bridge.rs:496` | `PASS_WORD_VRAM` | 21 | A | 未 dump |
-| 24 | 20 | `crates/game-core/src/frame/tick.rs:36` | `MAIN_ROUTINE_PTR_TABLE` | 10 | B | 未 dump |
+| 23 | 21 | `crates/legacy-core/src/title/bridge.rs:496` | `PASS_WORD_VRAM` | 21 | A | 未 dump |
+| 24 | 20 | `crates/legacy-core/src/frame/tick.rs:36` | `MAIN_ROUTINE_PTR_TABLE` | 10 | B | 未 dump |
 | 25 | 19 | `crates/game-data/src/lib.rs:453` | `ROOM00` | 19 | B | area.br.room_streams@0 |
-| 26 | 18 | `crates/game-core/src/memmap/zero_page_extra_face.rs:265` | `SPAN_TABLE` | 9 | B | 未 dump |
-| 27 | 18 | `crates/game-core/src/enemy/state.rs:904` | `TBL` | 18 | B | 未 dump |
-| 28 | 16 | `crates/game-core/src/ui/password.rs:105` | `NAR_PASSWORD_TBL` | 16 | A | 未 dump |
-| 29 | 16 | `crates/game-core/src/title/mod.rs:1117` | `PAL_TBL` | 16 | C | 未 dump |
-| 30 | 16 | `crates/game-core/src/title/intro.rs:32` | `INTRO_STAR_PALETTE_PTRS` | 8 | B | 未 dump |
-| 31 | 16 | `crates/game-core/src/title/bridge.rs:727` | `BANK_TABLE` | 16 | A | 未 dump |
-| 32 | 16 | `crates/game-core/src/frame/tick.rs:1060` | `BANK_TABLE` | 16 | A | 未 dump |
-| 33 | 16 | `crates/game-core/src/enemy/ai_table.rs:83` | `BRINSTAR` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
-| 34 | 16 | `crates/game-core/src/enemy/ai_table.rs:103` | `NORFAIR` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
-| 35 | 16 | `crates/game-core/src/enemy/ai_table.rs:128` | `TOURIAN` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
-| 36 | 16 | `crates/game-core/src/enemy/ai_table.rs:148` | `KRAID` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
-| 37 | 16 | `crates/game-core/src/enemy/ai_table.rs:168` | `RIDLEY` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
-| 38 | 70 | `crates/game-core/src/frame/tick.rs:1062` | `AREA_POINTERS_BY_AREA` | 70 | B | 未 dump；ROM `01-05:959A` 70 B 逐字节验证 |
-| 39 | 40 | `crates/game-core/src/world/tile_blast.rs:43` | `TILE_BLAST_ANIM` | 40 | A | 未 dump；ROM `07:FF86` 40 B 逐字节验证 |
+| 26 | 18 | `crates/legacy-core/src/memmap/zero_page_extra_face.rs:265` | `SPAN_TABLE` | 9 | B | 未 dump |
+| 27 | 18 | `crates/legacy-core/src/enemy/state.rs:904` | `TBL` | 18 | B | 未 dump |
+| 28 | 16 | `crates/legacy-core/src/ui/password.rs:105` | `NAR_PASSWORD_TBL` | 16 | A | 未 dump |
+| 29 | 16 | `crates/legacy-core/src/title/mod.rs:1117` | `PAL_TBL` | 16 | C | 未 dump |
+| 30 | 16 | `crates/legacy-core/src/title/intro.rs:32` | `INTRO_STAR_PALETTE_PTRS` | 8 | B | 未 dump |
+| 31 | 16 | `crates/legacy-core/src/title/bridge.rs:727` | `BANK_TABLE` | 16 | A | 未 dump |
+| 32 | 16 | `crates/legacy-core/src/frame/tick.rs:1060` | `BANK_TABLE` | 16 | A | 未 dump |
+| 33 | 16 | `crates/legacy-core/src/enemy/ai_table.rs:83` | `BRINSTAR` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
+| 34 | 16 | `crates/legacy-core/src/enemy/ai_table.rs:103` | `NORFAIR` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
+| 35 | 16 | `crates/legacy-core/src/enemy/ai_table.rs:128` | `TOURIAN` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
+| 36 | 16 | `crates/legacy-core/src/enemy/ai_table.rs:148` | `KRAID` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
+| 37 | 16 | `crates/legacy-core/src/enemy/ai_table.rs:168` | `RIDLEY` | 16 | B | 未 dump（非字节数组，函数指针表，不做子串比对） |
+| 38 | 70 | `crates/legacy-core/src/frame/tick.rs:1062` | `AREA_POINTERS_BY_AREA` | 70 | B | 未 dump；ROM `01-05:959A` 70 B 逐字节验证 |
+| 39 | 40 | `crates/legacy-core/src/world/tile_blast.rs:43` | `TILE_BLAST_ANIM` | 40 | A | 未 dump；ROM `07:FF86` 40 B 逐字节验证 |
 | 40 | 32 | `crates/game-platform/src/apu.rs:33` | `DUTY_TABLE` | 32 | C | 不适用（非 ROM 推导表；未 dump） |
 
 > 说明：`n` 是元素数，`字节` 是元素数×元素宽度。`未 dump` 只表示“当前 pack 没有连续同源段”，**不是**“非 ROM 数据”。
@@ -365,7 +365,7 @@ C 类 7 项：`LAG_FRAMES`/`LAG_PLANS`（对拍标定，非 ROM）、`LENGTH_TAB
 
 ### 3.5 测试夹具
 
-`game-core/tests/common/password_init.rs:17 VECTORS` 102 B、`game-core/src/title/bridge.rs:583 JB_CHARS` 24 B 是测试输入，不是生产 ROM 读取；**不入 pack、不删**，只在注释标明“测试输入，不是资产”。`ROOM00` 是 `#[cfg(test)]`，同理。
+`legacy-core/tests/common/password_init.rs:17 VECTORS` 102 B、`legacy-core/src/title/bridge.rs:583 JB_CHARS` 24 B 是测试输入，不是生产 ROM 读取；**不入 pack、不删**，只在注释标明“测试输入，不是资产”。`ROOM00` 是 `#[cfg(test)]`，同理。
 
 **分类优先级**：A=P0（违反 Human 的 ROM 数据外置规则）；B=P2（注释/来源可追溯即可）；C=P3（标定/推导数据，随测试固定输入）。
 
@@ -373,9 +373,9 @@ C 类 7 项：`LAG_FRAMES`/`LAG_PLANS`（对拍标定，非 ROM）、`LENGTH_TAB
 
 | 批次 | 写面 | 内容 | 判据 | 回滚 |
 |---|---|---|---|---|
-| A1 | `crates/game-data/src/{pack,extract,assets}.rs`；`game-core/src/frame/boot.rs` | 加 7 个 PackKey（215–221）+ 段、提取器、访问器；`INTRO_STARS_DATA` 改读 `assets.intro_stars()` | `pack-tool verify`；boot 首 300 帧 L1 不变；`check` PASS25 | 删除新 PackKey 分支，恢复 `INTRO_STARS_DATA` const（单 commit） |
-| A2 | `game-core/src/title/bridge.rs`、`ui/hud.rs`、`ui/password.rs` | 4 个 B 段接访问器：`ITEM_DATA`/`PASS_WORD_VRAM`/`DATA_DISPLAY_TBL`/`NAR_PASSWORD_TBL` | 密码页 f700/f1100 像素不差于 gen4；HUD 全帧逐字节；`tas` 首差仍 f467 5B | 同上，按段回退 |
-| A3 | `game-core/src/samus/physics.rs`、`world/tile_blast.rs` | 删除 `OBJECT_ANIM_INDEX_TBL`（读 `sprite.data@0`）与 `TILE_BLAST_ANIM`（读新段） | 动画 walk/run/jump 帧序与 OAM 逐帧相同；`check` | 恢复 const（证据已在 pack） |
+| A1 | `crates/game-data/src/{pack,extract,assets}.rs`；`legacy-core/src/frame/boot.rs` | 加 7 个 PackKey（215–221）+ 段、提取器、访问器；`INTRO_STARS_DATA` 改读 `assets.intro_stars()` | `pack-tool verify`；boot 首 300 帧 L1 不变；`check` PASS25 | 删除新 PackKey 分支，恢复 `INTRO_STARS_DATA` const（单 commit） |
+| A2 | `legacy-core/src/title/bridge.rs`、`ui/hud.rs`、`ui/password.rs` | 4 个 B 段接访问器：`ITEM_DATA`/`PASS_WORD_VRAM`/`DATA_DISPLAY_TBL`/`NAR_PASSWORD_TBL` | 密码页 f700/f1100 像素不差于 gen4；HUD 全帧逐字节；`tas` 首差仍 f467 5B | 同上，按段回退 |
+| A3 | `legacy-core/src/samus/physics.rs`、`world/tile_blast.rs` | 删除 `OBJECT_ANIM_INDEX_TBL`（读 `sprite.data@0`）与 `TILE_BLAST_ANIM`（读新段） | 动画 walk/run/jump 帧序与 OAM 逐帧相同；`check` | 恢复 const（证据已在 pack） |
 | B1 | `frame/tick.rs`、`title/bridge.rs`、`sound/hook.rs`、`memmap/*_face.rs` | 给 11 个 B 类表补“代码地址/运行时元数据/函数指针”来源注释，并把可派生的 `BANK_TABLE` 说明改指向 A 类 | 纯注释/无行为；`rg` 能逐条对上 | 文档回退 |
 | C1 | `game-platform/src/apu.rs`、`frame/lag_oracle_table.rs`、`title/mod.rs` | 给 C 类补“非 ROM/标定/派生”注释；测试夹具加 `#[cfg(test)]` 说明 | `check`；音频/标题测试不差 | 纯注释回退 |
 

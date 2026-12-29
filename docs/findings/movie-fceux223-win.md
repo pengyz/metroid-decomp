@@ -181,8 +181,8 @@ WINEPREFIX=... wine fceux.exe --loadlua <trace.lua> --playmov \
 - 交叉构建产物只用于证明「可编译性」，不入库、不作为运行证据。
 - 门禁（本卡提交时点）：HEAD `5e23af00`（#201 的消费者提交），`python3 gates/cli.py check`
   = **PASS=23 / FAIL=1 / SKIP=3 / TOLERATED=1**；唯一红项 `rust-tests`，失败测试在
-  `crates/game-core/src/frame/lag_oracle_table.rs` 与 `frame/tick.rs`，工作树中
-  `M crates/game-core/src/frame/engine.rs`、`M crates/game-core/src/frame/lag_oracle_table.rs`
+  `crates/legacy-core/src/frame/lag_oracle_table.rs` 与 `frame/tick.rs`，工作树中
+  `M crates/legacy-core/src/frame/engine.rs`、`M crates/legacy-core/src/frame/lag_oracle_table.rs`
   均属 **#201 在途未提交改动**，不是本卡；本卡未改 `crates/`、`tools/`、`oracle/`。
 - 本文件已 `git add`（提交后 `git status` 不再显示 `??`）；下一位复核请以本卡提交的 HEAD 为准，
   不要用在途工作树的门禁读数替换。

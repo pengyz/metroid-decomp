@@ -1,7 +1,7 @@
 # 门与升降台：数据表与转移链（B5-b 规格）
 
 > 只读考证：ROM 字节（`rom/Metroid (USA).nes`，sha256 `e6e6b701…65b6`）+ 社区匹配反汇编（`refs/m1disasm/SRC/`）
-> + 现实现（`crates/game-core/src/world/`）。**本文件不改任何代码。**
+> + 现实现（`crates/legacy-core/src/world/`）。**本文件不改任何代码。**
 > 证据级别：**A** = 字节/汇编行逐条一致；**B** = 代码语境推断；**C** = 未取证（§6）。
 > 接 #59 `docs/spec/room-data-format.md`：房间记录对象段的类型码 `2`=门、`4`=升降台（`DrawRoom ; 07:EAAA` 的 JumpEngine 表项）。
 
@@ -245,7 +245,7 @@ inc Elevator.status   ; 0→1（Idle）
 
 | 面 | ROM | Rust 现状 | 判定 |
 |---|---|---|---|
-| 门记录解析/槽位/侧/型 | `SpawnDoorRoutine 07:EB92` | `crates/game-core/src/world/room_draw.rs:274 load_door`（`DOOR_SLOTS=[0x00,0x30,0x20,0x10]`、`DOOR_XS=[0xF0,0x10]`、`side=(info>>4)&1`、`type=info&3`、导弹门 `MapPosX-1`、`status←1` 分支） | 已端口，逐字段一致 |
+| 门记录解析/槽位/侧/型 | `SpawnDoorRoutine 07:EB92` | `crates/legacy-core/src/world/room_draw.rs:274 load_door`（`DOOR_SLOTS=[0x00,0x30,0x20,0x10]`、`DOOR_XS=[0xF0,0x10]`、`side=(info>>4)&1`、`type=info&3`、导弹门 `MapPosX-1`、`status←1` 分支） | 已端口，逐字段一致 |
 | 升降台记录 | `SpawnElevatorRoutine 07:EC09` | `world/room_draw.rs:784 load_elevator`（`$032F/$032D/$032E/$032C/$0323`、`status←1`、已有梯则返回） | 已端口 |
 | 门滚屏 | `ScrollDoor 07:E1F1` / `DoOneDoorScroll 07:E22C` | `world/update.rs:24 scroll_door` / `:70 do_one_door_scroll` | 已端口 |
 | 进门/出门 | `SamusEnterDoor $8B13` / `SamusDoor 07:D3A8` / `MoveOutDoor 07:D3F7` | `samus/physics.rs:1395 samus_enter_door`、`samus/handler.rs:1618 samus_door`、`world/door.rs:39 move_out_door` | 已端口 |

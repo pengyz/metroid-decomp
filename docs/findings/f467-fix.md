@@ -16,7 +16,7 @@
 
 ## 1. 实现（已回滚；补丁 `analysis/verify/361/engine-samus-wait.patch`）
 
-落点 `crates/game-core/src/frame/engine.rs`（`MainLoop`/`PostSpin` 非 span 分支、`main_loop_iter` 前）：
+落点 `crates/legacy-core/src/frame/engine.rs`（`MainLoop`/`PostSpin` 非 span 分支、`main_loop_iter` 前）：
 
 ```rust
 if !self.boot_samus_init_wait_done
@@ -55,7 +55,7 @@ if !self.boot_samus_init_wait_done
 
 1. `card_e_animi_anchor` 的 f360 `Timer3` 金值（44）与等待后的实测（0x12=18）不相容：
    该场景的启动输入与 TAS 不同，等待拍会把它推后一帧 ⇒ 必须先重录/改写金值（那属于
-   `crates/game-core/tests/` 写面，不在本卡）。
+   `crates/legacy-core/tests/` 写面，不在本卡）。
 2. 状态面首 GE 位（`$1E` 帧末）未到 468：说明「吞一拍」没有把 SamusInit 的**派发**帧
    移到 468（f29 仍派发 SamusIntro），只让 TAS 页差晚了一帧。
 3. `raw-surface`：本卡新增裸地址 3 处；若落地需改用 `ram_map` 常量（补丁里仅测试用）。
@@ -71,11 +71,11 @@ if !self.boot_samus_init_wait_done
 
 ```bash
 git apply analysis/verify/361/engine-samus-wait.patch
-cargo test -p game-core --lib tests_boot_samus_init_wait
-cargo test -p game-core --test card_e_animi_anchor    # 预期 FAIL: f360 Timer3 18 vs 44
+cargo test -p legacy-core --lib tests_boot_samus_init_wait
+cargo test -p legacy-core --test card_e_animi_anchor    # 预期 FAIL: f360 Timer3 18 vs 44
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
   --frames 2400 --out /tmp/r361 --allow-rust-missing --start 28
-git checkout -- crates/game-core/src/frame/engine.rs    # 回滚
+git checkout -- crates/legacy-core/src/frame/engine.rs    # 回滚
 ```
 
 证据文件：`analysis/verify/361/{engine-samus-wait.patch,tas2400.report.json,tas6000.report.json,l4.json}`。

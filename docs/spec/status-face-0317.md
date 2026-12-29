@@ -15,7 +15,7 @@
 | 5 | `$0320-$032F` 是**双用途**：游戏内是 `Elevator` 槽，标题画面（密码/开始选择）借用同一段做 `PasswordCursor/InputRow/InputColumn/StartContinue`。两者不共存（标题态没有游戏实体）。 | A（两侧写点都定位到具体地址；§4） |
 | 6 | 槽 3（`$0330`）、槽 5（`$0350`）、槽 12（`$03C0`）在 11 116 份 trace 中**基本恒为 0**（非零帧个位数），可判为**预留槽**，只保留「被清零」语义。 | B（§5 的运行统计） |
 | 7 | Rust 侧**已经把整段建模成对象池**（`world/object.rs` 的 `OBJECTS_BASE=0x0300/SLOT_STRIDE=16/SLOT_COUNT=16` + 字段偏移），并另在 `elevator.rs`/`statue.rs`/`room_draw.rs`/`samus/handler.rs` 里给具体槽具名；缺的是**逐槽语义名与预留槽的显式标注**，不是「整段缺模型」。 | A |
-| 8 | `crates/game-core/src/sound/music.rs:122` 的 `music_schedule()` 读 `ram[0x0331]`，但 `$0331` 在反汇编里**零引用**，且该函数**零生产调用者**（只有它自己的测试）。属于「按地址发明语义」的残留，建议实现卡删掉或改成正确来源。 | A（引用计数 0）+ B（语义无据） |
+| 8 | `crates/legacy-core/src/sound/music.rs:122` 的 `music_schedule()` 读 `ram[0x0331]`，但 `$0331` 在反汇编里**零引用**，且该函数**零生产调用者**（只有它自己的测试）。属于「按地址发明语义」的残留，建议实现卡删掉或改成正确来源。 | A（引用计数 0）+ B（语义无据） |
 
 ## 1. 数据模型：16 槽对象池
 
@@ -93,7 +93,7 @@
 
 1. **常量表**：`constants_ram.asm:893-901` 在 `.enum $0310` 里逐字节命名 `SamusSubPixelY…SamusHorzSpeedMax`，并把上一段标成「Samus RAM. ($0300-$0316)」。
 2. **运行值型态**：游戏内 trace 里 `$0310-$0316` 每帧都在变、取值遍布 `$00-$FF`（如 `6c 80 00 80 00 00 18`），而对象槽若无 `status`（`$0310`）合法值（0-9）就不该有字段更新。若当作槽 1 的 `status`，取值如 `0x6C`、`0xBC` **不落在合法状态集**里。
-3. **Rust 同名常量**：`crates/game-core/src/ram_map.rs:334-381` 把 `$0310-$0316` 命名为 `SAMUS_SUBPIXEL_Y/X`、`SAMUS_SPEED_SUBPIXEL_Y/X`、`SAMUS_ACCEL_Y/X`、`SAMUS_HORZ_SPEED_MAX`，与 ROM 注释一一对应。
+3. **Rust 同名常量**：`crates/legacy-core/src/ram_map.rs:334-381` 把 `$0310-$0316` 命名为 `SAMUS_SUBPIXEL_Y/X`、`SAMUS_SPEED_SUBPIXEL_Y/X`、`SAMUS_ACCEL_Y/X`、`SAMUS_HORZ_SPEED_MAX`，与 ROM 注释一一对应。
 
 ## 4. `$0320-$032F` 双用途（A 级，两侧写点都定位到地址）
 
@@ -178,7 +178,7 @@ for a in range(0x310, 0x400, 0x10):
 
 | 项 | 位置 | 状态 |
 |---|---|---|
-| 池基址/步长/槽数 | `crates/game-core/src/world/object.rs:11/13/15` | 一致 |
+| 池基址/步长/槽数 | `crates/legacy-core/src/world/object.rs:11/13/15` | 一致 |
 | `Object` 字段偏移 | `world/object.rs:20-44`（`obj::STATUS…HI`） | 一致；`data07/data0F` 的多义已在注释里点出 |
 | 槽借用视图 | `world/object.rs:47-63`（`Manager::object(slot)`，越界 `assert`） | 一致（fail-loud 优于原版越界） |
 | 槽 2 电梯 | `world/elevator.rs:24` `ELEVATOR = 0x0320` | 一致（含 `ElevatorType` 语义） |
@@ -255,10 +255,10 @@ grep -rn 'music_schedule' crates/ --include=*.rs
 |---|---|
 | 16 槽别名/地址 | `refs/m1disasm/out/M1_NES_NTSC.sym`（wla 导出） |
 | `Object` 字段与偏移 | `refs/m1disasm/SRC/constants_ram.asm:217-239` |
-| Samus 扩展面 `$0310-$0316` | 同上 `:882-901`；`crates/game-core/src/ram_map.rs:334-381` |
+| Samus 扩展面 `$0310-$0316` | 同上 `:882-901`；`crates/legacy-core/src/ram_map.rs:334-381` |
 | 电梯槽字段与写值 | `refs/m1disasm/SRC/prg7_engine.asm`（`SpawnElevatorRoutine`/`UpdateElevator`）；本仓库 `world/elevator.rs:24` |
 | 密码态字段 | `constants_ram.asm:950-958`；写点 `prg0_title.asm` |
 | 池清零 off-by-one | `prg7_engine.asm:1866` |
 | 槽活跃度统计 | §9 命令 4，11 116 份 `analysis/traces/*.ram.hex` |
-| Rust 池模型 | `crates/game-core/src/world/object.rs:11-63` |
-| `$0331` 无据读取 | `crates/game-core/src/sound/music.rs:122`；`grep -rn '\$0331' refs/m1disasm/SRC` 零命中 |
+| Rust 池模型 | `crates/legacy-core/src/world/object.rs:11-63` |
+| `$0331` 无据读取 | `crates/legacy-core/src/sound/music.rs:122`；`grep -rn '\$0331' refs/m1disasm/SRC` 零命中 |

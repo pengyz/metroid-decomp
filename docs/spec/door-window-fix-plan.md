@@ -175,7 +175,7 @@ C4 的 1824 按 #164 §4 落地                           # +1824
 
 ### 第二步（尾游标）：窗末补一次 attrib
 
-在 `crates/game-core/src/world/room_load.rs` 的 `room_load_gate_step` 相位 1 分支，
+在 `crates/legacy-core/src/world/room_load.rs` 的 `room_load_gate_step` 相位 1 分支，
 把「只置 F0」改成「置 F0 后立刻走一次 `attrib_table_write`」：
 
 ```rust

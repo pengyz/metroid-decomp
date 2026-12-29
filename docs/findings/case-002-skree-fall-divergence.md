@@ -8,7 +8,7 @@
 
 `analysis/traces/<case>.frames.jsonl` 是金腿（Mesen2）逐帧快照，列名由 case 文件的 `watch` 行决定；
 `shots_rust/<case>.state.jsonl` 是锈腿整面内存编码，取值规则见
-`crates/game-core/src/memmap/frame_face.rs`：`zp` 覆盖 `$0000-$00FF`、`iram` 覆盖 `$0100-$07FF`、
+`crates/legacy-core/src/memmap/frame_face.rs`：`zp` 覆盖 `$0000-$00FF`、`iram` 覆盖 `$0100-$07FF`、
 `wram` 覆盖 `$6000-$7FFF`（`$6AF4` 的 EnExtra 面走 wram）。
 
 帧对齐用 **offset 0**（锈腿 `f=N` 与金腿 `f=N` 同帧）：偏移 ±1 会因 `data05` bit6 每帧翻转

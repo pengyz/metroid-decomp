@@ -11,7 +11,7 @@ base64 -d docs/findings/room-draw-yield-wire.patch.b64 > /tmp/w502.patch
 git apply --check /tmp/w502.patch   # rc=0
 git apply /tmp/w502.patch           # 5 文件：frame/tick.rs、state.rs、world/room_draw.rs、room_load.rs、update.rs
 # 补丁内 state.rs 把 room_draw_pause_rom 置 true
-cargo build -q -p game-core -p game-oracle
+cargo build -q -p legacy-core -p game-oracle
 ```
 
 ## 2. 失败读数（A 级）
@@ -45,7 +45,7 @@ cargo build -q -p game-core -p game-oracle
   （新契约仍能抓住旧径的 capture≠row 回归；bit 级判等断言不变）。
 - 读数：`cargo test -p game-oracle --test capture_seam` → 1 passed（off 径）；
   `gates/cli.py check` → PASS25/0/3/1。
-- 未落：补丁五文件（会卡 boot），故 `crates/game-core/src/**` 零改动。
+- 未落：补丁五文件（会卡 boot），故 `crates/legacy-core/src/**` 零改动。
 
 ## 5. 请 PMO 裁
 

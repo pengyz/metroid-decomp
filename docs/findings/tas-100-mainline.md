@@ -29,7 +29,7 @@
 
 - 输入：`movies/lordtom-metroid-100p.inputlog`，`sha256` 前 24 位 `094de4afdc1eff604002bbb1`（与 #66 记录一致）。
 - 观察面：`ens $0400-$04FF`（`tag=ens`，`range=0400-04FF`，段长 10000）。
-- rust 腿由工具内 `cargo run -q -p game-core --bin rust_screenshot` 现场编译（`tools/tas_replay_diff.py:110-116`）；
+- rust 腿由工具内 `cargo run -q -p legacy-core --bin rust_screenshot` 现场编译（`tools/tas_replay_diff.py:110-116`）；
   `CARGO_TARGET_DIR=/home/peng/workspace/wt-roll-target`，`GUNNAC_MESEN=/home/peng/workspace/metroid-decomp/tools/mesen2/Mesen`。
 - 主线工作树当时只有他人未跟踪文档（`docs/design/rom-data-audit.md`、`docs/design/typed-struct-plan.md`、`docs/spec/items-equipment.md`），代码域干净 ⇒ `git_dirty_crates: []`。
 

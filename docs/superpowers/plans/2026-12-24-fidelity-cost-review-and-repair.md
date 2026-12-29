@@ -29,7 +29,7 @@ m67024 被否决的四点，本方案分别修正：
 
 ## 2. 事实清单（已核验）
 
-- diff：14 文件 +1010/-175；未跟踪 `crates/game-rules-nes/examples/{t7_ticks,t7_room}.rs`、`crates/game-pc/examples/t7_shot.rs`、`data/contract/lag_frames.json`、`tools/fceux_lag_frames.py`。
+- diff：14 文件 +1010/-175；未跟踪 `crates/game-core/examples/{t7_ticks,t7_room}.rs`、`crates/game-pc/examples/t7_shot.rs`、`data/contract/lag_frames.json`、`tools/fceux_lag_frames.py`。
 - 门禁：`python3 gates/architecture_boundary.py` exit=1；strict=11（`movement.rs` 0x0001/0x0020/0x0080/0x00FF/0x8000 ×5、`player.rs` 0x000F×2/0x0066/0x0084、`sim.rs` 0xFFFF×2；含测试 `movement.rs:1154/1156/1163`、`sim.rs:4918-4919`）；HEAD 对这批 hex 计数 0。legacy=1511 / baseline=545 / allowlist=0。
 - 调试残留：`sim.rs:838/1851/1866/2272`（在 `if (1564..=1576)` 窗口内，非全片热路径）；`player.rs:273` `debug_probe_line`；`runner.rs:162/166` `debug_probe_samus` 读 `/tmp/movie.sched`（干净环境/CI 必 panic）。
 - 新增拟合：`content.rs:160-161,275-291` `LOAD_WINDOW_CYCLE_OFFSET=10700`、`load_window_span_ticks`（`2+floor((work+10700)/29780)`）及测试 594-625；`sim.rs:56-62` 统一窗 `split_pre_freeze`；26 门窗标定→套 190 个 L≥3 窗（164 非门未标定）；L=4 声称 3 个只列 2 个（漏 71946）。`docs/spec/room-load-window-calibration.md:13,59` 同口径。
@@ -97,7 +97,7 @@ m67024 被否决的四点，本方案分别修正：
 1. 删除调试残留：`sim.rs` 4 处 `eprintln!`、`player.rs debug_probe_line`、`runner.rs debug_probe_samus`（读 `/tmp/movie.sched`）、`crates/game-*/examples/t7_*.rs`。
 2. 语义化 hex（不改阈值/白名单）：`movement.rs` `ror16` 改 16 位实现（无 hex）；`player.rs` 常量具名；`sim.rs` `u16::MAX`。
 3. 撤回新增拟合：`content.rs` 恢复 HEAD（删 `LOAD_WINDOW_CYCLE_OFFSET`/`load_window_span_ticks` 及测试）；`sim.rs` 窗口恢复 HEAD 已建窗机（删 `split_pre_freeze`/统一窗）；保留 `deferred_horz_px`/`load_consumed_frame` 与 HEAD 窗口机（「保留现状」不拆）。
-- 验证：`gates/architecture_boundary.py` strict=0；`cargo test -p game-rules-nes --locked` 全绿；`gates/cli.py check` PASS。
+- 验证：`gates/architecture_boundary.py` strict=0；`cargo test -p game-core --locked` 全绿；`gates/cli.py check` PASS。
 
 ### 6.2 P1 逻辑收尾（保留、提交）
 - `hit_pending` 受击延迟（player.rs / collision.rs 测试）；`ror16` 修正（movement.rs）；竖滚逐像素 + 逐点 Y 环绕 + 页语义（player.rs/sim.rs）；`end_timer=u16::MAX`（sim.rs + 测试）；deferred 横移（scroll.rs/player.rs）。

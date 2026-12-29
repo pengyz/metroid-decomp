@@ -10,16 +10,16 @@
 
 本切片补齐阶段 2 的最后一块语义：**声音事件层**（音乐/音效触发语义、通道占用与优先级、暂停/静音、选曲与切换）
 与**保真音频后端**（2A03 APU 五通道 + 帧序列器 + 混音/重采样），并让新内核现代路径（`--kernel modern`）
-能采集 `sfx_triggered` 契约事件并离线出声供人耳确认。旧 `crates/game-core/src/sound/`、
+能采集 `sfx_triggered` 契约事件并离线出声供人耳确认。旧 `crates/legacy-core/src/sound/`、
 `crates/game-data/src/sound/` 与 `crates/game-platform/src/apu.rs` 只作语义/数据线索；新内核**不得**依赖
-`game-core`，不复制其 RAM 面/地址调度。
+`legacy-core`，不复制其 RAM 面/地址调度。
 
 ### 包含
 
 - 声音语义模型：`SfxChannel`/`SfxId`/`MusicId`/`SoundRequest`/`ToneWrite`/`SoundFrame`，与 `game-data` 已有
   资产（`sfx_data`、`sfx_tables`、`sfx_record4`、语义访问器 `sfx_record_by_id`、`song_headers`、`song_header_offsets`、
   `song_stream`、`stream_bases`、`volume_envelope*`、`music_notes`、`note_length_at`）的只读访问。
-  **strict 目录（`game-domain/src`、`game-rules-nes/src`）代码标识符必须使用中性命名**（`Lead1/Lead2/Wave/Percussion/Multi`、
+  **strict 目录（`game-domain/src`、`game-core/src`）代码标识符必须使用中性命名**（`Lead1/Lead2/Wave/Percussion/Multi`、
   `ToneWrite`、`EnableVoices` 等），不得出现禁用的硬件名/子串（如 `apu`/`pulse`/`triangle`/`noise`/`bank`/`nmi` 等）；`$4000-$4017`
   仅由 `game-platform`/`game-shell` 平台层映射，不能在 strict 目录写硬件地址字面量。
 - `SoundEngine`：NMI 帧调度（每帧一次；十 cycle 顺序、请求旗扫描/优先级、音乐 init/continue/loop、
@@ -41,20 +41,20 @@
 - 现代 `music_started` 契约事件新增：本切片不扩充 `observation_map.json` 事件集；音乐语义由 `SoundEngine`
   单测/集成测试与 WAV/人听验证覆盖。若后续要新增事件，另立契约变更任务。
 - 波形逐周期强制等价、逐样本强制 diff、混音公式之外的听感美化（m41866 口径：音频事件级 + 人听，APU diff 诊断）。
-- 旧 `game-core` 退役/删除（阶段 4 统一处理）；默认路径切换与阶段 2 整体出口复核（S6 之后单独收口）。
+- 旧 `legacy-core` 退役/删除（阶段 4 统一处理）；默认路径切换与阶段 2 整体出口复核（S6 之后单独收口）。
 
 ## 1. 验收
 
 1. S6 规格与实施计划经独立复核（`v-spec6-s6`）通过：证据分级、范围边界、接口约束、任务步骤可执行。
 2. 每个 Task 在独立分支完成失败测试→实现→全绿，跑 `python3 gates/cli.py check`（PASS=26、FAIL=0、SKIP=3
    显式、TOLERATED=1，`rust_test_count` 只升不降并留基线更新说明），独立 verifier pass 后 ff-only 合并
-   master/push；不改 `game-core`、门禁逻辑、阈值或既有 34 场景预期（含既有已知偏差登记）。
+   master/push；不改 `legacy-core`、门禁逻辑、阈值或既有 34 场景预期（含既有已知偏差登记）。
 3. `SoundEngine` 语义与 [audio-engine.md](audio-engine.md)：请求旗扫描优先级（MSB 优先/同通道高位优先）、
    十 cycle 写序、SFX 优先与通道占用/恢复、暂停 18 帧、静音、音乐 init/continue/loop/曲终、
    `UsedBySFX` 通道号语义与已知 quirk 均有单测；同输入在同内核多次运行输出完全一致（无墙钟/浮点时钟）。
 4. APU 后端按 [apu-synth.md](apu-synth.md) §5.2 补齐缺口并有对应单测：`$4017` 写立即 Q+H/复位、每帧
    3Q+2H、5 步模式、`$4015` 初值、pulse/tri/noise 长度/包络/linear 耦合、混音/重采样；`current impl` 的
-   pulse 既有测试不回归。寄存器写流来自 `SoundEngine`、合成在平台层，`game-rules-nes` 无 I/O/平台依赖。
+   pulse 既有测试不回归。寄存器写流来自 `SoundEngine`、合成在平台层，`game-core` 无 I/O/平台依赖。
 5. 现代路径：`cargo build --release -p game-shell-pc` 后 `tools/contract/run.py` 能采集 modern
    `sfx_triggered` 事件（与 oracle detector 同语义：`sfx_used[0..3]` 0→非0，输出 `{channel:1..3}`）；
    新增 S6 自然输入场景（至少 SFX 触发 + 音乐切换/PowerUp/暂停等可自然路径）pass(match) 或按 §6 登记缺口；
@@ -72,13 +72,13 @@
 
 | 主题 | 权威证据（已存在，A/B 级） | 备注 |
 |---|---|---|
-| SoundEngine 调用链、十 cycle、请求旗、SFX/音乐冲突、暂停/静音 | [audio-engine.md](audio-engine.md) | 本规格主要依据；旧 `game-core/src/sound/*` 仅作交叉线索 |
+| SoundEngine 调用链、十 cycle、请求旗、SFX/音乐冲突、暂停/静音 | [audio-engine.md](audio-engine.md) | 本规格主要依据；旧 `legacy-core/src/sound/*` 仅作交叉线索 |
 | `$0600-$068D` 声音 RAM 面字段/init flags/UsedBySFX | [sound-ram-face.md](sound-ram-face.md)、[sound-flag-face.md](sound-flag-face.md) | 新内核用语义字段，不暴露 NES 地址 |
 | SFX 初始化/装载与 31 条 SFX 表 | [sfx-init.md](sfx-init.md)、[audio-engine.md](audio-engine.md) §3.1 | 数据已在 `game-data::assets::{sfx_data,sfx_tables,sfx_record4}` |
 | BGM 切换（开场→场景、物品 PowerUp BGM、$0685/$0684） | [bgm-switch-spec.md](bgm-switch-spec.md) | WaitTimer240 后恢复区乐，见 S5 规格 §R5.3 |
 | APU 五通道/帧序列器/混音/采样与现有实现缺口 | [apu-synth.md](apu-synth.md) §5.2 | 平台层 `crates/game-platform/src/apu.rs` |
 | 既有外部音频契约事件 `sfx_triggered` 与 oracle detector | [presentation-contract.md](presentation-contract.md) §4.5、`tools/contract/oracle_adapter.py` | `sfx_used[0..3]` 0→非0；modern 支持缺口是 S5 T1 capture_fail 根因 |
-| 音频触发语义点（谁置哪面旗、BGM 调用点） | [sound-flag-face.md](sound-flag-face.md) §3、[sfx-walk-port.md](sfx-walk-port.md)、旧 `crates/game-core/src/sound/hook.rs` | 旧 core 仅线索；S6 Task 逐调用点映射并测试 |
+| 音频触发语义点（谁置哪面旗、BGM 调用点） | [sound-flag-face.md](sound-flag-face.md) §3、[sfx-walk-port.md](sfx-walk-port.md)、旧 `crates/legacy-core/src/sound/hook.rs` | 旧 core 仅线索；S6 Task 逐调用点映射并测试 |
 | 验收范式 | [acceptance-paradigm.md](acceptance-paradigm.md) | m41866：事件级 T2 + 人听，APU diff 诊断 |
 
 ## 3. 领域模型、模块边界与接入
@@ -104,7 +104,7 @@
   帧末调用 `frame_boundary()`；**需修改 `main.rs` 的 modern `legacy_only` 守卫**，放开 `--audio-dump`/`--audio-log` 并与
   `modern.rs::run_scripted_modern` 接入 `PcAudio`/AudioSink；`--audio-dump` 使用 **`--kernel modern`** 的同一 SoundEngine
   写流合成输出 WAV，`--audio-log` 的寄存器写流必须与 `SoundFrame` 语义写流逐条一致（测试断言）。
-- legacy `--kernel legacy` 保持旧 `game-core` 路径不动；`--kernel modern` 使用新 `SoundEngine`。
+- legacy `--kernel legacy` 保持旧 `legacy-core` 路径不动；`--kernel modern` 使用新 `SoundEngine`。
 - 契约 observer（`crates/game-shell/game-shell-pc/src/modern.rs`）每帧读取 `sim.sfx_used()`（三槽 `SQ1/SQ2/TRI`）并在
   `0→非0` 时输出 `sfx_triggered{channel}`（channel 1..3，与 oracle adapter/legacy 同条件、同 EVENT_ORDER 位置），
   不新增 `GameEvent` 变体；`Sim` 暴露 `sfx_used()` 访问器。
@@ -112,8 +112,8 @@
 ### 3.3 确定性约束
 
 - 同一输入/同帧序列跨平台产出完全相同的 `SoundFrame`（writes/sfx_used），无浮点时间依赖。
-- 音乐/音效状态只在 `SoundEngine` 内维护；`game-rules-nes` 不依赖 `game-platform`；`game-domain` 只放纯数据类型。
-- 不复制旧 `game-core` 的 `Manager`/RAM 地址面；数据表通过 `game-data` 访问器读取（Task1 增加按 SFX 序号/曲号取的语义访问器，
+- 音乐/音效状态只在 `SoundEngine` 内维护；`game-core` 不依赖 `game-platform`；`game-domain` 只放纯数据类型。
+- 不复制旧 `legacy-core` 的 `Manager`/RAM 地址面；数据表通过 `game-data` 访问器读取（Task1 增加按 SFX 序号/曲号取的语义访问器，
   不让 strict 代码调用带越界地址的 `sfx_record4(addr)`），strict 目录禁止字面量 NES 地址/标识/禁用子串（含 ≤0x07FF 的十六进制值同样命中，代码中一律用十进制或命名常量；
   禁用标识符为子串匹配，`impulse` 等普通词也会命中；门禁 `architecture-boundary strict_hits=0`）。存量迁移目录（`game-platform/src`、`game-shell`、`game-data/src`）的
   legacy 命中基线**不得上涨**：新代码用中性命名/十进制或被既有访问器封装；若无法避免，必须停下另开门禁基线 commit 并取得用户确认，
@@ -181,6 +181,6 @@
 - `docs/spec/audio-engine.md`、`apu-synth.md`、`bgm-switch-spec.md`、`sfx-init.md`、`sound-ram-face.md`、
   `sfx-walk-port.md`、`docs/spec/presentation-contract.md` §4.5。
 - `crates/game-data/src/assets.rs` 音频访问器；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{contract.rs,modern.rs,script.rs,lib.rs}`。
-- 复跑（Task 落地后）：`cargo test -p game-rules-nes`、`cargo test -p game-platform`、`cargo test --workspace --locked`、
+- 复跑（Task 落地后）：`cargo test -p game-core`、`cargo test -p game-platform`、`cargo test --workspace --locked`、
   `pytest tools/tests/test_contract_*.py -q`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`、
   `python3 gates/cli.py l4`（smoke）、`python3 gates/cli.py all`（如实记录既有 T1⑥）。

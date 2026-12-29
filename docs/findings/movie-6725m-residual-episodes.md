@@ -64,7 +64,7 @@
 ## 4. `f943..952` 为什么不进复现
 
 - 该段 `$005A` 非 `0xFF`：`constants_ram.asm:589` 定义 `RoomNumber db ;$5A ;Room number currently being loaded. #$FF=no room requested.`
-  （`crates/game-core/src/ram_map.rs:216` = `ROOM_NUMBER`）。两侧在加载链上的中间值集合本就不同
+  （`crates/legacy-core/src/ram_map.rs:216` = `ROOM_NUMBER`）。两侧在加载链上的中间值集合本就不同
   （Mesen2 采到 `F1..F4` 的不同分布，quickerNES 亦然，Rust 第三种）——**中间值的帧级比较无意义**。
 - 端点与「链是否出现」仍可比（§11.3 更正后保留的结论），但那属于加载链机制，不属玩法行为。
 - 若要升格判定，需要「加载链速率」这一独立机制场景（当前未建）。

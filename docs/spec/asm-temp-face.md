@@ -11,7 +11,7 @@
 - 16 个地址里，**只有 `$0C-$0D`（`JumpEngineRoutinePtr`）有单一、可命名的 16 位指针语义**，适合先做一个小 typed 面。
 - `$00-$0B/$0E-$0F` 在 ROM 里按调用点复用（`Temp00_Diff` / `Temp00_RoomRAMPtr` / `Temp00_WorldMapPtr` / `Temp00_Bank` … 同址不同义）；且 asm 明确标注 **NMI 会覆盖 `$00/$01` 且不恢复**（`constants_ram.asm:246-248`），不能把它们当跨帧持久状态。
 - 因此建议：**一个 `AsmTempWindow` 字节窗口 + 按调用点的临时视图**，而不是一个含 16 个字段的持久 `TypedFace`；`$04/$07/$08/$0E/$0F` 当前 Rust 直引为 0；`$05/$06` 各 1 次（GFX 清尺寸），先留裸面，等对应端口真正需要时再建视图。
-- `ZeroPageFace` 已经在 `crates/game-core/src/memmap/zero_page_face.rs` 声明了 `$0000-$0032` 的字节布局（`temp_00..temp_0b` 等）；本规格不重复声明，也不把 asm 别名升级成 Rust 字段名。
+- `ZeroPageFace` 已经在 `crates/legacy-core/src/memmap/zero_page_face.rs` 声明了 `$0000-$0032` 的字节布局（`temp_00..temp_0b` 等）；本规格不重复声明，也不把 asm 别名升级成 Rust 字段名。
 
 ## 1. 方法与口径
 
@@ -37,7 +37,7 @@ mem.ram()[0x0X] / ram_mut()[0x0X]
 python3 analysis/verify/419/temp_scan.py
 # 输出 analysis/verify/419/temp_scan.tsv
 
-rg -n '(read|write)_ram\(0x0[0-9A-Fa-f][,)]' crates/game-core/src
+rg -n '(read|write)_ram\(0x0[0-9A-Fa-f][,)]' crates/legacy-core/src
 rg -n 'Temp0[0-9A-F]' refs/m1disasm/SRC/constants_ram.asm
 ```
 
@@ -188,14 +188,14 @@ pub struct HudTankScratch { pub x: u8, pub remaining: u8, pub tanks: u8 }
 |---|---|---|---|
 | `enemy/motion.rs` 11 写 | `$00` 558–699 | 敌人碰撞/wrap 判定 → TAS 敌人族、L4 精灵格 | `python3 tools/parity_guard.py --skip-tests` |
 | `frame/boot.rs` 15 | `$00/$01/$02/$03/$0A/$0B` 118–435 | boot 分派/bank init → TAS boot 相位、f467 首分歧 | `python3 tools/parity_guard.py` |
-| `title/intro.rs` 14 | `$00-$03` 54–329 | 标题 GFX 指针/淡入 → L4 title、tests | `cargo test -q -p game-core --lib` |
+| `title/intro.rs` 14 | `$00-$03` 54–329 | 标题 GFX 指针/淡入 → L4 title、tests | `cargo test -q -p legacy-core --lib` |
 | `ui/hud.rs` 12 | `$00/$01/$03` 88–109 | HUD 罐计数 → L4 HUD、tests | `python3 tools/parity_guard.py` |
 | `title/bridge.rs` 5 | `$00/$01/$0C/$0D` 95–304 | JumpEngine/清表 → TAS title、tests | `python3 tools/parity_guard.py` |
 | `frame/tick.rs` 2 | `$0C/$0D` 376–377 | JumpEngine 跳转 → TAS 首分歧 | `python3 tools/parity_guard.py` |
 | `frame/nmi.rs` 4 | `$00/$01` 110–311 | NMI VRAM struct/scratch → TAS 帧相位 | `python3 tools/parity_guard.py` |
 | `present_nes/gfx.rs` 3 | `$00/$05/$06` 201–210 | GFX 拷贝 bank/尺寸 → L4 视觉、tests | `python3 tools/parity_guard.py` |
 | `world/room_load.rs` 3 | `$00/$01` 76–80 | RoomPtr 临时 → TAS load 窗 | `python3 tools/parity_guard.py` |
-| `world/room_draw.rs` 2 | `$09` 293/1388 | item type / 测试断言 | `cargo test -q -p game-core --lib` |
+| `world/room_draw.rs` 2 | `$09` 293/1388 | item type / 测试断言 | `cargo test -q -p legacy-core --lib` |
 | `enemy/framework.rs` 2 | `$00/$01` 792–793 | 敌人 active/resting → TAS 敌人族 | `python3 tools/parity_guard.py` |
 | `enemy/crawler.rs` 1 | `$00` 129 | Crawler 碰撞 → L4 精灵 | `python3 tools/parity_guard.py` |
 

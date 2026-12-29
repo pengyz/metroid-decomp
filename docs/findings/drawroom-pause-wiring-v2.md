@@ -1,6 +1,6 @@
 # DrawRoom 冻结接线 v2：按 #531 取样条件注入（结果：条件不成立）
 
-> 卡：#532（tsk_01M9KD33PYBNE3ZERD4KZ8）。写面：`crates/game-core/src/frame/`、`crates/game-core/src/world/room_load.rs`、本文件。
+> 卡：#532（tsk_01M9KD33PYBNE3ZERD4KZ8）。写面：`crates/legacy-core/src/frame/`、`crates/legacy-core/src/world/room_load.rs`、本文件。
 
 ## 0 结论（先写）
 

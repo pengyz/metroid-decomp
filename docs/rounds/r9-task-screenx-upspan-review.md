@@ -39,7 +39,7 @@
   46/74（该两点翻 diff）——**同树两跑点级翻转=FC 相位 run 间摆的直接实证**
   （非产品回退；与 BUG-089 时序类同族）。
 - 门链五点/落地三点/右滚 10 点/kill 6 点全保持；jumpledge land 0px 保持。
-- `cargo test --workspace`：**452 passed / 0 failed**（game-core **418**=415+3 ✓）。
+- `cargo test --workspace`：**452 passed / 0 failed**（legacy-core **418**=415+3 ✓）。
 - `gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 
 ## 裁定

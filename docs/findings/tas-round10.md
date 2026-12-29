@@ -11,7 +11,7 @@
 | HEAD | `1d83dc9da1ca0c9efd1964b60def2e228e85f4e9` | `git rev-parse HEAD`（跑前、跑后同值） |
 | 工作树 | `?? docs/spec/f1658-fix-plan.md`、`?? docs/spec/crawler-phase-fix-plan.md`（均为他人未跟踪文件） | `git status --porcelain` |
 | 影片输入 | `094de4afdc1eff604002bbb144d40f36918833b3c211ed67f0f0b75c231b68b8` | `sha256sum movies/lordtom-metroid-100p.inputlog`（= `tools/tas_authenticity_manifest.json` 的 `input.sha256`） |
-| rust 二进制 | `ab7b5fc2f6fdfca3864059bda57d97627e6e4bf6326ee3ca957d1e93fe16dc41` | `cargo build -q -p game-core --bin rust_screenshot` 后 `sha256sum target/debug/rust_screenshot` |
+| rust 二进制 | `ab7b5fc2f6fdfca3864059bda57d97627e6e4bf6326ee3ca957d1e93fe16dc41` | `cargo build -q -p legacy-core --bin rust_screenshot` 后 `sha256sum target/debug/rust_screenshot` |
 | ROM | `e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6` | 同 manifest `rom.sha256`（L0 校验通过） |
 | L0 | `[tas] AUTH-OK 身份锚匹配` | replay 内 `--auth-out` 前置 |
 

@@ -13,7 +13,7 @@
 | 依据 | 每个 case 的 `shots/<case>.l4prov.json` 都是 `schema=2`，含 `mesen_sha256=ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41`；该值与 `tools/mesen2/Mesen` 实算相同 | A |
 | 172 个图像文件是否与矩阵 sha 一致 | 172/172 一致，0 不匹配 | A |
 | 当前 L4 能否重新生成 `shots/` | **不能**：`scenario_run.py run` 默认已切 FCEUX，非 `--emu mesen` 直接报错；`l4_diff_run` 仍调用它，但复用命中时不再生成 | A |
-| 当前矩阵为什么是 91/81 | 不是基线语义；采集时工作树含 `M crates/game-core/src/enemy/slot_cycle.rs` 等改动，矩阵 `dirty` 已记录；历史基线是 166/6 | A |
+| 当前矩阵为什么是 91/81 | 不是基线语义；采集时工作树含 `M crates/legacy-core/src/enemy/slot_cycle.rs` 等改动，矩阵 `dirty` 已记录；历史基线是 166/6 | A |
 | 重录范围 | 21 case/172 格全部用 FCEUX 重录；帧<467 的 16 格是对照，帧≥467 的 156 格是高敏感面 | A/B |
 
 **判定**：把参考图从 Mesen 代切到 FCEUX 代，必须一次性重录 172 格并走语义重基，不能用“旧图 + 部分新图”的混合代；旧 Mesen 图只作为对照与回滚存档，不覆盖、不原地改写。

@@ -37,7 +37,7 @@
 | **S2 动态证据** | Mesen2 Lua harness：输入回放、trace、逐帧 RAM dump、截图、CHR-RAM 上传记录 | Mesen2 2.1.1 | `oracle/scenarios/*.txt`、`analysis/traces/` | 场景可复现 |
 | **S3 符号与数据表恢复** | LLM 逐子程序考证语义命名；数据表（敌人属性/门/房间表/密码表）识别与字段切分 | decomp-analyst 角色 + 台账 | `data/naming/`、`docs/findings/` | naming-ledger |
 | **S4 规格书** | 行为规则提炼：移动/滚球/射击/战斗/门与房间切换/敌人 AI/密码系统/Boss | spec-writer 角色 | `docs/spec/`、`constants.md` | docs-links/format |
-| **S5 Rust 移植** | game-data 解析 → game-core 纯逻辑（60Hz 固定 tick）→ 平台壳 | porter 角色 | `crates/` | rust-tests、L1–L3 |
+| **S5 Rust 移植** | game-data 解析 → legacy-core 纯逻辑（60Hz 固定 tick）→ 平台壳 | porter 角色 | `crates/` | rust-tests、L1–L3 |
 | **S6 差分验证** | 子程序级 + 帧级 + 视觉级差分；完备性收敛 | verifier 角色 + oracle | `data/status/baselines/`、bug 台账 | trace/visual/all |
 
 ## 4. 全自动回路（"AI 全自动"的具体形态）
@@ -102,7 +102,7 @@
 Rust 侧约定：**未实现例程必须打 fail-loud 桩，禁止空实现/静默默认值**：
 
 ```rust
-// crates/game-core 内（S5 落地）；桩 panic 携带 bank:addr，缺口落台账对应矩阵格
+// crates/legacy-core 内（S5 落地）；桩 panic 携带 bank:addr，缺口落台账对应矩阵格
 macro_rules! unported { ($loc:expr) => {{ $crate::gap::record($loc); panic!("unported @ {}", $loc) }} }
 ```
 
@@ -123,7 +123,7 @@ macro_rules! unported { ($loc:expr) => {{ $crate::gap::record($loc); panic!("unp
 |---|---|---|---|
 | L1 | 资产解析 | CHR-RAM 上传内容/调色板/房间表 golden test（解析产物 vs 手工核对基准） | `data/golden/` |
 | **L2** | **子程序级** | **6502 CPU 核 harness 直接执行 ROM 原字节**：给定入参 RAM/寄存器快照，跑单个子程序到 RTS，比对出参/内存写集 vs Rust 同名函数 | `oracle/subroutines/` |
-| L3 | 帧级 | 同输入序列 + 固定 RNG，逐 tick 比对状态向量（Samus 坐标/弹数/敌槽位/门状态） | oracle trace vs game-core |
+| L3 | 帧级 | 同输入序列 + 固定 RNG，逐 tick 比对状态向量（Samus 坐标/弹数/敌槽位/门状态） | oracle trace vs legacy-core |
 | L4 | 视觉级 | 截图逐像素（调色板映射白名单外） | `emu.takeScreenshot` vs Rust 帧缓冲 |
 | L5 | 流程级 | 全流程自动跑（通关/死亡/密码读档/房间切换） | 场景脚本全绿 |
 

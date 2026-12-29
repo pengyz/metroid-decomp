@@ -474,15 +474,15 @@ kraid 194、ridley 88、tourian 53、item_room/fade_in 47、power_up 43、mthr_b
 - **状态机耦合**：GameMode/MainRoutine/TitleRoutine（$1D-$1F）是 §4.1 状态机的 RAM 锚。
 - **NMI 同步耦合**：NMIStatus $1A / PPUDataPending $1B / PaletteDataPending $1C / SpriteLoadPending
   =帧契约（D7 未覆盖缺口「NMI 同步」显式登记项）。
-- game-core 侧对应物：`ram_map.rs`（16KB）+ `memmap/*`（结构体域）——地址只在映射层（lib.rs 分层声明）。
+- legacy-core 侧对应物：`ram_map.rs`（16KB）+ `memmap/*`（结构体域）——地址只在映射层（lib.rs 分层声明）。
 
 ---
 
-## 6. 与 Rust 移植面的映射（crates/game-core ↔ asm）
+## 6. 与 Rust 移植面的映射（crates/legacy-core ↔ asm）
 
 ### 6.1 域对齐表（B 级综合；bank:addr 引证=A 级）
 
-| game-core 域 | 主要 asm 来源 | 对齐度 | 错位/偏离风险 |
+| legacy-core 域 | 主要 asm 来源 | 对齐度 | 错位/偏离风险 |
 |---|---|---|---|
 | `frame/{mainloop,nmi,boot,clock,engine}` | prg7 $C000-$C155（Startup/MainLoop/NMI/GoMainRoutine）+ WaitTimer 族 | **对齐** | frame/engine 承担 asm「引擎骨干」，与 render 切分处=NMI 同步契约（跨模块交互缺口 D7） |
 | `frame/{vram,sprite,gfx,render,room}` | prg7 $C2CA-C3C6（VRAM 族）+ $DD8B-E094（精灵）+ $C7AB（CHR）+ $EA2B（房间） | **对齐**（功能切分） | asm 单文件 prg7→Rust frame/render 双域；绘制与状态机共享 Object 槽语义 |
@@ -490,7 +490,7 @@ kraid 194、ridley 88、tourian 53、item_room/fade_in 47、power_up 43、mthr_b
 | `samus/{handler,physics,animation,control,integrators}` | prg7 $CC0D-D4A0（handler 族）+ $E2A9-E6FE（移动/加速度） | **对齐** | asm 一连续段→5 文件；**ZP Temp 复用组**跨这些例程共享（§5.2），拆分时别名被拆散=漂移风险 |
 | `enemy/{system,ai,attrs,common,movement, projectile,slot,spawn_control,enemy_state…}` | prg7 $F345-FE00（系统）+ areas_common $8058-856B（移动）+ enemies/*.asm（AI）+ $95E5 表 | **部分对齐** | **错位①**：`enemies/*.asm` 是共享源 per-bank 实例化（`{AREA}`），Rust 现有 crawler/waver/mellow 等单份实现；kraid/ridley/metroid/rinka/skree/rio/ripper/sidehopper/swooper/squeept/dragon/polyp/pipe_bug **缺位**（gap.rs unported! 面）。**错位②**：`ChooseEnemyAIRoutine` $95E5 是 per-bank 16 项跳表=数据驱动，Rust enemy::ai 需按区域实例化 |
 | `world/{door,room,camera}` | areas_common $8B13-8D5F（门）+ prg7 $E1F1-EACA（滚动/房间） | **对齐** | 门码物理上在「区域公共」层（areas_common），逻辑上属 world——按文件名找会错位到「区域域」 |
-| `pickup/{items,powerup,spawn}` | prg7 $DB37-DC8E + `<area>/items.asm` | 对齐 | items.asm=数据面应归 game-data，不在 game-core |
+| `pickup/{items,powerup,spawn}` | prg7 $DB37-DC8E + `<area>/items.asm` | 对齐 | items.asm=数据面应归 game-data，不在 legacy-core |
 | `weapon/{missile,tile_blast}` | prg7 $D4BF-D7A0（弹/炸弹）+ $FE1B-FFAA（TileBlast） | 对齐 | — |
 | `sound/{music,sfx}` | sound_engine.asm $B200-BFxx（6 副本）+ prg7 SFX 桩 $CB96-CC0C + songs/ | **错位③** | asm=引擎 6 份副本+SongHeaders 每 bank 变体+曲集 per-bank；Rust=单份模块——**必须窗口 bank 参数化**（rom_tables 已按 8 bank 全量烘焙先例），不可默认「一份数据」 |
 | `title/{gfx,interaction,sparkle,step_glue}` | prg0 $8000-8B78 | **错位④** | asm 文件 prg0 混装 title+intro+密码+结局+地图+曲+声尾；Rust title/ui/ending/sound 四域从同一 asm 文件不同区段切出——**文件↔模块不是一对一** |

@@ -8,7 +8,7 @@
 ## 0. 结论
 
 1. **「领先一拍」的起点不是 f1864，而是 f1860 的迭代尾部。** ROM 在 hf1859 启动的那次主循环迭代，世界更新（`C0BC→CB29→F345`）已在 hf1859 完成，但 `inc FrameCount`（`07:C0C5`）被 NMI1860 打断，拖到 hf1860 才执行；hf1860 **没有新的 C0BC/CB29/F345**，hf1861 起才恢复正常完整迭代。（A 级，见 §1 PC 表与 f1859/f1860/f1861 三张直采 capture）
-2. **Rust 的 `main_loop_iter` 把「体（Random/CheckBankSwitch/UpdateTimer/GoMainRoutine）」与「尾（inc FrameCount + NMIStatus=0）」绑成一次调用**（`crates/game-core/src/frame/tick.rs:297-346`）。于是 Rust 在 f1860 同时做了「更新 + FC+1」，emu 在 f1860 只做 FC+1；从 f1860 起 Rust 的页/FC 都比 emu 多一拍，f1861 起整页对齐到 rust 前一拍。
+2. **Rust 的 `main_loop_iter` 把「体（Random/CheckBankSwitch/UpdateTimer/GoMainRoutine）」与「尾（inc FrameCount + NMIStatus=0）」绑成一次调用**（`crates/legacy-core/src/frame/tick.rs:297-346`）。于是 Rust 在 f1860 同时做了「更新 + FC+1」，emu 在 f1860 只做 FC+1；从 f1860 起 Rust 的页/FC 都比 emu 多一拍，f1861 起整页对齐到 rust 前一拍。
 3. **直采三帧页（`case-f1864cap`）证明：f1859→f1860 页前进（`78 6F 5A`→`78 6E 1A`），f1860→f1861 页不变（`78 6E 1A`）。** 这与 §1.2 的 PC 序一致：hf1859 的体在 f1859/f1860 之间提交，hf1860 只跑尾。最小变更不是给 `$0401` 打补丁，也不是少跑一次更新**：更新次数两侧相同（hf1859 都跑了一次）。要做的是把迭代拆成「体 / 尾」两段，并让 **尾部（inc FC）可跨帧挂起**，下一拍只跑尾、不跑新体；同时在挂起拍把对外状态按「尾执行前」发布，否则 FC 仍会早一拍。
 4. 修后预测：f1860–f1865 的页与 FC 逐值对齐；f1864、f1869 的 7B 归零；首差异后移到 **f2044 12B**（#259 的独立内容差，字段见 §5）。失败形态见 §5.2。
 
@@ -60,7 +60,7 @@ C0CB  ... wait NMI
 
 ## 2. Rust 对照
 
-`crates/game-core/src/frame/tick.rs:297-346 main_loop_iter` 的顺序：
+`crates/legacy-core/src/frame/tick.rs:297-346 main_loop_iter` 的顺序：
 
 ```
 random_numbers
@@ -72,7 +72,7 @@ frame_count += 1         // = ROM C0C5
 nmi_status = 0
 ```
 
-它没有「体 / 尾」状态，也无法表示「体已提交、尾尚未执行」。`crates/game-core/src/frame/engine.rs:232-247` 的 tick 只区分 `in_span`（整拍不跑）与正常（整拍跑 `main_loop_iter`）；因此只要该拍不是 span，就必然体+尾一起完成。
+它没有「体 / 尾」状态，也无法表示「体已提交、尾尚未执行」。`crates/legacy-core/src/frame/engine.rs:232-247` 的 tick 只区分 `in_span`（整拍不跑）与正常（整拍跑 `main_loop_iter`）；因此只要该拍不是 span，就必然体+尾一起完成。
 
 ## 3. 最小变更规格（伪代码）
 

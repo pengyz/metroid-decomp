@@ -9,7 +9,7 @@
 2. 引擎内部是**十个 cycle 的固定顺序扫描**：Noise init → Noise cont → Multi init → Multi cont → SQ1 init → SQ1 cont → Tri init → Tri cont → Music loop → Music init，最后 fallthrough 清 6 个 init 旗（`$B3D6 ClearInitFlags`）。顺序表在 `sound_engine.asm:360-370` 的注释里逐字节列出。
 3. **SFX 优先于音乐**：某通道被 SFX 占用时，音乐载音符与音量包络都跳过写 APU 寄存器；SFX 结束后由 `LoadMusicSQ1SQ2Periods $BA08` 从 `$0600-$0605` 恢复周期。
 4. **卡面更正**：卡面写「RAM 面 `$07xx` 音乐状态」与 ROM 不符。音乐/SFX 状态全在 **`$0600-$068D`**（`constants_ram.asm:999-1163` 的 `.enum $0600`，142 B）；`$07xx` 是 `$0700` 对象池与 `$0780-$07EF` VRAM buffer。Rust 已有的 `sound_ram_face`（`BASE=0x0600`/`FACE_END=0x068E`）与 ROM 一致。
-5. 12 首歌的数据按 bank 分发：Tourian/ItemRoom/FadeIn/PowerUp **每份副本都带**，其余按区域 bank 携带（§3.3 表）。**代码面已有部分端口**（`crates/game-core/src/sound/`），缺的是「APU 合成/混音」最后一环（`crates/game-platform/src/apu.rs` 的 `AudioSink` 只收寄存器写流）。
+5. 12 首歌的数据按 bank 分发：Tourian/ItemRoom/FadeIn/PowerUp **每份副本都带**，其余按区域 bank 携带（§3.3 表）。**代码面已有部分端口**（`crates/legacy-core/src/sound/`），缺的是「APU 合成/混音」最后一环（`crates/game-platform/src/apu.rs` 的 `AudioSink` 只收寄存器写流）。
 
 ---
 
@@ -347,7 +347,7 @@ SFX 请求（写 `$0680-$0684/$0688-$068C` 的某一位）：
 
 ### 7.1 现状（A）
 
-- `crates/game-core/src/sound/`：`mod.rs`（地址面 `addrs`、8 cycle 分派、主循环四调用序）、`sfx.rs`、`music.rs`、`state.rs`、`hook.rs` —— 引擎骨架与分派已存在。
+- `crates/legacy-core/src/sound/`：`mod.rs`（地址面 `addrs`、8 cycle 分派、主循环四调用序）、`sfx.rs`、`music.rs`、`state.rs`、`hook.rs` —— 引擎骨架与分派已存在。
 - `crates/game-platform/src/lib.rs:62`：`AudioSink { write_reg(reg,val); frame_boundary() }`（trait 定义处）；`apu.rs` 是 `Apu` 结构，只做文件头注释提到的寄存器流收尾。`runtime.rs:29-35` 每帧把写流转发给 sink。壳侧此前只计数，**没有合成器/混音输出**。
 
 ### 7.2 建议最小接口（语义，不含实现）

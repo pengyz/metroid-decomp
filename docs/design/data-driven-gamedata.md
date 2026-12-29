@@ -36,7 +36,7 @@
 #### room_data/（房间数据（RoomRAM））
 
 - **房间数据**（`brinstar/`/`kraid/`/`norfair/`——refs asm 考证（bank:addr（房间数据（写径实证（A 级原文）））））：房间布局/道具数据（RoomRAM（typed 数据结构））
-- **区域代码**（`prg1_brinstar.asm`/`prg2_norfair.asm`/`prg3_tourian.asm`——refs asm 考证（bank:addr（区域代码（写径实证（A 级原文）））））：区域加载代码（非数据（game-core 域））
+- **区域代码**（`prg1_brinstar.asm`/`prg2_norfair.asm`/`prg3_tourian.asm`——refs asm 考证（bank:addr（区域代码（写径实证（A 级原文）））））：区域加载代码（非数据（legacy-core 域））
 
 ## game-data 纯数据设计汇总
 

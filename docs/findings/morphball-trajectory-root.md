@@ -105,10 +105,10 @@ goal-轮134 已登记对账缺口（case watch 注「敌槽 WRAM 面——goal �
 
 - emu：analysis/traces/case-morphball-probe.frames.jsonl（watch 0308/0309/0312/0313/
   030D/030E/00FD/0440/0450——cases/case-morphball-probe.txt 已钉，run.json sha 自锚）。
-- rust：`DSH_SPRITE_TRACE=1 cargo run -q -p game-core --bin rust_screenshot -- --schedule
+- rust：`DSH_SPRITE_TRACE=1 cargo run -q -p legacy-core --bin rust_screenshot -- --schedule
   shots_rust/case-morphball-probe.sched --out <dir> --state-out <jsonl>`（[inty]/[ixa]/
   [hxi]/[f1fa]/[hit] 插桩均在源内 n 窗口=n≥1258-1275+1260-1270）。
-- 锚测：`cargo test -p game-core --test morphball_traj_anchor`（金值=emu 实录压缩内嵌
+- 锚测：`cargo test -p legacy-core --test morphball_traj_anchor`（金值=emu 实录压缩内嵌
   f1255-1278 七字段）。
 
 ## 8. 更正链（证伪更正）
@@ -250,7 +250,7 @@ tick 不采——walk-fc-capture-seam §2c）；差=**该迭代门长**。
 > 源=旧 Oct-31 state.jsonl 作废档））。**修后（SetTimer 冻结+检点修落）二窗整体消除**：
 > canonical 修后 trace=`shots_rust/case-morphball-probe.state.jsonl`（2026-11-05 20:29
 > 再生，旧 Oct 31 档作废）缺行集=[2,4,5,6,311-313,352-358,812,813,**1344,1345,1346**]
-> =emu 同集（除 emu 尾伪差 1700）✓ 全案对齐。复现：`cargo run -q -p game-core --bin
+> =emu 同集（除 emu 尾伪差 1700）✓ 全案对齐。复现：`cargo run -q -p legacy-core --bin
 > rust_screenshot -- --schedule shots_rust/case-morphball-probe.sched --out /tmp/x
 > --state-out shots_rust/case-morphball-probe.state.jsonl`。
 
@@ -1594,7 +1594,7 @@ f975-995 窗 $0300 val=FF 123/123 次（pc=CE87）⇒ emu 场景内 Samus 恒 sa
 **rust 修复**（T3，uw_collision_detection mainloop.rs:2546 敌×萨门）：补 IsSamusDead 门
 `status∈{7,8,255}⇒continue`（asm F0DA beq NextEnemy 逐字）；TDD RED→GREEN×3
 （pending001_is_samus_dead_gate_tdd：255/7/8 拒触+stand(0) 对照照常命中）；
-game-core 466 测全绿。**PENDING-001 关闭**：非位置/半径/公式差，系移植缺 sa_Begin
+legacy-core 466 测全绿。**PENDING-001 关闭**：非位置/半径/公式差，系移植缺 sa_Begin
 短路门。遗留注记：①rust Skree/PowerUp 径（mainloop.rs:2465 "Samus 5 伤害"）是否亦缺
 此门未考——独立卡待排；②sa_Begin 态存续机制（为何本场景 1100 帧内 Samus.status 恒 FF
 而 UpdateSamus LCC54 每帧写 ActionTable——疑似本场景从未离开 intro/淡入相）未深究，

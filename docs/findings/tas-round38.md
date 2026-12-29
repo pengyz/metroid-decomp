@@ -1,12 +1,12 @@
 # #488 WorldIterStage：可恢复迭代阶段的落地边界
 
-> 任务 #488。只改 `crates/game-core/src/frame/`、`crates/game-core/src/world/` 与本文；
+> 任务 #488。只改 `crates/legacy-core/src/frame/`、`crates/legacy-core/src/world/` 与本文；
 > 未接线到 tick/engine。基线工作树 HEAD 与改动前后 parity 由 §5 列。
 
 ## 0. 结论
 
 - **已落**：`WorldIterStage`/`WorldIterStageState` 类型与 3 条单测（`world/update.rs`，
-  `cargo test -p game-core --lib world_iter_stage` 3 passed）；默认路径未接线，
+  `cargo test -p legacy-core --lib world_iter_stage` 3 passed）；默认路径未接线，
   行为与基线一致（`in_update_world`/FC/span 全未改）。
 - **未接线**：把 stage 接到 `frame/engine.rs` 的 span 尾与下一拍（f483 前缀 / f484 空 /
   f485 后缀+C0C5）仍需 frame 层调度改动与金值授权；理由见 §3。
@@ -84,7 +84,7 @@ morphball f820 金值 43 不位移；默认口径报新首分歧。
    title 续段等多条锚（`tests_fc_per_iter`、`card_e_animi_anchor`、`h3_enemy_slot_anchor`、
    `morphball_traj_anchor`、`tas-*` 金值）。任何一刀都会同时移动这些金值，必须先有
    「金值重录/追认」的授权，否则 check 必红。
-3. **写面缺口**：`frame/` 内可改调度，但 `crates/game-core/tests/`（金值测试）不在写面；
+3. **写面缺口**：`frame/` 内可改调度，但 `crates/legacy-core/tests/`（金值测试）不在写面；
    若阶段机使 f820 金值 43 → 44，需要另卡重录。
 
 ## 4. 建议的落地顺序（请 PMO 裁）
@@ -101,11 +101,11 @@ morphball f820 金值 43 不位移；默认口径报新首分歧。
 - `--trace rom` f482–f485（基线，/tmp/r482/rom.jsonl，同 #482 口径）：
   `f482/f483 = 0/0/0/0`（uip=0）、`f484/f485 = 1/6/6/2`（uip=1）。
 - 默认口径 `replay --frames 2400 --start 1` 首分歧 f467 `$0405` 5B（与 #482/#486 同）。
-- `cargo test -p game-core --lib` 1423 passed；`gates/cli.py check` PASS25/0/3/1。
+- `cargo test -p legacy-core --lib` 1423 passed；`gates/cli.py check` PASS25/0/3/1。
 - 引用 #486 的 A 级动作表（`docs/findings/span-frame-rom-actions.md` §1.2/§2）。
 
 ## 6. 边界
 
 - 未按帧号特判；未加环境变量开关；未改 `tools/`、未改金值。
-- 本文只给方案与阻塞点；若 PMO 要求本卡直接接线，请同时给 `crates/game-core/tests/`
+- 本文只给方案与阻塞点；若 PMO 要求本卡直接接线，请同时给 `crates/legacy-core/tests/`
   与金值重录授权（或确认 f820 金值可动）。

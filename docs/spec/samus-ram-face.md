@@ -18,7 +18,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 ## 1. 范围与口径
 
-- **本批收口对象**：`crates/game-core/src/samus/handler.rs` 与 `samus/physics.rs` 的**生产面** `read_ram(`/`write_ram(` 裸调用，共 **75 处**（69 + 6），逐点改为 typed 访问器。
+- **本批收口对象**：`crates/legacy-core/src/samus/handler.rs` 与 `samus/physics.rs` 的**生产面** `read_ram(`/`write_ram(` 裸调用，共 **75 处**（69 + 6），逐点改为 typed 访问器。
 - **生产面定义**：`tools/raw_surface.py` 的切分规则 —— 取文件里第一个 `#[cfg(test)]\nmod ` 行，之前为生产面；**不是**取第一个 `#[cfg(test)]` 属性（handler.rs `:371` 是 `#[cfg(test)]` helper，`:377` 起仍是生产代码）。
 - **非目标（明确不迁）**：
 
@@ -162,7 +162,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 ## 4. 访问器契约
 
-放置位置：**`crates/game-core/src/frame/memory.rs` 的 `impl Manager`**。理由（门禁事实，非偏好）：`tools/raw_surface.py` 豁免 `frame/memory.rs`、`memmap/raw.rs`、`memmap/storage.rs`、`memmap/observe/frame_face.rs`、`state.rs`、`world/object.rs` 等；`gates/cli.py` 的 `ARCH_COUPLING_DIRS`（`:2086-2089`）含 `samus`/`world`、**不含 `frame`/`memmap`**。放 `samus/` 或 `world/` 只会把点搬到另一个棘轮下。
+放置位置：**`crates/legacy-core/src/frame/memory.rs` 的 `impl Manager`**。理由（门禁事实，非偏好）：`tools/raw_surface.py` 豁免 `frame/memory.rs`、`memmap/raw.rs`、`memmap/storage.rs`、`memmap/observe/frame_face.rs`、`state.rs`、`world/object.rs` 等；`gates/cli.py` 的 `ARCH_COUPLING_DIRS`（`:2086-2089`）含 `samus`/`world`、**不含 `frame`/`memmap`**。放 `samus/` 或 `world/` 只会把点搬到另一个棘轮下。
 
 **地址常量**：`IS_SAMUS`/`JOY1_STATUS`/`SAMUS_DIR`/`SAMUS_IN_LAVA`/`ON_FROZEN_ENEMY`/`SAMUS_ON_ELEVATOR`/`SAMUS_RADIUS_X`/`SAMUS_ACCEL_Y`/`SAMUS_Y`/`SAMUS_HI` 等**已在 `ram_map.rs` 具名**（:252/:86/:266/:192/:289/:286/:294/:373/:318/:297），直接引用；`WALK_SOUND_DELAY ($0053)` **无** ram_map 常量，须在 `frame/memory.rs` 内定义局部常量（**不得**往 `ram_map.rs` 中部插行，见 §7.3）。
 
@@ -203,7 +203,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 
 - `python3 tools/raw_surface.py --write`：total **835 → 760**（handler 69→0、physics 6→0）。若保留 `physics.rs:148` 注释则为 **761**（注释被正则命中）——**必须删/改写该注释**才能到 760，并在 commit 说明。
 - `gates/cli.py arch-coupling`：samus 域 **513 → 487**（移除 26 个被计数点：handler lit 2 + sym 22、physics sym 2；`read_ram(addr)`/`read_ram(base)`/本地常量写法本就不在 arch-coupling 计数内，`health_change.rs` direct 2 与 `state.rs` direct 1 非本批）。
-- `cargo test -p game-core --lib` 全绿；`python3 gates/cli.py check` = PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1；`trace` 不回退（26 条，1 失败记账容忍）；L4 smoke 三案读数不劣于迁移前。
+- `cargo test -p legacy-core --lib` 全绿；`python3 gates/cli.py check` = PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1；`trace` 不回退（26 条，1 失败记账容忍）；L4 smoke 三案读数不劣于迁移前。
 - `handler.rs:84` 是 `tools/nes_map_check.py` `PIECES`（`:161` 起；该条目在 `:173`）在**genesis 建账时**硬编码的行号指针（日常 `--write` 走 `_inherited_refs` 继承旧账本，当前 `data/status/nes_map.json` 已不含该指针，check 不评估）。仍按「**genesis 重建时该行必须是代码行**」执行：迁移后 `:84` 保留非空代码行（`mem.set_is_samus(true);`），不靠注释占位。
 
 ### 6.2 变异判据（逐项必红）
@@ -243,7 +243,7 @@ lead 下发的盘点描述有三处与本轮实测不符，本文按实测值落
 **读数**（实现 `bec65697`；账本重生成 `b2464988`）：
 
 - `tools/raw_surface.py --list | grep samus` = **0 行**；`data/status/raw_surface.json` total **835 → 760**（handler 69→0、physics 6→0，含 `:148` 注释 phantom 改写）。
-- `cargo test -p game-core --lib` = **1302 通过**（较 S1 前 1299 增 3 测）；`cargo test --workspace` = **1506**（基线已按流程 1503→1506 上调并留痕）。
+- `cargo test -p legacy-core --lib` = **1302 通过**（较 S1 前 1299 增 3 测）；`cargo test --workspace` = **1506**（基线已按流程 1503→1506 上调并留痕）。
 - arch-coupling（`gates/cli.py check` 内 arch-coupling 门；`arch-coupling` 不是独立子命令）：samus 域 **513 → 487**（生产被计数点移除 26 = handler 24 + physics 2）；账本重生成 1893 → 1388 点，门禁 PASS。
 - `gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`trace` 26 条 1 失败 2 记账容忍（`samus-move3.frames.jsonl` 0 字节，既有）。
 - 四条变异实测（改回后恢复）：①`set_is_samus` 地址漂移红 1；②`joy1_status` 地址漂移红 **9**（含 5 条 world 门链测试）；③`set_samus_dir` 地址漂移红 1；④`on_frozen_enemy` 地址漂移红 1（`on_frozen_enemy_reads_007d`）。

@@ -26,14 +26,14 @@ FC 纪元一变，`F3AA` bit6 槽相位与 `F351` 调用/槽序下游整体挪 1
 | L4 FCEUX judge match | 19/172 | 19/172 | 20/172 |
 
 - 复跑：`replay --frames 480 --emu fceux --allow-rust-missing`；
-  `tools/fceux_compare.py --start 28`；`cargo test -p game-core --test card_e_animi_anchor`；
-  `cargo test -p game-core --test h3_enemy_slot_anchor`；
+  `tools/fceux_compare.py --start 28`；`cargo test -p legacy-core --test card_e_animi_anchor`；
+  `cargo test -p legacy-core --test h3_enemy_slot_anchor`；
   `tools/l4_diff_run.py run-all --skip-emu --allow-dirty` + `tools/l4_fceux_judge.py`。
 - 方案 A 补丁留在 `analysis/verify/344/engine-fc-epoch.patch`（analysis/ 被 .gitignore，不入库）。
 
 ## 缺口与下一步
 
 1. 重录 `card_e_animi_anchor`、`h3_enemy_slot_anchor` 金值到 FCEUX 相位（新卡，写面含
-   `crates/game-core/tests/`），或在 #344 扩写面授权改金值——二选一后本卡可实现并 PASS24。
+   `crates/legacy-core/tests/`），或在 #344 扩写面授权改金值——二选一后本卡可实现并 PASS24。
 2. 2400/6000 的 diverged +3/+6 需在槽相位修复后逐帧归因（#327/#328）。
 3. 未做：FCEUX 的 h3 对照（当前 h3 只有 Mesen 金值）；建议重录时同时给两腿。

@@ -12,7 +12,7 @@
 - `$0406` = `Ens.0.data06`，asm 在这一个字节上叠了三个名字：`chunkyExplosionTimer` / `movementInstrIndex` / `speedSubPixelY`（`refs/m1disasm/out/M1_NES_NTSC.sym:11118-11120`）。本次分歧走的是**第一个**名字。
 - emu 侧 `0→1` 的写点是 **`DrawEnemy` 的爆散分支**：帧数据的 place 指针等于 `EnPlace1` 时执行 `inc Ens.0.chunkyExplosionTimer,x`（`refs/m1disasm/SRC/prg7_engine.asm:6141`，CPU `$DDEA` = `FE 06 04`）。这不是移动引擎、也不是加速径。
 - 写发生在一个**正在退场的占用者**身上（type `$00`、status `$01`、animFrame `$37`、`data05=$5A`）；同帧内新 Crawler（type `$05`）复用 slot0，**spawn 不清 `$0406`**，残值 `1` 被新占用者继承（§4 的逐帧表）。
-- Rust 侧 `draw_at`（`crates/game-core/src/render/enemy_sprite.rs:47-160`）**没有** place==`EnPlace1` 分支，`inc` 这个副作用整体缺失；Rust 的 spawn 同样不清 `$0406`，所以 Rust 停在 `0`（§5）。
+- Rust 侧 `draw_at`（`crates/legacy-core/src/render/enemy_sprite.rs:47-160`）**没有** place==`EnPlace1` 分支，`inc` 这个副作用整体缺失；Rust 的 spawn 同样不清 `$0406`，所以 Rust 停在 `0`（§5）。
 
 ## 1 复现锚（干净 HEAD，实测）
 
@@ -164,7 +164,7 @@ f1574 slot0 = 58 ac 00 00 00 58 00 00 00 01 02 04 02 01 00 80
 
 ## 5 Rust 侧为什么是 0：写点缺失 + spawn 不清零
 
-Rust 的绘制面（`crates/game-core/src/render/enemy_sprite.rs`）：
+Rust 的绘制面（`crates/legacy-core/src/render/enemy_sprite.rs`）：
 
 - `draw_enemy`（`:47`）→ `draw_at`（`:59-160`）；`draw_at` 只用 place 字节喂 `draw_sprite_stream`（`:160` 起），**没有 `place == EnPlace1` 分支、也没有 `inc data06`**。
 - `AnimDrawEnemy` 的 Rust 对应 `frame` 侧（`framework.rs:309-331`）同样只做 `UpdateEnemyAnim` + draw，不带爆散计时。
@@ -177,7 +177,7 @@ Rust 已有的 `$0406` 写点（都不是本帧这条路径）：
 - `motion.rs:752/779`：`EnemyGetDeltaYUsingAcceleration` 径写 `speedSubPixelY`；`motion.rs:311` 只在非加速径写 `movementInstrIndex`。
 - `kraid.rs:372`（Kraid 多段身）与 `squeept.rs:80/200/225/239/258/278`：各自例程的局部清/写，均不在通用 spawn 路径。
 
-Rust 的 spawn 面（`crates/game-core/src/enemy/prep.rs`、`world/room_load.rs`）grep 无 `data06`/`set_data06` 写入 ⇒ 与 emu 一样不清零；激活面只有加速模型敌会在 `framework.rs:94` 清 0，本题 type5 不适用。但因为**没有 draw 侧的 `inc`**，Rust 的残值进不了 `$0406`，两边在这里分开。
+Rust 的 spawn 面（`crates/legacy-core/src/enemy/prep.rs`、`world/room_load.rs`）grep 无 `data06`/`set_data06` 写入 ⇒ 与 emu 一样不清零；激活面只有加速模型敌会在 `framework.rs:94` 清 0，本题 type5 不适用。但因为**没有 draw 侧的 `inc`**，Rust 的残值进不了 `$0406`，两边在这里分开。
 
 ⇒ Rust 缺的是「绘制时的爆散计时自增」这一条副作用，而不是 `$0406` 的字段语义或清零逻辑。修它必须落在 draw 面（place 判定），不能靠给 `update_enemy_explode` 加计数来凑：那条只在 status=3 生效，本帧的旧占用者 status=`$01`。
 
@@ -195,7 +195,7 @@ Rust 的 spawn 面（`crates/game-core/src/enemy/prep.rs`、`world/room_load.rs`
 - **旧占用者 type `$00` 的 `animFrame=$37` 为什么映射到 `EnPlace1`**：本次只证到「绘制时 place 指针为 `EnPlace1`」这一层（PC + 槽状态 + asm 分支），没有逐字节反查该帧的 place 表项与帧数据。属 B 级补充，不影响 `inc` 归因。
 - **帧内时序**：探针同时显示「写时 `type=$00`」与「f1574 截面 `type=$05`」，说明写与新占用者初始化发生在同一帧内；两者的先后只由截面差分确定（f1573 旧、f1574 新），没有抓到逐指令时序。这一点不影响「spawn 不清零」的结论（残值必须跨过 spawn 写入才可能保留）。
 - **5 B 的另外 4 个字节**：本卡按 emu 采样缺帧解释（承宇两跑实证 + 本机 report 的缺帧表），没有逐字节定位 `$0410/$0415/$0445/$0455` 的各自来源；若 #149 的采集面改造落地后 emu 不再缺帧，这 4 B 应自然消失，可作为验证点。
-- 本卡不改代码：draw 面补 `inc` 是独立实现卡（写面 `crates/game-core/src/render/`），需另开卡并跑 L1–L4。
+- 本卡不改代码：draw 面补 `inc` 是独立实现卡（写面 `crates/legacy-core/src/render/`），需另开卡并跑 L1–L4。
 
 ## 8 证据级别
 

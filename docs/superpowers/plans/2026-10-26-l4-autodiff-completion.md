@@ -6,7 +6,7 @@
 
 **Architecture:** 复用既有 bundle 链（MSS+三直映 JSON+`restore_mss`）补 snapshot L4 消费面；输入展开单源（Python 展开一次→Rust/Lua 同消费）；权威对拍用例源=`cases/`；报告锚三 sha；接入 gates l4 门禁 + 白名单 + 逐采集点 ratchet。游戏逻辑缺口（idle 冻结/D1EE/FIRE=B）不在本计划。
 
-**Tech Stack:** Rust（game-core FrameEngine/render_frame/rust_screenshot bin）、Python 3（l4_diff_run/scenario_run，PIL+numpy）、Mesen2（oracle）、gates/cli.py。
+**Tech Stack:** Rust（legacy-core FrameEngine/render_frame/rust_screenshot bin）、Python 3（l4_diff_run/scenario_run，PIL+numpy）、Mesen2（oracle）、gates/cli.py。
 
 **Spec:** docs/spec/l4-autodiff-completion.md
 
@@ -88,8 +88,8 @@
 ### Task 4: snapshot L4 消费面 + 对齐验收（D · H1）
 
 **Files:**
-- Modify: `crates/game-core/src/bin/rust_screenshot.rs`（增 `--bundle <prefix>`/调度表 `snapshot` → `restore_mss`）
-- Modify: `crates/game-core/src/frame/memory.rs`（若需：`restore_mss` 渲染面——按 spec §4-D 决策规则，默认 render 由 RAM/WRAM 重建）
+- Modify: `crates/legacy-core/src/bin/rust_screenshot.rs`（增 `--bundle <prefix>`/调度表 `snapshot` → `restore_mss`）
+- Modify: `crates/legacy-core/src/frame/memory.rs`（若需：`restore_mss` 渲染面——按 spec §4-D 决策规则，默认 render 由 RAM/WRAM 重建）
 - Modify: `tools/l4_diff_run.py`（snapshot 用例对齐验收）
 - Modify: `docs/knowledge/gap-load-snapshot.md`（原地更正陈旧"待定义"）
 
@@ -102,7 +102,7 @@
 - [ ] **Step 3: 实现** `--bundle`+`restore_mss` 灌入 + 对齐验收（前 N 帧逐字节比对，残差登记）。
 - [ ] **Step 4: 用 `bundle-first` 实证 bundle 跑对齐 diff**，确认「加载成功≠对齐成功」被验收捕获。
 - [ ] **Step 5: gap-load-snapshot.md 原地更正**（陈旧"待定义"→引用 bundle-first 实证）。
-- [ ] **Step 6: 跑测试 PASS + `cargo build -p game-core --bin rust_screenshot`**。
+- [ ] **Step 6: 跑测试 PASS + `cargo build -p legacy-core --bin rust_screenshot`**。
 - [ ] **Step 7: Commit**。
 
 ### Task 5: 批量矩阵（B · H4）

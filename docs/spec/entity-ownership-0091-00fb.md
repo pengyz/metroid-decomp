@@ -3,7 +3,7 @@
 > 状态：**取证完成；归属已由 lead §9 裁定**；v3.5 建模口径更正（2026-12-16，用户裁定）为**当前有效口径**：不对零页机制建模，运行期只保留语义状态；归属账本 v4（258 B 语义 + 92 B 排除）。见 §10；§0–§9 为 v1–v3 历史盘点（其中 302/288 B 等为当时口径，不作现行依据）；§9.3 的字段名已作废。
 > 范围：`$0091-$0092`（2 B）+ `$0097-$00FB`（101 B）= **103 B**。
 > 约束：本文初稿只新建本文件；后续 v2 更正、§9 裁定与 §10 口径由 lead 同仓维护（已提交）。
-> 目标实体集合：`crates/game-core/src/entity/mod.rs:42-61` 的 `GameState` 字段
+> 目标实体集合：`crates/legacy-core/src/entity/mod.rs:42-61` 的 `GameState` 字段
 > `samus / enemies / world / render / oam / apu_log / frame / hud / title`
 > 与 8 个既有 typed face（`entity/mod.rs:53-60`：SamusProjectileFace / SoundInitFlags / HealthChange /
 > ObjectGlobals / ScrollBlocks / TileBlastFace / RoomSpriteTablesFace / StackPageFace；不含 `PickupQuotaFace`）。
@@ -60,7 +60,7 @@
   `refs/m1disasm/out/M1_NES_NTSC.sym:8958-9082`。
 - 子程序消费点（A 级）：`refs/m1disasm/SRC/` 下 `areas_common.asm`、`prg0_title.asm`、
   `prg3_tourian.asm`、`prg7_engine.asm`、`enemies/metroid.asm`、`enemies/skree.asm`、`sound_engine.asm`。
-- Rust 消费点（A 级）：`crates/game-core/src/**` 的 `ram_map.rs`、`world/`、`frame/`、`title/`、
+- Rust 消费点（A 级）：`crates/legacy-core/src/**` 的 `ram_map.rs`、`world/`、`frame/`、`title/`、
   `sound/`、`samus/`、`weapon/`、`enemy/`、`entity/`、`memmap/`。
 - 已核对的设计/状态文件：`docs/design/entity-owned-memory-plan.md`（尤其 v3.2）、
   `docs/spec/entity-ownership-and-nesmap.md`、`docs/spec/undeclared-slice1.md`、
@@ -70,7 +70,7 @@
   `sym:NNNN` = `refs/m1disasm/out/M1_NES_NTSC.sym:NNNN`；
   `constants_ram.asm:NNN` = `refs/m1disasm/SRC/constants_ram.asm:NNN`；
   `prg0_title.asm` 等 = `refs/m1disasm/SRC/prg0_title.asm` 等；
-  `Rust 文件:行` 均省略前缀 `crates/game-core/src/`（或在单元格内给全路径）。
+  `Rust 文件:行` 均省略前缀 `crates/legacy-core/src/`（或在单元格内给全路径）。
 
 ### 1.3 口径
 
@@ -91,8 +91,8 @@
 
 ```text
 $ python3 tools/entity_ownership.py --list
-| `$0091` | 2 | undeclared | Elevator | crates/game-core/src/world/elevator.rs:425 |
-| `$0097` | 101 | undeclared | Elevator | crates/game-core/src/world/elevator.rs:425（含 MotherBrain status $0098-$009F） |
+| `$0091` | 2 | undeclared | Elevator | crates/legacy-core/src/world/elevator.rs:425 |
+| `$0097` | 101 | undeclared | Elevator | crates/legacy-core/src/world/elevator.rs:425（含 MotherBrain status $0098-$009F） |
 ...
 按实体合计：Elevator 103 B、Render 2 B、World 197 B
 
@@ -117,7 +117,7 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
   - `start=151`（`$0097`），`len=101`，`kind=undeclared`。
 - `data/status/nes_map.json:84-96` 的 `owner_spans` 含 `{start:122,len:23}`（`$7A-$90`）、
   `{start:147,len:4}`（`$93-$96`）等；**没有与 `$0091-$0092`、`$0097-$00FB` 相交的 Owner span**。
-- `PickupQuotaFace`：`crates/game-core/src/memmap/pickup_quota_face.rs:157` 断言
+- `PickupQuotaFace`：`crates/legacy-core/src/memmap/pickup_quota_face.rs:157` 断言
   `BASE + FACE_LEN == 0x0097`，`:215` 断言自有地址为 `(0x0093..0x0097)`。
 - 结论：目标 103 B 的 `undeclared` 身份成立；**不存在已被其它 typed face Owner 覆盖的目标地址**。
 
@@ -160,7 +160,7 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 
 ### 2.3 当前 `Elevator 103 B` 租约审计
 
-- `crates/game-core/src/entity/mod.rs:137-143`：
+- `crates/legacy-core/src/entity/mod.rs:137-143`：
   ```rust
   impl Elevator {
       pub const SPANS: &'static [(u16, u16)] = &[(0x0091, 2), (0x0097, 101)];
@@ -419,7 +419,7 @@ PASS 实体归属：302 B / 14 段（Elevator 103 B、Render 2 B、World 197 B�
 
 ### 5.3 旧 Elevator 账面的处置建议
 
-- `crates/game-core/src/entity/mod.rs:137-143` 的 `Elevator::SPANS = [(0x0091,2),(0x0097,101)]` 全部撤销；
+- `crates/legacy-core/src/entity/mod.rs:137-143` 的 `Elevator::SPANS = [(0x0091,2),(0x0097,101)]` 全部撤销；
   `Elevator` 在本范围应 **0 B**。
 - `tools/entity_ownership.py` 的两条 RULES（`0x0091`、`0x0097` → Elevator）删除，改为按上表细分；
   `data/status/nes_map.json` 中两段 `undeclared` 的 `refs` 也要同步（当前 refs 不能支持逐字段归属）。
@@ -602,7 +602,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 | Render `$00FE-$00FF` | `RenderState::mask_zp: u8`（asm `PPUMASK_ZP` $00FE）、`RenderState::ctrl_zp: u8`（asm `PPUCTRL_ZP` $00FF） | `RenderState::load_staged_registers` / `write_staged_registers`（只动 2 B；实现于 `entity/projection.rs`）；字段名不带 `ppu` 前缀是为不增长 semantic-purity 的 only-shrink 计数（注释保留 asm 原名） |
 
 边界规则：`entity` 模块是 NES 字节布局的唯一合法处（`from_nes`/`write_nes` 边界）；实体方法只读写自身字段。
-新增 6 个往返测试（`cargo test -p game-core --lib entity::` 19 个绿）：Title 16 B、SharedZp 44 B（含 Mellow 4 槽视图互逆与 $C9/$CA 小端）、Frame 1 B、Render 2 B、Samus 1 B、Enemies 零页 25 B；
+新增 6 个往返测试（`cargo test -p legacy-core --lib entity::` 19 个绿）：Title 16 B、SharedZp 44 B（含 Mellow 4 槽视图互逆与 $C9/$CA 小端）、Frame 1 B、Render 2 B、Samus 1 B、Enemies 零页 25 B；
 均断言 owned 字节逐字节往返且面外哨兵（零访问 14 B、栈 `$01D0`、相邻实体起点）未被写。
 
 ## 10. 建模口径更正：零页不是要建模的机制（v3.5，2026-12-16）
@@ -663,7 +663,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 `GameState` 级一次投影无法同时表达两个阶段（需阶段选择器，接入调用链时再做）。
 
 **边界模块**：全部 NES 地址常量与 `from_nes`/`write_nes` 边界实现集中在私有模块
-`crates/game-core/src/entity/projection.rs`（`mod projection;`，不对外暴露地址表）；领域模块
+`crates/legacy-core/src/entity/projection.rs`（`mod projection;`，不对外暴露地址表）；领域模块
 `entity/mod.rs`、`entity/enemy.rs`、`entity/world.rs` 不含地址基址常量、不含 `::SPANS` 表、
 不含「任意基址」参数——装载/投影只按固定槽表读写。`enemy.rs`/`world.rs` 的纯域类型方法（编解码 16 B 槽、
 房间行映射等）与地址无关，保留在域文件。
@@ -674,15 +674,15 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 
 | 项 | 内容 |
 |---|---|
-| 运行期真相 | `crates/game-core/src/state.rs` 的 `Manager.enemies: crate::entity::Enemies`（原 `[SlotState; 12]`）；`snapshot_nes()` 改 `self.enemies.write_nes(&mut img)` |
-| 字节面路由 | `crates/game-core/src/memmap/raw.rs`：`read_ram`/`write_ram` 在镜像归一后先查敌域 RAM（`$0400-$04FF`）与零页 53 B（`$0097` CannonIndex、`$0098-$009F` MotherBrainState、`$00A0-$00AF` Skree、`$00B0-$00CE` Mellow 4×7），再走既有 typed 路由；`read_wram`/`write_wram` 先查 `$6AF4-$6BF3` 256 B（替换旧 `split_ens_extra` 7 B/槽路由） |
-| 实体字节访问器 | `crates/game-core/src/entity/enemy.rs`：`EnemyRam`/`EnemyWram`/`ExplosionRam`/`ExplosionWram`/`MotherBrainState`/`Mellow`/`SkreeProjectile` 各加 `get_byte(off: u16)`/`set_byte(off: u16, v: u8)`（纯槽内偏移，不含 NES 基址；Mellow 每槽 `+7` unused 不入字段，路由返回 `None`/`false` 落字节面） |
-| 边界路由函数 | `crates/game-core/src/entity/projection.rs`：`read_enemy_ram`/`write_enemy_ram`（`$0400-$04FF`：slots 12×16 → explosions 4×8 → mother_brain → mellow）、`read_enemy_wram`/`write_enemy_wram`（`$6AF4-$6BF3` 同构）、`read_enemy_zero_page`/`write_enemy_zero_page`、`enemy_ram_addrs()`/`enemy_wram_addrs()`/`enemy_zero_page_addrs()`；删除旧 `snapshot_typed_enemy_slots` |
-| 回灌清单 | `crates/game-core/src/frame/memory.rs`：`TypedRestoreManifest::wram_addrs()` 改为 `entity::enemy_wram_addrs()`（256 B）；`ram_addrs()` 追加 `enemy_ram_addrs()` + `enemy_zero_page_addrs()`；`restore_mss` 用输入 ram/wram 构造 `NesImage` 后 `Enemies::from_nes(&img)` |
-| 归属声明对账 | `crates/game-core/src/memmap/nesmap.rs` 的 `enemy_owner_bytes_agree_with_restore_manifest` 改为：manifest == 敌域 WRAM 256 B；旧声明 `Enemy::SPANS`（84 B）+ `EnemyExtraFace::SPANS`（140 B）⊆ manifest；差集 = `$6BD4-$6BF3`（32 B，EnMotherBrainExtra/EnMellowHandlerExtra，此前不在 nes-map 比对面 `EXTRA_RANGE`） |
+| 运行期真相 | `crates/legacy-core/src/state.rs` 的 `Manager.enemies: crate::entity::Enemies`（原 `[SlotState; 12]`）；`snapshot_nes()` 改 `self.enemies.write_nes(&mut img)` |
+| 字节面路由 | `crates/legacy-core/src/memmap/raw.rs`：`read_ram`/`write_ram` 在镜像归一后先查敌域 RAM（`$0400-$04FF`）与零页 53 B（`$0097` CannonIndex、`$0098-$009F` MotherBrainState、`$00A0-$00AF` Skree、`$00B0-$00CE` Mellow 4×7），再走既有 typed 路由；`read_wram`/`write_wram` 先查 `$6AF4-$6BF3` 256 B（替换旧 `split_ens_extra` 7 B/槽路由） |
+| 实体字节访问器 | `crates/legacy-core/src/entity/enemy.rs`：`EnemyRam`/`EnemyWram`/`ExplosionRam`/`ExplosionWram`/`MotherBrainState`/`Mellow`/`SkreeProjectile` 各加 `get_byte(off: u16)`/`set_byte(off: u16, v: u8)`（纯槽内偏移，不含 NES 基址；Mellow 每槽 `+7` unused 不入字段，路由返回 `None`/`false` 落字节面） |
+| 边界路由函数 | `crates/legacy-core/src/entity/projection.rs`：`read_enemy_ram`/`write_enemy_ram`（`$0400-$04FF`：slots 12×16 → explosions 4×8 → mother_brain → mellow）、`read_enemy_wram`/`write_enemy_wram`（`$6AF4-$6BF3` 同构）、`read_enemy_zero_page`/`write_enemy_zero_page`、`enemy_ram_addrs()`/`enemy_wram_addrs()`/`enemy_zero_page_addrs()`；删除旧 `snapshot_typed_enemy_slots` |
+| 回灌清单 | `crates/legacy-core/src/frame/memory.rs`：`TypedRestoreManifest::wram_addrs()` 改为 `entity::enemy_wram_addrs()`（256 B）；`ram_addrs()` 追加 `enemy_ram_addrs()` + `enemy_zero_page_addrs()`；`restore_mss` 用输入 ram/wram 构造 `NesImage` 后 `Enemies::from_nes(&img)` |
+| 归属声明对账 | `crates/legacy-core/src/memmap/nesmap.rs` 的 `enemy_owner_bytes_agree_with_restore_manifest` 改为：manifest == 敌域 WRAM 256 B；旧声明 `Enemy::SPANS`（84 B）+ `EnemyExtraFace::SPANS`（140 B）⊆ manifest；差集 = `$6BD4-$6BF3`（32 B，EnMotherBrainExtra/EnMellowHandlerExtra，此前不在 nes-map 比对面 `EXTRA_RANGE`） |
 | 测试 | `entity/projection.rs::manager_routing_reaches_entity_fields_for_enemy_domain`（RAM 槽 0 y / 爆散槽 0 y / WRAM 槽 0 status / 零页 CannonIndex/Skree/Mellow 走实体字段且 storage 保持 0；Mellow `+7` 留字节面）；`frame/memory.rs` 的 `explosion_extra_face_stays_outside_typed_manifest` 改写为 `explosion_extra_face_is_entity_owned_and_carves_out_storage`；`every_typed_face_is_covered_by_restore_manifest` 补敌域两 face |
 
-读数：`cargo test -p game-core --lib` 1334 passed；`cargo test --workspace` 1538 passed（baseline 1537→1538）；
+读数：`cargo test -p legacy-core --lib` 1334 passed；`cargo test --workspace` 1538 passed（baseline 1537→1538）；
 `python3 gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS。
 
 未做（后续）：把敌域逻辑（`enemy/motion.rs` 等 `Enemy<'a>` 视图方法）迁进实体方法、去掉视图的 `&mut Manager`。
@@ -691,7 +691,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 
 按 `docs/design/module-refactor-timing.md` §1.3：**叶子单槽例程**（只读写单槽自身字段 + 显式上下文参数）迁入实体方法；**编排/跨槽例程**（`enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`、各 `Enemy<'a>` 视图与碰撞检查）仍留在 `enemy/motion.rs`，待后续步骤。
 
-| 实体方法（`crates/game-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
+| 实体方法（`crates/legacy-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
 |---|---|---|
 | `Enemy::trigger_resting()` | `EnemyTriggerResting ; $81B8` | `enemy/motion.rs` 的 `enemy_trigger_resting` 委托 |
 | `Enemy::trigger_resting_clear_accel_y()` / `_accel_x()` | `$81B1` / `$81C0` | `enemy_trigger_resting_clear_accel_y/x` 委托 |
@@ -704,7 +704,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 - 语义不变：旧函数签名 `(mem, x, ...)` 保留，内部 `mem.enemies.slots[slot_of(x) as usize]` 委托；`scroll_dir` 由 `mem.scroll_dir()` 读出后作为显式参数传入实体方法。累加/钳位/进位/回绕逐位对照旧实现。
 - 实体方法零 `read_ram`/`write_ram`，零 `&mut Manager`。
 - 测试：`entity::enemy::tests` 8 个实体级单测（TriggerResting 位保留与两轴分别清 accel、Y 加速亚像素进位与 ±14 钳位、X 加速负加速符号扩展/进位/±14 钳位、ApplySpeedToPosition 竖滚回绕与横滚失败不写回、横滚 X 回绕）；`enemy::motion` 既有 27 测保持通过；`entity::projection::tests` 新增 `boss_slot_bases_are_pinned_in_both_faces` 钉死 `$04E0`/`$04F0`/`$6BD4`/`$6BE4` 两个首领槽基址（v-b1b-s1 复核非阻断项）。
-- 读数：`cargo test -p game-core --lib` 1343 passed；`cargo test --workspace` 1547 passed（baseline 1538→1547）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
+- 读数：`cargo test -p legacy-core --lib` 1343 passed；`cargo test --workspace` 1547 passed（baseline 1538→1547）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
 
 未做（后续）：`enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`/`enemy_if_move_failed_*`/`enemy_move_one_pixel_*`/`enemy_check_move_*` 仍用 `Enemy<'a>` 视图与 `&mut Manager`（需先把碰撞/数据表上下文改为显式参数）。
 
@@ -712,7 +712,7 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 
 `enemy_if_move_failed_bounce` / `enemy_if_move_failed_vertical` / `enemy_if_move_failed_horizontal` 的判定与字段改写逻辑迁入 `entity::Enemy` 方法；`motion.rs` 保留 `(mem, x, ...)` 签名作为薄委托，仅负责槽号与两张区域表（`L968B[type]`=`l968b_of`、`L977B[type]`=`l977b_raw`）的取数，并把它们与 `up`/`right` 作为显式参数传入。
 
-| 实体方法（`crates/game-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
+| 实体方法（`crates/legacy-core/src/entity/enemy.rs`） | asm 锚 | 旧调用点 |
 |---|---|---|
 | `Enemy::move_failed_vertical(up, l977b, l968b)` | `EnemyIfMoveFailedUp $80B8` / `_Down $80FB` | `enemy_if_move_failed_vertical` 委托 |
 | `Enemy::move_failed_horizontal(right, l977b, l968b)` | `EnemyIfMoveFailedRight $8134` / `_Left $816E` | `enemy_if_move_failed_horizontal` 委托 |
@@ -721,4 +721,4 @@ Mellow 32 B 与 Title 的 32 B 重叠：两边都是活的写路径（Mellow 见
 - 语义与旧实现逐位一致：`l968b & 0x20` 不反弹（该判定在翻朝向/翻 accel 之后**再查一次**，asm 原样保留）；`data05` bit7（`0x80`）走 bounce 分支；`l977b & 0x40 == 0` 为 movement-string 类（仅 `bit1` 翻 `0x04` / `bit0` 翻 `0x01`）；加速类按 `data1F` 的 `0x80` 分支做 `ror16` 减半（`carry_in` 区分方向）或触发休止（`data05 |= 0x20` 且清对应 accel），`data1F == 0` 也走 bounce；bounce 翻 `data05` 对应位、`accel` 取负、加速类翻子像素（`$0406`=`speedSubPixelY` / `speedSubPixelX`）再翻速度。
 - `enemy/motion.rs` 的 `enemy_move`/`enemy_delta_for_move`/`apply_enemy_delta_axis`/`enemy_move_one_pixel_*`/`enemy_check_move_*` 仍依赖 `Enemy<'a>` 视图与 `&mut Manager`（碰撞/数据表上下文待后续步骤显式化）。
 - 测试：`entity::enemy::tests` 新增 6 测（竖直/水平 bounce 正负路径与 `l968b` bit5 阻断、串类翻向位、加速类 `data1F` `0x40`/`0x80` 的 rest 与减半、bounce 分支）；`enemy::motion` 既有 27 测全部保持通过。
-- 读数：`cargo test -p game-core --lib` 1349 passed；`cargo test --workspace` 1553 passed（baseline 1547→1553）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS（258 B 语义/30 段 + 排除 92 B）。
+- 读数：`cargo test -p legacy-core --lib` 1349 passed；`cargo test --workspace` 1553 passed（baseline 1547→1553）；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；`tools/entity_ownership.py --check` PASS（258 B 语义/30 段 + 排除 92 B）。

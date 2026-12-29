@@ -15,7 +15,7 @@ status: superseded
 > - **② 模拟器加载**：已实战——`emu.loadSavestate`（exec 回调上下文约束实录）+
 >   `bundle_load`/`snapshot` DSL；见 [../findings/bundle-first-arbitrary-start.md](../findings/bundle-first-arbitrary-start.md)（2026-10-16）。
 > - **③ Rust 加载**：已落——`FrameMemory::restore_mss(ram, wram, regs)`
->   （crates/game-core/src/frame/memory.rs）+ `FrameEngine::restore_mss` 续跑面
+>   （crates/legacy-core/src/frame/memory.rs）+ `FrameEngine::restore_mss` 续跑面
 >   （phase=MainLoop+skip 首 NMI——从快照态起跑，非重跑 boot）；消费面
 >   `rust_screenshot --bundle <prefix>`（2026-10-26）。
 > - **④ 两边对齐**：已立验收——restore 后**前 N 帧逐字节** Rust↔emu 快进 diff
@@ -45,7 +45,7 @@ status: superseded
 - 状态一致性验证（模拟器状态）
 
 ### ③ Rust 加载方式（待定义）
-- game-core load_state（加载存档）
+- legacy-core load_state（加载存档）
 - 状态一致性验证（Rust 状态）
 
 ### ④ 两边对齐（待定义）
@@ -64,7 +64,7 @@ status: superseded
 |---|---|---|---|
 | **①** | **定义存档格式**（游戏状态定义文件） | 格式设计 | 中 |
 | **②** | **实现模拟器加载**（Mesen2 loadstate） | 模拟器侧 | 中 |
-| **③** | **实现 Rust 加载**（game-core load_state） | Rust 侧 | 中 |
+| **③** | **实现 Rust 加载**（legacy-core load_state） | Rust 侧 | 中 |
 | **④** | **实现两边对齐**（状态一致性验证） | 对齐验证 | 中 |
 
 ## 关联知识

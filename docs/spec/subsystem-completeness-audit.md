@@ -42,7 +42,7 @@
 
 ### 主干流程：4 处硬断点
 
-`crates/game-core/src/frame/mainloop.rs` 的 `match mr` 原覆盖 `0/1/2/3/8/9`，
+`crates/legacy-core/src/frame/mainloop.rs` 的 `match mr` 原覆盖 `0/1/2/3/8/9`，
 其余落入 `_ => unported!("bank07:{表目标地址}")` —— **panic，不是空实现**。
 2026-11-13 已补 `mr=4`（见下方 #1 处标注），现存 `4 缺臂` 中的 5/6/7。
 
@@ -53,7 +53,7 @@
 | **6 `GoPassword $C9C4`** ✅ **已修（2026-11-13）** | `TitleRoutine←DisplayPassword($19)` / `BankSwitchPending←1` / `SilenceMusic` / `jmp ScreenOff` | **`PauseMode $C9B1` 的尾 `inc MainRoutine`（5→6）**是唯一产生点 | ~~不可达~~ → 已端口 `go_password`（见下方二次更正） |
 | **7 `IncrementRoutine $C155`** | `inc MainRoutine / rts` | 真实流程不经过（`MoreInit` 尾是内联 `inc`） | 影响低；但 `is_engine_running` 依赖 `mr==7` 语义（已按判据实现） |
 
-`GamePaused($31)` 的状态更说明问题：**全仓只写不读**（`crates/game-core/src/frame/boot.rs:311`
+`GamePaused($31)` 的状态更说明问题：**全仓只写不读**（`crates/legacy-core/src/frame/boot.rs:311`
 初始化为 0，此后无任何读取点）——数据位建了，语义没建。
 
 `BankInitTable` 只接 `0/1/2`：`InitBank3/4/5`（Kraid/Tourian/Ridley）与 `ExitSub×3` 未接。

@@ -54,7 +54,7 @@
 
 | 序号 | ROM 例程 | 本轮 | 落点与说明 |
 |---|---|---|---|
-| 23 | `IsSamusDead ; 07:CE84` | **做** | `crates/game-core/src/samus/death.rs::is_samus_dead`。语义＝`status ∈ {7, 8, $FF}`；`$FF`（`sa_Begin`）也算死是 ROM 的 `cmp #sa_Begin` 收尾造成的 quirk，保真保留。接线点：`samus/physics.rs::check_health_status` 的 CE1E 死门（此前是 `DIVERGENCES.push(0x0CE25)` 占位臂，已消除）。其余调用者（`SubtractHealth` 已在 `weapon/projectile.rs` 内联；`CollisionDetection` 属 `world/` 写面）不在本卡范围。 |
+| 23 | `IsSamusDead ; 07:CE84` | **做** | `crates/legacy-core/src/samus/death.rs::is_samus_dead`。语义＝`status ∈ {7, 8, $FF}`；`$FF`（`sa_Begin`）也算死是 ROM 的 `cmp #sa_Begin` 收尾造成的 quirk，保真保留。接线点：`samus/physics.rs::check_health_status` 的 CE1E 死门（此前是 `DIVERGENCES.push(0x0CE25)` 占位臂，已消除）。其余调用者（`SubtractHealth` 已在 `weapon/projectile.rs` 内联；`CollisionDetection` 属 `world/` 写面）不在本卡范围。 |
 | 24 | `StoreObjectPositionToTemp ; 07:E8BE` | **做（typed 形态）** | `samus/physics.rs::store_object_position_to_temp` + `ObjectPositionTemp`。`ObjectCheckMoveVertical ; 07:E7B5` 首件即调它，故其入口改为一次快照取值、后续读快照，而不是三次分散读 Samus 字段。其它调用者（`SamusRoll`、`PlaceBulletAtArmCannon`、`UpdateBullet_Move`、`ObjectCheckMoveLeft/Right` 的横径）在 weapon/ 或未端口面，本卡不改。 |
 
 ## 4. 已知差异 / 未覆盖（显式声明）
@@ -73,7 +73,7 @@
 ## 6. 复现（不需要 emulator）
 
 ```bash
-CARGO_TARGET_DIR=/tmp/v54t cargo test -q -p game-core --lib samus::death
+CARGO_TARGET_DIR=/tmp/v54t cargo test -q -p legacy-core --lib samus::death
 # 5 tests: 真值表 / 死门 / 活体对照 / HP→0 触发链 / Dead2 计时
 python3 gates/cli.py check      # 见 task #54 交付说明的 gate 口径
 ```
@@ -81,5 +81,5 @@ python3 gates/cli.py check      # 见 task #54 交付说明的 gate 口径
 ## 7. 证据指针
 
 - `refs/m1disasm/SRC/prg7_engine.asm`：`IsSamusDead`(07:CE84)、`CheckHealthStatus`(07:CE1E-CE2A)、`CheckHealthBeep`(07:CE66)、`SubtractHealth`(07:CE92)、`SetSamusExplode`(07:CC8B)、`SamusDead2`(07:D41F)、引擎门(07:C95F)、爆炸绘制(07:DE62)、`StoreObjectPositionToTemp`(07:E8BE)、`ObjectCheckMoveVertical`(07:E7B5)。
-- Rust 落点：`crates/game-core/src/samus/death.rs`、`samus/physics.rs`（死门 + 位置快照）。
-- 冒烟：`cargo test -q -p game-core --lib samus::death` → `5 passed`。
+- Rust 落点：`crates/legacy-core/src/samus/death.rs`、`samus/physics.rs`（死门 + 位置快照）。
+- 冒烟：`cargo test -q -p legacy-core --lib samus::death` → `5 passed`。

@@ -2,7 +2,7 @@
 
 - 复核员：verifier-fc-freeze（证伪立场，非实施方；全部证据独立重导，未采信实施方叙述）
 - 日期：2026-10-30
-- **verdict：needs_revision**（功能面全证通过；**debug eprintln 残留触 game-core 无 I/O 红线**——修订面窄，见裁定表 R1-R3）
+- **verdict：needs_revision**（功能面全证通过；**debug eprintln 残留触 legacy-core 无 I/O 红线**——修订面窄，见裁定表 R1-R3）
 
 ## 1. asm 锚核 —— PASS（A 级，ROM 字节直证）
 
@@ -39,7 +39,7 @@
   等值（:25→:31 间无 TITLE_ROUTINE 写点，spin 路径早退）——纯冗余重赋值。
 - **R1（红线）**：mainloop.rs:48 `eprintln!("[dbg-f] …")` 与 title_bridge.rs:32
   `eprintln!("[dbg-t] …")` 为**库热路径无条件下调试打印**（git log -S 确证 db745dbd 引入，
-  每帧每 tick 刷 stderr）——触 AGENTS.md §2 「game-core 无 I/O」红线（既有先例：打印只在
+  每帧每 tick 刷 stderr）——触 AGENTS.md §2 「legacy-core 无 I/O」红线（既有先例：打印只在
   `#[cfg(test)]`（render.rs:77 区）或 bin/ 壳（rust_screenshot.rs）——库运行面零先例）。
   不影响游戏状态确定性，但属违纪残留，必须剥离。
 
@@ -102,7 +102,7 @@
 **verdict = needs_revision**。核心 FC 冻结修**功能面全部证通过**（判据一独立复现、
 门禁零缩水、遗留与新分歧面登记如实）；修订面窄且机械：
 
-- **R1**：剥离 mainloop.rs:48 `eprintln!`（§2 game-core 无 I/O 红线；库运行面零先例）。
+- **R1**：剥离 mainloop.rs:48 `eprintln!`（§2 legacy-core 无 I/O 红线；库运行面零先例）。
 - **R2**：剥离 title_bridge.rs:32 `eprintln!`＋:36 冗余重赋值（保留 :25 先于 spin 的
   置位与 :81 head_hit 置位——二者为语义必需）。
 - **R3**（证据叙述更正，原地标注）：①commit/findings §5「head_hit 帧置旗（emu f310

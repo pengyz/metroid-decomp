@@ -39,7 +39,7 @@
   land-settled（800）=221px 为新点诚实残差（未锚定新点，闸在案提示锁定）。
 - 门链五点（002 f420-790）match、落地三点（001 f715/725/735）match、
   f1000/f1150 未动。
-- `cargo test --workspace`：**445 passed / 0 failed**（game-core **411**=410+1 新测，
+- `cargo test --workspace`：**445 passed / 0 failed**（legacy-core **411**=410+1 新测，
   任务书口径 ✓）。
 - `gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**（l4 闸 ratchet 守住在案）。
   - 复核过程记录：首次 check 与我并行跑的 cargo/L4 竞态报 FAIL（同 r9 已登记

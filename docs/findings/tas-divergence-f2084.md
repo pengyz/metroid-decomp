@@ -2,7 +2,7 @@
 
 > 结论：Rust `crawler_reorient_sprite()` 末尾多写了一条 ROM 里不存在的 `data05 &= $F9`。
 > 删掉后 f2084 逐字节相等，首分歧后移到 f2151（新缺陷，另记 §6）。
-> 任务：#55（writeScope `crates/game-core/src/enemy/` + 本文件）。HEAD 基线 `6a48c05d`。
+> 任务：#55（writeScope `crates/legacy-core/src/enemy/` + 本文件）。HEAD 基线 `6a48c05d`。
 
 ## 1. 一行复现
 
@@ -51,7 +51,7 @@ CrawlerReorientSprite:
 `lda data05 / and #$FD / ora Temp08 / sta data05`），bit2 是「竖向朝向」（由
 `EnemyIfMoveFailedUp/Down` 翻转，`areas_common.asm:241-245`）。二者都不属于本径。
 
-**B 级（Rust 落点）**：`crates/game-core/src/enemy/crawler.rs::crawler_reorient_sprite` 末尾曾有
+**B 级（Rust 落点）**：`crates/legacy-core/src/enemy/crawler.rs::crawler_reorient_sprite` 末尾曾有
 
 ```rust
 let d5c = mem.read_ram(0x0400 + x as u16 + 5);
@@ -79,8 +79,8 @@ mem.write_ram(0x0400 + x as u16 + 5, d5c & 0xF9); // bit2/1 清
 |---|---|
 | f2084 `$0415` | emu `0x1E` == rust `0x1E` ✓ |
 | 1–2150 帧 | 无任何差异（共同帧 9962，首个不等帧 2151） |
-| `cargo test -p game-core --lib enemy::crawler` | 5 passed |
-| `cargo test -q -p game-core` | 14 targets 合计 1089 passed / 0 failed |
+| `cargo test -p legacy-core --lib enemy::crawler` | 5 passed |
+| `cargo test -q -p legacy-core` | 14 targets 合计 1089 passed / 0 failed |
 | `python3 gates/cli.py check` | PASS=24 FAIL=0 SKIP=3 TOLERATED=1 / CHECK: PASS |
 | `python3 tools/l4_diff_run.py run-all --skip-emu` | 21 用例 · 172 格 · match 171 / diff 1（c674=84 已知残差）/ blocked 0 |
 

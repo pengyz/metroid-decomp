@@ -30,8 +30,8 @@ Rust 侧此前在 `BootPhase::MainLoop` 每个 tick 都调用 `main_loop_iter`�
 
 | 位置 | 改动 | ROM 依据 |
 |---|---|---|
-| `crates/game-core/src/frame/engine.rs:263` | `BootPhase::MainLoop` 里，`!in_span && title_spin>0 && title_continuation()` 的续段拍：只递减 `title_spin`、置 `title_no_return`（迭代未完成 FC 不自增）、`NMI_STATUS=1`，**不调用** `main_loop_iter` | 例程体内 `WaitNMIPass_` 等待帧不返回 `MainLoop`（prg7:199-207） |
-| `crates/game-core/src/frame/tick.rs:288` | 删除入口处的无条件 `note_uip()`；在算出 `continuation` 后仅 `!continuation` 时计数 | 同上：只有 `MainLoop` 入口（例程 rts 后）才是新迭代 |
+| `crates/legacy-core/src/frame/engine.rs:263` | `BootPhase::MainLoop` 里，`!in_span && title_spin>0 && title_continuation()` 的续段拍：只递减 `title_spin`、置 `title_no_return`（迭代未完成 FC 不自增）、`NMI_STATUS=1`，**不调用** `main_loop_iter` | 例程体内 `WaitNMIPass_` 等待帧不返回 `MainLoop`（prg7:199-207） |
+| `crates/legacy-core/src/frame/tick.rs:288` | 删除入口处的无条件 `note_uip()`；在算出 `continuation` 后仅 `!continuation` 时计数 | 同上：只有 `MainLoop` 入口（例程 rts 后）才是新迭代 |
 
 红→绿：把入口 `note_uip()` 临时还原（旧行为）时，新单测
 `tests_311_iteration_count::continuation_tick_is_not_counted_as_new_iteration`
@@ -71,7 +71,7 @@ bash analysis/verify/311/repro.sh   # rc=0：uip 断言 + 2400 帧 replay 报告
 
 ## 6. 边界
 
-- 只动 `crates/game-core/src/frame/{engine.rs,tick.rs}`，未碰 `world/`、`samus/`、门禁与
+- 只动 `crates/legacy-core/src/frame/{engine.rs,tick.rs}`，未碰 `world/`、`samus/`、门禁与
   `FRAME_CYCLES`。
 - `uip` 定义在 `frame/rom_trace.rs:12` 已是「进入 main_loop_iter 的次数」；本次把它
   收紧为「新迭代入口次数」，与 emu `cputrace c0bc` 对齐；若后续 QA 需要旧口径，可另议。
@@ -85,9 +85,9 @@ bash analysis/verify/311/repro.sh   # rc=0：uip 断言 + 2400 帧 replay 报告
 
 ### 实现（已回退，补丁留档）
 
-- `crates/game-core/src/frame/engine.rs`：`FrameEngine` 加 `fc_first_engine_aligned: bool`（`restore_mss` 置 true），`take_first_engine_alignment()` 只在 `MainRoutine==3` 时一次性消费；分派路径改走 `main_loop_iter_first_engine_aligned`。
-- `crates/game-core/src/frame/tick.rs`：`go_main_routine_inner`/`game_main_routine_inner` 增加 `align_first_engine` 参数，`3 =>` 分支在 `game_engine(mem)` 前调 `align_fc_for_first_engine`（FC 奇则减 1、不恢复）。
-- 补丁全文（本地可再生，不入库——`analysis/` 为忽略区）：`analysis/verify/331/attempt.diff`（已 `git checkout` 回退；`cargo test -p game-core --lib` 1241 passed）。
+- `crates/legacy-core/src/frame/engine.rs`：`FrameEngine` 加 `fc_first_engine_aligned: bool`（`restore_mss` 置 true），`take_first_engine_alignment()` 只在 `MainRoutine==3` 时一次性消费；分派路径改走 `main_loop_iter_first_engine_aligned`。
+- `crates/legacy-core/src/frame/tick.rs`：`go_main_routine_inner`/`game_main_routine_inner` 增加 `align_first_engine` 参数，`3 =>` 分支在 `game_engine(mem)` 前调 `align_fc_for_first_engine`（FC 奇则减 1、不恢复）。
+- 补丁全文（本地可再生，不入库——`analysis/` 为忽略区）：`analysis/verify/331/attempt.diff`（已 `git checkout` 回退；`cargo test -p legacy-core --lib` 1241 passed）。
 
 ### 改前必红（TDD）
 

@@ -44,7 +44,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 三选一取「保留为观测」：
 
-- `crates/game-core/src/frame/lag_oracle_table.rs` 保留（生成文件，禁手改；生成命令见文件头）。
+- `crates/legacy-core/src/frame/lag_oracle_table.rs` 保留（生成文件，禁手改；生成命令见文件头）。
 - `Engine.lag_oracle` 字段默认 `None`，只有显式调用 `enable_lag_oracle()`（或测试用
   `set_lag_oracle_for_test`）才启用；TAS 对拍默认不启用。
 - 不会出现「帧轴与更新轴两套判据并存造成假绿」：两轴都写在报告 `input.axis` 里，

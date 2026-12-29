@@ -8,7 +8,7 @@
 
 - A：`replay --frames 2400` 首分歧 None（或晚于 f469），f466–f468 逐字节 0B。
 - B：`card_e_animi_anchor` PASS（f360 `Timer3=0x2C`，不许 0x12）。
-- 禁 `+1`/帧号/场景名开关；边界 `crates/game-core/src/frame/` + `world/room_load.rs`。
+- 禁 `+1`/帧号/场景名开关；边界 `crates/legacy-core/src/frame/` + `world/room_load.rs`。
 - 前提来自 #307 的负结果：常数 `+1` 拍可让 2400 帧归零，但打穿 card E 金值（`tas-round31.md` §6）。
 
 ## 2. ROM 语义（等待点）
@@ -110,7 +110,7 @@ sha256 的用途：qa 复跑后按同一 sha 比对产物，而不是只对行�
 # #328（第 33 轮续）：f468 残余在 `enemy/` 写面内的 parity shim 否证
 
 日期：2026-12-03；卡片 #328（`tsk_01M8WWEQ14CS779RECV15Z`）；规格 `docs/spec/f468-residual-fix.md`
-写面：`crates/game-core/src/enemy/` + 本文件 + `analysis/verify/328/`
+写面：`crates/legacy-core/src/enemy/` + 本文件 + `analysis/verify/328/`
 
 ## 结论
 
@@ -153,12 +153,12 @@ match 91 · diff 81 · blocked 0 · pass 91/172（修复前 171/172）。
 
 ## 下一步
 
-1. 扩写面到 `crates/game-core/src/frame/`，按 §6.1 对齐首个 GameEngine 迭代 `$2D` 奇偶；
+1. 扩写面到 `crates/legacy-core/src/frame/`，按 §6.1 对齐首个 GameEngine 迭代 `$2D` 奇偶；
    必须同时给 L4 171/1、card E（f360 Timer3=0x2C）与 f1861 回归；不得用「整帧移 FC」旧形
    （`frame/tick.rs:335` 记录轮26 已证伪）。
 2. 或证明 boot→GameEngine 迭代差恒定后一次性扣除，需 #324 逐段迭代账支撑。
 
 ## 边界
 
-`crates/` 回滚后零改动；`cargo test -p game-core --lib` 1242 passed；`gates/cli.py check`
+`crates/` 回滚后零改动；`cargo test -p legacy-core --lib` 1242 passed；`gates/cli.py check`
 PASS24/0/3/1；证据 `analysis/verify/328/{compare-after.json,l4-after.json}`。

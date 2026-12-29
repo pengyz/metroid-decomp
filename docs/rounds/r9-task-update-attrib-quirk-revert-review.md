@@ -47,7 +47,7 @@ UpdateAttrib 全例程（prg7_engine.asm :9723-:9824，本次逐行通读）关�
 
 ## 4. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**438 passed / 0 failed**（game-core 404+3+27+4；
+- `cargo test --workspace`：**438 passed / 0 failed**（legacy-core 404+3+27+4；
   2563b02b 前后同数——+1 测撤 1 探针净零）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0 SKIP=1，CHECK: PASS**。
 - L4 复跑 run-all：**match 23 / diff 16 / blocked 0（23/39 持平）**；

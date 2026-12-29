@@ -25,7 +25,7 @@
 
 - **emu f1190 黑屏 = 渲染关，不是 CHR 差**（A 级）：`shots/case-password-justin_f01190_submit.png`（258B）唯一颜色 `[0,0,0]`；而 `analysis/traces/case-password-justin_f01190_submit.ppu.hex` **≡** `f01150_pw-done.ppu.hex`（内容相等，密码屏 VRAM 原封）→ emu 在 f1190 关渲染（ScreenOff/forced blank），VRAM 未变。rust f1190 渲染开 → 密码屏白字 2063 非黑像素（bbox y32-190 x32-230）。
 - **JIB/CHR 相位对该格像素贡献为 0**（A 级）：父本 rust f1190 = post-chain（JIB=1、SUITLESS 已载、与 emu ppu 差 1086B），HEAD rust f1190 = pre-chain（与 emu ppu 差 71B）——**两种内部状态渲染出逐字节相同的 PNG**（均密码屏）。故 commit 根因句「rust 原同拍一气呵成 → JIB=1 装 SUITLESS（2063px）」对像素差的因果关系不成立：修掉它 0 像素变化。
-- 真实可见差异 = **emu 渲染关 vs rust 渲染开**。ScreenOff 在 asm 上应发生在跳 `CheckPassword`（`prg0_title.asm:1718-1733`，本体无 PPU 写）之前的相位臂；rust 侧置 pending 的同拍 dispatch（`crates/game-core/src/frame/title_bridge.rs:166`）未执行渲染关事件（B 级推断，需下一卡取证确切 asm 位置）。
+- 真实可见差异 = **emu 渲染关 vs rust 渲染开**。ScreenOff 在 asm 上应发生在跳 `CheckPassword`（`prg0_title.asm:1718-1733`，本体无 PPU 写）之前的相位臂；rust 侧置 pending 的同拍 dispatch（`crates/legacy-core/src/frame/title_bridge.rs:166`）未执行渲染关事件（B 级推断，需下一卡取证确切 asm 位置）。
 - 附带状态面证据（A 级 ram dump）：f1190 `JOY1_CHANGE($0012)` emu=0x10（仍持 START、转场进行中）rust=0x00（尚未进转场）——emu 在 f1190 已处于 submit 转场中态，rust 仍 pre-chain。
 
 ### F3（要求修订动作，非回滚代码）
@@ -51,7 +51,7 @@
 
 ## B 面：防弱化审计——无放宽
 
-- `git show --stat be11ab9b`：**仅 4 文件**——`crates/game-core/src/frame/title_bridge.rs` +76/-25、`crates/game-core/src/state.rs` +7、`crates/game-core/tests/password_init_parity.rs` +3/-1、`tools/scenario_run.py` +45。**`gates/` 与 `data/status/` 零改动**；git status 复核时干净（HEAD=be11ab9be700cf6b4e19e54663383706124f9ced）。
+- `git show --stat be11ab9b`：**仅 4 文件**——`crates/legacy-core/src/frame/title_bridge.rs` +76/-25、`crates/legacy-core/src/state.rs` +7、`crates/legacy-core/tests/password_init_parity.rs` +3/-1、`tools/scenario_run.py` +45。**`gates/` 与 `data/status/` 零改动**；git status 复核时干净（HEAD=be11ab9be700cf6b4e19e54663383706124f9ced）。
 - 测试改动逐个判定 = **适配新语义 + 加锚，非削弱**：
   - `password_init_parity.rs` run_one：原断言不动，仅在断言前补第二次 `main_title_routine(&mut m)`（首拍置 pending/第二拍执行链）；102 组对拍语义不变。
   - `title_bridge.rs` 两测：原断言（want_pb 18 字节、`SFX&1==1`、`TIMER3==0x0C`、`TITLE_ROUTINE==0x18`）**全保留**，前置新增 `assert!(m.check_password_pending)`（首拍）与 `assert!(!m.check_password_pending)`（次拍）——若有人回退延拍机制（首拍即执行链），`assert!(pending)` 立即爆 → 是防回退锚，不是弱化。
@@ -76,7 +76,7 @@
 5. 父本对照（F1 证据）：`/tmp/m5d-abd7`@abd7f72a `run case-password-justin --skip-emu` → f1190=**2063**，12/12 rust PNG md5 与 HEAD 相同；ppu 残差 emu-parent=1086 / emu-HEAD=71 / HEAD-parent=1116；ram 残差 88/59/49。
 6. f1191/f1192 探针（A 面证据）：见 A 面——f1191 ppu ≡ 父本 f1190 post-chain（0 差）。
 
-**复跑基线纯净性说明**：run-all/cargo test（≤11:36）与 11:39 的干净 git status 均在外部并发编辑出现之前 = 纯 be11ab9b 树。复核期间仓库出现**非本 commit、非复核员所为**的并发编辑：`M crates/game-core/src/frame/memory.rs`(+16, mtime 11:40:27)、`M crates/game-core/src/frame/nmi.rs`(+3, mtime 11:45:48)，内容为 `DSH_CHRW_TRACE` env 门控的 CHR 写打点（注释「f700 70B 污染定位，用完删」，无 env 即 no-op）；`target/debug/rust_screenshot` 于 11:45:49 重编。我 11:56 的 f1191 探针使用该二进制（no-op 打点，语义等价）；11:41 单用例复跑在两编辑之间，结果仍 2063。**建议 lead 知悉并确保该临时打点不入库。**
+**复跑基线纯净性说明**：run-all/cargo test（≤11:36）与 11:39 的干净 git status 均在外部并发编辑出现之前 = 纯 be11ab9b 树。复核期间仓库出现**非本 commit、非复核员所为**的并发编辑：`M crates/legacy-core/src/frame/memory.rs`(+16, mtime 11:40:27)、`M crates/legacy-core/src/frame/nmi.rs`(+3, mtime 11:45:48)，内容为 `DSH_CHRW_TRACE` env 门控的 CHR 写打点（注释「f700 70B 污染定位，用完删」，无 env 即 no-op）；`target/debug/rust_screenshot` 于 11:45:49 重编。我 11:56 的 f1191 探针使用该二进制（no-op 打点，语义等价）；11:41 单用例复跑在两编辑之间，结果仍 2063。**建议 lead 知悉并确保该临时打点不入库。**
 
 ## D 面：pending 机制新问题扫描
 

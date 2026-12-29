@@ -5,7 +5,7 @@
 `$0300` 全程停留在瞄准族（0x04 PointUp / 0x06 JumpUp），没有出现「回到横向」
 （Stand=0x00）的帧。因此本卡描述的症状**无法在当前构型复现**；此前「每发后回到横向」
 的可见现象与 #193 修掉的动画回写缺陷（`fire_samus_projectile_upwards` 写 StandFire，
-`crates/game-core/src/samus/handler.rs:530`，commit `9f1af584` 只改 handler.rs、未动 weapon.rs）吻合——状态一直是 PointUp，
+`crates/legacy-core/src/samus/handler.rs:530`，commit `9f1af584` 只改 handler.rs、未动 weapon.rs）吻合——状态一直是 PointUp，
 但动画被写成横向站立，看起来像「回到横向」。壳层输入链本身是逐帧直读、无状态缓存，见下。
 
 ## 1. 采集/传递链（文件:行）
@@ -15,7 +15,7 @@
 | 键盘→位形 | `crates/game-shell/game-shell-pc/src/lib.rs:55-70` | `PcInput::poll()` 每帧对 9 个键做 `w.is_key_down(...)`：X→A、Z→B、RShift→SELECT、Enter→START、方向键→方向；无缓存、无边沿逻辑 |
 | 环序 | `crates/game-platform/src/runtime.rs:18-26` | `run_frame`：`video().pump_events()` → `input().poll()` → `driver.step(joy1,joy2)`，一帧一次 |
 | 位形→引擎 | `crates/game-shell/game-shell-pc/src/lib.rs:231-234` | `CoreDriver::step` 先写 `engine.mem.joy1=joy1`，再 `tick_frame()` |
-| 引擎读点 | `crates/game-core/src/frame/nmi.rs:305` | NMI 用 `mem.joy1` 生成 `$14 Joy1Status/$12 Joy1Change`（引擎侧唯一输入面） |
+| 引擎读点 | `crates/legacy-core/src/frame/nmi.rs:305` | NMI 用 `mem.joy1` 生成 `$14 Joy1Status/$12 Joy1Change`（引擎侧唯一输入面） |
 | 观测面 | `crates/game-shell/game-shell-pc/src/main.rs:301-335`（`--input-trace`） | 窗口路径逐帧落 `frame,joy1,$0300,$001E,room`，每帧 flush |
 
 `game-shell-pc` 的窗口路径就是上面的环，没有第二条输入源；脚本/headless 路径
@@ -64,5 +64,5 @@ xdotool keydown Up; for i in 1 2 3 4 5; do xdotool key x; sleep .5; done; xdotoo
 cargo build -q -p game-shell-pc
 python3 gates/cli.py check        # 期望 PASS24/0/3/1
 cargo test -q -p game-shell-pc    # 本 crate 无单测（0 tests）；回归以窗口 --input-trace 实跑为准
-cargo test -q -p game-core --lib  # 1223 passed，与 #193 后一致
+cargo test -q -p legacy-core --lib  # 1223 passed，与 #193 后一致
 ```

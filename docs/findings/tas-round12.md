@@ -73,7 +73,7 @@ data05 bit6 形状不同：87 帧（首帧 22914）
 ## 4. 门禁与边界
 
 - 未改任何 `crates/`、`tools/`、`oracle/` 代码；本卡只新增本文档。
-- `cargo test -q -p game-core`：`passed=1227 failed=0 ignored=1`（同 #176 后的基线计数）。
+- `cargo test -q -p legacy-core`：`passed=1227 failed=0 ignored=1`（同 #176 后的基线计数）。
 - `gates/cli.py check`：`SUMMARY: PASS=24 FAIL=0 SKIP=3 TOLERATED=1`、`CHECK: PASS`（7.96s）；`ratchet:rust_test_count 1320/1320 OK`。
 - 规格文件 `docs/spec/crawler-phase-fix-plan.md` 已在 `0586e448` 入库（此前是未跟踪状态），本文件引用的是入库版。
 

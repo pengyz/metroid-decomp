@@ -5,10 +5,10 @@
 
 ## 0. 结论
 
-- `game-core/src/present_nes/oam.rs` 的纯面（常量表 + 两个无 `Manager` 入参的查表函数）
+- `legacy-core/src/present_nes/oam.rs` 的纯面（常量表 + 两个无 `Manager` 入参的查表函数）
   迁入 `game-render-nes/src/oam_impl.rs`；core 只 `pub use`/`use`，不复制实现。
 - 逻辑副作用面（`anim_draw_object`/`draw_sprite_stream`/`samus_explode_draw`/`obj_draw_frame`）
-  全部留在 `game-core`：它们读写 `Manager` 的 OAM 页/`$030B`/`ObjectCntrl`，并调
+  全部留在 `legacy-core`：它们读写 `Manager` 的 OAM 页/`$030B`/`ObjectCntrl`，并调
   `samus::physics::update_obj_anim` 与 `SamusStatus::Dead2`。
 - 零行为变化：OAM 页指纹（迁移前基线）与门禁读数不变（§3/§4）。
 
@@ -43,7 +43,7 @@
 
 - 新文件：`crates/game-render-nes/src/oam_impl.rs`（`EXPLODE_ROTATION`/`new_ctrl_byte`/`place_disp`，含 3 条边界单测）。
 - `crates/game-render-nes/src/lib.rs`：`pub mod oam_impl;`。
-- `crates/game-core/src/present_nes/oam.rs`：删本地定义，改为
+- `crates/legacy-core/src/present_nes/oam.rs`：删本地定义，改为
   `use game_render_nes::oam_impl::EXPLODE_ROTATION;` +
   `pub use game_render_nes::oam_impl::{new_ctrl_byte, place_disp};`（只 re-export，不复制）。
 - 无新依赖：`game-render-nes` 只依赖 `game-data`（原有）。
@@ -57,20 +57,20 @@
 OAMFP c905cfd0e16cf4e2
 ```
 
-该值由 `crates/game-core/src/present_nes/oam.rs` 的
+该值由 `crates/legacy-core/src/present_nes/oam.rs` 的
 `samus_sprite_writes_oam` 断言（迁移前基线、迁移后同值）：
 
 ```
-cargo test -p game-core --lib samus_sprite_writes_oam     # 1 passed
+cargo test -p legacy-core --lib samus_sprite_writes_oam     # 1 passed
 ```
 
 ## 4. 门禁读数（迁移后）
 
 | 项 | 读数 |
 |---|---|
-| `cargo check -p game-core -p game-render-nes` | 过 |
+| `cargo check -p legacy-core -p game-render-nes` | 过 |
 | `cargo test -p game-render-nes` | 7 passed |
-| `cargo test -p game-core --lib` | 1249 passed |
+| `cargo test -p legacy-core --lib` | 1249 passed |
 | `gates/cli.py l4` | 172 格：match 21 / diff 151 / blocked 0（与迁移前一致） |
 | `tools/parity_guard.py` | GUARD: PASS（TAS f467 `$0405` 5B、L4 21/151/172、TESTS PASS） |
 | `gates/cli.py check` | PASS=25 FAIL=0 SKIP=3 TOLERATED=1 |

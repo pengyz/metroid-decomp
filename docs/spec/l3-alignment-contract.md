@@ -7,17 +7,17 @@
 ## 1. 对齐契约两层
 
 ### 层 1：行集对齐（task-29 b2 已落）
-- 行序+head_skip（oracle=1/game-core=0）+missing 事实（manifest per-leg 键）；
+- 行序+head_skip（oracle=1/legacy-core=0）+missing 事实（manifest per-leg 键）；
 - **FC($002D) 逐对自校验**（对齐破裂即 FAIL）——f 键≠游戏帧键的实证教训
-  （同 f≠同游戏帧：oracle f=7/FC=2 vs game-core f=7/FC=4）。
+  （同 f≠同游戏帧：oracle f=7/FC=2 vs legacy-core f=7/FC=4）。
 
 ### 层 2：帧内相位（本节——b2 键面二现）
-- **相位语义**：双腿采样点不同源（oracle=spin-exit 出口缝 $C0D3；game-core=tick
+- **相位语义**：双腿采样点不同源（oracle=spin-exit 出口缝 $C0D3；legacy-core=tick
   序）——帧界锚不同刻=**内容相位 φ**（行 i↔行 i+φ）；
 - **相位锚=FC 值域配对**（8 位回绕——>256 帧撞键：FC 共同值含重复帧混配——
   **配对须带窗口消歧**（FC+窗口内行序复合键））；
 - **精灵页 160B 对齐类**（porter 发现）：OAM 上传相位=帧内容相位的精灵面表征
-  （game-core f=4≈oracle f=1 类偏移的来源面）；
+  （legacy-core f=4≈oracle f=1 类偏移的来源面）；
 - **实证现状**（2026-10-18）：boot-title 双腿 φ∈[-6,+6] 全扫 **0 匹配**（zp 首行
   $01/$02 就差：oracle=80 99/dump=01 06）——**真行为差非相位伪影**（相位契约
   为收敛后对齐用；当前分歧=boot 态填充缺（TempX/TempY $69/$6A 等）——porter
@@ -37,7 +37,7 @@
 
 ## 3. 移植线对表输入
 
-- game-core 侧：tick 序行集→spin-exit 缝对齐（采样点建模=engine tick_frame_with
+- legacy-core 侧：tick 序行集→spin-exit 缝对齐（采样点建模=engine tick_frame_with
   缝位语义——task-24 对齐锚）；
 - 相位 φ 的期望值=**采样点缝差**（boot tick 数/精灵页相位——由两腿首行 FC 差
   实测定）；

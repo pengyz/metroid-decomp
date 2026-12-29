@@ -14,7 +14,7 @@
 | 首分歧 | f1658 `$0426`（offset 38）emu `0x00` / rust `0x11`，1 B | A（实跑） |
 | 字段 | `$0400 + 2*16 + 6` = Ens.2 的 **data06**；不是 data0D/animFrame | A（布局 + 取值） |
 | emu 清零点 | `07:F3C9`（`UpdateEnemy_Resting` 内 `sta Ens.0.movementInstrIndex,x`），触发条件 data05 bit6=0 | A（replay emu frames：f1657=0x11、f1658=0；ctwrite 佐证 pc=F3CC 为写后 PC、val=00） |
-| Rust 缺失点 | `crates/game-core/src/enemy/framework.rs:721` 调 `set_speed_subpixel_x(0)`（写 `$0407`），而注释写的是 movementInstrIndex | A（源码） |
+| Rust 缺失点 | `crates/legacy-core/src/enemy/framework.rs:721` 调 `set_speed_subpixel_x(0)`（写 `$0407`），而注释写的是 movementInstrIndex | A（源码） |
 | `0x11` 来源 | 不是 spawn 写入，也不是本帧初始化；是同一槽 2 在 f1287–f1353 由 movement 串推进到的旧索引，Resting 未清而残留 | A（emu 逐帧 + Rust 同值） |
 | 修复 | 一行：`set_data06(0)`，删掉错误的 `$0407` 清零 | 本文规格 |
 | 预测 | 修后 f1658–f1860 全等，首分歧后移到 **f1861 `$0401`（8 B，整页敌人相位差）** | A（HEAD+patch 临时 worktree 实跑） |
@@ -59,7 +59,7 @@ rust f1659  58AC0000005801000001020402010080 98A20000001C00000000020200010000 D8
 ### 2.1 槽布局（A）
 
 `Ens` 每槽 16 B，槽 k 基址 `$0400 + 16k`；槽内偏移（`refs/m1disasm/SRC/constants_ram.asm:86-121`；
-Rust `crates/game-core/src/memmap/object_slot_face.rs:99-126`）：
+Rust `crates/legacy-core/src/memmap/object_slot_face.rs:99-126`）：
 
 | off | 字段 | 说明 |
 |---:|---|---|
@@ -159,7 +159,7 @@ UpdateEnemy_Resting: ; 07:F3BE
 ### 4.1 缺失点（A）
 
 ```rust
-// crates/game-core/src/enemy/framework.rs:716
+// crates/legacy-core/src/enemy/framework.rs:716
 pub(crate) fn enemy_resting(mem: &mut Manager, x: u8) {
     let d = mem.enemy(slot_of(x)).data05();
     if d & 0x40 == 0 {
@@ -196,7 +196,7 @@ Rust 状态转储不含 `$6AF4`（EnsExtra），无法直接读 status。但**�
 ### 5.1 代码改动（一行对一行）
 
 ```rust
-// crates/game-core/src/enemy/framework.rs:721
+// crates/legacy-core/src/enemy/framework.rs:721
 -        mem.enemy(slot_of(x)).set_speed_subpixel_x(0); // movementInstrIndex←0
 +        mem.enemy(slot_of(x)).set_data06(0); // movementInstrIndex←0（asm 07:F3C9 `sta $0406,x`；ctwrite pc=F3CC 为写后 PC）
 ```

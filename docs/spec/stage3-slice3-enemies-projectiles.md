@@ -28,7 +28,7 @@
 1. `docs/spec` 本规格通过独立 verifier 复核；实施计划通过 `writing-plans` 自检后提交用户审阅。
 2. S3 工作包全部完成后：新增 S3 T2 场景在 `--kernel modern --runs 3` 下 3 次 sha 唯一；现有 S1/S2 T2（13 个）与旧 22 房间 oracle body（22/22）不回归；`gates/cli.py check` PASS（FAIL=0）。按用户 2026-12-19 裁决的 `docs/spec/acceptance-paradigm.md`，逐帧强一致已退出验收标准：本切片实际 2 条 S3 T2 `pass(match)`（activate-kill、skree-mellow），另 2 条（death-drop 的 RNG 主循环等待相位、touch-damage 的门装载窗 1 tick 起点）登记为已知时序偏差（见 `docs/findings/stage3-slice3-enemies-projectiles.md` §S3 出口复核），不宣称 4/4 match。
 3. 至少覆盖：敌人生成/激活/移动、玩家弹命中/受伤态/死亡完成、掉落入 Pickup、敌人接触伤害、敌弹产出/命中、Mellow/Skree 池、PipeBugHole 与爆炸槽。各敌人行为按 §4.7 规则表实现，并有 asm 锚定单元测试；未被 T2 场景覆盖的行为显式登记为“单测覆盖、T2 缺口”而不是隐含通过。
-4. 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有场景；S3 新场景无 provisions/fixtures（由真实输入路线驱动）。
+4. 不修改 `crates/legacy-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有场景；S3 新场景无 provisions/fixtures（由真实输入路线驱动）。
 5. 既有 `enemy_killed` 契约事件语义保持为“帧边界 `EnExtra.status` 进入 Explode(3)”，**不等于死亡完成**；死亡完成由 `enemy.slots` 的 `status` 变为 Pickup(5)/NoEnemy(0) 与爆炸计时验证。S3 不要求 regular beam 直接死亡路径产生 `enemy_killed`。
 6. 独立出口复核（证伪立场 verifier）verdict=pass，并更新 `docs/design/legacy-retirement-ledger.md` 对应行（旧核心敌人逻辑状态不得在未实现时标成已退役）。
 
@@ -40,13 +40,13 @@
   - `docs/spec/enemy-common.md`、`docs/spec/enemy-ram-face.md`、`docs/spec/enemy-ai-tables.md`、`docs/spec/enemy-spawn-tables.md`、`docs/spec/dispatch-tables.md`、`docs/spec/room-data-format.md`；
   - `docs/spec/player-damage-chain.md`、`docs/spec/drops-and-pickups.md`、`docs/spec/boss-ai-tables.md`（仅作 Boss 边界参考）；
   - `docs/spec/stage2-slice1-player-weapons.md`、`docs/spec/stage2-slice2-world-presentation.md`（新内核与契约约定）。
-- 旧核心 `crates/game-core/src/enemy/**`（含各 AI 模块注释与测试）**只作线索**，不是真相；新内核不得依赖旧核心 crate，也不得复制其已知 bug。任何数值/状态常量以 asm 行号或可复现字节脚本落到规格/测试。
+- 旧核心 `crates/legacy-core/src/enemy/**`（含各 AI 模块注释与测试）**只作线索**，不是真相；新内核不得依赖旧核心 crate，也不得复制其已知 bug。任何数值/状态常量以 asm 行号或可复现字节脚本落到规格/测试。
 
 ## 3. 领域模型与接入架构
 
 ### 3.1 语义边界
 
-`crates/game-rules-nes` 是新的语义内核。敌人域不得暴露 NES 字节布局/零页/名表地址给 game-core 或上层 UI；RAM/ROM 字节只在 `game-data`/契约适配器边界出现。
+`crates/game-core` 是新的语义内核。敌人域不得暴露 NES 字节布局/零页/名表地址给 legacy-core 或上层 UI；RAM/ROM 字节只在 `game-data`/契约适配器边界出现。
 
 新增/扩展的语义类型（名称可由实施计划定稿，但语义必须保留）：
 
@@ -60,10 +60,10 @@
 
 - `crates/game-data/src/...`：从 ROM/资产包提供**只读数据表**：每区 AI 分配表（新增语义 API，不得在 strict 域内解析 asm）、参数表（health/animation/force/阈值/delay/move choice）、移动串/表、房间对象记录解析；不包含行为状态机。
 - `crates/game-domain/src/enemy.rs`：纯语义类型/错误，不依赖 `game-data` 的 RAM 细节。
-- `crates/game-rules-nes/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各敌人行为、敌弹/Mellow/Skree 更新；`crates/game-rules-nes/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
-- `crates/game-rules-nes/src/collision.rs`：玩家弹、敌人、敌弹、玩家、门、瓦片的碰撞仲裁；不得在 weapons/enemies 各自重复判定同一对实体；
-- `crates/game-rules-nes/src/sim.rs`：按 §4.1 的主循环相位编排；`weapons.rs` 通过明确 API 查询/标记被击中的敌人槽，不反向持有敌人领域状态；
-- `crates/game-shell/game-shell-pc/src/contract.rs` / `modern.rs`：把 S3 语义字段投影为契约新字段（§5）；旧 `game-core` 仅保留给 legacy oracle/差分，不接新内核。
+- `crates/game-core/src/enemies.rs`（或 `enemy/` 子模块）：七态、生成、可见性、公共移动/动画/AI 调度、各敌人行为、敌弹/Mellow/Skree 更新；`crates/game-core/src/explosions.rs` 与 `pipe_bug_holes.rs`（或等价模块）承载 4 槽爆炸与 PipeBugHole 重生；
+- `crates/game-core/src/collision.rs`：玩家弹、敌人、敌弹、玩家、门、瓦片的碰撞仲裁；不得在 weapons/enemies 各自重复判定同一对实体；
+- `crates/game-core/src/sim.rs`：按 §4.1 的主循环相位编排；`weapons.rs` 通过明确 API 查询/标记被击中的敌人槽，不反向持有敌人领域状态；
+- `crates/game-shell/game-shell-pc/src/contract.rs` / `modern.rs`：把 S3 语义字段投影为契约新字段（§5）；旧 `legacy-core` 仅保留给 legacy oracle/差分，不接新内核。
 
 ### 3.2 确定性
 
@@ -137,7 +137,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 ### 4.5 R-MOVE-1：敌人移动/动画/激活公共框架
 
-- `EnemyMove`：status≠Active 或 `data05.bit6` 置位时不移动；每帧按速度/亚像素/加速度（沿用原版 8.8 语义与取整）移动，逐像素上下左右走并处理碰撞失败处理器（bounce/land/翻转朝向）；所有方向失败处理器、边界回绕/越界的先后顺序必须与 asm 一致。移动查询瓦片使用当前房间 layout 的，不能读旧 `game-core` RAM。
+- `EnemyMove`：status≠Active 或 `data05.bit6` 置位时不移动；每帧按速度/亚像素/加速度（沿用原版 8.8 语义与取整）移动，逐像素上下左右走并处理碰撞失败处理器（bounce/land/翻转朝向）；所有方向失败处理器、边界回绕/越界的先后顺序必须与 asm 一致。移动查询瓦片使用当前房间 layout 的，不能读旧 `legacy-core` RAM。
 - `EnemyMovementPtrs`：`movementIndex 0..=19` 与朝向位选择每区表中的移动串；索引公式 `(movementIndex*2 + facing)*2`、`$0000` 空项 quirk、越界不检查（原版读零页）按 `docs/spec/dispatch-tables.md` §3 保留或在边界测试中明确登记。`EnemyMovementChoices` 的激活选择使用原版 RNG/帧计数组合与指令串语义（包括加速、速度阈值、翻转、延迟等指令）。
 - 动画：按区 `EnemyAnimTable`/active/resting/delay/init offset 表更新 animIndex/animFrame/animDelay；`UpdateEnemyAnim` 的初始化延迟与翻转（`data1F`）语义必须一致；S3 以状态字段与 oracle 对齐验收，不要求 OAM 像素。
 - 激活前检查：`TryBecomingActive` 的 `delay`/距离阈值/`data05.bit3`/bit4/bit5 组合、ForceSpeed 的 `L968B` 位与朝向/轴向计算、`data1F` 写入都按 asm；任一帧相位错误必须被 T2 检查点抓到。
@@ -219,7 +219,7 @@ S3 新内核的每帧更新必须实现与本切片有关的相位顺序：敌�
 
 ## 7. 旧核心差异与 S3 边界
 
-- 旧核心 `crates/game-core/src/enemy/**` 的所有量（血表、动画、速度）只可作为定位线索；新内核数值必须由 ROM 表/asm 再证。
+- 旧核心 `crates/legacy-core/src/enemy/**` 的所有量（血表、动画、速度）只可作为定位线索；新内核数值必须由 ROM 表/asm 再证。
 - 旧核心的 `Unported` 项（Tourian L9A27、Ridley Swooper/Multiviola/Polyp 等）在 S3 必须逐一处理：实现或作为 S5 明确边界；不得沿用 `Unported` 静默。
 - S3 不实现 S4/S5 的掉落实例奖励/进度/Boss 状态机；但必须保留通用接口与 fail-loud 边界，避免把边界误当“已完成”。
 - S2 的所有已通过行为（载房窗、门滚动交错、玩家输入锁、scroll_y 缺口登记）不得回归；S3 碰撞相位插入后要跑 S2 13 个 T2、旧 22 body、`gates/cli.py check`。

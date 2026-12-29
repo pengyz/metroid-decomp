@@ -31,8 +31,8 @@
 dropped = (LOAD_BASE_CYCLES + work_cycles) / FRAME_CYCLES
 ```
 
-`work_cycles` 由各子步骤常量累加（`crates/game-core/src/frame/room.rs:116/120/158/173/509`、
-`crates/game-core/src/frame/mainloop.rs:3145`）。`LOAD_BASE_CYCLES` 是"常规迭代体"
+`work_cycles` 由各子步骤常量累加（`crates/legacy-core/src/frame/room.rs:116/120/158/173/509`、
+`crates/legacy-core/src/frame/mainloop.rs:3145`）。`LOAD_BASE_CYCLES` 是"常规迭代体"
 的基底——它不可直接测量（没有"空工作"的载房帧），只能用**约束夹逼**。
 
 ## 2. 方法：emu 实测掉帧窗 + rust 权威路径
@@ -79,7 +79,7 @@ l4_diff_run.write_schedule(sched, "/tmp/...sched")  # l4_diff_run.py:186 唯一�
 > 教训：我首版手写 DSL→sched 转换器，直接违反了这条规定。**双跑对拍的输入必须来自单一路径**，
 > 否则测出来的差异无法归因到实现。
 
-rust 侧掉帧窗 = `DSH_FC_TRACE` 的**缺失帧段**（`crates/game-core/src/bin/rust_screenshot.rs:469`
+rust 侧掉帧窗 = `DSH_FC_TRACE` 的**缺失帧段**（`crates/legacy-core/src/bin/rust_screenshot.rs:469`
 在 span 帧不打印）：
 `f2(1) / f4-6(3) / f311-313(3) / f352-358(7) / **f896-897(2)** / **f1068-1069(2)** / f1258-1259(2)`
 
@@ -169,7 +169,7 @@ room19 / room9 的约束区间 `[22940,52720)` / `[16182,45962)` **包含** room
 
 ## 6. 判定与固化
 
-- 代码：`crates/game-core/src/frame/room.rs` 的 `load_window_model_calibrated` 已改为
+- 代码：`crates/legacy-core/src/frame/room.rs` 的 `load_window_model_calibrated` 已改为
   **五点 + 上界**的机械断言（`POINTS` 表 + `lo/hi` 区间断言），测试名不变（既有 CI 引用不变）。
 - 判据保持帧级（`dropped` 整数），不对 BASE 做小数级断言——与社区 s2 结论一致。
 
@@ -189,12 +189,12 @@ plan = scenario_run.parse_scenario(Path("/tmp/probes/probe-loadwin.txt"))
 sched = scenario_run.expand_schedule(plan)
 l4_diff_run.write_schedule(sched, "/tmp/probes/probe-loadwin.authoritative.sched")
 PY
-DSH_FC_TRACE=1 cargo run -q -p game-core --bin rust_screenshot \
+DSH_FC_TRACE=1 cargo run -q -p legacy-core --bin rust_screenshot \
   -- --schedule /tmp/probes/probe-loadwin.authoritative.sched --out /tmp/rsauth
 # → 缺失帧段即 span（掉帧窗）
 
 # 契约测试
-cargo test -p game-core --lib load_window
+cargo test -p legacy-core --lib load_window
 ```
 
 ## 8. 遗留

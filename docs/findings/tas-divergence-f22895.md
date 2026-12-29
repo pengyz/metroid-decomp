@@ -1,6 +1,6 @@
 # TAS 首分歧 f22895 `$0400` 定界（#68）
 
-**状态：定界**。两组根因都已定位到具体指令/文件行；**都不在 `crates/game-core/src/enemy/`**，
+**状态：定界**。两组根因都已定位到具体指令/文件行；**都不在 `crates/legacy-core/src/enemy/`**，
 按卡面 ③「修必须在 enemy/，若根因在 world/ 或 samus/ 则停手交定界」与 PMO seq5-③ 停手，交本文件。
 本卡**没有**改 `crates/`（实验补调已还原，见 §5）。
 
@@ -13,8 +13,8 @@
 
 | 组 | 现象（f22895） | 根因 | 级别 | 位置 |
 |---|---|---|---|---|
-| A-1 幽灵槽 | `$0400`(槽0.y) −1、`$0401`(槽0.x) −1、`$040A`(槽0.data0A) +1 | rust `more_init` 漏 port ROM `MoreInit` 的 `jsr DestroyEnemies`(07:C8BB) ⇒ 死亡重开时槽0 status 不清 0，一只已退役的 Crawler 继续跑 AI，在 f22895 走到墙角正常走了一步 | **A** | ROM `refs/m1disasm/SRC/prg7_engine.asm:1874`（`MoreInit ;07:C81D` 内的 `jsr DestroyEnemies`）；Rust `crates/game-core/src/world/room_load.rs:16 pub fn more_init`（`:39 erase_all_sprites` 之后缺调用） |
-| A-2 重开相位 | `$0405/$0415/$0425/$0435/$0445/$0455`（六槽 `data05` bit6）整体反相、`$0449/$044A`（槽4 delay/data0A）与 `$0441`（槽4.x）差 1 | 重开后 GameEngine 的恢复时序比原版**早 2 帧**：emu 的 `data05` bit6 从 f22897 起每帧翻转，rust 从 f22895 起翻 ⇒ 同帧相位差 | **A**（相位）/**C**（机制：`more_init`/intro 的帧等待记账多算/少算，尚未定位到具体行） | 相位证据两处：`UpdateEnemy_UpdateEnData05Bit6 ;07:F3AA`（`refs/m1disasm/SRC/prg7_engine.asm:10729`，bit6=(slotIndex xor FrameCount)&1）；rust 侧 `crates/game-core/src/world/room_load.rs:16 more_init`（`iter_wait`/`iter_bogged`/`deferred_screen_on` 段） |
+| A-1 幽灵槽 | `$0400`(槽0.y) −1、`$0401`(槽0.x) −1、`$040A`(槽0.data0A) +1 | rust `more_init` 漏 port ROM `MoreInit` 的 `jsr DestroyEnemies`(07:C8BB) ⇒ 死亡重开时槽0 status 不清 0，一只已退役的 Crawler 继续跑 AI，在 f22895 走到墙角正常走了一步 | **A** | ROM `refs/m1disasm/SRC/prg7_engine.asm:1874`（`MoreInit ;07:C81D` 内的 `jsr DestroyEnemies`）；Rust `crates/legacy-core/src/world/room_load.rs:16 pub fn more_init`（`:39 erase_all_sprites` 之后缺调用） |
+| A-2 重开相位 | `$0405/$0415/$0425/$0435/$0445/$0455`（六槽 `data05` bit6）整体反相、`$0449/$044A`（槽4 delay/data0A）与 `$0441`（槽4.x）差 1 | 重开后 GameEngine 的恢复时序比原版**早 2 帧**：emu 的 `data05` bit6 从 f22897 起每帧翻转，rust 从 f22895 起翻 ⇒ 同帧相位差 | **A**（相位）/**C**（机制：`more_init`/intro 的帧等待记账多算/少算，尚未定位到具体行） | 相位证据两处：`UpdateEnemy_UpdateEnData05Bit6 ;07:F3AA`（`refs/m1disasm/SRC/prg7_engine.asm:10729`，bit6=(slotIndex xor FrameCount)&1）；rust 侧 `crates/legacy-core/src/world/room_load.rs:16 more_init`（`iter_wait`/`iter_bogged`/`deferred_screen_on` 段） |
 
 两组不是同一个根因：**实验证明补上 `DestroyEnemies` 后 A-1 消失、A-2 仍在**（§5）。
 所以 f22895 要「全相等」需要两张卡：①补 `DestroyEnemies`（world/，本文件给出 A 级修法）；②重开序列相位（world/ 或 frame/，机制待定）。
@@ -105,10 +105,10 @@ f22896 起 `$0441`（槽4.x）持续差 1（f22896 emu `0xBC`/rust `0xBD`，f228
 
 ## 5 取证 B：rust 侧漏调用，补调后 A-1 消失（实验，**未提交**）
 
-- 事实（A 级，代码直读）：`crates/game-core/src/world/room_load.rs:16 pub fn more_init` 的注释逐项列了
+- 事实（A 级，代码直读）：`crates/legacy-core/src/world/room_load.rs:16 pub fn more_init` 的注释逐项列了
   `ScreenOff/ClearNameTables（已折）/EraseAllSprites（已折）`，紧接着直接是 `clear_scroll_blocks`；
   **ROM 在 `EraseAllSprites` 与 `ScrollBlock` 双清之间还有一条 `jsr DestroyEnemies`（`:1874`），rust 没有对应调用**。
-  rust 已有等价函数：`crates/game-core/src/world/elevator.rs:416 pub fn destroy_enemies`（清 `$97..$DE` + `EnsExtra` 256B +
+  rust 已有等价函数：`crates/legacy-core/src/world/elevator.rs:416 pub fn destroy_enemies`（清 `$97..$DE` + `EnsExtra` 256B +
   `MetroidOnSamus←0` + `GotoClearAllMetroidLatches`），当前只被 `elevator.rs:320`（换区电梯）调用。
 - 实验（在 `/home/peng/workspace/wt-roll` 工作树内临时改、跑完还原，`git status` 干净）：
   在 `:39 erase_all_sprites` 后插入 `crate::world::elevator::destroy_enemies(mem);`，重编译后
@@ -123,7 +123,7 @@ f22896 起 `$0441`（槽4.x）持续差 1（f22896 emu `0xBC`/rust `0xBD`，f228
 ## 6 两组差异的归因（按 PMO seq5-③「同一位分组」）
 
 1. **`$0400/$0401`（y/x 各 −1）+ `$040A`（data0A 2→3）：A-1 幽灵 Crawler 的一步**（A 级，§5 实验）。
-   rust 侧 `crates/game-core/src/enemy/crawler.rs:150-170`：主移 `idx=(orientation*2+dir)&7`，`orientation=2`、`dir=0` ⇒ `idx=4`=left（x−1）；
+   rust 侧 `crates/legacy-core/src/enemy/crawler.rs:150-170`：主移 `idx=(orientation*2+dir)&7`，`orientation=2`、`dir=0` ⇒ `idx=4`=left（x−1）；
    随后外角探径 `next_o=(2+1)&3=3`、`nidx=(3*2+0)=6`=up 成功 ⇒ `data0A←3` + `crawler_reorient_sprite`
    （bank1 表 idx6=`0x38`）⇒ x−1、y−1、data0A 2→3 与观测逐项吻合。emu 侧该槽 f22460 已 status=0，
    f22888–22898 `$0400-$0402` 恒 `98 CE 00`（没动）。
@@ -141,7 +141,7 @@ f22896 起 `$0441`（槽4.x）持续差 1（f22896 emu `0xBC`/rust `0xBD`，f228
 
 ## 7 修法建议（给 follow-up 卡，不属本卡写面）
 
-1. **A-1（world/，一行调用）**：在 `crates/game-core/src/world/room_load.rs:16 more_init` 内，
+1. **A-1（world/，一行调用）**：在 `crates/legacy-core/src/world/room_load.rs:16 more_init` 内，
    `crate::frame::boot::erase_all_sprites(mem);`（`:39`）之后、`clear_scroll_blocks(mem)` 之前，
    按 ROM 顺序调用 `crate::world::elevator::destroy_enemies(mem);`（`:416`，已 A 级等价）。
    建议同时补一条单测：把 `$6AF4` 槽0 status 置 2、`$0405` 置非零，跑 `more_init` 后断言 status=0 且
@@ -194,11 +194,11 @@ head analysis/probe-22460/traces/probe-22460.ctwrite.log
 cd /home/peng/workspace/wt-roll && git apply /tmp/r68/room_load-experiment.patch
 python3 tools/movie_ref/movie_sched.py --inputlog movies/lordtom-metroid-100p.inputlog \
   --frames 30000 --format sched --name tas-rust-full-30000 --out /tmp/r68/full.sched
-CARGO_TARGET_DIR=/home/peng/workspace/wt-roll-target cargo run -q -p game-core --bin rust_screenshot -- \
+CARGO_TARGET_DIR=/home/peng/workspace/wt-roll-target cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/r68/full.sched --out /tmp/r68/shots --state-out /tmp/r68/full.state.jsonl
 # 比对见 §3 的脚本（把 rust 侧换成 /tmp/r68/full.state.jsonl）
 # 还原：用动手前的副本覆盖，不要用 `git checkout --`（会按 index 整文件回写，连别人/自己未提交的改动一起盖掉）
-cp /tmp/room_load.rs.orig crates/game-core/src/world/room_load.rs
+cp /tmp/room_load.rs.orig crates/legacy-core/src/world/room_load.rs
 ```
 
 ---
@@ -226,8 +226,8 @@ lane tests 1091/0、check PASS24/FAIL1/SKIP3、run-all 171/1/0）。据此更正
 
 | 位置 | 内容 |
 |---|---|
-| `crates/game-core/src/world/room_load.rs:39` | `erase_all_sprites(mem);` 后**同一行**调 `crate::world::elevator::destroy_enemies(mem)`（复用既有等价实现，不复制第二份） |
-| `crates/game-core/src/world/room_load.rs` 文件尾 `mod tests_more_init_enemies` | 新增 `more_init_destroys_enemies_on_restart`：构造槽0 `status=2`/`type=5`、槽4 `status=1`、`Samus.status=Dead2`，跑 `more_init` 后断言槽0–3 的 `status/type/animFrame/hi/data1F` 归零 + `Samus.status` 归零 |
+| `crates/legacy-core/src/world/room_load.rs:39` | `erase_all_sprites(mem);` 后**同一行**调 `crate::world::elevator::destroy_enemies(mem)`（复用既有等价实现，不复制第二份） |
+| `crates/legacy-core/src/world/room_load.rs` 文件尾 `mod tests_more_init_enemies` | 新增 `more_init_destroys_enemies_on_restart`：构造槽0 `status=2`/`type=5`、槽4 `status=1`、`Samus.status=Dead2`，跑 `more_init` 后断言槽0–3 的 `status/type/animFrame/hi/data1F` 归零 + `Samus.status` 归零 |
 
 **为什么把调用写在同一行**：`data/status/nes_map.json` 的 `$003B refs` 与 `arch-coupling`/`no-raw-addr`
 账本按「文件:行」记账；在 `:39` 插入独立行会把后续行号整体推移，既有 ref 落到注释行 ⇒ 三门齐红
@@ -256,8 +256,8 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 | 项 | 读数 |
 |---|---|
-| `cargo test -q -p game-core` | 14 target，**1092 passed / 0 failed**（1091 + 新增 1） |
-| `gates/cli.py check` | `PASS=24 FAIL=1 SKIP=3 TOLERATED=0`；唯一 FAIL=`trace-diff`（oracle 腿缓存 sha，`game-core 腿未启用`，与 §10 同项）；WARN `ratchet:rust_test_count` 基线 1175→现值 1176（新增单测；基线上调需改 `data/status/`，写面禁区，留主线处理） |
+| `cargo test -q -p legacy-core` | 14 target，**1092 passed / 0 failed**（1091 + 新增 1） |
+| `gates/cli.py check` | `PASS=24 FAIL=1 SKIP=3 TOLERATED=0`；唯一 FAIL=`trace-diff`（oracle 腿缓存 sha，`legacy-core 腿未启用`，与 §10 同项）；WARN `ratchet:rust_test_count` 基线 1175→现值 1176（新增单测；基线上调需改 `data/status/`，写面禁区，留主线处理） |
 | `tools/l4_diff_run.py run-all --skip-emu` | `cases 21 · cells 172 · match 171 · diff 1 · blocked 0`，唯一 diff `case-mechanism-input-conflict` c674（与 §10 基线一致） |
 | TDD | 修前红在 `EnsExtra 槽0 +0xe 必须被 DestroyEnemies 清 0 / left: 5`；修后绿 |
 

@@ -27,8 +27,8 @@
 ## 2. asm 锚（A 级）
 
 - 能力位：`refs/m1disasm/SRC/constants.asm:74` `gr_MARUMARI = %00010000`；
-  入球闸门读 `SAMUS_GEAR($6878) & 0x10`（`crates/game-core/src/samus/handler.rs:1262`），
-  地址常量 `crates/game-core/src/ram_map.rs:111` `SAMUS_GEAR: u16 = 0x6878`。
+  入球闸门读 `SAMUS_GEAR($6878) & 0x10`（`crates/legacy-core/src/samus/handler.rs:1262`），
+  地址常量 `crates/legacy-core/src/ram_map.rs:111` `SAMUS_GEAR: u16 = 0x6878`。
 - 分派表：`GoSamusHandler ; 07:CC1A` 的 10 态表里 index 3=`SamusRoll`（Rolling）、
   index 4=`SamusPntUp`（Pointing up）（`refs/m1disasm/SRC/prg7_engine.asm:2725-2726`）。
 - 例程：`SamusRoll: ; 07:D0E1`（`prg7_engine.asm:3618`）、`SamusPntUp: ; 07:D198`（`:3737`）。
@@ -72,7 +72,7 @@ python3 tools/l4_diff_run.py run case-mechanism-morphball
 `fixture 470 6878 10` 注入 `SamusGear($6878)` 的 `gr_MARUMARI` 位（**能力前提**），
 判定面只有 `status($0300)` 与 `room($005A)`。两腿同语义：emu 侧逐条
 `fixtureAppliedAt[]`（`tools/scenario_capture.lua:1194-1213`，`frame >= fx.frame` 生效一次、
-采样前调用），rust 侧逐条 `fixture_applied`（`crates/game-core/src/bin/rust_screenshot.rs:493-502`，
+采样前调用），rust 侧逐条 `fixture_applied`（`crates/legacy-core/src/bin/rust_screenshot.rs:493-502`，
 采集发射与 `tick_frame` 之前），注入点 f470 早于动作窗。
 
 **负对照（关键，不能只靠 informative）**：把 `fixture` 行删掉重跑，结果仍是
@@ -125,7 +125,7 @@ y=155..176`，OAM 槽 8..13；emu `(y,x,tile,attr)=(160,143,$14,$20)`，rust `(1
    （`:3359`，动画置位指令在 `:3370`），其内部
    `NoHorzMoveNoDelay` → `lda #ObjAnim_SamusStand - ObjectAnimIndexTbl.b` → `SetSamusAnim`
    （`$0305←$07`）/ `SetSamusNextAnim`（`$0306←$07`、`$0304←0`）。
-5. rust 侧缺陷：`crates/game-core/src/samus/handler.rs::samus_pnt_up` 的尾件只实现了表项 6
+5. rust 侧缺陷：`crates/legacy-core/src/samus/handler.rs::samus_pnt_up` 的尾件只实现了表项 6
    （`SetSamusJumpPntUp`），**表项 0/1/3 被注释为「由各自径承担」而实际无人承担** ⇒ 站立动画
    不复位。修复=按 asm 十项表补齐派发（0→`set_samus_stand`、1→`set_samus_run`、
    3→`set_samus_roll`，其余 ExitSub）。

@@ -1,6 +1,6 @@
 # TAS 轮 23：#449 FC 相位实现（f468 `$0405` 8B 归零）— 否证与定界
 
-> 任务：`#449`（`tsk_01M9B5PQ1HCGE2V5FG1YQZ`），写面 `crates/game-core/src/frame/`。
+> 任务：`#449`（`tsk_01M9B5PQ1HCGE2V5FG1YQZ`），写面 `crates/legacy-core/src/frame/`。
 > 结论：**卡面前提与 HEAD 不符；在 `frame/` 写面内没有能把首分歧归零的合法杠杆**。
 > HEAD：`b90d18fe`；本文件入库时 `crates/` 零改动（实验全部回滚）。
 
@@ -22,9 +22,9 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 「等待拍不返回主循环 ⇒ 本迭代不 inc FC」在 boot 路径已经做了：
 
-- `crates/game-core/src/frame/boot.rs:241-243`（`begin_bank_init`：`screen_off_wait`+`iter_wait` 后 `title_no_return=true`）；
-- `crates/game-core/src/frame/boot.rs:258-259`（idx==1 同形）；
-- `crates/game-core/src/frame/tick.rs` 尾：`!mem.title_no_return` 才 inc。
+- `crates/legacy-core/src/frame/boot.rs:241-243`（`begin_bank_init`：`screen_off_wait`+`iter_wait` 后 `title_no_return=true`）；
+- `crates/legacy-core/src/frame/boot.rs:258-259`（idx==1 同形）；
+- `crates/legacy-core/src/frame/tick.rs` 尾：`!mem.title_no_return` 才 inc。
 
 ⇒ 卡面第 2 条的第一半不是缺口；剩余差来自「同一 tick 内跑完多次迭代，每次迭代都按 ROM 原义 inc」的历史总量（见 `#433`：boot 单 tick 三次 UpdateTimer ⇒ 三次 inc）。
 
@@ -45,7 +45,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 | 项 | 值 |
 |---|---|
 | TAS 480 帧首分歧 | **f467 `$0415` 5B**（emu0 / rust0x40，offset 0x15）|
-| `cargo test -p game-core --lib` | enemy/cannon、enemy/dragon 等用例成片 FAILED（未逐一计数）|
+| `cargo test -p legacy-core --lib` | enemy/cannon、enemy/dragon 等用例成片 FAILED（未逐一计数）|
 
 即：把差从偶槽搬到奇槽，没有归零，而且打穿敌人金值测试。
 
@@ -65,4 +65,4 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 - 本卡写面只有 `frame/` + 本文档；`card_e_animi_anchor` 金值在 `game-oracle/tests/`，改判据/重录不在写面。
 - 建议二选一（请 PMO 裁）：
   甲、接受 f467 `$0405` 5B 作为 HEAD 已知差异，把「FC 总量」单开规格卡（含 boot 多迭代计数与 card_e 金值重录一起）；
-  乙、扩写面到 `game-oracle/tests/` 与 `crates/game-core/src/samus/`，走 exp5 并把 card_e 金值按 FCEUX 重录（commit 需把「金值改动」与「实现」拆两笔）。
+  乙、扩写面到 `game-oracle/tests/` 与 `crates/legacy-core/src/samus/`，走 exp5 并把 card_e 金值按 FCEUX 重录（commit 需把「金值改动」与「实现」拆两笔）。

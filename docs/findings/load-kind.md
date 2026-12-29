@@ -23,7 +23,7 @@ f484 所在装载走 `scroll.rs` 的 `is_load` 分支（`room_load_phase=0`、`i
 ## 零行为验证（HEAD vs 本卡）
 - 600 帧 `--start 28 --emu fceux`：**571/126/首分歧 f467 `$0405` 5B**，与 HEAD 逐值相同。
 - `morphball_traj_anchor` 1 passed；`capture_seam` 1 passed。
-- `cargo test -p game-core --lib room_pause`：4 passed（三型赋值 + 一条负例：Full 记成 ScrollTail 会红）。
+- `cargo test -p legacy-core --lib room_pause`：4 passed（三型赋值 + 一条负例：Full 记成 ScrollTail 会红）。
 - `gates/cli.py check` PASS25/0/3/1。
 
 ## 下一步（不实现）

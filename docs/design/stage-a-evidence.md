@@ -82,7 +82,7 @@ python3 analysis/scratch-stage-a/audit_full.py
 静态链路：5 条，断链 2 条（L1, L2）
 动态轨迹：analysis/tas-main-f22895/rust/full.state.jsonl 帧数 120347，到达 0/9 个节点
 第一个断点：S1 首个 Boss 击破（在 Boss 区）
-判决：**不通关** —— 静态链路断在 L1（crates/game-core/src/enemy/framework.rs）、L2（crates/game-core/src/world/room_draw.rs）
+判决：**不通关** —— 静态链路断在 L1（crates/legacy-core/src/enemy/framework.rs）、L2（crates/legacy-core/src/world/room_draw.rs）
 ```
 
 2.4 原样输出（与 2.3 同结论，独立实现）：
@@ -193,11 +193,11 @@ EOF
 
 | 链路 | 结果 | 位置 / 缺什么 |
 |---|---|---|
-| L1 Boss 击杀结算写雕像状态（`LDD75`） | **断** | `crates/game-core/src/enemy/framework.rs` 缺 `0x687B|KRAID_STATUE_STATUS` |
-| L2 Boss 房重生门读雕像状态 | **断** | `crates/game-core/src/world/room_draw.rs` 缺 `0x687B|KRAID_STATUE_STATUS` |
-| L3 雕像升起 | OK | `crates/game-core/src/world/statue.rs:93` |
-| L4 桥生成 | OK | `crates/game-core/src/world/statue.rs:38` |
-| L5 结局电梯触发 | OK | `crates/game-core/src/world/elevator.rs:18` |
+| L1 Boss 击杀结算写雕像状态（`LDD75`） | **断** | `crates/legacy-core/src/enemy/framework.rs` 缺 `0x687B|KRAID_STATUE_STATUS` |
+| L2 Boss 房重生门读雕像状态 | **断** | `crates/legacy-core/src/world/room_draw.rs` 缺 `0x687B|KRAID_STATUE_STATUS` |
+| L3 雕像升起 | OK | `crates/legacy-core/src/world/statue.rs:93` |
+| L4 桥生成 | OK | `crates/legacy-core/src/world/statue.rs:38` |
+| L5 结局电梯触发 | OK | `crates/legacy-core/src/world/elevator.rs:18` |
 
 **触达判断（卡面第 3 条）**：这两处断链在当前 TAS 上**没有被触达**——它们只在「击杀 Boss 后回 Boss 房 / 雕像房」时才生效，
 而 rust 腿连第一个门都没过去（§4），所以「断链」是**静态缺实现**（写读两侧都没有这两个状态的引用），
@@ -333,7 +333,7 @@ EOF
 ## 11. 与在途改动的关系（交付面隔离）
 
 - 本卡交付面：`docs/design/stage-a-evidence.md`（本文）+ `analysis/tas-main-f22895/`（轨迹与 coverage）。
-- 工作树里的 8 个 `M crates/game-core/src/...` 是 **#95 已验收未入库**的改动；
+- 工作树里的 8 个 `M crates/legacy-core/src/...` 是 **#95 已验收未入库**的改动；
   `coverage.json` 的 `env.git_dirty_crates` 已把它们逐条记下（用于判断两次报告是否同一口径）。
 - `?? docs/spec/b2b-extra-6afb.md` 属 `#96`，`?? docs/spec/zero-page-semantics.md` 属 `#100`，与本卡无关。
 
@@ -346,7 +346,7 @@ EOF
 | 3 | 全局 `first_divergence` 如实 | `jq .first_divergence …/coverage.json` | `{"frame":22895,"field":"$0405","emu":90,"rust":26,"diff_bytes":8}` |
 | 4 | 9 节点表：每节点 `reached` + 首达帧 + 判定依据 | `python3 /tmp/r99/tools/stage_a_nodes.py trace --trace analysis/tas-main-f22895/rust/full.state.jsonl` | 到达 **0/9**（表内 9 行全是 `—`），`第一个断点：S1`；表见 §5，逐条给 `in_area` 门与 `require_seen` 依据 |
 | 5a | `gates/cli.py check` PASS24/0/3/1 | `python3 gates/cli.py check` | `SUMMARY: PASS=24 FAIL=0 SKIP=3 TOLERATED=1`、`CHECK: PASS（13.12s）` |
-| 5b | `cargo test -p game-core` 不回退 | `cargo test -q -p game-core 2>&1 \| grep -E "^test result"` | `passed=1133 failed=0`（workspace 口径 1217，ratchet 基线 1217 未动） |
+| 5b | `cargo test -p legacy-core` 不回退 | `cargo test -q -p legacy-core 2>&1 \| grep -E "^test result"` | `passed=1133 failed=0`（workspace 口径 1217，ratchet 基线 1217 未动） |
 | 5c | `run-all` 171/172 | `python3 tools/l4_diff_run.py run-all --allow-dirty` | `用例 21 · 采集点格 172 ｜ match 171 · diff 1 · blocked 0 ｜ pass 171/172`（唯一 diff 仍是 `case-mechanism-input-conflict` 的 `f674=84px` 既有基线差；矩阵 `head=d2fea892`、`at=2026-11-26T11:18:10Z`） |
 
 **段长口径的最后一句**：本轮实际参数是 `--segments 12000`（11 段）。PMO seq5/seq6 要求「用 10000/段那份、段长写 10000」——

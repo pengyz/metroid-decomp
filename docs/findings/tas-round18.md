@@ -9,7 +9,7 @@
 
 机制（#338/#336，A 级）：FCEUX 首写 `$0405-$0459` 于 `df467`，`emu_fc=468`（偶）、`TimerDelay=184`；
 Rust 首写 `fc=195`（奇）。`$0405` bit6=((slot>>4)^FC)&1，奇偶决定写哪组槽
-（`crates/game-core/src/enemy/slot_cycle.rs:38→:175`，ROM `07:F351/F3AA`）。
+（`crates/legacy-core/src/enemy/slot_cycle.rs:38→:175`，ROM `07:F351/F3AA`）。
 
 ## 2. FCEUX 页面序列（A 级，`/tmp/r420/emu-traces/frames.jsonl`）
 
@@ -45,7 +45,7 @@ Rust `f1–f11` 还有 9 次（其中含 f9），落在 FCEUX 无观测区 ⇒ 6
 只对应其中一部分 INC（#336 已定 6 个多计帧 + 初值差 1 的旧口径按 FCEUX 的 INC 计数表述，
 本表的 15 是迭代入口次数，含不 INC 的等待拍，两者不要混用）。
 
-调用点：`site=cursorFF` = `crates/game-core/src/frame/tick.rs:305`；`site=tail` = `tick.rs:339`。
+调用点：`site=cursorFF` = `crates/legacy-core/src/frame/tick.rs:305`；`site=tail` = `tick.rs:339`。
 ## 3. 五种 frame-only 实验（全部已回滚，crates 零改动）
 
 | # | 机制 | 首分歧（480 帧） | card_e | 说明 |

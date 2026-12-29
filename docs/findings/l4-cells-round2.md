@@ -33,7 +33,7 @@
   - Rust：`f1209 area=0x11`（此后保持）。
   - FCEUX：`f1101..f1800 area=0x00`；`f1671 st=0x07`、`f1759 mr=9`、`f1791 mr=4` ⇒ 在参考输入下电梯没有完成换区，随后进入死亡/等待链。
 - 逐帧像素（visible-224 判据）：`f1207` 两端 **0px**；`f1300/f1420` 均 14062px；`f1560..1700` 14k px ⇒ 分歧起于 1207–1300 之间，与状态时间线一致。
-- 代码定位（方向，未改）：`crates/game-core/src/world/elevator.rs::elev_transition`（f1209 进入的换区体：`is_engine_running(dest|0x10)`→`copy_area_pointers`→…）；`elev_stop/elev_scroll_room` 的游标与 `ELEVATOR+F_STATUS` 相位需按 ROM `07:D8BF/D94E` 重核。未在写面内找到可自证的一行改动，故不在本卡盲改。
+- 代码定位（方向，未改）：`crates/legacy-core/src/world/elevator.rs::elev_transition`（f1209 进入的换区体：`is_engine_running(dest|0x10)`→`copy_area_pointers`→…）；`elev_stop/elev_scroll_room` 的游标与 `ELEVATOR+F_STATUS` 相位需按 ROM `07:D8BF/D94E` 重核。未在写面内找到可自证的一行改动，故不在本卡盲改。
 
 ## 3. 对卡面的请求
 

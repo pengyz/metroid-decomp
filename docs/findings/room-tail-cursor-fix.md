@@ -12,7 +12,7 @@
 
 补充（复核员核出、影响判据建模）：主循环 `jsr ScrollDoor` **×2/帧**（`:2027-2028`）；`DoorEntryStatus == 5` 时 `ScrollDoor` 不滚（`:7007-7045`）；行走滚动调用点 `Lx180 ; 07:E65E`（`:7884 jsr ScrollLeft`）/ `Lx184 ; 07:E692`（`:7928 jsr ScrollRight`）是**每像素一次**。
 
-## 2. 修复内容（`crates/game-core/src/world/room_load.rs`）
+## 2. 修复内容（`crates/legacy-core/src/world/room_load.rs`）
 
 `room_load_gate_step` 相位 2 第一拍，若 `crate::ram_map::DOOR_ENTRY_STATUS`（`$0056`）不为 0，则额外调一次 `advance_room_load_tail`。等价于「载房完成帧还有一次滚动调用没被 Rust 的整拍冻结窗建模」。
 
@@ -29,7 +29,7 @@ room 0（门入场，`$0056 = 01`，`ScrollX` 每帧 +2）：
 
 `case-morphball-probe`（`$0056 == 0`，Samus 站住、`ScrollX` 恒 1）：改前 21/21、改后 21/21。
 `run-all --skip-emu`：160 格 **match 151 / diff 9 / blocked 0**，与改动前逐格一致（复核员用 tracked 的 `data/status/l4_ratchet_baseline.json` 独立比对，0 处不一致）。
-测试：`cargo test --workspace` **773 passed**（game-core lib 682）；`gates/cli.py check` PASS=23。
+测试：`cargo test --workspace` **773 passed**（legacy-core lib 682）；`gates/cli.py check` PASS=23。
 
 ## 4. 主张更正（P1，复核员证伪）
 

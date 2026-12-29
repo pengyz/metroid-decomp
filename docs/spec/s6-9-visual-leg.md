@@ -1,4 +1,4 @@
-# spec：S6-9 视觉腿实施规格（game-core 渲染输出面——L4 第二腿设计输入）
+# spec：S6-9 视觉腿实施规格（legacy-core 渲染输出面——L4 第二腿设计输入）
 
 > 状态：**规格细化**（2026-10-18）。上下文=task-31 visual（diff_visual 工具面）
 > ×task-42 rendering-chain spec（链契约）×S6-6/7 RenderState（PPU 地址空间建模
@@ -25,13 +25,13 @@ RenderState（S6-6/7：PPUADDR/CHR/名表建模）
 - **PNG 契约**（task-31 工具面硬约束）：8 位 RGB/RGBA **非隔行** IHDR（其余显式拒收
   ——纯 stdlib 解码器）；编码=filter 0+IDAT zlib；
 - 命名契约：`<场景>_f<帧:05d>_<tag>.png`（金面 oracle/screens/×复采 shots/ 同名
-  对照——第二腿=game-core 产 shots/ 同名件或独立目录+对照扩展）；
+  对照——第二腿=legacy-core 产 shots/ 同名件或独立目录+对照扩展）；
 - 对拍矩阵（双腿启用后）：
   | 对 | 裁定面 |
   |---|---|
   | 金面×oracle 复采 | L4 现有（7→50 帧） |
-  | 金面×game-core 复采 | S6-9 第二腿（同机制） |
-  | oracle×game-core 直对 | 可选第三面（渲染等价直接证） |
+  | 金面×legacy-core 复采 | S6-9 第二腿（同机制） |
+  | oracle×legacy-core 直对 | 可选第三面（渲染等价直接证） |
 - selftest 四控（正负对照）覆盖两腿（同帧全同/合成差异打回——判别力基线原则）。
 
 ## 3. 白名单面衔接（gates/visual_whitelist.json 唯一例外清单）
@@ -49,7 +49,7 @@ RenderState（S6-6/7：PPUADDR/CHR/名表建模）
 
 ## 4. S6-9 验收判据
 
-1. game-core 渲染腿产 PNG 全过 diff_visual 格式检（8 位 RGB 非隔行）；
-2. 金面×game-core 对拍跑通（同机制）——首批差异分类（白名单/渲染 bug）；
+1. legacy-core 渲染腿产 PNG 全过 diff_visual 格式检（8 位 RGB 非隔行）；
+2. 金面×legacy-core 对拍跑通（同机制）——首批差异分类（白名单/渲染 bug）；
 3. selftest 四控两腿全过；
 4. 确定性：同 bundle 两次渲染逐字节同。

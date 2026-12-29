@@ -7,9 +7,9 @@
 
 | # | 现象（采集点） | 根因（bank:addr） | 修在 |
 |---|---|---|---|
-| 1 | f1160 220px（一只精灵下半身右移 4px） | `OffsetObjectPosition ; 07:DF51` 未实现——`0xFC` 只跳过不入账 | `crates/game-core/src/enemy/anim.rs` |
-| 2 | f1250/f1310 10063px（Samus 受伤、滚屏锚点差 29px） | `ApplySpeedToPosition ; 07:FD8F` 的越界判据写成「u8 溢出即杀」 | `crates/game-core/src/weapon/projectile.rs` |
-| 3 | f1122 起 269px（Skree 穿地 8px） | `skree_ai` 内联自建 Δ/位移，绕过 `EnemyMove` 的逐像素碰撞 | `crates/game-core/src/enemy/skree.rs` |
+| 1 | f1160 220px（一只精灵下半身右移 4px） | `OffsetObjectPosition ; 07:DF51` 未实现——`0xFC` 只跳过不入账 | `crates/legacy-core/src/enemy/anim.rs` |
+| 2 | f1250/f1310 10063px（Samus 受伤、滚屏锚点差 29px） | `ApplySpeedToPosition ; 07:FD8F` 的越界判据写成「u8 溢出即杀」 | `crates/legacy-core/src/weapon/projectile.rs` |
+| 3 | f1122 起 269px（Skree 穿地 8px） | `skree_ai` 内联自建 Δ/位移，绕过 `EnemyMove` 的逐像素碰撞 | `crates/legacy-core/src/enemy/skree.rs` |
 
 ## 1. 敌绘制 `0xFC` 偏移（07:DF51）
 
@@ -23,7 +23,7 @@ iny / lda (FramePtr),y / clc / adc Temp10_ScreenY / sta Temp10_ScreenY
 实测对读：帧 37 = `28 0c 08 ce fc 00 fc de ee df fd 62 ee ff`，emu 侧像素是 CE@140 / DE@136 / EE@136 / DF@144，
 正是「-4 生效于后两枚 sprite」；rust 侧全部 4px 右 = 只 `frame_i += 3` 跳过。
 
-**这一处最值得记的不是 bug 本身，而是它藏在哪**：`crates/game-core/src/render/oam.rs::draw_enemy` 里
+**这一处最值得记的不是 bug 本身，而是它藏在哪**：`crates/legacy-core/src/render/oam.rs::draw_enemy` 里
 `0xFC` 是**正确实现**的，但那是死件——生产路径 `framework.rs:466 → enemy/anim.rs::draw_enemy` 才是活件，
 而活件里是错的。插桩打了 `eprintln!` 一个字都没输出，`grep -ac EN2DBG target/debug/rust_screenshot` = 0，
 才反过来证明「这段代码根本不在二进制里」。
@@ -71,7 +71,7 @@ adc pos / bcs @then_B
 
 - 本轮的像素证据只覆盖 Brinstar 首房与门过渡径；`ApplySpeedToPosition` 的**垂直房**分支仍无用例覆盖
   （矩阵 15 案中只有电梯案进垂直滚屏），实为「按 asm 实现、无像素佐证」。
-- **屏底 `y==0xEF` 语义不符**（既有残差，本次被 Skree 新径继承）：`crates/game-core/src/enemy/motion.rs`
+- **屏底 `y==0xEF` 语义不符**（既有残差，本次被 Skree 新径继承）：`crates/legacy-core/src/enemy/motion.rs`
   的 `enemy_move_one_pixel_down` 在此处「回滚 + 返回失败」，而 asm `$845B-$8497` 是 `ldy #$FF` →
   （竖房且 ScrollY≠0 且名表匹配才 `SwitchEnemyNameTable`）→ `iny` ⇒ `y=0x00` 并落存。旧 Skree 内联件
   则是「y=0 + hi^=1」（无条件换表）——三者互不相同。case-002 的敌人在 y≈196 被 BG 挡住，不触此边。
@@ -82,5 +82,5 @@ adc pos / bcs @then_B
   code 1220→1135」——**系误判**：该文件内容与前一版逐字节相同（md5 一致、`git diff` 为空），
   所谓分母移动并不存在；把它写进 bugfix commit 的理由不成立。此处留痕，不改写已推送历史。
 
-- `render/oam.rs::draw_enemy` 仍是死件（只有 `crates/game-core/src/frame/tests.rs:1480` 调它）。
+- `render/oam.rs::draw_enemy` 仍是死件（只有 `crates/legacy-core/src/frame/tests.rs:1480` 调它）。
   按「同一 asm 例程只留一份」纪律应删除并把该测试改指活件——**未做**，登记在此。

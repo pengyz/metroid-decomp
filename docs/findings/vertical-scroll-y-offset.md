@@ -43,9 +43,9 @@
 - **不是 OAM 投影**：`$030D/$032D` 已差 2px；OAM 由世界 Y 派生，世界值先错，投影无责。
 - **是世界 Y / 电梯十态相位**：status 6→8 的段长两侧不同（emu f1205 已 6、f1212 已 8；
   Rust f1205 6、f1212 仍 7、f1213 才 8），而 `samus_elevator` 只在 `status∈{3,8}` 每帧
-  +1px 驱动 Samus Y（`crates/game-core/src/world/elevator.rs:363-410`）；相位短 1 帧
+  +1px 驱动 Samus Y（`crates/legacy-core/src/world/elevator.rs:363-410`）；相位短 1 帧
   ⇒ 少走 1–2px，之后整窗保持。
-- 世界 Y 的写点：`crates/game-core/src/world/elevator.rs:375-383`（`$030D += 1` 下行）；
+- 世界 Y 的写点：`crates/legacy-core/src/world/elevator.rs:375-383`（`$030D += 1` 下行）；
   `Elevator.y` 同函数上方（`$032D`）。
 - ROM 对照：`UpdateElevator ; 07:D7B3` 十态表（`reference/seed/metroid.asm` 电梯段）；
   `ScreenOn`/`WaitNMIPass_` 的等待口径见 `world/elevator.rs:305-320`（`iter_wait` 只记帧账、

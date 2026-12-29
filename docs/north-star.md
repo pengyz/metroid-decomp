@@ -44,7 +44,7 @@ Stage B 的一切改动不得回溯污染 Stage A 基线（分支或特性开关
       `subroutine-diff` 门禁点亮（缺口探测主力就位）
 - [ ] **G3** `crates/` 骨架 + `unported!` fail-loud 桩机制落地（rust-tests 门禁点亮）
 - [ ] **G4** 首切片 spec（Samus 移动/跳跃/滚球）+ `constants.md` 逐值带来源
-- [ ] **G5** L3 trace-diff 门禁点亮（oracle 场景 trace vs game-core 状态向量）
+- [ ] **G5** L3 trace-diff 门禁点亮（oracle 场景 trace vs legacy-core 状态向量）
 
 ## 3. 里程碑（收敛曲线）
 

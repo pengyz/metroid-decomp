@@ -1,6 +1,6 @@
 # 第六轮：f1301 判盒 16 位重建（首分歧 f1301 → f1551）
 
-> 任务 #137（2026-11-27）。写面：`crates/game-core/src/weapon/projectile.rs` + 本文件。
+> 任务 #137（2026-11-27）。写面：`crates/legacy-core/src/weapon/projectile.rs` + 本文件。
 > 上游：#130（规格 `docs/spec/f1301-fix-plan.md`）、#136（判盒向量）、#124/#133（整片基线）。
 
 ## 0. 结论
@@ -17,7 +17,7 @@
 
 ## 1. 改前 / 改后对照（同一处判盒）
 
-改前（`crates/game-core/src/weapon/projectile.rs`，弹×敌判盒）：
+改前（`crates/legacy-core/src/weapon/projectile.rs`，弹×敌判盒）：
 
 ```rust
 let dy = (ey - py_y).unsigned_abs() as i16;
@@ -68,7 +68,7 @@ if dy as i16 >= ery + pry || dx as i16 >= erx + prx { continue; }
 ```
 running 1 test
 thread 'weapon::projectile::tests_rom_axis_delta::four_vectors_from_spec' panicked at
-crates/game-core/src/weapon/projectile.rs:824:9:
+crates/legacy-core/src/weapon/projectile.rs:824:9:
 assertion `left == right` failed
   left: Some(6)
  right: None
@@ -90,7 +90,7 @@ python3 tools/tas_replay_diff.py replay \
 - 改前（#133 整片与 #124 一致）：`first = f1301 $0454 offset84 emu=0 rust=32 diff_bytes=2`
 - 改后：`first = f1551 $040D offset13 emu=96 rust=95 diff_bytes=1`（`ran_frames=4000`、
   `deterministic=true`、`env.git_head=84dcfe45`）
-- `coverage.json` 的 `env.git_dirty_crates = ["M crates/game-core/src/weapon/projectile.rs"]`
+- `coverage.json` 的 `env.git_dirty_crates = ["M crates/legacy-core/src/weapon/projectile.rs"]`
   如实记录了「被测树带着本卡的未提交修复」——这是有意的：修复尚未 pick，只能在 lane 树上验证。
 - 段内 `compared=4000`、分歧帧从 f1551 起；f1301–f1550 全部逐帧一致。
 

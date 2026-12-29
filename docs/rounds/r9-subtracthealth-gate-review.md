@@ -50,7 +50,7 @@ cmp #sa_Dead2(8) beq Exit3 / cmp #sa_Begin(255)`（Exit3=`rts`，Z 标志判 7/8
 
 ### 3. rust 归一——✓
 
-`git diff 474df16a^..63e71504` 实测仅 +69 行 `crates/game-core/src/frame/mainloop.rs`：
+`git diff 474df16a^..63e71504` 实测仅 +69 行 `crates/legacy-core/src/frame/mainloop.rs`：
 门插在 `hc0==0&&hc1==0⇒return`（:2627-2630）之后、Varia（:2640）与 BCD（:2648）之前；
 `mem.read_ram(0x0300)`（Samus.status，与 :218/:331 既有用法同址）∈{7,8,0xFF} ⇒
 `write_ram(0x006E/0x006F, 0)` + return——与 asm ClearHealthChange(F323) 逐字对齐。
@@ -75,7 +75,7 @@ cmp #sa_Dead2(8) beq Exit3 / cmp #sa_Begin(255)`（Exit3=`rts`，Z 标志判 7/8
 ### 5. 全绿独立复跑——✓
 
 - `cargo test --workspace`：**509 passed / 0 failed**（独立复跑实测汇总）；
-  单跑 `cargo test -p game-core --lib subtract_health`：3 passed
+  单跑 `cargo test -p legacy-core --lib subtract_health`：3 passed
   （sa_begin_255 / dead_7_8 / stand_0 三例全绿）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0 SKIP=1（proof-checks 显式打印）TOLERATED=2**
   （trace-diff/visual-diff 账内容忍，均为 2026-11-02 前既有登记，未新增未放宽）。

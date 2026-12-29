@@ -43,7 +43,7 @@
 ## 2. 验收面（每卡通用）
 
 - **L2 三方对拍**：卡簇移植完成→s1-pregen 对应案族并入 l2_cases.jsonl→
-  `golden == ROM 执行 == game-core` 全等（l2-diff 裁定）——11 失败簇（案族 0 案）
+  `golden == ROM 执行 == legacy-core` 全等（l2-diff 裁定）——11 失败簇（案族 0 案）
   卡=L2 面留白（跳板桩簇——入口=桩体 bank7 侧（task-14 消歧后补案））；
 - **L3 回归**：移植后 `python3 tools/diff_traces.py` 14 案全绿保持（记账面照旧）；
 - **L4 可选**：渲染面无涉（S1=引擎例——L4 二腿随 S6 系）；

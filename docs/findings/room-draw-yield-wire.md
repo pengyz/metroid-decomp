@@ -42,7 +42,7 @@ cargo run -q -p game-shell-pc --bin game-shell-pc -- --headless \
 
 ## 4. 回归
 
-- `cargo test -p game-core --lib world::`：139 passed / 0 failed。
+- `cargo test -p legacy-core --lib world::`：139 passed / 0 failed。
 - 默认路径当 `room_draw_pause_rom=false` 时调用旧 `draw_room`（一次性画完），语义不变。
 
 ## 5. 边界与已知缺口

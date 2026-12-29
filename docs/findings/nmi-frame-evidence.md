@@ -35,7 +35,7 @@
   **启动期双 vblank 等待**（PPU 预热规范）；
 - **动态（A 级）**：f0 无 NMI、f1 起每帧 1 NMI@241（FFB0 首帧 f0、C0D9 首帧 f1 与
   执行序队列一致）；
-- **口径（B 级推导）**：game-core 帧界对表=「启动期双 vblank 等待 → 稳态单相 NMI
+- **口径（B 级推导）**：legacy-core 帧界对表=「启动期双 vblank 等待 → 稳态单相 NMI
   （scanline 241/vblank=True）」；L3 双腿相位锚点=NMI 首帧 f1 + 每帧 241。
 
 ## 3. ③ 栈页残迹 $01FC-$01FE 机理（A 级动态 + B 级字节归属）——**定谳**

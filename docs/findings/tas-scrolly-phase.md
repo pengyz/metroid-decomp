@@ -11,7 +11,7 @@
 | 项 | 值 |
 |---|---|
 | 变量表 | `refs/m1disasm/SRC/constants_ram.asm:817` `ScrollY db ;$FC`；`:818` `ScrollX db ;$FD` |
-| Rust 映射 | `crates/game-core/src/ram_map.rs:66` `SCROLL_X=0x00FD`、`:69` `SCROLL_Y=0x00FC` |
+| Rust 映射 | `crates/legacy-core/src/ram_map.rs:66` `SCROLL_X=0x00FD`、`:69` `SCROLL_Y=0x00FC` |
 | emu 侧 | `/tmp/p477/emu-traces/run1/rams.bin`（2400×2048，本 run 同源） |
 | Rust 侧 | `/tmp/p477/rust.state.jsonl` 的 `w.zp[0xFC]`（每行 2 hex 字节） |
 | 窗口 | f400–f1000，两侧都有状态行的 **594** 帧（Rust 缺 7 帧） |

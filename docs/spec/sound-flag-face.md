@@ -20,7 +20,7 @@
 
 ### 1.1 存储布局（A）
 
-`refs/m1disasm/SRC/constants_ram.asm:999-1165` 的 `.enum $0600` 给到 `$068D`；Rust `crates/game-core/src/memmap/sound_ram_face.rs` 拆两段：
+`refs/m1disasm/SRC/constants_ram.asm:999-1165` 的 `.enum $0600` 给到 `$068D`；Rust `crates/legacy-core/src/memmap/sound_ram_face.rs` 拆两段：
 
 | 段 | 地址 | 长度 | 说明 |
 |---|---|---:|---|
@@ -29,7 +29,7 @@
 | SEG2 | `$0685-$068D` | 9 B | MusicInitFlags/ClearInitFlags/cont 旗 |
 | 未声明 | `$068E-$06FF` | 114 B | `spare_face::TODO_068E`，C 级假设，本卡不赋语义 |
 
-`SoundRamFace` 的产生者是 `memmap/nesmap.rs:293`/`:866` 的 span 注册，生产业务没有调用 `decode/encode`（`rg 'SoundRamFace' crates/game-core/src --glob '!**/tests.rs'` 只命中 memmap 自身）。⇒ **声明层有，调用面没有**，不能据此说“声域已 typed”。
+`SoundRamFace` 的产生者是 `memmap/nesmap.rs:293`/`:866` 的 span 注册，生产业务没有调用 `decode/encode`（`rg 'SoundRamFace' crates/legacy-core/src --glob '!**/tests.rs'` 只命中 memmap 自身）。⇒ **声明层有，调用面没有**，不能据此说“声域已 typed”。
 
 ### 1.2 生产直接裸地址（18 次；A）
 
@@ -37,24 +37,24 @@
 
 | # | 文件:行 | 地址 | R/W | 语义 |
 |---:|---|---|---|---|
-| 1 | `crates/game-core/src/sound/hook.rs:284` | `$0630` | R | SQ1 流基址低（+2×ch） |
-| 2 | `crates/game-core/src/sound/hook.rs:285` | `$0631` | R | SQ1 流基址高 |
-| 3 | `crates/game-core/src/sound/hook.rs:359` | `$068D` | R | MusicContFlags |
-| 4 | `crates/game-core/src/sound/hook.rs:367` | `$0630` | R | SQ1 流基址低（第二处装载） |
-| 5 | `crates/game-core/src/sound/hook.rs:368` | `$0631` | R | SQ1 流基址高 |
-| 6 | `crates/game-core/src/sound/hook.rs:386` | `$062C` | R | MusicLoopsOnEnd |
-| 7 | `crates/game-core/src/sound/hook.rs:387` | `$068D` | W | MusicContFlags 清/置 |
-| 8 | `crates/game-core/src/sound/hook.rs:390` | `$068D` | R | MusicContFlags |
-| 9 | `crates/game-core/src/sound/hook.rs:391` | `$065D` | W | MusicLoop 临时旗 |
-| 10 | `crates/game-core/src/samus/physics.rs:1026` | `$0683` | R | SFXTriInitFlags（受伤置 Tri） |
-| 11 | `crates/game-core/src/samus/physics.rs:1027` | `$0683` | W | 同上 |
-| 12 | `crates/game-core/src/samus/state.rs:1110` | `$0681` | R | SFXSQ1InitFlags |
-| 13 | `crates/game-core/src/samus/state.rs:1111` | `$0681` | W | 同上 |
-| 14 | `crates/game-core/src/samus/handler.rs:1549` | `$0686` | W | `ScrewAttack0686` 旗 |
-| 15 | `crates/game-core/src/frame/memory.rs:655` | `$0685` | R | MusicInitFlags or-write 旧路 |
-| 16 | `crates/game-core/src/frame/memory.rs:656` | `$0685` | W | 同上 |
-| 17 | `crates/game-core/src/frame/tick.rs:656` | `$0685` | R | MusicInitFlags or-write 新路 |
-| 18 | `crates/game-core/src/frame/tick.rs:657` | `$0685` | W | 同上 |
+| 1 | `crates/legacy-core/src/sound/hook.rs:284` | `$0630` | R | SQ1 流基址低（+2×ch） |
+| 2 | `crates/legacy-core/src/sound/hook.rs:285` | `$0631` | R | SQ1 流基址高 |
+| 3 | `crates/legacy-core/src/sound/hook.rs:359` | `$068D` | R | MusicContFlags |
+| 4 | `crates/legacy-core/src/sound/hook.rs:367` | `$0630` | R | SQ1 流基址低（第二处装载） |
+| 5 | `crates/legacy-core/src/sound/hook.rs:368` | `$0631` | R | SQ1 流基址高 |
+| 6 | `crates/legacy-core/src/sound/hook.rs:386` | `$062C` | R | MusicLoopsOnEnd |
+| 7 | `crates/legacy-core/src/sound/hook.rs:387` | `$068D` | W | MusicContFlags 清/置 |
+| 8 | `crates/legacy-core/src/sound/hook.rs:390` | `$068D` | R | MusicContFlags |
+| 9 | `crates/legacy-core/src/sound/hook.rs:391` | `$065D` | W | MusicLoop 临时旗 |
+| 10 | `crates/legacy-core/src/samus/physics.rs:1026` | `$0683` | R | SFXTriInitFlags（受伤置 Tri） |
+| 11 | `crates/legacy-core/src/samus/physics.rs:1027` | `$0683` | W | 同上 |
+| 12 | `crates/legacy-core/src/samus/state.rs:1110` | `$0681` | R | SFXSQ1InitFlags |
+| 13 | `crates/legacy-core/src/samus/state.rs:1111` | `$0681` | W | 同上 |
+| 14 | `crates/legacy-core/src/samus/handler.rs:1549` | `$0686` | W | `ScrewAttack0686` 旗 |
+| 15 | `crates/legacy-core/src/frame/memory.rs:655` | `$0685` | R | MusicInitFlags or-write 旧路 |
+| 16 | `crates/legacy-core/src/frame/memory.rs:656` | `$0685` | W | 同上 |
+| 17 | `crates/legacy-core/src/frame/tick.rs:656` | `$0685` | R | MusicInitFlags or-write 新路 |
+| 18 | `crates/legacy-core/src/frame/tick.rs:657` | `$0685` | W | 同上 |
 
 逐地址合计（仅直接面）：
 
@@ -167,7 +167,7 @@
 
 | 改动 | 触发面 | 最小验证 |
 |---|---|---|
-| `$0685` 或 `$0680-$0684` 请求位写入 | 声音事件（APU 写序列）；不触发 TAS/RAM 判等 | `cargo test -p game-core --lib sound` + 新增请求位事件日志；不得放宽 TAS |
+| `$0685` 或 `$0680-$0684` 请求位写入 | 声音事件（APU 写序列）；不触发 TAS/RAM 判等 | `cargo test -p legacy-core --lib sound` + 新增请求位事件日志；不得放宽 TAS |
 | `$0630-$0637` 流基址（音乐装载） | 音乐流/APU；`$0600-$06FF` 不在 TAS 面 | 同上 + 逐帧 APU 写对比 |
 | `$0602/$064D/$065C/$065E` 引擎临时 | 声音分派状态 | 同上 |
 | `$0600-$0605` 音乐周期恢复 | `LoadMusicSQ1SQ2Periods $BA08` 恢复音符 | 同上 |
@@ -193,9 +193,9 @@
 cd /home/peng/workspace/metroid-decomp
 python3 analysis/verify/423/sound_scan.py
 # 生产直接面：18（11R/7W）；测试面：18R/19W
-rg -n '0x06[0-9A-Fa-f]{2}' crates/game-core/src --glob '!**/tests.rs' | wc -l
-rg -n 'LOADER_MAP|sound::addrs|or_sfx_' crates/game-core/src/sound crates/game-core/src/frame --glob '!**/tests.rs'
-cargo test -q -p game-core --lib sound
+rg -n '0x06[0-9A-Fa-f]{2}' crates/legacy-core/src --glob '!**/tests.rs' | wc -l
+rg -n 'LOADER_MAP|sound::addrs|or_sfx_' crates/legacy-core/src/sound crates/legacy-core/src/frame --glob '!**/tests.rs'
+cargo test -q -p legacy-core --lib sound
 ```
 
 预期：`sound_scan.py` 的 `production.read=11/write=7`；`LOADER_MAP` 11 项；`SoundRamFace::SPANS` 两段 131+9=140。

@@ -1,7 +1,7 @@
 # R9 任务复核：PipeBugHole 全链（commit `ccb323ea`）
 
 - 复核对象：`ccb323ea`（父 `d4e019f2`），`feat(core): 端口 LoadPipeBugHole / UpdatePipeBugHole 全链（bank07:EC57 / 07:FAF2 / 07:FAFF）`
-- 复核方式：独立 verifier 子代理（`verifier-pipebughole`），**证伪立场**，只读手段（`git show/diff`、read/grep、`cargo test -p game-core --lib`、sidecar 只读重算），禁跑 l4/all/room_sweep。
+- 复核方式：独立 verifier 子代理（`verifier-pipebughole`），**证伪立场**，只读手段（`git show/diff`、read/grep、`cargo test -p legacy-core --lib`、sidecar 只读重算），禁跑 l4/all/room_sweep。
 - 复核时工作树非静止（另一路在跑整改与房扫），结论以 **commit 树**为准。
 
 ## ① 结论
@@ -41,7 +41,7 @@
 
 ## ④ 变异验证（本轮实测，非声明）
 
-对 `crates/game-core/src/enemy/pipe_bug_hole.rs` 逐一注入变异、跑 `cargo test -p game-core --lib enemy::pipe_bug_hole`：
+对 `crates/legacy-core/src/enemy/pipe_bug_hole.rs` 逐一注入变异、跑 `cargo test -p legacy-core --lib enemy::pipe_bug_hole`：
 
 | 变异 | 结果 |
 |---|---|

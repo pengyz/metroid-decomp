@@ -48,15 +48,15 @@ IsEngineRunning`）与 `AreaInit`（`07:C801`，`lda #$10 / jsr IsEngineRunning`
 
 | 位置 | 内容 |
 |---|---|
-| `crates/game-core/src/ram_map.rs:179` | `pub const IN_AREA: u16 = 0x0074;` |
-| `crates/game-core/src/frame/tick.rs:1037` | `pub fn is_engine_running(mem, a_in)`：`main_routine==7`→RTS；`!=3`→RTS；否则 `mem.set_in_area(a_in)` |
-| `crates/game-core/src/frame/tick.rs:1046` | `mem.set_in_area( a_in);` |
-| `crates/game-core/src/frame/memory.rs:1236` | `pub fn set_in_area(&mut self, v: u8) { self.write_ram(crate::ram_map::IN_AREA, v); }` |
-| `crates/game-core/src/world/elevator.rs:294` | `crate::frame::tick::is_engine_running(mem, dest \| 0x10);`（`ElevatorD8BF` 换区核） |
-| `crates/game-core/src/frame/mod.rs:60` | `set_in_area_raw`（测试/壳工具） |
-| `crates/game-core/src/memmap/zero_page_extra_face.rs:85/157/211/256` | typed 面 `in_area` 字段，读/写 `ram[0x0074]` |
+| `crates/legacy-core/src/ram_map.rs:179` | `pub const IN_AREA: u16 = 0x0074;` |
+| `crates/legacy-core/src/frame/tick.rs:1037` | `pub fn is_engine_running(mem, a_in)`：`main_routine==7`→RTS；`!=3`→RTS；否则 `mem.set_in_area(a_in)` |
+| `crates/legacy-core/src/frame/tick.rs:1046` | `mem.set_in_area( a_in);` |
+| `crates/legacy-core/src/frame/memory.rs:1236` | `pub fn set_in_area(&mut self, v: u8) { self.write_ram(crate::ram_map::IN_AREA, v); }` |
+| `crates/legacy-core/src/world/elevator.rs:294` | `crate::frame::tick::is_engine_running(mem, dest \| 0x10);`（`ElevatorD8BF` 换区核） |
+| `crates/legacy-core/src/frame/mod.rs:60` | `set_in_area_raw`（测试/壳工具） |
+| `crates/legacy-core/src/memmap/zero_page_extra_face.rs:85/157/211/256` | typed 面 `in_area` 字段，读/写 `ram[0x0074]` |
 
-`grep -RIn --include='*.rs' 'set_in_area' crates/game-core/src` 的调用点除测试外，生产路径只有
+`grep -RIn --include='*.rs' 'set_in_area' crates/legacy-core/src` 的调用点除测试外，生产路径只有
 `tick.rs:1046`（被 `is_engine_running`）与 `elevator.rs:294`；没有“写到 `$0774` 或 typed
 镜像但漏 `$74`”的代码。`write_ram` 的地址就是 `$0074` ⇒ **别名假设不成立**。
 

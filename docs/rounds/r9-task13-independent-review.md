@@ -9,13 +9,13 @@
 ②确定性口径与④突变 schema 骨架方向成立；①「五面完整无歧义无隐藏字段」与③「第 7 类无缝衔接」不成立；②④各有机械化缺口。
 
 ## 【阻断-1｜A 契约】帧号口径与双腿实况矛盾（f=0 vs f=1）
-设计称「f=0=RESET 后首帧」。实况：oracle 腿 scenario_capture.lua:48 `local frame=0`，inputPolled 先自增后写盘→首帧 f=1（Lua 自计数器，非设计所引 frameCount，frameCount 仅在 probeLog L300）；game-core 腿 l3-dump.rs `for f in 1..=frames`→首帧 f=1；真实工件 boot-title.frames.jsonl 300 条 f range **1 300**。按字面 0-based 实现即全帧错位；diff_traces 只报「帧集合不一致」（compare_frames）无 tick n，落不进 7 类模板；manifest.frames=300 分母语义随口径漂移。**修法**：契约改「f=1 起、inputPolled 序号≡tick 序号」+分母语义写明（或双侧同步改造并写明）。
+设计称「f=0=RESET 后首帧」。实况：oracle 腿 scenario_capture.lua:48 `local frame=0`，inputPolled 先自增后写盘→首帧 f=1（Lua 自计数器，非设计所引 frameCount，frameCount 仅在 probeLog L300）；legacy-core 腿 l3-dump.rs `for f in 1..=frames`→首帧 f=1；真实工件 boot-title.frames.jsonl 300 条 f range **1 300**。按字面 0-based 实现即全帧错位；diff_traces 只报「帧集合不一致」（compare_frames）无 tick n，落不进 7 类模板；manifest.frames=300 分母语义随口径漂移。**修法**：契约改「f=1 起、inputPolled 序号≡tick 序号」+分母语义写明（或双侧同步改造并写明）。
 
 ## 【阻断-2｜C 路由】unported!-hit「第 7 类」与 pipeline §4.2 正面冲突
 pipeline §4.2 表第 1 行即「panic @ unported!(bank:addr)｜实现缺口｜spec-writer 补规则→porter 排期（矩阵格记 L0）」——unported! 已是 6 类成员，流程图注明「表内类名为准」。设计另立第 7 类=分类法分叉：同一引爆落两个互斥类且路由不同（pipeline 先 spec-writer，设计直跳 porter 还禁夹具维护）；「混入移植错虚增错误率」系稻草人（pipeline 从未如此归类）。state-fixture §6「崩溃/截断⇒实现缺口/移植错」二分与第 7 类边界也未写。**真有价值部分**：l3-dump「引爆即不落盘」使 unported! 可与静默移植错机械区分（检测面=非零退出+0 文件）。**修法**：unported!-hit=「实现缺口」的显式细分（检测面=panic payload 含 bank:addr+dump 不落盘），路由沿 §4.2 spec-writer→porter，**同步修订 pipeline §4.2 表**。
 
 ## 【阻断-3｜B 确定性】GameRng 种子注入点自相矛盾，与 T4「帧 0 写不可行」冲突
-设计「oracle 腿首帧前读 RNG 面初值→走 fixture 注入（state-fixture §3 anchor 写入）→game-core 同点注入」焊了两个不相容注入点：state-fixture §3 注入模型=同链重放到 F_a 帧写入；T4 明训「帧 0 写不可行：机器刚过 RESET 走 boot/标题/入局链，新游戏初始化必然重写」——t0 注入必被 zp 初始化序冲掉（game-core boot_init 双清零环/zp 初始化序实证同向）。boot-title 类从 RESET 起跑无 F_a 概念，注入点未定义。**修法**：拆两定义——夹具场景=F_a anchor 语义；boot 起跑场景=「初始化序完成后、RNG 面首消费前」+机械判据。
+设计「oracle 腿首帧前读 RNG 面初值→走 fixture 注入（state-fixture §3 anchor 写入）→legacy-core 同点注入」焊了两个不相容注入点：state-fixture §3 注入模型=同链重放到 F_a 帧写入；T4 明训「帧 0 写不可行：机器刚过 RESET 走 boot/标题/入局链，新游戏初始化必然重写」——t0 注入必被 zp 初始化序冲掉（legacy-core boot_init 双清零环/zp 初始化序实证同向）。boot-title 类从 RESET 起跑无 F_a 概念，注入点未定义。**修法**：拆两定义——夹具场景=F_a anchor 语义；boot 起跑场景=「初始化序完成后、RNG 面首消费前」+机械判据。
 
 ## 【阻断-4｜E 红线】「双腿 dump 工件全部留仓…留仓优先」与「ROM 衍生 trace 不入库」红线冲突；P7-F1 依据过读
 红线三处：AGENTS §2「analysis/ 可再生工作区不入库」、l3_manifest.json note「ROM 衍生 trace 不入库，红线」、diff_traces.py 头注同。「留仓/100KB 成本」措辞指向 git 入库口径⇒直踩红线；若本意 analysis/ 工作区留存则「成本」不成立。P7-F1 原文已【2026-10-15 更正】「工件双腿俱在」，残余仅命名对称建议——引作「工件留仓升契约」依据=对已更正结论的过读（该升契约的是 P7-F2 工具 fail-loud，设计引对了）。**修法**：契约写明工件归档位置（analysis/ 不入库）+双跑复审工件保留口径+命名对称（run1/run2）。
@@ -39,7 +39,7 @@ diff_traces.load_frames 只校验 'f'/'w' 在——帧记录未知键**静默忽
 gotcha-negative-assertion-time-race 的「换时刻」是**否定性断言**的时效竞态复核纪律（配套「记录时点」义务），不是确定性采样依据——正向采信应引 reference-mesen2-trace-determinism（同场景双跑逐字节一致 A 级实证）。双跑「两时点」间隔/窗口未定义（r3 先例=背靠背跑1/跑2），采信记录未继承「何时/何命令/何状态」义务。§2.3 采信三件含「输入脚本 sha」但 manifest 扩键清单无此键（scenario_sha256 只在可再生 run.json L656），§3 差异模板却要求「场景 id+脚本 sha」——契约漏键。**修法**：引证改正+记录时点义务继承+manifest 补 scenario_sha256 键。
 
 ## 【严重-11｜C 路由】DEFERRED 并账污染风险（三未定义）
-proof_deferred.jsonl 是 proof-checks 专属账：解锁判据=「任一次全量 proof-checks PASS」（对 L3 场景复跑语义错位）、ProofDeferred commit-msg 强制仅限 S_intx 触及（game-core/L3 commit 不强制⇒欠账可静默带病提交）、另立账则未命名未定义销账。**修法**：写明账本归属（独立 kind 或独立文件）+L3 专属解锁判据+commit 覆盖面+「绝不计 PASS」随行。
+proof_deferred.jsonl 是 proof-checks 专属账：解锁判据=「任一次全量 proof-checks PASS」（对 L3 场景复跑语义错位）、ProofDeferred commit-msg 强制仅限 S_intx 触及（legacy-core/L3 commit 不强制⇒欠账可静默带病提交）、另立账则未命名未定义销账。**修法**：写明账本归属（独立 kind 或独立文件）+L3 专属解锁判据+commit 覆盖面+「绝不计 PASS」随行。
 
 ## 【严重-12｜D 突变 schema】四类未继承 L2 突变矩阵实证战绩（高危族×判别值域双缺）
 判别力=突变族×场景判别值的乘积（L2 战绩：漏变址 X=0 幸存、EOR 误读 5/10、取负位宽 2/14 靠 F11-F1 补 $00≠0 边界案、SBC 进位链 8/14）。设计四类按观察面切，不要求突变取自高危族（变址漏/位运算误读/取负位宽/进位链/WRAM-RAM 域混淆/立即数误读），不要求场景含判别值（X≠0、$00≠0、奇偶 $FF）——「≥2/场景」可被低危突变凑满而历史盲族零探测。缺 P1-F3「突变定义证真」字段（突变实现≠宣称缺陷）。survived 归因 ✓（P3-F1 诚实文化）。**修法**：①每场景 ≥2 突变中 ≥1 取自「L2 高危族清单」并按寻址模式/运算族指派②场景库附判别值要求③schema 增 `mutation_verified` 字段。
@@ -48,7 +48,7 @@ proof_deferred.jsonl 是 proof-checks 专属账：解锁判据=「任一次全�
 红灯还有：oracle sha 不符 manifest（oracle 腿自体确定性破裂）、diff exit 2（schema 级）、帧集不一致/非 unported! 崩溃截断——7 类模板缺「无首分歧帧」分支与 unported!/崩溃截断边界判据（检测面=panic payload 含 unported!/bank:addr+exit 101+0 落盘）。
 
 ## 【次要-14｜E】r5 遗留交叉引用不全
-§6 只引 R4-3/R4-5/R4-6；r5 遗留另有 4「S5 后需双侧重跑 T4/T5 路径（game-core 腿启用时）」（恰是本设计启用期义务，应进实施序/验收）与 5「多实例并发双写互踩」未引。
+§6 只引 R4-3/R4-5/R4-6；r5 遗留另有 4「S5 后需双侧重跑 T4/T5 路径（legacy-core 腿启用时）」（恰是本设计启用期义务，应进实施序/验收）与 5「多实例并发双写互踩」未引。
 
 ## 【次要-15｜E】陈旧注释交叉矛盾
 oracle/scenarios/boot-title.txt 注「Metroid MMC1 无 PRG-RAM」与 findings/ram-region-6af4-contradiction.md 定谳（$6000-$6Cxx=WRAM 暂存区）矛盾——该注正是现 watch 只含 zp/iram 的错误理由。WRAM 面实施前须更正（已转 decomp task-15 顺手）。

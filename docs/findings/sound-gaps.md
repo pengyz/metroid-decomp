@@ -110,4 +110,4 @@ if mem.read_ram(base) == 1 {
 ## 7. 门禁实测（提交时）
 
 - 本卡写面仅 `docs/findings/sound-gaps.md`，`crates/` 零改动。
-- `python3 gates/cli.py check` 当前树：**PASS=23 FAIL=1 SKIP=3 TOLERATED=1**；唯一红为 `arch-coupling`，指向 `crates/game-core/src/pickup/spawn.rs:270-273` 的 4 处新直接字面量（属 #238 之外的在途改动，不是本卡文件）；`rust_test_count` 1355/1360 仅 WARN。该项在本人改动前即存在，提交后由修复方复跑；本卡不把红项说成绿。
+- `python3 gates/cli.py check` 当前树：**PASS=23 FAIL=1 SKIP=3 TOLERATED=1**；唯一红为 `arch-coupling`，指向 `crates/legacy-core/src/pickup/spawn.rs:270-273` 的 4 处新直接字面量（属 #238 之外的在途改动，不是本卡文件）；`rust_test_count` 1355/1360 仅 WARN。该项在本人改动前即存在，提交后由修复方复跑；本卡不把红项说成绿。

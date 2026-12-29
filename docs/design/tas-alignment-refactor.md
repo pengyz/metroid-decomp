@@ -67,7 +67,7 @@
 | 环境指纹 | 报告记 git_head + rust 二进制 sha（同 HEAD 不同工作树可分辨） | tools/tas_replay_diff.py:812–836（_env_fingerprint 全函数，git_head :823） | （已达标，保留） |
 | 首分歧汇总 | 逐段 first_divergence 取全局最小帧，其后段标 post_divergence | tools/tas_replay_diff.py:845–852 | （已达标；但依赖交集判等 ⇒ 继承 B4 缺帧缺口） |
 | 自测 | 差异检测自测（合成面注入 1 字节差必须报出） | tools/tas_replay_diff.py:906（cmd_selftest） | B4 迁移可扩展 |
-| lag 建模 | Rust 侧显式模拟掉帧：`dropped=(BASE+work_cycles)/FRAME_CYCLES`；boot 多处 `iter_bogged(2)`（GFX 装载重活×2）；ledger 实测 3960 帧仅 25 个 lag、末个 f1756 | crates/game-core/src/frame/cycles.rs:5–6；crates/game-core/src/frame/boot.rs；data/status/movie_ledger.json:49 | B8 |
+| lag 建模 | Rust 侧显式模拟掉帧：`dropped=(BASE+work_cycles)/FRAME_CYCLES`；boot 多处 `iter_bogged(2)`（GFX 装载重活×2）；ledger 实测 3960 帧仅 25 个 lag、末个 f1756 | crates/legacy-core/src/frame/cycles.rs:5–6；crates/legacy-core/src/frame/boot.rs；data/status/movie_ledger.json:49 | B8 |
 | 影片事实存放 | ledger 记来源/帧数/synced/分歧（如 usable_until=3889）；tas-round*.md 另述通过数 | data/status/movie_ledger.json:1–53 | B7（不在本卡范围，见 §6） |
 | 采样相位 | 关屏帧「state 全同、像素相位差」（f4018 PrepareGameOver，$FE 两侧 0x06，emu 黑屏 vs rust 上一屏）已单列待定谳 | data/status/movie_ledger.json:49 | B1 动机实例 |
 | 复跑命令 | `python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 4000 --segments 4000 --range 0400-04FF --out <dir>`（#143 验收实测两腿 79.0s / emu 采样 3962 行） | docs/spec/f1551-fix-plan.md §6；/tmp/r143/post | — |

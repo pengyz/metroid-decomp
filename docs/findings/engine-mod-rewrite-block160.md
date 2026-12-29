@@ -16,7 +16,7 @@
 ### 第二步：跑测试（cargo test（实测输出原文（A 级）））→**失败**（实现未完成）
 
 ```
-error: could not compile `game-core` (lib test) due to 15 previous errors; 685 warnings emitted
+error: could not compile `legacy-core` (lib test) due to 15 previous errors; 685 warnings emitted
 E0282/E0425（select_samus_anim/set_samus_anim_full/apply_pos_write 未实现+s1_set_samus_anim 未导入（TDD 预期失败（实现未完成）））
 ```
 

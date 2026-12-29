@@ -6,7 +6,7 @@
 
 ## 1. 跳跃 SFX 旗（ROM `SetSamusJump → SFX_SamusJump → $0681 |= 0x02`）
 
-- HEAD 写点：`crates/game-core/src/samus/handler.rs:617`
+- HEAD 写点：`crates/legacy-core/src/samus/handler.rs:617`
   `mem.or_sfx_sq1_init(0x02); // SFX_SamusJump（sfxSQ1_SamusJump）`
   注释引 ROM `07:CFF0: jsr sub_CBAC`（= `lda #$02; ldx #1; ora $0681; sta`）。
 - 既有断言：同文件 `:2590` 测试断言 `SFX_SQ1_INIT & 0x02 == 0x02`。
@@ -14,7 +14,7 @@
 
 ## 2. 首区曲头顺序（曲号行，不是 `$BBFA` 字节偏移）
 
-- HEAD 取数：`crates/game-core/src/sound/hook.rs:290-293`
+- HEAD 取数：`crates/legacy-core/src/sound/hook.rs:290-293`
   `let off = idx * 13; ... song_headers()[off..off+13]`；
   注释明确「`SongHeaderOffsetTable($BBFA)` 是 `$BD31` blob 内的字节偏移（130=10×13），
   当行下标会读到第 10 行（End 曲头）；正确行号=曲号 idx」。
@@ -23,7 +23,7 @@
 ## 3. 为什么不是「再修一遍」
 
 - 两条的 ROM 语义、Rust 写点、测试/取数位置都在 HEAD 存在；再写入只会重复或改坏既有锚。
-- 本卡初始前提（`crates/game-core/src/audio/` 写面、`$0681 bit0x04` 无写点）经实测均不成立：
+- 本卡初始前提（`crates/legacy-core/src/audio/` 写面、`$0681 bit0x04` 无写点）经实测均不成立：
   音频在 `sound/`，bit0x04 已在 `samus/handler.rs:419`。
 
 ## 4. 未复现三条（证据不足，待 #579）

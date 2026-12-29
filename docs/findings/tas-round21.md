@@ -8,8 +8,8 @@
 
 按规格 §3.2：
 
-- `crates/game-core/src/frame/tick.rs` 新增 `pub fn world_update_only(mem)` → `crate::world::update::update_world(mem)`（只跑 `UpdateWorld`07:CB29 及其子件，不跑 RandomNumbers/CheckBankSwitch/UpdateTimer/GoMainRoutine/FrameCount/NMI）。
-- `crates/game-core/src/frame/engine.rs` span 分支（原 232-235 行）改为：`if is_gameplay { world_update_only } ; iter_span_left -= 1`；`is_gameplay = $001D==0 && $001E==3 && frame_index>21`（规格 §3.1）。
+- `crates/legacy-core/src/frame/tick.rs` 新增 `pub fn world_update_only(mem)` → `crate::world::update::update_world(mem)`（只跑 `UpdateWorld`07:CB29 及其子件，不跑 RandomNumbers/CheckBankSwitch/UpdateTimer/GoMainRoutine/FrameCount/NMI）。
+- `crates/legacy-core/src/frame/engine.rs` span 分支（原 232-235 行）改为：`if is_gameplay { world_update_only } ; iter_span_left -= 1`；`is_gameplay = $001D==0 && $001E==3 && frame_index>21`（规格 §3.1）。
 
 红测（engine tests）：`gameplay_span_tick_runs_world_update`
 - 改前（去掉 `world_update_only` 调用）：`panicked at ...engine.rs: 游戏内 span 帧应执行一次 UpdateAllEnemies（07:F345）；实测 f345=0` → **红**。
@@ -41,14 +41,14 @@
 
 ## 3. 根因（B 级，代码+实测）
 
-`$0405` 是槽0 `data05` 的 bit6，写源 `crates/game-core/src/enemy/slot_cycle.rs:144-176`：
+`$0405` 是槽0 `data05` 的 bit6，写源 `crates/legacy-core/src/enemy/slot_cycle.rs:144-176`：
 
 ```rust
 let parity = ((x >> 4) ^ mem.read_ram(crate::ram_map::FRAME_COUNT)) & 1;
 let nd = (d & 0xBF) | (parity << 6);
 ```
 
-bit6 是 **FrameCount 奇偶**的 30fps 动画标。emu 在 f482/f483 也跑 `F3AA`（计数 6），但槽位 bit6 与 f481 同相（f481/f482/f483 页面逐字节 0 差）⇒ emu 在这两帧读到的 FC **未变**；而 Rust 的 FC 在 f481 迭代尾已 `+1`（`crates/game-core/src/frame/tick.rs:330-343` 的 `else if ... write_ram(FRAME_COUNT, +1)`），于是补跑世界更新时 bit6 提前一帧翻转，f484 页面错 12B。
+bit6 是 **FrameCount 奇偶**的 30fps 动画标。emu 在 f482/f483 也跑 `F3AA`（计数 6），但槽位 bit6 与 f481 同相（f481/f482/f483 页面逐字节 0 差）⇒ emu 在这两帧读到的 FC **未变**；而 Rust 的 FC 在 f481 迭代尾已 `+1`（`crates/legacy-core/src/frame/tick.rs:330-343` 的 `else if ... write_ram(FRAME_COUNT, +1)`），于是补跑世界更新时 bit6 提前一帧翻转，f484 页面错 12B。
 
 这暴露的是「迭代声明门队列后 FC 何时增」的时序，不是「补不补世界更新」：补更新本身（计数 6/6）是对的，错在 span 帧读到的 FC 相位。
 
@@ -67,7 +67,7 @@ bit6 是 **FrameCount 奇偶**的 30fps 动画标。emu 在 f482/f483 也跑 `F3
 
 ## 5. 复跑命令
 
-- 单测：`cargo test -p game-core --lib gameplay_span_tick_runs_world_update`（实现期）。
+- 单测：`cargo test -p legacy-core --lib gameplay_span_tick_runs_world_update`（实现期）。
 - 计数：`./target/debug/game-shell-pc --headless --script /tmp/p243.script --frames 2400 --trace rom --trace-out <out.jsonl>`（实现期输出 /tmp/p243/rom-fix.jsonl；改前 /tmp/p243/rom.jsonl）。
 - 双腿：`tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --allow-rust-missing`，`--frames` 取 600 / 2400、`--out` 取 /tmp/r243base（回滚后基线 0/584）、/tmp/r243b、/tmp/r243a。
 

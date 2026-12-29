@@ -25,7 +25,7 @@
 `$968B + 16..79` 正好落在紧随其后的 `EnemyForceSpeedDelay`（64 B，`$969B..$96DA`）里。
 
 ⇒ 原版对 `type≥16` 的敌人**本来就读到速度表的字节**。Rust 侧的
-`crates/game-core/src/enemy/framework.rs::force_attribs_byte` 复刻了这一读法，
+`crates/legacy-core/src/enemy/framework.rs::force_attribs_byte` 复刻了这一读法，
 用例 `force_attribs_overread_follows_rom_adjacent_table`（`tests_enemy_react_sfx`）锁住它。
 
 **已撤回的提案**：曾计划把资产包 `count` 改成 128 并重签。若这么做，`type≥16` 的敌人会读到
@@ -52,8 +52,8 @@
 ⇒ wave 面有效地址 `$05D0-$05F2`；`TileBlasts` 占 `$0500-$05CF`
 （`constants_ram.asm:984-986`，13 槽 × 16 B）⇒ **不重叠**。
 
-`crates/game-core/src/memmap/wave_beam_face.rs` 因此设 `BASE = 0x05D0`、`SLOT_LEN = 16`、`SLOTS = 3`；
-`crates/game-core/src/world/tile_blast.rs` 的 `TILE_BLASTS = 0x0500` 同样正确。两 face 各自成立。
+`crates/legacy-core/src/memmap/wave_beam_face.rs` 因此设 `BASE = 0x05D0`、`SLOT_LEN = 16`、`SLOTS = 3`；
+`crates/legacy-core/src/world/tile_blast.rs` 的 `TILE_BLASTS = 0x0500` 同样正确。两 face 各自成立。
 
 ### 被推翻的假设（留档，防止复发）
 
@@ -63,7 +63,7 @@
 
 ## 3 剩余影响
 
-- `crates/game-core/src/frame/memory.rs` 的 `weapon_wave_dir/set_weapon_wave_dir/set_weapon_wave_instr`
+- `crates/legacy-core/src/frame/memory.rs` 的 `weapon_wave_dir/set_weapon_wave_dir/set_weapon_wave_instr`
   仍按 `$0500 + y` 形态（与 ROM 符号声明同形，`y` 由调用方给）；当前 **0 个读者**，不改签名。
   将来端口 `UpdateWaveBullet ; 07:D52C` 时按 `$05D0 + slot*16 + off` 用 `wave_beam_face` 的访问器。
-- 本条无生产代码改动；`cargo test -p game-core --lib` 全绿即可（既有 1278 例）。
+- 本条无生产代码改动；`cargo test -p legacy-core --lib` 全绿即可（既有 1278 例）。

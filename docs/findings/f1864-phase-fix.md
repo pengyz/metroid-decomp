@@ -1,8 +1,8 @@
 # f1864 相位修复（#264）：体/尾拆分与 TailPending 尝试 + 负结果
 
 ## 1. 做了什么
-- `crates/game-core/src/frame/tick.rs` 拆出 `main_loop_body`（RandomNumbers/CheckBankSwitch/UpdateTimer/GoMainRoutine）与 `main_loop_tail`（`inc FrameCount` + `sta NMIStatus`），`main_loop_iter` 仍=体+尾（行为等价）。
-- `crates/game-core/src/frame/engine.rs` 尝试加 `tail_pending`：体后若 `lag_body_pred(slots, samus_run) + NMI_FIXED > FRAME_CYCLES` 则把尾挂到下一拍，下一拍只跑尾。
+- `crates/legacy-core/src/frame/tick.rs` 拆出 `main_loop_body`（RandomNumbers/CheckBankSwitch/UpdateTimer/GoMainRoutine）与 `main_loop_tail`（`inc FrameCount` + `sta NMIStatus`），`main_loop_iter` 仍=体+尾（行为等价）。
+- `crates/legacy-core/src/frame/engine.rs` 尝试加 `tail_pending`：体后若 `lag_body_pred(slots, samus_run) + NMI_FIXED > FRAME_CYCLES` 则把尾挂到下一拍，下一拍只跑尾。
 - **该接线已回滚**（`git checkout`）；当前树里只有“拆分”候选未保留（见 §4）。
 
 ## 2. 负结果（A 级读数）
@@ -25,7 +25,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 ### 7.1 机制与本次补的洞
 - 自 #201 起 `FrameEngine::tick_frame_with` 已有 oracle 门：`frame_index` 命中
-  `tools/lag_oracle/lag-frames-full-gameplay.json`（`crates/game-core/src/frame/lag_oracle_table.rs`
+  `tools/lag_oracle/lag-frames-full-gameplay.json`（`crates/legacy-core/src/frame/lag_oracle_table.rs`
   生成的 `LAG_FRAMES`）⇒ `oracle_lag=true`，本 tick **不跑** `main_loop_iter`（因此不跑
   `UpdateWorld`、也不 inc `FrameCount`），NMI 尾与门收口照旧。默认 `lag_oracle=None`，
   只有重放该 movie 时 `enable_lag_oracle()` 显式开启。

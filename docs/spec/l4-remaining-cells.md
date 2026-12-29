@@ -58,7 +58,7 @@ python3 analysis/verify/l4cells/extract.py shots_rust/fceux_matrix.json
 
 - 两图正文完全一致（`JUSTIN BAILEY`），差异 90 px bbox 只覆盖两个 cursor/CharSelect 小方块（8×8 网格），不是文字内容。
 - ROM：`DisplayPassword ; 00:9359`；`EnterPassword ; 00:9147` 的 cursor 精灵只在 `lda FrameCount / and #$08 / beq` 后半段绘制（`refs/m1disasm/SRC/prg0_title.asm`（`00:920E–923F`、`00:9297–92B1`））；CharSelect 同理（同段 `:9297`）。
-- Rust：`crates/game-core/src/title/mod.rs:1686` / `:1722` 同样用 `frame_count & 0x08` 控制 cursor/CharSelect。
+- Rust：`crates/legacy-core/src/title/mod.rs:1686` / `:1722` 同样用 `frame_count & 0x08` 控制 cursor/CharSelect。
 - 结论：90 px 是**同一 ROM 门的相位差**（两侧 FC bit3 不同），不是 cursor 逻辑错。处理：重分类为 `phase`，从真逻辑分母移除；若要判 FC 相位，按 `FrameCount=$2D` 对齐后重判，不写 cursor 代码。
 - 判据：对齐 FC 后该 cell px=0；或两侧 `$2D&8` 相同仍 diff 才升级为逻辑。
 
@@ -66,7 +66,7 @@ python3 analysis/verify/l4cells/extract.py shots_rust/fceux_matrix.json
 
 - 图：FCEUX 显示 `JUST`（4 字符），Rust 显示 `JUSTO` + cursor（5 字符）；71 px 是 1 个字符 tile + cursor 的差别，不是调色板（#362 对 f530/850 的调色板结论不适用于本格）。
 - ROM：`EnterPassword ; 00:9147`，A 键边沿进入字符写入（`00:9193` `lda Joy1Change / bmi @endIf_C` → 写 `PasswordChar`/递增 `PasswordCursor`（`00:91BF–91F8`））；一次 A 边沿只写一个字符。
-- Rust：`crates/game-core/src/title/mod.rs:1585 pub fn enter_password_body(... frame_count, joy, joy_retrig ...)`；字符写入/游标在 `:1686` 之前；`crates/game-core/src/title/bridge.rs:201 run_check_password_chain` 与 `:190 check_password_pending` 是提交链，不直接决定普通字符写入。
+- Rust：`crates/legacy-core/src/title/mod.rs:1585 pub fn enter_password_body(... frame_count, joy, joy_retrig ...)`；字符写入/游标在 `:1686` 之前；`crates/legacy-core/src/title/bridge.rs:201 run_check_password_chain` 与 `:190 check_password_pending` 是提交链，不直接决定普通字符写入。
 - B 级待证：Rust 在 f700 前比 FCEUX 多一个 A 边沿（输入调度/接受延迟），或 Rust 把某个按住帧当边沿。规格要求二选一：
   1. 采样点：在 f650–700 每帧记录两侧 `Joy1Change($12)` 与 `PasswordChar[$00..$17]`/`PasswordCursor`；若 Rust 的 A 边沿数比 FCEUX 多 1，修输入边沿/延迟；
   2. 若边沿数相同但字符数不同，修 `enter_password_body` 的写入门。
@@ -76,7 +76,7 @@ python3 analysis/verify/l4cells/extract.py shots_rust/fceux_matrix.json
 
 - 图：f1430 FCEUX 已有 Samus 站在雕像之间，Rust **没有 Samus**；f2390 两侧同房，FCEUX Samus 在左侧雕像上方，Rust Samus 在中央上方（差异 248 px bbox 112,119–143,126，图见 `shots_rust/case-password-justin_f02390_spawn-t20s.png`）。两格同根，不能分开验收。
 - ROM 出生链：`LoadPasswordData ; 00:8D12` 只写 `InArea←PasswordByte08&$3F`、gear/age（`prg0_title.asm` 的 `LoadPasswordData` 段；不直接写 Samus 坐标）；`InitializeGame ; 00:92D4` 随后 `ClearSamusStats→LoadPasswordData→...`，按 `InArea&$0F` 选 `RestartYPosTbl($9325)={64,8C,5C}` / `RestartXPosTbl($9328)={78,78,5C}` 写 `Samus.y=$030D,x=$030E`，再 `MainRoutine←MoreInit`（`prg0_title.asm` 的 `InitializeGame` 段，`00:92D4` 起）。
-- Rust：`crates/game-core/src/title/bridge.rs:686 load_password_data`；出生位选择 `:698-703`（`InArea&$0F? index1:index0` + `[0x64,0x8C,0x5C]`/`[0x78,0x78,0x5C]`）；`check_password_pending` 链 `:59/:190/:201` 把提交延到下一 tick。
+- Rust：`crates/legacy-core/src/title/bridge.rs:686 load_password_data`；出生位选择 `:698-703`（`InArea&$0F? index1:index0` + `[0x64,0x8C,0x5C]`/`[0x78,0x78,0x5C]`）；`check_password_pending` 链 `:59/:190/:201` 把提交延到下一 tick。
 - B 级待证：**同一房不同出生坐标** vs **不同 InArea/过渡相位**。二选一判据（在 f1190 提交后、f1430/f2390 各采一次）：
   1. 读两侧 `InArea($74)`、`Samus.y($030D)`/`Samus.x($030E)`、`MainRoutine($1E)`、`$2D`；若 `InArea` 不同 → 修 `LoadPasswordData` 的 `PB08&$3F` 提取/写入；若 `InArea` 相同而 `y/x` 不同 → 修 `InitializeGame` 的 Restart 表选择或写入；若 `y/x` 相同而 `MR` 不同 → 修提交/MoreInit 相位（`check_password_pending`）。
   2. 截图只作现象证据：f1430 Rust 无 Samus 可能是出生 Y 在屏外（$8C）而下落中，也可能是尚未装载；必须用上面的 RAM 值区分。
@@ -86,7 +86,7 @@ python3 analysis/verify/l4cells/extract.py shots_rust/fceux_matrix.json
 
 - 两格同图同 px（14062），场景名不同但同根：FCEUX 在 **Brinstar 绿房**（双雕像房）且 HUD EN14，Rust 在 **Norfair 红房**且 HUD EN22；两 case 只是采图路径不同，必须一起验收。
 - ROM 电梯链：`UpdateElevator ; 07:D7B3` 的 10 项状态机；`SwitchBank ; 07:CA23` 切 `InArea`/bank；`ScrollDoor ; 07:E1F1`→`ScrollLeft/Right`（X==0 时 `MapPosX±1`→`GetRoomNum`→`$5A`）；`GameEngine ; 07:C92B` 只在 `MainRoutine==3` 时跑 `UpdateWorld`。`07:D7B3` 的文件是 `refs/m1disasm/SRC/prg7_engine.asm`（电梯段）。
-- Rust：`crates/game-core/src/world/elevator.rs:92 update_elevator`（10 状态分派）、`:358 samus_elevator`（滚动阈值）、`:437 samus_on_elevator_check`；`SwitchBank` 等价在 `world/update.rs`/`world/elevator.rs` 中（以实际调用点为准，不在本规格重写）。
+- Rust：`crates/legacy-core/src/world/elevator.rs:92 update_elevator`（10 状态分派）、`:358 samus_elevator`（滚动阈值）、`:437 samus_on_elevator_check`；`SwitchBank` 等价在 `world/update.rs`/`world/elevator.rs` 中（以实际调用点为准，不在本规格重写）。
 - B 级待证：**InArea 已变但房间没换**（房指针/ScrollDoor 未走）还是 **InArea 没变**（电梯状态机没到 SwitchBank）。判据：
   1. 在 f1200–1300 每帧采两侧 `InArea($74)`、`RoomPtr($5A/$5B)`、`MapPosX/Y`、`MainRoutine($1E)`、`$2D`；
   2. 若 FCEUX `InArea` 已=1(Norfair) 而 Rust=0 → 电梯状态机/SwitchBank 触发条件；若两侧 InArea 相同但 room ptr 不同 → `GetRoomNum`/房间表/ScrollDoor 调用序；若 MR 不同 → 过渡相位；

@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- **RAM 地址只从仓库锚取**：`$0106/$0107` = `crates/game-core/src/ram_map.rs:169`；`$0300` = `:223`；`$005A` = `:216`；`$0049` = `:59`；`$0014/$0015` = `:70,:73`。新地址必须先补锚再使用，禁止猜。
+- **RAM 地址只从仓库锚取**：`$0106/$0107` = `crates/legacy-core/src/ram_map.rs:169`；`$0300` = `:223`；`$005A` = `:216`；`$0049` = `:59`；`$0014/$0015` = `:70,:73`。新地址必须先补锚再使用，禁止猜。
 - **帧轴协议不变**：Rust 状态行 `f=N` ↔ 轨迹行 `f=N`（Rust 帧 N 消费录像第 N-1 帧输入）。上电窗口 `f<20` 不计入比对（quickerNES 上电填 `0xFF` vs Rust `0x00`）。
-- **缺行语义不变**：Rust 侧无状态行 = `iter_span_left>0` 的「无采样缝」（`crates/game-core/src/frame/engine.rs:112-126`），**不是崩溃**；判据是 stderr 无 `引爆缺口`。
+- **缺行语义不变**：Rust 侧无状态行 = `iter_span_left>0` 的「无采样缝」（`crates/legacy-core/src/frame/engine.rs:112-126`），**不是崩溃**；判据是 stderr 无 `引爆缺口`。
 - **`analysis/` 不入库**、`movies/` 已 gitignore、`rom/` 永不改、门禁不弱化/不调阈值、`cases/` 不留临时用例。
 - **生产逻辑禁止 `std::env` 钩子**（AGENTS.md §3 规则 8；门禁 `no-env-hooks`）。需要新观测量时走 `src/bin/` 启动参数或独立测试。
 - **每次 commit 前跑** `python3 gates/cli.py check`（快层）；提交信息按 `type(scope): subject` + 正文 + `Evidence:` + `Confidence:`。触及 `data/status/baselines/` 必须带 Evidence。
@@ -134,7 +134,7 @@ Expected: 第 23 行（= 帧 f13）首字段 `10`（`P1 Start`）；第 238 行�
 
 ```bash
 python3 tools/movie_ref/movie_sched.py --inputlog movies/eien86-6725M.inputlog --frames 1200 --out /tmp/sched-fixed.sched
-cargo run -q -p game-core --bin rust_screenshot -- --schedule /tmp/sched-fixed.sched   --out /tmp/rustshots-fixed --state-out /tmp/rust-states-fixed.jsonl
+cargo run -q -p legacy-core --bin rust_screenshot -- --schedule /tmp/sched-fixed.sched   --out /tmp/rustshots-fixed --state-out /tmp/rust-states-fixed.jsonl
 python3 tools/movie_ref/compare_bizhawk_rust.py   --bizhawk analysis/traces/bizhawk-6725M.jsonl --rust /tmp/rust-states-fixed.jsonl   --inputlog movies/eien86-6725M.inputlog --start 20 --end 1000
 ```
 Expected（实测已复现）：`可比帧 967` / `全同帧 957（四字段）` / `失配帧 11` / `输入面 $0014 锁存失配 0/967`、`inputlog↔BizHawk p1 失配 0`；失配段 = `f27..29 / f940 / f944..945 / f948..950 / f952..953`。
@@ -156,7 +156,7 @@ git commit -m "docs(findings): inputlog 位序复核冻结——全量 0/28408 d
 **Files（Task 3）:**
 - Create: `tools/movie_ref/bizhawk_writes_5a.lua`（新脚本：只记 `$005A` 写事件）
 - Create: `analysis/traces/writes-5a-6725M.jsonl`（不入库）
-- Read: `crates/game-core/src/ram_map.rs:216`、findings §6.4
+- Read: `crates/legacy-core/src/ram_map.rs:216`、findings §6.4
 
 **Interfaces（Task 3）:**
 - Consumes: Task 1 的结论（可以先跑短窗口 900..1000 试通，再上长窗口）。
@@ -236,7 +236,7 @@ git commit -m "feat(tools): $005A 写序列取证 Lua（event.onmemorywrite 探�
 ### Task 4: Rust 侧 `$005A` 写点对照 → 定性裁定书
 
 **Files（Task 4）:**
-- Read: `crates/game-core/src/world/room_draw.rs`（现有 `0x005A` 写字面量写点）、`world/room_load.rs`
+- Read: `crates/legacy-core/src/world/room_draw.rs`（现有 `0x005A` 写字面量写点）、`world/room_load.rs`
 - Create: `docs/findings/room-5a-transition-verdict.md`（裁定书，A/B 级分开写）
 
 **Interfaces（Task 4）:**
@@ -246,7 +246,7 @@ git commit -m "feat(tools): $005A 写序列取证 Lua（event.onmemorywrite 探�
 - [ ] **Step 1: 枚举 Rust 生产代码里所有 `$005A` 写点（含间接写）**
 
 ```bash
-grep -rn '0x005A\|ROOM_NUMBER' crates/game-core/src --include=*.rs | grep -v 'assert' | grep -v '#\[test\]'
+grep -rn '0x005A\|ROOM_NUMBER' crates/legacy-core/src --include=*.rs | grep -v 'assert' | grep -v '#\[test\]'
 ```
 Expected: 每个写点给出 `文件:行号` + 触发条件（门过渡/row 选择/房间加载）。**只登记实际存在的**，不要按名字推断语义。
 

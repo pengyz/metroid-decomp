@@ -4,7 +4,7 @@
 
 ## 1. 模式绑定（已落树）
 
-`crates/game-core/src/world/room_draw.rs`：
+`crates/legacy-core/src/world/room_draw.rs`：
 
 ```rust
 pub enum RoomDrawMode { Off, ObjectBudget(u32) }
@@ -14,12 +14,12 @@ pub enum RoomDrawMode { Off, ObjectBudget(u32) }
 - **`ObjectBudget(n)`**：按对象环边界交出（#496 安全点），`main_loop_iter` 的续跑分支接管。
 - 切换点：`Manager.room_draw_mode`（`state.rs`），`setup_room` 按模式分流；`room_draw_pause_rom: bool` 已删除。
 
-单测（`crates/game-core/src/world/room_draw.rs::tests_room_draw_cursor::room_draw_mode_binds_and_switches`）：
+单测（`crates/legacy-core/src/world/room_draw.rs::tests_room_draw_cursor::room_draw_mode_binds_and_switches`）：
 
 - `ObjectBudget(1)` 必须 `Paused` 且留游标、游标 `resume.kind == SetupRoomDraw`；
 - 逐拍排空后与 `Off` 一次跑完的 RoomRAM（`$6000-$67FF`）逐字节相等；
 - `Off` 不得留游标。
-- 结果：`cargo test -p game-core --lib room_draw` **46 passed**。
+- 结果：`cargo test -p legacy-core --lib room_draw` **46 passed**。
 
 ## 2. R2 恢复记录（已落树，字段对齐 #501 §2.2/§4）
 
@@ -50,7 +50,7 @@ pub struct RoomDrawResume { kind, room_number /*$5A*/, room_ptr /*$33/$34*/, roo
 
 - 能落的：模式绑定 API + R2 恢复记录类型 + 单测（`46 passed`）。
 - 不能落的：R1 接线、f482–f485 双键表、`capture_seam` 模式分支——缺口如 §4。
-- 建议：#505 按「部分交付 + 否证」收口；R1 与 `--room-draw-mode` 开关各开实现卡（写面含 `crates/game-oracle/src/bin/`、`crates/game-core/src/world/scroll*`）。
+- 建议：#505 按「部分交付 + 否证」收口；R1 与 `--room-draw-mode` 开关各开实现卡（写面含 `crates/game-oracle/src/bin/`、`crates/legacy-core/src/world/scroll*`）。
 
 ## 6. 恢复字段清单 ↔ `docs/spec/setup-room-resume.md`（逐条对照）
 

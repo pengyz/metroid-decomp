@@ -133,7 +133,7 @@ python3 tools/tas_replay_diff.py replay \
 2. 修复是工具链 + 表数据，不是新语义；
 3. 验证判据已明确（P1/P2），实现卡可直接按 P1 复跑 6000 帧并检查 M1 首帧是否消失。
 
-建议实现卡写面：`tools/lag_oracle_table.py`（`--align-offset`）、`tools/lag_oracle/lag-frames-full-gameplay.json`（重生成）、`crates/game-core/src/frame/lag_oracle_table.rs`（编译表同步）；验收=开表 6000 首分歧后移、M1 四帧首差不再为 `$0401`。
+建议实现卡写面：`tools/lag_oracle_table.py`（`--align-offset`）、`tools/lag_oracle/lag-frames-full-gameplay.json`（重生成）、`crates/legacy-core/src/frame/lag_oracle_table.rs`（编译表同步）；验收=开表 6000 首分歧后移、M1 四帧首差不再为 `$0401`。
 
 ## 7. 边界与分级
 

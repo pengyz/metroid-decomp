@@ -37,7 +37,7 @@ ExplodeEnemy: lda #enemyStatus_Explode / sta EnsExtra.0.status,x
 `wa_RegularBeam = $01`（`constants.asm:117`）。rust 旧形无此分支 ⇒ 一律播 0x40 帧
 爆炸动画 ⇒ 掉落物晚约 64 帧出现。
 
-**修**（`crates/game-core/src/enemy/framework.rs::explode_enemy`）：写 status=3 之后，
+**修**（`crates/legacy-core/src/enemy/framework.rs::explode_enemy`）：写 status=3 之后，
 
 ```rust
 let sa_x = mem.read_ram(0x0400 + px + 0x0F); // specialAttribs
@@ -69,7 +69,7 @@ if sa_x & 0x40 == 0 && wa_x < 0x02 { enemy_complete_death(mem, x); }
 
 ## 测试口径更正（两条旧测把缺陷当期望）
 
-`crates/game-core/src/frame/tests.rs::tests_kill_chain` 两条以 `weaponAction=1`（普通束）
+`crates/legacy-core/src/frame/tests.rs::tests_kill_chain` 两条以 `weaponAction=1`（普通束）
 断言 `status==3` ——按 asm 应为 **5**（立刻变掉落物）。已按 asm 更正，并给
 `collision_ring_links_bullet_to_kill` 钉 `RandomNumber1≥$10`（`EnemyCompleteDeath` 的
 1/16「不掉落」支会 `RemoveEnemy` 把 status 清 0，那是正确行为）。
@@ -92,7 +92,7 @@ Confidence: 90
 旧槽会被画出来，反而把本来全绿的 f2144–f2150 打成 12499px（我第一次就是直接三件一起上，被打回）。
 三步分开、每步看池字节，才定位到「滞留」而不是「绘制错了」。
 
-实现锚（`crates/game-core/src/enemy/framework.rs`）：
+实现锚（`crates/legacy-core/src/enemy/framework.rs`）：
 - 池 `$04C0` 4 槽 × 8 B（`y+0/x+1/data05+5/delay+6/quantity+7`），额外面 `$6BB4`
   （`status+0/radiusY+1/radiusX+2/animFrame+3/animDelay+4/resetAnimIndex+5/animIndex+6/hi+7`）。
 - `@explosionMovementTable ; 07:FAEA`：`(0,0) / ($0C,$1C) / ($10,$F0) / ($F0,$08)`，按 `quantity*2` 索引。

@@ -131,7 +131,7 @@ Rust f1904 页（`/tmp/r208-on/rust.state.jsonl`）：
 
 ### 5.1 槽 4/5（C5，主）
 
-- 改哪段：`crates/game-core/src/world/room_draw.rs` 的对象段消费/生成触发（`load_enemy` 调用点，约 `:722`/`:828-905`），让「滚动进入新列/新房间对象区」的那一帧就生成，而不是下一帧或更晚。
+- 改哪段：`crates/legacy-core/src/world/room_draw.rs` 的对象段消费/生成触发（`load_enemy` 调用点，约 `:722`/`:828-905`），让「滚动进入新列/新房间对象区」的那一帧就生成，而不是下一帧或更晚。
 - 帧内先后：生成必须发生在该帧 `UpdateAllEnemies` 之前（ROM 在 `ScrollDoor/CheckUpdateNameTable` 后的 room 段处理中生成；本帧敌更新随后可见）。
 - 改后 f1904 应变成：槽4=`28/9C/58`、槽5=`38/AC/18`，与 emu 全页继续逐字节相等。
 - 否证：若生成提前后 f1904 仍差槽4/5，或槽4/5 变成新值但 f1905 起出现新的 X/bit6 差，则触发点不是唯一差异。

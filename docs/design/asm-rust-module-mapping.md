@@ -24,7 +24,7 @@ engine/frame.rs→engine/frame_slices.rs）；此前引用处以全路径消歧�
 ## 2. 三层骨架（F1——架构现状的正典分层）
 
 ```
-game-core
+legacy-core
 ├── ①转写底座   engine/（1:1 切片直译·L2 安全网·域共享叶）
 ├──②忠实引擎   frame/（周期级集成体·L3/L4 对拍路径）← 帧管线核正典
 ├──③域端口层   title/ sound/ enemy/ samus/ world/ weapon/ pickup/ ui/ ending/ input/

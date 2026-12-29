@@ -121,7 +121,7 @@ Rust 侧：`world/update.rs` 的 `uw_*` 顺序执行全部世界件；`frame/eng
 1. **判定点前移**：把 `world/elevator.rs` 中 `update_elevator` 的触发判定抽成只读函数
    `elevator_transition_pending(mem) -> Option<u8>`，在 `world/update.rs:139` 调用 `uw_elevator`
    之前求值；命中则置 `mem.defer_world_tick = true`，本拍**跳过** `uw_elevator` 与其余世界件。
-2. **引擎改点**：`crates/game-core/src/frame/engine.rs:337` 的 `else` 分支（当前 `main_loop_iter`）
+2. **引擎改点**：`crates/legacy-core/src/frame/engine.rs:337` 的 `else` 分支（当前 `main_loop_iter`）
    前插：
    ```text
    if mem.defer_world_tick {

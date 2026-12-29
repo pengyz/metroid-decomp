@@ -31,7 +31,7 @@
 命令：
 
 ```bash
-cargo test -p game-core --lib tests_room_draw_cursor   # 2 passed
+cargo test -p legacy-core --lib tests_room_draw_cursor   # 2 passed
 ```
 
 覆盖：

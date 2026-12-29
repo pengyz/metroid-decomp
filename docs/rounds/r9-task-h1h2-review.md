@@ -50,7 +50,7 @@
 
 ## 5. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**475 passed / 0 failed**（game-core --lib **440**
+- `cargo test --workspace`：**475 passed / 0 failed**（legacy-core --lib **440**
   ✓——任务书"440/0"口径）。
 - L4 双跑：**match/diff 稳定**（两跑逐格一致）；943 帧基线（game-start 7 match
   面保持）✓。
@@ -64,7 +64,7 @@
 | 2 for_rebase 口径（真差显形语义+InvDelay=00 实录，无违规） | pass |
 | 3 H1/H2 asm（Lx009/SamusIntro/CF6E 全例程通读同形） | pass |
 | 4 f1200 归因（1px 偏成分存在但非主因；级联归因相容） | pass |
-| 5 验证（475/0（game-core 440）；gates 13/0；L4 双跑稳定） | pass |
+| 5 验证（475/0（legacy-core 440）；gates 13/0；L4 双跑稳定） | pass |
 
 **verdict = pass**。
 

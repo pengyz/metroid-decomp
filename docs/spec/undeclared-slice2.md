@@ -113,13 +113,13 @@ stack min nonzero 0x1d7 files at min 5 modern dumps 10071
 ### §2.3 Rust 侧引用
 
 ```bash
-grep -rnE '0x010[0-5]\b' crates/game-core/src --include=*.rs
-grep -rnE '0x01[D-F][0-9A-Fa-f]' crates/game-core/src --include=*.rs
+grep -rnE '0x010[0-5]\b' crates/legacy-core/src --include=*.rs
+grep -rnE '0x01[D-F][0-9A-Fa-f]' crates/legacy-core/src --include=*.rs
 ```
 
-- H：唯一真实访问是 `crates/game-core/src/title/bridge.rs:680-683` 的 `for a in 0x0100..=0x010F { mem.write_ram(a,0) }`（ClearSamusStats 移植）。其余命中是测试常量/渲染表/加法测试，不是页 1 字段访问。
-- G：无任何字面访问；`crates/game-core/src/memmap/stack_page_face.rs:183/206` 只在测试里断言边界与「不是 typed 面」。
-- S：`crates/game-core/src/frame/boot.rs:581` 断言 `read_ram(0x01FF)==0`（启动时栈页不触）；Rust 没有 6502 栈模型。
+- H：唯一真实访问是 `crates/legacy-core/src/title/bridge.rs:680-683` 的 `for a in 0x0100..=0x010F { mem.write_ram(a,0) }`（ClearSamusStats 移植）。其余命中是测试常量/渲染表/加法测试，不是页 1 字段访问。
+- G：无任何字面访问；`crates/legacy-core/src/memmap/stack_page_face.rs:183/206` 只在测试里断言边界与「不是 typed 面」。
+- S：`crates/legacy-core/src/frame/boot.rs:581` 断言 `read_ram(0x01FF)==0`（启动时栈页不触）；Rust 没有 6502 栈模型。
 
 ## §3 逐段字段归属
 
@@ -159,12 +159,12 @@ grep -rnE '0x01[D-F][0-9A-Fa-f]' crates/game-core/src --include=*.rs
 
 ### §4.1 新模块
 
-目标文件：`crates/game-core/src/memmap/page1_residual_face.rs`；注册两处：
+目标文件：`crates/legacy-core/src/memmap/page1_residual_face.rs`；注册两处：
 
 | 文件 | 改动 |
 |---|---|
-| `crates/game-core/src/memmap/mod.rs` | 加 `pub mod page1_residual_face;`（现 `stack_page_face` 在 `:43`） |
-| `crates/game-core/src/memmap/nesmap.rs` | `entity_spans()` 数组加一项 `("Page1Residual", crate::memmap::page1_residual_face::Page1ResidualFace::SPANS)`，返回长度 **26→27**（若切片一已落地，按当时长度再 +1） |
+| `crates/legacy-core/src/memmap/mod.rs` | 加 `pub mod page1_residual_face;`（现 `stack_page_face` 在 `:43`） |
+| `crates/legacy-core/src/memmap/nesmap.rs` | `entity_spans()` 数组加一项 `("Page1Residual", crate::memmap::page1_residual_face::Page1ResidualFace::SPANS)`，返回长度 **26→27**（若切片一已落地，按当时长度再 +1） |
 
 结构（照 `spare_face.rs` 的不透明面范式，两个 span、一个 struct）：
 
@@ -204,7 +204,7 @@ impl NesMapped for Page1ResidualFace {
 
 ### §4.2 锚点测试与账本预期
 
-`crates/game-core/src/memmap/nesmap.rs:505` 的 Owner 锚点当前是：
+`crates/legacy-core/src/memmap/nesmap.rs:505` 的 Owner 锚点当前是：
 
 ```rust
 let anchor = (1373 + 23 + 48 + 52 + 4, 224); // = (1500, 224)
@@ -215,7 +215,7 @@ let anchor = (1373 + 23 + 48 + 52 + 4, 224); // = (1500, 224)
 账本重生成（**落地卡执行，本卡不跑**）：
 
 ```bash
-cargo run -q -p game-core --bin nesmap-dump > /tmp/nesmap.json
+cargo run -q -p legacy-core --bin nesmap-dump > /tmp/nesmap.json
 python3 tools/nes_map_check.py --write
 python3 tools/nes_map_check.py --list
 ```
@@ -263,8 +263,8 @@ git status --porcelain              # 本卡只应有本文件（其它未跟踪
 落地卡应额外跑：
 
 ```bash
-cargo test -p game-core --lib memmap
-cargo run -q -p game-core --bin nesmap-dump >/dev/null
+cargo test -p legacy-core --lib memmap
+cargo run -q -p legacy-core --bin nesmap-dump >/dev/null
 python3 tools/nes_map_check.py --list   # Undeclared 应只剩 $01D0-$01FF 48 B（切片一已落时）
 python3 gates/cli.py check
 ```
@@ -299,5 +299,5 @@ python3 -c "d=open('rom/Metroid (USA).nes','rb').read();print(d[16+7*0x4000+0x57
 grep -rnE '\$01[1-9A-F][0-9A-F]\b' refs/m1disasm/SRC/*.asm | grep -v '\.word' || echo 'G: 0 hits'
 # 4) trace 统计（§2.2 脚本原样）
 # 5) Rust 引用
-grep -rnE '0x010[0-5]\b' crates/game-core/src --include=*.rs
+grep -rnE '0x010[0-5]\b' crates/legacy-core/src --include=*.rs
 ```

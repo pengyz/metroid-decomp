@@ -42,7 +42,7 @@ Brinstar 的 `L977B`（`01:977B`，bank1 平铺 `prg[0x577B]`）实测
 | 旧 rust | `0x01` | `0x07` |
 
 旧 rust 的两处来源：
-- `crates/game-core/src/frame/room.rs::load_enemy` 里
+- `crates/legacy-core/src/frame/room.rs::load_enemy` 里
   `let facing_bit = mem.read_wram(ex) & mem.read_ram(SCROLL_DIR) & 0x01;`
   再 `| facing_bit` 进 **bit0** —— 出生帧 `status=1`、`ScrollDir=3` ⇒ 恒 1；
 - `mov_init = [0x01,0x03,0x05,0x06,0x07,…]` 播种写 `en + 0x08`。
@@ -84,7 +84,7 @@ if attribs & 0x80 != 0 {
 }
 ```
 
-`crates/game-core/src/frame/mainloop.rs::enemy_force_speed`。
+`crates/legacy-core/src/frame/mainloop.rs::enemy_force_speed`。
 
 于是旧 rust 的「出生置 bit0 = status & ScrollDir & 1」在
 `ScrollDir` 为奇数（横滚房绝大多数情形）时**恰好**与「朝左」同形，

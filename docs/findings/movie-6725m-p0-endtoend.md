@@ -10,7 +10,7 @@
 
 ```
 frames=28690  joy={f: p1}  joy2={f: p2}（f3265 起 2P，242 条）  caps 每 500 帧
-cargo run -q --release -p game-core --bin rust_screenshot -- \
+cargo run -q --release -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/anyp-full.sched --out /tmp/anyp_out --state-out /tmp/anyp_state.jsonl
 ```
 
@@ -106,7 +106,7 @@ Samus 死亡门（status≠7/8/FF）。
 ## 7. f2249 定谳（2026-11-23 收口）
 
 > 【2026-11-23 更正】§4 的两条候选（判定时刻差 / 半径来源差）**都不是根因**。
-> 真因在 **rust 侧**：`crates/game-core/src/weapon/projectile.rs` 的 `uw_skree_projectiles`
+> 真因在 **rust 侧**：`crates/legacy-core/src/weapon/projectile.rs` 的 `uw_skree_projectiles`
 > 尾部「Samus 5 伤害」是这条径的**简化替身**，它
 
 1. 用硬编码半径 `+4`（`dy < sry+4 && dx < srx+4`）代替 `AreObjectsTouching` 的
@@ -186,7 +186,7 @@ f2249 已不再是分歧点，6600 帧内的变现面**全部一致**。下一�
   得表索引 6 / 0）；`uw_skree_projectiles` **先 `ApplySpeedToPosition` 再把新位置写进
   `PowerUpDraw`** ⇒ 造测试必须按「移动后」摆并反推写入值。
 - `PowerUpDraw` 的 radiusY/X（`$0341/$0342`）**会在绘制该帧时被
-  `crates/game-core/src/render/oam.rs` 从帧数据 blob 字节 1/2 写入**（实测 Skree 帧给
+  `crates/legacy-core/src/render/oam.rs` 从帧数据 blob 字节 1/2 写入**（实测 Skree 帧给
   radiusY=4）⇒ 半径和不是「Samus 半径 + 0」，边界值取决于帧数据，锚测不宜钉死等号，
   只钉「明显超出不碰」。
 
@@ -328,7 +328,7 @@ emu 走 Forwards 分支确定。
 
 ### 11.4 修复与验证
 
-- `crates/game-core/src/samus/handler.rs`：`fire_samus_projectile` 还原为纯分派器；新增
+- `crates/legacy-core/src/samus/handler.rs`：`fire_samus_projectile` 还原为纯分派器；新增
   `fire_samus_projectile_forwards`（原 Forwards 实体）；`samus_jump_check_fire` 的 else 分支改调
   `fire_samus_projectile_forwards`。
 - 锚测 `jump_fire_ignores_up_button`（`JOY1_STATUS=0x48` UP+B、`ANIM_RESET_INDEX=0x0C`

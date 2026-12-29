@@ -16,7 +16,7 @@ X 面用的也是积分件，而不是串的第二字节。
 
 ## 2. 移植侧的两个缺口（本次修复）
 
-`crates/game-core/src/enemy/common.rs::enemy_get_delta_xy` 是纯函数（只吃字节，不持
+`crates/legacy-core/src/enemy/common.rs::enemy_get_delta_xy` 是纯函数（只吃字节，不持
 `Manager`），它的加速分支做了两件错事：
 
 1. **算了不写**：局部 `sub`/`sp` 算完 `let _ = (sub, sp);`，只把 `sp` 当 Δy 返回 ⇒

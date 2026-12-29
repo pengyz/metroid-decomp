@@ -16,8 +16,8 @@
 
 | 车道 | 职责 | 写路径 | 队列源 |
 |---|---|---|---|
-| A 线（port2） | S 批产（引擎批 S1-S7 降序逐卡） | crates/game-core/src/{引擎域} + oracle/subroutines | 施工卡清单 s1..s7 |
-| B 线（porter） | A 批产（区域批 A1-A9）+ 深路径随件 | crates/game-core/src/world/** + frame/（主战场） | 施工卡 A 系+残件表 |
+| A 线（port2） | S 批产（引擎批 S1-S7 降序逐卡） | crates/legacy-core/src/{引擎域} + oracle/subroutines | 施工卡清单 s1..s7 |
+| B 线（porter） | A 批产（区域批 A1-A9）+ 深路径随件 | crates/legacy-core/src/world/** + frame/（主战场） | 施工卡 A 系+残件表 |
 | C 线（decomp） | 证据支援（L2 并案/回归守护/取证包扩面） | tools/oracle/data/status/docs | 卡到簇即响应 |
 | D 线（verifier） | 批审（抽样）+关键件全审+回归把关 | docs/rounds/gates | 交付到达即审（事件驱动） |
 
@@ -38,7 +38,7 @@
 
 ## 三、质量底线（不可降）
 
-1. L2 三方（golden=ROM 执行=game-core）逐卡开启——**golden 自 ROM 产出非手推**；
+1. L2 三方（golden=ROM 执行=legacy-core）逐卡开启——**golden 自 ROM 产出非手推**；
 2. L3/L4 回归全绿保持（账面机制显式记缺口，账清转 strict）；
 3. D4 保真（bug 保留+注）、Evidence=刚打印输出原文、证据指针可复现；
 4. 复审 verdict=pass 才算卡完成（批审抽样≠免审）。

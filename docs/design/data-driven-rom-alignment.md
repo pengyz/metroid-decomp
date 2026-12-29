@@ -15,9 +15,9 @@
 （jsr/lda 指令流=代码）；②common_sprite_data.asm 纯数据表（PtrTableEntry/.byte 帧）；
 ③constants_ram.asm=**映射元数据**（域结构定义输入），代码数据两侧共用。
 
-## 1. 代码侧→game-core 对齐
+## 1. 代码侧→legacy-core 对齐
 
-| m1disasm | game-core | 说明 |
+| m1disasm | legacy-core | 说明 |
 |---|---|---|
 | prg7_engine.asm（引擎：NMI/MainLoop/UpdateWorld/Samus 族） | kernel/input/world/samus/weapon/enemy/pickup/ui 域方法 | 纯逻辑（无 I/O/确定性（虚拟时钟+GameRng））。【2026-10-24 更正】kernel→frame（词汇归一：asm-rust-module-mapping.md §1）；引擎帧管线核→frame/，域例程→域件 |
 | prg0-6 + areas_common.asm | world/rooms 逻辑（区域规则）+ enemy（EnemyMove $8058 族——common.rs 已折） | 逻辑归 core |
@@ -35,7 +35,7 @@
 
 ## 3. 对齐原则（数据驱动架构）
 
-1. **代码只进 game-core**（纯逻辑/确定性），**数据只进 game-data**（ROM 直读/解析）——
+1. **代码只进 legacy-core**（纯逻辑/确定性），**数据只进 game-data**（ROM 直读/解析）——
    m1disasm 代码/数据分离形 = 架构两层红线的取证基础。
 2. 数据表读取径=bank:addr 直读（bank7 固定 $C000；$8000 槽按 window_bank 索引
    （L2In.window_bank 契约——l2ports.rs））；**表值不进代码常量**（数据驱动）。

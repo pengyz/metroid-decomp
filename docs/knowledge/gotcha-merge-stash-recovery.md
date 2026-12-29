@@ -30,5 +30,5 @@ merge（"Merge branch 'porter'"）可能丢失 staged working tree 变更（stas
 ## 证据
 
 - **stash@{0}（14090744（"WIP on master: 3fc0c7f0"（08:02:13（merge 前被 stash（另一窗 merge 工作流）））））**（frame.rs 131+ lines（块 131/142 实现+测试）+mod.rs 73+ lines）
-- **恢复**：`git restore --source=14090744 -- crates/game-core/src/engine/frame.rs`（干净 fast-forward（当前 frame.rs=块 132（stash=块 132+块 131/142）））
+- **恢复**：`git restore --source=14090744 -- crates/legacy-core/src/engine/frame.rs`（干净 fast-forward（当前 frame.rs=块 132（stash=块 132+块 131/142）））
 - **六实现全在**（grep 实录（apply_samus_slot_search/check_samus_table_compare/dispatch_samus_anim_base（块 131）+get_table_ptr/get_enemy_type_facing/apply_enemy_inc_dec（块 142）（pub fn ×1（各））））

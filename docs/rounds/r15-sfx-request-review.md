@@ -28,7 +28,7 @@
 | 无效臂 | `:F56C` metroid ⇒ `SFX_MetroidHit($CBD2)` + `ExplodeEnemy@exit`（`$F673 = ldx PageIndex/rts`，不清旗标）；非 metroid ⇒ `SFX_Metal($CBB8)` + `UpdateEnemyCommon@clearIsHitFlags` |
 | 冰冻臂 | `:F515 sta prevStatus`（裸 status）→ `$40→data0D` → metroid 补 `health←5` + `GotoClearCurrentMetroidLatchAndMetroidOnSamus`；非 metroid 径不清 isHit |
 | 瞬杀 | `:F5D6 cpy #$0B / F5DA cpy #$81`（`constants.asm:127 wa_ScrewAttack=$81`；`07:F2AD a9 81 9d 0e 04`） |
-| 回归 | `crates/game-core/src/frame/tests_enemy_react_sfx.rs` 16 例（含 miniboss 波束 `y_reg=type` 唯一可观测分支）；`crates/game-core/src/samus/handler.rs` 波束 `$CBC6` bit0、冰束 `$CBB4` bit4 |
+| 回归 | `crates/legacy-core/src/frame/tests_enemy_react_sfx.rs` 16 例（含 miniboss 波束 `y_reg=type` 唯一可观测分支）；`crates/legacy-core/src/samus/handler.rs` 波束 `$CBC6` bit0、冰束 `$CBB4` bit4 |
 
 ## 3. 回归与门禁
 

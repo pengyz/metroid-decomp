@@ -1,6 +1,6 @@
 # findings：L3 采样迁移（task-24 3b/3c/⑤）——endFrame→spin-exit 全案记录
 
-> 状态：**3b/3c/⑤ 已迁移**（2026-10-16）；② game-core 导出器=共享面待缝（§4）。
+> 状态：**3b/3c/⑤ 已迁移**（2026-10-16）；② legacy-core 导出器=共享面待缝（§4）。
 > 依据：task-13 契约 §5 实施序 3/3b/步 4（v5 四裁生效版）+ r12 遗留-1。
 
 ## 1. 采样点迁移（3b）
@@ -42,17 +42,17 @@ spin 出口 $1A **恒 1**（成环标志=spin 出口同源，退出=1）——3c
 - ③ R2 残余核查：diff_traces per-leg 键消费/混态禁置守卫/恒 1 门控注全数在位
   （259-295 行），docstring 无「帧末采样」残留措辞——③ 收口。
 
-## 5. ② game-core 导出器（spin 出口采样）——共享面待缝（显式未完）
+## 5. ② legacy-core 导出器（spin 出口采样）——共享面待缝（显式未完）
 
 l3-dump 现状=**tick_frame() 末 watch_snapshot()**（tick 内序：NMI 尾写 1→唤醒→帧工作→
 清 0→spin yield；tick 末快照落在清 0 后=**旧口径同病**）。spin 出口采样需 tick 内缝
-（NMI 后/唤醒点快照）——game-core 无既有钩子（tick_frame 一体）；
-**请求 game-core 侧最小缝**（porter 域，共享面通报制）：`tick_frame` 内唤醒点后
+（NMI 后/唤醒点快照）——legacy-core 无既有钩子（tick_frame 一体）；
+**请求 legacy-core 侧最小缝**（porter 域，共享面通报制）：`tick_frame` 内唤醒点后
 快照回调或 `spin_exit_snapshot()` 半步 API。缝就位后 l3-dump 采样迁 §1 同点+
 dump_manifest 落 `sample_point=spin-exit`+恒 1 断言 B 跑实测。
 
 ## 6. 遗留
 
 1. ②（上节）——L3 首跑 B 的最后前置；
-2. 行集对账（game-core 腿 295 行同源对齐或显式排除缺帧行）随 ② 一并；
+2. 行集对账（legacy-core 腿 295 行同源对齐或显式排除缺帧行）随 ② 一并；
 3. samus-move3 场景迁移（首批双场景之二，②后随迁）。

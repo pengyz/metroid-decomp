@@ -8,7 +8,7 @@
 1. **「每 tick 尾无条件 INC」不是实际形态**：Rust 的 `$2D` 有 4 个写入点（`tail`/`settle`/`sentinel`/`pending`，见 #431 §2），本窗口产生额外值的是前三类。把 `tail` 单独挪到「迭代完成」并不能消除 12 帧差。
 2. **12 帧额外自增的真实结构**：`f2/f5`（settle）、`f6/f13`（sentinel）、`f8/f9/f14/f15/f16`（tail，title 臂 `$0B=0x16` 执行中）、`f19/f20/f28`（tail，FCEUX 帧末 `$2D` 可读 A 级三帧，`E.inc=0`）。
 3. **根因在 boot 初始化被压缩成一拍**，不在 inc 点位：FCEUX 在 `f1–f16` **一次 C0BC/C114 都没有**（仍在 init 的 `WaitNMIPass` 链内，`$2D=FF` 不可读），Rust 在 `f1` 就已进入 MainLoop（`uip` 从 f1 起、f3 起每拍 LOOP）。Rust 用一拍跑完了 ROM 用约 12 个 NMI 周期的 boot init（`boot_pre_spin` + title 臂推进是帧原子），于是「同样 12 个未来迭代被提前执行并各 inc 一次」。
-4. 因此本卡按否证交：**在 `crates/game-core/src/frame/` 的 inc 面内不存在能同时满足「f1–f60 FC 与 FCEUX 逐帧相等」的修法**；正确实现需把 `boot_pre_spin`/`MoreInit` 的 `WaitNMIPass` 建模为**跨帧可恢复状态机**（每个等待消耗一拍、不产生新 MainLoop 迭代），或接受 12 帧相位差并另开卡。
+4. 因此本卡按否证交：**在 `crates/legacy-core/src/frame/` 的 inc 面内不存在能同时满足「f1–f60 FC 与 FCEUX 逐帧相等」的修法**；正确实现需把 `boot_pre_spin`/`MoreInit` 的 `WaitNMIPass` 建模为**跨帧可恢复状态机**（每个等待消耗一拍、不产生新 MainLoop 迭代），或接受 12 帧相位差并另开卡。
 
 ## §1 先红（卡面 item1）
 
@@ -37,7 +37,7 @@ PY
 - 在 `frame/tick.rs` 的 tail 条件上做「所有门队列都推迟自增（不只 title 链）」：f20 组推迟，但 f8/f9/f14/15/16（无门）不变，settle/sentinel 仍各 inc ⇒ 差额从 12 降到 7，且 span 收口拍把差额转移到 f26/f27，`card_e_animi_anchor` 相位不变但 TAS 首分歧未离开 f467。
 - 「冻结第一拍自增」只在 f1 生效、不动 f2–f16；该形按帧号门控，违反卡面 item5，**不保留、不作为证据**。
 
-实验 A 的最小可重放 diff（对 `crates/game-core/src/frame/tick.rs`，仅用于复核「门队列不是主因」；**未入库**）：
+实验 A 的最小可重放 diff（对 `crates/legacy-core/src/frame/tick.rs`，仅用于复核「门队列不是主因」；**未入库**）：
 
 ```diff
 -    if title_chain_iter && !mem.iter_gates.is_empty() {

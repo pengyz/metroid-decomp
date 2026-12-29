@@ -36,7 +36,7 @@ N(f) ⇔ E[f]!=E[f-1]
 
 ### 1.2 Rust 停拍
 
-`crates/game-core/src/frame/engine.rs:128-135` 在**该拍主循环之前**调用 `on_spin_exit(&mem)`（`rust_screenshot.rs:631-633` 在此 push state 行）；`main_loop_iter` 在同文件 `:189` 之后才执行，`iter_bogged(1)` 又在 `frame/tick.rs:756` 的 `main_loop_iter` **尾部**执行。⇒ 一帧被判 bogged 的那一拍，state 行**已经先落盘**。缺行对应的是 `in_span`（`engine.rs:134` 不采样；`:191-194` 把门队列长度写进 `iter_span_left`）或 title 续段，不是 bogged。
+`crates/legacy-core/src/frame/engine.rs:128-135` 在**该拍主循环之前**调用 `on_spin_exit(&mem)`（`rust_screenshot.rs:631-633` 在此 push state 行）；`main_loop_iter` 在同文件 `:189` 之后才执行，`iter_bogged(1)` 又在 `frame/tick.rs:756` 的 `main_loop_iter` **尾部**执行。⇒ 一帧被判 bogged 的那一拍，state 行**已经先落盘**。缺行对应的是 `in_span`（`engine.rs:134` 不采样；`:191-194` 把门队列长度写进 `iter_span_left`）或 title 续段，不是 bogged。
 
 因此本卡不能用「有行/无行」判 Rust 是否停拍，改用计费公式：
 

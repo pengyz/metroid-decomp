@@ -1,16 +1,16 @@
-# 数据驱动架构重组·game-core 逻辑（用户裁定（认可（数据驱动架构）））
+# 数据驱动架构重组·legacy-core 逻辑（用户裁定（认可（数据驱动架构）））
 
-## 1. game-core 逻辑设计（消费 game-data（纯数据））
+## 1. legacy-core 逻辑设计（消费 game-data（纯数据））
 
 ### 1.1 逻辑识别（m1disasm 结构（代码/数据分离））
 
 **逻辑识别**（m1disasm 结构（代码/数据分离）（refs/m1disasm/SRC/（prg0_title.asm/prg1_brinstar.asm/.../prg7_engine.asm（代码（子程序（bank:addr）））））：
 - prg0_title.asm/prg1_brinstar.asm/.../prg7_engine.asm（代码（子程序（bank:addr）））
-- 代码/数据分离：game-core=逻辑（消费 game-data（纯数据））
+- 代码/数据分离：legacy-core=逻辑（消费 game-data（纯数据））
 
-### 1.2 game-core 逻辑设计（kernel/+input/+render/+world/{areas,rooms,structures,items}/+samus/+weapon/+enemy/+pickup/+ui/{hud,password}/+title/+ending/+sound/{sfx,music}/+engine/{frame,nmi,boot}/+memmap/）
+### 1.2 legacy-core 逻辑设计（kernel/+input/+render/+world/{areas,rooms,structures,items}/+samus/+weapon/+enemy/+pickup/+ui/{hud,password}/+title/+ending/+sound/{sfx,music}/+engine/{frame,nmi,boot}/+memmap/）
 
-**game-core 逻辑设计**（消费 game-data（纯数据））：
+**legacy-core 逻辑设计**（消费 game-data（纯数据））：
 - kernel/：帧管线核心（tick/SpriteAllocator/EnemyAi/World/ApuFrame）
   > 【2026-10-24 更正】词汇归一（asm-rust-module-mapping.md §1 三形裁决）：帧管线核正典名=
   > **frame/**；kernel/ 与 engine/{frame,nmi,boot} 双称"帧管线核心"矛盾已裁——engine/=1:1
@@ -33,8 +33,8 @@
 
 **refs 引用必写**（bank:addr 引证（A 级原文））：
 - prg0_title.asm/prg1_brinstar.asm/.../prg7_engine.asm（代码（子程序（bank:addr）））
-- 代码/数据分离：game-core=逻辑（消费 game-data（纯数据））
+- 代码/数据分离：legacy-core=逻辑（消费 game-data（纯数据））
 
 ## 3. 交付判据
 
-设计文档实录（docs/design/data-driven-gamecore.md（game-core 逻辑设计（消费 game-data（纯数据））））——「候令」禁用。
+设计文档实录（docs/design/data-driven-gamecore.md（legacy-core 逻辑设计（消费 game-data（纯数据））））——「候令」禁用。

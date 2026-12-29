@@ -77,7 +77,7 @@ python3 -u tools/tas_replay_diff.py replay \
 
 ## 5. f22895 的 11 个差异字节（A 级）
 
-槽布局按 `crates/game-core/src/enemy/state.rs:18-40`（y,x,speedY,speedX,isHit,data05,data06,speedSubX,movementIndex,delay,data0A,health,prevStatus,data0D,weaponAction,specialAttribs）。
+槽布局按 `crates/legacy-core/src/enemy/state.rs:18-40`（y,x,speedY,speedX,isHit,data05,data06,speedSubX,movementIndex,delay,data0A,health,prevStatus,data0D,weaponAction,specialAttribs）。
 
 | 地址 | 字段 | emu | rust | 差 |
 |---|---|---|---|---|
@@ -109,7 +109,7 @@ python3 -u tools/tas_replay_diff.py replay \
 
 ## 7. C 级假设（只登记，不修）
 
-1. **C 级（主）**：槽0 的 `data0A`（crawler 朝向）emu 2 / rust 3、同时 `y`/`x` 各差 1 ⇒ 最像是「槽0 这只爬行敌在某次转角/移动分支上走了另一条路」，位移差再向下游传播。对应实现 `crates/game-core/src/enemy/crawler.rs:150-170`（`crawler_outside_corner_check` 的探径成功/失败分支、`data0A = next_o` 与 `reorient`）。
+1. **C 级（主）**：槽0 的 `data0A`（crawler 朝向）emu 2 / rust 3、同时 `y`/`x` 各差 1 ⇒ 最像是「槽0 这只爬行敌在某次转角/移动分支上走了另一条路」，位移差再向下游传播。对应实现 `crates/legacy-core/src/enemy/crawler.rs:150-170`（`crawler_outside_corner_check` 的探径成功/失败分支、`data0A = next_o` 与 `reorient`）。
 2. **C 级（次）**：槽1–5 的 `data05` bit6(0x40) 差在方向与幅度上互不一致（有的 emu 置位、有的 rust 置位），更像 f22895 之后绘制/动画顺序变化的**瞬态**而非独立根因；`framework.rs:712` 每帧写 `data05` 可见位的邻近位可作线索。
 3. **独立待办（不属本轮首分歧）**：`docs/findings/tas-divergence-f2151.md` 与 thread seq19 记录的一帧差——ROM `prg7_engine.asm:6141-6158` 是「先 `inc` 再 `cmp #$19`，本帧到 `$19` 即死」，当前 Rust 为 `timer >= 0x19 → 死，否则 +1`，从 `0x18` 起恒晚一帧。本轮 f22895 时 `$0406` 相同，尚无证据链表明它触发本帧，但整片后续仍可能撞上，建议单独开卡修（1 行 + 2 单测）。
 

@@ -9,10 +9,10 @@
 
 | 位置 | 旧形 | asm 锚 | ROM 字节 | 修复 |
 |---|---|---|---|---|
-| `crates/game-core/src/enemy/pipe_bug.rs:57` | `data05 & 0x80 != 0` | `refs/m1disasm/SRC/enemies/pipe_bug.asm:48-52` | `bank01:9B74 = 0A`（ASL）、`bank01:9B75 = 30 1E`（BMI @exit） | `93bd4ae5` |
-| `crates/game-core/src/enemy/metroid.rs:102` | `data05 & 0x80 != 0` | `refs/m1disasm/SRC/enemies/metroid.asm:13-16` | `bank03:97FB = 0A`、`bank03:97FC = 30` | `b59f48fb` |
+| `crates/legacy-core/src/enemy/pipe_bug.rs:57` | `data05 & 0x80 != 0` | `refs/m1disasm/SRC/enemies/pipe_bug.asm:48-52` | `bank01:9B74 = 0A`（ASL）、`bank01:9B75 = 30 1E`（BMI @exit） | `93bd4ae5` |
+| `crates/legacy-core/src/enemy/metroid.rs:102` | `data05 & 0x80 != 0` | `refs/m1disasm/SRC/enemies/metroid.asm:13-16` | `bank03:97FB = 0A`、`bank03:97FC = 30` | `b59f48fb` |
 
-同族的**正确**写法（已按 bit6，可作为交叉校验）：`crates/game-core/src/enemy/motion.rs:257`
+同族的**正确**写法（已按 bit6，可作为交叉校验）：`crates/legacy-core/src/enemy/motion.rs:257`
 （`EnemyMove ; 01:8058`）、`enemy/framework.rs:587`（`07:F3BE` Resting）、`:611`（`07:F3E6`
 Active）、`enemy/rinka.rs:107`、`enemy/kraid.rs:265`。
 

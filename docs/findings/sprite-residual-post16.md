@@ -223,12 +223,12 @@ EOF
 ### 4.3 机制指针（B 级）
 
 - ROM：`DrawEnemy ; 07:DD8B`（`refs/m1disasm/SRC/prg7_engine.asm:6061`）读 `EnsExtra.0.animFrame,x`；`$FF` 走 `ClearObjectCntrl ; 07:DF2D`（`:6068` 的 `jmp`），否则 `asl/tay` 后按 **bit7 选 `EnFramePtrTable1/2`** 取帧指针（`:6081-6097`）。⇒ 帧表落点由 `animFrame` 的 bit7 与低 7 位共同决定，`$A0`→`$A2` 的差等价于 `animFrame` 相差 1（同表内相邻项）。
-- Rust：`crates/game-core/src/render/enemy_sprite.rs:90` 同源取 `mem.ens_face(x).anim_frame()`；`:92` 帧空（`$FF`）时只 `set_obj_cntrl(0)` 返回，是否把剩余 OAM 槽置为停泊值由后续 `draw_sprite_stream`（`crates/game-core/src/render/oam.rs:81-104`，`oy=sy+dy-1`、`ox=sx+dx`）决定。
+- Rust：`crates/legacy-core/src/render/enemy_sprite.rs:90` 同源取 `mem.ens_face(x).anim_frame()`；`:92` 帧空（`$FF`）时只 `set_obj_cntrl(0)` 返回，是否把剩余 OAM 槽置为停泊值由后续 `draw_sprite_stream`（`crates/legacy-core/src/render/oam.rs:81-104`，`oy=sy+dy-1`、`ox=sx+dx`）决定。
 - 由于两腿 `EnsExtra.animFrame` 字节相同（§4.1），`$A0/$A2` 不可能来自 `animFrame` 数值差 ⇒ 剩余可能：①两侧对**同一 OAM 槽号**归属了不同对象（绘制顺序/槽位复用不同）；②同一对象但 rust 多取了一次帧表偏移（例如把 `hi` 位或 place 数据混入）；③rust 未复刻 ROM 的「空白帧 → 清剩余槽」路径而留下上一帧条目。三者都指向**绘制路径**，不是 `metroid.rs`/`sidehopper.rs` 的敌人状态逻辑。
 
 ### 4.4 下一步（未完成，需代码写面）
 
-1. 在 `draw_at` 入口打印 `(x, animFrame, frame_ptr_offset, oam_page_pos)`（临时探针，属 `crates/game-core/src/` 写面，需另开卡）；用同帧 emu 的 `$0200` 页反推每个对象的起始槽，确认槽 30 归属。
+1. 在 `draw_at` 入口打印 `(x, animFrame, frame_ptr_offset, oam_page_pos)`（临时探针，属 `crates/legacy-core/src/` 写面，需另开卡）；用同帧 emu 的 `$0200` 页反推每个对象的起始槽，确认槽 30 归属。
 2. 对照 ROM `07:DD8B` 的 `ClearObjectCntrl`（`:6097` 之后）与 rust 的空白帧早退分支，核对「剩余槽停泊」是否一致。
 3. 只有在①–③中定位到一个之后，才考虑改渲染代码；本卡只交定界。
 
@@ -258,7 +258,7 @@ EOF
 | c1701/c1709 状态 0 差 | §1.6 命令与输出 | A |
 | 槽 30/31 tile `$A0` vs `$A2`、35–39 停泊差 | §1.6 表 | A |
 | `choose_phase` 重复帧取 live | `tools/movie_ref/fc_align.py:93,126-130` | B |
-| 帧表由 `animFrame` bit7/低7位选表 | `refs/m1disasm/SRC/prg7_engine.asm:6061-6097`；`crates/game-core/src/render/enemy_sprite.rs:90-92` | B |
+| 帧表由 `animFrame` bit7/低7位选表 | `refs/m1disasm/SRC/prg7_engine.asm:6061-6097`；`crates/legacy-core/src/render/enemy_sprite.rs:90-92` | B |
 | 换房窗 live 不可比 | `tools/movie_ref/fc_align.py:9` 注释 + 本卡 §3 观测 | B |
 
 ## 8. 未覆盖

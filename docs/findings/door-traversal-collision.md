@@ -2,7 +2,7 @@
 
 > 卡片：`tsk_01M8BQPY4TW3E4S1J4THHW`「无 poke 可玩穿门：门格碰撞瓦 `$A1` 写入链与到达性」。
 > 取证日期：2026-11-26。HEAD = `d2fea892`（树里另有 #95 已验收未入库的 9 个改动，与本文无关）。
-> 结论级别：A（字节/汇编行可复现）+ 测试（`cargo test -p game-core --lib door_traversal_tests / jump_apex_tests`）。
+> 结论级别：A（字节/汇编行可复现）+ 测试（`cargo test -p legacy-core --lib door_traversal_tests / jump_apex_tests`）。
 
 ## 0. 结论（先看这四条）
 
@@ -21,10 +21,10 @@
 
 ```bash
 # 门瓦 / 走到门格 / 进门触发（3 条）
-cargo test -p game-core --lib world::tests
+cargo test -p legacy-core --lib world::tests
 
 # 跳跃顶点（3 条）
-cargo test -p game-core --lib jump_apex_tests
+cargo test -p legacy-core --lib jump_apex_tests
 ```
 
 输出应为 `test result: ok. 3 passed` ×2（合计 6 条新增测试；`cargo test -q --workspace` 本机实测
@@ -33,7 +33,7 @@ cargo test -p game-core --lib jump_apex_tests
 ### 1.1 「无 poke 走到门格并触发进门」的可复跑命令（收窄口径）
 
 ```bash
-cargo test -p game-core --lib world::tests -- --nocapture
+cargo test -p legacy-core --lib world::tests -- --nocapture
 ```
 
 期望输出（本机实跑，逐字）：
@@ -62,9 +62,9 @@ test result: ok. 3 passed; 0 failed; 0 ignored; ... ; 1109 filtered out
 **这不是「完整穿门」**：房间号/MapPos 切换要走门对象链与滚动状态机，见 §5.1。命令里不含任何 `--poke`，
 输入只有 `mem.joy1` 的 LEFT 位，走 `read_joy_pads` 的真采样路径。
 
-- 门格三条在 `crates/game-core/src/world/tests.rs`（测试面文件，`no-raw-addr` 棘轮不计生产面；
+- 门格三条在 `crates/legacy-core/src/world/tests.rs`（测试面文件，`no-raw-addr` 棘轮不计生产面；
   读值全走 typed 访问器：`mem.samus()`、`set_in_area`、`door_entry_status`、`read_joy_pads`）。
-- 跳跃三条在 `crates/game-core/src/samus/physics.rs` 的 `#[cfg(test)] mod jump_apex_tests`。
+- 跳跃三条在 `crates/legacy-core/src/samus/physics.rs` 的 `#[cfg(test)] mod jump_apex_tests`。
 
 ## 2. 门格碰撞瓦的证据链
 
@@ -76,7 +76,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; ... ; 1109 filtered out
 | 4 | 门对象信息字节 `.byte re_Door, $A0 \| (0<<4) \| doorType_Blue`；`doorType_Blue = 1` | `refs/m1disasm/SRC/brinstar/rooms.asm:83` / `:121`；`refs/m1disasm/SRC/constants.asm:51` |
 | 5 | 逐点读房间瓦的分派：`cmp #$4E` ⇒ 子弹打门；`cmp #$A0` ⇒ `SamusDoorData` 加 1；`cmp #$A1` ⇒ 加 2；`<$80` 固实、`$80-$9F` 可炸、`≥$A0` 可走 | `refs/m1disasm/SRC/prg7_engine.asm` 07:E7E6-07:E813 |
 
-Rust 侧瓦判据（唯一实现）：`crates/game-core/src/world/room_ram.rs:51`
+Rust 侧瓦判据（唯一实现）：`crates/legacy-core/src/world/room_ram.rs:51`
 `tile_blocks_non_projectile(tile) = tile < 0xA0`。
 
 ### 2.1 房 5 实测瓦面（测试 `room5_door_tiles_are_a0_not_a1`）
@@ -114,7 +114,7 @@ $58 = 0x11   ((1<<4) | 1，1=左门、1=进门那拍的 status)
 status = 5   (sa_Door)
 ```
 
-实现：`crates/game-core/src/samus/physics.rs:1395` `samus_enter_door`。
+实现：`crates/legacy-core/src/samus/physics.rs:1395` `samus_enter_door`。
 
 > 口径说明：卡面写的「`$56` 1→5」是**门滚动状态机**（`scroll_door`，`world/update.rs:24`）里的
 > `DoorEntryStatus` 取值 1..4 + 出门态 5；`$8B13` 这一步写的是 bit7（`0x80`），两者不是同一个量。
@@ -127,7 +127,7 @@ status = 5   (sa_Door)
 | `SetSamusJump`(07:CFC3)：`SamusJumpDsplcmnt←0`、`speedY←$FC`、`SamusAccelY←$18`（高跳 gear `$12`） | `refs/m1disasm/SRC/prg7_engine.asm:3435-3460` |
 | `SamusJump`(07:D002)：上升中 `cmp #$20`，**只有 JUMP 未按住**才 `StopVertMovement` | 同上 `:3455-3481` |
 | `MoveSamusUp`(07:E49B) 逐像素 `inc SamusJumpDsplcmnt`；`MoveSamusDown`(07:E4E9) 逐像素 `dec` | 同上 |
-| 积分器 `VertAccelerate`(07:E37A)：`speed_f += accel` 进位入 `speed_i`，`subpix += speed_f` 进位入位移；上升钳位 -6 / 下降 +5 | `crates/game-core/src/samus/integrators.rs` `int_y`（证明级：2^32 穷举） |
+| 积分器 `VertAccelerate`(07:E37A)：`speed_f += accel` 进位入 `speed_i`，`subpix += speed_f` 进位入位移；上升钳位 -6 / 下降 +5 | `crates/legacy-core/src/samus/integrators.rs` `int_y`（证明级：2^32 穷举） |
 
 按同一积分器逐帧算：
 
@@ -195,7 +195,7 @@ y=071` 贴住门，但 **`probe_tile=4E`（关门瓦），不是 `$A0`** —— 
 按 ROM 语义 `$4E` 不触发 `$58`（只有 `≥$A0` 才置 `SamusDoorData`）。
 再在同一位置开枪（`735-745 B`）后重跑：`probe_tile` 仍是 `4E`、门槽 `0/0/2/0` 不变、
 `$58` 仍 0 ⇒ **E2E 里"打门"没有把门打开**。
-对照组：`cargo test -q -p game-core --lib weapon::projectile` → **13 passed / 0 failed**
+对照组：`cargo test -q -p legacy-core --lib weapon::projectile` → **13 passed / 0 failed**
 （子弹命中 `$4E` → `samus_projectile_hit_door_or_statue` 的链在单测面是通的）。
 
 **因此端到端未达成的原因是两层前置缺口，不是脚本写法**：
@@ -212,10 +212,10 @@ y=071` 贴住门，但 **`probe_tile=4E`（关门瓦），不是 `$A0`** —— 
 复跑：
 
 ```bash
-cargo test -p game-core --lib world::tests::door_chain_runs_from_tile_to_load_request -- --nocapture
+cargo test -p legacy-core --lib world::tests::door_chain_runs_from_tile_to_load_request -- --nocapture
 ```
 
-逐帧读数（实测，`crates/game-core/src/world/tests.rs` 的 4 条断言钉死）：
+逐帧读数（实测，`crates/legacy-core/src/world/tests.rs` 的 4 条断言钉死）：
 
 | 阶段 | 读数 |
 |---|---|

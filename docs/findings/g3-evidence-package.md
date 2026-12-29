@@ -65,7 +65,7 @@
   ② window_bank=7 显式携带（README 契约面：L2In.window_bank 同取）；
   ③ **写集面**：RAM 写（$0000-$07FF 归一）vs APU 写（$4000 族——非 RAM 不记）——
   g3-004 注（LoadSFXData APU 写不入 out.writes）；
-- **验收协同**：窗形修落→ROM golden 抓取→六案三方对拍（golden==6502 核==game-core）
+- **验收协同**：窗形修落→ROM golden 抓取→六案三方对拍（golden==6502 核==legacy-core）
   ——verdict pass 前置=ROM golden 替换（质量底线 #1）。
 
 ## 7. stops 面协同参照（porter 修面——jmp 间接案例边界设计）

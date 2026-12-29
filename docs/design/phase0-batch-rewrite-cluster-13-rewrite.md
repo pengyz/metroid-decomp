@@ -24,7 +24,7 @@
 
 ### 第二步：域结构（render::sprite（精灵渲染））
 
-- **域方法**（`crates/game-core/src/render/sprite.rs:28`）：`render_sprites`（精灵渲染（R-mv-2 速度积分面））——RAM 态→SpriteState→UpdateSparkleSprites（87CF 族）→写回
+- **域方法**（`crates/legacy-core/src/render/sprite.rs:28`）：`render_sprites`（精灵渲染（R-mv-2 速度积分面））——RAM 态→SpriteState→UpdateSparkleSprites（87CF 族）→写回
 - **语义命名**（data/naming 台账 A/B 级）：render_sprites（域内行为簇（语义命名（A 级实录）））
 
 ### 第三步：memmap 适配（RAM 态→SpriteState）
@@ -40,7 +40,7 @@
 ### 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/render/sprite.rs`（render_sprites）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/render/sprite.rs`（render_sprites）
 
 ### 第六步：registry 登记+独立复审
 

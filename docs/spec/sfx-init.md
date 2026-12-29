@@ -140,7 +140,7 @@ PY
 输出 15 行；去掉两行 `GotoInitSFXData`/`GotoInitSFXData2` 自身的 `jmp`（它们是包装，不是第 14/15 个
 调用者）⇒ 13 个 SFXInit 例程。
 
-## 5. Rust 落点（`crates/game-core/src/sound/`）
+## 5. Rust 落点（`crates/legacy-core/src/sound/`）
 
 | ROM | Rust | 形态 |
 |---|---|---|

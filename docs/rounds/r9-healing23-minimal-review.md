@@ -18,7 +18,7 @@
 
 ## 二、事一：`5ff70e3c` 载房掉帧窗五点校准
 
-### 2.1 第 1 步：抄出实际写的五点（`crates/game-core/src/frame/room.rs:1245-1251`）
+### 2.1 第 1 步：抄出实际写的五点（`crates/legacy-core/src/frame/room.rs:1245-1251`）
 
 ```rust
 const POINTS: [(u32, u32, &str); 5] = [
@@ -175,7 +175,7 @@ id23 1024 / id24 160 / id25 64 / id27 1968 …… 见脚本输出，**29/29 True
 `tools/bake_gfx_blocks.py` 亦然）——**"无人引用但仍存在"的陈述成立**。
 
 **追加第四份等价性（实施方未验，我补验）**：被删掉的 `gfx_info` 手写 13 臂 match
-（`git show d154544a^:crates/game-core/src/frame/gfx.rs`），我解析源码里的数字与
+（`git show d154544a^:crates/legacy-core/src/frame/gfx.rs`），我解析源码里的数字与
 `GFX_INFO[id*7..id*7+7]` 比对：
 
 ```
@@ -212,7 +212,7 @@ arms = [0,4,5,7,8,9,20,21,22,23,24,25,27]（13 条）
 **但是（这条必须写进裁定）——HEAD 已经依赖该扩展：**
 
 ```
-git status --short        → （复核开始时）M crates/game-core/src/frame/boot.rs
+git status --short        → （复核开始时）M crates/legacy-core/src/frame/boot.rs
 git diff HEAD -- boot.rs  →  - 删除 boot.rs 内第 4 份 load_gfx（usize 版简版副本）
                              + for id in [3u8, 4, 5, 6, 25, 22] { super::gfx::load_gfx(mem, id); }
 现在：git log -1 → 53b965ae "LoadGFX 双实现归一——InitBank1 简版副本并入全形"
@@ -282,7 +282,7 @@ git diff HEAD -- boot.rs  →  - 删除 boot.rs 内第 4 份 load_gfx（usize �
 
 | # | 级别 | 问题 |
 |---|---|---|
-| B1 | 低（已被 53b965ae 补） | commit message「此前被实现了**三遍**」**漏计第 4 份**：`d154544a^:crates/game-core/src/frame/boot.rs` 的 `pub fn load_gfx(mem: &mut FrameMemory, id: usize)` 是独立**简版且语义不同**的副本（缺 BankSwitch 双切/描述子倒序拷/`$05/$06` 归零）。三遍→**四遍**。该遗漏已由 `53b965ae`（14:49）修正，其消息同样定位为「第四份重复」 |
+| B1 | 低（已被 53b965ae 补） | commit message「此前被实现了**三遍**」**漏计第 4 份**：`d154544a^:crates/legacy-core/src/frame/boot.rs` 的 `pub fn load_gfx(mem: &mut FrameMemory, id: usize)` 是独立**简版且语义不同**的副本（缺 BankSwitch 双切/描述子倒序拷/`$05/$06` 归零）。三遍→**四遍**。该遗漏已由 `53b965ae`（14:49）修正，其消息同样定位为「第四份重复」 |
 | B2 | **中** | 「零行为变化」的 PPU 证据用 `case-password-justin.sched`。无论该用例是否触发 `init_bank1`（`boot.rs:252` 在 bank-init 派发表 index=1），**提交时点的 Brinstar 载入走的是 `boot.rs` 自己的第 4 份 `load_gfx`（usize 版），根本不经过 `frame::gfx::gfx_info/gfx_block`** ⇒ 该 PPU 证据对 id 3/6 经新实现的首载**零覆盖**，与工作树补件改动的正是这条路径不重合 |
 | B3 | **中** | HEAD（`53b965ae`）的 `init_bank1` 把 id 3/6 送入本函数，**依赖本 commit 的 16-id 扩面才不 panic**；但 d154544a 的"潜在扩展/零行为变化"表述未提此事（当时该改动尚在未提交工作树，我实测 `git blame`=Not Committed Yet，复核期间被并行实施方提交为 53b965ae）→ 只读 d154544a 会误判扩面为空转；须与 53b965ae 合读 |
 | B4 | 低 | `gfx_id` 常量模块仍只有 13 个 id，**缺 `BRIN_BG1 = 3`、`BRIN_SPRITES = 6`**；而这些 id 现已被 `init_bank1` 使用（工作树）。"单一真源"在常量面仍未补齐，仍是"magic number 与常量模块两份" |
@@ -325,9 +325,9 @@ sed -n '98p' docs/findings/load-window-multipoint-calibration.md
 
 # 事二：三份等价性（见 §3.1-3.3 脚本，输出应为 True / 29-29 True / 13-13 True）
 # 事二：第 4 份副本与工作树依赖
-git show d154544a^:crates/game-core/src/frame/boot.rs | grep -n "pub fn load_gfx(mem: &mut FrameMemory, id: usize)"
-git diff HEAD -- crates/game-core/src/frame/boot.rs | head -40
-git blame -L 287,288 --date=short crates/game-core/src/frame/boot.rs
+git show d154544a^:crates/legacy-core/src/frame/boot.rs | grep -n "pub fn load_gfx(mem: &mut FrameMemory, id: usize)"
+git diff HEAD -- crates/legacy-core/src/frame/boot.rs | head -40
+git blame -L 287,288 --date=short crates/legacy-core/src/frame/boot.rs
 
 # 事二：asm 锚点
 grep -n "GFXInfo: ; 07:C6E0\|LoadGFX: ; 07:C7AB\|CopyGFXBlock: ; 07:C7D5" refs/m1disasm/SRC/prg7_engine.asm

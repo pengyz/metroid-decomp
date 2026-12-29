@@ -8,7 +8,7 @@
 
 **流程债**（feat(core,oracle) 混提形系统性违例（audit-ledger ②（dc8a253）））——**D2 落实**：
 
-- **实现 commit**（feat(core)）：仅触及 `crates/` 下实现文件（game-core/game-data/game-platform/game-oracle 的 src 代码）。
+- **实现 commit**（feat(core)）：仅触及 `crates/` 下实现文件（legacy-core/game-data/game-platform/game-oracle 的 src 代码）。
 - **用例 commit**（feat(oracle)）：仅触及 `oracle/` 下用例文件（cases.jsonl/fixtures/trace 等）。
 - **禁止混提**：一个 commit 不得同时触及 `crates/` 与 `oracle/`（违例红）。
 

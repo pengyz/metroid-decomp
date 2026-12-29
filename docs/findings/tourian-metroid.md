@@ -1,6 +1,6 @@
 # Metroid AI 端口（Tourian `03:97F9`）
 
-**状态**：已端口（`crates/game-core/src/enemy/metroid.rs`，20 条锚测）
+**状态**：已端口（`crates/legacy-core/src/enemy/metroid.rs`，20 条锚测）
 **证据级**：A（asm 逐行 + `InitBank3` 数据装载表），**像素证据：无**（见 §5）
 
 ## 1. asm 事实（`refs/m1disasm/SRC/enemies/metroid.asm` 378 行）

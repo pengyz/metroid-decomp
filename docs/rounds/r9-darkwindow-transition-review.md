@@ -60,7 +60,7 @@ case-jumpledge-probe/550:walk-mid: 未锚定采集点（现态 match）——新
 
 ### F2（高，结论定性）：f700=71px / f1100=90px 的残差被实施方定性为「渲染相位族」，机制表述与像素证据不符
 
-实施方主张（写进 `crates/game-core/src/title/mod.rs:1258-1261` 与 `crates/game-core/src/frame/mainloop.rs` 注释、以及主仓库未提交的 `title_bridge.rs` 改动注释）：
+实施方主张（写进 `crates/legacy-core/src/title/mod.rs:1258-1261` 与 `crates/legacy-core/src/frame/mainloop.rs` 注释、以及主仓库未提交的 `title_bridge.rs` 改动注释）：
 - `title/mod.rs` 注释：「旧形缺此写 ⇒ 消费端 `vram_struct_write` 在本段（4B）之后继续按下一段解析缓冲残留 ⇒ 垃圾段写到 CHR 低址（实测 PPUADDR=$001F+ v=$FF/inc32、$0001 v=$00）⇒ f700/f1100 各 70/71B CHR 失配」；
 - 未提交 `title_bridge.rs` 注释：「…不做此冻结则 f505=240（+2 恒偏，使 f700/f1100 取景偏 2 帧=71/90px 假失配：emu f700 ≡ rust f698 整图 0px、emu f1100 ≡ rust f1098 0px）」。
 
@@ -110,7 +110,7 @@ f01100: emuPNG~render(emuDump@f990)=90  @f1020=90 @f1050=90 @f1080=90 @f1100=90
 - ⚠ 声明边界：本轮**未下潜到 Mesen2 API 内部**（哪个回调相位 flush surface），只证「emu 自身两张产物互不一致、rust 自身两张产物一致」。故**不能**据此断言 rust 渲染 100% 正确，只能说这 71/90px 不构成移植错的证据。
 
 **最小整改**：
-1. 修正 `crates/game-core/src/title/mod.rs:1258-1261` 与主仓库未提交 `title_bridge.rs` 注释里的因果叙事（把「CHR 低址垃圾段 ⇒ 71/90px」「错位 2 帧 ⇒ 71/90px」改为「emu 截图/dump 亚帧不同步 ⇒ oracle 侧伪残差」），避免后续 agent 沿错误根因继续改动。
+1. 修正 `crates/legacy-core/src/title/mod.rs:1258-1261` 与主仓库未提交 `title_bridge.rs` 注释里的因果叙事（把「CHR 低址垃圾段 ⇒ 71/90px」「错位 2 帧 ⇒ 71/90px」改为「emu 截图/dump 亚帧不同步 ⇒ oracle 侧伪残差」），避免后续 agent 沿错误根因继续改动。
 2. 若要根治，正确方向是 **harness 侧**：让 `takeScreenshot` 与 `dumpPpu/dumpRam` 落在同一 PPU 相位（或对截图侧做「同帧 dump 反渲染校验」自检），把该假设变成可测事实——不是继续改 rust 渲染。
 
 ---
@@ -125,7 +125,7 @@ asm 原文：
 
 ⇒ asm 语义：终止符写在**当前 X**。正常路径 = 最后写入字节之后一槽；**溢出路径（X 被重置为 `VRAMStructBufferIndex`）= 写回段首，覆盖段首字节**。
 
-rust（`crates/game-core/src/title/mod.rs:1262-1263`）：
+rust（`crates/legacy-core/src/title/mod.rs:1262-1263`）：
 ```rust
 e.push((0x07A0, ((idx as u16 + 4) & 0xFF) as u8));
 e.push((0x07A1 + (((idx as u16 + 4) & 0x7F)), 0x00)); // EndVRAMStruct 终止符
@@ -136,7 +136,7 @@ e.push((0x07A1 + (((idx as u16 + 4) & 0x7F)), 0x00)); // EndVRAMStruct 终止符
 
 **但是**：若将来 `idx` 接近 `0x4F`（例如长消息段复用同一缓冲），asm 会把终止符写到**段首**，rust 会写到 `(idx+4)&0x7F`，对 `idx=0x4C` 得 `0x50` ⇒ 实际地址 `$07A1+0x50 = $07F1`，**越出 `$07A1-$07EF` 缓冲尾**（写进 `$07F0+` 区）。这是**潜在越界写**，且契约与 asm 不等价。
 
-同类偏差：`crates/game-core/src/title/mod.rs:1414-1419` `vram_struct_buffer_events(idx, blob)` 亦用 `(idx + i) & 0x7F`。
+同类偏差：`crates/legacy-core/src/title/mod.rs:1414-1419` `vram_struct_buffer_events(idx, blob)` 亦用 `(idx + i) & 0x7F`。
 
 **最小整改**（低风险，不需要改任何阈值）：
 ```rust
@@ -152,7 +152,7 @@ e.push((term_addr, 0x00));
 
 asm `MoreInit: ; 07:C81D` 内 `refs/m1disasm/SRC/prg7_engine.asm:1871` 明确有 `jsr ScreenOff`，而 `ScreenOff: ; 07:C439`（`refs/m1disasm/SRC/prg7_engine.asm:1123-1127`）语义是 `lda PPUMASK_ZP / and #~(BG_ON|OBJ_ON)`（`and #$E7`）+ fallthrough 到 `WriteAndWait` 写影子（ROM `0x01C439` = `a5 fe 29 e7 85 fe 20 34 c4 …`）。
 
-rust `crates/game-core/src/frame/mainloop.rs:2958 more_init` 内**无任何 `0xE7` / `!0x18` 掩码写**（`grep "0xE7\|!0x18\|!(0x08" crates/game-core/src/frame/mainloop.rs` 仅命中 `:895` 无关阈逻辑与 `:3180` 数据表常量）；ScreenOff 只以 `NMI_STATUS=0`（`:2973`）+ `iter_wait()`（`:2974`）表达「等待」。暗窗期 `$FE` 从 `0x1E → 0x06` 的实际来源是 `crates/game-core/src/frame/title_bridge.rs:492-493` 的 `& !0x18`（InitializeGame 的 ScreenNmiOff），不是 more_init。
+rust `crates/legacy-core/src/frame/mainloop.rs:2958 more_init` 内**无任何 `0xE7` / `!0x18` 掩码写**（`grep "0xE7\|!0x18\|!(0x08" crates/legacy-core/src/frame/mainloop.rs` 仅命中 `:895` 无关阈逻辑与 `:3180` 数据表常量）；ScreenOff 只以 `NMI_STATUS=0`（`:2973`）+ `iter_wait()`（`:2974`）表达「等待」。暗窗期 `$FE` 从 `0x1E → 0x06` 的实际来源是 `crates/legacy-core/src/frame/title_bridge.rs:492-493` 的 `& !0x18`（InitializeGame 的 ScreenNmiOff），不是 more_init。
 
 **实跑后果**：无（三帧 `$FE` 与 emu 完全对得上）：
 ```
@@ -170,7 +170,7 @@ f01300_post-submit   FE emu=1E rust=1E | FF 90/90 | MR 08/08
 
 ### F5（低，纪律/流程）：复核期间主仓库被并发 agent 改写，且改的是「未验证的根因假设」
 
-- `git status --porcelain`（主仓库）在复核过程中出现：**` M crates/game-core/src/frame/title_bridge.rs`**（至今未提交），diff 内容 = `main_title_routine` 里 `mem.title_no_return = matches!(..., 0x00|0x01|0x15|0x1B)` → 加入 `0x17`，并附「【FC 相位 +2 根修】…emu f700 ≡ rust f698 整图 0px、emu f1100 ≡ rust f1098 0px」的长注释。
+- `git status --porcelain`（主仓库）在复核过程中出现：**` M crates/legacy-core/src/frame/title_bridge.rs`**（至今未提交），diff 内容 = `main_title_routine` 里 `mem.title_no_return = matches!(..., 0x00|0x01|0x15|0x1B)` → 加入 `0x17`，并附「【FC 相位 +2 根修】…emu f700 ≡ rust f698 整图 0px、emu f1100 ≡ rust f1098 0px」的长注释。
 - 并发进程实录（16:58）：`3830636 python3 tools/l4_diff_run.py run case-password-justin` → `3830688 scenario_run.py run …/case-password-justin.txt` → `3830691 Xvfb :109` → `3830692 …/tools/mesen2/Mesen …`。主仓库 `shots/`/`shots_rust/` 像素会在复核期间被覆盖（实测 `shots/case-password-justin_f01100_mid-4.png` mtime 16:12:53 晚于我的读取时刻）。
 - 另：`tools/scenario_run.py:846-880 kill_orphan_mesen()` 用 `pgrep -f "tools/mesen2/Mesen"` **无差别 SIGKILL**，两个 worktree 的 Mesen 会互相杀掉 ⇒ 我在主仓库早期看到的一次 `blocked 4 / flaky 10` 是**并发互杀噪声**（`case-collide-probe` 的 emu 腿在第 3 个采集点后被外部杀掉：lua.log 只有 3 行 SHOT-SEAM、`outputs.shots` 只有 3 张、`trace_lines 692/900 frames`），**不是被测代码回退**。我用隔离 worktree 串行复跑规避了这一点（干净跑得 `blocked 0 / flaky 0`）。
 - 该未提交改动主张的「帧号错位 2 帧」根因，已被 §F2 逐条证伪。
@@ -251,18 +251,18 @@ ROM 字节佐证：
 
 `grep -rn "1191\|1197\|1198" crates/ --include=*.rs` 的全部命中：
 ```
-crates/game-core/src/render/mod.rs:129
-crates/game-core/src/render/mod.rs:635
-crates/game-core/src/frame/title_bridge.rs:497
-crates/game-core/src/frame/mainloop.rs:3030
-crates/game-core/src/frame/mainloop.rs:3051
-crates/game-core/src/state.rs:42
+crates/legacy-core/src/render/mod.rs:129
+crates/legacy-core/src/render/mod.rs:635
+crates/legacy-core/src/frame/title_bridge.rs:497
+crates/legacy-core/src/frame/mainloop.rs:3030
+crates/legacy-core/src/frame/mainloop.rs:3051
+crates/legacy-core/src/state.rs:42
 ```
 **全部是注释**，无任何常量/条件依赖具体帧号。
 
 暗窗长度由门队列自然导出：`more_init` 内 `iter_wait()`（`:2974`，ScreenOff 等 1 NMI）+ `iter_bogged(2)`（`:3004`，房间装载）+ `deferred_screen_on = true`（`:3033`）+ `iter_wait()`（`:3036`，ScreenOn 等 1 NMI）⇒ 门队列 `[1, 0, 0, 1]`，与 `mainloop.rs:3614-3620` 既有测试 `more_init_declares_frame_gates` 的断言 `vec![1, 0, 0, 1]` 一致。`end_of_tick_gate` 每 tick 弹一个，队列清空的下一 tick 才走空分支兑现 ⇒ **暗窗跨 f1191–f1197 是 asm 两段等待的自然结果，不是拟合常数**。实施方此点主张**成立**。
 
-（`iter_wait()` 语义确认：`crates/game-core/src/frame/memory.rs:151` `pub fn iter_wait(&mut self) { self.iter_gates.push(1); }` —— 无参数，一次推 1 个门；`memory.rs:158` `iter_bogged(n)` push n 个 0。）
+（`iter_wait()` 语义确认：`crates/legacy-core/src/frame/memory.rs:151` `pub fn iter_wait(&mut self) { self.iter_gates.push(1); }` —— 无参数，一次推 1 个门；`memory.rs:158` `iter_bogged(n)` push n 个 0。）
 
 ---
 
@@ -321,14 +321,14 @@ data/status/baselines/baseline_history.jsonl: 成功
 {"ts":"2026-11-12T07:41:24+00:00","kind":"metric","metric":"rust_test_count","old":538,"new":540,
  "reason":"转场暗窗建模新增 2 条 TDD（tests_deferred_screen_on）——538→540"}
 ```
-静态 `#[test]` 计数 540（`grep -rn "#\[test\]" crates/ --include=*.rs | wc -l` = **540**；game-core 508 / game-data 28 / game-platform 4），`gates/cli.py:530-537 current_metrics()` 正是统计该子串次数 ⇒ 数字与机械口径一致。
+静态 `#[test]` 计数 540（`grep -rn "#\[test\]" crates/ --include=*.rs | wc -l` = **540**；legacy-core 508 / game-data 28 / game-platform 4），`gates/cli.py:530-537 current_metrics()` 正是统计该子串次数 ⇒ 数字与机械口径一致。
 
 ### B5 新 TDD 能真红（实测 1 次）
 
 在 `/tmp/verify-r9` 把守卫 `if !mem.deferred_screen_on { return; }` 临时替换为 `if true { return; }`（备份 `/tmp/mainloop.bak`）：
 
 ```
-$ CARGO_TARGET_DIR=/tmp/verify-r9-target cargo test -p game-core --lib tests_deferred_screen_on
+$ CARGO_TARGET_DIR=/tmp/verify-r9-target cargo test -p legacy-core --lib tests_deferred_screen_on
 deferred_screen_on_inert_without_flag ... ok
 deferred_screen_on_applies_at_drain_point ... FAILED
   panicked at mainloop.rs:678:9:
@@ -339,7 +339,7 @@ test result: FAILED. 1 passed; 1 failed; 482 filtered out
 ```
 恢复后：
 ```
-$ cp /tmp/mainloop.bak crates/game-core/src/frame/mainloop.rs && cargo test -p game-core --lib tests_deferred_screen_on
+$ cp /tmp/mainloop.bak crates/legacy-core/src/frame/mainloop.rs && cargo test -p legacy-core --lib tests_deferred_screen_on
 test result: ok. 2 passed; 0 failed; 482 filtered out
 ```
 
@@ -359,7 +359,7 @@ $ git grep -o "unported!" -- crates | wc -l
 $ git diff 863f258a..f7199a74 -- crates/ | grep -c "unported"
 0
 ```
-宏本体 `crates/game-core/src/gap.rs:27-33`（`record($loc)` + `panic!("unported @ {}", $loc)`）未改 ⇒ fail-loud 语义保持。
+宏本体 `crates/legacy-core/src/gap.rs:27-33`（`record($loc)` + `panic!("unported @ {}", $loc)`）未改 ⇒ fail-loud 语义保持。
 
 ---
 
@@ -463,8 +463,8 @@ SHOT-SEAM f=1197 at=1198 tag=last-dark attempts=2 reason=late-seam-fallback
 
 | 场景 | 分析 | 结论 |
 |---|---|---|
-| 一个 tick 内多次 ScreenOn/ScreenOff | 旗是 **bool 不是计数**（`crates/game-core/src/state.rs`），多次置位等价一次 | **不构成 bug**：asm 的 `ScreenOn` 语义是「把影子 OR 上 `$1E`」，幂等；置位-清位-再置位在同 tick 内等价末态 |
-| 队列永不清空（长忙帧） | 旗保持到队列清空的下一 tick；`apply_deferred_screen_on` 只在 `iter_gates.is_empty()` 分支执行（`crates/game-core/src/frame/engine.rs:177`） | 旗**不会丢失**（不清空就一直留着），只延后；实测暗窗 7 帧内队列正常排空 |
+| 一个 tick 内多次 ScreenOn/ScreenOff | 旗是 **bool 不是计数**（`crates/legacy-core/src/state.rs`），多次置位等价一次 | **不构成 bug**：asm 的 `ScreenOn` 语义是「把影子 OR 上 `$1E`」，幂等；置位-清位-再置位在同 tick 内等价末态 |
+| 队列永不清空（长忙帧） | 旗保持到队列清空的下一 tick；`apply_deferred_screen_on` 只在 `iter_gates.is_empty()` 分支执行（`crates/legacy-core/src/frame/engine.rs:177`） | 旗**不会丢失**（不清空就一直留着），只延后；实测暗窗 7 帧内队列正常排空 |
 | 在 title 相位触发 | 旗只由 `more_init` 置位（`|0x1E` 写点在 crates/ 内**唯一一处** = `mainloop.rs:3048`）；title 相位走 `title_bridge.rs:492-493` 的 ScreenNmiOff（不同路径） | **无旗残留**；但见 F4：more_init 内 ScreenOff 的影子清位未建模 |
 | `apply` 是否会被 span 分支绕过 | `end_of_tick_gate()` 在 `tick()` 两条臂尾**都无条件调用**（`engine.rs:148` AwaitNmi 臂、`engine.rs:163` PostSpin/MainLoop 臂）；span 臂只减 `iter_span_left` 后**仍调 gate** | **不会被绕过**。唯一跳过情形是 AwaitNmi 臂 `NMI_STATUS == 0` 时整臂不进 —— 此时 tick 未推进迭代、旗保持到下一 tick，不丢失 |
 
@@ -490,7 +490,7 @@ SHOT-SEAM f=1197 at=1198 tag=last-dark attempts=2 reason=late-seam-fallback
 
 ## 竞争假设与证伪记录
 
-复核期间主仓库出现**未提交**的 `crates/game-core/src/frame/title_bridge.rs` 改动（`title_no_return` 的 match 分支加入 `0x17`），其注释主张：「该相位跨 3 帧只 inc 1 次 FrameCount（emu 逐帧实录 f501=237 冻结 f502/503/504=237 ⇒ f505=238）…不做此冻结则 f505=240（+2 恒偏，使 f700/f1100 取景偏 2 帧=71/90px 假失配：emu f700 ≡ rust f698 整图 0px、emu f1100 ≡ rust f1098 0px）」。
+复核期间主仓库出现**未提交**的 `crates/legacy-core/src/frame/title_bridge.rs` 改动（`title_no_return` 的 match 分支加入 `0x17`），其注释主张：「该相位跨 3 帧只 inc 1 次 FrameCount（emu 逐帧实录 f501=237 冻结 f502/503/504=237 ⇒ f505=238）…不做此冻结则 f505=240（+2 恒偏，使 f700/f1100 取景偏 2 帧=71/90px 假失配：emu f700 ≡ rust f698 整图 0px、emu f1100 ≡ rust f1098 0px）」。
 
 **该假设事实部分成立、因果部分被证伪**：
 

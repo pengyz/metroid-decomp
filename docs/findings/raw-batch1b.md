@@ -4,7 +4,7 @@
 > 写面：`frame/memory.rs`、`frame/nmi.rs`、`title/bridge.rs`、`world/camera/scroll.rs`、
 > `world/update.rs`、本文件；实际落地另触及三处越界文件，见 §5。
 
-## 1. 访问器（`crates/game-core/src/frame/memory.rs`，EXEMPT 面）
+## 1. 访问器（`crates/legacy-core/src/frame/memory.rs`，EXEMPT 面）
 
 | 访问器 | 地址 | 说明 |
 |---|---|---|
@@ -56,7 +56,7 @@
 - 写面内：`frame/memory.rs`、`frame/nmi.rs`、`world/camera/scroll.rs`、`world/update.rs`（未改，无需）、本文。
 - **越写面 3 文件**：`title/intro.rs`（1 处写）、`world/room_draw.rs`（1 处写）、`frame/nmi.rs:372` 属写面内；
   另 `title/intro.rs` 的 `$1B` 写与 `room_draw.rs` 的 `$4A` 写按 #514 §1.4/§1.3 必须换才能到 918，
-  已落地并在 thread 请 PMO 追认。`crates/game-core/src/title/bridge.rs`、`world/update.rs` 未触及。
+  已落地并在 thread 请 PMO 追认。`crates/legacy-core/src/title/bridge.rs`、`world/update.rs` 未触及。
 - 未迁：动态 `$12+idx` 3 处（访问器只锁单字节）；`world/camera/scroll.rs` 的 2 处 `read_wram`
   （名表源，属 WRAM 非零页）不在本批。
 
@@ -65,7 +65,7 @@
 ```bash
 cd /home/peng/workspace/metroid-decomp
 python3 tools/raw_surface.py --list | tail -1         # 生产面 918
-cargo test -p game-core --lib accessor_476_checks     # 3 passed
+cargo test -p legacy-core --lib accessor_476_checks     # 3 passed
 cargo test --workspace
 python3 tools/parity_guard.py | tail -3               # GUARD PASS
 python3 gates/cli.py check | tail -3                  # PASS25

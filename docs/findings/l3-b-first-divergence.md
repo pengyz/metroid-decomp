@@ -8,11 +8,11 @@
 | 腿 | 行集事实（已入 manifest legs.*） | 缺帧 |
 |---|---|---|
 | oracle | 295 行 | f=2,4,5,6,300 |
-| game-core | 297 行 | f=1,2,3 |
+| legacy-core | 297 行 | f=1,2,3 |
 
 两侧缺帧集不同源=spin 出口采样相位差异（**预期**，task-24 ② 注预告）。
 diff_traces 声明行集核（逐侧实测==声明，偏离=真回归 FAIL）+ **交集 293 帧值比对**
-——行集判定全过（恒 1 断言双腿过：oracle 295/295、game-core 297/297 全 01 ✓）。
+——行集判定全过（恒 1 断言双腿过：oracle 295/295、legacy-core 297/297 全 01 ✓）。
 
 ## 2. 首分歧分类（§4.2 路由·S 面状态机类）
 
@@ -22,7 +22,7 @@ diff_traces 声明行集核（逐侧实测==声明，偏离=真回归 FAIL）+ *
 
 **35 地址同帧齐分歧**（逐址首分歧帧全= f=7，单点分叉非渐进漂移）：
 
-| 族 | 地址 | f=50 值（oracle/game-core） | 语义（nmikstas 别名） |
+| 族 | 地址 | f=50 值（oracle/legacy-core） | 语义（nmikstas 别名） |
 |---|---|---|---|
 | 状态机 | **$1F** | 03 / 01 | **TitleRoutine**（title 例行号）——**核心分歧** |
 | 计数 | $2D | 2D / 2F | FrameCount（差 2=f 缺口非对称同源） |
@@ -32,7 +32,7 @@ diff_traces 声明行集核（逐侧实测==声明，偏离=真回归 FAIL）+ *
 | 计时 | $29 | 05 / 03 | TimerDelay |
 | 指针块 | $E0-$E7,$F0 等 | 有值 / 00 | 指针/缓冲族（模型侧未填=未移植路径残留） |
 
-**分类判定**：**S 面状态机类首分歧**——game-core title 状态推进（TitleRoutine 阶段
+**分类判定**：**S 面状态机类首分歧**——legacy-core title 状态推进（TitleRoutine 阶段
 03 vs 01）与 oracle 不同源，连带 RNG 消费序/FrameCount 计数/临时面全族分歧。
 血缘=title/mod.rs 新移植面（B 跑解锁面）差分精修未竟——**非行集/采样点问题**
 （恒 1 断言双过=采样点同源性已证）。
@@ -55,10 +55,10 @@ diff_traces 声明行集核（逐侧实测==声明，偏离=真回归 FAIL）+ *
 ## 5. 【2026-10-16 b2 落地更新】帧键对齐实现 + 对齐后首分歧=c 类
 
 **帧键对齐（类 b2 正道 (b)，与 l3-runB-first-divergence.md 任务卡口径一致）**：
-- 机制：diff_traces 行序+head_skip（oracle=1/game-core=0）对齐 + **FC($002D) 逐对
+- 机制：diff_traces 行序+head_skip（oracle=1/legacy-core=0）对齐 + **FC($002D) 逐对
   自校验**（对齐破裂即 FAIL）；行集事实/missing/head_skip 全落 manifest per-leg 键；
 - **实证**：双腿 FC 集合全同（0..255 全覆盖）+逐行递增——原「f=7 首分歧 35 地址」
-  =**f 键错位假象**（同 f≠同游戏帧：oracle f=7/FC=2 vs game-core f=7/FC=4）；
+  =**f 键错位假象**（同 f≠同游戏帧：oracle f=7/FC=2 vs legacy-core f=7/FC=4）；
   §2 的状态机分类**降级为键错位派生假象**（原地更正：TitleRoutine 03 vs 01 系不同
   游戏帧对比产物）；
 - 对齐自校验通过（FC 逐对相等）→ 对齐后**真首分歧=游戏帧 1 字段 zp CPU $0005
@@ -69,4 +69,4 @@ diff_traces 声明行集核（逐侧实测==声明，偏离=真回归 FAIL）+ *
 可分类（c 类预期面）——b2 退出条件成就，TOLERATED（TASK-24B2-FKEY）可撤。
 
 **卡点登记**：c 类签名待 TOLERATED 登记（lead 基线域）——预提交红卡交付提交；
-(ii) 正统替代=DIVERGENCES 记账面导出（game-core pub(crate)→需访问器，porter 面）。
+(ii) 正统替代=DIVERGENCES 记账面导出（legacy-core pub(crate)→需访问器，porter 面）。

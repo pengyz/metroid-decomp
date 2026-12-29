@@ -6,7 +6,7 @@
 
 | 侧 | 点 | 证据 |
 |---|---|---|
-| Rust | `crates/game-core/src/sound/hook.rs:255` 音乐 init 臂（`0xBC77..0xBC86`）→ `initialize_sound_addresses` → `initialize_music` | 探针实证 `init_addrs` + `init_music flags=10 header=[17,00,…]`（#551 §6） |
+| Rust | `crates/legacy-core/src/sound/hook.rs:255` 音乐 init 臂（`0xBC77..0xBC86`）→ `initialize_sound_addresses` → `initialize_music` | 探针实证 `init_addrs` + `init_music flags=10 header=[17,00,…]`（#551 §6） |
 | ROM | `refs/m1disasm/SRC/sound_engine.asm` `SoundEngine ; $B3B4` / `RunMusicLoopRoutine ; $B36F` / `UpdateMusicChannel ; $B2B6`；首个 `$4000` 写在 f31（`0x40`） | FCEUX registerwrite TSV：f31 `$4000=0x40`，f1–f30 只有 `$4011/$4015` |
 
 ⇒ 差异是「boot 段谁允许 init 臂执行」的时机，不是曲目/包络换算。

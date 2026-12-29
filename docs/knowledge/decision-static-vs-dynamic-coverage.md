@@ -13,8 +13,8 @@ type: decision
 
 | 腿 | 实现 | 回答的问题 | 不能回答 |
 |---|---|---|---|
-| 静态 | `crates/game-core/src/memmap/nesmap.rs` 的 `NesSpan` 声明 + `tools/nes_map_check.py` | 每个字节**声明**归谁；有没有重叠；账本是否只减不增 | 声明是否属实 |
-| 动态 | `crates/game-core/src/memmap/verify_shim.rs`（`#[cfg(test)]` 位图探针）+ `tools/raw_execution_report.py` | 在跑过的场景里，哪些字节**真被访问** | 未触达 ≠ 未使用 |
+| 静态 | `crates/legacy-core/src/memmap/nesmap.rs` 的 `NesSpan` 声明 + `tools/nes_map_check.py` | 每个字节**声明**归谁；有没有重叠；账本是否只减不增 | 声明是否属实 |
+| 动态 | `crates/legacy-core/src/memmap/verify_shim.rs`（`#[cfg(test)]` 位图探针）+ `tools/raw_execution_report.py` | 在跑过的场景里，哪些字节**真被访问** | 未触达 ≠ 未使用 |
 
 ## 实测数据（2026-11-17，三场景 title/walk/door，约 3200 帧）
 

@@ -23,7 +23,7 @@
 | `contract` | **无**（`Cargo.toml` 的 `[dependencies]` 段为空） | `//! 逆向契约层：只放**有 ROM 出处**的常量与纯函数。` | `SlotRange`、`slot_of(lane, order)` 等纯函数（`contract/src/lib.rs`） |
 | `domain` | `contract = { path = "../contract" }` | `//! 域契约层：只放**接口与类型**，不放实现、不放 ROM 事实。` | `pub mod {motion,boot,adventure,menu,password,present,stg,view}`、`PresentFrame`（re-export） |
 | `subsystem/*`（统计 `stg`/`password`/`boot`/`adventure`/`menu` 五个） | 均 `domain = { path = "../../domain" }`；`adventure` 另加 `stg = { path = "../stg" }` | 各子系统状态机（如 `stg` 的 `lib.rs` 头注释即 dungeon/stage 语义） | 各 crate 只暴露 `pub mod`/状态机入口与输入输出事件类型 |
-| `game` | `ui`、`contract`、`domain`、`stg`、`password`、`boot`、`adventure`、`menu`、`present`（全部 path 依赖） | `//! game-core —— 纯逻辑核心（AGENTS.md §2 红线：无 I/O、无平台依赖；` / `//! 确定性 = 虚拟时钟 Clock + GameRng；逻辑 tick 锁 60Hz）。` | `pub mod stg`、`pub use stg::dungeon` 等（语义模块） |
+| `game` | `ui`、`contract`、`domain`、`stg`、`password`、`boot`、`adventure`、`menu`、`present`（全部 path 依赖） | `//! legacy-core —— 纯逻辑核心（AGENTS.md §2 红线：无 I/O、无平台依赖；` / `//! 确定性 = 虚拟时钟 Clock + GameRng；逻辑 tick 锁 60Hz）。` | `pub mod stg`、`pub use stg::dungeon` 等（语义模块） |
 | `present` | `domain = { path = "../domain" }`、`game-data = { path = "../game-data" }` | `//! L3 呈现描述层：只描述「要画什么、属于哪条车道」，不含页、扫描线或任何 PPU 概念。` | `Layer`、`SpriteInstance`（`present/src/lib.rs:9,18`） |
 | `game-platform` | `flate2 = "1"`、`contract`、`present`（+ `assets`，见 Cargo.toml） | `//! game-platform —— 平台 trait 缝（Stage A 扩展缝占位，AGENTS.md §2/D2）。` | `pub mod {slots,loopy,ppu,renderer,backend_pc,visual,…}`；硬件类型 `ppu::Sprite`、`compose` |
 | `pc-shell` | `game`、`game-platform`、`game-oracle`、`assets`、`assetgen`、`minifb`、`serde_json` 等 | `//! pc-shell 通用库：宿主/渲染/对拍引擎。` | 宿主入口 `set_attrib_pixels`/`attrib_pixels`、`pub mod dump_util` 等；窗口/输入在 bin |
@@ -41,7 +41,7 @@
 
 ## 3. 对照本仓（`metroid-decomp`）
 
-现状口径：`crates/game-core/src` 共 **143 个 `.rs`**（统计命令：`find crates/game-core/src -name '*.rs' | wc -l`）；硬件面集中在 `frame/memory.rs`、`state.rs::RenderState`、`present_nes/{ppu,vram,oam_shadow,render}.rs`、`frame/nmi.rs`。
+现状口径：`crates/legacy-core/src` 共 **143 个 `.rs`**（统计命令：`find crates/legacy-core/src -name '*.rs' | wc -l`）；硬件面集中在 `frame/memory.rs`、`state.rs::RenderState`、`present_nes/{ppu,vram,oam_shadow,render}.rs`、`frame/nmi.rs`。
 
 本仓已有方向：
 - `crates/game-render-nes/`（无逻辑依赖的呈现基座：`oam_shadow.rs`、`ppu.rs`、`vram.rs`，见 `crates/game-render-nes/src/lib.rs:1-7`）；
@@ -52,11 +52,11 @@
 
 | 泄漏点 | 证据 | 问题 |
 |---|---|---|
-| 寄存器面裸字节写 | `crates/game-core/src/frame/memory.rs:15-40` `write_io` 按 `0x2000/0x2001/0x2005/0x2006/0x2007` 分支，直接改 `self.render` | PPU 寄存器语义在**逻辑 crate** |
-| 渲染态全裸 | `crates/game-core/src/state.rs:223-246` `RenderState { chr, nametable, ppuaddr, latch_hi, palette[32], ppuctrl, scroll_x/y, … }` | `$2000-$3FFF` 地址空间与锁存器是逻辑层公共结构 |
-| OAM 影子页字节 | `crates/game-core/src/present_nes/oam_shadow.rs:8-20` 适配 `OamShadow` 整页投影到 `$0200-$02FF` | 页布局/`NesMapped` 投影与逻辑侧同文件 |
-| 渲染函数吃硬件态 | `crates/game-core/src/present_nes/render.rs:194,244` `render_frame_bg/render_frame(rs: &RenderState, …)` | 呈现实现与硬件态强耦合 |
-| NMI/APU 直接驱动 | `crates/game-core/src/frame/nmi.rs` 每帧调 `sound_engine`/`render` 写面 | 时序语义与硬件事件混杂 |
+| 寄存器面裸字节写 | `crates/legacy-core/src/frame/memory.rs:15-40` `write_io` 按 `0x2000/0x2001/0x2005/0x2006/0x2007` 分支，直接改 `self.render` | PPU 寄存器语义在**逻辑 crate** |
+| 渲染态全裸 | `crates/legacy-core/src/state.rs:223-246` `RenderState { chr, nametable, ppuaddr, latch_hi, palette[32], ppuctrl, scroll_x/y, … }` | `$2000-$3FFF` 地址空间与锁存器是逻辑层公共结构 |
+| OAM 影子页字节 | `crates/legacy-core/src/present_nes/oam_shadow.rs:8-20` 适配 `OamShadow` 整页投影到 `$0200-$02FF` | 页布局/`NesMapped` 投影与逻辑侧同文件 |
+| 渲染函数吃硬件态 | `crates/legacy-core/src/present_nes/render.rs:194,244` `render_frame_bg/render_frame(rs: &RenderState, …)` | 呈现实现与硬件态强耦合 |
+| NMI/APU 直接驱动 | `crates/legacy-core/src/frame/nmi.rs` 每帧调 `sound_engine`/`render` 写面 | 时序语义与硬件事件混杂 |
 
 ## 4. 迁移方案（6 步，每步可独立验收、可回滚）
 
@@ -64,7 +64,7 @@
 
 | 步 | 动作 | 改前判据 → 改后判据 |
 |---|---|---|
-| S1 | 新建 `game-render-nes::ppu_state`：`PpuState { ppuaddr, latch_hi, chr, nametable, palette, ctrl, mask, scroll }` + 只读访问器；`game-core` `RenderState` 改为持有它（保留 re-export/字段读） | 上面四门全绿；`state.rs` 只剩 `RenderState(PpuState)` 与语义字段 |
+| S1 | 新建 `game-render-nes::ppu_state`：`PpuState { ppuaddr, latch_hi, chr, nametable, palette, ctrl, mask, scroll }` + 只读访问器；`legacy-core` `RenderState` 改为持有它（保留 re-export/字段读） | 上面四门全绿；`state.rs` 只剩 `RenderState(PpuState)` 与语义字段 |
 | S2 | `game-render-nes::bus::decode(addr, v) -> RegWrite` 纯解码；`write_io` 只分派，不解释位 | 同一 L2 trace 字节相等；`frame/memory.rs` 不出现 `0x2000..0x2007` 字面量 |
 | S3 | `OamShadow` 整页写/取视图搬 `game-render-nes::oam_page`，core 只留 `NesMapped` 适配 | parity l4 不变；`present_nes/oam_shadow.rs` < 40 行 |
 | S4 | 定义 `game-render-nes::FrameInputs`（语义输入：调色板字节、页、滚动）并由 `Snapshot` 构造；`render_frame*` 搬 `game-render-nes::render` | parity l4 不变；core 不再导入 `RenderState` 到 render 调用点 |

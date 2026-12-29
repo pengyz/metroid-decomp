@@ -46,15 +46,15 @@ Brinstar 上与 emu 逐字节相同。
 
 ### 1.3 rust 侧缺口（修前）
 
-- `crates/game-core/src/render/mod.rs` 的 `nt_offset` 是**固定**映射
+- `crates/legacy-core/src/render/mod.rs` 的 `nt_offset` 是**固定**映射
   `(nt_plus1-1 & 1) * 0x400`（= 竖镜形），无入参可表达另一形；`write_ppudata` 的
   `& 0x7FF` 同病。
-- `crates/game-core/src/render/mod.rs` 的 `bg_lookup` 只按 X 选页
+- `crates/legacy-core/src/render/mod.rs` 的 `bg_lookup` 只按 X 选页
   `(nt0 + (wx/256)*0x400) & 0x7FF`，**完全丢弃 `ppuctrl` bit1 与 `wy`**。
-- `grep MIRROR_CNTRL crates/game-core/src/render/` 为空——渲染层从未读过 `$FA`。
+- `grep MIRROR_CNTRL crates/legacy-core/src/render/` 为空——渲染层从未读过 `$FA`。
   写入面却一直存在：`world/update.rs:75,83,92`、`world/elevator.rs:159,345`，
-  测试 `crates/game-core/tests/samus_init_scrolldir.rs` 还断言过 `$FA` 的值（`0x2F`/`0x27`）。
-- 竖滚的数据流送明确按两页写：`crates/game-core/src/world/camera/scroll.rs:142-156`
+  测试 `crates/legacy-core/tests/samus_init_scrolldir.rs` 还断言过 `$FA` 的值（`0x2F`/`0x27`）。
+- 竖滚的数据流送明确按两页写：`crates/legacy-core/src/world/camera/scroll.rs:142-156`
   的 `stream_row_kick` 目标地址是 `if y == 0 { 0x2000 } else { 0x2C00 } + off`
   （`y = ($00FF ^ ScrollDir) & 1`）——**渲染层却从不显示 `$2C00` 这一页**。
 

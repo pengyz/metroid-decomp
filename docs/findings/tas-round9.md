@@ -11,10 +11,10 @@
 
 ## 1. 改前必红（先红后绿）
 
-新增 `crates/game-core/src/world/room_draw.rs::tests_f1575_window`，**改前**跑：
+新增 `crates/legacy-core/src/world/room_draw.rs::tests_f1575_window`，**改前**跑：
 
 ```
-cargo test -q -p game-core --lib tests_f1575_window
+cargo test -q -p legacy-core --lib tests_f1575_window
 → world::room_draw::tests_f1575_window::room18_load_work_reaches_three_frame_threshold --- FAILED
   assertion `left == right` failed: 房 $18 的 work 必须正好 60886（#164 §2 三块 1932+1822+1824 的闭环）
   left: 57132
@@ -26,11 +26,11 @@ cargo test -q -p game-core --lib tests_f1575_window
 三块落地后：
 
 ```
-cargo test -q -p game-core --lib tests_f1575_window
+cargo test -q -p legacy-core --lib tests_f1575_window
 → test result: ok. 3 passed; 0 failed
 ```
 
-## 2. 改动（三块，均在 `crates/game-core/src/frame/cycles.rs` + `world/room_load.rs`）
+## 2. 改动（三块，均在 `crates/legacy-core/src/frame/cycles.rs` + `world/room_load.rs`）
 
 | 块 | 旧值 | 新值 | 依据 |
 |---|---|---|---|
@@ -86,10 +86,10 @@ python3 tools/tas_replay_diff.py replay \
 
 | 项 | 读数 |
 |---|---|
-| `cargo test -p game-core` | **1198 passed / 0 failed** |
+| `cargo test -p legacy-core` | **1198 passed / 0 failed** |
 | `gates/cli.py check` | **PASS=24 FAIL=0 SKIP=3 TOLERATED=1**（13.75s） |
 | `tools/l4_diff_run.py run-all` | 21 案 / 172 格：**match 171 / diff 1 / blocked 0**；唯一 diff 仍是 `case-mechanism-input-conflict` f674 84px（既有背景面） |
-| 边界 | 只动 `crates/game-core/src/{frame/cycles.rs, world/room_load.rs, world/room_draw.rs}` + 本文件；`tools/`、`oracle/`、`data/` 零改动 |
+| 边界 | 只动 `crates/legacy-core/src/{frame/cycles.rs, world/room_load.rs, world/room_draw.rs}` + 本文件；`tools/`、`oracle/`、`data/` 零改动 |
 
 ## 6. 已知风险 / 未覆盖（如实登记）
 
@@ -102,8 +102,8 @@ python3 tools/tas_replay_diff.py replay \
 ## 7. 复跑清单
 
 ```bash
-cargo test -q -p game-core --lib tests_f1575_window           # 3 passed
-cargo test -q -p game-core                                     # 1198 passed
+cargo test -q -p legacy-core --lib tests_f1575_window           # 3 passed
+cargo test -q -p legacy-core                                     # 1198 passed
 cargo build -p game-shell-pc
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog \
   --frames 4000 --range 0400-04FF --allow-rust-missing --out /tmp/r170

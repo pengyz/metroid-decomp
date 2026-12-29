@@ -19,7 +19,7 @@
 4. 可用于离线验收与门禁对照的判据是 **R_MEASURED**：从 cputrace 的
    `C0D3/C0C9/C0D9/C113` 时间戳算 body、按 carry 递推 dropped。它在本次 5 200 帧上
    命中全部 21 个丢迭代帧（按定义构造，不是独立预测）。
-5. 给 Rust 的落点：`crates/game-core/src/frame/tick.rs:730 account_iteration_work`
+5. 给 Rust 的落点：`crates/legacy-core/src/frame/tick.rs:730 account_iteration_work`
    把 `BASE_FRAME_CYCLES + Σ enemy_frame_cost + column` 替换成
    `phase_body_estimate(...)`；在分支级相位模型落地前，**不要**把 R_COUNT 接进去
    （它会稳定预测 0 次掉帧，等于关掉 #180 之后刚补的 lag 能力）。
@@ -130,7 +130,7 @@ f5056 的 24 684 只低于 24 685 一档；按 #183 的 5 100 常数，预算 24
 
 ### 5.1 接线点
 
-`crates/game-core/src/frame/tick.rs:730 account_iteration_work` 当前：
+`crates/legacy-core/src/frame/tick.rs:730 account_iteration_work` 当前：
 
 ```
 work = BASE_FRAME_CYCLES(18 000) + Σ enemy_frame_cost[type] + (streamed ? 8 200 : 0)

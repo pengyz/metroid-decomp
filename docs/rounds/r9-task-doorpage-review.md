@@ -33,5 +33,5 @@ asm 失败径 `CheckBulletStat:4304 bcc @collided` → `@collided:4315 lda statu
 
 ## 5. 复核员补充事实（有价值，已收）
 
-- `crates/game-core/src/world/room_ram.rs:45-54` 的 `offset()` 第三参确为页选位；`pickup/spawn.rs:181-186`、`enemy/motion.rs:549-554`、`samus/physics.rs:131-134`/`:1381-1383` 是**内联同式**（不是调 `make_room_ram_ptr`），只有敌人 NPC 走那个函数。
+- `crates/legacy-core/src/world/room_ram.rs:45-54` 的 `offset()` 第三参确为页选位；`pickup/spawn.rs:181-186`、`enemy/motion.rs:549-554`、`samus/physics.rs:131-134`/`:1381-1383` 是**内联同式**（不是调 `make_room_ram_ptr`），只有敌人 NPC 走那个函数。
 - 并发房扫持 `analysis/.l4_run.lock` 时 `run-all` 不可跑；`cases/_tmp_sweep_*` 会被 `tools/l4_diff_run.py:1101` 的 glob 纳入分母（实测 160→232），故临时用例必须移出 `cases/`。

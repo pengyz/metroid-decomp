@@ -11,7 +11,7 @@
 
 | # | 问题 | verdict | 独立重导证据 |
 |---|---|---|---|
-| ① | 模块划分合理？ | **pass** | 域级模块×逻辑单元+DAG+接口签名（tick/SpriteAllocator/EnemyAi/World/ApuFrame）——与两层架构（game-core 纯逻辑/game-data 数据表）红线一致 |
+| ① | 模块划分合理？ | **pass** | 域级模块×逻辑单元+DAG+接口签名（tick/SpriteAllocator/EnemyAi/World/ApuFrame）——与两层架构（legacy-core 纯逻辑/game-data 数据表）红线一致 |
 | ② | asm→Rust 对应正确？ | **pass·带更正注** | NMI 两相独立重导=prg7_engine.asm:249-280（OAMDMA→NMIStatus 门控→NMIScreenWrite→…→sty NMIStatus）与契约 §1.2 一致；**Temp04「三义同址」欠实**——独立重导 constants_ram.asm:255-340 = **≥8 别名同址 $04**（YSlotRadiusY/SpeedY/RoomRAMPtr/MetaspriteFlipFlags/NumBlocksToCheck/ControlBits/Displacement/…）（暂存→局部映射决策方向对，注记应改「≥8 义」） |
 | ③ | 改写策略+验证可执行？ | **pass** | 六步流程+L2/L3/L4+S 面×registry 双射——与 080a74d/06cdfd9 自证一致（SamusJump 07:D002 组合法实证） |
 | ④ | registry+port_coverage 可行？ | **pass** | 双射核算法（S−registry=遗漏 FAIL/registry−S=多余 FAIL）机械可导；label 类型辨（1321/431/50 计数实录）可解析 |

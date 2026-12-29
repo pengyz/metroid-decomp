@@ -4,15 +4,15 @@
 
 **Goal:** 在 S1/S2 新内核之上实现阶段 2 S3 的敌人、生成器、敌弹、Mellow/Skree/爆炸/PipeBugHole 与碰撞/受伤/死亡完成，并以 FCEUX oracle 差分验证。
 
-**Architecture:** `game-domain` 只放纯语义枚举/事件；`game-data` 以零依赖只读 API 提供每区 AI 路由与现有敌人表；`game-rules-nes::enemies` 持有 6 敌/6 敌弹/4 爆炸/4 Skree/4 Mellow/4 PipeBugHole 语义状态并按原版相位更新；`game-rules-nes::collision` 统一做碰撞仲裁；`game-shell-pc` 的 modern observer 投影六项派生契约字段。旧 `game-core` 仅作线索，不得被新内核依赖或复制。
+**Architecture:** `game-domain` 只放纯语义枚举/事件；`game-data` 以零依赖只读 API 提供每区 AI 路由与现有敌人表；`game-core::enemies` 持有 6 敌/6 敌弹/4 爆炸/4 Skree/4 Mellow/4 PipeBugHole 语义状态并按原版相位更新；`game-core::collision` 统一做碰撞仲裁；`game-shell-pc` 的 modern observer 投影六项派生契约字段。旧 `legacy-core` 仅作线索，不得被新内核依赖或复制。
 
-**Tech Stack:** Rust（workspace；`game-domain` 零依赖、`game-data` 零依赖、`game-rules-nes` 依赖 `game-domain`/`game-data`）；Python 3 契约工具（`tools/contract`）；FCEUX 2.2.3 oracle。
+**Tech Stack:** Rust（workspace；`game-domain` 零依赖、`game-data` 零依赖、`game-core` 依赖 `game-domain`/`game-data`）；Python 3 契约工具（`tools/contract`）；FCEUX 2.2.3 oracle。
 
 **Spec:** `docs/spec/stage3-slice3-enemies-projectiles.md`（修订稿；必须先由其独立 verifier pass）。
 
 **Global Constraints:**
-- 不修改 `crates/game-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有 25 个场景；S3 新场景无 provisions/fixtures。
-- strict 目录（`game-domain/src`、`game-rules-nes/src`、`game-render/src`）禁 NES 标识符/地址字面量/env hook；ROM/机器字节仅在 `game-data`、shell/contract 边界。
+- 不修改 `crates/legacy-core/**`、`gates/**`、比较器阈值/白名单、既有契约字段语义与既有 25 个场景；S3 新场景无 provisions/fixtures。
+- strict 目录（`game-domain/src`、`game-core/src`、`game-render/src`）禁 NES 标识符/地址字面量/env hook；ROM/机器字节仅在 `game-data`、shell/contract 边界。
 - 每 Task 独立分支、TDD（先失败测试）、门禁、独立 verifier pass 后 ff-only 合并 master；不使用 `git stash`/裸 amend；提交用文件级 pathspec。
 - 基线只升不降；`gates/cli.py check` FAIL=0；旧 22 oracle body 与 S1/S2 13 个 T2 不回归；S3 T2 不触碰 Pickup 槽奖励（Pickup 只做状态计时/移除）。
 - Boss（Kraid/Ridley/MotherBrain/Zebetite/Rinka spawner/EndTimer）在 S3 走 fail-loud 边界，不静默当普通敌人；S4 拾取奖励/进度与 S5 Boss 不混入本切片。
@@ -27,8 +27,8 @@
 **Create**
 - `crates/game-domain/src/enemy.rs` — `EnemyStatus` 与纯语义敌人事件/辅助类型
 - `crates/game-data/src/enemy/routing.rs` — `EnemyAi` 枚举与 `enemy_ai(area, enemy_type)` 五区路由表
-- `crates/game-rules-nes/src/enemies/{mod.rs,state.rs,spawn.rs,common.rs,visibility.rs,movement.rs,animation.rs,ai.rs,projectile.rs,skree.rs,mellow.rs,explosions.rs,pipe_bug_holes.rs}`
-- `crates/game-rules-nes/src/collision.rs`
+- `crates/game-core/src/enemies/{mod.rs,state.rs,spawn.rs,common.rs,visibility.rs,movement.rs,animation.rs,ai.rs,projectile.rs,skree.rs,mellow.rs,explosions.rs,pipe_bug_holes.rs}`
+- `crates/game-core/src/collision.rs`
 - `docs/findings/stage3-slice3-enemies-projectiles.md`
 - `docs/superpowers/plans/2026-12-19-stage3-slice3-enemies-projectiles.md`（本文件）
 - `cases/s3-enemy-activate-kill.txt`、`cases/s3-enemy-touch-damage.txt`、`cases/s3-enemy-death-drop.txt`、`cases/s3-skree-mellow.txt`
@@ -36,7 +36,7 @@
 **Modify**
 - `crates/game-domain/src/{lib.rs,event.rs}`
 - `crates/game-data/src/enemy/mod.rs`（module 导出）
-- `crates/game-rules-nes/src/{lib.rs,room.rs,sim.rs,weapons.rs,player.rs}`（相位/接口/事件）
+- `crates/game-core/src/{lib.rs,room.rs,sim.rs,weapons.rs,player.rs}`（相位/接口/事件）
 - `crates/game-shell/game-shell-pc/src/{modern.rs,contract.rs}`（S3 derived 字段、`enemy_killed`）
 - `data/contract/{observation_map.json,scenarios.json}`
 - `tools/contract/{oracle_adapter.py,schema.py}` 与 `tools/tests/test_contract_*.py`
@@ -64,7 +64,7 @@
 
 ### Task 2: 房间对象解析、敌人池与公共七态框架
 
-**Files:** `game-rules-nes/src/room.rs`（新增 `RoomEnemyRecord`/`RoomPipeBugHoleRecord` 与 type1/type7 解析，type1 3 字节、type7 3 字节）、`sim/room` 的 room-load 入口（仅准备 hook，不接 Sim 相位仍需本 Task 自测）、`enemies/state.rs`、`spawn.rs`、`common.rs`、`visibility.rs`、`movement.rs`、`animation.rs`、`ai.rs`、`enemies/mod.rs`、`game-rules-nes/src/lib.rs`。
+**Files:** `game-core/src/room.rs`（新增 `RoomEnemyRecord`/`RoomPipeBugHoleRecord` 与 type1/type7 解析，type1 3 字节、type7 3 字节）、`sim/room` 的 room-load 入口（仅准备 hook，不接 Sim 相位仍需本 Task 自测）、`enemies/state.rs`、`spawn.rs`、`common.rs`、`visibility.rs`、`movement.rs`、`animation.rs`、`ai.rs`、`enemies/mod.rs`、`game-core/src/lib.rs`。
 
 **Task 2 接口:**
 - `EnemySlot` 保存规格 §3.1 全部语义字段（含 `movement_instruction` 与 `chunky_explosion_timer`/`speed_subpixel_y` 的 union 显式字段）；`EnemyProjectileSlot` 6 槽语义字段；`EnemyExplosionSlot` 4、`SkreeProjectileSlot` 4、`MellowSlot` 4+MellowHandler、`PipeBugHoleSlot` 4。
@@ -77,7 +77,7 @@
 - [x] 先写失败测试：room24 3 条 type1（槽 0/2/3，槽 0 tough）、room19 2 条、room9 起始 2 条 Crawler（槽4/5）记录；空槽残留清 Extra 不清 En；bit6 派生公式含 slot0/1/5 与 FrameCount 奇偶；不可见双返回不调用 AI/React 也不改 bit6；Resting/Active 30FPS 仍经 Active_BranchB；`status>=7` 走 Remove；移动/动画/阈值基础用例。
 - [x] 实现 `state.rs` 与 `spawn.rs`（`IsSlotTaken`: status!=0 && data05.bit1!=0 跳过；`b2` 坐标 `(hi|8)`/`(lo<<4|C)`；`data05` 低 7 位保留、bit7 从 facing 表旋入；tough `(health<<1)`；miniboss 门禁 `KraidStatueStatus==0` 才载入且置 `KraidRidleyPresent`；`health/data0D/delay` 初值表）。
 - [x] 实现公共状态机/可见性/移动/动画/ForceSpeed/距离阈值/熔岩删除；`clear_for_room` 映射 DestroyEnemies 的 Extra 256B+页清、保留 En 本体残留。
-- [x] `cargo test -p game-rules-nes`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
+- [x] `cargo test -p game-core`、`python3 gates/cli.py check`、独立 `v-stage3-task2` pass；提交并合并 master。
 
 ### Task 3: 基础敌人行为（Sidehopper/Waver/Ripper/Skree/Crawler/Rio/PipeBug/Squeept）
 
@@ -88,7 +88,7 @@
 **Task 3 步骤:**
 - [x] 为每个家族写失败测试（激活/移动/动画/边界/延迟数值来自 asm 表；Skree 爆体槽位置与速度；Crawler 折返；PipeBug 边界删除；Squeept 速度表）。
 - [x] 实现分支并接入 `ai.rs` dispatch；Runner 遇到未实现分支返回 `Err`；`TourianSpecial` 等 Task5 家族暂 `AiMissing`。
-- [x] `cargo test -p game-rules-nes`、门禁、独立 `v-stage3-task3` 复核；提交并合并 master。
+- [x] `cargo test -p game-core`、门禁、独立 `v-stage3-task3` 复核；提交并合并 master。
 
 ### Task 4: 辅助池（EnProjectile/Skree/Mellow/爆炸/PipeBugHole）
 
@@ -102,7 +102,7 @@
 
 **Task 4 步骤:**
 - [x] 失败测试覆盖：SpawnEnProjectile 所有门与槽满/位置；EnProjectile 移动与删除；Skree 速度/延迟/命中/螺丝门；Mellow 状态与上下反弹/80 帧回 Resting；爆炸槽 quantity/delay/速度/移除；PipeBugHole 延迟/重生/强变体/$FF 空槽。
-- [x] 实现并接回 EnemyPool；`cargo test -p game-rules-nes`、门禁、`v-stage3-task4` pass；提交并合并 master。
+- [x] 实现并接回 EnemyPool；`cargo test -p game-core`、门禁、`v-stage3-task4` pass；提交并合并 master。
 
 ### Task 5: 扩展敌人行为（Swooper/Geruta/Holtz、Multiviola、Dragon、Polyp、Metroid、Rinka、Tourian 特例）
 
@@ -113,11 +113,11 @@
 **Task 5 步骤:**
 - [x] 写失败测试（RNG 消费顺序、Tourian Metroid 冻结/炸弹脱附、Dragon/Polyp spawn、Swooper/Multiviola、Rinka 归一化、L9A27 noMove 路径）。
 - [x] 实现并接入 dispatch；确认非 Boss 表项无 `AiMissing`（加枚举全表测试）；Boss 表项返回显式 S5 边界。
-- [x] `cargo test -p game-rules-nes`、门禁、`v-stage3-task5` pass；提交并合并 master。
+- [x] `cargo test -p game-core`、门禁、`v-stage3-task5` pass；提交并合并 master。
 
 ### Task 6: 碰撞、React、冻结/受伤、死亡完成与掉落槽
 
-**Files:** `crates/game-rules-nes/src/collision.rs`；`enemies/{common.rs,state.rs,ai.rs}` 增 React/死亡接口；`weapons.rs` 仅使用现有 `mark_enemy_hit` 接口；`player.rs` 不改变既有规则（复用 `apply_damage`）；`docs/bug-ledger.md` 增 Tourian 掉落重试 bug。
+**Files:** `crates/game-core/src/collision.rs`；`enemies/{common.rs,state.rs,ai.rs}` 增 React/死亡接口；`weapons.rs` 仅使用现有 `mark_enemy_hit` 接口；`player.rs` 不改变既有规则（复用 `apply_damage`）；`docs/bug-ledger.md` 增 Tourian 掉落重试 bug。
 
 **Task 6 接口:**
 - `pub fn resolve_collisions(ctx, &mut EnemyPool, &mut WeaponSystem, &DoorSystem, &mut Player, &mut Vec<GameEvent>)`：Mellow 与玩家/玩家弹、门/玩家（CollisionDetectionDoor 路径）、6 敌槽 5→0 与玩家弹/敌接触、敌弹×玩家（已死跳过/螺丝直接返回不写 `$80`/非螺丝 AreaEnemyDamage）、炸弹/无敌帧；Skree 仍由 `update_skree_projectiles` 内处理，不在此重复。命中按帧首快照累积、末尾一次结算（同帧多源伤害一次、炸弹取消待扣血并走击退）。
@@ -127,11 +127,11 @@
 
 **Task 6 步骤:**
 - [x] 先写失败单测：碰撞只写 weaponAction/isHit 且不立即 React；下一帧 Resting/Active/Frozen 才 React；冰/导弹/波/普通/螺丝差异；Hurt 0x0A/0x03 恢复；冻结 0x40 每8帧减/闪烁/恢复 status 与 delay；Explode/regular-beam SkipChunky 字段与爆炸槽；Wave/Missile→Explode 路径与 `enemy_killed`（非3→3）事件映射（单测覆盖 T2 缺口）；CompleteDeath 掉落 RNG/配额/大能量/Tourian 循环（用有界测试/守卫验证 bug 行为不被修复）；Pickup 倒计时移除且无奖励。
-- [x] 实现并在 `sim` 接入前用纯状态单测；Frozen 分支经 React 变为 Explode 时，按 asm 统一动画延迟来源（状态值为 3；当前 Task2 stub 不可达路径注释已标注）；`cargo test -p game-rules-nes`；门禁；`v-stage3-task6` pass；提交并合并 master（48340f9d + verifier 修复 48684616，`v-stage3-task6` 第二轮复核 pass）。
+- [x] 实现并在 `sim` 接入前用纯状态单测；Frozen 分支经 React 变为 Explode 时，按 asm 统一动画延迟来源（状态值为 3；当前 Task2 stub 不可达路径注释已标注）；`cargo test -p game-core`；门禁；`v-stage3-task6` pass；提交并合并 master（48340f9d + verifier 修复 48684616，`v-stage3-task6` 第二轮复核 pass）。
 
 ### Task 7: Sim 主循环相位、RNG 与房间加载接入
 
-**Files:** `crates/game-rules-nes/src/sim.rs`、`enemies/mod.rs`、`room.rs`、`weapons.rs`（必要时只需先取玩家弹/命中接口，不改行为）、`game-domain/event` 映射；测试。
+**Files:** `crates/game-core/src/sim.rs`、`enemies/mod.rs`、`room.rs`、`weapons.rs`（必要时只需先取玩家弹/命中接口，不改行为）、`game-domain/event` 映射；测试。
 
 **Interfaces / 相位:**
 - Sim 新增 `enemies: EnemyPool`、`rng: RngState`；`Sim::tick` 正常路径按 §4.1：① UpdateAllEnemies → ② weapons.update_projectiles → ③ player tick → ⑤ elevators（S2 既有）→ ⑦ explosions → ⑧ mellows → ⑨ enemy projectiles → ⑩ skree projectiles（内含碰撞）→ ⑪/⑫ 门进入/doors（既有 S2 顺序）→ ⑬ tile blasts（既有 destroy 应用）→ ⑭ `resolve_collisions` → ⑮ HUD 语义（既有）→ ⑯ pipe_bug_holes → ⑰ missile toggle（既有）→ ⑱/⑲ S4/S5 no-op 边界 → 事件/scroll/load 收尾。S2 载房窗冻结/输入锁/滚动交错语义不变；窗口冻结期间不推进敌人/RNG。
@@ -185,7 +185,7 @@
 **Files:** `docs/findings/stage3-slice3-enemies-projectiles.md`（§ 出口复核记录）、`docs/spec/stage3-slice3-enemies-projectiles.md` 状态行、`docs/design/{legacy-retirement-ledger.md,modern-rewrite-development-plan.md}`、计划勾选；必要时 `docs/spec/presentation-contract.md`。
 
 **Task 10 步骤:**
-- [x] 汇总 S3 全部 Task 提交与读数：`cargo test` workspace、`python3 gates/cli.py check`、`python3 gates/cli.py l4`、`python3 gates/cli.py all`（如适用）、旧 22 body、S1/S2 13 T2、新 S3 T2 3 次 sha；核对无旧 core 依赖、无未实现非 Boss 分支、无未登记缺口。（草稿见 `docs/findings/stage3-slice3-enemies-projectiles.md` §S3 出口复核与 `docs/design/legacy-retirement-ledger.md` §12；读数：workspace 1969 passed/0 failed/1 ignored、13 T2 pass(match)、25/25 oracle body 同、pytest 127 passed、run.py check 32 字段/15 事件/29 场景、gates check PASS=26/TOLERATED=1、l4 PASS 172 格；S3 T2 如实记 2 pass + 2 已登记时序偏差；新内核无 game-core 依赖，Boss 路由 fail-loud `Unsupported`，非 Boss 全部有实现/显式语义。）
+- [x] 汇总 S3 全部 Task 提交与读数：`cargo test` workspace、`python3 gates/cli.py check`、`python3 gates/cli.py l4`、`python3 gates/cli.py all`（如适用）、旧 22 body、S1/S2 13 T2、新 S3 T2 3 次 sha；核对无旧 core 依赖、无未实现非 Boss 分支、无未登记缺口。（草稿见 `docs/findings/stage3-slice3-enemies-projectiles.md` §S3 出口复核与 `docs/design/legacy-retirement-ledger.md` §12；读数：workspace 1969 passed/0 failed/1 ignored、13 T2 pass(match)、25/25 oracle body 同、pytest 127 passed、run.py check 32 字段/15 事件/29 场景、gates check PASS=26/TOLERATED=1、l4 PASS 172 格；S3 T2 如实记 2 pass + 2 已登记时序偏差；新内核无 legacy-core 依赖，Boss 路由 fail-loud `Unsupported`，非 Boss 全部有实现/显式语义。）
 - [x] 独立出口 verifier `v-stage3-exit` 只读证伪复核；记录 verdict/findings/限制；pass 后更新规格状态、findings/设计账本/计划勾选，提交 `docs(stage2): 记录 S3 出口复核 pass 并收口`。（`v-stage3-exit` 抽检 verdict=pass，无阻断；N1–N5 文档更正已在收口提交处理；findings 已记录出口复核与限制。）
 - [x] ff-only 合并 master；删除本切片分支/worktree；向用户汇报 S3 结果与剩余 S4–S6/T1 终局边界，不宣称阶段2整体出口达成。（本收口提交后 ff-only 合并 master 并清理已合并的 `wp3-task*` 分支；汇报见出场消息。）
 
@@ -195,4 +195,4 @@
 
 - **Spec coverage:** 规格 §4.1–§4.8 → Task2/3/4/5/6/7；§5 六字段 → Task8；§6 场景/缺口 → Task9；§1 验收/§7 边界/§8 证据/§9 工作包 → Task10；§3.2 确定性 RNG → Task2/7。
 - **Placeholder scan:** 每个 Task 有 Files/Interfaces/Steps/验证/verifier；Task 9 帧值为候选探针（非仓库证据/非验收值），必须在 FCEUX oracle 复测后定稿并登记证据，不写“TODO”且不把未登记探针当验收值。
-- **Type consistency:** domain 只保留枚举/事件；game-data 零依赖 AI 路由；game-rules-nes 持有状态与更新；契约编码双端一致在 Task8 冻结。
+- **Type consistency:** domain 只保留枚举/事件；game-data 零依赖 AI 路由；game-core 持有状态与更新；契约编码双端一致在 Task8 冻结。

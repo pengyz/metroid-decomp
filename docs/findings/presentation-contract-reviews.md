@@ -20,7 +20,7 @@
 
 - 复核链：`f0a950ba` fail（B1 缺 FCEUX 时 SystemExit 泄漏：capture-oracle rc=1（应 2）、run 无 error 报告；非阻断：Rust 事件检测缺行为测试、item_collected 口径按 total 而非原始字节、Lua 写模式 "w" 与计划 "a" 不一致等）→ `0bc53ecb` pass（B1 修复 + 事件测试 + item_raw 口径）→ NB-1（item_collected 测试 prev.item_total 自相矛盾导致改回 total 比较时变异存活）→ `05408ffb`（prev.item_total=1；变异 `cur.item_total > p.item_total` 使测试失败，恢复后 29 passed）。
 - **终审 verdict: pass（HEAD `05408ffb`，无阻断）**。
-- 读数：pytest 91 passed；`run.py selftest` 90 passed / 1 deselected；`run.py check` rc=0；`cargo test -p game-shell-pc --lib` 29 passed、`-p game-core --lib` 1350 passed、`--workspace` 1564 passed；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
+- 读数：pytest 91 passed；`run.py selftest` 90 passed / 1 deselected；`run.py check` rc=0；`cargo test -p game-shell-pc --lib` 29 passed、`-p legacy-core --lib` 1350 passed、`--workspace` 1564 passed；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1。
 - 验证要点（干净 worktree 无 FCEUX）：`capture-oracle boot-title-start` rc=2 报「找不到 FCEUX 2.2.3」；`run boot-title-start` rc=2 且 report.json `result=error`、`errors` 记录原因、impl 3 次 sha 一致；room_entered 模式门删除、enemy_killed 槽 0..6→0..5、SystemExit→RuntimeError 删除、`except (Exception, SystemExit)` 回退为 `except Exception` 均使测试失败。未改 `gates/`、未放宽阈值/白名单、无产物入库；baseline 仅 rust_test_count 1560→1564（只升不降）。
 
 ## WP0.3（Task 3/6/9：oracle 适配器、采集驱动、相位实测与 T1 any% 输入路径）

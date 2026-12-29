@@ -28,10 +28,10 @@ ROM 依据（规格 §3.3，逐字节核过）：
 
 `ctwrite` 探针记到 `pc=F3CC` 是**写后 PC**（三字节 `sta` 在 `F3C9`），规格 §3.2 已写明该口径。
 
-红灯测试（`crates/game-core/src/enemy/framework.rs::tests_f1658_resting_clear`）：
+红灯测试（`crates/legacy-core/src/enemy/framework.rs::tests_f1658_resting_clear`）：
 
 ```
-$ cargo test -p game-core --lib tests_f1658_resting_clear
+$ cargo test -p legacy-core --lib tests_f1658_resting_clear
 test enemy::framework::tests_f1658_resting_clear::resting_clears_movement_instr_index_not_subpixel_x ... FAILED
   assertion `left == right` failed: 07:F3C9 必须清 $0406
     left: 17
@@ -47,7 +47,7 @@ test result: FAILED. 1 passed; 1 failed
 
 ## 2. 一行修复（最小变更）
 
-`crates/game-core/src/enemy/framework.rs`（`enemy_resting` 内，`d & 0x40 == 0` 分支）：
+`crates/legacy-core/src/enemy/framework.rs`（`enemy_resting` 内，`d & 0x40 == 0` 分支）：
 
 ```diff
 -        mem.enemy(slot_of(x)).set_speed_subpixel_x(0); // movementInstrIndex←0
@@ -59,9 +59,9 @@ test result: FAILED. 1 passed; 1 failed
 绿灯：
 
 ```
-$ cargo test -p game-core --lib tests_f1658_resting_clear
+$ cargo test -p legacy-core --lib tests_f1658_resting_clear
 test result: ok. 2 passed; 0 failed
-$ cargo test -p game-core
+$ cargo test -p legacy-core
 ... passed=1227 failed=0
 ```
 
@@ -133,8 +133,8 @@ match 171 · diff 1 · blocked 0 ｜ pass 171/172
 ## 7. 复跑清单
 
 ```bash
-cargo test -p game-core --lib tests_f1658_resting_clear          # 2 passed
-cargo test -p game-core                                          # 1227 passed / 0 failed
+cargo test -p legacy-core --lib tests_f1658_resting_clear          # 2 passed
+cargo test -p legacy-core                                          # 1227 passed / 0 failed
 cargo build -p game-shell-pc
 python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog \
@@ -148,7 +148,7 @@ python3 tools/l4_diff_run.py run-all                             # 21/172 · 171
 | 结论 | 指针 |
 |---|---|
 | ROM 清 `$0406` 的指令 | `refs/m1disasm/SRC/prg7_engine.asm` 07:F3C4–07:F3CF（`9D 06 04` @ F3C9） |
-| 修复点 | `crates/game-core/src/enemy/framework.rs`（`enemy_resting`，原 `set_speed_subpixel_x(0)` 行） |
+| 修复点 | `crates/legacy-core/src/enemy/framework.rs`（`enemy_resting`，原 `set_speed_subpixel_x(0)` 行） |
 | 红灯/绿灯 | `framework.rs::tests_f1658_resting_clear`（2 条） |
 | TAS 复验 | `/tmp/r176/report.json`（首分歧 f1861 `$0401`，`diff_bytes=8`） |
 | 规格 | `docs/spec/f1658-fix-plan.md` §3.3/§5.1/§6（#172，未跟踪） |

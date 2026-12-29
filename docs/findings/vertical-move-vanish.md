@@ -2,8 +2,8 @@
 
 日期：2026-11-29　状态：已修（保真面）；整机竖房复现输入仍缺（见 §6）
 卡：#194 `tsk_01M8JYQRP8MB85GR72PPVR`
-改动：`crates/game-core/src/render/oam.rs`（`obj_draw_frame` 可见性门 + sprite 落点）、
-`crates/game-core/src/frame/memory.rs`（新增 typed `set_scroll_y`，仅测试用）。
+改动：`crates/legacy-core/src/render/oam.rs`（`obj_draw_frame` 可见性门 + sprite 落点）、
+`crates/legacy-core/src/frame/memory.rs`（新增 typed `set_scroll_y`，仅测试用）。
 
 ## 1. 现象与判层
 
@@ -74,15 +74,15 @@ thread '...vert_diff_nt_uses_adjusted_screen_y' panicked ... 竖滚异名表：�
 test result: FAILED. 1 passed; 2 failed
 ```
 
-新逻辑：`15 passed`（`cargo test -p game-core --lib render::oam::tests`）；
+新逻辑：`15 passed`（`cargo test -p legacy-core --lib render::oam::tests`）；
 全 lib `1223 passed`（修前 1220）。
 
 ### 5.1 整机（逐帧管线）观测：改前 onScreen=0 / 改后=1
-`crates/game-core/tests/vertical_visibility_engine.rs`（新增，合成状态走真实 `FrameEngine::tick_frame`）：
+`crates/legacy-core/tests/vertical_visibility_engine.rs`（新增，合成状态走真实 `FrameEngine::tick_frame`）：
 与 shell `auto_start` 同形按 START 到 `MainRoutine==3`（boot 后 `routine=3`），每帧写
 `SCROLL_DIR=0 / SCROLL_Y=$A0 / SAMUS_Y=$90 / SAMUS_HI=1 / PPUCTRL=$00`（ROM 契约下合法）后 tick，
 读 `$030B onScreen`、`$030D`、`SCROLL_Y` 与 OAM 页头 16 字节：
-- **改前**（`git show HEAD~1:crates/game-core/src/render/oam.rs` 覆盖后跑）：`onScreen=0`，
+- **改前**（`git show HEAD~1:crates/legacy-core/src/render/oam.rs` 覆盖后跑）：`onScreen=0`，
   OAM 头 `[21 A3 01 30 21 A0 01 38 2B FF 01 28 …]`（上一帧遗留，Samus 槽**没被写**）；
 - **改后**：`onScreen=1`，OAM 头 `[CF 09 20 78 CF 09 60 80 D7 19 20 78 …]`（Samus 8x16×2 半身落字节）；
 - 同一测试改前红（断言 `$030B==1` 失败）/改后绿。⇒ Human 的「越屏消失」= `IsObjectVisible`
@@ -102,5 +102,5 @@ test result: FAILED. 1 passed; 2 failed
   路径实测停在 `room=255/0xF0`、`MainRoutine` 只在零星窗口为 3，`--state-out` 也没有
   onScreen/OAM 列，因此壳级「真房同帧截图」这次仍拿不到（不是没试：见提交前探测记录）。
   肉眼级闭环需一段竖房真实输入（或给 shell 加 OAM/onScreen 观测列），建议另开卡。
-- 并行工作树里 `crates/game-core/src/memmap/mod.rs` 有一行重复 `pub mod zero_page_extra_face;`
-  导致 `game-core` 编不过（他人未提交编辑），我只删了重复行以跑测试，**该文件不在本卡提交面**。
+- 并行工作树里 `crates/legacy-core/src/memmap/mod.rs` 有一行重复 `pub mod zero_page_extra_face;`
+  导致 `legacy-core` 编不过（他人未提交编辑），我只删了重复行以跑测试，**该文件不在本卡提交面**。

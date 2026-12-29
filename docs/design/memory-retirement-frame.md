@@ -24,136 +24,136 @@
 
 | file:line | addr | R/W | 机制 | typed 覆盖 | 分组 |
 |---|---|---|---|---|---|
-| `crates/game-core/src/frame/mod.rs:49` | `0074` | R | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/mod.rs:55` | `0081` | W | FC/tick | — | needs-port |
-| `crates/game-core/src/frame/mod.rs:59` | `0074` | W | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/mod.rs:63` | `0074` | R | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/nmi.rs:23` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:24` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:41` | `001A` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:43` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:66` | `001F` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:84` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:87` | `001C` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:94` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:107` | `001B` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:110` | `0000` | W | NMI | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/nmi.rs:111` | `0001` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:115` | `07A0` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:116` | `07A1` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:117` | `001B` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:139` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:144` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:145` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:146` | `2006` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:147` | `2006` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:149` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:151` | `00FF` | W | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:152` | `2000` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:158` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:159` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:162` | `2007` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:193` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:214` | `0602` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:215` | `0603` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:223` | `0603` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:227` | `0602` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:230` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:232` | `0603` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:248` | `4017` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:261` | `0680` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:264` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:267` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:274` | `001E` | R | NMI | main_routine | mechanical |
-| `crates/game-core/src/frame/nmi.rs:278` | `0602` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:309` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:310` | `0001` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:311` | `0000` | W | NMI | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/nmi.rs:312` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:320` | `0012` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:321` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:322` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:325` | `0012` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:326` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:330` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:331` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:336` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:337` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:353` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:354` | `2000` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:355` | `00FE` | R | NMI | ppumask_shadow | mechanical |
-| `crates/game-core/src/frame/nmi.rs:356` | `2001` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:357` | `00FA` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:371` | `00FD` | R | NMI | scroll_x | mechanical |
-| `crates/game-core/src/frame/nmi.rs:372` | `00FC` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:373` | `2005` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:374` | `2005` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:386` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:389` | `001E` | R | NMI | main_routine | mechanical |
-| `crates/game-core/src/frame/nmi.rs:392` | `002D` | R | NMI | frame_count | mechanical |
-| `crates/game-core/src/frame/nmi.rs:397` | `687D` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:398` | `687D` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:400` | `687D` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:406` | `dyn` | R | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:407` | `dyn` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/nmi.rs:418` | `001A` | W | NMI | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:63` | `dyn` | R | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:72` | `0025` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:73` | `0028` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:74` | `00FD` | W | boot | scroll_x | mechanical |
-| `crates/game-core/src/frame/boot.rs:75` | `00FC` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:76` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:77` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:78` | `001D` | W | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:86` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:87` | `00FF` | W | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:88` | `00FE` | W | boot | ppumask_shadow | mechanical |
-| `crates/game-core/src/frame/boot.rs:89` | `00FA` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:94` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:95` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:96` | `001F` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:97` | `001E` | W | boot | main_routine | mechanical |
-| `crates/game-core/src/frame/boot.rs:98` | `002E` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:99` | `002F` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:100` | `0024` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:118` | `0001` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:119` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:121` | `001D` | R | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:122` | `0001` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:123` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:125` | `00FF` | R | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:126` | `00FF` | W | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:149` | `dyn` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:151` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:152` | `0001` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:153` | `001D` | R | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:155` | `001F` | R | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:156` | `00C8` | R | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:157` | `002D` | R | boot | frame_count | mechanical |
-| `crates/game-core/src/frame/boot.rs:195` | `2000` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:220` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:239` | `000A` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:240` | `000B` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:245` | `dyn` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:259` | `0023` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:260` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:261` | `0028` | R | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:262` | `0028` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:265` | `0000` | R | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:321` | `dyn` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:404` | `0031` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:405` | `001D` | W | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:430` | `dyn` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:432` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
-| `crates/game-core/src/frame/boot.rs:433` | `0001` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:434` | `0002` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:435` | `0003` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:454` | `00FE` | R | boot | ppumask_shadow | mechanical |
-| `crates/game-core/src/frame/boot.rs:455` | `00FE` | W | boot | ppumask_shadow | mechanical |
-| `crates/game-core/src/frame/boot.rs:456` | `001A` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:464` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:486` | `dyn` | W | boot | — | needs-port |
-| `crates/game-core/src/frame/boot.rs:501` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/mod.rs:49` | `0074` | R | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/mod.rs:55` | `0081` | W | FC/tick | — | needs-port |
+| `crates/legacy-core/src/frame/mod.rs:59` | `0074` | W | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/mod.rs:63` | `0074` | R | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:23` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:24` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:41` | `001A` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:43` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:66` | `001F` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:84` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:87` | `001C` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:94` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:107` | `001B` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:110` | `0000` | W | NMI | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:111` | `0001` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:115` | `07A0` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:116` | `07A1` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:117` | `001B` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:139` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:144` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:145` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:146` | `2006` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:147` | `2006` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:149` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:151` | `00FF` | W | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:152` | `2000` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:158` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:159` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:162` | `2007` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:193` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:214` | `0602` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:215` | `0603` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:223` | `0603` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:227` | `0602` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:230` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:232` | `0603` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:248` | `4017` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:261` | `0680` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:264` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:267` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:274` | `001E` | R | NMI | main_routine | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:278` | `0602` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:309` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:310` | `0001` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:311` | `0000` | W | NMI | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:312` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:320` | `0012` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:321` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:322` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:325` | `0012` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:326` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:330` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:331` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:336` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:337` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:353` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:354` | `2000` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:355` | `00FE` | R | NMI | ppumask_shadow | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:356` | `2001` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:357` | `00FA` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:371` | `00FD` | R | NMI | scroll_x | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:372` | `00FC` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:373` | `2005` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:374` | `2005` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:386` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:389` | `001E` | R | NMI | main_routine | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:392` | `002D` | R | NMI | frame_count | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:397` | `687D` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:398` | `687D` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:400` | `687D` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:406` | `dyn` | R | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:407` | `dyn` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/nmi.rs:418` | `001A` | W | NMI | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:63` | `dyn` | R | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:72` | `0025` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:73` | `0028` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:74` | `00FD` | W | boot | scroll_x | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:75` | `00FC` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:76` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:77` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:78` | `001D` | W | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:86` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:87` | `00FF` | W | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:88` | `00FE` | W | boot | ppumask_shadow | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:89` | `00FA` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:94` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:95` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:96` | `001F` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:97` | `001E` | W | boot | main_routine | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:98` | `002E` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:99` | `002F` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:100` | `0024` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:118` | `0001` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:119` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:121` | `001D` | R | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:122` | `0001` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:123` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:125` | `00FF` | R | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:126` | `00FF` | W | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:149` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:151` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:152` | `0001` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:153` | `001D` | R | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:155` | `001F` | R | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:156` | `00C8` | R | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:157` | `002D` | R | boot | frame_count | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:195` | `2000` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:220` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:239` | `000A` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:240` | `000B` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:245` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:259` | `0023` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:260` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:261` | `0028` | R | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:262` | `0028` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:265` | `0000` | R | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:321` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:404` | `0031` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:405` | `001D` | W | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:430` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:432` | `0000` | W | boot | set_ptr00_lo_hi | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:433` | `0001` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:434` | `0002` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:435` | `0003` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:454` | `00FE` | R | boot | ppumask_shadow | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:455` | `00FE` | W | boot | ppumask_shadow | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:456` | `001A` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:464` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:486` | `dyn` | W | boot | — | needs-port |
+| `crates/legacy-core/src/frame/boot.rs:501` | `dyn` | W | boot | — | needs-port |
 
 ## 3 非等价写点（必须保留字节副作用，20 处）
 
@@ -161,61 +161,61 @@
 
 | file:line | addr | R/W | 机制 | typed 覆盖 | 分组 |
 |---|---|---|---|---|---|
-| `crates/game-core/src/frame/nmi.rs:23` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:24` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:146` | `2006` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:147` | `2006` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:152` | `2000` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:162` | `2007` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:230` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:248` | `4017` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:267` | `dyn` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:354` | `2000` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:356` | `2001` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:373` | `2005` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/nmi.rs:374` | `2005` | W | NMI | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:76` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:77` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:86` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:94` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:95` | `dyn` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:195` | `2000` | W | boot | — | keep-byte |
-| `crates/game-core/src/frame/boot.rs:464` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:23` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:24` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:146` | `2006` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:147` | `2006` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:152` | `2000` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:162` | `2007` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:230` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:248` | `4017` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:267` | `dyn` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:354` | `2000` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:356` | `2001` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:373` | `2005` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/nmi.rs:374` | `2005` | W | NMI | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:76` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:77` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:86` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:94` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:95` | `dyn` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:195` | `2000` | W | boot | — | keep-byte |
+| `crates/legacy-core/src/frame/boot.rs:464` | `dyn` | W | boot | — | keep-byte |
 
 ## 4 跨域残留（24 处）
 
 | file:line | addr | R/W | 机制 | typed 覆盖 | 分组 |
 |---|---|---|---|---|---|
-| `crates/game-core/src/frame/mod.rs:49` | `0074` | R | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/mod.rs:59` | `0074` | W | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/mod.rs:63` | `0074` | R | FC/tick | in_area_raw | mechanical |
-| `crates/game-core/src/frame/nmi.rs:43` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:84` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:94` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:149` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:151` | `00FF` | W | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:274` | `001E` | R | NMI | main_routine | mechanical |
-| `crates/game-core/src/frame/nmi.rs:353` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/nmi.rs:371` | `00FD` | R | NMI | scroll_x | mechanical |
-| `crates/game-core/src/frame/nmi.rs:386` | `001D` | R | NMI | game_mode | mechanical |
-| `crates/game-core/src/frame/nmi.rs:389` | `001E` | R | NMI | main_routine | mechanical |
-| `crates/game-core/src/frame/nmi.rs:392` | `002D` | R | NMI | frame_count | mechanical |
-| `crates/game-core/src/frame/boot.rs:74` | `00FD` | W | boot | scroll_x | mechanical |
-| `crates/game-core/src/frame/boot.rs:78` | `001D` | W | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:87` | `00FF` | W | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:97` | `001E` | W | boot | main_routine | mechanical |
-| `crates/game-core/src/frame/boot.rs:121` | `001D` | R | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:125` | `00FF` | R | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:126` | `00FF` | W | boot | ppuctrl_zp | mechanical |
-| `crates/game-core/src/frame/boot.rs:153` | `001D` | R | boot | game_mode | mechanical |
-| `crates/game-core/src/frame/boot.rs:157` | `002D` | R | boot | frame_count | mechanical |
-| `crates/game-core/src/frame/boot.rs:405` | `001D` | W | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/mod.rs:49` | `0074` | R | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/mod.rs:59` | `0074` | W | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/mod.rs:63` | `0074` | R | FC/tick | in_area_raw | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:43` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:84` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:94` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:149` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:151` | `00FF` | W | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:274` | `001E` | R | NMI | main_routine | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:353` | `00FF` | R | NMI | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:371` | `00FD` | R | NMI | scroll_x | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:386` | `001D` | R | NMI | game_mode | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:389` | `001E` | R | NMI | main_routine | mechanical |
+| `crates/legacy-core/src/frame/nmi.rs:392` | `002D` | R | NMI | frame_count | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:74` | `00FD` | W | boot | scroll_x | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:78` | `001D` | W | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:87` | `00FF` | W | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:97` | `001E` | W | boot | main_routine | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:121` | `001D` | R | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:125` | `00FF` | R | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:126` | `00FF` | W | boot | ppuctrl_zp | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:153` | `001D` | R | boot | game_mode | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:157` | `002D` | R | boot | frame_count | mechanical |
+| `crates/legacy-core/src/frame/boot.rs:405` | `001D` | W | boot | game_mode | mechanical |
 
 ## 5 实现建议（三层）
 
 ### A 可机械替换（37 处）
 
-地址已解析、已有同字段访问器、非 `write_io`。按 `frame/mod.rs`、`frame/memory.rs`、`frame/nmi.rs`、`frame/boot.rs`、`frame/tick.rs` 小批提交；每批后跑 `parity_guard.py` + `cargo test -p game-core --lib`。
+地址已解析、已有同字段访问器、非 `write_io`。按 `frame/mod.rs`、`frame/memory.rs`、`frame/nmi.rs`、`frame/boot.rs`、`frame/tick.rs` 小批提交；每批后跑 `parity_guard.py` + `cargo test -p legacy-core --lib`。
 
 ### B 需补端口/先解析（73 处，dyn 35）
 
@@ -230,14 +230,14 @@
 - `write_io` 误换：丢 PPU/APU 时序，TAS 可能未变而 L4 先变；禁止。
 - `read_ram16/write_ram16` 只换单字节：改变端序/进位；先建 16 位访问器。
 - 动态基址不能按当前值拆常量；保留“基址+偏移”语义。
-- 验证（本卡不实施）：`parity_guard.py` rc0（TAS f467/$0405/5B、L4 172/22/150/0）、`cargo test -p game-core --lib`、`semantic-purity`/`dependency-direction`/`core-shape`。
+- 验证（本卡不实施）：`parity_guard.py` rc0（TAS f467/$0405/5B、L4 172/22/150/0）、`cargo test -p legacy-core --lib`、`semantic-purity`/`dependency-direction`/`core-shape`。
 
 ## 7 复跑
 
 ```bash
 cd /home/peng/workspace/metroid-decomp
-rm -rf /tmp/g400src && mkdir -p /tmp/g400src/crates/game-core/src
-git archive HEAD crates/game-core/src/frame crates/game-core/src/ram_map.rs | tar -x -C /tmp/g400src
+rm -rf /tmp/g400src && mkdir -p /tmp/g400src/crates/legacy-core/src
+git archive HEAD crates/legacy-core/src/frame crates/legacy-core/src/ram_map.rs | tar -x -C /tmp/g400src
 python3 /tmp/gen400clean.py   # 输出 total/group 计数与 /tmp/frame_sites400.csv
 head -1 /tmp/frame_sites400.csv
 ```
@@ -253,13 +253,13 @@ head -1 /tmp/frame_sites400.csv
 ```python
 from pathlib import Path
 import re,csv
-root=Path('/tmp/g400src/crates/game-core/src/frame')
+root=Path('/tmp/g400src/crates/legacy-core/src/frame')
 prod=[p for p in root.glob('*.rs') if p.name!='tests.rs']
 const={}
-for m in re.finditer(r'pub const (\w+)\s*:\s*u16\s*=\s*(0x[0-9A-Fa-f]+|\d+)',Path('/tmp/g400src/crates/game-core/src/ram_map.rs').read_text()):
+for m in re.finditer(r'pub const (\w+)\s*:\s*u16\s*=\s*(0x[0-9A-Fa-f]+|\d+)',Path('/tmp/g400src/crates/legacy-core/src/ram_map.rs').read_text()):
  const[m.group(1)]=int(m.group(2),0)
 acc={0x1d:'game_mode',0x1e:'main_routine',0x2d:'frame_count',0x49:'scroll_dir',0x74:'in_area_raw',0xfd:'scroll_x',0xff:'ppuctrl_zp',0xfe:'ppumask_shadow'}
-mem_src=Path('/tmp/g400src/crates/game-core/src/frame/memory.rs').read_text()
+mem_src=Path('/tmp/g400src/crates/legacy-core/src/frame/memory.rs').read_text()
 for m in re.finditer(r'pub(?:\(crate\))? fn (\w+)[^{]*\{(.*?)(?=\n    pub|\n\}\n)',mem_src,re.S):
  a=re.search(r'(?:read|write)_ram(?:16)?\(0x([0-9A-Fa-f]{2,4})',m.group(2))
  if a: acc.setdefault(int(a.group(1),16),m.group(1))
@@ -303,7 +303,7 @@ for p in prod:
   elif val is not None and 0x300<=val<=0x3FF: typed='samus.view'
   elif val is not None and 0x400<=val<=0x4FF: typed='enemy(slot)'
   group='keep-byte' if side else ('mechanical' if typed else 'needs-port')
-  rows.append(dict(file=f'crates/game-core/src/frame/{p.name}',line=i,fn=fn,method=meth,arg=a,sym=sym,addr=addr,kind=kind,mech=mech,typed=typed,group=group))
+  rows.append(dict(file=f'crates/legacy-core/src/frame/{p.name}',line=i,fn=fn,method=meth,arg=a,sym=sym,addr=addr,kind=kind,mech=mech,typed=typed,group=group))
 from collections import Counter
 print('total',len(rows),Counter(r['group'] for r in rows),Counter(r['mech'] for r in rows))
 with open('/tmp/frame_sites400.csv','w',newline='') as f:

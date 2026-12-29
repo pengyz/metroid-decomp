@@ -11,7 +11,7 @@
 
 | 数字 | 来源 | 含义 |
 |---|---|---|
-| **370** | `grep -rn "read_ram(\|write_ram(" crates/game-core/src/enemy/ \| wc -l` | 仅计 **ram**（不含 wram）的**行数**（一行两调用只计 1 行） |
+| **370** | `grep -rn "read_ram(\|write_ram(" crates/legacy-core/src/enemy/ \| wc -l` | 仅计 **ram**（不含 wram）的**行数**（一行两调用只计 1 行） |
 | **378** | 同上 grep 的 **occurrence** 数 | 仅计 ram 的调用次数（生产 157 + 测试 221） |
 | **229** | `python3 tools/raw_surface.py --list` 正则 `\b(?:read\|write)_(?:ram\|wram)\s*\(` | **生产面** ram+wram 调用总数（ram 157 + wram 72） |
 | **388** | 同上正则，cut 之后 | **测试面** ram+wram 调用总数（ram 221 + wram 167） |
@@ -445,7 +445,7 @@
 | enemy 域 | **229** | **0**（195 迁完 + 34 豁免） |
 | 文件数 | 31 | 20（enemy 11 文件全部退出账本） |
 
-**EXEMPT 口径说明**：enemy 域 raw_surface=0 是 **EXEMPT 口径**（边界件豁免），非字面 grep 口径。`grep -rn "read_ram(\|write_ram(" crates/game-core/src/enemy/` 仍有 **34 处**（爆炸 23 + state 11），与计划表「该域调用数=0」的字面口径差异在此登记。
+**EXEMPT 口径说明**：enemy 域 raw_surface=0 是 **EXEMPT 口径**（边界件豁免），非字面 grep 口径。`grep -rn "read_ram(\|write_ram(" crates/legacy-core/src/enemy/` 仍有 **34 处**（爆炸 23 + state 11），与计划表「该域调用数=0」的字面口径差异在此登记。
 
 **命令**：`python3 tools/raw_surface.py` 应输出 `531/531 处 / 20 文件` 或更少。
 
@@ -478,7 +478,7 @@
 
 ### 6.3 变异判据与 S2 实测结果
 
-S2 已逐条构造变异、运行 `cargo test -p game-core --lib` 并记录（跑完逐条还原）。实测结果如下：
+S2 已逐条构造变异、运行 `cargo test -p legacy-core --lib` 并记录（跑完逐条还原）。实测结果如下：
 
 | # | 变异 | 契约点名的既有测试 | 实测 | 补的可构造测试 |
 |---|---|---|---|---|
@@ -496,7 +496,7 @@ S2 已逐条构造变异、运行 `cargo test -p game-core --lib` 并记录（�
 
 | 项 | 现值 | 要求 |
 |---|---|---|
-| `cargo test -p game-core --lib` | **1302 通过** | 全绿，新增测试 ≥ 6 条（覆盖变异判据） |
+| `cargo test -p legacy-core --lib` | **1302 通过** | 全绿，新增测试 ≥ 6 条（覆盖变异判据） |
 | `cargo test --workspace` | **1506 通过** | 全绿，`rust_test_count` 基线只升不降 |
 | `python3 gates/cli.py check` | **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1** | PASS，无新增 FAIL |
 | `python3 gates/cli.py trace` | 26 条，1 失败记账容忍 | 不回退 |
@@ -551,7 +551,7 @@ S2 已逐条构造变异、运行 `cargo test -p game-core --lib` 并记录（�
 
 | 项 | 读数 |
 |---|---|
-| `cargo test -p game-core --lib` | **1314 passed / 0 failed**（迁移前 1302；+12 新测试） |
+| `cargo test -p legacy-core --lib` | **1314 passed / 0 failed**（迁移前 1302；+12 新测试） |
 | `cargo test --workspace` | **1518 passed / 0 failed**（迁移前 1506） |
 | `gates/cli.py check` | **PASS=25 / FAIL=0 / SKIP=3（visual-diff、l4、proof-checks）/ TOLERATED=1（trace-diff：26 条 1 失败 2 容忍，未回退）** |
 | `gates/cli.py trace` | 26 条用例，1 失败=已 TOLERATED 的 `l3-samus-move3-oracle-determinism`（oracle 缓存载体缺损，预存） |
@@ -578,7 +578,7 @@ $ python3 tools/raw_surface.py
 $ python3 - <<'EOF'
 import re, pathlib
 pat = re.compile(r'\b(?:read|write)_(?:ram|wram)\s*\(')
-files = sorted(pathlib.Path('crates/game-core/src/enemy').glob('*.rs'))
+files = sorted(pathlib.Path('crates/legacy-core/src/enemy').glob('*.rs'))
 tot_p = tot_t = 0
 for f in files:
     txt = f.read_text()
@@ -644,7 +644,7 @@ CHECK: PASS
 ### A.5 lib / workspace 测试
 
 ```
-$ cargo test -p game-core --lib
+$ cargo test -p legacy-core --lib
 test result: ok. 1302 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 $ cargo test --workspace

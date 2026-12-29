@@ -1,8 +1,8 @@
 # present_nes 第三批：oam / gfx / enemy_sprite 反向依赖抽端口
 
-> 卡 #487。写面：`crates/game-core/src/present_nes/` + `crates/game-render-nes/` + 本文件。
+> 卡 #487。写面：`crates/legacy-core/src/present_nes/` + `crates/game-render-nes/` + 本文件。
 > 机械清单命令（可复跑）：
-> `grep -n "crate::\|game_core::" crates/game-core/src/present_nes/{oam,gfx,enemy_sprite}.rs`
+> `grep -n "crate::\|legacy_core::" crates/legacy-core/src/present_nes/{oam,gfx,enemy_sprite}.rs`
 
 ## 1. 反向依赖清单（动手前）
 
@@ -17,9 +17,9 @@
 - 新文件 `crates/game-render-nes/src/gfx_impl.rs`：原 `present_nes/gfx.rs` 的 7 个公开函数与 `bank_switch` 原样迁入，签名改 `&mut impl GfxMem`。
 - 最小端口 `GfxMem`（只读/写面，不含任何逻辑）：
   `read_ram` / `write_ram` / `read_wram` / `write_io` / `set_a` / `mmc1_serial_write_prg` / `unported`。
-- `game-core/src/present_nes/gfx.rs` 只剩：`pub use game_render_nes::{gfx_id, gfx_impl::*}`、`impl GfxMem for Manager`（每个方法一行委托）、原 4 条核心测试 + 1 条新增常量同步测试（`gfx_addr_consts_match_ram_map`，防两处地址常量漂移）。
+- `legacy-core/src/present_nes/gfx.rs` 只剩：`pub use game_render_nes::{gfx_id, gfx_impl::*}`、`impl GfxMem for Manager`（每个方法一行委托）、原 4 条核心测试 + 1 条新增常量同步测试（`gfx_addr_consts_match_ram_map`，防两处地址常量漂移）。
 - 5 处反向依赖全部消除：`Manager` 由 trait 参数替换；`ram_map` 常量以同值常量迁入 crate（同步测试钉死）；`unported!` 仅剩两处纯函数越界，改为 `panic!("unported: …")`（无状态可记录，语义仍是 fail-loud）；`mmc1_serial_write` 走 trait。
-- 验证：`cargo build -p game-core -p game-render-nes` 过；`present_nes::gfx` 测试 5 passed。
+- 验证：`cargo build -p legacy-core -p game-render-nes` 过；`present_nes::gfx` 测试 5 passed。
 
 ## 3. oam / enemy_sprite：保留在 core（卡面第 4 条）
 

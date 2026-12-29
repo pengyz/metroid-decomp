@@ -1,9 +1,9 @@
 # render 抽壳方案：`present_nes/render.rs` 反向依赖三分类与批次判据
 
 Status: proposal（只读方案，`crates/` 零改动）
-Scope: 卡面「`crates/game-core/src/render.rs` 755 行」在当前树对应
-`crates/game-core/src/present_nes/render.rs`（**755 行 / 34,121 B**）。当前树没有
-`crates/game-core/src/render.rs` 这个文件；`crates/game-core/src/render/` 是模块目录
+Scope: 卡面「`crates/legacy-core/src/render.rs` 755 行」在当前树对应
+`crates/legacy-core/src/present_nes/render.rs`（**755 行 / 34,121 B**）。当前树没有
+`crates/legacy-core/src/render.rs` 这个文件；`crates/legacy-core/src/render/` 是模块目录
 （`mod.rs`/`presenter.rs`/`snapshot.rs`）。`crates/game-render-nes/src/` 下也没有
 `render.rs`。本文仍按卡面语义覆盖「render.rs 755 行」= `present_nes/render.rs`，
 并把 `render/mod.rs`、`render/presenter.rs`、`render/snapshot.rs` 作为相邻面单列。
@@ -31,7 +31,7 @@ Scope: 卡面「`crates/game-core/src/render.rs` 755 行」在当前树对应
 命令：
 
 ```bash
-rg -n 'crate::|game_data|super::' crates/game-core/src/present_nes/render.rs
+rg -n 'crate::|game_data|super::' crates/legacy-core/src/present_nes/render.rs
 ```
 
 输出：
@@ -44,9 +44,9 @@ rg -n 'crate::|game_data|super::' crates/game-core/src/present_nes/render.rs
 
 | 行 | 符号 | 归属 | 用途 |
 |---|---|---|---|
-| :11 | `crate::state::RenderState` | game-core | 全部公开函数的唯一状态入参（只读或 `&mut`） |
-| :12 | `super::{enemy_sprite,gfx,ppu,vram}` | game-core | **未使用**；四个名字在全文只出现于本行与 :26 注释，迁移时删 |
-| :142 | `game_data::render::render_data::NES_PALETTE` | game-data（contract） | 64 色 RGB 表；不依赖 game-core |
+| :11 | `crate::state::RenderState` | legacy-core | 全部公开函数的唯一状态入参（只读或 `&mut`） |
+| :12 | `super::{enemy_sprite,gfx,ppu,vram}` | legacy-core | **未使用**；四个名字在全文只出现于本行与 :26 注释，迁移时删 |
+| :142 | `game_data::render::render_data::NES_PALETTE` | game-data（contract） | 64 色 RGB 表；不依赖 legacy-core |
 
 ### 1.2 `RenderState` 字段面（真正要抽的 read-only 面）
 
@@ -55,13 +55,13 @@ rg -n 'crate::|game_data|super::' crates/game-core/src/present_nes/render.rs
 ```bash
 for f in scroll_x scroll_y ppuctrl ppumask mirror nametable chr; do
   printf '%-10s ' "$f"
-  rg -n "rs\\.$f" crates/game-core/src/present_nes/render.rs | cut -d: -f1 | paste -sd,
+  rg -n "rs\\.$f" crates/legacy-core/src/present_nes/render.rs | cut -d: -f1 | paste -sd,
 done
 ```
 
 输出（只列 `rs.<field>` 的行号，测试行也在内）：
 
-| 字段 | 使用行 | 语义（定义见 `crates/game-core/src/state.rs:223-249`） |
+| 字段 | 使用行 | 语义（定义见 `crates/legacy-core/src/state.rs:223-249`） |
 |---|---|---|
 | `scroll_x` | 149 | PPUSCROLL X，$2005 首写 |
 | `scroll_y` | 150 | PPUSCROLL Y，$2005 次写 |
@@ -83,7 +83,7 @@ done
 | `render/presenter.rs:10-12` | `crate::render::{render_frame,FrameBuffer}`、`snapshot::Snapshot`、`state::RenderState` | 端口边界，留 core；只把 `render_frame` 换成 present-nes 实现 |
 | `render/snapshot.rs:19-20` | `crate::frame::memory::Manager`、`crate::state::RenderState` | **逻辑快照**（InputState/Snapshot），不是渲染实现，留 core |
 | `frame/engine.rs:114` | `crate::render::render_frame(&self.mem.render, ..., self.mem.oam_shadow())` | 唯一生产调用点 |
-| `game-oracle/src/bin/render-dump.rs:93` | `game_core::render::render_frame(...)` | 诊断调用点 |
+| `game-oracle/src/bin/render-dump.rs:93` | `legacy_core::render::render_frame(...)` | 诊断调用点 |
 | `render/test_presenter_snapshot.rs:6` | `use crate::render::render_frame;` | 测试调用点 |
 | `present_nes/ppu.rs:14,172,226,282` | `crate::render::nt_offset_with` / `render_frame_bg` | 仅测试调用 + 一个 `nt_offset_with` 使用 |
 | `present_nes/ppu.rs:211` | `crate::render::NES_PALETTE` | 测试色值读取 |
@@ -161,7 +161,7 @@ core 侧只加 `impl RasterSource for RenderState`（一个适配文件），不
 - 新增 `crates/game-render-nes/src/render.rs`：`FrameBuffer`、`RasterSource`、
   `nt_offset*`、`bg_lookup`、`bg_pix_grid`、`render_frame_bg`、`render_frame`。
 - `crates/game-render-nes/src/lib.rs`：`pub mod render;`（如需 `NES_PALETTE` 再导出）。
-- `crates/game-core/src/present_nes/render.rs`：保留同名薄包装（`pub use`/`impl RasterSource`），
+- `crates/legacy-core/src/present_nes/render.rs`：保留同名薄包装（`pub use`/`impl RasterSource`），
   旧路径 `crate::render::render_frame` 不变。
 - `render/presenter.rs`、`frame/engine.rs`、`game-oracle/src/bin/render-dump.rs` 不改调用点
   （先靠 shim 零行为）。
@@ -169,7 +169,7 @@ core 侧只加 `impl RasterSource for RenderState`（一个适配文件），不
 判据：
 
 ```bash
-cargo test -p game-render-nes -p game-core
+cargo test -p game-render-nes -p legacy-core
 python3 gates/cli.py check          # PASS=25 FAIL=0 SKIP=3 TOLERATED=1
 python3 tools/parity_guard.py       # TAS 467/$0405/5B；L4 172/21/151/0；workspace tests rc=0
 ```
@@ -190,7 +190,7 @@ python3 tools/parity_guard.py       # TAS 467/$0405/5B；L4 172/21/151/0；works
 判据：批次 1 的全部 + 额外逐字节：
 
 ```bash
-cargo test -p game-core -- --list | grep -c 'present_nes::render'   # 迁移前 24
+cargo test -p legacy-core -- --list | grep -c 'present_nes::render'   # 迁移前 24
 python3 tools/parity_guard.py --before-ref HEAD                    # 前后对照
 ```
 
@@ -216,7 +216,7 @@ pub trait SpriteEffects {
 }
 ```
 
-判据：`cargo test -p game-core`（`oam/enemy_sprite` 现有单测全绿）、
+判据：`cargo test -p legacy-core`（`oam/enemy_sprite` 现有单测全绿）、
 `parity_guard` rc=0（TAS 467/`$0405`/5B；L4 172 格 21/151/0）、`l4` 精灵格不退化。
 回滚：批次 3 不可能影响逻辑，若 `l4` 任一精灵格退化则 revert，不调阈值。
 
@@ -247,7 +247,7 @@ pub trait SpriteEffects {
 - **重复实现**：`title/gfx.rs:61` 与 `present_nes/render.rs:585` 两个 `load_gfx`；
   `ppu.rs:157` 与 `render.rs:596` 两个 `fill_render_state`。批次 2 合并时只删重复体，
   不改语义。
-- **测试面**：`present_nes/render` 24 个测试（`cargo test -p game-core -- --list`），
+- **测试面**：`present_nes/render` 24 个测试（`cargo test -p legacy-core -- --list`），
   搬迁后测试要么随实现走 `game-render-nes`，要么在 core 用 `RasterSource` 假体；
   不能删测试来换绿。
 - 本文只读：`crates/` 零改动；本文不实现任何一批。
@@ -255,13 +255,13 @@ pub trait SpriteEffects {
 ## 6. 复现命令
 
 ```bash
-rg -n 'crate::|game_data|super::' crates/game-core/src/present_nes/render.rs
+rg -n 'crate::|game_data|super::' crates/legacy-core/src/present_nes/render.rs
 for f in scroll_x scroll_y ppuctrl ppumask mirror nametable chr; do
-  printf '%-10s ' "$f"; rg -n "rs\\.$f" crates/game-core/src/present_nes/render.rs | cut -d: -f1 | paste -sd,
+  printf '%-10s ' "$f"; rg -n "rs\\.$f" crates/legacy-core/src/present_nes/render.rs | cut -d: -f1 | paste -sd,
 done
-rg -n '^pub fn |^fn |^pub type |^pub use ' crates/game-core/src/present_nes/render.rs
-rg -n 'render_frame|load_gfx|fill_render_state|clear_name_table' crates/game-core/src crates/game-oracle/src -g '*.rs'
-cargo test -p game-core -- --list | grep -c 'present_nes::render'   # 24
+rg -n '^pub fn |^fn |^pub type |^pub use ' crates/legacy-core/src/present_nes/render.rs
+rg -n 'render_frame|load_gfx|fill_render_state|clear_name_table' crates/legacy-core/src crates/game-oracle/src -g '*.rs'
+cargo test -p legacy-core -- --list | grep -c 'present_nes::render'   # 24
 cargo test -p game-render-nes -- --list | grep -c ': test$'      # 3
 python3 gates/cli.py check
 python3 tools/parity_guard.py

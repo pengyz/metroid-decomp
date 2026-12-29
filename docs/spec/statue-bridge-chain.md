@@ -50,7 +50,7 @@ D0 D0         bne LDD5B
 > 即 `status ← raise_state | $80`，而每次抬满时 raise_state 都已是 2 ⇒ Kraid `1→$82`
 > （130）、Ridley `2→$82`（130），与命中前初值无关。运行时实测（FCEUX
 > `place-room-statue-slice`：f1006 Kraid `1→130`、f1056 Ridley `2→130`）与现代
-> `crates/game-rules-nes/src/statues.rs update_raise`（先 `progress.set_status(kind, slot.raise_state)`
+> `crates/game-core/src/statues.rs update_raise`（先 `progress.set_status(kind, slot.raise_state)`
 > 再 `slot.raise_state = slot.raise_state.wrapping_add(1)`）一致。旧文写「`$81/$82`」不成立。
 > 同理 §4 中 `$54` 的写入值是 `KraidStatus & RidleyStatus = $82 & $82 = $82`（bit7 置位），
 > 不是 `$80`；`bpl` 只判符号位所以门判等价。旧文「`$81 & $82 = $80`」一并更正。

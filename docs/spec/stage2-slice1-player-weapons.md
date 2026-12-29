@@ -6,7 +6,7 @@
 > 规范性行为来源（旧核心冻结只读 + ROM 取证；本规格只固化范围、边界、契约扩展与偏离/纠正项，未列出的逐帧细节以这些取证与旧核心函数为规范来源，实施时逐函数对照并写等价测试）：
 > - `docs/spec/samus-action-state-machine.md`、`samus-movement.md`、`weapon-proj-slot.md`、`player-damage-chain.md`、`player-death-chain.md`、`items-equipment.md`、`samus-ram-face.md`
 > - `docs/findings/{samus-jump-fire-chain,shooting-aim-bugs,wave-beam-ram-aliasing,samusgear-gate-map,bomb-and-tile-blast,morphball-trajectory-root,mechanism-scene-morphball,bullet-explode-move-order,tile-collision-judgement}.md`
-> - 旧核心：`crates/game-core/src/samus/{handler,physics,integrators,health_change,state}.rs`、`crates/game-core/src/weapon/{projectile,bomb}.rs`、`crates/game-core/src/frame/{nmi,tick}.rs`、`refs/m1disasm/SRC/prg7_engine.asm`。
+> - 旧核心：`crates/legacy-core/src/samus/{handler,physics,integrators,health_change,state}.rs`、`crates/legacy-core/src/weapon/{projectile,bomb}.rs`、`crates/legacy-core/src/frame/{nmi,tick}.rs`、`refs/m1disasm/SRC/prg7_engine.asm`。
 > - 阶段 1 交付：`docs/findings/stage1-vertical-slice.md`、`docs/superpowers/plans/2026-12-17-stage1-vertical-slice.md`。
 
 ## 1. 范围与出口
@@ -29,7 +29,7 @@
    - 瓦片破坏结果是 S1 模拟输出（`Sim::destroyed_tiles()` 语义集合/列表，纯函数测试）；不改变 `RoomLayout` 持久化/呈现（S2）。
 7. **新生命初始化**：`Player::reset_to_new_life()` 语义（位置 (128,176)、health=300、`facing=Right`、速度/弹槽/能力/受击状态清零、输入锁与阶段 1 `new_ready` 一致），供 S5 调用。
 
-> 【2026-12-20 更正】玩家横向 8px 查撞在 `x` 环绕 256 且横向滚屏（`ScrollDir` 左/右）时须翻转名表页读取另一页的 `RoomLayout`（旧 `object_check_move_left/right` 语义，证据：`crates/game-core/src/samus/physics.rs:1406-1437,1492-1523`）。S1 初版 `try_move_left/right` 只查当前页，导致 `s4-item-pickup` 自然路线在 f999 穿过左墙；Task8 已在 `crates/game-rules-nes/src/player.rs` 补 `RoomCollision`、`tick_with_other_layout`、跨页 `check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`，`Sim` 传入 `other_layout`（证据：`docs/findings/stage4-slice4-items-progress.md` §3）。
+> 【2026-12-20 更正】玩家横向 8px 查撞在 `x` 环绕 256 且横向滚屏（`ScrollDir` 左/右）时须翻转名表页读取另一页的 `RoomLayout`（旧 `object_check_move_left/right` 语义，证据：`crates/legacy-core/src/samus/physics.rs:1406-1437,1492-1523`）。S1 初版 `try_move_left/right` 只查当前页，导致 `s4-item-pickup` 自然路线在 f999 穿过左墙；Task8 已在 `crates/game-core/src/player.rs` 补 `RoomCollision`、`tick_with_other_layout`、跨页 `check_move_horizontal_door` 与单测 `horizontal_wrap_collision_checks_other_page_layout`，`Sim` 传入 `other_layout`（证据：`docs/findings/stage4-slice4-items-progress.md` §3）。
 
 ### 1.2 不在范围（各归切片）
 
@@ -46,7 +46,7 @@
 2. 新增 `s2-s1-*` T2 场景在 `--kernel modern` 下 `run.py run <id> --kernel modern --runs 3` 全 `match`（无 not_covered/diverge/error）；既有 s1-* 4 场景与阶段 0 场景在按新 `mapping_version` 重采 oracle 后回归结果不变（`status`/`first_divergence`/`not_covered`/观察值不变；流 sha 因 header `mapping_version` 变化须记录新值并在 findings 说明）；legacy 11 场景语义结果不变（`player_shot` 计数不变）。
 3. 门禁：`cargo test --workspace` 全绿并更新 `rust_test_count` 基线（只升不降，带说明）；`gates/cli.py check` PASS=26 FAIL=0 SKIP=3 TOLERATED=1（PASS=26 为阶段 1 收口后基线；阶段 0 历史读数 PASS=25，勿混；无新增 FAIL；SKIP/TOLERATED 为既有项并如实披露）；`architecture-boundary` strict=0、legacy 基线不增；`dependency-direction` 0 违例；`gates/cli.py l4` 不回退（如实记录）；`gates/cli.py all` 的既存失败如实披露不扩增。
 4. 每个 WP 独立 verifier `verdict=pass` 记录入 `docs/findings/stage2-slice1-player-weapons.md`；切片出口另派 `v-stage2-s1-exit` 按本 §1.3 与 §8 逐条复核。
-5. 旧核心 `crates/game-core` 不改；`docs/design/legacy-retirement-ledger.md` 按实测更新 S1 项；新内核公共 API 不破坏旧核心 1553 测试与 legacy 路径。
+5. 旧核心 `crates/legacy-core` 不改；`docs/design/legacy-retirement-ledger.md` 按实测更新 S1 项；新内核公共 API 不破坏旧核心 1553 测试与 legacy 路径。
 6. T1 any%（`t1-any-6725m` 整片 28,690 帧）与 S1 可达子集：如实记录 oracle 输入路径与第一分歧，不伪造通关；S1 未到结局的缺口登记在 findings/规格。
 7. 文档同步：本规格状态、开发规划进度、findings、计划勾选；未实现项不得写成完成。
 
@@ -55,15 +55,15 @@
 | crate | S1 职责 | 依赖 |
 |---|---|---|
 | `game-domain` | 语义类型扩展：10 态 `PlayerAction`、`Facing`、`Position`、`Health`（语义能量）、投射物/武器/伤害值对象、扩展 `GameEvent`、`AbilitySet` 复用；无 NES 地址/字节面 | 无 |
-| `game-rules-nes` | 玩家状态机/物理/受击/死亡/输入解码/武器/投射物/炸弹/`Sim` 组合；确定性、无 I/O、无 `std::env::var*` | `game-domain`、`game-data`（只读：房间瓦片/区域/砖块表） |
+| `game-core` | 玩家状态机/物理/受击/死亡/输入解码/武器/投射物/炸弹/`Sim` 组合；确定性、无 I/O、无 `std::env::var*` | `game-domain`、`game-data`（只读：房间瓦片/区域/砖块表） |
 | `game-shell-pc` | `--kernel modern` 接线：契约投影、`ScenarioSpec.provisions` 应用、`--contract-provision` 等显式参数；legacy 路径不变 | 既有 |
 | `tools/contract/*` | 契约字段/事件/`provisions`/场景扩展、oracle 检测器、校验与测试 | 既有 |
 | `game-render*` | 阶段 2 后续切片扩展；S1 不新增呈现要求（投射物/炸瓦呈现属 S2） | 既有 |
 
 硬规则（继承宪章 §3.4 与阶段 0/1 约束）：
-- `game-domain`/`game-rules-nes`/`game-render` 目录（strict）零架构门禁命中：不得出现 24 个禁用 NES 标识符（含 `ppu`、`vram`、`zeropage`、`bank`、`pulse` 子串等——注意 `impulse` 会命中 `pulse`）与 0x 地址区间字面量；常量用具名语义值/十进制整数（新地址只在 `game-shell-pc`/`tools/contract` legacy 目录中出现）。
+- `game-domain`/`game-core`/`game-render` 目录（strict）零架构门禁命中：不得出现 24 个禁用 NES 标识符（含 `ppu`、`vram`、`zeropage`、`bank`、`pulse` 子串等——注意 `impulse` 会命中 `pulse`）与 0x 地址区间字面量；常量用具名语义值/十进制整数（新地址只在 `game-shell-pc`/`tools/contract` legacy 目录中出现）。
 - 不读时钟/环境/随机；不出现 `std::env::var*` 行为开关（`no-env-hooks`）。
-- 旧核心冻结：不修改 `crates/game-core`；新内核不得依赖旧核心（`game-rules-nes` 依赖中不得出现 `game-core`）。
+- 旧核心冻结：不修改 `crates/legacy-core`；新内核不得依赖旧核心（`game-core` 依赖中不得出现 `legacy-core`）。
 - 契约 v1 向后兼容：新字段/事件标 `since: "s2"`；`schema_version` 保持 `presentation-contract-v1`；旧场景未声明的新字段/事件不输出；`validate_stream` 忽略额外字段/未声明事件原则不变。
 - T2/T1 判据不放宽；先取证再改规格再改代码，禁止试错修比较器/阈值。
 
@@ -90,7 +90,7 @@ pub enum PlayerAction {
 
 > 【2026-12-19 更正】阶段 2 S4 将能量语义范围扩展为 0..=9999（四位 BCD）：0 罐满血 999、6 罐满血 6999（999+1000×罐数），`health_raw` 按四位 BCD 编码（6999→0x6999）。S1 所有 <1000 行为与 `provisions.health` 的 0..=999 边界保持不变；见 `docs/spec/stage4-slice4-items-progress.md` §4.5。
 
-- 能力集：复用 `game_domain::AbilitySet`（MORPH_BALL=bit0、MISSILES=bit1、BOMBS=bit2、ICE_BEAM=bit3、WAVE_BEAM=bit4、LONG_BEAM=bit5、HIGH_JUMP=bit6、VARIA_SUIT=bit7、SCREW_ATTACK=bit8）。与旧 `$6878` gear 字节的映射（【2026-12-17 口径澄清】方向拆分：语义→gear 的 `Player::gear_from_abilities()` 位于 `game-rules-nes`，为 strict 内唯一 gear 位映射（十进制/位移/查表，不写 hex 地址）；gear→语义 `abilities_from_gear()` 与 `provisions`/BCD 边界转换位于 `game-shell-pc`；两侧映射必须互为表内位的一一对应，`tests/contract` 钉住；A 级证据）：
+- 能力集：复用 `game_domain::AbilitySet`（MORPH_BALL=bit0、MISSILES=bit1、BOMBS=bit2、ICE_BEAM=bit3、WAVE_BEAM=bit4、LONG_BEAM=bit5、HIGH_JUMP=bit6、VARIA_SUIT=bit7、SCREW_ATTACK=bit8）。与旧 `$6878` gear 字节的映射（【2026-12-17 口径澄清】方向拆分：语义→gear 的 `Player::gear_from_abilities()` 位于 `game-core`，为 strict 内唯一 gear 位映射（十进制/位移/查表，不写 hex 地址）；gear→语义 `abilities_from_gear()` 与 `provisions`/BCD 边界转换位于 `game-shell-pc`；两侧映射必须互为表内位的一一对应，`tests/contract` 钉住；A 级证据）：
   | 语义能力 | gear 位 | 语义能力 | gear 位 |
   |---|---|---|---|
   | MORPH_BALL | 0x10 | BOMBS | 0x01 |
@@ -117,7 +117,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 ### 3.3 输入意图
 
-- `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }` 属 `game-domain` 语义值对象；`InputDecoder`（`game-rules-nes/src/input.rs`）每 tick 生成（等价旧 `ReadJoyPads`；`Buttons` 语义字段 shoot/jump/select/start/up/down/left/right，旧位序 A/B/Select/Start/Up/Down/Left/Right）：
+- `InputIntent { held: Buttons, changed: Buttons, retrig: Buttons }` 属 `game-domain` 语义值对象；`InputDecoder`（`game-core/src/input.rs`）每 tick 生成（等价旧 `ReadJoyPads`；`Buttons` 语义字段 shoot/jump/select/start/up/down/left/right，旧位序 A/B/Select/Start/Up/Down/Left/Right）：
   - 若 `new != old`：`changed.shoot = new.shoot`；其余键 x：`changed.x = new.x && !old.x`（等价旧 `((old & !0x40) ^ new) & new`：B 位在 old 中被屏蔽，故其它键变化时按住的 B 也在 changed 中）；`retrig = changed`；`retrig_delay = 32`。
   - 否则（`new == old`）：`changed = 0; retrig = 0; retrig_delay = retrig_delay.wrapping_sub(1); if retrig_delay == 0 { retrig = new; retrig_delay = 8 }`
   - `old = new`。状态跨 Title→Game 连续维护（从 `Sim::new` 起每 tick 更新；初始 `old=0, retrig_delay=0`）。
@@ -132,7 +132,7 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 ### 4.1 动作状态机（R-PA）
 
 - **R-PA-1（Standing）**：无操控输入保持；有方向/上沿：按旧 `SamusStand`——输入掩码 `held&(down|left|right)`，若为 0 则看 `changed&up`（旧核心首部 `set_samus_stand_no_footstep` 已按 `held.up` 置 status=4/AimingUp，见下）；`bit_scan` 得 0(right)/1(left)/2(down)/3(up)（掩码 0 则保持 Stand）：bit0/1 写 `facing` 并置 Running；bit2 尝试进入 Rolling（经 `SetSamusRoll` 条件：具备 MORPH_BALL 且 `accel_y==0`，否则回 Standing）；bit3→AimingUp；之后同 tick 执行新状态的入口。`changed.jump`（且激活）→Jumping（`SetSamusJump`：`speed_y=-4`+加速度、`player_jumped` 事件、本 tick 不位移，见阶段 1）；`(changed|retrig)&shoot`→开火链路（§4.5）；`held.up` 且无方向→AimingUp（含无 `changed.up` 边沿，见下）；`held.up` 时落地/停步通过 `settle_to_stand` 回到 AimingUp（旧 `set_samus_stand_no_footstep` 语义：若 `held.up` 则 status 4/AimingUp 否则 Standing）。
-  > 【2026-12-17 更正（v-wp22-player B2 证伪）】原文此处曾写“`changed.up` 且无方向→AimingUp”，误漏旧 `SamusStand` 首部行为：`crates/game-core/src/samus/handler.rs:1309` 在 `joy & !(SELECT|START) != 0` 时调 `set_samus_stand_no_footstep`（`:1223-1247`），后者在 `JOY1_STATUS & UP != 0` 时即置 `status=4`/`anim_reset=index=0x27`；尾部分派 `st<5` 的 `4 => SetSamusPntUp`（`:1344-1354`）。因此 Standing 下**按住 `UP`（无 `changed.up` 边沿）也进入 AimingUp**；旧核心 Manager 探针（`JOY1_STATUS=UP, JOY1_CHANGE=0, samus_stand`）实得 `status=4/anim_reset=0x27`。`changed&up` 只是输入掩码为 0 时的附加分支（`changed.up` 蕴含 `held.up`，行为由 `held.up` 决定）；`held.down` 且不能滚（无 MORPH/空中）时掩码 bit2 覆盖后 `SetSamusRoll` 失败回 Standing。
+  > 【2026-12-17 更正（v-wp22-player B2 证伪）】原文此处曾写“`changed.up` 且无方向→AimingUp”，误漏旧 `SamusStand` 首部行为：`crates/legacy-core/src/samus/handler.rs:1309` 在 `joy & !(SELECT|START) != 0` 时调 `set_samus_stand_no_footstep`（`:1223-1247`），后者在 `JOY1_STATUS & UP != 0` 时即置 `status=4`/`anim_reset=index=0x27`；尾部分派 `st<5` 的 `4 => SetSamusPntUp`（`:1344-1354`）。因此 Standing 下**按住 `UP`（无 `changed.up` 边沿）也进入 AimingUp**；旧核心 Manager 探针（`JOY1_STATUS=UP, JOY1_CHANGE=0, samus_stand`）实得 `status=4/anim_reset=0x27`。`changed&up` 只是输入掩码为 0 时的附加分支（`changed.up` 蕴含 `held.up`，行为由 `held.up` 决定）；`held.down` 且不能滚（无 MORPH/空中）时掩码 bit2 覆盖后 `SetSamusRoll` 失败回 Standing。
 - **R-PA-2（Running）**：地面：按住左右 → 加速（`accel_x=±48`、地面限幅 24 Q8.8）与转向（方向反转时按旧 `SetSamusRun` 规则；`facing` 更新）；无左右 → `settle_to_stand`；空中子态（跑跳后仍 Running）按旧 `SamusRun` 的空中分支（无新 `player_jumped` 事件；落地按旧规则回地面/Stand）；`changed.jump` 地面→跑跳（`speed_y=-4`、`accel_y`/`max_speed_air=18`；不产生 `player_jumped`；动作保持 Running）；UP 按住只影响动画不改变动作/物理；空中开火方向按旧 `samus_jump_check_fire` 的动画位判（`anim_reset_index==0x35`→向上，否则向前；空中径仅「上升且 disp>=0x20 且 held.up」写 0x35，且上升末段写下的 0x35 在下落 `disp>=0x18` 期间保持（该窗口 B 仍向上），`disp<0x18` 转 Jump 后才横射）；`(changed|retrig)&shoot` 开火。
 - **R-PA-3（Rolling）**：进入条件见 R-PA-1（Stand + DOWN 或 AimingUp + DOWN；具备 MORPH_BALL 且 `accel_y==0`）；`SetSamusRoll` 仅在这些条件满足时生效（否则回 Standing）。滚球物理/碰撞盒按旧 `SamusRoll`+`physics.rs`：保持滚动、方向加速/减速、空中滚落、`object_check_move_up` 起身探测（`y - radius - 8` 测试点、8px 门、临时半径 `radius+8`；成功则 `y-=11`、`settle_to_stand`（UP 仍按则 AimingUp））；B 放置炸弹（R-WBOMB）；受击/死亡照常。滚动中不发射光束（B 只放炸弹），UP/A 的起身判定按旧 `SamusRoll`：`(changed.up||changed.jump) && !held.down` 尝试起身。
 - **R-PA-4（AimingUp/JumpingAimingUp）**：Standing 按 UP 或被 `settle_to_stand` 带入 →AimingUp；左右→Running（带 UP 的 Run）；DOWN→Rolling 条件同上；`changed.jump`→JumpingAimingUp（`SetSamusJumpPntUp`：起跳 `speed_y=-4`、`accel_y=18`）；shoot→开火（地面 AimingUp 按 held.up 向上，否则向前）；松开 UP→Standing。Jumping 中 UP 按住→JumpingAimingUp（`anim` 0x35 语义；保持到落地）；空中开火按旧 `samus_jump_check_fire`：当前 `anim_reset_index==0x35`→向上，否则向前（**不读 held.up**：JumpingAimingUp 松开 UP 后 B 仍向上直到落地；Running 空中仅「上升且 disp>=0x20 且 held.up」写 0x35，该 0x35 在下落 `disp>=0x18` 期间保持（B 仍向上），`disp<0x18` 转 Jump 后才横射；无空中向下射击——`shooting-aim-bugs`）；落地按旧 `samus_jump_tail`：若 state 6 先经 PntUp 再落到 Stand/AimingUp（UP held）——该 quirk 语义保持（`JumpingAimingUp` 落地后动作由 `settle_to_stand` 决定）。
@@ -313,13 +313,13 @@ pub struct Projectile { pub slot: u8, pub state: ProjectileState, pub position: 
 
 ## 9. 证据锚（本轮定稿）
 
-- 输入：`crates/game-core/src/frame/nmi.rs:290-345`（`ReadJoyPads`：change 掩码 `(old&!0x40^new)&new`、`RetrigDelay=0x20/0x08`、`Joy1Status/Change/Retrig`）；`RAM $0014/$0016`（`samus-ram-face.md`）。
-- 动作/物理：`crates/game-core/src/samus/handler.rs`（`samus_stand/run/jump/roll/pnt_up/dead/dead2`、`set_samus_*`、`fire_samus_projectile*`、`check_bomb_launch`、`apply_*`）、`physics.rs`（`set_samus_data`、`check_health_status`、`vert/horz_accelerate/integrate`、`move_samus_*`、`stop_vert_movement`、`lava_and_move_check`）、`integrators.rs`、`health_change.rs`（`add_health`）、`death.rs`（`is_samus_dead`）；`docs/spec/samus-action-state-machine.md` §2–§4；`docs/findings/{morphball-trajectory-root,mechanism-scene-morphball,shooting-aim-bugs}.md`；`refs/m1disasm/SRC/prg7_engine.asm`（07:CC1A/CFC3/C8D1/C9D7/C95F/D41A/D41F 等，旧 spec 已列）。
-- 武器/弹体：`crates/game-core/src/weapon/{projectile,bomb}.rs`、`samus/handler.rs`（`fire_samus_projectile_forwards/upwards`、`apply_wave_beam/apply_ice_beam/apply_missile_launch`）；`refs/m1disasm/SRC/prg7_engine.asm` `07:D1F7/D210/D275/D4BF/D4EB/D52C/D580/D5C1/D609/D65E/D670/D691/D150/DB17`；`docs/spec/weapon-proj-slot.md`、`docs/findings/{bomb-and-tile-blast,wave-beam-ram-aliasing,bullet-explode-move-order,tile-collision-judgement,samusgear-gate-map}.md`。
-- 伤害/死亡：`docs/spec/{player-damage-chain,player-death-chain}.md`、`crates/game-core/src/samus/physics.rs:1160-1230`（`check_health_status`：`$0070/0x32`、`$0072/0xFF`、`$0077←$0073`、`$0073≠0→dir=(is_hit&8)>>3`、推速 `a=delay>>4`/`delay<3` 归零、闪烁 bit7 偶帧）、`weapon/projectile.rs:455-545`（敌×Samus 碰撞循环：每帧入口 `$73/$010F` 重置 0xFF、`set_hurt(0xE0)`、`is_hit = dist_hi<<3`、HealthChange=0x50）、`:478`（Skree 路径 `$73=if same_x{0}else{1}`）、`:610-694`（敌身体碰撞不写 `$73`、`dist_hi` bit0）、`:697-760`（敌弹碰撞 `(dist_hi^3)<<3` 反相）、`weapon/projectile.rs:765-835`（`subtract_health`：Varia 半伤算法、`bcd_sub` 双字节、`zero_health=(r0&0xF0)==0 && r1==0`、`dead=zero_health||borrow2`、死→health=0/status7/SFXTri|=0x80/SetSamusExplode/ObjectCounter=0）、`health_change.rs:123-140`（`add_health`）。
-- 道具/能力/gear 位：`docs/spec/items-equipment.md`（§1 `SamusGear` 位表、上限/BCD 规则）、`crates/game-core/src/ram_map.rs:211-221`（gear 位常量）、`crates/game-domain/src/ability.rs`（语义位）；`docs/spec/samus-ram-face.md`。
+- 输入：`crates/legacy-core/src/frame/nmi.rs:290-345`（`ReadJoyPads`：change 掩码 `(old&!0x40^new)&new`、`RetrigDelay=0x20/0x08`、`Joy1Status/Change/Retrig`）；`RAM $0014/$0016`（`samus-ram-face.md`）。
+- 动作/物理：`crates/legacy-core/src/samus/handler.rs`（`samus_stand/run/jump/roll/pnt_up/dead/dead2`、`set_samus_*`、`fire_samus_projectile*`、`check_bomb_launch`、`apply_*`）、`physics.rs`（`set_samus_data`、`check_health_status`、`vert/horz_accelerate/integrate`、`move_samus_*`、`stop_vert_movement`、`lava_and_move_check`）、`integrators.rs`、`health_change.rs`（`add_health`）、`death.rs`（`is_samus_dead`）；`docs/spec/samus-action-state-machine.md` §2–§4；`docs/findings/{morphball-trajectory-root,mechanism-scene-morphball,shooting-aim-bugs}.md`；`refs/m1disasm/SRC/prg7_engine.asm`（07:CC1A/CFC3/C8D1/C9D7/C95F/D41A/D41F 等，旧 spec 已列）。
+- 武器/弹体：`crates/legacy-core/src/weapon/{projectile,bomb}.rs`、`samus/handler.rs`（`fire_samus_projectile_forwards/upwards`、`apply_wave_beam/apply_ice_beam/apply_missile_launch`）；`refs/m1disasm/SRC/prg7_engine.asm` `07:D1F7/D210/D275/D4BF/D4EB/D52C/D580/D5C1/D609/D65E/D670/D691/D150/DB17`；`docs/spec/weapon-proj-slot.md`、`docs/findings/{bomb-and-tile-blast,wave-beam-ram-aliasing,bullet-explode-move-order,tile-collision-judgement,samusgear-gate-map}.md`。
+- 伤害/死亡：`docs/spec/{player-damage-chain,player-death-chain}.md`、`crates/legacy-core/src/samus/physics.rs:1160-1230`（`check_health_status`：`$0070/0x32`、`$0072/0xFF`、`$0077←$0073`、`$0073≠0→dir=(is_hit&8)>>3`、推速 `a=delay>>4`/`delay<3` 归零、闪烁 bit7 偶帧）、`weapon/projectile.rs:455-545`（敌×Samus 碰撞循环：每帧入口 `$73/$010F` 重置 0xFF、`set_hurt(0xE0)`、`is_hit = dist_hi<<3`、HealthChange=0x50）、`:478`（Skree 路径 `$73=if same_x{0}else{1}`）、`:610-694`（敌身体碰撞不写 `$73`、`dist_hi` bit0）、`:697-760`（敌弹碰撞 `(dist_hi^3)<<3` 反相）、`weapon/projectile.rs:765-835`（`subtract_health`：Varia 半伤算法、`bcd_sub` 双字节、`zero_health=(r0&0xF0)==0 && r1==0`、`dead=zero_health||borrow2`、死→health=0/status7/SFXTri|=0x80/SetSamusExplode/ObjectCounter=0）、`health_change.rs:123-140`（`add_health`）。
+- 道具/能力/gear 位：`docs/spec/items-equipment.md`（§1 `SamusGear` 位表、上限/BCD 规则）、`crates/legacy-core/src/ram_map.rs:211-221`（gear 位常量）、`crates/game-domain/src/ability.rs`（语义位）；`docs/spec/samus-ram-face.md`。
 - 契约工具与阶段 1：`tools/contract/{schema,oracle_adapter,oracle_driver,inputs,compare,report,run}.py`；`data/contract/{observation_map,scenarios,tolerances}.json`；`docs/spec/{presentation-contract,modern-kernel-foundation}.md`；`docs/findings/stage1-vertical-slice.md`；`crates/game-shell/game-shell-pc/src/{modern,contract,main}.rs`。
-- 阶段 2 规格修订补证（2026-12-17，响应 `v-spec2-s1`）：`crates/game-core/src/ram_map.rs:211-221`（gear 位）、`crates/game-core/src/weapon/projectile.rs:455-545,765-835`、`crates/game-core/src/samus/physics.rs:1120-1245`、`crates/game-core/src/frame/tick.rs:576-760`（`SamusInit` 写 `$0300=0x14/$0106=0/$0107=3/Timer3=0x2C`、`SamusIntro` 0x14..0x18→0xFF、`GameEngine` 死亡→SetTimer）、`crates/game-core/src/frame/nmi.rs:290-345`（输入 change/retrig 掩码与节奏）、`refs/m1disasm/SRC/prg7_engine.asm:2495-2520,3685,3845,3906,4298,4334,4443,4506,5469`（`CheckMissileToggle`、`CheckBombLaunch` gear 0x01、`FireSamusProjectileForwards/Upwards`、`UpdateBullet*`、`CheckBulletStat` 长束 gear 0x04 跳过寿命、`07:D609` 撞瓦 carry/可炸瓦/0x4E 门）；`docs/findings/{samus-action-state-machine,player-damage-chain,player-death-chain,items-equipment,weapon-proj-slot,samus-ram-face}.md`。
+- 阶段 2 规格修订补证（2026-12-17，响应 `v-spec2-s1`）：`crates/legacy-core/src/ram_map.rs:211-221`（gear 位）、`crates/legacy-core/src/weapon/projectile.rs:455-545,765-835`、`crates/legacy-core/src/samus/physics.rs:1120-1245`、`crates/legacy-core/src/frame/tick.rs:576-760`（`SamusInit` 写 `$0300=0x14/$0106=0/$0107=3/Timer3=0x2C`、`SamusIntro` 0x14..0x18→0xFF、`GameEngine` 死亡→SetTimer）、`crates/legacy-core/src/frame/nmi.rs:290-345`（输入 change/retrig 掩码与节奏）、`refs/m1disasm/SRC/prg7_engine.asm:2495-2520,3685,3845,3906,4298,4334,4443,4506,5469`（`CheckMissileToggle`、`CheckBombLaunch` gear 0x01、`FireSamusProjectileForwards/Upwards`、`UpdateBullet*`、`CheckBulletStat` 长束 gear 0x04 跳过寿命、`07:D609` 撞瓦 carry/可炸瓦/0x4E 门）；`docs/findings/{samus-action-state-machine,player-damage-chain,player-death-chain,items-equipment,weapon-proj-slot,samus-ram-face}.md`。
 
 ## 10. 实施工作包（计划对应）
 

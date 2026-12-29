@@ -18,7 +18,7 @@ Norfair room 38 的 `f120` 采集点：两腿 `Ens`/`EnsExtra` 只差 2 px（emu
 60 帧内 emu 下移 44 px、Rust 46 px ⇒ 同为 6/8 帧节拍，但**节拍相位**不同。
 
 机制锚（A 级）：`ShouldCrawlerMove ; 07:F852`，Rust 侧
-`crates/game-core/src/enemy/crawler.rs::crawler_move_gate(x, fc)`：
+`crates/legacy-core/src/enemy/crawler.rs::crawler_move_gate(x, fc)`：
 
 ```
 ((x>>3) + ((x>>2)&1) + fc) >> 1 & 0x03      // gate==0 ⇒ 本帧不移动
@@ -145,7 +145,7 @@ cargo run -q -p game-oracle --bin rust_screenshot -- \
 两条同形读数（A 级）：
 
 1. +14 是 **seam 之前**（标题/菜单段）就已存在的偏移，与本节讨论的换区门数无关——本文件此前把它与换区账混写。
-2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），Rust 侧 seam 内**并非逐帧 +1**（`crates/game-core/src/frame/engine.rs:344-353` 的忙等拍不跑主循环体、不自增 FC，
+2. seam 内 emu 的 `FrameCount` **冻结**（f1188–f1205 恒 138–139，窗口内 f1195 有 1 次 +1），Rust 侧 seam 内**并非逐帧 +1**（`crates/legacy-core/src/frame/engine.rs:344-353` 的忙等拍不跑主循环体、不自增 FC，
    且有一次 `set_frame_count(fc-1)` 回滚）。dense tick-end 实测：f1189=154、f1190=153（回滚那拍）、
    f1191–f1196=154、f1197=155、f1198–f1201=155、f1202=156。ROM 的 `WaitNMIPass_` 只烧 NMI、不烧 `inc FrameCount`（`07:C0C5`），
    故「门帧数」与「FC 增量」**不是 1:1**；+6 的成因是 Rust 晚 2 帧进停顿、早 4 帧恢复自增（见

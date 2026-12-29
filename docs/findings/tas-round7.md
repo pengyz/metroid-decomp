@@ -1,8 +1,8 @@
 # 第七轮：f1551 掉落门链修复（首分歧 f1551 → f1575）
 
-> 任务 #143（tsk_01M8DH5XN3ZHSF663HRQ6B，2026-11-27）。写面：`crates/game-core/src/enemy/framework.rs`
-> （+ 同文件测试）、`crates/game-core/src/world/tourian_quota.rs`（仅测试断言，seq4 放行）、
-> `crates/game-core/src/frame/memory.rs`（+7 行 typed setter，seq2 放行的访问器先例）。
+> 任务 #143（tsk_01M8DH5XN3ZHSF663HRQ6B，2026-11-27）。写面：`crates/legacy-core/src/enemy/framework.rs`
+> （+ 同文件测试）、`crates/legacy-core/src/world/tourian_quota.rs`（仅测试断言，seq4 放行）、
+> `crates/legacy-core/src/frame/memory.rs`（+7 行 typed setter，seq2 放行的访问器先例）。
 > 上游：#140（定界 `docs/findings/tas-divergence-f1551.md`）、#142（规格
 > `docs/spec/f1551-fix-plan.md`）、#144（掉落与拾取规格）、#117（Tourian 配额 LDD5B 先例）。
 > 基线 HEAD：`ede1e845`（树干净，未跟踪文件 2 个非本卡）。
@@ -33,7 +33,7 @@
 
 ## 1. 改前 / 改后（同一处门链）
 
-改前（`crates/game-core/src/enemy/framework.rs`，`enemy_complete_death` 尾段）：
+改前（`crates/legacy-core/src/enemy/framework.rs`，`enemy_complete_death` 尾段）：
 只有 1/16 无掉门（`r < 0x10 ⇒ ldd5b`），随后无条件写 `animFrame ← PickupTypeTable[r&7]`、
 status←Pickup——掉落物**必生成**，配额与 L968B 资格两道门缺失（07:DD30–07:DD58 整段）。
 
@@ -97,9 +97,9 @@ emu sha 50406a8a3de6 / rust sha aecf43183fdd
 
 ### 2.3 单测（先红后绿）
 
-- 红灯：`cargo test -p game-core --lib tests_drop_gates` → **0 passed / 5 failed**
+- 红灯：`cargo test -p legacy-core --lib tests_drop_gates` → **0 passed / 5 failed**
   （全败于旧无门语义）。
-- 绿灯：`cargo test -p game-core` → **1167 passed / 2 failed**（剩余 2 条 =
+- 绿灯：`cargo test -p legacy-core` → **1167 passed / 2 failed**（剩余 2 条 =
   `frame/tests.rs` kill_chain，属授权外写面，已报备 #143 thread seq6 等放行；
   迁移面内 3 条已按新契约改断言并保留覆盖）。
 - 门禁：`python3 gates/cli.py check` → PASS=23 / FAIL=1（arch-coupling 已由
@@ -121,7 +121,7 @@ emu sha 50406a8a3de6 / rust sha aecf43183fdd
 python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog --frames 4000 --segments 4000 \
   --range 0400-04FF --out /tmp/r143/post
-cargo test -p game-core
+cargo test -p legacy-core
 python3 gates/cli.py check
 ```
 

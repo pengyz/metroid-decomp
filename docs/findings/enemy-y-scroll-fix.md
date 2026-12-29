@@ -9,7 +9,7 @@ ROM `IsObjectVisible ; 07:DFDF` 的 `VertScrollCheck ; 07:DFF6`（`refs/m1disasm
 - 同名表（`(Temp06_PositionHi ^ PPUCTRL_ZP) & 1 == 0`）：`Temp10_ScreenY = y-ScrollY`；
 - **异名表且 `y < ScrollY`**：再 `sbc #$0F`（carry 已被前一条 `cpy ScrollY` 的清零带走 ⇒ 有效 −16）。
 
-Rust 旧形（`crates/game-core/src/present_nes/enemy_sprite.rs:151-156`）只有 `y-ScrollY`：
+Rust 旧形（`crates/legacy-core/src/present_nes/enemy_sprite.rs:151-156`）只有 `y-ScrollY`：
 
 | 输入 | 旧值 | ROM 值 | 差 |
 |---|---|---|---|
@@ -27,9 +27,9 @@ Rust 旧形（`crates/game-core/src/present_nes/enemy_sprite.rs:151-156`）只�
 
 ## 3. 修 B：`$FC ScrollY` 恒 0 的归因
 
-- **未发现缺失写点**（B 级）：`$FC` 的唯一统一入口是 `crates/game-core/src/world/camera/mod.rs:49-51`
+- **未发现缺失写点**（B 级）：`$FC` 的唯一统一入口是 `crates/legacy-core/src/world/camera/mod.rs:49-51`
   `Camera::set_scroll_y → mem.write_ram(SCROLL_Y)`；另有 `title/mod.rs:1234/1238` 的事件写与
-  `world/elevator.rs` 的单测写入。`grep -rn "SCROLL_Y" crates/game-core/src` 只出现读写两侧，无旁路。
+  `world/elevator.rs` 的单测写入。`grep -rn "SCROLL_Y" crates/legacy-core/src` 只出现读写两侧，无旁路。
 - 同树 TAS 2400（`--start 28`，`/tmp/p571-base-tas.json`）首分歧 **f484 `$0405` 10B**；FCEUX 的 133 段
   `$FC` 非零窗从 **f3001** 起（#567 thread），都在该分歧之后 ⇒ Rust 从未到达竖滚段，`$FC` 恒 0 是
   **下游现象**，不是独立写点 bug。给出证据而非改代码。

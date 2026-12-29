@@ -2,7 +2,7 @@
 
 > 目标：把 #208 开表后的新首分歧 `f1904 $0431`（4B，emu 119 / rust 120）定界到可落地。
 > 边界：只写本文件；`crates/` 零改动。
-> HEAD：`dc672d13`（含 #208 编译表 `crates/game-core/src/frame/lag_oracle_table.rs`，sha256 `bc6b11d9…`）。
+> HEAD：`dc672d13`（含 #208 编译表 `crates/legacy-core/src/frame/lag_oracle_table.rs`，sha256 `bc6b11d9…`）。
 >
 > **【2026-11-29 更正】**本文件 rev1 的 §0.2/§3/§5.2 依据「f1905 与 f1904 全等」推出「真停拍在1905」，该前提被全页 256B 对比否证：f1904→f1905 实际差 3B。本文按全页数据重写；旧推导保留在 §5.4 仅作历史记录，不再作为结论。
 
@@ -42,7 +42,7 @@ python3 tools/tas_replay_diff.py replay \
 ### 1.3 表身份
 
 - sidecar：`tools/lag_oracle/lag-frames-full-gameplay.json`，sha256 `275c900ddbaef972bbed16dec68f01befe3b14da38ce71bd6c3f0a82a924fc52`；`kind=gameplay`、`emit=apply`、`apply_offset=-1`、107 帧；`lag_frames_d` 含 `1861/1905/1929`，`lag_apply_frames` 含 `1860/1904/1928`。
-- 编译表：`crates/game-core/src/frame/lag_oracle_table.rs`，sha256 `bc6b11d9579baf1a9963359607f9ab1956868c252b69be3db58b3b80ee4447c0`，`LAG_FRAMES` 含 `1860, 1904, 1928, …`。
+- 编译表：`crates/legacy-core/src/frame/lag_oracle_table.rs`，sha256 `bc6b11d9579baf1a9963359607f9ab1956868c252b69be3db58b3b80ee4447c0`，`LAG_FRAMES` 含 `1860, 1904, 1928, …`。
 
 ### 1.4 emu 全页逐帧（本卡更正依据）
 

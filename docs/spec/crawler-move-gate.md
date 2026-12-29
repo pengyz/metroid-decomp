@@ -39,7 +39,7 @@
 - `gate==0`：本世界更新不进入 AI 移动，X 不变（动画仍走 `UpdateEnemyAnim #3`）。
 - `gate!=0`：进入朝向/主移动/外角检。
 
-`FrameCount` = `$002D`；Rust 对应 `crawler_move_gate(x, mem.read_ram(0x002D))`（`crates/game-core/src/enemy/crawler.rs:29`）。
+`FrameCount` = `$002D`；Rust 对应 `crawler_move_gate(x, mem.read_ram(0x002D))`（`crates/legacy-core/src/enemy/crawler.rs:29`）。
 
 ### 2.2 主移动 +1
 

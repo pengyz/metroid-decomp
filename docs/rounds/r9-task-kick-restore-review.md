@@ -9,7 +9,7 @@
 - 移出 kick 的旧前提（kick 列写 bog 2 帧与 more_init frame-gate [1,0,0,1] 冲突）
   已被 d667d6cc 证伪（列写 bog 归因错误，stream_column_kick 现价=0 bog）——
   前提失效论证成立。
-- **实测复验**：`cargo test -p game-core more_init` →
+- **实测复验**：`cargo test -p legacy-core more_init` →
   `more_init_declares_frame_gates` **绿**（mainloop.rs:1745
   `assert_eq!(m.iter_gates, vec![1,0,0,1])`）——该测经 more_init→SetupRoom→
   draw_room→end_of_room（kick 现已内含）全径，[1,0,0,1] 无扰=载房窗 bog 序列
@@ -39,7 +39,7 @@
 
 ## 4. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**441 passed / 0 failed**（game-core **407**——任务书
+- `cargo test --workspace`：**441 passed / 0 failed**（legacy-core **407**——任务书
   口径 ✓）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 
@@ -50,7 +50,7 @@
 | 1 前提重验（冲突前提失效+more_init [1,0,0,1] 无扰实测） | pass |
 | 2 asm 核（$EAF4→$E70C kick=载房窗内件；rust 同构） | pass |
 | 3 L4（l380=626 等逐值复现；34/53 无回退；门链/落地保持） | pass |
-| 4 验证（441/0（game-core 407）；gates 13/0） | pass |
+| 4 验证（441/0（legacy-core 407）；gates 13/0） | pass |
 
 **verdict = pass**。
 

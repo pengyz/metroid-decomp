@@ -8,14 +8,14 @@
 
 ## §2 实现（只加观测，不改行为）
 
-- `crates/game-core/src/frame/rom_trace.rs`：`FrameRomTrace` 加 `ens_y_steps[6]`（每槽
+- `crates/legacy-core/src/frame/rom_trace.rs`：`FrameRomTrace` 加 `ens_y_steps[6]`（每槽
   `EnemyMoveOnePixelDown` 成功写 y 次数）与 `ens_move_fail[6]`（末次失败种类：0=瓦撞、
   1=离屏回滚）；`to_json_line` 在 `slots` 后追加两数组；`is_enabled()` 早退保持；新增
   单测 `ens_move_counters_accumulate_and_reset`（enable→计数→take 清零）。
-- `crates/game-core/src/enemy/motion.rs::enemy_move_one_pixel_down`：三处打点
+- `crates/legacy-core/src/enemy/motion.rs::enemy_move_one_pixel_down`：三处打点
   （成功写 y → `note_ens_y_step(x/16)`；瓦撞 → `note_ens_move_fail(x/16,0)`；
   `y==0xEF` wrap 回滚 → `note_ens_move_fail(x/16,1)`）。只计数，不改任何写 RAM/返回。
-- `crates/game-core/src/frame/engine.rs`：新增 `tick_frame_with_end(on_spin_exit, on_tick_end)`，
+- `crates/legacy-core/src/frame/engine.rs`：新增 `tick_frame_with_end(on_spin_exit, on_tick_end)`，
   每 tick 末尾调用一次只读回调；旧 `tick_frame_with` 委托 `|_| {}`，默认路径字节不变。
 - 消费者（**写面外，需追认**）：`crates/game-oracle/src/bin/rust_screenshot.rs` 新增显式开关
   `--state-span-ticks`（默认关）：span tick 在 tick 末尾补采状态行；`tools/tas_replay_diff.py`
@@ -54,6 +54,6 @@ slot4 x 在 f482/f483 停滞（198），emu 每帧 +1（199→200），与「0 �
 - 默认口径（不带 `--state-span-ticks`）：report.json sha256
   `ea29c6b6c24aa1d1808cbe04d0b98bacd778085989ddb2093d135e70b4b872bc`，与 #473/#480 基线
   逐字节相同；比较 2375、rust 缺 25。
-- `cargo test -p game-core --lib`：rom_trace 2 passed；`gates/cli.py check` 见提交说明。
+- `cargo test -p legacy-core --lib`：rom_trace 2 passed；`gates/cli.py check` 见提交说明。
 - 边界：移动逻辑零变化（TAS 首分歧仍 f8? 由默认报告 sha 不变佐证）；写面外改动
   （rust_screenshot 开关 + tools 透传）已如实披露。

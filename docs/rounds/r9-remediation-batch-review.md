@@ -39,7 +39,7 @@
 
 ## B 面：防弱化审计 ✅
 
-- 9 个 commit 逐个 `git show --stat`：触碰面 = crates/game-core（5）/ docs（4）/ tools/scenario_run.py（1）；**gates/ 与 data/status/ 零改动** ✅。（`data/status` 的基线改动来自范围外更早 commit f7199a74 链，不在本批判定内。）
+- 9 个 commit 逐个 `git show --stat`：触碰面 = crates/legacy-core（5）/ docs（4）/ tools/scenario_run.py（1）；**gates/ 与 data/status/ 零改动** ✅。（`data/status` 的基线改动来自范围外更早 commit f7199a74 链，不在本批判定内。）
 - 58859f65 **未改任何测试**（仅 title_bridge.rs 注释+判据），无断言削弱；31d51b07 的测试改动是**净加固**（哨兵换 0x06 + 新增旗断言）✅。
 - `unported!` 语义核查：2fc62865 的 `unported!("bank07:C36B-WritePPUByte-full")` 是确定性 fail-loud 缺口上报（bank:addr 定位），非静默回退 ✅；9727e7ad 纯格式（剥「（出现第N次）」后缀/分隔线，50/50 行成对替换，围栏 42 枚成对平衡，52 行降权标注保留）✅。
 - r9-F1 否决独立重验：亲手以 `gates/cli.py` 的 `l4_ratchet_violations` 纯函数对当前 `data/status/l4_ratchet_baseline.json` × `shots_rust/matrix.json` 跑**三口径**（缺省 / for_update / for_rebase）——**均 0 违规** ✅。真相：matrix 分母 122 格 = 110 match + 2 diff + **10 flaky**（jumpledge 7 + walkfcprobe 3），flaky 格有 `matrix.flaky_cells` 多 run 观测留痕（n=4，verdicts 序列+run id+code_state），按 2026-11-03 lead 裁定的 B 径豁免锚值——**r9-F1「10 格未锚定」主张确不成立**（是 flaky 豁免，非「全部锚定」；豁免有留痕，非静默容忍）。

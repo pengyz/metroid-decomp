@@ -114,9 +114,9 @@ R1 不是「参考错了」：它是两套调色板/参考重采的确定性差�
 
 | cell | diff px | 现象 | ROM 证据 | Rust 落点 |
 |---|---:|---|---|---|
-| `case-password-justin` f700 `mid-1` | 71 | 参考 `JUST`，Rust `JUSTO` + 选中光标；多接受一个字符 | `00:9147 EnterPassword`（`prg0_title.asm:2421`） | `crates/game-core/src/title/mod.rs:1585 enter_password_body` |
+| `case-password-justin` f700 `mid-1` | 71 | 参考 `JUST`，Rust `JUSTO` + 选中光标；多接受一个字符 | `00:9147 EnterPassword`（`prg0_title.asm:2421`） | `crates/legacy-core/src/title/mod.rs:1585 enter_password_body` |
 | `case-password-justin` f1100 `mid-4` | 90 | 参考 `JUSTIN` 已满，Rust 多字符/光标状态 | 同上 | 同上 |
-| `case-password-justin` f2390 `spawn-t20s` | 248 | 参考 Samus 在左雕像顶，Rust 在房间中央；出生坐标/房间状态不同 | `00:92D4 InitializeGame`、`00:8D12 LoadPasswordData`、`RestartYPosTbl $9325` | `crates/game-core/src/title/bridge.rs:674 initialize_game`、`:735 load_password_data` |
+| `case-password-justin` f2390 `spawn-t20s` | 248 | 参考 Samus 在左雕像顶，Rust 在房间中央；出生坐标/房间状态不同 | `00:92D4 InitializeGame`、`00:8D12 LoadPasswordData`、`RestartYPosTbl $9325` | `crates/legacy-core/src/title/bridge.rs:674 initialize_game`、`:735 load_password_data` |
 
 复跑（三格都可以用同一命令重出参考 vs Rust 对照图）：
 ```sh

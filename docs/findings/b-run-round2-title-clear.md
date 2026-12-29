@@ -46,7 +46,7 @@
 
 ```bash
 cargo run -p game-oracle --bin l3-dump -- --scenario boot-title
-# → thread 'main' panicked at crates/game-core/src/frame/nmi.rs:184
+# → thread 'main' panicked at crates/legacy-core/src/frame/nmi.rs:184
 #   unported @ bank07:B31B
 ```
 

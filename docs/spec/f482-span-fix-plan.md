@@ -75,7 +75,7 @@ fn is_gameplay(mem: &Memory) -> bool {
 
 ### 3.2 落点与顺序
 
-`crates/game-core/src/frame/engine.rs:236-247` 当前：
+`crates/legacy-core/src/frame/engine.rs:236-247` 当前：
 
 ```rust
 if in_span {

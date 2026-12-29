@@ -76,7 +76,7 @@ f1063 截图 `/tmp/upi-shots/f01063.png` 显示 Samus 举臂向上、子弹在�
 
 ## 4. 回归测试（本次入库，锁 ROM 契约）
 
-`crates/game-core/src/samus/handler.rs` 新增 `mod tests_shoot_aim`：
+`crates/legacy-core/src/samus/handler.rs` 新增 `mod tests_shoot_aim`：
 
 1. `jump_landing_with_up_held_stays_point_up`：UP 按住落地 ⇒ status=4、animReset=0x27
    （覆盖 asm 07:CF5D 的 UP 判；旧「落地一律 Stand」只在 UP 未按时成立，见既有
@@ -86,7 +86,7 @@ f1063 截图 `/tmp/upi-shots/f01063.png` 显示 Samus 举臂向上、子弹在�
 3. `air_down_plus_b_fires_forwards_not_downwards`：空中 animReset≠0x35 + DOWN+B ⇒
    子弹 `speedX=+4/speedY=0`（钉住「ROM 无下射」，防止未来有人凭直觉加 Stage B 行为）。
 
-`cargo test -q -p game-core --lib samus::handler` = **67 passed / 0 failed**。
+`cargo test -q -p legacy-core --lib samus::handler` = **67 passed / 0 failed**。
 
 ## 5. 未覆盖与后续
 
@@ -107,7 +107,7 @@ f1063 截图 `/tmp/upi-shots/f01063.png` 显示 Samus 举臂向上、子弹在�
   ⇒ **每发上射都把 Samus 动画切回横向站立射姿**，下一帧 PntUp handler 才补回 0x27 ⇒ 肉眼看到「射一下弹回横向」。
 - 修复（本次）：`status_raw() != 1` 时按 `accel_y() == 0` 选 `0x26`/`0x34`，写 `anim_index`+`anim_delay=0`。
 - 验证（先红后绿）：单测 `point_up_repeated_fire_keeps_point_up_and_fires_upwards` 追加断言「连射期间 animIndex 不得回到 StandFire 帧 0x08-0x0A」——
-  修复前实测 `ai=0x0A`（StandFire 帧）失败，修复后通过；`cargo test -p game-core --lib samus::handler` 67 passed。
+  修复前实测 `ai=0x0A`（StandFire 帧）失败，修复后通过；`cargo test -p legacy-core --lib samus::handler` 67 passed。
 - 视觉复核：修复后 Rust `--shot-frames 1088` 截图 Samus 为举臂上指姿态（`/tmp/upi3/f01088.ppm`）；
   emu 同场景 f1063（UP 按住连射后）同样是举臂上指（`shots/shoot-aim-down_f01063_landed-up-shot.png`）。
-- 归属：#193 写面内（`crates/game-core/src/samus/`），未越界。
+- 归属：#193 写面内（`crates/legacy-core/src/samus/`），未越界。

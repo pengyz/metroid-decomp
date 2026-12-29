@@ -13,7 +13,7 @@
    随后 emu 在下一门拍追上；采样落在两步之间时看到 `$0401` 1px 差，表现为**周期性多走一步**。
 3. `$0401` 本身没有缺失写点：ROM 每帧移动写回 `07:FA49 LoadEnemyPositionFromTemp`
    （`prg7_engine.asm:12063-12064`，经 `@applySpeed 07:FA41`），Rust 对应
-   `crates/game-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right` 等；值差 1 是相位，
+   `crates/legacy-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right` 等；值差 1 是相位，
    不是 `$0401` 的算法错。
 4. **最小变更不在 `enemy/`**：实现 #261 的 `main_loop_body`/`main_loop_tail` 拆分与
    `IterPhase::TailPending`，让“体已提交、尾被 NMI 切断”的拍只跑尾；不要给 `$0401` 加补丁、
@@ -65,9 +65,9 @@
 
 ## 4. Rust 侧对照（A 事实 / B 归因）
 
-- 同语义写点：`crates/game-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right`（及 left/up/down）
-  最终 `set_x`；`crates/game-core/src/enemy/crawler.rs:29 crawler_move_gate` 用 FC；
-  `crates/game-core/src/world/room_draw.rs` 的 `update_world` 每迭代一次。
+- 同语义写点：`crates/legacy-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right`（及 left/up/down）
+  最终 `set_x`；`crates/legacy-core/src/enemy/crawler.rs:29 crawler_move_gate` 用 FC；
+  `crates/legacy-core/src/world/room_draw.rs` 的 `update_world` 每迭代一次。
 - 差异不是写函数缺失。用 `/tmp/r199full` 直读 `$0401`（`w.ens[1]` 与 `iram[0x301]`）：
 
 | 帧 | emu X | rust X | 备注 |
@@ -90,8 +90,8 @@
   `FrameCount+1`：Crawler 门 `((X>>3)+bit2(X)+FC)>>1&3` 是 6/8 帧量化，FC 奇偶决定门拍；
   FC+1 使 Rust 的门拍系统性提前一次，emu 在下一门拍回到同步。四签名是同一 FC+1 在不同
   槽/不同门拍窗口的截面，不是四条独立原因。
-- 根因落点：`crates/game-core/src/frame/engine.rs:232-247` 的 span 分支只减计数、整迭代
-  仍由 `main_loop_iter` 完成；`crates/game-core/src/frame/tick.rs:297 main_loop_iter`
+- 根因落点：`crates/legacy-core/src/frame/engine.rs:232-247` 的 span 分支只减计数、整迭代
+  仍由 `main_loop_iter` 完成；`crates/legacy-core/src/frame/tick.rs:297 main_loop_iter`
   把 `world_update` 与 `inc FrameCount` 尾绑在同一函数。f1860 的实测是：hf1859 有
   `C0BC/CB29/F345×6`，hf1860 只有 `C113→C0C5`（`case-f1864pc2.cputrace.log`），
   Rust 却在 f1860 同时更新世界并加 FC ⇒ 领先一拍。

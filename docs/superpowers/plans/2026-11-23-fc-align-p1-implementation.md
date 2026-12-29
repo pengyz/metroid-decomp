@@ -33,7 +33,7 @@
 
 ### 1.1 两腿 seam 面均可直接读，且相位一致
 
-- rust：`crates/game-core/src/bin/rust_screenshot.rs:585-587` 在 `engine.tick_frame_with` 回调内打印
+- rust：`crates/legacy-core/src/bin/rust_screenshot.rs:585-587` 在 `engine.tick_frame_with` 回调内打印
   `[fc] <frame> FC $1F`，并在同一点 push `seam_snap`；`--state-out` 的每行 `{"f":N,"w":{"zp":"<512hex>"}}`
   即该帧 seam 时刻的 256B 零页。实测 a0_r02：f959=(`$2D`=175,`$FD`=118,`$19`=8,`$1A`=1)、
   f960=(176,120,7,1)、f903=(119,6,8,1)、f899=(116,0,3,1)、f900=(117,2,2,1)。
@@ -459,7 +459,7 @@ python3 tools/movie_ref/fc_judge.py --area 2 --room 31 --show-pairs
 | 全屏 roll ±2/±4 | 不收敛（11792 / 10850 / 13768 …）⇒ 不是整屏位移 |
 
 ⇒ **渲染输入（OAM/CHR/NT/palette/scroll）全部相同，输出却在两个精灵簇上偏 2px，背景 0px**。
-唯一自洽解释就是复核指出的**采集双相位**：`crates/game-core/src/bin/rust_screenshot.rs:544-566`
+唯一自洽解释就是复核指出的**采集双相位**：`crates/legacy-core/src/bin/rust_screenshot.rs:544-566`
 里 PNG/PPU 取 `seam_snap(key=N-1)`（上一 tick 的工作前缝），`ram.hex` 取活体（本 tick 工作后）；
 背景用绘制时刻的活体 `ScrollX`，精灵用缝里的旧 OAM ⇒ 精灵相对背景偏一帧滚动量（2px/帧）。
 
@@ -470,7 +470,7 @@ c=1721/1725/1729；归零 ⇒ 仪器 bug 结案；不归零 ⇒ 才开 Rust 精�
 
 ## P1.0e 单相位实验（`--capture-live`）：残差确认为采集相位产物
 
-新增诊断开关 `--capture-live`（`crates/game-core/src/bin/rust_screenshot.rs`，启动参数，非 env 钩子）：
+新增诊断开关 `--capture-live`（`crates/legacy-core/src/bin/rust_screenshot.rs`，启动参数，非 env 钩子）：
 强制 PNG/PPU/OAM 与 `ram.hex` 都取本 tick 工作后的活体，跳过 `seam_snap`。
 用同一 `.sched`（captures 120..140）重跑 rust，与 emu 按等 `(FC,ScrollX)` 配对：
 

@@ -99,7 +99,7 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
 弹栈**中止整个例程**（丢弃半截段）。Rust `prep_ppu_palette_string`（`title/intro.rs:78-116`）：
 头部三字节写入（行 90-93）在 `x>=0x4F` 时执行 `unported!("bank07:C36E-full")`（**panic 而非中止**）；
 数据字节写入（行 99-111）**没有** `x>=0x4F` 守卫，`x` 可越界写到 `$07F0+`。
-> 【S2 更正】迁移后行为变化：写入改走 `set_page_ram_byte`（`debug_assert!(off < 0x4F)`，`crates/game-core/src/frame/memory.rs:966`），
+> 【S2 更正】迁移后行为变化：写入改走 `set_page_ram_byte`（`debug_assert!(off < 0x4F)`，`crates/legacy-core/src/frame/memory.rs:966`），
 > 于是 debug 构建下该越界路由「静默写 `$07F0+`」变为 **panic**（实测消息「VRAMStructBuffer 偏移越界：79」）。
 > 当前游戏流不可达（队列门要求 `index==0`、每 call 6 B），但「迁移前后同一行为」这句话对 debug 溢出路**不成立**，
 > 已列为行为差异并留档；若后续要恢复静默语义，应在 `set_page_ram_byte` 之外另设显式钳位，而不是绕回 raw 写。
@@ -119,12 +119,12 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
 > `terminator_lands_exactly_at_x_and_leaves_next_byte`（断言恰写 x、x+1 不动）与
 > `prep_ctrl_zero_terminator_writes_current_index_only`（`ctrl==0` 路）。补齐后两条变异均实测红，判据成立。
    - `star_palette_switch` 目标 `$3F19`→`$3F1A`：title 差分/trace 测试应红。
-4. **回归**：`cargo test -p game-core --lib`、`cargo test --workspace` 全绿；`gates/cli.py check` PASS；
+4. **回归**：`cargo test -p legacy-core --lib`、`cargo test --workspace` 全绿；`gates/cli.py check` PASS；
    `gates/cli.py trace`（L1-L3）与 L4 抽样不回退。
 
 ## 七、S2 实施与读数
 
-**新增访问器**（`crates/game-core/src/frame/memory.rs`，紧邻 `set_page_ram_byte` 之后）：
+**新增访问器**（`crates/legacy-core/src/frame/memory.rs`，紧邻 `set_page_ram_byte` 之后）：
 
 | 访问器 | 地址 | 用途 |
 |---|---|---|
@@ -150,5 +150,5 @@ ROM `WritePPUByte`（07:C36B）满缓冲时落到 `EndVRAMStruct`（07:C376）�
 
 **读数**：`title/intro.rs` 生产 `read_ram/write_ram` 31 → **0**；`title/bridge.rs` 17 → **14**；
 `data/status/raw_surface.json` 883 → 846（同时回写第 2 批遗留：`pickup/spawn.rs` 37→26、
-`world/room_draw.rs` 114→112）。`cargo test -p game-core --lib` 1288、`cargo test --workspace` 1492；
+`world/room_draw.rs` 114→112）。`cargo test -p legacy-core --lib` 1288、`cargo test --workspace` 1492；
 `gates/cli.py check` PASS=25/FAIL=0/SKIP=3/TOLERATED=1；`gates/cli.py trace` 不回退。

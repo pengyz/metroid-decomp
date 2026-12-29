@@ -83,7 +83,7 @@ emu 侧用既有 `analysis/traces/case-password-justin.frames.jsonl` 的 `w.FC`�
 
 ### 4.1 为什么 f1430 一定会跟着红
 
-`crates/game-core/src/title/bridge.rs:60-62` 已有定谳（2026-11-12）：
+`crates/legacy-core/src/title/bridge.rs:60-62` 已有定谳（2026-11-12）：
 
 > 变体 B：不置 `title_no_return`——emu FC 冻结跨 4 dump 帧，但 **piece④ 前未建模也 match（f1430=0）**；
 > 置 true 反引入 **f1430 169px 回归（NT B 未写）**。
@@ -99,7 +99,7 @@ emu 侧用既有 `analysis/traces/case-password-justin.frames.jsonl` 的 `w.FC`�
 
 ### 4.2 为什么 `iter_bogged(2)` 不能单边改
 
-`crates/game-core/src/world/room_load.rs:72` 的 `iter_bogged(2)` 是**共享门**，
+`crates/legacy-core/src/world/room_load.rs:72` 的 `iter_bogged(2)` 是**共享门**，
 同时服务「密码提交 → 载房」与「电梯/Norfair 转入」两条径。改成 1 让密码径对 1 帧，
 就让电梯径少 1 帧：`case-elev-norfair-transition` 由 **10/10 全 0**（02:04 矩阵）掉到 **2/10**。
 
@@ -210,7 +210,7 @@ PY
 
 ### 8.2 硬约束：`iter_span_left` 不能单独偏移（引擎结构，实测）
 
-`crates/game-core/src/frame/engine.rs` 里两个计数器**不同源**：
+`crates/legacy-core/src/frame/engine.rs` 里两个计数器**不同源**：
 
 - `iter_gates`：逐 tick 弹一项的队列（`end_of_tick_gate` 的 `else` 支
   `let g = self.mem.iter_gates.remove(0);`，约 :195）；
@@ -229,7 +229,7 @@ PY
 
 - 入场忙等做出来后，熄灯点可精确落在 `n=1191`（capture f1192 暗），与 emu 一致；
 - 仍差的 1 帧在 **ClearAll 迭代的最后一门**：`iter_gates` = 7 项 ⇒ 暗窗 8 帧（emu 7 帧）。
-  要让最后一帧亮起，等价于「ScreenOn 自己的 `iter_wait`（`crates/game-core/src/world/room_load.rs:105`）
+  要让最后一帧亮起，等价于「ScreenOn 自己的 `iter_wait`（`crates/legacy-core/src/world/room_load.rs:105`）
   不再额外占 1 帧」；
 - 该门是**共享门**：`#31` 已实测单边改 `iter_bogged(2)` 会把 `case-elev-norfair-transition`
   从 10/10 打穿到 2/10（见 §4.2），因此本卡不动它。

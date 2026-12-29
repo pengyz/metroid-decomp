@@ -14,7 +14,7 @@
 
 ## 2. 裁定
 
-1. **press→InitializeStats→$24 写 = 同帧（f362）零延迟**——与 asm 三处直接形（ChooseStartContinue $90D7 直接 jmp / InitializeStats $932B `a9 02 85 24 60` / rts）**完全一致**。game-core 端口忠实 ✓✓✓。
+1. **press→InitializeStats→$24 写 = 同帧（f362）零延迟**——与 asm 三处直接形（ChooseStartContinue $90D7 直接 jmp / InitializeStats $932B `a9 02 85 24 60` / rts）**完全一致**。legacy-core 端口忠实 ✓✓✓。
 2. 「金侧转移晚 8 帧」= **双伪影**：
    - **双钟错位**：scenario `press 350`（inputPolled 自增计数！）↔ Mesen 真帧 **f362**（+12 偏移）；probe 行 f=st.frameCount，trace 行 f=inputPolled——两钟不同源，直减产伪偏移。
    - **采样洞**：金侧 f352-358 七行缺失（spin-exit 采样洞——转场主循环未过 $C0D3）。

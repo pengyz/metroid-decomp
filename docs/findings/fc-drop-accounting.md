@@ -1,7 +1,7 @@
 # FC 丢帧记账：逐事件预算的可行性与上游依赖
 
 > 卡片：#114「A-2 根因修复：FC 丢帧记账改为逐事件预算（消 drift −53）」
-> 写面：`crates/game-core/src/frame/` + 本文件。
+> 写面：`crates/legacy-core/src/frame/` + 本文件。
 > **2026-11-27 修订**：第一版（rev3 提交）的两个核心论断被验收打回，均成立；本版按 AGENTS.md §3.6
 > 保留原文并就地标注作废，结论与读数全部换成干净工件重做的结果。
 
@@ -52,7 +52,7 @@ python3 tools/tas_replay_diff.py replay \
 在干净基线上重测（只跑 rust 腿：`rust_screenshot --schedule /tmp/a2-fresh/rust/full.sched`，每次 ~20 秒，
 emu 侧用 §3 的逐帧真值作靶，不必重跑 emu）：
 
-| # | 变体 | 改法（都在 `crates/game-core/src/frame/`） | rust 丢帧 | 与 emu 的逐帧 XOR |
+| # | 变体 | 改法（都在 `crates/legacy-core/src/frame/`） | rust 丢帧 | 与 emu 的逐帧 XOR |
 |---|---|---|---|---|
 | P0 | 基线 | 无 | 64 | 74 |
 | VE | 末门同拍扩展到所有径 | `engine.rs:249` 去掉 `&& self.title_entry_mode` | **62** | **72** |
@@ -92,7 +92,7 @@ rust 侧 = 状态行缺失（每次迭代恰好一行；29936 行 / 30000 帧 = 
 
 ## 4. 丢帧到底由谁决定（代码面）
 
-- 迭代门：`crates/game-core/src/frame/engine.rs:236-257` `end_of_tick_gate` 每 tick 弹一门，
+- 迭代门：`crates/legacy-core/src/frame/engine.rs:236-257` `end_of_tick_gate` 每 tick 弹一门，
   `NMI_STATUS=0`（等待帧，内块照跑）/`=1`（bogged，内块跳过）；`:203-234` `settle_iteration` 是排空拍。
 - span 收口：`engine.rs:228-233` `iter_span_fc` 单增；`tick.rs:329-332` 的 `title_chain_iter` 分支。
 - 生产侧声明源：`engine.rs:217` 调 `crate::world::room_load::room_load_gate_step`；载房窗门数由
@@ -125,13 +125,13 @@ python3 tools/scenario_run.py run analysis/scratch-fc/fc30000.txt --timeout 1800
 #    → analysis/traces/fc30000.frames.jsonl（30000 行，逐帧 $002D/$002E）
 
 # 3) rust 单腿（~20 秒，不重跑 emu）
-cargo run -q --release -p game-core --bin rust_screenshot -- \
+cargo run -q --release -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/a2-fresh/rust/full.sched --out /tmp/x/shots --state-out /tmp/x/rust.jsonl
 ```
 
 ## 7. 自查
 
-- 本卡**零生产代码改动**：变体跑完全部还原（`git diff -- crates/game-core/src/frame/` 为空）。
+- 本卡**零生产代码改动**：变体跑完全部还原（`git diff -- crates/legacy-core/src/frame/` 为空）。
   取证期间在 `tick.rs` 临时写过 `[PROBE-114]`（把 `work` 写进 `$07F0/$07F1`），**已删除**。
 - 作废清单（按 §3.6 就地标注）：原 §0（不可观测论）、原 §1 基线读数、原 §2 变体矩阵、原 §3 三条
   「不可观测」理由中的第 2/3/4 条（12 checkpoints / ens 探针 / bit6 翻转数）——后三条作为「辅助面不可用」
@@ -149,7 +149,7 @@ cargo run -q --release -p game-core --bin rust_screenshot -- \
 |---|---|---|---|
 | emu 逐帧 | `tools/scenario_run.py run analysis/scratch-fc/fcstate.txt`（`watch 002d 001e 001d 005a 001a`） | 30000 | `analysis/traces/fcstate.frames.jsonl`，wall 510.9s |
 | emu 逐帧（含门态） | `tools/scenario_run.py run analysis/scratch-fc/fcdoor.txt`（`watch 002d 0056 0058 001e 001a 005a`） | 1700 | `analysis/traces/fcdoor.frames.jsonl`，wall 39.6s（#119 新增，用于区分门径/滚屏径） |
-| rust 单腿 | `cargo run -q -p game-core --bin rust_screenshot -- --schedule … --state-out /tmp/a2-fresh/rust/full.state.jsonl` | 29936 | 干净 HEAD 重建，未用 `--resume`（#115 后 `--resume` 才绑 rust 腿锚） |
+| rust 单腿 | `cargo run -q -p legacy-core --bin rust_screenshot -- --schedule … --state-out /tmp/a2-fresh/rust/full.state.jsonl` | 29936 | 干净 HEAD 重建，未用 `--resume`（#115 后 `--resume` 才绑 rust 腿锚） |
 
 **丢帧定义（两侧必须同义，否则读数不可比）**
 
@@ -200,8 +200,8 @@ EOF
 
 表里有 4 种长度（1/2/3/7），当前模型**已全部正确表达**。两条可直接核对的区分：
 
-1. **门径 vs 滚屏径**：`f1572` 的窗口 `$56=1`、`$58=17` ⇒ 是穿门载房，长度 3；同类的滚屏载房（`f482/f947/f1136/f1309`）长度都是 2。差的那 1 帧对应 `crates/game-core/src/world/room_load.rs` 的「门入场时 `room_load_tail==2 && $56 != 0` 多补一格」。
-2. **`f672`（目标房 8）也是 3 帧但 `$56=0`**：它不是门径，而是**该房 `SetupRoom` 本身就跨 3 帧**。A 级依据（不是我本轮新证，是既有的 Mesen 逐房实录）：`crates/game-core/src/world/room_load.rs:210` 记录「Mesen 逐帧实测 room0/23/8 = 冻结 1/2/3 帧」，同文件 `:380` 与 `docs/rounds/r9-task-room-load-task-machine-review.md:31` 复用同一组数。
+1. **门径 vs 滚屏径**：`f1572` 的窗口 `$56=1`、`$58=17` ⇒ 是穿门载房，长度 3；同类的滚屏载房（`f482/f947/f1136/f1309`）长度都是 2。差的那 1 帧对应 `crates/legacy-core/src/world/room_load.rs` 的「门入场时 `room_load_tail==2 && $56 != 0` 多补一格」。
+2. **`f672`（目标房 8）也是 3 帧但 `$56=0`**：它不是门径，而是**该房 `SetupRoom` 本身就跨 3 帧**。A 级依据（不是我本轮新证，是既有的 Mesen 逐房实录）：`crates/legacy-core/src/world/room_load.rs:210` 记录「Mesen 逐帧实测 room0/23/8 = 冻结 1/2/3 帧」，同文件 `:380` 与 `docs/rounds/r9-task-room-load-task-machine-review.md:31` 复用同一组数。
    > 【2026-11-27 就地更正】本节初稿把这条写成「属性表超单格 3 次 `attrib_table_write` 的 B 级猜测」——**该猜测作废**：正确依据是已有的逐房帧数实录（room0=1、room23=2、room8=3），与属性表容量无关。本轮表格中的 `482→房23=2`、`672→房8=3` 与该实录逐项吻合，可作为交叉验证。
 
 ### 8.5 为什么 f1574 之后的差异不归本卡
@@ -248,15 +248,15 @@ python3 tools/fc_drop_ledger.py --emu analysis/traces/fcstate.frames.jsonl \
 
 1. 载房**起点状态完全一致**（f1568–f1571 五元组逐帧相等，包括 `$56` 由 129→1 的进门瞬间）⇒ 分歧不是上游内容跑偏的结果。
 2. **emu 的门径载房窗 = 3 帧**（FC 在 f1572/1573/1574 三次冻结），**rust = 2 帧**（f1572/1573）⇒ 本卡题面的「等待门计数」在这条径上**确实少一格**。
-3. 少的那一格正是代码里已声明、但**在此径未触发**的规则：`crates/game-core/src/world/room_load.rs` 的「门入场时 `room_load_tail==2 && $56 != 0` 多补一格」。
+3. 少的那一格正是代码里已声明、但**在此径未触发**的规则：`crates/legacy-core/src/world/room_load.rs` 的「门入场时 `room_load_tail==2 && $56 != 0` 多补一格」。
 
-**为什么没触发（待验，需写面）**：`$56` 在整个窗里恒为 1（见上表），所以最可能是**判定时机**问题——该条件在 `room_load_tail` 走到 2 的那一拍求值，而那一拍 `$56` 是否已从 129 落到 1、或 `room_load_tail` 是否真的经过 2，需要在 `room_load_gate_step` 里打点确认。**验证与修复都需要 `crates/game-core/src/world/` 写权限（本卡写面内），但当前 `claim` 被 `blockedBy=#117` 拒，尚未进行。**
+**为什么没触发（待验，需写面）**：`$56` 在整个窗里恒为 1（见上表），所以最可能是**判定时机**问题——该条件在 `room_load_tail` 走到 2 的那一拍求值，而那一拍 `$56` 是否已从 129 落到 1、或 `room_load_tail` 是否真的经过 2，需要在 `room_load_gate_step` 里打点确认。**验证与修复都需要 `crates/legacy-core/src/world/` 写权限（本卡写面内），但当前 `claim` 被 `blockedBy=#117` 拒，尚未进行。**
 
 **这条同时改写本卡结论**：不是「f1574 之前对、之后归 #120」，而是「f1574 之前对；f1574 起是**门径窗长少 1 帧**，属本卡，可在 `world/room_load.rs` 修」。#120（f1301 的 `$0454` 2 字节）是另一条独立的、更早的分歧，不解释这里。
 
 **实验（否证，2026-11-27 在 `HEAD 620e8057` 的临时 worktree `/tmp/wt-119` 上做，主线未动）**：把门径的「多补一格」从「同一拍连推两格」改成「多占一拍」（`room_load_tail=4` 后下一拍收口），重跑 1700 帧 → **窗口长度完全没变**（仍是 1572-1573 两帧，f1574 的 FC 仍为 10）。
 
-⇒ **结论：载房窗长度不是由 `room_load_tail` 的相位步数决定的，而是由 `iter_gates` 里推入的门数决定**（`crates/game-core/src/frame/engine.rs:236` 每拍弹一个门，门没弹完就不 `settle_iteration`）。所以正确的修点在**门数**（`room_load.rs:37/72/105` 三处 `iter_wait`/`iter_bogged` 推入门队列的地方，门入场时是否少推一个），不在相位推进。
+⇒ **结论：载房窗长度不是由 `room_load_tail` 的相位步数决定的，而是由 `iter_gates` 里推入的门数决定**（`crates/legacy-core/src/frame/engine.rs:236` 每拍弹一个门，门没弹完就不 `settle_iteration`）。所以正确的修点在**门数**（`room_load.rs:37/72/105` 三处 `iter_wait`/`iter_bogged` 推入门队列的地方，门入场时是否少推一个），不在相位推进。
 
 **下一次探针要打的位置**（本轮没做，因为写面未解锁）：在 `iter_wait`/`iter_bogged` 的推入点连同 `iter_gates.len()` 一起打点，对比「滚屏载房 2 门 / 门径载房 emu 需 3 门」在推入时刻的差异。
 
@@ -335,11 +335,11 @@ AttribTableWrite:
 1. **尾段序列本身是对的，只差「`$F4` 多停一帧」**：emu 在 `F4` 上停两帧才到 `FF`，Rust 一帧就到 `FF`。
    ROM 侧解释只能来自「那一帧没有发生 `jsr SetupRoom`」（`CheckUpdateNameTable` 被调用次数不足），
    不是在 `AttribTableWrite` 内部（`4 → RoomFinished` 是 `sta $5A = $FF` 一条拍内完成，
-   见 `crates/game-core/src/world/room_draw.rs:980-983`）。
+   见 `crates/legacy-core/src/world/room_draw.rs:980-983`）。
 2. **f1309 / f1572 的序列比 emu「长」**：emu 那两处总共只走了 2–3 步就 `FF`，Rust 走了 5 步。
    与 §8.12 同因：emu 在该帧窗口里 `jsr ScrollDoor` 的次数更少（`F1`/`F4` 这两格整帧缺席），
    属**调用次数**问题，不是游标粒度问题 —— 因此本变体在这两点上仍是超集。
-3. **没有回归面**：该变体只改 `crates/game-core/src/world/room_load.rs` 一个函数，
+3. **没有回归面**：该变体只改 `crates/legacy-core/src/world/room_load.rs` 一个函数，
    f672 的正面成果保留（`F0 F1 F2 F3 F4` 五步全对）。
 
 结论：**「逐值状态机」是正确方向且已在最难的那条锚（f672）上验证，
@@ -355,9 +355,9 @@ AttribTableWrite:
 `CheckUpdateNameTable ; 07:E54A` 首件是**无条件** `jsr SetupRoom`，尾段时 `SetupRoom ; 07:EA2B`
 直接 `bcs AttribTableWrite` ⇒ **每次滚动调用推一格**。改动两处：
 
-- `crates/game-core/src/world/camera/scroll.rs`：`check_update_name_table` 开头加
+- `crates/legacy-core/src/world/camera/scroll.rs`：`check_update_name_table` 开头加
   「相位 2 ⇒ 调一次 `attrib_table_write` + 计数，`$FF` 即收口并返回」；
-- `crates/game-core/src/world/room_load.rs`：相位 2 的门步**不再推进尾游标**（只保留收口前状态）。
+- `crates/legacy-core/src/world/room_load.rs`：相位 2 的门步**不再推进尾游标**（只保留收口前状态）。
 
 实测（HEAD `a61a84e2`，rust 腿 29936 行 vs `analysis/traces/fcdoor.frames.jsonl`）：
 
@@ -402,7 +402,7 @@ C 证明「一帧几次调用=走几格」的结构正确（f1309/f1572 的形�
 
 ## §8.16 #121：推进点从「每帧」搬到「每次滚动调用」（实测）
 
-### 改动（`crates/game-core/src/world/`，13+/30−）
+### 改动（`crates/legacy-core/src/world/`，13+/30−）
 
 - `camera/scroll.rs::check_update_name_table`：尾段（`room_load_phase != 1`）也调 `setup_room`——ROM `CheckUpdateNameTable ; 07:E54A` 首件就是 `jsr SetupRoom`，`RoomNumber >= $F0` 时由 `SetupRoom ; 07:EA2B` 的 `bcs AttribTableWrite` 走 `AttribTableWrite ; 07:EA13` 一步。
 - `room_load.rs::room_load_gate_step` 相位 2：**不再**每帧推一格，只判收口（`RoomNumber == $FF` → 相位归 0）。
@@ -424,7 +424,7 @@ ROM 里载房在**某一次滚动调用内**完成，该帧**后续的滚动调�
 - 完成帧只有 1 次滚动调用（f672 room8 / f1309 room19）⇒ 无差，两锚全等；
 - 完成帧有 2 次滚动调用（f484 room23 / f1572 门径 room24）⇒ rust 少推 1 格，表现为起点 F0 vs F1。
 
-判据与实测支撑：`crates/game-core/src/world/camera/scroll.rs:75` 的 `dropped` 只在载房帧推门，`crates/game-core/src/frame/engine.rs:236` 每拍只弹一门 ⇒ 冻结期内的后续调用被整体吞掉，而 ROM 的 `jsr SetupRoom` 是逐调用生效的。
+判据与实测支撑：`crates/legacy-core/src/world/camera/scroll.rs:75` 的 `dropped` 只在载房帧推门，`crates/legacy-core/src/frame/engine.rs:236` 每拍只弹一门 ⇒ 冻结期内的后续调用被整体吞掉，而 ROM 的 `jsr SetupRoom` 是逐调用生效的。
 
 ### 未做（需 `frame/` 写面）
 
@@ -445,7 +445,7 @@ ROM 里载房在**某一次滚动调用内**完成，该帧**后续的滚动调�
 | `door_scroll_compensates_one_tail_step` → `tail_does_not_step_in_gate_step_even_for_door_scroll` | 门入场时补推一格（F3→FF） | 门入场/非门入场**都不由 gate_step 推进**；一次 `setup_room` 一步（补偿失去对象，见 8.17.3） |
 | `task_returns_to_idle_and_allows_next_load` | 三次 gate_step 走到 FF | 五次 `setup_room` 走到 FF ⇒ gate_step 收口 ⇒ `room_load_tail == 5` ⇒ 新请求可见 |
 
-`cargo test -p game-core --lib world::room_load::tests_room_load_task` ⇒ **6/6 绿**（旧 3 红全消）。
+`cargo test -p legacy-core --lib world::room_load::tests_room_load_task` ⇒ **6/6 绿**（旧 3 红全消）。
 
 ### 8.17.2 阻断 2：`dropped` 探针真值（临时插桩，取数后已移除）
 
@@ -492,7 +492,7 @@ rust 腿 `rust_screenshot --schedule /tmp/a2-fresh/rust/full.sched --state-out /
 
 与 #110 基线（76 / 64 / XOR 74）相比，本卡与 #121 的 `world/` 改动把 XOR 从 74 降到 **72**（rust 少丢 2 帧），方向正确但**未达 XOR=0**。
 
-### 9.2 已落地（`crates/game-core/src/world/`，本卡写面）
+### 9.2 已落地（`crates/legacy-core/src/world/`，本卡写面）
 
 | ROM | 语义 | Rust 落点 |
 |---|---|---|
@@ -514,7 +514,7 @@ rust_only 29 帧，按最近可用 rust 行：`(4,255)`×17、`(3,255)`×5、`(3
 
 ### 9.4 为什么 XOR=0 在 `world/` 内不可达（两条硬边界，均已实测）
 
-1. **成本模型对载房窗完全无效**：`crates/game-core/src/frame/tick.rs:739` 在 `room_load_phase != 0` 时直接 `return`，不记账。实测：把 `AttribTableWrite` 记 4100 周期后重跑 1700 帧，9 个载房点一个都没变。
+1. **成本模型对载房窗完全无效**：`crates/legacy-core/src/frame/tick.rs:739` 在 `room_load_phase != 0` 时直接 `return`，不记账。实测：把 `AttribTableWrite` 记 4100 周期后重跑 1700 帧，9 个载房点一个都没变。
 2. **完成帧的后续滚动调用被丢帧门吞掉**：`world/camera/scroll.rs:75` 的 `iter_bogged(dropped)` 与 `frame/engine.rs:236` 的「每拍弹一门」让整拍被吞，ROM 却是「该帧内继续调 `jsr ScrollDoor`」。这解释 f1572 的 `F0` vs `F1`（起点差一格）。
 
 两条都在 `frame/` 写面。按卡面第 3 条的后半句（「或明确列出剩余差异帧与原因」）在此列明；**不退回拟合**（未调 `LOAD_BASE_CYCLES`、未加阈值）。

@@ -12,11 +12,11 @@
 | S0 ROM 取证 | ROM 校验（sha256/MD5/CRC32/headerless 四锚）、m1disasm 等价性、向量/复位抽检 | ✔ 完成（findings/rom-disasm-equivalence.md） |
 | S0.5 纪律骨架 | AGENTS.md / prompts / gates / 数据模板迁移（gunnac_remake → 本仓库） | ✔ 完成（`gates/` 现 27 项门禁） |
 | S1 静态投影 | IDA 8-bank export → seed 归一化冻结（`reference/seed/`，重生成须 commit 说明） | ✔ 完成（c416d34；对抗复核 pass，rounds/r1） |
-| S2 动态证据 | 已完成：Mesen2 oracle 迁移、L2 harness（r3 复审 pass）、首场景 trace；L3 **oracle 腿**已对锚两场景（`l3-sc-shoot-kill` 1183 帧、`l3-sc-first-room-full` 3177 帧，`gates/cli.py status` trace-diff）。未完成：**game-core 腿未启用**（S5 生成 `analysis/dump/*.frames.jsonl` 后自动启用）；`l3-samus-move3-oracle-determinism` oracle 缓存 0 字节 → TOLERATED；指令级覆盖语义根治（rounds/r2 F1/N3：CDL / Mesen Trace Logger / FCEUX 三选一）未定 | 🔨 进行中 |
-| S3 语义考证 | 命名台账 738 条（naming-ledger，WARN 第 632–738 行缺 confidence）；typed 域迁移批次 1–3 已落（`$0300` status / `$0308-$0309-$0314-$0315` i8 / `$030C-$030E` Position，见 findings/typed-domain-migration.md；批次 4–5 待做）；D 面字段级分母已出（completeness faces data 193）；密码屏：`0x18 EnterPassword` 深路已臂化（`crates/game-core/src/title/mod.rs:1495` 批6b 专件，commit `4db83c43`；dispatch 测试 `title/mod.rs:1532` 断言 `unported==None`），L4 `case-password-justin` 余 f700(23px)/f1100(42px) 两格视觉残差——属**已端口面的残差**而非未端口（承接卡 #10；`title/mod.rs:718` 的「待 shell 组合点后续批」为过期注释，待随下批清理） | 🔨 进行中 |
+| S2 动态证据 | 已完成：Mesen2 oracle 迁移、L2 harness（r3 复审 pass）、首场景 trace；L3 **oracle 腿**已对锚两场景（`l3-sc-shoot-kill` 1183 帧、`l3-sc-first-room-full` 3177 帧，`gates/cli.py status` trace-diff）。未完成：**legacy-core 腿未启用**（S5 生成 `analysis/dump/*.frames.jsonl` 后自动启用）；`l3-samus-move3-oracle-determinism` oracle 缓存 0 字节 → TOLERATED；指令级覆盖语义根治（rounds/r2 F1/N3：CDL / Mesen Trace Logger / FCEUX 三选一）未定 | 🔨 进行中 |
+| S3 语义考证 | 命名台账 738 条（naming-ledger，WARN 第 632–738 行缺 confidence）；typed 域迁移批次 1–3 已落（`$0300` status / `$0308-$0309-$0314-$0315` i8 / `$030C-$030E` Position，见 findings/typed-domain-migration.md；批次 4–5 待做）；D 面字段级分母已出（completeness faces data 193）；密码屏：`0x18 EnterPassword` 深路已臂化（`crates/legacy-core/src/title/mod.rs:1495` 批6b 专件，commit `4db83c43`；dispatch 测试 `title/mod.rs:1532` 断言 `unported==None`），L4 `case-password-justin` 余 f700(23px)/f1100(42px) 两格视觉残差——属**已端口面的残差**而非未端口（承接卡 #10；`title/mod.rs:718` 的「待 shell 组合点后续批」为过期注释，待随下批清理） | 🔨 进行中 |
 | S4 规格书 | `docs/spec/` 30 篇（samus-movement / samus-action-state-machine / two-layer-architecture / entity-ownership-and-nesmap / l3-alignment-contract / l4-acceptance-fix-plan / oracle-verification-chain / completeness …）；完备性覆盖 57 / 932 格（faces：behavior 247 / symbol 492 / data 193 / rule 0，`data/status/completeness_matrix.json`）；R 面规则分母仍为 0（声明性完备，非机械证明） | 🔨 进行中 |
-| S5 Rust 移植 | `crates/game-core` 49,071 行（不含 bin：`find crates/game-core/src -name '*.rs' -not -path '*/bin/*' \| xargs cat \| wc -l`）；例程分母 code 1135 / ported 380 / candidate 152 / **unported 603**（`python3 tools/routine_inventory.py --stats`：ported=已按 asm 复核等价，candidate=仅命中符号名、未复核；1135 = 380+152+603）；rust 测试 1,087 通过（基线 1,087）；实体化与 FC 内存投影契约补齐并行（docs/design/fc-memory-projection-architecture.md） | 🔨 进行中 |
-| S6 差分验证 | L3 见 S2（oracle 腿已验证、game-core 腿未启）；L4：21 案 / 172 格 · match 166 · diff 6 · blocked 0（`python3 tools/l4_diff_run.py run-all`，2026-11-23 21:15 独跑，采样时 HEAD `495426ae`，产物 `shots_rust/matrix.json`）；visual-diff 慢层 SKIP、未跑（`gates/cli.py status`）；L4 门禁属慢层不进 hook | 🔨 进行中 |
+| S5 Rust 移植 | `crates/legacy-core` 49,071 行（不含 bin：`find crates/legacy-core/src -name '*.rs' -not -path '*/bin/*' \| xargs cat \| wc -l`）；例程分母 code 1135 / ported 380 / candidate 152 / **unported 603**（`python3 tools/routine_inventory.py --stats`：ported=已按 asm 复核等价，candidate=仅命中符号名、未复核；1135 = 380+152+603）；rust 测试 1,087 通过（基线 1,087）；实体化与 FC 内存投影契约补齐并行（docs/design/fc-memory-projection-architecture.md） | 🔨 进行中 |
+| S6 差分验证 | L3 见 S2（oracle 腿已验证、legacy-core 腿未启）；L4：21 案 / 172 格 · match 166 · diff 6 · blocked 0（`python3 tools/l4_diff_run.py run-all`，2026-11-23 21:15 独跑，采样时 HEAD `495426ae`，产物 `shots_rust/matrix.json`）；visual-diff 慢层 SKIP、未跑（`gates/cli.py status`）；L4 门禁属慢层不进 hook | 🔨 进行中 |
 
 ## 仓库级待办（设计复审暴露，暂无归属阶段）
 
@@ -42,9 +42,9 @@
 帧引擎先跑，unported! 桩阵按真实执行序引爆缺口，每引爆一个端一个（L2 管线降为
 组件库按需补给，证明机/三方/突变全保留）。batch-2（game-data 数据表）提前为帧引擎供料。
 排期：task-10 帧引擎+boots-to-title → task-11 samus 移动 demo；task-12 执行路径调用图
-（喂执行序队列）；task-13 L3 game-core 腿验证设计。bank7 剩余 176 入口=执行序触发积压池。
+（喂执行序队列）；task-13 L3 legacy-core 腿验证设计。bank7 剩余 176 入口=执行序触发积压池。
 
-> **2026-11-23 现状**：帧引擎已落地并支撑 21 个 L4 用例（全帧对拍，`shots_rust/matrix.json`）；但 L3 game-core 腿仍未启用（见 S2/S6），task-13 的验证设计未完成。执行序引爆进度以 routine-inventory 的 unported 603 为准，不再以「176 入口积压池」计数。
+> **2026-11-23 现状**：帧引擎已落地并支撑 21 个 L4 用例（全帧对拍，`shots_rust/matrix.json`）；但 L3 legacy-core 腿仍未启用（见 S2/S6），task-13 的验证设计未完成。执行序引爆进度以 routine-inventory 的 unported 603 为准，不再以「176 入口积压池」计数。
 
 ## 里程碑 C 蓝图（2026-10-15 asm 架构考古产出——B 后启用）
 

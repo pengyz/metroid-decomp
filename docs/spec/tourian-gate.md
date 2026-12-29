@@ -78,7 +78,7 @@ UpdateAllStatues_Bridge: ; 07:DADA
 
 - `p ` 结果直接 `sta StatuesBridgeIsSpawned`（`:5431`）⇒ `$54` 的高位等于「两像皆抬」。
 - 8 块 TileBlast：`ldx #(8-1)*_sizeof_TileBlasts`、`ldy #$08`、`routine=3`、`delay=y*2`、`type=4`、`roomRAMPtr+1 = (Statue.hi<<2)|$62`、`roomRAMPtr = y*2+8`（`:5434-5455`）。
-- Rust 侧读侧已完整：`crates/game-core/src/world/statue.rs` 的 `UpdateStatues_Bridge` 逐行对照（#112 已验收）。
+- Rust 侧读侧已完整：`crates/legacy-core/src/world/statue.rs` 的 `UpdateStatues_Bridge` 逐行对照（#112 已验收）。
 
 ### §2.3 「先杀谁/抬谁」的时序
 

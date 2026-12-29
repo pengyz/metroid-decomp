@@ -1,7 +1,7 @@
-diff --git a/crates/game-core/src/frame/engine.rs b/crates/game-core/src/frame/engine.rs
+diff --git a/crates/legacy-core/src/frame/engine.rs b/crates/legacy-core/src/frame/engine.rs
 index 5547055a..85755d03 100644
---- a/crates/game-core/src/frame/engine.rs
-+++ b/crates/game-core/src/frame/engine.rs
+--- a/crates/legacy-core/src/frame/engine.rs
++++ b/crates/legacy-core/src/frame/engine.rs
 @@ -334,6 +334,10 @@ impl FrameEngine {
                  if in_span {
                      // span tick：迭代工作中（四件/臂冻结——等待帧/bogged 帧见门队列语义）

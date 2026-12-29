@@ -4,7 +4,7 @@
 > 【定性结论】**掩码=错误实现（行为分歧，非等价投影亦非无害防御）**；审计过程连带发现
 > Varia 半伤公式同域分歧，一并勘误。
 > 【处置】TDD 红测先行（`bcd_mask_audit_tdd` 4 测试）→ 修 rust 对齐 asm → 绿。
-> rust 现状：`crates/game-core/src/frame/mainloop.rs` `subtract_health`（掩码已移除、
+> rust 现状：`crates/legacy-core/src/frame/mainloop.rs` `subtract_health`（掩码已移除、
 > Varia 公式已对齐），测试模块 `mod bcd_mask_audit_tdd`（同文件）。
 
 ## 1. asm 真源链（A 级：bank:addr 原文）

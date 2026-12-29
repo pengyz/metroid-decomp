@@ -15,7 +15,7 @@
 
 ### 1.1 插桩形态（只在测试内）
 
-- 探针：`crates/game-core/src/memmap/verify_shim.rs`，模块声明为 `#[cfg(test)] mod`，生产构建**不编译**；位图用 `thread_local!`，`arm()`/`disarm()` 显式开关，不读 `std::env`、不写文件。
+- 探针：`crates/legacy-core/src/memmap/verify_shim.rs`，模块声明为 `#[cfg(test)] mod`，生产构建**不编译**；位图用 `thread_local!`，`arm()`/`disarm()` 显式开关，不读 `std::env`、不写文件。
 - 挂点：`memmap/raw.rs` 的 `read_ram`/`write_ram`/`read_wram`/`write_wram` 四入口 + `samus/state.rs` 的 `Samus::get`/`Samus::set` **未命中 typed 时的字节面回退**。
 - 口径：记录的是**字节面访问请求**（含 typed 域经兼容面读到的请求），不是物理存储写；地址归一与运行时一致（`$6000-$7FFF`→WRAM，其余 `& 0x7FF` 2KB 镜像）。
 
@@ -43,9 +43,9 @@
 
 | 场景 | 帧窗 | 输入（帧号） | 面内触达 | 其中读 | 其中写 | WRAM 读区间数 | WRAM 写区间数 |
 |---|---|---|---:|---:|---:|---:|---:|
-| `title` | 2–400 | 见 `crates/game-core/src/memmap/verify_shim.rs` | 240 | 112 | 228 | 1 | 1 |
-| `walk` | 2–1300 | 见 `crates/game-core/src/memmap/verify_shim.rs` | 950 | 310 | 906 | 56 | 14 |
-| `door` | 2–1500 | 见 `crates/game-core/src/memmap/verify_shim.rs` | 961 | 349 | 917 | 53 | 12 |
+| `title` | 2–400 | 见 `crates/legacy-core/src/memmap/verify_shim.rs` | 240 | 112 | 228 | 1 | 1 |
+| `walk` | 2–1300 | 见 `crates/legacy-core/src/memmap/verify_shim.rs` | 950 | 310 | 906 | 56 | 14 |
+| `door` | 2–1500 | 见 `crates/legacy-core/src/memmap/verify_shim.rs` | 961 | 349 | 917 | 53 | 12 |
 
 输入回放与 `cases/case-001-game-start-samus-interaction.txt` / `cases/case-002-door-blue-interaction.txt` 同帧号；帧号即 `rust_screenshot` 的 `frames` 轴。
 
@@ -82,44 +82,44 @@
 
 | # | 段 | 长 | 触达 | 读 | 写 | 未触达 | refs |
 |---:|---|---:|---:|---:|---:|---:|---|
-| 1 | `$0033` | 1 | 1 | 0 | 1 | 0 | crates/game-core/src/world/room_ram.rs:156 |
-| 2 | `$0037` | 2 | 0 | 0 | 0 | 2 | crates/game-core/src/world/room_ram.rs:156 |
-| 3 | `$0039` | 2 | 2 | 2 | 2 | 0 | crates/game-core/src/world/room_ram.rs:156 |
-| 4 | `$0049` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 5 | `$004F` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 6 | `$0050` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 7 | `$0051` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 8 | `$0052` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 9 | `$00FC` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 10 | `$00FD` | 1 | 1 | 1 | 1 | 0 | crates/game-core/src/world/camera/mod.rs:96 |
-| 11 | `$0106` | 2 | 2 | 2 | 2 | 0 | crates/game-core/src/samus/state.rs:615 |
-| 12 | `$0317` | 233 | 232 | 44 | 232 | 1 | crates/game-core/src/world/object.rs:11 |
-| 13 | `$0400` | 192 | 44 | 32 | 42 | 148 | crates/game-core/src/enemy/state.rs:283 |
-| 14 | `$04C0` | 32 | 0 | 0 | 0 | 32 | crates/game-core/src/enemy/explosion.rs:285 |
-| 15 | `$6AFB` | 9 | 1 | 1 | 0 | 8 | crates/game-core/src/enemy/state.rs:814 |
-| 16 | `$6B0B` | 9 | 1 | 1 | 0 | 8 | crates/game-core/src/enemy/state.rs:814 |
-| 17 | `$6B1B` | 9 | 5 | 5 | 4 | 4 | crates/game-core/src/enemy/state.rs:814 |
-| 18 | `$6B2B` | 9 | 1 | 1 | 0 | 8 | crates/game-core/src/enemy/state.rs:814 |
-| 19 | `$6B3B` | 9 | 4 | 3 | 4 | 5 | crates/game-core/src/enemy/state.rs:814 |
-| 20 | `$6B4B` | 9 | 4 | 3 | 4 | 5 | crates/game-core/src/enemy/state.rs:814 |
-| 21 | `$6B5B` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 22 | `$6B6B` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 23 | `$6B7B` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 24 | `$6B8B` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 25 | `$6B9B` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 26 | `$6BAB` | 9 | 0 | 0 | 0 | 9 | crates/game-core/src/enemy/state.rs:814 |
-| 27 | `$6BB4` | 32 | 4 | 4 | 0 | 28 | crates/game-core/src/enemy/explosion.rs:288 |
+| 1 | `$0033` | 1 | 1 | 0 | 1 | 0 | crates/legacy-core/src/world/room_ram.rs:156 |
+| 2 | `$0037` | 2 | 0 | 0 | 0 | 2 | crates/legacy-core/src/world/room_ram.rs:156 |
+| 3 | `$0039` | 2 | 2 | 2 | 2 | 0 | crates/legacy-core/src/world/room_ram.rs:156 |
+| 4 | `$0049` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 5 | `$004F` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 6 | `$0050` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 7 | `$0051` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 8 | `$0052` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 9 | `$00FC` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 10 | `$00FD` | 1 | 1 | 1 | 1 | 0 | crates/legacy-core/src/world/camera/mod.rs:96 |
+| 11 | `$0106` | 2 | 2 | 2 | 2 | 0 | crates/legacy-core/src/samus/state.rs:615 |
+| 12 | `$0317` | 233 | 232 | 44 | 232 | 1 | crates/legacy-core/src/world/object.rs:11 |
+| 13 | `$0400` | 192 | 44 | 32 | 42 | 148 | crates/legacy-core/src/enemy/state.rs:283 |
+| 14 | `$04C0` | 32 | 0 | 0 | 0 | 32 | crates/legacy-core/src/enemy/explosion.rs:285 |
+| 15 | `$6AFB` | 9 | 1 | 1 | 0 | 8 | crates/legacy-core/src/enemy/state.rs:814 |
+| 16 | `$6B0B` | 9 | 1 | 1 | 0 | 8 | crates/legacy-core/src/enemy/state.rs:814 |
+| 17 | `$6B1B` | 9 | 5 | 5 | 4 | 4 | crates/legacy-core/src/enemy/state.rs:814 |
+| 18 | `$6B2B` | 9 | 1 | 1 | 0 | 8 | crates/legacy-core/src/enemy/state.rs:814 |
+| 19 | `$6B3B` | 9 | 4 | 3 | 4 | 5 | crates/legacy-core/src/enemy/state.rs:814 |
+| 20 | `$6B4B` | 9 | 4 | 3 | 4 | 5 | crates/legacy-core/src/enemy/state.rs:814 |
+| 21 | `$6B5B` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 22 | `$6B6B` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 23 | `$6B7B` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 24 | `$6B8B` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 25 | `$6B9B` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 26 | `$6BAB` | 9 | 0 | 0 | 0 | 9 | crates/legacy-core/src/enemy/state.rs:814 |
+| 27 | `$6BB4` | 32 | 4 | 4 | 0 | 28 | crates/legacy-core/src/enemy/explosion.rs:288 |
 
 窗口内**零触达**的 Unmodeled 段（账本声称「字节面是真相」，实测未被执行）：
 
-- `$0037` × 2 B（refs：crates/game-core/src/world/room_ram.rs:156）
-- `$04C0` × 32 B（refs：crates/game-core/src/enemy/explosion.rs:285）
-- `$6B5B` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
-- `$6B6B` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
-- `$6B7B` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
-- `$6B8B` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
-- `$6B9B` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
-- `$6BAB` × 9 B（refs：crates/game-core/src/enemy/state.rs:814）
+- `$0037` × 2 B（refs：crates/legacy-core/src/world/room_ram.rs:156）
+- `$04C0` × 32 B（refs：crates/legacy-core/src/enemy/explosion.rs:285）
+- `$6B5B` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
+- `$6B6B` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
+- `$6B7B` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
+- `$6B8B` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
+- `$6B9B` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
+- `$6BAB` × 9 B（refs：crates/legacy-core/src/enemy/state.rs:814）
 
 ## 6. 缺口清单（面部未触达字节）
 

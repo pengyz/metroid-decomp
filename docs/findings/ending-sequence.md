@@ -18,7 +18,7 @@ iny / sty BankSwitchPending     ; 切 bank0
 lda #_id_EndGame.b / sta TitleRoutine   ; 0x1D
 ```
 
-Rust 侧已在 `crates/game-core/src/world/elevator.rs` 的 `elev_transition` 里逐项落地
+Rust 侧已在 `crates/legacy-core/src/world/elevator.rs` 的 `elev_transition` 里逐项落地
 （`MAIN_ROUTINE` / `AT_ENDING` / `ROOM_PTR` / `BANK_SWITCH_PENDING` / `TITLE_ROUTINE`）。
 
 ## 2. EndGame 七段（asm 事实）
@@ -58,7 +58,7 @@ Rust 侧已在 `crates/game-core/src/world/elevator.rs` 的 `elev_transition` �
 
 ## 4. Rust 侧现状（段 0-2 已实现，段 3-6 未实现）
 
-`crates/game-core/src/title/mod.rs` 的 `0x1D` 臂已从「单拍跳转」改为按 `RoomPtr` +
+`crates/legacy-core/src/title/mod.rs` 的 `0x1D` 臂已从「单拍跳转」改为按 `RoomPtr` +
 `cursor` 的多段状态机：
 
 | 段 | 状态 | 实现要点 |

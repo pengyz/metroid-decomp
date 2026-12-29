@@ -21,21 +21,21 @@
 
 | # | 节点 | 判定量 | 状态 | Rust 落点 / 证据 |
 |---|---|---|---|---|
-| S1 | 首个 Boss 击破（在 Boss 区） | `$687B bit0` @区2 或 `$687C bit1` @区4 | **断链** | `crates/game-core/src/enemy/framework.rs:520 enemy_complete_death` 无 `prevStatus bit7 → LDD75` 分支（A，`docs/spec/game-progress.md` §1.4） |
+| S1 | 首个 Boss 击破（在 Boss 区） | `$687B bit0` @区2 或 `$687C bit1` @区4 | **断链** | `crates/legacy-core/src/enemy/framework.rs:520 enemy_complete_death` 无 `prevStatus bit7 → LDD75` 分支（A，`docs/spec/game-progress.md` §1.4） |
 | S2 | 两个 Boss 均击破 | `$687B bit0` 且 `$687C bit1` | **断链** | 同上（同一处缺失导致两个状态都写不进） |
-| S3 | 两座雕像升起 | 两字节 `bit7` 且在本区（Brinstar） | 已验证 | `crates/game-core/src/world/statue.rs:93`（命中后逐帧上移 15px，到低位 0 置 bit7） |
-| S4 | 通路桥生成 | `$0054 == 1` | 已验证 | `crates/game-core/src/world/statue.rs:38`（两座 bit7 ⇒ 置位 + 8 个 TileBlast） |
+| S3 | 两座雕像升起 | 两字节 `bit7` 且在本区（Brinstar） | 已验证 | `crates/legacy-core/src/world/statue.rs:93`（命中后逐帧上移 15px，到低位 0 置 bit7） |
+| S4 | 通路桥生成 | `$0054 == 1` | 已验证 | `crates/legacy-core/src/world/statue.rs:38`（两座 bit7 ⇒ 置位 + 8 个 TileBlast） |
 | S5 | 进入 Tourian | `$0074 & 0x0F == 3` | 已验证 | 电梯 `items.asm it_Elevator,$03`（`docs/spec/game-progress.md` §0#6）；`world/elevator.rs` |
-| S6 | Zebetite 清空 | `$0758+8*i` 五座 `status` 全 0 | 未验证 | `crates/game-core/src/enemy/zebetite.rs`（5 座、8 击、64 帧自愈 1 击）；无 Tourian 像素证据（`room-sweep.md` §8.1） |
-| S7 | 母脑击破 | `$0098 == 7`（11 态表死亡态） | 未验证 | `crates/game-core/src/enemy/mother_brain.rs`；死亡态序号为 B 级（11 态表未逐态对拍） |
-| S8 | 逃逸计时耗尽 | `$010A` 曾 >0 后归 0 | 已验证 | `crates/game-core/src/world/end_timer.rs` |
-| S9 | 结局触发 | `$6883 != 0` | 已验证 | `crates/game-core/src/world/elevator.rs:18`（`etype==0x8F`）；`title/mod.rs:1941 choose_ending` |
+| S6 | Zebetite 清空 | `$0758+8*i` 五座 `status` 全 0 | 未验证 | `crates/legacy-core/src/enemy/zebetite.rs`（5 座、8 击、64 帧自愈 1 击）；无 Tourian 像素证据（`room-sweep.md` §8.1） |
+| S7 | 母脑击破 | `$0098 == 7`（11 态表死亡态） | 未验证 | `crates/legacy-core/src/enemy/mother_brain.rs`；死亡态序号为 B 级（11 态表未逐态对拍） |
+| S8 | 逃逸计时耗尽 | `$010A` 曾 >0 后归 0 | 已验证 | `crates/legacy-core/src/world/end_timer.rs` |
+| S9 | 结局触发 | `$6883 != 0` | 已验证 | `crates/legacy-core/src/world/elevator.rs:18`（`etype==0x8F`）；`title/mod.rs:1941 choose_ending` |
 
 **另有一条独立断链，不属玩家必经节点但影响「回头再战」**：
 
 | # | 连接点 | 状态 | 证据 |
 |---|---|---|---|
-| L2 | Boss 房重生门：进房时读 `$687B/$687C` 决定是否跳过生成 Boss 记录 | **断链** | `crates/game-core/src/world/room_draw.rs:823 load_enemy` 不读这两个字节（A，§1.2） |
+| L2 | Boss 房重生门：进房时读 `$687B/$687C` 决定是否跳过生成 Boss 记录 | **断链** | `crates/legacy-core/src/world/room_draw.rs:823 load_enemy` 不读这两个字节（A，§1.2） |
 
 > 为什么这是「断链」而不是「未验证」：Rust 侧该函数体已逐行读过（`enemy_complete_death` 走「status←Pickup / data0D←$60 / 1-16 无掉 / PickupTypeTable」全径，**没有任何一处读写 `$687B/$687C`**），是**实现缺失**，不是缺证据。
 
@@ -111,9 +111,9 @@ $ python3 tools/stage_a_nodes.py links
 [链路] 进度链静态校验：5 条，断链 2 条
   [断链] L1 Boss 击杀结算写雕像状态 —— 缺模式：0x687B|KRAID_STATUE_STATUS
   [断链] L2 Boss 房重生门读雕像状态 —— 缺模式：0x687B|KRAID_STATUE_STATUS
-  [OK  ] L3 雕像升起 —— crates/game-core/src/world/statue.rs:93
-  [OK  ] L4 桥生成 —— crates/game-core/src/world/statue.rs:38
-  [OK  ] L5 结局电梯触发 —— crates/game-core/src/world/elevator.rs:18
+  [OK  ] L3 雕像升起 —— crates/legacy-core/src/world/statue.rs:93
+  [OK  ] L4 桥生成 —— crates/legacy-core/src/world/statue.rs:38
+  [OK  ] L5 结局电梯触发 —— crates/legacy-core/src/world/elevator.rs:18
 $ echo $?
 1
 ```
@@ -155,7 +155,7 @@ Rust 腿也能吃同一张节点表：`tas_replay_diff.py` 的 Rust 腿产物 `r
 | 缺口 | 影响 | 建议 |
 |---|---|---|
 | 没有一条打到 Boss 的输入序列 | 动态面只能证明「到不了 S1」，不能证明「打死 Boss 后雕塑不亮」 | 开一张「造第一条 Boss 击杀序列」卡（只做输入，不改代码） |
-| L1/L2 两处断链 | 通关链物理断开 | 已有 `docs/spec/game-progress.md` §1.4/§1.2 的逐指令规格，可直接派实现卡（写面 `crates/game-core/src/enemy/` + `world/`） |
+| L1/L2 两处断链 | 通关链物理断开 | 已有 `docs/spec/game-progress.md` §1.4/§1.2 的逐指令规格，可直接派实现卡（写面 `crates/legacy-core/src/enemy/` + `world/`） |
 | S6/S7 判据为 B 级 | Zebetite 清空与母脑死亡态的观测值未逐态对拍 | 后继在 Tourian 场景拿到像素/OAM 证据后升 A |
 | `$010A` 在密码进场后读 0xFF | 疑未初始化哨兵，S8 的 `require_seen` 已规避误判 | 留在 `docs/spec/game-progress.md` §6 假设区，不在此处下结论 |
 
@@ -168,9 +168,9 @@ $ python3 tools/stage_a_nodes.py links
 [链路] 进度链静态校验：5 条，断链 2 条
   [断链] L1 Boss 击杀结算写雕像状态（prevStatus bit7 → LDD75） —— 缺模式：0x687B|KRAID_STATUE_STATUS
   [断链] L2 Boss 房重生门读雕像状态（GetEnemyType bit6 跳生成） —— 缺模式：0x687B|KRAID_STATUE_STATUS
-  [OK  ] L3 雕像升起（命中计数 + 逐帧上移 + 置 bit7） —— crates/game-core/src/world/statue.rs:93
-  [OK  ] L4 桥生成（两座雕像 bit7 ⇒ StatuesBridgeIsSpawned） —— crates/game-core/src/world/statue.rs:38
-  [OK  ] L5 结局电梯触发（etype 0x8F ⇒ AtEnding） —— crates/game-core/src/world/elevator.rs:18
+  [OK  ] L3 雕像升起（命中计数 + 逐帧上移 + 置 bit7） —— crates/legacy-core/src/world/statue.rs:93
+  [OK  ] L4 桥生成（两座雕像 bit7 ⇒ StatuesBridgeIsSpawned） —— crates/legacy-core/src/world/statue.rs:38
+  [OK  ] L5 结局电梯触发（etype 0x8F ⇒ AtEnding） —— crates/legacy-core/src/world/elevator.rs:18
 ```
 
 **结论不变**：现在**不能通关**，第一个断点在 S1（打死 Boss 后雕像状态写不进去）。复跑命令：`python3 tools/stage_a_nodes.py links`（静态，秒级）、`python3 tools/stage_a_nodes.py selftest`（判据自检）。

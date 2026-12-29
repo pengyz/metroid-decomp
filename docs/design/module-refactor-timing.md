@@ -1,6 +1,6 @@
 # 模块与抽象优化时机方案
 
-> 【2026-12-16 更正】本文针对旧 `game-core` 的模块重切，架构路线已由 [modern-rewrite-charter.md](modern-rewrite-charter.md) 接替，本文冻结为历史记录。
+> 【2026-12-16 更正】本文针对旧 `legacy-core` 的模块重切，架构路线已由 [modern-rewrite-charter.md](modern-rewrite-charter.md) 接替，本文冻结为历史记录。
 > **状态**：v2（2026-12-15 按 agent-13 对抗复核 B1–B10 重写）。
 > **前置**：`docs/design/entity-owned-memory-plan.md`（实体自持内存迁移方案，v3.1）。
 > **纪律**：AGENTS.md §1「逻辑一致性 > 代码优雅」、§9「小步提交」。
@@ -9,7 +9,7 @@
 
 **不建议现在做一次性大重构。** 原因：
 
-1. 实体自持内存迁移（批次 1–5）**尚未完成**——批次 1 只建立了 `Enemy`/`Enemies` 类型骨架与 `from_nes/write_nes` roundtrip，**运行态仍是 `NesStorage` + `Enemy<'a>` 视图**（`crates/game-core/src/enemy/state.rs:413`），`grep -rn "entity::" crates/game-core/src` 结果为空。
+1. 实体自持内存迁移（批次 1–5）**尚未完成**——批次 1 只建立了 `Enemy`/`Enemies` 类型骨架与 `from_nes/write_nes` roundtrip，**运行态仍是 `NesStorage` + `Enemy<'a>` 视图**（`crates/legacy-core/src/enemy/state.rs:413`），`grep -rn "entity::" crates/legacy-core/src` 结果为空。
 2. 模块拆分的输入是**稳定的实体接口**，而接口还在变：批次 1 阶段 B 要把敌域逻辑搬进 `Enemy` 方法，批次 2–5 要搬 world/title/samus/frame。
 3. 一次性重切违反 AGENTS §9「一个 commit 一个逻辑变更」，且会让 L4 失败无法定位。
 

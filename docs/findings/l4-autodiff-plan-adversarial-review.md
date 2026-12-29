@@ -15,11 +15,11 @@
 
 | # | 现状事实 | 证据 |
 |---|---|---|
-| S1 | **整个 L4 真对拍层是未提交工作树**：`tools/l4_*.py`、`tools/rust_screenshot*`、`crates/game-core/src/bin/`、`cases/`、`docs/findings/l4-diff-adversarial-review.md`、case-001 场景/金面全部 untracked | `git status --short`：`?? cases/`、`?? crates/game-core/src/bin/`、`?? oracle/scenarios/case-001-…txt`、`?? oracle/screens/case-001-…png`；`git ls-files tools` 无任何 `l4_*` |
+| S1 | **整个 L4 真对拍层是未提交工作树**：`tools/l4_*.py`、`tools/rust_screenshot*`、`crates/legacy-core/src/bin/`、`cases/`、`docs/findings/l4-diff-adversarial-review.md`、case-001 场景/金面全部 untracked | `git status --short`：`?? cases/`、`?? crates/legacy-core/src/bin/`、`?? oracle/scenarios/case-001-…txt`、`?? oracle/screens/case-001-…png`；`git ls-files tools` 无任何 `l4_*` |
 | S2 | **用例双源且已分叉**：`cases/` 仅 1 个文件且**无任何工具消费它**（grep `cases/` in tools/gates 无命中）；工具链全部读 `oracle/scenarios/`（238 个场景） | `tools/scenario_run.py:87`（`SCENARIO_DIR = ROOT/"oracle"/"scenarios"`）；`grep -rn "cases/" tools/ gates/` 无消费点 |
 | S3 | **case-001 已出现"同名两套调度表"**：`cases/` 版（frames 1200，f500 就移动）vs `oracle/scenarios/` 版（frames 1800，等萨姆斯闪烁结束才动），输入时刻表实质不同 | `diff cases/case-001-…txt oracle/scenarios/case-001-…txt` 全段不同（hold 500-550 vs 750-850 等） |
 | S4 | **金面已被两套调度混杂污染**：`oracle/screens/` 同时存在 `f00720_after-jump`（旧调度）与 `f00720_samus-ready`（新调度），共 13 个 case-001 金面来自两套不同输入脚本 | `ls oracle/screens/ | grep case-001`（f00550/f00650/f00720_after-jump/f00820/f00950 = 旧；f00720_samus-ready/f00850/f01000/f01220/f01400/f01800 = 新） |
-| S5 | **emu 侧存档加载已实现**（MSS bundle_load + 三直映 JSON），**Rust 侧恢复腿已实现**（`restore_mss(ram, wram, regs)`），快进对齐法已实证（102 帧逐字节忠实 + 恢复相位残差显式） | `docs/findings/bundle-first-arbitrary-start.md` §1–2（`bundle captured … mss=11915B` + 三直映 JSON；`restore_mss 已装`；`102 帧逐字节忠实`）；`crates/game-core/src/frame/memory.rs:142`；`crates/game-oracle/src/bin/l3-dump.rs:96-119` |
+| S5 | **emu 侧存档加载已实现**（MSS bundle_load + 三直映 JSON），**Rust 侧恢复腿已实现**（`restore_mss(ram, wram, regs)`），快进对齐法已实证（102 帧逐字节忠实 + 恢复相位残差显式） | `docs/findings/bundle-first-arbitrary-start.md` §1–2（`bundle captured … mss=11915B` + 三直映 JSON；`restore_mss 已装`；`102 帧逐字节忠实`）；`crates/legacy-core/src/frame/memory.rs:142`；`crates/game-oracle/src/bin/l3-dump.rs:96-119` |
 | S6 | `docs/knowledge/gap-load-snapshot.md` 声称存档四步"均待定义"——**与 S5 直接矛盾**（陈旧文档未更正） | `gap-load-snapshot.md`「①②③④（待定义）」vs `bundle-first-arbitrary-start.md`（2026-10-16 全链机制落成） |
 
 ---
@@ -34,7 +34,7 @@
   - 方案称 D 复用 gap-load-snapshot.md「4 步均待定义」——**事实错误**（S5/S6）。emu 加载
     （`bundle_load`，`tools/scenario_run.py:303-307`）与 Rust 加载（`restore_mss`）都已落
     地并实证过快进对齐。真正剩的是：① L4 消费面（`rust_screenshot` bin 目前只收
-    `--schedule`，`crates/game-core/src/bin/rust_screenshot.rs:18`，不收 bundle）② 对齐
+    `--schedule`，`crates/legacy-core/src/bin/rust_screenshot.rs:18`，不收 bundle）② 对齐
     验收固化。这远小于"格式→emu→Rust→对齐 4 步全待定义"的工程量。
   - **【硬伤 H1】"完整自动对拍系统"口径不成立**：对拍用例三要素之②就是待加载存档
     （`cases/case-001-…txt:4` 明文「对拍用例 = ① 输入脚本 + ② 待加载存档 + ③ 对拍时长」）。
@@ -65,7 +65,7 @@
 | `tools/l4_diff_run.py` | **活**（真对拍核心，方案单一入口） | docs/findings/l4-diff-adversarial-review.md、pattern-l4-real-rust-vs-emulator-diff.md |
 | `tools/scenario_run.py` | **活**（核心：DSL 唯一解析器 + emu 采集驱动） | l4_diff_run、diff_traces、probe_infra、decode_sweep_dyn 等多方消费 |
 | `tools/l4_auto_diff.py` | **死——假对拍**（只跑一次 scenario_run，golden(emu)×shots(emu) hash 对比） | `tools/l4_auto_diff.py:84-110`；pattern 文档点名反面教材；仅 `docs/rounds/r7-porter-review.md:12666+` 历史提及 |
-| `tools/l4_rust_vs_emulator.py` | **死——CLI 已断**（调 `rust_screenshot <scenario> --timeout`，与现行 bin `--schedule <path>` 不符，必然报错） | `tools/l4_rust_vs_emulator.py:99` vs `crates/game-core/src/bin/rust_screenshot.rs:18` |
+| `tools/l4_rust_vs_emulator.py` | **死——CLI 已断**（调 `rust_screenshot <scenario> --timeout`，与现行 bin `--schedule <path>` 不符，必然报错） | `tools/l4_rust_vs_emulator.py:99` vs `crates/legacy-core/src/bin/rust_screenshot.rs:18` |
 | `tools/rust_screenshot_real.py` | **死——同旧 CLI** | `tools/rust_screenshot_real.py:64`（同上断径） |
 | `tools/rust_screenshot.py` | **死——同旧 CLI wrapper** | `tools/rust_screenshot.py:60-88` |
 | `tools/rust_screenshot.rs` | **死——stray 文件**（不在 Cargo workspace members） | `Cargo.toml:3-5` members 仅 crates/* |
@@ -123,7 +123,7 @@
 
 - **emu 侧**：MSS bundle（`bundle_load`，全机态含 PPU/mapper 内部）= 真源，已实证
   （`bundle load f=1 bytes=11915 ok=true`，bundle-first-arbitrary-start.md §1②）。
-- **Rust 侧**：三直映 JSON（ram/wram/regs）→ `restore_mss`（`crates/game-core/src/frame/memory.rs:142`）
+- **Rust 侧**：三直映 JSON（ram/wram/regs）→ `restore_mss`（`crates/legacy-core/src/frame/memory.rs:142`）
   已实证生效（l3-dump `--bundle` 通道）。
 - **对齐**：快进法（bundle-ff）就是对齐验证器——已证「102 帧逐字节忠实 + 首分歧=恢复相位
   残差（~100 帧后漂移，savestate 重放经典类）」。

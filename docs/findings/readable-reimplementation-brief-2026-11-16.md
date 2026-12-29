@@ -174,7 +174,7 @@ label_FFB0:;
 ### M0 · 解锁并落库 bump（当前阻塞项）
 
 - 现状：`refs/m1disasm` 已 bump 到 `d6f4d3f` 并复验等价；`docs/findings/rom-disasm-equivalence.md` §7 已写；`data/status/routine_inventory.json` 已按新分母重生成。三件套**已改但未 commit**。
-- 阻塞原因：工作树里另一会话的未提交 WIP 占据暂存面（`crates/game-core/src/enemy/*.rs`、`weapon/projectile.rs`、`data/status/l4_ratchet_baseline.json`、`docs/findings/case-002-three-roots.md`），门禁 `staged-surface` 判定"暂存面与工作树不同源"。规则：`SURFACE_PREFIXES = ("crates/","gates/","tools/","data/status/")`，staged 触及该前缀且 unstaged 同域即 FAIL。
+- 阻塞原因：工作树里另一会话的未提交 WIP 占据暂存面（`crates/legacy-core/src/enemy/*.rs`、`weapon/projectile.rs`、`data/status/l4_ratchet_baseline.json`、`docs/findings/case-002-three-roots.md`），门禁 `staged-surface` 判定"暂存面与工作树不同源"。规则：`SURFACE_PREFIXES = ("crates/","gates/","tools/","data/status/")`，staged 触及该前缀且 unstaged 同域即 FAIL。
 - **完成判据**：对方 WIP 落地后 `git add` 三件套 → `python3 gates/cli.py check` 全绿 → commit message 含 `Evidence` / `Confidence`（参考 [AGENTS.md](../../AGENTS.md) §9）。
 - 禁止：`--no-verify`、替对方提交、动对方的文件。
 

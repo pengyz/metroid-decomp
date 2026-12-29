@@ -8,7 +8,7 @@
 
 ## 1 端口定义
 
-新文件 `crates/game-core/src/frame/room_draw_yield.rs`：
+新文件 `crates/legacy-core/src/frame/room_draw_yield.rs`：
 
 | 项 | 定义 |
 |---|---|
@@ -17,7 +17,7 @@
 | `RoomDrawYieldPolicy` | `fn decide(&self, ctx: RoomDrawCtx) -> RoomDrawYield` |
 | `CompressedToday` | 默认实现：恒 `Continue`（与现状一致——`draw_room` 同拍跑完） |
 
-`FrameEngine` 侧（`crates/game-core/src/frame/engine.rs`）：
+`FrameEngine` 侧（`crates/legacy-core/src/frame/engine.rs`）：
 - 字段 `room_draw_yield: Box<dyn RoomDrawYieldPolicy>`，`new()` 初始化为 `Box::new(CompressedToday)`；
 - `pub fn room_draw_yield(&self) -> &dyn RoomDrawYieldPolicy`；
 - `pub fn set_room_draw_yield(&mut self, policy: Box<dyn RoomDrawYieldPolicy>)`。
@@ -35,10 +35,10 @@
 
 ```bash
 # 单测（端口）
-cargo test -p game-core --lib room_draw_yield          # 2 passed
+cargo test -p legacy-core --lib room_draw_yield          # 2 passed
 # 相关既有测试
-cargo test -p game-core --lib world::room_draw         # 40 passed
-cargo test -p game-core --lib frame::                  # 202 passed
+cargo test -p legacy-core --lib world::room_draw         # 40 passed
+cargo test -p legacy-core --lib frame::                  # 202 passed
 # 门禁
 python3 tools/parity_guard.py                          # GUARD PASS：TAS f467 $0405 5B；L4 172 格 21/151/0
 # TAS 4000 帧（卡面判据）
@@ -59,4 +59,4 @@ python3 tools/tas_replay_diff.py replay \
 
 - 未实现 ROM 成本模型、未改默认行为、无帧号特判。
 - 端口字段是最小集合，`#496` 若需要更多上下文，按它的契约扩 `RoomDrawCtx`（本卡不预判）。
-- 写面：`crates/game-core/src/frame/` + `docs/findings/room-draw-yield-port.md`；`world/` 未改。
+- 写面：`crates/legacy-core/src/frame/` + `docs/findings/room-draw-yield-port.md`；`world/` 未改。

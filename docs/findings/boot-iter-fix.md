@@ -1,7 +1,7 @@
 # boot 迭代计数修正（#339）：frame/ 写面内无解，需要 title 等待点接线
 
 > 任务：#339　日期：2026-12-03　证据：A=实测　B=归因
-> 写面：`crates/game-core/src/frame/` + 本文件 + `analysis/verify/339/`
+> 写面：`crates/legacy-core/src/frame/` + 本文件 + `analysis/verify/339/`
 
 ## 0. 结论
 
@@ -14,9 +14,9 @@
 3. 原因（B）：多出来的 11 次自增发生在 **title 例程体内部等待（NmiYield/SpinWait）的拍**上；
    这些拍在 `main_loop_iter` 里 `title_chain_iter` 不成立（`title_cursor` 为 0 或 0xFF），
    判据拿不到「本拍是等待不是新迭代」的信息。该信息当前只存在于
-   `crates/game-core/src/title/bridge.rs`（`ShellCall::NmiYield` 与 `title_no_return` 消费点）。
-4. 因此 **只在 `crates/game-core/src/frame/` 内无法实现 #338 规格 §4.2**；需要把
-   `crates/game-core/src/title/`（至少 `bridge.rs`）加入写面，在 `dispatch_title` 的
+   `crates/legacy-core/src/title/bridge.rs`（`ShellCall::NmiYield` 与 `title_no_return` 消费点）。
+4. 因此 **只在 `crates/legacy-core/src/frame/` 内无法实现 #338 规格 §4.2**；需要把
+   `crates/legacy-core/src/title/`（至少 `bridge.rs`）加入写面，在 `dispatch_title` 的
    `step.shell` 含 `NmiYield`/等价等待时置 `title_no_return`（现有消费点 `tick.rs:338` 已认该旗）。
 
 ## 1. 本轮尝试（已回滚，代码零改动）
@@ -47,7 +47,7 @@ if title_chain_iter && !mem.iter_gates.is_empty() {
 
 ## 2. 下一步（二选一，需 PMO 定）
 
-- 甲：把 `crates/game-core/src/title/` 加入 #339 写面，按 #338 §4.2 在 `NmiYield` 处置
+- 甲：把 `crates/legacy-core/src/title/` 加入 #339 写面，按 #338 §4.2 在 `NmiYield` 处置
   `title_no_return`；预期首 GE `$2D`=184。**但注意**：#336 已实测「首 GE 置 184」使 L4 66/172，
   #339 只翻 F3AA 奇偶也 91/172 —— 若 L4 基线仍锚 Mesen（首 GE `$2D`=196），修成 184 后
   L4 判据大概率不成立；建议同时启动甲/乙裁定（重录 L4 基线 vs 放弃奇偶对齐）。

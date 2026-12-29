@@ -98,7 +98,7 @@ GUARD: PASS
 ## 6. 与现有门禁的关系
 
 - 本工具是**迁移期守卫**，不替代 `gates/cli.py check`；
-- `tests` 选 `cargo test -q --workspace` 而不是 `-p game-core`：后者会跑
+- `tests` 选 `cargo test -q --workspace` 而不是 `-p legacy-core`：后者会跑
   `ability_pickup`，对本地 `assets/metroid.pack` 的 `sprite.data` 段有额外依赖；
   workspace 口径与 `gates/cli.py::gate_rust_tests` 一致；
 - L4 使用已固定的 `shots_fceux/gen1` 参考代（#342），守卫不重采 FCEUX；

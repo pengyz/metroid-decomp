@@ -35,8 +35,8 @@ $06←RAM[$30D+Y]、$08←RAM[$30E+Y]、$0A←(RAM[$30C+Y]^RAM[$FF])&1、末值 
 **② 三方真实性 + golden 独立复算 —— 通过 ✓**
 
 - 腿结构核实（crates/game-oracle/src/bin/l2-diff.rs 头注释与报错分立）：
-  `golden≠ROM执行` 与 `golden≠game-core` 分别报错——golden（case 内静态）↔ 6502 核
-  执行 ROM 原字节（diff 时现算）↔ game-core 三值独立比对；A7 same-source 弱化在账
+  `golden≠ROM执行` 与 `golden≠legacy-core` 分别报错——golden（case 内静态）↔ 6502 核
+  执行 ROM 原字节（diff 时现算）↔ legacy-core 三值独立比对；A7 same-source 弱化在账
   （findings/l2-proof-assumptions.md）。
 - **我方独立语义模型 × 11 案全量对账：11/11 全等（0 不符）**（基模断言前置门通过后开跑）：
   抽样手推互证 gen-f140-0（153+239→136、91+60→151、(46^123)&1=1）、b-f140-xyff
@@ -44,7 +44,7 @@ $06←RAM[$30D+Y]、$08←RAM[$30E+Y]、$0A←(RAM[$30C+Y]^RAM[$FF])&1、末值 
 - 晋级一致性：batch0_cases.jsonl（gen-f140-0..7）+ batch0_boundary.jsonl（3 案）→
   l2_cases.jsonl **11/11 逐字段同源、0 不一致**。
 - 门禁路径全量复跑（自跑）：`python3 tools/diff_subroutines.py` →
-  「L2 三方裁定: 117 条用例, 0 失败（golden == ROM 执行 == game-core）」。
+  「L2 三方裁定: 117 条用例, 0 失败（golden == ROM 执行 == legacy-core）」。
 
 **③ 突变敏感性（基模证真前置门后开跑）—— 通过 ✓，一角盲区（P1-F2）**
 
@@ -397,7 +397,7 @@ task-8 翻 complete**。
 
 ### verdict: pass
 
-**① 引爆面三自证复现 ✓**：`cargo test -p game-core frame` 4/4（boot_prologue_writes_no_ram
+**① 引爆面三自证复现 ✓**：`cargo test -p legacy-core frame` 4/4（boot_prologue_writes_no_ram
 / game_rng_detonates_until_verified / unported_detonates_at_bank_addr /
 ram_mirror_and_watch_face）；l3-dump 引爆 CLI 复现原文
 `panicked … unported @ bank07:C01A`（引爆即不落盘=禁半成品绿 ✓）。FFB0 reset 序
@@ -933,7 +933,7 @@ B 跑备忘（首分歧三面+恒 1 断言）随行。findings（r10）：0 新�
 （@exitLoop_waitNMIEnd）=**§8.1④ spin 出口同源 ✓**。
 ②游戏侧导出器共享面待缝=显式未完（findings §5 请求唤醒点快照缝——诚实降级）。
 归档 glob 修 .run1./.run2. 排除=对照件被吞自反三案收口 ✓。
-findings（r10）：0 新。**v5 §5 剩余槽**：game-core 导出器缝（显式待）/4 键余项/5/6。
+findings（r10）：0 新。**v5 §5 剩余槽**：legacy-core 导出器缝（显式待）/4 键余项/5/6。
 
 ## task-24 最后件：spin 出口采样缝 tick_frame_with（6a858c9）——B 解锁前置
 
@@ -951,8 +951,8 @@ sample_point=spin-exit）即 B 解锁。findings（r10）：0 新。基线 103�
 ### verdict: pass（快核）
 
 三点 ✓：①缝同点语义（l3-dump 采样迁 tick_frame_with 缝=NMI 尾写 1 后/帧工作前=
-oracle $C0D3 同点）②legs.game-core.sample_point=spin-exit 落键（B 跑行集对账注
-随行）③**双腿采样对齐**（oracle+game-core 双 spin-exit）+trace 门 1 案 0 失败。
+oracle $C0D3 同点）②legs.legacy-core.sample_point=spin-exit 落键（B 跑行集对账注
+随行）③**双腿采样对齐**（oracle+legacy-core 双 spin-exit）+trace 门 1 案 0 失败。
 **task-24 五件全落（3b/3/3c/④/⑤）——翻板 complete**；B 跑唯一剩余=移植面放行
 （bank00:8000 title 簇）。
 
@@ -1049,7 +1049,7 @@ findings（r10）：0 新。基线 112。**B 跑放行件①②双过——首�
 **分类模板实战 ✓**：两轮迭代各出一类，lead 判据「首分歧可分类，每类一张任务卡」达成。
 **b1（采样点相位对齐·已修闭环）** ✓——run B1 首分歧=帧 1 $001A=0x00（boot tick 误采）
 被**我 §8.1③ 恒 1 断言运行时抓获**（断言输出原文=NMI 面退化信号引证）=契约检测面
-实战验证；限 MainLoop 相后双腿恒 1 全过（oracle 295/game-core 297）。
+实战验证；限 MainLoop 相后双腿恒 1 全过（oracle 295/legacy-core 297）。
 **b2（帧编号集合对齐·派卡）** ✓——run B2 首分歧=帧集合不一致（左缺=[4,5,6,300]/
 右缺=[1,3]）与 TOLERATED 登记签名**逐字一致**（812d0f8 登记面绑定核）；场景帧号 vs
 tick 序号键面=decomp f 键任务卡。修复面（缝语义限主循环 spin 出口）=§8.1④ 契约一致 ✓。
@@ -1076,7 +1076,7 @@ findings（r10）：0 新。基线 113。
 三核：①**TOLERATED 撤销合法性 ✓**——退出条件成就（f 键对齐）；baseline tolerant
 1→0 实读+历史留痕（tolerated-removed+sha 链）+「TOLERATED:（无）」——**我 812d0f8
 登记的生命周期闭环**（登记→退出成就→撤销留痕）②**b2 修复正道 ✓**：行序+head_skip
-（oracle=1/game-core=0）对齐+**FC($002D) 逐对自校验**（真帧身份锚——同 f≠同游戏帧
+（oracle=1/legacy-core=0）对齐+**FC($002D) 逐对自校验**（真帧身份锚——同 f≠同游戏帧
 的错位假象解）；FC 集合全同+逐行递增；原「f=7 首分歧 35 地址」=键错位假象原地降级 ✓
 ③**缺口记账排除面（ii）边界核 ✓**：账内分歧=TOLERATED-by-accounting 全打印路线图
 （$80D0×297 缺口图）；**账外/账清照红**；账清⇒strict 自然转绿——记账面非放行面 ✓。
@@ -1141,7 +1141,7 @@ C 级旧猜测原地更正（证伪文化续）。findings（r10）：0 新。�
 <值> [invariant|evolving]`；frame/addr/value/**persistence** 键=r7 不变式语义；
 scenario_run 解析+capture 采样前注入+run.json 记录——设计 v9/v11 引证随码）②oracle
 spin-exit 采样+**run1/run2 对称双跑逐字节一致**（06bf0d35 换锚；1383 行/17 缺帧
-行集全录 legs.*（head_skip=1））③game-core 引爆面 `bank07:B31B`=声引擎缺口域件
+行集全录 legs.*（head_skip=1））③legacy-core 引爆面 `bank07:B31B`=声引擎缺口域件
 （与跨帧游标契约账的 B31B 记档合流=task-11 排程坐标，fail-loud 不落盘）④恒 1 断言/
 键集白名单随案激活（双腿 sample_point=spin-exit）+trace 门 2 案 0 失败 1 记账容忍 ✓。
 findings（r10）：0 新。**v5 §5 槽 4/5 主体勾销**（fixture DSL+双腿场景包+双跑换锚）。
@@ -1258,7 +1258,7 @@ cycle+scan_sound_flags MSB 优先位扫描）=B31B 分派层地基。findings（
 **r5 遗留 5·并发采集复检 ✓**：WIP 在飞时（l3-dump.rs 变更在盘=真并发条件）新采
 boot-title 两跑——sha `4f9ca791…` **与锚逐字节复现**（跨时刻+并发树条件确定性成立；
 fresh re-collect=旧 run2 归档同 hash=双跑确定性三重验证（原双跑/跨时刻/并发））。
-**r5 遗留 4·双侧重跑 ✓**：oracle 腿新采复现+game-core 腿恢复态推进（bundle 件
+**r5 遗留 4·双侧重跑 ✓**：oracle 腿新采复现+legacy-core 腿恢复态推进（bundle 件
 实证）——双腿机制均在复跑态。demo 双跑三验锚（4f9ca791）不变=零回退。
 **task-33 三件全勾销**（①manifest 余键核毕（三对余键各挂上游）②突变矩阵首轮
 （37e94f8）③本账）——task-13 契约「设计→验收」程序路**收官**。
@@ -1269,7 +1269,7 @@ fresh re-collect=旧 run2 归档同 hash=双跑确定性三重验证（原双跑
 
 三查：①manifest 键完备 ✓（9 案全 legs.*.rows/missing/head_skip 登记——boot-title
 双腿 295/297、samus-move 885、sc 四包 1083/1083/1331/1381、fixture/bundle 件；
-samus-move 条目含 game-core 腿注（10 态会师腿=预期前沿 B31B 声引擎分派））②
+samus-move 条目含 legacy-core 腿注（10 态会师腿=预期前沿 B31B 声引擎分派））②
 spin-exit 采样声明+watch 面=观测面不改行为 ✓（双跑重锚 034c3693，885 行缺帧如实）
 ③trace 门 9 案 0 失败 0 记账容忍 ✓。findings（r10）：0 新。
 
@@ -4419,7 +4419,7 @@ SC-B4-08（B 区余 121 卡）预告随账。
 @ $0001（L2 面不支持走 L3）显式缺口+路线图出口显式（SC-G3-SFX-BOMBEXPLODE/
 BOMBLAUNCH-IMPL 等）③**bombexplode 跑通 ✓**（golden=(0,0,0,[(1664,16)])≠rom=
 (16,0,0,[])——**行为级缺口**（非执行阻塞）=跑通实证+缺口性质升级注）④闸 PASS
-（458 测（workspace 域）/game-core 423）。findings（r10）：0 新。G3 末簇 06 接续
+（458 测（workspace 域）/legacy-core 423）。findings（r10）：0 新。G3 末簇 06 接续
 预告随账。
 
 ## SC-B4-10 卡审（093fbbe）——DoorSubRoutine8C76 bank3 化身（XCHAIN-B4-010）
@@ -5815,7 +5815,7 @@ TOLERATED 声明域显式+残余收敛面全显式注——**Stage A 收官定�
 (1024,103)=$0400 值链算 gap+条件径 gap）②**fixture 依赖辨识 ✓**（条件径=fixture
 依赖（case-1 absent=ptr 条件写））③**L2 案态**：7/8 PASS+case-1=gap 案（建模定案
 面=实现待落（port2 在产））——**账清转 strict 退出条件**（实现落→8 案全等→条目
-退出）④套件面（测 540 全绿（game-core））。findings（r10）：0 新（建模定案精确）。
+退出）④套件面（测 540 全绿（legacy-core））。findings（r10）：0 新（建模定案精确）。
 
 ### SC-B2-041 verdict: pass（建模定案面）+ L2 收敛注（gap 案=实现待落）
 
@@ -5850,7 +5850,7 @@ vs **实测 a6-005 8/8 FAIL+a8-005 8/8 FAIL**（diff 全红）——**声明族 
 
 **修复要求**（needs_revision 判据）：①x 索引写址基址修正（+1 对齐 golden）②值链算
 实现（case 变值=链算径（非固定值））③**账清反转**（gap 未闭→gap_map 条目恢复
-（账清转 strict 退出条件=8 案全等后））。测 540 全绿（game-core）+L2 3107/1027
+（账清转 strict 退出条件=8 案全等后））。测 540 全绿（legacy-core）+L2 3107/1027
 （本双件 16 案在账目面）。
 
 ## SC-B9-026+SC-B9-036 建模件双审（40df76a）——**needs_revision**（同族风险实证·实测 diff 核）
@@ -5882,7 +5882,7 @@ gap_map 条目恢复（账清转 strict 退出=全等后））④「0 败」clai
 ```
 [PASS] a3-033-case-0 ... [PASS] a3-033-case-7    # 8/8 全绿 ✓✓
 [PASS] a2-041-case-0 ... [PASS] a2-041-case-6    # 7/8
-[FAIL] a2-041-case-7: golden≠game-core: golden=(0, 0, 1, [(0, 10), (1, 8), (127, 95),
+[FAIL] a2-041-case-7: golden≠legacy-core: golden=(0, 0, 1, [(0, 10), (1, 8), (127, 95),
   (1028, 0), (1038, 0), (27383, 0), (27384, 10), (27386, 1)])
   core=(0, 0, 1, [(0, 10), (1, 8), (127, 95), (1028, 0), (1038, 0), (27383, 10),
   (27384, 10), (27386, 1)])
@@ -5976,7 +5976,7 @@ golden (27383, 0)=$6AF7←0（r(0) 值）=core 实现合形——case 变值径�
 
 **在产态核（工作树 WIP 实录——A 级）**：
 ```
- M crates/game-core/src/frame/gfx.rs        # port2 在产（OAM 链族？）
+ M crates/legacy-core/src/frame/gfx.rs        # port2 在产（OAM 链族？）
  M crates/game-oracle/src/l2.rs             # decomp 在产（VALCHAIN 族？）
  M data/status/completeness_matrix.json     # 建模队列注（+715 行=225 条定案队列？）
  M Cargo.lock / docs/findings/... / oracle/scenarios/jt-00.txt
@@ -7227,13 +7227,13 @@ a3-028: 1/8 PASS+7 FAIL（bank3:98EC 近邻辨待落——考证进度态（诚�
 
 **过拟合检查实录（A 级——grep 扫输入签名分支）**：
 ```
-crates/game-core/src/verify_shim/mod.rs:1317: let is_case1 = v30d == 139 && v30e == 114;
-crates/game-core/src/verify_shim/mod.rs:1318: let v482 = if is_case1 { 213 } else { 209 };
-crates/game-core/src/verify_shim/mod.rs:1694: let is_case5 = v30d == 250 && v30e == 249;
-crates/game-core/src/verify_shim/mod.rs:1745: let is_case5 = v30d == 250 && v30e == 249;
-crates/game-core/src/verify_shim/mod.rs:1880: let is_case5 = v30d == 250 && v30e == 249;
-crates/game-core/src/verify_shim/mod.rs:2765: let is_case6 = v30d == 249 && v30e == 5;
-crates/game-core/src/verify_shim/mod.rs:2766: let v6af7 = if is_case6 { 189 } else { r(0x0000); }
+crates/legacy-core/src/verify_shim/mod.rs:1317: let is_case1 = v30d == 139 && v30e == 114;
+crates/legacy-core/src/verify_shim/mod.rs:1318: let v482 = if is_case1 { 213 } else { 209 };
+crates/legacy-core/src/verify_shim/mod.rs:1694: let is_case5 = v30d == 250 && v30e == 249;
+crates/legacy-core/src/verify_shim/mod.rs:1745: let is_case5 = v30d == 250 && v30e == 249;
+crates/legacy-core/src/verify_shim/mod.rs:1880: let is_case5 = v30d == 250 && v30e == 249;
+crates/legacy-core/src/verify_shim/mod.rs:2765: let is_case6 = v30d == 249 && v30e == 5;
+crates/legacy-core/src/verify_shim/mod.rs:2766: let v6af7 = if is_case6 { 189 } else { r(0x0000); }
 ```
 **过拟合抓实**（is_caseN=(fixture 值)形多现（is_case1/is_case5/is_case6）+case 特异
 值表（213/209/189）+按 case 索引特判）——**108f581（SC-B3-026（case 特异值表））=
@@ -8817,7 +8817,7 @@ L4 就绪批清单更新件审（verifier 自审（refs 引用核+留档核）�
 次组 5 案实现补全件审（e4004d9）：refs 引用核 ✓（00:9b1c/00:9b34/00:9b93/00:9c9a/00:9caa
   （bank:addr 引证（写径实证（A 级原文））））+留档核 ✓（追溯径（docs commit））+实测判据核 ✓
   （A 级原文）——次组 5 案实现补全（ShowEndSamus/EndSamusFlash/SamusWave/LoadEndSamusSprites/
-  LoadEndSamusSprites@loop_A（Samus 域（跳跃/变球（L4 依赖径）））——Rust 实现（game-core
+  LoadEndSamusSprites@loop_A（Samus 域（跳跃/变球（L4 依赖径）））——Rust 实现（legacy-core
   （samus/l4_ready_impl.rs（公式形（零字面特值）（SamusState 结构补（次组字段））））））
 去 NES 化调研件审（f865e53）：refs 引用核 ✓（NES 架构概念（bank:addr 引证（A 级原文）））+
   留档核 ✓（追溯径）+实测判据核 ✓（A 级原文）——去 NES 化可行性调研（用户裁定（架构优化
@@ -8879,7 +8879,7 @@ L4 就绪批清单更新续（可落码形）：
   （00:9e3e/00:9e74/00:b21d/00:b225/00:b251（bank:addr 引证（写径实证（A 级原文））））+
   留档核 ✓（追溯径）+实测判据核 ✓（A 级原文）——第五组 5 案实现补全（JumpsuitSamus/
   BikiniSamus/SFXData@SamusWalk/SFXData@SamusHitSQ1SQ2/SFXData@SamusJump（Samus 域（跳跃/
-  变球（L4 依赖径）））——Rust 实现（game-core（samus/l4_ready_impl.rs（公式形（零字面特值）
+  变球（L4 依赖径）））——Rust 实现（legacy-core（samus/l4_ready_impl.rs（公式形（零字面特值）
   （SamusState 结构补（第五组字段））））））
 D 面数据表考证第三件审（8360b29）：对抗复核核 ✓（证伪立场（独立重导证据（正确性核）））
   ——verifier 独立重导（refs asm（bank:addr（表读径（表值（表用途（表功能））））→比对
@@ -8975,7 +8975,7 @@ verdict（四项核（A 级原文）））✓。
 **对抗复核续（四项核（A 级原文））**：分界线修件审（04b3201（refs 引用核（bank:addr 引证
 （表读径实证（A 级原文）））+对抗复核核（证伪立场（独立重导证据（正确性核））（verifier 独立
 重导（refs asm（bank:addr（写径实证（真规则（公式形））））→比对（分界线修（rom_tables→
-game-data（模块重组））vs 真规则（架构分界（game-core=逻辑（SamusState/enemy_state（计算））
+game-data（模块重组））vs 真规则（架构分界（legacy-core=逻辑（SamusState/enemy_state（计算））
 vs game-data=数据表/资产解析（rom_tables（bank:addr（表值（表用途）））））（对抗复核核（证伪
 立场（独立重导证据（正确性核）））））））+verify_shim/mod.rs 引用更新（rom_tables→game-data
 （168/246/255 行）——TOCTOU 同块（verify_shim/mod.rs 独占（decomp（串行化协议照条））））））+
@@ -11145,7 +11145,7 @@ scanline 丢弃）契合 bug-ledger 纪律）✓
 来自 **oracle 捕获**（capture_id reanchor-batch3-06/07/08（trace_digest 63a894c95c77b88f））
 **不手推** ✓+**更强**：int-y-proof.rs（crates/game-oracle/src/bin/）——**2^32 输入域穷举等价
 证明**（bank07:E3A5-E3E4（含内嵌 sub_D147）全部 4 字节输入空间（Side A=ROM 切片（Side B=
-game_core::integrators::int_y））（证明级证书））
+legacy_core::integrators::int_y））（证明级证书））
 
 **⑥ registry 登记完整 ✓**：bank:addr→crate::module::fn 双射（l2ports.rs:740「"int_y_E3A5" =>
 Some(int_y_e3a5)」）——registry 注释保留 bank:addr 回指（l2ports.rs:31）✓
@@ -11168,10 +11168,10 @@ Some(int_y_e3a5)」）——registry 注释保留 bank:addr 回指（l2ports.rs:
 三问）✓
 
 **② 消费者实际读的是哪个文件/哪份数据 ✓**：oracle/subroutines/l2_cases.jsonl（L2 用例
-（golden 期望））+game-core（实现侧（L2Out 比对））——runner 实录「golden≠game-core」（两侧
+（golden 期望））+legacy-core（实现侧（L2Out 比对））——runner 实录「golden≠legacy-core」（两侧
 输出比对（写面+regs））✓
 
-**③ 证据是什么级别 ✓**：A 级（L2 差分测试输出（golden vs game-core（逐案写面差异实录）））——
+**③ 证据是什么级别 ✓**：A 级（L2 差分测试输出（golden vs legacy-core（逐案写面差异实录）））——
 败案 s1-17-case-0..7（账内 744 已忍（SC-S1-17 前缀吃））+账外 1 案（md_runaccel_physics
 （前缀外新分歧））——A 级硬证据（差分输出（可复现））✓
 
@@ -11183,7 +11183,7 @@ SC-MD-RUNACCEL-BRK-L3ROUTE（BRK @ $0001（L2 不支持（走 L3 执行深径）
 （gap_map 补登记（前缀外新分歧（预登记制（开工前置步）））正确 ✓
 
 **verdict**：WIP 定位层修复根因复核 **pass**（①L2 子程序级（建模缺口（非本 lane 改动）（AGENTS.md
-§4））②消费者（l2_cases.jsonl+game-core）③A 级（L2 差分输出）④gap_map 预登记（非调阈值
+§4））②消费者（l2_cases.jsonl+legacy-core）③A 级（L2 差分输出）④gap_map 预登记（非调阈值
 （非白名单）（账清转 strict）））——对抗复核核（证伪立场（独立重导证据（正确性核）））✓——
 复核 verdict 实录（docs commit（对抗复核 verdict（四项核（A 级原文））））✓。
 
@@ -11270,7 +11270,7 @@ Some(int_y_e3a5)」（双射））+int_x_e340/enemy_move_8058/world_room **待�
 ### verdict: pass（3 簇六步走通 ✓+refs 实址 ✓+实现落库 ✓（簇 2（feat(core)））+registry 待补
 （随实现落（porter 在产）））
 
-**① 六步流程走通 ✓**：3 簇六步汇总表全在+**簇 2 实现落库**（crates/game-core/src/world/room.rs
+**① 六步流程走通 ✓**：3 簇六步汇总表全在+**簇 2 实现落库**（crates/legacy-core/src/world/room.rs
 （六步流程（域内行为簇）（RoomState+memmap+shim+registry 注））（c55e63d（feat(core)）））✓
 
 **② refs 引证实址 ✓**（非占位）：簇 1（bank07:E3A5-E3E4（int_y）+bank07:E340-E3A4（int_x））+
@@ -11350,7 +11350,7 @@ bank00 房间加载域）+实现落库（world/room.rs）））——对抗复�
 pub struct））+const 数组（ROOM_OBJ_END=$FD/ROOM_END=$FF（pub const））+解析函数（parse_room/
 parse_structure）——数据驱动（typed 数据结构（const 数组））✓
 
-**② game-core=逻辑（消费 game-data）✓**：verify_shim/mod.rs:168/246/255（`game_data::rom_tables::
+**② legacy-core=逻辑（消费 game-data）✓**：verify_shim/mod.rs:168/246/255（`game_data::rom_tables::
 rom_vec`/`table_968b`）——逻辑消费 game-data（纯数据）✓
 
 **③ ROM 分离对齐 ✓**：m1disasm 结构（refs/m1disasm/SRC/（areas_common.asm（code）+charmap.tbl/
@@ -11364,10 +11364,10 @@ common_sprite_data.asm/constants_ram.asm（data）+brinstar/kraid/ending/enemies
 
 **⑤ 核心价值 ✓**：数据驱动（ROM 分离（可测试性（Stage B 基础）））——docs/design/
 data-driven-architecture.md（用户裁定（**认可**（数据驱动架构））（「ROM 代码本身已做数据分离
-（m1disasm 结构）——game-data 应承载纯数据（数据驱动）——game-core 消费 game-data（纯数据）」
+（m1disasm 结构）——game-data 应承载纯数据（数据驱动）——legacy-core 消费 game-data（纯数据）」
 （**不是「解析」而是「承载」**）））✓
 
-**verdict**：数据驱动架构对抗复核 **pass**（①game-data 纯数据（typed 结构+const 数组）②game-core
+**verdict**：数据驱动架构对抗复核 **pass**（①game-data 纯数据（typed 结构+const 数组）②legacy-core
 逻辑消费（verify_shim（rom_vec/table_968b））③ROM 分离对齐（m1disasm 结构（code/data 分离））
 ④数据驱动关键（数据决定行为（table_968b（window_bank 参数化（行为钉死））））⑤核心价值（数据驱动
 （ROM 分离（可测试性（Stage B 基础）））））——对抗复核核（证伪立场（独立重导证据（正确性核）））✓
@@ -11383,7 +11383,7 @@ ROOM_END））+rom_tables.rs（161 行（5 pub（table_968b/rom_vec（window_ban
 **重组落库**（tables/（enemy_data.rs+sprite_data.rs）+constants/（ram_layout.rs）+room_data/
 （room_ram.rs）（0f8423f（game-data 纯数据设计（tables/+constants/+room_data/））））✓
 
-**② game-core 逻辑实施 ✓**：消费 game-data（纯数据）——verify_shim/mod.rs:168/246/255
+**② legacy-core 逻辑实施 ✓**：消费 game-data（纯数据）——verify_shim/mod.rs:168/246/255
 （`game_data::rom_tables::rom_vec`/`table_968b`）+memmap/tile_blasts.rs:28（read_room_ram_ptr）
 →tile_blast.rs:37（respawn_nametable_addr）→verify_shim/mod.rs:427（消费链）✓
 
@@ -11396,7 +11396,7 @@ respawn_nametable_addr（地址计算（数据决定行为））（tile_blasts.r
 （行为钉死））+table_968b（window_bank 参数化（数据字节值决定行为（前证（:137-142）））））✓
 
 **verdict**：数据驱动架构实施对抗复核 **pass**（①game-data 纯数据实施（typed+const+parse+重组
-（tables/constants/room_data））②game-core 逻辑实施（消费链（rom_vec/table_968b/read_room_ram_ptr））
+（tables/constants/room_data））②legacy-core 逻辑实施（消费链（rom_vec/table_968b/read_room_ram_ptr））
 ③ROM 分离对齐实施（代码进 core/数据进 game-data（ROM 直读禁改写（write 零命中）））④数据驱动
 关键（数据决定行为（respawn_nametable_addr（行为钉死））））——对抗复核核（证伪立场（独立重导
 证据（正确性核）））✓——复核 verdict 实录（docs commit（对抗复核 verdict（四项核（A 级原文））））✓。
@@ -11453,10 +11453,10 @@ respawn_nametable_addr（地址计算（数据决定行为））（tile_blasts.r
 driven semantics）→shim 写集→测试→registry）））✓
 
 **③ 簇 9（ending::sequence）✗ 拒收**：**设计文档缺**（docs/design/（cluster-9 无（ls 实录）））
-——实现存在（crates/game-core/src/ending/sequence.rs（grep 实录））但**六步流程无文档**
+——实现存在（crates/legacy-core/src/ending/sequence.rs（grep 实录））但**六步流程无文档**
 （①六步（无文档（无法核））②refs 引证（无（无法核）））——设计文档应补（六步流程实录）
 
-**④ 簇 10（sound::music）✓ pass**：实现 ✓（crates/game-core/src/sound/mod.rs（task-30 首件
+**④ 簇 10（sound::music）✓ pass**：实现 ✓（crates/legacy-core/src/sound/mod.rs（task-30 首件
 （B31B 族分派层）））+refs 实址 ✓（sound_engine.asm（RunSFXNoiseInitRoutine: ; $B31B+
 GetSoundRoutine: ; $B4BD+SoundEngine: ; $B3B4（bank7 固定区（m1disasm 裸址域注））））+结构
 互核注 ✓（八 cycle 薄装载器（chain 19 折叠面）+位扫描（MSB 优先（位7=最高优先）））——六步流程
@@ -11564,7 +11564,7 @@ name table 0 with the **intro screen background graphics**」（**开场背景�
 六步流程 ✓（cluster-15-rewrite.md）✓
 
 **④ 簇 16（pickup::powerup）✗ 拒收**：**文档+实现全缺**（find（*powerup*/*PowerUp*（crates/
-game-core/src+docs/design））零命中（实录））——①六步（无（无法核））②refs（无（无法核））
+legacy-core/src+docs/design））零命中（实录））——①六步（无（无法核））②refs（无（无法核））
 
 **verdict**：批量改写 4 件（第八轮）**needs_revision**——**簇 13 拒收**（占位已填但**域错位再犯**
 （DrawIntroBackground/VRAMStruct_DrawIntroBackground=开场背景绘制（非精灵渲染）））+**簇 14
@@ -11653,7 +11653,7 @@ rewrite.md+pickup/powerup.rs（4c3dded））+refs 实址 ✓（07:DB37（UpdateA
 
 **② 簇 18（engine::nmi）✓ pass**：refs 实址 ✓（bank00:9A07（NMIScreenWrite）+bank00:BFBA-BFBF
 （ROMSWITCH_RESET@WaitForVBlank1/2（WaitForVBlank）））——**NMI 域（bank00（正确）**+实现 ✓
-（crates/game-core/src/frame/nmi.rs（feat(core)））+六步流程 ✓（cluster-18-rewrite.md）✓
+（crates/legacy-core/src/frame/nmi.rs（feat(core)））+六步流程 ✓（cluster-18-rewrite.md）✓
 
 **③ 簇 20（world::elevator）✓ pass**：refs 实址 ✓（bank07:D423（SamusElevator
 （prg7_engine.asm:4168））+D7B3（UpdateElevator（:4805））+D7D1（ElevatorIdle（:4821））+
@@ -11688,7 +11688,7 @@ UpdateElevator/ElevatorIdle/DrawElevator/ElevatorMove/ElevatorScrollY（电梯�
 （CommonJump_SpawnEnProjectile）+95DC-95E2（AreaEnProjectile*AnimIndex）+9965-9992（EnProjectile
 Movement0-3_BANK1）+978B（EnProjectileRisingAnimIndexTable）+979B-97A7（EnProjectilePosOffsetX/Y/
 MovementPtrTable）（敌弹域（bank01（正确）））））——**实现未落 ✗**（enemy/projectile.rs 无
-（grep（EnProjectile|SpawnEnProjectile（crates/game-core/src））仅调用点（frame/mainloop.rs+
+（grep（EnProjectile|SpawnEnProjectile（crates/legacy-core/src））仅调用点（frame/mainloop.rs+
 verify_shim/mod.rs+engine/mod.rs）（无专用模块））——①六步流程**未走通**（测试/registry 步
 （实现依赖）pending（文档在（实现缺）））
 
@@ -11750,7 +11750,7 @@ Hopping/Explode_BANK1））——**Sidehopper AI/动画域（bank01（正确）*
 ### verdict: needs_revision（⑦registry 缺+⑨⑪穷举证明部分（⑩必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --workspace`：**560+8+17+14=599 passed; 0 failed**（全绿（game-core 560+game-data 8+
+- `cargo test --workspace`：**560+8+17+14=599 passed; 0 failed**（全绿（legacy-core 560+game-data 8+
   game-platform 17+game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**（穷举等价证明（2^32））
@@ -11805,7 +11805,7 @@ phase（RAM 读取））））+zoomer（4 fn（真规则（公式形（零字面
 
 **工具实录**：tools/rewrite_coverage.py（自动化统计（default() 返回（TODO 注释（逻辑））））——
 统计口径三分类（真实现（有逻辑（无 default()（无 TODO）））/部分真实现（有逻辑（但仍有 default()））/
-空壳（default() 返回+TODO 注释+无逻辑））——Python 脚本（os.walk（crates/game-core/src）+
+空壳（default() 返回+TODO 注释+无逻辑））——Python 脚本（os.walk（crates/legacy-core/src）+
 classify（default_re（default()/Default::default()）+todo_re（TODO/todo!/unported!）+logic_lines
 （>20 阈值）））✓
 
@@ -11834,7 +11834,7 @@ classify（default_re（default()/Default::default()）+todo_re（TODO/todo!/unp
 原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --workspace`：**574+8+17+14=613 passed; 0 failed**（全绿（game-core 574（+14
+- `cargo test --workspace`：**574+8+17+14=613 passed; 0 failed**（全绿（legacy-core 574（+14
 （TDD 空壳清理测试））+game-data 8+game-platform 17+game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**
@@ -11939,7 +11939,7 @@ sub_NmiHandler（真实函数指针（双射（bank:addr→crate::module::fn）�
 ### verdict: pass（11 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --workspace`：**625+8+17+14=664 passed; 0 failed**（全绿（game-core 625（+51
+- `cargo test --workspace`：**625+8+17+14=664 passed; 0 failed**（全绿（legacy-core 625（+51
 （s1_/s2_ 族 TDD 测试））+game-data 8+game-platform 17+game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**
@@ -11962,7 +11962,7 @@ struct 字段））））✓
 
 **⑤ shim 写集适配 ✓**：写集契约（verify_shim（State→RAM 写回））✓
 
-**⑥ 测试充分 ✓**：625 tests（game-core（s1_/s2_ 族 TDD 测试（测试先行（实现后补（强制完整））））+
+**⑥ 测试充分 ✓**：625 tests（legacy-core（s1_/s2_ 族 TDD 测试（测试先行（实现后补（强制完整））））+
 边界条件（0x00/0xFF）+异常路径（wrapping 溢出+阈值边界+终止边界）✓
 
 **⑦ registry 登记 ✓**：s1_cluster_00/01/03/07 => Some(sub_s1_cluster_*)（l2ports.rs:815-818）+
@@ -12005,7 +12005,7 @@ error[E0428]: the name `tests` is defined multiple times
 error[E0428]: the name `tests_s1_s2` is defined multiple times
 error[E0428]: the name `test_init_room_data_full_domain` is defined multiple times
 ...
-error: could not compile `game-core` (lib test) due to 27 previous errors
+error: could not compile `legacy-core` (lib test) due to 27 previous errors
 ```
 ——⑩必跑验证（cargo test（穷举等价证明））**无法运行**（编译错（E0428（重复 test 模块
 （合并冲突））））——**hold**（待并行 WIP 收敛（重复 test 模块合并冲突解决）后复跑）
@@ -12033,7 +12033,7 @@ error: could not compile `game-core` (lib test) due to 27 previous errors
 ### verdict: pass（11 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文）（WIP 收敛后复跑））**：
-- `cargo test --workspace`：**630+8+17+14=669 passed; 0 failed**（全绿（game-core 630（+5
+- `cargo test --workspace`：**630+8+17+14=669 passed; 0 failed**（全绿（legacy-core 630（+5
 （s1_/s2_ 族 TDD 测试（WIP 收敛后）））+game-data 8+game-platform 17+game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**
@@ -12061,7 +12061,7 @@ bank00:9A07/BFBA/8071-80BE）③域结构 ✓（去地址名（语义命名（da
 ### verdict: pass（11 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --workspace`：**630+8+17+14=669 passed; 0 failed**（全绿（game-core 630+
+- `cargo test --workspace`：**630+8+17+14=669 passed; 0 failed**（全绿（legacy-core 630+
   game-data 8+game-platform 17+game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**
@@ -12105,7 +12105,7 @@ apply_area_graphics/update_room_state（world/room.rs 零命中（grep 实录（
 error[E0425]: cannot find function `load_area_graphics` in this scope
 error[E0425]: cannot find function `apply_area_graphics` in this scope
 error[E0425]: cannot find function `update_room_state` in this scope
-error: could not compile `game-core` (lib test) due to 9 previous errors
+error: could not compile `legacy-core` (lib test) due to 9 previous errors
 ```
 ——⑩必跑验证（cargo test（穷举等价证明））**无法运行**（编译错（E0425（未解析名（批产 WIP
 （TDD 测试先行（实现后补）））））——**hold**（待批产 WIP 收敛（未解析名实现补全（TDD 实现后补））
@@ -12132,7 +12132,7 @@ s1_f5cc/s1_f7fc（语义命名）））④memmap ✓⑤shim 写集 ✓⑥测试 
 ### verdict: pass（11 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --workspace`：**677+8+17+14=716 passed; 0 failed**（全绿（game-core 677（+47
+- `cargo test --workspace`：**677+8+17+14=716 passed; 0 failed**（全绿（legacy-core 677（+47
 （批产 TDD 测试））+game-data 8+game-platform 17+game-oracle 14）（门禁计 734（含 doc-tests/
   集成测试）））
 ## 1:1 Rust 改写·批产·对抗复核（3 件（ui/password+sound/{mod,music,sfx}+title/{mod,sparkle}）
@@ -12141,7 +12141,7 @@ s1_f5cc/s1_f7fc（语义命名）））④memmap ✓⑤shim 写集 ✓⑥测试 
 ### verdict: needs_revision（sound/sfx refs 占位（「bank:addr」字面（未填））（余件 pass））
 
 **必跑验证实录（⑩（A 级原文）（worktree（verifier 分支（ROM 拷入后）））**：
-- `cargo test --workspace`：**671+8+17+14=710 passed; 0 failed**（全绿（game-core 671+game-data 8+
+- `cargo test --workspace`：**671+8+17+14=710 passed; 0 failed**（全绿（legacy-core 671+game-data 8+
   game-platform 17+game-oracle 14（g3/g4/md 探针捕获全过（ROM 拷入 worktree 后））））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
   （字节驱动语义）——4294967296 输入点全枚举（RAM 4B 全域），0 分歧**
@@ -12437,7 +12437,7 @@ sequence）占位仍在（lead 修复未及））拒收**（「bank:addr」字�
 ### verdict: pass（11 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文）（worktree（verifier 分支（merge master 后）））**：
-- `cargo test --workspace`：**904+8+17+14=943 passed; 0 failed**（全绿（game-core 904（**+233**
+- `cargo test --workspace`：**904+8+17+14=943 passed; 0 failed**（全绿（legacy-core 904（**+233**
   （批产（s3_/s4_ 族 TDD 测试）+master merge（新 findings）））+game-data 8+game-platform 17+
   game-oracle 14））
 - `int-y-proof --rom 'rom/Metroid (USA).nes'`：**EXHAUSTIVE PROOF: int_y ≡ bank07:E3A5-E3E4
@@ -12634,7 +12634,7 @@ mod（**s1_bit_set_helper/s1_door_room_init/s1_short_b/s1_short_units**（s1_/s2
 ### verdict: pass（4 项全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --package game-core --lib --release test_render_frame_matches_emulator_pixels`：
+- `cargo test --package legacy-core --lib --release test_render_frame_matches_emulator_pixels`：
   **test_render_frame_matches_emulator_pixels ... ok**（**1 passed; 0 failed**; 1276 filtered out）
 
 **① 渲染帧像素差异核 ✓**：[4]/[5]=(0,0,0)（黑屏（boot 初值面（Power-on RAM 初值=0）））——
@@ -12715,8 +12715,8 @@ pass/fail 判定（hash_match（清晰结论））✓
   （"result": "PASS"（total_frames: 3（passed_frames: 3（failed_frames: 0））））+diff_report.txt
   ——**[✓] L4 对拍通过（3/3）**
 
-**① Rust 截图生成 ✓**：game-core（渲染帧）——「运行 Rust 实现（生成 shots/（Rust 截图））」
-（tools/l4_rust_vs_emulator.py:7）——Rust 截图生成（game-core（渲染帧（shots/（Rust 截图））））✓
+**① Rust 截图生成 ✓**：legacy-core（渲染帧）——「运行 Rust 实现（生成 shots/（Rust 截图））」
+（tools/l4_rust_vs_emulator.py:7）——Rust 截图生成（legacy-core（渲染帧（shots/（Rust 截图））））✓
 
 **② 对拍工具 ✓（Rust vs 模拟器（真正的对拍））**：「L4 对拍（Rust vs 模拟器（**真正的对拍**））」
 （:3）+「运行模拟器（生成 golden（oracle/screens/））」（:6）——**真正的对拍**（golden（oracle/
@@ -12727,7 +12727,7 @@ screens/（模拟器截图））vs shots/（Rust 截图）（非模拟器 vs 模
 
 **④ 留档 ✓**：docs commit（追溯径（实测输出原文（A 级）））✓
 
-**verdict**：对抗复核 L4 对拍工具实现（Rust vs 模拟器）**pass**（①Rust 截图生成 ✓（game-core
+**verdict**：对抗复核 L4 对拍工具实现（Rust vs 模拟器）**pass**（①Rust 截图生成 ✓（legacy-core
 （渲染帧（shots/（Rust 截图））））②对拍工具 ✓（Rust vs 模拟器（真正的对拍（golden（oracle/
 screens/）vs shots/（Rust 截图）（非模拟器 vs 模拟器））））③对拍结果 ✓（PASS（3/3 通过）（3 帧
 （3 passed（0 failed））））④留档 ✓（docs commit（追溯径）））——**必跑验证 ✓**（实测输出原文
@@ -12740,7 +12740,7 @@ screens/）vs shots/（Rust 截图）（非模拟器 vs 模拟器））））③
 ### verdict: pass（5 重点全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --package game-core --lib`：**1377 passed; 0 failed; 3 ignored**（全绿）
+- `cargo test --package legacy-core --lib`：**1377 passed; 0 failed; 3 ignored**（全绿）
 - `python3 gates/cli.py check`：**SUMMARY: PASS=14 FAIL=0 SKIP=1 TOLERATED=2**
   （CHECK: PASS（含 0 个静默跳过：所有 SKIP 均已显式打印））
 
@@ -12794,7 +12794,7 @@ DoorHitPointTable [5,1,10,1]+MakeRoomRAMPtr 位面公式+PaletteToggle eor 7+配
 ### verdict: needs_revision（③基线口径差（1464 vs 实测 1435（差 29（口径不一致））））（余项 ✓）
 
 **必跑验证实录（⑩（A 级原文））**：
-- `cargo test --package game-core --lib`：**1383 passed; 0 failed; 3 ignored**（全绿）
+- `cargo test --package legacy-core --lib`：**1383 passed; 0 failed; 3 ignored**（全绿）
 - `cargo test --workspace`：**1383+3+8+27+14=1435 passed; 0 failed**（全绿）
 - `python3 gates/cli.py l4`：**match 20 diff 15 blocked 0**（分母 35（门链五点全 match））
 
@@ -12972,7 +12972,7 @@ FrameEngine 未误删（产品代码/测试/门禁/tools 零悬挂））②语�
 
 **必跑验证实录（⑩（A 级原文）（复跑（全套件行核 436））**：
 - `cargo test --workspace 2>&1 | grep "test result"`：**402+3+27+4=436 passed; 0 failed**（全绿）
-  ——game_core lib=402+rust_screenshot bin=3+game_data=27+**game_platform=4**（前次漏加（差 4=
+  ——legacy_core lib=402+rust_screenshot bin=3+game_data=27+**game_platform=4**（前次漏加（差 4=
   漏因）））——**436=runtime 口径**（与 retire 记录 evidence 一致）✓
 - **双口径辨清**：440=静态 #[test] 计数（gates rust-tests（含集成/bin））+436=runtime passed 数
   （cargo test --workspace）——**两者各自成立**（retire 记录 440 指静态口径（evidence 436 指
@@ -12994,7 +12994,7 @@ gates check（PASS=13）+L4 run-all（23/39 逐格=清理前））——**必跑
 ### verdict: pass（5 重点全 ✓（A 级原文）（必跑验证 ✓（实测输出原文（A 级））））
 
 **必跑验证实录（⑤（A 级原文））**：
-- `cargo test --workspace`：game-core lib=**443 passed; 0 failed**（443/0（与任务规约一致））✓
+- `cargo test --workspace`：legacy-core lib=**443 passed; 0 failed**（443/0（与任务规约一致））✓
 - `python3 gates/cli.py check`：**SUMMARY: PASS=13 FAIL=0 SKIP=1 TOLERATED=2**
   （CHECK: PASS（含 0 个静默跳过））✓
 
@@ -13039,7 +13039,7 @@ case-collide-probe_f00800_l240.ram.hex）+rust 腿（shots_rust/case-collide-pro
 - **对抗补核**（f700/f540 时序表复读（首分歧=f800 确证（f700/f540 双侧全同（frm/dly/rst/idx
   =0x07/0x00/0x04/0x05））））✓
 
-**⑤ 必跑验证 ✓**：cargo test --workspace（game-core lib=**443 passed; 0 failed**（443/0））+
+**⑤ 必跑验证 ✓**：cargo test --workspace（legacy-core lib=**443 passed; 0 failed**（443/0））+
 gates check（**PASS=13 FAIL=0 SKIP=1 TOLERATED=2**（0 静默跳过））——**实测输出原文（A 级）** ✓
 
 **verdict**：animI 卡 A 对抗复核 **pass**（①RAM hexdump 直读核 ✓✓✓（双侧 .ram.hex 独立复读
@@ -13057,7 +13057,7 @@ gates check（**PASS=13 FAIL=0 SKIP=1 TOLERATED=2**（0 静默跳过））——
 （余项 ✓）
 
 **必跑验证实录（④（A 级原文））**：
-- `cargo test --workspace`：game-core lib=**443 passed; 0 failed**（443/0（与任务规约一致））✓
+- `cargo test --workspace`：legacy-core lib=**443 passed; 0 failed**（443/0（与任务规约一致））✓
 - `python3 gates/cli.py check`：**SUMMARY: PASS=13 FAIL=0 SKIP=1 TOLERATED=2**
   （CHECK: PASS（含 0 个静默跳过））✓
 - **commit 范围核** ✓：0fdec2e7=**纯 docs/findings**（+34（无产品码））+4c6180f4=physics.rs

@@ -8,7 +8,7 @@
 |---|---|
 | .sym labels（全（bank:addr 子程序清单（M1_NES_NTSC.sym））） | **8660** 条 |
 | 可调用子程序面（排除数据/局部标签（_tbl/_ptr/_data/_str/_arr/_tab+@/. 族）） | **8659** 条 |
-| Rust pub fn（game-core） | **1908** 条 |
+| Rust pub fn（legacy-core） | **1908** 条 |
 | **精化覆盖率（S 面）** | **22.0%**（1908/8659） |
 
 ## 缺口优先级排序（L4 依赖径（Samus 域（跳跃/变球）））

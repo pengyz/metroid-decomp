@@ -14,12 +14,12 @@
 
 > 【2026-12-16 更正】v3/v3.1 把 `$01D0-$01FF`（48 B）记为「HUD 暂存 → `Hud` 字段」。**这是错的**：
 > 该 48 B 是 **6502 硬件栈**（`docs/spec/stack-face-0108.md` §0 段 C：只能 ephemeral；
-> `crates/game-core/src/memmap/stack_page_face.rs` 裁定：php/pha/jsr/rts 隐式写、Rust 侧不存在此栈、
+> `crates/legacy-core/src/memmap/stack_page_face.rs` 裁定：php/pha/jsr/rts 隐式写、Rust 侧不存在此栈、
 > 留 `Undeclared` 不声明；`memmap/nesmap.rs:340/353` 同裁定）。`ui/hud.rs` 写的是 `$0200+x`（OAM 影子）、
 > 读 `$0106/$0107/$010A/$010B`，与 `$01D0` 无关。因此：
 > - 实体归属分母 **350 → 302 B**（World 197 + Elevator 103 + Render 2；Hud 0 B）；
 > - `$01D0-$01FF` 48 B 记入 `entity_ownership.json` 的 `excluded`（不进实体，仍是 nes_map 的 Undeclared）；
-> - `Hud` 骨架删除 `buffer: [u8; 48]`，`Hud::SPANS = &[]`（见 `crates/game-core/src/entity/mod.rs`）；
+> - `Hud` 骨架删除 `buffer: [u8; 48]`，`Hud::SPANS = &[]`（见 `crates/legacy-core/src/entity/mod.rs`）；
 > - 「350 B 全是活状态」的措辞按此订正：302 B 是实体活状态，48 B 是栈（ephemeral 真相归 oracle）。
 >
 > 另记待办（未在本批改动）：`Elevator` 的 103 B 是按 `elevator.rs:425`/`update.rs:75` 的粗桶归类；
@@ -156,7 +156,7 @@ pub struct GameState {
 }
 ```
 
-**2.1.1 `Samus`**（沿用现有 `SamusState` 字段集，`crates/game-core/src/samus/state.rs:182-230`，含非 RAM 行为字段）：
+**2.1.1 `Samus`**（沿用现有 `SamusState` 字段集，`crates/legacy-core/src/samus/state.rs:182-230`，含非 RAM 行为字段）：
 
 ```rust
 pub struct Samus {
@@ -179,7 +179,7 @@ pub struct Samus {
 
 **2.1.2 `Enemies`（v2 漏了 `$04C0-$04FF`，且把 `$0406` 标错）**：
 
-实测布局（`crates/game-core/src/memmap/object_slot_face.rs:10-16`）：
+实测布局（`crates/legacy-core/src/memmap/object_slot_face.rs:10-16`）：
 
 | 地址段 | 对象 | 槽数 × 步长 |
 |---|---|---|
@@ -189,7 +189,7 @@ pub struct Samus {
 | `$04E0-$04EF` | `EnMotherBrain` | 1 × 16 B |
 | `$04F0-$04FF` | `EnMellowHandler` | 1 × 16 B |
 
-WRAM 侧扩展（`crates/game-core/src/state.rs:102-110`）：`$6AF4 + slot*16`，每槽 16 B。
+WRAM 侧扩展（`crates/legacy-core/src/state.rs:102-110`）：`$6AF4 + slot*16`，每槽 16 B。
 
 **WRAM 侧真实表布局（A 级，`refs/m1disasm/out/M1_NES_NTSC.sym` + `constants_ram.asm:1294-1298`）**：
 
@@ -231,7 +231,7 @@ pub struct Enemy {
 
 > **落地形态订正（批次 1）**：上面的「平铺 30 字段」草案改成 `ram`/`wram` 两个具名子结构——
 > 两个面的字段集不同（`EnExtra` 有 `type`/`jumpDsplcmnt`，`En` 有 `health`/`weaponAction`），
-> 平铺后分不清哪个字节属于哪一面。字段清单以 `crates/game-core/src/entity/enemy.rs` 为准
+> 平铺后分不清哪个字节属于哪一面。字段清单以 `crates/legacy-core/src/entity/enemy.rs` 为准
 > （`EnemyRam` 16 字段 / `EnemyWram` 16 字段，逐字段带 asm 锚）。
 
 **`$0406` 三语义（v2 只处理了 `$6B02`）**：`DATA06` 同时是 `chunkyExplosionTimer` / `movementInstrIndex` /
@@ -295,7 +295,7 @@ NES 原版把 6502 零页 `$0000-$00FF` 当"共享寄存器"。零页只是**寻
 ### 2.4 与 ROM 物理内存的映射（不丢 oracle；**258 B 语义实体 + 92 B 排除**，v3.5）
 
 **接口在 `NesImage` 级，不是 `&[u8; 0x800]`**：Enemy 的 status/type/radius/anim 在 **EnsExtra = WRAM
-`$6AF4`**（`crates/game-core/src/state.rs:102-110` 投影到 `0x6AF4 + slot*16 + off`），只给 2KB RAM 装不出来。
+`$6AF4`**（`crates/legacy-core/src/state.rs:102-110` 投影到 `0x6AF4 + slot*16 + off`），只给 2KB RAM 装不出来。
 
 ```rust
 // 边界集中在私有模块 entity/projection.rs：
@@ -362,7 +362,7 @@ phase-shared 9 B 双计，唯一字节 258）；排除 92 B（write-only 18 + sc
 | `--state-out` 结构化快照 | 实体字段 | 不变 |
 | 独立 hex 文件 | `.gitattributes` 标 `-diff` | 不变（不作 diff 载体） |
 
-**L3 game-core 腿现状**：`gates/cli.py status` 明说 L3 **game-core 腿未启用**（S5 生成
+**L3 legacy-core 腿现状**：`gates/cli.py status` 明说 L3 **legacy-core 腿未启用**（S5 生成
 `analysis/dump/*.frames.jsonl` 后才自动启用）。所以每批验收**不能**写成"oracle 逐帧对拍"；
 本方案的可执行判据是 **新建 ram.hex 逐字节比对门 + GameState 级边界恒等测试 + 运行等价**，
 S5 落地后再把逐帧对拍接回来。
@@ -448,7 +448,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 | L4 像素 smoke | 不变 | 判据仍是 smoke-only |
 | `write_io`（PPU/APU 直写） | **v3 修正口径**（v2 夸大） | 见下 |
 
-**`write_io` 的真实建模范围**（`crates/game-core/src/frame/memory.rs:19-48`）：
+**`write_io` 的真实建模范围**（`crates/legacy-core/src/frame/memory.rs:19-48`）：
 
 | 寄存器 | 现状建模 | 实体化后的家 |
 |---|---|---|
@@ -498,7 +498,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
 | 工作量失控（架构级重写，非几百个调用点） | 分批推进，每批可独立验证与回滚；先小实体后大实体 |
 | 与现有 6 批工作冲突 | 明确 typed 访问器是过渡态，退场不保留兼容层；验证层重做成本已计入 |
 | 实体字段与 ROM 布局不一致导致隐蔽 bug | 实体字段只经 `from_nes`/`write_nes` 与外界交换，边界集中，便于核对 |
-| L3 game-core 腿未启用，逐帧对拍跑不了 | 验收改用新建的 ram.hex 逐字节门 + 边界恒等；S5 落地后再接回 |
+| L3 legacy-core 腿未启用，逐帧对拍跑不了 | 验收改用新建的 ram.hex 逐字节门 + 边界恒等；S5 落地后再接回 |
 
 ---
 
@@ -518,7 +518,7 @@ samus(16)/frame_count(14)/object(7)/room(3)/camera(2)/mb_hi(1)**，而这些在�
    - ✅ `data/status/entity_ownership.json` + `tools/entity_ownership.py`（v4：258 B 语义实体 + 92 B 排除
      （write-only 18 + scratch 12 + zero-access 14 + stack 48）；`--check` 做覆盖、排除、实体名、类别不变量对账）；
      **未做**：531 处裸调用的逐条归属表（待批次 1 按域出）；
-   - ✅ `crates/game-core/src/entity/mod.rs`：`GameState` + `World`/`Enemies`/`Enemy`/`Explosion`/
+   - ✅ `crates/legacy-core/src/entity/mod.rs`：`GameState` + `World`/`Enemies`/`Enemy`/`Explosion`/
      `Oam`/`ApuLog`/`FrameState`/`Hud`/`Title` 类型骨架（阶段 A，零逻辑迁移；无零页实体/union 容器）；
      既有 typed face 以字段形式持有（8 个）；
    - ✅ `tools/ram_hex_diff.py`（ram.hex 逐字节比对门）；

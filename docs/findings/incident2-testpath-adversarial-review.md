@@ -8,7 +8,7 @@
 
 | # | 原语 | 位置 | 挂死机理 | 复现命令 | 坏例实证 |
 |---|---|---|---|---|---|
-| P1 | **走带环无终止符** | frame/nmi.rs:125（vram_struct_write `loop{}`） | 缓冲区无 $00 终止符⇒环扫（**debug=溢出 panic fail-loud / release=溢出包装⇒无限环=真挂**） | `timeout 15 cargo test -p game-core --release <repro>` | **exit 124**（击杀=挂死实证）；debug 态=「attempt to add with overflow」panic（exit 101 快败） |
+| P1 | **走带环无终止符** | frame/nmi.rs:125（vram_struct_write `loop{}`） | 缓冲区无 $00 终止符⇒环扫（**debug=溢出 panic fail-loud / release=溢出包装⇒无限环=真挂**） | `timeout 15 cargo test -p legacy-core --release <repro>` | **exit 124**（击杀=挂死实证）；debug 态=「attempt to add with overflow」panic（exit 101 快败） |
 | P2 | **stdin 裸读环** | game-oracle/bin/int-x-bridge.rs:10（`stdin.lock().lines()`） | stdin 未闭合⇒**永久阻塞读** | `timeout 5 cargo run -q -p game-oracle --bin int-x-bridge`（无重定向） | stdin 开着=5s 不返（击杀 124）；`</dev/null` 立即退出 |
 | P3 | 2^32 穷举环 | game-oracle/bin/int-y-proof.rs:56（`loop{}`） | 有界但 **~4 分钟级**（proof-checks 门 SKIP 守护——显式触发才跑） | `cargo run -p game-oracle --bin int-y-proof` | 长时占用（超时面非死挂——sub-agent tool 超时上限下=「卡死」体感） |
 | P4 | **pre-commit hook 无超时** | .git/hooks/pre-commit（`exec python3 gates/cli.py check` **裸 exec**） | 门禁任一环挂⇒**commit 永久阻塞**⇒sub-agent bash call 不返⇒工作流卡死 | 插入挂死测→`git commit` | 见 P1 机理（cargo test 环节挂⇒hook 挂） |

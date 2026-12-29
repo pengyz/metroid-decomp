@@ -48,7 +48,7 @@ python3 tools/sem.py case case-elev-norfair-transition   # Rust 腿
 
 ## 3. 修复
 
-`crates/game-core/src/world/elevator.rs::elev_transition`：三处 `iter_wait()` 删除（`transition_waits_fold_into_bank_gates` 期望相应由 `bank_only + 3` 改为 `bank_only`），
+`crates/legacy-core/src/world/elevator.rs::elev_transition`：三处 `iter_wait()` 删除（`transition_waits_fold_into_bank_gates` 期望相应由 `bank_only + 3` 改为 `bank_only`），
 保留 `NMI_STATUS←1`（等待语义仍表达为「交出本拍」）；同文件测试
 `transition_waits_fold_into_bank_gates` 的期望由 `bank_only + 3` 改为 `bank_only`，并把
 「FCEUX status 6 只占 f1206–f1208」写入判据注释（#414 旧断言把「电梯侧三次压门各吃 1 帧」
@@ -58,7 +58,7 @@ python3 tools/sem.py case case-elev-norfair-transition   # Rust 腿
 
 - 同窗口 f1190–1260：ElevStatus/ElevY/SamusY/SamusStatus **0 mismatch**；
   f1209 status7、f1210 status8、f1211 Y=113，与 emu 逐帧一致。
-- `cargo test -p game-core --lib`：**1259 passed**。
+- `cargo test -p legacy-core --lib`：**1259 passed**。
 - L4：`gates/cli.py l4` PASS，172 格 **21/151/0**（不变）。
 - TAS 2400（`--start 28 --emu fceux`）：首分歧仍 **f484 `$0405`**（#483 后基线），不退化。
 

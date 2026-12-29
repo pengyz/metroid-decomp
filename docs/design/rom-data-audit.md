@@ -25,25 +25,25 @@ grep -rnE 'const [A-Z0-9_]+: *\[(u8|u16|i8|i16); *[0-9]{2,}\]' crates/
 
 | # | 文件:行 | 常量 | 长度 | 分类 | ROM | 证据 |
 |---|---|---|---|---|---|---|
-| 1 | `crates/game-core/src/ui/hud.rs:10` | `DATA_DISPLAY_TBL` | 40 B | ① ROM | `07:E1B9` | A |
-| 2 | `crates/game-core/src/ui/password.rs:105` | `NAR_PASSWORD_TBL` | 16 B | ① ROM | `00:8E07` | A |
-| 3 | `crates/game-core/src/title/mod.rs:1117` | `PAL_TBL` | 16 B | ① ROM | `00:9B83` | A |
-| 4 | `crates/game-core/src/title/mod.rs:1557` | `PW_NOERR_MSG` | 15 B | ② 派生（`[0xFF;15]` 填充） | — | A（ROM 无此序列） |
-| 5 | `crates/game-core/src/title/bridge.rs:15` | `TITLE_ROUTINE_PTR_TABLE` | 31×u16 | ① ROM | `00:802A` | A |
-| 6 | `crates/game-core/src/title/bridge.rs:497` | `PASS_WORD_VRAM` | 21 B | ① ROM | `00:937F` | A |
-| 7 | `crates/game-core/src/title/bridge.rs:584` | `JB_CHARS` | 24 B | ② 派生（密码字码+空格填充） | — | A（ROM 无此序列） |
-| 8 | `crates/game-core/src/title/bridge.rs:728` | `BANK_TABLE` | 16 B | ① ROM（**超读**：真表 5 B） | `07:CA30` | A |
-| 9 | `crates/game-core/src/title/bridge.rs:846` | `ITEM_DATA` | 59×u16 | ① ROM | `00:9029` | A |
-| 10 | `crates/game-core/src/world/tile_blast.rs:57` | `RESPAWN_ANIM_INDEX` | 10 B | ② 派生（重生动画序） | — | A（ROM 无此序列） |
-| 11 | `crates/game-core/src/samus/state.rs:334` | `TYPED_ADDRS` | 23×u16 | ③ 结构（Rust 侧地址清单） | — | — |
-| 12 | `crates/game-core/src/frame/tests.rs:1056` | `T` | 40 B | ③ 测试夹具 | — | — |
-| 13 | `crates/game-core/src/frame/tick.rs:36` | `MAIN_ROUTINE_PTR_TABLE` | 10×u16 | ① ROM | `07:C141` | A |
-| 14 | `crates/game-core/src/frame/tick.rs:798` | `BANK_TABLE` | 16 B | ① ROM（**超读**：真表 5 B） | `07:CA30` | A |
-| 15 | `crates/game-core/src/enemy/kraid.rs:68` | `PROJECTILE_OFFSET_X` | 10×i8 | ① ROM | `01:9CBD`（另 `04:9BD1` 同字节） | A |
-| 16 | `crates/game-core/src/enemy/metroid.rs:50` | `METROID_LATCH_OFFSET_Y` | 12×i8 | ① ROM | `03:99D8` | A |
-| 17 | `crates/game-core/src/enemy/cannon.rs:22` | `INSTR_LISTS` | 45 B | ① ROM | `03:9D99` | A |
-| 18 | `crates/game-core/src/enemy/state.rs:888` | `TBL` | 18 B | ③ 测试夹具（`mod tests` 内） | — | — |
-| 19 | `crates/game-core/src/enemy/rinka.rs:309` | `SPAWN_POS_TBL` | 12 B | ① ROM | `03:A1DB` | A |
+| 1 | `crates/legacy-core/src/ui/hud.rs:10` | `DATA_DISPLAY_TBL` | 40 B | ① ROM | `07:E1B9` | A |
+| 2 | `crates/legacy-core/src/ui/password.rs:105` | `NAR_PASSWORD_TBL` | 16 B | ① ROM | `00:8E07` | A |
+| 3 | `crates/legacy-core/src/title/mod.rs:1117` | `PAL_TBL` | 16 B | ① ROM | `00:9B83` | A |
+| 4 | `crates/legacy-core/src/title/mod.rs:1557` | `PW_NOERR_MSG` | 15 B | ② 派生（`[0xFF;15]` 填充） | — | A（ROM 无此序列） |
+| 5 | `crates/legacy-core/src/title/bridge.rs:15` | `TITLE_ROUTINE_PTR_TABLE` | 31×u16 | ① ROM | `00:802A` | A |
+| 6 | `crates/legacy-core/src/title/bridge.rs:497` | `PASS_WORD_VRAM` | 21 B | ① ROM | `00:937F` | A |
+| 7 | `crates/legacy-core/src/title/bridge.rs:584` | `JB_CHARS` | 24 B | ② 派生（密码字码+空格填充） | — | A（ROM 无此序列） |
+| 8 | `crates/legacy-core/src/title/bridge.rs:728` | `BANK_TABLE` | 16 B | ① ROM（**超读**：真表 5 B） | `07:CA30` | A |
+| 9 | `crates/legacy-core/src/title/bridge.rs:846` | `ITEM_DATA` | 59×u16 | ① ROM | `00:9029` | A |
+| 10 | `crates/legacy-core/src/world/tile_blast.rs:57` | `RESPAWN_ANIM_INDEX` | 10 B | ② 派生（重生动画序） | — | A（ROM 无此序列） |
+| 11 | `crates/legacy-core/src/samus/state.rs:334` | `TYPED_ADDRS` | 23×u16 | ③ 结构（Rust 侧地址清单） | — | — |
+| 12 | `crates/legacy-core/src/frame/tests.rs:1056` | `T` | 40 B | ③ 测试夹具 | — | — |
+| 13 | `crates/legacy-core/src/frame/tick.rs:36` | `MAIN_ROUTINE_PTR_TABLE` | 10×u16 | ① ROM | `07:C141` | A |
+| 14 | `crates/legacy-core/src/frame/tick.rs:798` | `BANK_TABLE` | 16 B | ① ROM（**超读**：真表 5 B） | `07:CA30` | A |
+| 15 | `crates/legacy-core/src/enemy/kraid.rs:68` | `PROJECTILE_OFFSET_X` | 10×i8 | ① ROM | `01:9CBD`（另 `04:9BD1` 同字节） | A |
+| 16 | `crates/legacy-core/src/enemy/metroid.rs:50` | `METROID_LATCH_OFFSET_Y` | 12×i8 | ① ROM | `03:99D8` | A |
+| 17 | `crates/legacy-core/src/enemy/cannon.rs:22` | `INSTR_LISTS` | 45 B | ① ROM | `03:9D99` | A |
+| 18 | `crates/legacy-core/src/enemy/state.rs:888` | `TBL` | 18 B | ③ 测试夹具（`mod tests` 内） | — | — |
+| 19 | `crates/legacy-core/src/enemy/rinka.rs:309` | `SPAWN_POS_TBL` | 12 B | ① ROM | `03:A1DB` | A |
 | 20 | `crates/game-platform/src/apu.rs:27` | `LENGTH_TABLE` | 32 B | ② 硬件规格表 | — | A（ROM 无此序列） |
 | 21 | `crates/game-platform/src/apu.rs:243` | `TRI_SEQUENCE` | 32 B | ② 硬件规格表（0..15 往返） | — | A（公式生成） |
 | 22 | `crates/game-platform/src/apu.rs:249` | `NOISE_PERIODS` | 16×u16 | ② 硬件规格表（NES 噪声周期） | — | A（公式生成） |
@@ -63,15 +63,15 @@ grep -rn 'rom/Metroid' crates/ --include=*.rs              # 15 命中
 |---|---|
 | `crates/game-data/src/extract.rs:1957` | **代码级读取**：`std::fs::read(concat!(CARGO_MANIFEST_DIR, "/../../rom/Metroid (USA).nes"))`，在 `#[cfg(test)] mod tests`（`:1889` 起）的 `area_banks_derive_from_rom_bank_table`；无 ROM 时 `eprintln!("跳过：无 ROM")` 并 `return` |
 | `crates/game-data/src/pack.rs:995`、`:1001` | 注释：pack 头的重生成命令 |
-| `crates/game-core/src/bin/rust_screenshot.rs:383` | `eprintln!` 提示字符串（缺 pack 时告诉用户去跑 `pack-tool`） |
+| `crates/legacy-core/src/bin/rust_screenshot.rs:383` | `eprintln!` 提示字符串（缺 pack 时告诉用户去跑 `pack-tool`） |
 | `crates/game-data/src/bin/game-data-inspect.rs:4` | 用法示例注释 |
 | `crates/game-data/src/lib.rs:11` | ROM 身份注释（sha256 锚） |
 | `crates/game-data/src/extract.rs:11` | ROM 身份注释 |
 | `crates/game-data/src/area/graphics.rs:5` | `//!` 注释里的自证命令 |
 | `crates/game-data/src/title/world_map.rs:5` | 交叉核对注释 |
-| `crates/game-core/src/title/bridge.rs:496` | 交叉核对注释 |
-| `crates/game-core/src/enemy/polyp.rs:88` | 交叉核对注释 |
-| `crates/game-core/src/enemy/dragon.rs:84` | 交叉核对注释 |
+| `crates/legacy-core/src/title/bridge.rs:496` | 交叉核对注释 |
+| `crates/legacy-core/src/enemy/polyp.rs:88` | 交叉核对注释 |
+| `crates/legacy-core/src/enemy/dragon.rs:84` | 交叉核对注释 |
 | `crates/game-shell/game-shell-pc/src/main.rs:33` | `eprintln!` 提示字符串（缺 pack 提示；本卡范围外但全仓扫描列出） |
 | `crates/pack-tool/src/main.rs:5`、`:6` | 模块注释里的用法示例 |
 
@@ -94,18 +94,18 @@ def arr(path,name):
     out=bytearray()
     for v in vals: v&=0xFFFF; out+=bytes((v&0xFF,(v>>8)&0xFF))
     return bytes(out)
-C=[('crates/game-core/src/ui/hud.rs','DATA_DISPLAY_TBL','u8'),
-   ('crates/game-core/src/ui/password.rs','NAR_PASSWORD_TBL','u8'),
-   ('crates/game-core/src/title/mod.rs','PAL_TBL','u8'),
-   ('crates/game-core/src/title/bridge.rs','TITLE_ROUTINE_PTR_TABLE','u16'),
-   ('crates/game-core/src/title/bridge.rs','PASS_WORD_VRAM','u8'),
-   ('crates/game-core/src/title/bridge.rs','BANK_TABLE','u8'),
-   ('crates/game-core/src/title/bridge.rs','ITEM_DATA','u16'),
-   ('crates/game-core/src/frame/tick.rs','MAIN_ROUTINE_PTR_TABLE','u16'),
-   ('crates/game-core/src/enemy/kraid.rs','PROJECTILE_OFFSET_X','i8'),
-   ('crates/game-core/src/enemy/metroid.rs','METROID_LATCH_OFFSET_Y','i8'),
-   ('crates/game-core/src/enemy/cannon.rs','INSTR_LISTS','u8'),
-   ('crates/game-core/src/enemy/rinka.rs','SPAWN_POS_TBL','u8')]
+C=[('crates/legacy-core/src/ui/hud.rs','DATA_DISPLAY_TBL','u8'),
+   ('crates/legacy-core/src/ui/password.rs','NAR_PASSWORD_TBL','u8'),
+   ('crates/legacy-core/src/title/mod.rs','PAL_TBL','u8'),
+   ('crates/legacy-core/src/title/bridge.rs','TITLE_ROUTINE_PTR_TABLE','u16'),
+   ('crates/legacy-core/src/title/bridge.rs','PASS_WORD_VRAM','u8'),
+   ('crates/legacy-core/src/title/bridge.rs','BANK_TABLE','u8'),
+   ('crates/legacy-core/src/title/bridge.rs','ITEM_DATA','u16'),
+   ('crates/legacy-core/src/frame/tick.rs','MAIN_ROUTINE_PTR_TABLE','u16'),
+   ('crates/legacy-core/src/enemy/kraid.rs','PROJECTILE_OFFSET_X','i8'),
+   ('crates/legacy-core/src/enemy/metroid.rs','METROID_LATCH_OFFSET_Y','i8'),
+   ('crates/legacy-core/src/enemy/cannon.rs','INSTR_LISTS','u8'),
+   ('crates/legacy-core/src/enemy/rinka.rs','SPAWN_POS_TBL','u8')]
 for p,n,t in C:
     b=arr(p,n); i=prg.find(b)
     if i<0: print(f'{n:24s} no-ROM-match'); continue
@@ -212,7 +212,7 @@ let t = pack::get(PackKey::RomTable968B);
 
 | 批 | 内容 | 风险 | 判据 |
 |---|---|---|---|
-| **批 1（低）** | #1 `DATA_DISPLAY_TBL`、#2 `NAR_PASSWORD_TBL`、#3 `PAL_TBL`、#5 `TITLE_ROUTINE_PTR_TABLE`、#6 `PASS_WORD_VRAM`、#8/#14 `BANK_TABLE` | 标题/HUD 静态表，不进逐帧热路径（`BANK_TABLE` 只在换区时读） | 删除 7 条常量（含两份 `BANK_TABLE`）⇒ `cargo test -p game-core` 全绿；`run-all` 仍 171/172；`title` 相关 L4 case（`case-title-*`）逐字节不变 |
+| **批 1（低）** | #1 `DATA_DISPLAY_TBL`、#2 `NAR_PASSWORD_TBL`、#3 `PAL_TBL`、#5 `TITLE_ROUTINE_PTR_TABLE`、#6 `PASS_WORD_VRAM`、#8/#14 `BANK_TABLE` | 标题/HUD 静态表，不进逐帧热路径（`BANK_TABLE` 只在换区时读） | 删除 7 条常量（含两份 `BANK_TABLE`）⇒ `cargo test -p legacy-core` 全绿；`run-all` 仍 171/172；`title` 相关 L4 case（`case-title-*`）逐字节不变 |
 | **批 2（中）** | #9 `ITEM_DATA`、#15 `PROJECTILE_OFFSET_X`、#16 `METROID_LATCH_OFFSET_Y`、#17 `INSTR_LISTS`、#19 `SPAWN_POS_TBL` | 敌人/密码面，区域 bank 数据 | 删除 5 条 ⇒ Kraid/Rinka/Cannon/Metroid 对应 L4 case 不变；`run-all` 不回退；`pack-tool verify` 通过（新段有 meta 记录） |
 | **批 3（高）** | #13 `MAIN_ROUTINE_PTR_TABLE` | **逐帧热路径**：`frame/tick.rs:357` 每帧用 `MainRoutine` 取目标 | 删除 1 条 ⇒ `cargo test` 全绿、`run-all` 171/172、`case-extended-*`/`case-intro` 不变；`pack::get` 在 `GameEngine` 初始化时取一次并缓存引用（不得每帧解析） |
 

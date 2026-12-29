@@ -32,7 +32,7 @@ python3 tools/movie_ref/compare_bizhawk_rust.py \
 
 **行相位**（实测口径，非同相——这是本分歧的关键，见 §5）：
 
-- Rust `--state-out` 行 `fN`：采样缝在 `crates/game-core/src/frame/engine.rs:112-117`
+- Rust `--state-out` 行 `fN`：采样缝在 `crates/legacy-core/src/frame/engine.rs:112-117`
   （`!iter_span_left && !title_continuation() && phase∈{PostSpin,MainLoop}` 才采，故 **span 帧无行**），
   位置在 tick(N) 内 **post-NMI(N) / pre-work(N)** ⇒ 行内 `$0300-$0316` = **work(N-1) 的结果**、
   `$0014` = NMI(N) 刚锁存的 **输入行 N**。
@@ -105,7 +105,7 @@ Rust 在它自己的 work(1030) 起点是 `x=0xF6(246)`、`hi=01`（y/radius/sta
 ⇒ Rust 的行为**符合 asm**。两侧差在 `x`/`hi`，而 `$6000-$67FF` 房间 RAM 在 f1030 **逐字节相同**
 （System Bus dump × Rust state 行 `wram` 前 2KB：**2048 字节 diff=0**），所以不是「瓦表不同」。
 
-## 3. Rust 现状（工作树 `crates/game-core/src/samus/`）
+## 3. Rust 现状（工作树 `crates/legacy-core/src/samus/`）
 
 - `handler.rs:1149 samus_roll`：`(change&UP)||(change&A)` 且 `status&DOWN==0` → `radiusY+=8` →
   `object_check_move_up` → 成功则 y−=0x0B / `set_samus_stand_no_footstep` / `animIndex−1` /
@@ -173,7 +173,7 @@ f166..f487 段 Δ0，**f672 起出现 ±1 帧漂移**。本会话从「输入生
 
 ## 6. 修复（asm 保真，非 f1031 之因）与数字
 
-改 `crates/game-core/src/samus/physics.rs`：
+改 `crates/legacy-core/src/samus/physics.rs`：
 
 1. **块对齐闸（双臂）**：`CheckMoveVertical ; 07:E7DE`（原注 "skip collision if object boundary is
    not at block boundary"）——撞点 Y 未对齐 ⇒ `Lx202: sec/rts`（无碰撞）。`Temp00 =

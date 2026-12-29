@@ -131,7 +131,7 @@ PY
 
 ## 4. Rust 对照：不是写点错，是少一帧
 
-Rust 侧写点与 asm 同构（`crates/game-core/src/enemy/motion.rs` 的逐像素移动；
+Rust 侧写点与 asm 同构（`crates/legacy-core/src/enemy/motion.rs` 的逐像素移动；
 `slot_cycle::update_all_enemies` 每 tick 跑一次）。真正的差异是**槽 1 在
 f1575 是否被 tick**：
 
@@ -147,7 +147,7 @@ f1575 是否被 tick**：
 这正是 #164 的量：房 `$18` 的载房工作量 Rust 侧算成 `55308`（2 帧），
 emu 需要 3 帧（门槛 `60886`）。
 
-载房丢帧公式（`crates/game-core/src/world/camera/scroll.rs:77`）：
+载房丢帧公式（`crates/legacy-core/src/world/camera/scroll.rs:77`）：
 
 ```rust
 let dropped = ((LOAD_BASE_CYCLES + work_cycles) / FRAME_CYCLES).max(1);
@@ -166,7 +166,7 @@ mem.iter_bogged(dropped.min(255) as u8);
 
 ### 5.2 改周期模型，不改公式
 
-按 #164 的三块修正（`crates/game-core/src/frame/cycles.rs`）：
+按 #164 的三块修正（`crates/legacy-core/src/frame/cycles.rs`）：
 
 ```text
 // 1) P1 ROW 30 → 72（46 行 ×42 = 1932）
@@ -261,7 +261,7 @@ for f in fr:
     if 1574<=f['frame']<=1578: print(f['frame'],f['sha256_emu'][:8],f['sha256_rust'][:8])"
 
 # 载房 work / 门槛
-grep -n "LOAD_BASE_CYCLES\|FRAME_CYCLES" crates/game-core/src/world/room_draw.rs | head -3
+grep -n "LOAD_BASE_CYCLES\|FRAME_CYCLES" crates/legacy-core/src/world/room_draw.rs | head -3
 python3 -c "print((28454+55308)//29780, (28454+60886)//29780)"
 ```
 

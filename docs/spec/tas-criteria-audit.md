@@ -19,7 +19,7 @@
 
 ### 1.1 `$0400-$04FF` ens 页（6 槽 ×16B）
 
-字段名按 `crates/game-core/src/memmap/object_slot_face.rs:90-110`（`ens`）。
+字段名按 `crates/legacy-core/src/memmap/object_slot_face.rs:90-110`（`ens`）。
 
 | 偏移 | 字段 | 进逻辑判等？ | 理由 / 轴 |
 |---|---|---|---|

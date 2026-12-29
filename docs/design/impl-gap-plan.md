@@ -69,7 +69,7 @@
 
 1. **固定一个 worktree**：`../wt-roll`，分支 `lane/roll`，每次从**最新主线 HEAD** 新建或 `reset --hard`；**同一时刻只有一张实现卡在里面**。
 2. **谁进去**：凡改 `crates/` 的实现卡排队进 worktree，一次一人；`docs/spec`、`docs/findings` 类卡**不进 worktree**，继续在主线串行提交（不碰 `crates/`，不会冲突）。
-3. **lane 内验证**：只跑本卡验收命令（`cargo test -p game-core`、单案 `tools/l4_diff_run.py run <case>`、必要的 `--skip-emu` 子集）；**不跑全量 L4、不占 Mesen 单实例**（要跑就排队，Mesen 单实例是硬约束）；不生成或修改 `data/status/*` 账本与 `gates/`。
+3. **lane 内验证**：只跑本卡验收命令（`cargo test -p legacy-core`、单案 `tools/l4_diff_run.py run <case>`、必要的 `--skip-emu` 子集）；**不跑全量 L4、不占 Mesen 单实例**（要跑就排队，Mesen 单实例是硬约束）；不生成或修改 `data/status/*` 账本与 `gates/`。
 4. **收口**：lane 分支上按逻辑拆 commit（一个 commit 一个可回滚改动），submit 时贴「分支名 + commit sha 列表 + lane 内验收输出 + 已知未验证项」；**开发者不自行 pick**。
 5. **PMO pick**：主线干净时 `git cherry-pick`（按 commit 顺序）→ 主线复跑 `gates/cli.py check`（PASS24/0/3/1）+ 本卡验收命令 + `run-all` 不新增 → 交对影验**主线**（不是 worktree）。
 6. **通过后**：worktree `reset --hard` 到最新 main（必要时删掉重建），才派下一张实现卡；不通过则 `git revert` 该 pick，worktree 留着继续修。
@@ -94,7 +94,7 @@
 
 | 卡类型 | 验收命令 | 期望数字 | 备注 |
 |---|---|---|---|
-| `crates/game-core` 逻辑 | `cargo test -p game-core` | 全绿，且不少于当前基线（`gates` 的 `rust-tests` 行为准） | 单 crate 与 workspace 口径不同，两个数都贴 |
+| `crates/legacy-core` 逻辑 | `cargo test -p legacy-core` | 全绿，且不少于当前基线（`gates` 的 `rust-tests` 行为准） | 单 crate 与 workspace 口径不同，两个数都贴 |
 | 渲染/时序 | `python3 tools/l4_diff_run.py run cases/<case>.txt` | 目标格 0 px，其它格不回退 | 跑前确认无并发 Mesen |
 | 采集/时序变更 | `python3 tools/l4_diff_run.py run-all --skip-emu` | match ≥171 / 172，无新增格 | 全量 emu 腿排队串行 |
 | 内存声明 | `python3 tools/nes_map_check.py --list` | `Owner + Unmodeled + Undeclared == 2272`（View 与 Owner 重叠、only-view=0，不参与求和），Undeclared 只降不升 | 账本用 `--write` 生成，不手改 |
@@ -115,7 +115,7 @@
 | **B2 世界/房间补齐** | `areas_common` 剩余未端口 + 房间过渡/滚动相关 | `unported` ≤500；`case-elev-norfair-transition`/scrollseam 用例保持全 0 | 任一 L4 格回退 ⇒ 停止并定位层 |
 | **B3 引擎帧账与声音** | `prg7_engine` 中帧预算相关子集 + 声音寄存器封装（无像素面，靠 APU 写入 trace 验） | `Unmodeled` 387 → ≤300；`check` 保持 PASS24 | 时序类改动使 f2084 前移 ⇒ 回退 |
 
-**必须串行的部分**：同目录改动（`crates/game-core/src/<dir>/`）、同账本改动（`data/status/nes_map.json`）、门禁改动（`gates/`）——这三类不允许两卡同时在途。
+**必须串行的部分**：同目录改动（`crates/legacy-core/src/<dir>/`）、同账本改动（`data/status/nes_map.json`）、门禁改动（`gates/`）——这三类不允许两卡同时在途。
 
 ## 6. 待决与风险
 

@@ -92,7 +92,7 @@ PY
 
 | # | `bank:addr` | 例程 | xref | 调用者（代表） | 系统 | 影响面 | 最小验收 |
 |---|---|---|---|---|---|---|---|
-| 7 | `07:C2C5` | `Amul16` | 19 | `SetDoorEntryInfo`、`UpdateDoor`、`AddHealth`、`HorzAccelerate`、`DrawStructRow`、`Hex16ToDec` | math | 8×8→16 位乘；速度/加速度/坐标/门位移的公共算子 | `cargo test -p game-core`（新增单测） |
+| 7 | `07:C2C5` | `Amul16` | 19 | `SetDoorEntryInfo`、`UpdateDoor`、`AddHealth`、`HorzAccelerate`、`DrawStructRow`、`Hex16ToDec` | math | 8×8→16 位乘；速度/加速度/坐标/门位移的公共算子 | `cargo test -p legacy-core`（新增单测） |
 | 8 | `07:C2BF` | `Adiv16` | 17 | `WriteVRAMString`、`CheckHealthStatus`、`DisplayHUD`、`DrawStructRow`、`DrawTileBlast`、`DoSparkleSpriteCoord` | math | 16÷8 位除 + 商余；HUD/密码/坐标换算 | 同上 |
 | 9 | `07:C2C6` | `Amul8` | 6 | `UniqueItemFound`、`SamusHasItem`、`DoOneDoorScroll`、`GetEnemyIsHitFlags`、`SamusProjectileHitDoorOrStatue` | math | 8×8→16 位乘；道具/存档码/门滚动 | 同上 |
 | 10 | `07:C2C0` | `Adiv8` | 5 | `WriteDoorBGTiles_Common`、`DoSparkleSpriteCoord`、`UniqueItemFound`、`EndOfRoomHorizontal` | math | 8 位除法；门背景砖/滚动列 | 同上 |
@@ -127,10 +127,10 @@ PY
 
 | 批 | 条目 | 写面（预估） | 分批依据 | 可否独立验收 |
 |---|---|---|---|---|
-| B1 | 1–6（PPU/帧时序 6） | `crates/game-core/src/frame/`（+ `ppu`） | 都是「一次调用、无状态机」的原语；成对（ScreenOff/On、WaitNMIPass）必须同批，否则密码屏会出现半套 | 是：`case-password-justin` 三位点可判 |
-| B2 | 7–13（数学/表 7） | `crates/game-core/src/frame/`（数学工具，建议独立模块） | 纯函数、可单测、被 19/18/17 次引用；**B1/B3 都依赖它**（`TwosComplement` 被 `EnemyMove`、`SamusMove*` 调用） | 是：新增单测 + `cargo test -p game-core` |
-| B3 | 14–20（敌人公共 7） | `crates/game-core/src/enemy/` | 全部 shared（bank01–05 同址），同一份 Rust 实现要覆盖 5 个 bank 的调用；`UpdateEnemyCommon` 与 `noMove` 必须同批 | 是：敌人相关 L4 案（crawl/killenemy/jumpledge） |
-| B4 | 21–24（音频 + 玩家 4） | `crates/game-core/src/audio/`（+ `samus`） | 音频与玩家死亡/子弹是两条独立链；放最后是因为它们不阻塞 B1–B3 的验收 | 是：`gates/cli.py trace`（APU 面）+ collide/shoot 案 |
+| B1 | 1–6（PPU/帧时序 6） | `crates/legacy-core/src/frame/`（+ `ppu`） | 都是「一次调用、无状态机」的原语；成对（ScreenOff/On、WaitNMIPass）必须同批，否则密码屏会出现半套 | 是：`case-password-justin` 三位点可判 |
+| B2 | 7–13（数学/表 7） | `crates/legacy-core/src/frame/`（数学工具，建议独立模块） | 纯函数、可单测、被 19/18/17 次引用；**B1/B3 都依赖它**（`TwosComplement` 被 `EnemyMove`、`SamusMove*` 调用） | 是：新增单测 + `cargo test -p legacy-core` |
+| B3 | 14–20（敌人公共 7） | `crates/legacy-core/src/enemy/` | 全部 shared（bank01–05 同址），同一份 Rust 实现要覆盖 5 个 bank 的调用；`UpdateEnemyCommon` 与 `noMove` 必须同批 | 是：敌人相关 L4 案（crawl/killenemy/jumpledge） |
+| B4 | 21–24（音频 + 玩家 4） | `crates/legacy-core/src/audio/`（+ `samus`） | 音频与玩家死亡/子弹是两条独立链；放最后是因为它们不阻塞 B1–B3 的验收 | 是：`gates/cli.py trace`（APU 面）+ collide/shoot 案 |
 
 **首批建议顺序：B2（数学 7 条）→ B1（PPU 6 条）→ B3（敌人公共 7 条）→ B4。**
 

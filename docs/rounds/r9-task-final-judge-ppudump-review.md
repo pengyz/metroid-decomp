@@ -41,7 +41,7 @@
 
 ## 4. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**438 passed / 0 failed**（game-core 404+3+27+4）。
+- `cargo test --workspace`：**438 passed / 0 failed**（legacy-core 404+3+27+4）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 
 ## 裁定

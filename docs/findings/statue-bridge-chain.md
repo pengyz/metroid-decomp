@@ -25,9 +25,9 @@
 
 | 位置（HEAD） | 现状 | 缺什么 |
 |---|---|---|
-| `crates/game-core/src/enemy/framework.rs:520` `enemy_complete_death` | 直接 `status←Pickup`、`data0D←$60`、抽 1/16、按 `PickupTypeTable` 选掉落 | 完全没有 `lda prevStatus / asl / bmi LDD75` 这一支：小 Boss 死亡被当成普通敌炸成掉落物 |
-| `crates/game-core/src/world/room_draw.rs:823` `load_enemy`（`GetEnemyType ; 07:EB28`）| 只写 `specialAttribs←etype&$C0` 与 `type←etype&$3F` | 缺「小 Boss 雕像已击败 ⇒ 整条敌记录不装载」的门，也缺 `KraidRidleyPresent←1` |
-| `crates/game-core/src/world/statue.rs` | **已完整端口** `UpdateAllStatues`（含 `$54`、8 块 TileBlast、`StatueTileBlastRoomRAMPtr*` 表）与 `UpdateStatue_Raise` 的 `ora #$80` | 无缺口——桥的读侧本来就存在，缺的是上游「状态被写出来」 |
+| `crates/legacy-core/src/enemy/framework.rs:520` `enemy_complete_death` | 直接 `status←Pickup`、`data0D←$60`、抽 1/16、按 `PickupTypeTable` 选掉落 | 完全没有 `lda prevStatus / asl / bmi LDD75` 这一支：小 Boss 死亡被当成普通敌炸成掉落物 |
+| `crates/legacy-core/src/world/room_draw.rs:823` `load_enemy`（`GetEnemyType ; 07:EB28`）| 只写 `specialAttribs←etype&$C0` 与 `type←etype&$3F` | 缺「小 Boss 雕像已击败 ⇒ 整条敌记录不装载」的门，也缺 `KraidRidleyPresent←1` |
+| `crates/legacy-core/src/world/statue.rs` | **已完整端口** `UpdateAllStatues`（含 `$54`、8 块 TileBlast、`StatueTileBlastRoomRAMPtr*` 表）与 `UpdateStatue_Raise` 的 `ora #$80` | 无缺口——桥的读侧本来就存在，缺的是上游「状态被写出来」 |
 
 ## 2. ROM 原文（A 级）
 
@@ -103,7 +103,7 @@ Lx228:
 
 ## 3. 实装（只改两处业务文件）
 
-### 3.1 `crates/game-core/src/enemy/framework.rs`
+### 3.1 `crates/legacy-core/src/enemy/framework.rs`
 
 - 新增 `mini_boss_killed`（`LDD75`）：
   - `DIVERGENCES.push(0x0CBF9)` 记 `PowerUpMusic`（声包未端口，与 `world/update.rs` 的拾取音乐同口径）；
@@ -115,7 +115,7 @@ Lx228:
   `LDD5B` 回收（`cur_area()==3` 的 Tourian 配额重置支路未端口且对 Kraid/Ridley 不可达 ⇒
   `DIVERGENCES.push(0x0DD5B)` 后按 `RemoveEnemy` 处理）。
 
-### 3.2 `crates/game-core/src/world/room_draw.rs`
+### 3.2 `crates/legacy-core/src/world/room_draw.rs`
 
 `load_enemy` 在写完 `specialAttribs` 之后、写 `type` 之前插入：
 
@@ -134,14 +134,14 @@ bit6 敌记录，所以这条行为实际不可达。
 
 ## 4. 单测（6 条，字段级）
 
-`crates/game-core/src/enemy/framework.rs` `mod tests_mini_boss_kill`：
+`crates/legacy-core/src/enemy/framework.rs` `mod tests_mini_boss_kill`：
 
 1. `kraid_kill_writes_statue_blink_and_missiles`：区号 2 + `prevStatus=0x41` ⇒ `statue_status_word(0)==1`、
    Ridley 槽仍 0、`$0108==2`、导弹 10→85、上限 20→95、槽状态 `NoEnemy`（不是 Pickup）。
 2. `ridley_kill_writes_own_statue_slot`：区号 4 ⇒ `statue_status_word(1)==2`、Kraid 槽仍 0。
 3. `tough_non_miniboss_uses_pickup_path`：`prevStatus=0x81`（只有 tough 位）⇒ 雕像与导弹都不动。
 
-`crates/game-core/src/world/room_draw.rs` `mod tests_statue_gate_and_bridge`：
+`crates/legacy-core/src/world/room_draw.rs` `mod tests_statue_gate_and_bridge`：
 
 4. `load_enemy_skips_miniboss_when_statue_already_defeated`：`$687B=1`、etype=`0x48` ⇒ 槽保持空。
 5. `load_enemy_loads_miniboss_and_marks_present`：`$687B=0` ⇒ 装载（status=1）且 `KraidRidleyPresent==1`。
@@ -160,8 +160,8 @@ bit6 敌记录，所以这条行为实际不可达。
 ## 6. 复跑命令
 
 ```bash
-cargo test -q -p game-core --lib mini_boss_kill
-cargo test -q -p game-core --lib statue_gate_and_bridge
+cargo test -q -p legacy-core --lib mini_boss_kill
+cargo test -q -p legacy-core --lib statue_gate_and_bridge
 cargo test -q --workspace
 python3 gates/cli.py check
 python3 tools/l4_diff_run.py run-all

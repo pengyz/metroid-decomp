@@ -25,7 +25,7 @@
 ## 1. 方案 A 实测（A 级，逐帧原始值）
 
 补丁应用方式：`analysis/verify/344/engine-fc-epoch.patch` 是**整文件副本**（604 行，
-非 diff），覆盖 `crates/game-core/src/frame/engine.rs` 后编译。新增
+非 diff），覆盖 `crates/legacy-core/src/frame/engine.rs` 后编译。新增
 `FIRST_ENGINE_FRAME_COUNT=184`、`first_engine_fc_aligned`、
 `align_first_engine_frame_count()`（`MainRoutine==3` 时写 FC=184，仅一次），
 两处主循环调用后调用。
@@ -33,7 +33,7 @@
 h3 调度（`/tmp/h3_354.sched`，与 `tests/h3_enemy_slot_anchor.rs` 同形 800 帧）：
 
 ```bash
-cargo run -q -p game-core --bin rust_screenshot -- \
+cargo run -q -p legacy-core --bin rust_screenshot -- \
   --schedule /tmp/h3_354.sched --out /tmp/h3_354 --state-out /tmp/h3_354.state.jsonl
 ```
 
@@ -89,7 +89,7 @@ python3 tools/tas_replay_diff.py replay \
 ## 4. 基线（当前 HEAD，未打补丁）
 
 - `python3 gates/cli.py check`：PASS=24 FAIL=0 SKIP=3 TOLERATED=1。
-- `cargo test -p game-core --lib`：1243 passed。
+- `cargo test -p legacy-core --lib`：1243 passed。
 - TAS2400（FCEUX 腿，`--start 28`）：首分歧 f1861 `$0401` 8B，536/2362。
 - L4（FCEUX 判据，`tools/l4_fceux_judge.py` 最新 #349 矩阵）：match 22/172、
   diff 150/172（沿用 #349 已验收读数；本卡未改 L4 采集）。
@@ -106,11 +106,11 @@ python3 tools/tas_replay_diff.py replay \
 
 ```bash
 # 方案 A 表（打完补丁再回滚）
-cp analysis/verify/344/engine-fc-epoch.patch crates/game-core/src/frame/engine.rs
-cargo run -q -p game-core --bin rust_screenshot -- --schedule /tmp/h3_354.sched --out /tmp/h3_354 --state-out /tmp/h3_354.state.jsonl
+cp analysis/verify/344/engine-fc-epoch.patch crates/legacy-core/src/frame/engine.rs
+cargo run -q -p legacy-core --bin rust_screenshot -- --schedule /tmp/h3_354.sched --out /tmp/h3_354 --state-out /tmp/h3_354.state.jsonl
 python3 analysis/verify/354/parse_h3.py /tmp/h3_354.state.jsonl
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --out /tmp/r354 --allow-rust-missing --start 28
-git checkout -- crates/game-core/src/frame/engine.rs
+git checkout -- crates/legacy-core/src/frame/engine.rs
 ```
 
 Evidence: `docs/spec/enemy-slot-phase-anchor.md` §2/§3（FCEUX f780–806 逐帧表、三锚）；

@@ -46,13 +46,13 @@
   +待用户裁）/影响（听觉面非像素验收面）/trace（apu_log 消费源指针）。
 - 桩证据核：game-shell/game-shell-pc/src/lib.rs **:3**（「音频=v1 桩（cpal 合成随件）」）
   / **:69**（PcAudio「写流记数不合成」）/ :191-194（drain_apu 仅搬运 apu_log）——
-  声音链 game-core 侧产出完备（域测钉）而壳层无合成输出=架构缺口头，定性成立；
+  声音链 legacy-core 侧产出完备（域测钉）而壳层无合成输出=架构缺口头，定性成立；
   Stage A 不修（扩展缝）符合 D2/A 纪律。
 
 ## 5. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**441 passed / 0 failed**（game-core **407**=404+3 新测——
-  任务书"407/0"即 game-core 口径 ✓）。
+- `cargo test --workspace`：**441 passed / 0 failed**（legacy-core **407**=404+3 新测——
+  任务书"407/0"即 legacy-core 口径 ✓）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 
 ## 裁定
@@ -63,7 +63,7 @@
 | 2 测有效性（speedY 锚+槽隔离断言） | pass |
 | 3 L4（34/53，旧面精确保持；右滚 10 点 0px=接缝负结果） | pass |
 | 4 BUG-090 合规+不修定性（lib.rs:3/:69/:191 桩证据） | pass |
-| 5 验证（441/0（game-core 407）；gates 13/0） | pass |
+| 5 验证（441/0（legacy-core 407）；gates 13/0） | pass |
 
 **verdict = pass**。
 

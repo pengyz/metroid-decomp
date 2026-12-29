@@ -23,7 +23,7 @@
 | C1 位值 | **pass** | ROM 直读 off=16+7*0x4000+(a-0xC000)：`07:CBB0=A9 04`、`07:CBB4=A9 10`、`07:CBC6=A9 01`；`07:D387=4C C6 CB`、`07:D3A5=4C B4 CB`；`CBE8 ORA $680,X` 且 X=1 ⇒ `$0681`。新测试把位改回旧值必红。 |
 | C2 RAM 域 | **pass（更正，非等价）** | `raw.rs:24/68` → `ram[a&0x7FF]`；`raw.rs:108/121` → `wram[(addr-0x6000)&0x1FFF]`。旧 release 下 `0x05D2` 落 `wram[0x5D2]` = CPU `$65D2`（`RoomRAMB $6400-$67FF`），与 `$05D2` 是两个数组（`state.rs:105-108`）；debug 下 usize 减法下溢 panic 属实。玩家不可观测（无 `weapon_wave_dir()` 读者），但旧码污染 RoomRAMB。 |
 | C3 电梯 roster | **partial** | 字节 `$D8F6=A9 01`、`$D8FA=20 3F C4`、`$D903=20 47 C4`、`$D906=20 B0 C8`、`$D909=20 BB C8`；核内确 2 处。**但** `elevator-y-2px.md` 仍写「删 2 处 / 3+2=5 门」而 `13f6f8b9` 父版断言 `bank_only+3` ⇒「删 3 处 / 3+3=6 门」，算术自相矛盾；`len==bank_only` 能抓「+1 门」但不建模 2 vs 3。 |
-| C4 回归 | **pass** | `cargo test -p game-core --lib`：1262 passed / 0 failed；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；全仓 `or_sfx_sq1_init(` 9 处逐条对位无 0x04 残留。 |
+| C4 回归 | **pass** | `cargo test -p legacy-core --lib`：1262 passed / 0 failed；`gates/cli.py check` PASS=25 FAIL=0 SKIP=3 TOLERATED=1；全仓 `or_sfx_sq1_init(` 9 处逐条对位无 0x04 残留。 |
 | C5 反向找茬 | **partial** | `memory.rs` 初版「同下标」字面真但易误读（同下标≠同存储）；「敌命中」取自 refs `constants.asm:159` 的 `sfxSQ1_EnemyHit`，未自证；commit message 写 PASS=24 而实测 25（初版 commit 的那次 check 确有 staged-surface FAIL，属过程数）；`$D8F5` 起点为 `BCC` 操作数。 |
 
 ## 3. 文档复核（v-r14-docs）

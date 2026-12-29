@@ -7,7 +7,7 @@
 ## 0. 结论
 
 1. **Rust 的 `BootPhase` 相位机在 f1 就结束**：`PreSpin` 只在 tick1 出现
-   （`crates/game-core/src/frame/engine.rs:157-160`），tick1 内联
+   （`crates/legacy-core/src/frame/engine.rs:157-160`），tick1 内联
    `boot_pre_spin` → `boot_post_spin` → 首迭代，tick 尾 `phase=MainLoop`
    （`engine.rs:187-203`）。从 f2 起所有帧都是 `MainLoop`，没有第二个 boot 相位。
 2. **f3/f7/f14 不是 Rust boot 等待帧。** 这三帧 Rust 的 `iter_span_left=0`、
@@ -209,7 +209,7 @@ python3 tools/tas_replay_diff.py replay \
 ```
 
 临时诊断补丁（不入库，只用于本文件 §1/§3/§4 的相位读数）：在
-`crates/game-core/src/frame/engine.rs` 的
+`crates/legacy-core/src/frame/engine.rs` 的
 `self.frame_index = self.frame_index.saturating_add(1);` 之后加：
 
 ```rust
@@ -228,7 +228,7 @@ if self.frame_index <= 35 {
 sha `b8a83a50…`。
 
 用 `/tmp/r207wt`（HEAD `f0f2fbcc` + 上述 eprintln）编译
-`cargo build -p game-core --bin rust_screenshot`，以
+`cargo build -p legacy-core --bin rust_screenshot`，以
 `--schedule /tmp/boot207.sched` 跑 40 帧；不带/带
 `--lag-oracle tools/lag_oracle/lag-frames.json` 各一次。
 

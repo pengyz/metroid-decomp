@@ -1,7 +1,7 @@
 # 房间结构记录、属性命令与雕像/管道（B5-c 规格）
 
 > 只读考证：ROM 字节（`rom/Metroid (USA).nes`，sha256 `e6e6b701…65b6`）+ 社区匹配反汇编（`refs/m1disasm/SRC/`）
-> + 现实现（`crates/game-data/`、`crates/game-core/src/world/`）。**本文件不改任何代码。**
+> + 现实现（`crates/game-data/`、`crates/legacy-core/src/world/`）。**本文件不改任何代码。**
 > 证据级别：**A** = 字节/汇编逐条一致；**B** = 代码语境推断；**C** = 未取证（§7）。
 > 接 #59 `docs/spec/room-data-format.md`（房间表/落位）与 #61 `docs/spec/doors-elevators.md`（门/升降台）。
 
@@ -210,17 +210,17 @@
 - 生成逻辑：在 `PipeBugHoles`（4 槽 ×8 B，`$0728`）里找 `status==$FF` 的空槽；写入 `enemySlot`（记录首字节高半字节）、
   `status`（虫型）、`y=(pos&$F0)|8`、`x=(pos<<4)|$00`、`hi=GetNameTableAtScrollDir`；指针前进 3 B。
 - 与敌槽的关系：虫洞不是独立槽，它**占用被指定敌槽的精灵位**（`enemySlot` 字段），所以「槽号」不是“管道自己的槽”。
-  `PipeBugHoles` 的 RAM 布局见 `crates/game-core/src/memmap/room_sprite_table_face.rs:11,154-199`（已 typed，B1-b 已有）。
+  `PipeBugHoles` 的 RAM 布局见 `crates/legacy-core/src/memmap/room_sprite_table_face.rs:11,154-199`（已 typed，B1-b 已有）。
 
 ## 6. 与现实现对照（事实表，不改代码）
 
 | 面 | ROM | Rust 现状 | 判定 |
 |---|---|---|---|
 | 结构指针表/元 tile 表/结构流 | `AreaPointers_ROM` + `StructPtrTable`/`MetatileDefs` | `crates/game-data/src/assets.rs:234 struct_ptr`、`:241 struct_ptrs`、`:248 metatile_defs`、`:266 structures`；烘焙源 `crates/game-data/src/extract.rs:544-556`（Br/Norfair）、`:578-579`（Kraid）、`:597-598`（Tourian）、`:616-617`（Ridley）；`assets.rs:183` 起拼接 `BR_STRUCTS` | 已端口 |
-| 结构绘制 | `DrawRoomObject`/`DrawStruct`/`DrawStructRow`/`DrawMetatile`/`UpdateAttrib` | `crates/game-core/src/world/room_draw.rs:172-246`（行头/元 tile/边界守卫 `:247-260`）；`metatile_defs` 按区取（`:219-226`） | 已端口 |
+| 结构绘制 | `DrawRoomObject`/`DrawStruct`/`DrawStructRow`/`DrawMetatile`/`UpdateAttrib` | `crates/legacy-core/src/world/room_draw.rs:172-246`（行头/元 tile/边界守卫 `:247-260`）；`metatile_defs` 按区取（`:219-226`） | 已端口 |
 | `$FD`/`$FF`/`$FE` 分节 | `DrawRoom ; 07:EAAA` | `room_draw.rs` 同一函数（§1.1 注释块） | 已端口 |
 | 雕像 | `LoadStatues` / `UpdateAllStatues` / `UpdateStatue` / 桥 | **未实现**（`grep -rni statue crates/` 只有 `sound/mod.rs` 的 `statue_raise_sfx_init`） | **未端口** |
-| 管道虫洞 | `LoadPipeBugHole` + `PipeBugHoles` 表 | 只有内存面 typed：`crates/game-core/src/memmap/room_sprite_table_face.rs:11,154-199`（4×8 B）；**没有** 记录加载/生成逻辑 | **未端口（仅 RAM 面）** |
+| 管道虫洞 | `LoadPipeBugHole` + `PipeBugHoles` 表 | 只有内存面 typed：`crates/legacy-core/src/memmap/room_sprite_table_face.rs:11,154-199`（4×8 B）；**没有** 记录加载/生成逻辑 | **未端口（仅 RAM 面）** |
 | 房间调色板/属性表 | `InitTables`/`AttribTableWrite` | `room_draw.rs` 内的属性表阶段（同文件 `$F0–$F4` 注释） | 已端口 |
 
 **差异列表**
@@ -323,8 +323,8 @@ grep -n "KraidStatueStatus  \|RidleyStatueStatus  \|StatuesBridgeIsSpawned" refs
 | 记录长度（各例程返回 A） | `GetEnemyData :8927`（`lda #$03`）、`SpawnDoorRoutine :9119`（`lda #$02`）、`SpawnElevatorRoutine :9120-9148`、`LoadStatues :9153-9182`、`LoadPipeBugHole :9215-9224`（`lda #$03`） |
 | 雕像 status 与密码 | `constants_ram.asm:569,1234-1235,1275`；`prg0_title.asm:1886-1929`；`prg7_engine.asm:6046-6056`（击败写 bit0） |
 | 雕像升起/桥 | `prg7_engine.asm:5191-5280`（UpdateAllStatues 与 UpdateStatue）、`:5290-5320`（UpdateStatue_Raise）、`:5426-5465`（UpdateAllStatues_Bridge） |
-| 管道虫洞 RAM 面 | `crates/game-core/src/memmap/room_sprite_table_face.rs:11,154-199` |
+| 管道虫洞 RAM 面 | `crates/legacy-core/src/memmap/room_sprite_table_face.rs:11,154-199` |
 | 区表/元 tile 表 | `refs/m1disasm/SRC/prg{1,2,3,4,5}_*.asm` 的 `AreaPointers_ROM` 段；`crates/game-data/src/extract.rs:544-556,578-579,597-598,616-617` |
-| Rust 绘制 | `crates/game-core/src/world/room_draw.rs:172-260` |
+| Rust 绘制 | `crates/legacy-core/src/world/room_draw.rs:172-260` |
 | 门计数更正（Br 29 vs #61 的 27） | `refs/m1disasm/SRC/brinstar/rooms.asm:83,248`（裸 `.byte $02,$A1`/`.byte $02,$B1`） |
 | ROM 身份 | `sha256 e6e6b701…65b6` |

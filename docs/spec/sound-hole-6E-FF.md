@@ -58,7 +58,7 @@ grep -nE '\$068[E-F]|\$069[0-9A-Fa-f]|\$06[ABCDEF][0-9A-Fa-f]' refs/m1disasm/SRC
 
 声音族的 ROM `.enum $0600` 在 `MusicContFlags=$068D` 结束；`$0685 MusicInitFlags` 才是最后一个命名旗标，`$0686 ScrewAttack0686`、`$0687 SpareMem0687`、`$0688-$068D` 是 cont flags。`SoundRamFace` 的 140 B 恰好是 `$0600-$068D`（`sound_ram_face.rs:29 FACE_END=0x068E`），边界正确。
 
-> 代码注释有两处把 `MusicInitFlags` 写成 `$0692`：`crates/game-core/src/frame/memory.rs:647`（“`MusicInitFlags`（`$0692`）”）与 `crates/game-core/src/enemy/mother_brain.rs:245`。ROM 的唯一标签是 `constants_ram.asm:1151 MusicInitFlags db ;$0685`；`$0692` 在本段内**没有标签、没有写点**。这是注释笔误，不是本段有语义；应由后续代码注释清理卡改，本卡不动 `crates/`。
+> 代码注释有两处把 `MusicInitFlags` 写成 `$0692`：`crates/legacy-core/src/frame/memory.rs:647`（“`MusicInitFlags`（`$0692`）”）与 `crates/legacy-core/src/enemy/mother_brain.rs:245`。ROM 的唯一标签是 `constants_ram.asm:1151 MusicInitFlags db ;$0685`；`$0692` 在本段内**没有标签、没有写点**。这是注释笔误，不是本段有语义；应由后续代码注释清理卡改，本卡不动 `crates/`。
 
 `$0683/$0684` 之所以有独立 owner，是因为 ROM 有 `SFXTriInitFlags/SFXMultiInitFlags` 标签、位语义和 `SoundInitFlags` typed 面；本段没有标签、没有位语义、没有消费者，**不应复制那种 owner 拆分**。
 

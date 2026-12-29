@@ -12,7 +12,7 @@
 - ROM 源：`refs/m1disasm/SRC/enemies/crawler.asm`（逐行；以下行号即该文件）、
   `refs/m1disasm/SRC/areas_common.asm`（`$8048` 表与 `EnemyMoveOnePixel*`）、
   `refs/m1disasm/SRC/prg7_engine.asm`（`EnemyCheckMoveDown` 等）。
-- Rust 源：`crates/game-core/src/enemy/crawler.rs`、`enemy/motion.rs`、`enemy/movement.rs`。
+- Rust 源：`crates/legacy-core/src/enemy/crawler.rs`、`enemy/motion.rs`、`enemy/movement.rs`。
 - 复跑：#574 的 `docs/findings/crawler-turn.md` §2 逐帧表；本文件只补 metatile 链的
   指令级地址，不重复那张表。
 

@@ -18,7 +18,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 - compared 2362；diverge 1920；首分歧 `{frame:467, field:"$0405", offset:5, emu:0, rust:64, diff_bytes:5}`
 - `card_e_animi_anchor` / `h3_enemy_slot_anchor` 在 HEAD 为 PASS。
 
-## §2 三个变体（每个变体后 `git checkout -- crates/game-core/src/frame/{tick,engine}.rs`）
+## §2 三个变体（每个变体后 `git checkout -- crates/legacy-core/src/frame/{tick,engine}.rs`）
 
 | 变体 | 改法 | 首分歧 | diverge | 锚 |
 |---|---|---|---|---:|---|

@@ -2,7 +2,7 @@
 
 ## 1. 现状分析（NES 架构概念携带（grep 实录））
 
-### 1.1 NES 架构概念携带（grep 实录（crates/game-core/src/））
+### 1.1 NES 架构概念携带（grep 实录（crates/legacy-core/src/））
 
 **memory 地址**（0x0400/0x6AF7 等（u16 地址字面））：
 - 0x0400/0x6AF7 等：u16 地址字面（NES memory 地址）

@@ -6,9 +6,9 @@
 
 ## 0 结论（可直接照做的最小规格）
 
-1. **插入点**：`crates/game-core/src/render/enemy_sprite.rs` 的 `draw_at`（`:60`）。在「帧指针/ctrl 已算出、半径与可见性判定之前」的位置，若 `place_idx == 1`（= `EnPlace1`，即该敌当前帧在爆散），执行
+1. **插入点**：`crates/legacy-core/src/render/enemy_sprite.rs` 的 `draw_at`（`:60`）。在「帧指针/ctrl 已算出、半径与可见性判定之前」的位置，若 `place_idx == 1`（= `EnPlace1`，即该敌当前帧在爆散），执行
    `Ens.data06 += 1`；若自增后 `== 0x19`，立刻调 `enemy_complete_death(mem, x)` 并**中止本帧绘制**。
-2. **必须同时删掉 update 面的自增**：`crates/game-core/src/enemy/framework.rs:394 update_enemy_explode` 里的 `:400-406`（`timer>=0x19 ⇒ complete_death`，否则 `set_data06(timer+1)`）。asm 的 `UpdateEnemy_Explode ; 07:F40D` 只有 `jmp ChooseEnemyAIRoutine`，自增**只在绘制面**；两处都留 ⇒ 每帧 +2。
+2. **必须同时删掉 update 面的自增**：`crates/legacy-core/src/enemy/framework.rs:394 update_enemy_explode` 里的 `:400-406`（`timer>=0x19 ⇒ complete_death`，否则 `set_data06(timer+1)`）。asm 的 `UpdateEnemy_Explode ; 07:F40D` 只有 `jmp ChooseEnemyAIRoutine`，自增**只在绘制面**；两处都留 ⇒ 每帧 +2。
 3. **spawn 不补清零**：ROM 的敌人装载路径（`LEB4D ; 07:EB4D`）不写 `$0406`；本跑 f1573→f1574 的残值 `1` 跨 spawn 保留（A 级）。Rust 侧的 spawn（`world/room_draw.rs:828-895`）也不要加 `set_data06(0)`。
 4. **`place` 不是 RAM 字段**：它由当前帧数据的**控制字节低 4 位**在绘制期算出（`GetSpriteCntrlData ; 07:DCC3`），`_id_EnPlace1 = 1`（sym）。没有任何代码为「place」单独存字节，因此不需要新增 RAM 映射。
 5. **验收预测**：修好后 f1574 应相等，`f1575–f1600` 连续 `equal`；若 f1574 仍差 ⇒ 插入点没命中（见 §5 P2）；若爆散敌死亡帧整体提前/延后 ⇒ 双计或死亡搬错（§5 P3）。
@@ -269,7 +269,7 @@ python3 tools/scenario_run.py run /tmp/probe151.txt --timeout 900
 cat analysis/traces/probe151.ctwrite.log
 ```
 
-测试面：`cargo test -p game-core` 全绿；若 §2.3 改了 `tests_chunky_explode_timer`，先红后绿（改测试与改实现同一 commit，commit message 写清「自增从 update 面搬到 draw 面」）。
+测试面：`cargo test -p legacy-core` 全绿；若 §2.3 改了 `tests_chunky_explode_timer`，先红后绿（改测试与改实现同一 commit，commit message 写清「自增从 update 面搬到 draw 面」）。
 
 ## 7 边界与未覆盖
 

@@ -189,7 +189,7 @@ PY
 
 `UpdateEnData1F 07:F676`：`L977B[type] <<1 <<3 & $C0` ⇒ `data1F` 的 bit6/bit7，供 `EnemyFlipAfterDisplacement` 与 `EnemyIfMoveFailed` 决定位移符号（#16 已修 Rust `sidehopper.rs` 的判据）。`LoadTableAt977B` 自身返回 `L977B[type] <<1`，故调用点测的是原字节 bit6。
 
-## 4. Rust 对照（`crates/game-core/src/enemy/`）
+## 4. Rust 对照（`crates/legacy-core/src/enemy/`）
 
 | 面 | ROM 锚 | Rust | 状态 |
 |---|---|---|---|
@@ -239,7 +239,7 @@ grep -n "enemyStatus_" refs/m1disasm/SRC/constants.asm
 grep -n "sta EnsExtra.0.status,x" refs/m1disasm/SRC/prg7_engine.asm
 
 # 5.4 Rust 侧接线
-grep -rn "choose_enemy_ai" crates/game-core/src/enemy/framework.rs
+grep -rn "choose_enemy_ai" crates/legacy-core/src/enemy/framework.rs
 grep -n "pub fn enemy_" crates/game-data/src/assets.rs
 ```
 

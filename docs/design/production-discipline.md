@@ -6,7 +6,7 @@
 
 ## P1 仪器与被测物分离（Instrument/Tested-Object Separation）
 
-- **仪器**（差分测试/golden/fixture/门禁）与**被测物**（game-core 实现）必须分离。
+- **仪器**（差分测试/golden/fixture/门禁）与**被测物**（legacy-core 实现）必须分离。
 - 禁止仪器代码混入被测物（verify_shim 内 is_caseN=fixture 输入签名特判=仪器混入）。
 - golden 来源必须独立于实现（fixture 值从 cases.jsonl 机械提取=独立来源）。
 
@@ -27,7 +27,7 @@
 | # | 机制 | 内容 |
 |---|---|---|
 | D1 | golden 溯源锚定 | golden 来源独立可查（fixture 值从 cases.jsonl 机械提取比对——捕获洞面（a3-028 洞类比）待核） |
-| D2 | 修改面隔离 | 仪器修改（门禁/golden/fixture）与被测物修改（game-core）分开 commit（AGENTS.md §9 门禁改动单独 commit） |
+| D2 | 修改面隔离 | 仪器修改（门禁/golden/fixture）与被测物修改（legacy-core）分开 commit（AGENTS.md §9 门禁改动单独 commit） |
 | D3 | 分母完整性 | 机械分母（S/D 面）+声明性覆盖（B/R 面）——两面显式区分（AGENTS.md D7） |
 | D4 | 探针再生 | 差分测试探针可再生（oracle/Mesen2 capture 可复现——Mesen2 trace 为 A 级证据） |
 | D5 | 仪器校准 | 仪器自身校准（gates/check_no_overfit.py 自测命中实录（样本实录全中）=校准证据） |

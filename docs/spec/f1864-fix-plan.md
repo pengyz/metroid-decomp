@@ -36,7 +36,7 @@ Task：#259（tsk_01M8QXDCRHQFBQ58ZRD242）
 - 生成/传送写点：`LEB4D ;07:EB4D`（`prg7_engine.asm:8937-8941`）只在新敌生成/传送时写 y/x；本帧没有生成（否则整槽 Y 会同时变，观测只 X 差1）。
 - `data05` bit6（`$0405/$0425/$0435/$0445/$0455`）：`UpdateEnemy_UpdateEnData05Bit6 ;07:F3AA`（`prg7_engine.asm:10728-10744`）每帧 `eor FrameCount` 后写回；所以它和 X 同时相差一个更新拍。
 - Crawler 移动门：`CrawlerAIRoutine_ShouldCrawlerMove ;07:F852`（`prg7_engine.asm:11689-11701`）`(slot>>3 + FrameCount)>>1 &3`；`and #$03 / beq @exit` ⇒ 每4拍只动若干次。FC 领先1会改变门的相位，X 因此差1。
-- Rust 对应：`crates/game-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right`（X 写点）；`crates/game-core/src/enemy/crawler.rs:29 crawler_move_gate`；`crates/game-core/src/frame/tick.rs` 的 `FRAME_COUNT` 自增。Rust 的世界更新在 `tick.rs::main_loop_iter` 内，span 帧只 `iter_span_left -= 1`（`frame/engine.rs:232-247`；`:188-196` 是 `BootPhase::AwaitNmi` 的 boot_post 分支，别改错）。
+- Rust 对应：`crates/legacy-core/src/enemy/motion.rs:676 enemy_move_one_pixel_right`（X 写点）；`crates/legacy-core/src/enemy/crawler.rs:29 crawler_move_gate`；`crates/legacy-core/src/frame/tick.rs` 的 `FRAME_COUNT` 自增。Rust 的世界更新在 `tick.rs::main_loop_iter` 内，span 帧只 `iter_span_left -= 1`（`frame/engine.rs:232-247`；`:188-196` 是 `BootPhase::AwaitNmi` 的 boot_post 分支，别改错）。
 
 ## 3. FC 相位证据
 
@@ -73,7 +73,7 @@ if frame_is_lag_like_emu() {
 
 1. `frame_is_lag_like_emu()` 必须用**同一套 cycle/掉帧判据**（不得按固定帧号/房间特判）；当前证据只能钉 f1860 这一拍，落地卡必须先用 NMI/体 cycle 探针把判据写成可复算条件。
 2. 跳过的是**整次** `main_loop_iter`（含 `FrameCount` 自增）；不能只补/不补 `UpdateWorld` 而让 FC 继续走——#245 的 E1/E2 已证明半修会留下 6B/12B。
-3. 不得改 `crates/game-core/src/enemy/` 的任何写点；不得改比较工具口径。
+3. 不得改 `crates/legacy-core/src/enemy/` 的任何写点；不得改比较工具口径。
 
 ## 5. 可证伪判据
 

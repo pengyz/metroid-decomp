@@ -15,7 +15,7 @@
 ### 第二步：跑测试（cargo test（实测输出原文（A 级）））→**失败**（实现未完成）
 
 ```
-error: could not compile `game-core` (lib test) due to 9 previous errors; 606 warnings emitted
+error: could not compile `legacy-core` (lib test) due to 9 previous errors; 606 warnings emitted
 E0425（apply_common_table/get_common_table/apply_common_write 未实现（TDD 预期失败（实现未完成）））
 ```
 

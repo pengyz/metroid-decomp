@@ -7,7 +7,7 @@
 
 ```console
 $ grep -rn "LDD5B\|0x0DD5B" crates/ docs/spec/tourian-gate.md
-crates/game-core/src/enemy/framework.rs:578:        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0DD5B));
+crates/legacy-core/src/enemy/framework.rs:578:        crate::frame::DIVERGENCES.with(|d| d.borrow_mut().push(0x0DD5B));
 docs/spec/tourian-gate.md:196（§5 抄 ROM）
 docs/spec/tourian-gate.md:217（「Rust 侧该支路未端口」）
 docs/spec/tourian-gate.md:223（§6 表：A 级 ROM 原文 + B 级 Rust 缺失）
@@ -44,7 +44,7 @@ Lx140:
 ## 3. 卡面与 ROM 的两处差异（按 ROM 实现）
 
 1. **掩码 vs 精确比较**。卡面写 `InArea & 0x0F == 3`；ROM 是 `cmp #$13`。`InArea` 高半字节带
-   「进区方向」等附加位（见 `crates/game-core/src/frame/mod.rs:42-46` 的 `cur_area` 文档，以及
+   「进区方向」等附加位（见 `crates/legacy-core/src/frame/mod.rs:42-46` 的 `cur_area` 文档，以及
    `set_in_area_raw` 的存在），`$10` 位有语义。实现按 ROM 比对**原值**：`world::tourian_quota::in_tourian`
    只在 `InArea == $13` 时成立；单测 `in_area_with_other_high_bits_is_not_tourian` 用 `InArea=$1F`
    （低半字节仍是 3）钉住「非 Tourian」。
@@ -58,16 +58,16 @@ Lx140:
 
 ## 4. 实现
 
-- 新模块 `crates/game-core/src/world/tourian_quota.rs`（写面：`crates/game-core/src/world/`）：
+- 新模块 `crates/legacy-core/src/world/tourian_quota.rs`（写面：`crates/legacy-core/src/world/`）：
   - `in_tourian(mem)`：`InArea == $13`。
   - `ldd5b(mem) -> QuotaReset`：非 Tourian ⇒ `Remove`；Tourian ⇒ 写四字节
     （`$96/$95←0`、`$93/$94←1`）后返回 `Retry`（没有第三出口）。
-- 挂钩（**卡面原写面之外，已在 #117 thread seq1/seq2 报 PMO 待裁**）：`crates/game-core/src/enemy/framework.rs`
+- 挂钩（**卡面原写面之外，已在 #117 thread seq1/seq2 报 PMO 待裁**）：`crates/legacy-core/src/enemy/framework.rs`
   的 `enemy_complete_death` 里 `if r < 0x10` 分支改为 `match world::tourian_quota::ldd5b(mem)`：
   `Remove` ⇒ 回收槽（原行为）；`Retry` ⇒ 继续走下面的 `LDD30` 生成。小 Boss 支路同样改走这个调用
   （非 Tourian ⇒ `NoEnemy`，与原行为一致；Tourian 臂对 Kraid/Ridley 不可达）。
   逻辑全在 `world/`，framework 侧只有这一个 match（+11/−3 行）。
-- typed 访问器（同上待裁）：`crates/game-core/src/frame/memory.rs` 追加 `in_area_raw`、`random1`/`set_random1`、
+- typed 访问器（同上待裁）：`crates/legacy-core/src/frame/memory.rs` 追加 `in_area_raw`、`random1`/`set_random1`、
   `pickup_{missile,energy}_qty_{max,cur}` 的 get/set。理由：新文件若直接 `read_ram/write_ram`，
   `raw-surface` 判「新文件接入裸面 5 处」、`arch-coupling` 判「新增直接依赖 `RANDOM1`/`IN_AREA`」；
   `frame/memory.rs` 是 `tools/raw_surface.py` 的 EXEMPT 边界件。
@@ -77,7 +77,7 @@ Lx140:
 ## 5. 验收读数（A）
 
 ```console
-$ CARGO_TARGET_DIR=/home/peng/workspace/wt-117-target cargo test -q -p game-core --lib tourian_quota
+$ CARGO_TARGET_DIR=/home/peng/workspace/wt-117-target cargo test -q -p legacy-core --lib tourian_quota
 running 8 tests ........  test result: ok. 8 passed; 0 failed; 0 ignored; 1130 filtered out
 ```
 

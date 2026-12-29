@@ -59,10 +59,10 @@ Samus 域）。
   （最大风险）**：NMI 超时→主循环被截断→帧不一致（L4 diff 直接红）。记账=**NMI 周期数
   上限**（trace 实测最大值 + 余量）。
 - **主循环预算**：29780.5 − NMI 实测周期 − vblank 窗口损失（PPU 等待）。
-- **记账实现**：game-core 虚拟时钟（D1（确定性））+每 tick 周期记账器（主循环/NMI 分账）
+- **记账实现**：legacy-core 虚拟时钟（D1（确定性））+每 tick 周期记账器（主循环/NMI 分账）
   （超预算=fail-loud（unported! 同形（bank:addr 定位）））。
 - **标定径**：Mesen2 cycle profiler 跑典型场景（跳跃/变球（L4 场景））→NMI/主循环周期
-  分布实录（docs/findings/（A 级实录））→常数入 game-core（cycle_budget 常量表）。
+  分布实录（docs/findings/（A 级实录））→常数入 legacy-core（cycle_budget 常量表）。
 
 ## 3. refs 引用（bank:addr 引证（A 级原文））
 

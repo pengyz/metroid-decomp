@@ -25,7 +25,7 @@
 4. **跨腿帧号不直接比**。A/B 腿各自的记录相位必须先声明再比较：
    - A 腿记录器现为「先 `frameadvance` 再读」⇒ 行 f = frame f 的**收工态**（旧版是开工前态，
      两者相差一行，混读会产生系统性的「漂移」假象）。
-   - B 腿 watch 为帧边界读；C 腿状态行 = tick `N-1` 收口（`crates/game-core/src/memmap/observe/frame_face.rs` 契约）。
+   - B 腿 watch 为帧边界读；C 腿状态行 = tick `N-1` 收口（`crates/legacy-core/src/memmap/observe/frame_face.rs` 契约）。
 5. **$0014 输入锁存面不得当帧轴判据**。它的最优点天然比状态面偏一行（两侧同属性）。
    2026-11-18 实测恒等式：**latch_offset == state_offset + 1**（biz post↔probe：状态 +1 / 锁存 +2；
    rust↔probe：状态 0 / 锁存 +1；pre↔probe 与 pre↔tmpaxis2 四组配对一致）。跨腿 `offsets` 必须取
@@ -190,7 +190,7 @@ bash tools/movie_ref/run_bizhawk_trace.sh "/tmp/m6725/eien86,alyosha,the8bitbeas
 python3 tools/l4_diff_run.py run <case 文件>
 
 # C 腿：Rust 状态行
-cargo run -q --release -p game-core --bin rust_screenshot -- --state-out /tmp/rust-states.jsonl ...
+cargo run -q --release -p legacy-core --bin rust_screenshot -- --state-out /tmp/rust-states.jsonl ...
 
 # 三方对比（每个相位都算，取最优并打印全部）
 python3 tools/movie_ref/compare_bizhawk_rust.py --bizhawk <A> --rust <C> --inputlog <inputlog>

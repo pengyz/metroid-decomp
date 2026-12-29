@@ -223,7 +223,7 @@ Lx140:                                ; Tourian
 
 ## 6. 与 PowerUp（Chozo 球）链的区别
 
-| 维度 | 敌人掉落（本文） | 特项/PowerUp（`crates/game-core/src/pickup/spawn.rs`） |
+| 维度 | 敌人掉落（本文） | 特项/PowerUp（`crates/legacy-core/src/pickup/spawn.rs`） |
 |---|---|---|
 | 载体 | 复用敌人槽（`Ens`+`EnsExtra`） | `PowerUps` 2 槽×8B @`$0748` + `PowerUpDraw` 对象 @`$0340` |
 | 生成 | `EnemyCompleteDeath 07:DCF5` | `ScanForItems 07:ED98`→`SpawnPowerUp 07:EDFE` |
@@ -240,7 +240,7 @@ Lx140:                                ; Tourian
 
 ### 7.1 已实现
 
-`crates/game-core/src/enemy/framework.rs`：
+`crates/legacy-core/src/enemy/framework.rs`：
 
 - `enemy_complete_death`（`:563-626`）：1/16 无掉、`status←Pickup`、`data0D←$60`、`type` 覆盖为 `0/$20`、`animFrame←PickupTypeTable[r&7]`；
 - `update_enemy_pickup`（`:461-540`）：`isHit & $24`、先 `RemoveEnemy` 再结算、导弹 `+2/+$1E` 与钳位、能量 `$0050/$0200/$0300`、`add_health`、`data0D` 每 4 帧递减、`ObjectCntrl` 闪烁。

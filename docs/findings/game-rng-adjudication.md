@@ -75,10 +75,10 @@ scenario_sha256=`25b5206a…68c9`、generated_lua_sha256=`038e047e…3b0`、done
 `oracle/subroutines/l2_cases.jsonl` `b-game-rng-*` 8 案（entry=bank07:C000，stops=[] 哨兵约定）：
 boot 首调用 / 双轴回绕 / RN1 过零 / RN2 自最大 / X 保存恢复+Y 不动 / 入参 A 死输入对照 /
 闭式 k=255 态 / 全零边界。**golden=闭式手推**（§2，算术机器核）**× ROM 执行独立裁定**
-（staging 期即 golden==ROM 全对——双腿交叉验证后 game-core 腿补齐转绿）。
+（staging 期即 golden==ROM 全对——双腿交叉验证后 legacy-core 腿补齐转绿）。
 **面外读写=0（严重-9④）**：写面契约={$2E,$2F}——C000 全 26B 流只寻址此二址
 （栈流量=机械不入面）；任一面外写都会打回 golden。
-TDD 留痕：staging RED=「8 条用例, 8 失败（game-core 缺移植函数 sub_GameRng）」→
+TDD 留痕：staging RED=「8 条用例, 8 失败（legacy-core 缺移植函数 sub_GameRng）」→
 GREEN=「8 条用例, 0 失败」；突变敏感性=已知坏例（缺实现）8/8 全抓。
 
 ## 5. N-0012 升级记录（C→A）与全状态面口径

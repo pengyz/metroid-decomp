@@ -29,7 +29,7 @@
   ```
 - 坐标公式（#59）：`y=(pos&0xF0)|8`、`x=(pos<<4)|$0C`；`$96` ⇒ `y=0x98`、`x=0x6C`。
 - WorldMap row14（`refs/m1disasm/SRC/prg0_title.asm:5133`）第 2 列=`0x17`，故 MapPos (14,2) 对应 room `0x17`。
-- Rust 生成点：`crates/game-core/src/world/room_load.rs:319` 调 `crate::pickup::spawn::scan_for_items`；`pickup/spawn.rs:38` 的 `scan_for_items` 读 `game_data::area::items` 烘焙表。代码路径存在，不是“id 未端口”。
+- Rust 生成点：`crates/legacy-core/src/world/room_load.rs:319` 调 `crate::pickup::spawn::scan_for_items`；`pickup/spawn.rs:38` 的 `scan_for_items` 读 `game_data::area::items` 烘焙表。代码路径存在，不是“id 未端口”。
 
 ## §2 Rust 实跑记录（当前树）
 

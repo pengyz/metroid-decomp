@@ -343,11 +343,11 @@ ScreenNmiOff ; 07:C45D : mask 关 → WriteAndWait → 再关 PPUCTRL VBLKNMI
 
 | asm | Rust 归宿 | 备注 |
 |---|---|---|
-| `GoMainRoutine ; 07:C114` 的 GameMode 早退 | `crates/game-core/src/frame/mainloop.rs` `game_main_routine` 头部 | 2026-11-11 补（A 级，`$1D≠0 ⇒ main_title_routine`） |
+| `GoMainRoutine ; 07:C114` 的 GameMode 早退 | `crates/legacy-core/src/frame/mainloop.rs` `game_main_routine` 头部 | 2026-11-11 补（A 级，`$1D≠0 ⇒ main_title_routine`） |
 | `$24` 消费点（帧界、先清后换） | 同上 `initialize_game_pending_bank_switch` 分支 + `crate::frame::boot::c4de_unit` | 2026-11-11 补 |
 | `MainRoutinePtrTable` 10 项 | 同上 `MAIN_ROUTINE_PTR_TABLE: [u16; 10]` | 值逐项与 `07:C141` 一致 |
-| `TitleRoutinePtrTable` 31 项 | `crates/game-core/src/frame/title_bridge.rs` + `crates/game-core/src/title/mod.rs` | 表项语义分离在 `title/mod.rs` |
-| `BankInitTable` 9 项 | `crates/game-core/src/frame/boot.rs` `init_bank0..5` | `InitBank2..5` 2026-11-11 补 |
+| `TitleRoutinePtrTable` 31 项 | `crates/legacy-core/src/frame/title_bridge.rs` + `crates/legacy-core/src/title/mod.rs` | 表项语义分离在 `title/mod.rs` |
+| `BankInitTable` 9 项 | `crates/legacy-core/src/frame/boot.rs` `init_bank0..5` | `InitBank2..5` 2026-11-11 补 |
 | `AreaInit → MoreInit` fallthrough | `game_main_routine` 的 `0 => { area_init(); more_init() }` | **代码正确**，但同行注释写「无 RTS fallthrough」与实现矛盾（§10 更正项） |
 | `WaitTimer` | `game_main_routine` 的 `9 => {…}` | `NextRoutine` 4/6 免起乐已按 asm |
 
@@ -358,7 +358,7 @@ ScreenNmiOff ; 07:C45D : mask 关 → WriteAndWait → 再关 PPUCTRL VBLKNMI
 | `GoMainRoutine` 前置的 START 暂停开关（3↔5）+ `jsr PauseMusic` | **完全缺失** | `mainloop.rs::game_main_routine` 头部无任何 `Joy1Change & START` 处理 ⇒ 游戏内按 START 不会暂停 |
 | `PauseMode ; 07:C9B1`（`$1E=5`） | **完全缺失** | `match mr` 无 `5` 臂 ⇒ `unported!("bank07:C9B1")`；Joy2 `A+UP` 门与 `EndTimer+1` 门都未落地 |
 | `PrepareGameOver ; 07:C9A6`（`$1E=4`） | **完全缺失** | 无臂、无纯函数层（全仓 grep 零命中） |
-| `GoPassword ; 07:C9C4`（`$1E=6`） | **逻辑已实现，接线缺失** | `crates/game-core/src/ui/password.rs` 有 `go_password()` + `go_password_writes()`（3 写点 `$1F/$24/$0680`，含穷举测试），但 `match mr` 无 `6` 臂 ⇒ 未被调用 |
+| `GoPassword ; 07:C9C4`（`$1E=6`） | **逻辑已实现，接线缺失** | `crates/legacy-core/src/ui/password.rs` 有 `go_password()` + `go_password_writes()`（3 写点 `$1F/$24/$0680`，含穷举测试），但 `match mr` 无 `6` 臂 ⇒ 未被调用 |
 | `IncrementRoutine ; 07:C155`（`$1E=7`） | 无臂（`inc $1E` 一行） | 真实流程中从未被走（MoreInit 用内联 `inc`），见 §10.6 |
 | `UpdateAge ; 07:C97E` | **完全缺失** | NMI 内年龄累加（`GameMode=0 ∧ $1E=3 ∧ FC==0` 时 24 位递增，最低位 `$D0` 溢出）未端口 |
 | `EndGame ; 00:9AA7`（`$1F=$1D`） | 未读 / 未端口 | 结局演出，Stage A 尾部 |

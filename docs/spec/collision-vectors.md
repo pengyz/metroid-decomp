@@ -1,6 +1,6 @@
 # f1301 判盒修复的 ROM 向量集（四组边界 + 16 位比较语义）
 
-> 卡 #136（tsk_01M8DB1TG112MHV9N9R38A）。给 #137（`crates/game-core/src/weapon/projectile.rs` 判盒修复）准备可执行向量与 ROM 判据。
+> 卡 #136（tsk_01M8DB1TG112MHV9N9R38A）。给 #137（`crates/legacy-core/src/weapon/projectile.rs` 判盒修复）准备可执行向量与 ROM 判据。
 > 规格来源：`docs/spec/f1301-fix-plan.md` §4（本文逐条对齐，见 §4）；ROM 原文 `refs/m1disasm/SRC/prg7_engine.asm:10366-10491`。
 
 ## 0 术语与调用约定

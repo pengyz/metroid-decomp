@@ -16,7 +16,7 @@
   - DrawRoom 0xFF 直终径：`DrawRoom: ; 07:EAAA`（:8666），`cmp #$FF / beq EndOfRoom`
     在 **:8670**（commit 写 :8672，偏 2 行，无实质影响）。
   - EnemyLoop 尾径：`cmp #$FF / beq EndOfRoom`（:8713）——双径同汇确认。
-- Rust `crates/game-core/src/frame/room.rs`：
+- Rust `crates/legacy-core/src/frame/room.rs`：
   - draw_room 0xFF 臂（:62-68）与 enemy_loop 0xFF 臂（:442-444）均调 `end_of_room(mem)`；
   - `end_of_room`（:480-495）写 `0x005A=0xF0` + `0x004A=SCROLL_DIR`——与 asm 双写面同形。
   - 已知已记账分歧：asm EndOfRoom 落入 EndOfRoomHorizontal/Vertical（kick）；Rust 侧
@@ -49,9 +49,9 @@
 
 ### 4. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**437 passed / 0 failed**（game-core 403 + 3 + 27 + 4；
+- `cargo test --workspace`：**437 passed / 0 failed**（legacy-core 403 + 3 + 27 + 4；
   = 修前基线 436 + 本 commit 新增 1 测，任务书"应 436"为修前口径，现树含新测故 437）。
-  注：commit message 写"全套件 403 passed"实为 game-core 单 crate 数，口径误记（不影响裁定）。
+  注：commit message 写"全套件 403 passed"实为 legacy-core 单 crate 数，口径误记（不影响裁定）。
 - `python3 gates/cli.py check`：**PASS=13 FAIL=0 SKIP=1 TOLERATED=2**，CHECK: PASS。
   - 复核过程记录：首次跑 check 与 run-all 并发，gate 读到半写 matrix 报 l4
     "新增 blocked"——run 完成后干净复跑即 PASS=13 FAIL=0；系复核操作时序 artifact，非产品分歧。
@@ -83,10 +83,10 @@ gates/cli.py check 复跑输出（PASS=13 FAIL=0）。
   **回退即红论证**：被测径内 `$4A` 唯一写点=end_of_room（room.rs:487）；
   FrameMemory::default ram 全零（state.rs:58-64）——0xFF 臂若回退旧内联
   `write_ram(0x5A,0xF0)`，`$4A` 读 0≠3 ⇒ 测红。mutation 有效性成立。
-- 实测：`cargo test -p game-core` 403 passed/0 failed（强测绿）；`gates/cli.py check`
+- 实测：`cargo test -p legacy-core` 403 passed/0 failed（强测绿）；`gates/cli.py check`
   PASS=13 FAIL=0。
 - findings 行号锚 :8725/:8672→:8727/:8670 更正核实（commit f2117b15 diff 在案）。
 - r9 needs_revision 唯一项（测试有效性）闭环。全四点 pass。
 
 Evidence: room.rs:1066-1076（强测）/state.rs:58-64（零初始化）/graphics.rs:46-48；
-cargo test -p game-core（403/0）；gates/cli.py check（PASS=13 FAIL=0）。
+cargo test -p legacy-core（403/0）；gates/cli.py check（PASS=13 FAIL=0）。

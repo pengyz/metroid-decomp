@@ -17,8 +17,8 @@
 
 Rust 侧落点：
 
-- A：`crates/game-core/src/enemy/metroid.rs:76-89`（`clamp_axis`），调用点 `metroid.rs:120-131`。
-- B：`crates/game-core/src/enemy/sidehopper.rs:51-74`（`enemy_flip_after_displacement`），入口 `sidehopper.rs:76-91`（`sidehopper_ai`）。
+- A：`crates/legacy-core/src/enemy/metroid.rs:76-89`（`clamp_axis`），调用点 `metroid.rs:120-131`。
+- B：`crates/legacy-core/src/enemy/sidehopper.rs:51-74`（`enemy_flip_after_displacement`），入口 `sidehopper.rs:76-91`（`sidehopper_ai`）。
 
 ROM 侧锚：
 
@@ -184,7 +184,7 @@ ROM：`MetroidAIRoutine` 的 x 限速段（`refs/m1disasm/SRC/enemies/metroid.as
 
 关键在 `CMP` **不写 A**：`lda #$00` 后 A 恒为 0，`sbc speedX` 得 `A = -speedX - (sub!=0)`，即负速的「幅值低字节」**只由整数速度与"小数是否非零"决定，丢掉小数值本身**。这是原版 quirk（D4 保真项），不是笔误可改。
 
-Rust：`crates/game-core/src/enemy/metroid.rs:76-89`
+Rust：`crates/legacy-core/src/enemy/metroid.rs:76-89`
 
 ```rust
 fn clamp_axis(speed: i8, sub: u8, max: u8) -> (i8, u8) {
@@ -270,7 +270,7 @@ ROM：`EnemyFlipAfterDisplacement ; 07:FB88`（`refs/m1disasm/SRC/prg7_engine.as
 
 即符号判据是**两路**：`data1F==0` 时用 `jumpDsplcmnt` 的符号；`data1F!=0` 时用 `data1F-1` 的 bit7。本帧 `data1F=$C0` ⇒ `$C0-1=$BF`，N=1 ⇒ 取负：`$08 → $F8` ⇒ `cmp $10` 进位 ⇒ **直接返回，不换动画**。emu 正是如此（1678 只做 idle 内续帧）。
 
-Rust：`crates/game-core/src/enemy/sidehopper.rs:51-74`
+Rust：`crates/legacy-core/src/enemy/sidehopper.rs:51-74`
 
 ```rust
 let mut d = mem.read_wram(sq + F_JUMP_DSPL);   // $6B01
@@ -316,7 +316,7 @@ if d >= 0x10 { return; }
 |---|---|---|
 | 残差只落精灵页 | A | §3，`ppu.hex` 分层全 0；`analysis/scratch-sprite-residual/*/*.oam.json` 的 `ppu` 字段 |
 | Tourian 首分歧 c=1682/g=1683，槽 0 x+2 | A | §1.3 命令；`case-sprite-t10.oam.json` |
-| Tourian 根因 = Metroid 钳位字节形 | A/B | `refs/m1disasm/SRC/enemies/metroid.asm:60-85`；`crates/game-core/src/enemy/metroid.rs:76-89`；§4.3 算账表与 §4.2 实测逐字节一致 |
+| Tourian 根因 = Metroid 钳位字节形 | A/B | `refs/m1disasm/SRC/enemies/metroid.asm:60-85`；`crates/legacy-core/src/enemy/metroid.rs:76-89`；§4.3 算账表与 §4.2 实测逐字节一致 |
 | Ridley 首分歧 c=1679/g=1680，槽 0 tile | A | §1.3 命令；`case-sprite-r37.oam.json` |
-| Ridley 根因 = 缺 `data1F` 门 | A/B | `refs/m1disasm/SRC/prg7_engine.asm:12271-12323`；`crates/game-core/src/enemy/sidehopper.rs:51-74`；§5.2 实测与 §5.3 推导一致 |
+| Ridley 根因 = 缺 `data1F` 门 | A/B | `refs/m1disasm/SRC/prg7_engine.asm:12271-12323`；`crates/legacy-core/src/enemy/sidehopper.rs:51-74`；§5.2 实测与 §5.3 推导一致 |
 | 两族独立 | B | §6（字段面互斥 + 代码位置分离） |

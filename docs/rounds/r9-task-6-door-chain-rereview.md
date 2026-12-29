@@ -104,12 +104,12 @@ Rust（`handler.rs:1350-1359`）：
 
 ## 附：本次复核使用的证据命令（可复现）
 
-- `git show ae6c982c -- crates/game-core/src/samus/handler.rs`（3 hunk）
+- `git show ae6c982c -- crates/legacy-core/src/samus/handler.rs`（3 hunk）
 - `git show ae6c982c -- docs/spec/subsystem-completeness-audit.md`
 - `sed -n '838,862p' refs/m1disasm/SRC/constants_ram.asm`（`.enum $0300` / Objects / Doors）
 - `sed -n '9190,9225p' refs/m1disasm/SRC/prg7_engine.asm`（Doors_RemoveIfOffScreen 全文）
 - python 只读 ROM：`0xED65` 21B、`0xF1F4` 8B（Xminus16）
-- `grep -rn DOORS_OFF crates/`（空）、`grep -n unported! crates/game-core/src/samus/handler.rs`
+- `grep -rn DOORS_OFF crates/`（空）、`grep -n unported! crates/legacy-core/src/samus/handler.rs`
 
 ## 复查后处置（lead 执行）
 

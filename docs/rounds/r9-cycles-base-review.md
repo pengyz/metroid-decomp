@@ -129,7 +129,7 @@ python 独立重算，`ship(model, balance)` 与 `legacy::*` 全等（未依赖 
 4. **【可登记遗留】`ABSX` 周期常量语义混用**（`cycles.rs:49`）：一个常量同时充当 `lda abs,x`(4) / `sta abs,x`(5) / `ror,asl abs,x`(7)。建议拆 `ABSX_R/ABSX_W/ABSX_RMW`，否则后续任何含 abs,x 写的例程都会系统性少数周期（本批 ENEMY/OBJ 两族已被污染）。
 5. **【可登记遗留】命名双轨**：`room.rs:58-61` 把 `LOAD_SHELL` re-export 成 `LOAD_SHELL_CYCLES`，而 `mainloop.rs:3145` **绕过 re-export** 直接写 `cycles::LOAD_SHELL`。同一值两个名字、两条访问路径；`LOAD_MT_FAST/LOAD_MT_FULL` 在两处同名（无 `_CYCLES` 后缀），`LOAD_BASE_CYCLES` 又留在 `room.rs` 无对应 model —— 「哪些是模型量、哪些是标定量」在命名上不可辨。你担心的 `LOAD_BASE_CYCLES` 与 `LOAD_SHELL` 语义混淆**当前不存在**（BASE 是 29000 的标定基底，SHELL 是 1300 的例程壳，值差 22 倍），但**命名不足以自证**，是下一批的风险面。
 6. **【可登记遗留】SHELL 未分解 ⇒ 「六处改成逐条」属过度宣称**：8 个上线值里 `LOAD_SHELL` 仍是纯旧值（1300），且安全网对它恒真（§3）。commit message 用「六处累加改 6502 逐条周期模型」，实际是 **7 个常量里 6 个有模型支撑、1 个（占载房壳成本）原样搬运**；建议措辞改为「房内热循环逐条化，壳待分解」。
-7. **【可登记遗留】`pub mod cycles` + 全部 `pub const fn model_*`** 成为 game-core 公开面，无 `#[doc(hidden)]`/`pub(crate)`；未来易被误当权威周期表引用。
+7. **【可登记遗留】`pub mod cycles` + 全部 `pub const fn model_*`** 成为 legacy-core 公开面，无 `#[doc(hidden)]`/`pub(crate)`；未来易被误当权威周期表引用。
 
 ## 6. 问题清单
 

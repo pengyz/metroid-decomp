@@ -37,7 +37,7 @@ Tourian **没有**普通可破坏方块（§5.4 双返回），破坏只发生�
 
 两条换算口径（全文一致，勿混）：
 
-- **区 bank 号**：Brinstar=0、Norfair=1、Tourian=**3**、Kraid=4、Ridley=5（`BankTable` 值 = bank+1，见 `crates/game-core/src/samus/handler.rs:1473` 实测桩表）。
+- **区 bank 号**：Brinstar=0、Norfair=1、Tourian=**3**、Kraid=4、Ridley=5（`BankTable` 值 = bank+1，见 `crates/legacy-core/src/samus/handler.rs:1473` 实测桩表）。
 - **`roomRAMPtr` 是"tile 指针"不是坐标**：命中判据直接比较指针（`Temp04_RoomRAMPtr`），因此移植必须保留
   "从当前 tile 指针做掩码比较"的写法，不能改写成"格坐标相等"（§10 陷阱二）。
 
@@ -55,7 +55,7 @@ Tourian **没有**普通可破坏方块（§5.4 双返回），破坏只发生�
 
 现状唯一机械来源：[data/status/routine_inventory.json](../../data/status/routine_inventory.json)（顶层 dict，
 `entries` 为 26 组；三组相关：`prg3_tourian` 60 条、`metroid` 11 条、`rinka` 4 条），
-并以 `grep -rn` 在 `crates/game-core/src/` 交叉确认。
+并以 `grep -rn` 在 `crates/legacy-core/src/` 交叉确认。
 
 | 状态 | 判据（三条同时成立才算） |
 |---|---|
@@ -67,7 +67,7 @@ Tourian **没有**普通可破坏方块（§5.4 双返回），破坏只发生�
 
 ```bash
 python3 -c "import json;d=json.load(open('data/status/routine_inventory.json'))['entries'];print({k:len(v) for k,v in d.items()})"
-grep -rn "tourian\|Tourian" crates/game-core/src/enemy/ai_table.rs | head
+grep -rn "tourian\|Tourian" crates/legacy-core/src/enemy/ai_table.rs | head
 ```
 
 ### 1.5 参与本链的源码文件清单（A 级：行数+角色）
@@ -90,7 +90,7 @@ grep -rn "tourian\|Tourian" crates/game-core/src/enemy/ai_table.rs | head
 | label | addr | asm 行 | 行数 | Rust | Rust 锚 |
 |---|---|---|---|---|---|
 | `GotoClearCurrentMetroidLatchAndMetroidOnSamus` | `03:95A8` | 97 | 2 | unported | — |
-| `GotoClearAllMetroidLatches` | `03:95AB` | 99 | 2 | candidate | crates/game-core/src/samus/handler.rs:1289 |
+| `GotoClearAllMetroidLatches` | `03:95AB` | 99 | 2 | candidate | crates/legacy-core/src/samus/handler.rs:1289 |
 | `GotoDeleteOffscreenRoomSprites_Tourian` | `03:95AE` | 101 | 2 | unported | — |
 | `GotoSpawnCannonRoutine` | `03:95B1` | 103 | 2 | unported | — |
 | `GotoSpawnMotherBrainRoutine` | `03:95B4` | 105 | 2 | unported | — |
@@ -101,9 +101,9 @@ grep -rn "tourian\|Tourian" crates/game-core/src/enemy/ai_table.rs | head
 | `AreaRoutine` | `03:95C3` | 116 | 4 | unported | — |
 | `TwosComplement_` | `03:95C6` | 120 | 4 | unported | — |
 | `Exit__` | `03:95CB` | 124 | 3 | unported | — |
-| `ChooseEnemyAIRoutine` | `03:95E5` | 163 | 21 | **ported** | crates/game-core/src/enemy/ai_table.rs:1 |
+| `ChooseEnemyAIRoutine` | `03:95E5` | 163 | 21 | **ported** | crates/legacy-core/src/enemy/ai_table.rs:1 |
 | `RemoveEnemy_` | `03:97DC` | 530 | 28 | unported | — |
-| `UpdateEnemyCommon_Decide` | `03:97E2` | 535 | 23 | candidate | crates/game-core/src/enemy/framework.rs:426 |
+| `UpdateEnemyCommon_Decide` | `03:97E2` | 535 | 23 | candidate | crates/legacy-core/src/enemy/framework.rs:426 |
 | `AreaRoutine_Tourian` | `03:9B25` | 568 | 9 | unported | — |
 | `UpdateAllCannons` | `03:9B37` | 577 | 10 | unported | — |
 | `UpdateCannon` | `03:9B4C` | 595 | 25 | unported | — |
@@ -152,11 +152,11 @@ grep -rn "tourian\|Tourian" crates/game-core/src/enemy/ai_table.rs | head
 
 表中三条 Rust 状态的实测差异（**判据现场**，供后续卡核对）：
 
-1. `ChooseEnemyAIRoutine` 是 ported 但**只 port 了派发表**：`crates/game-core/src/enemy/ai_table.rs` 把
+1. `ChooseEnemyAIRoutine` 是 ported 但**只 port 了派发表**：`crates/legacy-core/src/enemy/ai_table.rs` 把
    `routine_for(3,0)`/`(3,4)` 返回 `Unported("MetroidAIRoutine")`/`Unported("RinkaAIRoutine")`，
    即"表对了、目标不对"——不能算 metroid/rinka AI 已 port。
 2. `GotoClearAllMetroidLatches` 的清单 Rust 锚写 `handler.rs:1289`，实际函数在
-   `crates/game-core/src/samus/handler.rs:1481`（`goto_clear_all_metroid_latches`，含区 bank 桩分派
+   `crates/legacy-core/src/samus/handler.rs:1481`（`goto_clear_all_metroid_latches`，含区 bank 桩分派
    `03:95AB` 实测字节）；清单行号已漂移（记账缺口，见 G-9）。
 3. `UpdateEnemyCommon_Decide` candidate 的锚 `enemy/framework.rs:426` 实为 `UpdateEnemy_Hurt` 区段，
    共用的 `UpdateEnemyCommon` 在引擎件侧，属"半 port"。
@@ -219,7 +219,7 @@ grep -rn "tourian\|Tourian" crates/game-core/src/enemy/ai_table.rs | head
 | 合计 | 75 | 1 | 2 | 72 | 1.3 % |
 
 结论要写成一句能被门禁读的话：**Tourian 整条链除"AI 派发表"外，代码面 0 实装**；
-Rust 侧现有的 `RinkaSpawners←$FF`（`crates/game-core/src/frame/tick.rs:510`）只是 `SamusInit` 的清零动作，
+Rust 侧现有的 `RinkaSpawners←$FF`（`crates/legacy-core/src/frame/tick.rs:510`）只是 `SamusInit` 的清零动作，
 不是生成器本身。
 
 ## 3. Tourian 敌表（16 项）
@@ -238,7 +238,7 @@ Rust 侧现有的 `RinkaSpawners←$FF`（`crates/game-core/src/frame/tick.rs:51
 | `$05`–`$0F` | `RemoveEnemy` | 未使用槽（表注释「same as 3」） |
 
 **"每区自己的词表"是硬约束**：`type` 号只在区 bank 内有效。引擎侧的 `ChooseEnemyAIRoutine` 地址每区都在
-`$95E5`，但派发目标不同（`crates/game-core/src/enemy/ai_table.rs:11` 的注释表已按 area 分行）；Rust 现状
+`$95E5`，但派发目标不同（`crates/legacy-core/src/enemy/ai_table.rs:11` 的注释表已按 area 分行）；Rust 现状
 `routine_for(3,0)`/`(3,4)` 仍返回 `Unported`，所以"能选对表"不等于"能跑对 AI"。
 
 ### 3.2 每 type 的属性（9 张表合并，A 级；全部 16 项字节见 `:184-412`）
@@ -254,7 +254,7 @@ Rust 侧现有的 `RinkaSpawners←$FF`（`crates/game-core/src/frame/tick.rs:51
 
 `EnemyDistanceToSamusThreshold` 全 16 项为 0（`:310`）：**本区没有任何"靠近才激活"的阈值**。
 `L977B`（`:395`）bit7 置位才启用"加速+初速"系统，本区只有 `$00/$01` 置位；
-`L968B`（`:274`）`%11111110` 的位语义由引擎侧消费（`crates/game-core/src/enemy/framework.rs:426`
+`L968B`（`:274`）`%11111110` 的位语义由引擎侧消费（`crates/legacy-core/src/enemy/framework.rs:426`
 已按 bit4 复现 Metroid 冻结保持，见 §5.3），bit0 为 0 是 16 项里唯一"红/绿 Metroid"共有的形态。
 
 运动初值（`03:972B`/`973F`/`9753`/`9767`，`:386-393`）——`movementIndex` 为索引：
@@ -576,8 +576,8 @@ Varia 减半：`lsr HealthChange; lsr HealthChange+1; bcc` 时跳过补偿，否
 
 `docs/findings/ending-sequence-rewrite-block12.md`（[链接](../findings/ending-sequence-rewrite-block12.md)）声称
 `ending/sequence.rs` 已实现 `choose_ending`/`play_ending`——**实测已被删除**
-（`git show --stat 6aae8b32` 显示 `crates/game-core/src/ending/sequence.rs | 127 ---------`，
-现存 `crates/game-core/src/ending/mod.rs` 只有 1 行注释、无函数、无调用者）。结局链当前**代码面为 0**，
+（`git show --stat 6aae8b32` 显示 `crates/legacy-core/src/ending/sequence.rs | 127 ---------`，
+现存 `crates/legacy-core/src/ending/mod.rs` 只有 1 行注释、无函数、无调用者）。结局链当前**代码面为 0**，
 该 findings 的状态行需要更正（G-8 的一部分）。
 
 ### 6.5 失败链（计时归零 → 死亡 → GameOver → 密码屏）
@@ -589,7 +589,7 @@ Varia 减半：`lsr HealthChange; lsr HealthChange+1; bcc` 时跳过补偿，否
 | 40 帧后 | `PrepareGameOver 07:C9A6 / prg7:2126` → `TitleRoutine=GameOver 00:939E` | 同上 |
 | 密码屏 | `DisplayPassword 00:9359 / prg0:2795`，等 START → `CheckPassword` | 同上 |
 
-⚠ 现存 Rust 缺陷（本次调研发现，A 级反证）：`crates/game-core/src/frame/tick.rs:660` 把
+⚠ 现存 Rust 缺陷（本次调研发现，A 级反证）：`crates/legacy-core/src/frame/tick.rs:660` 把
 `mem.read_ram(0x687B)` 当 `MotherBrainStatus`，但 `MotherBrainStatus=$0098`
 （`constants_ram.asm:708`），`$687B=KraidStatueStatus`（`constants_ram.asm:1234`）。
 后果：站在 Tourian 里死亡时"MB 已死 → 立即 GameOver"分支永不触发，一律走 40 帧计时器。
@@ -688,15 +688,15 @@ Zebetite 槽号即高 nibble `>>1`：`$00/$10/$20/$30/$40` → 槽 0/1/2/3/4，
 
 | ID | 依赖 | 范围（目录/文件） | asm 锚 | 验收 |
 |---|---|---|---|---|
-| **G-1** | — | `crates/game-data/src/assets.rs`、`crates/game-data/src/area/enemies.rs`：把 `ToItems`+9 表+`TourianMetroidData` 暴露给 game-core；`frame/tick.rs` `InitBank3` 抄 `$77F0` | `03:9598`、`03:960B-977B`、`07:C590 / prg7:1449` | 单测：9 表逐字节等于 ROM（`at(3,0x960B)` 起）；`$77F0..$77FD` 14 B 等于 `TourianMetroidData` |
-| **G-2** | G-1 | `crates/game-core/src/enemy/`：`metroid_ai.rs`、`rinka_ai.rs`；`ai_table.rs` 的 `routine_for(3,0/1/4)` 去掉 `Unported` | `03:97F9`（metroid.asm 全 378 行）、`03:9A2C`（rinka.asm 222 行） | 分支枚举测：latch 0..$0F × 六槽组合 → `MetroidOnSamus` 与 `HealthChange` 逐帧等于 asm 复刻；Rinka 定速一次后速度不再变（改 Samus 位置不影响） |
-| **G-3** | G-1 | `crates/game-core/src/enemy/`：`cannon.rs`（16 槽更新/指令流/弹生成） | `03:9B37`–`03:9DC6` | 指令流回放：List0..4 在 40 帧步进下的 `(angle,instrID)` 序列与 asm 一致；`MotherBrainStatus>=4` 后不再出弹 |
-| **G-4** | G-1 | `crates/game-core/src/enemy/`：`zebetite.rs` + `weapons` 侧的 `zebetite_glass_hit` | `03:A28B`、`03:A29B`、`03:A0C6`、`03:A142` | 单测：8 发导弹死/64 帧自愈/重绘失败回滚；玻璃命中生成 `VRAMString01` 的 3×2；光束命中只爆炸不登记 |
-| **G-5** | G-4 | `crates/game-core/src/enemy/`：`mother_brain.rs`（11 态 + 门 + 字幕 + 消融） | `03:9DD4`–`03:A0A3` | 状态机驱动测：32 击 → 3 → 4（5 段）→ 5（8 段）→ 6（门+9999）→ 0；已死重进 → 8 → 9 → 0 |
-| **G-6** | G-5 | `crates/game-core/src/frame/`：`end_timer.rs`（BCD 递减/报警/数字/归零）+ `escape.rs`（四个子系统停摆规则） | `03:A1E7`、`03:A238`、`03:9EE7`、`:1863` | BCD 单测：9999 逐帧递减到 0000 的完整序列；归零那一帧 `status=7`/`Timer3=$0C`/`Palette0A`；逃逸期 `AreaRoutine_Tourian` 只剩计时与绘制 |
-| **G-7** | G-6 | `crates/game-core/src/world/elevator.rs`：`$8F` 分支（`AtEnding`/`TitleRoutine=_id_EndGame`） | `07:D8BF / prg7:4980` | 单测：`ElevatorType=$8F` → `MainRoutine=_id_IncrementRoutine`、`RoomPtr=0`、`BankSwitchPending=1`、`TitleRoutine=_id_EndGame` |
-| **G-8** | G-7 | `crates/game-core/src/ending/`（重建 `sequence.rs`）+ `crates/game-data/src/pack.rs` 新增结局段 | `00:9AA7`–`00:9BFC / prg0:3712-3972`、`07:CAF5` | 7 态转移序列测（`Timer3` 边界 `$60/$50/$10/$01/0`）；`ChooseEnding` 年龄表 4 阈值 × `EndingType 1..5` 全枚举；缺段时 fail-loud |
-| **G-9** | — | `crates/game-core/src/frame/tick.rs:660` 错址；`data/status/routine_inventory.json` 锚漂移 | `constants_ram.asm:708/1234`、`03:95AB` | 修后：MB=`$0A` 死亡走 `inc MainRoutine`，否则 40 帧 `NextRoutine=4`；清单 3 条锚重新逐条核对 |
+| **G-1** | — | `crates/game-data/src/assets.rs`、`crates/game-data/src/area/enemies.rs`：把 `ToItems`+9 表+`TourianMetroidData` 暴露给 legacy-core；`frame/tick.rs` `InitBank3` 抄 `$77F0` | `03:9598`、`03:960B-977B`、`07:C590 / prg7:1449` | 单测：9 表逐字节等于 ROM（`at(3,0x960B)` 起）；`$77F0..$77FD` 14 B 等于 `TourianMetroidData` |
+| **G-2** | G-1 | `crates/legacy-core/src/enemy/`：`metroid_ai.rs`、`rinka_ai.rs`；`ai_table.rs` 的 `routine_for(3,0/1/4)` 去掉 `Unported` | `03:97F9`（metroid.asm 全 378 行）、`03:9A2C`（rinka.asm 222 行） | 分支枚举测：latch 0..$0F × 六槽组合 → `MetroidOnSamus` 与 `HealthChange` 逐帧等于 asm 复刻；Rinka 定速一次后速度不再变（改 Samus 位置不影响） |
+| **G-3** | G-1 | `crates/legacy-core/src/enemy/`：`cannon.rs`（16 槽更新/指令流/弹生成） | `03:9B37`–`03:9DC6` | 指令流回放：List0..4 在 40 帧步进下的 `(angle,instrID)` 序列与 asm 一致；`MotherBrainStatus>=4` 后不再出弹 |
+| **G-4** | G-1 | `crates/legacy-core/src/enemy/`：`zebetite.rs` + `weapons` 侧的 `zebetite_glass_hit` | `03:A28B`、`03:A29B`、`03:A0C6`、`03:A142` | 单测：8 发导弹死/64 帧自愈/重绘失败回滚；玻璃命中生成 `VRAMString01` 的 3×2；光束命中只爆炸不登记 |
+| **G-5** | G-4 | `crates/legacy-core/src/enemy/`：`mother_brain.rs`（11 态 + 门 + 字幕 + 消融） | `03:9DD4`–`03:A0A3` | 状态机驱动测：32 击 → 3 → 4（5 段）→ 5（8 段）→ 6（门+9999）→ 0；已死重进 → 8 → 9 → 0 |
+| **G-6** | G-5 | `crates/legacy-core/src/frame/`：`end_timer.rs`（BCD 递减/报警/数字/归零）+ `escape.rs`（四个子系统停摆规则） | `03:A1E7`、`03:A238`、`03:9EE7`、`:1863` | BCD 单测：9999 逐帧递减到 0000 的完整序列；归零那一帧 `status=7`/`Timer3=$0C`/`Palette0A`；逃逸期 `AreaRoutine_Tourian` 只剩计时与绘制 |
+| **G-7** | G-6 | `crates/legacy-core/src/world/elevator.rs`：`$8F` 分支（`AtEnding`/`TitleRoutine=_id_EndGame`） | `07:D8BF / prg7:4980` | 单测：`ElevatorType=$8F` → `MainRoutine=_id_IncrementRoutine`、`RoomPtr=0`、`BankSwitchPending=1`、`TitleRoutine=_id_EndGame` |
+| **G-8** | G-7 | `crates/legacy-core/src/ending/`（重建 `sequence.rs`）+ `crates/game-data/src/pack.rs` 新增结局段 | `00:9AA7`–`00:9BFC / prg0:3712-3972`、`07:CAF5` | 7 态转移序列测（`Timer3` 边界 `$60/$50/$10/$01/0`）；`ChooseEnding` 年龄表 4 阈值 × `EndingType 1..5` 全枚举；缺段时 fail-loud |
+| **G-9** | — | `crates/legacy-core/src/frame/tick.rs:660` 错址；`data/status/routine_inventory.json` 锚漂移 | `constants_ram.asm:708/1234`、`03:95AB` | 修后：MB=`$0A` 死亡走 `inc MainRoutine`，否则 40 帧 `NextRoutine=4`；清单 3 条锚重新逐条核对 |
 
 每张卡的"验收方式"都必须在**无像素证据**下可执行——见 §9.2 的四级替代判据。
 
@@ -717,7 +717,7 @@ Zebetite 槽号即高 nibble `>>1`：`$00/$10/$20/$30/$40` → 槽 0/1/2/3/4，
 | 结论 | 非 0 区只有**真实到达后**才有合法观测窗口；替代 = TAS inputlog 真走，或电梯径 fixture 重放 |
 
 同时可见 `crates/game-data/src/assets.rs:238-247` 对 `0..=4` 区都有 `room_streams`，
-`crates/game-core/src/world/room_draw.rs:67-77` 的 `unported!` 只在 `assets` 返回 `None` 时触发
+`crates/legacy-core/src/world/room_draw.rs:67-77` 的 `unported!` 只在 `assets` 返回 `None` 时触发
 ——**数据面已通、门在工具允许集**，所以"能不能渲染 Tourian 房"和"能不能拿到 Tourian 帧证据"是两件事。
 
 ### 9.2 四级替代判据（强度递增；能证明什么/不能证明什么）
@@ -825,7 +825,7 @@ C 级共同点：**全部是"身份/几何/排布"，没有一条是数值常量
 | A-46 | `CheckBlastTile`：Brinstar `$80-$97`，其余区 `$70-$97` | `07:D651 / prg7:4554` |
 | A-47 | `SubtractHealth` 四守卫（`HealthChange==0`/已死/计时活/MB>=3） | `07:CE92 / prg7:3203` |
 | A-48 | Varia 减半（`lsr` 两次链），否则高字节 `+$4F` 十位补偿 | 同上 |
-| A-49 | 血量布局：十位=`Health+1&$0F`、个位=`Health>>4`、罐=`Health+1>>4`、低 nibble=借位域；开局 30 = `$00/$03` | `07:E0C1`、`crates/game-core/src/frame/tick.rs:533` |
+| A-49 | 血量布局：十位=`Health+1&$0F`、个位=`Health>>4`、罐=`Health+1>>4`、低 nibble=借位域；开局 30 = `$00/$03` | `07:E0C1`、`crates/legacy-core/src/frame/tick.rs:533` |
 | A-50 | `AreaEnemyDamage=$0300`（十位 3 ⇒ 30 格） | `03:95CE / :131` |
 | A-51 | 电梯 `$8F` → `AtEnding=1`、`RoomPtr=0`、`BankSwitchPending=1`、`TitleRoutine=_id_EndGame` | `07:D8BF / prg7:4980` |
 | A-52 | `ChooseEnding`：`AgeTable=$7A,$16,$0A,$04`，`EndingType 1..5`，`>=4` 无装甲 | `07:CAF5 / prg7:2439`、`07:CB18` |
@@ -858,7 +858,7 @@ sed -n '8595,8605p' refs/m1disasm/SRC/prg7_engine.asm
 sed -n '1732,1740p;1826,1832p' refs/m1disasm/SRC/prg3_tourian.asm
 
 # 5) 结局链现状（代码面 0 的反证）
-wc -l crates/game-core/src/ending/mod.rs
+wc -l crates/legacy-core/src/ending/mod.rs
 git show --stat 6aae8b32 | grep -i ending
 
 # 6) 既有定谳（结构性约束）

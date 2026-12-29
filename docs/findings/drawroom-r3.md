@@ -1,6 +1,6 @@
 # DrawRoom R3 恢复点：结构行内中段续跑（#509）
 
-> 任务卡：#509。范围：`crates/game-core/src/world/room_draw.rs`。默认（`RoomDrawMode::Off`）
+> 任务卡：#509。范围：`crates/legacy-core/src/world/room_draw.rs`。默认（`RoomDrawMode::Off`）
 > 行为零变化；R3 只在 `ObjectBudget` 交出模式下生效。
 
 ## 1. 恢复字段表（R3 = `DrawMetatile` 完成一次 4-tile + `UpdateAttrib` 之后）
@@ -30,7 +30,7 @@
 - **红**：改前 `DrawRoomCursor` 无 `mid` 字段、`ObjectBudget(1)` 一步跑完整结构；新增测试
   `staged_pauses_mid_struct_then_matches_oneshot` 在改前树上编译失败（字段不存在），且其行为断言
   「中段快照 ≠ 终值」在对象边界路径下不成立。
-- **绿**：`cargo test -p game-core --lib tests_room_draw_cursor` → **4 passed**
+- **绿**：`cargo test -p legacy-core --lib tests_room_draw_cursor` → **4 passed**
   （`staged_pauses_mid_struct_then_matches_oneshot`、`stepwise_matches_oneshot`、
   `room_draw_mode_binds_and_switches`（按其语义更新为 R3 交出点）、`cursor_roundtrips`）。
 

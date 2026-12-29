@@ -52,7 +52,7 @@ python3 tools/tas_replay_diff.py replay \
 ## 3. 依赖与耗时
 
 - 依赖：`tools/movie_ref/movie_sched.py`（inputlog → 场景）、`tools/scenario_run.py`（Mesen2 腿）、
-  `cargo run -p game-core --bin rust_screenshot`（Rust 腿）、Pillow（采集点像素比对）。
+  `cargo run -p legacy-core --bin rust_screenshot`（Rust 腿）、Pillow（采集点像素比对）。
 - 实测（本机，`eien86-6725M` 前 1200 帧、5 个采集点）：**端到端 32.6 s**（emu 腿约 30 s，rust 腿约 2 s）。
 - Mesen 单实例：并发跑两实例需靠 `scenario_run.py` 的 per-run 配置域隔离（#26）；否则后连进程会静默转交并 `exit_group(0)`。
 
@@ -210,7 +210,7 @@ python3 tools/tas_replay_diff.py replay ... --resume
 1. **rust 腿不能从存档续跑**。`restore_mss` 只恢复 ram/wram/regs，rust 侧另有不在 NES 内存里的运行态：
    实测「rust 从第 700 帧存档续跑」与「rust 连续跑」在 **f922 起分叉、476/697 帧不一致**；
    同一对 emu 腿（连续 vs 续跑）**0 不一致**。因此分段只作用于 emu 腿。
-   要修的是 `crates/game-core` 的恢复面（不在本卡写面），修好后可把 rust 腿也分段。
+   要修的是 `crates/legacy-core` 的恢复面（不在本卡写面），修好后可把 rust 腿也分段。
 2. **`bundle_capture` 的边界语义**：目标帧必须真的被「采样点」覆盖，`frames == target` 不触发。
 
 ### 9.5 失败语义

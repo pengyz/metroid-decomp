@@ -49,7 +49,7 @@ emu 在 `case-crawlprobe` f346 把 `$0628`（`MusicSQ1DutyEnvelope`）写成 `0x
 
 ## 已排除
 
-`crates/game-core/src/sound/mod.rs:178 find_music_init_index_writes` 的实现
+`crates/legacy-core/src/sound/mod.rs:178 find_music_init_index_writes` 的实现
 （`0xFF` 起算、`inc` 在 `asl` 前、`add8` 特例）与 asm **逐字一致**，链路无罪。
 
 ## 未决（下一步）
@@ -57,4 +57,4 @@ emu 在 `case-crawlprobe` f346 把 `$0628`（`MusicSQ1DutyEnvelope`）写成 `0x
 `case-crawlprobe` f346 的 `duty1` 在 emu 为 `0x34`、rust 仍 `0xB6`，而帧缝处
 `TablePtr=0xBC26` / `SoundRoutinePtr=0xBC4B` / `MusicInitIndex=0xFF` 两腿逐字节相同
 ⇒ rust 在该 NMI 里没看到 `MusicInitFlags≠0`。嫌疑收敛到
-`crates/game-core/src/frame/tick.rs:620 start_music` 的调用时机或写入值。
+`crates/legacy-core/src/frame/tick.rs:620 start_music` 的调用时机或写入值。

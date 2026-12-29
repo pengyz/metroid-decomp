@@ -17,7 +17,7 @@
   - **输入**：RAM 态（启动状态/初始化数据）→BootState
   - **规则**：InitializeAfterReset/InitializeGame/InitializeStats（8071/92D4/932B 族）——启动初始化+游戏初始化+统计初始化
   - **输出**：BootState（启动状态写回 RAM）
-- **真规则公式**（公式形（零字面特值））：`pub fn boot(ram: &[u8; 2048]) -> BootState`（`crates/game-core/src/engine/boot.rs:24`）
+- **真规则公式**（公式形（零字面特值））：`pub fn boot(ram: &[u8; 2048]) -> BootState`（`crates/legacy-core/src/engine/boot.rs:24`）
 
 ## 六步流程汇总（修订后）
 

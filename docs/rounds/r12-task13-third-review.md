@@ -12,7 +12,7 @@
 
 - **① 恒 1 断言门控**：工具面真解（三态探针实测：全 01 PASS/含 00 FAIL/缺省 SKIP 显式）✓；**契约面✗**——
   `grep -c sample_point design`=0，design3c 仍是无条件断言文本（照字面执行=598/600 红原样），§5.4 键清单漏
-  sample_point；附加：全局单键无法表达按腿混态（探针 D：game-core 已迁 oracle 未迁即红）；探针 E/F——
+  sample_point；附加：全局单键无法表达按腿混态（探针 D：legacy-core 已迁 oracle 未迁即红）；探针 E/F——
   watch 不含 $001A 或 base 无 range 时**静默绕过**（缺省非静默只盖 sample_point 一面）。
 - **② N-0012 谓词**：字段面 ✓（level/evidence 现存字段可检）；**enforcement 空转**——指名的 naming-ledger
   正则（cli.py:637）对占位 evidence 今日即放行；「RNG 序列 L2 案 ≥1」计数源未指名（现状 0 案=门关方向对）；

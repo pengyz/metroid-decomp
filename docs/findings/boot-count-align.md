@@ -45,7 +45,7 @@ R-only `[2,5,6,13,20,28]`、F-only `[17,18]`；f60 末 Rust `$2D=0x26`、FCEUX `
 
 ## 1. 实验：门队列延后自增（A 级读数）
 
-改 `crates/game-core/src/frame/tick.rs`：
+改 `crates/legacy-core/src/frame/tick.rs`：
 
 ```rust
 // 原：if title_chain_iter && !mem.iter_gates.is_empty() {

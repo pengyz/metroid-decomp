@@ -42,7 +42,7 @@
 
 | 字段 | ROM 语义与锚点 | Rust 落点 |
 |---|---|---|
-| `$0320` Elevator 槽状态 | `ElevatorIdle 07:D7D1`（`prg7_engine.asm:4822`）读 `SamusOnElevator`+DOWN，`inc` 到下一状态（`:4842`）；`ElevatorScrollXToCenter 07:D80E`（`:4862`）、`ElevatorScrollY 07:D870`（`:4928`）、`ElevatorD8BF`/`ElevatorStop` 依次推进 | `crates/game-core/src/world/elevator.rs:24 ELEVATOR=0x0320`；`elev_idle:129`/`elev_scroll_x_to_center:157`/`elev_move:182`/`elev_scroll_y:215`/`elev_stop:334` |
+| `$0320` Elevator 槽状态 | `ElevatorIdle 07:D7D1`（`prg7_engine.asm:4822`）读 `SamusOnElevator`+DOWN，`inc` 到下一状态（`:4842`）；`ElevatorScrollXToCenter 07:D80E`（`:4862`）、`ElevatorScrollY 07:D870`（`:4928`）、`ElevatorD8BF`/`ElevatorStop` 依次推进 | `crates/legacy-core/src/world/elevator.rs:24 ELEVATOR=0x0320`；`elev_idle:129`/`elev_scroll_x_to_center:157`/`elev_move:182`/`elev_scroll_y:215`/`elev_stop:334` |
 | `$0307` SamusOnElevator | `SamusCollisionWithSolidEntities 07:D976` 开头 `sta SamusOnElevator` 清 0（`:5121`）；touching+on-top 时 `inc SamusOnElevator`（`:5163`） | `elevator.rs:358 samus_elevator`/`:437 samus_on_elevator_check` |
 | `$0074` InArea | 换区核写 `InArea`（`prg7_engine.asm:1412` housekeeping、`:2264` `SwitchBank` 保存当前区） | `elevator.rs:272 elev_transition`/`:656 换区核`（`IN_AREA`） |
 | `$030D` Samus Y（落点 3px 来源） | `ElevatorMove 07:D83D`（`prg7_engine.asm:4891`，y cmp/$83→status4）、`ElevScrollRoom 07:D892`（`:4953`）、`ElevatorScrollY 07:D870`（`:4928`）；取整/落点由这段的 y 比较与加 1 决定 | `elevator.rs:182 elev_move`/`:215 elev_scroll_y`/`:231 elev_scroll_room`；Samus 物理面本卡未改 |
@@ -72,7 +72,7 @@
 
 ## 5. 仓库态与写面请求（复核 item1）
 
-- 本卡写面（`crates/game-core/src/world/elevator.rs`、`world/mod.rs`、本文件）内没有可改的机制：
+- 本卡写面（`crates/legacy-core/src/world/elevator.rs`、`world/mod.rs`、本文件）内没有可改的机制：
   逐帧表证明两端在 fixture 语义一致后同序，剩余差异是 1 帧状态（f1207 6/7）与 3px 落点。
 - 要让仓库态 `f1300` 从 14062 降下来，必须修 `tools/fceux_capture.py` 的 fixture 值解析（一行），
   并重采 `shots_fceux` 两 case；两者都在本卡写面外。

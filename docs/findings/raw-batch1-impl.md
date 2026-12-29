@@ -1,6 +1,6 @@
 # raw 面第一批落地（#512）
 
-> 范围：`crates/game-core/src/frame/nmi.rs`、`title/bridge.rs`、`world/camera/scroll.rs`、`world/update.rs`。
+> 范围：`crates/legacy-core/src/frame/nmi.rs`、`title/bridge.rs`、`world/camera/scroll.rs`、`world/update.rs`。
 > 只换「已有 typed 访问器」的调用点，不新增 face 字段、不改行为。
 
 ## 1. 计数（前后都给）
@@ -37,7 +37,7 @@ python3 tools/raw_surface.py --list
 `set_scroll_dir(x)`（`$56`↔`$49`）：
 
 ```
-cargo test -q -p game-core --lib world::update
+cargo test -q -p legacy-core --lib world::update
 → world::update::tests_scroll_door::horizontal_door_scroll_finishes_at_scroll_x_zero --- FAILED
 test result: FAILED. 9 passed; 1 failed
 ```
@@ -62,7 +62,7 @@ $4F 的「写+读」双计数，特此说明口径，不隐藏。）
 - `cargo test --workspace`：1437 passed / 0 failed。
 - `python3 tools/parity_guard.py`：GUARD PASS；TAS 首分歧 f467 `$0405` 5B；L4 172 格 21/151/0。
 - `python3 gates/cli.py check`：PASS25/FAIL0/SKIP3/TOL1。
-- `cargo test -p game-core --lib`：1249 passed。
+- `cargo test -p legacy-core --lib`：1249 passed。
 
 ## 6. 边界
 

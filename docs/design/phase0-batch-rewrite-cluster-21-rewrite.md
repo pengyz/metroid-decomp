@@ -11,7 +11,7 @@
   - **规则**：CommonJump_SpawnEnProjectile/AreaEnProjectileKilled/EnProjectileMovement（8021/95DC/9965 族）——敌弹生成+动画+移动
   - **输出**：EnemyProjectileState（敌弹状态写回 RAM）
 - **敌弹动画表**（`bank01:978B`（EnProjectileRisingAnimIndexTable）+`bank01:979B-97A7`（EnProjectilePosOffsetX/Y/MovementPtrTable）——refs asm 考证（bank:addr（实址（A 级原文））））——敌弹动画（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/game-core/src/enemy/common.rs:43`）
+- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/legacy-core/src/enemy/common.rs:43`）
 
 ## 第二步：域结构（enemy::projectile（敌弹））
 
@@ -32,7 +32,7 @@
 ## 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/enemy/common.rs`（enemy_move_effects/enemy_get_delta_y）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/enemy/common.rs`（enemy_move_effects/enemy_get_delta_y）
 
 ## 第六步：registry 登记+独立复审
 

@@ -55,7 +55,7 @@
 
 - 复跑 run-all：**39/58**（旧 34 精确保持+shootprobe 5 空转点）；门链五点/落地三点
   match；l380=626/l580=498/l780=531/l950=490/f950=732 保持（kick 修复值未动）。
-- `cargo test --workspace`：**444 passed / 0 failed**（game-core **410**=407+3 ✓）。
+- `cargo test --workspace`：**444 passed / 0 failed**（legacy-core **410**=407+3 ✓）。
 - `gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 
 ## 裁定

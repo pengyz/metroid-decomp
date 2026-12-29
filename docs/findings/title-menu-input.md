@@ -19,7 +19,7 @@
 
 ## §2 Rust 落点
 
-- `crates/game-core/src/title/mod.rs::menu_choose`：`masked = joy_change & 0x30`；
+- `crates/legacy-core/src/title/mod.rs::menu_choose`：`masked = joy_change & 0x30`；
   `masked == 0x20` 才 `sc ^= 1` 并写 `$0325`；`masked == 0x10` 走 START 分支
   （`sc==0` 返回 `jumped` → 桥接跳 `0x932B`；`sc!=0` 写 `$001F=0x17` 进密码屏）。
 - 调用点：`title/mod.rs:989` 的 `0x16` 臂把 `JOY1_CHANGE` 喂给 `menu_choose`。
@@ -34,13 +34,13 @@
 
 ## §4 不改代码，但留一条不变量测试
 
-`crates/game-core/src/title/mod.rs` 的 `tests_menu_updown::up_down_do_not_toggle_cursor`：
+`crates/legacy-core/src/title/mod.rs` 的 `tests_menu_updown::up_down_do_not_toggle_cursor`：
 断言 UP/DOWN（`$08/$04/$0C`）**不**写 `$0325`、不触发 START 分支；SELECT 仍 0↔1；
 START 在 START 光标仍跳；both-quirk 不变。它是**原版语义的不变量扫描**（改前改后都绿），
 不是「修复」的判别测试——防止以后有人误把 UP/DOWN 当菜单键加进来。
 
 ## §5 回归
 
-- `cargo test -p game-core --lib`：1234 passed（含新增不变量测试）。
+- `cargo test -p legacy-core --lib`：1234 passed（含新增不变量测试）。
 - TAS 2400：首分歧仍 `f1861 $0401`（8B，比较 2368 帧）——与本次改动前一致（无行为变化）。
 - `gates/cli.py check`：见交付说明。

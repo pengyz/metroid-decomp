@@ -12,7 +12,7 @@
 
 | 项 | 值 | 来源 |
 |---|---:|---|
-| `LOAD_BASE_CYCLES` | 28454 | `crates/game-core/src/world/room_draw.rs:74`（`d9c98374` 收窄） |
+| `LOAD_BASE_CYCLES` | 28454 | `crates/legacy-core/src/world/room_draw.rs:74`（`d9c98374` 收窄） |
 | `FRAME_CYCLES` | 29780 | `room_draw.rs:75` |
 | 判据 | `dropped = floor((28454 + work)/29780)`，下限 1 | `world/camera/scroll.rs:77` |
 | 2 帧门槛 | work ≥ 31106 | `2×29780−28454` |

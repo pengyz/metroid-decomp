@@ -83,7 +83,7 @@
 
 - **开机**（`prg7_engine.asm:175-177`）：`$4011←0`；`$4015←$0F`（SQ1/SQ2/Tri/Noise 全开）；DMC 位 0。
 - **每帧 NMI**（`prg7_engine.asm:272` → `SoundEngine $B3B4`）：进引擎第一件事 `$4017←$C0`（`sound_engine.asm:388`），然后才走十段 SFX/音乐扫描。也就是说**先 clock 包络/长度/扫频，再写本帧的音符/音量**。
-- **音乐音符步进**（`crates/game-core/src/sound/music.rs` 对应 `$BB91` 族）：`$4000/4004`（音量或包络控制）→ `$4002/4006` 低 → `$4003/4007` 高 → `$4001/4005` sweep（`music.rs:350-352`）；包络恢复面按 `$4001/$4002/$4003/$4005/…` 六写（`:544-546`）。
+- **音乐音符步进**（`crates/legacy-core/src/sound/music.rs` 对应 `$BB91` 族）：`$4000/4004`（音量或包络控制）→ `$4002/4006` 低 → `$4003/4007` 高 → `$4001/4005` sweep（`music.rs:350-352`）；包络恢复面按 `$4001/$4002/$4003/$4005/…` 六写（`:544-546`）。
 - **SFX**（`LoadSFXData $B368`）：按通道基址连续写 4 字节——SQ1 `$4000-$4003`、SQ2 `$4004-$4007`、Tri `$4008/$400A/$400B`（跳过未用的 `$4009`）、Noise `$400C/$400E/$400F`。
 - **静音/清面**（`InitializeSoundAddresses $B404`）：`$4000/$4004/$400C←$10`、`$4008←$00`、`$4011←$00`；不动 `$4015`（通道保持使能）。
 
@@ -173,11 +173,11 @@ out       = pulse_out + tnd_out        // 约 0..1，单极性
 
 - ROM 写序：`refs/m1disasm/SRC/prg7_engine.asm:175-177`（`$4011=0`、`$4015=$0F`）、`:272`（NMI 调 SoundEngine）、`sound_engine.asm:384-390`（`$4017=$C0`）。
 - 硬件常量：`refs/m1disasm/SRC/hardware.asm:112-115`（APU_5STEP/IRQDISABLE）。
-- 代码对照：`crates/game-platform/src/apu.rs`（五通道/混音/帧序列器）、`crates/game-core/src/sound/music.rs:340-355`（音乐写序）、`sfx.rs`（SFX 4 字节写序）。
+- 代码对照：`crates/game-platform/src/apu.rs`（五通道/混音/帧序列器）、`crates/legacy-core/src/sound/music.rs:340-355`（音乐写序）、`sfx.rs`（SFX 4 字节写序）。
 - 复跑：
   ```
   cargo test -p game-platform apu
-  cargo test -p game-core sound
+  cargo test -p legacy-core sound
   python3 gates/cli.py check
   ```
 - 硬件级 A 证据来源：NESdev Wiki APU（2A03）寄存器/帧序列器/混音页；本项目将硬件文档视为与 ROM 字节同级的 A 证据（见 `apu.rs` 模块 doc 的声明）。

@@ -208,13 +208,13 @@ x=0x0F 处（delta `$FF`=末项）是 `type 2`（PowerUp）+ 子型 `$05`（Vari
 | 面 | ROM | Rust 现状 | 判定 |
 |---|---|---|---|
 | 房指针表/流 | `$A314` 等，运行时 `lda (RoomPtrTable),y` | `crates/game-data/src/assets.rs:180-217`（烘焙 `&[u8]`，头注自证与 ROM 逐字节同）；`assets.rs:227 room_ptr` | 等价（烘焙 vs 运行查表） |
-| 载房壳 | `SetupRoom 07:EA2B` | `crates/game-core/src/world/room_load.rs:306 setup_room`（306-356；`$FF/$FE/≥$F0` 三分支、`room_ptr` 332、`palette` 345、`init_tables` 350、`draw_room` 352） | 已端口 |
+| 载房壳 | `SetupRoom 07:EA2B` | `crates/legacy-core/src/world/room_load.rs:306 setup_room`（306-356；`$FF/$FE/≥$F0` 三分支、`room_ptr` 332、`palette` 345、`init_tables` 350、`draw_room` 352） | 已端口 |
 | 结构环 / `$FD` / `$FE` | `DrawRoom 07:EAAA` | `world/room_draw.rs:95 draw_room`（`0xFF` :129 / `0xFE` :137 / `0xFD` :141 / 结构 :150-168） | 已端口 |
 | 敌记录 3 B | `GetEnemyData`+`LEB4D` | `room_draw.rs:823 load_enemy`（字段写点逐行对齐 §2.2：`en+F` specialAttribs、`ex+0E` type、`en` y、`en+1` x、`ex+0` status、`en+4` isHit、`ex+7` hi、`en+5` data05、`en+9` delay、`en+D` data0D、`en+B` health） | 已端口 |
 | 门记录 2 B | `SpawnDoorRoutine 07:EB92` | `room_draw.rs` 对象环 type 2 分支 | 已端口 |
 | 电梯/雕像/管虫（4/6/7） | `LoadElevator/LoadStatues/LoadPipeBugHole` | `room_draw.rs:734-760`（`load_elevator` :784、`world/statue::load_statues`、`enemy::pipe_bug_hole::`） | 已端口 |
-| 特殊物品表 | `ScanForItems 07:ED98` | `crates/game-core/src/pickup/spawn.rs:38 scan_for_items` | 已端口 |
-| 鞘槽字段名 | `Ens`/`EnsExtra` 16 B | `crates/game-core/src/enemy/state.rs:19-58`（`ens::Y/X/.../WEAPON_ACTION/SPECIAL_ATTRIBS`）、EnsExtra 偏移表 | 已端口 |
+| 特殊物品表 | `ScanForItems 07:ED98` | `crates/legacy-core/src/pickup/spawn.rs:38 scan_for_items` | 已端口 |
+| 鞘槽字段名 | `Ens`/`EnsExtra` 16 B | `crates/legacy-core/src/enemy/state.rs:19-58`（`ens::Y/X/.../WEAPON_ACTION/SPECIAL_ATTRIBS`）、EnsExtra 偏移表 | 已端口 |
 | 「InitRoom」符号 | **不存在** | — | 卡面术语与实现术语不同（§0） |
 
 **差异/待确认（不是缺陷，是口径）**：
@@ -293,5 +293,5 @@ grep -c '\.word Room' refs/m1disasm/SRC/brinstar/room_ptrs.asm refs/m1disasm/SRC
 | 特殊物品 | `prg7_engine.asm:9428`（ScanForItems）+ `brinstar/items.asm:40-90` |
 | 房号与地图 | `prg7_engine.asm:8046`（GetRoomNum）、`prg0_title.asm:5118`（WorldMap `00:A53E`） |
 | 名表选择/流送 | `prg7_engine.asm:8657`（SelectRoomRAM）、`:8718`（InitTables） |
-| Rust 对照 | `crates/game-core/src/world/room_load.rs:306-356`；`world/room_draw.rs:95-170,823-900`；`enemy/state.rs:19-58`；`pickup/spawn.rs:38` |
+| Rust 对照 | `crates/legacy-core/src/world/room_load.rs:306-356`；`world/room_draw.rs:95-170,823-900`；`enemy/state.rs:19-58`；`pickup/spawn.rs:38` |
 | ROM 身份 | `sha256 e6e6b701…65b6`（本文所有 hexdump 的 ROM） |

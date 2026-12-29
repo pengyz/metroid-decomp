@@ -63,7 +63,7 @@ python3 -m pytest tools/tests/test_door_chain_scenario.py -q
 
 | 层 | 用例/产物 | 覆盖什么 | 不覆盖什么 |
 |---|---|---|---|
-| 单测 | `crates/game-core/src/world/tests.rs`：`vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code`、`..._left_half_writes_left_code`、`vertical_door_not_centered_keeps_vertical_code`；+ `room_chain_right_door_passes_to_next_map_cell_and_never_returns`、`row14_right_door_matches_world_map_for_every_cell` | `$56` 方向码语义（居中竖门→1/2）、非居中保持 3/4、右门房链不回头、世界图 row14 全行落房 | 真实按键时序、房间装载窗相位、相机滚动时序 |
+| 单测 | `crates/legacy-core/src/world/tests.rs`：`vertical_door_while_centered_toggles_scroll_and_writes_horizontal_code`、`..._left_half_writes_left_code`、`vertical_door_not_centered_keeps_vertical_code`；+ `room_chain_right_door_passes_to_next_map_cell_and_never_returns`、`row14_right_door_matches_world_map_for_every_cell` | `$56` 方向码语义（居中竖门→1/2）、非居中保持 3/4、右门房链不回头、世界图 row14 全行落房 | 真实按键时序、房间装载窗相位、相机滚动时序 |
 | L4 像素 | `case-mechanism-door-transition`、`door-negative`、`case-002-door-blue-interaction`（`shots_rust/matrix.json` 171/172） | 门开/进/换房画面与状态在采集点一致 | 门链连续两段（单场景只跨一次）、`$57` 序列 |
 | 整片 TAS | `tools/tas_replay_diff.py replay --frames 4000 --range 0400-04FF`（`docs/findings/door-bidirectional.md`） | 全 4000 帧 `$56` 剩 12 帧时相差 1–2 帧、落房同序 | 零页不可比；`$56` 之外的零页变量无判据 |
 | **本场景** | `tools/scenarios/door-chain-two.txt` + `check_door_chain.py`（两腿） | **连续两门**的 `$56` 分段/`$57`/落房/地图格逐帧；Rust 腿可红可绿 | 门型只有蓝门；同房连续两次进门的**自然影片路线**（整片 20000 帧内无）；无像素级断言（状态面） |
@@ -74,7 +74,7 @@ python3 -m pytest tools/tests/test_door_chain_scenario.py -q
 
 ## 5. 改前必红（#154 修复回退）
 
-程序：把 `crates/game-core/src/world/update.rs::uw_samus_enter_door` 的续步条件临时改成
+程序：把 `crates/legacy-core/src/world/update.rs::uw_samus_enter_door` 的续步条件临时改成
 `if false && …`（仅本地、不提交）→ `cargo build -p game-oracle --bin game-shell-pc` → `run-rust`。
 
 红（修复回退）：
@@ -85,7 +85,7 @@ python3 -m pytest tools/tests/test_door_chain_scenario.py -q
   - P2 第二门 首段长度 0 偏离参考 18 超过 ±4
 ```
 
-绿（恢复修复，`git checkout -- crates/game-core/src/world/update.rs` + 重建）：
+绿（恢复修复，`git checkout -- crates/legacy-core/src/world/update.rs` + 重建）：
 
 ```
 [PASS] rust: windows=[(1552, 1731), (1881, 2059)] landings=(1571, 1900) first_seg=(18, 18) d57=[['0x1'], ['0x4']] source_room=19
@@ -96,7 +96,7 @@ python3 -m pytest tools/tests/test_door_chain_scenario.py -q
 
 ## 6. 门禁与边界
 
-- `cargo test -p game-core`：lib 1198 passed / 0 failed（全仓 `cargo test -p game-core` 亦 0 failed）。
+- `cargo test -p legacy-core`：lib 1198 passed / 0 failed（全仓 `cargo test -p legacy-core` 亦 0 failed）。
 - `python3 gates/cli.py check`：`SUMMARY: PASS=24 FAIL=0 SKIP=3 TOLERATED=1`（12.06s，
   `ratchet:rust_test_count` 1318/1318）。
 - `python3 -m pytest tools/tests/test_door_chain_scenario.py -q`：14 passed。

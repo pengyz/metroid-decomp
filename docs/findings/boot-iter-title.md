@@ -1,7 +1,7 @@
 # title 等待点接线（#341）：NmiYield 从未被发出，接线无效果；根在 phase 0x22 的等待环未建模
 
 > 任务：#341　日期：2026-12-03　证据：A=实测　B=归因
-> 写面：`crates/game-core/src/title/`、`crates/game-core/src/frame/` + 本文件 + `analysis/verify/341/`
+> 写面：`crates/legacy-core/src/title/`、`crates/legacy-core/src/frame/` + 本文件 + `analysis/verify/341/`
 
 ## 1. 复现（基线，clean HEAD）
 
@@ -10,7 +10,7 @@
 
 ## 2. 实现尝试与结果（A）
 
-按卡面在 `crates/game-core/src/title/bridge.rs` 的 `main_title_routine` 里接等待点：
+按卡面在 `crates/legacy-core/src/title/bridge.rs` 的 `main_title_routine` 里接等待点：
 
 1. 先按字面：`step.shell.contains(NmiYield) || step.next_cursor 为中间态` ⇒ 置 `title_no_return`。
 2. 因 1 无效果，又试：`MAIN_ROUTINE==8` 时置 `title_no_return`。

@@ -30,7 +30,7 @@
 
 | 事实 | 证据 | 影响 |
 |---|---|---|
-| `FrameMemory::restore_mss(ram, wram, regs)` 已在 | `crates/game-core/src/frame/memory.rs:142` | Rust 恢复态入口已立，D 非绿地 |
+| `FrameMemory::restore_mss(ram, wram, regs)` 已在 | `crates/legacy-core/src/frame/memory.rs:142` | Rust 恢复态入口已立，D 非绿地 |
 | bundle 全链已实战 | `docs/findings/bundle-first-arbitrary-start.md`（2026-10-16）：MSS bundle_load + 三直映 JSON + 快进对齐 **102 帧逐字节忠实** + 残差显式 | D 真实剩余=L4 消费面+对齐验收，**小** |
 | emu 采集/装载已在 | `tools/scenario_capture.lua:475-524`：`bundle_capture`→`.mss`+`.json`（ram/wram/regs/frame）；`bundle_load`→`emu.loadSavestate` | snapshot 混合路线的基础 |
 | L3 已有双 sha 锚模式 | `tools/diff_traces.py:69-76`（`oracle_sha256`/`scenario_sha256`） | L4 复用此模式 |
@@ -53,7 +53,7 @@
 ## 4. 分阶段设计（A0→A→D→B→C）
 
 ### A0 · 现状存档 commit（前置，H3）
-- **做什么**：把当前 untracked 全量（`cases/`、`crates/game-core/src/bin/`、`tools/l4_*.py`、
+- **做什么**：把当前 untracked 全量（`cases/`、`crates/legacy-core/src/bin/`、`tools/l4_*.py`、
   `tools/rust_screenshot.*`）以「现状存档」commit 入库（过 `gates/cli.py check`）。
 - **为什么**：删除=永久销毁 untracked；须先留可回溯基线。
 - **验收**：存档 commit 过门禁；`git ls-files` 可见全部待整理件。

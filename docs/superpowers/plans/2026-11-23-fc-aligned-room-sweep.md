@@ -3,7 +3,7 @@
 - 日期：2026-11-23
 - 状态：**方案（未执行）**。本文件是本轮唯一写入；仓库代码、台账、门禁**零改动**。
 - 角色：decomp-analyst / verifier 交叉（对抗复核见 §4）
-- 影响面：`tools/movie_ref/room_sweep.py`、`tools/l4_diff_run.py`、`tools/scenario_capture.lua`（只读确认，不改）、`crates/game-core/src/bin/rust_screenshot.rs`（只读确认，不改）、`tools/tests/`、`data/status/room_sweep_*.json` 的 schema。
+- 影响面：`tools/movie_ref/room_sweep.py`、`tools/l4_diff_run.py`、`tools/scenario_capture.lua`（只读确认，不改）、`crates/legacy-core/src/bin/rust_screenshot.rs`（只读确认，不改）、`tools/tests/`、`data/status/room_sweep_*.json` 的 schema。
 
 ---
 
@@ -64,7 +64,7 @@
 ### 1.2 掉帧事实（已定谳，不再论证）
 
 - emu 在主循环单次迭代工作量 > 29780 cycles 时周期性丢显示帧；`FrameCount($002D)` 推进慢于视频帧。
-- Rust 无逐帧 cycle 模型（只有**载房窗**掉帧模型：`crates/game-core/src/world/room_draw.rs:74` 的 `LOAD_BASE_CYCLES` 与 `crates/game-core/src/world/camera/scroll.rs:62-75` 的 `mem.iter_bogged(...)`）⇒ 稳态永不丢帧。
+- Rust 无逐帧 cycle 模型（只有**载房窗**掉帧模型：`crates/legacy-core/src/world/room_draw.rs:74` 的 `LOAD_BASE_CYCLES` 与 `crates/legacy-core/src/world/camera/scroll.rs:62-75` 的 `mem.iter_bogged(...)`）⇒ 稳态永不丢帧。
 - 于是跑 60 个视频帧后两腿**游戏时间**可差 6~12 帧，像素必然错位。
 - 用户裁决：**不在引擎里模拟掉帧**，改判据对齐方式。
 
@@ -96,8 +96,8 @@
 根因：两腿采样相位不同。
 
 - emu 的逐帧 trace 默认 `samplePoint = "endFrame"`（`tools/scenario_capture.lua:1128`），`sampleTrace()` 在 `:1187` 被 endFrame 路径调用；`dumpRam/dumpPpu` 也在 **endFrame** 读（`:1316-1330`）。而 PNG 是在**缝**上兑现的（`onSpinExitSeam` `:1220`）。
-- rust 的状态行/采集点在**缝**上（`crates/game-core/src/frame/engine.rs:139-145`：只有 `!in_span && !title_continuation && phase∈{PostSpin,MainLoop}` 才发缝回调）。
-- ⇒ 同一个"视频帧编号"上，emu 的 RAM 面与 PNG 相位可以差一次迭代；rust 的 RAM 面与 PNG 也有自己的错位（`capture(N) = tick(N-1)` 的缝快照，见 `tools/movie_ref/room_sweep.py:174` 注释与 `crates/game-core/src/bin/rust_screenshot.rs:559-570`）。
+- rust 的状态行/采集点在**缝**上（`crates/legacy-core/src/frame/engine.rs:139-145`：只有 `!in_span && !title_continuation && phase∈{PostSpin,MainLoop}` 才发缝回调）。
+- ⇒ 同一个"视频帧编号"上，emu 的 RAM 面与 PNG 相位可以差一次迭代；rust 的 RAM 面与 PNG 也有自己的错位（`capture(N) = tick(N-1)` 的缝快照，见 `tools/movie_ref/room_sweep.py:174` 注释与 `crates/legacy-core/src/bin/rust_screenshot.rs:559-570`）。
 
 ### 2.2 rust 稳态 FC 严格 1:1
 
@@ -133,7 +133,7 @@
 **定义**：一次"缝采样"= 一次主循环迭代完成点（emu `$C0D3`，rust `engine.rs:139-145`）。FC 对齐只在**缝采样**得到的 (视频帧号, FC) 序列上进行。
 
 - emu 侧：retry 遍的用例必须带 `sample_point spin-exit`（DSL 支持：`tools/scenario_run.py:386-391`；采样点分支：`tools/scenario_capture.lua:1128`、`sampleTrace` 调用点 `:1187`/`:1220` 一带）。
-- rust 侧：缝采样本来就是默认；`--trace fc` 的输出**就在缝回调里**（`crates/game-core/src/bin/rust_screenshot.rs:585-587`，打印 `[fc] {frame} {FrameCount} {$1F}`），相位与采集点天然一致。这是 rust 侧拿 FC 的**零成本**通道（对比：`--state-out` 每帧 ≈20 KB，`crates/game-core/src/frame/memory.rs:206-220`，禁止为读 FC 开它）。
+- rust 侧：缝采样本来就是默认；`--trace fc` 的输出**就在缝回调里**（`crates/legacy-core/src/bin/rust_screenshot.rs:585-587`，打印 `[fc] {frame} {FrameCount} {$1F}`），相位与采集点天然一致。这是 rust 侧拿 FC 的**零成本**通道（对比：`--state-out` 每帧 ≈20 KB，`crates/legacy-core/src/frame/memory.rs:206-220`，禁止为读 FC 开它）。
 - emu 侧每帧 FC 的成本：DSL 加一行 `watch 002D FrameCount`（`tools/movie_ref/room_sweep.py:139-146` 的 watch 块），每帧 +2 hex 字符，可忽略。
 
 > **未定谳（P0 必须实测）**：`sample_point spin-exit` 之后，*没有产生缝的视频帧*是否仍有 trace 行？若有（沿用上一行），则"行存在≠有缝"，所有候选必须再用 FC 序列的"是否推进"过滤；若无，则行集就是缝集，可直接当候选集。两种情形下算法不同（§3.3 给出兼容写法）。

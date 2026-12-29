@@ -23,7 +23,7 @@
   SegMeta count 同步；`pack-tool verify` 五区 12 B 全过。
 - `crates/game-data/src/assets.rs`：`en_projectile_falling_anim_byte` 断言放宽到 `y < 8`；
   新增 `en_projectile_splatter_anim_byte(area, dir)`（`$95E2+dir`）。
-- `crates/game-core/src/enemy/en_projectile.rs`：溅落径改用字节直索引访问器。
+- `crates/legacy-core/src/enemy/en_projectile.rs`：溅落径改用字节直索引访问器。
 
 ## 3. 挂起点（未定谳）
 
@@ -83,7 +83,7 @@ Norfair room 28 在 f1692 触发：某弹 `data0A=6` ⇒ `resetAnimIndex = $95E6
   写成 `$95E0+data0A` 越读到的**表外字节**（`data0A=6 ⇒ 0x02`）⇒ 动画链
   `EnAnimTable[2] == $FF` ⇒ 16 次回绕 ⇒ `unported @ bank07:E0BC-wrap`。
 
-修复：`is_first_movement_string(d0a) = d0a >> 1 == 0`（`crates/game-core/src/enemy/en_projectile.rs`），
+修复：`is_first_movement_string(d0a) = d0a >> 1 == 0`（`crates/legacy-core/src/enemy/en_projectile.rs`），
 并给 `AnimStep::Broken` 的两处 panic 加上**槽/池标识**（`x`/`type`/`status` 与 `pool=explosion slot`），
 否则同一个 `idx/reset` 无法指认是谁。
 

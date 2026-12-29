@@ -11,7 +11,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 ## 2. 机制尝试：把「门队列 ⇒ 延后自增」从 title 链推广到所有例程
 
-改动点：`crates/game-core/src/frame/tick.rs:334`
+改动点：`crates/legacy-core/src/frame/tick.rs:334`
 `if title_chain_iter && !mem.iter_gates.is_empty()` → `if !mem.iter_gates.is_empty()`。
 语义：任何迭代只要声明了 `iter_gates`（`iter_wait`/`iter_bogged`），本拍不 `INC FrameCount`，
 由 `settle_iteration` 在 span 收口单增一次。
@@ -22,7 +22,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 | HEAD | f467 `$0405` 5B | 2362 | 1917 | PASS |
 | 推广延后 | f467 **`$0415`** 5B（offset21） | 2362 | 1852 | PASS |
 
-单测：`cargo test -p game-core --lib` → **1228 passed / 2 failed**
+单测：`cargo test -p legacy-core --lib` → **1228 passed / 2 failed**
 （`frame::tests::tests::fc_frozen_on_no_return_title_arms`、
 `frame::tests::tests_fc_per_iter::fc_increments_once_per_iteration`）⇒ 该推广与「每迭代单增」既有契约冲突。
 
@@ -34,15 +34,15 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 （`/tmp/r424probe/probe.log`）显示：这些帧的 `iter_gates` 长度都是 **0**，即它们
 **不是**通过 `iter_wait`/`iter_bogged` 声明的等待拍；门队列延后机制天然覆盖不到。
 它们对应的 ROM 等待在：
-- `crates/game-core/src/world/room_load.rs:37`（MoreInit 的 `ScreenOff` 等待）、`:105`（`ScreenOn` 等待）；
-- `crates/game-core/src/frame/boot.rs:19-20`（`screen_off_wait`）及其 7 处调用点。
+- `crates/legacy-core/src/world/room_load.rs:37`（MoreInit 的 `ScreenOff` 等待）、`:105`（`ScreenOn` 等待）；
+- `crates/legacy-core/src/frame/boot.rs:19-20`（`screen_off_wait`）及其 7 处调用点。
 
-`world/room_load.rs` **不在本卡写面**（仅有 `crates/game-core/src/frame/`），因此无法把
+`world/room_load.rs` **不在本卡写面**（仅有 `crates/legacy-core/src/frame/`），因此无法把
 MoreInit/SamusInit 的等待统一改成「迭代不结束 ⇒ 不 INC」。
 
 ## 4. 建议
 
-1. 扩写面到 `crates/game-core/src/world/room_load.rs`，按 `docs/spec/...`（注：卡面引用的
+1. 扩写面到 `crates/legacy-core/src/world/room_load.rs`，按 `docs/spec/...`（注：卡面引用的
    `docs/spec/boot-iteration-count.md` 在仓库中不存在）建立「boot 等待 ⇒ 迭代未结束」状态，
    再在同一迭代收口处单增；
 2. 或先落一张「boot 迭代边界状态机」卡（frame/ + world/），再回来做本卡验收；
@@ -89,8 +89,8 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 公共改动（A、B 相同）：
 
 ```diff
---- a/crates/game-core/src/state.rs
-+++ b/crates/game-core/src/state.rs
+--- a/crates/legacy-core/src/state.rs
++++ b/crates/legacy-core/src/state.rs
      pub fc_inced_this_tick: bool,
 +    /// #427：boot 迭代边界——本迭代挂起的 WaitNMIPass 等待门数（>0=例程体内等待）。
 +    pub boot_iter_pending: u8,
@@ -98,8 +98,8 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 -               iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false,
 +               iter_gates: Vec::new(), iter_span_left: 0, iter_span_fc: false, fc_inced_this_tick: false, boot_iter_pending: 0,
 
---- a/crates/game-core/src/frame/memory.rs
-+++ b/crates/game-core/src/frame/memory.rs
+--- a/crates/legacy-core/src/frame/memory.rs
++++ b/crates/legacy-core/src/frame/memory.rs
      pub fn iter_wait(&mut self) {
          self.iter_gates.push(1);
      }
@@ -114,14 +114,14 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 +        self.boot_iter_pending == 0
 +    }
 
---- a/crates/game-core/src/world/room_load.rs
-+++ b/crates/game-core/src/world/room_load.rs
+--- a/crates/legacy-core/src/world/room_load.rs
++++ b/crates/legacy-core/src/world/room_load.rs
  ;; 行 37（MoreInit 的 ScreenOff 等待）与行 105（ScreenOn 等待）
 -    mem.iter_wait();
 +    mem.begin_boot_iter_wait();
 
---- a/crates/game-core/src/frame/tick.rs（main_loop_iter 尾）
-+++ b/crates/game-core/src/frame/tick.rs
+--- a/crates/legacy-core/src/frame/tick.rs（main_loop_iter 尾）
++++ b/crates/legacy-core/src/frame/tick.rs
 -    if title_chain_iter && !mem.iter_gates.is_empty() {
 +    if mem.boot_iter_waiting() {
 +        mem.iter_span_fc = true;              // 等待拍：迭代未结束，不自增
@@ -131,7 +131,7 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 引擎差异：
 
 ```diff
---- a/crates/game-core/src/frame/engine.rs   （A 版：等待拍跳过派发）
+--- a/crates/legacy-core/src/frame/engine.rs   （A 版：等待拍跳过派发）
 @@ cfg PostSpin | MainLoop
 +                } else if self.mem.boot_iter_waiting() {
 +                    // 等待拍：不派发新迭代
@@ -146,7 +146,7 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 ```
 
 ```diff
---- a/crates/game-core/src/frame/engine.rs   （B 版：照常派发、只抑制自增）
+--- a/crates/legacy-core/src/frame/engine.rs   （B 版：照常派发、只抑制自增）
 @@ fn settle_iteration(&mut self)
 +        if self.mem.boot_iter_waiting() {
 +            self.mem.set_nmi_status(0);
@@ -161,10 +161,10 @@ crates 最终零改动（实验已 `git checkout`）；本文件为唯一交付�
 复跑命令（两版各自 apply 后执行；结果应与 §6 表一致）：
 
 ```bash
-cargo build -q -p game-core
+cargo build -q -p legacy-core
 python3 tools/parity.py tas --frames 2400 --start 28 --json-out /tmp/r427parity.json
 cargo test -q -p game-oracle --test card_e_animi_anchor
-cargo test -q -p game-core --lib fc_increments
+cargo test -q -p legacy-core --lib fc_increments
 ```
 
 ### 6.2 关于 `fc_increments_once_per_iteration` 变红

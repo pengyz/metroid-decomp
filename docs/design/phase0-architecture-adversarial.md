@@ -2,7 +2,7 @@
 
 > 角色：fresh-context 独立架构设计师。产出=可执行 Phase 0 架构 + 对抗性自检。
 > 证据基础：refs/m1disasm 实读（SRC 结构 / prg7_engine.asm 管线 / constants_ram.asm 结构定义）
-> + crates/game-core 实读（两层架构 spec 与现状代码形态）。
+> + crates/legacy-core 实读（两层架构 spec 与现状代码形态）。
 > 本文是设计提案，落库需经独立复审（AGENTS §5）；其中 spec/registry 产物需按 §9 提交规范带 Evidence 字段。
 
 ## 0. 实证基础（本设计引用的 A/B 级证据）
@@ -16,7 +16,7 @@
 | E5 | RAM 已有社区类型化结构：OAMSprite/Object/En/EnExtra/EnExplosion/TileBlast/PowerUp/Zebetite/Cannon/PipeBugHole/RinkaSpawner/Mellow/SkreeProjectile/IntroSpr/AreaPointersStruct 等 .struct；.enum 分区：$0200 SpriteRAM(64 sprites) / $0300 Objects(16×16B：Samus/Elevator/PowerUpDraw/Statue/Doors×4) / $0310 Samus 亚像素物理 / $0400 Ens(6)+EnProjectiles(6)+EnExplosions(4)+MotherBrain / $0500 TileBlasts(13) / $0600 声音引擎 / $0700 杂项(PipeBugHole/PowerUp/Zebetite…) / $6000 RoomRAM A/B / $7000 WorldMapRAM | constants_ram.asm:1-243, 804-1303 |
 | E6 | **零页 $00-$11 是按例程上下文反复别名的暂存区**（同一 $04 = Temp04_YSlotRadiusY / Temp04_SpeedY / Temp04_RoomRAMPtr…）；$12 起才是持久命名状态（Joy*/NMIStatus/GameMode/MainRoutine/CurrentBank/Timer*/RandomNumber*/RoomPtr/StructPtr/Scroll*/MirrorCntrl…） | constants_ram.asm:244-460 |
 | E7 | 分派机制 = JumpEngine 间接跳 + 指针表（MainRoutinePtrTable=AreaInit/MoreInit/SamusInit/GameEngine/GameOver/Pause/Password/…；敌/门处理、电梯、Samus handler 均如此） | prg7_engine.asm:687-713, 345-355 |
-| E8 | 现状代码形态 = bank:addr 切片转写（l2ports.rs `sub_c16d`、engine/mod.rs `s1_*` 共 521 个机械名 fn；l4_ready_impl.rs `SamusState` 平铺 60+ 字段混装 samus/enemy/render 状态）——函数级 6502 翻译，语义域结构未成形 | crates/game-core/src/{l2ports,engine/mod,samus/l4_ready_impl}.rs |
+| E8 | 现状代码形态 = bank:addr 切片转写（l2ports.rs `sub_c16d`、engine/mod.rs `s1_*` 共 521 个机械名 fn；l4_ready_impl.rs `SamusState` 平铺 60+ 字段混装 samus/enemy/render 状态）——函数级 6502 翻译，语义域结构未成形 | crates/legacy-core/src/{l2ports,engine/mod,samus/l4_ready_impl}.rs |
 | E9 | 两层架构 spec 已立（产品层禁裸地址 / memmap 地址只此一层 / verify_shim 写集契约；行为钉死=结构可换） | docs/spec/two-layer-architecture.md |
 
 ---
@@ -29,7 +29,7 @@
 bank:addr 只保留在 memmap/registry（供 L2 定位与 S 面缺口核查）。模块边界以 UpdateWorld/NMI 管线（E3/E4）+ RAM 结构分区（E5）+ 调用图/数据流定，不以文件定（door 逻辑散在 areas_common+prg7；敌 AI 在 enemies/ 但驱动在 prg7）。
 
 ```
-crates/game-core/src/
+crates/legacy-core/src/
 ├── kernel/    帧调度（tick 两相）·NMIStatus 帧同步·Timer*/SetTimer·JumpEngine→enum 分派·bank 窗口抽象·RNG
 │              > 【2026-10-24 更正】词汇归一至 docs/design/asm-rust-module-mapping.md §1：
 │              > 帧管线核正典名=**frame/**（本行 kernel/=同义历史词）；kernel/ 脚手架已退役。
@@ -117,7 +117,7 @@ pub struct ApuFrame { pub writes: Vec<(ApuReg, u8)> } // 帧内寄存器写序�
 - **突变矩阵**：每簇 ≥2 假想缺陷注入必须被捕获（E9 不变式）。
 
 **留档追溯**：`data/naming/port-map.toml`（机器可读）：
-`asm="bank7:CB29"` → `rust="game_core::world::update"` + evidence + commit + cluster id。
+`asm="bank7:CB29"` → `rust="legacy_core::world::update"` + evidence + commit + cluster id。
 gate 工具核对 S 面分母 × registry **双射**；docs/spec 与 registry 同 commit 进库（追溯径 = registry + 台账 + git history）。
 
 ### 验证方案

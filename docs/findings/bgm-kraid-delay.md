@@ -28,7 +28,7 @@
 
 ## 3. 断点候选（B 级，未修）
 - ROM 锚：`refs/m1disasm/SRC/sound_engine.asm` 的 `RunMusicLoopRoutine: ; $BC36` 与 `EndOrLoopMusic: ; $B3F0`（曲终/循环/停顿路径）。
-- 现实落点：`crates/game-core/src/sound/hook.rs:359`（`$068D==0` 判空）与 `:387-390`（写 `$068D` 的收尾/继续分支）——这条路径在 201 之后没有再产生通道事件，最可能是**停顿（rest/长 delay）计数与实际帧率不同步**：delay 值按“每帧 dec”推进时，Kraid 曲里某段长停顿被放大成数百帧静默。
+- 现实落点：`crates/legacy-core/src/sound/hook.rs:359`（`$068D==0` 判空）与 `:387-390`（写 `$068D` 的收尾/继续分支）——这条路径在 201 之后没有再产生通道事件，最可能是**停顿（rest/长 delay）计数与实际帧率不同步**：delay 值按“每帧 dec”推进时，Kraid 曲里某段长停顿被放大成数百帧静默。
 - 未确认点：emu 同场景（Kraid 区 + 同帧物品 poke）在 f780–1300 是否同样静音。若无 emu 对照，不能断言“ROM 本来如此”还是“移植慢/快”。
 
 ## 4. 边界与后续
@@ -46,5 +46,5 @@
 - `continue_music_face` 调用计数（模块静态）：n=100→700 每帧都在涨；**到 sound_engine 调用 800 时 `cm=701`，900/1000/1100/1200 仍 `cm=701`** ⇒ f701 之后 `ContinueMusic(BC4B)` 一次都没被调用。
 - 同时每帧采样：`$065D=0x10`、`$068D=0x10`、`$0685=00`、**`$E2/$E3=BC77`**（即链的下一入口恒为 `GotoMusic00Init`）。`$065E` 在 `$0685=00` 后不再推进。
 - 判读（A 级）：音乐链没有停在 NMI 门，也没有停在 `stream_by_base`，而是 **B2B6 周期每帧按 `$065D=0x10` 选出的表项恒为 `BC77`（GotoMusic00Init）**，于是每帧走音乐 init 臂、不再走 `BC4B` 循环臂；APU 通道写因此为 0（init 臂 guard=0x0F 只跳一次性 dec），直到 f1300 附近 `$065D/$E2` 变化才恢复，与 RMS 恢复时刻一致。
-- 断点（候选，B 级）：`crates/game-core/src/sound/hook.rs:239-260` 的 `0xBC77..=0xBC86` 音乐 init 臂——只做 InitializeMusic + 一次 UpdateAllMusicChannels，**没有把 `$065D` 从 0x10 推进/清掉**，导致下一帧仍按 0x10 选中 BC77；ROM 侧 `GotoMusicNNInit → MusicNNInit → InitializeMusic($BF19)` 是否写 `MusicLoopFlags($065D)` 需要 emu 对照（本仓 asm 注释未给）。
+- 断点（候选，B 级）：`crates/legacy-core/src/sound/hook.rs:239-260` 的 `0xBC77..=0xBC86` 音乐 init 臂——只做 InitializeMusic + 一次 UpdateAllMusicChannels，**没有把 `$065D` 从 0x10 推进/清掉**，导致下一帧仍按 0x10 选中 BC77；ROM 侧 `GotoMusicNNInit → MusicNNInit → InitializeMusic($BF19)` 是否写 `MusicLoopFlags($065D)` 需要 emu 对照（本仓 asm 注释未给）。
 - 未修原因：这一步已缩到单文件、单臂，但“init 后 `$065D` 应变成什么”缺 ROM/emu 读数；硬写 0 可能破坏 #252/#256 刚对齐的 f7/f30 表。下一步只需 emu Kraid 同场景 f800–1300 的 `$065D/$E2` 三列。

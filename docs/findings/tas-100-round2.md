@@ -50,7 +50,7 @@ python3 tools/tas_replay_diff.py replay \
 { frame: 2084, addr: $0415, slot: 1, emu: 0x1E, rust: 0x1A }
 ```
 
-字段归属：`$0400 + 1*16 + 5` = 槽 1 的 `Ens.data05`（`crates/game-core/src/enemy/state.rs`：`ens::DATA05 = 5`）。
+字段归属：`$0400 + 1*16 + 5` = 槽 1 的 `Ens.data05`（`crates/legacy-core/src/enemy/state.rs`：`ens::DATA05 = 5`）。
 `diff_bytes = 1`，只有该字节不同（同帧 `$042D`(data0D)=`01`、`$0082`=`00` 两侧相同）。
 
 ## 4. 定界
@@ -75,7 +75,7 @@ CrawlerInsideCornerCheck → (内角) → jmp CrawlerReorientSprite
 
 ### 4.3 rust 在这条路上多写了什么（B 级，代码直读）
 
-`crates/game-core/src/enemy/crawler.rs:194-195`：
+`crates/legacy-core/src/enemy/crawler.rs:194-195`：
 
 ```rust
     let d5c = mem.read_ram(0x0400 + x as u16 + 5);
@@ -83,9 +83,9 @@ CrawlerInsideCornerCheck → (内角) → jmp CrawlerReorientSprite
 ```
 
 - `0x1E & 0xF9 = 0x18`（bit1、bit2 都清），随后绘径 `update_enemy_common_no_move_no_anim`
-  的可见旗写件把 bit1 重新置回（`(d5 & 0xFD) | 0x02`，`crates/game-core/src/enemy/framework.rs:698-703`）⇒ `0x1A`。
+  的可见旗写件把 bit1 重新置回（`(d5 & 0xFD) | 0x02`，`crates/legacy-core/src/enemy/framework.rs:698-703`）⇒ `0x1A`。
 - 与实测完全吻合：emu 保持 `0x1E`，rust 落 `0x1A`，**唯一可见差异就是 bit2**。
-- 该行注释自称依据是「金腿实证 f1838 转角径 d05 0x1A→0x58（bit2/1 清 + bit6 置）」——但 f1838 的 `0x58` 里 **bit6 是置的**，而本路径 ROM 不写 bit6；说明当年那次读数混进了别的写面，把「某次观测」当成了「这条路径的行为」。同一断言也被写进了单测（`crates/game-core/src/enemy/crawler.rs:292`：`assert_eq!(got, d5 & 0xF9)`），需要一起改。
+- 该行注释自称依据是「金腿实证 f1838 转角径 d05 0x1A→0x58（bit2/1 清 + bit6 置）」——但 f1838 的 `0x58` 里 **bit6 是置的**，而本路径 ROM 不写 bit6；说明当年那次读数混进了别的写面，把「某次观测」当成了「这条路径的行为」。同一断言也被写进了单测（`crates/legacy-core/src/enemy/crawler.rs:292`：`assert_eq!(got, d5 & 0xF9)`），需要一起改。
 
 ### 4.4 排除项
 
@@ -98,13 +98,13 @@ CrawlerInsideCornerCheck → (内角) → jmp CrawlerReorientSprite
 
 ## 5. 证据完整性（本轮特有）
 
-跑整片时工作树里带着他人未提交的 `crates/game-core/src/enemy/framework.rs`（typed 面重构，+133 行）、`crates/game-core/src/memmap/{mod,nesmap}.rs`、`spare_face.rs`；
+跑整片时工作树里带着他人未提交的 `crates/legacy-core/src/enemy/framework.rs`（typed 面重构，+133 行）、`crates/legacy-core/src/memmap/{mod,nesmap}.rs`、`spare_face.rs`；
 `coverage.json` 的 `env` 已如实记录：
 
 ```json
-{"git_head":"6a48c05d7b6d","git_dirty_crates":["M crates/game-core/src/enemy/framework.rs",
- " M crates/game-core/src/memmap/mod.rs"," M crates/game-core/src/memmap/nesmap.rs",
- "?? crates/game-core/src/memmap/spare_face.rs"],"rust_screenshot_sha256":"25a299d98d55a4a3"}
+{"git_head":"6a48c05d7b6d","git_dirty_crates":["M crates/legacy-core/src/enemy/framework.rs",
+ " M crates/legacy-core/src/memmap/mod.rs"," M crates/legacy-core/src/memmap/nesmap.rs",
+ "?? crates/legacy-core/src/memmap/spare_face.rs"],"rust_screenshot_sha256":"25a299d98d55a4a3"}
 ```
 
 为排除「分歧是这些 WIP 造成的」，用 `git archive 6a48c05d` 建干净副本 `/tmp/v50` 编 `rust_screenshot`，用**同一张** `analysis/tas-100/rust/full.sched` 重跑 rust 腿 120540 帧，与主树结果逐帧比 `{zp,iram,wram}`：
@@ -117,7 +117,7 @@ CrawlerInsideCornerCheck → (内角) → jmp CrawlerReorientSprite
 
 ## 6. 修复建议（本卡未做，留给修复卡）
 
-1. 删掉 `crates/game-core/src/enemy/crawler.rs:194-195` 那句 `d5c & 0xF9` 写（ROM 该路径无 data05 写），同步改 `crawler.rs:292` 那条跟着它的断言。
+1. 删掉 `crates/legacy-core/src/enemy/crawler.rs:194-195` 那句 `d5c & 0xF9` 写（ROM 该路径无 data05 写），同步改 `crawler.rs:292` 那条跟着它的断言。
 2. 重查 f1838 的 `0x58` 读数来源（很可能是另一条路径——例如移动失败翻向或速向力——被误记到重定向路径上）；改完后必须复跑整片确认 f2084 归零、且后续段无新增差异。
 3. `data05` bit2 语义（垂直朝向）在别处仍需正确设置：`prep.rs::enemy_force_speed` 的 y 轴力路径（`07:F70F`–`07:F731`）是 ROM 的正当写面，不要一并删。
 

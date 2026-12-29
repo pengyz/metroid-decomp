@@ -8,7 +8,7 @@
 | 面 | 结果 |
 |---|---|
 | manifest 条目 | 885 帧/缺帧 [2,4,5,6,361-363,542-548,900]（decomp 如实登记）/head_skip=1 |
-| game-core 腿 | **exit 101**——「unported @ bank07:B31B」 |
+| legacy-core 腿 | **exit 101**——「unported @ bank07:B31B」 |
 | 首分歧 | **B31B 声引擎分派**（RunSFXNoiseInitRoutine 族——nmikstas sound_engine.asm） |
 
 ## 首分歧分类（第 1 类）

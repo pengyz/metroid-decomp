@@ -21,7 +21,7 @@ python3 tools/fceux_compare.py --emu-frames analysis/verify/323/fceux2400/emu-tr
 
 ## 2. 改法（只动 FC 初值，禁奇偶分支）
 
-`crates/game-core/src/frame/engine.rs`：`FrameEngine` 加 `engine_fc_epoch_aligned: bool`；
+`crates/legacy-core/src/frame/engine.rs`：`FrameEngine` 加 `engine_fc_epoch_aligned: bool`；
 新增 `run_main_loop_iter()`，在**首次** `MAIN_ROUTINE==3` 的主循环体入口把
 `FrameCount` 置为 **184**（FCEUX 首 GameEngine 调用读到的值，见 #327：帧末 185/调用 184），
 之后由 tick 尾的 `inc FrameCount` 自然推进到 185；不写 `(slot^FC)` 分支、不改 `F3AA`/槽序。
@@ -67,7 +67,7 @@ python3 tools/l4_diff_run.py run-all --allow-dirty
 
 ## 6. 边界
 
-- 改动只在 `crates/game-core/src/frame/engine.rs`，否证后已 `git checkout` 回退（工作树无该文件改动）。
+- 改动只在 `crates/legacy-core/src/frame/engine.rs`，否证后已 `git checkout` 回退（工作树无该文件改动）。
 - 证据：`analysis/verify/336/{a/report.json, compare-after.json, l4-matrix-after.json}`（analysis 不入库）。
 - `gates/cli.py check` 在回退后的树上 PASS 24/0/3/1。
 
@@ -83,7 +83,7 @@ python3 tools/fceux_compare.py --emu-frames analysis/verify/336/a/emu-traces/fra
   --rust-states analysis/verify/336/a/rust.state.jsonl --start 28 --end 2400 \
   --lag-ledger analysis/verify/324/lagframes.tsv --out analysis/verify/336/compare-after.json
 python3 tools/l4_diff_run.py run-all --allow-dirty       # 复现 66/172
-git checkout -- crates/game-core/src/frame/engine.rs
+git checkout -- crates/legacy-core/src/frame/engine.rs
 ```
 
 §3 的 `compare-after.json` 与 §4 的 `l4-matrix-after.json` 均由该补丁在 clean HEAD 上跑出；
@@ -109,7 +109,7 @@ git checkout -- crates/game-core/src/frame/engine.rs
 
 ## 9.1 做法（只改 F3AA 的输入，不动全局 `$2D`）
 
-`crates/game-core/src/enemy/slot_cycle.rs:173` 的 parity 读面加 `^1`（实验补丁，已 `git checkout` 回滚）：
+`crates/legacy-core/src/enemy/slot_cycle.rs:173` 的 parity 读面加 `^1`（实验补丁，已 `git checkout` 回滚）：
 
 ```rust
 let parity = ((x >> 4) ^ mem.read_ram(crate::ram_map::FRAME_COUNT) ^ 1) & 1; // #339 实验
@@ -151,7 +151,7 @@ python3 tools/tas_replay_diff.py replay \
   --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 --start 28 \
   --emu fceux --allow-rust-missing --out analysis/verify/339/r2400
 # 回滚后（当前 HEAD）
-git checkout -- crates/game-core/src/enemy/slot_cycle.rs
+git checkout -- crates/legacy-core/src/enemy/slot_cycle.rs
 python3 tools/l4_diff_run.py run-all --allow-dirty        # 期望 171/172
 ```
 

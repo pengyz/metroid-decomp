@@ -57,7 +57,7 @@ ratchet 判定。
   `tools/scenario_capture.lua:1128`（缺省 endFrame）、`:1220-1237`（$C0D3
   exec 回调、`pendingShot.frame==frame` 晚缝守卫）、`:1294`/`:1304-1310`
   （`frames+1` / 下一帧边界 fallback，日志 `SHOT-SEAM ... at=`）。
-- Rust 侧已有同构缝钩子：`crates/game-core/src/frame/engine.rs:88-118`
+- Rust 侧已有同构缝钩子：`crates/legacy-core/src/frame/engine.rs:88-118`
   （NMI 后/工作前调 `on_spin_exit`），`rust_screenshot.rs:585-612` 在缝上写
   state 行与 `seam_snap`。
 - **但当前采集不是单相位**：`rust_screenshot.rs:544-566` 采集帧 N 的

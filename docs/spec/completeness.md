@@ -25,7 +25,7 @@
 ```
 S/D 面格：  未实现 → 已实现(有 unported! 清零记录) → 有L2(用例登记) → 已验证(三方全等)
                                           ↘ 复核 pass 后矩阵登记 covered+strength+证据指针
-B 面格：    场景登记 → oracle 跑通 → (S5 后) game-core 对拍 → covered
+B 面格：    场景登记 → oracle 跑通 → (S5 后) legacy-core 对拍 → covered
 R 面格：    spec 规则登记 → 可判定性标注 → 用例/场景背书
 ```
 
@@ -51,7 +51,7 @@ S 面 450 格按 **bank × 系统** 聚类成模块批次（一张批次表=分�
 
 ```
 ① spec-writer   R-rules + constants（A/B 级证据指针）→ docs/spec/<module>.md
-② porter        实现进 crates/game-core（unported! 逐个清零，TDD：case 先行）
+② porter        实现进 crates/legacy-core（unported! 逐个清零，TDD：case 先行）
 ③ case          L2 case factory 生成用例（ROM 腿=golden 自动生成，抽样人工复核考题）
                 → oracle/subroutines/generated/<module>.jsonl（staging）
 ④ verify        三方裁定全绿后，用例并入活跃集（与实现同 commit）；矩阵格逐格登记
@@ -68,7 +68,7 @@ S 面 450 格按 **bank × 系统** 聚类成模块批次（一张批次表=分�
 | 层 | 适用 | 备注 |
 |---|---|---|
 | L2 | 纯逻辑函数（积分器/查表/状态位） | factory 主力；停止窗口=子程序边界 |
-| L3 | 帧级组合行为（移动系统整体） | oracle 腿已验；game-core 腿 S5 后启用 |
+| L3 | 帧级组合行为（移动系统整体） | oracle 腿已验；legacy-core 腿 S5 后启用 |
 | L4 | 渲染模块 | visual-diff S6 建立 |
 | L5 | 流程级（全场景跑通） | 批次收尾验收 |
 
@@ -80,7 +80,7 @@ PPU/APU/mapper 副作用例程不设 L2（pipeline R3）——直接 L3 语境�
 （R-mv-3 A 级解码）；case factory 落地（batch-0）；矩阵分母机械可导出；门禁 9/11 点亮。
 
 **已知缺口（显式声明，不阻断 batch-0/1/2）**：
-- game-core 帧引擎（S5）未建 ⇒ L3 右腿暂缺——**L2 是批量期主裁判**，L3 在 S5 后补验；
+- legacy-core 帧引擎（S5）未建 ⇒ L3 右腿暂缺——**L2 是批量期主裁判**，L3 在 S5 后补验；
 - naming-ledger 未建 ⇒ 批量期命名以候选名+证据注暂存，正式 rename 待台账（闸门自启）；
 - 状态夹具 step 0 未跑 ⇒ 能力级 B 面场景暂用输入链驱动；
 - D 面字段切分分母（r2 F3a）待 S3——D 批次以段级解析先行，字段级后补。
@@ -90,7 +90,7 @@ PPU/APU/mapper 副作用例程不设 L2（pipeline R3）——直接 L3 语境�
 ### 6.1 covered 登记（schema 引用点）
 一格计 covered 的充要条件：
 1. strength ≥ L1（矩阵轴）且证据指针可解析（用例 id / commit / trace sha）；
-2. S/D 面：三方裁定（golden==ROM==game-core）或等价差分证据；
+2. S/D 面：三方裁定（golden==ROM==legacy-core）或等价差分证据；
 3. B 面：场景清单登记 + oracle 跑通（+S5 后 L3 对拍）；R 面：spec 规则 + 可判定性标注；
 4. **夹具场景另需 state-fixture §3(c) invariant 持续性后置通过**（B-SCN covered 前提，
    schema 同步挂 master-plan 待办）；

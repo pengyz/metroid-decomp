@@ -52,7 +52,7 @@ flowchart LR
 | 替换一张美术资产 | 改 ROM 派生资产包、重签 `asset-pack` | 换资产源文件 + 重跑管线，不碰 Rust |
 | 改分辨率 | 需要动 OAM/PPU 语义 | 只换呈现后端 |
 | 子系统直写 RAM 的文件数 | **50**（`grep -rl write_ram\|write_io`，8 个子系统目录） | 0（只经 typed face/事件） |
-| `game-core` 内 `render::oam` 调用点 | **24**（不含 `present_nes` 自身） | 0（经中性 `PresentFrame`） |
+| `legacy-core` 内 `render::oam` 调用点 | **24**（不含 `present_nes` 自身） | 0（经中性 `PresentFrame`） |
 | 逻辑层里 256×240 / 8-sprite / PPU 概念 | `core/src/present_nes` 2,055 行整块在逻辑 crate；`memmap` 8,978 行 | 呈现后端内 |
 
 一句话：**现代架构 = 内容量增长时，上面这些数字不跟着涨。**
@@ -101,7 +101,7 @@ flowchart LR
 
 | 方案 | 为什么否决 |
 |---|---|
-| 在现有 `game-core` 里加 `modern/*` 子树（`stage-b-roadmap.md` v0 的默认） | 保住判定网，但现代内容仍读 RAM 字节与 NMI 帧账 ⇒ 每加一个内容都要理解 6502 布局，扩展成本曲线不降 |
+| 在现有 `legacy-core` 里加 `modern/*` 子树（`stage-b-roadmap.md` v0 的默认） | 保住判定网，但现代内容仍读 RAM 字节与 NMI 帧账 ⇒ 每加一个内容都要理解 6502 布局，扩展成本曲线不降 |
 | 另起一个新引擎、把原版当参考 | 丢掉 1466 例测试、TAS/L4 判定网与全部已有语义考证，等于重开项目；且「保真」这一实验变量消失 |
 
 ## 3. 目标分层与依赖方向
@@ -113,7 +113,7 @@ flowchart LR
 | contract | 有出处的常量、纯数据布局 | 资产 schema（版本化） | `game-data`、`game-leaf`、`ram_map` |
 | domain | 纯语义类型 | 领域模型：房间/实体/能力/地图/进度 | **缺失**：塞在 `memmap/*_face.rs` |
 | subsystem | 自己的状态机 + 输入/输出事件 | 行为规则（数据驱动、可组合） | **缺失**：与 game 同 crate（9 模块 4.2 万行） |
-| game | 帧调度、子系统编排、确定性时钟 | 固定步长 + 快照/回放 | `game-core/src/frame` 9,558 行（超载） |
+| game | 帧调度、子系统编排、确定性时钟 | 固定步长 + 快照/回放 | `legacy-core/src/frame` 9,558 行（超载） |
 | present | 「要画什么」的中性描述 | 视口参数化、装饰层、HUD | `render/{snapshot,presenter}.rs` 半成品 |
 | present-nes | PPU/OAM/VRAM 字节映射 | 作为**一个**后端存在 | `core/src/present_nes` 2,055 行 + `game-render-nes` |
 | fidelity | （新增）领域→NES 字节投影 | 只在对拍构建启用 | **缺失**：现在就是逻辑本身 |
@@ -170,7 +170,7 @@ flowchart LR
 | 步 | 做什么 | 完成判据（门禁） | 为什么必须先做 |
 |---|---|---|---|
 | P0 | 领域类型草案（房间/实体/能力/进度）+ `fidelity` 旁路骨架 + 资产 schema v1 草案 | `domain` 层方向门绿；一个子系统完成「领域→投影」等价自证 | 没有领域层，后面每一步都在加硬件特判 |
-| P1 | 把 24 处 `render::oam::*` 调用改成产出 `PresentFrame`；`present_nes` 收成后端 | `game-core` 中 `render::oam` 调用点 = 0；L4 逐格不变 | 呈现是最大污染源，且改动可像素自证 |
+| P1 | 把 24 处 `render::oam::*` 调用改成产出 `PresentFrame`；`present_nes` 收成后端 | `legacy-core` 中 `render::oam` 调用点 = 0；L4 逐格不变 | 呈现是最大污染源，且改动可像素自证 |
 | P2 | 输入从「按键位」升到「意图」（跳/射/变球/地图/暂停） | 输入映射单测；原版行为字节不变 | 新动作必须先有意图层，否则是硬编码特判 |
 | P3 | 模拟固定步长；保真态 = 1 tick/帧；现代态允许渲染插值 | TAS 2400 帧字节不变；`case-fcprobe` 不降 | 分辨率与手感都依赖「时间与渲染解耦」 |
 | P4 | 音频从「写 APU 寄存器」提炼为事件层（乐句/音效/包络参数） | 事件 golden；APU 后端复刻现状 | 换音源格式只有在事件层存在时才是「换后端」 |
@@ -254,9 +254,9 @@ flowchart LR
 | 卡 | 范围 | 完成判据（可复算） | 依赖 |
 |---|---|---|---|
 | D0 | 新建 `crates/game-domain`：房间/实体/能力/进度四组纯类型，零依赖 | crate 存在且 `cargo test -p game-domain` 绿；`layer-ledger` 登记为 `domain`；`Cargo.toml` 无任何 workspace 依赖 | — |
-| D1 | `fidelity` 旁路骨架：`game-core` 读领域态生成保真 RAM 页的最小通路 | 一个子系统完成「领域 → 投影」等价自证（同输入下投影结果与现有路径逐字节等） | D0 |
-| P1a | `render::oam` 24 处调用点改为产出 `PresentFrame`（先只包一层类型，不改像素） | `game-core` 中 `render::oam::*` 调用点 = 0；L4 逐格不变 | D1 |
-| P1b | `present_nes` 收成「后端之一」：`PresentFrame` → 现行 OAM 写入 | 同上；`present_nes` 可被另一个后端替换而不改 `game-core` 逻辑 | P1a |
+| D1 | `fidelity` 旁路骨架：`legacy-core` 读领域态生成保真 RAM 页的最小通路 | 一个子系统完成「领域 → 投影」等价自证（同输入下投影结果与现有路径逐字节等） | D0 |
+| P1a | `render::oam` 24 处调用点改为产出 `PresentFrame`（先只包一层类型，不改像素） | `legacy-core` 中 `render::oam::*` 调用点 = 0；L4 逐格不变 | D1 |
+| P1b | `present_nes` 收成「后端之一」：`PresentFrame` → 现行 OAM 写入 | 同上；`present_nes` 可被另一个后端替换而不改 `legacy-core` 逻辑 | P1a |
 | P1c | 视口参数化：`PresentFrame` 带视口（宽高/缩放/裁剪），保真默认 256×240×1 | 新增单测：逻辑层不出现屏幕坐标；宽屏参数只影响呈现 | P1a |
 | V0 | 输入意图层最小集（跳/射/变球/暂停/地图） | 意图映射单测；原版行为字节不变 | P1c |
 | A0 | 资产 schema v1：敌人/房间/音轨三类带版本与引用完整性校验 | 管线门：不合规即红并列出字段 | D0 |
@@ -271,7 +271,7 @@ flowchart LR
 | `docs/design/stage-b-roadmap.md` | 需求拆解与双轨开关、阶段路线；本文补「为什么这样分层」与「缝的判据」 |
 | `docs/design/core-architecture-split.md` | 七层定义、三个裁决点（RAM/帧/渲染归谁）、现状规模；本文是其「现代化目的」版本 |
 | `docs/design/nes-boundary-isolation.md` | 呈现层搬迁的 P1 边界与依赖；本文 P1 步的输入 |
-| `docs/design/core-module-boundaries.md` | `game-core` 层准入判据（7 条）；本文新增 `domain`/`fidelity` 层的准入草案 |
+| `docs/design/core-module-boundaries.md` | `legacy-core` 层准入判据（7 条）；本文新增 `domain`/`fidelity` 层的准入草案 |
 | `docs/design/interface-ization-plan.md` | `game-leaf` 零依赖原语层；本文 P0 可复用的地基 |
 | `docs/design/data-driven-architecture.md` | 数据/逻辑分离已裁定；本文把它推进到「内容 schema + 管线」 |
 | `docs/design/nes-hardware-inventory.md` | NES 概念计数与泄漏分级；本文所有「现状数字」的取数口径来源 |

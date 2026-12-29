@@ -9,12 +9,12 @@
 | 卡 | 覆盖 backlog 条目 | 交付物 | 我核对的证据 |
 |---|---|---|---|
 | #40 | 不覆盖条目（产 backlog 本身） | `docs/spec/porting-backlog.md` | 154→155 行，603 分母 |
-| #41 | 条目 **4**、**7–11**（`AddYToPtr00/Amul16/Adiv16/Amul8/Adiv8/TwosComplement`） | `crates/game-core/src/arith.rs` | 函数全部命中；`git log -- arith.rs` 最近一次改动=提交 `6a48c05d`（#41 批量）。**B 级**：函数是否全部由该批引入未逐函数追溯，只确认「当前树里有、且 #41 动过该文件」 |
+| #41 | 条目 **4**、**7–11**（`AddYToPtr00/Amul16/Adiv16/Amul8/Adiv8/TwosComplement`） | `crates/legacy-core/src/arith.rs` | 函数全部命中；`git log -- arith.rs` 最近一次改动=提交 `6a48c05d`（#41 批量）。**B 级**：函数是否全部由该批引入未逐函数追溯，只确认「当前树里有、且 #41 动过该文件」 |
 | #42 | 条目 **1–3**（`WaitNMIPass/ScreenOff/ScreenOn`，规格层） | `docs/spec/timing-primitives.md` | 三例程逐行语义 + k 次调用契约；**代码**侧仍在 `frame/nmi` 内联，没有同名 `fn wait_nmi_pass`（见 §5） |
 | #46 | 条目 **12–13**（`LoadTableAt977B`/`JumpEngine`，规格层） | `docs/spec/dispatch-tables.md` | 23/27 处调用点、表体逐项解码；**代码**侧 `LoadTableAt977B` 尚未成为单一 typed 实现（见 §2 #12） |
-| #51 | 条目 **14–15**（`UpdateEnemyCommon` 三入口，B3） | `crates/game-core/src/enemy/framework.rs` + `docs/spec/enemy-common.md` | 五 bank 跳板 sha `c0af1d4d…`、实现 46 B `2ad4f045…`；typed 化 + 5 单测 |
-| #53 | 条目 **21–22**（`InitSFXData`/`LoadSFXData`） | `crates/game-core/src/sound/sfx.rs` + `docs/spec/sfx-init.md` | 六 bank 同字节（39 B `398a9814…` / 65 B `a7b95cba…`）+ 5 单测 |
-| （无本系列卡） | 条目 **23**（`IsSamusDead`） | `crates/game-core/src/samus/death.rs` | `fn is_samus_dead` 命中；`git log -S'fn is_samus_dead'` 指向更早的 1:1 族端口批（`d9fb5447` 一带），**不归属 #41–#53 任何一张** |
+| #51 | 条目 **14–15**（`UpdateEnemyCommon` 三入口，B3） | `crates/legacy-core/src/enemy/framework.rs` + `docs/spec/enemy-common.md` | 五 bank 跳板 sha `c0af1d4d…`、实现 46 B `2ad4f045…`；typed 化 + 5 单测 |
+| #53 | 条目 **21–22**（`InitSFXData`/`LoadSFXData`） | `crates/legacy-core/src/sound/sfx.rs` + `docs/spec/sfx-init.md` | 六 bank 同字节（39 B `398a9814…` / 65 B `a7b95cba…`）+ 5 单测 |
+| （无本系列卡） | 条目 **23**（`IsSamusDead`） | `crates/legacy-core/src/samus/death.rs` | `fn is_samus_dead` 命中；`git log -S'fn is_samus_dead'` 指向更早的 1:1 族端口批（`d9fb5447` 一带），**不归属 #41–#53 任何一张** |
 | #16 / #27 / #31 / #36 / #38 | **不覆盖 backlog 条目**（TAS 对拍/残差定界旁支） | 各自 findings | — |
 | #47 / #49 | **不覆盖 backlog 条目**（TAS 修复：f1787 等） | `docs/findings/tas-divergence-f1787.md` 等 | — |
 
@@ -51,7 +51,7 @@
 
 | 顺序 | 条目 | 依赖 | 可验收出口（命令 + 期望） | L4 覆盖档 |
 |---|---|---|---|---|
-| A1 | **#12 `LoadTableAt977B`**（18 调用者） | #46 规格 done | `cargo test -p game-core --lib load_table_at977b` 新增 ≥4 例（type 0–15 取表、`asl` 进位、`type≥16` 越界读）；`python3 tools/l4_diff_run.py run-all --skip-emu` 仍 **match 171 · diff 1**；`gates/cli.py check` PASS24 | **有像素格**（enemy 移动/被击退：`case-killenemy-probe`、`case-crawlprobe`） |
+| A1 | **#12 `LoadTableAt977B`**（18 调用者） | #46 规格 done | `cargo test -p legacy-core --lib load_table_at977b` 新增 ≥4 例（type 0–15 取表、`asl` 进位、`type≥16` 越界读）；`python3 tools/l4_diff_run.py run-all --skip-emu` 仍 **match 171 · diff 1**；`gates/cli.py check` PASS24 | **有像素格**（enemy 移动/被击退：`case-killenemy-probe`、`case-crawlprobe`） |
 | A2 | **#20 `GetOtherNameTableIndex`**（8 调用者） | `enemy_move_one_pixel` 已有 | 单测 ≥3 例（左右/上下跨 NT、边界 x=0/$FF）；`run-all --skip-emu` 仍 171/1/0 | **有像素格**（`case-scrollseam-probe`） |
 | A3 | **#5 `Yplus16`**（5 调用者） | 无 | 单测 = 与 `Xplus16` 同族的加法向量（`$F1EE` 语义：16 位 Y 加 8 位偏移）；`run-all` 171/1/0 | **有像素格**（`case-collide-probe`） |
 

@@ -13,15 +13,15 @@
 
 ## 1 实现（写面内 + 1 行披露）
 
-- `crates/game-core/src/frame/room_pause.rs`（新）：
+- `crates/legacy-core/src/frame/room_pause.rs`（新）：
   - `RoomPause::{Known(u8), Uncovered}`、`RoomPauseBudget::pause_frames(area, room)`，按 #517 §2 算式直接读资产流
     （`game_data::assets::{room_streams,structures}`：`obj/Σ(pos>>4)/rows`），常量 `1300/9262/180/20/30/214/349/300` 与卡面算式一一对应；
   - `pause_waits(pause) = pause`（见 §3 口径偏差）；
   - `inject_room_pause(mem, area, room)`：`room_draw_mode != Off` 直接返回（与 rom R1 互斥）；
     `Known` ⇒ 推 `pause` 个 `iter_wait`；`Uncovered` ⇒ **0 帧 + stderr WARN 一次**（禁默认值，不中断）；
     **同 tick 去重**：`iter_gates` 非空则跳过（boot `more_init` 内多次 `SetupRoom` 会叠加，实测被平移 4 帧）。
-- `crates/game-core/src/frame/mod.rs:34` 注册模块。
-- 写面外 1 行：`crates/game-core/src/world/room_load.rs::setup_room` 末尾 `DrawRoom` 完成后调 `inject_room_pause(mem, area, room)`（thread 已报备，请求追认）。
+- `crates/legacy-core/src/frame/mod.rs:34` 注册模块。
+- 写面外 1 行：`crates/legacy-core/src/world/room_load.rs::setup_room` 末尾 `DrawRoom` 完成后调 `inject_room_pause(mem, area, room)`（thread 已报备，请求追认）。
 
 ## 2 600 帧读数（`--frames 600 --start 28 --emu fceux`）
 
@@ -71,5 +71,5 @@
 
 ## 8 回滚
 
-1. 删 `crates/game-core/src/frame/room_pause.rs`；2. `frame/mod.rs` 去 `pub mod room_pause;`；
+1. 删 `crates/legacy-core/src/frame/room_pause.rs`；2. `frame/mod.rs` 去 `pub mod room_pause;`；
 3. `world/room_load.rs` 删 `inject_room_pause(...)` 1 行。无数据结构/序列化变化。

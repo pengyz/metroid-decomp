@@ -4,7 +4,7 @@ verifier（证伪立场）· 2026-11-14 · 只读复核（未改文件，未跑 
 
 ## verdict: fail
 
-**P0：滚屏触发条件两个方向全反**（`crates/game-core/src/frame/elevator.rs` 的 `samus_elevator`）。
+**P0：滚屏触发条件两个方向全反**（`crates/legacy-core/src/frame/elevator.rs` 的 `samus_elevator`）。
 其余 1a–1i 九项等价（其中 1c 有条件），P2 三条非阻塞，覆盖缺口声明属实。
 
 ## P0 详情（A 级：asm + ROM 字节）

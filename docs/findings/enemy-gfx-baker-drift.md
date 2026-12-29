@@ -156,7 +156,7 @@ PY
 旧烘焙器按 128/128/128 读，才有 `fptr2` 34 个、`pptr` 44 个 `< $8000` 的伪值
 ——**伪值不是 ROM 的怪，是表长读错**。
 
-另：`$9DE0-$9D6A = 0x76 = 118`，与既有 `crates/game-core/src/enemy/common.rs:294`
+另：`$9DE0-$9D6A = 0x76 = 118`，与既有 `crates/legacy-core/src/enemy/common.rs:294`
 的 `EN_ANIM_TABLE: [u8;118]`（另一处独立实现）**恰好吻合**，互为旁证。
 
 ### 8.2 迁移结果（可机械复验）

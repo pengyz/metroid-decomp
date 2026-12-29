@@ -52,13 +52,13 @@ f1301 的实际走法：Y 差 7 < 半径和 10（通过）；X 低字节差 6，
 
 ## 3. Rust 侧对照（文件:行）
 
-- `crates/game-core/src/weapon/projectile.rs:490 uw_collision_detection`；
+- `crates/legacy-core/src/weapon/projectile.rs:490 uw_collision_detection`；
   判盒在 `:529-541`：`let dy=(ey-py_y).unsigned_abs(); let dx=(ex-py_x).unsigned_abs();
   if dy >= ery+pry || dx >= erx+prx { continue; }` —— **只读 `$0400+x+0/1` 与 `py+0x0D/0x0E` 的低字节，
   没有读 `$6AF4+x+7`（EnsExtra.hi）与 `py+0x0C`（Objects.hi），也没有 `ScrollDir` 分支**。
 - 命中写点 `:544`（`$040E,x ← pstat`）、`:545`（`py+0x0A |= 0x20`）、`:556`（`$0404+x |= flags`）与 ROM 一致；
   `enemy_is_hit_flags`（`:503`）=`(dist_hi^3)<<3` 与 `GetEnemyIsHitFlags` 一致。
-- 下一帧 `crates/game-core/src/enemy/framework.rs:177 enemy_react_to_projectile` 读 `isHit` bit5 →
+- 下一帧 `crates/legacy-core/src/enemy/framework.rs:177 enemy_react_to_projectile` 读 `isHit` bit5 →
   `:220 set_status(Hurt)`、`:223 explode_enemy` → 子弹 f1302 `status=4`。整条链自洽，**唯一错处是判盒缺 hi**。
 
 与 #122 的关系（写点无需修正，只补根因）：#122 的写点链结论（`$0454`=`Ens.isHit`、`$045E`=`weaponAction`、
@@ -73,7 +73,7 @@ f1301 的实际走法：Y 差 7 < 半径和 10（通过）；X 低字节差 6，
 ## 4. 最小变更（伪代码级，写面外，供修复卡照抄）
 
 ```rust
-// crates/game-core/src/weapon/projectile.rs —— 用 ROM 的 16 位轴比较替换现有 dy/dx 判盒。
+// crates/legacy-core/src/weapon/projectile.rs —— 用 ROM 的 16 位轴比较替换现有 dy/dx 判盒。
 // 忠实 CheckCollisionOfXSlotAndYSlot（07:F1FA）：
 //   (lo, borrow) = a - b; dhi = hi_a - hi_b - borrow（比 hi 且 hi 不等时）
 //   dhi = -borrow（比低字节，或 hi 相等时）

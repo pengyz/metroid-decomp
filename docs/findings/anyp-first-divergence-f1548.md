@@ -107,7 +107,7 @@ jmp SetSamusData_3FrameAnimDelay   ; 瞄准态变化 ⇒ 跳过 samL09~L12
 ### 7.2 已排除（逐字节核对，均一致）
 
 - `SetSamusRun($CC98)` / `RunAnimationTbl($CCBE)` / `SetSamusRunAccel($CCB7)` /
-  `RunAccelerationTbl($CCC0={30,D0})` —— rust 实现与 asm 逐件相同（`crates/game-core/src/samus/handler.rs:566`）；
+  `RunAccelerationTbl($CCC0={30,D0})` —— rust 实现与 asm 逐件相同（`crates/legacy-core/src/samus/handler.rs:566`）；
 - `SetSamusRun` 的调用次数：`cputrace CC98` 在窗口 1546-1550 内每转身帧**只命中一次**
   ⇒ 排除「被调两次」的假设（Mesen `f=1562 a=01`、`f=1564 a=00`）；
 - 输入源：`.sched` 与 `inputlog` 由同一函数 `movie_import.read_inputlog` 生成（单源），
@@ -218,7 +218,7 @@ Rust 的 `$FD` 恒为 `E4`。表观上的 `Samus.x +2 / y −3` 是 `MoveSamusRi
 3. 顺带核 `$0051 SamusScrX` 在 Rust 侧是否有写点（当前观测恒 0）。
 
 ### 8.7 更正与重新定界（2026-11-21，读 asm 后）
-- **§8.5 的「Rust 未建模 `$0051`」是错的**：Rust 在 `crates/game-core/src/samus/physics.rs:1725`
+- **§8.5 的「Rust 未建模 `$0051`」是错的**：Rust 在 `crates/legacy-core/src/samus/physics.rs:1725`
   有 `SAMUS_SCR_X = x - ScrollX`（asm `E31A` 的 `E31D`），逐字节同式。
   我先前读到「恒 0」是因为**把 `$0051`（零页）当成 `iram`（`$0100+`）去索引**——
   改读 `zp` 后 f2244–2248 的 Rust `ScrX` 也是 `8F`，与 emu 一致。

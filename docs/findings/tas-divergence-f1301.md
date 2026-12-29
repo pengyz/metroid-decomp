@@ -58,7 +58,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
   > 【2026-11-27 更正】本文原写「`$045E` = `prevStatus` = `enemyStatus_Resting`」，**错**：`prevStatus` 在偏移 `0x0C`（`$045C`），由 `EnemyReactToSamusProjectile 07:F536` 写（ROM 字节 `9d 0c 04`）；`0x0E` 是 `weaponAction`。两处均由 ROM 原始字节复核，Rust 常量 `ens::PREV_STATUS=12` / `ens::WEAPON_ACTION=14`（`enemy/state.rs:34/37`）与之一致。
 - **写者链（A 级）**：`UpdateWorld 07:CB29` → `jsr CollisionDetection 07:F034` → 敌×弹环 `07:F09D`（`prg7_engine.asm:10134-10168`：`ldx #$50` 从槽 5 起、`jsr Xminus16` 到槽 0）→ `CollisionDetectionEnemy_CheckWithObjectYSlot 07:F140`（判盒）→ **命中** `CollisionDetectionEnemy_ReactToCollisionWithSamusProjectile 07:F2CA`：`Ens.weaponAction←弹 status`、`SetSamusProjectileIsHit 07:F279`（弹 `isHit |= $20`）、`GetEnemyIsHitFlags 07:F332`（`(Temp10^3)<<3`）`ora Ens.isHit`。`prevStatus` 由后续 `EnemyReactToSamusProjectile 07:F536` 写（`:10603` 一带）。
-- Rust 对应件：`crates/game-core/src/weapon/projectile.rs:502 uw_collision_detection`（判盒在 `:529-541`，命中面在 `:543-556`），`crates/game-core/src/enemy/framework.rs:177 enemy_react_to_projectile` 写 `prevStatus`（`:189`）。
+- Rust 对应件：`crates/legacy-core/src/weapon/projectile.rs:502 uw_collision_detection`（判盒在 `:529-541`，命中面在 `:543-556`），`crates/legacy-core/src/enemy/framework.rs:177 enemy_react_to_projectile` 写 `prevStatus`（`:189`）。
 
 
 ## 2b. `$0450-$0457` 邻域逐字节（`Ens` 槽 5 = `$0450`，步距 16 B）
@@ -80,12 +80,12 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 ## 2c. Rust 侧写点（首个分歧帧的写入路径）
 
-- `crates/game-core/src/weapon/projectile.rs:502 uw_collision_detection`（ROM `CollisionDetection 07:F034` 的敌×弹环）：
+- `crates/legacy-core/src/weapon/projectile.rs:502 uw_collision_detection`（ROM `CollisionDetection 07:F034` 的敌×弹环）：
   - `:544` `mem.write_ram(0x0400 + x + 0x0E, pstat)` ← `weaponAction`（f1301 写 **`$045E=01`**；ROM 对应 `:10567` 的 `9d 0e 04`）；
   - `:545` `mem.write_ram(py + 0x0A, … | 0x20)` ← 弹 `isHit`（f1301 写 `$03DA=20`）；
   - `:556` `mem.write_ram(0x0400 + x + 4, cur | flags)` ← 敌 `isHit`（f1301 写 `$0454=20`）；
   - 判盒在 `:529-541`（`dy=(ey-py_y).unsigned_abs()`、`dx=(ex-py_x).unsigned_abs()`，`dy>=ery+pry || dx>=erx+prx` 判不碰）。
-- `crates/game-core/src/enemy/framework.rs:177 enemy_react_to_projectile`（ROM `EnemyReactToSamusProjectile 07:F536`）：
+- `crates/legacy-core/src/enemy/framework.rs:177 enemy_react_to_projectile`（ROM `EnemyReactToSamusProjectile 07:F536`）：
   - `:189` `mem.write_ram(0x0400 + px + 0x0C, (st0 & 0x3F) | (sa & 0xC0))` ← `prevStatus`（`$045C`；f1301 两侧都还是 `00`，见 §2f）；
   - `:215` `set_status(EnemyStatus::Hurt)`、`:220` `set_health(nhp)`、`:223` `explode_enemy`。
 - 清位：`framework.rs:776` `set_is_hit(0)`（`UpdateEnemyCommon@clearIsHitFlags 07:F42D`，ROM `:10825-10830` 同时清 `isHit` 与 `weaponAction`）。它是**逐帧**清的；实测 rust 的 bit5 仍在 1301–1905 连续存在，说明同一段碰撞环在这 605 帧里**每帧重新置位**（清位后又被置），不是「只亮 3 帧」。

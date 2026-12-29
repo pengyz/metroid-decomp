@@ -114,6 +114,6 @@ SamusOnElevator（站上平台）+ 方向键按下（ElevatorType 位 7 定向�
     `$D423 SamusElevator`（骑行：Y±1+ScrollY 跟随+ToggleSamusHi 包裹）；
   - **statue 同族注**（G2 boss face ②③锚复用）：elevator($D7B3)/statue(UpdateStatue)
     =**对象状态机两例**（10 态 JumpEngine vs RaiseState/BGTiles）——G 系状态机
-    族谱=game-core 移植面 L2 对拍锚族；
+    族谱=legacy-core 移植面 L2 对拍锚族；
 - **家族扩余**（🟡续）：elevator 目的域切换细义（$01/$02/$03 域码→域载入链）+
   ToggleSamusHi 包裹语义=后续件。

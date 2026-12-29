@@ -190,7 +190,7 @@ sample_point=spin-exit；watch FC/ScrollX/ScrollY/ScrollDir/PPUCTRL/SamusX）：
 
 ### 6a. 截取点双相位对齐（主修）
 
-`crates/game-core/src/bin/rust_screenshot.rs`：采集帧 N 的产物移至 tick(N-1) 收口——
+`crates/legacy-core/src/bin/rust_screenshot.rs`：采集帧 N 的产物移至 tick(N-1) 收口——
 - ram.hex：tick(N-1) 收口的活体读（work(N-1) 后、NMI(N) 前——$1A=00 面已证）。
 - png + ppu.hex：tick(N-1) 的 on_spin_exit 缝（nmi_handler(N-1) 后）快照
   （RenderState + OAM $200-2FF）——图像/PPU=渲染管序相位。

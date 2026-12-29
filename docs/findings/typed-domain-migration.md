@@ -59,8 +59,8 @@ impl SamusState {
 
 | 导出面 | 位置 | 处置 |
 |---|---|---|
-| `ram.hex` / `ppu.hex` dump | `crates/game-core/src/bin/rust_screenshot.rs` | 改走 `snapshot_nes()` |
-| `TitleFace.ram/wram` | `crates/game-core/src/title/bridge.rs` | 改走 `snapshot_nes()` |
+| `ram.hex` / `ppu.hex` dump | `crates/legacy-core/src/bin/rust_screenshot.rs` | 改走 `snapshot_nes()` |
+| `TitleFace.ram/wram` | `crates/legacy-core/src/title/bridge.rs` | 改走 `snapshot_nes()` |
 | `--state-out` / `watch_snapshot` | `frame/memory.rs` | 已走投影 |
 | `capture_mss` | `frame/memory.rs` | 已走投影 |
 
@@ -113,7 +113,7 @@ Samus = **单例聚合根（singleton aggregate root）**，且必须分开记�
 `memmap` 退回「存储 + 导出」：
 
 ```
-crates/game-core/src/
+crates/legacy-core/src/
 ├── samus/{mod.rs, state.rs, physics.rs, handler.rs, ...}
 ├── enemy/{mod.rs, state.rs, motion.rs, ai_table.rs, ...}
 ├── title/{mod.rs, state.rs, bridge.rs, ...}

@@ -88,7 +88,7 @@ Undeclared 条目会从 4 条变成 2 条：
 `data/status/nes_map.json` 由工具重生成，不手改：
 
 ```console
-$ cargo run -q -p game-core --bin nesmap-dump        # 先重算实际 SPANS
+$ cargo run -q -p legacy-core --bin nesmap-dump        # 先重算实际 SPANS
 $ python3 tools/nes_map_check.py --list              # 看空洞 vs 账本
 $ python3 tools/nes_map_check.py --write --reason "Undeclared 切片一（#153）：零页 $91-$FB 消费/union/reserved 三面 105 B"
 ```
@@ -286,9 +286,9 @@ Rust 现读写：`sound/mod.rs:20-24` 已有 `addrs::TABLE_PTR=$E0`、`ROUTINE_P
 ### 3.9 `$FF` 的引用规模（避免「143 处」被当成手抄）
 
 ```console
-$ grep -rn "PPUCTRL_ZP" crates/game-core/src --include='*.rs' | wc -l
+$ grep -rn "PPUCTRL_ZP" crates/legacy-core/src --include='*.rs' | wc -l
 143
-$ grep -rn "PPUCTRL_ZP" crates/game-core/src --include='*.rs' | grep -v '#\[cfg(test)\]' | wc -l
+$ grep -rn "PPUCTRL_ZP" crates/legacy-core/src --include='*.rs' | grep -v '#\[cfg(test)\]' | wc -l
 143
 ```
 
@@ -338,9 +338,9 @@ impl ZeroPageUnionFace {
 
 | 文件 | 结构体 | spans | 字节 |
 |---|---|---|---:|
-| `crates/game-core/src/memmap/zero_page_consumer_face.rs` | `ZeroPageConsumerFace` | `$91-$92`、`$98-$9F`、`$A0-$AF`、`$E0-$E7`、`$FA`、`$FE-$FF` | 37 |
-| `crates/game-core/src/memmap/zero_page_union_face.rs` | `ZeroPageUnionFace` | `$97`、`$B0-$DF` | 49 |
-| `crates/game-core/src/memmap/zero_page_reserved_face.rs` | `ZeroPageReservedFace` | `$E8-$EF`、`$F0-$F9`、`$FB` | 19 |
+| `crates/legacy-core/src/memmap/zero_page_consumer_face.rs` | `ZeroPageConsumerFace` | `$91-$92`、`$98-$9F`、`$A0-$AF`、`$E0-$E7`、`$FA`、`$FE-$FF` | 37 |
+| `crates/legacy-core/src/memmap/zero_page_union_face.rs` | `ZeroPageUnionFace` | `$97`、`$B0-$DF` | 49 |
+| `crates/legacy-core/src/memmap/zero_page_reserved_face.rs` | `ZeroPageReservedFace` | `$E8-$EF`、`$F0-$F9`、`$FB` | 19 |
 
 每个 face 照 `zero_page_extra_face.rs` / `pickup_quota_face.rs` 的既有形态：
 
@@ -462,7 +462,7 @@ owner 1829 undeclared 246 owner_spans 144
 4. 落位后（下一张实现卡）的账本复算：
 
 ```console
-$ cargo run -q -p game-core --bin nesmap-dump >/dev/null
+$ cargo run -q -p legacy-core --bin nesmap-dump >/dev/null
 $ python3 tools/nes_map_check.py --list
 $ python3 tools/nes_map_check.py --write --reason "Undeclared 切片一（#153）：零页 $91-$FB 消费/union/reserved 三面 105 B"
 $ python3 -c "import json;d=json.load(open('data/status/nes_map.json'));print(d['owner_bytes'],len(d['owner_spans']),d['unmodeled_total'],d['undeclared_total'],d['face_total'])"

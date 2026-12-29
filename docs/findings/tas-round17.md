@@ -22,8 +22,8 @@ python3 tools/parity.py tas --frames 480 --start 28 --json-out /tmp/n420-back.js
 
 ## §2 单机制实现（已回滚）
 
-- `crates/game-core/src/state.rs`：`Manager` 加 `game_enter_grace: bool`（默认 false）。
-- `crates/game-core/src/frame/tick.rs`：
+- `crates/legacy-core/src/state.rs`：`Manager` 加 `game_enter_grace: bool`（默认 false）。
+- `crates/legacy-core/src/frame/tick.rs`：
   - `samus_intro` 在 `t3==0` 写 `MainRoutine=3` 的同一 tick 置 `game_enter_grace=true`；
   - `main_loop_iter` 在 `go_main_routine` 前消费：`game_enter_grace` 为真时本 tick 不派发（只跑 tick 头与尾），否则正常派发。
 - 纯状态谓词，无帧号/奇偶特判；`state.rs` 的字段属本卡「必要时 state/」写面。

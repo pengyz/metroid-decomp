@@ -4,7 +4,7 @@
 
 **Goal:** 建立阶段 0 的表现层契约测试台：可机械校验的契约清单（观察字段/事件/场景/容差）、oracle 侧原始采集与语义转换、旧实现边界观测导出、比较器/报告/CLI/自测，产出真实基线报告与旧架构退役账本，使后续「等价重写内核」可以按契约对齐而不是按内存布局对齐。
 
-**Architecture:** Python 3 标准库工具包 `tools/contract/`（`schema` 校验 → `oracle_adapter` 解码 → `compare` 比较 → `report` 输出 → `run.py` 统一 CLI；`oracle_driver.py` 负责 FCEUX Lua 全量采集）。数据清单在 `data/contract/`，运行产物在 `analysis/contract/`（不入库）。实现侧仅给 `game-shell-pc` 加边界观测模块 `contract.rs` 与三个显式启动参数，不进入 `game-core` 生产热路径。原有 `tools/scenario_run.py`、`tools/fceux_capture.py`、`tools/fceux_oracle.py`、`tools/movie_ref/movie_sched.py`、`tools/movie_import.py` 继续复用，不改变其默认判定口径。
+**Architecture:** Python 3 标准库工具包 `tools/contract/`（`schema` 校验 → `oracle_adapter` 解码 → `compare` 比较 → `report` 输出 → `run.py` 统一 CLI；`oracle_driver.py` 负责 FCEUX Lua 全量采集）。数据清单在 `data/contract/`，运行产物在 `analysis/contract/`（不入库）。实现侧仅给 `game-shell-pc` 加边界观测模块 `contract.rs` 与三个显式启动参数，不进入 `legacy-core` 生产热路径。原有 `tools/scenario_run.py`、`tools/fceux_capture.py`、`tools/fceux_oracle.py`、`tools/movie_ref/movie_sched.py`、`tools/movie_import.py` 继续复用，不改变其默认判定口径。
 
 **Tech Stack:** Python 3（stdlib only，pytest 用于测试）/ Rust（`game-shell-pc`，无新依赖）/ FCEUX 2.2.3（wine+xvfb，oracle 侧）。
 
@@ -14,8 +14,8 @@
 
 - 规格 `docs/spec/presentation-contract.md` 是唯一契约：字段/事件 id 与语义、`mapping_version` 计算式、帧号/预热规则、退出码均以它为准，不得在本计划里私自改名或改写语义。
 - 每个工作包（WP0.1–WP0.7）完成后，必须派独立 verifier 以证伪立场对该 WP 的改动与证据做对抗复核（AGENTS §5）；**verdict=pass 才算该 WP 完成**，复核结论记录到对应 findings 或任务交接中；不得自己给自己放行。
-- 每个任务动手前先运行只读预检 `python3 gates/cli.py status`；修改 `game-core` 的任务（Task 7）提交前必须运行 `python3 gates/cli.py trace` 并记录输出（无回退）；Task 12 收尾运行 `python3 gates/cli.py all`（AGENTS §5 强制检查点）。
-- 新增生产代码中，地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合（不自写地址表）；测试夹具中的字面地址属于测试数据，不在生产地址隔离检查范围。实现侧（Rust shell 与 `game-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `game-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
+- 每个任务动手前先运行只读预检 `python3 gates/cli.py status`；修改 `legacy-core` 的任务（Task 7）提交前必须运行 `python3 gates/cli.py trace` 并记录输出（无回退）；Task 12 收尾运行 `python3 gates/cli.py all`（AGENTS §5 强制检查点）。
+- 新增生产代码中，地址、位掩码、检测器只允许出现在 `data/contract/observation_map.json` 与 `tools/contract/oracle_adapter.py`；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合（不自写地址表）；测试夹具中的字面地址属于测试数据，不在生产地址隔离检查范围。实现侧（Rust shell 与 `legacy-core`）只产出语义 id/值。边界说明：Task 7 为了让实现侧观测读出语义值，允许在 `legacy-core` 内新增只读语义访问器及其内部使用的 `ram_map` 常量（如 `ENDING_TYPE`）；`game-shell-pc/src/contract.rs` 只调用这些访问器/具名枚举常量，不出现裸地址，也不读取 `observation_map.json`。
 - 每个任务先写失败测试，再实现，跑通测试后提交；提交前 `python3 gates/cli.py check` 必须无新增失败与静默跳过（**不要**改门禁阈值/白名单）。
 - 本阶段不把契约测试台注册为阻断门禁（规格 §8.3），不改 `gates/`。
 - Python 只用标准库；不得新增第三方依赖（pytest 是现成测试依赖，只在 `tools/tests/` 用）。
@@ -27,8 +27,8 @@
 **Review Focus：**
 
 - 规格一致性：每个字段/事件/容差语义是否与 `docs/spec/presentation-contract.md` §4–§7 逐条对应；退出码 0/1/2 与四类结果是否严格按 §7.1。
-- 地址隔离：新增生产代码（`tools/contract/*.py` 除测试、`crates/` 生产文件）中，地址、位掩码、检测器只允许出现在 `observation_map.json` 与 `oracle_adapter.py`（`oracle_driver.py` 只从 `oracle_adapter` 取计算出的地址集合）；实现侧 `game-shell-pc/src/contract.rs` 只调用 game-core 只读语义访问器/具名枚举常量，不出现裸 NES 地址，也不读取 `observation_map.json`（`game-core` 既有 `ram_map` 与 Task 7 允许新增的访问器内部常量不在此限）；测试夹具字面地址不在检查范围。
-- 边界纪律：`game-shell-pc` 的观测只走 `game-core` 的公开语义访问器，不把 NES 地址/字节布局扩散到生产逻辑；不改 `game-core` 行为；缺省路径不建文件、不落盘。
+- 地址隔离：新增生产代码（`tools/contract/*.py` 除测试、`crates/` 生产文件）中，地址、位掩码、检测器只允许出现在 `observation_map.json` 与 `oracle_adapter.py`（`oracle_driver.py` 只从 `oracle_adapter` 取计算出的地址集合）；实现侧 `game-shell-pc/src/contract.rs` 只调用 legacy-core 只读语义访问器/具名枚举常量，不出现裸 NES 地址，也不读取 `observation_map.json`（`legacy-core` 既有 `ram_map` 与 Task 7 允许新增的访问器内部常量不在此限）；测试夹具字面地址不在检查范围。
+- 边界纪律：`game-shell-pc` 的观测只走 `legacy-core` 的公开语义访问器，不把 NES 地址/字节布局扩散到生产逻辑；不改 `legacy-core` 行为；缺省路径不建文件、不落盘。
 - 测试真实有效：每个断言在变异（改地址/字段值/事件数据/退出码）后必红；测试不得依赖仿真器（除非明确标注手工验收命令）；失败时没有静默跳过。
 - 数据真实：基线报告数字来自实际运行命令与真实场景，缺口如实登记（elevator 相位、100% fm2 自检、T1 any% 路径、道具/死亡/Boss 场景缺口），不得写「通过」覆盖缺口。
 - 提交粒度：一个任务一个逻辑提交；提交信息含改动、为什么、测试命令；触达 `data/contract/` 的提交附 `Evidence`/`Confidence` 字段。
@@ -50,8 +50,8 @@
 | `data/contract/observation_map.json` | v1 字段/事件映射（地址、规则、检测器、证据） | Task 2 |
 | `data/contract/scenarios.json` | v1 场景清单（含 `input-conflict`） | Task 2、9、10 |
 | `data/contract/tolerances.json` | v1 容差清单（默认空） | Task 2 |
-| `crates/game-core/src/frame/memory.rs` | 新增只读语义访问器（ending/room/used_by_sfx 等） | Task 7 |
-| `crates/game-core/src/ram_map.rs` | 补 `ENDING_TYPE` 常量（如缺） | Task 7 |
+| `crates/legacy-core/src/frame/memory.rs` | 新增只读语义访问器（ending/room/used_by_sfx 等） | Task 7 |
+| `crates/legacy-core/src/ram_map.rs` | 补 `ENDING_TYPE` 常量（如缺） | Task 7 |
 | `crates/game-shell/game-shell-pc/src/contract.rs` | 边界观测模块：场景读取、SHA-256、规范流写入、事件检测 | Task 7 |
 | `crates/game-shell/game-shell-pc/src/sha256.rs` | 纯 Rust SHA-256（输入文件哈希，带已知向量测试） | Task 7 |
 | `crates/game-shell/game-shell-pc/src/main.rs` | 新增 `--contract-*` 参数解析与模式接入 | Task 7 |
@@ -288,9 +288,9 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 | `flow.title_routine` | int | `ram_u8 @ 0x001F` | `refs/m1disasm/SRC/constants_ram.asm:484` |
 | `flow.ending_kind` | int | `ram_u8 @ 0x6872` | `refs/m1disasm/SRC/constants_ram.asm:1223` |
 | `flow.at_ending` | bool | `ram_bool @ 0x6883` | `refs/m1disasm/SRC/constants_ram.asm:1243` |
-| `player.health` | int | `ram_u16le @ 0x0106` | `refs/m1disasm/SRC/constants_ram.asm:806-807`、`crates/game-core/src/samus/state.rs:789` |
-| `player.position_x` | int | `ram_u8 @ 0x030E` | `refs/m1disasm/SRC/constants_ram.asm:242`、`crates/game-core/src/ram_map.rs:163` |
-| `player.position_y` | int | `ram_u8 @ 0x030D` | `refs/m1disasm/SRC/constants_ram.asm:241`、`crates/game-core/src/ram_map.rs:318` |
+| `player.health` | int | `ram_u16le @ 0x0106` | `refs/m1disasm/SRC/constants_ram.asm:806-807`、`crates/legacy-core/src/samus/state.rs:789` |
+| `player.position_x` | int | `ram_u8 @ 0x030E` | `refs/m1disasm/SRC/constants_ram.asm:242`、`crates/legacy-core/src/ram_map.rs:163` |
+| `player.position_y` | int | `ram_u8 @ 0x030D` | `refs/m1disasm/SRC/constants_ram.asm:241`、`crates/legacy-core/src/ram_map.rs:318` |
 | `world.area` | int | `derived` | `refs/m1disasm/SRC/constants_ram.asm:627`（$10 Brinstar/$11 Norfair/$12 Kraid/$13 Tourian/$14 Ridley） |
 | `world.room` | int | `ram_u8 @ 0x005A` | `refs/m1disasm/SRC/constants_ram.asm:589`、`docs/design/entity-owned-memory-plan.md:309` |
 
@@ -302,13 +302,13 @@ def test_repo_observation_map_covers_spec_categories_and_has_evidence():
 | `ending_reached` | 流程 | `{"ending_kind":"int"}` | `detect_ending_reached` | `refs/m1disasm/SRC/constants_ram.asm:1223,1243`、`docs/spec/ending-routine.md:12-13` |
 | `room_entered` | 世界 | `{"area":"int","room":"int"}` | `detect_room_entered` | `refs/m1disasm/SRC/constants_ram.asm:589,627` |
 | `area_changed` | 世界 | `{"area":"int"}` | `detect_area_changed` | `refs/m1disasm/SRC/constants_ram.asm:627`、`docs/spec/presentation-contract.md:194` |
-| `player_jumped` | 玩家动作 | `{"player_status":"int"}` | `detect_player_jumped` | `crates/game-core/src/samus/state.rs:48-62` |
+| `player_jumped` | 玩家动作 | `{"player_status":"int"}` | `detect_player_jumped` | `crates/legacy-core/src/samus/state.rs:48-62` |
 | `player_shot` | 玩家动作 | `{}` | `detect_player_shot` | `docs/spec/weapon-proj-slot.md`（弹体槽激活） |
-| `player_died` | 战斗 | `{}` | `detect_player_died` | `crates/game-core/src/samus/state.rs:48-62`（Dead=7/Dead2=8） |
+| `player_died` | 战斗 | `{}` | `detect_player_died` | `crates/legacy-core/src/samus/state.rs:48-62`（Dead=7/Dead2=8） |
 | `enemy_killed` | 战斗 | `{"enemy_type":"int"}` | `detect_enemy_killed` | `refs/m1disasm/SRC/constants_ram.asm:125-152`（EnExtra status/type 偏移） |
-| `item_collected` | 道具 | `{"total":"int"}` | `detect_item_collected` | `refs/m1disasm/SRC/constants_ram.asm:1250`、`crates/game-core/src/ram_map.rs:153` |
+| `item_collected` | 道具 | `{"total":"int"}` | `detect_item_collected` | `refs/m1disasm/SRC/constants_ram.asm:1250`、`crates/legacy-core/src/ram_map.rs:153` |
 | `sfx_triggered` | 音频 | `{"channel":"int"}` | `detect_sfx_triggered` | `refs/m1disasm/SRC/constants_ram.asm:1076-1080` |
-| `password_submitted` | 流程文本 | `{"accepted":"bool"}` | `detect_password_submitted` | `crates/game-core/src/title/bridge.rs:200-221`、`docs/spec/core-state-machine.md:181` |
+| `password_submitted` | 流程文本 | `{"accepted":"bool"}` | `detect_password_submitted` | `crates/legacy-core/src/title/bridge.rs:200-221`、`docs/spec/core-state-machine.md:181` |
 
 `data/contract/tolerances.json`：`{"schema_version":"tolerances-v1","tolerances":[]}`（空容差即全等）。
 
@@ -1149,21 +1149,21 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
 ### Task 7: 实现侧边界观测导出（WP0.4）
 
 **Files (Task 7):**
-- Modify: `crates/game-core/src/ram_map.rs`（补 `ENDING_TYPE`）
-- Modify: `crates/game-core/src/frame/memory.rs`（只读语义访问器）
+- Modify: `crates/legacy-core/src/ram_map.rs`（补 `ENDING_TYPE`）
+- Modify: `crates/legacy-core/src/frame/memory.rs`（只读语义访问器）
 - Create: `crates/game-shell/game-shell-pc/src/contract.rs`
 - Create: `crates/game-shell/game-shell-pc/src/sha256.rs`
 - Modify: `crates/game-shell/game-shell-pc/src/lib.rs`（`pub mod contract; pub mod sha256;`）
 - Modify: `crates/game-shell/game-shell-pc/src/main.rs`（`--contract-*` 参数）
 - Modify: `crates/game-shell/game-shell-pc/src/script.rs`（`run_scripted` 可观测回调）
 - Test: `crates/game-shell/game-shell-pc/src/contract.rs` `#[cfg(test)]` 测试
-- Test: `crates/game-core/src/frame/memory.rs` 内 `#[cfg(test)]` 测试（访问器）
+- Test: `crates/legacy-core/src/frame/memory.rs` 内 `#[cfg(test)]` 测试（访问器）
 
 **Interfaces (Task 7):**
-- Consumes: `game_core` 现有公开语义 API（`Manager::game_mode()`、`title_routine()`、`in_area_raw()`、`samus()`、`enemy(slot)`、`unique_item_count()`、`frame_count()`、`password_bytes()` 等既有接口）；`GameDriver::step`。
-- 地址隔离边界：`game-shell-pc/src/contract.rs` 只调用 `Manager` 语义访问器与 `game-core` 具名常量/枚举（`SamusStatus`/`EnemyStatus`/`TITLE_ROUTINE` 等），不写裸 NES 地址、不读 `observation_map.json`；`ENDING_TYPE` 等 RAM 地址常量只存在于 `game-core` 内部（`ram_map.rs`/访问器实现）。
+- Consumes: `legacy_core` 现有公开语义 API（`Manager::game_mode()`、`title_routine()`、`in_area_raw()`、`samus()`、`enemy(slot)`、`unique_item_count()`、`frame_count()`、`password_bytes()` 等既有接口）；`GameDriver::step`。
+- 地址隔离边界：`game-shell-pc/src/contract.rs` 只调用 `Manager` 语义访问器与 `legacy-core` 具名常量/枚举（`SamusStatus`/`EnemyStatus`/`TITLE_ROUTINE` 等），不写裸 NES 地址、不读 `observation_map.json`；`ENDING_TYPE` 等 RAM 地址常量只存在于 `legacy-core` 内部（`ram_map.rs`/访问器实现）。
 - Produces (Task 7):
-  - `game_core::Manager` 新增只读语义访问器：`ending_kind() -> u8`、`at_ending() -> bool`、`room_number() -> u8`（委托既有 `ObjectGlobals::room_number()`）、`sfx_channel_used(channel: u8) -> u8`、`samus_projectile_status(slot: u8) -> Option<u8>`；`ram_map::ENDING_TYPE: u16`（仅 `game-core` 内部使用，供访问器读取）。
+  - `legacy_core::Manager` 新增只读语义访问器：`ending_kind() -> u8`、`at_ending() -> bool`、`room_number() -> u8`（委托既有 `ObjectGlobals::room_number()`）、`sfx_channel_used(channel: u8) -> u8`、`samus_projectile_status(slot: u8) -> Option<u8>`；`ram_map::ENDING_TYPE: u16`（仅 `legacy-core` 内部使用，供访问器读取）。
   - `game_shell_pc::sha256::sha256_hex(bytes: &[u8]) -> String`（标准 SHA-256；无新依赖）
   - `game_shell_pc::contract`：
     - `parse_json(text: &str) -> Result<JsonValue, String>`（最小 JSON 解析器；`JsonValue::{Null,Bool,Num,Str,Array,Object}`）
@@ -1183,7 +1183,7 @@ git commit -m "feat(contract): oracle 采集驱动——稀疏地址采集、预
 
 - [x] **Step 1: 写失败测试**
 
-`crates/game-core/src/frame/memory.rs` 内 `#[cfg(test)]`：
+`crates/legacy-core/src/frame/memory.rs` 内 `#[cfg(test)]`：
 ```rust
 #[test]
 fn contract_read_accessors_reflect_runtime_state() {
@@ -1242,7 +1242,7 @@ mod tests {
 
 - [x] **Step 2: 运行确认失败（Task 7）**
 
-`cargo test -p game-core --lib contract_read_accessors_reflect_runtime_state`（预期编译失败/测试失败）
+`cargo test -p legacy-core --lib contract_read_accessors_reflect_runtime_state`（预期编译失败/测试失败）
 `cargo test -p game-shell-pc contract`（预期失败）
 
 - [x] **Step 3: 实现（Task 7）**
@@ -1322,16 +1322,16 @@ pub fn samus_projectile_status(&self, slot: u8) -> Option<u8> {
 
 - [x] **Step 4: 测试**
 
-Run: `cargo test -p game-core --lib contract_read_accessors_reflect_runtime_state`
+Run: `cargo test -p legacy-core --lib contract_read_accessors_reflect_runtime_state`
 Run: `cargo test -p game-shell-pc`
 Run: `cargo test --workspace`（基线 1553；若新增测试数，按既有做法 `python3 gates/cli.py baseline update --metric rust_test_count --value <新值> --reason "..."` 并在同 commit 留痕；不修改门禁阈值）
-Run: `python3 gates/cli.py trace`（改 game-core 后必须无回退；记录输出）
+Run: `python3 gates/cli.py trace`（改 legacy-core 后必须无回退；记录输出）
 Run: `python3 gates/cli.py check`
 
 - [x] **Step 5: 提交（Task 7）**
 
 ```bash
-git add crates/game-core/src/ram_map.rs crates/game-core/src/frame/memory.rs \
+git add crates/legacy-core/src/ram_map.rs crates/legacy-core/src/frame/memory.rs \
         crates/game-shell/game-shell-pc/src/contract.rs crates/game-shell/game-shell-pc/src/sha256.rs \
         crates/game-shell/game-shell-pc/src/lib.rs crates/game-shell/game-shell-pc/src/main.rs \
         crates/game-shell/game-shell-pc/src/script.rs data/status/baselines/
@@ -1705,7 +1705,7 @@ git commit -m "docs(contract): 阶段 0 基线报告与缺口清单（WP0.5）"
 
 章节：
 1. 目的与使用方式（不是进行中任务表；按切片登记退役单元）。
-2. 旧核心冻结基线：提交 `f922c960` 之后不再向旧 `game-core` 增加新的 NES 字节面批次（entity-owned/ram-layer 既有计划已冻结为历史）；旧核心只做保真修复。
+2. 旧核心冻结基线：提交 `f922c960` 之后不再向旧 `legacy-core` 增加新的 NES 字节面批次（entity-owned/ram-layer 既有计划已冻结为历史）；旧核心只做保真修复。
 3. 切片映射 S1–S6 ↔ 宪章五切片（引 dev plan §5）。
 4. 退役单元表：按切片 `S1`（玩家/武器）、`S2`（世界/转场/电梯/门）、`S3`（敌人/投射物/生成）、`S4`（道具/进度/能量）、`S5`（标题/密码/结局/死亡重生）、`S6`（声音/音频事件）登记：旧模块/文件/符号、新内核对应位置（待阶段 1–2 填）、删除前置条件、依赖/共享单元（`memmap`、`storage`、`ram_map`、`raw` 路由、NMI 帧组织、调度层）如何整体退役（阶段 4 一次删除，不逐片拆）。
 5. 测试去向：当前 workspace 1553 测试分类——语义测试（迁到新契约为契约测试或语义单测）、内存布局耦合测试（随旧核删除，列为删除单元）、其他工具/门禁测试（保留）；列出已知例子（`memmap`/`entity` 往返测、`frame/memory` 地址路由测等）。
@@ -1760,7 +1760,7 @@ Run: `python3 gates/cli.py all`（AGENTS §5 里程碑收尾全量；记录读�
 
 - [x] **Step 3: 派独立 verifier（证伪立场）**
 
-派独立 subagent（不得为实施者；只读或独立 worktree），任务：以证伪立场逐条验证规格 §8.2 九条判据与真实工具输出、检查测试有效性（对关键断言做变异：改比较器分类、容差窗口、header 校验、地址映射、事件检测、T1 判定、`--runs` 确定性；确认必有测试变红）、检查地址隔离（新增生产代码 `tools/contract/*.py` 除测试、`crates/` 生产文件中，除 `observation_map.json`/`oracle_adapter.py` 及 game-core 既有 `ram_map`/Task 7 允许新增的访问器内部常量外无裸 NES 地址；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合；测试夹具字面地址不在检查范围；实现侧不读映射）、确认产物不入库/门禁未改。输出 verdict（pass/fail + 阻断清单 + 非阻断建议）。
+派独立 subagent（不得为实施者；只读或独立 worktree），任务：以证伪立场逐条验证规格 §8.2 九条判据与真实工具输出、检查测试有效性（对关键断言做变异：改比较器分类、容差窗口、header 校验、地址映射、事件检测、T1 判定、`--runs` 确定性；确认必有测试变红）、检查地址隔离（新增生产代码 `tools/contract/*.py` 除测试、`crates/` 生产文件中，除 `observation_map.json`/`oracle_adapter.py` 及 legacy-core 既有 `ram_map`/Task 7 允许新增的访问器内部常量外无裸 NES 地址；`oracle_driver.py` 只从 `oracle_adapter` 取地址集合；测试夹具字面地址不在检查范围；实现侧不读映射）、确认产物不入库/门禁未改。输出 verdict（pass/fail + 阻断清单 + 非阻断建议）。
 - 如 fail：逐条修复、重跑测试/门禁、追加 commit（不改已通过的测试来掩盖），再送复核直到 pass；每次复核结果记录到基线报告。
 
 - [x] **Step 4: 汇报**

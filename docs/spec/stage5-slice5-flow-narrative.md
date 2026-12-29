@@ -40,7 +40,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 1. S5 规格与实施计划经独立复核（`v-spec5-s5`）通过：证据分级、范围边界、接口/模块约束、计划步骤可执行。
 2. 每个 Task 在独立分支完成失败测试→实现→全绿，跑 `python3 gates/cli.py check`（PASS=26、FAIL=0、
    SKIP=3 显式、TOLERATED=1，`rust_test_count` 只升不降并留基线更新说明），独立 verifier pass 后 ff-only
-   合并 master/push；不得改 `game-core`、门禁逻辑、阈值或既有 31 场景预期（含 2 个 S4 T2；旧 29 为 S1–S4 前）。
+   合并 master/push；不得改 `legacy-core`、门禁逻辑、阈值或既有 31 场景预期（含 2 个 S4 T2；旧 29 为 S1–S4 前）。
 3. 契约：字段/事件/场景清单经 `python3 tools/contract/run.py check` 与 `pytest tools/tests/test_contract_*.py`
    全绿；mapping_version 重算并冻结；modern 支持 `flow.title_routine`/`flow.ending_kind`/`flow.at_ending`、
    5 个 `world.*` 字段与 `ending_reached`/`password_submitted` 事件；oracle 与 modern 使用同一语义编码。
@@ -71,7 +71,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 | 契约字段/事件/工具/检测器 | [presentation-contract.md](presentation-contract.md)、`data/contract/observation_map.json`、`tools/contract/oracle_adapter.py` | 既有 `flow.*` 与两事件已注册 |
 | S1 启动时序、S4 WaitTimer/Tourian 边界与缺口 | [modern-kernel-foundation.md](modern-kernel-foundation.md) §4.2、[stage4-slice4-items-progress.md](stage4-slice4-items-progress.md) §6/§10 | S5 接续而非改写 S1–S4 |
 | 验收范式 | [acceptance-paradigm.md](acceptance-paradigm.md) | m41866：通关 TAS 调轴 + 人看录屏；L4 smoke |
-| 密码/标题旧 core 语义 | `crates/game-core/src/{title/mod.rs,ui/password.rs}` 与 `refs/m1disasm/SRC/prg0_title.asm` | 仅线索；旧 core 冻结版本以 `f922c960` 为核对快照 |
+| 密码/标题旧 core 语义 | `crates/legacy-core/src/{title/mod.rs,ui/password.rs}` 与 `refs/m1disasm/SRC/prg0_title.asm` | 仅线索；旧 core 冻结版本以 `f922c960` 为核对快照 |
 
 ## 3. 领域模型、模块边界与接入
 
@@ -87,8 +87,8 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
     24 字符→18 字节（每 4 字符 3 字节）、PB[17]=PB[0..=16] 字节和、128-bit 旋转（轮数 PB[16]，
     scramble/unscramble 互逆）、NAR 特殊串命中（未激活时）跳过 unscramble 直接 valid；
   - `PasswordChars` 字符表、5×13 网格布局与 NAR 串字节由 Task1 从 m1disasm/旧 core 取证表移植为语义常量，
-    在单测中给出可复现来源注释；不得把字符表或密码逻辑写进 `game-rules-nes` 的 strict 模块外部依赖。
-- **流程**（`crates/game-rules-nes/src/flow.rs` 扩展 + `crates/game-rules-nes/src/password.rs` 新文件）：
+    在单测中给出可复现来源注释；不得把字符表或密码逻辑写进 `game-core` 的 strict 模块外部依赖。
+- **流程**（`crates/game-core/src/flow.rs` 扩展 + `crates/game-core/src/password.rs` 新文件）：
   - 既有 `TitlePhase` 8 相位及其行为保留（boot 时间线 7/7/3/2/207/2 等不回归），在其上增加服务态；
   - `FlowState` 维护当前流程阶段、`TitleRoutine` 语义值（对外投影）与过渡；
   - `PasswordInputState { chars: PasswordChars, cursor: usize (0..24 槽), grid_row: u8 (0..5),
@@ -97,7 +97,7 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
   - 语义输入：`TextInput` 的 START/A/B/D-pad 边沿（沿用既有 `Intent`/`prev_held` 解码，不读全局内存）。
 - **等待/死亡**：`WaitTimerState { frames_remaining: u8, next: MainStage }`（内部以 `Timer3` 每 10 帧减 1 实现 240 帧；`MainStage` 语义枚举替代直接暴露 `$1E` 数值；
   对外可选投影）；`DeathFlowState` 消费 S1 的死亡动画/`Outcome`；不改 S1 Player 物理/击退/i-frame。
-- **Boss/Tourian/结局**（`game-rules-nes` 语义模块）：
+- **Boss/Tourian/结局**（`game-core` 语义模块）：
   - `enemies/kraid.rs`、`enemies/ridley.rs`（或 `enemies/boss.rs`）实现 Boss 行为与弹幕；`EnemyAi` 保留，
     `is_boss` Unsupported 桩被替换；`EnemyPool` 增加必要的 Boss/弹幕语义状态，不引入旧 RAM；
   - `room.rs` 扩展房间特项语义记录（Cannon、MotherBrain、Zebetite、Rinka 生成器、玻璃瓦标记），
@@ -140,11 +140,11 @@ EndGame 七段/ChooseEnding/SamusAge/Restart，以及上述流程的契约投影
 
 ### 3.4 确定性与约束
 
-- `game-rules-nes`/`game-domain` 仍无 I/O、无全局内存、无环境变量测试钩子；strict 目录禁止 NES 地址/标识符/旧 RAM 名。
+- `game-core`/`game-domain` 仍无 I/O、无全局内存、无环境变量测试钩子；strict 目录禁止 NES 地址/标识符/旧 RAM 名。
 - `SamusAge` 的帧条件是**u8 回绕的 `FrameCount == 0`**（不是任意 256 间隔的独立计数）且 `Mode::Game`、
   `MainStage=GameEngine`；现代实现必须保持 `FrameCount` 的 u8 回绕与 NMI/相位语义并在单测中锁定。
 - 所有随机行为使用现有 `RngState`，不另设随机源；事件只由状态差值/相位产生，保持确定性。
-- `game-core` 不得被新内核引用；旧 core 只用于人工对照，不复制实现代码。
+- `legacy-core` 不得被新内核引用；旧 core 只用于人工对照，不复制实现代码。
 - 既有场景输入/预期、S1–S4 行为不回归；新增 T2/T1 场景不靠 provisions 或 fixture 伪造自然流程。
 
 ## 4. 行为规则
@@ -403,7 +403,7 @@ legacy 参数 capture_fail）、1 个 T1（`t1-any-6725m` modern 不支持 S6 `s
 
 ## 7. 旧核心差异与边界
 
-- 旧 core（`crates/game-core`）仅作语义对照与证据溯源，新内核不依赖、不复制；S1–S4 已实现语义为基线。
+- 旧 core（`crates/legacy-core`）仅作语义对照与证据溯源，新内核不依赖、不复制；S1–S4 已实现语义为基线。
 - 已登记已知 quirk/差异（D4 保真，不得顺手修复）：
   - `ChooseEnding` 只查 `SamusAge+2` 不查 +3（`ending-routine.md` BUG）；`Ridley` 全槽占用时
     `inc KraidLintCounter`；`@remove` 旧 type 查找；Tourian NARPASSWORD 跳过小 Boss 强制掉落
@@ -419,7 +419,7 @@ legacy 参数 capture_fail）、1 个 T1（`t1-any-6725m` modern 不支持 S6 `s
 
 - 状态机/标题/密码：`docs/spec/core-state-machine.md` §1–§6、§9；`refs/m1disasm/SRC/prg0_title.asm`
   `CheckPassword/GameOver/DisplayPassword/WaitForSTART/InitializeStats/InitializeGame/LoadPasswordScreen/
-  EnterPassword/ChooseStartContinue/EndGame`；`crates/game-core/src/title/mod.rs`、`ui/password.rs`
+  EnterPassword/ChooseStartContinue/EndGame`；`crates/legacy-core/src/title/mod.rs`、`ui/password.rs`
   （旧 core 仅作为对照快照 `f922c960`）。
 - 死亡：`docs/spec/player-death-chain.md` §1–§4；`docs/spec/tourian-endgame.md` MB death 段。
 - Boss/Tourian：`docs/spec/boss-ai-tables.md`、`tourian-endgame.md`、`tourian-gate.md`、`game-progress.md`

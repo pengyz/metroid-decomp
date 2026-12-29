@@ -8,7 +8,7 @@
 
 1. **复现**：4000 帧 post-boot（`--start 28`）首分歧 **f468 `$0405` 8B**（FCEUX `0x00` / Rust `0x40`）。
 2. **语义**：`$0405-$0455`（步长16）是 6 个 `Ens` 槽的 `data05`；`$0459` 是 `Ens.5.delay`。该 8B 中 4B 是 `data05.bit6` 纯反相（槽0–3），另外 4B 是槽4/5 的 `data05`（低6位+bit6）与 `delay` 互换；**不是单一“bit6 错”**。
-3. **写者**：ROM 唯一写点是 `UpdateEnemy_UpdateEnData05Bit6`（`bank07:F3AA`），由 `UpdateEnemy` 在 `bank07:F35F` 对每个未跳过槽调用一次；`$2D` 的唯一架构自增是 `bank07:C0C5`，在 `F345` 之后。Rust 对应 `crates/game-core/src/enemy/slot_cycle.rs:172-176`（写 `data05`），`framework.rs:721-746`（Resting/Active 的低位/`delay` 分支）。
+3. **写者**：ROM 唯一写点是 `UpdateEnemy_UpdateEnData05Bit6`（`bank07:F3AA`），由 `UpdateEnemy` 在 `bank07:F35F` 对每个未跳过槽调用一次；`$2D` 的唯一架构自增是 `bank07:C0C5`，在 `F345` 之后。Rust 对应 `crates/legacy-core/src/enemy/slot_cycle.rs:172-176`（写 `data05`），`framework.rs:721-746`（Resting/Active 的低位/`delay` 分支）。
 4. **根因（A 级数值，B 级归因）**：f468 两边 `data05.bit6` 取反，因为 `bit6=((X>>4)^FC)&1` 而两边 `F345` 读到的 `FC` 奇偶相反：
    - FCEUX f468 帧末 `$2D=0xB9(185)`；`F345` 在本拍 `INC` 之前读 **184（偶）**。
    - Rust f468 帧末 `$2D=0xC4(196)`；`F345` 读 **195（奇）**。
@@ -40,7 +40,7 @@ FCEUX 侧独立 dump（全片）`analysis/verify/315/full/rams120540.bin`（sha 
 
 ### 2.1 字段
 
-`crates/game-core/src/memmap/object_slot_face.rs:88-110` 的 `ens` 偏移（单测钉住）：
+`crates/legacy-core/src/memmap/object_slot_face.rs:88-110` 的 `ens` 偏移（单测钉住）：
 
 | 字段 | 偏移 | 地址（slot0） |
 |---|---|---|
@@ -77,8 +77,8 @@ F3BA  STA $405,X   ; 写回
 
 ### 2.3 Rust 写者
 
-- `crates/game-core/src/enemy/slot_cycle.rs:172-176`：`let parity=((x>>4)^mem.frame_count())&1; … mem.write_ram(0x0400+x+5, nd)`；`frame_count()` 是 `$2D`。
-- `crates/game-core/src/enemy/framework.rs:721-746`：`enemy_resting` 用 `data05.bit6` 决定是否清 jump/movement/data0A、ForceSpeed、阈值、动画、`try_becoming_active`；`enemy_active` 用 bit6 决定是否走 bit5→`delay←EnemyInitDelayTbl`/`dec_status`。
+- `crates/legacy-core/src/enemy/slot_cycle.rs:172-176`：`let parity=((x>>4)^mem.frame_count())&1; … mem.write_ram(0x0400+x+5, nd)`；`frame_count()` 是 `$2D`。
+- `crates/legacy-core/src/enemy/framework.rs:721-746`：`enemy_resting` 用 `data05.bit6` 决定是否清 jump/movement/data0A、ForceSpeed、阈值、动画、`try_becoming_active`；`enemy_active` 用 bit6 决定是否走 bit5→`delay←EnemyInitDelayTbl`/`dec_status`。
 ⇒ 槽4/5 的 `$0445/$0455`（`1A↔42`）与 `$0449/$0459`（`0↔1`）是**bit6 选不同分支后**的低位/延迟结果，不是第二套公式。
 
 ## §3 f468 全部逐字节差

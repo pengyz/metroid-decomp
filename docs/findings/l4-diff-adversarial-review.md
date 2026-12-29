@@ -1,6 +1,6 @@
 # L4 对拍成果 · 独立对抗性复核（证伪立场）
 
-- 复核对象：`tools/l4_diff_run.py` + `crates/game-core/src/bin/rust_screenshot.rs` + case-001 对拍结论
+- 复核对象：`tools/l4_diff_run.py` + `crates/legacy-core/src/bin/rust_screenshot.rs` + case-001 对拍结论
 - 复核角色：remake-verifier（差分验证员，**证伪立场**，非背书）
 - 日期：2026-08-26
 - **verdict：PASS**（对拍工具真实、数字准确、口径诚实；一处根因被证伪后**更锐化**——见 F5）
@@ -41,7 +41,7 @@ lda Joy1Change / ora Joy1Retrig / asl / bpl RTS_X028   ; exit if FIRE not presse
 ```
 `asl` 把 bit6 移入 bit7，`bpl` 测 bit7 ⇒ 测的是**原 bit6 = BUTTON_B(0x40)** ⇒ **FIRE=B**。
 `CheckBombLaunch ; 07:D150` 同形（`asl/bpl` 测 bit6）复证。
-对照 `crates/game-core/src/samus/handler.rs:613`：`if fire & A != 0`（A=0x80）——**错判为 A**。
+对照 `crates/legacy-core/src/samus/handler.rs:613`：`if fire & A != 0`（A=0x80）——**错判为 A**。
 （JUMP 判 `JOY1_CHANGE & A` 正确；FIRE 误用 A 致 `press a`(跳跃) 走 fire 路径引爆 D1EE。）
 **结论：实施方主张正确，asm A 级证据坐实。**
 
@@ -66,7 +66,7 @@ intro 动画推进』**（同为游戏逻辑移植缺口，非对拍工具问题
 
 **可复现命令**：
 ```bash
-cargo build -p game-core --bin rust_screenshot
+cargo build -p legacy-core --bin rust_screenshot
 python3 tools/l4_diff_run.py run case-001-game-start-samus-interaction --timeout 300
 python3 -c "from PIL import Image;import numpy as np;..."   # 逐像素重算（见 F3）
 sed -n '/^SamusJump_CheckFire/,/notAimingUp/p' refs/m1disasm/SRC/prg7_engine.asm  # F4 asm

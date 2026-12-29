@@ -13,13 +13,13 @@
   - **规则**：InitCrossMissiles/UpdateCrossMissile（8897/8963 族）——道具初始化+拾取更新
   - **输出**：ItemState（拾取状态写回 RAM）
 - **道具 SFX 例程**（`bank00:B6A9-B7CB`（MissilePickupSFX/EnergyPickupSFX/DoorOpenCloseSFX）——refs asm 考证（bank:addr（写径实证（A 级原文））））——道具拾取音效（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn missile_pickup_sfx_cont(state: &mut SamusState)`（`crates/game-core/src/samus/l4_ready_impl.rs`（第六十四组））
+- **真规则公式**（公式形（零字面特值））：`pub fn missile_pickup_sfx_cont(state: &mut SamusState)`（`crates/legacy-core/src/samus/l4_ready_impl.rs`（第六十四组））
 
 ### 第二步：域结构（pickup::items（道具拾取））
 
 - **域方法**（待补）：`pickup::items::init_cross_missiles`（道具初始化（R-mv-2 速度积分面））——RAM 态→ItemState→InitCrossMissiles（8897 族）→写回
 - **域方法**（待补）：`pickup::items::update_cross_missile`（道具拾取更新（R-mv-2 速度积分面））——RAM 态→ItemState→UpdateCrossMissile（8963 族）→写回
-- **域方法**（`crates/game-core/src/samus/l4_ready_impl.rs`（第六十四组））：`missile_pickup_sfx_cont`（道具拾取音效（R-mv-2 速度积分面））——RAM 态→SamusState→MissilePickupSFXCont（B6B0 族）→写回
+- **域方法**（`crates/legacy-core/src/samus/l4_ready_impl.rs`（第六十四组））：`missile_pickup_sfx_cont`（道具拾取音效（R-mv-2 速度积分面））——RAM 态→SamusState→MissilePickupSFXCont（B6B0 族）→写回
 
 ### 第三步：memmap 适配（RAM 态→ItemState）
 
@@ -34,7 +34,7 @@
 ### 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/samus/l4_ready_impl.rs`（missile_pickup_sfx_cont/energy_pickup_sfx_cont（第六十四组））
+- **测试实录**（A 级实录）：`crates/legacy-core/src/samus/l4_ready_impl.rs`（missile_pickup_sfx_cont/energy_pickup_sfx_cont（第六十四组））
 
 ### 第六步：registry 登记+独立复审
 

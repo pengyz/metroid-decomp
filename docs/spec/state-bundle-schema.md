@@ -3,7 +3,7 @@
 > 状态：v1（2026-10-16）——装载能力已定谳
 > （[savestate-load-capability.md](../findings/savestate-load-capability.md)，A 级矩阵）；
 > fixture DSL 实战补账已过（三条件验证，见 [fixture 实证](#3-实战补账已验)）。
-> **game-core 恢复面（MSS↔FrameMemory 映射）=porter 分工**（其 10 态肉后接）——
+> **legacy-core 恢复面（MSS↔FrameMemory 映射）=porter 分工**（其 10 态肉后接）——
 > 本文即其分工件详案的规格基础。
 
 ## 1. bundle schema（v1）
@@ -66,9 +66,9 @@ fixture applied f=200 $0700=$ab (invariant) ok=true
 run.json fixtures 记录 ✓
 ```
 
-## 4. game-core 恢复面分工件（porter——MSS↔FrameMemory 映射）
+## 4. legacy-core 恢复面分工件（porter——MSS↔FrameMemory 映射）
 
-**目标**：双腿任意起点（bundle 装载后 game-core 腿与 oracle 腿同态起跑）。
+**目标**：双腿任意起点（bundle 装载后 legacy-core 腿与 oracle 腿同态起跑）。
 **接缝规格**：
 
 | MSS 面（源） | FrameMemory 面（目标） | 备注 |
@@ -81,7 +81,7 @@ run.json fixtures 记录 ✓
 | ppu.*（scanline/vram/scroll…） | **S6 渲染腿需求** | bundle v1 可不含（L3 状态面无 PPU） |
 | apu.* / clock / frameCount | **时钟/RNG 对表** | GameRng 状态映射待 RNG 定谳（task-10 序） |
 
-**验收**（bundle 装载对拍）：bundle 装载后 game-core `watch_snapshot` == oracle
+**验收**（bundle 装载对拍）：bundle 装载后 legacy-core `watch_snapshot` == oracle
 F_a+1 采样（声明域内逐字节）——即设计三条件 (a) 的双腿形态。
 
 ## 5. 遗留分工表

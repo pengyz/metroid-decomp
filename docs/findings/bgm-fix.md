@@ -4,8 +4,8 @@
 
 ## 1. 物品获取 BGM：请求位缺失（A 级缺口）→ 已修
 
-**改前（红）**：`crates/game-core/tests/ability_pickup.rs::pickup_sets_power_up_music_request_bit`
-实跑 `cargo test -p game-core --test ability_pickup pickup_sets_power_up_music_request_bit`：
+**改前（红）**：`crates/legacy-core/tests/ability_pickup.rs::pickup_sets_power_up_music_request_bit`
+实跑 `cargo test -p legacy-core --test ability_pickup pickup_sets_power_up_music_request_bit`：
 
 ```
 left: 0
@@ -16,16 +16,16 @@ test pickup_sets_power_up_music_request_bit ... FAILED
 即拾取确实发生（物品槽清空 `$0748=0xFF`），但 `SFXMultiInitFlags($0684)` bit6 从未置位——请求根本没发出；
 原代码只 `DIVERGENCES.push(0x0CBF9)`（记账），没有任何 RAM 写。
 
-**改后（绿）**：`crates/game-core/src/world/update.rs::uw_all_power_ups` 在拾取分支加
+**改后（绿）**：`crates/legacy-core/src/world/update.rs::uw_all_power_ups` 在拾取分支加
 
 ```rust
 mem.or_sfx_multi_init(0x40);   // `PowerUpMusic ;07:CBF9`: `lda #sfxMulti_PowerUp($40)` → `$0684 |= $40`
 ```
 
-同命令 8 passed。`SFX_MULTI_INIT` 由 NMI 的 `SOUND_CYCLES` 每帧分派（`crates/game-core/src/frame/nmi.rs:288`），
+同命令 8 passed。`SFX_MULTI_INIT` 由 NMI 的 `SOUND_CYCLES` 每帧分派（`crates/legacy-core/src/frame/nmi.rs:288`），
 置位后当帧即可被音乐轮消费，符合「拾取当帧请求」。
 
-披露：集成测试经 `crates/game-core/src/world/mod.rs` 的 `pub use update::uw_all_power_ups`
+披露：集成测试经 `crates/legacy-core/src/world/mod.rs` 的 `pub use update::uw_all_power_ups`
 （只读导出 1 行，越出本卡写面，随提交披露）。`tests/ability_pickup.rs` 与 `world/mod.rs` 是 #251 交付文件，
 本卡在其上追加一条回归用例。
 
@@ -33,7 +33,7 @@ mem.or_sfx_multi_init(0x40);   // `PowerUpMusic ;07:CBF9`: `lda #sfxMulti_PowerU
 
 ### 2.1 A 层：请求是否发出 / 初始化是否命中
 
-临时探针（`crates/game-core/src/frame/tick.rs`，每帧打印、已删）：
+临时探针（`crates/legacy-core/src/frame/tick.rs`，每帧打印、已删）：
 
 - 标题面：序数 200 处双端一致——`$068D=0x80`、`$062B=0x0B`、`$062C=0x00`、`$0630=0x3E`、`$0633=0xBE`、`$065E=0xFF`
   ⇒ 标题曲 `InitializeMusic` 在 Rust 侧确实被执行（曲头 13B 非 0），A1 通过。
@@ -57,7 +57,7 @@ emu（Mesen2 `--trace rom` 同带）与 Rust 同窗 `$0600-$06FF` 对拍：
 
 结论（B 级，静态+双端读数）：断点在上游「**FindMusicInitIndex 未按 ROM 推进**」一层，
 不在「InitializeMusic 未命中」（A2 已证命中），也不在「逐帧流/合成不出声」（A1 已证标题曲流正常、
-$0630-$0637 非 0）。修改该层需要改 `find_music_init_index_writes` 的写序面（`crates/game-core/src/sound/`
+$0630-$0637 非 0）。修改该层需要改 `find_music_init_index_writes` 的写序面（`crates/legacy-core/src/sound/`
 在本卡写面内），本卡未改（见 §3）。
 
 ### 2.3 C 层：设备/播放器
@@ -117,7 +117,7 @@ B2A7/B2B1 的 handler 执行序按 ROM 单步接出来（新增 handler 级状�
 ## 5. 复跑命令
 
 ```
-cargo test -p game-core --test ability_pickup
+cargo test -p legacy-core --test ability_pickup
 python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.inputlog --frames 2400 \
   --range 0600-06ff --allow-rust-missing --lag-oracle tools/lag_oracle/lag-frames-full-gameplay.json --out /tmp/r252
 python3 gates/cli.py check
@@ -125,14 +125,14 @@ python3 gates/cli.py check
 
 ## 6. 边界与披露
 
-- 写面内：`crates/game-core/src/world/update.rs`（请求位）、`crates/game-core/src/sound/`（未改）、
-  `crates/game-core/src/frame/tick.rs`（探针已删，净零）、`docs/findings/bgm-fix.md`。
-- 越界 1 行：`crates/game-core/src/world/mod.rs` 的只读导出（测试入口），随提交披露。
+- 写面内：`crates/legacy-core/src/world/update.rs`（请求位）、`crates/legacy-core/src/sound/`（未改）、
+  `crates/legacy-core/src/frame/tick.rs`（探针已删，净零）、`docs/findings/bgm-fix.md`。
+- 越界 1 行：`crates/legacy-core/src/world/mod.rs` 的只读导出（测试入口），随提交披露。
 - 探针临时用 `eprintln!` 落在 `tick.rs`，提交前已删（`git status` 干净）。
 
 ## 7. 物品 BGM 回场（B 级机制证据）
 
-`crates/game-core/tests/ability_pickup.rs::item_music_request_advances_then_returns_to_area_music`：
+`crates/legacy-core/tests/ability_pickup.rs::item_music_request_advances_then_returns_to_area_music`：
 物品乐请求（`$0685=0x20`）经 `frame::nmi::sound_engine` 初始化后 `$068D=0x20`（物品乐位）；
 `ItemRoomMusicStatus=0x81` + `start_music`（Rom `Lx049`，`samus/handler.rs` 出门段）→ 请求改回
 区域乐位（Brinstar=0x01），再初始化后 `$068D=0x01`。9 passed。
@@ -162,8 +162,8 @@ python3 gates/cli.py check
 进一步的量化（同一产物逐帧看差量形状）：
 - f7/f8/f9/f10/f30/f60/f90/f120 的 `$0640/$0642` 差值**恒为 1**（emu=rust+1），`$0641/$0643/$066A/$066B` 同样 +1，说明不是「每帧越拉越开」，而是**开局少跑了一次音乐 loop 的 tick**（一次性 +1 的起点差），之后两边同速递增；
 - `$066E` 只在 f7–f10 差（emu FF / rust 00），f30 起回归一致；
-- 由于 `SOUND_CYCLES` 四链项与 asm `$B3B4` 的 jsr 序逐项一致（`crates/game-core/src/frame/nmi.rs:236-262`），差量形状更像**首帧 NMI 里 rust 少进一次 SoundEngine/MusicLoop**（初始化窗口），而非循环内计数逻辑错。
-⇒ 待验证的断点：`crates/game-core/src/frame/nmi.rs` 的 NMI→SoundEngine 调用时机在 `FrameCount` 起点前后是否比 ROM 少一拍（B 级候选）。
+- 由于 `SOUND_CYCLES` 四链项与 asm `$B3B4` 的 jsr 序逐项一致（`crates/legacy-core/src/frame/nmi.rs:236-262`），差量形状更像**首帧 NMI 里 rust 少进一次 SoundEngine/MusicLoop**（初始化窗口），而非循环内计数逻辑错。
+⇒ 待验证的断点：`crates/legacy-core/src/frame/nmi.rs` 的 NMI→SoundEngine 调用时机在 `FrameCount` 起点前后是否比 ROM 少一拍（B 级候选）。
 
 
 
@@ -185,7 +185,7 @@ python3 gates/cli.py check
 | 改前（off=130 当行号） | `17 00 00 02 01 00 AC 00 C5 AD F5 AC 8E AE`（End 曲头；与 #528 §3.1 GDB 读数逐字节相同） |
 | 改后（行号=idx=7） | `0B FF 00 02 03 00 B0 57 B0 C1 B0 2B B1`（ROM `$BD31+130` = `$BDB3`） |
 
-复算：`cargo test -p game-core --lib music_header_index`。
+复算：`cargo test -p legacy-core --lib music_header_index`。
 
 ## 单测与红证据
 
@@ -195,6 +195,6 @@ python3 gates/cli.py check
 
 ## 回归与限制
 
-`cargo test -p game-core --lib` 1259 passed；`check` PASS25/0/3/1。首区是否真实播放 Brinstar
+`cargo test -p legacy-core --lib` 1259 passed；`check` PASS25/0/3/1。首区是否真实播放 Brinstar
 主题、其它区是否各回其曲，**需人工听感确认**；本卡只证曲头 13B 与 ROM 逐字节一致，音序器/
 声道层未在本卡比对。

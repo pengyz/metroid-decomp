@@ -1,6 +1,6 @@
 # SFX_SamusWalk 端口结果：`$53` 节拍 + 锚改 `$CB96`（#165）
 
-> 本卡写面：`crates/game-core/src/samus/handler.rs`、本文件。`tools/`、`oracle/` 零改动。
+> 本卡写面：`crates/legacy-core/src/samus/handler.rs`、本文件。`tools/`、`oracle/` 零改动。
 > 上游规格：`docs/spec/sfx-walk-port.md`（#162，A 级）；本文件只记**落地结果与实测读数**。
 
 ## 0. 结论
@@ -15,7 +15,7 @@
 
 ## 1. 改动
 
-`crates/game-core/src/samus/handler.rs` 的 `walk_sound_tick`（`samL08` 尾件，asm `07:CD2B`）：
+`crates/legacy-core/src/samus/handler.rs` 的 `walk_sound_tick`（`samL08` 尾件，asm `07:CD2B`）：
 
 ```diff
      if wd.wrapping_sub(1) == 0 {
@@ -56,7 +56,7 @@ test ...::walk_sfx_reaches_apu_noise_registers_via_sound_engine ... FAILED
 `test result: FAILED. 6 passed; 3 failed;`（同模块原有 4 条 + 3 条新红灯里的第 2 条… 见下：
 改后同命令 **10 passed / 0 failed**）。
 
-改后实测（`cargo test -p game-core --lib tests_walk_sound_delay`）：
+改后实测（`cargo test -p legacy-core --lib tests_walk_sound_delay`）：
 
 ```
 test result: ok. 9 passed; 0 failed; 0 ignored
@@ -123,7 +123,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
   `l4_diff_run.py run-all` + `handler_touchlist.py --write --reason ...` 重生成账本。
 - **本卡的裁定（PMO seq2，自动决策）= (b)**：账本与 `rust_test_count` 基线留给后续卡，本卡提交时
   如实标注。依据：`data/status/handler_touchlist.json`、`data/status/baselines/` 都不在本卡
-  writeScopes（`crates/game-core/src/samus/`、本文件）。
+  writeScopes（`crates/legacy-core/src/samus/`、本文件）。
 - **因此本卡交付时 `l4` 会在账本上红、`check` 只在 baseline ratchet 上 WARN**——不是代码缺陷：
   - `tools/l4_diff_run.py run-all --allow-dirty`（本卡已跑）：矩阵 `21 / 172 / match 171 / diff 1 / blocked 0`，
     与基线一致。
@@ -132,7 +132,7 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
     + `total_events 81625 ≠ 81832`。
   - 后续卡按此序列闭环（预计 12 条 / `total_events=81832` / `0xCBAC` 归零并带 `stale_*`）：
     1. 在 `data/status/handler_touchlist.json` 的 `entries` 手补一条归因（工具契约要求人先补）：
-       `{"addr":"0xCB96","asm_label":"SFX_SamusWalk（走路步声，ROM 07:CB96= A9 08 D0 06，只置 $0680 bit3；APU 由下一帧 NMI 的 SoundEngine 写 $400C-$400F=16 7F 0B 18）","push_site":"crates/game-core/src/samus/handler.rs:358 walk_sound_tick（DIVERGENCES.push(0xCB96)）","asm_ref":"prg7_engine.asm:2930 jsr SFX_SamusWalk → :2578 SFX_SamusWalk: ; 07:CB96；ROM 07:CB96=A9 08 D0 06","n_events":0,"first_tick":481,"cases":{}}`
+       `{"addr":"0xCB96","asm_label":"SFX_SamusWalk（走路步声，ROM 07:CB96= A9 08 D0 06，只置 $0680 bit3；APU 由下一帧 NMI 的 SoundEngine 写 $400C-$400F=16 7F 0B 18）","push_site":"crates/legacy-core/src/samus/handler.rs:358 walk_sound_tick（DIVERGENCES.push(0xCB96)）","asm_ref":"prg7_engine.asm:2930 jsr SFX_SamusWalk → :2578 SFX_SamusWalk: ; 07:CB96；ROM 07:CB96=A9 08 D0 06","n_events":0,"first_tick":481,"cases":{}}`
     2. `python3 tools/handler_touchlist.py --write --reason "#165 走路音效锚 0xCBAC→0xCB96（脚本重算 207 笔）"`；
     3. `python3 gates/cli.py l4` 复跑，期望 `PASS` 且 `l4_touchlist_violations=[]`。
   - 基线：`python3 gates/cli.py baseline update --metric rust_test_count --value 1306 --reason "#165 新增6条净测试（1300→1306），无删测"`。
@@ -156,11 +156,11 @@ python3 tools/tas_replay_diff.py replay --inputlog movies/lordtom-metroid-100p.i
 
 ```bash
 # 1) 红灯（把 handler.rs 的 walk_sound_tick 退回 `push(0xCBAC)` 且去掉 set_sfx_noise_init）
-cargo test -p game-core --lib tests_walk_sound_delay
+cargo test -p legacy-core --lib tests_walk_sound_delay
 
 # 2) 绿灯
-cargo test -p game-core --lib tests_walk_sound_delay   # 9 passed
-cargo test -p game-core                                # 全量
+cargo test -p legacy-core --lib tests_walk_sound_delay   # 9 passed
+cargo test -p legacy-core                                # 全量
 
 # 3) TAS 首分歧
 cargo build -p game-shell-pc
@@ -178,7 +178,7 @@ python3 gates/cli.py check                              # PASS=24 FAIL=0 SKIP=3 
 | 入口字节 `$CB96=A9 08 D0 06` / `$CBAC=A9 02 D0 12` / `CD36=20 96 CB` | ROM bank7（`rom/Metroid (USA).nes`） |
 | SFX 数据 `$B21D=16 7F 0B 18` | ROM bank0；`sound_engine.asm:25-110` |
 | 执行链 `$B598` 守卫/长度 | `refs/m1disasm/SRC/sound_engine.asm:752-763` |
-| 实现 | `crates/game-core/src/samus/handler.rs`（`walk_sound_tick`） |
-| 声音入口复用 | `crates/game-core/src/sound/hook.rs:25`（`set_sfx_noise_init`）、`frame/nmi.rs:247` |
+| 实现 | `crates/legacy-core/src/samus/handler.rs`（`walk_sound_tick`） |
+| 声音入口复用 | `crates/legacy-core/src/sound/hook.rs:25`（`set_sfx_noise_init`）、`frame/nmi.rs:247` |
 | 逐帧节拍探针（规格） | `analysis/traces/case-sfxwalk-ef.frames.jsonl` |
 | TAS 前后报告 | `/tmp/r165pre/report.json`、`/tmp/r165/report.json` |

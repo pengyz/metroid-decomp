@@ -32,7 +32,7 @@
 | 487 | `FF` | 载入完成 |
 
 rust 侧行 `484=F1 / 485=F2 / 486=F4 / 487=255` 与 mesen 一致；**482/483 不在观察面**
-（房间载入期是 iteration span，不产状态行，见 `crates/game-core/src/frame/engine.rs:107-120`）。
+（房间载入期是 iteration span，不产状态行，见 `crates/legacy-core/src/frame/engine.rs:107-120`）。
 
 ## 3. 证据（能说什么、不能说什么）
 
@@ -54,7 +54,7 @@ rust 侧行 `484=F1 / 485=F2 / 486=F4 / 487=255` 与 mesen 一致；**482/483 �
 ## 4. 对照强弱记账
 
 - **机制级**：单测 `samus_enter_door_not_triggered_without_door_data`
-  （`crates/game-core/src/samus/physics.rs`）钉住 asm `areas_common.asm:1322-1325` 的
+  （`crates/legacy-core/src/samus/physics.rs`）钉住 asm `areas_common.asm:1322-1325` 的
   「`DoorEntryStatus==0` 且 `SamusDoorData!=0` 才触发」判据。它证明**函数契约**，
   **不能**证明本场景里发生过门事件——本场景确实没发生。
 - **场景级（弱）**：`cases/case-mechanism-door-negative.txt` 零输入 ⇒ 三采点 `room=00/status=00`

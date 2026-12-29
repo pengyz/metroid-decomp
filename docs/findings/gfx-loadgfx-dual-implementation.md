@@ -10,8 +10,8 @@
 
 | 位置 | 签名 | 调用者 |
 |---|---|---|
-| `crates/game-core/src/frame/gfx.rs:121` | `pub fn load_gfx(mem: &mut FrameMemory, id: u8)` | `init_title_gfx` / `init_norfair_gfx` / `load_samus_gfx`（即 InitBank0 与 InitBank2 路径） |
-| `crates/game-core/src/frame/boot.rs:219`（已删） | `pub fn load_gfx(mem: &mut FrameMemory, id: usize)` | `init_bank1`（InitBank1 = **Brinstar 游戏入场链**）及其两条探针测试 |
+| `crates/legacy-core/src/frame/gfx.rs:121` | `pub fn load_gfx(mem: &mut FrameMemory, id: u8)` | `init_title_gfx` / `init_norfair_gfx` / `load_samus_gfx`（即 InitBank0 与 InitBank2 路径） |
+| `crates/legacy-core/src/frame/boot.rs:219`（已删） | `pub fn load_gfx(mem: &mut FrameMemory, id: usize)` | `init_bank1`（InitBank1 = **Brinstar 游戏入场链**）及其两条探针测试 |
 
 ## 2. 两者语义差异（不是等价副本）
 
@@ -40,7 +40,7 @@
 
 **commit**：见同批 `fix(core): LoadGFX 双实现归一`。
 
-- 删除 `crates/game-core/src/frame/boot.rs` 内的简版 `load_gfx(usize)`。
+- 删除 `crates/legacy-core/src/frame/boot.rs` 内的简版 `load_gfx(usize)`。
 - `init_bank1` 的装载循环改调 `super::gfx::load_gfx(mem, id as u8)`（id 集仍为 asm 的 3/4/5/6/25/22，不变）。
 - 两条探针测试（`crebg2_covers_1f00` / `samus_gfx_tile09`）改调统一实现。
 

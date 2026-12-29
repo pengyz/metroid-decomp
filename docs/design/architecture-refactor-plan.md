@@ -6,7 +6,7 @@
 ## 职责
 
 `crates/game-shell/game-shell-pc` 是 win/linux/mac 的**可执行壳**：开窗、收键盘、按 60Hz 粗步定拍、
-把 `game-core` 的帧缓冲交给 `minifb` 呈现；逻辑一行不碰。
+把 `legacy-core` 的帧缓冲交给 `minifb` 呈现；逻辑一行不碰。
 
 | 面 | 实现 | 契约来源 |
 |---|---|---|
@@ -20,15 +20,15 @@
 
 - `game-platform` 只持**契约 + 泛型壳运行环**（`runtime::{run_frame, run_game, GameDriver}`，零平台依赖，全平台共用编排）。
 - 平台实现各持**平台依赖与产物形态**：`game-shell/game-shell-pc`（minifb）、`game-shell-android`…（规划中）。
-  把 minifb 放进 `game-platform` 会让「契约层」被迫携带平台依赖，并使 `game-core` 的确定性边界破口。
+  把 minifb 放进 `game-platform` 会让「契约层」被迫携带平台依赖，并使 `legacy-core` 的确定性边界破口。
 - 因此 `game-shell-pc` 的存在理由=**唯一允许接触平台 I/O 的层**，其余层对它零依赖。
 
 ## 准入条件
 
 | # | 条件 | 判据 |
 |---|---|---|
-| 1 | 只依赖契约与逻辑核 | `Cargo.toml`：`game-platform` + `game-core` + `minifb`（无 `game-data` 直连、无 `game-tools`） |
-| 2 | 不放玩法规则 | 壳内只做呈现/输入/定拍/CLI；状态推进一律经 `game_core::frame::FrameEngine` |
+| 1 | 只依赖契约与逻辑核 | `Cargo.toml`：`game-platform` + `legacy-core` + `minifb`（无 `game-data` 直连、无 `game-tools`） |
+| 2 | 不放玩法规则 | 壳内只做呈现/输入/定拍/CLI；状态推进一律经 `legacy_core::frame::FrameEngine` |
 | 3 | 产物形态隔离 | 本 crate 同时提供 lib（`PcShell`，当前仅本 crate 的 bin 使用）与 bin（玩家入口）；`game-oracle` 与 `game-tools` 都不依赖它 |
 | 4 | 无头可测 | `--headless --shot-frames` 能脱离窗口产出截图，供 L4 对拍 |
 | 5 | 运行不需 ROM | 逻辑移植不是模拟器；`rom/` 只服务于验证轨（BYO-ROM） |
@@ -37,12 +37,12 @@
 
 ```
 game-shell-pc ──→ game-platform（FrameClock/InputSource/VideoSink/AudioSink/PadState/PlatformShell）
-      └────────→ game-core（FrameEngine + 渲染出口）
-game-oracle ──→ game-core + game-data（差分宿主，不经 shell）
+      └────────→ legacy-core（FrameEngine + 渲染出口）
+game-oracle ──→ legacy-core + game-data（差分宿主，不经 shell）
 game-tools ──→ 无 workspace 依赖（只 serde_json，读 dump/state.jsonl）
 ```
 
-**禁止**：`game-core`/`game-platform` 依赖 `game-shell-*`；`game-shell-pc` 承载任何 `BUG-xxx` 修复或玩法规则。
+**禁止**：`legacy-core`/`game-platform` 依赖 `game-shell-*`；`game-shell-pc` 承载任何 `BUG-xxx` 修复或玩法规则。
 
 ## 证据指针
 

@@ -97,7 +97,7 @@ emu 侧为本轮在 `84dcfe45` 上新采的只读探针（`oracle` 场景自建�
 
 **落点（文件/函数级，来自 #130 规格 `docs/spec/f1301-fix-plan.md`）**
 
-- 文件：`crates/game-core/src/weapon/projectile.rs`
+- 文件：`crates/legacy-core/src/weapon/projectile.rs`
 - 函数：Samus ↔ 敌/敌弹碰撞的**横向判盒**（约 `:529-541`，当前只比低字节 `dx`，阈值按 6px 判）
 - 应有行为：按 ROM `07:F2CA` 之前的 16 位 X 轴比较（`lda hi / sbc` 那套）——即实现 `rom_axis_delta`：
   - 用 **hi 字节差**做主轴判定，且把 `sbc` 的**借位**计入 `dhi`；

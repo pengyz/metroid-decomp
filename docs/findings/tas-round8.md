@@ -1,7 +1,7 @@
 # 第八轮：f1574 `$0406` 绘制侧 inc 修复（首分歧 f1574 → f1575 `$0410`）
 
-> 任务 #152（tsk_01M8EAC406F3MN7TR75XKT，2026-11-27）。写面：`crates/game-core/src/render/`、
-> `crates/game-core/src/enemy/`、本文。上游：#148（定界 `docs/findings/tas-divergence-f1575.md`）、
+> 任务 #152（tsk_01M8EAC406F3MN7TR75XKT，2026-11-27）。写面：`crates/legacy-core/src/render/`、
+> `crates/legacy-core/src/enemy/`、本文。上游：#148（定界 `docs/findings/tas-divergence-f1575.md`）、
 > #151（规格 `docs/spec/f1574-fix-plan.md`，实现判据 §2.2/§2.3/§2.4、验收 §5/§6）。
 > 基线 HEAD：`28e81144`（`fix(enemy): #152 chunky 爆散计时移回绘制面`）；影片
 > `movies/lordtom-metroid-100p.inputlog`（全片同一份，未重录）。
@@ -95,7 +95,7 @@ rust 取值 `rust.state.jsonl` 的 `w.iram[(0x0406-0x0100)]`）
 `data05()`、`$0455`=slot5 `data05()`。这 4 B 的写序/值互换（30↔94、88↔24）与 slot1 的 y
 早一帧递减，同属「多槽字段在绘制/更新同帧的写序差」，不在本卡写面结论内，交 §4。
 
-## 4. 后续（建议单开一张卡，写面 `crates/game-core/src/enemy/` 或 `render/`）
+## 4. 后续（建议单开一张卡，写面 `crates/legacy-core/src/enemy/` 或 `render/`）
 
 - 现象：f1575–1577 共 4 B，`$0410` y 差 1（1575 才暴露，1578 收敛）＋ `$0415/$0445/$0455`
   的 `data05` 值在两槽间互换（bit6 位差、以及 slot4/5 的 88/24 对调）。
@@ -118,10 +118,10 @@ rust 取值 `rust.state.jsonl` 的 `w.iram[(0x0406-0x0100)]`）
 
 ## 6. 证据指针
 
-- 代码：`crates/game-core/src/render/enemy_sprite.rs`（`draw_at`：`animFrame==0xFF` 首步早退 →
+- 代码：`crates/legacy-core/src/render/enemy_sprite.rs`（`draw_at`：`animFrame==0xFF` 首步早退 →
   帧表/ctrl/place_idx → `place_idx==1` 时 `data06 += 1`、`==0x19` 死亡并中止 → 半径 → 可见性）；
-  `crates/game-core/src/enemy/framework.rs`（`update_enemy_explode` 只保留 anim + common，
-  timer 自增整段删除）；`crates/game-core/src/enemy/state.rs`（`EnsFace::data06/set_data06`）。
+  `crates/legacy-core/src/enemy/framework.rs`（`update_enemy_explode` 只保留 anim + common，
+  timer 自增整段删除）；`crates/legacy-core/src/enemy/state.rs`（`EnsFace::data06/set_data06`）。
 - ROM：`refs/m1disasm/SRC/prg7_engine.asm:6134-6156`（place1 分支）、`:6065-6068`（空白帧早退）、
   `:6158-6186`（半径→可见性→绘制）；字节 `$DDEA=FE 06 04`、`$DDED=BD 06 04`。
 - 读数：`/tmp/r152/report.json`、`/tmp/r152pre/report.json`、两侧 `*.state.jsonl` /

@@ -3,7 +3,7 @@
 ## 1. 为什么做这三件
 
 TAS `any%` 6725M 的主路径必用炸弹（破可炸瓦、破 Norfair 泡、拆 Metroid），而
-`crates/game-core/src/weapon/projectile.rs` 的对象状态 dispatch 对 `5..10`（炸弹三态 ×
+`crates/legacy-core/src/weapon/projectile.rs` 的对象状态 dispatch 对 `5..10`（炸弹三态 ×
 两套半程）是**记账 no-op**（`DIVERGENCES.push(0xD4CB)`）⇒ 实机按 B 毫无反应。
 炸弹炸瓦又依赖 `TileBlasts`（`$0500`）池与**按区**的碎块图案，两者此前都不存在。
 
@@ -48,9 +48,9 @@ TAS `any%` 6725M 的主路径必用炸弹（破可炸瓦、破 Norfair 泡、拆
 ## 4. 我改了什么
 
 - `crates/game-data/src/{pack,extract,assets}.rs`：新段 + `assets::vram_string(area,id)`。
-- `crates/game-core/src/weapon/bomb.rs`（新）：`check_bomb_launch` / `bomb_init` /
+- `crates/legacy-core/src/weapon/bomb.rs`（新）：`check_bomb_launch` / `bomb_init` /
   `bomb_countdown` / `bomb_explode` / 五相位炸瓦 / `draw_bomb`。
-- `crates/game-core/src/world/tile_blast.rs`（新）：13 槽状态机 + 动画串 + 绘制 + 复原伤害。
+- `crates/legacy-core/src/world/tile_blast.rs`（新）：13 槽状态机 + 动画串 + 绘制 + 复原伤害。
 - 接线：`projectile.rs` 的 `5..10` 分支、`world/update.rs::uw_tile_blasts`、
   `samus/handler.rs` 的 `CheckBombLaunch`（原 `DIVERGENCES.push(0x0D150)`）。
 - 收口纪律：新文件**零裸字节面**——池内读写走 `frame/memory.rs` 的 `tb_*` 访问器
@@ -58,7 +58,7 @@ TAS `any%` 6725M 的主路径必用炸弹（破可炸瓦、破 Norfair 泡、拆
 
 ## 5. 顺带修的既有错（不在本卡范围，但影响 Tourian 结局链）
 
-`crates/game-core/src/frame/tick.rs` 的死亡收尾把 **`$687B`（`KraidStatueStatus`）** 当
+`crates/legacy-core/src/frame/tick.rs` 的死亡收尾把 **`$687B`（`KraidStatueStatus`）** 当
 `MotherBrainStatus`。asm `GameEngine ; 07:C92A`（`prg7_engine.asm:2063-2080`）读的是
 `MotherBrainStatus ; $0098`（`constants_ram.asm:708`）。用错址 ⇒「MB 已死 ⇒ 立即
 GameOver」这条边**永不触发**，进 Tourian 死亡必走 40 帧计时器。

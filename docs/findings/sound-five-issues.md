@@ -15,12 +15,12 @@
 >    **Brinstar**，End 只在旧代码的 f466 出现 ⇒「f4 载 End」既非改前也非改后（两条曲头同以 `17 00` 开头，
 >    疑为只看首字节）。**复现**：`xxd -p -s 0x3d9c -l 13 "rom/Metroid (USA).nes"`（Intro）、
 >    `xxd -p -s 0x3d8f -l 13`（End）。正确读数：f4=Intro、f28=FadeIn、f466=Brinstar。
-> 2. **§5 由 A 降为 B**：`UpdateEnemy` 的**伤害反应已移植**（`crates/game-core/src/enemy/framework.rs:176
+> 2. **§5 由 A 降为 B**：`UpdateEnemy` 的**伤害反应已移植**（`crates/legacy-core/src/enemy/framework.rs:176
 >    enemy_react_to_projectile`，调用点 `:737/:764`）；缺的是 `07:F589–F5AA` 的 **SFX 请求分支**（Metal
 >    `F56C` / BossHit `F583` / EnemyHit `F59D` / BigEnemyHit `F5A7` / MetroidHit），且 `$0683` tri 请求需新增
 >    `or_sfx_tri_init`（全仓只有 `or_sfx_sq1_init`/`or_sfx_multi_init`）。本文引用的
->    `crates/game-core/src/enemy/framework.rs:610` 是掉落路径错行（命中路径在 `:176`）。
-> 3. **「生产代码无 `$0681 & $04` 写点」不成立**：`crates/game-core/src/samus/handler.rs:419`（`apply_wave_beam`）
+>    `crates/legacy-core/src/enemy/framework.rs:610` 是掉落路径错行（命中路径在 `:176`）。
+> 3. **「生产代码无 `$0681 & $04` 写点」不成立**：`crates/legacy-core/src/samus/handler.rs:419`（`apply_wave_beam`）
 >    写 `or_sfx_sq1_init(0x04)`，而 ROM `07:CBC6 SFX_WaveFire`=`#$01`、`#$04` 是 `sfxSQ1_EnemyHit`；
 >    `handler.rs:431`（冰束）写 `#$01`，ROM `07:D38E → SFX_BulletFire=$10`。ROM 字节旁证 `$CBB0=A9 04`、
 >    `$CBB4=A9 10`、`$CBC6=A9 01`。⇒ 补 SFX 前须先修 wave/ice 位，否则「击中敌 `$0681&4` 恒 0」是假命题。
@@ -31,17 +31,17 @@
 > 「首区错曲」的根因仍未定位（f4 End 说已证伪）。
 
 
-> 5. **wave/ice SFX 位互换已修（2026-12-14，本轮）**：`crates/game-core/src/samus/handler.rs` 的波束由
+> 5. **wave/ice SFX 位互换已修（2026-12-14，本轮）**：`crates/legacy-core/src/samus/handler.rs` 的波束由
 >    `or_sfx_sq1_init(0x04)` 改为 `0x01`（ROM `07:CBC6 lda #$01`）、冰束由 `0x01` 改为 `0x10`（`07:CBB4 lda #$10`）；
 >    回归用例 `wave_beam_fire_sets_sfx_sq1_init_bit0` / `ice_beam_fire_sets_sfx_sq1_init_bit4`。
 >    原文第 3 点里「补 SFX 前须先修 wave/ice 位」的前置条件已消除。
 >
-> 6. **`07:F589–F5AA` 受伤/无效 SFX 请求分支已移植（2026-12-14，本轮）**：`crates/game-core/src/enemy/framework.rs`
+> 6. **`07:F589–F5AA` 受伤/无效 SFX 请求分支已移植（2026-12-14，本轮）**：`crates/legacy-core/src/enemy/framework.rs`
 >    的 `enemy_react_to_projectile` 按 ROM 全序补齐——L968B×`$0C` 三档（`$00/$04 ⇒ SFX_EnemyHit`、
 >    `$08 ⇒ SFX_BigEnemyHit`、`$0C ⇒ SFX_MetroidHit`）、miniboss ⇒ `SFX_BossHit`（`$0684` bit1）、
 >    `health==$FF` 的 `SFX_Metal` + 清 `isHit`/`weaponAction`、metroid 挡、`prevStatus` 记账、瞬杀、扣血；
 >    新增 `frame/memory.rs` 的 `or_sfx_tri_init`（`$0683`）与三个 SFX 只读取值器，回归用例
->    `crates/game-core/src/frame/tests_enemy_react_sfx.rs`（首版 11 例，现 16 例）。**级 B**（ROM 静态 + 单测）——
+>    `crates/legacy-core/src/frame/tests_enemy_react_sfx.rs`（首版 11 例，现 16 例）。**级 B**（ROM 静态 + 单测）——
 >    尚无「击中敌人出声」的正向运行时观测量。
 >    L968B 是 16 项（ROM `$968B..$969A`，`extract.rs:571` count:16 与 ROM 逐字节一致；旧记「128 项」有误）。
 >    ROM 以 `type` 全 8 位索引（`GetEnemyType` 写 `etype & $3F`），`type≥16` 时是**表尾读**——落到紧随其后
@@ -85,13 +85,13 @@ cat > /tmp/init.gdb <<'GDB'
 set pagination off
 set confirm off
 set $fc=0
-break game_core::frame::engine::FrameEngine::tick_frame
+break legacy_core::frame::engine::FrameEngine::tick_frame
 commands
 silent
 set $fc=$fc+1
 continue
 end
-break game_core::sound::initialize_music
+break legacy_core::sound::initialize_music
 commands
 silent
 printf "FRAME=%d flags=0x%x\n", $fc, $rsi & 0xff
@@ -120,9 +120,9 @@ FRAME=466 flags=0x1
   （`refs/m1disasm/SRC/sound_engine.asm:2356/:2387/:2418`）。
 - `SongHeaderOffsetTable ; $BBFA` 第 7 项=130=10×13（`music-boot-source.md`）。
 - `SFXMultiInitFlags ($0684)←$10` 的触发来自 title `PrepIntroRestart`：Rust
-  `crates/game-core/src/title/mod.rs:189 prep_restart`、`:214 writes SFX_MULTI_INIT 0x10`；
+  `crates/legacy-core/src/title/mod.rs:189 prep_restart`、`:214 writes SFX_MULTI_INIT 0x10`；
   ROM `PrepIntroRestart ; bank00:$82A3-$82EC`。
-- `initialize_music` 当前在 `crates/game-core/src/sound/mod.rs:843`（入参 `(current_flags,
+- `initialize_music` 当前在 `crates/legacy-core/src/sound/mod.rs:843`（入参 `(current_flags,
   &[u8;13])`）；唯一调用者是声引擎组合臂。
 
 **判读**：首区选曲链在 f466 是对的；错的是 f4 先载 End、f28 再换 FadeIn。若听感是
@@ -221,7 +221,7 @@ PY
 为负（hi=0）或 `hi==1 && low<$70` ⇒ 每 `FrameCount & 0x0F == 0` 调 `SFX_Beep`，置
 `SFXTriInitFlags($0683)|=sfxTri_Beep($08)`。
 
-**Rust 位置**：`crates/game-core/src/samus/physics.rs:1014 check_health_beep`，分支逐条同构；
+**Rust 位置**：`crates/legacy-core/src/samus/physics.rs:1014 check_health_beep`，分支逐条同构；
 调用 `set_samus_data → check_health_status`（`:1041`）每帧。
 
 **未复现依据**：3600 帧会话 `health=0x4563`（17763），远高于阈值，`$0683` 请求 0 次。
@@ -237,8 +237,8 @@ PY
 **复现命令（静态，可复算）**：
 
 ```bash
-grep -RIn 'EnemyHit\|BigEnemyHit\|MetroidHit' crates/game-core/src/enemy | head
-grep -RIn 'or_sfx_sq1_init' crates/game-core/src | head
+grep -RIn 'EnemyHit\|BigEnemyHit\|MetroidHit' crates/legacy-core/src/enemy | head
+grep -RIn 'or_sfx_sq1_init' crates/legacy-core/src | head
 ```
 
 **ROM 写/读点**：
@@ -255,7 +255,7 @@ SFX_EnemyHit: ; 07:CBB0
 
 **Rust 侧**：
 
-- `crates/game-core/src/memmap/sound_ram_face.rs:143 OFF_SFXSQ1INITFLAGS=0x0681`；
+- `crates/legacy-core/src/memmap/sound_ram_face.rs:143 OFF_SFXSQ1INITFLAGS=0x0681`；
   `sound/mod.rs:39 SQ1_INIT=0x0681`，`:43 TRI_INIT=0x0683`。
 - `frame/memory.rs:801 or_sfx_sq1_init` 是统一写入口，但生产调用者只有
   `enemy/framework.rs:51`（OutOfPipe 0x08）、`:478`（0x80）、`:499`（0x40）、

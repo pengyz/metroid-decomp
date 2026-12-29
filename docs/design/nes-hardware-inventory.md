@@ -65,11 +65,11 @@ python3 analysis/verify/417/inventory.py
 ### 2.1 PPU 寄存器/页（257 命中 / 41 文件）
 
 **落点**（主要写/建模面）：
-- `crates/game-core/src/present_nes/ppu.rs:18` `write_ppuaddr`、`:60` `0x2000..=0x2FFF` 映射
-- `crates/game-core/src/present_nes/render.rs:38` `clear_name_table(..., ppuctrl)`
-- `crates/game-core/src/frame/memory.rs:17-27` `write_io` 解 `$2000/$2001/$2005/$2006/$2007`
-- `crates/game-core/src/frame/nmi.rs:23-24` OAMADDR/OAMDMA
-- `crates/game-core/src/frame/boot.rs:33-35` PPU_SCROLL/PPU_CTRL
+- `crates/legacy-core/src/present_nes/ppu.rs:18` `write_ppuaddr`、`:60` `0x2000..=0x2FFF` 映射
+- `crates/legacy-core/src/present_nes/render.rs:38` `clear_name_table(..., ppuctrl)`
+- `crates/legacy-core/src/frame/memory.rs:17-27` `write_io` 解 `$2000/$2001/$2005/$2006/$2007`
+- `crates/legacy-core/src/frame/nmi.rs:23-24` OAMADDR/OAMDMA
+- `crates/legacy-core/src/frame/boot.rs:33-35` PPU_SCROLL/PPU_CTRL
 
 **消费者**（按层）：
 - subsystem：`world/room_draw.rs:22`（`get_name_table_at_scroll_dir(ppuctrl, scroll_dir)`）、`world/room_load.rs:78`（写 `$2006`）
@@ -84,9 +84,9 @@ python3 analysis/verify/417/inventory.py
 
 **落点（PPU）**：
 - `crates/game-render-nes/src/oam_shadow.rs:9` `OAM_BASE=0x0200`、`:19` `OamEntry`
-- `crates/game-core/src/present_nes/oam_shadow.rs:7` 再导出 + `:11` `NesMapped`
-- `crates/game-core/src/present_nes/render.rs:245` `oam: &[u8]` → `FrameBuffer`
-- `crates/game-core/src/state.rs:123` `oam: OamShadow` 字段
+- `crates/legacy-core/src/present_nes/oam_shadow.rs:7` 再导出 + `:11` `NesMapped`
+- `crates/legacy-core/src/present_nes/render.rs:245` `oam: &[u8]` → `FrameBuffer`
+- `crates/legacy-core/src/state.rs:123` `oam: OamShadow` 字段
 
 **消费者（PPU）**：
 - subsystem：`world/elevator.rs:110` `render::oam::obj_draw_frame`、`:251` `anim_draw_object`
@@ -101,9 +101,9 @@ python3 analysis/verify/417/inventory.py
 ### 2.3 CHR/图案表（20 命中 / 7 文件）
 
 **落点（OAM）**：
-- `crates/game-core/src/present_nes/ppu.rs:56-57` `chr[i]=v`
-- `crates/game-core/src/present_nes/render.rs:180-181` `rs.chr[...]` 解 tile 像素
-- `crates/game-core/src/state.rs:225` `pub chr: Vec<u8>`（8KB）
+- `crates/legacy-core/src/present_nes/ppu.rs:56-57` `chr[i]=v`
+- `crates/legacy-core/src/present_nes/render.rs:180-181` `rs.chr[...]` 解 tile 像素
+- `crates/legacy-core/src/state.rs:225` `pub chr: Vec<u8>`（8KB）
 - `crates/game-data/src/lib.rs:419` `tile_chr_offset(tile)`
 
 **消费者（OAM）**：
@@ -117,9 +117,9 @@ python3 analysis/verify/417/inventory.py
 ### 2.4 调色板（223 命中 / 35 文件）
 
 **落点（CHR）**：
-- `crates/game-core/src/present_nes/render.rs:194` `render_frame_bg(..., bg_palette)`、`:142` `NES_PALETTE`
-- `crates/game-core/src/world/room_draw.rs:122` `room_palette` 首字节
-- `crates/game-core/src/memmap/zero_page_extra_face.rs:43` `SPAN_ROOM_PALETTE`、`:77` `ObjectPalette`
+- `crates/legacy-core/src/present_nes/render.rs:194` `render_frame_bg(..., bg_palette)`、`:142` `NES_PALETTE`
+- `crates/legacy-core/src/world/room_draw.rs:122` `room_palette` 首字节
+- `crates/legacy-core/src/memmap/zero_page_extra_face.rs:43` `SPAN_ROOM_PALETTE`、`:77` `ObjectPalette`
 - `crates/game-data/src/extract.rs:50` `extract_palette_data`
 
 **消费者（CHR）**：
@@ -134,9 +134,9 @@ python3 analysis/verify/417/inventory.py
 ### 2.5 NMI/IRQ（56 命中 / 25 文件）
 
 **落点（palette）**：
-- `crates/game-core/src/frame/nmi.rs:56` `update_age`、`:152` `write_io(0x2000)`
-- `crates/game-core/src/frame/memory.rs:17-18` `0x2000 => nmi_enabled`
-- `crates/game-core/src/frame/boot.rs:35` `PPU_CTRL=0x2000`
+- `crates/legacy-core/src/frame/nmi.rs:56` `update_age`、`:152` `write_io(0x2000)`
+- `crates/legacy-core/src/frame/memory.rs:17-18` `0x2000 => nmi_enabled`
+- `crates/legacy-core/src/frame/boot.rs:35` `PPU_CTRL=0x2000`
 
 **消费者（palette）**：
 - `world/room_load.rs:121` `write_io(0x2001)`（WriteAndWait 的 NMI 落点）
@@ -149,10 +149,10 @@ python3 analysis/verify/417/inventory.py
 ### 2.6 APU/声道（422 命中 / 25 文件）
 
 **落点（NMI）**：
-- `crates/game-core/src/sound/mod.rs:37` `NOISE_INIT`（RAM 旗标名，不是寄存器）
-- `crates/game-core/src/memmap/sound_ram_face.rs:68` 音乐/SFX RAM 契约
+- `crates/legacy-core/src/sound/mod.rs:37` `NOISE_INIT`（RAM 旗标名，不是寄存器）
+- `crates/legacy-core/src/memmap/sound_ram_face.rs:68` 音乐/SFX RAM 契约
 - `crates/game-platform/src/apu.rs:249` `NOISE_PERIODS`、`:258` `Triangle`（**唯一合成器**）
-- `crates/game-core/src/sound/music.rs:197` `pub apu: Vec<(u16,u8)>`（写事件流）
+- `crates/legacy-core/src/sound/music.rs:197` `pub apu: Vec<(u16,u8)>`（写事件流）
 
 **消费者（NMI）**：
 - `frame/nmi.rs:228` 直接写 `(0x4000,0x10)` 等（PauseSFX 的清音）
@@ -233,7 +233,7 @@ python3 analysis/verify/417/inventory.py
 
 ### L1 `RenderState` 把 PPU 地址空间带进 game 层
 
-- 证据（L1）：`crates/game-core/src/state.rs:225-235`
+- 证据（L1）：`crates/legacy-core/src/state.rs:225-235`
   - `pub chr: Vec<u8>`（CHR-RAM 8KB）
   - `pub nametable: Vec<u8>`（2KB）
   - `pub ppuaddr: u16` / `latch_hi`（`$2006` 双写状态）
@@ -241,7 +241,7 @@ python3 analysis/verify/417/inventory.py
 - 复现（L1）：
 
 ```bash
-rg -n 'pub (chr|nametable|ppuaddr)|latch_hi' crates/game-core/src/state.rs
+rg -n 'pub (chr|nametable|ppuaddr)|latch_hi' crates/legacy-core/src/state.rs
 ```
 
 - 泄漏点：game 层的 `RenderState` 直接持有 present-nes 的地址空间；任何消费者（`frame/nmi`、`world/room_draw`、`title/bridge`）都可以绕过 PPU 端口直接改。
@@ -249,14 +249,14 @@ rg -n 'pub (chr|nametable|ppuaddr)|latch_hi' crates/game-core/src/state.rs
 ### L2 子系统直接写 PPUADDR（`$2006`）
 
 - 证据（L2）：
-  - `crates/game-core/src/world/camera/scroll.rs:139` `mem.write_io(0x2006, ...)`
-  - `crates/game-core/src/world/room_load.rs:78-79` `write_io(0x2006,0x20/0x00)`
-  - `crates/game-core/src/world/room_draw.rs:974-975` `write_io(0x2006,...)`
-  - `crates/game-core/src/title/bridge.rs:294` `write_io(0x2006,...)`
+  - `crates/legacy-core/src/world/camera/scroll.rs:139` `mem.write_io(0x2006, ...)`
+  - `crates/legacy-core/src/world/room_load.rs:78-79` `write_io(0x2006,0x20/0x00)`
+  - `crates/legacy-core/src/world/room_draw.rs:974-975` `write_io(0x2006,...)`
+  - `crates/legacy-core/src/title/bridge.rs:294` `write_io(0x2006,...)`
 - 复现（L2）：
 
 ```bash
-rg -n 'write_io\(0x2006' crates/game-core/src
+rg -n 'write_io\(0x2006' crates/legacy-core/src
 ```
 
 - 泄漏点：world/title（subsystem）绕过 present-nes 的 `write_ppuaddr`，把地址锁存器当普通函数；插入 NMI/续跑就改变写序。
@@ -264,12 +264,12 @@ rg -n 'write_io\(0x2006' crates/game-core/src
 ### L3 子系统直接写 APU 寄存器
 
 - 证据（L3）：
-  - `crates/game-core/src/sound/hook.rs:308` `mem.write_io(a, v)`（`apu_events` 落点）
-  - `crates/game-core/src/frame/nmi.rs:228-229` 直接 `write_io(0x4000/0x4004/0x400C/0x4008/0x4011, ...)`
+  - `crates/legacy-core/src/sound/hook.rs:308` `mem.write_io(a, v)`（`apu_events` 落点）
+  - `crates/legacy-core/src/frame/nmi.rs:228-229` 直接 `write_io(0x4000/0x4004/0x400C/0x4008/0x4011, ...)`
 - 复现（L3）：
 
 ```bash
-rg -n 'write_io\((0x40|a, v)' crates/game-core/src/sound crates/game-core/src/frame/nmi.rs
+rg -n 'write_io\((0x40|a, v)' crates/legacy-core/src/sound crates/legacy-core/src/frame/nmi.rs
 ```
 
 - 泄漏点：sound（subsystem）与 frame（game）都能写 APU 寄存器；`game-platform/src/apu.rs` 已是唯一合成器，但写入口不唯一。
@@ -277,13 +277,13 @@ rg -n 'write_io\((0x40|a, v)' crates/game-core/src/sound crates/game-core/src/fr
 ### L4 子系统直接调用 OAM 绘制
 
 - 证据：
-  - `crates/game-core/src/world/elevator.rs:110` `render::oam::obj_draw_frame`
-  - `crates/game-core/src/world/elevator.rs:251` `render::oam::anim_draw_object`
-  - `crates/game-core/src/weapon/projectile.rs:281/296` `anim_draw_object`
+  - `crates/legacy-core/src/world/elevator.rs:110` `render::oam::obj_draw_frame`
+  - `crates/legacy-core/src/world/elevator.rs:251` `render::oam::anim_draw_object`
+  - `crates/legacy-core/src/weapon/projectile.rs:281/296` `anim_draw_object`
 - 复现（L4）：
 
 ```bash
-rg -n 'render::oam::' crates/game-core/src
+rg -n 'render::oam::' crates/legacy-core/src
 ```
 
 - 泄漏点：world/weapon（subsystem）直接操作 OAM 槽，而不是发「这个对象要画在哪」的 present 描述；OAM 槽位/属性布局一旦要改（#379 的 present-nes 迁移），这些调用点全部要改。

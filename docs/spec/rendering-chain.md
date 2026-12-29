@@ -95,7 +95,7 @@ PaletteDataPending(1-8 索引) → PalettePtrTable×2 → PreparePPUProcess
 | S6-10 | 视觉回归全案（金面帧扩面+白名单机制复核） | S | 0.5d | S6-9 |
 | — | **合计** | — | **~7d** | — |
 
-- 现有基础：game-core nmi.rs vram_struct_write 雏形+game-data GFXInfo/VRAM 结构
+- 现有基础：legacy-core nmi.rs vram_struct_write 雏形+game-data GFXInfo/VRAM 结构
   解析全好=L4 第二腿就绪度 30%；
 - 风险项：S6-4 精灵面（8 sprites/scanline quirk——D4 bug 台账面）+S6-9 调色板
   映射（视觉白名单已有机制）。

@@ -16,7 +16,7 @@
 ### 第二步：跑测试（cargo test（实测输出原文（A 级）））→**失败**（实现未完成）
 
 ```
-error: could not compile `game-core` (lib test) due to 12 previous errors; 673 warnings emitted
+error: could not compile `legacy-core` (lib test) due to 12 previous errors; 673 warnings emitted
 E0425（load_table_ptr/apply_hi_select/apply_kill_write 未实现（TDD 预期失败（实现未完成）））
 ```
 

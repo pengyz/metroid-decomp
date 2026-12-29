@@ -9,7 +9,7 @@
 1. **掩码主张 ✓（A 级手推）**：独立逐指令手推 `prg7_engine.asm:1072-1104`（Base10Subtract 07:C3FB）：回绕锚 (00,00)×(00,21) → `sbc $01` 0xFF 借位→`adc #$0A`=0x109→`lda $02 adc #$0F`=0x30（+$10 借位并入高位域）→0xD0 借位→`adc #$A0`=0x170→`ora $01`=0x79（旧掩码⇒0x19）；Brinstar 锚 (50,20)×$0080（`prg1_brinstar.asm:124` `.word $0080` 原文核实）⇒(70,19)（旧掩码 0x39）；第二调用 carry-in 链语义逐例对齐。porter carry 语义推导逐条一致，证伪失败。
 2. **Varia 公式 ✓**：手推 `:3226-3235`（LCEA9-CEBD）：lsr 链 carry 借出⇒`$4F+0+1=$50` ⇒ $0300→$0150（旧 rust $0127）；Tourian 表 `prg3_tourian.asm:131` 原文核实。
 3. **对拍模型 ✓**：复跑 `analysis/bcd_mask_audit/diff_model.py`：total=3360000 mask_div=1702890 other_div=1002650——逐位一致。
-4. **TDD ✓**：反例构造验证——掩码未移除时 test1/2/3 必红、test4 对照双绿；`cargo test -p game-core bcd_mask_audit_tdd`：4 passed。
+4. **TDD ✓**：反例构造验证——掩码未移除时 test1/2/3 必红、test4 对照双绿；`cargo test -p legacy-core bcd_mask_audit_tdd`：4 passed。
 5. **独立复跑 ✓**：cargo test --workspace runtime 513 passed 0 failed（静态 517，+4 恰为新增）；`gates/cli.py check` PASS=13 FAIL=0（SKIP=1/TOLERATED=2 显式）；gates l4 ratchet 分母 98 match 98 diff 0 无回退；baseline_history.jsonl sha 链一致。
 6. **防弱化 ✓**：diff 面无 gates/tools 改动；基线仅 rust_test_count 513→517 sanctioned。
 7. **留痕 ✓**：两勘误合并一 commit 偏离已留痕（ratchet 只升不降禁中间态）；findings A/B 分级清晰。

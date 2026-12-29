@@ -24,8 +24,8 @@
 
 | 位置 | 旧形 | 症状 |
 |---|---|---|
-| `crates/game-core/src/enemy/motion.rs::collision_point_ok` | `tile >= 0x80` 当可走 | room 15 的 Waver 提前 2px（emu 撞 `$82/$83`，rust 放行） |
-| `crates/game-core/src/samus/physics.rs::collision_point_samus` | `tile != 0x4E && tile >= 0x80` | Samus 穿可炸瓦（**这一处才是 Samus 的活判据**） |
+| `crates/legacy-core/src/enemy/motion.rs::collision_point_ok` | `tile >= 0x80` 当可走 | room 15 的 Waver 提前 2px（emu 撞 `$82/$83`，rust 放行） |
+| `crates/legacy-core/src/samus/physics.rs::collision_point_samus` | `tile != 0x4E && tile >= 0x80` | Samus 穿可炸瓦（**这一处才是 Samus 的活判据**） |
 
 修法：`world/room_ram.rs::tile_blocks_non_projectile(tile) = tile < 0xA0` 作唯一判据，
 两处消费；`tile_blocks_movement(tile, area, updating_projectile)` 已删除（零消费者，

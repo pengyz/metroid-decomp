@@ -156,7 +156,7 @@ animDelay=0 → animDelay←A（调用方给的初值）
 
 | 项 | ROM 事实 | Rust 落点 | 判定 |
 |---|---|---|---|
-| 动画索引表 | `01:8572`，153 B（`0x99`） | `crates/game-core/src/samus/physics.rs:1028-1046` `OBJECT_ANIM_INDEX_TBL`（153 项，逐项同） | 一致 |
+| 动画索引表 | `01:8572`，153 B（`0x99`） | `crates/legacy-core/src/samus/physics.rs:1028-1046` `OBJECT_ANIM_INDEX_TBL`（153 项，逐项同） | 一致 |
 | 帧指针表 | `01:860B`，`0xD4` | `crates/game-data/src/assets.rs:1604` `OBJ_FRAME_PTR_TABLE=0x0099`；`oam.rs:196-205` 取用 | 一致 |
 | 帧数据 | 同 bank，`FC/FD/FE/FF` 控制字节 | `assets.rs:908-910` 断言与 ROM 偏移差一致；`oam.rs:194-260` | 一致（tile 序列由烘焙 blob 供） |
 | 动画推进 | `UpdateObjAnim 07:DC8F` | `samus/physics.rs:1052-1078` `update_obj_anim`（含 `$FF` 回绕、16 次护栏） | 一致 |

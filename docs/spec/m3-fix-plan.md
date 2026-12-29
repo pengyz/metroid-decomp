@@ -12,7 +12,7 @@
 - emu：`/tmp/r257s/emu/seg-*.jsonl`（120540 帧，官方分段；`w.ens` 256 B = `$0400-$04FF`）
 - rust：`/tmp/r257s/rust.state.jsonl`（`w.iram`，`$0100` 起，故 slot 偏移 = `0x300 + 16*slot`）
 
-`$0431 = $0400 + 3*16 + 1 = Ens.3.x`（槽布局见 `crates/game-core/src/memmap/object_slot_face.rs:99-126`）。
+`$0431 = $0400 + 3*16 + 1 = Ens.3.x`（槽布局见 `crates/legacy-core/src/memmap/object_slot_face.rs:99-126`）。
 
 | frame | emu `$0431` | rust `$0431` | 说明 |
 |---:|---:|---:|---|
@@ -56,10 +56,10 @@ M3 四段（#276 复算）：`22915-23084`、`47280-64586`、`98454-101759`、`1
 
 | 环节 | 文件:行 | 行为 |
 |---|---|---|
-| PauseMode | `crates/game-core/src/frame/tick.rs:477-492` | `Joy2Status & 0x88 == 0x88` 且 `END_TIMER+1==0` 时 `MAIN_ROUTINE += 1`（5→6） |
-| 主例程分派 | `crates/game-core/src/frame/tick.rs:406` | `5 => pause_mode`、`6 => go_password` |
-| GoPassword | `crates/game-core/src/frame/tick.rs:502-511` | `TITLE_ROUTINE←0x19`、`BANK_SWITCH_PENDING←1`、`silence_music`、清 `$FE` bit3/4 |
-| 移交面纯函数 | `crates/game-core/src/ui/password.rs:36-48` | 同三写集（`$1F/$24/$0680`） |
+| PauseMode | `crates/legacy-core/src/frame/tick.rs:477-492` | `Joy2Status & 0x88 == 0x88` 且 `END_TIMER+1==0` 时 `MAIN_ROUTINE += 1`（5→6） |
+| 主例程分派 | `crates/legacy-core/src/frame/tick.rs:406` | `5 => pause_mode`、`6 => go_password` |
+| GoPassword | `crates/legacy-core/src/frame/tick.rs:502-511` | `TITLE_ROUTINE←0x19`、`BANK_SWITCH_PENDING←1`、`silence_music`、清 `$FE` bit3/4 |
+| 移交面纯函数 | `crates/legacy-core/src/ui/password.rs:36-48` | 同三写集（`$1F/$24/$0680`） |
 
 Rust 的 PauseMode 与 ROM 一样是「按一次、进一次」；没有逐帧重入点。
 ⇒ 候选 A（状态标志每帧被重触发）**在 ROM 与 Rust 两侧都不成立**；候选 B（输入事件锁存位置不同）也不能解释四帧，因为 `Joy2Status` 不是持续触发器，且 P2 事件在参考跑里只出现一次。

@@ -1,7 +1,7 @@
 # 玩家受伤与击退链（B4 剩余行为面）
 
 > 任务 #123：ROM 取证 + 实现/否证。**结论：主链已端口**；敌撞径另有 2 处 A 级缺件（§5），
-> 两处都在 `crates/game-core/src/weapon/projectile.rs`，需写面授权后一行修（本卡已提交
+> 两处都在 `crates/legacy-core/src/weapon/projectile.rs`，需写面授权后一行修（本卡已提交
 > 给 PMO 裁决，未擅自改）。
 
 ## 1. 结论摘要
@@ -79,7 +79,7 @@
    ⇒ `Health←0`、`status←sa_Dead(7)`、`SFX_SamusDie`、`SetSamusExplode`；非死径清
    `HealthChange`。死径**不清** `HealthChange`（原版 quirk）。
 
-## 5. 缺口（A 级，均在 `crates/game-core/src/weapon/projectile.rs`，写面外）
+## 5. 缺口（A 级，均在 `crates/legacy-core/src/weapon/projectile.rs`，写面外）
 
 ### 5.1 敌撞伤害值写死 `$0080`
 
@@ -104,7 +104,7 @@
   `:10071-10096` / `:10176-10202` 同构（i 帧门先于死门）。
 - 敌 status ≥4 免伤门、螺旋转分岔、`DistHi` 三件（`0x04|Δy符号<<1|Δx符号`）均已端口。
 
-## 6. 单测（本卡新增，`crates/game-core/src/samus/tests.rs`）
+## 6. 单测（本卡新增，`crates/legacy-core/src/samus/tests.rs`）
 
 | 用例 | 断言面 |
 |---|---|
@@ -114,7 +114,7 @@
 
 ## 7. 边界
 
-- 本链只覆盖「活着时的受伤面」。死亡后的 `GameOver`/重开/密码屏在 `crates/game-core/src/title/`
+- 本链只覆盖「活着时的受伤面」。死亡后的 `GameOver`/重开/密码屏在 `crates/legacy-core/src/title/`
   与 `samus/death.rs`：`SubtractHealth` 只负责置 `status=7` + 起爆炸，`title/` 侧按 `status`
   推进死亡流程；测试 `samus/death.rs:92 dead_gate_skips_iframes_but_keeps_knockback_writes`
   钉住「死门跳过 i 帧倒数但保留击退写」这一 ROM 语义。
@@ -126,10 +126,10 @@
 - ROM：`refs/m1disasm/SRC/prg7_engine.asm:10060-10215`（CollisionDetection）、`:10501-10640`
   （F282/F2ED/F306/F311/F338）、`:3082-3160`（CDFA）、`:3195-3260`（SubtractHealth）。
 - 资产：`refs/m1disasm/SRC/prg{1..5}_*.asm` `AreaEnemyDamage:` / `L968B:`。
-- Rust：`crates/game-core/src/weapon/projectile.rs:502 uw_collision_detection`、
-  `:714 subtract_health`、`crates/game-core/src/samus/physics.rs:1149 check_health_status`、
-  `:1014 check_health_beep`、`crates/game-core/src/samus/health_change.rs`、
-  `crates/game-core/src/samus/death.rs`。
+- Rust：`crates/legacy-core/src/weapon/projectile.rs:502 uw_collision_detection`、
+  `:714 subtract_health`、`crates/legacy-core/src/samus/physics.rs:1149 check_health_status`、
+  `:1014 check_health_beep`、`crates/legacy-core/src/samus/health_change.rs`、
+  `crates/legacy-core/src/samus/death.rs`。
 - 既有考证：`docs/findings/bcd-mask-audit-subtracthealth.md`（BCD 域穷举）、
   `docs/findings/morphball-trajectory-root.md:551-581`（伤害置径与 AreaEnemyDamage 编码语义
   未定项）。

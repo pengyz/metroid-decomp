@@ -65,7 +65,7 @@ F3AA: LDA $0405,X      ; 旧 data05
 ```
 
 - `07:C2BF` 实读 `4A 4A 4A 4A 60`；4 次后 RTS，不是 5 次。
-- Rust `crates/game-core/src/enemy/slot_cycle.rs:172` 的 `(x>>4)^frame_count()` 与 ROM 同式；没有可改的 shift。
+- Rust `crates/legacy-core/src/enemy/slot_cycle.rs:172` 的 `(x>>4)^frame_count()` 与 ROM 同式；没有可改的 shift。
 - Rust f467 首次 F345 时 FC=195（奇），`x>>4` 对槽 0/2/4 为偶、槽 1/3/5 为奇；
   因此可见的 0/2/4/5 槽得到 bit6=1/1/1/0，叠加旧 bit1/3/4 即页面上的 `40/40/42/1A`。
 - FCEUX f467 页仍是 f466 原值（0/0/0/0），因为其首次 F345 在 f468、读到 FC=184（偶）。

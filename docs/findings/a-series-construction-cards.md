@@ -7,7 +7,7 @@
 ## 1. 验收面（每卡通用——同 S1 四条）
 
 - **L2 三方对拍**：卡簇移植完成→a*-pregen 对应案族并入 l2_cases.jsonl→
-  `golden == ROM == game-core` 全等；A 系产率 93%（192/206 有案——14 败簇 L2 面
+  `golden == ROM == legacy-core` 全等；A 系产率 93%（192/206 有案——14 败簇 L2 面
   留白随 task-14 消歧补）；
 - **L3 回归**：14 案全绿保持（账面 2——trace_gap_map 持久声明）；
 - **L4 回归**：50 帧（账面 3——visual_gap_map）；

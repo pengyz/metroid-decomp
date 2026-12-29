@@ -1,7 +1,7 @@
 # Undeclared 切片二落地：页 1 残余 H+G 198 B 的不透明 Owner 面（#168）
 
 > 卡：#168（`tsk_01M8F3PT5RCJENH9H9ASCC`）。上游规格：`docs/spec/undeclared-slice2.md`（#155，303 行）。
-> 写面：`crates/game-core/src/memmap/`、`data/status/nes_map.json`、本文件。
+> 写面：`crates/legacy-core/src/memmap/`、`data/status/nes_map.json`、本文件。
 
 ## §0 结论
 
@@ -65,15 +65,15 @@ $ grep -rnE '\$01[1-9A-F][0-9A-F]\b' refs/m1disasm/SRC/*.asm | grep -v '\.word'
 ### §2.3 Rust 侧现状
 
 ```console
-$ grep -rnE '0x010[0-5]\b' crates/game-core/src --include=*.rs
-crates/game-core/src/title/bridge.rs:680-683（ClearSamusStats 移植的清零循环）
+$ grep -rnE '0x010[0-5]\b' crates/legacy-core/src --include=*.rs
+crates/legacy-core/src/title/bridge.rs:680-683（ClearSamusStats 移植的清零循环）
 ```
 
 G 无任何字面访问（`memmap/stack_page_face.rs` 只在测试里断言「`$0110` 不是本面」）。
 
 ## §3 落位实现
 
-新文件 `crates/game-core/src/memmap/page1_residual_face.rs`（照 `spare_face.rs` 不透明面范式）：
+新文件 `crates/legacy-core/src/memmap/page1_residual_face.rs`（照 `spare_face.rs` 不透明面范式）：
 
 ```rust
 pub const HEAD_BASE: u16 = 0x0100;
@@ -112,9 +112,9 @@ pub struct Page1ResidualFace {
 | `project_writes_only_this_face` | `project()` 只写这 198 B |
 
 ```console
-$ cargo test -p game-core --lib page1_residual
+$ cargo test -p legacy-core --lib page1_residual
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1186 filtered out
-$ cargo test -p game-core --lib memmap
+$ cargo test -p legacy-core --lib memmap
 test result: ok. 134 passed; 0 failed; 0 ignored; 0 measured; 1059 filtered out
 $ cargo test --workspace
 （各 crate 全 ok；`gates/cli.py check` 读到 rust_test_count = 1313）
@@ -188,8 +188,8 @@ CHECK: PASS（15.01s）
 ## §8 复跑命令
 
 ```bash
-cargo test -p game-core --lib page1_residual      # 7 passed
-cargo test -p game-core --lib memmap              # 134 passed
+cargo test -p legacy-core --lib page1_residual      # 7 passed
+cargo test -p legacy-core --lib memmap              # 134 passed
 python3 tools/nes_map_check.py --list             # Owner 1922 / Undeclared 153
 python3 gates/cli.py check                        # PASS=24 FAIL=0 SKIP=3 TOLERATED=1
 python3 -c "d=open('rom/Metroid (USA).nes','rb').read();print(d[16+7*0x4000+0x57C:16+7*0x4000+0x57F].hex(' '))"   # 99 00 01
@@ -201,6 +201,6 @@ grep -rnE '\$01[1-9A-F][0-9A-F]\b' refs/m1disasm/SRC/*.asm | grep -v '\.word' ||
 - `docs/spec/undeclared-slice2.md` §0/§4（H+G 落位规格与账本预期）、§5（S 暂缓三理由）。
 - `refs/m1disasm/SRC/prg7_engine.asm:1428-1439`（ClearSamusStats 清零循环）。
 - ROM `07:C57C` = `99 00 01`（本次实读）。
-- `crates/game-core/src/memmap/page1_residual_face.rs`（本卡新增）。
-- `crates/game-core/src/memmap/spare_face.rs`（不透明 Owner 面先例）。
-- `crates/game-core/src/memmap/stack_page_face.rs:8-27`（段 B 事实结论；本次口径更新）。
+- `crates/legacy-core/src/memmap/page1_residual_face.rs`（本卡新增）。
+- `crates/legacy-core/src/memmap/spare_face.rs`（不透明 Owner 面先例）。
+- `crates/legacy-core/src/memmap/stack_page_face.rs:8-27`（段 B 事实结论；本次口径更新）。

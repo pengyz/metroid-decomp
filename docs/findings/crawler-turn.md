@@ -187,7 +187,7 @@ f514–f516 三帧 `SCX` 完全同值，尤其 f514 两侧同为 `D1`，但 Y �
 
 帧计数与移动门的关系（B 级，只作方向）：`ShouldCrawlerMove` 的标准形是
 `((X>>3)+bit2(X)+FrameCount)>>1 & 3`；Rust 的 `crawler_move_gate` 已有同形实现
-（`crates/game-core/src/enemy/crawler.rs`）。但 emu 的 `$2D` 是帧末值，AI 读的是帧内值，
+（`crates/legacy-core/src/enemy/crawler.rs`）。但 emu 的 `$2D` 是帧末值，AI 读的是帧内值，
 两者最多差 1，单用 dump FC 算 gate 会在 f515/f516 出现 ±1 歧义；所以本文件**不把 gate 数值
 当作 A 级因果**，只把“两侧差 11 + 反相 parity + 少两次写”作为 A 级观测。
 
@@ -197,10 +197,10 @@ f514–f516 三帧 `SCX` 完全同值，尤其 f514 两侧同为 `D1`，但 Y �
 
 **不改 Crawler 的转角判定，也不改 `$0440` 数值。** 合法最小方向是修上游帧计数/更新拍：
 
-- 观测锚：`crates/game-core/src/frame/tick.rs:365` 的 `main_loop_iter` 尾
+- 观测锚：`crates/legacy-core/src/frame/tick.rs:365` 的 `main_loop_iter` 尾
   `mem.set_frame_count(mem.frame_count().wrapping_add(1))`；`$2D` 读写口在
-  `crates/game-core/src/frame/memory.rs:861`（`frame_count`）/`:1333`（`set_frame_count`）。
-- 消费侧：`crates/game-core/src/enemy/crawler.rs::crawler_ai` 的 `crawler_move_gate(x, mem.frame_count())`。
+  `crates/legacy-core/src/frame/memory.rs:861`（`frame_count`）/`:1333`（`set_frame_count`）。
+- 消费侧：`crates/legacy-core/src/enemy/crawler.rs::crawler_ai` 的 `crawler_move_gate(x, mem.frame_count())`。
 - 本窗 `$2D` 两侧差 11 且 `data05` bit6 在 f514/515 反相；这是 **FC 纪元差**，不是 Crawler 公式差。
   在 Crawler 内部给 FC 加偏移属于禁用的帧号特判；正确顺序是先按 #451/#572 的 FC 纪元口径把
   `main_loop_iter` 的增帧拍对齐，再复跑 f514–f517。

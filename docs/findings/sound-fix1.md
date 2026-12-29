@@ -1,6 +1,6 @@
 # 声音修复第一批：跳跃/普通束旗 + BGM 下游对照（#239）
 
-> 卡：`tsk_01M8NNCEXT500DKYBA0Y3Z`（写面 `crates/game-core/src/samus/`、`crates/game-core/src/sound/`、本篇）。
+> 卡：`tsk_01M8NNCEXT500DKYBA0Y3Z`（写面 `crates/legacy-core/src/samus/`、`crates/legacy-core/src/sound/`、本篇）。
 > 基线 commit：`df1f3329`（#237 收尾）。主机 `Linux`，debug 构建，Mesen 未参与本节。
 
 ## 1. 跳跃音（A 级：ROM 原文 + 红→绿 + APU 写日志）
@@ -14,16 +14,16 @@ bank07:CBAC  ...           ldx #1 / ora $0681 / sta $0681   （SetSFXSQ1InitFlag
 ```
 
 即起跳帧必须把 `SFXSQ1InitFlags($0681)` 的 bit1 置起；SFX 处理器/数据早已端口
-（`crates/game-core/src/sound/mod.rs:768 samus_jump_sfx_init`、`crates/game-core/src/sound/hook.rs:159`），
+（`crates/legacy-core/src/sound/mod.rs:768 samus_jump_sfx_init`、`crates/legacy-core/src/sound/hook.rs:159`），
 缺的只是 `set_samus_jump_anim` 里的触发。
 
-修复（`crates/game-core/src/samus/handler.rs::set_samus_jump_anim`，`speedY←$FC` 之后）：
+修复（`crates/legacy-core/src/samus/handler.rs::set_samus_jump_anim`，`speedY←$FC` 之后）：
 
 ```rust
 mem.or_sfx_sq1_init(0x02); // SFX_SamusJump（sfxSQ1_SamusJump）
 ```
 
-先红后绿（`cargo test -p game-core --lib sfx_sq1_init_bit`）：
+先红后绿（`cargo test -p legacy-core --lib sfx_sq1_init_bit`）：
 
 - 旧码：`jump_sets_sfx_sq1_init_bit1` 失败 `left: 0, right: 2`（`$0681 & 0x02 == 0`）。
 - 新码：`test result: ok. 2 passed`。
@@ -100,7 +100,7 @@ Rust 侧本轮实测（`crates/game-shell/game-shell-pc`，同一 `PcAudio` + `f
 
 ## 4. 顺带发现（未修，出写面，登记为后续卡候选）
 
-`crates/game-core/src/frame/memory.rs:748-754` 的 `set_weapon_wave_dir/set_weapon_wave_instr`
+`crates/legacy-core/src/frame/memory.rs:748-754` 的 `set_weapon_wave_dir/set_weapon_wave_instr`
 把 RAM 面 `$0500+slot` 交给 `write_wram`（WRAM 写）。`slot=0xD0` 时地址 `0x0502+0xD0=0x05D2`
 非 WRAM，debug 构建直接 `attempt to subtract with overflow`（我的波束回归子用例触发）；
 release 会写进错误存储。ROM 侧是 `$0500,Y` 普通 RAM 面。⇒ 修法应为 typed `write_ram`（或 `$0500` 域句柄），
@@ -109,8 +109,8 @@ release 会写进错误存储。ROM 侧是 `$0500,Y` 普通 RAM 面。⇒ 修法
 ## 5. 验跑命令
 
 ```
-cargo test -p game-core --lib sfx_sq1_init_bit     # 2 passed（先红后绿见 §1/§2）
-cargo test -p game-core --lib                      # 1236 passed
+cargo test -p legacy-core --lib sfx_sq1_init_bit     # 2 passed（先红后绿见 §1/§2）
+cargo test -p legacy-core --lib                      # 1236 passed
 cargo run -q -p game-shell-pc --bin game-shell-pc -- --headless --start-preset bridge-tourian \
   --script /tmp/sfx239c.script --frames 700 --state-out /tmp/sfx239c.csv --audio-log /tmp/sfx239c.jsonl
 python3 gates/cli.py check                          # PASS=24 FAIL=0 SKIP=3 TOLERATED=1

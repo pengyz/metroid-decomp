@@ -26,11 +26,11 @@
 
 - 树：`/tmp/g402`（HEAD 的 worktree）。
 - 插桩（只读分析，未提交）：
-  - `crates/game-core/src/enemy/slot_cycle.rs:38` 调用前后；`:175` 写 `mem.write_ram(0x0400+x+5, nd)` 前打印
+  - `crates/legacy-core/src/enemy/slot_cycle.rs:38` 调用前后；`:175` 写 `mem.write_ram(0x0400+x+5, nd)` 前打印
     `[F3AA] fc x slot d nd`。
-  - `crates/game-core/src/enemy/state.rs:354`（`EnsFace::set_data05`）、`:498`（`Enemy::set_data05`）、
+  - `crates/legacy-core/src/enemy/state.rs:354`（`EnsFace::set_data05`）、`:498`（`Enemy::set_data05`）、
     `:517`（`set_delay`）加 `#[track_caller]`，打印 caller。
-  - `crates/game-core/src/world/room_draw.rs::load_enemy` 入口打印 `[LOAD]`。
+  - `crates/legacy-core/src/world/room_draw.rs::load_enemy` 入口打印 `[LOAD]`。
 - 运行：
 
 ```bash

@@ -21,7 +21,7 @@
 | 步 | 内容 | 产出/判据 |
 |---|---|---|
 | 1 定域取证 spec | refs asm 逐行取证（bank:addr 引证）+D3 ROM/Mesen2 实证 | spec 文档（A 级引证齐） |
-| 2 域结构 | Samus/敌/OAM 域结构建模（字段=RAM 映射名） | crates/game-core 域类型 |
+| 2 域结构 | Samus/敌/OAM 域结构建模（字段=RAM 映射名） | crates/legacy-core 域类型 |
 | 3 memmap 适配 | bank 切换语义→Rust 侧数据表直读（bank7 固定 $C000 不切；$8000 槽按 bank 号索引） | rom_tables 直读径 |
 | 4 shim 写集适配 | l2ports shim 写集（out.writes）与新域结构字段对齐 | shim 适配 commit |
 | 5 测试 | L2 逐函数 + L3 场景 + L4 像素（§2 三层缺一不可） | 实测 diff 全绿输出原文 |
@@ -31,7 +31,7 @@
 
 | 层 | 判据 | 角色 |
 |---|---|---|
-| L2 函数级 | golden==ROM 执行==game-core（tools/diff_subroutines.py 三方裁定） | **降级安全网**（L3/L4 不可用时兜底，不替代上层） |
+| L2 函数级 | golden==ROM 执行==legacy-core（tools/diff_subroutines.py 三方裁定） | **降级安全网**（L3/L4 不可用时兜底，不替代上层） |
 | L3 模块级场景对拍 | RAM 快照 diff（全 RAM/零页逐字节，白名单外全等） | 行为簇级等价 |
 | L4 像素 diff | framebuffer 逐像素 diff（白名单外全等） | **最终判据** |
 | S 面×registry 双射 | S 符号面每符号 ↔ registry 每行一一对应（无遗漏无多余） | 完备性收口（tools/port_coverage.py 机械核） |

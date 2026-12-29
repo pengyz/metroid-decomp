@@ -21,14 +21,14 @@ jsr NMIOn / Timer3←$10 / TitleRoutine←DisplayPassword / jmp ScreenOn
 `InitPasswordFontGFX ; 07:C6D6`（`prg7_engine.asm:1655`）只有两件：
 `ldy #GFX_Font_Complete / jsr LoadGFX` → `ldy #GFX_Solid_1FC0 / jmp LoadGFX`。
 
-rust 侧 `crates/game-core/src/title/bridge.rs` 的 shell 分派对
+rust 侧 `crates/legacy-core/src/title/bridge.rs` 的 shell 分派对
 `ShellCall::InitPasswordFontGfx` 落到通配臂 `_ => {}`（注释留"深件随批"）⇒ 字体从未装载，
 CHR 里遗留的是房间/上一屏图形，于是同一批 tile 号被画成噪点。
 
 ## 修法
 
 `InitPasswordFontGfx => { load_gfx(FONT_COMPLETE); load_gfx(SOLID_1FC0); }`
-（`crates/game-core/src/render/gfx.rs::load_gfx` 已按 `LoadGFX ; 07:C7AB` 的描述子径端口）。
+（`crates/legacy-core/src/render/gfx.rs::load_gfx` 已按 `LoadGFX ; 07:C7AB` 的描述子径端口）。
 
 ## 验证
 
@@ -72,9 +72,9 @@ f4018 单独一帧仍有 12404px：两侧 `$FE` 同为 `0x06`（BG/OBJ 关），
 
 | 写入者 | 语义 | 频率 |
 |---|---|---|
-| `crates/game-core/src/frame/nmi.rs:343` | `WritePPUCtrl ; 07:C44D` 的 `sta PPUMASK` | 每帧一次（主路径） |
-| `crates/game-core/src/world/room_load.rs:117` | `screen_nmi_off`（`ScreenNmiOff ; 07:C45D` 的同 tick 近似） | 换区/进场/密码进场 |
-| `crates/game-core/src/frame/tick.rs:395` | `prepare_game_over`（`ScreenOff` 的同 tick 近似） | 死亡→GameOver |
+| `crates/legacy-core/src/frame/nmi.rs:343` | `WritePPUCtrl ; 07:C44D` 的 `sta PPUMASK` | 每帧一次（主路径） |
+| `crates/legacy-core/src/world/room_load.rs:117` | `screen_nmi_off`（`ScreenNmiOff ; 07:C45D` 的同 tick 近似） | 换区/进场/密码进场 |
+| `crates/legacy-core/src/frame/tick.rs:395` | `prepare_game_over`（`ScreenOff` 的同 tick 近似） | 死亡→GameOver |
 
 后两处都是**主线程内的「NMI 落点近似」**（注释已写明：asm 只写影子 `$FE`，真寄存器由下一个
 NMI 的 `WritePPUCtrl` 落；本层原子执行，故此刻即写真寄存器）。

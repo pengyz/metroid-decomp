@@ -8,7 +8,7 @@
 - **乘梯正面站姿**：`ElevatorIdle 07:D7D1`（`refs/m1disasm/SRC/prg7_engine.asm:4842-4848`）触发时 `inc Elevator.status`、`Samus.status = sa_Elevator`、`jsr SetSamusAnim(ObjAnim_SamusFront=$04)`；`ObjectAnimIndexTbl[4]=7`（`refs/m1disasm/SRC/common_sprite_data.asm`）→ 电梯上 Samus 为正面站姿（与开场 `SamusIntro` 出场姿势同款）。
 - **乘梯中方向键不改动作**：`GoSamusHandler 07:CC1A`（`prg7_engine.asm:2718-2731`）把 `Samus.status=9`（`sa_Elevator`）分派到 `SamusElevator 07:D423`（`:4169-4228`）；`SamusElevator` 不处理 Stand/Jump/方向键/开火输入（乘梯中按方向键/开火不改动作）。到站 `ElevatorStop 07:D94E`（`:5089-5114`）才 `Samus.status=sa_Stand; jsr SetSamusStand`，`SetSamusStand 07:CF55`（`:3359-3381`）按 `BUTTON_UP` 才进 `SetSamusPntUp 07:CF77`。
 - **乘梯隔帧绘制**：`SamusElevator` 对 `Elevator.status ∈ {2,3,4,6,8,9}` 执行 `lda FrameCount; lsr; bcc RTS_X064`（偶数帧直接返回、不写 OAM），仅奇数 `FrameCount` 帧 `AnimDrawObject`；`status=5`（FadeOut）/`7`（FadeIn）走 `Lx063` 绕过门控每帧绘制。
-- 现代根因：`crates/game-rules-nes/src/player.rs begin_elevator_ride` 未按 NES 设 `set_samus_anim(ANIM_FRONT)`，且 `tick_with_room` 的 `PlayerAction::Elevator => {}` 不推进动画、`PlayerView.hidden` 仅判 `Exploding`。
+- 现代根因：`crates/game-core/src/player.rs begin_elevator_ride` 未按 NES 设 `set_samus_anim(ANIM_FRONT)`，且 `tick_with_room` 的 `PlayerAction::Elevator => {}` 不推进动画、`PlayerView.hidden` 仅判 `Exploding`。
 
 ## 渲染验证（route 场景，oracle `/tmp/route-oracle-shots/png` vs 现代 `/tmp/verify-shots3`）
 
@@ -33,7 +33,7 @@
 - `935a49d1` 消息中 `ElevatorStop 07:D8E6` 应为 **`07:D94E`**（`:5089`）；
 - `SetSamusStand 07:CC5C` 应为 **`07:CF55`**（`:3359`；`07:CC36` 是 `SamusStand`）；
 - 「`:3788-3796` handler 表（sa_Elevator=9 无 handler）」应为：`:3788-3799` 是 `SamusStand` 尾部 `JumpEngine` 表（entry 9=ExitSub）；全局分派在 `GoSamusHandler 07:CC1A`，`status=9` 明确有 `SamusElevator`（`:2718-2731`）。
-- 「乘梯全程正面站姿」对 NES 是过度陈述：`ElevatorScrollY` 进入 status 5 时设 `SamusFadeOutArea`（`:4934-4944`）、`ElevatorD8BF` 进入 status 7 时设 `SamusFadeInArea`（`:5044-5055`）；现代 `crates/game-rules-nes/src/elevator.rs` 只写了电梯对象的 `passenger_anim_*` 字段、未改玩家动画，属既存缺口（非本修复引入）。
+- 「乘梯全程正面站姿」对 NES 是过度陈述：`ElevatorScrollY` 进入 status 5 时设 `SamusFadeOutArea`（`:4934-4944`）、`ElevatorD8BF` 进入 status 7 时设 `SamusFadeInArea`（`:5044-5055`）；现代 `crates/game-core/src/elevator.rs` 只写了电梯对象的 `passenger_anim_*` 字段、未改玩家动画，属既存缺口（非本修复引入）。
 
 ## 残留已知差（登记于 `docs/findings/placement-provision-known-gaps.md` 已知差 10 补注）
 
@@ -44,5 +44,5 @@
 
 ## 测试
 
-- `crates/game-rules-nes/src/player.rs`：`elevator_ride_keeps_front_standing_pose_and_ignores_up_until_stop`（先置 `ANIM_STAND` 再 `begin_elevator_ride` 断言 `ANIM_FRONT`/`anim_index`/`anim_delay`，奇数帧推进、偶数帧不推进）。
+- `crates/game-core/src/player.rs`：`elevator_ride_keeps_front_standing_pose_and_ignores_up_until_stop`（先置 `ANIM_STAND` 再 `begin_elevator_ride` 断言 `ANIM_FRONT`/`anim_index`/`anim_delay`，奇数帧推进、偶数帧不推进）。
 - `crates/game-app/src/view.rs`：`elevator_ride_hides_samus_on_even_draw_frames_and_fade_phases_stay_visible`（驱动 Sim 进入 $8F 电梯：奇/偶帧隐藏与 FadeOut 偶数帧可见）；`elevator_ride_fade_in_phase_stays_visible_on_even_frames`（普通电梯 area0 room11→area1：走完 FadeOut→Transition→FadeIn→ArrivalMove→Stop，断言 FadeIn 偶数帧仍绘制 Samus 且 ArrivalMove/Stop 均观测到后才结束）。两个测试均用 `Sim::new().expect(...)`（无静默跳过）；删掉 `FadeIn` 分支时后者失败（已实测）。

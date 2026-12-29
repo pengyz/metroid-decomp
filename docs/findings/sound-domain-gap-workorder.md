@@ -90,10 +90,10 @@
 ## 5. 证据指针
 
 - 双腿 dump：`analysis/traces/boot-title.frames.jsonl`（oracle）/
-  `analysis/dump/boot-title.frames.jsonl`（game-core）；
+  `analysis/dump/boot-title.frames.jsonl`（legacy-core）；
 - 画像脚本：`analysis/_soundgap.py`；asm：`refs/m1disasm/SRC/sound_engine.asm`
   （`SoundEngine: $B3B4` 起）+ `constants_ram.asm`（$E6-$ED/$0600-$068D 命名锚）；
-- 现桩：`crates/game-core/src/frame/nmi.rs::sound_engine`（四 init 子件短路面）。
+- 现桩：`crates/legacy-core/src/frame/nmi.rs::sound_engine`（四 init 子件短路面）。
 
 ## 6. 【r20 W3 收口实录】声域 56B→6B + 余差三件定性
 

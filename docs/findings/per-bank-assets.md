@@ -10,7 +10,7 @@
 | P0 | `EnAnimTable` / `EnFramePtrTable1,2` / `EnPlacePtrTable` 的**基址每区不同**，而 `crates/game-data/src/extract.rs` 的 `EN_ANIM_TABLE=0x9D6A` / `EN_FRAME_PTRS=0x9DE0` / `EN_PLACE_PTRS=0x9F0E` 是 bank1 硬编码 | 非 Brinstar 敌人的 `animIndex` 去查了 bank1 的表：Ridley 的 Dessgeega 取 `0x42`，`bank1[0x42]=0xFF` ⇒ 16 次原地回绕，落 `unported!("bank07:E0BC-wrap")` |
 | P0 | 五区 anim 表**内容差异极大**（与 bank1 同字节数：b2 26/118、b3 8/118、b4 77/118、b5 20/118） | 不是「基址错、内容同」——照抄 bank1 会得到完全不同的动画序列 |
 | P1 | `crates/game-data/src/assets.rs:249` 的 `KEYS[(area & 0x0F) % 5][idx]` 与 `structures()` 的 `_ => RI_STRUCTS` | area≥5 时**静默回绕**到别区数据（不报错、不记账） |
-| P1 | `crates/game-core/src/enemy/common.rs:214` 的 `ENEMY_ACTIVE_ANIM_INDEX` 是单常量（bank1 `$965B`） | 非 Brinstar 的激活动画索引错区 |
+| P1 | `crates/legacy-core/src/enemy/common.rs:214` 的 `ENEMY_ACTIVE_ANIM_INDEX` 是单常量（bank1 `$965B`） | 非 Brinstar 的激活动画索引错区 |
 | P2 | 旧注「Brinstar place 表 14 项」**是错的**，实为 **16 项**（前 2 项为跨区共享） | 现有 `EN_PLACE_LEN=14` 少读 2 项 |
 
 ## 1. 五区基址与表长（A 级）
@@ -75,7 +75,7 @@
 |---|---|---|
 | 敌九表（health/force/facing/…） | 已按区（`area.*.en_*`，各 5 段） | `crates/game-data/src/assets.rs` |
 | 敌死亡动画 | 已按区（`area.*.en_death_anim`，`680507b9`） | 同上 |
-| AI 派发表 | 已按区（`enemy/ai_table.rs`，`d2be3bf1`） | `crates/game-core/src/enemy/ai_table.rs` |
+| AI 派发表 | 已按区（`enemy/ai_table.rs`，`d2be3bf1`） | `crates/legacy-core/src/enemy/ai_table.rs` |
 | **anim / 帧指针 / place** | **单表，全部 bank1** | `extract.rs::EN_*` + `assets::enemy_anim_table()` |
 | 激活动画索引 | 单常量（bank1 `$965B`） | `enemy/common.rs:214` |
 | 区索引取值 | `(area & 0x0F) % 5` 静默回绕 | `assets.rs:249` |
@@ -84,7 +84,7 @@
 
 1. `assets.rs` 的 `% 5` 回绕与 `_ => RI_STRUCTS` 改 fail-loud（**先修放大器**，否则后面每步都被它掩盖）。
 2. anim / 帧指针 / place 按区入包（5 区 × 3 键，长度取 §1）；`extract.rs` 用一张 `(bank, anim_base, anim_len, fptr_base, fptr_len, place_base, place_cnt)` 参数表驱动。
-3. `crates/game-core/src/enemy/anim.rs` 改为经按区访问器取表。
+3. `crates/legacy-core/src/enemy/anim.rs` 改为经按区访问器取表。
 4. `enemy/common.rs` 的 `ENEMY_ACTIVE_ANIM_INDEX` 换按区。
 5. 值层 newtype：`AnimIdx{area, off}`（`resolve()` 是唯一读表入口，**不提供 `From<u8>`**），防止「裸 u8 跨区使用」这种错误再次静默通过编译。
 6. 新门 `bankvars`：按 §4 的地址区生成基线（地址 + 各 bank 字节 sha），校验差异项只减不增，并要求每个差异项在 Rust 有按区访问器、不存在单常量副本。

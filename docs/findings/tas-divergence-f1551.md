@@ -84,7 +84,7 @@ python3 tools/tas_replay_diff.py replay \
 
 | 行为 | ROM | Rust |
 |---|---|---|
-| `status←Pickup` | `07:DD20` | `crates/game-core/src/enemy/framework.rs:583` |
+| `status←Pickup` | `07:DD20` | `crates/legacy-core/src/enemy/framework.rs:583` |
 | `data0D←$60` | `07:DD2A` | `framework.rs:584` |
 | 1/16 无掉落 | `07:DD2E` | `framework.rs:585-589` |
 | 掉落型 `PickupTypeTable[r&7]` | `07:DD30` | `framework.rs:602-604` |
@@ -100,7 +100,7 @@ python3 tools/tas_replay_diff.py replay \
 
 **主预测**：实现三道掉落门（quota、`MaxMissiles==0`、`L968B&1`）后，4000 帧腿的 `first_divergence` 应**离开 f1551** 且不再等于 `$040D`；本房这次死亡在 emu 侧是「无掉落」，rust 也应把 slot0 清 0，`$040D` 在 f1550–f1574 两侧都保持 `$60`。
 
-**次预测**：修复后首个新分歧预计落在绘制/拾取面（OAM `$0200-$02FF` 或 `EnsExtra.animFrame`）——已知的同类绘制差在 **f2170 附近**的 `$020x` attr（emu `$21` / rust `$20`，`docs/findings/enemy-kill-drop-path.md:114` 记录 f2170/f2175/f2190 各差 44px、f2180 归零；成因注在 `crates/game-core/src/enemy/framework.rs:1034`）。若首分歧落在 f2170 附近的 `$02xx`，与本卡判定相容。
+**次预测**：修复后首个新分歧预计落在绘制/拾取面（OAM `$0200-$02FF` 或 `EnsExtra.animFrame`）——已知的同类绘制差在 **f2170 附近**的 `$020x` attr（emu `$21` / rust `$20`，`docs/findings/enemy-kill-drop-path.md:114` 记录 f2170/f2175/f2190 各差 44px、f2180 归零；成因注在 `crates/legacy-core/src/enemy/framework.rs:1034`）。若首分歧落在 f2170 附近的 `$02xx`，与本卡判定相容。
 
 **否证判据**：
 

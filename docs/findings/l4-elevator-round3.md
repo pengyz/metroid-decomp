@@ -1,7 +1,7 @@
 # 电梯换区相位（#414）：`$0320` 状态 6→7 对齐 FCEUX
 
 > 本卡按 PMO seq9/seq12 收窄：**只做相位**；`$030D` 的稳定 +3 不属本卡验收（另卡）。
-> 边界：`crates/game-core/src/world/elevator.rs` + 本文件。
+> 边界：`crates/legacy-core/src/world/elevator.rs` + 本文件。
 
 ## 0. 结论
 
@@ -70,7 +70,7 @@ python3 tools/fceux_capture.py capture --case cases/case-elev-norfair-transition
 - 改后：门数 = `bank_only+3`（6），且 `$0320==7` ⇒ PASS。
 
 ```bash
-METROID_PACK=$PWD/assets/metroid.pack cargo test -p game-core --lib elevator
+METROID_PACK=$PWD/assets/metroid.pack cargo test -p legacy-core --lib elevator
 # 28 passed（含本测试）
 ```
 

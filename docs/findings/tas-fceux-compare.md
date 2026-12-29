@@ -25,7 +25,7 @@
 
 **残余不可解释为「已归一」**：归一后仍有 1903/2342 帧分歧，首残 f468 的 8 字节全在槽字段
 （`$0405/$0415/$0425/$0435/$0455/$0449/$0459`，即 slot0–5 的 `data05` bit6 与 slot4/5 `data09`），
-归因（B 级假设）=`crates/game-core/src/enemy/slot_cycle.rs` 的槽相位/奇偶；lag 账本（只记 dfc/stop）未覆盖。
+归因（B 级假设）=`crates/legacy-core/src/enemy/slot_cycle.rs` 的槽相位/奇偶；lag 账本（只记 dfc/stop）未覆盖。
 这是一帧提前进入 GameEngine 之后敌人槽调度与 FCEUX 的持续相位差，不是本工具能「擦掉」的。
 
 ## 1. 锚点映射

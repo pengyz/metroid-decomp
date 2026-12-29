@@ -385,11 +385,11 @@ PY
 
 ### 4.2 现有 Rust 面（可直接消费）
 
-- `crates/game-core/src/render/ppu.rs`：`write_ppuaddr/write_reg_2006/reset_addr_latch/write_ppudata`（地址锁存+增量）。
-- `crates/game-core/src/render/vram.rs`：`vram_struct_write`（逐字节语义，含 RLE/0⇒256 quirk）。
-- `crates/game-core/src/render/oam.rs`（`draw_sprite_stream`）与 `oam_shadow.rs`（`$0200` typed 页）。
-- `crates/game-core/src/render/mod.rs:585`：`load_gfx(rs,&[u8;0x2000])`（整页装配）；`render/gfx.rs:176` 是另一个同名函数 `load_gfx(mem,id)`（按表项装载），两者签名不同，引用时写清。
-- `crates/game-core/src/render/mod.rs`：`render_frame(_bg)`（BG+精灵合成）、`clear_name_table(s)`。
+- `crates/legacy-core/src/render/ppu.rs`：`write_ppuaddr/write_reg_2006/reset_addr_latch/write_ppudata`（地址锁存+增量）。
+- `crates/legacy-core/src/render/vram.rs`：`vram_struct_write`（逐字节语义，含 RLE/0⇒256 quirk）。
+- `crates/legacy-core/src/render/oam.rs`（`draw_sprite_stream`）与 `oam_shadow.rs`（`$0200` typed 页）。
+- `crates/legacy-core/src/render/mod.rs:585`：`load_gfx(rs,&[u8;0x2000])`（整页装配）；`render/gfx.rs:176` 是另一个同名函数 `load_gfx(mem,id)`（按表项装载），两者签名不同，引用时写清。
+- `crates/legacy-core/src/render/mod.rs`：`render_frame(_bg)`（BG+精灵合成）、`clear_name_table(s)`。
 
 ### 4.3 约束（写进实现卡）
 

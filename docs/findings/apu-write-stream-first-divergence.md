@@ -43,14 +43,14 @@
 
 - 逐帧读两侧 `$4000-$400F` 写次数与值（本仪器已能输出），确认是"值错"还是"相位错"。
 - 对读 `MusicSQ1Init`/`UpdateMusicChannel` 的 `SQ1_VOL` 写点（`sound_engine.asm`
-  的 `$B3xx-$BCxx` 区）与 `crates/game-core/src/sound/music.rs` 的 `c0` 计算链。
+  的 `$B3xx-$BCxx` 区）与 `crates/legacy-core/src/sound/music.rs` 的 `c0` 计算链。
 - 判据不许放宽：APU 写流等价是"声音对不对"的硬判据，像素面 0px 不能替代它。
 
 ## 5 后续取证（2026-11-20 补）
 
 1. **活路径已核实无误**：`UpdateAllMusicChannels ; $BAA5` 在四通道轮完后 `beq
    GotoUpdateAllVolumeEnvelopes` → `jsr UpdateAllVolumeEnvelopes($BA37)`；我方对应
-   `crates/game-core/src/sound/music.rs::update_all_music_channels` 的包络尾
+   `crates/legacy-core/src/sound/music.rs::update_all_music_channels` 的包络尾
    `update_volume_envelope_frame`，公式已正确实现
    `(duty & 0xF0) | 包络字节`（`music.rs:589`）。⇒ **公式不是分歧点**。
 2. 因此 `$4000 = $B6` 只能解释为 `duty` 原始值本身是 `$B6` 且包络字节恰为 `$06`
@@ -78,7 +78,7 @@
 SQ2 音量包络清零），rust **没有执行**，整个音乐状态块就停在上一首的状态上。此前
 `$4000` 的 `$34` vs `$B6` 分歧只是这条的**下游症状**。
 
-`crates/game-core/src/sound/hook.rs:246` 的 `Music03Init => (0x34,0x34)` 映射本身是有的
+`crates/legacy-core/src/sound/hook.rs:246` 的 `Music03Init => (0x34,0x34)` 映射本身是有的
 （`BC96 lda #$34`），所以问题在**派发条件**（`$065E` 曲号 / `$0685` init 旗 / 10th cycle
 时序），不在表值。
 

@@ -15,9 +15,9 @@
 ## 2. 先红（命令与读数）
 
 ```
-grep -rn "or_sfx_sq1_init(0x04)" crates/game-core/src
+grep -rn "or_sfx_sq1_init(0x04)" crates/legacy-core/src
 # → 只命中 samus/handler.rs:419（SFX_WaveFire 的 0x04，非 EnemyHit）
-grep -rn "F59D\|F5A2\|F589\|968B" crates/game-core/src/enemy/*.rs | grep -i hit
+grep -rn "F59D\|F5A2\|F589\|968B" crates/legacy-core/src/enemy/*.rs | grep -i hit
 # → 无 07:F589–F5AA 的伤害派发实现
 ```
 即：**Rust 没有 `$0681 & 0x04` 的请求写点**，也没有 968B 的 hurt 派发（该段在 `enemy/` 未移植）。

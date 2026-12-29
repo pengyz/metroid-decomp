@@ -56,7 +56,7 @@
 
 ## 6. 必跑验证 —— PASS
 
-- `cargo test --workspace`：**449 passed / 0 failed**（game-core **415**=413+2 ✓）。
+- `cargo test --workspace`：**449 passed / 0 failed**（legacy-core **415**=413+2 ✓）。
 - L4 fresh run-all：**48/74**（新增 killenemy 7 点：6 match+1 时序残；blocked 0）。
 - `gates/cli.py check`：**PASS=13 FAIL=0，CHECK: PASS**。
 

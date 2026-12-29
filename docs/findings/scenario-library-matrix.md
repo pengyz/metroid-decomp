@@ -47,7 +47,7 @@
 | 基础移动（mid-move） | 1 | 任意起点首发实证（102 帧忠实） |
 
 - 全 45 件 `analysis/bundles/*.mss`+`*.json`（MSS blob+ram/wram/regs 三直映）；
-- 复用协议：`scenario_run` bundle_load 指令 or `l3-dump --bundle`（game-core 腿）；
+- 复用协议：`scenario_run` bundle_load 指令 or `l3-dump --bundle`（legacy-core 腿）；
 - 对拍锚：bundle-ff 案（manifest）=任意起点机制的活体验证案。
 
 ## 4. 对账声明（判据）

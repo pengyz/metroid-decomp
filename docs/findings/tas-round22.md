@@ -11,7 +11,7 @@
 1. **Rust span 帧清单（探针，干净代码 + lag 表，2400 帧）**：
    `f2, 5, 21–27, 482, 483, 672–674, 947, 948, 1136, 1137, 1309, 1310, 1572–1574, 1902, 1903, 2165, 2166, 2346, 2347`。
    （rev1 写的 f1901/f1902 是**实验版带 `update_enemies_during_span` 时的帧号**；干净版是 f1902/f1903。rev1 的偏差已在此更正。）
-2. span 分支结构上不跑世界更新：`crates/game-core/src/frame/engine.rs:239-247`（`iter_span_left -= 1` 后直接 `end_of_tick_gate`）。
+2. span 分支结构上不跑世界更新：`crates/legacy-core/src/frame/engine.rs:239-247`（`iter_span_left -= 1` 后直接 `end_of_tick_gate`）。
 3. **补算实测（两版，都退回）**：
    - 版 A（所有 gameplay span 补 `update_all_enemies`）：首分歧 **f1904 4B → f484 12B**；
    - 版 B（只在该迭代第一个 span tick，`iter_span_left==2` 时补）：首分歧 **f484 10B**。
@@ -27,7 +27,7 @@
 - 命令：
 
 ```bash
-cargo build -q -p game-core --bin rust_screenshot
+cargo build -q -p legacy-core --bin rust_screenshot
 target/debug/rust_screenshot --schedule /tmp/r208-on/scenario-rust.sched \
   --lag-oracle tools/lag_oracle/lag-frames-full-gameplay.json \
   --state-out /tmp/r226-probe3.jsonl 2>/tmp/r226-probe3.log
@@ -66,7 +66,7 @@ if mr == 3 && self.mem.iter_span_left == 2 { update_enemies_during_span(..); }
 
 ## 4. 结构测试（清单第 4 条，落在写点）
 
-`crates/game-core/src/enemy/slot_cycle.rs::tests_span_slot_update`（2 条，lib 1232 passed）：
+`crates/legacy-core/src/enemy/slot_cycle.rs::tests_span_slot_update`（2 条，lib 1232 passed）：
 
 1. `slot4_bit6_follows_frame_count_parity`：FC 0→1 时槽 4 的 `$0405` bit6 必须翻转（`update_en_data05_bit6`，asm `07:F3AA`）；
 2. `slot5_bit6_shares_same_write_path`：槽 5 同一写点、公式 `((x>>4)^FC)&1` 的 bit0。
@@ -175,7 +175,7 @@ HEAD `8a0f6bbf` 干净树上按 #243 首版形态（span 分支补 `world_update
 
 ### 3.2 暂停点（与 UpdateWorld 结构对齐）
 
-`crates/game-core/src/world/update.rs::update_world` 当前顺序：`UpdateAllEnemies` → 碰撞 → HUD 等。span 帧需要「每帧只推进一段」：
+`crates/legacy-core/src/world/update.rs::update_world` 当前顺序：`UpdateAllEnemies` → 碰撞 → HUD 等。span 帧需要「每帧只推进一段」：
 
 1. 第一次调用（f482）设 `phase=AllEnemies, slot=0`，执行 `UpdateAllEnemies`（该函数内部按槽循环）；
 2. 第二次（f483）从 `slot` 继续，完成后 `phase=Collision` 等后续段；

@@ -117,7 +117,7 @@ target/debug/rust_screenshot --schedule shots_rust/case-password-justin.sched \
 
 P1（相位假说）：把比较口径改为“参考 f 对 Rust f+1（f700/f1100）/参考 f 对 Rust f−1（f2390）”，三格像素应全为 0。若不为 0，本改判作废，按下面条件重开。
 
-P2（f700 真逻辑的触发条件）：若出现**同一 cursor 行列下** `PasswordChar` 数组不同（Rust 多 1 个非零字符），才升级为 R3；此时写点只在 `crates/game-core/src/title/mod.rs:1585 enter_password_body` 的 A 键分支（`00:91BF-91F8`），不得改光标门。
+P2（f700 真逻辑的触发条件）：若出现**同一 cursor 行列下** `PasswordChar` 数组不同（Rust 多 1 个非零字符），才升级为 R3；此时写点只在 `crates/legacy-core/src/title/mod.rs:1585 enter_password_body` 的 A 键分支（`00:91BF-91F8`），不得改光标门。
 
 P3（f1100 真逻辑的触发条件）：若把 `$2D` 对齐到同 bit3 后 cursor 列仍不同，才升级；否则不写代码。
 

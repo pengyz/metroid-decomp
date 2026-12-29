@@ -95,7 +95,7 @@
 
 ## 4. 访问器契约
 
-放置位置：**`crates/game-core/src/frame/memory.rs`** 的 `impl Manager`。理由（门禁事实，非偏好）：
+放置位置：**`crates/legacy-core/src/frame/memory.rs`** 的 `impl Manager`。理由（门禁事实，非偏好）：
 `tools/raw_surface.py` 豁免 `frame/memory.rs`、`memmap/raw.rs`、`memmap/storage.rs`、`memmap/observe/frame_face.rs`；
 `gates/cli.py` 的 `ARCH_COUPLING_DIRS` 含 `sound`、**不含 `frame`/`memmap`**。放在 `sound/` 或 `memmap/` 只会把点搬到另一个棘轮下。
 
@@ -150,7 +150,7 @@
 
 ### 4.3 `NesImage` 写口
 
-`crates/game-core/src/memmap/storage.rs` 增加 `pub fn set_ram_byte(&mut self, addr: u16, v: u8)`（写 `self.ram[(addr & 0x7FF) as usize]`）。
+`crates/legacy-core/src/memmap/storage.rs` 增加 `pub fn set_ram_byte(&mut self, addr: u16, v: u8)`（写 `self.ram[(addr & 0x7FF) as usize]`）。
 `SoundInitFlags::project` 改走该口，消除 `sound/state.rs` 的两条 direct 点。
 
 ## 5. 迁移路线
@@ -179,7 +179,7 @@
 
 ## 6. 验收判据
 
-1. `cargo test -p game-core --lib` 全绿，新增用例至少覆盖：
+1. `cargo test -p legacy-core --lib` 全绿，新增用例至少覆盖：
    - `$0680` RMW：调 `set_sfx_noise_init(mem, bit)`（`sound/hook.rs:25-28`，函数内 `mem.read_ram(NOISE_INIT) | bit`）后断言
      `noise_init_flags()`；预置 `$0680=0x81`、`bit=0x04` ⇒ 期望 `0x85`，且 `bit=0x00` 时高位不受影响；
    - `music_channel_base(ch)` 对 ch=0..3 分别读 `$0630/$0632/$0634/$0636`（写哨兵到对应字节再断言）；
@@ -199,7 +199,7 @@
 
 ### 7.1 S4/S5 读数（`4c148010`）
 
-- `cargo test -p game-core --lib` = **1299 通过**（新增 9 测：`frame/memory.rs` 5 + `sound/hook.rs` 3 + `sound/mod.rs` 1）；`cargo test --workspace` 全绿；
+- `cargo test -p legacy-core --lib` = **1299 通过**（新增 9 测：`frame/memory.rs` 5 + `sound/hook.rs` 3 + `sound/mod.rs` 1）；`cargo test --workspace` 全绿；
   `rust_test_count` 基线 **1492 → 1503**（`baseline update` 留痕，确认无回退）。
 - `python3 gates/cli.py check` = **PASS=25 / FAIL=0 / SKIP=3 / TOLERATED=1**；`raw_surface` **846 → 835**（`sound/hook.rs` 20→9，手工差值 -11）。
 - `python3 gates/cli.py trace`：26 条用例、1 失败记账容忍（`samus-move3.frames.jsonl` 0 字节，既有非本批）。
@@ -215,5 +215,5 @@
    若日后确需 ch2/ch3 的「别名读」，必须先有 asm 证据说明该路径被消费（当前无）。
 3. **TOLERATED=1**：`analysis/traces/samus-move3.frames.jsonl` 为 0 字节（既有，非本批引入），本批不改。
 4. **行为缺口（非本批）**：`docs/findings/sound-five-issues.md`（#579）记「击中敌 SFX 派发整段未移植」，已更正为 A→B：
-   `07:F589-F5AA` 的请求分支已在 `crates/game-core/src/enemy/framework.rs enemy_react_to_projectile`（定义 `:210`，
+   `07:F589-F5AA` 的请求分支已在 `crates/legacy-core/src/enemy/framework.rs enemy_react_to_projectile`（定义 `:210`，
    调用点 `:832/:859`）移植并走 `or_sfx_tri_init`（`$0683`，调用点 `:252/:268/:269/:277`）；残留是运行时观测缺口，不是 RAM 层任务。

@@ -37,7 +37,7 @@
 | R1 | `analysis/verify/431/rust_boot470.log`（1396 行，`[T431]` BEGIN/END/INC） | `cfd848027c003efae99c0619310d623ba42ec9dbd98dcaa6abc83526a2d7f9de` |
 
 `R1` 的生成：在临时 worktree `/tmp/r431`（HEAD `e8d24442`，仓库工作树零改动）对
-`crates/game-core/src/frame/engine.rs` 应用 `analysis/verify/431/instrument.patch`，再跑
+`crates/legacy-core/src/frame/engine.rs` 应用 `analysis/verify/431/instrument.patch`，再跑
 `./target/debug/game-shell-pc --headless --tas-sched sched470`。
 完整可复跑步骤见 §8；`sched470` 由 `/tmp/r199full/scenario-rust.sched` 截 470 帧。
 
@@ -55,10 +55,10 @@
 
 | 产生点 | 文件:行 | 触发条件 | 本窗口触发帧 | ROM 对应 |
 |---|---|---|---|---|
-| `tail` | `crates/game-core/src/frame/tick.rs:338-340` | 普通拍尾：`!title_no_return && !fc_inced_this_tick` | f8/f9/f14/f15/f16/f19/f20/f28 | `07:C0C5 INC FrameCount`（`prg7_engine.asm:207`，MainLoop 尾） |
-| `settle` | `crates/game-core/src/frame/engine.rs:376-380` | `iter_span_fc` 收口：等待门排空拍 +1，置 `fc_inced_this_tick` | f2/f5 | `07:C0C5`（一次迭代的尾 `INC`，Rust 用 span 收口模型） |
-| `sentinel` | `crates/game-core/src/frame/tick.rs:303-308` | `title_cursor == 0xFF` 完成拍哨兵：先 +1 再 return | f6/f13 | `07:C0C5`（多段 title 链完成拍只应有一次 `INC`；Rust 用哨兵标记完成拍） |
-| `pending` | `crates/game-core/src/frame/engine.rs:218-224` | `pending_fc_inc` 在 `tick_frame_with` 内补 +1 | 本窗口 0 | `07:C0C5`（延迟写入模型） |
+| `tail` | `crates/legacy-core/src/frame/tick.rs:338-340` | 普通拍尾：`!title_no_return && !fc_inced_this_tick` | f8/f9/f14/f15/f16/f19/f20/f28 | `07:C0C5 INC FrameCount`（`prg7_engine.asm:207`，MainLoop 尾） |
+| `settle` | `crates/legacy-core/src/frame/engine.rs:376-380` | `iter_span_fc` 收口：等待门排空拍 +1，置 `fc_inced_this_tick` | f2/f5 | `07:C0C5`（一次迭代的尾 `INC`，Rust 用 span 收口模型） |
+| `sentinel` | `crates/legacy-core/src/frame/tick.rs:303-308` | `title_cursor == 0xFF` 完成拍哨兵：先 +1 再 return | f6/f13 | `07:C0C5`（多段 title 链完成拍只应有一次 `INC`；Rust 用哨兵标记完成拍） |
+| `pending` | `crates/legacy-core/src/frame/engine.rs:218-224` | `pending_fc_inc` 在 `tick_frame_with` 内补 +1 | 本窗口 0 | `07:C0C5`（延迟写入模型） |
 
 这四者不是四个硬件 `INC`；ROM 只有 `07:C0C5` 一个架构写点，Rust 把同一语义拆到四段控制流。
 因此“找哪一个 `inc` 漏了”是错问题，必须按**ROM 迭代边界**判断哪一段在本拍不该执行。

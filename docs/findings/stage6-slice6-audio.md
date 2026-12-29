@@ -6,7 +6,7 @@
 
 ## 1. 已证实证据（旧 SoundEngine 语义）
 
-- 旧 `crates/game-core/src/sound/hook.rs` 是 SFX/音乐请求语义账本：运行时只写请求旗，
+- 旧 `crates/legacy-core/src/sound/hook.rs` 是 SFX/音乐请求语义账本：运行时只写请求旗，
   `SoundEngine` 每帧扫描请求，按 SFX 表 4 字节写入目标通道状态（证据级别 A：旧 core 可执行实现 +
   `refs/m1disasm/SRC/prg7_engine.asm` 的 `SFX_*` 子程序）。
 - 旧 `SFX_SamusWalk`（`prg7_engine.asm` `CB96`；调用点 `SamusRun` `samL08`/`CD2B`）使用 `WalkSoundDelay`：进入
@@ -131,7 +131,7 @@
   PasswordRejected 推 `IncorrectPasswordLead1`、移除静态 Pickup SFX；`enemies/common.rs`
   敌人掉落接触推 Missile/EnergyPickup、hurt 音前置、Metroid 双音效、type7 OutOfPipe；
   `door.rs` 覆盖蓝门静默与非145 BulletExplode→Metal；Dragon/Statue 断言 pending；
-- 修复后验证：`cargo test -p game-rules-nes --lib task5` **26 passed**；`cargo test --workspace --locked`
+- 修复后验证：`cargo test -p game-core --lib task5` **26 passed**；`cargo test --workspace --locked`
   **2190 passed / 0 failed / 1 ignored**（Game Paused 既有 ignored）；`rust_test_count` 基线
   2185→2190 已 `baseline update --reason` 留痕。
 - 独立 `v-stage6-task5`（第三轮）：verdict=blocked（5 个行为阻断 + findings/验证记录纠正）：
@@ -169,8 +169,8 @@
 | 新游戏开场曲 FadeIn + 淡入完区乐/物品曲 | `SamusInit` 调 `IntroMusic`（`prg7_engine.asm:1971-1982`；`:2686` `lda #sfxMulti_Intro`，`constants.asm:172` `sfxMulti_Intro=%10000000`，现代 `MusicId::FadeIn`）；`SamusIntro` Timer3==0 清 `ItemRoomMusicStatus` + `StartMusic`（`prg7_engine.asm:2192-2201`） | 创建玩家提交 `MusicInit(FadeIn)`；`intro_lock_remaining` 归零 `clear_item_room_music`+`start_music(false)` | `task6_new_game_plays_fade_in_then_area_music_after_intro_lock`（f362/f801） |
 | `GetRoomNum` 物品房状态 | `prg7_engine.asm:8046-8100`：命中 `AreaItemRoomNumbers`→1；否则旧值非0→`0x80`；`$FF`（旧 WorldMap 未用单元）直接返回不改；门阻挡由滚动调用点拦截不改 | `sim.rs::update_item_room_music_for_room` 在 `finish_room_load`/起始房恢复调用；`room_no==255` 为防御性参数 guard，与旧 `$FF` 条件近似而非同一值域 | `task6_item_room_music_update_and_door_completion` |
 | `StartMusic` 四调用点 | `WaitTimer:1232`、`SamusIntro:2201`、`SamusDoor:4114`、`ElevatorD8BF:5034`（`prg7_engine.asm`） | `start_music(upward)` helper：电梯换区以 `is_upward()`（Transition 期间上行位未翻转，等价旧 status6 分支）或 status 非0且bit7未置→`0x81`+`ItemRoom`，否则区乐（Brinstar1/Norfair8/Kraid16/Tourian64/Ridley128） | 同上 + `task6_elevator_upward_forces_item_room_music_quirk` |
-| 门完成音乐/`KraidRidleyPresent` | `crates/game-core/src/samus/handler.rs:1720-1739`：status!=0→StartMusic，bit7清0；KraidRidleyPresent!=0→TourianMusic+清 present+status=`0x80` | `door.rs::samus_door_handler` 返回完成 bool；`sim.rs::finish_door_music` | `task6_item_room_music_update_and_door_completion` |
-| PowerUp BGM + WaitTimer240 恢复 | 旧 `PowerUpMusic` `$0684|=0x40`；`PowerUpDelayFlag`/`MiniBossKillDelayFlag`→WaitTimer：`NextRoutine!=4/6` 才 `StartMusic`（`prg7_engine.asm:1232`；旧 core `crates/game-core/src/frame/tick.rs:425-437`） | 拾取/miniboss delay 提交 `MusicInit(PowerUp)`；WaitTimer(next=GameEngine) 完成 `start_music(false)`；PrepareGameOver/GoPassword 不恢复 | `task6_power_up_music_and_wait_timer_restores_area_music` |
+| 门完成音乐/`KraidRidleyPresent` | `crates/legacy-core/src/samus/handler.rs:1720-1739`：status!=0→StartMusic，bit7清0；KraidRidleyPresent!=0→TourianMusic+清 present+status=`0x80` | `door.rs::samus_door_handler` 返回完成 bool；`sim.rs::finish_door_music` | `task6_item_room_music_update_and_door_completion` |
+| PowerUp BGM + WaitTimer240 恢复 | 旧 `PowerUpMusic` `$0684|=0x40`；`PowerUpDelayFlag`/`MiniBossKillDelayFlag`→WaitTimer：`NextRoutine!=4/6` 才 `StartMusic`（`prg7_engine.asm:1232`；旧 core `crates/legacy-core/src/frame/tick.rs:425-437`） | 拾取/miniboss delay 提交 `MusicInit(PowerUp)`；WaitTimer(next=GameEngine) 完成 `start_music(false)`；PrepareGameOver/GoPassword 不恢复 | `task6_power_up_music_and_wait_timer_restores_area_music` |
 | 暂停/恢复 Pause | `GoMainRoutine` 写 `PauseMusic`（无效位：`constants.asm:151` `sfxNoise_PauseMusic=0x02` 映射 `sound_engine.asm:151-160` 噪声 init index6=`RTS`）；暂停切换由 `MainRoutine=PauseMode` 驱动，`SoundEngine_GameIsPaused`（`sound_engine.asm:349-369`，MainRoutine==PauseMode 入口 `:394-396`）首帧清声、18 帧内每4帧 GamePaused；恢复不自动 StartMusic | `sim.rs` 进入暂停 `SoundRequest::Pause(true)`，恢复/转 GoPassword `Pause(false)` | `task6_death_and_pause_submit_silence_and_pause_music` |
 | 死亡/GoPassword 静音 | `GameEngine` Dead2/anim0→`SilenceMusic`；`GoPassword`→`SilenceMusic`；WaitTimer next=PrepareGameOver/GoPassword 不 StartMusic | `game_engine_tail` 死亡完成 `Silence(true)`；`pending_go_password` 拍 `Silence(true)` | `task6_death_and_pause_submit_silence_and_pause_music` + 既有 GameOver/password 测试 |
 | 结局 End BGM | `LoadEndGFX` 写 `lda #sfxMulti_EndMusic; sta SFXMultiInitFlags`（`prg0_title.asm:3759-3760`；`constants.asm:174` `sfxMulti_EndMusic=$20` bit5）→`MusicId::End`；旧 core `title/mod.rs:1035-1056` 写 `0x80` 是其错误投影（0x80 实为 `sfxMulti_Intro`，现代 `MusicId::FadeIn`），现代按 asm `0x20` | `pending_ending_switch` 切 `Mode::Ending` 后 `MusicInit(End)` | `task6_ending_requests_end_music` |
@@ -189,11 +189,11 @@
 
 ### 5.3 验证结果（2026-12-21）
 
-- `cargo test -p game-rules-nes --lib task6`：33 passed（含 Task6 9 项音乐/流程测 + 既有 task6 命名测试）。
+- `cargo test -p game-core --lib task6`：33 passed（含 Task6 9 项音乐/流程测 + 既有 task6 命名测试）。
 - `cargo test --workspace --locked`：**2199 passed / 0 failed / 1 ignored**；`rust_test_count` 基线
   2190→2199（`baseline update --reason` 留痕）。
 - `gates/cli.py check`：PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。
-- 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-rules-nes --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。
+- 独立复核：`v-stage6-task6` 首轮 blocked（findings 旧证据两处 + 密码恢复 item_room_music 未清）→修复后 r2 blocked（findings 3 处旧证据/行号）→r3 blocked（findings 3 处行号/符号）→r4 **pass（无阻断）**；最终 `cargo test -p game-core --lib task6` 33 passed/0 failed（498 filtered）、workspace 2199 passed/0 failed/1 ignored、gates PASS=26 FAIL=0 SKIP=3 TOLERATED=1（strict_hits=0、legacy_hits=1935 未涨）。显式缺口见 §5.2。
 
 ## 6. Task7 音频场景与 SamusHit 时序证据（2026-12-21）
 
@@ -314,7 +314,7 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 | 规格/计划 | `docs/spec/stage6-slice6-audio.md`（§1 验收/§6 缺口）；`docs/superpowers/plans/2026-12-21-stage6-slice6-audio.md`（Tasks 1–10） |
 | 结论/证据 | 本文件 §1–§7；旧核心语义依据 `docs/spec/audio-engine.md`、`docs/spec/apu-synth.md`、`docs/spec/bgm-switch-spec.md`；门禁/基线 `data/status/baselines/*` |
 | 提交（master） | 规格/计划 `7144da8b`；Task1 `fcb077ab`；Task2 `957ffd63`；Task3 `c8f2d182`；Task4 `11c0a173`；Task5 `c0915efc`；Task6 `8388b849`；Task7 `885e125c`；Task8 `ff463458` |
-| 音频代码 | `crates/game-domain/src/sound.rs`；`crates/game-data/src/assets.rs` SFX/音乐语义访问器；`crates/game-rules-nes/src/sound/{state,engine,music,sfx}.rs`；`crates/game-rules-nes/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}` |
+| 音频代码 | `crates/game-domain/src/sound.rs`；`crates/game-data/src/assets.rs` SFX/音乐语义访问器；`crates/game-core/src/sound/{state,engine,music,sfx}.rs`；`crates/game-core/src/{sim.rs,player.rs,weapons.rs,door.rs,statues.rs,tourian.rs,enemies/{common.rs,ai.rs,dragon.rs,mellow.rs,skree.rs}}`；`crates/game-platform/src/apu.rs`；`crates/game-shell/game-shell-pc/src/{lib.rs,modern.rs,main.rs}` |
 | 契约/场景 | `tools/contract/{oracle_adapter.py,schema.py}`；`data/contract/{scenarios.json,observation_map.json}`；`cases/s6-sfx-flow.txt`、`cases/s6-bgm-flow.txt`；`tools/tests/test_contract_{manifests,inputs}.py`；`crates/game-shell/game-shell-pc/tests/modern_audio_cli.rs` |
 | 离线产物 | `/tmp/s6_sfx_flow.{wav,jsonl}`（1100 帧）、`/tmp/s6_bgm_flow.{wav,jsonl}`（2500 帧）；生成命令见 §7.1。SHA-256：sfx wav `b62b314fce3a6c037684726e367bd4ab978e158ea5e61ed07a8778bdadbc8ebb`、sfx log `ca93370ee52daddb97cb28ce2cd1f9654ad0ed661094d27b58b9dddae679e76c`、bgm wav `9ff6c27e0bf68dadf3a25f5c1a4d4f4bca91979e1550d798e5441b90b479ecd5`、bgm log `dbb0016d161b09c34435f9ac5f38a035a0dc0becc23e349aca83b3d904d65318`（重跑逐字节一致） |
 | 人听/BUG | 用户 2026-12-21 试听确认见 §7.1；`docs/bug-ledger.md` BUG-090（2026-12-21 关闭/重估，历史保留） |
@@ -337,7 +337,7 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 - 契约 T2 覆盖：`s6-sfx-flow` 只覆盖两次独立 0→非0（间隔 80 帧），**未覆盖通道占用期间再次触发**（route gap）；`s6-bgm-flow` 只作流程回归，**契约不新增 `music_started`、不直接观测音乐切换**，音乐由引擎单测/WAV 人听验证。
 - 音乐/流程语义缺口（既有/未建模）：标题 `IntroMusicRestart` 循环、暂停恢复不自动 `StartMusic`、蓝门换音乐 quirk、物品房/秘密房间完整选曲边界等，均按 §5.2/Task6 findings 登记，不声称全路径音乐等价。
 - T1/阶段 2 整体出口：T1 未到结局（无 `ending_reached`）、100% 整片回放未处置、默认路径仍为 legacy（modern 仅 `--headless`）、用户看录屏与阶段 2 整体出口独立复核仍待；本切片完成 S6 自身规格/计划/Task1–10（Task10 出口复核 pass，见 §8.5），不据此宣称阶段 2 完成。
-- 旧核心/噪声：`crates/game-core/src/sound/**`、`crates/game-data/src/sound/**` 冻结作 legacy 缺省路径与交叉参考，阶段 4 统一删除；既有 `password-justin`/S3 时序偏差等旧账未由 S6 修复。
+- 旧核心/噪声：`crates/legacy-core/src/sound/**`、`crates/game-data/src/sound/**` 冻结作 legacy 缺省路径与交叉参考，阶段 4 统一删除；既有 `password-justin`/S3 时序偏差等旧账未由 S6 修复。
 
 ### 8.4 Task9 独立复核记录（2026-12-21）
 
@@ -346,6 +346,6 @@ RUSTFLAGS="-C linker=clang" cargo build --release -p game-shell-pc
 
 ### 8.5 Task10 出口复核记录（2026-12-21）
 
-`v-stage6-exit` 独立只读出口复核（证伪抽检实现/测试/契约/缺口/验收范式）：**verdict=pass（无阻断）**。逐项核实 Task1–10 交付与证据、架构红线（game-rules-nes 无 game-core 依赖、strict 0/legacy 1935 未涨、无逻辑层 env 钩子、无新增 `unported!/todo!`、门禁与契约未弱化）、文档数字与实测一致、无过度宣称阶段 2 整体出口；S6 出口通过，阶段 2 整体出口仍未达成。
+`v-stage6-exit` 独立只读出口复核（证伪抽检实现/测试/契约/缺口/验收范式）：**verdict=pass（无阻断）**。逐项核实 Task1–10 交付与证据、架构红线（game-core 无 legacy-core 依赖、strict 0/legacy 1935 未涨、无逻辑层 env 钩子、无新增 `unported!/todo!`、门禁与契约未弱化）、文档数字与实测一致、无过度宣称阶段 2 整体出口；S6 出口通过，阶段 2 整体出口仍未达成。
 
 复核期间发现并已修复一项证据失效：`s6-sfx-flow` 的旧 oracle 流（header input sha `efbd18b1…`）采集于 case 补 route-gap 注释之前，与提交输入 `cases/s6-sfx-flow.txt`（sha `08909a06…`）不符，`run.py` 因 `oracle: header.input.sha256 与输入文件实际 SHA-256 不符` 拒绝复用；旧流与 impl 流的 4 条 `sfx_triggered` 语义相同，属证据哈希失效而非语义分歧。已用当前 case 重采 oracle（3 次流 sha 一致 `aaeb2cd1…`），重跑 `s6-sfx-flow` 与 `s6-bgm-flow` 均 pass/match（25/90 checks 全 match），并记录教训：场景输入文本变更须重采 oracle。非阻断缺口沿用 §8.3/§5.2 登记。

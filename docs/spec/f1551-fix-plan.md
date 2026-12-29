@@ -66,7 +66,7 @@ LDD5B:
 
 ## 3 Rust 侧对照：为什么是 95 而 ROM 是 96
 
-现实现（`crates/game-core/src/enemy/framework.rs:565-605`）：
+现实现（`crates/legacy-core/src/enemy/framework.rs:565-605`）：
 
 | ROM 步 | Rust 现状 | 结论 |
 |---|---|---|
@@ -83,15 +83,15 @@ LDD5B:
 配额变量本身已端口、且写点与 ROM 一致（这是本卡能只改一处的前提）：
 
 - `$0093 MissilePickupQtyMax`、`$0094 EnergyPickupQtyMax`、`$0095 MissilePickupQtyCur`、`$0096 EnergyPickupQtyCur`（`constants_ram.asm:697-703`，注意 **Max 在 Cur 前**，与 #140 正文的泛指顺序不同）。
-- 门进入：`crates/game-core/src/samus/physics.rs:1436-1441`（`samus_enter_door`，Cur←0、Max←`Rnd&0x0F`、EnergyMax←`(r<<1)|$40`），测试 `:592-595` 已断言四字节。
-- 开机/换区：`crates/game-core/src/frame/tick.rs:576-577`（`MissilePickupQtyMax←$27` 或 `$2F`，EnergyMax 同值）。
+- 门进入：`crates/legacy-core/src/samus/physics.rs:1436-1441`（`samus_enter_door`，Cur←0、Max←`Rnd&0x0F`、EnergyMax←`(r<<1)|$40`），测试 `:592-595` 已断言四字节。
+- 开机/换区：`crates/legacy-core/src/frame/tick.rs:576-577`（`MissilePickupQtyMax←$27` 或 `$2F`，EnergyMax 同值）。
 - `L968B` 全 128 项访问器已存在：`game_data::assets::rom_table_968b(area_bank(area), type)`（`crates/game-data/src/assets.rs:585`）；现有调用例 `framework.rs:115`。
 
 ⇒ 95 vs 96 不是初值或相位，而是**调用次数**：ROM 在 f1550 的同一帧内 `RemoveEnemy`（status→0，`data0D` 停在 `$60`），Rust 停在 Pickup，f1551 的递减条件成立。两侧 RNG 在该帧相同（`$E5`），`EnergyPickupQtyCur` 在 emu 已 0→1、Rust 仍 0（#140 实测）。
 
 ## 4 修复规格（最小变更，伪代码级）
 
-改动落点：`crates/game-core/src/enemy/framework.rs`，`enemy_complete_death` 的 `let frame = tbl[...]` 之后（现 `:602-604`），**不新增文件、不改函数签名**。
+改动落点：`crates/legacy-core/src/enemy/framework.rs`，`enemy_complete_death` 的 `let frame = tbl[...]` 之后（现 `:602-604`），**不新增文件、不改函数签名**。
 
 ```rust
 // 值域常量（本文件局部，避免 ram_map 行号门禁；语义见 constants_ram.asm:697-703）
@@ -146,8 +146,8 @@ if !drop_ok(mem) {
 - `orig_type` 必须在 `:597-603` 的 `type` 覆盖之前捕获；`enemy_force_attribs`（16 项）**不能用**——`ReadTableAt968B` 索引是 `type` 全 8 位。
   > 【2026-12-14 更正】「表 128 项」有误：ROM `$968B..$969A` 只有 **16 字节**（与资产包 count:16 逐字节一致）。
   > `type≥16` 是**表尾读**，落到紧随的 `EnemyForceSpeedDelay`（`$969B`，64 项）；复刻见
-  > `crates/game-core/src/enemy/framework.rs::force_attribs_byte` 与用例
-  > `crates/game-core/src/frame/tests_enemy_react_sfx.rs::force_attribs_overread_follows_rom_adjacent_table`。
+  > `crates/legacy-core/src/enemy/framework.rs::force_attribs_byte` 与用例
+  > `crates/legacy-core/src/frame/tests_enemy_react_sfx.rs::force_attribs_overread_follows_rom_adjacent_table`。
 - Tourian 分支先按 §7 C1 处理：记账 + 清槽。若验收要求逐字节复刻「重置后重试」，把 `break` 换成 `continue` 并加 `#[cfg(test)]` 次数上限断言。
 
 **与 #137 的关系**：不同链、无先后依赖。#137 修的是 `07:F1FA` 判盒（`$0454/$045E` 由 `07:F2CA` 写），本卡修的是 `07:DD0D` 死亡掉落（`$040D`）。两者都在 `UpdateWorld` 帧内，但判盒在 `CollisionDetection`、死亡在敌 AI 尾，互不调用。**#137 已修**是本卡能以 f1551 为首分歧的前提。

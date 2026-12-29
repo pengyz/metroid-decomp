@@ -16,7 +16,7 @@ GameEngine」与 ROM `07:C9D7`/`07:C114` 一致；任何在引擎里加 `+1`/帧
 1. 以后整片判定只看 **FCEUX 腿**；Mesen 仅作交叉校验（2400 帧零分歧，见 §3）。
 2. FCEUX 帧号进入报告时**必须同时给双锚点**（例：`FCEUX f467 = 活动轴 f466`），不得给裸帧号。
 3. 已知的「同号比较在 f467 起大面积红」是 `$2D`(FrameCount)/Timer3 起点差造成的 page 哈希差，
-   不是算法差；需要按锚点配对后逐字段比，不得改判据、不得在 `game-core` 塞偏移。
+   不是算法差；需要按锚点配对后逐字段比，不得改判据、不得在 `legacy-core` 塞偏移。
 
 ## 1. 引 #321 判定（不跳过取证）
 
@@ -29,7 +29,7 @@ GameEngine」与 ROM `07:C9D7`/`07:C114` 一致；任何在引擎里加 `+1`/帧
 
 ROM 依据（#321 §4）：`refs/m1disasm/SRC/prg7_engine.asm:2186-2237`（`C9D7` 末拍写 3）、
 `:301-346`（`C114` 每拍读 `$1E` 分派）、`:2026-2039`（`C92B`→`CB29`→`F345`）；Rust 对应
-`crates/game-core/src/frame/tick.rs` 的 `samus_intro`（`Timer3==0` 写 `MR=3` 后返回）与
+`crates/legacy-core/src/frame/tick.rs` 的 `samus_intro`（`Timer3==0` 写 `MR=3` 后返回）与
 `game_engine`（下一 tick 进 `update_world`→`update_all_enemies`），逐条同构，无需改动。
 
 ## 2. Rust 相位锚点（与 #321 §3/§6 同源）
@@ -91,7 +91,7 @@ FCEUX 在该帧还没执行 SamusIntro 的末拍写入，Rust 已执行。
 
 同号比较在 2400 窗分歧 1917/2362，也由 `$2D`(FrameCount) 差（FCEUX `B8` vs Mesen/Rust `C4`，
 #321 §2）与 Timer3 相位差造成：page 哈希把 `$2D` 算进去，两侧帧号原点不同即整页不等。这是口径
-问题，按要求**不改判据、不改阈值**、不把偏移塞进 `game-core`；后续若要「锚点换算后再比」，属于
+问题，按要求**不改判据、不改阈值**、不把偏移塞进 `legacy-core`；后续若要「锚点换算后再比」，属于
 comparator（`tools/`）的独立卡，不在本卡写面。
 
 ## 5. 以后整片判定只看 FCEUX 腿
@@ -99,7 +99,7 @@ comparator（`tools/`）的独立卡，不在本卡写面。
 - 主判据：FCEUX 腿（唯一能到结局的腿，Human 2026-12-03 决定）。
 - Mesen：仅交叉校验，不作为通过/不通过依据；本卡 2400 帧 0 分歧只证明「Rust 与 Mesen 同轴」。
 - 报告口径：FCEUX 帧号 + 活动轴帧号并列；任何「首分歧 fNNN」必须注明是哪条腿、是否已按锚点换算。
-- 禁止：给 `game-core` 加 `+1`、帧号表、场景开关来「对齐」FCEUX（#321 §6 第 1 条、§7 P4）。
+- 禁止：给 `legacy-core` 加 `+1`、帧号表、场景开关来「对齐」FCEUX（#321 §6 第 1 条、§7 P4）。
 
 ## 6. 回归与边界
 

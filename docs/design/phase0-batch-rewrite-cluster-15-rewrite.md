@@ -11,7 +11,7 @@
   - **规则**：ChooseEnemyAIRoutine/Sidehopper/Ripper/Waver/Skree/Crawler/RioAIRoutine（95E5/99B8/99D8/99E5/99FA/9A4C/9AF5 族）——敌人 AI 选择+行为执行
   - **输出**：AiState（敌人 AI 状态写回 RAM）
 - **敌人 AI 跳转表**（`bank01:95E5`（ChooseEnemyAIRoutine）——refs asm 考证（bank:addr（实址（A 级原文））））——敌人 AI 跳转（R-mv 规则面）
-- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/game-core/src/enemy/common.rs:43`）
+- **真规则公式**（公式形（零字面特值））：`pub fn enemy_move_effects(...)`（`crates/legacy-core/src/enemy/common.rs:43`）
 
 ## 第二步：域结构（enemy::ai（敌人 AI））
 
@@ -32,7 +32,7 @@
 ## 第五步：测试（穷举等价证明（先例））
 
 - **测试先例**（`crates/game-oracle/src/bin/int-y-proof.rs`）：**2^32 输入域穷举等价证明**（0 分歧）
-- **测试实录**（A 级实录）：`crates/game-core/src/enemy/common.rs`（enemy_move_effects/enemy_get_delta_y/enemy_stream_exec）
+- **测试实录**（A 级实录）：`crates/legacy-core/src/enemy/common.rs`（enemy_move_effects/enemy_get_delta_y/enemy_stream_exec）
 
 ## 第六步：registry 登记+独立复审
 

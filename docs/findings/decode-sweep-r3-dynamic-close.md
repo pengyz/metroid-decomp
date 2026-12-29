@@ -62,7 +62,7 @@ emu.callbackType.exec, …)` 枚举注册提供真指令入口观测（v7 对照
   bank7 指纹 `8A48A205…` 唯一可辨，**游戏期 0 帧、0 个分发事件落在 bank7**；
 - 即：bank7 引擎代码（F36B/F2CA 族）运行时 $8000 窗口=**区域 bank**（敌人属性表
   $95CE/$95CF/$968B+Y 按区域取数——语义即「按区域查表」）；
-- **结论（A 级动态）**：A9「运行时 $8000 窗口=bank7」**不成立**——game-core const 表
+- **结论（A 级动态）**：A9「运行时 $8000 窗口=bank7」**不成立**——legacy-core const 表
   按 window_bank=7 烘焙需**窗口参数化**（L2 case window_bank 字段即契约面）；
   影响 F282/F2E8/F2ED/F2CA 族（task-8/9）。原假设文件已加更正注（更正文化）。
 

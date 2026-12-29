@@ -163,7 +163,7 @@ StopVertMovement:
 
 ## 5. asm 与 Rust 实现对照
 
-Rust 侧单点：`crates/game-core/src/samus/handler.rs`
+Rust 侧单点：`crates/legacy-core/src/samus/handler.rs`
 （`handler_addr()` / `go_samus_handler` / 各 `samus_*` 函数）。
 
 | asm | Rust | 一致性 |
@@ -178,7 +178,7 @@ Rust 侧单点：`crates/game-core/src/samus/handler.rs`
 | 跳跃态空控只调一次 | `samus_jump_tail` 首行调用；`samus_jump` 内重复调用已删 | **本次修复** |
 | `StopVertMovement` 只清速度面 | `physics::stop_vert_movement`：只写 `SAMUS_SPEED_Y_I`/`_F` | ✓ |
 
-`set_samus_jump` 的四个调用点（`crates/game-core/src/samus/handler.rs`）：
+`set_samus_jump` 的四个调用点（`crates/legacy-core/src/samus/handler.rs`）：
 `:259`（samus_run 地面径）、`:303`（samus_run 空中径岩浆门）、`:984`（samus_stand 派发表）、
 `:1099`（samus_jump_tail 岩浆门）——与 asm 的三入口 + 同帧派发一一对应，**无第五条路径**。
 

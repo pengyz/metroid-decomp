@@ -105,7 +105,7 @@ flaky 账为空转正（机制在位待命）。
 
     cd /home/peng/workspace/metroid-decomp
     # rust 3 连跑确定性（隔离 out）
-    for i in 1 2 3; do cargo run -q -p game-core --bin rust_screenshot -- \
+    for i in 1 2 3; do cargo run -q -p legacy-core --bin rust_screenshot -- \
       --schedule shots_rust/case-scrollseam-probe.sched --out analysis/boot-det/rust-$i; done
     # emu 隔离 3 连跑
     for i in 1 2 3; do GUNNAC_TRACES=analysis/boot-det/emu-$i/traces \

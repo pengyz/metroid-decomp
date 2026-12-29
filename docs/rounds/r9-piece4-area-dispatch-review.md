@@ -34,7 +34,7 @@
 1. `cargo test --workspace`（/tmp/r9_cargo_test.log，exit 0）：
    - **runtime：`passed=532 failed=0`**（26 行 test result 聚合）
    - **static `#[test]` = 536**（parent 531 + 本 commit +5：anchor 4 + norfair_graphics mod tests 1）
-   - 任务卡「应 536 passed」**口径不精**：536 是静态 #[test] 数（gate 口径），runtime 实跑 532——差 4 = `crates/game-core/src/render/sprite.rs` 4 测未接进模块树（render/mod.rs 只有 :521 内联 `mod sprite_tests {`，无 `mod sprite;`），**既有遗留（r9-F2 已记），非本 commit 引入**。gate_rust_tests（gates/cli.py:795-799）跑 cargo test 通过后用静态 current_metrics 对 floor，报「测试数 536（基线 536）」。
+   - 任务卡「应 536 passed」**口径不精**：536 是静态 #[test] 数（gate 口径），runtime 实跑 532——差 4 = `crates/legacy-core/src/render/sprite.rs` 4 测未接进模块树（render/mod.rs 只有 :521 内联 `mod sprite_tests {`，无 `mod sprite;`），**既有遗留（r9-F2 已记），非本 commit 引入**。gate_rust_tests（gates/cli.py:795-799）跑 cargo test 通过后用静态 current_metrics 对 floor，报「测试数 536（基线 536）」。
    - area_dispatch_anchor.rs 4 测 + norfair_graphics 测全 ok。
 2. `python3 tools/l4_diff_run.py run case-password-justin`：**一致 9 · 失配 3 · 缺口阻塞 0 · 错误 0**；失配=700 mid-1 **71px**、1100 mid-4 **90px**、1190 submit **2063px**；**f1300/f1430/f2390 全部 0（match）** ✓ 与 commit 声明吻合。
 3. `python3 tools/l4_diff_run.py run-all`：**用例 14 · 格 110 · match 107 · diff 3 · blocked 0 · pass 107/110**（另有 10 格 flaky 不计分母不锚值）→ `shots_rust/matrix.json`。

@@ -75,13 +75,13 @@ PY
 ROM 写点：
 
 - `prg7_engine.asm:8945  sta Ens.0.x,x  ; Store enemy x position.`（主路径；各区另有副本 `prg2_norfair.asm:670`、`prg3_tourian.asm:698/1324`、`prg5_ridley.asm:649`，以及 `prg7_engine.asm:12066/:12222`）；
-- `data05` 的 bit6 是 `DATA05_FRAME_TOGGLE=0x40`：每次敌人更新翻转一次，用来把 AI 降到 30 FPS（`crates/game-core/src/memmap/object_slot_face.rs:116-120`；ROM 侧 `constants_ram.asm` 同注）。⇒ 六个槽一起停翻就是**六次更新一次都没跑**。
+- `data05` 的 bit6 是 `DATA05_FRAME_TOGGLE=0x40`：每次敌人更新翻转一次，用来把 AI 降到 30 FPS（`crates/legacy-core/src/memmap/object_slot_face.rs:116-120`；ROM 侧 `constants_ram.asm` 同注）。⇒ 六个槽一起停翻就是**六次更新一次都没跑**。
 
 Rust 路径：
 
-- `crates/game-core/src/enemy/crawler.rs:29` `crawler_move_gate(x,fc)=((x>>3)+((x>>2)&1)+fc)>>1&3`；
+- `crates/legacy-core/src/enemy/crawler.rs:29` `crawler_move_gate(x,fc)=((x>>3)+((x>>2)&1)+fc)>>1&3`；
 - `crawler.rs:120/154` 调 `enemy_move_one_pixel_right`；
-- `crates/game-core/src/enemy/motion.rs:676` `enemy_move_one_pixel_right(mem,x)` → `enemy_move` → `set_x`（即 `$0441`）。
+- `crates/legacy-core/src/enemy/motion.rs:676` `enemy_move_one_pixel_right(mem,x)` → `enemy_move` → `set_x`（即 `$0441`）。
 - 该链在本窗口没有条件分支会让 X 停 10 帧后一次跳 7；Rust 实际就是每帧/每两帧 ±1，与表里一致。
 
 ## 3. 为什么不是 Crawler 相位
@@ -134,7 +134,7 @@ Rust 路径：
 
 若三条成立，应先查「`data05` bit6 的翻转是谁写的」：候选是敌人更新主循环与 NMI 侧绘制/动画路径，而不是 Crawler 的 30 FPS 门。落点搜索建议：
 
-- `rg -n "0x40|0x0445|data05" crates/game-core/src/enemy crates/game-core/src/frame`；
+- `rg -n "0x40|0x0445|data05" crates/legacy-core/src/enemy crates/legacy-core/src/frame`；
 - 对 `crawl`/`draw_enemy` 的调用次数做逐帧探针（按 #166 的 cputrace 方法），确认停拍帧是否根本没有调用更新入口。
 
 在完成上述定界前，禁止：

@@ -76,7 +76,7 @@ Rust 消费：`world/room_draw.rs:637/645`（`$0091` 读/清）、`world/elevato
 
 | 起止 | B | 依据 | 类 |
 |---|---|---|---|
-| `$0110-$01FF` | 240 | `crates/game-core/src/memmap/stack_page_face.rs:153-155`：`SPANS` **只声明** `(0x0108, 8) → Owner` 一条（测试 `:172` 断言 `SPANS.len()==1`）。`$0110-$01CF` 192 B 零写空档与 `$01D0-$01FF` 48 B 栈只在模块文档（`:34-46`）里记为**有意不声明**，并没有登记到任何 `entity_spans`；因此这 240 B 在账本上仍是 `Undeclared`。`nesmap.rs:313-316/340` 的注释同样写「故意留 Undeclared」。栈深观测 41 B（最低非零 `$01D7`） | E |
+| `$0110-$01FF` | 240 | `crates/legacy-core/src/memmap/stack_page_face.rs:153-155`：`SPANS` **只声明** `(0x0108, 8) → Owner` 一条（测试 `:172` 断言 `SPANS.len()==1`）。`$0110-$01CF` 192 B 零写空档与 `$01D0-$01FF` 48 B 栈只在模块文档（`:34-46`）里记为**有意不声明**，并没有登记到任何 `entity_spans`；因此这 240 B 在账本上仍是 `Undeclared`。`nesmap.rs:313-316/340` 的注释同样写「故意留 Undeclared」。栈深观测 41 B（最低非零 `$01D7`） | E |
 
 结论：这 240 B 不是"漏声明"，是"不能声明"。改 `View` 也不合适——栈内容是执行期瞬时值，没有语义 floor；若未来要账本上可见，只能标 `Ephemeral`（需先改判据，另卡）。
 
@@ -106,7 +106,7 @@ Rust 消费：`world/room_draw.rs:637/645`（`$0091` 读/清）、`world/elevato
 
 - 字节：`$0091-$0092`、`$0098-$009F`、`$00A0-$00AF`、`$00E0-$00E7`、`$00FA`、`$00FE-$00FF`。
 - Owner 增量：**+37**（Undeclared −37）。
-- 写面：新建 `crates/game-core/src/memmap/zero_page_consumer_face.rs`；`memmap/mod.rs`；`memmap/nesmap.rs`（`entity_spans()` 增一项）；`data/status/nes_map.json`（`--write`）。
+- 写面：新建 `crates/legacy-core/src/memmap/zero_page_consumer_face.rs`；`memmap/mod.rs`；`memmap/nesmap.rs`（`entity_spans()` 增一项）；`data/status/nes_map.json`（`--write`）。
 - 建议 assignee：**承宇实现**（规格已在 §2 与 asm 名里，A 级）。
 - 风险：低。唯一交叉点是 `$00FE/$00FF` 与 `render/vram.rs` 的 PPU 影子写；声明层不改写路径。
 

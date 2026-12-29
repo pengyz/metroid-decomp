@@ -33,7 +33,7 @@ bundle = {
 }
 ```
 - 装载流：exec 回调点 loadSavestate(blob) → fixture 叠写 → 断言面（三条件同源证明）；
-- game-core 恢复面（FrameMemory 反序列化）=porter 侧（其 10 态肉后接）——
+- legacy-core 恢复面（FrameMemory 反序列化）=porter 侧（其 10 态肉后接）——
   **MSS blob↔FrameMemory 映射表**是双腿任意起点的最后接缝。
 
 ## 4. 分级与遗留

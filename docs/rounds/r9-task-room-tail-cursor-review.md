@@ -1,7 +1,7 @@
 # r9 复核：载房尾游标补格修复（`a5ff63d3` + `a07eece0`）
 
 - 复核员：独立复核员（verifier 角色，非实施方），立场=证伪
-- 对象：`crates/game-core/src/world/room_load.rs` 的 `room_load_gate_step` 相位 2 新增 4 行判据 + `mod tests_room_load_task` 的 `door_scroll_compensates_one_tail_step`
+- 对象：`crates/legacy-core/src/world/room_load.rs` 的 `room_load_gate_step` 相位 2 新增 4 行判据 + `mod tests_room_load_task` 的 `door_scroll_compensates_one_tail_step`
 - 结论：**pass-with-findings**（代码改动真实增益且零回归；中心主张被改后房扫证伪，须收回）
 
 ## 逐项判定
@@ -22,7 +22,7 @@
 | 2 | P2 | 登记为已知近似（同文档 §5），后续卡补「按剩余滚动调用数推尾」+ 行走跨屏 `$0056==0` 与 `$0056==5` 两个 L4 用例 |
 | 3 | P3 | 注释与文档改为「补一整帧边界步（含两次 AttribTableWrite）」 |
 | 4 | P3 | room0 逐点实测值写入文档 §3 表格（改前 f8=440 / f16..end=564） |
-| 5 | P3 | 文档分别写 workspace 773 / game-core lib 682 |
+| 5 | P3 | 文档分别写 workspace 773 / legacy-core lib 682 |
 | 6 | P3 | 文档 §5 登记「按帧边界 3 步 + `tail==2`」的模型近似边界，fail-loud 保留 |
 
 ## 复核员补充核出的事实（已入库文档 §1）

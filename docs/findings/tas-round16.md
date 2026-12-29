@@ -1,7 +1,7 @@
 # tas-round16：f467 首分歧——「首次 GameEngine/F345 位相」负结果
 
 > 卡 #401：`tsk_01M90MS6SAQSZRDNQDVNGD`。规格 `docs/spec/f467-fix-plan.md`（#397）。
-> 结论：**在 `crates/game-core/src/frame/` 写面内，把首次 GameEngine/F345 延后一拍
+> 结论：**在 `crates/legacy-core/src/frame/` 写面内，把首次 GameEngine/F345 延后一拍
 > 不能满足卡面锚**；而且规格 §0 给的本 HEAD 基线（f468=2B、f469=0B）**在当前树上复现不出来**
 > （实测 f468=3B、f469=2B）。根因不是单一排程位相，而是 `CheckIfVisible($F37F)` /
 > `UpdateEnData05Bit6($F3AA)` 对每槽混合奇偶的可见性计算——它在 `enemy/` 层，不在本卡写面。
@@ -49,7 +49,7 @@ f468=3B、f469=2B；在改任何代码之前就已经是 3B/2B。⇒ 卡面锚�
 
 ## 4. 建议
 
-1. **先做 `enemy/` 可见性面**（新卡，写面含 `crates/game-core/src/enemy/`）：
+1. **先做 `enemy/` 可见性面**（新卡，写面含 `crates/legacy-core/src/enemy/`）：
    对齐 `CheckIfVisible($F37F)` 的输入（`$6AF5/$6AF6/$6AFB,X`）与 `sub_C2BF` 的返回，
    以「f467 页 5 字节全零」为目标；这不需要改调度位相。
 2. 或者由 PMO 按当前 HEAD 重算锚（f468=3B/f469=2B），本卡只负责「f467 消失」，

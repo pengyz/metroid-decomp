@@ -1,8 +1,8 @@
 # L4 剩余真逻辑格修复第一批（#403）：写面可达性实测与逐格落点
 
 **日期**：2026-12-04
-**结论**：本卡写面（`crates/game-core/src/render/`、`crates/present-nes/`）**够不到 7 格中的任何一格**。
-5 个真逻辑格的修复点全在 `crates/game-core/src/title/`、`crates/game-core/src/world/`、`tools/`；
+**结论**：本卡写面（`crates/legacy-core/src/render/`、`crates/present-nes/`）**够不到 7 格中的任何一格**。
+5 个真逻辑格的修复点全在 `crates/legacy-core/src/title/`、`crates/legacy-core/src/world/`、`tools/`；
 其余 2 格分别是「参考输入无效（重录）」与「非逻辑相位（重分类）」。
 逐格先红后绿应当另开实现卡（或在 PMO 扩写面后执行）。
 
@@ -36,7 +36,7 @@
 
 ## 3. 建议的拆分（任选一）
 
-1. **扩写面**（推荐）：`crates/game-core/src/title/` + `crates/game-core/src/world/` + `tools/`。
+1. **扩写面**（推荐）：`crates/legacy-core/src/title/` + `crates/legacy-core/src/world/` + `tools/`。
    按 G3 → G2 → G1 逐格先红后绿；G4 作为非逻辑相位单列重分类，G5 重录参考。
 2. **拆三张实现卡**（title 密码链 / world 电梯 / tools 输入重录）+ 本卡按否证收。
 3. **只做非代码项**：G5 重录参考、G4 重分类，其余转实现卡。

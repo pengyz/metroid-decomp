@@ -14,7 +14,7 @@
 2. **一卡一写面，writeScopes 不重叠。** 同目录的卡用 `blockedBy` 串行，不并发写同一目录。emu（Mesen2）全队单实例：用前在 thread 报「谁在跑」，跑完报「已释放」；`rc=0` 但产物目录没有 `frames.jsonl`/`DONE` 视为被占，不得当作成功。
 3. **三级验收，缺一级不算完成：**
    - 卡级：`qaChecklist` 逐条过，**验收人独立跑**，未跑项在提交里显式声明「未跑」；
-   - 步骤级：按改动层选门禁——改参考投影跑 `seed`、改 game-core/game-data 跑 `trace`、改渲染跑 `visual`、任何提交前跑 `check`；
+   - 步骤级：按改动层选门禁——改参考投影跑 `seed`、改 legacy-core/game-data 跑 `trace`、改渲染跑 `visual`、任何提交前跑 `check`；
    - 里程碑级：L4 172 格 ratchet、room_sweep 三区 + 对照区、**TAS 整片回放（本文新增）**。
 4. **已知差异只进台账/基线。** 已知差异写入 `docs/bug-ledger.md`（`BUG-xxx`）或基线 `TOLERATED` 项；阈值/白名单**只增不改**，动白名单必须 Human 同意。
 5. **退回必须带 note。** 哪条判据没过、期望值 vs 实际值，写进卡 thread；不许口头/隐含退回。
@@ -65,7 +65,7 @@ python3 tools/movie_ref/movie_sched.py --inputlog movies/lordtom-metroid-100p.in
 
 ### §1.2 对拍粒度：比哪些面、按什么规则判等
 
-**逐帧面**（两侧同形，`crates/game-core/src/memmap/observe/frame_face.rs:32-35` 定义 watch 四段）：
+**逐帧面**（两侧同形，`crates/legacy-core/src/memmap/observe/frame_face.rs:32-35` 定义 watch 四段）：
 
 | 面 | 地址 | 字节 | 备注 |
 |---|---|---|---|
@@ -122,29 +122,29 @@ python3 tools/movie_ref/movie_sched.py --inputlog movies/lordtom-metroid-100p.in
 这里给出**机械口径**，替代手工从 unported 603 里挑「必经」：对整片素材跑 Rust 腿，`DIVERGENCES`（占位臂缺口记账，非致命）的唯一地址集就是这条路线实际踩到的未端口面。
 
 ```
-cargo build -p game-core --release --bin rust_screenshot     # 构建 provenance 必记，见下
+cargo build -p legacy-core --release --bin rust_screenshot     # 构建 provenance 必记，见下
 python3 tools/movie_ref/movie_sched.py --inputlog movies/eien86-6725M.inputlog --frames 28690 --capture-every 500 --capture-from 400 --out /tmp/tas-anyp-full.sched
 target/release/rust_screenshot --schedule /tmp/tas-anyp-full.sched --out /tmp/tas-anyp-full
 → [rust] 完成：产出 57 采集点，缺口阻塞 0 采集点
 → 缺口记账 63235/6 → /tmp/tas-anyp-full/eien86-6725M.divergences.json
 ```
 
-构建 provenance（2026-11-23 21:29 复核）：HEAD `915763b9` + 工作树（仅 `crates/game-core/src/bin/rust_screenshot.rs` 的注释差异），`target/release/rust_screenshot` sha256 `579a7b93ec218b070548d58fcfc11f24e83ca6a0d2c707dd43a62d812ca80515`，`cargo build -p game-core --release --bin rust_screenshot` 报 `Finished release profile`（0.64 s，无重编）。重建后复跑同一调度表：`real 0.347s`、`count=63235 unique=6`，六地址计数与下表逐项相同——本文的整片读数来自当前代码，不是旧二进制。
+构建 provenance（2026-11-23 21:29 复核）：HEAD `915763b9` + 工作树（仅 `crates/legacy-core/src/bin/rust_screenshot.rs` 的注释差异），`target/release/rust_screenshot` sha256 `579a7b93ec218b070548d58fcfc11f24e83ca6a0d2c707dd43a62d812ca80515`，`cargo build -p legacy-core --release --bin rust_screenshot` 报 `Finished release profile`（0.64 s，无重编）。重建后复跑同一调度表：`real 0.347s`、`count=63235 unique=6`，六地址计数与下表逐项相同——本文的整片读数来自当前代码，不是旧二进制。
 
 `divergences.json`：`count=63235, unique=6`，events 首 tick=466、末 tick=28690。首记帧取 `events` 里该 `addr` 首次出现的 `tick`（`python3 -c "import json;d=json.load(open(…));f={};[f.setdefault(e['addr'],e['tick']) for e in d['events']];print(f)"`，地址键为十进制：$CBEF=52207、$CBF9=52217、$CC36=52278、$CC98=52376、$CE25=52773、$FB7B=64379）。六个地址全部落在 bank7 固定区，逐个落点：
 
 | 地址 | 次数 | 首记帧 | Rust 落点 | 性质 |
 |---|---|---|---|---|
-| `$CC98` ×10,993 | 最多 | **466** | `crates/game-core/src/samus/physics.rs:1721-1722`（stand→run 转换径） | **逻辑**：站立/跑步状态分叉根（同帧 L4 状态直比：金 status=1+accelX=208，我 status=0+accelX=0） |
-| `$FB7B` ×49,029 | 第二 | **466** | `crates/game-core/src/enemy/slot_cycle.rs:156`（d05 bit5 静息位 + 坠落 delay 相位） | **逻辑**：敌槽 bit2/bit5 位源未定，坠落 delay 差 1 帧 |
-| `$CC36` ×3,150 | 第三 | **466** | `crates/game-core/src/samus/handler.rs:1225`（Samus 动作表转换） | **逻辑**：与 $CC98 同族的转换/写序面 |
-| `$CBEF` ×42 | 42 | **953** | `crates/game-core/src/samus/handler.rs:1492`（SFX_SamusBall） | 音频面（声包未端口） |
-| `$CBF9` ×1 | 1 | **685** | `crates/game-core/src/world/update.rs:213`（PowerUpMusic） | 音频面（声包未端口） |
-| `$CE25` ×20 | 20 | **2,163** | `crates/game-core/src/samus/physics.rs:1133`（IsSamusDead/CheckHealthBeep 死亡链） | **逻辑**：死亡/低血蜂鸣深件 |
+| `$CC98` ×10,993 | 最多 | **466** | `crates/legacy-core/src/samus/physics.rs:1721-1722`（stand→run 转换径） | **逻辑**：站立/跑步状态分叉根（同帧 L4 状态直比：金 status=1+accelX=208，我 status=0+accelX=0） |
+| `$FB7B` ×49,029 | 第二 | **466** | `crates/legacy-core/src/enemy/slot_cycle.rs:156`（d05 bit5 静息位 + 坠落 delay 相位） | **逻辑**：敌槽 bit2/bit5 位源未定，坠落 delay 差 1 帧 |
+| `$CC36` ×3,150 | 第三 | **466** | `crates/legacy-core/src/samus/handler.rs:1225`（Samus 动作表转换） | **逻辑**：与 $CC98 同族的转换/写序面 |
+| `$CBEF` ×42 | 42 | **953** | `crates/legacy-core/src/samus/handler.rs:1492`（SFX_SamusBall） | 音频面（声包未端口） |
+| `$CBF9` ×1 | 1 | **685** | `crates/legacy-core/src/world/update.rs:213`（PowerUpMusic） | 音频面（声包未端口） |
+| `$CE25` ×20 | 20 | **2,163** | `crates/legacy-core/src/samus/physics.rs:1133`（IsSamusDead/CheckHealthBeep 死亡链） | **逻辑**：死亡/低血蜂鸣深件 |
 
-`unported!` 硬桩（`crates/game-core/src/gap.rs:27`，记录后 panic）本次**未触发**：全片 exit 0、`缺口阻塞 0 采集点`。也就是说，对 any% 这条路线，硬桩不是瓶颈，六个软缺口才是。
+`unported!` 硬桩（`crates/legacy-core/src/gap.rs:27`，记录后 panic）本次**未触发**：全片 exit 0、`缺口阻塞 0 采集点`。也就是说，对 any% 这条路线，硬桩不是瓶颈，六个软缺口才是。
 
-**通关未证（失败判据 F4 的边界）**：末帧状态 `GAME_MODE($001D)=0`、`X($030E)=04`（`crates/game-core/src/ram_map.rs:163` `SAMUS_X=0x030E`；ROM 侧 `refs/m1disasm/SRC/constants_ram.asm:238` `x db ;$030E`）、`health=$0106=64`、`AT_ENDING($6883)=0`，即**没有到达结局状态**；f28,400 的采集图显示角色仍在中后期房间（不是结局画面）。因此「能跑完 28,690 帧输入」≠「能通关」，W3 明确判未满足。
+**通关未证（失败判据 F4 的边界）**：末帧状态 `GAME_MODE($001D)=0`、`X($030E)=04`（`crates/legacy-core/src/ram_map.rs:163` `SAMUS_X=0x030E`；ROM 侧 `refs/m1disasm/SRC/constants_ram.asm:238` `x db ;$030E`）、`health=$0106=64`、`AT_ENDING($6883)=0`，即**没有到达结局状态**；f28,400 的采集图显示角色仍在中后期房间（不是结局画面）。因此「能跑完 28,690 帧输入」≠「能通关」，W3 明确判未满足。
 
 ```
 target/release/rust_screenshot --schedule /tmp/tas-anyp-full.sched --out /tmp/tas-anyp-full2 --state-out /tmp/tas-anyp-full2.state.jsonl
@@ -201,9 +201,9 @@ PY
 |---|---|---|---|---|
 | M0 | 素材定谳（改名/重落 provenance、补 fm2 自检、TAS 用例入 `cases/`） | `movie_sched.py` 对 any% 与 100% 都输出「零容差」且 exit 0；`cases/` 新增 1 个 inputlog 用例可跑 | 1–2 | 无；写面 `movies/`+`tools/`（或 `cases/`+`tools/`） |
 | M1 | 整片逐帧对拍工具（emu 全 RAM watch + Rust `--state-out` 指纹 + 首分歧定位） | 命令输出 `frames=28690 first_div=<帧或 none> unexplained=<n>`；首分歧帧两侧 dump 落盘 | 2 | M0；写面 `tools/` |
-| M2 | any% 首分歧清零（按根因拆：`$CC98/$CC36` 站立↔跑步、`$FB7B` 敌槽位/坠落 delay、`$CE25` 死亡链；音频两项按 BUG-090 豁免） | 整片 `first_div=none over 28690 frames`，采集点像素 0 | 4–8 | M1；写面 `crates/game-core/src/samus/`、`enemy/`（按根因分卡，不并发同目录） |
+| M2 | any% 首分歧清零（按根因拆：`$CC98/$CC36` 站立↔跑步、`$FB7B` 敌槽位/坠落 delay、`$CE25` 死亡链；音频两项按 BUG-090 豁免） | 整片 `first_div=none over 28690 frames`，采集点像素 0 | 4–8 | M1；写面 `crates/legacy-core/src/samus/`、`enemy/`（按根因分卡，不并发同目录） |
 | M3 | L4 6 格清零（已有 #11/#12/#10/#6） | `python3 tools/l4_diff_run.py run-all` → diff 0 / 172 格 | 0 新增（已有卡） | 无；与 M1/M2 并列 |
-| M4 | 100% 整片（fm2 自检 + f22,449 起 2P 段口径） | `frames=120540 first_div=none`（P1+P2） | 3–5 | M1、M2；写面 `tools/`+`crates/game-core/src/input/` |
+| M4 | 100% 整片（fm2 自检 + f22,449 起 2P 段口径） | `frames=120540 first_div=none`（P1+P2） | 3–5 | M1、M2；写面 `tools/`+`crates/legacy-core/src/input/` |
 | M5 | 可玩证据（W1–W5：状态机到结局、密码 14/14、人测） | 末帧 `AT_ENDING=1`；`run case-password-justin` 14/14；人测记录 1 份 | 2–3 | M2/M3；写面 `docs/findings/` |
 | M6 | 架构收口（typed-first 规约、门禁复核） | `python3 gates/cli.py check` → PASS 23/FAIL 0；`no-env-hooks`、`arch-contract`、`data-boundary` 均 PASS | 1–2 | 全文；写面 `docs/design/` |
 
@@ -219,7 +219,7 @@ PY
 |---|---|---|---|
 | A1 | FC 内存投影只到 memmap 边界：业务代码不直接按裸地址读写，typed 域走 `memmap`/`ram_map` | `python3 gates/cli.py status` 的 `no-raw-addr`（typed 域 518/524 处 /23 文件，具名常量 151/151） | PASS（裸地址仍在棘轮内） |
 | A2 | 无逻辑层 env 诊断钩子；诊断走启动参数或独立测试 | `no-env-hooks` 门禁（白名单 1 处=资产包定位） | PASS |
-| A3 | 平台依赖隔离：game-core 无平台依赖，平台实现独立 crate | `arch-contract`（G11 依赖方向判据已按 m21400 移除，重构期放开）+ `crates/` 目录结构 | PASS（口径弱化，见下） |
+| A3 | 平台依赖隔离：legacy-core 无平台依赖，平台实现独立 crate | `arch-contract`（G11 依赖方向判据已按 m21400 移除，重构期放开）+ `crates/` 目录结构 | PASS（口径弱化，见下） |
 | A4 | 数据边界：ROM 字节入口只在 `extract.rs`/`pack-tool`，其他 crate 不接收 ROM 字节 | `tools-boundary`（ROM 字节入口仅 2 处）+ `data-boundary`（7 条登记：data 0/fixture 5/symbol 2） | PASS（2 处 fixture 类待挪，WARN） |
 | A5 | 门禁 ratchet 只升不降；已知差异一律进台账 | `gates/cli.py check` → PASS 23/FAIL 0/SKIP 3/TOLERATED 1（2026-11-23 21:22 实测 22.47 s） | PASS |
 | A6 | TAS 对拍工具不持有判定权，判定逻辑在 `gates/` | 本文 §1.2 的判等规则将来落到 `gates/` 的 TAS 层；`tools/` 只产出 dump | 待做（M1） |
@@ -268,12 +268,12 @@ python3 gates/cli.py check
 
 | # | 原稿 | 现稿 | 取证命令 |
 |---|---|---|---|
-| 1 | §2.2 整片读数用的 `target/release/rust_screenshot` 未记构建来源 | 补构建 provenance（HEAD `915763b9` + 仅注释差异、sha256 `579a7b93…`、`Finished release profile`、重建后复跑同数） | `cargo build -p game-core --release --bin rust_screenshot`；`sha256sum target/release/rust_screenshot`；重跑 `real 0.347s`、`63235/6` |
+| 1 | §2.2 整片读数用的 `target/release/rust_screenshot` 未记构建来源 | 补构建 provenance（HEAD `915763b9` + 仅注释差异、sha256 `579a7b93…`、`Finished release profile`、重建后复跑同数） | `cargo build -p legacy-core --release --bin rust_screenshot`；`sha256sum target/release/rust_screenshot`；重跑 `real 0.347s`、`63235/6` |
 | 2 | §2.2 首记帧写「466 前后」「—」 | 六个地址的首记 tick 精确值：$FB7B/$CC36/$CC98 = 466、$CBF9 = 685、$CBEF = 953、$CE25 = 2,163 | 从 `divergences.json` 的 `events` 取每 addr 首个 tick（地址十进制键见 §2.2） |
 | 3 | §2.3 引落盘 json 的 counts（candidate 147 / unported 608），与当前命令口径不一致且未说明 | 改用 `--stats` 现算 380/152/603，并注明落盘 json 是陈旧快照、引用以现算为准 | `python3 tools/routine_inventory.py --stats` |
 | 4 | §1.2 未说明 2,316 B 是判等面还是落盘量 | 补 `--state-out` 实测：每帧 ≈20,554 B、any% 28,580 行 = 587,508,069 B；2,316 B 是判等面（wram 只判 typed 224 B） | `--state-out /tmp/tas-anyp-full2.state.jsonl` + `ls -la` + 单行解析 |
 
 另：若拆骨的打回理由是上述之外的一条，请把判据（哪一节、期望 vs 实际、复现命令）贴进本任务 thread，我按同口径再改；在没有理由文本的情况下我不改结论性判断（口径、判等规则、里程碑排序）。
-| 5 | §2.2 末帧写 `X=04` 但内联脚本不输出它（拆骨 seq4 打回）：数字本身没错（$030E SAMUS_X=4），错在没有来源可复现 | 改 `X($030E)=04` 并给常量/ROM 指针；内联脚本加 `ir[0x30E-0x100]` 输出，现一行复现 `→ 28690 mode= 0 X= 4 health= 64 ending= 0` | 内联脚本（§2.2）；`crates/game-core/src/ram_map.rs:163`；`refs/m1disasm/SRC/constants_ram.asm:238` |
+| 5 | §2.2 末帧写 `X=04` 但内联脚本不输出它（拆骨 seq4 打回）：数字本身没错（$030E SAMUS_X=4），错在没有来源可复现 | 改 `X($030E)=04` 并给常量/ROM 指针；内联脚本加 `ir[0x30E-0x100]` 输出，现一行复现 `→ 28690 mode= 0 X= 4 health= 64 ending= 0` | 内联脚本（§2.2）；`crates/legacy-core/src/ram_map.rs:163`；`refs/m1disasm/SRC/constants_ram.asm:238` |
 | 6 | §1.1「1,993 处不同（首差 f=227）」没写口径（拆骨 seq4 建议 1） | 写明帧级/0-based/跳过 9 行头，并警告按原始文本行比会得另一组数 | `tools/movie_check.py` 的 `p1_truth` + inputlog 首列逐帧比 → 1,993 帧、首差 0-based 227 |
 | 7 | §1.2 W1 把单次 0.39 s 当定值（拆骨 seq4 建议 2） | 改「≈0.3–0.4 s（机时波动）」，并记拆骨同机 0.31 s | 同一调度表两次读数 |

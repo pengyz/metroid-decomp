@@ -47,7 +47,7 @@ for bank,name in [(1,'Br'),(2,'No'),(3,'To'),(4,'Kr'),(5,'Ri')]:
 
 ## 3. 影响面（未测，需 L4 验）
 
-`crates/game-core/src/enemy/common.rs::enemy_get_delta_xy` 用
+`crates/legacy-core/src/enemy/common.rs::enemy_get_delta_xy` 用
 `enemy_movement_ptrs(area)` 取表、按 `index*2 + facing` 索引 `u16`。
 36 B ⇒ 只有索引 0..8 可解析；索引 9..17 取到越界/填充值，实现里回落到固定串。
 Brinstar 的 `EnemyMovementChoices` 有 15 项（`AreaBrEnMovChoices` 30 B =

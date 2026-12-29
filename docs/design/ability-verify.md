@@ -1,7 +1,7 @@
 # 能力验收入口：`--start-preset` 能力预设 + 场景（#237）
 
 > 目标：让 Human 能「快速验证特定功能」（导弹发射/下落、高跳、球炸弹、跳跃攻击），
-> 不再每次从冷启动一路打到道具房。入口=PC 壳的 `--start-preset`（不动 `game-core` 逻辑）。
+> 不再每次从冷启动一路打到道具房。入口=PC 壳的 `--start-preset`（不动 `legacy-core` 逻辑）。
 
 ## §0 现状（改前）
 
@@ -46,7 +46,7 @@ CSV 头部尾部追加 5 列（旧消费方按前置列索引解析不受影响�
 
 红/绿（改前必红）：
 - `src/script.rs::tests_ability_presets::ability_presets_exist_with_rom_backed_fixtures`：实现前报 `未知预设 "missile-start"`（FAILED），实现后 passed。
-- `crates/game-core/src/samus/handler.rs::tests_shoot_aim::missile_launch_decrements_count_and_fills_slot_13`：**改前红**——`apply_missile_launch` 把 `0xD0` 当槽号，`mem.object` 断言 panic（实测 `对象槽号越界：208`）；改 `slot >> 4` 后 passed，并断言 `MissileCount 3→2`、槽 13 `status=0x0B`、`anim=0x8D`。
+- `crates/legacy-core/src/samus/handler.rs::tests_shoot_aim::missile_launch_decrements_count_and_fills_slot_13`：**改前红**——`apply_missile_launch` 把 `0xD0` 当槽号，`mem.object` 断言 panic（实测 `对象槽号越界：208`）；改 `slot >> 4` 后 passed，并断言 `MissileCount 3→2`、槽 13 `status=0x0B`、`anim=0x8D`。
 - `pickup/spawn.rs` 两条：导弹罐 `$6879/$687A` 各 +5（旧形写 `$6877`）、能量罐读写 `$6877`（旧形读 `$6874`）；`missile_pickup_grants_count_and_max_via_update` 走完整 `update_all_power_ups` 链（摆 `PowerUps.0` 槽 + 实心块门字节 + Samus 同点）断言 `Some(0x09)`、`0A→0F`、`$6877` 不变、槽清空。
 
 ## §3.1 `missile-drop` 场景怎么摆（不靠物品房）
@@ -66,7 +66,7 @@ CSV 头部尾部追加 5 列（旧消费方按前置列索引解析不受影响�
 
 ## §4 已修复（本树，未提交前为待提）
 
-原 §4 的三处槽号错位已改为 `mem.object(slot >> 4)`（`crates/game-core/src/samus/handler.rs:415/431/441`）：
+原 §4 的三处槽号错位已改为 `mem.object(slot >> 4)`（`crates/legacy-core/src/samus/handler.rs:415/431/441`）：
 
 ```rust
 // 槽号换算：slot 是对象 RAM 偏移低字节（0xD0/0xE0/0xF0 = 13/14/15 槽），
@@ -85,7 +85,7 @@ CSV 头部尾部追加 5 列（旧消费方按前置列索引解析不受影响�
 
 - 写面内：`crates/game-shell/game-shell-pc/src/script.rs`、`tools/scenarios/`、本文件。
 - 越界（如实披露，请追认）：
-  - `crates/game-core/src/samus/handler.rs`：3 处 `mem.object(slot >> 4)` + 1 条红测试（发射链缺陷，卡面原写「不改 game-core」）。
-  - `crates/game-core/src/pickup/spawn.rs`：弹药 `$6879/$687A`、能量罐 `$6877`（拾取链缺陷）。
+  - `crates/legacy-core/src/samus/handler.rs`：3 处 `mem.object(slot >> 4)` + 1 条红测试（发射链缺陷，卡面原写「不改 legacy-core」）。
+  - `crates/legacy-core/src/pickup/spawn.rs`：弹药 `$6879/$687A`、能量罐 `$6877`（拾取链缺陷）。
   - `crates/game-shell/game-shell-pc/src/main.rs`：`StartPreset.pos: Option` 的 2 行适配（改 `pos` 后不写编译不过）。
-- 无 env 钩子；`cargo test -p game-core --lib`、`-p game-shell-pc --lib` 与 `gates/cli.py check` 见交付说明。
+- 无 env 钩子；`cargo test -p legacy-core --lib`、`-p game-shell-pc --lib` 与 `gates/cli.py check` 见交付说明。

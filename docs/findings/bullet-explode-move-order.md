@@ -28,7 +28,7 @@ f2136  emu 4/214, 4/212 ; rust 4/210, 4/208
 
 ## 3. 根因
 
-`crates/game-core/src/weapon/projectile.rs::update_bullet` 旧形：
+`crates/legacy-core/src/weapon/projectile.rs::update_bullet` 旧形：
 
 ```rust
 let mut collided = false;
@@ -65,7 +65,7 @@ let mut collided = false;              // ← 只由瓦判置位
 { /* CollisionWithBG：空气⇒bullet_move；固实⇒collided=true */ }
 ```
 
-单测（`crates/game-core/src/weapon/projectile.rs::tests_bullet_explode_order`）：
+单测（`crates/legacy-core/src/weapon/projectile.rs::tests_bullet_explode_order`）：
 
 - `hit_sprite_then_move_when_air_ahead`：isHit=1 且前方 `$A0` ⇒ `status=4` **且** `x 210→214`
 - `hit_sprite_then_stop_when_solid_ahead`：isHit=1 且前方 `$01` ⇒ `status=4` 且 `x` 不动

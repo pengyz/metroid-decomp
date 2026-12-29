@@ -36,7 +36,7 @@
 
 - inputlog 第 `f` 行 = Rust 帧 `f` 消费的输入（`tools/tas_replay_diff.py:639-643`）；
 - emu 的 `Joy1Status[f]` 采的是**应用前**输入，等价 inputlog 第 `f−1` 行（同文件 `:275` 注释）；
-- Rust 的 `frame_index` 在 tick 开头 `+1`，随后才查 oracle 表（`crates/game-core/src/frame/engine.rs:138-141`）⇒ 表里的 `T` 命中 Rust 帧 `T`。
+- Rust 的 `frame_index` 在 tick 开头 `+1`，随后才查 oracle 表（`crates/legacy-core/src/frame/engine.rs:138-141`）⇒ 表里的 `T` 命中 Rust 帧 `T`。
 
 由此，`apply` 必须与 Rust 帧号/ inputlog 行号同锚；`compare=hf−1` 才使 `apply` 落在正确行。
 

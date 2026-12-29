@@ -46,6 +46,6 @@
 
 ## 5. 回归
 
-- 工作树已回滚到 `252ebf2b`（实验代码未提交）；`cargo test -p game-core --lib` 1240 passed；
+- 工作树已回滚到 `252ebf2b`（实验代码未提交）；`cargo test -p legacy-core --lib` 1240 passed；
   无表 2400 f1861 8 B/536/2368 不变；三区音频 3/3；`check` PASS24/0/3/1。
 - 真正实现需要下一张卡（迭代调度层），已在本 findings 给出文件:行与最小实验集。

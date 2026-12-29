@@ -17,7 +17,7 @@
 | 口径 | FC($2D) 自校验 | 判定 |
 |---|---|---|
 | A. f 键直比 | **破裂**（f=8 起 FC 不等） | 伪偏移源（l3-b 已更正同款） |
-| B. 行序+head_skip（manifest 旧口径） | **破裂**（首对 FC 01/00） | samus-move3 game-core 腿未声明（rows=null） |
+| B. 行序+head_skip（manifest 旧口径） | **破裂**（首对 FC 01/00） | samus-move3 legacy-core 腿未声明（rows=null） |
 | **C. FC($2D) 迭代序配对** | **全程逐对相等 ✓** | **真对齐单位=游戏迭代** |
 
 - **asm 铁证**（prg7_engine.asm:199-223 MainLoop C0BC 体）：`jsr CheckBankSwitch`→

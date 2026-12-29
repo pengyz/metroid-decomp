@@ -10,7 +10,7 @@
 |---|---|
 | ① 夹具 v11 状态设置→DSL | **机制就绪**：`fixture <帧> <addr> <值> [invariant\|evolving]`（设计 §3 F_a 注入模型）——scenario_run DSL + scenario_capture F_a 写入（采样前注入，断言 (b) F_a+1 读回口径）+ run.json 记录。**本场景不需要**：解锁序列（start/a/start G4 A1）自然达态；夹具备用于密码链覆盖不到的态（位置/中间态） |
 | ② oracle 腿 capture | **spin-exit 采样**（task-24 同源）；manifest 案+换锚；run1/run2 对称 |
-| ③ game-core 腿接口 | l3-dump 就绪+**引爆面实证**：`unported @ bank07:B31B`（nmi.rs:184——移动链首缺口）=task-11 前置证据 |
+| ③ legacy-core 腿接口 | l3-dump 就绪+**引爆面实证**：`unported @ bank07:B31B`（nmi.rs:184——移动链首缺口）=task-11 前置证据 |
 | ④ 恒 1 断言/键集白名单 | 随案声明（legs.*.sample_point=spin-exit ⇒ 恒 1 门控激活；frame_keys 白名单在 manifest） |
 
 ## 2. 双跑对称（判据①，输出原文）
@@ -28,13 +28,13 @@ head_skip=1（首行 FC=00，boot-title 同款）。
 
 ## 3. 双腿采样同源（判据②）
 
-oracle=spin-exit（$C0D3）/game-core=spin 出口缝（tick_frame_with，NMI 后/帧工作前）
+oracle=spin-exit（$C0D3）/legacy-core=spin 出口缝（tick_frame_with，NMI 后/帧工作前）
 ——task-24 迁移面同源；恒 1 断言门控随 legs.*.sample_point 激活。
 
 ## 4. 引爆面（判据③，task-11 前置证据）
 
 ```
-unported @ bank07:B31B（crates/game-core/src/frame/nmi.rs:184）
+unported @ bank07:B31B（crates/legacy-core/src/frame/nmi.rs:184）
 ```
 
 移动链首缺口=NMI 路径 bank7:B31B 例行——**task-11（移动面移植）的排程坐标**；

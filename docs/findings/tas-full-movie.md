@@ -10,7 +10,7 @@
 | 项 | 值 |
 |---|---|
 | emu 腿 | **FCEUX 2.2.3（wine）全片 dump**（#315 `rams120540.bin`，246,865,920 B，sha `4270e29f…579f`；frame n 在 `(n-1)*2048`，`$0000-$07FF`） |
-| Rust 腿 | 当前 HEAD 全片 state（`game-core` rust leg，复用 #184 同输入 `scenario-rust.sched`；120,332 行，2.47 GB，77 s） |
+| Rust 腿 | 当前 HEAD 全片 state（`legacy-core` rust leg，复用 #184 同输入 `scenario-rust.sched`；120,332 行，2.47 GB，77 s） |
 | 判等面 | **`$0400-$04FF`**（与 TAS 报告 `range` 口径一致；FCEUX dump 是整页，本报告只判该窗） |
 | Rust 缺帧 | 208 帧（`2,4,5,6,12,13,21,22,24…`，boot 未 tick；列出前 20 见 report） |
 | 命令 | `python3 tools/fceux_ram_diff.py --fceux analysis/verify/315/full/rams120540.bin --rust analysis/verify/317/rust/rust.state.jsonl --frames 120540 --out analysis/verify/317/a/report.json` |
