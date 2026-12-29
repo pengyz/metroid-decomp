@@ -105,9 +105,9 @@
 
 说明：
 - 对角按钮状态独立于瞄准方向：`Player` 增加瞬态 `diagonal_aim_state: DiagonalAim { None, Up, Down }`（默认 `None`），对齐 MZM `gSamusWeaponInfo.diagonalAim`（`refs/mzm/src/samus.c:2957-2995` 设置，`:3122` 在按钮未按住时清为 `DIAG_AIM_NONE`；`SPOSE_MORPH_BALL`/`SPOSE_SKIDDING` 切换时也清，`:2281`/`:2287`）。区分「首次按住 diagonal（state=None）」「已按 diagonal+up（state=Up）」「已按 diagonal+down（state=Down）且松开 down 仍保持斜下」三种情况。
-- 「空中」映射 MZM 的 MIDAIR/STARTING_SPIN_JUMP/SPINNING/SPACE_JUMPING/SCREW_ATTACKING/AIMING_WHILE_HANGING；本仓当前可到达的空中态为 `Jumping`/`JumpingAimingUp`，以及旋转跳空中阶段的 `Rolling`（滚球无环臂，瞄准保持 Forward）。太空跳/螺旋攻击属本仓尚未实现的 MZM 能力，不在本阶段测试列中。
+- 「空中」映射 MZM 的 MIDAIR/STARTING_SPIN_JUMP/SPINNING/SPACE_JUMPING/SCREW_ATTACKING/AIMING_WHILE_HANGING；本仓当前可到达的空中态为 `Jumping`/`JumpingAimingUp`、跑跳/走下平台的 `Running` 空中（`tick_running_air`，接入 `modern_air_aim`），以及旋转跳空中阶段的 `Rolling`（滚球无环臂，瞄准保持 Forward）。太空跳/螺旋攻击属本仓尚未实现的 MZM 能力，不在本阶段测试列中。
 - 现有 `PlayerAction::AimingUp`/`JumpingAimingUp` 只在正上瞄准时使用；斜向/向下瞄准期间保持原动作并通过瞬态字段 `ModernAim { Forward, Up, DiagonalUp, DiagonalDown, Down }` 供开火与渲染读取，不改 `PlayerAction` 词表与存档编码。
-- `crouch_timer` 同时服务站起计时与「站起后短时间内不立刻向上瞄准」（MZM `SamusAimCannon :3030-3041`）；站起后 timer 按 MZM `SamusStanding :4090-4091` 每帧递减到 0。
+- `crouch_timer` 同时服务站起计时与「站起后短时间内不立刻向上瞄准」（MZM `SamusAimCannon :3030-3041`）。按 MZM `SamusSetPose(SPOSE_STANDING)`（`refs/mzm/src/samus.c:2240-2247`），前姿态为 `CROUCHING`/`SHOOTING_AND_CROUCHING` 时置 `timer=6`；`SamusStanding`（`:4100-4101`）每帧先递减再调用 `SamusAimCannon`（`:3034`，`timer==0 && KEY_UP` 才正上）。即下蹲按上站起后：站起当帧 `timer=6`、`aim=Forward`（若按住上则保持 `Standing`），之后连续 5 个检查帧 `timer` 5→1 仍 `Forward`，第 6 个检查帧 `timer=0` 后才允许 `Up`/`AimingUp`。其他姿态切换（进入 `Running`/`AimingUp`/`Rolling`/`Jumping`、落地/停步 `settle_to_stand`）按 `SamusCopyData` 重置 `timer=0`。
 - 空中瞄准仅在 `rules.enabled && rules.air_down_aim`（向下/斜下）或 `diagonal_aim`（斜向）开启时生效；默认关闭不影响现有 `AimingUp`/`JumpingAimingUp`。
 
 ### 4.5 开火与弹道

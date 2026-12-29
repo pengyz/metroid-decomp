@@ -1540,8 +1540,10 @@ impl Player {
         // 中心回到站立位置（顶 y-15、底 y+15）。
         self.position.y -= i32::from(CROUCH_CENTER_SHIFT);
         self.modern_pose = ModernPose::Standing;
-        // MZM `SamusStanding` 每帧递减 `timer`：站起时保留计时值（不清零），
-        // 因而站起后短时间内不会立刻正上瞄准。
+        // MZM `SamusSetPose(SPOSE_STANDING)`：前 pose 为 CROUCHING / SHOOTING_AND_CROUCHING
+        // 时置 `timer=6`（`refs/mzm/src/samus.c:2240-2247`），站起后 6 帧内不立刻正上瞄准；
+        // `SamusStanding` 每帧先递减（`:4100-4101`）再 `SamusAimCannon`（`:3034`）。
+        self.modern_crouch_timer = 6;
         let modern_aim_active = self.modern_rules.diagonal_aim_active();
         if modern_aim_active {
             let (aim, state) = resolve_modern_aim(
@@ -2576,6 +2578,8 @@ impl Player {
     }
 
     fn apply_jump_velocity(&mut self) {
+        // 进入 Jumping 姿态：按 MZM `SamusSetPose` 重置 `timer=0`。
+        self.modern_crouch_timer = 0;
         self.set_jump_animation(ANIM_JUMP);
         self.jump_displacement = 0;
         self.velocity_y.set_int(JUMP_INITIAL_INT);
@@ -2634,6 +2638,27 @@ impl Player {
     }
 
     fn settle_to_stand(&mut self, held: &Buttons, play_footstep: bool) {
+        // 姿态切换按 MZM `SamusCopyData` 重置 `timer=0`。
+        self.modern_crouch_timer = 0;
+        // 落地/停步回到 Standing/AimingUp：按 MZM LANDING/STANDING 行重算当前帧现代瞄准，
+        // 避免空中 Down/DiagonalDown 瞬态残留一帧（verifier-p1-m5 P2）。
+        let modern_aim_active = self.modern_rules.diagonal_aim_active();
+        if modern_aim_active {
+            let (aim, state) = resolve_modern_aim(
+                AimPose::Standing,
+                held.up,
+                held.down,
+                false,
+                self.modern_input.diagonal_aim,
+                self.modern_aim,
+                self.diagonal_aim_state,
+                0,
+            );
+            self.modern_aim = aim;
+            self.diagonal_aim_state = state;
+        } else {
+            self.modern_aim = ModernAim::Forward;
+        }
         // 旧 `SetSamusStand`：SamusAccelX==0 时播一次 SamusWalk 脚步音；
         // `SetSamusStand_NoFootstep` 路径（Running 停步）显式关掉。
         if play_footstep && self.accel_x == 0 {
@@ -2641,7 +2666,12 @@ impl Player {
         }
         self.clear_horizontal();
         self.anim_delay = 0;
-        if held.up {
+        let aim_up = if modern_aim_active {
+            self.modern_aim == ModernAim::Up
+        } else {
+            held.up
+        };
+        if aim_up {
             self.set_aiming_pose();
         } else {
             self.action = PlayerAction::Standing;
@@ -2651,12 +2681,15 @@ impl Player {
     }
 
     fn set_aiming_pose(&mut self) {
+        self.modern_crouch_timer = 0;
         self.action = PlayerAction::AimingUp;
         // 旧 `SetSamusPntUp` → `SetSamusAnim(SamusPntUp)`（reset=index、delay=0）。
         self.set_samus_anim(ANIM_POINT_UP);
     }
 
     fn set_run_pose(&mut self) {
+        // 姿态切换按 MZM `SamusCopyData` 重置 `timer=0`。
+        self.modern_crouch_timer = 0;
         // 旧 `SetSamusRun 07:CC98`：每次进入 Running / Running 中转身均重载
         // `WalkSoundDelay=9`；若此前 `animResetIndex` 既非 `SamusStand`(7) 也非
         // `SamusPntUp`(39)（即从跑动/空中转入，含转身）→
@@ -6320,12 +6353,21 @@ mod tests {
         let _ = player.tick(&edge_intent(up, &mut prev), &layout);
         assert_eq!(player.modern_pose, ModernPose::Crouching);
 
-        // 无锁定时按上站起并映射回 AimingUp。
+        // 无锁定时按上站起：按 MZM `SamusSetPose` timer=6，先回到 Standing，6 帧后才 AimingUp。
         player.diagonal_aim_state = DiagonalAim::None;
         player.modern_aim = ModernAim::Forward;
         prev = Buttons::none();
         let _ = player.tick(&edge_intent(up, &mut prev), &layout);
         assert_eq!(player.modern_pose, ModernPose::Standing);
+        assert_eq!(player.modern_crouch_timer, 6);
+        assert_eq!(player.action, PlayerAction::Standing);
+        for expected in (1..=5u8).rev() {
+            let _ = player.tick(&edge_intent(up, &mut prev), &layout);
+            assert_eq!(player.modern_crouch_timer, expected);
+            assert_eq!(player.action, PlayerAction::Standing);
+        }
+        let _ = player.tick(&edge_intent(up, &mut prev), &layout);
+        assert_eq!(player.modern_crouch_timer, 0);
         assert_eq!(player.action, PlayerAction::AimingUp);
     }
 
@@ -7197,10 +7239,22 @@ mod tests {
             down: true,
             ..Buttons::none()
         };
+        // 站起瞬间 timer=6：6 帧内保持 Standing（不立刻 AimingUp），也不得进 NES Rolling。
         let _ = player.tick(&edge_intent(up_down, &mut prev), &layout);
         assert_eq!(player.modern_pose, ModernPose::Standing);
+        assert_eq!(player.modern_crouch_timer, 6);
+        assert_eq!(player.action, PlayerAction::Standing);
+        for expected in (1..=5u8).rev() {
+            let _ = player.tick(&edge_intent(up_down, &mut prev), &layout);
+            assert_eq!(player.modern_crouch_timer, expected);
+            assert_eq!(player.action, PlayerAction::Standing);
+            assert_eq!(player.modern_pose, ModernPose::Standing);
+        }
+        // timer 归零后进入 AimingUp；继续按住 up+down（无 changed.down 边沿）
+        // 不得经 `tick_aiming_up` 直接进 NES Rolling。
+        let _ = player.tick(&edge_intent(up_down, &mut prev), &layout);
+        assert_eq!(player.modern_crouch_timer, 0);
         assert_eq!(player.action, PlayerAction::AimingUp);
-        // 继续按住 up+down（无 changed.down 边沿）不得经 `tick_aiming_up` 直接进 NES Rolling。
         for _ in 0..4 {
             let _ = player.tick(&edge_intent(up_down, &mut prev), &layout);
             assert_eq!(player.action, PlayerAction::AimingUp);
@@ -7232,6 +7286,42 @@ mod tests {
             }
         }
         assert!(landed, "应能落回地面");
+    }
+
+    #[test]
+    fn modern_running_air_aims_down_and_fires_downwards() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        player.action = PlayerAction::Running;
+        player.position.y = 80;
+        player.accel_y = FALL_ACCEL;
+        player.velocity_y = Fixed::from_int(1);
+        let mut prev = Buttons::none();
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
+        assert_eq!(player.modern_aim, ModernAim::Down);
+        assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Downwards));
+        assert_eq!(player.action, PlayerAction::Running);
+    }
+
+    #[test]
+    fn modern_landing_resets_air_aim_before_standing() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        player.action = PlayerAction::Jumping;
+        player.position.y = 80;
+        player.accel_y = 0;
+        player.velocity_y = Fixed::from_int(1);
+        player.modern_aim = ModernAim::DiagonalDown;
+        let mut prev = Buttons::none();
+        // accel_y == 0 且无输入：落地 settle_to_stand 后不得残留空中斜下瞄准。
+        let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(player.modern_aim, ModernAim::Forward);
     }
 
     #[test]
@@ -7413,7 +7503,7 @@ mod tests {
     }
 
     #[test]
-    fn modern_stand_from_crouch_keeps_timer_and_delays_up_aim() {
+    fn modern_stand_from_crouch_sets_mzm_timer_six_and_delays_up_aim() {
         let layout = floor_room();
         let mut player = modern_player(ModernRules::phase1());
         let mut prev = Buttons::none();
@@ -7422,29 +7512,52 @@ mod tests {
             ..Buttons::none()
         };
         let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-        // 按住前进方向 2 tick 使 timer=2。
-        for _ in 0..2 {
-            let _ = player.tick(&edge_intent(right_only(), &mut prev), &layout);
-        }
-        assert_eq!(player.modern_crouch_timer, 2);
-        // 按上站起：timer 保留（>0），站起当帧不立刻正上瞄准。
+        // 蹲着按 up（进入时 timer=0）：按 MZM `SamusSetPose(SPOSE_STANDING)` 置 timer=6。
         let up = Buttons {
             up: true,
             ..Buttons::none()
         };
         let _ = player.tick(&edge_intent(up, &mut prev), &layout);
         assert_eq!(player.modern_pose, ModernPose::Standing);
-        assert_eq!(player.modern_crouch_timer, 2);
+        assert_eq!(player.modern_crouch_timer, 6);
         assert_eq!(player.modern_aim, ModernAim::Forward);
         assert_eq!(player.action, PlayerAction::Standing);
-        // 继续按住 up：timer 2→1 仍 Forward；下一 tick timer 1→0 后才 Up。
-        let _ = player.tick(&edge_intent(up, &mut prev), &layout);
-        assert_eq!(player.modern_crouch_timer, 1);
-        assert_eq!(player.modern_aim, ModernAim::Forward);
+        // 继续按住 up：`SamusStanding` 每帧先递减再瞄准，6 帧后才允许正上。
+        for expected in (1..=5u8).rev() {
+            let _ = player.tick(&edge_intent(up, &mut prev), &layout);
+            assert_eq!(player.modern_crouch_timer, expected);
+            assert_eq!(player.modern_aim, ModernAim::Forward);
+            assert_eq!(player.action, PlayerAction::Standing);
+        }
         let _ = player.tick(&edge_intent(up, &mut prev), &layout);
         assert_eq!(player.modern_crouch_timer, 0);
         assert_eq!(player.modern_aim, ModernAim::Up);
         assert_eq!(player.action, PlayerAction::AimingUp);
+    }
+
+    #[test]
+    fn modern_crouch_timer_stand_from_forward_hold_also_resets_six() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        let mut prev = Buttons::none();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        // 按住前进方向 2 tick 使 timer=2，然后按上站起：timer 被重置为 6。
+        for _ in 0..2 {
+            let _ = player.tick(&edge_intent(right_only(), &mut prev), &layout);
+        }
+        assert_eq!(player.modern_crouch_timer, 2);
+        let up = Buttons {
+            up: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(up, &mut prev), &layout);
+        assert_eq!(player.modern_pose, ModernPose::Standing);
+        assert_eq!(player.modern_crouch_timer, 6);
+        assert_eq!(player.modern_aim, ModernAim::Forward);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! 帧号 1-based；窗口重叠按位或。不同时解析只供 legacy 宿主的房间/内存注入参数
 //! （它们留在 legacy 宿主，不进入本层）。
 
+use game_domain::ModernInput;
 use game_platform::PadState;
 
 /// 一段按键窗口（帧号 1-based，闭区间；`end = None` 表示到脚本结束）。
@@ -12,6 +13,8 @@ pub struct KeyWindow {
     pub end: Option<u64>,
     pub pad: PadState,
     pub pad2: PadState,
+    /// 现代对角瞄准输入（Phase 1；`DIAG` token；不进入 `PadState`）。
+    pub diagonal_aim: bool,
 }
 
 /// 整份脚本：按帧号取按键；窗口未覆盖的帧=无按键。
@@ -66,11 +69,33 @@ pub fn parse_line(line: &str) -> Result<Option<KeyWindow>, String> {
     }
     let mut it = line.split_whitespace();
     let range = it.next().ok_or_else(|| format!("缺帧区间：{line:?}"))?;
-    let keys = it.next().unwrap_or("NONE");
-    let keys2 = it.next().unwrap_or("NONE");
-    if let Some(rest) = it.next() {
-        return Err(format!("多余字段 {rest:?}（格式：`起始-结束 KEYS [KEYS2]`）"));
+    let mut field_keys: Option<String> = None;
+    let mut field_keys2: Option<String> = None;
+    let mut diagonal_aim = false;
+    for field in it {
+        let mut kept: Vec<&str> = Vec::new();
+        for part in field.split('+') {
+            if part.eq_ignore_ascii_case("DIAG") {
+                diagonal_aim = true;
+            } else {
+                kept.push(part);
+            }
+        }
+        let kept_text = if kept.is_empty() {
+            "NONE".to_string()
+        } else {
+            kept.join("+")
+        };
+        if field_keys.is_none() {
+            field_keys = Some(kept_text);
+        } else if field_keys2.is_none() {
+            field_keys2 = Some(kept_text);
+        } else {
+            return Err(format!("多余字段 {field:?}（格式：`起始-结束 KEYS [KEYS2] [DIAG]`）"));
+        }
     }
+    let keys = field_keys.as_deref().unwrap_or("NONE");
+    let keys2 = field_keys2.as_deref().unwrap_or("NONE");
     let (a, b) = range
         .split_once('-')
         .ok_or_else(|| format!("帧区间要写成 `起始-结束`：{range:?}"))?;
@@ -92,6 +117,7 @@ pub fn parse_line(line: &str) -> Result<Option<KeyWindow>, String> {
         end,
         pad: parse_keys(keys)?,
         pad2: parse_keys(keys2)?,
+        diagonal_aim,
     }))
 }
 
@@ -177,6 +203,7 @@ pub fn parse_tas_sched(text: &str) -> Result<(Script, u64), String> {
                     end: Some(frame),
                     pad,
                     pad2,
+                    diagonal_aim: false,
                 });
             }
             Some("cmd") => {
@@ -274,6 +301,19 @@ impl Script {
         (p1, p2)
     }
 
+    /// 取某一帧的现代输入（Phase 1；`DIAG` token 映射为 `ModernInput.diagonal_aim`）。
+    pub fn modern_input_at(&self, frame: u64) -> ModernInput {
+        let mut diagonal_aim = false;
+        for w in &self.windows {
+            let in_start = frame >= w.start;
+            let in_end = w.end.map_or(true, |e| frame <= e);
+            if in_start && in_end && w.diagonal_aim {
+                diagonal_aim = true;
+            }
+        }
+        ModernInput { diagonal_aim }
+    }
+
     pub fn windows(&self) -> &[KeyWindow] {
         &self.windows
     }
@@ -360,5 +400,25 @@ mod tests {
         assert!(parse_tas_sched("frames 1\ncmd 1\n").is_err());
         assert!(parse_tas_sched("frames 1\ncmd 1 04\n").is_err());
         assert!(Script::parse("cmd 0 01\n").is_err());
+    }
+
+    #[test]
+    fn script_diag_token_maps_to_modern_input_not_pad() {
+        let window = parse_line("10-20 RIGHT+DIAG").unwrap().unwrap();
+        assert_ne!(window.pad.bits & PadState::RIGHT, 0);
+        assert!(window.diagonal_aim);
+        assert_eq!(window.pad.bits, PadState::RIGHT);
+        assert!(parse_keys("DIAG").is_err());
+        assert!(parse_line("1-5 DIAG").unwrap().unwrap().pad.bits == 0);
+        assert!(parse_line("1-5 RIGHT A EXTRA DIAG").is_err());
+    }
+
+    #[test]
+    fn script_modern_input_at_covers_window() {
+        let script = Script::parse("1-5 DIAG\n6-10 NONE\n").unwrap();
+        assert!(script.modern_input_at(1).diagonal_aim);
+        assert!(script.modern_input_at(5).diagonal_aim);
+        assert!(!script.modern_input_at(6).diagonal_aim);
+        assert!(!script.modern_input_at(0).diagonal_aim);
     }
 }

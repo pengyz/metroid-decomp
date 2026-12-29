@@ -1,0 +1,29 @@
+# phase1-modern-actions —— Phase 1 现代玩家动作验收脚本（Task 10）
+# 运行：game-pc --headless --modern-actions --script data/scenarios/phase1-modern-actions.script --frames 1000
+# 前提：先走标题→菜单 START（同 title-start：press 310 START → press 350 START）；f362 建玩家，
+# f362..=f801 为开场控制锁（玩家不 tick），f802 起才响应输入；起始房敌人约 f808 激活、约 f990 到达玩家位置。
+# 现代输入：DIAG token 写入 ModernInput.diagonal_aim；不进入 NES PadState。
+# 进游戏（同 title-start：标题 START → 菜单 START）
+310-319 START
+350-359 START
+# 段 A：站立 → 下蹲 → 蹲射 → 站起
+810-840 DOWN
+815-817 B
+825-827 B
+841-843 UP
+# 段 B：跑动 + DIAG 斜上瞄准 → 斜射（短促避免进邻房）
+850-870 RIGHT+DIAG
+855-857 B
+862-864 B
+# 段 C：跳跃 → 空中向下瞄准/射击 → 空中斜下瞄准/射击
+880-882 A
+885-900 DOWN
+888-890 B
+892-905 DOWN+DIAG
+895-897 B
+# 段 D：再次跳跃（落地后重新起跳）→ 空中向下/斜下瞄准/射击
+930-932 A
+935-950 DOWN
+938-940 B
+942-955 DOWN+DIAG
+945-947 B

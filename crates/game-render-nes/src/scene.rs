@@ -1390,6 +1390,9 @@ mod tests {
         let mut projection = NesSceneProjection::new();
         let (default_scene, _, _) =
             projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
+        // 与直接 NES 帧表调用（非现代路径）逐项一致，避免「默认 vs 默认」恒真断言。
+        let nes_expected = samus_frame_sprites(16, 100, 120, false, Some(0));
+        assert_eq!(default_scene.sprites, nes_expected);
         let (explicit_scene, _, _) =
             projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
         assert_eq!(default_scene.sprites, explicit_scene.sprites);

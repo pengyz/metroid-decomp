@@ -355,6 +355,7 @@ fn run_headless(
         if script.is_lag(frame) {
             session.lag_frame();
         } else {
+            session.set_modern_input(script.modern_input_at(frame));
             let (p1, p2) = script.pads_at(frame);
             let _ = session.step_pad(p1.bits, p2.bits);
         }
@@ -570,6 +571,7 @@ fn run_window(
                 }
             }
             let (j1, j2) = if has_script {
+                session.set_modern_input(script.modern_input_at(step_count));
                 let (p1, p2) = script.pads_at(step_count);
                 (p1.bits, p2.bits)
             } else {

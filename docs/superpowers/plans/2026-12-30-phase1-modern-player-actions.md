@@ -167,7 +167,7 @@
 
 **Commit (6):** `feat(core): 现代瞄准方向表（Phase 1 M3）`
 
-**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `AimPose { Standing, Running, Crouching, Air }`、`resolve_modern_aim(...) -> (ModernAim, DiagonalAim)` 与 `fire_direction_for_aim`；`tick_standing`/`tick_aiming_up`/`tick_running_ground`/`tick_modern_crouch`/`stand_from_crouch` 接入（`diagonal_aim_active()` 控制地面/行走/蹲姿；站起保留 `crouch_timer` 并每帧递减；下蹲/站立 down 不再直接进 NES Rolling）；`modern_standing_clearance_blocked` 对出界行（`row >= layout.rows`）按可通行处理（verifier-p1-m2b P2-1）。纯函数覆盖 spec §4.4 全表（含空中行，接线留 Task 7）与 P1-1 回归（AimingUp+held down、落地 held up+down）；斜向/向下波束轨迹占位说明见 spec §4.5。
+**落地记录（2026-12-30）**：`crates/game-core/src/player.rs` 新增 `AimPose { Standing, Running, Crouching, Air }`、`resolve_modern_aim(...) -> (ModernAim, DiagonalAim)` 与 `fire_direction_for_aim`；`tick_standing`/`tick_aiming_up`/`tick_running_ground`/`tick_modern_crouch`/`stand_from_crouch` 接入（`diagonal_aim_active()` 控制地面/行走/蹲姿；下蹲按上站起按 MZM `SamusSetPose` 置 `crouch_timer=6`、`SamusStanding` 每帧先递减再瞄准，6 帧后才允许正上；其他姿态切换清 `timer=0`；下蹲/站立 down 不再直接进 NES Rolling；verifier-p1-m3b P1 已修）；`modern_standing_clearance_blocked` 对出界行（`row >= layout.rows`）按可通行处理（verifier-p1-m2b P2-1）。纯函数覆盖 spec §4.4 全表（含空中行，接线留 Task 7）与 P1-1 回归（AimingUp+held down、落地 held up+down）；斜向/向下波束轨迹占位说明见 spec §4.5。
 
 ---
 
@@ -254,6 +254,8 @@
 3. `game-pc --modern-actions --script data/scenarios/phase1-modern-actions.script --headless` 可复算运行，人工查看录屏/截图确认动作可见；不把大体积录屏入库。
 
 **Commit (10):** `test(app): Phase 1 输入脚本与录屏验收`
+
+**落地记录（2026-12-30）**：`crates/game-app/src/script.rs` 的 `KeyWindow` 增 `diagonal_aim: bool`，`parse_line` 支持独立/组合 `DIAG` token（不进入 `PadState`），新增 `Script::modern_input_at(frame)` 与解析测试；`crates/game-pc/src/main.rs` 脚本分支逐帧注入 `session.set_modern_input(...)`；`data/scenarios/phase1-modern-actions.script` 覆盖下蹲/蹲射、行走斜上瞄准与开火、跳跃空中正下/斜下瞄准与开火（时序避开 f362..=f801 开场控制锁与 f1000 起始房敌人到达）；`crates/game-app/src/session/tests.rs` 的 `session_phase1_script_drives_modern_crouch_and_air_aim` 与 `session_phase1_script_keeps_nes_behavior_when_rules_off` 以正式脚本断言现代动作与默认关闭回归。
 
 ### Task 11: 全量验收与独立 verifier 复核
 

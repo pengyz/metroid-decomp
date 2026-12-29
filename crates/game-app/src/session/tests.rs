@@ -6,6 +6,7 @@ use game_domain::sound::ToneWrite;
 use game_domain::{
     check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
     ModernRules, PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
+    ShotDirection,
 };
 use game_engine::InGamePhase;
 use game_render::{
@@ -933,4 +934,116 @@ fn session_restore_resets_modern_player_state() {
     assert_eq!(player.modern_crouch_timer, 0);
     assert_eq!(player.modern_rules(), ModernRules::phase1(), "恢复时立即注入规则");
     assert!(player.modern_input().diagonal_aim, "恢复时立即注入输入");
+}
+
+#[test]
+fn session_phase1_script_drives_modern_crouch_and_air_aim() {
+    let Some(mut session) = SimSession::new(
+        Box::new(RecordingRenderer {
+            seen: Rc::new(RefCell::new(None)),
+        }),
+        Box::new(StubProjection),
+        Box::new(StubAudio),
+    ) else {
+        return;
+    };
+    session.set_modern_rules(ModernRules::phase1());
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/scenarios/phase1-modern-actions.script"
+    );
+    let script = crate::script::Script::parse(&std::fs::read_to_string(path).expect("读取 Phase 1 输入脚本"))
+        .expect("解析 Phase 1 输入脚本");
+    let mut crouch_fire_center = None;
+    let mut running_diagonal_up_fire = false;
+    let mut air_down_fire = false;
+    let mut air_diagonal_down_fire = false;
+    for frame in 1..=970u64 {
+        session.set_modern_input(script.modern_input_at(frame));
+        let (p1, p2) = script.pads_at(frame);
+        let _ = session.step_pad(p1.bits, p2.bits);
+        let Some(player) = session.sim().player() else {
+            continue;
+        };
+        let fires: Vec<_> = session
+            .sim()
+            .projectiles()
+            .iter()
+            .filter(|projectile| projectile.is_active())
+            .map(|projectile| projectile.direction)
+            .collect();
+        if player.modern_pose == ModernPose::Crouching && fires.contains(&ShotDirection::Forwards) {
+            crouch_fire_center = Some(player.position.y);
+        }
+        if player.action == PlayerAction::Running
+            && player.modern_aim == ModernAim::DiagonalUp
+            && fires.contains(&ShotDirection::DiagonalUp)
+        {
+            running_diagonal_up_fire = true;
+        }
+        if player.action == PlayerAction::Jumping
+            && player.modern_aim == ModernAim::Down
+            && fires.contains(&ShotDirection::Downwards)
+        {
+            air_down_fire = true;
+        }
+        if player.action == PlayerAction::Jumping
+            && player.modern_aim == ModernAim::DiagonalDown
+            && fires.contains(&ShotDirection::DiagonalDown)
+        {
+            air_diagonal_down_fire = true;
+        }
+    }
+    // 蹲姿中心 = 站立中心 177 + 4；开火方向映射为 Forwards。
+    assert_eq!(crouch_fire_center, Some(181));
+    assert!(running_diagonal_up_fire, "行走斜上瞄准与斜上开火");
+    assert!(air_down_fire, "空中正下瞄准与向下开火");
+    assert!(air_diagonal_down_fire, "空中斜下瞄准与斜下开火");
+    let player = session.sim().player().expect("脚本结束时玩家存在");
+    assert_eq!(player.modern_pose, ModernPose::Standing);
+    assert_eq!(player.modern_aim, ModernAim::Forward);
+    assert_eq!(player.action, PlayerAction::Standing);
+    assert_eq!(player.modern_crouch_timer, 0);
+    assert_ne!(player.action, PlayerAction::Rolling);
+}
+
+#[test]
+fn session_phase1_script_keeps_nes_behavior_when_rules_off() {
+    let Some(mut session) = SimSession::new(
+        Box::new(RecordingRenderer {
+            seen: Rc::new(RefCell::new(None)),
+        }),
+        Box::new(StubProjection),
+        Box::new(StubAudio),
+    ) else {
+        return;
+    };
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/scenarios/phase1-modern-actions.script"
+    );
+    let script = crate::script::Script::parse(&std::fs::read_to_string(path).expect("读取 Phase 1 输入脚本"))
+        .expect("解析 Phase 1 输入脚本");
+    let mut fired = false;
+    for frame in 1..=970u64 {
+        session.set_modern_input(script.modern_input_at(frame));
+        let (p1, p2) = script.pads_at(frame);
+        let _ = session.step_pad(p1.bits, p2.bits);
+        let Some(player) = session.sim().player() else {
+            continue;
+        };
+        assert_eq!(player.modern_pose, ModernPose::Standing, "默认关闭不出现现代姿态");
+        assert_eq!(player.modern_crouch_timer, 0);
+        if !session
+            .sim()
+            .projectiles()
+            .iter()
+            .filter(|projectile| projectile.is_active())
+            .collect::<Vec<_>>()
+            .is_empty()
+        {
+            fired = true;
+        }
+    }
+    assert!(fired, "默认关闭下仍能开火（DIAG 不作为手柄位）");
 }
