@@ -1,12 +1,14 @@
-//! 地图投影（P0-5）：内容包房间图 + 已探索房间集合 → 每区地图格。
+//! 地图投影（P0-5 / S3 Task 9）：世界数据 → 每区地图格。
 //!
-//! 本批只做底层投影能力：地图格由内容包的 `RoomMetadata.map` 声明，
-//! 本模块不读取 ROM、不复制 MZM 数据，也不修改地形/房间布局。
-//! 显示语义本批为二态（已探索/未探索）加当前房间高亮。
+//! 两条路径：`project_world_map` 直接投影 `WorldData`（地图网格 + 屏幕级探索位图）；
+//! `project_area_map` 保留旧房间图/占位投影到 S6 迁移完成。本模块不读取 ROM、
+//! 不复制 MZM 数据，也不修改地形/房间布局。显示语义为二态（已探索/未探索）加当前格高亮。
 
 use game_domain::ids::{AreaId, RoomKey};
 use game_domain::room_graph::RoomGraph;
 use game_domain::world::MapCell;
+
+use crate::room::{CellCoord, WorldData};
 
 /// 地图格网格边长（与 MZM `MINIMAP_SIZE=32` 的信息架构一致；不复制其数据）。
 pub const MAP_GRID: u16 = 32;
@@ -42,6 +44,37 @@ impl MapProjection {
     pub fn is_visible(&self, cell: MapCell) -> bool {
         self.is_explored(cell) || self.is_current(cell)
     }
+}
+
+/// 把世界数据投影为某区域的地图格（S3 Task 9）。
+///
+/// - `explored` 来自屏幕级探索位图 `WorldData.explored`，只保留地图网格上存在
+///   房间实例的格（按 row-major 顺序去重）；
+/// - `current` 由调用方给出当前屏幕格，仅当该格在地图网格上有实例时设置；
+/// - 地图网格为空（无任何实例）时 `fallback = true`（占位布局；默认 NES 世界图
+///   511 格实例派生后 `fallback = false`）。
+#[must_use]
+pub fn project_world_map(world: &WorldData, current: Option<CellCoord>) -> MapProjection {
+    let mut projection = MapProjection {
+        area: world.area,
+        explored: Vec::new(),
+        current: None,
+        fallback: world.map.is_empty(),
+    };
+    for cell in world.explored.cells() {
+        if world.map.cell(cell).is_some() {
+            let map_cell = cell.to_world_cell();
+            if !projection.explored.contains(&map_cell) {
+                projection.explored.push(map_cell);
+            }
+        }
+    }
+    if let Some(cell) = current {
+        if world.map.cell(cell).is_some() {
+            projection.current = Some(cell.to_world_cell());
+        }
+    }
+    projection
 }
 
 /// 把房间图投影为某区域的地图格。
@@ -193,5 +226,49 @@ mod tests {
         graph.insert_room(b);
         let p = project_area_map(&graph, area, &[RoomKey::new(area, 0), RoomKey::new(area, 1)], None);
         assert_eq!(p.explored, vec![MapCell::new(5, 5)]);
+    }
+
+    fn world_with_cells() -> WorldData {
+        use crate::room::{AreaMapGrid, RoomDefinitionKey, RoomInstance};
+        let area = AreaId::from_raw(1);
+        let mut map = AreaMapGrid::empty();
+        for (x, y) in [(2, 3), (4, 5)] {
+            let cell = CellCoord::new(x, y);
+            assert!(map.set(
+                cell,
+                Some(RoomInstance {
+                    cell,
+                    definition: RoomDefinitionKey::new(area, 7),
+                })
+            ));
+        }
+        WorldData::new(area, map)
+    }
+
+    #[test]
+    fn project_world_map_keeps_only_explored_instances_in_row_major_order() {
+        let mut world = world_with_cells();
+        world.mark_explored(CellCoord::new(4, 5));
+        world.mark_explored(CellCoord::new(2, 3));
+        world.mark_explored(CellCoord::new(9, 9)); // 无实例格：被 WorldData 忽略
+        let projection = project_world_map(&world, Some(CellCoord::new(4, 5)));
+        assert_eq!(projection.area, world.area);
+        assert!(!projection.fallback);
+        assert_eq!(projection.explored, vec![MapCell::new(2, 3), MapCell::new(4, 5)]);
+        assert_eq!(projection.current, Some(MapCell::new(4, 5)));
+        assert!(projection.is_current(MapCell::new(4, 5)));
+        assert!(projection.is_explored(MapCell::new(2, 3)));
+        assert!(!projection.is_visible(MapCell::new(3, 3)));
+    }
+
+    #[test]
+    fn project_world_map_marks_empty_grid_as_fallback_and_ignores_unknown_current() {
+        let area = AreaId::from_raw(2);
+        let world = WorldData::empty(area);
+        let projection = project_world_map(&world, Some(CellCoord::new(0, 0)));
+        assert!(projection.fallback);
+        assert!(projection.explored.is_empty());
+        assert_eq!(projection.current, None);
+        assert!(!projection.is_visible(MapCell::new(0, 0)));
     }
 }

@@ -150,8 +150,9 @@ mod tests {
 
     #[test]
     fn every_enemy_ai_variant_is_registered() {
-        // 从五区×16 项 `ChooseEnemyAIRoutine` 路由表反推全部变体集合；新增变体
-        // 未登记到 `REGISTRY` 时本测试会失败。
+        // 从五区×16 项 `ChooseEnemyAIRoutine` 路由表反推生产可达的变体集合；
+        // 路由表可达的变体未登记到 `REGISTRY` 时本测试会失败（仅加枚举变体而
+        // 未进入任何路由表时不可达，本测试不检查）。
         let mut seen: Vec<EnemyAi> = Vec::new();
         for area in 0..5u8 {
             for enemy_type in 0..16u8 {

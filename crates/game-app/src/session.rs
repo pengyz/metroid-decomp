@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 
-use game_core::content::default_room_graph;
 use game_core::sim::Sim;
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
@@ -13,7 +12,8 @@ use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjec
 
 use crate::ui::{minimap_overlays, pause_map_overlays, route_pad_input, save_feedback_overlays, SaveFeedback};
 use crate::view::{screen_kind, screen_view_wide};
-use game_engine::{project_area_map, Activity, Camera, CameraConfig, MapProjection};
+use game_core::world::area_map_grid;
+use game_engine::{project_world_map, Activity, Camera, CameraConfig, CellCoord, MapProjection, WorldData};
 
 /// 手柄原始位形 → 领域按键意图（bit 序与平台手柄一致）。
 pub fn buttons_from_pad_bits(bits: u8) -> Buttons {
@@ -55,6 +55,7 @@ pub struct SimSession {
     map_overlay_enabled: bool,
     save_feedback: Option<SaveFeedback>,
     world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
+    area_worlds: HashMap<u8, WorldData>,
 }
 
 impl SimSession {
@@ -94,6 +95,7 @@ impl SimSession {
             map_overlay_enabled: false,
             save_feedback: None,
             world_page_cache: HashMap::new(),
+            area_worlds: HashMap::new(),
         }
     }
 
@@ -113,6 +115,14 @@ impl SimSession {
             if let Some(room) = self.sim.world().room {
                 self.progress.mark_explored(room);
             }
+            // 屏幕级探索位图：当前视口所在的地图格即已探索（幂等）。
+            let area = self.sim.world().area;
+            let (map_x, map_y) = {
+                let world = self.sim.world();
+                (world.viewport.map_x, world.viewport.map_y)
+            };
+            self.ensure_world_for_area(area);
+            self.world_data_mut(area).mark_explored(CellCoord::new(map_x, map_y));
             if let Some(player) = self.sim.player() {
                 self.progress.abilities = player.abilities;
                 self.progress.energy_tanks = player.energy_tank_count;
@@ -404,7 +414,43 @@ impl SimSession {
         self.progress.missile_tanks = snapshot.missile_tanks;
         self.camera = Camera::new(snapshot.camera_x, snapshot.camera_y);
         self.map_open = false;
+        // 旧 v1 快照的 RoomKey 探索列表按「房号 → 该房号的全部屏幕格」迁移到位图。
+        self.area_worlds.clear();
+        let area = snapshot.area;
+        self.ensure_world_for_area(area);
+        self.world_data_mut(area)
+            .mark_explored(CellCoord::new(snapshot.map_x, snapshot.map_y));
         true
+    }
+
+    /// 确保当前区域的世界数据存在（首次访问按 NES 世界图派生并迁移旧探索列表）。
+    fn ensure_world_for_area(&mut self, area: game_domain::AreaId) {
+        if self.area_worlds.contains_key(&area.raw()) {
+            return;
+        }
+        let mut world = WorldData::new(area, area_map_grid(area));
+        let cells: Vec<CellCoord> = world
+            .map
+            .instances()
+            .filter(|instance| {
+                self.progress
+                    .explored
+                    .iter()
+                    .any(|room| room.area == area && room.index == instance.definition.index)
+            })
+            .map(|instance| instance.cell)
+            .collect();
+        for cell in cells {
+            world.mark_explored(cell);
+        }
+        self.area_worlds.insert(area.raw(), world);
+    }
+
+    /// 取当前区域世界数据的可变引用（须先 `ensure_world_for_area`）。
+    fn world_data_mut(&mut self, area: game_domain::AreaId) -> &mut WorldData {
+        self.area_worlds
+            .get_mut(&area.raw())
+            .expect("ensure_world_for_area 应先建立该区域世界数据")
     }
 
     /// 保存到存储槽位。
@@ -434,16 +480,21 @@ impl SimSession {
         }
     }
 
-    /// 当前区域地图投影（内容包房间图 + 已探索房间；区无地图格声明时用 row-major 占位投影）。
+    /// 当前区域地图投影（NES 世界图网格 + 屏幕级探索位图 + 当前视口格）。
     pub fn map_projection(&self) -> Option<MapProjection> {
         let area = self.sim.world().area;
-        let graph = default_room_graph(area.raw())?;
-        Some(project_area_map(
-            &graph,
-            area,
-            &self.progress.explored,
-            self.sim.world().room,
-        ))
+        let (map_x, map_y) = {
+            let world = self.sim.world();
+            (world.viewport.map_x, world.viewport.map_y)
+        };
+        let current = CellCoord::new(map_x, map_y);
+        match self.area_worlds.get(&area.raw()) {
+            Some(world) => Some(project_world_map(world, Some(current))),
+            None => {
+                let world = WorldData::new(area, area_map_grid(area));
+                Some(project_world_map(&world, Some(current)))
+            }
+        }
     }
 }
 
@@ -839,6 +890,40 @@ mod tests {
         let neutral = input_from_pads(0, 0);
         session.step(&neutral);
         assert_eq!(session.progress().missile_tanks, 2);
+    }
+
+    #[test]
+    fn session_map_projection_marks_explored_screen_cells_and_current_viewport() {
+        let Some(mut session) = test_session() else {
+            return;
+        };
+        let snapshot = snapshot_with_full_player(false, 0);
+        assert!(session.restore_snapshot(&snapshot));
+
+        let projection = session.map_projection().expect("进入游戏后有地图投影");
+        let current = CellCoord::new(snapshot.map_x, snapshot.map_y).to_world_cell();
+        assert!(!projection.fallback, "默认 NES 世界图派生网格，不走占位布局");
+        assert_eq!(projection.area, snapshot.area);
+        assert_eq!(projection.current, Some(current));
+        assert!(projection.is_explored(current), "当前视口格应标记为已探索");
+
+        let migrated: Vec<_> = game_core::world::area_map_grid(snapshot.area)
+            .instances()
+            .filter(|instance| {
+                snapshot
+                    .explored
+                    .iter()
+                    .any(|room| room.index == instance.definition.index)
+            })
+            .map(|instance| instance.cell.to_world_cell())
+            .collect();
+        assert!(!migrated.is_empty(), "快照应含可迁移的已探索房间");
+        for cell in migrated {
+            assert!(
+                projection.is_explored(cell),
+                "旧探索房间的屏幕格应迁移为已探索：{cell:?}"
+            );
+        }
     }
 
     #[test]

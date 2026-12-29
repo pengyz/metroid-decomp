@@ -146,7 +146,7 @@ mod tests {
     use super::{area_map_grid, start_viewport_for, world_room_number, WorldState};
     use crate::content::{START_AREA, START_ROOM};
     use game_domain::{AreaId, ElevatorDestination, ElevatorPhase, Hud, RoomKey, ScrollDirection};
-    use game_engine::CellCoord;
+    use game_engine::{project_world_map, CellCoord, WorldData};
 
     #[test]
     fn start_world_state_uses_start_room_and_area_start_viewport() {
@@ -212,5 +212,24 @@ mod tests {
         let count = grid.instances().count();
         assert_eq!(count, 511);
         assert!(grid.instances().all(|instance| instance.definition.area == area));
+    }
+
+    #[test]
+    fn world_data_projection_covers_default_world_map() {
+        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
+        let area = AreaId::from_raw(START_AREA);
+        let mut world = WorldData::new(area, area_map_grid(area));
+        let cells: Vec<_> = world.map.instances().map(|instance| instance.cell).collect();
+        assert_eq!(cells.len(), 511);
+        for cell in &cells {
+            world.mark_explored(*cell);
+        }
+        let viewport = start_viewport_for(START_AREA);
+        let current = CellCoord::new(viewport.map_x, viewport.map_y);
+        let projection = project_world_map(&world, Some(current));
+        assert!(!projection.fallback, "默认 NES 世界图有 511 个实例，非占位回退");
+        assert_eq!(projection.explored.len(), 511, "511 格投影 = 默认世界图全部实例格");
+        assert_eq!(projection.current, Some(current.to_world_cell()));
+        assert!(projection.is_explored(current.to_world_cell()));
     }
 }

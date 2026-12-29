@@ -13,7 +13,7 @@ pub mod room;
 pub mod viewport;
 
 pub use camera::{Camera, CameraConfig};
-pub use map::{project_area_map, MapProjection, MAP_GRID};
+pub use map::{project_area_map, project_world_map, MapProjection, MAP_GRID};
 pub use mode::Activity;
 pub use room::{AreaMapGrid, CellCoord, Explored, RoomDefinition, RoomDefinitionKey, RoomInstance, WorldData};
 pub use viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT};

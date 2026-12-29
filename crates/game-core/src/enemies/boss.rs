@@ -5,6 +5,7 @@
 //! 公共框架；本模块只负责 AI 行为（槽管理、发射节奏、弹体初始化/移动/自删）。
 
 use game_data::assets;
+#[cfg(test)]
 use game_data::enemy::EnemyAi;
 
 use super::ai::AiOutcome;
