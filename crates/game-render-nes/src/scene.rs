@@ -595,7 +595,7 @@ fn samus_screen_coords(
         // 旧 `VertScrollCheck 07:DFF6` / `ObjDrawFrame 07:DE4A`：竖滚异名表且
         // `y < ScrollY` 时按 `y - ScrollY - 0x10` 回绕（mod 240 在 u8 上的补码），
         // 与 `enemy_screen_y`/`visible_at` 同规则；否则 `-16` 缺失会把 Samus
-        // 精灵多画 16px（旧 `crates/game-core/src/present_nes/oam.rs` 同分支）。
+        // 精灵多画 16px（旧 `crates/legacy-core/src/present_nes/oam.rs` 同分支）。
         if (name_table_page ^ display_page) & 1 != 0 && py < scroll_y {
             sy = sy.wrapping_sub(0x10);
         }

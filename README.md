@@ -12,8 +12,8 @@
 
 - **现代产品入口（默认）**：`cargo build --release` → `./target/release/game-pc`（`default-members=["crates/game-pc"]`；窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等旧参数）。`tools/contract/run.py` 仅支持 `--kernel modern`。
 - **现代契约测试台**：`cargo build --release -p game-contract` → `target/release/game-contract`；`tools/contract/run.py` 使用它。实现适配器 header 的 `emitter.tool` 仍保留兼容标识 `game-shell-pc`，不表示二进制名。
-- **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-engine`（引擎语义）/`game-rules-nes`（NES 保真规则内核）/`game-domain`（领域）/`game-render`+`game-render-nes`+`game-audio-apu`（呈现契约/渲染/音频后端）为核心模块；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
-- **旧核心退役（2026-12-29 Task 8 完成）**：`game-core`、`game-leaf`、`game-oracle` 整包及 legacy 路径/字节面门禁已删除；`trace-diff`/`visual-diff`/`proof-checks`/`arch-coupling`/`routine-inventory`/`no-raw-addr`/`raw-surface`/`nes-map`/`semantic-purity` 门禁退役；L4 走 FCEUX-wine/gen4 路径（`gate_l4_fceux`）。历史台账冻结见 `docs/design/legacy-retirement-ledger.md`。
+- **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-engine`（引擎语义）/`game-core`（NES 保真规则内核）/`game-domain`（领域）/`game-render`+`game-render-nes`+`game-audio-apu`（呈现契约/渲染/音频后端）为核心模块；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
+- **旧核心退役（2026-12-29 Task 8 完成）**：`legacy-core`、`game-leaf`、`game-oracle` 整包及 legacy 路径/字节面门禁已删除；`trace-diff`/`visual-diff`/`proof-checks`/`arch-coupling`/`routine-inventory`/`no-raw-addr`/`raw-surface`/`nes-map`/`semantic-purity` 门禁退役；L4 走 FCEUX-wine/gen4 路径（`gate_l4_fceux`）。历史台账冻结见 `docs/design/legacy-retirement-ledger.md`。
 - **当前读数（2026-12-29）**：`cargo test --workspace --locked` 全通过（门禁计数 `rust_test_count`=967 声明数）；`gates/cli.py check` **PASS=22 / FAIL=0 / SKIP=1 / TOLERATED=0**（strict_hits=0；selftest 87/87）；契约 `run.py check` **43 字段 / 15 事件 / 84 场景 / 0 容差**，strict 汇总 **29 match / 54 diverge / 1 not_covered**（无 `phase_tolerance`；残留 known-gap 7/8/11/12/13/20 已登记、退役后继续修；13 条录像仅部分观看待确认）。下方 2026-11-23 状态表为历史快照，保留不改。
 
 ## 当前状态（截至 2026-11-23）
@@ -46,7 +46,7 @@
 | 路径 | 内容 | 入库 |
 |---|---|---|
 | `AGENTS.md` `prompts/` | AI 纪律总纲 + 四角色契约（decomp-analyst / spec-writer / porter / verifier） | ✅ |
-| `crates/game-rules-nes/` `crates/game-domain/` `crates/game-engine/` | NES 保真规则内核（纯逻辑、确定性、无 I/O）、领域模型与引擎语义 | ✅ |
+| `crates/game-core/` `crates/game-domain/` `crates/game-engine/` | NES 保真规则内核（纯逻辑、确定性、无 I/O）、领域模型与引擎语义 | ✅ |
 | `crates/game-app/` `crates/game-contract/` `crates/game-pc/` | 应用装配 / 契约测试台 / 产品入口 | ✅ |
 | `crates/game-render/` `crates/game-render-nes/` `crates/game-audio-apu/` | 中立呈现契约 / NES 渲染后端 / APU 音频后端 | ✅ |
 | `crates/game-platform/` `crates/game-shell/game-shell-pc/` | 平台 trait+泛型运行环 / PC 平台壳 | ✅ |

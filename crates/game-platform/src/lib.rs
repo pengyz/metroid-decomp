@@ -9,7 +9,7 @@
 //!
 //! 契约要点：
 //! - 帧节拍：`FrameClock::wait_next` 一次/帧（60Hz NTSC 定步）；
-//! - 视频：`VideoSink::present` 收 256×240 RGB888（game_core::render::render_frame 出口形）；
+//! - 视频：`VideoSink::present` 收 256×240 RGB888（legacy_core::render::render_frame 出口形）；
 //! - 输入：`InputSource::poll` 出 NES 手柄位形（$4016 串行位序）；
 //! - 音频：`AudioSink` 收合成后的 PCM 帧（壳侧只缓冲/播放，不含 APU 合成）。
 
@@ -44,7 +44,7 @@ impl PadState {
     }
 }
 
-/// 帧缓冲面（256×240 RGB888——`game_core::render::render_frame` 出口形）。
+/// 帧缓冲面（256×240 RGB888——`legacy_core::render::render_frame` 出口形）。
 pub const FRAME_W: usize = 256;
 pub const FRAME_H: usize = 240;
 pub const FRAME_RGB_LEN: usize = FRAME_W * FRAME_H * 3;

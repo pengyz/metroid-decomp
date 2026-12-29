@@ -572,7 +572,7 @@ impl Sim {
     /// 当前视野纵向像素偏移（`world.scroll_y` 投影源）。
     ///
     /// EndGame（结局/职员表）期间，原版同一 `$FC ScrollY` 变量用作 credits 滚动量
-    /// （`crates/game-rules-nes/src/ending.rs` 的 `EndingState::scroll_y`，v1 段
+    /// （`crates/game-core/src/ending.rs` 的 `EndingState::scroll_y`，v1 段
     /// `RollCredits` 每 4 帧 +1），此处按模式切换到该投影。
     pub fn scroll_y(&self) -> u8 {
         if self.mode == Mode::Ending {
@@ -5410,7 +5410,7 @@ mod tests {
     }
     #[test]
     fn drawn_items_persist_through_pickup_wait_timer_freeze() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         // 放一个 MorphBall 在玩家脚下：本拍 `UpdateAllPowerUps 07:DB37` 先写 OAM 再判拾取清槽。
         let row = (24u8 & 248) >> 3;
         let column = 24u8 >> 3;
@@ -5665,7 +5665,7 @@ mod tests {
         assert_eq!(sim.pickups().item_room_music(), 0);
     }
 
-    fn ready_game_rules_nes() -> Sim {
+    fn ready_game_core() -> Sim {
         let mut sim = require_sim();
         for tick in 1..=802u32 {
             tick_with(&mut sim, case_001_held(tick));
@@ -5677,7 +5677,7 @@ mod tests {
 
     #[test]
     fn vertical_scroll_preload_covers_multi_pixel_speed_window() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let world = game_data::assets::world_map();
         let cell = (0..31u8)
             .flat_map(|y| (0..32u8).map(move |x| (x, y)))
@@ -5710,7 +5710,7 @@ mod tests {
 
     #[test]
     fn task3_delay_flags_start_wait_timer_and_freeze_world() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         // 旧 UpdateTimer：Timer3 在全局 TimerDelay 归零重载（0→9）的拍递减。
         // 本测试直接设定起始相位为 7，使 WaitTimer 启动后 timer_delay==6，
         // 与 FCEUX 100% TAS f685 拾取时的共享时基一致。
@@ -5766,7 +5766,7 @@ mod tests {
 
     #[test]
     fn task3_death_waits_40_frames_then_prepares_game_over_with_password_screen() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let player = sim.player.as_mut().expect("玩家");
         let events = player.apply_damage(
             768,
@@ -5827,7 +5827,7 @@ mod tests {
 
     #[test]
     fn task3_mother_brain_status_0a_skips_40_frame_death_wait() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.mother_brain_status = 10;
         let player = sim.player.as_mut().expect("玩家");
         let _ = player.apply_damage(
@@ -5867,7 +5867,7 @@ mod tests {
 
     #[test]
     fn task3_pause_freezes_world_and_resumes_same_tick_on_start_edge() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let start = Buttons {
             start: true,
             ..Buttons::none()
@@ -5918,7 +5918,7 @@ mod tests {
 
     #[test]
     fn task3_pause_go_password_requires_second_controller_combo_and_ff_end_timer() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let _ = tick_with(
             &mut sim,
             Buttons {
@@ -5962,7 +5962,7 @@ mod tests {
 
     #[test]
     fn task3_wait_timer_ignores_pause_and_go_password_inputs() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.enemies.mini_boss_kill_delay = 1;
         let _ = tick_with(&mut sim, Buttons::none());
         assert!(sim.wait_timer().is_some());
@@ -6010,7 +6010,7 @@ mod tests {
     }
     #[test]
     fn task5_escape_invulnerability_blocks_player_damage() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.tourian.end_timer_high = 153;
         sim.sync_player_story_invulnerability();
         let health_before = sim.player().expect("玩家").health;
@@ -6028,7 +6028,7 @@ mod tests {
 
     #[test]
     fn task5_reload_preserves_global_timer_and_reset_clears_it() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.tourian.end_timer_low = 18;
         sim.tourian.end_timer_high = 52;
         sim.reload_tourian_for_room();
@@ -6066,7 +6066,7 @@ mod tests {
 
     #[test]
     fn task5_force_explosion_death_skips_dead_wait() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let player = sim.player_mut().expect("玩家");
         let events = player.force_explosion_death();
         assert_eq!(player.action, PlayerAction::Exploding);
@@ -6076,7 +6076,7 @@ mod tests {
 
     #[test]
     fn task5_sim_routes_tourian_weapon_hits_to_mother_brain() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.world.area = AreaId::from_raw(3);
         sim.tourian.mother_brain_status = 1;
         sim.tourian.mother_brain_qty_hits = 0;
@@ -6174,7 +6174,7 @@ mod tests {
 
     #[test]
     fn task6_item_room_music_update_and_door_completion() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let item_room = game_data::assets::area_header(sim.world.area.raw())
             .item_rooms
             .into_iter()
@@ -6204,7 +6204,7 @@ mod tests {
 
     #[test]
     fn task6_elevator_upward_forces_item_room_music_quirk() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.power_ups.set_item_room_music(0);
         sim.start_music(true);
         assert_eq!(sim.power_ups.item_room_music(), 129);
@@ -6216,7 +6216,7 @@ mod tests {
 
     #[test]
     fn task6_power_up_music_and_wait_timer_restores_area_music() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.enemies.mini_boss_kill_delay = 2;
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(
@@ -6236,7 +6236,7 @@ mod tests {
 
     #[test]
     fn task6_death_and_pause_submit_silence_and_pause_music() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let start = Buttons {
             start: true,
             ..Buttons::none()
@@ -6251,7 +6251,7 @@ mod tests {
         assert!(!sim.paused());
         assert!(!sim.sound.pause_active, "恢复提交 Pause(false)");
 
-        let mut dead = ready_game_rules_nes();
+        let mut dead = ready_game_core();
         let player = dead.player.as_mut().expect("玩家");
         let _ = player.apply_damage(
             768,
@@ -6273,7 +6273,7 @@ mod tests {
 
     #[test]
     fn task6_ending_requests_end_music() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.pending_ending_switch = true;
         let _ = tick_with(&mut sim, Buttons::none());
         assert_eq!(sim.mode(), Mode::Ending);
@@ -6285,7 +6285,7 @@ mod tests {
 
     #[test]
     fn task6_switch_area_requests_target_area_music() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.switch_area(AreaId::from_raw(2));
         assert_eq!(sim.world.area.raw(), 2);
         assert_eq!(sim.sound.music_init_flags & 16, 16, "Kraid 区乐 flag 16");
@@ -6298,7 +6298,7 @@ mod tests {
 
     #[test]
     fn task6_password_restore_clears_sound_and_restarts_area_music() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let restore = crate::password::restore_from_password(&PasswordData::default());
         sim.power_ups.set_item_room_music(129);
         sim.apply_password_world_restore(&restore);
@@ -6327,7 +6327,7 @@ mod tests {
 
     #[test]
     fn task3_start_and_joy2_combo_same_tick_enters_go_password() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let input = InputFrame {
             held: Buttons {
                 start: true,
@@ -6399,7 +6399,7 @@ mod tests {
 
     #[test]
     fn task5_player_jump_shoot_and_walk_route_semantic_sfx() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let events = tick_with(
             &mut sim,
             Buttons {
@@ -6410,7 +6410,7 @@ mod tests {
         assert!(events.contains(&GameEvent::PlayerJumped));
         assert!(active_sfx_ids(&sim).contains(&SfxId::SamusJump));
 
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let events = tick_with(
             &mut sim,
             Buttons {
@@ -6421,7 +6421,7 @@ mod tests {
         assert!(events.iter().any(|event| matches!(event, GameEvent::PlayerBeamFired)));
         assert!(active_sfx_ids(&sim).contains(&SfxId::ShortRangeShot));
 
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         let mut walk_fired = false;
         for _ in 0..32 {
             tick_with(
@@ -6441,7 +6441,7 @@ mod tests {
 
     #[test]
     fn task5_running_turn_reloads_walk_delay_and_landing_plays_footstep() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         for _ in 0..8 {
             tick_with(
                 &mut sim,
@@ -6465,7 +6465,7 @@ mod tests {
             "Running 中转身 SetSamusRun 应重载延迟 9"
         );
 
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         tick_with(
             &mut sim,
             Buttons {
@@ -6489,7 +6489,7 @@ mod tests {
 
     #[test]
     fn task5_running_jump_plays_screw_attack_but_standing_jump_does_not() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.player_mut().expect("玩家").abilities =
             sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         let events = tick_with(
@@ -6507,7 +6507,7 @@ mod tests {
             "站立跳 status=sa_Jump 不满足旧 status==sa_Run 条件"
         );
 
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.player_mut().expect("玩家").abilities =
             sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         for _ in 0..10 {
@@ -6535,7 +6535,7 @@ mod tests {
 
     #[test]
     fn task5_up_jump_plays_jump_but_not_screw_attack() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.player_mut().expect("玩家").abilities =
             sim.player().expect("玩家").abilities.with(AbilitySet::SCREW_ATTACK);
         tick_with(
@@ -6563,7 +6563,7 @@ mod tests {
 
     #[test]
     fn task5_running_jump_landing_with_direction_plays_walk_footstep() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         for _ in 0..10 {
             tick_with(
                 &mut sim,
@@ -6605,7 +6605,7 @@ mod tests {
 
     #[test]
     fn task5_skree_lethal_hit_plays_samus_die_sfx() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         {
             let player = sim.player_mut().expect("玩家");
             player.health.energy = 40;
@@ -6639,7 +6639,7 @@ mod tests {
 
     #[test]
     fn task7_skree_hit_plays_samus_hit_two_frames_after_damage() {
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         {
             let player = sim.player_mut().expect("玩家");
             player.health.energy = 768;
@@ -6668,7 +6668,7 @@ mod tests {
     #[test]
     fn task5_low_health_beep_fires_on_sixteen_frame_grid() {
         // 旧 CheckHealthBeep：BCD 能量 < 170（0x0170）；169 触发，170 不触发。
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.player_mut().expect("玩家").health.energy = 169;
         let mut beep = false;
         for _ in 0..20 {
@@ -6680,7 +6680,7 @@ mod tests {
         }
         assert!(beep, "169 能量应在 16 帧网格触发 Beep");
 
-        let mut sim = ready_game_rules_nes();
+        let mut sim = ready_game_core();
         sim.player_mut().expect("玩家").health.energy = 170;
         let mut beep = false;
         for _ in 0..20 {

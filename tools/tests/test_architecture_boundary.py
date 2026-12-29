@@ -73,7 +73,7 @@ def test_hex_address_ranges(tmp_path: Path) -> None:
         "    let g = 1024;\n"
         "}\n"
     )
-    _strict_lib(tmp_path, "crates/game-rules-nes/src/lib.rs", body)
+    _strict_lib(tmp_path, "crates/game-core/src/lib.rs", body)
     report = arch.evaluate_architecture_boundary(tmp_path)
     assert report["state"] == "FAIL"
     values = sorted(h["value"] for h in report["hits"]["strict"] if h["kind"] == "hex")
@@ -135,24 +135,24 @@ def test_cargo_subtable_dependency_edge_is_read(tmp_path: Path) -> None:
         return p
 
     data_mf = manifest("game-data", "[dependencies]\n")
-    sim_mf = manifest("game-rules-nes", '[dependencies.game-data]\npath = "../game-data"\n')
+    sim_mf = manifest("game-core", '[dependencies.game-data]\npath = "../game-data"\n')
     pkg, deps = gates_cli._cargo_manifest_edges(sim_mf)
-    assert pkg == "game-rules-nes"
-    assert deps == [("game-data", "dependencies", (tmp_path / "crates/game-rules-nes").as_posix())]
+    assert pkg == "game-core"
+    assert deps == [("game-data", "dependencies", (tmp_path / "crates/game-core").as_posix())]
 
     ok = gates_cli.evaluate_dependency_direction(tmp_path)
     assert ok["state"] == "PASS" and ok["counts"]["violations"] == 0
     assert ok["counts"]["edges"] == 1 and ok["counts"]["path_edges"] == 1
 
-    manifest("game-rules-nes", '[dependencies.game-core]\npath = "../game-core"\n')
+    manifest("game-data", '[dependencies.game-core]\npath = "../game-core"\n')
     bad = gates_cli.evaluate_dependency_direction(tmp_path)
     assert bad["state"] == "RED" and bad["counts"]["violations"] == 1
 
     # game-render-nes may depend on game-data after the charter §3.2 alignment fix.
     data_mf2 = manifest("game-data", "[dependencies]\n")
     nes_mf = manifest("game-render-nes", '[dependencies.game-data]\npath = "../game-data"\n')
-    _write(tmp_path / "crates/game-rules-nes/Cargo.toml",
-           '[package]\nname = "game-rules-nes"\nversion = "0.1.0"\n[dependencies]\n')
+    _write(tmp_path / "crates/game-core/Cargo.toml",
+           '[package]\nname = "game-core"\nversion = "0.1.0"\n[dependencies]\n')
     aligned = gates_cli.evaluate_dependency_direction(tmp_path)
     assert aligned["state"] == "PASS" and aligned["counts"]["violations"] == 0
     assert data_mf.exists() and data_mf2.exists() and nes_mf.exists()

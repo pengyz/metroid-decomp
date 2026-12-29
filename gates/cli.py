@@ -1078,7 +1078,7 @@ def gate_coverage_ratchet(
 
 # ---------------------------------------------------------------- proof-checks 退役（Task 8）
 # 旧核心 int-x/int-y 形式化证明（int_x_smt_proof.py + game-oracle int-x/int-y 二进制）随
-# game-core/game-oracle 退役；证明覆盖降级登记于 gates/README.md 与退役账本。
+# legacy-core/game-oracle 退役；证明覆盖降级登记于 gates/README.md 与退役账本。
 # PROOF_ROM_REL 仍被 asset-pack 门禁（:2787+）使用，保留。
 PROOF_ROM_REL = Path("rom") / "Metroid (USA).nes"
 
@@ -1594,8 +1594,8 @@ def env_hook_violations(root: Path) -> list[str]:
     """G-EH 禁环境变量测试钩子：逻辑里不许用 env 做诊断/开关。
 
     纪律（用户裁定 2026-11-15）：诊断要么写成独立测试用例，要么由**启动参数**控制
-    （`crates/game-core/src/bin/rust_screenshot.rs --trace <name>`）；逻辑层（域件/引擎）
-    读 `std::env` 会让「构建行为」与「生产行为」分叉，且 game-core 本就不许 I/O。
+    （`crates/legacy-core/src/bin/rust_screenshot.rs --trace <name>`）；逻辑层（域件/引擎）
+    读 `std::env` 会让「构建行为」与「生产行为」分叉，且 legacy-core 本就不许 I/O。
     """
     bad: list[str] = []
     for p in sorted((root / "crates").glob("*/src/**/*.rs")):
@@ -1864,7 +1864,7 @@ def evaluate_l4_reference_provenance(ref_dir: Path) -> dict:
 
 
 CORE_SHAPE_GATE_NAME = "core-shape"
-CORE_SRC_REL = Path("crates") / "game-rules-nes" / "src"
+CORE_SRC_REL = Path("crates") / "game-core" / "src"
 CORE_MAX_FILE_LINES = 3000
 CORE_MAX_MODULE_LINES = 16000
 _CORE_MOD_PAT = re.compile(r"crate::(\w+)(?:::([A-Za-z_]\w*))?")
@@ -2375,7 +2375,7 @@ DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-data", "game-platform",
     "game-shell-pc", "game-tools", "pack-tool", "game-render-nes",
-    "game-domain", "game-engine", "game-rules-nes", "game-render", "game-audio-apu",
+    "game-domain", "game-engine", "game-core", "game-render", "game-audio-apu",
     "game-app", "game-contract", "game-pc",
 }
 # 唯一组合根（docs/design/shell-layering-reintegration.md §2/§2.4）：只有它们可依赖
@@ -2392,33 +2392,33 @@ DEP_BACKEND_PACKAGES = {"game-render-nes", "game-audio-apu"}
 # - shell 不得直接依赖 oracle（Task4 后仅允许 platform，见分层方案）；
 # - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
 DEP_FORBIDDEN = {
-    "game-data": {"game-core", "game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-rules-nes", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
-    "game-platform": {"game-core", "game-data", "game-engine", "game-rules-nes", "game-render", "game-render-nes", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-data": {"game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-platform": {"game-data", "game-engine", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
     # Task4 后 shell 是平台库：只依赖 game-platform + minifb，其他本仓 crate 全部禁止。
-    "game-shell-pc": {"game-core", "game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-domain", "game-engine", "game-rules-nes", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    "game-shell-pc": {"game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-domain", "game-engine", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
     "game-tools": {"game-oracle"},
     "pack-tool": {"game-oracle"},
     # 保真呈现后端按宪章 §3.2 依赖 game-render + game-data（不再禁止 game-data）。
-    "game-render-nes": {"game-core", "game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-rules-nes", "game-app", "game-contract", "game-pc", "game-engine"},
+    "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc", "game-engine"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2/§11）：
     # 它只被规则与投影引用，自己不得依赖任何本仓 crate——否则领域层就会随实现漂移。
-    "game-domain": {"game-core", "game-data", "game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-rules-nes", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    "game-domain": {"game-data", "game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-core", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
     # 方案 B 引擎内核（docs/spec/mzm-concept-alignment.md）：规则无关语义层，只依赖 game-domain。
-    "game-engine": {"game-core", "game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-rules-nes", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
-    # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-rules-nes 依赖
+    "game-engine": {"game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-core", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-core 依赖
     # game-domain + game-data（后续可消费 game-engine）；不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
-    "game-rules-nes": {"game-core", "game-platform", "game-render", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
+    "game-core": {"game-platform", "game-render", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
     # 中立呈现层依赖 game-domain + game-engine：不得依赖数据/规则内核/后端/平台/旧核心。
-    "game-render": {"game-core", "game-data", "game-platform", "game-rules-nes", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
+    "game-render": {"game-data", "game-platform", "game-core", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
     # 保真音频后端只依赖 game-render + game-domain（不依赖 game-data）；不得访问其它层。
-    "game-audio-apu": {"game-core", "game-leaf", "game-rules-nes", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-engine", "game-data"},
-    # 应用装配：只依赖 platform/engine/rules-nes/render/domain/data；禁止任何后端（含 dev/build/target）。
-    "game-app": {"game-core", "game-leaf", "game-render-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
-    # 测试台组合根：允许后端，但不得依赖 legacy 核心/旧宿主/产品入口/工具。
-    "game-contract": {"game-core", "game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
-    # 产品组合根：允许后端，但不得依赖 legacy 核心/旧宿主/测试台/规则/领域/引擎/工具。
-    "game-pc": {"game-core", "game-leaf", "game-oracle", "game-contract", "game-rules-nes", "game-domain", "game-engine", "game-tools", "pack-tool"},
+    "game-audio-apu": {"game-leaf", "game-core", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-engine", "game-data"},
+    # 应用装配：只依赖 platform/engine/game-core/render/domain/data；禁止任何后端（含 dev/build/target）。
+    "game-app": {"game-leaf", "game-render-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
+    # 测试台组合根：允许后端与 game-core，但不得依赖旧宿主/产品入口/工具。
+    "game-contract": {"game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
+    # 产品组合根：允许后端，但不得依赖 game-core（内核）/旧宿主/测试台/领域/引擎/工具。
+    "game-pc": {"game-leaf", "game-oracle", "game-contract", "game-core", "game-domain", "game-engine", "game-tools", "pack-tool"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -2651,7 +2651,7 @@ def selftest_dependency_direction() -> int:
         write("game-domain", '[package]\nname = "game-domain"\n[dependencies]\n')
         write("game-engine", '[package]\nname = "game-engine"\n[dependencies]\n'
                                'game-domain = { path = "../game-domain" }\n')
-        write("game-rules-nes", '[package]\nname = "game-rules-nes"\n[dependencies]\n')
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
         write("game-render", '[package]\nname = "game-render"\n[dependencies]\n'
                                'game-domain = { path = "../game-domain" }\n'
                                'game-engine = { path = "../game-engine" }\n')
@@ -2683,23 +2683,23 @@ def selftest_dependency_direction() -> int:
         print(f"[{'PASS' if c_red['counts']['violations']==1 else 'FAIL'}] game-contract→game-tools 禁止 fixture：violations={c_red['counts']['violations']}")
         remove("game-contract")
         write("game-pc", '[package]\nname = "game-pc"\n[dependencies]\n'
-                         'game-rules-nes = { path = "../game-rules-nes" }\n')
+                         'game-core = { path = "../game-core" }\n')
         pc_red = evaluate_dependency_direction(root)
         ok = ok and pc_red["counts"]["violations"] == 1 and any(
-            "game-pc" in pr and "game-rules-nes" in pr and "禁止方向" in pr for pr in pc_red["problems"])
-        print(f"[{'PASS' if pc_red['counts']['violations']==1 else 'FAIL'}] game-pc→game-rules-nes 禁止 fixture：violations={pc_red['counts']['violations']}")
+            "game-pc" in pr and "game-core" in pr and "禁止方向" in pr for pr in pc_red["problems"])
+        print(f"[{'PASS' if pc_red['counts']['violations']==1 else 'FAIL'}] game-pc→game-core 禁止 fixture：violations={pc_red['counts']['violations']}")
         remove("game-contract")
         remove("game-pc")
 
         # 3) 通用后端矩阵：非 game-app 的非组合根 + target/dev/package 别名 → 恰好 1 条。
-        write("game-rules-nes", '[package]\nname = "game-rules-nes"\n[dependencies]\n'
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
                           '[target.\'cfg(unix)\'.dev-dependencies.alias]\n'
                           'package = "game-audio-apu"\npath = "../game-audio-apu"\n')
         red_backend = evaluate_dependency_direction(root)
         ok = ok and red_backend["counts"]["violations"] == 1 and any(
-            "game-rules-nes" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in red_backend["problems"])
+            "game-core" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in red_backend["problems"])
         print(f"[{'PASS' if red_backend['counts']['violations']==1 else 'FAIL'}] 非组合根 target/dev 别名后端 fixture：violations={red_backend['counts']['violations']}")
-        write("game-rules-nes", '[package]\nname = "game-rules-nes"\n[dependencies]\n')
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
 
         # 4) build-dependencies 子表 + package 别名 → 恰好 1 条。
         write("game-render", '[package]\nname = "game-render"\n[dependencies]\n'
@@ -2727,7 +2727,7 @@ def selftest_dependency_direction() -> int:
 
         # 6) game-app 矩阵无后端（且通用规则仍兜底）。
         write("game-app", '[package]\nname = "game-app"\n[dependencies]\n'
-                           'game-rules-nes = { path = "../game-rules-nes" }\n')
+                           'game-core = { path = "../game-core" }\n')
         write("new-probe", '[package]\nname = "new-probe"\n[dependencies]\n')
         unknown = evaluate_dependency_direction(root)
         v2, line2 = _dep_verdict(unknown)

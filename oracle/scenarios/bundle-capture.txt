@@ -1,5 +1,5 @@
 # 场景：bundle-capture —— task-32 收官：samus-move 中段状态采集（f900 右持中）
-# bundle={MSS blob（oracle 装载面）+ ram/wram/regs 三直映（game-core restore_mss 面）}
+# bundle={MSS blob（oracle 装载面）+ ram/wram/regs 三直映（legacy-core restore_mss 面）}
 name bundle-capture
 frames 1000
 watch_range 0000-00ff zp

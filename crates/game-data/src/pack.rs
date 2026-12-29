@@ -319,7 +319,7 @@ pub enum PackKey {
     NoCrawlerAnim = 208,
     KrCrawlerAnim = 209,
     RiCrawlerAnim = 210,
-    // ---- 敌人专属常量表（ROM 裸表，迁移自 `game-core/src/enemy/` 硬编码）----
+    // ---- 敌人专属常量表（ROM 裸表，迁移自 `legacy-core/src/enemy/` 硬编码）----
     /// `KraidProjectileOffsetX ; 04:9BD1` 10×i8（5 槽 × [朝右, 朝左]；`01:9CBD` 同字节副本）。
     KrProjOffsetX = 211,
     /// `MetroidLatchOffsetY ; 03:99D8` 12×i8（吸附后相对 Samus 的 y 偏移）。

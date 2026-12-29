@@ -3,8 +3,8 @@
 //! 证据：`docs/spec/stage5-slice5-flow-narrative.md` §3.1/R5.2、
 //! `refs/m1disasm/SRC/prg0_title.asm`（ConsolidatePassword / PasswordChecksum /
 //! UnscramblePassword / PasswordScramble / LoadPasswordChar / ValidatePassword /
-//! CalculatePassword / LoadPasswordData）、旧 core `crates/game-core/src/ui/password.rs`
-//! 与 `crates/game-core/src/title/bridge.rs`（核对快照 f922c960，仅作证据，不引入依赖）。
+//! CalculatePassword / LoadPasswordData）、旧 core `crates/legacy-core/src/ui/password.rs`
+//! 与 `crates/legacy-core/src/title/bridge.rs`（核对快照 f922c960，仅作证据，不引入依赖）。
 //!
 //! 本模块是纯数据 + 纯函数：不读内存、不含地址、不含随机源。
 

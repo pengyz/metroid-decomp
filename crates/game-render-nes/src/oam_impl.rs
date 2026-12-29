@@ -1,7 +1,7 @@
 //! OAM 纯面（#504 批四）：属性字节与位移查表——零 `Manager`/`RenderState` 入参。
 //!
 //! 迁移依据 `docs/findings/present-nes-batch4.md` §1：本件只保留纯函数/常量；
-//! `AnimDrawObject`/`ObjDrawFrame`/`samus_explode_draw` 等逻辑副作用面留在 `game-core`。
+//! `AnimDrawObject`/`ObjDrawFrame`/`samus_explode_draw` 等逻辑副作用面留在 `legacy-core`。
 
 /// `ExplodeRotationTbl ; 07:DC8B`（ROM 实测 `00 80 C0 40`）——爆炸时每帧旋转精灵。
 pub const EXPLODE_ROTATION: [u8; 4] = [0x00, 0x80, 0xC0, 0x40];

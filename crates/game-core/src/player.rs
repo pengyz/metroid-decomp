@@ -2,7 +2,7 @@
 //!
 //! 语义来源：`docs/spec/stage2-slice1-player-weapons.md` §4.1–§4.6、
 //! `docs/spec/modern-kernel-foundation.md` §4.3–§4.4，以及旧核心动作处理链
-//! `crates/game-core/src/samus/{handler,physics,health_change,death}.rs`
+//! `crates/legacy-core/src/samus/{handler,physics,health_change,death}.rs`
 //! （旧核心冻结，只作对照，本模块不依赖旧核心）。
 //!
 //! 本模块不出现任何机器内存概念：坐标是世界坐标像素，速度是 Q8.8 小数值，

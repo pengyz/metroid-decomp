@@ -80,7 +80,7 @@
       }
     },
     {
-      "id": "game-rules-nes",
+      "id": "game-core",
       "layer": "game",
       "proof": "docs/spec/modern-kernel-foundation.md",
       "date": "2026-12-17",

@@ -1,7 +1,7 @@
 //! 阶段 1 保真呈现后端（WP1.4）：`game_render::Renderer` 的 NES 图形后端。
 //!
 //! 只读 `game-data` 烘焙的图形资产（Brinstar 六块 GFX → 2KB CHR 模式表），
-//! 不依赖旧 `game-core`、不写旧核心 RAM、不引入 OAM/nametable 硬件结构。
+//! 不依赖旧 `legacy-core`、不写旧核心 RAM、不引入 OAM/nametable 硬件结构。
 //! 输入是中立 `Scene`（语义瓦片、调色板、精灵），输出 256×240 RGB 帧，用于
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 

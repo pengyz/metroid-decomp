@@ -4,7 +4,7 @@
 //! ——hi==0 ⇒ 结束；ctrl bit7 ⇒ PPU 增量 32（SetPPUInc 07:C318）；
 //! ctrl bit6 ⇒ RLE；ctrl&0x3F=计数，0 ⇒ 256（dex/bne 环）。
 //!
-//! 本模块只产出「记录视图」，寄存器写入由 `game-core` 的消费端执行（行为零变）。
+//! 本模块只产出「记录视图」，寄存器写入由 `legacy-core` 的消费端执行（行为零变）。
 
 /// 一条 VRAMStruct 记录（借用原始 blob）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

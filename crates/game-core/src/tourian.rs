@@ -1,7 +1,7 @@
 //! Tourian 终局语义系统：EndTimer、MotherBrain、Zebetite、Rinka 生成器与 Cannon。
 //!
 //! 规则依据：`docs/spec/tourian-endgame.md`（A 级）与
-//! `docs/spec/stage5-slice5-flow-narrative.md` R5.5。旧 `game-core` 只作为语义对照，
+//! `docs/spec/stage5-slice5-flow-narrative.md` R5.5。旧 `legacy-core` 只作为语义对照，
 //! 本模块不读取 NES 地址、不依赖旧 crate。
 
 use game_data::assets;

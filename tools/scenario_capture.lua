@@ -191,7 +191,7 @@ end
 -- ⇒**全 range 读污染**（zp watch 256B+128B=384B=0x180（manifest 不符实锤））——
 -- 收进 dumpRam（L4 .ram.hex 面专用（wram watch 6000-7fff 已覆 6AF4（冗余无害）））。
 -- 【2026-11-17 尾段同源（双向锚）】本区间与 rust 侧
--- `crates/game-core/src/memmap/observe/dump.rs::EXTRA_RANGE` 同源
+-- `crates/legacy-core/src/memmap/observe/dump.rs::EXTRA_RANGE` 同源
 -- （$6AF4-$6BD3 = EnsExtra 12×16B + 爆炸池 4×8B），**改一边必须改另一边**。
 -- 产物长度：新 2272B / 4544 hex（含换行 4545）；旧缓存只到 $6B73 =
 -- 2176B / 4352 hex（含换行 4353）——下游按行尾长度判别新旧，不重采历史用例。
@@ -1191,7 +1191,7 @@ local function bundleOps()
     end
     mf:write(blob)
     mf:close()
-    -- 三直映面（spec §4：RAM/WRAM/regs——game-core restore_mss 输入）
+    -- 三直映面（spec §4：RAM/WRAM/regs——legacy-core restore_mss 输入）
     local ram = readRange(0x0000, 0x07FF)
     local wram = readRange(0x6000, 0x7FFF)
     local st = emu.getState()

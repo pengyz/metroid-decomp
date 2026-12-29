@@ -278,7 +278,7 @@ pub fn structures(area: u8) -> Option<&'static [&'static [u8]]> {
 
 // ---- 敌九表（五区各一套，地址布局同址、内容按区 bank）----------------------------
 //
-// asm 形：`LoadEnemy` 按 `EnemyType` 索引各表（`crates/game-core/src/frame/room.rs`），
+// asm 形：`LoadEnemy` 按 `EnemyType` 索引各表（`crates/legacy-core/src/frame/room.rs`），
 // 表址 brinstar `prg1_brinstar.asm:195-421`（$962B…$977B）。**表长口径**：健康/强制速度/
 // 初始延迟/朝向在 asm 相邻标签间距各 16 B，本仓历史烘焙 64 B（跨表连读）——搬家不改语义，
 // 长度另案（`enemy-table-extent`）。
@@ -416,7 +416,7 @@ pub fn enemy_death_anim(area: u8) -> &'static [u8] {
 
 // ---- 敌人专属常量表（ROM 裸表；D 面纪律：Rust 不内嵌，只经本通道读）----------------
 //
-// 四张表原先以 `const [i8; N]` / `const [u8; N]` 抄在 `game-core/src/enemy/*.rs`。
+// 四张表原先以 `const [i8; N]` / `const [u8; N]` 抄在 `legacy-core/src/enemy/*.rs`。
 // 表长由 asm 相邻标签间距机械给定（见 `extract.rs` 的 `ENEMY_ROM_TABLES` 注）。
 
 /// `KraidProjectileOffsetX ; 04:9BD1` 10 B（i8；5 槽 × [朝右, 朝左]）。
@@ -999,7 +999,7 @@ mod palette_tests {
 
     /// `AreaPaletteToggle ; 01/02/03/04/05:95DA`（ROM 逐字节 `01 00`×2 / `06 00`×3）——
     /// 区序（0=Br/1=No/2=Kr/3=To/4=Ri）⇒ `[01,01,06,06,06]`。
-    /// **回归锚**：它曾由 `crates/game-core/src/frame/mainloop.rs` 误读 WRAM `$6885`
+    /// **回归锚**：它曾由 `crates/legacy-core/src/frame/mainloop.rs` 误读 WRAM `$6885`
     /// （道具扫描项区）⇒ 恒 0 ⇒ 电梯换区 `PaletteToggle^=7` 后 pending 差 1、载错调色板。
     /// 区序值表与 asm 逐 bank `.byte` 一致（`01 00`×2 / `06 00`×3）。
     ///

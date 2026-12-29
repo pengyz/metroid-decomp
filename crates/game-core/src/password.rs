@@ -1,8 +1,8 @@
 //! 标题密码屏输入状态与密码恢复语义（阶段 2 S5 Task2）。
 //!
 //! 证据：`docs/spec/stage5-slice5-flow-narrative.md` R5.1/R5.2、旧 core
-//! `crates/game-core/src/title/mod.rs` 的 `enter_password_body`（核对快照 f922c960）
-//! 与 `crates/game-core/src/title/bridge.rs` 的 `initialize_game`/`load_password_data`
+//! `crates/legacy-core/src/title/mod.rs` 的 `enter_password_body`（核对快照 f922c960）
+//! 与 `crates/legacy-core/src/title/bridge.rs` 的 `initialize_game`/`load_password_data`
 //! （仅作语义参考，不引入依赖、不复制内存地址）。
 //! 状态机只持有语义数据；Sim 负责把恢复结果应用到玩家/世界。
 

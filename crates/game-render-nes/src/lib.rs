@@ -2,7 +2,7 @@
 //!
 //! 迁移依据 `docs/design/nes-boundary-isolation.md` §2（P1）：呈现层要能被方向门
 //! 卡住，必须不依赖逻辑侧（`game-core`）。本 crate 只持纯值类型与页语义，
-//! 与 Manager 的接线、`NesMapped` 投影、诊断入口留在 `game-core` 的适配文件。
+//! 与 Manager 的接线、`NesMapped` 投影、诊断入口留在 `legacy-core` 的适配文件。
 pub mod gfx;
 pub mod oam_impl;
 pub mod oam_shadow;

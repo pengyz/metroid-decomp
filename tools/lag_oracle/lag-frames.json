@@ -28,5 +28,5 @@
     5056,
     5065
   ],
-  "command": "/usr/bin/python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log --frames 5215 --movie movies/lordtom-metroid-100p.inputlog --out-json tools/lag_oracle/lag-frames.json --out-rs crates/game-core/src/frame/lag_oracle_table.rs"
+  "command": "/usr/bin/python3 tools/lag_oracle_table.py --from-cputrace analysis/traces/case-phase195.cputrace.log --frames 5215 --movie movies/lordtom-metroid-100p.inputlog --out-json tools/lag_oracle/lag-frames.json --out-rs crates/legacy-core/src/frame/lag_oracle_table.rs"
 }

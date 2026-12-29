@@ -2,12 +2,12 @@
 --
 -- 用途：加载 .bk2 录像后逐帧写出 RAM 观测面 + 录像输入面，供与 Rust 重制逐帧比对。
 -- 字段与地址来源（全部为仓库内锚，禁止猜）：
---   $0106 HealthLo / $0107 HealthHi —— crates/game-core/src/ram_map.rs:169 SAMUS_HEALTH
+--   $0106 HealthLo / $0107 HealthHi —— crates/legacy-core/src/ram_map.rs:169 SAMUS_HEALTH
 --                                      （16bit，BCD：$0106=低两位、$0107=高位）
---   $0300 SamusStatus               —— crates/game-core/src/ram_map.rs:223 SAMUS_STATUS
---   $005A RoomNumber                —— crates/game-core/src/ram_map.rs:216 ROOM_NUMBER（$FF=undefined）
---   $0049 ScrollDir                 —— crates/game-core/src/ram_map.rs:59 SCROLL_DIR
---   $0014/$0015 Joy1/2Status        —— crates/game-core/src/ram_map.rs:70,73（ROM 读手柄后的锁存）
+--   $0300 SamusStatus               —— crates/legacy-core/src/ram_map.rs:223 SAMUS_STATUS
+--   $005A RoomNumber                —— crates/legacy-core/src/ram_map.rs:216 ROOM_NUMBER（$FF=undefined）
+--   $0049 ScrollDir                 —— crates/legacy-core/src/ram_map.rs:59 SCROLL_DIR
+--   $0014/$0015 Joy1/2Status        —— crates/legacy-core/src/ram_map.rs:70,73（ROM 读手柄后的锁存）
 -- 手柄位形 A=bit7 … Right=bit0（hardware.asm:89-96 / tools/scenario_run.py BUTTON_BITS）。
 -- p1/p2 直接取 `movie.getinput(f)`（BizHawk 2.10 Lua API：loaded movie 的第 f 帧输入）；
 -- joy*_latch 取 $14/$15（ROM 侧实际消费面）——两者互为「输入确已喂入」的证据。

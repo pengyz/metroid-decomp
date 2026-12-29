@@ -1,7 +1,7 @@
 //! 电梯十态与区域切换（阶段 2 S2 Task 5 / WP-S2.5）。
 //!
 //! 语义来源：`docs/spec/stage2-slice2-world-presentation.md` §4.4（R-ELEV-1..4）与
-//! 旧核心 `crates/game-core/src/world/elevator.rs`（冻结，只作对照；现行行为以 ROM
+//! 旧核心 `crates/legacy-core/src/world/elevator.rs`（冻结，只作对照；现行行为以 ROM
 //! `refs/m1disasm/SRC/prg7_engine.asm` 为准）。本模块不引入音频与结局演出：
 //! `0x8F` 只登记明确结局请求，由 S5 消费。
 

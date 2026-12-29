@@ -5,7 +5,7 @@
 //! `SearchOpenSamusProjectileslot` 07:D1F7、`UpdateBullet` 07:D4EB、`UpdateWaveBullet`
 //! 07:D52C、`UpdateIceBullet` 07:D5C1、`UpdateBulletExplode` 07:D5C8、
 //! `BombInit`/`BombCountdown`/`BombExplode` 07:D65E/D670/D691、`CheckBombLaunch` 07:D150、
-//! `CheckMissileToggle` 07:DB17）。旧 `game-core` 仅作参考（用户 m18418）。
+//! `CheckMissileToggle` 07:DB17）。旧 `legacy-core` 仅作参考（用户 m18418）。
 
 use game_data::assets;
 use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection};
@@ -221,7 +221,7 @@ impl WeaponSystem {
             return;
         };
         // ROM 07:D205-D20F：导弹模式下只有槽 0 能发弹；若首个空槽不是槽 0 则整次开火退出。
-        // （旧 game-core 行为不完整；spec §4.5 的“槽 1/2 仍发普通弹”表述经 asm 证伪。）
+        // （旧 legacy-core 行为不完整；spec §4.5 的“槽 1/2 仍发普通弹”表述经 asm 证伪。）
         if player.missile_mode && slot != 0 {
             return;
         }

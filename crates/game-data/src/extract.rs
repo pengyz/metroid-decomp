@@ -1405,7 +1405,7 @@ fn extract_title_tables(prg: &[u8]) -> Result<Vec<Section>, String> {
 
 /// 敌人专属 ROM 常量表（`(key, bank, cpu addr, len, label)`）。
 ///
-/// 这些表原以裸数组抄在 `crates/game-core/src/enemy/` 里；按 D 面纪律「ROM 数据由工具
+/// 这些表原以裸数组抄在 `crates/legacy-core/src/enemy/` 里；按 D 面纪律「ROM 数据由工具
 /// 导出、Rust 不内嵌」，改由本提取器打进资产包。表长由 asm 相邻标签间距机械给定：
 /// `KrProjOffsetX $9BD1+10=$9BDB`（= `KraidProjectileType`）、`MetroidLatchOffsetY`
 /// `$99D8+12=$99E4`、`CannonInstrLists $9D99+45=$9DC6`（= `CannonAnimFrameTable`）、

@@ -2,17 +2,17 @@
 
 use std::collections::HashMap;
 
+use game_core::content::load_room_layout;
+use game_core::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
+use game_core::flow::TitlePhase;
+use game_core::sim::Sim;
+use game_core::world::world_room_number;
 use game_domain::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_render::{
     DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
     PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
     SkreeProjectileView, Sprite, StatueView, TitleView, WideView, WorldPage,
 };
-use game_rules_nes::content::load_room_layout;
-use game_rules_nes::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
-use game_rules_nes::flow::TitlePhase;
-use game_rules_nes::sim::Sim;
-use game_rules_nes::world::world_room_number;
 
 /// 敌人/敌弹六槽 → OAM 写入序（旧 `UpdateAllEnemies 07:F345` /
 /// `UpdateAllEnProjectiles 07:F93B` 都从槽 5 递减到槽 0：低 OAM 编号优先显示）。
@@ -38,8 +38,8 @@ fn project_enemy_slots(slots: &[EnemySlot]) -> Vec<EnemyView> {
 /// 以“本拍是否真的执行了 `DrawEnemy`”标志投影（旧 `UpdateEnemyExplosion 07:FAB4`
 /// 在 `RemoveEnemy` 后仍 `jmp AnimDrawEnemy`；status 清 0 当拍仍画最后有效帧）。
 fn project_explosion_slots(
-    slots: &[EnemyExplosionSlot; game_rules_nes::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
-    drawn: &[bool; game_rules_nes::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
+    slots: &[EnemyExplosionSlot; game_core::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
+    drawn: &[bool; game_core::enemies::ENEMY_EXPLOSION_SLOT_COUNT],
 ) -> Vec<EnemyExplosionView> {
     slots
         .iter()
@@ -59,8 +59,8 @@ fn project_explosion_slots(
 /// 同样按“本拍已写 OAM”标志投影：`dieDelay` 由 1 减到 0 的成功移动当拍
 /// 旧 `UpdateSkreeProjectile 07:FBEC` 仍 `jsr ObjDrawFrame`。
 fn project_skree_projectile_slots(
-    slots: &[SkreeProjectileSlot; game_rules_nes::enemies::SKREE_PROJECTILE_SLOT_COUNT],
-    drawn: &[bool; game_rules_nes::enemies::SKREE_PROJECTILE_SLOT_COUNT],
+    slots: &[SkreeProjectileSlot; game_core::enemies::SKREE_PROJECTILE_SLOT_COUNT],
+    drawn: &[bool; game_core::enemies::SKREE_PROJECTILE_SLOT_COUNT],
 ) -> Vec<SkreeProjectileView> {
     slots
         .iter()
@@ -189,7 +189,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         })
         .collect();
     let hud_sprites = if sim.player().is_some() {
-        game_rules_nes::hud::project_hud(&sim.hud())
+        game_core::hud::project_hud(&sim.hud())
             .sprites
             .into_iter()
             .map(|hud| Sprite {
@@ -497,8 +497,8 @@ mod tests {
         assert_eq!(grid.cells[grid.cells.len() - 1].tile, 200);
         // 32×30 默认尺寸保持原样。
         let default = page_grid(&RoomLayout {
-            columns: game_rules_nes::content::TILE_COLUMNS,
-            rows: game_rules_nes::content::TILE_ROWS,
+            columns: game_core::content::TILE_COLUMNS,
+            rows: game_core::content::TILE_ROWS,
             cells: vec![
                 game_domain::RoomCell {
                     tile: game_domain::TileRef { tile: 255, palette: 0 },

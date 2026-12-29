@@ -2,7 +2,7 @@
 //!
 //! 语义对应 `EnemyMove 07:F8058`、`EnemyGetDeltaY/X`、
 //! `EnemyMoveOnePixel*` 与 `EnemyIfMoveFailed*`（`areas_common.asm`）。
-//! 旧核心只作为线索；本实现不依赖 `game-core`。
+//! 旧核心只作为线索；本实现不依赖 `legacy-core`。
 
 use game_data::assets;
 

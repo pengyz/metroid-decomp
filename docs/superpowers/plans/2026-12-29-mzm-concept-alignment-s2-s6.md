@@ -4,7 +4,7 @@
 
 **Goal:** 把 `game-engine` 从仅视口/相机/地图投影/模式状态，推进到 MZM 概念对齐的引擎语义，并把 NES 保真规则与渲染后端接上新语义；默认 256×224 NES 路径像素不变。
 
-**Architecture:** `game-engine` 只依赖 `game-domain`，承载规则无关语义（视口、相机、地图网格、房间定义/实例、世界数据、模式状态、语义图层契约）；`game-rules-nes` 只依赖 domain/data/engine，负责 NES 规则与数据装载；`game-render` 只依赖 domain/engine，定义中立 Scene 与 Renderer 契约；`game-render-nes` 依赖 render/data；`game-app` 不依赖后端；`game-pc`/`game-contract` 为组合根。
+**Architecture:** `game-engine` 只依赖 `game-domain`，承载规则无关语义（视口、相机、地图网格、房间定义/实例、世界数据、模式状态、语义图层契约）；`game-core` 只依赖 domain/data/engine，负责 NES 规则与数据装载；`game-render` 只依赖 domain/engine，定义中立 Scene 与 Renderer 契约；`game-render-nes` 依赖 render/data；`game-app` 不依赖后端；`game-pc`/`game-contract` 为组合根。
 
 **Tech Stack:** Rust workspace（edition 2021）、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`。
 
@@ -14,8 +14,8 @@
 
 - 默认 256×224 NES 渲染路径像素不变；D4 保真行为不改（BUG 只登记不修）。
 - 不搬 GBA 硬件细节（240×160、15×10 块、4 BG/VRAM/DMA/硬件滚动、BG3 视差、RLE/LZ77）与 MZM 代码/数据；只借鉴语义与结构。
-- strict 目录（`crates/game-domain/src`、`crates/game-engine/src`、`crates/game-rules-nes/src`、`crates/game-render/src`、`crates/game-app/src`）禁 NES 标识符与地址字面量；生产逻辑禁 `std::env::var*` 诊断钩子。
-- 依赖方向：domain 零依赖；engine 仅 domain；rules-nes 允许 domain/data/engine；render 允许 domain/engine；render-nes 允许 render/data；audio 允许 render/domain；app 允许 platform/engine/rules/render/domain/data；contract/pc 为组合根（pc 禁止直接依赖 engine/rules/domain）。
+- strict 目录（`crates/game-domain/src`、`crates/game-engine/src`、`crates/game-core/src`、`crates/game-render/src`、`crates/game-app/src`）禁 NES 标识符与地址字面量；生产逻辑禁 `std::env::var*` 诊断钩子。
+- 依赖方向：domain 零依赖；engine 仅 domain；game-core 允许 domain/data/engine；render 允许 domain/engine；render-nes 允许 render/data；audio 允许 render/domain；app 允许 platform/engine/core/render/domain/data；contract/pc 为组合根（pc 禁止直接依赖 engine/core/domain）。
 - 门禁改动单独 commit 并写明基线影响；不绕过/弱化门禁；文档交付只放最终结论与证据，不写返工/轮次过程。
 - 每切片完成后跑：`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`，并派独立 verifier 对抗复核。
 
@@ -80,7 +80,7 @@
 - Test: `crates/game-render-nes/src/scene.rs`（单测）、`crates/game-app/src/view.rs`（单测）
 
 **Interfaces (3):**
-- Consumes: `WideView`、`SceneProjection::project_wide`、`game_rules_nes::world::world_room_number`、`game_rules_nes::content::load_room_layout(area: u8, room: u8) -> Option<RoomLayout>`。
+- Consumes: `WideView`、`SceneProjection::project_wide`、`game_core::world::world_room_number`、`game_core::content::load_room_layout(area: u8, room: u8) -> Option<RoomLayout>`。
 - Produces: `NesSceneProjection::project_wide` 对 `ScreenView::Game(view)`：
   - 先用 `project_game` 得到 `(scene, fine_x, fine_y)` 与精灵/调色板；
   - 若 `wide.viewport_width <= 256 || wide.pages.is_empty()` 直接返回；
@@ -143,7 +143,7 @@
 > 约束：NES 保真行为与随机数/槽位顺序不变；`ai.rs` 不再堆叠按敌人的大 `match`；默认行为逐 tick 等价；既有用例零回退（若出现差异必须逐项判定为可接受容差或逻辑错误，不能含糊）。
 
 ### Task E1: 敌人注册表与共享框架
-- 新建/重组 `crates/game-rules-nes/src/enemies/`：`registry`（敌人种类 → 实现/表）、`framework`（槽位、动画计时、移动/碰撞/可见性基元、弹幕池）；`ai.rs` 只保留通用入口/公共阶段，不再做按敌人的长分派。
+- 新建/重组 `crates/game-core/src/enemies/`：`registry`（敌人种类 → 实现/表）、`framework`（槽位、动画计时、移动/碰撞/可见性基元、弹幕池）；`ai.rs` 只保留通用入口/公共阶段，不再做按敌人的长分派。
 - 测试：所有既有敌人都在注册表中可查（遍历种类断言无遗漏）；旧入口行为与迁移前一致。
 
 ### Task E2: 逐敌人垂直切片迁移
@@ -168,7 +168,7 @@
 - 提交 `feat(engine): 房间定义/实例与区域地图网格类型`。
 
 ### Task 7: NES 世界图 → AreaMapGrid 派生
-- `game-rules-nes::content`（或新 `world` 模块）提供 `area_map_grid(area: AreaId) -> AreaMapGrid`，对 32×32 WorldMap 每格非 0xFF 房号填 `RoomInstance { cell, definition: { area, index: room } }`；
+- `game-core::content`（或新 `world` 模块）提供 `area_map_grid(area: AreaId) -> AreaMapGrid`，对 32×32 WorldMap 每格非 0xFF 房号填 `RoomInstance { cell, definition: { area, index: room } }`；
 - 测试：默认资产 511 格非空、47 个不同房号、房号 6 占 44 格；越界/0xFF 为空；`start_viewport_for` 仍正确。
 - 提交 `feat(engine): NES 世界图派生区域地图网格`。
 

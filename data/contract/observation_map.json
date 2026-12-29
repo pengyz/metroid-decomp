@@ -66,7 +66,7 @@
         "player_status": "int"
       },
       "evidence": [
-        "crates/game-core/src/samus/state.rs:48-62"
+        "crates/legacy-core/src/samus/state.rs:48-62"
       ],
       "id": "player_jumped",
       "meaning": "跳跃动作",
@@ -90,7 +90,7 @@
     {
       "data": {},
       "evidence": [
-        "crates/game-core/src/samus/state.rs:48-62"
+        "crates/legacy-core/src/samus/state.rs:48-62"
       ],
       "id": "player_died",
       "meaning": "玩家死亡",
@@ -120,7 +120,7 @@
       },
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:1250",
-        "crates/game-core/src/ram_map.rs:153"
+        "crates/legacy-core/src/ram_map.rs:153"
       ],
       "id": "item_collected",
       "meaning": "拾取道具",
@@ -148,7 +148,7 @@
         "accepted": "bool"
       },
       "evidence": [
-        "crates/game-core/src/title/bridge.rs:200-221",
+        "crates/legacy-core/src/title/bridge.rs:200-221",
         "docs/spec/core-state-machine.md:181"
       ],
       "id": "password_submitted",
@@ -206,8 +206,8 @@
         "health": "int"
       },
       "evidence": [
-        "crates/game-core/src/weapon/projectile.rs:766-834",
-        "crates/game-core/src/samus/health_change.rs:123",
+        "crates/legacy-core/src/weapon/projectile.rs:766-834",
+        "crates/legacy-core/src/samus/health_change.rs:123",
         "refs/m1disasm/SRC/constants_ram.asm:828-829"
       ],
       "id": "player_damaged",
@@ -286,7 +286,7 @@
     {
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:828-829",
-        "crates/game-core/src/samus/state.rs:711"
+        "crates/legacy-core/src/samus/state.rs:711"
       ],
       "id": "player.health",
       "meaning": "Samus 生命值（BCD 两字节，解码后整数）",
@@ -301,7 +301,7 @@
     {
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:238",
-        "crates/game-core/src/ram_map.rs:163"
+        "crates/legacy-core/src/ram_map.rs:163"
       ],
       "id": "player.position_x",
       "meaning": "Samus X 像素坐标 ($030E)",
@@ -316,7 +316,7 @@
     {
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:237",
-        "crates/game-core/src/ram_map.rs:318"
+        "crates/legacy-core/src/ram_map.rs:318"
       ],
       "id": "player.position_y",
       "meaning": "Samus Y 像素坐标 ($030D)",
@@ -467,9 +467,9 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:258",
+        "crates/legacy-core/src/ram_map.rs:258",
         "docs/spec/samus-ram-face.md:56-58",
-        "crates/game-core/src/samus/state.rs:48-62"
+        "crates/legacy-core/src/samus/state.rs:48-62"
       ],
       "id": "player.action",
       "meaning": "玩家动作态（$0300；0..9 按序号，0x14..0x18/0xFF/bit7→standing，其他→other）",
@@ -485,7 +485,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:268",
+        "crates/legacy-core/src/ram_map.rs:268",
         "refs/m1disasm/SRC/constants_ram.asm:562",
         "docs/spec/samus-ram-face.md:44"
       ],
@@ -503,7 +503,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:185",
+        "crates/legacy-core/src/ram_map.rs:185",
         "refs/m1disasm/SRC/constants_ram.asm:621",
         "docs/spec/player-damage-chain.md"
       ],
@@ -519,7 +519,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:130",
+        "crates/legacy-core/src/ram_map.rs:130",
         "refs/m1disasm/SRC/constants_ram.asm:1231",
         "docs/spec/items-equipment.md"
       ],
@@ -535,7 +535,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:140",
+        "crates/legacy-core/src/ram_map.rs:140",
         "refs/m1disasm/SRC/constants_ram.asm:1232",
         "docs/spec/items-equipment.md"
       ],
@@ -551,7 +551,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:143",
+        "crates/legacy-core/src/ram_map.rs:143",
         "refs/m1disasm/SRC/constants_ram.asm:1233",
         "docs/spec/items-equipment.md"
       ],
@@ -567,7 +567,7 @@
     },
     {
       "evidence": [
-        "crates/game-core/src/ram_map.rs:142",
+        "crates/legacy-core/src/ram_map.rs:142",
         "refs/m1disasm/SRC/constants_ram.asm:840",
         "docs/spec/weapon-proj-slot.md"
       ],
@@ -886,7 +886,7 @@
     {
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:891",
-        "crates/game-rules-nes/src/player.rs:283"
+        "crates/game-core/src/player.rs:283"
       ],
       "id": "player.jump_displacement",
       "meaning": "SamusJumpDsplcmnt（$030F：起跳点起垂直已位移像素计数）",
@@ -901,7 +901,7 @@
     {
       "evidence": [
         "refs/m1disasm/SRC/constants_ram.asm:226",
-        "crates/game-rules-nes/src/player.rs:278"
+        "crates/game-core/src/player.rs:278"
       ],
       "id": "player.velocity_y",
       "meaning": "Samus.speedY（$0308：MSB 置位=向上；有符号速度整数部）",
@@ -914,6 +914,6 @@
       "type": "int"
     }
   ],
-  "mapping_version": "1c87a3fa05415c9c4ec90f432ab4cff61370c189cd1e2ed118bae52fdad258d4",
+  "mapping_version": "7d519c0afdbfad1bf5f1c2764bfc5a2ca02ad13caf573f1e4d3680b8e8cd3a8a",
   "schema_version": "observation-map-v1"
 }

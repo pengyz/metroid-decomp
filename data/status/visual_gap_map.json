@@ -4,7 +4,7 @@
   "entries": [
     {
       "id": "RENDER-ITER-0x1B",
-      "leg": "game-core-render",
+      "leg": "legacy-core-render",
       "file": "*",
       "rect": [
         0,
@@ -18,7 +18,7 @@
     },
     {
       "id": "RENDER-DUMP-COVERAGE",
-      "leg": "game-core-render",
+      "leg": "legacy-core-render",
       "kind": "missing-face",
       "file": "sc-password-entry3_*",
       "rect": [

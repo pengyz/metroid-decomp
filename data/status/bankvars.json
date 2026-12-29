@@ -364,7 +364,7 @@
         "4": "af5831d68c0c1494"
       },
       "status": "covered",
-      "accessor": "crates/game-core/src/enemy/ai_table.rs::routine_for(area, type)",
+      "accessor": "crates/legacy-core/src/enemy/ai_table.rs::routine_for(area, type)",
       "note": ""
     },
     {

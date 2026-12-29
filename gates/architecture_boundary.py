@@ -12,7 +12,7 @@
 - 白名单：`data/status/architecture_boundary_allowlist.json`（仅非地址领域常量；条目带
   reason/evidence；本阶段初始为空，新增须独立 commit + 复核）。
 - 豁免：pack-tool / game-tools / tools / 后端 crate（game-render-nes、game-audio-apu）
-  （本门不扫描这些目录）；旧 game-core/game-leaf/game-oracle 已随 Task 8（2026-12-29）退役删除。
+  （本门不扫描这些目录）；旧 legacy-core/game-leaf/game-oracle 已随 Task 8（2026-12-29）退役删除。
   依赖方向由 dependency-direction 唯一判定。
 - 基线：`data/status/architecture_boundary_legacy_baseline.json`，只在显式
   `python3 gates/architecture_boundary.py --write-baseline` 下生成。
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STRICT_DIRS = (
     "crates/game-domain/src",
     "crates/game-engine/src",
-    "crates/game-rules-nes/src",
+    "crates/game-core/src",
     "crates/game-render/src",
     "crates/game-app/src",
 )

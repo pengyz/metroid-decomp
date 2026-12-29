@@ -1,5 +1,5 @@
 [package]
-name = "game-rules-nes"
+name = "game-core"
 version = "0.1.0"
 edition = "2021"
 
@@ -10,4 +10,4 @@ game-domain = { path = "../game-domain" }
 game-data = { path = "../game-data" }
 
 [lib]
-name = "game_rules_nes"
+name = "game_core"

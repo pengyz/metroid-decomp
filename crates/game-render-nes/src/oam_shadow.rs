@@ -3,7 +3,7 @@
 //! 证据（A 级）：`refs/m1disasm/SRC/constants_ram.asm` `SpriteRAM ; 06:0200`
 //! 是 256 B 页；槽布局 `OAM[slot*4 + {0,1,2,3}] = {Y, tile, attributes, X}`。
 //! 形态纪律：真相面保留 `[u8; 0x100]` 页，`OamEntry` 只是 4 B 槽的语义视图。
-//! `NesMapped` 投影与 `Manager` 取页入口在 `game-core` 适配层实现。
+//! `NesMapped` 投影与 `Manager` 取页入口在 `legacy-core` 适配层实现。
 
 /// OAM 页基址（`SpriteRAM=$0200`）。
 pub const OAM_BASE: u16 = 0x0200;

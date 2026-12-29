@@ -59,11 +59,13 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `docs/knowledge/` | 跨会话共享知识库 | 写入规则见其 README；引用前必须验证仍存在 |
 | `data/naming/` | 命名台账（rename 证据账本，两层：机械 remap + 语义 ledger） | 每条 rename 必须有 evidence 字段（可复现指针） |
 | `data/golden/`、`data/status/baselines/` | golden 与门禁基线（ratchet） | 基线只升不降，更新必须写 commit 说明 |
-| `crates/` | game-data（资产解析）/ game-domain（纯领域值对象）/ game-engine（规则无关引擎语义：视口/相机/地图投影/模式状态）/ game-rules-nes（NES 保真规则内核，纯逻辑）/ game-render+game-render-nes+game-audio-apu（呈现契约/渲染/音频后端）/ game-app+game-contract+game-pc（装配/测试台/产品入口）/ game-platform（trait+泛型壳运行环）/ game-shell/（平台壳目录：game-shell-pc/…） | game-rules-nes/domain/engine 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定）；旧 game-core/game-leaf/game-oracle 已于 2026-12-29 Task 8 退役删除 |
+| `crates/` | game-data（资产解析）/ game-domain（纯领域值对象）/ game-engine（规则无关引擎语义：视口/相机/地图投影/模式状态）/ game-core（NES 保真规则内核，纯逻辑）/ game-render+game-render-nes+game-audio-apu（呈现契约/渲染/音频后端）/ game-app+game-contract+game-pc（装配/测试台/产品入口）/ game-platform（trait+泛型壳运行环）/ game-shell/（平台壳目录：game-shell-pc/…） | game-core/domain/engine 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定）；旧核心（历史路径别名 legacy-core，见退役账本）/game-leaf/game-oracle 已于 2026-12-29 Task 8 退役删除；新内核 game-core 于同日由 game-rules-nes 改名启用（用户 m39058 裁定；更早名 game-sim） |
 | `gates/` | 门禁工具与 git hooks | 不得绕过/弱化/删除门禁；改门禁必须单独 commit 并写明基线影响 |
 | `prompts/` | 角色提示词 | 新任务必须先选角色 prompt（见 §7） |
 | `tools/` | 可再生工具链（WLA-DX、seed 归一化、diff 裁定器、FCEUX harness；Mesen harness 为历史/显式交叉校验——2026-12-16 更正） | 工具自身不持有判定权；判定逻辑只在 `gates/` |
 | `assets/` `target/` | 可再生工作区 | 不入库 |
+
+**命名消歧（2026-12-29，用户 m39058 裁定）**：新内核 `game-core`（包名 `game-core`、库名 `game_core`）由 `game-rules-nes` 改名启用（S1 前为 `game-sim`）；旧核心已于 2026-12-29 Task 8 退役删除（详见 [docs/design/legacy-retirement-ledger.md](docs/design/legacy-retirement-ledger.md)），其在文档与代码注释中的历史路径统一记为 `legacy-core` / `legacy_core`（不指向现存 crate；原始源码见 `git show 6847cd3d^:crates/`）。`grep -r game-core` 只应命中新内核；`game-render-nes` 暂保留 NES 后缀。
 
 ## 3. 证据纪律（本项目最核心的纪律）
 
@@ -115,7 +117,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | 改 `data/naming/` `data/status/` `reference/` `rom/` | 证据门禁（commit-msg 自动） | commit message 含 `Evidence`/`证据` | 缺证据字段 ⇒ 拒绝 commit |
 | **任何步骤完成后** | **独立对抗复核**（用户裁定，继承自 gunnac_remake） | 审核 agent（verifier 角色，**不得为实施方**）以**证伪立场**独立重导证据 | **复核 verdict=pass 才算步骤完成** |
 | 改参考投影/轨道后 | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
-| 改 game-data/game-rules-nes/game-app 后 | 测试 + 契约差分（D8 功能用例） | `cargo test --workspace --locked` + `python3 tools/contract/run.py check`（`run.py run <id>`） | 任何回退 ⇒ 停止，先定位层（§4）；旧 trace-diff/visual-diff 门禁已随 Task 8 退役 |
+| 改 game-data/game-core/game-app 后 | 测试 + 契约差分（D8 功能用例） | `cargo test --workspace --locked` + `python3 tools/contract/run.py check`（`run.py run <id>`） | 任何回退 ⇒ 停止，先定位层（§4）；旧 trace-diff/visual-diff 门禁已随 Task 8 退役 |
 | 改渲染后 | 视觉（L4） | `python3 gates/cli.py visual` | 白名单外像素必须一致 |
 | 里程碑/对拍收尾 | L4 对拍矩阵 | `python3 gates/cli.py l4` | 逐采集点 ratchet 回退 ⇒ 停止 |
 | 里程碑收尾 | 全量 | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |

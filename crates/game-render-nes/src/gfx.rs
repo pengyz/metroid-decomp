@@ -1,6 +1,6 @@
-//! GFXInfo 描述子 id（纯常量；P1 乙批从 `game-core::present_nes::gfx` 迁入）。
+//! GFXInfo 描述子 id（纯常量；P1 乙批从 `legacy-core::present_nes::gfx` 迁入）。
 //!
-//! 表序与 ROM 真值见 `game-core/src/present_nes/gfx.rs` 的 `load_gfx` 与
+//! 表序与 ROM 真值见 `legacy-core/src/present_nes/gfx.rs` 的 `load_gfx` 与
 //! `crates/game-data/src/extract.rs`；本件只持 id，零逻辑依赖。
 
 pub mod gfx_id {

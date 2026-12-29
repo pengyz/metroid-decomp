@@ -2,7 +2,7 @@
 //!
 //! 本模块只使用领域值对象 `Buttons`/`InputIntent`，不持有机器位字面量或帧计数
 //! 之外的硬件概念；语义来源 `docs/spec/stage2-slice1-player-weapons.md` §4.1/§4.6
-//! 与旧核心 `crates/game-core/src/frame/nmi.rs:290-345`（`ReadJoyPads`）。
+//! 与旧核心 `crates/legacy-core/src/frame/nmi.rs:290-345`（`ReadJoyPads`）。
 
 use game_domain::{Buttons, InputIntent};
 

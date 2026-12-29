@@ -21,4 +21,4 @@ game-engine = { path = "../game-engine" }
 game-platform = { path = "../game-platform" }
 game-render = { path = "../game-render" }
 game-render-nes = { path = "../game-render-nes" }
-game-rules-nes = { path = "../game-rules-nes" }
+game-core = { path = "../game-core" }

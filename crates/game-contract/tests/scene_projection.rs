@@ -2,11 +2,11 @@
 //! 并与迁移前的 legacy build_scene 构建器逐项等价校验。
 
 use game_app::view::{scene_view, screen_view};
+use game_core::sim::Sim;
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::ScrollDirection;
 use game_render::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
 use game_render_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
-use game_rules_nes::sim::Sim;
 
 fn press(start: bool) -> InputFrame {
     InputFrame {
@@ -24,7 +24,7 @@ fn project(sim: &Sim, projection: &mut NesSceneProjection, smooth: bool) -> (Sce
 
 mod legacy_scene {
     use super::*;
-    use game_rules_nes::sim::Sim;
+    use game_core::sim::Sim;
     const SPRITE_DATA_BASE: u16 = 34162;
 
     fn sprite_blob(addr: u16) -> u8 {
@@ -46,7 +46,7 @@ mod legacy_scene {
 
     /// 旧 `DrawDoor` 的 `ObjectCntrl` 覆盖形：类型调色板（红 0/蓝 1/导弹 2）|
     /// MSB 标记 | 优先级（BG 后）| 槽位镜像位（`(slot&0x10)^0x10`：槽 0/32 镜像）。
-    fn door_object_control(door: &game_rules_nes::door::DoorRuntime) -> u8 {
+    fn door_object_control(door: &game_core::door::DoorRuntime) -> u8 {
         let palette = match door.kind {
             game_domain::DoorKind::Red => 0,
             game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
@@ -162,7 +162,7 @@ mod legacy_scene {
         (sx, sy)
     }
 
-    fn samus_frame_sprites(player: &game_rules_nes::player::Player, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
+    fn samus_frame_sprites(player: &game_core::player::Player, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
         // 旧 `SetMirrorCntrlBit`（`ObjectCntrl` bit4=朝向）+ `ObjDrawFrame` 对
         // 正面帧（帧 7）清镜像位。
         let mirror = player.facing == game_domain::Facing::Left && player.animation_frame() != 7;
@@ -397,7 +397,7 @@ mod legacy_scene {
                 fine_x,
                 fine_y,
             ));
-            for hud in game_rules_nes::hud::project_hud(&sim.hud()).sprites {
+            for hud in game_core::hud::project_hud(&sim.hud()).sprites {
                 sprites.push(Sprite {
                     x: hud.x,
                     y: hud.y,
@@ -670,7 +670,7 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
     let (scene, fine_x, fine_y) = project(&sim, &mut projection, true);
     assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));
     assert_eq!(scene.background.rows, 30 + u16::from(fine_y != 0));
-    let hud = game_rules_nes::hud::project_hud(&sim.hud());
+    let hud = game_core::hud::project_hud(&sim.hud());
     let hud_sprites: Vec<_> = scene
         .sprites
         .iter()

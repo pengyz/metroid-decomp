@@ -1,8 +1,8 @@
 //! 门系统：四门槽运行时状态、七态门状态机与门滚屏/换房过渡。
 //!
 //! 语义来源：`docs/spec/stage2-slice2-world-presentation.md` §4.4（`R-DOOR-1..6`）
-//! 与旧核心 `crates/game-core/src/world/{room_draw,door,update}.rs`、
-//! `crates/game-core/src/samus/{physics,handler}.rs`；最终依据为
+//! 与旧核心 `crates/legacy-core/src/world/{room_draw,door,update}.rs`、
+//! `crates/legacy-core/src/samus/{physics,handler}.rs`；最终依据为
 //! `refs/m1disasm` 汇编。本模块不使用 NES 内存布局。
 //!
 //! S2 范围只实现蓝门、蓝门（换音乐）与竖向蓝门的完整状态机；红门与十发导弹门

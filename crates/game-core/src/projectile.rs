@@ -2,7 +2,7 @@
 //!
 //! 语义来源：`refs/m1disasm/SRC/prg7_engine.asm` 的 `UpdateBullet` / `UpdateWaveBullet` /
 //! `UpdateIceBullet` / `Bomb*`（状态、生命周期与碰撞规则）；不保存旧 RAM 地址或硬件字段。
-//! 旧 `game-core` 只作参考，行为冲突以 ROM 为准（用户 m18418 / D3）。
+//! 旧 `legacy-core` 只作参考，行为冲突以 ROM 为准（用户 m18418 / D3）。
 
 use game_data::assets;
 use game_domain::{Facing, Position, ProjectileState, RoomLayout};

@@ -1,7 +1,7 @@
 //! NES 渲染纯函数（第一批抽壳）：零 game-core 依赖的名表偏移与帧缓冲别名。
 //!
-//! 出自 `crates/game-core/src/present_nes/render.rs`（#493），行为逐字节不变；
-//! game-core 该文件改为 re-export。
+//! 出自 `crates/legacy-core/src/present_nes/render.rs`（#493），行为逐字节不变；
+//! legacy-core 该文件改为 re-export。
 
 use crate::ppu::NES_PALETTE;
 
@@ -34,7 +34,7 @@ mod tests {
     use super::*;
 
     /// 抽壳前后逐值等价指纹：FNV-1a 64 覆盖 mirror∈{false,true} × nt_plus1∈0..=255。
-    /// 期望值由迁移前实现（`game-core/src/present_nes/render.rs` @79deed2e^ 的
+    /// 期望值由迁移前实现（`legacy-core/src/present_nes/render.rs` @79deed2e^ 的
     /// `nt_offset_with`）离线枚举算出——若两版任一差异，指纹必变。
     #[test]
     fn nt_offset_table_matches_pre_migration_fingerprint() {

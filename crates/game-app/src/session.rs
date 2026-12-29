@@ -2,14 +2,14 @@
 
 use std::collections::HashMap;
 
+use game_core::content::default_room_graph;
+use game_core::sim::Sim;
 use game_domain::input::{Buttons, InputFrame};
 use game_domain::item::ItemKind;
 use game_domain::sound::ToneWrite;
 use game_domain::{check_slot, GameEvent, Mode, Progress, SaveError, SaveSnapshotV1, SaveStorage};
 use game_platform::PadState;
 use game_render::{AudioRenderer, Overlay, PageGrid, Renderer, Scene, SceneProjection, ViewportGeometry};
-use game_rules_nes::content::default_room_graph;
-use game_rules_nes::sim::Sim;
 
 use crate::ui::{minimap_overlays, pause_map_overlays, route_pad_input, save_feedback_overlays, SaveFeedback};
 use crate::view::{screen_kind, screen_view_wide};
@@ -456,12 +456,12 @@ fn clamp_u16(value: i32) -> u16 {
 mod tests {
     use super::*;
     use crate::ui::SaveFeedbackKind;
+    use game_core::player::Player;
     use game_domain::{AbilitySet, AreaId, Facing, ItemId, ItemKind, PlayerAction, Position, RoomKey};
     use game_render::{
         Frame, Overlay, Rgb, Scene, ScreenKind, ScreenView, TileGrid, ViewportGeometry, WideView, FRAMEBUFFER_HEIGHT,
         NES_VIEWPORT, WIDESCREEN_VIEWPORT,
     };
-    use game_rules_nes::player::Player;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
@@ -666,7 +666,7 @@ mod tests {
         ) else {
             return;
         };
-        let start = game_rules_nes::world::start_viewport_for(0);
+        let start = game_core::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
         player.action = PlayerAction::Running;
@@ -737,7 +737,7 @@ mod tests {
     }
 
     fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV1 {
-        let start = game_rules_nes::world::start_viewport_for(0);
+        let start = game_core::world::start_viewport_for(0);
         let mut player = Player::new_ready().export_snapshot();
         player.position = Position { x: 140, y: 160 };
         player.action = PlayerAction::Running;

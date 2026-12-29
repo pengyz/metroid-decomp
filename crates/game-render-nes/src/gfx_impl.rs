@@ -1,7 +1,7 @@
-//! GFX 加载族实现（自 `game-core/src/present_nes/gfx.rs` 迁入，#487 第三批）。
+//! GFX 加载族实现（自 `legacy-core/src/present_nes/gfx.rs` 迁入，#487 第三批）。
 //!
 //! 依赖面：只经 `GfxMem` 端口读写 RAM/WRAM/PPU 寄存器与 MMC1 串行写，反向依赖清零。
-//! `game-core` 侧保留同名 re-export 与 `GfxMem for Manager` 接线。
+//! `legacy-core` 侧保留同名 re-export 与 `GfxMem for Manager` 接线。
 
 use crate::gfx_id;
 

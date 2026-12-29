@@ -19,4 +19,4 @@ capture 1330 after-left
 sample_point spin-exit
 # ①夹具注：本场景解锁序列（start/a/start G4 A1）自然达态，**fixture 不需要**——
 # 夹具机制（fixture 指令，设计 §3 F_a 注入）备用于密码链覆盖不到的态（位置/中间态）。
-# ③game-core 腿：l3-dump --scenario samus-move3（移动链引爆面=task-11 前置证据）。
+# ③legacy-core 腿：l3-dump --scenario samus-move3（移动链引爆面=task-11 前置证据）。

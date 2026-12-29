@@ -2,7 +2,7 @@
 //!
 //! 表现层（文本/VRAM/调色板/精灵/44 条职员表）不在本模块冻结；这里只维护可观察的
 //! 语义状态与计时，供 Sim 投影与契约测试使用。规则依据：`docs/spec/ending-routine.md`、
-//! `docs/spec/stage5-slice5-flow-narrative.md` R5.6 与旧 `crates/game-core` 语义对照。
+//! `docs/spec/stage5-slice5-flow-narrative.md` R5.6 与旧 `crates/legacy-core` 语义对照。
 
 use game_domain::PasswordChars;
 
