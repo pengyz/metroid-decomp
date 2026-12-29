@@ -4,7 +4,7 @@
 //! `game-domain::Viewport.scroll_x/scroll_y`（u16）是滚屏/相机输入，
 //! 本模块是应用/呈现层的现代相机状态，不写回 NES 像素坐标，不进 sim tick。
 
-use crate::viewport::ViewportGeometry;
+use crate::viewport::{ViewportGeometry, NES_VIEWPORT};
 
 /// 相机跟随配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +68,311 @@ impl Camera {
 
         self.position_x = step_toward(self.position_x, desired_x, config.smoothing.max(1)).min(max_x);
         self.position_y = step_toward(self.position_y, desired_y, config.smoothing.max(1)).min(max_y);
+    }
+}
+
+/// 相机状态（位置与速度，房间像素坐标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CameraState {
+    pub position_x: i32,
+    pub position_y: i32,
+    pub velocity_x: i32,
+    pub velocity_y: i32,
+}
+
+/// 相机每帧位移（速度）帽：正值受 `right`/`down` 约束，负值受 `left`/`up` 约束。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CameraVelocityCaps {
+    pub left: i32,
+    pub right: i32,
+    pub up: i32,
+    pub down: i32,
+}
+
+impl Default for CameraVelocityCaps {
+    /// MZM 默认速度帽：每轴 ±1/8 格（按 1 格 = 8 像素取 ±1 像素的保守默认由调用方覆盖）。
+    fn default() -> Self {
+        Self {
+            left: -8,
+            right: 8,
+            up: -8,
+            down: 8,
+        }
+    }
+}
+
+impl CameraVelocityCaps {
+    pub const fn new(left: i32, right: i32, up: i32, down: i32) -> Self {
+        Self { left, right, up, down }
+    }
+
+    /// 水平位移限速（负向用 `left`、正向用 `right`）。
+    pub fn clamp_x(self, velocity: i32) -> i32 {
+        if velocity > 0 {
+            velocity.min(self.right)
+        } else {
+            velocity.max(self.left)
+        }
+    }
+
+    /// 垂直位移限速（负向用 `up`、正向用 `down`）。
+    pub fn clamp_y(self, velocity: i32) -> i32 {
+        if velocity > 0 {
+            velocity.min(self.down)
+        } else {
+            velocity.max(self.up)
+        }
+    }
+}
+
+impl CameraState {
+    pub const fn new(position_x: i32, position_y: i32) -> Self {
+        Self {
+            position_x,
+            position_y,
+            velocity_x: 0,
+            velocity_y: 0,
+        }
+    }
+
+    /// 向期望位置移动一帧：本帧位移按速度帽限制，并记录速度。
+    ///
+    /// 对应 MZM `ScrollScreen`：`velocity = desired - current`，
+    /// 正负分别受 `right`/`down` 与 `left`/`up` 限制，随后推进当前位置。
+    pub fn step_toward(&mut self, desired_x: i32, desired_y: i32, caps: CameraVelocityCaps) {
+        let velocity_x = caps.clamp_x(desired_x - self.position_x);
+        let velocity_y = caps.clamp_y(desired_y - self.position_y);
+        self.velocity_x = velocity_x;
+        self.velocity_y = velocity_y;
+        self.position_x += velocity_x;
+        self.position_y += velocity_y;
+    }
+}
+
+/// 扩展边界方向：破坏可破坏块或乘电梯时可放宽的滚动边界。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtendedBound {
+    XStart,
+    XEnd,
+    YStart,
+    YEnd,
+}
+
+/// 滚屏区域：相机位置允许的房间像素矩形（含端点）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ScrollRegion {
+    pub x_start: i32,
+    pub y_start: i32,
+    pub x_end: i32,
+    pub y_end: i32,
+    /// 可破坏块所在方格坐标（`None` = 没有可破坏块扩展）。
+    pub breakable_x: Option<u16>,
+    pub breakable_y: Option<u16>,
+    /// 可破坏块破坏/电梯使用时可放宽的边界方向。
+    pub extended_direction: Option<ExtendedBound>,
+    /// 放宽后的边界值（房间像素）。
+    pub extended_value: Option<i32>,
+}
+
+impl ScrollRegion {
+    pub const fn new(x_start: i32, y_start: i32, x_end: i32, y_end: i32) -> Self {
+        Self {
+            x_start,
+            y_start,
+            x_end,
+            y_end,
+            breakable_x: None,
+            breakable_y: None,
+            extended_direction: None,
+            extended_value: None,
+        }
+    }
+
+    /// 目标是否落在区域边界内（含端点）。
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        self.x_start <= x && x <= self.x_end && self.y_start <= y && y <= self.y_end
+    }
+
+    /// 把边界夹取到房间可滚动范围（两侧各留 `padding` 像素）。
+    pub fn clamped(&self, room_width: i32, room_height: i32, padding_x: i32, padding_y: i32) -> Self {
+        Self {
+            x_start: self.x_start.max(padding_x),
+            y_start: self.y_start.max(padding_y),
+            x_end: self.x_end.min((room_width - padding_x).max(0)),
+            y_end: self.y_end.min((room_height - padding_y).max(0)),
+            ..*self
+        }
+    }
+
+    /// 应用扩展边界（可破坏块已破坏或电梯使用中时）。
+    pub fn extended(&self, direction: ExtendedBound, value: i32) -> Self {
+        let mut region = *self;
+        match direction {
+            ExtendedBound::XStart => region.x_start = value,
+            ExtendedBound::XEnd => region.x_end = value,
+            ExtendedBound::YStart => region.y_start = value,
+            ExtendedBound::YEnd => region.y_end = value,
+        }
+        region
+    }
+
+    /// 区域内的期望相机 X（对应 MZM `ScrollProcessX`）。
+    pub fn camera_x(&self, target_x: i32, anchor_x: i32, viewport_width: i32) -> i32 {
+        if target_x < self.x_start + anchor_x {
+            self.x_start
+        } else if target_x <= self.x_end - anchor_x {
+            target_x - anchor_x
+        } else {
+            self.x_end - viewport_width
+        }
+    }
+
+    /// 区域内的期望相机 Y（对应 MZM `ScrollProcessY`）。
+    pub fn camera_y(&self, target_y: i32, anchor_y: i32, viewport_height: i32) -> i32 {
+        if target_y < self.y_start + anchor_y {
+            self.y_start
+        } else if target_y > self.y_end - (viewport_height - anchor_y) {
+            if self.y_end - viewport_height < self.y_start {
+                self.y_start
+            } else {
+                self.y_end - viewport_height
+            }
+        } else {
+            target_y - anchor_y
+        }
+    }
+}
+
+/// 锁屏方式（对应 MZM `gLockScreen.lock`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CameraLock {
+    #[default]
+    None,
+    /// 相机看向固定位置。
+    Position { x: i32, y: i32 },
+    /// 相机看向目标与固定位置的中点。
+    Middle { x: i32, y: i32 },
+}
+
+/// 相机取景目标（房间像素坐标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CameraTarget {
+    pub x: i32,
+    pub y: i32,
+    pub room_width: i32,
+    pub room_height: i32,
+    /// 变形球等低位姿态：垂直取景偏移（MZM `gScreenYOffset` 语义）。
+    pub morphing: bool,
+}
+
+/// 现代相机规则集（MZM 语义）：最多两个生效区域取平均、速度帽、锁屏、
+/// 无区域时按锚点居中、变形球垂直偏移。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CameraRules {
+    pub viewport_width: u16,
+    pub viewport_height: u16,
+    /// 水平锚点百分比（默认 50）。
+    pub anchor_x_percent: u8,
+    /// 垂直锚点百分比（默认 60）。
+    pub anchor_y_percent: u8,
+    pub padding_x: i32,
+    pub padding_y: i32,
+    pub velocity_caps: CameraVelocityCaps,
+    pub lock: CameraLock,
+    /// 变形球时的垂直取景偏移（像素，默认 8 = 半格）。
+    pub morph_offset_y: i32,
+}
+
+impl Default for CameraRules {
+    fn default() -> Self {
+        Self {
+            viewport_width: NES_VIEWPORT.width,
+            viewport_height: NES_VIEWPORT.height,
+            anchor_x_percent: 50,
+            anchor_y_percent: 60,
+            padding_x: 16,
+            padding_y: 16,
+            velocity_caps: CameraVelocityCaps::default(),
+            lock: CameraLock::None,
+            morph_offset_y: 8,
+        }
+    }
+}
+
+impl CameraRules {
+    /// 水平锚点像素（视口宽度 × 百分比 / 100）。
+    pub fn anchor_x(&self) -> i32 {
+        i32::from(self.viewport_width) * i32::from(self.anchor_x_percent) / 100
+    }
+
+    /// 垂直锚点像素（视口高度 × 百分比 / 100）。
+    pub fn anchor_y(&self) -> i32 {
+        i32::from(self.viewport_height) * i32::from(self.anchor_y_percent) / 100
+    }
+
+    fn viewport(&self) -> (i32, i32) {
+        (i32::from(self.viewport_width), i32::from(self.viewport_height))
+    }
+
+    /// 目标坐标经锁屏与变形球偏移处理后的取景目标。
+    fn framing_target(&self, target: &CameraTarget) -> (i32, i32) {
+        let (mut x, mut y) = match self.lock {
+            CameraLock::None => (target.x, target.y),
+            CameraLock::Position { x, y } => (x, y),
+            CameraLock::Middle { x, y } => ((target.x + x) / 2, (target.y + y) / 2),
+        };
+        if y < 0 {
+            y = 0;
+        }
+        (x, y)
+    }
+
+    /// 期望相机位置（未限速）：0 个生效区域 → 锚点居中并夹到房间内；
+    /// 1 个 → 区域公式；2 个 → 两者结果取平均（MZM `DIV_SHIFT(x + y, 2)`）。
+    pub fn desired_position(&self, target: &CameraTarget, regions: &[ScrollRegion]) -> (i32, i32) {
+        let (target_x, target_y) = self.framing_target(target);
+        let (viewport_width, viewport_height) = self.viewport();
+        let anchor_x = self.anchor_x();
+        let mut anchor_y = self.anchor_y();
+        if target.morphing {
+            anchor_y = (anchor_y - self.morph_offset_y).max(0);
+        }
+        let max_x = (target.room_width - viewport_width).max(0);
+        let max_y = (target.room_height - viewport_height).max(0);
+
+        let active: Vec<ScrollRegion> = regions
+            .iter()
+            .filter(|region| region.contains(target_x, target_y))
+            .map(|region| region.clamped(target.room_width, target.room_height, self.padding_x, self.padding_y))
+            .take(2)
+            .collect();
+
+        let position = match active.as_slice() {
+            [] => (
+                (target_x - anchor_x).clamp(0, max_x),
+                (target_y - anchor_y).clamp(0, max_y),
+            ),
+            [region] => (
+                region.camera_x(target_x, anchor_x, viewport_width),
+                region.camera_y(target_y, anchor_y, viewport_height),
+            ),
+            [first, second] => (
+                (first.camera_x(target_x, anchor_x, viewport_width)
+                    + second.camera_x(target_x, anchor_x, viewport_width))
+                    / 2,
+                (first.camera_y(target_y, anchor_y, viewport_height)
+                    + second.camera_y(target_y, anchor_y, viewport_height))
+                    / 2,
+            ),
+            _ => unreachable!("take(2) 之后最多两个生效区域"),
+        };
+        (position.0.clamp(0, max_x), position.1.clamp(0, max_y))
+    }
+
+    /// 计算期望位置并按速度帽推进一步。
+    pub fn step(&self, state: &mut CameraState, target: &CameraTarget, regions: &[ScrollRegion]) {
+        let (desired_x, desired_y) = self.desired_position(target, regions);
+        state.step_toward(desired_x, desired_y, self.velocity_caps);
     }
 }
 
@@ -154,6 +459,194 @@ mod tests {
         // 到达后保持。
         camera.follow(256, 112, 512, 480, NES_VIEWPORT, config);
         assert_eq!(camera.position_x, 128);
+    }
+
+    #[test]
+    fn scroll_region_contains_target_within_bounds() {
+        let region = ScrollRegion::new(0, 0, 512, 480);
+        assert!(region.contains(0, 0));
+        assert!(region.contains(512, 480));
+        assert!(region.contains(256, 240));
+        assert!(!region.contains(-1, 0));
+        assert!(!region.contains(0, -1));
+        assert!(!region.contains(513, 480));
+        assert!(!region.contains(512, 481));
+
+        // 夹到房间可滚动范围（两侧 padding）：512×480、padding 16 → [16,496]×[16,464]。
+        let clamped = region.clamped(512, 480, 16, 16);
+        assert_eq!(
+            (clamped.x_start, clamped.y_start, clamped.x_end, clamped.y_end),
+            (16, 16, 496, 464)
+        );
+        assert!(clamped.contains(16, 16));
+        assert!(!clamped.contains(15, 16));
+
+        // 扩展边界：把 X 右界放宽到 512。
+        let extended = clamped.extended(ExtendedBound::XEnd, 512);
+        assert_eq!(extended.x_end, 512);
+        assert!(extended.contains(512, 464));
+    }
+
+    #[test]
+    fn camera_velocity_caps_clamp_positive_and_negative_axes() {
+        let caps = CameraVelocityCaps::new(-16, 8, -16, 8);
+        assert_eq!(caps.clamp_x(20), 8);
+        assert_eq!(caps.clamp_x(-30), -16);
+        assert_eq!(caps.clamp_x(5), 5);
+        assert_eq!(caps.clamp_x(-5), -5);
+        assert_eq!(caps.clamp_y(20), 8);
+        assert_eq!(caps.clamp_y(-30), -16);
+        assert_eq!(caps.clamp_y(0), 0);
+
+        // step_toward：每帧位移受限，速度记录为实际位移，到达后停住。
+        let mut state = CameraState::new(0, 0);
+        state.step_toward(100, 100, caps);
+        assert_eq!((state.position_x, state.position_y), (8, 8));
+        assert_eq!((state.velocity_x, state.velocity_y), (8, 8));
+        for _ in 0..100 {
+            state.step_toward(100, 100, caps);
+        }
+        assert_eq!((state.position_x, state.position_y), (100, 100));
+        assert_eq!((state.velocity_x, state.velocity_y), (0, 0));
+
+        // 反向移动受 left/up 限制。
+        state.step_toward(0, 0, caps);
+        assert_eq!((state.position_x, state.position_y), (84, 84));
+        assert_eq!((state.velocity_x, state.velocity_y), (-16, -16));
+    }
+
+    #[test]
+    fn camera_anchor_centers_target_at_percentages() {
+        let rules = CameraRules::default();
+        // NES 视口 256×224：水平锚点 50% = 128，垂直锚点 60% = 134。
+        assert_eq!(rules.anchor_x(), 128);
+        assert_eq!(rules.anchor_y(), 134);
+
+        let target = CameraTarget {
+            x: 200,
+            y: 150,
+            room_width: 512,
+            room_height: 480,
+            morphing: false,
+        };
+        // 无生效区域：目标 - 锚点。
+        assert_eq!(rules.desired_position(&target, &[]), (72, 16));
+        // 贴左上夹到 0。
+        let corner = CameraTarget { x: 10, y: 10, ..target };
+        assert_eq!(rules.desired_position(&corner, &[]), (0, 0));
+        // 贴右下夹到 room - viewport = (256, 256)。
+        let bottom_right = CameraTarget {
+            x: 500,
+            y: 470,
+            ..target
+        };
+        assert_eq!(rules.desired_position(&bottom_right, &[]), (256, 256));
+
+        // 摆动到区域中间：x 锚点 128 → 300-128=172；y 锚点 134 → 300-134=166。
+        let middle = CameraTarget {
+            x: 300,
+            y: 300,
+            ..target
+        };
+        let region = ScrollRegion::new(0, 0, 512, 480);
+        assert_eq!(rules.desired_position(&middle, &[region]), (172, 166));
+        // 区域高度小于视口（y_end - viewport < y_start）→ 取 y_start 而不是负值。
+        let narrow = ScrollRegion::new(0, 100, 512, 200);
+        let target = CameraTarget {
+            x: 300,
+            y: 150,
+            ..middle
+        };
+        assert_eq!(rules.desired_position(&target, &[narrow]).1, 100);
+    }
+
+    #[test]
+    fn camera_rules_average_two_active_regions() {
+        let rules = CameraRules {
+            padding_x: 0,
+            padding_y: 0,
+            ..CameraRules::default()
+        };
+        // 两个区域重叠于目标 (300, 300)：A 期望 (172,166)，B 左界 200 右界 512 → x=200。
+        let region_a = ScrollRegion::new(0, 0, 512, 480);
+        let region_b = ScrollRegion::new(200, 0, 512, 480);
+        let target = CameraTarget {
+            x: 300,
+            y: 300,
+            room_width: 512,
+            room_height: 480,
+            morphing: false,
+        };
+        // A: x = 300-128 = 172；B: target < xStart+anchor = 328 → x = 200；平均 (172+200)/2 = 186。
+        // y: 300-134=166 两侧相同。
+        assert_eq!(rules.desired_position(&target, &[region_a, region_b]), (186, 166));
+        // 第三个区域被忽略（最多 2 个生效）。
+        let region_c = ScrollRegion::new(50, 0, 500, 480);
+        // 前两个生效区域是 C 与 A：C 的 x=300-128=172、A 的 x=172 → 平均 172。
+        assert_eq!(
+            rules.desired_position(&target, &[region_c, region_a, region_b]),
+            (172, 166)
+        );
+        // 只有一个区域生效时直接取该区域结果（B：x=200）。
+        assert_eq!(rules.desired_position(&target, &[region_b]), (200, 166));
+        let outside = ScrollRegion::new(0, 0, 100, 100);
+        assert_eq!(rules.desired_position(&target, &[outside]), (172, 166));
+    }
+
+    #[test]
+    fn camera_rules_support_lock_modes_and_morph_offset() {
+        let rules = CameraRules {
+            padding_x: 0,
+            padding_y: 0,
+            ..CameraRules::default()
+        };
+        let target = CameraTarget {
+            x: 300,
+            y: 300,
+            room_width: 512,
+            room_height: 480,
+            morphing: false,
+        };
+        // Position 锁屏：直接用锁屏坐标取景（300-128=172, 200-134=66）。
+        let locked = CameraRules {
+            lock: CameraLock::Position { x: 300, y: 200 },
+            ..rules
+        };
+        assert_eq!(locked.desired_position(&target, &[]), (172, 66));
+        // Middle 锁屏：取目标与锁屏位置中点 ((300+300)/2, (300+200)/2) = (300,250) → (172,116)。
+        let middle = CameraRules {
+            lock: CameraLock::Middle { x: 300, y: 200 },
+            ..rules
+        };
+        assert_eq!(middle.desired_position(&target, &[]), (172, 116));
+        // 变形球：相机 Y 向下偏移 8（锚点 134→126）→ y = 300-126 = 174。
+        let morph = CameraTarget {
+            morphing: true,
+            ..target
+        };
+        assert_eq!(rules.desired_position(&morph, &[]), (172, 174));
+    }
+
+    #[test]
+    fn camera_rules_step_respects_velocity_caps() {
+        let rules = CameraRules {
+            padding_x: 0,
+            padding_y: 0,
+            velocity_caps: CameraVelocityCaps::new(-4, 4, -4, 4),
+            ..CameraRules::default()
+        };
+        let target = CameraTarget {
+            x: 300,
+            y: 300,
+            room_width: 512,
+            room_height: 480,
+            morphing: false,
+        };
+        let mut state = CameraState::default();
+        rules.step(&mut state, &target, &[]);
+        // 期望 (172,166)，单帧位移帽 4 → (4,4)。
+        assert_eq!((state.position_x, state.position_y), (4, 4));
+        assert_eq!((state.velocity_x, state.velocity_y), (4, 4));
     }
 
     #[test]

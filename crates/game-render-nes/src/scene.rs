@@ -7,8 +7,8 @@ use game_data::assets::{
     enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_render::{
-    DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene, SceneProjection, SceneView,
-    ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,
+    CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
+    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,
 };
 
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
@@ -970,6 +970,11 @@ impl NesSceneProjection {
         if wide.viewport_width <= 256 || wide.pages.is_empty() {
             return (scene, fine_x, fine_y);
         }
+        if let Some(camera) = wide.camera {
+            if camera.x != i32::from(view.scroll_x) || camera.y != i32::from(view.scroll_y) {
+                return self.project_wide_camera(view, wide, camera, scene);
+            }
+        }
         let scroll_x = i32::from(view.scroll_x);
         let scroll_y = i32::from(view.scroll_y);
         let base_x = scroll_x - fine_x;
@@ -1016,6 +1021,63 @@ impl NesSceneProjection {
             }
         }
         scene.background = TileGrid { columns, rows, cells };
+        (scene, fine_x, fine_y)
+    }
+}
+
+impl NesSceneProjection {
+    /// 相机取景宽屏：视口左上角以相机像素偏移为基准，从世界图格取所有列。
+    ///
+    /// 精灵仍由 NES 投影按 scroll 放置，因此仅在相机与 scroll 的细偏移不同时
+    /// 给精灵补差（现代相机与精灵坐标系完全解耦属后续切片）。
+    fn project_wide_camera(
+        &mut self,
+        view: &SceneView,
+        wide: &WideView,
+        camera: CameraOffset,
+        mut scene: Scene,
+    ) -> (Scene, i32, i32) {
+        let (nes_fine_x, nes_fine_y) = if view.smooth {
+            (
+                i32::from(view.scroll_x).rem_euclid(8),
+                i32::from(view.scroll_y).rem_euclid(8),
+            )
+        } else {
+            (0, 0)
+        };
+        let fine_x = if view.smooth { camera.x.rem_euclid(8) } else { 0 };
+        let fine_y = if view.smooth { camera.y.rem_euclid(8) } else { 0 };
+        let base_x = camera.x - fine_x;
+        let base_y = camera.y - fine_y;
+        let columns = u16::try_from((i32::from(wide.viewport_width) + fine_x + 7) / 8).unwrap_or(32);
+        let rows = u16::try_from((240 + fine_y + 7) / 8).unwrap_or(30);
+        let mut cells = Vec::with_capacity(usize::from(columns) * usize::from(rows));
+        for ty in 0..rows {
+            for tx in 0..columns {
+                let wx = i32::from(wide.map_x) * 256 + base_x + i32::from(tx) * 8;
+                let wy = i32::from(wide.map_y) * 240 + base_y + i32::from(ty) * 8;
+                let cell_x = u8::try_from(wx.div_euclid(256)).unwrap_or(0);
+                let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
+                let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
+                let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
+                let tile = wide
+                    .pages
+                    .iter()
+                    .find(|page| page.map_x == cell_x && page.map_y == cell_y)
+                    .and_then(|page| page.grid.cell(col, row))
+                    .unwrap_or(TileRef { tile: 0, palette: 0 });
+                cells.push(tile);
+            }
+        }
+        scene.background = TileGrid { columns, rows, cells };
+        let dx = nes_fine_x - fine_x;
+        let dy = nes_fine_y - fine_y;
+        if dx != 0 || dy != 0 {
+            for sprite in &mut scene.sprites {
+                sprite.x += dx;
+                sprite.y += dy;
+            }
+        }
         (scene, fine_x, fine_y)
     }
 }
@@ -1665,6 +1727,136 @@ mod tests {
         assert_eq!(sprites[0].tile, 0xF2);
     }
 
+    fn camera_test_grid(base_tile: u16) -> game_render::PageGrid {
+        let mut cells = Vec::with_capacity(32 * 30);
+        for _row in 0..30 {
+            for col in 0..32u16 {
+                cells.push(TileRef {
+                    tile: base_tile + col,
+                    palette: 0,
+                });
+            }
+        }
+        game_render::PageGrid {
+            columns: 32,
+            rows: 30,
+            cells,
+        }
+    }
+
+    #[test]
+    fn project_wide_camera_offset_shifts_background_by_one_tile_column() {
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: true,
+            active_page: 0,
+            layout: solid_grid(1, 32, 30),
+            ..SceneView::default()
+        };
+        let pages = vec![
+            game_render::WorldPage {
+                map_x: 5,
+                map_y: 5,
+                grid: camera_test_grid(500),
+            },
+            game_render::WorldPage {
+                map_x: 6,
+                map_y: 5,
+                grid: camera_test_grid(600),
+            },
+            game_render::WorldPage {
+                map_x: 7,
+                map_y: 5,
+                grid: camera_test_grid(700),
+            },
+        ];
+        let mut projection = NesSceneProjection::new();
+        let base = game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages: pages.clone(),
+            camera: Some(game_render::CameraOffset { x: 8, y: 0 }),
+        };
+        let (scene0, _, _) = projection.project_wide(&ScreenView::Game(view.clone()), &base);
+        let shifted = game_render::WideView {
+            camera: Some(game_render::CameraOffset { x: 16, y: 0 }),
+            ..base
+        };
+        let (scene1, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view), &shifted);
+        assert_eq!((fine_x, fine_y), (0, 0));
+        assert_eq!(scene0.background.columns, 48);
+        assert_eq!(scene1.background.columns, 48);
+        // 相机右移 8px（一格）：新画面第 tx 列 = 原画面第 tx+1 列。
+        for tx in 0..47u16 {
+            assert_eq!(
+                scene1.background.cells[usize::from(tx)],
+                scene0.background.cells[usize::from(tx + 1)],
+                "相机右移 8px 后第 {tx} 列应等于原第 {} 列",
+                tx + 1
+            );
+        }
+        assert_eq!(scene0.background.cells[0], TileRef { tile: 501, palette: 0 });
+        assert_eq!(scene1.background.cells[0], TileRef { tile: 502, palette: 0 });
+    }
+
+    #[test]
+    fn project_wide_camera_at_scroll_keeps_default_path() {
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 255,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: true,
+            active_page: 1,
+            layout: solid_grid(1, 32, 30),
+            other_layout: Some(solid_grid(2, 32, 30)),
+            ..SceneView::default()
+        };
+        let pages = vec![
+            game_render::WorldPage {
+                map_x: 5,
+                map_y: 5,
+                grid: solid_grid(2, 32, 30),
+            },
+            game_render::WorldPage {
+                map_x: 6,
+                map_y: 5,
+                grid: solid_grid(3, 32, 30),
+            },
+            game_render::WorldPage {
+                map_x: 7,
+                map_y: 5,
+                grid: solid_grid(4, 32, 30),
+            },
+        ];
+        let wide = game_render::WideView {
+            viewport_width: 384,
+            map_x: 5,
+            map_y: 5,
+            pages,
+            camera: None,
+        };
+        let mut default_projection = NesSceneProjection::new();
+        let (default_scene, default_fine_x, default_fine_y) =
+            default_projection.project_wide(&ScreenView::Game(view.clone()), &wide);
+        let with_camera = game_render::WideView {
+            camera: Some(game_render::CameraOffset { x: 255, y: 0 }),
+            ..wide
+        };
+        let mut camera_projection = NesSceneProjection::new();
+        let (camera_scene, camera_fine_x, camera_fine_y) =
+            camera_projection.project_wide(&ScreenView::Game(view), &with_camera);
+        // 相机偏移等于 NES scroll 输出时必须与默认路径逐像素一致。
+        assert_eq!((default_fine_x, default_fine_y), (camera_fine_x, camera_fine_y));
+        assert_eq!(default_scene.background, camera_scene.background);
+    }
+
     fn solid_grid(tile: u16, columns: u16, rows: u16) -> game_render::PageGrid {
         game_render::PageGrid {
             columns,
@@ -1691,6 +1883,7 @@ mod tests {
             viewport_width: 384,
             map_x: 5,
             map_y: 5,
+            camera: None,
             pages: vec![
                 game_render::WorldPage {
                     map_x: 5,
@@ -1769,6 +1962,7 @@ mod tests {
             viewport_width: 384,
             map_x: 5,
             map_y: 5,
+            camera: None,
             pages: vec![
                 game_render::WorldPage {
                     map_x: 5,
@@ -1828,6 +2022,7 @@ mod tests {
             viewport_width: 384,
             map_x: 5,
             map_y: 5,
+            camera: None,
             pages: vec![
                 game_render::WorldPage {
                     map_x: 5,

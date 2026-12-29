@@ -56,6 +56,13 @@ pub struct WorldPage {
     pub grid: PageGrid,
 }
 
+/// 宽视口相机取景偏移（像素）：视口左上角相对当前基准世界图格左上角的偏移。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CameraOffset {
+    pub x: i32,
+    pub y: i32,
+}
+
 /// 宽视口（> NES 256 像素）的连续世界取景输入。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WideView {
@@ -66,6 +73,9 @@ pub struct WideView {
     pub map_y: u8,
     /// 邻格房间布局（含当前格亦可；不含时用 SceneView 的两页布局）。
     pub pages: Vec<WorldPage>,
+    /// 相机偏移；`None` 或等于 NES scroll 时沿用页奇偶取景（默认路径像素不变），
+    /// 否则按相机像素位置从世界图格取景。
+    pub camera: Option<CameraOffset>,
 }
 
 /// 一帧的中立场景：背景网格（含附加背景层）、精灵、叠加层、两组调色板与底色。
@@ -153,6 +163,7 @@ mod tests {
                 map_y: 3,
                 grid: PageGrid::default(),
             }],
+            camera: None,
         };
         assert_eq!(wide.viewport_width, 384);
         assert_eq!(wide.map_x, 2);

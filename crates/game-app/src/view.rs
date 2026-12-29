@@ -9,9 +9,9 @@ use game_core::sim::Sim;
 use game_core::world::world_room_number;
 use game_domain::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_render::{
-    DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
-    PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind, ScreenView,
-    SkreeProjectileView, Sprite, StatueView, TitleView, WideView, WorldPage,
+    CameraOffset, DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
+    MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind,
+    ScreenView, SkreeProjectileView, Sprite, StatueView, TitleView, WideView, WorldPage,
 };
 
 /// 敌人/敌弹六槽 → OAM 写入序（旧 `UpdateAllEnemies 07:F345` /
@@ -444,6 +444,11 @@ pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8
         map_x: u8::try_from(base_cell.x).unwrap_or(0),
         map_y: u8::try_from(base_cell.y).unwrap_or(0),
         pages,
+        // 默认路径：相机偏移等于 NES 滚动输出，像素不变。
+        camera: Some(CameraOffset {
+            x: sim.scroll_x().into(),
+            y: sim.scroll_y().into(),
+        }),
     }
 }
 

@@ -202,15 +202,18 @@
 ### Task 11: CameraState / ScrollRegion 类型与规则无关语义
 - `game-engine`：`CameraState { position_x, position_y, velocity_x, velocity_y }`、`ScrollRegion { x_start,y_start,x_end,y_end, breakable_x, breakable_y, extended_direction, extended_value }`、`CameraConfig`/`follow` 保留；
 - 测试：区域包含判定、速度限制、锚点居中（X=50%、Y=60%）。
+- [x] Task 11 已落地（2026-12-29）：`crates/game-engine/src/camera.rs` 新增 `CameraState`（位置/速度 + `step_toward` 按速度帽推进）、`CameraVelocityCaps`、`ScrollRegion`（`x_start/y_start/x_end/y_end/breakable_x/breakable_y/extended_direction/extended_value`，`contains/clamped/extended/camera_x/camera_y`）、`ExtendedBound`；`CameraConfig`/`follow` 保留；测试 3 个（区域包含与夹取/扩展、速度帽与逐帧位移、锚点 50%/60% 与区域/无区域取景）。
 
 ### Task 12: 现代 camera ruleset
 - `game-engine` 新增 `CameraRules`（MZM 语义：最多 2 个同时生效区域取平均、速度帽、锁屏 None/Position/Middle、无区域退化锚点、morph 偏移）；单元测试用 MZM 语义样例（给定 Samus/区域 → 期望相机）。
 - 提交 `feat(engine): 相机与滚动区域语义规则`。
+- [x] Task 12 已落地（2026-12-29）：`CameraRules`（`anchor_x_percent`/`anchor_y_percent`/`padding_x`/`padding_y`/`velocity_caps`/`CameraLock{None,Position,Middle}`/`morph_offset_y`）与 `CameraTarget`、`desired_position`/`step`；MZM 语义样例测试（两区域取平均且最多 2 个、锁屏 Position/Middle、变形球偏移、无区域退化锚点、速度帽步进）。
 
 ### Task 13: NES 页滚动保留 + 相机成为渲染输入
 - `SceneView` 增加相机/视口字段（或 `WideView` 带相机偏移），默认 NES 路径相机值等于旧 scroll 输出（像素不变）；现代宽屏用相机取景；
 - 测试：默认路径像素回归；相机平移 8px 时背景偏移一致。
 - 提交 `feat(render): 相机成为渲染输入`。
+- [x] Task 13 已落地（2026-12-29）：`game-render` `WideView` 新增 `camera: Option<CameraOffset>`；`game-app::view::wide_view` 以 NES scroll 填充相机（默认路径像素不变）；`game-render-nes::project_wide_camera` 以相机像素偏移从世界图格取景（相机等于 scroll 时沿用页奇偶路径）；测试：默认相机=scroll 与默认路径背景逐格一致、相机右移 8px 背景左移一格（render-nes 48 tests）。
 
 ## 切片 S5：连接与模式
 
