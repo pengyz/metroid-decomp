@@ -1,6 +1,6 @@
 # 去 NES 保真语义：现代化语义迁移、房间格式对齐与等价证明方案
 
-> 状态：修订版 2026-12-30（按 `verifier-de-nes-plan` P0/P1/P2 修订），待复审；分支 `feat/modern-map-16px`，HEAD 见 `git log -1`。
+> 状态：修订版 2026-12-30（按 `verifier-de-nes-plan` P0/P1/P2 修订；按用户 m47143/m47164 加入 Task 0 架构债清理与概念所有权重构），待复审；分支 `feat/modern-map-16px`，legacy 基线 tag `legacy-nes-semantics`（`004316da`），HEAD 见 `git log -1`。
 > 依据（用户裁定）：m46941「给出完整实现方案，尤其要考虑现有NES房间数据格式如何更新成新格式，如何证明新旧数据格式逻辑等价，给出方案后使用子agent对抗复核」；m46965「我认可方案，我认为应该先把现代化地图记录下来作为待实现项；我们的中心转到去NES保真语义，只保留现代化语义」。
 > 关联文档：[现代地图方案（待实现项）](2026-12-30-modern-map-16px.md)、[验收范式](../../spec/acceptance-paradigm.md)、[现代化重写宪章](../../design/modern-rewrite-charter.md)、[现代引擎能力缺口清单](../../design/modern-engine-capability-backlog.md)、[NES 房间数据格式](../../spec/room-data-format.md)、[MZM 概念对齐](../../spec/mzm-concept-alignment.md)、[MZM 小地图考证](../../findings/mzm-minimap-rendering.md)。
 
@@ -16,6 +16,21 @@
 4. **旧保真门禁/基线/桩/文档按清单退役或原地更正**（保留历史证据，不静默删历史结论）。
 
 **非目标**：不搬运 MZM 代码/数据/美术（D5，仅参考格式与设计）；不做通用 NES 模拟器；不保留 NES 内存布局/硬件时序（8 sprites/scanline、闪烁、掉帧、NMI 相位）为约束；不实现现代化地图 UI（待实现项，见 Task 7）；不再新增保真测试/基线。
+
+### 1.2 架构债清理（用户 m47143/m47164 裁定，Task 0）
+
+用户裁定：去 NES 保真语义本质是一次重构；保真期为了隔离 NES 语义/保真投影付出的架构成本必须立刻偿还——不再假定存在一个独立的「NES 语义层」，不为它保留模块、crate 或代码实现成本。典型债务：
+- `game-domain`（零依赖共享类型 crate，22 模块 4278 行）实际是「没有明确语义的共享词汇表」：装着 NES 音频写流、视口页语义、密码表、存档二进制、`RoomLayout` 几何、`ModernRules` 开关；被 game-core(252)/app(50)/contract(28)/render(8)/engine(3)/audio(1) 引用，其 `lib.rs` 自称「唯一真源/无机器概念」与内容矛盾。
+- `game-engine`（1238 行，camera/map/mode/viewport）自述「game-core 不依赖本 crate」，其「规则无关引擎语义层」理由同样来自保真层。
+- 同名 rs 文件跨 crate/模块拆散同一概念：`door`/`elevator`/`player`/`scroll`/`world`/`input`/`hud`/`room`/`save`/`mode`/`map`/`projectile`/`password` 等（domain/core/engine/app/render 各一份），概念无单一所有者、两套类型+转换胶水、改字段跨 5 crate 联动。
+
+目标架构（概念所有权优先，不按保真层切分）：
+- `game-core`：唯一游戏语义/状态/内容模型所有者（概念模块：`player/`、`enemies/`、`weapons/`+`projectile/`、`door/`、`elevator/`、`room/`、`world/`+`map/`、`items/`、`progress/`+`ability/`、`flow/`+`mode/`、`hud/`、`sound/`、`save/`、`camera/`+`scroll/`+`viewport/`、`input/` 等）；规则无关机制（camera/map/mode/viewport/滚动）与规则一起归 core；无 I/O。
+- `game-data` + `pack-tool`：离线 ROM 解码 → ContentPack 转换/校验/资产打包（可依赖 `game-core` 的内容类型接收输出）；NES 旧解码只在此与工具/测试。
+- `game-render`（呈现契约，只读依赖 `game-core` 类型）+ `game-render-nes`（后端）；`game-audio-apu`（音频后端）依赖 `game-core` 音频事件类型。
+- `game-app`（会话/输入/UI/脚本）、`game-pc`/`game-shell`（平台与入口）、`game-contract`（测试契约）。
+- 合法拆分（保留但必须单一概念所有权内声明）：契约/后端（render 契约 vs render-nes；音频契约 vs audio-apu）、定义/实例（如 `RoomDefinition` vs `RoomInstance`，同一概念模块/所有权内）、格式/IO（存档编解码 vs 槽位文件 I/O）。
+- 禁止：按层拆分的同名概念文件/第二套状态与不变量；新增 `domain`/`engine` 式共享层。所有权表见 `docs/design/concept-ownership.md`（Task 0 产出）。
 
 ### 1.1 去 NES 语义的作用域（封闭清单）
 
@@ -85,20 +100,20 @@
   - 对象/生成：`EntitySpawn`（敌人/管道虫/雕像/炮台，像素坐标+槽位/类型/attr）、`ItemSpawn`/`SpecialSpawn`（PowerUp/特项/电梯/调色板切换/Tourian 项），位置用像素坐标，顺序保留。
 - **`RoomInstance`**：`AreaMapGrid` 上的屏幕格 → `RoomDefinition` 引用；同一定义可多格复用（NES 同房号多格保留）；记录 `cell(x,y)` 与 `raw_room_number`（§4.6）。
 - **`AreaMapGrid`/`AreaDefinition`**：每区独立地图网格（`width=32,height=32` 参数化），`cell → AreaMapCell{raw_room_number: u8, instance: Option<RoomRef>}`；`AreaDefinition` 含区域名、起始格/起始房、`AreaHeader` 派生字段（music/effect/item_rooms 等）。5 区不再共享一张 WorldMap 坐标表（NES 共享表仅是转换输入）。
-- **`RoomGraph`**（显式边，规则无关查询，放 `game-engine` 层）：
+- **`RoomGraph`**（显式边，规则无关查询，归 `game-core` 的 content/map 概念模块）：
   - `DoorEdge{source: RoomRef, side, pixel_position(x,y), lock_kind, target: Option<RoomRef>, target_side, arrival_pixel, raw_record_index}`；目标解析算法见 §4.3；解析失败进 unresolved 列表（不静默丢）；
   - `ElevatorEdge{source: RoomRef, source_cell, target_area, target_cell, target: Option<RoomRef>, upward, ending, travel_screens=2, legacy_quirk: bool}`；`$8F` → `Ending` 边；算法见 §4.4；
   - `OpenEdge`（无门开放过渡：相邻格的开放边界/滚屏过渡，由 §4.2 规则从 `AreaMapGrid` + 房间边界派生）；
   - 事件门 `EventGate` 后续扩展；
   - 约束：`RoomGraph` 内所有边引用的 `RoomRef`/`AreaId` 必须存在；无法解析的记录保留在 `RoomDefinition` 原始记录 + `ConversionReport.unresolved` 中并计数。
 - **`ContentPack`**：版本化 schema（`content_schema_version`），包含 `areas`、`rooms`、`graph`、资产、生成表、`conversion_report`、`checksum/derived_hash`。
-- **分层落点**（以 `dependency-direction` 门为准）：
-  - `game-domain`：纯值对象（id、tile/clipdata、RoomDefinition、RoomRef、对象记录等，无 I/O）；
-  - `game-engine`：规则无关语义（AreaMapGrid、RoomGraph 查询、投影、滚动/相机区域）；
-  - `game-data` + `pack-tool`：NES→ContentPack 转换/编解码/校验（旧 NES 解码只在此与工具/测试）；
-  - `game-core`：Sim 从 ContentPack 加载，唯一现代语义；
-  - `game-app`/`game-pc`：会话/输入/UI，去掉 `--modern-actions`；
-  - `game-render-nes`/`game-audio-apu`：保留，经 §3.4 适配层消费新模型。
+- **分层/所有权落点（Task 0 后；以 `dependency-direction` 门为准）**：
+  - `game-core`：唯一游戏语义/状态/内容模型所有者；`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph`/`ContentPack` 类型、`camera`/`scroll`/`viewport`/`mode`、`player`/`enemies`/`weapons`/`items`/`doors`/`elevators`/`sound` 事件/`save` schema 一律在 core 的概念模块内；无 I/O；
+  - `game-data` + `pack-tool`：NES 旧解码只在此与工具/测试；离线转换 ROM→ContentPack、资产打包与校验；
+  - `game-render`：呈现契约，只读依赖 `game-core` 类型；`game-render-nes` 依赖 `game-render`；
+  - `game-audio-apu`：音频后端，依赖 `game-core` 音频事件类型（或音频契约）；
+  - `game-app`/`game-pc`/`game-shell`：会话/输入/UI/入口；
+  - `game-contract`：测试契约。
 - 内容包存储：由 ROM 确定性生成到 `assets/`（可再生，不入库）；schema 版本化 + 校验和；CI/本地可从 ROM 重建并比对派生哈希；运行时只加载 ContentPack，不直接读 ROM bank 字节。
 
 ### 3.4 渲染适配（`game-render-nes`）
@@ -148,7 +163,7 @@
 ### 4.9 存档 schema 默认决策（补 P1-8）
 
 - 新 `SaveSnapshotV4`：schema 版本 4，字段按现代语义组织：玩家状态（位置/生命/弹药/姿态）、能力/道具/energy_tanks/missile_tanks、进度/事件标志、minimap（每区 32×32 visited 位图）、当前 `AreaId`/`RoomRef`/cell/出生点；**不保存** NES viewport 页/scroll 页语义；现代动作/相机状态按需存或不存（spec 定义）。
-- 迁移：v1/v2/v3 读取器保留于 `game-domain` 测试/迁移函数；v3→v4：视口页/scroll 丢弃，当前房间映射 `RoomRef`（不可映射→显式错误并记录），其余语义字段原样；迁移测试覆盖 5 区/电梯/存档点。
+- 迁移：v1/v2/v3 读取器保留于 `game-core` 存档迁移模块/测试（Task 0 后 `game-domain` 已解散）；v3→v4：视口页/scroll 丢弃，当前房间映射 `RoomRef`（不可映射→显式错误并记录），其余语义字段原样；迁移测试覆盖 5 区/电梯/存档点。
 - 基线：`data/status/baselines/` 增存档迁移用例清单；不因旧 NES 存档字段而保留运行时 NES 语义。
 - Task 5 验收包含 v1–v3→v4 往返/迁移测试；若用户后改策略（只保留 v4 新档）按开放决策记录。
 
@@ -208,9 +223,16 @@
 
 ## 6. 实施切片（小步、可独立复核；每个 Task 末尾独立 verifier pass）
 
+- **Task 0 架构债清理（去保真重构第一步；用户 m47143/m47164 裁定）**：不改变游戏行为，只把保真期按「层」拆散的概念归位、偿还架构债。每切片先跑基线（`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`tools/contract/run.py check`、`gates/cli.py check`），纯移动/改名不改逻辑，小步 commit 并跑验证，每切片独立 verifier pass。
+  - **D0.1 合并 `game-engine` → `game-core`**：把 `crates/game-engine/src/{camera,map,mode,viewport}.rs` 并入 `game-core` 对应概念模块（`camera.rs`、`map.rs` 合并 `MapProjection`/`MAP_GRID`/`project_minimap`、`mode.rs`、`viewport.rs`），删除 `crates/game-engine` 与 workspace/Cargo.toml 成员；消费者（`game-app`/`game-render`/`game-contract`）改 `game_core::…`。
+  - **D0.2 按概念所有权解散 `game-domain`**（不设 `domain`/`model` 壳模块，直接并入 `game-core` 概念模块并 `pub use` 等价路径）：`door.rs`→`core/door.rs`；`elevator.rs`→`core/elevator.rs`；`room.rs`（RoomLayout/RoomCell/TileRef）→`core/room.rs`；`scroll.rs`→`core/scroll.rs`；`world.rs`→`core/world.rs`/`core/map.rs`；`input.rs`→`core/input.rs`；`hud.rs`→`core/hud.rs`；`player.rs`→`core/player/`（新增 `types.rs` 避免 `mod.rs` 超 3000 行）；`progress.rs`+`ability.rs`→`core/progress.rs`；`item.rs`→`core/pickup.rs`（同一概念）；`projectile.rs`→`core/projectile.rs`；`enemy.rs`→`core/enemies/`；`sound.rs`→`core/sound/`（`ToneWrite` 等）；`mode.rs`→`core/mode.rs`；`modern.rs`→`core/player/modern.rs`（Task 5 删除开关时统一清理）；`password.rs`（密码表编解码）并入 `core/password` 概念（与 `core/password.rs`/`sim/password.rs` 归并）；`save.rs`（快照 schema/编解码）→`core/save.rs`（`game-app/src/session/save.rs` 仅保留槽位 I/O）；`event.rs`→`core/event.rs` 或并入 `flow`/`progress`；`ids.rs`/`hash.rs`→所属概念或 `core/ids.rs`/`core/hash.rs`；逐个模块机械移动+合并同名概念（`door`/`elevator`/`player`/`scroll`/`world`/`input`/`hud`/`room`/`save`/`mode`/`map`/`projectile`/`password`/`sound`），更新全部 `game_domain::` 引用为 `game_core::`（路径保持等价）。
+  - **D0.3 删除 `crates/game-domain`**、更新 workspace `Cargo.toml` 与各 crate `Cargo.toml`（`game-app`/`game-contract`/`game-render`/`game-audio-apu`/`game-core` 及过渡的 `game-data` 仅按新图依赖 `game-core`）；`Cargo.lock` 更新。
+  - **D0.4 门禁/账本/文档同步**：`gates/cli.py` `dependency-direction`（`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`：删 domain/engine；允许 `game-render`/`game-audio-apu`/`game-contract`/`game-app`/`game-data`/`pack-tool` 按新图依赖 `game-core`；保留 `game-core` 不得依赖 render/audio/app/pc 等方向；`game-pc`/`game-shell` 约束按新图）；`gates/architecture_boundary.py` `STRICT_DIRS` 去 `crates/game-domain/src`、`crates/game-engine/src`；`gates/cli.py` selftest fixtures 同步；`docs/status/layer-ledger.json` 改证据/退役、`docs/design/repo-map.md` 更新 crate 图与路径；历史文档中保真层引用注明归档。
+  - **D0.5 概念所有权表**：`docs/design/concept-ownership.md`（概念→唯一所有模块/文件；合法拆分=契约/后端、定义/实例、格式/I/O；禁止同名概念重复定义/新增 domain/engine 层；表中注明 domain/engine 解散前位置与去向）。
+  - **Task 0 验收**：`game-domain`/`game-engine` 目录与依赖清零；`grep -rn "game_domain::\|game_engine::" crates/` 为空（历史文档除外）；同名概念文件仅单一所有权（合法边界除外，逐项列于所有权表）；`cargo fmt --all -- --check`、`cargo test --workspace --locked`（不减少既有测试数）、`tools/contract/run.py check`、`gates/cli.py check` 通过；行为零回退；独立 verifier pass。
 - **Task 1 治理与文档**（docs commit）：`AGENTS.md` 决策表 D2/D3/D4/D6/D7/D8 与 §1 哲学/§5 门禁表就地日期更正（保留历史结论）；`docs/spec/acceptance-paradigm.md`（新判据=内容等价+规格/功能测试+人看录像；降级/退役 L4/contract/trace/默认路径不变/`unported!`）；`docs/design/modern-rewrite-charter.md`（不变量/等价口径）；`docs/design/modern-engine-capability-backlog.md`（状态+现代地图待实现项；同步修正 §1/§6/§9 保真表述）；`docs/superpowers/plans/2026-12-30-modern-map-16px.md`（状态=待实现项；同步修正 §需求 1/§任务 2/§任务 5 的旧保真前提：32×30 改为「旧内容默认，新模型参数化」、去掉「默认 256×224 路径不变」、去掉 `tools/contract/run.py check` 验收句）；`docs/spec/mzm-concept-alignment.md` 链接新 spec；**退役/改名清单具体化**：`data/contract/{observation_map.json,scenarios.json,tolerances.json}`（实测 43 字段/15 事件/84 场景）、`data/scenarios/phase1-modern-actions.script`（转为现代功能脚本）、`data/status/{completeness_matrix,coverage_ledger*,l4_*}`、`docs/spec/acceptance-paradigm.md`、NES 测试（`crates/game-core/src/{room,content,map,scroll,world,elevator}.rs`、`save.rs` v1/v2 迁移、`player/sim` 现代开关测试等）、`gates/cli.py` `l4`/`completeness-ratchet`/`bankvars` 等；门禁改动单独 commit 并写基线影响；每 commit 独立 verifier 复核 pass。
-- **Task 2 新格式规格与类型**：`docs/spec/room-content-format.md`（MZM 对齐字段/坐标/单位/资产模型/图映射/迁移表/等价定义/所有权/引用完整性；含 §4.2/§4.3/§4.4 算法与字段覆盖矩阵）；`game-domain`/`game-engine` 加入类型与单测（纯值对象、查询/投影；不接运行时）；独立 verifier 复核 pass。
-- **Task 3 转换器与内容包**：`game-data`/`pack-tool` 实现 NES→ContentPack（旧解码保留为 reference/测试）；schema 版本、确定性 hash、资产打包；覆盖全部 193 房间/WorldMap/特项/越界统计；生成报告；不接运行时；独立 verifier 复核 pass。
+- **Task 2 新格式规格与类型**：`docs/spec/room-content-format.md`（MZM 对齐字段/坐标/单位/资产模型/图映射/迁移表/等价定义/所有权/引用完整性；含 §4.2/§4.3/§4.4 算法与字段覆盖矩阵）；`game-core` 加入类型与单测（纯值对象、查询/投影；不接运行时）；独立 verifier 复核 pass。
+- **Task 3 转换器与内容包**：`game-data`/`pack-tool` 实现 NES→ContentPack（旧解码保留为 reference/测试；可依赖 `game-core` 内容类型接收输出）；schema 版本、确定性 hash、资产打包；覆盖全部 193 房间/WorldMap/特项/越界统计；生成报告；不接运行时；独立 verifier 复核 pass。
 - **Task 4 等价 gate 与过渡差分**：新增 `content-equivalence` gate（单独 commit 含基线说明；缺 ROM 显式 SKIP+synthetic 常跑；基线入库 `data/status/baselines/content_equivalence.json`）；exhaustive 比较、往返、性质/边界测试、负向扰动测试；可选行为差分脚本按 §5.2 定义；独立 verifier 复核 pass。
 - **Task 5 运行时切换到新模型并去双路径**：`game-core` 房间/门/电梯/滚动/物品加载改 ContentPack；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关，现代动作无条件；移除运行时旧 NES 解码/投影；`game-app`/`game-pc`/测试适配；`SaveSnapshotV4` 与 v1–v3 迁移（§4.9）；渲染适配 §3.4 的过渡期不变量测试；测试重建；每切片独立 verifier 复核 pass。
 - **Task 6 门禁与文档收尾**：按 §2.1 表退役/改写门禁（l4、contract NES 基线、completeness-ratchet、`unported!`、bug-ledger 验收引用、bankvars 等）并更新基线（单独 commit 说明）；清理 `unported!`；文档统一更正；删除过渡旧加载器/脚本；最终全量验收（cargo test、content-equivalence、gates、功能脚本+人看录像）+独立 verifier pass。
@@ -228,6 +250,7 @@
 
 ## 8. 方案完成后的验收判据
 
+- Task 0 架构债清理完成：`game-domain`/`game-engine` 目录与 crate 依赖清零；`crates/` 内 `game_domain::`/`game_engine::` 引用清零（历史文档除外）；同名概念单一所有者（合法边界逐项列于 `docs/design/concept-ownership.md`）；`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`tools/contract/run.py check`、`gates/cli.py check` 通过且既有测试数不减少；独立 verifier pass；
 - `cargo fmt --all -- --check`、`cargo test --workspace --locked` 通过；
 - `content-equivalence` gate 通过（193 房间/WorldMap 1024×5/特项/边/越界计数/资产 0 diff；基线 `data/status/baselines/content_equivalence.json` 入库；缺 ROM 显式 SKIP 并打印生成命令；synthetic 负向测试通过）；
 - 运行时无双路径/NES 房间流直接解码：`ModernRules`/`modern_rules`/`--modern-actions` 清零（历史文档除外）；`game-core` 不调用旧 NES 房间解码；`ContentPack` 不含 NES 房间原始流；
