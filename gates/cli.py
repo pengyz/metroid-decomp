@@ -2692,14 +2692,15 @@ def selftest_dependency_direction() -> int:
         print(f"[{'PASS' if red_backend['counts']['violations']==1 else 'FAIL'}] 非组合根 target/dev 别名后端 fixture：violations={red_backend['counts']['violations']}")
         write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
 
-        # 4) build-dependencies 子表 + package 别名 → 恰好 1 条。
+        # 4) build-dependencies 子表 + package 别名 → 2 条（禁止方向 + 仅组合根后端兜底）。
         write("game-render", '[package]\nname = "game-render"\n[dependencies]\n'
                                'game-core = { path = "../game-core" }\n'
                                '[build-dependencies.alias]\npackage = "game-audio-apu"\npath = "../game-audio-apu"\n')
         build_red = evaluate_dependency_direction(root)
-        ok = ok and build_red["counts"]["violations"] >= 1 and any(
+        ok = ok and build_red["counts"]["violations"] == 2 and any(
+            "game-render" in pr and "game-audio-apu" in pr and "禁止方向" in pr for pr in build_red["problems"]) and any(
             "game-render" in pr and "game-audio-apu" in pr and "仅组合根" in pr for pr in build_red["problems"])
-        print(f"[{'PASS' if build_red['counts']['violations']>=1 else 'FAIL'}] build-dependencies 别名后端 fixture：violations={build_red['counts']['violations']}")
+        print(f"[{'PASS' if build_red['counts']['violations']==2 else 'FAIL'}] build-dependencies 别名后端 fixture：violations={build_red['counts']['violations']}")
         write("game-render", '[package]\nname = "game-render"\n[dependencies]\n'
                                'game-core = { path = "../game-core" }\n')
 
