@@ -189,12 +189,24 @@ fn pin_camera(player: &mut Player, scroll_x: u8, direction: ScrollDirection) {
     player.set_scroll_state(scroll);
 }
 
-fn modern_player(rules: ModernRules) -> Player {
+fn modern_player() -> Player {
     let mut player = Player::new_ready();
     player.physics_active = true;
     player.position = Position { x: 128, y: 177 };
-    player.set_modern_rules(rules);
     player
+}
+
+/// 现代语义进入滚球：站立→下蹲（首次 DOWN 边沿）→落地→第二次 DOWN 边沿变形。
+fn enter_modern_roll(player: &mut Player, layout: &RoomLayout, decoder: &mut InputDecoder) {
+    let down = Buttons {
+        down: true,
+        ..Buttons::none()
+    };
+    let _ = decoder_tick(player, layout, decoder, down);
+    for _ in 0..10 {
+        let _ = decoder_tick(player, layout, decoder, Buttons::none());
+    }
+    let _ = decoder_tick(player, layout, decoder, down);
 }
 
 fn modern_low_ceiling_room() -> RoomLayout {

@@ -59,7 +59,7 @@ pub use password::{
     PASSWORD_GRID_ROWS, PASSWORD_ITEM_BYTES,
 };
 pub use player::{DamageSource, Facing, Health, PlayerAction, PlayerSnapshot, Position};
-pub use player::{DiagonalAim, ModernAim, ModernInput, ModernPose, ModernRules, ShotDirection};
+pub use player::{DiagonalAim, ModernAim, ModernInput, ModernPose, ShotDirection};
 pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};

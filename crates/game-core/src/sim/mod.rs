@@ -241,8 +241,6 @@ pub struct Sim {
     last_sfx_used: [u8; 3],
     /// 待按旧 `CheckHealthStatus` 节拍（伤害后两帧）触发的 SamusHit（tick 到期值）。
     pending_samus_hits: Vec<u32>,
-    /// 现代玩家动作规则集（Phase 1；默认全部关闭）。
-    modern_rules: crate::ModernRules,
     /// 独立现代输入层（Phase 1；默认 false）。
     modern_input: crate::ModernInput,
 }
@@ -476,7 +474,6 @@ impl Sim {
             sound_frame: None,
             last_sfx_used: [0; 3],
             pending_samus_hits: Vec::new(),
-            modern_rules: crate::ModernRules::off(),
             modern_input: crate::ModernInput::default(),
         })
     }
@@ -484,16 +481,6 @@ impl Sim {
     /// 当前顶层模式。
     pub fn mode(&self) -> Mode {
         self.mode
-    }
-
-    /// 设置现代玩家动作规则集（Phase 1；默认全部关闭）。
-    pub fn set_modern_rules(&mut self, rules: crate::ModernRules) {
-        self.modern_rules = rules;
-    }
-
-    /// 当前现代玩家动作规则集。
-    pub fn modern_rules(&self) -> crate::ModernRules {
-        self.modern_rules
     }
 
     /// 设置独立现代输入层（Phase 1；默认 false）。
@@ -1690,7 +1677,6 @@ impl Sim {
                     self.player = Some(Player::new_ready());
                 }
                 if let Some(player) = self.player.as_mut() {
-                    player.set_modern_rules(self.modern_rules);
                     player.set_modern_input(self.modern_input);
                 }
                 // BUG-095（原版 SamusInit 调用 SamusInitLoop 写入 PipeBugHoles 时误把
@@ -1775,7 +1761,6 @@ impl Sim {
                 // 旧 `$2D FrameCount`：岩浆 `LavaAndMoveCheck 07:E269` 按它决定伤害/SFX 节奏，
                 // 这里同步本 tick 的 FrameCount（与 `apply_invincibility_blink` 同源）。
                 player.set_frame_count(self.enemy_frame_count);
-                player.set_modern_rules(self.modern_rules);
                 player.set_modern_input(self.modern_input);
                 let player_tick = player.tick_with_other_layout_scroll_and_elevator(
                     &intent,

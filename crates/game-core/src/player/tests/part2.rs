@@ -241,41 +241,6 @@ fn standing_held_up_without_edge_enters_aiming_up_like_old_core() {
 }
 
 #[test]
-fn aiming_up_down_uses_post_physics_roll_gate_without_one_frame_gap() {
-    let layout = floor_room();
-    let down = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    let mut dec = InputDecoder::new();
-    // `SamusPntUp` 与 `SamusStand` 同构：tick 开始时 accel_y!=0 但物理本 tick
-    // 落地清 0 时，后置 `can_enter_roll()` 必须当帧转 Rolling（不得预筛为 Standing）。
-    let mut landing = Player::new_ready();
-    landing.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
-    landing.action = PlayerAction::AimingUp;
-    landing.physics_active = true;
-    landing.position.y = 177;
-    landing.accel_y = FALL_ACCEL;
-    landing.velocity_y.set_int(1);
-    let intent = dec.decode(down);
-    let _ = landing.tick(&intent, &layout);
-    assert_eq!(landing.accel_y, 0, "tick 内物理落地清 accel_y");
-    assert_eq!(landing.action, PlayerAction::Rolling);
-
-    // 无 MORPH：DOWN 目标为 Rolling，但物理后后置门不成立必须回 Standing
-    //（防删 `tick_aiming_up` 后置门却仍 pass 的盲区）。
-    let mut no_morph = Player::new_ready();
-    no_morph.action = PlayerAction::AimingUp;
-    no_morph.physics_active = true;
-    no_morph.position.y = 177;
-    let mut dec2 = InputDecoder::new();
-    let intent2 = dec2.decode(down);
-    let _ = no_morph.tick(&intent2, &layout);
-    assert_eq!(no_morph.action, PlayerAction::Standing);
-    assert_eq!(no_morph.anim_reset, ANIM_STAND);
-}
-
-#[test]
 fn rolling_radius_follows_old_frame_data_lag() {
     let layout = floor_room();
     let mut player = Player::new_ready();
@@ -287,7 +252,7 @@ fn rolling_radius_follows_old_frame_data_lag() {
         down: true,
         ..Buttons::none()
     };
-    let _ = decoder_tick(&mut player, &layout, &mut dec, down);
+    enter_modern_roll(&mut player, &layout, &mut dec);
     assert_eq!(player.action, PlayerAction::Rolling);
     assert_eq!(player.radius_y, HALF_HEIGHT);
     let _ = decoder_tick(&mut player, &layout, &mut dec, down);
@@ -295,14 +260,14 @@ fn rolling_radius_follows_old_frame_data_lag() {
     assert_eq!(player.accel_y, 0);
     assert!(player.on_ground);
     // 入球后 SamusRoll 依次取 Run0(15)/Salto0(15) 帧，帧末取到 Roll0(8)
-    // 才缩半径：T=进入滚球首 tick，T+8 帧末半径变 8（与 NES SamusRoll 一致）。
+    // 才缩半径；现代下蹲入口后按帧表节奏（非 NES down-roll 入口的 7 拍）缩小。
     assert_eq!(player.radius_y, HALF_HEIGHT);
     let mut ticks = 0;
     while player.radius_y != ROLL_HALF_HEIGHT && ticks < 20 {
         let _ = decoder_tick(&mut player, &layout, &mut dec, down);
         ticks += 1;
     }
-    assert_eq!(ticks, 7, "T+2 后再 7 拍帧末取到 Roll0");
+    assert_eq!(ticks, 4, "现代下蹲入口后 T+2 再 4 拍帧末取到 Roll0");
     assert_eq!(player.radius_y, ROLL_HALF_HEIGHT);
     for _ in 0..40 {
         let _ = decoder_tick(&mut player, &layout, &mut dec, down);
@@ -419,15 +384,7 @@ fn rolling_into_horizontal_wall_keeps_rolling_and_preserves_momentum() {
     player.physics_active = true;
     player.position.y = 177;
     let mut dec = InputDecoder::new();
-    let _ = decoder_tick(
-        &mut player,
-        &layout,
-        &mut dec,
-        Buttons {
-            down: true,
-            ..Buttons::none()
-        },
-    );
+    enter_modern_roll(&mut player, &layout, &mut dec);
     let right_down = Buttons {
         down: true,
         right: true,

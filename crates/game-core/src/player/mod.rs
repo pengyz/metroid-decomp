@@ -22,7 +22,7 @@ mod types;
 pub use fixed::Fixed;
 pub use modern::{
     fire_direction_for_aim, resolve_modern_aim, AimPose, DiagonalAim, FireDirection, FireRequest, ModernAim,
-    ModernInput, ModernPose, ModernRules, PlaceBombRequest, PlayerTick, ShotDirection,
+    ModernInput, ModernPose, PlaceBombRequest, PlayerTick, ShotDirection,
 };
 pub use types::*;
 /// 水平加速度（Q8.8/256 单位）。
@@ -235,8 +235,6 @@ pub struct Player {
     /// 本帧跳跃音效请求（站立/跑跳/上指跳均触发；不受 `PlayerEvent::Jumped` 范围限制）。
     jump_sound_requested: bool,
     death_complete: bool,
-    /// 现代规则集（瞬态；由 Sim 每 tick 注入，默认关闭）。
-    modern_rules: ModernRules,
     /// 现代输入（瞬态；独立于 `Buttons`，默认 false）。
     modern_input: ModernInput,
     /// 现代姿态（瞬态，不进入存档与 `PlayerAction` 词表）。
@@ -375,7 +373,6 @@ impl Player {
             explode_draw_counter: 0,
             suppress_invincibility_blink: false,
             death_complete: false,
-            modern_rules: ModernRules::off(),
             modern_input: ModernInput::default(),
             modern_pose: ModernPose::Standing,
             modern_aim: ModernAim::Forward,
@@ -688,16 +685,6 @@ impl Player {
         }
     }
 
-    /// 注入现代规则集（由 Sim 每 tick 在玩家 tick 前调用）。
-    pub fn set_modern_rules(&mut self, rules: ModernRules) {
-        self.modern_rules = rules;
-    }
-
-    /// 当前现代规则集。
-    pub fn modern_rules(&self) -> ModernRules {
-        self.modern_rules
-    }
-
     /// 注入现代输入（由 Sim 每 tick 在玩家 tick 前调用）。
     pub fn set_modern_input(&mut self, input: ModernInput) {
         self.modern_input = input;
@@ -708,7 +695,7 @@ impl Player {
         self.modern_input
     }
 
-    /// 复位现代瞬态姿态/瞄准/锁定/计时（不改变规则集与输入）。
+    /// 复位现代瞬态姿态/瞄准/锁定/计时（不改变输入）。
     /// 离开下蹲时先撤销中心下移，避免站姿碰撞盒嵌入地面。
     pub fn reset_modern_state(&mut self) {
         if self.modern_pose == ModernPose::Crouching {
@@ -720,53 +707,31 @@ impl Player {
         self.modern_crouch_timer = 0;
     }
 
-    /// 空中现代瞄准（`Jumping`/`JumpingAimingUp`）：按 spec §4.4 空中行解析并应用
-    /// `air_down_aim`（向下/斜下）与 `diagonal_aim`（斜向/按住分支）两个开关掩码。
-    /// 返回是否启用现代空中瞄准；关闭时保持 `Forward`（NES 默认行为）。
+    /// 空中现代瞄准（`Jumping`/`JumpingAimingUp`）：按 spec §4.4 空中行解析。
     fn modern_air_aim(&mut self, held: &Buttons) -> bool {
-        let diagonal = self.modern_rules.diagonal_aim_active();
-        let down_aim = self.modern_rules.air_down_aim_active();
-        if !diagonal && !down_aim {
-            self.modern_aim = ModernAim::Forward;
-            self.diagonal_aim_state = DiagonalAim::None;
-            return false;
-        }
         let forward_held = match self.facing {
             Facing::Right => held.right,
             Facing::Left => held.left,
         };
-        let (mut aim, state) = resolve_modern_aim(
+        let (aim, state) = resolve_modern_aim(
             AimPose::Air,
             held.up,
             held.down,
             forward_held,
-            diagonal && self.modern_input.diagonal_aim,
+            self.modern_input.diagonal_aim,
             self.modern_aim,
             self.diagonal_aim_state,
             self.modern_crouch_timer,
         );
-        if !down_aim {
-            match aim {
-                ModernAim::Down | ModernAim::DiagonalDown => aim = ModernAim::Forward,
-                _ => {}
-            }
-        }
-        if !diagonal {
-            match aim {
-                ModernAim::DiagonalUp => aim = if held.up { ModernAim::Up } else { ModernAim::Forward },
-                ModernAim::DiagonalDown => aim = if down_aim { ModernAim::Down } else { ModernAim::Forward },
-                _ => {}
-            }
-        }
         self.modern_aim = aim;
-        self.diagonal_aim_state = if diagonal { state } else { DiagonalAim::None };
+        self.diagonal_aim_state = state;
         true
     }
 
     /// 当前碰撞半高：现代下蹲使用 23px 高的对称等价半径 11（配合中心下移 4px）；
     /// 其余沿用旧 `radius_y`（站立 15 / 滚球 8，逐帧数据维护）。
     pub fn collision_half_height(&self) -> u8 {
-        if self.modern_rules.crouch_active() && self.modern_pose == ModernPose::Crouching {
+        if self.modern_pose == ModernPose::Crouching {
             CROUCH_HALF_HEIGHT
         } else {
             self.radius_y
@@ -959,10 +924,8 @@ impl Player {
     }
 
     pub fn reset_to_new_life(&mut self) {
-        let rules = self.modern_rules;
         let input = self.modern_input;
         *self = Self::new_ready();
-        self.modern_rules = rules;
         self.modern_input = input;
     }
 
@@ -1192,12 +1155,7 @@ impl Player {
             }
             self.physics_active = true;
         }
-        if !self.modern_rules.crouch_active() {
-            // 规则关闭时不保留现代瞬态（防御性复位，不影响 NES 路径）。
-            if self.modern_pose == ModernPose::Crouching {
-                self.reset_modern_state();
-            }
-        } else if self.modern_pose == ModernPose::Crouching {
+        if self.modern_pose == ModernPose::Crouching {
             self.tick_modern_crouch(intent, room, &mut out);
             out.events.extend(std::mem::take(&mut self.lava_events));
             self.apply_anim_frame_radii();
@@ -1262,28 +1220,19 @@ impl Player {
         if self.modern_crouch_timer != 0 {
             self.modern_crouch_timer -= 1;
         }
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Standing,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                self.modern_crouch_timer,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
-        let up_aim = if modern_aim_active {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Standing,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
+        let up_aim = self.modern_aim == ModernAim::Up;
         if has_control_input(held) {
             self.set_stand_pose();
             self.update_facing(held);
@@ -1294,13 +1243,10 @@ impl Player {
             // ROM 07:CC36 `SamusStand`：DOWN 无条件把目标 status 置 3（Rolling），
             // 是否保留由物理后尾 `SetSamusRoll`（07:D0B5）按 `MORPH && accel_y==0`
             // 判定；目标选择阶段不得预判 `can_enter_roll()`，否则落地帧会晚 1 帧。
-            // 现代规则关闭 NES 的「按住 down 直接滚球」路径：开启后只有蹲姿再按 down 且持有
-            // 变形球才变形（`changed.down` 边沿进入下蹲由 `tick_with_room` 入口处理）。
-            let down_roll = held.down && !self.modern_rules.enabled;
+            // 现代下蹲语义：只有蹲姿再按 down 且持有变形球才变形
+            // （`changed.down` 边沿进入下蹲由 `tick_with_room` 入口处理）。
             let target = if moving {
                 PlayerAction::Running
-            } else if down_roll {
-                PlayerAction::Rolling
             } else if up_aim {
                 PlayerAction::AimingUp
             } else {
@@ -1308,13 +1254,7 @@ impl Player {
             };
             let jump = change.jump;
             if fire_triggered(intent) {
-                let direction = if modern_aim_active {
-                    fire_direction_for_aim(self.modern_aim)
-                } else if held.up {
-                    FireDirection::Upwards
-                } else {
-                    FireDirection::Forwards
-                };
+                let direction = fire_direction_for_aim(self.modern_aim);
                 out.fire = Some(FireRequest {
                     direction,
                     facing: self.facing,
@@ -1398,28 +1338,19 @@ impl Player {
         // 时置 `timer=6`（`refs/mzm/src/samus.c:2240-2247`），站起后 6 帧内不立刻正上瞄准；
         // `SamusStanding` 每帧先递减（`:4100-4101`）再 `SamusAimCannon`（`:3034`）。
         self.modern_crouch_timer = 6;
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Standing,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                self.modern_crouch_timer,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
-        let up_aim = if modern_aim_active {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Standing,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
+        let up_aim = self.modern_aim == ModernAim::Up;
         if up_aim {
             self.set_aiming_pose();
         } else {
@@ -1489,31 +1420,22 @@ impl Player {
 
         // 4. 瞄准：按 `resolve_modern_aim` 的 Crouching 行更新（禁正上；diag 键按住时
         //    允许斜向；无 diag 时统一 Forward）。
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Crouching,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                self.modern_crouch_timer,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Crouching,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
 
         // 5. 开火：按当前 `ModernAim` 映射方向。
         if fire_triggered(intent) {
-            let direction = if modern_aim_active {
-                fire_direction_for_aim(self.modern_aim)
-            } else {
-                FireDirection::Forwards
-            };
+            let direction = fire_direction_for_aim(self.modern_aim);
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
@@ -1570,28 +1492,19 @@ impl Player {
     fn tick_running_ground(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
         let change = &intent.changed;
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Running,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                self.modern_crouch_timer,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
-        let up_aim = if modern_aim_active {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Running,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
+        let up_aim = self.modern_aim == ModernAim::Up;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
@@ -1625,13 +1538,7 @@ impl Player {
             return;
         }
         if fire_triggered(intent) {
-            let direction = if modern_aim_active {
-                fire_direction_for_aim(self.modern_aim)
-            } else if held.up {
-                FireDirection::Upwards
-            } else {
-                FireDirection::Forwards
-            };
+            let direction = fire_direction_for_aim(self.modern_aim);
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
@@ -1838,28 +1745,19 @@ impl Player {
         if self.modern_crouch_timer != 0 {
             self.modern_crouch_timer -= 1;
         }
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Standing,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                self.modern_crouch_timer,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
-        let up_aim = if modern_aim_active {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Standing,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            self.modern_crouch_timer,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
+        let up_aim = self.modern_aim == ModernAim::Up;
         let mut target = if up_aim {
             PlayerAction::AimingUp
         } else {
@@ -1872,21 +1770,10 @@ impl Player {
         } else if held.left {
             self.facing = Facing::Left;
             target = PlayerAction::Running;
-        } else if held.down && !self.modern_rules.enabled {
-            // 同 `SamusStand`：`SamusPntUp`（07:D198）尾经 `SetSamusRoll` 07:D0B5；
-            // 先无条件置目标 Rolling，物理后由后置门 `can_enter_roll()` 决定。
-            // 现代规则开启后地面 down 不再直接进入 NES 滚球（须先下蹲再按 down）。
-            target = PlayerAction::Rolling;
         }
         let jump = change.jump;
         if fire_triggered(intent) {
-            let direction = if modern_aim_active {
-                fire_direction_for_aim(self.modern_aim)
-            } else if held.up {
-                FireDirection::Upwards
-            } else {
-                FireDirection::Forwards
-            };
+            let direction = fire_direction_for_aim(self.modern_aim);
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
@@ -1898,7 +1785,7 @@ impl Player {
             self.anim_delay = 0;
         }
         if jump {
-            target = if modern_aim_active && !up_aim {
+            target = if !up_aim {
                 PlayerAction::Jumping
             } else {
                 PlayerAction::JumpingAimingUp
@@ -2496,23 +2383,18 @@ impl Player {
         self.modern_crouch_timer = 0;
         // 落地/停步回到 Standing/AimingUp：按 MZM LANDING/STANDING 行重算当前帧现代瞄准，
         // 避免空中 Down/DiagonalDown 瞬态残留一帧（verifier-p1-m5 P2）。
-        let modern_aim_active = self.modern_rules.diagonal_aim_active();
-        if modern_aim_active {
-            let (aim, state) = resolve_modern_aim(
-                AimPose::Standing,
-                held.up,
-                held.down,
-                false,
-                self.modern_input.diagonal_aim,
-                self.modern_aim,
-                self.diagonal_aim_state,
-                0,
-            );
-            self.modern_aim = aim;
-            self.diagonal_aim_state = state;
-        } else {
-            self.modern_aim = ModernAim::Forward;
-        }
+        let (aim, state) = resolve_modern_aim(
+            AimPose::Standing,
+            held.up,
+            held.down,
+            false,
+            self.modern_input.diagonal_aim,
+            self.modern_aim,
+            self.diagonal_aim_state,
+            0,
+        );
+        self.modern_aim = aim;
+        self.diagonal_aim_state = state;
         // 旧 `SetSamusStand`：SamusAccelX==0 时播一次 SamusWalk 脚步音；
         // `SetSamusStand_NoFootstep` 路径（Running 停步）显式关掉。
         if play_footstep && self.accel_x == 0 {
@@ -2520,11 +2402,7 @@ impl Player {
         }
         self.clear_horizontal();
         self.anim_delay = 0;
-        let aim_up = if modern_aim_active {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        let aim_up = self.modern_aim == ModernAim::Up;
         if aim_up {
             self.set_aiming_pose();
         } else {

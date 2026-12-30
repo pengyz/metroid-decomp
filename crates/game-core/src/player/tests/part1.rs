@@ -554,82 +554,6 @@ fn standing_running_fire_uses_pre_turn_facing_and_pre_physics_origin() {
 }
 
 #[test]
-fn running_ground_up_fire_uses_phase_table_and_keeps_anim_reset() {
-    let layout = floor_room();
-    let mut player = Player::new_ready();
-    let mut decoder = InputDecoder::new();
-    let right = Buttons {
-        right: true,
-        ..Buttons::none()
-    };
-    for _ in 0..31 {
-        let _ = decoder_tick(&mut player, &layout, &mut decoder, right);
-    }
-    assert_eq!(player.action, PlayerAction::Running);
-    assert_eq!(player.accel_y, 0);
-    // 进入 RunPntUp：set_samus_anim(55) + advance(3) → 帧 64、index 56、delay 3
-    // （FCEUX `/tmp/p3_ram/p3.ram.txt` f1294）。
-    let up = Buttons {
-        right: true,
-        up: true,
-        ..Buttons::none()
-    };
-    let _ = decoder_tick(&mut player, &layout, &mut decoder, up);
-    assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP);
-    assert_eq!(player.anim_index, 56);
-    assert_eq!(player.anim_frame, 64);
-    assert_eq!(player.anim_delay, 3);
-
-    // 跑动上指开火：FireSamusProjectileUpwards 在 status=sa_Run(1) 时直接 rts，
-    // 不先写 StandFire(9)；相位取进入开火前的 animIndex(56)−animReset(55)=1
-    // → 表[1]=59(RunPntUpFire1) → UpdateObjAnim(3) 取帧 70、index 60。
-    // （FCEUX f1295：frame=70 delay=3 reset=55 index=60。）
-    let up_fire = Buttons {
-        right: true,
-        up: true,
-        shoot: true,
-        ..Buttons::none()
-    };
-    let tick = decoder_tick(&mut player, &layout, &mut decoder, up_fire);
-    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
-    assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP);
-    assert_eq!(player.anim_index, 60);
-    assert_eq!(player.anim_frame, 70);
-    assert_eq!(player.anim_delay, 3);
-}
-
-#[test]
-fn running_ground_up_fire_phase_table_matches_cdf6() {
-    let layout = floor_room();
-    for (phase, expected_frame, expected_next_index) in [(0u8, 72u8, 64u8), (1, 70, 60), (2, 71, 62), (3, 72, 64)] {
-        let mut player = Player::new_ready();
-        player.action = PlayerAction::Running;
-        player.anim_reset = ANIM_RUN_POINT_UP;
-        player.anim_index = ANIM_RUN_POINT_UP + phase;
-        player.anim_delay = 0;
-        let mut prev = Buttons {
-            right: true,
-            up: true,
-            ..Buttons::none()
-        };
-        let intent = edge_intent(
-            Buttons {
-                right: true,
-                up: true,
-                shoot: true,
-                ..Buttons::none()
-            },
-            &mut prev,
-        );
-        let _tick = player.tick(&intent, &layout);
-        assert_eq!(player.anim_reset, ANIM_RUN_POINT_UP, "phase {phase}");
-        assert_eq!(player.anim_frame, expected_frame, "phase {phase}");
-        assert_eq!(player.anim_index, expected_next_index, "phase {phase}");
-        assert_eq!(player.anim_delay, 3, "phase {phase}");
-    }
-}
-
-#[test]
 fn running_ground_fire_without_up_uses_run_fire_animation() {
     let layout = floor_room();
     let mut player = Player::new_ready();
@@ -657,82 +581,6 @@ fn running_ground_fire_without_up_uses_run_fire_animation() {
     assert_eq!(player.anim_index, 35);
     assert_eq!(player.anim_frame, 12);
     assert_eq!(player.anim_delay, 3);
-}
-
-#[test]
-fn ground_fire_respects_up_held_but_air_fire_uses_animation_state() {
-    let layout = floor_room();
-    let mut player = Player::new_ready();
-    let mut decoder = InputDecoder::new();
-    // Standing + UP + B：向上开火（地面按 held.up）。
-    let tick = decoder_tick(
-        &mut player,
-        &layout,
-        &mut decoder,
-        Buttons {
-            up: true,
-            shoot: true,
-            ..Buttons::none()
-        },
-    );
-    assert_eq!(
-        tick.fire,
-        Some(FireRequest {
-            direction: FireDirection::Upwards,
-            facing: Facing::Right,
-            origin: Position { x: 128, y: 176 },
-        })
-    );
-    assert_eq!(player.action, PlayerAction::AimingUp);
-
-    // 空中 Running：低空下落（disp<24→ANIM_JUMP）即使按住 UP，B 仍向前（不读 held.up）。
-    let mut air = Player::new_ready();
-    air.physics_active = true;
-    air.action = PlayerAction::Running;
-    air.accel_y = GRAVITY;
-    air.velocity_y.set_int(2);
-    air.jump_displacement = 10;
-    air.anim_reset = ANIM_JUMP;
-    let mut dec = InputDecoder::new();
-    let before = air.position;
-    let tick = decoder_tick(
-        &mut air,
-        &layout,
-        &mut dec,
-        Buttons {
-            up: true,
-            shoot: true,
-            ..Buttons::none()
-        },
-    );
-    assert_eq!(
-        tick.fire,
-        Some(FireRequest {
-            direction: FireDirection::Forwards,
-            facing: Facing::Right,
-            origin: before,
-        })
-    );
-
-    // 空中 Running 保持 0x35（下落 disp>=24）→ B 向上。
-    let mut air35 = Player::new_ready();
-    air35.physics_active = true;
-    air35.action = PlayerAction::Running;
-    air35.accel_y = GRAVITY;
-    air35.velocity_y.set_int(1);
-    air35.jump_displacement = 24;
-    air35.anim_reset = ANIM_JUMP_POINT_UP;
-    let mut dec = InputDecoder::new();
-    let tick = decoder_tick(
-        &mut air35,
-        &layout,
-        &mut dec,
-        Buttons {
-            shoot: true,
-            ..Buttons::none()
-        },
-    );
-    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
 }
 
 #[test]
@@ -886,34 +734,20 @@ fn rolling_requires_morph_ball_and_ground_and_can_get_up() {
     );
     assert_ne!(air.action, PlayerAction::Rolling);
 
-    // 有 MORPH 且在地面：按 DOWN 当帧先走物理（旧 `SamusStand` → `SetSamusData` →
-    // 尾 `SetSamusRoll` 需物理后 `accel_y==0`）；new_ready 在 y=176 起跳首帧会进入下落，
-    // 落地（y=177）后的下一帧才真正 Rolling。
+    // 有 MORPH 且在地面：现代语义先下蹲，再按一次下（DOWN 边沿）变形进滚球。
     let mut roll = Player::new_ready();
     roll.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let mut dec = InputDecoder::new();
-    let first = decoder_tick(
-        &mut roll,
-        &layout,
-        &mut dec,
-        Buttons {
-            down: true,
-            ..Buttons::none()
-        },
-    );
-    assert_eq!(roll.action, PlayerAction::Standing);
-    assert!(first.place_bomb.is_none());
     let down = Buttons {
         down: true,
         ..Buttons::none()
     };
-    // 前 4 tick（f803–f806）仍在起落/首帧未落地，目标 Rolling 经物理后门退回 Standing。
-    for _ in 0..4 {
-        let _ = decoder_tick(&mut roll, &layout, &mut dec, down);
-        assert_eq!(roll.action, PlayerAction::Standing);
+    let first = decoder_tick(&mut roll, &layout, &mut dec, down);
+    assert_eq!(roll.action, PlayerAction::Standing);
+    assert!(first.place_bomb.is_none());
+    for _ in 0..10 {
+        let _ = decoder_tick(&mut roll, &layout, &mut dec, Buttons::none());
     }
-    // 第 5 tick（f807）物理在本 tick 落到 y=177 并清 accel_y：后置门当帧即 Rolling
-    // （ROM 07:CC36→SetSamusRoll 07:D0B5；oracle f806 standing / f807 rolling）。
     let _ = decoder_tick(&mut roll, &layout, &mut dec, down);
     assert_eq!(roll.action, PlayerAction::Rolling);
     assert_eq!(roll.position.y, 177);
@@ -1072,10 +906,14 @@ fn bomb_placement_gate_only_on_rolling_path() {
     let layout = floor_room();
     let base = AbilitySet::empty().with(AbilitySet::MORPH_BALL).with(AbilitySet::BOMBS);
 
-    // Standing+DOWN+B 同 tick：照常开火、进入滚球，但不放置炸弹（无 place_bomb）。
+    // 现代语义：Standing+DOWN+B 进入下蹲并照常开火，但不放置炸弹（无 place_bomb）。
     let mut p = Player::new_ready();
     p.abilities = base;
     let mut dec = InputDecoder::new();
+    let down = Buttons {
+        down: true,
+        ..Buttons::none()
+    };
     let down_shoot = Buttons {
         down: true,
         shoot: true,
@@ -1084,30 +922,16 @@ fn bomb_placement_gate_only_on_rolling_path() {
     let tick = decoder_tick(&mut p, &layout, &mut dec, down_shoot);
     assert!(tick.fire.is_some());
     assert_eq!(tick.place_bomb, None);
-    // 物理后 SetSamusRoll 门：首帧从 y=176 下落，暂为 Standing；落地帧（第 5 tick）当帧滚球。
     assert_eq!(p.action, PlayerAction::Standing);
-    let down_held = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    for _ in 0..4 {
-        let _ = decoder_tick(&mut p, &layout, &mut dec, down_held);
-        assert_eq!(p.action, PlayerAction::Standing);
+    for _ in 0..10 {
+        let _ = decoder_tick(&mut p, &layout, &mut dec, Buttons::none());
     }
-    let _ = decoder_tick(&mut p, &layout, &mut dec, down_held);
+    let _ = decoder_tick(&mut p, &layout, &mut dec, down);
     assert_eq!(p.action, PlayerAction::Rolling);
 
     // 稳定到滚球地面（radiusY=8 → y=184）。
     for _ in 0..40 {
-        let _ = decoder_tick(
-            &mut p,
-            &layout,
-            &mut dec,
-            Buttons {
-                down: true,
-                ..Buttons::none()
-            },
-        );
+        let _ = decoder_tick(&mut p, &layout, &mut dec, down);
     }
     assert_eq!(p.position.y, 184);
     // Rolling 中按下 B：无论 abilities 与否，place_bomb 由 Rolling 路径门决定。
@@ -1120,17 +944,9 @@ fn bomb_placement_gate_only_on_rolling_path() {
     let mut no_bombs = Player::new_ready();
     no_bombs.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let mut dec = InputDecoder::new();
-    let _ = decoder_tick(&mut no_bombs, &layout, &mut dec, down_shoot);
+    enter_modern_roll(&mut no_bombs, &layout, &mut dec);
     for _ in 0..40 {
-        let _ = decoder_tick(
-            &mut no_bombs,
-            &layout,
-            &mut dec,
-            Buttons {
-                down: true,
-                ..Buttons::none()
-            },
-        );
+        let _ = decoder_tick(&mut no_bombs, &layout, &mut dec, down);
     }
     let tick = decoder_tick(&mut no_bombs, &layout, &mut dec, down_shoot);
     assert_eq!(tick.place_bomb, None);
@@ -1141,17 +957,9 @@ fn bomb_placement_gate_only_on_rolling_path() {
     elev.abilities = base;
     elev.on_elevator = true;
     let mut dec = InputDecoder::new();
-    let _ = decoder_tick(&mut elev, &layout, &mut dec, down_shoot);
+    enter_modern_roll(&mut elev, &layout, &mut dec);
     for _ in 0..40 {
-        let _ = decoder_tick(
-            &mut elev,
-            &layout,
-            &mut dec,
-            Buttons {
-                down: true,
-                ..Buttons::none()
-            },
-        );
+        let _ = decoder_tick(&mut elev, &layout, &mut dec, down);
     }
     let tick = decoder_tick(&mut elev, &layout, &mut dec, down_shoot);
     assert_eq!(tick.place_bomb, None);

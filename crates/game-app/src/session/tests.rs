@@ -6,8 +6,7 @@ use game_core::sound::ToneWrite;
 use game_core::InGamePhase;
 use game_core::{
     check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
-    ModernRules, PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
-    ShotDirection,
+    PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, ShotDirection,
 };
 use game_render::{
     AudioRenderer, Frame, Overlay, Renderer, Rgb, Scene, SceneProjection, ScreenKind, ScreenView, TileGrid,
@@ -111,7 +110,7 @@ impl Renderer for RecordingRenderer {
 }
 
 #[test]
-fn session_forwards_modern_rules_and_input_default_off() {
+fn session_forwards_modern_input_default_off() {
     let Some(mut session) = SimSession::new(
         Box::new(RecordingRenderer {
             seen: Rc::new(RefCell::new(None)),
@@ -121,13 +120,9 @@ fn session_forwards_modern_rules_and_input_default_off() {
     ) else {
         return;
     };
-    assert_eq!(session.modern_rules(), game_core::ModernRules::off());
     assert_eq!(session.modern_input(), game_core::ModernInput::default());
-    session.set_modern_rules(game_core::ModernRules::phase1());
     session.set_modern_input(game_core::ModernInput { diagonal_aim: true });
-    assert_eq!(session.modern_rules(), game_core::ModernRules::phase1());
     assert!(session.modern_input().diagonal_aim);
-    assert_eq!(session.sim().modern_rules(), game_core::ModernRules::phase1());
     assert!(session.sim().modern_input().diagonal_aim);
 }
 
@@ -916,7 +911,6 @@ fn session_restore_resets_modern_player_state() {
         return;
     };
     let snapshot = snapshot_with_full_player(false, 0);
-    session.set_modern_rules(ModernRules::phase1());
     session.set_modern_input(ModernInput { diagonal_aim: true });
     assert!(session.restore_snapshot(&snapshot));
     {
@@ -932,7 +926,6 @@ fn session_restore_resets_modern_player_state() {
     assert_eq!(player.modern_aim, ModernAim::Forward);
     assert_eq!(player.diagonal_aim_state, DiagonalAim::None);
     assert_eq!(player.modern_crouch_timer, 0);
-    assert_eq!(player.modern_rules(), ModernRules::phase1(), "恢复时立即注入规则");
     assert!(player.modern_input().diagonal_aim, "恢复时立即注入输入");
 }
 
@@ -947,7 +940,6 @@ fn session_phase1_script_drives_modern_crouch_and_air_aim() {
     ) else {
         return;
     };
-    session.set_modern_rules(ModernRules::phase1());
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../data/scenarios/phase1-modern-actions.script"
@@ -1005,45 +997,4 @@ fn session_phase1_script_drives_modern_crouch_and_air_aim() {
     assert_eq!(player.action, PlayerAction::Standing);
     assert_eq!(player.modern_crouch_timer, 0);
     assert_ne!(player.action, PlayerAction::Rolling);
-}
-
-#[test]
-fn session_phase1_script_keeps_nes_behavior_when_rules_off() {
-    let Some(mut session) = SimSession::new(
-        Box::new(RecordingRenderer {
-            seen: Rc::new(RefCell::new(None)),
-        }),
-        Box::new(StubProjection),
-        Box::new(StubAudio),
-    ) else {
-        return;
-    };
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../data/scenarios/phase1-modern-actions.script"
-    );
-    let script = crate::script::Script::parse(&std::fs::read_to_string(path).expect("读取 Phase 1 输入脚本"))
-        .expect("解析 Phase 1 输入脚本");
-    let mut fired = false;
-    for frame in 1..=970u64 {
-        session.set_modern_input(script.modern_input_at(frame));
-        let (p1, p2) = script.pads_at(frame);
-        let _ = session.step_pad(p1.bits, p2.bits);
-        let Some(player) = session.sim().player() else {
-            continue;
-        };
-        assert_eq!(player.modern_pose, ModernPose::Standing, "默认关闭不出现现代姿态");
-        assert_eq!(player.modern_crouch_timer, 0);
-        if !session
-            .sim()
-            .projectiles()
-            .iter()
-            .filter(|projectile| projectile.is_active())
-            .collect::<Vec<_>>()
-            .is_empty()
-        {
-            fired = true;
-        }
-    }
-    assert!(fired, "默认关闭下仍能开火（DIAG 不作为手柄位）");
 }

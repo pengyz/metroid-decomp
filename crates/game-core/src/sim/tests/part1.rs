@@ -24,13 +24,10 @@ fn modern_state_resets_when_room_load_finishes() {
 }
 
 #[test]
-fn modern_rules_and_input_default_off_and_round_trip() {
+fn modern_input_default_off_and_round_trip() {
     let mut sim = require_sim();
-    assert_eq!(sim.modern_rules(), crate::ModernRules::off());
     assert_eq!(sim.modern_input(), crate::ModernInput::default());
-    sim.set_modern_rules(crate::ModernRules::phase1());
     sim.set_modern_input(crate::ModernInput { diagonal_aim: true });
-    assert_eq!(sim.modern_rules(), crate::ModernRules::phase1());
     assert!(sim.modern_input().diagonal_aim);
 }
 

@@ -21,7 +21,7 @@ fn import_snapshot_rejects_invalid_door_fields_without_mutation() {
 #[test]
 fn modern_crouch_enters_from_standing_on_changed_down() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -42,7 +42,7 @@ fn modern_crouch_enters_from_standing_on_changed_down() {
 #[test]
 fn modern_crouch_enters_from_aiming_up_on_changed_down() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let up = Buttons {
         up: true,
@@ -63,7 +63,7 @@ fn modern_crouch_enters_from_aiming_up_on_changed_down() {
 #[test]
 fn modern_running_with_down_does_not_crouch() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     for _ in 0..6 {
         let _ = player.tick(&edge_intent(right_only(), &mut prev), &layout);
@@ -82,7 +82,7 @@ fn modern_running_with_down_does_not_crouch() {
 #[test]
 fn modern_crouch_stands_up_on_changed_up_and_respects_diagonal_lock() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -122,7 +122,7 @@ fn modern_crouch_stands_up_on_changed_up_and_respects_diagonal_lock() {
 #[test]
 fn modern_crouch_timer_stands_on_seventh_held_tick() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -144,7 +144,7 @@ fn modern_crouch_timer_stands_on_seventh_held_tick() {
 #[test]
 fn modern_crouch_timer_resets_when_forward_released() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -163,7 +163,7 @@ fn modern_crouch_timer_resets_when_forward_released() {
 #[test]
 fn modern_crouch_jump_requires_headroom() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -181,7 +181,7 @@ fn modern_crouch_jump_requires_headroom() {
 
     // 低天花板（真实地面蹲姿中心 y=181 → 站立中心 y=177、站立盒顶 162 所在行 20 固实）阻止蹲跳。
     let low = modern_low_ceiling_room();
-    let mut blocked = modern_player(ModernRules::phase1());
+    let mut blocked = modern_player();
     blocked.position = Position { x: 128, y: 181 };
     blocked.modern_pose = ModernPose::Crouching;
     blocked.action = PlayerAction::Standing;
@@ -195,7 +195,7 @@ fn modern_crouch_jump_requires_headroom() {
 #[test]
 fn modern_crouch_stand_up_and_timer_blocked_by_low_ceiling() {
     let low = modern_low_ceiling_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.position = Position { x: 128, y: 181 };
     player.modern_pose = ModernPose::Crouching;
     player.action = PlayerAction::Standing;
@@ -208,7 +208,7 @@ fn modern_crouch_stand_up_and_timer_blocked_by_low_ceiling() {
     assert_eq!(player.modern_pose, ModernPose::Crouching, "低天花板阻止按上站起");
 
     // 按住面向前进方向时计时不递增（blocked 短路）。
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.position = Position { x: 128, y: 181 };
     player.modern_pose = ModernPose::Crouching;
     player.action = PlayerAction::Standing;
@@ -222,7 +222,7 @@ fn modern_crouch_stand_up_and_timer_blocked_by_low_ceiling() {
 fn modern_crouch_morphs_only_with_morph_ball_and_second_down() {
     let layout = floor_room();
     // 持变形球：再次按下 down → Rolling。
-    let mut with_morph = modern_player(ModernRules::phase1());
+    let mut with_morph = modern_player();
     with_morph.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let mut prev = Buttons::none();
     let down = Buttons {
@@ -237,7 +237,7 @@ fn modern_crouch_morphs_only_with_morph_ball_and_second_down() {
     assert_eq!(with_morph.modern_pose, ModernPose::Standing);
 
     // 无变形球：再次按下 down 不 Rolling，保持下蹲。
-    let mut without_morph = modern_player(ModernRules::phase1());
+    let mut without_morph = modern_player();
     let mut prev = Buttons::none();
     let _ = without_morph.tick(&edge_intent(down, &mut prev), &layout);
     let _ = without_morph.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
@@ -249,7 +249,7 @@ fn modern_crouch_morphs_only_with_morph_ball_and_second_down() {
 #[test]
 fn modern_crouch_turns_facing_and_stays_crouching() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -268,7 +268,7 @@ fn modern_crouch_turns_facing_and_stays_crouching() {
 #[test]
 fn modern_crouch_forbids_up_aim_and_fires_forward() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -299,7 +299,7 @@ fn modern_crouch_forbids_up_aim_and_fires_forward() {
 #[test]
 fn modern_crouch_entry_fires_on_same_frame_edge() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down_shoot = Buttons {
         down: true,
@@ -320,61 +320,6 @@ fn modern_crouch_entry_fires_on_same_frame_edge() {
 }
 
 #[test]
-fn modern_enabled_without_crouch_disables_nes_down_roll() {
-    let layout = floor_room();
-    let mut player = modern_player(ModernRules {
-        enabled: true,
-        crouch: false,
-        diagonal_aim: false,
-        air_down_aim: false,
-    });
-    player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
-    let mut prev = Buttons::none();
-    let down = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-    assert_eq!(player.modern_pose, ModernPose::Standing);
-    assert_eq!(player.action, PlayerAction::Standing);
-}
-
-#[test]
-fn modern_diagonal_aim_only_disables_nes_down_roll() {
-    let layout = floor_room();
-    let mut player = modern_player(ModernRules {
-        enabled: true,
-        crouch: false,
-        diagonal_aim: true,
-        air_down_aim: false,
-    });
-    player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
-    let mut prev = Buttons::none();
-    let down = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-    assert_eq!(player.modern_pose, ModernPose::Standing);
-    assert_eq!(player.action, PlayerAction::Standing);
-}
-
-#[test]
-fn modern_rules_off_keeps_nes_down_roll_behavior() {
-    let layout = floor_room();
-    let mut player = modern_player(ModernRules::off());
-    player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
-    let mut prev = Buttons::none();
-    let down = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-    assert_eq!(player.modern_pose, ModernPose::Standing);
-    assert_eq!(player.action, PlayerAction::Rolling);
-}
-
-#[test]
 fn modern_state_resets_on_death_respawn_elevator_and_roll() {
     let dirty = |player: &mut Player| {
         player.action = PlayerAction::Standing;
@@ -391,11 +336,10 @@ fn modern_state_resets_on_death_respawn_elevator_and_roll() {
         assert_eq!(player.modern_crouch_timer, 0, "{label}: timer");
     };
 
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     dirty(&mut player);
     player.reset_to_new_life();
     assert_clean(&player, "reset_to_new_life");
-    assert_eq!(player.modern_rules(), ModernRules::phase1(), "重开保留规则集");
 
     dirty(&mut player);
     let _ = player.force_death();
@@ -423,7 +367,7 @@ fn modern_state_resets_on_death_respawn_elevator_and_roll() {
 #[test]
 fn modern_crouch_hitbox_matches_mzm_top_and_keeps_feet() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     assert_eq!(player.collision_half_height(), HALF_HEIGHT);
     assert_eq!(player.standing_clearance_half_height(), HALF_HEIGHT);
     let standing_y = player.position.y;
@@ -463,29 +407,10 @@ fn modern_crouch_hitbox_matches_mzm_top_and_keeps_feet() {
 }
 
 #[test]
-fn modern_crouch_rules_off_restores_standing_height() {
-    let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
-    let mut prev = Buttons::none();
-    let down = Buttons {
-        down: true,
-        ..Buttons::none()
-    };
-    let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-    assert_eq!(player.modern_pose, ModernPose::Crouching);
-    // 关闭规则：下一 tick 复位现代姿态并恢复站立中心。
-    player.set_modern_rules(ModernRules::off());
-    let _ = player.tick(&edge_intent(Buttons::none(), &mut prev), &layout);
-    assert_eq!(player.modern_pose, ModernPose::Standing);
-    assert_eq!(player.position.y, 177);
-    assert_eq!(player.collision_half_height(), HALF_HEIGHT);
-}
-
-#[test]
 fn modern_crouch_jump_and_morph_restore_standing_center() {
     let layout = floor_room();
     // 蹲跳：同 tick 中心回到站立位置（净空按站立高度检查）。
-    let mut jumper = modern_player(ModernRules::phase1());
+    let mut jumper = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -503,7 +428,7 @@ fn modern_crouch_jump_and_morph_restore_standing_center() {
     assert_eq!(jumper.collision_half_height(), HALF_HEIGHT);
 
     // 蹲姿变形：中心回到站立位置后进入滚球流程。
-    let mut morphing = modern_player(ModernRules::phase1());
+    let mut morphing = modern_player();
     morphing.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let mut prev = Buttons::none();
     let _ = morphing.tick(&edge_intent(down, &mut prev), &layout);
@@ -516,7 +441,7 @@ fn modern_crouch_jump_and_morph_restore_standing_center() {
 #[test]
 fn modern_crouch_low_ceiling_blocks_with_standing_clearance() {
     let low = modern_low_ceiling_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     // 真实地面蹲姿中心 y=181（站立中心 y=177、站立盒顶 162 所在行 20 固实）。
     player.position = Position { x: 128, y: 181 };
     player.modern_pose = ModernPose::Crouching;
@@ -543,7 +468,7 @@ fn modern_crouch_low_ceiling_blocks_with_standing_clearance() {
 #[test]
 fn modern_airborne_standing_does_not_enter_crouch() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::Standing;
     player.position.y = 150;
     player.accel_y = FALL_ACCEL;
@@ -561,7 +486,7 @@ fn modern_airborne_standing_does_not_enter_crouch() {
 #[test]
 fn modern_held_down_without_edge_does_not_enter_nes_roll() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let down = Buttons {
         down: true,
@@ -581,7 +506,7 @@ fn modern_held_down_without_edge_does_not_enter_nes_roll() {
 #[test]
 fn modern_crouch_turn_preserves_timer_without_increment() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -609,7 +534,7 @@ fn modern_crouch_turn_preserves_timer_without_increment() {
 #[test]
 fn modern_rolling_in_air_keeps_forward_aim() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::Rolling;
     player.position.y = 150;
     player.accel_y = FALL_ACCEL;
@@ -630,7 +555,7 @@ fn modern_rolling_in_air_keeps_forward_aim() {
 #[test]
 fn modern_crouch_snapshot_stays_standing_radius_and_center() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -905,7 +830,7 @@ fn modern_aim_table_matches_spec_rows() {
 #[test]
 fn modern_standing_up_aims_up_and_timer_delays_it_after_standing() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let up = Buttons {
         up: true,
@@ -935,7 +860,7 @@ fn modern_standing_up_aims_up_and_timer_delays_it_after_standing() {
 #[test]
 fn modern_running_up_and_down_aim_diagonally() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     for _ in 0..6 {
         let _ = player.tick(&edge_intent(right_only(), &mut prev), &layout);
@@ -967,7 +892,7 @@ fn modern_running_up_and_down_aim_diagonally() {
 #[test]
 fn modern_diagonal_hold_latches_and_releases() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.set_modern_input(ModernInput { diagonal_aim: true });
     let mut prev = Buttons::none();
     // 按住 diag（无 down）→ 斜上，state Up。
@@ -995,7 +920,7 @@ fn modern_diagonal_hold_latches_and_releases() {
 #[test]
 fn modern_crouch_diagonal_aim_fires_diagonally_down() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -1036,7 +961,7 @@ fn modern_crouch_diagonal_aim_fires_diagonally_down() {
 #[test]
 fn modern_aiming_up_with_held_down_does_not_enter_nes_roll() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     let mut prev = Buttons::none();
     let down = Buttons {
@@ -1076,7 +1001,7 @@ fn modern_aiming_up_with_held_down_does_not_enter_nes_roll() {
 #[test]
 fn modern_landing_with_held_up_and_down_does_not_roll() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
     player.action = PlayerAction::Jumping;
     player.position.y = 150;
@@ -1102,7 +1027,7 @@ fn modern_landing_with_held_up_and_down_does_not_roll() {
 #[test]
 fn modern_running_air_aims_down_and_fires_downwards() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::Running;
     player.position.y = 80;
     player.accel_y = FALL_ACCEL;
@@ -1122,7 +1047,7 @@ fn modern_running_air_aims_down_and_fires_downwards() {
 #[test]
 fn modern_landing_resets_air_aim_before_standing() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::Jumping;
     player.position.y = 80;
     player.accel_y = 0;
@@ -1138,7 +1063,7 @@ fn modern_landing_resets_air_aim_before_standing() {
 #[test]
 fn modern_jumping_air_aim_matrix_and_fire() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::Jumping;
     player.position.y = 80;
     player.accel_y = FALL_ACCEL;
@@ -1220,7 +1145,7 @@ fn modern_jumping_air_aim_matrix_and_fire() {
 #[test]
 fn modern_jumping_aiming_up_fires_diagonal_down_and_down() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.action = PlayerAction::JumpingAimingUp;
     player.anim_reset = ANIM_JUMP_POINT_UP;
     player.position.y = 80;
@@ -1253,15 +1178,9 @@ fn modern_jumping_aiming_up_fires_diagonal_down_and_down() {
 }
 
 #[test]
-fn modern_air_aim_feature_masks_and_default_legacy() {
+fn modern_air_aim_full_semantics() {
     let layout = floor_room();
-    // 仅 air_down_aim：down→Down，up+forward 不产生斜上（回 Up）。
-    let mut player = modern_player(ModernRules {
-        enabled: true,
-        crouch: false,
-        diagonal_aim: false,
-        air_down_aim: true,
-    });
+    let mut player = modern_player();
     player.action = PlayerAction::Jumping;
     player.position.y = 80;
     player.accel_y = FALL_ACCEL;
@@ -1279,44 +1198,21 @@ fn modern_air_aim_feature_masks_and_default_legacy() {
         ..Buttons::none()
     };
     let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::Up);
-    // 仅 diagonal_aim（air_down_aim 关闭）：down 不生效（Forward），up+forward → DiagonalUp。
-    let mut player = modern_player(ModernRules {
-        enabled: true,
-        crouch: false,
-        diagonal_aim: true,
-        air_down_aim: false,
-    });
-    player.action = PlayerAction::Jumping;
-    player.position.y = 80;
-    player.accel_y = FALL_ACCEL;
-    player.velocity_y = Fixed::from_int(1);
-    let mut prev = Buttons::none();
-    let _ = player.tick(&edge_intent(down, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::Forward);
-    let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
     assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
-    // 默认关闭：空中 down 保持旧行为（Forward 开火）。
-    let mut player = modern_player(ModernRules::off());
-    player.action = PlayerAction::Jumping;
-    player.position.y = 80;
-    player.accel_y = FALL_ACCEL;
-    player.velocity_y = Fixed::from_int(1);
-    let mut prev = Buttons::none();
     let down_shoot = Buttons {
         down: true,
         shoot: true,
         ..Buttons::none()
     };
     let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::Forward);
-    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Forwards));
+    assert_eq!(player.modern_aim, ModernAim::Down);
+    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Downwards));
 }
 
 #[test]
 fn modern_stand_from_crouch_sets_mzm_timer_six_and_delays_up_aim() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -1349,7 +1245,7 @@ fn modern_stand_from_crouch_sets_mzm_timer_six_and_delays_up_aim() {
 #[test]
 fn modern_crouch_timer_stand_from_forward_hold_also_resets_six() {
     let layout = floor_room();
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     let mut prev = Buttons::none();
     let down = Buttons {
         down: true,
@@ -1375,7 +1271,7 @@ fn modern_crouch_timer_stand_from_forward_hold_also_resets_six() {
 fn modern_standing_clearance_treats_out_of_bounds_rows_passable() {
     // 行 3 为地面（24..31），其余行可通行；站立中心 y=9（顶 -6 → 行 -1 → 行 31 出界）。
     let layout = room_with_passable(|row, _| row != 3);
-    let mut player = modern_player(ModernRules::phase1());
+    let mut player = modern_player();
     player.position = Position { x: 128, y: 9 };
     let mut prev = Buttons::none();
     let down = Buttons {
