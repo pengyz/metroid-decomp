@@ -116,3 +116,5 @@
 3. verdict=pass 才算完成；pass-with-changes/fail 则修复重提。
 
 **Commit (5):** 视修复情况提交（baseline 变化单独 commit 含 Evidence）。
+
+**落地记录（2026-12-30）**：`verifier-core-shape` 独立只读复核 `636de9dc..5dabc765` 结论 **pass-with-changes**，无 P1 阻断项；必跑四命令全部通过（`cargo fmt --all -- --check` exit 0；`cargo test --workspace --locked` 1098 passed/0 failed/0 ignored；`tools/contract/run.py check` 43 字段/15 事件/84 场景/0 容差，mapping_version `7d519c0a…`；`gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0，l4 显式 SKIP）；`core-shape report`：`modules=25 files=68 lines=41115 module_scc=0 max_file=player/mod.rs:2994/3000 max_module=enemies:10106/16000`，问题 0 警告 0。独立机械核对：测试名集合不变（player 112→112、sim 101→101）、helper 数量不变、无新增依赖、无新增门禁豁免、逐 commit 为纯移动/可见性/重导出/路径类改动、无新警告。P2 建议已收口：删除 `crates/game-core/src/player/mod.rs` 重复的 `#[cfg(test)]`；`crates/game-core/src/projectile.rs:13` 注释 `player.rs`→`player/mod.rs`；历史文档旧路径/旧行号、测试全限定路径变化与 core-shape 注释扫描伪边风险保留为后续说明（不阻断）。Phase 1 与 core-shape 重构均以 verifier pass(-with-changes) 收尾。

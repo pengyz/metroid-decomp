@@ -2990,5 +2990,4 @@ fn advance_horizontal_point(mut y_point: u8, vertical: bool, flipped: &mut bool)
 }
 
 #[cfg(test)]
-#[cfg(test)]
 mod tests;

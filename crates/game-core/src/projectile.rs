@@ -10,7 +10,7 @@ use game_domain::{Facing, Position, ProjectileState, RoomLayout};
 use crate::player::{FireDirection, Fixed};
 
 /// `_id_FrameNone`：`animFrame` 取此值时 `ObjDrawFrame` 走 `ClearObjectCntrl`，
-/// 爆炸态顶部据此清槽（与 `player.rs` 同名常量一致）。
+/// 爆炸态顶部据此清槽（与 `player/mod.rs` 同名常量一致）。
 const FRAME_NONE: u8 = 247;
 
 /// 投射物槽数（旧 3 槽，按 0→1→2 顺序查找与更新）。
