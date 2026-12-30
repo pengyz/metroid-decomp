@@ -1,0 +1,1155 @@
+//! Task 4 `content-equivalence`：NES 旧解码路径与 Task 3 `ContentPack` 转换器的字段级等价证明。
+//!
+//! 参考侧（D_nes）独立地从 `game-data::assets` 与旧解码入口重算：
+//! `content::load_room_layout` / `room::RoomState::load` / `room::room_template_objects`。
+//! 比较覆盖 5 区域 × 32×32 地图格、193 房间定义、实例与逐格特项、门/电梯/开放边、
+//! 区域头、资产表与转换报告数值统计；`notes` 为人类可读日志，不参与等价比较。
+//!
+//! 没有 ROM/资产包时由门禁显式 SKIP；本模块的 synthetic fixture 不依赖 ROM，常跑。
+
+use std::collections::BTreeMap;
+
+use game_core::content::{
+    AreaDefinition, AreaMapGrid, AssetRef, CellSpecials, ContentAssets, ContentPack, ConversionReport, DoorEdge,
+    DoorTemplate, ElevatorEdge, ElevatorRecord, OpenEdge, PowerUpSpawn, RoomCellRef, RoomDefinition, RoomGraph,
+    RoomInstance, RoomObject, RoomType, SpecialSpawn, TileCell, TourianSpawn, UnresolvedReason, CONTENT_SCHEMA_VERSION,
+    DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
+};
+use game_core::hash::sha256_hex;
+use game_core::room::{
+    decode_door_info, decode_elevator_info, room_template_objects, RoomSpecialSpawn, RoomState, RoomTourianItem,
+};
+use game_core::{AreaId, DoorKind, DoorSide, ElevatorDestination, RoomKey, ScrollDirection};
+use game_data::area::items::SpecialItem;
+use game_data::assets;
+
+use crate::convert::{AREA_COUNT, AREA_NAMES, MAP_SIDE};
+
+const LEGACY_ELEVATOR_RAW: u8 = 129;
+const ENDING_ELEVATOR_RAW: u8 = 143;
+const MAX_DIFFS: usize = 50;
+
+/// 旧解码路径（D_nes）独立重算出的参考内容包。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencePack {
+    /// 区域定义（从 AreaHeader + WorldMap 起点格重算）。
+    pub areas: Vec<AreaDefinition>,
+    /// 各区域地图网格（raw 房间号 + 逐格实例）。
+    pub grids: Vec<AreaMapGrid>,
+    /// 房间定义（模板：tiles + 对象段）。
+    pub rooms: Vec<RoomDefinition>,
+    /// 各区域 RoomPtrs 数量（与 `convert` 的越界判定一致）。
+    pub room_counts: Vec<usize>,
+    /// 资产表（NES 旧素材）。
+    pub assets: ContentAssets,
+}
+
+/// 字段级比较结果（确定性顺序；`diffs` 截断到 `MAX_DIFFS`，`diff_count` 记录总数）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompareOutcome {
+    /// 前若干条差异（截断）。
+    pub diffs: Vec<String>,
+    /// 差异总数。
+    pub diff_count: usize,
+}
+
+/// `content-equivalence` 报告（写入 `--report` JSON，也可用于基线）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EquivalenceReport {
+    /// 是否等价（无差异 + synthetic fixture 通过）。
+    pub ok: bool,
+    /// 比较项总数（实体级粗粒度计数）。
+    pub comparisons: usize,
+    /// 差异数。
+    pub diff_count: usize,
+    /// 差异摘录（最多 `MAX_DIFFS` 条）。
+    pub diffs: Vec<String>,
+    /// ContentPack checksum。
+    pub checksum: String,
+    /// schema 版本。
+    pub schema_version: u32,
+    /// 房间定义数。
+    pub rooms: usize,
+    /// 实例数。
+    pub instances: usize,
+    /// 门边数。
+    pub door_edges: usize,
+    /// 电梯边数。
+    pub elevator_edges: usize,
+    /// 开放边数。
+    pub open_edges: usize,
+    /// legacy_quirk 电梯边数。
+    pub legacy_quirks: usize,
+    /// 未解析边数。
+    pub unresolved_edges: usize,
+    /// 各区域越界房号格数。
+    pub out_of_range_cells: BTreeMap<u8, usize>,
+    /// synthetic fixture 是否通过。
+    pub synthetic_ok: bool,
+}
+
+impl EquivalenceReport {
+    /// 序列化为带缩进的确定性 JSON 报告。
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let out_of_range: BTreeMap<String, usize> = self
+            .out_of_range_cells
+            .iter()
+            .map(|(area, count)| (area.to_string(), *count))
+            .collect();
+        serde_json::json!({
+            "ok": self.ok,
+            "comparisons": self.comparisons,
+            "diff_count": self.diff_count,
+            "diffs": self.diffs,
+            "checksum": self.checksum,
+            "schema_version": self.schema_version,
+            "rooms": self.rooms,
+            "instances": self.instances,
+            "door_edges": self.door_edges,
+            "elevator_edges": self.elevator_edges,
+            "open_edges": self.open_edges,
+            "legacy_quirks": self.legacy_quirks,
+            "unresolved_edges": self.unresolved_edges,
+            "out_of_range_cells": out_of_range,
+            "synthetic_ok": self.synthetic_ok,
+        })
+        .to_string()
+    }
+}
+
+struct DiffCollector {
+    diffs: Vec<String>,
+    count: usize,
+}
+
+impl DiffCollector {
+    fn new() -> Self {
+        Self {
+            diffs: Vec::new(),
+            count: 0,
+        }
+    }
+
+    fn add(&mut self, message: String) {
+        self.count += 1;
+        if self.diffs.len() < MAX_DIFFS {
+            self.diffs.push(message);
+        }
+    }
+
+    fn merge(&mut self, messages: Vec<String>) {
+        for message in messages {
+            self.add(message);
+        }
+    }
+
+    fn into_outcome(self) -> CompareOutcome {
+        CompareOutcome {
+            diffs: self.diffs,
+            diff_count: self.count,
+        }
+    }
+}
+
+fn has_assets() -> bool {
+    assets::ensure_ready()
+}
+
+/// 由旧解码路径重建参考内容包（D_nes）。需要 ROM 派生的资产包。
+pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
+    if !has_assets() {
+        return Err(
+            "资产包未就绪：先运行 `cargo run -p pack-tool -- extract --rom \"rom/Metroid (USA).nes\" --out assets/metroid.pack`"
+                .to_string(),
+        );
+    }
+    let world_map = assets::world_map();
+    if world_map.len() != MAP_SIDE * MAP_SIDE {
+        return Err(format!("world_map 长度 {} != {}", world_map.len(), MAP_SIDE * MAP_SIDE));
+    }
+    let mut areas = Vec::with_capacity(AREA_COUNT);
+    let mut grids = Vec::with_capacity(AREA_COUNT);
+    let mut rooms = Vec::new();
+    let mut room_counts = Vec::with_capacity(AREA_COUNT);
+
+    for area_index in 0..AREA_COUNT {
+        let raw_area = area_index as u8;
+        let area = AreaId::from_raw(raw_area);
+        let header = assets::area_header(raw_area);
+        let items = assets::items(raw_area);
+        let room_count = assets::room_streams(raw_area).map_or(0, |streams| streams.len());
+        room_counts.push(room_count);
+
+        let mut grid = AreaMapGrid::empty(area, MAP_SIDE as u8, MAP_SIDE as u8);
+        for y in 0..MAP_SIDE {
+            for x in 0..MAP_SIDE {
+                let raw_room = world_map[y * MAP_SIDE + x];
+                let instance = if raw_room == 255 {
+                    None
+                } else if usize::from(raw_room) < room_count {
+                    let specials = reference_specials(items, raw_area, raw_room, x as u8, y as u8)?;
+                    Some(RoomInstance {
+                        cell: RoomCellRef::new(area, x as u8, y as u8),
+                        room: RoomKey::new(area, raw_room),
+                        specials,
+                    })
+                } else {
+                    None
+                };
+                if !grid.set_cell(x as u8, y as u8, raw_room, instance) {
+                    return Err(format!("区域 {raw_area}: 地图格 ({x},{y}) 写入失败"));
+                }
+            }
+        }
+
+        let start_raw = grid
+            .cell(header.map_x, header.map_y)
+            .map_or(255, |cell| cell.raw_room_number);
+        areas.push(AreaDefinition {
+            area,
+            name: AREA_NAMES[area_index].to_string(),
+            start_cell: (header.map_x, header.map_y),
+            start_room: RoomKey::new(area, start_raw),
+            music_flag: header.music_flag,
+            enemy_damage: header.enemy_damage,
+            item_rooms: header.item_rooms,
+            samus_y: header.samus_y,
+        });
+
+        for room_index in 0..room_count {
+            let room_raw = u8::try_from(room_index).map_err(|_| format!("区域 {raw_area}: 房间序号溢出"))?;
+            let layout = game_core::content::load_room_layout(raw_area, room_raw)
+                .ok_or_else(|| format!("区域 {raw_area} 房间 {room_raw}: load_room_layout 失败"))?;
+            let tiles = layout
+                .cells
+                .iter()
+                .map(|cell| TileCell::new(cell.tile.tile, cell.tile.palette, cell.passable))
+                .collect();
+            let objects = room_template_objects(raw_area, room_raw)
+                .ok_or_else(|| format!("区域 {raw_area} 房间 {room_raw}: room_template_objects 失败"))?;
+            rooms.push(RoomDefinition {
+                key: RoomKey::new(area, room_raw),
+                width_tiles: layout.columns,
+                height_tiles: layout.rows,
+                tiles,
+                base_palette: layout.palette,
+                tileset: None,
+                room_type: if room_raw == start_raw {
+                    RoomType::Start
+                } else {
+                    RoomType::Normal
+                },
+                music: None,
+                effect: None,
+                objects,
+            });
+        }
+        grids.push(grid);
+    }
+
+    let content_assets = ContentAssets {
+        tilesets: vec![AssetRef {
+            id: 0,
+            name: "nes_gfx_data".to_string(),
+            byte_len: assets::gfx_data().len() as u32,
+        }],
+        palettes: (0..AREA_COUNT)
+            .map(|bank| {
+                let len = assets::palette_stream(bank, 0).map_or(0usize, |stream| stream.len());
+                AssetRef {
+                    id: bank as u16,
+                    name: format!("nes_palette_bank{bank}_first"),
+                    byte_len: len as u32,
+                }
+            })
+            .collect(),
+        sprite_pages: vec![AssetRef {
+            id: 0,
+            name: "nes_sprite_data".to_string(),
+            byte_len: assets::sprite_data().len() as u32,
+        }],
+    };
+
+    Ok(ReferencePack {
+        areas,
+        grids,
+        rooms,
+        room_counts,
+        assets: content_assets,
+    })
+}
+
+fn reference_specials(items: &[SpecialItem], area: u8, room: u8, map_x: u8, map_y: u8) -> Result<CellSpecials, String> {
+    let state = RoomState::load(area, room, map_x, map_y, ScrollDirection::Up)
+        .ok_or_else(|| format!("参考 RoomState::load 失败：区域 {area} 房间 {room} 格 ({map_x},{map_y})"))?;
+    let mut specials = CellSpecials::default();
+    for record in &state.special_items {
+        specials.power_ups.push(PowerUpSpawn {
+            kind: record.kind,
+            pixel_x: i32::from(record.x),
+            pixel_y: i32::from(record.y),
+        });
+    }
+    for spawn in &state.special_spawns {
+        specials.special_spawns.push(match *spawn {
+            RoomSpecialSpawn::Mellows => SpecialSpawn::Mellows,
+            RoomSpecialSpawn::MapEnemy {
+                slot,
+                enemy_type,
+                position,
+            } => SpecialSpawn::MapEnemy {
+                slot,
+                enemy_type,
+                position,
+            },
+        });
+    }
+    for item in &state.tourian_items {
+        specials.tourian.push(match *item {
+            RoomTourianItem::Cannon {
+                instruction_list, y, x, ..
+            } => TourianSpawn::Cannon {
+                instruction_list,
+                pixel_x: i32::from(x),
+                pixel_y: i32::from(y),
+            },
+            RoomTourianItem::MotherBrain { .. } => TourianSpawn::MotherBrain,
+            RoomTourianItem::Zebetite { slot, .. } => TourianSpawn::Zebetite { slot },
+            RoomTourianItem::RinkaSpawner { spawner, .. } => TourianSpawn::RinkaSpawner { spawner },
+        });
+    }
+    specials.palette_change = state.palette_change.is_some();
+    for (index, item) in items.iter().enumerate() {
+        if item.map_x != map_x || item.map_y != map_y {
+            continue;
+        }
+        match item.item_type & 15 {
+            4 => {
+                let raw_type = item.args[0];
+                let decoded = decode_elevator_info(raw_type);
+                specials.elevators.push(ElevatorRecord {
+                    raw_type,
+                    upward: decoded.upward,
+                    destination: decoded.destination,
+                    raw_record_index: index as u32,
+                });
+            }
+            9 => {
+                let door = decode_door_info(item.args[0]);
+                let pixel_x = match door.side {
+                    DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                    DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+                };
+                specials.special_doors.push(DoorTemplate {
+                    side: door.side,
+                    lock_kind: door.kind,
+                    pixel_x,
+                    pixel_y: DOOR_PIXEL_Y,
+                    raw_record_index: index as u32,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(specials)
+}
+
+fn resolve_cell_reference(
+    grid: &AreaMapGrid,
+    x: u8,
+    y: u8,
+    room_count: usize,
+) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
+    if x >= grid.width || y >= grid.height {
+        return (None, Some(UnresolvedReason::OutOfBounds));
+    }
+    let Some(cell) = grid.cell(x, y) else {
+        return (None, Some(UnresolvedReason::OutOfBounds));
+    };
+    if cell.raw_room_number == 255 {
+        return (None, Some(UnresolvedReason::EmptyCell));
+    }
+    if let Some(instance) = &cell.instance {
+        return (Some(instance.cell), None);
+    }
+    if usize::from(cell.raw_room_number) >= room_count {
+        (None, Some(UnresolvedReason::OutOfRangeRoom))
+    } else {
+        (None, Some(UnresolvedReason::NoInstance))
+    }
+}
+
+fn reference_door_target(
+    grid: &AreaMapGrid,
+    x: u8,
+    y: u8,
+    side: DoorSide,
+    room_count: usize,
+) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
+    let target_x = match side {
+        DoorSide::Left => x.checked_sub(1),
+        DoorSide::Right => x.checked_add(1),
+    };
+    match target_x {
+        Some(target_x) => {
+            let (target, unresolved) = resolve_cell_reference(grid, target_x, y, room_count);
+            (target, if target.is_some() { None } else { unresolved })
+        }
+        None => (None, Some(UnresolvedReason::OutOfBounds)),
+    }
+}
+
+fn reference_door_edge(
+    source: RoomCellRef,
+    template: &DoorTemplate,
+    target: Option<RoomCellRef>,
+    unresolved: Option<UnresolvedReason>,
+) -> DoorEdge {
+    let (target_side, arrival_pixel) = match target {
+        Some(_) => {
+            let opposite = match template.side {
+                DoorSide::Left => DoorSide::Right,
+                DoorSide::Right => DoorSide::Left,
+            };
+            let arrival_x = match opposite {
+                DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+            };
+            (Some(opposite), Some((arrival_x, DOOR_PIXEL_Y)))
+        }
+        None => (None, None),
+    };
+    DoorEdge {
+        source,
+        side: template.side,
+        pixel_position: (template.pixel_x, template.pixel_y),
+        lock_kind: template.lock_kind,
+        target,
+        target_side,
+        arrival_pixel,
+        raw_record_index: template.raw_record_index,
+        unresolved: if target.is_some() { None } else { unresolved },
+    }
+}
+
+fn reference_is_legacy_quirk(area_raw: u8, map_x: u8, map_y: u8, raw_type: u8) -> bool {
+    raw_type == LEGACY_ELEVATOR_RAW
+        && ((area_raw == 1 && map_x == 22 && map_y == 11) || (area_raw == 2 && map_x == 7 && map_y == 18))
+}
+
+fn reference_elevator_edge(
+    grids: &[AreaMapGrid],
+    room_counts: &[usize],
+    source: RoomCellRef,
+    record: &ElevatorRecord,
+) -> ElevatorEdge {
+    let ending = record.raw_type == ENDING_ELEVATOR_RAW;
+    let legacy_quirk = reference_is_legacy_quirk(source.area.raw(), source.map_x, source.map_y, record.raw_type);
+    let mut edge = ElevatorEdge {
+        source,
+        destination: record.destination,
+        target_area: None,
+        target_cell: None,
+        target: None,
+        upward: record.upward,
+        ending,
+        travel_screens: 2,
+        legacy_quirk,
+        raw_record_index: record.raw_record_index,
+        unresolved: None,
+    };
+    if ending || legacy_quirk {
+        return edge;
+    }
+    let destination_area = match record.destination {
+        ElevatorDestination::Area(area) => area,
+        ElevatorDestination::Ending => return edge,
+    };
+    edge.target_area = Some(destination_area);
+    let target_y = if record.upward {
+        source.map_y.checked_sub(2)
+    } else {
+        source.map_y.checked_add(2)
+    };
+    match target_y {
+        Some(target_y) => {
+            edge.target_cell = Some((source.map_x, target_y));
+            let index = usize::from(destination_area.raw());
+            if let Some(grid) = grids.get(index) {
+                let (target, unresolved) = resolve_cell_reference(
+                    grid,
+                    source.map_x,
+                    target_y,
+                    room_counts.get(index).copied().unwrap_or(0),
+                );
+                edge.target = target;
+                edge.unresolved = if target.is_some() { None } else { unresolved };
+            } else {
+                edge.unresolved = Some(UnresolvedReason::OutOfBounds);
+            }
+        }
+        None => {
+            edge.unresolved = Some(UnresolvedReason::OutOfBounds);
+        }
+    }
+    edge
+}
+
+fn reference_open_edge(
+    grid: &AreaMapGrid,
+    source: RoomCellRef,
+    direction: ScrollDirection,
+    room_count: usize,
+) -> OpenEdge {
+    let (dx, dy): (i8, i8) = match direction {
+        ScrollDirection::Up => (0, -1),
+        ScrollDirection::Down => (0, 1),
+        ScrollDirection::Left => (-1, 0),
+        ScrollDirection::Right => (1, 0),
+    };
+    let target_x = if dx < 0 {
+        source.map_x.checked_sub(dx.unsigned_abs())
+    } else {
+        source.map_x.checked_add(dx as u8)
+    };
+    let target_y = if dy < 0 {
+        source.map_y.checked_sub(dy.unsigned_abs())
+    } else {
+        source.map_y.checked_add(dy as u8)
+    };
+    match (target_x, target_y) {
+        (Some(target_x), Some(target_y)) => {
+            let (target, unresolved) = resolve_cell_reference(grid, target_x, target_y, room_count);
+            OpenEdge {
+                source,
+                direction,
+                target,
+                target_cell: Some((target_x, target_y)),
+                unresolved: if target.is_some() { None } else { unresolved },
+            }
+        }
+        _ => OpenEdge {
+            source,
+            direction,
+            target: None,
+            target_cell: None,
+            unresolved: Some(UnresolvedReason::OutOfBounds),
+        },
+    }
+}
+
+/// 由参考包独立重算期望的 RoomGraph（边序与转换器一致）。
+#[must_use]
+pub fn expected_graph(reference: &ReferencePack) -> RoomGraph {
+    let room_index: BTreeMap<RoomKey, &RoomDefinition> = reference.rooms.iter().map(|room| (room.key, room)).collect();
+    let mut graph = RoomGraph::default();
+    for (area_index, grid) in reference.grids.iter().enumerate() {
+        let room_count = reference.room_counts.get(area_index).copied().unwrap_or(0);
+        for y in 0..grid.height {
+            for x in 0..grid.width {
+                let Some(instance) = grid.instance(x, y) else {
+                    continue;
+                };
+                let cell = instance.cell;
+                let Some(definition) = room_index.get(&instance.room) else {
+                    continue;
+                };
+                for object in &definition.objects {
+                    if let RoomObject::Door(template) = object {
+                        let (target, unresolved) = reference_door_target(grid, x, y, template.side, room_count);
+                        graph
+                            .door_edges
+                            .push(reference_door_edge(cell, template, target, unresolved));
+                    }
+                }
+                for template in &instance.specials.special_doors {
+                    let (target, unresolved) = reference_door_target(grid, x, y, template.side, room_count);
+                    graph
+                        .door_edges
+                        .push(reference_door_edge(cell, template, target, unresolved));
+                }
+                for record in &instance.specials.elevators {
+                    graph.elevator_edges.push(reference_elevator_edge(
+                        &reference.grids,
+                        &reference.room_counts,
+                        cell,
+                        record,
+                    ));
+                }
+                for direction in ScrollDirection::ALL {
+                    graph
+                        .open_edges
+                        .push(reference_open_edge(grid, cell, direction, room_count));
+                }
+            }
+        }
+    }
+    graph
+}
+
+fn reference_report(reference: &ReferencePack, graph: &RoomGraph) -> ConversionReport {
+    let mut instances = 0usize;
+    let mut out_of_range_cells = BTreeMap::new();
+    for (area_index, grid) in reference.grids.iter().enumerate() {
+        let room_count = reference.room_counts.get(area_index).copied().unwrap_or(0);
+        for cell in &grid.cells {
+            if cell.instance.is_some() {
+                instances += 1;
+            } else if cell.raw_room_number != 255 && usize::from(cell.raw_room_number) >= room_count {
+                *out_of_range_cells.entry(area_index as u8).or_insert(0) += 1;
+            }
+        }
+    }
+    let legacy_quirks = graph.elevator_edges.iter().filter(|edge| edge.legacy_quirk).count();
+    let unresolved_edges = graph.door_edges.iter().filter(|edge| edge.unresolved.is_some()).count()
+        + graph
+            .elevator_edges
+            .iter()
+            .filter(|edge| edge.unresolved.is_some())
+            .count()
+        + graph.open_edges.iter().filter(|edge| edge.unresolved.is_some()).count();
+    ConversionReport {
+        rooms_converted: reference.rooms.len(),
+        instances,
+        out_of_range_cells,
+        unresolved_edges,
+        legacy_quirks,
+        notes: Vec::new(),
+    }
+}
+
+fn reseal(pack: &mut ContentPack) {
+    pack.checksum.clear();
+    let bytes = format!("{pack:?}");
+    pack.checksum = sha256_hex(bytes.as_bytes());
+}
+
+fn compare_edges<T: PartialEq + std::fmt::Debug>(
+    label: &str,
+    got: &[T],
+    expected: &[T],
+    collector: &mut DiffCollector,
+) {
+    if got == expected {
+        return;
+    }
+    if got.len() != expected.len() {
+        collector.add(format!("{label} len {} != {}", got.len(), expected.len()));
+    }
+    let mut shown = 0usize;
+    for (index, (a, b)) in got.iter().zip(expected).enumerate() {
+        if a != b {
+            collector.add(format!("{label}[{index}] mismatch: got {a:?} expected {b:?}"));
+            shown += 1;
+            if shown >= 5 {
+                break;
+            }
+        }
+    }
+}
+
+/// 逐字段比较转换结果与参考包（确定性错误清单）。
+pub fn compare_pack_detailed(pack: &ContentPack, reference: &ReferencePack) -> CompareOutcome {
+    let mut collector = DiffCollector::new();
+
+    if pack.schema_version != CONTENT_SCHEMA_VERSION {
+        collector.add(format!(
+            "schema_version {} != {CONTENT_SCHEMA_VERSION}",
+            pack.schema_version
+        ));
+    }
+    if let Err(errors) = pack.validate() {
+        collector.merge(errors);
+    }
+    let mut copy = pack.clone();
+    copy.checksum.clear();
+    let recomputed = sha256_hex(format!("{copy:?}").as_bytes());
+    if pack.checksum != recomputed {
+        collector.add(format!(
+            "checksum mismatch: got {} expected {recomputed}",
+            pack.checksum
+        ));
+    }
+
+    if pack.areas.len() != reference.areas.len() {
+        collector.add(format!("areas len {} != {}", pack.areas.len(), reference.areas.len()));
+    }
+    for (index, (got, expected)) in pack.areas.iter().zip(&reference.areas).enumerate() {
+        if got != expected {
+            collector.add(format!("areas[{index}] mismatch: got {got:?} expected {expected:?}"));
+        }
+    }
+
+    if pack.grids.len() != reference.grids.len() {
+        collector.add(format!("grids len {} != {}", pack.grids.len(), reference.grids.len()));
+    }
+    for (grid, expected_grid) in pack.grids.iter().zip(&reference.grids) {
+        let area = expected_grid.area.raw();
+        if grid.area != expected_grid.area {
+            collector.add(format!("grid[{area}] area {:?} != {:?}", grid.area, expected_grid.area));
+        }
+        if grid.width != expected_grid.width || grid.height != expected_grid.height {
+            collector.add(format!(
+                "grid[{area}] size {}x{} != {}x{}",
+                grid.width, grid.height, expected_grid.width, expected_grid.height
+            ));
+        }
+        if grid.cells.len() != expected_grid.cells.len() {
+            collector.add(format!(
+                "grid[{area}] cells len {} != {}",
+                grid.cells.len(),
+                expected_grid.cells.len()
+            ));
+            continue;
+        }
+        for y in 0..expected_grid.height {
+            for x in 0..expected_grid.width {
+                let (Some(got), Some(expected)) = (grid.cell(x, y), expected_grid.cell(x, y)) else {
+                    collector.add(format!("grid[{area}] cell ({x},{y}) missing"));
+                    continue;
+                };
+                if got.raw_room_number != expected.raw_room_number {
+                    collector.add(format!(
+                        "grid[{area}] cell ({x},{y}) raw {} != {}",
+                        got.raw_room_number, expected.raw_room_number
+                    ));
+                }
+                match (&got.instance, &expected.instance) {
+                    (None, None) => {}
+                    (Some(got_instance), Some(expected_instance)) => {
+                        if got_instance.cell != expected_instance.cell {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) instance cell {:?} != {:?}",
+                                got_instance.cell, expected_instance.cell
+                            ));
+                        }
+                        if got_instance.room != expected_instance.room {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) instance room {:?} != {:?}",
+                                got_instance.room, expected_instance.room
+                            ));
+                        }
+                        let g = &got_instance.specials;
+                        let e = &expected_instance.specials;
+                        if g.special_doors != e.special_doors {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) special_doors {:?} != {:?}",
+                                g.special_doors, e.special_doors
+                            ));
+                        }
+                        if g.power_ups != e.power_ups {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) power_ups {:?} != {:?}",
+                                g.power_ups, e.power_ups
+                            ));
+                        }
+                        if g.special_spawns != e.special_spawns {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) special_spawns {:?} != {:?}",
+                                g.special_spawns, e.special_spawns
+                            ));
+                        }
+                        if g.elevators != e.elevators {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) elevators {:?} != {:?}",
+                                g.elevators, e.elevators
+                            ));
+                        }
+                        if g.tourian != e.tourian {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) tourian {:?} != {:?}",
+                                g.tourian, e.tourian
+                            ));
+                        }
+                        if g.palette_change != e.palette_change {
+                            collector.add(format!(
+                                "grid[{area}] cell ({x},{y}) palette_change {} != {}",
+                                g.palette_change, e.palette_change
+                            ));
+                        }
+                    }
+                    (got_some, expected_some) => {
+                        collector.add(format!(
+                            "grid[{area}] cell ({x},{y}) instance presence {} != {}",
+                            got_some.is_some(),
+                            expected_some.is_some()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    if pack.rooms.len() != reference.rooms.len() {
+        collector.add(format!("rooms len {} != {}", pack.rooms.len(), reference.rooms.len()));
+    }
+    for (got, expected) in pack.rooms.iter().zip(&reference.rooms) {
+        if got.key != expected.key {
+            collector.add(format!("room key {:?} != {:?}", got.key, expected.key));
+            continue;
+        }
+        if got.width_tiles != expected.width_tiles || got.height_tiles != expected.height_tiles {
+            collector.add(format!(
+                "room {:?} size {}x{} != {}x{}",
+                got.key, got.width_tiles, got.height_tiles, expected.width_tiles, expected.height_tiles
+            ));
+        }
+        if got.tiles.len() != expected.tiles.len() {
+            collector.add(format!(
+                "room {:?} tiles len {} != {}",
+                got.key,
+                got.tiles.len(),
+                expected.tiles.len()
+            ));
+        } else {
+            let mut shown = 0usize;
+            for (index, (a, b)) in got.tiles.iter().zip(&expected.tiles).enumerate() {
+                if a != b {
+                    let width = usize::from(expected.width_tiles).max(1);
+                    collector.add(format!(
+                        "room {:?} tile ({},{}) got {:?} expected {:?}",
+                        got.key,
+                        index % width,
+                        index / width,
+                        a,
+                        b
+                    ));
+                    shown += 1;
+                    if shown >= 5 {
+                        break;
+                    }
+                }
+            }
+        }
+        if got.base_palette != expected.base_palette {
+            collector.add(format!(
+                "room {:?} base_palette {} != {}",
+                got.key, got.base_palette, expected.base_palette
+            ));
+        }
+        if got.tileset != expected.tileset {
+            collector.add(format!(
+                "room {:?} tileset {:?} != {:?}",
+                got.key, got.tileset, expected.tileset
+            ));
+        }
+        if got.room_type != expected.room_type {
+            collector.add(format!(
+                "room {:?} room_type {:?} != {:?}",
+                got.key, got.room_type, expected.room_type
+            ));
+        }
+        if got.music != expected.music {
+            collector.add(format!(
+                "room {:?} music {:?} != {:?}",
+                got.key, got.music, expected.music
+            ));
+        }
+        if got.effect != expected.effect {
+            collector.add(format!(
+                "room {:?} effect {:?} != {:?}",
+                got.key, got.effect, expected.effect
+            ));
+        }
+        if got.objects != expected.objects {
+            collector.add(format!(
+                "room {:?} objects {:?} != {:?}",
+                got.key, got.objects, expected.objects
+            ));
+        }
+    }
+
+    if pack.assets != reference.assets {
+        collector.add("assets table mismatch".to_string());
+    }
+
+    let graph = expected_graph(reference);
+    compare_edges("door_edges", &pack.graph.door_edges, &graph.door_edges, &mut collector);
+    compare_edges(
+        "elevator_edges",
+        &pack.graph.elevator_edges,
+        &graph.elevator_edges,
+        &mut collector,
+    );
+    compare_edges("open_edges", &pack.graph.open_edges, &graph.open_edges, &mut collector);
+
+    let report = reference_report(reference, &graph);
+    let got_report = &pack.conversion_report;
+    if got_report.rooms_converted != report.rooms_converted {
+        collector.add(format!(
+            "report.rooms_converted {} != {}",
+            got_report.rooms_converted, report.rooms_converted
+        ));
+    }
+    if got_report.instances != report.instances {
+        collector.add(format!(
+            "report.instances {} != {}",
+            got_report.instances, report.instances
+        ));
+    }
+    if got_report.out_of_range_cells != report.out_of_range_cells {
+        collector.add(format!(
+            "report.out_of_range_cells {:?} != {:?}",
+            got_report.out_of_range_cells, report.out_of_range_cells
+        ));
+    }
+    if got_report.unresolved_edges != report.unresolved_edges {
+        collector.add(format!(
+            "report.unresolved_edges {} != {}",
+            got_report.unresolved_edges, report.unresolved_edges
+        ));
+    }
+    if got_report.legacy_quirks != report.legacy_quirks {
+        collector.add(format!(
+            "report.legacy_quirks {} != {}",
+            got_report.legacy_quirks, report.legacy_quirks
+        ));
+    }
+
+    collector.into_outcome()
+}
+
+/// 逐字段比较转换结果与参考包，返回差异清单（最多 `MAX_DIFFS` 条）。
+#[must_use]
+pub fn compare_pack(pack: &ContentPack, reference: &ReferencePack) -> Vec<String> {
+    compare_pack_detailed(pack, reference).diffs
+}
+
+/// 对真实资产做完整等价比较（与 synthetic fixture 一起构成门禁主体）。
+pub fn check_equivalence_from_assets() -> Result<EquivalenceReport, String> {
+    let reference = build_reference_from_assets()?;
+    let pack = crate::convert::convert_from_assets()?;
+    let outcome = compare_pack_detailed(&pack, &reference);
+    let expected = expected_graph(&reference);
+    let report = reference_report(&reference, &expected);
+    let synthetic_ok = match run_synthetic_fixture() {
+        Ok(()) => true,
+        Err(error) => {
+            return Err(format!("synthetic fixture 失败：{error}"));
+        }
+    };
+    let comparisons = reference.areas.len()
+        + reference.grids.iter().map(|grid| grid.cells.len()).sum::<usize>()
+        + reference.rooms.len()
+        + expected.door_edges.len()
+        + expected.elevator_edges.len()
+        + expected.open_edges.len()
+        + 5
+        + 3;
+    Ok(EquivalenceReport {
+        ok: outcome.diff_count == 0 && synthetic_ok,
+        comparisons,
+        diff_count: outcome.diff_count,
+        diffs: outcome.diffs,
+        checksum: pack.checksum,
+        schema_version: pack.schema_version,
+        rooms: reference.rooms.len(),
+        instances: report.instances,
+        door_edges: expected.door_edges.len(),
+        elevator_edges: expected.elevator_edges.len(),
+        open_edges: expected.open_edges.len(),
+        legacy_quirks: report.legacy_quirks,
+        unresolved_edges: report.unresolved_edges,
+        out_of_range_cells: report.out_of_range_cells,
+        synthetic_ok,
+    })
+}
+
+fn synthetic_reference() -> ReferencePack {
+    let area = AreaId::from_raw(0);
+    let mut grid = AreaMapGrid::empty(area, 2, 2);
+    let mut specials = CellSpecials::default();
+    specials.elevators.push(ElevatorRecord {
+        raw_type: 1,
+        upward: false,
+        destination: ElevatorDestination::Area(AreaId::from_raw(1)),
+        raw_record_index: 0,
+    });
+    assert!(grid.set_cell(
+        0,
+        0,
+        0,
+        Some(RoomInstance {
+            cell: RoomCellRef::new(area, 0, 0),
+            room: RoomKey::new(area, 0),
+            specials,
+        })
+    ));
+    assert!(grid.set_cell(1, 0, 255, None));
+    assert!(grid.set_cell(0, 1, 255, None));
+    assert!(grid.set_cell(1, 1, 255, None));
+
+    let room = RoomDefinition {
+        key: RoomKey::new(area, 0),
+        width_tiles: 2,
+        height_tiles: 2,
+        tiles: vec![
+            TileCell::new(1, 0, true),
+            TileCell::new(2, 0, false),
+            TileCell::new(3, 1, true),
+            TileCell::new(4, 1, false),
+        ],
+        base_palette: 1,
+        tileset: None,
+        room_type: RoomType::Start,
+        music: None,
+        effect: None,
+        objects: vec![RoomObject::Door(DoorTemplate {
+            side: DoorSide::Right,
+            lock_kind: DoorKind::Red,
+            pixel_x: DOOR_RIGHT_PIXEL_X,
+            pixel_y: DOOR_PIXEL_Y,
+            raw_record_index: 0,
+        })],
+    };
+    let area_definition = AreaDefinition {
+        area,
+        name: "Synthetic".to_string(),
+        start_cell: (0, 0),
+        start_room: RoomKey::new(area, 0),
+        music_flag: 0,
+        enemy_damage: 0,
+        item_rooms: [0; 7],
+        samus_y: 0,
+    };
+    let content_assets = ContentAssets {
+        tilesets: vec![AssetRef {
+            id: 0,
+            name: "synthetic.tileset".to_string(),
+            byte_len: 32,
+        }],
+        palettes: Vec::new(),
+        sprite_pages: Vec::new(),
+    };
+    ReferencePack {
+        areas: vec![area_definition],
+        grids: vec![grid],
+        rooms: vec![room],
+        room_counts: vec![1],
+        assets: content_assets,
+    }
+}
+
+fn synthetic_pack(reference: &ReferencePack) -> ContentPack {
+    let graph = expected_graph(reference);
+    let report = reference_report(reference, &graph);
+    let mut pack = ContentPack {
+        schema_version: CONTENT_SCHEMA_VERSION,
+        areas: reference.areas.clone(),
+        grids: reference.grids.clone(),
+        rooms: reference.rooms.clone(),
+        graph,
+        assets: reference.assets.clone(),
+        conversion_report: report,
+        checksum: String::new(),
+    };
+    reseal(&mut pack);
+    pack
+}
+
+fn assert_detected(label: &str, pack: &ContentPack, reference: &ReferencePack) -> Result<(), String> {
+    let outcome = compare_pack_detailed(pack, reference);
+    if outcome.diff_count == 0 {
+        return Err(format!("负向扰动「{label}」未被 compare_pack 检出"));
+    }
+    Ok(())
+}
+
+/// 不依赖 ROM 的 synthetic fixture：基线等价 + 负向扰动必须全部被检出。
+pub fn run_synthetic_fixture() -> Result<(), String> {
+    let reference = synthetic_reference();
+    let pack = synthetic_pack(&reference);
+    pack.validate()
+        .map_err(|errors| format!("synthetic fixture validate 失败：{}", errors.join("; ")))?;
+    let outcome = compare_pack_detailed(&pack, &reference);
+    if outcome.diff_count != 0 {
+        return Err(format!(
+            "synthetic fixture 基线比较出现差异：{}",
+            outcome.diffs.join("; ")
+        ));
+    }
+
+    let mut mutated = pack.clone();
+    mutated.rooms[0].tiles[0].passable = !mutated.rooms[0].tiles[0].passable;
+    reseal(&mut mutated);
+    assert_detected("tile passable", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.grids[0].cells[0]
+        .instance
+        .as_mut()
+        .expect("instance")
+        .specials
+        .power_ups
+        .push(PowerUpSpawn {
+            kind: game_core::ItemKind::try_from_u8(0).ok_or("ItemKind 0")?,
+            pixel_x: 8,
+            pixel_y: 8,
+        });
+    reseal(&mut mutated);
+    assert_detected("special power-up", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.graph.door_edges[0].lock_kind = DoorKind::Blue;
+    reseal(&mut mutated);
+    assert_detected("door edge", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.graph.elevator_edges[0].legacy_quirk = true;
+    reseal(&mut mutated);
+    assert_detected("elevator edge", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.areas[0].enemy_damage = mutated.areas[0].enemy_damage.wrapping_add(1);
+    reseal(&mut mutated);
+    assert_detected("area header", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.assets.tilesets[0].byte_len += 1;
+    reseal(&mut mutated);
+    assert_detected("asset length", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.conversion_report.instances += 1;
+    reseal(&mut mutated);
+    assert_detected("report instances", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.checksum = "0".repeat(64);
+    assert_detected("checksum", &mutated, &reference)?;
+
+    let mut mutated = pack.clone();
+    mutated.graph.open_edges.pop();
+    reseal(&mut mutated);
+    assert_detected("missing open edge", &mutated, &reference)?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synthetic_fixture_passes_and_detects_perturbations() {
+        run_synthetic_fixture().expect("synthetic fixture");
+    }
+
+    #[test]
+    fn assets_equivalence_matches_when_assets_are_ready() {
+        if !assets::ensure_ready() {
+            return;
+        }
+        let report = check_equivalence_from_assets().expect("equivalence");
+        assert!(report.ok, "diffs: {:?}", report.diffs);
+        assert_eq!(report.diff_count, 0);
+        assert_eq!(report.rooms, 193);
+        assert_eq!(report.instances, 2278);
+        assert_eq!(report.door_edges, 1386);
+        assert_eq!(report.elevator_edges, 11);
+        assert_eq!(report.legacy_quirks, 2);
+        assert_eq!(report.out_of_range_cells.get(&1), Some(&1));
+        assert_eq!(report.schema_version, CONTENT_SCHEMA_VERSION);
+    }
+}

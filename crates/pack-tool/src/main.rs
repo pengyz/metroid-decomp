@@ -5,6 +5,8 @@
 //! cargo run -p pack-tool -- extract --rom "rom/Metroid (USA).nes" --out assets/metroid.pack
 //! cargo run -p pack-tool -- verify  --rom "rom/Metroid (USA).nes" --pack assets/metroid.pack
 //! cargo run -p pack-tool -- list    --pack assets/metroid.pack
+//! cargo run -p pack-tool -- equivalence --report target/content-equivalence.json
+//! cargo run -p pack-tool -- equivalence --synthetic
 //! ```
 //!
 //! 纪律：本 crate 是唯一允许读 ROM 文件的地方（`tools-boundary` 门禁）；提取逻辑本身
@@ -22,6 +24,8 @@ fn usage() -> String {
   pack-tool extract --rom <rom 路径> --out <pack 路径>   从 ROM 提取资产包
   pack-tool verify  --rom <rom 路径> --pack <pack 路径>  逐段校验包内容与 ROM 一致
   pack-tool list    --pack <pack 路径>                   列出包内段
+  pack-tool equivalence --report <报告路径>              Task 4 内容等价比较（旧解码 vs ContentPack）
+  pack-tool equivalence --synthetic                      只跑不依赖 ROM 的 synthetic fixture
 
 选项:
   --force    ROM 身份不符时仍然提取（默认拒绝——用错版本 ROM 会得到错数据）"
@@ -34,6 +38,8 @@ struct Args {
     out: Option<PathBuf>,
     pack: Option<PathBuf>,
     force: bool,
+    synthetic: bool,
+    report: Option<PathBuf>,
 }
 
 fn parse_args(argv: Vec<String>) -> Result<Args, String> {
@@ -45,6 +51,8 @@ fn parse_args(argv: Vec<String>) -> Result<Args, String> {
         out: None,
         pack: None,
         force: false,
+        synthetic: false,
+        report: None,
     };
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -52,6 +60,8 @@ fn parse_args(argv: Vec<String>) -> Result<Args, String> {
             "--out" => a.out = Some(PathBuf::from(it.next().ok_or("--out 缺参数")?)),
             "--pack" => a.pack = Some(PathBuf::from(it.next().ok_or("--pack 缺参数")?)),
             "--force" => a.force = true,
+            "--synthetic" => a.synthetic = true,
+            "--report" => a.report = Some(PathBuf::from(it.next().ok_or("--report 缺参数")?)),
             other => return Err(format!("未知参数：{other}")),
         }
     }
@@ -211,6 +221,46 @@ fn cmd_list(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_equivalence(a: &Args) -> Result<(), String> {
+    if a.synthetic {
+        pack_tool::equivalence::run_synthetic_fixture()?;
+        println!("content-equivalence: synthetic fixture PASS");
+        return Ok(());
+    }
+    let report = pack_tool::equivalence::check_equivalence_from_assets()?;
+    if let Some(path) = &a.report {
+        if let Some(dir) = path.parent() {
+            if !dir.as_os_str().is_empty() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("建目录失败 {}：{e}", dir.display()))?;
+            }
+        }
+        std::fs::write(path, report.to_json()).map_err(|e| format!("写报告失败 {}：{e}", path.display()))?;
+    }
+    println!(
+        "content-equivalence: schema={} rooms={} instances={} door_edges={} elevator_edges={} open_edges={} legacy_quirks={} unresolved={} comparisons={} differences={} checksum={}",
+        report.schema_version,
+        report.rooms,
+        report.instances,
+        report.door_edges,
+        report.elevator_edges,
+        report.open_edges,
+        report.legacy_quirks,
+        report.unresolved_edges,
+        report.comparisons,
+        report.diff_count,
+        report.checksum
+    );
+    if report.ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "内容等价比较未通过：{} 项差异\n{}",
+            report.diff_count,
+            report.diffs.join("\n")
+        ))
+    }
+}
+
 fn main() -> ExitCode {
     let args = match parse_args(std::env::args().collect()) {
         Ok(a) => a,
@@ -223,6 +273,7 @@ fn main() -> ExitCode {
         "extract" => cmd_extract(&args),
         "verify" => cmd_verify(&args),
         "list" => cmd_list(&args),
+        "equivalence" => cmd_equivalence(&args),
         "help" | "--help" | "-h" => {
             println!("{}", usage());
             Ok(())
